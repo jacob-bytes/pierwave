@@ -131,15 +131,16 @@ test("等距圆柱投影反解：首尾与中心坐标", () => {
   assert.equal(mapPointToLonLat([0, Infinity]), null);
 });
 
-test("节点半径：按节点数落在 3–8px，1/2/4/8/16/32 台分别 3/4/5/6/7/8", () => {
-  assert.equal(globeNodeRadius(1), 3);
-  assert.equal(globeNodeRadius(2), 4);
-  assert.equal(globeNodeRadius(4), 5);
-  assert.equal(globeNodeRadius(8), 6);
-  assert.equal(globeNodeRadius(16), 7);
-  assert.equal(globeNodeRadius(32), 8);
+test("节点半径：按节点数落在 2–4.5px（直径 4–9px）", () => {
+  assert.equal(globeNodeRadius(1), 2);
+  assert.equal(globeNodeRadius(2), 3);
+  assert.equal(globeNodeRadius(4), 4);
+  assert.equal(globeNodeRadius(8), 4.5);
+  assert.equal(globeNodeRadius(16), GLOBE_NODE_MAX_RADIUS);
+  assert.equal(globeNodeRadius(32), GLOBE_NODE_MAX_RADIUS);
   assert.equal(globeNodeRadius(64), GLOBE_NODE_MAX_RADIUS);
-  assert.equal(GLOBE_NODE_MAX_RADIUS, 8);
+  assert.equal(GLOBE_NODE_MAX_RADIUS, 4.5);
+  assert.equal(GLOBE_NODE_MIN_RADIUS, 2);
   assert.equal(globeNodeRadius(0), GLOBE_NODE_MIN_RADIUS);
   assert.equal(globeNodeRadius(Number.NaN), GLOBE_NODE_MIN_RADIUS);
   let previous = 0;

@@ -42,12 +42,12 @@ export const GLOBE_DEFAULT_FACING_LON = 110;
 /**
  * 节点圆点半径（屏幕 CSS 像素）下限 / 上限。
  *
- * 3–8px：1 台 3px、2 台 4px、4 台 5px、8 台 6px、16 台 7px、32 台封顶 8px。
- * 页面头部的球放大了，节点也要跟着变大，才像一盏盏亮着的灯；球内国家
- * 圆点不靠文字说明，只靠尺寸与颜色区分。
+ * 2–4.5px：1 台 2px（d4）、2 台 3px（d6）、4 台 4px（d8）、8 台 4.5px（d9）。
+ * 节点数再多也不超过 9px 直径：球面上是「一盏灯」，不是一块色斑；描边
+ * 2px 卡片色在圆点外侧再补一圈，小地方也能从点阵里跳出来。
  */
-export const GLOBE_NODE_MIN_RADIUS = 3;
-export const GLOBE_NODE_MAX_RADIUS = 8;
+export const GLOBE_NODE_MIN_RADIUS = 2;
+export const GLOBE_NODE_MAX_RADIUS = 4.5;
 
 /** 点阵透明度随正交深度衰减的指数：`alpha ≈ z^0.22`。 */
 export const GLOBE_DEPTH_EXPONENT = 0.22;
@@ -229,10 +229,10 @@ export function globeCountryNodes(
 }
 
 /**
- * 国家节点数 → 圆点半径（3–8px，屏幕像素）。
+ * 国家节点数 → 圆点半径（2–4.5px，屏幕像素）。
  *
- * 用 log2 而不是线性：1 台 3px、2 台 4px、4 台 5px、8 台 6px、16 台 7px、
- * 32 台封顶 8px；小地区（HK / SG）与大国用同一套尺寸，不靠文字说明。
+ * 1 台 2px、2 台 3px、4 台 4px、8 台及以上封顶 4.5px；直径落在 4–9px。
+ * 小地区（HK / SG）与大国用同一套尺寸，不靠文字说明。
  */
 export function globeNodeRadius(total: number): number {
   const count =

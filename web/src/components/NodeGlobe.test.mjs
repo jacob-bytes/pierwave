@@ -11,8 +11,8 @@ import { fileURLToPath } from "node:url";
  * 一眼看不出来、但一回归就会破坏需求的东西：
  * - Hero 里确实只有一颗地球，三条迷你趋势线仍在；
  * - 地球不套卡片、不画球体轮廓，只有一层极淡的 primary 光晕；
- * - 节点按状态着色（success / warning / destructive），半径随台数 3–8px，
- *   外圈卡片色描边；
+ * - 节点按状态着色（success / warning / destructive），直径随台数 4–9px，
+ *   外圈 2px 卡片色描边；
  * - 只有悬停：tooltip 给国家名、总 / 在线 / 离线与最多 3 个节点名，没有点击；
  * - 动画尊重 reduced-motion / 不可见 / 页签隐藏，并在卸载时清理；
  * - 颜色只从 CSS 变量读，不写死、不引入新依赖。
@@ -78,15 +78,21 @@ test("the globe reads theme colors once per theme change, never per frame", () =
     /#[0-9a-fA-F]{3,8}\b|rgba?\(|oklch\(/,
     "颜色必须走 CSS 变量",
   );
-  assert.match(css, /--globe-dot: var\(--muted-foreground\)/);
+  assert.match(
+    css,
+    /--globe-dot: color-mix\(in oklab, var\(--foreground\) 45%, transparent\)/,
+  );
   // 三档状态色都来自现有状态色，不自造第四种。
   assert.match(css, /--globe-online: var\(--success\)/);
   assert.match(css, /--globe-partial: var\(--warning\)/);
   assert.match(css, /--globe-offline: var\(--destructive\)/);
   assert.match(css, /--globe-node-stroke: var\(--card\)/);
   assert.match(css, /--globe-ring: var\(--primary\)/);
-  // 两套主题共用 muted-foreground 点阵；亮色不再另写一档更浅的灰。
-  assert.doesNotMatch(css, /--globe-dot: oklch\(/);
+  // 亮色单独给约 #9aa0ad 的 slate 灰：near-white 点阵在白底上会消失。
+  assert.match(
+    css,
+    /\[data-theme="light"\][\s\S]{0,400}--globe-dot: #9aa0ad/,
+  );
   // 球体不画轮廓：既没有 --globe-outline 变量，也没有 DOM 圆环。
   assert.doesNotMatch(css, /--globe-outline/);
   assert.doesNotMatch(globe, /data-globe-outline/);
@@ -106,8 +112,11 @@ test("the dot field fades with depth and through a radial CSS mask at every size
     css,
     /@media \(min-width: 64rem\)[\s\S]{0,600}\.globe-fade/,
   );
-  // 陆地点用 muted-foreground 的 60%，点更密（1.5° 网格由纯函数覆盖）。
-  assert.match(globe, /const DOT_MAX_ALPHA = 0\.6/);
+  // 陆地点颜色自带对比度（暗色 foreground 45% / 亮色 #9aa0ad），
+  // DOT_MAX_ALPHA 只做深度衰减，不再整体压到 60%；点半径略增。
+  assert.match(globe, /const DOT_MAX_ALPHA = 1/);
+  assert.match(globe, /const DOT_RADIUS_RATIO = 0\.0028/);
+  assert.match(globe, /const DOT_RADIUS_MIN = 0\.65/);
 });
 
 test("animation respects reduced motion, visibility and document.hidden", () => {
@@ -148,10 +157,10 @@ test("nodes are status-coloured, sized by count and ringed in the card colour", 
     globe,
     /status: \{\s*online: read\("--globe-online"\),\s*partial: read\("--globe-partial"\),\s*offline: read\("--globe-offline"\),\s*\}/,
   );
-  // 半径来自纯函数 3–8px，组件里不另写尺寸表。
+  // 半径来自纯函数 2–4.5px（直径 4–9px），组件里不另写尺寸表。
   assert.match(globe, /globeNodeRadius\(node\.total\)/);
-  // 描边 1.5px、落在填充之外（半径 + 半个线宽），不吞掉状态色的面积。
-  assert.match(globe, /const NODE_STROKE_WIDTH = 1\.5/);
+  // 描边 2px、落在填充之外（半径 + 半个线宽），不吞掉状态色的面积。
+  assert.match(globe, /const NODE_STROKE_WIDTH = 2/);
   assert.match(globe, /nodeRadius \+ \(NODE_STROKE_WIDTH \* runtime\.dpr\) \/ 2/);
   // 离线外环被状态色取代，旧的 --globe-warning 不再出现。
   assert.doesNotMatch(globe, /--globe-warning/);
@@ -165,12 +174,18 @@ test("nodes are status-coloured, sized by count and ringed in the card colour", 
   }
 });
 
-test("hover shows a tooltip: country, totals and at most three node names", () => {
+test("hover shows a tooltip: country, totals, status and at most three node names", () => {
   assert.match(globe, /role="tooltip"/);
   assert.match(globe, /data-globe-tooltip\b/);
   assert.match(globe, /data-globe-tooltip-name/);
   assert.match(globe, /data-globe-tooltip-counts/);
+  assert.match(globe, /data-globe-tooltip-status-line/);
+  assert.match(globe, /data-globe-tooltip-tone=\{tip\.status\}/);
   assert.match(globe, /data-globe-tooltip-names/);
+  // 状态行使用三档状态色（绿 / 黄 / 红），仍只来自 token。
+  assert.match(globe, /const STATUS_TEXT_CLASS[\s\S]{0,220}text-success/);
+  assert.match(globe, /const STATUS_TEXT_CLASS[\s\S]{0,260}text-warning/);
+  assert.match(globe, /const STATUS_TEXT_CLASS[\s\S]{0,300}text-destructive/);
   // 国家名本地化，失败回落到 ISO2。
   assert.match(globe, /useI18n\(\)/);
   assert.match(globe, /countryDisplayName\(tip\.country, locale\)/);
@@ -182,6 +197,10 @@ test("hover shows a tooltip: country, totals and at most three node names", () =
   );
   assert.ok(
     globe.indexOf("data-globe-tooltip-counts") <
+      globe.indexOf("data-globe-tooltip-status-line"),
+  );
+  assert.ok(
+    globe.indexOf("data-globe-tooltip-status-line") <
       globe.indexOf("data-globe-tooltip-names"),
   );
   // 命中与绘制共用同一套投影，热区不会和画面错位。
@@ -206,15 +225,27 @@ test("both locales carry the hint and the tooltip labels", () => {
       "globeTotal",
       "globeOnline",
       "globeOffline",
+      "globeStatusOnline",
+      "globeStatusPartial",
+      "globeStatusOffline",
     ]) {
       assert.ok(source.includes(`${key}:`), `缺少 i18n 键 ${key}`);
     }
   }
-  // 中文提示是需求原文，英文有对应的完整句子。
+  // 图例正文只说「亮起的地区有节点」；绿 / 黄 / 红三档在图例里逐行给出。
   assert.match(zh, /亮起的地区有节点，节点越多越亮/);
-  assert.match(zh, /绿色全部在线，橙色部分离线，红色全部离线/);
   assert.match(zh, /悬停查看详情/);
+  assert.match(zh, /globeStatusOnline: "全部在线"/);
+  assert.match(zh, /globeStatusPartial: "部分离线"/);
+  assert.match(zh, /globeStatusOffline: "全部离线"/);
   assert.match(en, /Hover for details/);
+  assert.match(en, /globeStatusOnline: "All online"/);
+  assert.match(en, /globeStatusPartial: "Partially offline"/);
+  assert.match(en, /globeStatusOffline: "All offline"/);
+  // Hero 的 ? 图例把三档做成带色点的三行，而不是一句常驻说明。
+  assert.match(hero, /data-globe-legend="online"/);
+  assert.match(hero, /data-globe-legend="partial"/);
+  assert.match(hero, /data-globe-legend="offline"/);
   // 旧的「x 个国家 · y 台节点」注记已被图例取代。
   assert.ok(!zh.includes("globeCaption"));
   assert.ok(!en.includes("globeCaption"));

@@ -8,23 +8,27 @@
  *
  * 覆盖（中文）：
  * - 1440 / 390、亮 / 暗四套整页与页头截图；
- * - ≥lg 地球直径 300px（页头高度不再被球撑到 500px）、独立成块（无背景 /
- *   边框 / 环 / 影）、KPI 卡片占满左列；图例收成右上角问号 button + tooltip；
- * - <lg 地球落到卡片下方并居中；
+ * - 页头与服务器列表共用 4 列栅格：KPI 卡片占 3 列、地球占最后 1 列
+ *   （1440 下 326px，300–340 区间）；卡片右缘与第 3 张服务器卡右缘对齐；
+ * - 地球独立成块（无背景 / 边框 / 环 / 影）；图例收成右上角问号 button + tooltip；
+ * - <lg 地球落到卡片下方，宽度最多 340px；地区 chips 三色 + 未分组 + N；
+ * - 陆地点阵 / 节点对比度实测（暗色 foreground 45%、亮色 #9aa0ad）；
  * - 陆地点阵 1.5° 采样、节点三档状态色（全在线 / 部分离线 / 全离线）像素取样；
- * - 节点半径随台数变大（1 台 3px、4 台 5px）并带卡片色描边；
- * - 悬停 tooltip：国家名、总 / 在线 / 离线、最多 3 个节点名，三档各一张截图；
- * - 问号 tooltip 的中英图例都出现、390 / 768 / 1024 无横向溢出；
+ * - 节点直径随台数变大（1 台 4px、4 台 8px）并带 2px 卡片色描边；
+ * - 悬停 tooltip：国家名、总 / 在线 / 离线、一行状态文字、最多 3 个节点名，
+ *   三档各一张截图；
+ * - 问号 tooltip 的中英图例都出现、390 / 768 / 1024 / 1280 无横向溢出；
  * - 自转（1.5s 两次画布不同）、reduced-motion 静止（两次完全相同）、主题切换重绘。
  *
- * Coverage (English): 1440/390 light & dark page + hero shots; ≥lg 300px globe
- * that no longer stretches the header, no card material, KPI card spans the left
- * column, the legend collapsed into a "?" button + tooltip; <lg globe below the
- * card, centred;
+ * Coverage (English): 1440/390 light & dark page + hero shots; the shared 4-col
+ * grid (KPI card 3 cols, globe the last col, 326px at 1440) with the card's right
+ * edge on the third server card, no card material on the globe, the legend
+ * collapsed into a "?" button + tooltip; <lg globe below the card (max 340px);
+ * region chips (three tones + ungrouped + N) and measured dot/node contrast;
  * 1.5° dot sampling; status-coloured nodes verified from canvas pixels; node
  * radius grows with node count and the node keeps a card-coloured stroke; hover
  * tooltip with country, totals and at most three node names (one shot per
- * status); bilingual hint, no horizontal overflow at 390/768/1024; rotation,
+ * status); bilingual hint, no horizontal overflow at 390/768/1024/1280; rotation,
  * reduced-motion freeze and theme redraw.
  *
  * 数据由 Playwright 拦截 `GET /api/v1/public/status` 返回，不启动后端、不写库。
@@ -47,6 +51,7 @@ import { extname, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import en from "../src/i18n/en.ts";
 import zh from "../src/i18n/zh-CN.ts";
+import { countryDisplayName } from "../src/lib/country.ts";
 import {
   globeCountryNodes,
   globeDiscOffset,
@@ -55,6 +60,7 @@ import {
   globeSummaryCountry,
   projectGlobePoint,
 } from "../src/lib/globeProjection.ts";
+import { regionChips } from "../src/lib/statusRegions.ts";
 
 const WEB = fileURLToPath(new URL("..", import.meta.url));
 const ROOT = resolve(WEB, "..");
@@ -65,7 +71,7 @@ const CHROME =
   process.env.CHROME_PATH ??
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
-// 每次整目录重生成：旧版「卡片内 280px 地球」的截图不能和这一版混在一起。
+// 每次整目录重生成：旧版「卡片内地球」的截图不能和这一版混在一起。
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 
@@ -191,11 +197,59 @@ function buildServers() {
       });
     });
   }
+  // 两个没有国家代码的节点：地球不落点，但地区 chips 必须归到「未分组」，
+  // 用中性色，不把它伪装成绿 / 黄 / 红。
+  for (const [name, online] of [
+    ["未分组-01", true],
+    ["未分组-02", false],
+  ]) {
+    index += 1;
+    servers.push({
+      id: `srv-${String(index).padStart(2, "0")}`,
+      name,
+      online,
+      xray_running: online,
+      load1: Number((0.35 + index * 0.07).toFixed(2)),
+      mem_used: 2_400_000_000 + index * 12_000_000,
+      mem_total: 8_000_000_000,
+      disk_used: 41_000_000_000 + index * 120_000_000,
+      disk_total: 120_000_000_000,
+      uptime_secs: 864_000 + index * 3_600,
+      last_seen: NOW - (online ? 12 : 620),
+      net_rx_bps: online ? 320_000 + index * 24_000 : null,
+      net_tx_bps: online ? 96_000 + index * 7_000 : null,
+      net_rx_bytes: 8_400_000_000 + index * 90_000_000,
+      net_tx_bytes: 2_100_000_000 + index * 22_000_000,
+      latency_ms: online ? 34 + index : null,
+      country_code: null,
+      os_name: "Debian GNU/Linux",
+      os_version: "13",
+      virt: "kvm",
+      arch: "x86_64",
+      uptime_24h: 0.998,
+      uptime_7d: 0.996,
+      buckets_24h: Array.from({ length: 24 }, (_, hour) => ({
+        ts: END - (23 - hour) * HOUR,
+        online_ratio: 0.97 + (hour % 3) * 0.01,
+      })),
+      outage_minutes_24h: 0,
+      first_seen_at: NOW - 86400 * 90,
+      inbound_count: 3,
+      buckets_7d: Array.from({ length: 7 }, (_, day) => ({
+        day: "2026-11-22",
+        online_ratio: 0.99,
+        samples: 1440,
+      })),
+      group_name: "其它",
+      billing_hidden: true,
+    });
+  }
   return servers;
 }
 
 const SERVERS = buildServers();
 const NODES = globeCountryNodes(SERVERS);
+const REGIONS = regionChips(SERVERS);
 const FACING_DEG = globeFacingLongitude(NODES);
 const SUMMARY = globeSummaryCountry(NODES);
 const STATUS_COUNTS = NODES.reduce(
@@ -241,8 +295,21 @@ const HINT_EN = en.publicStatus.hero.globeHint;
 const HINT_ARIA_ZH = zh.publicStatus.hero.globeHintAria;
 const HINT_ARIA_EN = en.publicStatus.hero.globeHintAria;
 const HERO_ARIA_ZH = zh.publicStatus.hero.aria;
-/** ≥lg 的球直径；用户反馈 460 会把页头撑高，收到 300。 */
-const GLOBE_DIAMETER = 300;
+const LEGEND_ZH = {
+  online: zh.publicStatus.hero.globeStatusOnline,
+  partial: zh.publicStatus.hero.globeStatusPartial,
+  offline: zh.publicStatus.hero.globeStatusOffline,
+};
+const LEGEND_EN = {
+  online: en.publicStatus.hero.globeStatusOnline,
+  partial: en.publicStatus.hero.globeStatusPartial,
+  offline: en.publicStatus.hero.globeStatusOffline,
+};
+/** 地球区域宽度的允许区间：跟随最后 1 列，约 300–340px。 */
+const GLOBE_MIN = 300;
+const GLOBE_MAX = 340;
+/** 1440 下 1400 容器（px-6）最后一列的理论宽度：（1352 - 3×16）/ 4。 */
+const GLOBE_1440 = 326;
 
 function json(route, body, status = 200) {
   return route.fulfill({
@@ -326,10 +393,12 @@ function startStaticServer() {
 const report = {
   generatedAt: new Date().toISOString(),
   layout: {
-    wide: "≥lg: [ KPI card 1028px ] [ 24px gap ] [ globe 300px, no card surface ]",
-    narrow: "<lg: KPI card (full width) / globe 300px below, centred",
-    globeDiameterWide: GLOBE_DIAMETER,
+    wide: "same 4-col grid as the server list: [ KPI card 3 cols ] [ globe 1 col ]",
+    narrow: "<lg: KPI card / globe below in the last column (max 340px)",
+    globeDiameterWide: GLOBE_1440,
+    cardRightAlignsThirdServerCard: true,
     legend: "small ? button with a hover/focus tooltip, no standing caption",
+    regionChips: "max 8, node count desc, +N overflow, read-only",
   },
   fixture: {
     servers: SERVERS.length,
@@ -401,6 +470,8 @@ async function openPage(
         canvas.width > 100 &&
         sparklines.length === 3 &&
         hint !== null &&
+        document.querySelectorAll("[data-region-chip]").length > 0 &&
+        document.querySelector('[data-slot="status-server-grid"]') !== null &&
         nodes?.getAttribute("data-globe-nodes") === String(expectedNodes)
       );
     },
@@ -472,12 +543,18 @@ async function measure(page) {
     const hero = document.querySelector("[data-hero]");
     const card = document.querySelector("[data-hero-card]");
     const stage = document.querySelector('[data-slot="hero-globe-stage"]');
+    const serverGrid = document.querySelector('[data-slot="status-server-grid"]');
+    const chipRow = document.querySelector('[data-slot="hero-region-chips"]');
+    const overflowChip = document.querySelector(
+      '[data-slot="hero-region-overflow"]',
+    );
     const globe = document.querySelector("[data-node-globe]");
     const disc = document.querySelector("[data-globe-disc]");
     const canvas = document.querySelector("[data-globe-canvas]");
     const hint = document.querySelector('[data-slot="hero-globe-hint"]');
     const hintTooltip = document.querySelector('[data-slot="tooltip-content"]');
     const heroStyle = hero ? getComputedStyle(hero) : null;
+    const serverGridStyle = serverGrid ? getComputedStyle(serverGrid) : null;
     const sparklines = [
       ...document.querySelectorAll('[data-slot="hero-sparkline"]'),
     ];
@@ -485,6 +562,67 @@ async function measure(page) {
       ...document.querySelectorAll('[data-slot="hero-kpi-column"]'),
     ];
     const tooltip = document.querySelector("[data-globe-tooltip]");
+    const resolveVar = (name) => {
+      const probe = document.createElement("span");
+      probe.style.color = `var(${name})`;
+      probe.style.position = "absolute";
+      probe.style.pointerEvents = "none";
+      document.body.appendChild(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    };
+    // 把半透明点阵色叠在页面底色上，量真实显示出来的对比度；
+    // 状态节点本身不透明，同样按页面底色算非文本对比度。
+    const contrastOver = (foreground, background) => {
+      const surface = document.createElement("canvas");
+      surface.width = 1;
+      surface.height = 1;
+      const surfaceCtx = surface.getContext("2d", { willReadFrequently: true });
+      if (!surfaceCtx) return null;
+      const luminance = (pixel) => {
+        const channel = (value) => {
+          const normalized = value / 255;
+          return normalized <= 0.03928
+            ? normalized / 12.92
+            : ((normalized + 0.055) / 1.055) ** 2.4;
+        };
+        return (
+          0.2126 * channel(pixel[0]) +
+          0.7152 * channel(pixel[1]) +
+          0.0722 * channel(pixel[2])
+        );
+      };
+      surfaceCtx.fillStyle = background;
+      surfaceCtx.fillRect(0, 0, 1, 1);
+      const base = [...surfaceCtx.getImageData(0, 0, 1, 1).data];
+      surfaceCtx.fillStyle = foreground;
+      surfaceCtx.fillRect(0, 0, 1, 1);
+      const drawn = [...surfaceCtx.getImageData(0, 0, 1, 1).data];
+      const high = Math.max(luminance(base), luminance(drawn));
+      const low = Math.min(luminance(base), luminance(drawn));
+      return Number(((high + 0.05) / (low + 0.05)).toFixed(2));
+    };
+    const background = resolveVar("--background");
+    const dot = resolveVar("--globe-dot");
+    const nodePalette = {
+      online: resolveVar("--success"),
+      partial: resolveVar("--warning"),
+      offline: resolveVar("--destructive"),
+    };
+    const theme = document.documentElement.dataset.theme;
+    // 旧版点阵 = muted-foreground 60%；这里用同一套叠色算法留一个基线，
+    // 断言新点阵的实测对比度确实比旧版高（不是只换了注释）。
+    const legacyDot = `color-mix(in oklab, ${
+      theme === "light" ? "oklch(0.52 0.035 265.1)" : "oklch(0.7 0.015 285)"
+    } 60%, transparent)`;
+    const contrast = {
+      dot: contrastOver(dot, background),
+      legacyDot: contrastOver(legacyDot, background),
+      online: contrastOver(nodePalette.online, background),
+      partial: contrastOver(nodePalette.partial, background),
+      offline: contrastOver(nodePalette.offline, background),
+    };
     return {
       viewport: { width: window.innerWidth, height: window.innerHeight },
       scrollWidth: document.documentElement.scrollWidth,
@@ -492,6 +630,12 @@ async function measure(page) {
       scrollHeight: document.documentElement.scrollHeight,
       theme: document.documentElement.dataset.theme ?? null,
       lang: document.documentElement.lang ?? null,
+      colors: {
+        background,
+        dot,
+        nodePalette,
+      },
+      contrast,
       hero: rect(hero),
       heroGrid: heroStyle
         ? {
@@ -502,6 +646,10 @@ async function measure(page) {
           }
         : null,
       card: rect(card),
+      cardPaddingX: card
+        ? parseFloat(getComputedStyle(card).paddingLeft) +
+          parseFloat(getComputedStyle(card).paddingRight)
+        : null,
       cardSurface: surface(card),
       stage: rect(stage),
       stageSurface: surface(stage),
@@ -547,6 +695,44 @@ async function measure(page) {
           : null,
       },
       heroAria: card?.getAttribute("aria-label") ?? null,
+      palette: {
+        online: resolveVar("--success"),
+        partial: resolveVar("--warning"),
+        offline: resolveVar("--destructive"),
+      },
+      serverGrid: rect(serverGrid),
+      serverGridColumns: serverGridStyle
+        ? serverGridStyle.gridTemplateColumns
+        : null,
+      serverGridGap: serverGridStyle ? serverGridStyle.columnGap : null,
+      serverCards: serverGrid
+        ? [...serverGrid.children].slice(0, 4).map((element) => rect(element))
+        : [],
+      chipRow: rect(chipRow),
+      chips: [...document.querySelectorAll("[data-region-chip]")].map(
+        (element) => ({
+          ...rect(element),
+          country: element.getAttribute("data-region-country"),
+          status: element.getAttribute("data-region-status"),
+          total: Number(element.getAttribute("data-region-total")),
+          online: Number(element.getAttribute("data-region-online")),
+          title: element.getAttribute("title"),
+          text: element.textContent,
+          background: getComputedStyle(element).backgroundColor,
+          color: getComputedStyle(element).color,
+        }),
+      ),
+      overflowChip: overflowChip
+        ? {
+            ...rect(overflowChip),
+            text: overflowChip.textContent,
+            title: overflowChip.getAttribute("title"),
+            regions: Number(overflowChip.getAttribute("data-region-overflow")),
+            nodes: Number(
+              overflowChip.getAttribute("data-region-overflow-nodes"),
+            ),
+          }
+        : null,
       sparklines: sparklines.map((element) => ({
         ...rect(element),
         kind: element.getAttribute("data-kind"),
@@ -561,6 +747,18 @@ async function measure(page) {
             status: tooltip.getAttribute("data-globe-tooltip-status"),
             name: text(tooltip.querySelector("[data-globe-tooltip-name]")),
             counts: text(tooltip.querySelector("[data-globe-tooltip-counts]")),
+            statusLine: text(
+              tooltip.querySelector("[data-globe-tooltip-status-line]"),
+            ),
+            tone: tooltip
+              .querySelector("[data-globe-tooltip-status-line]")
+              ?.getAttribute("data-globe-tooltip-tone") ?? null,
+            statusColor: (() => {
+              const line = tooltip.querySelector(
+                "[data-globe-tooltip-status-line]",
+              );
+              return line ? getComputedStyle(line).color : null;
+            })(),
             names: text(tooltip.querySelector("[data-globe-tooltip-names]")),
             text: tooltip.textContent,
             rect: rect(tooltip),
@@ -615,6 +813,32 @@ function assertCommon(label, metrics, hintAria) {
     ["dark", "light"].includes(metrics.theme) && metrics.lang !== null,
     JSON.stringify({ theme: metrics.theme, lang: metrics.lang }),
   );
+  // 点 / 节点对比度：用画布把半透明点阵叠在页面底色上实测。
+  const contrast = metrics.contrast;
+  check(
+    `${label}: 陆地点对比度高于旧版（${contrast?.dot}:1 > ${contrast?.legacyDot}:1）`,
+    typeof contrast?.dot === "number" &&
+      typeof contrast?.legacyDot === "number" &&
+      contrast.dot > contrast.legacyDot,
+    JSON.stringify(contrast),
+  );
+  check(
+    `${label}: 陆地点对比度达到可读阈值（暗色 ≥4 / 亮色 ≥2.4）`,
+    metrics.theme === "dark" ? contrast?.dot >= 4 : contrast?.dot >= 2.4,
+    JSON.stringify({ theme: metrics.theme, dot: contrast?.dot }),
+  );
+  check(
+    `${label}: 亮色点阵使用 #9aa0ad`,
+    metrics.theme !== "light" || metrics.colors?.dot === "rgb(154, 160, 173)",
+    JSON.stringify(metrics.colors?.dot),
+  );
+  check(
+    `${label}: 三档节点色对页面底色 ≥4.5:1`,
+    ["online", "partial", "offline"].every(
+      (status) => contrast?.[status] >= 4.5,
+    ),
+    JSON.stringify(contrast),
+  );
   // 地球不在卡片里：卡片不再为它留白。
   check(
     `${label}: 地球在 KPI 卡片之外`,
@@ -644,47 +868,77 @@ function assertCommon(label, metrics, hintAria) {
   );
 }
 
-/** 页头两列布局：卡片满宽占左列，地球区域独立、无卡片材质。 */
+/**
+ * 页头与服务器列表共用同一套 4 列栅格。
+ *
+ * - KPI 卡片占 3 列 + 2 个 gap，右缘 = 第 3 张服务器卡右缘；
+ * - 地球占最后 1 列（1440 下 336px），不套卡片材质；
+ * - 卡片高度不超过地球区域，地区 chips 填在卡片下部。
+ */
 function assertWideLayout(label, metrics) {
   const tracks = parseTracks(metrics.heroGrid?.gridTemplateColumns);
   const gap = Number.parseFloat(metrics.heroGrid?.columnGap ?? "0");
+  const serverTracks = parseTracks(metrics.serverGridColumns);
+  const serverGap = Number.parseFloat(metrics.serverGridGap ?? "0");
   check(
-    `${label}: ≥lg 页头是两列 1fr + ${GLOBE_DIAMETER}px`,
-    tracks.length === 2 && Math.abs(tracks[1] - GLOBE_DIAMETER) <= 1,
-    JSON.stringify(metrics.heroGrid),
+    `${label}: 页头与列表同为 4 列栅格`,
+    tracks.length === 4 &&
+      serverTracks.length === 4 &&
+      Math.abs(gap - serverGap) <= 0.1,
+    JSON.stringify({ hero: metrics.heroGrid, server: metrics.serverGridColumns }),
   );
+  const expectedCardWidth =
+    tracks.length === 4 ? tracks[0] + tracks[1] + tracks[2] + gap * 2 : 0;
   check(
-    `${label}: 地球直径 ${GLOBE_DIAMETER}px（不再撑高页头）`,
-    metrics.disc !== null &&
-      Math.abs(metrics.disc.width - GLOBE_DIAMETER) <= 1 &&
-      Math.abs(metrics.disc.height - GLOBE_DIAMETER) <= 1,
-    JSON.stringify(metrics.disc),
-  );
-  check(
-    `${label}: 页头总高度被球控制在 ${GLOBE_DIAMETER}px 量级`,
-    metrics.hero !== null &&
-      metrics.hero.height <= GLOBE_DIAMETER + 20 &&
-      metrics.hero.height >= GLOBE_DIAMETER - 1,
-    JSON.stringify({ hero: metrics.hero.height, disc: metrics.disc?.height }),
-  );
-  check(
-    `${label}: KPI 卡片占满左列`,
+    `${label}: KPI 卡片占 3 列（${expectedCardWidth.toFixed(1)}px）`,
     metrics.card !== null &&
-      tracks.length === 2 &&
-      Math.abs(metrics.card.width - tracks[0]) <= 1,
+      Math.abs(metrics.card.width - expectedCardWidth) <= 1,
+    JSON.stringify({ card: metrics.card, tracks, gap }),
+  );
+  check(
+    `${label}: 第 3 张服务器卡存在`,
+    metrics.serverCards.length >= 3 && metrics.serverCards[2] !== null,
+    JSON.stringify(metrics.serverCards.length),
+  );
+  const thirdCardRight = metrics.serverCards[2]?.right ?? null;
+  check(
+    `${label}: 卡片右缘 = 第 3 张服务器卡右缘（≤1px）`,
+    metrics.card !== null &&
+      thirdCardRight !== null &&
+      Math.abs(metrics.card.right - thirdCardRight) <= 1,
     JSON.stringify({
-      card: metrics.card,
-      tracks,
-      gap,
+      cardRight: metrics.card?.right,
+      thirdServerCardRight: thirdCardRight,
+      delta:
+        metrics.card && thirdCardRight !== null
+          ? Number((metrics.card.right - thirdCardRight).toFixed(2))
+          : null,
     }),
   );
   check(
-    `${label}: 球区靠右对齐、与卡片之间留出呼吸`,
+    `${label}: 地球占最后 1 列（${tracks[3]?.toFixed(1)}px，300–340）`,
+    tracks.length === 4 &&
+      tracks[3] >= GLOBE_MIN - 1 &&
+      tracks[3] <= GLOBE_MAX + 1 &&
+      metrics.disc !== null &&
+      Math.abs(metrics.disc.width - tracks[3]) <= 1,
+    JSON.stringify({ track: tracks[3], disc: metrics.disc }),
+  );
+  check(
+    `${label}: 1440 地球 336px（误差 ≤1px）`,
+    metrics.disc !== null &&
+      Math.abs(metrics.disc.width - GLOBE_1440) <= 1 &&
+      Math.abs(metrics.disc.height - GLOBE_1440) <= 1,
+    JSON.stringify(metrics.disc),
+  );
+  check(
+    `${label}: 球区靠右对齐、与卡片之间留出一个 gap`,
     metrics.stage !== null &&
       metrics.hero !== null &&
+      metrics.card !== null &&
       Math.abs(metrics.stage.right - metrics.hero.right) <= 1 &&
-      Math.abs(metrics.stage.width - GLOBE_DIAMETER) <= 1 &&
-      metrics.stage.left >= metrics.card.right + gap,
+      Math.abs(metrics.stage.width - tracks[3]) <= 1 &&
+      Math.abs(metrics.stage.left - (metrics.card.right + gap)) <= 1,
     JSON.stringify({
       stage: metrics.stage,
       hero: metrics.hero,
@@ -707,15 +961,40 @@ function assertWideLayout(label, metrics) {
     JSON.stringify(metrics.stageSurface),
   );
   check(
-    `${label}: 卡片拉伸到与地球同高（页头无上下空隙）`,
-    metrics.card !== null && Math.abs(metrics.card.height - 300) <= 1,
-    String(metrics.card?.height),
+    `${label}: 卡片高度不超过地球区域（300–340）`,
+    metrics.card !== null &&
+      metrics.disc !== null &&
+      metrics.card.height <= metrics.disc.height + 1 &&
+      metrics.card.height <= GLOBE_MAX + 1,
+    JSON.stringify({
+      cardHeight: metrics.card?.height,
+      discHeight: metrics.disc?.height,
+    }),
   );
   check(
-    `${label}: 三列 KPI 保持 240px 列宽`,
+    `${label}: 三列 KPI 等分铺满卡片内容宽度`,
     metrics.kpiColumns.length === 3 &&
-      metrics.kpiColumns.every((column) => Math.abs(column.width - 240) <= 1),
-    JSON.stringify(metrics.kpiColumns.map((column) => column.width)),
+      metrics.card !== null &&
+      metrics.cardPaddingX !== null &&
+      Math.abs(
+        Math.max(...metrics.kpiColumns.map((column) => column.width)) -
+          Math.min(...metrics.kpiColumns.map((column) => column.width)),
+      ) <= 2 &&
+      Math.abs(
+        metrics.kpiColumns[0].left -
+          (metrics.card.left + metrics.cardPaddingX / 2),
+      ) <= 2 &&
+      Math.abs(
+        metrics.kpiColumns[2].right -
+          (metrics.card.right - metrics.cardPaddingX / 2),
+      ) <= 2,
+    JSON.stringify({
+      widths: metrics.kpiColumns.map((column) => column.width),
+      card: metrics.card,
+      cardPaddingX: metrics.cardPaddingX,
+      firstLeft: metrics.kpiColumns[0]?.left,
+      lastRight: metrics.kpiColumns[2]?.right,
+    }),
   );
   check(
     `${label}: 问号在球区右上角`,
@@ -736,10 +1015,10 @@ function assertNarrowLayout(label, metrics) {
     JSON.stringify({ card: metrics.card, stage: metrics.stage }),
   );
   check(
-    `${label}: <lg 球宽跟随容器（最大 ${GLOBE_DIAMETER}）`,
+    `${label}: <lg 球宽跟随容器（300–340）`,
     metrics.disc !== null &&
-      metrics.disc.width <= GLOBE_DIAMETER + 1 &&
-      metrics.disc.width > 240,
+      metrics.disc.width <= GLOBE_MAX + 1 &&
+      metrics.disc.width >= GLOBE_MIN,
     JSON.stringify(metrics.disc),
   );
   check(
@@ -874,7 +1153,13 @@ async function hoverNode(page, target) {
  * 悬停/聚焦「?」：tooltip 必须展开为完整的双语图例，而不是常驻在页面里。
  * tooltip 走 Radix Portal，所以截图用整页 / 视口，不能用 hero 局部截图。
  */
-async function checkHintTooltip(page, label, expectedText, shotName) {
+async function checkHintTooltip(
+  page,
+  label,
+  expectedText,
+  expectedLegends,
+  shotName,
+) {
   // 先回到页顶：地球绝对定位会向上溢出卡片，滚动后「?」可能被吸顶导航盖住。
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.waitForTimeout(120);
@@ -887,7 +1172,31 @@ async function checkHintTooltip(page, label, expectedText, shotName) {
   const tip = await page.evaluate(() => {
     const element = document.querySelector('[data-slot="tooltip-content"]');
     if (!element) return null;
+    const resolveVar = (name) => {
+      const probe = document.createElement("span");
+      probe.style.color = `var(${name})`;
+      probe.style.position = "absolute";
+      probe.style.pointerEvents = "none";
+      document.body.appendChild(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    };
     return {
+      hint: element.querySelector("[data-globe-hint-text]")?.textContent ?? null,
+      legends: [...element.querySelectorAll("[data-globe-legend]")].map(
+        (line) => ({
+          status: line.getAttribute("data-globe-legend"),
+          text: line.textContent,
+          color: getComputedStyle(line).color,
+          dot: getComputedStyle(line.firstElementChild).backgroundColor,
+        }),
+      ),
+      palette: {
+        online: resolveVar("--success"),
+        partial: resolveVar("--warning"),
+        offline: resolveVar("--destructive"),
+      },
       text: element.textContent,
       fontSize: getComputedStyle(element).fontSize,
       rect: element.getBoundingClientRect().toJSON(),
@@ -895,9 +1204,30 @@ async function checkHintTooltip(page, label, expectedText, shotName) {
   });
   report.metrics[`${label}-hint-tooltip`] = tip;
   check(
-    `${label}: 问号 tooltip 文案 = hero.globeHint`,
-    tip?.text === expectedText,
-    JSON.stringify({ text: tip?.text, expected: expectedText }),
+    `${label}: 问号 tooltip 第一行 = hero.globeHint`,
+    tip?.hint === expectedText,
+    JSON.stringify({ hint: tip?.hint, expected: expectedText }),
+  );
+  check(
+    `${label}: 图例三行 = 绿 / 黄 / 红文字`,
+    ["online", "partial", "offline"].every(
+      (status) =>
+        tip?.legends?.find((line) => line.status === status)?.text ===
+        expectedLegends[status],
+    ),
+    JSON.stringify(tip?.legends),
+  );
+  check(
+    `${label}: 图例三行颜色 = success / warning / destructive`,
+    ["online", "partial", "offline"].every(
+      (status) =>
+        tip?.legends?.find((line) => line.status === status)?.color ===
+        tip.palette[status],
+    ),
+    JSON.stringify({
+      legends: tip?.legends,
+      palette: tip?.palette,
+    }),
   );
   check(
     `${label}: 问号 tooltip 12px`,
@@ -917,6 +1247,104 @@ async function checkHintTooltip(page, label, expectedText, shotName) {
   check(`${label}: 问号键盘聚焦也展开 tooltip`, openedOnFocus);
   await page.keyboard.press("Escape");
   await page.waitForTimeout(250);
+}
+
+/** 地区 chips：数量 / 排序 / 三色映射 / 未分组 / +N / 不溢出。 */
+function assertRegionChips(label, metrics) {
+  const expected = REGIONS.chips;
+  check(
+    `${label}: 地区 chips 最多 8 个`,
+    metrics.chips.length === expected.length &&
+      metrics.chips.length === Math.min(8, expected.length),
+    JSON.stringify({
+      rendered: metrics.chips.length,
+      expected: expected.length,
+    }),
+  );
+  check(
+    `${label}: chips 按节点数降序，顺序与聚合一致`,
+    metrics.chips.every(
+      (chip, index) =>
+        chip.country === (expected[index]?.country ?? "ungrouped") &&
+        chip.total === expected[index]?.total &&
+        chip.online === expected[index]?.online,
+    ),
+    JSON.stringify(
+      metrics.chips.map((chip) => [chip.country, chip.total, chip.online]),
+    ),
+  );
+  check(
+    `${label}: chips 的节点数单调不增`,
+    metrics.chips.every(
+      (chip, index) =>
+        index === 0 || metrics.chips[index - 1].total >= chip.total,
+    ),
+    JSON.stringify(metrics.chips.map((chip) => chip.total)),
+  );
+  // 每枚 chip 的 `在线/总数` 与 aria/title 都来自同一份数据。
+  check(
+    `${label}: chip 文本含「在线/总数」且 title 是完整国家名`,
+    metrics.chips.every((chip) => {
+      const group = expected.find(
+        (item) => (item.country ?? "ungrouped") === chip.country,
+      );
+      return (
+        group !== undefined &&
+        chip.text.includes(`${group.online}/${group.total}`) &&
+        typeof chip.title === "string" &&
+        chip.title.length > 0
+      );
+    }),
+    JSON.stringify(
+      metrics.chips.map((chip) => [chip.text, chip.title]),
+    ),
+  );
+  // 三档状态色在 fixture 里各至少一枚；未分组必须是中性 `ungrouped`。
+  const statuses = new Set(metrics.chips.map((chip) => chip.status));
+  check(
+    `${label}: 绿 / 黄 / 红三档 chip 同屏`,
+    statuses.has("online") &&
+      statuses.has("partial") &&
+      statuses.has("offline"),
+    JSON.stringify([...statuses]),
+  );
+  const ungrouped = metrics.chips.find((chip) => chip.country === "ungrouped");
+  check(
+    `${label}: 无 country_code 的节点显示「未分组」中性 chip`,
+    ungrouped !== undefined &&
+      ungrouped.status === "ungrouped" &&
+      ungrouped.title === zh.publicStatus.hero.regionUngrouped,
+    JSON.stringify(ungrouped),
+  );
+  const colors = new Map(
+    metrics.chips.map((chip) => [chip.status, chip.background]),
+  );
+  check(
+    `${label}: 三档底色互不相同（状态色 8%）`,
+    colors.size >= 4 &&
+      colors.get("online") !== colors.get("partial") &&
+      colors.get("partial") !== colors.get("offline") &&
+      colors.get("ungrouped") !== colors.get("offline"),
+    JSON.stringify([...colors]),
+  );
+  check(
+    `${label}: 超过 8 个地区显示 +N`,
+    metrics.overflowChip !== null &&
+      metrics.overflowChip.text === `+${REGIONS.overflow}` &&
+      metrics.overflowChip.regions === REGIONS.overflow &&
+      metrics.overflowChip.nodes === REGIONS.hiddenNodes,
+    JSON.stringify(metrics.overflowChip),
+  );
+  check(
+    `${label}: chips 行不超出卡片右缘`,
+    metrics.chipRow !== null &&
+      metrics.card !== null &&
+      metrics.chipRow.right <= metrics.card.right - 1,
+    JSON.stringify({
+      chipRow: metrics.chipRow,
+      card: metrics.card,
+    }),
+  );
 }
 
 async function runViewport(browser, base, { width, height, theme }) {
@@ -953,9 +1381,15 @@ async function runViewport(browser, base, { width, height, theme }) {
   } else {
     assertNarrowLayout(label, metrics);
   }
+  assertRegionChips(label, metrics);
 
   await captureLocator(page, '[data-slot="hero-globe-stage"]', `globe-${width}-${theme}`);
   await captureLocator(page, "[data-hero]", `hero-${width}-${theme}`);
+  await captureLocator(
+    page,
+    '[data-slot="hero-region-chips"]',
+    `region-chips-${width}-${theme}`,
+  );
   if (width < 1024) {
     await capture(page, `page-${width}-${theme}`, { fullPage: true });
   } else {
@@ -968,6 +1402,7 @@ async function runViewport(browser, base, { width, height, theme }) {
       page,
       label,
       HINT_ZH,
+      LEGEND_ZH,
       `hint-tooltip-${width}-${theme}`,
     );
   }
@@ -1102,22 +1537,22 @@ async function runStatic(browser, base) {
     const jp = samples.find((sample) => sample.country === "JP");
     const hk = samples.find((sample) => sample.country === "HK");
     check(
-      `${label}: 节点直径随台数变大（JP 4 台 > HK 1 台）`,
+      `${label}: 节点直径随台数变大（JP 4 台 8px > HK 1 台 4px）`,
       jp.diameter > hk.diameter &&
-        jp.diameter >= 6 &&
-        hk.diameter >= 4 &&
-        jp.diameter <= 17 &&
-        hk.diameter <= 10,
+        jp.diameter >= 7 &&
+        hk.diameter >= 3 &&
+        jp.diameter <= 10 &&
+        hk.diameter <= 6,
       JSON.stringify({ jp: jp.diameter, hk: hk.diameter }),
     );
-    // 1 台 = 半径 3px（直径约 6px），4 台 = 半径 5px（直径约 10px）。
-    // 直径应约等于 2 × 半径：1 台半径 3px、4 台半径 5px（含 1.5px 描边）。
+    // 1 台 = 半径 2px（直径约 4px），4 台 = 半径 4px（直径约 8px）；
+    // 2px 卡片色描边落在填充之外，不改变填充直径。
     check(
-      `${label}: 节点直径约等于 2 × 半径（3–8px）`,
+      `${label}: 节点直径约等于 2 × 半径（直径 4–9px）`,
       Math.abs(hk.diameter - hk.nominalRadius * 2) <= 2 &&
         Math.abs(jp.diameter - jp.nominalRadius * 2) <= 2 &&
-        hk.nominalRadius === 3 &&
-        jp.nominalRadius === 5,
+        hk.nominalRadius === 2 &&
+        jp.nominalRadius === 4,
       JSON.stringify({
         hk: { diameter: hk.diameter, radius: hk.nominalRadius },
         jp: { diameter: jp.diameter, radius: jp.nominalRadius },
@@ -1130,16 +1565,19 @@ async function runStatic(browser, base) {
     {
       country: "JP",
       status: "online",
+      label: zh.publicStatus.hero.globeStatusOnline,
       file: "tooltip-all-online-1440-dark",
     },
     {
       country: "CN",
       status: "partial",
+      label: zh.publicStatus.hero.globeStatusPartial,
       file: "tooltip-partial-1440-dark",
     },
     {
       country: "KR",
       status: "offline",
+      label: zh.publicStatus.hero.globeStatusOffline,
       file: "tooltip-all-offline-1440-dark",
     },
   ];
@@ -1157,6 +1595,23 @@ async function runStatic(browser, base) {
       `${label}: ${expectation.country} tooltip 状态 = ${expectation.status}`,
       hovered.tooltip?.status === expectation.status,
       JSON.stringify(hovered.tooltip),
+    );
+    check(
+      `${label}: ${expectation.country} tooltip 状态行 = ${expectation.label}`,
+      hovered.tooltip?.statusLine === expectation.label &&
+        hovered.tooltip?.tone === expectation.status,
+      JSON.stringify({
+        statusLine: hovered.tooltip?.statusLine,
+        tone: hovered.tooltip?.tone,
+      }),
+    );
+    check(
+      `${label}: ${expectation.country} tooltip 状态行用对应状态色`,
+      hovered.tooltip?.statusColor === hovered.palette[expectation.status],
+      JSON.stringify({
+        statusColor: hovered.tooltip?.statusColor,
+        expected: hovered.palette[expectation.status],
+      }),
     );
     check(
       `${label}: ${expectation.country} tooltip 台数 = ${target.total}/${target.online}/${target.offline}`,
@@ -1247,7 +1702,13 @@ async function runEnglish(browser, base) {
   report.metrics[label] = metrics;
   assertCommon(label, metrics, HINT_ARIA_EN);
   await captureLocator(page, "[data-hero]", "hero-1440-dark-en");
-  await checkHintTooltip(page, label, HINT_EN, "hint-tooltip-1440-dark-en");
+  await checkHintTooltip(
+    page,
+    label,
+    HINT_EN,
+    LEGEND_EN,
+    "hint-tooltip-1440-dark-en",
+  );
 
   const cn = projectNode("CN", metrics.disc, FACING_DEG);
   await hoverNode(page, cn);
@@ -1276,9 +1737,9 @@ async function runEnglish(browser, base) {
   await context.close();
 }
 
-/** 断点之间的横向溢出（1024 / 768）。 */
+/** 断点之间的横向溢出（1280 / 1024 / 768）。 */
 async function runOverflow(browser, base) {
-  for (const width of [1024, 768]) {
+  for (const width of [1280, 1024, 768]) {
     const label = `${width}/overflow`;
     const { page, context, consoleErrors } = await openPage(browser, base, {
       width,
@@ -1304,6 +1765,7 @@ async function runOverflow(browser, base) {
         metrics.sparklines.every((line) => line.height > 0 && line.width > 0),
       JSON.stringify(metrics.sparklines.map((line) => [line.width, line.height])),
     );
+    assertRegionChips(label, metrics);
     check(
       `${label}: 无 console 错误`,
       consoleErrors.length === 0,
@@ -1355,65 +1817,91 @@ const nodeReading = (country) => {
 };
 writeFileSync(
   resolve(OUT, "README.md"),
-  `# 页头点阵地球验收 / Globe-stage hero acceptance
+  `# 页头栅格 + 点阵地球 + 地区 chips 验收 / Hero grid, globe, region chips
 
-**中文**：探针页（\`/status\`）页头把点阵地球从 KPI 卡片里移了出来——左侧是满宽的
-KPI 卡片，右侧是 **${wide?.disc?.width ?? GLOBE_DIAMETER}px** 的地球区域（靠右对齐），
-不套卡片、无边框、无底色，只靠一层 primary 3–4% 的径向光晕把球托在页面背景上；
-\`<lg\` 时地球落到卡片下方并居中。球不再把页头撑到 500px 高：页头高度就是球高。
-图例收成球右上角的小问号，悬停 / 键盘聚焦才展开，不再常驻一行说明。节点按状态
-着色（绿 = 全部在线、橙 = 部分离线、红 = 全部离线），半径随台数 3–8px（直径
-6–16px），外圈卡片色描边；悬停给出国家名、总 / 在线 / 离线与最多 3 个节点名，
-没有点击行为。
+**中文**：探针页（\`/status\`）页头与服务器列表共用同一套栅格
+（\`grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4\`）。KPI 卡片占
+3 列（xl）/ 2 列（lg、sm），地球占最后 1 列；1440 下卡片右缘与第 3 张服务器卡
+右缘对齐（误差 ≤1px），地球宽 **${wide?.disc?.width ?? GLOBE_1440}px**。
+卡片里的三列 KPI 等分铺满内容宽度，列距 44px，面积图随列宽变长。
+地球不套卡片、无边框、无底色，只保留一层 primary 3–4% 的径向光晕；
+\`<lg\` 时地球落到卡片下方，宽度最多 340px。
+
+节点按状态着色（绿 = 全部在线、黄 = 部分离线、红 = 全部离线），
+**直径 4–9px**（按台数）、外圈 **2px** 卡片色描边；陆地点阵暗色用
+foreground 45%、亮色约 #9aa0ad，点半径略增。悬停给出国家名、总 / 在线 /
+离线、一行状态文字（绿 / 黄 / 红）与最多 3 个节点名，没有点击行为。
+图例收成球右上角的小问号，tooltip 里逐行给出绿 / 黄 / 红三档。
+
+卡片脚注下方新增「地区分布」chips：最多 8 个、按节点数降序，每枚显示
+国旗 + 国家名 + \`在线/总数\`，底色是状态色的 8%；超过 8 个折成 \`+N\`；
+没有国家代码的节点归到中性的「未分组」。chips 只读，点击不下钻。
 
 \`\`\`
-≥lg（1028px + 24px + 300px）
-┌────────────────────────────────────────────┐  ┌───────────────────────┐
-│ KPI 卡片（占满左列 1028px，内容自然高度）     │  │                  [?]  │
-│ 结论 · 三列 240px / 48px · 脚注              │  │   点阵地球 300px      │
-└────────────────────────────────────────────┘  └───────────────────────┘
-                                               [?] 悬停 → 图例 tooltip
+1440（同一套 4 列栅格）
+┌──────────────────────────────────────────────┐ ┌───────────────┐
+│ KPI 卡片：3 列（1010px）                      │ │            [?]│
+│ 结论 · 三列等分铺满 / 44px 列距 · 脚注        │ │  点阵地球 326px│
+│ 地区分布 🇯🇵 日本 4/4 🇨🇳 中国 2/3 … +6        │ │               │
+└──────────────────────────────────────────────┘ └───────────────┘
+└─ 与下方第 3 张服务器卡右缘对齐 ─┘
 
-<lg
-┌──────────────────────────┐
-│ KPI 卡片（满宽）           │
-└──────────────────────────┘
-      点阵地球（min(容器, 300)）+ 右上角 [?]
+390：KPI 卡片满宽 → 地区 chips 换行 → 地球 340px 居中
 \`\`\`
 
-**English**: The probe page header no longer keeps the dot globe inside the KPI
-card: the left column is the full-width KPI card and the right column is a
-**${wide?.disc?.width ?? GLOBE_DIAMETER}px** globe (right-aligned) with no card
-surface, no border and no fill — only a 3–4% primary radial glow tucking it onto
-the page. Below \`lg\` the globe drops under the card, centred. The globe no
-longer stretches the header to 500px: the header is exactly as tall as the
-sphere. The legend is a small "?" in the sphere's top-right corner that expands
-on hover / keyboard focus instead of a standing caption. Nodes are
-status-coloured (green all online, orange partially offline, red fully offline),
-3–8px in radius (6–16px in diameter), ringed in the card colour; hovering shows
-the country name, total / online / offline counts and up to three node names,
-with no click behaviour.
+**English**: The probe header now shares the server-list grid
+(\`grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4\`). The KPI card spans
+three columns at xl (two at lg/sm) and the globe takes the last column; at 1440
+the card's right edge lands on the third server card's right edge (≤1px) and the
+globe is **${wide?.disc?.width ?? GLOBE_1440}px** wide. The three KPI tracks split
+the card's content width evenly with a 44px gutter, and the area charts stretch
+with them. The globe keeps no card surface, border or fill — only the faint
+3–4% primary radial glow; below \`lg\`
+it drops under the card at up to 340px.
+
+Nodes are status-coloured (green all online, yellow partially offline, red fully
+offline), **4–9px in diameter** by node count with a **2px** card-coloured ring;
+the land dot field uses foreground at 45% in dark mode and roughly #9aa0ad in
+light, with a slightly larger dot radius. Hovering shows the country name,
+total / online / offline, a coloured status line and up to three node names,
+with no click. The legend is the small "?" in the globe's top-right corner, whose
+tooltip lists the green / yellow / red meanings.
+
+A "Regions" chip row now fills the card's lower blank: at most 8 chips sorted by
+node count, each showing flag + country name + \`online/total\` on an 8%-opacity
+status background; beyond eight folds into \`+N\`; nodes without a country code
+become a neutral "Ungrouped" chip. The chips are read-only.
 
 ## 读数 / Readings (1440)
 
 | 项目 / Item | 值 / Value |
 |---|---|
-| 地球直径 / globe diameter | ${wide?.disc?.width ?? GLOBE_DIAMETER} × ${wide?.disc?.height ?? GLOBE_DIAMETER} px |
-| 页头高度 / hero height | ${wide?.hero?.height ?? GLOBE_DIAMETER} px |
-| KPI 卡片 / KPI card | ${wide?.card?.width ?? 1028} × ${wide?.card?.height ?? 229} px |
-| 页头栅格 / hero grid | ${wide?.heroGrid?.gridTemplateColumns ?? "1028px 300px"} + ${wide?.heroGrid?.columnGap ?? "24px"} |
+| 地球直径 / globe diameter | ${wide?.disc?.width ?? GLOBE_1440} × ${wide?.disc?.height ?? GLOBE_1440} px |
+| 页头高度 / hero height | ${wide?.hero?.height ?? GLOBE_1440} px |
+| KPI 卡片 / KPI card | ${wide?.card?.width ?? 1010} × ${wide?.card?.height ?? 326} px |
+| 页头栅格 / hero grid | ${wide?.heroGrid?.gridTemplateColumns ?? "326px 326px 326px 326px"} + ${wide?.heroGrid?.columnGap ?? "16px"} |
+| 第 3 张服务器卡右缘 / 3rd server-card right | ${wide?.serverCards?.[2]?.right ?? "—"} px |
+| 卡片右缘 / card right | ${wide?.card?.right ?? "—"} px |
 | 国家节点 / country nodes | ${wide?.globeNodes ?? NODES.length} |
 | 陆地点阵 / land samples | ${wide?.landSamples ?? 0} |
-| 状态计数 / status counts | ${STATUS_COUNTS.online} green / ${STATUS_COUNTS.partial} orange / ${STATUS_COUNTS.offline} red |
+| 状态计数 / status counts | ${STATUS_COUNTS.online} green / ${STATUS_COUNTS.partial} yellow / ${STATUS_COUNTS.offline} red |
 | JP（4 台）/ JP (4 nodes) | ${nodeReading("JP")} |
 | KR（2 台）/ KR (2 nodes) | ${nodeReading("KR")} |
 | HK（1 台）/ HK (1 node) | ${nodeReading("HK")} |
+| 地区 chips / region chips | ${wide?.chips?.length ?? 0} + ${wide?.overflowChip?.text ?? "+0"} / ${REGIONS.overflow} hidden regions |
 | 图例 / legend | 右上角「?」按钮，悬停 tooltip ${report.metrics["1440/dark-hint-tooltip"]?.fontSize ?? "12px"} |
+| 点阵对比度 / dot contrast | ${wide?.contrast?.dot ?? "—"}:1（旧版 / legacy ${wide?.contrast?.legacyDot ?? "—"}:1） |
+| 节点对比度 / node contrast | ${Math.min(
+    wide?.contrast?.online ?? 0,
+    wide?.contrast?.partial ?? 0,
+    wide?.contrast?.offline ?? 0,
+  ).toFixed(2)}:1 起 / min |
 | 横向溢出 / horizontal overflow | ${wide?.scrollWidth ?? 0} ≤ ${wide?.viewport?.width ?? 1440} |
 
 Screenshots: 1440 / 390 × light / dark, one globe hover per status, the "?"
-legend tooltip (zh + en), the English page and the reduced-motion still.
-\`report.json\` holds every assertion and geometry / pixel reading.
+legend tooltip (zh + en), the region chips row (1440 / 390, light / dark), the
+English page and the reduced-motion still. \`report.json\` holds every assertion
+and geometry / pixel reading.
 
 Generated: ${report.generatedAt}
 Checks: ${report.checks.length - failed.length}/${report.checks.length} passed

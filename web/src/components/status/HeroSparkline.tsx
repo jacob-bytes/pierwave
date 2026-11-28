@@ -23,9 +23,9 @@ import { cn } from "@/lib/utils";
 /**
  * hero 三个 KPI 下方的迷你图。
  *
- * 视觉克制是硬要求：图高 20 / 24px、线宽 1px、无坐标轴 / 网格 / 图例，
- * 只有一层很淡的面积渐变（速率图）。数值仍然由上方的大数字给，图只表达「趋势」，
- * 更像数字的注脚而不是一张独立的图表。
+ * 视觉克制是硬要求：图高 20 / 24px、线宽 1.5px、无坐标轴 / 网格 / 图例，
+ * 每张图只有一层很淡的面积渐变（12% 的线色，顶部到底部淡出，跟随折线颜色）。
+ * 数值仍然由上方的大数字给，图只表达「趋势」，更像数字的注脚而不是一张独立的图表。
  *
  * 空态与缺口：
  * - 整段没有数据（旧后端没有 `series`，或全 null）→ 虚线基线 +「数据收集中」，
@@ -165,9 +165,10 @@ export function HeroSparkline(props: HeroSparklineProps) {
   // 鼠标移开时只在没有键盘焦点的情况下关闭读数，避免焦点态被 pointerleave 清掉。
   const [focused, setFocused] = useState(false);
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
-  // 同一个页面理论上只有一个速率图；`useId` 仍然保证多实例时渐变 / tooltip 不串。
-  const gradientId = `pw-hero-spark-${uid}`;
   const tooltipId = `pw-hero-spark-tip-${uid}`;
+  // 每一条线各有一片从线色渐变到透明的面积，两条速率线叠加时也能看清；
+  // `currentColor` 让填充自动跟着 lineClass 的颜色走。
+  const areaGradientId = (index: number) => `pw-hero-spark-area-${uid}-${index}`;
 
   const { kind } = props;
   const rate = kind === "rate" ? props.data : null;
@@ -180,13 +181,16 @@ export function HeroSparkline(props: HeroSparklineProps) {
 
   // 速率图共用零基线（面积填充需要 0），延迟 / 可用率自适应纵轴，
   // 否则 97%–100% 这种窄区间会被压成一条直线。
+  // 三张图都用面积：延迟 / 可用率一条线一片面积，速率上下行各一片。
+  // 面积从零基线闭合，颜色直接取折线的 `currentColor`，透明度 12% 保证
+  // 两条速率线叠加时仍然看得到层次、不会糊成实心块。
   const geometry = multiSparkGeometry(
     kind === "rate"
       ? [
           { values: rx, area: true },
-          { values: tx },
+          { values: tx, area: true },
         ]
-      : [{ values }],
+      : [{ values, area: true }],
     WIDTH,
     HEIGHT,
     {
@@ -305,33 +309,38 @@ export function HeroSparkline(props: HeroSparklineProps) {
         }}
         onKeyDown={onKeyDown}
       >
-        {kind === "rate" ? (
-          <defs>
-            <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-              <stop
-                offset="0%"
-                stopColor="var(--primary)"
-                stopOpacity="0.14"
-              />
-              <stop
-                offset="100%"
-                stopColor="var(--primary)"
-                stopOpacity="0"
-              />
-            </linearGradient>
-          </defs>
-        ) : null}
+        <defs>
+          {geometry.series.map((line, index) =>
+            line.area === null ? null : (
+              <linearGradient
+                key={`area-gradient-${index}`}
+                id={areaGradientId(index)}
+                x1="0"
+                y1="0"
+                x2="0"
+                y2="1"
+                className={lineClass(index)}
+              >
+                <stop offset="0%" stopColor="currentColor" stopOpacity="0.12" />
+                <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
+              </linearGradient>
+            ),
+          )}
+        </defs>
 
         {geometry.series.map((line, index) =>
-          // 速率是两条线叠加，面积填充会糊成一根粗条；只保留折线。
-          kind !== "rate" && line.area ? (
+          // 每一片面积单独一层：速率上下行各自闭合、各自渐变，叠加处也
+          // 只是两层很淡的半透明色，不会糊成一块实心色。
+          line.area === null ? null : (
             <path
               key={`area-${index}`}
+              data-slot="hero-sparkline-area"
+              data-series={index}
               d={line.area}
-              fill={`url(#${gradientId})`}
+              fill={`url(#${areaGradientId(index)})`}
               stroke="none"
             />
-          ) : null,
+          ),
         )}
 
         {geometry.series.map((line, index) =>
@@ -343,7 +352,7 @@ export function HeroSparkline(props: HeroSparklineProps) {
               d={line.path}
               fill="none"
               stroke="currentColor"
-              strokeWidth={1}
+              strokeWidth={1.5}
               strokeLinecap="round"
               strokeLinejoin="round"
               vectorEffect="non-scaling-stroke"
@@ -363,7 +372,7 @@ export function HeroSparkline(props: HeroSparklineProps) {
               d={line.gapPath}
               fill="none"
               stroke="currentColor"
-              strokeWidth={1}
+              strokeWidth={1.5}
               strokeLinecap="round"
               strokeLinejoin="round"
               vectorEffect="non-scaling-stroke"

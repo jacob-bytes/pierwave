@@ -276,11 +276,11 @@
  * 探针页页头的点阵地球。
  *
  * 颜色只在这里定义一次，`NodeGlobe` 读取计算后的值画进 canvas：
- * - 点阵 = muted-foreground（组件按 60% 不透明度绘制）；两套主题共用同一
- *   变量，深色下是一层中灰网点，亮色下是更深的 slate 灰，都不抢 KPI。
+ * - 点阵：暗色用 foreground 45%，亮色用约 #9aa0ad 的 slate 灰；比旧版
+ *   muted-foreground 60% 更实，陆地点半径也略增，球更容易被看见。
  * - 节点按状态取色：全在线 success、部分离线 warning、全离线 destructive；
  *   三档都来自现有状态色，不自造颜色。
- * - 节点描边 = 卡片色：圆点外侧一圈 1.5px，把节点从点阵里「挖」出来，
+ * - 节点描边 = 卡片色：圆点外侧一圈 2px，把节点从点阵里「挖」出来，
  *   像一盏盏亮着的灯。
  * - 呼吸环 = primary 的极低透明度，只在节点最多的一圈出现。
  * - 光晕 = primary 3–4% 的径向渐变：球没有填充色，只靠这层把它托在页面上。
@@ -288,7 +288,7 @@
  */
 :root,
 .dark {
-  --globe-dot: var(--muted-foreground);
+  --globe-dot: color-mix(in oklab, var(--foreground) 45%, transparent);
   --globe-online: var(--success);
   --globe-partial: var(--warning);
   --globe-offline: var(--destructive);
@@ -298,7 +298,8 @@
 }
 
 [data-theme="light"] {
-  /* 点阵同样用 muted-foreground：亮色下它是更深的 slate 灰，60% 之后仍可辨。 */
+  /* 亮色下 near-white 点阵会消失：改用中性 slate 灰（约 #9aa0ad）。 */
+  --globe-dot: #9aa0ad;
   --globe-node-stroke: var(--card);
   --globe-glow: color-mix(in oklab, var(--primary) 3%, transparent);
 }

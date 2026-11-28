@@ -42,6 +42,16 @@ export const STATUS_VIEW_STORAGE_KEY = "pierwave.status.view";
 export const DEFAULT_STATUS_VIEW: StatusView = "grid";
 
 /**
+ * 节点卡片与页头共用的栅格。
+ *
+ * 服务器列表和 Hero 必须是同一套轨道：页头的 KPI 卡片占 3 列（xl）/ 2 列（lg、
+ * sm），地球占最后 1 列。两处各自写一遍类名迟早会漂移，所以只在纯逻辑层
+ * 定义一次，`Status.tsx` 与 `Hero.tsx` 都引这里。
+ */
+export const PUBLIC_STATUS_GRID =
+  "grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4";
+
+/**
  * 页头「更新于」的新鲜窗口：2 分钟内算实时，之后数据点转 muted。
  *
  * 轮询本身是 20 秒一次；连续失败时页面仍挂着最后一次数据，时间戳超过

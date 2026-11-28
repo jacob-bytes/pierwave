@@ -1,12 +1,16 @@
-// 探针页 Hero 的 KPI 收窄 + 迷你趋势线补线 + 地球微调的浏览器验收。
+// 探针页 Hero 的 KPI 等分 + 面积图 + 卡片间距的浏览器验收。
 //
 // 前置：`cd web && npm run build`（脚本自己起静态服务器，不需要主控 / 数据库）。
 // 用法：node web/scripts/shots-hero-kpi.mjs
 //
 // 覆盖：
-// - 1440 亮 / 暗：三列宽度 ≤240px、列距 ≥40px、整体不铺满、数值 24px、
-//   标签 / 数值 / 趋势线左对齐、地球 280px + 右侧出血 34px + 呼吸环；
-// - 390 亮 / 暗：三行堆叠、无横向溢出；
+// - 1440 亮 / 暗：三列等分铺满卡片内容宽度（误差 ≤2px）、列距 40–48px、
+//   数值 24px、标签 / 数值 / 趋势线左对齐、地球占最后 1 列（300–340px）+ 呼吸环、
+//   卡片右缘 = 第 3 张服务器卡右缘、卡片四段间距 ≤28px；
+// - 三张迷你图都有面积填充（12% ≤ 15%，颜色跟随线色，速率上下行各一片）；
+// - 390 亮 / 暗：三行堆叠、无横向溢出、四段间距 ≤28px；
+// - 1024 / 1280 只量不截图：卡片与地球同高时四段完整待在卡片内、间距 ≤28px，
+//   三列仍然等分铺满（防止 lg 地球变矮后 justify-evenly 被裁切）；
 // - 无数据缺口：折线仍然只有 1 个 M，补线水平段落在 viewBox 基线 y=23，
 //   补线首尾与数据线坐标重合（视觉上直接相接）；
 // - hover 无：截图时不悬停，页面上没有 tooltip；
@@ -27,7 +31,6 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { inflateSync } from "node:zlib";
 
 const WEB = fileURLToPath(new URL("..", import.meta.url));
 const ROOT = resolve(WEB, "..");
@@ -423,146 +426,25 @@ function samePoint(a, b) {
   return Math.abs(a.x - b.x) < 0.02 && Math.abs(a.y - b.y) < 0.02;
 }
 
-/**
- * 最小 PNG 解码（只支持 8-bit RGB / RGBA，Playwright 截图就是这两种）。
- *
- * 用 `zlib.inflateSync` 解 IDAT、再按 PNG 规范做 5 种行过滤。只为了在 Node
- * 里读回卡片截图、扫描地球区域的横线，不引入图像依赖。
- */
-function decodePng(buffer) {
-  if (buffer.readUInt32BE(0) !== 0x89504e47) {
-    throw new Error("not a PNG");
-  }
-  let offset = 8;
-  let width = 0;
-  let height = 0;
-  let bitDepth = 0;
-  let colorType = 0;
-  const idat = [];
-  while (offset + 8 <= buffer.length) {
-    const length = buffer.readUInt32BE(offset);
-    const type = buffer.toString("ascii", offset + 4, offset + 8);
-    const data = buffer.subarray(offset + 8, offset + 8 + length);
-    if (type === "IHDR") {
-      width = data.readUInt32BE(0);
-      height = data.readUInt32BE(4);
-      bitDepth = data[8];
-      colorType = data[9];
-    } else if (type === "IDAT") {
-      idat.push(data);
-    } else if (type === "IEND") {
-      break;
-    }
-    offset += 12 + length;
-  }
-  const channels = colorType === 6 ? 4 : colorType === 2 ? 3 : 0;
-  if (!channels || bitDepth !== 8) {
-    throw new Error(`unsupported PNG (type ${colorType}, depth ${bitDepth})`);
-  }
-  const raw = inflateSync(Buffer.concat(idat));
-  const stride = width * channels;
-  const pixels = Buffer.alloc(height * stride);
-  let cursor = 0;
-  for (let y = 0; y < height; y += 1) {
-    const filter = raw[cursor];
-    cursor += 1;
-    const row = raw.subarray(cursor, cursor + stride);
-    cursor += stride;
-    const out = pixels.subarray(y * stride, (y + 1) * stride);
-    const previous =
-      y > 0 ? pixels.subarray((y - 1) * stride, y * stride) : null;
-    for (let x = 0; x < stride; x += 1) {
-      const left = x >= channels ? out[x - channels] : 0;
-      const up = previous ? previous[x] : 0;
-      const upLeft = previous && x >= channels ? previous[x - channels] : 0;
-      let value = row[x];
-      if (filter === 1) value += left;
-      else if (filter === 2) value += up;
-      else if (filter === 3) value += Math.floor((left + up) / 2);
-      else if (filter === 4) {
-        const p = left + up - upLeft;
-        const pa = Math.abs(p - left);
-        const pb = Math.abs(p - up);
-        const pc = Math.abs(p - upLeft);
-        value += pa <= pb && pa <= pc ? left : pb <= pc ? up : upLeft;
-      }
-      out[x] = value & 0xff;
-    }
-  }
-  return { width, height, channels, pixels };
-}
-
-function pixelAt(png, x, y) {
-  const index = (y * png.width + x) * png.channels;
-  return [
-    png.pixels[index],
-    png.pixels[index + 1],
-    png.pixels[index + 2],
-  ];
-}
-
-/**
- * 在地球区域逐行找「与卡片背景明显不同的最长连续横线」。
- *
- * 点阵 / 节点是稀疏的，单行最多连 1–2 像素；一条分隔线会连续几十上百像素。
- * 背景色取该区域出现次数最多的颜色，避免受主题影响。
- */
-function longestHorizontalRun(png, { x0, x1, y0, y1 }, threshold = 10) {
-  const counts = new Map();
-  for (let y = y0; y <= y1; y += 2) {
-    for (let x = x0; x <= x1; x += 2) {
-      const [r, g, b] = pixelAt(png, x, y);
-      const key = `${r},${g},${b}`;
-      counts.set(key, (counts.get(key) ?? 0) + 1);
-    }
-  }
-  let background = null;
-  let bestCount = -1;
-  for (const [key, count] of counts) {
-    if (count > bestCount) {
-      bestCount = count;
-      background = key.split(",").map(Number);
-    }
-  }
-
-  let longest = { length: 0, row: null, start: null };
-  let run = 0;
-  let start = 0;
-  for (let y = y0; y <= y1; y += 1) {
-    run = 0;
-    for (let x = x0; x <= x1; x += 1) {
-      const [r, g, b] = pixelAt(png, x, y);
-      const distance = Math.hypot(
-        r - background[0],
-        g - background[1],
-        b - background[2],
-      );
-      if (distance > threshold) {
-        run += 1;
-        if (run === 1) start = x;
-        if (run > longest.length) {
-          longest = { length: run, row: y, start };
-        }
-      } else {
-        run = 0;
-      }
-    }
-  }
-  return { background, ...longest };
-}
-
 async function measure(page) {
   return page.evaluate(() => {
     const card = document.querySelector("[data-hero-card]");
+    const hero = document.querySelector("[data-hero]");
+    const serverGrid = document.querySelector('[data-slot="status-server-grid"]');
     const grid = document.querySelector('[data-slot="hero-kpi-grid"]');
     const kpiSection = document.querySelector(
       '[data-slot="hero-kpi-section"]',
     );
     const footerLine = document.querySelector('[data-slot="hero-footer-line"]');
+    const headline = document.querySelector('[data-slot="hero-headline"]');
+    const regionChips = document.querySelector(
+      '[data-slot="hero-region-chips"]',
+    );
     const globe = document.querySelector("[data-node-globe]");
     const disc = document.querySelector("[data-globe-disc]");
     const canvas = document.querySelector("[data-globe-canvas]");
     const cardStyle = card ? getComputedStyle(card) : null;
+    const heroStyle = hero ? getComputedStyle(hero) : null;
     const paddingX = cardStyle
       ? parseFloat(cardStyle.paddingLeft) + parseFloat(cardStyle.paddingRight)
       : 0;
@@ -615,6 +497,40 @@ async function measure(page) {
       const gapPaths = [
         ...element.querySelectorAll('[data-slot="hero-sparkline-gap"]'),
       ].map((path) => path.getAttribute("d") ?? "");
+      const areaPaths = [
+        ...element.querySelectorAll('[data-slot="hero-sparkline-area"]'),
+      ].map((path) => {
+        const fill = path.getAttribute("fill") ?? "";
+        const id = fill.match(/^url\(#(.+)\)$/)?.[1] ?? null;
+        const gradient = id
+          ? element.querySelector(`[id="${id}"]`)
+          : null;
+        const stops = gradient
+          ? [...gradient.querySelectorAll("stop")].map((stop) => ({
+              color: getComputedStyle(stop).stopColor,
+              opacity: Number(getComputedStyle(stop).stopOpacity),
+            }))
+          : [];
+        return {
+          series: Number(path.getAttribute("data-series")),
+          d: path.getAttribute("d") ?? "",
+          fill,
+          gradient: gradient !== null,
+          stops,
+          maxOpacity: stops.length
+            ? Math.max(...stops.map((stop) => stop.opacity))
+            : 0,
+        };
+      });
+      const lineColors = [
+        ...element.querySelectorAll('[data-slot="hero-sparkline-line"]'),
+      ].map((path) => getComputedStyle(path).stroke);
+      const lineWidths = [
+        ...element.querySelectorAll('[data-slot="hero-sparkline-line"]'),
+      ].map((path) => parseFloat(getComputedStyle(path).strokeWidth));
+      const gapWidths = [
+        ...element.querySelectorAll('[data-slot="hero-sparkline-gap"]'),
+      ].map((path) => parseFloat(getComputedStyle(path).strokeWidth));
       const parse = (d) => ({
         mCount: (d.match(/M/g) ?? []).length,
         points: [...d.matchAll(/([ML])([\d.-]+) ([\d.-]+)/g)].map((match) => ({
@@ -630,6 +546,10 @@ async function measure(page) {
         ...toRect(element),
         linePaths: linePaths.map(parse),
         gapPaths: gapPaths.map(parse),
+        areaPaths,
+        lineColors,
+        lineWidths,
+        gapWidths,
         tooltipCount: element.querySelectorAll(
           '[data-slot="hero-sparkline-tooltip"]',
         ).length,
@@ -642,10 +562,29 @@ async function measure(page) {
       bodyScrollWidth: document.body.scrollWidth,
       theme: document.documentElement.dataset.theme ?? null,
       card: toRect(card),
+      heroGrid: heroStyle
+        ? {
+            gridTemplateColumns: heroStyle.gridTemplateColumns,
+            columnGap: heroStyle.columnGap,
+          }
+        : null,
+      serverCards: serverGrid
+        ? [...serverGrid.children].slice(0, 4).map((element) => toRect(element))
+        : [],
       contentWidth,
       grid: toRect(grid),
       kpiSection: toRect(kpiSection),
+      headline: toRect(headline),
       footerLine: toRect(footerLine),
+      regionChips: toRect(regionChips),
+      sections: [
+        { name: "headline", rect: toRect(headline) },
+        { name: "stats", rect: toRect(kpiSection) },
+        { name: "footer", rect: toRect(footerLine) },
+        { name: "regions", rect: toRect(regionChips), insetTop: regionChips
+            ? parseFloat(getComputedStyle(regionChips).paddingTop)
+            : 0 },
+      ].filter((section) => section.rect !== null),
       columns,
       charts,
       tooltipCount: document.querySelectorAll(
@@ -723,6 +662,71 @@ function assertChartContinuity(label, metrics) {
   );
 }
 
+function sectionGaps(metrics) {
+  return metrics.sections.slice(1).map((section, index) => {
+    const previous = metrics.sections[index];
+    return {
+      from: previous.name,
+      to: section.name,
+      // `hero-region-chips` 的 pt-3 属于这段内容的内部留白，读数时算进
+      // 「脚注 → 地区分布」的实际视觉间距，而不是当成 0。
+      gap: Number(
+        (
+          section.rect.top +
+          (section.insetTop ?? 0) -
+          previous.rect.bottom
+        ).toFixed(2),
+      ),
+    };
+  });
+}
+
+const MAX_SECTION_GAP = 28;
+
+/**
+ * 面积图验收：三张图都有填充，渐变从线色淡到底（最大 12%，≤15%），
+ * 每条线的面积色 = 该线的颜色；速率上下行各一片，不是只给一条线。
+ */
+function assertAreaFills(label, metrics) {
+  for (const chart of metrics.charts) {
+    const expected = chart.kind === "rate" ? 2 : 1;
+    assert.equal(
+      chart.areaPaths.length,
+      expected,
+      `${label}: ${chart.kind} 应有 ${expected} 片面积，实测 ${chart.areaPaths.length}`,
+    );
+    for (const area of chart.areaPaths) {
+      assert.match(area.d, /Z/, `${label}: ${chart.kind} 面积没有闭合`);
+      assert.ok(area.gradient, `${label}: ${chart.kind} 面积没有渐变`);
+      assert.ok(
+        Number.isFinite(area.maxOpacity) &&
+          area.maxOpacity > 0 &&
+          area.maxOpacity <= 0.15,
+        `${label}: ${chart.kind} 面积透明度应 ≤0.15，实测 ${area.maxOpacity}`,
+      );
+      assert.ok(
+        area.stops.every(
+          (stop) => stop.color === chart.lineColors[area.series],
+        ),
+        `${label}: ${chart.kind} series ${area.series} 的面积色没有跟随线色`,
+      );
+      assert.ok(
+        area.stops.some((stop) => stop.opacity === 0),
+        `${label}: ${chart.kind} 面积底部没有淡出到透明`,
+      );
+    }
+  }
+
+  const rate = metrics.charts.find((chart) => chart.kind === "rate");
+  assert.ok(rate, `${label}: 缺少速率图`);
+  assert.deepEqual(
+    rate.areaPaths.map((area) => area.series).sort(),
+    [0, 1],
+    `${label}: 速率的上下行必须各自填充`,
+  );
+}
+
+
 async function runViewport(browser, base, { width, height, theme }) {
   const label = `${width}/${theme}`;
   const { page, context, consoleErrors } = await openPage(browser, base, {
@@ -751,6 +755,22 @@ async function runViewport(browser, base, { width, height, theme }) {
     JSON.stringify(metrics.charts.map((chart) => [chart.kind, chart.state])),
   );
   check(
+    `${label}: 折线与补线保持 1.5px`,
+    metrics.charts.every(
+      (chart) =>
+        chart.lineWidths.length >= 1 &&
+        chart.lineWidths.every((width) => Math.abs(width - 1.5) <= 0.01) &&
+        chart.gapWidths.every((width) => Math.abs(width - 1.5) <= 0.01),
+    ),
+    JSON.stringify(
+      metrics.charts.map((chart) => [
+        chart.kind,
+        chart.lineWidths,
+        chart.gapWidths,
+      ]),
+    ),
+  );
+  check(
     `${label}: 截图时没有 hover / tooltip`,
     metrics.tooltipCount === 0,
     String(metrics.tooltipCount),
@@ -758,6 +778,19 @@ async function runViewport(browser, base, { width, height, theme }) {
 
   // 无论断点，折线都不能断；补线水平段必须落在基线。
   assertChartContinuity(label, metrics);
+  // 三张图都有面积填充，透明度 ≤15%，颜色跟随各自的线色。
+  assertAreaFills(label, metrics);
+  // 卡片四段（标题 / 统计 / 脚注 / 地区分布）之间不超过 28px。
+  const gaps = sectionGaps(metrics);
+  metrics.sectionGaps = gaps;
+  check(
+    `${label}: 卡片四段间距 ≤${MAX_SECTION_GAP}px`,
+    gaps.length === 3 &&
+      gaps.every(
+        (item) => item.gap >= 0 && item.gap <= MAX_SECTION_GAP,
+      ),
+    JSON.stringify(gaps),
+  );
 
   check(
     `${label}: 12 个有节点的国家 / 陆地点阵已采样`,
@@ -782,9 +815,9 @@ async function runViewport(browser, base, { width, height, theme }) {
   if (width >= 1024) {
     const widths = metrics.columns.map((column) => column.width);
     check(
-      `${label}: 三列宽度 220–240px`,
+      `${label}: 三列等分（最大差 ≤2px）`,
       widths.length === 3 &&
-        widths.every((value) => value >= 220 && value <= 240.5),
+        Math.max(...widths) - Math.min(...widths) <= 2,
       JSON.stringify(widths),
     );
     const gaps = metrics.columns
@@ -793,24 +826,22 @@ async function runViewport(browser, base, { width, height, theme }) {
         Number((column.left - metrics.columns[index].right).toFixed(2)),
       );
     check(
-      `${label}: 列间距 40–56px`,
-      gaps.length === 2 && gaps.every((gap) => gap >= 40 && gap <= 56),
+      `${label}: 列距 40–48px`,
+      gaps.length === 2 && gaps.every((gap) => gap >= 40 && gap <= 48),
       JSON.stringify(gaps),
     );
-    const gridWidth =
-      metrics.columns[2].right - metrics.columns[0].left;
+    const gridWidth = metrics.columns[2].right - metrics.columns[0].left;
     check(
-      `${label}: 统计区不铺满内容宽度`,
-      gridWidth < metrics.contentWidth * 0.75 &&
-        gridWidth <= 3 * 240 + 2 * 56,
-      JSON.stringify({ gridWidth, contentWidth: metrics.contentWidth }),
-    );
-    check(
-      `${label}: 统计区右侧留出地球空间`,
-      metrics.columns[2].right <= metrics.disc.left - 20,
+      `${label}: 三列铺满卡片内容宽度（误差 ≤2px）`,
+      Math.abs(metrics.columns[0].left - metrics.kpiSection.left) <= 2 &&
+        Math.abs(metrics.columns[2].right - metrics.kpiSection.right) <= 2 &&
+        Math.abs(gridWidth - metrics.contentWidth) <= 2,
       JSON.stringify({
+        gridWidth,
+        contentWidth: metrics.contentWidth,
+        kpiSection: metrics.kpiSection,
+        firstColumnLeft: metrics.columns[0].left,
         lastColumnRight: metrics.columns[2].right,
-        discLeft: metrics.disc.left,
       }),
     );
     check(
@@ -858,65 +889,56 @@ async function runViewport(browser, base, { width, height, theme }) {
         metrics.columns.map((column) => [column.kpi, column.chart?.width, column.width]),
       ),
     );
+    const tracks = (metrics.heroGrid?.gridTemplateColumns ?? "")
+      .split(" ")
+      .map((track) => Number.parseFloat(track))
+      .filter((size) => Number.isFinite(size));
     check(
-      `${label}: 地球直径 280px`,
-      Math.abs(metrics.disc.width - 280) <= 1 &&
-        Math.abs(metrics.disc.height - 280) <= 1,
-      JSON.stringify(metrics.disc),
+      `${label}: 地球占最后 1 列（300–340px）`,
+      metrics.disc !== null &&
+        metrics.disc.width >= 300 - 1 &&
+        metrics.disc.width <= 340 + 1 &&
+        tracks.length === 4 &&
+        Math.abs(metrics.disc.width - tracks[3]) <= 1,
+      JSON.stringify({ disc: metrics.disc, tracks }),
     );
     check(
-      `${label}: 卡片右侧出血 34px`,
-      Math.abs(metrics.disc.right - metrics.card.right - 34) <= 1,
+      `${label}: 卡片右缘 = 第 3 张服务器卡右缘（≤1px）`,
+      metrics.card !== null &&
+        metrics.serverCards[2] !== null &&
+        Math.abs(metrics.card.right - metrics.serverCards[2].right) <= 1,
       JSON.stringify({
-        discRight: metrics.disc.right,
-        cardRight: metrics.card.right,
+        cardRight: metrics.card?.right,
+        thirdServerCardRight: metrics.serverCards[2]?.right,
       }),
     );
     check(
-      `${label}: 地球绝对定位`,
-      metrics.globePosition === "absolute",
+      `${label}: 卡片高度不超过地球`,
+      metrics.card !== null &&
+        metrics.disc !== null &&
+        metrics.card.height <= metrics.disc.height + 1,
+      JSON.stringify({
+        cardHeight: metrics.card?.height,
+        discHeight: metrics.disc?.height,
+      }),
+    );
+    check(
+      `${label}: 地球不再绝对定位`,
+      metrics.globePosition !== "absolute",
       metrics.globePosition,
     );
-    // 统计区上边线与脚注上边线都必须止于地球左缘之前；footer 的 border
-    // 如果挂在带 lg:pr 的外层，会横穿地球。
-    const lineRight = Math.max(
-      metrics.kpiSection?.right ?? 0,
-      metrics.footerLine?.right ?? 0,
-    );
     check(
-      `${label}: 分隔线止于地球左缘之前`,
-      metrics.kpiSection !== null &&
-        metrics.footerLine !== null &&
-        lineRight <= metrics.disc.left - 4,
+      `${label}: 卡片与地球之间留一个 16px gap`,
+      metrics.disc !== null &&
+        metrics.card !== null &&
+        Math.abs(metrics.disc.left - metrics.card.right - 16) <= 1,
       JSON.stringify({
-        kpiSectionRight: metrics.kpiSection?.right,
-        footerLineRight: metrics.footerLine?.right,
-        discLeft: metrics.disc.left,
-        gap: Number((metrics.disc.left - lineRight).toFixed(2)),
+        cardRight: metrics.card?.right,
+        discLeft: metrics.disc?.left,
       }),
     );
 
-    const cardFile = await captureCard(page, `hero-${width}-${theme}`);
-    // 像素级兜底：地球区域逐行扫描，最长连续非背景横线必须很短。
-    const png = decodePng(readFileSync(resolve(OUT, cardFile)));
-    // 只扫球体内部 80%：圆形轮廓在顶部/底部有一段近似水平的切线，
-    // 那是有意画的边，不是穿过球的分隔线。
-    const insetX = Math.round(metrics.disc.width * 0.1);
-    const insetY = Math.round(metrics.disc.height * 0.1);
-    const region = {
-      x0: Math.max(4, Math.round(metrics.disc.left - metrics.card.left) + insetX),
-      x1: Math.min(png.width - 8, Math.round(metrics.disc.right - metrics.card.left) - insetX),
-      y0: Math.round(metrics.disc.top - metrics.card.top) + insetY,
-      y1: Math.round(metrics.disc.bottom - metrics.card.top) - insetY,
-    };
-    const scan = longestHorizontalRun(png, region);
-    report.metrics[`${label}-globe-scan`] = { region, ...scan };
-    check(
-      `${label}: 地球区域没有被横线穿过`,
-      scan.length < 24,
-      JSON.stringify({ region, ...scan }),
-    );
-
+    await captureCard(page, `hero-${width}-${theme}`);
     await capturePage(page, `viewport-${width}-${theme}`);
   } else {
     const ys = metrics.columns.map((column) => column.top);
@@ -935,14 +957,123 @@ async function runViewport(browser, base, { width, height, theme }) {
       JSON.stringify(metrics.columns.map((column) => [column.left, column.width])),
     );
     check(
-      `${label}: 390 地球静态块 220px`,
-      Math.abs(metrics.disc.height - 220) <= 1,
+      `${label}: 390 地球静态块 340px`,
+      Math.abs(metrics.disc.height - 340) <= 1,
       String(metrics.disc.height),
     );
     await captureCard(page, `hero-${width}-${theme}`);
     await capturePage(page, `page-${width}-${theme}`, { fullPage: true });
   }
 
+  check(
+    `${label}: 无 console 错误`,
+    consoleErrors.length === 0,
+    consoleErrors.join(" | ") || "none",
+  );
+  await context.close();
+}
+
+/**
+ * 中间断点的回归：lg（1024）卡片与地球同排、xl 起点（1280）地球只有 296px，
+ * 这两档最容易出现「四段 + 间距超出卡片高度被 overflow-hidden 裁掉」。
+ * 只量不截图，断言间距 ≤28px、四段完整落在卡片内、三列仍等分铺满。
+ */
+async function runBreakpoint(browser, base, width) {
+  const label = `${width}/dark-breakpoint`;
+  const { page, context, consoleErrors } = await openPage(browser, base, {
+    width,
+    height: 900,
+    theme: "dark",
+  });
+  const metrics = await measure(page);
+  report.metrics[label] = metrics;
+  const gaps = sectionGaps(metrics);
+  metrics.sectionGaps = gaps;
+  check(
+    `${label}: 卡片四段间距 ≤${MAX_SECTION_GAP}px`,
+    gaps.length === 3 &&
+      gaps.every((item) => item.gap >= 0 && item.gap <= MAX_SECTION_GAP),
+    JSON.stringify(gaps),
+  );
+  check(
+    `${label}: 四段都完整落在卡片内（不被 overflow-hidden 裁掉）`,
+    metrics.headline !== null &&
+      metrics.regionChips !== null &&
+      metrics.headline.top >= metrics.card.top - 0.5 &&
+      metrics.regionChips.bottom <= metrics.card.bottom + 0.5 &&
+      metrics.headline.top - metrics.card.top >= 16 &&
+      metrics.card.bottom - metrics.regionChips.bottom >= 16,
+    JSON.stringify({
+      card: metrics.card,
+      headlineTop: metrics.headline?.top,
+      regionsBottom: metrics.regionChips?.bottom,
+    }),
+  );
+  check(
+    `${label}: 三列等分铺满内容宽度`,
+    metrics.columns.length === 3 &&
+      Math.abs(metrics.columns[0].left - metrics.kpiSection.left) <= 2 &&
+      Math.abs(metrics.columns[2].right - metrics.kpiSection.right) <= 2 &&
+      Math.max(...metrics.columns.map((column) => column.width)) -
+        Math.min(...metrics.columns.map((column) => column.width)) <=
+        2,
+    JSON.stringify(
+      metrics.columns.map((column) => [column.left, column.width]),
+    ),
+  );
+  check(
+    `${label}: 没有横向溢出`,
+    metrics.scrollWidth <= metrics.viewport.width + 1,
+    JSON.stringify({
+      scrollWidth: metrics.scrollWidth,
+      viewport: metrics.viewport.width,
+    }),
+  );
+  check(
+    `${label}: 无 console 错误`,
+    consoleErrors.length === 0,
+    consoleErrors.join(" | ") || "none",
+  );
+  await context.close();
+}
+
+/**
+ * 面积图 3x 特写：三张迷你图并排（看等分列宽 + 面积），再单独拍速率图
+ * （上下行两片面积叠在一起时仍然透）。亮暗各一组。
+ */
+async function runAreaCloseup(browser, base, theme) {
+  const label = `1440/${theme}-area`;
+  const { page, context, consoleErrors } = await openPage(browser, base, {
+    width: 1440,
+    height: 900,
+    theme,
+    deviceScaleFactor: 3,
+  });
+  const metrics = await measure(page);
+  report.metrics[label] = metrics;
+  assertAreaFills(label, metrics);
+  const gaps = sectionGaps(metrics);
+  metrics.sectionGaps = gaps;
+  check(
+    `${label}: 卡片四段间距 ≤${MAX_SECTION_GAP}px`,
+    gaps.length === 3 &&
+      gaps.every((item) => item.gap >= 0 && item.gap <= MAX_SECTION_GAP),
+    JSON.stringify(gaps),
+  );
+
+  await captureLocator(
+    page.locator('[data-slot="hero-kpi-grid"]'),
+    `area-charts-1440-${theme}`,
+  );
+  await captureLocator(
+    page.locator('[data-slot="hero-kpi-column"][data-kpi="rate"]'),
+    `area-rate-closeup-1440-${theme}`,
+  );
+  check(
+    `${label}: 特写里没有 hover`,
+    metrics.tooltipCount === 0,
+    String(metrics.tooltipCount),
+  );
   check(
     `${label}: 无 console 错误`,
     consoleErrors.length === 0,
@@ -962,6 +1093,7 @@ async function runGapCloseup(browser, base) {
   const metrics = await measure(page);
   report.metrics[label] = metrics;
   assertChartContinuity(label, metrics);
+  assertAreaFills(label, metrics);
 
   const column = page.locator(
     '[data-slot="hero-kpi-column"][data-kpi="latency"]',
@@ -1026,11 +1158,11 @@ async function runRingEvidence(browser, base) {
 }
 
 /**
- * 分隔线 / 地球左缘的 3x 特写：证明统计区上边线与脚注上边线都止于
- * 地球之前，而不是从点阵中间穿过去。亮暗各一张。
+ * 卡片右缘 / 地球左缘的 3x 特写：证明 KPI 卡片右缘与第 3 张服务器卡对齐，
+ * 且与地球之间只隔一个 16px gap。亮暗各一张。
  */
-async function runSeparatorCloseup(browser, base, theme) {
-  const label = `1440/${theme}-separator`;
+async function runCardGlobeGap(browser, base, theme) {
+  const label = `1440/${theme}-card-globe-gap`;
   const { page, context, consoleErrors } = await openPage(browser, base, {
     width: 1440,
     height: 900,
@@ -1040,28 +1172,32 @@ async function runSeparatorCloseup(browser, base, theme) {
   const metrics = await measure(page);
   report.metrics[label] = metrics;
 
-  const lineRight = Math.max(
-    metrics.kpiSection?.right ?? 0,
-    metrics.footerLine?.right ?? 0,
+  check(
+    `${label}: 卡片右缘 = 第 3 张服务器卡右缘（≤1px）`,
+    metrics.card !== null &&
+      metrics.serverCards[2] !== null &&
+      Math.abs(metrics.card.right - metrics.serverCards[2].right) <= 1,
+    JSON.stringify({
+      cardRight: metrics.card?.right,
+      thirdServerCardRight: metrics.serverCards[2]?.right,
+    }),
   );
   check(
-    `${label}: 分隔线止于地球左缘之前`,
-    metrics.kpiSection !== null &&
-      metrics.footerLine !== null &&
-      lineRight <= metrics.disc.left - 4,
+    `${label}: 卡片与地球之间一个 16px gap`,
+    metrics.card !== null &&
+      metrics.disc !== null &&
+      Math.abs(metrics.disc.left - metrics.card.right - 16) <= 1,
     JSON.stringify({
-      kpiSectionRight: metrics.kpiSection?.right,
-      footerLineRight: metrics.footerLine?.right,
-      discLeft: metrics.disc.left,
-      gap: Number((metrics.disc.left - lineRight).toFixed(2)),
+      cardRight: metrics.card?.right,
+      discLeft: metrics.disc?.left,
     }),
   );
 
   const x = Math.max(0, metrics.disc.left - 150);
-  const y = Math.max(0, metrics.card.top + 24);
+  const y = Math.max(0, metrics.card.top + 12);
   const right = Math.min(metrics.viewport.width, metrics.disc.left + 110);
-  const bottom = metrics.card.bottom - 24;
-  await capturePage(page, `separator-closeup-1440-${theme}`, {
+  const bottom = metrics.card.bottom - 12;
+  await capturePage(page, `card-globe-gap-1440-${theme}`, {
     clip: {
       x,
       y,
@@ -1123,8 +1259,12 @@ try {
     await runViewport(browser, BASE, scenario);
   }
   await runGapCloseup(browser, BASE);
-  await runSeparatorCloseup(browser, BASE, "dark");
-  await runSeparatorCloseup(browser, BASE, "light");
+  await runAreaCloseup(browser, BASE, "dark");
+  await runAreaCloseup(browser, BASE, "light");
+  await runBreakpoint(browser, BASE, 1024);
+  await runBreakpoint(browser, BASE, 1280);
+  await runCardGlobeGap(browser, BASE, "dark");
+  await runCardGlobeGap(browser, BASE, "light");
   await runRingEvidence(browser, BASE);
   await runReducedMotion(browser, BASE);
 } finally {
@@ -1134,6 +1274,17 @@ try {
 }
 
 const failed = report.checks.filter((item) => !item.ok);
+const wide = report.metrics["1440/dark"];
+const narrow = report.metrics["390/dark"];
+const gapText = (wide?.sectionGaps ?? [])
+  .map((item) => `${item.from}→${item.to} ${item.gap}px`)
+  .join(" / ");
+const narrowGapText = (narrow?.sectionGaps ?? [])
+  .map((item) => `${item.from}→${item.to} ${item.gap}px`)
+  .join(" / ");
+const columnText = (wide?.columns ?? [])
+  .map((column) => `${column.kpi} ${column.width}px`)
+  .join(" / ");
 writeFileSync(
   resolve(OUT, "report.json"),
   `${JSON.stringify(report, null, 2)}\n`,
@@ -1141,7 +1292,7 @@ writeFileSync(
 
 writeFileSync(
   resolve(OUT, "README.md"),
-  `# Hero KPI 收窄 / 补线 / 地球微调验收
+  `# Hero KPI 等分 / 面积图 / 卡片间距验收
 
 **中文**：探针页（\`/status\`）Hero 的验收截图与读数。
 
@@ -1149,38 +1300,54 @@ writeFileSync(
 - \`viewport-1440-dark.png\` / \`viewport-1440-light.png\`：1440 首屏；
 - \`hero-390-dark.png\` / \`hero-390-light.png\`：390 卡片；
 - \`page-390-dark.png\` / \`page-390-light.png\`：390 整页；
+- \`area-charts-1440-dark.png\` / \`area-charts-1440-light.png\`：三张面积图并排 3x 特写；
+- \`area-rate-closeup-1440-dark.png\` / \`area-rate-closeup-1440-light.png\`：
+  速率列（上下行两片面积）3x 特写；
 - \`no-data-gap-closeup-1440-dark.png\`：延迟列（含无数据缺口）3x 特写；
 - \`no-data-gap-sparkline-1440-dark.png\`：迷你图 3x 特写；
-- \`separator-closeup-1440-dark.png\` / \`separator-closeup-1440-light.png\`：
-  分隔线收口与地球左缘的 3x 特写（不应有线穿过球体）；
+- \`card-globe-gap-1440-dark.png\` / \`card-globe-gap-1440-light.png\`：
+  卡片右缘 / 第 3 张服务器卡右缘 / 地球左缘的 3x 特写（一个 16px gap）；
 - \`hero-breathing-ring-1440-dark.png\`：等 12s 让 JP 转到正面后的呼吸环；
 - \`hero-reduced-motion-1440-dark.png\`：减动效下呼吸环关闭。
 
-断言（\`report.json\`）：三列宽度 ≤240px、列间距 40–56px、统计区不铺满、
-数值 24px、标签 / 数值 / 趋势线左对齐、趋势线宽度跟随列宽、折线只有 1 个 M、
-补线水平段落在 y=23 基线、390 无横向溢出、地球 280px + 右侧出血 34px、
-统计区 / 脚注分隔线止于地球左缘之前（8px 空隙）、地球区域逐行像素扫描
-没有连续横线、呼吸环 2.4s 且 reduced-motion 关闭、截图时没有 hover。
+断言（\`report.json\`）：三列等分铺满卡片内容宽度（误差 ≤2px，实测
+${columnText}）、列距 40–48px、卡片四段间距 ≤28px（1440 实测 ${gapText}；
+390 实测 ${narrowGapText}；1024 / 1280 只量不截图，四段同样完整落在卡片内）、
+数值 24px、标签 / 数值 / 趋势线左对齐、
+趋势线宽度跟随列宽、折线与补线保持 1.5px、三张图都有面积填充（12% ≤ 15%、颜色跟随线色、
+速率上下行各一片、面积闭合）、折线只有 1 个 M、补线水平段落在 y=23 基线、
+390 无横向溢出、地球占最后 1 列（300–340px）、卡片右缘 = 第 3 张服务器卡
+右缘（≤1px）、卡片高度不超过地球、卡片与地球之间一个 16px gap、呼吸环
+2.4s 且 reduced-motion 关闭、截图时没有 hover。
 
 **English**: Acceptance screenshots and measurements for the public status hero.
 
 - \`hero-1440-{dark,light}.png\`: the card at 1440;
 - \`viewport-1440-{dark,light}.png\`: first viewport at 1440;
 - \`hero-390-{dark,light}.png\` / \`page-390-{dark,light}.png\`: card and full page at 390;
+- \`area-charts-1440-{dark,light}.png\`: 3x close-up of the three area charts side by side;
+- \`area-rate-closeup-1440-{dark,light}.png\`: 3x close-up of the rate column
+  (two filled areas, upload and download);
 - \`no-data-gap-closeup-1440-dark.png\`: 3x close-up of the latency column with a no-data gap;
 - \`no-data-gap-sparkline-1440-dark.png\`: 3x sparkline close-up;
-- \`separator-closeup-1440-{dark,light}.png\`: 3x close-up of the separator ends
-  and the globe limb (no line may cross the sphere);
+- \`card-globe-gap-1440-{dark,light}.png\`: 3x close-up of the card's right edge,
+  the third server card's right edge and the globe's left edge (one 16px gap);
 - \`hero-breathing-ring-1440-dark.png\`: the breathing ring once JP rotates to the front (12s wait);
 - \`hero-reduced-motion-1440-dark.png\`: reduced motion, breathing ring off.
 
-Checks in \`report.json\`: columns ≤240px, 40–56px gaps, stats do not fill the
-content width, 24px values, label/value/chart left-aligned, chart width follows
-the column, exactly one \`M\` per line, the bridge's flat segment sits on the
-y=23 baseline, no horizontal overflow at 390, a 240px globe bleeding 34px past
-the card, separator lines that stop 8px before the globe limb, a pixel scan of
-the globe area with no continuous horizontal line, a 2.4s breathing ring that
-turns off under reduced motion, and no hover tooltip in any screenshot.
+Checks in \`report.json\`: three equal tracks filling the card's content width
+(≤2px error; measured ${columnText}), a 40–48px gutter, every card section gap
+≤28px (1440: ${gapText}; 390: ${narrowGapText}; 1024 / 1280 are
+measurement-only, with every section still inside the card), 24px values,
+label/value/chart left-aligned, chart width follows the column, 1.5px lines and
+bridge strokes, an area fill on
+all three charts (12% ≤ 15%, colour following the line, a separate fill per
+rate series, every area closed), exactly one \`M\` per line, the bridge's flat
+segment on the y=23 baseline, no horizontal overflow at 390, the globe taking
+the last column (300–340px), the card's right edge on the third server card's
+right edge (≤1px), the card no taller than the globe, one 16px gap between card
+and globe, a 2.4s breathing ring that turns off under reduced motion, and no
+hover tooltip in any screenshot.
 
 Generated: ${report.generatedAt}
 Checks: ${report.checks.length - failed.length}/${report.checks.length} passed

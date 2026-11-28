@@ -30,6 +30,7 @@ import {
   persistStatusView,
   publicServerCounts,
   publicStatusPhase,
+  PUBLIC_STATUS_GRID,
   statusGroupTabs,
   statusHeadline,
   type StatusFilter,
@@ -173,7 +174,10 @@ function StatusContent({ data }: { data: PublicStatus }) {
             ) : view === "list" ? (
               <ServerTable servers={filtered} />
             ) : (
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              <div
+                data-slot="status-server-grid"
+                className={PUBLIC_STATUS_GRID}
+              >
                 {filtered.map((server) => (
                   <ServerCard key={server.id} server={server} />
                 ))}

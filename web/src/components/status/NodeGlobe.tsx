@@ -27,9 +27,9 @@ import { cn } from "@/lib/utils";
  *
  * 视觉是已确认的 D3：**不套卡片、不画球体轮廓**，只保留
  * 1. 陆地点阵（离屏 canvas 从 `worldMapPaths.json` 采样，1.5° 网格）；
- * 2. 有节点的国家圆点（半径 3–8px，按台数变大），颜色表达状态：
+ * 2. 有节点的国家圆点（直径 4–9px，按台数变大），颜色表达状态：
  *    全在线 success / 部分离线 warning / 全离线 destructive，外面一圈
- *    `--globe-node-stroke`（卡片色）描边，像一盏盏亮着的灯；
+ *    2px `--globe-node-stroke`（卡片色）描边，像一盏盏亮着的灯；
  * 3. 汇总节点（节点数最多的国家）一圈 2.4s 的极轻呼吸环；
  * 4. 一层 primary 3–4% 的径向光晕，把球「托」在页面背景上。
  *
@@ -61,20 +61,20 @@ const MASK_HEIGHT = 360;
 /** 遮罩里 alpha ≥ 128 才算陆地；这个阈值滤掉抗锯齿产生的半透明边。 */
 const MASK_ALPHA_THRESHOLD = 128;
 /**
- * 陆地点阵的最大不透明度：muted-foreground 的 60%。
+ * 陆地点阵的最大不透明度。
  *
- * 球变大了、点也变密了（1.5° 网格），单点压到 60% 才是一层「纸上的印刷网点」，
- * 不会和状态色抢注意力。
+ * 颜色本身已经带好了对比度（暗色 foreground 45%、亮色 slate 灰），
+ * 这里只负责深度衰减；不再把颜色整体压到 60%，否则球面会又灰又虚。
  */
-const DOT_MAX_ALPHA = 0.6;
+const DOT_MAX_ALPHA = 1;
 /** 透明度分桶数：每帧一次 fill 而不是每个点改一次 globalAlpha。 */
 const DOT_ALPHA_BUCKETS = 10;
-/** 圆点半径相对球直径的比例（CSS px）。 */
-const DOT_RADIUS_RATIO = 0.0021;
+/** 圆点半径相对球直径的比例（CSS px）；比旧版略增，点阵更「实」。 */
+const DOT_RADIUS_RATIO = 0.0028;
 /** 小屏上下限，避免小地球上的点阵糊成一片。 */
-const DOT_RADIUS_MIN = 0.55;
-/** 节点描边：卡片色、1.5px，紧贴圆点外侧，形成「灯」的亮边。 */
-const NODE_STROKE_WIDTH = 1.5;
+const DOT_RADIUS_MIN = 0.65;
+/** 节点描边：卡片色、2px，紧贴圆点外侧，形成「灯」的亮边。 */
+const NODE_STROKE_WIDTH = 2;
 /** 悬停命中半径在节点半径之外多给 6px，小点也容易指到。 */
 const NODE_HIT_SLOP = 6;
 /** 汇总节点呼吸环：在节点描边之外再让出 1px，向外扩张 3px。 */
@@ -147,7 +147,7 @@ interface GlobeColors {
 /**
  * 读取当前主题下的 CSS 变量（一次性）。
  *
- * 这些变量在 `index.css` 里成对定义：`--globe-dot` 用 muted-foreground；
+ * 这些变量在 `index.css` 里成对定义：`--globe-dot` 暗色取 foreground 45%、亮色取 slate 灰；
  * `--globe-online` / `--globe-partial` / `--globe-offline` 分别是
  * success / warning / destructive；描边是 `--globe-node-stroke`；汇总节点
  * 呼吸环是 `--globe-ring`。缺变量时返回 null，对应图层直接不画，不在组件里
@@ -181,6 +181,18 @@ function readGlobeColors(): GlobeColors {
 
 const TAU = Math.PI * 2;
 const DEG = Math.PI / 180;
+
+/** 三档状态在悬停 tooltip 里的文字与颜色；颜色仍只来自 token。 */
+const STATUS_LABEL_KEY: Record<GlobeCountryStatus, string> = {
+  online: "publicStatus.hero.globeStatusOnline",
+  partial: "publicStatus.hero.globeStatusPartial",
+  offline: "publicStatus.hero.globeStatusOffline",
+};
+const STATUS_TEXT_CLASS: Record<GlobeCountryStatus, string> = {
+  online: "text-success",
+  partial: "text-warning",
+  offline: "text-destructive",
+};
 
 /** 悬停中的国家；坐标相对 disc 左上角，tooltip 直接按它定位。 */
 interface GlobeTip {
@@ -364,7 +376,7 @@ export function NodeGlobe({ servers, className }: NodeGlobeProps) {
         ctx.globalAlpha = 1;
       }
 
-      // 国家节点：半径随台数 3–8px；填充色表达状态，外圈卡片色描边。
+      // 国家节点：半径随台数 2–4.5px（直径 4–9px）；填充色表达状态，外圈卡片色描边。
       for (const node of nodes) {
         const point = projectGlobePoint(node.lon, node.lat, rotation);
         const offset = globeDiscOffset(point, radius);
@@ -630,6 +642,16 @@ export function NodeGlobe({ servers, className }: NodeGlobeProps) {
               <span>
                 {t("publicStatus.hero.globeOffline", { offline: tip.offline })}
               </span>
+            </div>
+            <div
+              data-globe-tooltip-status-line
+              data-globe-tooltip-tone={tip.status}
+              className={cn(
+                "mt-1 text-xs font-medium",
+                STATUS_TEXT_CLASS[tip.status],
+              )}
+            >
+              {t(STATUS_LABEL_KEY[tip.status])}
             </div>
             {tip.names.length > 0 ? (
               <div
