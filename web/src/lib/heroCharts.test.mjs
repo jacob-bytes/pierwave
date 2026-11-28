@@ -29,12 +29,30 @@ test("hero renders exactly three mini charts, in KPI order", () => {
   assert.deepEqual(kinds, ["latency", "uptime", "rate"]);
 });
 
-test("hero keeps three equal columns but leaves breathing room for the verdict", () => {
+test("hero keeps three equal columns and hands the right side to the globe", () => {
   const hero = read("../components/status/Hero.tsx");
-  // KPI 区在 lg 上封顶 50rem（1440 下每列约 243px），靠右，不把整行塞满。
-  assert.match(hero, /lg:max-w-\[50rem\]/);
-  assert.match(hero, /lg:flex-1/);
-  assert.match(hero, /lg:justify-between/);
+  // 地球只有一颗：Hero 渲染 `NodeGlobe`，不是另起一张卡。
+  assert.equal((hero.match(/<NodeGlobe/g) ?? []).length, 1);
+  // 卡片裁切右侧出血；≥lg 至少 250px 高，地球 400px 才会被上下裁掉。
+  assert.match(hero, /relative min-w-0 gap-0 overflow-hidden/);
+  assert.match(hero, /lg:min-h-\[250px\]/);
+  // 内容右侧预留 320px 给地球。
+  assert.match(hero, /lg:pr-\[320px\]/);
+  // 地球绝对定位、right: -34px、直径 400px、垂直居中。
+  assert.match(hero, /lg:absolute/);
+  assert.match(hero, /lg:-right-\[34px\]/);
+  assert.match(hero, /lg:h-\[400px\]/);
+  assert.match(hero, /lg:w-\[400px\]/);
+  assert.match(hero, /lg:top-1\/2/);
+  assert.match(hero, /lg:-translate-y-1\/2/);
+  // <lg：静态块 220px，取消出血与垂直位移。
+  assert.match(hero, /h-\[220px\]/);
+  assert.match(hero, /lg:mt-0/);
+  // 旧的「结论左 / KPI 右」并排布局不能回来——右栏已经属于地球。
+  assert.doesNotMatch(hero, /lg:flex-row/);
+  assert.doesNotMatch(hero, /lg:max-w-\[50rem\]/);
+  assert.doesNotMatch(hero, /lg:flex-1/);
+  assert.doesNotMatch(hero, /lg:justify-between/);
   // 结论句可以长到 32rem；旧的 24rem 上限和 34rem 固定 KPI 宽度都不能回来。
   assert.match(hero, /lg:max-w-\[32rem\]/);
   assert.doesNotMatch(hero, /lg:max-w-\[24rem\]/);
@@ -119,21 +137,23 @@ test("hero tolerates an old backend without series", () => {
   assert.match(page, /series=\{data\.series \?\? null\}/);
 });
 
-test("all three KPI numbers share the 19/28px scale and 12px units", () => {
+test("all three KPI numbers share the 19/26/24px scale and 12px units", () => {
   const hero = read("../components/status/Hero.tsx");
-  // 速率不再是最小的 16px 数值；三个数字都走 19px（<640）/ 28px（≥640）。
+  // 速率不再是最小的 16px 数值；三个数字都走 19px（<640）/ 26px（md）/ 24px（≥lg）。
+  // ≥lg 收一档是为了让「11.7 MB/s ↑ 3.35 MB/s」在左栏不换行。
   assert.doesNotMatch(hero, /text-base leading-none font-semibold/);
   assert.ok(
-    (hero.match(/text-\[19px\] leading-none font-semibold[^"]*sm:text-\[28px\]/g) ?? [])
-      .length >= 3,
+    (hero.match(
+      /text-\[19px\] leading-none font-semibold[^"]*sm:text-\[26px\] lg:text-\[24px\]/g,
+    ) ?? []).length >= 3,
     "延迟 / 可用率 / 速率都要用同一档数值字号",
   );
   // 速率值整体不换行；放不下时让两个方向换行，而不是缩字号。
   assert.match(
     hero,
-    /text-\[19px\] leading-none font-semibold whitespace-nowrap sm:text-\[28px\]/,
+    /text-\[19px\] leading-none font-semibold whitespace-nowrap sm:text-\[26px\] lg:text-\[24px\]/,
   );
-  // `%` 从 30px 数字里拆出来，和 ms / MB\/s 一样是 12px muted。
+  // `%` 从大数字里拆出来，和 ms / MB\/s 一样是 12px muted。
   assert.match(
     hero,
     /text-xs font-normal text-muted-foreground[\s\S]{0,80}>\s*%\s*</,

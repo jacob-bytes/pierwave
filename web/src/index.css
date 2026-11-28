@@ -273,6 +273,50 @@
 }
 
 /*
+ * 探针页 Hero 的点阵地球。
+ *
+ * 颜色只在 CSS 里定义一次，`NodeGlobe` 读取计算后的值画进 canvas：
+ * - 点阵 = muted-foreground；亮色底上同样的灰会太重，换成约 #b9bdc7
+ *   的浅灰（与已确认的 D2 稿一致）。
+ * - 节点 = primary；离线外环 = warning（状态色只有这四种，不自造）。
+ * - 轮廓 = foreground / 28%：只描一个圆，不填充球体。
+ */
+:root,
+.dark {
+  --globe-dot: var(--muted-foreground);
+  --globe-node: var(--primary);
+  --globe-outline: color-mix(in oklab, var(--foreground) 28%, transparent);
+  --globe-warning: var(--warning);
+}
+
+[data-theme="light"] {
+  /* 亮色底上 muted 太重；这一档实测约 #b9bdc7，和已确认的 D2 稿一致。 */
+  --globe-dot: oklch(0.8 0.014 265.1);
+  --globe-outline: color-mix(in oklab, var(--foreground) 28%, transparent);
+}
+
+/*
+ * 只有 ≥lg 的出血版地球才向边缘渐隐；<lg 是迷你趋势线下方的静态块，
+ * 完整保留圆形边缘，不裁切也不出血。
+ */
+@layer utilities {
+  @media (min-width: 64rem) {
+    .globe-fade {
+      -webkit-mask-image: radial-gradient(
+        circle closest-side at 50% 50%,
+        black 58%,
+        transparent 100%
+      );
+      mask-image: radial-gradient(
+        circle closest-side at 50% 50%,
+        black 58%,
+        transparent 100%
+      );
+    }
+  }
+}
+
+/*
  * 小字号语义类：全站文字下限是 11px（见 docs/DESIGN.md「字号 / Typography」），
  * 而「常用辅助信息」统一落在 12px —— 行内元信息、时间戳、说明、图例正文。
  * `.type-micro` 就是这一档的语义类：12px + 0.01em 字距。

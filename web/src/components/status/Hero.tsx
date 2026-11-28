@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { ArrowDownIcon, ArrowUpIcon, type LucideIcon } from "lucide-react";
 import { AVAILABILITY_TEXT_CLASS } from "@/components/status/Availability";
 import { HeroSparkline } from "@/components/status/HeroSparkline";
+import { NodeGlobe } from "@/components/status/NodeGlobe";
 import { Card } from "@/components/ui/card";
 import { useI18n } from "@/i18n";
 import type {
@@ -112,7 +113,7 @@ function RateValue({
         <span
           data-slot="hero-kpi-value"
           data-kpi="rate"
-          className="text-[19px] leading-none font-semibold text-muted-foreground sm:text-[28px]"
+          className="text-[19px] leading-none font-semibold text-muted-foreground sm:text-[26px] lg:text-[24px]"
         >
           —
         </span>
@@ -121,7 +122,7 @@ function RateValue({
           key={`${parts.value} ${parts.unit}`}
           data-slot="hero-kpi-value"
           data-kpi="rate"
-          className="value-settle tnum inline-flex items-baseline gap-1 text-[19px] leading-none font-semibold whitespace-nowrap sm:text-[28px]"
+          className="value-settle tnum inline-flex items-baseline gap-1 text-[19px] leading-none font-semibold whitespace-nowrap sm:text-[26px] lg:text-[24px]"
         >
           {parts.value}
           <span
@@ -151,7 +152,7 @@ function RateFlow({ rate }: { rate: OnlineRate | null }) {
       <span
         data-slot="hero-kpi-value"
         data-kpi="rate"
-        className="text-[19px] leading-none font-semibold text-muted-foreground sm:text-[28px]"
+        className="text-[19px] leading-none font-semibold text-muted-foreground sm:text-[26px] lg:text-[24px]"
       >
         —
       </span>
@@ -160,6 +161,7 @@ function RateFlow({ rate }: { rate: OnlineRate | null }) {
 
   return (
     <div
+      data-slot="hero-rate-flow"
       className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-1"
       title={formatRatePairText(rate.rx, rate.tx) ?? undefined}
     >
@@ -240,12 +242,16 @@ export function Hero({
     <Card
       role="group"
       aria-label={t("publicStatus.hero.aria")}
-      className="min-w-0 gap-0 rounded-xl p-4 [--card-spacing:--spacing(4)] sm:p-5"
+      data-hero-card
+      className="relative min-w-0 gap-0 overflow-hidden rounded-xl p-4 [--card-spacing:--spacing(4)] sm:p-5 lg:min-h-[250px]"
     >
-      <div className="flex min-w-0 flex-col gap-4 lg:flex-row lg:items-center lg:justify-between lg:gap-8">
+      {/* 宽屏把内容收在左侧，右侧约 320px 留给出血的点阵地球；
+          <lg 时地球回到内容流里，三行 KPI 仍然整宽。
+          内容压在地球之上：装饰层不能盖住 KPI / 迷你图。 */}
+      <div className="relative z-10 min-w-0 lg:pr-[320px]">
         {/* 结论是这一屏的主句：左对齐、允许换行，永远不截断成看不懂的半句。
-            宽屏最多到 32rem，不再强行占满；结论与 KPI 之间的空白是刻意留的。 */}
-        <div className="flex min-w-0 items-start gap-2.5 lg:max-w-[32rem] lg:shrink-0">
+            宽屏最多到 32rem，不再强行占满。 */}
+        <div className="flex min-w-0 items-start gap-2.5 lg:max-w-[32rem]">
           <span
             aria-hidden="true"
             className={cn(
@@ -259,9 +265,9 @@ export function Hero({
           </p>
         </div>
 
-        {/* 三个大数字：<md 堆叠成三行（标题 + 数字 + 迷你图），md 起三列等宽；
-            宽屏封顶 50rem（1440 下每列约 243px）并靠右，把留白还给结论句。 */}
-        <div className="grid min-w-0 grid-cols-1 divide-y divide-border border-t border-border pt-4 md:grid-cols-3 md:gap-5 md:divide-y-0 lg:max-w-[50rem] lg:flex-1 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-8">
+        {/* 三个大数字：<md 堆叠成三行（标题 + 数字 + 迷你图），md 起三列等宽。
+            地球在宽屏是绝对定位，KPI 因此独占左栏，三张迷你图仍整宽。 */}
+        <div className="mt-4 grid min-w-0 grid-cols-1 divide-y divide-border border-t border-border pt-4 md:grid-cols-3 md:gap-5 md:divide-y-0">
           <Stat
             label={t("publicStatus.hero.averageLatency")}
             chart={
@@ -272,7 +278,7 @@ export function Hero({
               <span
                 data-slot="hero-kpi-value"
                 data-kpi="latency"
-                className="text-[19px] leading-none font-semibold text-muted-foreground sm:text-[28px]"
+                className="text-[19px] leading-none font-semibold text-muted-foreground sm:text-[26px] lg:text-[24px]"
               >
                 —
               </span>
@@ -280,7 +286,7 @@ export function Hero({
               <span
                 data-slot="hero-kpi-value"
                 data-kpi="latency"
-                className="tnum inline-flex items-baseline gap-1 text-[19px] leading-none font-semibold sm:text-[28px]"
+                className="tnum inline-flex items-baseline gap-1 text-[19px] leading-none font-semibold sm:text-[26px] lg:text-[24px]"
               >
                 {averageLatencyMs}
                 <span
@@ -307,7 +313,7 @@ export function Hero({
               <span
                 data-slot="hero-kpi-value"
                 data-kpi="uptime"
-                className="text-[19px] leading-none font-semibold text-muted-foreground sm:text-[28px]"
+                className="text-[19px] leading-none font-semibold text-muted-foreground sm:text-[26px] lg:text-[24px]"
               >
                 —
               </span>
@@ -316,7 +322,7 @@ export function Hero({
                 data-slot="hero-kpi-value"
                 data-kpi="uptime"
                 className={cn(
-                  "tnum inline-flex items-baseline gap-1 text-[19px] leading-none font-semibold sm:text-[28px]",
+                  "tnum inline-flex items-baseline gap-1 text-[19px] leading-none font-semibold sm:text-[26px] lg:text-[24px]",
                   AVAILABILITY_TEXT_CLASS[averageTone],
                 )}
               >
@@ -340,8 +346,15 @@ export function Hero({
         </div>
       </div>
 
+      {/* 点阵地球：≥lg 绝对定位在卡片右侧、向右出血 34px；<lg 落到三条
+          迷你趋势线下面，高 220px，没有出血也没有遮罩裁切。 */}
+      <NodeGlobe
+        servers={servers}
+        className="mt-3 h-[220px] w-full lg:absolute lg:top-1/2 lg:-right-[34px] lg:mt-0 lg:h-[400px] lg:w-[400px] lg:-translate-y-1/2"
+      />
+
       {/* 脚注承接旧汇总卡里不重复的两项：最忙节点与流量。 */}
-      <div className="mt-4 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-border pt-3 text-xs text-muted-foreground">
+      <div className="mt-4 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-border pt-3 text-xs text-muted-foreground lg:pr-[320px]">
         <span className="inline-flex min-w-0 items-center gap-1.5">
           <span className="shrink-0">
             {t("publicStatus.summary.busiest")}
