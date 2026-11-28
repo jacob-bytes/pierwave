@@ -285,7 +285,7 @@ export function Hero({
             和下方脚注的分隔线同宽。 */}
         <div
           data-slot="hero-kpi-section"
-          className="mt-4 min-w-0 border-t border-border pt-4"
+          className="mt-5 min-w-0"
         >
           <div
             data-slot="hero-kpi-grid"
@@ -384,10 +384,10 @@ export function Hero({
       {/* 脚注承接旧汇总卡里不重复的两项：最忙节点与流量。
           横线挂在内容列的内层：外层只负责 ≥lg 的 348px 右侧留白，border 才
           不会被 padding 拉进地球区域。 */}
-      <div className="mt-4 min-w-0 lg:pr-[348px]">
+      <div className="mt-5 min-w-0 lg:pr-[348px]">
         <div
           data-slot="hero-footer-line"
-          className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-border pt-3 text-xs text-muted-foreground"
+          className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground"
         >
           <span className="inline-flex min-w-0 items-center gap-1.5">
             <span className="shrink-0">

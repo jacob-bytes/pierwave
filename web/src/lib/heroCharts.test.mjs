@@ -68,13 +68,14 @@ test("hero keeps three fixed-width columns and hands the right side to the globe
   assert.match(hero, /md:mt-auto/);
   assert.match(hero, /data-slot="hero-kpi-grid"/);
   assert.match(hero, /data-slot="hero-kpi-column"/);
-  // 横向分隔线只挂在内容列：统计区上边线、脚注上边线都不能被右侧 padding
-  // 拉宽到地球下方（footer 的 border 放在内层，外层只负责留白）。
+  // 卡片内不再画横向分隔线：线止于地球左缘会留下突兀的断口，改用间距分组。
   assert.match(hero, /data-slot="hero-kpi-section"/);
   assert.match(hero, /data-slot="hero-footer-line"/);
+  assert.doesNotMatch(hero, /border-t border-border pt-4/);
+  assert.doesNotMatch(hero, /border-t border-border pt-3/);
   assert.match(
     hero,
-    /<div className="mt-4 min-w-0 lg:pr-\[348px\]">[\s\S]{0,400}data-slot="hero-footer-line"/,
+    /<div className="mt-5 min-w-0 lg:pr-\[348px\]">[\s\S]{0,400}data-slot="hero-footer-line"/,
   );
   // <md：单列堆叠 + 行间分隔线，不再横向三列。
   assert.match(hero, /grid-cols-1/);
