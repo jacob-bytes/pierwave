@@ -272,13 +272,13 @@ export function Hero({
   return (
     <div
       data-hero
-      className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-center"
+      className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-stretch"
     >
       <Card
         role="group"
         aria-label={t("publicStatus.hero.aria")}
         data-hero-card
-        className="min-w-0 gap-0 rounded-xl p-4 [--card-spacing:--spacing(4)] sm:p-5"
+        className="min-w-0 gap-0 rounded-xl p-4 [--card-spacing:--spacing(4)] sm:p-5 lg:h-full"
       >
         {/* 结论是这一屏的主句：左对齐、允许换行，永远不截断成看不懂的半句。
             宽屏最多到 32rem，不再强行占满。 */}
@@ -450,7 +450,7 @@ export function Hero({
           <lg 落到卡片下方并居中，≥lg 靠右对齐到内容右缘。 */}
       <div
         data-slot="hero-globe-stage"
-        className="relative mx-auto w-full max-w-[300px] min-w-0"
+        className="relative mx-auto w-full max-w-[300px] min-w-0 self-center"
       >
         <NodeGlobe servers={servers} className="aspect-square w-full" />
         {/* 图例收成一个小问号：悬停 / 聚焦才展开，球下方不再常驻一行说明。 */}

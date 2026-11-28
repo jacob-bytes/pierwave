@@ -43,7 +43,7 @@ with no click behaviour.
 |---|---|
 | 地球直径 / globe diameter | 300 × 300 px |
 | 页头高度 / hero height | 300 px |
-| KPI 卡片 / KPI card | 1028 × 229.5 px |
+| KPI 卡片 / KPI card | 1028 × 300 px |
 | 页头栅格 / hero grid | 1028px 300px + 24px |
 | 国家节点 / country nodes | 13 |
 | 陆地点阵 / land samples | 6847 |
@@ -58,5 +58,5 @@ Screenshots: 1440 / 390 × light / dark, one globe hover per status, the "?"
 legend tooltip (zh + en), the English page and the reduced-motion still.
 `report.json` holds every assertion and geometry / pixel reading.
 
-Generated: 2026-11-28T16:03:13.468Z
+Generated: 2026-11-28T16:10:42.669Z
 Checks: 155/155 passed

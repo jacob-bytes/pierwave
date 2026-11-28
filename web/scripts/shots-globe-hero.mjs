@@ -707,8 +707,8 @@ function assertWideLayout(label, metrics) {
     JSON.stringify(metrics.stageSurface),
   );
   check(
-    `${label}: 卡片高度回到内容自然高度（不再 ≥300 预留）`,
-    metrics.card !== null && metrics.card.height < 300,
+    `${label}: 卡片拉伸到与地球同高（页头无上下空隙）`,
+    metrics.card !== null && Math.abs(metrics.card.height - 300) <= 1,
     String(metrics.card?.height),
   );
   check(
@@ -875,6 +875,9 @@ async function hoverNode(page, target) {
  * tooltip 走 Radix Portal，所以截图用整页 / 视口，不能用 hero 局部截图。
  */
 async function checkHintTooltip(page, label, expectedText, shotName) {
+  // 先回到页顶：地球绝对定位会向上溢出卡片，滚动后「?」可能被吸顶导航盖住。
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(120);
   const trigger = page.locator('[data-slot="hero-globe-hint"]');
   await trigger.hover();
   await page.waitForSelector('[data-slot="tooltip-content"]', {

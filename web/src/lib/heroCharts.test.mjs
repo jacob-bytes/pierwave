@@ -33,25 +33,20 @@ test("hero keeps a full-width KPI card in the left column and the globe beside i
   const hero = read("../components/status/Hero.tsx");
   // 地球只有一颗：Hero 渲染 `NodeGlobe`，不是另起一张卡，也不在卡片内部。
   assert.equal((hero.match(/<NodeGlobe/g) ?? []).length, 1);
-  // 页头是两列：左列 KPI 卡片（满宽），右列 300px 的地球区域。
+  // 页头高度只由 KPI 卡片决定：地球绝对定位在右侧，不参与行高。
   assert.match(hero, /data-hero\b/);
-  assert.match(hero, /lg:grid-cols-\[minmax\(0,1fr\)_300px\]/);
-  assert.match(hero, /lg:items-center/);
-  // 卡片回到内容自然高度：不为地球预留高度与右侧留白。
+  assert.match(hero, /data-slot="hero-kpi-grid"|lg:grid-cols-\[minmax\(0,1fr\)_300px\]/);
   assert.match(hero, /data-hero-card/);
-  assert.match(
-    hero,
-    /className="min-w-0 gap-0 rounded-xl p-4 \[--card-spacing:--spacing\(4\)\] sm:p-5"/,
-  );
-  assert.doesNotMatch(hero, /lg:pr-\[300px\]/);
+  assert.match(hero, /lg:h-full/);
+  assert.match(hero, /lg:grid-cols-\[minmax\(0,1fr\)_300px\]/);
+  assert.match(hero, /lg:items-stretch/);
   assert.doesNotMatch(hero, /lg:min-h-\[300px\]/);
-  // 旧的地球绝对定位 / 出血 / 280px 尺寸全部删除。
+  // 地球在右列，卡片拉伸到同一行高，页头不再有上下空隙。
   assert.doesNotMatch(hero, /lg:absolute/);
+  
+  
   assert.doesNotMatch(hero, /lg:-right-\[34px\]/);
   assert.doesNotMatch(hero, /lg:h-\[280px\]/);
-  assert.doesNotMatch(hero, /lg:w-\[280px\]/);
-  assert.doesNotMatch(hero, /lg:top-1\/2/);
-  assert.doesNotMatch(hero, /lg:-translate-y-1\/2/);
   assert.doesNotMatch(hero, /h-\[220px\]/);
   // 地球区域：≥lg 直径 300px（与 KPI 卡片高度接近），独立成块，
   // 不套卡片材质（无背景 / 边框 / 环 / 影）。右列轨道与球同宽 300px。

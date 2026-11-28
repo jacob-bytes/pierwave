@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-28T16:03:13.468Z",
+  "generatedAt": "2026-11-28T16:10:42.669Z",
   "layout": {
     "wide": "≥lg: [ KPI card 1028px ] [ 24px gap ] [ globe 300px, no card surface ]",
     "narrow": "<lg: KPI card (full width) / globe 300px below, centred",
@@ -226,12 +226,12 @@
     {
       "name": "1440/dark: KPI 卡片占满左列",
       "ok": true,
-      "detail": "{\"card\":{\"left\":44,\"top\":116.25,\"right\":1072,\"bottom\":345.75,\"width\":1028,\"height\":229.5},\"tracks\":[1028,300],\"gap\":24}"
+      "detail": "{\"card\":{\"left\":44,\"top\":81,\"right\":1072,\"bottom\":381,\"width\":1028,\"height\":300},\"tracks\":[1028,300],\"gap\":24}"
     },
     {
       "name": "1440/dark: 球区靠右对齐、与卡片之间留出呼吸",
       "ok": true,
-      "detail": "{\"stage\":{\"left\":1096,\"top\":81,\"right\":1396,\"bottom\":381,\"width\":300,\"height\":300},\"hero\":{\"left\":44,\"top\":81,\"right\":1396,\"bottom\":381,\"width\":1352,\"height\":300},\"card\":{\"left\":44,\"top\":116.25,\"right\":1072,\"bottom\":345.75,\"width\":1028,\"height\":229.5},\"gap\":24}"
+      "detail": "{\"stage\":{\"left\":1096,\"top\":81,\"right\":1396,\"bottom\":381,\"width\":300,\"height\":300},\"hero\":{\"left\":44,\"top\":81,\"right\":1396,\"bottom\":381,\"width\":1352,\"height\":300},\"card\":{\"left\":44,\"top\":81,\"right\":1072,\"bottom\":381,\"width\":1028,\"height\":300},\"gap\":24}"
     },
     {
       "name": "1440/dark: 地球区域没有卡片材质（无底色 / 边框 / 环 / 影）",
@@ -239,9 +239,9 @@
       "detail": "{\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"backgroundImage\":\"none\",\"borderTopWidth\":\"0px\",\"borderRightWidth\":\"0px\",\"borderBottomWidth\":\"0px\",\"borderLeftWidth\":\"0px\",\"boxShadow\":\"none\",\"borderRadius\":\"0px\"}"
     },
     {
-      "name": "1440/dark: 卡片高度回到内容自然高度（不再 ≥300 预留）",
+      "name": "1440/dark: 卡片拉伸到与地球同高（页头无上下空隙）",
       "ok": true,
-      "detail": "229.5"
+      "detail": "300"
     },
     {
       "name": "1440/dark: 三列 KPI 保持 240px 列宽",
@@ -271,12 +271,12 @@
     {
       "name": "1440/dark: 地球在旋转（1.5s 两次截图像素不同）",
       "ok": true,
-      "detail": "bytes 40319 / 41916"
+      "detail": "bytes 39940 / 42151"
     },
     {
       "name": "1440/dark: 主题变化触发地球重绘",
       "ok": true,
-      "detail": "bytes 42184 / 42262"
+      "detail": "bytes 42493 / 42277"
     },
     {
       "name": "1440/dark: 无 console 错误",
@@ -361,12 +361,12 @@
     {
       "name": "1440/light: KPI 卡片占满左列",
       "ok": true,
-      "detail": "{\"card\":{\"left\":44,\"top\":116.25,\"right\":1072,\"bottom\":345.75,\"width\":1028,\"height\":229.5},\"tracks\":[1028,300],\"gap\":24}"
+      "detail": "{\"card\":{\"left\":44,\"top\":81,\"right\":1072,\"bottom\":381,\"width\":1028,\"height\":300},\"tracks\":[1028,300],\"gap\":24}"
     },
     {
       "name": "1440/light: 球区靠右对齐、与卡片之间留出呼吸",
       "ok": true,
-      "detail": "{\"stage\":{\"left\":1096,\"top\":81,\"right\":1396,\"bottom\":381,\"width\":300,\"height\":300},\"hero\":{\"left\":44,\"top\":81,\"right\":1396,\"bottom\":381,\"width\":1352,\"height\":300},\"card\":{\"left\":44,\"top\":116.25,\"right\":1072,\"bottom\":345.75,\"width\":1028,\"height\":229.5},\"gap\":24}"
+      "detail": "{\"stage\":{\"left\":1096,\"top\":81,\"right\":1396,\"bottom\":381,\"width\":300,\"height\":300},\"hero\":{\"left\":44,\"top\":81,\"right\":1396,\"bottom\":381,\"width\":1352,\"height\":300},\"card\":{\"left\":44,\"top\":81,\"right\":1072,\"bottom\":381,\"width\":1028,\"height\":300},\"gap\":24}"
     },
     {
       "name": "1440/light: 地球区域没有卡片材质（无底色 / 边框 / 环 / 影）",
@@ -374,9 +374,9 @@
       "detail": "{\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"backgroundImage\":\"none\",\"borderTopWidth\":\"0px\",\"borderRightWidth\":\"0px\",\"borderBottomWidth\":\"0px\",\"borderLeftWidth\":\"0px\",\"boxShadow\":\"none\",\"borderRadius\":\"0px\"}"
     },
     {
-      "name": "1440/light: 卡片高度回到内容自然高度（不再 ≥300 预留）",
+      "name": "1440/light: 卡片拉伸到与地球同高（页头无上下空隙）",
       "ok": true,
-      "detail": "229.5"
+      "detail": "300"
     },
     {
       "name": "1440/light: 三列 KPI 保持 240px 列宽",
@@ -406,12 +406,12 @@
     {
       "name": "1440/light: 地球在旋转（1.5s 两次截图像素不同）",
       "ok": true,
-      "detail": "bytes 38439 / 42486"
+      "detail": "bytes 39187 / 41438"
     },
     {
       "name": "1440/light: 主题变化触发地球重绘",
       "ok": true,
-      "detail": "bytes 41819 / 43021"
+      "detail": "bytes 41925 / 42859"
     },
     {
       "name": "1440/light: 无 console 错误",
@@ -501,12 +501,12 @@
     {
       "name": "390/dark: 地球在旋转（1.5s 两次截图像素不同）",
       "ok": true,
-      "detail": "bytes 40929 / 39885"
+      "detail": "bytes 40450 / 39972"
     },
     {
       "name": "390/dark: 主题变化触发地球重绘",
       "ok": true,
-      "detail": "bytes 39804 / 39682"
+      "detail": "bytes 40205 / 40771"
     },
     {
       "name": "390/dark: 无 console 错误",
@@ -596,12 +596,12 @@
     {
       "name": "390/light: 地球在旋转（1.5s 两次截图像素不同）",
       "ok": true,
-      "detail": "bytes 40549 / 39311"
+      "detail": "bytes 40174 / 39406"
     },
     {
       "name": "390/light: 主题变化触发地球重绘",
       "ok": true,
-      "detail": "bytes 39177 / 39881"
+      "detail": "bytes 39641 / 40192"
     },
     {
       "name": "390/light: 无 console 错误",
@@ -806,7 +806,7 @@
     {
       "name": "1440/reduced-motion: 点击不产生跳转 / 弹窗",
       "ok": true,
-      "detail": "{\"url\":\"http://127.0.0.1:64019/status\",\"dialog\":false,\"tooltip\":true}"
+      "detail": "{\"url\":\"http://127.0.0.1:64969/status\",\"dialog\":false,\"tooltip\":true}"
     },
     {
       "name": "1440/reduced-motion: 无 console 错误",
@@ -951,11 +951,11 @@
       },
       "card": {
         "left": 44,
-        "top": 116.25,
+        "top": 81,
         "right": 1072,
-        "bottom": 345.75,
+        "bottom": 381,
         "width": 1028,
-        "height": 229.5
+        "height": 300
       },
       "cardSurface": {
         "backgroundColor": "oklch(0.175 0.005 285)",
@@ -1049,27 +1049,27 @@
       "sparklines": [
         {
           "left": 64,
-          "top": 265.75,
+          "top": 230.5,
           "right": 304,
-          "bottom": 289.75,
+          "bottom": 254.5,
           "width": 240,
           "height": 24,
           "kind": "latency"
         },
         {
           "left": 352,
-          "top": 265.75,
+          "top": 230.5,
           "right": 592,
-          "bottom": 289.75,
+          "bottom": 254.5,
           "width": 240,
           "height": 24,
           "kind": "uptime"
         },
         {
           "left": 640,
-          "top": 265.75,
+          "top": 230.5,
           "right": 880,
-          "bottom": 289.75,
+          "bottom": 254.5,
           "width": 240,
           "height": 24,
           "kind": "rate"
@@ -1078,27 +1078,27 @@
       "kpiColumns": [
         {
           "left": 64,
-          "top": 183.75,
+          "top": 148.5,
           "right": 304,
-          "bottom": 289.75,
+          "bottom": 254.5,
           "width": 240,
           "height": 106,
           "kpi": "latency"
         },
         {
           "left": 352,
-          "top": 183.75,
+          "top": 148.5,
           "right": 592,
-          "bottom": 289.75,
+          "bottom": 254.5,
           "width": 240,
           "height": 106,
           "kpi": "uptime"
         },
         {
           "left": 640,
-          "top": 183.75,
+          "top": 148.5,
           "right": 880,
-          "bottom": 289.75,
+          "bottom": 254.5,
           "width": 240,
           "height": 106,
           "kpi": "rate"
@@ -1110,14 +1110,14 @@
       "text": "亮起的地区有节点，节点越多越亮；\n绿色全部在线，橙色部分离线，红色全部离线。悬停查看详情。",
       "fontSize": "12px",
       "rect": {
-        "x": 1006.6267700195312,
-        "y": 81.017822265625,
-        "width": 351.57366943359375,
-        "height": 69.47825622558594,
-        "top": 81.017822265625,
-        "right": 1358.200439453125,
-        "bottom": 150.49607849121094,
-        "left": 1006.6267700195312
+        "x": 1006,
+        "y": 81,
+        "width": 352,
+        "height": 69.5625,
+        "top": 81,
+        "right": 1358,
+        "bottom": 150.5625,
+        "left": 1006
       }
     },
     "1440/light": {
@@ -1146,11 +1146,11 @@
       },
       "card": {
         "left": 44,
-        "top": 116.25,
+        "top": 81,
         "right": 1072,
-        "bottom": 345.75,
+        "bottom": 381,
         "width": 1028,
-        "height": 229.5
+        "height": 300
       },
       "cardSurface": {
         "backgroundColor": "oklch(1 0 0)",
@@ -1244,27 +1244,27 @@
       "sparklines": [
         {
           "left": 64,
-          "top": 265.75,
+          "top": 230.5,
           "right": 304,
-          "bottom": 289.75,
+          "bottom": 254.5,
           "width": 240,
           "height": 24,
           "kind": "latency"
         },
         {
           "left": 352,
-          "top": 265.75,
+          "top": 230.5,
           "right": 592,
-          "bottom": 289.75,
+          "bottom": 254.5,
           "width": 240,
           "height": 24,
           "kind": "uptime"
         },
         {
           "left": 640,
-          "top": 265.75,
+          "top": 230.5,
           "right": 880,
-          "bottom": 289.75,
+          "bottom": 254.5,
           "width": 240,
           "height": 24,
           "kind": "rate"
@@ -1273,27 +1273,27 @@
       "kpiColumns": [
         {
           "left": 64,
-          "top": 183.75,
+          "top": 148.5,
           "right": 304,
-          "bottom": 289.75,
+          "bottom": 254.5,
           "width": 240,
           "height": 106,
           "kpi": "latency"
         },
         {
           "left": 352,
-          "top": 183.75,
+          "top": 148.5,
           "right": 592,
-          "bottom": 289.75,
+          "bottom": 254.5,
           "width": 240,
           "height": 106,
           "kpi": "uptime"
         },
         {
           "left": 640,
-          "top": 183.75,
+          "top": 148.5,
           "right": 880,
-          "bottom": 289.75,
+          "bottom": 254.5,
           "width": 240,
           "height": 106,
           "kpi": "rate"
@@ -1703,11 +1703,11 @@
       },
       "card": {
         "left": 44,
-        "top": 116.25,
+        "top": 81,
         "right": 1072,
-        "bottom": 345.75,
+        "bottom": 381,
         "width": 1028,
-        "height": 229.5
+        "height": 300
       },
       "cardSurface": {
         "backgroundColor": "oklch(0.175 0.005 285)",
@@ -1801,27 +1801,27 @@
       "sparklines": [
         {
           "left": 64,
-          "top": 265.75,
+          "top": 230.5,
           "right": 304,
-          "bottom": 289.75,
+          "bottom": 254.5,
           "width": 240,
           "height": 24,
           "kind": "latency"
         },
         {
           "left": 352,
-          "top": 265.75,
+          "top": 230.5,
           "right": 592,
-          "bottom": 289.75,
+          "bottom": 254.5,
           "width": 240,
           "height": 24,
           "kind": "uptime"
         },
         {
           "left": 640,
-          "top": 265.75,
+          "top": 230.5,
           "right": 880,
-          "bottom": 289.75,
+          "bottom": 254.5,
           "width": 240,
           "height": 24,
           "kind": "rate"
@@ -1830,27 +1830,27 @@
       "kpiColumns": [
         {
           "left": 64,
-          "top": 183.75,
+          "top": 148.5,
           "right": 304,
-          "bottom": 289.75,
+          "bottom": 254.5,
           "width": 240,
           "height": 106,
           "kpi": "latency"
         },
         {
           "left": 352,
-          "top": 183.75,
+          "top": 148.5,
           "right": 592,
-          "bottom": 289.75,
+          "bottom": 254.5,
           "width": 240,
           "height": 106,
           "kpi": "uptime"
         },
         {
           "left": 640,
-          "top": 183.75,
+          "top": 148.5,
           "right": 880,
-          "bottom": 289.75,
+          "bottom": 254.5,
           "width": 240,
           "height": 106,
           "kpi": "rate"
@@ -2046,11 +2046,11 @@
       },
       "card": {
         "left": 44,
-        "top": 116.25,
+        "top": 81,
         "right": 1072,
-        "bottom": 345.75,
+        "bottom": 381,
         "width": 1028,
-        "height": 229.5
+        "height": 300
       },
       "cardSurface": {
         "backgroundColor": "oklch(0.175 0.005 285)",
@@ -2144,27 +2144,27 @@
       "sparklines": [
         {
           "left": 64,
-          "top": 265.75,
+          "top": 230.5,
           "right": 304,
-          "bottom": 289.75,
+          "bottom": 254.5,
           "width": 240,
           "height": 24,
           "kind": "latency"
         },
         {
           "left": 352,
-          "top": 265.75,
+          "top": 230.5,
           "right": 592,
-          "bottom": 289.75,
+          "bottom": 254.5,
           "width": 240,
           "height": 24,
           "kind": "uptime"
         },
         {
           "left": 640,
-          "top": 265.75,
+          "top": 230.5,
           "right": 880,
-          "bottom": 289.75,
+          "bottom": 254.5,
           "width": 240,
           "height": 24,
           "kind": "rate"
@@ -2173,27 +2173,27 @@
       "kpiColumns": [
         {
           "left": 64,
-          "top": 183.75,
+          "top": 148.5,
           "right": 304,
-          "bottom": 289.75,
+          "bottom": 254.5,
           "width": 240,
           "height": 106,
           "kpi": "latency"
         },
         {
           "left": 352,
-          "top": 183.75,
+          "top": 148.5,
           "right": 592,
-          "bottom": 289.75,
+          "bottom": 254.5,
           "width": 240,
           "height": 106,
           "kpi": "uptime"
         },
         {
           "left": 640,
-          "top": 183.75,
+          "top": 148.5,
           "right": 880,
-          "bottom": 289.75,
+          "bottom": 254.5,
           "width": 240,
           "height": 106,
           "kpi": "rate"
@@ -2257,11 +2257,11 @@
       },
       "card": {
         "left": 24,
-        "top": 116.25,
+        "top": 81,
         "right": 676,
-        "bottom": 345.75,
+        "bottom": 381,
         "width": 652,
-        "height": 229.5
+        "height": 300
       },
       "cardSurface": {
         "backgroundColor": "oklch(0.175 0.005 285)",
@@ -2355,27 +2355,27 @@
       "sparklines": [
         {
           "left": 44,
-          "top": 265.75,
+          "top": 230.5,
           "right": 216,
-          "bottom": 289.75,
+          "bottom": 254.5,
           "width": 172,
           "height": 24,
           "kind": "latency"
         },
         {
           "left": 264,
-          "top": 265.75,
+          "top": 230.5,
           "right": 436,
-          "bottom": 289.75,
+          "bottom": 254.5,
           "width": 172,
           "height": 24,
           "kind": "uptime"
         },
         {
           "left": 484,
-          "top": 265.75,
+          "top": 230.5,
           "right": 656,
-          "bottom": 289.75,
+          "bottom": 254.5,
           "width": 172,
           "height": 24,
           "kind": "rate"
@@ -2384,27 +2384,27 @@
       "kpiColumns": [
         {
           "left": 44,
-          "top": 183.75,
+          "top": 148.5,
           "right": 216,
-          "bottom": 289.75,
+          "bottom": 254.5,
           "width": 172,
           "height": 106,
           "kpi": "latency"
         },
         {
           "left": 264,
-          "top": 183.75,
+          "top": 148.5,
           "right": 436,
-          "bottom": 289.75,
+          "bottom": 254.5,
           "width": 172,
           "height": 106,
           "kpi": "uptime"
         },
         {
           "left": 484,
-          "top": 183.75,
+          "top": 148.5,
           "right": 656,
-          "bottom": 289.75,
+          "bottom": 254.5,
           "width": 172,
           "height": 106,
           "kpi": "rate"
