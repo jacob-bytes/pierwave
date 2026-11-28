@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  GLOBE_BREATH_PERIOD_MS,
   GLOBE_DEFAULT_FACING_LON,
   GLOBE_DEPTH_EXPONENT,
   GLOBE_NODE_MAX_RADIUS,
@@ -12,7 +13,9 @@ import {
   globeDepthAlpha,
   globeFacingLongitude,
   globeNodeRadius,
+  globeRingPulse,
   globeSamplesFromMask,
+  globeSummaryCountry,
   mapPointToLonLat,
   normalizeGlobeRotation,
   projectGlobePoint,
@@ -235,6 +238,44 @@ test("reduced-motion 面向：节点最多的国家经度，平手时稳定", ()
   assert.equal(globeFacingLongitude(tie), 10);
 
   assert.equal(globeFacingLongitude([]), GLOBE_DEFAULT_FACING_LON);
+});
+
+test("汇总节点：节点数最多的国家，平手时在线多 / ISO2 小优先", () => {
+  const nodes = globeCountryNodes([
+    server("US"),
+    server("US"),
+    server("JP"),
+    server("JP"),
+    server("JP"),
+    server("DE"),
+  ]);
+  assert.equal(globeSummaryCountry(nodes)?.country, "JP");
+
+  const tie = [
+    { country: "US", total: 2, online: 1, offline: 1, lon: -100, lat: 40 },
+    { country: "JP", total: 2, online: 2, offline: 0, lon: 138, lat: 36 },
+    { country: "DE", total: 2, online: 2, offline: 0, lon: 10, lat: 51 },
+  ];
+  assert.equal(globeSummaryCountry(tie)?.country, "DE");
+  assert.equal(globeSummaryCountry([]), null);
+  // 面向经度直接复用同一个汇总节点，两份选择逻辑不能各写一套。
+  assert.equal(globeFacingLongitude(nodes), globeSummaryCountry(nodes).lon);
+});
+
+test("呼吸环：2.4s 一个周期，0→1→0 且始终落在 0..1", () => {
+  assert.equal(GLOBE_BREATH_PERIOD_MS, 2400);
+  assert.equal(globeRingPulse(0), 0);
+  assert.equal(globeRingPulse(1200), 1);
+  assert.ok(Math.abs(globeRingPulse(2400)) < 1e-12);
+  assert.ok(Math.abs(globeRingPulse(600) - 0.5) < 1e-12);
+  // 负时间 / 非有限值不产生 NaN，按周期取模。
+  assert.ok(Math.abs(globeRingPulse(-600) - 0.5) < 1e-12);
+  assert.equal(globeRingPulse(Number.NaN), 0);
+  assert.equal(globeRingPulse(Number.POSITIVE_INFINITY), 0);
+  for (let ms = 0; ms <= 2400; ms += 50) {
+    const pulse = globeRingPulse(ms);
+    assert.ok(pulse >= 0 && pulse <= 1, `pulse(${ms}) = ${pulse}`);
+  }
 });
 
 test("深度透明度：z^0.22，0 透明、1 实心、单调", () => {

@@ -276,23 +276,27 @@
  * 探针页 Hero 的点阵地球。
  *
  * 颜色只在 CSS 里定义一次，`NodeGlobe` 读取计算后的值画进 canvas：
- * - 点阵 = muted-foreground；亮色底上同样的灰会太重，换成约 #b9bdc7
- *   的浅灰（与已确认的 D2 稿一致）。
+ * - 点阵 = muted-foreground；亮色底上换成约 #a9aeb9 的中性灰，
+ *   对白底可辨但不会抢走 KPI 的注意力。
  * - 节点 = primary；离线外环 = warning（状态色只有这四种，不自造）。
- * - 轮廓 = foreground / 28%：只描一个圆，不填充球体。
+ * - 汇总节点呼吸环 = primary 的极低透明度，只在节点最多的一圈出现。
+ * - 轮廓 = foreground / 18%：只描一个圆，不填充球体；比旧版更轻，
+ *   不再像在卡片上画了一个圆。
  */
 :root,
 .dark {
   --globe-dot: var(--muted-foreground);
   --globe-node: var(--primary);
-  --globe-outline: color-mix(in oklab, var(--foreground) 28%, transparent);
+  --globe-ring: var(--primary);
+  --globe-outline: color-mix(in oklab, var(--foreground) 18%, transparent);
   --globe-warning: var(--warning);
 }
 
 [data-theme="light"] {
-  /* 亮色底上 muted 太重；这一档实测约 #b9bdc7，和已确认的 D2 稿一致。 */
-  --globe-dot: oklch(0.8 0.014 265.1);
-  --globe-outline: color-mix(in oklab, var(--foreground) 28%, transparent);
+  /* 亮色底上 muted 太重；oklch(0.75 0.017 266.2) 实测约 #a9aeb9。 */
+  --globe-dot: oklch(0.75 0.017 266.2);
+  --globe-ring: var(--primary);
+  --globe-outline: color-mix(in oklab, var(--foreground) 18%, transparent);
 }
 
 /*

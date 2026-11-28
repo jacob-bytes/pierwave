@@ -6,6 +6,16 @@
 Re-run this directory whenever the hero charts change. Geometry tests passing
 does not mean the layout, gaps, empty state and themes are right.
 
+> **后续改动 / Later change**：点阵地球与 KPI 固定列上线后，Hero 的三列改为
+> 200px 封顶，迷你图的无数据桶也不再抬笔断线，而是沿底部基线连续、缺口用
+> muted 补线。本目录的布局读数与 `partial-*` 截图是改版前的记录；当前验收
+> 见 `web/screenshots/hero-kpi/`。
+> After the globe and fixed-width KPI columns landed, the hero columns cap at
+> 200px and no-data buckets are bridged along the bottom baseline in muted
+> instead of breaking the line. The layout numbers and `partial-*` shots here
+> predate that change; see `web/screenshots/hero-kpi/` for the current suite.
+
+
 ## 怎么跑 / How to run
 
 ```bash

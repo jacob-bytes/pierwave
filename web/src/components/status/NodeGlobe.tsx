@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef } from "react";
 import {
+  GLOBE_BREATH_PERIOD_MS,
   advanceGlobeRotation,
   globeCountryNodes,
   globeDepthAlpha,
   globeFacingLongitude,
   globeNodeRadius,
+  globeRingPulse,
   globeSamplesFromMask,
+  globeSummaryCountry,
   projectGlobePoint,
   type GlobeLandMask,
   type GlobeLandSample,
@@ -20,7 +23,8 @@ import { cn } from "@/lib/utils";
  * 视觉是已确认的 D2：**不画球体填充**，只有
  * 1. 陆地点阵（离屏 canvas 从 `worldMapPaths.json` 采样，2° 网格）；
  * 2. 有节点的国家圆点（3–6px，离线国家加 warning 外环）；
- * 3. 一层 28% foreground 的极淡圆形轮廓。
+ * 3. 汇总节点（节点数最多的国家）一圈 2.4s 的极轻呼吸环；
+ * 4. 一层 18% foreground 的极淡圆形轮廓。
  *
  * 点阵透明度随正交投影深度 `z` 衰减（`z^0.22`），再叠一层 CSS 径向遮罩
  * 向边缘渐隐；没有连线、没有点击下钻，也不进入无障碍树。
@@ -55,6 +59,11 @@ const DOT_RADIUS_MIN = 0.55;
 /** 离线外环：半径 +2.5px、1.5px 宽，和世界地图的语义一致。 */
 const NODE_RING_OFFSET = 2.5;
 const NODE_RING_WIDTH = 1.5;
+/** 汇总节点呼吸环：在离线环之外再让出 1px，向外扩张 3px。 */
+const BREATH_RING_GAP = 1;
+const BREATH_RING_TRAVEL = 3;
+/** 环的最强不透明度；只做「很轻」的一圈，压不过节点本身。 */
+const BREATH_RING_MAX_ALPHA = 0.32;
 
 let landMaskCache: GlobeLandMask | null | undefined;
 let landSamplesCache: GlobeLandSample[] | null = null;
@@ -105,18 +114,19 @@ interface GlobeColors {
   dot: string | null;
   node: string | null;
   warning: string | null;
+  ring: string | null;
 }
 
 /**
  * 读取当前主题下的 CSS 变量（一次性）。
  *
  * 这些变量在 `index.css` 里成对定义：`--globe-dot` 用 muted、节点用 primary、
- * 轮廓是 foreground/28%；亮色下点阵换成更浅一档的中性灰。
- * 缺变量时返回 null，对应图层直接不画，不在组件里写死颜色。
+ * 汇总节点呼吸环用 `--globe-ring`、轮廓是 foreground/18%；亮色下点阵换成
+ * 更深一档的中性灰。缺变量时返回 null，对应图层直接不画，不在组件里写死颜色。
  */
 function readGlobeColors(): GlobeColors {
   if (typeof document === "undefined") {
-    return { dot: null, node: null, warning: null };
+    return { dot: null, node: null, warning: null, ring: null };
   }
   const style = getComputedStyle(document.documentElement);
   const read = (name: string) => {
@@ -127,6 +137,7 @@ function readGlobeColors(): GlobeColors {
     dot: read("--globe-dot"),
     node: read("--globe-node"),
     warning: read("--globe-warning"),
+    ring: read("--globe-ring"),
   };
 }
 
@@ -153,6 +164,7 @@ export function NodeGlobe({ servers, className }: NodeGlobeProps) {
 
   const nodes = useMemo(() => globeCountryNodes(servers), [servers]);
   const facingLon = useMemo(() => globeFacingLongitude(nodes), [nodes]);
+  const summary = useMemo(() => globeSummaryCountry(nodes), [nodes]);
   const samples = useMemo(() => landSamples(), []);
 
   useEffect(() => {
@@ -173,6 +185,8 @@ export function NodeGlobe({ servers, className }: NodeGlobeProps) {
       disposed: false,
       raf: 0,
       lastTime: 0,
+      /** 汇总节点呼吸环的相位 0..1；reduced-motion 时恒为 0 且不画。 */
+      pulse: 0,
     };
 
     const draw = () => {
@@ -249,6 +263,30 @@ export function NodeGlobe({ servers, className }: NodeGlobeProps) {
           ctx.globalAlpha = 1;
         }
       }
+
+      // 汇总节点（节点数最多的国家）的呼吸环：2.4s 向外扩 3px 同时淡出。
+      // `prefers-reduced-motion` 下整圈不画；颜色只来自 `--globe-ring`。
+      if (!reducedMotion && summary && runtime.colors.ring) {
+        const point = projectGlobePoint(summary.lon, summary.lat, rotation);
+        if (point.visible) {
+          const sx = cx + point.x * radius;
+          const sy = cy - point.y * radius;
+          const pulse = runtime.pulse;
+          const ringRadius =
+            (globeNodeRadius(summary.total) +
+              NODE_RING_OFFSET +
+              BREATH_RING_GAP +
+              pulse * BREATH_RING_TRAVEL) *
+            runtime.dpr;
+          ctx.beginPath();
+          ctx.arc(sx, sy, ringRadius, 0, TAU);
+          ctx.strokeStyle = runtime.colors.ring;
+          ctx.lineWidth = runtime.dpr;
+          ctx.globalAlpha = BREATH_RING_MAX_ALPHA * (1 - pulse);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+      }
     };
 
     const frame = (time: number) => {
@@ -266,6 +304,7 @@ export function NodeGlobe({ servers, className }: NodeGlobeProps) {
         rotationRef.current,
         deltaSeconds,
       );
+      runtime.pulse = globeRingPulse(time);
       draw();
       if (runtime.running) runtime.raf = requestAnimationFrame(frame);
     };
@@ -364,7 +403,7 @@ export function NodeGlobe({ servers, className }: NodeGlobeProps) {
       themeObserver.disconnect();
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [nodes, reducedMotion, samples, facingLon]);
+  }, [nodes, reducedMotion, samples, facingLon, summary]);
 
   return (
     <div
@@ -373,6 +412,9 @@ export function NodeGlobe({ servers, className }: NodeGlobeProps) {
       data-globe-facing={reducedMotion ? Math.round(facingLon) : undefined}
       data-globe-land-samples={samples.length}
       data-globe-nodes={nodes.length}
+      data-globe-summary={summary?.country ?? undefined}
+      data-globe-breathe={reducedMotion ? "off" : "on"}
+      data-globe-breath-period={GLOBE_BREATH_PERIOD_MS}
       aria-hidden="true"
       className={cn("pointer-events-none select-none", className)}
     >

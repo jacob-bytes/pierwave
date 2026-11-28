@@ -3,8 +3,9 @@
 // 前置：`cd web && npm run build`（脚本自己起静态服务器，不需要主控 / 数据库）。
 // 用法：node web/scripts/shots-globe-hero.mjs
 //
-// 覆盖：1440 / 390 的亮暗两套、reduced-motion 静止版；地球直径 400 / 220、
-// 右侧出血 34px、三条迷你趋势线仍在、390 无横向溢出、无 console 错误；
+// 覆盖：1440 / 390 的亮暗两套、reduced-motion 静止版；地球直径 380 / 220、
+// 右侧出血 20px、呼吸环随 reduced-motion 关闭、三条迷你趋势线仍在、
+// 390 无横向溢出、无 console 错误；
 // 自转（间隔 1.5s 两次画布截图像素不同）、reduced-motion 下两张完全相同、
 // 主题切换触发重绘；另有采样点数量、节点数、遮罩只在 ≥lg 生效等读数。
 import assert from "node:assert/strict";
@@ -401,6 +402,10 @@ async function measure(page) {
       globeMode: globe?.getAttribute("data-globe-mode") ?? null,
       globeFacing: globe?.getAttribute("data-globe-facing") ?? null,
       globeNodes: globe?.getAttribute("data-globe-nodes") ?? null,
+      globeSummary: globe?.getAttribute("data-globe-summary") ?? null,
+      globeBreathe: globe?.getAttribute("data-globe-breathe") ?? null,
+      globeBreathPeriod:
+        globe?.getAttribute("data-globe-breath-period") ?? null,
       landSamples: Number(
         globe?.getAttribute("data-globe-land-samples") ?? "0",
       ),
@@ -460,6 +465,17 @@ async function runViewport(browser, base, { width, height, theme }) {
   const metrics = await measure(page);
   report.metrics[label] = metrics;
   assertCommon(label, metrics);
+  check(
+    `${label}: 汇总节点（JP）与 2.4s 呼吸环`,
+    metrics.globeSummary === "JP" &&
+      metrics.globeBreathe === "on" &&
+      metrics.globeBreathPeriod === "2400",
+    JSON.stringify({
+      summary: metrics.globeSummary,
+      breathe: metrics.globeBreathe,
+      period: metrics.globeBreathPeriod,
+    }),
+  );
   check(`${label}: 主题已应用`, metrics.theme === theme, metrics.theme);
 
   // 先截最终主题下的成品，再切主题做重绘验证，避免成品图被后面的切换污染。
@@ -473,14 +489,14 @@ async function runViewport(browser, base, { width, height, theme }) {
 
   if (width >= 1024) {
     check(
-      `${label}: 地球直径 400px`,
-      Math.abs(metrics.disc.width - 400) <= 1 &&
-        Math.abs(metrics.disc.height - 400) <= 1,
+      `${label}: 地球直径 380px`,
+      Math.abs(metrics.disc.width - 380) <= 1 &&
+        Math.abs(metrics.disc.height - 380) <= 1,
       JSON.stringify(metrics.disc),
     );
     check(
-      `${label}: 卡片右侧出血 34px`,
-      Math.abs(metrics.disc.right - metrics.card.right - 34) <= 1,
+      `${label}: 卡片右侧出血 20px`,
+      Math.abs(metrics.disc.right - metrics.card.right - 20) <= 1,
       JSON.stringify({
         discRight: metrics.disc.right,
         cardRight: metrics.card.right,
@@ -510,11 +526,13 @@ async function runViewport(browser, base, { width, height, theme }) {
         metrics.discMaskImage.includes("radial-gradient"),
       String(metrics.discMaskImage),
     );
+    // 列宽封顶 200px 后「↓ 8.22 MB/s ↑ 2.43 MB/s」会自然换成两行；
+    // 这里只要求它留在列内，并且不压到右侧地球。
     check(
-      `${label}: KPI 数值不换行（速率行只有一行）`,
+      `${label}: 速率读数在列内换行、不压到地球`,
       metrics.rateFlow !== null &&
-        metrics.rateFlow.height <= 30 &&
-        metrics.rateFlow.right < metrics.disc.left,
+        metrics.rateFlow.height <= 56 &&
+        metrics.rateFlow.right <= metrics.disc.left - 20,
       JSON.stringify({
         rateFlow: metrics.rateFlow,
         discLeft: metrics.disc.left,
@@ -623,6 +641,11 @@ async function runReducedMotion(browser, base) {
     html: document.documentElement.getBoundingClientRect().toJSON(),
   }));
   check(`${label}: 地球处于静止模式`, metrics.globeMode === "static", metrics.globeMode);
+  check(
+    `${label}: 呼吸环随 reduced-motion 关闭`,
+    metrics.globeBreathe === "off",
+    String(metrics.globeBreathe),
+  );
   check(
     `${label}: 面向节点最多的亚洲（JP 约东经 137°）`,
     metrics.globeFacing !== null &&

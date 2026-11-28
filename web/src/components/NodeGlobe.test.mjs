@@ -51,6 +51,7 @@ test("the globe reads theme colors once per theme change, never per frame", () =
   for (const variable of [
     "--globe-dot",
     "--globe-node",
+    "--globe-ring",
     "--globe-outline",
     "--globe-warning",
   ]) {
@@ -66,15 +67,19 @@ test("the globe reads theme colors once per theme change, never per frame", () =
   );
   assert.match(css, /--globe-dot: var\(--muted-foreground\)/);
   assert.match(css, /--globe-node: var\(--primary\)/);
+  // 汇总节点呼吸环也走变量，不新增色相。
+  assert.match(css, /--globe-ring: var\(--primary\)/);
   assert.match(
     css,
-    /--globe-outline: color-mix\(in oklab, var\(--foreground\) 28%, transparent\)/,
+    /--globe-outline: color-mix\(in oklab, var\(--foreground\) 18%, transparent\)/,
   );
-  // 亮色点阵换浅一档，落在约 #b9bdc7 的对比度。
+  // 亮色点阵加深到约 #a9aeb9：白底可辨，但不抢 KPI。
   assert.match(
     css,
-    /\[data-theme="light"\][\s\S]{0,200}--globe-dot: oklch\(0\.8 0\.014 265\.1\)/,
+    /\[data-theme="light"\][\s\S]{0,200}--globe-dot: oklch\(0\.75 0\.017 266\.2\)/,
   );
+  // 旧版 28% 的轮廓像在卡片上画了一个圆，不能回来。
+  assert.doesNotMatch(css, /var\(--foreground\) 28%/);
 });
 
 test("the dot field fades with depth and through a radial CSS mask", () => {
@@ -104,6 +109,21 @@ test("animation respects reduced motion, visibility and document.hidden", () => 
   assert.match(globe, /resizeObserver\?\.disconnect\(\)/);
   assert.match(globe, /themeObserver\.disconnect\(\)/);
   assert.match(globe, /removeEventListener\("visibilitychange"/);
+});
+
+test("the busiest country gets a light 2.4s breathing ring", () => {
+  // 周期与相位来自纯函数模块，组件里不另写时间常数。
+  assert.match(globe, /globeRingPulse\(time\)/);
+  assert.match(globe, /GLOBE_BREATH_PERIOD_MS/);
+  assert.match(globe, /globeSummaryCountry\(nodes\)/);
+  assert.match(globe, /BREATH_RING_MAX_ALPHA \* \(1 - pulse\)/);
+  // reduced-motion 下整圈不画，只给普通动效开启。
+  assert.match(globe, /!reducedMotion && summary && runtime\.colors\.ring/);
+  assert.match(globe, /data-globe-breathe/);
+  assert.match(globe, /data-globe-breath-period/);
+  assert.match(globe, /data-globe-summary/);
+  // 环的颜色只来自 CSS 变量。
+  assert.match(globe, /ring: read\("--globe-ring"\)/);
 });
 
 test("DPR is capped at 2 and the globe never renders a filled sphere", () => {

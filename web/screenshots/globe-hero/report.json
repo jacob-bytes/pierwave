@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-28T13:02:33.183Z",
+  "generatedAt": "2026-11-28T13:30:53.632Z",
   "shots": [
     {
       "name": "hero-1440-dark",
@@ -104,24 +104,29 @@
       "detail": "{\"scrollWidth\":1440,\"bodyScrollWidth\":1440,\"viewport\":1440}"
     },
     {
+      "name": "1440/dark: 汇总节点（JP）与 2.4s 呼吸环",
+      "ok": true,
+      "detail": "{\"summary\":\"JP\",\"breathe\":\"on\",\"period\":\"2400\"}"
+    },
+    {
       "name": "1440/dark: 主题已应用",
       "ok": true,
       "detail": "dark"
     },
     {
-      "name": "1440/dark: 地球直径 400px",
+      "name": "1440/dark: 地球直径 380px",
       "ok": true,
-      "detail": "{\"left\":1030,\"top\":6,\"right\":1430,\"bottom\":406,\"width\":400,\"height\":400}"
+      "detail": "{\"left\":1036,\"top\":16,\"right\":1416,\"bottom\":396,\"width\":380,\"height\":380}"
     },
     {
-      "name": "1440/dark: 卡片右侧出血 34px",
+      "name": "1440/dark: 卡片右侧出血 20px",
       "ok": true,
-      "detail": "{\"discRight\":1430,\"cardRight\":1396}"
+      "detail": "{\"discRight\":1416,\"cardRight\":1396}"
     },
     {
       "name": "1440/dark: 地球垂直居中",
       "ok": true,
-      "detail": "{\"disc\":{\"left\":1030,\"top\":6,\"right\":1430,\"bottom\":406,\"width\":400,\"height\":400},\"card\":{\"left\":44,\"top\":81,\"right\":1396,\"bottom\":331,\"width\":1352,\"height\":250}}"
+      "detail": "{\"disc\":{\"left\":1036,\"top\":16,\"right\":1416,\"bottom\":396,\"width\":380,\"height\":380},\"card\":{\"left\":44,\"top\":81,\"right\":1396,\"bottom\":331,\"width\":1352,\"height\":250}}"
     },
     {
       "name": "1440/dark: 卡片至少 250px 高",
@@ -139,19 +144,19 @@
       "detail": "radial-gradient(circle closest-side, rgb(0, 0, 0) 58%, rgba(0, 0, 0, 0) 100%)"
     },
     {
-      "name": "1440/dark: KPI 数值不换行（速率行只有一行）",
+      "name": "1440/dark: 速率读数在列内换行、不压到地球",
       "ok": true,
-      "detail": "{\"rateFlow\":{\"left\":738.66,\"top\":183.5,\"right\":944.81,\"bottom\":207.5,\"width\":206.16,\"height\":24},\"discLeft\":1030}"
+      "detail": "{\"rateFlow\":{\"left\":560,\"top\":183.5,\"right\":760,\"bottom\":235.5,\"width\":200,\"height\":52},\"discLeft\":1036}"
     },
     {
       "name": "1440/dark: 地球在旋转（1.5s 两次截图像素不同）",
       "ok": true,
-      "detail": "bytes 34637 / 31682"
+      "detail": "bytes 32801 / 30667"
     },
     {
       "name": "1440/dark: 主题变化触发地球重绘",
       "ok": true,
-      "detail": "bytes 31601 / 29383"
+      "detail": "bytes 30424 / 29007"
     },
     {
       "name": "1440/dark: 无 console 错误",
@@ -179,24 +184,29 @@
       "detail": "{\"scrollWidth\":1440,\"bodyScrollWidth\":1440,\"viewport\":1440}"
     },
     {
+      "name": "1440/light: 汇总节点（JP）与 2.4s 呼吸环",
+      "ok": true,
+      "detail": "{\"summary\":\"JP\",\"breathe\":\"on\",\"period\":\"2400\"}"
+    },
+    {
       "name": "1440/light: 主题已应用",
       "ok": true,
       "detail": "light"
     },
     {
-      "name": "1440/light: 地球直径 400px",
+      "name": "1440/light: 地球直径 380px",
       "ok": true,
-      "detail": "{\"left\":1030,\"top\":6,\"right\":1430,\"bottom\":406,\"width\":400,\"height\":400}"
+      "detail": "{\"left\":1036,\"top\":16,\"right\":1416,\"bottom\":396,\"width\":380,\"height\":380}"
     },
     {
-      "name": "1440/light: 卡片右侧出血 34px",
+      "name": "1440/light: 卡片右侧出血 20px",
       "ok": true,
-      "detail": "{\"discRight\":1430,\"cardRight\":1396}"
+      "detail": "{\"discRight\":1416,\"cardRight\":1396}"
     },
     {
       "name": "1440/light: 地球垂直居中",
       "ok": true,
-      "detail": "{\"disc\":{\"left\":1030,\"top\":6,\"right\":1430,\"bottom\":406,\"width\":400,\"height\":400},\"card\":{\"left\":44,\"top\":81,\"right\":1396,\"bottom\":331,\"width\":1352,\"height\":250}}"
+      "detail": "{\"disc\":{\"left\":1036,\"top\":16,\"right\":1416,\"bottom\":396,\"width\":380,\"height\":380},\"card\":{\"left\":44,\"top\":81,\"right\":1396,\"bottom\":331,\"width\":1352,\"height\":250}}"
     },
     {
       "name": "1440/light: 卡片至少 250px 高",
@@ -214,19 +224,19 @@
       "detail": "radial-gradient(circle closest-side, rgb(0, 0, 0) 58%, rgba(0, 0, 0, 0) 100%)"
     },
     {
-      "name": "1440/light: KPI 数值不换行（速率行只有一行）",
+      "name": "1440/light: 速率读数在列内换行、不压到地球",
       "ok": true,
-      "detail": "{\"rateFlow\":{\"left\":738.66,\"top\":183.5,\"right\":944.81,\"bottom\":207.5,\"width\":206.16,\"height\":24},\"discLeft\":1030}"
+      "detail": "{\"rateFlow\":{\"left\":560,\"top\":183.5,\"right\":760,\"bottom\":235.5,\"width\":200,\"height\":52},\"discLeft\":1036}"
     },
     {
       "name": "1440/light: 地球在旋转（1.5s 两次截图像素不同）",
       "ok": true,
-      "detail": "bytes 29712 / 29109"
+      "detail": "bytes 29316 / 28631"
     },
     {
       "name": "1440/light: 主题变化触发地球重绘",
       "ok": true,
-      "detail": "bytes 29235 / 32322"
+      "detail": "bytes 28744 / 31184"
     },
     {
       "name": "1440/light: 无 console 错误",
@@ -252,6 +262,11 @@
       "name": "390/dark: 没有横向溢出",
       "ok": true,
       "detail": "{\"scrollWidth\":390,\"bodyScrollWidth\":390,\"viewport\":390}"
+    },
+    {
+      "name": "390/dark: 汇总节点（JP）与 2.4s 呼吸环",
+      "ok": true,
+      "detail": "{\"summary\":\"JP\",\"breathe\":\"on\",\"period\":\"2400\"}"
     },
     {
       "name": "390/dark: 主题已应用",
@@ -286,12 +301,12 @@
     {
       "name": "390/dark: 地球在旋转（1.5s 两次截图像素不同）",
       "ok": true,
-      "detail": "bytes 15133 / 14672"
+      "detail": "bytes 14836 / 14581"
     },
     {
       "name": "390/dark: 主题变化触发地球重绘",
       "ok": true,
-      "detail": "bytes 14695 / 13532"
+      "detail": "bytes 14589 / 13230"
     },
     {
       "name": "390/dark: 无 console 错误",
@@ -317,6 +332,11 @@
       "name": "390/light: 没有横向溢出",
       "ok": true,
       "detail": "{\"scrollWidth\":390,\"bodyScrollWidth\":390,\"viewport\":390}"
+    },
+    {
+      "name": "390/light: 汇总节点（JP）与 2.4s 呼吸环",
+      "ok": true,
+      "detail": "{\"summary\":\"JP\",\"breathe\":\"on\",\"period\":\"2400\"}"
     },
     {
       "name": "390/light: 主题已应用",
@@ -351,12 +371,12 @@
     {
       "name": "390/light: 地球在旋转（1.5s 两次截图像素不同）",
       "ok": true,
-      "detail": "bytes 13523 / 13590"
+      "detail": "bytes 13368 / 13297"
     },
     {
       "name": "390/light: 主题变化触发地球重绘",
       "ok": true,
-      "detail": "bytes 13548 / 14699"
+      "detail": "bytes 13407 / 14362"
     },
     {
       "name": "390/light: 无 console 错误",
@@ -389,6 +409,11 @@
       "detail": "static"
     },
     {
+      "name": "1440/reduced-motion: 呼吸环随 reduced-motion 关闭",
+      "ok": true,
+      "detail": "off"
+    },
+    {
       "name": "1440/reduced-motion: 面向节点最多的亚洲（JP 约东经 137°）",
       "ok": true,
       "detail": "137"
@@ -396,7 +421,7 @@
     {
       "name": "1440/reduced-motion: 1.5s 两次截图完全相同",
       "ok": true,
-      "detail": "bytes 27044 / 27044"
+      "detail": "bytes 26428 / 26428"
     },
     {
       "name": "1440/reduced-motion: 无 console 错误",
@@ -422,24 +447,24 @@
         "height": 250
       },
       "globe": {
-        "left": 1030,
-        "top": 6,
-        "right": 1430,
-        "bottom": 406,
-        "width": 400,
-        "height": 400
+        "left": 1036,
+        "top": 16,
+        "right": 1416,
+        "bottom": 396,
+        "width": 380,
+        "height": 380
       },
       "disc": {
-        "left": 1030,
-        "top": 6,
-        "right": 1430,
-        "bottom": 406,
-        "width": 400,
-        "height": 400
+        "left": 1036,
+        "top": 16,
+        "right": 1416,
+        "bottom": 396,
+        "width": 380,
+        "height": 380
       },
       "canvas": {
-        "width": 400,
-        "height": 400
+        "width": 380,
+        "height": 380
       },
       "globePosition": "absolute",
       "globePointerEvents": "none",
@@ -447,53 +472,56 @@
       "globeMode": "spin",
       "globeFacing": null,
       "globeNodes": "12",
+      "globeSummary": "JP",
+      "globeBreathe": "on",
+      "globeBreathPeriod": "2400",
       "landSamples": 3844,
       "discMaskImage": "radial-gradient(circle closest-side, rgb(0, 0, 0) 58%, rgba(0, 0, 0, 0) 100%)",
       "discWebkitMaskImage": "radial-gradient(circle closest-side, rgb(0, 0, 0) 58%, rgba(0, 0, 0, 0) 100%)",
       "sparklines": [
         {
           "left": 64,
-          "top": 223.5,
-          "right": 381.33,
-          "bottom": 247.5,
-          "width": 317.33,
+          "top": 239.5,
+          "right": 264,
+          "bottom": 263.5,
+          "width": 200,
           "height": 24,
           "kind": "latency",
           "state": "ready"
         },
         {
-          "left": 401.33,
-          "top": 223.5,
-          "right": 718.66,
-          "bottom": 247.5,
-          "width": 317.33,
+          "left": 312,
+          "top": 239.5,
+          "right": 512,
+          "bottom": 263.5,
+          "width": 200,
           "height": 24,
           "kind": "uptime",
           "state": "ready"
         },
         {
-          "left": 738.66,
-          "top": 223.5,
-          "right": 1056,
-          "bottom": 247.5,
-          "width": 317.34,
+          "left": 560,
+          "top": 239.5,
+          "right": 760,
+          "bottom": 263.5,
+          "width": 200,
           "height": 24,
           "kind": "rate",
           "state": "ready"
         }
       ],
       "rateFlow": {
-        "left": 738.66,
+        "left": 560,
         "top": 183.5,
-        "right": 944.81,
-        "bottom": 207.5,
-        "width": 206.16,
-        "height": 24
+        "right": 760,
+        "bottom": 235.5,
+        "width": 200,
+        "height": 52
       },
       "rateValue": {
-        "left": 754.66,
+        "left": 576,
         "top": 183.5,
-        "right": 838.73,
+        "right": 660.08,
         "bottom": 207.5,
         "width": 84.08,
         "height": 24
@@ -516,24 +544,24 @@
         "height": 250
       },
       "globe": {
-        "left": 1030,
-        "top": 6,
-        "right": 1430,
-        "bottom": 406,
-        "width": 400,
-        "height": 400
+        "left": 1036,
+        "top": 16,
+        "right": 1416,
+        "bottom": 396,
+        "width": 380,
+        "height": 380
       },
       "disc": {
-        "left": 1030,
-        "top": 6,
-        "right": 1430,
-        "bottom": 406,
-        "width": 400,
-        "height": 400
+        "left": 1036,
+        "top": 16,
+        "right": 1416,
+        "bottom": 396,
+        "width": 380,
+        "height": 380
       },
       "canvas": {
-        "width": 400,
-        "height": 400
+        "width": 380,
+        "height": 380
       },
       "globePosition": "absolute",
       "globePointerEvents": "none",
@@ -541,53 +569,56 @@
       "globeMode": "spin",
       "globeFacing": null,
       "globeNodes": "12",
+      "globeSummary": "JP",
+      "globeBreathe": "on",
+      "globeBreathPeriod": "2400",
       "landSamples": 3844,
       "discMaskImage": "radial-gradient(circle closest-side, rgb(0, 0, 0) 58%, rgba(0, 0, 0, 0) 100%)",
       "discWebkitMaskImage": "radial-gradient(circle closest-side, rgb(0, 0, 0) 58%, rgba(0, 0, 0, 0) 100%)",
       "sparklines": [
         {
           "left": 64,
-          "top": 223.5,
-          "right": 381.33,
-          "bottom": 247.5,
-          "width": 317.33,
+          "top": 239.5,
+          "right": 264,
+          "bottom": 263.5,
+          "width": 200,
           "height": 24,
           "kind": "latency",
           "state": "ready"
         },
         {
-          "left": 401.33,
-          "top": 223.5,
-          "right": 718.66,
-          "bottom": 247.5,
-          "width": 317.33,
+          "left": 312,
+          "top": 239.5,
+          "right": 512,
+          "bottom": 263.5,
+          "width": 200,
           "height": 24,
           "kind": "uptime",
           "state": "ready"
         },
         {
-          "left": 738.66,
-          "top": 223.5,
-          "right": 1056,
-          "bottom": 247.5,
-          "width": 317.34,
+          "left": 560,
+          "top": 239.5,
+          "right": 760,
+          "bottom": 263.5,
+          "width": 200,
           "height": 24,
           "kind": "rate",
           "state": "ready"
         }
       ],
       "rateFlow": {
-        "left": 738.66,
+        "left": 560,
         "top": 183.5,
-        "right": 944.81,
-        "bottom": 207.5,
-        "width": 206.16,
-        "height": 24
+        "right": 760,
+        "bottom": 235.5,
+        "width": 200,
+        "height": 52
       },
       "rateValue": {
-        "left": 754.66,
+        "left": 576,
         "top": 183.5,
-        "right": 838.73,
+        "right": 660.08,
         "bottom": 207.5,
         "width": 84.08,
         "height": 24
@@ -635,6 +666,9 @@
       "globeMode": "spin",
       "globeFacing": null,
       "globeNodes": "12",
+      "globeSummary": "JP",
+      "globeBreathe": "on",
+      "globeBreathPeriod": "2400",
       "landSamples": 3844,
       "discMaskImage": "none",
       "discWebkitMaskImage": "none",
@@ -729,6 +763,9 @@
       "globeMode": "spin",
       "globeFacing": null,
       "globeNodes": "12",
+      "globeSummary": "JP",
+      "globeBreathe": "on",
+      "globeBreathPeriod": "2400",
       "landSamples": 3844,
       "discMaskImage": "none",
       "discWebkitMaskImage": "none",
@@ -798,24 +835,24 @@
         "height": 250
       },
       "globe": {
-        "left": 1030,
-        "top": 6,
-        "right": 1430,
-        "bottom": 406,
-        "width": 400,
-        "height": 400
+        "left": 1036,
+        "top": 16,
+        "right": 1416,
+        "bottom": 396,
+        "width": 380,
+        "height": 380
       },
       "disc": {
-        "left": 1030,
-        "top": 6,
-        "right": 1430,
-        "bottom": 406,
-        "width": 400,
-        "height": 400
+        "left": 1036,
+        "top": 16,
+        "right": 1416,
+        "bottom": 396,
+        "width": 380,
+        "height": 380
       },
       "canvas": {
-        "width": 400,
-        "height": 400
+        "width": 380,
+        "height": 380
       },
       "globePosition": "absolute",
       "globePointerEvents": "none",
@@ -823,53 +860,56 @@
       "globeMode": "static",
       "globeFacing": "137",
       "globeNodes": "12",
+      "globeSummary": "JP",
+      "globeBreathe": "off",
+      "globeBreathPeriod": "2400",
       "landSamples": 3844,
       "discMaskImage": "radial-gradient(circle closest-side, rgb(0, 0, 0) 58%, rgba(0, 0, 0, 0) 100%)",
       "discWebkitMaskImage": "radial-gradient(circle closest-side, rgb(0, 0, 0) 58%, rgba(0, 0, 0, 0) 100%)",
       "sparklines": [
         {
           "left": 64,
-          "top": 223.5,
-          "right": 381.33,
-          "bottom": 247.5,
-          "width": 317.33,
+          "top": 239.5,
+          "right": 264,
+          "bottom": 263.5,
+          "width": 200,
           "height": 24,
           "kind": "latency",
           "state": "ready"
         },
         {
-          "left": 401.33,
-          "top": 223.5,
-          "right": 718.66,
-          "bottom": 247.5,
-          "width": 317.33,
+          "left": 312,
+          "top": 239.5,
+          "right": 512,
+          "bottom": 263.5,
+          "width": 200,
           "height": 24,
           "kind": "uptime",
           "state": "ready"
         },
         {
-          "left": 738.66,
-          "top": 223.5,
-          "right": 1056,
-          "bottom": 247.5,
-          "width": 317.34,
+          "left": 560,
+          "top": 239.5,
+          "right": 760,
+          "bottom": 263.5,
+          "width": 200,
           "height": 24,
           "kind": "rate",
           "state": "ready"
         }
       ],
       "rateFlow": {
-        "left": 738.66,
+        "left": 560,
         "top": 183.5,
-        "right": 944.81,
-        "bottom": 207.5,
-        "width": 206.16,
-        "height": 24
+        "right": 760,
+        "bottom": 235.5,
+        "width": 200,
+        "height": 52
       },
       "rateValue": {
-        "left": 754.66,
+        "left": 576,
         "top": 183.5,
-        "right": 838.73,
+        "right": 660.08,
         "bottom": 207.5,
         "width": 84.08,
         "height": 24

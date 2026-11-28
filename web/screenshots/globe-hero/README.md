@@ -10,5 +10,5 @@ light/dark, 390 light/dark, the `prefers-reduced-motion` static version, and two
 canvas captures 1.5s apart (spinning ≠, static =). `report.json` holds every
 assertion and geometry reading.
 
-Generated: 2026-11-28T13:02:33.183Z
-Checks: 64/64 passed
+Generated: 2026-11-28T13:30:53.632Z
+Checks: 69/69 passed

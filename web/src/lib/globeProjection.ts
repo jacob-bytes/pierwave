@@ -228,14 +228,14 @@ export function advanceGlobeRotation(
 }
 
 /**
- * `prefers-reduced-motion` 时静止面向的经度：节点最多的国家质心经度。
+ * 汇总节点：节点数最多的国家。
  *
- * 平手时先比在线数，再按 ISO2 升序，保证同一份数据永远得到同一个角度。
- * 一个能落图的国家都没有时回落到亚洲（东经 110°）。
+ * 平手时先比在线数，再按 ISO2 升序，保证同一份数据永远得到同一个节点。
+ * 「呼吸环」与 reduced-motion 的朝向都基于它，选择逻辑只写一份。
  */
-export function globeFacingLongitude(
+export function globeSummaryCountry(
   countries: readonly GlobeCountryNode[],
-): number {
+): GlobeCountryNode | null {
   let best: GlobeCountryNode | null = null;
   for (const country of countries) {
     if (
@@ -249,7 +249,36 @@ export function globeFacingLongitude(
       best = country;
     }
   }
-  return best ? best.lon : GLOBE_DEFAULT_FACING_LON;
+  return best;
+}
+
+/**
+ * `prefers-reduced-motion` 时静止面向的经度：节点最多的国家质心经度。
+ *
+ * 一个能落图的国家都没有时回落到亚洲（东经 110°）。
+ */
+export function globeFacingLongitude(
+  countries: readonly GlobeCountryNode[],
+): number {
+  return globeSummaryCountry(countries)?.lon ?? GLOBE_DEFAULT_FACING_LON;
+}
+
+/** 汇总节点呼吸环的周期（毫秒）。 */
+export const GLOBE_BREATH_PERIOD_MS = 2400;
+
+/**
+ * 呼吸环相位：0 → 1 → 0 的余弦波，周期 2.4s。
+ *
+ * 环半径与透明度都由这一个 0..1 值推导，避免在组件里再写一份时间计算。
+ * 非有限值返回 0（环落在最小半径），负时间按周期取模。
+ */
+export function globeRingPulse(nowMs: number): number {
+  if (!Number.isFinite(nowMs)) return 0;
+  const cycle =
+    ((nowMs % GLOBE_BREATH_PERIOD_MS) + GLOBE_BREATH_PERIOD_MS) /
+    GLOBE_BREATH_PERIOD_MS;
+  const phase = (cycle % 1) * TAU;
+  return (1 - Math.cos(phase)) / 2;
 }
 
 /** 深度 z → 点阵透明度；0 完全隐去，1 为满不透明度。 */

@@ -27,11 +27,13 @@ import { cn } from "@/lib/utils";
  * 只有一层很淡的面积渐变（速率图）。数值仍然由上方的大数字给，图只表达「趋势」，
  * 更像数字的注脚而不是一张独立的图表。
  *
- * 空态与断线：
- * - 没有数据（旧后端没有 `series`，或整段全是 null）→ 虚线基线 +「数据收集中」，
+ * 空态与缺口：
+ * - 整段没有数据（旧后端没有 `series`，或全 null）→ 虚线基线 +「数据收集中」，
  *   **不画一条 0 的平线**；
- * - 部分 null → 抬笔断线，x 位置保留，时间轴不被压缩；
- * - 真实 0 → 贴底画线，和「没有数据」严格区分。
+ * - 部分 null → 不抬笔断线：折线沿底部基线连续走完，缺口段由 muted 色的
+ *   补线覆盖（`bridgeGaps`），x 位置保留、时间轴不被压缩；补线与数据线直接
+ *   相接，不做渐变；
+ * - 真实 0 → 同样是贴底线，但使用数据线颜色，和「没有数据」严格区分。
  *
  * 悬停稿只做读数，不做筛选 / 联动：一张 24px 高的图不该承载第二种交互。
  */
@@ -195,6 +197,8 @@ export function HeroSparkline(props: HeroSparklineProps) {
       // 量级突变时给非零速率一个可见地板：viewBox 高 24、基线在 23，
       // 3 个单位 = 桌面 2px / 手机 1.67px；0 仍然贴底。
       ...(kind === "rate" ? { minNonZeroGap: 3 } : {}),
+      // 无数据的桶不抬笔：折线沿基线连续，缺口由 muted 补线覆盖。
+      bridgeGaps: true,
       minPoints: 2,
     },
   );
@@ -333,6 +337,8 @@ export function HeroSparkline(props: HeroSparklineProps) {
           line.path === null ? null : (
             <path
               key={`line-${index}`}
+              data-slot="hero-sparkline-line"
+              data-series={index}
               d={line.path}
               fill="none"
               stroke="currentColor"
@@ -341,6 +347,26 @@ export function HeroSparkline(props: HeroSparklineProps) {
               strokeLinejoin="round"
               vectorEffect="non-scaling-stroke"
               className={lineClass(index)}
+            />
+          ),
+        )}
+
+        {/* 无数据区间：同一段几何用 muted 覆盖，和前后数据线直接相接。
+            画在数据线之后，保证缺口部分不会被主色描边“串”过去。 */}
+        {geometry.series.map((line, index) =>
+          line.gapPath === null ? null : (
+            <path
+              key={`gap-${index}`}
+              data-slot="hero-sparkline-gap"
+              data-series={index}
+              d={line.gapPath}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              vectorEffect="non-scaling-stroke"
+              className="text-muted-foreground"
             />
           ),
         )}

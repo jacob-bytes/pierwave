@@ -52,32 +52,45 @@ import { cn } from "@/lib/utils";
 /**
  * 三个大数字共用一个骨架，保证标签、数值与迷你图在同一基线上。
  *
- * 宽屏是竖排（标签 → 数字 → 图）；<md 时三列堆叠成三行，图移到数字右侧、
+ * 宽屏是竖排（标签 → 数字 → 图）；<md 时三块堆叠成三行，图移到数字右侧、
  * 只占 42% 宽度，一行就能读完「标题 + 数字 + 趋势」，也不横滚。
  *
  * 不再有进度条：可用率的折线已经表达同一段历史，1px 的条只剩重复。
  */
 function Stat({
+  kpi,
   label,
   children,
   chart,
 }: {
+  /** 断言 / 截图脚本按它定位单列。 */
+  kpi: "latency" | "uptime" | "rate";
   label: string;
   children: ReactNode;
   /** KPI 下方的迷你图；无数据时由 `HeroSparkline` 自己画空态。 */
   chart: ReactNode;
 }) {
   return (
-    <div className="flex min-w-0 items-center gap-3 py-3 first:pt-0 last:pb-0 md:block md:py-0">
+    <div
+      data-slot="hero-kpi-column"
+      data-kpi={kpi}
+      className="flex min-w-0 items-center gap-3 py-3 first:pt-0 last:pb-0 md:flex-col md:items-stretch md:gap-0 md:py-0"
+    >
       <div className="min-w-0 flex-1 md:flex-none">
-        <div className="truncate text-xs text-muted-foreground">{label}</div>
+        <div
+          data-slot="hero-kpi-label"
+          className="truncate text-xs text-muted-foreground"
+        >
+          {label}
+        </div>
         {/* `min-h` 而不是固定高度：速率要放上下两个数字，窄屏换行时让它自然长高，
-            另外两个数字仍从同一基线开始，下方的图不会错位。 */}
+            另外两个数字仍从同一基线开始。宽屏列宽固定，迷你图用 `mt-auto`
+            贴到列底，速率数字换成两行时三张图仍然在同一条水平线上。 */}
         <div className="mt-1.5 flex min-h-8 flex-wrap items-baseline gap-1 whitespace-nowrap sm:min-h-9">
           {children}
         </div>
       </div>
-      <div className="w-[42%] max-w-44 shrink-0 md:mt-1 md:w-full md:max-w-none">
+      <div className="w-[42%] max-w-44 shrink-0 md:mt-auto md:w-full md:max-w-none md:pt-1">
         {chart}
       </div>
     </div>
@@ -245,10 +258,11 @@ export function Hero({
       data-hero-card
       className="relative min-w-0 gap-0 overflow-hidden rounded-xl p-4 [--card-spacing:--spacing(4)] sm:p-5 lg:min-h-[250px]"
     >
-      {/* 宽屏把内容收在左侧，右侧约 320px 留给出血的点阵地球；
-          <lg 时地球回到内容流里，三行 KPI 仍然整宽。
-          内容压在地球之上：装饰层不能盖住 KPI / 迷你图。 */}
-      <div className="relative z-10 min-w-0 lg:pr-[320px]">
+      {/* 宽屏把内容收在左侧，右侧 348px 留给出血的点阵地球（380 - 20 出血 -
+          卡片 20 内边距，再留 8px 空隙）。<lg 时地球回到内容流里，三行 KPI
+          仍然整宽。内容压在地球之上：装饰层不能盖住 KPI / 迷你图；
+          横向分隔线只挂在内容列上，不能伸进地球。 */}
+      <div className="relative z-10 min-w-0 lg:pr-[348px]">
         {/* 结论是这一屏的主句：左对齐、允许换行，永远不截断成看不懂的半句。
             宽屏最多到 32rem，不再强行占满。 */}
         <div className="flex min-w-0 items-start gap-2.5 lg:max-w-[32rem]">
@@ -265,143 +279,164 @@ export function Hero({
           </p>
         </div>
 
-        {/* 三个大数字：<md 堆叠成三行（标题 + 数字 + 迷你图），md 起三列等宽。
-            地球在宽屏是绝对定位，KPI 因此独占左栏，三张迷你图仍整宽。 */}
-        <div className="mt-4 grid min-w-0 grid-cols-1 divide-y divide-border border-t border-border pt-4 md:grid-cols-3 md:gap-5 md:divide-y-0">
-          <Stat
-            label={t("publicStatus.hero.averageLatency")}
-            chart={
-              <HeroSparkline kind="latency" data={latencyChart} />
-            }
+        {/* 三个大数字：<md 堆叠成三行（标题 + 数字 + 迷你图），md 起三列。
+            列宽封顶 200px、列距 40→48px，整体靠左而不是铺满——右侧要留给
+            地球，三个数字之间也不需要那么大的空白。顶部横线只横跨内容列，
+            和下方脚注的分隔线同宽。 */}
+        <div
+          data-slot="hero-kpi-section"
+          className="mt-4 min-w-0 border-t border-border pt-4"
+        >
+          <div
+            data-slot="hero-kpi-grid"
+            className="grid min-w-0 grid-cols-1 divide-y divide-border md:grid-cols-[repeat(3,minmax(0,200px))] md:gap-x-10 md:divide-y-0 xl:gap-x-12"
           >
-            {averageLatencyMs === null ? (
-              <span
-                data-slot="hero-kpi-value"
-                data-kpi="latency"
-                className="text-[19px] leading-none font-semibold text-muted-foreground sm:text-[26px] lg:text-[24px]"
-              >
-                —
-              </span>
-            ) : (
-              <span
-                data-slot="hero-kpi-value"
-                data-kpi="latency"
-                className="tnum inline-flex items-baseline gap-1 text-[19px] leading-none font-semibold sm:text-[26px] lg:text-[24px]"
-              >
-                {averageLatencyMs}
+            <Stat
+              kpi="latency"
+              label={t("publicStatus.hero.averageLatency")}
+              chart={
+                <HeroSparkline kind="latency" data={latencyChart} />
+              }
+            >
+              {averageLatencyMs === null ? (
                 <span
-                  data-slot="hero-kpi-unit"
-                  className="text-xs font-normal text-muted-foreground"
+                  data-slot="hero-kpi-value"
+                  data-kpi="latency"
+                  className="text-[19px] leading-none font-semibold text-muted-foreground sm:text-[26px] lg:text-[24px]"
                 >
-                  ms
+                  —
                 </span>
-              </span>
-            )}
-          </Stat>
-
-          <Stat
-            label={t("publicStatus.hero.averageUptime")}
-            chart={
-              <HeroSparkline
-                kind="uptime"
-                data={uptimeChart}
-                tone={averageTone}
-              />
-            }
-          >
-            {averagePercentText === null ? (
-              <span
-                data-slot="hero-kpi-value"
-                data-kpi="uptime"
-                className="text-[19px] leading-none font-semibold text-muted-foreground sm:text-[26px] lg:text-[24px]"
-              >
-                —
-              </span>
-            ) : (
-              <span
-                data-slot="hero-kpi-value"
-                data-kpi="uptime"
-                className={cn(
-                  "tnum inline-flex items-baseline gap-1 text-[19px] leading-none font-semibold sm:text-[26px] lg:text-[24px]",
-                  AVAILABILITY_TEXT_CLASS[averageTone],
-                )}
-              >
-                {averagePercentText}
+              ) : (
                 <span
-                  data-slot="hero-kpi-unit"
-                  className="text-xs font-normal text-muted-foreground"
+                  data-slot="hero-kpi-value"
+                  data-kpi="latency"
+                  className="tnum inline-flex items-baseline gap-1 text-[19px] leading-none font-semibold sm:text-[26px] lg:text-[24px]"
                 >
-                  %
+                  {averageLatencyMs}
+                  <span
+                    data-slot="hero-kpi-unit"
+                    className="text-xs font-normal text-muted-foreground"
+                  >
+                    ms
+                  </span>
                 </span>
-              </span>
-            )}
-          </Stat>
+              )}
+            </Stat>
 
-          <Stat
-            label={t("publicStatus.hero.totalRate")}
-            chart={<HeroSparkline kind="rate" data={rateChart} />}
-          >
-            <RateFlow rate={rate} />
-          </Stat>
+            <Stat
+              kpi="uptime"
+              label={t("publicStatus.hero.averageUptime")}
+              chart={
+                <HeroSparkline
+                  kind="uptime"
+                  data={uptimeChart}
+                  tone={averageTone}
+                />
+              }
+            >
+              {averagePercentText === null ? (
+                <span
+                  data-slot="hero-kpi-value"
+                  data-kpi="uptime"
+                  className="text-[19px] leading-none font-semibold text-muted-foreground sm:text-[26px] lg:text-[24px]"
+                >
+                  —
+                </span>
+              ) : (
+                <span
+                  data-slot="hero-kpi-value"
+                  data-kpi="uptime"
+                  className={cn(
+                    "tnum inline-flex items-baseline gap-1 text-[19px] leading-none font-semibold sm:text-[26px] lg:text-[24px]",
+                    AVAILABILITY_TEXT_CLASS[averageTone],
+                  )}
+                >
+                  {averagePercentText}
+                  <span
+                    data-slot="hero-kpi-unit"
+                    className="text-xs font-normal text-muted-foreground"
+                  >
+                    %
+                  </span>
+                </span>
+              )}
+            </Stat>
+
+            <Stat
+              kpi="rate"
+              label={t("publicStatus.hero.totalRate")}
+              chart={<HeroSparkline kind="rate" data={rateChart} />}
+            >
+              <RateFlow rate={rate} />
+            </Stat>
+          </div>
         </div>
       </div>
 
-      {/* 点阵地球：≥lg 绝对定位在卡片右侧、向右出血 34px；<lg 落到三条
-          迷你趋势线下面，高 220px，没有出血也没有遮罩裁切。 */}
+      {/* 点阵地球：≥lg 绝对定位在卡片右侧、向右出血 20px；380px 直径比旧版
+          小一档，视觉重心更贴卡片。 <lg 落到三条迷你趋势线下面，高 220px，
+          没有出血也没有遮罩裁切。 */}
       <NodeGlobe
         servers={servers}
-        className="mt-3 h-[220px] w-full lg:absolute lg:top-1/2 lg:-right-[34px] lg:mt-0 lg:h-[400px] lg:w-[400px] lg:-translate-y-1/2"
+        className="mt-3 h-[220px] w-full lg:absolute lg:top-1/2 lg:-right-[20px] lg:mt-0 lg:h-[380px] lg:w-[380px] lg:-translate-y-1/2"
       />
 
-      {/* 脚注承接旧汇总卡里不重复的两项：最忙节点与流量。 */}
-      <div className="mt-4 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-border pt-3 text-xs text-muted-foreground lg:pr-[320px]">
-        <span className="inline-flex min-w-0 items-center gap-1.5">
-          <span className="shrink-0">
-            {t("publicStatus.summary.busiest")}
-          </span>
-          {busiest ? (
-            <>
-              <span
-                className="max-w-40 truncate text-foreground"
-                title={busiest.name}
-              >
-                {busiest.name}
-              </span>
-              {busiestLoad === null ? null : (
-                <span className="tnum shrink-0">
-                  · {t("publicStatus.hero.load", { value: busiestLoad })}
-                </span>
-              )}
-            </>
-          ) : (
-            <span className="truncate">
-              {t("publicStatus.summary.busiestHint")}
+      {/* 脚注承接旧汇总卡里不重复的两项：最忙节点与流量。
+          横线挂在内容列的内层：外层只负责 ≥lg 的 348px 右侧留白，border 才
+          不会被 padding 拉进地球区域。 */}
+      <div className="mt-4 min-w-0 lg:pr-[348px]">
+        <div
+          data-slot="hero-footer-line"
+          className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-border pt-3 text-xs text-muted-foreground"
+        >
+          <span className="inline-flex min-w-0 items-center gap-1.5">
+            <span className="shrink-0">
+              {t("publicStatus.summary.busiest")}
             </span>
-          )}
-        </span>
-
-        <span
-          aria-hidden="true"
-          className="hidden h-3 w-px shrink-0 bg-border sm:block"
-        />
-
-        <span className="tnum inline-flex items-center gap-1.5">
-          <span>{t("publicStatus.summary.monthTraffic")}</span>
-          <span className="text-foreground">
-            {formatBytes(summary.traffic_month)}
+            {busiest ? (
+              <>
+                <span
+                  className="max-w-40 truncate text-foreground"
+                  title={busiest.name}
+                >
+                  {busiest.name}
+                </span>
+                {busiestLoad === null ? null : (
+                  <span className="tnum shrink-0">
+                    · {t("publicStatus.hero.load", { value: busiestLoad })}
+                  </span>
+                )}
+              </>
+            ) : (
+              <span className="truncate">
+                {t("publicStatus.summary.busiestHint")}
+              </span>
+            )}
           </span>
-        </span>
 
-        <span
-          aria-hidden="true"
-          className="hidden h-3 w-px shrink-0 bg-border sm:block"
-        />
+          <span
+            aria-hidden="true"
+            className="hidden h-3 w-px shrink-0 bg-border sm:block"
+          />
 
-        <span className="tnum">
-          {t("publicStatus.summary.today", {
-            value: formatBytes(summary.traffic_today),
-          })}
-        </span>
+          <span className="tnum inline-flex items-center gap-1.5">
+            <span>{t("publicStatus.summary.monthTraffic")}</span>
+            <span className="text-foreground">
+              {formatBytes(summary.traffic_month)}
+            </span>
+          </span>
+
+          <span
+            aria-hidden="true"
+            className="hidden h-3 w-px shrink-0 bg-border sm:block"
+          />
+
+          <span className="tnum">
+            {t("publicStatus.summary.today", {
+              value: formatBytes(summary.traffic_today),
+            })}
+          </span>
+        </div>
       </div>
     </Card>
   );

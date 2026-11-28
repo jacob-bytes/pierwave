@@ -29,20 +29,21 @@ test("hero renders exactly three mini charts, in KPI order", () => {
   assert.deepEqual(kinds, ["latency", "uptime", "rate"]);
 });
 
-test("hero keeps three equal columns and hands the right side to the globe", () => {
+test("hero keeps three fixed-width columns and hands the right side to the globe", () => {
   const hero = read("../components/status/Hero.tsx");
   // 地球只有一颗：Hero 渲染 `NodeGlobe`，不是另起一张卡。
   assert.equal((hero.match(/<NodeGlobe/g) ?? []).length, 1);
-  // 卡片裁切右侧出血；≥lg 至少 250px 高，地球 400px 才会被上下裁掉。
+  // 卡片裁切右侧出血；≥lg 至少 250px 高，地球 380px 才会被上下裁掉。
   assert.match(hero, /relative min-w-0 gap-0 overflow-hidden/);
   assert.match(hero, /lg:min-h-\[250px\]/);
-  // 内容右侧预留 320px 给地球。
-  assert.match(hero, /lg:pr-\[320px\]/);
-  // 地球绝对定位、right: -34px、直径 400px、垂直居中。
+  // 内容右侧预留 348px 给地球（380 - 20 出血 - 20 卡片内边距 + 8px 空隙）。
+  assert.match(hero, /lg:pr-\[348px\]/);
+  assert.doesNotMatch(hero, /lg:pr-\[320px\]/);
+  // 地球绝对定位、right: -20px、直径 380px、垂直居中。
   assert.match(hero, /lg:absolute/);
-  assert.match(hero, /lg:-right-\[34px\]/);
-  assert.match(hero, /lg:h-\[400px\]/);
-  assert.match(hero, /lg:w-\[400px\]/);
+  assert.match(hero, /lg:-right-\[20px\]/);
+  assert.match(hero, /lg:h-\[380px\]/);
+  assert.match(hero, /lg:w-\[380px\]/);
   assert.match(hero, /lg:top-1\/2/);
   assert.match(hero, /lg:-translate-y-1\/2/);
   // <lg：静态块 220px，取消出血与垂直位移。
@@ -57,7 +58,24 @@ test("hero keeps three equal columns and hands the right side to the globe", () 
   assert.match(hero, /lg:max-w-\[32rem\]/);
   assert.doesNotMatch(hero, /lg:max-w-\[24rem\]/);
   assert.doesNotMatch(hero, /34rem/);
-  assert.match(hero, /md:grid-cols-3/);
+  // 三列封顶 200px、列距 40→48px：统计区不再铺满整行，右侧留给地球。
+  assert.match(hero, /md:grid-cols-\[repeat\(3,minmax\(0,200px\)\)\]/);
+  assert.match(hero, /md:gap-x-10/);
+  assert.match(hero, /xl:gap-x-12/);
+  assert.doesNotMatch(hero, /md:gap-5/);
+  assert.doesNotMatch(hero, /md:grid-cols-3/);
+  // 列宽固定后迷你图跟随列宽，宽屏用 mt-auto 贴底保持三张图同一条水平线。
+  assert.match(hero, /md:mt-auto/);
+  assert.match(hero, /data-slot="hero-kpi-grid"/);
+  assert.match(hero, /data-slot="hero-kpi-column"/);
+  // 横向分隔线只挂在内容列：统计区上边线、脚注上边线都不能被右侧 padding
+  // 拉宽到地球下方（footer 的 border 放在内层，外层只负责留白）。
+  assert.match(hero, /data-slot="hero-kpi-section"/);
+  assert.match(hero, /data-slot="hero-footer-line"/);
+  assert.match(
+    hero,
+    /<div className="mt-4 min-w-0 lg:pr-\[348px\]">[\s\S]{0,400}data-slot="hero-footer-line"/,
+  );
   // <md：单列堆叠 + 行间分隔线，不再横向三列。
   assert.match(hero, /grid-cols-1/);
   assert.match(hero, /divide-y divide-border/);
@@ -90,6 +108,22 @@ test("the uptime KPI drops its progress bar and the word \"average\"", () => {
   assert.match(read("../i18n/zh-CN.ts"), /averageUptime: "24h 可用率"/);
   assert.match(read("../i18n/en.ts"), /averageUptime: "24h uptime"/);
   assert.doesNotMatch(read("../i18n/zh-CN.ts"), /平均 24h 可用率/);
+});
+
+test("sparkline bridges no-data buckets instead of breaking the line", () => {
+  const spark = read("../components/status/HeroSparkline.tsx");
+  // null 不再抬笔：几何层把缺口补成贴底横线，组件再把补线涂成 muted。
+  assert.match(spark, /bridgeGaps: true/);
+  assert.match(spark, /data-slot="hero-sparkline-gap"/);
+  assert.match(spark, /line\.gapPath === null/);
+  assert.match(spark, /className="text-muted-foreground"/);
+  // 补线画在数据线之后，缺口段不会被主色“串”过去。
+  assert.ok(
+    spark.indexOf('data-slot="hero-sparkline-line"') <
+      spark.indexOf('data-slot="hero-sparkline-gap"'),
+  );
+  // 只有整段无数据（geometry 为 null / 没有 path）才进虚线空态。
+  assert.match(spark, /if \(!geometry \|\| !drawn\)/);
 });
 
 test("no data renders a dashed baseline instead of a zero line", () => {

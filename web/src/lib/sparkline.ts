@@ -116,7 +116,8 @@ export function sparklineGeometry(
  * - **面积**：速率图在线下方填一层淡渐变，面积从零基线闭合，不另造色相。
  *
  * 三条不变量：
- * - null / 负数 / 非有限数是**缺口**，不是 0：不连线，但保留 x 位置；
+ * - null / 负数 / 非有限数是**缺口**，不是 0：默认抬笔不连线，但保留 x 位置；
+ *   打开 `bridgeGaps` 时改为沿底部基线连续走，缺口段由 `gapPath` 单独上色；
  * - 真实 0 是有效数据：零基线下贴底画线；
  * - 一条线里没有任何**连续两个**有效点时，`path` 为 null（孤立点画不成趋势）。
  */
@@ -131,6 +132,11 @@ export interface MultiSparkSeriesGeometry {
   path: string | null;
   /** 面积 path；每段独立闭合，没有可画线段时为 null。 */
   area: string | null;
+  /**
+   * 无数据区间的贴底补线；`bridgeGaps` 关闭、没有缺口、或整条线没有数据时为 null。
+   * 由调用方用 muted 色画在折线之上，折线本身仍是一条连续 path。
+   */
+  gapPath: string | null;
   /** 每个采样位置的坐标；null = 该位置没有数据（tooltip 取数用）。 */
   points: ({ x: number; y: number } | null)[];
 }
@@ -161,6 +167,14 @@ export interface MultiSparkOptions {
    * 0 值不受影响，仍然贴底。
    */
   minNonZeroGap?: number;
+  /**
+   * true：null 区间不抬笔，折线沿底部基线（`height - 1`）连续走完，
+   * 缺口部分另输出 `gapPath` 供调用方用 muted 色覆盖。
+   *
+   * 只给 Hero 迷你图用；概览页 / 详情的 `RateTrend` 仍保留「缺口语义」，
+   * 所以默认关闭。整条线没有任何读数时永远返回 `null`，不补假基线。
+   */
+  bridgeGaps?: boolean;
 }
 
 export function multiSparkGeometry(
@@ -263,50 +277,139 @@ export function multiSparkGeometry(
   };
   const round = (value: number) => value.toFixed(2);
 
+  /** 底部基线：与 y(0) 重合，补线沿它走。 */
+  const baseline = height - 1;
+
   const built = values.map((line, lineIndex) => {
     const points: ({ x: number; y: number } | null)[] = line.map(
       (value, index) => (value === null ? null : { x: x(index), y: y(value) }),
     );
-    let path = "";
+    const pathParts: string[] = [];
+    const gapParts: string[] = [];
     let area = "";
 
-    // 按连续有效段构建：null 处抬笔，面积每段单独闭合。
-    let index = 0;
-    while (index < length) {
-      if (line[index] === null) {
-        index += 1;
+    // 面积始终按连续有效段闭合：缺口下方没有真实面积，不跨缺口填色。
+    let runStart = 0;
+    while (runStart < length) {
+      if (line[runStart] === null) {
+        runStart += 1;
         continue;
       }
-      let end = index;
-      while (end < length && line[end] !== null) end += 1;
-      const run = line.slice(index, end) as number[];
+      let runEnd = runStart;
+      while (runEnd < length && line[runEnd] !== null) runEnd += 1;
+      const run = line.slice(runStart, runEnd) as number[];
 
-      if (run.length >= 2) {
-        const segment = run
+      if (series[lineIndex].area && run.length >= 2) {
+        const areaSegment = run
           .map(
             (value, offset) =>
-              `${offset === 0 ? "M" : "L"}${round(x(index + offset))} ${round(y(value))}`,
+              `L${round(x(runStart + offset))} ${round(y(value))}`,
           )
           .join(" ");
-        path += `${segment} `;
-
-        if (series[lineIndex].area) {
-          const areaSegment = run
-            .map(
-              (value, offset) =>
-                `L${round(x(index + offset))} ${round(y(value))}`,
-            )
-            .join(" ");
-          area += `M${round(x(index))} ${round(height)} ${areaSegment} L${round(x(end - 1))} ${round(height)} Z `;
-        }
+        area += `M${round(x(runStart))} ${round(height)} ${areaSegment} L${round(x(runEnd - 1))} ${round(height)} Z `;
       }
 
-      index = end;
+      runStart = runEnd;
+    }
+
+    if (options.bridgeGaps) {
+      // 只有「确实有数据、且至少两个有效点」的线才补线；整条全 null 的
+      // 方向仍然保持 null（不能把「没有读数」画成 0 的平线）。
+      const validCount = line.reduce<number>(
+        (count, value) => (value === null ? count : count + 1),
+        0,
+      );
+      if (validCount >= 2) {
+        const first = line.findIndex((value) => value !== null);
+        if (first > 0) {
+          const firstX = round(x(first));
+          const firstY = round(y(line[first] as number));
+          pathParts.push(
+            `M0 ${baseline}`,
+            `L${firstX} ${baseline}`,
+            `L${firstX} ${firstY}`,
+          );
+          gapParts.push(
+            `M0 ${baseline} L${firstX} ${baseline} L${firstX} ${firstY}`,
+          );
+        } else {
+          pathParts.push(`M${round(x(0))} ${round(y(line[0] as number))}`);
+        }
+
+        let index = first + 1;
+        while (index < length) {
+          const value = line[index];
+          if (value !== null) {
+            pathParts.push(`L${round(x(index))} ${round(y(value))}`);
+            index += 1;
+            continue;
+          }
+
+          // 一段连续的 null：从前一个有效点垂直落到基线，横穿缺口，再垂直
+          // 回到下一个有效点。主折线因此始终只有一个 M，`gapPath` 用 muted
+          // 色覆盖同一段，两段直接相接、不做渐变。
+          const previous = index - 1;
+          let end = index;
+          while (end < length && line[end] === null) end += 1;
+          const previousX = round(x(previous));
+          const previousY = round(y(line[previous] as number));
+
+          if (end < length) {
+            const nextX = round(x(end));
+            const nextY = round(y(line[end] as number));
+            pathParts.push(
+              `L${previousX} ${baseline}`,
+              `L${nextX} ${baseline}`,
+              `L${nextX} ${nextY}`,
+            );
+            gapParts.push(
+              `M${previousX} ${previousY} L${previousX} ${baseline} L${nextX} ${baseline} L${nextX} ${nextY}`,
+            );
+            index = end + 1;
+          } else {
+            // 末尾缺口：贴底画到右边缘，时间轴不被压缩。
+            pathParts.push(
+              `L${previousX} ${baseline}`,
+              `L${round(width)} ${baseline}`,
+            );
+            gapParts.push(
+              `M${previousX} ${previousY} L${previousX} ${baseline} L${round(width)} ${baseline}`,
+            );
+            index = length;
+          }
+        }
+      }
+    } else {
+      // 原有语义：null 处抬笔，缺口两侧各起一段；x 位置仍然保留。
+      let index = 0;
+      while (index < length) {
+        if (line[index] === null) {
+          index += 1;
+          continue;
+        }
+        let end = index;
+        while (end < length && line[end] !== null) end += 1;
+        const run = line.slice(index, end) as number[];
+
+        if (run.length >= 2) {
+          pathParts.push(
+            run
+              .map(
+                (value, offset) =>
+                  `${offset === 0 ? "M" : "L"}${round(x(index + offset))} ${round(y(value))}`,
+              )
+              .join(" "),
+          );
+        }
+
+        index = end;
+      }
     }
 
     return {
-      path: path.trim() || null,
+      path: pathParts.join(" ").trim() || null,
       area: area.trim() || null,
+      gapPath: gapParts.join(" ").trim() || null,
       points,
     };
   });

@@ -270,3 +270,131 @@ test("multi spark geometry keeps nonzero rates off the zero baseline", () => {
   assert.equal(points[1].y, 21, "非零值至少离底 2 个 CSS 像素（3 个 viewBox 单位）");
   assert.equal(points[2].y, 1);
 });
+
+// ---------------------------------------------------------------------------
+// `bridgeGaps`：Hero 迷你图不允许把 null 画成断线。
+//
+// 契约：补线后折线仍然只有 1 个 M（视觉上连续），null 区间沿 viewBox 底部
+// 基线（height - 1）画一条平线，由 `gapPath` 单独上色；tooltip 的 `points`
+// 仍然把 null 保留为 null（不能把「没有数据」读成 0）。
+// ---------------------------------------------------------------------------
+
+test("bridgeGaps connects a null run along the bottom baseline", () => {
+  const gap = multi({ values: [10, 20, null, null, 40, 50] }, 100, 40, {
+    bridgeGaps: true,
+  });
+  assert.ok(gap);
+  const line = gap.series[0];
+  assert.ok(line.path);
+  assert.equal(
+    (line.path.match(/M/g) ?? []).length,
+    1,
+    "补线后必须是一条连续折线，不能出现第二个 M",
+  );
+  const points = coords(line.path);
+  assert.deepEqual(
+    points.slice(2, 4),
+    [
+      { command: "L", x: 20, y: 39 },
+      { command: "L", x: 80, y: 39 },
+    ],
+    "两个 null 桶（x 40 / 60）之间沿 y=39 拖一条贴底横线",
+  );
+  // 前一个有效点先垂直落到基线，再横穿，最后在同一点垂直回到数据线。
+  assert.equal(points[1].x, 20);
+  assert.equal(points[4].x, 80);
+  assert.ok(points[1].y < 39 && points[4].y < 39);
+  // tooltip 仍然把缺口读成「没有数据」。
+  assert.equal(line.points[2], null);
+  assert.equal(line.points[3], null);
+});
+
+test("bridgeGaps emits a muted gap path that covers the baseline run", () => {
+  const gap = multi({ values: [10, 20, null, 40, 50] }, 100, 40, {
+    bridgeGaps: true,
+  });
+  assert.ok(gap);
+  const gapPath = gap.series[0].gapPath;
+  assert.ok(gapPath, "有缺口时必须给出补线 path");
+  assert.equal((gapPath.match(/M/g) ?? []).length, 1, "一段缺口一个 M");
+  const points = coords(gapPath);
+  assert.equal(points[0].command, "M");
+  assert.equal(points[0].x, 25, "从前一个有效点开始");
+  assert.equal(points[0].y, coords(gap.series[0].path)[1].y);
+  assert.deepEqual(
+    points.slice(1, 3).map((point) => point.y),
+    [39, 39],
+    "补线的水平段严格落在基线",
+  );
+  assert.equal(points[3].x, 75, "在下一个有效点收口");
+});
+
+test("bridgeGaps also covers leading and trailing no-data intervals", () => {
+  const edges = multi({ values: [null, 10, 20, null] }, 100, 40, {
+    bridgeGaps: true,
+  });
+  assert.ok(edges);
+  const points = coords(edges.series[0].path);
+  assert.equal(points[0].y, 39, "最左端没有数据时从基线起笔");
+  assert.equal(points[1].y, 39);
+  assert.equal(points[points.length - 1].y, 39, "最右端没有数据时贴底到边缘");
+  assert.equal(points[points.length - 1].x, 100);
+  assert.equal(
+    (edges.series[0].gapPath.match(/M/g) ?? []).length,
+    2,
+    "首尾两段缺口各一条补线",
+  );
+  assert.equal(
+    (edges.series[0].path.match(/M/g) ?? []).length,
+    1,
+    "补线不把主折线打断",
+  );
+});
+
+test("gap bridging is opt-in and does not change the default contract", () => {
+  const legacy = multi({ values: [10, 20, null, 40, 50] });
+  assert.ok(legacy);
+  assert.equal(legacy.series[0].gapPath, null);
+  assert.equal(
+    (legacy.series[0].path.match(/M/g) ?? []).length,
+    2,
+    "未开启补线时仍按缺口抬笔",
+  );
+});
+
+test("gap bridging never draws a line for an all-null series", () => {
+  assert.equal(
+    multi({ values: [null, null, null] }, 100, 40, { bridgeGaps: true }),
+    null,
+    "整段无数据仍然是空态，不画基线",
+  );
+  const both = multiSparkGeometry(
+    [
+      { values: [10, 20, null, 40, 50] },
+      { values: [null, null, null, null, null] },
+    ],
+    100,
+    40,
+    { bridgeGaps: true },
+  );
+  assert.ok(both);
+  assert.ok(both.series[0].path, "有数据的一侧连续");
+  assert.equal(both.series[1].path, null, "整条没有方向数据时不能补一条假基线");
+  assert.equal(both.series[1].gapPath, null);
+});
+
+test("bridgeGaps keeps exactly one M per line with several separate gaps", () => {
+  const multiple = multi(
+    { values: [1, null, 3, 4, null, null, 6] },
+    120,
+    40,
+    { bridgeGaps: true },
+  );
+  assert.ok(multiple);
+  assert.equal((multiple.series[0].path.match(/M/g) ?? []).length, 1);
+  assert.equal(
+    (multiple.series[0].gapPath.match(/M/g) ?? []).length,
+    2,
+    "两段缺口、两条补线",
+  );
+});
