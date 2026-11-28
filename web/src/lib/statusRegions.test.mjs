@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  REGION_CHIP_LIMIT,
-  regionChips,
-  regionGroups,
+  CONTINENT_CHIP_LIMIT,
+  REGION_DETAIL_LIMIT,
+  continentChips,
+  continentGroups,
+  regionCountryDetails,
 } from "./statusRegions.ts";
 
 const servers = () => [
@@ -12,165 +14,184 @@ const servers = () => [
   { country_code: " JP ", online: true },
   { country_code: "CN", online: true },
   { country_code: "CN", online: false },
-  { country_code: "KR", online: false },
-  { country_code: "KR", online: false },
+  { country_code: "US", online: true },
+  { country_code: "US", online: false },
+  { country_code: "DE", online: true },
+  { country_code: "DE", online: true },
+  { country_code: "BR", online: false },
+  { country_code: "ZA", online: true },
+  { country_code: "AU", online: true },
+  { country_code: "AQ", online: true },
   { country_code: null, online: true },
   { country_code: "  ", online: false },
   { country_code: "ZZ", online: true },
 ];
 
-test("国家聚合：大小写 / 空白归一，三档状态由在线数推出", () => {
-  const jp = regionGroups(servers()).find((group) => group.country === "JP");
-  assert.deepEqual(jp, {
-    country: "JP",
-    total: 3,
-    online: 3,
-    offline: 0,
-    status: "online",
-  });
+const byContinent = (groups, continent) =>
+  groups.find((group) => group.continent === continent);
 
-  const cn = regionGroups(servers()).find((group) => group.country === "CN");
-  assert.equal(cn.status, "partial");
+test("大洲聚合：常见国家按大洲归组，三档状态由在线数推出", () => {
+  const groups = continentGroups(servers());
+
+  const asia = byContinent(groups, "AS");
   assert.deepEqual(
-    { total: cn.total, online: cn.online, offline: cn.offline },
-    { total: 2, online: 1, offline: 1 },
+    {
+      total: asia.total,
+      online: asia.online,
+      offline: asia.offline,
+      status: asia.status,
+    },
+    { total: 5, online: 4, offline: 1, status: "partial" },
+  );
+  // 大洲内部按节点数降序；JP 3 台排第一。
+  assert.deepEqual(
+    asia.countries.map((country) => [country.country, country.total]),
+    [
+      ["JP", 3],
+      ["CN", 2],
+    ],
   );
 
-  const kr = regionGroups(servers()).find((group) => group.country === "KR");
-  assert.equal(kr.status, "offline");
-  assert.equal(kr.offline, 2);
+  assert.equal(byContinent(groups, "EU").status, "online");
+  assert.equal(byContinent(groups, "SA").status, "offline");
+  assert.equal(byContinent(groups, "NA").status, "partial");
+  assert.equal(byContinent(groups, "AF").status, "online");
+  assert.equal(byContinent(groups, "OC").status, "online");
+  assert.equal(byContinent(groups, "AN").status, "online");
 });
 
-test("没有国家代码 / 非法代码都归到未分组，状态固定中性", () => {
-  const ungrouped = regionGroups(servers()).find(
-    (group) => group.country === null,
+test("没有 / 非法国家代码归到「其他」，且只算一个大洲", () => {
+  const groups = continentGroups(servers());
+  const other = byContinent(groups, "OTHER");
+  assert.deepEqual(
+    {
+      total: other.total,
+      online: other.online,
+      offline: other.offline,
+      status: other.status,
+    },
+    { total: 3, online: 2, offline: 1, status: "partial" },
   );
-  assert.deepEqual(ungrouped, {
-    country: null,
-    total: 3,
-    online: 2,
-    offline: 1,
-    status: "ungrouped",
-  });
-  // 未分组只有一个 chip，不按无效代码拆成多个。
+  // 所有无代码 / 非法代码合并成一个「未分组」明细，不拆成多条。
+  assert.deepEqual(
+    other.countries.map((country) => [country.country, country.total]),
+    [[null, 3]],
+  );
   assert.equal(
-    regionGroups(servers()).filter((group) => group.country === null).length,
+    groups.filter((group) => group.continent === "OTHER").length,
     1,
   );
 });
 
-test("排序：节点数降序，同数按国家代码升序，未分组在并列时最后", () => {
-  const groups = regionGroups([
-    { country_code: "US", online: true },
-    { country_code: "CN", online: true },
-    { country_code: "CN", online: true },
-    { country_code: "JP", online: true },
-    { country_code: "JP", online: true },
-    { country_code: "JP", online: true },
-    { country_code: null, online: true },
-    { country_code: null, online: true },
-    { country_code: null, online: true },
-    { country_code: null, online: true },
-  ]);
+test("排序：节点数降序 → 固定大洲顺序，OTHER 最后", () => {
+  const groups = continentGroups(servers());
   assert.deepEqual(
-    groups.map((group) => [group.country, group.total]),
+    groups.map((group) => [group.continent, group.total]),
     [
-      [null, 4],
-      ["JP", 3],
-      ["CN", 2],
-      ["US", 1],
+      ["AS", 5],
+      ["OTHER", 3],
+      ["EU", 2],
+      ["NA", 2],
+      ["SA", 1],
+      ["AF", 1],
+      ["OC", 1],
+      ["AN", 1],
     ],
   );
   // 同一份数据重复执行结果稳定。
-  assert.deepEqual(
-    regionGroups([
-      { country_code: "US", online: true },
-      { country_code: "CN", online: true },
-      { country_code: "CN", online: true },
-      { country_code: "JP", online: true },
-      { country_code: "JP", online: true },
-      { country_code: "JP", online: true },
-      { country_code: null, online: true },
-      { country_code: null, online: true },
-      { country_code: null, online: true },
-      { country_code: null, online: true },
-    ]),
-    groups,
-  );
+  assert.deepEqual(continentGroups(servers()), groups);
 });
 
-test("默认最多 8 个 chip，超出部分用 overflow 计数", () => {
-  const codes = [
-    "US",
-    "CN",
-    "JP",
-    "DE",
-    "FR",
-    "GB",
-    "CA",
-    "AU",
-    "BR",
-    "IN",
-    "KR",
-  ];
-  const many = codes.map((country_code) => ({ country_code, online: true }));
-  const result = regionChips(many);
-  assert.equal(REGION_CHIP_LIMIT, 8);
-  assert.equal(result.chips.length, 8);
-  assert.equal(result.hidden.length, 3);
-  assert.equal(result.overflow, 3);
-  assert.equal(result.hiddenNodes, 3);
-  // 前 8 个按国家代码升序，后 3 个才是 +N。
+test("默认最多 6 枚 chip，超出部分用 overflow 计数", () => {
+  const result = continentChips(servers());
+  assert.equal(CONTINENT_CHIP_LIMIT, 6);
+  assert.equal(result.chips.length, 6);
   assert.deepEqual(
-    result.chips.map((chip) => chip.country),
-    ["AU", "BR", "CA", "CN", "DE", "FR", "GB", "IN"],
+    result.chips.map((chip) => chip.continent),
+    ["AS", "OTHER", "EU", "NA", "SA", "AF"],
   );
+  assert.deepEqual(
+    result.hidden.map((chip) => chip.continent),
+    ["OC", "AN"],
+  );
+  assert.equal(result.overflow, 2);
+  assert.equal(result.hiddenNodes, 2);
 });
 
-test("chips 不超过 8 个时 overflow 为 0；limit 可覆盖", () => {
-  const three = [
+test("只有一个大洲时仍然返回一枚 chip", () => {
+  const result = continentChips([
     { country_code: "JP", online: true },
-    { country_code: "CN", online: false },
-    { country_code: null, online: true },
-  ];
-  const all = regionChips(three);
-  assert.equal(all.chips.length, 3);
-  assert.equal(all.overflow, 0);
-  assert.equal(all.hiddenNodes, 0);
-
-  const two = regionChips(three, 2);
-  assert.equal(two.chips.length, 2);
-  assert.equal(two.overflow, 1);
-  assert.equal(two.hiddenNodes, 1);
-  assert.deepEqual(two.hidden, [{ country: null, total: 1, online: 1, offline: 0, status: "ungrouped" }]);
+    { country_code: "KR", online: false },
+  ]);
+  assert.equal(result.chips.length, 1);
+  assert.equal(result.chips[0].continent, "AS");
+  assert.equal(result.chips[0].total, 2);
+  assert.equal(result.chips[0].online, 1);
+  assert.equal(result.overflow, 0);
+  assert.equal(result.hiddenNodes, 0);
 });
 
-test("空列表 / 非法 limit：不抛错，返回空 chips", () => {
-  assert.deepEqual(regionGroups([]), []);
-  assert.deepEqual(regionChips([]), {
+test("limit 可覆盖；非法 limit 返回空 chips", () => {
+  const two = continentChips(servers(), 2);
+  assert.equal(two.chips.length, 2);
+  assert.equal(two.overflow, 6);
+  assert.equal(two.hiddenNodes, 8);
+
+  for (const limit of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+    const result = continentChips(servers(), limit);
+    assert.equal(result.chips.length, 0);
+    assert.equal(result.overflow, 8);
+  }
+});
+
+test("空列表：不抛错，返回空 chips", () => {
+  assert.deepEqual(continentGroups([]), []);
+  assert.deepEqual(continentChips([]), {
     chips: [],
     hidden: [],
     overflow: 0,
     hiddenNodes: 0,
   });
-  for (const limit of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
-    const result = regionChips([{ country_code: "JP", online: true }], limit);
-    assert.equal(result.chips.length, 0);
-    assert.equal(result.overflow, 1);
-  }
 });
 
-test("hiddenNodes 是剩余地区的节点总数，不是地区数", () => {
-  const result = regionChips(
-    [
-      { country_code: "JP", online: true },
-      { country_code: "JP", online: true },
-      { country_code: "US", online: true },
-      { country_code: "US", online: false },
-      { country_code: "US", online: false },
-    ],
-    1,
-  );
-  assert.equal(result.overflow, 1);
-  assert.equal(result.hiddenNodes, 2);
+test("悬停明细默认最多 8 行，其余折成 +N", () => {
+  assert.equal(REGION_DETAIL_LIMIT, 8);
+  const countries = Array.from({ length: 10 }, (_, index) => ({
+    country: String.fromCharCode(65 + index).repeat(2),
+    total: 10 - index,
+    online: 10 - index,
+    offline: 0,
+  }));
+  const group = {
+    continent: "AS",
+    total: 55,
+    online: 55,
+    offline: 0,
+    status: "online",
+    countries,
+  };
+  const details = regionCountryDetails(group);
+  assert.equal(details.rows.length, 8);
+  assert.equal(details.overflow, 2);
+  assert.equal(details.hiddenNodes, 3);
+  assert.equal(details.rows[0].country, "AA");
+  assert.equal(details.rows[7].country, "HH");
+});
+
+test("悬停明细：不超过 8 行时 overflow 为 0", () => {
+  const asia = byContinent(continentGroups(servers()), "AS");
+  const details = regionCountryDetails(asia);
+  assert.equal(details.rows.length, 2);
+  assert.equal(details.overflow, 0);
+  assert.equal(details.hiddenNodes, 0);
+});
+
+test("悬停明细：非法 limit 返回空 rows，全部计入 overflow", () => {
+  const asia = byContinent(continentGroups(servers()), "AS");
+  for (const limit of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+    const details = regionCountryDetails(asia, limit);
+    assert.equal(details.rows.length, 0);
+    assert.equal(details.overflow, 2);
+    assert.equal(details.hiddenNodes, 5);
+  }
 });

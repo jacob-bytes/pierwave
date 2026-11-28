@@ -4,13 +4,16 @@
 // 用法：node web/scripts/shots-hero-kpi.mjs
 //
 // 覆盖：
-// - 1440 亮 / 暗：三列等分铺满卡片内容宽度（误差 ≤2px）、列距 40–48px、
+// - 1440 亮 / 暗：四列等分铺满卡片内容宽度（误差 ≤2px）、列距 32–44px、
 //   数值 24px、标签 / 数值 / 趋势线左对齐、地球占最后 1 列（300–340px）+ 呼吸环、
 //   卡片右缘 = 第 3 张服务器卡右缘、卡片四段间距 ≤28px；
-// - 三张迷你图都有面积填充（12% ≤ 15%，颜色跟随线色，速率上下行各一片）；
-// - 390 亮 / 暗：三行堆叠、无横向溢出、四段间距 ≤28px；
+// - 四张迷你图都有面积填充（12% ≤ 15%，颜色跟随线色，速率上下行各一片）；
+// - 第四块流量：今日大数字 / 累计副行来自 summary，迷你图由 rate 积分；
+// - 脚注只保留「最忙节点 · 负载」，不再重复累计 / 今日流量；
+// - 大洲 chips ≤6、状态三色、悬停展开国家明细（最多 8 行 +N）；
+// - 390 亮 / 暗：四行堆叠、无横向溢出、四段间距 ≤28px；
 // - 1024 / 1280 只量不截图：卡片与地球同高时四段完整待在卡片内、间距 ≤28px，
-//   三列仍然等分铺满（防止 lg 地球变矮后 justify-evenly 被裁切）；
+//   四列仍然等分铺满（防止 lg 地球变矮后 justify-evenly 被裁切）；
 // - 无数据缺口：折线仍然只有 1 个 M，补线水平段落在 viewBox 基线 y=23，
 //   补线首尾与数据线坐标重合（视觉上直接相接）；
 // - hover 无：截图时不悬停，页面上没有 tooltip；
@@ -31,6 +34,11 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { formatByteValue } from "../src/lib/bytes.ts";
+import {
+  CONTINENT_CHIP_LIMIT,
+  continentChips,
+} from "../src/lib/statusRegions.ts";
 
 const WEB = fileURLToPath(new URL("..", import.meta.url));
 const ROOT = resolve(WEB, "..");
@@ -161,6 +169,7 @@ function buildServers() {
 }
 
 const SERVERS = buildServers();
+const CONTINENTS = continentChips(SERVERS);
 
 /**
  * 刻意留出可见缺口：
@@ -195,8 +204,8 @@ const PUBLIC_STATUS = {
     servers_total: SERVERS.length,
     servers_online: SERVERS.filter((server) => server.online).length,
     nodes_total: SERVERS.length,
-    traffic_today: 418_000_000_000,
-    traffic_month: 9_640_000_000_000,
+    traffic_today: 154 * 1024 ** 3,
+    traffic_month: 714 * 1024 ** 3,
   },
   servers: SERVERS,
   series: SERIES,
@@ -341,7 +350,7 @@ async function openPage(
       return (
         canvas instanceof HTMLCanvasElement &&
         canvas.width > 100 &&
-        sparklines.length === 3 &&
+        sparklines.length === 4 &&
         nodes?.getAttribute("data-globe-nodes") === "12"
       );
     },
@@ -469,6 +478,7 @@ async function measure(page) {
     ].map((column) => {
       const label = column.querySelector('[data-slot="hero-kpi-label"]');
       const value = column.querySelector('[data-slot="hero-kpi-value"]');
+      const subvalue = column.querySelector('[data-slot="hero-kpi-subvalue"]');
       const rateFlow = column.querySelector('[data-slot="hero-rate-flow"]');
       const chart = column.querySelector('[data-slot="hero-sparkline"]');
       return {
@@ -478,12 +488,19 @@ async function measure(page) {
         valueLeft: value
           ? Number(value.getBoundingClientRect().left.toFixed(2))
           : null,
+        subvalueLeft: subvalue
+          ? Number(subvalue.getBoundingClientRect().left.toFixed(2))
+          : null,
         rateFlowLeft: rateFlow
           ? Number(rateFlow.getBoundingClientRect().left.toFixed(2))
           : null,
         valueFontSize: value
           ? parseFloat(getComputedStyle(value).fontSize)
           : null,
+        valueText: value?.textContent ?? null,
+        subvalueText: subvalue?.textContent ?? null,
+        trafficToday: value?.getAttribute("data-traffic-today") ?? null,
+        trafficTotal: subvalue?.getAttribute("data-traffic-total") ?? null,
         chart: toRect(chart),
       };
     });
@@ -576,7 +593,39 @@ async function measure(page) {
       kpiSection: toRect(kpiSection),
       headline: toRect(headline),
       footerLine: toRect(footerLine),
+      footerText: footerLine?.textContent ?? null,
       regionChips: toRect(regionChips),
+      regionChipsList: [...document.querySelectorAll("[data-region-chip]")].map(
+        (element) => ({
+          ...toRect(element),
+          continent: element.getAttribute("data-region-continent"),
+          status: element.getAttribute("data-region-status"),
+          total: Number(element.getAttribute("data-region-total")),
+          online: Number(element.getAttribute("data-region-online")),
+          countryCount: Number(
+            element.getAttribute("data-region-country-count"),
+          ),
+          ariaLabel: element.getAttribute("aria-label"),
+          text: element.textContent,
+        }),
+      ),
+      regionOverflowChip: (() => {
+        const chip = document.querySelector(
+          '[data-slot="hero-region-overflow"]',
+        );
+        return chip
+          ? {
+              ...toRect(chip),
+              text: chip.textContent,
+              continents: Number(
+                chip.getAttribute("data-region-overflow"),
+              ),
+              nodes: Number(
+                chip.getAttribute("data-region-overflow-nodes"),
+              ),
+            }
+          : null;
+      })(),
       sections: [
         { name: "headline", rect: toRect(headline) },
         { name: "stats", rect: toRect(kpiSection) },
@@ -623,8 +672,10 @@ function assertChartContinuity(label, metrics) {
 
   const latency = metrics.charts.find((chart) => chart.kind === "latency");
   const rate = metrics.charts.find((chart) => chart.kind === "rate");
+  const traffic = metrics.charts.find((chart) => chart.kind === "traffic");
   assert.ok(latency, `${label}: 缺少延迟图`);
   assert.ok(rate, `${label}: 缺少速率图`);
+  assert.ok(traffic, `${label}: 缺少流量图`);
 
   // 延迟：一个内部缺口 → 一条补线；水平段在基线 y=23。
   assert.equal(
@@ -660,6 +711,18 @@ function assertChartContinuity(label, metrics) {
     hasBaselineRun(rate.gapPaths[0].points, BASELINE_Y),
     `${label}: 速率补线没有落在基线`,
   );
+
+  // 流量是累计曲线：缺口沿用上一个累计值，因此只有一条连续折线、没有补线。
+  assert.equal(
+    traffic.linePaths.length,
+    1,
+    `${label}: 流量图应只有一条累计折线`,
+  );
+  assert.equal(
+    traffic.gapPaths.length,
+    0,
+    `${label}: 流量图不应出现回到基线的补线`,
+  );
 }
 
 function sectionGaps(metrics) {
@@ -684,7 +747,7 @@ function sectionGaps(metrics) {
 const MAX_SECTION_GAP = 28;
 
 /**
- * 面积图验收：三张图都有填充，渐变从线色淡到底（最大 12%，≤15%），
+ * 面积图验收：四张图都有填充，渐变从线色淡到底（最大 12%，≤15%），
  * 每条线的面积色 = 该线的颜色；速率上下行各一片，不是只给一条线。
  */
 function assertAreaFills(label, metrics) {
@@ -724,6 +787,14 @@ function assertAreaFills(label, metrics) {
     [0, 1],
     `${label}: 速率的上下行必须各自填充`,
   );
+
+  const traffic = metrics.charts.find((chart) => chart.kind === "traffic");
+  assert.ok(traffic, `${label}: 缺少流量图`);
+  assert.equal(
+    traffic.areaPaths.length,
+    1,
+    `${label}: 流量图应有一片累计面积`,
+  );
 }
 
 
@@ -749,8 +820,8 @@ async function runViewport(browser, base, { width, height, theme }) {
     }),
   );
   check(
-    `${label}: 三张迷你图都在`,
-    metrics.charts.length === 3 &&
+    `${label}: 四张迷你图都在`,
+    metrics.charts.length === 4 &&
       metrics.charts.every((chart) => chart.state === "ready"),
     JSON.stringify(metrics.charts.map((chart) => [chart.kind, chart.state])),
   );
@@ -778,7 +849,7 @@ async function runViewport(browser, base, { width, height, theme }) {
 
   // 无论断点，折线都不能断；补线水平段必须落在基线。
   assertChartContinuity(label, metrics);
-  // 三张图都有面积填充，透明度 ≤15%，颜色跟随各自的线色。
+  // 四张图都有面积填充，透明度 ≤15%，颜色跟随各自的线色。
   assertAreaFills(label, metrics);
   // 卡片四段（标题 / 统计 / 脚注 / 地区分布）之间不超过 28px。
   const gaps = sectionGaps(metrics);
@@ -815,8 +886,8 @@ async function runViewport(browser, base, { width, height, theme }) {
   if (width >= 1024) {
     const widths = metrics.columns.map((column) => column.width);
     check(
-      `${label}: 三列等分（最大差 ≤2px）`,
-      widths.length === 3 &&
+      `${label}: 四列等分（最大差 ≤2px）`,
+      widths.length === 4 &&
         Math.max(...widths) - Math.min(...widths) <= 2,
       JSON.stringify(widths),
     );
@@ -826,22 +897,22 @@ async function runViewport(browser, base, { width, height, theme }) {
         Number((column.left - metrics.columns[index].right).toFixed(2)),
       );
     check(
-      `${label}: 列距 40–48px`,
-      gaps.length === 2 && gaps.every((gap) => gap >= 40 && gap <= 48),
+      `${label}: 列距 32–44px`,
+      gaps.length === 3 && gaps.every((gap) => gap >= 32 && gap <= 44),
       JSON.stringify(gaps),
     );
-    const gridWidth = metrics.columns[2].right - metrics.columns[0].left;
+    const gridWidth = metrics.columns[3].right - metrics.columns[0].left;
     check(
-      `${label}: 三列铺满卡片内容宽度（误差 ≤2px）`,
+      `${label}: 四列铺满卡片内容宽度（误差 ≤2px）`,
       Math.abs(metrics.columns[0].left - metrics.kpiSection.left) <= 2 &&
-        Math.abs(metrics.columns[2].right - metrics.kpiSection.right) <= 2 &&
+        Math.abs(metrics.columns[3].right - metrics.kpiSection.right) <= 2 &&
         Math.abs(gridWidth - metrics.contentWidth) <= 2,
       JSON.stringify({
         gridWidth,
         contentWidth: metrics.contentWidth,
         kpiSection: metrics.kpiSection,
         firstColumnLeft: metrics.columns[0].left,
-        lastColumnRight: metrics.columns[2].right,
+        lastColumnRight: metrics.columns[3].right,
       }),
     );
     check(
@@ -887,6 +958,82 @@ async function runViewport(browser, base, { width, height, theme }) {
       ),
       JSON.stringify(
         metrics.columns.map((column) => [column.kpi, column.chart?.width, column.width]),
+      ),
+    );
+
+    const traffic = metrics.columns.find((column) => column.kpi === "traffic");
+    check(
+      `${label}: 第四块显示今日流量 / 累计副行`,
+      traffic !== undefined &&
+        traffic.trafficToday === String(PUBLIC_STATUS.summary.traffic_today) &&
+        traffic.trafficTotal === String(PUBLIC_STATUS.summary.traffic_month) &&
+        (traffic.valueText ?? "").replace(/\s/g, "") ===
+          formatByteValue(PUBLIC_STATUS.summary.traffic_today).replace(
+            /\s/g,
+            "",
+          ) &&
+        (traffic.subvalueText ?? "").includes(
+          formatByteValue(PUBLIC_STATUS.summary.traffic_month),
+        ),
+      JSON.stringify({
+        todayAttr: traffic?.trafficToday,
+        totalAttr: traffic?.trafficTotal,
+        valueText: traffic?.valueText,
+        subvalueText: traffic?.subvalueText,
+        expectedToday: formatByteValue(PUBLIC_STATUS.summary.traffic_today),
+        expectedTotal: formatByteValue(PUBLIC_STATUS.summary.traffic_month),
+      }),
+    );
+
+    check(
+      `${label}: 脚注不再重复流量`,
+      metrics.footerText !== null &&
+        metrics.footerText.includes("最忙节点") &&
+        !metrics.footerText.includes("累计流量") &&
+        !metrics.footerText.includes("今日"),
+      metrics.footerText,
+    );
+
+    check(
+      `${label}: 大洲 chips ≤6`,
+      metrics.regionChipsList.length > 0 &&
+        metrics.regionChipsList.length <= CONTINENT_CHIP_LIMIT &&
+        metrics.regionChipsList.length === CONTINENTS.chips.length,
+      JSON.stringify({
+        rendered: metrics.regionChipsList.length,
+        expected: CONTINENTS.chips.length,
+      }),
+    );
+    check(
+      `${label}: chips 按节点数降序且显示大洲名 + 在线/总数`,
+      metrics.regionChipsList.every((chip, index) => {
+        const expected = CONTINENTS.chips[index];
+        return (
+          expected !== undefined &&
+          chip.continent === expected.continent &&
+          chip.total === expected.total &&
+          chip.online === expected.online &&
+          chip.countryCount === expected.countries.length &&
+          (chip.text ?? "").includes(`${expected.online}/${expected.total}`) &&
+          typeof chip.ariaLabel === "string" &&
+          chip.ariaLabel.includes(`${expected.online}`) &&
+          chip.ariaLabel.includes(`${expected.total}`)
+        );
+      }),
+      JSON.stringify(
+        metrics.regionChipsList.map((chip) => [
+          chip.continent,
+          chip.total,
+          chip.online,
+          chip.text,
+        ]),
+      ),
+    );
+    check(
+      `${label}: 大洲 chip 状态三色都存在`,
+      new Set(metrics.regionChipsList.map((chip) => chip.status)).size >= 3,
+      JSON.stringify(
+        metrics.regionChipsList.map((chip) => [chip.continent, chip.status]),
       ),
     );
     const tracks = (metrics.heroGrid?.gridTemplateColumns ?? "")
@@ -943,12 +1090,15 @@ async function runViewport(browser, base, { width, height, theme }) {
   } else {
     const ys = metrics.columns.map((column) => column.top);
     check(
-      `${label}: 390 三列堆叠`,
-      ys.length === 3 && ys[0] < ys[1] && ys[1] < ys[2],
+      `${label}: 390 四列堆叠`,
+      ys.length === 4 &&
+        ys[0] < ys[1] &&
+        ys[1] < ys[2] &&
+        ys[2] < ys[3],
       JSON.stringify(ys),
     );
     check(
-      `${label}: 390 三行同宽同左边缘`,
+      `${label}: 390 四行同宽同左边缘`,
       metrics.columns.every(
         (column) =>
           Math.abs(column.left - metrics.columns[0].left) <= 1 &&
@@ -976,7 +1126,7 @@ async function runViewport(browser, base, { width, height, theme }) {
 /**
  * 中间断点的回归：lg（1024）卡片与地球同排、xl 起点（1280）地球只有 296px，
  * 这两档最容易出现「四段 + 间距超出卡片高度被 overflow-hidden 裁掉」。
- * 只量不截图，断言间距 ≤28px、四段完整落在卡片内、三列仍等分铺满。
+ * 只量不截图，断言间距 ≤28px、四段完整落在卡片内、四列仍等分铺满。
  */
 async function runBreakpoint(browser, base, width) {
   const label = `${width}/dark-breakpoint`;
@@ -1010,10 +1160,10 @@ async function runBreakpoint(browser, base, width) {
     }),
   );
   check(
-    `${label}: 三列等分铺满内容宽度`,
-    metrics.columns.length === 3 &&
+    `${label}: 四列等分铺满内容宽度`,
+    metrics.columns.length === 4 &&
       Math.abs(metrics.columns[0].left - metrics.kpiSection.left) <= 2 &&
-      Math.abs(metrics.columns[2].right - metrics.kpiSection.right) <= 2 &&
+      Math.abs(metrics.columns[3].right - metrics.kpiSection.right) <= 2 &&
       Math.max(...metrics.columns.map((column) => column.width)) -
         Math.min(...metrics.columns.map((column) => column.width)) <=
         2,
@@ -1038,8 +1188,8 @@ async function runBreakpoint(browser, base, width) {
 }
 
 /**
- * 面积图 3x 特写：三张迷你图并排（看等分列宽 + 面积），再单独拍速率图
- * （上下行两片面积叠在一起时仍然透）。亮暗各一组。
+ * 面积图 3x 特写：四张迷你图并排（看等分列宽 + 面积），再单独拍速率图
+ * （上下行两片面积叠在一起时仍然透）与流量累计图。亮暗各一组。
  */
 async function runAreaCloseup(browser, base, theme) {
   const label = `1440/${theme}-area`;
@@ -1069,11 +1219,129 @@ async function runAreaCloseup(browser, base, theme) {
     page.locator('[data-slot="hero-kpi-column"][data-kpi="rate"]'),
     `area-rate-closeup-1440-${theme}`,
   );
+  await captureLocator(
+    page.locator('[data-slot="hero-kpi-column"][data-kpi="traffic"]'),
+    `area-traffic-closeup-1440-${theme}`,
+  );
   check(
     `${label}: 特写里没有 hover`,
     metrics.tooltipCount === 0,
     String(metrics.tooltipCount),
   );
+  check(
+    `${label}: 无 console 错误`,
+    consoleErrors.length === 0,
+    consoleErrors.join(" | ") || "none",
+  );
+  await context.close();
+}
+
+/**
+ * 大洲 chips + 悬停国家明细：悬停第一枚 chip（fixture 里是亚洲），断言
+ * 浮层行数 = min(8, 国家数)、每行都有「在线/总数」，并截下 chips 行 + 浮层。
+ * 亮暗各一组。
+ */
+async function runRegionDetail(browser, base, theme) {
+  const label = `1440/${theme}-region-detail`;
+  const { page, context, consoleErrors } = await openPage(browser, base, {
+    width: 1440,
+    height: 900,
+    theme,
+    deviceScaleFactor: 2,
+  });
+  const metrics = await measure(page);
+  report.metrics[label] = metrics;
+
+  const expected = CONTINENTS.chips[0];
+  const chip = page.locator("[data-region-chip]").first();
+  await chip.hover();
+  await page.waitForSelector("[data-region-detail]", { timeout: 3_000 });
+  const detail = page.locator("[data-region-detail]");
+  const detailMetrics = await detail.evaluate((element) => {
+    const rows = [...element.querySelectorAll("[data-region-detail-row]")];
+    return {
+      continent: element.getAttribute("data-region-detail-continent"),
+      countryCount: Number(
+        element.getAttribute("data-region-detail-country-count"),
+      ),
+      rows: rows.map((row) => ({
+        country: row.getAttribute("data-region-detail-country"),
+        online: Number(row.getAttribute("data-region-detail-online")),
+        total: Number(row.getAttribute("data-region-detail-total")),
+        text: row.textContent,
+      })),
+      more: element.querySelector("[data-region-detail-more]")?.textContent ?? null,
+    };
+  });
+  report.metrics[`${label}-detail`] = detailMetrics;
+
+  check(
+    `${label}: 悬停展开的是第一枚大洲 chip 的国家明细`,
+    detailMetrics.continent === expected.continent &&
+      detailMetrics.countryCount === expected.countries.length,
+    JSON.stringify({
+      continent: detailMetrics.continent,
+      countryCount: detailMetrics.countryCount,
+      expected: expected.continent,
+      expectedCountries: expected.countries.length,
+    }),
+  );
+  check(
+    `${label}: 明细行数 = min(8, 国家数)`,
+    detailMetrics.rows.length === Math.min(8, expected.countries.length),
+    JSON.stringify({
+      rows: detailMetrics.rows.length,
+      expected: Math.min(8, expected.countries.length),
+    }),
+  );
+  check(
+    `${label}: 每行都是国家名 + 在线/总数`,
+    detailMetrics.rows.every((row) => {
+      const match = expected.countries.find(
+        (country) => (country.country ?? "ungrouped") === row.country,
+      );
+      return (
+        match !== undefined &&
+        row.online === match.online &&
+        row.total === match.total &&
+        (row.text ?? "").includes(`${match.online}/${match.total}`)
+      );
+    }),
+    JSON.stringify(detailMetrics.rows),
+  );
+
+  const detailBox = await detail.boundingBox();
+  const row = metrics.regionChips;
+  if (detailBox !== null && row !== null) {
+    const x = Math.max(
+      0,
+      Math.min(row.left, detailBox.x) - 12,
+    );
+    const y = Math.max(0, detailBox.y - 12);
+    const right = Math.min(
+      metrics.viewport.width,
+      Math.max(row.right, detailBox.x + detailBox.width) + 12,
+    );
+    const bottom = Math.min(
+      metrics.viewport.height,
+      Math.max(row.bottom, detailBox.y + detailBox.height) + 12,
+    );
+    await page.screenshot({
+      path: resolve(OUT, `region-detail-hover-1440-${theme}.png`),
+      animations: "disabled",
+      clip: {
+        x,
+        y,
+        width: Math.max(1, right - x),
+        height: Math.max(1, bottom - y),
+      },
+    });
+    report.shots.push({
+      name: `region-detail-hover-1440-${theme}`,
+      file: `region-detail-hover-1440-${theme}.png`,
+    });
+  }
+  await captureLocator(detail, `region-detail-tooltip-1440-${theme}`);
   check(
     `${label}: 无 console 错误`,
     consoleErrors.length === 0,
@@ -1261,6 +1529,8 @@ try {
   await runGapCloseup(browser, BASE);
   await runAreaCloseup(browser, BASE, "dark");
   await runAreaCloseup(browser, BASE, "light");
+  await runRegionDetail(browser, BASE, "dark");
+  await runRegionDetail(browser, BASE, "light");
   await runBreakpoint(browser, BASE, 1024);
   await runBreakpoint(browser, BASE, 1280);
   await runCardGlobeGap(browser, BASE, "dark");
@@ -1292,17 +1562,23 @@ writeFileSync(
 
 writeFileSync(
   resolve(OUT, "README.md"),
-  `# Hero KPI 等分 / 面积图 / 卡片间距验收
+  `# Hero KPI 四列 / 面积图 / 大洲 chips 验收
 
 **中文**：探针页（\`/status\`）Hero 的验收截图与读数。
 
-- \`hero-1440-dark.png\` / \`hero-1440-light.png\`：1x 卡片整体；
+- \`hero-1440-dark.png\` / \`hero-1440-light.png\`：1x 卡片整体（四列 KPI）；
 - \`viewport-1440-dark.png\` / \`viewport-1440-light.png\`：1440 首屏；
-- \`hero-390-dark.png\` / \`hero-390-light.png\`：390 卡片；
+- \`hero-390-dark.png\` / \`hero-390-light.png\`：390 卡片（四块堆叠）；
 - \`page-390-dark.png\` / \`page-390-light.png\`：390 整页；
-- \`area-charts-1440-dark.png\` / \`area-charts-1440-light.png\`：三张面积图并排 3x 特写；
+- \`area-charts-1440-dark.png\` / \`area-charts-1440-light.png\`：四张面积图并排 3x 特写；
 - \`area-rate-closeup-1440-dark.png\` / \`area-rate-closeup-1440-light.png\`：
   速率列（上下行两片面积）3x 特写；
+- \`area-traffic-closeup-1440-dark.png\` / \`area-traffic-closeup-1440-light.png\`：
+  流量列（今日 / 累计 + 最近一小时由速率积分出的累计面积图）3x 特写；
+- \`region-detail-hover-1440-dark.png\` / \`region-detail-hover-1440-light.png\`：
+  大洲 chips + 悬停国家明细（亚洲 6/8：日本 / 新加坡 / 香港 / 印度）；
+- \`region-detail-tooltip-1440-dark.png\` / \`region-detail-tooltip-1440-light.png\`：
+  国家明细浮层单独特写；
 - \`no-data-gap-closeup-1440-dark.png\`：延迟列（含无数据缺口）3x 特写；
 - \`no-data-gap-sparkline-1440-dark.png\`：迷你图 3x 特写；
 - \`card-globe-gap-1440-dark.png\` / \`card-globe-gap-1440-light.png\`：
@@ -1310,24 +1586,32 @@ writeFileSync(
 - \`hero-breathing-ring-1440-dark.png\`：等 12s 让 JP 转到正面后的呼吸环；
 - \`hero-reduced-motion-1440-dark.png\`：减动效下呼吸环关闭。
 
-断言（\`report.json\`）：三列等分铺满卡片内容宽度（误差 ≤2px，实测
-${columnText}）、列距 40–48px、卡片四段间距 ≤28px（1440 实测 ${gapText}；
+断言（\`report.json\`）：四列等分铺满卡片内容宽度（误差 ≤2px，实测
+${columnText}）、列距 32–44px、卡片四段间距 ≤28px（1440 实测 ${gapText}；
 390 实测 ${narrowGapText}；1024 / 1280 只量不截图，四段同样完整落在卡片内）、
-数值 24px、标签 / 数值 / 趋势线左对齐、
-趋势线宽度跟随列宽、折线与补线保持 1.5px、三张图都有面积填充（12% ≤ 15%、颜色跟随线色、
-速率上下行各一片、面积闭合）、折线只有 1 个 M、补线水平段落在 y=23 基线、
+数值 24px、标签 / 数值 / 趋势线左对齐、趋势线宽度跟随列宽、
+折线与补线保持 1.5px、四张图都有面积填充（12% ≤ 15%、颜色跟随线色、
+速率上下行各一片、面积闭合）、流量图只有一条累计折线且没有回落基线、
+第四块今日数值 = \`summary.traffic_today\`、副行累计 = \`summary.traffic_month\`、
+脚注只保留「最忙节点 · 负载」、大洲 chips ≤6 且按节点数降序、
+悬停明细行数 = min(8, 国家数) 且每行是「国家名 + 在线/总数」、
 390 无横向溢出、地球占最后 1 列（300–340px）、卡片右缘 = 第 3 张服务器卡
 右缘（≤1px）、卡片高度不超过地球、卡片与地球之间一个 16px gap、呼吸环
 2.4s 且 reduced-motion 关闭、截图时没有 hover。
 
 **English**: Acceptance screenshots and measurements for the public status hero.
 
-- \`hero-1440-{dark,light}.png\`: the card at 1440;
+- \`hero-1440-{dark,light}.png\`: the card at 1440 (four KPI columns);
 - \`viewport-1440-{dark,light}.png\`: first viewport at 1440;
 - \`hero-390-{dark,light}.png\` / \`page-390-{dark,light}.png\`: card and full page at 390;
-- \`area-charts-1440-{dark,light}.png\`: 3x close-up of the three area charts side by side;
+- \`area-charts-1440-{dark,light}.png\`: 3x close-up of the four area charts side by side;
 - \`area-rate-closeup-1440-{dark,light}.png\`: 3x close-up of the rate column
   (two filled areas, upload and download);
+- \`area-traffic-closeup-1440-{dark,light}.png\`: 3x close-up of the traffic column
+  (today / cumulative + the cumulative area chart integrated from the last hour's rate series);
+- \`region-detail-hover-1440-{dark,light}.png\`: continent chips + the hovered
+  country breakdown (Asia 6/8: Japan / Singapore / Hong Kong / India);
+- \`region-detail-tooltip-1440-{dark,light}.png\`: the country breakdown tooltip alone;
 - \`no-data-gap-closeup-1440-dark.png\`: 3x close-up of the latency column with a no-data gap;
 - \`no-data-gap-sparkline-1440-dark.png\`: 3x sparkline close-up;
 - \`card-globe-gap-1440-{dark,light}.png\`: 3x close-up of the card's right edge,
@@ -1335,15 +1619,18 @@ ${columnText}）、列距 40–48px、卡片四段间距 ≤28px（1440 实测 $
 - \`hero-breathing-ring-1440-dark.png\`: the breathing ring once JP rotates to the front (12s wait);
 - \`hero-reduced-motion-1440-dark.png\`: reduced motion, breathing ring off.
 
-Checks in \`report.json\`: three equal tracks filling the card's content width
-(≤2px error; measured ${columnText}), a 40–48px gutter, every card section gap
+Checks in \`report.json\`: four equal tracks filling the card's content width
+(≤2px error; measured ${columnText}), a 32–44px gutter, every card section gap
 ≤28px (1440: ${gapText}; 390: ${narrowGapText}; 1024 / 1280 are
 measurement-only, with every section still inside the card), 24px values,
 label/value/chart left-aligned, chart width follows the column, 1.5px lines and
-bridge strokes, an area fill on
-all three charts (12% ≤ 15%, colour following the line, a separate fill per
-rate series, every area closed), exactly one \`M\` per line, the bridge's flat
-segment on the y=23 baseline, no horizontal overflow at 390, the globe taking
+bridge strokes, an area fill on all four charts (12% ≤ 15%, colour following the
+line, a separate fill per rate series, every area closed), a single monotonic
+traffic line with no reset to the baseline, today's traffic equals
+\`summary.traffic_today\`, the cumulative subline equals \`summary.traffic_month\`,
+the footer keeps only "busiest node · load", at most 6 continent chips sorted by
+node count, the hover breakdown rows = min(8, countries) with
+"country name + online/total", no horizontal overflow at 390, the globe taking
 the last column (300–340px), the card's right edge on the third server card's
 right edge (≤1px), the card no taller than the globe, one 16px gap between card
 and globe, a 2.4s breathing ring that turns off under reduced motion, and no

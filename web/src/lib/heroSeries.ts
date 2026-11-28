@@ -112,6 +112,87 @@ export function heroLatencySeries(
   };
 }
 
+/** 积分缺省步长（秒）：与契约里的 300 秒一致。 */
+const DEFAULT_STEP_SECS = 300;
+
+/** 积分时间间隔最多放大到步长的 4 倍，避免长时间停顿把累计值顶成尖峰。 */
+const MAX_STEP_FACTOR = 4;
+
+function stepSeconds(value: unknown): number {
+  return typeof value === "number" &&
+    Number.isFinite(value) &&
+    value > 0 &&
+    value <= 86_400
+    ? value
+    : DEFAULT_STEP_SECS;
+}
+
+/**
+ * 两次采样之间的秒数。
+ *
+ * 时间戳缺失 / 非正 / 倒退时回落到 `step_secs`；间隔超过步长 4 倍时夹到
+ * 4 倍 —— 公开页的窗只有 1 小时，异常大的间隔更可能是时钟问题，而不是
+ * 真有那么多流量。
+ */
+function sampleSeconds(
+  current: number | null,
+  previous: number | null,
+  step: number,
+): number {
+  if (current === null || previous === null) return step;
+  const diff = current - previous;
+  if (!Number.isFinite(diff) || diff <= 0) return step;
+  return Math.min(diff, step * MAX_STEP_FACTOR);
+}
+
+/**
+ * 速率序列 → 窗口内累计流量（字节）。
+ *
+ * 第四块 KPI 的迷你图要的是「流量」而不是「速率」：把每一段
+ * `(rx + tx) × Δt` 累加起来，得到一个单调不减的累计曲线。边界：
+ *
+ * - 上下行只有一侧有读数时，按有读数的一侧积分（不拿 0 冒充缺方向）；
+ * - 某点两侧都没有读数 → 该点沿用上一个累计值（曲线平移），不让累计值掉回 0；
+ * - 第一个有效点之前是 `null`（没有起点，不画从 0 开始的假曲线）；
+ * - 整组没有速率 / 速率全 null → `null`，组件进「数据收集中」空态；
+ * - 时间戳缺失时用 `step_secs`（缺省 300 秒）。
+ *
+ * 返回的 `values` 是**字节**，tooltip 用 `formatByteValue` 格式化；KPI 大数字
+ * 仍取 `summary.traffic_today`，迷你图只表达这一小时内的累计趋势。
+ */
+export function heroTrafficSeries(
+  series: PublicStatusSeries | null | undefined,
+): HeroLineSeries | null {
+  const rate = heroRateSeries(series);
+  if (!rate) return null;
+
+  const step = stepSeconds(series?.step_secs);
+  const values: NullableSeries = [];
+  let cumulative = 0;
+  let started = false;
+
+  for (let index = 0; index < rate.ts.length; index += 1) {
+    const delta = sampleSeconds(rate.ts[index], rate.ts[index - 1] ?? null, step);
+    const rx = rate.rx[index];
+    const tx = rate.tx[index];
+
+    if (rx === null && tx === null) {
+      values.push(started ? cumulative : null);
+      continue;
+    }
+
+    if (!started) {
+      started = true;
+      cumulative = 0;
+    } else {
+      cumulative += ((rx ?? 0) + (tx ?? 0)) * delta;
+    }
+    values.push(cumulative);
+  }
+
+  return { ts: rate.ts, values };
+}
+
 /** 24h 可用率图接受的服务器形状；`buckets_24h` 缺省时整台跳过。 */
 export interface UptimeSeriesServer {
   buckets_24h?: readonly ({ ts: number; online_ratio: number } | null)[] | null;

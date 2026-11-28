@@ -6,6 +6,7 @@ import {
 } from "react";
 import { AVAILABILITY_TEXT_CLASS } from "@/components/status/Availability";
 import { useI18n } from "@/i18n";
+import { formatByteValue } from "@/lib/bytes";
 import type {
   HeroLineSeries,
   HeroRateSeries,
@@ -50,7 +51,7 @@ type HeroSparklineProps =
       className?: string;
     }
   | {
-      kind: "latency" | "uptime";
+      kind: "latency" | "uptime" | "traffic";
       data: HeroLineSeries;
       /** 可用率图跟随大数字的色阶（ok / warn / down / unknown）。 */
       tone?: AvailabilityTone;
@@ -65,6 +66,8 @@ function chartAriaKey(kind: HeroSparklineProps["kind"]): string {
       return "publicStatus.hero.latencyChart";
     case "uptime":
       return "publicStatus.hero.uptimeChart";
+    case "traffic":
+      return "publicStatus.hero.trafficChart";
   }
 }
 
@@ -106,22 +109,29 @@ function HeroTooltip({
     );
   } else {
     const value = values[index];
-    const text =
-      kind === "latency"
-        ? value === null
-          ? "—"
-          : `${Math.round(value)} ms`
-        : value === null
-          ? "—"
-          : `${availabilityPercentText(value) ?? "—"}%`;
-    rows.push({
-      label: t(
+    if (kind === "traffic") {
+      rows.push({
+        label: t("publicStatus.hero.trafficChartValue"),
+        text: value === null ? "—" : formatByteValue(value),
+      });
+    } else {
+      const text =
         kind === "latency"
-          ? "publicStatus.hero.averageLatency"
-          : "publicStatus.hero.averageUptime",
-      ),
-      text,
-    });
+          ? value === null
+            ? "—"
+            : `${Math.round(value)} ms`
+          : value === null
+            ? "—"
+            : `${availabilityPercentText(value) ?? "—"}%`;
+      rows.push({
+        label: t(
+          kind === "latency"
+            ? "publicStatus.hero.averageLatency"
+            : "publicStatus.hero.averageUptime",
+        ),
+        text,
+      });
+    }
   }
 
   return (
@@ -194,7 +204,8 @@ export function HeroSparkline(props: HeroSparklineProps) {
     WIDTH,
     HEIGHT,
     {
-      zeroBased: kind === "rate",
+      // 速率与累计流量都从 0 基线长起来；延迟 / 可用率自适应纵轴。
+      zeroBased: kind === "rate" || kind === "traffic",
       // 可用率有绝对上限：固定 0–100%，100% 永远贴顶，不把 96% 与 98%
       // 的差别放大成满屏锯齿（延迟没有这种上限，仍用自适应）。
       ...(kind === "uptime" ? { domain: [0, 1] as const } : {}),
@@ -274,7 +285,7 @@ export function HeroSparkline(props: HeroSparklineProps) {
     if (kind === "rate") {
       return index === 0 ? "text-primary" : "text-muted-foreground";
     }
-    if (kind === "latency") return "text-primary";
+    if (kind === "latency" || kind === "traffic") return "text-primary";
     return AVAILABILITY_TEXT_CLASS[uptimeTone ?? "unknown"];
   };
 

@@ -4,6 +4,7 @@ import {
   HERO_UPTIME_BUCKETS,
   heroLatencySeries,
   heroRateSeries,
+  heroTrafficSeries,
   heroUptimeSeries,
 } from "./heroSeries.ts";
 
@@ -197,4 +198,103 @@ test("uptime series tolerates a server list without buckets", () => {
     { buckets_24h: [] },
   ]);
   assert.ok(result.values.every((value) => value === null));
+});
+
+/**
+ * 第四块 KPI 的流量图：把上下行速率按时间积分成累计字节。
+ *
+ * 约定：
+ * - 一条单调不减的累计曲线，第一条有效数据从 0 开始；
+ * - 缺口沿用上一个累计值，不掉回 0；
+ * - 时间戳缺失时用 step_secs；
+ * - 整组没有速率时返回 null，空态由组件处理。
+ */
+test("traffic series integrates rx + tx into cumulative bytes", () => {
+  const result = heroTrafficSeries({
+    window_secs: 3600,
+    step_secs: 300,
+    t: [1000, 1300, 1600],
+    rate_rx_bps: [100, 200, null],
+    rate_tx_bps: [50, 100, 300],
+  });
+
+  // 第一点只作为起点；第二点 (100+50+200+100) * 300? 不，是 (rx+tx)*dt。
+  // index 1: (200 + 100) * 300 = 90,000；index 2 只有上行：300 * 300 = 90,000。
+  assert.deepEqual(result, {
+    ts: [1000, 1300, 1600],
+    values: [0, 90_000, 180_000],
+  });
+});
+
+test("traffic series carries the cumulative value through a gap", () => {
+  const result = heroTrafficSeries({
+    t: [1000, 1300, 1600, 1900],
+    rate_rx_bps: [100, null, 100, 100],
+    rate_tx_bps: [100, null, 100, 100],
+  });
+
+  // index 1 没有任何读数：沿用 index 0 的 0；index 2 才重新开始积分。
+  assert.deepEqual(result.values, [0, 0, 60_000, 120_000]);
+});
+
+test("traffic series falls back to step_secs when timestamps are missing", () => {
+  const result = heroTrafficSeries({
+    step_secs: 60,
+    rate_rx_bps: [10, 10, 10],
+    rate_tx_bps: [0, 0, 0],
+  });
+  assert.deepEqual(result.values, [0, 600, 1_200]);
+});
+
+test("traffic series clamps absurd deltas to four steps", () => {
+  const result = heroTrafficSeries({
+    step_secs: 300,
+    t: [1000, 1000 + 86_400],
+    rate_rx_bps: [1, 1],
+    rate_tx_bps: [0, 0],
+  });
+  // 300 * 4 * 1 B/s = 1,200，不按一整天算。
+  assert.deepEqual(result.values, [0, 1_200]);
+});
+
+test("traffic series is absent without any rate reading", () => {
+  assert.equal(heroTrafficSeries(undefined), null);
+  assert.equal(heroTrafficSeries(null), null);
+  assert.equal(heroTrafficSeries({}), null);
+  assert.equal(
+    heroTrafficSeries({
+      t: [1, 2],
+      rate_rx_bps: [null, null],
+      rate_tx_bps: [null, null],
+    }),
+    null,
+  );
+});
+
+test("traffic series starts at the first valid reading, not at 0", () => {
+  const result = heroTrafficSeries({
+    step_secs: 10,
+    t: [1000, 1010, 1020, 1030],
+    rate_rx_bps: [null, 2, 2, 2],
+    rate_tx_bps: [null, null, null, null],
+  });
+  assert.deepEqual(result.values, [null, 0, 20, 40]);
+});
+
+test("traffic series is monotonic and ignores dirty readings", () => {
+  const result = heroTrafficSeries({
+    step_secs: 10,
+    t: [1000, 1010, 1020, 1030, 1040],
+    rate_rx_bps: [5, -1, Number.NaN, 5, 5],
+    rate_tx_bps: [5, Number.POSITIVE_INFINITY, 5, 5, 5],
+  });
+  for (let index = 1; index < result.values.length; index += 1) {
+    assert.ok(
+      result.values[index] >= result.values[index - 1],
+      `累计值不能下降：${JSON.stringify(result.values)}`,
+    );
+  }
+  // 只有第 3、4、5 个点有有效读数；index 0 的 rate_rx=5 但 tx 是脏数据，
+  // 仍然算有效（rx 可用），所以起点是 0；index 1 两侧都脏，沿用 0。
+  assert.deepEqual(result.values, [0, 0, 50, 150, 250]);
 });

@@ -7,13 +7,15 @@ import { fileURLToPath } from "node:url";
 /**
  * 页头点阵地球的源码契约。
  *
- * 纯几何 / 采样 / 状态聚合已经由 `globeProjection.test.mjs` 覆盖；这里只钉住那些
- * 一眼看不出来、但一回归就会破坏需求的东西：
- * - Hero 里确实只有一颗地球，三条迷你趋势线仍在；
+ * 纯几何 / 采样 / 状态聚合 / 国家图集 / 拖拽角度已经由 `globeProjection.test.mjs`
+ * 覆盖；这里只钉住那些一眼看不出来、但一回归就会破坏需求的东西：
+ * - Hero 里确实只有一颗地球，四条迷你趋势线仍在；
  * - 地球不套卡片、不画球体轮廓，只有一层极淡的 primary 光晕；
+ * - 陆地点阵按国家状态整片着色（0.8 透明度），无节点国家保持中性；
  * - 节点按状态着色（success / warning / destructive），直径随台数 4–9px，
  *   外圈 2px 卡片色描边；
- * - 只有悬停：tooltip 给国家名、总 / 在线 / 离线与最多 3 个节点名，没有点击；
+ * - 悬停 tooltip 给国家名、总 / 在线 / 离线与最多 3 个节点名，没有点击；
+ * - 指针拖拽旋转、俯仰 ±35°、拖动暂停自转、松手 1.5s 恢复；
  * - 动画尊重 reduced-motion / 不可见 / 页签隐藏，并在卸载时清理；
  * - 颜色只从 CSS 变量读，不写死、不引入新依赖。
  */
@@ -31,27 +33,27 @@ const pkg = JSON.parse(read("../../package.json"));
 const zh = read("../i18n/zh-CN.ts");
 const en = read("../i18n/en.ts");
 
-test("hero renders one dot globe and keeps all three mini charts", () => {
+test("hero renders one dot globe and keeps all four mini charts", () => {
   assert.equal((hero.match(/<NodeGlobe/g) ?? []).length, 1);
-  assert.equal((hero.match(/<HeroSparkline/g) ?? []).length, 3);
+  assert.equal((hero.match(/<HeroSparkline/g) ?? []).length, 4);
   const kinds = [...hero.matchAll(/<HeroSparkline\s+kind="(\w+)"/g)].map(
     (match) => match[1],
   );
-  assert.deepEqual(kinds, ["latency", "uptime", "rate"]);
+  assert.deepEqual(kinds, ["latency", "uptime", "rate", "traffic"]);
   // KPI 数值字号在 lg 收一档；单位仍是 12px muted。
   assert.match(hero, /lg:text-\[24px\]/);
 });
 
-test("the globe is decorative and hover-only: no clicks, no drill-down", () => {
+test("the globe is decorative and pointer-driven: no clicks, no drill-down", () => {
   assert.match(globe, /aria-hidden="true"/);
-  // 点阵画布本身不接指针事件，命中由外层 disc 统一处理。
+  // 点阵画布本身不接指针事件，拖拽 / 命中由外层 disc 统一处理。
   assert.match(globe, /data-globe-canvas[\s\S]{0,160}pointer-events-none/);
   // 没有点击、链接、按钮角色，也没有 Tab 焦点。
   assert.doesNotMatch(
     globe,
-    /onClick|onPointerDown|addEventListener\("click"|\bhref=|<a\b|role="button"|tabIndex/,
+    /onClick|addEventListener\("click"|\bhref=|<a\b|role="button"|tabIndex/,
   );
-  // 交互只有悬停：pointermove / pointerleave，并在卸载时清理。
+  // 交互是悬停 + 拖拽旋转，并在卸载时清理。
   assert.match(globe, /addEventListener\("pointermove"/);
   assert.match(globe, /addEventListener\("pointerleave"/);
   assert.match(globe, /removeEventListener\("pointermove"/);
@@ -299,4 +301,107 @@ test("no new dependency is introduced for the globe", () => {
     .filter((specifier) => !specifier.startsWith("@/"));
   assert.deepEqual([...new Set(bare)].sort(), ["react"]);
   assert.match(globe, /from "@\/lib\/worldMapPaths\.json"/);
+});
+
+test("pointer drag rotates the globe, clamps pitch and pauses auto-spin", () => {
+  // 角度数学在纯函数里；组件只负责事件、捕获与暂停。
+  assert.match(globe, /globeDragRotation\(/);
+  assert.match(globe, /globeDragPitch\(/);
+  assert.match(globe, /GLOBE_PITCH_LIMIT_DEG/);
+  assert.match(globe, /GLOBE_DRAG_RESUME_MS/);
+  assert.match(globe, /addEventListener\("pointerdown"/);
+  assert.match(globe, /addEventListener\("pointerup"/);
+  assert.match(globe, /addEventListener\("pointercancel"/);
+  assert.match(globe, /setPointerCapture\(event\.pointerId\)/);
+  assert.match(globe, /releasePointerCapture\(event\.pointerId\)/);
+  // 拖动立即暂停自转，松手 1.5s 后才 start()。
+  assert.match(globe, /autoPausedRef\.current = true/);
+  assert.match(globe, /autoPausedRef\.current = false/);
+  assert.match(
+    globe,
+    /resumeTimerRef\.current = window\.setTimeout\(\(\) => \{[\s\S]{0,200}GLOBE_DRAG_RESUME_MS/,
+  );
+  assert.match(globe, /startRef\.current\(\)/);
+  // 每个 pointermove 合并到下一帧，不逐事件重绘。
+  assert.match(globe, /requestAnimationFrame\(\(\) => \{[\s\S]{0,120}draw\(\);/);
+  // 拖拽光标 + 球内 touch-action: none（不拦截页面其它区域的滚动）。
+  assert.match(globe, /cursor-grabbing/);
+  assert.match(globe, /cursor-grab/);
+  assert.match(globe, /touch-none/);
+  // 验收脚本按 data 属性读角度 / 暂停状态 / 上限。
+  for (const attribute of [
+    "data-globe-auto",
+    "data-globe-pitch-limit",
+    "data-globe-resume-ms",
+    "data-globe-dragging",
+  ]) {
+    assert.ok(globe.includes(attribute), `缺少 ${attribute}`);
+  }
+  // 角度 / 俯仰每帧写到 dataset（避免每帧 setState）。
+  assert.match(globe, /root\.dataset\.globeRotation/);
+  assert.match(globe, /root\.dataset\.globePitch/);
+  // 俯仰作用在投影的 tilt 上，而不是只改 canvas 位移。
+  assert.match(globe, /GLOBE_TILT_DEG \+ pitchRef\.current/);
+  // 轻点 / 拖拽都不下钻：没有 click 监听与跳转。
+  assert.doesNotMatch(globe, /addEventListener\("click"/);
+});
+
+test("reduced motion keeps the globe draggable but never auto-rotates", () => {
+  const start = globe.slice(
+    globe.indexOf("const start = () => {"),
+    globe.indexOf("startRef.current = start;"),
+  );
+  assert.ok(start.length > 0, "没有找到 start()");
+  // 自转入口直接排除 reduced-motion；拖拽入口没有这个分支。
+  assert.match(start, /reducedMotion/);
+  // 静止版的初始朝向只在用户没拖过时设置。
+  assert.match(globe, /if \(!hasDraggedRef\.current\) \{/);
+  const pointerDown = globe.slice(
+    globe.indexOf("const onPointerDown ="),
+    globe.indexOf("const onPointerMove ="),
+  );
+  assert.doesNotMatch(pointerDown, /reducedMotion/);
+  assert.match(globe, /data-globe-mode=\{reducedMotion \? "static" : "spin"\}/);
+});
+
+test("each land sample is attributed to a country and tinted by its status", () => {
+  // 构建时：ISO2 → 唯一颜色索引，离屏 canvas 逐国填充，再按点读像素。
+  assert.match(globe, /const COUNTRY_COLOR_TABLE = globeCountryColorTable\(COUNTRY_CODES\)/);
+  assert.match(globe, /function buildCountryAtlas\(/);
+  assert.match(globe, /ctx\.fillStyle = entry\.color/);
+  assert.match(globe, /ctx\.fill\(new Path2D\(shape\.d\), "evenodd"\)/);
+  assert.match(globe, /getImageData\(0, 0, ATLAS_WIDTH, ATLAS_HEIGHT\)/);
+  assert.match(globe, /red\[index\] = data\[index \* 4\]/);
+  assert.match(
+    globe,
+    /globeSamplesCountryIndices\(samples, atlas, ATLAS_SAMPLE_RADIUS\)/,
+  );
+  // 只算一次并缓存。
+  assert.match(globe, /if \(countryColoringCache\) return countryColoringCache/);
+  assert.match(globe, /data-globe-country-ms/);
+  assert.match(globe, /data-globe-country-assigned/);
+  // 状态映射：在线 / 部分 / 离线；有节点的国家透明度 0.8，其余保持中性。
+  assert.match(
+    globe,
+    /node\.status === "online" \? 1 : node\.status === "partial" \? 2 : 3/,
+  );
+  assert.match(globe, /GLOBE_COUNTRY_DOT_ALPHA/);
+  assert.match(globe, /group === 0 \? DOT_MAX_ALPHA : GLOBE_COUNTRY_DOT_ALPHA/);
+  for (const status of ["online", "partial", "offline"]) {
+    assert.match(
+      globe,
+      new RegExp(
+        `runtime\\.colors\\.status\\.${status} \\?\\? runtime\\.colors\\.dot`,
+      ),
+    );
+  }
+  // 点阵按「国家分组 × 深度」分桶填充，颜色仍只来自 token。
+  assert.match(globe, /DOT_GROUP_COUNT \* DOT_ALPHA_BUCKETS/);
+  assert.match(globe, /statusByIndex\[countryIndex\]/);
+  assert.match(globe, /runtime\.colors\.dot/);
+  // 节点圆心保留在顶层的绘制顺序里。
+  assert.ok(
+    globe.indexOf("// 国家节点：") < globe.indexOf("// 汇总节点"),
+    "节点必须画在点阵之上",
+  );
 });

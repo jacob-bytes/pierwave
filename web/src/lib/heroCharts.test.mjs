@@ -9,8 +9,8 @@ import { fileURLToPath } from "node:url";
  *
  * 纯几何 / 数据整理已经有 `sparkline.test.mjs` 与 `heroSeries.test.mjs` 覆盖；
  * 这一层只钉住三件在 DOM 里才能看出来、但没有浏览器测试环境的事：
- * - 三个 KPI 下正好三张图，顺序与 KPI 一致；
- * - 布局在 1440 三列等宽、<md 堆叠；
+ * - 四个 KPI 下正好四张图，顺序与 KPI 一致；
+ * - 布局在 1440 四列等宽、<md 堆叠；
  * - 图本身保持克制（1px、20/24px、无坐标轴 / 网格 / 图例），空态用虚线而不是 0 平线。
  */
 
@@ -20,13 +20,13 @@ function read(relative) {
   return readFileSync(path.join(HERE, relative), "utf8");
 }
 
-test("hero renders exactly three mini charts, in KPI order", () => {
+test("hero renders exactly four mini charts, in KPI order", () => {
   const hero = read("../components/status/Hero.tsx");
-  assert.equal((hero.match(/<HeroSparkline/g) ?? []).length, 3);
+  assert.equal((hero.match(/<HeroSparkline/g) ?? []).length, 4);
   const kinds = [...hero.matchAll(/<HeroSparkline\s+kind="(\w+)"/g)].map(
     (match) => match[1],
   );
-  assert.deepEqual(kinds, ["latency", "uptime", "rate"]);
+  assert.deepEqual(kinds, ["latency", "uptime", "rate", "traffic"]);
 });
 
 test("hero shares the server grid: KPI card spans three columns, globe one", () => {
@@ -81,16 +81,17 @@ test("hero shares the server grid: KPI card spans three columns, globe one", () 
   assert.match(hero, /lg:max-w-\[32rem\]/);
   assert.doesNotMatch(hero, /lg:max-w-\[24rem\]/);
   assert.doesNotMatch(hero, /34rem/);
-  // 三列等分铺满卡片内容宽度：不再封顶 240px，列距 44px（40–48 区间内）。
-  // 1440 下每组约 294px，趋势线随列宽一起变长。
-  assert.match(hero, /md:grid-cols-3/);
+  // 四列等分铺满卡片内容宽度：不再封顶 240px，列距 40px（32–44 区间内）。
+  // 1440 下每组约 210px，趋势线随列宽一起变长。
+  assert.match(hero, /md:grid-cols-4/);
   assert.doesNotMatch(hero, /minmax\(0,240px\)/);
   assert.doesNotMatch(hero, /w-\[240px\]/);
-  assert.match(hero, /md:gap-x-11/);
+  assert.match(hero, /md:gap-x-10/);
+  assert.doesNotMatch(hero, /md:gap-x-11/);
   assert.doesNotMatch(hero, /md:gap-x-12/);
   assert.doesNotMatch(hero, /xl:gap-x-12/);
   assert.doesNotMatch(hero, /md:gap-5/);
-  // 列宽等分后迷你图跟随列宽（`w-full`），宽屏用 mt-auto 贴底保持三张图同一条水平线。
+  // 列宽等分后迷你图跟随列宽（`w-full`），宽屏用 mt-auto 贴底保持四张图同一条水平线。
   assert.match(hero, /md:mt-auto/);
   assert.match(hero, /data-slot="hero-kpi-grid"/);
   assert.match(hero, /data-slot="hero-kpi-column"/);
@@ -107,21 +108,21 @@ test("hero shares the server grid: KPI card spans three columns, globe one", () 
     hero,
     /<div className="mt-5 min-w-0 lg:mt-0">[\s\S]{0,400}data-slot="hero-footer-line"/,
   );
-  // <md：单列堆叠 + 行间分隔线，不再横向三列。
+  // <md：单列堆叠 + 行间分隔线，不再横向四列。
   assert.match(hero, /grid-cols-1/);
   assert.match(hero, /divide-y divide-border/);
   assert.match(hero, /md:divide-y-0/);
 });
 
-test("KPI tracks split the card content evenly with a 44px gutter", () => {
+test("KPI tracks split the card content evenly with a 40px gutter", () => {
   const hero = read("../components/status/Hero.tsx");
-  // Tailwind 的 grid-cols-3 就是 repeat(3, minmax(0, 1fr))：等分且可收缩。
-  assert.match(hero, /md:grid-cols-3/);
+  // Tailwind 的 grid-cols-4 就是 repeat(4, minmax(0, 1fr))：等分且可收缩。
+  assert.match(hero, /md:grid-cols-4/);
   const gap = Number(hero.match(/md:gap-x-(\d+)/)?.[1]);
-  assert.ok(Number.isFinite(gap), "三列之间必须有列距");
+  assert.ok(Number.isFinite(gap), "四列之间必须有列距");
   assert.ok(
-    gap * 4 >= 40 && gap * 4 <= 48,
-    `列距应在 40–48px，实测 ${gap * 4}px`,
+    gap * 4 >= 32 && gap * 4 <= 44,
+    `列距应在 32–44px，实测 ${gap * 4}px`,
   );
   // 不再给统计区设宽度上限：网格铺满卡片内容宽度，趋势线跟着列宽变长。
   const section = hero.slice(
@@ -226,13 +227,13 @@ test("no data renders a dashed baseline instead of a zero line", () => {
   assert.match(spark, /publicStatus\.hero\.chartEmpty/);
 });
 
-test("uptime uses a fixed 0–100% axis, rate stays zero-based", () => {
+test("uptime uses a fixed 0–100% axis, rate and traffic stay zero-based", () => {
   const spark = read("../components/status/HeroSparkline.tsx");
   assert.match(spark, /domain: \[0, 1\] as const/);
-  assert.match(spark, /zeroBased: kind === "rate"/);
+  assert.match(spark, /zeroBased: kind === "rate" \|\| kind === "traffic"/);
 });
 
-test("both locales carry the three chart labels and the empty label", () => {
+test("both locales carry the four chart labels and the empty label", () => {
   const locales = {
     zh: read("../i18n/zh-CN.ts"),
     en: read("../i18n/en.ts"),
@@ -243,6 +244,10 @@ test("both locales carry the three chart labels and the empty label", () => {
       "rateChart",
       "latencyChart",
       "uptimeChart",
+      "trafficChart",
+      "trafficChartValue",
+      "traffic",
+      "trafficTotal",
     ]) {
       assert.match(
         source,
@@ -253,27 +258,35 @@ test("both locales carry the three chart labels and the empty label", () => {
   }
 });
 
-test("region chips are read-only, capped at 8 and use the 8% status tints", () => {
+test("continent chips are read-only, capped at 6 and use the 8% status tints", () => {
   const hero = read("../components/status/Hero.tsx");
   const regions = read("./statusRegions.ts");
-  // 数据层：默认 8 个 / 降序 / +N。
-  assert.match(regions, /REGION_CHIP_LIMIT = 8/);
+  // 数据层：默认 6 枚 / 节点数降序 / +N / 每个大洲最多 8 行国家明细。
+  assert.match(regions, /CONTINENT_CHIP_LIMIT = 6/);
+  assert.match(regions, /REGION_DETAIL_LIMIT = 8/);
   assert.match(regions, /b\.total - a\.total/);
   assert.match(regions, /hidden\.length/);
-  // 视图层：状态色 8% 底色 + 未分组中性色。
+  assert.match(regions, /continentOrder\(a\.continent\)/);
+  // 视图层：状态色 8% 底色；未分组只出现在悬停明细里，不再单独一枚 chip。
   for (const tone of ["success", "warning", "destructive"]) {
     assert.match(hero, new RegExp(`bg-${tone}/\\[0\\.08\\]`));
   }
-  assert.match(hero, /ungrouped: "border-border bg-muted\/60 text-muted-foreground"/);
-  // 只读：chip 不是按钮 / 链接，也没有点击处理与 Tab 焦点。
+  assert.match(hero, /continentChips/);
+  assert.match(hero, /continentNameKey\(group\.continent\)/);
+  assert.match(hero, /data-region-continent=\{group\.continent\}/);
+  // 只读：chip 不是按钮 / 链接，也没有点击处理；Tab 焦点只用于展开国家明细。
   const chip = hero.slice(
     hero.indexOf("function RegionChip("),
     hero.indexOf("function RegionDistribution("),
   );
   assert.match(chip, /role="listitem"/);
-  assert.doesNotMatch(chip, /onClick|href=|<button|role="button"|tabIndex/);
-  assert.match(chip, /title=\{name\}/);
-  // 超过 8 个：`+N` 的 N 是剩余地区数，不是剩余节点数。
+  assert.doesNotMatch(chip, /onClick|href=|<button|role="button"/);
+  assert.match(chip, /tabIndex=\{0\}/);
+  assert.match(chip, /aria-label=\{ariaLabel\}/);
+  assert.match(chip, /data-region-detail/);
+  assert.match(chip, /data-region-detail-row/);
+  assert.match(chip, /regionCountryDetails\(group\)/);
+  // 超过 6 枚：`+N` 的 N 是剩余大洲数，不是剩余节点数。
   assert.match(hero, /chips\.overflow > 0/);
   assert.match(hero, /t\("publicStatus\.hero\.regionOverflow"/);
   assert.match(hero, /data-region-overflow=\{chips\.overflow\}/);
@@ -291,6 +304,7 @@ test("both locales carry the region-chip keys", () => {
       "regionChipAria",
       "regionOverflow",
       "regionOverflowTitle",
+      "regionDetailMore",
     ]) {
       assert.match(
         source,
@@ -305,6 +319,22 @@ test("both locales carry the region-chip keys", () => {
   assert.match(locales.zh, /regionOverflow: "\+\{count\}"/);
   assert.match(locales.en, /regionDistribution: "Regions"/);
   assert.match(locales.en, /regionUngrouped: "Ungrouped"/);
+  assert.match(locales.zh, /regionOverflowTitle: "另有 \{count\} 个大洲/);
+  assert.match(locales.zh, /regionDetailMore: "\+\{count\}"/);
+  for (const locale of [locales.zh, locales.en]) {
+    for (const continent of [
+      "as",
+      "eu",
+      "na",
+      "sa",
+      "af",
+      "oc",
+      "an",
+      "other",
+    ]) {
+      assert.match(locale, new RegExp(`\\b${continent}: "`));
+    }
+  }
 });
 
 test("hero tolerates an old backend without series", () => {
@@ -315,16 +345,16 @@ test("hero tolerates an old backend without series", () => {
   assert.match(page, /series=\{data\.series \?\? null\}/);
 });
 
-test("all three KPI numbers share the 19/26/24px scale and 12px units", () => {
+test("all four KPI numbers share the 19/26/24px scale and 12px units", () => {
   const hero = read("../components/status/Hero.tsx");
-  // 速率不再是最小的 16px 数值；三个数字都走 19px（<640）/ 26px（md）/ 24px（≥lg）。
+  // 速率不再是最小的 16px 数值；四个数字都走 19px（<640）/ 26px（md）/ 24px（≥lg）。
   // ≥lg 收一档是为了让「11.7 MB/s ↑ 3.35 MB/s」在左栏不换行。
   assert.doesNotMatch(hero, /text-base leading-none font-semibold/);
   assert.ok(
     (hero.match(
       /text-\[19px\] leading-none font-semibold[^"]*sm:text-\[26px\] lg:text-\[24px\]/g,
-    ) ?? []).length >= 3,
-    "延迟 / 可用率 / 速率都要用同一档数值字号",
+    ) ?? []).length >= 4,
+    "延迟 / 可用率 / 速率 / 流量都要用同一档数值字号",
   );
   // 速率值整体不换行；放不下时让两个方向换行，而不是缩字号。
   assert.match(
@@ -340,6 +370,25 @@ test("all three KPI numbers share the 19/26/24px scale and 12px units", () => {
     hero,
     /text-xs font-normal text-muted-foreground[\s\S]{0,80}>\s*ms\s*</,
   );
+});
+
+test("the fourth KPI shows today's traffic and a cumulative subline", () => {
+  const hero = read("../components/status/Hero.tsx");
+  // 标题「流量」，大数字取 summary.traffic_today，副行取 summary.traffic_month。
+  assert.match(hero, /label=\{t\("publicStatus\.hero\.traffic"\)\}/);
+  assert.match(hero, /data-kpi="traffic"/);
+  assert.match(hero, /data-traffic-today=/);
+  assert.match(hero, /data-traffic-total=/);
+  assert.match(hero, /summary\.traffic_today/);
+  assert.match(hero, /summary\.traffic_month/);
+  assert.match(hero, /heroTrafficSeries\(series\)/);
+  assert.match(hero, /<HeroSparkline kind="traffic" data=\{trafficChart\} \/>/);
+  assert.match(hero, /formatByteValue\(totalTraffic\)/);
+  // 旧脚注的今日 / 累计流量已删除，脚注只留最忙节点。
+  assert.doesNotMatch(hero, /summary\.monthTraffic/);
+  assert.doesNotMatch(hero, /publicStatus\.summary\.today/);
+  assert.doesNotMatch(hero, /formatBytes\(summary\.traffic_/);
+  assert.match(hero, /最忙节点/);
 });
 
 test("uptime number and chart share one sample source", () => {

@@ -1,0 +1,1108 @@
+{
+  "generatedAt": "2026-11-28T17:14:54.409Z",
+  "fixture": {
+    "servers": 13,
+    "countries": 7,
+    "summary": "JP",
+    "facingLongitude": 136.87,
+    "statusCounts": {
+      "online": 5,
+      "partial": 1,
+      "offline": 1
+    },
+    "plan": [
+      {
+        "country": "CN",
+        "total": 3,
+        "offline": 0
+      },
+      {
+        "country": "JP",
+        "total": 4,
+        "offline": 1
+      },
+      {
+        "country": "AU",
+        "total": 1,
+        "offline": 1
+      },
+      {
+        "country": "SG",
+        "total": 1,
+        "offline": 0
+      },
+      {
+        "country": "US",
+        "total": 2,
+        "offline": 0
+      },
+      {
+        "country": "DE",
+        "total": 1,
+        "offline": 0
+      },
+      {
+        "country": "GB",
+        "total": 1,
+        "offline": 0
+      }
+    ],
+    "attributionProbes": [
+      {
+        "label": "上海 / Shanghai",
+        "lon": 121.47,
+        "lat": 31.23,
+        "country": "CN"
+      },
+      {
+        "label": "巴黎 / Paris",
+        "lon": 2.35,
+        "lat": 48.86,
+        "country": "FR"
+      },
+      {
+        "label": "悉尼 / Sydney",
+        "lon": 151.21,
+        "lat": -33.87,
+        "country": "AU"
+      },
+      {
+        "label": "莫斯科 / Moscow",
+        "lon": 37.62,
+        "lat": 55.75,
+        "country": "RU"
+      }
+    ],
+    "regionSamples": [
+      {
+        "country": "CN",
+        "group": "online",
+        "lon": 109.5,
+        "lat": 34.5
+      },
+      {
+        "country": "JP",
+        "group": "partial",
+        "lon": 142.5,
+        "lat": 43.5
+      },
+      {
+        "country": "AU",
+        "group": "offline",
+        "lon": 121.5,
+        "lat": -25.5
+      },
+      {
+        "country": "RU",
+        "group": "neutral",
+        "lon": 90,
+        "lat": 60
+      }
+    ]
+  },
+  "shots": [
+    {
+      "name": "globe-regions",
+      "file": "globe-regions.png"
+    },
+    {
+      "name": "globe-regions-canvas",
+      "file": "globe-regions-canvas.png"
+    },
+    {
+      "name": "country-cn-online",
+      "file": "country-cn-online.png"
+    },
+    {
+      "name": "country-jp-partial",
+      "file": "country-jp-partial.png"
+    },
+    {
+      "name": "country-au-offline",
+      "file": "country-au-offline.png"
+    },
+    {
+      "name": "country-neutral-ru",
+      "file": "country-neutral-ru.png"
+    },
+    {
+      "name": "drag-before",
+      "file": "drag-before.png"
+    },
+    {
+      "name": "drag-after-horizontal",
+      "file": "drag-after-horizontal.png"
+    },
+    {
+      "name": "drag-after-pitch-down",
+      "file": "drag-after-pitch-down.png"
+    },
+    {
+      "name": "drag-after-pitch-up",
+      "file": "drag-after-pitch-up.png"
+    },
+    {
+      "name": "reduced-motion-before-drag",
+      "file": "reduced-motion-before-drag.png"
+    },
+    {
+      "name": "reduced-motion-after-drag",
+      "file": "reduced-motion-after-drag.png"
+    }
+  ],
+  "checks": [
+    {
+      "name": "fixture: CN 取样点在 1.5° 网格上",
+      "ok": true,
+      "detail": "{\"country\":\"CN\",\"group\":\"online\",\"lon\":109.5,\"lat\":34.5}"
+    },
+    {
+      "name": "fixture: JP 取样点在 1.5° 网格上",
+      "ok": true,
+      "detail": "{\"country\":\"JP\",\"group\":\"partial\",\"lon\":142.5,\"lat\":43.5}"
+    },
+    {
+      "name": "fixture: AU 取样点在 1.5° 网格上",
+      "ok": true,
+      "detail": "{\"country\":\"AU\",\"group\":\"offline\",\"lon\":121.5,\"lat\":-25.5}"
+    },
+    {
+      "name": "fixture: RU 取样点在 1.5° 网格上",
+      "ok": true,
+      "detail": "{\"country\":\"RU\",\"group\":\"neutral\",\"lon\":90,\"lat\":60}"
+    },
+    {
+      "name": "1440/dark-regions: 陆地点阵 ≥6000 且全部标注国家",
+      "ok": true,
+      "detail": "{\"samples\":6847,\"assigned\":6847,\"countries\":234}"
+    },
+    {
+      "name": "1440/dark-regions: 归属计算耗时 18.8ms 在预算内（≤250ms，只算一次）",
+      "ok": true,
+      "detail": "18.8"
+    },
+    {
+      "name": "1440/dark-regions: 国家整片点阵透明度 0.8",
+      "ok": true,
+      "detail": "0.8"
+    },
+    {
+      "name": "1440/dark-regions: 三档节点状态计数（1 绿 / 1 黄 / 1 红）",
+      "ok": true,
+      "detail": "{\"online\":5,\"partial\":1,\"offline\":1}"
+    },
+    {
+      "name": "1440/dark-regions: reduced-motion 静止面向日本（137°）",
+      "ok": true,
+      "detail": "{\"mode\":\"static\",\"auto\":\"static\",\"facing\":\"137\"}"
+    },
+    {
+      "name": "1440/dark-regions: 图集可用（234 国，每个国家一种颜色）",
+      "ok": true,
+      "detail": "234"
+    },
+    {
+      "name": "1440/dark-regions: 点阵归属 上海 / Shanghai → CN",
+      "ok": true,
+      "detail": "found CN"
+    },
+    {
+      "name": "1440/dark-regions: 点阵归属 巴黎 / Paris → FR",
+      "ok": true,
+      "detail": "found FR"
+    },
+    {
+      "name": "1440/dark-regions: 点阵归属 悉尼 / Sydney → AU",
+      "ok": true,
+      "detail": "found AU"
+    },
+    {
+      "name": "1440/dark-regions: 点阵归属 莫斯科 / Moscow → RU",
+      "ok": true,
+      "detail": "found RU"
+    },
+    {
+      "name": "1440/dark-regions: 四个取样点都在正面",
+      "ok": true,
+      "detail": "[true,true,true,true]"
+    },
+    {
+      "name": "1440/dark-regions: 三档色 = success / warning / destructive",
+      "ok": true,
+      "detail": "{\"online\":[70,196,115,255],\"partial\":[250,183,42,255],\"offline\":[230,67,67,255],\"neutral\":[242,242,244,115],\"success\":[70,196,115,255],\"warning\":[250,183,42,255],\"destructive\":[230,67,67,255]}"
+    },
+    {
+      "name": "1440/dark-regions: 三档颜色互不相同",
+      "ok": true,
+      "detail": "[[70,196,115,255],[250,183,42,255],[230,67,67,255]]"
+    },
+    {
+      "name": "1440/dark-regions: CN（online）陆地点颜色正确",
+      "ok": true,
+      "detail": "{\"pixel\":[70,195,115,204],\"expected\":[70,196,115,255],\"x\":1171,\"y\":179}"
+    },
+    {
+      "name": "1440/dark-regions: CN（online）陆地点 alpha ≈ 196",
+      "ok": true,
+      "detail": "{\"alpha\":204,\"expected\":196}"
+    },
+    {
+      "name": "1440/dark-regions: JP（partial）陆地点颜色正确",
+      "ok": true,
+      "detail": "{\"pixel\":[250,182,41,204],\"expected\":[250,183,42,255],\"x\":1244,\"y\":159}"
+    },
+    {
+      "name": "1440/dark-regions: JP（partial）陆地点 alpha ≈ 197",
+      "ok": true,
+      "detail": "{\"alpha\":204,\"expected\":197}"
+    },
+    {
+      "name": "1440/dark-regions: AU（offline）陆地点颜色正确",
+      "ok": true,
+      "detail": "{\"pixel\":[230,66,67,204],\"expected\":[230,67,67,255],\"x\":1194,\"y\":342}"
+    },
+    {
+      "name": "1440/dark-regions: AU（offline）陆地点 alpha ≈ 192",
+      "ok": true,
+      "detail": "{\"alpha\":204,\"expected\":192}"
+    },
+    {
+      "name": "1440/dark-regions: RU（neutral）陆地点颜色正确",
+      "ok": true,
+      "detail": "{\"pixel\":[243,243,245,103],\"expected\":[242,242,244,115],\"x\":1174,\"y\":118}"
+    },
+    {
+      "name": "1440/dark-regions: RU（neutral）陆地点 alpha ≈ 99",
+      "ok": true,
+      "detail": "{\"alpha\":103,\"expected\":99}"
+    },
+    {
+      "name": "1440/dark-regions: 中国 3/3 全绿的区域比中性俄罗斯更亮",
+      "ok": true,
+      "detail": "{\"cn\":204,\"ru\":103}"
+    },
+    {
+      "name": "1440/dark-regions: 海面点阵为空（海洋不着色）",
+      "ok": true,
+      "detail": "[0,0,0,0]"
+    },
+    {
+      "name": "1440/dark-regions: CN 悬停命中且状态 = online",
+      "ok": true,
+      "detail": "{\"country\":\"CN\",\"status\":\"online\",\"name\":\"中国\",\"counts\":\"总节点 3在线 3离线 0\",\"statusLine\":\"全部在线\",\"tone\":\"online\",\"names\":\"北京-01 · 广州-01 · 上海-01\"}"
+    },
+    {
+      "name": "1440/dark-regions: CN tooltip 状态行 = 全部在线",
+      "ok": true,
+      "detail": "\"全部在线\""
+    },
+    {
+      "name": "1440/dark-regions: CN tooltip 台数 = 3/3/0",
+      "ok": true,
+      "detail": "\"总节点 3在线 3离线 0\""
+    },
+    {
+      "name": "1440/dark-regions: CN tooltip 国家名已本地化",
+      "ok": true,
+      "detail": "\"中国\""
+    },
+    {
+      "name": "1440/dark-regions: CN 的计数与计划一致",
+      "ok": true,
+      "detail": "{\"total\":3,\"online\":3,\"offline\":0}"
+    },
+    {
+      "name": "1440/dark-regions: JP 悬停命中且状态 = partial",
+      "ok": true,
+      "detail": "{\"country\":\"JP\",\"status\":\"partial\",\"name\":\"日本\",\"counts\":\"总节点 4在线 3离线 1\",\"statusLine\":\"部分离线\",\"tone\":\"partial\",\"names\":\"东京-01 · 大阪-01 · 东京-02\"}"
+    },
+    {
+      "name": "1440/dark-regions: JP tooltip 状态行 = 部分离线",
+      "ok": true,
+      "detail": "\"部分离线\""
+    },
+    {
+      "name": "1440/dark-regions: JP tooltip 台数 = 4/3/1",
+      "ok": true,
+      "detail": "\"总节点 4在线 3离线 1\""
+    },
+    {
+      "name": "1440/dark-regions: JP tooltip 国家名已本地化",
+      "ok": true,
+      "detail": "\"日本\""
+    },
+    {
+      "name": "1440/dark-regions: JP 的计数与计划一致",
+      "ok": true,
+      "detail": "{\"total\":4,\"online\":3,\"offline\":1}"
+    },
+    {
+      "name": "1440/dark-regions: AU 悬停命中且状态 = offline",
+      "ok": true,
+      "detail": "{\"country\":\"AU\",\"status\":\"offline\",\"name\":\"澳大利亚\",\"counts\":\"总节点 1在线 0离线 1\",\"statusLine\":\"全部离线\",\"tone\":\"offline\",\"names\":\"悉尼-01\"}"
+    },
+    {
+      "name": "1440/dark-regions: AU tooltip 状态行 = 全部离线",
+      "ok": true,
+      "detail": "\"全部离线\""
+    },
+    {
+      "name": "1440/dark-regions: AU tooltip 台数 = 1/0/1",
+      "ok": true,
+      "detail": "\"总节点 1在线 0离线 1\""
+    },
+    {
+      "name": "1440/dark-regions: AU tooltip 国家名已本地化",
+      "ok": true,
+      "detail": "\"澳大利亚\""
+    },
+    {
+      "name": "1440/dark-regions: AU 的计数与计划一致",
+      "ok": true,
+      "detail": "{\"total\":1,\"online\":0,\"offline\":1}"
+    },
+    {
+      "name": "1440/dark-regions: 无 console 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "1440/dark-drag: 默认自动旋转",
+      "ok": true,
+      "detail": "{\"mode\":\"spin\",\"auto\":\"spinning\"}"
+    },
+    {
+      "name": "1440/dark-drag: 球内 touch-action: none",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "1440/dark-drag: 静止光标是 grab",
+      "ok": true,
+      "detail": "grab"
+    },
+    {
+      "name": "1440/dark-drag: 自动旋转确实在转（4° → 9°）",
+      "ok": true,
+      "detail": "4 -> 9"
+    },
+    {
+      "name": "1440/dark-drag: 拖拽中 data-globe-auto = paused",
+      "ok": true,
+      "detail": "{\"auto\":\"paused\",\"dragging\":\"true\"}"
+    },
+    {
+      "name": "1440/dark-drag: 拖拽中光标 grabbing",
+      "ok": true,
+      "detail": "grabbing"
+    },
+    {
+      "name": "1440/dark-drag: 按住不动 0.5s，自转保持暂停（10° = 10°）",
+      "ok": true,
+      "detail": "10 -> 10"
+    },
+    {
+      "name": "1440/dark-drag: 水平拖 150px → 旋转 -83°（期望 -82.5°）",
+      "ok": true,
+      "detail": "{\"delta\":-83,\"expected\":-82.5}"
+    },
+    {
+      "name": "1440/dark-drag: 拖拽前后视角截图不同",
+      "ok": true,
+      "detail": "drag-before.png vs drag-after-horizontal.png"
+    },
+    {
+      "name": "1440/dark-drag: 向下拖 300px → 俯仰钳制在 +35°",
+      "ok": true,
+      "detail": "35"
+    },
+    {
+      "name": "1440/dark-drag: 向上拖 600px → 俯仰钳制在 -35°",
+      "ok": true,
+      "detail": "-35"
+    },
+    {
+      "name": "1440/dark-drag: 松手 0.25s 后仍暂停",
+      "ok": true,
+      "detail": "{\"auto\":\"paused\",\"dragging\":\"false\"}"
+    },
+    {
+      "name": "1440/dark-drag: 恢复等待 = 1500ms",
+      "ok": true,
+      "detail": "1500"
+    },
+    {
+      "name": "1440/dark-drag: 松手 1.15s 后仍暂停（未提前恢复）",
+      "ok": true,
+      "detail": "paused"
+    },
+    {
+      "name": "1440/dark-drag: 松手 1.95s 后恢复自动旋转",
+      "ok": true,
+      "detail": "spinning"
+    },
+    {
+      "name": "1440/dark-drag: 恢复后角度继续变化（291° → 298°）",
+      "ok": true,
+      "detail": "291 -> 298"
+    },
+    {
+      "name": "1440/dark-drag: 在球上滚轮仍能滚动页面（scrollY 500）",
+      "ok": true,
+      "detail": "500"
+    },
+    {
+      "name": "1440/dark-drag: 没有横向溢出",
+      "ok": true,
+      "detail": "1440"
+    },
+    {
+      "name": "1440/dark-drag: 无 console 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "1440/reduced-motion-drag: reduced-motion 不自动旋转",
+      "ok": true,
+      "detail": "{\"mode\":\"static\",\"auto\":\"static\"}"
+    },
+    {
+      "name": "1440/reduced-motion-drag: 仍可拖拽，水平 100px → -55°（期望 -55°）",
+      "ok": true,
+      "detail": "{\"delta\":-55,\"expected\":-55}"
+    },
+    {
+      "name": "1440/reduced-motion-drag: 拖拽仍触发俯仰（40px → 14°，±35° 内）",
+      "ok": true,
+      "detail": "14"
+    },
+    {
+      "name": "1440/reduced-motion-drag: 松手后仍不自动旋转",
+      "ok": true,
+      "detail": "static"
+    },
+    {
+      "name": "1440/reduced-motion-drag: 拖拽前后视角不同",
+      "ok": true,
+      "detail": "reduced-motion-before-drag.png vs reduced-motion-after-drag.png"
+    },
+    {
+      "name": "1440/reduced-motion-drag: 1.8s 后角度不变（82° = 82°）",
+      "ok": true,
+      "detail": "82 -> 82"
+    },
+    {
+      "name": "1440/reduced-motion-drag: 松手 1.8s 后两次画布完全相同",
+      "ok": true,
+      "detail": "bytes 64125 / 64125"
+    },
+    {
+      "name": "1440/reduced-motion-drag: 无 console 错误",
+      "ok": true,
+      "detail": "none"
+    }
+  ],
+  "metrics": {
+    "1440/dark-regions-attribution": [
+      {
+        "label": "上海 / Shanghai",
+        "lon": 121.47,
+        "lat": 31.23,
+        "country": "CN",
+        "found": "CN"
+      },
+      {
+        "label": "巴黎 / Paris",
+        "lon": 2.35,
+        "lat": 48.86,
+        "country": "FR",
+        "found": "FR"
+      },
+      {
+        "label": "悉尼 / Sydney",
+        "lon": 151.21,
+        "lat": -33.87,
+        "country": "AU",
+        "found": "AU"
+      },
+      {
+        "label": "莫斯科 / Moscow",
+        "lon": 37.62,
+        "lat": 55.75,
+        "country": "RU",
+        "found": "RU"
+      }
+    ],
+    "dark-land-dots": {
+      "palette": {
+        "online": [
+          70,
+          196,
+          115,
+          255
+        ],
+        "partial": [
+          250,
+          183,
+          42,
+          255
+        ],
+        "offline": [
+          230,
+          67,
+          67,
+          255
+        ],
+        "neutral": [
+          242,
+          242,
+          244,
+          115
+        ],
+        "success": [
+          70,
+          196,
+          115,
+          255
+        ],
+        "warning": [
+          250,
+          183,
+          42,
+          255
+        ],
+        "destructive": [
+          230,
+          67,
+          67,
+          255
+        ]
+      },
+      "samples": [
+        {
+          "country": "CN",
+          "group": "online",
+          "z": 0.8327970382074167,
+          "x": 1171.3526617942439,
+          "y": 178.86893450241075,
+          "pixel": [
+            70,
+            195,
+            115,
+            204
+          ]
+        },
+        {
+          "country": "JP",
+          "group": "partial",
+          "z": 0.8493736602844638,
+          "x": 1244.2628964966661,
+          "y": 159.24275318247345,
+          "pixel": [
+            250,
+            182,
+            41,
+            204
+          ]
+        },
+        {
+          "country": "AU",
+          "group": "offline",
+          "z": 0.7612440629161111,
+          "x": 1193.9247210427902,
+          "y": 341.51369540876914,
+          "pixel": [
+            230,
+            66,
+            67,
+            204
+          ]
+        },
+        {
+          "country": "RU",
+          "group": "neutral",
+          "z": 0.513604335791717,
+          "x": 1173.7603501688473,
+          "y": 118.2551213226418,
+          "pixel": [
+            243,
+            243,
+            245,
+            103
+          ]
+        }
+      ],
+      "oceanPixel": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "1440/dark-regions-tooltip-CN": {
+      "country": "CN",
+      "status": "online",
+      "name": "中国",
+      "counts": "总节点 3在线 3离线 0",
+      "statusLine": "全部在线",
+      "tone": "online",
+      "names": "北京-01 · 广州-01 · 上海-01"
+    },
+    "1440/dark-regions-tooltip-JP": {
+      "country": "JP",
+      "status": "partial",
+      "name": "日本",
+      "counts": "总节点 4在线 3离线 1",
+      "statusLine": "部分离线",
+      "tone": "partial",
+      "names": "东京-01 · 大阪-01 · 东京-02"
+    },
+    "1440/dark-regions-tooltip-AU": {
+      "country": "AU",
+      "status": "offline",
+      "name": "澳大利亚",
+      "counts": "总节点 1在线 0离线 1",
+      "statusLine": "全部离线",
+      "tone": "offline",
+      "names": "悉尼-01"
+    },
+    "1440/dark-drag": {
+      "initial": {
+        "samples": 6847,
+        "countries": 234,
+        "assigned": 6847,
+        "countryMs": 10.9,
+        "countryAlpha": 0.8,
+        "rotation": 4,
+        "pitch": 0,
+        "pitchLimit": 35,
+        "resumeMs": 1500,
+        "auto": "spinning",
+        "mode": "spin",
+        "dragging": "false",
+        "facing": null,
+        "nodes": 7,
+        "statusOnline": 5,
+        "statusPartial": 1,
+        "statusOffline": 1,
+        "cursor": "grab",
+        "touchAction": "none",
+        "disc": {
+          "left": 1070,
+          "top": 81,
+          "width": 326,
+          "height": 326
+        },
+        "canvas": {
+          "width": 326,
+          "height": 326
+        }
+      },
+      "held": {
+        "samples": 6847,
+        "countries": 234,
+        "assigned": 6847,
+        "countryMs": 10.9,
+        "countryAlpha": 0.8,
+        "rotation": 10,
+        "pitch": 0,
+        "pitchLimit": 35,
+        "resumeMs": 1500,
+        "auto": "paused",
+        "mode": "spin",
+        "dragging": "true",
+        "facing": null,
+        "nodes": 7,
+        "statusOnline": 5,
+        "statusPartial": 1,
+        "statusOffline": 1,
+        "cursor": "grabbing",
+        "touchAction": "none",
+        "disc": {
+          "left": 1070,
+          "top": 81,
+          "width": 326,
+          "height": 326
+        },
+        "canvas": {
+          "width": 326,
+          "height": 326
+        }
+      },
+      "afterHorizontal": {
+        "samples": 6847,
+        "countries": 234,
+        "assigned": 6847,
+        "countryMs": 10.9,
+        "countryAlpha": 0.8,
+        "rotation": 287,
+        "pitch": 0,
+        "pitchLimit": 35,
+        "resumeMs": 1500,
+        "auto": "paused",
+        "mode": "spin",
+        "dragging": "true",
+        "facing": null,
+        "nodes": 7,
+        "statusOnline": 5,
+        "statusPartial": 1,
+        "statusOffline": 1,
+        "cursor": "grabbing",
+        "touchAction": "none",
+        "disc": {
+          "left": 1070,
+          "top": 81,
+          "width": 326,
+          "height": 326
+        },
+        "canvas": {
+          "width": 326,
+          "height": 326
+        },
+        "delta": -83
+      },
+      "pitchDown": {
+        "samples": 6847,
+        "countries": 234,
+        "assigned": 6847,
+        "countryMs": 10.9,
+        "countryAlpha": 0.8,
+        "rotation": 287,
+        "pitch": 35,
+        "pitchLimit": 35,
+        "resumeMs": 1500,
+        "auto": "paused",
+        "mode": "spin",
+        "dragging": "true",
+        "facing": null,
+        "nodes": 7,
+        "statusOnline": 5,
+        "statusPartial": 1,
+        "statusOffline": 1,
+        "cursor": "grabbing",
+        "touchAction": "none",
+        "disc": {
+          "left": 1070,
+          "top": 81,
+          "width": 326,
+          "height": 326
+        },
+        "canvas": {
+          "width": 326,
+          "height": 326
+        }
+      },
+      "pitchUp": {
+        "samples": 6847,
+        "countries": 234,
+        "assigned": 6847,
+        "countryMs": 10.9,
+        "countryAlpha": 0.8,
+        "rotation": 287,
+        "pitch": -35,
+        "pitchLimit": 35,
+        "resumeMs": 1500,
+        "auto": "paused",
+        "mode": "spin",
+        "dragging": "true",
+        "facing": null,
+        "nodes": 7,
+        "statusOnline": 5,
+        "statusPartial": 1,
+        "statusOffline": 1,
+        "cursor": "grabbing",
+        "touchAction": "none",
+        "disc": {
+          "left": 1070,
+          "top": 81,
+          "width": 326,
+          "height": 326
+        },
+        "canvas": {
+          "width": 326,
+          "height": 326
+        }
+      },
+      "released": {
+        "samples": 6847,
+        "countries": 234,
+        "assigned": 6847,
+        "countryMs": 10.9,
+        "countryAlpha": 0.8,
+        "rotation": 287,
+        "pitch": -35,
+        "pitchLimit": 35,
+        "resumeMs": 1500,
+        "auto": "paused",
+        "mode": "spin",
+        "dragging": "false",
+        "facing": null,
+        "nodes": 7,
+        "statusOnline": 5,
+        "statusPartial": 1,
+        "statusOffline": 1,
+        "cursor": "grab",
+        "touchAction": "none",
+        "disc": {
+          "left": 1070,
+          "top": 81,
+          "width": 326,
+          "height": 326
+        },
+        "canvas": {
+          "width": 326,
+          "height": 326
+        }
+      },
+      "resumed": {
+        "samples": 6847,
+        "countries": 234,
+        "assigned": 6847,
+        "countryMs": 10.9,
+        "countryAlpha": 0.8,
+        "rotation": 291,
+        "pitch": -35,
+        "pitchLimit": 35,
+        "resumeMs": 1500,
+        "auto": "spinning",
+        "mode": "spin",
+        "dragging": "false",
+        "facing": null,
+        "nodes": 7,
+        "statusOnline": 5,
+        "statusPartial": 1,
+        "statusOffline": 1,
+        "cursor": "grab",
+        "touchAction": "none",
+        "disc": {
+          "left": 1070,
+          "top": 81,
+          "width": 326,
+          "height": 326
+        },
+        "canvas": {
+          "width": 326,
+          "height": 326
+        }
+      },
+      "final": {
+        "samples": 6847,
+        "countries": 234,
+        "assigned": 6847,
+        "countryMs": 10.9,
+        "countryAlpha": 0.8,
+        "rotation": 299,
+        "pitch": -35,
+        "pitchLimit": 35,
+        "resumeMs": 1500,
+        "auto": "spinning",
+        "mode": "spin",
+        "dragging": "false",
+        "facing": null,
+        "nodes": 7,
+        "statusOnline": 5,
+        "statusPartial": 1,
+        "statusOffline": 1,
+        "cursor": "grab",
+        "touchAction": "none",
+        "disc": {
+          "left": 1070,
+          "top": -419,
+          "width": 326,
+          "height": 326
+        },
+        "canvas": {
+          "width": 326,
+          "height": 326
+        }
+      }
+    },
+    "1440/reduced-motion-drag": {
+      "before": {
+        "samples": 6847,
+        "countries": 234,
+        "assigned": 6847,
+        "countryMs": 7.9,
+        "countryAlpha": 0.8,
+        "rotation": 137,
+        "pitch": 0,
+        "pitchLimit": 35,
+        "resumeMs": 1500,
+        "auto": "static",
+        "mode": "static",
+        "dragging": "false",
+        "facing": "137",
+        "nodes": 7,
+        "statusOnline": 5,
+        "statusPartial": 1,
+        "statusOffline": 1,
+        "cursor": "grab",
+        "touchAction": "none",
+        "disc": {
+          "left": 1070,
+          "top": 81,
+          "width": 326,
+          "height": 326
+        },
+        "canvas": {
+          "width": 326,
+          "height": 326
+        }
+      },
+      "dragged": {
+        "samples": 6847,
+        "countries": 234,
+        "assigned": 6847,
+        "countryMs": 7.9,
+        "countryAlpha": 0.8,
+        "rotation": 82,
+        "pitch": 14,
+        "pitchLimit": 35,
+        "resumeMs": 1500,
+        "auto": "static",
+        "mode": "static",
+        "dragging": "true",
+        "facing": "137",
+        "nodes": 7,
+        "statusOnline": 5,
+        "statusPartial": 1,
+        "statusOffline": 1,
+        "cursor": "grabbing",
+        "touchAction": "none",
+        "disc": {
+          "left": 1070,
+          "top": 81,
+          "width": 326,
+          "height": 326
+        },
+        "canvas": {
+          "width": 326,
+          "height": 326
+        }
+      },
+      "released": {
+        "samples": 6847,
+        "countries": 234,
+        "assigned": 6847,
+        "countryMs": 7.9,
+        "countryAlpha": 0.8,
+        "rotation": 82,
+        "pitch": 14,
+        "pitchLimit": 35,
+        "resumeMs": 1500,
+        "auto": "static",
+        "mode": "static",
+        "dragging": "false",
+        "facing": "137",
+        "nodes": 7,
+        "statusOnline": 5,
+        "statusPartial": 1,
+        "statusOffline": 1,
+        "cursor": "grab",
+        "touchAction": "none",
+        "disc": {
+          "left": 1070,
+          "top": 81,
+          "width": 326,
+          "height": 326
+        },
+        "canvas": {
+          "width": 326,
+          "height": 326
+        }
+      },
+      "still": {
+        "samples": 6847,
+        "countries": 234,
+        "assigned": 6847,
+        "countryMs": 7.9,
+        "countryAlpha": 0.8,
+        "rotation": 82,
+        "pitch": 14,
+        "pitchLimit": 35,
+        "resumeMs": 1500,
+        "auto": "static",
+        "mode": "static",
+        "dragging": "false",
+        "facing": "137",
+        "nodes": 7,
+        "statusOnline": 5,
+        "statusPartial": 1,
+        "statusOffline": 1,
+        "cursor": "grab",
+        "touchAction": "none",
+        "disc": {
+          "left": 1070,
+          "top": 81,
+          "width": 326,
+          "height": 326
+        },
+        "canvas": {
+          "width": 326,
+          "height": 326
+        }
+      }
+    }
+  },
+  "errors": [],
+  "summary": {
+    "countryMs": 18.8,
+    "landSamples": 6847,
+    "assigned": 6847,
+    "sampled": [
+      {
+        "country": "CN",
+        "group": "online",
+        "z": 0.8327970382074167,
+        "x": 1171.3526617942439,
+        "y": 178.86893450241075,
+        "pixel": [
+          70,
+          195,
+          115,
+          204
+        ]
+      },
+      {
+        "country": "JP",
+        "group": "partial",
+        "z": 0.8493736602844638,
+        "x": 1244.2628964966661,
+        "y": 159.24275318247345,
+        "pixel": [
+          250,
+          182,
+          41,
+          204
+        ]
+      },
+      {
+        "country": "AU",
+        "group": "offline",
+        "z": 0.7612440629161111,
+        "x": 1193.9247210427902,
+        "y": 341.51369540876914,
+        "pixel": [
+          230,
+          66,
+          67,
+          204
+        ]
+      },
+      {
+        "country": "RU",
+        "group": "neutral",
+        "z": 0.513604335791717,
+        "x": 1173.7603501688473,
+        "y": 118.2551213226418,
+        "pixel": [
+          243,
+          243,
+          245,
+          103
+        ]
+      }
+    ],
+    "rotation": 137
+  }
+}

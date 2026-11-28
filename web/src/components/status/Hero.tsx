@@ -3,7 +3,6 @@ import {
   ArrowDownIcon,
   ArrowUpIcon,
   CircleHelpIcon,
-  GlobeIcon,
   type LucideIcon,
 } from "lucide-react";
 import { AVAILABILITY_TEXT_CLASS } from "@/components/status/Availability";
@@ -23,14 +22,13 @@ import type {
   PublicStatusServer,
   PublicStatusSummary,
 } from "@/lib/api";
-import {
-  countryCodeToFlag,
-  countryDisplayName,
-} from "@/lib/country";
-import { formatBytes } from "@/lib/format";
+import { countryDisplayName } from "@/lib/country";
+import { continentNameKey } from "@/lib/countryContinents";
+import { formatByteValue } from "@/lib/bytes";
 import {
   heroLatencySeries,
   heroRateSeries,
+  heroTrafficSeries,
   heroUptimeSeries,
   type HeroLineSeries,
   type HeroRateSeries,
@@ -49,14 +47,15 @@ import {
   type OnlineRate,
 } from "@/lib/publicStatus";
 import {
-  regionChips,
+  continentChips,
+  regionCountryDetails,
+  type ContinentGroup,
   type RegionChipStatus,
-  type RegionGroup,
 } from "@/lib/statusRegions";
 import { cn } from "@/lib/utils";
 
 /**
- * 公开页顶部的总结区：一句结论 + 三个大数字 + 一条脚注 + 地区分布 chips，
+ * 公开页顶部的总结区：一句结论 + 四个大数字 + 一条脚注 + 地区分布 chips，
  * 右侧是点阵地球。
  *
  * 版式：页头与下方服务器格子共用同一套栅格（`PUBLIC_STATUS_GRID`：1 / 2 / 3 / 4
@@ -67,17 +66,18 @@ import { cn } from "@/lib/utils";
  *
  * - 在线 x/y 只在这里出现（旧汇总卡已删除）；
  * - 平均可用率只在这里出现（带三档色阶与填充条）；
- * - 当前总速率是新增数字，由在线机器的上下行速率现算；
- * - 旧汇总卡里的「最忙节点」「累计流量 / 今日」没有被重复的数值，
- *   收进脚注，信息不丢、也不和三个大数字抢视觉；
- * - 脚注下方补一行地区 chips（最多 8 个，按节点数降序），把卡片下部的
- *   空白变成可读的分布信息，不新增下钻。
+ * - 当前总速率由在线机器的上下行速率现算；
+ * - 第四块是流量：大数字是今日流量，副行是累计流量；旧的脚注重复项已删，
+ *   脚注只留「最忙节点 · 负载」；
+ * - 脚注下方补一行大洲 chips（最多 6 枚，按节点数降序），把卡片下部的
+ *   空白变成可读的分布信息；国家明细在悬停 / 聚焦浮层里，不新增下钻。
  *
  * 卡片与点阵完全沿用 `ServerCard`，这里只负责页面顶部；地球本身见
  * `NodeGlobe`（状态着色、悬停 tooltip、自转与 reduced-motion 都在那里）。
  *
- * 三个大数字下方各有一张 20–24px 高的迷你图：延迟与速率来自后端 `series`，
- * 可用率由每台机器的 `buckets_24h` 现算。迷你图无坐标轴 / 网格 / 图例，
+ * 四个大数字下方各有一张 20–24px 高的迷你图：延迟 / 速率 / 流量来自后端
+ * `series`（流量由速率积分），可用率由每台机器的 `buckets_24h` 现算。
+ * 迷你图无坐标轴 / 网格 / 图例，
  * 没有数据时画虚线基线而不是 0 的平线（详见 `HeroSparkline`）。
  *
  * 高度方向：卡片与地球同高（1440 下都是 326px）。<lg 卡片不在同一行、高度由
@@ -88,9 +88,9 @@ import { cn } from "@/lib/utils";
  */
 
 /**
- * 三个大数字共用一个骨架，保证标签、数值与迷你图在同一基线上。
+ * 四个大数字共用一个骨架，保证标签、数值与迷你图在同一基线上。
  *
- * 宽屏是竖排（标签 → 数字 → 图）；<md 时三块堆叠成三行，图移到数字右侧、
+ * 宽屏是竖排（标签 → 数字 → 图）；<md 时四块堆叠成四行，图移到数字右侧、
  * 只占 42% 宽度，一行就能读完「标题 + 数字 + 趋势」，也不横滚。
  *
  * 不再有进度条：可用率的折线已经表达同一段历史，1px 的条只剩重复。
@@ -102,7 +102,7 @@ function Stat({
   chart,
 }: {
   /** 断言 / 截图脚本按它定位单列。 */
-  kpi: "latency" | "uptime" | "rate";
+  kpi: "latency" | "uptime" | "rate" | "traffic";
   label: string;
   children: ReactNode;
   /** KPI 下方的迷你图；无数据时由 `HeroSparkline` 自己画空态。 */
@@ -122,9 +122,9 @@ function Stat({
           {label}
         </div>
         {/* `min-h` 而不是固定高度：速率要放上下两个数字，窄屏换行时让它自然长高，
-            另外两个数字仍从同一基线开始。宽屏列宽等分，迷你图用 `mt-auto`
-            贴到列底，数字换成两行时三张图仍然在同一条水平线上。 */}
-        {/* 宽屏固定预留两行数值的高度：速率是上下两行，固定后三列的趋势线
+            另外三个数字仍从同一基线开始。宽屏列宽等分，迷你图用 `mt-auto`
+            贴到列底，数字换成两行时四张图仍然在同一条水平线上。 */}
+        {/* 宽屏固定预留两行数值的高度：速率是上下两行，固定后四列的趋势线
             落在同一条基线上，不靠 `mt-auto` 互相追赶。 */}
         <div className="mt-1.5 flex min-h-8 flex-wrap items-baseline gap-1 whitespace-nowrap sm:min-h-9 md:min-h-[56px]">
           {children}
@@ -232,72 +232,127 @@ function RateFlow({ rate }: { rate: OnlineRate | null }) {
   );
 }
 
-/** 地区 chip 的三档状态 + 未分组；底色 8% 对应色，文字用同一档颜色。 */
+/** 大洲 chip 的三档状态；底色 8% 对应色，文字用同一档颜色。 */
 const REGION_TONE_CLASS: Record<RegionChipStatus, string> = {
   online: "border-success/25 bg-success/[0.08] text-success",
   partial: "border-warning/25 bg-warning/[0.08] text-warning",
   offline: "border-destructive/25 bg-destructive/[0.08] text-destructive",
-  ungrouped: "border-border bg-muted/60 text-muted-foreground",
 };
 
 /**
- * 一个地区 chip：`🇭🇰 香港 3/3`。
+ * 一个大洲 chip：`亚洲 8/9`。
  *
- * 只读：用 `span` + `role="listitem"`，没有 onClick、没有下钻；悬停时
- * `title` 给完整国家名（名称被 `max-w` 截断时仍能读全）。国旗是装饰，
- * 国家名与计数才是内容；没有合法代码时退回中性地球图标。
+ * 只读，不下钻：用 `span` + `role="listitem"`，没有 onClick；悬停 / 键盘聚焦
+ * 展开该大洲内的国家明细（最多 8 行 +N）。chip 本身只回答「这一片区域是否
+ * 可用」，国家明细是补充信息，所以浮层不画成第二条工具栏。
  */
 function RegionChip({
   group,
   name,
   ariaLabel,
 }: {
-  group: RegionGroup;
+  group: ContinentGroup;
   name: string;
   ariaLabel: string;
 }) {
-  const flag = group.country ? countryCodeToFlag(group.country) : null;
+  const { t, locale } = useI18n();
+  const details = regionCountryDetails(group);
 
   return (
-    <span
-      role="listitem"
-      data-region-chip
-      data-region-country={group.country ?? "ungrouped"}
-      data-region-status={group.status}
-      data-region-total={group.total}
-      data-region-online={group.online}
-      aria-label={ariaLabel}
-      title={name}
-      className={cn(
-        "inline-flex h-6 max-w-full shrink-0 items-center gap-1 rounded-full border px-2 text-[11px] leading-none font-medium whitespace-nowrap",
-        REGION_TONE_CLASS[group.status],
-      )}
-    >
-      {flag ? (
-        <span aria-hidden="true" className="text-xs leading-none select-none">
-          {flag}
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          role="listitem"
+          tabIndex={0}
+          data-region-chip
+          data-region-continent={group.continent}
+          data-region-status={group.status}
+          data-region-total={group.total}
+          data-region-online={group.online}
+          data-region-country-count={group.countries.length}
+          aria-label={ariaLabel}
+          className={cn(
+            "inline-flex h-6 max-w-full shrink-0 items-center gap-1 rounded-full border px-2 text-[11px] leading-none font-medium whitespace-nowrap",
+            REGION_TONE_CLASS[group.status],
+          )}
+        >
+          <span className="max-w-24 truncate">{name}</span>
+          <span className="tnum opacity-80">
+            {group.online}/{group.total}
+          </span>
         </span>
-      ) : (
-        <GlobeIcon aria-hidden="true" className="size-3" />
-      )}
-      <span className="max-w-24 truncate">{name}</span>
-      <span className="tnum opacity-80">
-        {group.online}/{group.total}
-      </span>
-    </span>
+      </TooltipTrigger>
+      <TooltipContent
+        side="top"
+        align="start"
+        sideOffset={6}
+        className="max-w-[18rem] items-start border border-border bg-popover px-2.5 py-2 text-[11px] leading-tight whitespace-nowrap text-popover-foreground shadow-lg/40 [&_svg]:bg-popover [&_svg]:fill-popover"
+      >
+        <div
+          data-region-detail
+          data-region-detail-continent={group.continent}
+          data-region-detail-country-count={group.countries.length}
+          className="flex min-w-0 flex-col gap-1"
+        >
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4">
+            <span className="font-medium">{name}</span>
+            <span className="tnum text-muted-foreground">
+              {group.online}/{group.total}
+            </span>
+          </div>
+          <div className="flex flex-col gap-0.5">
+            {details.rows.map((country) => {
+              const countryName =
+                country.country === null
+                  ? t("publicStatus.hero.regionUngrouped")
+                  : (countryDisplayName(country.country, locale) ??
+                    country.country);
+              return (
+                <div
+                  key={country.country ?? "ungrouped"}
+                  data-region-detail-row
+                  data-region-detail-country={country.country ?? "ungrouped"}
+                  data-region-detail-online={country.online}
+                  data-region-detail-total={country.total}
+                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4"
+                >
+                  <span className="max-w-48 truncate text-muted-foreground">
+                    {countryName}
+                  </span>
+                  <span className="tnum">
+                    {country.online}/{country.total}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+          {details.overflow > 0 ? (
+            <div
+              data-region-detail-more
+              data-region-detail-overflow={details.overflow}
+              className="tnum text-muted-foreground"
+            >
+              {t("publicStatus.hero.regionDetailMore", {
+                count: details.overflow,
+              })}
+            </div>
+          ) : null}
+        </div>
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
 /**
- * 卡片脚注下方的「地区分布」：最多 8 个，按节点数降序。
+ * 卡片脚注下方的「地区分布」：按大洲聚合，最多 6 枚，按节点数降序。
  *
  * 数据只来自 `servers[].country_code` / `servers[].online`，所以不需要后端
- * 新接口；超出 8 个的地区折成一个 `+N`，`title` 说明被折叠的地区数与节点数。
- * 该行是卡片四段中的最后一段，间距由卡片统一分配（≥lg 约 27px）。
+ * 新接口；超出 6 个大洲的部分折成一个 `+N`，`title` 说明被折叠的大洲数与
+ * 节点数。悬停 / 聚焦某枚 chip 才展开国家明细，常驻界面只保留大洲粒度。
  */
 function RegionDistribution({ servers }: { servers: PublicStatusServer[] }) {
-  const { t, locale } = useI18n();
-  const chips = useMemo(() => regionChips(servers), [servers]);
+  const { t } = useI18n();
+  const chips = useMemo(() => continentChips(servers), [servers]);
 
   if (chips.chips.length === 0) return null;
 
@@ -309,46 +364,45 @@ function RegionDistribution({ servers }: { servers: PublicStatusServer[] }) {
       className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1.5 pt-3 lg:pt-0"
     >
       <span className="shrink-0 text-xs text-muted-foreground">{label}</span>
-      <div
-        role="list"
-        aria-label={label}
-        className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5"
-      >
-        {chips.chips.map((group) => {
-          const name =
-            group.country === null
-              ? t("publicStatus.hero.regionUngrouped")
-              : (countryDisplayName(group.country, locale) ?? group.country);
-          return (
-            <RegionChip
-              key={group.country ?? "ungrouped"}
-              group={group}
-              name={name}
-              ariaLabel={t("publicStatus.hero.regionChipAria", {
-                name,
-                online: group.online,
-                total: group.total,
+      <TooltipProvider delayDuration={150}>
+        <div
+          role="list"
+          aria-label={label}
+          className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5"
+        >
+          {chips.chips.map((group) => {
+            const name = t(continentNameKey(group.continent));
+            return (
+              <RegionChip
+                key={group.continent}
+                group={group}
+                name={name}
+                ariaLabel={t("publicStatus.hero.regionChipAria", {
+                  name,
+                  online: group.online,
+                  total: group.total,
+                })}
+              />
+            );
+          })}
+          {chips.overflow > 0 ? (
+            <span
+              data-slot="hero-region-overflow"
+              data-region-overflow={chips.overflow}
+              data-region-overflow-nodes={chips.hiddenNodes}
+              title={t("publicStatus.hero.regionOverflowTitle", {
+                count: chips.overflow,
+                nodes: chips.hiddenNodes,
               })}
-            />
-          );
-        })}
-        {chips.overflow > 0 ? (
-          <span
-            data-slot="hero-region-overflow"
-            data-region-overflow={chips.overflow}
-            data-region-overflow-nodes={chips.hiddenNodes}
-            title={t("publicStatus.hero.regionOverflowTitle", {
-              count: chips.overflow,
-              nodes: chips.hiddenNodes,
-            })}
-            className="inline-flex h-6 items-center rounded-full border border-border bg-muted/60 px-2 text-[11px] leading-none font-medium text-muted-foreground"
-          >
-            {t("publicStatus.hero.regionOverflow", {
-              count: chips.overflow,
-            })}
-          </span>
-        ) : null}
-      </div>
+              className="inline-flex h-6 items-center rounded-full border border-border bg-muted/60 px-2 text-[11px] leading-none font-medium text-muted-foreground"
+            >
+              {t("publicStatus.hero.regionOverflow", {
+                count: chips.overflow,
+              })}
+            </span>
+          ) : null}
+        </div>
+      </TooltipProvider>
     </div>
   );
 }
@@ -356,6 +410,24 @@ function RegionDistribution({ servers }: { servers: PublicStatusServer[] }) {
 /** 没有 `series` 时传给迷你图的稳定空数据（避免每次渲染都造新对象）。 */
 const EMPTY_LINE_SERIES: HeroLineSeries = { ts: [], values: [] };
 const EMPTY_RATE_SERIES: HeroRateSeries = { ts: [], rx: [], tx: [] };
+
+/** 非负有限数才是有效字节数；0 有效，缺失 / NaN / 负数是「不知道」。 */
+function finiteBytes(value: number | null | undefined): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? value
+    : null;
+}
+
+/** `154 GB` → `{ value: "154", unit: "GB" }`，让单位走 12px 的弱化样式。 */
+function splitByteText(value: number): { value: string; unit: string } {
+  const text = formatByteValue(value);
+  const separator = text.lastIndexOf(" ");
+  if (separator <= 0) return { value: text, unit: "" };
+  return {
+    value: text.slice(0, separator),
+    unit: text.slice(separator + 1),
+  };
+}
 
 export function Hero({
   summary,
@@ -365,8 +437,8 @@ export function Hero({
   summary: PublicStatusSummary;
   servers: PublicStatusServer[];
   /**
-   * 最近一小时的趋势序列；旧后端不返回。缺失时延迟 / 速率两张图进空态，
-   * 可用率图仍由 `buckets_24h` 现算。
+   * 最近一小时的趋势序列；旧后端不返回。缺失时延迟 / 速率 / 流量三张图
+   * 进空态，可用率图仍由 `buckets_24h` 现算。
    */
   series?: PublicStatusSeries | null;
 }) {
@@ -387,10 +459,16 @@ export function Hero({
   // 平均延迟只算在线机器；没有读数时是 null，大数字显示 —，不写成 0 ms。
   const averageLatencyMs = averageLatency(servers);
 
-  // 三张迷你图的数据：延迟 / 速率来自后端 series，可用率由 24 个桶现算。
+  // 四张迷你图的数据：延迟 / 速率 / 流量来自后端 series，可用率由 24 个桶现算。
   const latencyChart = heroLatencySeries(series) ?? EMPTY_LINE_SERIES;
   const rateChart = heroRateSeries(series) ?? EMPTY_RATE_SERIES;
   const uptimeChart = heroUptimeSeries(servers);
+  // 第四块：今日 / 累计取 summary（后端既有字段），迷你图把 rate 序列积分成
+  // 窗口内累计流量；没有 series 时图进空态，不影响两个大数字。
+  const trafficChart = heroTrafficSeries(series) ?? EMPTY_LINE_SERIES;
+  const todayTraffic = finiteBytes(summary.traffic_today);
+  const totalTraffic = finiteBytes(summary.traffic_month);
+  const todayParts = todayTraffic === null ? null : splitByteText(todayTraffic);
 
   // 平均可用率与图必须同源：24 个桶全空时，即使后端仍带着 uptime_24h，
   // 也把数字显示为 —。否则会出现「100% + 数据收集中」的自相矛盾。
@@ -442,16 +520,16 @@ export function Hero({
           </p>
         </div>
 
-        {/* 三个大数字：<md 堆叠成三行（标题 + 数字 + 迷你图），md 起三列等分。
-            卡片内容宽度铺满（xl 1440 下约 970px），列距 44px，每组约 294px；
-            三张迷你图随列宽变长并落在同一条基线上。 */}
+        {/* 四个大数字：<md 堆叠成四行（标题 + 数字 + 迷你图），md 起四列等分。
+            卡片内容宽度铺满（xl 1440 下约 970px），列距 40px，每组约 212px；
+            四张迷你图随列宽变长并落在同一条基线上。 */}
         <div
           data-slot="hero-kpi-section"
           className="mt-5 min-w-0 lg:mt-0"
         >
           <div
             data-slot="hero-kpi-grid"
-            className="grid min-w-0 grid-cols-1 divide-y divide-border md:grid-cols-3 md:gap-x-11 md:divide-y-0"
+            className="grid min-w-0 grid-cols-1 divide-y divide-border md:grid-cols-4 md:gap-x-10 md:divide-y-0"
           >
             <Stat
               kpi="latency"
@@ -531,10 +609,60 @@ export function Hero({
             >
               <RateFlow rate={rate} />
             </Stat>
+
+            <Stat
+              kpi="traffic"
+              label={t("publicStatus.hero.traffic")}
+              chart={<HeroSparkline kind="traffic" data={trafficChart} />}
+            >
+              <div
+                data-slot="hero-traffic-values"
+                className="flex min-w-0 flex-col gap-0.5"
+              >
+                {todayParts === null ? (
+                  <span
+                    data-slot="hero-kpi-value"
+                    data-kpi="traffic"
+                    className="text-[19px] leading-none font-semibold text-muted-foreground sm:text-[26px] lg:text-[24px]"
+                  >
+                    —
+                  </span>
+                ) : (
+                  <span
+                    data-slot="hero-kpi-value"
+                    data-kpi="traffic"
+                    data-traffic-today={todayTraffic ?? undefined}
+                    className="tnum inline-flex items-baseline gap-1 text-[19px] leading-none font-semibold whitespace-nowrap sm:text-[26px] lg:text-[24px]"
+                  >
+                    {todayParts.value}
+                    <span
+                      data-slot="hero-kpi-unit"
+                      className="text-xs font-normal text-muted-foreground"
+                    >
+                      {todayParts.unit}
+                    </span>
+                  </span>
+                )}
+                {totalTraffic === null ? null : (
+                  <span
+                    data-slot="hero-kpi-subvalue"
+                    data-kpi="traffic"
+                    data-traffic-total={totalTraffic}
+                    className="tnum text-[11px] leading-none text-muted-foreground whitespace-nowrap"
+                  >
+                    {t("publicStatus.hero.trafficTotal")}{" "}
+                    <span className="text-foreground/80">
+                      {formatByteValue(totalTraffic)}
+                    </span>
+                  </span>
+                )}
+              </div>
+            </Stat>
           </div>
         </div>
 
-        {/* 脚注承接旧汇总卡里不重复的两项：最忙节点与流量。 */}
+        {/* 脚注只保留「最忙节点 · 负载」；今日 / 累计流量已经移到第四块，
+            不再重复。 */}
         <div className="mt-5 min-w-0 lg:mt-0">
           <div
             data-slot="hero-footer-line"
@@ -564,33 +692,11 @@ export function Hero({
                 </span>
               )}
             </span>
-
-            <span
-              aria-hidden="true"
-              className="hidden h-3 w-px shrink-0 bg-border sm:block"
-            />
-
-            <span className="tnum inline-flex items-center gap-1.5">
-              <span>{t("publicStatus.summary.monthTraffic")}</span>
-              <span className="text-foreground">
-                {formatBytes(summary.traffic_month)}
-              </span>
-            </span>
-
-            <span
-              aria-hidden="true"
-              className="hidden h-3 w-px shrink-0 bg-border sm:block"
-            />
-
-            <span className="tnum">
-              {t("publicStatus.summary.today", {
-                value: formatBytes(summary.traffic_today),
-              })}
-            </span>
           </div>
         </div>
 
-        {/* 脚注下方的空白交给地区分布：最多 8 个 chip，只读、不下钻。 */}
+        {/* 脚注下方的空白交给地区分布：最多 6 枚大洲 chip，只读；
+            国家明细在悬停 / 聚焦浮层里。 */}
         <RegionDistribution servers={servers} />
       </Card>
 

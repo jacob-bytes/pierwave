@@ -1,27 +1,33 @@
 /**
- * 探针页 Hero 的「地区分布」chips 数据。
+ * 探针页 Hero 的「地区分布」chips 数据（大洲粒度）。
  *
- * 只做纯聚合：按 `country_code` 把节点归组、算在线 / 总数与三档状态，
- * 再按节点数降序取前 N 个；组件只负责把状态映射成颜色与文案。
+ * 只做纯聚合：把节点按 ISO2 → 大洲归组，算每个大洲的在线 / 总数与三档状态，
+ * 再按节点数降序取前 N 个；每个大洲内部保留国家明细，供悬停浮层展示。
+ * 组件只负责把状态映射成颜色与文案。
+ *
  * 不碰后端 —— `servers[].country_code` 与 `servers[].online` 已经是公开 API
  * 的既有字段，不需要新增接口。
  */
 import { normalizeCountryCode } from "./country.ts";
 import {
-  globeCountryStatus,
-  type GlobeCountryStatus,
-} from "./globeProjection.ts";
-
-/** chips 行最多显示几个地区；超过的部分折成「+N」。 */
-export const REGION_CHIP_LIMIT = 8;
+  continentOrder,
+  countryContinent,
+  type ContinentCode,
+} from "./countryContinents.ts";
 
 /**
- * chip 的状态：三档国家状态 + 未分组。
+ * chips 行最多显示几个大洲。
  *
- * `ungrouped` 不参与绿 / 黄 / 红：没有国家代码的节点无法判断地区，
- * 用中性色，不把它伪装成「全部离线」。
+ * 大洲只有 7 个 + 「其他」，但一行里全铺开会把卡片下部变成另一张图表；
+ * 需求把上限压到 6 枚，超出的折成「+N」。默认最多 6 枚。
  */
-export type RegionChipStatus = GlobeCountryStatus | "ungrouped";
+export const CONTINENT_CHIP_LIMIT = 6;
+
+/** 悬停浮层里最多列几行国家明细；其余折成「+N」。 */
+export const REGION_DETAIL_LIMIT = 8;
+
+/** 大洲 chip 的三档状态：全在线 / 部分离线 / 全离线。 */
+export type RegionChipStatus = "online" | "partial" | "offline";
 
 /** 聚合所需的最小字段；与 `globeCountryNodes` 同一套输入。 */
 export interface RegionServer {
@@ -29,105 +35,152 @@ export interface RegionServer {
   online: boolean;
 }
 
-/** 一个国家（或「未分组」）的聚合结果。 */
-export interface RegionGroup {
-  /** 两位大写 ISO2；未分组为 null。 */
+/** 一个大洲内部的一个国家（或「未分组」）的聚合结果。 */
+export interface ContinentCountry {
+  /** 两位大写 ISO2；没有合法国家代码的节点归到 `null`。 */
   country: string | null;
   total: number;
   online: number;
   offline: number;
-  status: RegionChipStatus;
 }
 
-export interface RegionChips {
+/** 一个大洲的聚合结果。 */
+export interface ContinentGroup {
+  continent: ContinentCode;
+  total: number;
+  online: number;
+  offline: number;
+  status: RegionChipStatus;
+  /** 国家明细：节点数降序 → 国家代码升序；`null`（未分组）排最后。 */
+  countries: ContinentCountry[];
+}
+
+export interface ContinentChips {
   /** 最多 `limit` 个，按节点数降序。 */
-  chips: RegionGroup[];
-  /** 被折叠的地区（原始聚合顺序，供 tooltip 使用）。 */
-  hidden: RegionGroup[];
+  chips: ContinentGroup[];
+  /** 被折叠的大洲（原始聚合顺序，供 tooltip 使用）。 */
+  hidden: ContinentGroup[];
   /** `hidden.length`，即「+N」的 N。 */
   overflow: number;
-  /** 被折叠地区的节点总数。 */
+  /** 被折叠大洲的节点总数。 */
   hiddenNodes: number;
 }
 
+/** 悬停浮层的数据：前 N 个国家 + 剩余数量。 */
+export interface RegionCountryDetails {
+  rows: ContinentCountry[];
+  /** 剩余国家数（「+N」的 N）。 */
+  overflow: number;
+  /** 剩余国家的节点总数。 */
+  hiddenNodes: number;
+}
+
+function statusFromCounts(
+  online: number,
+  offline: number,
+): RegionChipStatus {
+  if (online > 0 && offline === 0) return "online";
+  if (online === 0) return "offline";
+  return "partial";
+}
+
 /**
- * 按国家聚合。
+ * 按大洲聚合。
  *
- * - 合法 ISO2（大小写 / 空白归一）各自一组；
- * - `null` / 空串 / 白名单外代码统一归到 `country: null` 的「未分组」；
- * - 排序：节点数降序 → 国家代码升序（未分组在并列时排最后）→ 重复执行稳定。
- *   未分组也是一个地区条目，节点数最多时同样排在第一位。
- * - 未分组的状态恒为 `ungrouped`，即使它内部有在线节点。
+ * - 合法 ISO2（大小写 / 空白归一）先查国家 → 大洲；
+ * - 空串 / 非法代码归到 `OTHER`（「其他」），在这个大洲内部记为 `country: null`；
+ * - 已收录之外但合法的 ISO2 也会落到 `OTHER`，明细里仍显示国家名；
+ * - 排序：节点数降序 → 固定大洲顺序（`OTHER` 最后）→ 重复执行稳定。
+ * - 大洲状态由在线 / 离线台数推出，`other` 与其他大洲用同一套绿 / 黄 / 红。
  */
-export function regionGroups(
+export function continentGroups(
   servers: readonly RegionServer[],
-): RegionGroup[] {
-  const named = new Map<
-    string,
-    { total: number; online: number; offline: number }
+): ContinentGroup[] {
+  const groups = new Map<
+    ContinentCode,
+    {
+      total: number;
+      online: number;
+      offline: number;
+      countries: Map<string | null, { total: number; online: number; offline: number }>;
+    }
   >();
-  let ungroupedTotal = 0;
-  let ungroupedOnline = 0;
 
   for (const server of servers) {
     const country = normalizeCountryCode(server.country_code);
-    if (country === null) {
-      ungroupedTotal += 1;
-      if (server.online) ungroupedOnline += 1;
-      continue;
+    const continent = country === null ? "OTHER" : countryContinent(country);
+
+    let group = groups.get(continent);
+    if (!group) {
+      group = {
+        total: 0,
+        online: 0,
+        offline: 0,
+        countries: new Map(),
+      };
+      groups.set(continent, group);
     }
-    let entry = named.get(country);
-    if (!entry) {
-      entry = { total: 0, online: 0, offline: 0 };
-      named.set(country, entry);
+    group.total += 1;
+    if (server.online) group.online += 1;
+    else group.offline += 1;
+
+    let detail = group.countries.get(country);
+    if (!detail) {
+      detail = { total: 0, online: 0, offline: 0 };
+      group.countries.set(country, detail);
     }
-    entry.total += 1;
-    if (server.online) entry.online += 1;
-    else entry.offline += 1;
+    detail.total += 1;
+    if (server.online) detail.online += 1;
+    else detail.offline += 1;
   }
 
-  const groups: RegionGroup[] = [];
-  for (const [country, entry] of named) {
-    groups.push({
-      country,
-      total: entry.total,
-      online: entry.online,
-      offline: entry.offline,
-      status: globeCountryStatus(entry.online, entry.offline),
+  const result: ContinentGroup[] = [];
+  for (const [continent, group] of groups) {
+    const countries: ContinentCountry[] = [...group.countries].map(
+      ([country, counts]) => ({
+        country,
+        total: counts.total,
+        online: counts.online,
+        offline: counts.offline,
+      }),
+    );
+    countries.sort((a, b) => {
+      if (a.total !== b.total) return b.total - a.total;
+      // 未分组只是兜底，不是一个真实国家。
+      if (a.country === null && b.country !== null) return 1;
+      if (a.country !== null && b.country === null) return -1;
+      if (a.country === null || b.country === null) return 0;
+      return a.country < b.country ? -1 : a.country > b.country ? 1 : 0;
     });
-  }
-  if (ungroupedTotal > 0) {
-    groups.push({
-      country: null,
-      total: ungroupedTotal,
-      online: ungroupedOnline,
-      offline: ungroupedTotal - ungroupedOnline,
-      status: "ungrouped",
+
+    result.push({
+      continent,
+      total: group.total,
+      online: group.online,
+      offline: group.offline,
+      status: statusFromCounts(group.online, group.offline),
+      countries,
     });
   }
 
-  return groups.sort((a, b) => {
+  return result.sort((a, b) => {
     if (a.total !== b.total) return b.total - a.total;
-    // 并列时具名国家在前：未分组只是兜底，不是一个真实地区。
-    if (a.country === null && b.country !== null) return 1;
-    if (a.country !== null && b.country === null) return -1;
-    if (a.country === null || b.country === null) return 0;
-    return a.country < b.country ? -1 : a.country > b.country ? 1 : 0;
+    return continentOrder(a.continent) - continentOrder(b.continent);
   });
 }
 
 /**
- * 取前 `limit` 个地区，其余折成 `overflow`。
+ * 取前 `limit` 个大洲，其余折成 `overflow`。
  *
  * `limit` 非法 / 负数按 0 处理（一行都不画），超过总数时全部显示。
- * `overflow` 是「剩下的地区数」，与需求里的「+N」一致，不是剩余节点数；
+ * `overflow` 是「剩下的大洲数」，与需求里的「+N」一致，不是剩余节点数；
  * 剩余节点数另给 `hiddenNodes`，供 tooltip 解释被折叠的规模。
  */
-export function regionChips(
+export function continentChips(
   servers: readonly RegionServer[],
-  limit: number = REGION_CHIP_LIMIT,
-): RegionChips {
-  const groups = regionGroups(servers);
+  limit: number = CONTINENT_CHIP_LIMIT,
+): ContinentChips {
+  const groups = continentGroups(servers);
   const max =
     Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 0;
   const chips = groups.slice(0, max);
@@ -137,5 +190,27 @@ export function regionChips(
     hidden,
     overflow: hidden.length,
     hiddenNodes: hidden.reduce((sum, group) => sum + group.total, 0),
+  };
+}
+
+/**
+ * 悬停浮层的国家明细。
+ *
+ * 最多 `limit` 行（需求是 8）；`limit` 非法 / 非正数返回空 rows 和全部 overflow。
+ * 国家顺序沿用 `continentGroups` 的「节点数降序 → 代码升序」，
+ * 这样节点最多的国家总是在第一行。
+ */
+export function regionCountryDetails(
+  group: ContinentGroup,
+  limit: number = REGION_DETAIL_LIMIT,
+): RegionCountryDetails {
+  const max =
+    Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 0;
+  const rows = group.countries.slice(0, max);
+  const hidden = group.countries.slice(rows.length);
+  return {
+    rows,
+    overflow: hidden.length,
+    hiddenNodes: hidden.reduce((sum, country) => sum + country.total, 0),
   };
 }

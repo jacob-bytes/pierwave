@@ -1,22 +1,34 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  GLOBE_ATLAS_MAX_COUNTRIES,
   GLOBE_BREATH_PERIOD_MS,
+  GLOBE_COUNTRY_DOT_ALPHA,
   GLOBE_DEFAULT_FACING_LON,
   GLOBE_DEPTH_EXPONENT,
+  GLOBE_DRAG_DEG_PER_PX,
+  GLOBE_DRAG_RESUME_MS,
   GLOBE_NODE_MAX_RADIUS,
   GLOBE_NODE_MIN_RADIUS,
+  GLOBE_PITCH_DEG_PER_PX,
+  GLOBE_PITCH_LIMIT_DEG,
   GLOBE_ROTATION_SPEED,
   GLOBE_SAMPLE_STEP_DEG,
   GLOBE_TOOLTIP_NAMES,
   advanceGlobeRotation,
+  clampGlobePitch,
+  globeCountryColorTable,
+  globeCountryIndexAt,
   globeCountryNodes,
   globeCountryStatus,
   globeDepthAlpha,
   globeDiscOffset,
+  globeDragPitch,
+  globeDragRotation,
   globeFacingLongitude,
   globeNodeRadius,
   globeRingPulse,
+  globeSamplesCountryIndices,
   globeSamplesFromMask,
   globeSummaryCountry,
   mapPointToLonLat,
@@ -442,4 +454,167 @@ test("采样：非法遮罩 / 非法步长返回空数组", () => {
     globeSamplesFromMask({ width: 3.5, height: 2, alpha: [255] }),
     [],
   );
+});
+
+test("拖拽：横向 0.55°/px、向右拖旋转角减小、跨 2π 归一化", () => {
+  assert.equal(GLOBE_DRAG_DEG_PER_PX, 0.55);
+  assert.equal(GLOBE_PITCH_DEG_PER_PX, 0.35);
+  assert.equal(GLOBE_DRAG_RESUME_MS, 1500);
+  assert.equal(GLOBE_COUNTRY_DOT_ALPHA, 0.8);
+  // 没拖 / 非法 dx：原点不变，但仍归一化。
+  assert.equal(globeDragRotation(1, 0), 1);
+  assert.equal(globeDragRotation(1, Number.NaN), 1);
+  // 向右 100px = 55°，球面跟着手向右 → 旋转角减小。
+  const right = globeDragRotation(1, 100);
+  assert.ok(Math.abs(right - normalizeGlobeRotation(1 - 100 * 0.55 * DEG)) < 1e-12);
+  assert.ok(right < 1);
+  // 向左拖相反。
+  assert.ok(globeDragRotation(1, -100) > 1);
+  // 从 0 往左拖过 2π 也要落在 [0, 2π)。
+  const wrapped = globeDragRotation(0, -100);
+  assert.ok(wrapped >= 0 && wrapped < Math.PI * 2);
+});
+
+test("俯仰：±35° 钳制，非有限值回到水平", () => {
+  assert.equal(GLOBE_PITCH_LIMIT_DEG, 35);
+  assert.equal(globeDragPitch(0, 0), 0);
+  assert.equal(globeDragPitch(0, 100), 35);
+  assert.equal(globeDragPitch(0, -100), -35);
+  assert.equal(globeDragPitch(10, 10), 13.5);
+  assert.equal(globeDragPitch(10, Number.NaN), 10);
+  assert.equal(clampGlobePitch(Number.NaN), 0);
+  assert.equal(clampGlobePitch(100), 35);
+  assert.equal(clampGlobePitch(-100), -35);
+  assert.equal(clampGlobePitch(10, Number.NaN), 10);
+  // 自定义上限（单测用）。
+  assert.equal(clampGlobePitch(10, 5), 5);
+  // 非法上限退回默认 ±35，而不是把负数当上限。
+  assert.equal(clampGlobePitch(-10, -5), -10);
+});
+
+/** 按经纬度矩形拼一张图集；后写的块覆盖先写的块。 */
+function blockAtlas(blocks, width = 720, height = 360) {
+  const red = new Uint8Array(width * height);
+  for (let py = 0; py < height; py += 1) {
+    const lat = 90 - (py / (height - 1)) * 180;
+    for (let px = 0; px < width; px += 1) {
+      const lon = -180 + (px / (width - 1)) * 360;
+      for (let index = 0; index < blocks.length; index += 1) {
+        const block = blocks[index];
+        if (
+          lon >= block.lonMin &&
+          lon <= block.lonMax &&
+          lat >= block.latMin &&
+          lat <= block.latMax
+        ) {
+          red[py * width + px] = index + 1;
+          break;
+        }
+      }
+    }
+  }
+  return {
+    width,
+    height,
+    red,
+    countries: blocks.map((block) => block.country),
+  };
+}
+
+test("国家颜色表：唯一、按 ISO2 升序、R 通道 i+1", () => {
+  const table = globeCountryColorTable(["jp", " CN ", "JP", "ZZZ", "", "fr"]);
+  assert.deepEqual(
+    table.map((entry) => entry.country),
+    ["CN", "FR", "JP"],
+  );
+  assert.deepEqual(
+    table.map((entry) => entry.index),
+    [0, 1, 2],
+  );
+  assert.deepEqual(
+    table.map((entry) => entry.color),
+    ["rgb(1, 0, 0)", "rgb(2, 0, 0)", "rgb(3, 0, 0)"],
+  );
+  // 重复执行稳定。
+  assert.deepEqual(globeCountryColorTable(["jp", "cn", "fr"]), table);
+  // 上限：R 通道 1..255，超过 254 的部分丢弃。
+  const many = Array.from({ length: 300 }, (_, index) =>
+    String.fromCharCode(65 + Math.floor(index / 26), 65 + (index % 26)),
+  );
+  assert.equal(GLOBE_ATLAS_MAX_COUNTRIES, 254);
+  assert.equal(globeCountryColorTable(many).length, GLOBE_ATLAS_MAX_COUNTRIES);
+  assert.equal(globeCountryColorTable([]).length, 0);
+});
+
+test("点阵归属：3 个已知坐标 + 邻域多数表决 + 海洋返回 -1", () => {
+  // 顺序：小国家在前，CN 最后，避免被大块矩形吞掉。
+  const atlas = blockAtlas([
+    { country: "KR", lonMin: 124, lonMax: 132, latMin: 33, latMax: 43 },
+    { country: "JP", lonMin: 129, lonMax: 146, latMin: 30, latMax: 46 },
+    { country: "RU", lonMin: 20, lonMax: 180, latMin: 50, latMax: 82 },
+    { country: "FR", lonMin: -5, lonMax: 8, latMin: 42, latMax: 51 },
+    { country: "AU", lonMin: 113, lonMax: 154, latMin: -39, latMax: -10 },
+    { country: "CN", lonMin: 73, lonMax: 135, latMin: 18, latMax: 53 },
+  ]);
+  const at = (lon, lat) => globeCountryIndexAt(atlas, lon, lat);
+
+  // 三个已知坐标（加上首尔 / 莫斯科，顺便验证小国家优先级）。
+  assert.equal(atlas.countries[at(121.47, 31.23)], "CN"); // 上海
+  assert.equal(atlas.countries[at(2.35, 48.86)], "FR"); // 巴黎
+  assert.equal(atlas.countries[at(151.21, -33.87)], "AU"); // 悉尼
+  assert.equal(atlas.countries[at(126.98, 37.57)], "KR"); // 首尔
+  assert.equal(atlas.countries[at(37.62, 55.75)], "RU"); // 莫斯科
+
+  // 海洋 / 越界 / 非法输入。
+  assert.equal(at(0, -60), -1);
+  assert.equal(at(0, 95), -1);
+  assert.equal(at(181, 0), -1);
+  assert.equal(at(Number.NaN, 0), -1);
+  assert.equal(globeCountryIndexAt(null, 0, 0), -1);
+  assert.equal(
+    globeCountryIndexAt({ width: 0, height: 0, red: [], countries: ["CN"] }, 0, 0),
+    -1,
+  );
+
+  // 抗锯齿：中心被混成一个「合法但不属于这里」的索引时，邻域多数仍选对。
+  const noisy = blockAtlas([
+    { country: "AA", lonMin: -180, lonMax: 180, latMin: -90, latMax: 90 },
+  ]);
+  const noisyAtlas = { ...noisy, countries: ["AA", "BB"] };
+  const px = Math.round(((110 + 180) / 360) * (noisyAtlas.width - 1));
+  const py = Math.round(((90 - 35) / 180) * (noisyAtlas.height - 1));
+  noisyAtlas.red[py * noisyAtlas.width + px] = 2;
+  assert.equal(globeCountryIndexAt(noisyAtlas, 110, 35), 0);
+
+  // 邻域半径为 0 时只读中心像素。
+  assert.equal(globeCountryIndexAt(noisyAtlas, 110, 35, 0), 1);
+});
+
+test("批量归属：与逐点查询一致，非法图集全部 -1", () => {
+  const atlas = blockAtlas([
+    { country: "KR", lonMin: 124, lonMax: 132, latMin: 33, latMax: 43 },
+    { country: "CN", lonMin: 73, lonMax: 135, latMin: 18, latMax: 53 },
+  ]);
+  const samples = [
+    { lon: 110, lat: 35 },
+    { lon: 127.5, lat: 37.5 },
+    { lon: 0, lat: -60 },
+    { lon: Number.NaN, lat: 0 },
+  ];
+  const indices = globeSamplesCountryIndices(samples, atlas);
+  assert.equal(indices.length, samples.length);
+  assert.deepEqual([...indices], [1, 0, -1, -1]);
+  // 与逐点 API 一致。
+  for (let i = 0; i < samples.length; i += 1) {
+    assert.equal(indices[i], globeCountryIndexAt(atlas, samples[i].lon, samples[i].lat));
+  }
+  // 非法图集：全部 -1，长度仍与输入一致。
+  const empty = globeSamplesCountryIndices(samples, {
+    width: 0,
+    height: 0,
+    red: [],
+    countries: [],
+  });
+  assert.deepEqual([...empty], [-1, -1, -1, -1]);
+  assert.equal(globeSamplesCountryIndices([], atlas).length, 0);
 });

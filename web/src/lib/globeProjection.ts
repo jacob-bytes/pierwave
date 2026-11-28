@@ -52,6 +52,32 @@ export const GLOBE_NODE_MAX_RADIUS = 4.5;
 /** 点阵透明度随正交深度衰减的指数：`alpha ≈ z^0.22`。 */
 export const GLOBE_DEPTH_EXPONENT = 0.22;
 
+/**
+ * 指针拖拽灵敏度（度 / CSS 像素）。
+ *
+ * 球在 1440 下直径 326px：横向拖满整个球约转 180°，和「用手拨球」的手感一致；
+ * 纵向同理，但会被 `GLOBE_PITCH_LIMIT_DEG` 截断。
+ */
+export const GLOBE_DRAG_DEG_PER_PX = 0.55;
+export const GLOBE_PITCH_DEG_PER_PX = 0.35;
+
+/** 垂直拖拽的俯仰上限（度）：南北极最多翻到 ±35°，不把球翻个底朝天。 */
+export const GLOBE_PITCH_LIMIT_DEG = 35;
+
+/** 松手后恢复自动旋转的等待时间（毫秒）。 */
+export const GLOBE_DRAG_RESUME_MS = 1500;
+
+/**
+ * 有节点的国家，陆地点阵的不透明度。
+ *
+ * 比中性陆地点略低（0.8），让「区域亮起」压不过节点圆点本身；颜色仍只来自
+ * `--globe-online` / `--globe-partial` / `--globe-offline`。
+ */
+export const GLOBE_COUNTRY_DOT_ALPHA = 0.8;
+
+/** 离屏国家图集最多能编码多少个国家：R 通道 1..255，0 留给海洋。 */
+export const GLOBE_ATLAS_MAX_COUNTRIES = 254;
+
 const DEG = Math.PI / 180;
 const TAU = Math.PI * 2;
 
@@ -317,6 +343,46 @@ export function advanceGlobeRotation(
 }
 
 /**
+ * 把俯仰限制在 ±`limit` 度。
+ *
+ * 非有限值回到 0（水平），`limit` 非法时退回 `GLOBE_PITCH_LIMIT_DEG`，
+ * 保证拖拽永远不会把球翻到背面。
+ */
+export function clampGlobePitch(
+  pitchDeg: number,
+  limit: number = GLOBE_PITCH_LIMIT_DEG,
+): number {
+  const max =
+    Number.isFinite(limit) && limit >= 0 ? Math.abs(limit) : GLOBE_PITCH_LIMIT_DEG;
+  if (!Number.isFinite(pitchDeg)) return 0;
+  return Math.min(max, Math.max(-max, pitchDeg));
+}
+
+/**
+ * 水平拖拽 → 新的自转角（弧度，归一化）。
+ *
+ * 向右拖（dx > 0）时球面跟着向右走，所以旋转角减小；每像素
+ * `GLOBE_DRAG_DEG_PER_PX` 度。非有限 dx 视为没拖，返回归一化后的起点。
+ */
+export function globeDragRotation(
+  startRotationRad: number,
+  deltaX: number,
+): number {
+  if (!Number.isFinite(deltaX)) {
+    return normalizeGlobeRotation(startRotationRad);
+  }
+  return normalizeGlobeRotation(
+    startRotationRad - deltaX * GLOBE_DRAG_DEG_PER_PX * DEG,
+  );
+}
+
+/** 垂直拖拽 → 新的俯仰（度，已钳制在 ±35°）。向下拖把北半球带向屏幕下方。 */
+export function globeDragPitch(startPitchDeg: number, deltaY: number): number {
+  if (!Number.isFinite(deltaY)) return clampGlobePitch(startPitchDeg);
+  return clampGlobePitch(startPitchDeg + deltaY * GLOBE_PITCH_DEG_PER_PX);
+}
+
+/**
  * 汇总节点：节点数最多的国家。
  *
  * 平手时先比在线数，再按 ISO2 升序，保证同一份数据永远得到同一个节点。
@@ -428,4 +494,233 @@ export function globeSamplesFromMask(
   }
 
   return samples;
+}
+
+/** 一个国家在图集里的编码颜色：索引 i 用 R 通道 i+1 表示，0 留给海洋。 */
+export interface GlobeCountryColor {
+  /** 两位大写 ISO2。 */
+  country: string;
+  /** 0 起的索引，和 `GlobeCountryAtlas.countries` 的下标一致。 */
+  index: number;
+  /** 交给 canvas `fillStyle` 的 `rgb(i+1, 0, 0)`。 */
+  color: string;
+}
+
+/**
+ * 国家 → 唯一颜色（R 通道编码）。
+ *
+ * 去重、按 ISO2 升序，保证同一份地图每次得到同一套颜色（重复执行稳定）。
+ * 超过 254 个国家的部分直接丢弃：R 通道只有 1..255，编码不了更多。
+ * 只接受 `^[A-Za-z]{2}$`，非法值跳过，避免把脏数据带进图集。
+ */
+export function globeCountryColorTable(
+  countries: readonly string[],
+): GlobeCountryColor[] {
+  const seen = new Set<string>();
+  const codes: string[] = [];
+  for (const raw of countries) {
+    if (typeof raw !== "string") continue;
+    const code = raw.trim().toUpperCase();
+    if (!/^[A-Z]{2}$/.test(code) || seen.has(code)) continue;
+    seen.add(code);
+    codes.push(code);
+  }
+  codes.sort();
+  return codes.slice(0, GLOBE_ATLAS_MAX_COUNTRIES).map((country, index) => ({
+    country,
+    index,
+    color: `rgb(${index + 1}, 0, 0)`,
+  }));
+}
+
+/**
+ * 离屏国家图集：等距圆柱投影下逐像素的「国家索引」。
+ *
+ * 组件把每个国家用 `globeCountryColorTable` 给出的唯一颜色填进同尺寸的
+ * 离屏 canvas，再一次性读出 R 通道；`red[i] = 0` 表示海洋 / 没有国家，
+ * `red[i] = n` 表示 `countries[n - 1]`。只构建一次并模块级缓存。
+ */
+export interface GlobeCountryAtlas {
+  width: number;
+  height: number;
+  /** 行优先的 R 通道；值域 0..countries.length。长度 >= width * height。 */
+  red: ArrayLike<number>;
+  /** 索引 → ISO2，与 `globeCountryColorTable` 的顺序一致。 */
+  countries: readonly string[];
+}
+
+/**
+ * 取邻域里出现次数最多的国家索引（票数相同时取离中心更近的）。
+ *
+ * 抗锯齿会让国界线上的 1px 混成第三种 R 值，恰好也可能是一个合法索引；
+ * 因此不直接读中心像素，而是在 (2r+1)² 邻域里「多数表决」。空邻域返回 -1。
+ */
+function pickAtlasCountry(
+  red: ArrayLike<number>,
+  width: number,
+  height: number,
+  px: number,
+  py: number,
+  radius: number,
+  count: number,
+  tally: Uint16Array,
+  touched: Int32Array,
+): number {
+  let touchedCount = 0;
+  for (let dy = -radius; dy <= radius; dy += 1) {
+    const y = py + dy;
+    if (y < 0 || y >= height) continue;
+    for (let dx = -radius; dx <= radius; dx += 1) {
+      const x = px + dx;
+      if (x < 0 || x >= width) continue;
+      const value = Math.round(red[y * width + x]);
+      if (value < 1 || value > count) continue;
+      const index = value - 1;
+      if (tally[index] === 0) touched[touchedCount++] = index;
+      tally[index] += 1;
+    }
+  }
+
+  let bestCount = 0;
+  for (let i = 0; i < touchedCount; i += 1) {
+    const index = touched[i];
+    if (tally[index] > bestCount) bestCount = tally[index];
+  }
+
+  let bestIndex = -1;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  if (bestCount > 0) {
+    for (let dy = -radius; dy <= radius; dy += 1) {
+      const y = py + dy;
+      if (y < 0 || y >= height) continue;
+      for (let dx = -radius; dx <= radius; dx += 1) {
+        const x = px + dx;
+        if (x < 0 || x >= width) continue;
+        const value = Math.round(red[y * width + x]);
+        if (value < 1 || value > count) continue;
+        const index = value - 1;
+        if (tally[index] !== bestCount) continue;
+        const distance = dx * dx + dy * dy;
+        if (distance < bestDistance || (distance === bestDistance && index < bestIndex)) {
+          bestDistance = distance;
+          bestIndex = index;
+        }
+      }
+    }
+  }
+
+  for (let i = 0; i < touchedCount; i += 1) tally[touched[i]] = 0;
+  return bestIndex;
+}
+
+/** 合法图集：宽高是 >=2 的整数，R 通道长度够，且至少编码了一个国家。 */
+function validAtlas(atlas: GlobeCountryAtlas | null | undefined): boolean {
+  return (
+    atlas !== null &&
+    atlas !== undefined &&
+    Number.isInteger(atlas.width) &&
+    Number.isInteger(atlas.height) &&
+    atlas.width >= 2 &&
+    atlas.height >= 2 &&
+    atlas.countries.length > 0 &&
+    atlas.red.length >= atlas.width * atlas.height
+  );
+}
+
+/**
+ * 某个经纬度落在哪个国家（0 起索引），没有国家返回 -1。
+ *
+ * 图集坐标与 `globeSamplesFromMask` 共用等距圆柱投影（`x = (lon+180)/360*W`、
+ * `y = (90-lat)/180*H`），因此同一次采样与归属判定不会错位。`radius` 是
+ * 邻域半径（像素），默认 2（5×5 多数表决）；非法 / 越界输入返回 -1。
+ */
+export function globeCountryIndexAt(
+  atlas: GlobeCountryAtlas,
+  lon: number,
+  lat: number,
+  radius: number = 2,
+): number {
+  if (!validAtlas(atlas)) return -1;
+  if (!Number.isFinite(lon) || !Number.isFinite(lat)) return -1;
+  if (lon < -180 || lon > 180 || lat < -90 || lat > 90) return -1;
+  const width = atlas.width;
+  const height = atlas.height;
+  const px = Math.min(
+    width - 1,
+    Math.max(0, Math.round(((lon + 180) / 360) * (width - 1))),
+  );
+  const py = Math.min(
+    height - 1,
+    Math.max(0, Math.round(((90 - lat) / 180) * (height - 1))),
+  );
+  const reach = Number.isFinite(radius)
+    ? Math.min(4, Math.max(0, Math.floor(radius)))
+    : 2;
+  const count = atlas.countries.length;
+  const tally = new Uint16Array(count);
+  const touched = new Int32Array(count);
+  return pickAtlasCountry(
+    atlas.red,
+    width,
+    height,
+    px,
+    py,
+    reach,
+    count,
+    tally,
+    touched,
+  );
+}
+
+/**
+ * 批量给陆地点标国家：一次分配、复用计票数组，7000 个点也只是一次线性扫描。
+ *
+ * 返回与 `samples` 等长的 Int16Array，-1 表示没落进任何国家（海岸线 / 无效
+ * 图集）。这是「所有陆地点按国家着色」的数据来源，和逐点调用
+ * `globeCountryIndexAt` 结果一致，但不会为每个点单独分配数组。
+ */
+export function globeSamplesCountryIndices(
+  samples: readonly GlobeLandSample[],
+  atlas: GlobeCountryAtlas,
+  radius: number = 2,
+): Int16Array {
+  const indices = new Int16Array(samples.length).fill(-1);
+  if (!validAtlas(atlas) || samples.length === 0) return indices;
+  const width = atlas.width;
+  const height = atlas.height;
+  const count = atlas.countries.length;
+  const reach = Number.isFinite(radius)
+    ? Math.min(4, Math.max(0, Math.floor(radius)))
+    : 2;
+  const tally = new Uint16Array(count);
+  const touched = new Int32Array(count);
+
+  for (let i = 0; i < samples.length; i += 1) {
+    const sample = samples[i];
+    const lon = sample.lon;
+    const lat = sample.lat;
+    if (!Number.isFinite(lon) || !Number.isFinite(lat)) continue;
+    if (lon < -180 || lon > 180 || lat < -90 || lat > 90) continue;
+    const px = Math.min(
+      width - 1,
+      Math.max(0, Math.round(((lon + 180) / 360) * (width - 1))),
+    );
+    const py = Math.min(
+      height - 1,
+      Math.max(0, Math.round(((90 - lat) / 180) * (height - 1))),
+    );
+    indices[i] = pickAtlasCountry(
+      atlas.red,
+      width,
+      height,
+      px,
+      py,
+      reach,
+      count,
+      tally,
+      touched,
+    );
+  }
+
+  return indices;
 }

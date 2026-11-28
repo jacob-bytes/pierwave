@@ -1,12 +1,12 @@
 {
-  "generatedAt": "2026-11-28T16:50:39.415Z",
+  "generatedAt": "2026-11-28T17:20:55.839Z",
   "layout": {
     "wide": "same 4-col grid as the server list: [ KPI card 3 cols ] [ globe 1 col ]",
     "narrow": "<lg: KPI card / globe below in the last column (max 340px)",
     "globeDiameterWide": 326,
     "cardRightAlignsThirdServerCard": true,
     "legend": "small ? button with a hover/focus tooltip, no standing caption",
-    "regionChips": "max 8, node count desc, +N overflow, read-only"
+    "regionChips": "max 6 continents, node count desc, +N overflow, country detail on hover"
   },
   "fixture": {
     "servers": 24,
@@ -41,6 +41,14 @@
       "file": "hint-tooltip-1440-dark.png"
     },
     {
+      "name": "region-detail-hover-1440-dark",
+      "file": "region-detail-hover-1440-dark.png"
+    },
+    {
+      "name": "region-detail-tooltip-1440-dark",
+      "file": "region-detail-tooltip-1440-dark.png"
+    },
+    {
       "name": "1440-dark-rotation-a",
       "file": "1440-dark-rotation-a.png"
     },
@@ -67,6 +75,14 @@
     {
       "name": "hint-tooltip-1440-light",
       "file": "hint-tooltip-1440-light.png"
+    },
+    {
+      "name": "region-detail-hover-1440-light",
+      "file": "region-detail-hover-1440-light.png"
+    },
+    {
+      "name": "region-detail-tooltip-1440-light",
+      "file": "region-detail-tooltip-1440-light.png"
     },
     {
       "name": "1440-light-rotation-a",
@@ -167,7 +183,7 @@
   ],
   "checks": [
     {
-      "name": "1440/dark: 三条迷你趋势线都在",
+      "name": "1440/dark: 四条迷你趋势线都在",
       "ok": true,
       "detail": null
     },
@@ -292,9 +308,9 @@
       "detail": "{\"cardHeight\":326,\"discHeight\":326}"
     },
     {
-      "name": "1440/dark: 三列 KPI 等分铺满卡片内容宽度",
+      "name": "1440/dark: 四列 KPI 等分铺满卡片内容宽度",
       "ok": true,
-      "detail": "{\"widths\":[294,294,294],\"card\":{\"left\":44,\"top\":81,\"right\":1054,\"bottom\":407,\"width\":1010,\"height\":326},\"cardPaddingX\":40,\"firstLeft\":64,\"lastRight\":1034}"
+      "detail": "{\"widths\":[212.5,212.5,212.5,212.5],\"card\":{\"left\":44,\"top\":81,\"right\":1054,\"bottom\":407,\"width\":1010,\"height\":326},\"cardPaddingX\":40,\"firstLeft\":64,\"lastRight\":1034}"
     },
     {
       "name": "1440/dark: 问号在球区右上角",
@@ -302,44 +318,44 @@
       "detail": "{\"stage\":{\"left\":1070,\"top\":81,\"right\":1396,\"bottom\":407,\"width\":326,\"height\":326},\"hint\":{\"left\":1368,\"top\":81,\"right\":1396,\"bottom\":109,\"width\":28,\"height\":28}}"
     },
     {
-      "name": "1440/dark: 地区 chips 最多 8 个",
+      "name": "1440/dark: 大洲 chips 最多 6 枚",
       "ok": true,
-      "detail": "{\"rendered\":8,\"expected\":8}"
+      "detail": "{\"rendered\":6,\"expected\":6}"
     },
     {
       "name": "1440/dark: chips 按节点数降序，顺序与聚合一致",
       "ok": true,
-      "detail": "[[\"JP\",4,4],[\"CN\",3,2],[\"DE\",2,2],[\"KR\",2,0],[\"SG\",2,2],[\"US\",2,1],[\"ungrouped\",2,1],[\"AU\",1,1]]"
+      "detail": "[[\"AS\",13,9],[\"EU\",4,4],[\"NA\",3,2],[\"OTHER\",2,1],[\"SA\",1,0],[\"OC\",1,1]]"
     },
     {
       "name": "1440/dark: chips 的节点数单调不增",
       "ok": true,
-      "detail": "[4,3,2,2,2,2,2,1]"
+      "detail": "[13,4,3,2,1,1]"
     },
     {
-      "name": "1440/dark: chip 文本含「在线/总数」且 title 是完整国家名",
+      "name": "1440/dark: chip 文本含「在线/总数」且 aria-label 完整",
       "ok": true,
-      "detail": "[[\"🇯🇵日本4/4\",\"日本\"],[\"🇨🇳中国2/3\",\"中国\"],[\"🇩🇪德国2/2\",\"德国\"],[\"🇰🇷韩国0/2\",\"韩国\"],[\"🇸🇬新加坡2/2\",\"新加坡\"],[\"🇺🇸美国1/2\",\"美国\"],[\"未分组1/2\",\"未分组\"],[\"🇦🇺澳大利亚1/1\",\"澳大利亚\"]]"
+      "detail": "[[\"亚洲9/13\",\"亚洲：在线 9 / 共 13 台\",6],[\"欧洲4/4\",\"欧洲：在线 4 / 共 4 台\",3],[\"北美洲2/3\",\"北美洲：在线 2 / 共 3 台\",2],[\"其他1/2\",\"其他：在线 1 / 共 2 台\",1],[\"南美洲0/1\",\"南美洲：在线 0 / 共 1 台\",1],[\"大洋洲1/1\",\"大洋洲：在线 1 / 共 1 台\",1]]"
     },
     {
       "name": "1440/dark: 绿 / 黄 / 红三档 chip 同屏",
       "ok": true,
-      "detail": "[\"online\",\"partial\",\"offline\",\"ungrouped\"]"
+      "detail": "[\"partial\",\"online\",\"offline\"]"
     },
     {
-      "name": "1440/dark: 无 country_code 的节点显示「未分组」中性 chip",
+      "name": "1440/dark: 无 country_code 的节点归到「其他」大洲",
       "ok": true,
-      "detail": "{\"left\":658.44,\"top\":347.7,\"right\":748.34,\"bottom\":371.7,\"width\":89.91,\"height\":24,\"country\":\"ungrouped\",\"status\":\"ungrouped\",\"total\":2,\"online\":1,\"title\":\"未分组\",\"text\":\"未分组1/2\",\"background\":\"oklab(0.225 0.00129409 -0.00482963 / 0.6)\",\"color\":\"oklch(0.7 0.015 285)\"}"
+      "detail": "{\"left\":344.45,\"top\":347.7,\"right\":407.36,\"bottom\":371.7,\"width\":62.91,\"height\":24,\"continent\":\"OTHER\",\"status\":\"partial\",\"total\":2,\"online\":1,\"countryCount\":1,\"ariaLabel\":\"其他：在线 1 / 共 2 台\",\"text\":\"其他1/2\",\"background\":\"oklab(0.82 0.0277837 0.157569 / 0.08)\",\"color\":\"oklch(0.82 0.16 80)\"}"
     },
     {
       "name": "1440/dark: 三档底色互不相同（状态色 8%）",
       "ok": true,
-      "detail": "[[\"online\",\"oklab(0.73 -0.141272 0.0751154 / 0.08)\"],[\"partial\",\"oklab(0.82 0.0277837 0.157569 / 0.08)\"],[\"offline\",\"oklab(0.62 0.181262 0.0845237 / 0.08)\"],[\"ungrouped\",\"oklab(0.225 0.00129409 -0.00482963 / 0.6)\"]]"
+      "detail": "[[\"partial\",\"oklab(0.82 0.0277837 0.157569 / 0.08)\"],[\"online\",\"oklab(0.73 -0.141272 0.0751154 / 0.08)\"],[\"offline\",\"oklab(0.62 0.181262 0.0845237 / 0.08)\"]]"
     },
     {
-      "name": "1440/dark: 超过 8 个地区显示 +N",
+      "name": "1440/dark: 超过 6 个大洲才显示 +N",
       "ok": true,
-      "detail": "{\"left\":864.25,\"top\":347.7,\"right\":895.09,\"bottom\":371.7,\"width\":30.84,\"height\":24,\"text\":\"+6\",\"title\":\"另有 6 个地区、6 台节点\",\"regions\":6,\"nodes\":6}"
+      "detail": "{\"overflowChip\":null,\"expected\":0}"
     },
     {
       "name": "1440/dark: chips 行不超出卡片右缘",
@@ -372,14 +388,29 @@
       "detail": null
     },
     {
+      "name": "1440/dark: 悬停展开首枚大洲的国家明细",
+      "ok": true,
+      "detail": "{\"continent\":\"AS\",\"countryCount\":6,\"rows\":[{\"country\":\"JP\",\"online\":4,\"total\":4,\"text\":\"日本4/4\"},{\"country\":\"CN\",\"online\":2,\"total\":3,\"text\":\"中国2/3\"},{\"country\":\"KR\",\"online\":0,\"total\":2,\"text\":\"韩国0/2\"},{\"country\":\"SG\",\"online\":2,\"total\":2,\"text\":\"新加坡2/2\"},{\"country\":\"HK\",\"online\":1,\"total\":1,\"text\":\"香港1/1\"},{\"country\":\"IN\",\"online\":0,\"total\":1,\"text\":\"印度0/1\"}]}"
+    },
+    {
+      "name": "1440/dark: 明细行数 = min(8, 国家数)",
+      "ok": true,
+      "detail": "{\"rows\":6,\"expected\":6}"
+    },
+    {
+      "name": "1440/dark: 明细每行是「国家名 + 在线/总数」",
+      "ok": true,
+      "detail": "[{\"country\":\"JP\",\"online\":4,\"total\":4,\"text\":\"日本4/4\"},{\"country\":\"CN\",\"online\":2,\"total\":3,\"text\":\"中国2/3\"},{\"country\":\"KR\",\"online\":0,\"total\":2,\"text\":\"韩国0/2\"},{\"country\":\"SG\",\"online\":2,\"total\":2,\"text\":\"新加坡2/2\"},{\"country\":\"HK\",\"online\":1,\"total\":1,\"text\":\"香港1/1\"},{\"country\":\"IN\",\"online\":0,\"total\":1,\"text\":\"印度0/1\"}]"
+    },
+    {
       "name": "1440/dark: 地球在旋转（1.5s 两次截图像素不同）",
       "ok": true,
-      "detail": "bytes 50427 / 55029"
+      "detail": "bytes 55291 / 60306"
     },
     {
       "name": "1440/dark: 主题变化触发地球重绘",
       "ok": true,
-      "detail": "bytes 54962 / 56674"
+      "detail": "bytes 60779 / 62407"
     },
     {
       "name": "1440/dark: 无 console 错误",
@@ -387,7 +418,7 @@
       "detail": "none"
     },
     {
-      "name": "1440/light: 三条迷你趋势线都在",
+      "name": "1440/light: 四条迷你趋势线都在",
       "ok": true,
       "detail": null
     },
@@ -512,9 +543,9 @@
       "detail": "{\"cardHeight\":326,\"discHeight\":326}"
     },
     {
-      "name": "1440/light: 三列 KPI 等分铺满卡片内容宽度",
+      "name": "1440/light: 四列 KPI 等分铺满卡片内容宽度",
       "ok": true,
-      "detail": "{\"widths\":[294,294,294],\"card\":{\"left\":44,\"top\":81,\"right\":1054,\"bottom\":407,\"width\":1010,\"height\":326},\"cardPaddingX\":40,\"firstLeft\":64,\"lastRight\":1034}"
+      "detail": "{\"widths\":[212.5,212.5,212.5,212.5],\"card\":{\"left\":44,\"top\":81,\"right\":1054,\"bottom\":407,\"width\":1010,\"height\":326},\"cardPaddingX\":40,\"firstLeft\":64,\"lastRight\":1034}"
     },
     {
       "name": "1440/light: 问号在球区右上角",
@@ -522,44 +553,44 @@
       "detail": "{\"stage\":{\"left\":1070,\"top\":81,\"right\":1396,\"bottom\":407,\"width\":326,\"height\":326},\"hint\":{\"left\":1368,\"top\":81,\"right\":1396,\"bottom\":109,\"width\":28,\"height\":28}}"
     },
     {
-      "name": "1440/light: 地区 chips 最多 8 个",
+      "name": "1440/light: 大洲 chips 最多 6 枚",
       "ok": true,
-      "detail": "{\"rendered\":8,\"expected\":8}"
+      "detail": "{\"rendered\":6,\"expected\":6}"
     },
     {
       "name": "1440/light: chips 按节点数降序，顺序与聚合一致",
       "ok": true,
-      "detail": "[[\"JP\",4,4],[\"CN\",3,2],[\"DE\",2,2],[\"KR\",2,0],[\"SG\",2,2],[\"US\",2,1],[\"ungrouped\",2,1],[\"AU\",1,1]]"
+      "detail": "[[\"AS\",13,9],[\"EU\",4,4],[\"NA\",3,2],[\"OTHER\",2,1],[\"SA\",1,0],[\"OC\",1,1]]"
     },
     {
       "name": "1440/light: chips 的节点数单调不增",
       "ok": true,
-      "detail": "[4,3,2,2,2,2,2,1]"
+      "detail": "[13,4,3,2,1,1]"
     },
     {
-      "name": "1440/light: chip 文本含「在线/总数」且 title 是完整国家名",
+      "name": "1440/light: chip 文本含「在线/总数」且 aria-label 完整",
       "ok": true,
-      "detail": "[[\"🇯🇵日本4/4\",\"日本\"],[\"🇨🇳中国2/3\",\"中国\"],[\"🇩🇪德国2/2\",\"德国\"],[\"🇰🇷韩国0/2\",\"韩国\"],[\"🇸🇬新加坡2/2\",\"新加坡\"],[\"🇺🇸美国1/2\",\"美国\"],[\"未分组1/2\",\"未分组\"],[\"🇦🇺澳大利亚1/1\",\"澳大利亚\"]]"
+      "detail": "[[\"亚洲9/13\",\"亚洲：在线 9 / 共 13 台\",6],[\"欧洲4/4\",\"欧洲：在线 4 / 共 4 台\",3],[\"北美洲2/3\",\"北美洲：在线 2 / 共 3 台\",2],[\"其他1/2\",\"其他：在线 1 / 共 2 台\",1],[\"南美洲0/1\",\"南美洲：在线 0 / 共 1 台\",1],[\"大洋洲1/1\",\"大洋洲：在线 1 / 共 1 台\",1]]"
     },
     {
       "name": "1440/light: 绿 / 黄 / 红三档 chip 同屏",
       "ok": true,
-      "detail": "[\"online\",\"partial\",\"offline\",\"ungrouped\"]"
+      "detail": "[\"partial\",\"online\",\"offline\"]"
     },
     {
-      "name": "1440/light: 无 country_code 的节点显示「未分组」中性 chip",
+      "name": "1440/light: 无 country_code 的节点归到「其他」大洲",
       "ok": true,
-      "detail": "{\"left\":658.44,\"top\":347.7,\"right\":748.34,\"bottom\":371.7,\"width\":89.91,\"height\":24,\"country\":\"ungrouped\",\"status\":\"ungrouped\",\"total\":2,\"online\":1,\"title\":\"未分组\",\"text\":\"未分组1/2\",\"background\":\"oklab(0.964 -0.000575074 -0.00597238 / 0.6)\",\"color\":\"oklch(0.52 0.035 265.1)\"}"
+      "detail": "{\"left\":344.45,\"top\":347.7,\"right\":407.36,\"bottom\":371.7,\"width\":62.91,\"height\":24,\"continent\":\"OTHER\",\"status\":\"partial\",\"total\":2,\"online\":1,\"countryCount\":1,\"ariaLabel\":\"其他：在线 1 / 共 2 台\",\"text\":\"其他1/2\",\"background\":\"oklab(0.53 0.0957846 0.110188 / 0.08)\",\"color\":\"oklch(0.53 0.146 49)\"}"
     },
     {
       "name": "1440/light: 三档底色互不相同（状态色 8%）",
       "ok": true,
-      "detail": "[[\"online\",\"oklab(0.52 -0.123613 0.065726 / 0.08)\"],[\"partial\",\"oklab(0.53 0.0957846 0.110188 / 0.08)\"],[\"offline\",\"oklab(0.57 0.188049 0.0888904 / 0.08)\"],[\"ungrouped\",\"oklab(0.964 -0.000575074 -0.00597238 / 0.6)\"]]"
+      "detail": "[[\"partial\",\"oklab(0.53 0.0957846 0.110188 / 0.08)\"],[\"online\",\"oklab(0.52 -0.123613 0.065726 / 0.08)\"],[\"offline\",\"oklab(0.57 0.188049 0.0888904 / 0.08)\"]]"
     },
     {
-      "name": "1440/light: 超过 8 个地区显示 +N",
+      "name": "1440/light: 超过 6 个大洲才显示 +N",
       "ok": true,
-      "detail": "{\"left\":864.25,\"top\":347.7,\"right\":895.09,\"bottom\":371.7,\"width\":30.84,\"height\":24,\"text\":\"+6\",\"title\":\"另有 6 个地区、6 台节点\",\"regions\":6,\"nodes\":6}"
+      "detail": "{\"overflowChip\":null,\"expected\":0}"
     },
     {
       "name": "1440/light: chips 行不超出卡片右缘",
@@ -592,14 +623,29 @@
       "detail": null
     },
     {
+      "name": "1440/light: 悬停展开首枚大洲的国家明细",
+      "ok": true,
+      "detail": "{\"continent\":\"AS\",\"countryCount\":6,\"rows\":[{\"country\":\"JP\",\"online\":4,\"total\":4,\"text\":\"日本4/4\"},{\"country\":\"CN\",\"online\":2,\"total\":3,\"text\":\"中国2/3\"},{\"country\":\"KR\",\"online\":0,\"total\":2,\"text\":\"韩国0/2\"},{\"country\":\"SG\",\"online\":2,\"total\":2,\"text\":\"新加坡2/2\"},{\"country\":\"HK\",\"online\":1,\"total\":1,\"text\":\"香港1/1\"},{\"country\":\"IN\",\"online\":0,\"total\":1,\"text\":\"印度0/1\"}]}"
+    },
+    {
+      "name": "1440/light: 明细行数 = min(8, 国家数)",
+      "ok": true,
+      "detail": "{\"rows\":6,\"expected\":6}"
+    },
+    {
+      "name": "1440/light: 明细每行是「国家名 + 在线/总数」",
+      "ok": true,
+      "detail": "[{\"country\":\"JP\",\"online\":4,\"total\":4,\"text\":\"日本4/4\"},{\"country\":\"CN\",\"online\":2,\"total\":3,\"text\":\"中国2/3\"},{\"country\":\"KR\",\"online\":0,\"total\":2,\"text\":\"韩国0/2\"},{\"country\":\"SG\",\"online\":2,\"total\":2,\"text\":\"新加坡2/2\"},{\"country\":\"HK\",\"online\":1,\"total\":1,\"text\":\"香港1/1\"},{\"country\":\"IN\",\"online\":0,\"total\":1,\"text\":\"印度0/1\"}]"
+    },
+    {
       "name": "1440/light: 地球在旋转（1.5s 两次截图像素不同）",
       "ok": true,
-      "detail": "bytes 52256 / 56804"
+      "detail": "bytes 55780 / 61617"
     },
     {
       "name": "1440/light: 主题变化触发地球重绘",
       "ok": true,
-      "detail": "bytes 56973 / 56911"
+      "detail": "bytes 62015 / 61977"
     },
     {
       "name": "1440/light: 无 console 错误",
@@ -607,7 +653,7 @@
       "detail": "none"
     },
     {
-      "name": "390/dark: 三条迷你趋势线都在",
+      "name": "390/dark: 四条迷你趋势线都在",
       "ok": true,
       "detail": null
     },
@@ -689,77 +735,77 @@
     {
       "name": "390/dark: <lg 地球在 KPI 卡片下方",
       "ok": true,
-      "detail": "{\"card\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":523.75,\"width\":358,\"height\":442.75},\"stage\":{\"left\":25,\"top\":539.75,\"right\":365,\"bottom\":879.75,\"width\":340,\"height\":340}}"
+      "detail": "{\"card\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":551.75,\"width\":358,\"height\":470.75},\"stage\":{\"left\":25,\"top\":567.75,\"right\":365,\"bottom\":907.75,\"width\":340,\"height\":340}}"
     },
     {
       "name": "390/dark: <lg 球宽跟随容器（300–340）",
       "ok": true,
-      "detail": "{\"left\":25,\"top\":539.75,\"right\":365,\"bottom\":879.75,\"width\":340,\"height\":340}"
+      "detail": "{\"left\":25,\"top\":567.75,\"right\":365,\"bottom\":907.75,\"width\":340,\"height\":340}"
     },
     {
       "name": "390/dark: <lg KPI 卡片满宽、球区水平居中",
       "ok": true,
-      "detail": "{\"card\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":523.75,\"width\":358,\"height\":442.75},\"hero\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":879.75,\"width\":358,\"height\":798.75},\"stage\":{\"left\":25,\"top\":539.75,\"right\":365,\"bottom\":879.75,\"width\":340,\"height\":340}}"
+      "detail": "{\"card\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":551.75,\"width\":358,\"height\":470.75},\"hero\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":907.75,\"width\":358,\"height\":826.75},\"stage\":{\"left\":25,\"top\":567.75,\"right\":365,\"bottom\":907.75,\"width\":340,\"height\":340}}"
     },
     {
       "name": "390/dark: 迷你图保持 20px 高",
       "ok": true,
-      "detail": "[20,20,20]"
+      "detail": "[20,20,20,20]"
     },
     {
-      "name": "390/dark: 地区 chips 最多 8 个",
+      "name": "390/dark: 大洲 chips 最多 6 枚",
       "ok": true,
-      "detail": "{\"rendered\":8,\"expected\":8}"
+      "detail": "{\"rendered\":6,\"expected\":6}"
     },
     {
       "name": "390/dark: chips 按节点数降序，顺序与聚合一致",
       "ok": true,
-      "detail": "[[\"JP\",4,4],[\"CN\",3,2],[\"DE\",2,2],[\"KR\",2,0],[\"SG\",2,2],[\"US\",2,1],[\"ungrouped\",2,1],[\"AU\",1,1]]"
+      "detail": "[[\"AS\",13,9],[\"EU\",4,4],[\"NA\",3,2],[\"OTHER\",2,1],[\"SA\",1,0],[\"OC\",1,1]]"
     },
     {
       "name": "390/dark: chips 的节点数单调不增",
       "ok": true,
-      "detail": "[4,3,2,2,2,2,2,1]"
+      "detail": "[13,4,3,2,1,1]"
     },
     {
-      "name": "390/dark: chip 文本含「在线/总数」且 title 是完整国家名",
+      "name": "390/dark: chip 文本含「在线/总数」且 aria-label 完整",
       "ok": true,
-      "detail": "[[\"🇯🇵日本4/4\",\"日本\"],[\"🇨🇳中国2/3\",\"中国\"],[\"🇩🇪德国2/2\",\"德国\"],[\"🇰🇷韩国0/2\",\"韩国\"],[\"🇸🇬新加坡2/2\",\"新加坡\"],[\"🇺🇸美国1/2\",\"美国\"],[\"未分组1/2\",\"未分组\"],[\"🇦🇺澳大利亚1/1\",\"澳大利亚\"]]"
+      "detail": "[[\"亚洲9/13\",\"亚洲：在线 9 / 共 13 台\",6],[\"欧洲4/4\",\"欧洲：在线 4 / 共 4 台\",3],[\"北美洲2/3\",\"北美洲：在线 2 / 共 3 台\",2],[\"其他1/2\",\"其他：在线 1 / 共 2 台\",1],[\"南美洲0/1\",\"南美洲：在线 0 / 共 1 台\",1],[\"大洋洲1/1\",\"大洋洲：在线 1 / 共 1 台\",1]]"
     },
     {
       "name": "390/dark: 绿 / 黄 / 红三档 chip 同屏",
       "ok": true,
-      "detail": "[\"online\",\"partial\",\"offline\",\"ungrouped\"]"
+      "detail": "[\"partial\",\"online\",\"offline\"]"
     },
     {
-      "name": "390/dark: 无 country_code 的节点显示「未分组」中性 chip",
+      "name": "390/dark: 无 country_code 的节点归到「其他」大洲",
       "ok": true,
-      "detail": "{\"left\":88,\"top\":483.75,\"right\":177.91,\"bottom\":507.75,\"width\":89.91,\"height\":24,\"country\":\"ungrouped\",\"status\":\"ungrouped\",\"total\":2,\"online\":1,\"title\":\"未分组\",\"text\":\"未分组1/2\",\"background\":\"oklab(0.225 0.00129409 -0.00482963 / 0.6)\",\"color\":\"oklch(0.7 0.015 285)\"}"
+      "detail": "{\"left\":88,\"top\":511.75,\"right\":150.91,\"bottom\":535.75,\"width\":62.91,\"height\":24,\"continent\":\"OTHER\",\"status\":\"partial\",\"total\":2,\"online\":1,\"countryCount\":1,\"ariaLabel\":\"其他：在线 1 / 共 2 台\",\"text\":\"其他1/2\",\"background\":\"oklab(0.82 0.0277837 0.157569 / 0.08)\",\"color\":\"oklch(0.82 0.16 80)\"}"
     },
     {
       "name": "390/dark: 三档底色互不相同（状态色 8%）",
       "ok": true,
-      "detail": "[[\"online\",\"oklab(0.73 -0.141272 0.0751154 / 0.08)\"],[\"partial\",\"oklab(0.82 0.0277837 0.157569 / 0.08)\"],[\"offline\",\"oklab(0.62 0.181262 0.0845237 / 0.08)\"],[\"ungrouped\",\"oklab(0.225 0.00129409 -0.00482963 / 0.6)\"]]"
+      "detail": "[[\"partial\",\"oklab(0.82 0.0277837 0.157569 / 0.08)\"],[\"online\",\"oklab(0.73 -0.141272 0.0751154 / 0.08)\"],[\"offline\",\"oklab(0.62 0.181262 0.0845237 / 0.08)\"]]"
     },
     {
-      "name": "390/dark: 超过 8 个地区显示 +N",
+      "name": "390/dark: 超过 6 个大洲才显示 +N",
       "ok": true,
-      "detail": "{\"left\":293.81,\"top\":483.75,\"right\":324.66,\"bottom\":507.75,\"width\":30.84,\"height\":24,\"text\":\"+6\",\"title\":\"另有 6 个地区、6 台节点\",\"regions\":6,\"nodes\":6}"
+      "detail": "{\"overflowChip\":null,\"expected\":0}"
     },
     {
       "name": "390/dark: chips 行不超出卡片右缘",
       "ok": true,
-      "detail": "{\"chipRow\":{\"left\":32,\"top\":411.75,\"right\":358,\"bottom\":507.75,\"width\":326,\"height\":96},\"card\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":523.75,\"width\":358,\"height\":442.75}}"
+      "detail": "{\"chipRow\":{\"left\":32,\"top\":469.75,\"right\":358,\"bottom\":535.75,\"width\":326,\"height\":66},\"card\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":551.75,\"width\":358,\"height\":470.75}}"
     },
     {
       "name": "390/dark: 地球在旋转（1.5s 两次截图像素不同）",
       "ok": true,
-      "detail": "bytes 54984 / 55464"
+      "detail": "bytes 59152 / 57301"
     },
     {
       "name": "390/dark: 主题变化触发地球重绘",
       "ok": true,
-      "detail": "bytes 55410 / 57242"
+      "detail": "bytes 57243 / 58094"
     },
     {
       "name": "390/dark: 无 console 错误",
@@ -767,7 +813,7 @@
       "detail": "none"
     },
     {
-      "name": "390/light: 三条迷你趋势线都在",
+      "name": "390/light: 四条迷你趋势线都在",
       "ok": true,
       "detail": null
     },
@@ -849,77 +895,77 @@
     {
       "name": "390/light: <lg 地球在 KPI 卡片下方",
       "ok": true,
-      "detail": "{\"card\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":523.75,\"width\":358,\"height\":442.75},\"stage\":{\"left\":25,\"top\":539.75,\"right\":365,\"bottom\":879.75,\"width\":340,\"height\":340}}"
+      "detail": "{\"card\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":551.75,\"width\":358,\"height\":470.75},\"stage\":{\"left\":25,\"top\":567.75,\"right\":365,\"bottom\":907.75,\"width\":340,\"height\":340}}"
     },
     {
       "name": "390/light: <lg 球宽跟随容器（300–340）",
       "ok": true,
-      "detail": "{\"left\":25,\"top\":539.75,\"right\":365,\"bottom\":879.75,\"width\":340,\"height\":340}"
+      "detail": "{\"left\":25,\"top\":567.75,\"right\":365,\"bottom\":907.75,\"width\":340,\"height\":340}"
     },
     {
       "name": "390/light: <lg KPI 卡片满宽、球区水平居中",
       "ok": true,
-      "detail": "{\"card\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":523.75,\"width\":358,\"height\":442.75},\"hero\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":879.75,\"width\":358,\"height\":798.75},\"stage\":{\"left\":25,\"top\":539.75,\"right\":365,\"bottom\":879.75,\"width\":340,\"height\":340}}"
+      "detail": "{\"card\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":551.75,\"width\":358,\"height\":470.75},\"hero\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":907.75,\"width\":358,\"height\":826.75},\"stage\":{\"left\":25,\"top\":567.75,\"right\":365,\"bottom\":907.75,\"width\":340,\"height\":340}}"
     },
     {
       "name": "390/light: 迷你图保持 20px 高",
       "ok": true,
-      "detail": "[20,20,20]"
+      "detail": "[20,20,20,20]"
     },
     {
-      "name": "390/light: 地区 chips 最多 8 个",
+      "name": "390/light: 大洲 chips 最多 6 枚",
       "ok": true,
-      "detail": "{\"rendered\":8,\"expected\":8}"
+      "detail": "{\"rendered\":6,\"expected\":6}"
     },
     {
       "name": "390/light: chips 按节点数降序，顺序与聚合一致",
       "ok": true,
-      "detail": "[[\"JP\",4,4],[\"CN\",3,2],[\"DE\",2,2],[\"KR\",2,0],[\"SG\",2,2],[\"US\",2,1],[\"ungrouped\",2,1],[\"AU\",1,1]]"
+      "detail": "[[\"AS\",13,9],[\"EU\",4,4],[\"NA\",3,2],[\"OTHER\",2,1],[\"SA\",1,0],[\"OC\",1,1]]"
     },
     {
       "name": "390/light: chips 的节点数单调不增",
       "ok": true,
-      "detail": "[4,3,2,2,2,2,2,1]"
+      "detail": "[13,4,3,2,1,1]"
     },
     {
-      "name": "390/light: chip 文本含「在线/总数」且 title 是完整国家名",
+      "name": "390/light: chip 文本含「在线/总数」且 aria-label 完整",
       "ok": true,
-      "detail": "[[\"🇯🇵日本4/4\",\"日本\"],[\"🇨🇳中国2/3\",\"中国\"],[\"🇩🇪德国2/2\",\"德国\"],[\"🇰🇷韩国0/2\",\"韩国\"],[\"🇸🇬新加坡2/2\",\"新加坡\"],[\"🇺🇸美国1/2\",\"美国\"],[\"未分组1/2\",\"未分组\"],[\"🇦🇺澳大利亚1/1\",\"澳大利亚\"]]"
+      "detail": "[[\"亚洲9/13\",\"亚洲：在线 9 / 共 13 台\",6],[\"欧洲4/4\",\"欧洲：在线 4 / 共 4 台\",3],[\"北美洲2/3\",\"北美洲：在线 2 / 共 3 台\",2],[\"其他1/2\",\"其他：在线 1 / 共 2 台\",1],[\"南美洲0/1\",\"南美洲：在线 0 / 共 1 台\",1],[\"大洋洲1/1\",\"大洋洲：在线 1 / 共 1 台\",1]]"
     },
     {
       "name": "390/light: 绿 / 黄 / 红三档 chip 同屏",
       "ok": true,
-      "detail": "[\"online\",\"partial\",\"offline\",\"ungrouped\"]"
+      "detail": "[\"partial\",\"online\",\"offline\"]"
     },
     {
-      "name": "390/light: 无 country_code 的节点显示「未分组」中性 chip",
+      "name": "390/light: 无 country_code 的节点归到「其他」大洲",
       "ok": true,
-      "detail": "{\"left\":88,\"top\":483.75,\"right\":177.91,\"bottom\":507.75,\"width\":89.91,\"height\":24,\"country\":\"ungrouped\",\"status\":\"ungrouped\",\"total\":2,\"online\":1,\"title\":\"未分组\",\"text\":\"未分组1/2\",\"background\":\"oklab(0.964 -0.000575074 -0.00597238 / 0.6)\",\"color\":\"oklch(0.52 0.035 265.1)\"}"
+      "detail": "{\"left\":88,\"top\":511.75,\"right\":150.91,\"bottom\":535.75,\"width\":62.91,\"height\":24,\"continent\":\"OTHER\",\"status\":\"partial\",\"total\":2,\"online\":1,\"countryCount\":1,\"ariaLabel\":\"其他：在线 1 / 共 2 台\",\"text\":\"其他1/2\",\"background\":\"oklab(0.53 0.0957846 0.110188 / 0.08)\",\"color\":\"oklch(0.53 0.146 49)\"}"
     },
     {
       "name": "390/light: 三档底色互不相同（状态色 8%）",
       "ok": true,
-      "detail": "[[\"online\",\"oklab(0.52 -0.123613 0.065726 / 0.08)\"],[\"partial\",\"oklab(0.53 0.0957846 0.110188 / 0.08)\"],[\"offline\",\"oklab(0.57 0.188049 0.0888904 / 0.08)\"],[\"ungrouped\",\"oklab(0.964 -0.000575074 -0.00597238 / 0.6)\"]]"
+      "detail": "[[\"partial\",\"oklab(0.53 0.0957846 0.110188 / 0.08)\"],[\"online\",\"oklab(0.52 -0.123613 0.065726 / 0.08)\"],[\"offline\",\"oklab(0.57 0.188049 0.0888904 / 0.08)\"]]"
     },
     {
-      "name": "390/light: 超过 8 个地区显示 +N",
+      "name": "390/light: 超过 6 个大洲才显示 +N",
       "ok": true,
-      "detail": "{\"left\":293.81,\"top\":483.75,\"right\":324.66,\"bottom\":507.75,\"width\":30.84,\"height\":24,\"text\":\"+6\",\"title\":\"另有 6 个地区、6 台节点\",\"regions\":6,\"nodes\":6}"
+      "detail": "{\"overflowChip\":null,\"expected\":0}"
     },
     {
       "name": "390/light: chips 行不超出卡片右缘",
       "ok": true,
-      "detail": "{\"chipRow\":{\"left\":32,\"top\":411.75,\"right\":358,\"bottom\":507.75,\"width\":326,\"height\":96},\"card\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":523.75,\"width\":358,\"height\":442.75}}"
+      "detail": "{\"chipRow\":{\"left\":32,\"top\":469.75,\"right\":358,\"bottom\":535.75,\"width\":326,\"height\":66},\"card\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":551.75,\"width\":358,\"height\":470.75}}"
     },
     {
       "name": "390/light: 地球在旋转（1.5s 两次截图像素不同）",
       "ok": true,
-      "detail": "bytes 56750 / 56465"
+      "detail": "bytes 59264 / 59022"
     },
     {
       "name": "390/light: 主题变化触发地球重绘",
       "ok": true,
-      "detail": "bytes 56817 / 56247"
+      "detail": "bytes 59134 / 59518"
     },
     {
       "name": "390/light: 无 console 错误",
@@ -927,7 +973,7 @@
       "detail": "none"
     },
     {
-      "name": "1440/reduced-motion: 三条迷你趋势线都在",
+      "name": "1440/reduced-motion: 四条迷你趋势线都在",
       "ok": true,
       "detail": null
     },
@@ -1014,7 +1060,7 @@
     {
       "name": "1440/reduced-motion: 1.5s 两次截图完全相同",
       "ok": true,
-      "detail": "bytes 42674 / 42674"
+      "detail": "bytes 45404 / 45404"
     },
     {
       "name": "1440/reduced-motion: 画布取样可用",
@@ -1174,7 +1220,7 @@
     {
       "name": "1440/reduced-motion: 点击不产生跳转 / 弹窗",
       "ok": true,
-      "detail": "{\"url\":\"http://127.0.0.1:54164/status\",\"dialog\":false,\"tooltip\":true}"
+      "detail": "{\"url\":\"http://127.0.0.1:57841/status\",\"dialog\":false,\"tooltip\":true}"
     },
     {
       "name": "1440/reduced-motion: 无 console 错误",
@@ -1182,7 +1228,7 @@
       "detail": "none"
     },
     {
-      "name": "1440/en: 三条迷你趋势线都在",
+      "name": "1440/en: 四条迷你趋势线都在",
       "ok": true,
       "detail": null
     },
@@ -1299,47 +1345,47 @@
     {
       "name": "1280/overflow: 迷你图仍在",
       "ok": true,
-      "detail": "[[264,24],[264,24],[264,24]]"
+      "detail": "[[190,24],[190,24],[190,24],[190,24]]"
     },
     {
-      "name": "1280/overflow: 地区 chips 最多 8 个",
+      "name": "1280/overflow: 大洲 chips 最多 6 枚",
       "ok": true,
-      "detail": "{\"rendered\":8,\"expected\":8}"
+      "detail": "{\"rendered\":6,\"expected\":6}"
     },
     {
       "name": "1280/overflow: chips 按节点数降序，顺序与聚合一致",
       "ok": true,
-      "detail": "[[\"JP\",4,4],[\"CN\",3,2],[\"DE\",2,2],[\"KR\",2,0],[\"SG\",2,2],[\"US\",2,1],[\"ungrouped\",2,1],[\"AU\",1,1]]"
+      "detail": "[[\"AS\",13,9],[\"EU\",4,4],[\"NA\",3,2],[\"OTHER\",2,1],[\"SA\",1,0],[\"OC\",1,1]]"
     },
     {
       "name": "1280/overflow: chips 的节点数单调不增",
       "ok": true,
-      "detail": "[4,3,2,2,2,2,2,1]"
+      "detail": "[13,4,3,2,1,1]"
     },
     {
-      "name": "1280/overflow: chip 文本含「在线/总数」且 title 是完整国家名",
+      "name": "1280/overflow: chip 文本含「在线/总数」且 aria-label 完整",
       "ok": true,
-      "detail": "[[\"🇯🇵日本4/4\",\"日本\"],[\"🇨🇳中国2/3\",\"中国\"],[\"🇩🇪德国2/2\",\"德国\"],[\"🇰🇷韩国0/2\",\"韩国\"],[\"🇸🇬新加坡2/2\",\"新加坡\"],[\"🇺🇸美国1/2\",\"美国\"],[\"未分组1/2\",\"未分组\"],[\"🇦🇺澳大利亚1/1\",\"澳大利亚\"]]"
+      "detail": "[[\"亚洲9/13\",\"亚洲：在线 9 / 共 13 台\",6],[\"欧洲4/4\",\"欧洲：在线 4 / 共 4 台\",3],[\"北美洲2/3\",\"北美洲：在线 2 / 共 3 台\",2],[\"其他1/2\",\"其他：在线 1 / 共 2 台\",1],[\"南美洲0/1\",\"南美洲：在线 0 / 共 1 台\",1],[\"大洋洲1/1\",\"大洋洲：在线 1 / 共 1 台\",1]]"
     },
     {
       "name": "1280/overflow: 绿 / 黄 / 红三档 chip 同屏",
       "ok": true,
-      "detail": "[\"online\",\"partial\",\"offline\",\"ungrouped\"]"
+      "detail": "[\"partial\",\"online\",\"offline\"]"
     },
     {
-      "name": "1280/overflow: 无 country_code 的节点显示「未分组」中性 chip",
+      "name": "1280/overflow: 无 country_code 的节点归到「其他」大洲",
       "ok": true,
-      "detail": "{\"left\":638.44,\"top\":323.7,\"right\":728.34,\"bottom\":347.7,\"width\":89.91,\"height\":24,\"country\":\"ungrouped\",\"status\":\"ungrouped\",\"total\":2,\"online\":1,\"title\":\"未分组\",\"text\":\"未分组1/2\",\"background\":\"oklab(0.225 0.00129409 -0.00482963 / 0.6)\",\"color\":\"oklch(0.7 0.015 285)\"}"
+      "detail": "{\"left\":324.45,\"top\":323.7,\"right\":387.36,\"bottom\":347.7,\"width\":62.91,\"height\":24,\"continent\":\"OTHER\",\"status\":\"partial\",\"total\":2,\"online\":1,\"countryCount\":1,\"ariaLabel\":\"其他：在线 1 / 共 2 台\",\"text\":\"其他1/2\",\"background\":\"oklab(0.82 0.0277837 0.157569 / 0.08)\",\"color\":\"oklch(0.82 0.16 80)\"}"
     },
     {
       "name": "1280/overflow: 三档底色互不相同（状态色 8%）",
       "ok": true,
-      "detail": "[[\"online\",\"oklab(0.73 -0.141272 0.0751154 / 0.08)\"],[\"partial\",\"oklab(0.82 0.0277837 0.157569 / 0.08)\"],[\"offline\",\"oklab(0.62 0.181262 0.0845237 / 0.08)\"],[\"ungrouped\",\"oklab(0.225 0.00129409 -0.00482963 / 0.6)\"]]"
+      "detail": "[[\"partial\",\"oklab(0.82 0.0277837 0.157569 / 0.08)\"],[\"online\",\"oklab(0.73 -0.141272 0.0751154 / 0.08)\"],[\"offline\",\"oklab(0.62 0.181262 0.0845237 / 0.08)\"]]"
     },
     {
-      "name": "1280/overflow: 超过 8 个地区显示 +N",
+      "name": "1280/overflow: 超过 6 个大洲才显示 +N",
       "ok": true,
-      "detail": "{\"left\":844.25,\"top\":323.7,\"right\":875.09,\"bottom\":347.7,\"width\":30.84,\"height\":24,\"text\":\"+6\",\"title\":\"另有 6 个地区、6 台节点\",\"regions\":6,\"nodes\":6}"
+      "detail": "{\"overflowChip\":null,\"expected\":0}"
     },
     {
       "name": "1280/overflow: chips 行不超出卡片右缘",
@@ -1359,52 +1405,52 @@
     {
       "name": "1024/overflow: 迷你图仍在",
       "ok": true,
-      "detail": "[[172.44,24],[172.44,24],[172.44,24]]"
+      "detail": "[[121.33,24],[121.33,24],[121.33,24],[121.34,24]]"
     },
     {
-      "name": "1024/overflow: 地区 chips 最多 8 个",
+      "name": "1024/overflow: 大洲 chips 最多 6 枚",
       "ok": true,
-      "detail": "{\"rendered\":8,\"expected\":8}"
+      "detail": "{\"rendered\":6,\"expected\":6}"
     },
     {
       "name": "1024/overflow: chips 按节点数降序，顺序与聚合一致",
       "ok": true,
-      "detail": "[[\"JP\",4,4],[\"CN\",3,2],[\"DE\",2,2],[\"KR\",2,0],[\"SG\",2,2],[\"US\",2,1],[\"ungrouped\",2,1],[\"AU\",1,1]]"
+      "detail": "[[\"AS\",13,9],[\"EU\",4,4],[\"NA\",3,2],[\"OTHER\",2,1],[\"SA\",1,0],[\"OC\",1,1]]"
     },
     {
       "name": "1024/overflow: chips 的节点数单调不增",
       "ok": true,
-      "detail": "[4,3,2,2,2,2,2,1]"
+      "detail": "[13,4,3,2,1,1]"
     },
     {
-      "name": "1024/overflow: chip 文本含「在线/总数」且 title 是完整国家名",
+      "name": "1024/overflow: chip 文本含「在线/总数」且 aria-label 完整",
       "ok": true,
-      "detail": "[[\"🇯🇵日本4/4\",\"日本\"],[\"🇨🇳中国2/3\",\"中国\"],[\"🇩🇪德国2/2\",\"德国\"],[\"🇰🇷韩国0/2\",\"韩国\"],[\"🇸🇬新加坡2/2\",\"新加坡\"],[\"🇺🇸美国1/2\",\"美国\"],[\"未分组1/2\",\"未分组\"],[\"🇦🇺澳大利亚1/1\",\"澳大利亚\"]]"
+      "detail": "[[\"亚洲9/13\",\"亚洲：在线 9 / 共 13 台\",6],[\"欧洲4/4\",\"欧洲：在线 4 / 共 4 台\",3],[\"北美洲2/3\",\"北美洲：在线 2 / 共 3 台\",2],[\"其他1/2\",\"其他：在线 1 / 共 2 台\",1],[\"南美洲0/1\",\"南美洲：在线 0 / 共 1 台\",1],[\"大洋洲1/1\",\"大洋洲：在线 1 / 共 1 台\",1]]"
     },
     {
       "name": "1024/overflow: 绿 / 黄 / 红三档 chip 同屏",
       "ok": true,
-      "detail": "[\"online\",\"partial\",\"offline\",\"ungrouped\"]"
+      "detail": "[\"partial\",\"online\",\"offline\"]"
     },
     {
-      "name": "1024/overflow: 无 country_code 的节点显示「未分组」中性 chip",
+      "name": "1024/overflow: 无 country_code 的节点归到「其他」大洲",
       "ok": true,
-      "detail": "{\"left\":100,\"top\":344.63,\"right\":189.91,\"bottom\":368.63,\"width\":89.91,\"height\":24,\"country\":\"ungrouped\",\"status\":\"ungrouped\",\"total\":2,\"online\":1,\"title\":\"未分组\",\"text\":\"未分组1/2\",\"background\":\"oklab(0.225 0.00129409 -0.00482963 / 0.6)\",\"color\":\"oklch(0.7 0.015 285)\"}"
+      "detail": "{\"left\":324.45,\"top\":338.63,\"right\":387.36,\"bottom\":362.63,\"width\":62.91,\"height\":24,\"continent\":\"OTHER\",\"status\":\"partial\",\"total\":2,\"online\":1,\"countryCount\":1,\"ariaLabel\":\"其他：在线 1 / 共 2 台\",\"text\":\"其他1/2\",\"background\":\"oklab(0.82 0.0277837 0.157569 / 0.08)\",\"color\":\"oklch(0.82 0.16 80)\"}"
     },
     {
       "name": "1024/overflow: 三档底色互不相同（状态色 8%）",
       "ok": true,
-      "detail": "[[\"online\",\"oklab(0.73 -0.141272 0.0751154 / 0.08)\"],[\"partial\",\"oklab(0.82 0.0277837 0.157569 / 0.08)\"],[\"offline\",\"oklab(0.62 0.181262 0.0845237 / 0.08)\"],[\"ungrouped\",\"oklab(0.225 0.00129409 -0.00482963 / 0.6)\"]]"
+      "detail": "[[\"partial\",\"oklab(0.82 0.0277837 0.157569 / 0.08)\"],[\"online\",\"oklab(0.73 -0.141272 0.0751154 / 0.08)\"],[\"offline\",\"oklab(0.62 0.181262 0.0845237 / 0.08)\"]]"
     },
     {
-      "name": "1024/overflow: 超过 8 个地区显示 +N",
+      "name": "1024/overflow: 超过 6 个大洲才显示 +N",
       "ok": true,
-      "detail": "{\"left\":305.81,\"top\":344.63,\"right\":336.66,\"bottom\":368.63,\"width\":30.84,\"height\":24,\"text\":\"+6\",\"title\":\"另有 6 个地区、6 台节点\",\"regions\":6,\"nodes\":6}"
+      "detail": "{\"overflowChip\":null,\"expected\":0}"
     },
     {
       "name": "1024/overflow: chips 行不超出卡片右缘",
       "ok": true,
-      "detail": "{\"chipRow\":{\"left\":44,\"top\":314.63,\"right\":649.33,\"bottom\":368.63,\"width\":605.33,\"height\":54},\"card\":{\"left\":24,\"top\":81,\"right\":669.33,\"bottom\":395.66,\"width\":645.33,\"height\":314.66}}"
+      "detail": "{\"chipRow\":{\"left\":44,\"top\":338.63,\"right\":649.33,\"bottom\":362.63,\"width\":605.33,\"height\":24},\"card\":{\"left\":24,\"top\":81,\"right\":669.33,\"bottom\":395.66,\"width\":645.33,\"height\":314.66}}"
     },
     {
       "name": "1024/overflow: 无 console 错误",
@@ -1419,52 +1465,52 @@
     {
       "name": "768/overflow: 迷你图仍在",
       "ok": true,
-      "detail": "[[197.33,24],[197.33,24],[197.33,24]]"
+      "detail": "[[140,24],[140,24],[140,24],[140,24]]"
     },
     {
-      "name": "768/overflow: 地区 chips 最多 8 个",
+      "name": "768/overflow: 大洲 chips 最多 6 枚",
       "ok": true,
-      "detail": "{\"rendered\":8,\"expected\":8}"
+      "detail": "{\"rendered\":6,\"expected\":6}"
     },
     {
       "name": "768/overflow: chips 按节点数降序，顺序与聚合一致",
       "ok": true,
-      "detail": "[[\"JP\",4,4],[\"CN\",3,2],[\"DE\",2,2],[\"KR\",2,0],[\"SG\",2,2],[\"US\",2,1],[\"ungrouped\",2,1],[\"AU\",1,1]]"
+      "detail": "[[\"AS\",13,9],[\"EU\",4,4],[\"NA\",3,2],[\"OTHER\",2,1],[\"SA\",1,0],[\"OC\",1,1]]"
     },
     {
       "name": "768/overflow: chips 的节点数单调不增",
       "ok": true,
-      "detail": "[4,3,2,2,2,2,2,1]"
+      "detail": "[13,4,3,2,1,1]"
     },
     {
-      "name": "768/overflow: chip 文本含「在线/总数」且 title 是完整国家名",
+      "name": "768/overflow: chip 文本含「在线/总数」且 aria-label 完整",
       "ok": true,
-      "detail": "[[\"🇯🇵日本4/4\",\"日本\"],[\"🇨🇳中国2/3\",\"中国\"],[\"🇩🇪德国2/2\",\"德国\"],[\"🇰🇷韩国0/2\",\"韩国\"],[\"🇸🇬新加坡2/2\",\"新加坡\"],[\"🇺🇸美国1/2\",\"美国\"],[\"未分组1/2\",\"未分组\"],[\"🇦🇺澳大利亚1/1\",\"澳大利亚\"]]"
+      "detail": "[[\"亚洲9/13\",\"亚洲：在线 9 / 共 13 台\",6],[\"欧洲4/4\",\"欧洲：在线 4 / 共 4 台\",3],[\"北美洲2/3\",\"北美洲：在线 2 / 共 3 台\",2],[\"其他1/2\",\"其他：在线 1 / 共 2 台\",1],[\"南美洲0/1\",\"南美洲：在线 0 / 共 1 台\",1],[\"大洋洲1/1\",\"大洋洲：在线 1 / 共 1 台\",1]]"
     },
     {
       "name": "768/overflow: 绿 / 黄 / 红三档 chip 同屏",
       "ok": true,
-      "detail": "[\"online\",\"partial\",\"offline\",\"ungrouped\"]"
+      "detail": "[\"partial\",\"online\",\"offline\"]"
     },
     {
-      "name": "768/overflow: 无 country_code 的节点显示「未分组」中性 chip",
+      "name": "768/overflow: 无 country_code 的节点归到「其他」大洲",
       "ok": true,
-      "detail": "{\"left\":100,\"top\":332.5,\"right\":189.91,\"bottom\":356.5,\"width\":89.91,\"height\":24,\"country\":\"ungrouped\",\"status\":\"ungrouped\",\"total\":2,\"online\":1,\"title\":\"未分组\",\"text\":\"未分组1/2\",\"background\":\"oklab(0.225 0.00129409 -0.00482963 / 0.6)\",\"color\":\"oklch(0.7 0.015 285)\"}"
+      "detail": "{\"left\":324.45,\"top\":302.5,\"right\":387.36,\"bottom\":326.5,\"width\":62.91,\"height\":24,\"continent\":\"OTHER\",\"status\":\"partial\",\"total\":2,\"online\":1,\"countryCount\":1,\"ariaLabel\":\"其他：在线 1 / 共 2 台\",\"text\":\"其他1/2\",\"background\":\"oklab(0.82 0.0277837 0.157569 / 0.08)\",\"color\":\"oklch(0.82 0.16 80)\"}"
     },
     {
       "name": "768/overflow: 三档底色互不相同（状态色 8%）",
       "ok": true,
-      "detail": "[[\"online\",\"oklab(0.73 -0.141272 0.0751154 / 0.08)\"],[\"partial\",\"oklab(0.82 0.0277837 0.157569 / 0.08)\"],[\"offline\",\"oklab(0.62 0.181262 0.0845237 / 0.08)\"],[\"ungrouped\",\"oklab(0.225 0.00129409 -0.00482963 / 0.6)\"]]"
+      "detail": "[[\"partial\",\"oklab(0.82 0.0277837 0.157569 / 0.08)\"],[\"online\",\"oklab(0.73 -0.141272 0.0751154 / 0.08)\"],[\"offline\",\"oklab(0.62 0.181262 0.0845237 / 0.08)\"]]"
     },
     {
-      "name": "768/overflow: 超过 8 个地区显示 +N",
+      "name": "768/overflow: 超过 6 个大洲才显示 +N",
       "ok": true,
-      "detail": "{\"left\":305.81,\"top\":332.5,\"right\":336.66,\"bottom\":356.5,\"width\":30.84,\"height\":24,\"text\":\"+6\",\"title\":\"另有 6 个地区、6 台节点\",\"regions\":6,\"nodes\":6}"
+      "detail": "{\"overflowChip\":null,\"expected\":0}"
     },
     {
       "name": "768/overflow: chips 行不超出卡片右缘",
       "ok": true,
-      "detail": "{\"chipRow\":{\"left\":44,\"top\":290.5,\"right\":724,\"bottom\":356.5,\"width\":680,\"height\":66},\"card\":{\"left\":24,\"top\":81,\"right\":744,\"bottom\":376.5,\"width\":720,\"height\":295.5}}"
+      "detail": "{\"chipRow\":{\"left\":44,\"top\":290.5,\"right\":724,\"bottom\":326.5,\"width\":680,\"height\":36},\"card\":{\"left\":24,\"top\":81,\"right\":744,\"bottom\":346.5,\"width\":720,\"height\":265.5}}"
     },
     {
       "name": "768/overflow: 无 console 错误",
@@ -1672,200 +1718,181 @@
         {
           "left": 120,
           "top": 347.7,
-          "right": 201.91,
+          "right": 189.64,
           "bottom": 371.7,
-          "width": 81.91,
+          "width": 69.64,
           "height": 24,
-          "country": "JP",
-          "status": "online",
-          "total": 4,
-          "online": 4,
-          "title": "日本",
-          "text": "🇯🇵日本4/4",
-          "background": "oklab(0.73 -0.141272 0.0751154 / 0.08)",
-          "color": "oklch(0.73 0.16 152)"
-        },
-        {
-          "left": 207.91,
-          "top": 347.7,
-          "right": 289.81,
-          "bottom": 371.7,
-          "width": 81.91,
-          "height": 24,
-          "country": "CN",
+          "continent": "AS",
           "status": "partial",
-          "total": 3,
-          "online": 2,
-          "title": "中国",
-          "text": "🇨🇳中国2/3",
+          "total": 13,
+          "online": 9,
+          "countryCount": 6,
+          "ariaLabel": "亚洲：在线 9 / 共 13 台",
+          "text": "亚洲9/13",
           "background": "oklab(0.82 0.0277837 0.157569 / 0.08)",
           "color": "oklch(0.82 0.16 80)"
         },
         {
-          "left": 295.81,
+          "left": 195.64,
           "top": 347.7,
-          "right": 377.72,
+          "right": 258.55,
           "bottom": 371.7,
-          "width": 81.91,
+          "width": 62.91,
           "height": 24,
-          "country": "DE",
+          "continent": "EU",
           "status": "online",
-          "total": 2,
-          "online": 2,
-          "title": "德国",
-          "text": "🇩🇪德国2/2",
+          "total": 4,
+          "online": 4,
+          "countryCount": 3,
+          "ariaLabel": "欧洲：在线 4 / 共 4 台",
+          "text": "欧洲4/4",
           "background": "oklab(0.73 -0.141272 0.0751154 / 0.08)",
           "color": "oklch(0.73 0.16 152)"
         },
         {
-          "left": 383.72,
+          "left": 264.55,
           "top": 347.7,
-          "right": 465.63,
+          "right": 338.45,
           "bottom": 371.7,
-          "width": 81.91,
+          "width": 73.91,
           "height": 24,
-          "country": "KR",
-          "status": "offline",
+          "continent": "NA",
+          "status": "partial",
+          "total": 3,
+          "online": 2,
+          "countryCount": 2,
+          "ariaLabel": "北美洲：在线 2 / 共 3 台",
+          "text": "北美洲2/3",
+          "background": "oklab(0.82 0.0277837 0.157569 / 0.08)",
+          "color": "oklch(0.82 0.16 80)"
+        },
+        {
+          "left": 344.45,
+          "top": 347.7,
+          "right": 407.36,
+          "bottom": 371.7,
+          "width": 62.91,
+          "height": 24,
+          "continent": "OTHER",
+          "status": "partial",
           "total": 2,
+          "online": 1,
+          "countryCount": 1,
+          "ariaLabel": "其他：在线 1 / 共 2 台",
+          "text": "其他1/2",
+          "background": "oklab(0.82 0.0277837 0.157569 / 0.08)",
+          "color": "oklch(0.82 0.16 80)"
+        },
+        {
+          "left": 413.36,
+          "top": 347.7,
+          "right": 487.27,
+          "bottom": 371.7,
+          "width": 73.91,
+          "height": 24,
+          "continent": "SA",
+          "status": "offline",
+          "total": 1,
           "online": 0,
-          "title": "韩国",
-          "text": "🇰🇷韩国0/2",
+          "countryCount": 1,
+          "ariaLabel": "南美洲：在线 0 / 共 1 台",
+          "text": "南美洲0/1",
           "background": "oklab(0.62 0.181262 0.0845237 / 0.08)",
           "color": "oklch(0.62 0.2 25)"
         },
         {
-          "left": 471.63,
+          "left": 493.27,
           "top": 347.7,
-          "right": 564.53,
+          "right": 567.17,
           "bottom": 371.7,
-          "width": 92.91,
+          "width": 73.91,
           "height": 24,
-          "country": "SG",
-          "status": "online",
-          "total": 2,
-          "online": 2,
-          "title": "新加坡",
-          "text": "🇸🇬新加坡2/2",
-          "background": "oklab(0.73 -0.141272 0.0751154 / 0.08)",
-          "color": "oklch(0.73 0.16 152)"
-        },
-        {
-          "left": 570.53,
-          "top": 347.7,
-          "right": 652.44,
-          "bottom": 371.7,
-          "width": 81.91,
-          "height": 24,
-          "country": "US",
-          "status": "partial",
-          "total": 2,
-          "online": 1,
-          "title": "美国",
-          "text": "🇺🇸美国1/2",
-          "background": "oklab(0.82 0.0277837 0.157569 / 0.08)",
-          "color": "oklch(0.82 0.16 80)"
-        },
-        {
-          "left": 658.44,
-          "top": 347.7,
-          "right": 748.34,
-          "bottom": 371.7,
-          "width": 89.91,
-          "height": 24,
-          "country": "ungrouped",
-          "status": "ungrouped",
-          "total": 2,
-          "online": 1,
-          "title": "未分组",
-          "text": "未分组1/2",
-          "background": "oklab(0.225 0.00129409 -0.00482963 / 0.6)",
-          "color": "oklch(0.7 0.015 285)"
-        },
-        {
-          "left": 754.34,
-          "top": 347.7,
-          "right": 858.25,
-          "bottom": 371.7,
-          "width": 103.91,
-          "height": 24,
-          "country": "AU",
+          "continent": "OC",
           "status": "online",
           "total": 1,
           "online": 1,
-          "title": "澳大利亚",
-          "text": "🇦🇺澳大利亚1/1",
+          "countryCount": 1,
+          "ariaLabel": "大洋洲：在线 1 / 共 1 台",
+          "text": "大洋洲1/1",
           "background": "oklab(0.73 -0.141272 0.0751154 / 0.08)",
           "color": "oklch(0.73 0.16 152)"
         }
       ],
-      "overflowChip": {
-        "left": 864.25,
-        "top": 347.7,
-        "right": 895.09,
-        "bottom": 371.7,
-        "width": 30.84,
-        "height": 24,
-        "text": "+6",
-        "title": "另有 6 个地区、6 台节点",
-        "regions": 6,
-        "nodes": 6
-      },
+      "overflowChip": null,
       "sparklines": [
         {
           "left": 64,
           "top": 253.09,
-          "right": 358,
+          "right": 276.5,
           "bottom": 277.09,
-          "width": 294,
+          "width": 212.5,
           "height": 24,
           "kind": "latency"
         },
         {
-          "left": 402,
+          "left": 316.5,
           "top": 253.09,
-          "right": 696,
+          "right": 529,
           "bottom": 277.09,
-          "width": 294,
+          "width": 212.5,
           "height": 24,
           "kind": "uptime"
         },
         {
-          "left": 740,
+          "left": 569,
+          "top": 253.09,
+          "right": 781.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "kind": "rate"
+        },
+        {
+          "left": 821.5,
           "top": 253.09,
           "right": 1034,
           "bottom": 277.09,
-          "width": 294,
+          "width": 212.5,
           "height": 24,
-          "kind": "rate"
+          "kind": "traffic"
         }
       ],
       "kpiColumns": [
         {
           "left": 64,
           "top": 171.09,
-          "right": 358,
+          "right": 276.5,
           "bottom": 277.09,
-          "width": 294,
+          "width": 212.5,
           "height": 106,
           "kpi": "latency"
         },
         {
-          "left": 402,
+          "left": 316.5,
           "top": 171.09,
-          "right": 696,
+          "right": 529,
           "bottom": 277.09,
-          "width": 294,
+          "width": 212.5,
           "height": 106,
           "kpi": "uptime"
         },
         {
-          "left": 740,
+          "left": 569,
+          "top": 171.09,
+          "right": 781.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "kpi": "rate"
+        },
+        {
+          "left": 821.5,
           "top": 171.09,
           "right": 1034,
           "bottom": 277.09,
-          "width": 294,
+          "width": 212.5,
           "height": 106,
-          "kpi": "rate"
+          "kpi": "traffic"
         }
       ],
       "tooltip": null
@@ -1909,6 +1936,48 @@
         "bottom": 187.75,
         "left": 1058
       }
+    },
+    "1440/dark-region-detail": {
+      "continent": "AS",
+      "countryCount": 6,
+      "rows": [
+        {
+          "country": "JP",
+          "online": 4,
+          "total": 4,
+          "text": "日本4/4"
+        },
+        {
+          "country": "CN",
+          "online": 2,
+          "total": 3,
+          "text": "中国2/3"
+        },
+        {
+          "country": "KR",
+          "online": 0,
+          "total": 2,
+          "text": "韩国0/2"
+        },
+        {
+          "country": "SG",
+          "online": 2,
+          "total": 2,
+          "text": "新加坡2/2"
+        },
+        {
+          "country": "HK",
+          "online": 1,
+          "total": 1,
+          "text": "香港1/1"
+        },
+        {
+          "country": "IN",
+          "online": 0,
+          "total": 1,
+          "text": "印度0/1"
+        }
+      ]
     },
     "1440/light": {
       "viewport": {
@@ -2109,200 +2178,181 @@
         {
           "left": 120,
           "top": 347.7,
-          "right": 201.91,
+          "right": 189.64,
           "bottom": 371.7,
-          "width": 81.91,
+          "width": 69.64,
           "height": 24,
-          "country": "JP",
-          "status": "online",
-          "total": 4,
-          "online": 4,
-          "title": "日本",
-          "text": "🇯🇵日本4/4",
-          "background": "oklab(0.52 -0.123613 0.065726 / 0.08)",
-          "color": "oklch(0.52 0.14 152)"
-        },
-        {
-          "left": 207.91,
-          "top": 347.7,
-          "right": 289.81,
-          "bottom": 371.7,
-          "width": 81.91,
-          "height": 24,
-          "country": "CN",
+          "continent": "AS",
           "status": "partial",
-          "total": 3,
-          "online": 2,
-          "title": "中国",
-          "text": "🇨🇳中国2/3",
+          "total": 13,
+          "online": 9,
+          "countryCount": 6,
+          "ariaLabel": "亚洲：在线 9 / 共 13 台",
+          "text": "亚洲9/13",
           "background": "oklab(0.53 0.0957846 0.110188 / 0.08)",
           "color": "oklch(0.53 0.146 49)"
         },
         {
-          "left": 295.81,
+          "left": 195.64,
           "top": 347.7,
-          "right": 377.72,
+          "right": 258.55,
           "bottom": 371.7,
-          "width": 81.91,
+          "width": 62.91,
           "height": 24,
-          "country": "DE",
+          "continent": "EU",
           "status": "online",
-          "total": 2,
-          "online": 2,
-          "title": "德国",
-          "text": "🇩🇪德国2/2",
+          "total": 4,
+          "online": 4,
+          "countryCount": 3,
+          "ariaLabel": "欧洲：在线 4 / 共 4 台",
+          "text": "欧洲4/4",
           "background": "oklab(0.52 -0.123613 0.065726 / 0.08)",
           "color": "oklch(0.52 0.14 152)"
         },
         {
-          "left": 383.72,
+          "left": 264.55,
           "top": 347.7,
-          "right": 465.63,
+          "right": 338.45,
           "bottom": 371.7,
-          "width": 81.91,
+          "width": 73.91,
           "height": 24,
-          "country": "KR",
-          "status": "offline",
+          "continent": "NA",
+          "status": "partial",
+          "total": 3,
+          "online": 2,
+          "countryCount": 2,
+          "ariaLabel": "北美洲：在线 2 / 共 3 台",
+          "text": "北美洲2/3",
+          "background": "oklab(0.53 0.0957846 0.110188 / 0.08)",
+          "color": "oklch(0.53 0.146 49)"
+        },
+        {
+          "left": 344.45,
+          "top": 347.7,
+          "right": 407.36,
+          "bottom": 371.7,
+          "width": 62.91,
+          "height": 24,
+          "continent": "OTHER",
+          "status": "partial",
           "total": 2,
+          "online": 1,
+          "countryCount": 1,
+          "ariaLabel": "其他：在线 1 / 共 2 台",
+          "text": "其他1/2",
+          "background": "oklab(0.53 0.0957846 0.110188 / 0.08)",
+          "color": "oklch(0.53 0.146 49)"
+        },
+        {
+          "left": 413.36,
+          "top": 347.7,
+          "right": 487.27,
+          "bottom": 371.7,
+          "width": 73.91,
+          "height": 24,
+          "continent": "SA",
+          "status": "offline",
+          "total": 1,
           "online": 0,
-          "title": "韩国",
-          "text": "🇰🇷韩国0/2",
+          "countryCount": 1,
+          "ariaLabel": "南美洲：在线 0 / 共 1 台",
+          "text": "南美洲0/1",
           "background": "oklab(0.57 0.188049 0.0888904 / 0.08)",
           "color": "oklch(0.57 0.208 25.3)"
         },
         {
-          "left": 471.63,
+          "left": 493.27,
           "top": 347.7,
-          "right": 564.53,
+          "right": 567.17,
           "bottom": 371.7,
-          "width": 92.91,
+          "width": 73.91,
           "height": 24,
-          "country": "SG",
-          "status": "online",
-          "total": 2,
-          "online": 2,
-          "title": "新加坡",
-          "text": "🇸🇬新加坡2/2",
-          "background": "oklab(0.52 -0.123613 0.065726 / 0.08)",
-          "color": "oklch(0.52 0.14 152)"
-        },
-        {
-          "left": 570.53,
-          "top": 347.7,
-          "right": 652.44,
-          "bottom": 371.7,
-          "width": 81.91,
-          "height": 24,
-          "country": "US",
-          "status": "partial",
-          "total": 2,
-          "online": 1,
-          "title": "美国",
-          "text": "🇺🇸美国1/2",
-          "background": "oklab(0.53 0.0957846 0.110188 / 0.08)",
-          "color": "oklch(0.53 0.146 49)"
-        },
-        {
-          "left": 658.44,
-          "top": 347.7,
-          "right": 748.34,
-          "bottom": 371.7,
-          "width": 89.91,
-          "height": 24,
-          "country": "ungrouped",
-          "status": "ungrouped",
-          "total": 2,
-          "online": 1,
-          "title": "未分组",
-          "text": "未分组1/2",
-          "background": "oklab(0.964 -0.000575074 -0.00597238 / 0.6)",
-          "color": "oklch(0.52 0.035 265.1)"
-        },
-        {
-          "left": 754.34,
-          "top": 347.7,
-          "right": 858.25,
-          "bottom": 371.7,
-          "width": 103.91,
-          "height": 24,
-          "country": "AU",
+          "continent": "OC",
           "status": "online",
           "total": 1,
           "online": 1,
-          "title": "澳大利亚",
-          "text": "🇦🇺澳大利亚1/1",
+          "countryCount": 1,
+          "ariaLabel": "大洋洲：在线 1 / 共 1 台",
+          "text": "大洋洲1/1",
           "background": "oklab(0.52 -0.123613 0.065726 / 0.08)",
           "color": "oklch(0.52 0.14 152)"
         }
       ],
-      "overflowChip": {
-        "left": 864.25,
-        "top": 347.7,
-        "right": 895.09,
-        "bottom": 371.7,
-        "width": 30.84,
-        "height": 24,
-        "text": "+6",
-        "title": "另有 6 个地区、6 台节点",
-        "regions": 6,
-        "nodes": 6
-      },
+      "overflowChip": null,
       "sparklines": [
         {
           "left": 64,
           "top": 253.09,
-          "right": 358,
+          "right": 276.5,
           "bottom": 277.09,
-          "width": 294,
+          "width": 212.5,
           "height": 24,
           "kind": "latency"
         },
         {
-          "left": 402,
+          "left": 316.5,
           "top": 253.09,
-          "right": 696,
+          "right": 529,
           "bottom": 277.09,
-          "width": 294,
+          "width": 212.5,
           "height": 24,
           "kind": "uptime"
         },
         {
-          "left": 740,
+          "left": 569,
+          "top": 253.09,
+          "right": 781.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "kind": "rate"
+        },
+        {
+          "left": 821.5,
           "top": 253.09,
           "right": 1034,
           "bottom": 277.09,
-          "width": 294,
+          "width": 212.5,
           "height": 24,
-          "kind": "rate"
+          "kind": "traffic"
         }
       ],
       "kpiColumns": [
         {
           "left": 64,
           "top": 171.09,
-          "right": 358,
+          "right": 276.5,
           "bottom": 277.09,
-          "width": 294,
+          "width": 212.5,
           "height": 106,
           "kpi": "latency"
         },
         {
-          "left": 402,
+          "left": 316.5,
           "top": 171.09,
-          "right": 696,
+          "right": 529,
           "bottom": 277.09,
-          "width": 294,
+          "width": 212.5,
           "height": 106,
           "kpi": "uptime"
         },
         {
-          "left": 740,
+          "left": 569,
+          "top": 171.09,
+          "right": 781.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "kpi": "rate"
+        },
+        {
+          "left": 821.5,
           "top": 171.09,
           "right": 1034,
           "bottom": 277.09,
-          "width": 294,
+          "width": 212.5,
           "height": 106,
-          "kpi": "rate"
+          "kpi": "traffic"
         }
       ],
       "tooltip": null
@@ -2347,6 +2397,48 @@
         "left": 1058
       }
     },
+    "1440/light-region-detail": {
+      "continent": "AS",
+      "countryCount": 6,
+      "rows": [
+        {
+          "country": "JP",
+          "online": 4,
+          "total": 4,
+          "text": "日本4/4"
+        },
+        {
+          "country": "CN",
+          "online": 2,
+          "total": 3,
+          "text": "中国2/3"
+        },
+        {
+          "country": "KR",
+          "online": 0,
+          "total": 2,
+          "text": "韩国0/2"
+        },
+        {
+          "country": "SG",
+          "online": 2,
+          "total": 2,
+          "text": "新加坡2/2"
+        },
+        {
+          "country": "HK",
+          "online": 1,
+          "total": 1,
+          "text": "香港1/1"
+        },
+        {
+          "country": "IN",
+          "online": 0,
+          "total": 1,
+          "text": "印度0/1"
+        }
+      ]
+    },
     "390/dark": {
       "viewport": {
         "width": 390,
@@ -2354,7 +2446,7 @@
       },
       "scrollWidth": 390,
       "bodyScrollWidth": 390,
-      "scrollHeight": 9860,
+      "scrollHeight": 9888,
       "theme": "dark",
       "lang": "zh-CN",
       "colors": {
@@ -2377,9 +2469,9 @@
         "left": 16,
         "top": 81,
         "right": 374,
-        "bottom": 879.75,
+        "bottom": 907.75,
         "width": 358,
-        "height": 798.75
+        "height": 826.75
       },
       "heroGrid": {
         "gridTemplateColumns": "358px",
@@ -2391,9 +2483,9 @@
         "left": 16,
         "top": 81,
         "right": 374,
-        "bottom": 523.75,
+        "bottom": 551.75,
         "width": 358,
-        "height": 442.75
+        "height": 470.75
       },
       "cardPaddingX": 32,
       "cardSurface": {
@@ -2408,9 +2500,9 @@
       },
       "stage": {
         "left": 25,
-        "top": 539.75,
+        "top": 567.75,
         "right": 365,
-        "bottom": 879.75,
+        "bottom": 907.75,
         "width": 340,
         "height": 340
       },
@@ -2426,9 +2518,9 @@
       },
       "globe": {
         "left": 25,
-        "top": 539.75,
+        "top": 567.75,
         "right": 365,
-        "bottom": 879.75,
+        "bottom": 907.75,
         "width": 340,
         "height": 340
       },
@@ -2450,9 +2542,9 @@
       "landSamples": 6847,
       "disc": {
         "left": 25,
-        "top": 539.75,
+        "top": 567.75,
         "right": 365,
-        "bottom": 879.75,
+        "bottom": 907.75,
         "width": 340,
         "height": 340
       },
@@ -2476,9 +2568,9 @@
         "ariaLabel": "节点颜色说明",
         "rect": {
           "left": 325,
-          "top": 539.75,
+          "top": 567.75,
           "right": 365,
-          "bottom": 579.75,
+          "bottom": 607.75,
           "width": 40,
           "height": 40
         },
@@ -2492,9 +2584,9 @@
       },
       "serverGrid": {
         "left": 16,
-        "top": 1023.75,
+        "top": 1051.75,
         "right": 374,
-        "bottom": 9844.34,
+        "bottom": 9872.34,
         "width": 358,
         "height": 8820.59
       },
@@ -2503,187 +2595,150 @@
       "serverCards": [
         {
           "left": 16,
-          "top": 1023.75,
+          "top": 1051.75,
           "right": 374,
-          "bottom": 1376.14,
+          "bottom": 1404.14,
           "width": 358,
           "height": 352.39
         },
         {
           "left": 16,
-          "top": 1392.14,
+          "top": 1420.14,
           "right": 374,
-          "bottom": 1744.53,
+          "bottom": 1772.53,
           "width": 358,
           "height": 352.39
         },
         {
           "left": 16,
-          "top": 1760.53,
+          "top": 1788.53,
           "right": 374,
-          "bottom": 2112.92,
+          "bottom": 2140.92,
           "width": 358,
           "height": 352.39
         },
         {
           "left": 16,
-          "top": 2128.92,
+          "top": 2156.92,
           "right": 374,
-          "bottom": 2481.31,
+          "bottom": 2509.31,
           "width": 358,
           "height": 352.39
         }
       ],
       "chipRow": {
         "left": 32,
-        "top": 411.75,
+        "top": 469.75,
         "right": 358,
-        "bottom": 507.75,
+        "bottom": 535.75,
         "width": 326,
-        "height": 96
+        "height": 66
       },
       "chips": [
         {
           "left": 88,
-          "top": 423.75,
-          "right": 169.91,
-          "bottom": 447.75,
-          "width": 81.91,
+          "top": 481.75,
+          "right": 157.64,
+          "bottom": 505.75,
+          "width": 69.64,
           "height": 24,
-          "country": "JP",
-          "status": "online",
-          "total": 4,
-          "online": 4,
-          "title": "日本",
-          "text": "🇯🇵日本4/4",
-          "background": "oklab(0.73 -0.141272 0.0751154 / 0.08)",
-          "color": "oklch(0.73 0.16 152)"
-        },
-        {
-          "left": 175.91,
-          "top": 423.75,
-          "right": 257.81,
-          "bottom": 447.75,
-          "width": 81.91,
-          "height": 24,
-          "country": "CN",
+          "continent": "AS",
           "status": "partial",
-          "total": 3,
-          "online": 2,
-          "title": "中国",
-          "text": "🇨🇳中国2/3",
+          "total": 13,
+          "online": 9,
+          "countryCount": 6,
+          "ariaLabel": "亚洲：在线 9 / 共 13 台",
+          "text": "亚洲9/13",
           "background": "oklab(0.82 0.0277837 0.157569 / 0.08)",
           "color": "oklch(0.82 0.16 80)"
         },
         {
-          "left": 263.81,
-          "top": 423.75,
-          "right": 345.72,
-          "bottom": 447.75,
-          "width": 81.91,
+          "left": 163.64,
+          "top": 481.75,
+          "right": 226.55,
+          "bottom": 505.75,
+          "width": 62.91,
           "height": 24,
-          "country": "DE",
+          "continent": "EU",
           "status": "online",
-          "total": 2,
-          "online": 2,
-          "title": "德国",
-          "text": "🇩🇪德国2/2",
+          "total": 4,
+          "online": 4,
+          "countryCount": 3,
+          "ariaLabel": "欧洲：在线 4 / 共 4 台",
+          "text": "欧洲4/4",
           "background": "oklab(0.73 -0.141272 0.0751154 / 0.08)",
           "color": "oklch(0.73 0.16 152)"
         },
         {
-          "left": 88,
-          "top": 453.75,
-          "right": 169.91,
-          "bottom": 477.75,
-          "width": 81.91,
+          "left": 232.55,
+          "top": 481.75,
+          "right": 306.45,
+          "bottom": 505.75,
+          "width": 73.91,
           "height": 24,
-          "country": "KR",
-          "status": "offline",
+          "continent": "NA",
+          "status": "partial",
+          "total": 3,
+          "online": 2,
+          "countryCount": 2,
+          "ariaLabel": "北美洲：在线 2 / 共 3 台",
+          "text": "北美洲2/3",
+          "background": "oklab(0.82 0.0277837 0.157569 / 0.08)",
+          "color": "oklch(0.82 0.16 80)"
+        },
+        {
+          "left": 88,
+          "top": 511.75,
+          "right": 150.91,
+          "bottom": 535.75,
+          "width": 62.91,
+          "height": 24,
+          "continent": "OTHER",
+          "status": "partial",
           "total": 2,
+          "online": 1,
+          "countryCount": 1,
+          "ariaLabel": "其他：在线 1 / 共 2 台",
+          "text": "其他1/2",
+          "background": "oklab(0.82 0.0277837 0.157569 / 0.08)",
+          "color": "oklch(0.82 0.16 80)"
+        },
+        {
+          "left": 156.91,
+          "top": 511.75,
+          "right": 230.81,
+          "bottom": 535.75,
+          "width": 73.91,
+          "height": 24,
+          "continent": "SA",
+          "status": "offline",
+          "total": 1,
           "online": 0,
-          "title": "韩国",
-          "text": "🇰🇷韩国0/2",
+          "countryCount": 1,
+          "ariaLabel": "南美洲：在线 0 / 共 1 台",
+          "text": "南美洲0/1",
           "background": "oklab(0.62 0.181262 0.0845237 / 0.08)",
           "color": "oklch(0.62 0.2 25)"
         },
         {
-          "left": 175.91,
-          "top": 453.75,
-          "right": 268.81,
-          "bottom": 477.75,
-          "width": 92.91,
+          "left": 236.81,
+          "top": 511.75,
+          "right": 310.72,
+          "bottom": 535.75,
+          "width": 73.91,
           "height": 24,
-          "country": "SG",
-          "status": "online",
-          "total": 2,
-          "online": 2,
-          "title": "新加坡",
-          "text": "🇸🇬新加坡2/2",
-          "background": "oklab(0.73 -0.141272 0.0751154 / 0.08)",
-          "color": "oklch(0.73 0.16 152)"
-        },
-        {
-          "left": 274.81,
-          "top": 453.75,
-          "right": 356.72,
-          "bottom": 477.75,
-          "width": 81.91,
-          "height": 24,
-          "country": "US",
-          "status": "partial",
-          "total": 2,
-          "online": 1,
-          "title": "美国",
-          "text": "🇺🇸美国1/2",
-          "background": "oklab(0.82 0.0277837 0.157569 / 0.08)",
-          "color": "oklch(0.82 0.16 80)"
-        },
-        {
-          "left": 88,
-          "top": 483.75,
-          "right": 177.91,
-          "bottom": 507.75,
-          "width": 89.91,
-          "height": 24,
-          "country": "ungrouped",
-          "status": "ungrouped",
-          "total": 2,
-          "online": 1,
-          "title": "未分组",
-          "text": "未分组1/2",
-          "background": "oklab(0.225 0.00129409 -0.00482963 / 0.6)",
-          "color": "oklch(0.7 0.015 285)"
-        },
-        {
-          "left": 183.91,
-          "top": 483.75,
-          "right": 287.81,
-          "bottom": 507.75,
-          "width": 103.91,
-          "height": 24,
-          "country": "AU",
+          "continent": "OC",
           "status": "online",
           "total": 1,
           "online": 1,
-          "title": "澳大利亚",
-          "text": "🇦🇺澳大利亚1/1",
+          "countryCount": 1,
+          "ariaLabel": "大洋洲：在线 1 / 共 1 台",
+          "text": "大洋洲1/1",
           "background": "oklab(0.73 -0.141272 0.0751154 / 0.08)",
           "color": "oklch(0.73 0.16 152)"
         }
       ],
-      "overflowChip": {
-        "left": 293.81,
-        "top": 483.75,
-        "right": 324.66,
-        "bottom": 507.75,
-        "width": 30.84,
-        "height": 24,
-        "text": "+6",
-        "title": "另有 6 个地区、6 台节点",
-        "regions": 6,
-        "nodes": 6
-      },
+      "overflowChip": null,
       "sparklines": [
         {
           "left": 221.09,
@@ -2711,6 +2766,15 @@
           "width": 136.91,
           "height": 20,
           "kind": "rate"
+        },
+        {
+          "left": 221.09,
+          "top": 396.25,
+          "right": 358,
+          "bottom": 416.25,
+          "width": 136.91,
+          "height": 20,
+          "kind": "traffic"
         }
       ],
       "kpiColumns": [
@@ -2736,10 +2800,19 @@
           "left": 32,
           "top": 287.75,
           "right": 358,
-          "bottom": 353.75,
+          "bottom": 366.75,
           "width": 326,
-          "height": 66,
+          "height": 79,
           "kpi": "rate"
+        },
+        {
+          "left": 32,
+          "top": 366.75,
+          "right": 358,
+          "bottom": 433.75,
+          "width": 326,
+          "height": 67,
+          "kpi": "traffic"
         }
       ],
       "tooltip": null
@@ -2751,7 +2824,7 @@
       },
       "scrollWidth": 390,
       "bodyScrollWidth": 390,
-      "scrollHeight": 9860,
+      "scrollHeight": 9888,
       "theme": "light",
       "lang": "zh-CN",
       "colors": {
@@ -2774,9 +2847,9 @@
         "left": 16,
         "top": 81,
         "right": 374,
-        "bottom": 879.75,
+        "bottom": 907.75,
         "width": 358,
-        "height": 798.75
+        "height": 826.75
       },
       "heroGrid": {
         "gridTemplateColumns": "358px",
@@ -2788,9 +2861,9 @@
         "left": 16,
         "top": 81,
         "right": 374,
-        "bottom": 523.75,
+        "bottom": 551.75,
         "width": 358,
-        "height": 442.75
+        "height": 470.75
       },
       "cardPaddingX": 32,
       "cardSurface": {
@@ -2805,9 +2878,9 @@
       },
       "stage": {
         "left": 25,
-        "top": 539.75,
+        "top": 567.75,
         "right": 365,
-        "bottom": 879.75,
+        "bottom": 907.75,
         "width": 340,
         "height": 340
       },
@@ -2823,9 +2896,9 @@
       },
       "globe": {
         "left": 25,
-        "top": 539.75,
+        "top": 567.75,
         "right": 365,
-        "bottom": 879.75,
+        "bottom": 907.75,
         "width": 340,
         "height": 340
       },
@@ -2847,9 +2920,9 @@
       "landSamples": 6847,
       "disc": {
         "left": 25,
-        "top": 539.75,
+        "top": 567.75,
         "right": 365,
-        "bottom": 879.75,
+        "bottom": 907.75,
         "width": 340,
         "height": 340
       },
@@ -2873,9 +2946,9 @@
         "ariaLabel": "节点颜色说明",
         "rect": {
           "left": 325,
-          "top": 539.75,
+          "top": 567.75,
           "right": 365,
-          "bottom": 579.75,
+          "bottom": 607.75,
           "width": 40,
           "height": 40
         },
@@ -2889,9 +2962,9 @@
       },
       "serverGrid": {
         "left": 16,
-        "top": 1023.75,
+        "top": 1051.75,
         "right": 374,
-        "bottom": 9844.34,
+        "bottom": 9872.34,
         "width": 358,
         "height": 8820.59
       },
@@ -2900,187 +2973,150 @@
       "serverCards": [
         {
           "left": 16,
-          "top": 1023.75,
+          "top": 1051.75,
           "right": 374,
-          "bottom": 1376.14,
+          "bottom": 1404.14,
           "width": 358,
           "height": 352.39
         },
         {
           "left": 16,
-          "top": 1392.14,
+          "top": 1420.14,
           "right": 374,
-          "bottom": 1744.53,
+          "bottom": 1772.53,
           "width": 358,
           "height": 352.39
         },
         {
           "left": 16,
-          "top": 1760.53,
+          "top": 1788.53,
           "right": 374,
-          "bottom": 2112.92,
+          "bottom": 2140.92,
           "width": 358,
           "height": 352.39
         },
         {
           "left": 16,
-          "top": 2128.92,
+          "top": 2156.92,
           "right": 374,
-          "bottom": 2481.31,
+          "bottom": 2509.31,
           "width": 358,
           "height": 352.39
         }
       ],
       "chipRow": {
         "left": 32,
-        "top": 411.75,
+        "top": 469.75,
         "right": 358,
-        "bottom": 507.75,
+        "bottom": 535.75,
         "width": 326,
-        "height": 96
+        "height": 66
       },
       "chips": [
         {
           "left": 88,
-          "top": 423.75,
-          "right": 169.91,
-          "bottom": 447.75,
-          "width": 81.91,
+          "top": 481.75,
+          "right": 157.64,
+          "bottom": 505.75,
+          "width": 69.64,
           "height": 24,
-          "country": "JP",
-          "status": "online",
-          "total": 4,
-          "online": 4,
-          "title": "日本",
-          "text": "🇯🇵日本4/4",
-          "background": "oklab(0.52 -0.123613 0.065726 / 0.08)",
-          "color": "oklch(0.52 0.14 152)"
-        },
-        {
-          "left": 175.91,
-          "top": 423.75,
-          "right": 257.81,
-          "bottom": 447.75,
-          "width": 81.91,
-          "height": 24,
-          "country": "CN",
+          "continent": "AS",
           "status": "partial",
-          "total": 3,
-          "online": 2,
-          "title": "中国",
-          "text": "🇨🇳中国2/3",
+          "total": 13,
+          "online": 9,
+          "countryCount": 6,
+          "ariaLabel": "亚洲：在线 9 / 共 13 台",
+          "text": "亚洲9/13",
           "background": "oklab(0.53 0.0957846 0.110188 / 0.08)",
           "color": "oklch(0.53 0.146 49)"
         },
         {
-          "left": 263.81,
-          "top": 423.75,
-          "right": 345.72,
-          "bottom": 447.75,
-          "width": 81.91,
+          "left": 163.64,
+          "top": 481.75,
+          "right": 226.55,
+          "bottom": 505.75,
+          "width": 62.91,
           "height": 24,
-          "country": "DE",
+          "continent": "EU",
           "status": "online",
-          "total": 2,
-          "online": 2,
-          "title": "德国",
-          "text": "🇩🇪德国2/2",
+          "total": 4,
+          "online": 4,
+          "countryCount": 3,
+          "ariaLabel": "欧洲：在线 4 / 共 4 台",
+          "text": "欧洲4/4",
           "background": "oklab(0.52 -0.123613 0.065726 / 0.08)",
           "color": "oklch(0.52 0.14 152)"
         },
         {
-          "left": 88,
-          "top": 453.75,
-          "right": 169.91,
-          "bottom": 477.75,
-          "width": 81.91,
+          "left": 232.55,
+          "top": 481.75,
+          "right": 306.45,
+          "bottom": 505.75,
+          "width": 73.91,
           "height": 24,
-          "country": "KR",
-          "status": "offline",
+          "continent": "NA",
+          "status": "partial",
+          "total": 3,
+          "online": 2,
+          "countryCount": 2,
+          "ariaLabel": "北美洲：在线 2 / 共 3 台",
+          "text": "北美洲2/3",
+          "background": "oklab(0.53 0.0957846 0.110188 / 0.08)",
+          "color": "oklch(0.53 0.146 49)"
+        },
+        {
+          "left": 88,
+          "top": 511.75,
+          "right": 150.91,
+          "bottom": 535.75,
+          "width": 62.91,
+          "height": 24,
+          "continent": "OTHER",
+          "status": "partial",
           "total": 2,
+          "online": 1,
+          "countryCount": 1,
+          "ariaLabel": "其他：在线 1 / 共 2 台",
+          "text": "其他1/2",
+          "background": "oklab(0.53 0.0957846 0.110188 / 0.08)",
+          "color": "oklch(0.53 0.146 49)"
+        },
+        {
+          "left": 156.91,
+          "top": 511.75,
+          "right": 230.81,
+          "bottom": 535.75,
+          "width": 73.91,
+          "height": 24,
+          "continent": "SA",
+          "status": "offline",
+          "total": 1,
           "online": 0,
-          "title": "韩国",
-          "text": "🇰🇷韩国0/2",
+          "countryCount": 1,
+          "ariaLabel": "南美洲：在线 0 / 共 1 台",
+          "text": "南美洲0/1",
           "background": "oklab(0.57 0.188049 0.0888904 / 0.08)",
           "color": "oklch(0.57 0.208 25.3)"
         },
         {
-          "left": 175.91,
-          "top": 453.75,
-          "right": 268.81,
-          "bottom": 477.75,
-          "width": 92.91,
+          "left": 236.81,
+          "top": 511.75,
+          "right": 310.72,
+          "bottom": 535.75,
+          "width": 73.91,
           "height": 24,
-          "country": "SG",
-          "status": "online",
-          "total": 2,
-          "online": 2,
-          "title": "新加坡",
-          "text": "🇸🇬新加坡2/2",
-          "background": "oklab(0.52 -0.123613 0.065726 / 0.08)",
-          "color": "oklch(0.52 0.14 152)"
-        },
-        {
-          "left": 274.81,
-          "top": 453.75,
-          "right": 356.72,
-          "bottom": 477.75,
-          "width": 81.91,
-          "height": 24,
-          "country": "US",
-          "status": "partial",
-          "total": 2,
-          "online": 1,
-          "title": "美国",
-          "text": "🇺🇸美国1/2",
-          "background": "oklab(0.53 0.0957846 0.110188 / 0.08)",
-          "color": "oklch(0.53 0.146 49)"
-        },
-        {
-          "left": 88,
-          "top": 483.75,
-          "right": 177.91,
-          "bottom": 507.75,
-          "width": 89.91,
-          "height": 24,
-          "country": "ungrouped",
-          "status": "ungrouped",
-          "total": 2,
-          "online": 1,
-          "title": "未分组",
-          "text": "未分组1/2",
-          "background": "oklab(0.964 -0.000575074 -0.00597238 / 0.6)",
-          "color": "oklch(0.52 0.035 265.1)"
-        },
-        {
-          "left": 183.91,
-          "top": 483.75,
-          "right": 287.81,
-          "bottom": 507.75,
-          "width": 103.91,
-          "height": 24,
-          "country": "AU",
+          "continent": "OC",
           "status": "online",
           "total": 1,
           "online": 1,
-          "title": "澳大利亚",
-          "text": "🇦🇺澳大利亚1/1",
+          "countryCount": 1,
+          "ariaLabel": "大洋洲：在线 1 / 共 1 台",
+          "text": "大洋洲1/1",
           "background": "oklab(0.52 -0.123613 0.065726 / 0.08)",
           "color": "oklch(0.52 0.14 152)"
         }
       ],
-      "overflowChip": {
-        "left": 293.81,
-        "top": 483.75,
-        "right": 324.66,
-        "bottom": 507.75,
-        "width": 30.84,
-        "height": 24,
-        "text": "+6",
-        "title": "另有 6 个地区、6 台节点",
-        "regions": 6,
-        "nodes": 6
-      },
+      "overflowChip": null,
       "sparklines": [
         {
           "left": 221.09,
@@ -3108,6 +3144,15 @@
           "width": 136.91,
           "height": 20,
           "kind": "rate"
+        },
+        {
+          "left": 221.09,
+          "top": 396.25,
+          "right": 358,
+          "bottom": 416.25,
+          "width": 136.91,
+          "height": 20,
+          "kind": "traffic"
         }
       ],
       "kpiColumns": [
@@ -3133,10 +3178,19 @@
           "left": 32,
           "top": 287.75,
           "right": 358,
-          "bottom": 353.75,
+          "bottom": 366.75,
           "width": 326,
-          "height": 66,
+          "height": 79,
           "kpi": "rate"
+        },
+        {
+          "left": 32,
+          "top": 366.75,
+          "right": 358,
+          "bottom": 433.75,
+          "width": 326,
+          "height": 67,
+          "kpi": "traffic"
         }
       ],
       "tooltip": null
@@ -3340,200 +3394,181 @@
         {
           "left": 120,
           "top": 347.7,
-          "right": 201.91,
+          "right": 189.64,
           "bottom": 371.7,
-          "width": 81.91,
+          "width": 69.64,
           "height": 24,
-          "country": "JP",
-          "status": "online",
-          "total": 4,
-          "online": 4,
-          "title": "日本",
-          "text": "🇯🇵日本4/4",
-          "background": "oklab(0.73 -0.141272 0.0751154 / 0.08)",
-          "color": "oklch(0.73 0.16 152)"
-        },
-        {
-          "left": 207.91,
-          "top": 347.7,
-          "right": 289.81,
-          "bottom": 371.7,
-          "width": 81.91,
-          "height": 24,
-          "country": "CN",
+          "continent": "AS",
           "status": "partial",
-          "total": 3,
-          "online": 2,
-          "title": "中国",
-          "text": "🇨🇳中国2/3",
+          "total": 13,
+          "online": 9,
+          "countryCount": 6,
+          "ariaLabel": "亚洲：在线 9 / 共 13 台",
+          "text": "亚洲9/13",
           "background": "oklab(0.82 0.0277837 0.157569 / 0.08)",
           "color": "oklch(0.82 0.16 80)"
         },
         {
-          "left": 295.81,
+          "left": 195.64,
           "top": 347.7,
-          "right": 377.72,
+          "right": 258.55,
           "bottom": 371.7,
-          "width": 81.91,
+          "width": 62.91,
           "height": 24,
-          "country": "DE",
+          "continent": "EU",
           "status": "online",
-          "total": 2,
-          "online": 2,
-          "title": "德国",
-          "text": "🇩🇪德国2/2",
+          "total": 4,
+          "online": 4,
+          "countryCount": 3,
+          "ariaLabel": "欧洲：在线 4 / 共 4 台",
+          "text": "欧洲4/4",
           "background": "oklab(0.73 -0.141272 0.0751154 / 0.08)",
           "color": "oklch(0.73 0.16 152)"
         },
         {
-          "left": 383.72,
+          "left": 264.55,
           "top": 347.7,
-          "right": 465.63,
+          "right": 338.45,
           "bottom": 371.7,
-          "width": 81.91,
+          "width": 73.91,
           "height": 24,
-          "country": "KR",
-          "status": "offline",
+          "continent": "NA",
+          "status": "partial",
+          "total": 3,
+          "online": 2,
+          "countryCount": 2,
+          "ariaLabel": "北美洲：在线 2 / 共 3 台",
+          "text": "北美洲2/3",
+          "background": "oklab(0.82 0.0277837 0.157569 / 0.08)",
+          "color": "oklch(0.82 0.16 80)"
+        },
+        {
+          "left": 344.45,
+          "top": 347.7,
+          "right": 407.36,
+          "bottom": 371.7,
+          "width": 62.91,
+          "height": 24,
+          "continent": "OTHER",
+          "status": "partial",
           "total": 2,
+          "online": 1,
+          "countryCount": 1,
+          "ariaLabel": "其他：在线 1 / 共 2 台",
+          "text": "其他1/2",
+          "background": "oklab(0.82 0.0277837 0.157569 / 0.08)",
+          "color": "oklch(0.82 0.16 80)"
+        },
+        {
+          "left": 413.36,
+          "top": 347.7,
+          "right": 487.27,
+          "bottom": 371.7,
+          "width": 73.91,
+          "height": 24,
+          "continent": "SA",
+          "status": "offline",
+          "total": 1,
           "online": 0,
-          "title": "韩国",
-          "text": "🇰🇷韩国0/2",
+          "countryCount": 1,
+          "ariaLabel": "南美洲：在线 0 / 共 1 台",
+          "text": "南美洲0/1",
           "background": "oklab(0.62 0.181262 0.0845237 / 0.08)",
           "color": "oklch(0.62 0.2 25)"
         },
         {
-          "left": 471.63,
+          "left": 493.27,
           "top": 347.7,
-          "right": 564.53,
+          "right": 567.17,
           "bottom": 371.7,
-          "width": 92.91,
+          "width": 73.91,
           "height": 24,
-          "country": "SG",
-          "status": "online",
-          "total": 2,
-          "online": 2,
-          "title": "新加坡",
-          "text": "🇸🇬新加坡2/2",
-          "background": "oklab(0.73 -0.141272 0.0751154 / 0.08)",
-          "color": "oklch(0.73 0.16 152)"
-        },
-        {
-          "left": 570.53,
-          "top": 347.7,
-          "right": 652.44,
-          "bottom": 371.7,
-          "width": 81.91,
-          "height": 24,
-          "country": "US",
-          "status": "partial",
-          "total": 2,
-          "online": 1,
-          "title": "美国",
-          "text": "🇺🇸美国1/2",
-          "background": "oklab(0.82 0.0277837 0.157569 / 0.08)",
-          "color": "oklch(0.82 0.16 80)"
-        },
-        {
-          "left": 658.44,
-          "top": 347.7,
-          "right": 748.34,
-          "bottom": 371.7,
-          "width": 89.91,
-          "height": 24,
-          "country": "ungrouped",
-          "status": "ungrouped",
-          "total": 2,
-          "online": 1,
-          "title": "未分组",
-          "text": "未分组1/2",
-          "background": "oklab(0.225 0.00129409 -0.00482963 / 0.6)",
-          "color": "oklch(0.7 0.015 285)"
-        },
-        {
-          "left": 754.34,
-          "top": 347.7,
-          "right": 858.25,
-          "bottom": 371.7,
-          "width": 103.91,
-          "height": 24,
-          "country": "AU",
+          "continent": "OC",
           "status": "online",
           "total": 1,
           "online": 1,
-          "title": "澳大利亚",
-          "text": "🇦🇺澳大利亚1/1",
+          "countryCount": 1,
+          "ariaLabel": "大洋洲：在线 1 / 共 1 台",
+          "text": "大洋洲1/1",
           "background": "oklab(0.73 -0.141272 0.0751154 / 0.08)",
           "color": "oklch(0.73 0.16 152)"
         }
       ],
-      "overflowChip": {
-        "left": 864.25,
-        "top": 347.7,
-        "right": 895.09,
-        "bottom": 371.7,
-        "width": 30.84,
-        "height": 24,
-        "text": "+6",
-        "title": "另有 6 个地区、6 台节点",
-        "regions": 6,
-        "nodes": 6
-      },
+      "overflowChip": null,
       "sparklines": [
         {
           "left": 64,
           "top": 253.09,
-          "right": 358,
+          "right": 276.5,
           "bottom": 277.09,
-          "width": 294,
+          "width": 212.5,
           "height": 24,
           "kind": "latency"
         },
         {
-          "left": 402,
+          "left": 316.5,
           "top": 253.09,
-          "right": 696,
+          "right": 529,
           "bottom": 277.09,
-          "width": 294,
+          "width": 212.5,
           "height": 24,
           "kind": "uptime"
         },
         {
-          "left": 740,
+          "left": 569,
+          "top": 253.09,
+          "right": 781.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "kind": "rate"
+        },
+        {
+          "left": 821.5,
           "top": 253.09,
           "right": 1034,
           "bottom": 277.09,
-          "width": 294,
+          "width": 212.5,
           "height": 24,
-          "kind": "rate"
+          "kind": "traffic"
         }
       ],
       "kpiColumns": [
         {
           "left": 64,
           "top": 171.09,
-          "right": 358,
+          "right": 276.5,
           "bottom": 277.09,
-          "width": 294,
+          "width": 212.5,
           "height": 106,
           "kpi": "latency"
         },
         {
-          "left": 402,
+          "left": 316.5,
           "top": 171.09,
-          "right": 696,
+          "right": 529,
           "bottom": 277.09,
-          "width": 294,
+          "width": 212.5,
           "height": 106,
           "kpi": "uptime"
         },
         {
-          "left": 740,
+          "left": 569,
+          "top": 171.09,
+          "right": 781.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "kpi": "rate"
+        },
+        {
+          "left": 821.5,
           "top": 171.09,
           "right": 1034,
           "bottom": 277.09,
-          "width": 294,
+          "width": 212.5,
           "height": 106,
-          "kpi": "rate"
+          "kpi": "traffic"
         }
       ],
       "tooltip": null
@@ -3898,210 +3933,191 @@
       ],
       "chipRow": {
         "left": 64,
-        "top": 323.7,
+        "top": 347.7,
         "right": 1034,
-        "bottom": 377.7,
+        "bottom": 371.7,
         "width": 970,
-        "height": 54
+        "height": 24
       },
       "chips": [
         {
           "left": 116.13,
-          "top": 323.7,
-          "right": 208.3,
-          "bottom": 347.7,
-          "width": 92.17,
+          "top": 347.7,
+          "right": 185.84,
+          "bottom": 371.7,
+          "width": 69.72,
           "height": 24,
-          "country": "JP",
-          "status": "online",
-          "total": 4,
-          "online": 4,
-          "title": "Japan",
-          "text": "🇯🇵Japan4/4",
-          "background": "oklab(0.73 -0.141272 0.0751154 / 0.08)",
-          "color": "oklch(0.73 0.16 152)"
-        },
-        {
-          "left": 214.3,
-          "top": 323.7,
-          "right": 303.95,
-          "bottom": 347.7,
-          "width": 89.66,
-          "height": 24,
-          "country": "CN",
+          "continent": "AS",
           "status": "partial",
-          "total": 3,
-          "online": 2,
-          "title": "China",
-          "text": "🇨🇳China2/3",
+          "total": 13,
+          "online": 9,
+          "countryCount": 6,
+          "ariaLabel": "Asia: 9 of 13 online",
+          "text": "Asia9/13",
           "background": "oklab(0.82 0.0277837 0.157569 / 0.08)",
           "color": "oklch(0.82 0.16 80)"
         },
         {
-          "left": 309.95,
-          "top": 323.7,
-          "right": 416,
-          "bottom": 347.7,
-          "width": 106.05,
+          "left": 191.84,
+          "top": 347.7,
+          "right": 269.06,
+          "bottom": 371.7,
+          "width": 77.22,
           "height": 24,
-          "country": "DE",
+          "continent": "EU",
           "status": "online",
-          "total": 2,
-          "online": 2,
-          "title": "Germany",
-          "text": "🇩🇪Germany2/2",
+          "total": 4,
+          "online": 4,
+          "countryCount": 3,
+          "ariaLabel": "Europe: 4 of 4 online",
+          "text": "Europe4/4",
           "background": "oklab(0.73 -0.141272 0.0751154 / 0.08)",
           "color": "oklch(0.73 0.16 152)"
         },
         {
-          "left": 422,
-          "top": 323.7,
-          "right": 544.78,
-          "bottom": 347.7,
-          "width": 122.78,
+          "left": 275.06,
+          "top": 347.7,
+          "right": 390.14,
+          "bottom": 371.7,
+          "width": 115.08,
           "height": 24,
-          "country": "KR",
-          "status": "offline",
+          "continent": "NA",
+          "status": "partial",
+          "total": 3,
+          "online": 2,
+          "countryCount": 2,
+          "ariaLabel": "North America: 2 of 3 online",
+          "text": "North America2/3",
+          "background": "oklab(0.82 0.0277837 0.157569 / 0.08)",
+          "color": "oklch(0.82 0.16 80)"
+        },
+        {
+          "left": 396.14,
+          "top": 347.7,
+          "right": 466.33,
+          "bottom": 371.7,
+          "width": 70.19,
+          "height": 24,
+          "continent": "OTHER",
+          "status": "partial",
           "total": 2,
+          "online": 1,
+          "countryCount": 1,
+          "ariaLabel": "Other: 1 of 2 online",
+          "text": "Other1/2",
+          "background": "oklab(0.82 0.0277837 0.157569 / 0.08)",
+          "color": "oklch(0.82 0.16 80)"
+        },
+        {
+          "left": 472.33,
+          "top": 347.7,
+          "right": 588.94,
+          "bottom": 371.7,
+          "width": 116.61,
+          "height": 24,
+          "continent": "SA",
+          "status": "offline",
+          "total": 1,
           "online": 0,
-          "title": "South Korea",
-          "text": "🇰🇷South Korea0/2",
+          "countryCount": 1,
+          "ariaLabel": "South America: 0 of 1 online",
+          "text": "South America0/1",
           "background": "oklab(0.62 0.181262 0.0845237 / 0.08)",
           "color": "oklch(0.62 0.2 25)"
         },
         {
-          "left": 550.78,
-          "top": 323.7,
-          "right": 663.28,
-          "bottom": 347.7,
-          "width": 112.5,
+          "left": 594.94,
+          "top": 347.7,
+          "right": 678.23,
+          "bottom": 371.7,
+          "width": 83.3,
           "height": 24,
-          "country": "SG",
-          "status": "online",
-          "total": 2,
-          "online": 2,
-          "title": "Singapore",
-          "text": "🇸🇬Singapore2/2",
-          "background": "oklab(0.73 -0.141272 0.0751154 / 0.08)",
-          "color": "oklch(0.73 0.16 152)"
-        },
-        {
-          "left": 669.28,
-          "top": 323.7,
-          "right": 799.09,
-          "bottom": 347.7,
-          "width": 129.81,
-          "height": 24,
-          "country": "US",
-          "status": "partial",
-          "total": 2,
-          "online": 1,
-          "title": "United States",
-          "text": "🇺🇸United States1/2",
-          "background": "oklab(0.82 0.0277837 0.157569 / 0.08)",
-          "color": "oklch(0.82 0.16 80)"
-        },
-        {
-          "left": 805.09,
-          "top": 323.7,
-          "right": 918.88,
-          "bottom": 347.7,
-          "width": 113.78,
-          "height": 24,
-          "country": "ungrouped",
-          "status": "ungrouped",
-          "total": 2,
-          "online": 1,
-          "title": "Ungrouped",
-          "text": "Ungrouped1/2",
-          "background": "oklab(0.225 0.00129409 -0.00482963 / 0.6)",
-          "color": "oklch(0.7 0.015 285)"
-        },
-        {
-          "left": 924.88,
-          "top": 323.7,
-          "right": 1030.59,
-          "bottom": 347.7,
-          "width": 105.72,
-          "height": 24,
-          "country": "AU",
+          "continent": "OC",
           "status": "online",
           "total": 1,
           "online": 1,
-          "title": "Australia",
-          "text": "🇦🇺Australia1/1",
+          "countryCount": 1,
+          "ariaLabel": "Oceania: 1 of 1 online",
+          "text": "Oceania1/1",
           "background": "oklab(0.73 -0.141272 0.0751154 / 0.08)",
           "color": "oklch(0.73 0.16 152)"
         }
       ],
-      "overflowChip": {
-        "left": 116.13,
-        "top": 353.7,
-        "right": 146.97,
-        "bottom": 377.7,
-        "width": 30.84,
-        "height": 24,
-        "text": "+6",
-        "title": "6 more regions, 6 nodes",
-        "regions": 6,
-        "nodes": 6
-      },
+      "overflowChip": null,
       "sparklines": [
         {
           "left": 64,
-          "top": 241.09,
-          "right": 358,
-          "bottom": 265.09,
-          "width": 294,
+          "top": 253.09,
+          "right": 276.5,
+          "bottom": 277.09,
+          "width": 212.5,
           "height": 24,
           "kind": "latency"
         },
         {
-          "left": 402,
-          "top": 241.09,
-          "right": 696,
-          "bottom": 265.09,
-          "width": 294,
+          "left": 316.5,
+          "top": 253.09,
+          "right": 529,
+          "bottom": 277.09,
+          "width": 212.5,
           "height": 24,
           "kind": "uptime"
         },
         {
-          "left": 740,
-          "top": 241.09,
-          "right": 1034,
-          "bottom": 265.09,
-          "width": 294,
+          "left": 569,
+          "top": 253.09,
+          "right": 781.5,
+          "bottom": 277.09,
+          "width": 212.5,
           "height": 24,
           "kind": "rate"
+        },
+        {
+          "left": 821.5,
+          "top": 253.09,
+          "right": 1034,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "kind": "traffic"
         }
       ],
       "kpiColumns": [
         {
           "left": 64,
-          "top": 159.09,
-          "right": 358,
-          "bottom": 265.09,
-          "width": 294,
+          "top": 171.09,
+          "right": 276.5,
+          "bottom": 277.09,
+          "width": 212.5,
           "height": 106,
           "kpi": "latency"
         },
         {
-          "left": 402,
-          "top": 159.09,
-          "right": 696,
-          "bottom": 265.09,
-          "width": 294,
+          "left": 316.5,
+          "top": 171.09,
+          "right": 529,
+          "bottom": 277.09,
+          "width": 212.5,
           "height": 106,
           "kpi": "uptime"
         },
         {
-          "left": 740,
-          "top": 159.09,
-          "right": 1034,
-          "bottom": 265.09,
-          "width": 294,
+          "left": 569,
+          "top": 171.09,
+          "right": 781.5,
+          "bottom": 277.09,
+          "width": 212.5,
           "height": 106,
           "kpi": "rate"
+        },
+        {
+          "left": 821.5,
+          "top": 171.09,
+          "right": 1034,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "kpi": "traffic"
         }
       ],
       "tooltip": null
@@ -4364,200 +4380,181 @@
         {
           "left": 100,
           "top": 323.7,
-          "right": 181.91,
+          "right": 169.64,
           "bottom": 347.7,
-          "width": 81.91,
+          "width": 69.64,
           "height": 24,
-          "country": "JP",
-          "status": "online",
-          "total": 4,
-          "online": 4,
-          "title": "日本",
-          "text": "🇯🇵日本4/4",
-          "background": "oklab(0.73 -0.141272 0.0751154 / 0.08)",
-          "color": "oklch(0.73 0.16 152)"
-        },
-        {
-          "left": 187.91,
-          "top": 323.7,
-          "right": 269.81,
-          "bottom": 347.7,
-          "width": 81.91,
-          "height": 24,
-          "country": "CN",
+          "continent": "AS",
           "status": "partial",
-          "total": 3,
-          "online": 2,
-          "title": "中国",
-          "text": "🇨🇳中国2/3",
+          "total": 13,
+          "online": 9,
+          "countryCount": 6,
+          "ariaLabel": "亚洲：在线 9 / 共 13 台",
+          "text": "亚洲9/13",
           "background": "oklab(0.82 0.0277837 0.157569 / 0.08)",
           "color": "oklch(0.82 0.16 80)"
         },
         {
-          "left": 275.81,
+          "left": 175.64,
           "top": 323.7,
-          "right": 357.72,
+          "right": 238.55,
           "bottom": 347.7,
-          "width": 81.91,
+          "width": 62.91,
           "height": 24,
-          "country": "DE",
+          "continent": "EU",
           "status": "online",
-          "total": 2,
-          "online": 2,
-          "title": "德国",
-          "text": "🇩🇪德国2/2",
+          "total": 4,
+          "online": 4,
+          "countryCount": 3,
+          "ariaLabel": "欧洲：在线 4 / 共 4 台",
+          "text": "欧洲4/4",
           "background": "oklab(0.73 -0.141272 0.0751154 / 0.08)",
           "color": "oklch(0.73 0.16 152)"
         },
         {
-          "left": 363.72,
+          "left": 244.55,
           "top": 323.7,
-          "right": 445.63,
+          "right": 318.45,
           "bottom": 347.7,
-          "width": 81.91,
+          "width": 73.91,
           "height": 24,
-          "country": "KR",
-          "status": "offline",
+          "continent": "NA",
+          "status": "partial",
+          "total": 3,
+          "online": 2,
+          "countryCount": 2,
+          "ariaLabel": "北美洲：在线 2 / 共 3 台",
+          "text": "北美洲2/3",
+          "background": "oklab(0.82 0.0277837 0.157569 / 0.08)",
+          "color": "oklch(0.82 0.16 80)"
+        },
+        {
+          "left": 324.45,
+          "top": 323.7,
+          "right": 387.36,
+          "bottom": 347.7,
+          "width": 62.91,
+          "height": 24,
+          "continent": "OTHER",
+          "status": "partial",
           "total": 2,
+          "online": 1,
+          "countryCount": 1,
+          "ariaLabel": "其他：在线 1 / 共 2 台",
+          "text": "其他1/2",
+          "background": "oklab(0.82 0.0277837 0.157569 / 0.08)",
+          "color": "oklch(0.82 0.16 80)"
+        },
+        {
+          "left": 393.36,
+          "top": 323.7,
+          "right": 467.27,
+          "bottom": 347.7,
+          "width": 73.91,
+          "height": 24,
+          "continent": "SA",
+          "status": "offline",
+          "total": 1,
           "online": 0,
-          "title": "韩国",
-          "text": "🇰🇷韩国0/2",
+          "countryCount": 1,
+          "ariaLabel": "南美洲：在线 0 / 共 1 台",
+          "text": "南美洲0/1",
           "background": "oklab(0.62 0.181262 0.0845237 / 0.08)",
           "color": "oklch(0.62 0.2 25)"
         },
         {
-          "left": 451.63,
+          "left": 473.27,
           "top": 323.7,
-          "right": 544.53,
+          "right": 547.17,
           "bottom": 347.7,
-          "width": 92.91,
+          "width": 73.91,
           "height": 24,
-          "country": "SG",
-          "status": "online",
-          "total": 2,
-          "online": 2,
-          "title": "新加坡",
-          "text": "🇸🇬新加坡2/2",
-          "background": "oklab(0.73 -0.141272 0.0751154 / 0.08)",
-          "color": "oklch(0.73 0.16 152)"
-        },
-        {
-          "left": 550.53,
-          "top": 323.7,
-          "right": 632.44,
-          "bottom": 347.7,
-          "width": 81.91,
-          "height": 24,
-          "country": "US",
-          "status": "partial",
-          "total": 2,
-          "online": 1,
-          "title": "美国",
-          "text": "🇺🇸美国1/2",
-          "background": "oklab(0.82 0.0277837 0.157569 / 0.08)",
-          "color": "oklch(0.82 0.16 80)"
-        },
-        {
-          "left": 638.44,
-          "top": 323.7,
-          "right": 728.34,
-          "bottom": 347.7,
-          "width": 89.91,
-          "height": 24,
-          "country": "ungrouped",
-          "status": "ungrouped",
-          "total": 2,
-          "online": 1,
-          "title": "未分组",
-          "text": "未分组1/2",
-          "background": "oklab(0.225 0.00129409 -0.00482963 / 0.6)",
-          "color": "oklch(0.7 0.015 285)"
-        },
-        {
-          "left": 734.34,
-          "top": 323.7,
-          "right": 838.25,
-          "bottom": 347.7,
-          "width": 103.91,
-          "height": 24,
-          "country": "AU",
+          "continent": "OC",
           "status": "online",
           "total": 1,
           "online": 1,
-          "title": "澳大利亚",
-          "text": "🇦🇺澳大利亚1/1",
+          "countryCount": 1,
+          "ariaLabel": "大洋洲：在线 1 / 共 1 台",
+          "text": "大洋洲1/1",
           "background": "oklab(0.73 -0.141272 0.0751154 / 0.08)",
           "color": "oklch(0.73 0.16 152)"
         }
       ],
-      "overflowChip": {
-        "left": 844.25,
-        "top": 323.7,
-        "right": 875.09,
-        "bottom": 347.7,
-        "width": 30.84,
-        "height": 24,
-        "text": "+6",
-        "title": "另有 6 个地区、6 台节点",
-        "regions": 6,
-        "nodes": 6
-      },
+      "overflowChip": null,
       "sparklines": [
         {
           "left": 44,
           "top": 241.09,
-          "right": 308,
+          "right": 234,
           "bottom": 265.09,
-          "width": 264,
+          "width": 190,
           "height": 24,
           "kind": "latency"
         },
         {
-          "left": 352,
+          "left": 274,
           "top": 241.09,
-          "right": 616,
+          "right": 464,
           "bottom": 265.09,
-          "width": 264,
+          "width": 190,
           "height": 24,
           "kind": "uptime"
         },
         {
-          "left": 660,
+          "left": 504,
+          "top": 241.09,
+          "right": 694,
+          "bottom": 265.09,
+          "width": 190,
+          "height": 24,
+          "kind": "rate"
+        },
+        {
+          "left": 734,
           "top": 241.09,
           "right": 924,
           "bottom": 265.09,
-          "width": 264,
+          "width": 190,
           "height": 24,
-          "kind": "rate"
+          "kind": "traffic"
         }
       ],
       "kpiColumns": [
         {
           "left": 44,
           "top": 159.09,
-          "right": 308,
+          "right": 234,
           "bottom": 265.09,
-          "width": 264,
+          "width": 190,
           "height": 106,
           "kpi": "latency"
         },
         {
-          "left": 352,
+          "left": 274,
           "top": 159.09,
-          "right": 616,
+          "right": 464,
           "bottom": 265.09,
-          "width": 264,
+          "width": 190,
           "height": 106,
           "kpi": "uptime"
         },
         {
-          "left": 660,
+          "left": 504,
+          "top": 159.09,
+          "right": 694,
+          "bottom": 265.09,
+          "width": 190,
+          "height": 106,
+          "kpi": "rate"
+        },
+        {
+          "left": 734,
           "top": 159.09,
           "right": 924,
           "bottom": 265.09,
-          "width": 264,
+          "width": 190,
           "height": 106,
-          "kpi": "rate"
+          "kpi": "traffic"
         }
       ],
       "tooltip": null
@@ -4751,210 +4748,191 @@
       ],
       "chipRow": {
         "left": 44,
-        "top": 314.63,
+        "top": 338.63,
         "right": 649.33,
-        "bottom": 368.63,
+        "bottom": 362.63,
         "width": 605.33,
-        "height": 54
+        "height": 24
       },
       "chips": [
         {
           "left": 100,
-          "top": 314.63,
-          "right": 181.91,
-          "bottom": 338.63,
-          "width": 81.91,
+          "top": 338.63,
+          "right": 169.64,
+          "bottom": 362.63,
+          "width": 69.64,
           "height": 24,
-          "country": "JP",
-          "status": "online",
-          "total": 4,
-          "online": 4,
-          "title": "日本",
-          "text": "🇯🇵日本4/4",
-          "background": "oklab(0.73 -0.141272 0.0751154 / 0.08)",
-          "color": "oklch(0.73 0.16 152)"
-        },
-        {
-          "left": 187.91,
-          "top": 314.63,
-          "right": 269.81,
-          "bottom": 338.63,
-          "width": 81.91,
-          "height": 24,
-          "country": "CN",
+          "continent": "AS",
           "status": "partial",
-          "total": 3,
-          "online": 2,
-          "title": "中国",
-          "text": "🇨🇳中国2/3",
+          "total": 13,
+          "online": 9,
+          "countryCount": 6,
+          "ariaLabel": "亚洲：在线 9 / 共 13 台",
+          "text": "亚洲9/13",
           "background": "oklab(0.82 0.0277837 0.157569 / 0.08)",
           "color": "oklch(0.82 0.16 80)"
         },
         {
-          "left": 275.81,
-          "top": 314.63,
-          "right": 357.72,
-          "bottom": 338.63,
-          "width": 81.91,
+          "left": 175.64,
+          "top": 338.63,
+          "right": 238.55,
+          "bottom": 362.63,
+          "width": 62.91,
           "height": 24,
-          "country": "DE",
+          "continent": "EU",
           "status": "online",
-          "total": 2,
-          "online": 2,
-          "title": "德国",
-          "text": "🇩🇪德国2/2",
+          "total": 4,
+          "online": 4,
+          "countryCount": 3,
+          "ariaLabel": "欧洲：在线 4 / 共 4 台",
+          "text": "欧洲4/4",
           "background": "oklab(0.73 -0.141272 0.0751154 / 0.08)",
           "color": "oklch(0.73 0.16 152)"
         },
         {
-          "left": 363.72,
-          "top": 314.63,
-          "right": 445.63,
-          "bottom": 338.63,
-          "width": 81.91,
+          "left": 244.55,
+          "top": 338.63,
+          "right": 318.45,
+          "bottom": 362.63,
+          "width": 73.91,
           "height": 24,
-          "country": "KR",
-          "status": "offline",
+          "continent": "NA",
+          "status": "partial",
+          "total": 3,
+          "online": 2,
+          "countryCount": 2,
+          "ariaLabel": "北美洲：在线 2 / 共 3 台",
+          "text": "北美洲2/3",
+          "background": "oklab(0.82 0.0277837 0.157569 / 0.08)",
+          "color": "oklch(0.82 0.16 80)"
+        },
+        {
+          "left": 324.45,
+          "top": 338.63,
+          "right": 387.36,
+          "bottom": 362.63,
+          "width": 62.91,
+          "height": 24,
+          "continent": "OTHER",
+          "status": "partial",
           "total": 2,
+          "online": 1,
+          "countryCount": 1,
+          "ariaLabel": "其他：在线 1 / 共 2 台",
+          "text": "其他1/2",
+          "background": "oklab(0.82 0.0277837 0.157569 / 0.08)",
+          "color": "oklch(0.82 0.16 80)"
+        },
+        {
+          "left": 393.36,
+          "top": 338.63,
+          "right": 467.27,
+          "bottom": 362.63,
+          "width": 73.91,
+          "height": 24,
+          "continent": "SA",
+          "status": "offline",
+          "total": 1,
           "online": 0,
-          "title": "韩国",
-          "text": "🇰🇷韩国0/2",
+          "countryCount": 1,
+          "ariaLabel": "南美洲：在线 0 / 共 1 台",
+          "text": "南美洲0/1",
           "background": "oklab(0.62 0.181262 0.0845237 / 0.08)",
           "color": "oklch(0.62 0.2 25)"
         },
         {
-          "left": 451.63,
-          "top": 314.63,
-          "right": 544.53,
-          "bottom": 338.63,
-          "width": 92.91,
+          "left": 473.27,
+          "top": 338.63,
+          "right": 547.17,
+          "bottom": 362.63,
+          "width": 73.91,
           "height": 24,
-          "country": "SG",
-          "status": "online",
-          "total": 2,
-          "online": 2,
-          "title": "新加坡",
-          "text": "🇸🇬新加坡2/2",
-          "background": "oklab(0.73 -0.141272 0.0751154 / 0.08)",
-          "color": "oklch(0.73 0.16 152)"
-        },
-        {
-          "left": 550.53,
-          "top": 314.63,
-          "right": 632.44,
-          "bottom": 338.63,
-          "width": 81.91,
-          "height": 24,
-          "country": "US",
-          "status": "partial",
-          "total": 2,
-          "online": 1,
-          "title": "美国",
-          "text": "🇺🇸美国1/2",
-          "background": "oklab(0.82 0.0277837 0.157569 / 0.08)",
-          "color": "oklch(0.82 0.16 80)"
-        },
-        {
-          "left": 100,
-          "top": 344.63,
-          "right": 189.91,
-          "bottom": 368.63,
-          "width": 89.91,
-          "height": 24,
-          "country": "ungrouped",
-          "status": "ungrouped",
-          "total": 2,
-          "online": 1,
-          "title": "未分组",
-          "text": "未分组1/2",
-          "background": "oklab(0.225 0.00129409 -0.00482963 / 0.6)",
-          "color": "oklch(0.7 0.015 285)"
-        },
-        {
-          "left": 195.91,
-          "top": 344.63,
-          "right": 299.81,
-          "bottom": 368.63,
-          "width": 103.91,
-          "height": 24,
-          "country": "AU",
+          "continent": "OC",
           "status": "online",
           "total": 1,
           "online": 1,
-          "title": "澳大利亚",
-          "text": "🇦🇺澳大利亚1/1",
+          "countryCount": 1,
+          "ariaLabel": "大洋洲：在线 1 / 共 1 台",
+          "text": "大洋洲1/1",
           "background": "oklab(0.73 -0.141272 0.0751154 / 0.08)",
           "color": "oklch(0.73 0.16 152)"
         }
       ],
-      "overflowChip": {
-        "left": 305.81,
-        "top": 344.63,
-        "right": 336.66,
-        "bottom": 368.63,
-        "width": 30.84,
-        "height": 24,
-        "text": "+6",
-        "title": "另有 6 个地区、6 台节点",
-        "regions": 6,
-        "nodes": 6
-      },
+      "overflowChip": null,
       "sparklines": [
         {
           "left": 44,
-          "top": 236.56,
-          "right": 216.44,
-          "bottom": 260.56,
-          "width": 172.44,
+          "top": 248.56,
+          "right": 165.33,
+          "bottom": 272.56,
+          "width": 121.33,
           "height": 24,
           "kind": "latency"
         },
         {
-          "left": 260.44,
-          "top": 236.56,
-          "right": 432.88,
-          "bottom": 260.56,
-          "width": 172.44,
+          "left": 205.33,
+          "top": 248.56,
+          "right": 326.66,
+          "bottom": 272.56,
+          "width": 121.33,
           "height": 24,
           "kind": "uptime"
         },
         {
-          "left": 476.88,
-          "top": 236.56,
-          "right": 649.31,
-          "bottom": 260.56,
-          "width": 172.44,
+          "left": 366.66,
+          "top": 248.56,
+          "right": 487.98,
+          "bottom": 272.56,
+          "width": 121.33,
           "height": 24,
           "kind": "rate"
+        },
+        {
+          "left": 527.98,
+          "top": 248.56,
+          "right": 649.33,
+          "bottom": 272.56,
+          "width": 121.34,
+          "height": 24,
+          "kind": "traffic"
         }
       ],
       "kpiColumns": [
         {
           "left": 44,
-          "top": 154.56,
-          "right": 216.44,
-          "bottom": 260.56,
-          "width": 172.44,
+          "top": 166.56,
+          "right": 165.33,
+          "bottom": 272.56,
+          "width": 121.33,
           "height": 106,
           "kpi": "latency"
         },
         {
-          "left": 260.44,
-          "top": 154.56,
-          "right": 432.88,
-          "bottom": 260.56,
-          "width": 172.44,
+          "left": 205.33,
+          "top": 166.56,
+          "right": 326.66,
+          "bottom": 272.56,
+          "width": 121.33,
           "height": 106,
           "kpi": "uptime"
         },
         {
-          "left": 476.88,
-          "top": 154.56,
-          "right": 649.31,
-          "bottom": 260.56,
-          "width": 172.44,
+          "left": 366.66,
+          "top": 166.56,
+          "right": 487.98,
+          "bottom": 272.56,
+          "width": 121.33,
           "height": 106,
           "kpi": "rate"
+        },
+        {
+          "left": 527.98,
+          "top": 166.56,
+          "right": 649.33,
+          "bottom": 272.56,
+          "width": 121.34,
+          "height": 106,
+          "kpi": "traffic"
         }
       ],
       "tooltip": null
@@ -4966,7 +4944,7 @@
       },
       "scrollWidth": 768,
       "bodyScrollWidth": 768,
-      "scrollHeight": 4991,
+      "scrollHeight": 4961,
       "theme": "dark",
       "lang": "zh-CN",
       "colors": {
@@ -4989,9 +4967,9 @@
         "left": 24,
         "top": 81,
         "right": 744,
-        "bottom": 732.5,
+        "bottom": 702.5,
         "width": 720,
-        "height": 651.5
+        "height": 621.5
       },
       "heroGrid": {
         "gridTemplateColumns": "352px 352px",
@@ -5003,9 +4981,9 @@
         "left": 24,
         "top": 81,
         "right": 744,
-        "bottom": 376.5,
+        "bottom": 346.5,
         "width": 720,
-        "height": 295.5
+        "height": 265.5
       },
       "cardPaddingX": 40,
       "cardSurface": {
@@ -5020,9 +4998,9 @@
       },
       "stage": {
         "left": 30,
-        "top": 392.5,
+        "top": 362.5,
         "right": 370,
-        "bottom": 732.5,
+        "bottom": 702.5,
         "width": 340,
         "height": 340
       },
@@ -5038,9 +5016,9 @@
       },
       "globe": {
         "left": 30,
-        "top": 392.5,
+        "top": 362.5,
         "right": 370,
-        "bottom": 732.5,
+        "bottom": 702.5,
         "width": 340,
         "height": 340
       },
@@ -5062,9 +5040,9 @@
       "landSamples": 6847,
       "disc": {
         "left": 30,
-        "top": 392.5,
+        "top": 362.5,
         "right": 370,
-        "bottom": 732.5,
+        "bottom": 702.5,
         "width": 340,
         "height": 340
       },
@@ -5088,9 +5066,9 @@
         "ariaLabel": "节点颜色说明",
         "rect": {
           "left": 342,
-          "top": 392.5,
+          "top": 362.5,
           "right": 370,
-          "bottom": 420.5,
+          "bottom": 390.5,
           "width": 28,
           "height": 28
         },
@@ -5104,9 +5082,9 @@
       },
       "serverGrid": {
         "left": 24,
-        "top": 836.5,
+        "top": 806.5,
         "right": 744,
-        "bottom": 4974.8,
+        "bottom": 4944.8,
         "width": 720,
         "height": 4138.3
       },
@@ -5115,33 +5093,33 @@
       "serverCards": [
         {
           "left": 24,
-          "top": 836.5,
+          "top": 806.5,
           "right": 376,
-          "bottom": 1166.89,
+          "bottom": 1136.89,
           "width": 352,
           "height": 330.39
         },
         {
           "left": 392,
-          "top": 836.5,
+          "top": 806.5,
           "right": 744,
-          "bottom": 1166.89,
+          "bottom": 1136.89,
           "width": 352,
           "height": 330.39
         },
         {
           "left": 24,
-          "top": 1182.89,
+          "top": 1152.89,
           "right": 376,
-          "bottom": 1513.28,
+          "bottom": 1483.28,
           "width": 352,
           "height": 330.39
         },
         {
           "left": 392,
-          "top": 1182.89,
+          "top": 1152.89,
           "right": 744,
-          "bottom": 1513.28,
+          "bottom": 1483.28,
           "width": 352,
           "height": 330.39
         }
@@ -5150,208 +5128,189 @@
         "left": 44,
         "top": 290.5,
         "right": 724,
-        "bottom": 356.5,
+        "bottom": 326.5,
         "width": 680,
-        "height": 66
+        "height": 36
       },
       "chips": [
         {
           "left": 100,
           "top": 302.5,
-          "right": 181.91,
+          "right": 169.64,
           "bottom": 326.5,
-          "width": 81.91,
+          "width": 69.64,
           "height": 24,
-          "country": "JP",
-          "status": "online",
-          "total": 4,
-          "online": 4,
-          "title": "日本",
-          "text": "🇯🇵日本4/4",
-          "background": "oklab(0.73 -0.141272 0.0751154 / 0.08)",
-          "color": "oklch(0.73 0.16 152)"
-        },
-        {
-          "left": 187.91,
-          "top": 302.5,
-          "right": 269.81,
-          "bottom": 326.5,
-          "width": 81.91,
-          "height": 24,
-          "country": "CN",
+          "continent": "AS",
           "status": "partial",
-          "total": 3,
-          "online": 2,
-          "title": "中国",
-          "text": "🇨🇳中国2/3",
+          "total": 13,
+          "online": 9,
+          "countryCount": 6,
+          "ariaLabel": "亚洲：在线 9 / 共 13 台",
+          "text": "亚洲9/13",
           "background": "oklab(0.82 0.0277837 0.157569 / 0.08)",
           "color": "oklch(0.82 0.16 80)"
         },
         {
-          "left": 275.81,
+          "left": 175.64,
           "top": 302.5,
-          "right": 357.72,
+          "right": 238.55,
           "bottom": 326.5,
-          "width": 81.91,
+          "width": 62.91,
           "height": 24,
-          "country": "DE",
+          "continent": "EU",
           "status": "online",
-          "total": 2,
-          "online": 2,
-          "title": "德国",
-          "text": "🇩🇪德国2/2",
+          "total": 4,
+          "online": 4,
+          "countryCount": 3,
+          "ariaLabel": "欧洲：在线 4 / 共 4 台",
+          "text": "欧洲4/4",
           "background": "oklab(0.73 -0.141272 0.0751154 / 0.08)",
           "color": "oklch(0.73 0.16 152)"
         },
         {
-          "left": 363.72,
+          "left": 244.55,
           "top": 302.5,
-          "right": 445.63,
+          "right": 318.45,
           "bottom": 326.5,
-          "width": 81.91,
+          "width": 73.91,
           "height": 24,
-          "country": "KR",
-          "status": "offline",
+          "continent": "NA",
+          "status": "partial",
+          "total": 3,
+          "online": 2,
+          "countryCount": 2,
+          "ariaLabel": "北美洲：在线 2 / 共 3 台",
+          "text": "北美洲2/3",
+          "background": "oklab(0.82 0.0277837 0.157569 / 0.08)",
+          "color": "oklch(0.82 0.16 80)"
+        },
+        {
+          "left": 324.45,
+          "top": 302.5,
+          "right": 387.36,
+          "bottom": 326.5,
+          "width": 62.91,
+          "height": 24,
+          "continent": "OTHER",
+          "status": "partial",
           "total": 2,
+          "online": 1,
+          "countryCount": 1,
+          "ariaLabel": "其他：在线 1 / 共 2 台",
+          "text": "其他1/2",
+          "background": "oklab(0.82 0.0277837 0.157569 / 0.08)",
+          "color": "oklch(0.82 0.16 80)"
+        },
+        {
+          "left": 393.36,
+          "top": 302.5,
+          "right": 467.27,
+          "bottom": 326.5,
+          "width": 73.91,
+          "height": 24,
+          "continent": "SA",
+          "status": "offline",
+          "total": 1,
           "online": 0,
-          "title": "韩国",
-          "text": "🇰🇷韩国0/2",
+          "countryCount": 1,
+          "ariaLabel": "南美洲：在线 0 / 共 1 台",
+          "text": "南美洲0/1",
           "background": "oklab(0.62 0.181262 0.0845237 / 0.08)",
           "color": "oklch(0.62 0.2 25)"
         },
         {
-          "left": 451.63,
+          "left": 473.27,
           "top": 302.5,
-          "right": 544.53,
+          "right": 547.17,
           "bottom": 326.5,
-          "width": 92.91,
+          "width": 73.91,
           "height": 24,
-          "country": "SG",
-          "status": "online",
-          "total": 2,
-          "online": 2,
-          "title": "新加坡",
-          "text": "🇸🇬新加坡2/2",
-          "background": "oklab(0.73 -0.141272 0.0751154 / 0.08)",
-          "color": "oklch(0.73 0.16 152)"
-        },
-        {
-          "left": 550.53,
-          "top": 302.5,
-          "right": 632.44,
-          "bottom": 326.5,
-          "width": 81.91,
-          "height": 24,
-          "country": "US",
-          "status": "partial",
-          "total": 2,
-          "online": 1,
-          "title": "美国",
-          "text": "🇺🇸美国1/2",
-          "background": "oklab(0.82 0.0277837 0.157569 / 0.08)",
-          "color": "oklch(0.82 0.16 80)"
-        },
-        {
-          "left": 100,
-          "top": 332.5,
-          "right": 189.91,
-          "bottom": 356.5,
-          "width": 89.91,
-          "height": 24,
-          "country": "ungrouped",
-          "status": "ungrouped",
-          "total": 2,
-          "online": 1,
-          "title": "未分组",
-          "text": "未分组1/2",
-          "background": "oklab(0.225 0.00129409 -0.00482963 / 0.6)",
-          "color": "oklch(0.7 0.015 285)"
-        },
-        {
-          "left": 195.91,
-          "top": 332.5,
-          "right": 299.81,
-          "bottom": 356.5,
-          "width": 103.91,
-          "height": 24,
-          "country": "AU",
+          "continent": "OC",
           "status": "online",
           "total": 1,
           "online": 1,
-          "title": "澳大利亚",
-          "text": "🇦🇺澳大利亚1/1",
+          "countryCount": 1,
+          "ariaLabel": "大洋洲：在线 1 / 共 1 台",
+          "text": "大洋洲1/1",
           "background": "oklab(0.73 -0.141272 0.0751154 / 0.08)",
           "color": "oklch(0.73 0.16 152)"
         }
       ],
-      "overflowChip": {
-        "left": 305.81,
-        "top": 332.5,
-        "right": 336.66,
-        "bottom": 356.5,
-        "width": 30.84,
-        "height": 24,
-        "text": "+6",
-        "title": "另有 6 个地区、6 台节点",
-        "regions": 6,
-        "nodes": 6
-      },
+      "overflowChip": null,
       "sparklines": [
         {
           "left": 44,
           "top": 230.5,
-          "right": 241.33,
+          "right": 184,
           "bottom": 254.5,
-          "width": 197.33,
+          "width": 140,
           "height": 24,
           "kind": "latency"
         },
         {
-          "left": 285.33,
+          "left": 224,
           "top": 230.5,
-          "right": 482.66,
+          "right": 364,
           "bottom": 254.5,
-          "width": 197.33,
+          "width": 140,
           "height": 24,
           "kind": "uptime"
         },
         {
-          "left": 526.66,
+          "left": 404,
           "top": 230.5,
-          "right": 723.98,
+          "right": 544,
           "bottom": 254.5,
-          "width": 197.33,
+          "width": 140,
           "height": 24,
           "kind": "rate"
+        },
+        {
+          "left": 584,
+          "top": 230.5,
+          "right": 724,
+          "bottom": 254.5,
+          "width": 140,
+          "height": 24,
+          "kind": "traffic"
         }
       ],
       "kpiColumns": [
         {
           "left": 44,
           "top": 148.5,
-          "right": 241.33,
+          "right": 184,
           "bottom": 254.5,
-          "width": 197.33,
+          "width": 140,
           "height": 106,
           "kpi": "latency"
         },
         {
-          "left": 285.33,
+          "left": 224,
           "top": 148.5,
-          "right": 482.66,
+          "right": 364,
           "bottom": 254.5,
-          "width": 197.33,
+          "width": 140,
           "height": 106,
           "kpi": "uptime"
         },
         {
-          "left": 526.66,
+          "left": 404,
           "top": 148.5,
-          "right": 723.98,
+          "right": 544,
           "bottom": 254.5,
-          "width": 197.33,
+          "width": 140,
           "height": 106,
           "kpi": "rate"
+        },
+        {
+          "left": 584,
+          "top": 148.5,
+          "right": 724,
+          "bottom": 254.5,
+          "width": 140,
+          "height": 106,
+          "kpi": "traffic"
         }
       ],
       "tooltip": null

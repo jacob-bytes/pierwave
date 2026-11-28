@@ -11,7 +11,8 @@
  * - 页头与服务器列表共用 4 列栅格：KPI 卡片占 3 列、地球占最后 1 列
  *   （1440 下 326px，300–340 区间）；卡片右缘与第 3 张服务器卡右缘对齐；
  * - 地球独立成块（无背景 / 边框 / 环 / 影）；图例收成右上角问号 button + tooltip；
- * - <lg 地球落到卡片下方，宽度最多 340px；地区 chips 三色 + 未分组 + N；
+ * - <lg 地球落到卡片下方，宽度最多 340px；大洲 chips 三色 + 其他 + N，
+ *   悬停展开国家明细（最多 8 行 + N）；
  * - 陆地点阵 / 节点对比度实测（暗色 foreground 45%、亮色 #9aa0ad）；
  * - 陆地点阵 1.5° 采样、节点三档状态色（全在线 / 部分离线 / 全离线）像素取样；
  * - 节点直径随台数变大（1 台 4px、4 台 8px）并带 2px 卡片色描边；
@@ -24,7 +25,8 @@
  * grid (KPI card 3 cols, globe the last col, 326px at 1440) with the card's right
  * edge on the third server card, no card material on the globe, the legend
  * collapsed into a "?" button + tooltip; <lg globe below the card (max 340px);
- * region chips (three tones + ungrouped + N) and measured dot/node contrast;
+ * continent chips (three tones + Other + N, country detail on hover) and measured
+ * dot/node contrast;
  * 1.5° dot sampling; status-coloured nodes verified from canvas pixels; node
  * radius grows with node count and the node keeps a card-coloured stroke; hover
  * tooltip with country, totals and at most three node names (one shot per
@@ -60,7 +62,7 @@ import {
   globeSummaryCountry,
   projectGlobePoint,
 } from "../src/lib/globeProjection.ts";
-import { regionChips } from "../src/lib/statusRegions.ts";
+import { continentChips } from "../src/lib/statusRegions.ts";
 
 const WEB = fileURLToPath(new URL("..", import.meta.url));
 const ROOT = resolve(WEB, "..");
@@ -197,8 +199,8 @@ function buildServers() {
       });
     });
   }
-  // 两个没有国家代码的节点：地球不落点，但地区 chips 必须归到「未分组」，
-  // 用中性色，不把它伪装成绿 / 黄 / 红。
+  // 两个没有国家代码的节点：地球不落点，但大洲 chips 必须把它们归到「其他」，
+  // 在「其他」chip 的悬停明细里显示为「未分组」一行。
   for (const [name, online] of [
     ["未分组-01", true],
     ["未分组-02", false],
@@ -249,7 +251,7 @@ function buildServers() {
 
 const SERVERS = buildServers();
 const NODES = globeCountryNodes(SERVERS);
-const REGIONS = regionChips(SERVERS);
+const REGIONS = continentChips(SERVERS);
 const FACING_DEG = globeFacingLongitude(NODES);
 const SUMMARY = globeSummaryCountry(NODES);
 const STATUS_COUNTS = NODES.reduce(
@@ -398,7 +400,8 @@ const report = {
     globeDiameterWide: GLOBE_1440,
     cardRightAlignsThirdServerCard: true,
     legend: "small ? button with a hover/focus tooltip, no standing caption",
-    regionChips: "max 8, node count desc, +N overflow, read-only",
+    regionChips:
+      "max 6 continents, node count desc, +N overflow, country detail on hover",
   },
   fixture: {
     servers: SERVERS.length,
@@ -468,7 +471,7 @@ async function openPage(
       return (
         canvas instanceof HTMLCanvasElement &&
         canvas.width > 100 &&
-        sparklines.length === 3 &&
+        sparklines.length === 4 &&
         hint !== null &&
         document.querySelectorAll("[data-region-chip]").length > 0 &&
         document.querySelector('[data-slot="status-server-grid"]') !== null &&
@@ -712,11 +715,14 @@ async function measure(page) {
       chips: [...document.querySelectorAll("[data-region-chip]")].map(
         (element) => ({
           ...rect(element),
-          country: element.getAttribute("data-region-country"),
+          continent: element.getAttribute("data-region-continent"),
           status: element.getAttribute("data-region-status"),
           total: Number(element.getAttribute("data-region-total")),
           online: Number(element.getAttribute("data-region-online")),
-          title: element.getAttribute("title"),
+          countryCount: Number(
+            element.getAttribute("data-region-country-count"),
+          ),
+          ariaLabel: element.getAttribute("aria-label"),
           text: element.textContent,
           background: getComputedStyle(element).backgroundColor,
           color: getComputedStyle(element).color,
@@ -777,7 +783,7 @@ function parseTracks(value) {
 }
 
 function assertCommon(label, metrics, hintAria) {
-  check(`${label}: 三条迷你趋势线都在`, metrics.sparklines.length === 3);
+  check(`${label}: 四条迷你趋势线都在`, metrics.sparklines.length === 4);
   check(
     `${label}: 地球 aria-hidden（装饰层，不抢读屏）`,
     metrics.globeAriaHidden === "true",
@@ -972,8 +978,8 @@ function assertWideLayout(label, metrics) {
     }),
   );
   check(
-    `${label}: 三列 KPI 等分铺满卡片内容宽度`,
-    metrics.kpiColumns.length === 3 &&
+    `${label}: 四列 KPI 等分铺满卡片内容宽度`,
+    metrics.kpiColumns.length === 4 &&
       metrics.card !== null &&
       metrics.cardPaddingX !== null &&
       Math.abs(
@@ -985,7 +991,7 @@ function assertWideLayout(label, metrics) {
           (metrics.card.left + metrics.cardPaddingX / 2),
       ) <= 2 &&
       Math.abs(
-        metrics.kpiColumns[2].right -
+        metrics.kpiColumns[3].right -
           (metrics.card.right - metrics.cardPaddingX / 2),
       ) <= 2,
     JSON.stringify({
@@ -993,7 +999,7 @@ function assertWideLayout(label, metrics) {
       card: metrics.card,
       cardPaddingX: metrics.cardPaddingX,
       firstLeft: metrics.kpiColumns[0]?.left,
-      lastRight: metrics.kpiColumns[2]?.right,
+      lastRight: metrics.kpiColumns[3]?.right,
     }),
   );
   check(
@@ -1107,8 +1113,10 @@ async function sampleCanvas(page, targets) {
     };
 
     const pixel = (px, py) => [...ctx.getImageData(px, py, 1, 1).data];
+    // 国家整片点阵也用同一个状态色（透明度 0.8），只比 RGB 会把相邻的陆地点
+    // 也算进节点直径；节点填充接近不透明（>= 0.88），用 alpha 门槛把点阵排除。
     const same = (data, rgb) =>
-      data[3] > 32 &&
+      data[3] > 235 &&
       Math.abs(data[0] - rgb[0]) <= 10 &&
       Math.abs(data[1] - rgb[1]) <= 10 &&
       Math.abs(data[2] - rgb[2]) <= 10;
@@ -1249,13 +1257,13 @@ async function checkHintTooltip(
   await page.waitForTimeout(250);
 }
 
-/** 地区 chips：数量 / 排序 / 三色映射 / 未分组 / +N / 不溢出。 */
+/** 大洲 chips：数量 / 排序 / 三色映射 / 其他 / +N / 不溢出。 */
 function assertRegionChips(label, metrics) {
   const expected = REGIONS.chips;
   check(
-    `${label}: 地区 chips 最多 8 个`,
+    `${label}: 大洲 chips 最多 6 枚`,
     metrics.chips.length === expected.length &&
-      metrics.chips.length === Math.min(8, expected.length),
+      metrics.chips.length === Math.min(6, expected.length),
     JSON.stringify({
       rendered: metrics.chips.length,
       expected: expected.length,
@@ -1265,12 +1273,12 @@ function assertRegionChips(label, metrics) {
     `${label}: chips 按节点数降序，顺序与聚合一致`,
     metrics.chips.every(
       (chip, index) =>
-        chip.country === (expected[index]?.country ?? "ungrouped") &&
+        chip.continent === (expected[index]?.continent ?? null) &&
         chip.total === expected[index]?.total &&
         chip.online === expected[index]?.online,
     ),
     JSON.stringify(
-      metrics.chips.map((chip) => [chip.country, chip.total, chip.online]),
+      metrics.chips.map((chip) => [chip.continent, chip.total, chip.online]),
     ),
   );
   check(
@@ -1281,25 +1289,30 @@ function assertRegionChips(label, metrics) {
     ),
     JSON.stringify(metrics.chips.map((chip) => chip.total)),
   );
-  // 每枚 chip 的 `在线/总数` 与 aria/title 都来自同一份数据。
+  // 每枚 chip 的 `在线/总数` 与 aria-label 都来自同一份数据。
   check(
-    `${label}: chip 文本含「在线/总数」且 title 是完整国家名`,
+    `${label}: chip 文本含「在线/总数」且 aria-label 完整`,
     metrics.chips.every((chip) => {
       const group = expected.find(
-        (item) => (item.country ?? "ungrouped") === chip.country,
+        (item) => item.continent === chip.continent,
       );
       return (
         group !== undefined &&
         chip.text.includes(`${group.online}/${group.total}`) &&
-        typeof chip.title === "string" &&
-        chip.title.length > 0
+        typeof chip.ariaLabel === "string" &&
+        chip.ariaLabel.length > 0 &&
+        chip.countryCount === group.countries.length
       );
     }),
     JSON.stringify(
-      metrics.chips.map((chip) => [chip.text, chip.title]),
+      metrics.chips.map((chip) => [
+        chip.text,
+        chip.ariaLabel,
+        chip.countryCount,
+      ]),
     ),
   );
-  // 三档状态色在 fixture 里各至少一枚；未分组必须是中性 `ungrouped`。
+  // 三档状态色在 fixture 里各至少一枚。
   const statuses = new Set(metrics.chips.map((chip) => chip.status));
   check(
     `${label}: 绿 / 黄 / 红三档 chip 同屏`,
@@ -1308,32 +1321,38 @@ function assertRegionChips(label, metrics) {
       statuses.has("offline"),
     JSON.stringify([...statuses]),
   );
-  const ungrouped = metrics.chips.find((chip) => chip.country === "ungrouped");
+  // 没有 country_code 的节点归到「其他」，不再单独一枚「未分组」chip。
+  const other = metrics.chips.find((chip) => chip.continent === "OTHER");
   check(
-    `${label}: 无 country_code 的节点显示「未分组」中性 chip`,
-    ungrouped !== undefined &&
-      ungrouped.status === "ungrouped" &&
-      ungrouped.title === zh.publicStatus.hero.regionUngrouped,
-    JSON.stringify(ungrouped),
+    `${label}: 无 country_code 的节点归到「其他」大洲`,
+    other !== undefined &&
+      other.status === "partial" &&
+      (other.text ?? "").startsWith(zh.publicStatus.hero.continents.other),
+    JSON.stringify(other),
   );
   const colors = new Map(
     metrics.chips.map((chip) => [chip.status, chip.background]),
   );
   check(
     `${label}: 三档底色互不相同（状态色 8%）`,
-    colors.size >= 4 &&
+    colors.size >= 3 &&
       colors.get("online") !== colors.get("partial") &&
       colors.get("partial") !== colors.get("offline") &&
-      colors.get("ungrouped") !== colors.get("offline"),
+      colors.get("online") !== colors.get("offline"),
     JSON.stringify([...colors]),
   );
   check(
-    `${label}: 超过 8 个地区显示 +N`,
-    metrics.overflowChip !== null &&
-      metrics.overflowChip.text === `+${REGIONS.overflow}` &&
-      metrics.overflowChip.regions === REGIONS.overflow &&
-      metrics.overflowChip.nodes === REGIONS.hiddenNodes,
-    JSON.stringify(metrics.overflowChip),
+    `${label}: 超过 6 个大洲才显示 +N`,
+    REGIONS.overflow === 0
+      ? metrics.overflowChip === null
+      : metrics.overflowChip !== null &&
+        metrics.overflowChip.text === `+${REGIONS.overflow}` &&
+        metrics.overflowChip.regions === REGIONS.overflow &&
+        metrics.overflowChip.nodes === REGIONS.hiddenNodes,
+    JSON.stringify({
+      overflowChip: metrics.overflowChip,
+      expected: REGIONS.overflow,
+    }),
   );
   check(
     `${label}: chips 行不超出卡片右缘`,
@@ -1345,6 +1364,103 @@ function assertRegionChips(label, metrics) {
       card: metrics.card,
     }),
   );
+}
+
+/**
+ * 悬停第一枚大洲 chip：浮层最多 8 行国家明细，每行是「国家名 + 在线/总数」。
+ * 截图包含 chips 行与浮层；暗色 / 亮色各一张。
+ */
+async function checkRegionDetail(page, label, width, theme) {
+  const expected = REGIONS.chips[0];
+  const chip = page.locator("[data-region-chip]").first();
+  await chip.hover();
+  await page.waitForSelector("[data-region-detail]", { timeout: 3_000 });
+  const detail = page.locator("[data-region-detail]");
+  const data = await detail.evaluate((element) => {
+    const rows = [...element.querySelectorAll("[data-region-detail-row]")];
+    return {
+      continent: element.getAttribute("data-region-detail-continent"),
+      countryCount: Number(
+        element.getAttribute("data-region-detail-country-count"),
+      ),
+      rows: rows.map((row) => ({
+        country: row.getAttribute("data-region-detail-country"),
+        online: Number(row.getAttribute("data-region-detail-online")),
+        total: Number(row.getAttribute("data-region-detail-total")),
+        text: row.textContent,
+      })),
+    };
+  });
+  report.metrics[`${label}-region-detail`] = data;
+
+  check(
+    `${label}: 悬停展开首枚大洲的国家明细`,
+    data.continent === expected.continent &&
+      data.countryCount === expected.countries.length,
+    JSON.stringify(data),
+  );
+  check(
+    `${label}: 明细行数 = min(8, 国家数)`,
+    data.rows.length === Math.min(8, expected.countries.length),
+    JSON.stringify({
+      rows: data.rows.length,
+      expected: Math.min(8, expected.countries.length),
+    }),
+  );
+  check(
+    `${label}: 明细每行是「国家名 + 在线/总数」`,
+    data.rows.every((row) => {
+      const match = expected.countries.find(
+        (country) => (country.country ?? "ungrouped") === row.country,
+      );
+      return (
+        match !== undefined &&
+        row.online === match.online &&
+        row.total === match.total &&
+        (row.text ?? "").includes(`${match.online}/${match.total}`)
+      );
+    }),
+    JSON.stringify(data.rows),
+  );
+
+  const chipRow = await page
+    .locator('[data-slot="hero-region-chips"]')
+    .boundingBox();
+  const detailBox = await detail.boundingBox();
+  if (chipRow !== null && detailBox !== null) {
+    const x = Math.max(0, Math.min(chipRow.x, detailBox.x) - 12);
+    const y = Math.max(0, detailBox.y - 12);
+    const right = Math.min(
+      page.viewportSize()?.width ?? 1440,
+      Math.max(chipRow.x + chipRow.width, detailBox.x + detailBox.width) + 12,
+    );
+    const bottom = Math.min(
+      page.viewportSize()?.height ?? 900,
+      Math.max(chipRow.y + chipRow.height, detailBox.y + detailBox.height) + 12,
+    );
+    await page.screenshot({
+      path: resolve(OUT, `region-detail-hover-${width}-${theme}.png`),
+      animations: "disabled",
+      clip: {
+        x,
+        y,
+        width: Math.max(1, right - x),
+        height: Math.max(1, bottom - y),
+      },
+    });
+    report.shots.push({
+      name: `region-detail-hover-${width}-${theme}`,
+      file: `region-detail-hover-${width}-${theme}.png`,
+    });
+  }
+  await captureLocator(
+    page,
+    "[data-region-detail]",
+    `region-detail-tooltip-${width}-${theme}`,
+  );
+
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(250);
 }
 
 async function runViewport(browser, base, { width, height, theme }) {
@@ -1405,6 +1521,7 @@ async function runViewport(browser, base, { width, height, theme }) {
       LEGEND_ZH,
       `hint-tooltip-${width}-${theme}`,
     );
+    await checkRegionDetail(page, label, width, theme);
   }
 
   // 自转：间隔 1.5s 的两张画布截图必须不同（约 13.7°）。
@@ -1761,7 +1878,7 @@ async function runOverflow(browser, base) {
     );
     check(
       `${label}: 迷你图仍在`,
-      metrics.sparklines.length === 3 &&
+      metrics.sparklines.length === 4 &&
         metrics.sparklines.every((line) => line.height > 0 && line.width > 0),
       JSON.stringify(metrics.sparklines.map((line) => [line.width, line.height])),
     );
@@ -1823,7 +1940,7 @@ writeFileSync(
 （\`grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4\`）。KPI 卡片占
 3 列（xl）/ 2 列（lg、sm），地球占最后 1 列；1440 下卡片右缘与第 3 张服务器卡
 右缘对齐（误差 ≤1px），地球宽 **${wide?.disc?.width ?? GLOBE_1440}px**。
-卡片里的三列 KPI 等分铺满内容宽度，列距 44px，面积图随列宽变长。
+卡片里的四列 KPI 等分铺满内容宽度，列距 40px，面积图随列宽变长。
 地球不套卡片、无边框、无底色，只保留一层 primary 3–4% 的径向光晕；
 \`<lg\` 时地球落到卡片下方，宽度最多 340px。
 
@@ -1833,28 +1950,29 @@ foreground 45%、亮色约 #9aa0ad，点半径略增。悬停给出国家名、�
 离线、一行状态文字（绿 / 黄 / 红）与最多 3 个节点名，没有点击行为。
 图例收成球右上角的小问号，tooltip 里逐行给出绿 / 黄 / 红三档。
 
-卡片脚注下方新增「地区分布」chips：最多 8 个、按节点数降序，每枚显示
-国旗 + 国家名 + \`在线/总数\`，底色是状态色的 8%；超过 8 个折成 \`+N\`；
-没有国家代码的节点归到中性的「未分组」。chips 只读，点击不下钻。
+卡片脚注下方新增「地区分布」chips：按大洲聚合，最多 6 枚、按节点数降序，
+每枚显示大洲名 + \`在线/总数\`，底色是状态色的 8%；超过 6 个折成 \`+N\`；
+没有国家代码的节点归到「其他」。chips 只读；悬停 / 聚焦才展开该大洲内的
+国家明细（最多 8 行，其余 \`+N\`），不新增下钻。
 
 \`\`\`
 1440（同一套 4 列栅格）
 ┌──────────────────────────────────────────────┐ ┌───────────────┐
 │ KPI 卡片：3 列（1010px）                      │ │            [?]│
-│ 结论 · 三列等分铺满 / 44px 列距 · 脚注        │ │  点阵地球 326px│
-│ 地区分布 🇯🇵 日本 4/4 🇨🇳 中国 2/3 … +6        │ │               │
+│ 结论 · 四列等分铺满 / 40px 列距 · 脚注        │ │  点阵地球 326px│
+│ 地区分布 亚洲 6/8 欧洲 4/4 … +1               │ │               │
 └──────────────────────────────────────────────┘ └───────────────┘
 └─ 与下方第 3 张服务器卡右缘对齐 ─┘
 
-390：KPI 卡片满宽 → 地区 chips 换行 → 地球 340px 居中
+390：KPI 卡片满宽 → 四块 KPI 堆叠 → 大洲 chips 换行 → 地球 340px 居中
 \`\`\`
 
 **English**: The probe header now shares the server-list grid
 (\`grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4\`). The KPI card spans
 three columns at xl (two at lg/sm) and the globe takes the last column; at 1440
 the card's right edge lands on the third server card's right edge (≤1px) and the
-globe is **${wide?.disc?.width ?? GLOBE_1440}px** wide. The three KPI tracks split
-the card's content width evenly with a 44px gutter, and the area charts stretch
+globe is **${wide?.disc?.width ?? GLOBE_1440}px** wide. The four KPI tracks split
+the card's content width evenly with a 40px gutter, and the area charts stretch
 with them. The globe keeps no card surface, border or fill — only the faint
 3–4% primary radial glow; below \`lg\`
 it drops under the card at up to 340px.
@@ -1867,10 +1985,12 @@ total / online / offline, a coloured status line and up to three node names,
 with no click. The legend is the small "?" in the globe's top-right corner, whose
 tooltip lists the green / yellow / red meanings.
 
-A "Regions" chip row now fills the card's lower blank: at most 8 chips sorted by
-node count, each showing flag + country name + \`online/total\` on an 8%-opacity
-status background; beyond eight folds into \`+N\`; nodes without a country code
-become a neutral "Ungrouped" chip. The chips are read-only.
+A "Regions" chip row now fills the card's lower blank and aggregates by
+continent: at most 6 chips sorted by node count, each showing the continent name +
+\`online/total\` on an 8%-opacity status background; beyond six folds into \`+N\`;
+nodes without a country code fall under "Other". The chips are read-only;
+hovering / focusing one reveals its country breakdown (at most 8 rows, the rest
+as \`+N\`) with no drill-down.
 
 ## 读数 / Readings (1440)
 
@@ -1888,7 +2008,7 @@ become a neutral "Ungrouped" chip. The chips are read-only.
 | JP（4 台）/ JP (4 nodes) | ${nodeReading("JP")} |
 | KR（2 台）/ KR (2 nodes) | ${nodeReading("KR")} |
 | HK（1 台）/ HK (1 node) | ${nodeReading("HK")} |
-| 地区 chips / region chips | ${wide?.chips?.length ?? 0} + ${wide?.overflowChip?.text ?? "+0"} / ${REGIONS.overflow} hidden regions |
+| 大洲 chips / continent chips | ${wide?.chips?.length ?? 0} + ${wide?.overflowChip?.text ?? "+0"} / ${REGIONS.overflow} hidden continents |
 | 图例 / legend | 右上角「?」按钮，悬停 tooltip ${report.metrics["1440/dark-hint-tooltip"]?.fontSize ?? "12px"} |
 | 点阵对比度 / dot contrast | ${wide?.contrast?.dot ?? "—"}:1（旧版 / legacy ${wide?.contrast?.legacyDot ?? "—"}:1） |
 | 节点对比度 / node contrast | ${Math.min(
@@ -1899,8 +2019,9 @@ become a neutral "Ungrouped" chip. The chips are read-only.
 | 横向溢出 / horizontal overflow | ${wide?.scrollWidth ?? 0} ≤ ${wide?.viewport?.width ?? 1440} |
 
 Screenshots: 1440 / 390 × light / dark, one globe hover per status, the "?"
-legend tooltip (zh + en), the region chips row (1440 / 390, light / dark), the
-English page and the reduced-motion still. \`report.json\` holds every assertion
+legend tooltip (zh + en), the continent chips row (1440 / 390, light / dark) and
+its country-detail hover (1440 light / dark), the English page and the
+reduced-motion still. \`report.json\` holds every assertion
 and geometry / pixel reading.
 
 Generated: ${report.generatedAt}
