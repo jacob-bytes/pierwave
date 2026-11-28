@@ -397,6 +397,8 @@ const zhCN = {
         months: "{count} 个月",
         yearOne: "1 年",
         years: "{count} 年",
+        everyMonths: "每 {count} 个月",
+        everyYears: "每 {count} 年",
       },
       xrayRunning: "Xray 运行中",
       xrayStopped: "Xray 已停止",
@@ -436,6 +438,9 @@ const zhCN = {
       caption: "节点状态列表",
       server: "节点",
       environment: "环境",
+      uptime: "在线时间",
+      expires: "到期时间",
+      renewal: "续费",
       lastHeartbeat: "最后心跳",
     },
     error: {

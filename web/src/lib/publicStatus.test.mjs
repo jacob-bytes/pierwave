@@ -25,11 +25,15 @@ import {
   statusHeadlineKey,
   totalOnlineRate,
   DEFAULT_STATUS_VIEW,
+  EXPIRY_SOON_DAYS,
+  expiryColumn,
   filterPublicServers,
   hasSamples,
   isPublicStatusPath,
   isStatusStale,
   lowestAvailabilityBucket,
+  renewalColumn,
+  renewalPeriodText,
   summarizeAvailability,
   publicStatusServerId,
   loadStatusView,
@@ -1427,6 +1431,114 @@ test("cycle copy covers singular, plural and one-time in both locales", () => {
   assert.equal(zh.publicStatus.server.cycle.yearly, "年");
   assert.equal(en.publicStatus.server.cycle.monthly, "mo");
   assert.equal(en.publicStatus.server.cycle.yearly, "yr");
+});
+
+const COLUMN_NOW = Date.UTC(2026, 10, 20, 4, 0, 0); // 2026-11-20 12:00 UTC+8
+
+test("expiryColumn keeps the date, flags expired and soon within 7 days", () => {
+  assert.equal(EXPIRY_SOON_DAYS, 7);
+  // 27 天后：普通日期，muted。
+  assert.deepEqual(expiryColumn({ paid_until: "2026-12-17" }, COLUMN_NOW), {
+    expired: false,
+    soon: false,
+    date: "2026-12-17",
+  });
+  // 正好 7 天后仍算「接近」（含边界）。
+  assert.deepEqual(expiryColumn({ paid_until: "2026-11-27" }, COLUMN_NOW), {
+    expired: false,
+    soon: true,
+    date: "2026-11-27",
+  });
+  // 今天到期：soon，不是 expired。
+  assert.deepEqual(expiryColumn({ paid_until: "2026-11-20" }, COLUMN_NOW), {
+    expired: false,
+    soon: true,
+    date: "2026-11-20",
+  });
+  // 已过期：expired，不再标 soon。
+  assert.deepEqual(expiryColumn({ paid_until: "2026-11-19" }, COLUMN_NOW), {
+    expired: true,
+    soon: false,
+    date: "2026-11-19",
+  });
+  // 缺失 / 非法日期：日期为 null，由组件写 —。
+  for (const value of [null, undefined, "", "2026-02-30", "2026-2-1"]) {
+    assert.deepEqual(expiryColumn({ paid_until: value }, COLUMN_NOW), {
+      expired: false,
+      soon: false,
+      date: null,
+    });
+  }
+});
+
+test("renewalColumn reuses billing price and cycle parsing", () => {
+  const full = {
+    price_cents: 26800,
+    currency: "CNY",
+    billing_cycle: "monthly",
+  };
+  const monthly = renewalColumn(full);
+  assert.equal(monthly.price, "¥268.00");
+  assert.deepEqual(monthly.cycle, billingCycleText(full));
+
+  const threeMonths = {
+    price_cents: 268000,
+    currency: "CNY",
+    billing_cycle_count: 3,
+    billing_cycle_unit: "month",
+  };
+  assert.equal(renewalColumn(threeMonths).cycle.count, 3);
+  assert.equal(renewalColumn(threeMonths).cycle.unit, "month");
+
+  // 缺价格或币种：价格 null；组件据此写 —，不拼半截金额。
+  assert.equal(renewalColumn({ ...full, price_cents: null }).price, null);
+  assert.equal(renewalColumn({ ...full, currency: " " }).price, null);
+  assert.equal(renewalColumn({ ...full, price_cents: -1 }).price, null);
+  // 缺周期：cycle null，价格仍可解析，但组件要求三项齐全。
+  assert.equal(renewalColumn({ ...full, billing_cycle: null }).cycle, null);
+  assert.equal(renewalColumn({ ...full, billing_cycle: "weekly" }).cycle, null);
+  // 0 元是合法价格（免费），不能当成缺失。
+  assert.equal(renewalColumn({ ...full, price_cents: 0 }).price, "¥0.00");
+});
+
+test("renewalPeriodText uses / for one period and 每 for multi-period", () => {
+  assert.deepEqual(
+    renewalPeriodText(billingCycleText({ billing_cycle: "monthly" })),
+    { key: "publicStatus.server.cycle.monthly" },
+  );
+  assert.deepEqual(
+    renewalPeriodText(billingCycleText({ billing_cycle: "yearly" })),
+    { key: "publicStatus.server.cycle.yearly" },
+  );
+  assert.deepEqual(
+    renewalPeriodText(billingCycleText({ billing_cycle: "once" })),
+    { key: "publicStatus.server.cycle.once" },
+  );
+  assert.deepEqual(
+    renewalPeriodText(
+      billingCycleText({ billing_cycle_count: 3, billing_cycle_unit: "month" }),
+    ),
+    { key: "publicStatus.server.cycle.everyMonths", values: { count: 3 } },
+  );
+  assert.deepEqual(
+    renewalPeriodText(
+      billingCycleText({ billing_cycle_count: 2, billing_cycle_unit: "year" }),
+    ),
+    { key: "publicStatus.server.cycle.everyYears", values: { count: 2 } },
+  );
+});
+
+test("the list columns and every-N cycle copy exist in both locales", () => {
+  assert.equal(zh.publicStatus.table.uptime, "在线时间");
+  assert.equal(en.publicStatus.table.uptime, "Uptime");
+  assert.equal(zh.publicStatus.table.expires, "到期时间");
+  assert.equal(en.publicStatus.table.expires, "Expiry");
+  assert.equal(zh.publicStatus.table.renewal, "续费");
+  assert.equal(en.publicStatus.table.renewal, "Renewal");
+  assert.equal(zh.publicStatus.server.cycle.everyMonths, "每 {count} 个月");
+  assert.equal(en.publicStatus.server.cycle.everyMonths, "every {count} months");
+  assert.equal(zh.publicStatus.server.cycle.everyYears, "每 {count} 年");
+  assert.equal(en.publicStatus.server.cycle.everyYears, "every {count} years");
 });
 
 test("card and detail render the cycle suffix from billingCycleText", () => {

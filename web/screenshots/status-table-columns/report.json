@@ -1,0 +1,456 @@
+{
+  "generated_at": "2026-11-28T10:24:23.616Z",
+  "base_url": "http://localhost:4173",
+  "viewport": {
+    "list": {
+      "width": 1440,
+      "height": 1100
+    },
+    "card": {
+      "width": 390,
+      "height": 844
+    }
+  },
+  "fixtures": {
+    "hk_date": "2026-12-25",
+    "tokyo_date": "2027-03-28",
+    "fra_date": "2026-12-03",
+    "la_date": "2026-11-25",
+    "hk_uptime_secs": 1137600,
+    "expected_uptime": "13 天 4 小时"
+  },
+  "geometry": {
+    "dark-1440": {
+      "scrollWidth": 1440,
+      "clientWidth": 1440,
+      "innerWidth": 1440,
+      "wrapperScrollWidth": 1350,
+      "wrapperClientWidth": 1350,
+      "tableWidth": 1350,
+      "columnWidths": [
+        209,
+        168,
+        83,
+        142,
+        142,
+        112,
+        112,
+        112,
+        163,
+        107
+      ]
+    },
+    "light-1440": {
+      "scrollWidth": 1440,
+      "clientWidth": 1440,
+      "innerWidth": 1440,
+      "wrapperScrollWidth": 1350,
+      "wrapperClientWidth": 1350,
+      "tableWidth": 1350,
+      "columnWidths": [
+        209,
+        168,
+        83,
+        142,
+        142,
+        112,
+        112,
+        112,
+        163,
+        107
+      ]
+    },
+    "dark-390-cards": {
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "innerWidth": 390
+    },
+    "light-390-cards": {
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "innerWidth": 390
+    },
+    "dark-390-list": {
+      "scrollWidth": 1327,
+      "clientWidth": 356,
+      "innerWidth": 390
+    },
+    "light-390-list": {
+      "scrollWidth": 1327,
+      "clientWidth": 356,
+      "innerWidth": 390
+    }
+  },
+  "checks": [
+    {
+      "name": "dark/1440 表头是十列且顺序正确",
+      "ok": true,
+      "detail": [
+        "节点",
+        "环境",
+        "负载",
+        "内存",
+        "硬盘",
+        "24h 可用率",
+        "在线时间",
+        "到期时间",
+        "续费",
+        "最后心跳"
+      ]
+    },
+    {
+      "name": "dark/1440 三列内容正确",
+      "ok": true,
+      "detail": {
+        "uptime": [
+          "13 天 4 小时",
+          "4 小时",
+          "—",
+          "46 天",
+          "2 小时",
+          "9 天"
+        ],
+        "expires": [
+          "2026-12-25",
+          "2027-03-28",
+          "2026-11-28",
+          "已过期",
+          "2026-12-03",
+          "未公开"
+        ],
+        "renewal": [
+          "¥268.00 / 月",
+          "¥999.00 / 年",
+          "$199.00 / 一次性",
+          "JPY 1,280.00 每 3 个月",
+          "€500.00 每 2 年",
+          "未公开"
+        ]
+      }
+    },
+    {
+      "name": "dark/1440 已过期 warning、临近到期 warning",
+      "ok": true,
+      "detail": [
+        "muted",
+        "muted",
+        "warning",
+        "warning",
+        "warning",
+        "muted"
+      ]
+    },
+    {
+      "name": "dark/1440 没有页面横向滚动",
+      "ok": true,
+      "detail": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "innerWidth": 1440,
+        "wrapperScrollWidth": 1350,
+        "wrapperClientWidth": 1350,
+        "tableWidth": 1350,
+        "columnWidths": [
+          209,
+          168,
+          83,
+          142,
+          142,
+          112,
+          112,
+          112,
+          163,
+          107
+        ]
+      }
+    },
+    {
+      "name": "dark/1440 主题与表格固定布局",
+      "ok": true,
+      "detail": {
+        "dark": true,
+        "tableLayout": "fixed"
+      }
+    },
+    {
+      "name": "light/1440 表头是十列且顺序正确",
+      "ok": true,
+      "detail": [
+        "节点",
+        "环境",
+        "负载",
+        "内存",
+        "硬盘",
+        "24h 可用率",
+        "在线时间",
+        "到期时间",
+        "续费",
+        "最后心跳"
+      ]
+    },
+    {
+      "name": "light/1440 三列内容正确",
+      "ok": true,
+      "detail": {
+        "uptime": [
+          "13 天 4 小时",
+          "4 小时",
+          "—",
+          "46 天",
+          "2 小时",
+          "9 天"
+        ],
+        "expires": [
+          "2026-12-25",
+          "2027-03-28",
+          "2026-11-28",
+          "已过期",
+          "2026-12-03",
+          "未公开"
+        ],
+        "renewal": [
+          "¥268.00 / 月",
+          "¥999.00 / 年",
+          "$199.00 / 一次性",
+          "JPY 1,280.00 每 3 个月",
+          "€500.00 每 2 年",
+          "未公开"
+        ]
+      }
+    },
+    {
+      "name": "light/1440 已过期 warning、临近到期 warning",
+      "ok": true,
+      "detail": [
+        "muted",
+        "muted",
+        "warning",
+        "warning",
+        "warning",
+        "muted"
+      ]
+    },
+    {
+      "name": "light/1440 没有页面横向滚动",
+      "ok": true,
+      "detail": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "innerWidth": 1440,
+        "wrapperScrollWidth": 1350,
+        "wrapperClientWidth": 1350,
+        "tableWidth": 1350,
+        "columnWidths": [
+          209,
+          168,
+          83,
+          142,
+          142,
+          112,
+          112,
+          112,
+          163,
+          107
+        ]
+      }
+    },
+    {
+      "name": "light/1440 主题与表格固定布局",
+      "ok": true,
+      "detail": {
+        "dark": false,
+        "tableLayout": "fixed"
+      }
+    },
+    {
+      "name": "dark/1440 缺字段回退为 —",
+      "ok": true,
+      "detail": {
+        "uptime": [
+          "13 天 4 小时",
+          "—",
+          "—",
+          "—",
+          "4 小时",
+          "2 天"
+        ],
+        "expires": [
+          "2026-12-25",
+          "—",
+          "2026-12-25",
+          "2026-12-25",
+          "2026-12-25",
+          "—"
+        ],
+        "renewal": [
+          "¥268.00 / 月",
+          "¥268.00 / 月",
+          "—",
+          "—",
+          "—",
+          "—"
+        ]
+      }
+    },
+    {
+      "name": "light/1440 缺字段回退为 —",
+      "ok": true,
+      "detail": {
+        "uptime": [
+          "13 天 4 小时",
+          "—",
+          "—",
+          "—",
+          "4 小时",
+          "2 天"
+        ],
+        "expires": [
+          "2026-12-25",
+          "—",
+          "2026-12-25",
+          "2026-12-25",
+          "2026-12-25",
+          "—"
+        ],
+        "renewal": [
+          "¥268.00 / 月",
+          "¥268.00 / 月",
+          "—",
+          "—",
+          "—",
+          "—"
+        ]
+      }
+    },
+    {
+      "name": "dark/1440 billing_hidden 列表写「未公开」",
+      "ok": true,
+      "detail": {
+        "expires": [
+          "未公开",
+          "未公开",
+          "未公开"
+        ],
+        "renewal": [
+          "未公开",
+          "未公开",
+          "未公开"
+        ],
+        "uptime": [
+          "13 天 4 小时",
+          "4 小时",
+          "—"
+        ]
+      }
+    },
+    {
+      "name": "dark/390 billing_hidden 卡片写「未公开」",
+      "ok": true,
+      "detail": {
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "innerWidth": 390
+      }
+    },
+    {
+      "name": "light/1440 billing_hidden 列表写「未公开」",
+      "ok": true,
+      "detail": {
+        "expires": [
+          "未公开",
+          "未公开",
+          "未公开"
+        ],
+        "renewal": [
+          "未公开",
+          "未公开",
+          "未公开"
+        ],
+        "uptime": [
+          "13 天 4 小时",
+          "4 小时",
+          "—"
+        ]
+      }
+    },
+    {
+      "name": "light/390 billing_hidden 卡片写「未公开」",
+      "ok": true,
+      "detail": {
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "innerWidth": 390
+      }
+    },
+    {
+      "name": "dark/390 卡片三项可读且无横向滚动",
+      "ok": true,
+      "detail": {
+        "metrics": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "innerWidth": 390
+        },
+        "hkText": "香港-亚太边缘入口 🇭🇰 在线 13 天 4 小时 Debian GNU/Linux 12 · kvm · x86_64 · 延迟 18 ms 负载 0.44 1 分钟平均 内存 40% 3.2 GB / 8 GB 硬盘 53% 42.6 GB / 80 GB 24h 可用率 100% 近 24 小时 下行 12 MB/s 上行 1.5 MB/s 下行 累计流量 1.24 TB 上行 累计流量 186 GB 到期 27 天后到期 价格 ¥268.00 / 月 7 天可用率 100%"
+      }
+    },
+    {
+      "name": "light/390 卡片三项可读且无横向滚动",
+      "ok": true,
+      "detail": {
+        "metrics": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "innerWidth": 390
+        },
+        "hkText": "香港-亚太边缘入口 🇭🇰 在线 13 天 4 小时 Debian GNU/Linux 12 · kvm · x86_64 · 延迟 18 ms 负载 0.44 1 分钟平均 内存 40% 3.2 GB / 8 GB 硬盘 53% 42.6 GB / 80 GB 24h 可用率 100% 近 24 小时 下行 12 MB/s 上行 1.5 MB/s 下行 累计流量 1.24 TB 上行 累计流量 186 GB 到期 27 天后到期 价格 ¥268.00 / 月 7 天可用率 100%"
+      }
+    },
+    {
+      "name": "dark/390 列表内部滚动、页面不横向溢出",
+      "ok": true,
+      "detail": {
+        "metrics": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "innerWidth": 390
+        },
+        "wrapper": {
+          "scrollWidth": 1327,
+          "clientWidth": 356
+        }
+      }
+    },
+    {
+      "name": "light/390 列表内部滚动、页面不横向溢出",
+      "ok": true,
+      "detail": {
+        "metrics": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "innerWidth": 390
+        },
+        "wrapper": {
+          "scrollWidth": 1327,
+          "clientWidth": 356
+        }
+      }
+    },
+    {
+      "name": "整行点击跳到详情页",
+      "ok": true,
+      "detail": "http://localhost:4173/status/srv-hk"
+    },
+    {
+      "name": "Enter 键仍可打开详情",
+      "ok": true,
+      "detail": "http://localhost:4173/status/srv-hk"
+    }
+  ],
+  "failures": [],
+  "summary": {
+    "total": 22,
+    "passed": 22,
+    "failed": 0
+  }
+}

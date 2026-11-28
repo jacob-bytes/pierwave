@@ -407,6 +407,8 @@ const en = {
         months: "{count} months",
         yearOne: "1 year",
         years: "{count} years",
+        everyMonths: "every {count} months",
+        everyYears: "every {count} years",
       },
       xrayRunning: "Xray running",
       xrayStopped: "Xray stopped",
@@ -446,6 +448,9 @@ const en = {
       caption: "Node status table",
       server: "Node",
       environment: "Environment",
+      uptime: "Uptime",
+      expires: "Expiry",
+      renewal: "Renewal",
       lastHeartbeat: "Last heartbeat",
     },
     error: {

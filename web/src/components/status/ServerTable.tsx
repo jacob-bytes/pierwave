@@ -3,12 +3,18 @@ import { useI18n } from "@/i18n";
 import type { PublicStatusServer } from "@/lib/api";
 import { formatBytePair } from "@/lib/format";
 import {
+  expiryColumn,
+  renewalColumn,
+  renewalPeriodText,
   resourcePercent,
   serverOsLine,
   serverPlatformLine,
   serverState,
   statusLabelKey,
+  uptimeLabelKey,
+  uptimeParts,
 } from "@/lib/publicStatus";
+import { billingHidden } from "@/lib/publicStatusSettings";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { AvailabilityValue } from "@/components/status/Availability";
@@ -120,17 +126,26 @@ export function ServerTable({
     navigate(`/status/${encodeURIComponent(id)}`);
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-card">
-      <table className="w-full min-w-[1140px] table-fixed border-collapse text-sm">
+    <div
+      className="overflow-x-auto rounded-xl border border-border bg-card shadow-card"
+      data-slot="status-table-scroll"
+    >
+      <table
+        className="w-full min-w-[1327px] table-fixed border-collapse text-sm"
+        data-slot="status-table"
+      >
         <caption className="sr-only">{t("publicStatus.table.caption")}</caption>
         <colgroup>
-          <col style={{ width: "250px" }} />
-          <col style={{ width: "220px" }} />
-          <col style={{ width: "90px" }} />
-          <col style={{ width: "170px" }} />
-          <col style={{ width: "170px" }} />
+          <col style={{ width: "205px" }} />
+          <col style={{ width: "165px" }} />
+          <col style={{ width: "82px" }} />
+          <col style={{ width: "140px" }} />
+          <col style={{ width: "140px" }} />
           <col style={{ width: "110px" }} />
-          <col style={{ width: "130px" }} />
+          <col style={{ width: "110px" }} />
+          <col style={{ width: "110px" }} />
+          <col style={{ width: "160px" }} />
+          <col style={{ width: "105px" }} />
         </colgroup>
         <thead>
           <tr className="border-b border-border">
@@ -174,6 +189,24 @@ export function ServerTable({
               scope="col"
               className="px-3 py-2.5 text-left text-xs font-normal whitespace-nowrap text-muted-foreground"
             >
+              {t("publicStatus.table.uptime")}
+            </th>
+            <th
+              scope="col"
+              className="px-3 py-2.5 text-left text-xs font-normal whitespace-nowrap text-muted-foreground"
+            >
+              {t("publicStatus.table.expires")}
+            </th>
+            <th
+              scope="col"
+              className="px-3 py-2.5 text-left text-xs font-normal whitespace-nowrap text-muted-foreground"
+            >
+              {t("publicStatus.table.renewal")}
+            </th>
+            <th
+              scope="col"
+              className="px-3 py-2.5 text-left text-xs font-normal whitespace-nowrap text-muted-foreground"
+            >
               {t("publicStatus.table.lastHeartbeat")}
             </th>
           </tr>
@@ -202,6 +235,44 @@ export function ServerTable({
             const platform = serverPlatformLine(server);
             const specTitle =
               [os, platform].filter(Boolean).join(" · ") || undefined;
+
+            // 「在线时间」直接复用卡片 / 详情页的 uptimeParts + 文案 key：
+            // 13 天 4 小时 / 4 小时；没有数据时只写 `—`，不写「在线 —」。
+            const uptime = uptimeParts(server.uptime_secs);
+            const uptimeText =
+              uptime === null ? "—" : t(uptimeLabelKey(uptime), uptime);
+
+            // 账期三列共用同一份判定：`billingHidden` 优先（未公开 ≠ 未配置），
+            // 到期日期 / 天数来自 publicBilling，续费价格 / 周期来自
+            // publicBilling + billingCycleText。
+            const hiddenBilling = billingHidden(server);
+            const expiry = expiryColumn(server);
+            const expiryWarning =
+              !hiddenBilling &&
+              expiry.date !== null &&
+              (expiry.expired || expiry.soon);
+            const expiryText = hiddenBilling
+              ? t("publicStatus.server.notPublic")
+              : expiry.date === null
+                ? "—"
+                : expiry.expired
+                  ? t("publicStatus.server.expired")
+                  : expiry.date;
+
+            const renewal = renewalColumn(server);
+            const renewalPeriod =
+              renewal.cycle === null
+                ? null
+                : renewalPeriodText(renewal.cycle);
+            const renewalText = hiddenBilling
+              ? t("publicStatus.server.notPublic")
+              : renewal.price === null ||
+                  renewal.cycle === null ||
+                  renewalPeriod === null
+                ? "—"
+                : renewal.cycle.count > 1
+                  ? `${renewal.price} ${t(renewalPeriod.key, renewalPeriod.values)}`
+                  : `${renewal.price} / ${t(renewalPeriod.key, renewalPeriod.values)}`;
 
             return (
               <tr
@@ -290,6 +361,62 @@ export function ServerTable({
                 </td>
                 <td className="overflow-hidden px-3 py-2.5">
                   <AvailabilityValue ratio={server.uptime_24h} />
+                </td>
+                <td
+                  className="overflow-hidden px-3 py-2.5"
+                  data-column="uptime"
+                >
+                  <span
+                    className={cn(
+                      "tnum block truncate whitespace-nowrap text-xs",
+                      uptime === null && "text-muted-foreground",
+                    )}
+                    title={
+                      uptime === null
+                        ? t("publicStatus.server.notReported")
+                        : uptimeText
+                    }
+                  >
+                    {uptimeText}
+                  </span>
+                </td>
+                <td
+                  className="overflow-hidden px-3 py-2.5"
+                  data-column="expires"
+                >
+                  <span
+                    data-expiry-tone={expiryWarning ? "warning" : "muted"}
+                    className={cn(
+                      "tnum block truncate whitespace-nowrap text-xs",
+                      expiryWarning
+                        ? "text-warning"
+                        : "text-muted-foreground",
+                    )}
+                    title={
+                      hiddenBilling
+                        ? t("publicStatus.server.notPublic")
+                        : (expiry.date ?? t("publicStatus.server.notSet"))
+                    }
+                  >
+                    {expiryText}
+                  </span>
+                </td>
+                <td
+                  className="overflow-hidden px-3 py-2.5"
+                  data-column="renewal"
+                >
+                  <span
+                    className="tnum block truncate whitespace-nowrap text-xs text-muted-foreground"
+                    title={
+                      hiddenBilling
+                        ? t("publicStatus.server.notPublic")
+                        : renewalText === "—"
+                          ? t("publicStatus.server.notSet")
+                          : renewalText
+                    }
+                  >
+                    {renewalText}
+                  </span>
                 </td>
                 <td className="overflow-hidden px-3 py-2.5">
                   <span

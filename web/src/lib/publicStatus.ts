@@ -1281,6 +1281,98 @@ export function publicBilling(
   };
 }
 
+/**
+ * 到期「接近」的阈值：从今天起 7 天内（含今天）用 warning 色提示。
+ *
+ * 与卡片、详情页共用 `publicBilling().days`，表格不另算一套到期天数。
+ */
+export const EXPIRY_SOON_DAYS = 7;
+
+/** 列表「到期时间」列的数据。 */
+export interface ExpiryColumn {
+  /** 已过期：显示「已过期」+ warning 色。 */
+  expired: boolean;
+  /** 7 天内到期（含今天）：日期本身用 warning 色。 */
+  soon: boolean;
+  /** 规范化后的 `YYYY-MM-DD`；缺失 / 非法为 null（显示 `—`）。 */
+  date: string | null;
+}
+
+/**
+ * 列表「到期时间」列。
+ *
+ * 日期合法性与「距今天数」复用 `publicBilling`，与卡片、详情页同一把尺子
+ * （UTC+8 业务日）。`billing_hidden` 不在这里判断 —— 隐藏是显示决定，
+ * 组件先调 `billingHidden`，隐藏时写「未公开」，不能和「缺数据」混成 `—`。
+ */
+export function expiryColumn(
+  fields: PublicBillingFields,
+  nowMs: number = Date.now(),
+): ExpiryColumn {
+  const billing = publicBilling(fields, nowMs);
+  return {
+    expired: billing.days !== null && billing.days < 0,
+    soon:
+      billing.days !== null &&
+      billing.days >= 0 &&
+      billing.days <= EXPIRY_SOON_DAYS,
+    date: billing.paidUntil,
+  };
+}
+
+/** 列表「续费」列的数据；价格、币种、周期缺任何一项都由组件显示 `—`。 */
+export interface RenewalColumn {
+  /** 含币种符号的价格（如 `¥268.00`）；缺价格或币种为 null。 */
+  price: string | null;
+  /** 周期（数量 + 单位）；缺失 / 非法为 null。 */
+  cycle: PublicBillingCycle | null;
+}
+
+/**
+ * 列表「续费」列。
+ *
+ * 价格复用 `publicBilling().price`（与卡片、详情同一份金额格式化），
+ * 周期复用 `billingCycleText`（优先数量 + 单位，旧数据回退 `billing_cycle`）。
+ * 不新增汇率换算，也不另写一套金额 / 周期解析。
+ */
+export function renewalColumn(fields: PublicBillingFields): RenewalColumn {
+  const billing = publicBilling(fields);
+  return {
+    price: billing.price,
+    cycle: billingCycleText(fields),
+  };
+}
+
+/** 周期文案 key + 插值。 */
+export interface RenewalPeriodText {
+  key: string;
+  values?: Record<string, number>;
+}
+
+/**
+ * 「续费」列 `/` 后面的周期文案。
+ *
+ * 1 个月 → `月`、1 年 → `年`、一次性 → `一次性`；
+ * 数量大于 1 时改成「每 3 个月」的前缀写法，让「3 个月是一期」读得出来。
+ */
+export function renewalPeriodText(
+  cycle: PublicBillingCycle,
+): RenewalPeriodText {
+  if (cycle.count > 1) {
+    return {
+      key:
+        cycle.unit === "month"
+          ? "publicStatus.server.cycle.everyMonths"
+          : "publicStatus.server.cycle.everyYears",
+      values: { count: cycle.count },
+    };
+  }
+  return {
+    key: cycle.suffixKey,
+    ...(cycle.suffixValues ? { values: cycle.suffixValues } : {}),
+  };
+}
+
 /** 详情页路径里的服务器 id；不是 `/status/:id` 时返回 null。 */
 export function publicStatusServerId(pathname: string): string | null {
   const match = /^\/status\/([^/]+)\/?$/.exec(pathname);
