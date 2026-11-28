@@ -5,7 +5,7 @@
 //
 // 覆盖：
 // - 1440 亮 / 暗：三列宽度 ≤240px、列距 ≥40px、整体不铺满、数值 24px、
-//   标签 / 数值 / 趋势线左对齐、地球 240px + 右侧出血 34px + 呼吸环；
+//   标签 / 数值 / 趋势线左对齐、地球 280px + 右侧出血 34px + 呼吸环；
 // - 390 亮 / 暗：三行堆叠、无横向溢出；
 // - 无数据缺口：折线仍然只有 1 个 M，补线水平段落在 viewBox 基线 y=23，
 //   补线首尾与数据线坐标重合（视觉上直接相接）；
@@ -859,9 +859,9 @@ async function runViewport(browser, base, { width, height, theme }) {
       ),
     );
     check(
-      `${label}: 地球直径 240px`,
-      Math.abs(metrics.disc.width - 240) <= 1 &&
-        Math.abs(metrics.disc.height - 240) <= 1,
+      `${label}: 地球直径 280px`,
+      Math.abs(metrics.disc.width - 280) <= 1 &&
+        Math.abs(metrics.disc.height - 280) <= 1,
       JSON.stringify(metrics.disc),
     );
     check(
@@ -899,11 +899,15 @@ async function runViewport(browser, base, { width, height, theme }) {
     const cardFile = await captureCard(page, `hero-${width}-${theme}`);
     // 像素级兜底：地球区域逐行扫描，最长连续非背景横线必须很短。
     const png = decodePng(readFileSync(resolve(OUT, cardFile)));
+    // 只扫球体内部 80%：圆形轮廓在顶部/底部有一段近似水平的切线，
+    // 那是有意画的边，不是穿过球的分隔线。
+    const insetX = Math.round(metrics.disc.width * 0.1);
+    const insetY = Math.round(metrics.disc.height * 0.1);
     const region = {
-      x0: Math.max(4, Math.round(metrics.disc.left - metrics.card.left) + 8),
-      x1: png.width - 8,
-      y0: 8,
-      y1: png.height - 8,
+      x0: Math.max(4, Math.round(metrics.disc.left - metrics.card.left) + insetX),
+      x1: Math.min(png.width - 8, Math.round(metrics.disc.right - metrics.card.left) - insetX),
+      y0: Math.round(metrics.disc.top - metrics.card.top) + insetY,
+      y1: Math.round(metrics.disc.bottom - metrics.card.top) - insetY,
     };
     const scan = longestHorizontalRun(png, region);
     report.metrics[`${label}-globe-scan`] = { region, ...scan };
@@ -1154,7 +1158,7 @@ writeFileSync(
 
 断言（\`report.json\`）：三列宽度 ≤240px、列间距 40–56px、统计区不铺满、
 数值 24px、标签 / 数值 / 趋势线左对齐、趋势线宽度跟随列宽、折线只有 1 个 M、
-补线水平段落在 y=23 基线、390 无横向溢出、地球 240px + 右侧出血 34px、
+补线水平段落在 y=23 基线、390 无横向溢出、地球 280px + 右侧出血 34px、
 统计区 / 脚注分隔线止于地球左缘之前（8px 空隙）、地球区域逐行像素扫描
 没有连续横线、呼吸环 2.4s 且 reduced-motion 关闭、截图时没有 hover。
 

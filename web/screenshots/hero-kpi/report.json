@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-28T15:08:17.885Z",
+  "generatedAt": "2026-11-28T15:28:08.643Z",
   "shots": [
     {
       "name": "hero-1440-dark",
@@ -107,7 +107,7 @@
     {
       "name": "1440/dark: 统计区右侧留出地球空间",
       "ok": true,
-      "detail": "{\"lastColumnRight\":880,\"discLeft\":1190}"
+      "detail": "{\"lastColumnRight\":880,\"discLeft\":1150}"
     },
     {
       "name": "1440/dark: 数值字号 24px",
@@ -125,9 +125,9 @@
       "detail": "[[\"latency\",240,240],[\"uptime\",240,240],[\"rate\",240,240]]"
     },
     {
-      "name": "1440/dark: 地球直径 240px",
+      "name": "1440/dark: 地球直径 280px",
       "ok": true,
-      "detail": "{\"left\":1190,\"top\":86,\"right\":1430,\"bottom\":326,\"width\":240,\"height\":240}"
+      "detail": "{\"left\":1150,\"top\":91,\"right\":1430,\"bottom\":371,\"width\":280,\"height\":280}"
     },
     {
       "name": "1440/dark: 卡片右侧出血 34px",
@@ -142,12 +142,12 @@
     {
       "name": "1440/dark: 分隔线止于地球左缘之前",
       "ok": true,
-      "detail": "{\"kpiSectionRight\":1088,\"footerLineRight\":1088,\"discLeft\":1190,\"gap\":102}"
+      "detail": "{\"kpiSectionRight\":1076,\"footerLineRight\":1076,\"discLeft\":1150,\"gap\":74}"
     },
     {
       "name": "1440/dark: 地球区域没有被横线穿过",
       "ok": true,
-      "detail": "{\"region\":{\"x0\":1154,\"x1\":1344,\"y0\":8,\"y1\":242},\"background\":[16,16,19],\"length\":14,\"row\":36,\"start\":1265}"
+      "detail": "{\"region\":{\"x0\":1134,\"x1\":1344,\"y0\":38,\"y1\":262},\"background\":[16,16,19],\"length\":10,\"row\":60,\"start\":1252}"
     },
     {
       "name": "1440/dark: 无 console 错误",
@@ -202,7 +202,7 @@
     {
       "name": "1440/light: 统计区右侧留出地球空间",
       "ok": true,
-      "detail": "{\"lastColumnRight\":880,\"discLeft\":1190}"
+      "detail": "{\"lastColumnRight\":880,\"discLeft\":1150}"
     },
     {
       "name": "1440/light: 数值字号 24px",
@@ -220,9 +220,9 @@
       "detail": "[[\"latency\",240,240],[\"uptime\",240,240],[\"rate\",240,240]]"
     },
     {
-      "name": "1440/light: 地球直径 240px",
+      "name": "1440/light: 地球直径 280px",
       "ok": true,
-      "detail": "{\"left\":1190,\"top\":86,\"right\":1430,\"bottom\":326,\"width\":240,\"height\":240}"
+      "detail": "{\"left\":1150,\"top\":91,\"right\":1430,\"bottom\":371,\"width\":280,\"height\":280}"
     },
     {
       "name": "1440/light: 卡片右侧出血 34px",
@@ -237,12 +237,12 @@
     {
       "name": "1440/light: 分隔线止于地球左缘之前",
       "ok": true,
-      "detail": "{\"kpiSectionRight\":1088,\"footerLineRight\":1088,\"discLeft\":1190,\"gap\":102}"
+      "detail": "{\"kpiSectionRight\":1076,\"footerLineRight\":1076,\"discLeft\":1150,\"gap\":74}"
     },
     {
       "name": "1440/light: 地球区域没有被横线穿过",
       "ok": true,
-      "detail": "{\"region\":{\"x0\":1154,\"x1\":1344,\"y0\":8,\"y1\":242},\"background\":[255,255,255],\"length\":14,\"row\":36,\"start\":1265}"
+      "detail": "{\"region\":{\"x0\":1134,\"x1\":1344,\"y0\":38,\"y1\":262},\"background\":[255,255,255],\"length\":10,\"row\":40,\"start\":1250}"
     },
     {
       "name": "1440/light: 无 console 错误",
@@ -362,7 +362,7 @@
     {
       "name": "1440/dark-separator: 分隔线止于地球左缘之前",
       "ok": true,
-      "detail": "{\"kpiSectionRight\":1088,\"footerLineRight\":1088,\"discLeft\":1190,\"gap\":102}"
+      "detail": "{\"kpiSectionRight\":1076,\"footerLineRight\":1076,\"discLeft\":1150,\"gap\":74}"
     },
     {
       "name": "1440/dark-separator: 无 console 错误",
@@ -372,7 +372,7 @@
     {
       "name": "1440/light-separator: 分隔线止于地球左缘之前",
       "ok": true,
-      "detail": "{\"kpiSectionRight\":1088,\"footerLineRight\":1088,\"discLeft\":1190,\"gap\":102}"
+      "detail": "{\"kpiSectionRight\":1076,\"footerLineRight\":1076,\"discLeft\":1150,\"gap\":74}"
     },
     {
       "name": "1440/light-separator: 无 console 错误",
@@ -413,33 +413,33 @@
         "left": 44,
         "top": 81,
         "right": 1396,
-        "bottom": 331,
+        "bottom": 381,
         "width": 1352,
-        "height": 250
+        "height": 300
       },
       "contentWidth": 1312,
       "grid": {
         "left": 64,
         "top": 148.5,
-        "right": 1088,
+        "right": 1076,
         "bottom": 254.5,
-        "width": 1024,
+        "width": 1012,
         "height": 106
       },
       "kpiSection": {
         "left": 64,
         "top": 148.5,
-        "right": 1088,
+        "right": 1076,
         "bottom": 254.5,
-        "width": 1024,
+        "width": 1012,
         "height": 106
       },
       "footerLine": {
         "left": 64,
         "top": 274.5,
-        "right": 1088,
+        "right": 1076,
         "bottom": 290.5,
-        "width": 1024,
+        "width": 1012,
         "height": 16
       },
       "columns": [
@@ -928,24 +928,24 @@
       ],
       "tooltipCount": 0,
       "globe": {
-        "left": 1190,
-        "top": 86,
+        "left": 1150,
+        "top": 91,
         "right": 1430,
-        "bottom": 326,
-        "width": 240,
-        "height": 240
+        "bottom": 371,
+        "width": 280,
+        "height": 280
       },
       "disc": {
-        "left": 1190,
-        "top": 86,
+        "left": 1150,
+        "top": 91,
         "right": 1430,
-        "bottom": 326,
-        "width": 240,
-        "height": 240
+        "bottom": 371,
+        "width": 280,
+        "height": 280
       },
       "canvas": {
-        "width": 240,
-        "height": 240
+        "width": 280,
+        "height": 280
       },
       "globePosition": "absolute",
       "globeSummary": "JP",
@@ -956,19 +956,19 @@
     },
     "1440/dark-globe-scan": {
       "region": {
-        "x0": 1154,
+        "x0": 1134,
         "x1": 1344,
-        "y0": 8,
-        "y1": 242
+        "y0": 38,
+        "y1": 262
       },
       "background": [
         16,
         16,
         19
       ],
-      "length": 14,
-      "row": 36,
-      "start": 1265
+      "length": 10,
+      "row": 60,
+      "start": 1252
     },
     "1440/light": {
       "viewport": {
@@ -982,33 +982,33 @@
         "left": 44,
         "top": 81,
         "right": 1396,
-        "bottom": 331,
+        "bottom": 381,
         "width": 1352,
-        "height": 250
+        "height": 300
       },
       "contentWidth": 1312,
       "grid": {
         "left": 64,
         "top": 148.5,
-        "right": 1088,
+        "right": 1076,
         "bottom": 254.5,
-        "width": 1024,
+        "width": 1012,
         "height": 106
       },
       "kpiSection": {
         "left": 64,
         "top": 148.5,
-        "right": 1088,
+        "right": 1076,
         "bottom": 254.5,
-        "width": 1024,
+        "width": 1012,
         "height": 106
       },
       "footerLine": {
         "left": 64,
         "top": 274.5,
-        "right": 1088,
+        "right": 1076,
         "bottom": 290.5,
-        "width": 1024,
+        "width": 1012,
         "height": 16
       },
       "columns": [
@@ -1497,24 +1497,24 @@
       ],
       "tooltipCount": 0,
       "globe": {
-        "left": 1190,
-        "top": 86,
+        "left": 1150,
+        "top": 91,
         "right": 1430,
-        "bottom": 326,
-        "width": 240,
-        "height": 240
+        "bottom": 371,
+        "width": 280,
+        "height": 280
       },
       "disc": {
-        "left": 1190,
-        "top": 86,
+        "left": 1150,
+        "top": 91,
         "right": 1430,
-        "bottom": 326,
-        "width": 240,
-        "height": 240
+        "bottom": 371,
+        "width": 280,
+        "height": 280
       },
       "canvas": {
-        "width": 240,
-        "height": 240
+        "width": 280,
+        "height": 280
       },
       "globePosition": "absolute",
       "globeSummary": "JP",
@@ -1525,19 +1525,19 @@
     },
     "1440/light-globe-scan": {
       "region": {
-        "x0": 1154,
+        "x0": 1134,
         "x1": 1344,
-        "y0": 8,
-        "y1": 242
+        "y0": 38,
+        "y1": 262
       },
       "background": [
         255,
         255,
         255
       ],
-      "length": 14,
-      "row": 36,
-      "start": 1265
+      "length": 10,
+      "row": 40,
+      "start": 1250
     },
     "390/dark": {
       "viewport": {
@@ -2657,33 +2657,33 @@
         "left": 44,
         "top": 81,
         "right": 1396,
-        "bottom": 331,
+        "bottom": 381,
         "width": 1352,
-        "height": 250
+        "height": 300
       },
       "contentWidth": 1312,
       "grid": {
         "left": 64,
         "top": 148.5,
-        "right": 1088,
+        "right": 1076,
         "bottom": 254.5,
-        "width": 1024,
+        "width": 1012,
         "height": 106
       },
       "kpiSection": {
         "left": 64,
         "top": 148.5,
-        "right": 1088,
+        "right": 1076,
         "bottom": 254.5,
-        "width": 1024,
+        "width": 1012,
         "height": 106
       },
       "footerLine": {
         "left": 64,
         "top": 274.5,
-        "right": 1088,
+        "right": 1076,
         "bottom": 290.5,
-        "width": 1024,
+        "width": 1012,
         "height": 16
       },
       "columns": [
@@ -3172,24 +3172,24 @@
       ],
       "tooltipCount": 0,
       "globe": {
-        "left": 1190,
-        "top": 86,
+        "left": 1150,
+        "top": 91,
         "right": 1430,
-        "bottom": 326,
-        "width": 240,
-        "height": 240
+        "bottom": 371,
+        "width": 280,
+        "height": 280
       },
       "disc": {
-        "left": 1190,
-        "top": 86,
+        "left": 1150,
+        "top": 91,
         "right": 1430,
-        "bottom": 326,
-        "width": 240,
-        "height": 240
+        "bottom": 371,
+        "width": 280,
+        "height": 280
       },
       "canvas": {
-        "width": 480,
-        "height": 480
+        "width": 560,
+        "height": 560
       },
       "globePosition": "absolute",
       "globeSummary": "JP",
@@ -3210,33 +3210,33 @@
         "left": 44,
         "top": 81,
         "right": 1396,
-        "bottom": 331,
+        "bottom": 381,
         "width": 1352,
-        "height": 250
+        "height": 300
       },
       "contentWidth": 1312,
       "grid": {
         "left": 64,
         "top": 148.5,
-        "right": 1088,
+        "right": 1076,
         "bottom": 254.5,
-        "width": 1024,
+        "width": 1012,
         "height": 106
       },
       "kpiSection": {
         "left": 64,
         "top": 148.5,
-        "right": 1088,
+        "right": 1076,
         "bottom": 254.5,
-        "width": 1024,
+        "width": 1012,
         "height": 106
       },
       "footerLine": {
         "left": 64,
         "top": 274.5,
-        "right": 1088,
+        "right": 1076,
         "bottom": 290.5,
-        "width": 1024,
+        "width": 1012,
         "height": 16
       },
       "columns": [
@@ -3725,24 +3725,24 @@
       ],
       "tooltipCount": 0,
       "globe": {
-        "left": 1190,
-        "top": 86,
+        "left": 1150,
+        "top": 91,
         "right": 1430,
-        "bottom": 326,
-        "width": 240,
-        "height": 240
+        "bottom": 371,
+        "width": 280,
+        "height": 280
       },
       "disc": {
-        "left": 1190,
-        "top": 86,
+        "left": 1150,
+        "top": 91,
         "right": 1430,
-        "bottom": 326,
-        "width": 240,
-        "height": 240
+        "bottom": 371,
+        "width": 280,
+        "height": 280
       },
       "canvas": {
-        "width": 480,
-        "height": 480
+        "width": 560,
+        "height": 560
       },
       "globePosition": "absolute",
       "globeSummary": "JP",
@@ -3763,33 +3763,33 @@
         "left": 44,
         "top": 81,
         "right": 1396,
-        "bottom": 331,
+        "bottom": 381,
         "width": 1352,
-        "height": 250
+        "height": 300
       },
       "contentWidth": 1312,
       "grid": {
         "left": 64,
         "top": 148.5,
-        "right": 1088,
+        "right": 1076,
         "bottom": 254.5,
-        "width": 1024,
+        "width": 1012,
         "height": 106
       },
       "kpiSection": {
         "left": 64,
         "top": 148.5,
-        "right": 1088,
+        "right": 1076,
         "bottom": 254.5,
-        "width": 1024,
+        "width": 1012,
         "height": 106
       },
       "footerLine": {
         "left": 64,
         "top": 274.5,
-        "right": 1088,
+        "right": 1076,
         "bottom": 290.5,
-        "width": 1024,
+        "width": 1012,
         "height": 16
       },
       "columns": [
@@ -4278,24 +4278,24 @@
       ],
       "tooltipCount": 0,
       "globe": {
-        "left": 1190,
-        "top": 86,
+        "left": 1150,
+        "top": 91,
         "right": 1430,
-        "bottom": 326,
-        "width": 240,
-        "height": 240
+        "bottom": 371,
+        "width": 280,
+        "height": 280
       },
       "disc": {
-        "left": 1190,
-        "top": 86,
+        "left": 1150,
+        "top": 91,
         "right": 1430,
-        "bottom": 326,
-        "width": 240,
-        "height": 240
+        "bottom": 371,
+        "width": 280,
+        "height": 280
       },
       "canvas": {
-        "width": 480,
-        "height": 480
+        "width": 560,
+        "height": 560
       },
       "globePosition": "absolute",
       "globeSummary": "JP",
@@ -4316,33 +4316,33 @@
         "left": 44,
         "top": 81,
         "right": 1396,
-        "bottom": 331,
+        "bottom": 381,
         "width": 1352,
-        "height": 250
+        "height": 300
       },
       "contentWidth": 1312,
       "grid": {
         "left": 64,
         "top": 148.5,
-        "right": 1088,
+        "right": 1076,
         "bottom": 254.5,
-        "width": 1024,
+        "width": 1012,
         "height": 106
       },
       "kpiSection": {
         "left": 64,
         "top": 148.5,
-        "right": 1088,
+        "right": 1076,
         "bottom": 254.5,
-        "width": 1024,
+        "width": 1012,
         "height": 106
       },
       "footerLine": {
         "left": 64,
         "top": 274.5,
-        "right": 1088,
+        "right": 1076,
         "bottom": 290.5,
-        "width": 1024,
+        "width": 1012,
         "height": 16
       },
       "columns": [
@@ -4831,24 +4831,24 @@
       ],
       "tooltipCount": 0,
       "globe": {
-        "left": 1190,
-        "top": 86,
+        "left": 1150,
+        "top": 91,
         "right": 1430,
-        "bottom": 326,
-        "width": 240,
-        "height": 240
+        "bottom": 371,
+        "width": 280,
+        "height": 280
       },
       "disc": {
-        "left": 1190,
-        "top": 86,
+        "left": 1150,
+        "top": 91,
         "right": 1430,
-        "bottom": 326,
-        "width": 240,
-        "height": 240
+        "bottom": 371,
+        "width": 280,
+        "height": 280
       },
       "canvas": {
-        "width": 240,
-        "height": 240
+        "width": 280,
+        "height": 280
       },
       "globePosition": "absolute",
       "globeSummary": "JP",
@@ -4869,33 +4869,33 @@
         "left": 44,
         "top": 81,
         "right": 1396,
-        "bottom": 331,
+        "bottom": 381,
         "width": 1352,
-        "height": 250
+        "height": 300
       },
       "contentWidth": 1312,
       "grid": {
         "left": 64,
         "top": 148.5,
-        "right": 1088,
+        "right": 1076,
         "bottom": 254.5,
-        "width": 1024,
+        "width": 1012,
         "height": 106
       },
       "kpiSection": {
         "left": 64,
         "top": 148.5,
-        "right": 1088,
+        "right": 1076,
         "bottom": 254.5,
-        "width": 1024,
+        "width": 1012,
         "height": 106
       },
       "footerLine": {
         "left": 64,
         "top": 274.5,
-        "right": 1088,
+        "right": 1076,
         "bottom": 290.5,
-        "width": 1024,
+        "width": 1012,
         "height": 16
       },
       "columns": [
@@ -5384,24 +5384,24 @@
       ],
       "tooltipCount": 0,
       "globe": {
-        "left": 1190,
-        "top": 86,
+        "left": 1150,
+        "top": 91,
         "right": 1430,
-        "bottom": 326,
-        "width": 240,
-        "height": 240
+        "bottom": 371,
+        "width": 280,
+        "height": 280
       },
       "disc": {
-        "left": 1190,
-        "top": 86,
+        "left": 1150,
+        "top": 91,
         "right": 1430,
-        "bottom": 326,
-        "width": 240,
-        "height": 240
+        "bottom": 371,
+        "width": 280,
+        "height": 280
       },
       "canvas": {
-        "width": 240,
-        "height": 240
+        "width": 280,
+        "height": 280
       },
       "globePosition": "absolute",
       "globeSummary": "JP",

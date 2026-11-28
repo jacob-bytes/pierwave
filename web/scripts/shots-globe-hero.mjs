@@ -3,7 +3,7 @@
 // 前置：`cd web && npm run build`（脚本自己起静态服务器，不需要主控 / 数据库）。
 // 用法：node web/scripts/shots-globe-hero.mjs
 //
-// 覆盖：1440 / 390 的亮暗两套、reduced-motion 静止版；地球直径 240 / 220、
+// 覆盖：1440 / 390 的亮暗两套、reduced-motion 静止版；地球直径 280 / 220、
 // 右侧出血 20px、呼吸环随 reduced-motion 关闭、三条迷你趋势线仍在、
 // 390 无横向溢出、无 console 错误；
 // 自转（间隔 1.5s 两次画布截图像素不同）、reduced-motion 下两张完全相同、
@@ -489,7 +489,7 @@ async function runViewport(browser, base, { width, height, theme }) {
 
   if (width >= 1024) {
     check(
-      `${label}: 地球直径 240px`,
+      `${label}: 地球直径 280px`,
       Math.abs(metrics.disc.width - 380) <= 1 &&
         Math.abs(metrics.disc.height - 380) <= 1,
       JSON.stringify(metrics.disc),

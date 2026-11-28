@@ -263,12 +263,12 @@ export function Hero({
       role="group"
       aria-label={t("publicStatus.hero.aria")}
       data-hero-card
-      className="relative min-w-0 gap-0 overflow-hidden rounded-xl p-4 [--card-spacing:--spacing(4)] sm:p-5 lg:min-h-[250px]"
+      className="relative min-w-0 gap-0 overflow-hidden rounded-xl p-4 [--card-spacing:--spacing(4)] sm:p-5 lg:min-h-[300px]"
     >
-      {/* 宽屏把内容收在左侧，右侧 288px 留给点阵地球（240 直径 + 内边距与空隙）。<lg 时地球回到内容流里，三行 KPI
+      {/* 宽屏把内容收在左侧，右侧 300px 留给点阵地球（280 直径 + 内边距与空隙）。<lg 时地球回到内容流里，三行 KPI
           仍然整宽。内容压在地球之上：装饰层不能盖住 KPI / 迷你图；
           横向分隔线只挂在内容列上，不能伸进地球。 */}
-      <div className="relative z-10 min-w-0 lg:pr-[288px]">
+      <div className="relative z-10 min-w-0 lg:pr-[300px]">
         {/* 结论是这一屏的主句：左对齐、允许换行，永远不截断成看不懂的半句。
             宽屏最多到 32rem，不再强行占满。 */}
         <div className="flex min-w-0 items-start gap-2.5 lg:max-w-[32rem]">
@@ -379,12 +379,12 @@ export function Hero({
         </div>
       </div>
 
-      {/* 点阵地球：≥lg 绝对定位在卡片右侧、略微出血；240px 直径完整落在卡片
+      {/* 点阵地球：≥lg 绝对定位在卡片右侧、略微出血；280px 直径完整落在卡片
           高度内，圆形轮廓不会被上下裁掉。 <lg 落到三条迷你趋势线下面，高
           220px，没有出血也没有遮罩裁切。 */}
       <NodeGlobe
         servers={servers}
-        className="mt-3 h-[220px] w-full lg:absolute lg:top-1/2 lg:-right-[34px] lg:mt-0 lg:h-[240px] lg:w-[240px] lg:-translate-y-1/2"
+        className="mt-3 h-[220px] w-full lg:absolute lg:top-1/2 lg:-right-[34px] lg:mt-0 lg:h-[280px] lg:w-[280px] lg:-translate-y-1/2"
       />
 
       {/* 地球右下角的注记：没有文字的球读起来像噪点，一行小字把它和节点数绑在一起。 */}
@@ -399,9 +399,9 @@ export function Hero({
       </div>
 
       {/* 脚注承接旧汇总卡里不重复的两项：最忙节点与流量。
-          外层只负责 ≥lg 的 288px 右侧留白，border 才
+          外层只负责 ≥lg 的 300px 右侧留白，border 才
           不会被 padding 拉进地球区域。 */}
-      <div className="mt-5 min-w-0 lg:pr-[288px]">
+      <div className="mt-5 min-w-0 lg:pr-[300px]">
         <div
           data-slot="hero-footer-line"
           className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground"
