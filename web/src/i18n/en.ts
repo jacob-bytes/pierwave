@@ -231,6 +231,7 @@ const en = {
       noSamples: "No samples",
     },
     hero: {
+      globeCaption: "{countries} countries · {nodes} nodes",
       aria: "Service overview",
       allOnline: "All {total} nodes online, service normal",
       allOnlineLow: "All {total} nodes online, {low} with low availability",

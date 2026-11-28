@@ -253,6 +253,11 @@ export function Hero({
       ? busiest.load1.toFixed(2)
       : null;
 
+  const totalNodes = servers.length;
+  const countries = new Set(
+    servers.map((server) => server.country_code).filter(Boolean),
+  ).size;
+
   return (
     <Card
       role="group"
@@ -260,11 +265,10 @@ export function Hero({
       data-hero-card
       className="relative min-w-0 gap-0 overflow-hidden rounded-xl p-4 [--card-spacing:--spacing(4)] sm:p-5 lg:min-h-[250px]"
     >
-      {/* 宽屏把内容收在左侧，右侧 348px 留给出血的点阵地球（380 - 20 出血 -
-          卡片 20 内边距，再留 8px 空隙）。<lg 时地球回到内容流里，三行 KPI
+      {/* 宽屏把内容收在左侧，右侧 288px 留给点阵地球（240 直径 + 内边距与空隙）。<lg 时地球回到内容流里，三行 KPI
           仍然整宽。内容压在地球之上：装饰层不能盖住 KPI / 迷你图；
           横向分隔线只挂在内容列上，不能伸进地球。 */}
-      <div className="relative z-10 min-w-0 lg:pr-[348px]">
+      <div className="relative z-10 min-w-0 lg:pr-[288px]">
         {/* 结论是这一屏的主句：左对齐、允许换行，永远不截断成看不懂的半句。
             宽屏最多到 32rem，不再强行占满。 */}
         <div className="flex min-w-0 items-start gap-2.5 lg:max-w-[32rem]">
@@ -291,7 +295,7 @@ export function Hero({
         >
           <div
             data-slot="hero-kpi-grid"
-            className="grid min-w-0 grid-cols-1 divide-y divide-border md:grid-cols-[repeat(3,minmax(0,200px))] md:gap-x-10 md:divide-y-0 xl:gap-x-12"
+            className="grid min-w-0 grid-cols-1 divide-y divide-border md:grid-cols-[repeat(3,minmax(0,240px))] md:gap-x-12 md:divide-y-0 xl:gap-x-12"
           >
             <Stat
               kpi="latency"
@@ -375,18 +379,29 @@ export function Hero({
         </div>
       </div>
 
-      {/* 点阵地球：≥lg 绝对定位在卡片右侧、向右出血 20px；380px 直径比旧版
-          小一档，视觉重心更贴卡片。 <lg 落到三条迷你趋势线下面，高 220px，
-          没有出血也没有遮罩裁切。 */}
+      {/* 点阵地球：≥lg 绝对定位在卡片右侧、略微出血；240px 直径完整落在卡片
+          高度内，圆形轮廓不会被上下裁掉。 <lg 落到三条迷你趋势线下面，高
+          220px，没有出血也没有遮罩裁切。 */}
       <NodeGlobe
         servers={servers}
-        className="mt-3 h-[220px] w-full lg:absolute lg:top-1/2 lg:-right-[20px] lg:mt-0 lg:h-[380px] lg:w-[380px] lg:-translate-y-1/2"
+        className="mt-3 h-[220px] w-full lg:absolute lg:top-1/2 lg:-right-[34px] lg:mt-0 lg:h-[240px] lg:w-[240px] lg:-translate-y-1/2"
       />
 
+      {/* 地球右下角的注记：没有文字的球读起来像噪点，一行小字把它和节点数绑在一起。 */}
+      <div
+        data-slot="hero-globe-caption"
+        className="pointer-events-none absolute right-6 bottom-4 hidden text-[11px] tracking-wide text-muted-foreground/80 lg:block"
+      >
+        {t("publicStatus.hero.globeCaption", {
+          countries: String(countries),
+          nodes: String(totalNodes),
+        })}
+      </div>
+
       {/* 脚注承接旧汇总卡里不重复的两项：最忙节点与流量。
-          横线挂在内容列的内层：外层只负责 ≥lg 的 348px 右侧留白，border 才
+          外层只负责 ≥lg 的 288px 右侧留白，border 才
           不会被 padding 拉进地球区域。 */}
-      <div className="mt-5 min-w-0 lg:pr-[348px]">
+      <div className="mt-5 min-w-0 lg:pr-[288px]">
         <div
           data-slot="hero-footer-line"
           className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground"

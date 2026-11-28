@@ -4,8 +4,8 @@
 // 用法：node web/scripts/shots-hero-kpi.mjs
 //
 // 覆盖：
-// - 1440 亮 / 暗：三列宽度 ≤200px、列距 ≥40px、整体不铺满、数值 24px、
-//   标签 / 数值 / 趋势线左对齐、地球 380px + 右侧出血 20px + 呼吸环；
+// - 1440 亮 / 暗：三列宽度 ≤240px、列距 ≥40px、整体不铺满、数值 24px、
+//   标签 / 数值 / 趋势线左对齐、地球 240px + 右侧出血 34px + 呼吸环；
 // - 390 亮 / 暗：三行堆叠、无横向溢出；
 // - 无数据缺口：折线仍然只有 1 个 M，补线水平段落在 viewBox 基线 y=23，
 //   补线首尾与数据线坐标重合（视觉上直接相接）；
@@ -782,9 +782,9 @@ async function runViewport(browser, base, { width, height, theme }) {
   if (width >= 1024) {
     const widths = metrics.columns.map((column) => column.width);
     check(
-      `${label}: 三列宽度 180–200px`,
+      `${label}: 三列宽度 220–240px`,
       widths.length === 3 &&
-        widths.every((value) => value >= 180 && value <= 200.5),
+        widths.every((value) => value >= 220 && value <= 240.5),
       JSON.stringify(widths),
     );
     const gaps = metrics.columns
@@ -802,7 +802,7 @@ async function runViewport(browser, base, { width, height, theme }) {
     check(
       `${label}: 统计区不铺满内容宽度`,
       gridWidth < metrics.contentWidth * 0.75 &&
-        gridWidth <= 3 * 200 + 2 * 56,
+        gridWidth <= 3 * 240 + 2 * 56,
       JSON.stringify({ gridWidth, contentWidth: metrics.contentWidth }),
     );
     check(
@@ -859,14 +859,14 @@ async function runViewport(browser, base, { width, height, theme }) {
       ),
     );
     check(
-      `${label}: 地球直径 380px`,
-      Math.abs(metrics.disc.width - 380) <= 1 &&
-        Math.abs(metrics.disc.height - 380) <= 1,
+      `${label}: 地球直径 240px`,
+      Math.abs(metrics.disc.width - 240) <= 1 &&
+        Math.abs(metrics.disc.height - 240) <= 1,
       JSON.stringify(metrics.disc),
     );
     check(
-      `${label}: 卡片右侧出血 20px`,
-      Math.abs(metrics.disc.right - metrics.card.right - 20) <= 1,
+      `${label}: 卡片右侧出血 34px`,
+      Math.abs(metrics.disc.right - metrics.card.right - 34) <= 1,
       JSON.stringify({
         discRight: metrics.disc.right,
         cardRight: metrics.card.right,
@@ -1152,9 +1152,9 @@ writeFileSync(
 - \`hero-breathing-ring-1440-dark.png\`：等 12s 让 JP 转到正面后的呼吸环；
 - \`hero-reduced-motion-1440-dark.png\`：减动效下呼吸环关闭。
 
-断言（\`report.json\`）：三列宽度 ≤200px、列间距 40–56px、统计区不铺满、
+断言（\`report.json\`）：三列宽度 ≤240px、列间距 40–56px、统计区不铺满、
 数值 24px、标签 / 数值 / 趋势线左对齐、趋势线宽度跟随列宽、折线只有 1 个 M、
-补线水平段落在 y=23 基线、390 无横向溢出、地球 380px + 右侧出血 20px、
+补线水平段落在 y=23 基线、390 无横向溢出、地球 240px + 右侧出血 34px、
 统计区 / 脚注分隔线止于地球左缘之前（8px 空隙）、地球区域逐行像素扫描
 没有连续横线、呼吸环 2.4s 且 reduced-motion 关闭、截图时没有 hover。
 
@@ -1170,10 +1170,10 @@ writeFileSync(
 - \`hero-breathing-ring-1440-dark.png\`: the breathing ring once JP rotates to the front (12s wait);
 - \`hero-reduced-motion-1440-dark.png\`: reduced motion, breathing ring off.
 
-Checks in \`report.json\`: columns ≤200px, 40–56px gaps, stats do not fill the
+Checks in \`report.json\`: columns ≤240px, 40–56px gaps, stats do not fill the
 content width, 24px values, label/value/chart left-aligned, chart width follows
 the column, exactly one \`M\` per line, the bridge's flat segment sits on the
-y=23 baseline, no horizontal overflow at 390, a 380px globe bleeding 20px past
+y=23 baseline, no horizontal overflow at 390, a 240px globe bleeding 34px past
 the card, separator lines that stop 8px before the globe limb, a pixel scan of
 the globe area with no continuous horizontal line, a 2.4s breathing ring that
 turns off under reduced motion, and no hover tooltip in any screenshot.

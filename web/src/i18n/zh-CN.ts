@@ -224,6 +224,7 @@ const zhCN = {
       noSamples: "暂无采样",
     },
     hero: {
+      globeCaption: "{countries} 个国家 · {nodes} 台节点",
       aria: "服务概况",
       allOnline: "全部 {total} 台在线，服务正常",
       allOnlineLow: "全部 {total} 台在线，{low} 台可用率偏低",

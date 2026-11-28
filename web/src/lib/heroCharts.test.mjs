@@ -33,17 +33,17 @@ test("hero keeps three fixed-width columns and hands the right side to the globe
   const hero = read("../components/status/Hero.tsx");
   // 地球只有一颗：Hero 渲染 `NodeGlobe`，不是另起一张卡。
   assert.equal((hero.match(/<NodeGlobe/g) ?? []).length, 1);
-  // 卡片裁切右侧出血；≥lg 至少 250px 高，地球 380px 才会被上下裁掉。
+  // ≥lg 卡片至少 250px 高；地球 240px 完整落在卡片内，圆形轮廓不被裁掉。
   assert.match(hero, /relative min-w-0 gap-0 overflow-hidden/);
   assert.match(hero, /lg:min-h-\[250px\]/);
-  // 内容右侧预留 348px 给地球（380 - 20 出血 - 20 卡片内边距 + 8px 空隙）。
-  assert.match(hero, /lg:pr-\[348px\]/);
+  // 内容右侧预留 288px 给地球（240 直径 + 内边距与空隙）。
+  assert.match(hero, /lg:pr-\[288px\]/);
   assert.doesNotMatch(hero, /lg:pr-\[320px\]/);
-  // 地球绝对定位、right: -20px、直径 380px、垂直居中。
+  // 地球绝对定位、右侧出血 34px、直径 240px、垂直居中。
   assert.match(hero, /lg:absolute/);
-  assert.match(hero, /lg:-right-\[20px\]/);
-  assert.match(hero, /lg:h-\[380px\]/);
-  assert.match(hero, /lg:w-\[380px\]/);
+  assert.match(hero, /lg:-right-\[34px\]/);
+  assert.match(hero, /lg:h-\[240px\]/);
+  assert.match(hero, /lg:w-\[240px\]/);
   assert.match(hero, /lg:top-1\/2/);
   assert.match(hero, /lg:-translate-y-1\/2/);
   // <lg：静态块 220px，取消出血与垂直位移。
@@ -58,9 +58,9 @@ test("hero keeps three fixed-width columns and hands the right side to the globe
   assert.match(hero, /lg:max-w-\[32rem\]/);
   assert.doesNotMatch(hero, /lg:max-w-\[24rem\]/);
   assert.doesNotMatch(hero, /34rem/);
-  // 三列封顶 200px、列距 40→48px：统计区不再铺满整行，右侧留给地球。
-  assert.match(hero, /md:grid-cols-\[repeat\(3,minmax\(0,200px\)\)\]/);
-  assert.match(hero, /md:gap-x-10/);
+  // 三列封顶 240px、列距 48→56px：统计区不再铺满整行，右侧留给地球。
+  assert.match(hero, /md:grid-cols-\[repeat\(3,minmax\(0,240px\)\)\]/);
+  assert.match(hero, /md:gap-x-12/);
   assert.match(hero, /xl:gap-x-12/);
   assert.doesNotMatch(hero, /md:gap-5/);
   assert.doesNotMatch(hero, /md:grid-cols-3/);
@@ -75,7 +75,7 @@ test("hero keeps three fixed-width columns and hands the right side to the globe
   assert.doesNotMatch(hero, /border-t border-border pt-3/);
   assert.match(
     hero,
-    /<div className="mt-5 min-w-0 lg:pr-\[348px\]">[\s\S]{0,400}data-slot="hero-footer-line"/,
+    /<div className="mt-5 min-w-0 lg:pr-\[288px\]">[\s\S]{0,400}data-slot="hero-footer-line"/,
   );
   // <md：单列堆叠 + 行间分隔线，不再横向三列。
   assert.match(hero, /grid-cols-1/);

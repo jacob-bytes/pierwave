@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-28T14:44:13.677Z",
+  "generatedAt": "2026-11-28T15:08:17.885Z",
   "shots": [
     {
       "name": "hero-1440-dark",
@@ -90,9 +90,9 @@
       "detail": "{\"summary\":\"JP\",\"breathe\":\"on\",\"period\":\"2400\"}"
     },
     {
-      "name": "1440/dark: 三列宽度 180–200px",
+      "name": "1440/dark: 三列宽度 220–240px",
       "ok": true,
-      "detail": "[200,200,200]"
+      "detail": "[240,240,240]"
     },
     {
       "name": "1440/dark: 列间距 40–56px",
@@ -102,12 +102,12 @@
     {
       "name": "1440/dark: 统计区不铺满内容宽度",
       "ok": true,
-      "detail": "{\"gridWidth\":696,\"contentWidth\":1312}"
+      "detail": "{\"gridWidth\":816,\"contentWidth\":1312}"
     },
     {
       "name": "1440/dark: 统计区右侧留出地球空间",
       "ok": true,
-      "detail": "{\"lastColumnRight\":760,\"discLeft\":1036}"
+      "detail": "{\"lastColumnRight\":880,\"discLeft\":1190}"
     },
     {
       "name": "1440/dark: 数值字号 24px",
@@ -117,22 +117,22 @@
     {
       "name": "1440/dark: 标签 / 数值 / 趋势线左对齐",
       "ok": true,
-      "detail": "[{\"kpi\":\"latency\",\"columnLeft\":64,\"labelLeft\":64,\"valueLeft\":64,\"rateFlowLeft\":null,\"chartLeft\":64},{\"kpi\":\"uptime\",\"columnLeft\":312,\"labelLeft\":312,\"valueLeft\":312,\"rateFlowLeft\":null,\"chartLeft\":312},{\"kpi\":\"rate\",\"columnLeft\":560,\"labelLeft\":560,\"valueLeft\":576,\"rateFlowLeft\":560,\"chartLeft\":560}]"
+      "detail": "[{\"kpi\":\"latency\",\"columnLeft\":64,\"labelLeft\":64,\"valueLeft\":64,\"rateFlowLeft\":null,\"chartLeft\":64},{\"kpi\":\"uptime\",\"columnLeft\":352,\"labelLeft\":352,\"valueLeft\":352,\"rateFlowLeft\":null,\"chartLeft\":352},{\"kpi\":\"rate\",\"columnLeft\":640,\"labelLeft\":640,\"valueLeft\":656,\"rateFlowLeft\":640,\"chartLeft\":640}]"
     },
     {
       "name": "1440/dark: 趋势线宽度跟随列宽",
       "ok": true,
-      "detail": "[[\"latency\",200,200],[\"uptime\",200,200],[\"rate\",200,200]]"
+      "detail": "[[\"latency\",240,240],[\"uptime\",240,240],[\"rate\",240,240]]"
     },
     {
-      "name": "1440/dark: 地球直径 380px",
+      "name": "1440/dark: 地球直径 240px",
       "ok": true,
-      "detail": "{\"left\":1036,\"top\":16,\"right\":1416,\"bottom\":396,\"width\":380,\"height\":380}"
+      "detail": "{\"left\":1190,\"top\":86,\"right\":1430,\"bottom\":326,\"width\":240,\"height\":240}"
     },
     {
-      "name": "1440/dark: 卡片右侧出血 20px",
+      "name": "1440/dark: 卡片右侧出血 34px",
       "ok": true,
-      "detail": "{\"discRight\":1416,\"cardRight\":1396}"
+      "detail": "{\"discRight\":1430,\"cardRight\":1396}"
     },
     {
       "name": "1440/dark: 地球绝对定位",
@@ -142,12 +142,12 @@
     {
       "name": "1440/dark: 分隔线止于地球左缘之前",
       "ok": true,
-      "detail": "{\"kpiSectionRight\":1028,\"footerLineRight\":1028,\"discLeft\":1036,\"gap\":8}"
+      "detail": "{\"kpiSectionRight\":1088,\"footerLineRight\":1088,\"discLeft\":1190,\"gap\":102}"
     },
     {
       "name": "1440/dark: 地球区域没有被横线穿过",
       "ok": true,
-      "detail": "{\"region\":{\"x0\":1000,\"x1\":1344,\"y0\":8,\"y1\":242},\"background\":[16,16,19],\"length\":11,\"row\":176,\"start\":1021}"
+      "detail": "{\"region\":{\"x0\":1154,\"x1\":1344,\"y0\":8,\"y1\":242},\"background\":[16,16,19],\"length\":14,\"row\":36,\"start\":1265}"
     },
     {
       "name": "1440/dark: 无 console 错误",
@@ -185,9 +185,9 @@
       "detail": "{\"summary\":\"JP\",\"breathe\":\"on\",\"period\":\"2400\"}"
     },
     {
-      "name": "1440/light: 三列宽度 180–200px",
+      "name": "1440/light: 三列宽度 220–240px",
       "ok": true,
-      "detail": "[200,200,200]"
+      "detail": "[240,240,240]"
     },
     {
       "name": "1440/light: 列间距 40–56px",
@@ -197,12 +197,12 @@
     {
       "name": "1440/light: 统计区不铺满内容宽度",
       "ok": true,
-      "detail": "{\"gridWidth\":696,\"contentWidth\":1312}"
+      "detail": "{\"gridWidth\":816,\"contentWidth\":1312}"
     },
     {
       "name": "1440/light: 统计区右侧留出地球空间",
       "ok": true,
-      "detail": "{\"lastColumnRight\":760,\"discLeft\":1036}"
+      "detail": "{\"lastColumnRight\":880,\"discLeft\":1190}"
     },
     {
       "name": "1440/light: 数值字号 24px",
@@ -212,22 +212,22 @@
     {
       "name": "1440/light: 标签 / 数值 / 趋势线左对齐",
       "ok": true,
-      "detail": "[{\"kpi\":\"latency\",\"columnLeft\":64,\"labelLeft\":64,\"valueLeft\":64,\"rateFlowLeft\":null,\"chartLeft\":64},{\"kpi\":\"uptime\",\"columnLeft\":312,\"labelLeft\":312,\"valueLeft\":312,\"rateFlowLeft\":null,\"chartLeft\":312},{\"kpi\":\"rate\",\"columnLeft\":560,\"labelLeft\":560,\"valueLeft\":576,\"rateFlowLeft\":560,\"chartLeft\":560}]"
+      "detail": "[{\"kpi\":\"latency\",\"columnLeft\":64,\"labelLeft\":64,\"valueLeft\":64,\"rateFlowLeft\":null,\"chartLeft\":64},{\"kpi\":\"uptime\",\"columnLeft\":352,\"labelLeft\":352,\"valueLeft\":352,\"rateFlowLeft\":null,\"chartLeft\":352},{\"kpi\":\"rate\",\"columnLeft\":640,\"labelLeft\":640,\"valueLeft\":656,\"rateFlowLeft\":640,\"chartLeft\":640}]"
     },
     {
       "name": "1440/light: 趋势线宽度跟随列宽",
       "ok": true,
-      "detail": "[[\"latency\",200,200],[\"uptime\",200,200],[\"rate\",200,200]]"
+      "detail": "[[\"latency\",240,240],[\"uptime\",240,240],[\"rate\",240,240]]"
     },
     {
-      "name": "1440/light: 地球直径 380px",
+      "name": "1440/light: 地球直径 240px",
       "ok": true,
-      "detail": "{\"left\":1036,\"top\":16,\"right\":1416,\"bottom\":396,\"width\":380,\"height\":380}"
+      "detail": "{\"left\":1190,\"top\":86,\"right\":1430,\"bottom\":326,\"width\":240,\"height\":240}"
     },
     {
-      "name": "1440/light: 卡片右侧出血 20px",
+      "name": "1440/light: 卡片右侧出血 34px",
       "ok": true,
-      "detail": "{\"discRight\":1416,\"cardRight\":1396}"
+      "detail": "{\"discRight\":1430,\"cardRight\":1396}"
     },
     {
       "name": "1440/light: 地球绝对定位",
@@ -237,12 +237,12 @@
     {
       "name": "1440/light: 分隔线止于地球左缘之前",
       "ok": true,
-      "detail": "{\"kpiSectionRight\":1028,\"footerLineRight\":1028,\"discLeft\":1036,\"gap\":8}"
+      "detail": "{\"kpiSectionRight\":1088,\"footerLineRight\":1088,\"discLeft\":1190,\"gap\":102}"
     },
     {
       "name": "1440/light: 地球区域没有被横线穿过",
       "ok": true,
-      "detail": "{\"region\":{\"x0\":1000,\"x1\":1344,\"y0\":8,\"y1\":242},\"background\":[255,255,255],\"length\":11,\"row\":8,\"start\":1188}"
+      "detail": "{\"region\":{\"x0\":1154,\"x1\":1344,\"y0\":8,\"y1\":242},\"background\":[255,255,255],\"length\":14,\"row\":36,\"start\":1265}"
     },
     {
       "name": "1440/light: 无 console 错误",
@@ -362,7 +362,7 @@
     {
       "name": "1440/dark-separator: 分隔线止于地球左缘之前",
       "ok": true,
-      "detail": "{\"kpiSectionRight\":1028,\"footerLineRight\":1028,\"discLeft\":1036,\"gap\":8}"
+      "detail": "{\"kpiSectionRight\":1088,\"footerLineRight\":1088,\"discLeft\":1190,\"gap\":102}"
     },
     {
       "name": "1440/dark-separator: 无 console 错误",
@@ -372,7 +372,7 @@
     {
       "name": "1440/light-separator: 分隔线止于地球左缘之前",
       "ok": true,
-      "detail": "{\"kpiSectionRight\":1028,\"footerLineRight\":1028,\"discLeft\":1036,\"gap\":8}"
+      "detail": "{\"kpiSectionRight\":1088,\"footerLineRight\":1088,\"discLeft\":1190,\"gap\":102}"
     },
     {
       "name": "1440/light-separator: 无 console 错误",
@@ -421,25 +421,25 @@
       "grid": {
         "left": 64,
         "top": 148.5,
-        "right": 1028,
+        "right": 1088,
         "bottom": 254.5,
-        "width": 964,
+        "width": 1024,
         "height": 106
       },
       "kpiSection": {
         "left": 64,
         "top": 148.5,
-        "right": 1028,
+        "right": 1088,
         "bottom": 254.5,
-        "width": 964,
+        "width": 1024,
         "height": 106
       },
       "footerLine": {
         "left": 64,
         "top": 274.5,
-        "right": 1028,
+        "right": 1088,
         "bottom": 290.5,
-        "width": 964,
+        "width": 1024,
         "height": 16
       },
       "columns": [
@@ -447,9 +447,9 @@
           "kpi": "latency",
           "left": 64,
           "top": 148.5,
-          "right": 264,
+          "right": 304,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 106,
           "labelLeft": 64,
           "valueLeft": 64,
@@ -458,51 +458,51 @@
           "chart": {
             "left": 64,
             "top": 230.5,
-            "right": 264,
+            "right": 304,
             "bottom": 254.5,
-            "width": 200,
+            "width": 240,
             "height": 24
           }
         },
         {
           "kpi": "uptime",
-          "left": 312,
+          "left": 352,
           "top": 148.5,
-          "right": 512,
+          "right": 592,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 106,
-          "labelLeft": 312,
-          "valueLeft": 312,
+          "labelLeft": 352,
+          "valueLeft": 352,
           "rateFlowLeft": null,
           "valueFontSize": 24,
           "chart": {
-            "left": 312,
+            "left": 352,
             "top": 230.5,
-            "right": 512,
+            "right": 592,
             "bottom": 254.5,
-            "width": 200,
+            "width": 240,
             "height": 24
           }
         },
         {
           "kpi": "rate",
-          "left": 560,
+          "left": 640,
           "top": 148.5,
-          "right": 760,
+          "right": 880,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 106,
-          "labelLeft": 560,
-          "valueLeft": 576,
-          "rateFlowLeft": 560,
+          "labelLeft": 640,
+          "valueLeft": 656,
+          "rateFlowLeft": 640,
           "valueFontSize": 24,
           "chart": {
-            "left": 560,
+            "left": 640,
             "top": 230.5,
-            "right": 760,
+            "right": 880,
             "bottom": 254.5,
-            "width": 200,
+            "width": 240,
             "height": 24
           }
         }
@@ -514,9 +514,9 @@
           "aria": null,
           "left": 64,
           "top": 230.5,
-          "right": 264,
+          "right": 304,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 24,
           "linePaths": [
             {
@@ -618,11 +618,11 @@
           "kind": "uptime",
           "state": "ready",
           "aria": null,
-          "left": 312,
+          "left": 352,
           "top": 230.5,
-          "right": 512,
+          "right": 592,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 24,
           "linePaths": [
             {
@@ -758,11 +758,11 @@
           "kind": "rate",
           "state": "ready",
           "aria": null,
-          "left": 560,
+          "left": 640,
           "top": 230.5,
-          "right": 760,
+          "right": 880,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 24,
           "linePaths": [
             {
@@ -928,24 +928,24 @@
       ],
       "tooltipCount": 0,
       "globe": {
-        "left": 1036,
-        "top": 16,
-        "right": 1416,
-        "bottom": 396,
-        "width": 380,
-        "height": 380
+        "left": 1190,
+        "top": 86,
+        "right": 1430,
+        "bottom": 326,
+        "width": 240,
+        "height": 240
       },
       "disc": {
-        "left": 1036,
-        "top": 16,
-        "right": 1416,
-        "bottom": 396,
-        "width": 380,
-        "height": 380
+        "left": 1190,
+        "top": 86,
+        "right": 1430,
+        "bottom": 326,
+        "width": 240,
+        "height": 240
       },
       "canvas": {
-        "width": 380,
-        "height": 380
+        "width": 240,
+        "height": 240
       },
       "globePosition": "absolute",
       "globeSummary": "JP",
@@ -956,7 +956,7 @@
     },
     "1440/dark-globe-scan": {
       "region": {
-        "x0": 1000,
+        "x0": 1154,
         "x1": 1344,
         "y0": 8,
         "y1": 242
@@ -966,9 +966,9 @@
         16,
         19
       ],
-      "length": 11,
-      "row": 176,
-      "start": 1021
+      "length": 14,
+      "row": 36,
+      "start": 1265
     },
     "1440/light": {
       "viewport": {
@@ -990,25 +990,25 @@
       "grid": {
         "left": 64,
         "top": 148.5,
-        "right": 1028,
+        "right": 1088,
         "bottom": 254.5,
-        "width": 964,
+        "width": 1024,
         "height": 106
       },
       "kpiSection": {
         "left": 64,
         "top": 148.5,
-        "right": 1028,
+        "right": 1088,
         "bottom": 254.5,
-        "width": 964,
+        "width": 1024,
         "height": 106
       },
       "footerLine": {
         "left": 64,
         "top": 274.5,
-        "right": 1028,
+        "right": 1088,
         "bottom": 290.5,
-        "width": 964,
+        "width": 1024,
         "height": 16
       },
       "columns": [
@@ -1016,9 +1016,9 @@
           "kpi": "latency",
           "left": 64,
           "top": 148.5,
-          "right": 264,
+          "right": 304,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 106,
           "labelLeft": 64,
           "valueLeft": 64,
@@ -1027,51 +1027,51 @@
           "chart": {
             "left": 64,
             "top": 230.5,
-            "right": 264,
+            "right": 304,
             "bottom": 254.5,
-            "width": 200,
+            "width": 240,
             "height": 24
           }
         },
         {
           "kpi": "uptime",
-          "left": 312,
+          "left": 352,
           "top": 148.5,
-          "right": 512,
+          "right": 592,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 106,
-          "labelLeft": 312,
-          "valueLeft": 312,
+          "labelLeft": 352,
+          "valueLeft": 352,
           "rateFlowLeft": null,
           "valueFontSize": 24,
           "chart": {
-            "left": 312,
+            "left": 352,
             "top": 230.5,
-            "right": 512,
+            "right": 592,
             "bottom": 254.5,
-            "width": 200,
+            "width": 240,
             "height": 24
           }
         },
         {
           "kpi": "rate",
-          "left": 560,
+          "left": 640,
           "top": 148.5,
-          "right": 760,
+          "right": 880,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 106,
-          "labelLeft": 560,
-          "valueLeft": 576,
-          "rateFlowLeft": 560,
+          "labelLeft": 640,
+          "valueLeft": 656,
+          "rateFlowLeft": 640,
           "valueFontSize": 24,
           "chart": {
-            "left": 560,
+            "left": 640,
             "top": 230.5,
-            "right": 760,
+            "right": 880,
             "bottom": 254.5,
-            "width": 200,
+            "width": 240,
             "height": 24
           }
         }
@@ -1083,9 +1083,9 @@
           "aria": null,
           "left": 64,
           "top": 230.5,
-          "right": 264,
+          "right": 304,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 24,
           "linePaths": [
             {
@@ -1187,11 +1187,11 @@
           "kind": "uptime",
           "state": "ready",
           "aria": null,
-          "left": 312,
+          "left": 352,
           "top": 230.5,
-          "right": 512,
+          "right": 592,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 24,
           "linePaths": [
             {
@@ -1327,11 +1327,11 @@
           "kind": "rate",
           "state": "ready",
           "aria": null,
-          "left": 560,
+          "left": 640,
           "top": 230.5,
-          "right": 760,
+          "right": 880,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 24,
           "linePaths": [
             {
@@ -1497,24 +1497,24 @@
       ],
       "tooltipCount": 0,
       "globe": {
-        "left": 1036,
-        "top": 16,
-        "right": 1416,
-        "bottom": 396,
-        "width": 380,
-        "height": 380
+        "left": 1190,
+        "top": 86,
+        "right": 1430,
+        "bottom": 326,
+        "width": 240,
+        "height": 240
       },
       "disc": {
-        "left": 1036,
-        "top": 16,
-        "right": 1416,
-        "bottom": 396,
-        "width": 380,
-        "height": 380
+        "left": 1190,
+        "top": 86,
+        "right": 1430,
+        "bottom": 326,
+        "width": 240,
+        "height": 240
       },
       "canvas": {
-        "width": 380,
-        "height": 380
+        "width": 240,
+        "height": 240
       },
       "globePosition": "absolute",
       "globeSummary": "JP",
@@ -1525,7 +1525,7 @@
     },
     "1440/light-globe-scan": {
       "region": {
-        "x0": 1000,
+        "x0": 1154,
         "x1": 1344,
         "y0": 8,
         "y1": 242
@@ -1535,9 +1535,9 @@
         255,
         255
       ],
-      "length": 11,
-      "row": 8,
-      "start": 1188
+      "length": 14,
+      "row": 36,
+      "start": 1265
     },
     "390/dark": {
       "viewport": {
@@ -2665,25 +2665,25 @@
       "grid": {
         "left": 64,
         "top": 148.5,
-        "right": 1028,
+        "right": 1088,
         "bottom": 254.5,
-        "width": 964,
+        "width": 1024,
         "height": 106
       },
       "kpiSection": {
         "left": 64,
         "top": 148.5,
-        "right": 1028,
+        "right": 1088,
         "bottom": 254.5,
-        "width": 964,
+        "width": 1024,
         "height": 106
       },
       "footerLine": {
         "left": 64,
         "top": 274.5,
-        "right": 1028,
+        "right": 1088,
         "bottom": 290.5,
-        "width": 964,
+        "width": 1024,
         "height": 16
       },
       "columns": [
@@ -2691,9 +2691,9 @@
           "kpi": "latency",
           "left": 64,
           "top": 148.5,
-          "right": 264,
+          "right": 304,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 106,
           "labelLeft": 64,
           "valueLeft": 64,
@@ -2702,51 +2702,51 @@
           "chart": {
             "left": 64,
             "top": 230.5,
-            "right": 264,
+            "right": 304,
             "bottom": 254.5,
-            "width": 200,
+            "width": 240,
             "height": 24
           }
         },
         {
           "kpi": "uptime",
-          "left": 312,
+          "left": 352,
           "top": 148.5,
-          "right": 512,
+          "right": 592,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 106,
-          "labelLeft": 312,
-          "valueLeft": 312,
+          "labelLeft": 352,
+          "valueLeft": 352,
           "rateFlowLeft": null,
           "valueFontSize": 24,
           "chart": {
-            "left": 312,
+            "left": 352,
             "top": 230.5,
-            "right": 512,
+            "right": 592,
             "bottom": 254.5,
-            "width": 200,
+            "width": 240,
             "height": 24
           }
         },
         {
           "kpi": "rate",
-          "left": 560,
+          "left": 640,
           "top": 148.5,
-          "right": 760,
+          "right": 880,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 106,
-          "labelLeft": 560,
-          "valueLeft": 576,
-          "rateFlowLeft": 560,
+          "labelLeft": 640,
+          "valueLeft": 656,
+          "rateFlowLeft": 640,
           "valueFontSize": 24,
           "chart": {
-            "left": 560,
+            "left": 640,
             "top": 230.5,
-            "right": 760,
+            "right": 880,
             "bottom": 254.5,
-            "width": 200,
+            "width": 240,
             "height": 24
           }
         }
@@ -2758,9 +2758,9 @@
           "aria": null,
           "left": 64,
           "top": 230.5,
-          "right": 264,
+          "right": 304,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 24,
           "linePaths": [
             {
@@ -2862,11 +2862,11 @@
           "kind": "uptime",
           "state": "ready",
           "aria": null,
-          "left": 312,
+          "left": 352,
           "top": 230.5,
-          "right": 512,
+          "right": 592,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 24,
           "linePaths": [
             {
@@ -3002,11 +3002,11 @@
           "kind": "rate",
           "state": "ready",
           "aria": null,
-          "left": 560,
+          "left": 640,
           "top": 230.5,
-          "right": 760,
+          "right": 880,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 24,
           "linePaths": [
             {
@@ -3172,24 +3172,24 @@
       ],
       "tooltipCount": 0,
       "globe": {
-        "left": 1036,
-        "top": 16,
-        "right": 1416,
-        "bottom": 396,
-        "width": 380,
-        "height": 380
+        "left": 1190,
+        "top": 86,
+        "right": 1430,
+        "bottom": 326,
+        "width": 240,
+        "height": 240
       },
       "disc": {
-        "left": 1036,
-        "top": 16,
-        "right": 1416,
-        "bottom": 396,
-        "width": 380,
-        "height": 380
+        "left": 1190,
+        "top": 86,
+        "right": 1430,
+        "bottom": 326,
+        "width": 240,
+        "height": 240
       },
       "canvas": {
-        "width": 760,
-        "height": 760
+        "width": 480,
+        "height": 480
       },
       "globePosition": "absolute",
       "globeSummary": "JP",
@@ -3218,25 +3218,25 @@
       "grid": {
         "left": 64,
         "top": 148.5,
-        "right": 1028,
+        "right": 1088,
         "bottom": 254.5,
-        "width": 964,
+        "width": 1024,
         "height": 106
       },
       "kpiSection": {
         "left": 64,
         "top": 148.5,
-        "right": 1028,
+        "right": 1088,
         "bottom": 254.5,
-        "width": 964,
+        "width": 1024,
         "height": 106
       },
       "footerLine": {
         "left": 64,
         "top": 274.5,
-        "right": 1028,
+        "right": 1088,
         "bottom": 290.5,
-        "width": 964,
+        "width": 1024,
         "height": 16
       },
       "columns": [
@@ -3244,9 +3244,9 @@
           "kpi": "latency",
           "left": 64,
           "top": 148.5,
-          "right": 264,
+          "right": 304,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 106,
           "labelLeft": 64,
           "valueLeft": 64,
@@ -3255,51 +3255,51 @@
           "chart": {
             "left": 64,
             "top": 230.5,
-            "right": 264,
+            "right": 304,
             "bottom": 254.5,
-            "width": 200,
+            "width": 240,
             "height": 24
           }
         },
         {
           "kpi": "uptime",
-          "left": 312,
+          "left": 352,
           "top": 148.5,
-          "right": 512,
+          "right": 592,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 106,
-          "labelLeft": 312,
-          "valueLeft": 312,
+          "labelLeft": 352,
+          "valueLeft": 352,
           "rateFlowLeft": null,
           "valueFontSize": 24,
           "chart": {
-            "left": 312,
+            "left": 352,
             "top": 230.5,
-            "right": 512,
+            "right": 592,
             "bottom": 254.5,
-            "width": 200,
+            "width": 240,
             "height": 24
           }
         },
         {
           "kpi": "rate",
-          "left": 560,
+          "left": 640,
           "top": 148.5,
-          "right": 760,
+          "right": 880,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 106,
-          "labelLeft": 560,
-          "valueLeft": 576,
-          "rateFlowLeft": 560,
+          "labelLeft": 640,
+          "valueLeft": 656,
+          "rateFlowLeft": 640,
           "valueFontSize": 24,
           "chart": {
-            "left": 560,
+            "left": 640,
             "top": 230.5,
-            "right": 760,
+            "right": 880,
             "bottom": 254.5,
-            "width": 200,
+            "width": 240,
             "height": 24
           }
         }
@@ -3311,9 +3311,9 @@
           "aria": null,
           "left": 64,
           "top": 230.5,
-          "right": 264,
+          "right": 304,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 24,
           "linePaths": [
             {
@@ -3415,11 +3415,11 @@
           "kind": "uptime",
           "state": "ready",
           "aria": null,
-          "left": 312,
+          "left": 352,
           "top": 230.5,
-          "right": 512,
+          "right": 592,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 24,
           "linePaths": [
             {
@@ -3555,11 +3555,11 @@
           "kind": "rate",
           "state": "ready",
           "aria": null,
-          "left": 560,
+          "left": 640,
           "top": 230.5,
-          "right": 760,
+          "right": 880,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 24,
           "linePaths": [
             {
@@ -3725,24 +3725,24 @@
       ],
       "tooltipCount": 0,
       "globe": {
-        "left": 1036,
-        "top": 16,
-        "right": 1416,
-        "bottom": 396,
-        "width": 380,
-        "height": 380
+        "left": 1190,
+        "top": 86,
+        "right": 1430,
+        "bottom": 326,
+        "width": 240,
+        "height": 240
       },
       "disc": {
-        "left": 1036,
-        "top": 16,
-        "right": 1416,
-        "bottom": 396,
-        "width": 380,
-        "height": 380
+        "left": 1190,
+        "top": 86,
+        "right": 1430,
+        "bottom": 326,
+        "width": 240,
+        "height": 240
       },
       "canvas": {
-        "width": 760,
-        "height": 760
+        "width": 480,
+        "height": 480
       },
       "globePosition": "absolute",
       "globeSummary": "JP",
@@ -3771,25 +3771,25 @@
       "grid": {
         "left": 64,
         "top": 148.5,
-        "right": 1028,
+        "right": 1088,
         "bottom": 254.5,
-        "width": 964,
+        "width": 1024,
         "height": 106
       },
       "kpiSection": {
         "left": 64,
         "top": 148.5,
-        "right": 1028,
+        "right": 1088,
         "bottom": 254.5,
-        "width": 964,
+        "width": 1024,
         "height": 106
       },
       "footerLine": {
         "left": 64,
         "top": 274.5,
-        "right": 1028,
+        "right": 1088,
         "bottom": 290.5,
-        "width": 964,
+        "width": 1024,
         "height": 16
       },
       "columns": [
@@ -3797,9 +3797,9 @@
           "kpi": "latency",
           "left": 64,
           "top": 148.5,
-          "right": 264,
+          "right": 304,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 106,
           "labelLeft": 64,
           "valueLeft": 64,
@@ -3808,51 +3808,51 @@
           "chart": {
             "left": 64,
             "top": 230.5,
-            "right": 264,
+            "right": 304,
             "bottom": 254.5,
-            "width": 200,
+            "width": 240,
             "height": 24
           }
         },
         {
           "kpi": "uptime",
-          "left": 312,
+          "left": 352,
           "top": 148.5,
-          "right": 512,
+          "right": 592,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 106,
-          "labelLeft": 312,
-          "valueLeft": 312,
+          "labelLeft": 352,
+          "valueLeft": 352,
           "rateFlowLeft": null,
           "valueFontSize": 24,
           "chart": {
-            "left": 312,
+            "left": 352,
             "top": 230.5,
-            "right": 512,
+            "right": 592,
             "bottom": 254.5,
-            "width": 200,
+            "width": 240,
             "height": 24
           }
         },
         {
           "kpi": "rate",
-          "left": 560,
+          "left": 640,
           "top": 148.5,
-          "right": 760,
+          "right": 880,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 106,
-          "labelLeft": 560,
-          "valueLeft": 576,
-          "rateFlowLeft": 560,
+          "labelLeft": 640,
+          "valueLeft": 656,
+          "rateFlowLeft": 640,
           "valueFontSize": 24,
           "chart": {
-            "left": 560,
+            "left": 640,
             "top": 230.5,
-            "right": 760,
+            "right": 880,
             "bottom": 254.5,
-            "width": 200,
+            "width": 240,
             "height": 24
           }
         }
@@ -3864,9 +3864,9 @@
           "aria": null,
           "left": 64,
           "top": 230.5,
-          "right": 264,
+          "right": 304,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 24,
           "linePaths": [
             {
@@ -3968,11 +3968,11 @@
           "kind": "uptime",
           "state": "ready",
           "aria": null,
-          "left": 312,
+          "left": 352,
           "top": 230.5,
-          "right": 512,
+          "right": 592,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 24,
           "linePaths": [
             {
@@ -4108,11 +4108,11 @@
           "kind": "rate",
           "state": "ready",
           "aria": null,
-          "left": 560,
+          "left": 640,
           "top": 230.5,
-          "right": 760,
+          "right": 880,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 24,
           "linePaths": [
             {
@@ -4278,24 +4278,24 @@
       ],
       "tooltipCount": 0,
       "globe": {
-        "left": 1036,
-        "top": 16,
-        "right": 1416,
-        "bottom": 396,
-        "width": 380,
-        "height": 380
+        "left": 1190,
+        "top": 86,
+        "right": 1430,
+        "bottom": 326,
+        "width": 240,
+        "height": 240
       },
       "disc": {
-        "left": 1036,
-        "top": 16,
-        "right": 1416,
-        "bottom": 396,
-        "width": 380,
-        "height": 380
+        "left": 1190,
+        "top": 86,
+        "right": 1430,
+        "bottom": 326,
+        "width": 240,
+        "height": 240
       },
       "canvas": {
-        "width": 760,
-        "height": 760
+        "width": 480,
+        "height": 480
       },
       "globePosition": "absolute",
       "globeSummary": "JP",
@@ -4324,25 +4324,25 @@
       "grid": {
         "left": 64,
         "top": 148.5,
-        "right": 1028,
+        "right": 1088,
         "bottom": 254.5,
-        "width": 964,
+        "width": 1024,
         "height": 106
       },
       "kpiSection": {
         "left": 64,
         "top": 148.5,
-        "right": 1028,
+        "right": 1088,
         "bottom": 254.5,
-        "width": 964,
+        "width": 1024,
         "height": 106
       },
       "footerLine": {
         "left": 64,
         "top": 274.5,
-        "right": 1028,
+        "right": 1088,
         "bottom": 290.5,
-        "width": 964,
+        "width": 1024,
         "height": 16
       },
       "columns": [
@@ -4350,9 +4350,9 @@
           "kpi": "latency",
           "left": 64,
           "top": 148.5,
-          "right": 264,
+          "right": 304,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 106,
           "labelLeft": 64,
           "valueLeft": 64,
@@ -4361,51 +4361,51 @@
           "chart": {
             "left": 64,
             "top": 230.5,
-            "right": 264,
+            "right": 304,
             "bottom": 254.5,
-            "width": 200,
+            "width": 240,
             "height": 24
           }
         },
         {
           "kpi": "uptime",
-          "left": 312,
+          "left": 352,
           "top": 148.5,
-          "right": 512,
+          "right": 592,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 106,
-          "labelLeft": 312,
-          "valueLeft": 312,
+          "labelLeft": 352,
+          "valueLeft": 352,
           "rateFlowLeft": null,
           "valueFontSize": 24,
           "chart": {
-            "left": 312,
+            "left": 352,
             "top": 230.5,
-            "right": 512,
+            "right": 592,
             "bottom": 254.5,
-            "width": 200,
+            "width": 240,
             "height": 24
           }
         },
         {
           "kpi": "rate",
-          "left": 560,
+          "left": 640,
           "top": 148.5,
-          "right": 760,
+          "right": 880,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 106,
-          "labelLeft": 560,
-          "valueLeft": 576,
-          "rateFlowLeft": 560,
+          "labelLeft": 640,
+          "valueLeft": 656,
+          "rateFlowLeft": 640,
           "valueFontSize": 24,
           "chart": {
-            "left": 560,
+            "left": 640,
             "top": 230.5,
-            "right": 760,
+            "right": 880,
             "bottom": 254.5,
-            "width": 200,
+            "width": 240,
             "height": 24
           }
         }
@@ -4417,9 +4417,9 @@
           "aria": null,
           "left": 64,
           "top": 230.5,
-          "right": 264,
+          "right": 304,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 24,
           "linePaths": [
             {
@@ -4521,11 +4521,11 @@
           "kind": "uptime",
           "state": "ready",
           "aria": null,
-          "left": 312,
+          "left": 352,
           "top": 230.5,
-          "right": 512,
+          "right": 592,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 24,
           "linePaths": [
             {
@@ -4661,11 +4661,11 @@
           "kind": "rate",
           "state": "ready",
           "aria": null,
-          "left": 560,
+          "left": 640,
           "top": 230.5,
-          "right": 760,
+          "right": 880,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 24,
           "linePaths": [
             {
@@ -4831,24 +4831,24 @@
       ],
       "tooltipCount": 0,
       "globe": {
-        "left": 1036,
-        "top": 16,
-        "right": 1416,
-        "bottom": 396,
-        "width": 380,
-        "height": 380
+        "left": 1190,
+        "top": 86,
+        "right": 1430,
+        "bottom": 326,
+        "width": 240,
+        "height": 240
       },
       "disc": {
-        "left": 1036,
-        "top": 16,
-        "right": 1416,
-        "bottom": 396,
-        "width": 380,
-        "height": 380
+        "left": 1190,
+        "top": 86,
+        "right": 1430,
+        "bottom": 326,
+        "width": 240,
+        "height": 240
       },
       "canvas": {
-        "width": 380,
-        "height": 380
+        "width": 240,
+        "height": 240
       },
       "globePosition": "absolute",
       "globeSummary": "JP",
@@ -4877,25 +4877,25 @@
       "grid": {
         "left": 64,
         "top": 148.5,
-        "right": 1028,
+        "right": 1088,
         "bottom": 254.5,
-        "width": 964,
+        "width": 1024,
         "height": 106
       },
       "kpiSection": {
         "left": 64,
         "top": 148.5,
-        "right": 1028,
+        "right": 1088,
         "bottom": 254.5,
-        "width": 964,
+        "width": 1024,
         "height": 106
       },
       "footerLine": {
         "left": 64,
         "top": 274.5,
-        "right": 1028,
+        "right": 1088,
         "bottom": 290.5,
-        "width": 964,
+        "width": 1024,
         "height": 16
       },
       "columns": [
@@ -4903,9 +4903,9 @@
           "kpi": "latency",
           "left": 64,
           "top": 148.5,
-          "right": 264,
+          "right": 304,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 106,
           "labelLeft": 64,
           "valueLeft": 64,
@@ -4914,51 +4914,51 @@
           "chart": {
             "left": 64,
             "top": 230.5,
-            "right": 264,
+            "right": 304,
             "bottom": 254.5,
-            "width": 200,
+            "width": 240,
             "height": 24
           }
         },
         {
           "kpi": "uptime",
-          "left": 312,
+          "left": 352,
           "top": 148.5,
-          "right": 512,
+          "right": 592,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 106,
-          "labelLeft": 312,
-          "valueLeft": 312,
+          "labelLeft": 352,
+          "valueLeft": 352,
           "rateFlowLeft": null,
           "valueFontSize": 24,
           "chart": {
-            "left": 312,
+            "left": 352,
             "top": 230.5,
-            "right": 512,
+            "right": 592,
             "bottom": 254.5,
-            "width": 200,
+            "width": 240,
             "height": 24
           }
         },
         {
           "kpi": "rate",
-          "left": 560,
+          "left": 640,
           "top": 148.5,
-          "right": 760,
+          "right": 880,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 106,
-          "labelLeft": 560,
-          "valueLeft": 576,
-          "rateFlowLeft": 560,
+          "labelLeft": 640,
+          "valueLeft": 656,
+          "rateFlowLeft": 640,
           "valueFontSize": 24,
           "chart": {
-            "left": 560,
+            "left": 640,
             "top": 230.5,
-            "right": 760,
+            "right": 880,
             "bottom": 254.5,
-            "width": 200,
+            "width": 240,
             "height": 24
           }
         }
@@ -4970,9 +4970,9 @@
           "aria": null,
           "left": 64,
           "top": 230.5,
-          "right": 264,
+          "right": 304,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 24,
           "linePaths": [
             {
@@ -5074,11 +5074,11 @@
           "kind": "uptime",
           "state": "ready",
           "aria": null,
-          "left": 312,
+          "left": 352,
           "top": 230.5,
-          "right": 512,
+          "right": 592,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 24,
           "linePaths": [
             {
@@ -5214,11 +5214,11 @@
           "kind": "rate",
           "state": "ready",
           "aria": null,
-          "left": 560,
+          "left": 640,
           "top": 230.5,
-          "right": 760,
+          "right": 880,
           "bottom": 254.5,
-          "width": 200,
+          "width": 240,
           "height": 24,
           "linePaths": [
             {
@@ -5384,24 +5384,24 @@
       ],
       "tooltipCount": 0,
       "globe": {
-        "left": 1036,
-        "top": 16,
-        "right": 1416,
-        "bottom": 396,
-        "width": 380,
-        "height": 380
+        "left": 1190,
+        "top": 86,
+        "right": 1430,
+        "bottom": 326,
+        "width": 240,
+        "height": 240
       },
       "disc": {
-        "left": 1036,
-        "top": 16,
-        "right": 1416,
-        "bottom": 396,
-        "width": 380,
-        "height": 380
+        "left": 1190,
+        "top": 86,
+        "right": 1430,
+        "bottom": 326,
+        "width": 240,
+        "height": 240
       },
       "canvas": {
-        "width": 380,
-        "height": 380
+        "width": 240,
+        "height": 240
       },
       "globePosition": "absolute",
       "globeSummary": "JP",

@@ -323,7 +323,8 @@ export function HeroSparkline(props: HeroSparklineProps) {
         ) : null}
 
         {geometry.series.map((line, index) =>
-          line.area ? (
+          // 速率是两条线叠加，面积填充会糊成一根粗条；只保留折线。
+          kind !== "rate" && line.area ? (
             <path
               key={`area-${index}`}
               d={line.area}
