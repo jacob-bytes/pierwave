@@ -224,7 +224,6 @@ const zhCN = {
       noSamples: "暂无采样",
     },
     hero: {
-      globeCaption: "{countries} 个国家 · {nodes} 台节点",
       aria: "服务概况",
       allOnline: "全部 {total} 台在线，服务正常",
       allOnlineLow: "全部 {total} 台在线，{low} 台可用率偏低",
@@ -241,6 +240,12 @@ const zhCN = {
       rateChart: "最近一小时总速率趋势",
       latencyChart: "最近一小时平均延迟趋势",
       uptimeChart: "近 24 小时平均可用率趋势",
+      globeHint:
+        "亮起的地区有节点，节点越多越亮；\n绿色全部在线，橙色部分离线，红色全部离线。悬停查看详情。",
+      globeHintAria: "节点颜色说明",
+      globeTotal: "总节点 {total}",
+      globeOnline: "在线 {online}",
+      globeOffline: "离线 {offline}",
     },
     toolbar: {
       filter: "筛选节点",

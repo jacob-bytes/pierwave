@@ -5,12 +5,15 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 /**
- * 点阵地球的源码契约。
+ * 页头点阵地球的源码契约。
  *
- * 纯几何 / 采样已经由 `globeProjection.test.mjs` 覆盖；这里只钉住那些
+ * 纯几何 / 采样 / 状态聚合已经由 `globeProjection.test.mjs` 覆盖；这里只钉住那些
  * 一眼看不出来、但一回归就会破坏需求的东西：
  * - Hero 里确实只有一颗地球，三条迷你趋势线仍在；
- * - 地球不进无障碍树、不接收指针事件、没有点击下钻；
+ * - 地球不套卡片、不画球体轮廓，只有一层极淡的 primary 光晕；
+ * - 节点按状态着色（success / warning / destructive），半径随台数 3–8px，
+ *   外圈卡片色描边；
+ * - 只有悬停：tooltip 给国家名、总 / 在线 / 离线与最多 3 个节点名，没有点击；
  * - 动画尊重 reduced-motion / 不可见 / 页签隐藏，并在卸载时清理；
  * - 颜色只从 CSS 变量读，不写死、不引入新依赖。
  */
@@ -25,6 +28,8 @@ const hero = read("status/Hero.tsx");
 const globe = read("status/NodeGlobe.tsx");
 const css = read("../index.css");
 const pkg = JSON.parse(read("../../package.json"));
+const zh = read("../i18n/zh-CN.ts");
+const en = read("../i18n/en.ts");
 
 test("hero renders one dot globe and keeps all three mini charts", () => {
   assert.equal((hero.match(/<NodeGlobe/g) ?? []).length, 1);
@@ -33,27 +38,35 @@ test("hero renders one dot globe and keeps all three mini charts", () => {
     (match) => match[1],
   );
   assert.deepEqual(kinds, ["latency", "uptime", "rate"]);
-  // KPI 数值字号在 lg 收一档，给左栏腾出空间；单位仍是 12px muted。
+  // KPI 数值字号在 lg 收一档；单位仍是 12px muted。
   assert.match(hero, /lg:text-\[24px\]/);
 });
 
-test("the globe is decorative: aria-hidden, no pointer events, no drill-down", () => {
+test("the globe is decorative and hover-only: no clicks, no drill-down", () => {
   assert.match(globe, /aria-hidden="true"/);
-  assert.match(globe, /pointer-events-none/);
-  // 不画连线、不做点击下钻：没有点击处理、没有链接、没有按钮角色。
-  assert.doesNotMatch(globe, /onClick|\bonPointer|\bhref=|<a\b|role="button"|tabIndex/);
-  // 也没有文字标签 / tooltip。
-  assert.doesNotMatch(globe, /<text\b|tooltip|\bPie\b/);
+  // 点阵画布本身不接指针事件，命中由外层 disc 统一处理。
+  assert.match(globe, /data-globe-canvas[\s\S]{0,160}pointer-events-none/);
+  // 没有点击、链接、按钮角色，也没有 Tab 焦点。
+  assert.doesNotMatch(
+    globe,
+    /onClick|onPointerDown|addEventListener\("click"|\bhref=|<a\b|role="button"|tabIndex/,
+  );
+  // 交互只有悬停：pointermove / pointerleave，并在卸载时清理。
+  assert.match(globe, /addEventListener\("pointermove"/);
+  assert.match(globe, /addEventListener\("pointerleave"/);
+  assert.match(globe, /removeEventListener\("pointermove"/);
+  assert.match(globe, /removeEventListener\("pointerleave"/);
 });
 
 test("the globe reads theme colors once per theme change, never per frame", () => {
   assert.match(globe, /getComputedStyle\(document\.documentElement\)/);
   for (const variable of [
     "--globe-dot",
-    "--globe-node",
+    "--globe-online",
+    "--globe-partial",
+    "--globe-offline",
+    "--globe-node-stroke",
     "--globe-ring",
-    "--globe-outline",
-    "--globe-warning",
   ]) {
     assert.ok(globe.includes(variable), `NodeGlobe 缺少 ${variable} 读取`);
   }
@@ -66,23 +79,20 @@ test("the globe reads theme colors once per theme change, never per frame", () =
     "颜色必须走 CSS 变量",
   );
   assert.match(css, /--globe-dot: var\(--muted-foreground\)/);
-  assert.match(css, /--globe-node: var\(--primary\)/);
-  // 汇总节点呼吸环也走变量，不新增色相。
+  // 三档状态色都来自现有状态色，不自造第四种。
+  assert.match(css, /--globe-online: var\(--success\)/);
+  assert.match(css, /--globe-partial: var\(--warning\)/);
+  assert.match(css, /--globe-offline: var\(--destructive\)/);
+  assert.match(css, /--globe-node-stroke: var\(--card\)/);
   assert.match(css, /--globe-ring: var\(--primary\)/);
-  assert.match(
-    css,
-    /--globe-outline: color-mix\(in oklab, var\(--foreground\) 12%, transparent\)/,
-  );
-  // 亮色点阵加深到约 #a9aeb9：白底可辨，但不抢 KPI。
-  assert.match(
-    css,
-    /\[data-theme="light"\][\s\S]{0,200}--globe-dot: oklch\(0\.75 0\.017 266\.2\)/,
-  );
-  // 旧版 28% 的轮廓像在卡片上画了一个圆，不能回来。
-  assert.doesNotMatch(css, /var\(--foreground\) 28%/);
+  // 两套主题共用 muted-foreground 点阵；亮色不再另写一档更浅的灰。
+  assert.doesNotMatch(css, /--globe-dot: oklch\(/);
+  // 球体不画轮廓：既没有 --globe-outline 变量，也没有 DOM 圆环。
+  assert.doesNotMatch(css, /--globe-outline/);
+  assert.doesNotMatch(globe, /data-globe-outline/);
 });
 
-test("the dot field fades with depth and through a radial CSS mask", () => {
+test("the dot field fades with depth and through a radial CSS mask at every size", () => {
   assert.match(globe, /globeDepthAlpha\(point\.z\)/);
   assert.match(globe, /globeSamplesFromMask\(/);
   assert.match(globe, /new Path2D\(shape\.d\)/);
@@ -90,9 +100,14 @@ test("the dot field fades with depth and through a radial CSS mask", () => {
   assert.match(globe, /mask-image|globe-fade/);
   assert.match(css, /mask-image: radial-gradient\(/);
   assert.match(css, /-webkit-mask-image: radial-gradient\(/);
-  // 遮罩只在 ≥lg 生效；<lg 的静态块不裁切。
-  assert.match(css, /@media \(min-width: 64rem\)[\s\S]{0,600}\.globe-fade/);
+  // 球没有轮廓，边缘靠遮罩渐隐：任何尺寸都生效，不再只限 ≥lg。
   assert.match(globe, /globe-fade/);
+  assert.doesNotMatch(
+    css,
+    /@media \(min-width: 64rem\)[\s\S]{0,600}\.globe-fade/,
+  );
+  // 陆地点用 muted-foreground 的 60%，点更密（1.5° 网格由纯函数覆盖）。
+  assert.match(globe, /const DOT_MAX_ALPHA = 0\.6/);
 });
 
 test("animation respects reduced motion, visibility and document.hidden", () => {
@@ -126,13 +141,111 @@ test("the busiest country gets a light 2.4s breathing ring", () => {
   assert.match(globe, /ring: read\("--globe-ring"\)/);
 });
 
-test("DPR is capped at 2 and the globe never renders a filled sphere", () => {
+test("nodes are status-coloured, sized by count and ringed in the card colour", () => {
+  // 填充色按国家状态取：全在线 / 部分离线 / 全离线。
+  assert.match(globe, /runtime\.colors\.status\[node\.status\]/);
+  assert.match(
+    globe,
+    /status: \{\s*online: read\("--globe-online"\),\s*partial: read\("--globe-partial"\),\s*offline: read\("--globe-offline"\),\s*\}/,
+  );
+  // 半径来自纯函数 3–8px，组件里不另写尺寸表。
+  assert.match(globe, /globeNodeRadius\(node\.total\)/);
+  // 描边 1.5px、落在填充之外（半径 + 半个线宽），不吞掉状态色的面积。
+  assert.match(globe, /const NODE_STROKE_WIDTH = 1\.5/);
+  assert.match(globe, /nodeRadius \+ \(NODE_STROKE_WIDTH \* runtime\.dpr\) \/ 2/);
+  // 离线外环被状态色取代，旧的 --globe-warning 不再出现。
+  assert.doesNotMatch(globe, /--globe-warning/);
+  assert.doesNotMatch(css, /--globe-warning/);
+  // 三档计数挂到 data 属性上，验收脚本可以直接读。
+  for (const status of ["online", "partial", "offline"]) {
+    assert.ok(
+      globe.includes(`data-globe-status-${status}`),
+      `缺少 data-globe-status-${status}`,
+    );
+  }
+});
+
+test("hover shows a tooltip: country, totals and at most three node names", () => {
+  assert.match(globe, /role="tooltip"/);
+  assert.match(globe, /data-globe-tooltip\b/);
+  assert.match(globe, /data-globe-tooltip-name/);
+  assert.match(globe, /data-globe-tooltip-counts/);
+  assert.match(globe, /data-globe-tooltip-names/);
+  // 国家名本地化，失败回落到 ISO2。
+  assert.match(globe, /useI18n\(\)/);
+  assert.match(globe, /countryDisplayName\(tip\.country, locale\)/);
+  assert.match(globe, /tip\.names\.join\(" · "\)/);
+  // 顺序：国家名 → 台数 → 前 3 个节点。
+  assert.ok(
+    globe.indexOf("data-globe-tooltip-name") <
+      globe.indexOf("data-globe-tooltip-counts"),
+  );
+  assert.ok(
+    globe.indexOf("data-globe-tooltip-counts") <
+      globe.indexOf("data-globe-tooltip-names"),
+  );
+  // 命中与绘制共用同一套投影，热区不会和画面错位。
+  assert.match(globe, /const hitTest =/);
+  assert.ok(
+    (globe.match(/globeDiscOffset\(point, radius\)/g) ?? []).length >= 3,
+    "绘制与命中都要走 globeDiscOffset",
+  );
+  // 旋转时按节流重新判定，不把 tooltip 停在已经转走的国家上。
+  assert.match(globe, /const HOVER_RECHECK_MS = 180/);
+  // 离开球面立即收起。
+  assert.match(globe, /onPointerLeave[\s\S]{0,120}setTip\(null\)/);
+  // tooltip 不接指针事件，不挡球本身。
+  assert.match(globe, /pointer-events-none absolute z-20/);
+});
+
+test("both locales carry the hint and the tooltip labels", () => {
+  for (const source of [zh, en]) {
+    for (const key of [
+      "globeHint",
+      "globeHintAria",
+      "globeTotal",
+      "globeOnline",
+      "globeOffline",
+    ]) {
+      assert.ok(source.includes(`${key}:`), `缺少 i18n 键 ${key}`);
+    }
+  }
+  // 中文提示是需求原文，英文有对应的完整句子。
+  assert.match(zh, /亮起的地区有节点，节点越多越亮/);
+  assert.match(zh, /绿色全部在线，橙色部分离线，红色全部离线/);
+  assert.match(zh, /悬停查看详情/);
+  assert.match(en, /Hover for details/);
+  // 旧的「x 个国家 · y 台节点」注记已被图例取代。
+  assert.ok(!zh.includes("globeCaption"));
+  assert.ok(!en.includes("globeCaption"));
+  assert.match(hero, /t\("publicStatus\.hero\.globeHint"\)/);
+  // 图例是一个带无障碍名称的问号按钮；tooltip 由 Radix 提供键盘 / 悬停开合。
+  assert.match(hero, /data-slot="hero-globe-hint"/);
+  assert.match(hero, /aria-label=\{t\("publicStatus\.hero\.globeHintAria"\)\}/);
+  assert.match(hero, /<TooltipProvider/);
+  assert.match(hero, /<TooltipTrigger asChild>/);
+  assert.match(hero, /<TooltipContent/);
+});
+
+test("DPR is capped at 2 and the sphere is neither filled nor outlined", () => {
   assert.match(globe, /Math\.min\(2, Math\.max\(1, window\.devicePixelRatio/);
-  // 轮廓是独立 DOM 圆环（28% foreground），不填充球体；点阵画布只负责点。
-  assert.match(globe, /data-globe-outline/);
-  assert.match(globe, /var\(--globe-outline\)/);
-  const fillCircle = globe.match(/ctx\.arc\(cx, cy, radius[^)]*\)[\s\S]{0,40}ctx\.fill\(/);
+  // 不填充球体。
+  const fillCircle = globe.match(
+    /ctx\.arc\(cx, cy, radius[^)]*\)[\s\S]{0,40}ctx\.fill\(/,
+  );
   assert.equal(fillCircle, null, "球体不能被填充");
+  // 也不描球体轮廓；用一层 3–4% primary 的径向光晕把球托在页面上。
+  assert.match(globe, /data-globe-glow/);
+  assert.match(globe, /globe-glow/);
+  assert.match(css, /\.globe-glow/);
+  assert.match(
+    css,
+    /--globe-glow: color-mix\(in oklab, var\(--primary\) 4%, transparent\)/,
+  );
+  assert.match(
+    css,
+    /\[data-theme="light"\][\s\S]{0,300}--globe-glow: color-mix\(in oklab, var\(--primary\) 3%, transparent\)/,
+  );
 });
 
 test("no new dependency is introduced for the globe", () => {

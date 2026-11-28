@@ -8,9 +8,12 @@ import {
   GLOBE_NODE_MIN_RADIUS,
   GLOBE_ROTATION_SPEED,
   GLOBE_SAMPLE_STEP_DEG,
+  GLOBE_TOOLTIP_NAMES,
   advanceGlobeRotation,
   globeCountryNodes,
+  globeCountryStatus,
   globeDepthAlpha,
+  globeDiscOffset,
   globeFacingLongitude,
   globeNodeRadius,
   globeRingPulse,
@@ -128,12 +131,15 @@ test("等距圆柱投影反解：首尾与中心坐标", () => {
   assert.equal(mapPointToLonLat([0, Infinity]), null);
 });
 
-test("节点半径：按节点数落在 3–6px，1/2/4/8 台分别 3/4/5/6", () => {
+test("节点半径：按节点数落在 3–8px，1/2/4/8/16/32 台分别 3/4/5/6/7/8", () => {
   assert.equal(globeNodeRadius(1), 3);
   assert.equal(globeNodeRadius(2), 4);
   assert.equal(globeNodeRadius(4), 5);
   assert.equal(globeNodeRadius(8), 6);
+  assert.equal(globeNodeRadius(16), 7);
+  assert.equal(globeNodeRadius(32), 8);
   assert.equal(globeNodeRadius(64), GLOBE_NODE_MAX_RADIUS);
+  assert.equal(GLOBE_NODE_MAX_RADIUS, 8);
   assert.equal(globeNodeRadius(0), GLOBE_NODE_MIN_RADIUS);
   assert.equal(globeNodeRadius(Number.NaN), GLOBE_NODE_MIN_RADIUS);
   let previous = 0;
@@ -144,6 +150,68 @@ test("节点半径：按节点数落在 3–6px，1/2/4/8 台分别 3/4/5/6", ()
     previous = radius;
   }
 });
+
+test("国家状态：全在线 success 档、部分离线 warning 档、全离线 destructive 档", () => {
+  assert.equal(globeCountryStatus(1, 0), "online");
+  assert.equal(globeCountryStatus(3, 0), "online");
+  assert.equal(globeCountryStatus(2, 1), "partial");
+  assert.equal(globeCountryStatus(1, 3), "partial");
+  assert.equal(globeCountryStatus(0, 2), "offline");
+  // 0 / 0、负数、非有限值不产生第四种状态。
+  assert.equal(globeCountryStatus(0, 0), "offline");
+  assert.equal(globeCountryStatus(-1, -2), "offline");
+  assert.equal(globeCountryStatus(Number.NaN, 1), "offline");
+  assert.equal(globeCountryStatus(1, Number.NaN), "online");
+});
+
+test("国家聚合：把在线 / 离线台数映射成状态色", () => {
+  const nodes = globeCountryNodes([
+    server("JP", true),
+    server("JP", true),
+    server("JP", true),
+    server("JP", true),
+    server("CN", true),
+    server("CN", true),
+    server("CN", false),
+    server("KR", false),
+    server("KR", false),
+  ]);
+  const byCountry = Object.fromEntries(
+    nodes.map((node) => [node.country, node.status]),
+  );
+  assert.deepEqual(byCountry, {
+    CN: "partial",
+    JP: "online",
+    KR: "offline",
+  });
+});
+
+test("悬浮名字：最多 3 个、离线优先、空名字回落到 id，重复执行稳定", () => {
+  const nodes = globeCountryNodes([
+    { id: "n1", name: "大阪-01", country_code: "JP", online: true },
+    { id: "n2", name: "东京-01", country_code: "JP", online: false },
+    { id: "n3", name: "名古屋-01", country_code: "JP", online: true },
+    { id: "n4", name: "东京-02", country_code: "JP", online: true },
+    { id: "n5", name: "   ", country_code: "JP", online: true },
+  ]);
+  const jp = nodes.find((node) => node.country === "JP");
+  assert.equal(jp.topNames.length, GLOBE_TOOLTIP_NAMES);
+  // 离线优先：唯一一台离线的「东京-01」排第一。
+  assert.equal(jp.topNames[0], "东京-01");
+  // 空名字用 id 兜底，不渲染空字符串。
+  assert.ok(jp.topNames.every((name) => name.trim().length > 0));
+
+  // 输入顺序不影响前 3 个名字（先离线、后按名称）。
+  const again = globeCountryNodes([
+    { id: "n5", name: "   ", country_code: "JP", online: true },
+    { id: "n2", name: "东京-01", country_code: "JP", online: false },
+    { id: "n4", name: "东京-02", country_code: "JP", online: true },
+    { id: "n3", name: "名古屋-01", country_code: "JP", online: true },
+    { id: "n1", name: "大阪-01", country_code: "JP", online: true },
+  ]);
+  assert.deepEqual(again[0].topNames, jp.topNames);
+});
+
 
 test("正交投影：面向观察者的中心点 z≈1，背面不可见", () => {
   const tilt = 12 * DEG;
@@ -194,6 +262,28 @@ test("正交投影：非法输入返回不可见，不产生 NaN", () => {
   });
   assert.equal(projectGlobePoint(0, Infinity, 0).visible, false);
   assert.equal(projectGlobePoint(0, 0, NaN).visible, false);
+});
+
+test("画布偏移：屏幕 y 轴向下、背面点返回 null、非法半径按 0", () => {
+  const center = projectGlobePoint(110, 12, 110 * DEG);
+  const offset = globeDiscOffset(center, 230);
+  assert.ok(offset !== null);
+  assert.ok(Math.abs(offset.x) < 1e-9);
+  assert.ok(Math.abs(offset.y) < 1e-9);
+
+  // 北半球点在球心上方 → 偏移为负（屏幕向上）。
+  const north = projectGlobePoint(110, 60, 110 * DEG);
+  assert.ok(globeDiscOffset(north, 100).y < 0);
+  // 东侧在右。
+  const east = projectGlobePoint(140, 12, 110 * DEG);
+  assert.ok(globeDiscOffset(east, 100).x > 0);
+
+  const back = projectGlobePoint(290, 12, 110 * DEG);
+  assert.equal(globeDiscOffset(back, 100), null);
+  for (const radius of [Number.NaN, -5, 0]) {
+    const zero = globeDiscOffset(center, radius);
+    assert.ok(Math.abs(zero.x) === 0 && Math.abs(zero.y) === 0);
+  }
 });
 
 test("旋转增量：0.16 rad/s，跨 2π 归一化", () => {
@@ -296,13 +386,14 @@ test("深度透明度：z^0.22，0 透明、1 实心、单调", () => {
   }
 });
 
-test("采样：全白遮罩按 2° 网格产出稳定点集", () => {
+test("采样：全白遮罩按 1.5° 网格产出稳定点集", () => {
   const mask = fullMask();
   const samples = globeSamplesFromMask(mask, GLOBE_SAMPLE_STEP_DEG);
-  // 纬度 -84..84 每 2° 一行 = 85 行；经度 -180..<180 每 2° 一列 = 180 列。
-  assert.equal(samples.length, 85 * 180);
+  // 纬度 -84..84 每 1.5° 一行 = 113 行；经度 -180..<180 每 1.5° 一列 = 240 列。
+  assert.equal(GLOBE_SAMPLE_STEP_DEG, 1.5);
+  assert.equal(samples.length, 113 * 240);
   assert.deepEqual(samples[0], { lon: -180, lat: -84 });
-  assert.deepEqual(samples[samples.length - 1], { lon: 178, lat: 84 });
+  assert.deepEqual(samples[samples.length - 1], { lon: 178.5, lat: 84 });
   for (const sample of samples) {
     assert.ok(sample.lon >= -180 && sample.lon < 180);
     assert.ok(Math.abs(sample.lat) <= 84);

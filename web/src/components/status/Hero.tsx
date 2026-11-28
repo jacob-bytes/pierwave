@@ -1,9 +1,21 @@
 import type { ReactNode } from "react";
-import { ArrowDownIcon, ArrowUpIcon, type LucideIcon } from "lucide-react";
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  CircleHelpIcon,
+  type LucideIcon,
+} from "lucide-react";
 import { AVAILABILITY_TEXT_CLASS } from "@/components/status/Availability";
 import { HeroSparkline } from "@/components/status/HeroSparkline";
 import { NodeGlobe } from "@/components/status/NodeGlobe";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { useI18n } from "@/i18n";
 import type {
   PublicStatusSeries,
@@ -33,16 +45,20 @@ import {
 import { cn } from "@/lib/utils";
 
 /**
- * 公开页顶部的总结区：一句结论 + 三个大数字 + 一条脚注。
+ * 公开页顶部的总结区：一句结论 + 三个大数字 + 一条脚注，右侧另起一块点阵地球。
  *
- * 它替代旧的 `Summary` 四块卡，而不是并列出现：
+ * 版式（≥lg）：左列是整宽的 KPI 卡片，右列是 300px 的地球区域——**不套卡片、
+ * 无边框、无底色**，直接落在页面背景上；球下方一句图例解释颜色与悬停。
+ * <lg 时地球落到 KPI 卡片下方，成为一个独立区块，球直径跟随可用宽度。
+ *
  * - 在线 x/y 只在这里出现（旧汇总卡已删除）；
  * - 平均可用率只在这里出现（带三档色阶与填充条）；
  * - 当前总速率是新增数字，由在线机器的上下行速率现算；
  * - 旧汇总卡里的「最忙节点」「累计流量 / 今日」没有被重复的数值，
  *   收进脚注，信息不丢、也不和三个大数字抢视觉。
  *
- * 卡片与点阵完全沿用 `ServerCard`，这里只负责页面顶部。
+ * 卡片与点阵完全沿用 `ServerCard`，这里只负责页面顶部；地球本身见
+ * `NodeGlobe`（状态着色、悬停 tooltip、自转与 reduced-motion 都在那里）。
  *
  * 三个大数字下方各有一张 20–24px 高的迷你图：延迟与速率来自后端 `series`，
  * 可用率由每台机器的 `buckets_24h` 现算。迷你图无坐标轴 / 网格 / 图例，
@@ -253,22 +269,17 @@ export function Hero({
       ? busiest.load1.toFixed(2)
       : null;
 
-  const totalNodes = servers.length;
-  const countries = new Set(
-    servers.map((server) => server.country_code).filter(Boolean),
-  ).size;
-
   return (
-    <Card
-      role="group"
-      aria-label={t("publicStatus.hero.aria")}
-      data-hero-card
-      className="relative min-w-0 gap-0 overflow-hidden rounded-xl p-4 [--card-spacing:--spacing(4)] sm:p-5 lg:min-h-[300px]"
+    <div
+      data-hero
+      className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-center"
     >
-      {/* 宽屏把内容收在左侧，右侧 300px 留给点阵地球（280 直径 + 内边距与空隙）。<lg 时地球回到内容流里，三行 KPI
-          仍然整宽。内容压在地球之上：装饰层不能盖住 KPI / 迷你图；
-          横向分隔线只挂在内容列上，不能伸进地球。 */}
-      <div className="relative z-10 min-w-0 lg:pr-[300px]">
+      <Card
+        role="group"
+        aria-label={t("publicStatus.hero.aria")}
+        data-hero-card
+        className="min-w-0 gap-0 rounded-xl p-4 [--card-spacing:--spacing(4)] sm:p-5"
+      >
         {/* 结论是这一屏的主句：左对齐、允许换行，永远不截断成看不懂的半句。
             宽屏最多到 32rem，不再强行占满。 */}
         <div className="flex min-w-0 items-start gap-2.5 lg:max-w-[32rem]">
@@ -286,9 +297,8 @@ export function Hero({
         </div>
 
         {/* 三个大数字：<md 堆叠成三行（标题 + 数字 + 迷你图），md 起三列。
-            列宽封顶 200px、列距 40→48px，整体靠左而不是铺满——右侧要留给
-            地球，三个数字之间也不需要那么大的空白。顶部横线只横跨内容列，
-            和下方脚注的分隔线同宽。 */}
+            卡片回到左列满宽后，三列不再为地球让位：列宽封顶 240px、列距 48px，
+            三张迷你图落在同一条基线上。 */}
         <div
           data-slot="hero-kpi-section"
           className="mt-5 min-w-0"
@@ -377,84 +387,97 @@ export function Hero({
             </Stat>
           </div>
         </div>
-      </div>
 
-      {/* 点阵地球：≥lg 绝对定位在卡片右侧、略微出血；280px 直径完整落在卡片
-          高度内，圆形轮廓不会被上下裁掉。 <lg 落到三条迷你趋势线下面，高
-          220px，没有出血也没有遮罩裁切。 */}
-      <NodeGlobe
-        servers={servers}
-        className="mt-3 h-[220px] w-full lg:absolute lg:top-1/2 lg:-right-[34px] lg:mt-0 lg:h-[280px] lg:w-[280px] lg:-translate-y-1/2"
-      />
-
-      {/* 地球右下角的注记：没有文字的球读起来像噪点，一行小字把它和节点数绑在一起。 */}
-      <div
-        data-slot="hero-globe-caption"
-        className="pointer-events-none absolute right-6 bottom-4 hidden text-[11px] tracking-wide text-muted-foreground/80 lg:block"
-      >
-        {t("publicStatus.hero.globeCaption", {
-          countries: String(countries),
-          nodes: String(totalNodes),
-        })}
-      </div>
-
-      {/* 脚注承接旧汇总卡里不重复的两项：最忙节点与流量。
-          外层只负责 ≥lg 的 300px 右侧留白，border 才
-          不会被 padding 拉进地球区域。 */}
-      <div className="mt-5 min-w-0 lg:pr-[300px]">
-        <div
-          data-slot="hero-footer-line"
-          className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground"
-        >
-          <span className="inline-flex min-w-0 items-center gap-1.5">
-            <span className="shrink-0">
-              {t("publicStatus.summary.busiest")}
-            </span>
-            {busiest ? (
-              <>
-                <span
-                  className="max-w-40 truncate text-foreground"
-                  title={busiest.name}
-                >
-                  {busiest.name}
-                </span>
-                {busiestLoad === null ? null : (
-                  <span className="tnum shrink-0">
-                    · {t("publicStatus.hero.load", { value: busiestLoad })}
-                  </span>
-                )}
-              </>
-            ) : (
-              <span className="truncate">
-                {t("publicStatus.summary.busiestHint")}
+        {/* 脚注承接旧汇总卡里不重复的两项：最忙节点与流量。 */}
+        <div className="mt-5 min-w-0">
+          <div
+            data-slot="hero-footer-line"
+            className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground"
+          >
+            <span className="inline-flex min-w-0 items-center gap-1.5">
+              <span className="shrink-0">
+                {t("publicStatus.summary.busiest")}
               </span>
-            )}
-          </span>
-
-          <span
-            aria-hidden="true"
-            className="hidden h-3 w-px shrink-0 bg-border sm:block"
-          />
-
-          <span className="tnum inline-flex items-center gap-1.5">
-            <span>{t("publicStatus.summary.monthTraffic")}</span>
-            <span className="text-foreground">
-              {formatBytes(summary.traffic_month)}
+              {busiest ? (
+                <>
+                  <span
+                    className="max-w-40 truncate text-foreground"
+                    title={busiest.name}
+                  >
+                    {busiest.name}
+                  </span>
+                  {busiestLoad === null ? null : (
+                    <span className="tnum shrink-0">
+                      · {t("publicStatus.hero.load", { value: busiestLoad })}
+                    </span>
+                  )}
+                </>
+              ) : (
+                <span className="truncate">
+                  {t("publicStatus.summary.busiestHint")}
+                </span>
+              )}
             </span>
-          </span>
 
-          <span
-            aria-hidden="true"
-            className="hidden h-3 w-px shrink-0 bg-border sm:block"
-          />
+            <span
+              aria-hidden="true"
+              className="hidden h-3 w-px shrink-0 bg-border sm:block"
+            />
 
-          <span className="tnum">
-            {t("publicStatus.summary.today", {
-              value: formatBytes(summary.traffic_today),
-            })}
-          </span>
+            <span className="tnum inline-flex items-center gap-1.5">
+              <span>{t("publicStatus.summary.monthTraffic")}</span>
+              <span className="text-foreground">
+                {formatBytes(summary.traffic_month)}
+              </span>
+            </span>
+
+            <span
+              aria-hidden="true"
+              className="hidden h-3 w-px shrink-0 bg-border sm:block"
+            />
+
+            <span className="tnum">
+              {t("publicStatus.summary.today", {
+                value: formatBytes(summary.traffic_today),
+              })}
+            </span>
+          </div>
         </div>
+      </Card>
+
+      {/* 地球是页头右侧的独立区域：不套卡片、无边框底色，直接落在页面背景上。
+          球直径 300px：页头高度从 500px 收到 300px，比 KPI 卡片只高一点；
+          <lg 落到卡片下方并居中，≥lg 靠右对齐到内容右缘。 */}
+      <div
+        data-slot="hero-globe-stage"
+        className="relative mx-auto w-full max-w-[300px] min-w-0"
+      >
+        <NodeGlobe servers={servers} className="aspect-square w-full" />
+        {/* 图例收成一个小问号：悬停 / 聚焦才展开，球下方不再常驻一行说明。 */}
+        <TooltipProvider delayDuration={150}>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t("publicStatus.hero.globeHintAria")}
+                data-slot="hero-globe-hint"
+                className="absolute top-0 right-0 text-muted-foreground hover:text-foreground"
+              >
+                <CircleHelpIcon className="icon-sm" aria-hidden="true" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent
+              side="left"
+              align="start"
+              className="max-w-[22rem] items-start leading-normal whitespace-pre-line text-pretty"
+            >
+              {t("publicStatus.hero.globeHint")}
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
       </div>
-    </Card>
+    </div>
   );
 }

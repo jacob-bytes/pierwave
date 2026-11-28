@@ -21,8 +21,14 @@ export const GLOBE_ROTATION_SPEED = 0.16;
  */
 export const GLOBE_TILT_DEG = 12;
 
-/** 陆地采样经纬网格步长（度）。 */
-export const GLOBE_SAMPLE_STEP_DEG = 2;
+/**
+ * 陆地采样经纬网格步长（度）。
+ *
+ * 1.5° 而不是 2°：页面头部的球直径到了 460–520px，2° 网格在球面上约 8px
+ * 一个点，看起来是一层稀疏的麻点；1.5° 把间距收到约 6px，点阵更密，
+ * 也不会把每帧的投影点数推到几万（实际陆地约 7000 点）。
+ */
+export const GLOBE_SAMPLE_STEP_DEG = 1.5;
 
 /**
  * 采样纬度的上限。JSON 里已经去掉南极洲，±84° 之外只剩零星的岛屿；
@@ -33,9 +39,15 @@ export const GLOBE_LAT_LIMIT_DEG = 84;
 /** 没有节点时默认面向亚洲（东经 110°，中国中部）。 */
 export const GLOBE_DEFAULT_FACING_LON = 110;
 
-/** 节点圆点半径（屏幕 CSS 像素）下限 / 上限。 */
+/**
+ * 节点圆点半径（屏幕 CSS 像素）下限 / 上限。
+ *
+ * 3–8px：1 台 3px、2 台 4px、4 台 5px、8 台 6px、16 台 7px、32 台封顶 8px。
+ * 页面头部的球放大了，节点也要跟着变大，才像一盏盏亮着的灯；球内国家
+ * 圆点不靠文字说明，只靠尺寸与颜色区分。
+ */
 export const GLOBE_NODE_MIN_RADIUS = 3;
-export const GLOBE_NODE_MAX_RADIUS = 6;
+export const GLOBE_NODE_MAX_RADIUS = 8;
 
 /** 点阵透明度随正交深度衰减的指数：`alpha ≈ z^0.22`。 */
 export const GLOBE_DEPTH_EXPONENT = 0.22;
@@ -58,6 +70,16 @@ export interface GlobeServer {
   online: boolean;
 }
 
+/**
+ * 国家节点的状态，决定圆点颜色：
+ * - `online`  该国全部在线 → success（绿）；
+ * - `partial` 该国部分离线 → warning（橙）；
+ * - `offline` 该国全部离线 → destructive（红）。
+ *
+ * 三档只由「在线 / 离线台数」推出，不引入第四种状态，也不自造颜色。
+ */
+export type GlobeCountryStatus = "online" | "partial" | "offline";
+
 /** 一个国家在地球上的落点：经纬度来自 `worldMapPaths.json` 的质心。 */
 export interface GlobeCountryNode {
   /** 两位大写 ISO2。 */
@@ -65,6 +87,10 @@ export interface GlobeCountryNode {
   total: number;
   online: number;
   offline: number;
+  /** 由在线 / 离线台数推出的状态色；见 `globeCountryStatus`。 */
+  status: GlobeCountryStatus;
+  /** 最多 3 个节点名：离线优先，其余按名称排序，重复执行稳定。 */
+  topNames: string[];
   /** 经度，-180..180。 */
   lon: number;
   /** 纬度，-90..90。 */
@@ -77,6 +103,12 @@ export interface GlobeProjectedPoint {
   y: number;
   z: number;
   visible: boolean;
+}
+
+/** 球面上一点投到画面上的偏移量（以球心为原点、向右 / 向下为正，单位 px）。 */
+export interface GlobeDiscOffset {
+  x: number;
+  y: number;
 }
 
 /** 陆地采样点，单位是经纬度。 */
@@ -111,17 +143,48 @@ export function mapPointToLonLat(
 }
 
 /**
- * 国家聚合：按 ISO2 统计总 / 在线 / 离线，并挂上国家质心。
+ * 在线 / 离线台数 → 国家状态（颜色）。
  *
+ * 边界：
+ * - 全部在线（`offline === 0` 且至少 1 台在线）→ `online`；
+ * - 全部离线（`online === 0`）→ `offline`（0 / 0 也落这一档，调用方不会渲染）；
+ * - 其余（都有）→ `partial`。非有限 / 负数按 0 处理。
+ */
+export function globeCountryStatus(
+  online: number,
+  offline: number,
+): GlobeCountryStatus {
+  const onlineCount =
+    Number.isFinite(online) && online > 0 ? Math.floor(online) : 0;
+  const offlineCount =
+    Number.isFinite(offline) && offline > 0 ? Math.floor(offline) : 0;
+  if (onlineCount > 0 && offlineCount === 0) return "online";
+  if (onlineCount === 0) return "offline";
+  return "partial";
+}
+
+/**
+ * 悬浮提示里最多列出几个节点名。
+ */
+export const GLOBE_TOOLTIP_NAMES = 3;
+
+/**
+ * 国家聚合：按 ISO2 统计总 / 在线 / 离线，并挂上国家质心、状态与前 3 个节点名。
  * 未知国家代码、白名单外代码、地图里没有路径的地区直接跳过（没有落点）。
- * 返回按国家代码升序，重复执行结果稳定。
+ * 返回按国家代码升序，重复执行结果稳定。`topNames` 离线优先，其次按名称
+ * 排序——和 `worldNodeStats` 里「先看有问题的」同一口径。
  */
 export function globeCountryNodes(
   servers: readonly GlobeServer[],
 ): GlobeCountryNode[] {
   const byCountry = new Map<
     string,
-    { total: number; online: number; offline: number }
+    {
+      total: number;
+      online: number;
+      offline: number;
+      names: { name: string; offline: boolean }[];
+    }
   >();
 
   for (const server of servers) {
@@ -129,23 +192,34 @@ export function globeCountryNodes(
     if (!country || !COUNTRIES[country]) continue;
     let entry = byCountry.get(country);
     if (!entry) {
-      entry = { total: 0, online: 0, offline: 0 };
+      entry = { total: 0, online: 0, offline: 0, names: [] };
       byCountry.set(country, entry);
     }
     entry.total += 1;
     if (server.online) entry.online += 1;
     else entry.offline += 1;
+    const name = server.name?.trim() || server.id;
+    entry.names.push({ name, offline: !server.online });
   }
 
   const result: GlobeCountryNode[] = [];
   for (const [country, entry] of byCountry) {
     const anchor = mapPointToLonLat(COUNTRIES[country].c);
     if (!anchor) continue;
+    const topNames = [...entry.names]
+      .sort((a, b) => {
+        if (a.offline !== b.offline) return a.offline ? -1 : 1;
+        return a.name.localeCompare(b.name);
+      })
+      .slice(0, GLOBE_TOOLTIP_NAMES)
+      .map((item) => item.name);
     result.push({
       country,
       total: entry.total,
       online: entry.online,
       offline: entry.offline,
+      status: globeCountryStatus(entry.online, entry.offline),
+      topNames,
       lon: anchor.lon,
       lat: anchor.lat,
     });
@@ -155,10 +229,10 @@ export function globeCountryNodes(
 }
 
 /**
- * 国家节点数 → 圆点半径（3–6px，屏幕像素）。
+ * 国家节点数 → 圆点半径（3–8px，屏幕像素）。
  *
- * 用 log2 而不是线性：1 台 3px、2 台 4px、4 台 5px、8 台封顶 6px；
- * 小地区（HK / SG）与大国用同一套尺寸，不靠文字说明。
+ * 用 log2 而不是线性：1 台 3px、2 台 4px、4 台 5px、8 台 6px、16 台 7px、
+ * 32 台封顶 8px；小地区（HK / SG）与大国用同一套尺寸，不靠文字说明。
  */
 export function globeNodeRadius(total: number): number {
   const count =
@@ -198,6 +272,21 @@ export function projectGlobePoint(
   const z = sinTilt * sinLat + cosTilt * cosLat * cosLon;
 
   return { x, y, z, visible: z > 0 };
+}
+
+/**
+ * 单位球坐标 → 画面上相对球心的偏移（px），屏幕坐标向右 / 向下为正。
+ *
+ * 组件画点与悬浮命中都走这一处，命中判定不会和画面错位；背面点返回
+ * `null`，调用方不必再判一次 `visible`。半径非正 / 非法时按 0 处理。
+ */
+export function globeDiscOffset(
+  point: GlobeProjectedPoint,
+  radius: number,
+): GlobeDiscOffset | null {
+  if (!point.visible) return null;
+  const r = Number.isFinite(radius) && radius > 0 ? radius : 0;
+  return { x: point.x * r, y: -point.y * r };
 }
 
 /** 把弧度归一化到 [0, 2π)；非法值回到 0，避免 NaN 传播到画布。 */

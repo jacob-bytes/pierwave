@@ -29,26 +29,51 @@ test("hero renders exactly three mini charts, in KPI order", () => {
   assert.deepEqual(kinds, ["latency", "uptime", "rate"]);
 });
 
-test("hero keeps three fixed-width columns and hands the right side to the globe", () => {
+test("hero keeps a full-width KPI card in the left column and the globe beside it", () => {
   const hero = read("../components/status/Hero.tsx");
-  // 地球只有一颗：Hero 渲染 `NodeGlobe`，不是另起一张卡。
+  // 地球只有一颗：Hero 渲染 `NodeGlobe`，不是另起一张卡，也不在卡片内部。
   assert.equal((hero.match(/<NodeGlobe/g) ?? []).length, 1);
-  // ≥lg 卡片至少 300px 高；地球 280px 完整落在卡片内，圆形轮廓不被裁掉。
-  assert.match(hero, /relative min-w-0 gap-0 overflow-hidden/);
-  assert.match(hero, /lg:min-h-\[300px\]/);
-  // 内容右侧预留 300px 给地球（280 直径 + 内边距与空隙）。
-  assert.match(hero, /lg:pr-\[300px\]/);
-  assert.doesNotMatch(hero, /lg:pr-\[320px\]/);
-  // 地球绝对定位、右侧出血 34px、直径 280px、垂直居中。
-  assert.match(hero, /lg:absolute/);
-  assert.match(hero, /lg:-right-\[34px\]/);
-  assert.match(hero, /lg:h-\[280px\]/);
-  assert.match(hero, /lg:w-\[280px\]/);
-  assert.match(hero, /lg:top-1\/2/);
-  assert.match(hero, /lg:-translate-y-1\/2/);
-  // <lg：静态块 220px，取消出血与垂直位移。
-  assert.match(hero, /h-\[220px\]/);
-  assert.match(hero, /lg:mt-0/);
+  // 页头是两列：左列 KPI 卡片（满宽），右列 300px 的地球区域。
+  assert.match(hero, /data-hero\b/);
+  assert.match(hero, /lg:grid-cols-\[minmax\(0,1fr\)_300px\]/);
+  assert.match(hero, /lg:items-center/);
+  // 卡片回到内容自然高度：不为地球预留高度与右侧留白。
+  assert.match(hero, /data-hero-card/);
+  assert.match(
+    hero,
+    /className="min-w-0 gap-0 rounded-xl p-4 \[--card-spacing:--spacing\(4\)\] sm:p-5"/,
+  );
+  assert.doesNotMatch(hero, /lg:pr-\[300px\]/);
+  assert.doesNotMatch(hero, /lg:min-h-\[300px\]/);
+  // 旧的地球绝对定位 / 出血 / 280px 尺寸全部删除。
+  assert.doesNotMatch(hero, /lg:absolute/);
+  assert.doesNotMatch(hero, /lg:-right-\[34px\]/);
+  assert.doesNotMatch(hero, /lg:h-\[280px\]/);
+  assert.doesNotMatch(hero, /lg:w-\[280px\]/);
+  assert.doesNotMatch(hero, /lg:top-1\/2/);
+  assert.doesNotMatch(hero, /lg:-translate-y-1\/2/);
+  assert.doesNotMatch(hero, /h-\[220px\]/);
+  // 地球区域：≥lg 直径 300px（与 KPI 卡片高度接近），独立成块，
+  // 不套卡片材质（无背景 / 边框 / 环 / 影）。右列轨道与球同宽 300px。
+  assert.match(hero, /data-slot="hero-globe-stage"/);
+  assert.match(hero, /max-w-\[300px\]/);
+  assert.doesNotMatch(hero, /lg:h-\[460px\]/);
+  assert.doesNotMatch(hero, /_460px\]/);
+  const stage = hero.slice(
+    hero.indexOf('data-slot="hero-globe-stage"'),
+    hero.indexOf('data-slot="hero-globe-hint"'),
+  );
+  for (const banned of ["bg-card", "bg-background", "border", "ring-", "shadow"]) {
+    assert.ok(!stage.includes(banned), `地球区域不该有 ${banned}`);
+  }
+  // 图例收成一个小问号按钮：悬停 / 聚焦由 Tooltip 展开，不再常驻一行说明。
+  assert.match(hero, /data-slot="hero-globe-hint"/);
+  assert.match(hero, /aria-label=\{t\("publicStatus\.hero\.globeHintAria"\)\}/);
+  assert.match(hero, /<TooltipTrigger asChild>/);
+  assert.match(hero, /<TooltipContent/);
+  assert.match(hero, /CircleHelpIcon/);
+  assert.match(hero, /t\("publicStatus\.hero\.globeHint"\)/);
+  assert.doesNotMatch(hero, /<p[\s\S]{0,160}data-slot="hero-globe-hint"/);
   // 旧的「结论左 / KPI 右」并排布局不能回来——右栏已经属于地球。
   assert.doesNotMatch(hero, /lg:flex-row/);
   assert.doesNotMatch(hero, /lg:max-w-\[50rem\]/);
@@ -58,7 +83,7 @@ test("hero keeps three fixed-width columns and hands the right side to the globe
   assert.match(hero, /lg:max-w-\[32rem\]/);
   assert.doesNotMatch(hero, /lg:max-w-\[24rem\]/);
   assert.doesNotMatch(hero, /34rem/);
-  // 三列封顶 240px、列距 48→56px：统计区不再铺满整行，右侧留给地球。
+  // 三列保持现状：列宽封顶 240px、列距 48px，迷你图落在同一条基线。
   assert.match(hero, /md:grid-cols-\[repeat\(3,minmax\(0,240px\)\)\]/);
   assert.match(hero, /md:gap-x-12/);
   assert.match(hero, /xl:gap-x-12/);
@@ -75,7 +100,7 @@ test("hero keeps three fixed-width columns and hands the right side to the globe
   assert.doesNotMatch(hero, /border-t border-border pt-3/);
   assert.match(
     hero,
-    /<div className="mt-5 min-w-0 lg:pr-\[300px\]">[\s\S]{0,400}data-slot="hero-footer-line"/,
+    /<div className="mt-5 min-w-0">[\s\S]{0,400}data-slot="hero-footer-line"/,
   );
   // <md：单列堆叠 + 行间分隔线，不再横向三列。
   assert.match(hero, /grid-cols-1/);

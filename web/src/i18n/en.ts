@@ -231,7 +231,6 @@ const en = {
       noSamples: "No samples",
     },
     hero: {
-      globeCaption: "{countries} countries · {nodes} nodes",
       aria: "Service overview",
       allOnline: "All {total} nodes online, service normal",
       allOnlineLow: "All {total} nodes online, {low} with low availability",
@@ -248,6 +247,12 @@ const en = {
       rateChart: "Total rate over the last hour",
       latencyChart: "Average latency over the last hour",
       uptimeChart: "Average uptime over the last 24 hours",
+      globeHint:
+        "Lit regions have nodes; the more nodes, the brighter.\nGreen is all online, orange is partially offline, red is fully offline. Hover for details.",
+      globeHintAria: "Node color legend",
+      globeTotal: "Total {total}",
+      globeOnline: "Online {online}",
+      globeOffline: "Offline {offline}",
     },
     toolbar: {
       filter: "Filter nodes",

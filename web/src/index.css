@@ -273,50 +273,60 @@
 }
 
 /*
- * 探针页 Hero 的点阵地球。
+ * 探针页页头的点阵地球。
  *
- * 颜色只在 CSS 里定义一次，`NodeGlobe` 读取计算后的值画进 canvas：
- * - 点阵 = muted-foreground；亮色底上换成约 #a9aeb9 的中性灰，
- *   对白底可辨但不会抢走 KPI 的注意力。
- * - 节点 = primary；离线外环 = warning（状态色只有这四种，不自造）。
- * - 汇总节点呼吸环 = primary 的极低透明度，只在节点最多的一圈出现。
- * - 轮廓 = foreground / 18%：只描一个圆，不填充球体；比旧版更轻，
- *   不再像在卡片上画了一个圆。
+ * 颜色只在这里定义一次，`NodeGlobe` 读取计算后的值画进 canvas：
+ * - 点阵 = muted-foreground（组件按 60% 不透明度绘制）；两套主题共用同一
+ *   变量，深色下是一层中灰网点，亮色下是更深的 slate 灰，都不抢 KPI。
+ * - 节点按状态取色：全在线 success、部分离线 warning、全离线 destructive；
+ *   三档都来自现有状态色，不自造颜色。
+ * - 节点描边 = 卡片色：圆点外侧一圈 1.5px，把节点从点阵里「挖」出来，
+ *   像一盏盏亮着的灯。
+ * - 呼吸环 = primary 的极低透明度，只在节点最多的一圈出现。
+ * - 光晕 = primary 3–4% 的径向渐变：球没有填充色，只靠这层把它托在页面上。
+ * 不画球体轮廓。
  */
 :root,
 .dark {
   --globe-dot: var(--muted-foreground);
-  --globe-node: var(--primary);
+  --globe-online: var(--success);
+  --globe-partial: var(--warning);
+  --globe-offline: var(--destructive);
+  --globe-node-stroke: var(--card);
   --globe-ring: var(--primary);
-  --globe-outline: color-mix(in oklab, var(--foreground) 12%, transparent);
-  --globe-warning: var(--warning);
+  --globe-glow: color-mix(in oklab, var(--primary) 4%, transparent);
 }
 
 [data-theme="light"] {
-  /* 亮色底上 muted 太重；oklch(0.75 0.017 266.2) 实测约 #a9aeb9。 */
-  --globe-dot: oklch(0.75 0.017 266.2);
-  --globe-ring: var(--primary);
-  --globe-outline: color-mix(in oklab, var(--foreground) 12%, transparent);
+  /* 点阵同样用 muted-foreground：亮色下它是更深的 slate 灰，60% 之后仍可辨。 */
+  --globe-node-stroke: var(--card);
+  --globe-glow: color-mix(in oklab, var(--primary) 3%, transparent);
 }
 
 /*
- * 只有 ≥lg 的出血版地球才向边缘渐隐；<lg 是迷你趋势线下方的静态块，
- * 完整保留圆形边缘，不裁切也不出血。
+ * 球没有轮廓线：点阵到边缘由这层径向遮罩渐隐，任何尺寸下都成立。
+ * 光晕只负责「托住」球，本身不带边框、不画圆。
  */
 @layer utilities {
-  @media (min-width: 64rem) {
-    .globe-fade {
-      -webkit-mask-image: radial-gradient(
-        circle closest-side at 50% 50%,
-        black 58%,
-        transparent 100%
-      );
-      mask-image: radial-gradient(
-        circle closest-side at 50% 50%,
-        black 58%,
-        transparent 100%
-      );
-    }
+  .globe-fade {
+    -webkit-mask-image: radial-gradient(
+      circle closest-side at 50% 50%,
+      black 58%,
+      transparent 100%
+    );
+    mask-image: radial-gradient(
+      circle closest-side at 50% 50%,
+      black 58%,
+      transparent 100%
+    );
+  }
+
+  .globe-glow {
+    background: radial-gradient(
+      circle closest-side at 50% 50%,
+      var(--globe-glow) 0%,
+      transparent 70%
+    );
   }
 }
 

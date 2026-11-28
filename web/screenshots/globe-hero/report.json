@@ -1,6 +1,27 @@
 {
-  "generatedAt": "2026-11-28T13:30:53.632Z",
+  "generatedAt": "2026-11-28T16:03:13.468Z",
+  "layout": {
+    "wide": "≥lg: [ KPI card 1028px ] [ 24px gap ] [ globe 300px, no card surface ]",
+    "narrow": "<lg: KPI card (full width) / globe 300px below, centred",
+    "globeDiameterWide": 300,
+    "legend": "small ? button with a hover/focus tooltip, no standing caption"
+  },
+  "fixture": {
+    "servers": 22,
+    "countries": 13,
+    "facingLongitude": 136.87,
+    "summary": "JP",
+    "statusCounts": {
+      "online": 8,
+      "partial": 2,
+      "offline": 3
+    }
+  },
   "shots": [
+    {
+      "name": "globe-1440-dark",
+      "file": "globe-1440-dark.png"
+    },
     {
       "name": "hero-1440-dark",
       "file": "hero-1440-dark.png"
@@ -8,6 +29,10 @@
     {
       "name": "viewport-1440-dark",
       "file": "viewport-1440-dark.png"
+    },
+    {
+      "name": "hint-tooltip-1440-dark",
+      "file": "hint-tooltip-1440-dark.png"
     },
     {
       "name": "1440-dark-rotation-a",
@@ -18,6 +43,10 @@
       "file": "1440-dark-rotation-b.png"
     },
     {
+      "name": "globe-1440-light",
+      "file": "globe-1440-light.png"
+    },
+    {
       "name": "hero-1440-light",
       "file": "hero-1440-light.png"
     },
@@ -26,12 +55,20 @@
       "file": "viewport-1440-light.png"
     },
     {
+      "name": "hint-tooltip-1440-light",
+      "file": "hint-tooltip-1440-light.png"
+    },
+    {
       "name": "1440-light-rotation-a",
       "file": "1440-light-rotation-a.png"
     },
     {
       "name": "1440-light-rotation-b",
       "file": "1440-light-rotation-b.png"
+    },
+    {
+      "name": "globe-390-dark",
+      "file": "globe-390-dark.png"
     },
     {
       "name": "hero-390-dark",
@@ -50,6 +87,10 @@
       "file": "390-dark-rotation-b.png"
     },
     {
+      "name": "globe-390-light",
+      "file": "globe-390-light.png"
+    },
+    {
       "name": "hero-390-light",
       "file": "hero-390-light.png"
     },
@@ -66,6 +107,14 @@
       "file": "390-light-rotation-b.png"
     },
     {
+      "name": "reduced-motion-a",
+      "file": "reduced-motion-a.png"
+    },
+    {
+      "name": "reduced-motion-b",
+      "file": "reduced-motion-b.png"
+    },
+    {
       "name": "hero-reduced-motion-1440-dark",
       "file": "hero-reduced-motion-1440-dark.png"
     },
@@ -74,12 +123,28 @@
       "file": "page-reduced-motion-1440-dark.png"
     },
     {
-      "name": "reduced-motion-a",
-      "file": "reduced-motion-a.png"
+      "name": "tooltip-all-online-1440-dark",
+      "file": "tooltip-all-online-1440-dark.png"
     },
     {
-      "name": "reduced-motion-b",
-      "file": "reduced-motion-b.png"
+      "name": "tooltip-partial-1440-dark",
+      "file": "tooltip-partial-1440-dark.png"
+    },
+    {
+      "name": "tooltip-all-offline-1440-dark",
+      "file": "tooltip-all-offline-1440-dark.png"
+    },
+    {
+      "name": "hero-1440-dark-en",
+      "file": "hero-1440-dark-en.png"
+    },
+    {
+      "name": "hint-tooltip-1440-dark-en",
+      "file": "hint-tooltip-1440-dark-en.png"
+    },
+    {
+      "name": "tooltip-partial-1440-dark-en",
+      "file": "tooltip-partial-1440-dark-en.png"
     }
   ],
   "checks": [
@@ -89,14 +154,19 @@
       "detail": null
     },
     {
-      "name": "1440/dark: 地球 aria-hidden + pointer-events none",
+      "name": "1440/dark: 地球 aria-hidden（装饰层，不抢读屏）",
       "ok": true,
-      "detail": "{\"ariaHidden\":\"true\",\"pointerEvents\":\"none\"}"
+      "detail": "true"
     },
     {
-      "name": "1440/dark: 12 个有节点的国家 / 陆地点阵已采样",
+      "name": "1440/dark: 13 个国家节点 + 1.5° 陆地点阵已采样",
       "ok": true,
-      "detail": "{\"nodes\":\"12\",\"samples\":3844}"
+      "detail": "{\"nodes\":\"13\",\"samples\":6847}"
+    },
+    {
+      "name": "1440/dark: 三档状态计数（8 绿 / 2 橙 / 3 红）",
+      "ok": true,
+      "detail": "{\"online\":8,\"partial\":2,\"offline\":3}"
     },
     {
       "name": "1440/dark: 没有横向溢出",
@@ -104,59 +174,109 @@
       "detail": "{\"scrollWidth\":1440,\"bodyScrollWidth\":1440,\"viewport\":1440}"
     },
     {
+      "name": "1440/dark: 主题与语言已应用",
+      "ok": true,
+      "detail": "{\"theme\":\"dark\",\"lang\":\"zh-CN\"}"
+    },
+    {
+      "name": "1440/dark: 地球在 KPI 卡片之外",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "1440/dark: 地球不绝对定位",
+      "ok": true,
+      "detail": "relative"
+    },
+    {
+      "name": "1440/dark: 图例是带 aria-label 的问号按钮",
+      "ok": true,
+      "detail": "{\"tag\":\"BUTTON\",\"ariaLabel\":\"节点颜色说明\",\"expected\":\"节点颜色说明\"}"
+    },
+    {
+      "name": "1440/dark: 不画球体轮廓",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "1440/dark: 页头 aria-label 是「服务概况」",
+      "ok": true,
+      "detail": "服务概况"
+    },
+    {
       "name": "1440/dark: 汇总节点（JP）与 2.4s 呼吸环",
       "ok": true,
       "detail": "{\"summary\":\"JP\",\"breathe\":\"on\",\"period\":\"2400\"}"
     },
     {
-      "name": "1440/dark: 主题已应用",
+      "name": "1440/dark: ≥lg 页头是两列 1fr + 300px",
       "ok": true,
-      "detail": "dark"
+      "detail": "{\"gridTemplateColumns\":\"1028px 300px\",\"columnGap\":\"24px\",\"rowGap\":\"24px\",\"display\":\"grid\"}"
     },
     {
-      "name": "1440/dark: 地球直径 380px",
+      "name": "1440/dark: 地球直径 300px（不再撑高页头）",
       "ok": true,
-      "detail": "{\"left\":1036,\"top\":16,\"right\":1416,\"bottom\":396,\"width\":380,\"height\":380}"
+      "detail": "{\"left\":1096,\"top\":81,\"right\":1396,\"bottom\":381,\"width\":300,\"height\":300}"
     },
     {
-      "name": "1440/dark: 卡片右侧出血 20px",
+      "name": "1440/dark: 页头总高度被球控制在 300px 量级",
       "ok": true,
-      "detail": "{\"discRight\":1416,\"cardRight\":1396}"
+      "detail": "{\"hero\":300,\"disc\":300}"
     },
     {
-      "name": "1440/dark: 地球垂直居中",
+      "name": "1440/dark: KPI 卡片占满左列",
       "ok": true,
-      "detail": "{\"disc\":{\"left\":1036,\"top\":16,\"right\":1416,\"bottom\":396,\"width\":380,\"height\":380},\"card\":{\"left\":44,\"top\":81,\"right\":1396,\"bottom\":331,\"width\":1352,\"height\":250}}"
+      "detail": "{\"card\":{\"left\":44,\"top\":116.25,\"right\":1072,\"bottom\":345.75,\"width\":1028,\"height\":229.5},\"tracks\":[1028,300],\"gap\":24}"
     },
     {
-      "name": "1440/dark: 卡片至少 250px 高",
+      "name": "1440/dark: 球区靠右对齐、与卡片之间留出呼吸",
       "ok": true,
-      "detail": "250"
+      "detail": "{\"stage\":{\"left\":1096,\"top\":81,\"right\":1396,\"bottom\":381,\"width\":300,\"height\":300},\"hero\":{\"left\":44,\"top\":81,\"right\":1396,\"bottom\":381,\"width\":1352,\"height\":300},\"card\":{\"left\":44,\"top\":116.25,\"right\":1072,\"bottom\":345.75,\"width\":1028,\"height\":229.5},\"gap\":24}"
     },
     {
-      "name": "1440/dark: 地球绝对定位",
+      "name": "1440/dark: 地球区域没有卡片材质（无底色 / 边框 / 环 / 影）",
       "ok": true,
-      "detail": "absolute"
+      "detail": "{\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"backgroundImage\":\"none\",\"borderTopWidth\":\"0px\",\"borderRightWidth\":\"0px\",\"borderBottomWidth\":\"0px\",\"borderLeftWidth\":\"0px\",\"boxShadow\":\"none\",\"borderRadius\":\"0px\"}"
     },
     {
-      "name": "1440/dark: ≥lg 使用径向遮罩",
+      "name": "1440/dark: 卡片高度回到内容自然高度（不再 ≥300 预留）",
       "ok": true,
-      "detail": "radial-gradient(circle closest-side, rgb(0, 0, 0) 58%, rgba(0, 0, 0, 0) 100%)"
+      "detail": "229.5"
     },
     {
-      "name": "1440/dark: 速率读数在列内换行、不压到地球",
+      "name": "1440/dark: 三列 KPI 保持 240px 列宽",
       "ok": true,
-      "detail": "{\"rateFlow\":{\"left\":560,\"top\":183.5,\"right\":760,\"bottom\":235.5,\"width\":200,\"height\":52},\"discLeft\":1036}"
+      "detail": "[240,240,240]"
+    },
+    {
+      "name": "1440/dark: 问号在球区右上角",
+      "ok": true,
+      "detail": "{\"stage\":{\"left\":1096,\"top\":81,\"right\":1396,\"bottom\":381,\"width\":300,\"height\":300},\"hint\":{\"left\":1368,\"top\":81,\"right\":1396,\"bottom\":109,\"width\":28,\"height\":28}}"
+    },
+    {
+      "name": "1440/dark: 问号 tooltip 文案 = hero.globeHint",
+      "ok": true,
+      "detail": "{\"text\":\"亮起的地区有节点，节点越多越亮；\\n绿色全部在线，橙色部分离线，红色全部离线。悬停查看详情。\",\"expected\":\"亮起的地区有节点，节点越多越亮；\\n绿色全部在线，橙色部分离线，红色全部离线。悬停查看详情。\"}"
+    },
+    {
+      "name": "1440/dark: 问号 tooltip 12px",
+      "ok": true,
+      "detail": "12px"
+    },
+    {
+      "name": "1440/dark: 问号键盘聚焦也展开 tooltip",
+      "ok": true,
+      "detail": null
     },
     {
       "name": "1440/dark: 地球在旋转（1.5s 两次截图像素不同）",
       "ok": true,
-      "detail": "bytes 32801 / 30667"
+      "detail": "bytes 40319 / 41916"
     },
     {
       "name": "1440/dark: 主题变化触发地球重绘",
       "ok": true,
-      "detail": "bytes 30424 / 29007"
+      "detail": "bytes 42184 / 42262"
     },
     {
       "name": "1440/dark: 无 console 错误",
@@ -169,14 +289,19 @@
       "detail": null
     },
     {
-      "name": "1440/light: 地球 aria-hidden + pointer-events none",
+      "name": "1440/light: 地球 aria-hidden（装饰层，不抢读屏）",
       "ok": true,
-      "detail": "{\"ariaHidden\":\"true\",\"pointerEvents\":\"none\"}"
+      "detail": "true"
     },
     {
-      "name": "1440/light: 12 个有节点的国家 / 陆地点阵已采样",
+      "name": "1440/light: 13 个国家节点 + 1.5° 陆地点阵已采样",
       "ok": true,
-      "detail": "{\"nodes\":\"12\",\"samples\":3844}"
+      "detail": "{\"nodes\":\"13\",\"samples\":6847}"
+    },
+    {
+      "name": "1440/light: 三档状态计数（8 绿 / 2 橙 / 3 红）",
+      "ok": true,
+      "detail": "{\"online\":8,\"partial\":2,\"offline\":3}"
     },
     {
       "name": "1440/light: 没有横向溢出",
@@ -184,59 +309,109 @@
       "detail": "{\"scrollWidth\":1440,\"bodyScrollWidth\":1440,\"viewport\":1440}"
     },
     {
+      "name": "1440/light: 主题与语言已应用",
+      "ok": true,
+      "detail": "{\"theme\":\"light\",\"lang\":\"zh-CN\"}"
+    },
+    {
+      "name": "1440/light: 地球在 KPI 卡片之外",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "1440/light: 地球不绝对定位",
+      "ok": true,
+      "detail": "relative"
+    },
+    {
+      "name": "1440/light: 图例是带 aria-label 的问号按钮",
+      "ok": true,
+      "detail": "{\"tag\":\"BUTTON\",\"ariaLabel\":\"节点颜色说明\",\"expected\":\"节点颜色说明\"}"
+    },
+    {
+      "name": "1440/light: 不画球体轮廓",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "1440/light: 页头 aria-label 是「服务概况」",
+      "ok": true,
+      "detail": "服务概况"
+    },
+    {
       "name": "1440/light: 汇总节点（JP）与 2.4s 呼吸环",
       "ok": true,
       "detail": "{\"summary\":\"JP\",\"breathe\":\"on\",\"period\":\"2400\"}"
     },
     {
-      "name": "1440/light: 主题已应用",
+      "name": "1440/light: ≥lg 页头是两列 1fr + 300px",
       "ok": true,
-      "detail": "light"
+      "detail": "{\"gridTemplateColumns\":\"1028px 300px\",\"columnGap\":\"24px\",\"rowGap\":\"24px\",\"display\":\"grid\"}"
     },
     {
-      "name": "1440/light: 地球直径 380px",
+      "name": "1440/light: 地球直径 300px（不再撑高页头）",
       "ok": true,
-      "detail": "{\"left\":1036,\"top\":16,\"right\":1416,\"bottom\":396,\"width\":380,\"height\":380}"
+      "detail": "{\"left\":1096,\"top\":81,\"right\":1396,\"bottom\":381,\"width\":300,\"height\":300}"
     },
     {
-      "name": "1440/light: 卡片右侧出血 20px",
+      "name": "1440/light: 页头总高度被球控制在 300px 量级",
       "ok": true,
-      "detail": "{\"discRight\":1416,\"cardRight\":1396}"
+      "detail": "{\"hero\":300,\"disc\":300}"
     },
     {
-      "name": "1440/light: 地球垂直居中",
+      "name": "1440/light: KPI 卡片占满左列",
       "ok": true,
-      "detail": "{\"disc\":{\"left\":1036,\"top\":16,\"right\":1416,\"bottom\":396,\"width\":380,\"height\":380},\"card\":{\"left\":44,\"top\":81,\"right\":1396,\"bottom\":331,\"width\":1352,\"height\":250}}"
+      "detail": "{\"card\":{\"left\":44,\"top\":116.25,\"right\":1072,\"bottom\":345.75,\"width\":1028,\"height\":229.5},\"tracks\":[1028,300],\"gap\":24}"
     },
     {
-      "name": "1440/light: 卡片至少 250px 高",
+      "name": "1440/light: 球区靠右对齐、与卡片之间留出呼吸",
       "ok": true,
-      "detail": "250"
+      "detail": "{\"stage\":{\"left\":1096,\"top\":81,\"right\":1396,\"bottom\":381,\"width\":300,\"height\":300},\"hero\":{\"left\":44,\"top\":81,\"right\":1396,\"bottom\":381,\"width\":1352,\"height\":300},\"card\":{\"left\":44,\"top\":116.25,\"right\":1072,\"bottom\":345.75,\"width\":1028,\"height\":229.5},\"gap\":24}"
     },
     {
-      "name": "1440/light: 地球绝对定位",
+      "name": "1440/light: 地球区域没有卡片材质（无底色 / 边框 / 环 / 影）",
       "ok": true,
-      "detail": "absolute"
+      "detail": "{\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"backgroundImage\":\"none\",\"borderTopWidth\":\"0px\",\"borderRightWidth\":\"0px\",\"borderBottomWidth\":\"0px\",\"borderLeftWidth\":\"0px\",\"boxShadow\":\"none\",\"borderRadius\":\"0px\"}"
     },
     {
-      "name": "1440/light: ≥lg 使用径向遮罩",
+      "name": "1440/light: 卡片高度回到内容自然高度（不再 ≥300 预留）",
       "ok": true,
-      "detail": "radial-gradient(circle closest-side, rgb(0, 0, 0) 58%, rgba(0, 0, 0, 0) 100%)"
+      "detail": "229.5"
     },
     {
-      "name": "1440/light: 速率读数在列内换行、不压到地球",
+      "name": "1440/light: 三列 KPI 保持 240px 列宽",
       "ok": true,
-      "detail": "{\"rateFlow\":{\"left\":560,\"top\":183.5,\"right\":760,\"bottom\":235.5,\"width\":200,\"height\":52},\"discLeft\":1036}"
+      "detail": "[240,240,240]"
+    },
+    {
+      "name": "1440/light: 问号在球区右上角",
+      "ok": true,
+      "detail": "{\"stage\":{\"left\":1096,\"top\":81,\"right\":1396,\"bottom\":381,\"width\":300,\"height\":300},\"hint\":{\"left\":1368,\"top\":81,\"right\":1396,\"bottom\":109,\"width\":28,\"height\":28}}"
+    },
+    {
+      "name": "1440/light: 问号 tooltip 文案 = hero.globeHint",
+      "ok": true,
+      "detail": "{\"text\":\"亮起的地区有节点，节点越多越亮；\\n绿色全部在线，橙色部分离线，红色全部离线。悬停查看详情。\",\"expected\":\"亮起的地区有节点，节点越多越亮；\\n绿色全部在线，橙色部分离线，红色全部离线。悬停查看详情。\"}"
+    },
+    {
+      "name": "1440/light: 问号 tooltip 12px",
+      "ok": true,
+      "detail": "12px"
+    },
+    {
+      "name": "1440/light: 问号键盘聚焦也展开 tooltip",
+      "ok": true,
+      "detail": null
     },
     {
       "name": "1440/light: 地球在旋转（1.5s 两次截图像素不同）",
       "ok": true,
-      "detail": "bytes 29316 / 28631"
+      "detail": "bytes 38439 / 42486"
     },
     {
       "name": "1440/light: 主题变化触发地球重绘",
       "ok": true,
-      "detail": "bytes 28744 / 31184"
+      "detail": "bytes 41819 / 43021"
     },
     {
       "name": "1440/light: 无 console 错误",
@@ -249,14 +424,19 @@
       "detail": null
     },
     {
-      "name": "390/dark: 地球 aria-hidden + pointer-events none",
+      "name": "390/dark: 地球 aria-hidden（装饰层，不抢读屏）",
       "ok": true,
-      "detail": "{\"ariaHidden\":\"true\",\"pointerEvents\":\"none\"}"
+      "detail": "true"
     },
     {
-      "name": "390/dark: 12 个有节点的国家 / 陆地点阵已采样",
+      "name": "390/dark: 13 个国家节点 + 1.5° 陆地点阵已采样",
       "ok": true,
-      "detail": "{\"nodes\":\"12\",\"samples\":3844}"
+      "detail": "{\"nodes\":\"13\",\"samples\":6847}"
+    },
+    {
+      "name": "390/dark: 三档状态计数（8 绿 / 2 橙 / 3 红）",
+      "ok": true,
+      "detail": "{\"online\":8,\"partial\":2,\"offline\":3}"
     },
     {
       "name": "390/dark: 没有横向溢出",
@@ -264,29 +444,54 @@
       "detail": "{\"scrollWidth\":390,\"bodyScrollWidth\":390,\"viewport\":390}"
     },
     {
+      "name": "390/dark: 主题与语言已应用",
+      "ok": true,
+      "detail": "{\"theme\":\"dark\",\"lang\":\"zh-CN\"}"
+    },
+    {
+      "name": "390/dark: 地球在 KPI 卡片之外",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "390/dark: 地球不绝对定位",
+      "ok": true,
+      "detail": "relative"
+    },
+    {
+      "name": "390/dark: 图例是带 aria-label 的问号按钮",
+      "ok": true,
+      "detail": "{\"tag\":\"BUTTON\",\"ariaLabel\":\"节点颜色说明\",\"expected\":\"节点颜色说明\"}"
+    },
+    {
+      "name": "390/dark: 不画球体轮廓",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "390/dark: 页头 aria-label 是「服务概况」",
+      "ok": true,
+      "detail": "服务概况"
+    },
+    {
       "name": "390/dark: 汇总节点（JP）与 2.4s 呼吸环",
       "ok": true,
       "detail": "{\"summary\":\"JP\",\"breathe\":\"on\",\"period\":\"2400\"}"
     },
     {
-      "name": "390/dark: 主题已应用",
+      "name": "390/dark: <lg 地球在 KPI 卡片下方",
       "ok": true,
-      "detail": "dark"
+      "detail": "{\"card\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":439.75,\"width\":358,\"height\":358.75},\"stage\":{\"left\":45,\"top\":463.75,\"right\":345,\"bottom\":763.75,\"width\":300,\"height\":300}}"
     },
     {
-      "name": "390/dark: 地球静态块 220px 高",
+      "name": "390/dark: <lg 球宽跟随容器（最大 300）",
       "ok": true,
-      "detail": "220"
+      "detail": "{\"left\":45,\"top\":463.75,\"right\":345,\"bottom\":763.75,\"width\":300,\"height\":300}"
     },
     {
-      "name": "390/dark: 地球在三条迷你趋势线下方",
+      "name": "390/dark: <lg KPI 卡片满宽、球区水平居中",
       "ok": true,
-      "detail": "{\"globeTop\":390.75,\"sparklineBottoms\":[191.75,270.75,355.75]}"
-    },
-    {
-      "name": "390/dark: <lg 没有出血 / 遮罩裁切",
-      "ok": true,
-      "detail": "{\"disc\":{\"left\":85,\"top\":390.75,\"right\":305,\"bottom\":610.75,\"width\":220,\"height\":220},\"card\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":693.75,\"width\":358,\"height\":612.75},\"mask\":\"none\"}"
+      "detail": "{\"card\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":439.75,\"width\":358,\"height\":358.75},\"hero\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":763.75,\"width\":358,\"height\":682.75},\"stage\":{\"left\":45,\"top\":463.75,\"right\":345,\"bottom\":763.75,\"width\":300,\"height\":300}}"
     },
     {
       "name": "390/dark: 迷你图保持 20px 高",
@@ -294,19 +499,14 @@
       "detail": "[20,20,20]"
     },
     {
-      "name": "390/dark: 卡片高度自然增长，不压扁地球",
-      "ok": true,
-      "detail": "612.75"
-    },
-    {
       "name": "390/dark: 地球在旋转（1.5s 两次截图像素不同）",
       "ok": true,
-      "detail": "bytes 14836 / 14581"
+      "detail": "bytes 40929 / 39885"
     },
     {
       "name": "390/dark: 主题变化触发地球重绘",
       "ok": true,
-      "detail": "bytes 14589 / 13230"
+      "detail": "bytes 39804 / 39682"
     },
     {
       "name": "390/dark: 无 console 错误",
@@ -319,14 +519,19 @@
       "detail": null
     },
     {
-      "name": "390/light: 地球 aria-hidden + pointer-events none",
+      "name": "390/light: 地球 aria-hidden（装饰层，不抢读屏）",
       "ok": true,
-      "detail": "{\"ariaHidden\":\"true\",\"pointerEvents\":\"none\"}"
+      "detail": "true"
     },
     {
-      "name": "390/light: 12 个有节点的国家 / 陆地点阵已采样",
+      "name": "390/light: 13 个国家节点 + 1.5° 陆地点阵已采样",
       "ok": true,
-      "detail": "{\"nodes\":\"12\",\"samples\":3844}"
+      "detail": "{\"nodes\":\"13\",\"samples\":6847}"
+    },
+    {
+      "name": "390/light: 三档状态计数（8 绿 / 2 橙 / 3 红）",
+      "ok": true,
+      "detail": "{\"online\":8,\"partial\":2,\"offline\":3}"
     },
     {
       "name": "390/light: 没有横向溢出",
@@ -334,29 +539,54 @@
       "detail": "{\"scrollWidth\":390,\"bodyScrollWidth\":390,\"viewport\":390}"
     },
     {
+      "name": "390/light: 主题与语言已应用",
+      "ok": true,
+      "detail": "{\"theme\":\"light\",\"lang\":\"zh-CN\"}"
+    },
+    {
+      "name": "390/light: 地球在 KPI 卡片之外",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "390/light: 地球不绝对定位",
+      "ok": true,
+      "detail": "relative"
+    },
+    {
+      "name": "390/light: 图例是带 aria-label 的问号按钮",
+      "ok": true,
+      "detail": "{\"tag\":\"BUTTON\",\"ariaLabel\":\"节点颜色说明\",\"expected\":\"节点颜色说明\"}"
+    },
+    {
+      "name": "390/light: 不画球体轮廓",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "390/light: 页头 aria-label 是「服务概况」",
+      "ok": true,
+      "detail": "服务概况"
+    },
+    {
       "name": "390/light: 汇总节点（JP）与 2.4s 呼吸环",
       "ok": true,
       "detail": "{\"summary\":\"JP\",\"breathe\":\"on\",\"period\":\"2400\"}"
     },
     {
-      "name": "390/light: 主题已应用",
+      "name": "390/light: <lg 地球在 KPI 卡片下方",
       "ok": true,
-      "detail": "light"
+      "detail": "{\"card\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":439.75,\"width\":358,\"height\":358.75},\"stage\":{\"left\":45,\"top\":463.75,\"right\":345,\"bottom\":763.75,\"width\":300,\"height\":300}}"
     },
     {
-      "name": "390/light: 地球静态块 220px 高",
+      "name": "390/light: <lg 球宽跟随容器（最大 300）",
       "ok": true,
-      "detail": "220"
+      "detail": "{\"left\":45,\"top\":463.75,\"right\":345,\"bottom\":763.75,\"width\":300,\"height\":300}"
     },
     {
-      "name": "390/light: 地球在三条迷你趋势线下方",
+      "name": "390/light: <lg KPI 卡片满宽、球区水平居中",
       "ok": true,
-      "detail": "{\"globeTop\":390.75,\"sparklineBottoms\":[191.75,270.75,355.75]}"
-    },
-    {
-      "name": "390/light: <lg 没有出血 / 遮罩裁切",
-      "ok": true,
-      "detail": "{\"disc\":{\"left\":85,\"top\":390.75,\"right\":305,\"bottom\":610.75,\"width\":220,\"height\":220},\"card\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":693.75,\"width\":358,\"height\":612.75},\"mask\":\"none\"}"
+      "detail": "{\"card\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":439.75,\"width\":358,\"height\":358.75},\"hero\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":763.75,\"width\":358,\"height\":682.75},\"stage\":{\"left\":45,\"top\":463.75,\"right\":345,\"bottom\":763.75,\"width\":300,\"height\":300}}"
     },
     {
       "name": "390/light: 迷你图保持 20px 高",
@@ -364,19 +594,14 @@
       "detail": "[20,20,20]"
     },
     {
-      "name": "390/light: 卡片高度自然增长，不压扁地球",
-      "ok": true,
-      "detail": "612.75"
-    },
-    {
       "name": "390/light: 地球在旋转（1.5s 两次截图像素不同）",
       "ok": true,
-      "detail": "bytes 13368 / 13297"
+      "detail": "bytes 40549 / 39311"
     },
     {
       "name": "390/light: 主题变化触发地球重绘",
       "ok": true,
-      "detail": "bytes 13407 / 14362"
+      "detail": "bytes 39177 / 39881"
     },
     {
       "name": "390/light: 无 console 错误",
@@ -389,19 +614,49 @@
       "detail": null
     },
     {
-      "name": "1440/reduced-motion: 地球 aria-hidden + pointer-events none",
+      "name": "1440/reduced-motion: 地球 aria-hidden（装饰层，不抢读屏）",
       "ok": true,
-      "detail": "{\"ariaHidden\":\"true\",\"pointerEvents\":\"none\"}"
+      "detail": "true"
     },
     {
-      "name": "1440/reduced-motion: 12 个有节点的国家 / 陆地点阵已采样",
+      "name": "1440/reduced-motion: 13 个国家节点 + 1.5° 陆地点阵已采样",
       "ok": true,
-      "detail": "{\"nodes\":\"12\",\"samples\":3844}"
+      "detail": "{\"nodes\":\"13\",\"samples\":6847}"
+    },
+    {
+      "name": "1440/reduced-motion: 三档状态计数（8 绿 / 2 橙 / 3 红）",
+      "ok": true,
+      "detail": "{\"online\":8,\"partial\":2,\"offline\":3}"
     },
     {
       "name": "1440/reduced-motion: 没有横向溢出",
       "ok": true,
       "detail": "{\"scrollWidth\":1440,\"bodyScrollWidth\":1440,\"viewport\":1440}"
+    },
+    {
+      "name": "1440/reduced-motion: 主题与语言已应用",
+      "ok": true,
+      "detail": "{\"theme\":\"dark\",\"lang\":\"zh-CN\"}"
+    },
+    {
+      "name": "1440/reduced-motion: 地球在 KPI 卡片之外",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "1440/reduced-motion: 地球不绝对定位",
+      "ok": true,
+      "detail": "relative"
+    },
+    {
+      "name": "1440/reduced-motion: 图例是带 aria-label 的问号按钮",
+      "ok": true,
+      "detail": "{\"tag\":\"BUTTON\",\"ariaLabel\":\"节点颜色说明\",\"expected\":\"节点颜色说明\"}"
+    },
+    {
+      "name": "1440/reduced-motion: 不画球体轮廓",
+      "ok": true,
+      "detail": "false"
     },
     {
       "name": "1440/reduced-motion: 地球处于静止模式",
@@ -414,17 +669,257 @@
       "detail": "off"
     },
     {
-      "name": "1440/reduced-motion: 面向节点最多的亚洲（JP 约东经 137°）",
+      "name": "1440/reduced-motion: 面向节点最多的国家（JP 约东经 137°）",
       "ok": true,
       "detail": "137"
     },
     {
       "name": "1440/reduced-motion: 1.5s 两次截图完全相同",
       "ok": true,
-      "detail": "bytes 26428 / 26428"
+      "detail": "bytes 32942 / 32942"
+    },
+    {
+      "name": "1440/reduced-motion: 画布取样可用",
+      "ok": true,
+      "detail": "4"
+    },
+    {
+      "name": "1440/reduced-motion: 状态色 = success / warning / destructive",
+      "ok": true,
+      "detail": "{\"online\":[70,196,115,255],\"partial\":[250,183,42,255],\"offline\":[230,67,67,255],\"success\":[70,196,115,255],\"warning\":[250,183,42,255],\"destructive\":[230,67,67,255]}"
+    },
+    {
+      "name": "1440/reduced-motion: JP（online）圆点颜色正确",
+      "ok": true,
+      "detail": "{\"pixel\":[70,196,115,252],\"expected\":[70,196,115,255]}"
+    },
+    {
+      "name": "1440/reduced-motion: CN（partial）圆点颜色正确",
+      "ok": true,
+      "detail": "{\"pixel\":[250,183,42,248],\"expected\":[250,183,42,255]}"
+    },
+    {
+      "name": "1440/reduced-motion: KR（offline）圆点颜色正确",
+      "ok": true,
+      "detail": "{\"pixel\":[230,67,67,252],\"expected\":[230,67,67,255]}"
+    },
+    {
+      "name": "1440/reduced-motion: HK（online）圆点颜色正确",
+      "ok": true,
+      "detail": "{\"pixel\":[70,196,115,252],\"expected\":[70,196,115,255]}"
+    },
+    {
+      "name": "1440/reduced-motion: 节点直径随台数变大（JP 4 台 > HK 1 台）",
+      "ok": true,
+      "detail": "{\"jp\":10,\"hk\":5}"
+    },
+    {
+      "name": "1440/reduced-motion: 节点直径约等于 2 × 半径（3–8px）",
+      "ok": true,
+      "detail": "{\"hk\":{\"diameter\":5,\"radius\":3},\"jp\":{\"diameter\":10,\"radius\":5}}"
+    },
+    {
+      "name": "1440/reduced-motion: JP 悬停命中",
+      "ok": true,
+      "detail": "JP"
+    },
+    {
+      "name": "1440/reduced-motion: JP tooltip 状态 = online",
+      "ok": true,
+      "detail": "{\"country\":\"JP\",\"status\":\"online\",\"name\":\"日本\",\"counts\":\"总节点 4在线 4离线 0\",\"names\":\"大阪-01 · 东京-01 · 东京-02\",\"text\":\"日本总节点 4在线 4离线 0大阪-01 · 东京-01 · 东京-02\",\"rect\":{\"left\":1162.91,\"top\":184.3,\"right\":1329.09,\"bottom\":267.86,\"width\":166.19,\"height\":83.56}}"
+    },
+    {
+      "name": "1440/reduced-motion: JP tooltip 台数 = 4/4/0",
+      "ok": true,
+      "detail": "\"总节点 4在线 4离线 0\""
+    },
+    {
+      "name": "1440/reduced-motion: JP tooltip 最多 3 个节点名且都来自该国",
+      "ok": true,
+      "detail": "[\"大阪-01\",\"东京-01\",\"东京-02\"]"
+    },
+    {
+      "name": "1440/reduced-motion: JP tooltip 国家名是本地化名称",
+      "ok": true,
+      "detail": "\"日本\""
+    },
+    {
+      "name": "1440/reduced-motion: CN 悬停命中",
+      "ok": true,
+      "detail": "CN"
+    },
+    {
+      "name": "1440/reduced-motion: CN tooltip 状态 = partial",
+      "ok": true,
+      "detail": "{\"country\":\"CN\",\"status\":\"partial\",\"name\":\"中国\",\"counts\":\"总节点 3在线 2离线 1\",\"names\":\"上海-01 · 北京-01 · 广州-01\",\"text\":\"中国总节点 3在线 2离线 1上海-01 · 北京-01 · 广州-01\",\"rect\":{\"left\":1126.38,\"top\":178.92,\"right\":1289.63,\"bottom\":262.48,\"width\":163.25,\"height\":83.56}}"
+    },
+    {
+      "name": "1440/reduced-motion: CN tooltip 台数 = 3/2/1",
+      "ok": true,
+      "detail": "\"总节点 3在线 2离线 1\""
+    },
+    {
+      "name": "1440/reduced-motion: CN tooltip 最多 3 个节点名且都来自该国",
+      "ok": true,
+      "detail": "[\"上海-01\",\"北京-01\",\"广州-01\"]"
+    },
+    {
+      "name": "1440/reduced-motion: CN tooltip 国家名是本地化名称",
+      "ok": true,
+      "detail": "\"中国\""
+    },
+    {
+      "name": "1440/reduced-motion: KR 悬停命中",
+      "ok": true,
+      "detail": "KR"
+    },
+    {
+      "name": "1440/reduced-motion: KR tooltip 状态 = offline",
+      "ok": true,
+      "detail": "{\"country\":\"KR\",\"status\":\"offline\",\"name\":\"韩国\",\"counts\":\"总节点 2在线 0离线 2\",\"names\":\"釜山-01 · 首尔-01\",\"text\":\"韩国总节点 2在线 0离线 2釜山-01 · 首尔-01\",\"rect\":{\"left\":1150.87,\"top\":183.05,\"right\":1303.48,\"bottom\":266.61,\"width\":152.61,\"height\":83.56}}"
+    },
+    {
+      "name": "1440/reduced-motion: KR tooltip 台数 = 2/0/2",
+      "ok": true,
+      "detail": "\"总节点 2在线 0离线 2\""
+    },
+    {
+      "name": "1440/reduced-motion: KR tooltip 最多 3 个节点名且都来自该国",
+      "ok": true,
+      "detail": "[\"釜山-01\",\"首尔-01\"]"
+    },
+    {
+      "name": "1440/reduced-motion: KR tooltip 国家名是本地化名称",
+      "ok": true,
+      "detail": "\"韩国\""
+    },
+    {
+      "name": "1440/reduced-motion: 全离线国家的 tooltip 列出节点名",
+      "ok": true,
+      "detail": "\"釜山-01 · 首尔-01\""
+    },
+    {
+      "name": "1440/reduced-motion: 指针离开后 tooltip 收起",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440/reduced-motion: 点击不产生跳转 / 弹窗",
+      "ok": true,
+      "detail": "{\"url\":\"http://127.0.0.1:64019/status\",\"dialog\":false,\"tooltip\":true}"
     },
     {
       "name": "1440/reduced-motion: 无 console 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "1440/en: 三条迷你趋势线都在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440/en: 地球 aria-hidden（装饰层，不抢读屏）",
+      "ok": true,
+      "detail": "true"
+    },
+    {
+      "name": "1440/en: 13 个国家节点 + 1.5° 陆地点阵已采样",
+      "ok": true,
+      "detail": "{\"nodes\":\"13\",\"samples\":6847}"
+    },
+    {
+      "name": "1440/en: 三档状态计数（8 绿 / 2 橙 / 3 红）",
+      "ok": true,
+      "detail": "{\"online\":8,\"partial\":2,\"offline\":3}"
+    },
+    {
+      "name": "1440/en: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"scrollWidth\":1440,\"bodyScrollWidth\":1440,\"viewport\":1440}"
+    },
+    {
+      "name": "1440/en: 主题与语言已应用",
+      "ok": true,
+      "detail": "{\"theme\":\"dark\",\"lang\":\"en\"}"
+    },
+    {
+      "name": "1440/en: 地球在 KPI 卡片之外",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "1440/en: 地球不绝对定位",
+      "ok": true,
+      "detail": "relative"
+    },
+    {
+      "name": "1440/en: 图例是带 aria-label 的问号按钮",
+      "ok": true,
+      "detail": "{\"tag\":\"BUTTON\",\"ariaLabel\":\"Node color legend\",\"expected\":\"Node color legend\"}"
+    },
+    {
+      "name": "1440/en: 不画球体轮廓",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "1440/en: 问号 tooltip 文案 = hero.globeHint",
+      "ok": true,
+      "detail": "{\"text\":\"Lit regions have nodes; the more nodes, the brighter.\\nGreen is all online, orange is partially offline, red is fully offline. Hover for details.\",\"expected\":\"Lit regions have nodes; the more nodes, the brighter.\\nGreen is all online, orange is partially offline, red is fully offline. Hover for details.\"}"
+    },
+    {
+      "name": "1440/en: 问号 tooltip 12px",
+      "ok": true,
+      "detail": "12px"
+    },
+    {
+      "name": "1440/en: 问号键盘聚焦也展开 tooltip",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440/en: 英文 tooltip 用 Total / Online / Offline",
+      "ok": true,
+      "detail": "\"Total 3Online 2Offline 1\""
+    },
+    {
+      "name": "1440/en: 英文国家名",
+      "ok": true,
+      "detail": "\"China\""
+    },
+    {
+      "name": "1440/en: 无 console 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "1024/overflow: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"scrollWidth\":1024,\"bodyScrollWidth\":1024}"
+    },
+    {
+      "name": "1024/overflow: 迷你图仍在",
+      "ok": true,
+      "detail": "[[172,24],[172,24],[172,24]]"
+    },
+    {
+      "name": "1024/overflow: 无 console 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "768/overflow: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"scrollWidth\":768,\"bodyScrollWidth\":768}"
+    },
+    {
+      "name": "768/overflow: 迷你图仍在",
+      "ok": true,
+      "detail": "[[194.66,24],[194.67,24],[194.67,24]]"
+    },
+    {
+      "name": "768/overflow: 无 console 错误",
       "ok": true,
       "detail": "none"
     }
@@ -437,94 +932,192 @@
       },
       "scrollWidth": 1440,
       "bodyScrollWidth": 1440,
+      "scrollHeight": 2523,
       "theme": "dark",
-      "card": {
+      "lang": "zh-CN",
+      "hero": {
         "left": 44,
         "top": 81,
         "right": 1396,
-        "bottom": 331,
+        "bottom": 381,
         "width": 1352,
-        "height": 250
+        "height": 300
+      },
+      "heroGrid": {
+        "gridTemplateColumns": "1028px 300px",
+        "columnGap": "24px",
+        "rowGap": "24px",
+        "display": "grid"
+      },
+      "card": {
+        "left": 44,
+        "top": 116.25,
+        "right": 1072,
+        "bottom": 345.75,
+        "width": 1028,
+        "height": 229.5
+      },
+      "cardSurface": {
+        "backgroundColor": "oklch(0.175 0.005 285)",
+        "backgroundImage": "none",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, oklab(0.965 0.000776457 -0.00289778 / 0.1) 0px 0px 0px 1px, rgba(255, 255, 255, 0.043) 0px 1px 0px 0px inset, rgba(0, 0, 0, 0.35) 0px 1px 2px 0px",
+        "borderRadius": "16.8px"
+      },
+      "stage": {
+        "left": 1096,
+        "top": 81,
+        "right": 1396,
+        "bottom": 381,
+        "width": 300,
+        "height": 300
+      },
+      "stageSurface": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundImage": "none",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "none",
+        "borderRadius": "0px"
       },
       "globe": {
-        "left": 1036,
-        "top": 16,
-        "right": 1416,
-        "bottom": 396,
-        "width": 380,
-        "height": 380
+        "left": 1096,
+        "top": 81,
+        "right": 1396,
+        "bottom": 381,
+        "width": 300,
+        "height": 300
       },
-      "disc": {
-        "left": 1036,
-        "top": 16,
-        "right": 1416,
-        "bottom": 396,
-        "width": 380,
-        "height": 380
-      },
-      "canvas": {
-        "width": 380,
-        "height": 380
-      },
-      "globePosition": "absolute",
-      "globePointerEvents": "none",
+      "globePosition": "relative",
       "globeAriaHidden": "true",
       "globeMode": "spin",
       "globeFacing": null,
-      "globeNodes": "12",
+      "globeNodes": "13",
       "globeSummary": "JP",
       "globeBreathe": "on",
       "globeBreathPeriod": "2400",
-      "landSamples": 3844,
-      "discMaskImage": "radial-gradient(circle closest-side, rgb(0, 0, 0) 58%, rgba(0, 0, 0, 0) 100%)",
-      "discWebkitMaskImage": "radial-gradient(circle closest-side, rgb(0, 0, 0) 58%, rgba(0, 0, 0, 0) 100%)",
+      "globeHovered": null,
+      "statusCounts": {
+        "online": 8,
+        "partial": 2,
+        "offline": 3
+      },
+      "globeInsideCard": false,
+      "landSamples": 6847,
+      "disc": {
+        "left": 1096,
+        "top": 81,
+        "right": 1396,
+        "bottom": 381,
+        "width": 300,
+        "height": 300
+      },
+      "canvas": {
+        "width": 300,
+        "height": 300
+      },
+      "glow": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.662 -0.0168454 -0.178206 / 0.04) 0%, rgba(0, 0, 0, 0) 70%)",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "none",
+        "borderRadius": "3.35544e+07px"
+      },
+      "outlineExists": false,
+      "hint": {
+        "tag": "BUTTON",
+        "ariaLabel": "节点颜色说明",
+        "rect": {
+          "left": 1368,
+          "top": 81,
+          "right": 1396,
+          "bottom": 109,
+          "width": 28,
+          "height": 28
+        },
+        "tooltip": null
+      },
+      "heroAria": "服务概况",
       "sparklines": [
         {
           "left": 64,
-          "top": 239.5,
-          "right": 264,
-          "bottom": 263.5,
-          "width": 200,
+          "top": 265.75,
+          "right": 304,
+          "bottom": 289.75,
+          "width": 240,
           "height": 24,
-          "kind": "latency",
-          "state": "ready"
+          "kind": "latency"
         },
         {
-          "left": 312,
-          "top": 239.5,
-          "right": 512,
-          "bottom": 263.5,
-          "width": 200,
+          "left": 352,
+          "top": 265.75,
+          "right": 592,
+          "bottom": 289.75,
+          "width": 240,
           "height": 24,
-          "kind": "uptime",
-          "state": "ready"
+          "kind": "uptime"
         },
         {
-          "left": 560,
-          "top": 239.5,
-          "right": 760,
-          "bottom": 263.5,
-          "width": 200,
+          "left": 640,
+          "top": 265.75,
+          "right": 880,
+          "bottom": 289.75,
+          "width": 240,
           "height": 24,
-          "kind": "rate",
-          "state": "ready"
+          "kind": "rate"
         }
       ],
-      "rateFlow": {
-        "left": 560,
-        "top": 183.5,
-        "right": 760,
-        "bottom": 235.5,
-        "width": 200,
-        "height": 52
-      },
-      "rateValue": {
-        "left": 576,
-        "top": 183.5,
-        "right": 660.08,
-        "bottom": 207.5,
-        "width": 84.08,
-        "height": 24
+      "kpiColumns": [
+        {
+          "left": 64,
+          "top": 183.75,
+          "right": 304,
+          "bottom": 289.75,
+          "width": 240,
+          "height": 106,
+          "kpi": "latency"
+        },
+        {
+          "left": 352,
+          "top": 183.75,
+          "right": 592,
+          "bottom": 289.75,
+          "width": 240,
+          "height": 106,
+          "kpi": "uptime"
+        },
+        {
+          "left": 640,
+          "top": 183.75,
+          "right": 880,
+          "bottom": 289.75,
+          "width": 240,
+          "height": 106,
+          "kpi": "rate"
+        }
+      ],
+      "tooltip": null
+    },
+    "1440/dark-hint-tooltip": {
+      "text": "亮起的地区有节点，节点越多越亮；\n绿色全部在线，橙色部分离线，红色全部离线。悬停查看详情。",
+      "fontSize": "12px",
+      "rect": {
+        "x": 1006.6267700195312,
+        "y": 81.017822265625,
+        "width": 351.57366943359375,
+        "height": 69.47825622558594,
+        "top": 81.017822265625,
+        "right": 1358.200439453125,
+        "bottom": 150.49607849121094,
+        "left": 1006.6267700195312
       }
     },
     "1440/light": {
@@ -534,94 +1127,192 @@
       },
       "scrollWidth": 1440,
       "bodyScrollWidth": 1440,
+      "scrollHeight": 2523,
       "theme": "light",
-      "card": {
+      "lang": "zh-CN",
+      "hero": {
         "left": 44,
         "top": 81,
         "right": 1396,
-        "bottom": 331,
+        "bottom": 381,
         "width": 1352,
-        "height": 250
+        "height": 300
+      },
+      "heroGrid": {
+        "gridTemplateColumns": "1028px 300px",
+        "columnGap": "24px",
+        "rowGap": "24px",
+        "display": "grid"
+      },
+      "card": {
+        "left": 44,
+        "top": 116.25,
+        "right": 1072,
+        "bottom": 345.75,
+        "width": 1028,
+        "height": 229.5
+      },
+      "cardSurface": {
+        "backgroundColor": "oklch(1 0 0)",
+        "backgroundImage": "none",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, oklab(0.253 -0.00136089 -0.0299691 / 0.1) 0px 0px 0px 1px, oklch(0.253 0.03 267.4 / 0.06) 0px 1px 2px 0px, oklch(0.253 0.03 267.4 / 0.04) 0px 4px 12px 0px",
+        "borderRadius": "16.8px"
+      },
+      "stage": {
+        "left": 1096,
+        "top": 81,
+        "right": 1396,
+        "bottom": 381,
+        "width": 300,
+        "height": 300
+      },
+      "stageSurface": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundImage": "none",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "none",
+        "borderRadius": "0px"
       },
       "globe": {
-        "left": 1036,
-        "top": 16,
-        "right": 1416,
-        "bottom": 396,
-        "width": 380,
-        "height": 380
+        "left": 1096,
+        "top": 81,
+        "right": 1396,
+        "bottom": 381,
+        "width": 300,
+        "height": 300
       },
-      "disc": {
-        "left": 1036,
-        "top": 16,
-        "right": 1416,
-        "bottom": 396,
-        "width": 380,
-        "height": 380
-      },
-      "canvas": {
-        "width": 380,
-        "height": 380
-      },
-      "globePosition": "absolute",
-      "globePointerEvents": "none",
+      "globePosition": "relative",
       "globeAriaHidden": "true",
       "globeMode": "spin",
       "globeFacing": null,
-      "globeNodes": "12",
+      "globeNodes": "13",
       "globeSummary": "JP",
       "globeBreathe": "on",
       "globeBreathPeriod": "2400",
-      "landSamples": 3844,
-      "discMaskImage": "radial-gradient(circle closest-side, rgb(0, 0, 0) 58%, rgba(0, 0, 0, 0) 100%)",
-      "discWebkitMaskImage": "radial-gradient(circle closest-side, rgb(0, 0, 0) 58%, rgba(0, 0, 0, 0) 100%)",
+      "globeHovered": null,
+      "statusCounts": {
+        "online": 8,
+        "partial": 2,
+        "offline": 3
+      },
+      "globeInsideCard": false,
+      "landSamples": 6847,
+      "disc": {
+        "left": 1096,
+        "top": 81,
+        "right": 1396,
+        "bottom": 381,
+        "width": 300,
+        "height": 300
+      },
+      "canvas": {
+        "width": 300,
+        "height": 300
+      },
+      "glow": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.424 -0.0151355 -0.198424 / 0.03) 0%, rgba(0, 0, 0, 0) 70%)",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "none",
+        "borderRadius": "3.35544e+07px"
+      },
+      "outlineExists": false,
+      "hint": {
+        "tag": "BUTTON",
+        "ariaLabel": "节点颜色说明",
+        "rect": {
+          "left": 1368,
+          "top": 81,
+          "right": 1396,
+          "bottom": 109,
+          "width": 28,
+          "height": 28
+        },
+        "tooltip": null
+      },
+      "heroAria": "服务概况",
       "sparklines": [
         {
           "left": 64,
-          "top": 239.5,
-          "right": 264,
-          "bottom": 263.5,
-          "width": 200,
+          "top": 265.75,
+          "right": 304,
+          "bottom": 289.75,
+          "width": 240,
           "height": 24,
-          "kind": "latency",
-          "state": "ready"
+          "kind": "latency"
         },
         {
-          "left": 312,
-          "top": 239.5,
-          "right": 512,
-          "bottom": 263.5,
-          "width": 200,
+          "left": 352,
+          "top": 265.75,
+          "right": 592,
+          "bottom": 289.75,
+          "width": 240,
           "height": 24,
-          "kind": "uptime",
-          "state": "ready"
+          "kind": "uptime"
         },
         {
-          "left": 560,
-          "top": 239.5,
-          "right": 760,
-          "bottom": 263.5,
-          "width": 200,
+          "left": 640,
+          "top": 265.75,
+          "right": 880,
+          "bottom": 289.75,
+          "width": 240,
           "height": 24,
-          "kind": "rate",
-          "state": "ready"
+          "kind": "rate"
         }
       ],
-      "rateFlow": {
-        "left": 560,
-        "top": 183.5,
-        "right": 760,
-        "bottom": 235.5,
-        "width": 200,
-        "height": 52
-      },
-      "rateValue": {
-        "left": 576,
-        "top": 183.5,
-        "right": 660.08,
-        "bottom": 207.5,
-        "width": 84.08,
-        "height": 24
+      "kpiColumns": [
+        {
+          "left": 64,
+          "top": 183.75,
+          "right": 304,
+          "bottom": 289.75,
+          "width": 240,
+          "height": 106,
+          "kpi": "latency"
+        },
+        {
+          "left": 352,
+          "top": 183.75,
+          "right": 592,
+          "bottom": 289.75,
+          "width": 240,
+          "height": 106,
+          "kpi": "uptime"
+        },
+        {
+          "left": 640,
+          "top": 183.75,
+          "right": 880,
+          "bottom": 289.75,
+          "width": 240,
+          "height": 106,
+          "kpi": "rate"
+        }
+      ],
+      "tooltip": null
+    },
+    "1440/light-hint-tooltip": {
+      "text": "亮起的地区有节点，节点越多越亮；\n绿色全部在线，橙色部分离线，红色全部离线。悬停查看详情。",
+      "fontSize": "12px",
+      "rect": {
+        "x": 1006,
+        "y": 81,
+        "width": 352,
+        "height": 69.5625,
+        "top": 81,
+        "right": 1358,
+        "bottom": 150.5625,
+        "left": 1006
       }
     },
     "390/dark": {
@@ -631,95 +1322,179 @@
       },
       "scrollWidth": 390,
       "bodyScrollWidth": 390,
+      "scrollHeight": 9012,
       "theme": "dark",
+      "lang": "zh-CN",
+      "hero": {
+        "left": 16,
+        "top": 81,
+        "right": 374,
+        "bottom": 763.75,
+        "width": 358,
+        "height": 682.75
+      },
+      "heroGrid": {
+        "gridTemplateColumns": "358px",
+        "columnGap": "24px",
+        "rowGap": "24px",
+        "display": "grid"
+      },
       "card": {
         "left": 16,
         "top": 81,
         "right": 374,
-        "bottom": 693.75,
+        "bottom": 439.75,
         "width": 358,
-        "height": 612.75
+        "height": 358.75
+      },
+      "cardSurface": {
+        "backgroundColor": "oklch(0.175 0.005 285)",
+        "backgroundImage": "none",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, oklab(0.965 0.000776457 -0.00289778 / 0.1) 0px 0px 0px 1px, rgba(255, 255, 255, 0.043) 0px 1px 0px 0px inset, rgba(0, 0, 0, 0.35) 0px 1px 2px 0px",
+        "borderRadius": "16.8px"
+      },
+      "stage": {
+        "left": 45,
+        "top": 463.75,
+        "right": 345,
+        "bottom": 763.75,
+        "width": 300,
+        "height": 300
+      },
+      "stageSurface": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundImage": "none",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "none",
+        "borderRadius": "0px"
       },
       "globe": {
-        "left": 32,
-        "top": 390.75,
-        "right": 358,
-        "bottom": 610.75,
-        "width": 326,
-        "height": 220
+        "left": 45,
+        "top": 463.75,
+        "right": 345,
+        "bottom": 763.75,
+        "width": 300,
+        "height": 300
       },
-      "disc": {
-        "left": 85,
-        "top": 390.75,
-        "right": 305,
-        "bottom": 610.75,
-        "width": 220,
-        "height": 220
-      },
-      "canvas": {
-        "width": 220,
-        "height": 220
-      },
-      "globePosition": "static",
-      "globePointerEvents": "none",
+      "globePosition": "relative",
       "globeAriaHidden": "true",
       "globeMode": "spin",
       "globeFacing": null,
-      "globeNodes": "12",
+      "globeNodes": "13",
       "globeSummary": "JP",
       "globeBreathe": "on",
       "globeBreathPeriod": "2400",
-      "landSamples": 3844,
-      "discMaskImage": "none",
-      "discWebkitMaskImage": "none",
+      "globeHovered": null,
+      "statusCounts": {
+        "online": 8,
+        "partial": 2,
+        "offline": 3
+      },
+      "globeInsideCard": false,
+      "landSamples": 6847,
+      "disc": {
+        "left": 45,
+        "top": 463.75,
+        "right": 345,
+        "bottom": 763.75,
+        "width": 300,
+        "height": 300
+      },
+      "canvas": {
+        "width": 300,
+        "height": 300
+      },
+      "glow": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.662 -0.0168454 -0.178206 / 0.04) 0%, rgba(0, 0, 0, 0) 70%)",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "none",
+        "borderRadius": "3.35544e+07px"
+      },
+      "outlineExists": false,
+      "hint": {
+        "tag": "BUTTON",
+        "ariaLabel": "节点颜色说明",
+        "rect": {
+          "left": 305,
+          "top": 463.75,
+          "right": 345,
+          "bottom": 503.75,
+          "width": 40,
+          "height": 40
+        },
+        "tooltip": null
+      },
+      "heroAria": "服务概况",
       "sparklines": [
         {
           "left": 221.09,
-          "top": 171.75,
+          "top": 158.75,
           "right": 358,
-          "bottom": 191.75,
+          "bottom": 178.75,
           "width": 136.91,
           "height": 20,
-          "kind": "latency",
-          "state": "ready"
+          "kind": "latency"
         },
         {
           "left": 221.09,
-          "top": 250.75,
+          "top": 237.75,
           "right": 358,
-          "bottom": 270.75,
+          "bottom": 257.75,
           "width": 136.91,
           "height": 20,
-          "kind": "uptime",
-          "state": "ready"
+          "kind": "uptime"
         },
         {
           "left": 221.09,
-          "top": 335.75,
+          "top": 322.75,
           "right": 358,
-          "bottom": 355.75,
+          "bottom": 342.75,
           "width": 136.91,
           "height": 20,
-          "kind": "rate",
-          "state": "ready"
+          "kind": "rate"
         }
       ],
-      "rateFlow": {
-        "left": 32,
-        "top": 334.75,
-        "right": 209.09,
-        "bottom": 378.75,
-        "width": 177.09,
-        "height": 44
-      },
-      "rateValue": {
-        "left": 48,
-        "top": 334.75,
-        "right": 121.59,
-        "bottom": 354.75,
-        "width": 73.59,
-        "height": 20
-      }
+      "kpiColumns": [
+        {
+          "left": 32,
+          "top": 141.75,
+          "right": 358,
+          "bottom": 208.75,
+          "width": 326,
+          "height": 67,
+          "kpi": "latency"
+        },
+        {
+          "left": 32,
+          "top": 208.75,
+          "right": 358,
+          "bottom": 287.75,
+          "width": 326,
+          "height": 79,
+          "kpi": "uptime"
+        },
+        {
+          "left": 32,
+          "top": 287.75,
+          "right": 358,
+          "bottom": 365.75,
+          "width": 326,
+          "height": 78,
+          "kpi": "rate"
+        }
+      ],
+      "tooltip": null
     },
     "390/light": {
       "viewport": {
@@ -728,95 +1503,179 @@
       },
       "scrollWidth": 390,
       "bodyScrollWidth": 390,
+      "scrollHeight": 9012,
       "theme": "light",
+      "lang": "zh-CN",
+      "hero": {
+        "left": 16,
+        "top": 81,
+        "right": 374,
+        "bottom": 763.75,
+        "width": 358,
+        "height": 682.75
+      },
+      "heroGrid": {
+        "gridTemplateColumns": "358px",
+        "columnGap": "24px",
+        "rowGap": "24px",
+        "display": "grid"
+      },
       "card": {
         "left": 16,
         "top": 81,
         "right": 374,
-        "bottom": 693.75,
+        "bottom": 439.75,
         "width": 358,
-        "height": 612.75
+        "height": 358.75
+      },
+      "cardSurface": {
+        "backgroundColor": "oklch(1 0 0)",
+        "backgroundImage": "none",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, oklab(0.253 -0.00136089 -0.0299691 / 0.1) 0px 0px 0px 1px, oklch(0.253 0.03 267.4 / 0.06) 0px 1px 2px 0px, oklch(0.253 0.03 267.4 / 0.04) 0px 4px 12px 0px",
+        "borderRadius": "16.8px"
+      },
+      "stage": {
+        "left": 45,
+        "top": 463.75,
+        "right": 345,
+        "bottom": 763.75,
+        "width": 300,
+        "height": 300
+      },
+      "stageSurface": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundImage": "none",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "none",
+        "borderRadius": "0px"
       },
       "globe": {
-        "left": 32,
-        "top": 390.75,
-        "right": 358,
-        "bottom": 610.75,
-        "width": 326,
-        "height": 220
+        "left": 45,
+        "top": 463.75,
+        "right": 345,
+        "bottom": 763.75,
+        "width": 300,
+        "height": 300
       },
-      "disc": {
-        "left": 85,
-        "top": 390.75,
-        "right": 305,
-        "bottom": 610.75,
-        "width": 220,
-        "height": 220
-      },
-      "canvas": {
-        "width": 220,
-        "height": 220
-      },
-      "globePosition": "static",
-      "globePointerEvents": "none",
+      "globePosition": "relative",
       "globeAriaHidden": "true",
       "globeMode": "spin",
       "globeFacing": null,
-      "globeNodes": "12",
+      "globeNodes": "13",
       "globeSummary": "JP",
       "globeBreathe": "on",
       "globeBreathPeriod": "2400",
-      "landSamples": 3844,
-      "discMaskImage": "none",
-      "discWebkitMaskImage": "none",
+      "globeHovered": null,
+      "statusCounts": {
+        "online": 8,
+        "partial": 2,
+        "offline": 3
+      },
+      "globeInsideCard": false,
+      "landSamples": 6847,
+      "disc": {
+        "left": 45,
+        "top": 463.75,
+        "right": 345,
+        "bottom": 763.75,
+        "width": 300,
+        "height": 300
+      },
+      "canvas": {
+        "width": 300,
+        "height": 300
+      },
+      "glow": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.424 -0.0151355 -0.198424 / 0.03) 0%, rgba(0, 0, 0, 0) 70%)",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "none",
+        "borderRadius": "3.35544e+07px"
+      },
+      "outlineExists": false,
+      "hint": {
+        "tag": "BUTTON",
+        "ariaLabel": "节点颜色说明",
+        "rect": {
+          "left": 305,
+          "top": 463.75,
+          "right": 345,
+          "bottom": 503.75,
+          "width": 40,
+          "height": 40
+        },
+        "tooltip": null
+      },
+      "heroAria": "服务概况",
       "sparklines": [
         {
           "left": 221.09,
-          "top": 171.75,
+          "top": 158.75,
           "right": 358,
-          "bottom": 191.75,
+          "bottom": 178.75,
           "width": 136.91,
           "height": 20,
-          "kind": "latency",
-          "state": "ready"
+          "kind": "latency"
         },
         {
           "left": 221.09,
-          "top": 250.75,
+          "top": 237.75,
           "right": 358,
-          "bottom": 270.75,
+          "bottom": 257.75,
           "width": 136.91,
           "height": 20,
-          "kind": "uptime",
-          "state": "ready"
+          "kind": "uptime"
         },
         {
           "left": 221.09,
-          "top": 335.75,
+          "top": 322.75,
           "right": 358,
-          "bottom": 355.75,
+          "bottom": 342.75,
           "width": 136.91,
           "height": 20,
-          "kind": "rate",
-          "state": "ready"
+          "kind": "rate"
         }
       ],
-      "rateFlow": {
-        "left": 32,
-        "top": 334.75,
-        "right": 209.09,
-        "bottom": 378.75,
-        "width": 177.09,
-        "height": 44
-      },
-      "rateValue": {
-        "left": 48,
-        "top": 334.75,
-        "right": 121.59,
-        "bottom": 354.75,
-        "width": 73.59,
-        "height": 20
-      }
+      "kpiColumns": [
+        {
+          "left": 32,
+          "top": 141.75,
+          "right": 358,
+          "bottom": 208.75,
+          "width": 326,
+          "height": 67,
+          "kpi": "latency"
+        },
+        {
+          "left": 32,
+          "top": 208.75,
+          "right": 358,
+          "bottom": 287.75,
+          "width": 326,
+          "height": 79,
+          "kpi": "uptime"
+        },
+        {
+          "left": 32,
+          "top": 287.75,
+          "right": 358,
+          "bottom": 365.75,
+          "width": 326,
+          "height": 78,
+          "kpi": "rate"
+        }
+      ],
+      "tooltip": null
     },
     "1440/reduced-motion": {
       "viewport": {
@@ -825,119 +1684,914 @@
       },
       "scrollWidth": 1440,
       "bodyScrollWidth": 1440,
+      "scrollHeight": 2523,
       "theme": "dark",
-      "card": {
+      "lang": "zh-CN",
+      "hero": {
         "left": 44,
         "top": 81,
         "right": 1396,
-        "bottom": 331,
+        "bottom": 381,
         "width": 1352,
-        "height": 250
+        "height": 300
+      },
+      "heroGrid": {
+        "gridTemplateColumns": "1028px 300px",
+        "columnGap": "24px",
+        "rowGap": "24px",
+        "display": "grid"
+      },
+      "card": {
+        "left": 44,
+        "top": 116.25,
+        "right": 1072,
+        "bottom": 345.75,
+        "width": 1028,
+        "height": 229.5
+      },
+      "cardSurface": {
+        "backgroundColor": "oklch(0.175 0.005 285)",
+        "backgroundImage": "none",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, oklab(0.965 0.000776457 -0.00289778 / 0.1) 0px 0px 0px 1px, rgba(255, 255, 255, 0.043) 0px 1px 0px 0px inset, rgba(0, 0, 0, 0.35) 0px 1px 2px 0px",
+        "borderRadius": "16.8px"
+      },
+      "stage": {
+        "left": 1096,
+        "top": 81,
+        "right": 1396,
+        "bottom": 381,
+        "width": 300,
+        "height": 300
+      },
+      "stageSurface": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundImage": "none",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "none",
+        "borderRadius": "0px"
       },
       "globe": {
-        "left": 1036,
-        "top": 16,
-        "right": 1416,
-        "bottom": 396,
-        "width": 380,
-        "height": 380
+        "left": 1096,
+        "top": 81,
+        "right": 1396,
+        "bottom": 381,
+        "width": 300,
+        "height": 300
       },
-      "disc": {
-        "left": 1036,
-        "top": 16,
-        "right": 1416,
-        "bottom": 396,
-        "width": 380,
-        "height": 380
-      },
-      "canvas": {
-        "width": 380,
-        "height": 380
-      },
-      "globePosition": "absolute",
-      "globePointerEvents": "none",
+      "globePosition": "relative",
       "globeAriaHidden": "true",
       "globeMode": "static",
       "globeFacing": "137",
-      "globeNodes": "12",
+      "globeNodes": "13",
       "globeSummary": "JP",
       "globeBreathe": "off",
       "globeBreathPeriod": "2400",
-      "landSamples": 3844,
-      "discMaskImage": "radial-gradient(circle closest-side, rgb(0, 0, 0) 58%, rgba(0, 0, 0, 0) 100%)",
-      "discWebkitMaskImage": "radial-gradient(circle closest-side, rgb(0, 0, 0) 58%, rgba(0, 0, 0, 0) 100%)",
+      "globeHovered": null,
+      "statusCounts": {
+        "online": 8,
+        "partial": 2,
+        "offline": 3
+      },
+      "globeInsideCard": false,
+      "landSamples": 6847,
+      "disc": {
+        "left": 1096,
+        "top": 81,
+        "right": 1396,
+        "bottom": 381,
+        "width": 300,
+        "height": 300
+      },
+      "canvas": {
+        "width": 300,
+        "height": 300
+      },
+      "glow": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.662 -0.0168454 -0.178206 / 0.04) 0%, rgba(0, 0, 0, 0) 70%)",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "none",
+        "borderRadius": "3.35544e+07px"
+      },
+      "outlineExists": false,
+      "hint": {
+        "tag": "BUTTON",
+        "ariaLabel": "节点颜色说明",
+        "rect": {
+          "left": 1368,
+          "top": 81,
+          "right": 1396,
+          "bottom": 109,
+          "width": 28,
+          "height": 28
+        },
+        "tooltip": null
+      },
+      "heroAria": "服务概况",
       "sparklines": [
         {
           "left": 64,
-          "top": 239.5,
-          "right": 264,
-          "bottom": 263.5,
-          "width": 200,
+          "top": 265.75,
+          "right": 304,
+          "bottom": 289.75,
+          "width": 240,
           "height": 24,
-          "kind": "latency",
-          "state": "ready"
+          "kind": "latency"
         },
         {
-          "left": 312,
-          "top": 239.5,
-          "right": 512,
-          "bottom": 263.5,
-          "width": 200,
+          "left": 352,
+          "top": 265.75,
+          "right": 592,
+          "bottom": 289.75,
+          "width": 240,
           "height": 24,
-          "kind": "uptime",
-          "state": "ready"
+          "kind": "uptime"
         },
         {
-          "left": 560,
-          "top": 239.5,
-          "right": 760,
-          "bottom": 263.5,
-          "width": 200,
+          "left": 640,
+          "top": 265.75,
+          "right": 880,
+          "bottom": 289.75,
+          "width": 240,
           "height": 24,
-          "kind": "rate",
-          "state": "ready"
+          "kind": "rate"
         }
       ],
-      "rateFlow": {
-        "left": 560,
-        "top": 183.5,
-        "right": 760,
-        "bottom": 235.5,
-        "width": 200,
-        "height": 52
+      "kpiColumns": [
+        {
+          "left": 64,
+          "top": 183.75,
+          "right": 304,
+          "bottom": 289.75,
+          "width": 240,
+          "height": 106,
+          "kpi": "latency"
+        },
+        {
+          "left": 352,
+          "top": 183.75,
+          "right": 592,
+          "bottom": 289.75,
+          "width": 240,
+          "height": 106,
+          "kpi": "uptime"
+        },
+        {
+          "left": 640,
+          "top": 183.75,
+          "right": 880,
+          "bottom": 289.75,
+          "width": 240,
+          "height": 106,
+          "kpi": "rate"
+        }
+      ],
+      "tooltip": null
+    },
+    "1440/reduced-motion-nodes": {
+      "palette": {
+        "online": [
+          70,
+          196,
+          115,
+          255
+        ],
+        "partial": [
+          250,
+          183,
+          42,
+          255
+        ],
+        "offline": [
+          230,
+          67,
+          67,
+          255
+        ],
+        "success": [
+          70,
+          196,
+          115,
+          255
+        ],
+        "warning": [
+          250,
+          183,
+          42,
+          255
+        ],
+        "destructive": [
+          230,
+          67,
+          67,
+          255
+        ]
       },
-      "rateValue": {
-        "left": 576,
-        "top": 183.5,
-        "right": 660.08,
-        "bottom": 207.5,
-        "width": 84.08,
-        "height": 24
+      "samples": [
+        {
+          "country": "JP",
+          "status": "online",
+          "nominalRadius": 5,
+          "pixel": [
+            70,
+            196,
+            115,
+            252
+          ],
+          "expected": [
+            70,
+            196,
+            115,
+            255
+          ],
+          "diameter": 10
+        },
+        {
+          "country": "CN",
+          "status": "partial",
+          "nominalRadius": 4.584962500721156,
+          "pixel": [
+            250,
+            183,
+            42,
+            248
+          ],
+          "expected": [
+            250,
+            183,
+            42,
+            255
+          ],
+          "diameter": 8
+        },
+        {
+          "country": "KR",
+          "status": "offline",
+          "nominalRadius": 4,
+          "pixel": [
+            230,
+            67,
+            67,
+            252
+          ],
+          "expected": [
+            230,
+            67,
+            67,
+            255
+          ],
+          "diameter": 7
+        },
+        {
+          "country": "HK",
+          "status": "online",
+          "nominalRadius": 3,
+          "pixel": [
+            70,
+            196,
+            115,
+            252
+          ],
+          "expected": [
+            70,
+            196,
+            115,
+            255
+          ],
+          "diameter": 5
+        }
+      ]
+    },
+    "1440/reduced-motion-tooltip-JP": {
+      "country": "JP",
+      "status": "online",
+      "name": "日本",
+      "counts": "总节点 4在线 4离线 0",
+      "names": "大阪-01 · 东京-01 · 东京-02",
+      "text": "日本总节点 4在线 4离线 0大阪-01 · 东京-01 · 东京-02",
+      "rect": {
+        "left": 1162.91,
+        "top": 184.3,
+        "right": 1329.09,
+        "bottom": 267.86,
+        "width": 166.19,
+        "height": 83.56
       }
     },
-    "1440/reduced-motion-scroll": {
-      "x": 0,
-      "y": 0,
-      "card": {
-        "x": 44,
-        "y": 81,
-        "width": 1352,
-        "height": 250,
+    "1440/reduced-motion-tooltip-CN": {
+      "country": "CN",
+      "status": "partial",
+      "name": "中国",
+      "counts": "总节点 3在线 2离线 1",
+      "names": "上海-01 · 北京-01 · 广州-01",
+      "text": "中国总节点 3在线 2离线 1上海-01 · 北京-01 · 广州-01",
+      "rect": {
+        "left": 1126.38,
+        "top": 178.92,
+        "right": 1289.63,
+        "bottom": 262.48,
+        "width": 163.25,
+        "height": 83.56
+      }
+    },
+    "1440/reduced-motion-tooltip-KR": {
+      "country": "KR",
+      "status": "offline",
+      "name": "韩国",
+      "counts": "总节点 2在线 0离线 2",
+      "names": "釜山-01 · 首尔-01",
+      "text": "韩国总节点 2在线 0离线 2釜山-01 · 首尔-01",
+      "rect": {
+        "left": 1150.87,
+        "top": 183.05,
+        "right": 1303.48,
+        "bottom": 266.61,
+        "width": 152.61,
+        "height": 83.56
+      }
+    },
+    "1440/en": {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "scrollWidth": 1440,
+      "bodyScrollWidth": 1440,
+      "scrollHeight": 2523,
+      "theme": "dark",
+      "lang": "en",
+      "hero": {
+        "left": 44,
         "top": 81,
         "right": 1396,
-        "bottom": 331,
-        "left": 44
+        "bottom": 381,
+        "width": 1352,
+        "height": 300
       },
-      "html": {
-        "x": 0,
-        "y": 0,
-        "width": 1440,
-        "height": 900,
-        "top": 0,
-        "right": 1440,
-        "bottom": 900,
-        "left": 0
+      "heroGrid": {
+        "gridTemplateColumns": "1028px 300px",
+        "columnGap": "24px",
+        "rowGap": "24px",
+        "display": "grid"
+      },
+      "card": {
+        "left": 44,
+        "top": 116.25,
+        "right": 1072,
+        "bottom": 345.75,
+        "width": 1028,
+        "height": 229.5
+      },
+      "cardSurface": {
+        "backgroundColor": "oklch(0.175 0.005 285)",
+        "backgroundImage": "none",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, oklab(0.965 0.000776457 -0.00289778 / 0.1) 0px 0px 0px 1px, rgba(255, 255, 255, 0.043) 0px 1px 0px 0px inset, rgba(0, 0, 0, 0.35) 0px 1px 2px 0px",
+        "borderRadius": "16.8px"
+      },
+      "stage": {
+        "left": 1096,
+        "top": 81,
+        "right": 1396,
+        "bottom": 381,
+        "width": 300,
+        "height": 300
+      },
+      "stageSurface": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundImage": "none",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "none",
+        "borderRadius": "0px"
+      },
+      "globe": {
+        "left": 1096,
+        "top": 81,
+        "right": 1396,
+        "bottom": 381,
+        "width": 300,
+        "height": 300
+      },
+      "globePosition": "relative",
+      "globeAriaHidden": "true",
+      "globeMode": "static",
+      "globeFacing": "137",
+      "globeNodes": "13",
+      "globeSummary": "JP",
+      "globeBreathe": "off",
+      "globeBreathPeriod": "2400",
+      "globeHovered": null,
+      "statusCounts": {
+        "online": 8,
+        "partial": 2,
+        "offline": 3
+      },
+      "globeInsideCard": false,
+      "landSamples": 6847,
+      "disc": {
+        "left": 1096,
+        "top": 81,
+        "right": 1396,
+        "bottom": 381,
+        "width": 300,
+        "height": 300
+      },
+      "canvas": {
+        "width": 300,
+        "height": 300
+      },
+      "glow": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.662 -0.0168454 -0.178206 / 0.04) 0%, rgba(0, 0, 0, 0) 70%)",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "none",
+        "borderRadius": "3.35544e+07px"
+      },
+      "outlineExists": false,
+      "hint": {
+        "tag": "BUTTON",
+        "ariaLabel": "Node color legend",
+        "rect": {
+          "left": 1368,
+          "top": 81,
+          "right": 1396,
+          "bottom": 109,
+          "width": 28,
+          "height": 28
+        },
+        "tooltip": null
+      },
+      "heroAria": "Service overview",
+      "sparklines": [
+        {
+          "left": 64,
+          "top": 265.75,
+          "right": 304,
+          "bottom": 289.75,
+          "width": 240,
+          "height": 24,
+          "kind": "latency"
+        },
+        {
+          "left": 352,
+          "top": 265.75,
+          "right": 592,
+          "bottom": 289.75,
+          "width": 240,
+          "height": 24,
+          "kind": "uptime"
+        },
+        {
+          "left": 640,
+          "top": 265.75,
+          "right": 880,
+          "bottom": 289.75,
+          "width": 240,
+          "height": 24,
+          "kind": "rate"
+        }
+      ],
+      "kpiColumns": [
+        {
+          "left": 64,
+          "top": 183.75,
+          "right": 304,
+          "bottom": 289.75,
+          "width": 240,
+          "height": 106,
+          "kpi": "latency"
+        },
+        {
+          "left": 352,
+          "top": 183.75,
+          "right": 592,
+          "bottom": 289.75,
+          "width": 240,
+          "height": 106,
+          "kpi": "uptime"
+        },
+        {
+          "left": 640,
+          "top": 183.75,
+          "right": 880,
+          "bottom": 289.75,
+          "width": 240,
+          "height": 106,
+          "kpi": "rate"
+        }
+      ],
+      "tooltip": null
+    },
+    "1440/en-hint-tooltip": {
+      "text": "Lit regions have nodes; the more nodes, the brighter.\nGreen is all online, orange is partially offline, red is fully offline. Hover for details.",
+      "fontSize": "12px",
+      "rect": {
+        "x": 1006,
+        "y": 81,
+        "width": 352,
+        "height": 69.5625,
+        "top": 81,
+        "right": 1358,
+        "bottom": 150.5625,
+        "left": 1006
       }
+    },
+    "1440/en-tooltip": {
+      "country": "CN",
+      "status": "partial",
+      "name": "China",
+      "counts": "Total 3Online 2Offline 1",
+      "names": "上海-01 · 北京-01 · 广州-01",
+      "text": "ChinaTotal 3Online 2Offline 1上海-01 · 北京-01 · 广州-01",
+      "rect": {
+        "left": 1124.61,
+        "top": 178.92,
+        "right": 1291.39,
+        "bottom": 262.48,
+        "width": 166.78,
+        "height": 83.56
+      }
+    },
+    "1024/overflow": {
+      "viewport": {
+        "width": 1024,
+        "height": 900
+      },
+      "scrollWidth": 1024,
+      "bodyScrollWidth": 1024,
+      "scrollHeight": 3216,
+      "theme": "dark",
+      "lang": "zh-CN",
+      "hero": {
+        "left": 24,
+        "top": 81,
+        "right": 1000,
+        "bottom": 381,
+        "width": 976,
+        "height": 300
+      },
+      "heroGrid": {
+        "gridTemplateColumns": "652px 300px",
+        "columnGap": "24px",
+        "rowGap": "24px",
+        "display": "grid"
+      },
+      "card": {
+        "left": 24,
+        "top": 116.25,
+        "right": 676,
+        "bottom": 345.75,
+        "width": 652,
+        "height": 229.5
+      },
+      "cardSurface": {
+        "backgroundColor": "oklch(0.175 0.005 285)",
+        "backgroundImage": "none",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, oklab(0.965 0.000776457 -0.00289778 / 0.1) 0px 0px 0px 1px, rgba(255, 255, 255, 0.043) 0px 1px 0px 0px inset, rgba(0, 0, 0, 0.35) 0px 1px 2px 0px",
+        "borderRadius": "16.8px"
+      },
+      "stage": {
+        "left": 700,
+        "top": 81,
+        "right": 1000,
+        "bottom": 381,
+        "width": 300,
+        "height": 300
+      },
+      "stageSurface": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundImage": "none",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "none",
+        "borderRadius": "0px"
+      },
+      "globe": {
+        "left": 700,
+        "top": 81,
+        "right": 1000,
+        "bottom": 381,
+        "width": 300,
+        "height": 300
+      },
+      "globePosition": "relative",
+      "globeAriaHidden": "true",
+      "globeMode": "static",
+      "globeFacing": "137",
+      "globeNodes": "13",
+      "globeSummary": "JP",
+      "globeBreathe": "off",
+      "globeBreathPeriod": "2400",
+      "globeHovered": null,
+      "statusCounts": {
+        "online": 8,
+        "partial": 2,
+        "offline": 3
+      },
+      "globeInsideCard": false,
+      "landSamples": 6847,
+      "disc": {
+        "left": 700,
+        "top": 81,
+        "right": 1000,
+        "bottom": 381,
+        "width": 300,
+        "height": 300
+      },
+      "canvas": {
+        "width": 300,
+        "height": 300
+      },
+      "glow": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.662 -0.0168454 -0.178206 / 0.04) 0%, rgba(0, 0, 0, 0) 70%)",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "none",
+        "borderRadius": "3.35544e+07px"
+      },
+      "outlineExists": false,
+      "hint": {
+        "tag": "BUTTON",
+        "ariaLabel": "节点颜色说明",
+        "rect": {
+          "left": 972,
+          "top": 81,
+          "right": 1000,
+          "bottom": 109,
+          "width": 28,
+          "height": 28
+        },
+        "tooltip": null
+      },
+      "heroAria": "服务概况",
+      "sparklines": [
+        {
+          "left": 44,
+          "top": 265.75,
+          "right": 216,
+          "bottom": 289.75,
+          "width": 172,
+          "height": 24,
+          "kind": "latency"
+        },
+        {
+          "left": 264,
+          "top": 265.75,
+          "right": 436,
+          "bottom": 289.75,
+          "width": 172,
+          "height": 24,
+          "kind": "uptime"
+        },
+        {
+          "left": 484,
+          "top": 265.75,
+          "right": 656,
+          "bottom": 289.75,
+          "width": 172,
+          "height": 24,
+          "kind": "rate"
+        }
+      ],
+      "kpiColumns": [
+        {
+          "left": 44,
+          "top": 183.75,
+          "right": 216,
+          "bottom": 289.75,
+          "width": 172,
+          "height": 106,
+          "kpi": "latency"
+        },
+        {
+          "left": 264,
+          "top": 183.75,
+          "right": 436,
+          "bottom": 289.75,
+          "width": 172,
+          "height": 106,
+          "kpi": "uptime"
+        },
+        {
+          "left": 484,
+          "top": 183.75,
+          "right": 656,
+          "bottom": 289.75,
+          "width": 172,
+          "height": 106,
+          "kpi": "rate"
+        }
+      ],
+      "tooltip": null
+    },
+    "768/overflow": {
+      "viewport": {
+        "width": 768,
+        "height": 900
+      },
+      "scrollWidth": 768,
+      "bodyScrollWidth": 768,
+      "scrollHeight": 4549,
+      "theme": "dark",
+      "lang": "zh-CN",
+      "hero": {
+        "left": 24,
+        "top": 81,
+        "right": 744,
+        "bottom": 634.5,
+        "width": 720,
+        "height": 553.5
+      },
+      "heroGrid": {
+        "gridTemplateColumns": "720px",
+        "columnGap": "24px",
+        "rowGap": "24px",
+        "display": "grid"
+      },
+      "card": {
+        "left": 24,
+        "top": 81,
+        "right": 744,
+        "bottom": 310.5,
+        "width": 720,
+        "height": 229.5
+      },
+      "cardSurface": {
+        "backgroundColor": "oklch(0.175 0.005 285)",
+        "backgroundImage": "none",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, oklab(0.965 0.000776457 -0.00289778 / 0.1) 0px 0px 0px 1px, rgba(255, 255, 255, 0.043) 0px 1px 0px 0px inset, rgba(0, 0, 0, 0.35) 0px 1px 2px 0px",
+        "borderRadius": "16.8px"
+      },
+      "stage": {
+        "left": 234,
+        "top": 334.5,
+        "right": 534,
+        "bottom": 634.5,
+        "width": 300,
+        "height": 300
+      },
+      "stageSurface": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundImage": "none",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "none",
+        "borderRadius": "0px"
+      },
+      "globe": {
+        "left": 234,
+        "top": 334.5,
+        "right": 534,
+        "bottom": 634.5,
+        "width": 300,
+        "height": 300
+      },
+      "globePosition": "relative",
+      "globeAriaHidden": "true",
+      "globeMode": "static",
+      "globeFacing": "137",
+      "globeNodes": "13",
+      "globeSummary": "JP",
+      "globeBreathe": "off",
+      "globeBreathPeriod": "2400",
+      "globeHovered": null,
+      "statusCounts": {
+        "online": 8,
+        "partial": 2,
+        "offline": 3
+      },
+      "globeInsideCard": false,
+      "landSamples": 6847,
+      "disc": {
+        "left": 234,
+        "top": 334.5,
+        "right": 534,
+        "bottom": 634.5,
+        "width": 300,
+        "height": 300
+      },
+      "canvas": {
+        "width": 300,
+        "height": 300
+      },
+      "glow": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.662 -0.0168454 -0.178206 / 0.04) 0%, rgba(0, 0, 0, 0) 70%)",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "none",
+        "borderRadius": "3.35544e+07px"
+      },
+      "outlineExists": false,
+      "hint": {
+        "tag": "BUTTON",
+        "ariaLabel": "节点颜色说明",
+        "rect": {
+          "left": 506,
+          "top": 334.5,
+          "right": 534,
+          "bottom": 362.5,
+          "width": 28,
+          "height": 28
+        },
+        "tooltip": null
+      },
+      "heroAria": "服务概况",
+      "sparklines": [
+        {
+          "left": 44,
+          "top": 230.5,
+          "right": 238.66,
+          "bottom": 254.5,
+          "width": 194.66,
+          "height": 24,
+          "kind": "latency"
+        },
+        {
+          "left": 286.66,
+          "top": 230.5,
+          "right": 481.33,
+          "bottom": 254.5,
+          "width": 194.67,
+          "height": 24,
+          "kind": "uptime"
+        },
+        {
+          "left": 529.33,
+          "top": 230.5,
+          "right": 724,
+          "bottom": 254.5,
+          "width": 194.67,
+          "height": 24,
+          "kind": "rate"
+        }
+      ],
+      "kpiColumns": [
+        {
+          "left": 44,
+          "top": 148.5,
+          "right": 238.66,
+          "bottom": 254.5,
+          "width": 194.66,
+          "height": 106,
+          "kpi": "latency"
+        },
+        {
+          "left": 286.66,
+          "top": 148.5,
+          "right": 481.33,
+          "bottom": 254.5,
+          "width": 194.67,
+          "height": 106,
+          "kpi": "uptime"
+        },
+        {
+          "left": 529.33,
+          "top": 148.5,
+          "right": 724,
+          "bottom": 254.5,
+          "width": 194.67,
+          "height": 106,
+          "kpi": "rate"
+        }
+      ],
+      "tooltip": null
     }
   },
   "errors": []
