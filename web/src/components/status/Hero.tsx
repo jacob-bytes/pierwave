@@ -86,7 +86,9 @@ function Stat({
         {/* `min-h` 而不是固定高度：速率要放上下两个数字，窄屏换行时让它自然长高，
             另外两个数字仍从同一基线开始。宽屏列宽固定，迷你图用 `mt-auto`
             贴到列底，速率数字换成两行时三张图仍然在同一条水平线上。 */}
-        <div className="mt-1.5 flex min-h-8 flex-wrap items-baseline gap-1 whitespace-nowrap sm:min-h-9">
+        {/* 宽屏固定预留两行数值的高度：速率是上下两行，固定后三列的趋势线
+            落在同一条基线上，不靠 `mt-auto` 互相追赶。 */}
+        <div className="mt-1.5 flex min-h-8 flex-wrap items-baseline gap-1 whitespace-nowrap sm:min-h-9 md:min-h-[56px]">
           {children}
         </div>
       </div>

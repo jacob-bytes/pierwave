@@ -39,5 +39,5 @@ the card, separator lines that stop 8px before the globe limb, a pixel scan of
 the globe area with no continuous horizontal line, a 2.4s breathing ring that
 turns off under reduced motion, and no hover tooltip in any screenshot.
 
-Generated: 2026-11-28T13:59:33.660Z
+Generated: 2026-11-28T14:44:13.677Z
 Checks: 68/68 passed

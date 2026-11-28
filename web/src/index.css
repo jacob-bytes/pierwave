@@ -288,7 +288,7 @@
   --globe-dot: var(--muted-foreground);
   --globe-node: var(--primary);
   --globe-ring: var(--primary);
-  --globe-outline: color-mix(in oklab, var(--foreground) 18%, transparent);
+  --globe-outline: color-mix(in oklab, var(--foreground) 12%, transparent);
   --globe-warning: var(--warning);
 }
 
@@ -296,7 +296,7 @@
   /* 亮色底上 muted 太重；oklch(0.75 0.017 266.2) 实测约 #a9aeb9。 */
   --globe-dot: oklch(0.75 0.017 266.2);
   --globe-ring: var(--primary);
-  --globe-outline: color-mix(in oklab, var(--foreground) 18%, transparent);
+  --globe-outline: color-mix(in oklab, var(--foreground) 12%, transparent);
 }
 
 /*

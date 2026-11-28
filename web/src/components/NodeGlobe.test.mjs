@@ -71,7 +71,7 @@ test("the globe reads theme colors once per theme change, never per frame", () =
   assert.match(css, /--globe-ring: var\(--primary\)/);
   assert.match(
     css,
-    /--globe-outline: color-mix\(in oklab, var\(--foreground\) 18%, transparent\)/,
+    /--globe-outline: color-mix\(in oklab, var\(--foreground\) 12%, transparent\)/,
   );
   // 亮色点阵加深到约 #a9aeb9：白底可辨，但不抢 KPI。
   assert.match(

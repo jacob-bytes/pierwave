@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-28T13:59:33.660Z",
+  "generatedAt": "2026-11-28T14:44:13.677Z",
   "shots": [
     {
       "name": "hero-1440-dark",
@@ -147,7 +147,7 @@
     {
       "name": "1440/dark: 地球区域没有被横线穿过",
       "ok": true,
-      "detail": "{\"region\":{\"x0\":1000,\"x1\":1344,\"y0\":8,\"y1\":242},\"background\":[16,16,19],\"length\":11,\"row\":8,\"start\":1192}"
+      "detail": "{\"region\":{\"x0\":1000,\"x1\":1344,\"y0\":8,\"y1\":242},\"background\":[16,16,19],\"length\":11,\"row\":176,\"start\":1021}"
     },
     {
       "name": "1440/dark: 无 console 错误",
@@ -242,7 +242,7 @@
     {
       "name": "1440/light: 地球区域没有被横线穿过",
       "ok": true,
-      "detail": "{\"region\":{\"x0\":1000,\"x1\":1344,\"y0\":8,\"y1\":242},\"background\":[255,255,255],\"length\":10,\"row\":8,\"start\":1189}"
+      "detail": "{\"region\":{\"x0\":1000,\"x1\":1344,\"y0\":8,\"y1\":242},\"background\":[255,255,255],\"length\":11,\"row\":8,\"start\":1188}"
     },
     {
       "name": "1440/light: 无 console 错误",
@@ -422,23 +422,23 @@
         "left": 64,
         "top": 148.5,
         "right": 1028,
-        "bottom": 250.5,
+        "bottom": 254.5,
         "width": 964,
-        "height": 102
+        "height": 106
       },
       "kpiSection": {
         "left": 64,
         "top": 148.5,
         "right": 1028,
-        "bottom": 250.5,
+        "bottom": 254.5,
         "width": 964,
-        "height": 102
+        "height": 106
       },
       "footerLine": {
         "left": 64,
-        "top": 270.5,
+        "top": 274.5,
         "right": 1028,
-        "bottom": 286.5,
+        "bottom": 290.5,
         "width": 964,
         "height": 16
       },
@@ -448,18 +448,18 @@
           "left": 64,
           "top": 148.5,
           "right": 264,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
-          "height": 102,
+          "height": 106,
           "labelLeft": 64,
           "valueLeft": 64,
           "rateFlowLeft": null,
           "valueFontSize": 24,
           "chart": {
             "left": 64,
-            "top": 226.5,
+            "top": 230.5,
             "right": 264,
-            "bottom": 250.5,
+            "bottom": 254.5,
             "width": 200,
             "height": 24
           }
@@ -469,18 +469,18 @@
           "left": 312,
           "top": 148.5,
           "right": 512,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
-          "height": 102,
+          "height": 106,
           "labelLeft": 312,
           "valueLeft": 312,
           "rateFlowLeft": null,
           "valueFontSize": 24,
           "chart": {
             "left": 312,
-            "top": 226.5,
+            "top": 230.5,
             "right": 512,
-            "bottom": 250.5,
+            "bottom": 254.5,
             "width": 200,
             "height": 24
           }
@@ -490,18 +490,18 @@
           "left": 560,
           "top": 148.5,
           "right": 760,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
-          "height": 102,
+          "height": 106,
           "labelLeft": 560,
           "valueLeft": 576,
           "rateFlowLeft": 560,
           "valueFontSize": 24,
           "chart": {
             "left": 560,
-            "top": 226.5,
+            "top": 230.5,
             "right": 760,
-            "bottom": 250.5,
+            "bottom": 254.5,
             "width": 200,
             "height": 24
           }
@@ -513,9 +513,9 @@
           "state": "ready",
           "aria": null,
           "left": 64,
-          "top": 226.5,
+          "top": 230.5,
           "right": 264,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
           "height": 24,
           "linePaths": [
@@ -619,9 +619,9 @@
           "state": "ready",
           "aria": null,
           "left": 312,
-          "top": 226.5,
+          "top": 230.5,
           "right": 512,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
           "height": 24,
           "linePaths": [
@@ -759,9 +759,9 @@
           "state": "ready",
           "aria": null,
           "left": 560,
-          "top": 226.5,
+          "top": 230.5,
           "right": 760,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
           "height": 24,
           "linePaths": [
@@ -967,8 +967,8 @@
         19
       ],
       "length": 11,
-      "row": 8,
-      "start": 1192
+      "row": 176,
+      "start": 1021
     },
     "1440/light": {
       "viewport": {
@@ -991,23 +991,23 @@
         "left": 64,
         "top": 148.5,
         "right": 1028,
-        "bottom": 250.5,
+        "bottom": 254.5,
         "width": 964,
-        "height": 102
+        "height": 106
       },
       "kpiSection": {
         "left": 64,
         "top": 148.5,
         "right": 1028,
-        "bottom": 250.5,
+        "bottom": 254.5,
         "width": 964,
-        "height": 102
+        "height": 106
       },
       "footerLine": {
         "left": 64,
-        "top": 270.5,
+        "top": 274.5,
         "right": 1028,
-        "bottom": 286.5,
+        "bottom": 290.5,
         "width": 964,
         "height": 16
       },
@@ -1017,18 +1017,18 @@
           "left": 64,
           "top": 148.5,
           "right": 264,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
-          "height": 102,
+          "height": 106,
           "labelLeft": 64,
           "valueLeft": 64,
           "rateFlowLeft": null,
           "valueFontSize": 24,
           "chart": {
             "left": 64,
-            "top": 226.5,
+            "top": 230.5,
             "right": 264,
-            "bottom": 250.5,
+            "bottom": 254.5,
             "width": 200,
             "height": 24
           }
@@ -1038,18 +1038,18 @@
           "left": 312,
           "top": 148.5,
           "right": 512,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
-          "height": 102,
+          "height": 106,
           "labelLeft": 312,
           "valueLeft": 312,
           "rateFlowLeft": null,
           "valueFontSize": 24,
           "chart": {
             "left": 312,
-            "top": 226.5,
+            "top": 230.5,
             "right": 512,
-            "bottom": 250.5,
+            "bottom": 254.5,
             "width": 200,
             "height": 24
           }
@@ -1059,18 +1059,18 @@
           "left": 560,
           "top": 148.5,
           "right": 760,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
-          "height": 102,
+          "height": 106,
           "labelLeft": 560,
           "valueLeft": 576,
           "rateFlowLeft": 560,
           "valueFontSize": 24,
           "chart": {
             "left": 560,
-            "top": 226.5,
+            "top": 230.5,
             "right": 760,
-            "bottom": 250.5,
+            "bottom": 254.5,
             "width": 200,
             "height": 24
           }
@@ -1082,9 +1082,9 @@
           "state": "ready",
           "aria": null,
           "left": 64,
-          "top": 226.5,
+          "top": 230.5,
           "right": 264,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
           "height": 24,
           "linePaths": [
@@ -1188,9 +1188,9 @@
           "state": "ready",
           "aria": null,
           "left": 312,
-          "top": 226.5,
+          "top": 230.5,
           "right": 512,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
           "height": 24,
           "linePaths": [
@@ -1328,9 +1328,9 @@
           "state": "ready",
           "aria": null,
           "left": 560,
-          "top": 226.5,
+          "top": 230.5,
           "right": 760,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
           "height": 24,
           "linePaths": [
@@ -1535,9 +1535,9 @@
         255,
         255
       ],
-      "length": 10,
+      "length": 11,
       "row": 8,
-      "start": 1189
+      "start": 1188
     },
     "390/dark": {
       "viewport": {
@@ -2666,23 +2666,23 @@
         "left": 64,
         "top": 148.5,
         "right": 1028,
-        "bottom": 250.5,
+        "bottom": 254.5,
         "width": 964,
-        "height": 102
+        "height": 106
       },
       "kpiSection": {
         "left": 64,
         "top": 148.5,
         "right": 1028,
-        "bottom": 250.5,
+        "bottom": 254.5,
         "width": 964,
-        "height": 102
+        "height": 106
       },
       "footerLine": {
         "left": 64,
-        "top": 270.5,
+        "top": 274.5,
         "right": 1028,
-        "bottom": 286.5,
+        "bottom": 290.5,
         "width": 964,
         "height": 16
       },
@@ -2692,18 +2692,18 @@
           "left": 64,
           "top": 148.5,
           "right": 264,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
-          "height": 102,
+          "height": 106,
           "labelLeft": 64,
           "valueLeft": 64,
           "rateFlowLeft": null,
           "valueFontSize": 24,
           "chart": {
             "left": 64,
-            "top": 226.5,
+            "top": 230.5,
             "right": 264,
-            "bottom": 250.5,
+            "bottom": 254.5,
             "width": 200,
             "height": 24
           }
@@ -2713,18 +2713,18 @@
           "left": 312,
           "top": 148.5,
           "right": 512,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
-          "height": 102,
+          "height": 106,
           "labelLeft": 312,
           "valueLeft": 312,
           "rateFlowLeft": null,
           "valueFontSize": 24,
           "chart": {
             "left": 312,
-            "top": 226.5,
+            "top": 230.5,
             "right": 512,
-            "bottom": 250.5,
+            "bottom": 254.5,
             "width": 200,
             "height": 24
           }
@@ -2734,18 +2734,18 @@
           "left": 560,
           "top": 148.5,
           "right": 760,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
-          "height": 102,
+          "height": 106,
           "labelLeft": 560,
           "valueLeft": 576,
           "rateFlowLeft": 560,
           "valueFontSize": 24,
           "chart": {
             "left": 560,
-            "top": 226.5,
+            "top": 230.5,
             "right": 760,
-            "bottom": 250.5,
+            "bottom": 254.5,
             "width": 200,
             "height": 24
           }
@@ -2757,9 +2757,9 @@
           "state": "ready",
           "aria": null,
           "left": 64,
-          "top": 226.5,
+          "top": 230.5,
           "right": 264,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
           "height": 24,
           "linePaths": [
@@ -2863,9 +2863,9 @@
           "state": "ready",
           "aria": null,
           "left": 312,
-          "top": 226.5,
+          "top": 230.5,
           "right": 512,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
           "height": 24,
           "linePaths": [
@@ -3003,9 +3003,9 @@
           "state": "ready",
           "aria": null,
           "left": 560,
-          "top": 226.5,
+          "top": 230.5,
           "right": 760,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
           "height": 24,
           "linePaths": [
@@ -3219,23 +3219,23 @@
         "left": 64,
         "top": 148.5,
         "right": 1028,
-        "bottom": 250.5,
+        "bottom": 254.5,
         "width": 964,
-        "height": 102
+        "height": 106
       },
       "kpiSection": {
         "left": 64,
         "top": 148.5,
         "right": 1028,
-        "bottom": 250.5,
+        "bottom": 254.5,
         "width": 964,
-        "height": 102
+        "height": 106
       },
       "footerLine": {
         "left": 64,
-        "top": 270.5,
+        "top": 274.5,
         "right": 1028,
-        "bottom": 286.5,
+        "bottom": 290.5,
         "width": 964,
         "height": 16
       },
@@ -3245,18 +3245,18 @@
           "left": 64,
           "top": 148.5,
           "right": 264,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
-          "height": 102,
+          "height": 106,
           "labelLeft": 64,
           "valueLeft": 64,
           "rateFlowLeft": null,
           "valueFontSize": 24,
           "chart": {
             "left": 64,
-            "top": 226.5,
+            "top": 230.5,
             "right": 264,
-            "bottom": 250.5,
+            "bottom": 254.5,
             "width": 200,
             "height": 24
           }
@@ -3266,18 +3266,18 @@
           "left": 312,
           "top": 148.5,
           "right": 512,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
-          "height": 102,
+          "height": 106,
           "labelLeft": 312,
           "valueLeft": 312,
           "rateFlowLeft": null,
           "valueFontSize": 24,
           "chart": {
             "left": 312,
-            "top": 226.5,
+            "top": 230.5,
             "right": 512,
-            "bottom": 250.5,
+            "bottom": 254.5,
             "width": 200,
             "height": 24
           }
@@ -3287,18 +3287,18 @@
           "left": 560,
           "top": 148.5,
           "right": 760,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
-          "height": 102,
+          "height": 106,
           "labelLeft": 560,
           "valueLeft": 576,
           "rateFlowLeft": 560,
           "valueFontSize": 24,
           "chart": {
             "left": 560,
-            "top": 226.5,
+            "top": 230.5,
             "right": 760,
-            "bottom": 250.5,
+            "bottom": 254.5,
             "width": 200,
             "height": 24
           }
@@ -3310,9 +3310,9 @@
           "state": "ready",
           "aria": null,
           "left": 64,
-          "top": 226.5,
+          "top": 230.5,
           "right": 264,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
           "height": 24,
           "linePaths": [
@@ -3416,9 +3416,9 @@
           "state": "ready",
           "aria": null,
           "left": 312,
-          "top": 226.5,
+          "top": 230.5,
           "right": 512,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
           "height": 24,
           "linePaths": [
@@ -3556,9 +3556,9 @@
           "state": "ready",
           "aria": null,
           "left": 560,
-          "top": 226.5,
+          "top": 230.5,
           "right": 760,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
           "height": 24,
           "linePaths": [
@@ -3772,23 +3772,23 @@
         "left": 64,
         "top": 148.5,
         "right": 1028,
-        "bottom": 250.5,
+        "bottom": 254.5,
         "width": 964,
-        "height": 102
+        "height": 106
       },
       "kpiSection": {
         "left": 64,
         "top": 148.5,
         "right": 1028,
-        "bottom": 250.5,
+        "bottom": 254.5,
         "width": 964,
-        "height": 102
+        "height": 106
       },
       "footerLine": {
         "left": 64,
-        "top": 270.5,
+        "top": 274.5,
         "right": 1028,
-        "bottom": 286.5,
+        "bottom": 290.5,
         "width": 964,
         "height": 16
       },
@@ -3798,18 +3798,18 @@
           "left": 64,
           "top": 148.5,
           "right": 264,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
-          "height": 102,
+          "height": 106,
           "labelLeft": 64,
           "valueLeft": 64,
           "rateFlowLeft": null,
           "valueFontSize": 24,
           "chart": {
             "left": 64,
-            "top": 226.5,
+            "top": 230.5,
             "right": 264,
-            "bottom": 250.5,
+            "bottom": 254.5,
             "width": 200,
             "height": 24
           }
@@ -3819,18 +3819,18 @@
           "left": 312,
           "top": 148.5,
           "right": 512,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
-          "height": 102,
+          "height": 106,
           "labelLeft": 312,
           "valueLeft": 312,
           "rateFlowLeft": null,
           "valueFontSize": 24,
           "chart": {
             "left": 312,
-            "top": 226.5,
+            "top": 230.5,
             "right": 512,
-            "bottom": 250.5,
+            "bottom": 254.5,
             "width": 200,
             "height": 24
           }
@@ -3840,18 +3840,18 @@
           "left": 560,
           "top": 148.5,
           "right": 760,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
-          "height": 102,
+          "height": 106,
           "labelLeft": 560,
           "valueLeft": 576,
           "rateFlowLeft": 560,
           "valueFontSize": 24,
           "chart": {
             "left": 560,
-            "top": 226.5,
+            "top": 230.5,
             "right": 760,
-            "bottom": 250.5,
+            "bottom": 254.5,
             "width": 200,
             "height": 24
           }
@@ -3863,9 +3863,9 @@
           "state": "ready",
           "aria": null,
           "left": 64,
-          "top": 226.5,
+          "top": 230.5,
           "right": 264,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
           "height": 24,
           "linePaths": [
@@ -3969,9 +3969,9 @@
           "state": "ready",
           "aria": null,
           "left": 312,
-          "top": 226.5,
+          "top": 230.5,
           "right": 512,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
           "height": 24,
           "linePaths": [
@@ -4109,9 +4109,9 @@
           "state": "ready",
           "aria": null,
           "left": 560,
-          "top": 226.5,
+          "top": 230.5,
           "right": 760,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
           "height": 24,
           "linePaths": [
@@ -4325,23 +4325,23 @@
         "left": 64,
         "top": 148.5,
         "right": 1028,
-        "bottom": 250.5,
+        "bottom": 254.5,
         "width": 964,
-        "height": 102
+        "height": 106
       },
       "kpiSection": {
         "left": 64,
         "top": 148.5,
         "right": 1028,
-        "bottom": 250.5,
+        "bottom": 254.5,
         "width": 964,
-        "height": 102
+        "height": 106
       },
       "footerLine": {
         "left": 64,
-        "top": 270.5,
+        "top": 274.5,
         "right": 1028,
-        "bottom": 286.5,
+        "bottom": 290.5,
         "width": 964,
         "height": 16
       },
@@ -4351,18 +4351,18 @@
           "left": 64,
           "top": 148.5,
           "right": 264,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
-          "height": 102,
+          "height": 106,
           "labelLeft": 64,
           "valueLeft": 64,
           "rateFlowLeft": null,
           "valueFontSize": 24,
           "chart": {
             "left": 64,
-            "top": 226.5,
+            "top": 230.5,
             "right": 264,
-            "bottom": 250.5,
+            "bottom": 254.5,
             "width": 200,
             "height": 24
           }
@@ -4372,18 +4372,18 @@
           "left": 312,
           "top": 148.5,
           "right": 512,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
-          "height": 102,
+          "height": 106,
           "labelLeft": 312,
           "valueLeft": 312,
           "rateFlowLeft": null,
           "valueFontSize": 24,
           "chart": {
             "left": 312,
-            "top": 226.5,
+            "top": 230.5,
             "right": 512,
-            "bottom": 250.5,
+            "bottom": 254.5,
             "width": 200,
             "height": 24
           }
@@ -4393,18 +4393,18 @@
           "left": 560,
           "top": 148.5,
           "right": 760,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
-          "height": 102,
+          "height": 106,
           "labelLeft": 560,
           "valueLeft": 576,
           "rateFlowLeft": 560,
           "valueFontSize": 24,
           "chart": {
             "left": 560,
-            "top": 226.5,
+            "top": 230.5,
             "right": 760,
-            "bottom": 250.5,
+            "bottom": 254.5,
             "width": 200,
             "height": 24
           }
@@ -4416,9 +4416,9 @@
           "state": "ready",
           "aria": null,
           "left": 64,
-          "top": 226.5,
+          "top": 230.5,
           "right": 264,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
           "height": 24,
           "linePaths": [
@@ -4522,9 +4522,9 @@
           "state": "ready",
           "aria": null,
           "left": 312,
-          "top": 226.5,
+          "top": 230.5,
           "right": 512,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
           "height": 24,
           "linePaths": [
@@ -4662,9 +4662,9 @@
           "state": "ready",
           "aria": null,
           "left": 560,
-          "top": 226.5,
+          "top": 230.5,
           "right": 760,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
           "height": 24,
           "linePaths": [
@@ -4878,23 +4878,23 @@
         "left": 64,
         "top": 148.5,
         "right": 1028,
-        "bottom": 250.5,
+        "bottom": 254.5,
         "width": 964,
-        "height": 102
+        "height": 106
       },
       "kpiSection": {
         "left": 64,
         "top": 148.5,
         "right": 1028,
-        "bottom": 250.5,
+        "bottom": 254.5,
         "width": 964,
-        "height": 102
+        "height": 106
       },
       "footerLine": {
         "left": 64,
-        "top": 270.5,
+        "top": 274.5,
         "right": 1028,
-        "bottom": 286.5,
+        "bottom": 290.5,
         "width": 964,
         "height": 16
       },
@@ -4904,18 +4904,18 @@
           "left": 64,
           "top": 148.5,
           "right": 264,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
-          "height": 102,
+          "height": 106,
           "labelLeft": 64,
           "valueLeft": 64,
           "rateFlowLeft": null,
           "valueFontSize": 24,
           "chart": {
             "left": 64,
-            "top": 226.5,
+            "top": 230.5,
             "right": 264,
-            "bottom": 250.5,
+            "bottom": 254.5,
             "width": 200,
             "height": 24
           }
@@ -4925,18 +4925,18 @@
           "left": 312,
           "top": 148.5,
           "right": 512,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
-          "height": 102,
+          "height": 106,
           "labelLeft": 312,
           "valueLeft": 312,
           "rateFlowLeft": null,
           "valueFontSize": 24,
           "chart": {
             "left": 312,
-            "top": 226.5,
+            "top": 230.5,
             "right": 512,
-            "bottom": 250.5,
+            "bottom": 254.5,
             "width": 200,
             "height": 24
           }
@@ -4946,18 +4946,18 @@
           "left": 560,
           "top": 148.5,
           "right": 760,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
-          "height": 102,
+          "height": 106,
           "labelLeft": 560,
           "valueLeft": 576,
           "rateFlowLeft": 560,
           "valueFontSize": 24,
           "chart": {
             "left": 560,
-            "top": 226.5,
+            "top": 230.5,
             "right": 760,
-            "bottom": 250.5,
+            "bottom": 254.5,
             "width": 200,
             "height": 24
           }
@@ -4969,9 +4969,9 @@
           "state": "ready",
           "aria": null,
           "left": 64,
-          "top": 226.5,
+          "top": 230.5,
           "right": 264,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
           "height": 24,
           "linePaths": [
@@ -5075,9 +5075,9 @@
           "state": "ready",
           "aria": null,
           "left": 312,
-          "top": 226.5,
+          "top": 230.5,
           "right": 512,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
           "height": 24,
           "linePaths": [
@@ -5215,9 +5215,9 @@
           "state": "ready",
           "aria": null,
           "left": 560,
-          "top": 226.5,
+          "top": 230.5,
           "right": 760,
-          "bottom": 250.5,
+          "bottom": 254.5,
           "width": 200,
           "height": 24,
           "linePaths": [

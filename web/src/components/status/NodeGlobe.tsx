@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils";
  * 1. 陆地点阵（离屏 canvas 从 `worldMapPaths.json` 采样，2° 网格）；
  * 2. 有节点的国家圆点（3–6px，离线国家加 warning 外环）；
  * 3. 汇总节点（节点数最多的国家）一圈 2.4s 的极轻呼吸环；
- * 4. 一层 18% foreground 的极淡圆形轮廓。
+ * 4. 一层 12% foreground 的极淡圆形轮廓。
  *
  * 点阵透明度随正交投影深度 `z` 衰减（`z^0.22`），再叠一层 CSS 径向遮罩
  * 向边缘渐隐；没有连线、没有点击下钻，也不进入无障碍树。
@@ -121,7 +121,7 @@ interface GlobeColors {
  * 读取当前主题下的 CSS 变量（一次性）。
  *
  * 这些变量在 `index.css` 里成对定义：`--globe-dot` 用 muted、节点用 primary、
- * 汇总节点呼吸环用 `--globe-ring`、轮廓是 foreground/18%；亮色下点阵换成
+ * 汇总节点呼吸环用 `--globe-ring`、轮廓是 foreground/12%；亮色下点阵换成
  * 更深一档的中性灰。缺变量时返回 null，对应图层直接不画，不在组件里写死颜色。
  */
 function readGlobeColors(): GlobeColors {
@@ -423,7 +423,7 @@ export function NodeGlobe({ servers, className }: NodeGlobeProps) {
         className="relative mx-auto aspect-square h-full max-w-full"
         data-globe-disc
       >
-        {/* 径向遮罩只作用在点阵画布上，28% 的轮廓另用 DOM 圆环画，
+        {/* 径向遮罩只作用在点阵画布上，12% 的轮廓另用 DOM 圆环画，
             否则描边正好落在 mask 的透明端，会整圈消失。 */}
         <canvas
           ref={canvasRef}
