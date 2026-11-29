@@ -4,7 +4,9 @@ import {
   GLOBE_BREATH_PERIOD_MS,
   GLOBE_COUNTRY_DOT_ALPHA,
   GLOBE_DRAG_RESUME_MS,
+  GLOBE_NEUTRAL_DOT_ALPHA,
   GLOBE_PITCH_LIMIT_DEG,
+  GLOBE_ROTATION_SPEED,
   GLOBE_TILT_DEG,
   advanceGlobeRotation,
   globeCountryColorTable,
@@ -46,7 +48,8 @@ import { cn } from "@/lib/utils";
  *
  * 点阵透明度随正交投影深度 `z` 衰减（`z^0.22`），再叠一层 CSS 径向遮罩
  * 向边缘渐隐；没有连线、没有点击下钻。有节点的国家整片陆地点用状态色、
- * 透明度 0.8（`GLOBE_COUNTRY_DOT_ALPHA`），形成「区域亮起」；节点圆心仍是
+ * 透明度 0.8（`GLOBE_COUNTRY_DOT_ALPHA`），形成「区域亮起」；没有节点的
+ * 国家降到 0.35（`GLOBE_NEUTRAL_DOT_ALPHA`），只留一层淡底纹；节点圆心仍是
  * 更亮、更大的那盏灯。
  *
  * 交互：
@@ -61,10 +64,11 @@ import { cn } from "@/lib/utils";
  * 球本身仍是 `aria-hidden`，同一份数据在下方节点卡片里完整可读；键盘旋转
  * 是可选需求，这里不做，避免给一个装饰元素加 Tab 焦点。
  *
- * 生命周期由这一层负责：0.16 rad/s 的 rAF 自转、`prefers-reduced-motion`
- * 时静止面向节点最多的国家、IntersectionObserver / `document.hidden` 时暂停、
- * DPR 上限 2、卸载时清理 observer、rAF、指针捕获与恢复定时器。主题变化只
- * 重读一次计算样式，不在每一帧调用 `getComputedStyle`。
+ * 生命周期由这一层负责：0.08 rad/s（约 78.5 秒一圈）的 rAF 自转、首帧面向
+ * 节点最多的国家、`prefers-reduced-motion` 时停在同一朝向、
+ * IntersectionObserver / `document.hidden` 时暂停、DPR 上限 2、卸载时清理
+ * observer、rAF、指针捕获与恢复定时器。主题变化只重读一次计算样式，不在
+ * 每一帧调用 `getComputedStyle`。
  */
 
 /** 国家路径的形状；与 `worldMapPaths.json` 的生成脚本一致。 */
@@ -88,13 +92,6 @@ const ATLAS_WIDTH = 1440;
 const ATLAS_HEIGHT = 720;
 /** 归属判定在 5×5 邻域里多数表决，抗锯齿混色不会把点判到邻国。 */
 const ATLAS_SAMPLE_RADIUS = 2;
-/**
- * 陆地点阵的最大不透明度。
- *
- * 颜色本身已经带好了对比度（暗色 foreground 45%、亮色 slate 灰），
- * 这里只负责深度衰减；不再把颜色整体压到 60%，否则球面会又灰又虚。
- */
-const DOT_MAX_ALPHA = 1;
 /** 透明度分桶数：每帧一次 fill 而不是每个点改一次 globalAlpha。 */
 const DOT_ALPHA_BUCKETS = 10;
 /** 国家分组：0 = 中性（无节点），1–3 = 在线 / 部分 / 离线。 */
@@ -355,8 +352,10 @@ export function NodeGlobe({ servers, className }: NodeGlobeProps) {
   /** 跨 effect 重建保留旋转 / 俯仰，数据 20 秒一刷不会把地球「拨回去」。 */
   const rotationRef = useRef(0);
   const pitchRef = useRef(0);
-  /** 用户拖过之后，reduced-motion 的「面向节点最多国家」不再覆盖视角。 */
+  /** 用户拖过之后，首帧朝向不再覆盖视角。 */
   const hasDraggedRef = useRef(false);
+  /** 首帧是否已按「节点最多的大洲」落位；数据刷新时不再拨回去。 */
+  const positionedRef = useRef(false);
   const dragRef = useRef<GlobeDragState>({
     active: false,
     pointerId: -1,
@@ -570,7 +569,9 @@ export function NodeGlobe({ servers, className }: NodeGlobeProps) {
           const group =
             countryIndex >= 0 ? statusByIndex[countryIndex] ?? 0 : 0;
           const alphaScale =
-            group === 0 ? DOT_MAX_ALPHA : GLOBE_COUNTRY_DOT_ALPHA;
+            group === 0
+              ? GLOBE_NEUTRAL_DOT_ALPHA
+              : GLOBE_COUNTRY_DOT_ALPHA;
           const alpha = globeDepthAlpha(point.z) * alphaScale;
           const bucket = Math.min(
             DOT_ALPHA_BUCKETS - 1,
@@ -744,13 +745,15 @@ export function NodeGlobe({ servers, className }: NodeGlobeProps) {
       draw();
     };
 
+    // 首帧：自转与静止版都先面向节点最多的大洲（没有节点时回落到亚洲）。
+    // 用户拖过、或数据刷新重建 effect 时保持当前视角，不再拨回去。
+    if (!hasDraggedRef.current && !positionedRef.current) {
+      rotationRef.current = normalizeGlobeRotation(facingLon * DEG);
+      pitchRef.current = 0;
+      positionedRef.current = true;
+    }
+
     if (reducedMotion) {
-      // 静止版本：面向节点最多的国家；没有节点时面向亚洲。
-      // 用户拖过之后保持拖到的视角，不被数据刷新拨回去。
-      if (!hasDraggedRef.current) {
-        rotationRef.current = facingLon * DEG;
-        pitchRef.current = 0;
-      }
       measure();
       draw();
     } else {
@@ -920,12 +923,15 @@ export function NodeGlobe({ servers, className }: NodeGlobeProps) {
       data-globe-dragging={dragging ? "true" : "false"}
       data-globe-pitch-limit={GLOBE_PITCH_LIMIT_DEG}
       data-globe-resume-ms={GLOBE_DRAG_RESUME_MS}
-      data-globe-facing={reducedMotion ? Math.round(facingLon) : undefined}
+      data-globe-rotation-speed={GLOBE_ROTATION_SPEED}
+      data-globe-rotation-period={Math.round((TAU / GLOBE_ROTATION_SPEED) * 10) / 10}
+      data-globe-facing={Math.round(facingLon)}
       data-globe-land-samples={samples.length}
       data-globe-country-count={coloring.countries.length}
       data-globe-country-assigned={coloring.assigned}
       data-globe-country-ms={Math.round(coloring.ms * 10) / 10}
       data-globe-country-alpha={GLOBE_COUNTRY_DOT_ALPHA}
+      data-globe-neutral-alpha={GLOBE_NEUTRAL_DOT_ALPHA}
       data-globe-nodes={nodes.length}
       data-globe-summary={summary?.country ?? undefined}
       data-globe-breathe={reducedMotion ? "off" : "on"}

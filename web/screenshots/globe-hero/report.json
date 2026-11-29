@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-28T17:20:55.839Z",
+  "generatedAt": "2026-11-29T09:24:16.972Z",
   "layout": {
     "wide": "same 4-col grid as the server list: [ KPI card 3 cols ] [ globe 1 col ]",
     "narrow": "<lg: KPI card / globe below in the last column (max 340px)",
@@ -179,6 +179,70 @@
     {
       "name": "tooltip-partial-1440-dark-en",
       "file": "tooltip-partial-1440-dark-en.png"
+    },
+    {
+      "name": "empty-hero-1440-dark",
+      "file": "empty-hero-1440-dark.png"
+    },
+    {
+      "name": "empty-viewport-1440-dark",
+      "file": "empty-viewport-1440-dark.png"
+    },
+    {
+      "name": "three-chips-1440-dark",
+      "file": "three-chips-1440-dark.png"
+    },
+    {
+      "name": "three-hero-1440-dark",
+      "file": "three-hero-1440-dark.png"
+    },
+    {
+      "name": "empty-hero-1440-light",
+      "file": "empty-hero-1440-light.png"
+    },
+    {
+      "name": "empty-viewport-1440-light",
+      "file": "empty-viewport-1440-light.png"
+    },
+    {
+      "name": "three-chips-1440-light",
+      "file": "three-chips-1440-light.png"
+    },
+    {
+      "name": "three-hero-1440-light",
+      "file": "three-hero-1440-light.png"
+    },
+    {
+      "name": "empty-hero-390-dark",
+      "file": "empty-hero-390-dark.png"
+    },
+    {
+      "name": "empty-page-390-dark",
+      "file": "empty-page-390-dark.png"
+    },
+    {
+      "name": "three-chips-390-dark",
+      "file": "three-chips-390-dark.png"
+    },
+    {
+      "name": "three-hero-390-dark",
+      "file": "three-hero-390-dark.png"
+    },
+    {
+      "name": "empty-hero-390-light",
+      "file": "empty-hero-390-light.png"
+    },
+    {
+      "name": "empty-page-390-light",
+      "file": "empty-page-390-light.png"
+    },
+    {
+      "name": "three-chips-390-light",
+      "file": "three-chips-390-light.png"
+    },
+    {
+      "name": "three-hero-390-light",
+      "file": "three-hero-390-light.png"
     }
   ],
   "checks": [
@@ -213,24 +277,34 @@
       "detail": "{\"theme\":\"dark\",\"lang\":\"zh-CN\"}"
     },
     {
-      "name": "1440/dark: 陆地点对比度高于旧版（4.18:1 > 3.27:1）",
+      "name": "1440/dark: 中性陆地点 0.35 / 有节点国家 0.8",
       "ok": true,
-      "detail": "{\"dot\":4.18,\"legacyDot\":3.27,\"online\":8.86,\"partial\":11.18,\"offline\":4.94}"
+      "detail": "{\"neutral\":0.35,\"country\":0.8}"
     },
     {
-      "name": "1440/dark: 陆地点对比度达到可读阈值（暗色 ≥4 / 亮色 ≥2.4）",
+      "name": "1440/dark: 中性点明显弱于亮区（层次对比 1.46:1 < 5.94:1）",
       "ok": true,
-      "detail": "{\"theme\":\"dark\",\"dot\":4.18}"
+      "detail": "{\"neutral\":1.46,\"lit\":[5.94,7.32,3.5]}"
     },
     {
-      "name": "1440/dark: 亮色点阵使用 #9aa0ad",
+      "name": "1440/dark: 中性点只是一层极淡底纹（1.1–2.6:1）",
       "ok": true,
-      "detail": "\"oklab(0.965 0.000776457 -0.00289778 / 0.45)\""
+      "detail": "{\"neutral\":1.46}"
+    },
+    {
+      "name": "1440/dark: 亮色中性点合成约 #c9ccd4",
+      "ok": true,
+      "detail": "[46,46,48]"
     },
     {
       "name": "1440/dark: 三档节点色对页面底色 ≥4.5:1",
       "ok": true,
-      "detail": "{\"dot\":4.18,\"legacyDot\":3.27,\"online\":8.86,\"partial\":11.18,\"offline\":4.94}"
+      "detail": "{\"neutral\":1.46,\"dot\":4.18,\"legacyDot\":3.27,\"online\":8.86,\"partial\":11.18,\"offline\":4.94,\"litOnline\":5.94,\"litPartial\":7.32,\"litOffline\":3.5}"
+    },
+    {
+      "name": "1440/dark: 自转配置 0.08 rad/s（约 78.5s 一圈）",
+      "ok": true,
+      "detail": "{\"speed\":0.08,\"period\":78.5}"
     },
     {
       "name": "1440/dark: 地球在 KPI 卡片之外",
@@ -345,7 +419,7 @@
     {
       "name": "1440/dark: 无 country_code 的节点归到「其他」大洲",
       "ok": true,
-      "detail": "{\"left\":344.45,\"top\":347.7,\"right\":407.36,\"bottom\":371.7,\"width\":62.91,\"height\":24,\"continent\":\"OTHER\",\"status\":\"partial\",\"total\":2,\"online\":1,\"countryCount\":1,\"ariaLabel\":\"其他：在线 1 / 共 2 台\",\"text\":\"其他1/2\",\"background\":\"oklab(0.82 0.0277837 0.157569 / 0.08)\",\"color\":\"oklch(0.82 0.16 80)\"}"
+      "detail": "{\"left\":579.98,\"top\":347.7,\"right\":727.33,\"bottom\":371.7,\"width\":147.34,\"height\":24,\"continent\":\"OTHER\",\"status\":\"partial\",\"total\":2,\"online\":1,\"countryCount\":1,\"ariaLabel\":\"其他：在线 1 / 共 2 台\",\"text\":\"其他1/2\",\"background\":\"oklab(0.82 0.0277837 0.157569 / 0.08)\",\"color\":\"oklch(0.82 0.16 80)\"}"
     },
     {
       "name": "1440/dark: 三档底色互不相同（状态色 8%）",
@@ -361,6 +435,21 @@
       "name": "1440/dark: chips 行不超出卡片右缘",
       "ok": true,
       "detail": "{\"chipRow\":{\"left\":64,\"top\":347.7,\"right\":1034,\"bottom\":371.7,\"width\":970,\"height\":24},\"card\":{\"left\":44,\"top\":81,\"right\":1054,\"bottom\":407,\"width\":1010,\"height\":326}}"
+    },
+    {
+      "name": "1440/dark: chips 等宽（宽度差 0.01px ≤ 2px）",
+      "ok": true,
+      "detail": "{\"widths\":[147.33,147.33,147.33,147.34,147.33,147.33],\"min\":147.33}"
+    },
+    {
+      "name": "1440/dark: chips grid 左缘对齐、铺满可用宽度",
+      "ok": true,
+      "detail": "{\"grid\":{\"left\":120,\"top\":347.7,\"right\":1034,\"bottom\":371.7,\"width\":914,\"height\":24},\"first\":{\"left\":120,\"top\":347.7,\"right\":267.33,\"bottom\":371.7,\"width\":147.33,\"height\":24,\"continent\":\"AS\",\"status\":\"partial\",\"total\":13,\"online\":9,\"countryCount\":6,\"ariaLabel\":\"亚洲：在线 9 / 共 13 台\",\"text\":\"亚洲9/13\",\"background\":\"oklab(0.82 0.0277837 0.157569 / 0.08)\",\"color\":\"oklch(0.82 0.16 80)\"}}"
+    },
+    {
+      "name": "1440/dark: 单行 chips 右缘铺到 grid 右缘",
+      "ok": true,
+      "detail": "{\"grid\":{\"left\":120,\"top\":347.7,\"right\":1034,\"bottom\":371.7,\"width\":914,\"height\":24},\"last\":{\"left\":886.66,\"top\":347.7,\"right\":1033.98,\"bottom\":371.7,\"width\":147.33,\"height\":24,\"continent\":\"OC\",\"status\":\"online\",\"total\":1,\"online\":1,\"countryCount\":1,\"ariaLabel\":\"大洋洲：在线 1 / 共 1 台\",\"text\":\"大洋洲1/1\",\"background\":\"oklab(0.73 -0.141272 0.0751154 / 0.08)\",\"color\":\"oklch(0.73 0.16 152)\"}}"
     },
     {
       "name": "1440/dark: 问号 tooltip 第一行 = hero.globeHint",
@@ -405,12 +494,12 @@
     {
       "name": "1440/dark: 地球在旋转（1.5s 两次截图像素不同）",
       "ok": true,
-      "detail": "bytes 55291 / 60306"
+      "detail": "bytes 41541 / 39801"
     },
     {
       "name": "1440/dark: 主题变化触发地球重绘",
       "ok": true,
-      "detail": "bytes 60779 / 62407"
+      "detail": "bytes 39717 / 40649"
     },
     {
       "name": "1440/dark: 无 console 错误",
@@ -448,24 +537,34 @@
       "detail": "{\"theme\":\"light\",\"lang\":\"zh-CN\"}"
     },
     {
-      "name": "1440/light: 陆地点对比度高于旧版（2.47:1 > 2.41:1）",
+      "name": "1440/light: 中性陆地点 0.35 / 有节点国家 0.8",
       "ok": true,
-      "detail": "{\"dot\":2.47,\"legacyDot\":2.41,\"online\":4.82,\"partial\":5.26,\"offline\":4.67}"
+      "detail": "{\"neutral\":0.35,\"country\":0.8}"
     },
     {
-      "name": "1440/light: 陆地点对比度达到可读阈值（暗色 ≥4 / 亮色 ≥2.4）",
+      "name": "1440/light: 中性点明显弱于亮区（层次对比 1.51:1 < 3.44:1）",
       "ok": true,
-      "detail": "{\"theme\":\"light\",\"dot\":2.47}"
+      "detail": "{\"neutral\":1.51,\"lit\":[3.44,3.68,3.62]}"
     },
     {
-      "name": "1440/light: 亮色点阵使用 #9aa0ad",
+      "name": "1440/light: 中性点只是一层极淡底纹（1.1–2.6:1）",
       "ok": true,
-      "detail": "\"rgb(154, 160, 173)\""
+      "detail": "{\"neutral\":1.51}"
+    },
+    {
+      "name": "1440/light: 亮色中性点合成约 #c9ccd4",
+      "ok": true,
+      "detail": "[201,204,212]"
     },
     {
       "name": "1440/light: 三档节点色对页面底色 ≥4.5:1",
       "ok": true,
-      "detail": "{\"dot\":2.47,\"legacyDot\":2.41,\"online\":4.82,\"partial\":5.26,\"offline\":4.67}"
+      "detail": "{\"neutral\":1.51,\"dot\":4.05,\"legacyDot\":2.41,\"online\":4.82,\"partial\":5.26,\"offline\":4.67,\"litOnline\":3.44,\"litPartial\":3.68,\"litOffline\":3.62}"
+    },
+    {
+      "name": "1440/light: 自转配置 0.08 rad/s（约 78.5s 一圈）",
+      "ok": true,
+      "detail": "{\"speed\":0.08,\"period\":78.5}"
     },
     {
       "name": "1440/light: 地球在 KPI 卡片之外",
@@ -580,7 +679,7 @@
     {
       "name": "1440/light: 无 country_code 的节点归到「其他」大洲",
       "ok": true,
-      "detail": "{\"left\":344.45,\"top\":347.7,\"right\":407.36,\"bottom\":371.7,\"width\":62.91,\"height\":24,\"continent\":\"OTHER\",\"status\":\"partial\",\"total\":2,\"online\":1,\"countryCount\":1,\"ariaLabel\":\"其他：在线 1 / 共 2 台\",\"text\":\"其他1/2\",\"background\":\"oklab(0.53 0.0957846 0.110188 / 0.08)\",\"color\":\"oklch(0.53 0.146 49)\"}"
+      "detail": "{\"left\":579.98,\"top\":347.7,\"right\":727.33,\"bottom\":371.7,\"width\":147.34,\"height\":24,\"continent\":\"OTHER\",\"status\":\"partial\",\"total\":2,\"online\":1,\"countryCount\":1,\"ariaLabel\":\"其他：在线 1 / 共 2 台\",\"text\":\"其他1/2\",\"background\":\"oklab(0.53 0.0957846 0.110188 / 0.08)\",\"color\":\"oklch(0.53 0.146 49)\"}"
     },
     {
       "name": "1440/light: 三档底色互不相同（状态色 8%）",
@@ -596,6 +695,21 @@
       "name": "1440/light: chips 行不超出卡片右缘",
       "ok": true,
       "detail": "{\"chipRow\":{\"left\":64,\"top\":347.7,\"right\":1034,\"bottom\":371.7,\"width\":970,\"height\":24},\"card\":{\"left\":44,\"top\":81,\"right\":1054,\"bottom\":407,\"width\":1010,\"height\":326}}"
+    },
+    {
+      "name": "1440/light: chips 等宽（宽度差 0.01px ≤ 2px）",
+      "ok": true,
+      "detail": "{\"widths\":[147.33,147.33,147.33,147.34,147.33,147.33],\"min\":147.33}"
+    },
+    {
+      "name": "1440/light: chips grid 左缘对齐、铺满可用宽度",
+      "ok": true,
+      "detail": "{\"grid\":{\"left\":120,\"top\":347.7,\"right\":1034,\"bottom\":371.7,\"width\":914,\"height\":24},\"first\":{\"left\":120,\"top\":347.7,\"right\":267.33,\"bottom\":371.7,\"width\":147.33,\"height\":24,\"continent\":\"AS\",\"status\":\"partial\",\"total\":13,\"online\":9,\"countryCount\":6,\"ariaLabel\":\"亚洲：在线 9 / 共 13 台\",\"text\":\"亚洲9/13\",\"background\":\"oklab(0.53 0.0957846 0.110188 / 0.08)\",\"color\":\"oklch(0.53 0.146 49)\"}}"
+    },
+    {
+      "name": "1440/light: 单行 chips 右缘铺到 grid 右缘",
+      "ok": true,
+      "detail": "{\"grid\":{\"left\":120,\"top\":347.7,\"right\":1034,\"bottom\":371.7,\"width\":914,\"height\":24},\"last\":{\"left\":886.66,\"top\":347.7,\"right\":1033.98,\"bottom\":371.7,\"width\":147.33,\"height\":24,\"continent\":\"OC\",\"status\":\"online\",\"total\":1,\"online\":1,\"countryCount\":1,\"ariaLabel\":\"大洋洲：在线 1 / 共 1 台\",\"text\":\"大洋洲1/1\",\"background\":\"oklab(0.52 -0.123613 0.065726 / 0.08)\",\"color\":\"oklch(0.52 0.14 152)\"}}"
     },
     {
       "name": "1440/light: 问号 tooltip 第一行 = hero.globeHint",
@@ -640,12 +754,12 @@
     {
       "name": "1440/light: 地球在旋转（1.5s 两次截图像素不同）",
       "ok": true,
-      "detail": "bytes 55780 / 61617"
+      "detail": "bytes 43141 / 41553"
     },
     {
       "name": "1440/light: 主题变化触发地球重绘",
       "ok": true,
-      "detail": "bytes 62015 / 61977"
+      "detail": "bytes 40907 / 39674"
     },
     {
       "name": "1440/light: 无 console 错误",
@@ -683,24 +797,34 @@
       "detail": "{\"theme\":\"dark\",\"lang\":\"zh-CN\"}"
     },
     {
-      "name": "390/dark: 陆地点对比度高于旧版（4.18:1 > 3.27:1）",
+      "name": "390/dark: 中性陆地点 0.35 / 有节点国家 0.8",
       "ok": true,
-      "detail": "{\"dot\":4.18,\"legacyDot\":3.27,\"online\":8.86,\"partial\":11.18,\"offline\":4.94}"
+      "detail": "{\"neutral\":0.35,\"country\":0.8}"
     },
     {
-      "name": "390/dark: 陆地点对比度达到可读阈值（暗色 ≥4 / 亮色 ≥2.4）",
+      "name": "390/dark: 中性点明显弱于亮区（层次对比 1.46:1 < 5.94:1）",
       "ok": true,
-      "detail": "{\"theme\":\"dark\",\"dot\":4.18}"
+      "detail": "{\"neutral\":1.46,\"lit\":[5.94,7.32,3.5]}"
     },
     {
-      "name": "390/dark: 亮色点阵使用 #9aa0ad",
+      "name": "390/dark: 中性点只是一层极淡底纹（1.1–2.6:1）",
       "ok": true,
-      "detail": "\"oklab(0.965 0.000776457 -0.00289778 / 0.45)\""
+      "detail": "{\"neutral\":1.46}"
+    },
+    {
+      "name": "390/dark: 亮色中性点合成约 #c9ccd4",
+      "ok": true,
+      "detail": "[46,46,48]"
     },
     {
       "name": "390/dark: 三档节点色对页面底色 ≥4.5:1",
       "ok": true,
-      "detail": "{\"dot\":4.18,\"legacyDot\":3.27,\"online\":8.86,\"partial\":11.18,\"offline\":4.94}"
+      "detail": "{\"neutral\":1.46,\"dot\":4.18,\"legacyDot\":3.27,\"online\":8.86,\"partial\":11.18,\"offline\":4.94,\"litOnline\":5.94,\"litPartial\":7.32,\"litOffline\":3.5}"
+    },
+    {
+      "name": "390/dark: 自转配置 0.08 rad/s（约 78.5s 一圈）",
+      "ok": true,
+      "detail": "{\"speed\":0.08,\"period\":78.5}"
     },
     {
       "name": "390/dark: 地球在 KPI 卡片之外",
@@ -735,17 +859,17 @@
     {
       "name": "390/dark: <lg 地球在 KPI 卡片下方",
       "ok": true,
-      "detail": "{\"card\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":551.75,\"width\":358,\"height\":470.75},\"stage\":{\"left\":25,\"top\":567.75,\"right\":365,\"bottom\":907.75,\"width\":340,\"height\":340}}"
+      "detail": "{\"card\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":581.75,\"width\":358,\"height\":500.75},\"stage\":{\"left\":25,\"top\":597.75,\"right\":365,\"bottom\":937.75,\"width\":340,\"height\":340}}"
     },
     {
       "name": "390/dark: <lg 球宽跟随容器（300–340）",
       "ok": true,
-      "detail": "{\"left\":25,\"top\":567.75,\"right\":365,\"bottom\":907.75,\"width\":340,\"height\":340}"
+      "detail": "{\"left\":25,\"top\":597.75,\"right\":365,\"bottom\":937.75,\"width\":340,\"height\":340}"
     },
     {
       "name": "390/dark: <lg KPI 卡片满宽、球区水平居中",
       "ok": true,
-      "detail": "{\"card\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":551.75,\"width\":358,\"height\":470.75},\"hero\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":907.75,\"width\":358,\"height\":826.75},\"stage\":{\"left\":25,\"top\":567.75,\"right\":365,\"bottom\":907.75,\"width\":340,\"height\":340}}"
+      "detail": "{\"card\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":581.75,\"width\":358,\"height\":500.75},\"hero\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":937.75,\"width\":358,\"height\":856.75},\"stage\":{\"left\":25,\"top\":597.75,\"right\":365,\"bottom\":937.75,\"width\":340,\"height\":340}}"
     },
     {
       "name": "390/dark: 迷你图保持 20px 高",
@@ -780,7 +904,7 @@
     {
       "name": "390/dark: 无 country_code 的节点归到「其他」大洲",
       "ok": true,
-      "detail": "{\"left\":88,\"top\":511.75,\"right\":150.91,\"bottom\":535.75,\"width\":62.91,\"height\":24,\"continent\":\"OTHER\",\"status\":\"partial\",\"total\":2,\"online\":1,\"countryCount\":1,\"ariaLabel\":\"其他：在线 1 / 共 2 台\",\"text\":\"其他1/2\",\"background\":\"oklab(0.82 0.0277837 0.157569 / 0.08)\",\"color\":\"oklch(0.82 0.16 80)\"}"
+      "detail": "{\"left\":226,\"top\":511.75,\"right\":358,\"bottom\":535.75,\"width\":132,\"height\":24,\"continent\":\"OTHER\",\"status\":\"partial\",\"total\":2,\"online\":1,\"countryCount\":1,\"ariaLabel\":\"其他：在线 1 / 共 2 台\",\"text\":\"其他1/2\",\"background\":\"oklab(0.82 0.0277837 0.157569 / 0.08)\",\"color\":\"oklch(0.82 0.16 80)\"}"
     },
     {
       "name": "390/dark: 三档底色互不相同（状态色 8%）",
@@ -795,17 +919,27 @@
     {
       "name": "390/dark: chips 行不超出卡片右缘",
       "ok": true,
-      "detail": "{\"chipRow\":{\"left\":32,\"top\":469.75,\"right\":358,\"bottom\":535.75,\"width\":326,\"height\":66},\"card\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":551.75,\"width\":358,\"height\":470.75}}"
+      "detail": "{\"chipRow\":{\"left\":32,\"top\":469.75,\"right\":358,\"bottom\":565.75,\"width\":326,\"height\":96},\"card\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":581.75,\"width\":358,\"height\":500.75}}"
+    },
+    {
+      "name": "390/dark: chips 等宽（宽度差 0.00px ≤ 2px）",
+      "ok": true,
+      "detail": "{\"widths\":[132,132,132,132,132,132],\"min\":132}"
+    },
+    {
+      "name": "390/dark: chips grid 左缘对齐、铺满可用宽度",
+      "ok": true,
+      "detail": "{\"grid\":{\"left\":88,\"top\":481.75,\"right\":358,\"bottom\":565.75,\"width\":270,\"height\":84},\"first\":{\"left\":88,\"top\":481.75,\"right\":220,\"bottom\":505.75,\"width\":132,\"height\":24,\"continent\":\"AS\",\"status\":\"partial\",\"total\":13,\"online\":9,\"countryCount\":6,\"ariaLabel\":\"亚洲：在线 9 / 共 13 台\",\"text\":\"亚洲9/13\",\"background\":\"oklab(0.82 0.0277837 0.157569 / 0.08)\",\"color\":\"oklch(0.82 0.16 80)\"}}"
     },
     {
       "name": "390/dark: 地球在旋转（1.5s 两次截图像素不同）",
       "ok": true,
-      "detail": "bytes 59152 / 57301"
+      "detail": "bytes 44790 / 43680"
     },
     {
       "name": "390/dark: 主题变化触发地球重绘",
       "ok": true,
-      "detail": "bytes 57243 / 58094"
+      "detail": "bytes 43056 / 45143"
     },
     {
       "name": "390/dark: 无 console 错误",
@@ -843,24 +977,34 @@
       "detail": "{\"theme\":\"light\",\"lang\":\"zh-CN\"}"
     },
     {
-      "name": "390/light: 陆地点对比度高于旧版（2.47:1 > 2.41:1）",
+      "name": "390/light: 中性陆地点 0.35 / 有节点国家 0.8",
       "ok": true,
-      "detail": "{\"dot\":2.47,\"legacyDot\":2.41,\"online\":4.82,\"partial\":5.26,\"offline\":4.67}"
+      "detail": "{\"neutral\":0.35,\"country\":0.8}"
     },
     {
-      "name": "390/light: 陆地点对比度达到可读阈值（暗色 ≥4 / 亮色 ≥2.4）",
+      "name": "390/light: 中性点明显弱于亮区（层次对比 1.51:1 < 3.44:1）",
       "ok": true,
-      "detail": "{\"theme\":\"light\",\"dot\":2.47}"
+      "detail": "{\"neutral\":1.51,\"lit\":[3.44,3.68,3.62]}"
     },
     {
-      "name": "390/light: 亮色点阵使用 #9aa0ad",
+      "name": "390/light: 中性点只是一层极淡底纹（1.1–2.6:1）",
       "ok": true,
-      "detail": "\"rgb(154, 160, 173)\""
+      "detail": "{\"neutral\":1.51}"
+    },
+    {
+      "name": "390/light: 亮色中性点合成约 #c9ccd4",
+      "ok": true,
+      "detail": "[201,204,212]"
     },
     {
       "name": "390/light: 三档节点色对页面底色 ≥4.5:1",
       "ok": true,
-      "detail": "{\"dot\":2.47,\"legacyDot\":2.41,\"online\":4.82,\"partial\":5.26,\"offline\":4.67}"
+      "detail": "{\"neutral\":1.51,\"dot\":4.05,\"legacyDot\":2.41,\"online\":4.82,\"partial\":5.26,\"offline\":4.67,\"litOnline\":3.44,\"litPartial\":3.68,\"litOffline\":3.62}"
+    },
+    {
+      "name": "390/light: 自转配置 0.08 rad/s（约 78.5s 一圈）",
+      "ok": true,
+      "detail": "{\"speed\":0.08,\"period\":78.5}"
     },
     {
       "name": "390/light: 地球在 KPI 卡片之外",
@@ -895,17 +1039,17 @@
     {
       "name": "390/light: <lg 地球在 KPI 卡片下方",
       "ok": true,
-      "detail": "{\"card\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":551.75,\"width\":358,\"height\":470.75},\"stage\":{\"left\":25,\"top\":567.75,\"right\":365,\"bottom\":907.75,\"width\":340,\"height\":340}}"
+      "detail": "{\"card\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":581.75,\"width\":358,\"height\":500.75},\"stage\":{\"left\":25,\"top\":597.75,\"right\":365,\"bottom\":937.75,\"width\":340,\"height\":340}}"
     },
     {
       "name": "390/light: <lg 球宽跟随容器（300–340）",
       "ok": true,
-      "detail": "{\"left\":25,\"top\":567.75,\"right\":365,\"bottom\":907.75,\"width\":340,\"height\":340}"
+      "detail": "{\"left\":25,\"top\":597.75,\"right\":365,\"bottom\":937.75,\"width\":340,\"height\":340}"
     },
     {
       "name": "390/light: <lg KPI 卡片满宽、球区水平居中",
       "ok": true,
-      "detail": "{\"card\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":551.75,\"width\":358,\"height\":470.75},\"hero\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":907.75,\"width\":358,\"height\":826.75},\"stage\":{\"left\":25,\"top\":567.75,\"right\":365,\"bottom\":907.75,\"width\":340,\"height\":340}}"
+      "detail": "{\"card\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":581.75,\"width\":358,\"height\":500.75},\"hero\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":937.75,\"width\":358,\"height\":856.75},\"stage\":{\"left\":25,\"top\":597.75,\"right\":365,\"bottom\":937.75,\"width\":340,\"height\":340}}"
     },
     {
       "name": "390/light: 迷你图保持 20px 高",
@@ -940,7 +1084,7 @@
     {
       "name": "390/light: 无 country_code 的节点归到「其他」大洲",
       "ok": true,
-      "detail": "{\"left\":88,\"top\":511.75,\"right\":150.91,\"bottom\":535.75,\"width\":62.91,\"height\":24,\"continent\":\"OTHER\",\"status\":\"partial\",\"total\":2,\"online\":1,\"countryCount\":1,\"ariaLabel\":\"其他：在线 1 / 共 2 台\",\"text\":\"其他1/2\",\"background\":\"oklab(0.53 0.0957846 0.110188 / 0.08)\",\"color\":\"oklch(0.53 0.146 49)\"}"
+      "detail": "{\"left\":226,\"top\":511.75,\"right\":358,\"bottom\":535.75,\"width\":132,\"height\":24,\"continent\":\"OTHER\",\"status\":\"partial\",\"total\":2,\"online\":1,\"countryCount\":1,\"ariaLabel\":\"其他：在线 1 / 共 2 台\",\"text\":\"其他1/2\",\"background\":\"oklab(0.53 0.0957846 0.110188 / 0.08)\",\"color\":\"oklch(0.53 0.146 49)\"}"
     },
     {
       "name": "390/light: 三档底色互不相同（状态色 8%）",
@@ -955,17 +1099,27 @@
     {
       "name": "390/light: chips 行不超出卡片右缘",
       "ok": true,
-      "detail": "{\"chipRow\":{\"left\":32,\"top\":469.75,\"right\":358,\"bottom\":535.75,\"width\":326,\"height\":66},\"card\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":551.75,\"width\":358,\"height\":470.75}}"
+      "detail": "{\"chipRow\":{\"left\":32,\"top\":469.75,\"right\":358,\"bottom\":565.75,\"width\":326,\"height\":96},\"card\":{\"left\":16,\"top\":81,\"right\":374,\"bottom\":581.75,\"width\":358,\"height\":500.75}}"
+    },
+    {
+      "name": "390/light: chips 等宽（宽度差 0.00px ≤ 2px）",
+      "ok": true,
+      "detail": "{\"widths\":[132,132,132,132,132,132],\"min\":132}"
+    },
+    {
+      "name": "390/light: chips grid 左缘对齐、铺满可用宽度",
+      "ok": true,
+      "detail": "{\"grid\":{\"left\":88,\"top\":481.75,\"right\":358,\"bottom\":565.75,\"width\":270,\"height\":84},\"first\":{\"left\":88,\"top\":481.75,\"right\":220,\"bottom\":505.75,\"width\":132,\"height\":24,\"continent\":\"AS\",\"status\":\"partial\",\"total\":13,\"online\":9,\"countryCount\":6,\"ariaLabel\":\"亚洲：在线 9 / 共 13 台\",\"text\":\"亚洲9/13\",\"background\":\"oklab(0.53 0.0957846 0.110188 / 0.08)\",\"color\":\"oklch(0.53 0.146 49)\"}}"
     },
     {
       "name": "390/light: 地球在旋转（1.5s 两次截图像素不同）",
       "ok": true,
-      "detail": "bytes 59264 / 59022"
+      "detail": "bytes 46834 / 45976"
     },
     {
       "name": "390/light: 主题变化触发地球重绘",
       "ok": true,
-      "detail": "bytes 59134 / 59518"
+      "detail": "bytes 45543 / 43077"
     },
     {
       "name": "390/light: 无 console 错误",
@@ -1003,24 +1157,34 @@
       "detail": "{\"theme\":\"dark\",\"lang\":\"zh-CN\"}"
     },
     {
-      "name": "1440/reduced-motion: 陆地点对比度高于旧版（4.18:1 > 3.27:1）",
+      "name": "1440/reduced-motion: 中性陆地点 0.35 / 有节点国家 0.8",
       "ok": true,
-      "detail": "{\"dot\":4.18,\"legacyDot\":3.27,\"online\":8.86,\"partial\":11.18,\"offline\":4.94}"
+      "detail": "{\"neutral\":0.35,\"country\":0.8}"
     },
     {
-      "name": "1440/reduced-motion: 陆地点对比度达到可读阈值（暗色 ≥4 / 亮色 ≥2.4）",
+      "name": "1440/reduced-motion: 中性点明显弱于亮区（层次对比 1.46:1 < 5.94:1）",
       "ok": true,
-      "detail": "{\"theme\":\"dark\",\"dot\":4.18}"
+      "detail": "{\"neutral\":1.46,\"lit\":[5.94,7.32,3.5]}"
     },
     {
-      "name": "1440/reduced-motion: 亮色点阵使用 #9aa0ad",
+      "name": "1440/reduced-motion: 中性点只是一层极淡底纹（1.1–2.6:1）",
       "ok": true,
-      "detail": "\"oklab(0.965 0.000776457 -0.00289778 / 0.45)\""
+      "detail": "{\"neutral\":1.46}"
+    },
+    {
+      "name": "1440/reduced-motion: 亮色中性点合成约 #c9ccd4",
+      "ok": true,
+      "detail": "[46,46,48]"
     },
     {
       "name": "1440/reduced-motion: 三档节点色对页面底色 ≥4.5:1",
       "ok": true,
-      "detail": "{\"dot\":4.18,\"legacyDot\":3.27,\"online\":8.86,\"partial\":11.18,\"offline\":4.94}"
+      "detail": "{\"neutral\":1.46,\"dot\":4.18,\"legacyDot\":3.27,\"online\":8.86,\"partial\":11.18,\"offline\":4.94,\"litOnline\":5.94,\"litPartial\":7.32,\"litOffline\":3.5}"
+    },
+    {
+      "name": "1440/reduced-motion: 自转配置 0.08 rad/s（约 78.5s 一圈）",
+      "ok": true,
+      "detail": "{\"speed\":0.08,\"period\":78.5}"
     },
     {
       "name": "1440/reduced-motion: 地球在 KPI 卡片之外",
@@ -1060,7 +1224,7 @@
     {
       "name": "1440/reduced-motion: 1.5s 两次截图完全相同",
       "ok": true,
-      "detail": "bytes 45404 / 45404"
+      "detail": "bytes 41242 / 41242"
     },
     {
       "name": "1440/reduced-motion: 画布取样可用",
@@ -1220,7 +1384,7 @@
     {
       "name": "1440/reduced-motion: 点击不产生跳转 / 弹窗",
       "ok": true,
-      "detail": "{\"url\":\"http://127.0.0.1:57841/status\",\"dialog\":false,\"tooltip\":true}"
+      "detail": "{\"url\":\"http://127.0.0.1:49959/status\",\"dialog\":false,\"tooltip\":true}"
     },
     {
       "name": "1440/reduced-motion: 无 console 错误",
@@ -1258,24 +1422,34 @@
       "detail": "{\"theme\":\"dark\",\"lang\":\"en\"}"
     },
     {
-      "name": "1440/en: 陆地点对比度高于旧版（4.18:1 > 3.27:1）",
+      "name": "1440/en: 中性陆地点 0.35 / 有节点国家 0.8",
       "ok": true,
-      "detail": "{\"dot\":4.18,\"legacyDot\":3.27,\"online\":8.86,\"partial\":11.18,\"offline\":4.94}"
+      "detail": "{\"neutral\":0.35,\"country\":0.8}"
     },
     {
-      "name": "1440/en: 陆地点对比度达到可读阈值（暗色 ≥4 / 亮色 ≥2.4）",
+      "name": "1440/en: 中性点明显弱于亮区（层次对比 1.46:1 < 5.94:1）",
       "ok": true,
-      "detail": "{\"theme\":\"dark\",\"dot\":4.18}"
+      "detail": "{\"neutral\":1.46,\"lit\":[5.94,7.32,3.5]}"
     },
     {
-      "name": "1440/en: 亮色点阵使用 #9aa0ad",
+      "name": "1440/en: 中性点只是一层极淡底纹（1.1–2.6:1）",
       "ok": true,
-      "detail": "\"oklab(0.965 0.000776457 -0.00289778 / 0.45)\""
+      "detail": "{\"neutral\":1.46}"
+    },
+    {
+      "name": "1440/en: 亮色中性点合成约 #c9ccd4",
+      "ok": true,
+      "detail": "[46,46,48]"
     },
     {
       "name": "1440/en: 三档节点色对页面底色 ≥4.5:1",
       "ok": true,
-      "detail": "{\"dot\":4.18,\"legacyDot\":3.27,\"online\":8.86,\"partial\":11.18,\"offline\":4.94}"
+      "detail": "{\"neutral\":1.46,\"dot\":4.18,\"legacyDot\":3.27,\"online\":8.86,\"partial\":11.18,\"offline\":4.94,\"litOnline\":5.94,\"litPartial\":7.32,\"litOffline\":3.5}"
+    },
+    {
+      "name": "1440/en: 自转配置 0.08 rad/s（约 78.5s 一圈）",
+      "ok": true,
+      "detail": "{\"speed\":0.08,\"period\":78.5}"
     },
     {
       "name": "1440/en: 地球在 KPI 卡片之外",
@@ -1375,7 +1549,7 @@
     {
       "name": "1280/overflow: 无 country_code 的节点归到「其他」大洲",
       "ok": true,
-      "detail": "{\"left\":324.45,\"top\":323.7,\"right\":387.36,\"bottom\":347.7,\"width\":62.91,\"height\":24,\"continent\":\"OTHER\",\"status\":\"partial\",\"total\":2,\"online\":1,\"countryCount\":1,\"ariaLabel\":\"其他：在线 1 / 共 2 台\",\"text\":\"其他1/2\",\"background\":\"oklab(0.82 0.0277837 0.157569 / 0.08)\",\"color\":\"oklch(0.82 0.16 80)\"}"
+      "detail": "{\"left\":514.98,\"top\":323.7,\"right\":647.33,\"bottom\":347.7,\"width\":132.34,\"height\":24,\"continent\":\"OTHER\",\"status\":\"partial\",\"total\":2,\"online\":1,\"countryCount\":1,\"ariaLabel\":\"其他：在线 1 / 共 2 台\",\"text\":\"其他1/2\",\"background\":\"oklab(0.82 0.0277837 0.157569 / 0.08)\",\"color\":\"oklch(0.82 0.16 80)\"}"
     },
     {
       "name": "1280/overflow: 三档底色互不相同（状态色 8%）",
@@ -1391,6 +1565,21 @@
       "name": "1280/overflow: chips 行不超出卡片右缘",
       "ok": true,
       "detail": "{\"chipRow\":{\"left\":44,\"top\":323.7,\"right\":924,\"bottom\":347.7,\"width\":880,\"height\":24},\"card\":{\"left\":24,\"top\":81,\"right\":944,\"bottom\":377,\"width\":920,\"height\":296}}"
+    },
+    {
+      "name": "1280/overflow: chips 等宽（宽度差 0.01px ≤ 2px）",
+      "ok": true,
+      "detail": "{\"widths\":[132.33,132.33,132.33,132.34,132.33,132.33],\"min\":132.33}"
+    },
+    {
+      "name": "1280/overflow: chips grid 左缘对齐、铺满可用宽度",
+      "ok": true,
+      "detail": "{\"grid\":{\"left\":100,\"top\":323.7,\"right\":924,\"bottom\":347.7,\"width\":824,\"height\":24},\"first\":{\"left\":100,\"top\":323.7,\"right\":232.33,\"bottom\":347.7,\"width\":132.33,\"height\":24,\"continent\":\"AS\",\"status\":\"partial\",\"total\":13,\"online\":9,\"countryCount\":6,\"ariaLabel\":\"亚洲：在线 9 / 共 13 台\",\"text\":\"亚洲9/13\",\"background\":\"oklab(0.82 0.0277837 0.157569 / 0.08)\",\"color\":\"oklch(0.82 0.16 80)\"}}"
+    },
+    {
+      "name": "1280/overflow: 单行 chips 右缘铺到 grid 右缘",
+      "ok": true,
+      "detail": "{\"grid\":{\"left\":100,\"top\":323.7,\"right\":924,\"bottom\":347.7,\"width\":824,\"height\":24},\"last\":{\"left\":791.66,\"top\":323.7,\"right\":923.98,\"bottom\":347.7,\"width\":132.33,\"height\":24,\"continent\":\"OC\",\"status\":\"online\",\"total\":1,\"online\":1,\"countryCount\":1,\"ariaLabel\":\"大洋洲：在线 1 / 共 1 台\",\"text\":\"大洋洲1/1\",\"background\":\"oklab(0.73 -0.141272 0.0751154 / 0.08)\",\"color\":\"oklch(0.73 0.16 152)\"}}"
     },
     {
       "name": "1280/overflow: 无 console 错误",
@@ -1435,7 +1624,7 @@
     {
       "name": "1024/overflow: 无 country_code 的节点归到「其他」大洲",
       "ok": true,
-      "detail": "{\"left\":324.45,\"top\":338.63,\"right\":387.36,\"bottom\":362.63,\"width\":62.91,\"height\":24,\"continent\":\"OTHER\",\"status\":\"partial\",\"total\":2,\"online\":1,\"countryCount\":1,\"ariaLabel\":\"其他：在线 1 / 共 2 台\",\"text\":\"其他1/2\",\"background\":\"oklab(0.82 0.0277837 0.157569 / 0.08)\",\"color\":\"oklch(0.82 0.16 80)\"}"
+      "detail": "{\"left\":433.19,\"top\":314.63,\"right\":538.25,\"bottom\":338.63,\"width\":105.06,\"height\":24,\"continent\":\"OTHER\",\"status\":\"partial\",\"total\":2,\"online\":1,\"countryCount\":1,\"ariaLabel\":\"其他：在线 1 / 共 2 台\",\"text\":\"其他1/2\",\"background\":\"oklab(0.82 0.0277837 0.157569 / 0.08)\",\"color\":\"oklch(0.82 0.16 80)\"}"
     },
     {
       "name": "1024/overflow: 三档底色互不相同（状态色 8%）",
@@ -1450,7 +1639,17 @@
     {
       "name": "1024/overflow: chips 行不超出卡片右缘",
       "ok": true,
-      "detail": "{\"chipRow\":{\"left\":44,\"top\":338.63,\"right\":649.33,\"bottom\":362.63,\"width\":605.33,\"height\":24},\"card\":{\"left\":24,\"top\":81,\"right\":669.33,\"bottom\":395.66,\"width\":645.33,\"height\":314.66}}"
+      "detail": "{\"chipRow\":{\"left\":44,\"top\":314.63,\"right\":649.33,\"bottom\":368.63,\"width\":605.33,\"height\":54},\"card\":{\"left\":24,\"top\":81,\"right\":669.33,\"bottom\":395.66,\"width\":645.33,\"height\":314.66}}"
+    },
+    {
+      "name": "1024/overflow: chips 等宽（宽度差 0.02px ≤ 2px）",
+      "ok": true,
+      "detail": "{\"widths\":[105.06,105.06,105.06,105.06,105.08,105.06],\"min\":105.06}"
+    },
+    {
+      "name": "1024/overflow: chips grid 左缘对齐、铺满可用宽度",
+      "ok": true,
+      "detail": "{\"grid\":{\"left\":100,\"top\":314.63,\"right\":649.33,\"bottom\":368.63,\"width\":549.33,\"height\":54},\"first\":{\"left\":100,\"top\":314.63,\"right\":205.06,\"bottom\":338.63,\"width\":105.06,\"height\":24,\"continent\":\"AS\",\"status\":\"partial\",\"total\":13,\"online\":9,\"countryCount\":6,\"ariaLabel\":\"亚洲：在线 9 / 共 13 台\",\"text\":\"亚洲9/13\",\"background\":\"oklab(0.82 0.0277837 0.157569 / 0.08)\",\"color\":\"oklch(0.82 0.16 80)\"}}"
     },
     {
       "name": "1024/overflow: 无 console 错误",
@@ -1495,7 +1694,7 @@
     {
       "name": "768/overflow: 无 country_code 的节点归到「其他」大洲",
       "ok": true,
-      "detail": "{\"left\":324.45,\"top\":302.5,\"right\":387.36,\"bottom\":326.5,\"width\":62.91,\"height\":24,\"continent\":\"OTHER\",\"status\":\"partial\",\"total\":2,\"online\":1,\"countryCount\":1,\"ariaLabel\":\"其他：在线 1 / 共 2 台\",\"text\":\"其他1/2\",\"background\":\"oklab(0.82 0.0277837 0.157569 / 0.08)\",\"color\":\"oklch(0.82 0.16 80)\"}"
+      "detail": "{\"left\":415,\"top\":302.5,\"right\":514,\"bottom\":326.5,\"width\":99,\"height\":24,\"continent\":\"OTHER\",\"status\":\"partial\",\"total\":2,\"online\":1,\"countryCount\":1,\"ariaLabel\":\"其他：在线 1 / 共 2 台\",\"text\":\"其他1/2\",\"background\":\"oklab(0.82 0.0277837 0.157569 / 0.08)\",\"color\":\"oklch(0.82 0.16 80)\"}"
     },
     {
       "name": "768/overflow: 三档底色互不相同（状态色 8%）",
@@ -1513,7 +1712,242 @@
       "detail": "{\"chipRow\":{\"left\":44,\"top\":290.5,\"right\":724,\"bottom\":326.5,\"width\":680,\"height\":36},\"card\":{\"left\":24,\"top\":81,\"right\":744,\"bottom\":346.5,\"width\":720,\"height\":265.5}}"
     },
     {
+      "name": "768/overflow: chips 等宽（宽度差 0.00px ≤ 2px）",
+      "ok": true,
+      "detail": "{\"widths\":[99,99,99,99,99,99],\"min\":99}"
+    },
+    {
+      "name": "768/overflow: chips grid 左缘对齐、铺满可用宽度",
+      "ok": true,
+      "detail": "{\"grid\":{\"left\":100,\"top\":302.5,\"right\":724,\"bottom\":326.5,\"width\":624,\"height\":24},\"first\":{\"left\":100,\"top\":302.5,\"right\":199,\"bottom\":326.5,\"width\":99,\"height\":24,\"continent\":\"AS\",\"status\":\"partial\",\"total\":13,\"online\":9,\"countryCount\":6,\"ariaLabel\":\"亚洲：在线 9 / 共 13 台\",\"text\":\"亚洲9/13\",\"background\":\"oklab(0.82 0.0277837 0.157569 / 0.08)\",\"color\":\"oklch(0.82 0.16 80)\"}}"
+    },
+    {
+      "name": "768/overflow: 单行 chips 右缘铺到 grid 右缘",
+      "ok": true,
+      "detail": "{\"grid\":{\"left\":100,\"top\":302.5,\"right\":724,\"bottom\":326.5,\"width\":624,\"height\":24},\"last\":{\"left\":625,\"top\":302.5,\"right\":724,\"bottom\":326.5,\"width\":99,\"height\":24,\"continent\":\"OC\",\"status\":\"online\",\"total\":1,\"online\":1,\"countryCount\":1,\"ariaLabel\":\"大洋洲：在线 1 / 共 1 台\",\"text\":\"大洋洲1/1\",\"background\":\"oklab(0.73 -0.141272 0.0751154 / 0.08)\",\"color\":\"oklch(0.73 0.16 152)\"}}"
+    },
+    {
       "name": "768/overflow: 无 console 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "1440/dark/empty: 四张迷你图都进空态",
+      "ok": true,
+      "detail": "[\"empty\",\"empty\",\"empty\",\"empty\"]"
+    },
+    {
+      "name": "1440/dark/empty: 空态提示在全卡最多出现一次",
+      "ok": true,
+      "detail": "{\"labels\":1,\"marker\":\"latency\",\"hints\":[\"true\",\"false\",\"false\",\"false\"]}"
+    },
+    {
+      "name": "1440/dark/empty: 提示是同一句「数据收集中」",
+      "ok": true,
+      "detail": "{\"left\":217.5,\"top\":266.09,\"right\":276.5,\"bottom\":277.09,\"width\":59,\"height\":11,\"text\":\"数据收集中\"}"
+    },
+    {
+      "name": "1440/dark/empty: 提示只占图表右下角",
+      "ok": true,
+      "detail": "{\"chart\":{\"left\":64,\"top\":253.09,\"right\":276.5,\"bottom\":277.09,\"width\":212.5,\"height\":24,\"kind\":\"latency\",\"state\":\"empty\",\"emptyHint\":\"true\",\"aria\":\"数据收集中\"},\"label\":{\"left\":217.5,\"top\":266.09,\"right\":276.5,\"bottom\":277.09,\"width\":59,\"height\":11,\"text\":\"数据收集中\"}}"
+    },
+    {
+      "name": "1440/dark/empty: 四张图都保留底部虚线基线",
+      "ok": true,
+      "detail": "4"
+    },
+    {
+      "name": "1440/dark/empty: 空图 aria-label 不变",
+      "ok": true,
+      "detail": "[\"数据收集中\",\"数据收集中\",\"数据收集中\",\"数据收集中\"]"
+    },
+    {
+      "name": "1440/dark/empty: 无 console 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "1440/dark/three-regions: 正好三个大洲、没有 +N",
+      "ok": true,
+      "detail": "{\"rendered\":3,\"expected\":[\"AS\",\"EU\",\"NA\"],\"overflow\":null}"
+    },
+    {
+      "name": "1440/dark/three-regions: 三枚等宽（宽度差 ≤2px）",
+      "ok": true,
+      "detail": "[300.66,300.67,300.66]"
+    },
+    {
+      "name": "1440/dark/three-regions: 三枚平分整行并铺满 grid",
+      "ok": true,
+      "detail": "{\"grid\":{\"left\":120,\"top\":347.7,\"right\":1034,\"bottom\":371.7,\"width\":914,\"height\":24},\"widths\":[300.66,300.67,300.66],\"expected\":300.6666666666667,\"chips\":[{\"left\":120,\"top\":347.7,\"right\":420.66,\"bottom\":371.7,\"width\":300.66,\"height\":24,\"continent\":\"AS\",\"status\":\"online\",\"total\":4,\"online\":4,\"countryCount\":1,\"ariaLabel\":\"亚洲：在线 4 / 共 4 台\",\"text\":\"亚洲4/4\",\"background\":\"oklab(0.73 -0.141272 0.0751154 / 0.08)\",\"color\":\"oklch(0.73 0.16 152)\"},{\"left\":426.66,\"top\":347.7,\"right\":727.33,\"bottom\":371.7,\"width\":300.67,\"height\":24,\"continent\":\"EU\",\"status\":\"online\",\"total\":2,\"online\":2,\"countryCount\":1,\"ariaLabel\":\"欧洲：在线 2 / 共 2 台\",\"text\":\"欧洲2/2\",\"background\":\"oklab(0.73 -0.141272 0.0751154 / 0.08)\",\"color\":\"oklch(0.73 0.16 152)\"},{\"left\":733.33,\"top\":347.7,\"right\":1033.98,\"bottom\":371.7,\"width\":300.66,\"height\":24,\"continent\":\"NA\",\"status\":\"partial\",\"total\":2,\"online\":1,\"countryCount\":1,\"ariaLabel\":\"北美洲：在线 1 / 共 2 台\",\"text\":\"北美洲1/2\",\"background\":\"oklab(0.82 0.0277837 0.157569 / 0.08)\",\"color\":\"oklch(0.82 0.16 80)\"}]}"
+    },
+    {
+      "name": "1440/dark/three-regions: 无 console 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "1440/light/empty: 四张迷你图都进空态",
+      "ok": true,
+      "detail": "[\"empty\",\"empty\",\"empty\",\"empty\"]"
+    },
+    {
+      "name": "1440/light/empty: 空态提示在全卡最多出现一次",
+      "ok": true,
+      "detail": "{\"labels\":1,\"marker\":\"latency\",\"hints\":[\"true\",\"false\",\"false\",\"false\"]}"
+    },
+    {
+      "name": "1440/light/empty: 提示是同一句「数据收集中」",
+      "ok": true,
+      "detail": "{\"left\":217.5,\"top\":266.09,\"right\":276.5,\"bottom\":277.09,\"width\":59,\"height\":11,\"text\":\"数据收集中\"}"
+    },
+    {
+      "name": "1440/light/empty: 提示只占图表右下角",
+      "ok": true,
+      "detail": "{\"chart\":{\"left\":64,\"top\":253.09,\"right\":276.5,\"bottom\":277.09,\"width\":212.5,\"height\":24,\"kind\":\"latency\",\"state\":\"empty\",\"emptyHint\":\"true\",\"aria\":\"数据收集中\"},\"label\":{\"left\":217.5,\"top\":266.09,\"right\":276.5,\"bottom\":277.09,\"width\":59,\"height\":11,\"text\":\"数据收集中\"}}"
+    },
+    {
+      "name": "1440/light/empty: 四张图都保留底部虚线基线",
+      "ok": true,
+      "detail": "4"
+    },
+    {
+      "name": "1440/light/empty: 空图 aria-label 不变",
+      "ok": true,
+      "detail": "[\"数据收集中\",\"数据收集中\",\"数据收集中\",\"数据收集中\"]"
+    },
+    {
+      "name": "1440/light/empty: 无 console 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "1440/light/three-regions: 正好三个大洲、没有 +N",
+      "ok": true,
+      "detail": "{\"rendered\":3,\"expected\":[\"AS\",\"EU\",\"NA\"],\"overflow\":null}"
+    },
+    {
+      "name": "1440/light/three-regions: 三枚等宽（宽度差 ≤2px）",
+      "ok": true,
+      "detail": "[300.66,300.67,300.66]"
+    },
+    {
+      "name": "1440/light/three-regions: 三枚平分整行并铺满 grid",
+      "ok": true,
+      "detail": "{\"grid\":{\"left\":120,\"top\":347.7,\"right\":1034,\"bottom\":371.7,\"width\":914,\"height\":24},\"widths\":[300.66,300.67,300.66],\"expected\":300.6666666666667,\"chips\":[{\"left\":120,\"top\":347.7,\"right\":420.66,\"bottom\":371.7,\"width\":300.66,\"height\":24,\"continent\":\"AS\",\"status\":\"online\",\"total\":4,\"online\":4,\"countryCount\":1,\"ariaLabel\":\"亚洲：在线 4 / 共 4 台\",\"text\":\"亚洲4/4\",\"background\":\"oklab(0.52 -0.123613 0.065726 / 0.08)\",\"color\":\"oklch(0.52 0.14 152)\"},{\"left\":426.66,\"top\":347.7,\"right\":727.33,\"bottom\":371.7,\"width\":300.67,\"height\":24,\"continent\":\"EU\",\"status\":\"online\",\"total\":2,\"online\":2,\"countryCount\":1,\"ariaLabel\":\"欧洲：在线 2 / 共 2 台\",\"text\":\"欧洲2/2\",\"background\":\"oklab(0.52 -0.123613 0.065726 / 0.08)\",\"color\":\"oklch(0.52 0.14 152)\"},{\"left\":733.33,\"top\":347.7,\"right\":1033.98,\"bottom\":371.7,\"width\":300.66,\"height\":24,\"continent\":\"NA\",\"status\":\"partial\",\"total\":2,\"online\":1,\"countryCount\":1,\"ariaLabel\":\"北美洲：在线 1 / 共 2 台\",\"text\":\"北美洲1/2\",\"background\":\"oklab(0.53 0.0957846 0.110188 / 0.08)\",\"color\":\"oklch(0.53 0.146 49)\"}]}"
+    },
+    {
+      "name": "1440/light/three-regions: 无 console 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "390/dark/empty: 四张迷你图都进空态",
+      "ok": true,
+      "detail": "[\"empty\",\"empty\",\"empty\",\"empty\"]"
+    },
+    {
+      "name": "390/dark/empty: 空态提示在全卡最多出现一次",
+      "ok": true,
+      "detail": "{\"labels\":1,\"marker\":\"latency\",\"hints\":[\"true\",\"false\",\"false\",\"false\"]}"
+    },
+    {
+      "name": "390/dark/empty: 提示是同一句「数据收集中」",
+      "ok": true,
+      "detail": "{\"left\":299,\"top\":167.75,\"right\":358,\"bottom\":178.75,\"width\":59,\"height\":11,\"text\":\"数据收集中\"}"
+    },
+    {
+      "name": "390/dark/empty: 提示只占图表右下角",
+      "ok": true,
+      "detail": "{\"chart\":{\"left\":221.09,\"top\":158.75,\"right\":358,\"bottom\":178.75,\"width\":136.91,\"height\":20,\"kind\":\"latency\",\"state\":\"empty\",\"emptyHint\":\"true\",\"aria\":\"数据收集中\"},\"label\":{\"left\":299,\"top\":167.75,\"right\":358,\"bottom\":178.75,\"width\":59,\"height\":11,\"text\":\"数据收集中\"}}"
+    },
+    {
+      "name": "390/dark/empty: 四张图都保留底部虚线基线",
+      "ok": true,
+      "detail": "4"
+    },
+    {
+      "name": "390/dark/empty: 空图 aria-label 不变",
+      "ok": true,
+      "detail": "[\"数据收集中\",\"数据收集中\",\"数据收集中\",\"数据收集中\"]"
+    },
+    {
+      "name": "390/dark/empty: 无 console 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "390/dark/three-regions: 正好三个大洲、没有 +N",
+      "ok": true,
+      "detail": "{\"rendered\":3,\"expected\":[\"AS\",\"EU\",\"NA\"],\"overflow\":null}"
+    },
+    {
+      "name": "390/dark/three-regions: 三枚等宽（宽度差 ≤2px）",
+      "ok": true,
+      "detail": "[132,132,132]"
+    },
+    {
+      "name": "390/dark/three-regions: 390 下两列换行（2 + 1）",
+      "ok": true,
+      "detail": "{\"grid\":{\"left\":88,\"top\":493.75,\"right\":358,\"bottom\":547.75,\"width\":270,\"height\":54},\"gap\":6,\"chips\":[{\"left\":88,\"top\":493.75,\"right\":220,\"bottom\":517.75,\"width\":132,\"height\":24,\"continent\":\"AS\",\"status\":\"online\",\"total\":4,\"online\":4,\"countryCount\":1,\"ariaLabel\":\"亚洲：在线 4 / 共 4 台\",\"text\":\"亚洲4/4\",\"background\":\"oklab(0.73 -0.141272 0.0751154 / 0.08)\",\"color\":\"oklch(0.73 0.16 152)\"},{\"left\":226,\"top\":493.75,\"right\":358,\"bottom\":517.75,\"width\":132,\"height\":24,\"continent\":\"EU\",\"status\":\"online\",\"total\":2,\"online\":2,\"countryCount\":1,\"ariaLabel\":\"欧洲：在线 2 / 共 2 台\",\"text\":\"欧洲2/2\",\"background\":\"oklab(0.73 -0.141272 0.0751154 / 0.08)\",\"color\":\"oklch(0.73 0.16 152)\"},{\"left\":88,\"top\":523.75,\"right\":220,\"bottom\":547.75,\"width\":132,\"height\":24,\"continent\":\"NA\",\"status\":\"partial\",\"total\":2,\"online\":1,\"countryCount\":1,\"ariaLabel\":\"北美洲：在线 1 / 共 2 台\",\"text\":\"北美洲1/2\",\"background\":\"oklab(0.82 0.0277837 0.157569 / 0.08)\",\"color\":\"oklch(0.82 0.16 80)\"}]}"
+    },
+    {
+      "name": "390/dark/three-regions: 无 console 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "390/light/empty: 四张迷你图都进空态",
+      "ok": true,
+      "detail": "[\"empty\",\"empty\",\"empty\",\"empty\"]"
+    },
+    {
+      "name": "390/light/empty: 空态提示在全卡最多出现一次",
+      "ok": true,
+      "detail": "{\"labels\":1,\"marker\":\"latency\",\"hints\":[\"true\",\"false\",\"false\",\"false\"]}"
+    },
+    {
+      "name": "390/light/empty: 提示是同一句「数据收集中」",
+      "ok": true,
+      "detail": "{\"left\":299,\"top\":167.75,\"right\":358,\"bottom\":178.75,\"width\":59,\"height\":11,\"text\":\"数据收集中\"}"
+    },
+    {
+      "name": "390/light/empty: 提示只占图表右下角",
+      "ok": true,
+      "detail": "{\"chart\":{\"left\":221.09,\"top\":158.75,\"right\":358,\"bottom\":178.75,\"width\":136.91,\"height\":20,\"kind\":\"latency\",\"state\":\"empty\",\"emptyHint\":\"true\",\"aria\":\"数据收集中\"},\"label\":{\"left\":299,\"top\":167.75,\"right\":358,\"bottom\":178.75,\"width\":59,\"height\":11,\"text\":\"数据收集中\"}}"
+    },
+    {
+      "name": "390/light/empty: 四张图都保留底部虚线基线",
+      "ok": true,
+      "detail": "4"
+    },
+    {
+      "name": "390/light/empty: 空图 aria-label 不变",
+      "ok": true,
+      "detail": "[\"数据收集中\",\"数据收集中\",\"数据收集中\",\"数据收集中\"]"
+    },
+    {
+      "name": "390/light/empty: 无 console 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "390/light/three-regions: 正好三个大洲、没有 +N",
+      "ok": true,
+      "detail": "{\"rendered\":3,\"expected\":[\"AS\",\"EU\",\"NA\"],\"overflow\":null}"
+    },
+    {
+      "name": "390/light/three-regions: 三枚等宽（宽度差 ≤2px）",
+      "ok": true,
+      "detail": "[132,132,132]"
+    },
+    {
+      "name": "390/light/three-regions: 390 下两列换行（2 + 1）",
+      "ok": true,
+      "detail": "{\"grid\":{\"left\":88,\"top\":493.75,\"right\":358,\"bottom\":547.75,\"width\":270,\"height\":54},\"gap\":6,\"chips\":[{\"left\":88,\"top\":493.75,\"right\":220,\"bottom\":517.75,\"width\":132,\"height\":24,\"continent\":\"AS\",\"status\":\"online\",\"total\":4,\"online\":4,\"countryCount\":1,\"ariaLabel\":\"亚洲：在线 4 / 共 4 台\",\"text\":\"亚洲4/4\",\"background\":\"oklab(0.52 -0.123613 0.065726 / 0.08)\",\"color\":\"oklch(0.52 0.14 152)\"},{\"left\":226,\"top\":493.75,\"right\":358,\"bottom\":517.75,\"width\":132,\"height\":24,\"continent\":\"EU\",\"status\":\"online\",\"total\":2,\"online\":2,\"countryCount\":1,\"ariaLabel\":\"欧洲：在线 2 / 共 2 台\",\"text\":\"欧洲2/2\",\"background\":\"oklab(0.52 -0.123613 0.065726 / 0.08)\",\"color\":\"oklch(0.52 0.14 152)\"},{\"left\":88,\"top\":523.75,\"right\":220,\"bottom\":547.75,\"width\":132,\"height\":24,\"continent\":\"NA\",\"status\":\"partial\",\"total\":2,\"online\":1,\"countryCount\":1,\"ariaLabel\":\"北美洲：在线 1 / 共 2 台\",\"text\":\"北美洲1/2\",\"background\":\"oklab(0.53 0.0957846 0.110188 / 0.08)\",\"color\":\"oklch(0.53 0.146 49)\"}]}"
+    },
+    {
+      "name": "390/light/three-regions: 无 console 错误",
       "ok": true,
       "detail": "none"
     }
@@ -1536,14 +1970,42 @@
           "online": "oklch(0.73 0.16 152)",
           "partial": "oklch(0.82 0.16 80)",
           "offline": "oklch(0.62 0.2 25)"
+        },
+        "neutralSurface": [
+          46,
+          46,
+          48
+        ],
+        "litSurface": {
+          "online": [
+            58,
+            159,
+            94
+          ],
+          "partial": [
+            202,
+            148,
+            36
+          ],
+          "offline": [
+            186,
+            56,
+            56
+          ]
         }
       },
+      "neutralAlpha": 0.35,
+      "countryAlpha": 0.8,
       "contrast": {
+        "neutral": 1.46,
         "dot": 4.18,
         "legacyDot": 3.27,
         "online": 8.86,
         "partial": 11.18,
-        "offline": 4.94
+        "offline": 4.94,
+        "litOnline": 5.94,
+        "litPartial": 7.32,
+        "litOffline": 3.5
       },
       "hero": {
         "left": 44,
@@ -1607,7 +2069,9 @@
       "globePosition": "relative",
       "globeAriaHidden": "true",
       "globeMode": "spin",
-      "globeFacing": null,
+      "globeFacing": "137",
+      "rotationSpeed": 0.08,
+      "rotationPeriod": 78.5,
       "globeNodes": "13",
       "globeSummary": "JP",
       "globeBreathe": "on",
@@ -1714,13 +2178,30 @@
         "width": 970,
         "height": 24
       },
+      "regionGrid": {
+        "left": 120,
+        "top": 347.7,
+        "right": 1034,
+        "bottom": 371.7,
+        "width": 914,
+        "height": 24
+      },
+      "regionGridStyle": {
+        "columns": "147.328px 147.328px 147.328px 147.344px 147.328px 147.328px 0px 0px 0px",
+        "columnGap": "6px",
+        "rowGap": "6px"
+      },
+      "emptyHintAttr": null,
+      "emptyLabelCount": 0,
+      "emptyLabels": [],
+      "emptyBaselineCount": 0,
       "chips": [
         {
           "left": 120,
           "top": 347.7,
-          "right": 189.64,
+          "right": 267.33,
           "bottom": 371.7,
-          "width": 69.64,
+          "width": 147.33,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -1733,11 +2214,11 @@
           "color": "oklch(0.82 0.16 80)"
         },
         {
-          "left": 195.64,
+          "left": 273.33,
           "top": 347.7,
-          "right": 258.55,
+          "right": 420.66,
           "bottom": 371.7,
-          "width": 62.91,
+          "width": 147.33,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -1750,11 +2231,11 @@
           "color": "oklch(0.73 0.16 152)"
         },
         {
-          "left": 264.55,
+          "left": 426.66,
           "top": 347.7,
-          "right": 338.45,
+          "right": 573.98,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.33,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -1767,11 +2248,11 @@
           "color": "oklch(0.82 0.16 80)"
         },
         {
-          "left": 344.45,
+          "left": 579.98,
           "top": 347.7,
-          "right": 407.36,
+          "right": 727.33,
           "bottom": 371.7,
-          "width": 62.91,
+          "width": 147.34,
           "height": 24,
           "continent": "OTHER",
           "status": "partial",
@@ -1784,11 +2265,11 @@
           "color": "oklch(0.82 0.16 80)"
         },
         {
-          "left": 413.36,
+          "left": 733.33,
           "top": 347.7,
-          "right": 487.27,
+          "right": 880.66,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.33,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -1801,11 +2282,11 @@
           "color": "oklch(0.62 0.2 25)"
         },
         {
-          "left": 493.27,
+          "left": 886.66,
           "top": 347.7,
-          "right": 567.17,
+          "right": 1033.98,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.33,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -1827,7 +2308,10 @@
           "bottom": 277.09,
           "width": 212.5,
           "height": 24,
-          "kind": "latency"
+          "kind": "latency",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
         },
         {
           "left": 316.5,
@@ -1836,7 +2320,10 @@
           "bottom": 277.09,
           "width": 212.5,
           "height": 24,
-          "kind": "uptime"
+          "kind": "uptime",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
         },
         {
           "left": 569,
@@ -1845,7 +2332,10 @@
           "bottom": 277.09,
           "width": 212.5,
           "height": 24,
-          "kind": "rate"
+          "kind": "rate",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
         },
         {
           "left": 821.5,
@@ -1854,7 +2344,10 @@
           "bottom": 277.09,
           "width": 212.5,
           "height": 24,
-          "kind": "traffic"
+          "kind": "traffic",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
         }
       ],
       "kpiColumns": [
@@ -1991,19 +2484,47 @@
       "lang": "zh-CN",
       "colors": {
         "background": "oklch(0.979 0.003 264.5)",
-        "dot": "rgb(154, 160, 173)",
+        "dot": "rgb(114, 122, 140)",
         "nodePalette": {
           "online": "oklch(0.52 0.14 152)",
           "partial": "oklch(0.53 0.146 49)",
           "offline": "oklch(0.57 0.208 25.3)"
+        },
+        "neutralSurface": [
+          201,
+          204,
+          212
+        ],
+        "litSurface": {
+          "online": [
+            49,
+            151,
+            99
+          ],
+          "partial": [
+            186,
+            110,
+            50
+          ],
+          "offline": [
+            222,
+            82,
+            88
+          ]
         }
       },
+      "neutralAlpha": 0.35,
+      "countryAlpha": 0.8,
       "contrast": {
-        "dot": 2.47,
+        "neutral": 1.51,
+        "dot": 4.05,
         "legacyDot": 2.41,
         "online": 4.82,
         "partial": 5.26,
-        "offline": 4.67
+        "offline": 4.67,
+        "litOnline": 3.44,
+        "litPartial": 3.68,
+        "litOffline": 3.62
       },
       "hero": {
         "left": 44,
@@ -2067,7 +2588,9 @@
       "globePosition": "relative",
       "globeAriaHidden": "true",
       "globeMode": "spin",
-      "globeFacing": null,
+      "globeFacing": "137",
+      "rotationSpeed": 0.08,
+      "rotationPeriod": 78.5,
       "globeNodes": "13",
       "globeSummary": "JP",
       "globeBreathe": "on",
@@ -2174,13 +2697,30 @@
         "width": 970,
         "height": 24
       },
+      "regionGrid": {
+        "left": 120,
+        "top": 347.7,
+        "right": 1034,
+        "bottom": 371.7,
+        "width": 914,
+        "height": 24
+      },
+      "regionGridStyle": {
+        "columns": "147.328px 147.328px 147.328px 147.344px 147.328px 147.328px 0px 0px 0px",
+        "columnGap": "6px",
+        "rowGap": "6px"
+      },
+      "emptyHintAttr": null,
+      "emptyLabelCount": 0,
+      "emptyLabels": [],
+      "emptyBaselineCount": 0,
       "chips": [
         {
           "left": 120,
           "top": 347.7,
-          "right": 189.64,
+          "right": 267.33,
           "bottom": 371.7,
-          "width": 69.64,
+          "width": 147.33,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -2193,11 +2733,11 @@
           "color": "oklch(0.53 0.146 49)"
         },
         {
-          "left": 195.64,
+          "left": 273.33,
           "top": 347.7,
-          "right": 258.55,
+          "right": 420.66,
           "bottom": 371.7,
-          "width": 62.91,
+          "width": 147.33,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -2210,11 +2750,11 @@
           "color": "oklch(0.52 0.14 152)"
         },
         {
-          "left": 264.55,
+          "left": 426.66,
           "top": 347.7,
-          "right": 338.45,
+          "right": 573.98,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.33,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -2227,11 +2767,11 @@
           "color": "oklch(0.53 0.146 49)"
         },
         {
-          "left": 344.45,
+          "left": 579.98,
           "top": 347.7,
-          "right": 407.36,
+          "right": 727.33,
           "bottom": 371.7,
-          "width": 62.91,
+          "width": 147.34,
           "height": 24,
           "continent": "OTHER",
           "status": "partial",
@@ -2244,11 +2784,11 @@
           "color": "oklch(0.53 0.146 49)"
         },
         {
-          "left": 413.36,
+          "left": 733.33,
           "top": 347.7,
-          "right": 487.27,
+          "right": 880.66,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.33,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -2261,11 +2801,11 @@
           "color": "oklch(0.57 0.208 25.3)"
         },
         {
-          "left": 493.27,
+          "left": 886.66,
           "top": 347.7,
-          "right": 567.17,
+          "right": 1033.98,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.33,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -2287,7 +2827,10 @@
           "bottom": 277.09,
           "width": 212.5,
           "height": 24,
-          "kind": "latency"
+          "kind": "latency",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
         },
         {
           "left": 316.5,
@@ -2296,7 +2839,10 @@
           "bottom": 277.09,
           "width": 212.5,
           "height": 24,
-          "kind": "uptime"
+          "kind": "uptime",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
         },
         {
           "left": 569,
@@ -2305,7 +2851,10 @@
           "bottom": 277.09,
           "width": 212.5,
           "height": 24,
-          "kind": "rate"
+          "kind": "rate",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
         },
         {
           "left": 821.5,
@@ -2314,7 +2863,10 @@
           "bottom": 277.09,
           "width": 212.5,
           "height": 24,
-          "kind": "traffic"
+          "kind": "traffic",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
         }
       ],
       "kpiColumns": [
@@ -2446,7 +2998,7 @@
       },
       "scrollWidth": 390,
       "bodyScrollWidth": 390,
-      "scrollHeight": 9888,
+      "scrollHeight": 9918,
       "theme": "dark",
       "lang": "zh-CN",
       "colors": {
@@ -2456,22 +3008,50 @@
           "online": "oklch(0.73 0.16 152)",
           "partial": "oklch(0.82 0.16 80)",
           "offline": "oklch(0.62 0.2 25)"
+        },
+        "neutralSurface": [
+          46,
+          46,
+          48
+        ],
+        "litSurface": {
+          "online": [
+            58,
+            159,
+            94
+          ],
+          "partial": [
+            202,
+            148,
+            36
+          ],
+          "offline": [
+            186,
+            56,
+            56
+          ]
         }
       },
+      "neutralAlpha": 0.35,
+      "countryAlpha": 0.8,
       "contrast": {
+        "neutral": 1.46,
         "dot": 4.18,
         "legacyDot": 3.27,
         "online": 8.86,
         "partial": 11.18,
-        "offline": 4.94
+        "offline": 4.94,
+        "litOnline": 5.94,
+        "litPartial": 7.32,
+        "litOffline": 3.5
       },
       "hero": {
         "left": 16,
         "top": 81,
         "right": 374,
-        "bottom": 907.75,
+        "bottom": 937.75,
         "width": 358,
-        "height": 826.75
+        "height": 856.75
       },
       "heroGrid": {
         "gridTemplateColumns": "358px",
@@ -2483,9 +3063,9 @@
         "left": 16,
         "top": 81,
         "right": 374,
-        "bottom": 551.75,
+        "bottom": 581.75,
         "width": 358,
-        "height": 470.75
+        "height": 500.75
       },
       "cardPaddingX": 32,
       "cardSurface": {
@@ -2500,9 +3080,9 @@
       },
       "stage": {
         "left": 25,
-        "top": 567.75,
+        "top": 597.75,
         "right": 365,
-        "bottom": 907.75,
+        "bottom": 937.75,
         "width": 340,
         "height": 340
       },
@@ -2518,16 +3098,18 @@
       },
       "globe": {
         "left": 25,
-        "top": 567.75,
+        "top": 597.75,
         "right": 365,
-        "bottom": 907.75,
+        "bottom": 937.75,
         "width": 340,
         "height": 340
       },
       "globePosition": "relative",
       "globeAriaHidden": "true",
       "globeMode": "spin",
-      "globeFacing": null,
+      "globeFacing": "137",
+      "rotationSpeed": 0.08,
+      "rotationPeriod": 78.5,
       "globeNodes": "13",
       "globeSummary": "JP",
       "globeBreathe": "on",
@@ -2542,9 +3124,9 @@
       "landSamples": 6847,
       "disc": {
         "left": 25,
-        "top": 567.75,
+        "top": 597.75,
         "right": 365,
-        "bottom": 907.75,
+        "bottom": 937.75,
         "width": 340,
         "height": 340
       },
@@ -2568,9 +3150,9 @@
         "ariaLabel": "节点颜色说明",
         "rect": {
           "left": 325,
-          "top": 567.75,
+          "top": 597.75,
           "right": 365,
-          "bottom": 607.75,
+          "bottom": 637.75,
           "width": 40,
           "height": 40
         },
@@ -2584,9 +3166,9 @@
       },
       "serverGrid": {
         "left": 16,
-        "top": 1051.75,
+        "top": 1081.75,
         "right": 374,
-        "bottom": 9872.34,
+        "bottom": 9902.34,
         "width": 358,
         "height": 8820.59
       },
@@ -2595,33 +3177,33 @@
       "serverCards": [
         {
           "left": 16,
-          "top": 1051.75,
+          "top": 1081.75,
           "right": 374,
-          "bottom": 1404.14,
+          "bottom": 1434.14,
           "width": 358,
           "height": 352.39
         },
         {
           "left": 16,
-          "top": 1420.14,
+          "top": 1450.14,
           "right": 374,
-          "bottom": 1772.53,
+          "bottom": 1802.53,
           "width": 358,
           "height": 352.39
         },
         {
           "left": 16,
-          "top": 1788.53,
+          "top": 1818.53,
           "right": 374,
-          "bottom": 2140.92,
+          "bottom": 2170.92,
           "width": 358,
           "height": 352.39
         },
         {
           "left": 16,
-          "top": 2156.92,
+          "top": 2186.92,
           "right": 374,
-          "bottom": 2509.31,
+          "bottom": 2539.31,
           "width": 358,
           "height": 352.39
         }
@@ -2630,17 +3212,34 @@
         "left": 32,
         "top": 469.75,
         "right": 358,
-        "bottom": 535.75,
+        "bottom": 565.75,
         "width": 326,
-        "height": 66
+        "height": 96
       },
+      "regionGrid": {
+        "left": 88,
+        "top": 481.75,
+        "right": 358,
+        "bottom": 565.75,
+        "width": 270,
+        "height": 84
+      },
+      "regionGridStyle": {
+        "columns": "132px 132px",
+        "columnGap": "6px",
+        "rowGap": "6px"
+      },
+      "emptyHintAttr": null,
+      "emptyLabelCount": 0,
+      "emptyLabels": [],
+      "emptyBaselineCount": 0,
       "chips": [
         {
           "left": 88,
           "top": 481.75,
-          "right": 157.64,
+          "right": 220,
           "bottom": 505.75,
-          "width": 69.64,
+          "width": 132,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -2653,11 +3252,11 @@
           "color": "oklch(0.82 0.16 80)"
         },
         {
-          "left": 163.64,
+          "left": 226,
           "top": 481.75,
-          "right": 226.55,
+          "right": 358,
           "bottom": 505.75,
-          "width": 62.91,
+          "width": 132,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -2670,11 +3269,11 @@
           "color": "oklch(0.73 0.16 152)"
         },
         {
-          "left": 232.55,
-          "top": 481.75,
-          "right": 306.45,
-          "bottom": 505.75,
-          "width": 73.91,
+          "left": 88,
+          "top": 511.75,
+          "right": 220,
+          "bottom": 535.75,
+          "width": 132,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -2687,11 +3286,11 @@
           "color": "oklch(0.82 0.16 80)"
         },
         {
-          "left": 88,
+          "left": 226,
           "top": 511.75,
-          "right": 150.91,
+          "right": 358,
           "bottom": 535.75,
-          "width": 62.91,
+          "width": 132,
           "height": 24,
           "continent": "OTHER",
           "status": "partial",
@@ -2704,11 +3303,11 @@
           "color": "oklch(0.82 0.16 80)"
         },
         {
-          "left": 156.91,
-          "top": 511.75,
-          "right": 230.81,
-          "bottom": 535.75,
-          "width": 73.91,
+          "left": 88,
+          "top": 541.75,
+          "right": 220,
+          "bottom": 565.75,
+          "width": 132,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -2721,11 +3320,11 @@
           "color": "oklch(0.62 0.2 25)"
         },
         {
-          "left": 236.81,
-          "top": 511.75,
-          "right": 310.72,
-          "bottom": 535.75,
-          "width": 73.91,
+          "left": 226,
+          "top": 541.75,
+          "right": 358,
+          "bottom": 565.75,
+          "width": 132,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -2747,7 +3346,10 @@
           "bottom": 178.75,
           "width": 136.91,
           "height": 20,
-          "kind": "latency"
+          "kind": "latency",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
         },
         {
           "left": 221.09,
@@ -2756,7 +3358,10 @@
           "bottom": 257.75,
           "width": 136.91,
           "height": 20,
-          "kind": "uptime"
+          "kind": "uptime",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
         },
         {
           "left": 221.09,
@@ -2765,7 +3370,10 @@
           "bottom": 336.75,
           "width": 136.91,
           "height": 20,
-          "kind": "rate"
+          "kind": "rate",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
         },
         {
           "left": 221.09,
@@ -2774,7 +3382,10 @@
           "bottom": 416.25,
           "width": 136.91,
           "height": 20,
-          "kind": "traffic"
+          "kind": "traffic",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
         }
       ],
       "kpiColumns": [
@@ -2824,32 +3435,60 @@
       },
       "scrollWidth": 390,
       "bodyScrollWidth": 390,
-      "scrollHeight": 9888,
+      "scrollHeight": 9918,
       "theme": "light",
       "lang": "zh-CN",
       "colors": {
         "background": "oklch(0.979 0.003 264.5)",
-        "dot": "rgb(154, 160, 173)",
+        "dot": "rgb(114, 122, 140)",
         "nodePalette": {
           "online": "oklch(0.52 0.14 152)",
           "partial": "oklch(0.53 0.146 49)",
           "offline": "oklch(0.57 0.208 25.3)"
+        },
+        "neutralSurface": [
+          201,
+          204,
+          212
+        ],
+        "litSurface": {
+          "online": [
+            49,
+            151,
+            99
+          ],
+          "partial": [
+            186,
+            110,
+            50
+          ],
+          "offline": [
+            222,
+            82,
+            88
+          ]
         }
       },
+      "neutralAlpha": 0.35,
+      "countryAlpha": 0.8,
       "contrast": {
-        "dot": 2.47,
+        "neutral": 1.51,
+        "dot": 4.05,
         "legacyDot": 2.41,
         "online": 4.82,
         "partial": 5.26,
-        "offline": 4.67
+        "offline": 4.67,
+        "litOnline": 3.44,
+        "litPartial": 3.68,
+        "litOffline": 3.62
       },
       "hero": {
         "left": 16,
         "top": 81,
         "right": 374,
-        "bottom": 907.75,
+        "bottom": 937.75,
         "width": 358,
-        "height": 826.75
+        "height": 856.75
       },
       "heroGrid": {
         "gridTemplateColumns": "358px",
@@ -2861,9 +3500,9 @@
         "left": 16,
         "top": 81,
         "right": 374,
-        "bottom": 551.75,
+        "bottom": 581.75,
         "width": 358,
-        "height": 470.75
+        "height": 500.75
       },
       "cardPaddingX": 32,
       "cardSurface": {
@@ -2878,9 +3517,9 @@
       },
       "stage": {
         "left": 25,
-        "top": 567.75,
+        "top": 597.75,
         "right": 365,
-        "bottom": 907.75,
+        "bottom": 937.75,
         "width": 340,
         "height": 340
       },
@@ -2896,16 +3535,18 @@
       },
       "globe": {
         "left": 25,
-        "top": 567.75,
+        "top": 597.75,
         "right": 365,
-        "bottom": 907.75,
+        "bottom": 937.75,
         "width": 340,
         "height": 340
       },
       "globePosition": "relative",
       "globeAriaHidden": "true",
       "globeMode": "spin",
-      "globeFacing": null,
+      "globeFacing": "137",
+      "rotationSpeed": 0.08,
+      "rotationPeriod": 78.5,
       "globeNodes": "13",
       "globeSummary": "JP",
       "globeBreathe": "on",
@@ -2920,9 +3561,9 @@
       "landSamples": 6847,
       "disc": {
         "left": 25,
-        "top": 567.75,
+        "top": 597.75,
         "right": 365,
-        "bottom": 907.75,
+        "bottom": 937.75,
         "width": 340,
         "height": 340
       },
@@ -2946,9 +3587,9 @@
         "ariaLabel": "节点颜色说明",
         "rect": {
           "left": 325,
-          "top": 567.75,
+          "top": 597.75,
           "right": 365,
-          "bottom": 607.75,
+          "bottom": 637.75,
           "width": 40,
           "height": 40
         },
@@ -2962,9 +3603,9 @@
       },
       "serverGrid": {
         "left": 16,
-        "top": 1051.75,
+        "top": 1081.75,
         "right": 374,
-        "bottom": 9872.34,
+        "bottom": 9902.34,
         "width": 358,
         "height": 8820.59
       },
@@ -2973,33 +3614,33 @@
       "serverCards": [
         {
           "left": 16,
-          "top": 1051.75,
+          "top": 1081.75,
           "right": 374,
-          "bottom": 1404.14,
+          "bottom": 1434.14,
           "width": 358,
           "height": 352.39
         },
         {
           "left": 16,
-          "top": 1420.14,
+          "top": 1450.14,
           "right": 374,
-          "bottom": 1772.53,
+          "bottom": 1802.53,
           "width": 358,
           "height": 352.39
         },
         {
           "left": 16,
-          "top": 1788.53,
+          "top": 1818.53,
           "right": 374,
-          "bottom": 2140.92,
+          "bottom": 2170.92,
           "width": 358,
           "height": 352.39
         },
         {
           "left": 16,
-          "top": 2156.92,
+          "top": 2186.92,
           "right": 374,
-          "bottom": 2509.31,
+          "bottom": 2539.31,
           "width": 358,
           "height": 352.39
         }
@@ -3008,17 +3649,34 @@
         "left": 32,
         "top": 469.75,
         "right": 358,
-        "bottom": 535.75,
+        "bottom": 565.75,
         "width": 326,
-        "height": 66
+        "height": 96
       },
+      "regionGrid": {
+        "left": 88,
+        "top": 481.75,
+        "right": 358,
+        "bottom": 565.75,
+        "width": 270,
+        "height": 84
+      },
+      "regionGridStyle": {
+        "columns": "132px 132px",
+        "columnGap": "6px",
+        "rowGap": "6px"
+      },
+      "emptyHintAttr": null,
+      "emptyLabelCount": 0,
+      "emptyLabels": [],
+      "emptyBaselineCount": 0,
       "chips": [
         {
           "left": 88,
           "top": 481.75,
-          "right": 157.64,
+          "right": 220,
           "bottom": 505.75,
-          "width": 69.64,
+          "width": 132,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -3031,11 +3689,11 @@
           "color": "oklch(0.53 0.146 49)"
         },
         {
-          "left": 163.64,
+          "left": 226,
           "top": 481.75,
-          "right": 226.55,
+          "right": 358,
           "bottom": 505.75,
-          "width": 62.91,
+          "width": 132,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -3048,11 +3706,11 @@
           "color": "oklch(0.52 0.14 152)"
         },
         {
-          "left": 232.55,
-          "top": 481.75,
-          "right": 306.45,
-          "bottom": 505.75,
-          "width": 73.91,
+          "left": 88,
+          "top": 511.75,
+          "right": 220,
+          "bottom": 535.75,
+          "width": 132,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -3065,11 +3723,11 @@
           "color": "oklch(0.53 0.146 49)"
         },
         {
-          "left": 88,
+          "left": 226,
           "top": 511.75,
-          "right": 150.91,
+          "right": 358,
           "bottom": 535.75,
-          "width": 62.91,
+          "width": 132,
           "height": 24,
           "continent": "OTHER",
           "status": "partial",
@@ -3082,11 +3740,11 @@
           "color": "oklch(0.53 0.146 49)"
         },
         {
-          "left": 156.91,
-          "top": 511.75,
-          "right": 230.81,
-          "bottom": 535.75,
-          "width": 73.91,
+          "left": 88,
+          "top": 541.75,
+          "right": 220,
+          "bottom": 565.75,
+          "width": 132,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -3099,11 +3757,11 @@
           "color": "oklch(0.57 0.208 25.3)"
         },
         {
-          "left": 236.81,
-          "top": 511.75,
-          "right": 310.72,
-          "bottom": 535.75,
-          "width": 73.91,
+          "left": 226,
+          "top": 541.75,
+          "right": 358,
+          "bottom": 565.75,
+          "width": 132,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -3125,7 +3783,10 @@
           "bottom": 178.75,
           "width": 136.91,
           "height": 20,
-          "kind": "latency"
+          "kind": "latency",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
         },
         {
           "left": 221.09,
@@ -3134,7 +3795,10 @@
           "bottom": 257.75,
           "width": 136.91,
           "height": 20,
-          "kind": "uptime"
+          "kind": "uptime",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
         },
         {
           "left": 221.09,
@@ -3143,7 +3807,10 @@
           "bottom": 336.75,
           "width": 136.91,
           "height": 20,
-          "kind": "rate"
+          "kind": "rate",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
         },
         {
           "left": 221.09,
@@ -3152,7 +3819,10 @@
           "bottom": 416.25,
           "width": 136.91,
           "height": 20,
-          "kind": "traffic"
+          "kind": "traffic",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
         }
       ],
       "kpiColumns": [
@@ -3212,14 +3882,42 @@
           "online": "oklch(0.73 0.16 152)",
           "partial": "oklch(0.82 0.16 80)",
           "offline": "oklch(0.62 0.2 25)"
+        },
+        "neutralSurface": [
+          46,
+          46,
+          48
+        ],
+        "litSurface": {
+          "online": [
+            58,
+            159,
+            94
+          ],
+          "partial": [
+            202,
+            148,
+            36
+          ],
+          "offline": [
+            186,
+            56,
+            56
+          ]
         }
       },
+      "neutralAlpha": 0.35,
+      "countryAlpha": 0.8,
       "contrast": {
+        "neutral": 1.46,
         "dot": 4.18,
         "legacyDot": 3.27,
         "online": 8.86,
         "partial": 11.18,
-        "offline": 4.94
+        "offline": 4.94,
+        "litOnline": 5.94,
+        "litPartial": 7.32,
+        "litOffline": 3.5
       },
       "hero": {
         "left": 44,
@@ -3284,6 +3982,8 @@
       "globeAriaHidden": "true",
       "globeMode": "static",
       "globeFacing": "137",
+      "rotationSpeed": 0.08,
+      "rotationPeriod": 78.5,
       "globeNodes": "13",
       "globeSummary": "JP",
       "globeBreathe": "off",
@@ -3390,13 +4090,30 @@
         "width": 970,
         "height": 24
       },
+      "regionGrid": {
+        "left": 120,
+        "top": 347.7,
+        "right": 1034,
+        "bottom": 371.7,
+        "width": 914,
+        "height": 24
+      },
+      "regionGridStyle": {
+        "columns": "147.328px 147.328px 147.328px 147.344px 147.328px 147.328px 0px 0px 0px",
+        "columnGap": "6px",
+        "rowGap": "6px"
+      },
+      "emptyHintAttr": null,
+      "emptyLabelCount": 0,
+      "emptyLabels": [],
+      "emptyBaselineCount": 0,
       "chips": [
         {
           "left": 120,
           "top": 347.7,
-          "right": 189.64,
+          "right": 267.33,
           "bottom": 371.7,
-          "width": 69.64,
+          "width": 147.33,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -3409,11 +4126,11 @@
           "color": "oklch(0.82 0.16 80)"
         },
         {
-          "left": 195.64,
+          "left": 273.33,
           "top": 347.7,
-          "right": 258.55,
+          "right": 420.66,
           "bottom": 371.7,
-          "width": 62.91,
+          "width": 147.33,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -3426,11 +4143,11 @@
           "color": "oklch(0.73 0.16 152)"
         },
         {
-          "left": 264.55,
+          "left": 426.66,
           "top": 347.7,
-          "right": 338.45,
+          "right": 573.98,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.33,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -3443,11 +4160,11 @@
           "color": "oklch(0.82 0.16 80)"
         },
         {
-          "left": 344.45,
+          "left": 579.98,
           "top": 347.7,
-          "right": 407.36,
+          "right": 727.33,
           "bottom": 371.7,
-          "width": 62.91,
+          "width": 147.34,
           "height": 24,
           "continent": "OTHER",
           "status": "partial",
@@ -3460,11 +4177,11 @@
           "color": "oklch(0.82 0.16 80)"
         },
         {
-          "left": 413.36,
+          "left": 733.33,
           "top": 347.7,
-          "right": 487.27,
+          "right": 880.66,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.33,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -3477,11 +4194,11 @@
           "color": "oklch(0.62 0.2 25)"
         },
         {
-          "left": 493.27,
+          "left": 886.66,
           "top": 347.7,
-          "right": 567.17,
+          "right": 1033.98,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.33,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -3503,7 +4220,10 @@
           "bottom": 277.09,
           "width": 212.5,
           "height": 24,
-          "kind": "latency"
+          "kind": "latency",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
         },
         {
           "left": 316.5,
@@ -3512,7 +4232,10 @@
           "bottom": 277.09,
           "width": 212.5,
           "height": 24,
-          "kind": "uptime"
+          "kind": "uptime",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
         },
         {
           "left": 569,
@@ -3521,7 +4244,10 @@
           "bottom": 277.09,
           "width": 212.5,
           "height": 24,
-          "kind": "rate"
+          "kind": "rate",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
         },
         {
           "left": 821.5,
@@ -3530,7 +4256,10 @@
           "bottom": 277.09,
           "width": 212.5,
           "height": 24,
-          "kind": "traffic"
+          "kind": "traffic",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
         }
       ],
       "kpiColumns": [
@@ -3761,14 +4490,42 @@
           "online": "oklch(0.73 0.16 152)",
           "partial": "oklch(0.82 0.16 80)",
           "offline": "oklch(0.62 0.2 25)"
+        },
+        "neutralSurface": [
+          46,
+          46,
+          48
+        ],
+        "litSurface": {
+          "online": [
+            58,
+            159,
+            94
+          ],
+          "partial": [
+            202,
+            148,
+            36
+          ],
+          "offline": [
+            186,
+            56,
+            56
+          ]
         }
       },
+      "neutralAlpha": 0.35,
+      "countryAlpha": 0.8,
       "contrast": {
+        "neutral": 1.46,
         "dot": 4.18,
         "legacyDot": 3.27,
         "online": 8.86,
         "partial": 11.18,
-        "offline": 4.94
+        "offline": 4.94,
+        "litOnline": 5.94,
+        "litPartial": 7.32,
+        "litOffline": 3.5
       },
       "hero": {
         "left": 44,
@@ -3833,6 +4590,8 @@
       "globeAriaHidden": "true",
       "globeMode": "static",
       "globeFacing": "137",
+      "rotationSpeed": 0.08,
+      "rotationPeriod": 78.5,
       "globeNodes": "13",
       "globeSummary": "JP",
       "globeBreathe": "off",
@@ -3939,13 +4698,30 @@
         "width": 970,
         "height": 24
       },
+      "regionGrid": {
+        "left": 116.13,
+        "top": 347.7,
+        "right": 1034,
+        "bottom": 371.7,
+        "width": 917.88,
+        "height": 24
+      },
+      "regionGridStyle": {
+        "columns": "147.969px 147.984px 147.984px 147.969px 147.984px 147.984px 0px 0px 0px",
+        "columnGap": "6px",
+        "rowGap": "6px"
+      },
+      "emptyHintAttr": null,
+      "emptyLabelCount": 0,
+      "emptyLabels": [],
+      "emptyBaselineCount": 0,
       "chips": [
         {
           "left": 116.13,
           "top": 347.7,
-          "right": 185.84,
+          "right": 264.09,
           "bottom": 371.7,
-          "width": 69.72,
+          "width": 147.97,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -3958,11 +4734,11 @@
           "color": "oklch(0.82 0.16 80)"
         },
         {
-          "left": 191.84,
+          "left": 270.09,
           "top": 347.7,
-          "right": 269.06,
+          "right": 418.08,
           "bottom": 371.7,
-          "width": 77.22,
+          "width": 147.98,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -3975,11 +4751,11 @@
           "color": "oklch(0.73 0.16 152)"
         },
         {
-          "left": 275.06,
+          "left": 424.08,
           "top": 347.7,
-          "right": 390.14,
+          "right": 572.06,
           "bottom": 371.7,
-          "width": 115.08,
+          "width": 147.98,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -3992,11 +4768,11 @@
           "color": "oklch(0.82 0.16 80)"
         },
         {
-          "left": 396.14,
+          "left": 578.06,
           "top": 347.7,
-          "right": 466.33,
+          "right": 726.03,
           "bottom": 371.7,
-          "width": 70.19,
+          "width": 147.97,
           "height": 24,
           "continent": "OTHER",
           "status": "partial",
@@ -4009,11 +4785,11 @@
           "color": "oklch(0.82 0.16 80)"
         },
         {
-          "left": 472.33,
+          "left": 732.03,
           "top": 347.7,
-          "right": 588.94,
+          "right": 880.02,
           "bottom": 371.7,
-          "width": 116.61,
+          "width": 147.98,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -4026,11 +4802,11 @@
           "color": "oklch(0.62 0.2 25)"
         },
         {
-          "left": 594.94,
+          "left": 886.02,
           "top": 347.7,
-          "right": 678.23,
+          "right": 1034,
           "bottom": 371.7,
-          "width": 83.3,
+          "width": 147.98,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -4052,7 +4828,10 @@
           "bottom": 277.09,
           "width": 212.5,
           "height": 24,
-          "kind": "latency"
+          "kind": "latency",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
         },
         {
           "left": 316.5,
@@ -4061,7 +4840,10 @@
           "bottom": 277.09,
           "width": 212.5,
           "height": 24,
-          "kind": "uptime"
+          "kind": "uptime",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
         },
         {
           "left": 569,
@@ -4070,7 +4852,10 @@
           "bottom": 277.09,
           "width": 212.5,
           "height": 24,
-          "kind": "rate"
+          "kind": "rate",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
         },
         {
           "left": 821.5,
@@ -4079,7 +4864,10 @@
           "bottom": 277.09,
           "width": 212.5,
           "height": 24,
-          "kind": "traffic"
+          "kind": "traffic",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
         }
       ],
       "kpiColumns": [
@@ -4198,14 +4986,42 @@
           "online": "oklch(0.73 0.16 152)",
           "partial": "oklch(0.82 0.16 80)",
           "offline": "oklch(0.62 0.2 25)"
+        },
+        "neutralSurface": [
+          46,
+          46,
+          48
+        ],
+        "litSurface": {
+          "online": [
+            58,
+            159,
+            94
+          ],
+          "partial": [
+            202,
+            148,
+            36
+          ],
+          "offline": [
+            186,
+            56,
+            56
+          ]
         }
       },
+      "neutralAlpha": 0.35,
+      "countryAlpha": 0.8,
       "contrast": {
+        "neutral": 1.46,
         "dot": 4.18,
         "legacyDot": 3.27,
         "online": 8.86,
         "partial": 11.18,
-        "offline": 4.94
+        "offline": 4.94,
+        "litOnline": 5.94,
+        "litPartial": 7.32,
+        "litOffline": 3.5
       },
       "hero": {
         "left": 24,
@@ -4270,6 +5086,8 @@
       "globeAriaHidden": "true",
       "globeMode": "static",
       "globeFacing": "137",
+      "rotationSpeed": 0.08,
+      "rotationPeriod": 78.5,
       "globeNodes": "13",
       "globeSummary": "JP",
       "globeBreathe": "off",
@@ -4376,13 +5194,30 @@
         "width": 880,
         "height": 24
       },
+      "regionGrid": {
+        "left": 100,
+        "top": 323.7,
+        "right": 924,
+        "bottom": 347.7,
+        "width": 824,
+        "height": 24
+      },
+      "regionGridStyle": {
+        "columns": "132.328px 132.328px 132.328px 132.344px 132.328px 132.328px 0px 0px",
+        "columnGap": "6px",
+        "rowGap": "6px"
+      },
+      "emptyHintAttr": null,
+      "emptyLabelCount": 0,
+      "emptyLabels": [],
+      "emptyBaselineCount": 0,
       "chips": [
         {
           "left": 100,
           "top": 323.7,
-          "right": 169.64,
+          "right": 232.33,
           "bottom": 347.7,
-          "width": 69.64,
+          "width": 132.33,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -4395,11 +5230,11 @@
           "color": "oklch(0.82 0.16 80)"
         },
         {
-          "left": 175.64,
+          "left": 238.33,
           "top": 323.7,
-          "right": 238.55,
+          "right": 370.66,
           "bottom": 347.7,
-          "width": 62.91,
+          "width": 132.33,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -4412,11 +5247,11 @@
           "color": "oklch(0.73 0.16 152)"
         },
         {
-          "left": 244.55,
+          "left": 376.66,
           "top": 323.7,
-          "right": 318.45,
+          "right": 508.98,
           "bottom": 347.7,
-          "width": 73.91,
+          "width": 132.33,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -4429,11 +5264,11 @@
           "color": "oklch(0.82 0.16 80)"
         },
         {
-          "left": 324.45,
+          "left": 514.98,
           "top": 323.7,
-          "right": 387.36,
+          "right": 647.33,
           "bottom": 347.7,
-          "width": 62.91,
+          "width": 132.34,
           "height": 24,
           "continent": "OTHER",
           "status": "partial",
@@ -4446,11 +5281,11 @@
           "color": "oklch(0.82 0.16 80)"
         },
         {
-          "left": 393.36,
+          "left": 653.33,
           "top": 323.7,
-          "right": 467.27,
+          "right": 785.66,
           "bottom": 347.7,
-          "width": 73.91,
+          "width": 132.33,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -4463,11 +5298,11 @@
           "color": "oklch(0.62 0.2 25)"
         },
         {
-          "left": 473.27,
+          "left": 791.66,
           "top": 323.7,
-          "right": 547.17,
+          "right": 923.98,
           "bottom": 347.7,
-          "width": 73.91,
+          "width": 132.33,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -4489,7 +5324,10 @@
           "bottom": 265.09,
           "width": 190,
           "height": 24,
-          "kind": "latency"
+          "kind": "latency",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
         },
         {
           "left": 274,
@@ -4498,7 +5336,10 @@
           "bottom": 265.09,
           "width": 190,
           "height": 24,
-          "kind": "uptime"
+          "kind": "uptime",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
         },
         {
           "left": 504,
@@ -4507,7 +5348,10 @@
           "bottom": 265.09,
           "width": 190,
           "height": 24,
-          "kind": "rate"
+          "kind": "rate",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
         },
         {
           "left": 734,
@@ -4516,7 +5360,10 @@
           "bottom": 265.09,
           "width": 190,
           "height": 24,
-          "kind": "traffic"
+          "kind": "traffic",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
         }
       ],
       "kpiColumns": [
@@ -4576,14 +5423,42 @@
           "online": "oklch(0.73 0.16 152)",
           "partial": "oklch(0.82 0.16 80)",
           "offline": "oklch(0.62 0.2 25)"
+        },
+        "neutralSurface": [
+          46,
+          46,
+          48
+        ],
+        "litSurface": {
+          "online": [
+            58,
+            159,
+            94
+          ],
+          "partial": [
+            202,
+            148,
+            36
+          ],
+          "offline": [
+            186,
+            56,
+            56
+          ]
         }
       },
+      "neutralAlpha": 0.35,
+      "countryAlpha": 0.8,
       "contrast": {
+        "neutral": 1.46,
         "dot": 4.18,
         "legacyDot": 3.27,
         "online": 8.86,
         "partial": 11.18,
-        "offline": 4.94
+        "offline": 4.94,
+        "litOnline": 5.94,
+        "litPartial": 7.32,
+        "litOffline": 3.5
       },
       "hero": {
         "left": 24,
@@ -4648,6 +5523,8 @@
       "globeAriaHidden": "true",
       "globeMode": "static",
       "globeFacing": "137",
+      "rotationSpeed": 0.08,
+      "rotationPeriod": 78.5,
       "globeNodes": "13",
       "globeSummary": "JP",
       "globeBreathe": "off",
@@ -4748,19 +5625,36 @@
       ],
       "chipRow": {
         "left": 44,
-        "top": 338.63,
+        "top": 314.63,
         "right": 649.33,
-        "bottom": 362.63,
+        "bottom": 368.63,
         "width": 605.33,
-        "height": 24
+        "height": 54
       },
+      "regionGrid": {
+        "left": 100,
+        "top": 314.63,
+        "right": 649.33,
+        "bottom": 368.63,
+        "width": 549.33,
+        "height": 54
+      },
+      "regionGridStyle": {
+        "columns": "105.062px 105.062px 105.062px 105.062px 105.078px",
+        "columnGap": "6px",
+        "rowGap": "6px"
+      },
+      "emptyHintAttr": null,
+      "emptyLabelCount": 0,
+      "emptyLabels": [],
+      "emptyBaselineCount": 0,
       "chips": [
         {
           "left": 100,
-          "top": 338.63,
-          "right": 169.64,
-          "bottom": 362.63,
-          "width": 69.64,
+          "top": 314.63,
+          "right": 205.06,
+          "bottom": 338.63,
+          "width": 105.06,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -4773,11 +5667,11 @@
           "color": "oklch(0.82 0.16 80)"
         },
         {
-          "left": 175.64,
-          "top": 338.63,
-          "right": 238.55,
-          "bottom": 362.63,
-          "width": 62.91,
+          "left": 211.06,
+          "top": 314.63,
+          "right": 316.13,
+          "bottom": 338.63,
+          "width": 105.06,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -4790,11 +5684,11 @@
           "color": "oklch(0.73 0.16 152)"
         },
         {
-          "left": 244.55,
-          "top": 338.63,
-          "right": 318.45,
-          "bottom": 362.63,
-          "width": 73.91,
+          "left": 322.13,
+          "top": 314.63,
+          "right": 427.19,
+          "bottom": 338.63,
+          "width": 105.06,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -4807,11 +5701,11 @@
           "color": "oklch(0.82 0.16 80)"
         },
         {
-          "left": 324.45,
-          "top": 338.63,
-          "right": 387.36,
-          "bottom": 362.63,
-          "width": 62.91,
+          "left": 433.19,
+          "top": 314.63,
+          "right": 538.25,
+          "bottom": 338.63,
+          "width": 105.06,
           "height": 24,
           "continent": "OTHER",
           "status": "partial",
@@ -4824,11 +5718,11 @@
           "color": "oklch(0.82 0.16 80)"
         },
         {
-          "left": 393.36,
-          "top": 338.63,
-          "right": 467.27,
-          "bottom": 362.63,
-          "width": 73.91,
+          "left": 544.25,
+          "top": 314.63,
+          "right": 649.33,
+          "bottom": 338.63,
+          "width": 105.08,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -4841,11 +5735,11 @@
           "color": "oklch(0.62 0.2 25)"
         },
         {
-          "left": 473.27,
-          "top": 338.63,
-          "right": 547.17,
-          "bottom": 362.63,
-          "width": 73.91,
+          "left": 100,
+          "top": 344.63,
+          "right": 205.06,
+          "bottom": 368.63,
+          "width": 105.06,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -4862,74 +5756,86 @@
       "sparklines": [
         {
           "left": 44,
-          "top": 248.56,
+          "top": 236.56,
           "right": 165.33,
-          "bottom": 272.56,
+          "bottom": 260.56,
           "width": 121.33,
           "height": 24,
-          "kind": "latency"
+          "kind": "latency",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
         },
         {
           "left": 205.33,
-          "top": 248.56,
+          "top": 236.56,
           "right": 326.66,
-          "bottom": 272.56,
+          "bottom": 260.56,
           "width": 121.33,
           "height": 24,
-          "kind": "uptime"
+          "kind": "uptime",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
         },
         {
           "left": 366.66,
-          "top": 248.56,
+          "top": 236.56,
           "right": 487.98,
-          "bottom": 272.56,
+          "bottom": 260.56,
           "width": 121.33,
           "height": 24,
-          "kind": "rate"
+          "kind": "rate",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
         },
         {
           "left": 527.98,
-          "top": 248.56,
+          "top": 236.56,
           "right": 649.33,
-          "bottom": 272.56,
+          "bottom": 260.56,
           "width": 121.34,
           "height": 24,
-          "kind": "traffic"
+          "kind": "traffic",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
         }
       ],
       "kpiColumns": [
         {
           "left": 44,
-          "top": 166.56,
+          "top": 154.56,
           "right": 165.33,
-          "bottom": 272.56,
+          "bottom": 260.56,
           "width": 121.33,
           "height": 106,
           "kpi": "latency"
         },
         {
           "left": 205.33,
-          "top": 166.56,
+          "top": 154.56,
           "right": 326.66,
-          "bottom": 272.56,
+          "bottom": 260.56,
           "width": 121.33,
           "height": 106,
           "kpi": "uptime"
         },
         {
           "left": 366.66,
-          "top": 166.56,
+          "top": 154.56,
           "right": 487.98,
-          "bottom": 272.56,
+          "bottom": 260.56,
           "width": 121.33,
           "height": 106,
           "kpi": "rate"
         },
         {
           "left": 527.98,
-          "top": 166.56,
+          "top": 154.56,
           "right": 649.33,
-          "bottom": 272.56,
+          "bottom": 260.56,
           "width": 121.34,
           "height": 106,
           "kpi": "traffic"
@@ -4954,14 +5860,42 @@
           "online": "oklch(0.73 0.16 152)",
           "partial": "oklch(0.82 0.16 80)",
           "offline": "oklch(0.62 0.2 25)"
+        },
+        "neutralSurface": [
+          46,
+          46,
+          48
+        ],
+        "litSurface": {
+          "online": [
+            58,
+            159,
+            94
+          ],
+          "partial": [
+            202,
+            148,
+            36
+          ],
+          "offline": [
+            186,
+            56,
+            56
+          ]
         }
       },
+      "neutralAlpha": 0.35,
+      "countryAlpha": 0.8,
       "contrast": {
+        "neutral": 1.46,
         "dot": 4.18,
         "legacyDot": 3.27,
         "online": 8.86,
         "partial": 11.18,
-        "offline": 4.94
+        "offline": 4.94,
+        "litOnline": 5.94,
+        "litPartial": 7.32,
+        "litOffline": 3.5
       },
       "hero": {
         "left": 24,
@@ -5026,6 +5960,8 @@
       "globeAriaHidden": "true",
       "globeMode": "static",
       "globeFacing": "137",
+      "rotationSpeed": 0.08,
+      "rotationPeriod": 78.5,
       "globeNodes": "13",
       "globeSummary": "JP",
       "globeBreathe": "off",
@@ -5132,13 +6068,30 @@
         "width": 680,
         "height": 36
       },
+      "regionGrid": {
+        "left": 100,
+        "top": 302.5,
+        "right": 724,
+        "bottom": 326.5,
+        "width": 624,
+        "height": 24
+      },
+      "regionGridStyle": {
+        "columns": "99px 99px 99px 99px 99px 99px",
+        "columnGap": "6px",
+        "rowGap": "6px"
+      },
+      "emptyHintAttr": null,
+      "emptyLabelCount": 0,
+      "emptyLabels": [],
+      "emptyBaselineCount": 0,
       "chips": [
         {
           "left": 100,
           "top": 302.5,
-          "right": 169.64,
+          "right": 199,
           "bottom": 326.5,
-          "width": 69.64,
+          "width": 99,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -5151,11 +6104,11 @@
           "color": "oklch(0.82 0.16 80)"
         },
         {
-          "left": 175.64,
+          "left": 205,
           "top": 302.5,
-          "right": 238.55,
+          "right": 304,
           "bottom": 326.5,
-          "width": 62.91,
+          "width": 99,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -5168,11 +6121,11 @@
           "color": "oklch(0.73 0.16 152)"
         },
         {
-          "left": 244.55,
+          "left": 310,
           "top": 302.5,
-          "right": 318.45,
+          "right": 409,
           "bottom": 326.5,
-          "width": 73.91,
+          "width": 99,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -5185,11 +6138,11 @@
           "color": "oklch(0.82 0.16 80)"
         },
         {
-          "left": 324.45,
+          "left": 415,
           "top": 302.5,
-          "right": 387.36,
+          "right": 514,
           "bottom": 326.5,
-          "width": 62.91,
+          "width": 99,
           "height": 24,
           "continent": "OTHER",
           "status": "partial",
@@ -5202,11 +6155,11 @@
           "color": "oklch(0.82 0.16 80)"
         },
         {
-          "left": 393.36,
+          "left": 520,
           "top": 302.5,
-          "right": 467.27,
+          "right": 619,
           "bottom": 326.5,
-          "width": 73.91,
+          "width": 99,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -5219,11 +6172,11 @@
           "color": "oklch(0.62 0.2 25)"
         },
         {
-          "left": 473.27,
+          "left": 625,
           "top": 302.5,
-          "right": 547.17,
+          "right": 724,
           "bottom": 326.5,
-          "width": 73.91,
+          "width": 99,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -5245,7 +6198,10 @@
           "bottom": 254.5,
           "width": 140,
           "height": 24,
-          "kind": "latency"
+          "kind": "latency",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
         },
         {
           "left": 224,
@@ -5254,7 +6210,10 @@
           "bottom": 254.5,
           "width": 140,
           "height": 24,
-          "kind": "uptime"
+          "kind": "uptime",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
         },
         {
           "left": 404,
@@ -5263,7 +6222,10 @@
           "bottom": 254.5,
           "width": 140,
           "height": 24,
-          "kind": "rate"
+          "kind": "rate",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
         },
         {
           "left": 584,
@@ -5272,7 +6234,10 @@
           "bottom": 254.5,
           "width": 140,
           "height": 24,
-          "kind": "traffic"
+          "kind": "traffic",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
         }
       ],
       "kpiColumns": [
@@ -5310,6 +6275,3338 @@
           "bottom": 254.5,
           "width": 140,
           "height": 106,
+          "kpi": "traffic"
+        }
+      ],
+      "tooltip": null
+    },
+    "1440/dark/empty": {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "scrollWidth": 1440,
+      "bodyScrollWidth": 1440,
+      "scrollHeight": 2513,
+      "theme": "dark",
+      "lang": "zh-CN",
+      "colors": {
+        "background": "oklch(0.145 0.004 285)",
+        "dot": "oklab(0.965 0.000776457 -0.00289778 / 0.45)",
+        "nodePalette": {
+          "online": "oklch(0.73 0.16 152)",
+          "partial": "oklch(0.82 0.16 80)",
+          "offline": "oklch(0.62 0.2 25)"
+        },
+        "neutralSurface": [
+          46,
+          46,
+          48
+        ],
+        "litSurface": {
+          "online": [
+            58,
+            159,
+            94
+          ],
+          "partial": [
+            202,
+            148,
+            36
+          ],
+          "offline": [
+            186,
+            56,
+            56
+          ]
+        }
+      },
+      "neutralAlpha": 0.35,
+      "countryAlpha": 0.8,
+      "contrast": {
+        "neutral": 1.46,
+        "dot": 4.18,
+        "legacyDot": 3.27,
+        "online": 8.86,
+        "partial": 11.18,
+        "offline": 4.94,
+        "litOnline": 5.94,
+        "litPartial": 7.32,
+        "litOffline": 3.5
+      },
+      "hero": {
+        "left": 44,
+        "top": 81,
+        "right": 1396,
+        "bottom": 407,
+        "width": 1352,
+        "height": 326
+      },
+      "heroGrid": {
+        "gridTemplateColumns": "326px 326px 326px 326px",
+        "columnGap": "16px",
+        "rowGap": "16px",
+        "display": "grid"
+      },
+      "card": {
+        "left": 44,
+        "top": 81,
+        "right": 1054,
+        "bottom": 407,
+        "width": 1010,
+        "height": 326
+      },
+      "cardPaddingX": 40,
+      "cardSurface": {
+        "backgroundColor": "oklch(0.175 0.005 285)",
+        "backgroundImage": "none",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, oklab(0.965 0.000776457 -0.00289778 / 0.1) 0px 0px 0px 1px, rgba(255, 255, 255, 0.043) 0px 1px 0px 0px inset, rgba(0, 0, 0, 0.35) 0px 1px 2px 0px",
+        "borderRadius": "16.8px"
+      },
+      "stage": {
+        "left": 1070,
+        "top": 81,
+        "right": 1396,
+        "bottom": 407,
+        "width": 326,
+        "height": 326
+      },
+      "stageSurface": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundImage": "none",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "none",
+        "borderRadius": "0px"
+      },
+      "globe": {
+        "left": 1070,
+        "top": 81,
+        "right": 1396,
+        "bottom": 407,
+        "width": 326,
+        "height": 326
+      },
+      "globePosition": "relative",
+      "globeAriaHidden": "true",
+      "globeMode": "spin",
+      "globeFacing": "137",
+      "rotationSpeed": 0.08,
+      "rotationPeriod": 78.5,
+      "globeNodes": "13",
+      "globeSummary": "JP",
+      "globeBreathe": "on",
+      "globeBreathPeriod": "2400",
+      "globeHovered": null,
+      "statusCounts": {
+        "online": 8,
+        "partial": 2,
+        "offline": 3
+      },
+      "globeInsideCard": false,
+      "landSamples": 6847,
+      "disc": {
+        "left": 1070,
+        "top": 81,
+        "right": 1396,
+        "bottom": 407,
+        "width": 326,
+        "height": 326
+      },
+      "canvas": {
+        "width": 326,
+        "height": 326
+      },
+      "glow": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.662 -0.0168454 -0.178206 / 0.04) 0%, rgba(0, 0, 0, 0) 70%)",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "none",
+        "borderRadius": "3.35544e+07px"
+      },
+      "outlineExists": false,
+      "hint": {
+        "tag": "BUTTON",
+        "ariaLabel": "节点颜色说明",
+        "rect": {
+          "left": 1368,
+          "top": 81,
+          "right": 1396,
+          "bottom": 109,
+          "width": 28,
+          "height": 28
+        },
+        "tooltip": null
+      },
+      "heroAria": "服务概况",
+      "palette": {
+        "online": "oklch(0.73 0.16 152)",
+        "partial": "oklch(0.82 0.16 80)",
+        "offline": "oklch(0.62 0.2 25)"
+      },
+      "serverGrid": {
+        "left": 44,
+        "top": 471,
+        "right": 1396,
+        "bottom": 2497.34,
+        "width": 1352,
+        "height": 2026.34
+      },
+      "serverGridColumns": "326px 326px 326px 326px",
+      "serverGridGap": "16px",
+      "serverCards": [
+        {
+          "left": 44,
+          "top": 471,
+          "right": 370,
+          "bottom": 795.39,
+          "width": 326,
+          "height": 324.39
+        },
+        {
+          "left": 386,
+          "top": 471,
+          "right": 712,
+          "bottom": 795.39,
+          "width": 326,
+          "height": 324.39
+        },
+        {
+          "left": 728,
+          "top": 471,
+          "right": 1054,
+          "bottom": 795.39,
+          "width": 326,
+          "height": 324.39
+        },
+        {
+          "left": 1070,
+          "top": 471,
+          "right": 1396,
+          "bottom": 795.39,
+          "width": 326,
+          "height": 324.39
+        }
+      ],
+      "chipRow": {
+        "left": 64,
+        "top": 347.7,
+        "right": 1034,
+        "bottom": 371.7,
+        "width": 970,
+        "height": 24
+      },
+      "regionGrid": {
+        "left": 120,
+        "top": 347.7,
+        "right": 1034,
+        "bottom": 371.7,
+        "width": 914,
+        "height": 24
+      },
+      "regionGridStyle": {
+        "columns": "147.328px 147.328px 147.328px 147.344px 147.328px 147.328px 0px 0px 0px",
+        "columnGap": "6px",
+        "rowGap": "6px"
+      },
+      "emptyHintAttr": "latency",
+      "emptyLabelCount": 1,
+      "emptyLabels": [
+        {
+          "left": 217.5,
+          "top": 266.09,
+          "right": 276.5,
+          "bottom": 277.09,
+          "width": 59,
+          "height": 11,
+          "text": "数据收集中"
+        }
+      ],
+      "emptyBaselineCount": 4,
+      "chips": [
+        {
+          "left": 120,
+          "top": 347.7,
+          "right": 267.33,
+          "bottom": 371.7,
+          "width": 147.33,
+          "height": 24,
+          "continent": "AS",
+          "status": "partial",
+          "total": 13,
+          "online": 9,
+          "countryCount": 6,
+          "ariaLabel": "亚洲：在线 9 / 共 13 台",
+          "text": "亚洲9/13",
+          "background": "oklab(0.82 0.0277837 0.157569 / 0.08)",
+          "color": "oklch(0.82 0.16 80)"
+        },
+        {
+          "left": 273.33,
+          "top": 347.7,
+          "right": 420.66,
+          "bottom": 371.7,
+          "width": 147.33,
+          "height": 24,
+          "continent": "EU",
+          "status": "online",
+          "total": 4,
+          "online": 4,
+          "countryCount": 3,
+          "ariaLabel": "欧洲：在线 4 / 共 4 台",
+          "text": "欧洲4/4",
+          "background": "oklab(0.73 -0.141272 0.0751154 / 0.08)",
+          "color": "oklch(0.73 0.16 152)"
+        },
+        {
+          "left": 426.66,
+          "top": 347.7,
+          "right": 573.98,
+          "bottom": 371.7,
+          "width": 147.33,
+          "height": 24,
+          "continent": "NA",
+          "status": "partial",
+          "total": 3,
+          "online": 2,
+          "countryCount": 2,
+          "ariaLabel": "北美洲：在线 2 / 共 3 台",
+          "text": "北美洲2/3",
+          "background": "oklab(0.82 0.0277837 0.157569 / 0.08)",
+          "color": "oklch(0.82 0.16 80)"
+        },
+        {
+          "left": 579.98,
+          "top": 347.7,
+          "right": 727.33,
+          "bottom": 371.7,
+          "width": 147.34,
+          "height": 24,
+          "continent": "OTHER",
+          "status": "partial",
+          "total": 2,
+          "online": 1,
+          "countryCount": 1,
+          "ariaLabel": "其他：在线 1 / 共 2 台",
+          "text": "其他1/2",
+          "background": "oklab(0.82 0.0277837 0.157569 / 0.08)",
+          "color": "oklch(0.82 0.16 80)"
+        },
+        {
+          "left": 733.33,
+          "top": 347.7,
+          "right": 880.66,
+          "bottom": 371.7,
+          "width": 147.33,
+          "height": 24,
+          "continent": "SA",
+          "status": "offline",
+          "total": 1,
+          "online": 0,
+          "countryCount": 1,
+          "ariaLabel": "南美洲：在线 0 / 共 1 台",
+          "text": "南美洲0/1",
+          "background": "oklab(0.62 0.181262 0.0845237 / 0.08)",
+          "color": "oklch(0.62 0.2 25)"
+        },
+        {
+          "left": 886.66,
+          "top": 347.7,
+          "right": 1033.98,
+          "bottom": 371.7,
+          "width": 147.33,
+          "height": 24,
+          "continent": "OC",
+          "status": "online",
+          "total": 1,
+          "online": 1,
+          "countryCount": 1,
+          "ariaLabel": "大洋洲：在线 1 / 共 1 台",
+          "text": "大洋洲1/1",
+          "background": "oklab(0.73 -0.141272 0.0751154 / 0.08)",
+          "color": "oklch(0.73 0.16 152)"
+        }
+      ],
+      "overflowChip": null,
+      "sparklines": [
+        {
+          "left": 64,
+          "top": 253.09,
+          "right": 276.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "kind": "latency",
+          "state": "empty",
+          "emptyHint": "true",
+          "aria": "数据收集中"
+        },
+        {
+          "left": 316.5,
+          "top": 253.09,
+          "right": 529,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "kind": "uptime",
+          "state": "empty",
+          "emptyHint": "false",
+          "aria": "数据收集中"
+        },
+        {
+          "left": 569,
+          "top": 253.09,
+          "right": 781.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "kind": "rate",
+          "state": "empty",
+          "emptyHint": "false",
+          "aria": "数据收集中"
+        },
+        {
+          "left": 821.5,
+          "top": 253.09,
+          "right": 1034,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "kind": "traffic",
+          "state": "empty",
+          "emptyHint": "false",
+          "aria": "数据收集中"
+        }
+      ],
+      "kpiColumns": [
+        {
+          "left": 64,
+          "top": 171.09,
+          "right": 276.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "kpi": "latency"
+        },
+        {
+          "left": 316.5,
+          "top": 171.09,
+          "right": 529,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "kpi": "uptime"
+        },
+        {
+          "left": 569,
+          "top": 171.09,
+          "right": 781.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "kpi": "rate"
+        },
+        {
+          "left": 821.5,
+          "top": 171.09,
+          "right": 1034,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "kpi": "traffic"
+        }
+      ],
+      "tooltip": null
+    },
+    "1440/dark/three-regions": {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "scrollWidth": 1440,
+      "bodyScrollWidth": 1440,
+      "scrollHeight": 1164,
+      "theme": "dark",
+      "lang": "zh-CN",
+      "colors": {
+        "background": "oklch(0.145 0.004 285)",
+        "dot": "oklab(0.965 0.000776457 -0.00289778 / 0.45)",
+        "nodePalette": {
+          "online": "oklch(0.73 0.16 152)",
+          "partial": "oklch(0.82 0.16 80)",
+          "offline": "oklch(0.62 0.2 25)"
+        },
+        "neutralSurface": [
+          46,
+          46,
+          48
+        ],
+        "litSurface": {
+          "online": [
+            58,
+            159,
+            94
+          ],
+          "partial": [
+            202,
+            148,
+            36
+          ],
+          "offline": [
+            186,
+            56,
+            56
+          ]
+        }
+      },
+      "neutralAlpha": 0.35,
+      "countryAlpha": 0.8,
+      "contrast": {
+        "neutral": 1.46,
+        "dot": 4.18,
+        "legacyDot": 3.27,
+        "online": 8.86,
+        "partial": 11.18,
+        "offline": 4.94,
+        "litOnline": 5.94,
+        "litPartial": 7.32,
+        "litOffline": 3.5
+      },
+      "hero": {
+        "left": 44,
+        "top": 81,
+        "right": 1396,
+        "bottom": 407,
+        "width": 1352,
+        "height": 326
+      },
+      "heroGrid": {
+        "gridTemplateColumns": "326px 326px 326px 326px",
+        "columnGap": "16px",
+        "rowGap": "16px",
+        "display": "grid"
+      },
+      "card": {
+        "left": 44,
+        "top": 81,
+        "right": 1054,
+        "bottom": 407,
+        "width": 1010,
+        "height": 326
+      },
+      "cardPaddingX": 40,
+      "cardSurface": {
+        "backgroundColor": "oklch(0.175 0.005 285)",
+        "backgroundImage": "none",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, oklab(0.965 0.000776457 -0.00289778 / 0.1) 0px 0px 0px 1px, rgba(255, 255, 255, 0.043) 0px 1px 0px 0px inset, rgba(0, 0, 0, 0.35) 0px 1px 2px 0px",
+        "borderRadius": "16.8px"
+      },
+      "stage": {
+        "left": 1070,
+        "top": 81,
+        "right": 1396,
+        "bottom": 407,
+        "width": 326,
+        "height": 326
+      },
+      "stageSurface": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundImage": "none",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "none",
+        "borderRadius": "0px"
+      },
+      "globe": {
+        "left": 1070,
+        "top": 81,
+        "right": 1396,
+        "bottom": 407,
+        "width": 326,
+        "height": 326
+      },
+      "globePosition": "relative",
+      "globeAriaHidden": "true",
+      "globeMode": "spin",
+      "globeFacing": "137",
+      "rotationSpeed": 0.08,
+      "rotationPeriod": 78.5,
+      "globeNodes": "3",
+      "globeSummary": "JP",
+      "globeBreathe": "on",
+      "globeBreathPeriod": "2400",
+      "globeHovered": null,
+      "statusCounts": {
+        "online": 2,
+        "partial": 1,
+        "offline": 0
+      },
+      "globeInsideCard": false,
+      "landSamples": 6847,
+      "disc": {
+        "left": 1070,
+        "top": 81,
+        "right": 1396,
+        "bottom": 407,
+        "width": 326,
+        "height": 326
+      },
+      "canvas": {
+        "width": 326,
+        "height": 326
+      },
+      "glow": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.662 -0.0168454 -0.178206 / 0.04) 0%, rgba(0, 0, 0, 0) 70%)",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "none",
+        "borderRadius": "3.35544e+07px"
+      },
+      "outlineExists": false,
+      "hint": {
+        "tag": "BUTTON",
+        "ariaLabel": "节点颜色说明",
+        "rect": {
+          "left": 1368,
+          "top": 81,
+          "right": 1396,
+          "bottom": 109,
+          "width": 28,
+          "height": 28
+        },
+        "tooltip": null
+      },
+      "heroAria": "服务概况",
+      "palette": {
+        "online": "oklch(0.73 0.16 152)",
+        "partial": "oklch(0.82 0.16 80)",
+        "offline": "oklch(0.62 0.2 25)"
+      },
+      "serverGrid": {
+        "left": 44,
+        "top": 471,
+        "right": 1396,
+        "bottom": 1147.78,
+        "width": 1352,
+        "height": 676.78
+      },
+      "serverGridColumns": "326px 326px 326px 326px",
+      "serverGridGap": "16px",
+      "serverCards": [
+        {
+          "left": 44,
+          "top": 471,
+          "right": 370,
+          "bottom": 801.39,
+          "width": 326,
+          "height": 330.39
+        },
+        {
+          "left": 386,
+          "top": 471,
+          "right": 712,
+          "bottom": 801.39,
+          "width": 326,
+          "height": 330.39
+        },
+        {
+          "left": 728,
+          "top": 471,
+          "right": 1054,
+          "bottom": 801.39,
+          "width": 326,
+          "height": 330.39
+        },
+        {
+          "left": 1070,
+          "top": 471,
+          "right": 1396,
+          "bottom": 801.39,
+          "width": 326,
+          "height": 330.39
+        }
+      ],
+      "chipRow": {
+        "left": 64,
+        "top": 347.7,
+        "right": 1034,
+        "bottom": 371.7,
+        "width": 970,
+        "height": 24
+      },
+      "regionGrid": {
+        "left": 120,
+        "top": 347.7,
+        "right": 1034,
+        "bottom": 371.7,
+        "width": 914,
+        "height": 24
+      },
+      "regionGridStyle": {
+        "columns": "300.656px 300.672px 300.656px 0px 0px 0px 0px 0px 0px",
+        "columnGap": "6px",
+        "rowGap": "6px"
+      },
+      "emptyHintAttr": null,
+      "emptyLabelCount": 0,
+      "emptyLabels": [],
+      "emptyBaselineCount": 0,
+      "chips": [
+        {
+          "left": 120,
+          "top": 347.7,
+          "right": 420.66,
+          "bottom": 371.7,
+          "width": 300.66,
+          "height": 24,
+          "continent": "AS",
+          "status": "online",
+          "total": 4,
+          "online": 4,
+          "countryCount": 1,
+          "ariaLabel": "亚洲：在线 4 / 共 4 台",
+          "text": "亚洲4/4",
+          "background": "oklab(0.73 -0.141272 0.0751154 / 0.08)",
+          "color": "oklch(0.73 0.16 152)"
+        },
+        {
+          "left": 426.66,
+          "top": 347.7,
+          "right": 727.33,
+          "bottom": 371.7,
+          "width": 300.67,
+          "height": 24,
+          "continent": "EU",
+          "status": "online",
+          "total": 2,
+          "online": 2,
+          "countryCount": 1,
+          "ariaLabel": "欧洲：在线 2 / 共 2 台",
+          "text": "欧洲2/2",
+          "background": "oklab(0.73 -0.141272 0.0751154 / 0.08)",
+          "color": "oklch(0.73 0.16 152)"
+        },
+        {
+          "left": 733.33,
+          "top": 347.7,
+          "right": 1033.98,
+          "bottom": 371.7,
+          "width": 300.66,
+          "height": 24,
+          "continent": "NA",
+          "status": "partial",
+          "total": 2,
+          "online": 1,
+          "countryCount": 1,
+          "ariaLabel": "北美洲：在线 1 / 共 2 台",
+          "text": "北美洲1/2",
+          "background": "oklab(0.82 0.0277837 0.157569 / 0.08)",
+          "color": "oklch(0.82 0.16 80)"
+        }
+      ],
+      "overflowChip": null,
+      "sparklines": [
+        {
+          "left": 64,
+          "top": 253.09,
+          "right": 276.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "kind": "latency",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
+        },
+        {
+          "left": 316.5,
+          "top": 253.09,
+          "right": 529,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "kind": "uptime",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
+        },
+        {
+          "left": 569,
+          "top": 253.09,
+          "right": 781.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "kind": "rate",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
+        },
+        {
+          "left": 821.5,
+          "top": 253.09,
+          "right": 1034,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "kind": "traffic",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
+        }
+      ],
+      "kpiColumns": [
+        {
+          "left": 64,
+          "top": 171.09,
+          "right": 276.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "kpi": "latency"
+        },
+        {
+          "left": 316.5,
+          "top": 171.09,
+          "right": 529,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "kpi": "uptime"
+        },
+        {
+          "left": 569,
+          "top": 171.09,
+          "right": 781.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "kpi": "rate"
+        },
+        {
+          "left": 821.5,
+          "top": 171.09,
+          "right": 1034,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "kpi": "traffic"
+        }
+      ],
+      "tooltip": null
+    },
+    "1440/light/empty": {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "scrollWidth": 1440,
+      "bodyScrollWidth": 1440,
+      "scrollHeight": 2513,
+      "theme": "light",
+      "lang": "zh-CN",
+      "colors": {
+        "background": "oklch(0.979 0.003 264.5)",
+        "dot": "rgb(114, 122, 140)",
+        "nodePalette": {
+          "online": "oklch(0.52 0.14 152)",
+          "partial": "oklch(0.53 0.146 49)",
+          "offline": "oklch(0.57 0.208 25.3)"
+        },
+        "neutralSurface": [
+          201,
+          204,
+          212
+        ],
+        "litSurface": {
+          "online": [
+            49,
+            151,
+            99
+          ],
+          "partial": [
+            186,
+            110,
+            50
+          ],
+          "offline": [
+            222,
+            82,
+            88
+          ]
+        }
+      },
+      "neutralAlpha": 0.35,
+      "countryAlpha": 0.8,
+      "contrast": {
+        "neutral": 1.51,
+        "dot": 4.05,
+        "legacyDot": 2.41,
+        "online": 4.82,
+        "partial": 5.26,
+        "offline": 4.67,
+        "litOnline": 3.44,
+        "litPartial": 3.68,
+        "litOffline": 3.62
+      },
+      "hero": {
+        "left": 44,
+        "top": 81,
+        "right": 1396,
+        "bottom": 407,
+        "width": 1352,
+        "height": 326
+      },
+      "heroGrid": {
+        "gridTemplateColumns": "326px 326px 326px 326px",
+        "columnGap": "16px",
+        "rowGap": "16px",
+        "display": "grid"
+      },
+      "card": {
+        "left": 44,
+        "top": 81,
+        "right": 1054,
+        "bottom": 407,
+        "width": 1010,
+        "height": 326
+      },
+      "cardPaddingX": 40,
+      "cardSurface": {
+        "backgroundColor": "oklch(1 0 0)",
+        "backgroundImage": "none",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, oklab(0.253 -0.00136089 -0.0299691 / 0.1) 0px 0px 0px 1px, oklch(0.253 0.03 267.4 / 0.06) 0px 1px 2px 0px, oklch(0.253 0.03 267.4 / 0.04) 0px 4px 12px 0px",
+        "borderRadius": "16.8px"
+      },
+      "stage": {
+        "left": 1070,
+        "top": 81,
+        "right": 1396,
+        "bottom": 407,
+        "width": 326,
+        "height": 326
+      },
+      "stageSurface": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundImage": "none",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "none",
+        "borderRadius": "0px"
+      },
+      "globe": {
+        "left": 1070,
+        "top": 81,
+        "right": 1396,
+        "bottom": 407,
+        "width": 326,
+        "height": 326
+      },
+      "globePosition": "relative",
+      "globeAriaHidden": "true",
+      "globeMode": "spin",
+      "globeFacing": "137",
+      "rotationSpeed": 0.08,
+      "rotationPeriod": 78.5,
+      "globeNodes": "13",
+      "globeSummary": "JP",
+      "globeBreathe": "on",
+      "globeBreathPeriod": "2400",
+      "globeHovered": null,
+      "statusCounts": {
+        "online": 8,
+        "partial": 2,
+        "offline": 3
+      },
+      "globeInsideCard": false,
+      "landSamples": 6847,
+      "disc": {
+        "left": 1070,
+        "top": 81,
+        "right": 1396,
+        "bottom": 407,
+        "width": 326,
+        "height": 326
+      },
+      "canvas": {
+        "width": 326,
+        "height": 326
+      },
+      "glow": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.424 -0.0151355 -0.198424 / 0.03) 0%, rgba(0, 0, 0, 0) 70%)",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "none",
+        "borderRadius": "3.35544e+07px"
+      },
+      "outlineExists": false,
+      "hint": {
+        "tag": "BUTTON",
+        "ariaLabel": "节点颜色说明",
+        "rect": {
+          "left": 1368,
+          "top": 81,
+          "right": 1396,
+          "bottom": 109,
+          "width": 28,
+          "height": 28
+        },
+        "tooltip": null
+      },
+      "heroAria": "服务概况",
+      "palette": {
+        "online": "oklch(0.52 0.14 152)",
+        "partial": "oklch(0.53 0.146 49)",
+        "offline": "oklch(0.57 0.208 25.3)"
+      },
+      "serverGrid": {
+        "left": 44,
+        "top": 471,
+        "right": 1396,
+        "bottom": 2497.34,
+        "width": 1352,
+        "height": 2026.34
+      },
+      "serverGridColumns": "326px 326px 326px 326px",
+      "serverGridGap": "16px",
+      "serverCards": [
+        {
+          "left": 44,
+          "top": 471,
+          "right": 370,
+          "bottom": 795.39,
+          "width": 326,
+          "height": 324.39
+        },
+        {
+          "left": 386,
+          "top": 471,
+          "right": 712,
+          "bottom": 795.39,
+          "width": 326,
+          "height": 324.39
+        },
+        {
+          "left": 728,
+          "top": 471,
+          "right": 1054,
+          "bottom": 795.39,
+          "width": 326,
+          "height": 324.39
+        },
+        {
+          "left": 1070,
+          "top": 471,
+          "right": 1396,
+          "bottom": 795.39,
+          "width": 326,
+          "height": 324.39
+        }
+      ],
+      "chipRow": {
+        "left": 64,
+        "top": 347.7,
+        "right": 1034,
+        "bottom": 371.7,
+        "width": 970,
+        "height": 24
+      },
+      "regionGrid": {
+        "left": 120,
+        "top": 347.7,
+        "right": 1034,
+        "bottom": 371.7,
+        "width": 914,
+        "height": 24
+      },
+      "regionGridStyle": {
+        "columns": "147.328px 147.328px 147.328px 147.344px 147.328px 147.328px 0px 0px 0px",
+        "columnGap": "6px",
+        "rowGap": "6px"
+      },
+      "emptyHintAttr": "latency",
+      "emptyLabelCount": 1,
+      "emptyLabels": [
+        {
+          "left": 217.5,
+          "top": 266.09,
+          "right": 276.5,
+          "bottom": 277.09,
+          "width": 59,
+          "height": 11,
+          "text": "数据收集中"
+        }
+      ],
+      "emptyBaselineCount": 4,
+      "chips": [
+        {
+          "left": 120,
+          "top": 347.7,
+          "right": 267.33,
+          "bottom": 371.7,
+          "width": 147.33,
+          "height": 24,
+          "continent": "AS",
+          "status": "partial",
+          "total": 13,
+          "online": 9,
+          "countryCount": 6,
+          "ariaLabel": "亚洲：在线 9 / 共 13 台",
+          "text": "亚洲9/13",
+          "background": "oklab(0.53 0.0957846 0.110188 / 0.08)",
+          "color": "oklch(0.53 0.146 49)"
+        },
+        {
+          "left": 273.33,
+          "top": 347.7,
+          "right": 420.66,
+          "bottom": 371.7,
+          "width": 147.33,
+          "height": 24,
+          "continent": "EU",
+          "status": "online",
+          "total": 4,
+          "online": 4,
+          "countryCount": 3,
+          "ariaLabel": "欧洲：在线 4 / 共 4 台",
+          "text": "欧洲4/4",
+          "background": "oklab(0.52 -0.123613 0.065726 / 0.08)",
+          "color": "oklch(0.52 0.14 152)"
+        },
+        {
+          "left": 426.66,
+          "top": 347.7,
+          "right": 573.98,
+          "bottom": 371.7,
+          "width": 147.33,
+          "height": 24,
+          "continent": "NA",
+          "status": "partial",
+          "total": 3,
+          "online": 2,
+          "countryCount": 2,
+          "ariaLabel": "北美洲：在线 2 / 共 3 台",
+          "text": "北美洲2/3",
+          "background": "oklab(0.53 0.0957846 0.110188 / 0.08)",
+          "color": "oklch(0.53 0.146 49)"
+        },
+        {
+          "left": 579.98,
+          "top": 347.7,
+          "right": 727.33,
+          "bottom": 371.7,
+          "width": 147.34,
+          "height": 24,
+          "continent": "OTHER",
+          "status": "partial",
+          "total": 2,
+          "online": 1,
+          "countryCount": 1,
+          "ariaLabel": "其他：在线 1 / 共 2 台",
+          "text": "其他1/2",
+          "background": "oklab(0.53 0.0957846 0.110188 / 0.08)",
+          "color": "oklch(0.53 0.146 49)"
+        },
+        {
+          "left": 733.33,
+          "top": 347.7,
+          "right": 880.66,
+          "bottom": 371.7,
+          "width": 147.33,
+          "height": 24,
+          "continent": "SA",
+          "status": "offline",
+          "total": 1,
+          "online": 0,
+          "countryCount": 1,
+          "ariaLabel": "南美洲：在线 0 / 共 1 台",
+          "text": "南美洲0/1",
+          "background": "oklab(0.57 0.188049 0.0888904 / 0.08)",
+          "color": "oklch(0.57 0.208 25.3)"
+        },
+        {
+          "left": 886.66,
+          "top": 347.7,
+          "right": 1033.98,
+          "bottom": 371.7,
+          "width": 147.33,
+          "height": 24,
+          "continent": "OC",
+          "status": "online",
+          "total": 1,
+          "online": 1,
+          "countryCount": 1,
+          "ariaLabel": "大洋洲：在线 1 / 共 1 台",
+          "text": "大洋洲1/1",
+          "background": "oklab(0.52 -0.123613 0.065726 / 0.08)",
+          "color": "oklch(0.52 0.14 152)"
+        }
+      ],
+      "overflowChip": null,
+      "sparklines": [
+        {
+          "left": 64,
+          "top": 253.09,
+          "right": 276.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "kind": "latency",
+          "state": "empty",
+          "emptyHint": "true",
+          "aria": "数据收集中"
+        },
+        {
+          "left": 316.5,
+          "top": 253.09,
+          "right": 529,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "kind": "uptime",
+          "state": "empty",
+          "emptyHint": "false",
+          "aria": "数据收集中"
+        },
+        {
+          "left": 569,
+          "top": 253.09,
+          "right": 781.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "kind": "rate",
+          "state": "empty",
+          "emptyHint": "false",
+          "aria": "数据收集中"
+        },
+        {
+          "left": 821.5,
+          "top": 253.09,
+          "right": 1034,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "kind": "traffic",
+          "state": "empty",
+          "emptyHint": "false",
+          "aria": "数据收集中"
+        }
+      ],
+      "kpiColumns": [
+        {
+          "left": 64,
+          "top": 171.09,
+          "right": 276.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "kpi": "latency"
+        },
+        {
+          "left": 316.5,
+          "top": 171.09,
+          "right": 529,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "kpi": "uptime"
+        },
+        {
+          "left": 569,
+          "top": 171.09,
+          "right": 781.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "kpi": "rate"
+        },
+        {
+          "left": 821.5,
+          "top": 171.09,
+          "right": 1034,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "kpi": "traffic"
+        }
+      ],
+      "tooltip": null
+    },
+    "1440/light/three-regions": {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "scrollWidth": 1440,
+      "bodyScrollWidth": 1440,
+      "scrollHeight": 1164,
+      "theme": "light",
+      "lang": "zh-CN",
+      "colors": {
+        "background": "oklch(0.979 0.003 264.5)",
+        "dot": "rgb(114, 122, 140)",
+        "nodePalette": {
+          "online": "oklch(0.52 0.14 152)",
+          "partial": "oklch(0.53 0.146 49)",
+          "offline": "oklch(0.57 0.208 25.3)"
+        },
+        "neutralSurface": [
+          201,
+          204,
+          212
+        ],
+        "litSurface": {
+          "online": [
+            49,
+            151,
+            99
+          ],
+          "partial": [
+            186,
+            110,
+            50
+          ],
+          "offline": [
+            222,
+            82,
+            88
+          ]
+        }
+      },
+      "neutralAlpha": 0.35,
+      "countryAlpha": 0.8,
+      "contrast": {
+        "neutral": 1.51,
+        "dot": 4.05,
+        "legacyDot": 2.41,
+        "online": 4.82,
+        "partial": 5.26,
+        "offline": 4.67,
+        "litOnline": 3.44,
+        "litPartial": 3.68,
+        "litOffline": 3.62
+      },
+      "hero": {
+        "left": 44,
+        "top": 81,
+        "right": 1396,
+        "bottom": 407,
+        "width": 1352,
+        "height": 326
+      },
+      "heroGrid": {
+        "gridTemplateColumns": "326px 326px 326px 326px",
+        "columnGap": "16px",
+        "rowGap": "16px",
+        "display": "grid"
+      },
+      "card": {
+        "left": 44,
+        "top": 81,
+        "right": 1054,
+        "bottom": 407,
+        "width": 1010,
+        "height": 326
+      },
+      "cardPaddingX": 40,
+      "cardSurface": {
+        "backgroundColor": "oklch(1 0 0)",
+        "backgroundImage": "none",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, oklab(0.253 -0.00136089 -0.0299691 / 0.1) 0px 0px 0px 1px, oklch(0.253 0.03 267.4 / 0.06) 0px 1px 2px 0px, oklch(0.253 0.03 267.4 / 0.04) 0px 4px 12px 0px",
+        "borderRadius": "16.8px"
+      },
+      "stage": {
+        "left": 1070,
+        "top": 81,
+        "right": 1396,
+        "bottom": 407,
+        "width": 326,
+        "height": 326
+      },
+      "stageSurface": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundImage": "none",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "none",
+        "borderRadius": "0px"
+      },
+      "globe": {
+        "left": 1070,
+        "top": 81,
+        "right": 1396,
+        "bottom": 407,
+        "width": 326,
+        "height": 326
+      },
+      "globePosition": "relative",
+      "globeAriaHidden": "true",
+      "globeMode": "spin",
+      "globeFacing": "137",
+      "rotationSpeed": 0.08,
+      "rotationPeriod": 78.5,
+      "globeNodes": "3",
+      "globeSummary": "JP",
+      "globeBreathe": "on",
+      "globeBreathPeriod": "2400",
+      "globeHovered": null,
+      "statusCounts": {
+        "online": 2,
+        "partial": 1,
+        "offline": 0
+      },
+      "globeInsideCard": false,
+      "landSamples": 6847,
+      "disc": {
+        "left": 1070,
+        "top": 81,
+        "right": 1396,
+        "bottom": 407,
+        "width": 326,
+        "height": 326
+      },
+      "canvas": {
+        "width": 326,
+        "height": 326
+      },
+      "glow": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.424 -0.0151355 -0.198424 / 0.03) 0%, rgba(0, 0, 0, 0) 70%)",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "none",
+        "borderRadius": "3.35544e+07px"
+      },
+      "outlineExists": false,
+      "hint": {
+        "tag": "BUTTON",
+        "ariaLabel": "节点颜色说明",
+        "rect": {
+          "left": 1368,
+          "top": 81,
+          "right": 1396,
+          "bottom": 109,
+          "width": 28,
+          "height": 28
+        },
+        "tooltip": null
+      },
+      "heroAria": "服务概况",
+      "palette": {
+        "online": "oklch(0.52 0.14 152)",
+        "partial": "oklch(0.53 0.146 49)",
+        "offline": "oklch(0.57 0.208 25.3)"
+      },
+      "serverGrid": {
+        "left": 44,
+        "top": 471,
+        "right": 1396,
+        "bottom": 1147.78,
+        "width": 1352,
+        "height": 676.78
+      },
+      "serverGridColumns": "326px 326px 326px 326px",
+      "serverGridGap": "16px",
+      "serverCards": [
+        {
+          "left": 44,
+          "top": 471,
+          "right": 370,
+          "bottom": 801.39,
+          "width": 326,
+          "height": 330.39
+        },
+        {
+          "left": 386,
+          "top": 471,
+          "right": 712,
+          "bottom": 801.39,
+          "width": 326,
+          "height": 330.39
+        },
+        {
+          "left": 728,
+          "top": 471,
+          "right": 1054,
+          "bottom": 801.39,
+          "width": 326,
+          "height": 330.39
+        },
+        {
+          "left": 1070,
+          "top": 471,
+          "right": 1396,
+          "bottom": 801.39,
+          "width": 326,
+          "height": 330.39
+        }
+      ],
+      "chipRow": {
+        "left": 64,
+        "top": 347.7,
+        "right": 1034,
+        "bottom": 371.7,
+        "width": 970,
+        "height": 24
+      },
+      "regionGrid": {
+        "left": 120,
+        "top": 347.7,
+        "right": 1034,
+        "bottom": 371.7,
+        "width": 914,
+        "height": 24
+      },
+      "regionGridStyle": {
+        "columns": "300.656px 300.672px 300.656px 0px 0px 0px 0px 0px 0px",
+        "columnGap": "6px",
+        "rowGap": "6px"
+      },
+      "emptyHintAttr": null,
+      "emptyLabelCount": 0,
+      "emptyLabels": [],
+      "emptyBaselineCount": 0,
+      "chips": [
+        {
+          "left": 120,
+          "top": 347.7,
+          "right": 420.66,
+          "bottom": 371.7,
+          "width": 300.66,
+          "height": 24,
+          "continent": "AS",
+          "status": "online",
+          "total": 4,
+          "online": 4,
+          "countryCount": 1,
+          "ariaLabel": "亚洲：在线 4 / 共 4 台",
+          "text": "亚洲4/4",
+          "background": "oklab(0.52 -0.123613 0.065726 / 0.08)",
+          "color": "oklch(0.52 0.14 152)"
+        },
+        {
+          "left": 426.66,
+          "top": 347.7,
+          "right": 727.33,
+          "bottom": 371.7,
+          "width": 300.67,
+          "height": 24,
+          "continent": "EU",
+          "status": "online",
+          "total": 2,
+          "online": 2,
+          "countryCount": 1,
+          "ariaLabel": "欧洲：在线 2 / 共 2 台",
+          "text": "欧洲2/2",
+          "background": "oklab(0.52 -0.123613 0.065726 / 0.08)",
+          "color": "oklch(0.52 0.14 152)"
+        },
+        {
+          "left": 733.33,
+          "top": 347.7,
+          "right": 1033.98,
+          "bottom": 371.7,
+          "width": 300.66,
+          "height": 24,
+          "continent": "NA",
+          "status": "partial",
+          "total": 2,
+          "online": 1,
+          "countryCount": 1,
+          "ariaLabel": "北美洲：在线 1 / 共 2 台",
+          "text": "北美洲1/2",
+          "background": "oklab(0.53 0.0957846 0.110188 / 0.08)",
+          "color": "oklch(0.53 0.146 49)"
+        }
+      ],
+      "overflowChip": null,
+      "sparklines": [
+        {
+          "left": 64,
+          "top": 253.09,
+          "right": 276.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "kind": "latency",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
+        },
+        {
+          "left": 316.5,
+          "top": 253.09,
+          "right": 529,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "kind": "uptime",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
+        },
+        {
+          "left": 569,
+          "top": 253.09,
+          "right": 781.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "kind": "rate",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
+        },
+        {
+          "left": 821.5,
+          "top": 253.09,
+          "right": 1034,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "kind": "traffic",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
+        }
+      ],
+      "kpiColumns": [
+        {
+          "left": 64,
+          "top": 171.09,
+          "right": 276.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "kpi": "latency"
+        },
+        {
+          "left": 316.5,
+          "top": 171.09,
+          "right": 529,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "kpi": "uptime"
+        },
+        {
+          "left": 569,
+          "top": 171.09,
+          "right": 781.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "kpi": "rate"
+        },
+        {
+          "left": 821.5,
+          "top": 171.09,
+          "right": 1034,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "kpi": "traffic"
+        }
+      ],
+      "tooltip": null
+    },
+    "390/dark/empty": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "scrollWidth": 390,
+      "bodyScrollWidth": 390,
+      "scrollHeight": 9773,
+      "theme": "dark",
+      "lang": "zh-CN",
+      "colors": {
+        "background": "oklch(0.145 0.004 285)",
+        "dot": "oklab(0.965 0.000776457 -0.00289778 / 0.45)",
+        "nodePalette": {
+          "online": "oklch(0.73 0.16 152)",
+          "partial": "oklch(0.82 0.16 80)",
+          "offline": "oklch(0.62 0.2 25)"
+        },
+        "neutralSurface": [
+          46,
+          46,
+          48
+        ],
+        "litSurface": {
+          "online": [
+            58,
+            159,
+            94
+          ],
+          "partial": [
+            202,
+            148,
+            36
+          ],
+          "offline": [
+            186,
+            56,
+            56
+          ]
+        }
+      },
+      "neutralAlpha": 0.35,
+      "countryAlpha": 0.8,
+      "contrast": {
+        "neutral": 1.46,
+        "dot": 4.18,
+        "legacyDot": 3.27,
+        "online": 8.86,
+        "partial": 11.18,
+        "offline": 4.94,
+        "litOnline": 5.94,
+        "litPartial": 7.32,
+        "litOffline": 3.5
+      },
+      "hero": {
+        "left": 16,
+        "top": 81,
+        "right": 374,
+        "bottom": 936.75,
+        "width": 358,
+        "height": 855.75
+      },
+      "heroGrid": {
+        "gridTemplateColumns": "358px",
+        "columnGap": "16px",
+        "rowGap": "16px",
+        "display": "grid"
+      },
+      "card": {
+        "left": 16,
+        "top": 81,
+        "right": 374,
+        "bottom": 580.75,
+        "width": 358,
+        "height": 499.75
+      },
+      "cardPaddingX": 32,
+      "cardSurface": {
+        "backgroundColor": "oklch(0.175 0.005 285)",
+        "backgroundImage": "none",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, oklab(0.965 0.000776457 -0.00289778 / 0.1) 0px 0px 0px 1px, rgba(255, 255, 255, 0.043) 0px 1px 0px 0px inset, rgba(0, 0, 0, 0.35) 0px 1px 2px 0px",
+        "borderRadius": "16.8px"
+      },
+      "stage": {
+        "left": 25,
+        "top": 596.75,
+        "right": 365,
+        "bottom": 936.75,
+        "width": 340,
+        "height": 340
+      },
+      "stageSurface": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundImage": "none",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "none",
+        "borderRadius": "0px"
+      },
+      "globe": {
+        "left": 25,
+        "top": 596.75,
+        "right": 365,
+        "bottom": 936.75,
+        "width": 340,
+        "height": 340
+      },
+      "globePosition": "relative",
+      "globeAriaHidden": "true",
+      "globeMode": "spin",
+      "globeFacing": "137",
+      "rotationSpeed": 0.08,
+      "rotationPeriod": 78.5,
+      "globeNodes": "13",
+      "globeSummary": "JP",
+      "globeBreathe": "on",
+      "globeBreathPeriod": "2400",
+      "globeHovered": null,
+      "statusCounts": {
+        "online": 8,
+        "partial": 2,
+        "offline": 3
+      },
+      "globeInsideCard": false,
+      "landSamples": 6847,
+      "disc": {
+        "left": 25,
+        "top": 596.75,
+        "right": 365,
+        "bottom": 936.75,
+        "width": 340,
+        "height": 340
+      },
+      "canvas": {
+        "width": 340,
+        "height": 340
+      },
+      "glow": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.662 -0.0168454 -0.178206 / 0.04) 0%, rgba(0, 0, 0, 0) 70%)",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "none",
+        "borderRadius": "3.35544e+07px"
+      },
+      "outlineExists": false,
+      "hint": {
+        "tag": "BUTTON",
+        "ariaLabel": "节点颜色说明",
+        "rect": {
+          "left": 325,
+          "top": 596.75,
+          "right": 365,
+          "bottom": 636.75,
+          "width": 40,
+          "height": 40
+        },
+        "tooltip": null
+      },
+      "heroAria": "服务概况",
+      "palette": {
+        "online": "oklch(0.73 0.16 152)",
+        "partial": "oklch(0.82 0.16 80)",
+        "offline": "oklch(0.62 0.2 25)"
+      },
+      "serverGrid": {
+        "left": 16,
+        "top": 1080.75,
+        "right": 374,
+        "bottom": 9757.34,
+        "width": 358,
+        "height": 8676.59
+      },
+      "serverGridColumns": "358px",
+      "serverGridGap": "16px",
+      "serverCards": [
+        {
+          "left": 16,
+          "top": 1080.75,
+          "right": 374,
+          "bottom": 1427.14,
+          "width": 358,
+          "height": 346.39
+        },
+        {
+          "left": 16,
+          "top": 1443.14,
+          "right": 374,
+          "bottom": 1789.53,
+          "width": 358,
+          "height": 346.39
+        },
+        {
+          "left": 16,
+          "top": 1805.53,
+          "right": 374,
+          "bottom": 2151.92,
+          "width": 358,
+          "height": 346.39
+        },
+        {
+          "left": 16,
+          "top": 2167.92,
+          "right": 374,
+          "bottom": 2514.31,
+          "width": 358,
+          "height": 346.39
+        }
+      ],
+      "chipRow": {
+        "left": 32,
+        "top": 468.75,
+        "right": 358,
+        "bottom": 564.75,
+        "width": 326,
+        "height": 96
+      },
+      "regionGrid": {
+        "left": 88,
+        "top": 480.75,
+        "right": 358,
+        "bottom": 564.75,
+        "width": 270,
+        "height": 84
+      },
+      "regionGridStyle": {
+        "columns": "132px 132px",
+        "columnGap": "6px",
+        "rowGap": "6px"
+      },
+      "emptyHintAttr": "latency",
+      "emptyLabelCount": 1,
+      "emptyLabels": [
+        {
+          "left": 299,
+          "top": 167.75,
+          "right": 358,
+          "bottom": 178.75,
+          "width": 59,
+          "height": 11,
+          "text": "数据收集中"
+        }
+      ],
+      "emptyBaselineCount": 4,
+      "chips": [
+        {
+          "left": 88,
+          "top": 480.75,
+          "right": 220,
+          "bottom": 504.75,
+          "width": 132,
+          "height": 24,
+          "continent": "AS",
+          "status": "partial",
+          "total": 13,
+          "online": 9,
+          "countryCount": 6,
+          "ariaLabel": "亚洲：在线 9 / 共 13 台",
+          "text": "亚洲9/13",
+          "background": "oklab(0.82 0.0277837 0.157569 / 0.08)",
+          "color": "oklch(0.82 0.16 80)"
+        },
+        {
+          "left": 226,
+          "top": 480.75,
+          "right": 358,
+          "bottom": 504.75,
+          "width": 132,
+          "height": 24,
+          "continent": "EU",
+          "status": "online",
+          "total": 4,
+          "online": 4,
+          "countryCount": 3,
+          "ariaLabel": "欧洲：在线 4 / 共 4 台",
+          "text": "欧洲4/4",
+          "background": "oklab(0.73 -0.141272 0.0751154 / 0.08)",
+          "color": "oklch(0.73 0.16 152)"
+        },
+        {
+          "left": 88,
+          "top": 510.75,
+          "right": 220,
+          "bottom": 534.75,
+          "width": 132,
+          "height": 24,
+          "continent": "NA",
+          "status": "partial",
+          "total": 3,
+          "online": 2,
+          "countryCount": 2,
+          "ariaLabel": "北美洲：在线 2 / 共 3 台",
+          "text": "北美洲2/3",
+          "background": "oklab(0.82 0.0277837 0.157569 / 0.08)",
+          "color": "oklch(0.82 0.16 80)"
+        },
+        {
+          "left": 226,
+          "top": 510.75,
+          "right": 358,
+          "bottom": 534.75,
+          "width": 132,
+          "height": 24,
+          "continent": "OTHER",
+          "status": "partial",
+          "total": 2,
+          "online": 1,
+          "countryCount": 1,
+          "ariaLabel": "其他：在线 1 / 共 2 台",
+          "text": "其他1/2",
+          "background": "oklab(0.82 0.0277837 0.157569 / 0.08)",
+          "color": "oklch(0.82 0.16 80)"
+        },
+        {
+          "left": 88,
+          "top": 540.75,
+          "right": 220,
+          "bottom": 564.75,
+          "width": 132,
+          "height": 24,
+          "continent": "SA",
+          "status": "offline",
+          "total": 1,
+          "online": 0,
+          "countryCount": 1,
+          "ariaLabel": "南美洲：在线 0 / 共 1 台",
+          "text": "南美洲0/1",
+          "background": "oklab(0.62 0.181262 0.0845237 / 0.08)",
+          "color": "oklch(0.62 0.2 25)"
+        },
+        {
+          "left": 226,
+          "top": 540.75,
+          "right": 358,
+          "bottom": 564.75,
+          "width": 132,
+          "height": 24,
+          "continent": "OC",
+          "status": "online",
+          "total": 1,
+          "online": 1,
+          "countryCount": 1,
+          "ariaLabel": "大洋洲：在线 1 / 共 1 台",
+          "text": "大洋洲1/1",
+          "background": "oklab(0.73 -0.141272 0.0751154 / 0.08)",
+          "color": "oklch(0.73 0.16 152)"
+        }
+      ],
+      "overflowChip": null,
+      "sparklines": [
+        {
+          "left": 221.09,
+          "top": 158.75,
+          "right": 358,
+          "bottom": 178.75,
+          "width": 136.91,
+          "height": 20,
+          "kind": "latency",
+          "state": "empty",
+          "emptyHint": "true",
+          "aria": "数据收集中"
+        },
+        {
+          "left": 221.09,
+          "top": 237.75,
+          "right": 358,
+          "bottom": 257.75,
+          "width": 136.91,
+          "height": 20,
+          "kind": "uptime",
+          "state": "empty",
+          "emptyHint": "false",
+          "aria": "数据收集中"
+        },
+        {
+          "left": 221.09,
+          "top": 316.75,
+          "right": 358,
+          "bottom": 336.75,
+          "width": 136.91,
+          "height": 20,
+          "kind": "rate",
+          "state": "empty",
+          "emptyHint": "false",
+          "aria": "数据收集中"
+        },
+        {
+          "left": 221.09,
+          "top": 395.75,
+          "right": 358,
+          "bottom": 415.75,
+          "width": 136.91,
+          "height": 20,
+          "kind": "traffic",
+          "state": "empty",
+          "emptyHint": "false",
+          "aria": "数据收集中"
+        }
+      ],
+      "kpiColumns": [
+        {
+          "left": 32,
+          "top": 141.75,
+          "right": 358,
+          "bottom": 208.75,
+          "width": 326,
+          "height": 67,
+          "kpi": "latency"
+        },
+        {
+          "left": 32,
+          "top": 208.75,
+          "right": 358,
+          "bottom": 287.75,
+          "width": 326,
+          "height": 79,
+          "kpi": "uptime"
+        },
+        {
+          "left": 32,
+          "top": 287.75,
+          "right": 358,
+          "bottom": 366.75,
+          "width": 326,
+          "height": 79,
+          "kpi": "rate"
+        },
+        {
+          "left": 32,
+          "top": 366.75,
+          "right": 358,
+          "bottom": 432.75,
+          "width": 326,
+          "height": 66,
+          "kpi": "traffic"
+        }
+      ],
+      "tooltip": null
+    },
+    "390/dark/three-regions": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "scrollWidth": 390,
+      "bodyScrollWidth": 390,
+      "scrollHeight": 4011,
+      "theme": "dark",
+      "lang": "zh-CN",
+      "colors": {
+        "background": "oklch(0.145 0.004 285)",
+        "dot": "oklab(0.965 0.000776457 -0.00289778 / 0.45)",
+        "nodePalette": {
+          "online": "oklch(0.73 0.16 152)",
+          "partial": "oklch(0.82 0.16 80)",
+          "offline": "oklch(0.62 0.2 25)"
+        },
+        "neutralSurface": [
+          46,
+          46,
+          48
+        ],
+        "litSurface": {
+          "online": [
+            58,
+            159,
+            94
+          ],
+          "partial": [
+            202,
+            148,
+            36
+          ],
+          "offline": [
+            186,
+            56,
+            56
+          ]
+        }
+      },
+      "neutralAlpha": 0.35,
+      "countryAlpha": 0.8,
+      "contrast": {
+        "neutral": 1.46,
+        "dot": 4.18,
+        "legacyDot": 3.27,
+        "online": 8.86,
+        "partial": 11.18,
+        "offline": 4.94,
+        "litOnline": 5.94,
+        "litPartial": 7.32,
+        "litOffline": 3.5
+      },
+      "hero": {
+        "left": 16,
+        "top": 81,
+        "right": 374,
+        "bottom": 919.75,
+        "width": 358,
+        "height": 838.75
+      },
+      "heroGrid": {
+        "gridTemplateColumns": "358px",
+        "columnGap": "16px",
+        "rowGap": "16px",
+        "display": "grid"
+      },
+      "card": {
+        "left": 16,
+        "top": 81,
+        "right": 374,
+        "bottom": 563.75,
+        "width": 358,
+        "height": 482.75
+      },
+      "cardPaddingX": 32,
+      "cardSurface": {
+        "backgroundColor": "oklch(0.175 0.005 285)",
+        "backgroundImage": "none",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, oklab(0.965 0.000776457 -0.00289778 / 0.1) 0px 0px 0px 1px, rgba(255, 255, 255, 0.043) 0px 1px 0px 0px inset, rgba(0, 0, 0, 0.35) 0px 1px 2px 0px",
+        "borderRadius": "16.8px"
+      },
+      "stage": {
+        "left": 25,
+        "top": 579.75,
+        "right": 365,
+        "bottom": 919.75,
+        "width": 340,
+        "height": 340
+      },
+      "stageSurface": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundImage": "none",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "none",
+        "borderRadius": "0px"
+      },
+      "globe": {
+        "left": 25,
+        "top": 579.75,
+        "right": 365,
+        "bottom": 919.75,
+        "width": 340,
+        "height": 340
+      },
+      "globePosition": "relative",
+      "globeAriaHidden": "true",
+      "globeMode": "spin",
+      "globeFacing": "137",
+      "rotationSpeed": 0.08,
+      "rotationPeriod": 78.5,
+      "globeNodes": "3",
+      "globeSummary": "JP",
+      "globeBreathe": "on",
+      "globeBreathPeriod": "2400",
+      "globeHovered": null,
+      "statusCounts": {
+        "online": 2,
+        "partial": 1,
+        "offline": 0
+      },
+      "globeInsideCard": false,
+      "landSamples": 6847,
+      "disc": {
+        "left": 25,
+        "top": 579.75,
+        "right": 365,
+        "bottom": 919.75,
+        "width": 340,
+        "height": 340
+      },
+      "canvas": {
+        "width": 340,
+        "height": 340
+      },
+      "glow": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.662 -0.0168454 -0.178206 / 0.04) 0%, rgba(0, 0, 0, 0) 70%)",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "none",
+        "borderRadius": "3.35544e+07px"
+      },
+      "outlineExists": false,
+      "hint": {
+        "tag": "BUTTON",
+        "ariaLabel": "节点颜色说明",
+        "rect": {
+          "left": 325,
+          "top": 579.75,
+          "right": 365,
+          "bottom": 619.75,
+          "width": 40,
+          "height": 40
+        },
+        "tooltip": null
+      },
+      "heroAria": "服务概况",
+      "palette": {
+        "online": "oklch(0.73 0.16 152)",
+        "partial": "oklch(0.82 0.16 80)",
+        "offline": "oklch(0.62 0.2 25)"
+      },
+      "serverGrid": {
+        "left": 16,
+        "top": 1063.75,
+        "right": 374,
+        "bottom": 3994.88,
+        "width": 358,
+        "height": 2931.13
+      },
+      "serverGridColumns": "358px",
+      "serverGridGap": "16px",
+      "serverCards": [
+        {
+          "left": 16,
+          "top": 1063.75,
+          "right": 374,
+          "bottom": 1416.14,
+          "width": 358,
+          "height": 352.39
+        },
+        {
+          "left": 16,
+          "top": 1432.14,
+          "right": 374,
+          "bottom": 1784.53,
+          "width": 358,
+          "height": 352.39
+        },
+        {
+          "left": 16,
+          "top": 1800.53,
+          "right": 374,
+          "bottom": 2152.92,
+          "width": 358,
+          "height": 352.39
+        },
+        {
+          "left": 16,
+          "top": 2168.92,
+          "right": 374,
+          "bottom": 2521.31,
+          "width": 358,
+          "height": 352.39
+        }
+      ],
+      "chipRow": {
+        "left": 32,
+        "top": 481.75,
+        "right": 358,
+        "bottom": 547.75,
+        "width": 326,
+        "height": 66
+      },
+      "regionGrid": {
+        "left": 88,
+        "top": 493.75,
+        "right": 358,
+        "bottom": 547.75,
+        "width": 270,
+        "height": 54
+      },
+      "regionGridStyle": {
+        "columns": "132px 132px",
+        "columnGap": "6px",
+        "rowGap": "6px"
+      },
+      "emptyHintAttr": null,
+      "emptyLabelCount": 0,
+      "emptyLabels": [],
+      "emptyBaselineCount": 0,
+      "chips": [
+        {
+          "left": 88,
+          "top": 493.75,
+          "right": 220,
+          "bottom": 517.75,
+          "width": 132,
+          "height": 24,
+          "continent": "AS",
+          "status": "online",
+          "total": 4,
+          "online": 4,
+          "countryCount": 1,
+          "ariaLabel": "亚洲：在线 4 / 共 4 台",
+          "text": "亚洲4/4",
+          "background": "oklab(0.73 -0.141272 0.0751154 / 0.08)",
+          "color": "oklch(0.73 0.16 152)"
+        },
+        {
+          "left": 226,
+          "top": 493.75,
+          "right": 358,
+          "bottom": 517.75,
+          "width": 132,
+          "height": 24,
+          "continent": "EU",
+          "status": "online",
+          "total": 2,
+          "online": 2,
+          "countryCount": 1,
+          "ariaLabel": "欧洲：在线 2 / 共 2 台",
+          "text": "欧洲2/2",
+          "background": "oklab(0.73 -0.141272 0.0751154 / 0.08)",
+          "color": "oklch(0.73 0.16 152)"
+        },
+        {
+          "left": 88,
+          "top": 523.75,
+          "right": 220,
+          "bottom": 547.75,
+          "width": 132,
+          "height": 24,
+          "continent": "NA",
+          "status": "partial",
+          "total": 2,
+          "online": 1,
+          "countryCount": 1,
+          "ariaLabel": "北美洲：在线 1 / 共 2 台",
+          "text": "北美洲1/2",
+          "background": "oklab(0.82 0.0277837 0.157569 / 0.08)",
+          "color": "oklch(0.82 0.16 80)"
+        }
+      ],
+      "overflowChip": null,
+      "sparklines": [
+        {
+          "left": 221.09,
+          "top": 158.75,
+          "right": 358,
+          "bottom": 178.75,
+          "width": 136.91,
+          "height": 20,
+          "kind": "latency",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
+        },
+        {
+          "left": 221.09,
+          "top": 237.75,
+          "right": 358,
+          "bottom": 257.75,
+          "width": 136.91,
+          "height": 20,
+          "kind": "uptime",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
+        },
+        {
+          "left": 221.09,
+          "top": 322.75,
+          "right": 358,
+          "bottom": 342.75,
+          "width": 136.91,
+          "height": 20,
+          "kind": "rate",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
+        },
+        {
+          "left": 221.09,
+          "top": 408.25,
+          "right": 358,
+          "bottom": 428.25,
+          "width": 136.91,
+          "height": 20,
+          "kind": "traffic",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
+        }
+      ],
+      "kpiColumns": [
+        {
+          "left": 32,
+          "top": 141.75,
+          "right": 358,
+          "bottom": 208.75,
+          "width": 326,
+          "height": 67,
+          "kpi": "latency"
+        },
+        {
+          "left": 32,
+          "top": 208.75,
+          "right": 358,
+          "bottom": 287.75,
+          "width": 326,
+          "height": 79,
+          "kpi": "uptime"
+        },
+        {
+          "left": 32,
+          "top": 287.75,
+          "right": 358,
+          "bottom": 378.75,
+          "width": 326,
+          "height": 91,
+          "kpi": "rate"
+        },
+        {
+          "left": 32,
+          "top": 378.75,
+          "right": 358,
+          "bottom": 445.75,
+          "width": 326,
+          "height": 67,
+          "kpi": "traffic"
+        }
+      ],
+      "tooltip": null
+    },
+    "390/light/empty": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "scrollWidth": 390,
+      "bodyScrollWidth": 390,
+      "scrollHeight": 9773,
+      "theme": "light",
+      "lang": "zh-CN",
+      "colors": {
+        "background": "oklch(0.979 0.003 264.5)",
+        "dot": "rgb(114, 122, 140)",
+        "nodePalette": {
+          "online": "oklch(0.52 0.14 152)",
+          "partial": "oklch(0.53 0.146 49)",
+          "offline": "oklch(0.57 0.208 25.3)"
+        },
+        "neutralSurface": [
+          201,
+          204,
+          212
+        ],
+        "litSurface": {
+          "online": [
+            49,
+            151,
+            99
+          ],
+          "partial": [
+            186,
+            110,
+            50
+          ],
+          "offline": [
+            222,
+            82,
+            88
+          ]
+        }
+      },
+      "neutralAlpha": 0.35,
+      "countryAlpha": 0.8,
+      "contrast": {
+        "neutral": 1.51,
+        "dot": 4.05,
+        "legacyDot": 2.41,
+        "online": 4.82,
+        "partial": 5.26,
+        "offline": 4.67,
+        "litOnline": 3.44,
+        "litPartial": 3.68,
+        "litOffline": 3.62
+      },
+      "hero": {
+        "left": 16,
+        "top": 81,
+        "right": 374,
+        "bottom": 936.75,
+        "width": 358,
+        "height": 855.75
+      },
+      "heroGrid": {
+        "gridTemplateColumns": "358px",
+        "columnGap": "16px",
+        "rowGap": "16px",
+        "display": "grid"
+      },
+      "card": {
+        "left": 16,
+        "top": 81,
+        "right": 374,
+        "bottom": 580.75,
+        "width": 358,
+        "height": 499.75
+      },
+      "cardPaddingX": 32,
+      "cardSurface": {
+        "backgroundColor": "oklch(1 0 0)",
+        "backgroundImage": "none",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, oklab(0.253 -0.00136089 -0.0299691 / 0.1) 0px 0px 0px 1px, oklch(0.253 0.03 267.4 / 0.06) 0px 1px 2px 0px, oklch(0.253 0.03 267.4 / 0.04) 0px 4px 12px 0px",
+        "borderRadius": "16.8px"
+      },
+      "stage": {
+        "left": 25,
+        "top": 596.75,
+        "right": 365,
+        "bottom": 936.75,
+        "width": 340,
+        "height": 340
+      },
+      "stageSurface": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundImage": "none",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "none",
+        "borderRadius": "0px"
+      },
+      "globe": {
+        "left": 25,
+        "top": 596.75,
+        "right": 365,
+        "bottom": 936.75,
+        "width": 340,
+        "height": 340
+      },
+      "globePosition": "relative",
+      "globeAriaHidden": "true",
+      "globeMode": "spin",
+      "globeFacing": "137",
+      "rotationSpeed": 0.08,
+      "rotationPeriod": 78.5,
+      "globeNodes": "13",
+      "globeSummary": "JP",
+      "globeBreathe": "on",
+      "globeBreathPeriod": "2400",
+      "globeHovered": null,
+      "statusCounts": {
+        "online": 8,
+        "partial": 2,
+        "offline": 3
+      },
+      "globeInsideCard": false,
+      "landSamples": 6847,
+      "disc": {
+        "left": 25,
+        "top": 596.75,
+        "right": 365,
+        "bottom": 936.75,
+        "width": 340,
+        "height": 340
+      },
+      "canvas": {
+        "width": 340,
+        "height": 340
+      },
+      "glow": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.424 -0.0151355 -0.198424 / 0.03) 0%, rgba(0, 0, 0, 0) 70%)",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "none",
+        "borderRadius": "3.35544e+07px"
+      },
+      "outlineExists": false,
+      "hint": {
+        "tag": "BUTTON",
+        "ariaLabel": "节点颜色说明",
+        "rect": {
+          "left": 325,
+          "top": 596.75,
+          "right": 365,
+          "bottom": 636.75,
+          "width": 40,
+          "height": 40
+        },
+        "tooltip": null
+      },
+      "heroAria": "服务概况",
+      "palette": {
+        "online": "oklch(0.52 0.14 152)",
+        "partial": "oklch(0.53 0.146 49)",
+        "offline": "oklch(0.57 0.208 25.3)"
+      },
+      "serverGrid": {
+        "left": 16,
+        "top": 1080.75,
+        "right": 374,
+        "bottom": 9757.34,
+        "width": 358,
+        "height": 8676.59
+      },
+      "serverGridColumns": "358px",
+      "serverGridGap": "16px",
+      "serverCards": [
+        {
+          "left": 16,
+          "top": 1080.75,
+          "right": 374,
+          "bottom": 1427.14,
+          "width": 358,
+          "height": 346.39
+        },
+        {
+          "left": 16,
+          "top": 1443.14,
+          "right": 374,
+          "bottom": 1789.53,
+          "width": 358,
+          "height": 346.39
+        },
+        {
+          "left": 16,
+          "top": 1805.53,
+          "right": 374,
+          "bottom": 2151.92,
+          "width": 358,
+          "height": 346.39
+        },
+        {
+          "left": 16,
+          "top": 2167.92,
+          "right": 374,
+          "bottom": 2514.31,
+          "width": 358,
+          "height": 346.39
+        }
+      ],
+      "chipRow": {
+        "left": 32,
+        "top": 468.75,
+        "right": 358,
+        "bottom": 564.75,
+        "width": 326,
+        "height": 96
+      },
+      "regionGrid": {
+        "left": 88,
+        "top": 480.75,
+        "right": 358,
+        "bottom": 564.75,
+        "width": 270,
+        "height": 84
+      },
+      "regionGridStyle": {
+        "columns": "132px 132px",
+        "columnGap": "6px",
+        "rowGap": "6px"
+      },
+      "emptyHintAttr": "latency",
+      "emptyLabelCount": 1,
+      "emptyLabels": [
+        {
+          "left": 299,
+          "top": 167.75,
+          "right": 358,
+          "bottom": 178.75,
+          "width": 59,
+          "height": 11,
+          "text": "数据收集中"
+        }
+      ],
+      "emptyBaselineCount": 4,
+      "chips": [
+        {
+          "left": 88,
+          "top": 480.75,
+          "right": 220,
+          "bottom": 504.75,
+          "width": 132,
+          "height": 24,
+          "continent": "AS",
+          "status": "partial",
+          "total": 13,
+          "online": 9,
+          "countryCount": 6,
+          "ariaLabel": "亚洲：在线 9 / 共 13 台",
+          "text": "亚洲9/13",
+          "background": "oklab(0.53 0.0957846 0.110188 / 0.08)",
+          "color": "oklch(0.53 0.146 49)"
+        },
+        {
+          "left": 226,
+          "top": 480.75,
+          "right": 358,
+          "bottom": 504.75,
+          "width": 132,
+          "height": 24,
+          "continent": "EU",
+          "status": "online",
+          "total": 4,
+          "online": 4,
+          "countryCount": 3,
+          "ariaLabel": "欧洲：在线 4 / 共 4 台",
+          "text": "欧洲4/4",
+          "background": "oklab(0.52 -0.123613 0.065726 / 0.08)",
+          "color": "oklch(0.52 0.14 152)"
+        },
+        {
+          "left": 88,
+          "top": 510.75,
+          "right": 220,
+          "bottom": 534.75,
+          "width": 132,
+          "height": 24,
+          "continent": "NA",
+          "status": "partial",
+          "total": 3,
+          "online": 2,
+          "countryCount": 2,
+          "ariaLabel": "北美洲：在线 2 / 共 3 台",
+          "text": "北美洲2/3",
+          "background": "oklab(0.53 0.0957846 0.110188 / 0.08)",
+          "color": "oklch(0.53 0.146 49)"
+        },
+        {
+          "left": 226,
+          "top": 510.75,
+          "right": 358,
+          "bottom": 534.75,
+          "width": 132,
+          "height": 24,
+          "continent": "OTHER",
+          "status": "partial",
+          "total": 2,
+          "online": 1,
+          "countryCount": 1,
+          "ariaLabel": "其他：在线 1 / 共 2 台",
+          "text": "其他1/2",
+          "background": "oklab(0.53 0.0957846 0.110188 / 0.08)",
+          "color": "oklch(0.53 0.146 49)"
+        },
+        {
+          "left": 88,
+          "top": 540.75,
+          "right": 220,
+          "bottom": 564.75,
+          "width": 132,
+          "height": 24,
+          "continent": "SA",
+          "status": "offline",
+          "total": 1,
+          "online": 0,
+          "countryCount": 1,
+          "ariaLabel": "南美洲：在线 0 / 共 1 台",
+          "text": "南美洲0/1",
+          "background": "oklab(0.57 0.188049 0.0888904 / 0.08)",
+          "color": "oklch(0.57 0.208 25.3)"
+        },
+        {
+          "left": 226,
+          "top": 540.75,
+          "right": 358,
+          "bottom": 564.75,
+          "width": 132,
+          "height": 24,
+          "continent": "OC",
+          "status": "online",
+          "total": 1,
+          "online": 1,
+          "countryCount": 1,
+          "ariaLabel": "大洋洲：在线 1 / 共 1 台",
+          "text": "大洋洲1/1",
+          "background": "oklab(0.52 -0.123613 0.065726 / 0.08)",
+          "color": "oklch(0.52 0.14 152)"
+        }
+      ],
+      "overflowChip": null,
+      "sparklines": [
+        {
+          "left": 221.09,
+          "top": 158.75,
+          "right": 358,
+          "bottom": 178.75,
+          "width": 136.91,
+          "height": 20,
+          "kind": "latency",
+          "state": "empty",
+          "emptyHint": "true",
+          "aria": "数据收集中"
+        },
+        {
+          "left": 221.09,
+          "top": 237.75,
+          "right": 358,
+          "bottom": 257.75,
+          "width": 136.91,
+          "height": 20,
+          "kind": "uptime",
+          "state": "empty",
+          "emptyHint": "false",
+          "aria": "数据收集中"
+        },
+        {
+          "left": 221.09,
+          "top": 316.75,
+          "right": 358,
+          "bottom": 336.75,
+          "width": 136.91,
+          "height": 20,
+          "kind": "rate",
+          "state": "empty",
+          "emptyHint": "false",
+          "aria": "数据收集中"
+        },
+        {
+          "left": 221.09,
+          "top": 395.75,
+          "right": 358,
+          "bottom": 415.75,
+          "width": 136.91,
+          "height": 20,
+          "kind": "traffic",
+          "state": "empty",
+          "emptyHint": "false",
+          "aria": "数据收集中"
+        }
+      ],
+      "kpiColumns": [
+        {
+          "left": 32,
+          "top": 141.75,
+          "right": 358,
+          "bottom": 208.75,
+          "width": 326,
+          "height": 67,
+          "kpi": "latency"
+        },
+        {
+          "left": 32,
+          "top": 208.75,
+          "right": 358,
+          "bottom": 287.75,
+          "width": 326,
+          "height": 79,
+          "kpi": "uptime"
+        },
+        {
+          "left": 32,
+          "top": 287.75,
+          "right": 358,
+          "bottom": 366.75,
+          "width": 326,
+          "height": 79,
+          "kpi": "rate"
+        },
+        {
+          "left": 32,
+          "top": 366.75,
+          "right": 358,
+          "bottom": 432.75,
+          "width": 326,
+          "height": 66,
+          "kpi": "traffic"
+        }
+      ],
+      "tooltip": null
+    },
+    "390/light/three-regions": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "scrollWidth": 390,
+      "bodyScrollWidth": 390,
+      "scrollHeight": 4011,
+      "theme": "light",
+      "lang": "zh-CN",
+      "colors": {
+        "background": "oklch(0.979 0.003 264.5)",
+        "dot": "rgb(114, 122, 140)",
+        "nodePalette": {
+          "online": "oklch(0.52 0.14 152)",
+          "partial": "oklch(0.53 0.146 49)",
+          "offline": "oklch(0.57 0.208 25.3)"
+        },
+        "neutralSurface": [
+          201,
+          204,
+          212
+        ],
+        "litSurface": {
+          "online": [
+            49,
+            151,
+            99
+          ],
+          "partial": [
+            186,
+            110,
+            50
+          ],
+          "offline": [
+            222,
+            82,
+            88
+          ]
+        }
+      },
+      "neutralAlpha": 0.35,
+      "countryAlpha": 0.8,
+      "contrast": {
+        "neutral": 1.51,
+        "dot": 4.05,
+        "legacyDot": 2.41,
+        "online": 4.82,
+        "partial": 5.26,
+        "offline": 4.67,
+        "litOnline": 3.44,
+        "litPartial": 3.68,
+        "litOffline": 3.62
+      },
+      "hero": {
+        "left": 16,
+        "top": 81,
+        "right": 374,
+        "bottom": 919.75,
+        "width": 358,
+        "height": 838.75
+      },
+      "heroGrid": {
+        "gridTemplateColumns": "358px",
+        "columnGap": "16px",
+        "rowGap": "16px",
+        "display": "grid"
+      },
+      "card": {
+        "left": 16,
+        "top": 81,
+        "right": 374,
+        "bottom": 563.75,
+        "width": 358,
+        "height": 482.75
+      },
+      "cardPaddingX": 32,
+      "cardSurface": {
+        "backgroundColor": "oklch(1 0 0)",
+        "backgroundImage": "none",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, oklab(0.253 -0.00136089 -0.0299691 / 0.1) 0px 0px 0px 1px, oklch(0.253 0.03 267.4 / 0.06) 0px 1px 2px 0px, oklch(0.253 0.03 267.4 / 0.04) 0px 4px 12px 0px",
+        "borderRadius": "16.8px"
+      },
+      "stage": {
+        "left": 25,
+        "top": 579.75,
+        "right": 365,
+        "bottom": 919.75,
+        "width": 340,
+        "height": 340
+      },
+      "stageSurface": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundImage": "none",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "none",
+        "borderRadius": "0px"
+      },
+      "globe": {
+        "left": 25,
+        "top": 579.75,
+        "right": 365,
+        "bottom": 919.75,
+        "width": 340,
+        "height": 340
+      },
+      "globePosition": "relative",
+      "globeAriaHidden": "true",
+      "globeMode": "spin",
+      "globeFacing": "137",
+      "rotationSpeed": 0.08,
+      "rotationPeriod": 78.5,
+      "globeNodes": "3",
+      "globeSummary": "JP",
+      "globeBreathe": "on",
+      "globeBreathPeriod": "2400",
+      "globeHovered": null,
+      "statusCounts": {
+        "online": 2,
+        "partial": 1,
+        "offline": 0
+      },
+      "globeInsideCard": false,
+      "landSamples": 6847,
+      "disc": {
+        "left": 25,
+        "top": 579.75,
+        "right": 365,
+        "bottom": 919.75,
+        "width": 340,
+        "height": 340
+      },
+      "canvas": {
+        "width": 340,
+        "height": 340
+      },
+      "glow": {
+        "backgroundColor": "rgba(0, 0, 0, 0)",
+        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.424 -0.0151355 -0.198424 / 0.03) 0%, rgba(0, 0, 0, 0) 70%)",
+        "borderTopWidth": "0px",
+        "borderRightWidth": "0px",
+        "borderBottomWidth": "0px",
+        "borderLeftWidth": "0px",
+        "boxShadow": "none",
+        "borderRadius": "3.35544e+07px"
+      },
+      "outlineExists": false,
+      "hint": {
+        "tag": "BUTTON",
+        "ariaLabel": "节点颜色说明",
+        "rect": {
+          "left": 325,
+          "top": 579.75,
+          "right": 365,
+          "bottom": 619.75,
+          "width": 40,
+          "height": 40
+        },
+        "tooltip": null
+      },
+      "heroAria": "服务概况",
+      "palette": {
+        "online": "oklch(0.52 0.14 152)",
+        "partial": "oklch(0.53 0.146 49)",
+        "offline": "oklch(0.57 0.208 25.3)"
+      },
+      "serverGrid": {
+        "left": 16,
+        "top": 1063.75,
+        "right": 374,
+        "bottom": 3994.88,
+        "width": 358,
+        "height": 2931.13
+      },
+      "serverGridColumns": "358px",
+      "serverGridGap": "16px",
+      "serverCards": [
+        {
+          "left": 16,
+          "top": 1063.75,
+          "right": 374,
+          "bottom": 1416.14,
+          "width": 358,
+          "height": 352.39
+        },
+        {
+          "left": 16,
+          "top": 1432.14,
+          "right": 374,
+          "bottom": 1784.53,
+          "width": 358,
+          "height": 352.39
+        },
+        {
+          "left": 16,
+          "top": 1800.53,
+          "right": 374,
+          "bottom": 2152.92,
+          "width": 358,
+          "height": 352.39
+        },
+        {
+          "left": 16,
+          "top": 2168.92,
+          "right": 374,
+          "bottom": 2521.31,
+          "width": 358,
+          "height": 352.39
+        }
+      ],
+      "chipRow": {
+        "left": 32,
+        "top": 481.75,
+        "right": 358,
+        "bottom": 547.75,
+        "width": 326,
+        "height": 66
+      },
+      "regionGrid": {
+        "left": 88,
+        "top": 493.75,
+        "right": 358,
+        "bottom": 547.75,
+        "width": 270,
+        "height": 54
+      },
+      "regionGridStyle": {
+        "columns": "132px 132px",
+        "columnGap": "6px",
+        "rowGap": "6px"
+      },
+      "emptyHintAttr": null,
+      "emptyLabelCount": 0,
+      "emptyLabels": [],
+      "emptyBaselineCount": 0,
+      "chips": [
+        {
+          "left": 88,
+          "top": 493.75,
+          "right": 220,
+          "bottom": 517.75,
+          "width": 132,
+          "height": 24,
+          "continent": "AS",
+          "status": "online",
+          "total": 4,
+          "online": 4,
+          "countryCount": 1,
+          "ariaLabel": "亚洲：在线 4 / 共 4 台",
+          "text": "亚洲4/4",
+          "background": "oklab(0.52 -0.123613 0.065726 / 0.08)",
+          "color": "oklch(0.52 0.14 152)"
+        },
+        {
+          "left": 226,
+          "top": 493.75,
+          "right": 358,
+          "bottom": 517.75,
+          "width": 132,
+          "height": 24,
+          "continent": "EU",
+          "status": "online",
+          "total": 2,
+          "online": 2,
+          "countryCount": 1,
+          "ariaLabel": "欧洲：在线 2 / 共 2 台",
+          "text": "欧洲2/2",
+          "background": "oklab(0.52 -0.123613 0.065726 / 0.08)",
+          "color": "oklch(0.52 0.14 152)"
+        },
+        {
+          "left": 88,
+          "top": 523.75,
+          "right": 220,
+          "bottom": 547.75,
+          "width": 132,
+          "height": 24,
+          "continent": "NA",
+          "status": "partial",
+          "total": 2,
+          "online": 1,
+          "countryCount": 1,
+          "ariaLabel": "北美洲：在线 1 / 共 2 台",
+          "text": "北美洲1/2",
+          "background": "oklab(0.53 0.0957846 0.110188 / 0.08)",
+          "color": "oklch(0.53 0.146 49)"
+        }
+      ],
+      "overflowChip": null,
+      "sparklines": [
+        {
+          "left": 221.09,
+          "top": 158.75,
+          "right": 358,
+          "bottom": 178.75,
+          "width": 136.91,
+          "height": 20,
+          "kind": "latency",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
+        },
+        {
+          "left": 221.09,
+          "top": 237.75,
+          "right": 358,
+          "bottom": 257.75,
+          "width": 136.91,
+          "height": 20,
+          "kind": "uptime",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
+        },
+        {
+          "left": 221.09,
+          "top": 322.75,
+          "right": 358,
+          "bottom": 342.75,
+          "width": 136.91,
+          "height": 20,
+          "kind": "rate",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
+        },
+        {
+          "left": 221.09,
+          "top": 408.25,
+          "right": 358,
+          "bottom": 428.25,
+          "width": 136.91,
+          "height": 20,
+          "kind": "traffic",
+          "state": "ready",
+          "emptyHint": null,
+          "aria": null
+        }
+      ],
+      "kpiColumns": [
+        {
+          "left": 32,
+          "top": 141.75,
+          "right": 358,
+          "bottom": 208.75,
+          "width": 326,
+          "height": 67,
+          "kpi": "latency"
+        },
+        {
+          "left": 32,
+          "top": 208.75,
+          "right": 358,
+          "bottom": 287.75,
+          "width": 326,
+          "height": 79,
+          "kpi": "uptime"
+        },
+        {
+          "left": 32,
+          "top": 287.75,
+          "right": 358,
+          "bottom": 378.75,
+          "width": 326,
+          "height": 91,
+          "kpi": "rate"
+        },
+        {
+          "left": 32,
+          "top": 378.75,
+          "right": 358,
+          "bottom": 445.75,
+          "width": 326,
+          "height": 67,
           "kpi": "traffic"
         }
       ],

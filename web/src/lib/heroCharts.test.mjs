@@ -217,14 +217,48 @@ test("sparkline bridges no-data buckets instead of breaking the line", () => {
   assert.match(spark, /if \(!geometry \|\| !drawn\)/);
 });
 
-test("no data renders a dashed baseline instead of a zero line", () => {
+test("no data renders a faint bottom baseline, not a centered label", () => {
   const spark = read("../components/status/HeroSparkline.tsx");
   assert.match(spark, /data-state="empty"/);
   assert.match(spark, /data-state="ready"/);
-  assert.match(spark, /border-dashed/);
+  // 空态基线贴底、极淡虚线；不再居中写「数据收集中」。
+  assert.match(
+    spark,
+    /data-slot="hero-sparkline-empty-baseline"[\s\S]{0,160}absolute inset-x-0 bottom-0 border-t border-dashed border-border\/40/,
+  );
+  assert.doesNotMatch(spark, /items-center justify-center/);
+  // 文案只在右下角出现，且由共享标记决定是否显示。
+  assert.match(spark, /data-slot="hero-sparkline-empty-label"/);
+  assert.match(spark, /showEmptyHint/);
+  assert.match(spark, /right-0 bottom-0 bg-card pl-1 text-\[11px\]/);
+  // 空的 aria-label / role 保持不变（读屏仍知道这里是空图）。
+  assert.match(
+    spark,
+    /role="img"[\s\S]{0,160}aria-label=\{t\("publicStatus\.hero\.chartEmpty"\)\}/,
+  );
   // 「画不画」取决于几何里有没有可画线段，而不是数值是否为 0。
   assert.match(spark, /line\.path !== null/);
   assert.match(spark, /publicStatus\.hero\.chartEmpty/);
+});
+
+test("one card shows the empty hint at most once, on the first empty KPI", () => {
+  const hero = read("../components/status/Hero.tsx");
+  const spark = read("../components/status/HeroSparkline.tsx");
+  // 共享 data-* 标记：卡片记录由哪一列负责这唯一一条提示。
+  assert.match(hero, /data-hero-empty-hint=/);
+  assert.match(hero, /const emptyHintKpi =/);
+  // 按 KPI 顺序找第一张空图；四列全空时就是第一列。
+  assert.match(
+    hero,
+    /emptyHintKpi =\s*latencyEmpty\s*\?\s*"latency"\s*:\s*uptimeEmpty\s*\?\s*"uptime"\s*:\s*rateEmpty\s*\?\s*"rate"\s*:\s*trafficEmpty\s*\?\s*"traffic"\s*:\s*null/,
+  );
+  // 每张图只按同一份标记决定是否显示文字，不各写一套空态判断。
+  assert.match(hero, /showEmptyHint=\{emptyHintKpi === "latency"\}/);
+  assert.match(hero, /showEmptyHint=\{emptyHintKpi === "traffic"\}/);
+  assert.match(spark, /showEmptyHint\?: boolean/);
+  assert.match(spark, /data-empty-hint=\{showEmptyHint \? "true" : "false"\}/);
+  // 计数口径：至少两个有效点才画得出趋势，与迷你图的 minPoints: 2 一致。
+  assert.match(hero, /function hasTrend\(/);
 });
 
 test("uptime uses a fixed 0–100% axis, rate and traffic stay zero-based", () => {
@@ -271,6 +305,21 @@ test("continent chips are read-only, capped at 6 and use the 8% status tints", (
   for (const tone of ["success", "warning", "destructive"]) {
     assert.match(hero, new RegExp(`bg-${tone}/\\[0\\.08\\]`));
   }
+  // 等宽 grid：≥sm 用 auto-fit + 96px 下限，3 枚时三枚平分整行；
+  // 390 下两列换行。chip 与 +N 都吃满自己的格子（w-full）。
+  assert.match(hero, /data-region-grid/);
+  assert.match(hero, /grid-cols-2/);
+  assert.match(
+    hero,
+    /sm:grid-cols-\[repeat\(auto-fit,minmax\(96px,1fr\)\)\]/,
+  );
+  assert.match(hero, /flex h-6 w-full min-w-0 items-center justify-center/);
+  assert.match(hero, /flex h-6 w-full items-center justify-center/);
+  // 旧的 flex-wrap 芯片行不能回来。
+  assert.doesNotMatch(
+    hero,
+    /role="list"[\s\S]{0,200}flex min-w-0 flex-1 flex-wrap items-center gap-1\.5/,
+  );
   assert.match(hero, /continentChips/);
   assert.match(hero, /continentNameKey\(group\.continent\)/);
   assert.match(hero, /data-region-continent=\{group\.continent\}/);
@@ -382,7 +431,10 @@ test("the fourth KPI shows today's traffic and a cumulative subline", () => {
   assert.match(hero, /summary\.traffic_today/);
   assert.match(hero, /summary\.traffic_month/);
   assert.match(hero, /heroTrafficSeries\(series\)/);
-  assert.match(hero, /<HeroSparkline kind="traffic" data=\{trafficChart\} \/>/);
+  assert.match(
+    hero,
+    /<HeroSparkline[\s\S]{0,160}kind="traffic"[\s\S]{0,160}data=\{trafficChart\}/,
+  );
   assert.match(hero, /formatByteValue\(totalTraffic\)/);
   // 旧脚注的今日 / 累计流量已删除，脚注只留最忙节点。
   assert.doesNotMatch(hero, /summary\.monthTraffic/);
@@ -432,7 +484,7 @@ test("empty label is readable: 11px, opaque muted", () => {
   assert.doesNotMatch(spark, /text-\[9px\]/);
   assert.match(
     spark,
-    /bg-card px-1 text-\[11px\] leading-none text-muted-foreground/,
+    /right-0 bottom-0 bg-card pl-1 text-\[11px\] leading-none text-muted-foreground/,
   );
 });
 

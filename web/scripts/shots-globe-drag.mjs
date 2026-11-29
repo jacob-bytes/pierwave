@@ -11,7 +11,7 @@
  *   四个已知坐标验证真实 `worldMapPaths.json` 的归属，并记录耗时与命中数；
  * - 中国 3/3 全绿、日本 3/4 部分黄、澳大利亚 0/1 全红、俄罗斯（无节点）
  *   保持中性灰：画布像素取样 + 四张截图；
- * - 国家整片点阵透明度 0.8，节点圆心仍是更亮的那盏灯；
+ * - 有节点国家整片点阵透明度 0.8、无节点国家 0.35，节点圆心仍是最亮的灯；
  * - 拖拽：水平 0.55°/px、垂直 ±35° 俯仰，光标 grab/grabbing，球内
  *   touch-action: none；拖动期间自转暂停，松手 1.5s 后恢复；
  * - reduced-motion 下不自动旋转，但仍可拖拽且松手后停在拖到的角度；
@@ -50,6 +50,7 @@ import zh from "../src/i18n/zh-CN.ts";
 import {
   GLOBE_COUNTRY_DOT_ALPHA,
   GLOBE_DRAG_RESUME_MS,
+  GLOBE_NEUTRAL_DOT_ALPHA,
   GLOBE_PITCH_LIMIT_DEG,
   GLOBE_SAMPLE_STEP_DEG,
   globeCountryColorTable,
@@ -506,7 +507,10 @@ async function readGlobe(page) {
       assigned: number("data-globe-country-assigned"),
       countryMs: number("data-globe-country-ms"),
       countryAlpha: number("data-globe-country-alpha"),
+      neutralAlpha: number("data-globe-neutral-alpha"),
       rotation: number("data-globe-rotation"),
+      rotationSpeed: number("data-globe-rotation-speed"),
+      rotationPeriod: number("data-globe-rotation-period"),
       pitch: number("data-globe-pitch"),
       pitchLimit: number("data-globe-pitch-limit"),
       resumeMs: number("data-globe-resume-ms"),
@@ -809,9 +813,22 @@ async function runRegions(page, label) {
     String(globe.countryMs),
   );
   check(
-    `${label}: 国家整片点阵透明度 0.8`,
-    globe.countryAlpha === GLOBE_COUNTRY_DOT_ALPHA,
-    String(globe.countryAlpha),
+    `${label}: 有节点国家整片点阵透明度 0.8 / 无节点 0.35`,
+    globe.countryAlpha === GLOBE_COUNTRY_DOT_ALPHA &&
+      globe.neutralAlpha === GLOBE_NEUTRAL_DOT_ALPHA,
+    JSON.stringify({
+      country: globe.countryAlpha,
+      neutral: globe.neutralAlpha,
+    }),
+  );
+  check(
+    `${label}: 自转速度 0.08 rad/s（约 ${globe.rotationPeriod}s 一圈）`,
+    globe.rotationSpeed === 0.08 &&
+      Math.abs(globe.rotationPeriod - 78.5) <= 0.1,
+    JSON.stringify({
+      speed: globe.rotationSpeed,
+      period: globe.rotationPeriod,
+    }),
   );
   check(
     `${label}: 三档节点状态计数（1 绿 / 1 黄 / 1 红）`,
@@ -866,7 +883,9 @@ async function runRegions(page, label) {
       const expected = palette[sample.group];
       const expectedAlpha =
         globeDepthAlpha(sample.z) *
-        (sample.group === "neutral" ? 1 : GLOBE_COUNTRY_DOT_ALPHA) *
+        (sample.group === "neutral"
+          ? GLOBE_NEUTRAL_DOT_ALPHA
+          : GLOBE_COUNTRY_DOT_ALPHA) *
         (sample.group === "neutral" ? palette.neutral[3] / 255 : 1) *
         255;
       check(
@@ -1378,8 +1397,9 @@ each country from \`worldMapPaths.json\` is filled with a unique colour (ISO2 �
 channel i+1) into a **1440×720** offscreen canvas; reading those pixels tags
 every 1.5° land sample with its country. This runs once, cached at module level.
 Countries with nodes tint their whole land area in the status colour at **0.8**
-alpha, node-less countries stay neutral, and the node centres remain the
-brighter, larger lights; tooltips are unchanged.
+alpha while node-less countries drop to **0.35**, and the node centres remain
+the brighter, larger lights; tooltips are unchanged. Auto-spin is **0.08 rad/s**
+(about 78.5s per turn).
 
 Attribution probes (four real coordinates, checked by rebuilding the atlas
 independently in the script): Shanghai → CN, Paris → FR, Sydney → AU, Moscow →
@@ -1403,7 +1423,9 @@ the view stays where it was released.
 | 归到国家 / attributed | ${report.summary?.assigned ?? "—"} |
 | 归属计算 / attribution cost | ${report.summary?.countryMs ?? "—"} ms（一次 / once） |
 | 国家数 / countries in atlas | ${Object.keys(WORLD_PATHS).length} |
-| 国家点阵透明度 / country dot alpha | ${GLOBE_COUNTRY_DOT_ALPHA} |
+| 有节点国家点阵透明度 / lit country dot alpha | ${GLOBE_COUNTRY_DOT_ALPHA} |
+| 无节点国家点阵透明度 / neutral dot alpha | ${GLOBE_NEUTRAL_DOT_ALPHA} |
+| 自转 / auto-spin | 0.08 rad/s（约 78.5s / turn） |
 | 拖拽灵敏度 / drag sensitivity | 0.55° / px 水平，0.35° / px 垂直 |
 | 俯仰上限 / pitch limit | ±${GLOBE_PITCH_LIMIT_DEG}° |
 | 恢复自转 / resume delay | ${GLOBE_DRAG_RESUME_MS} ms |

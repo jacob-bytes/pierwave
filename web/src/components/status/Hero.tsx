@@ -77,8 +77,9 @@ import { cn } from "@/lib/utils";
  *
  * 四个大数字下方各有一张 20–24px 高的迷你图：延迟 / 速率 / 流量来自后端
  * `series`（流量由速率积分），可用率由每台机器的 `buckets_24h` 现算。
- * 迷你图无坐标轴 / 网格 / 图例，
- * 没有数据时画虚线基线而不是 0 的平线（详见 `HeroSparkline`）。
+ * 迷你图无坐标轴 / 网格 / 图例，没有数据时画底部虚线基线而不是 0 的平线；
+ * 四列共用一条「数据收集中」提示，只由第一张空图在右下角写一次
+ * （详见 `HeroSparkline`）。
  *
  * 高度方向：卡片与地球同高（1440 下都是 326px）。<lg 卡片不在同一行、高度由
  * 内容决定，四段之间用 20 / 20 / 12px 的外边距分组；≥lg 卡片被地球撑高，
@@ -272,12 +273,12 @@ function RegionChip({
           data-region-country-count={group.countries.length}
           aria-label={ariaLabel}
           className={cn(
-            "inline-flex h-6 max-w-full shrink-0 items-center gap-1 rounded-full border px-2 text-[11px] leading-none font-medium whitespace-nowrap",
+            "flex h-6 w-full min-w-0 items-center justify-center gap-1 rounded-full border px-2 text-[11px] leading-none font-medium whitespace-nowrap",
             REGION_TONE_CLASS[group.status],
           )}
         >
-          <span className="max-w-24 truncate">{name}</span>
-          <span className="tnum opacity-80">
+          <span className="min-w-0 truncate">{name}</span>
+          <span className="tnum shrink-0 opacity-80">
             {group.online}/{group.total}
           </span>
         </span>
@@ -365,10 +366,13 @@ function RegionDistribution({ servers }: { servers: PublicStatusServer[] }) {
     >
       <span className="shrink-0 text-xs text-muted-foreground">{label}</span>
       <TooltipProvider delayDuration={150}>
+        {/* 等宽 grid：≥sm 用 auto-fit + 96px 下限，3 枚时三枚平分整行；
+            390 下固定两列换行。`+N` 与 chip 一样占满最后一格。 */}
         <div
           role="list"
           aria-label={label}
-          className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5"
+          data-region-grid
+          className="grid min-w-0 flex-1 grid-cols-2 items-center gap-1.5 sm:grid-cols-[repeat(auto-fit,minmax(96px,1fr))]"
         >
           {chips.chips.map((group) => {
             const name = t(continentNameKey(group.continent));
@@ -394,7 +398,7 @@ function RegionDistribution({ servers }: { servers: PublicStatusServer[] }) {
                 count: chips.overflow,
                 nodes: chips.hiddenNodes,
               })}
-              className="inline-flex h-6 items-center rounded-full border border-border bg-muted/60 px-2 text-[11px] leading-none font-medium text-muted-foreground"
+              className="flex h-6 w-full items-center justify-center rounded-full border border-border bg-muted/60 px-2 text-[11px] leading-none font-medium text-muted-foreground"
             >
               {t("publicStatus.hero.regionOverflow", {
                 count: chips.overflow,
@@ -410,6 +414,21 @@ function RegionDistribution({ servers }: { servers: PublicStatusServer[] }) {
 /** 没有 `series` 时传给迷你图的稳定空数据（避免每次渲染都造新对象）。 */
 const EMPTY_LINE_SERIES: HeroLineSeries = { ts: [], values: [] };
 const EMPTY_RATE_SERIES: HeroRateSeries = { ts: [], rx: [], tx: [] };
+
+/**
+ * 一条线至少要两个有效点才画得出趋势。
+ *
+ * 与 `multiSparkGeometry` 的 `minPoints: 2` 同一口径：空态判断放在这里，
+ * 是为了让「哪一列负责唯一一条空态文案」由卡片统一决定，而不是四张图各写
+ * 一套、各显示一次。0 是有效读数。
+ */
+function hasTrend(values: readonly (number | null)[]): boolean {
+  let count = 0;
+  for (const value of values) {
+    if (value !== null) count += 1;
+  }
+  return count >= 2;
+}
 
 /** 非负有限数才是有效字节数；0 有效，缺失 / NaN / 负数是「不知道」。 */
 function finiteBytes(value: number | null | undefined): number | null {
@@ -481,6 +500,22 @@ export function Hero({
     ? availabilityTone(averageUptime)
     : "unknown";
 
+  // 四张图的空态口径与迷你图几何一致；同一张卡片最多只显示一条文案，
+  // 按 KPI 顺序交给第一张空图（四列全空时就是第一列「平均延迟」）。
+  const latencyEmpty = !hasTrend(latencyChart.values);
+  const uptimeEmpty = !hasTrend(uptimeChart.values);
+  const rateEmpty = !hasTrend(rateChart.rx) && !hasTrend(rateChart.tx);
+  const trafficEmpty = !hasTrend(trafficChart.values);
+  const emptyHintKpi = latencyEmpty
+    ? "latency"
+    : uptimeEmpty
+      ? "uptime"
+      : rateEmpty
+        ? "rate"
+        : trafficEmpty
+          ? "traffic"
+          : null;
+
   // 当前总速率：所有在线机器的上下行分别求和；没有任何读数时 null → —。
   const rate = onlineRateByDirection(servers);
 
@@ -499,6 +534,7 @@ export function Hero({
         role="group"
         aria-label={t("publicStatus.hero.aria")}
         data-hero-card
+        data-hero-empty-hint={emptyHintKpi ?? undefined}
         className="min-w-0 gap-0 rounded-xl p-4 [--card-spacing:--spacing(4)] sm:col-span-2 sm:p-5 lg:col-span-2 lg:h-full lg:justify-evenly lg:gap-3 xl:col-span-3"
       >
         {/* 结论是这一屏的主句：左对齐、允许换行，永远不截断成看不懂的半句。
@@ -535,7 +571,11 @@ export function Hero({
               kpi="latency"
               label={t("publicStatus.hero.averageLatency")}
               chart={
-                <HeroSparkline kind="latency" data={latencyChart} />
+                <HeroSparkline
+                  kind="latency"
+                  data={latencyChart}
+                  showEmptyHint={emptyHintKpi === "latency"}
+                />
               }
             >
               {averageLatencyMs === null ? (
@@ -571,6 +611,7 @@ export function Hero({
                   kind="uptime"
                   data={uptimeChart}
                   tone={averageTone}
+                  showEmptyHint={emptyHintKpi === "uptime"}
                 />
               }
             >
@@ -605,7 +646,13 @@ export function Hero({
             <Stat
               kpi="rate"
               label={t("publicStatus.hero.totalRate")}
-              chart={<HeroSparkline kind="rate" data={rateChart} />}
+              chart={
+                <HeroSparkline
+                  kind="rate"
+                  data={rateChart}
+                  showEmptyHint={emptyHintKpi === "rate"}
+                />
+              }
             >
               <RateFlow rate={rate} />
             </Stat>
@@ -613,7 +660,13 @@ export function Hero({
             <Stat
               kpi="traffic"
               label={t("publicStatus.hero.traffic")}
-              chart={<HeroSparkline kind="traffic" data={trafficChart} />}
+              chart={
+                <HeroSparkline
+                  kind="traffic"
+                  data={trafficChart}
+                  showEmptyHint={emptyHintKpi === "traffic"}
+                />
+              }
             >
               <div
                 data-slot="hero-traffic-values"

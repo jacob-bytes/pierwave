@@ -8,6 +8,7 @@ import {
   GLOBE_DEPTH_EXPONENT,
   GLOBE_DRAG_DEG_PER_PX,
   GLOBE_DRAG_RESUME_MS,
+  GLOBE_NEUTRAL_DOT_ALPHA,
   GLOBE_NODE_MAX_RADIUS,
   GLOBE_NODE_MIN_RADIUS,
   GLOBE_PITCH_DEG_PER_PX,
@@ -299,13 +300,14 @@ test("画布偏移：屏幕 y 轴向下、背面点返回 null、非法半径按
   }
 });
 
-test("旋转增量：0.16 rad/s，跨 2π 归一化", () => {
-  assert.equal(GLOBE_ROTATION_SPEED, 0.16);
-  assert.ok(Math.abs(advanceGlobeRotation(0, 1) - 0.16) < 1e-12);
-  assert.ok(Math.abs(advanceGlobeRotation(1, 0.5) - (1 + 0.08)) < 1e-12);
+test("旋转增量：0.08 rad/s（约 78 秒一圈），跨 2π 归一化", () => {
+  assert.equal(GLOBE_ROTATION_SPEED, 0.08);
+  assert.ok(Math.abs((Math.PI * 2) / GLOBE_ROTATION_SPEED - 78.54) < 0.01);
+  assert.ok(Math.abs(advanceGlobeRotation(0, 1) - 0.08) < 1e-12);
+  assert.ok(Math.abs(advanceGlobeRotation(1, 0.5) - (1 + 0.04)) < 1e-12);
   const wrapped = advanceGlobeRotation(Math.PI * 2 - 0.01, 1);
   assert.ok(wrapped >= 0 && wrapped < Math.PI * 2);
-  assert.ok(Math.abs(wrapped - (0.15)) < 1e-12);
+  assert.ok(Math.abs(wrapped - (0.07)) < 1e-12);
 });
 
 test("旋转增量：非正 / 非有限 dt 与非法角度不推进", () => {
@@ -460,7 +462,9 @@ test("拖拽：横向 0.55°/px、向右拖旋转角减小、跨 2π 归一化",
   assert.equal(GLOBE_DRAG_DEG_PER_PX, 0.55);
   assert.equal(GLOBE_PITCH_DEG_PER_PX, 0.35);
   assert.equal(GLOBE_DRAG_RESUME_MS, 1500);
+  // 有节点的国家保持 0.8；没有节点的中性点降到 0.35，亮区才压得住中性区。
   assert.equal(GLOBE_COUNTRY_DOT_ALPHA, 0.8);
+  assert.equal(GLOBE_NEUTRAL_DOT_ALPHA, 0.35);
   // 没拖 / 非法 dx：原点不变，但仍归一化。
   assert.equal(globeDragRotation(1, 0), 1);
   assert.equal(globeDragRotation(1, Number.NaN), 1);

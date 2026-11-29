@@ -11,7 +11,8 @@ import { fileURLToPath } from "node:url";
  * 覆盖；这里只钉住那些一眼看不出来、但一回归就会破坏需求的东西：
  * - Hero 里确实只有一颗地球，四条迷你趋势线仍在；
  * - 地球不套卡片、不画球体轮廓，只有一层极淡的 primary 光晕；
- * - 陆地点阵按国家状态整片着色（0.8 透明度），无节点国家保持中性；
+ * - 陆地点阵按国家状态整片着色（0.8 透明度），无节点国家降到 0.35 的中性灰；
+ * - 首帧面向节点最多的大洲，自转 0.08 rad/s（约 78 秒一圈）；
  * - 节点按状态着色（success / warning / destructive），直径随台数 4–9px，
  *   外圈 2px 卡片色描边；
  * - 悬停 tooltip 给国家名、总 / 在线 / 离线与最多 3 个节点名，没有点击；
@@ -90,10 +91,10 @@ test("the globe reads theme colors once per theme change, never per frame", () =
   assert.match(css, /--globe-offline: var\(--destructive\)/);
   assert.match(css, /--globe-node-stroke: var\(--card\)/);
   assert.match(css, /--globe-ring: var\(--primary\)/);
-  // 亮色单独给约 #9aa0ad 的 slate 灰：near-white 点阵在白底上会消失。
+  // 亮色单独给一支 slate 墨色：0.35 透明度叠在页面底色上约 #c9ccd4。
   assert.match(
     css,
-    /\[data-theme="light"\][\s\S]{0,400}--globe-dot: #9aa0ad/,
+    /\[data-theme="light"\][\s\S]{0,400}--globe-dot: #727a8c/,
   );
   // 球体不画轮廓：既没有 --globe-outline 变量，也没有 DOM 圆环。
   assert.doesNotMatch(css, /--globe-outline/);
@@ -114,9 +115,9 @@ test("the dot field fades with depth and through a radial CSS mask at every size
     css,
     /@media \(min-width: 64rem\)[\s\S]{0,600}\.globe-fade/,
   );
-  // 陆地点颜色自带对比度（暗色 foreground 45% / 亮色 #9aa0ad），
-  // DOT_MAX_ALPHA 只做深度衰减，不再整体压到 60%；点半径略增。
-  assert.match(globe, /const DOT_MAX_ALPHA = 1/);
+  // 中性陆地点透明度 0.35（有节点的国家仍 0.8），深度衰减只乘在它之上。
+  assert.match(globe, /GLOBE_NEUTRAL_DOT_ALPHA/);
+  assert.match(globe, /data-globe-neutral-alpha=\{GLOBE_NEUTRAL_DOT_ALPHA\}/);
   assert.match(globe, /const DOT_RADIUS_RATIO = 0\.0028/);
   assert.match(globe, /const DOT_RADIUS_MIN = 0\.65/);
 });
@@ -127,8 +128,15 @@ test("animation respects reduced motion, visibility and document.hidden", () => 
   assert.match(globe, /new IntersectionObserver/);
   assert.match(globe, /document\.hidden/);
   assert.match(globe, /visibilitychange/);
-  // 自转速度来自纯函数模块，不在组件里另写一个数字。
+  // 自转速度来自纯函数模块，不在组件里另写一个数字；0.08 rad/s 暴露到 DOM。
   assert.match(globe, /advanceGlobeRotation\(/);
+  assert.match(globe, /data-globe-rotation-speed=\{GLOBE_ROTATION_SPEED\}/);
+  // 首帧朝向节点最多的大洲：自转与静止共用同一段落位逻辑。
+  assert.match(globe, /const positionedRef = useRef\(false\)/);
+  assert.match(
+    globe,
+    /if \(!hasDraggedRef\.current && !positionedRef\.current\) \{[\s\S]{0,220}rotationRef\.current = normalizeGlobeRotation\(facingLon \* DEG\)/,
+  );
   // 卸载清理 rAF / observer / 监听。
   assert.match(globe, /cancelAnimationFrame\(runtime\.raf\)/);
   assert.match(globe, /intersectionObserver\?\.disconnect\(\)/);
@@ -354,8 +362,11 @@ test("reduced motion keeps the globe draggable but never auto-rotates", () => {
   assert.ok(start.length > 0, "没有找到 start()");
   // 自转入口直接排除 reduced-motion；拖拽入口没有这个分支。
   assert.match(start, /reducedMotion/);
-  // 静止版的初始朝向只在用户没拖过时设置。
-  assert.match(globe, /if \(!hasDraggedRef\.current\) \{/);
+  // 初始朝向只在用户没拖过、且尚未落位时设置（自转 / 静止共用）。
+  assert.match(
+    globe,
+    /if \(!hasDraggedRef\.current && !positionedRef\.current\) \{/,
+  );
   const pointerDown = globe.slice(
     globe.indexOf("const onPointerDown ="),
     globe.indexOf("const onPointerMove ="),
@@ -380,13 +391,17 @@ test("each land sample is attributed to a country and tinted by its status", () 
   assert.match(globe, /if \(countryColoringCache\) return countryColoringCache/);
   assert.match(globe, /data-globe-country-ms/);
   assert.match(globe, /data-globe-country-assigned/);
-  // 状态映射：在线 / 部分 / 离线；有节点的国家透明度 0.8，其余保持中性。
+  // 状态映射：在线 / 部分 / 离线；有节点的国家透明度 0.8，其余降到 0.35。
   assert.match(
     globe,
     /node\.status === "online" \? 1 : node\.status === "partial" \? 2 : 3/,
   );
   assert.match(globe, /GLOBE_COUNTRY_DOT_ALPHA/);
-  assert.match(globe, /group === 0 \? DOT_MAX_ALPHA : GLOBE_COUNTRY_DOT_ALPHA/);
+  assert.match(globe, /GLOBE_NEUTRAL_DOT_ALPHA/);
+  assert.match(
+    globe,
+    /group === 0\s*\?\s*GLOBE_NEUTRAL_DOT_ALPHA\s*:\s*GLOBE_COUNTRY_DOT_ALPHA/,
+  );
   for (const status of ["online", "partial", "offline"]) {
     assert.match(
       globe,

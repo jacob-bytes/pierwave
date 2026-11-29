@@ -72,5 +72,5 @@ right edge (≤1px), the card no taller than the globe, one 16px gap between car
 and globe, a 2.4s breathing ring that turns off under reduced motion, and no
 hover tooltip in any screenshot.
 
-Generated: 2026-11-28T17:22:24.135Z
+Generated: 2026-11-29T09:25:20.470Z
 Checks: 110/110 passed

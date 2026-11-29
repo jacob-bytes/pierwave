@@ -276,8 +276,8 @@
  * 探针页页头的点阵地球。
  *
  * 颜色只在这里定义一次，`NodeGlobe` 读取计算后的值画进 canvas：
- * - 点阵：暗色用 foreground 45%，亮色用约 #9aa0ad 的 slate 灰；比旧版
- *   muted-foreground 60% 更实，陆地点半径也略增，球更容易被看见。
+ * - 点阵：暗色用 foreground 45%，亮色用 #727a8c 的 slate 墨色；NodeGlobe 再乘
+ *   0.35 的中性透明度，亮色下叠在页面底色上约 #c9ccd4，成为一层淡底纹。
  * - 节点按状态取色：全在线 success、部分离线 warning、全离线 destructive；
  *   三档都来自现有状态色，不自造颜色。
  * - 节点描边 = 卡片色：圆点外侧一圈 2px，把节点从点阵里「挖」出来，
@@ -298,8 +298,8 @@
 }
 
 [data-theme="light"] {
-  /* 亮色下 near-white 点阵会消失：改用中性 slate 灰（约 #9aa0ad）。 */
-  --globe-dot: #9aa0ad;
+  /* 亮色中性陆地点：叠在近白底色上、乘 0.35 后约 #c9ccd4。 */
+  --globe-dot: #727a8c;
   --globe-node-stroke: var(--card);
   --globe-glow: color-mix(in oklab, var(--primary) 3%, transparent);
 }

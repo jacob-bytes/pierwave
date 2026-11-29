@@ -11,10 +11,10 @@
 | 中国 / China | 3/3 全部在线（绿） | online rgba(70, 195, 115, 204) |
 | 日本 / Japan | 3/4 部分离线（黄） | partial rgba(250, 182, 41, 204) |
 | 澳大利亚 / Australia | 0/1 全部离线（红） | offline rgba(230, 66, 67, 204) |
-| 俄罗斯 / Russia（无节点） | 中性 / neutral | neutral rgba(243, 243, 245, 103) |
+| 俄罗斯 / Russia（无节点） | 中性 / neutral | neutral rgba(244, 244, 244, 46) |
 
 点阵归属（抽 4 个真实坐标，脚本独立重建图集验证）：上海 → CN、巴黎 → FR、
-悉尼 → AU、莫斯科 → RU。首帧归属耗时 **18.8ms**，
+悉尼 → AU、莫斯科 → RU。首帧归属耗时 **11.5ms**，
 **6847 / 6847**
 个陆地点全部命中（国界 1px 混色由 5×5 邻域多数表决消掉）。
 
@@ -29,12 +29,13 @@ each country from `worldMapPaths.json` is filled with a unique colour (ISO2 → 
 channel i+1) into a **1440×720** offscreen canvas; reading those pixels tags
 every 1.5° land sample with its country. This runs once, cached at module level.
 Countries with nodes tint their whole land area in the status colour at **0.8**
-alpha, node-less countries stay neutral, and the node centres remain the
-brighter, larger lights; tooltips are unchanged.
+alpha while node-less countries drop to **0.35**, and the node centres remain
+the brighter, larger lights; tooltips are unchanged. Auto-spin is **0.08 rad/s**
+(about 78.5s per turn).
 
 Attribution probes (four real coordinates, checked by rebuilding the atlas
 independently in the script): Shanghai → CN, Paris → FR, Sydney → AU, Moscow →
-RU. First-frame attribution took **18.8ms** and
+RU. First-frame attribution took **11.5ms** and
 resolved **6847 / 6847**
 land samples (5x5 neighbourhood voting removes 1px border blends).
 
@@ -52,13 +53,15 @@ the view stays where it was released.
 |---|---|
 | 陆地点阵 / land samples | 6847 |
 | 归到国家 / attributed | 6847 |
-| 归属计算 / attribution cost | 18.8 ms（一次 / once） |
+| 归属计算 / attribution cost | 11.5 ms（一次 / once） |
 | 国家数 / countries in atlas | 234 |
-| 国家点阵透明度 / country dot alpha | 0.8 |
+| 有节点国家点阵透明度 / lit country dot alpha | 0.8 |
+| 无节点国家点阵透明度 / neutral dot alpha | 0.35 |
+| 自转 / auto-spin | 0.08 rad/s（约 78.5s / turn） |
 | 拖拽灵敏度 / drag sensitivity | 0.55° / px 水平，0.35° / px 垂直 |
 | 俯仰上限 / pitch limit | ±35° |
 | 恢复自转 / resume delay | 1500 ms |
-| 拖拽前角度 / rotation before | 4° |
+| 拖拽前角度 / rotation before | 141° |
 | 水平拖拽 150px / 150px drag | -83° |
 | 俯仰 / pitch after drag | 35° → -35° |
 | reduced-motion 拖拽 / reduced drag | 137° → 82°（pitch 14°） |
@@ -73,5 +76,5 @@ RU in one frame), `country-cn-online.png` (3/3 all online), `country-jp-partial.
 `reduced-motion-before/after-drag.png` pair. `report.json` holds every
 assertion plus the raw pixel / angle readings.
 
-Generated: 2026-11-28T17:14:54.409Z
-Checks: 70/70 passed
+Generated: 2026-11-29T09:25:04.540Z
+Checks: 71/71 passed

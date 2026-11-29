@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-28T17:14:54.409Z",
+  "generatedAt": "2026-11-29T09:25:04.540Z",
   "fixture": {
     "servers": 13,
     "countries": 7,
@@ -177,14 +177,19 @@
       "detail": "{\"samples\":6847,\"assigned\":6847,\"countries\":234}"
     },
     {
-      "name": "1440/dark-regions: 归属计算耗时 18.8ms 在预算内（≤250ms，只算一次）",
+      "name": "1440/dark-regions: 归属计算耗时 11.5ms 在预算内（≤250ms，只算一次）",
       "ok": true,
-      "detail": "18.8"
+      "detail": "11.5"
     },
     {
-      "name": "1440/dark-regions: 国家整片点阵透明度 0.8",
+      "name": "1440/dark-regions: 有节点国家整片点阵透明度 0.8 / 无节点 0.35",
       "ok": true,
-      "detail": "0.8"
+      "detail": "{\"country\":0.8,\"neutral\":0.35}"
+    },
+    {
+      "name": "1440/dark-regions: 自转速度 0.08 rad/s（约 78.5s 一圈）",
+      "ok": true,
+      "detail": "{\"speed\":0.08,\"period\":78.5}"
     },
     {
       "name": "1440/dark-regions: 三档节点状态计数（1 绿 / 1 黄 / 1 红）",
@@ -269,17 +274,17 @@
     {
       "name": "1440/dark-regions: RU（neutral）陆地点颜色正确",
       "ok": true,
-      "detail": "{\"pixel\":[243,243,245,103],\"expected\":[242,242,244,115],\"x\":1174,\"y\":118}"
+      "detail": "{\"pixel\":[244,244,244,46],\"expected\":[242,242,244,115],\"x\":1174,\"y\":118}"
     },
     {
-      "name": "1440/dark-regions: RU（neutral）陆地点 alpha ≈ 99",
+      "name": "1440/dark-regions: RU（neutral）陆地点 alpha ≈ 35",
       "ok": true,
-      "detail": "{\"alpha\":103,\"expected\":99}"
+      "detail": "{\"alpha\":46,\"expected\":35}"
     },
     {
       "name": "1440/dark-regions: 中国 3/3 全绿的区域比中性俄罗斯更亮",
       "ok": true,
-      "detail": "{\"cn\":204,\"ru\":103}"
+      "detail": "{\"cn\":204,\"ru\":46}"
     },
     {
       "name": "1440/dark-regions: 海面点阵为空（海洋不着色）",
@@ -382,9 +387,9 @@
       "detail": "grab"
     },
     {
-      "name": "1440/dark-drag: 自动旋转确实在转（4° → 9°）",
+      "name": "1440/dark-drag: 自动旋转确实在转（141° → 143°）",
       "ok": true,
-      "detail": "4 -> 9"
+      "detail": "141 -> 143"
     },
     {
       "name": "1440/dark-drag: 拖拽中 data-globe-auto = paused",
@@ -397,9 +402,9 @@
       "detail": "grabbing"
     },
     {
-      "name": "1440/dark-drag: 按住不动 0.5s，自转保持暂停（10° = 10°）",
+      "name": "1440/dark-drag: 按住不动 0.5s，自转保持暂停（144° = 144°）",
       "ok": true,
-      "detail": "10 -> 10"
+      "detail": "144 -> 144"
     },
     {
       "name": "1440/dark-drag: 水平拖 150px → 旋转 -83°（期望 -82.5°）",
@@ -442,9 +447,9 @@
       "detail": "spinning"
     },
     {
-      "name": "1440/dark-drag: 恢复后角度继续变化（291° → 298°）",
+      "name": "1440/dark-drag: 恢复后角度继续变化（63° → 66°）",
       "ok": true,
-      "detail": "291 -> 298"
+      "detail": "63 -> 66"
     },
     {
       "name": "1440/dark-drag: 在球上滚轮仍能滚动页面（scrollY 500）",
@@ -494,7 +499,7 @@
     {
       "name": "1440/reduced-motion-drag: 松手 1.8s 后两次画布完全相同",
       "ok": true,
-      "detail": "bytes 64125 / 64125"
+      "detail": "bytes 55116 / 55116"
     },
     {
       "name": "1440/reduced-motion-drag: 无 console 错误",
@@ -625,10 +630,10 @@
           "x": 1173.7603501688473,
           "y": 118.2551213226418,
           "pixel": [
-            243,
-            243,
-            245,
-            103
+            244,
+            244,
+            244,
+            46
           ]
         }
       ],
@@ -671,16 +676,19 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 10.9,
+        "countryMs": 8.8,
         "countryAlpha": 0.8,
-        "rotation": 4,
+        "neutralAlpha": 0.35,
+        "rotation": 141,
+        "rotationSpeed": 0.08,
+        "rotationPeriod": 78.5,
         "pitch": 0,
         "pitchLimit": 35,
         "resumeMs": 1500,
         "auto": "spinning",
         "mode": "spin",
         "dragging": "false",
-        "facing": null,
+        "facing": "137",
         "nodes": 7,
         "statusOnline": 5,
         "statusPartial": 1,
@@ -702,16 +710,19 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 10.9,
+        "countryMs": 8.8,
         "countryAlpha": 0.8,
-        "rotation": 10,
+        "neutralAlpha": 0.35,
+        "rotation": 144,
+        "rotationSpeed": 0.08,
+        "rotationPeriod": 78.5,
         "pitch": 0,
         "pitchLimit": 35,
         "resumeMs": 1500,
         "auto": "paused",
         "mode": "spin",
         "dragging": "true",
-        "facing": null,
+        "facing": "137",
         "nodes": 7,
         "statusOnline": 5,
         "statusPartial": 1,
@@ -733,16 +744,19 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 10.9,
+        "countryMs": 8.8,
         "countryAlpha": 0.8,
-        "rotation": 287,
+        "neutralAlpha": 0.35,
+        "rotation": 61,
+        "rotationSpeed": 0.08,
+        "rotationPeriod": 78.5,
         "pitch": 0,
         "pitchLimit": 35,
         "resumeMs": 1500,
         "auto": "paused",
         "mode": "spin",
         "dragging": "true",
-        "facing": null,
+        "facing": "137",
         "nodes": 7,
         "statusOnline": 5,
         "statusPartial": 1,
@@ -765,16 +779,19 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 10.9,
+        "countryMs": 8.8,
         "countryAlpha": 0.8,
-        "rotation": 287,
+        "neutralAlpha": 0.35,
+        "rotation": 61,
+        "rotationSpeed": 0.08,
+        "rotationPeriod": 78.5,
         "pitch": 35,
         "pitchLimit": 35,
         "resumeMs": 1500,
         "auto": "paused",
         "mode": "spin",
         "dragging": "true",
-        "facing": null,
+        "facing": "137",
         "nodes": 7,
         "statusOnline": 5,
         "statusPartial": 1,
@@ -796,16 +813,19 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 10.9,
+        "countryMs": 8.8,
         "countryAlpha": 0.8,
-        "rotation": 287,
+        "neutralAlpha": 0.35,
+        "rotation": 61,
+        "rotationSpeed": 0.08,
+        "rotationPeriod": 78.5,
         "pitch": -35,
         "pitchLimit": 35,
         "resumeMs": 1500,
         "auto": "paused",
         "mode": "spin",
         "dragging": "true",
-        "facing": null,
+        "facing": "137",
         "nodes": 7,
         "statusOnline": 5,
         "statusPartial": 1,
@@ -827,16 +847,19 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 10.9,
+        "countryMs": 8.8,
         "countryAlpha": 0.8,
-        "rotation": 287,
+        "neutralAlpha": 0.35,
+        "rotation": 61,
+        "rotationSpeed": 0.08,
+        "rotationPeriod": 78.5,
         "pitch": -35,
         "pitchLimit": 35,
         "resumeMs": 1500,
         "auto": "paused",
         "mode": "spin",
         "dragging": "false",
-        "facing": null,
+        "facing": "137",
         "nodes": 7,
         "statusOnline": 5,
         "statusPartial": 1,
@@ -858,16 +881,19 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 10.9,
+        "countryMs": 8.8,
         "countryAlpha": 0.8,
-        "rotation": 291,
+        "neutralAlpha": 0.35,
+        "rotation": 63,
+        "rotationSpeed": 0.08,
+        "rotationPeriod": 78.5,
         "pitch": -35,
         "pitchLimit": 35,
         "resumeMs": 1500,
         "auto": "spinning",
         "mode": "spin",
         "dragging": "false",
-        "facing": null,
+        "facing": "137",
         "nodes": 7,
         "statusOnline": 5,
         "statusPartial": 1,
@@ -889,16 +915,19 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 10.9,
+        "countryMs": 8.8,
         "countryAlpha": 0.8,
-        "rotation": 299,
+        "neutralAlpha": 0.35,
+        "rotation": 67,
+        "rotationSpeed": 0.08,
+        "rotationPeriod": 78.5,
         "pitch": -35,
         "pitchLimit": 35,
         "resumeMs": 1500,
         "auto": "spinning",
         "mode": "spin",
         "dragging": "false",
-        "facing": null,
+        "facing": "137",
         "nodes": 7,
         "statusOnline": 5,
         "statusPartial": 1,
@@ -922,9 +951,12 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 7.9,
+        "countryMs": 8,
         "countryAlpha": 0.8,
+        "neutralAlpha": 0.35,
         "rotation": 137,
+        "rotationSpeed": 0.08,
+        "rotationPeriod": 78.5,
         "pitch": 0,
         "pitchLimit": 35,
         "resumeMs": 1500,
@@ -953,9 +985,12 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 7.9,
+        "countryMs": 8,
         "countryAlpha": 0.8,
+        "neutralAlpha": 0.35,
         "rotation": 82,
+        "rotationSpeed": 0.08,
+        "rotationPeriod": 78.5,
         "pitch": 14,
         "pitchLimit": 35,
         "resumeMs": 1500,
@@ -984,9 +1019,12 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 7.9,
+        "countryMs": 8,
         "countryAlpha": 0.8,
+        "neutralAlpha": 0.35,
         "rotation": 82,
+        "rotationSpeed": 0.08,
+        "rotationPeriod": 78.5,
         "pitch": 14,
         "pitchLimit": 35,
         "resumeMs": 1500,
@@ -1015,9 +1053,12 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 7.9,
+        "countryMs": 8,
         "countryAlpha": 0.8,
+        "neutralAlpha": 0.35,
         "rotation": 82,
+        "rotationSpeed": 0.08,
+        "rotationPeriod": 78.5,
         "pitch": 14,
         "pitchLimit": 35,
         "resumeMs": 1500,
@@ -1046,7 +1087,7 @@
   },
   "errors": [],
   "summary": {
-    "countryMs": 18.8,
+    "countryMs": 11.5,
     "landSamples": 6847,
     "assigned": 6847,
     "sampled": [
@@ -1096,10 +1137,10 @@
         "x": 1173.7603501688473,
         "y": 118.2551213226418,
         "pixel": [
-          243,
-          243,
-          245,
-          103
+          244,
+          244,
+          244,
+          46
         ]
       }
     ],

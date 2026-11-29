@@ -13,11 +13,14 @@
  * - 地球独立成块（无背景 / 边框 / 环 / 影）；图例收成右上角问号 button + tooltip；
  * - <lg 地球落到卡片下方，宽度最多 340px；大洲 chips 三色 + 其他 + N，
  *   悬停展开国家明细（最多 8 行 + N）；
- * - 陆地点阵 / 节点对比度实测（暗色 foreground 45%、亮色 #9aa0ad）；
+ * - 陆地点阵 / 节点对比度实测（暗色 foreground 45%、亮色中性点合成 #c9ccd4，
+ *   中性 0.35 / 有节点 0.8、自转 0.08 rad/s）；
  * - 陆地点阵 1.5° 采样、节点三档状态色（全在线 / 部分离线 / 全离线）像素取样；
  * - 节点直径随台数变大（1 台 4px、4 台 8px）并带 2px 卡片色描边；
  * - 悬停 tooltip：国家名、总 / 在线 / 离线、一行状态文字、最多 3 个节点名，
  *   三档各一张截图；
+ * - 空数据（series 全 null + 无 24h 桶）：四张图都画底部虚线基线，整卡只在
+ *   第一张空图右下角写一次「数据收集中」；3 个大洲时 chips 三等分铺满；
  * - 问号 tooltip 的中英图例都出现、390 / 768 / 1024 / 1280 无横向溢出；
  * - 自转（1.5s 两次画布不同）、reduced-motion 静止（两次完全相同）、主题切换重绘。
  *
@@ -31,7 +34,9 @@
  * radius grows with node count and the node keeps a card-coloured stroke; hover
  * tooltip with country, totals and at most three node names (one shot per
  * status); bilingual hint, no horizontal overflow at 390/768/1024/1280; rotation,
- * reduced-motion freeze and theme redraw.
+ * reduced-motion freeze and theme redraw; an all-null series fixture (one empty
+ * hint at the bottom-right of the first empty chart) and a three-continent
+ * fixture whose chips split the row evenly and wrap to two columns at 390.
  *
  * 数据由 Playwright 拦截 `GET /api/v1/public/status` 返回，不启动后端、不写库。
  */
@@ -292,6 +297,56 @@ const PUBLIC_STATUS = {
   series: SERIES,
 };
 
+/**
+ * 空数据：`series` 三条数组全 null、所有机器都没有 24h 采样桶。
+ *
+ * 四张迷你图必须同时进空态；卡片里「数据收集中」只允许出现一次。
+ */
+const EMPTY_SERIES = {
+  window_secs: 3600,
+  step_secs: 300,
+  t: SERIES.t,
+  rate_rx_bps: SERIES.t.map(() => null),
+  rate_tx_bps: SERIES.t.map(() => null),
+  latency_ms: SERIES.t.map(() => null),
+};
+const EMPTY_STATUS = {
+  ...PUBLIC_STATUS,
+  summary: {
+    ...PUBLIC_STATUS.summary,
+    traffic_today: null,
+    traffic_month: null,
+  },
+  servers: SERVERS.map((server) => ({
+    ...server,
+    buckets_24h: [],
+    buckets_7d: [],
+    uptime_24h: null,
+    uptime_7d: null,
+    net_rx_bps: null,
+    net_tx_bps: null,
+    latency_ms: null,
+  })),
+  series: EMPTY_SERIES,
+};
+
+/** 只有三个大洲（亚洲 / 欧洲 / 北美洲）：chips 必须三等分铺满整行。 */
+const THREE_SERVERS = SERVERS.filter((server) =>
+  ["JP", "DE", "US"].includes(server.country_code ?? ""),
+);
+const THREE_STATUS = {
+  ...PUBLIC_STATUS,
+  summary: {
+    ...PUBLIC_STATUS.summary,
+    servers_total: THREE_SERVERS.length,
+    servers_online: THREE_SERVERS.filter((server) => server.online).length,
+    nodes_total: THREE_SERVERS.length,
+  },
+  servers: THREE_SERVERS,
+};
+const THREE_NODES = globeCountryNodes(THREE_SERVERS);
+const THREE_REGIONS = continentChips(THREE_SERVERS);
+
 const HINT_ZH = zh.publicStatus.hero.globeHint;
 const HINT_EN = en.publicStatus.hero.globeHint;
 const HINT_ARIA_ZH = zh.publicStatus.hero.globeHintAria;
@@ -321,10 +376,10 @@ function json(route, body, status = 200) {
   });
 }
 
-async function handleApi(route) {
+async function handleApi(route, status = PUBLIC_STATUS) {
   const url = new URL(route.request().url());
   if (url.pathname === "/api/v1/public/status") {
-    return json(route, PUBLIC_STATUS);
+    return json(route, status);
   }
   return json(route, { error: "not found", code: "not_found" }, 404);
 }
@@ -429,7 +484,16 @@ function check(name, condition, detail) {
 async function openPage(
   browser,
   base,
-  { width, height, theme, reducedMotion, locale },
+  {
+    width,
+    height,
+    theme,
+    reducedMotion,
+    locale,
+    status = PUBLIC_STATUS,
+    expectedNodes = NODES.length,
+    waitForEmpty = false,
+  },
 ) {
   const context = await browser.newContext({
     viewport: { width, height },
@@ -454,7 +518,7 @@ async function openPage(
     },
     { theme, locale },
   );
-  await page.route("**/api/v1/**", handleApi);
+  await page.route("**/api/v1/**", (route) => handleApi(route, status));
   await page.goto(`${base}/status`, { waitUntil: "domcontentloaded" });
   await page.waitForSelector("[data-hero-card]", { timeout: 30_000 });
   await page.waitForSelector("[data-node-globe] [data-globe-canvas]", {
@@ -478,9 +542,19 @@ async function openPage(
         nodes?.getAttribute("data-globe-nodes") === String(expectedNodes)
       );
     },
-    NODES.length,
+    expectedNodes,
     { timeout: 30_000 },
   );
+  if (waitForEmpty) {
+    await page.waitForFunction(
+      () =>
+        document.querySelectorAll(
+          '[data-slot="hero-sparkline"][data-state="empty"]',
+        ).length === 4,
+      null,
+      { timeout: 10_000 },
+    );
+  }
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(350);
   return { page, context, consoleErrors };
@@ -575,38 +649,50 @@ async function measure(page) {
       probe.remove();
       return color;
     };
-    // 把半透明点阵色叠在页面底色上，量真实显示出来的对比度；
-    // 状态节点本身不透明，同样按页面底色算非文本对比度。
-    const contrastOver = (foreground, background) => {
+    // 把半透明点阵色按真实透明度叠在页面底色上，量「显示出来的」颜色与对比度。
+    // 中性点 0.35 / 亮区 0.8 都乘在 token 自身的 alpha 之上。
+    const makeSurface = () => {
       const surface = document.createElement("canvas");
       surface.width = 1;
       surface.height = 1;
-      const surfaceCtx = surface.getContext("2d", { willReadFrequently: true });
-      if (!surfaceCtx) return null;
-      const luminance = (pixel) => {
-        const channel = (value) => {
-          const normalized = value / 255;
-          return normalized <= 0.03928
-            ? normalized / 12.92
-            : ((normalized + 0.055) / 1.055) ** 2.4;
-        };
-        return (
-          0.2126 * channel(pixel[0]) +
-          0.7152 * channel(pixel[1]) +
-          0.0722 * channel(pixel[2])
-        );
+      return surface.getContext("2d", { willReadFrequently: true });
+    };
+    const luminance = (pixel) => {
+      const channel = (value) => {
+        const normalized = value / 255;
+        return normalized <= 0.03928
+          ? normalized / 12.92
+          : ((normalized + 0.055) / 1.055) ** 2.4;
       };
-      surfaceCtx.fillStyle = background;
-      surfaceCtx.fillRect(0, 0, 1, 1);
-      const base = [...surfaceCtx.getImageData(0, 0, 1, 1).data];
-      surfaceCtx.fillStyle = foreground;
-      surfaceCtx.fillRect(0, 0, 1, 1);
-      const drawn = [...surfaceCtx.getImageData(0, 0, 1, 1).data];
-      const high = Math.max(luminance(base), luminance(drawn));
-      const low = Math.min(luminance(base), luminance(drawn));
+      return (
+        0.2126 * channel(pixel[0]) +
+        0.7152 * channel(pixel[1]) +
+        0.0722 * channel(pixel[2])
+      );
+    };
+    const contrastOf = (a, b) => {
+      const high = Math.max(luminance(a), luminance(b));
+      const low = Math.min(luminance(a), luminance(b));
       return Number(((high + 0.05) / (low + 0.05)).toFixed(2));
     };
     const background = resolveVar("--background");
+    const composite = (foreground, alpha) => {
+      const surfaceCtx = makeSurface();
+      if (!surfaceCtx) return null;
+      surfaceCtx.globalAlpha = 1;
+      surfaceCtx.fillStyle = background;
+      surfaceCtx.fillRect(0, 0, 1, 1);
+      const base = [...surfaceCtx.getImageData(0, 0, 1, 1).data];
+      surfaceCtx.globalAlpha = alpha;
+      surfaceCtx.fillStyle = foreground;
+      surfaceCtx.fillRect(0, 0, 1, 1);
+      const drawn = [...surfaceCtx.getImageData(0, 0, 1, 1).data];
+      return { base, drawn };
+    };
+    const contrastOver = (foreground, alpha = 1) => {
+      const surface = composite(foreground, alpha);
+      return surface ? contrastOf(surface.base, surface.drawn) : null;
+    };
     const dot = resolveVar("--globe-dot");
     const nodePalette = {
       online: resolveVar("--success"),
@@ -614,17 +700,40 @@ async function measure(page) {
       offline: resolveVar("--destructive"),
     };
     const theme = document.documentElement.dataset.theme;
-    // 旧版点阵 = muted-foreground 60%；这里用同一套叠色算法留一个基线，
-    // 断言新点阵的实测对比度确实比旧版高（不是只换了注释）。
+    // 旧版点阵 = muted-foreground 60%；保留同一套叠色算法作为对照。
     const legacyDot = `color-mix(in oklab, ${
       theme === "light" ? "oklch(0.52 0.035 265.1)" : "oklch(0.7 0.015 285)"
     } 60%, transparent)`;
+    const neutralAlpha = Number(
+      globe?.getAttribute("data-globe-neutral-alpha") ?? "0.35",
+    );
+    const countryAlpha = Number(
+      globe?.getAttribute("data-globe-country-alpha") ?? "0.8",
+    );
+    const neutralSurface = composite(dot, neutralAlpha);
+    const litSurface = {
+      online: composite(nodePalette.online, countryAlpha),
+      partial: composite(nodePalette.partial, countryAlpha),
+      offline: composite(nodePalette.offline, countryAlpha),
+    };
     const contrast = {
-      dot: contrastOver(dot, background),
-      legacyDot: contrastOver(legacyDot, background),
-      online: contrastOver(nodePalette.online, background),
-      partial: contrastOver(nodePalette.partial, background),
-      offline: contrastOver(nodePalette.offline, background),
+      neutral: neutralSurface
+        ? contrastOf(neutralSurface.base, neutralSurface.drawn)
+        : null,
+      dot: contrastOver(dot),
+      legacyDot: contrastOver(legacyDot),
+      online: contrastOver(nodePalette.online),
+      partial: contrastOver(nodePalette.partial),
+      offline: contrastOver(nodePalette.offline),
+      litOnline: litSurface.online
+        ? contrastOf(litSurface.online.base, litSurface.online.drawn)
+        : null,
+      litPartial: litSurface.partial
+        ? contrastOf(litSurface.partial.base, litSurface.partial.drawn)
+        : null,
+      litOffline: litSurface.offline
+        ? contrastOf(litSurface.offline.base, litSurface.offline.drawn)
+        : null,
     };
     return {
       viewport: { width: window.innerWidth, height: window.innerHeight },
@@ -637,7 +746,17 @@ async function measure(page) {
         background,
         dot,
         nodePalette,
+        neutralSurface: neutralSurface
+          ? neutralSurface.drawn.slice(0, 3)
+          : null,
+        litSurface: {
+          online: litSurface.online?.drawn.slice(0, 3) ?? null,
+          partial: litSurface.partial?.drawn.slice(0, 3) ?? null,
+          offline: litSurface.offline?.drawn.slice(0, 3) ?? null,
+        },
       },
+      neutralAlpha,
+      countryAlpha,
       contrast,
       hero: rect(hero),
       heroGrid: heroStyle
@@ -661,6 +780,12 @@ async function measure(page) {
       globeAriaHidden: globe?.getAttribute("aria-hidden") ?? null,
       globeMode: globe?.getAttribute("data-globe-mode") ?? null,
       globeFacing: globe?.getAttribute("data-globe-facing") ?? null,
+      rotationSpeed: Number(
+        globe?.getAttribute("data-globe-rotation-speed") ?? "NaN",
+      ),
+      rotationPeriod: Number(
+        globe?.getAttribute("data-globe-rotation-period") ?? "NaN",
+      ),
       globeNodes: globe?.getAttribute("data-globe-nodes") ?? null,
       globeSummary: globe?.getAttribute("data-globe-summary") ?? null,
       globeBreathe: globe?.getAttribute("data-globe-breathe") ?? null,
@@ -712,6 +837,29 @@ async function measure(page) {
         ? [...serverGrid.children].slice(0, 4).map((element) => rect(element))
         : [],
       chipRow: rect(chipRow),
+      regionGrid: rect(document.querySelector("[data-region-grid]")),
+      regionGridStyle: (() => {
+        const grid = document.querySelector("[data-region-grid]");
+        if (!grid) return null;
+        const style = getComputedStyle(grid);
+        return {
+          columns: style.gridTemplateColumns,
+          columnGap: style.columnGap,
+          rowGap: style.rowGap,
+        };
+      })(),
+      emptyHintAttr: card?.getAttribute("data-hero-empty-hint") ?? null,
+      emptyLabelCount: document.querySelectorAll(
+        '[data-slot="hero-sparkline-empty-label"]',
+      ).length,
+      emptyLabels: [
+        ...document.querySelectorAll(
+          '[data-slot="hero-sparkline-empty-label"]',
+        ),
+      ].map((element) => ({ ...rect(element), text: element.textContent })),
+      emptyBaselineCount: document.querySelectorAll(
+        '[data-slot="hero-sparkline-empty-baseline"]',
+      ).length,
       chips: [...document.querySelectorAll("[data-region-chip]")].map(
         (element) => ({
           ...rect(element),
@@ -742,6 +890,9 @@ async function measure(page) {
       sparklines: sparklines.map((element) => ({
         ...rect(element),
         kind: element.getAttribute("data-kind"),
+        state: element.getAttribute("data-state"),
+        emptyHint: element.getAttribute("data-empty-hint"),
+        aria: element.getAttribute("aria-label"),
       })),
       kpiColumns: kpiColumns.map((element) => ({
         ...rect(element),
@@ -822,21 +973,43 @@ function assertCommon(label, metrics, hintAria) {
   // 点 / 节点对比度：用画布把半透明点阵叠在页面底色上实测。
   const contrast = metrics.contrast;
   check(
-    `${label}: 陆地点对比度高于旧版（${contrast?.dot}:1 > ${contrast?.legacyDot}:1）`,
-    typeof contrast?.dot === "number" &&
-      typeof contrast?.legacyDot === "number" &&
-      contrast.dot > contrast.legacyDot,
-    JSON.stringify(contrast),
+    `${label}: 中性陆地点 0.35 / 有节点国家 0.8`,
+    Math.abs(metrics.neutralAlpha - 0.35) < 1e-9 &&
+      Math.abs(metrics.countryAlpha - 0.8) < 1e-9,
+    JSON.stringify({
+      neutral: metrics.neutralAlpha,
+      country: metrics.countryAlpha,
+    }),
   );
   check(
-    `${label}: 陆地点对比度达到可读阈值（暗色 ≥4 / 亮色 ≥2.4）`,
-    metrics.theme === "dark" ? contrast?.dot >= 4 : contrast?.dot >= 2.4,
-    JSON.stringify({ theme: metrics.theme, dot: contrast?.dot }),
+    `${label}: 中性点明显弱于亮区（层次对比 ${contrast?.neutral}:1 < ${contrast?.litOnline}:1）`,
+    typeof contrast?.neutral === "number" &&
+      typeof contrast?.litOnline === "number" &&
+      typeof contrast?.litPartial === "number" &&
+      typeof contrast?.litOffline === "number" &&
+      contrast.neutral < contrast.litOnline &&
+      contrast.neutral < contrast.litPartial &&
+      contrast.neutral < contrast.litOffline,
+    JSON.stringify({
+      neutral: contrast?.neutral,
+      lit: [contrast?.litOnline, contrast?.litPartial, contrast?.litOffline],
+    }),
   );
   check(
-    `${label}: 亮色点阵使用 #9aa0ad`,
-    metrics.theme !== "light" || metrics.colors?.dot === "rgb(154, 160, 173)",
-    JSON.stringify(metrics.colors?.dot),
+    `${label}: 中性点只是一层极淡底纹（1.1–2.6:1）`,
+    typeof contrast?.neutral === "number" &&
+      contrast.neutral >= 1.1 &&
+      contrast.neutral <= 2.6,
+    JSON.stringify({ neutral: contrast?.neutral }),
+  );
+  check(
+    `${label}: 亮色中性点合成约 #c9ccd4`,
+    metrics.theme !== "light" ||
+      (Array.isArray(metrics.colors?.neutralSurface) &&
+        Math.abs(metrics.colors.neutralSurface[0] - 201) <= 12 &&
+        Math.abs(metrics.colors.neutralSurface[1] - 204) <= 12 &&
+        Math.abs(metrics.colors.neutralSurface[2] - 212) <= 12),
+    JSON.stringify(metrics.colors?.neutralSurface),
   );
   check(
     `${label}: 三档节点色对页面底色 ≥4.5:1`,
@@ -844,6 +1017,15 @@ function assertCommon(label, metrics, hintAria) {
       (status) => contrast?.[status] >= 4.5,
     ),
     JSON.stringify(contrast),
+  );
+  check(
+    `${label}: 自转配置 0.08 rad/s（约 78.5s 一圈）`,
+    Math.abs(metrics.rotationSpeed - 0.08) < 1e-9 &&
+      Math.abs(metrics.rotationPeriod - 78.5) <= 0.1,
+    JSON.stringify({
+      speed: metrics.rotationSpeed,
+      period: metrics.rotationPeriod,
+    }),
   );
   // 地球不在卡片里：卡片不再为它留白。
   check(
@@ -1364,6 +1546,46 @@ function assertRegionChips(label, metrics) {
       card: metrics.card,
     }),
   );
+  // 等宽 grid：每枚 chip（含 +N）吃掉同一列宽，宽度差 ≤2px、最小 96px。
+  const cells = metrics.overflowChip
+    ? [...metrics.chips, metrics.overflowChip]
+    : metrics.chips;
+  const widths = cells.map((cell) => cell.width);
+  const widthSpread = Math.max(...widths) - Math.min(...widths);
+  check(
+    `${label}: chips 等宽（宽度差 ${widthSpread.toFixed(2)}px ≤ 2px）`,
+    widths.length > 0 &&
+      Number.isFinite(widthSpread) &&
+      widthSpread <= 2 &&
+      Math.min(...widths) >= 96 - 1,
+    JSON.stringify({ widths, min: Math.min(...widths) }),
+  );
+  check(
+    `${label}: chips grid 左缘对齐、铺满可用宽度`,
+    metrics.regionGrid !== null &&
+      metrics.chips.length > 0 &&
+      Math.abs(metrics.chips[0].left - metrics.regionGrid.left) <= 2,
+    JSON.stringify({
+      grid: metrics.regionGrid,
+      first: metrics.chips[0],
+    }),
+  );
+  const oneRow = cells.every(
+    (cell) => Math.abs(cell.top - cells[0].top) <= 1,
+  );
+  if (oneRow) {
+    check(
+      `${label}: 单行 chips 右缘铺到 grid 右缘`,
+      metrics.regionGrid !== null &&
+        Math.abs(
+          cells[cells.length - 1].right - metrics.regionGrid.right,
+        ) <= 2,
+      JSON.stringify({
+        grid: metrics.regionGrid,
+        last: cells[cells.length - 1],
+      }),
+    );
+  }
 }
 
 /**
@@ -1524,7 +1746,7 @@ async function runViewport(browser, base, { width, height, theme }) {
     await checkRegionDetail(page, label, width, theme);
   }
 
-  // 自转：间隔 1.5s 的两张画布截图必须不同（约 13.7°）。
+  // 自转：间隔 1.5s 的两张画布截图必须不同（0.08 rad/s ≈ 6.9°）。
   const first = await captureCanvas(page);
   await page.waitForTimeout(1500);
   const second = await captureCanvas(page);
@@ -1892,6 +2114,169 @@ async function runOverflow(browser, base) {
   }
 }
 
+/**
+ * 空数据：`series` 全 null + 没有 24h 采样，四张迷你图同时进空态。
+ *
+ * 断言整张卡片只出现一次「数据收集中」，位置在图表右下角；其余空图只有
+ * 极淡虚线基线。tooltip / aria-label 保持不变。
+ */
+async function runEmpty(browser, base, { width, height, theme }) {
+  const label = `${width}/${theme}/empty`;
+  const { page, context, consoleErrors } = await openPage(browser, base, {
+    width,
+    height,
+    theme,
+    reducedMotion: "no-preference",
+    locale: "zh-CN",
+    status: EMPTY_STATUS,
+    waitForEmpty: true,
+  });
+  const metrics = await measure(page);
+  report.metrics[label] = metrics;
+
+  const emptyText = zh.publicStatus.hero.chartEmpty;
+  check(
+    `${label}: 四张迷你图都进空态`,
+    metrics.sparklines.length === 4 &&
+      metrics.sparklines.every((chart) => chart.state === "empty"),
+    JSON.stringify(metrics.sparklines.map((chart) => chart.state)),
+  );
+  check(
+    `${label}: 空态提示在全卡最多出现一次`,
+    metrics.emptyLabelCount === 1 &&
+      metrics.emptyHintAttr === "latency" &&
+      metrics.sparklines.filter((chart) => chart.emptyHint === "true")
+        .length === 1,
+    JSON.stringify({
+      labels: metrics.emptyLabelCount,
+      marker: metrics.emptyHintAttr,
+      hints: metrics.sparklines.map((chart) => chart.emptyHint),
+    }),
+  );
+  const hintChart = metrics.sparklines.find(
+    (chart) => chart.emptyHint === "true",
+  );
+  const hintLabel = metrics.emptyLabels[0];
+  check(
+    `${label}: 提示是同一句「${emptyText}」`,
+    hintLabel?.text === emptyText,
+    JSON.stringify(hintLabel),
+  );
+  check(
+    `${label}: 提示只占图表右下角`,
+    hintChart !== undefined &&
+      hintLabel !== undefined &&
+      Math.abs(hintLabel.right - hintChart.right) <= 2 &&
+      Math.abs(hintLabel.bottom - hintChart.bottom) <= 2 &&
+      hintLabel.width <= hintChart.width * 0.8 &&
+      hintLabel.left > hintChart.left + hintChart.width / 3,
+    JSON.stringify({ chart: hintChart, label: hintLabel }),
+  );
+  check(
+    `${label}: 四张图都保留底部虚线基线`,
+    metrics.emptyBaselineCount === 4,
+    String(metrics.emptyBaselineCount),
+  );
+  check(
+    `${label}: 空图 aria-label 不变`,
+    metrics.sparklines.every((chart) => chart.aria === emptyText),
+    JSON.stringify(metrics.sparklines.map((chart) => chart.aria)),
+  );
+
+  await captureLocator(page, "[data-hero]", `empty-hero-${width}-${theme}`);
+  if (width < 1024) {
+    await capture(page, `empty-page-${width}-${theme}`, { fullPage: true });
+  } else {
+    await capture(page, `empty-viewport-${width}-${theme}`);
+  }
+  check(
+    `${label}: 无 console 错误`,
+    consoleErrors.length === 0,
+    consoleErrors.join(" | ") || "none",
+  );
+  await context.close();
+}
+
+/**
+ * 只有三个大洲：chips 必须等分铺满整行（1440），390 下变成两列换行。
+ */
+async function runThreeRegions(browser, base, { width, height, theme }) {
+  const label = `${width}/${theme}/three-regions`;
+  const { page, context, consoleErrors } = await openPage(browser, base, {
+    width,
+    height,
+    theme,
+    reducedMotion: "no-preference",
+    locale: "zh-CN",
+    status: THREE_STATUS,
+    expectedNodes: THREE_NODES.length,
+  });
+  const metrics = await measure(page);
+  report.metrics[label] = metrics;
+
+  const chips = metrics.chips;
+  const grid = metrics.regionGrid;
+  const gap = Number.parseFloat(metrics.regionGridStyle?.columnGap ?? "0");
+  check(
+    `${label}: 正好三个大洲、没有 +N`,
+    chips.length === 3 &&
+      metrics.overflowChip === null &&
+      THREE_REGIONS.chips.length === 3,
+    JSON.stringify({
+      rendered: chips.length,
+      expected: THREE_REGIONS.chips.map((chip) => chip.continent),
+      overflow: metrics.overflowChip,
+    }),
+  );
+  const widths = chips.map((chip) => chip.width);
+  check(
+    `${label}: 三枚等宽（宽度差 ≤2px）`,
+    widths.length === 3 &&
+      Math.max(...widths) - Math.min(...widths) <= 2 &&
+      Math.min(...widths) >= 96 - 1,
+    JSON.stringify(widths),
+  );
+  if (width >= 640) {
+    const expected = (grid.width - gap * 2) / 3;
+    check(
+      `${label}: 三枚平分整行并铺满 grid`,
+      grid !== null &&
+        chips.every((chip) => Math.abs(chip.top - chips[0].top) <= 1) &&
+        Math.abs(chips[0].left - grid.left) <= 2 &&
+        Math.abs(chips[2].right - grid.right) <= 2 &&
+        widths.every((chipWidth) => Math.abs(chipWidth - expected) <= 2),
+      JSON.stringify({ grid, widths, expected, chips }),
+    );
+  } else {
+    check(
+      `${label}: 390 下两列换行（2 + 1）`,
+      grid !== null &&
+        Math.abs(chips[0].top - chips[1].top) <= 1 &&
+        chips[2].top > chips[0].top &&
+        Math.abs(chips[0].left - chips[2].left) <= 2 &&
+        Math.abs(chips[0].right - chips[1].left) <= gap + 2 &&
+        widths.every(
+          (chipWidth) =>
+            Math.abs(chipWidth - (grid.width - gap) / 2) <= 2,
+        ),
+      JSON.stringify({ grid, gap, chips }),
+    );
+  }
+
+  await captureLocator(
+    page,
+    '[data-slot="hero-region-chips"]',
+    `three-chips-${width}-${theme}`,
+  );
+  await captureLocator(page, "[data-hero]", `three-hero-${width}-${theme}`);
+  check(
+    `${label}: 无 console 错误`,
+    consoleErrors.length === 0,
+    consoleErrors.join(" | ") || "none",
+  );
+  await context.close();
+}
+
 DIST = await snapshotDist();
 const { server: staticServer, port } = await startStaticServer();
 const BASE = `http://127.0.0.1:${port}`;
@@ -1912,6 +2297,15 @@ try {
   await runStatic(browser, BASE);
   await runEnglish(browser, BASE);
   await runOverflow(browser, BASE);
+  for (const scenario of [
+    { width: 1440, height: 900, theme: "dark" },
+    { width: 1440, height: 900, theme: "light" },
+    { width: 390, height: 844, theme: "dark" },
+    { width: 390, height: 844, theme: "light" },
+  ]) {
+    await runEmpty(browser, BASE, scenario);
+    await runThreeRegions(browser, BASE, scenario);
+  }
 } finally {
   await browser.close();
   staticServer.close();
@@ -1946,14 +2340,22 @@ writeFileSync(
 
 节点按状态着色（绿 = 全部在线、黄 = 部分离线、红 = 全部离线），
 **直径 4–9px**（按台数）、外圈 **2px** 卡片色描边；陆地点阵暗色用
-foreground 45%、亮色约 #9aa0ad，点半径略增。悬停给出国家名、总 / 在线 /
-离线、一行状态文字（绿 / 黄 / 红）与最多 3 个节点名，没有点击行为。
+foreground 45%、亮色中性点合成约 #c9ccd4；中性陆地 0.35、有节点国家 0.8，
+自转 **0.08 rad/s**（约 78.5 秒一圈），首帧面向节点最多的大洲。悬停给出
+国家名、总 / 在线 / 离线、一行状态文字（绿 / 黄 / 红）与最多 3 个节点名，
+没有点击行为。
 图例收成球右上角的小问号，tooltip 里逐行给出绿 / 黄 / 红三档。
 
 卡片脚注下方新增「地区分布」chips：按大洲聚合，最多 6 枚、按节点数降序，
 每枚显示大洲名 + \`在线/总数\`，底色是状态色的 8%；超过 6 个折成 \`+N\`；
-没有国家代码的节点归到「其他」。chips 只读；悬停 / 聚焦才展开该大洲内的
-国家明细（最多 8 行，其余 \`+N\`），不新增下钻。
+没有国家代码的节点归到「其他」。chips 是等宽 grid（≥sm 用
+\`repeat(auto-fit, minmax(96px, 1fr))\`）：3 枚时三枚平分整行、右端不留空，
+\`+N\` 占最后一格，390 下固定两列换行。chips 只读；悬停 / 聚焦才展开该大洲
+内的国家明细（最多 8 行，其余 \`+N\`），不新增下钻。
+
+空数据（\`series\` 三条数组全 null、没有 24h 采样桶）时，四张迷你图都只画
+底部极淡虚线基线；整张卡片只在第一张空图（平均延迟）的右下角写一次
+\`数据收集中\`，其余三列保持纯基线，\`aria-label\` 与 tooltip 不变。
 
 \`\`\`
 1440（同一套 4 列栅格）
@@ -1979,8 +2381,11 @@ it drops under the card at up to 340px.
 
 Nodes are status-coloured (green all online, yellow partially offline, red fully
 offline), **4–9px in diameter** by node count with a **2px** card-coloured ring;
-the land dot field uses foreground at 45% in dark mode and roughly #9aa0ad in
-light, with a slightly larger dot radius. Hovering shows the country name,
+the land dot field uses foreground at 45% in dark mode; in light mode the
+neutral dots composite to about #c9ccd4. Node-less land sits at **0.35** alpha
+while countries with nodes stay at **0.8**; auto-spin is **0.08 rad/s** (about
+78.5s per turn) from a first frame facing the busiest continent. Hovering shows
+the country name,
 total / online / offline, a coloured status line and up to three node names,
 with no click. The legend is the small "?" in the globe's top-right corner, whose
 tooltip lists the green / yellow / red meanings.
@@ -1988,9 +2393,16 @@ tooltip lists the green / yellow / red meanings.
 A "Regions" chip row now fills the card's lower blank and aggregates by
 continent: at most 6 chips sorted by node count, each showing the continent name +
 \`online/total\` on an 8%-opacity status background; beyond six folds into \`+N\`;
-nodes without a country code fall under "Other". The chips are read-only;
-hovering / focusing one reveals its country breakdown (at most 8 rows, the rest
-as \`+N\`) with no drill-down.
+nodes without a country code fall under "Other". The chips form an equal-width
+grid (\`repeat(auto-fit, minmax(96px, 1fr))\` from \`sm\`): three chips split the
+whole row, \`+N\` takes the last cell, and 390 wraps to two columns. The chips are
+read-only; hovering / focusing one reveals its country breakdown (at most 8 rows,
+the rest as \`+N\`) with no drill-down.
+
+With an all-null series (and no 24h buckets) all four mini charts draw only a
+faint dashed bottom baseline. The card writes \`Collecting data\` once, at the
+bottom-right of the first empty chart (latency); the other three stay baseline
+only, and \`aria-label\` / tooltips are unchanged.
 
 ## 读数 / Readings (1440)
 
@@ -2010,7 +2422,9 @@ as \`+N\`) with no drill-down.
 | HK（1 台）/ HK (1 node) | ${nodeReading("HK")} |
 | 大洲 chips / continent chips | ${wide?.chips?.length ?? 0} + ${wide?.overflowChip?.text ?? "+0"} / ${REGIONS.overflow} hidden continents |
 | 图例 / legend | 右上角「?」按钮，悬停 tooltip ${report.metrics["1440/dark-hint-tooltip"]?.fontSize ?? "12px"} |
-| 点阵对比度 / dot contrast | ${wide?.contrast?.dot ?? "—"}:1（旧版 / legacy ${wide?.contrast?.legacyDot ?? "—"}:1） |
+| 中性点透明度 / neutral dot alpha | ${wide?.neutralAlpha ?? 0.35}（合成 ${wide?.colors?.neutralSurface?.join(", ") ?? "—"}，对比度 ${wide?.contrast?.neutral ?? "—"}:1） |
+| 亮区透明度 / lit country alpha | ${wide?.countryAlpha ?? 0.8}（亮区对比度 ${wide?.contrast?.litOnline ?? "—"}–${wide?.contrast?.litOffline ?? "—"}:1） |
+| 自转 / auto-spin | ${wide?.rotationSpeed ?? 0.08} rad/s（${wide?.rotationPeriod ?? 78.5}s / turn） |
 | 节点对比度 / node contrast | ${Math.min(
     wide?.contrast?.online ?? 0,
     wide?.contrast?.partial ?? 0,
@@ -2021,8 +2435,11 @@ as \`+N\`) with no drill-down.
 Screenshots: 1440 / 390 × light / dark, one globe hover per status, the "?"
 legend tooltip (zh + en), the continent chips row (1440 / 390, light / dark) and
 its country-detail hover (1440 light / dark), the English page and the
-reduced-motion still. \`report.json\` holds every assertion
-and geometry / pixel reading.
+reduced-motion still. The \`empty-*\` shots use an all-null series (one
+"Collecting data" hint at the first chart's bottom-right); \`three-chips-*\` /
+\`three-hero-*\` use a three-continent fixture (three equal chips on one row at
+1440, two columns at 390). \`report.json\` holds every assertion and geometry /
+pixel reading.
 
 Generated: ${report.generatedAt}
 Checks: ${report.checks.length - failed.length}/${report.checks.length} passed

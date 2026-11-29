@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-28T17:22:24.135Z",
+  "generatedAt": "2026-11-29T09:25:20.470Z",
   "shots": [
     {
       "name": "hero-1440-dark",
@@ -552,12 +552,12 @@
     {
       "name": "1024/dark-breakpoint: 卡片四段间距 ≤28px",
       "ok": true,
-      "detail": "[{\"from\":\"headline\",\"to\":\"stats\",\"gap\":25.03},{\"from\":\"stats\",\"to\":\"footer\",\"gap\":25.03},{\"from\":\"footer\",\"to\":\"regions\",\"gap\":25.04}]"
+      "detail": "[{\"from\":\"headline\",\"to\":\"stats\",\"gap\":19.03},{\"from\":\"stats\",\"to\":\"footer\",\"gap\":19.03},{\"from\":\"footer\",\"to\":\"regions\",\"gap\":19.04}]"
     },
     {
       "name": "1024/dark-breakpoint: 四段都完整落在卡片内（不被 overflow-hidden 裁掉）",
       "ok": true,
-      "detail": "{\"card\":{\"left\":24,\"top\":81,\"right\":669.33,\"bottom\":395.66,\"width\":645.33,\"height\":314.66},\"headlineTop\":114.03,\"regionsBottom\":362.63}"
+      "detail": "{\"card\":{\"left\":24,\"top\":81,\"right\":669.33,\"bottom\":395.66,\"width\":645.33,\"height\":314.66},\"headlineTop\":108.03,\"regionsBottom\":368.63}"
     },
     {
       "name": "1024/dark-breakpoint: 四列等分铺满内容宽度",
@@ -751,9 +751,9 @@
         {
           "left": 120,
           "top": 347.7,
-          "right": 182.91,
+          "right": 267.33,
           "bottom": 371.7,
-          "width": 62.91,
+          "width": 147.33,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -764,11 +764,11 @@
           "text": "亚洲6/8"
         },
         {
-          "left": 188.91,
+          "left": 273.33,
           "top": 347.7,
-          "right": 251.81,
+          "right": 420.66,
           "bottom": 371.7,
-          "width": 62.91,
+          "width": 147.33,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -779,11 +779,11 @@
           "text": "欧洲4/4"
         },
         {
-          "left": 257.81,
+          "left": 426.66,
           "top": 347.7,
-          "right": 331.72,
+          "right": 573.98,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.33,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -794,11 +794,11 @@
           "text": "北美洲3/4"
         },
         {
-          "left": 337.72,
+          "left": 579.98,
           "top": 347.7,
-          "right": 411.63,
+          "right": 727.33,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.34,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -809,11 +809,11 @@
           "text": "南美洲0/1"
         },
         {
-          "left": 417.63,
+          "left": 733.33,
           "top": 347.7,
-          "right": 480.53,
+          "right": 880.66,
           "bottom": 371.7,
-          "width": 62.91,
+          "width": 147.33,
           "height": 24,
           "continent": "AF",
           "status": "online",
@@ -824,11 +824,11 @@
           "text": "非洲1/1"
         },
         {
-          "left": 486.53,
+          "left": 886.66,
           "top": 347.7,
-          "right": 560.44,
+          "right": 1033.98,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.33,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -1764,9 +1764,9 @@
         {
           "left": 120,
           "top": 347.7,
-          "right": 182.91,
+          "right": 267.33,
           "bottom": 371.7,
-          "width": 62.91,
+          "width": 147.33,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -1777,11 +1777,11 @@
           "text": "亚洲6/8"
         },
         {
-          "left": 188.91,
+          "left": 273.33,
           "top": 347.7,
-          "right": 251.81,
+          "right": 420.66,
           "bottom": 371.7,
-          "width": 62.91,
+          "width": 147.33,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -1792,11 +1792,11 @@
           "text": "欧洲4/4"
         },
         {
-          "left": 257.81,
+          "left": 426.66,
           "top": 347.7,
-          "right": 331.72,
+          "right": 573.98,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.33,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -1807,11 +1807,11 @@
           "text": "北美洲3/4"
         },
         {
-          "left": 337.72,
+          "left": 579.98,
           "top": 347.7,
-          "right": 411.63,
+          "right": 727.33,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.34,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -1822,11 +1822,11 @@
           "text": "南美洲0/1"
         },
         {
-          "left": 417.63,
+          "left": 733.33,
           "top": 347.7,
-          "right": 480.53,
+          "right": 880.66,
           "bottom": 371.7,
-          "width": 62.91,
+          "width": 147.33,
           "height": 24,
           "continent": "AF",
           "status": "online",
@@ -1837,11 +1837,11 @@
           "text": "非洲1/1"
         },
         {
-          "left": 486.53,
+          "left": 886.66,
           "top": 347.7,
-          "right": 560.44,
+          "right": 1033.98,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.33,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -2689,9 +2689,9 @@
         "left": 16,
         "top": 81,
         "right": 374,
-        "bottom": 563.75,
+        "bottom": 593.75,
         "width": 358,
-        "height": 482.75
+        "height": 512.75
       },
       "heroGrid": {
         "gridTemplateColumns": "358px",
@@ -2700,33 +2700,33 @@
       "serverCards": [
         {
           "left": 16,
-          "top": 1063.75,
+          "top": 1093.75,
           "right": 374,
-          "bottom": 1416.14,
+          "bottom": 1446.14,
           "width": 358,
           "height": 352.39
         },
         {
           "left": 16,
-          "top": 1432.14,
+          "top": 1462.14,
           "right": 374,
-          "bottom": 1784.53,
+          "bottom": 1814.53,
           "width": 358,
           "height": 352.39
         },
         {
           "left": 16,
-          "top": 1800.53,
+          "top": 1830.53,
           "right": 374,
-          "bottom": 2152.92,
+          "bottom": 2182.92,
           "width": 358,
           "height": 352.39
         },
         {
           "left": 16,
-          "top": 2168.92,
+          "top": 2198.92,
           "right": 374,
-          "bottom": 2521.31,
+          "bottom": 2551.31,
           "width": 358,
           "height": 352.39
         }
@@ -2769,17 +2769,17 @@
         "left": 32,
         "top": 481.75,
         "right": 358,
-        "bottom": 547.75,
+        "bottom": 577.75,
         "width": 326,
-        "height": 66
+        "height": 96
       },
       "regionChipsList": [
         {
           "left": 88,
           "top": 493.75,
-          "right": 150.91,
+          "right": 220,
           "bottom": 517.75,
-          "width": 62.91,
+          "width": 132,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -2790,11 +2790,11 @@
           "text": "亚洲6/8"
         },
         {
-          "left": 156.91,
+          "left": 226,
           "top": 493.75,
-          "right": 219.81,
+          "right": 358,
           "bottom": 517.75,
-          "width": 62.91,
+          "width": 132,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -2805,11 +2805,11 @@
           "text": "欧洲4/4"
         },
         {
-          "left": 225.81,
-          "top": 493.75,
-          "right": 299.72,
-          "bottom": 517.75,
-          "width": 73.91,
+          "left": 88,
+          "top": 523.75,
+          "right": 220,
+          "bottom": 547.75,
+          "width": 132,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -2820,11 +2820,11 @@
           "text": "北美洲3/4"
         },
         {
-          "left": 88,
+          "left": 226,
           "top": 523.75,
-          "right": 161.91,
+          "right": 358,
           "bottom": 547.75,
-          "width": 73.91,
+          "width": 132,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -2835,11 +2835,11 @@
           "text": "南美洲0/1"
         },
         {
-          "left": 167.91,
-          "top": 523.75,
-          "right": 230.81,
-          "bottom": 547.75,
-          "width": 62.91,
+          "left": 88,
+          "top": 553.75,
+          "right": 220,
+          "bottom": 577.75,
+          "width": 132,
           "height": 24,
           "continent": "AF",
           "status": "online",
@@ -2850,11 +2850,11 @@
           "text": "非洲1/1"
         },
         {
-          "left": 236.81,
-          "top": 523.75,
-          "right": 310.72,
-          "bottom": 547.75,
-          "width": 73.91,
+          "left": 226,
+          "top": 553.75,
+          "right": 358,
+          "bottom": 577.75,
+          "width": 132,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -2906,9 +2906,9 @@
             "left": 32,
             "top": 481.75,
             "right": 358,
-            "bottom": 547.75,
+            "bottom": 577.75,
             "width": 326,
-            "height": 66
+            "height": 96
           },
           "insetTop": 12
         }
@@ -3648,17 +3648,17 @@
       "tooltipCount": 0,
       "globe": {
         "left": 25,
-        "top": 579.75,
+        "top": 609.75,
         "right": 365,
-        "bottom": 919.75,
+        "bottom": 949.75,
         "width": 340,
         "height": 340
       },
       "disc": {
         "left": 25,
-        "top": 579.75,
+        "top": 609.75,
         "right": 365,
-        "bottom": 919.75,
+        "bottom": 949.75,
         "width": 340,
         "height": 340
       },
@@ -3702,9 +3702,9 @@
         "left": 16,
         "top": 81,
         "right": 374,
-        "bottom": 563.75,
+        "bottom": 593.75,
         "width": 358,
-        "height": 482.75
+        "height": 512.75
       },
       "heroGrid": {
         "gridTemplateColumns": "358px",
@@ -3713,33 +3713,33 @@
       "serverCards": [
         {
           "left": 16,
-          "top": 1063.75,
+          "top": 1093.75,
           "right": 374,
-          "bottom": 1416.14,
+          "bottom": 1446.14,
           "width": 358,
           "height": 352.39
         },
         {
           "left": 16,
-          "top": 1432.14,
+          "top": 1462.14,
           "right": 374,
-          "bottom": 1784.53,
+          "bottom": 1814.53,
           "width": 358,
           "height": 352.39
         },
         {
           "left": 16,
-          "top": 1800.53,
+          "top": 1830.53,
           "right": 374,
-          "bottom": 2152.92,
+          "bottom": 2182.92,
           "width": 358,
           "height": 352.39
         },
         {
           "left": 16,
-          "top": 2168.92,
+          "top": 2198.92,
           "right": 374,
-          "bottom": 2521.31,
+          "bottom": 2551.31,
           "width": 358,
           "height": 352.39
         }
@@ -3782,17 +3782,17 @@
         "left": 32,
         "top": 481.75,
         "right": 358,
-        "bottom": 547.75,
+        "bottom": 577.75,
         "width": 326,
-        "height": 66
+        "height": 96
       },
       "regionChipsList": [
         {
           "left": 88,
           "top": 493.75,
-          "right": 150.91,
+          "right": 220,
           "bottom": 517.75,
-          "width": 62.91,
+          "width": 132,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -3803,11 +3803,11 @@
           "text": "亚洲6/8"
         },
         {
-          "left": 156.91,
+          "left": 226,
           "top": 493.75,
-          "right": 219.81,
+          "right": 358,
           "bottom": 517.75,
-          "width": 62.91,
+          "width": 132,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -3818,11 +3818,11 @@
           "text": "欧洲4/4"
         },
         {
-          "left": 225.81,
-          "top": 493.75,
-          "right": 299.72,
-          "bottom": 517.75,
-          "width": 73.91,
+          "left": 88,
+          "top": 523.75,
+          "right": 220,
+          "bottom": 547.75,
+          "width": 132,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -3833,11 +3833,11 @@
           "text": "北美洲3/4"
         },
         {
-          "left": 88,
+          "left": 226,
           "top": 523.75,
-          "right": 161.91,
+          "right": 358,
           "bottom": 547.75,
-          "width": 73.91,
+          "width": 132,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -3848,11 +3848,11 @@
           "text": "南美洲0/1"
         },
         {
-          "left": 167.91,
-          "top": 523.75,
-          "right": 230.81,
-          "bottom": 547.75,
-          "width": 62.91,
+          "left": 88,
+          "top": 553.75,
+          "right": 220,
+          "bottom": 577.75,
+          "width": 132,
           "height": 24,
           "continent": "AF",
           "status": "online",
@@ -3863,11 +3863,11 @@
           "text": "非洲1/1"
         },
         {
-          "left": 236.81,
-          "top": 523.75,
-          "right": 310.72,
-          "bottom": 547.75,
-          "width": 73.91,
+          "left": 226,
+          "top": 553.75,
+          "right": 358,
+          "bottom": 577.75,
+          "width": 132,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -3919,9 +3919,9 @@
             "left": 32,
             "top": 481.75,
             "right": 358,
-            "bottom": 547.75,
+            "bottom": 577.75,
             "width": 326,
-            "height": 66
+            "height": 96
           },
           "insetTop": 12
         }
@@ -4661,17 +4661,17 @@
       "tooltipCount": 0,
       "globe": {
         "left": 25,
-        "top": 579.75,
+        "top": 609.75,
         "right": 365,
-        "bottom": 919.75,
+        "bottom": 949.75,
         "width": 340,
         "height": 340
       },
       "disc": {
         "left": 25,
-        "top": 579.75,
+        "top": 609.75,
         "right": 365,
-        "bottom": 919.75,
+        "bottom": 949.75,
         "width": 340,
         "height": 340
       },
@@ -4803,9 +4803,9 @@
         {
           "left": 120,
           "top": 347.7,
-          "right": 182.91,
+          "right": 267.33,
           "bottom": 371.7,
-          "width": 62.91,
+          "width": 147.33,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -4816,11 +4816,11 @@
           "text": "亚洲6/8"
         },
         {
-          "left": 188.91,
+          "left": 273.33,
           "top": 347.7,
-          "right": 251.81,
+          "right": 420.66,
           "bottom": 371.7,
-          "width": 62.91,
+          "width": 147.33,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -4831,11 +4831,11 @@
           "text": "欧洲4/4"
         },
         {
-          "left": 257.81,
+          "left": 426.66,
           "top": 347.7,
-          "right": 331.72,
+          "right": 573.98,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.33,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -4846,11 +4846,11 @@
           "text": "北美洲3/4"
         },
         {
-          "left": 337.72,
+          "left": 579.98,
           "top": 347.7,
-          "right": 411.63,
+          "right": 727.33,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.34,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -4861,11 +4861,11 @@
           "text": "南美洲0/1"
         },
         {
-          "left": 417.63,
+          "left": 733.33,
           "top": 347.7,
-          "right": 480.53,
+          "right": 880.66,
           "bottom": 371.7,
-          "width": 62.91,
+          "width": 147.33,
           "height": 24,
           "continent": "AF",
           "status": "online",
@@ -4876,11 +4876,11 @@
           "text": "非洲1/1"
         },
         {
-          "left": 486.53,
+          "left": 886.66,
           "top": 347.7,
-          "right": 560.44,
+          "right": 1033.98,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.33,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -5799,9 +5799,9 @@
         {
           "left": 120,
           "top": 347.7,
-          "right": 182.91,
+          "right": 267.33,
           "bottom": 371.7,
-          "width": 62.91,
+          "width": 147.33,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -5812,11 +5812,11 @@
           "text": "亚洲6/8"
         },
         {
-          "left": 188.91,
+          "left": 273.33,
           "top": 347.7,
-          "right": 251.81,
+          "right": 420.66,
           "bottom": 371.7,
-          "width": 62.91,
+          "width": 147.33,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -5827,11 +5827,11 @@
           "text": "欧洲4/4"
         },
         {
-          "left": 257.81,
+          "left": 426.66,
           "top": 347.7,
-          "right": 331.72,
+          "right": 573.98,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.33,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -5842,11 +5842,11 @@
           "text": "北美洲3/4"
         },
         {
-          "left": 337.72,
+          "left": 579.98,
           "top": 347.7,
-          "right": 411.63,
+          "right": 727.33,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.34,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -5857,11 +5857,11 @@
           "text": "南美洲0/1"
         },
         {
-          "left": 417.63,
+          "left": 733.33,
           "top": 347.7,
-          "right": 480.53,
+          "right": 880.66,
           "bottom": 371.7,
-          "width": 62.91,
+          "width": 147.33,
           "height": 24,
           "continent": "AF",
           "status": "online",
@@ -5872,11 +5872,11 @@
           "text": "非洲1/1"
         },
         {
-          "left": 486.53,
+          "left": 886.66,
           "top": 347.7,
-          "right": 560.44,
+          "right": 1033.98,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.33,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -6812,9 +6812,9 @@
         {
           "left": 120,
           "top": 347.7,
-          "right": 182.91,
+          "right": 267.33,
           "bottom": 371.7,
-          "width": 62.91,
+          "width": 147.33,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -6825,11 +6825,11 @@
           "text": "亚洲6/8"
         },
         {
-          "left": 188.91,
+          "left": 273.33,
           "top": 347.7,
-          "right": 251.81,
+          "right": 420.66,
           "bottom": 371.7,
-          "width": 62.91,
+          "width": 147.33,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -6840,11 +6840,11 @@
           "text": "欧洲4/4"
         },
         {
-          "left": 257.81,
+          "left": 426.66,
           "top": 347.7,
-          "right": 331.72,
+          "right": 573.98,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.33,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -6855,11 +6855,11 @@
           "text": "北美洲3/4"
         },
         {
-          "left": 337.72,
+          "left": 579.98,
           "top": 347.7,
-          "right": 411.63,
+          "right": 727.33,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.34,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -6870,11 +6870,11 @@
           "text": "南美洲0/1"
         },
         {
-          "left": 417.63,
+          "left": 733.33,
           "top": 347.7,
-          "right": 480.53,
+          "right": 880.66,
           "bottom": 371.7,
-          "width": 62.91,
+          "width": 147.33,
           "height": 24,
           "continent": "AF",
           "status": "online",
@@ -6885,11 +6885,11 @@
           "text": "非洲1/1"
         },
         {
-          "left": 486.53,
+          "left": 886.66,
           "top": 347.7,
-          "right": 560.44,
+          "right": 1033.98,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.33,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -7825,9 +7825,9 @@
         {
           "left": 120,
           "top": 347.7,
-          "right": 182.91,
+          "right": 267.33,
           "bottom": 371.7,
-          "width": 62.91,
+          "width": 147.33,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -7838,11 +7838,11 @@
           "text": "亚洲6/8"
         },
         {
-          "left": 188.91,
+          "left": 273.33,
           "top": 347.7,
-          "right": 251.81,
+          "right": 420.66,
           "bottom": 371.7,
-          "width": 62.91,
+          "width": 147.33,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -7853,11 +7853,11 @@
           "text": "欧洲4/4"
         },
         {
-          "left": 257.81,
+          "left": 426.66,
           "top": 347.7,
-          "right": 331.72,
+          "right": 573.98,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.33,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -7868,11 +7868,11 @@
           "text": "北美洲3/4"
         },
         {
-          "left": 337.72,
+          "left": 579.98,
           "top": 347.7,
-          "right": 411.63,
+          "right": 727.33,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.34,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -7883,11 +7883,11 @@
           "text": "南美洲0/1"
         },
         {
-          "left": 417.63,
+          "left": 733.33,
           "top": 347.7,
-          "right": 480.53,
+          "right": 880.66,
           "bottom": 371.7,
-          "width": 62.91,
+          "width": 147.33,
           "height": 24,
           "continent": "AF",
           "status": "online",
@@ -7898,11 +7898,11 @@
           "text": "非洲1/1"
         },
         {
-          "left": 486.53,
+          "left": 886.66,
           "top": 347.7,
-          "right": 560.44,
+          "right": 1033.98,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.33,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -8852,9 +8852,9 @@
         {
           "left": 120,
           "top": 347.7,
-          "right": 182.91,
+          "right": 267.33,
           "bottom": 371.7,
-          "width": 62.91,
+          "width": 147.33,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -8865,11 +8865,11 @@
           "text": "亚洲6/8"
         },
         {
-          "left": 188.91,
+          "left": 273.33,
           "top": 347.7,
-          "right": 251.81,
+          "right": 420.66,
           "bottom": 371.7,
-          "width": 62.91,
+          "width": 147.33,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -8880,11 +8880,11 @@
           "text": "欧洲4/4"
         },
         {
-          "left": 257.81,
+          "left": 426.66,
           "top": 347.7,
-          "right": 331.72,
+          "right": 573.98,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.33,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -8895,11 +8895,11 @@
           "text": "北美洲3/4"
         },
         {
-          "left": 337.72,
+          "left": 579.98,
           "top": 347.7,
-          "right": 411.63,
+          "right": 727.33,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.34,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -8910,11 +8910,11 @@
           "text": "南美洲0/1"
         },
         {
-          "left": 417.63,
+          "left": 733.33,
           "top": 347.7,
-          "right": 480.53,
+          "right": 880.66,
           "bottom": 371.7,
-          "width": 62.91,
+          "width": 147.33,
           "height": 24,
           "continent": "AF",
           "status": "online",
@@ -8925,11 +8925,11 @@
           "text": "非洲1/1"
         },
         {
-          "left": 486.53,
+          "left": 886.66,
           "top": 347.7,
-          "right": 560.44,
+          "right": 1033.98,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.33,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -9836,52 +9836,52 @@
       "contentWidth": 605.328125,
       "grid": {
         "left": 44,
-        "top": 166.56,
+        "top": 154.56,
         "right": 649.33,
-        "bottom": 272.56,
+        "bottom": 260.56,
         "width": 605.33,
         "height": 106
       },
       "kpiSection": {
         "left": 44,
-        "top": 166.56,
+        "top": 154.56,
         "right": 649.33,
-        "bottom": 272.56,
+        "bottom": 260.56,
         "width": 605.33,
         "height": 106
       },
       "headline": {
         "left": 44,
-        "top": 114.03,
+        "top": 108.03,
         "right": 556,
-        "bottom": 141.53,
+        "bottom": 135.53,
         "width": 512,
         "height": 27.5
       },
       "footerLine": {
         "left": 44,
-        "top": 297.59,
+        "top": 279.59,
         "right": 649.33,
-        "bottom": 313.59,
+        "bottom": 295.59,
         "width": 605.33,
         "height": 16
       },
       "footerText": "最忙节点香港-01· 负载 1.68",
       "regionChips": {
         "left": 44,
-        "top": 338.63,
+        "top": 314.63,
         "right": 649.33,
-        "bottom": 362.63,
+        "bottom": 368.63,
         "width": 605.33,
-        "height": 24
+        "height": 54
       },
       "regionChipsList": [
         {
           "left": 100,
-          "top": 338.63,
-          "right": 162.91,
-          "bottom": 362.63,
-          "width": 62.91,
+          "top": 314.63,
+          "right": 205.06,
+          "bottom": 338.63,
+          "width": 105.06,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -9892,11 +9892,11 @@
           "text": "亚洲6/8"
         },
         {
-          "left": 168.91,
-          "top": 338.63,
-          "right": 231.81,
-          "bottom": 362.63,
-          "width": 62.91,
+          "left": 211.06,
+          "top": 314.63,
+          "right": 316.13,
+          "bottom": 338.63,
+          "width": 105.06,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -9907,11 +9907,11 @@
           "text": "欧洲4/4"
         },
         {
-          "left": 237.81,
-          "top": 338.63,
-          "right": 311.72,
-          "bottom": 362.63,
-          "width": 73.91,
+          "left": 322.13,
+          "top": 314.63,
+          "right": 427.19,
+          "bottom": 338.63,
+          "width": 105.06,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -9922,11 +9922,11 @@
           "text": "北美洲3/4"
         },
         {
-          "left": 317.72,
-          "top": 338.63,
-          "right": 391.63,
-          "bottom": 362.63,
-          "width": 73.91,
+          "left": 433.19,
+          "top": 314.63,
+          "right": 538.25,
+          "bottom": 338.63,
+          "width": 105.06,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -9937,11 +9937,11 @@
           "text": "南美洲0/1"
         },
         {
-          "left": 397.63,
-          "top": 338.63,
-          "right": 460.53,
-          "bottom": 362.63,
-          "width": 62.91,
+          "left": 544.25,
+          "top": 314.63,
+          "right": 649.33,
+          "bottom": 338.63,
+          "width": 105.08,
           "height": 24,
           "continent": "AF",
           "status": "online",
@@ -9952,11 +9952,11 @@
           "text": "非洲1/1"
         },
         {
-          "left": 466.53,
-          "top": 338.63,
-          "right": 540.44,
-          "bottom": 362.63,
-          "width": 73.91,
+          "left": 100,
+          "top": 344.63,
+          "right": 205.06,
+          "bottom": 368.63,
+          "width": 105.06,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -9973,9 +9973,9 @@
           "name": "headline",
           "rect": {
             "left": 44,
-            "top": 114.03,
+            "top": 108.03,
             "right": 556,
-            "bottom": 141.53,
+            "bottom": 135.53,
             "width": 512,
             "height": 27.5
           }
@@ -9984,9 +9984,9 @@
           "name": "stats",
           "rect": {
             "left": 44,
-            "top": 166.56,
+            "top": 154.56,
             "right": 649.33,
-            "bottom": 272.56,
+            "bottom": 260.56,
             "width": 605.33,
             "height": 106
           }
@@ -9995,9 +9995,9 @@
           "name": "footer",
           "rect": {
             "left": 44,
-            "top": 297.59,
+            "top": 279.59,
             "right": 649.33,
-            "bottom": 313.59,
+            "bottom": 295.59,
             "width": 605.33,
             "height": 16
           }
@@ -10006,11 +10006,11 @@
           "name": "regions",
           "rect": {
             "left": 44,
-            "top": 338.63,
+            "top": 314.63,
             "right": 649.33,
-            "bottom": 362.63,
+            "bottom": 368.63,
             "width": 605.33,
-            "height": 24
+            "height": 54
           },
           "insetTop": 0
         }
@@ -10019,9 +10019,9 @@
         {
           "kpi": "latency",
           "left": 44,
-          "top": 166.56,
+          "top": 154.56,
           "right": 165.33,
-          "bottom": 272.56,
+          "bottom": 260.56,
           "width": 121.33,
           "height": 106,
           "labelLeft": 44,
@@ -10035,9 +10035,9 @@
           "trafficTotal": null,
           "chart": {
             "left": 44,
-            "top": 248.56,
+            "top": 236.56,
             "right": 165.33,
-            "bottom": 272.56,
+            "bottom": 260.56,
             "width": 121.33,
             "height": 24
           }
@@ -10045,9 +10045,9 @@
         {
           "kpi": "uptime",
           "left": 205.33,
-          "top": 166.56,
+          "top": 154.56,
           "right": 326.66,
-          "bottom": 272.56,
+          "bottom": 260.56,
           "width": 121.33,
           "height": 106,
           "labelLeft": 205.33,
@@ -10061,9 +10061,9 @@
           "trafficTotal": null,
           "chart": {
             "left": 205.33,
-            "top": 248.56,
+            "top": 236.56,
             "right": 326.66,
-            "bottom": 272.56,
+            "bottom": 260.56,
             "width": 121.33,
             "height": 24
           }
@@ -10071,9 +10071,9 @@
         {
           "kpi": "rate",
           "left": 366.66,
-          "top": 166.56,
+          "top": 154.56,
           "right": 487.98,
-          "bottom": 272.56,
+          "bottom": 260.56,
           "width": 121.33,
           "height": 106,
           "labelLeft": 366.66,
@@ -10087,9 +10087,9 @@
           "trafficTotal": null,
           "chart": {
             "left": 366.66,
-            "top": 248.56,
+            "top": 236.56,
             "right": 487.98,
-            "bottom": 272.56,
+            "bottom": 260.56,
             "width": 121.33,
             "height": 24
           }
@@ -10097,9 +10097,9 @@
         {
           "kpi": "traffic",
           "left": 527.98,
-          "top": 166.56,
+          "top": 154.56,
           "right": 649.33,
-          "bottom": 272.56,
+          "bottom": 260.56,
           "width": 121.34,
           "height": 106,
           "labelLeft": 527.98,
@@ -10113,9 +10113,9 @@
           "trafficTotal": "766651662336",
           "chart": {
             "left": 527.98,
-            "top": 248.56,
+            "top": 236.56,
             "right": 649.33,
-            "bottom": 272.56,
+            "bottom": 260.56,
             "width": 121.34,
             "height": 24
           }
@@ -10127,9 +10127,9 @@
           "state": "ready",
           "aria": null,
           "left": 44,
-          "top": 248.56,
+          "top": 236.56,
           "right": 165.33,
-          "bottom": 272.56,
+          "bottom": 260.56,
           "width": 121.33,
           "height": 24,
           "linePaths": [
@@ -10261,9 +10261,9 @@
           "state": "ready",
           "aria": null,
           "left": 205.33,
-          "top": 248.56,
+          "top": 236.56,
           "right": 326.66,
-          "bottom": 272.56,
+          "bottom": 260.56,
           "width": 121.33,
           "height": 24,
           "linePaths": [
@@ -10427,9 +10427,9 @@
           "state": "ready",
           "aria": null,
           "left": 366.66,
-          "top": 248.56,
+          "top": 236.56,
           "right": 487.98,
-          "bottom": 272.56,
+          "bottom": 260.56,
           "width": 121.33,
           "height": 24,
           "linePaths": [
@@ -10645,9 +10645,9 @@
           "state": "ready",
           "aria": null,
           "left": 527.98,
-          "top": 248.56,
+          "top": 236.56,
           "right": 649.33,
-          "bottom": 272.56,
+          "bottom": 260.56,
           "width": 121.34,
           "height": 24,
           "linePaths": [
@@ -10778,17 +10778,17 @@
         {
           "from": "headline",
           "to": "stats",
-          "gap": 25.03
+          "gap": 19.03
         },
         {
           "from": "stats",
           "to": "footer",
-          "gap": 25.03
+          "gap": 19.03
         },
         {
           "from": "footer",
           "to": "regions",
-          "gap": 25.04
+          "gap": 19.04
         }
       ]
     },
@@ -10892,9 +10892,9 @@
         {
           "left": 100,
           "top": 323.7,
-          "right": 162.91,
+          "right": 232.33,
           "bottom": 347.7,
-          "width": 62.91,
+          "width": 132.33,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -10905,11 +10905,11 @@
           "text": "亚洲6/8"
         },
         {
-          "left": 168.91,
+          "left": 238.33,
           "top": 323.7,
-          "right": 231.81,
+          "right": 370.66,
           "bottom": 347.7,
-          "width": 62.91,
+          "width": 132.33,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -10920,11 +10920,11 @@
           "text": "欧洲4/4"
         },
         {
-          "left": 237.81,
+          "left": 376.66,
           "top": 323.7,
-          "right": 311.72,
+          "right": 508.98,
           "bottom": 347.7,
-          "width": 73.91,
+          "width": 132.33,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -10935,11 +10935,11 @@
           "text": "北美洲3/4"
         },
         {
-          "left": 317.72,
+          "left": 514.98,
           "top": 323.7,
-          "right": 391.63,
+          "right": 647.33,
           "bottom": 347.7,
-          "width": 73.91,
+          "width": 132.34,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -10950,11 +10950,11 @@
           "text": "南美洲0/1"
         },
         {
-          "left": 397.63,
+          "left": 653.33,
           "top": 323.7,
-          "right": 460.53,
+          "right": 785.66,
           "bottom": 347.7,
-          "width": 62.91,
+          "width": 132.33,
           "height": 24,
           "continent": "AF",
           "status": "online",
@@ -10965,11 +10965,11 @@
           "text": "非洲1/1"
         },
         {
-          "left": 466.53,
+          "left": 791.66,
           "top": 323.7,
-          "right": 540.44,
+          "right": 923.98,
           "bottom": 347.7,
-          "width": 73.91,
+          "width": 132.33,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -11905,9 +11905,9 @@
         {
           "left": 120,
           "top": 347.7,
-          "right": 182.91,
+          "right": 267.33,
           "bottom": 371.7,
-          "width": 62.91,
+          "width": 147.33,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -11918,11 +11918,11 @@
           "text": "亚洲6/8"
         },
         {
-          "left": 188.91,
+          "left": 273.33,
           "top": 347.7,
-          "right": 251.81,
+          "right": 420.66,
           "bottom": 371.7,
-          "width": 62.91,
+          "width": 147.33,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -11933,11 +11933,11 @@
           "text": "欧洲4/4"
         },
         {
-          "left": 257.81,
+          "left": 426.66,
           "top": 347.7,
-          "right": 331.72,
+          "right": 573.98,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.33,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -11948,11 +11948,11 @@
           "text": "北美洲3/4"
         },
         {
-          "left": 337.72,
+          "left": 579.98,
           "top": 347.7,
-          "right": 411.63,
+          "right": 727.33,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.34,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -11963,11 +11963,11 @@
           "text": "南美洲0/1"
         },
         {
-          "left": 417.63,
+          "left": 733.33,
           "top": 347.7,
-          "right": 480.53,
+          "right": 880.66,
           "bottom": 371.7,
-          "width": 62.91,
+          "width": 147.33,
           "height": 24,
           "continent": "AF",
           "status": "online",
@@ -11978,11 +11978,11 @@
           "text": "非洲1/1"
         },
         {
-          "left": 486.53,
+          "left": 886.66,
           "top": 347.7,
-          "right": 560.44,
+          "right": 1033.98,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.33,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -12901,9 +12901,9 @@
         {
           "left": 120,
           "top": 347.7,
-          "right": 182.91,
+          "right": 267.33,
           "bottom": 371.7,
-          "width": 62.91,
+          "width": 147.33,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -12914,11 +12914,11 @@
           "text": "亚洲6/8"
         },
         {
-          "left": 188.91,
+          "left": 273.33,
           "top": 347.7,
-          "right": 251.81,
+          "right": 420.66,
           "bottom": 371.7,
-          "width": 62.91,
+          "width": 147.33,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -12929,11 +12929,11 @@
           "text": "欧洲4/4"
         },
         {
-          "left": 257.81,
+          "left": 426.66,
           "top": 347.7,
-          "right": 331.72,
+          "right": 573.98,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.33,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -12944,11 +12944,11 @@
           "text": "北美洲3/4"
         },
         {
-          "left": 337.72,
+          "left": 579.98,
           "top": 347.7,
-          "right": 411.63,
+          "right": 727.33,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.34,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -12959,11 +12959,11 @@
           "text": "南美洲0/1"
         },
         {
-          "left": 417.63,
+          "left": 733.33,
           "top": 347.7,
-          "right": 480.53,
+          "right": 880.66,
           "bottom": 371.7,
-          "width": 62.91,
+          "width": 147.33,
           "height": 24,
           "continent": "AF",
           "status": "online",
@@ -12974,11 +12974,11 @@
           "text": "非洲1/1"
         },
         {
-          "left": 486.53,
+          "left": 886.66,
           "top": 347.7,
-          "right": 560.44,
+          "right": 1033.98,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.33,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -13897,9 +13897,9 @@
         {
           "left": 120,
           "top": 347.7,
-          "right": 182.91,
+          "right": 267.33,
           "bottom": 371.7,
-          "width": 62.91,
+          "width": 147.33,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -13910,11 +13910,11 @@
           "text": "亚洲6/8"
         },
         {
-          "left": 188.91,
+          "left": 273.33,
           "top": 347.7,
-          "right": 251.81,
+          "right": 420.66,
           "bottom": 371.7,
-          "width": 62.91,
+          "width": 147.33,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -13925,11 +13925,11 @@
           "text": "欧洲4/4"
         },
         {
-          "left": 257.81,
+          "left": 426.66,
           "top": 347.7,
-          "right": 331.72,
+          "right": 573.98,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.33,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -13940,11 +13940,11 @@
           "text": "北美洲3/4"
         },
         {
-          "left": 337.72,
+          "left": 579.98,
           "top": 347.7,
-          "right": 411.63,
+          "right": 727.33,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.34,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -13955,11 +13955,11 @@
           "text": "南美洲0/1"
         },
         {
-          "left": 417.63,
+          "left": 733.33,
           "top": 347.7,
-          "right": 480.53,
+          "right": 880.66,
           "bottom": 371.7,
-          "width": 62.91,
+          "width": 147.33,
           "height": 24,
           "continent": "AF",
           "status": "online",
@@ -13970,11 +13970,11 @@
           "text": "非洲1/1"
         },
         {
-          "left": 486.53,
+          "left": 886.66,
           "top": 347.7,
-          "right": 560.44,
+          "right": 1033.98,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.33,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -14893,9 +14893,9 @@
         {
           "left": 120,
           "top": 347.7,
-          "right": 182.91,
+          "right": 267.33,
           "bottom": 371.7,
-          "width": 62.91,
+          "width": 147.33,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -14906,11 +14906,11 @@
           "text": "亚洲6/8"
         },
         {
-          "left": 188.91,
+          "left": 273.33,
           "top": 347.7,
-          "right": 251.81,
+          "right": 420.66,
           "bottom": 371.7,
-          "width": 62.91,
+          "width": 147.33,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -14921,11 +14921,11 @@
           "text": "欧洲4/4"
         },
         {
-          "left": 257.81,
+          "left": 426.66,
           "top": 347.7,
-          "right": 331.72,
+          "right": 573.98,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.33,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -14936,11 +14936,11 @@
           "text": "北美洲3/4"
         },
         {
-          "left": 337.72,
+          "left": 579.98,
           "top": 347.7,
-          "right": 411.63,
+          "right": 727.33,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.34,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -14951,11 +14951,11 @@
           "text": "南美洲0/1"
         },
         {
-          "left": 417.63,
+          "left": 733.33,
           "top": 347.7,
-          "right": 480.53,
+          "right": 880.66,
           "bottom": 371.7,
-          "width": 62.91,
+          "width": 147.33,
           "height": 24,
           "continent": "AF",
           "status": "online",
@@ -14966,11 +14966,11 @@
           "text": "非洲1/1"
         },
         {
-          "left": 486.53,
+          "left": 886.66,
           "top": 347.7,
-          "right": 560.44,
+          "right": 1033.98,
           "bottom": 371.7,
-          "width": 73.91,
+          "width": 147.33,
           "height": 24,
           "continent": "OC",
           "status": "online",

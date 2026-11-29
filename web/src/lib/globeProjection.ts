@@ -12,8 +12,13 @@
 import { normalizeCountryCode } from "./country.ts";
 import worldMapPaths from "./worldMapPaths.json" with { type: "json" };
 
-/** 地球自转角速度（弧度/秒）。与需求一致：约 9.2°/s，一圈约 39 秒。 */
-export const GLOBE_ROTATION_SPEED = 0.16;
+/**
+ * 地球自转角速度（弧度/秒）。
+ *
+ * 0.08 rad/s ≈ 4.58°/s，一圈约 78.5 秒。比旧版 0.16 慢一半，节点集中的
+ * 「亮区」能在正面停留更久；拖拽仍按像素跟手，不受这个速度影响。
+ */
+export const GLOBE_ROTATION_SPEED = 0.08;
 
 /**
  * 固定轴倾角。不是需求里的「旋转」，只是让极点稍微偏出画面中线，
@@ -70,10 +75,19 @@ export const GLOBE_DRAG_RESUME_MS = 1500;
 /**
  * 有节点的国家，陆地点阵的不透明度。
  *
- * 比中性陆地点略低（0.8），让「区域亮起」压不过节点圆点本身；颜色仍只来自
- * `--globe-online` / `--globe-partial` / `--globe-offline`。
+ * 与中性陆地点（0.35）拉开层级：亮区压不过节点圆点本身，但要明显高于
+ * 没有节点的陆地点；颜色仍只来自 `--globe-online` / `--globe-partial` /
+ * `--globe-offline`。
  */
 export const GLOBE_COUNTRY_DOT_ALPHA = 0.8;
+
+/**
+ * 没有节点的国家，陆地点阵的不透明度。
+ *
+ * 降到 0.35：中性陆地退成一层很淡的底纹，「哪些国家有节点」一眼可见。
+ * 亮色下 `--globe-dot` 取 #727a8c，0.35 叠在页面底色上约 #c9ccd4。
+ */
+export const GLOBE_NEUTRAL_DOT_ALPHA = 0.35;
 
 /** 离屏国家图集最多能编码多少个国家：R 通道 1..255，0 留给海洋。 */
 export const GLOBE_ATLAS_MAX_COUNTRIES = 254;
@@ -408,9 +422,11 @@ export function globeSummaryCountry(
 }
 
 /**
- * `prefers-reduced-motion` 时静止面向的经度：节点最多的国家质心经度。
+ * 首帧朝向的经度：节点最多的国家质心经度。
  *
- * 一个能落图的国家都没有时回落到亚洲（东经 110°）。
+ * 自转与 `prefers-reduced-motion` 静止版都从这里起步，打开页面时亮区就在
+ * 正面；用户拖过之后不再被数据刷新拨回去。一个能落图的国家都没有时回落到
+ * 亚洲（东经 110°）。
  */
 export function globeFacingLongitude(
   countries: readonly GlobeCountryNode[],

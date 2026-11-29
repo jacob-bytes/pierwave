@@ -29,8 +29,9 @@ import { cn } from "@/lib/utils";
  * 数值仍然由上方的大数字给，图只表达「趋势」，更像数字的注脚而不是一张独立的图表。
  *
  * 空态与缺口：
- * - 整段没有数据（旧后端没有 `series`，或全 null）→ 虚线基线 +「数据收集中」，
- *   **不画一条 0 的平线**；
+ * - 整段没有数据（旧后端没有 `series`，或全 null）→ 底部一条极淡虚线基线，
+ *   **不画一条 0 的平线**；文字「数据收集中」只由卡片里的一张图在基线右端
+ *   显示一次（`showEmptyHint`），其余空图保持纯基线，避免四列重复像报错；
  * - 部分 null → 不抬笔断线：折线沿底部基线连续走完，缺口段由 muted 色的
  *   补线覆盖（`bridgeGaps`），x 位置保留、时间轴不被压缩；补线与数据线直接
  *   相接，不做渐变；
@@ -44,19 +45,29 @@ const WIDTH = 240;
 /** viewBox 高度；与桌面的 CSS 高度一致（20px 手机 / 24px 桌面）。 */
 const HEIGHT = 24;
 
+/** 四张图共用的外观参数。 */
+interface HeroSparklineCommon {
+  className?: string;
+  /**
+   * 是否显示「数据收集中」。
+   *
+   * 同一张卡片的四列共用一条空态提示：`Hero` 只把这一项交给第一张空图，
+   * 其余空图只画底部虚线基线。默认不显示，避免组件被单独复用时重复文案。
+   */
+  showEmptyHint?: boolean;
+}
+
 type HeroSparklineProps =
-  | {
+  | ({
       kind: "rate";
       data: HeroRateSeries;
-      className?: string;
-    }
-  | {
+    } & HeroSparklineCommon)
+  | ({
       kind: "latency" | "uptime" | "traffic";
       data: HeroLineSeries;
       /** 可用率图跟随大数字的色阶（ok / warn / down / unknown）。 */
       tone?: AvailabilityTone;
-      className?: string;
-    };
+    } & HeroSparklineCommon);
 
 function chartAriaKey(kind: HeroSparklineProps["kind"]): string {
   switch (kind) {
@@ -220,6 +231,7 @@ export function HeroSparkline(props: HeroSparklineProps) {
   const drawn = geometry?.series.some((line) => line.path !== null) ?? false;
 
   if (!geometry || !drawn) {
+    const showEmptyHint = props.showEmptyHint === true;
     return (
       <div
         role="img"
@@ -227,18 +239,24 @@ export function HeroSparkline(props: HeroSparklineProps) {
         data-slot="hero-sparkline"
         data-kind={kind}
         data-state="empty"
-        className={cn(
-          "relative flex h-5 w-full items-center justify-center md:h-6",
-          props.className,
-        )}
+        data-empty-hint={showEmptyHint ? "true" : "false"}
+        className={cn("relative h-5 w-full md:h-6", props.className)}
       >
+        {/* 极淡虚线基线贴住图表底部；不再是居中的一句「数据收集中」。 */}
         <span
           aria-hidden="true"
-          className="absolute inset-x-0 top-1/2 border-t border-dashed border-border/60"
+          data-slot="hero-sparkline-empty-baseline"
+          className="absolute inset-x-0 bottom-0 border-t border-dashed border-border/40"
         />
-        <span className="relative bg-card px-1 text-[11px] leading-none text-muted-foreground">
-          {t("publicStatus.hero.chartEmpty")}
-        </span>
+        {/* 全卡片最多一条：只占图表右下角，11px muted，压在基线上。 */}
+        {showEmptyHint ? (
+          <span
+            data-slot="hero-sparkline-empty-label"
+            className="absolute right-0 bottom-0 bg-card pl-1 text-[11px] leading-none text-muted-foreground"
+          >
+            {t("publicStatus.hero.chartEmpty")}
+          </span>
+        ) : null}
       </div>
     );
   }
