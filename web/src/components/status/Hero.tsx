@@ -2,9 +2,9 @@ import { useMemo, useState, type ReactNode } from "react";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
+  CircleHelpIcon,
   CpuIcon,
   GlobeIcon,
-  Rotate3dIcon,
   type LucideIcon,
 } from "lucide-react";
 import { AVAILABILITY_TEXT_CLASS } from "@/components/status/Availability";
@@ -1301,36 +1301,22 @@ export function Hero({
             focus={globeFocus}
             className="aspect-square w-full"
           />
-          {/* 图例收成球右下角的一行小字：图标 +「拖拽旋转 · 悬停查看」。
-              它是 tooltip 的 trigger，悬停 / 键盘聚焦才展开完整图例；位置落在
-              径向遮罩已经淡出的右下角，不压点阵中心。390 只留图标 +「旋转」，
-              整行不超出卡片。 */}
+          {/* 图例收成球右下角的 24px 圆形 `?`：悬停 / 键盘聚焦才展开 tooltip。
+              距球框右 / 下各 8px，圆形按钮外缘到球面点阵仍有约 10px 空隙
+              （240px 地球），不压点阵；390 同样 24px，不越出地球方框。 */}
           <TooltipProvider delayDuration={150}>
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
                   type="button"
                   variant="ghost"
-                  size="sm"
+                  size="icon-sm"
                   aria-label={t("publicStatus.hero.globeHintAria")}
                   data-slot="hero-globe-hint"
                   data-globe-hint-placement="bottom-right"
-                  className="absolute right-0 bottom-0 h-auto gap-1 rounded-sm px-1 py-0.5 text-[11px] leading-none font-normal text-muted-foreground hover:bg-transparent hover:text-foreground max-sm:min-h-0 max-sm:min-w-0"
+                  className="absolute right-2 bottom-2 size-6 rounded-full text-muted-foreground hover:bg-muted/60 hover:text-foreground focus-visible:bg-muted/60 focus-visible:text-foreground dark:hover:bg-muted/60 dark:focus-visible:bg-muted/60 max-sm:min-h-6 max-sm:min-w-6"
                 >
-                  <Rotate3dIcon className="size-3" aria-hidden="true" />
-                  <span
-                    data-globe-hint-text
-                    className="whitespace-nowrap max-sm:hidden"
-                  >
-                    {t("publicStatus.hero.globeDragHint")}
-                  </span>
-                  <span
-                    data-globe-hint-text
-                    data-globe-hint-compact
-                    className="whitespace-nowrap sm:hidden"
-                  >
-                    {t("publicStatus.hero.globeDragHintShort")}
-                  </span>
+                  <CircleHelpIcon className="size-3.5" aria-hidden="true" />
                 </Button>
               </TooltipTrigger>
               <TooltipContent

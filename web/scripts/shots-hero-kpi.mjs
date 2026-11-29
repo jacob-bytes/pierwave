@@ -23,9 +23,12 @@
 //   四列仍然等分铺满；
 // - 无数据缺口：折线仍然只有 1 个 M，补线水平段落在 viewBox 基线 y=23，
 //   补线首尾与数据线坐标重合（视觉上直接相接）；
+// - 缺口过渡：平滑 + 补线时，缺口两侧各让出 0.5 个采样槽，用两端水平切线的
+//   三次贝塞尔落到 / 抬离基线（控制点横向位移 > 0 ⇒ 没有 90° 直角），
+//   缺口中间仍贴底；延迟与速率的缺口特写各拍 1440 / 390、亮 / 暗；
 // - 平滑曲线：四张图的折线只用 M / C（单调三次 Hermite），没有 L 阶梯；
-//   每个 C 端点都落在原采样点的 x 槽位上，两个控制点都不越出段端点的 y
-//   区间（凸包性质 ⇒ 不过冲）；面积 path 闭合；
+//   每个 C 端点落在原采样点的 x 槽位（或缺口边缘的半槽过渡点）上，两个
+//   控制点都不越出段端点的 y 区间（凸包性质 ⇒ 不过冲）；面积 path 闭合；
 // - 下跌点：延迟 / 24h 可用率出现比前后局部均值低 ≥15% 的低谷时，在最低点
 //   画 2.5px 半径的语义色圆点（可用率 destructive / 延迟 primary）；只淡入
 //   一次 200ms，`prefers-reduced-motion` 下无动画仍可见；悬停圆点 tooltip
@@ -50,6 +53,7 @@ import { extname, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import zh from "../src/i18n/zh-CN.ts";
 import { formatByteValue } from "../src/lib/bytes.ts";
+import { GAP_TRANSITION_SLOTS } from "../src/lib/sparkline.ts";
 import {
   REGION_SEGMENT_HEIGHT,
   REGION_SEGMENT_GAP,
@@ -1179,14 +1183,70 @@ function assertSmoothCurves(label, metrics) {
     }
 
     const sampleCount = chart.kind === "uptime" ? 24 : 12;
+    const slot = SPARK_WIDTH / (sampleCount - 1);
     for (const point of chart.linePaths.flatMap((line) => line.points)) {
       const onSlot = Array.from({ length: sampleCount }, (_, index) =>
-        Math.abs(point.x - (index / (sampleCount - 1)) * SPARK_WIDTH) <= 0.02,
+        Math.abs(point.x - index * slot) <= 0.02,
+      ).some(Boolean);
+      // 平滑 + bridgeGaps 下，缺口两侧各留半个采样槽做过渡，端点会落在
+      // 半槽位置上（例如 10.91 / 32.73 …），这不是采样点，但必须仍然可解释。
+      const onTransition = Array.from(
+        { length: sampleCount - 1 },
+        (_, index) => Math.abs(point.x - (index + 0.5) * slot) <= 0.02,
       ).some(Boolean);
       assert.ok(
-        onSlot,
-        `${label}: ${chart.kind} 端点 x=${point.x} 不在任何采样槽位上`,
+        onSlot || onTransition,
+        `${label}: ${chart.kind} 端点 x=${point.x} 不在采样槽位或半槽过渡点上`,
       );
+    }
+  }
+
+  assertGapBends(label, metrics);
+}
+
+/**
+ * 缺口过渡验收：缺口两侧各 0.5 个采样槽（`GAP_TRANSITION_SLOTS`），用两端
+ * 水平切线的三次贝塞尔弯到 / 离开基线；缺口中间仍然贴底。控制点的横向位移
+ * > 0 ⇒ 切线不是竖直的，缺口边缘不会出现 90° 直角（旧版截图里的方波）。
+ */
+function assertGapBends(label, metrics) {
+  for (const chart of metrics.charts) {
+    const sampleCount = chart.kind === "uptime" ? 24 : 12;
+    const slot = SPARK_WIDTH / (sampleCount - 1);
+    const half = slot * GAP_TRANSITION_SLOTS;
+    for (const gap of chart.gapPaths) {
+      assert.ok(
+        gap.curves.length >= 2,
+        `${label}: ${chart.kind} 补线没有曲线段`,
+      );
+      gap.curves.forEach((curve, index) => {
+        const from = gap.points[index];
+        assert.ok(from, `${label}: ${chart.kind} 补线缺少起点`);
+        // 任何一段都不能是竖直线：控制点必须相对端点有横向位移。
+        assert.ok(
+          Math.abs(curve.c1x - from.x) > 0.01 &&
+            Math.abs(curve.c2x - curve.x) > 0.01,
+          `${label}: ${chart.kind} 补线出现竖直切线（90° 直角）：${JSON.stringify({
+            from,
+            curve,
+          })}`,
+        );
+        const fromBase = Math.abs(from.y - BASELINE_Y) <= 0.02;
+        const toBase = Math.abs(curve.y - BASELINE_Y) <= 0.02;
+        if (fromBase !== toBase) {
+          // 落到 / 抬离基线的那一段，横向跨度 = 半个采样槽。
+          assert.ok(
+            Math.abs(Math.abs(curve.x - from.x) - half) <= 0.03,
+            `${label}: ${chart.kind} 缺口过渡横向宽度应为半个采样槽（${half.toFixed(2)}），实测 ${Math.abs(curve.x - from.x).toFixed(2)}`,
+          );
+          // 两端切线水平：控制点与各自端点同高。
+          assert.ok(
+            Math.abs(curve.c1y - from.y) <= 0.02 &&
+              Math.abs(curve.c2y - curve.y) <= 0.02,
+            `${label}: ${chart.kind} 缺口过渡端点切线不是水平的`,
+          );
+        }
+      });
     }
   }
 }
@@ -2432,13 +2492,13 @@ async function runRegionDetail(browser, base, theme) {
   await context.close();
 }
 
-async function runGapCloseup(browser, base, theme) {
-  const label = `1440/${theme}-closeup`;
+async function runGapCloseup(browser, base, { width, height, theme }) {
+  const label = `${width}/${theme}-closeup`;
   const { page, context, consoleErrors } = await openPage(browser, base, {
-    width: 1440,
-    height: 900,
+    width,
+    height,
     theme,
-    deviceScaleFactor: 3,
+    deviceScaleFactor: 4,
   });
   const metrics = await measure(page);
   report.metrics[label] = metrics;
@@ -2446,12 +2506,19 @@ async function runGapCloseup(browser, base, theme) {
   assertSmoothCurves(label, metrics);
   assertAreaFills(label, metrics);
 
-  const column = page.locator(
-    '[data-slot="hero-kpi-column"][data-kpi="latency"]',
-  );
-  await captureLocator(column, `no-data-gap-closeup-1440-${theme}`);
-  const sparkline = column.locator('[data-slot="hero-sparkline"]');
-  await captureLocator(sparkline, `no-data-gap-sparkline-1440-${theme}`);
+  // 延迟与速率各截一列 + 只截迷你图：速率的下行曲线在 fixture 里也有缺口，
+  // 两张图必须一起看才能确认「下落 / 抬升」不再是竖直方波。
+  for (const kind of ["latency", "rate"]) {
+    const column = page.locator(
+      `[data-slot="hero-kpi-column"][data-kpi="${kind}"]`,
+    );
+    const prefix = kind === "latency" ? "no-data-gap" : "rate-gap";
+    await captureLocator(column, `${prefix}-closeup-${width}-${theme}`);
+    await captureLocator(
+      column.locator('[data-slot="hero-sparkline"]'),
+      `${prefix}-sparkline-${width}-${theme}`,
+    );
+  }
   check(
     `${label}: 特写里没有 hover`,
     metrics.tooltipCount === 0,
@@ -2897,8 +2964,10 @@ try {
   ]) {
     await runViewport(browser, BASE, scenario);
   }
-  await runGapCloseup(browser, BASE, "dark");
-  await runGapCloseup(browser, BASE, "light");
+  for (const theme of ["dark", "light"]) {
+    await runGapCloseup(browser, BASE, { width: 1440, height: 900, theme });
+    await runGapCloseup(browser, BASE, { width: 390, height: 844, theme });
+  }
   await runAreaCloseup(browser, BASE, "dark");
   await runAreaCloseup(browser, BASE, "light");
   await runSmoothCloseup(browser, BASE, "dark");
@@ -2979,8 +3048,12 @@ writeFileSync(
   大洲堆叠条 + 悬停某段时的国家明细（国旗 + 国家名 + 在线/总数 + 迷你条）；
 - \`region-detail-tooltip-1440-dark.png\` / \`region-detail-tooltip-1440-light.png\`：
   国家明细浮层单独特写；
-- \`no-data-gap-closeup-1440-{dark,light}.png\`：延迟列（含无数据缺口）3x 特写；
-- \`no-data-gap-sparkline-1440-{dark,light}.png\`：迷你图 3x 特写；
+- \`no-data-gap-closeup-{1440,390}-{dark,light}.png\`：延迟列（含无数据缺口）4x 特写；
+- \`no-data-gap-sparkline-{1440,390}-{dark,light}.png\`：延迟迷你图 4x 特写
+  （缺口两侧各 0.5 个采样槽的 S 形下坠 / 抬升，中间仍贴底）；
+- \`rate-gap-closeup-{1440,390}-{dark,light}.png\`：速率列 4x 特写（下行同样有缺口）；
+- \`rate-gap-sparkline-{1440,390}-{dark,light}.png\`：速率迷你图 4x 特写
+  （primary / muted 两条线，下行缺口的过渡不出现直角）；
 - \`smooth-curve-closeup-1440-{dark,light}.png\`：延迟列平滑曲线 3x 特写
   （平滑穿过每个采样点，内部无数据段贴底连续）；
 - \`smooth-rate-closeup-1440-{dark,light}.png\`：速率列上下行平滑曲线 3x 特写；
@@ -3005,7 +3078,9 @@ ${columnText}）、列距 32–44px、卡片三段间距 ≤28px（1440 实测 $
 无降级项），数字与筛选 Tab 一致、异常为 2 时计数顺序为在线 → 降级 → 离线、
 无低可用率徽章（本 fixture 0 台偏低）、
 折线与补线保持 1.5px、折线只由 M / C 组成（单调三次 Hermite，无 L 阶梯；
-每个 C 端点落在原采样点 x 槽位上，控制点不越出段端点 y 区间 ⇒ 不过冲）、
+每个 C 端点落在原采样点 x 槽位或缺口边缘的半槽过渡点上，控制点不越出段
+端点 y 区间 ⇒ 不过冲；缺口两侧各 0.5 个采样槽的 S 形过渡，控制点横向位移
+> 0 ⇒ 没有 90° 直角，中段仍贴底）、
 延迟 / 24h 可用率 / 累计流量各一片面积（顶部 15% → 底部 0、颜色跟随线色、
 面积闭合），速率图没有面积、只有 primary + muted 两条 1.5px 平滑曲线、延迟 / 24h 可用率各有一个下跌点（位置 = 采样点、直径 5px、
 可用率 destructive / 延迟 primary、只淡入一次 200ms、reduced-motion 无动画、
@@ -3046,8 +3121,14 @@ ${columnText}）、列距 32–44px、卡片三段间距 ≤28px（1440 实测 $
 - \`region-detail-hover-1440-{dark,light}.png\`: the continent stack + the hovered
   continent's country breakdown (flag + name + online/total + mini bar);
 - \`region-detail-tooltip-1440-{dark,light}.png\`: the country breakdown tooltip alone;
-- \`no-data-gap-closeup-1440-{dark,light}.png\`: 3x close-up of the latency column with a no-data gap;
-- \`no-data-gap-sparkline-1440-{dark,light}.png\`: 3x sparkline close-up;
+- \`no-data-gap-closeup-{1440,390}-{dark,light}.png\`: 4x close-up of the latency column with a no-data gap;
+- \`no-data-gap-sparkline-{1440,390}-{dark,light}.png\`: 4x latency sparkline close-up
+  (the curve eases down to the baseline and back up over half a sample slot either side
+  of the gap, staying on the baseline in between);
+- \`rate-gap-closeup-{1440,390}-{dark,light}.png\`: 4x close-up of the rate column
+  (the download line has a gap too);
+- \`rate-gap-sparkline-{1440,390}-{dark,light}.png\`: 4x rate sparkline close-up
+  (primary / muted lines, the download gap has no square corner);
 - \`smooth-curve-closeup-1440-{dark,light}.png\`: 3x close-up of the latency
   column (the curve passes through every sample; no-data buckets stay on the baseline);
 - \`smooth-rate-closeup-1440-{dark,light}.png\`: 3x close-up of the smoothed rate lines;
@@ -3075,8 +3156,11 @@ headline verdict + separator + coloured counts (online / degraded / offline;
 no degraded item when abnormal is 0) matching the filter tabs, no
 low-availability badge on this fixture, 1.5px lines and
 bridge strokes, M / C-only lines (monotone cubic Hermite, no L staircase; every C
-endpoint sits on an original sample x slot and both control points stay inside
-the segment's y band, so there is no overshoot), an area fill on latency / uptime / traffic
+endpoint sits on an original sample x slot or on a half-slot gap-edge transition,
+both control points stay inside the segment's y band, so there is no overshoot;
+each gap edge eases to / from the baseline over 0.5 sample slots with horizontal
+control-point tangents, so there is no 90° square corner and the middle still
+runs on the baseline), an area fill on latency / uptime / traffic
 (15% at the top → 0 at the bottom, colour following the line, every area closed)
 but no fill on the rate chart (two 1.5px smoothed primary + muted curves only),
 one drop marker each on latency / uptime

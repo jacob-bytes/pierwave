@@ -119,6 +119,8 @@ export function sparklineGeometry(
  * 三条不变量：
  * - null / 负数 / 非有限数是**缺口**，不是 0：默认抬笔不连线，但保留 x 位置；
  *   打开 `bridgeGaps` 时改为沿底部基线连续走，缺口段由 `gapPath` 单独上色；
+ *   平滑模式下缺口两侧各让出 [`GAP_TRANSITION_SLOTS`] 个采样槽做 S 形过渡，
+ *   下落 / 抬升不再是竖直直角，中段仍然贴底；
  * - 真实 0 是有效数据：零基线下贴底画线；
  * - 一条线里没有任何**连续两个**有效点时，`path` 为 null（孤立点画不成趋势）。
  */
@@ -135,7 +137,8 @@ export interface MultiSparkSeriesGeometry {
   area: string | null;
   /**
    * 无数据区间的贴底补线；`bridgeGaps` 关闭、没有缺口、或整条线没有数据时为 null。
-   * 由调用方用 muted 色画在折线之上，折线本身仍是一条连续 path。
+   * 由调用方用 muted 色画在折线之上，折线本身仍是一条连续 path。平滑模式下
+   * 补线还包含缺口两侧的 S 形过渡，和主折线的同一段逐点重合。
    */
   gapPath: string | null;
   /** 每个采样位置的坐标；null = 该位置没有数据（tooltip 取数用）。 */
@@ -174,12 +177,14 @@ export interface MultiSparkOptions {
    *
    * 只给 Hero 迷你图用；概览页 / 详情的 `RateTrend` 仍保留「缺口语义」，
    * 所以默认关闭。整条线没有任何读数时永远返回 `null`，不补假基线。
+   * 与 `smooth` 同时打开时，缺口两侧各有半个采样槽的 S 形过渡（不再是直角）。
    */
   bridgeGaps?: boolean;
   /**
    * true：连续数据段用**单调三次 Hermite**（Fritsch–Carlson）平滑，端点严格
-   * 落在采样点上，区间内不会过冲；面积填充沿用同一条曲线。缺口补线、面积
-   * 底边这些直线段仍写成共线的三次贝塞尔 —— 整条 path 只有 M / C。
+   * 落在采样点上，区间内不会过冲；面积填充沿用同一条曲线。缺口两侧的过渡用
+   * 两端水平切线的三次贝塞尔（见 [`GAP_TRANSITION_SLOTS`]），缺口中间的贴底
+   * 段与面积底边仍写成共线的三次贝塞尔 —— 整条 path 只有 M / C。
    *
    * 默认关闭：概览页 / `RateTrend` 等既有调用方保留原来的折线外观；只有
    * Hero 的四张迷你图打开。
@@ -192,6 +197,14 @@ interface CurvePoint {
   x: number;
   y: number;
 }
+
+/**
+ * 缺口边缘过渡的横向宽度 = 多少个采样槽。
+ *
+ * 0.5 个槽足以把「竖直落下 → 贴底 → 竖直抬起」换成两段 S 形弯折：缺口仍然
+ * 沿基线走（无数据 = 贴底），但不再出现像方波一样的 90° 直角。
+ */
+export const GAP_TRANSITION_SLOTS = 0.5;
 
 /** 统一保留两位小数：path 字符串稳定，截图断言不会因浮点噪声抖动。 */
 function fixed(value: number): string {
@@ -252,6 +265,18 @@ function straightSegment(from: CurvePoint, to: CurvePoint): string {
   return `C${fixed(from.x + dx)} ${fixed(from.y + dy)} ${fixed(from.x + dx * 2)} ${fixed(from.y + dy * 2)} ${fixed(to.x)} ${fixed(to.y)}`;
 }
 
+/**
+ * 缺口边缘过渡：从数据值弯到基线（或反向抬升）。
+ *
+ * 两个控制点分别与起点 / 终点同高，因此两端切线都是**水平**的：曲线离开
+ * 采样点时先横向走、到达基线时也横向收口，不会出现 90° 的竖直直角。横向
+ * 位移由调用方给（半个采样槽），控制点 y 始终落在两端 y 之间，没有过冲。
+ */
+function gapTransitionSegment(from: CurvePoint, to: CurvePoint): string {
+  const dx = (to.x - from.x) / 3;
+  return `C${fixed(from.x + dx)} ${fixed(from.y)} ${fixed(to.x - dx)} ${fixed(to.y)} ${fixed(to.x)} ${fixed(to.y)}`;
+}
+
 /** 单调 Hermite 段：控制点由两端切线决定，端点严格落在采样点上。 */
 function hermiteSegment(
   from: CurvePoint,
@@ -269,6 +294,11 @@ interface CurvePathBuilder {
   curve(point: CurvePoint, fromTangent?: number, toTangent?: number): void;
   /** 缺口 / 面积底边：smooth 时仍写共线的三次贝塞尔，保持 C-only。 */
   line(point: CurvePoint): void;
+  /**
+   * 缺口边缘过渡：smooth 时写两端水平切线的三次贝塞尔（从当前值弯到基线，
+   * 或从基线抬到数据值）；未平滑时退回折线，保持旧的直角补线外观。
+   */
+  transition(point: CurvePoint): void;
   toString(): string | null;
 }
 
@@ -313,10 +343,24 @@ function createCurvePathBuilder(smooth: boolean): CurvePathBuilder {
     current = point;
   };
 
+  const transition = (point: CurvePoint) => {
+    if (current === null) {
+      move(point);
+      return;
+    }
+    parts.push(
+      smooth
+        ? gapTransitionSegment(current, point)
+        : `L${fixed(point.x)} ${fixed(point.y)}`,
+    );
+    current = point;
+  };
+
   return {
     move,
     curve,
     line,
+    transition,
     toString: () => (parts.length > 0 ? parts.join(" ") : null),
   };
 }
@@ -480,6 +524,9 @@ export function multiSparkGeometry(
   /** 底部基线：与 y(0) 重合，补线沿它走。 */
   const baseline = height - 1;
   const smooth = options.smooth === true;
+  const slot = length > 1 ? width / (length - 1) : width;
+  /** 缺口边缘过渡的横向宽度；只有 smooth + bridgeGaps 才真的让出空间。 */
+  const gapBend = options.bridgeGaps && smooth ? slot * GAP_TRANSITION_SLOTS : 0;
 
   const built = values.map((line, lineIndex) => {
     const points: (CurvePoint | null)[] = line.map((value, index) =>
@@ -513,8 +560,10 @@ export function multiSparkGeometry(
     const gapPath = createCurvePathBuilder(smooth);
     const areaSegments: string[] = [];
 
-    // 面积始终按连续有效段闭合：缺口下方没有真实面积，不跨缺口填色。
-    // 顶边复用同一条单调曲线，底边垂直回落到 viewBox 底部后闭合。
+    // 面积始终按连续有效段闭合：缺口中间没有真实面积，不跨缺口填色。
+    // 顶边复用同一条曲线；开了缺口过渡时，顶边沿着过渡收口到基线（闭合处
+    // 高度为 0），不会在数据点旁边留下一条竖直的填充边。底边垂直回落到
+    // viewBox 底部后闭合。
     let runStart = 0;
     while (runStart < length) {
       if (line[runStart] === null) {
@@ -527,8 +576,16 @@ export function multiSparkGeometry(
       if (series[lineIndex].area && runEnd - runStart >= 2) {
         const segment = createCurvePathBuilder(smooth);
         const first = points[runStart] as CurvePoint;
-        segment.move({ x: first.x, y: height });
-        segment.line(first);
+        if (gapBend > 0 && runStart > 0) {
+          // 前面是缺口：顶边从基线抬升的过渡开始，与主折线同一段曲线。
+          const riseStart = { x: first.x - gapBend, y: baseline };
+          segment.move({ x: riseStart.x, y: height });
+          segment.line(riseStart);
+          segment.transition(first);
+        } else {
+          segment.move({ x: first.x, y: height });
+          segment.line(first);
+        }
         for (let index = runStart + 1; index < runEnd; index += 1) {
           segment.curve(
             points[index] as CurvePoint,
@@ -537,7 +594,14 @@ export function multiSparkGeometry(
           );
         }
         const last = points[runEnd - 1] as CurvePoint;
-        segment.line({ x: last.x, y: height });
+        if (gapBend > 0 && runEnd < length) {
+          // 后面是缺口：顶边沿着下落的过渡收口到基线。
+          const fallEnd = { x: last.x + gapBend, y: baseline };
+          segment.transition(fallEnd);
+          segment.line({ x: fallEnd.x, y: height });
+        } else {
+          segment.line({ x: last.x, y: height });
+        }
         const d = segment.toString();
         if (d !== null) areaSegments.push(`${d} Z`);
       }
@@ -554,19 +618,26 @@ export function multiSparkGeometry(
       );
       if (validCount >= 2) {
         const first = line.findIndex((value) => value !== null);
+        // 平滑模式下缺口两侧各让出半个采样槽做过渡（gapBend）；未平滑时
+        // 宽度为 0，输出与旧的竖直补线完全一致。
+        const bend = gapBend;
+
         if (first > 0) {
+          // 首段缺口：从左边贴底走到过渡起点，再平滑抬到第一个有效值。
           path.move({ x: 0, y: baseline });
-          path.line({ x: x(first), y: baseline });
-          path.line(points[first] as CurvePoint);
           gapPath.move({ x: 0, y: baseline });
-          gapPath.line({ x: x(first), y: baseline });
-          gapPath.line(points[first] as CurvePoint);
+          const lift = { x: x(first) - bend, y: baseline };
+          path.line(lift);
+          gapPath.line(lift);
+          path.transition(points[first] as CurvePoint);
+          gapPath.transition(points[first] as CurvePoint);
         } else {
           path.move(points[0] as CurvePoint);
         }
 
-        // 主折线始终只有一个 M：有效点之间平滑相连，缺口处垂直落到基线、
-        // 横穿、再垂直回到下一个有效点。`gapPath` 用 muted 色覆盖同一段。
+        // 主折线始终只有一个 M：有效点之间平滑相连；缺口先弯到基线、沿基线
+        // 走完，再从基线弯回下一个有效点。`gapPath` 用 muted 色覆盖同一段
+        // （包括两次弯折），所以缺口段不会以主色描边「串」过去。
         let previous = first;
         let index = first + 1;
         while (index < length) {
@@ -584,17 +655,21 @@ export function multiSparkGeometry(
           let end = index;
           while (end < length && line[end] === null) end += 1;
           const previousPoint = points[previous] as CurvePoint;
-          const down = { x: previousPoint.x, y: baseline };
-          path.line(down);
+          const down = { x: previousPoint.x + bend, y: baseline };
           gapPath.move(previousPoint);
-          gapPath.line(down);
+          path.transition(down);
+          gapPath.transition(down);
 
           if (end < length) {
-            const across = { x: x(end), y: baseline };
-            path.line(across);
-            path.line(points[end] as CurvePoint);
-            gapPath.line(across);
-            gapPath.line(points[end] as CurvePoint);
+            // 两段过渡之间沿基线横穿；若两段过渡已经相接（更窄的缺口），
+            // 就不再补一段零长度的直线。
+            const across = { x: x(end) - bend, y: baseline };
+            if (across.x > down.x) {
+              path.line(across);
+              gapPath.line(across);
+            }
+            path.transition(points[end] as CurvePoint);
+            gapPath.transition(points[end] as CurvePoint);
             previous = end;
             index = end + 1;
           } else {

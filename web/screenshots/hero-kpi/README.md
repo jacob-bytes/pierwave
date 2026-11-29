@@ -19,8 +19,12 @@
   大洲堆叠条 + 悬停某段时的国家明细（国旗 + 国家名 + 在线/总数 + 迷你条）；
 - `region-detail-tooltip-1440-dark.png` / `region-detail-tooltip-1440-light.png`：
   国家明细浮层单独特写；
-- `no-data-gap-closeup-1440-{dark,light}.png`：延迟列（含无数据缺口）3x 特写；
-- `no-data-gap-sparkline-1440-{dark,light}.png`：迷你图 3x 特写；
+- `no-data-gap-closeup-{1440,390}-{dark,light}.png`：延迟列（含无数据缺口）4x 特写；
+- `no-data-gap-sparkline-{1440,390}-{dark,light}.png`：延迟迷你图 4x 特写
+  （缺口两侧各 0.5 个采样槽的 S 形下坠 / 抬升，中间仍贴底）；
+- `rate-gap-closeup-{1440,390}-{dark,light}.png`：速率列 4x 特写（下行同样有缺口）；
+- `rate-gap-sparkline-{1440,390}-{dark,light}.png`：速率迷你图 4x 特写
+  （primary / muted 两条线，下行缺口的过渡不出现直角）；
 - `smooth-curve-closeup-1440-{dark,light}.png`：延迟列平滑曲线 3x 特写
   （平滑穿过每个采样点，内部无数据段贴底连续）；
 - `smooth-rate-closeup-1440-{dark,light}.png`：速率列上下行平滑曲线 3x 特写；
@@ -45,7 +49,9 @@ latency 220.5px / uptime 220.5px / rate 220.5px / traffic 220.5px）、列距 32
 无降级项），数字与筛选 Tab 一致、异常为 2 时计数顺序为在线 → 降级 → 离线、
 无低可用率徽章（本 fixture 0 台偏低）、
 折线与补线保持 1.5px、折线只由 M / C 组成（单调三次 Hermite，无 L 阶梯；
-每个 C 端点落在原采样点 x 槽位上，控制点不越出段端点 y 区间 ⇒ 不过冲）、
+每个 C 端点落在原采样点 x 槽位或缺口边缘的半槽过渡点上，控制点不越出段
+端点 y 区间 ⇒ 不过冲；缺口两侧各 0.5 个采样槽的 S 形过渡，控制点横向位移
+> 0 ⇒ 没有 90° 直角，中段仍贴底）、
 延迟 / 24h 可用率 / 累计流量各一片面积（顶部 15% → 底部 0、颜色跟随线色、
 面积闭合），速率图没有面积、只有 primary + muted 两条 1.5px 平滑曲线、延迟 / 24h 可用率各有一个下跌点（位置 = 采样点、直径 5px、
 可用率 destructive / 延迟 primary、只淡入一次 200ms、reduced-motion 无动画、
@@ -86,8 +92,14 @@ latency 220.5px / uptime 220.5px / rate 220.5px / traffic 220.5px）、列距 32
 - `region-detail-hover-1440-{dark,light}.png`: the continent stack + the hovered
   continent's country breakdown (flag + name + online/total + mini bar);
 - `region-detail-tooltip-1440-{dark,light}.png`: the country breakdown tooltip alone;
-- `no-data-gap-closeup-1440-{dark,light}.png`: 3x close-up of the latency column with a no-data gap;
-- `no-data-gap-sparkline-1440-{dark,light}.png`: 3x sparkline close-up;
+- `no-data-gap-closeup-{1440,390}-{dark,light}.png`: 4x close-up of the latency column with a no-data gap;
+- `no-data-gap-sparkline-{1440,390}-{dark,light}.png`: 4x latency sparkline close-up
+  (the curve eases down to the baseline and back up over half a sample slot either side
+  of the gap, staying on the baseline in between);
+- `rate-gap-closeup-{1440,390}-{dark,light}.png`: 4x close-up of the rate column
+  (the download line has a gap too);
+- `rate-gap-sparkline-{1440,390}-{dark,light}.png`: 4x rate sparkline close-up
+  (primary / muted lines, the download gap has no square corner);
 - `smooth-curve-closeup-1440-{dark,light}.png`: 3x close-up of the latency
   column (the curve passes through every sample; no-data buckets stay on the baseline);
 - `smooth-rate-closeup-1440-{dark,light}.png`: 3x close-up of the smoothed rate lines;
@@ -115,8 +127,11 @@ headline verdict + separator + coloured counts (online / degraded / offline;
 no degraded item when abnormal is 0) matching the filter tabs, no
 low-availability badge on this fixture, 1.5px lines and
 bridge strokes, M / C-only lines (monotone cubic Hermite, no L staircase; every C
-endpoint sits on an original sample x slot and both control points stay inside
-the segment's y band, so there is no overshoot), an area fill on latency / uptime / traffic
+endpoint sits on an original sample x slot or on a half-slot gap-edge transition,
+both control points stay inside the segment's y band, so there is no overshoot;
+each gap edge eases to / from the baseline over 0.5 sample slots with horizontal
+control-point tangents, so there is no 90° square corner and the middle still
+runs on the baseline), an area fill on latency / uptime / traffic
 (15% at the top → 0 at the bottom, colour following the line, every area closed)
 but no fill on the rate chart (two 1.5px smoothed primary + muted curves only),
 one drop marker each on latency / uptime
@@ -142,5 +157,5 @@ card's right edge, the card no taller than the globe, a 40px overlap between the
 card and the globe (32–48px), a 2.4s breathing ring that turns off under reduced
 motion, and no hover tooltip in any screenshot.
 
-Generated: 2026-11-29T15:40:52.338Z
-Checks: 218/218 passed
+Generated: 2026-11-29T16:43:28.487Z
+Checks: 222/222 passed

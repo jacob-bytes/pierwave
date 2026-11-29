@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  GAP_TRANSITION_SLOTS,
   MIN_SPARKLINE_POINTS,
   SPARKLINE_DROP_THRESHOLD,
   multiSparkGeometry,
@@ -544,12 +545,12 @@ test("smooth + bridgeGaps stays one continuous C-only path", () => {
   assert.doesNotMatch(line.gapPath, /[Ll]/);
 
   const gap = cubicPath(line.gapPath);
-  assert.equal(gap.segments.length, 3, "落到基线 / 横穿 / 回到数据线");
-  assert.equal(gap.segments[0].to.y, 39, "先垂直落到基线");
+  assert.equal(gap.segments.length, 3, "落下 / 贴底 / 抬升");
+  assert.equal(gap.segments[0].to.y, 39, "先弯到基线");
   assert.equal(gap.segments[1].to.y, 39, "横穿段落在基线 y=39");
-  assert.equal(gap.segments[2].from.y, 39, "再从基线回到数据线");
+  assert.equal(gap.segments[2].from.y, 39, "再从基线弯回数据线");
   assert.ok(gap.segments[1].to.x > gap.segments[1].from.x);
-  // 补线终点与折线在同一个采样点上直接相接。
+  // 补线起点与折线在同一个采样点上直接相接。
   const lineCurve = cubicPath(line.path);
   const linePoints = [lineCurve.start, ...lineCurve.segments.map((s) => s.to)];
   assert.ok(
@@ -560,6 +561,198 @@ test("smooth + bridgeGaps stays one continuous C-only path", () => {
     ),
     "补线起点必须落在折线的有效采样点上",
   );
+});
+
+// ---------------------------------------------------------------------------
+// 缺口边缘的平滑过渡：不再是「垂直落到基线 → 贴底 → 垂直抬回」的方波。
+//
+// 契约：
+// - 缺口两侧各让出 GAP_TRANSITION_SLOTS（0.5）个采样槽，用两端水平切线的三次
+//   贝塞尔弯到 / 离开基线；缺口中间仍然贴底（无数据 = 贴底，语义不变）；
+// - 整条 path 仍然只有 M / C，任何一段的两个控制点都有横向位移（不存在竖直
+//   切线 ⇒ 缺口边缘没有 90° 直角）；
+// - 曲线仍然逐点穿过原采样坐标（数据值不变），面积顶边复用同一条数据曲线；
+// - `bridgeGaps: false` 的调用方（RateTrend 等）完全不受影响。
+// ---------------------------------------------------------------------------
+
+test("gap transitions bend into the baseline over half a sample slot", () => {
+  assert.equal(GAP_TRANSITION_SLOTS, 0.5);
+  const values = [10, 20, null, 40, 50];
+  const geometry = multi({ values }, 100, 40, {
+    smooth: true,
+    bridgeGaps: true,
+  });
+  const gap = cubicPath(geometry.series[0].gapPath);
+  const slot = 100 / (values.length - 1);
+  const [fall, flat, rise] = gap.segments;
+
+  // 数据点在 x=25 与 x=75；缺口两槽 → 过渡各占半槽：25→37.5，62.5→75。
+  assert.equal(fall.from.x, 25);
+  assert.ok(Math.abs(fall.to.x - (25 + slot * GAP_TRANSITION_SLOTS)) < 0.02);
+  assert.equal(fall.to.y, 39);
+  assert.ok(Math.abs(flat.from.x - fall.to.x) < 0.02);
+  assert.ok(Math.abs(flat.to.x - (75 - slot * GAP_TRANSITION_SLOTS)) < 0.02);
+  assert.equal(flat.to.y, 39);
+  assert.ok(Math.abs(rise.from.x - flat.to.x) < 0.02);
+  assert.equal(rise.to.x, 75);
+  assert.ok(rise.to.y < 39, "抬升回到数据值");
+
+  // 两端切线水平：控制点与端点同高，横向位移 > 0 ⇒ 不是竖直直角。
+  for (const segment of [fall, rise]) {
+    assert.ok(Math.abs(segment.c1.y - segment.from.y) < 0.02);
+    assert.ok(Math.abs(segment.c2.y - segment.to.y) < 0.02);
+    assert.ok(segment.c1.x - segment.from.x > 0.01);
+    assert.ok(segment.to.x - segment.c2.x > 0.01);
+  }
+});
+
+test("smooth bridgeGaps never emits a vertical segment anywhere", () => {
+  const geometry = multi(
+    { values: [10, 20, null, 40, 50, null, 15, 30] },
+    100,
+    40,
+    { smooth: true, bridgeGaps: true },
+  );
+  const { segments } = cubicPath(geometry.series[0].path);
+  assert.ok(segments.length > 0);
+  for (const segment of segments) {
+    assert.ok(
+      segment.c1.x - segment.from.x > 0.01 &&
+        segment.to.x - segment.c2.x > 0.01,
+      `控制点与端点同 x 意味着竖直切线（90° 直角）：${JSON.stringify(segment)}`,
+    );
+  }
+});
+
+test("smooth bridgeGaps keeps every sample value and the gap length", () => {
+  const values = [10, 20, null, 40, 50];
+  const geometry = multi({ values }, 100, 40, {
+    smooth: true,
+    bridgeGaps: true,
+  });
+  const line = geometry.series[0];
+  const lineCurve = cubicPath(line.path);
+  const endpoints = [lineCurve.start, ...lineCurve.segments.map((s) => s.to)];
+  // 未平滑几何的端点就是原始采样坐标：平滑后必须逐点重合（值不变）。
+  const straight = multi({ values }, 100, 40);
+  for (const sample of coords(straight.series[0].path)) {
+    assert.ok(
+      endpoints.some(
+        (point) =>
+          Math.abs(point.x - sample.x) < 0.02 &&
+          Math.abs(point.y - sample.y) < 0.02,
+      ),
+      `曲线必须穿过采样点 (${sample.x}, ${sample.y})`,
+    );
+  }
+  // tooltip 仍然把缺口读成「没有数据」。
+  assert.equal(line.points[2], null);
+});
+
+test("smooth gap transitions keep the area on the same data curve", () => {
+  const values = [10, 20, null, 40, 50];
+  const geometry = multi({ values, area: true }, 100, 40, {
+    smooth: true,
+    bridgeGaps: true,
+  });
+  const line = geometry.series[0];
+  assert.ok(line.area);
+  assert.match(line.area, /Z$/);
+  assert.equal(
+    (line.area.match(/Z/g) ?? []).length,
+    2,
+    "两段连续数据各自闭合，缺口下方不填空面积",
+  );
+
+  const lineCurve = cubicPath(line.path);
+  const areaCurve = cubicPath(line.area);
+  const areaKeys = new Set(
+    areaCurve.segments.map((segment) =>
+      JSON.stringify([segment.c1, segment.c2, segment.to]),
+    ),
+  );
+  let topSegments = 0;
+  for (const segment of lineCurve.segments) {
+    // 只有缺口中间的贴底横线没有面积；数据段与缺口边缘的过渡段都必须
+    // 以同一条曲线出现在面积顶边上。
+    if (segment.from.y === 39 && segment.to.y === 39) continue;
+    topSegments += 1;
+    assert.ok(
+      areaKeys.has(JSON.stringify([segment.c1, segment.c2, segment.to])),
+      "面积顶边必须复用折线的数据段 / 过渡段曲线",
+    );
+  }
+  assert.equal(topSegments, 4, "数据段 + 两侧过渡段");
+
+  // 面积沿过渡收口到基线：闭合边落在基线上（高度归零），不在数据点旁边
+  // 留一条竖直的填充边。
+  const [runBeforeGap, runAfterGap] = line.area
+    .split("Z")
+    .filter(Boolean)
+    .map((d) => cubicPath(d));
+  const fall = runBeforeGap.segments[runBeforeGap.segments.length - 2];
+  assert.equal(fall.to.y, 39);
+  assert.ok(Math.abs(fall.to.x - (25 + 12.5)) < 0.02);
+  const fallClose = runBeforeGap.segments[runBeforeGap.segments.length - 1];
+  assert.equal(fallClose.from.y, 39);
+  assert.equal(fallClose.to.y, 40);
+  assert.equal(fallClose.to.x, fall.to.x);
+
+  const rise = runAfterGap.segments[1];
+  assert.equal(rise.from.y, 39);
+  assert.ok(rise.to.y < 39);
+  assert.ok(Math.abs(rise.from.x - (75 - 12.5)) < 0.02);
+  const riseClose = runAfterGap.segments[0];
+  assert.equal(riseClose.from.y, 40);
+  assert.equal(riseClose.to.y, 39);
+  assert.equal(riseClose.to.x, rise.from.x);
+});
+
+test("smooth bridgeGaps keeps a one-slot baseline run for one missing sample", () => {
+  // 相邻两个有效采样之间夹 1 个 null：横向占 2 个槽，两端各让出半槽后，
+  // 中间正好剩 1 个槽的贴底横线。
+  const geometry = multi({ values: [10, null, 20, 30] }, 100, 40, {
+    smooth: true,
+    bridgeGaps: true,
+  });
+  const gap = cubicPath(geometry.series[0].gapPath);
+  assert.equal(gap.segments.length, 3);
+  const [fall, flat, rise] = gap.segments;
+  const slot = 100 / 3;
+  assert.ok(Math.abs(fall.to.x - slot * 0.5) < 0.02, "从数据点后半个槽落到基线");
+  assert.equal(fall.to.y, 39);
+  assert.ok(
+    Math.abs(rise.from.x - (slot * 2 - slot * 0.5)) < 0.02,
+    "下一个数据点前半个槽开始抬升",
+  );
+  assert.ok(Math.abs(flat.from.x - fall.to.x) < 0.02);
+  assert.ok(Math.abs(flat.to.x - rise.from.x) < 0.02);
+  assert.ok(flat.to.x - flat.from.x > slot * 0.9, "中间贴底横线约剩一个槽");
+  assert.ok(fall.to.x > fall.from.x && rise.to.x > rise.from.x);
+});
+
+test("smooth bridgeGaps eases leading and trailing no-data edges", () => {
+  const geometry = multi({ values: [null, 10, 20, null] }, 100, 40, {
+    smooth: true,
+    bridgeGaps: true,
+  });
+  const gap = cubicPath(geometry.series[0].gapPath);
+  assert.equal(gap.segments.length, 4, "首段：贴底 + 抬升；尾段：落下 + 贴底");
+  const [leadFlat, leadRise, trailFall, trailFlat] = gap.segments;
+  assert.equal(leadFlat.from.y, 39);
+  assert.equal(leadFlat.to.y, 39);
+  assert.ok(leadRise.to.y < 39, "抬到第一个有效值");
+  assert.ok(trailFall.from.y < 39, "从最后一个有效值落下");
+  assert.equal(trailFall.to.y, 39);
+  assert.equal(trailFlat.to.x, 100);
+  assert.equal(trailFlat.to.y, 39);
+
+  // 抬升 / 落下同样是两端水平切线，且横向位移 > 0。
+  for (const segment of [leadRise, trailFall]) {
+    assert.ok(Math.abs(segment.c1.y - segment.from.y) < 0.02);
+    assert.ok(Math.abs(segment.c2.y - segment.to.y) < 0.02);
+    assert.ok(segment.c1.x > segment.from.x && segment.c2.x < segment.to.x);
+  }
 });
 
 // ---------------------------------------------------------------------------

@@ -253,8 +253,6 @@ const zhCN = {
       trafficChartValue: "最近一小时累计",
       globeHint:
         "亮起的地区有节点，节点越多越亮；悬停查看详情。",
-      globeDragHint: "拖拽旋转 · 悬停查看",
-      globeDragHintShort: "旋转",
       globeHintAria: "拖拽旋转 · 悬停查看",
       globeTotal: "总节点 {total}",
       globeOnline: "在线 {online}",

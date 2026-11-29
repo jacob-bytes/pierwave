@@ -16,10 +16,10 @@ KPI 等分铺满内容宽度，列距 40px，趋势图随列宽变长。
 390 **1 / 0**；
 最长连续「1px 边线」**0px**（四档都是 0）。
 卡片—地球交界（card.right）±40px 内相邻列最大色差：暗
-**2**、亮 **1**（要求 ≤2）。
+**1**、亮 **1**（要求 ≤2）。
 渐隐区里的大洲标签文字最低对比度：暗 **亚洲9/13 7.03:1**、亮
 **亚洲9/13 5.5:1**；流量数值 / 单位 / 副行 / delta 最低：暗
-**unit 7.08:1**、亮 **delta 4.83:1**。
+**unit 7.13:1**、亮 **delta 4.86:1**。
 可见交界处的 3x 特写：`fade-seam-1440-dark.png` / `fade-seam-1440-light.png`。
 
 节点按状态着色（绿 = 全部在线、黄 = 部分离线、红 = 全部离线），
@@ -28,8 +28,10 @@ foreground 48%、亮色中性点合成约 #a7adba；中性陆地 0.48、有节�
 自转 **0.08 rad/s**（约 78.5 秒一圈），首帧面向节点最多的大洲。悬停给出
 国家名 + 状态 Badge（绿 / 黄 / 红）、极淡分隔线、总 / 在线 / 离线与最多
 3 个节点名（两列小 tag），没有点击行为。
-图例收成球右下角的一行小字（图标 +「拖拽旋转 · 悬停查看」），
-tooltip 里逐行给出绿 / 黄 / 红三档；390 只留图标 +「旋转」。
+图例收成球右下角的 **24px 圆形 `?`** 按钮（ghost、muted 图标、无可见文案）：
+距球框右 / 下各 **8px**，240px 地球下圆按钮外缘到球面点阵 **10.42px**
+（8–12 区间）；悬停 / 键盘聚焦才展开 tooltip，逐行给出绿 / 黄 / 红三档。
+390 同样 24px，不遮挡点阵、不越出球框。
 
 KPI 下方是「地区分布」，**文字与条彻底分离**：第一行是标题 + 图例
 tags（`● 亚洲 10/13  ● 北美 0/1  ● 其他 0/1` 这种形态），tag 宽度由内容
@@ -62,7 +64,7 @@ tags（`● 亚洲 10/13  ● 北美 0/1  ● 其他 0/1` 这种形态），tag 
 ┌─────────────────────────────────────────────────┐┌───────────────┐
 │ KPI 卡片：3 列（1010px）+ 向右 56px 渐隐          ││               │
 │ 结论 + 最高负载 · 四列等分 / 40px 列距           ││ 点阵地球 240px │
-│ 地区分布  亚洲 12/13  欧洲 4/4  …  ← 58% 后淡出 →││   ◉ 拖拽旋转   │
+│ 地区分布  亚洲 12/13  欧洲 4/4  …  ← 58% 后淡出 →││   ◉  ?     │
 │ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰ 4px 条（整宽）      ││               │
 └─────────────────────────────────────────────────┘└───────────────┘
               └─ 卡片尾部压住球区左缘 40px（地球本身 17px，无硬线）─┘
@@ -92,12 +94,12 @@ hidden): max adjacent channel delta **0 /
 0** at 390; the longest run of a 1px
 line is **0px** (0 at every viewport). Within
 ±40px of the card–globe seam the max adjacent-column delta is
-**2** dark / **1**
+**1** dark / **1**
 light (target ≤2). The 3x seam close-ups are
 `fade-seam-1440-{dark,light}.png`.
 Lowest region-label contrast in the fade: dark **亚洲9/13 7.03:1**, light
 **亚洲9/13 5.5:1**; lowest traffic value / unit / total / delta
-contrast: dark **unit 7.08:1**, light **delta 4.83:1**.
+contrast: dark **unit 7.13:1**, light **delta 4.86:1**.
 
 Nodes are status-coloured (green all online, yellow partially offline, red fully
 offline), **5–10px in diameter** by node count with a **2px** card-coloured ring;
@@ -107,9 +109,12 @@ while countries with nodes stay at **0.9**; auto-spin is **0.08 rad/s** (about
 78.5s per turn) from a first frame facing the busiest continent. Hovering shows
 the country name,
 a status Badge, a hairline separator, total / online / offline and up to three
-node names in a two-column tag grid, with no click. The legend is a small
-icon + "Drag to rotate · Hover for details" line at the globe's bottom-right,
-whose tooltip lists the green / yellow / red meanings (390 keeps icon + "Rotate").
+node names in a two-column tag grid, with no click. The legend is a **24px round
+`?`** at the globe's bottom-right (ghost, muted icon, no visible copy), inset
+**8px** from the globe box's right / bottom; its outer edge keeps
+**10.42px** from the dot sphere at 240px (within 8–12).
+Hover or keyboard focus opens the tooltip listing the green / yellow / red
+meanings; at 390 it stays 24px without covering the dots or leaving the box.
 
 A "Regions" block fills the card's lower blank and aggregates by continent.
 **Text and bar are fully separated**: the first row is the title plus legend tags
@@ -159,8 +164,8 @@ only, and `aria-label` / tooltips are unchanged.
 | 卡片—地球重叠 / card–globe overlap | 40 px（32–48） |
 | 卡片右缘硬线扫描 / right-edge scan | 最大相邻差 0 / 0，最长连续 1px 线 0 / 0 px |
 | 渐隐区大洲标签最低对比度 / region-label contrast | 暗 亚洲9/13 7.03:1 / 亮 亚洲9/13 5.5:1 |
-| 渐隐区流量最低对比度 / traffic contrast | 暗 unit 7.08:1 / 亮 delta 4.83:1 |
-| 交界 ±40px 相邻列色差 / seam adjacent-column delta | 暗 2 / 亮 1（≤2） |
+| 渐隐区流量最低对比度 / traffic contrast | 暗 unit 7.13:1 / 亮 delta 4.86:1 |
+| 交界 ±40px 相邻列色差 / seam adjacent-column delta | 暗 1 / 亮 1（≤2） |
 | 顶部口径 / headline counts | 部分节点异常15在线2降级7离线（= 筛选 Tab：全部24 / 在线15 / 离线7 / 异常2） |
 | 四图基线 / chart baseline | top 220.19 / bottom 244.19（四图差 0px） |
 | 最忙节点 badge / busiest badge | 最高负载未分组-01(1.96) |
@@ -171,7 +176,7 @@ only, and `aria-label` / tooltips are unchanged.
 | KR（2 台）/ KR (2 nodes) | 半径 3.5px / 标称直径 7px / 取样 6px |
 | HK（1 台）/ HK (1 node) | 半径 2.5px / 标称直径 5px / 取样 3px |
 | 大洲堆叠条 / continent stack | 6 段，条高 4px、宽 1002px；图例 tags 6 个（点 + 名称 + 在线/总数，不按段宽对齐） |
-| 图例 / legend | 球右下角图标 +「拖拽旋转 · 悬停查看」，悬停 tooltip 12px |
+| 图例 / legend | 球右下角 24px 圆形 `?`（无可见文案），距球框右 / 下 8px，球面间距 10.42px；悬停 tooltip 12px |
 | 中性点透明度 / neutral dot alpha | 0.48（合成 63, 63, 66，对比度 1.88:1） |
 | 亮区透明度 / lit country alpha | 0.9（亮区对比度 7.34–4.16:1） |
 | 自转 / auto-spin | 0.08 rad/s（78.5s / turn） |
@@ -196,5 +201,5 @@ globe angle before and after hovering the segment farthest from the current angl
 share at both 1440 and 390). `report.json` holds every assertion and geometry /
 pixel reading.
 
-Generated: 2026-11-29T15:42:16.342Z
-Checks: 914/914 passed
+Generated: 2026-11-29T16:41:16.355Z
+Checks: 930/930 passed

@@ -245,8 +245,6 @@ test("both locales carry the hint and the tooltip labels", () => {
   for (const source of [zh, en]) {
     for (const key of [
       "globeHint",
-      "globeDragHint",
-      "globeDragHintShort",
       "globeHintAria",
       "globeTotal",
       "globeOnline",
@@ -257,6 +255,12 @@ test("both locales carry the hint and the tooltip labels", () => {
     ]) {
       assert.ok(source.includes(`${key}:`), `缺少 i18n 键 ${key}`);
     }
+    // 常驻提示文字已经删掉，只保留 aria-label 与 tooltip 正文。
+    assert.ok(!source.includes("globeDragHint"), "globeDragHint 应已删除");
+    assert.ok(
+      !source.includes("globeDragHintShort"),
+      "globeDragHintShort 应已删除",
+    );
   }
   // 图例正文只说「亮起的地区有节点」；绿 / 黄 / 红三档在图例里逐行给出。
   assert.match(zh, /亮起的地区有节点，节点越多越亮/);
@@ -276,18 +280,27 @@ test("both locales carry the hint and the tooltip labels", () => {
   assert.ok(!zh.includes("globeCaption"));
   assert.ok(!en.includes("globeCaption"));
   assert.match(hero, /t\("publicStatus\.hero\.globeHint"\)/);
-  // 右下角是一行可聚焦的小字提示（图标 + 文案），同时是 tooltip 的 trigger。
+  // 右下角是 24px 圆形 `?` 按钮（图标、无文字），同时是 tooltip 的 trigger。
   assert.match(hero, /data-slot="hero-globe-hint"/);
   assert.match(hero, /data-globe-hint-placement="bottom-right"/);
   assert.match(hero, /aria-label=\{t\("publicStatus\.hero\.globeHintAria"\)\}/);
-  assert.match(hero, /t\("publicStatus\.hero\.globeDragHint"\)/);
-  assert.match(hero, /t\("publicStatus\.hero\.globeDragHintShort"\)/);
+  assert.match(hero, /CircleHelpIcon/);
+  assert.match(hero, /absolute right-2 bottom-2 size-6 rounded-full/);
+  assert.match(hero, /hover:bg-muted\/60 hover:text-foreground/);
+  assert.match(hero, /max-sm:min-h-6 max-sm:min-w-6/);
+  assert.ok(!hero.includes("globeDragHint"), "常驻提示文案应已删除");
+  const hintTrigger = hero.slice(
+    hero.indexOf('data-slot="hero-globe-hint"'),
+    hero.indexOf("</TooltipTrigger>"),
+  );
+  assert.doesNotMatch(hintTrigger, /data-globe-hint-text/);
+  assert.doesNotMatch(hintTrigger, /\{t\(/, "按钮里不再有可见文案");
   assert.match(hero, /<TooltipProvider/);
   assert.match(hero, /<TooltipTrigger asChild>/);
   assert.match(hero, /<TooltipContent/);
-  // 右上角孤立的 `?` 按钮已删除。
-  assert.doesNotMatch(hero, /CircleHelpIcon/);
+  // 右上角悬浮的 `?` 不能回来；提示固定在地球右下角。
   assert.doesNotMatch(hero, /className="absolute top-0 right-0/);
+  assert.doesNotMatch(hero, /Rotate3dIcon/);
 });
 
 test("DPR is capped at 2 and the sphere is neither filled nor outlined", () => {
