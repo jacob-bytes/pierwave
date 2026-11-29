@@ -5,19 +5,22 @@
 //
 // 覆盖：
 // - 1440 亮 / 暗：四列等分铺满卡片内容宽度（误差 ≤2px）、列距 32–44px、
-//   数值 24px、标签 / 数值 / 趋势线左对齐、地球定尺 280×280 在最后 1 列居中、
-//   页头高度 ≤290px、卡片右缘 = 第 3 张服务器卡右缘 + 56px、卡片四段间距 ≤28px；
+//   数值 24px（速率 20px）、标签 / 数值 / 趋势线左对齐、地球定尺 240×240 在
+//   最后 1 列居中、页头高度 ≤240px、卡片右缘 = 第 3 张服务器卡右缘 + 56px、
+//   卡片段间距 12–16px；
 // - 卡片向右与地球重叠 40px（32–48px 区间）：背景 58% 后淡出、边框右端不可见；
-// - 四张迷你图都有面积填充（顶部 15% → 底部 0，颜色跟随线色，速率上下行各一片）；
-// - 四列数值区固定 64px：四张图 top / bottom 差 ≤1px；390 每张图在各自行内居中；
-// - 速率强制两行（↓ / ↑，上行略 muted、tabular-nums），面积图仍是 primary + muted；
+// - 速率为两条 1.5px 曲线、**没有面积**；延迟 / 可用率 / 流量仍各一片面积
+//   （顶部 15% → 底部 0，颜色跟随线色）；
+// - 四列数值区固定 48px：四张图 top / bottom 差 ≤1px；390 每张图在各自行内居中；
+// - 速率 ≥sm 单行（↓ 20.3 MB/s ↑ 6 MB/s，数字 20px / 单位 11px），390 回退两行；
 // - 第四块流量：今日大数字 / 累计副行来自 summary，副行 nowrap + 截断只占 1 行；
 // - 顶部胶囊 = 定性结论 + 分色计数（异常为 0 时无降级项），数字与筛选 Tab 一致；
-// - 最忙节点收成 badge：CpuIcon + 最高负载 + 节点名 + (load)，负载 warning 色；
+// - 最忙节点收成 badge，与标题胶囊同一行右对齐（justify-between）：
+//   CpuIcon + 最高负载 + 节点名 + (load)，负载 warning 色；
 // - 地区分布：标题 + 图例 tags 在条上方，tags 可换行、不按段宽对齐、不压条；
-// - 390 亮 / 暗：四行堆叠、无横向溢出、四段间距 ≤28px、地球 232px（220–240）；
-// - 1024 / 1280 只量不截图：卡片与地球同高时四段完整待在卡片内、间距 ≤28px，
-//   四列仍然等分铺满（防止 lg 地球变矮后 justify-evenly 被裁切）；
+// - 390 亮 / 暗：四行堆叠、无横向溢出、段间距 ≤28px、地球 200px；
+// - 1024 / 1280 只量不截图：三段完整待在卡片内、间距 ≤28px，
+//   四列仍然等分铺满；
 // - 无数据缺口：折线仍然只有 1 个 M，补线水平段落在 viewBox 基线 y=23，
 //   补线首尾与数据线坐标重合（视觉上直接相接）；
 // - 平滑曲线：四张图的折线只用 M / C（单调三次 Hermite），没有 L 阶梯；
@@ -502,8 +505,10 @@ async function measure(page) {
     const kpiSection = document.querySelector(
       '[data-slot="hero-kpi-section"]',
     );
-    const footerLine = document.querySelector('[data-slot="hero-footer-line"]');
     const headline = document.querySelector('[data-slot="hero-headline"]');
+    const headlineRow = document.querySelector(
+      '[data-slot="hero-headline-row"]',
+    );
     const regionChips = document.querySelector(
       '[data-slot="hero-region-distribution"]',
     );
@@ -891,6 +896,7 @@ async function measure(page) {
       })(),
       warningColor: readVar("--warning"),
       mutedForeground: readVar("--muted-foreground"),
+      primaryColor: readVar("--primary"),
       palette: {
         online: readVar("--success"),
         partial: readVar("--warning"),
@@ -922,8 +928,7 @@ async function measure(page) {
             : null,
         };
       })(),
-      footerLine: toRect(footerLine),
-      footerText: footerLine?.textContent ?? null,
+      headlineRow: toRect(headlineRow),
       regionChips: toRect(regionChips),
       regionHeader: toRect(document.querySelector("[data-region-header]")),
       regionTitle: toRect(
@@ -989,9 +994,8 @@ async function measure(page) {
         };
       }),
       sections: [
-        { name: "headline", rect: toRect(headline) },
+        { name: "headline", rect: toRect(headlineRow) },
         { name: "stats", rect: toRect(kpiSection) },
-        { name: "footer", rect: toRect(footerLine) },
         { name: "regions", rect: toRect(regionChips), insetTop: regionChips
             ? parseFloat(getComputedStyle(regionChips).paddingTop)
             : 0 },
@@ -1128,6 +1132,22 @@ function assertSmoothCurves(label, metrics) {
         );
         previous = curve;
       }
+    }
+
+    // 面积 path 也必须只有 M / C：面积顶边复用同一条平滑曲线，底边是共线
+    // 三次贝塞尔，整条曲线里不应出现 L 阶梯。
+    for (const area of chart.areaPaths) {
+      assert.doesNotMatch(
+        area.d,
+        /[Ll]/,
+        `${label}: ${chart.kind} 面积 path 仍有 L 阶梯`,
+      );
+      assert.ok(
+        [...area.d.matchAll(/[A-Za-z]/g)].every((match) =>
+          ["M", "C", "Z"].includes(match[0]),
+        ),
+        `${label}: ${chart.kind} 面积 path 出现 M / C / Z 之外的命令`,
+      );
     }
 
     // 延迟图有内部缺口，端点里混入基线补线坐标；它只校验「所有端点都在
@@ -1293,7 +1313,7 @@ function sectionGaps(metrics) {
       from: previous.name,
       to: section.name,
       // `hero-region-distribution` 的 pt-3 属于这段内容的内部留白，读数时算进
-      // 「脚注 → 地区分布」的实际视觉间距，而不是当成 0。
+      // 「统计 → 地区分布」的实际视觉间距，而不是当成 0。
       gap: Number(
         (
           section.rect.top +
@@ -1308,12 +1328,13 @@ function sectionGaps(metrics) {
 const MAX_SECTION_GAP = 28;
 
 /**
- * 面积图验收：四张图都有填充，渐变从线色淡到底（顶部 15% → 底部 0），
- * 每条线的面积色 = 该线的颜色；速率上下行各一片，不是只给一条线。
+ * 面积图验收：延迟 / 可用率 / 流量各一片面积，渐变从线色淡到底
+ * （顶部 15% → 底部 0），面积色 = 该线的颜色；速率图**没有面积**，
+ * 只保留 primary + muted 两条 1.5px 平滑曲线（两条半透明填充并排会糊成色块）。
  */
 function assertAreaFills(label, metrics) {
   for (const chart of metrics.charts) {
-    const expected = chart.kind === "rate" ? 2 : 1;
+    const expected = chart.kind === "rate" ? 0 : 1;
     assert.equal(
       chart.areaPaths.length,
       expected,
@@ -1343,10 +1364,15 @@ function assertAreaFills(label, metrics) {
 
   const rate = metrics.charts.find((chart) => chart.kind === "rate");
   assert.ok(rate, `${label}: 缺少速率图`);
+  assert.equal(
+    rate.linePaths.length,
+    2,
+    `${label}: 速率图应只有上下行两条曲线`,
+  );
   assert.deepEqual(
-    rate.areaPaths.map((area) => area.series).sort(),
-    [0, 1],
-    `${label}: 速率的上下行必须各自填充`,
+    rate.lineColors.slice(0, 2),
+    [metrics.primaryColor, metrics.mutedForeground],
+    `${label}: 速率图两条线必须是 primary + muted`,
   );
 
   const traffic = metrics.charts.find((chart) => chart.kind === "traffic");
@@ -1419,12 +1445,12 @@ async function runViewport(browser, base, { width, height, theme }) {
     metrics.charts.every((chart) => chart.drops.length === 0),
     JSON.stringify(metrics.charts.map((chart) => [chart.kind, chart.drops.length])),
   );
-  // 卡片四段（标题 / 统计 / 脚注 / 地区分布）之间不超过 28px。
+  // 卡片三段（标题 / 统计 / 地区分布）之间不超过 28px。
   const gaps = sectionGaps(metrics);
   metrics.sectionGaps = gaps;
   check(
-    `${label}: 卡片四段间距 ≤${MAX_SECTION_GAP}px`,
-    gaps.length === 3 &&
+    `${label}: 卡片三段间距 ≤${MAX_SECTION_GAP}px`,
+    gaps.length === 2 &&
       gaps.every(
         (item) => item.gap >= 0 && item.gap <= MAX_SECTION_GAP,
       ),
@@ -1553,16 +1579,16 @@ async function runViewport(browser, base, { width, height, theme }) {
     );
   }
 
-  // ---- 固定高度数值区 / 速率两行 / 流量辅助行单行 ----
+  // ---- 固定高度数值区 / 速率单行（390 两行）/ 流量辅助行单行 ----
   check(
-    `${label}: 四列数值区固定 64px（主数值 + 1 行辅助）`,
+    `${label}: 四列数值区固定 48px（主数值 + 1 行辅助）`,
     metrics.columns.length === 4 &&
       metrics.columns.every(
         (column) =>
-          Math.abs((column.fixedHeight ?? 0) - 64) <= 0.5 &&
+          Math.abs((column.fixedHeight ?? 0) - 48) <= 0.5 &&
           column.valueRow !== null &&
           column.valueRow.height > 0 &&
-          column.valueRow.height <= 64,
+          column.valueRow.height <= 48,
       ),
     JSON.stringify(
       metrics.columns.map((column) => [
@@ -1588,22 +1614,41 @@ async function runViewport(browser, base, { width, height, theme }) {
   );
   const rateColumn = metrics.columns.find((column) => column.kpi === "rate");
   check(
-    `${label}: 速率上下行各一行，上行略 muted、两行 tabular-nums`,
+    `${label}: 速率数字 20px、上行 muted、两方向 tabular-nums`,
     rateColumn !== undefined &&
       rateColumn.rateRows.length === 2 &&
       rateColumn.rateRows[0].direction === "rx" &&
       rateColumn.rateRows[1].direction === "tx" &&
       rateColumn.rateRows[1].muted === "true" &&
       rateColumn.rateRows[0].muted === "false" &&
-      rateColumn.rateRows[0].bottom <= rateColumn.rateRows[1].top + 0.5 &&
-      Math.abs(rateColumn.rateRows[0].left - rateColumn.rateRows[1].left) <=
-        0.5 &&
       rateColumn.rateRows.every(
-        (row) => row.fontVariantNumeric === "tabular-nums",
+        (row) =>
+          row.fontSize === 20 &&
+          row.fontVariantNumeric === "tabular-nums",
       ) &&
       rateColumn.rateRows[1].color !== rateColumn.rateRows[0].color,
     JSON.stringify(rateColumn?.rateRows ?? null),
   );
+  if (width >= 640) {
+    check(
+      `${label}: 速率单行（↓ 与 ↑ 同一水平线，不换行）`,
+      rateColumn !== undefined &&
+        Math.abs(rateColumn.rateRows[0].top - rateColumn.rateRows[1].top) <=
+          1 &&
+        rateColumn.rateRows[0].right <= rateColumn.rateRows[1].left + 0.5 &&
+        (rateColumn.rateRows[1].left - rateColumn.rateRows[0].right) <= 12,
+      JSON.stringify(rateColumn?.rateRows ?? null),
+    );
+  } else {
+    check(
+      `${label}: 390 速率回退两行（↓ 在上、↑ 在下、左对齐）`,
+      rateColumn !== undefined &&
+        rateColumn.rateRows[0].bottom <= rateColumn.rateRows[1].top + 0.5 &&
+        Math.abs(rateColumn.rateRows[0].left - rateColumn.rateRows[1].left) <=
+          0.5,
+      JSON.stringify(rateColumn?.rateRows ?? null),
+    );
+  }
 
   // ---- 顶部口径与筛选 Tab 完全一致 ----
   const tabCounts = Object.fromEntries(
@@ -1670,11 +1715,12 @@ async function runViewport(browser, base, { width, height, theme }) {
 
   const expectedUnitSize = width >= 1024 ? 12 : 11;
   check(
-    `${label}: KPI 单位 ${expectedUnitSize}px、muted、不换行`,
+    `${label}: KPI 单位 11px（速率）/ 12px（其余，390 下 11px）、muted、不换行`,
     metrics.columns.length === 4 &&
       metrics.columns.every(
         (column) =>
-          column.unitFontSize === expectedUnitSize &&
+          column.unitFontSize ===
+            (column.kpi === "rate" ? 11 : expectedUnitSize) &&
           column.unitWhiteSpace === "nowrap" &&
           (column.unitText ?? "").trim().length > 0,
       ),
@@ -1721,9 +1767,11 @@ async function runViewport(browser, base, { width, height, theme }) {
       }),
     );
     check(
-      `${label}: 数值字号 24px`,
+      `${label}: 数值字号 24px（速率 20px）`,
       metrics.columns.every(
-        (column) => column.valueFontSize === VALUE_FONT_1440,
+        (column) =>
+          column.valueFontSize ===
+          (column.kpi === "rate" ? 20 : VALUE_FONT_1440),
       ),
       JSON.stringify(
         metrics.columns.map((column) => [
@@ -1768,7 +1816,7 @@ async function runViewport(browser, base, { width, height, theme }) {
     const chartTops = metrics.columns.map((column) => column.chart.top);
     const chartBottoms = metrics.columns.map((column) => column.chart.bottom);
     check(
-      `${label}: 四张面积图 top 差 ≤1px、bottom 差 ≤1px`,
+      `${label}: 四张趋势图 top 差 ≤1px、bottom 差 ≤1px`,
       chartTops.length === 4 &&
         Math.max(...chartTops) - Math.min(...chartTops) <= 1 &&
         Math.max(...chartBottoms) - Math.min(...chartBottoms) <= 1,
@@ -1807,10 +1855,23 @@ async function runViewport(browser, base, { width, height, theme }) {
         metrics.busiest.name !== null &&
         (metrics.busiest.text ?? "").includes(metrics.busiest.name) &&
         metrics.busiest.load !== null &&
-        metrics.busiest.load.text === `(${metrics.busiest.loadValue})` &&
-        !metrics.footerText.includes("累计流量") &&
-        !metrics.footerText.includes("今日"),
+        metrics.busiest.load.text === `(${metrics.busiest.loadValue})`,
       JSON.stringify(metrics.busiest),
+    );
+    check(
+      `${label}: 最高负载与状态胶囊同一行、右对齐`,
+      metrics.busiest !== null &&
+        metrics.headline !== null &&
+        metrics.headlineRow !== null &&
+        metrics.busiest.left >= metrics.headline.right - 0.5 &&
+        metrics.busiest.top < metrics.headline.bottom - 0.5 &&
+        metrics.busiest.bottom > metrics.headline.top + 0.5 &&
+        metrics.busiest.right <= metrics.headlineRow.right + 0.5,
+      JSON.stringify({
+        busiest: metrics.busiest,
+        headline: metrics.headline,
+        row: metrics.headlineRow,
+      }),
     );
     check(
       `${label}: badge 背景 muted/40、6px 圆角、11px、负载 warning 色`,
@@ -1940,11 +2001,11 @@ async function runViewport(browser, base, { width, height, theme }) {
         ? metrics.hero.right - tracks[3] / 2
         : Number.NaN;
     check(
-      `${label}: 地球定尺 280×280 并在最后一列居中`,
+      `${label}: 地球定尺 240×240 并在最后一列居中`,
       metrics.disc !== null &&
         metrics.frame !== null &&
-        Math.abs(metrics.disc.width - 280) <= 1 &&
-        Math.abs(metrics.disc.height - 280) <= 1 &&
+        Math.abs(metrics.disc.width - 240) <= 1 &&
+        Math.abs(metrics.disc.height - 240) <= 1 &&
         tracks.length === 4 &&
         Math.abs(
           (metrics.frame.left + metrics.frame.right) / 2 - lastTrackCenter,
@@ -1957,11 +2018,11 @@ async function runViewport(browser, base, { width, height, theme }) {
       }),
     );
     check(
-      `${label}: 页头高度 ≤290px（实测 ${metrics.hero?.height}px）`,
+      `${label}: 页头高度 ≤240px（实测 ${metrics.hero?.height}px）`,
       metrics.hero !== null &&
         metrics.card !== null &&
-        metrics.hero.height <= 290 &&
-        metrics.card.height <= 290,
+        metrics.hero.height <= 240.5 &&
+        metrics.card.height <= 240.5,
       JSON.stringify({ hero: metrics.hero, card: metrics.card }),
     );
     check(
@@ -1978,11 +2039,11 @@ async function runViewport(browser, base, { width, height, theme }) {
       }),
     );
     check(
-      `${label}: 卡片高度不超过地球（280px）`,
+      `${label}: 卡片高度不超过地球（240px）`,
       metrics.card !== null &&
         metrics.disc !== null &&
         metrics.card.height <= metrics.disc.height + 1 &&
-        metrics.card.height <= 290,
+        metrics.card.height <= 240.5,
       JSON.stringify({
         cardHeight: metrics.card?.height,
         discHeight: metrics.disc?.height,
@@ -2031,7 +2092,7 @@ async function runViewport(browser, base, { width, height, theme }) {
       JSON.stringify(metrics.columns.map((column) => [column.left, column.width])),
     );
     // 390 四列是堆叠的四行（不是四条并排轨道），图表跟随各自行垂直居中；
-    // 数值区都是 64px，所以「值 → 图」的相对位置四行一致。
+    // 数值区都是 48px，所以「值 → 图」的相对位置四行一致。
     check(
       `${label}: 390 每行面积图在行内垂直居中（误差 ≤1px）`,
       metrics.columns.every(
@@ -2056,12 +2117,26 @@ async function runViewport(browser, base, { width, height, theme }) {
       ),
     );
     check(
-      `${label}: 390 地球 232px（220–240 区间）`,
+      `${label}: 390 最高负载换到胶囊下方并居中`,
+      metrics.busiest !== null &&
+        metrics.headline !== null &&
+        metrics.headlineRow !== null &&
+        metrics.busiest.top >= metrics.headline.bottom - 0.5 &&
+        Math.abs(
+          (metrics.busiest.left + metrics.busiest.right) / 2 -
+            (metrics.headlineRow.left + metrics.headlineRow.right) / 2,
+        ) <= 1,
+      JSON.stringify({
+        busiest: metrics.busiest,
+        headline: metrics.headline,
+        row: metrics.headlineRow,
+      }),
+    );
+    check(
+      `${label}: 390 地球 200px`,
       metrics.disc !== null &&
-        metrics.disc.width >= 220 &&
-        metrics.disc.width <= 240 &&
-        Math.abs(metrics.disc.width - 232) <= 1 &&
-        Math.abs(metrics.disc.height - 232) <= 1,
+        Math.abs(metrics.disc.width - 200) <= 1 &&
+        Math.abs(metrics.disc.height - 200) <= 1,
       JSON.stringify(metrics.disc),
     );
     check(
@@ -2087,9 +2162,9 @@ async function runViewport(browser, base, { width, height, theme }) {
 }
 
 /**
- * 中间断点的回归：lg（1024）卡片与地球同排、xl 起点（1280）地球只有 296px，
- * 这两档最容易出现「四段 + 间距超出卡片高度被 overflow-hidden 裁掉」。
- * 只量不截图，断言间距 ≤28px、四段完整落在卡片内、四列仍等分铺满。
+ * 中间断点的回归：lg（1024）与 xl（1280）卡片都与 240px 地球同排，
+ * 这两档最容易出现「三段 + 间距超出卡片高度被 overflow-hidden 裁掉」。
+ * 只量不截图，断言间距 ≤28px、三段完整落在卡片内、四列仍等分铺满。
  */
 async function runBreakpoint(browser, base, width) {
   const label = `${width}/dark-breakpoint`;
@@ -2104,22 +2179,22 @@ async function runBreakpoint(browser, base, width) {
   const gaps = sectionGaps(metrics);
   metrics.sectionGaps = gaps;
   check(
-    `${label}: 卡片四段间距 ≤${MAX_SECTION_GAP}px`,
-    gaps.length === 3 &&
+    `${label}: 卡片三段间距 ≤${MAX_SECTION_GAP}px`,
+    gaps.length === 2 &&
       gaps.every((item) => item.gap >= 0 && item.gap <= MAX_SECTION_GAP),
     JSON.stringify(gaps),
   );
   check(
-    `${label}: 地球 280×280、页头高度 ≤290px`,
+    `${label}: 地球 240×240、页头高度 ≤240px`,
     metrics.disc !== null &&
       metrics.hero !== null &&
-      Math.abs(metrics.disc.width - 280) <= 1 &&
-      Math.abs(metrics.disc.height - 280) <= 1 &&
-      metrics.hero.height <= 290,
+      Math.abs(metrics.disc.width - 240) <= 1 &&
+      Math.abs(metrics.disc.height - 240) <= 1 &&
+      metrics.hero.height <= 240.5,
     JSON.stringify({ disc: metrics.disc, hero: metrics.hero }),
   );
   check(
-    `${label}: 四段都完整落在卡片内（不被 overflow-hidden 裁掉）`,
+    `${label}: 三段都完整落在卡片内（不被 overflow-hidden 裁掉）`,
     metrics.headline !== null &&
       metrics.regionChips !== null &&
       metrics.headline.top >= metrics.card.top - 0.5 &&
@@ -2179,8 +2254,8 @@ async function runAreaCloseup(browser, base, theme) {
   const gaps = sectionGaps(metrics);
   metrics.sectionGaps = gaps;
   check(
-    `${label}: 卡片四段间距 ≤${MAX_SECTION_GAP}px`,
-    gaps.length === 3 &&
+    `${label}: 卡片三段间距 ≤${MAX_SECTION_GAP}px`,
+    gaps.length === 2 &&
       gaps.every((item) => item.gap >= 0 && item.gap <= MAX_SECTION_GAP),
     JSON.stringify(gaps),
   );
@@ -2195,7 +2270,11 @@ async function runAreaCloseup(browser, base, theme) {
   );
   await captureLocator(
     page.locator('[data-slot="hero-kpi-column"][data-kpi="rate"]'),
-    `area-rate-closeup-1440-${theme}`,
+    `rate-line-closeup-1440-${theme}`,
+  );
+  await captureLocator(
+    page.locator('[data-slot="hero-headline-row"]'),
+    `headline-busiest-1440-${theme}`,
   );
   await captureLocator(
     page.locator('[data-slot="hero-kpi-column"][data-kpi="traffic"]'),
@@ -2879,7 +2958,7 @@ writeFileSync(
 
 writeFileSync(
   resolve(OUT, "README.md"),
-  `# Hero KPI 四列 / 面积图 / 大洲堆叠条验收
+  `# Hero KPI 四列 / 趋势图 / 大洲堆叠条验收
 
 **中文**：探针页（\`/status\`）Hero 的验收截图与读数。
 
@@ -2887,11 +2966,13 @@ writeFileSync(
 - \`viewport-1440-dark.png\` / \`viewport-1440-light.png\`：1440 首屏；
 - \`hero-390-dark.png\` / \`hero-390-light.png\`：390 卡片（四块堆叠）；
 - \`page-390-dark.png\` / \`page-390-light.png\`：390 整页；
-- \`area-charts-1440-dark.png\` / \`area-charts-1440-light.png\`：四张面积图并排 3x 特写；
+- \`area-charts-1440-dark.png\` / \`area-charts-1440-light.png\`：四张趋势图并排 3x 特写；
 - \`unit-scale-1440-dark.png\` / \`unit-scale-1440-light.png\`：延迟列 3x 特写，
   看 24px 主数值与 12px muted 单位的层级（390 下单位 11px）；
-- \`area-rate-closeup-1440-dark.png\` / \`area-rate-closeup-1440-light.png\`：
-  速率列（上下行两片面积）3x 特写；
+- \`rate-line-closeup-1440-dark.png\` / \`rate-line-closeup-1440-light.png\`：
+  速率列 3x 特写（单行 ↓ / ↑，两条 1.5px 平滑曲线、没有面积）；
+- \`headline-busiest-1440-{dark,light}.png\`：标题行 3x 特写（状态胶囊 +
+  最高负载 badge 同一行，badge 右对齐）；
 - \`area-traffic-closeup-1440-dark.png\` / \`area-traffic-closeup-1440-light.png\`：
   流量列（今日 / 累计 + 最近一小时由速率积分出的累计面积图）3x 特写；
 - \`region-detail-hover-1440-dark.png\` / \`region-detail-hover-1440-light.png\`：
@@ -2913,30 +2994,34 @@ writeFileSync(
 - \`hero-reduced-motion-1440-dark.png\`：减动效下呼吸环关闭。
 
 断言（\`report.json\`）：四列等分铺满卡片内容宽度（误差 ≤2px，实测
-${columnText}）、列距 32–44px、卡片四段间距 ≤28px（1440 实测 ${gapText}；
-390 实测 ${narrowGapText}；1024 / 1280 只量不截图，四段同样完整落在卡片内）、
-数值 24px、单位 12px（390 下 11px）且不换行、标签 / 数值 / 趋势线左对齐、
-趋势线宽度跟随列宽、四列数值区固定 64px（四张图 top / bottom 差 ≤1px；
-390 每张图在各自行内垂直居中）、速率两行（↓ / ↑，上行略 muted、tabular-nums）、
+${columnText}）、列距 32–44px、卡片三段间距 ≤28px（1440 实测 ${gapText}；
+390 实测 ${narrowGapText}；1024 / 1280 只量不截图，三段同样完整落在卡片内）、
+数值 24px（速率 20px）、单位 11px（速率）/ 12px（其余，390 下 11px）且不换行、
+标签 / 数值 / 趋势线左对齐、趋势线宽度跟随列宽、四列数值区固定 48px
+（四张图 top / bottom 差 ≤1px；390 每张图在各自行内垂直居中）、
+速率 ≥sm 单行（↓ 20.3 MB/s ↑ 6 MB/s，数字 20px、单位 11px、间距 8px；
+390 回退两行，上行略 muted、两方向 tabular-nums）、
 顶部胶囊 = 定性结论 + 分隔线 + 分色计数（在线 / 降级 / 离线，异常为 0 时
 无降级项），数字与筛选 Tab 一致、异常为 2 时计数顺序为在线 → 降级 → 离线、
 无低可用率徽章（本 fixture 0 台偏低）、
 折线与补线保持 1.5px、折线只由 M / C 组成（单调三次 Hermite，无 L 阶梯；
 每个 C 端点落在原采样点 x 槽位上，控制点不越出段端点 y 区间 ⇒ 不过冲）、
-四张图都有面积填充（顶部 15% → 底部 0、颜色跟随线色、速率上下行各一片、
-面积闭合）、延迟 / 24h 可用率各有一个下跌点（位置 = 采样点、直径 5px、
+延迟 / 24h 可用率 / 累计流量各一片面积（顶部 15% → 底部 0、颜色跟随线色、
+面积闭合），速率图没有面积、只有 primary + muted 两条 1.5px 平滑曲线、延迟 / 24h 可用率各有一个下跌点（位置 = 采样点、直径 5px、
 可用率 destructive / 延迟 primary、只淡入一次 200ms、reduced-motion 无动画、
 悬停 tooltip 仍显示该点数值）、流量图只有一条累计折线且没有回落基线、
 第四块今日数值 = \`summary.traffic_today\`、副行累计 = \`summary.traffic_month\`、
 副行的「较本月日均」= (今日 - 月累计/含今天已过天数) / 日均（四舍五入整数，
 正数 success / 负数 warning / |Δ|<1% 持平；日均 0 或字段缺失整句不渲染）、
-副行强制单行（nowrap + 溢出截断）、最忙节点收成 badge（CpuIcon + 最高负载 +
-节点名 + (load)，负载 warning 色、bg-muted/40、6px 圆角、11px）、
+副行强制单行（nowrap + 溢出截断）、最忙节点收成 badge 并与状态胶囊同一行
+右对齐（390 换行到胶囊下方并居中；CpuIcon + 最高负载 + 节点名 + (load)，
+负载 warning 色、bg-muted/40、6px 圆角、11px）、
 地区分布第一行是标题 + 图例 tags（tags 宽度由内容决定、390 换行、不压条）、
 第二行是整宽 4px 圆角堆叠条（段间 1px 背景色缝、每段宽度 = 节点占比 ≤1%）、
 三档状态色同屏、tags 显示「状态点 + 大洲名 + 在线/总数」且不再按段宽对齐、
 悬停明细行数 = min(8, 国家数) 且每行是「国旗 + 国家名 + 在线/总数 + 迷你条」、
-390 无横向溢出、地球占最后 1 列（300–340px）、卡片右缘 = 第 3 张服务器卡
+390 无横向溢出、页头高度 ≤240px、地球定尺 240×240（390 下 200px）、
+卡片右缘 = 第 3 张服务器卡
 右缘 + 56px 渐隐延伸、卡片高度不超过地球、卡片向右与地球重叠 40px（32–48px）、
 呼吸环 2.4s 且 reduced-motion 关闭、截图时没有 hover。
 
@@ -2945,11 +3030,13 @@ ${columnText}）、列距 32–44px、卡片四段间距 ≤28px（1440 实测 $
 - \`hero-1440-{dark,light}.png\`: the card at 1440 (four KPI columns);
 - \`viewport-1440-{dark,light}.png\`: first viewport at 1440;
 - \`hero-390-{dark,light}.png\` / \`page-390-{dark,light}.png\`: card and full page at 390;
-- \`area-charts-1440-{dark,light}.png\`: 3x close-up of the four area charts side by side;
+- \`area-charts-1440-{dark,light}.png\`: 3x close-up of the four trend charts side by side;
 - \`unit-scale-1440-{dark,light}.png\`: 3x close-up of the latency column showing
   the 24px value and the 12px muted unit (11px at 390);
-- \`area-rate-closeup-1440-{dark,light}.png\`: 3x close-up of the rate column
-  (two filled areas, upload and download);
+- \`rate-line-closeup-1440-{dark,light}.png\`: 3x close-up of the rate column
+  (one line "↓ … ↑ …", two 1.5px smoothed curves, no area fill);
+- \`headline-busiest-1440-{dark,light}.png\`: 3x close-up of the headline row
+  (verdict capsule + busiest badge on the same line, badge right-aligned);
 - \`area-traffic-closeup-1440-{dark,light}.png\`: 3x close-up of the traffic column
   (today / cumulative + the cumulative area chart integrated from the last hour's rate series);
 - \`traffic-delta-up.png\` / \`traffic-delta-down.png\` / \`traffic-delta-flat.png\`:
@@ -2977,19 +3064,22 @@ ${columnText}）、列距 32–44px、卡片四段间距 ≤28px（1440 实测 $
 Checks in \`report.json\`: four equal tracks filling the card's content width
 (≤2px error; measured ${columnText}), a 32–44px gutter, every card section gap
 ≤28px (1440: ${gapText}; 390: ${narrowGapText}; 1024 / 1280 are
-measurement-only, with every section still inside the card), 24px values,
-12px units (11px at 390) that never wrap, label/value/chart left-aligned, chart
-width follows the column, a fixed 64px value box (all four charts within 1px of
-the same top / bottom; each chart vertically centred in its own row at 390), a
-two-line rate block (↓ / ↑, upload slightly muted, both tabular-nums), the
+measurement-only, with every section still inside the card), 24px values
+(20px for the rate), 11px rate units / 12px other units (11px at 390) that never
+wrap, label/value/chart left-aligned, chart width follows the column, a fixed
+48px value box (all four charts within 1px of the same top / bottom; each chart
+vertically centred in its own row at 390), a single-line rate block at ≥sm
+(↓ 20.3 MB/s ↑ 6 MB/s, 20px numbers, 11px units, 8px gap; two lines at 390,
+upload slightly muted, both tabular-nums), the
 headline verdict + separator + coloured counts (online / degraded / offline;
 no degraded item when abnormal is 0) matching the filter tabs, no
 low-availability badge on this fixture, 1.5px lines and
 bridge strokes, M / C-only lines (monotone cubic Hermite, no L staircase; every C
 endpoint sits on an original sample x slot and both control points stay inside
-the segment's y band, so there is no overshoot), an area fill on all four charts
-(15% at the top → 0 at the bottom, colour following the line, a separate fill per
-rate series, every area closed), one drop marker each on latency / uptime
+the segment's y band, so there is no overshoot), an area fill on latency / uptime / traffic
+(15% at the top → 0 at the bottom, colour following the line, every area closed)
+but no fill on the rate chart (two 1.5px smoothed primary + muted curves only),
+one drop marker each on latency / uptime
 (position on the sample, 5px diameter, destructive for uptime / primary for
 latency, one 200ms fade-in, no animation under reduced motion, hover tooltip
 unchanged), a single monotonic
@@ -2998,15 +3088,16 @@ traffic line with no reset to the baseline, today's traffic equals
 the subline's "vs. monthly daily average" = (today − month-to-date / elapsed days
 including today) / daily average (rounded to an integer; positive = success,
 negative = warning, |Δ|<1% = flat; hidden when the average is 0 or a field is
-missing), the subline forced onto one line (nowrap + ellipsis), the busiest node
-as a badge (CpuIcon + peak load + name + (load), warning-coloured load,
+missing), the subline forced onto one line (nowrap + ellipsis), the busiest node as a
+badge on the headline row, right-aligned with the verdict capsule (below it and
+centred at 390; CpuIcon + peak load + name + (load), warning-coloured load,
 bg-muted/40, 6px radius, 11px), a region header with the title plus legend tags
 (content-sized, wrapping at 390, never over the bar), a full-width 4px rounded
 bar below it (1px background-coloured seams, segment widths matching node shares
 ≤1%), all three status colours, tags showing dot + continent + online/total and
 no longer aligned to segment widths, the hover breakdown rows = min(8, countries) with
-"flag + country name + online/total + mini bar", no horizontal overflow at 390, the globe taking
-the last column (300–340px), the card's right edge 56px past the third server
+"flag + country name + online/total + mini bar", no horizontal overflow at 390, the hero ≤240px tall, a 240×240 globe
+(200px at 390), the card's right edge 56px past the third server
 card's right edge, the card no taller than the globe, a 40px overlap between the
 card and the globe (32–48px), a 2.4s breathing ring that turns off under reduced
 motion, and no hover tooltip in any screenshot.

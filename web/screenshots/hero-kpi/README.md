@@ -1,4 +1,4 @@
-# Hero KPI 四列 / 面积图 / 大洲堆叠条验收
+# Hero KPI 四列 / 趋势图 / 大洲堆叠条验收
 
 **中文**：探针页（`/status`）Hero 的验收截图与读数。
 
@@ -6,11 +6,13 @@
 - `viewport-1440-dark.png` / `viewport-1440-light.png`：1440 首屏；
 - `hero-390-dark.png` / `hero-390-light.png`：390 卡片（四块堆叠）；
 - `page-390-dark.png` / `page-390-light.png`：390 整页；
-- `area-charts-1440-dark.png` / `area-charts-1440-light.png`：四张面积图并排 3x 特写；
+- `area-charts-1440-dark.png` / `area-charts-1440-light.png`：四张趋势图并排 3x 特写；
 - `unit-scale-1440-dark.png` / `unit-scale-1440-light.png`：延迟列 3x 特写，
   看 24px 主数值与 12px muted 单位的层级（390 下单位 11px）；
-- `area-rate-closeup-1440-dark.png` / `area-rate-closeup-1440-light.png`：
-  速率列（上下行两片面积）3x 特写；
+- `rate-line-closeup-1440-dark.png` / `rate-line-closeup-1440-light.png`：
+  速率列 3x 特写（单行 ↓ / ↑，两条 1.5px 平滑曲线、没有面积）；
+- `headline-busiest-1440-{dark,light}.png`：标题行 3x 特写（状态胶囊 +
+  最高负载 badge 同一行，badge 右对齐）；
 - `area-traffic-closeup-1440-dark.png` / `area-traffic-closeup-1440-light.png`：
   流量列（今日 / 累计 + 最近一小时由速率积分出的累计面积图）3x 特写；
 - `region-detail-hover-1440-dark.png` / `region-detail-hover-1440-light.png`：
@@ -32,30 +34,34 @@
 - `hero-reduced-motion-1440-dark.png`：减动效下呼吸环关闭。
 
 断言（`report.json`）：四列等分铺满卡片内容宽度（误差 ≤2px，实测
-latency 219.5px / uptime 219.5px / rate 219.5px / traffic 219.5px）、列距 32–44px、卡片四段间距 ≤28px（1440 实测 headline→stats 13.76px / stats→footer 13.77px / footer→regions 13.75px；
-390 实测 headline→stats 20px / stats→footer 20px / footer→regions 12px；1024 / 1280 只量不截图，四段同样完整落在卡片内）、
-数值 24px、单位 12px（390 下 11px）且不换行、标签 / 数值 / 趋势线左对齐、
-趋势线宽度跟随列宽、四列数值区固定 64px（四张图 top / bottom 差 ≤1px；
-390 每张图在各自行内垂直居中）、速率两行（↓ / ↑，上行略 muted、tabular-nums）、
+latency 220.5px / uptime 220.5px / rate 220.5px / traffic 220.5px）、列距 32–44px、卡片三段间距 ≤28px（1440 实测 headline→stats 16px / stats→regions 16px；
+390 实测 headline→stats 16px / stats→regions 28px；1024 / 1280 只量不截图，三段同样完整落在卡片内）、
+数值 24px（速率 20px）、单位 11px（速率）/ 12px（其余，390 下 11px）且不换行、
+标签 / 数值 / 趋势线左对齐、趋势线宽度跟随列宽、四列数值区固定 48px
+（四张图 top / bottom 差 ≤1px；390 每张图在各自行内垂直居中）、
+速率 ≥sm 单行（↓ 20.3 MB/s ↑ 6 MB/s，数字 20px、单位 11px、间距 8px；
+390 回退两行，上行略 muted、两方向 tabular-nums）、
 顶部胶囊 = 定性结论 + 分隔线 + 分色计数（在线 / 降级 / 离线，异常为 0 时
 无降级项），数字与筛选 Tab 一致、异常为 2 时计数顺序为在线 → 降级 → 离线、
 无低可用率徽章（本 fixture 0 台偏低）、
 折线与补线保持 1.5px、折线只由 M / C 组成（单调三次 Hermite，无 L 阶梯；
 每个 C 端点落在原采样点 x 槽位上，控制点不越出段端点 y 区间 ⇒ 不过冲）、
-四张图都有面积填充（顶部 15% → 底部 0、颜色跟随线色、速率上下行各一片、
-面积闭合）、延迟 / 24h 可用率各有一个下跌点（位置 = 采样点、直径 5px、
+延迟 / 24h 可用率 / 累计流量各一片面积（顶部 15% → 底部 0、颜色跟随线色、
+面积闭合），速率图没有面积、只有 primary + muted 两条 1.5px 平滑曲线、延迟 / 24h 可用率各有一个下跌点（位置 = 采样点、直径 5px、
 可用率 destructive / 延迟 primary、只淡入一次 200ms、reduced-motion 无动画、
 悬停 tooltip 仍显示该点数值）、流量图只有一条累计折线且没有回落基线、
 第四块今日数值 = `summary.traffic_today`、副行累计 = `summary.traffic_month`、
 副行的「较本月日均」= (今日 - 月累计/含今天已过天数) / 日均（四舍五入整数，
 正数 success / 负数 warning / |Δ|<1% 持平；日均 0 或字段缺失整句不渲染）、
-副行强制单行（nowrap + 溢出截断）、最忙节点收成 badge（CpuIcon + 最高负载 +
-节点名 + (load)，负载 warning 色、bg-muted/40、6px 圆角、11px）、
+副行强制单行（nowrap + 溢出截断）、最忙节点收成 badge 并与状态胶囊同一行
+右对齐（390 换行到胶囊下方并居中；CpuIcon + 最高负载 + 节点名 + (load)，
+负载 warning 色、bg-muted/40、6px 圆角、11px）、
 地区分布第一行是标题 + 图例 tags（tags 宽度由内容决定、390 换行、不压条）、
 第二行是整宽 4px 圆角堆叠条（段间 1px 背景色缝、每段宽度 = 节点占比 ≤1%）、
 三档状态色同屏、tags 显示「状态点 + 大洲名 + 在线/总数」且不再按段宽对齐、
 悬停明细行数 = min(8, 国家数) 且每行是「国旗 + 国家名 + 在线/总数 + 迷你条」、
-390 无横向溢出、地球占最后 1 列（300–340px）、卡片右缘 = 第 3 张服务器卡
+390 无横向溢出、页头高度 ≤240px、地球定尺 240×240（390 下 200px）、
+卡片右缘 = 第 3 张服务器卡
 右缘 + 56px 渐隐延伸、卡片高度不超过地球、卡片向右与地球重叠 40px（32–48px）、
 呼吸环 2.4s 且 reduced-motion 关闭、截图时没有 hover。
 
@@ -64,11 +70,13 @@ latency 219.5px / uptime 219.5px / rate 219.5px / traffic 219.5px）、列距 32
 - `hero-1440-{dark,light}.png`: the card at 1440 (four KPI columns);
 - `viewport-1440-{dark,light}.png`: first viewport at 1440;
 - `hero-390-{dark,light}.png` / `page-390-{dark,light}.png`: card and full page at 390;
-- `area-charts-1440-{dark,light}.png`: 3x close-up of the four area charts side by side;
+- `area-charts-1440-{dark,light}.png`: 3x close-up of the four trend charts side by side;
 - `unit-scale-1440-{dark,light}.png`: 3x close-up of the latency column showing
   the 24px value and the 12px muted unit (11px at 390);
-- `area-rate-closeup-1440-{dark,light}.png`: 3x close-up of the rate column
-  (two filled areas, upload and download);
+- `rate-line-closeup-1440-{dark,light}.png`: 3x close-up of the rate column
+  (one line "↓ … ↑ …", two 1.5px smoothed curves, no area fill);
+- `headline-busiest-1440-{dark,light}.png`: 3x close-up of the headline row
+  (verdict capsule + busiest badge on the same line, badge right-aligned);
 - `area-traffic-closeup-1440-{dark,light}.png`: 3x close-up of the traffic column
   (today / cumulative + the cumulative area chart integrated from the last hour's rate series);
 - `traffic-delta-up.png` / `traffic-delta-down.png` / `traffic-delta-flat.png`:
@@ -94,21 +102,24 @@ latency 219.5px / uptime 219.5px / rate 219.5px / traffic 219.5px）、列距 32
 - `hero-reduced-motion-1440-dark.png`: reduced motion, breathing ring off.
 
 Checks in `report.json`: four equal tracks filling the card's content width
-(≤2px error; measured latency 219.5px / uptime 219.5px / rate 219.5px / traffic 219.5px), a 32–44px gutter, every card section gap
-≤28px (1440: headline→stats 13.76px / stats→footer 13.77px / footer→regions 13.75px; 390: headline→stats 20px / stats→footer 20px / footer→regions 12px; 1024 / 1280 are
-measurement-only, with every section still inside the card), 24px values,
-12px units (11px at 390) that never wrap, label/value/chart left-aligned, chart
-width follows the column, a fixed 64px value box (all four charts within 1px of
-the same top / bottom; each chart vertically centred in its own row at 390), a
-two-line rate block (↓ / ↑, upload slightly muted, both tabular-nums), the
+(≤2px error; measured latency 220.5px / uptime 220.5px / rate 220.5px / traffic 220.5px), a 32–44px gutter, every card section gap
+≤28px (1440: headline→stats 16px / stats→regions 16px; 390: headline→stats 16px / stats→regions 28px; 1024 / 1280 are
+measurement-only, with every section still inside the card), 24px values
+(20px for the rate), 11px rate units / 12px other units (11px at 390) that never
+wrap, label/value/chart left-aligned, chart width follows the column, a fixed
+48px value box (all four charts within 1px of the same top / bottom; each chart
+vertically centred in its own row at 390), a single-line rate block at ≥sm
+(↓ 20.3 MB/s ↑ 6 MB/s, 20px numbers, 11px units, 8px gap; two lines at 390,
+upload slightly muted, both tabular-nums), the
 headline verdict + separator + coloured counts (online / degraded / offline;
 no degraded item when abnormal is 0) matching the filter tabs, no
 low-availability badge on this fixture, 1.5px lines and
 bridge strokes, M / C-only lines (monotone cubic Hermite, no L staircase; every C
 endpoint sits on an original sample x slot and both control points stay inside
-the segment's y band, so there is no overshoot), an area fill on all four charts
-(15% at the top → 0 at the bottom, colour following the line, a separate fill per
-rate series, every area closed), one drop marker each on latency / uptime
+the segment's y band, so there is no overshoot), an area fill on latency / uptime / traffic
+(15% at the top → 0 at the bottom, colour following the line, every area closed)
+but no fill on the rate chart (two 1.5px smoothed primary + muted curves only),
+one drop marker each on latency / uptime
 (position on the sample, 5px diameter, destructive for uptime / primary for
 latency, one 200ms fade-in, no animation under reduced motion, hover tooltip
 unchanged), a single monotonic
@@ -117,18 +128,19 @@ traffic line with no reset to the baseline, today's traffic equals
 the subline's "vs. monthly daily average" = (today − month-to-date / elapsed days
 including today) / daily average (rounded to an integer; positive = success,
 negative = warning, |Δ|<1% = flat; hidden when the average is 0 or a field is
-missing), the subline forced onto one line (nowrap + ellipsis), the busiest node
-as a badge (CpuIcon + peak load + name + (load), warning-coloured load,
+missing), the subline forced onto one line (nowrap + ellipsis), the busiest node as a
+badge on the headline row, right-aligned with the verdict capsule (below it and
+centred at 390; CpuIcon + peak load + name + (load), warning-coloured load,
 bg-muted/40, 6px radius, 11px), a region header with the title plus legend tags
 (content-sized, wrapping at 390, never over the bar), a full-width 4px rounded
 bar below it (1px background-coloured seams, segment widths matching node shares
 ≤1%), all three status colours, tags showing dot + continent + online/total and
 no longer aligned to segment widths, the hover breakdown rows = min(8, countries) with
-"flag + country name + online/total + mini bar", no horizontal overflow at 390, the globe taking
-the last column (300–340px), the card's right edge 56px past the third server
+"flag + country name + online/total + mini bar", no horizontal overflow at 390, the hero ≤240px tall, a 240×240 globe
+(200px at 390), the card's right edge 56px past the third server
 card's right edge, the card no taller than the globe, a 40px overlap between the
 card and the globe (32–48px), a 2.4s breathing ring that turns off under reduced
 motion, and no hover tooltip in any screenshot.
 
-Generated: 2026-11-29T15:19:49.027Z
-Checks: 210/210 passed
+Generated: 2026-11-29T15:40:52.338Z
+Checks: 218/218 passed

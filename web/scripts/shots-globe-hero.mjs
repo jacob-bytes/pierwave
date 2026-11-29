@@ -9,14 +9,14 @@
  * 覆盖（中文）：
  * - 1440 / 390、亮 / 暗四套整页与页头截图；
  * - 页头与服务器列表共用 4 列栅格：KPI 卡片占 3 列、地球占最后 1 列并定尺
- *   280×280 居中（页头高度 ≤290）；卡片向右多占 56px，与球区左缘重叠 40px
+ *   240×240 居中（页头总高 ≤240）；卡片向右多占 56px，与球区左缘重叠 40px
  *   （32–48 区间），右缘 = 第 3 张服务器卡右缘 + 56px；
  * - 卡片背景 0–58% 实色、78% 70%、92% 30%、100% 透明；边框由伪元素
  *   60%→100% 遮罩淡出；像素扫描证明右缘没有连续 1px 硬线、卡片—地球交界
  *   ±40px 内相邻列色差 ≤2；渐隐区大洲标签 / 流量文字对比度 ≥4.5:1；
  * - 地球独立成块（无背景 / 边框 / 环 / 影）；图例收成球右下角图标 + 短提示，
  *   悬停 / 键盘聚焦展开 tooltip；
- * - <lg 地球落到卡片下方，390 下 232px（220–240 区间）；4px 大洲堆叠条三色 +
+ * - <lg 地球落到卡片下方，390 下 200px；4px 大洲堆叠条三色 +
  *   其他，图例 tags（状态点 + 名称 + 在线/总数）在条上方、不按段宽对齐、
  *   tags 与段双向悬停联动；悬停展开国家明细（最多 8 行 + N）；
  * - 顶部胶囊 = 定性结论（部分节点异常 / 全部正常 / 全部离线）+ 分色计数
@@ -26,7 +26,7 @@
  * - 陆地点阵 / 节点对比度实测（暗色 foreground 48%、亮色中性点合成 #a7adba，
  *   中性 0.48 / 有节点 0.9、自转 0.08 rad/s）；
  * - 陆地点阵 1.5° 采样、节点三档状态色（全在线 / 部分离线 / 全离线）像素取样；
- * - 节点直径随台数变大（1 台 5px、4 台 9px，整体 5–10px）并带 2px 卡片色描边；
+ * - 节点直径随台数变大（1 台标称 5px、4 台标称 9px；240px 地球像素取样 ≥3px）并带 2px 卡片色描边；
  * - 悬停 tooltip：国家名、总 / 在线 / 离线、一行状态文字、最多 3 个节点名，
  *   三档各一张截图；
  * - 空数据（series 全 null + 无 24h 桶）：四张图都画底部虚线基线，整卡只在
@@ -35,15 +35,15 @@
  * - 自转（1.5s 两次画布不同）、reduced-motion 静止（两次完全相同）、主题切换重绘。
  *
  * Coverage (English): 1440/390 light & dark page + hero shots; the shared 4-col
- * grid (KPI card 3 cols, globe the last col at a fixed 280×280 centred, hero
- * height ≤290) with the card reaching 56px past the third server card and
+ * grid (KPI card 3 cols, globe the last col at a fixed 240×240 centred, hero
+ * height ≤240) with the card reaching 56px past the third server card and
  * overlapping the globe stage by 40px (32–48); a card surface that is solid to 58%, 70% card at 78%, 30% at 92%
  * and transparent at 100%, a pseudo-element border masked from 60%, pixel scans
  * proving no continuous 1px right edge and ≤2 adjacent-column delta within
  * ±40px of the card-globe seam, and ≥4.5:1 text contrast for the region labels /
  * traffic values in the fade;
  * no card material on the globe, the legend collapsed into a "?" button +
- * tooltip; <lg globe below the card (232px at 390); the 4px continent stack (three
+ * tooltip; <lg globe below the card (200px at 390); the 4px continent stack (three
  * tones + Other, labels above the bar aligned to each segment, a dot + short name
  * below 10%, country detail on hover) and measured dot/node contrast;
  * 1.5° dot sampling; status-coloured nodes verified from canvas pixels; node
@@ -468,13 +468,12 @@ const LEGEND_EN = {
   partial: en.publicStatus.hero.globeStatusPartial,
   offline: en.publicStatus.hero.globeStatusOffline,
 };
-/** 宽屏地球定尺 280×280（最后一列 300–340px 内水平居中）。 */
-const GLOBE_1440 = 280;
-/** <sm（390）地球 232px，落在要求的 220–240 区间。 */
-const GLOBE_NARROW_MIN = 220;
-const GLOBE_NARROW_MAX = 240;
-/** 页头高度上限：地球 280 + 10px 余量。 */
-const HERO_MAX_HEIGHT = 290;
+/** 宽屏地球定尺 240×240（最后一列 300–340px 内水平居中）。 */
+const GLOBE_1440 = 240;
+/** <sm（390）地球 200px，与压缩后的卡片同高。 */
+const GLOBE_NARROW = 200;
+/** 页头高度上限：地球 240，页头总高必须 ≤240。 */
+const HERO_MAX_HEIGHT = 240;
 /**
  * `.globe-fade` 遮罩在 58% 半径内仍是实心点阵；右下角提示必须落在这一圈
  * 之外，才算「不压点阵」（更外面的点已经被遮罩淡出）。
@@ -568,7 +567,7 @@ const report = {
   generatedAt: new Date().toISOString(),
   layout: {
     wide: "same 4-col grid as the server list: [ KPI card 3 cols ] [ globe 1 col ]",
-    narrow: "<lg: KPI card / globe below in the last column (232px at 390, 280px from sm)",
+    narrow: "<lg: KPI card / globe below in the last column (200px at 390, 240px from sm)",
     globeDiameterWide: GLOBE_1440,
     cardRightAlignsThirdServerCard: false,
     cardFade:
@@ -937,6 +936,9 @@ async function checkFade(page, label, width) {
   // 量背景前先把地球与文字藏起来：得到的才是卡片本身 / 文字的真实底色。
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.evaluate(() => {
+    const headlineRow = document.querySelector(
+      '[data-slot="hero-headline-row"]',
+    );
     const stage = document.querySelector('[data-slot="hero-globe-stage"]');
     if (stage instanceof HTMLElement) stage.style.visibility = "hidden";
   });
@@ -1121,7 +1123,10 @@ async function checkFade(page, label, width) {
   } finally {
     await hiddenText.evaluate((element) => element.remove());
     await page.evaluate(() => {
-      const stage = document.querySelector('[data-slot="hero-globe-stage"]');
+      const headlineRow = document.querySelector(
+      '[data-slot="hero-headline-row"]',
+    );
+    const stage = document.querySelector('[data-slot="hero-globe-stage"]');
       if (stage instanceof HTMLElement) stage.style.visibility = "";
     });
   }
@@ -1267,6 +1272,9 @@ async function measure(page) {
     const text = (element) => (element ? element.textContent : null);
     const hero = document.querySelector("[data-hero]");
     const card = document.querySelector("[data-hero-card]");
+    const headlineRow = document.querySelector(
+      '[data-slot="hero-headline-row"]',
+    );
     const stage = document.querySelector('[data-slot="hero-globe-stage"]');
     const frame = document.querySelector('[data-slot="hero-globe-frame"]');
     const serverGrid = document.querySelector('[data-slot="status-server-grid"]');
@@ -1617,15 +1625,11 @@ async function measure(page) {
       sections: [
         {
           name: "headline",
-          rect: rect(document.querySelector('[data-slot="hero-headline"]')),
+          rect: rect(headlineRow),
         },
         {
           name: "stats",
           rect: rect(document.querySelector('[data-slot="hero-kpi-section"]')),
-        },
-        {
-          name: "footer",
-          rect: rect(document.querySelector('[data-slot="hero-footer-line"]')),
         },
         {
           name: "regions",
@@ -1969,7 +1973,7 @@ function parseTracks(value) {
 
 const MAX_SECTION_GAP = 28;
 
-/** 四段（标题 / 统计 / 脚注 / 地区分布）之间的实际视觉间距。 */
+/** 三段（标题行 / 统计 / 地区分布）之间的实际视觉间距。 */
 function sectionGaps(metrics) {
   return metrics.sections.slice(1).map((section, index) => {
     const previous = metrics.sections[index];
@@ -2142,7 +2146,7 @@ function assertCommon(label, metrics, hintAria) {
  *
  * - KPI 卡片占 3 列 + 2 个 gap，再向右多占 56px（`lg:-mr-14`），
  *   与地球重叠 40px；右缘 = 第 3 张服务器卡右缘 + 56；
- * - 地球占最后 1 列、定尺 280×280 居中（页头 280px），不套卡片材质；
+ * - 地球占最后 1 列、定尺 240×240 居中（页头 ≤240px），不套卡片材质；
  * - 卡片高度不超过地球区域，地区堆叠条填在卡片下部。
  */
 /**
@@ -2248,7 +2252,7 @@ function assertWideLayout(label, metrics) {
   const lastTrack = tracks[3] ?? 0;
   const lastTrackCenter = metrics.hero.right - lastTrack / 2;
   check(
-    `${label}: 地球定尺 280×280（误差 ≤1px）`,
+    `${label}: 地球定尺 240×240（误差 ≤1px）`,
     metrics.disc !== null &&
       Math.abs(metrics.disc.width - GLOBE_1440) <= 1 &&
       Math.abs(metrics.disc.height - GLOBE_1440) <= 1,
@@ -2344,8 +2348,20 @@ function assertWideLayout(label, metrics) {
     }),
   );
   check(
-    `${label}: 卡片四段间距 ≤${MAX_SECTION_GAP}px`,
-    sectionGaps(metrics).length === 3 &&
+    `${label}: 最高负载与状态胶囊同一行、右对齐`,
+    metrics.busiest !== null &&
+      metrics.headlineCapsule?.rect !== null &&
+      metrics.busiest.left >= metrics.headlineCapsule.rect.right - 0.5 &&
+      metrics.busiest.top < metrics.headlineCapsule.rect.bottom - 0.5 &&
+      metrics.busiest.bottom > metrics.headlineCapsule.rect.top + 0.5,
+    JSON.stringify({
+      busiest: metrics.busiest,
+      capsule: metrics.headlineCapsule?.rect,
+    }),
+  );
+  check(
+    `${label}: 卡片三段间距 ≤${MAX_SECTION_GAP}px`,
+    sectionGaps(metrics).length === 2 &&
       sectionGaps(metrics).every(
         (item) => item.gap >= 0 && item.gap <= MAX_SECTION_GAP,
       ),
@@ -2390,12 +2406,10 @@ function assertNarrowLayout(label, metrics) {
     JSON.stringify({ card: metrics.card, stage: metrics.stage }),
   );
   check(
-    `${label}: 390 地球 232px，落在 220–240 区间`,
+    `${label}: 390 地球 200px`,
     metrics.disc !== null &&
-      metrics.disc.width >= GLOBE_NARROW_MIN &&
-      metrics.disc.width <= GLOBE_NARROW_MAX &&
-      Math.abs(metrics.disc.width - 232) <= 1 &&
-      Math.abs(metrics.disc.height - 232) <= 1,
+      Math.abs(metrics.disc.width - GLOBE_NARROW) <= 1 &&
+      Math.abs(metrics.disc.height - GLOBE_NARROW) <= 1,
     JSON.stringify(metrics.disc),
   );
   check(
@@ -2421,8 +2435,8 @@ function assertNarrowLayout(label, metrics) {
   );
   assertHintCorner(label, metrics);
   check(
-    `${label}: 卡片四段间距 ≤${MAX_SECTION_GAP}px`,
-    sectionGaps(metrics).length === 3 &&
+    `${label}: 卡片三段间距 ≤${MAX_SECTION_GAP}px`,
+    sectionGaps(metrics).length === 2 &&
       sectionGaps(metrics).every(
         (item) => item.gap >= 0 && item.gap <= MAX_SECTION_GAP,
       ),
@@ -4473,8 +4487,8 @@ async function runStatic(browser, base) {
     check(
       `${label}: 节点直径随台数变大（JP 4 台标称 9px > HK 1 台标称 5px）`,
       jp.diameter > hk.diameter &&
-        jp.diameter >= 8 &&
-        hk.diameter >= 4 &&
+        jp.diameter >= 7 &&
+        hk.diameter >= 3 &&
         jp.diameter <= 11 &&
         hk.diameter <= 7,
       JSON.stringify({ jp: jp.diameter, hk: hk.diameter }),
@@ -5189,13 +5203,13 @@ writeFileSync(
 **中文**：探针页（\`/status\`）页头与服务器列表共用同一套栅格
 （\`grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4\`）。KPI 卡片占
 3 列（xl）/ 2 列（lg、sm），再向右多占 **${CARD_EXTEND_PX}px**（\`lg:-mr-14\`），
-越过 16px 栏距后**压住球区左缘 ${CARD_OVERLAP_PX}px**（地球本身约 17px）；地球占最后 1 列、定尺 280×280 居中、
+越过 16px 栏距后**压住球区左缘 ${CARD_OVERLAP_PX}px**（地球本身约 17px）；地球占最后 1 列、定尺 240×240 居中、
 宽 **${wide?.disc?.width ?? GLOBE_1440}px**。卡片背景 0–58% 实色，58% → 78%
 平滑降到 70% 卡片色，78% → 92% 降到 30%，100% 全透明；1px 边框改由
 \`::before\` 描边并加 60% → 100% 的水平遮罩，右端没有硬线。卡片里的四列
-KPI 等分铺满内容宽度，列距 40px，面积图随列宽变长。
+KPI 等分铺满内容宽度，列距 40px，趋势图随列宽变长。
 地球不套卡片、无边框、无底色，只保留一层 primary 的极淡径向光晕（opacity 0.07）；
-\`<lg\` 时地球落到卡片下方：390 下 232px，\`sm\` 起 280px。
+\`<lg\` 时地球落到卡片下方：390 下 200px，\`sm\` 起 240px。
 
 卡片右缘的像素扫描（1440 亮 / 暗、390 亮 / 暗，隐藏地球后逐列比对）：
 1440 最大相邻色差 **${fadeDark?.edge?.maxEdgeDelta ?? 0} / ${fadeLight?.edge?.maxEdgeDelta ?? 0}**，
@@ -5217,7 +5231,7 @@ foreground 48%、亮色中性点合成约 #a7adba；中性陆地 0.48、有节�
 图例收成球右下角的一行小字（图标 +「拖拽旋转 · 悬停查看」），
 tooltip 里逐行给出绿 / 黄 / 红三档；390 只留图标 +「旋转」。
 
-卡片脚注下方是「地区分布」，**文字与条彻底分离**：第一行是标题 + 图例
+KPI 下方是「地区分布」，**文字与条彻底分离**：第一行是标题 + 图例
 tags（\`● 亚洲 10/13  ● 北美 0/1  ● 其他 0/1\` 这种形态），tag 宽度由内容
 决定，不再按段宽对齐，390 下自然换行、不压条也不溢出；第二行才是 **4px 高**、
 整宽、圆角的堆叠条。条按节点数降序排列，每段宽度 = 该大洲节点占比
@@ -5247,13 +5261,13 @@ tags（\`● 亚洲 10/13  ● 北美 0/1  ● 其他 0/1\` 这种形态），ta
 1440（同一套 4 列栅格）
 ┌─────────────────────────────────────────────────┐┌───────────────┐
 │ KPI 卡片：3 列（1010px）+ 向右 56px 渐隐          ││               │
-│ 结论 · 四列等分铺满 / 40px 列距 · 脚注             ││ 点阵地球 280px │
+│ 结论 + 最高负载 · 四列等分 / 40px 列距           ││ 点阵地球 240px │
 │ 地区分布  亚洲 12/13  欧洲 4/4  …  ← 58% 后淡出 →││   ◉ 拖拽旋转   │
 │ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰ 4px 条（整宽）      ││               │
 └─────────────────────────────────────────────────┘└───────────────┘
               └─ 卡片尾部压住球区左缘 40px（地球本身 17px，无硬线）─┘
 
-390：KPI 卡片满宽（右缘同样渐隐）→ 四块 KPI 堆叠 → 地区分布（标题一行 / 标签换行 / 4px 条）→ 地球 232px 居中
+390：KPI 卡片满宽（右缘同样渐隐）→ 四块 KPI 堆叠 → 地区分布（标题一行 / 标签换行 / 4px 条）→ 地球 200px 居中
 \`\`\`
 
 **English**: The probe header now shares the server-list grid
@@ -5261,15 +5275,15 @@ tags（\`● 亚洲 10/13  ● 北美 0/1  ● 其他 0/1\` 这种形态），ta
 three columns at xl (two at lg/sm) and reaches **${CARD_EXTEND_PX}px** further
 right (\`lg:-mr-14\`), crossing the 16px gutter to overlap the globe's left edge
 by **${CARD_OVERLAP_PX}px** into the globe stage (about 17px over the globe
-itself); the globe owns the last column at a fixed 280×280, centred, and stays
+itself); the globe owns the last column at a fixed 240×240, centred, and stays
 **${wide?.disc?.width ?? GLOBE_1440}px** wide. The card surface is solid to 58%,
 eases to 70% card colour at 78% and 30% at 92%, and is fully transparent at 100%;
 its 1px border is now a \`::before\` stroke masked from 60% to 100%, so the right
 end has no hard line. The four KPI tracks split the card's content width evenly
-with a 40px gutter, and the area charts stretch with them. The globe keeps no card
+with a 40px gutter, and the trend charts stretch with them. The globe keeps no card
 surface, border or fill — only the faint primary radial glow at opacity 0.07;
 below \`lg\` it
-drops under the card: 232px at 390 and 280px from \`sm\`.
+drops under the card: 200px at 390 and 240px from \`sm\`.
 
 Right-edge pixel scan (1440 light / dark and 390 light / dark, with the globe
 hidden): max adjacent channel delta **${fadeDark?.edge?.maxEdgeDelta ?? 0} /
@@ -5338,7 +5352,7 @@ only, and \`aria-label\` / tooltips are unchanged.
 |---|---|
 | 地球直径 / globe diameter | ${wide?.disc?.width ?? GLOBE_1440} × ${wide?.disc?.height ?? GLOBE_1440} px |
 | 页头高度 / hero height | ${wide?.hero?.height ?? GLOBE_1440} px（≤${HERO_MAX_HEIGHT}） |
-| KPI 卡片 / KPI card | ${wide?.card?.width ?? 1010} × ${wide?.card?.height ?? 280} px |
+| KPI 卡片 / KPI card | ${wide?.card?.width ?? 1010} × ${wide?.card?.height ?? 224} px |
 | 页头栅格 / hero grid | ${wide?.heroGrid?.gridTemplateColumns ?? "326px 326px 326px 326px"} + ${wide?.heroGrid?.columnGap ?? "16px"} |
 | 第 3 张服务器卡右缘 / 3rd server-card right | ${wide?.serverCards?.[2]?.right ?? "—"} px |
 | 卡片右缘 / card right | ${wide?.card?.right ?? "—"} px（= 第 3 张卡 + ${CARD_EXTEND_PX}px） |

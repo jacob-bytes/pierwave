@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-29T14:56:44.449Z",
+  "generatedAt": "2026-11-29T15:40:34.957Z",
   "fixture": {
     "servers": 13,
     "countries": 7,
@@ -193,9 +193,9 @@
       "detail": "{\"samples\":6847,\"assigned\":6847,\"countries\":234}"
     },
     {
-      "name": "1440/dark-regions: 归属计算耗时 9.2ms 在预算内（≤250ms，只算一次）",
+      "name": "1440/dark-regions: 归属计算耗时 8.8ms 在预算内（≤250ms，只算一次）",
       "ok": true,
-      "detail": "9.2"
+      "detail": "8.8"
     },
     {
       "name": "1440/dark-regions: 有节点国家整片点阵透明度 0.9 / 无节点 0.48",
@@ -260,17 +260,17 @@
     {
       "name": "1440/dark-regions: CN（online）陆地点颜色正确",
       "ok": true,
-      "detail": "{\"pixel\":[16,185,129,229],\"expected\":[16,185,129,255],\"x\":1180,\"y\":165}"
+      "detail": "{\"pixel\":[16,155,109,234],\"expected\":[16,185,129,255],\"x\":1188,\"y\":153}"
     },
     {
       "name": "1440/dark-regions: CN（online）陆地点 alpha ≈ 220",
       "ok": true,
-      "detail": "{\"alpha\":229,\"expected\":220}"
+      "detail": "{\"alpha\":234,\"expected\":220}"
     },
     {
       "name": "1440/dark-regions: JP（partial）陆地点颜色正确",
       "ok": true,
-      "detail": "{\"pixel\":[245,158,11,229],\"expected\":[245,158,11,255],\"x\":1243,\"y\":148}"
+      "detail": "{\"pixel\":[245,158,11,229],\"expected\":[245,158,11,255],\"x\":1241,\"y\":139}"
     },
     {
       "name": "1440/dark-regions: JP（partial）陆地点 alpha ≈ 221",
@@ -280,7 +280,7 @@
     {
       "name": "1440/dark-regions: AU（offline）陆地点颜色正确",
       "ok": true,
-      "detail": "{\"pixel\":[239,68,68,229],\"expected\":[239,68,68,255],\"x\":1199,\"y\":305}"
+      "detail": "{\"pixel\":[239,68,68,229],\"expected\":[239,68,68,255],\"x\":1204,\"y\":273}"
     },
     {
       "name": "1440/dark-regions: AU（offline）陆地点 alpha ≈ 216",
@@ -290,7 +290,7 @@
     {
       "name": "1440/dark-regions: RU（neutral）陆地点颜色正确",
       "ok": true,
-      "detail": "{\"pixel\":[242,242,247,61],\"expected\":[245,245,247,122],\"x\":1182,\"y\":113}"
+      "detail": "{\"pixel\":[242,242,247,61],\"expected\":[245,245,247,122],\"x\":1189,\"y\":109}"
     },
     {
       "name": "1440/dark-regions: RU（neutral）陆地点 alpha ≈ 51",
@@ -300,7 +300,7 @@
     {
       "name": "1440/dark-regions: 中国 3/3 全绿的区域比中性俄罗斯更亮",
       "ok": true,
-      "detail": "{\"cn\":229,\"ru\":61}"
+      "detail": "{\"cn\":234,\"ru\":61}"
     },
     {
       "name": "1440/dark-regions: 海面点阵为空（海洋不着色）",
@@ -478,9 +478,9 @@
       "detail": "60 -> 62"
     },
     {
-      "name": "1440/dark-drag: 快速松手进入惯性（velocity -7.291 rad/s）",
+      "name": "1440/dark-drag: 快速松手进入惯性（velocity -7.227 rad/s）",
       "ok": true,
-      "detail": "{\"inertia\":true,\"velocity\":-7.291}"
+      "detail": "{\"inertia\":true,\"velocity\":-7.227}"
     },
     {
       "name": "1440/dark-drag: 惯性配置 = 100ms 采样 / 0.94 每帧 / 最长 600ms",
@@ -488,14 +488,14 @@
       "detail": "{\"window\":100,\"decay\":0.94,\"max\":600}"
     },
     {
-      "name": "1440/dark-drag: 惯性期间角度继续变化（252° → 206°）",
+      "name": "1440/dark-drag: 惯性期间角度继续变化（253° → 207°）",
       "ok": true,
-      "detail": "252 -> 206"
+      "detail": "253 -> 207"
     },
     {
       "name": "1440/dark-drag: 惯性速度按帧衰减",
       "ok": true,
-      "detail": "{\"start\":-7.291,\"mid\":-4.176}"
+      "detail": "{\"start\":-7.227,\"mid\":-4.141}"
     },
     {
       "name": "1440/dark-drag: 惯性在 0.6s 上限内停止（实测 614ms）",
@@ -555,7 +555,7 @@
     {
       "name": "1440/reduced-motion-drag: 松手 1.8s 后两次画布完全相同",
       "ok": true,
-      "detail": "bytes 60909 / 60909"
+      "detail": "bytes 46618 / 46618"
     },
     {
       "name": "1440/reduced-motion-drag: 无 console 错误",
@@ -644,21 +644,21 @@
           "country": "CN",
           "group": "online",
           "z": 0.8327970382074167,
-          "x": 1180.1050616629623,
-          "y": 165.11593762861168,
+          "x": 1187.7158441575002,
+          "y": 153.1568099122647,
           "pixel": [
             16,
-            185,
-            129,
-            229
+            155,
+            109,
+            234
           ]
         },
         {
           "country": "JP",
           "group": "partial",
           "z": 0.8493736602844638,
-          "x": 1242.6638432903494,
-          "y": 148.27618945903583,
+          "x": 1241.2733622413782,
+          "y": 138.74004709082925,
           "pixel": [
             245,
             158,
@@ -670,8 +670,8 @@
           "country": "AU",
           "group": "offline",
           "z": 0.7612440629161111,
-          "x": 1199.4724458330113,
-          "y": 304.66915840628957,
+          "x": 1204.2965543462471,
+          "y": 272.63043057804646,
           "pixel": [
             239,
             68,
@@ -683,8 +683,8 @@
           "country": "RU",
           "group": "neutral",
           "z": 0.513604335791717,
-          "x": 1182.1709177374676,
-          "y": 113.10778928300746,
+          "x": 1189.4844547536593,
+          "y": 108.63184837897762,
           "pixel": [
             242,
             242,
@@ -806,10 +806,10 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 8.1,
+        "countryMs": 8.5,
         "countryAlpha": 0.9,
         "neutralAlpha": 0.48,
-        "rotation": 138,
+        "rotation": 139,
         "rotationSpeed": 0.08,
         "rotationPeriod": 78.5,
         "pitch": 0,
@@ -831,21 +831,21 @@
         "cursor": "grab",
         "touchAction": "none",
         "disc": {
-          "left": 1093,
+          "left": 1113,
           "top": 81,
-          "width": 280,
-          "height": 280
+          "width": 240,
+          "height": 240
         },
         "canvas": {
-          "width": 280,
-          "height": 280
+          "width": 240,
+          "height": 240
         }
       },
       "held": {
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 8.1,
+        "countryMs": 8.5,
         "countryAlpha": 0.9,
         "neutralAlpha": 0.48,
         "rotation": 142,
@@ -870,21 +870,21 @@
         "cursor": "grabbing",
         "touchAction": "none",
         "disc": {
-          "left": 1093,
+          "left": 1113,
           "top": 81,
-          "width": 280,
-          "height": 280
+          "width": 240,
+          "height": 240
         },
         "canvas": {
-          "width": 280,
-          "height": 280
+          "width": 240,
+          "height": 240
         }
       },
       "afterHorizontal": {
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 8.1,
+        "countryMs": 8.5,
         "countryAlpha": 0.9,
         "neutralAlpha": 0.48,
         "rotation": 59,
@@ -909,14 +909,14 @@
         "cursor": "grabbing",
         "touchAction": "none",
         "disc": {
-          "left": 1093,
+          "left": 1113,
           "top": 81,
-          "width": 280,
-          "height": 280
+          "width": 240,
+          "height": 240
         },
         "canvas": {
-          "width": 280,
-          "height": 280
+          "width": 240,
+          "height": 240
         },
         "delta": -83
       },
@@ -924,7 +924,7 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 8.1,
+        "countryMs": 8.5,
         "countryAlpha": 0.9,
         "neutralAlpha": 0.48,
         "rotation": 59,
@@ -949,21 +949,21 @@
         "cursor": "grabbing",
         "touchAction": "none",
         "disc": {
-          "left": 1093,
+          "left": 1113,
           "top": 81,
-          "width": 280,
-          "height": 280
+          "width": 240,
+          "height": 240
         },
         "canvas": {
-          "width": 280,
-          "height": 280
+          "width": 240,
+          "height": 240
         }
       },
       "pitchUp": {
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 8.1,
+        "countryMs": 8.5,
         "countryAlpha": 0.9,
         "neutralAlpha": 0.48,
         "rotation": 59,
@@ -988,21 +988,21 @@
         "cursor": "grabbing",
         "touchAction": "none",
         "disc": {
-          "left": 1093,
+          "left": 1113,
           "top": 81,
-          "width": 280,
-          "height": 280
+          "width": 240,
+          "height": 240
         },
         "canvas": {
-          "width": 280,
-          "height": 280
+          "width": 240,
+          "height": 240
         }
       },
       "released": {
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 8.1,
+        "countryMs": 8.5,
         "countryAlpha": 0.9,
         "neutralAlpha": 0.48,
         "rotation": 60,
@@ -1027,31 +1027,31 @@
         "cursor": "grab",
         "touchAction": "none",
         "disc": {
-          "left": 1093,
+          "left": 1113,
           "top": 81,
-          "width": 280,
-          "height": 280
+          "width": 240,
+          "height": 240
         },
         "canvas": {
-          "width": 280,
-          "height": 280
+          "width": 240,
+          "height": 240
         }
       },
       "inertiaStart": {
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 8.1,
+        "countryMs": 8.5,
         "countryAlpha": 0.9,
         "neutralAlpha": 0.48,
-        "rotation": 252,
+        "rotation": 253,
         "rotationSpeed": 0.08,
         "rotationPeriod": 78.5,
         "pitch": -35,
         "pitchLimit": 35,
         "auto": "paused",
         "inertia": true,
-        "inertiaVelocity": -7.291,
+        "inertiaVelocity": -7.227,
         "inertiaMaxMs": 600,
         "inertiaDecay": 0.94,
         "inertiaWindowMs": 100,
@@ -1066,31 +1066,31 @@
         "cursor": "grab",
         "touchAction": "none",
         "disc": {
-          "left": 1093,
+          "left": 1113,
           "top": 81,
-          "width": 280,
-          "height": 280
+          "width": 240,
+          "height": 240
         },
         "canvas": {
-          "width": 280,
-          "height": 280
+          "width": 240,
+          "height": 240
         }
       },
       "inertiaMid": {
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 8.1,
+        "countryMs": 8.5,
         "countryAlpha": 0.9,
         "neutralAlpha": 0.48,
-        "rotation": 206,
+        "rotation": 207,
         "rotationSpeed": 0.08,
         "rotationPeriod": 78.5,
         "pitch": -35,
         "pitchLimit": 35,
         "auto": "paused",
         "inertia": true,
-        "inertiaVelocity": -4.176,
+        "inertiaVelocity": -4.141,
         "inertiaMaxMs": 600,
         "inertiaDecay": 0.94,
         "inertiaWindowMs": 100,
@@ -1105,24 +1105,24 @@
         "cursor": "grab",
         "touchAction": "none",
         "disc": {
-          "left": 1093,
+          "left": 1113,
           "top": 81,
-          "width": 280,
-          "height": 280
+          "width": 240,
+          "height": 240
         },
         "canvas": {
-          "width": 280,
-          "height": 280
+          "width": 240,
+          "height": 240
         }
       },
       "inertiaStopped": {
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 8.1,
+        "countryMs": 8.5,
         "countryAlpha": 0.9,
         "neutralAlpha": 0.48,
-        "rotation": 159,
+        "rotation": 161,
         "rotationSpeed": 0.08,
         "rotationPeriod": 78.5,
         "pitch": -35,
@@ -1144,14 +1144,14 @@
         "cursor": "grab",
         "touchAction": "none",
         "disc": {
-          "left": 1093,
+          "left": 1113,
           "top": 81,
-          "width": 280,
-          "height": 280
+          "width": 240,
+          "height": 240
         },
         "canvas": {
-          "width": 280,
-          "height": 280
+          "width": 240,
+          "height": 240
         },
         "elapsedMs": 614
       },
@@ -1159,10 +1159,10 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 8.1,
+        "countryMs": 8.5,
         "countryAlpha": 0.9,
         "neutralAlpha": 0.48,
-        "rotation": 160,
+        "rotation": 162,
         "rotationSpeed": 0.08,
         "rotationPeriod": 78.5,
         "pitch": -35,
@@ -1184,14 +1184,14 @@
         "cursor": "grab",
         "touchAction": "none",
         "disc": {
-          "left": 1093,
+          "left": 1113,
           "top": -419,
-          "width": 280,
-          "height": 280
+          "width": 240,
+          "height": 240
         },
         "canvas": {
-          "width": 280,
-          "height": 280
+          "width": 240,
+          "height": 240
         }
       }
     },
@@ -1200,7 +1200,7 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 9.2,
+        "countryMs": 9,
         "countryAlpha": 0.9,
         "neutralAlpha": 0.48,
         "rotation": 137,
@@ -1225,21 +1225,21 @@
         "cursor": "grab",
         "touchAction": "none",
         "disc": {
-          "left": 1093,
+          "left": 1113,
           "top": 81,
-          "width": 280,
-          "height": 280
+          "width": 240,
+          "height": 240
         },
         "canvas": {
-          "width": 280,
-          "height": 280
+          "width": 240,
+          "height": 240
         }
       },
       "dragged": {
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 9.2,
+        "countryMs": 9,
         "countryAlpha": 0.9,
         "neutralAlpha": 0.48,
         "rotation": 82,
@@ -1264,21 +1264,21 @@
         "cursor": "grabbing",
         "touchAction": "none",
         "disc": {
-          "left": 1093,
+          "left": 1113,
           "top": 81,
-          "width": 280,
-          "height": 280
+          "width": 240,
+          "height": 240
         },
         "canvas": {
-          "width": 280,
-          "height": 280
+          "width": 240,
+          "height": 240
         }
       },
       "released": {
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 9.2,
+        "countryMs": 9,
         "countryAlpha": 0.9,
         "neutralAlpha": 0.48,
         "rotation": 82,
@@ -1303,21 +1303,21 @@
         "cursor": "grab",
         "touchAction": "none",
         "disc": {
-          "left": 1093,
+          "left": 1113,
           "top": 81,
-          "width": 280,
-          "height": 280
+          "width": 240,
+          "height": 240
         },
         "canvas": {
-          "width": 280,
-          "height": 280
+          "width": 240,
+          "height": 240
         }
       },
       "still": {
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 9.2,
+        "countryMs": 9,
         "countryAlpha": 0.9,
         "neutralAlpha": 0.48,
         "rotation": 82,
@@ -1342,21 +1342,21 @@
         "cursor": "grab",
         "touchAction": "none",
         "disc": {
-          "left": 1093,
+          "left": 1113,
           "top": 81,
-          "width": 280,
-          "height": 280
+          "width": 240,
+          "height": 240
         },
         "canvas": {
-          "width": 280,
-          "height": 280
+          "width": 240,
+          "height": 240
         }
       }
     }
   },
   "errors": [],
   "summary": {
-    "countryMs": 9.2,
+    "countryMs": 8.8,
     "landSamples": 6847,
     "assigned": 6847,
     "sampled": [
@@ -1364,21 +1364,21 @@
         "country": "CN",
         "group": "online",
         "z": 0.8327970382074167,
-        "x": 1180.1050616629623,
-        "y": 165.11593762861168,
+        "x": 1187.7158441575002,
+        "y": 153.1568099122647,
         "pixel": [
           16,
-          185,
-          129,
-          229
+          155,
+          109,
+          234
         ]
       },
       {
         "country": "JP",
         "group": "partial",
         "z": 0.8493736602844638,
-        "x": 1242.6638432903494,
-        "y": 148.27618945903583,
+        "x": 1241.2733622413782,
+        "y": 138.74004709082925,
         "pixel": [
           245,
           158,
@@ -1390,8 +1390,8 @@
         "country": "AU",
         "group": "offline",
         "z": 0.7612440629161111,
-        "x": 1199.4724458330113,
-        "y": 304.66915840628957,
+        "x": 1204.2965543462471,
+        "y": 272.63043057804646,
         "pixel": [
           239,
           68,
@@ -1403,8 +1403,8 @@
         "country": "RU",
         "group": "neutral",
         "z": 0.513604335791717,
-        "x": 1182.1709177374676,
-        "y": 113.10778928300746,
+        "x": 1189.4844547536593,
+        "y": 108.63184837897762,
         "pixel": [
           242,
           242,

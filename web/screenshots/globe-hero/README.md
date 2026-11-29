@@ -3,13 +3,13 @@
 **中文**：探针页（`/status`）页头与服务器列表共用同一套栅格
 （`grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4`）。KPI 卡片占
 3 列（xl）/ 2 列（lg、sm），再向右多占 **56px**（`lg:-mr-14`），
-越过 16px 栏距后**压住球区左缘 40px**（地球本身约 17px）；地球占最后 1 列、定尺 280×280 居中、
-宽 **280px**。卡片背景 0–58% 实色，58% → 78%
+越过 16px 栏距后**压住球区左缘 40px**（地球本身约 17px）；地球占最后 1 列、定尺 240×240 居中、
+宽 **240px**。卡片背景 0–58% 实色，58% → 78%
 平滑降到 70% 卡片色，78% → 92% 降到 30%，100% 全透明；1px 边框改由
 `::before` 描边并加 60% → 100% 的水平遮罩，右端没有硬线。卡片里的四列
-KPI 等分铺满内容宽度，列距 40px，面积图随列宽变长。
+KPI 等分铺满内容宽度，列距 40px，趋势图随列宽变长。
 地球不套卡片、无边框、无底色，只保留一层 primary 的极淡径向光晕（opacity 0.07）；
-`<lg` 时地球落到卡片下方：390 下 232px，`sm` 起 280px。
+`<lg` 时地球落到卡片下方：390 下 200px，`sm` 起 240px。
 
 卡片右缘的像素扫描（1440 亮 / 暗、390 亮 / 暗，隐藏地球后逐列比对）：
 1440 最大相邻色差 **0 / 0**，
@@ -19,7 +19,7 @@ KPI 等分铺满内容宽度，列距 40px，面积图随列宽变长。
 **2**、亮 **1**（要求 ≤2）。
 渐隐区里的大洲标签文字最低对比度：暗 **亚洲9/13 7.03:1**、亮
 **亚洲9/13 5.5:1**；流量数值 / 单位 / 副行 / delta 最低：暗
-**unit 7.13:1**、亮 **delta 4.83:1**。
+**unit 7.08:1**、亮 **delta 4.83:1**。
 可见交界处的 3x 特写：`fade-seam-1440-dark.png` / `fade-seam-1440-light.png`。
 
 节点按状态着色（绿 = 全部在线、黄 = 部分离线、红 = 全部离线），
@@ -31,7 +31,7 @@ foreground 48%、亮色中性点合成约 #a7adba；中性陆地 0.48、有节�
 图例收成球右下角的一行小字（图标 +「拖拽旋转 · 悬停查看」），
 tooltip 里逐行给出绿 / 黄 / 红三档；390 只留图标 +「旋转」。
 
-卡片脚注下方是「地区分布」，**文字与条彻底分离**：第一行是标题 + 图例
+KPI 下方是「地区分布」，**文字与条彻底分离**：第一行是标题 + 图例
 tags（`● 亚洲 10/13  ● 北美 0/1  ● 其他 0/1` 这种形态），tag 宽度由内容
 决定，不再按段宽对齐，390 下自然换行、不压条也不溢出；第二行才是 **4px 高**、
 整宽、圆角的堆叠条。条按节点数降序排列，每段宽度 = 该大洲节点占比
@@ -61,13 +61,13 @@ tags（`● 亚洲 10/13  ● 北美 0/1  ● 其他 0/1` 这种形态），tag 
 1440（同一套 4 列栅格）
 ┌─────────────────────────────────────────────────┐┌───────────────┐
 │ KPI 卡片：3 列（1010px）+ 向右 56px 渐隐          ││               │
-│ 结论 · 四列等分铺满 / 40px 列距 · 脚注             ││ 点阵地球 280px │
+│ 结论 + 最高负载 · 四列等分 / 40px 列距           ││ 点阵地球 240px │
 │ 地区分布  亚洲 12/13  欧洲 4/4  …  ← 58% 后淡出 →││   ◉ 拖拽旋转   │
 │ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰ 4px 条（整宽）      ││               │
 └─────────────────────────────────────────────────┘└───────────────┘
               └─ 卡片尾部压住球区左缘 40px（地球本身 17px，无硬线）─┘
 
-390：KPI 卡片满宽（右缘同样渐隐）→ 四块 KPI 堆叠 → 地区分布（标题一行 / 标签换行 / 4px 条）→ 地球 232px 居中
+390：KPI 卡片满宽（右缘同样渐隐）→ 四块 KPI 堆叠 → 地区分布（标题一行 / 标签换行 / 4px 条）→ 地球 200px 居中
 ```
 
 **English**: The probe header now shares the server-list grid
@@ -75,15 +75,15 @@ tags（`● 亚洲 10/13  ● 北美 0/1  ● 其他 0/1` 这种形态），tag 
 three columns at xl (two at lg/sm) and reaches **56px** further
 right (`lg:-mr-14`), crossing the 16px gutter to overlap the globe's left edge
 by **40px** into the globe stage (about 17px over the globe
-itself); the globe owns the last column at a fixed 280×280, centred, and stays
-**280px** wide. The card surface is solid to 58%,
+itself); the globe owns the last column at a fixed 240×240, centred, and stays
+**240px** wide. The card surface is solid to 58%,
 eases to 70% card colour at 78% and 30% at 92%, and is fully transparent at 100%;
 its 1px border is now a `::before` stroke masked from 60% to 100%, so the right
 end has no hard line. The four KPI tracks split the card's content width evenly
-with a 40px gutter, and the area charts stretch with them. The globe keeps no card
+with a 40px gutter, and the trend charts stretch with them. The globe keeps no card
 surface, border or fill — only the faint primary radial glow at opacity 0.07;
 below `lg` it
-drops under the card: 232px at 390 and 280px from `sm`.
+drops under the card: 200px at 390 and 240px from `sm`.
 
 Right-edge pixel scan (1440 light / dark and 390 light / dark, with the globe
 hidden): max adjacent channel delta **0 /
@@ -97,7 +97,7 @@ light (target ≤2). The 3x seam close-ups are
 `fade-seam-1440-{dark,light}.png`.
 Lowest region-label contrast in the fade: dark **亚洲9/13 7.03:1**, light
 **亚洲9/13 5.5:1**; lowest traffic value / unit / total / delta
-contrast: dark **unit 7.13:1**, light **delta 4.83:1**.
+contrast: dark **unit 7.08:1**, light **delta 4.83:1**.
 
 Nodes are status-coloured (green all online, yellow partially offline, red fully
 offline), **5–10px in diameter** by node count with a **2px** card-coloured ring;
@@ -150,27 +150,27 @@ only, and `aria-label` / tooltips are unchanged.
 
 | 项目 / Item | 值 / Value |
 |---|---|
-| 地球直径 / globe diameter | 280 × 280 px |
-| 页头高度 / hero height | 280 px（≤290） |
-| KPI 卡片 / KPI card | 1066 × 280 px |
+| 地球直径 / globe diameter | 240 × 240 px |
+| 页头高度 / hero height | 240 px（≤240） |
+| KPI 卡片 / KPI card | 1066 × 221.19 px |
 | 页头栅格 / hero grid | 326px 326px 326px 326px + 16px |
 | 第 3 张服务器卡右缘 / 3rd server-card right | 1054 px |
 | 卡片右缘 / card right | 1110 px（= 第 3 张卡 + 56px） |
 | 卡片—地球重叠 / card–globe overlap | 40 px（32–48） |
 | 卡片右缘硬线扫描 / right-edge scan | 最大相邻差 0 / 0，最长连续 1px 线 0 / 0 px |
 | 渐隐区大洲标签最低对比度 / region-label contrast | 暗 亚洲9/13 7.03:1 / 亮 亚洲9/13 5.5:1 |
-| 渐隐区流量最低对比度 / traffic contrast | 暗 unit 7.13:1 / 亮 delta 4.83:1 |
+| 渐隐区流量最低对比度 / traffic contrast | 暗 unit 7.08:1 / 亮 delta 4.83:1 |
 | 交界 ±40px 相邻列色差 / seam adjacent-column delta | 暗 2 / 亮 1（≤2） |
 | 顶部口径 / headline counts | 部分节点异常15在线2降级7离线（= 筛选 Tab：全部24 / 在线15 / 离线7 / 异常2） |
-| 四图基线 / chart baseline | top 239.7 / bottom 263.7（四图差 0px） |
+| 四图基线 / chart baseline | top 220.19 / bottom 244.19（四图差 0px） |
 | 最忙节点 badge / busiest badge | 最高负载未分组-01(1.96) |
 | 国家节点 / country nodes | 13 |
 | 陆地点阵 / land samples | 6847 |
 | 状态计数 / status counts | 8 green / 2 yellow / 3 red |
 | JP（4 台）/ JP (4 nodes) | 半径 4.5px / 标称直径 9px / 取样 8px |
 | KR（2 台）/ KR (2 nodes) | 半径 3.5px / 标称直径 7px / 取样 6px |
-| HK（1 台）/ HK (1 node) | 半径 2.5px / 标称直径 5px / 取样 4px |
-| 大洲堆叠条 / continent stack | 6 段，条高 4px、宽 998px；图例 tags 6 个（点 + 名称 + 在线/总数，不按段宽对齐） |
+| HK（1 台）/ HK (1 node) | 半径 2.5px / 标称直径 5px / 取样 3px |
+| 大洲堆叠条 / continent stack | 6 段，条高 4px、宽 1002px；图例 tags 6 个（点 + 名称 + 在线/总数，不按段宽对齐） |
 | 图例 / legend | 球右下角图标 +「拖拽旋转 · 悬停查看」，悬停 tooltip 12px |
 | 中性点透明度 / neutral dot alpha | 0.48（合成 63, 63, 66，对比度 1.88:1） |
 | 亮区透明度 / lit country alpha | 0.9（亮区对比度 7.34–4.16:1） |
@@ -196,5 +196,5 @@ globe angle before and after hovering the segment farthest from the current angl
 share at both 1440 and 390). `report.json` holds every assertion and geometry /
 pixel reading.
 
-Generated: 2026-11-29T15:20:50.883Z
-Checks: 912/912 passed
+Generated: 2026-11-29T15:42:16.342Z
+Checks: 914/914 passed

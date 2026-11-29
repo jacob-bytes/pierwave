@@ -57,11 +57,11 @@ test("hero shares the server grid: KPI card spans three columns, globe one", () 
   assert.doesNotMatch(hero, /lg:-right-\[34px\]/);
   assert.doesNotMatch(hero, /lg:h-\[280px\]/);
   assert.doesNotMatch(hero, /h-\[220px\]/);
-  // 地球区域：外层仍占最后 1 列，内层地球定尺 280×280（390 下 232）并居中。
+  // 地球区域：外层仍占最后 1 列，内层地球定尺 240×240（390 下 200）并居中。
   assert.match(hero, /data-slot="hero-globe-stage"/);
   assert.match(hero, /sm:col-span-1/);
   assert.match(hero, /data-slot="hero-globe-frame"/);
-  assert.match(hero, /w-\[232px\] max-w-full sm:w-\[280px\]/);
+  assert.match(hero, /w-\[200px\] max-w-full sm:w-\[240px\]/);
   assert.doesNotMatch(hero, /max-w-\[340px\]/);
   assert.doesNotMatch(hero, /lg:max-w-none/);
   const stage = hero.slice(
@@ -97,7 +97,6 @@ test("hero shares the server grid: KPI card spans three columns, globe one", () 
   // 1440 下每组约 210px，趋势线随列宽一起变长。
   assert.match(hero, /md:grid-cols-4/);
   assert.doesNotMatch(hero, /minmax\(0,240px\)/);
-  assert.doesNotMatch(hero, /w-\[240px\]/);
   assert.match(hero, /md:gap-x-10/);
   assert.doesNotMatch(hero, /md:gap-x-11/);
   assert.doesNotMatch(hero, /md:gap-x-12/);
@@ -109,7 +108,6 @@ test("hero shares the server grid: KPI card spans three columns, globe one", () 
   assert.match(hero, /data-slot="hero-kpi-column"/);
   // 卡片内不再画横向分隔线，改用间距分组；脚注下方补地区分布堆叠条。
   assert.match(hero, /data-slot="hero-kpi-section"/);
-  assert.match(hero, /data-slot="hero-footer-line"/);
   assert.match(hero, /<RegionDistribution\s+groups=\{regionGroups\}/);
   assert.match(hero, /segments=\{segments\}/);
   assert.match(hero, /activeContinent=\{activeContinent\}/);
@@ -117,10 +115,6 @@ test("hero shares the server grid: KPI card spans three columns, globe one", () 
   assert.match(hero, /data-region-segment/);
   assert.doesNotMatch(hero, /border-t border-border pt-4/);
   assert.doesNotMatch(hero, /border-t border-border pt-3/);
-  assert.match(
-    hero,
-    /<div className="mt-5 min-w-0 lg:mt-0">[\s\S]{0,400}data-slot="hero-footer-line"/,
-  );
   // <md：单列堆叠 + 行间分隔线，不再横向四列。
   assert.match(hero, /grid-cols-1/);
   assert.match(hero, /divide-y divide-border/);
@@ -145,20 +139,37 @@ test("KPI tracks split the card content evenly with a 40px gutter", () => {
   assert.doesNotMatch(section, /max-w-|w-\[/);
 });
 
-test("card sections are evenly spread with no gap over 28px at lg", () => {
+test("card sections are grouped by a 16px gap, not stretched to the globe", () => {
   const hero = read("../components/status/Hero.tsx");
-  // ≥lg 卡片被地球撑高：四段（标题 / 统计 / 脚注 / 地区分布）用 space-evenly
-  // 分组，12px 是段间距的下限；1440 下多出来的高度平均分给段间距与卡片上下
-  // 内边距，实测约 27px，不会堆在脚注与地区 chips 之间。
-  // 若换成 justify-between，280px 卡片会把剩余高度全塞进三段间距，超过 28px 上限。
-  assert.match(hero, /lg:h-full lg:justify-evenly lg:gap-3/);
-  assert.doesNotMatch(hero, /justify-between/);
-  // <lg 的 20 / 20 / 12px 外边距在 ≥lg 清零，交给 flex 的段间距。
+  // 页头压缩后卡片不再被地球撑高：去掉 h-full / justify-evenly，四段按
+  // 16px 段间距自然排布，剩余高度不再均分到卡片内部。
+  assert.doesNotMatch(hero, /lg:h-full/);
+  assert.doesNotMatch(hero, /lg:justify-evenly/);
   assert.match(
     hero,
-    /data-slot="hero-kpi-section"\s+className="mt-5 min-w-0 lg:mt-0"/,
+    /data-hero-card[\s\S]{0,600}gap-4[^"]*p-4/,
+    "卡片内边距 p-4、段间距 gap-4",
   );
-  assert.match(hero, /<div className="mt-5 min-w-0 lg:mt-0">/);
+  // 「最高负载」badge 与标题胶囊同一行：标题行 justify-between，badge 在行内。
+  assert.match(hero, /data-slot="hero-headline-row"/);
+  const headlineRow = hero.slice(
+    hero.indexOf('data-slot="hero-headline-row"'),
+    hero.indexOf('data-slot="hero-kpi-section"'),
+  );
+  assert.match(headlineRow, /justify-between/);
+  assert.match(headlineRow, /data-slot="hero-headline"/);
+  assert.match(headlineRow, /data-slot="hero-busiest-badge"/);
+  assert.doesNotMatch(headlineRow, /hero-footer-line/);
+  // 最忙节点不再单独占一行，旧 footer 区块已删除。
+  assert.doesNotMatch(hero, /data-slot="hero-footer-line"/);
+  // 地区分布紧跟在 KPI 之后，不再被最高负载行顶开（只看 Hero 组件体，
+  // 跳过上方 RegionDistribution 的定义）。
+  const body = hero.slice(hero.indexOf("export function Hero"));
+  assert.ok(
+    body.indexOf('data-slot="hero-kpi-section"') <
+      body.indexOf("<RegionDistribution"),
+  );
+  // <lg 的 12px 外边距仍保留，分区标题与条之间不贴在一起。
   assert.match(hero, /flex min-w-0 flex-col gap-1\.5 pt-3 lg:pt-0/);
   // 第一行是标题 + 图例 tags（可换行），第二行才是整宽条。
   assert.match(hero, /data-region-title/);
@@ -177,7 +188,7 @@ test("mini charts are footnotes: 1.5px line, 20/24px tall, no axes or legend", (
   assert.match(spark, /h-5/);
   assert.match(spark, /md:h-6/);
   assert.doesNotMatch(spark, /md:h-12/);
-  // 三张图都有面积填充，且只有一层线色渐变：顶部 15%、底部 0。
+  // 延迟 / 可用率 / 累计流量保持一层线色渐变：顶部 15%、底部 0。
   const opacity = Number(
     spark.match(/stopOpacity="([\d.]+)"/)?.[1] ?? "0",
   );
@@ -187,12 +198,13 @@ test("mini charts are footnotes: 1.5px line, 20/24px tall, no axes or legend", (
   assert.match(spark, /linearGradient/);
   assert.match(spark, /className=\{lineClass\(index\)\}/);
   assert.doesNotMatch(spark, /fillOpacity=/);
-  // 面积逐条 series 渲染：速率上下行各一片，不是只给其中一条。
+  // 面积逐条 series 渲染；单线图仍有 area，速率图的两条线不再铺面积
+  //（两条半透明填充并排会糊成色块），只保留 primary + muted 两条曲线。
   assert.match(spark, /line\.area === null/);
-  assert.doesNotMatch(spark, /kind !== "rate" && line\.area/);
-  assert.match(spark, /\{ values: rx, area: true \}/);
-  assert.match(spark, /\{ values: tx, area: true \}/);
   assert.match(spark, /: \[\{ values, area: true \}\]/);
+  assert.match(spark, /kind === "rate"\s*\?\s*\[\{ values: rx \}, \{ values: tx \}\]/);
+  assert.doesNotMatch(spark, /\{ values: rx, area: true \}/);
+  assert.doesNotMatch(spark, /\{ values: tx, area: true \}/);
   // 面积画在折线下面，线条与半透明填充不互相盖住。
   assert.ok(
     spark.indexOf('data-slot="hero-sparkline-area"') <
@@ -536,31 +548,39 @@ test("hero tolerates an old backend without series", () => {
   assert.match(page, /series=\{data\.series \?\? null\}/);
 });
 
-test("all four KPI numbers share the 19/26/24px scale and 12px units", () => {
+test("KPI numbers keep the 19/26/24px scale; rate is a compact 20px pair", () => {
   const hero = read("../components/status/Hero.tsx");
-  // 速率不再是最小的 16px 数值；四个数字都走 19px（<640）/ 26px（md）/ 24px（≥lg）。
-  // ≥lg 收一档是为了让「11.7 MB/s ↑ 3.35 MB/s」在左栏不换行。
+  // 延迟 / 可用率 / 流量仍走 19px（<640）/ 26px（md）/ 24px（≥lg）。
   assert.doesNotMatch(hero, /text-base leading-none font-semibold/);
   assert.ok(
     (hero.match(
       /text-\[19px\] leading-none font-semibold[^"]*sm:text-\[26px\] lg:text-\[24px\]/g,
-    ) ?? []).length >= 4,
-    "延迟 / 可用率 / 速率 / 流量都要用同一档数值字号",
+    ) ?? []).length >= 3,
+    "延迟 / 可用率 / 流量仍用同一档数值字号",
   );
-  // 速率值整体不换行；放不下时让两个方向换行，而不是缩字号。
+  // 当前总速率收成一档 20px：↓ 与 ↑ 在同一行，数字比其它 KPI 略小但
+  // 不再按断点放大，保证 1440 下 `↓ 20.3 MB/s ↑ 6 MB/s` 单行放得下。
   assert.match(
     hero,
-    /text-\[19px\] leading-none font-semibold whitespace-nowrap sm:text-\[26px\] lg:text-\[24px\]/,
+    /tnum inline-flex items-baseline gap-1 text-\[20px\] leading-none font-semibold whitespace-nowrap/,
   );
-  // `%` 从大数字里拆出来，和 ms / MB\/s 一样是 12px muted、不跟随主数值字号；
-  // 390 下收到 11px，且单位本身不换行。
+  assert.match(
+    hero,
+    /flex min-w-0 max-sm:flex-col max-sm:gap-1 sm:flex-row sm:items-baseline sm:gap-x-1\.5/,
+  );
+  // 单位统一 11px（速率）或 12px（其它三列）且不换行；390 下 12px 收到 11px。
   const units = [
     ...hero.matchAll(
       /text-\[12px\] text-muted-foreground font-normal whitespace-nowrap max-sm:text-\[11px\]/g,
     ),
   ];
-  // 速率只有一个模板（渲染出上下两行），所以源码里是 4 处单位。
-  assert.equal(units.length, 4, "四列单位模板都要用 12px / 390 11px 这一档");
+  assert.equal(units.length, 3, "延迟 / 可用率 / 流量单位用 12px / 390 11px 这一档");
+  const rateUnits = [
+    ...hero.matchAll(
+      /text-\[11px\] text-muted-foreground font-normal whitespace-nowrap/g,
+    ),
+  ];
+  assert.equal(rateUnits.length, 1, "速率模板的单位是 11px");
   assert.equal(
     (hero.match(/data-slot="hero-kpi-unit"/g) ?? []).length,
     4,
@@ -576,11 +596,12 @@ test("all four KPI numbers share the 19/26/24px scale and 12px units", () => {
   );
 });
 
-test("KPI values live in one fixed 64px box, so the four charts share a baseline", () => {
+test("KPI values live in one fixed 48px box, so the four charts share a baseline", () => {
   const hero = read("../components/status/Hero.tsx");
-  // 主数值 + 辅助行放在固定高度容器里：四列无论几行数值都占 64px。
+  // 主数值 + 辅助行放在固定高度容器里：四列无论几行数值都占 48px。
   assert.match(hero, /data-slot="hero-kpi-fixed"/);
-  assert.match(hero, /h-16/);
+  assert.match(hero, /h-12/);
+  assert.doesNotMatch(hero, /h-16/);
   // 流量辅助行强制单行：nowrap + 溢出截断，不回两行。
   const subrow = hero.slice(
     hero.indexOf('data-slot="hero-kpi-subrow"'),
@@ -589,12 +610,12 @@ test("KPI values live in one fixed 64px box, so the four charts share a baseline
   assert.match(subrow, /whitespace-nowrap/);
   assert.match(subrow, /overflow-hidden/);
   assert.match(hero, /data-slot="hero-kpi-subvalue"[\s\S]{0,160}truncate/);
-  // 速率上下行各占一行；上行略 muted、两行都 tabular-nums。
+  // 速率 ≥sm 一行水平排开；390 回退两行（max-sm），仍落在 48px 内。
   assert.match(hero, /data-slot="hero-rate-row"/);
   assert.match(hero, /data-rate-direction=\{direction\}/);
   assert.match(hero, /data-rate-muted=/);
-  assert.match(hero, /flex min-w-0 flex-col items-start gap-1/);
-  assert.match(hero, /tnum inline-flex items-baseline gap-1 text-\[19px\]/);
+  assert.match(hero, /max-sm:flex-col max-sm:gap-1 sm:flex-row/);
+  assert.match(hero, /tnum inline-flex items-baseline gap-1 text-\[20px\]/);
 });
 
 test("headline counts use the same buckets as the filter tabs", () => {
@@ -626,7 +647,7 @@ test("headline counts use the same buckets as the filter tabs", () => {
   }
 });
 
-test("the busiest node is a lightweight badge between KPI and regions", () => {
+test("the busiest node badge sits on the headline row, not on its own line", () => {
   const hero = read("../components/status/Hero.tsx");
   assert.match(hero, /data-slot="hero-busiest-badge"/);
   assert.match(hero, /bg-muted\/40/);
@@ -637,6 +658,16 @@ test("the busiest node is a lightweight badge between KPI and regions", () => {
   assert.match(hero, /data-slot="hero-busiest-load"/);
   assert.match(hero, /tabular-nums text-warning/);
   assert.match(hero, /\(\{busiestLoad\}\)/);
+  // 与胶囊同一行：标题行 justify-between，390 下 badge 居中换行。
+  assert.match(hero, /max-sm:mx-auto/);
+  const row = hero.slice(
+    hero.indexOf('data-slot="hero-headline-row"'),
+    hero.indexOf('data-slot="hero-kpi-section"'),
+  );
+  assert.ok(
+    row.indexOf('data-slot="hero-busiest-badge"') > row.indexOf('data-slot="hero-headline"'),
+    "最高负载必须在标题胶囊之后、同一行容器内",
+  );
 });
 
 test("the fourth KPI shows today's traffic and a cumulative subline", () => {

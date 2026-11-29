@@ -910,7 +910,10 @@ async function runRegions(page, label) {
         255;
       check(
         `${label}: ${sample.country}（${sample.group}）陆地点颜色正确`,
-        sameRgb(sample.pixel, expected),
+        // 地球缩到 240px 后陆地圆点更小，取样点可能落在抗锯齿边缘，与相邻
+        // 点阵 / 背景按 alpha 混合；三档状态色在 R 通道上仍相距 >200，40 的
+        // 容差只吸收边缘混合，不会把三档颜色混为一谈。
+        sameRgb(sample.pixel, expected, 40),
         JSON.stringify({
           pixel: sample.pixel,
           expected,

@@ -25,13 +25,15 @@ import { cn } from "@/lib/utils";
 /**
  * hero 三个 KPI 下方的迷你图。
  *
- * 视觉克制是硬要求：图高 20 / 24px、线宽 1.5px、无坐标轴 / 网格 / 图例，
- * 每张图只有一层很淡的面积渐变（15% 的线色，顶部到底部淡出，跟随曲线颜色）。
+ * 视觉克制是硬要求：图高 20 / 24px、线宽 1.5px、无坐标轴 / 网格 / 图例。
+ * 延迟 / 可用率 / 累计流量各有一层很淡的面积渐变（15% 的线色，顶部到底部
+ * 淡出，跟随曲线颜色）；速率图**不画面积** —— 上下行两条半透明填充并排会糊
+ * 成一块色块，只保留 primary + muted 两条 1.5px 平滑曲线。
  * 数值仍然由上方的大数字给，图只表达「趋势」，更像数字的注脚而不是一张独立的图表。
  *
  * 曲线与下跌点：
  * - 相邻采样点之间用单调三次 Hermite（Fritsch–Carlson）平滑，端点仍在原值上，
- *   区间内不过冲；面积填充跟随同一条曲线；
+ *   区间内不过冲；面积填充（速率除外）跟随同一条曲线；
  * - 24h 可用率 / 延迟若出现比前后局部均值低 ≥15% 的低谷，在最低点画一个
  *   2.5px 半径的语义色圆点（可用率 destructive、延迟 primary）。圆点只做一次
  *   200ms 淡入，不循环；`prefers-reduced-motion` 下直接显示。
@@ -197,8 +199,8 @@ export function HeroSparkline(props: HeroSparklineProps) {
   const reducedMotion = usePrefersReducedMotion();
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const tooltipId = `pw-hero-spark-tip-${uid}`;
-  // 每一条线各有一片从线色渐变到透明的面积，两条速率线叠加时也能看清；
-  // `currentColor` 让填充自动跟着 lineClass 的颜色走。
+  // 单线图的面积渐变从线色淡到透明；`currentColor` 让填充自动跟着
+  // lineClass 的颜色走。速率图不传 area，因此不会生成 / 渲染面积。
   const areaGradientId = (index: number) => `pw-hero-spark-area-${uid}-${index}`;
 
   const { kind } = props;
@@ -210,17 +212,14 @@ export function HeroSparkline(props: HeroSparklineProps) {
   const tx: NullableSeries = rate?.tx ?? [];
   const length = Math.max(ts.length, values.length, rx.length, tx.length);
 
-  // 速率图共用零基线（面积填充需要 0），延迟 / 可用率自适应纵轴，
+  // 速率图共用零基线（方向读数需要 0 作参考），延迟 / 可用率自适应纵轴，
   // 否则 97%–100% 这种窄区间会被压成一条直线。
-  // 三张图都用面积：延迟 / 可用率一条线一片面积，速率上下行各一片。
-  // 面积从零基线闭合，颜色直接取折线的 `currentColor`，顶部 15% 到底部 0
-  // 保证两条速率线叠加时仍然看得到层次、不会糊成实心块。
+  // 速率图**不画面积**：上下行两条线并排时两片半透明填充会叠成一块色块，
+  // 只保留两条 1.5px 平滑曲线（primary + muted）就能读出方向与量级；
+  // 延迟 / 可用率 / 累计流量仍各保留一片 15% 的线色渐变。
   const geometry = multiSparkGeometry(
     kind === "rate"
-      ? [
-          { values: rx, area: true },
-          { values: tx, area: true },
-        ]
+      ? [{ values: rx }, { values: tx }]
       : [{ values, area: true }],
     WIDTH,
     HEIGHT,
