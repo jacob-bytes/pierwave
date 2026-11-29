@@ -11,7 +11,7 @@
  *   四个已知坐标验证真实 `worldMapPaths.json` 的归属，并记录耗时与命中数；
  * - 中国 3/3 全绿、日本 3/4 部分黄、澳大利亚 0/1 全红、俄罗斯（无节点）
  *   保持中性灰：画布像素取样 + 四张截图；
- * - 有节点国家整片点阵透明度 0.8、无节点国家 0.35，节点圆心仍是最亮的灯；
+ * - 有节点国家整片点阵透明度 0.9、无节点国家 0.48，节点圆心仍是最亮的灯；
  * - 拖拽：水平 0.55°/px、垂直 ±35° 俯仰，光标 grab/grabbing，球内
  *   touch-action: none；拖动期间自转暂停，松手按最后 100ms 角速度进入惯性，
  *   0.94/帧衰减、最长 0.6s，结束后无聚焦才恢复自转；
@@ -22,7 +22,7 @@
  * Coverage (English): build-time ISO2 attribution for land dots (Shanghai /
  * Paris / Sydney / Moscow against the real map paths, with timing and hit
  * count); China 3/3 green, Japan 3/4 amber, Australia 0/1 red and node-less
- * Russia neutral, verified from canvas pixels plus four screenshots; 0.8 dot
+ * Russia neutral, verified from canvas pixels plus four screenshots; 0.9 dot
  * alpha with a brighter node centre; pointer drag 0.55°/px horizontal and
  * ±35° pitch with grab/grabbing cursors and touch-action: none; auto-spin
  * pauses on pointerdown, then flings with the last 100ms velocity (0.94/frame,
@@ -822,7 +822,7 @@ async function runRegions(page, label) {
     String(globe.countryMs),
   );
   check(
-    `${label}: 有节点国家整片点阵透明度 0.8 / 无节点 0.35`,
+    `${label}: 有节点国家整片点阵透明度 0.9 / 无节点 0.48`,
     globe.countryAlpha === GLOBE_COUNTRY_DOT_ALPHA &&
       globe.neutralAlpha === GLOBE_NEUTRAL_DOT_ALPHA,
     JSON.stringify({
@@ -1445,7 +1445,7 @@ writeFileSync(
 **中文**：陆地点阵不再是一整片中性灰。初始化时把 \`worldMapPaths.json\` 里的
 每个国家用唯一颜色（ISO2 → R 通道 i+1）填进 **1440×720** 的离屏 canvas，
 读出像素后给每个 1.5° 陆地点标注国家；只在首帧算一次并模块级缓存。
-有节点的国家整片陆地点用状态色、透明度 **0.8**，没有节点的国家保持中性灰；
+有节点的国家整片陆地点用状态色、透明度 **0.9**，没有节点的国家保持中性灰（0.48）；
 节点圆心仍是更亮、更大的那盏灯，tooltip 不变。
 
 | 国家 / Country | 状态 / Status | 读数 / Pixel |
@@ -1470,8 +1470,8 @@ writeFileSync(
 each country from \`worldMapPaths.json\` is filled with a unique colour (ISO2 → R
 channel i+1) into a **1440×720** offscreen canvas; reading those pixels tags
 every 1.5° land sample with its country. This runs once, cached at module level.
-Countries with nodes tint their whole land area in the status colour at **0.8**
-alpha while node-less countries drop to **0.35**, and the node centres remain
+Countries with nodes tint their whole land area in the status colour at **0.9**
+alpha while node-less countries drop to **0.48**, and the node centres remain
 the brighter, larger lights; tooltips are unchanged. Auto-spin is **0.08 rad/s**
 (about 78.5s per turn).
 

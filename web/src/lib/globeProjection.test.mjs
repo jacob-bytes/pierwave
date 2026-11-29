@@ -158,16 +158,16 @@ test("等距圆柱投影反解：首尾与中心坐标", () => {
   assert.equal(mapPointToLonLat([0, Infinity]), null);
 });
 
-test("节点半径：按节点数落在 2–4.5px（直径 4–9px）", () => {
-  assert.equal(globeNodeRadius(1), 2);
-  assert.equal(globeNodeRadius(2), 3);
-  assert.equal(globeNodeRadius(4), 4);
-  assert.equal(globeNodeRadius(8), 4.5);
+test("节点半径：按节点数落在 2.5–5px（直径 5–10px）", () => {
+  assert.equal(globeNodeRadius(1), 2.5);
+  assert.equal(globeNodeRadius(2), 3.5);
+  assert.equal(globeNodeRadius(4), 4.5);
+  assert.equal(globeNodeRadius(8), 5);
   assert.equal(globeNodeRadius(16), GLOBE_NODE_MAX_RADIUS);
   assert.equal(globeNodeRadius(32), GLOBE_NODE_MAX_RADIUS);
   assert.equal(globeNodeRadius(64), GLOBE_NODE_MAX_RADIUS);
-  assert.equal(GLOBE_NODE_MAX_RADIUS, 4.5);
-  assert.equal(GLOBE_NODE_MIN_RADIUS, 2);
+  assert.equal(GLOBE_NODE_MAX_RADIUS, 5);
+  assert.equal(GLOBE_NODE_MIN_RADIUS, 2.5);
   assert.equal(globeNodeRadius(0), GLOBE_NODE_MIN_RADIUS);
   assert.equal(globeNodeRadius(Number.NaN), GLOBE_NODE_MIN_RADIUS);
   let previous = 0;
@@ -475,9 +475,9 @@ test("采样：非法遮罩 / 非法步长返回空数组", () => {
 test("拖拽：横向 0.55°/px、向右拖旋转角减小、跨 2π 归一化", () => {
   assert.equal(GLOBE_DRAG_DEG_PER_PX, 0.55);
   assert.equal(GLOBE_PITCH_DEG_PER_PX, 0.35);
-  // 有节点的国家保持 0.8；没有节点的中性点降到 0.35，亮区才压得住中性区。
-  assert.equal(GLOBE_COUNTRY_DOT_ALPHA, 0.8);
-  assert.equal(GLOBE_NEUTRAL_DOT_ALPHA, 0.35);
+  // 有节点的国家保持 0.9；没有节点的中性点 0.48，亮区仍压得住中性区。
+  assert.equal(GLOBE_COUNTRY_DOT_ALPHA, 0.9);
+  assert.equal(GLOBE_NEUTRAL_DOT_ALPHA, 0.48);
   // 没拖 / 非法 dx：原点不变，但仍归一化。
   assert.equal(globeDragRotation(1, 0), 1);
   assert.equal(globeDragRotation(1, Number.NaN), 1);

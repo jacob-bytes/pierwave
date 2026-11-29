@@ -10,6 +10,7 @@ import {
   costFxMode,
   dayIndexOfDate,
   formatCny,
+  formatCnyAmount,
   formatCnyAxisTick,
   formatCnyCompact,
   formatCurrency,
@@ -826,6 +827,28 @@ test("金额统一为「币种代码 + 空格 + 数字」：AED / USD / JPY / CN
     assert.ok(!/[¥$€£]/.test(value), `must not contain a currency symbol: ${value}`);
     assert.ok(!/\b([A-Z]{3})\s+\1\b/.test(value), `duplicate code: ${value}`);
   }
+});
+
+test("KPI 纯数字金额：千分位 + 两位小数、不带 CNY、负零与非法值", () => {
+  assert.equal(formatCnyAmount(190000), "1,900.00");
+  assert.equal(formatCnyAmount(28333), "283.33");
+  assert.equal(formatCnyAmount(0), "0.00");
+  // 与 formatMoney 不同：数值前不出现币种代码，但小数位完全一致。
+  assert.equal(formatCnyAmount(99900), "999.00");
+  assert.equal(formatCnyAmount(-12345), "-123.45");
+  assert.equal(formatCnyAmount(-0), "0.00");
+  assert.equal(formatCnyAmount(10 ** 18), "10,000,000,000,000,000.00");
+  assert.equal(formatCnyAmount(Number.NaN), "—");
+  assert.equal(formatCnyAmount(Number.POSITIVE_INFINITY), "—");
+  for (const value of [
+    formatCnyAmount(190000),
+    formatCnyAmount(28333),
+    formatCnyAmount(0),
+  ]) {
+    assert.ok(!value.includes("CNY"), `KPI value must not include CNY: ${value}`);
+  }
+  // 英文环境同样只用数字 + 千分位，不换成 $ 等符号。
+  assert.equal(formatCnyAmount(190000, "en-US"), "1,900.00");
 });
 
 test("金额格式化：非有限值与极大值也不会抛错", () => {

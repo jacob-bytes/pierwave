@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-29T10:04:54.391Z",
+  "generatedAt": "2026-11-29T10:50:49.366Z",
   "fixture": {
     "servers": 13,
     "countries": 7,
@@ -189,14 +189,14 @@
       "detail": "{\"samples\":6847,\"assigned\":6847,\"countries\":234}"
     },
     {
-      "name": "1440/dark-regions: 归属计算耗时 7.9ms 在预算内（≤250ms，只算一次）",
+      "name": "1440/dark-regions: 归属计算耗时 8.6ms 在预算内（≤250ms，只算一次）",
       "ok": true,
-      "detail": "7.9"
+      "detail": "8.6"
     },
     {
-      "name": "1440/dark-regions: 有节点国家整片点阵透明度 0.8 / 无节点 0.35",
+      "name": "1440/dark-regions: 有节点国家整片点阵透明度 0.9 / 无节点 0.48",
       "ok": true,
-      "detail": "{\"country\":0.8,\"neutral\":0.35}"
+      "detail": "{\"country\":0.9,\"neutral\":0.48}"
     },
     {
       "name": "1440/dark-regions: 自转速度 0.08 rad/s（约 78.5s 一圈）",
@@ -256,47 +256,47 @@
     {
       "name": "1440/dark-regions: CN（online）陆地点颜色正确",
       "ok": true,
-      "detail": "{\"pixel\":[70,195,115,204],\"expected\":[70,196,115,255],\"x\":1171,\"y\":179}"
+      "detail": "{\"pixel\":[70,196,116,229],\"expected\":[70,196,115,255],\"x\":1171,\"y\":179}"
     },
     {
-      "name": "1440/dark-regions: CN（online）陆地点 alpha ≈ 196",
+      "name": "1440/dark-regions: CN（online）陆地点 alpha ≈ 220",
       "ok": true,
-      "detail": "{\"alpha\":204,\"expected\":196}"
+      "detail": "{\"alpha\":229,\"expected\":220}"
     },
     {
       "name": "1440/dark-regions: JP（partial）陆地点颜色正确",
       "ok": true,
-      "detail": "{\"pixel\":[250,182,41,204],\"expected\":[250,183,42,255],\"x\":1244,\"y\":159}"
+      "detail": "{\"pixel\":[251,183,42,229],\"expected\":[250,183,42,255],\"x\":1244,\"y\":159}"
     },
     {
-      "name": "1440/dark-regions: JP（partial）陆地点 alpha ≈ 197",
+      "name": "1440/dark-regions: JP（partial）陆地点 alpha ≈ 221",
       "ok": true,
-      "detail": "{\"alpha\":204,\"expected\":197}"
+      "detail": "{\"alpha\":229,\"expected\":221}"
     },
     {
       "name": "1440/dark-regions: AU（offline）陆地点颜色正确",
       "ok": true,
-      "detail": "{\"pixel\":[230,66,67,204],\"expected\":[230,67,67,255],\"x\":1194,\"y\":342}"
+      "detail": "{\"pixel\":[231,67,68,229],\"expected\":[230,67,67,255],\"x\":1194,\"y\":342}"
     },
     {
-      "name": "1440/dark-regions: AU（offline）陆地点 alpha ≈ 192",
+      "name": "1440/dark-regions: AU（offline）陆地点 alpha ≈ 216",
       "ok": true,
-      "detail": "{\"alpha\":204,\"expected\":192}"
+      "detail": "{\"alpha\":229,\"expected\":216}"
     },
     {
       "name": "1440/dark-regions: RU（neutral）陆地点颜色正确",
       "ok": true,
-      "detail": "{\"pixel\":[244,244,244,46],\"expected\":[242,242,244,115],\"x\":1174,\"y\":118}"
+      "detail": "{\"pixel\":[246,246,246,57],\"expected\":[242,242,244,115],\"x\":1174,\"y\":118}"
     },
     {
-      "name": "1440/dark-regions: RU（neutral）陆地点 alpha ≈ 35",
+      "name": "1440/dark-regions: RU（neutral）陆地点 alpha ≈ 48",
       "ok": true,
-      "detail": "{\"alpha\":46,\"expected\":35}"
+      "detail": "{\"alpha\":57,\"expected\":48}"
     },
     {
       "name": "1440/dark-regions: 中国 3/3 全绿的区域比中性俄罗斯更亮",
       "ok": true,
-      "detail": "{\"cn\":204,\"ru\":46}"
+      "detail": "{\"cn\":229,\"ru\":57}"
     },
     {
       "name": "1440/dark-regions: 海面点阵为空（海洋不着色）",
@@ -399,9 +399,9 @@
       "detail": "grab"
     },
     {
-      "name": "1440/dark-drag: 自动旋转确实在转（141° → 143°）",
+      "name": "1440/dark-drag: 自动旋转确实在转（140° → 143°）",
       "ok": true,
-      "detail": "141 -> 143"
+      "detail": "140 -> 143"
     },
     {
       "name": "1440/dark-drag: 拖拽中 data-globe-auto = paused",
@@ -454,9 +454,9 @@
       "detail": "62 -> 64"
     },
     {
-      "name": "1440/dark-drag: 快速松手进入惯性（velocity -7.332 rad/s）",
+      "name": "1440/dark-drag: 快速松手进入惯性（velocity -7.349 rad/s）",
       "ok": true,
-      "detail": "{\"inertia\":true,\"velocity\":-7.332}"
+      "detail": "{\"inertia\":true,\"velocity\":-7.349}"
     },
     {
       "name": "1440/dark-drag: 惯性配置 = 100ms 采样 / 0.94 每帧 / 最长 600ms",
@@ -464,19 +464,19 @@
       "detail": "{\"window\":100,\"decay\":0.94,\"max\":600}"
     },
     {
-      "name": "1440/dark-drag: 惯性期间角度继续变化（254° → 207°）",
+      "name": "1440/dark-drag: 惯性期间角度继续变化（254° → 203°）",
       "ok": true,
-      "detail": "254 -> 207"
+      "detail": "254 -> 203"
     },
     {
       "name": "1440/dark-drag: 惯性速度按帧衰减",
       "ok": true,
-      "detail": "{\"start\":-7.332,\"mid\":-4.2}"
+      "detail": "{\"start\":-7.349,\"mid\":-3.959}"
     },
     {
-      "name": "1440/dark-drag: 惯性在 0.6s 上限内停止（实测 616ms）",
+      "name": "1440/dark-drag: 惯性在 0.6s 上限内停止（实测 599ms）",
       "ok": true,
-      "detail": "616"
+      "detail": "599"
     },
     {
       "name": "1440/dark-drag: 惯性结束后无聚焦 → 自转恢复",
@@ -531,7 +531,7 @@
     {
       "name": "1440/reduced-motion-drag: 松手 1.8s 后两次画布完全相同",
       "ok": true,
-      "detail": "bytes 57636 / 57636"
+      "detail": "bytes 60821 / 60821"
     },
     {
       "name": "1440/reduced-motion-drag: 无 console 错误",
@@ -624,9 +624,9 @@
           "y": 178.86893450241075,
           "pixel": [
             70,
-            195,
-            115,
-            204
+            196,
+            116,
+            229
           ]
         },
         {
@@ -636,10 +636,10 @@
           "x": 1244.2628964966661,
           "y": 159.24275318247345,
           "pixel": [
-            250,
-            182,
-            41,
-            204
+            251,
+            183,
+            42,
+            229
           ]
         },
         {
@@ -649,10 +649,10 @@
           "x": 1193.9247210427902,
           "y": 341.51369540876914,
           "pixel": [
-            230,
-            66,
+            231,
             67,
-            204
+            68,
+            229
           ]
         },
         {
@@ -662,10 +662,10 @@
           "x": 1173.7603501688473,
           "y": 118.2551213226418,
           "pixel": [
-            244,
-            244,
-            244,
-            46
+            246,
+            246,
+            246,
+            57
           ]
         }
       ],
@@ -708,10 +708,10 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 7.1,
-        "countryAlpha": 0.8,
-        "neutralAlpha": 0.35,
-        "rotation": 141,
+        "countryMs": 8.2,
+        "countryAlpha": 0.9,
+        "neutralAlpha": 0.48,
+        "rotation": 140,
         "rotationSpeed": 0.08,
         "rotationPeriod": 78.5,
         "pitch": 0,
@@ -747,9 +747,9 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 7.1,
-        "countryAlpha": 0.8,
-        "neutralAlpha": 0.35,
+        "countryMs": 8.2,
+        "countryAlpha": 0.9,
+        "neutralAlpha": 0.48,
         "rotation": 144,
         "rotationSpeed": 0.08,
         "rotationPeriod": 78.5,
@@ -786,9 +786,9 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 7.1,
-        "countryAlpha": 0.8,
-        "neutralAlpha": 0.35,
+        "countryMs": 8.2,
+        "countryAlpha": 0.9,
+        "neutralAlpha": 0.48,
         "rotation": 61,
         "rotationSpeed": 0.08,
         "rotationPeriod": 78.5,
@@ -826,9 +826,9 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 7.1,
-        "countryAlpha": 0.8,
-        "neutralAlpha": 0.35,
+        "countryMs": 8.2,
+        "countryAlpha": 0.9,
+        "neutralAlpha": 0.48,
         "rotation": 61,
         "rotationSpeed": 0.08,
         "rotationPeriod": 78.5,
@@ -865,9 +865,9 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 7.1,
-        "countryAlpha": 0.8,
-        "neutralAlpha": 0.35,
+        "countryMs": 8.2,
+        "countryAlpha": 0.9,
+        "neutralAlpha": 0.48,
         "rotation": 61,
         "rotationSpeed": 0.08,
         "rotationPeriod": 78.5,
@@ -904,9 +904,9 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 7.1,
-        "countryAlpha": 0.8,
-        "neutralAlpha": 0.35,
+        "countryMs": 8.2,
+        "countryAlpha": 0.9,
+        "neutralAlpha": 0.48,
         "rotation": 62,
         "rotationSpeed": 0.08,
         "rotationPeriod": 78.5,
@@ -943,9 +943,9 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 7.1,
-        "countryAlpha": 0.8,
-        "neutralAlpha": 0.35,
+        "countryMs": 8.2,
+        "countryAlpha": 0.9,
+        "neutralAlpha": 0.48,
         "rotation": 254,
         "rotationSpeed": 0.08,
         "rotationPeriod": 78.5,
@@ -953,7 +953,7 @@
         "pitchLimit": 35,
         "auto": "paused",
         "inertia": true,
-        "inertiaVelocity": -7.332,
+        "inertiaVelocity": -7.349,
         "inertiaMaxMs": 600,
         "inertiaDecay": 0.94,
         "inertiaWindowMs": 100,
@@ -982,17 +982,17 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 7.1,
-        "countryAlpha": 0.8,
-        "neutralAlpha": 0.35,
-        "rotation": 207,
+        "countryMs": 8.2,
+        "countryAlpha": 0.9,
+        "neutralAlpha": 0.48,
+        "rotation": 203,
         "rotationSpeed": 0.08,
         "rotationPeriod": 78.5,
         "pitch": -35,
         "pitchLimit": 35,
         "auto": "paused",
         "inertia": true,
-        "inertiaVelocity": -4.2,
+        "inertiaVelocity": -3.959,
         "inertiaMaxMs": 600,
         "inertiaDecay": 0.94,
         "inertiaWindowMs": 100,
@@ -1021,10 +1021,10 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 7.1,
-        "countryAlpha": 0.8,
-        "neutralAlpha": 0.35,
-        "rotation": 160,
+        "countryMs": 8.2,
+        "countryAlpha": 0.9,
+        "neutralAlpha": 0.48,
+        "rotation": 161,
         "rotationSpeed": 0.08,
         "rotationPeriod": 78.5,
         "pitch": -35,
@@ -1055,16 +1055,16 @@
           "width": 326,
           "height": 326
         },
-        "elapsedMs": 616
+        "elapsedMs": 599
       },
       "final": {
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 7.1,
-        "countryAlpha": 0.8,
-        "neutralAlpha": 0.35,
-        "rotation": 161,
+        "countryMs": 8.2,
+        "countryAlpha": 0.9,
+        "neutralAlpha": 0.48,
+        "rotation": 162,
         "rotationSpeed": 0.08,
         "rotationPeriod": 78.5,
         "pitch": -35,
@@ -1102,9 +1102,9 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 7.6,
-        "countryAlpha": 0.8,
-        "neutralAlpha": 0.35,
+        "countryMs": 7.5,
+        "countryAlpha": 0.9,
+        "neutralAlpha": 0.48,
         "rotation": 137,
         "rotationSpeed": 0.08,
         "rotationPeriod": 78.5,
@@ -1141,9 +1141,9 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 7.6,
-        "countryAlpha": 0.8,
-        "neutralAlpha": 0.35,
+        "countryMs": 7.5,
+        "countryAlpha": 0.9,
+        "neutralAlpha": 0.48,
         "rotation": 82,
         "rotationSpeed": 0.08,
         "rotationPeriod": 78.5,
@@ -1180,9 +1180,9 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 7.6,
-        "countryAlpha": 0.8,
-        "neutralAlpha": 0.35,
+        "countryMs": 7.5,
+        "countryAlpha": 0.9,
+        "neutralAlpha": 0.48,
         "rotation": 82,
         "rotationSpeed": 0.08,
         "rotationPeriod": 78.5,
@@ -1219,9 +1219,9 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 7.6,
-        "countryAlpha": 0.8,
-        "neutralAlpha": 0.35,
+        "countryMs": 7.5,
+        "countryAlpha": 0.9,
+        "neutralAlpha": 0.48,
         "rotation": 82,
         "rotationSpeed": 0.08,
         "rotationPeriod": 78.5,
@@ -1258,7 +1258,7 @@
   },
   "errors": [],
   "summary": {
-    "countryMs": 7.9,
+    "countryMs": 8.6,
     "landSamples": 6847,
     "assigned": 6847,
     "sampled": [
@@ -1270,9 +1270,9 @@
         "y": 178.86893450241075,
         "pixel": [
           70,
-          195,
-          115,
-          204
+          196,
+          116,
+          229
         ]
       },
       {
@@ -1282,10 +1282,10 @@
         "x": 1244.2628964966661,
         "y": 159.24275318247345,
         "pixel": [
-          250,
-          182,
-          41,
-          204
+          251,
+          183,
+          42,
+          229
         ]
       },
       {
@@ -1295,10 +1295,10 @@
         "x": 1193.9247210427902,
         "y": 341.51369540876914,
         "pixel": [
-          230,
-          66,
+          231,
           67,
-          204
+          68,
+          229
         ]
       },
       {
@@ -1308,10 +1308,10 @@
         "x": 1173.7603501688473,
         "y": 118.2551213226418,
         "pixel": [
-          244,
-          244,
-          244,
-          46
+          246,
+          246,
+          246,
+          57
         ]
       }
     ],

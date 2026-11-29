@@ -57,16 +57,16 @@ import { cn } from "@/lib/utils";
  * 视觉是已确认的 D3：**不套卡片、不画球体轮廓**，只保留
  * 1. 按国家着色的陆地点阵（离屏 canvas 从 `worldMapPaths.json` 采样，1.5° 网格，
  *    每个点先归到 ISO2，再按该国状态取色；没有节点的国家保持中性灰）；
- * 2. 有节点的国家圆点（直径 4–9px，按台数变大），颜色表达状态：
+ * 2. 有节点的国家圆点（直径 5–10px，按台数变大），颜色表达状态：
  *    全在线 success / 部分离线 warning / 全离线 destructive，外面一圈
  *    2px `--globe-node-stroke`（卡片色）描边，像一盏盏亮着的灯；
  * 3. 汇总节点（节点数最多的国家）一圈 2.4s 的极轻呼吸环；
- * 4. 一层 primary 3–4% 的径向光晕，把球「托」在页面背景上。
+ * 4. 一层 primary 5% 的径向光晕，把球「托」在页面背景上。
  *
  * 点阵透明度随正交投影深度 `z` 衰减（`z^0.22`），再叠一层 CSS 径向遮罩
  * 向边缘渐隐；没有连线、没有点击下钻。有节点的国家整片陆地点用状态色、
- * 透明度 0.8（`GLOBE_COUNTRY_DOT_ALPHA`），形成「区域亮起」；没有节点的
- * 国家降到 0.35（`GLOBE_NEUTRAL_DOT_ALPHA`），只留一层淡底纹；节点圆心仍是
+ * 透明度 0.9（`GLOBE_COUNTRY_DOT_ALPHA`），形成「区域亮起」；没有节点的
+ * 国家降到 0.48（`GLOBE_NEUTRAL_DOT_ALPHA`），只留一层淡底纹；节点圆心仍是
  * 更亮、更大的那盏灯。
  *
  * 交互：
@@ -630,7 +630,7 @@ export function NodeGlobe({ servers, focus = null, className }: NodeGlobeProps) 
       };
 
       // 陆地点阵：按「国家状态 + 深度」分桶，一次 fill 一整桶。
-      // 有节点的国家用状态色（透明度 0.8），其余保持中性 `--globe-dot`。
+      // 有节点的国家用状态色（透明度 0.9），其余保持中性 `--globe-dot`。
       if (samples.length > 0) {
         const dotRadius =
           Math.max(DOT_RADIUS_MIN, runtime.cssSize * DOT_RADIUS_RATIO) *
@@ -682,7 +682,7 @@ export function NodeGlobe({ servers, focus = null, className }: NodeGlobeProps) 
         ctx.globalAlpha = 1;
       }
 
-      // 国家节点：半径随台数 2–4.5px（直径 4–9px）；填充色表达状态，外圈卡片色描边。
+      // 国家节点：半径随台数 2.5–5px（直径 5–10px）；填充色表达状态，外圈卡片色描边。
       for (const node of nodes) {
         const point = projectGlobePoint(node.lon, node.lat, rotation, tilt);
         const offset = globeDiscOffset(point, radius);

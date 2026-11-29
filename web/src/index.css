@@ -276,14 +276,15 @@
  * 探针页页头的点阵地球。
  *
  * 颜色只在这里定义一次，`NodeGlobe` 读取计算后的值画进 canvas：
- * - 点阵：暗色用 foreground 45%，亮色用 #727a8c 的 slate 墨色；NodeGlobe 再乘
- *   0.35 的中性透明度，亮色下叠在页面底色上约 #c9ccd4，成为一层淡底纹。
+ * - 点阵：暗色用 foreground 45%，亮色用 #6b7388 的 slate 墨色；NodeGlobe 再乘
+ *   0.48 的中性透明度，亮色下叠在页面底色上约 #b3b8c4，成为一层可读的地形底纹。
  * - 节点按状态取色：全在线 success、部分离线 warning、全离线 destructive；
  *   三档都来自现有状态色，不自造颜色。
  * - 节点描边 = 卡片色：圆点外侧一圈 2px，把节点从点阵里「挖」出来，
  *   像一盏盏亮着的灯。
  * - 呼吸环 = primary 的极低透明度，只在节点最多的一圈出现。
- * - 光晕 = primary 3–4% 的径向渐变：球没有填充色，只靠这层把它托在页面上。
+ * - 光晕 = primary 5% 的径向渐变：球没有填充色，只靠这层把它托在页面上；
+ *   不发光、不加新色相，只比旧版稍强一档。
  * 不画球体轮廓。
  */
 :root,
@@ -294,14 +295,14 @@
   --globe-offline: var(--destructive);
   --globe-node-stroke: var(--card);
   --globe-ring: var(--primary);
-  --globe-glow: color-mix(in oklab, var(--primary) 4%, transparent);
+  --globe-glow: color-mix(in oklab, var(--primary) 5%, transparent);
 }
 
 [data-theme="light"] {
-  /* 亮色中性陆地点：叠在近白底色上、乘 0.35 后约 #c9ccd4。 */
-  --globe-dot: #727a8c;
+  /* 亮色中性陆地点：叠在近白底色上、乘 0.48 后约 #b3b8c4（比旧版深一档）。 */
+  --globe-dot: #6b7388;
   --globe-node-stroke: var(--card);
-  --globe-glow: color-mix(in oklab, var(--primary) 3%, transparent);
+  --globe-glow: color-mix(in oklab, var(--primary) 5%, transparent);
 }
 
 /*
@@ -334,13 +335,13 @@
 /*
  * 页头 KPI 卡片：向右溶解，与点阵地球接成一块。
  *
- * 左侧 0–72% 仍是完整实心卡片（结论、四个 KPI、趋势线都在这里读）；72% 后
- * 开始变淡，88% 只剩 45% 卡片色，到 100% 全透明、落在页面底色上。卡片用
- * `lg:-mr-14`（56px）越过 16px 栏距、压住地球左缘 40px，地球点阵从半透明的
- * 卡尾里透出来，不再有「实心卡 vs 透明球」的硬交界。
+ * 左侧 0–58% 仍是完整实心卡片（结论、四个 KPI、趋势线都在这里读）；58% 后
+ * 开始变淡，78% 降到 70% 卡片色、92% 降到 30%，到 100% 全透明、落在页面底色上。
+ * 卡片用 `lg:-mr-14`（56px）越过 16px 栏距、压住地球左缘 40px，地球点阵从
+ * 半透明的卡尾里透出来，不再有「实心卡 vs 透明球」的硬交界。
  *
  * 边框不能直接画在卡片上：1px 的右 / 上 / 下边会在右端留下一条硬线。这里改用
- * `::before` 描边 + 水平遮罩（75% → 100% 淡出），右缘没有可扫描到的连续边线。
+ * `::before` 描边 + 水平遮罩（60% → 100% 淡出），右缘没有可扫描到的连续边线。
  * 卡片自己的圆角仍在左侧成立；右端已经透明，圆角看不出来也不影响。卡片同时
  * 去掉 `shadow-card`：落影是带硬边的矩形，会在右端留下暗边，渐隐面不再叠加。
  *
@@ -352,8 +353,9 @@
   background-image: linear-gradient(
     90deg,
     var(--card) 0%,
-    var(--card) 72%,
-    color-mix(in oklab, var(--card) 45%, transparent) 88%,
+    var(--card) 58%,
+    color-mix(in oklab, var(--card) 70%, transparent) 78%,
+    color-mix(in oklab, var(--card) 30%, transparent) 92%,
     transparent 100%
   );
 }
@@ -366,8 +368,8 @@
   border: 1px solid color-mix(in oklab, var(--foreground) 10%, transparent);
   border-radius: inherit;
   pointer-events: none;
-  -webkit-mask-image: linear-gradient(90deg, #000 0 75%, transparent 100%);
-  mask-image: linear-gradient(90deg, #000 0 75%, transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, #000 0 60%, transparent 100%);
+  mask-image: linear-gradient(90deg, #000 0 60%, transparent 100%);
 }
 
 /*

@@ -11,15 +11,16 @@
  * - 页头与服务器列表共用 4 列栅格：KPI 卡片占 3 列、地球占最后 1 列
  *   （1440 下 326px，300–340 区间）；卡片向右多占 56px，与地球左缘重叠 40px
  *   （32–48 区间），右缘 = 第 3 张服务器卡右缘 + 56px；
- * - 卡片背景 0–72% 实色、100% 透明；边框由伪元素 75%→100% 遮罩淡出；像素扫描
- *   证明右缘没有连续 1px 硬线；渐隐区 chips / 流量文字对比度 ≥4.5:1；
+ * - 卡片背景 0–58% 实色、78% 70%、92% 30%、100% 透明；边框由伪元素
+ *   60%→100% 遮罩淡出；像素扫描证明右缘没有连续 1px 硬线、卡片—地球交界
+ *   ±40px 内相邻列色差 ≤2；渐隐区 chips / 流量文字对比度 ≥4.5:1；
  * - 地球独立成块（无背景 / 边框 / 环 / 影）；图例收成右上角问号 button + tooltip；
  * - <lg 地球落到卡片下方，宽度最多 340px；大洲 chips 三色 + 其他 + N，
  *   悬停展开国家明细（最多 8 行 + N）；
- * - 陆地点阵 / 节点对比度实测（暗色 foreground 45%、亮色中性点合成 #c9ccd4，
- *   中性 0.35 / 有节点 0.8、自转 0.08 rad/s）；
+ * - 陆地点阵 / 节点对比度实测（暗色 foreground 45%、亮色中性点合成 #b3b8c4，
+ *   中性 0.48 / 有节点 0.9、自转 0.08 rad/s）；
  * - 陆地点阵 1.5° 采样、节点三档状态色（全在线 / 部分离线 / 全离线）像素取样；
- * - 节点直径随台数变大（1 台 4px、4 台 8px）并带 2px 卡片色描边；
+ * - 节点直径随台数变大（1 台 5px、4 台 9px，整体 5–10px）并带 2px 卡片色描边；
  * - 悬停 tooltip：国家名、总 / 在线 / 离线、一行状态文字、最多 3 个节点名，
  *   三档各一张截图；
  * - 空数据（series 全 null + 无 24h 桶）：四张图都画底部虚线基线，整卡只在
@@ -30,9 +31,11 @@
  * Coverage (English): 1440/390 light & dark page + hero shots; the shared 4-col
  * grid (KPI card 3 cols, globe the last col, 326px at 1440) with the card
  * reaching 56px past the third server card and overlapping the globe by 40px
- * (32–48); a card surface that is solid to 72% and transparent at 100%, a
- * masked pseudo-element border, a pixel scan proving no continuous 1px right
- * edge, and ≥4.5:1 text contrast for the chips / traffic values in the fade;
+ * (32–48); a card surface that is solid to 58%, 70% card at 78%, 30% at 92%
+ * and transparent at 100%, a pseudo-element border masked from 60%, pixel scans
+ * proving no continuous 1px right edge and ≤2 adjacent-column delta within
+ * ±40px of the card-globe seam, and ≥4.5:1 text contrast for the chips /
+ * traffic values in the fade;
  * no card material on the globe, the legend collapsed into a "?" button +
  * tooltip; <lg globe below the card (max 340px); continent chips (three tones +
  * Other + N, country detail on hover) and measured dot/node contrast;
@@ -473,7 +476,7 @@ const report = {
     globeDiameterWide: GLOBE_1440,
     cardRightAlignsThirdServerCard: false,
     cardFade:
-      "card surface fades right: full to 72%, 45% at 88%, transparent at 100%; 1px border masked 75%→100%",
+      "card surface fades right: full to 58%, 70% at 78%, 30% at 92%, transparent at 100%; 1px border masked 60%→100%",
     cardGlobeOverlap: `${CARD_OVERLAP_PX}px (card lg:-mr-14 = ${CARD_EXTEND_PX}px > 16px grid gap)`,
     legend: "small ? button with a hover/focus tooltip, no standing caption",
     regionChips:
@@ -507,8 +510,9 @@ function check(name, condition, detail) {
  *
  * `hero-card` 的右端必须和地球接上、不能留下 1px 硬线。CSS 里已经用了
  * 水平渐变 + 伪元素描边遮罩，这里再从渲染像素上验证一次：
- * - 卡片 0–72% 与 `--card` 实色逐像素一致，100% 只剩页面底色；
+ * - 卡片 0–58% 与 `--card` 实色逐像素一致，100% 只剩页面底色；
  * - 右缘一列与其外侧的色差不超过抗锯齿噪声，且不存在连续的「1px 边线」；
+ * - 交界（card.right）±40px 内相邻列色差 ≤2：渐隐面本身不能有任何可见分界；
  * - 渐隐区里的 chips / 流量数值用真实渲染底色算 WCAG 对比度（≥4.5:1）。
  *
  * 取样时把地球与文字临时隐藏（`visibility` / `color: transparent`），这样量到
@@ -686,6 +690,33 @@ function scanRightEdge(image, cardRight, top, bottom) {
 }
 
 /**
+ * 卡片—地球交界（`card.right`）±40px 的相邻列色差扫描。
+ *
+ * 量之前地球与卡片文字都已隐藏：交界处只剩「卡片渐隐面 → 页面底色」，
+ * 任何可见分界都会表现为某一列相对左右邻居的孤立突变。取 ±40px 内所有
+ * 相邻列对的最大通道差，要求 ≤2（即肉眼不可分）。
+ */
+function scanSeam(image, seamX, top, bottom) {
+  const left = Math.max(1, seamX - 40);
+  const right = Math.min(image.width - 2, seamX + 40);
+  let maxDelta = 0;
+  let at = null;
+  for (let y = top; y <= bottom; y += 1) {
+    for (let x = left; x <= right; x += 1) {
+      const delta = channelDelta(
+        samplePixel(image, x, y),
+        samplePixel(image, x + 1, y),
+      );
+      if (delta > maxDelta) {
+        maxDelta = delta;
+        at = { x, y };
+      }
+    }
+  }
+  return { from: left, to: right, maxDelta, at };
+}
+
+/**
  * 渐隐区的像素验收。
  *
  * 返回读数写进 `report.metrics[label-fade]`，断言进 `report.checks`。
@@ -787,11 +818,13 @@ async function checkFade(page, label, width) {
     metrics.cardBorder?.webkitMaskImage ?? ""
   }`;
   check(
-    `${label}: 卡片背景为水平渐隐（0 / 72% 实色，100% 透明）`,
+    `${label}: 卡片背景为水平渐隐（0–58% 实色，78% 70%，92% 30%，100% 透明）`,
     surface !== null &&
       surface.backgroundColor === "rgba(0, 0, 0, 0)" &&
       /^linear-gradient\(90deg/.test(surface.backgroundImage) &&
-      surface.backgroundImage.includes("72%") &&
+      surface.backgroundImage.includes("58%") &&
+      surface.backgroundImage.includes("78%") &&
+      surface.backgroundImage.includes("92%") &&
       /rgba\(0, 0, 0, 0\) 100%\)$/.test(surface.backgroundImage),
     JSON.stringify(surface),
   );
@@ -801,11 +834,11 @@ async function checkFade(page, label, width) {
     String(surface?.boxShadow),
   );
   check(
-    `${label}: 边框由伪元素描边 + 右端 75% → 100% 遮罩淡出`,
+    `${label}: 边框由伪元素描边 + 右端 60% → 100% 遮罩淡出`,
     metrics.cardBorder !== null &&
       metrics.cardBorder.borderRightWidth === "1px" &&
       /linear-gradient\(90deg/.test(masked) &&
-      masked.includes("75%") &&
+      masked.includes("60%") &&
       /rgba\(0, 0, 0, 0\)|transparent/.test(masked),
     JSON.stringify(metrics.cardBorder),
   );
@@ -837,13 +870,14 @@ async function checkFade(page, label, width) {
         .locator("[data-hero-card]")
         .screenshot({ animations: "disabled" }),
     );
+    // 0–58% 是实色区；0.57 留 1% 余量避开最后一档的边界像素。
     const rowY = 8;
-    const fractions = [0.05, 0.3, 0.6, 0.7, 0.719];
+    const fractions = [0.05, 0.3, 0.5, 0.57];
     const solidSamples = fractions.map((fraction) =>
       samplePixel(cardImage, cardImage.width * fraction, rowY),
     );
     check(
-      `${label}: 卡片背景 0–72% 不透明（与 --card 逐像素一致）`,
+      `${label}: 卡片背景 0–58% 不透明（与 --card 逐像素一致）`,
       solidSamples.every(
         (pixel) => channelDelta(pixel, targets.cardColor) <= 2,
       ),
@@ -854,6 +888,12 @@ async function checkFade(page, label, width) {
       }),
     );
     const tail = samplePixel(cardImage, cardImage.width - 1, rowY);
+    // 渐隐曲线剖面：同一条横线上取几档宽度，读「卡片材质还剩多少」。
+    const fadeFractions = [0.5, 0.58, 0.68, 0.78, 0.88, 0.98];
+    const fadeProfile = fadeFractions.map((fraction) => ({
+      fraction,
+      pixel: samplePixel(cardImage, cardImage.width * fraction, rowY),
+    }));
     check(
       `${label}: 卡片背景 100% 透明（只剩页面底色）`,
       channelDelta(tail, targets.pageColor) <= 2,
@@ -871,6 +911,31 @@ async function checkFade(page, label, width) {
       edge.longestRun <= 2 && edge.maxEdgeDelta <= 3,
       JSON.stringify(edge),
     );
+
+    // 交界 = 卡片右缘：只在 ≥lg（卡片压住地球左缘 40px）时存在。
+    // 地球与卡片文字已隐藏，这里量的是「卡片渐隐面 → 页面底色」本身。
+    let seam = null;
+    if (width >= 1024) {
+      const seamX =
+        Math.round(card.left) - clip.x + Math.round(card.width) - 1;
+      seam = scanSeam(clipImage, seamX, 20, clipImage.height - 20);
+      check(
+        `${label}: 卡片—地球交界 ±40px 内相邻列色差 ≤2（最大 ${seam.maxDelta}）`,
+        seam.maxDelta <= 2,
+        JSON.stringify({ ...seam, seamX }),
+      );
+      // 交界剖面：从卡片内部到地球左缘，卡片材质必须一路变淡、没有回跳。
+      const profileRow = Math.round(card.top) - clip.y + rowY;
+      const profileOffsets = [-80, -60, -40, -20, 0, 20];
+      seam = {
+        ...seam,
+        seamX,
+        profile: profileOffsets.map((offset) => ({
+          offset,
+          pixel: samplePixel(clipImage, seamX + offset, profileRow),
+        })),
+      };
+    }
 
     // 渐隐区文字：把文字透明后，矩形内每个像素都是真实底色。
     // chips 是 24px 高的胶囊，横向内缩 14px 避开两端 25% 状态色描边；
@@ -923,9 +988,9 @@ async function checkFade(page, label, width) {
     );
 
     if (width >= 1024) {
-      const fadeStart = targets.card.left + targets.card.width * 0.72;
+      const fadeStart = targets.card.left + targets.card.width * 0.58;
       check(
-        `${label}: 流量数值落在 72% 后的渐隐区（左缘 ${targets.traffic.rect?.left?.toFixed(1)} ≥ ${fadeStart.toFixed(1)}）`,
+        `${label}: 流量数值落在 58% 后的渐隐区（左缘 ${targets.traffic.rect?.left?.toFixed(1)} ≥ ${fadeStart.toFixed(1)}）`,
         targets.traffic.rect !== null &&
           targets.traffic.rect.left >= fadeStart - 1,
         JSON.stringify({
@@ -951,10 +1016,13 @@ async function checkFade(page, label, width) {
         fractions,
         samples: solidSamples,
         tail,
+        fadeFractions,
+        fadeProfile,
         cardColor: targets.cardColor,
         pageColor: targets.pageColor,
       },
       edge,
+      seam,
       chips: chipReadings,
       traffic: trafficReadings,
     };
@@ -1137,7 +1205,7 @@ async function measure(page) {
       return color;
     };
     // 把半透明点阵色按真实透明度叠在页面底色上，量「显示出来的」颜色与对比度。
-    // 中性点 0.35 / 亮区 0.8 都乘在 token 自身的 alpha 之上。
+    // 中性点 0.48 / 亮区 0.9 都乘在 token 自身的 alpha 之上。
     const makeSurface = () => {
       const surface = document.createElement("canvas");
       surface.width = 1;
@@ -1192,10 +1260,10 @@ async function measure(page) {
       theme === "light" ? "oklch(0.52 0.035 265.1)" : "oklch(0.7 0.015 285)"
     } 60%, transparent)`;
     const neutralAlpha = Number(
-      globe?.getAttribute("data-globe-neutral-alpha") ?? "0.35",
+      globe?.getAttribute("data-globe-neutral-alpha") ?? "0.48",
     );
     const countryAlpha = Number(
-      globe?.getAttribute("data-globe-country-alpha") ?? "0.8",
+      globe?.getAttribute("data-globe-country-alpha") ?? "0.9",
     );
     const neutralSurface = composite(dot, neutralAlpha);
     const litSurface = {
@@ -1493,9 +1561,9 @@ function assertCommon(label, metrics, hintAria) {
   // 点 / 节点对比度：用画布把半透明点阵叠在页面底色上实测。
   const contrast = metrics.contrast;
   check(
-    `${label}: 中性陆地点 0.35 / 有节点国家 0.8`,
-    Math.abs(metrics.neutralAlpha - 0.35) < 1e-9 &&
-      Math.abs(metrics.countryAlpha - 0.8) < 1e-9,
+    `${label}: 中性陆地点 0.48 / 有节点国家 0.9`,
+    Math.abs(metrics.neutralAlpha - 0.48) < 1e-9 &&
+      Math.abs(metrics.countryAlpha - 0.9) < 1e-9,
     JSON.stringify({
       neutral: metrics.neutralAlpha,
       country: metrics.countryAlpha,
@@ -1523,12 +1591,12 @@ function assertCommon(label, metrics, hintAria) {
     JSON.stringify({ neutral: contrast?.neutral }),
   );
   check(
-    `${label}: 亮色中性点合成约 #c9ccd4`,
+    `${label}: 亮色中性点合成约 #b3b8c4（比改前深一档）`,
     metrics.theme !== "light" ||
       (Array.isArray(metrics.colors?.neutralSurface) &&
-        Math.abs(metrics.colors.neutralSurface[0] - 201) <= 12 &&
-        Math.abs(metrics.colors.neutralSurface[1] - 204) <= 12 &&
-        Math.abs(metrics.colors.neutralSurface[2] - 212) <= 12),
+        Math.abs(metrics.colors.neutralSurface[0] - 179) <= 6 &&
+        Math.abs(metrics.colors.neutralSurface[1] - 184) <= 6 &&
+        Math.abs(metrics.colors.neutralSurface[2] - 196) <= 6),
     JSON.stringify(metrics.colors?.neutralSurface),
   );
   check(
@@ -1828,7 +1896,7 @@ async function sampleCanvas(page, targets) {
     };
 
     const pixel = (px, py) => [...ctx.getImageData(px, py, 1, 1).data];
-    // 国家整片点阵也用同一个状态色（透明度 0.8），只比 RGB 会把相邻的陆地点
+    // 国家整片点阵也用同一个状态色（透明度 0.9），只比 RGB 会把相邻的陆地点
     // 也算进节点直径；节点填充接近不透明（>= 0.88），用 alpha 门槛把点阵排除。
     const same = (data, rgb) =>
       data[3] > 235 &&
@@ -2395,7 +2463,7 @@ async function checkRegionFocus(page, label, width, theme) {
   );
 
   // 变暗不只写 data 属性：固定聚焦欧洲，读同一帧里法国（聚焦大洲 EU、
-  // 有节点所以保持 0.8）与中国西部（非聚焦 AS）的陆地点阵 alpha。
+  // 有节点所以保持 0.9）与中国西部（非聚焦 AS）的陆地点阵 alpha。
   const euChip = page.locator(
     '[data-region-chip][data-region-continent="EU"]',
   );
@@ -2587,7 +2655,7 @@ async function runViewport(browser, base, { width, height, theme }) {
 }
 
 /**
- * 交界处 2x 特写：卡片右缘淡出 + 地球左缘点阵压在同一块背景上。
+ * 交界处 3x 特写：卡片右缘淡出 + 地球左缘点阵压在同一块背景上。
  * 亮暗各一张，用于肉眼确认「没有硬边」。
  */
 async function runFadeCloseup(browser, base, theme) {
@@ -2598,7 +2666,7 @@ async function runFadeCloseup(browser, base, theme) {
     theme,
     reducedMotion: "reduce",
     locale: "zh-CN",
-    deviceScaleFactor: 2,
+    deviceScaleFactor: 3,
   });
   const metrics = await measure(page);
   report.metrics[label] = metrics;
@@ -2718,22 +2786,22 @@ async function runStatic(browser, base) {
     const jp = samples.find((sample) => sample.country === "JP");
     const hk = samples.find((sample) => sample.country === "HK");
     check(
-      `${label}: 节点直径随台数变大（JP 4 台 8px > HK 1 台 4px）`,
+      `${label}: 节点直径随台数变大（JP 4 台标称 9px > HK 1 台标称 5px）`,
       jp.diameter > hk.diameter &&
-        jp.diameter >= 7 &&
-        hk.diameter >= 3 &&
-        jp.diameter <= 10 &&
-        hk.diameter <= 6,
+        jp.diameter >= 8 &&
+        hk.diameter >= 4 &&
+        jp.diameter <= 11 &&
+        hk.diameter <= 7,
       JSON.stringify({ jp: jp.diameter, hk: hk.diameter }),
     );
-    // 1 台 = 半径 2px（直径约 4px），4 台 = 半径 4px（直径约 8px）；
+    // 1 台 = 半径 2.5px（直径约 5px），4 台 = 半径 4.5px（直径约 9px）；
     // 2px 卡片色描边落在填充之外，不改变填充直径。
     check(
-      `${label}: 节点直径约等于 2 × 半径（直径 4–9px）`,
+      `${label}: 节点直径约等于 2 × 半径（直径 5–10px）`,
       Math.abs(hk.diameter - hk.nominalRadius * 2) <= 2 &&
         Math.abs(jp.diameter - jp.nominalRadius * 2) <= 2 &&
-        hk.nominalRadius === 2 &&
-        jp.nominalRadius === 4,
+        hk.nominalRadius === 2.5 &&
+        jp.nominalRadius === 4.5,
       JSON.stringify({
         hk: { diameter: hk.diameter, radius: hk.nominalRadius },
         jp: { diameter: jp.diameter, radius: jp.nominalRadius },
@@ -3207,7 +3275,9 @@ const nodeSamples = report.metrics["1440/reduced-motion-nodes"]?.samples ?? [];
 const nodeReading = (country) => {
   const sample = nodeSamples.find((item) => item.country === country);
   return sample
-    ? `半径 ${Math.round(sample.nominalRadius * 100) / 100}px / 直径 ${sample.diameter}px`
+    ? `半径 ${Math.round(sample.nominalRadius * 100) / 100}px / 标称直径 ${
+        Math.round(sample.nominalRadius * 200) / 100
+      }px / 取样 ${sample.diameter}px`
     : "—";
 };
 writeFileSync(
@@ -3218,25 +3288,27 @@ writeFileSync(
 （\`grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4\`）。KPI 卡片占
 3 列（xl）/ 2 列（lg、sm），再向右多占 **${CARD_EXTEND_PX}px**（\`lg:-mr-14\`），
 越过 16px 栏距后**压住地球左缘 ${CARD_OVERLAP_PX}px**；地球仍占最后 1 列、
-宽 **${wide?.disc?.width ?? GLOBE_1440}px**。卡片背景 0–72% 实色，72% → 88%
-淡到 45% 卡片色，100% 全透明；1px 边框改由 \`::before\` 描边并加
-75% → 100% 的水平遮罩，右端没有硬线。卡片里的四列 KPI 等分铺满内容宽度，
-列距 40px，面积图随列宽变长。
-地球不套卡片、无边框、无底色，只保留一层 primary 3–4% 的径向光晕；
+宽 **${wide?.disc?.width ?? GLOBE_1440}px**。卡片背景 0–58% 实色，58% → 78%
+平滑降到 70% 卡片色，78% → 92% 降到 30%，100% 全透明；1px 边框改由
+\`::before\` 描边并加 60% → 100% 的水平遮罩，右端没有硬线。卡片里的四列
+KPI 等分铺满内容宽度，列距 40px，面积图随列宽变长。
+地球不套卡片、无边框、无底色，只保留一层 primary 5% 的径向光晕；
 \`<lg\` 时地球落到卡片下方，宽度最多 340px。
 
 卡片右缘的像素扫描（1440 亮 / 暗、390 亮 / 暗，隐藏地球后逐列比对）：
 1440 最大相邻色差 **${fadeDark?.edge?.maxEdgeDelta ?? 0} / ${fadeLight?.edge?.maxEdgeDelta ?? 0}**，
 390 **${fadeNarrowDark?.edge?.maxEdgeDelta ?? 0} / ${fadeNarrowLight?.edge?.maxEdgeDelta ?? 0}**；
 最长连续「1px 边线」**${fadeDark?.edge?.longestRun ?? 0}px**（四档都是 0）。
+卡片—地球交界（card.right）±40px 内相邻列最大色差：暗
+**${fadeDark?.seam?.maxDelta ?? 0}**、亮 **${fadeLight?.seam?.maxDelta ?? 0}**（要求 ≤2）。
 渐隐区里的 chips 文字最低对比度：暗 **${chipReading(fadeDark)}**、亮
 **${chipReading(fadeLight)}**；流量数值 / 单位 / 副行 / delta 最低：暗
 **${trafficReading(fadeDark)}**、亮 **${trafficReading(fadeLight)}**。
-可见交界处的 2x 特写：\`fade-seam-1440-dark.png\` / \`fade-seam-1440-light.png\`。
+可见交界处的 3x 特写：\`fade-seam-1440-dark.png\` / \`fade-seam-1440-light.png\`。
 
 节点按状态着色（绿 = 全部在线、黄 = 部分离线、红 = 全部离线），
-**直径 4–9px**（按台数）、外圈 **2px** 卡片色描边；陆地点阵暗色用
-foreground 45%、亮色中性点合成约 #c9ccd4；中性陆地 0.35、有节点国家 0.8，
+**直径 5–10px**（按台数）、外圈 **2px** 卡片色描边；陆地点阵暗色用
+foreground 45%、亮色中性点合成约 #b3b8c4；中性陆地 0.48、有节点国家 0.9，
 自转 **0.08 rad/s**（约 78.5 秒一圈），首帧面向节点最多的大洲。悬停给出
 国家名、总 / 在线 / 离线、一行状态文字（绿 / 黄 / 红）与最多 3 个节点名，
 没有点击行为。
@@ -3264,7 +3336,7 @@ chip 时，右上角地球在 **600ms** 内以 \`ease-out\` 转到该大洲有�
 ┌─────────────────────────────────────────────────┐┌───────────────┐
 │ KPI 卡片：3 列（1010px）+ 向右 56px 渐隐          ││            [?]│
 │ 结论 · 四列等分铺满 / 40px 列距 · 脚注             ││  点阵地球 326px│
-│ 地区分布 亚洲 6/8 欧洲 4/4 … +1   ← 72% 后淡出 →  ││               │
+│ 地区分布 亚洲 6/8 欧洲 4/4 … +1   ← 58% 后淡出 →  ││               │
 └─────────────────────────────────────────────────┘└───────────────┘
               └─ 卡片尾部压住地球左缘 40px（无边框硬线）─┘
 
@@ -3276,30 +3348,33 @@ chip 时，右上角地球在 **600ms** 内以 \`ease-out\` 转到该大洲有�
 three columns at xl (two at lg/sm) and reaches **${CARD_EXTEND_PX}px** further
 right (\`lg:-mr-14\`), crossing the 16px gutter to overlap the globe's left edge
 by **${CARD_OVERLAP_PX}px**; the globe still owns the last column and stays
-**${wide?.disc?.width ?? GLOBE_1440}px** wide. The card surface is solid to 72%,
-drops to 45% card colour at 88% and is fully transparent at 100%; its 1px border
-is now a \`::before\` stroke masked from 75% to 100%, so the right end has no hard
-line. The four KPI tracks split the card's content width evenly with a 40px
-gutter, and the area charts stretch with them. The globe keeps no card surface,
-border or fill — only the faint 3–4% primary radial glow; below \`lg\` it drops
-under the card at up to 340px.
+**${wide?.disc?.width ?? GLOBE_1440}px** wide. The card surface is solid to 58%,
+eases to 70% card colour at 78% and 30% at 92%, and is fully transparent at 100%;
+its 1px border is now a \`::before\` stroke masked from 60% to 100%, so the right
+end has no hard line. The four KPI tracks split the card's content width evenly
+with a 40px gutter, and the area charts stretch with them. The globe keeps no card
+surface, border or fill — only the faint 5% primary radial glow; below \`lg\` it
+drops under the card at up to 340px.
 
 Right-edge pixel scan (1440 light / dark and 390 light / dark, with the globe
 hidden): max adjacent channel delta **${fadeDark?.edge?.maxEdgeDelta ?? 0} /
 ${fadeLight?.edge?.maxEdgeDelta ?? 0}** at 1440 and
 **${fadeNarrowDark?.edge?.maxEdgeDelta ?? 0} /
 ${fadeNarrowLight?.edge?.maxEdgeDelta ?? 0}** at 390; the longest run of a 1px
-line is **${fadeDark?.edge?.longestRun ?? 0}px** (0 at every viewport). The 2x
-seam close-ups are \`fade-seam-1440-{dark,light}.png\`.
+line is **${fadeDark?.edge?.longestRun ?? 0}px** (0 at every viewport). Within
+±40px of the card–globe seam the max adjacent-column delta is
+**${fadeDark?.seam?.maxDelta ?? 0}** dark / **${fadeLight?.seam?.maxDelta ?? 0}**
+light (target ≤2). The 3x seam close-ups are
+\`fade-seam-1440-{dark,light}.png\`.
 Lowest chip-text contrast in the fade: dark **${chipReading(fadeDark)}**, light
 **${chipReading(fadeLight)}**; lowest traffic value / unit / total / delta
 contrast: dark **${trafficReading(fadeDark)}**, light **${trafficReading(fadeLight)}**.
 
 Nodes are status-coloured (green all online, yellow partially offline, red fully
-offline), **4–9px in diameter** by node count with a **2px** card-coloured ring;
+offline), **5–10px in diameter** by node count with a **2px** card-coloured ring;
 the land dot field uses foreground at 45% in dark mode; in light mode the
-neutral dots composite to about #c9ccd4. Node-less land sits at **0.35** alpha
-while countries with nodes stay at **0.8**; auto-spin is **0.08 rad/s** (about
+neutral dots composite to about #b3b8c4. Node-less land sits at **0.48** alpha
+while countries with nodes stay at **0.9**; auto-spin is **0.08 rad/s** (about
 78.5s per turn) from a first frame facing the busiest continent. Hovering shows
 the country name,
 total / online / offline, a coloured status line and up to three node names,
@@ -3341,6 +3416,7 @@ only, and \`aria-label\` / tooltips are unchanged.
 | 卡片右缘硬线扫描 / right-edge scan | 最大相邻差 ${fadeDark?.edge?.maxEdgeDelta ?? 0} / ${fadeLight?.edge?.maxEdgeDelta ?? 0}，最长连续 1px 线 ${fadeDark?.edge?.longestRun ?? 0} / ${fadeLight?.edge?.longestRun ?? 0} px |
 | 渐隐区 chips 最低对比度 / chip contrast | 暗 ${chipReading(fadeDark)} / 亮 ${chipReading(fadeLight)} |
 | 渐隐区流量最低对比度 / traffic contrast | 暗 ${trafficReading(fadeDark)} / 亮 ${trafficReading(fadeLight)} |
+| 交界 ±40px 相邻列色差 / seam adjacent-column delta | 暗 ${fadeDark?.seam?.maxDelta ?? 0} / 亮 ${fadeLight?.seam?.maxDelta ?? 0}（≤2） |
 | 国家节点 / country nodes | ${wide?.globeNodes ?? NODES.length} |
 | 陆地点阵 / land samples | ${wide?.landSamples ?? 0} |
 | 状态计数 / status counts | ${STATUS_COUNTS.online} green / ${STATUS_COUNTS.partial} yellow / ${STATUS_COUNTS.offline} red |
@@ -3349,8 +3425,8 @@ only, and \`aria-label\` / tooltips are unchanged.
 | HK（1 台）/ HK (1 node) | ${nodeReading("HK")} |
 | 大洲 chips / continent chips | ${wide?.chips?.length ?? 0} + ${wide?.overflowChip?.text ?? "+0"} / ${REGIONS.overflow} hidden continents |
 | 图例 / legend | 右上角「?」按钮，悬停 tooltip ${report.metrics["1440/dark-hint-tooltip"]?.fontSize ?? "12px"} |
-| 中性点透明度 / neutral dot alpha | ${wide?.neutralAlpha ?? 0.35}（合成 ${wide?.colors?.neutralSurface?.join(", ") ?? "—"}，对比度 ${wide?.contrast?.neutral ?? "—"}:1） |
-| 亮区透明度 / lit country alpha | ${wide?.countryAlpha ?? 0.8}（亮区对比度 ${wide?.contrast?.litOnline ?? "—"}–${wide?.contrast?.litOffline ?? "—"}:1） |
+| 中性点透明度 / neutral dot alpha | ${wide?.neutralAlpha ?? 0.48}（合成 ${wide?.colors?.neutralSurface?.join(", ") ?? "—"}，对比度 ${wide?.contrast?.neutral ?? "—"}:1） |
+| 亮区透明度 / lit country alpha | ${wide?.countryAlpha ?? 0.9}（亮区对比度 ${wide?.contrast?.litOnline ?? "—"}–${wide?.contrast?.litOffline ?? "—"}:1） |
 | 自转 / auto-spin | ${wide?.rotationSpeed ?? 0.08} rad/s（${wide?.rotationPeriod ?? 78.5}s / turn） |
 | 大洲聚焦 / continent focus | 600ms ease-out → ${report.metrics["1440/dark-focus-hover"]?.focusContinent ?? "—"}（${report.metrics["1440/dark-focus-hover"]?.focusLon ?? "—"}°, ${report.metrics["1440/dark-focus-hover"]?.focusLat ?? "—"}°），变暗 ${report.metrics["1440/dark-focus-hover"]?.focusDimAlpha ?? GLOBE_FOCUS_DIM_ALPHA} |
 | 节点对比度 / node contrast | ${Math.min(
@@ -3360,7 +3436,7 @@ only, and \`aria-label\` / tooltips are unchanged.
   ).toFixed(2)}:1 起 / min |
 | 横向溢出 / horizontal overflow | ${wide?.scrollWidth ?? 0} ≤ ${wide?.viewport?.width ?? 1440} |
 
-Screenshots: 1440 / 390 × light / dark, the 2x \`fade-seam-1440-{dark,light}.png\`
+Screenshots: 1440 / 390 × light / dark, the 3x \`fade-seam-1440-{dark,light}.png\`
 close-ups of the card→globe seam, one globe hover per status, the "?"
 legend tooltip (zh + en), the continent chips row (1440 / 390, light / dark) and
 its country-detail hover (1440 light / dark), the English page and the

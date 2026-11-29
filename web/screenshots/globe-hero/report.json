@@ -1,11 +1,11 @@
 {
-  "generatedAt": "2026-11-29T10:09:14.278Z",
+  "generatedAt": "2026-11-29T10:52:16.706Z",
   "layout": {
     "wide": "same 4-col grid as the server list: [ KPI card 3 cols ] [ globe 1 col ]",
     "narrow": "<lg: KPI card / globe below in the last column (max 340px)",
     "globeDiameterWide": 326,
     "cardRightAlignsThirdServerCard": false,
-    "cardFade": "card surface fades right: full to 72%, 45% at 88%, transparent at 100%; 1px border masked 75%→100%",
+    "cardFade": "card surface fades right: full to 58%, 70% at 78%, 30% at 92%, transparent at 100%; 1px border masked 60%→100%",
     "cardGlobeOverlap": "40px (card lg:-mr-14 = 56px > 16px grid gap)",
     "legend": "small ? button with a hover/focus tooltip, no standing caption",
     "regionChips": "max 6 continents, node count desc, +N overflow, country detail on hover"
@@ -311,29 +311,29 @@
       "detail": "{\"theme\":\"dark\",\"lang\":\"zh-CN\"}"
     },
     {
-      "name": "1440/dark: 中性陆地点 0.35 / 有节点国家 0.8",
+      "name": "1440/dark: 中性陆地点 0.48 / 有节点国家 0.9",
       "ok": true,
-      "detail": "{\"neutral\":0.35,\"country\":0.8}"
+      "detail": "{\"neutral\":0.48,\"country\":0.9}"
     },
     {
-      "name": "1440/dark: 中性点明显弱于亮区（层次对比 1.46:1 < 5.94:1）",
+      "name": "1440/dark: 中性点明显弱于亮区（层次对比 1.77:1 < 7.34:1）",
       "ok": true,
-      "detail": "{\"neutral\":1.46,\"lit\":[5.94,7.32,3.5]}"
+      "detail": "{\"neutral\":1.77,\"lit\":[7.34,9.15,4.16]}"
     },
     {
       "name": "1440/dark: 中性点只是一层极淡底纹（1.1–2.6:1）",
       "ok": true,
-      "detail": "{\"neutral\":1.46}"
+      "detail": "{\"neutral\":1.77}"
     },
     {
-      "name": "1440/dark: 亮色中性点合成约 #c9ccd4",
+      "name": "1440/dark: 亮色中性点合成约 #b3b8c4（比改前深一档）",
       "ok": true,
-      "detail": "[46,46,48]"
+      "detail": "[59,59,62]"
     },
     {
       "name": "1440/dark: 三档节点色对页面底色 ≥4.5:1",
       "ok": true,
-      "detail": "{\"neutral\":1.46,\"dot\":4.18,\"legacyDot\":3.27,\"online\":8.86,\"partial\":11.18,\"offline\":4.94,\"litOnline\":5.94,\"litPartial\":7.32,\"litOffline\":3.5}"
+      "detail": "{\"neutral\":1.77,\"dot\":4.18,\"legacyDot\":3.27,\"online\":8.86,\"partial\":11.18,\"offline\":4.94,\"litOnline\":7.34,\"litPartial\":9.15,\"litOffline\":4.16}"
     },
     {
       "name": "1440/dark: 自转配置 0.08 rad/s（约 78.5s 一圈）",
@@ -586,19 +586,19 @@
       "detail": "{\"auto\":\"spinning\",\"focus\":null}"
     },
     {
-      "name": "1440/dark: 非聚焦大洲点阵实际变暗（EU 法国 250 vs AS 中国 102 / 255）",
+      "name": "1440/dark: 非聚焦大洲点阵实际变暗（EU 法国 255 vs AS 中国 102 / 255）",
       "ok": true,
-      "detail": "[{\"country\":\"FR\",\"alpha\":250,\"pixel\":[16,16,18,250],\"at\":[153,171],\"z\":0.9967626971552133},{\"country\":\"CN\",\"alpha\":102,\"pixel\":[250,182,42,102],\"at\":[295,108],\"z\":0.468177707708602}]"
+      "detail": "[{\"country\":\"FR\",\"alpha\":255,\"pixel\":[16,16,19,255],\"at\":[153,171],\"z\":0.9967626971552133},{\"country\":\"CN\",\"alpha\":102,\"pixel\":[250,182,42,102],\"at\":[295,108],\"z\":0.468177707708602}]"
     },
     {
       "name": "1440/dark: 地球在旋转（1.5s 两次截图像素不同）",
       "ok": true,
-      "detail": "bytes 84388 / 85157"
+      "detail": "bytes 90365 / 90987"
     },
     {
-      "name": "1440/dark: 卡片背景为水平渐隐（0 / 72% 实色，100% 透明）",
+      "name": "1440/dark: 卡片背景为水平渐隐（0–58% 实色，78% 70%，92% 30%，100% 透明）",
       "ok": true,
-      "detail": "{\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"backgroundImage\":\"linear-gradient(90deg, oklch(0.175 0.005 285) 0%, oklch(0.175 0.005 285) 72%, oklab(0.175 0.0012941 -0.00482963 / 0.45) 88%, rgba(0, 0, 0, 0) 100%)\",\"borderTopWidth\":\"0px\",\"borderRightWidth\":\"0px\",\"borderBottomWidth\":\"0px\",\"borderLeftWidth\":\"0px\",\"boxShadow\":\"rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, oklab(0.965 0.000776457 -0.00289778 / 0.1) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px\",\"borderRadius\":\"16.8px\"}"
+      "detail": "{\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"backgroundImage\":\"linear-gradient(90deg, oklch(0.175 0.005 285) 0%, oklch(0.175 0.005 285) 58%, oklab(0.175 0.0012941 -0.00482963 / 0.7) 78%, oklab(0.175 0.0012941 -0.00482963 / 0.3) 92%, rgba(0, 0, 0, 0) 100%)\",\"borderTopWidth\":\"0px\",\"borderRightWidth\":\"0px\",\"borderBottomWidth\":\"0px\",\"borderLeftWidth\":\"0px\",\"boxShadow\":\"rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, oklab(0.965 0.000776457 -0.00289778 / 0.1) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px\",\"borderRadius\":\"16.8px\"}"
     },
     {
       "name": "1440/dark: 卡片不再有非零落影（右端不留暗边）",
@@ -606,14 +606,14 @@
       "detail": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, oklab(0.965 0.000776457 -0.00289778 / 0.1) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px"
     },
     {
-      "name": "1440/dark: 边框由伪元素描边 + 右端 75% → 100% 遮罩淡出",
+      "name": "1440/dark: 边框由伪元素描边 + 右端 60% → 100% 遮罩淡出",
       "ok": true,
-      "detail": "{\"content\":\"\\\"\\\"\",\"borderTopWidth\":\"1px\",\"borderRightWidth\":\"1px\",\"borderBottomWidth\":\"1px\",\"borderLeftWidth\":\"1px\",\"borderRightColor\":\"oklab(0.965 0.000776457 -0.00289778 / 0.1)\",\"maskImage\":\"linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)\",\"webkitMaskImage\":\"linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)\"}"
+      "detail": "{\"content\":\"\\\"\\\"\",\"borderTopWidth\":\"1px\",\"borderRightWidth\":\"1px\",\"borderBottomWidth\":\"1px\",\"borderLeftWidth\":\"1px\",\"borderRightColor\":\"oklab(0.965 0.000776457 -0.00289778 / 0.1)\",\"maskImage\":\"linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)\",\"webkitMaskImage\":\"linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)\"}"
     },
     {
-      "name": "1440/dark: 卡片背景 0–72% 不透明（与 --card 逐像素一致）",
+      "name": "1440/dark: 卡片背景 0–58% 不透明（与 --card 逐像素一致）",
       "ok": true,
-      "detail": "{\"samples\":[[16,16,18],[16,16,18],[16,16,18],[16,16,18],[16,16,18]],\"cardColor\":[16,16,19],\"fractions\":[0.05,0.3,0.6,0.7,0.719]}"
+      "detail": "{\"samples\":[[16,16,18],[16,16,18],[16,16,18],[16,16,18]],\"cardColor\":[16,16,19],\"fractions\":[0.05,0.3,0.5,0.57]}"
     },
     {
       "name": "1440/dark: 卡片背景 100% 透明（只剩页面底色）",
@@ -626,29 +626,34 @@
       "detail": "{\"rows\":287,\"maxEdgeDelta\":0,\"p99\":0,\"longestRun\":0}"
     },
     {
+      "name": "1440/dark: 卡片—地球交界 ±40px 内相邻列色差 ≤2（最大 2）",
+      "ok": true,
+      "detail": "{\"from\":1027,\"to\":1068,\"maxDelta\":2,\"at\":{\"x\":1032,\"y\":21},\"seamX\":1067}"
+    },
+    {
       "name": "1440/dark: 渐隐区 chips 文字对比度 ≥4.5:1",
       "ok": true,
-      "detail": "[{\"text\":\"亚洲9/13\",\"color\":[249,196,101],\"ratio\":10.23,\"at\":{\"x\":91,\"y\":273,\"pixel\":[36,31,21]}},{\"text\":\"欧洲4/4\",\"color\":[114,206,142],\"ratio\":8.7,\"at\":{\"x\":249,\"y\":273,\"pixel\":[22,32,27]}},{\"text\":\"北美洲2/3\",\"color\":[249,196,101],\"ratio\":10.23,\"at\":{\"x\":407,\"y\":273,\"pixel\":[36,31,21]}},{\"text\":\"其他1/2\",\"color\":[249,196,101],\"ratio\":10.23,\"at\":{\"x\":565,\"y\":273,\"pixel\":[36,31,21]}},{\"text\":\"南美洲0/1\",\"color\":[238,109,103],\"ratio\":5.91,\"at\":{\"x\":723,\"y\":273,\"pixel\":[34,21,23]}},{\"text\":\"大洋洲1/1\",\"color\":[114,206,142],\"ratio\":8.98,\"at\":{\"x\":893,\"y\":277,\"pixel\":[19,29,25]}}]"
+      "detail": "[{\"text\":\"亚洲9/13\",\"color\":[249,196,101],\"ratio\":10.23,\"at\":{\"x\":91,\"y\":273,\"pixel\":[36,31,21]}},{\"text\":\"欧洲4/4\",\"color\":[114,206,142],\"ratio\":8.7,\"at\":{\"x\":249,\"y\":273,\"pixel\":[22,32,27]}},{\"text\":\"北美洲2/3\",\"color\":[249,196,101],\"ratio\":10.23,\"at\":{\"x\":407,\"y\":273,\"pixel\":[36,31,21]}},{\"text\":\"其他1/2\",\"color\":[249,196,101],\"ratio\":10.23,\"at\":{\"x\":657,\"y\":271,\"pixel\":[36,31,21]}},{\"text\":\"南美洲0/1\",\"color\":[238,109,103],\"ratio\":5.97,\"at\":{\"x\":734,\"y\":271,\"pixel\":[33,20,22]}},{\"text\":\"大洋洲1/1\",\"color\":[114,206,142],\"ratio\":8.99,\"at\":{\"x\":881,\"y\":273,\"pixel\":[19,29,24]}}]"
     },
     {
       "name": "1440/dark: 渐隐区流量数值 / 单位 / 副行 / delta 对比度 ≥4.5:1",
       "ok": true,
-      "detail": "[{\"name\":\"value\",\"text\":\"389GB\",\"color\":[243,243,245],\"ratio\":17.14,\"at\":{\"x\":807,\"y\":115,\"pixel\":[16,16,19]}},{\"name\":\"unit\",\"text\":\"GB\",\"color\":[157,157,168],\"ratio\":7.08,\"at\":{\"x\":807,\"y\":115,\"pixel\":[16,16,19]}},{\"name\":\"total\",\"text\":\"累计 8.77 TB\",\"color\":[157,157,168],\"ratio\":7.08,\"at\":{\"x\":807,\"y\":115,\"pixel\":[16,16,19]}},{\"name\":\"delta\",\"text\":\"较本月日均 +26%\",\"color\":[70,196,115],\"ratio\":8.51,\"at\":{\"x\":807,\"y\":115,\"pixel\":[16,16,19]}}]"
+      "detail": "[{\"name\":\"value\",\"text\":\"389GB\",\"color\":[243,243,245],\"ratio\":17.27,\"at\":{\"x\":827,\"y\":115,\"pixel\":[15,15,18]}},{\"name\":\"unit\",\"text\":\"GB\",\"color\":[157,157,168],\"ratio\":7.13,\"at\":{\"x\":827,\"y\":115,\"pixel\":[15,15,18]}},{\"name\":\"total\",\"text\":\"累计 8.77 TB\",\"color\":[157,157,168],\"ratio\":7.13,\"at\":{\"x\":827,\"y\":115,\"pixel\":[15,15,18]}},{\"name\":\"delta\",\"text\":\"较本月日均 +26%\",\"color\":[70,196,115],\"ratio\":8.57,\"at\":{\"x\":827,\"y\":115,\"pixel\":[15,15,18]}}]"
     },
     {
-      "name": "1440/dark: 流量数值落在 72% 后的渐隐区（左缘 842.5 ≥ 811.5）",
+      "name": "1440/dark: 流量数值落在 58% 后的渐隐区（左缘 842.5 ≥ 662.3）",
       "ok": true,
-      "detail": "{\"trafficLeft\":842.5,\"fadeStart\":811.52}"
+      "detail": "{\"trafficLeft\":842.5,\"fadeStart\":662.28}"
     },
     {
-      "name": "1440/dark: 大洲 chips 延伸到渐隐区（右缘 1062.0 > 811.5）",
+      "name": "1440/dark: 大洲 chips 延伸到渐隐区（右缘 1062.0 > 662.3）",
       "ok": true,
-      "detail": "{\"chipRow\":{\"left\":64,\"top\":347.703125,\"right\":1062,\"bottom\":371.703125,\"width\":998,\"height\":24},\"fadeStart\":811.52}"
+      "detail": "{\"chipRow\":{\"left\":64,\"top\":347.703125,\"right\":1062,\"bottom\":371.703125,\"width\":998,\"height\":24},\"fadeStart\":662.28}"
     },
     {
       "name": "1440/dark: 主题变化触发地球重绘",
       "ok": true,
-      "detail": "bytes 85078 / 91731"
+      "detail": "bytes 90746 / 97162"
     },
     {
       "name": "1440/dark: 无 console 错误",
@@ -686,29 +691,29 @@
       "detail": "{\"theme\":\"light\",\"lang\":\"zh-CN\"}"
     },
     {
-      "name": "1440/light: 中性陆地点 0.35 / 有节点国家 0.8",
+      "name": "1440/light: 中性陆地点 0.48 / 有节点国家 0.9",
       "ok": true,
-      "detail": "{\"neutral\":0.35,\"country\":0.8}"
+      "detail": "{\"neutral\":0.48,\"country\":0.9}"
     },
     {
-      "name": "1440/light: 中性点明显弱于亮区（层次对比 1.51:1 < 3.44:1）",
+      "name": "1440/light: 中性点明显弱于亮区（层次对比 1.87:1 < 4.13:1）",
       "ok": true,
-      "detail": "{\"neutral\":1.51,\"lit\":[3.44,3.68,3.62]}"
+      "detail": "{\"neutral\":1.87,\"lit\":[4.13,4.43,4.15]}"
     },
     {
       "name": "1440/light: 中性点只是一层极淡底纹（1.1–2.6:1）",
       "ok": true,
-      "detail": "{\"neutral\":1.51}"
+      "detail": "{\"neutral\":1.87}"
     },
     {
-      "name": "1440/light: 亮色中性点合成约 #c9ccd4",
+      "name": "1440/light: 亮色中性点合成约 #b3b8c4（比改前深一档）",
       "ok": true,
-      "detail": "[201,204,212]"
+      "detail": "[180,184,195]"
     },
     {
       "name": "1440/light: 三档节点色对页面底色 ≥4.5:1",
       "ok": true,
-      "detail": "{\"neutral\":1.51,\"dot\":4.05,\"legacyDot\":2.41,\"online\":4.82,\"partial\":5.26,\"offline\":4.67,\"litOnline\":3.44,\"litPartial\":3.68,\"litOffline\":3.62}"
+      "detail": "{\"neutral\":1.87,\"dot\":4.46,\"legacyDot\":2.41,\"online\":4.82,\"partial\":5.26,\"offline\":4.67,\"litOnline\":4.13,\"litPartial\":4.43,\"litOffline\":4.15}"
     },
     {
       "name": "1440/light: 自转配置 0.08 rad/s（约 78.5s 一圈）",
@@ -961,19 +966,19 @@
       "detail": "{\"auto\":\"spinning\",\"focus\":null}"
     },
     {
-      "name": "1440/light: 非聚焦大洲点阵实际变暗（EU 法国 250 vs AS 中国 102 / 255）",
+      "name": "1440/light: 非聚焦大洲点阵实际变暗（EU 法国 255 vs AS 中国 102 / 255）",
       "ok": true,
-      "detail": "[{\"country\":\"FR\",\"alpha\":250,\"pixel\":[255,255,255,250],\"at\":[153,171],\"z\":0.9967626971552133},{\"country\":\"CN\",\"alpha\":102,\"pixel\":[172,75,0,102],\"at\":[295,108],\"z\":0.468177707708602}]"
+      "detail": "[{\"country\":\"FR\",\"alpha\":255,\"pixel\":[255,255,255,255],\"at\":[153,171],\"z\":0.9967626971552133},{\"country\":\"CN\",\"alpha\":102,\"pixel\":[172,75,0,102],\"at\":[295,108],\"z\":0.468177707708602}]"
     },
     {
       "name": "1440/light: 地球在旋转（1.5s 两次截图像素不同）",
       "ok": true,
-      "detail": "bytes 91537 / 92114"
+      "detail": "bytes 97665 / 97437"
     },
     {
-      "name": "1440/light: 卡片背景为水平渐隐（0 / 72% 实色，100% 透明）",
+      "name": "1440/light: 卡片背景为水平渐隐（0–58% 实色，78% 70%，92% 30%，100% 透明）",
       "ok": true,
-      "detail": "{\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"backgroundImage\":\"linear-gradient(90deg, oklch(1 0 0) 0%, oklch(1 0 0) 72%, oklab(1 0 0 / 0.45) 88%, rgba(0, 0, 0, 0) 100%)\",\"borderTopWidth\":\"0px\",\"borderRightWidth\":\"0px\",\"borderBottomWidth\":\"0px\",\"borderLeftWidth\":\"0px\",\"boxShadow\":\"rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, oklab(0.253 -0.00136089 -0.0299691 / 0.1) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px\",\"borderRadius\":\"16.8px\"}"
+      "detail": "{\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"backgroundImage\":\"linear-gradient(90deg, oklch(1 0 0) 0%, oklch(1 0 0) 58%, oklab(1 0 0 / 0.7) 78%, oklab(1 0 0 / 0.3) 92%, rgba(0, 0, 0, 0) 100%)\",\"borderTopWidth\":\"0px\",\"borderRightWidth\":\"0px\",\"borderBottomWidth\":\"0px\",\"borderLeftWidth\":\"0px\",\"boxShadow\":\"rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, oklab(0.253 -0.00136089 -0.0299691 / 0.1) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px\",\"borderRadius\":\"16.8px\"}"
     },
     {
       "name": "1440/light: 卡片不再有非零落影（右端不留暗边）",
@@ -981,14 +986,14 @@
       "detail": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, oklab(0.253 -0.00136089 -0.0299691 / 0.1) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px"
     },
     {
-      "name": "1440/light: 边框由伪元素描边 + 右端 75% → 100% 遮罩淡出",
+      "name": "1440/light: 边框由伪元素描边 + 右端 60% → 100% 遮罩淡出",
       "ok": true,
-      "detail": "{\"content\":\"\\\"\\\"\",\"borderTopWidth\":\"1px\",\"borderRightWidth\":\"1px\",\"borderBottomWidth\":\"1px\",\"borderLeftWidth\":\"1px\",\"borderRightColor\":\"oklab(0.253 -0.00136089 -0.0299691 / 0.1)\",\"maskImage\":\"linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)\",\"webkitMaskImage\":\"linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)\"}"
+      "detail": "{\"content\":\"\\\"\\\"\",\"borderTopWidth\":\"1px\",\"borderRightWidth\":\"1px\",\"borderBottomWidth\":\"1px\",\"borderLeftWidth\":\"1px\",\"borderRightColor\":\"oklab(0.253 -0.00136089 -0.0299691 / 0.1)\",\"maskImage\":\"linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)\",\"webkitMaskImage\":\"linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)\"}"
     },
     {
-      "name": "1440/light: 卡片背景 0–72% 不透明（与 --card 逐像素一致）",
+      "name": "1440/light: 卡片背景 0–58% 不透明（与 --card 逐像素一致）",
       "ok": true,
-      "detail": "{\"samples\":[[255,255,255],[254,255,255],[254,255,255],[255,255,255],[255,255,255]],\"cardColor\":[255,255,255],\"fractions\":[0.05,0.3,0.6,0.7,0.719]}"
+      "detail": "{\"samples\":[[255,255,255],[254,255,255],[255,255,255],[254,255,255]],\"cardColor\":[255,255,255],\"fractions\":[0.05,0.3,0.5,0.57]}"
     },
     {
       "name": "1440/light: 卡片背景 100% 透明（只剩页面底色）",
@@ -1001,29 +1006,34 @@
       "detail": "{\"rows\":287,\"maxEdgeDelta\":0,\"p99\":0,\"longestRun\":0}"
     },
     {
+      "name": "1440/light: 卡片—地球交界 ±40px 内相邻列色差 ≤2（最大 1）",
+      "ok": true,
+      "detail": "{\"from\":1027,\"to\":1068,\"maxDelta\":1,\"at\":{\"x\":1028,\"y\":20},\"seamX\":1067}"
+    },
+    {
       "name": "1440/light: 渐隐区 chips 文字对比度 ≥4.5:1",
       "ok": true,
-      "detail": "[{\"text\":\"亚洲9/13\",\"color\":[141,69,27],\"ratio\":6.26,\"at\":{\"x\":96,\"y\":278,\"pixel\":[248,241,235]}},{\"text\":\"欧洲4/4\",\"color\":[16,107,61],\"ratio\":5.75,\"at\":{\"x\":248,\"y\":271,\"pixel\":[232,242,237]}},{\"text\":\"北美洲2/3\",\"color\":[141,69,27],\"ratio\":6.26,\"at\":{\"x\":408,\"y\":278,\"pixel\":[248,241,235]}},{\"text\":\"其他1/2\",\"color\":[141,69,27],\"ratio\":6.26,\"at\":{\"x\":568,\"y\":278,\"pixel\":[248,241,235]}},{\"text\":\"南美洲0/1\",\"color\":[175,48,53],\"ratio\":5.5,\"at\":{\"x\":843,\"y\":272,\"pixel\":[249,235,237]}},{\"text\":\"大洋洲1/1\",\"color\":[16,107,61],\"ratio\":5.59,\"at\":{\"x\":998,\"y\":272,\"pixel\":[228,239,235]}}]"
+      "detail": "[{\"text\":\"亚洲9/13\",\"color\":[141,69,27],\"ratio\":6.26,\"at\":{\"x\":96,\"y\":278,\"pixel\":[248,241,235]}},{\"text\":\"欧洲4/4\",\"color\":[16,107,61],\"ratio\":5.75,\"at\":{\"x\":248,\"y\":271,\"pixel\":[232,242,237]}},{\"text\":\"北美洲2/3\",\"color\":[141,69,27],\"ratio\":6.26,\"at\":{\"x\":408,\"y\":278,\"pixel\":[248,241,235]}},{\"text\":\"其他1/2\",\"color\":[141,69,27],\"ratio\":6.16,\"at\":{\"x\":680,\"y\":272,\"pixel\":[247,239,234]}},{\"text\":\"南美洲0/1\",\"color\":[175,48,53],\"ratio\":5.5,\"at\":{\"x\":844,\"y\":272,\"pixel\":[249,235,236]}},{\"text\":\"大洋洲1/1\",\"color\":[16,107,61],\"ratio\":5.59,\"at\":{\"x\":998,\"y\":272,\"pixel\":[228,239,235]}}]"
     },
     {
       "name": "1440/light: 渐隐区流量数值 / 单位 / 副行 / delta 对比度 ≥4.5:1",
       "ok": true,
-      "detail": "[{\"name\":\"value\",\"text\":\"389GB\",\"color\":[28,34,49],\"ratio\":15.19,\"at\":{\"x\":950,\"y\":114,\"pixel\":[249,250,251]}},{\"name\":\"unit\",\"text\":\"GB\",\"color\":[95,105,126],\"ratio\":5.28,\"at\":{\"x\":950,\"y\":114,\"pixel\":[249,250,251]}},{\"name\":\"total\",\"text\":\"累计 8.77 TB\",\"color\":[95,105,126],\"ratio\":5.28,\"at\":{\"x\":950,\"y\":114,\"pixel\":[249,250,251]}},{\"name\":\"delta\",\"text\":\"较本月日均 +26%\",\"color\":[0,127,61],\"ratio\":4.9,\"at\":{\"x\":950,\"y\":114,\"pixel\":[249,250,251]}}]"
+      "detail": "[{\"name\":\"value\",\"text\":\"389GB\",\"color\":[28,34,49],\"ratio\":15.19,\"at\":{\"x\":936,\"y\":114,\"pixel\":[249,250,251]}},{\"name\":\"unit\",\"text\":\"GB\",\"color\":[95,105,126],\"ratio\":5.28,\"at\":{\"x\":936,\"y\":114,\"pixel\":[249,250,251]}},{\"name\":\"total\",\"text\":\"累计 8.77 TB\",\"color\":[95,105,126],\"ratio\":5.28,\"at\":{\"x\":936,\"y\":114,\"pixel\":[249,250,251]}},{\"name\":\"delta\",\"text\":\"较本月日均 +26%\",\"color\":[0,127,61],\"ratio\":4.9,\"at\":{\"x\":936,\"y\":114,\"pixel\":[249,250,251]}}]"
     },
     {
-      "name": "1440/light: 流量数值落在 72% 后的渐隐区（左缘 842.5 ≥ 811.5）",
+      "name": "1440/light: 流量数值落在 58% 后的渐隐区（左缘 842.5 ≥ 662.3）",
       "ok": true,
-      "detail": "{\"trafficLeft\":842.5,\"fadeStart\":811.52}"
+      "detail": "{\"trafficLeft\":842.5,\"fadeStart\":662.28}"
     },
     {
-      "name": "1440/light: 大洲 chips 延伸到渐隐区（右缘 1062.0 > 811.5）",
+      "name": "1440/light: 大洲 chips 延伸到渐隐区（右缘 1062.0 > 662.3）",
       "ok": true,
-      "detail": "{\"chipRow\":{\"left\":64,\"top\":347.703125,\"right\":1062,\"bottom\":371.703125,\"width\":998,\"height\":24},\"fadeStart\":811.52}"
+      "detail": "{\"chipRow\":{\"left\":64,\"top\":347.703125,\"right\":1062,\"bottom\":371.703125,\"width\":998,\"height\":24},\"fadeStart\":662.28}"
     },
     {
       "name": "1440/light: 主题变化触发地球重绘",
       "ok": true,
-      "detail": "bytes 91648 / 85046"
+      "detail": "bytes 97492 / 90929"
     },
     {
       "name": "1440/light: 无 console 错误",
@@ -1061,29 +1071,29 @@
       "detail": "{\"theme\":\"dark\",\"lang\":\"zh-CN\"}"
     },
     {
-      "name": "390/dark: 中性陆地点 0.35 / 有节点国家 0.8",
+      "name": "390/dark: 中性陆地点 0.48 / 有节点国家 0.9",
       "ok": true,
-      "detail": "{\"neutral\":0.35,\"country\":0.8}"
+      "detail": "{\"neutral\":0.48,\"country\":0.9}"
     },
     {
-      "name": "390/dark: 中性点明显弱于亮区（层次对比 1.46:1 < 5.94:1）",
+      "name": "390/dark: 中性点明显弱于亮区（层次对比 1.77:1 < 7.34:1）",
       "ok": true,
-      "detail": "{\"neutral\":1.46,\"lit\":[5.94,7.32,3.5]}"
+      "detail": "{\"neutral\":1.77,\"lit\":[7.34,9.15,4.16]}"
     },
     {
       "name": "390/dark: 中性点只是一层极淡底纹（1.1–2.6:1）",
       "ok": true,
-      "detail": "{\"neutral\":1.46}"
+      "detail": "{\"neutral\":1.77}"
     },
     {
-      "name": "390/dark: 亮色中性点合成约 #c9ccd4",
+      "name": "390/dark: 亮色中性点合成约 #b3b8c4（比改前深一档）",
       "ok": true,
-      "detail": "[46,46,48]"
+      "detail": "[59,59,62]"
     },
     {
       "name": "390/dark: 三档节点色对页面底色 ≥4.5:1",
       "ok": true,
-      "detail": "{\"neutral\":1.46,\"dot\":4.18,\"legacyDot\":3.27,\"online\":8.86,\"partial\":11.18,\"offline\":4.94,\"litOnline\":5.94,\"litPartial\":7.32,\"litOffline\":3.5}"
+      "detail": "{\"neutral\":1.77,\"dot\":4.18,\"legacyDot\":3.27,\"online\":8.86,\"partial\":11.18,\"offline\":4.94,\"litOnline\":7.34,\"litPartial\":9.15,\"litOffline\":4.16}"
     },
     {
       "name": "390/dark: 自转配置 0.08 rad/s（约 78.5s 一圈）",
@@ -1198,12 +1208,12 @@
     {
       "name": "390/dark: 地球在旋转（1.5s 两次截图像素不同）",
       "ok": true,
-      "detail": "bytes 44750 / 43653"
+      "detail": "bytes 47136 / 45912"
     },
     {
-      "name": "390/dark: 卡片背景为水平渐隐（0 / 72% 实色，100% 透明）",
+      "name": "390/dark: 卡片背景为水平渐隐（0–58% 实色，78% 70%，92% 30%，100% 透明）",
       "ok": true,
-      "detail": "{\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"backgroundImage\":\"linear-gradient(90deg, oklch(0.175 0.005 285) 0%, oklch(0.175 0.005 285) 72%, oklab(0.175 0.0012941 -0.00482963 / 0.45) 88%, rgba(0, 0, 0, 0) 100%)\",\"borderTopWidth\":\"0px\",\"borderRightWidth\":\"0px\",\"borderBottomWidth\":\"0px\",\"borderLeftWidth\":\"0px\",\"boxShadow\":\"rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, oklab(0.965 0.000776457 -0.00289778 / 0.1) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px\",\"borderRadius\":\"16.8px\"}"
+      "detail": "{\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"backgroundImage\":\"linear-gradient(90deg, oklch(0.175 0.005 285) 0%, oklch(0.175 0.005 285) 58%, oklab(0.175 0.0012941 -0.00482963 / 0.7) 78%, oklab(0.175 0.0012941 -0.00482963 / 0.3) 92%, rgba(0, 0, 0, 0) 100%)\",\"borderTopWidth\":\"0px\",\"borderRightWidth\":\"0px\",\"borderBottomWidth\":\"0px\",\"borderLeftWidth\":\"0px\",\"boxShadow\":\"rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, oklab(0.965 0.000776457 -0.00289778 / 0.1) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px\",\"borderRadius\":\"16.8px\"}"
     },
     {
       "name": "390/dark: 卡片不再有非零落影（右端不留暗边）",
@@ -1211,14 +1221,14 @@
       "detail": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, oklab(0.965 0.000776457 -0.00289778 / 0.1) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px"
     },
     {
-      "name": "390/dark: 边框由伪元素描边 + 右端 75% → 100% 遮罩淡出",
+      "name": "390/dark: 边框由伪元素描边 + 右端 60% → 100% 遮罩淡出",
       "ok": true,
-      "detail": "{\"content\":\"\\\"\\\"\",\"borderTopWidth\":\"1px\",\"borderRightWidth\":\"1px\",\"borderBottomWidth\":\"1px\",\"borderLeftWidth\":\"1px\",\"borderRightColor\":\"oklab(0.965 0.000776457 -0.00289778 / 0.1)\",\"maskImage\":\"linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)\",\"webkitMaskImage\":\"linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)\"}"
+      "detail": "{\"content\":\"\\\"\\\"\",\"borderTopWidth\":\"1px\",\"borderRightWidth\":\"1px\",\"borderBottomWidth\":\"1px\",\"borderLeftWidth\":\"1px\",\"borderRightColor\":\"oklab(0.965 0.000776457 -0.00289778 / 0.1)\",\"maskImage\":\"linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)\",\"webkitMaskImage\":\"linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)\"}"
     },
     {
-      "name": "390/dark: 卡片背景 0–72% 不透明（与 --card 逐像素一致）",
+      "name": "390/dark: 卡片背景 0–58% 不透明（与 --card 逐像素一致）",
       "ok": true,
-      "detail": "{\"samples\":[[16,16,18],[16,16,18],[16,16,18],[16,16,18],[16,16,18]],\"cardColor\":[16,16,19],\"fractions\":[0.05,0.3,0.6,0.7,0.719]}"
+      "detail": "{\"samples\":[[16,16,18],[16,16,18],[16,16,18],[16,16,18]],\"cardColor\":[16,16,19],\"fractions\":[0.05,0.3,0.5,0.57]}"
     },
     {
       "name": "390/dark: 卡片背景 100% 透明（只剩页面底色）",
@@ -1233,7 +1243,7 @@
     {
       "name": "390/dark: 渐隐区 chips 文字对比度 ≥4.5:1",
       "ok": true,
-      "detail": "[{\"text\":\"亚洲9/13\",\"color\":[249,196,101],\"ratio\":10.23,\"at\":{\"x\":87,\"y\":405,\"pixel\":[36,31,21]}},{\"text\":\"欧洲4/4\",\"color\":[114,206,142],\"ratio\":8.7,\"at\":{\"x\":225,\"y\":405,\"pixel\":[22,32,27]}},{\"text\":\"北美洲2/3\",\"color\":[249,196,101],\"ratio\":10.23,\"at\":{\"x\":87,\"y\":435,\"pixel\":[36,31,21]}},{\"text\":\"其他1/2\",\"color\":[249,196,101],\"ratio\":10.23,\"at\":{\"x\":227,\"y\":435,\"pixel\":[36,31,21]}},{\"text\":\"南美洲0/1\",\"color\":[238,109,103],\"ratio\":5.91,\"at\":{\"x\":87,\"y\":465,\"pixel\":[34,21,23]}},{\"text\":\"大洋洲1/1\",\"color\":[114,206,142],\"ratio\":8.7,\"at\":{\"x\":225,\"y\":465,\"pixel\":[22,32,27]}}]"
+      "detail": "[{\"text\":\"亚洲9/13\",\"color\":[249,196,101],\"ratio\":10.23,\"at\":{\"x\":87,\"y\":405,\"pixel\":[36,31,21]}},{\"text\":\"欧洲4/4\",\"color\":[114,206,142],\"ratio\":8.79,\"at\":{\"x\":225,\"y\":405,\"pixel\":[21,31,27]}},{\"text\":\"北美洲2/3\",\"color\":[249,196,101],\"ratio\":10.23,\"at\":{\"x\":87,\"y\":435,\"pixel\":[36,31,21]}},{\"text\":\"其他1/2\",\"color\":[249,196,101],\"ratio\":10.34,\"at\":{\"x\":225,\"y\":435,\"pixel\":[35,30,21]}},{\"text\":\"南美洲0/1\",\"color\":[238,109,103],\"ratio\":5.91,\"at\":{\"x\":87,\"y\":465,\"pixel\":[34,21,23]}},{\"text\":\"大洋洲1/1\",\"color\":[114,206,142],\"ratio\":8.79,\"at\":{\"x\":225,\"y\":465,\"pixel\":[21,31,27]}}]"
     },
     {
       "name": "390/dark: 渐隐区流量数值 / 单位 / 副行 / delta 对比度 ≥4.5:1",
@@ -1243,7 +1253,7 @@
     {
       "name": "390/dark: 主题变化触发地球重绘",
       "ok": true,
-      "detail": "bytes 43197 / 45397"
+      "detail": "bytes 46079 / 49979"
     },
     {
       "name": "390/dark: 无 console 错误",
@@ -1281,29 +1291,29 @@
       "detail": "{\"theme\":\"light\",\"lang\":\"zh-CN\"}"
     },
     {
-      "name": "390/light: 中性陆地点 0.35 / 有节点国家 0.8",
+      "name": "390/light: 中性陆地点 0.48 / 有节点国家 0.9",
       "ok": true,
-      "detail": "{\"neutral\":0.35,\"country\":0.8}"
+      "detail": "{\"neutral\":0.48,\"country\":0.9}"
     },
     {
-      "name": "390/light: 中性点明显弱于亮区（层次对比 1.51:1 < 3.44:1）",
+      "name": "390/light: 中性点明显弱于亮区（层次对比 1.87:1 < 4.13:1）",
       "ok": true,
-      "detail": "{\"neutral\":1.51,\"lit\":[3.44,3.68,3.62]}"
+      "detail": "{\"neutral\":1.87,\"lit\":[4.13,4.43,4.15]}"
     },
     {
       "name": "390/light: 中性点只是一层极淡底纹（1.1–2.6:1）",
       "ok": true,
-      "detail": "{\"neutral\":1.51}"
+      "detail": "{\"neutral\":1.87}"
     },
     {
-      "name": "390/light: 亮色中性点合成约 #c9ccd4",
+      "name": "390/light: 亮色中性点合成约 #b3b8c4（比改前深一档）",
       "ok": true,
-      "detail": "[201,204,212]"
+      "detail": "[180,184,195]"
     },
     {
       "name": "390/light: 三档节点色对页面底色 ≥4.5:1",
       "ok": true,
-      "detail": "{\"neutral\":1.51,\"dot\":4.05,\"legacyDot\":2.41,\"online\":4.82,\"partial\":5.26,\"offline\":4.67,\"litOnline\":3.44,\"litPartial\":3.68,\"litOffline\":3.62}"
+      "detail": "{\"neutral\":1.87,\"dot\":4.46,\"legacyDot\":2.41,\"online\":4.82,\"partial\":5.26,\"offline\":4.67,\"litOnline\":4.13,\"litPartial\":4.43,\"litOffline\":4.15}"
     },
     {
       "name": "390/light: 自转配置 0.08 rad/s（约 78.5s 一圈）",
@@ -1418,12 +1428,12 @@
     {
       "name": "390/light: 地球在旋转（1.5s 两次截图像素不同）",
       "ok": true,
-      "detail": "bytes 46185 / 46345"
+      "detail": "bytes 51555 / 50669"
     },
     {
-      "name": "390/light: 卡片背景为水平渐隐（0 / 72% 实色，100% 透明）",
+      "name": "390/light: 卡片背景为水平渐隐（0–58% 实色，78% 70%，92% 30%，100% 透明）",
       "ok": true,
-      "detail": "{\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"backgroundImage\":\"linear-gradient(90deg, oklch(1 0 0) 0%, oklch(1 0 0) 72%, oklab(1 0 0 / 0.45) 88%, rgba(0, 0, 0, 0) 100%)\",\"borderTopWidth\":\"0px\",\"borderRightWidth\":\"0px\",\"borderBottomWidth\":\"0px\",\"borderLeftWidth\":\"0px\",\"boxShadow\":\"rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, oklab(0.253 -0.00136089 -0.0299691 / 0.1) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px\",\"borderRadius\":\"16.8px\"}"
+      "detail": "{\"backgroundColor\":\"rgba(0, 0, 0, 0)\",\"backgroundImage\":\"linear-gradient(90deg, oklch(1 0 0) 0%, oklch(1 0 0) 58%, oklab(1 0 0 / 0.7) 78%, oklab(1 0 0 / 0.3) 92%, rgba(0, 0, 0, 0) 100%)\",\"borderTopWidth\":\"0px\",\"borderRightWidth\":\"0px\",\"borderBottomWidth\":\"0px\",\"borderLeftWidth\":\"0px\",\"boxShadow\":\"rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, oklab(0.253 -0.00136089 -0.0299691 / 0.1) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px\",\"borderRadius\":\"16.8px\"}"
     },
     {
       "name": "390/light: 卡片不再有非零落影（右端不留暗边）",
@@ -1431,14 +1441,14 @@
       "detail": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, oklab(0.253 -0.00136089 -0.0299691 / 0.1) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px"
     },
     {
-      "name": "390/light: 边框由伪元素描边 + 右端 75% → 100% 遮罩淡出",
+      "name": "390/light: 边框由伪元素描边 + 右端 60% → 100% 遮罩淡出",
       "ok": true,
-      "detail": "{\"content\":\"\\\"\\\"\",\"borderTopWidth\":\"1px\",\"borderRightWidth\":\"1px\",\"borderBottomWidth\":\"1px\",\"borderLeftWidth\":\"1px\",\"borderRightColor\":\"oklab(0.253 -0.00136089 -0.0299691 / 0.1)\",\"maskImage\":\"linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)\",\"webkitMaskImage\":\"linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)\"}"
+      "detail": "{\"content\":\"\\\"\\\"\",\"borderTopWidth\":\"1px\",\"borderRightWidth\":\"1px\",\"borderBottomWidth\":\"1px\",\"borderLeftWidth\":\"1px\",\"borderRightColor\":\"oklab(0.253 -0.00136089 -0.0299691 / 0.1)\",\"maskImage\":\"linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)\",\"webkitMaskImage\":\"linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)\"}"
     },
     {
-      "name": "390/light: 卡片背景 0–72% 不透明（与 --card 逐像素一致）",
+      "name": "390/light: 卡片背景 0–58% 不透明（与 --card 逐像素一致）",
       "ok": true,
-      "detail": "{\"samples\":[[255,255,255],[255,255,255],[255,255,255],[255,255,255],[255,255,255]],\"cardColor\":[255,255,255],\"fractions\":[0.05,0.3,0.6,0.7,0.719]}"
+      "detail": "{\"samples\":[[255,255,255],[255,255,255],[255,255,255],[255,255,255]],\"cardColor\":[255,255,255],\"fractions\":[0.05,0.3,0.5,0.57]}"
     },
     {
       "name": "390/light: 卡片背景 100% 透明（只剩页面底色）",
@@ -1453,7 +1463,7 @@
     {
       "name": "390/light: 渐隐区 chips 文字对比度 ≥4.5:1",
       "ok": true,
-      "detail": "[{\"text\":\"亚洲9/13\",\"color\":[141,69,27],\"ratio\":6.26,\"at\":{\"x\":88,\"y\":406,\"pixel\":[248,241,235]}},{\"text\":\"欧洲4/4\",\"color\":[16,107,61],\"ratio\":5.64,\"at\":{\"x\":322,\"y\":406,\"pixel\":[229,240,236]}},{\"text\":\"北美洲2/3\",\"color\":[141,69,27],\"ratio\":6.26,\"at\":{\"x\":88,\"y\":438,\"pixel\":[248,241,235]}},{\"text\":\"其他1/2\",\"color\":[141,69,27],\"ratio\":5.99,\"at\":{\"x\":328,\"y\":436,\"pixel\":[243,236,231]}},{\"text\":\"南美洲0/1\",\"color\":[175,48,53],\"ratio\":5.63,\"at\":{\"x\":88,\"y\":470,\"pixel\":[251,238,239]}},{\"text\":\"大洋洲1/1\",\"color\":[16,107,61],\"ratio\":5.64,\"at\":{\"x\":322,\"y\":466,\"pixel\":[229,240,236]}}]"
+      "detail": "[{\"text\":\"亚洲9/13\",\"color\":[141,69,27],\"ratio\":6.26,\"at\":{\"x\":88,\"y\":406,\"pixel\":[248,241,235]}},{\"text\":\"欧洲4/4\",\"color\":[16,107,61],\"ratio\":5.64,\"at\":{\"x\":318,\"y\":406,\"pixel\":[229,240,236]}},{\"text\":\"北美洲2/3\",\"color\":[141,69,27],\"ratio\":6.26,\"at\":{\"x\":88,\"y\":438,\"pixel\":[248,241,235]}},{\"text\":\"其他1/2\",\"color\":[141,69,27],\"ratio\":5.99,\"at\":{\"x\":318,\"y\":436,\"pixel\":[243,236,231]}},{\"text\":\"南美洲0/1\",\"color\":[175,48,53],\"ratio\":5.63,\"at\":{\"x\":88,\"y\":470,\"pixel\":[251,238,239]}},{\"text\":\"大洋洲1/1\",\"color\":[16,107,61],\"ratio\":5.64,\"at\":{\"x\":318,\"y\":466,\"pixel\":[229,240,236]}}]"
     },
     {
       "name": "390/light: 渐隐区流量数值 / 单位 / 副行 / delta 对比度 ≥4.5:1",
@@ -1463,7 +1473,7 @@
     {
       "name": "390/light: 主题变化触发地球重绘",
       "ok": true,
-      "detail": "bytes 45099 / 43602"
+      "detail": "bytes 50172 / 45833"
     },
     {
       "name": "390/light: 无 console 错误",
@@ -1501,29 +1511,29 @@
       "detail": "{\"theme\":\"dark\",\"lang\":\"zh-CN\"}"
     },
     {
-      "name": "1440/reduced-motion: 中性陆地点 0.35 / 有节点国家 0.8",
+      "name": "1440/reduced-motion: 中性陆地点 0.48 / 有节点国家 0.9",
       "ok": true,
-      "detail": "{\"neutral\":0.35,\"country\":0.8}"
+      "detail": "{\"neutral\":0.48,\"country\":0.9}"
     },
     {
-      "name": "1440/reduced-motion: 中性点明显弱于亮区（层次对比 1.46:1 < 5.94:1）",
+      "name": "1440/reduced-motion: 中性点明显弱于亮区（层次对比 1.77:1 < 7.34:1）",
       "ok": true,
-      "detail": "{\"neutral\":1.46,\"lit\":[5.94,7.32,3.5]}"
+      "detail": "{\"neutral\":1.77,\"lit\":[7.34,9.15,4.16]}"
     },
     {
       "name": "1440/reduced-motion: 中性点只是一层极淡底纹（1.1–2.6:1）",
       "ok": true,
-      "detail": "{\"neutral\":1.46}"
+      "detail": "{\"neutral\":1.77}"
     },
     {
-      "name": "1440/reduced-motion: 亮色中性点合成约 #c9ccd4",
+      "name": "1440/reduced-motion: 亮色中性点合成约 #b3b8c4（比改前深一档）",
       "ok": true,
-      "detail": "[46,46,48]"
+      "detail": "[59,59,62]"
     },
     {
       "name": "1440/reduced-motion: 三档节点色对页面底色 ≥4.5:1",
       "ok": true,
-      "detail": "{\"neutral\":1.46,\"dot\":4.18,\"legacyDot\":3.27,\"online\":8.86,\"partial\":11.18,\"offline\":4.94,\"litOnline\":5.94,\"litPartial\":7.32,\"litOffline\":3.5}"
+      "detail": "{\"neutral\":1.77,\"dot\":4.18,\"legacyDot\":3.27,\"online\":8.86,\"partial\":11.18,\"offline\":4.94,\"litOnline\":7.34,\"litPartial\":9.15,\"litOffline\":4.16}"
     },
     {
       "name": "1440/reduced-motion: 自转配置 0.08 rad/s（约 78.5s 一圈）",
@@ -1568,7 +1578,7 @@
     {
       "name": "1440/reduced-motion: 1.5s 两次截图完全相同",
       "ok": true,
-      "detail": "bytes 43345 / 43345"
+      "detail": "bytes 45945 / 45945"
     },
     {
       "name": "1440/reduced-motion: 画布取样可用",
@@ -1601,14 +1611,14 @@
       "detail": "{\"pixel\":[70,196,115,252],\"expected\":[70,196,115,255]}"
     },
     {
-      "name": "1440/reduced-motion: 节点直径随台数变大（JP 4 台 8px > HK 1 台 4px）",
+      "name": "1440/reduced-motion: 节点直径随台数变大（JP 4 台标称 9px > HK 1 台标称 5px）",
       "ok": true,
-      "detail": "{\"jp\":8,\"hk\":3}"
+      "detail": "{\"jp\":8,\"hk\":4}"
     },
     {
-      "name": "1440/reduced-motion: 节点直径约等于 2 × 半径（直径 4–9px）",
+      "name": "1440/reduced-motion: 节点直径约等于 2 × 半径（直径 5–10px）",
       "ok": true,
-      "detail": "{\"hk\":{\"diameter\":3,\"radius\":2},\"jp\":{\"diameter\":8,\"radius\":4}}"
+      "detail": "{\"hk\":{\"diameter\":4,\"radius\":2.5},\"jp\":{\"diameter\":8,\"radius\":4.5}}"
     },
     {
       "name": "1440/reduced-motion: JP 悬停命中",
@@ -1728,7 +1738,7 @@
     {
       "name": "1440/reduced-motion: 点击不产生跳转 / 弹窗",
       "ok": true,
-      "detail": "{\"url\":\"http://127.0.0.1:56816/status\",\"dialog\":false,\"tooltip\":true}"
+      "detail": "{\"url\":\"http://127.0.0.1:60604/status\",\"dialog\":false,\"tooltip\":true}"
     },
     {
       "name": "1440/reduced-motion: 无 console 错误",
@@ -1786,29 +1796,29 @@
       "detail": "{\"theme\":\"dark\",\"lang\":\"en\"}"
     },
     {
-      "name": "1440/en: 中性陆地点 0.35 / 有节点国家 0.8",
+      "name": "1440/en: 中性陆地点 0.48 / 有节点国家 0.9",
       "ok": true,
-      "detail": "{\"neutral\":0.35,\"country\":0.8}"
+      "detail": "{\"neutral\":0.48,\"country\":0.9}"
     },
     {
-      "name": "1440/en: 中性点明显弱于亮区（层次对比 1.46:1 < 5.94:1）",
+      "name": "1440/en: 中性点明显弱于亮区（层次对比 1.77:1 < 7.34:1）",
       "ok": true,
-      "detail": "{\"neutral\":1.46,\"lit\":[5.94,7.32,3.5]}"
+      "detail": "{\"neutral\":1.77,\"lit\":[7.34,9.15,4.16]}"
     },
     {
       "name": "1440/en: 中性点只是一层极淡底纹（1.1–2.6:1）",
       "ok": true,
-      "detail": "{\"neutral\":1.46}"
+      "detail": "{\"neutral\":1.77}"
     },
     {
-      "name": "1440/en: 亮色中性点合成约 #c9ccd4",
+      "name": "1440/en: 亮色中性点合成约 #b3b8c4（比改前深一档）",
       "ok": true,
-      "detail": "[46,46,48]"
+      "detail": "[59,59,62]"
     },
     {
       "name": "1440/en: 三档节点色对页面底色 ≥4.5:1",
       "ok": true,
-      "detail": "{\"neutral\":1.46,\"dot\":4.18,\"legacyDot\":3.27,\"online\":8.86,\"partial\":11.18,\"offline\":4.94,\"litOnline\":5.94,\"litPartial\":7.32,\"litOffline\":3.5}"
+      "detail": "{\"neutral\":1.77,\"dot\":4.18,\"legacyDot\":3.27,\"online\":8.86,\"partial\":11.18,\"offline\":4.94,\"litOnline\":7.34,\"litPartial\":9.15,\"litOffline\":4.16}"
     },
     {
       "name": "1440/en: 自转配置 0.08 rad/s（约 78.5s 一圈）",
@@ -2346,40 +2356,40 @@
           "offline": "oklch(0.62 0.2 25)"
         },
         "neutralSurface": [
-          46,
-          46,
-          48
+          59,
+          59,
+          62
         ],
         "litSurface": {
           "online": [
-            58,
-            159,
-            94
+            64,
+            178,
+            105
           ],
           "partial": [
-            202,
-            148,
-            36
+            226,
+            166,
+            39
           ],
           "offline": [
-            186,
-            56,
-            56
+            208,
+            61,
+            61
           ]
         }
       },
-      "neutralAlpha": 0.35,
-      "countryAlpha": 0.8,
+      "neutralAlpha": 0.48,
+      "countryAlpha": 0.9,
       "contrast": {
-        "neutral": 1.46,
+        "neutral": 1.77,
         "dot": 4.18,
         "legacyDot": 3.27,
         "online": 8.86,
         "partial": 11.18,
         "offline": 4.94,
-        "litOnline": 5.94,
-        "litPartial": 7.32,
-        "litOffline": 3.5
+        "litOnline": 7.34,
+        "litPartial": 9.15,
+        "litOffline": 4.16
       },
       "hero": {
         "left": 44,
@@ -2408,7 +2418,7 @@
       "cardPaddingRight": 48,
       "cardSurface": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "linear-gradient(90deg, oklch(0.175 0.005 285) 0%, oklch(0.175 0.005 285) 72%, oklab(0.175 0.0012941 -0.00482963 / 0.45) 88%, rgba(0, 0, 0, 0) 100%)",
+        "backgroundImage": "linear-gradient(90deg, oklch(0.175 0.005 285) 0%, oklch(0.175 0.005 285) 58%, oklab(0.175 0.0012941 -0.00482963 / 0.7) 78%, oklab(0.175 0.0012941 -0.00482963 / 0.3) 92%, rgba(0, 0, 0, 0) 100%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -2423,8 +2433,8 @@
         "borderBottomWidth": "1px",
         "borderLeftWidth": "1px",
         "borderRightColor": "oklab(0.965 0.000776457 -0.00289778 / 0.1)",
-        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)",
-        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)"
+        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)",
+        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)"
       },
       "stage": {
         "left": 1070,
@@ -2457,7 +2467,7 @@
       "globeMode": "spin",
       "globeFacing": "137",
       "globeAuto": "spinning",
-      "globeRotation": 138,
+      "globeRotation": 137,
       "globePitch": 0,
       "globeTween": "false",
       "focusContinent": null,
@@ -2493,7 +2503,7 @@
       },
       "glow": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.662 -0.0168454 -0.178206 / 0.04) 0%, rgba(0, 0, 0, 0) 70%)",
+        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.662 -0.0168454 -0.178206 / 0.05) 0%, rgba(0, 0, 0, 0) 70%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -2892,40 +2902,40 @@
           "offline": "oklch(0.62 0.2 25)"
         },
         "neutralSurface": [
-          46,
-          46,
-          48
+          59,
+          59,
+          62
         ],
         "litSurface": {
           "online": [
-            58,
-            159,
-            94
+            64,
+            178,
+            105
           ],
           "partial": [
-            202,
-            148,
-            36
+            226,
+            166,
+            39
           ],
           "offline": [
-            186,
-            56,
-            56
+            208,
+            61,
+            61
           ]
         }
       },
-      "neutralAlpha": 0.35,
-      "countryAlpha": 0.8,
+      "neutralAlpha": 0.48,
+      "countryAlpha": 0.9,
       "contrast": {
-        "neutral": 1.46,
+        "neutral": 1.77,
         "dot": 4.18,
         "legacyDot": 3.27,
         "online": 8.86,
         "partial": 11.18,
         "offline": 4.94,
-        "litOnline": 5.94,
-        "litPartial": 7.32,
-        "litOffline": 3.5
+        "litOnline": 7.34,
+        "litPartial": 9.15,
+        "litOffline": 4.16
       },
       "hero": {
         "left": 44,
@@ -2954,7 +2964,7 @@
       "cardPaddingRight": 48,
       "cardSurface": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "linear-gradient(90deg, oklch(0.175 0.005 285) 0%, oklch(0.175 0.005 285) 72%, oklab(0.175 0.0012941 -0.00482963 / 0.45) 88%, rgba(0, 0, 0, 0) 100%)",
+        "backgroundImage": "linear-gradient(90deg, oklch(0.175 0.005 285) 0%, oklch(0.175 0.005 285) 58%, oklab(0.175 0.0012941 -0.00482963 / 0.7) 78%, oklab(0.175 0.0012941 -0.00482963 / 0.3) 92%, rgba(0, 0, 0, 0) 100%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -2969,8 +2979,8 @@
         "borderBottomWidth": "1px",
         "borderLeftWidth": "1px",
         "borderRightColor": "oklab(0.965 0.000776457 -0.00289778 / 0.1)",
-        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)",
-        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)"
+        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)",
+        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)"
       },
       "stage": {
         "left": 1070,
@@ -3039,7 +3049,7 @@
       },
       "glow": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.662 -0.0168454 -0.178206 / 0.04) 0%, rgba(0, 0, 0, 0) 70%)",
+        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.662 -0.0168454 -0.178206 / 0.05) 0%, rgba(0, 0, 0, 0) 70%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -3356,40 +3366,40 @@
           "offline": "oklch(0.62 0.2 25)"
         },
         "neutralSurface": [
-          46,
-          46,
-          48
+          59,
+          59,
+          62
         ],
         "litSurface": {
           "online": [
-            58,
-            159,
-            94
+            64,
+            178,
+            105
           ],
           "partial": [
-            202,
-            148,
-            36
+            226,
+            166,
+            39
           ],
           "offline": [
-            186,
-            56,
-            56
+            208,
+            61,
+            61
           ]
         }
       },
-      "neutralAlpha": 0.35,
-      "countryAlpha": 0.8,
+      "neutralAlpha": 0.48,
+      "countryAlpha": 0.9,
       "contrast": {
-        "neutral": 1.46,
+        "neutral": 1.77,
         "dot": 4.18,
         "legacyDot": 3.27,
         "online": 8.86,
         "partial": 11.18,
         "offline": 4.94,
-        "litOnline": 5.94,
-        "litPartial": 7.32,
-        "litOffline": 3.5
+        "litOnline": 7.34,
+        "litPartial": 9.15,
+        "litOffline": 4.16
       },
       "hero": {
         "left": 44,
@@ -3418,7 +3428,7 @@
       "cardPaddingRight": 48,
       "cardSurface": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "linear-gradient(90deg, oklch(0.175 0.005 285) 0%, oklch(0.175 0.005 285) 72%, oklab(0.175 0.0012941 -0.00482963 / 0.45) 88%, rgba(0, 0, 0, 0) 100%)",
+        "backgroundImage": "linear-gradient(90deg, oklch(0.175 0.005 285) 0%, oklch(0.175 0.005 285) 58%, oklab(0.175 0.0012941 -0.00482963 / 0.7) 78%, oklab(0.175 0.0012941 -0.00482963 / 0.3) 92%, rgba(0, 0, 0, 0) 100%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -3433,8 +3443,8 @@
         "borderBottomWidth": "1px",
         "borderLeftWidth": "1px",
         "borderRightColor": "oklab(0.965 0.000776457 -0.00289778 / 0.1)",
-        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)",
-        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)"
+        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)",
+        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)"
       },
       "stage": {
         "left": 1070,
@@ -3503,7 +3513,7 @@
       },
       "glow": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.662 -0.0168454 -0.178206 / 0.04) 0%, rgba(0, 0, 0, 0) 70%)",
+        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.662 -0.0168454 -0.178206 / 0.05) 0%, rgba(0, 0, 0, 0) 70%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -3815,12 +3825,12 @@
     "1440/dark-focus-dim": [
       {
         "country": "FR",
-        "alpha": 250,
+        "alpha": 255,
         "pixel": [
           16,
           16,
-          18,
-          250
+          19,
+          255
         ],
         "at": [
           153,
@@ -3859,16 +3869,10 @@
         "fractions": [
           0.05,
           0.3,
-          0.6,
-          0.7,
-          0.719
+          0.5,
+          0.57
         ],
         "samples": [
-          [
-            16,
-            16,
-            18
-          ],
           [
             16,
             16,
@@ -3895,6 +3899,64 @@
           10,
           12
         ],
+        "fadeFractions": [
+          0.5,
+          0.58,
+          0.68,
+          0.78,
+          0.88,
+          0.98
+        ],
+        "fadeProfile": [
+          {
+            "fraction": 0.5,
+            "pixel": [
+              16,
+              16,
+              18
+            ]
+          },
+          {
+            "fraction": 0.58,
+            "pixel": [
+              16,
+              16,
+              18
+            ]
+          },
+          {
+            "fraction": 0.68,
+            "pixel": [
+              14,
+              15,
+              18
+            ]
+          },
+          {
+            "fraction": 0.78,
+            "pixel": [
+              14,
+              14,
+              17
+            ]
+          },
+          {
+            "fraction": 0.88,
+            "pixel": [
+              12,
+              12,
+              14
+            ]
+          },
+          {
+            "fraction": 0.98,
+            "pixel": [
+              10,
+              10,
+              12
+            ]
+          }
+        ],
         "cardColor": [
           16,
           16,
@@ -3911,6 +3973,66 @@
         "maxEdgeDelta": 0,
         "p99": 0,
         "longestRun": 0
+      },
+      "seam": {
+        "from": 1027,
+        "to": 1068,
+        "maxDelta": 2,
+        "at": {
+          "x": 1032,
+          "y": 21
+        },
+        "seamX": 1067,
+        "profile": [
+          {
+            "offset": -80,
+            "pixel": [
+              11,
+              11,
+              14
+            ]
+          },
+          {
+            "offset": -60,
+            "pixel": [
+              11,
+              11,
+              13
+            ]
+          },
+          {
+            "offset": -40,
+            "pixel": [
+              11,
+              11,
+              12
+            ]
+          },
+          {
+            "offset": -20,
+            "pixel": [
+              10,
+              10,
+              12
+            ]
+          },
+          {
+            "offset": 0,
+            "pixel": [
+              10,
+              10,
+              12
+            ]
+          },
+          {
+            "offset": 20,
+            "pixel": [
+              10,
+              10,
+              12
+            ]
+          }
+        ]
       },
       "chips": [
         {
@@ -3976,8 +4098,8 @@
           ],
           "ratio": 10.23,
           "at": {
-            "x": 565,
-            "y": 273,
+            "x": 657,
+            "y": 271,
             "pixel": [
               36,
               31,
@@ -3992,14 +4114,14 @@
             109,
             103
           ],
-          "ratio": 5.91,
+          "ratio": 5.97,
           "at": {
-            "x": 723,
-            "y": 273,
+            "x": 734,
+            "y": 271,
             "pixel": [
-              34,
-              21,
-              23
+              33,
+              20,
+              22
             ]
           }
         },
@@ -4010,14 +4132,14 @@
             206,
             142
           ],
-          "ratio": 8.98,
+          "ratio": 8.99,
           "at": {
-            "x": 893,
-            "y": 277,
+            "x": 881,
+            "y": 273,
             "pixel": [
               19,
               29,
-              25
+              24
             ]
           }
         }
@@ -4031,14 +4153,14 @@
             243,
             245
           ],
-          "ratio": 17.14,
+          "ratio": 17.27,
           "at": {
-            "x": 807,
+            "x": 827,
             "y": 115,
             "pixel": [
-              16,
-              16,
-              19
+              15,
+              15,
+              18
             ]
           }
         },
@@ -4050,14 +4172,14 @@
             157,
             168
           ],
-          "ratio": 7.08,
+          "ratio": 7.13,
           "at": {
-            "x": 807,
+            "x": 827,
             "y": 115,
             "pixel": [
-              16,
-              16,
-              19
+              15,
+              15,
+              18
             ]
           }
         },
@@ -4069,14 +4191,14 @@
             157,
             168
           ],
-          "ratio": 7.08,
+          "ratio": 7.13,
           "at": {
-            "x": 807,
+            "x": 827,
             "y": 115,
             "pixel": [
-              16,
-              16,
-              19
+              15,
+              15,
+              18
             ]
           }
         },
@@ -4088,14 +4210,14 @@
             196,
             115
           ],
-          "ratio": 8.51,
+          "ratio": 8.57,
           "at": {
-            "x": 807,
+            "x": 827,
             "y": 115,
             "pixel": [
-              16,
-              16,
-              19
+              15,
+              15,
+              18
             ]
           }
         }
@@ -4113,47 +4235,47 @@
       "lang": "zh-CN",
       "colors": {
         "background": "oklch(0.979 0.003 264.5)",
-        "dot": "rgb(114, 122, 140)",
+        "dot": "rgb(107, 115, 136)",
         "nodePalette": {
           "online": "oklch(0.52 0.14 152)",
           "partial": "oklch(0.53 0.146 49)",
           "offline": "oklch(0.57 0.208 25.3)"
         },
         "neutralSurface": [
-          201,
-          204,
-          212
+          180,
+          184,
+          195
         ],
         "litSurface": {
           "online": [
-            49,
-            151,
-            99
+            24,
+            138,
+            80
           ],
           "partial": [
-            186,
-            110,
-            50
+            179,
+            92,
+            25
           ],
           "offline": [
-            222,
-            82,
-            88
+            219,
+            61,
+            68
           ]
         }
       },
-      "neutralAlpha": 0.35,
-      "countryAlpha": 0.8,
+      "neutralAlpha": 0.48,
+      "countryAlpha": 0.9,
       "contrast": {
-        "neutral": 1.51,
-        "dot": 4.05,
+        "neutral": 1.87,
+        "dot": 4.46,
         "legacyDot": 2.41,
         "online": 4.82,
         "partial": 5.26,
         "offline": 4.67,
-        "litOnline": 3.44,
-        "litPartial": 3.68,
-        "litOffline": 3.62
+        "litOnline": 4.13,
+        "litPartial": 4.43,
+        "litOffline": 4.15
       },
       "hero": {
         "left": 44,
@@ -4182,7 +4304,7 @@
       "cardPaddingRight": 48,
       "cardSurface": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "linear-gradient(90deg, oklch(1 0 0) 0%, oklch(1 0 0) 72%, oklab(1 0 0 / 0.45) 88%, rgba(0, 0, 0, 0) 100%)",
+        "backgroundImage": "linear-gradient(90deg, oklch(1 0 0) 0%, oklch(1 0 0) 58%, oklab(1 0 0 / 0.7) 78%, oklab(1 0 0 / 0.3) 92%, rgba(0, 0, 0, 0) 100%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -4197,8 +4319,8 @@
         "borderBottomWidth": "1px",
         "borderLeftWidth": "1px",
         "borderRightColor": "oklab(0.253 -0.00136089 -0.0299691 / 0.1)",
-        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)",
-        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)"
+        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)",
+        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)"
       },
       "stage": {
         "left": 1070,
@@ -4231,7 +4353,7 @@
       "globeMode": "spin",
       "globeFacing": "137",
       "globeAuto": "spinning",
-      "globeRotation": 139,
+      "globeRotation": 141,
       "globePitch": 0,
       "globeTween": "false",
       "focusContinent": null,
@@ -4267,7 +4389,7 @@
       },
       "glow": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.424 -0.0151355 -0.198424 / 0.03) 0%, rgba(0, 0, 0, 0) 70%)",
+        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.424 -0.0151355 -0.198424 / 0.05) 0%, rgba(0, 0, 0, 0) 70%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -4659,47 +4781,47 @@
       "lang": "zh-CN",
       "colors": {
         "background": "oklch(0.979 0.003 264.5)",
-        "dot": "rgb(114, 122, 140)",
+        "dot": "rgb(107, 115, 136)",
         "nodePalette": {
           "online": "oklch(0.52 0.14 152)",
           "partial": "oklch(0.53 0.146 49)",
           "offline": "oklch(0.57 0.208 25.3)"
         },
         "neutralSurface": [
-          201,
-          204,
-          212
+          180,
+          184,
+          195
         ],
         "litSurface": {
           "online": [
-            49,
-            151,
-            99
+            24,
+            138,
+            80
           ],
           "partial": [
-            186,
-            110,
-            50
+            179,
+            92,
+            25
           ],
           "offline": [
-            222,
-            82,
-            88
+            219,
+            61,
+            68
           ]
         }
       },
-      "neutralAlpha": 0.35,
-      "countryAlpha": 0.8,
+      "neutralAlpha": 0.48,
+      "countryAlpha": 0.9,
       "contrast": {
-        "neutral": 1.51,
-        "dot": 4.05,
+        "neutral": 1.87,
+        "dot": 4.46,
         "legacyDot": 2.41,
         "online": 4.82,
         "partial": 5.26,
         "offline": 4.67,
-        "litOnline": 3.44,
-        "litPartial": 3.68,
-        "litOffline": 3.62
+        "litOnline": 4.13,
+        "litPartial": 4.43,
+        "litOffline": 4.15
       },
       "hero": {
         "left": 44,
@@ -4728,7 +4850,7 @@
       "cardPaddingRight": 48,
       "cardSurface": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "linear-gradient(90deg, oklch(1 0 0) 0%, oklch(1 0 0) 72%, oklab(1 0 0 / 0.45) 88%, rgba(0, 0, 0, 0) 100%)",
+        "backgroundImage": "linear-gradient(90deg, oklch(1 0 0) 0%, oklch(1 0 0) 58%, oklab(1 0 0 / 0.7) 78%, oklab(1 0 0 / 0.3) 92%, rgba(0, 0, 0, 0) 100%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -4743,8 +4865,8 @@
         "borderBottomWidth": "1px",
         "borderLeftWidth": "1px",
         "borderRightColor": "oklab(0.253 -0.00136089 -0.0299691 / 0.1)",
-        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)",
-        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)"
+        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)",
+        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)"
       },
       "stage": {
         "left": 1070,
@@ -4813,7 +4935,7 @@
       },
       "glow": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.424 -0.0151355 -0.198424 / 0.03) 0%, rgba(0, 0, 0, 0) 70%)",
+        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.424 -0.0151355 -0.198424 / 0.05) 0%, rgba(0, 0, 0, 0) 70%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -5123,47 +5245,47 @@
       "lang": "zh-CN",
       "colors": {
         "background": "oklch(0.979 0.003 264.5)",
-        "dot": "rgb(114, 122, 140)",
+        "dot": "rgb(107, 115, 136)",
         "nodePalette": {
           "online": "oklch(0.52 0.14 152)",
           "partial": "oklch(0.53 0.146 49)",
           "offline": "oklch(0.57 0.208 25.3)"
         },
         "neutralSurface": [
-          201,
-          204,
-          212
+          180,
+          184,
+          195
         ],
         "litSurface": {
           "online": [
-            49,
-            151,
-            99
+            24,
+            138,
+            80
           ],
           "partial": [
-            186,
-            110,
-            50
+            179,
+            92,
+            25
           ],
           "offline": [
-            222,
-            82,
-            88
+            219,
+            61,
+            68
           ]
         }
       },
-      "neutralAlpha": 0.35,
-      "countryAlpha": 0.8,
+      "neutralAlpha": 0.48,
+      "countryAlpha": 0.9,
       "contrast": {
-        "neutral": 1.51,
-        "dot": 4.05,
+        "neutral": 1.87,
+        "dot": 4.46,
         "legacyDot": 2.41,
         "online": 4.82,
         "partial": 5.26,
         "offline": 4.67,
-        "litOnline": 3.44,
-        "litPartial": 3.68,
-        "litOffline": 3.62
+        "litOnline": 4.13,
+        "litPartial": 4.43,
+        "litOffline": 4.15
       },
       "hero": {
         "left": 44,
@@ -5192,7 +5314,7 @@
       "cardPaddingRight": 48,
       "cardSurface": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "linear-gradient(90deg, oklch(1 0 0) 0%, oklch(1 0 0) 72%, oklab(1 0 0 / 0.45) 88%, rgba(0, 0, 0, 0) 100%)",
+        "backgroundImage": "linear-gradient(90deg, oklch(1 0 0) 0%, oklch(1 0 0) 58%, oklab(1 0 0 / 0.7) 78%, oklab(1 0 0 / 0.3) 92%, rgba(0, 0, 0, 0) 100%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -5207,8 +5329,8 @@
         "borderBottomWidth": "1px",
         "borderLeftWidth": "1px",
         "borderRightColor": "oklab(0.253 -0.00136089 -0.0299691 / 0.1)",
-        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)",
-        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)"
+        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)",
+        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)"
       },
       "stage": {
         "left": 1070,
@@ -5277,7 +5399,7 @@
       },
       "glow": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.424 -0.0151355 -0.198424 / 0.03) 0%, rgba(0, 0, 0, 0) 70%)",
+        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.424 -0.0151355 -0.198424 / 0.05) 0%, rgba(0, 0, 0, 0) 70%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -5589,12 +5711,12 @@
     "1440/light-focus-dim": [
       {
         "country": "FR",
-        "alpha": 250,
+        "alpha": 255,
         "pixel": [
           255,
           255,
           255,
-          250
+          255
         ],
         "at": [
           153,
@@ -5633,9 +5755,8 @@
         "fractions": [
           0.05,
           0.3,
-          0.6,
-          0.7,
-          0.719
+          0.5,
+          0.57
         ],
         "samples": [
           [
@@ -5649,17 +5770,12 @@
             255
           ],
           [
+            255,
+            255,
+            255
+          ],
+          [
             254,
-            255,
-            255
-          ],
-          [
-            255,
-            255,
-            255
-          ],
-          [
-            255,
             255,
             255
           ]
@@ -5668,6 +5784,64 @@
           247,
           248,
           250
+        ],
+        "fadeFractions": [
+          0.5,
+          0.58,
+          0.68,
+          0.78,
+          0.88,
+          0.98
+        ],
+        "fadeProfile": [
+          {
+            "fraction": 0.5,
+            "pixel": [
+              255,
+              255,
+              255
+            ]
+          },
+          {
+            "fraction": 0.58,
+            "pixel": [
+              254,
+              255,
+              255
+            ]
+          },
+          {
+            "fraction": 0.68,
+            "pixel": [
+              253,
+              253,
+              253
+            ]
+          },
+          {
+            "fraction": 0.78,
+            "pixel": [
+              253,
+              253,
+              253
+            ]
+          },
+          {
+            "fraction": 0.88,
+            "pixel": [
+              250,
+              251,
+              252
+            ]
+          },
+          {
+            "fraction": 0.98,
+            "pixel": [
+              248,
+              248,
+              250
+            ]
+          }
         ],
         "cardColor": [
           255,
@@ -5685,6 +5859,66 @@
         "maxEdgeDelta": 0,
         "p99": 0,
         "longestRun": 0
+      },
+      "seam": {
+        "from": 1027,
+        "to": 1068,
+        "maxDelta": 1,
+        "at": {
+          "x": 1028,
+          "y": 20
+        },
+        "seamX": 1067,
+        "profile": [
+          {
+            "offset": -80,
+            "pixel": [
+              249,
+              250,
+              251
+            ]
+          },
+          {
+            "offset": -60,
+            "pixel": [
+              249,
+              249,
+              251
+            ]
+          },
+          {
+            "offset": -40,
+            "pixel": [
+              248,
+              249,
+              251
+            ]
+          },
+          {
+            "offset": -20,
+            "pixel": [
+              248,
+              248,
+              250
+            ]
+          },
+          {
+            "offset": 0,
+            "pixel": [
+              247,
+              248,
+              250
+            ]
+          },
+          {
+            "offset": 20,
+            "pixel": [
+              247,
+              248,
+              250
+            ]
+          }
+        ]
       },
       "chips": [
         {
@@ -5748,14 +5982,14 @@
             69,
             27
           ],
-          "ratio": 6.26,
+          "ratio": 6.16,
           "at": {
-            "x": 568,
-            "y": 278,
+            "x": 680,
+            "y": 272,
             "pixel": [
-              248,
-              241,
-              235
+              247,
+              239,
+              234
             ]
           }
         },
@@ -5768,12 +6002,12 @@
           ],
           "ratio": 5.5,
           "at": {
-            "x": 843,
+            "x": 844,
             "y": 272,
             "pixel": [
               249,
               235,
-              237
+              236
             ]
           }
         },
@@ -5807,7 +6041,7 @@
           ],
           "ratio": 15.19,
           "at": {
-            "x": 950,
+            "x": 936,
             "y": 114,
             "pixel": [
               249,
@@ -5826,7 +6060,7 @@
           ],
           "ratio": 5.28,
           "at": {
-            "x": 950,
+            "x": 936,
             "y": 114,
             "pixel": [
               249,
@@ -5845,7 +6079,7 @@
           ],
           "ratio": 5.28,
           "at": {
-            "x": 950,
+            "x": 936,
             "y": 114,
             "pixel": [
               249,
@@ -5864,7 +6098,7 @@
           ],
           "ratio": 4.9,
           "at": {
-            "x": 950,
+            "x": 936,
             "y": 114,
             "pixel": [
               249,
@@ -5894,40 +6128,40 @@
           "offline": "oklch(0.62 0.2 25)"
         },
         "neutralSurface": [
-          46,
-          46,
-          48
+          59,
+          59,
+          62
         ],
         "litSurface": {
           "online": [
-            58,
-            159,
-            94
+            64,
+            178,
+            105
           ],
           "partial": [
-            202,
-            148,
-            36
+            226,
+            166,
+            39
           ],
           "offline": [
-            186,
-            56,
-            56
+            208,
+            61,
+            61
           ]
         }
       },
-      "neutralAlpha": 0.35,
-      "countryAlpha": 0.8,
+      "neutralAlpha": 0.48,
+      "countryAlpha": 0.9,
       "contrast": {
-        "neutral": 1.46,
+        "neutral": 1.77,
         "dot": 4.18,
         "legacyDot": 3.27,
         "online": 8.86,
         "partial": 11.18,
         "offline": 4.94,
-        "litOnline": 5.94,
-        "litPartial": 7.32,
-        "litOffline": 3.5
+        "litOnline": 7.34,
+        "litPartial": 9.15,
+        "litOffline": 4.16
       },
       "hero": {
         "left": 16,
@@ -5956,7 +6190,7 @@
       "cardPaddingRight": 16,
       "cardSurface": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "linear-gradient(90deg, oklch(0.175 0.005 285) 0%, oklch(0.175 0.005 285) 72%, oklab(0.175 0.0012941 -0.00482963 / 0.45) 88%, rgba(0, 0, 0, 0) 100%)",
+        "backgroundImage": "linear-gradient(90deg, oklch(0.175 0.005 285) 0%, oklch(0.175 0.005 285) 58%, oklab(0.175 0.0012941 -0.00482963 / 0.7) 78%, oklab(0.175 0.0012941 -0.00482963 / 0.3) 92%, rgba(0, 0, 0, 0) 100%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -5971,8 +6205,8 @@
         "borderBottomWidth": "1px",
         "borderLeftWidth": "1px",
         "borderRightColor": "oklab(0.965 0.000776457 -0.00289778 / 0.1)",
-        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)",
-        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)"
+        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)",
+        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)"
       },
       "stage": {
         "left": 25,
@@ -6041,7 +6275,7 @@
       },
       "glow": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.662 -0.0168454 -0.178206 / 0.04) 0%, rgba(0, 0, 0, 0) 70%)",
+        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.662 -0.0168454 -0.178206 / 0.05) 0%, rgba(0, 0, 0, 0) 70%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -6354,16 +6588,10 @@
         "fractions": [
           0.05,
           0.3,
-          0.6,
-          0.7,
-          0.719
+          0.5,
+          0.57
         ],
         "samples": [
-          [
-            16,
-            16,
-            18
-          ],
           [
             16,
             16,
@@ -6390,6 +6618,64 @@
           10,
           12
         ],
+        "fadeFractions": [
+          0.5,
+          0.58,
+          0.68,
+          0.78,
+          0.88,
+          0.98
+        ],
+        "fadeProfile": [
+          {
+            "fraction": 0.5,
+            "pixel": [
+              16,
+              16,
+              18
+            ]
+          },
+          {
+            "fraction": 0.58,
+            "pixel": [
+              16,
+              16,
+              18
+            ]
+          },
+          {
+            "fraction": 0.68,
+            "pixel": [
+              15,
+              15,
+              18
+            ]
+          },
+          {
+            "fraction": 0.78,
+            "pixel": [
+              14,
+              14,
+              17
+            ]
+          },
+          {
+            "fraction": 0.88,
+            "pixel": [
+              12,
+              12,
+              14
+            ]
+          },
+          {
+            "fraction": 0.98,
+            "pixel": [
+              10,
+              10,
+              12
+            ]
+          }
+        ],
         "cardColor": [
           16,
           16,
@@ -6407,6 +6693,7 @@
         "p99": 1,
         "longestRun": 0
       },
+      "seam": null,
       "chips": [
         {
           "text": "亚洲9/13",
@@ -6433,13 +6720,13 @@
             206,
             142
           ],
-          "ratio": 8.7,
+          "ratio": 8.79,
           "at": {
             "x": 225,
             "y": 405,
             "pixel": [
-              22,
-              32,
+              21,
+              31,
               27
             ]
           }
@@ -6469,13 +6756,13 @@
             196,
             101
           ],
-          "ratio": 10.23,
+          "ratio": 10.34,
           "at": {
-            "x": 227,
+            "x": 225,
             "y": 435,
             "pixel": [
-              36,
-              31,
+              35,
+              30,
               21
             ]
           }
@@ -6505,13 +6792,13 @@
             206,
             142
           ],
-          "ratio": 8.7,
+          "ratio": 8.79,
           "at": {
             "x": 225,
             "y": 465,
             "pixel": [
-              22,
-              32,
+              21,
+              31,
               27
             ]
           }
@@ -6608,47 +6895,47 @@
       "lang": "zh-CN",
       "colors": {
         "background": "oklch(0.979 0.003 264.5)",
-        "dot": "rgb(114, 122, 140)",
+        "dot": "rgb(107, 115, 136)",
         "nodePalette": {
           "online": "oklch(0.52 0.14 152)",
           "partial": "oklch(0.53 0.146 49)",
           "offline": "oklch(0.57 0.208 25.3)"
         },
         "neutralSurface": [
-          201,
-          204,
-          212
+          180,
+          184,
+          195
         ],
         "litSurface": {
           "online": [
-            49,
-            151,
-            99
+            24,
+            138,
+            80
           ],
           "partial": [
-            186,
-            110,
-            50
+            179,
+            92,
+            25
           ],
           "offline": [
-            222,
-            82,
-            88
+            219,
+            61,
+            68
           ]
         }
       },
-      "neutralAlpha": 0.35,
-      "countryAlpha": 0.8,
+      "neutralAlpha": 0.48,
+      "countryAlpha": 0.9,
       "contrast": {
-        "neutral": 1.51,
-        "dot": 4.05,
+        "neutral": 1.87,
+        "dot": 4.46,
         "legacyDot": 2.41,
         "online": 4.82,
         "partial": 5.26,
         "offline": 4.67,
-        "litOnline": 3.44,
-        "litPartial": 3.68,
-        "litOffline": 3.62
+        "litOnline": 4.13,
+        "litPartial": 4.43,
+        "litOffline": 4.15
       },
       "hero": {
         "left": 16,
@@ -6677,7 +6964,7 @@
       "cardPaddingRight": 16,
       "cardSurface": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "linear-gradient(90deg, oklch(1 0 0) 0%, oklch(1 0 0) 72%, oklab(1 0 0 / 0.45) 88%, rgba(0, 0, 0, 0) 100%)",
+        "backgroundImage": "linear-gradient(90deg, oklch(1 0 0) 0%, oklch(1 0 0) 58%, oklab(1 0 0 / 0.7) 78%, oklab(1 0 0 / 0.3) 92%, rgba(0, 0, 0, 0) 100%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -6692,8 +6979,8 @@
         "borderBottomWidth": "1px",
         "borderLeftWidth": "1px",
         "borderRightColor": "oklab(0.253 -0.00136089 -0.0299691 / 0.1)",
-        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)",
-        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)"
+        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)",
+        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)"
       },
       "stage": {
         "left": 25,
@@ -6762,7 +7049,7 @@
       },
       "glow": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.424 -0.0151355 -0.198424 / 0.03) 0%, rgba(0, 0, 0, 0) 70%)",
+        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.424 -0.0151355 -0.198424 / 0.05) 0%, rgba(0, 0, 0, 0) 70%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -7075,16 +7362,10 @@
         "fractions": [
           0.05,
           0.3,
-          0.6,
-          0.7,
-          0.719
+          0.5,
+          0.57
         ],
         "samples": [
-          [
-            255,
-            255,
-            255
-          ],
           [
             255,
             255,
@@ -7111,6 +7392,64 @@
           248,
           250
         ],
+        "fadeFractions": [
+          0.5,
+          0.58,
+          0.68,
+          0.78,
+          0.88,
+          0.98
+        ],
+        "fadeProfile": [
+          {
+            "fraction": 0.5,
+            "pixel": [
+              255,
+              255,
+              255
+            ]
+          },
+          {
+            "fraction": 0.58,
+            "pixel": [
+              255,
+              255,
+              255
+            ]
+          },
+          {
+            "fraction": 0.68,
+            "pixel": [
+              253,
+              254,
+              254
+            ]
+          },
+          {
+            "fraction": 0.78,
+            "pixel": [
+              253,
+              253,
+              253
+            ]
+          },
+          {
+            "fraction": 0.88,
+            "pixel": [
+              250,
+              251,
+              252
+            ]
+          },
+          {
+            "fraction": 0.98,
+            "pixel": [
+              248,
+              248,
+              250
+            ]
+          }
+        ],
         "cardColor": [
           255,
           255,
@@ -7128,6 +7467,7 @@
         "p99": 0,
         "longestRun": 0
       },
+      "seam": null,
       "chips": [
         {
           "text": "亚洲9/13",
@@ -7156,7 +7496,7 @@
           ],
           "ratio": 5.64,
           "at": {
-            "x": 322,
+            "x": 318,
             "y": 406,
             "pixel": [
               229,
@@ -7192,7 +7532,7 @@
           ],
           "ratio": 5.99,
           "at": {
-            "x": 328,
+            "x": 318,
             "y": 436,
             "pixel": [
               243,
@@ -7228,7 +7568,7 @@
           ],
           "ratio": 5.64,
           "at": {
-            "x": 322,
+            "x": 318,
             "y": 466,
             "pixel": [
               229,
@@ -7336,40 +7676,40 @@
           "offline": "oklch(0.62 0.2 25)"
         },
         "neutralSurface": [
-          46,
-          46,
-          48
+          59,
+          59,
+          62
         ],
         "litSurface": {
           "online": [
-            58,
-            159,
-            94
+            64,
+            178,
+            105
           ],
           "partial": [
-            202,
-            148,
-            36
+            226,
+            166,
+            39
           ],
           "offline": [
-            186,
-            56,
-            56
+            208,
+            61,
+            61
           ]
         }
       },
-      "neutralAlpha": 0.35,
-      "countryAlpha": 0.8,
+      "neutralAlpha": 0.48,
+      "countryAlpha": 0.9,
       "contrast": {
-        "neutral": 1.46,
+        "neutral": 1.77,
         "dot": 4.18,
         "legacyDot": 3.27,
         "online": 8.86,
         "partial": 11.18,
         "offline": 4.94,
-        "litOnline": 5.94,
-        "litPartial": 7.32,
-        "litOffline": 3.5
+        "litOnline": 7.34,
+        "litPartial": 9.15,
+        "litOffline": 4.16
       },
       "hero": {
         "left": 44,
@@ -7398,7 +7738,7 @@
       "cardPaddingRight": 48,
       "cardSurface": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "linear-gradient(90deg, oklch(0.175 0.005 285) 0%, oklch(0.175 0.005 285) 72%, oklab(0.175 0.0012941 -0.00482963 / 0.45) 88%, rgba(0, 0, 0, 0) 100%)",
+        "backgroundImage": "linear-gradient(90deg, oklch(0.175 0.005 285) 0%, oklch(0.175 0.005 285) 58%, oklab(0.175 0.0012941 -0.00482963 / 0.7) 78%, oklab(0.175 0.0012941 -0.00482963 / 0.3) 92%, rgba(0, 0, 0, 0) 100%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -7413,8 +7753,8 @@
         "borderBottomWidth": "1px",
         "borderLeftWidth": "1px",
         "borderRightColor": "oklab(0.965 0.000776457 -0.00289778 / 0.1)",
-        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)",
-        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)"
+        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)",
+        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)"
       },
       "stage": {
         "left": 1070,
@@ -7483,7 +7823,7 @@
       },
       "glow": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.662 -0.0168454 -0.178206 / 0.04) 0%, rgba(0, 0, 0, 0) 70%)",
+        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.662 -0.0168454 -0.178206 / 0.05) 0%, rgba(0, 0, 0, 0) 70%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -7824,7 +8164,7 @@
         {
           "country": "JP",
           "status": "online",
-          "nominalRadius": 4,
+          "nominalRadius": 4.5,
           "pixel": [
             70,
             196,
@@ -7842,7 +8182,7 @@
         {
           "country": "CN",
           "status": "partial",
-          "nominalRadius": 3.584962500721156,
+          "nominalRadius": 4.084962500721156,
           "pixel": [
             250,
             183,
@@ -7855,12 +8195,12 @@
             42,
             255
           ],
-          "diameter": 6
+          "diameter": 7
         },
         {
           "country": "KR",
           "status": "offline",
-          "nominalRadius": 3,
+          "nominalRadius": 3.5,
           "pixel": [
             230,
             67,
@@ -7878,7 +8218,7 @@
         {
           "country": "HK",
           "status": "online",
-          "nominalRadius": 2,
+          "nominalRadius": 2.5,
           "pixel": [
             70,
             196,
@@ -7891,7 +8231,7 @@
             115,
             255
           ],
-          "diameter": 3
+          "diameter": 4
         }
       ]
     },
@@ -7971,40 +8311,40 @@
           "offline": "oklch(0.62 0.2 25)"
         },
         "neutralSurface": [
-          46,
-          46,
-          48
+          59,
+          59,
+          62
         ],
         "litSurface": {
           "online": [
-            58,
-            159,
-            94
+            64,
+            178,
+            105
           ],
           "partial": [
-            202,
-            148,
-            36
+            226,
+            166,
+            39
           ],
           "offline": [
-            186,
-            56,
-            56
+            208,
+            61,
+            61
           ]
         }
       },
-      "neutralAlpha": 0.35,
-      "countryAlpha": 0.8,
+      "neutralAlpha": 0.48,
+      "countryAlpha": 0.9,
       "contrast": {
-        "neutral": 1.46,
+        "neutral": 1.77,
         "dot": 4.18,
         "legacyDot": 3.27,
         "online": 8.86,
         "partial": 11.18,
         "offline": 4.94,
-        "litOnline": 5.94,
-        "litPartial": 7.32,
-        "litOffline": 3.5
+        "litOnline": 7.34,
+        "litPartial": 9.15,
+        "litOffline": 4.16
       },
       "hero": {
         "left": 44,
@@ -8033,7 +8373,7 @@
       "cardPaddingRight": 48,
       "cardSurface": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "linear-gradient(90deg, oklch(0.175 0.005 285) 0%, oklch(0.175 0.005 285) 72%, oklab(0.175 0.0012941 -0.00482963 / 0.45) 88%, rgba(0, 0, 0, 0) 100%)",
+        "backgroundImage": "linear-gradient(90deg, oklch(0.175 0.005 285) 0%, oklch(0.175 0.005 285) 58%, oklab(0.175 0.0012941 -0.00482963 / 0.7) 78%, oklab(0.175 0.0012941 -0.00482963 / 0.3) 92%, rgba(0, 0, 0, 0) 100%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -8048,8 +8388,8 @@
         "borderBottomWidth": "1px",
         "borderLeftWidth": "1px",
         "borderRightColor": "oklab(0.965 0.000776457 -0.00289778 / 0.1)",
-        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)",
-        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)"
+        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)",
+        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)"
       },
       "stage": {
         "left": 1070,
@@ -8118,7 +8458,7 @@
       },
       "glow": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.662 -0.0168454 -0.178206 / 0.04) 0%, rgba(0, 0, 0, 0) 70%)",
+        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.662 -0.0168454 -0.178206 / 0.05) 0%, rgba(0, 0, 0, 0) 70%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -8428,47 +8768,47 @@
       "lang": "zh-CN",
       "colors": {
         "background": "oklch(0.979 0.003 264.5)",
-        "dot": "rgb(114, 122, 140)",
+        "dot": "rgb(107, 115, 136)",
         "nodePalette": {
           "online": "oklch(0.52 0.14 152)",
           "partial": "oklch(0.53 0.146 49)",
           "offline": "oklch(0.57 0.208 25.3)"
         },
         "neutralSurface": [
-          201,
-          204,
-          212
+          180,
+          184,
+          195
         ],
         "litSurface": {
           "online": [
-            49,
-            151,
-            99
+            24,
+            138,
+            80
           ],
           "partial": [
-            186,
-            110,
-            50
+            179,
+            92,
+            25
           ],
           "offline": [
-            222,
-            82,
-            88
+            219,
+            61,
+            68
           ]
         }
       },
-      "neutralAlpha": 0.35,
-      "countryAlpha": 0.8,
+      "neutralAlpha": 0.48,
+      "countryAlpha": 0.9,
       "contrast": {
-        "neutral": 1.51,
-        "dot": 4.05,
+        "neutral": 1.87,
+        "dot": 4.46,
         "legacyDot": 2.41,
         "online": 4.82,
         "partial": 5.26,
         "offline": 4.67,
-        "litOnline": 3.44,
-        "litPartial": 3.68,
-        "litOffline": 3.62
+        "litOnline": 4.13,
+        "litPartial": 4.43,
+        "litOffline": 4.15
       },
       "hero": {
         "left": 44,
@@ -8497,7 +8837,7 @@
       "cardPaddingRight": 48,
       "cardSurface": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "linear-gradient(90deg, oklch(1 0 0) 0%, oklch(1 0 0) 72%, oklab(1 0 0 / 0.45) 88%, rgba(0, 0, 0, 0) 100%)",
+        "backgroundImage": "linear-gradient(90deg, oklch(1 0 0) 0%, oklch(1 0 0) 58%, oklab(1 0 0 / 0.7) 78%, oklab(1 0 0 / 0.3) 92%, rgba(0, 0, 0, 0) 100%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -8512,8 +8852,8 @@
         "borderBottomWidth": "1px",
         "borderLeftWidth": "1px",
         "borderRightColor": "oklab(0.253 -0.00136089 -0.0299691 / 0.1)",
-        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)",
-        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)"
+        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)",
+        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)"
       },
       "stage": {
         "left": 1070,
@@ -8582,7 +8922,7 @@
       },
       "glow": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.424 -0.0151355 -0.198424 / 0.03) 0%, rgba(0, 0, 0, 0) 70%)",
+        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.424 -0.0151355 -0.198424 / 0.05) 0%, rgba(0, 0, 0, 0) 70%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -8899,40 +9239,40 @@
           "offline": "oklch(0.62 0.2 25)"
         },
         "neutralSurface": [
-          46,
-          46,
-          48
+          59,
+          59,
+          62
         ],
         "litSurface": {
           "online": [
-            58,
-            159,
-            94
+            64,
+            178,
+            105
           ],
           "partial": [
-            202,
-            148,
-            36
+            226,
+            166,
+            39
           ],
           "offline": [
-            186,
-            56,
-            56
+            208,
+            61,
+            61
           ]
         }
       },
-      "neutralAlpha": 0.35,
-      "countryAlpha": 0.8,
+      "neutralAlpha": 0.48,
+      "countryAlpha": 0.9,
       "contrast": {
-        "neutral": 1.46,
+        "neutral": 1.77,
         "dot": 4.18,
         "legacyDot": 3.27,
         "online": 8.86,
         "partial": 11.18,
         "offline": 4.94,
-        "litOnline": 5.94,
-        "litPartial": 7.32,
-        "litOffline": 3.5
+        "litOnline": 7.34,
+        "litPartial": 9.15,
+        "litOffline": 4.16
       },
       "hero": {
         "left": 44,
@@ -8961,7 +9301,7 @@
       "cardPaddingRight": 48,
       "cardSurface": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "linear-gradient(90deg, oklch(0.175 0.005 285) 0%, oklch(0.175 0.005 285) 72%, oklab(0.175 0.0012941 -0.00482963 / 0.45) 88%, rgba(0, 0, 0, 0) 100%)",
+        "backgroundImage": "linear-gradient(90deg, oklch(0.175 0.005 285) 0%, oklch(0.175 0.005 285) 58%, oklab(0.175 0.0012941 -0.00482963 / 0.7) 78%, oklab(0.175 0.0012941 -0.00482963 / 0.3) 92%, rgba(0, 0, 0, 0) 100%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -8976,8 +9316,8 @@
         "borderBottomWidth": "1px",
         "borderLeftWidth": "1px",
         "borderRightColor": "oklab(0.965 0.000776457 -0.00289778 / 0.1)",
-        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)",
-        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)"
+        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)",
+        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)"
       },
       "stage": {
         "left": 1070,
@@ -9046,7 +9386,7 @@
       },
       "glow": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.662 -0.0168454 -0.178206 / 0.04) 0%, rgba(0, 0, 0, 0) 70%)",
+        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.662 -0.0168454 -0.178206 / 0.05) 0%, rgba(0, 0, 0, 0) 70%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -9422,40 +9762,40 @@
           "offline": "oklch(0.62 0.2 25)"
         },
         "neutralSurface": [
-          46,
-          46,
-          48
+          59,
+          59,
+          62
         ],
         "litSurface": {
           "online": [
-            58,
-            159,
-            94
+            64,
+            178,
+            105
           ],
           "partial": [
-            202,
-            148,
-            36
+            226,
+            166,
+            39
           ],
           "offline": [
-            186,
-            56,
-            56
+            208,
+            61,
+            61
           ]
         }
       },
-      "neutralAlpha": 0.35,
-      "countryAlpha": 0.8,
+      "neutralAlpha": 0.48,
+      "countryAlpha": 0.9,
       "contrast": {
-        "neutral": 1.46,
+        "neutral": 1.77,
         "dot": 4.18,
         "legacyDot": 3.27,
         "online": 8.86,
         "partial": 11.18,
         "offline": 4.94,
-        "litOnline": 5.94,
-        "litPartial": 7.32,
-        "litOffline": 3.5
+        "litOnline": 7.34,
+        "litPartial": 9.15,
+        "litOffline": 4.16
       },
       "hero": {
         "left": 24,
@@ -9484,7 +9824,7 @@
       "cardPaddingRight": 48,
       "cardSurface": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "linear-gradient(90deg, oklch(0.175 0.005 285) 0%, oklch(0.175 0.005 285) 72%, oklab(0.175 0.0012941 -0.00482963 / 0.45) 88%, rgba(0, 0, 0, 0) 100%)",
+        "backgroundImage": "linear-gradient(90deg, oklch(0.175 0.005 285) 0%, oklch(0.175 0.005 285) 58%, oklab(0.175 0.0012941 -0.00482963 / 0.7) 78%, oklab(0.175 0.0012941 -0.00482963 / 0.3) 92%, rgba(0, 0, 0, 0) 100%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -9499,8 +9839,8 @@
         "borderBottomWidth": "1px",
         "borderLeftWidth": "1px",
         "borderRightColor": "oklab(0.965 0.000776457 -0.00289778 / 0.1)",
-        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)",
-        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)"
+        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)",
+        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)"
       },
       "stage": {
         "left": 960,
@@ -9569,7 +9909,7 @@
       },
       "glow": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.662 -0.0168454 -0.178206 / 0.04) 0%, rgba(0, 0, 0, 0) 70%)",
+        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.662 -0.0168454 -0.178206 / 0.05) 0%, rgba(0, 0, 0, 0) 70%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -9886,40 +10226,40 @@
           "offline": "oklch(0.62 0.2 25)"
         },
         "neutralSurface": [
-          46,
-          46,
-          48
+          59,
+          59,
+          62
         ],
         "litSurface": {
           "online": [
-            58,
-            159,
-            94
+            64,
+            178,
+            105
           ],
           "partial": [
-            202,
-            148,
-            36
+            226,
+            166,
+            39
           ],
           "offline": [
-            186,
-            56,
-            56
+            208,
+            61,
+            61
           ]
         }
       },
-      "neutralAlpha": 0.35,
-      "countryAlpha": 0.8,
+      "neutralAlpha": 0.48,
+      "countryAlpha": 0.9,
       "contrast": {
-        "neutral": 1.46,
+        "neutral": 1.77,
         "dot": 4.18,
         "legacyDot": 3.27,
         "online": 8.86,
         "partial": 11.18,
         "offline": 4.94,
-        "litOnline": 5.94,
-        "litPartial": 7.32,
-        "litOffline": 3.5
+        "litOnline": 7.34,
+        "litPartial": 9.15,
+        "litOffline": 4.16
       },
       "hero": {
         "left": 24,
@@ -9948,7 +10288,7 @@
       "cardPaddingRight": 48,
       "cardSurface": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "linear-gradient(90deg, oklch(0.175 0.005 285) 0%, oklch(0.175 0.005 285) 72%, oklab(0.175 0.0012941 -0.00482963 / 0.45) 88%, rgba(0, 0, 0, 0) 100%)",
+        "backgroundImage": "linear-gradient(90deg, oklch(0.175 0.005 285) 0%, oklch(0.175 0.005 285) 58%, oklab(0.175 0.0012941 -0.00482963 / 0.7) 78%, oklab(0.175 0.0012941 -0.00482963 / 0.3) 92%, rgba(0, 0, 0, 0) 100%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -9963,8 +10303,8 @@
         "borderBottomWidth": "1px",
         "borderLeftWidth": "1px",
         "borderRightColor": "oklab(0.965 0.000776457 -0.00289778 / 0.1)",
-        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)",
-        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)"
+        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)",
+        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)"
       },
       "stage": {
         "left": 685.33,
@@ -10033,7 +10373,7 @@
       },
       "glow": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.662 -0.0168454 -0.178206 / 0.04) 0%, rgba(0, 0, 0, 0) 70%)",
+        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.662 -0.0168454 -0.178206 / 0.05) 0%, rgba(0, 0, 0, 0) 70%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -10350,40 +10690,40 @@
           "offline": "oklch(0.62 0.2 25)"
         },
         "neutralSurface": [
-          46,
-          46,
-          48
+          59,
+          59,
+          62
         ],
         "litSurface": {
           "online": [
-            58,
-            159,
-            94
+            64,
+            178,
+            105
           ],
           "partial": [
-            202,
-            148,
-            36
+            226,
+            166,
+            39
           ],
           "offline": [
-            186,
-            56,
-            56
+            208,
+            61,
+            61
           ]
         }
       },
-      "neutralAlpha": 0.35,
-      "countryAlpha": 0.8,
+      "neutralAlpha": 0.48,
+      "countryAlpha": 0.9,
       "contrast": {
-        "neutral": 1.46,
+        "neutral": 1.77,
         "dot": 4.18,
         "legacyDot": 3.27,
         "online": 8.86,
         "partial": 11.18,
         "offline": 4.94,
-        "litOnline": 5.94,
-        "litPartial": 7.32,
-        "litOffline": 3.5
+        "litOnline": 7.34,
+        "litPartial": 9.15,
+        "litOffline": 4.16
       },
       "hero": {
         "left": 24,
@@ -10412,7 +10752,7 @@
       "cardPaddingRight": 20,
       "cardSurface": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "linear-gradient(90deg, oklch(0.175 0.005 285) 0%, oklch(0.175 0.005 285) 72%, oklab(0.175 0.0012941 -0.00482963 / 0.45) 88%, rgba(0, 0, 0, 0) 100%)",
+        "backgroundImage": "linear-gradient(90deg, oklch(0.175 0.005 285) 0%, oklch(0.175 0.005 285) 58%, oklab(0.175 0.0012941 -0.00482963 / 0.7) 78%, oklab(0.175 0.0012941 -0.00482963 / 0.3) 92%, rgba(0, 0, 0, 0) 100%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -10427,8 +10767,8 @@
         "borderBottomWidth": "1px",
         "borderLeftWidth": "1px",
         "borderRightColor": "oklab(0.965 0.000776457 -0.00289778 / 0.1)",
-        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)",
-        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)"
+        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)",
+        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)"
       },
       "stage": {
         "left": 30,
@@ -10497,7 +10837,7 @@
       },
       "glow": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.662 -0.0168454 -0.178206 / 0.04) 0%, rgba(0, 0, 0, 0) 70%)",
+        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.662 -0.0168454 -0.178206 / 0.05) 0%, rgba(0, 0, 0, 0) 70%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -10814,40 +11154,40 @@
           "offline": "oklch(0.62 0.2 25)"
         },
         "neutralSurface": [
-          46,
-          46,
-          48
+          59,
+          59,
+          62
         ],
         "litSurface": {
           "online": [
-            58,
-            159,
-            94
+            64,
+            178,
+            105
           ],
           "partial": [
-            202,
-            148,
-            36
+            226,
+            166,
+            39
           ],
           "offline": [
-            186,
-            56,
-            56
+            208,
+            61,
+            61
           ]
         }
       },
-      "neutralAlpha": 0.35,
-      "countryAlpha": 0.8,
+      "neutralAlpha": 0.48,
+      "countryAlpha": 0.9,
       "contrast": {
-        "neutral": 1.46,
+        "neutral": 1.77,
         "dot": 4.18,
         "legacyDot": 3.27,
         "online": 8.86,
         "partial": 11.18,
         "offline": 4.94,
-        "litOnline": 5.94,
-        "litPartial": 7.32,
-        "litOffline": 3.5
+        "litOnline": 7.34,
+        "litPartial": 9.15,
+        "litOffline": 4.16
       },
       "hero": {
         "left": 44,
@@ -10876,7 +11216,7 @@
       "cardPaddingRight": 48,
       "cardSurface": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "linear-gradient(90deg, oklch(0.175 0.005 285) 0%, oklch(0.175 0.005 285) 72%, oklab(0.175 0.0012941 -0.00482963 / 0.45) 88%, rgba(0, 0, 0, 0) 100%)",
+        "backgroundImage": "linear-gradient(90deg, oklch(0.175 0.005 285) 0%, oklch(0.175 0.005 285) 58%, oklab(0.175 0.0012941 -0.00482963 / 0.7) 78%, oklab(0.175 0.0012941 -0.00482963 / 0.3) 92%, rgba(0, 0, 0, 0) 100%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -10891,8 +11231,8 @@
         "borderBottomWidth": "1px",
         "borderLeftWidth": "1px",
         "borderRightColor": "oklab(0.965 0.000776457 -0.00289778 / 0.1)",
-        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)",
-        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)"
+        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)",
+        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)"
       },
       "stage": {
         "left": 1070,
@@ -10925,7 +11265,7 @@
       "globeMode": "spin",
       "globeFacing": "137",
       "globeAuto": "spinning",
-      "globeRotation": 141,
+      "globeRotation": 139,
       "globePitch": 0,
       "globeTween": "false",
       "focusContinent": null,
@@ -10961,7 +11301,7 @@
       },
       "glow": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.662 -0.0168454 -0.178206 / 0.04) 0%, rgba(0, 0, 0, 0) 70%)",
+        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.662 -0.0168454 -0.178206 / 0.05) 0%, rgba(0, 0, 0, 0) 70%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -11288,40 +11628,40 @@
           "offline": "oklch(0.62 0.2 25)"
         },
         "neutralSurface": [
-          46,
-          46,
-          48
+          59,
+          59,
+          62
         ],
         "litSurface": {
           "online": [
-            58,
-            159,
-            94
+            64,
+            178,
+            105
           ],
           "partial": [
-            202,
-            148,
-            36
+            226,
+            166,
+            39
           ],
           "offline": [
-            186,
-            56,
-            56
+            208,
+            61,
+            61
           ]
         }
       },
-      "neutralAlpha": 0.35,
-      "countryAlpha": 0.8,
+      "neutralAlpha": 0.48,
+      "countryAlpha": 0.9,
       "contrast": {
-        "neutral": 1.46,
+        "neutral": 1.77,
         "dot": 4.18,
         "legacyDot": 3.27,
         "online": 8.86,
         "partial": 11.18,
         "offline": 4.94,
-        "litOnline": 5.94,
-        "litPartial": 7.32,
-        "litOffline": 3.5
+        "litOnline": 7.34,
+        "litPartial": 9.15,
+        "litOffline": 4.16
       },
       "hero": {
         "left": 44,
@@ -11350,7 +11690,7 @@
       "cardPaddingRight": 48,
       "cardSurface": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "linear-gradient(90deg, oklch(0.175 0.005 285) 0%, oklch(0.175 0.005 285) 72%, oklab(0.175 0.0012941 -0.00482963 / 0.45) 88%, rgba(0, 0, 0, 0) 100%)",
+        "backgroundImage": "linear-gradient(90deg, oklch(0.175 0.005 285) 0%, oklch(0.175 0.005 285) 58%, oklab(0.175 0.0012941 -0.00482963 / 0.7) 78%, oklab(0.175 0.0012941 -0.00482963 / 0.3) 92%, rgba(0, 0, 0, 0) 100%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -11365,8 +11705,8 @@
         "borderBottomWidth": "1px",
         "borderLeftWidth": "1px",
         "borderRightColor": "oklab(0.965 0.000776457 -0.00289778 / 0.1)",
-        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)",
-        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)"
+        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)",
+        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)"
       },
       "stage": {
         "left": 1070,
@@ -11435,7 +11775,7 @@
       },
       "glow": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.662 -0.0168454 -0.178206 / 0.04) 0%, rgba(0, 0, 0, 0) 70%)",
+        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.662 -0.0168454 -0.178206 / 0.05) 0%, rgba(0, 0, 0, 0) 70%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -11691,47 +12031,47 @@
       "lang": "zh-CN",
       "colors": {
         "background": "oklch(0.979 0.003 264.5)",
-        "dot": "rgb(114, 122, 140)",
+        "dot": "rgb(107, 115, 136)",
         "nodePalette": {
           "online": "oklch(0.52 0.14 152)",
           "partial": "oklch(0.53 0.146 49)",
           "offline": "oklch(0.57 0.208 25.3)"
         },
         "neutralSurface": [
-          201,
-          204,
-          212
+          180,
+          184,
+          195
         ],
         "litSurface": {
           "online": [
-            49,
-            151,
-            99
+            24,
+            138,
+            80
           ],
           "partial": [
-            186,
-            110,
-            50
+            179,
+            92,
+            25
           ],
           "offline": [
-            222,
-            82,
-            88
+            219,
+            61,
+            68
           ]
         }
       },
-      "neutralAlpha": 0.35,
-      "countryAlpha": 0.8,
+      "neutralAlpha": 0.48,
+      "countryAlpha": 0.9,
       "contrast": {
-        "neutral": 1.51,
-        "dot": 4.05,
+        "neutral": 1.87,
+        "dot": 4.46,
         "legacyDot": 2.41,
         "online": 4.82,
         "partial": 5.26,
         "offline": 4.67,
-        "litOnline": 3.44,
-        "litPartial": 3.68,
-        "litOffline": 3.62
+        "litOnline": 4.13,
+        "litPartial": 4.43,
+        "litOffline": 4.15
       },
       "hero": {
         "left": 44,
@@ -11760,7 +12100,7 @@
       "cardPaddingRight": 48,
       "cardSurface": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "linear-gradient(90deg, oklch(1 0 0) 0%, oklch(1 0 0) 72%, oklab(1 0 0 / 0.45) 88%, rgba(0, 0, 0, 0) 100%)",
+        "backgroundImage": "linear-gradient(90deg, oklch(1 0 0) 0%, oklch(1 0 0) 58%, oklab(1 0 0 / 0.7) 78%, oklab(1 0 0 / 0.3) 92%, rgba(0, 0, 0, 0) 100%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -11775,8 +12115,8 @@
         "borderBottomWidth": "1px",
         "borderLeftWidth": "1px",
         "borderRightColor": "oklab(0.253 -0.00136089 -0.0299691 / 0.1)",
-        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)",
-        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)"
+        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)",
+        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)"
       },
       "stage": {
         "left": 1070,
@@ -11845,7 +12185,7 @@
       },
       "glow": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.424 -0.0151355 -0.198424 / 0.03) 0%, rgba(0, 0, 0, 0) 70%)",
+        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.424 -0.0151355 -0.198424 / 0.05) 0%, rgba(0, 0, 0, 0) 70%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -12165,47 +12505,47 @@
       "lang": "zh-CN",
       "colors": {
         "background": "oklch(0.979 0.003 264.5)",
-        "dot": "rgb(114, 122, 140)",
+        "dot": "rgb(107, 115, 136)",
         "nodePalette": {
           "online": "oklch(0.52 0.14 152)",
           "partial": "oklch(0.53 0.146 49)",
           "offline": "oklch(0.57 0.208 25.3)"
         },
         "neutralSurface": [
-          201,
-          204,
-          212
+          180,
+          184,
+          195
         ],
         "litSurface": {
           "online": [
-            49,
-            151,
-            99
+            24,
+            138,
+            80
           ],
           "partial": [
-            186,
-            110,
-            50
+            179,
+            92,
+            25
           ],
           "offline": [
-            222,
-            82,
-            88
+            219,
+            61,
+            68
           ]
         }
       },
-      "neutralAlpha": 0.35,
-      "countryAlpha": 0.8,
+      "neutralAlpha": 0.48,
+      "countryAlpha": 0.9,
       "contrast": {
-        "neutral": 1.51,
-        "dot": 4.05,
+        "neutral": 1.87,
+        "dot": 4.46,
         "legacyDot": 2.41,
         "online": 4.82,
         "partial": 5.26,
         "offline": 4.67,
-        "litOnline": 3.44,
-        "litPartial": 3.68,
-        "litOffline": 3.62
+        "litOnline": 4.13,
+        "litPartial": 4.43,
+        "litOffline": 4.15
       },
       "hero": {
         "left": 44,
@@ -12234,7 +12574,7 @@
       "cardPaddingRight": 48,
       "cardSurface": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "linear-gradient(90deg, oklch(1 0 0) 0%, oklch(1 0 0) 72%, oklab(1 0 0 / 0.45) 88%, rgba(0, 0, 0, 0) 100%)",
+        "backgroundImage": "linear-gradient(90deg, oklch(1 0 0) 0%, oklch(1 0 0) 58%, oklab(1 0 0 / 0.7) 78%, oklab(1 0 0 / 0.3) 92%, rgba(0, 0, 0, 0) 100%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -12249,8 +12589,8 @@
         "borderBottomWidth": "1px",
         "borderLeftWidth": "1px",
         "borderRightColor": "oklab(0.253 -0.00136089 -0.0299691 / 0.1)",
-        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)",
-        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)"
+        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)",
+        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)"
       },
       "stage": {
         "left": 1070,
@@ -12319,7 +12659,7 @@
       },
       "glow": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.424 -0.0151355 -0.198424 / 0.03) 0%, rgba(0, 0, 0, 0) 70%)",
+        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.424 -0.0151355 -0.198424 / 0.05) 0%, rgba(0, 0, 0, 0) 70%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -12582,40 +12922,40 @@
           "offline": "oklch(0.62 0.2 25)"
         },
         "neutralSurface": [
-          46,
-          46,
-          48
+          59,
+          59,
+          62
         ],
         "litSurface": {
           "online": [
-            58,
-            159,
-            94
+            64,
+            178,
+            105
           ],
           "partial": [
-            202,
-            148,
-            36
+            226,
+            166,
+            39
           ],
           "offline": [
-            186,
-            56,
-            56
+            208,
+            61,
+            61
           ]
         }
       },
-      "neutralAlpha": 0.35,
-      "countryAlpha": 0.8,
+      "neutralAlpha": 0.48,
+      "countryAlpha": 0.9,
       "contrast": {
-        "neutral": 1.46,
+        "neutral": 1.77,
         "dot": 4.18,
         "legacyDot": 3.27,
         "online": 8.86,
         "partial": 11.18,
         "offline": 4.94,
-        "litOnline": 5.94,
-        "litPartial": 7.32,
-        "litOffline": 3.5
+        "litOnline": 7.34,
+        "litPartial": 9.15,
+        "litOffline": 4.16
       },
       "hero": {
         "left": 16,
@@ -12644,7 +12984,7 @@
       "cardPaddingRight": 16,
       "cardSurface": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "linear-gradient(90deg, oklch(0.175 0.005 285) 0%, oklch(0.175 0.005 285) 72%, oklab(0.175 0.0012941 -0.00482963 / 0.45) 88%, rgba(0, 0, 0, 0) 100%)",
+        "backgroundImage": "linear-gradient(90deg, oklch(0.175 0.005 285) 0%, oklch(0.175 0.005 285) 58%, oklab(0.175 0.0012941 -0.00482963 / 0.7) 78%, oklab(0.175 0.0012941 -0.00482963 / 0.3) 92%, rgba(0, 0, 0, 0) 100%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -12659,8 +12999,8 @@
         "borderBottomWidth": "1px",
         "borderLeftWidth": "1px",
         "borderRightColor": "oklab(0.965 0.000776457 -0.00289778 / 0.1)",
-        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)",
-        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)"
+        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)",
+        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)"
       },
       "stage": {
         "left": 25,
@@ -12729,7 +13069,7 @@
       },
       "glow": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.662 -0.0168454 -0.178206 / 0.04) 0%, rgba(0, 0, 0, 0) 70%)",
+        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.662 -0.0168454 -0.178206 / 0.05) 0%, rgba(0, 0, 0, 0) 70%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -13056,40 +13396,40 @@
           "offline": "oklch(0.62 0.2 25)"
         },
         "neutralSurface": [
-          46,
-          46,
-          48
+          59,
+          59,
+          62
         ],
         "litSurface": {
           "online": [
-            58,
-            159,
-            94
+            64,
+            178,
+            105
           ],
           "partial": [
-            202,
-            148,
-            36
+            226,
+            166,
+            39
           ],
           "offline": [
-            186,
-            56,
-            56
+            208,
+            61,
+            61
           ]
         }
       },
-      "neutralAlpha": 0.35,
-      "countryAlpha": 0.8,
+      "neutralAlpha": 0.48,
+      "countryAlpha": 0.9,
       "contrast": {
-        "neutral": 1.46,
+        "neutral": 1.77,
         "dot": 4.18,
         "legacyDot": 3.27,
         "online": 8.86,
         "partial": 11.18,
         "offline": 4.94,
-        "litOnline": 5.94,
-        "litPartial": 7.32,
-        "litOffline": 3.5
+        "litOnline": 7.34,
+        "litPartial": 9.15,
+        "litOffline": 4.16
       },
       "hero": {
         "left": 16,
@@ -13118,7 +13458,7 @@
       "cardPaddingRight": 16,
       "cardSurface": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "linear-gradient(90deg, oklch(0.175 0.005 285) 0%, oklch(0.175 0.005 285) 72%, oklab(0.175 0.0012941 -0.00482963 / 0.45) 88%, rgba(0, 0, 0, 0) 100%)",
+        "backgroundImage": "linear-gradient(90deg, oklch(0.175 0.005 285) 0%, oklch(0.175 0.005 285) 58%, oklab(0.175 0.0012941 -0.00482963 / 0.7) 78%, oklab(0.175 0.0012941 -0.00482963 / 0.3) 92%, rgba(0, 0, 0, 0) 100%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -13133,8 +13473,8 @@
         "borderBottomWidth": "1px",
         "borderLeftWidth": "1px",
         "borderRightColor": "oklab(0.965 0.000776457 -0.00289778 / 0.1)",
-        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)",
-        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)"
+        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)",
+        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)"
       },
       "stage": {
         "left": 25,
@@ -13203,7 +13543,7 @@
       },
       "glow": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.662 -0.0168454 -0.178206 / 0.04) 0%, rgba(0, 0, 0, 0) 70%)",
+        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.662 -0.0168454 -0.178206 / 0.05) 0%, rgba(0, 0, 0, 0) 70%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -13459,47 +13799,47 @@
       "lang": "zh-CN",
       "colors": {
         "background": "oklch(0.979 0.003 264.5)",
-        "dot": "rgb(114, 122, 140)",
+        "dot": "rgb(107, 115, 136)",
         "nodePalette": {
           "online": "oklch(0.52 0.14 152)",
           "partial": "oklch(0.53 0.146 49)",
           "offline": "oklch(0.57 0.208 25.3)"
         },
         "neutralSurface": [
-          201,
-          204,
-          212
+          180,
+          184,
+          195
         ],
         "litSurface": {
           "online": [
-            49,
-            151,
-            99
+            24,
+            138,
+            80
           ],
           "partial": [
-            186,
-            110,
-            50
+            179,
+            92,
+            25
           ],
           "offline": [
-            222,
-            82,
-            88
+            219,
+            61,
+            68
           ]
         }
       },
-      "neutralAlpha": 0.35,
-      "countryAlpha": 0.8,
+      "neutralAlpha": 0.48,
+      "countryAlpha": 0.9,
       "contrast": {
-        "neutral": 1.51,
-        "dot": 4.05,
+        "neutral": 1.87,
+        "dot": 4.46,
         "legacyDot": 2.41,
         "online": 4.82,
         "partial": 5.26,
         "offline": 4.67,
-        "litOnline": 3.44,
-        "litPartial": 3.68,
-        "litOffline": 3.62
+        "litOnline": 4.13,
+        "litPartial": 4.43,
+        "litOffline": 4.15
       },
       "hero": {
         "left": 16,
@@ -13528,7 +13868,7 @@
       "cardPaddingRight": 16,
       "cardSurface": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "linear-gradient(90deg, oklch(1 0 0) 0%, oklch(1 0 0) 72%, oklab(1 0 0 / 0.45) 88%, rgba(0, 0, 0, 0) 100%)",
+        "backgroundImage": "linear-gradient(90deg, oklch(1 0 0) 0%, oklch(1 0 0) 58%, oklab(1 0 0 / 0.7) 78%, oklab(1 0 0 / 0.3) 92%, rgba(0, 0, 0, 0) 100%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -13543,8 +13883,8 @@
         "borderBottomWidth": "1px",
         "borderLeftWidth": "1px",
         "borderRightColor": "oklab(0.253 -0.00136089 -0.0299691 / 0.1)",
-        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)",
-        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)"
+        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)",
+        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)"
       },
       "stage": {
         "left": 25,
@@ -13577,7 +13917,7 @@
       "globeMode": "spin",
       "globeFacing": "137",
       "globeAuto": "spinning",
-      "globeRotation": 141,
+      "globeRotation": 139,
       "globePitch": 0,
       "globeTween": "false",
       "focusContinent": null,
@@ -13613,7 +13953,7 @@
       },
       "glow": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.424 -0.0151355 -0.198424 / 0.03) 0%, rgba(0, 0, 0, 0) 70%)",
+        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.424 -0.0151355 -0.198424 / 0.05) 0%, rgba(0, 0, 0, 0) 70%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -13933,47 +14273,47 @@
       "lang": "zh-CN",
       "colors": {
         "background": "oklch(0.979 0.003 264.5)",
-        "dot": "rgb(114, 122, 140)",
+        "dot": "rgb(107, 115, 136)",
         "nodePalette": {
           "online": "oklch(0.52 0.14 152)",
           "partial": "oklch(0.53 0.146 49)",
           "offline": "oklch(0.57 0.208 25.3)"
         },
         "neutralSurface": [
-          201,
-          204,
-          212
+          180,
+          184,
+          195
         ],
         "litSurface": {
           "online": [
-            49,
-            151,
-            99
+            24,
+            138,
+            80
           ],
           "partial": [
-            186,
-            110,
-            50
+            179,
+            92,
+            25
           ],
           "offline": [
-            222,
-            82,
-            88
+            219,
+            61,
+            68
           ]
         }
       },
-      "neutralAlpha": 0.35,
-      "countryAlpha": 0.8,
+      "neutralAlpha": 0.48,
+      "countryAlpha": 0.9,
       "contrast": {
-        "neutral": 1.51,
-        "dot": 4.05,
+        "neutral": 1.87,
+        "dot": 4.46,
         "legacyDot": 2.41,
         "online": 4.82,
         "partial": 5.26,
         "offline": 4.67,
-        "litOnline": 3.44,
-        "litPartial": 3.68,
-        "litOffline": 3.62
+        "litOnline": 4.13,
+        "litPartial": 4.43,
+        "litOffline": 4.15
       },
       "hero": {
         "left": 16,
@@ -14002,7 +14342,7 @@
       "cardPaddingRight": 16,
       "cardSurface": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "linear-gradient(90deg, oklch(1 0 0) 0%, oklch(1 0 0) 72%, oklab(1 0 0 / 0.45) 88%, rgba(0, 0, 0, 0) 100%)",
+        "backgroundImage": "linear-gradient(90deg, oklch(1 0 0) 0%, oklch(1 0 0) 58%, oklab(1 0 0 / 0.7) 78%, oklab(1 0 0 / 0.3) 92%, rgba(0, 0, 0, 0) 100%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",
@@ -14017,8 +14357,8 @@
         "borderBottomWidth": "1px",
         "borderLeftWidth": "1px",
         "borderRightColor": "oklab(0.253 -0.00136089 -0.0299691 / 0.1)",
-        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)",
-        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 75%, rgba(0, 0, 0, 0) 100%)"
+        "maskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)",
+        "webkitMaskImage": "linear-gradient(90deg, rgb(0, 0, 0) 0px, rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 100%)"
       },
       "stage": {
         "left": 25,
@@ -14051,7 +14391,7 @@
       "globeMode": "spin",
       "globeFacing": "137",
       "globeAuto": "spinning",
-      "globeRotation": 141,
+      "globeRotation": 139,
       "globePitch": 0,
       "globeTween": "false",
       "focusContinent": null,
@@ -14087,7 +14427,7 @@
       },
       "glow": {
         "backgroundColor": "rgba(0, 0, 0, 0)",
-        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.424 -0.0151355 -0.198424 / 0.03) 0%, rgba(0, 0, 0, 0) 70%)",
+        "backgroundImage": "radial-gradient(circle closest-side, oklab(0.424 -0.0151355 -0.198424 / 0.05) 0%, rgba(0, 0, 0, 0) 70%)",
         "borderTopWidth": "0px",
         "borderRightWidth": "0px",
         "borderBottomWidth": "0px",

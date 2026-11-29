@@ -47,12 +47,12 @@ export const GLOBE_DEFAULT_FACING_LON = 110;
 /**
  * 节点圆点半径（屏幕 CSS 像素）下限 / 上限。
  *
- * 2–4.5px：1 台 2px（d4）、2 台 3px（d6）、4 台 4px（d8）、8 台 4.5px（d9）。
- * 节点数再多也不超过 9px 直径：球面上是「一盏灯」，不是一块色斑；描边
- * 2px 卡片色在圆点外侧再补一圈，小地方也能从点阵里跳出来。
+ * 2.5–5px：1 台 2.5px（d5）、2 台 3.5px（d7）、4 台 4.5px（d9）、8 台 5px（d10）。
+ * 比旧版整体 +1px 直径，但节点数再多也不超过 10px：球面上是「一盏灯」，不是
+ * 一块色斑；描边 2px 卡片色在圆点外侧再补一圈，小地方也能从点阵里跳出来。
  */
-export const GLOBE_NODE_MIN_RADIUS = 2;
-export const GLOBE_NODE_MAX_RADIUS = 4.5;
+export const GLOBE_NODE_MIN_RADIUS = 2.5;
+export const GLOBE_NODE_MAX_RADIUS = 5;
 
 /** 点阵透明度随正交深度衰减的指数：`alpha ≈ z^0.22`。 */
 export const GLOBE_DEPTH_EXPONENT = 0.22;
@@ -100,19 +100,20 @@ export const GLOBE_INERTIA_MIN_SPEED = 0.05;
 /**
  * 有节点的国家，陆地点阵的不透明度。
  *
- * 与中性陆地点（0.35）拉开层级：亮区压不过节点圆点本身，但要明显高于
+ * 与中性陆地点（0.48）拉开层级：亮区压不过节点圆点本身，但要明显高于
  * 没有节点的陆地点；颜色仍只来自 `--globe-online` / `--globe-partial` /
  * `--globe-offline`。
  */
-export const GLOBE_COUNTRY_DOT_ALPHA = 0.8;
+export const GLOBE_COUNTRY_DOT_ALPHA = 0.9;
 
 /**
  * 没有节点的国家，陆地点阵的不透明度。
  *
- * 降到 0.35：中性陆地退成一层很淡的底纹，「哪些国家有节点」一眼可见。
- * 亮色下 `--globe-dot` 取 #727a8c，0.35 叠在页面底色上约 #c9ccd4。
+ * 0.48：中性陆地仍然只作地形底纹，但比旧版 0.35 更实一档，「哪些国家有
+ * 节点」依旧一眼可见。亮色下 `--globe-dot` 取 #6b7388，0.48 叠在页面底色
+ * 上约 #b3b8c4。
  */
-export const GLOBE_NEUTRAL_DOT_ALPHA = 0.35;
+export const GLOBE_NEUTRAL_DOT_ALPHA = 0.48;
 
 /** 离屏国家图集最多能编码多少个国家：R 通道 1..255，0 留给海洋。 */
 export const GLOBE_ATLAS_MAX_COUNTRIES = 254;
@@ -294,9 +295,9 @@ export function globeCountryNodes(
 }
 
 /**
- * 国家节点数 → 圆点半径（2–4.5px，屏幕像素）。
+ * 国家节点数 → 圆点半径（2.5–5px，屏幕像素）。
  *
- * 1 台 2px、2 台 3px、4 台 4px、8 台及以上封顶 4.5px；直径落在 4–9px。
+ * 1 台 2.5px、2 台 3.5px、4 台 4.5px、8 台及以上封顶 5px；直径落在 5–10px。
  * 小地区（HK / SG）与大国用同一套尺寸，不靠文字说明。
  */
 export function globeNodeRadius(total: number): number {

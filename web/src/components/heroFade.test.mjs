@@ -8,8 +8,8 @@
  * 会直接影响「右缘没有硬线」的常量固定下来，避免以后调 className 时悄悄改回
  * 实心卡片或把过渡区吃掉：
  *
- * - 背景：0% / 72% 实色 `--card`，88% 45% 卡片色，100% 全透明；
- * - 边框：`::before` 1px 描边，水平遮罩 75% → 100% 淡出；
+ * - 背景：0% / 58% 实色 `--card`，78% 70% 卡片色，92% 30%，100% 全透明；
+ * - 边框：`::before` 1px 描边，水平遮罩 60% → 100% 淡出；
  * - 卡片 `lg:-mr-14`（56px）− 栅格 `gap-4`（16px）= 重叠 40px（要求 32–48px）；
  * - 卡片右侧内边距 `lg:pr-12`（48px），让内容停在渐隐区里但不压到地球。
  */
@@ -63,11 +63,11 @@ function classNamesAfter(anchor) {
   return match[1] ?? match[2];
 }
 
-test("卡片背景：0–72% 实色，88% 半透明，100% 透明", () => {
+test("卡片背景：0–58% 实色，78% / 92% 两档渐弱，100% 透明", () => {
   const block = oneLine(declarations(".hero-card"));
   assert.match(
     block,
-    /background-image: linear-gradient\(90deg, var\(--card\) 0%, var\(--card\) 72%, color-mix\(in oklab, var\(--card\) 45%, transparent\) 88%, transparent 100%\)/,
+    /background-image: linear-gradient\(90deg, var\(--card\) 0%, var\(--card\) 58%, color-mix\(in oklab, var\(--card\) 70%, transparent\) 78%, color-mix\(in oklab, var\(--card\) 30%, transparent\) 92%, transparent 100%\)/,
     block,
   );
   assert.match(block, /background-color: transparent/, block);
@@ -87,7 +87,7 @@ test("边框用伪元素描边，并在右端被遮罩吃掉", () => {
     block,
   );
   const mask =
-    "linear-gradient(90deg, #000 0 75%, transparent 100%)";
+    "linear-gradient(90deg, #000 0 60%, transparent 100%)";
   assert.ok(block.includes(`mask-image: ${mask}`), block);
   assert.ok(block.includes(`-webkit-mask-image: ${mask}`), block);
 });

@@ -1348,24 +1348,26 @@ WITH traffic_seed(server_id, subject, base_uplink, base_downlink) AS (VALUES
   ('c0ffee00-0000-4000-8000-000000000008', 'mei@sg-02-vmess', 209715200, 1048576000),
   ('c0ffee00-0000-4000-8000-000000000009', 'nora@us-01-vless', 157286400, 838860800),
   -- 深链新增主机：11–13 在线（今天仍有流量），14 异常 / 15 离线（今天没有流量，
-  -- 只保留停止之前的 6 天历史）。
+  -- 只保留停止之前的 29 天历史）。
   ('c0ffee00-0000-4000-8000-000000000011', 'kenji@jp-04-vless', 209715200, 1258291200),
   ('c0ffee00-0000-4000-8000-000000000012', 'mei@sg-03-vless', 314572800, 2097152000),
   ('c0ffee00-0000-4000-8000-000000000013', 'kenji@kr-01-reality', 104857600, 734003200),
   ('c0ffee00-0000-4000-8000-000000000014', 'kenji@th-01-vmess', 52428800, 209715200),
   ('c0ffee00-0000-4000-8000-000000000015', 'mei@my-01-vmess', 83886080, 419430400)
 ),
+-- 覆盖最近 30 天：公开页的「较本月日均」需要月内多天数据，
+-- 只有 7 天时月均会被拉低，今日看起来会异常偏高。
 days(n) AS (
-  SELECT 0 UNION ALL SELECT n + 1 FROM days WHERE n < 6
+  SELECT 0 UNION ALL SELECT n + 1 FROM days WHERE n < 29
 )
 INSERT INTO traffic_daily (day, server_id, subject, uplink, downlink, weighted)
 SELECT
   date('now', '+8 hours', '-' || days.n || ' days'),
   traffic_seed.server_id,
   traffic_seed.subject,
-  CAST(traffic_seed.base_uplink * (7 - days.n) AS INTEGER),
-  CAST(traffic_seed.base_downlink * (7 - days.n) AS INTEGER),
-  CAST((traffic_seed.base_uplink + traffic_seed.base_downlink) * (7 - days.n) AS INTEGER)
+  CAST(traffic_seed.base_uplink * (CASE WHEN days.n = 0 THEN 1.12 ELSE 1.0 END) AS INTEGER),
+  CAST(traffic_seed.base_downlink * (CASE WHEN days.n = 0 THEN 1.12 ELSE 1.0 END) AS INTEGER),
+  CAST((traffic_seed.base_uplink + traffic_seed.base_downlink) * (CASE WHEN days.n = 0 THEN 1.12 ELSE 1.0 END) AS INTEGER)
 FROM traffic_seed
 CROSS JOIN days
 WHERE days.n > 0
@@ -1381,8 +1383,10 @@ WHERE days.n > 0
    );
 
 -- 节点维度流量（后台节点流量图用）
-WITH days(n) AS (
-  SELECT 0 UNION ALL SELECT n + 1 FROM days WHERE n < 6
+WITH -- 覆盖最近 30 天：公开页的「较本月日均」需要月内多天数据，
+-- 只有 7 天时月均会被拉低，今日看起来会异常偏高。
+days(n) AS (
+  SELECT 0 UNION ALL SELECT n + 1 FROM days WHERE n < 29
 )
 INSERT INTO traffic_node_daily (day, server_id, node_tag, user_id, uplink, downlink, weighted)
 SELECT

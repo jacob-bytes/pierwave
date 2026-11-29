@@ -11,9 +11,9 @@ import { fileURLToPath } from "node:url";
  * 覆盖；这里只钉住那些一眼看不出来、但一回归就会破坏需求的东西：
  * - Hero 里确实只有一颗地球，四条迷你趋势线仍在；
  * - 地球不套卡片、不画球体轮廓，只有一层极淡的 primary 光晕；
- * - 陆地点阵按国家状态整片着色（0.8 透明度），无节点国家降到 0.35 的中性灰；
+ * - 陆地点阵按国家状态整片着色（0.9 透明度），无节点国家降到 0.48 的中性灰；
  * - 首帧面向节点最多的大洲，自转 0.08 rad/s（约 78 秒一圈）；
- * - 节点按状态着色（success / warning / destructive），直径随台数 4–9px，
+ * - 节点按状态着色（success / warning / destructive），直径随台数 5–10px，
  *   外圈 2px 卡片色描边；
  * - 悬停 tooltip 给国家名、总 / 在线 / 离线与最多 3 个节点名，没有点击；
  * - 指针拖拽旋转、俯仰 ±35°、拖动暂停自转、松手惯性 0.6s 内停、无聚焦才恢复；
@@ -91,10 +91,10 @@ test("the globe reads theme colors once per theme change, never per frame", () =
   assert.match(css, /--globe-offline: var\(--destructive\)/);
   assert.match(css, /--globe-node-stroke: var\(--card\)/);
   assert.match(css, /--globe-ring: var\(--primary\)/);
-  // 亮色单独给一支 slate 墨色：0.35 透明度叠在页面底色上约 #c9ccd4。
+  // 亮色单独给一支 slate 墨色：0.48 透明度叠在页面底色上约 #b3b8c4。
   assert.match(
     css,
-    /\[data-theme="light"\][\s\S]{0,400}--globe-dot: #727a8c/,
+    /\[data-theme="light"\][\s\S]{0,400}--globe-dot: #6b7388/,
   );
   // 球体不画轮廓：既没有 --globe-outline 变量，也没有 DOM 圆环。
   assert.doesNotMatch(css, /--globe-outline/);
@@ -115,7 +115,7 @@ test("the dot field fades with depth and through a radial CSS mask at every size
     css,
     /@media \(min-width: 64rem\)[\s\S]{0,600}\.globe-fade/,
   );
-  // 中性陆地点透明度 0.35（有节点的国家仍 0.8），深度衰减只乘在它之上。
+  // 中性陆地点透明度 0.48（有节点的国家仍 0.9），深度衰减只乘在它之上。
   assert.match(globe, /GLOBE_NEUTRAL_DOT_ALPHA/);
   assert.match(globe, /data-globe-neutral-alpha=\{GLOBE_NEUTRAL_DOT_ALPHA\}/);
   assert.match(globe, /const DOT_RADIUS_RATIO = 0\.0028/);
@@ -167,7 +167,7 @@ test("nodes are status-coloured, sized by count and ringed in the card colour", 
     globe,
     /status: \{\s*online: read\("--globe-online"\),\s*partial: read\("--globe-partial"\),\s*offline: read\("--globe-offline"\),\s*\}/,
   );
-  // 半径来自纯函数 2–4.5px（直径 4–9px），组件里不另写尺寸表。
+  // 半径来自纯函数 2.5–5px（直径 5–10px），组件里不另写尺寸表。
   assert.match(globe, /globeNodeRadius\(node\.total\)/);
   // 描边 2px、落在填充之外（半径 + 半个线宽），不吞掉状态色的面积。
   assert.match(globe, /const NODE_STROKE_WIDTH = 2/);
@@ -275,17 +275,17 @@ test("DPR is capped at 2 and the sphere is neither filled nor outlined", () => {
     /ctx\.arc\(cx, cy, radius[^)]*\)[\s\S]{0,40}ctx\.fill\(/,
   );
   assert.equal(fillCircle, null, "球体不能被填充");
-  // 也不描球体轮廓；用一层 3–4% primary 的径向光晕把球托在页面上。
+  // 也不描球体轮廓；用一层 5% primary 的径向光晕把球托在页面上（亮暗同值）。
   assert.match(globe, /data-globe-glow/);
   assert.match(globe, /globe-glow/);
   assert.match(css, /\.globe-glow/);
   assert.match(
     css,
-    /--globe-glow: color-mix\(in oklab, var\(--primary\) 4%, transparent\)/,
+    /--globe-glow: color-mix\(in oklab, var\(--primary\) 5%, transparent\)/,
   );
   assert.match(
     css,
-    /\[data-theme="light"\][\s\S]{0,300}--globe-glow: color-mix\(in oklab, var\(--primary\) 3%, transparent\)/,
+    /\[data-theme="light"\][\s\S]{0,400}--globe-glow: color-mix\(in oklab, var\(--primary\) 5%, transparent\)/,
   );
 });
 
@@ -398,7 +398,7 @@ test("each land sample is attributed to a country and tinted by its status", () 
   assert.match(globe, /if \(countryColoringCache\) return countryColoringCache/);
   assert.match(globe, /data-globe-country-ms/);
   assert.match(globe, /data-globe-country-assigned/);
-  // 状态映射：在线 / 部分 / 离线；有节点的国家透明度 0.8，其余降到 0.35。
+  // 状态映射：在线 / 部分 / 离线；有节点的国家透明度 0.9，其余降到 0.48。
   assert.match(
     globe,
     /node\.status === "online" \? 1 : node\.status === "partial" \? 2 : 3/,

@@ -82,5 +82,5 @@ card's right edge, the card no taller than the globe, a 40px overlap between the
 card and the globe (32–48px), a 2.4s breathing ring that turns off under reduced
 motion, and no hover tooltip in any screenshot.
 
-Generated: 2026-11-29T10:04:08.373Z
+Generated: 2026-11-29T10:49:56.418Z
 Checks: 129/129 passed
