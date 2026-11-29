@@ -12,7 +12,7 @@
 // - 四列数值区固定 64px：四张图 top / bottom 差 ≤1px；390 每张图在各自行内居中；
 // - 速率强制两行（↓ / ↑，上行略 muted、tabular-nums），面积图仍是 primary + muted；
 // - 第四块流量：今日大数字 / 累计副行来自 summary，副行 nowrap + 截断只占 1 行；
-// - 顶部胶囊的数字 = 筛选 Tab 数字（在线 / 异常 / 离线 / 总数）；
+// - 顶部胶囊 = 定性结论 + 分色计数（异常为 0 时无降级项），数字与筛选 Tab 一致；
 // - 最忙节点收成 badge：CpuIcon + 最高负载 + 节点名 + (load)，负载 warning 色；
 // - 地区分布：标题 + 图例 tags 在条上方，tags 可换行、不按段宽对齐、不压条；
 // - 390 亮 / 暗：四行堆叠、无横向溢出、四段间距 ≤28px、地球 232px（220–240）；
@@ -131,8 +131,8 @@ const HOUR = 3600;
 const END = Math.floor(NOW / HOUR) * HOUR;
 
 /**
- * 两台「心跳在线、Xray 停了」的异常节点：顶部胶囊必须写成
- * `13 在线 · 2 异常 · 4 离线`，与筛选 Tab 的三个数字完全一致。
+ * 两台「心跳在线、Xray 停了」的异常节点：顶部胶囊必须是
+ * `部分节点异常 | 13 在线 · 2 降级 · 4 离线`，三个数字与筛选 Tab 完全一致。
  */
 const ABNORMAL_NAMES = new Set(["东京-02", "美东-01"]);
 
@@ -533,6 +533,16 @@ async function measure(page) {
         height: Number(box.height.toFixed(2)),
       };
     };
+    const readVar = (name) => {
+      const probe = document.createElement("span");
+      probe.style.color = `var(${name})`;
+      probe.style.position = "absolute";
+      probe.style.pointerEvents = "none";
+      document.body.appendChild(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    };
 
     const columns = [
       ...document.querySelectorAll('[data-slot="hero-kpi-column"]'),
@@ -766,10 +776,104 @@ async function measure(page) {
         return {
           text: element.textContent,
           kind: element.getAttribute("data-hero-headline-kind"),
+          verdict: element.getAttribute("data-hero-headline-verdict"),
           online: Number(element.getAttribute("data-hero-online")),
           abnormal: Number(element.getAttribute("data-hero-abnormal")),
           offline: Number(element.getAttribute("data-hero-offline")),
           total: Number(element.getAttribute("data-hero-total")),
+          lowAvailability: Number(
+            element.getAttribute("data-hero-low-availability"),
+          ),
+        };
+      })(),
+      headlineCapsule: (() => {
+        const capsule = document.querySelector("[data-hero-headline-capsule]");
+        if (!capsule) return null;
+        const style = getComputedStyle(capsule);
+        const verdict = capsule.querySelector("[data-hero-headline-verdict]");
+        const verdictText = capsule.querySelector(
+          "[data-hero-headline-verdict-text]",
+        );
+        const dot = capsule.querySelector("[data-hero-headline-dot]");
+        const badge = capsule.querySelector(
+          "[data-hero-low-availability-badge]",
+        );
+        const counts = [...capsule.querySelectorAll("[data-hero-count]")].map(
+          (element) => {
+            const number = element.querySelector("[data-hero-count-number]");
+            const label = element.querySelector("[data-hero-count-label]");
+            const countDot = element.querySelector("[data-hero-count-dot]");
+            return {
+              kind: element.getAttribute("data-hero-count"),
+              value: Number(element.getAttribute("data-hero-count-value")),
+              text: element.textContent,
+              numberFontWeight: number
+                ? getComputedStyle(number).fontWeight
+                : null,
+              labelColor: label ? getComputedStyle(label).color : null,
+              dot: countDot ? getComputedStyle(countDot).backgroundColor : null,
+            };
+          },
+        );
+        const order = [...capsule.children]
+          .map((element) => {
+            if (element.hasAttribute("data-hero-headline-verdict")) {
+              return "verdict";
+            }
+            if (element.hasAttribute("data-hero-headline-separator")) {
+              return "separator";
+            }
+            if (element.hasAttribute("data-hero-headline-counts")) {
+              return "counts";
+            }
+            if (element.hasAttribute("data-hero-low-availability-badge")) {
+              return "badge";
+            }
+            return null;
+          })
+          .filter(Boolean);
+        return {
+          rect: toRect(capsule),
+          text: capsule.textContent,
+          verdict: {
+            kind: verdict?.getAttribute("data-hero-verdict") ?? null,
+            text: verdictText?.textContent ?? null,
+            fontWeight: verdictText
+              ? getComputedStyle(verdictText).fontWeight
+              : null,
+          },
+          dot: dot
+            ? {
+                ...toRect(dot),
+                backgroundColor: getComputedStyle(dot).backgroundColor,
+                animationName: getComputedStyle(dot).animationName,
+                animationDuration: getComputedStyle(dot).animationDuration,
+                animationIterationCount: getComputedStyle(dot)
+                  .animationIterationCount,
+              }
+            : null,
+          counts,
+          order,
+          separators: capsule.querySelectorAll(
+            "[data-hero-headline-separator]",
+          ).length,
+          badge: badge
+            ? {
+                text: badge.textContent,
+                count: Number(
+                  badge.getAttribute("data-hero-low-availability"),
+                ),
+                backgroundColor: getComputedStyle(badge).backgroundColor,
+                color: getComputedStyle(badge).color,
+                fontSize: getComputedStyle(badge).fontSize,
+                borderRadius: getComputedStyle(badge).borderRadius,
+              }
+            : null,
+          display: style.display,
+          flexWrap: style.flexWrap,
+          fontSize: style.fontSize,
+          backgroundColor: style.backgroundColor,
+          borderRadius: style.borderRadius,
         };
       })(),
       filterCounts: (() => {
@@ -785,16 +889,13 @@ async function measure(page) {
           text: button.textContent,
         }));
       })(),
-      warningColor: (() => {
-        const probe = document.createElement("span");
-        probe.style.color = "var(--warning)";
-        probe.style.position = "absolute";
-        probe.style.pointerEvents = "none";
-        document.body.appendChild(probe);
-        const color = getComputedStyle(probe).color;
-        probe.remove();
-        return color;
-      })(),
+      warningColor: readVar("--warning"),
+      mutedForeground: readVar("--muted-foreground"),
+      palette: {
+        online: readVar("--success"),
+        partial: readVar("--warning"),
+        offline: readVar("--destructive"),
+      },
       busiest: (() => {
         const badge = document.querySelector(
           '[data-slot="hero-busiest-badge"]',
@@ -1512,6 +1613,11 @@ async function runViewport(browser, base, { width, height, theme }) {
     ]),
   );
   const headlineStats = metrics.headlineStats;
+  const capsule = metrics.headlineCapsule;
+  const headlineCounts = capsule?.counts ?? [];
+  const countByKind = Object.fromEntries(
+    headlineCounts.map((item) => [item.kind, item]),
+  );
   check(
     `${label}: 顶部数字 = 筛选 Tab 数字（在线/异常/离线/总数）`,
     headlineStats !== null &&
@@ -1519,18 +1625,47 @@ async function runViewport(browser, base, { width, height, theme }) {
       headlineStats.online === tabCounts["在线"] &&
       headlineStats.abnormal === tabCounts["异常"] &&
       headlineStats.offline === tabCounts["离线"] &&
-      headlineStats.total === tabCounts["全部"],
-    JSON.stringify({ headlineStats, tabCounts }),
+      headlineStats.total === tabCounts["全部"] &&
+      countByKind.online?.value === tabCounts["在线"] &&
+      countByKind.abnormal?.value === tabCounts["异常"] &&
+      countByKind.offline?.value === tabCounts["离线"],
+    JSON.stringify({ headlineStats, tabCounts, headlineCounts }),
   );
   check(
-    `${label}: 有异常时标题胶囊 =「{online} 在线 · {abnormal} 异常 · {offline} 离线」`,
-    headlineStats !== null &&
-      headlineStats.abnormal === 2 &&
-      (headlineStats.text ?? "").includes(
-        `${headlineStats.online} 在线 · ${headlineStats.abnormal} 异常 · ${headlineStats.offline} 离线`,
+    `${label}: 胶囊结构 = 定性 → 分隔线 → 计数（异常>0 含降级）→ 无低可用率徽章`,
+    capsule !== null &&
+      headlineStats !== null &&
+      capsule.order[0] === "verdict" &&
+      capsule.order[1] === "separator" &&
+      capsule.order[2] === "counts" &&
+      capsule.order.length === 3 &&
+      capsule.separators === 1 &&
+      capsule.verdict.kind === "partial" &&
+      capsule.verdict.text === zh.publicStatus.hero.verdictPartial &&
+      Number(capsule.verdict.fontWeight) >= 600 &&
+      headlineCounts.map((item) => item.kind).join(",") ===
+        "online,abnormal,offline" &&
+      headlineCounts.every(
+        (item) =>
+          Number(item.numberFontWeight) >= 600 &&
+          item.labelColor === metrics.mutedForeground &&
+          item.dot !== null,
       ) &&
-      !(headlineStats.text ?? "").includes("全部"),
-    JSON.stringify(headlineStats),
+      capsule.badge === null &&
+      headlineStats.lowAvailability === 0,
+    JSON.stringify({
+      order: capsule?.order,
+      verdict: capsule?.verdict,
+      counts: headlineCounts,
+      badge: capsule?.badge,
+    }),
+  );
+  check(
+    `${label}: 异常为 0 时不显示降级项（本 fixture 异常为 2，应有降级项）`,
+    headlineStats?.abnormal === 2 &&
+      countByKind.abnormal !== undefined &&
+      countByKind.abnormal.text.includes("降级"),
+    JSON.stringify({ abnormal: headlineStats?.abnormal, counts: headlineCounts }),
   );
 
   const expectedUnitSize = width >= 1024 ? 12 : 11;
@@ -2783,7 +2918,9 @@ ${columnText}）、列距 32–44px、卡片四段间距 ≤28px（1440 实测 $
 数值 24px、单位 12px（390 下 11px）且不换行、标签 / 数值 / 趋势线左对齐、
 趋势线宽度跟随列宽、四列数值区固定 64px（四张图 top / bottom 差 ≤1px；
 390 每张图在各自行内垂直居中）、速率两行（↓ / ↑，上行略 muted、tabular-nums）、
-顶部胶囊三个数字 = 筛选 Tab 数字（在线 / 异常 / 离线 / 总数）、
+顶部胶囊 = 定性结论 + 分隔线 + 分色计数（在线 / 降级 / 离线，异常为 0 时
+无降级项），数字与筛选 Tab 一致、异常为 2 时计数顺序为在线 → 降级 → 离线、
+无低可用率徽章（本 fixture 0 台偏低）、
 折线与补线保持 1.5px、折线只由 M / C 组成（单调三次 Hermite，无 L 阶梯；
 每个 C 端点落在原采样点 x 槽位上，控制点不越出段端点 y 区间 ⇒ 不过冲）、
 四张图都有面积填充（顶部 15% → 底部 0、颜色跟随线色、速率上下行各一片、
@@ -2845,8 +2982,9 @@ measurement-only, with every section still inside the card), 24px values,
 width follows the column, a fixed 64px value box (all four charts within 1px of
 the same top / bottom; each chart vertically centred in its own row at 390), a
 two-line rate block (↓ / ↑, upload slightly muted, both tabular-nums), the
-headline counts matching the filter tabs (online / abnormal / offline / total),
-1.5px lines and
+headline verdict + separator + coloured counts (online / degraded / offline;
+no degraded item when abnormal is 0) matching the filter tabs, no
+low-availability badge on this fixture, 1.5px lines and
 bridge strokes, M / C-only lines (monotone cubic Hermite, no L staircase; every C
 endpoint sits on an original sample x slot and both control points stay inside
 the segment's y band, so there is no overshoot), an area fill on all four charts

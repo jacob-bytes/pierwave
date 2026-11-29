@@ -32,12 +32,14 @@
 - `hero-reduced-motion-1440-dark.png`：减动效下呼吸环关闭。
 
 断言（`report.json`）：四列等分铺满卡片内容宽度（误差 ≤2px，实测
-latency 219.5px / uptime 219.5px / rate 219.5px / traffic 219.5px）、列距 32–44px、卡片四段间距 ≤28px（1440 实测 headline→stats 12.1px / stats→footer 12.11px / footer→regions 12.09px；
+latency 219.5px / uptime 219.5px / rate 219.5px / traffic 219.5px）、列距 32–44px、卡片四段间距 ≤28px（1440 实测 headline→stats 13.76px / stats→footer 13.77px / footer→regions 13.75px；
 390 实测 headline→stats 20px / stats→footer 20px / footer→regions 12px；1024 / 1280 只量不截图，四段同样完整落在卡片内）、
 数值 24px、单位 12px（390 下 11px）且不换行、标签 / 数值 / 趋势线左对齐、
 趋势线宽度跟随列宽、四列数值区固定 64px（四张图 top / bottom 差 ≤1px；
 390 每张图在各自行内垂直居中）、速率两行（↓ / ↑，上行略 muted、tabular-nums）、
-顶部胶囊三个数字 = 筛选 Tab 数字（在线 / 异常 / 离线 / 总数）、
+顶部胶囊 = 定性结论 + 分隔线 + 分色计数（在线 / 降级 / 离线，异常为 0 时
+无降级项），数字与筛选 Tab 一致、异常为 2 时计数顺序为在线 → 降级 → 离线、
+无低可用率徽章（本 fixture 0 台偏低）、
 折线与补线保持 1.5px、折线只由 M / C 组成（单调三次 Hermite，无 L 阶梯；
 每个 C 端点落在原采样点 x 槽位上，控制点不越出段端点 y 区间 ⇒ 不过冲）、
 四张图都有面积填充（顶部 15% → 底部 0、颜色跟随线色、速率上下行各一片、
@@ -93,14 +95,15 @@ latency 219.5px / uptime 219.5px / rate 219.5px / traffic 219.5px）、列距 32
 
 Checks in `report.json`: four equal tracks filling the card's content width
 (≤2px error; measured latency 219.5px / uptime 219.5px / rate 219.5px / traffic 219.5px), a 32–44px gutter, every card section gap
-≤28px (1440: headline→stats 12.1px / stats→footer 12.11px / footer→regions 12.09px; 390: headline→stats 20px / stats→footer 20px / footer→regions 12px; 1024 / 1280 are
+≤28px (1440: headline→stats 13.76px / stats→footer 13.77px / footer→regions 13.75px; 390: headline→stats 20px / stats→footer 20px / footer→regions 12px; 1024 / 1280 are
 measurement-only, with every section still inside the card), 24px values,
 12px units (11px at 390) that never wrap, label/value/chart left-aligned, chart
 width follows the column, a fixed 64px value box (all four charts within 1px of
 the same top / bottom; each chart vertically centred in its own row at 390), a
 two-line rate block (↓ / ↑, upload slightly muted, both tabular-nums), the
-headline counts matching the filter tabs (online / abnormal / offline / total),
-1.5px lines and
+headline verdict + separator + coloured counts (online / degraded / offline;
+no degraded item when abnormal is 0) matching the filter tabs, no
+low-availability badge on this fixture, 1.5px lines and
 bridge strokes, M / C-only lines (monotone cubic Hermite, no L staircase; every C
 endpoint sits on an original sample x slot and both control points stay inside
 the segment's y band, so there is no overshoot), an area fill on all four charts
@@ -127,5 +130,5 @@ card's right edge, the card no taller than the globe, a 40px overlap between the
 card and the globe (32–48px), a 2.4s breathing ring that turns off under reduced
 motion, and no hover tooltip in any screenshot.
 
-Generated: 2026-11-29T14:55:44.702Z
-Checks: 206/206 passed
+Generated: 2026-11-29T15:19:49.027Z
+Checks: 210/210 passed

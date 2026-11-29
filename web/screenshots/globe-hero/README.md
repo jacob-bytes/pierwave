@@ -161,8 +161,8 @@ only, and `aria-label` / tooltips are unchanged.
 | 渐隐区大洲标签最低对比度 / region-label contrast | 暗 亚洲9/13 7.03:1 / 亮 亚洲9/13 5.5:1 |
 | 渐隐区流量最低对比度 / traffic contrast | 暗 unit 7.13:1 / 亮 delta 4.83:1 |
 | 交界 ±40px 相邻列色差 / seam adjacent-column delta | 暗 2 / 亮 1（≤2） |
-| 顶部口径 / headline counts | 15 在线 · 2 异常 · 7 离线（= 筛选 Tab：全部24 / 在线15 / 离线7 / 异常2） |
-| 四图基线 / chart baseline | top 244.69 / bottom 268.69（四图差 0px） |
+| 顶部口径 / headline counts | 部分节点异常15在线2降级7离线（= 筛选 Tab：全部24 / 在线15 / 离线7 / 异常2） |
+| 四图基线 / chart baseline | top 239.7 / bottom 263.7（四图差 0px） |
 | 最忙节点 badge / busiest badge | 最高负载未分组-01(1.96) |
 | 国家节点 / country nodes | 13 |
 | 陆地点阵 / land samples | 6847 |
@@ -183,8 +183,10 @@ Screenshots: 1440 / 390 × light / dark, the 3x `fade-seam-1440-{dark,light}.png
 close-ups of the card→globe seam, one globe hover per status, the "?"
 legend tooltip (zh + en), the continent stack above/below layout (1440 / 390,
 light / dark), its segment and label country-detail hovers, its all-continent
-overview and keyboard focus (1440 / 390, light / dark), the breathing status dot
-and its reduced-motion still (`headline-breath-*` / `headline-reduced-motion-*`),
+overview and keyboard focus (1440 / 390, light / dark), the three verdicts at
+1440 / 390 × light / dark (`headline-{partial,normal,offline}-*`), the
+low-availability badge fixture (`headline-low-*`, two rows at 390), the breathing
+status dot and its reduced-motion still (`headline-breath-*` / `headline-reduced-motion-*`),
 a 12-country fixture showing 8 rows + `+4` (`region-overflow-1440-dark.png`),
 the English page and the reduced-motion still. The `focus-before-*` / `focus-after-*` pair shows the
 globe angle before and after hovering the segment farthest from the current angle;
@@ -194,5 +196,5 @@ globe angle before and after hovering the segment farthest from the current angl
 share at both 1440 and 390). `report.json` holds every assertion and geometry /
 pixel reading.
 
-Generated: 2026-11-29T14:57:36.556Z
-Checks: 647/647 passed
+Generated: 2026-11-29T15:20:50.883Z
+Checks: 912/912 passed

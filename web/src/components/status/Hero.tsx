@@ -48,8 +48,13 @@ import {
   onlineRateByDirection,
   PUBLIC_STATUS_GRID,
   statusHeadline,
+  statusHeadlineCounts,
   statusHeadlineKey,
+  statusLowAvailabilityKey,
+  statusVerdict,
+  type HeadlineCount,
   type OnlineRate,
+  type StatusVerdict,
 } from "@/lib/publicStatus";
 import {
   continentFlagCountry,
@@ -86,10 +91,11 @@ import { cn } from "@/lib/utils";
  * 页头行高随之为 280px（390 下 232px，落在 220–240 区间）。
  * <lg 时地球落到 KPI 卡片下方，成为同一栅格里的独立单元格。
  *
- * - 顶部胶囊的台数按 `servers` 现算，与筛选 Tab 同口径：
- *   在线 = `online && xray_running !== false`、异常 = `online && xray_running === false`、
- *   离线 = `!online`；有异常时写「8 在线 · 2 异常 · 5 离线」，没有异常才退回
- *   旧的「x / y 台在线」句式，后面仍可接「N 台可用率偏低」；
+ * - 顶部胶囊拆成三段：左侧定性结论（部分节点异常 / 全部正常 / 全部离线）、
+ *   中段分色计数（`● 8 在线  ● 2 降级  ● 5 离线`，异常为 0 时省略降级项）、
+ *   右侧低可用率徽章（仅 `lowAvailability > 0` 时出现）。台数按 `servers`
+ *   现算，与筛选 Tab 同口径：在线 = `online && xray_running !== false`、
+ *   异常 = `online && xray_running === false`、离线 = `!online`；
  * - 平均可用率只在这里出现（带三档色阶与填充条）；
  * - 当前总速率由在线机器的上下行速率现算，上下行各占一行（↑ 行略 muted）；
  * - 第四块是流量：大数字是今日流量，副行是累计流量 + 「较本月日均 ±N%」；
@@ -323,6 +329,31 @@ const TRAFFIC_DELTA_TONE_CLASS: Record<TrafficMonthTone, string> = {
   down: "text-warning",
   flat: "text-muted-foreground",
 };
+
+/**
+ * 定性结论的状态点颜色：全部正常 success、部分异常 warning、全部离线
+ * destructive。空数据只在没有节点时出现，用中性 muted 点，不把「没数据」
+ * 画成故障。
+ */
+const VERDICT_DOT_CLASS: Record<StatusVerdict, string> = {
+  empty: "bg-muted-foreground",
+  "all-online": "bg-success",
+  "all-offline": "bg-destructive",
+  partial: "bg-warning",
+};
+
+/**
+ * 计数项的圆点用面积 token（`*-fill`），与地区堆叠条同一套填充色；数字 /
+ * 标签仍走前景与 muted 文字，保证 12px 小字在亮暗两套主题下都够读。
+ */
+const HEADLINE_COUNT_FILL: Record<HeadlineCount["kind"], string> = {
+  online: "bg-success-fill",
+  abnormal: "bg-warning-fill",
+  offline: "bg-destructive-fill",
+};
+
+/** 把 `{count} 在线` 这类模板拆成「数字之前 / 之后」，让数字单独 semibold。 */
+const COUNT_TEXT_MARKER = "\u0000";
 
 /**
  * 国旗（emoji）。没有合法国家代码时画中性地球，不猜。
@@ -803,24 +834,14 @@ export function Hero({
   }, [activeContinent, regionGroups]);
 
   const headline = statusHeadline(servers);
-  const headlineText = statusHeadlineKey(headline);
-  // 状态点与胶囊底色都按结论分档：全部在线用 success、部分离线用 warning、
-  // 全离线 / 空数据保持中性（离线不是错误）。只有「活着」（全部在线且没有
-  // 低可用率节点）的圆点复用 .status-breathe 做 2s / opacity 1→0.55 的轻微
-  // 呼吸；离线 / 异常保持静止，reduced-motion 由 CSS 直接关闭。
-  const calm =
-    headline.kind === "all-online" && headline.lowAvailability === 0;
-  const offline = headline.kind === "all-offline" || headline.kind === "empty";
-  const dotTone = calm
-    ? "bg-primary"
-    : offline
-      ? "bg-muted-foreground"
-      : "bg-warning";
-  const capsuleTone = calm
-    ? "border-success/20 bg-success/8"
-    : offline
-      ? "border-border bg-muted/30"
-      : "border-warning/20 bg-warning/8";
+  const verdict = statusVerdict(headline);
+  const verdictText = statusHeadlineKey(headline);
+  const counts = statusHeadlineCounts(headline);
+  const lowAvailabilityText = statusLowAvailabilityKey(headline);
+  // 只有「部分异常」保留 2s / opacity 1→0.55 的轻微呼吸；全部正常、全部离线
+  // 与空数据都是静态点，避免把故障或无事发生画成有生命。reduced-motion 由
+  // `.status-breathe` 里的媒体查询直接关闭。
+  const breathing = verdict === "partial";
 
   // 平均延迟只算在线机器；没有读数时是 null，大数字显示 —，不写成 0 ms。
   const averageLatencyMs = averageLatency(servers);
@@ -902,32 +923,110 @@ export function Hero({
         data-hero-empty-hint={emptyHintKpi ?? undefined}
         className="hero-card relative z-10 min-w-0 gap-0 rounded-xl bg-transparent p-4 ring-0 shadow-none [--card-spacing:--spacing(4)] sm:col-span-2 sm:p-5 lg:col-span-2 lg:h-full lg:justify-evenly lg:gap-3 lg:-mr-14 lg:pr-12 xl:col-span-3"
       >
-        {/* 结论是这一屏的主句：浅色胶囊承载状态点 + 文案，静态不闪。 */}
+        {/* 结论胶囊：定性结论 + 分色计数 +（可选）低可用率徽章。
+            整行是一个可换行的 inline-flex；390 下徽章会落到第二行，数字与
+            筛选 Tab 同源，见 `statusHeadlineCounts`。 */}
         <div
           data-slot="hero-headline"
-          className={cn(
-            "inline-flex min-w-0 max-w-full items-center gap-2.5 self-start rounded-full border px-3 py-1.5 lg:max-w-[32rem]",
-            capsuleTone,
-          )}
+          className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-1.5 self-start rounded-full border border-border/60 bg-muted/40 px-3 py-1.5 text-[12px]"
           data-hero-headline-capsule
           data-hero-headline-kind={headline.kind}
+          data-hero-headline-verdict={verdict}
           data-hero-online={headline.online}
           data-hero-abnormal={headline.abnormal}
           data-hero-offline={headline.offline}
           data-hero-total={headline.total}
+          data-hero-low-availability={headline.lowAvailability}
         >
           <span
-            aria-hidden="true"
-            data-hero-headline-dot
-            className={cn(
-              "size-2 shrink-0 rounded-full",
-              dotTone,
-              calm && "status-breathe",
-            )}
-          />
-          <p className="min-w-0 text-lg leading-snug font-semibold tracking-tight text-pretty sm:text-xl">
-            {t(headlineText.key, headlineText.values)}
-          </p>
+            data-hero-headline-verdict
+            data-hero-verdict={verdict}
+            className="inline-flex min-w-0 items-center gap-2"
+          >
+            <span
+              aria-hidden="true"
+              data-hero-headline-dot
+              data-hero-verdict-dot={verdict}
+              className={cn(
+                "size-2 shrink-0 rounded-full",
+                VERDICT_DOT_CLASS[verdict],
+                breathing && "status-breathe",
+              )}
+            />
+            <span
+              data-hero-headline-verdict-text
+              className="font-semibold whitespace-nowrap text-foreground"
+            >
+              {t(verdictText.key, verdictText.values)}
+            </span>
+          </span>
+
+          {counts.length === 0 ? null : (
+            <>
+              <span
+                aria-hidden="true"
+                data-hero-headline-separator
+                className="h-3.5 shrink-0 border-l border-border/60"
+              />
+              <span
+                data-hero-headline-counts
+                className="inline-flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1"
+              >
+                {counts.map((item) => {
+                  // 模板只用来定位数字；拆开后数字 semibold、前后标签 muted。
+                  const [rawPrefix, rawSuffix = ""] = t(item.key, {
+                    count: COUNT_TEXT_MARKER,
+                  }).split(COUNT_TEXT_MARKER);
+                  const prefix = rawPrefix.trim();
+                  const suffix = rawSuffix.trim();
+                  return (
+                    <span
+                      key={item.kind}
+                      data-hero-count={item.kind}
+                      data-hero-count-value={item.value}
+                      className="inline-flex items-center gap-1.5 whitespace-nowrap"
+                    >
+                      <span
+                        aria-hidden="true"
+                        data-hero-count-dot={item.kind}
+                        className={cn(
+                          "size-1.5 shrink-0 rounded-full",
+                          HEADLINE_COUNT_FILL[item.kind],
+                        )}
+                      />
+                      {prefix.length === 0 ? null : (
+                        <span className="text-muted-foreground">{prefix}</span>
+                      )}
+                      <span
+                        data-hero-count-number
+                        className="tnum font-semibold text-foreground"
+                      >
+                        {item.value}
+                      </span>
+                      {suffix.length === 0 ? null : (
+                        <span
+                          data-hero-count-label
+                          className="text-muted-foreground"
+                        >
+                          {suffix}
+                        </span>
+                      )}
+                    </span>
+                  );
+                })}
+              </span>
+            </>
+          )}
+
+          {lowAvailabilityText === null ? null : (
+            <span
+              data-hero-low-availability-badge
+              data-hero-low-availability={headline.lowAvailability}
+              className="inline-flex shrink-0 items-center rounded-md border border-destructive/15 bg-destructive/8 px-2 py-0.5 text-[11px] whitespace-nowrap text-destructive"
+            >
+              {t(lowAvailabilityText.key, lowAvailabilityText.values)}
+            </span>
+          )}
         </div>
 
         {/* 四个大数字：<md 堆叠成四行（标题 + 数字 + 迷你图），md 起四列等分。

@@ -88,9 +88,10 @@ test("hero shares the server grid: KPI card spans three columns, globe one", () 
   assert.doesNotMatch(hero, /CircleHelpIcon/);
   assert.doesNotMatch(hero, /className="absolute top-0 right-0/);
   assert.doesNotMatch(hero, /<p[\s\S]{0,160}data-slot="hero-globe-hint"/);
-  // 结论句可以长到 32rem；旧的 24rem 上限和 34rem 固定 KPI 宽度都不能回来。
-  assert.match(hero, /lg:max-w-\[32rem\]/);
-  assert.doesNotMatch(hero, /lg:max-w-\[24rem\]/);
+  // 胶囊现在是一个可换行的 inline-flex，贴着卡片左缘；旧的 24/32rem 上限
+  // 和 34rem 固定 KPI 宽度都不能回来。
+  assert.match(hero, /inline-flex min-w-0 max-w-full flex-wrap items-center/);
+  assert.doesNotMatch(hero, /lg:max-w-\[(?:24|32)rem\]/);
   assert.doesNotMatch(hero, /34rem/);
   // 四列等分铺满卡片内容宽度：不再封顶 240px，列距 40px（32–44 区间内）。
   // 1440 下每组约 210px，趋势线随列宽一起变长。
@@ -401,12 +402,23 @@ test("continent distribution is a 4px bar with labels above it", () => {
   assert.match(hero, /regionCountryDetails\(group\)/);
   assert.match(hero, /data-region-detail-more/);
 
-  // 标题行浅色胶囊：警告态用 warning/8 + warning/20；只有「活着」的状态点
-  // 复用 .status-breathe（2s、opacity 1→0.55），离线 / 异常保持静止。
-  assert.match(hero, /bg-warning\/8/);
-  assert.match(hero, /border-warning\/20/);
+  // 标题胶囊：定性结论 + 分隔线 + 分色计数 +（可选）低可用率徽章。
+  // 外层是 muted 底 / border-border，不再整块黄底；只有 partial 定性呼吸。
+  assert.match(hero, /border-border\/60/);
+  assert.match(hero, /bg-muted\/40/);
   assert.match(hero, /data-hero-headline-capsule/);
-  assert.match(hero, /calm && "status-breathe"/);
+  assert.match(hero, /statusVerdict\(headline\)/);
+  assert.match(hero, /statusHeadlineCounts\(headline\)/);
+  assert.match(hero, /data-hero-headline-verdict/);
+  assert.match(hero, /data-hero-headline-separator/);
+  assert.match(hero, /data-hero-headline-counts/);
+  assert.match(hero, /data-hero-count=\{item\.kind\}/);
+  assert.match(hero, /data-hero-low-availability-badge/);
+  assert.match(hero, /const breathing = verdict === "partial"/);
+  assert.match(hero, /breathing && "status-breathe"/);
+  // 旧的三档胶囊底色 / 长句拼接不能回来。
+  assert.doesNotMatch(hero, /capsuleTone|bg-warning\/8|border-warning\/20/);
+  assert.doesNotMatch(hero, /bg-success\/8|border-success\/20/);
   // 最忙节点前的小 CpuIcon（12–14px，muted）。
   assert.match(hero, /CpuIcon/);
   assert.match(hero, /size-3\.5/);
@@ -466,7 +478,16 @@ test("both locales carry the stacked-region keys", () => {
     }
   }
   for (const [locale, source] of Object.entries(locales)) {
-    for (const key of ["counts", "countsLow", "busiestLoad"]) {
+    for (const key of [
+      "verdictPartial",
+      "verdictAllOnline",
+      "verdictAllOffline",
+      "countOnline",
+      "countAbnormal",
+      "countOffline",
+      "lowAvailability",
+      "busiestLoad",
+    ]) {
       assert.match(
         source,
         new RegExp(`\\b${key}:`),
@@ -474,8 +495,37 @@ test("both locales carry the stacked-region keys", () => {
       );
     }
   }
-  assert.match(locales.zh, /counts: "\{online\} 在线 · \{abnormal\} 异常 · \{offline\} 离线"/);
-  assert.match(locales.en, /counts: "\{online\} online · \{abnormal\} abnormal · \{offline\} offline"/);
+  assert.match(locales.zh, /verdictPartial: "部分节点异常"/);
+  assert.match(locales.zh, /verdictAllOnline: "全部正常"/);
+  assert.match(locales.zh, /verdictAllOffline: "全部离线"/);
+  assert.match(locales.zh, /countOnline: "\{count\} 在线"/);
+  assert.match(locales.zh, /countAbnormal: "\{count\} 降级"/);
+  assert.match(locales.zh, /countOffline: "\{count\} 离线"/);
+  assert.match(locales.zh, /lowAvailability: "\{count\} 台可用率偏低"/);
+  assert.match(locales.en, /verdictPartial: "Some nodes degraded"/);
+  assert.match(locales.en, /verdictAllOnline: "All normal"/);
+  assert.match(locales.en, /verdictAllOffline: "All offline"/);
+  assert.match(locales.en, /countOnline: "\{count\} online"/);
+  assert.match(locales.en, /countAbnormal: "\{count\} degraded"/);
+  assert.match(locales.en, /countOffline: "\{count\} offline"/);
+  assert.match(locales.en, /lowAvailability: "\{count\} with low availability"/);
+  // 旧长句键已删除，避免两套文案并存。
+  for (const [locale, source] of Object.entries(locales)) {
+    for (const removed of [
+      "allOnlineLow",
+      "partialLow",
+      "countsLow",
+      "allOfflineLow",
+    ]) {
+      assert.doesNotMatch(
+        source,
+        new RegExp(`\\b${removed}:`),
+        `${locale} 仍保留旧键 ${removed}`,
+      );
+    }
+    assert.doesNotMatch(source, /台在线，服务正常|当前没有在线节点/);
+    assert.doesNotMatch(source, /online, service normal|No nodes online right now/);
+  }
 });
 
 test("hero tolerates an old backend without series", () => {
@@ -554,15 +604,23 @@ test("headline counts use the same buckets as the filter tabs", () => {
   assert.match(pub, /server\.xray_running === false/);
   assert.match(pub, /abnormal \+= 1/);
   assert.match(pub, /offline = total - online - abnormal/);
-  // 有异常走「x 在线 · y 异常 · z 离线」，无异常回退旧句式。
-  assert.match(pub, /publicStatus\.hero\.counts/);
-  assert.match(pub, /abnormal > 0/);
+  // 计数项由纯函数生成：在线 / 离线常驻，异常 > 0 才插入降级项。
+  assert.match(pub, /export function statusHeadlineCounts/);
+  assert.match(pub, /publicStatus\.hero\.countOnline/);
+  assert.match(pub, /publicStatus\.hero\.countAbnormal/);
+  assert.match(pub, /publicStatus\.hero\.countOffline/);
+  assert.match(pub, /if \(headline\.abnormal > 0\)/);
+  // 徽章条件只有一个：lowAvailability > 0。
+  assert.match(pub, /export function statusLowAvailabilityKey/);
+  assert.match(pub, /headline\.lowAvailability > 0/);
   // 顶部暴露数字给截图断言，避免从文案里反解析。
   for (const attr of [
     "data-hero-online",
     "data-hero-abnormal",
     "data-hero-offline",
     "data-hero-total",
+    "data-hero-low-availability",
+    "data-hero-count",
   ]) {
     assert.match(hero, new RegExp(attr));
   }
@@ -652,15 +710,15 @@ test("empty label is readable: 11px, opaque muted", () => {
   );
 });
 
-test("the verdict is one weight step heavier without changing size", () => {
+test("the verdict is a 12px semibold label inside the capsule", () => {
   const hero = read("../components/status/Hero.tsx");
-  // 只提字重：字号、字距、颜色都不动。
+  // 定性文案是 12px 胶囊里的 semibold 短句，不再是对比度吃紧的 18/20px 长句。
+  assert.match(hero, /text-\[12px\]/);
   assert.match(
     hero,
-    /text-lg leading-snug font-semibold tracking-tight text-pretty sm:text-xl/,
+    /data-hero-headline-verdict-text[\s\S]{0,160}font-semibold/,
   );
-  // 结论句本身不提字重；其它地方（如地区 chip）允许 font-medium。
-  assert.doesNotMatch(hero, /text-lg leading-snug font-medium/);
+  assert.doesNotMatch(hero, /text-lg leading-snug font-semibold/);
 });
 
 test("hero links continent chips to the globe and shows the month-daily delta", () => {

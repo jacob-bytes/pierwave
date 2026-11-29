@@ -19,8 +19,10 @@
  * - <lg 地球落到卡片下方，390 下 232px（220–240 区间）；4px 大洲堆叠条三色 +
  *   其他，图例 tags（状态点 + 名称 + 在线/总数）在条上方、不按段宽对齐、
  *   tags 与段双向悬停联动；悬停展开国家明细（最多 8 行 + N）；
- * - 顶部胶囊三个数字 = 筛选 Tab 数字（在线 / 异常 / 离线），含异常时写
- *   「x 在线 · y 异常 · z 离线」；最忙节点是 CpuIcon + 最高负载 + 名称 + (load)；
+ * - 顶部胶囊 = 定性结论（部分节点异常 / 全部正常 / 全部离线）+ 分色计数
+ *   `● 15 在线  ● 2 降级  ● 7 离线`（异常为 0 时省略降级项）+ 低可用率徽章；
+ *   数字与筛选 Tab 一致；三种定性 × 1440/390 × 亮暗各有截图，只有 partial
+ *   定性呼吸，reduced-motion 下关闭；最忙节点是 CpuIcon + 最高负载 + 名称 + (load)；
  * - 陆地点阵 / 节点对比度实测（暗色 foreground 48%、亮色中性点合成 #a7adba，
  *   中性 0.48 / 有节点 0.9、自转 0.08 rad/s）；
  * - 陆地点阵 1.5° 采样、节点三档状态色（全在线 / 部分离线 / 全离线）像素取样；
@@ -180,8 +182,8 @@ const HOUR = 3600;
 const END = Math.floor(NOW / HOUR) * HOUR;
 
 /**
- * 两台「心跳在线、Xray 停了」的异常节点：顶部胶囊必须写成
- * `15 在线 · 2 异常 · 7 离线`，与筛选 Tab 的三个数字完全一致。
+ * 两台「心跳在线、Xray 停了」的异常节点：顶部胶囊必须是
+ * `部分节点异常 | 15 在线 · 2 降级 · 7 离线`，三个数字与筛选 Tab 完全一致。
  */
 const ABNORMAL_NAMES = new Set(["北京-01", "悉尼-01"]);
 
@@ -330,8 +332,9 @@ const PUBLIC_STATUS = {
 };
 
 /**
- * 全部在线 + 高可用率：标题结论是「全部在线」，状态点才会挂 `.status-breathe`
- * （2s、opacity 1→0.55）。默认 fixture 含离线节点，圆点按约定保持静止。
+ * 全部在线 + 高可用率：定性结论是「全部正常」，状态点 success 且**静止**。
+ * 默认 fixture 含异常 / 离线节点，定性「部分节点异常」，只有它挂
+ * `.status-breathe`（2s、opacity 1→0.55）。
  */
 const CALM_STATUS = {
   ...PUBLIC_STATUS,
@@ -344,6 +347,31 @@ const CALM_STATUS = {
     online: true,
     xray_running: true,
   })),
+};
+
+/** 全部离线：定性「全部离线」，destructive 点且静止。 */
+const ALL_OFFLINE_STATUS = {
+  ...PUBLIC_STATUS,
+  summary: {
+    ...PUBLIC_STATUS.summary,
+    servers_online: 0,
+  },
+  servers: SERVERS.map((server) => ({
+    ...server,
+    online: false,
+    xray_running: false,
+  })),
+};
+
+/**
+ * 5 台可用率偏低：前 5 台（JP 4 + 上海-01）的 24h 可用率压到 90%，仍保持
+ * 默认的 15 在线 / 2 降级 / 7 离线，专门验右侧「5 台可用率偏低」徽章。
+ */
+const LOW_AVAILABILITY_STATUS = {
+  ...PUBLIC_STATUS,
+  servers: SERVERS.map((server, index) =>
+    index < 5 ? { ...server, uptime_24h: 0.9 } : server,
+  ),
 };
 
 /**
@@ -1425,14 +1453,93 @@ async function measure(page) {
         const dot = document.querySelector("[data-hero-headline-dot]");
         if (!capsule) return null;
         const style = getComputedStyle(capsule);
+        const verdict = capsule.querySelector("[data-hero-headline-verdict]");
+        const verdictText = capsule.querySelector(
+          "[data-hero-headline-verdict-text]",
+        );
+        const badge = capsule.querySelector(
+          "[data-hero-low-availability-badge]",
+        );
+        const countItems = [...capsule.querySelectorAll("[data-hero-count]")].map(
+          (element) => {
+            const number = element.querySelector("[data-hero-count-number]");
+            const label = element.querySelector("[data-hero-count-label]");
+            const countDot = element.querySelector("[data-hero-count-dot]");
+            return {
+              kind: element.getAttribute("data-hero-count"),
+              value: Number(element.getAttribute("data-hero-count-value")),
+              text: element.textContent,
+              number: number?.textContent ?? null,
+              numberFontWeight: number
+                ? getComputedStyle(number).fontWeight
+                : null,
+              numberColor: number ? getComputedStyle(number).color : null,
+              label: label?.textContent ?? null,
+              labelColor: label ? getComputedStyle(label).color : null,
+              dot: countDot ? getComputedStyle(countDot).backgroundColor : null,
+              rect: rect(element),
+            };
+          },
+        );
+        const order = [...capsule.children]
+          .map((element) => {
+            if (element.hasAttribute("data-hero-headline-verdict")) {
+              return "verdict";
+            }
+            if (element.hasAttribute("data-hero-headline-separator")) {
+              return "separator";
+            }
+            if (element.hasAttribute("data-hero-headline-counts")) {
+              return "counts";
+            }
+            if (element.hasAttribute("data-hero-low-availability-badge")) {
+              return "badge";
+            }
+            return null;
+          })
+          .filter(Boolean);
         return {
           rect: rect(capsule),
           text: capsule.textContent,
           surface: surface(capsule),
+          display: style.display,
+          flexWrap: style.flexWrap,
+          gap: style.columnGap,
+          fontSize: style.fontSize,
           backgroundColor: style.backgroundColor,
           borderColor: style.borderTopColor,
           borderRadius: style.borderRadius,
           color: style.color,
+          order,
+          separators: capsule.querySelectorAll(
+            "[data-hero-headline-separator]",
+          ).length,
+          verdict: {
+            kind: verdict?.getAttribute("data-hero-verdict") ?? null,
+            text: verdictText?.textContent ?? null,
+            fontWeight: verdictText
+              ? getComputedStyle(verdictText).fontWeight
+              : null,
+            rect: rect(verdict),
+          },
+          counts: countItems,
+          countsRect: rect(
+            capsule.querySelector("[data-hero-headline-counts]"),
+          ),
+          badge: badge
+            ? {
+                text: badge.textContent,
+                count: Number(
+                  badge.getAttribute("data-hero-low-availability"),
+                ),
+                rect: rect(badge),
+                backgroundColor: getComputedStyle(badge).backgroundColor,
+                borderColor: getComputedStyle(badge).borderTopColor,
+                color: getComputedStyle(badge).color,
+                fontSize: getComputedStyle(badge).fontSize,
+                borderRadius: getComputedStyle(badge).borderRadius,
+              }
+            : null,
           dot: dot
             ? {
                 ...rect(dot),
@@ -1453,10 +1560,14 @@ async function measure(page) {
         if (!capsule) return null;
         return {
           kind: capsule.getAttribute("data-hero-headline-kind"),
+          verdict: capsule.getAttribute("data-hero-headline-verdict"),
           online: Number(capsule.getAttribute("data-hero-online")),
           abnormal: Number(capsule.getAttribute("data-hero-abnormal")),
           offline: Number(capsule.getAttribute("data-hero-offline")),
           total: Number(capsule.getAttribute("data-hero-total")),
+          lowAvailability: Number(
+            capsule.getAttribute("data-hero-low-availability"),
+          ),
         };
       })(),
       filterCounts: (() => {
@@ -1622,6 +1733,23 @@ async function measure(page) {
           online: read("bg-success-fill"),
           partial: read("bg-warning-fill"),
           offline: read("bg-destructive-fill"),
+        };
+      })(),
+      verdictDots: (() => {
+        const read = (className) => {
+          const probe = document.createElement("span");
+          probe.className = className;
+          probe.style.pointerEvents = "none";
+          document.body.appendChild(probe);
+          const color = getComputedStyle(probe).backgroundColor;
+          probe.remove();
+          return color;
+        };
+        return {
+          "all-online": read("bg-success"),
+          partial: read("bg-warning"),
+          "all-offline": read("bg-destructive"),
+          empty: read("bg-muted-foreground"),
         };
       })(),
       serverGrid: rect(serverGrid),
@@ -2645,39 +2773,132 @@ async function checkHintTooltip(
   await page.waitForTimeout(250);
 }
 
-/**
- * 顶部口径：胶囊里的三个数字必须与筛选 Tab 完全一致，且异常 > 0 时用
- * 「x 在线 · y 异常 · z 离线」句式；最忙节点收成一枚轻量 badge。
- */
-function assertHeadlineCounts(label, metrics) {
-  const stats = metrics.headlineStats;
-  const tabCounts = Object.fromEntries(
+/** 筛选 Tab 的可见数字（在线 / 异常 / 离线 / 全部）。 */
+function filterTabCounts(metrics) {
+  return Object.fromEntries(
     (metrics.filterCounts ?? []).map((button) => [
       button.label,
       Number((button.text ?? "").match(/(\d+)\s*$/)?.[1] ?? NaN),
     ]),
   );
+}
+
+/**
+ * 顶部胶囊的结构与口径：
+ * `定性结论 → 分隔线 → 在线 / 降级(仅异常>0) / 离线 → (低可用率徽章)`。
+ *
+ * 数字与筛选 Tab 完全一致；异常为 0 时不允许出现「降级」项；徽章只在
+ * `lowAvailability > 0` 时存在，文案与台数同源。
+ */
+function assertHeadlineCounts(label, metrics) {
+  const stats = metrics.headlineStats;
+  const capsule = metrics.headlineCapsule;
+  const tabCounts = filterTabCounts(metrics);
+  const counts = capsule?.counts ?? [];
+  const byKind = Object.fromEntries(counts.map((item) => [item.kind, item]));
+
   check(
     `${label}: 顶部数字 = 筛选 Tab 数字（在线/异常/离线/总数）`,
     stats !== null &&
       stats.online === tabCounts["在线"] &&
       stats.abnormal === tabCounts["异常"] &&
       stats.offline === tabCounts["离线"] &&
-      stats.total === tabCounts["全部"],
-    JSON.stringify({ stats, tabCounts }),
+      stats.total === tabCounts["全部"] &&
+      byKind.online?.value === tabCounts["在线"] &&
+      byKind.offline?.value === tabCounts["离线"] &&
+      (stats.abnormal > 0
+        ? byKind.abnormal?.value === tabCounts["异常"]
+        : byKind.abnormal === undefined),
+    JSON.stringify({ stats, tabCounts, counts }),
   );
   check(
-    `${label}: 异常 > 0 时标题写「x 在线 · y 异常 · z 离线」`,
+    `${label}: 胶囊顺序 = 定性 → 分隔线 → 计数 →（徽章）`,
+    capsule !== null &&
+      capsule.order[0] === "verdict" &&
+      capsule.order[1] === "separator" &&
+      capsule.order[2] === "counts" &&
+      capsule.separators === 1 &&
+      capsule.order.length === (capsule.badge === null ? 3 : 4) &&
+      (capsule.badge === null || capsule.order[3] === "badge"),
+    JSON.stringify({ order: capsule?.order, separators: capsule?.separators }),
+  );
+  check(
+    `${label}: 计数顺序 = 在线 → 降级（有异常时）→ 离线`,
+    counts.length === (stats?.abnormal > 0 ? 3 : 2) &&
+      counts[0]?.kind === "online" &&
+      counts[counts.length - 1]?.kind === "offline" &&
+      (stats?.abnormal > 0
+        ? counts[1]?.kind === "abnormal"
+        : !counts.some((item) => item.kind === "abnormal")),
+    JSON.stringify(counts.map((item) => [item.kind, item.value, item.text])),
+  );
+  check(
+    `${label}: 异常为 0 时不显示「降级」项`,
     stats !== null &&
-      stats.abnormal === 2 &&
-      (metrics.headlineCapsule?.text ?? "").includes(
-        `${stats.online} 在线 · ${stats.abnormal} 异常 · ${stats.offline} 离线`,
+      (stats.abnormal === 0
+        ? !counts.some((item) => item.kind === "abnormal") &&
+          !(capsule?.text ?? "").includes("降级")
+        : byKind.abnormal?.text.includes("降级")),
+    JSON.stringify({ abnormal: stats?.abnormal, text: capsule?.text }),
+  );
+  check(
+    `${label}: 计数数字 semibold、标签 muted，圆点用对应 fill token`,
+    counts.length > 0 &&
+      counts.every(
+        (item) =>
+          Number(item.numberFontWeight) >= 600 &&
+          item.labelColor === metrics.mutedForeground &&
+          item.dot ===
+            metrics.regionStatusColors?.[
+              item.kind === "abnormal" ? "partial" : item.kind
+            ],
       ),
+    JSON.stringify(
+      counts.map((item) => ({
+        kind: item.kind,
+        numberFontWeight: item.numberFontWeight,
+        labelColor: item.labelColor,
+        dot: item.dot,
+        expected:
+          metrics.regionStatusColors?.[
+            item.kind === "abnormal" ? "partial" : item.kind
+          ],
+      })),
+    ),
+  );
+  check(
+    `${label}: 左侧定性结论 semibold`,
+    capsule?.verdict !== null &&
+      capsule?.verdict?.text?.length > 0 &&
+      Number(capsule?.verdict?.fontWeight) >= 600,
+    JSON.stringify(capsule?.verdict ?? null),
+  );
+  check(
+    `${label}: 低可用率徽章条件 = lowAvailability > 0`,
+    stats !== null &&
+      (stats.lowAvailability > 0
+        ? capsule?.badge !== null &&
+          capsule?.badge?.count === stats.lowAvailability &&
+          (capsule?.badge?.text ?? "").includes(
+            String(stats.lowAvailability),
+          ) &&
+          capsule?.badge?.fontSize === "11px" &&
+          capsule?.badge?.color === metrics.palette?.offline
+        : capsule?.badge === null && !(capsule?.text ?? "").includes("可用率偏低")),
     JSON.stringify({
-      text: metrics.headlineCapsule?.text,
-      stats,
+      lowAvailability: stats?.lowAvailability,
+      badge: capsule?.badge,
     }),
   );
+  // 全部离线没有「最忙节点」，footer 换成 muted 提示，不能把 badge 当必填。
+  if ((stats?.online ?? 0) + (stats?.abnormal ?? 0) === 0) {
+    check(
+      `${label}: 全部离线时不显示最忙节点 badge`,
+      metrics.busiest === null,
+      JSON.stringify(metrics.busiest),
+    );
+    return;
+  }
   check(
     `${label}: 最忙节点 badge = CpuIcon + 最高负载 + 名称 + (load)`,
     metrics.busiest !== null &&
@@ -2965,7 +3186,20 @@ async function checkRegionDetail(page, label, width, theme) {
   const segment = page.locator("[data-region-segment]").first();
   await segment.hover();
   await page.waitForSelector("[data-region-detail]", { timeout: 3_000 });
-  // 标签的 font-weight 有 150ms 过渡，等它落定再读，避免量到 400。
+  // 标签的 font-weight 有 150ms 过渡，等它落定再读，避免量到 400；
+  // 大量截图并行跑时 250ms 可能不够，直接等计算值到位（最多 2s）。
+  await page
+    .waitForFunction(
+      () => {
+        const active = document.querySelector(
+          '[data-region-label][data-region-label-active="true"]',
+        );
+        return active !== null && Number(getComputedStyle(active).fontWeight) >= 600;
+      },
+      null,
+      { timeout: 2_000 },
+    )
+    .catch(() => {});
   await page.waitForTimeout(250);
   const detail = page.locator("[data-region-detail]");
   const data = await detail.evaluate((element) => {
@@ -3282,6 +3516,18 @@ async function checkRegionDetail(page, label, width, theme) {
   const firstLabel = page.locator("[data-region-label]").first();
   await firstLabel.hover();
   await page.waitForSelector("[data-region-detail]", { timeout: 3_000 });
+  await page
+    .waitForFunction(
+      () => {
+        const active = document.querySelector(
+          '[data-region-label][data-region-label-active="true"]',
+        );
+        return active !== null && Number(getComputedStyle(active).fontWeight) >= 600;
+      },
+      null,
+      { timeout: 2_000 },
+    )
+    .catch(() => {});
   await page.waitForTimeout(250);
   const labelHover = await page.evaluate(() => ({
     active: [
@@ -3722,18 +3968,46 @@ async function runViewport(browser, base, { width, height, theme }) {
     metrics.heroAria === HERO_ARIA_ZH,
     metrics.heroAria,
   );
-  // 默认 fixture 有离线节点：状态点按约定静止（只有「活着」才呼吸，
-  // 见 runHeadlineBreath 的 CALM_STATUS）。
+  // 默认 fixture 是「部分异常」：muted 胶囊 + warning 点，且只有 partial
+  // 定性保留 2s 呼吸（全部正常 / 全部离线都静止，见 runHeadlineVerdicts）。
   check(
-    `${label}: 标题行是浅色胶囊 + 状态点（部分离线时静止）`,
+    `${label}: 标题胶囊 = muted 底 + 定性点，partial 定性呼吸`,
     metrics.headlineCapsule !== null &&
       metrics.headlineCapsule.text.length > 0 &&
       metrics.headlineCapsule.backgroundColor !== "rgba(0, 0, 0, 0)" &&
       metrics.headlineCapsule.borderRadius !== "0px" &&
+      metrics.headlineCapsule.display === "flex" &&
+      metrics.headlineCapsule.flexWrap === "wrap" &&
+      metrics.headlineCapsule.fontSize === "12px" &&
+      metrics.headlineCapsule.verdict.kind === "partial" &&
       metrics.headlineCapsule.dot !== null &&
-      metrics.headlineCapsule.dot.animationName === "none" &&
-      metrics.headlineCapsule.dot.animationDuration === "0s",
+      metrics.headlineCapsule.dot.backgroundColor ===
+        metrics.verdictDots.partial &&
+      metrics.headlineCapsule.dot.animationName === "status-breathe" &&
+      metrics.headlineCapsule.dot.animationDuration === "2s" &&
+      metrics.headlineCapsule.dot.animationIterationCount === "infinite",
     JSON.stringify(metrics.headlineCapsule),
+  );
+  check(
+    `${label}: 胶囊不超出卡片内容区`,
+    metrics.headlineCapsule !== null &&
+      metrics.card !== null &&
+      metrics.cardPaddingLeft !== null &&
+      metrics.cardPaddingRight !== null &&
+      metrics.headlineCapsule.rect.left >=
+        metrics.card.left + metrics.cardPaddingLeft - 0.5 &&
+      metrics.headlineCapsule.rect.right <=
+        metrics.card.right - metrics.cardPaddingRight + 0.5 &&
+      metrics.headlineCapsule.rect.width <=
+        metrics.card.width -
+          metrics.cardPaddingLeft -
+          metrics.cardPaddingRight +
+          0.5,
+    JSON.stringify({
+      capsule: metrics.headlineCapsule?.rect,
+      card: metrics.card,
+      padding: [metrics.cardPaddingLeft, metrics.cardPaddingRight],
+    }),
   );
   assertHeadlineCounts(label, metrics);
   check(
@@ -3844,9 +4118,10 @@ async function runViewport(browser, base, { width, height, theme }) {
 }
 
 /**
- * 顶部状态点呼吸：默认 fixture 有离线节点，圆点按约定静止；这里换成全部
- * 在线的高可用率数据，断言 `.status-breathe` 生效（2s / infinite /
- * ease-in-out），并截标题胶囊特写。reduced-motion 单独验一遍。
+ * 顶部状态点呼吸：只有「部分节点异常」定性保留呼吸；默认 fixture 有异常 /
+ * 离线节点，断言 `.status-breathe` 生效（2s / infinite / ease-in-out）且点色
+ * 是 warning，并截标题胶囊特写。全部正常 / 全部离线的静止、reduced-motion
+ * 的关闭分别在 `runHeadlineVerdicts` 与 `runHeadlineReducedMotion` 里验。
  */
 async function runHeadlineBreath(browser, base, theme) {
   const label = `1440/${theme}-headline-breath`;
@@ -3856,14 +4131,15 @@ async function runHeadlineBreath(browser, base, theme) {
     theme,
     reducedMotion: "no-preference",
     locale: "zh-CN",
-    status: CALM_STATUS,
+    status: PUBLIC_STATUS,
   });
   const metrics = await measure(page);
   report.metrics[label] = metrics;
   const capsule = metrics.headlineCapsule;
   check(
-    `${label}: 全部在线时状态点在呼吸（2s、opacity 1→0.55、无限循环）`,
+    `${label}: 部分异常时状态点在呼吸（2s、opacity 1→0.55、无限循环）`,
     capsule !== null &&
+      capsule.verdict.kind === "partial" &&
       capsule.dot !== null &&
       capsule.dot.animationName === "status-breathe" &&
       capsule.dot.animationDuration === "2s" &&
@@ -3872,13 +4148,13 @@ async function runHeadlineBreath(browser, base, theme) {
     JSON.stringify(capsule?.dot ?? null),
   );
   check(
-    `${label}: 呼吸点仍是 primary 色`,
+    `${label}: 呼吸点是 warning 色（不是 primary）`,
     capsule !== null &&
       capsule.dot !== null &&
-      capsule.dot.backgroundColor === metrics.palette.primary,
+      capsule.dot.backgroundColor === metrics.verdictDots.partial,
     JSON.stringify({
       dot: capsule?.dot?.backgroundColor ?? null,
-      primary: metrics.palette.primary,
+      partial: metrics.verdictDots.partial,
     }),
   );
   await captureLocator(
@@ -3894,7 +4170,7 @@ async function runHeadlineBreath(browser, base, theme) {
   await context.close();
 }
 
-/** reduced-motion：状态点即使「活着」也不呼吸，直接呈现终态。 */
+/** reduced-motion：即使定性是「部分异常」也不呼吸，直接呈现终态。 */
 async function runHeadlineReducedMotion(browser, base) {
   const label = "1440/reduced-motion-headline";
   const { page, context, consoleErrors } = await openPage(browser, base, {
@@ -3903,7 +4179,7 @@ async function runHeadlineReducedMotion(browser, base) {
     theme: "dark",
     reducedMotion: "reduce",
     locale: "zh-CN",
-    status: CALM_STATUS,
+    status: PUBLIC_STATUS,
   });
   const metrics = await measure(page);
   report.metrics[label] = metrics;
@@ -3920,6 +4196,140 @@ async function runHeadlineReducedMotion(browser, base) {
     page,
     '[data-slot="hero-headline"]',
     "headline-reduced-motion-1440-dark",
+  );
+  check(
+    `${label}: 无 console 错误`,
+    consoleErrors.length === 0,
+    consoleErrors.join(" | ") || "none",
+  );
+  await context.close();
+}
+
+/**
+ * 三种定性 × 1440/390 × 亮暗：截图 + 结构断言。
+ *
+ * - 定性短句按 fixture 映射（部分节点异常 / 全部正常 / 全部离线）；
+ * - 状态点颜色随定性（warning / success / destructive），只有 partial 呼吸；
+ * - 计数 / 徽章条件统一交给 `assertHeadlineCounts`；
+ * - 390 下允许换行：胶囊 flex-wrap，宽度不超卡片内容区且整页不横滚。
+ *
+ * 额外跑一组 5 台低可用率数据，留一张「部分异常 + 徽章」的两行截图。
+ */
+async function runHeadlineVerdicts(
+  browser,
+  base,
+  { width, height, theme, status, verdict, name, expectedLow = 0 },
+) {
+  const label = `${width}/${theme}/headline-${name}`;
+  const { page, context, consoleErrors } = await openPage(browser, base, {
+    width,
+    height,
+    theme,
+    reducedMotion: "no-preference",
+    locale: "zh-CN",
+    status,
+  });
+  const metrics = await measure(page);
+  report.metrics[label] = metrics;
+  const capsule = metrics.headlineCapsule;
+  const expectedText = zh.publicStatus.hero[
+    verdict === "partial"
+      ? "verdictPartial"
+      : verdict === "all-online"
+        ? "verdictAllOnline"
+        : "verdictAllOffline"
+  ];
+  const expectedDot = metrics.verdictDots[verdict];
+
+  check(
+    `${label}: 定性文案 = ${expectedText}`,
+    capsule !== null &&
+      capsule.verdict.kind === verdict &&
+      capsule.verdict.text === expectedText,
+    JSON.stringify(capsule?.verdict ?? null),
+  );
+  check(
+    `${label}: 状态点颜色随定性（${verdict}），只有 partial 呼吸`,
+    capsule !== null &&
+      capsule.dot !== null &&
+      capsule.dot.backgroundColor === expectedDot &&
+      (verdict === "partial"
+        ? capsule.dot.animationName === "status-breathe" &&
+          capsule.dot.animationDuration === "2s" &&
+          capsule.dot.animationIterationCount === "infinite"
+        : capsule.dot.animationName === "none" &&
+          capsule.dot.animationDuration === "0s"),
+    JSON.stringify(capsule?.dot ?? null),
+  );
+  check(
+    `${label}: 胶囊 = muted 底 + border-border/60，12px，可换行`,
+    capsule !== null &&
+      capsule.backgroundColor !== "rgba(0, 0, 0, 0)" &&
+      capsule.flexWrap === "wrap" &&
+      capsule.display === "flex" &&
+      capsule.fontSize === "12px" &&
+      capsule.borderRadius !== "0px",
+    JSON.stringify({
+      backgroundColor: capsule?.backgroundColor,
+      borderColor: capsule?.borderColor,
+      flexWrap: capsule?.flexWrap,
+      display: capsule?.display,
+      fontSize: capsule?.fontSize,
+    }),
+  );
+  check(
+    `${label}: 徽章条件（低可用率 ${expectedLow} 台）`,
+    capsule !== null &&
+      metrics.headlineStats?.lowAvailability === expectedLow &&
+      (expectedLow > 0
+        ? capsule.badge !== null && capsule.badge.count === expectedLow
+        : capsule.badge === null),
+    JSON.stringify({
+      lowAvailability: metrics.headlineStats?.lowAvailability,
+      badge: capsule?.badge,
+    }),
+  );
+  check(
+    `${label}: 390 下不横向溢出，胶囊落在卡片内容区`,
+    metrics.scrollWidth <= width + 1 &&
+      metrics.bodyScrollWidth <= width + 1 &&
+      capsule !== null &&
+      metrics.card !== null &&
+      metrics.cardPaddingLeft !== null &&
+      metrics.cardPaddingRight !== null &&
+      capsule.rect.left >= metrics.card.left + metrics.cardPaddingLeft - 0.5 &&
+      capsule.rect.right <=
+        metrics.card.right - metrics.cardPaddingRight + 0.5,
+    JSON.stringify({
+      scrollWidth: metrics.scrollWidth,
+      bodyScrollWidth: metrics.bodyScrollWidth,
+      capsule: capsule?.rect,
+      card: metrics.card,
+    }),
+  );
+  if (width < 640 && expectedLow > 0) {
+    check(
+      `${label}: 390 徽章换到第二行（不挤出卡片）`,
+      capsule?.badge !== null &&
+        capsule?.countsRect !== null &&
+        capsule.badge.rect.top >= capsule.countsRect.bottom - 0.5,
+      JSON.stringify({
+        badge: capsule?.badge?.rect,
+        counts: capsule?.countsRect,
+      }),
+    );
+  }
+  assertHeadlineCounts(label, metrics);
+
+  await captureLocator(
+    page,
+    '[data-slot="hero-headline"]',
+    `headline-${name}-${width}-${theme}`,
+  );
+  await captureLocator(
+    page,
+    "[data-hero]",
+    `headline-${name}-hero-${width}-${theme}`,
   );
   check(
     `${label}: 无 console 错误`,
@@ -4679,6 +5089,38 @@ try {
   await runHeadlineBreath(browser, BASE, "dark");
   await runHeadlineBreath(browser, BASE, "light");
   await runHeadlineReducedMotion(browser, BASE);
+  for (const scenario of [
+    { width: 1440, height: 900, theme: "dark" },
+    { width: 1440, height: 900, theme: "light" },
+    { width: 390, height: 844, theme: "dark" },
+    { width: 390, height: 844, theme: "light" },
+  ]) {
+    await runHeadlineVerdicts(browser, BASE, {
+      ...scenario,
+      status: PUBLIC_STATUS,
+      verdict: "partial",
+      name: "partial",
+    });
+    await runHeadlineVerdicts(browser, BASE, {
+      ...scenario,
+      status: CALM_STATUS,
+      verdict: "all-online",
+      name: "normal",
+    });
+    await runHeadlineVerdicts(browser, BASE, {
+      ...scenario,
+      status: ALL_OFFLINE_STATUS,
+      verdict: "all-offline",
+      name: "offline",
+    });
+    await runHeadlineVerdicts(browser, BASE, {
+      ...scenario,
+      status: LOW_AVAILABILITY_STATUS,
+      verdict: "partial",
+      name: "low",
+      expectedLow: 5,
+    });
+  }
   await runFadeCloseup(browser, BASE, "dark");
   await runFadeCloseup(browser, BASE, "light");
   await runEnglish(browser, BASE);
@@ -4931,8 +5373,10 @@ Screenshots: 1440 / 390 × light / dark, the 3x \`fade-seam-1440-{dark,light}.pn
 close-ups of the card→globe seam, one globe hover per status, the "?"
 legend tooltip (zh + en), the continent stack above/below layout (1440 / 390,
 light / dark), its segment and label country-detail hovers, its all-continent
-overview and keyboard focus (1440 / 390, light / dark), the breathing status dot
-and its reduced-motion still (\`headline-breath-*\` / \`headline-reduced-motion-*\`),
+overview and keyboard focus (1440 / 390, light / dark), the three verdicts at
+1440 / 390 × light / dark (\`headline-{partial,normal,offline}-*\`), the
+low-availability badge fixture (\`headline-low-*\`, two rows at 390), the breathing
+status dot and its reduced-motion still (\`headline-breath-*\` / \`headline-reduced-motion-*\`),
 a 12-country fixture showing 8 rows + \`+4\` (\`region-overflow-1440-dark.png\`),
 the English page and the reduced-motion still. The \`focus-before-*\` / \`focus-after-*\` pair shows the
 globe angle before and after hovering the segment farthest from the current angle;

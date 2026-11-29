@@ -225,17 +225,16 @@ const zhCN = {
     },
     hero: {
       aria: "服务概况",
-      allOnline: "全部 {total} 台在线，服务正常",
-      allOnlineLow: "全部 {total} 台在线，{low} 台可用率偏低",
-      partial: "{online} / {total} 台在线，{offline} 台离线",
-      partialLow:
-        "{online} / {total} 台在线，{offline} 台离线；{low} 台可用率偏低",
-      // 有异常节点时三档一起写，数字与筛选 Tab（在线 / 异常 / 离线）一一对应。
-      counts: "{online} 在线 · {abnormal} 异常 · {offline} 离线",
-      countsLow:
-        "{online} 在线 · {abnormal} 异常 · {offline} 离线；{low} 台可用率偏低",
-      allOffline: "当前没有在线节点",
-      allOfflineLow: "当前没有在线节点；{low} 台可用率偏低",
+      // 胶囊左侧的定性结论：短句，台数改由中段的计数项表达。
+      verdictPartial: "部分节点异常",
+      verdictAllOnline: "全部正常",
+      verdictAllOffline: "全部离线",
+      // 胶囊中段的计数项，数字与筛选 Tab 一一对应；「降级」= 筛选的「异常」。
+      countOnline: "{count} 在线",
+      countAbnormal: "{count} 降级",
+      countOffline: "{count} 离线",
+      // 右侧徽章：仅有低可用率节点时出现。
+      lowAvailability: "{count} 台可用率偏低",
       averageLatency: "平均延迟",
       averageUptime: "24h 可用率",
       totalRate: "当前总速率",

@@ -787,53 +787,94 @@ export interface HeadlineText {
   values?: Record<string, number>;
 }
 
+/**
+ * 顶部胶囊左侧的定性结论。
+ *
+ * `all-online` 只表示「全部节点在线 **且** 没有低可用率节点」；全部在线但
+ * 有机器可用率偏低时仍归为 `partial` —— 胶囊右侧会单独给出偏低台数，
+ * 左侧不能被读成「一切正常」。`empty` 只在没有节点时出现，正常页面不渲染
+ * Hero，保留它是为了让纯函数在边界输入下仍有确定答案。
+ */
+export type StatusVerdict = "empty" | "all-online" | "all-offline" | "partial";
+
+export function statusVerdict(headline: StatusHeadline): StatusVerdict {
+  if (headline.kind === "empty") return "empty";
+  if (headline.kind === "all-offline") return "all-offline";
+  if (headline.kind === "all-online" && headline.lowAvailability === 0) {
+    return "all-online";
+  }
+  return "partial";
+}
+
+/** 胶囊左侧定性文案的 i18n 键；不再把台数塞进同一句长文案。 */
 export function statusHeadlineKey(headline: StatusHeadline): HeadlineText {
-  const {
-    kind,
-    total,
-    online,
-    abnormal,
-    offline,
-    lowAvailability: low,
-  } = headline;
-
-  if (kind === "empty") return { key: "publicStatus.summary.noServers" };
-
-  // 有异常时三档全部写出来（在线 · 异常 · 离线），和筛选 Tab 的数字一一对应；
-  // 没有异常时沿用旧句式，避免「0 异常」这种噪音。
-  if (abnormal > 0) {
-    return low > 0
-      ? {
-          key: "publicStatus.hero.countsLow",
-          values: { online, abnormal, offline, low },
-        }
-      : {
-          key: "publicStatus.hero.counts",
-          values: { online, abnormal, offline },
-        };
+  switch (statusVerdict(headline)) {
+    case "empty":
+      return { key: "publicStatus.summary.noServers" };
+    case "all-online":
+      return { key: "publicStatus.hero.verdictAllOnline" };
+    case "all-offline":
+      return { key: "publicStatus.hero.verdictAllOffline" };
+    case "partial":
+      return { key: "publicStatus.hero.verdictPartial" };
   }
+}
 
-  if (kind === "all-offline") {
-    return low > 0
-      ? { key: "publicStatus.hero.allOfflineLow", values: { low } }
-      : { key: "publicStatus.hero.allOffline" };
+/** 胶囊中段的一个计数项；顺序固定为在线 →（有异常时）降级 → 离线。 */
+export interface HeadlineCount {
+  kind: "online" | "abnormal" | "offline";
+  value: number;
+  key: string;
+}
+
+/**
+ * 胶囊中段的计数项，数字与筛选 Tab 完全同源（`statusHeadline`）。
+ *
+ * 在线 / 离线始终显示，保证访客一眼能读出分母；**异常为 0 时整项省略**，
+ * 避免「0 降级」这种只为对齐而存在的噪音。空数据没有可读台数，返回空数组。
+ */
+export function statusHeadlineCounts(
+  headline: StatusHeadline,
+): HeadlineCount[] {
+  if (headline.kind === "empty") return [];
+
+  const counts: HeadlineCount[] = [
+    {
+      kind: "online",
+      value: headline.online,
+      key: "publicStatus.hero.countOnline",
+    },
+  ];
+  if (headline.abnormal > 0) {
+    counts.push({
+      kind: "abnormal",
+      value: headline.abnormal,
+      key: "publicStatus.hero.countAbnormal",
+    });
   }
+  counts.push({
+    kind: "offline",
+    value: headline.offline,
+    key: "publicStatus.hero.countOffline",
+  });
+  return counts;
+}
 
-  if (kind === "all-online") {
-    return low > 0
-      ? { key: "publicStatus.hero.allOnlineLow", values: { total, low } }
-      : { key: "publicStatus.hero.allOnline", values: { total } };
-  }
-
-  return low > 0
+/**
+ * 右侧轻量告警徽章的 i18n 键；没有低可用率节点时返回 null（整枚徽章不渲染）。
+ *
+ * 阈值与 `statusHeadline.lowAvailability` 同一把尺子（<95% 且有采样），
+ * 不在这里另算一遍。
+ */
+export function statusLowAvailabilityKey(
+  headline: StatusHeadline,
+): HeadlineText | null {
+  return headline.lowAvailability > 0
     ? {
-        key: "publicStatus.hero.partialLow",
-        values: { total, online, offline, low },
+        key: "publicStatus.hero.lowAvailability",
+        values: { count: headline.lowAvailability },
       }
-    : {
-        key: "publicStatus.hero.partial",
-        values: { total, online, offline },
-      };
+    : null;
 }
 
 /**

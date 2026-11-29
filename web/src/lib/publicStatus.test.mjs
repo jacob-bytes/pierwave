@@ -22,7 +22,10 @@ import {
   onlineRateByDirection,
   publicBilling,
   statusHeadline,
+  statusHeadlineCounts,
   statusHeadlineKey,
+  statusLowAvailabilityKey,
+  statusVerdict,
   totalOnlineRate,
   DEFAULT_STATUS_VIEW,
   EXPIRY_SOON_DAYS,
@@ -464,131 +467,170 @@ test("statusHeadline treats 95% as the low-availability boundary", () => {
   assert.equal(headline.online, 6);
 });
 
-test("statusHeadlineKey maps every verdict to a bilingual sentence", () => {
-  const pick = (dictionary, path) =>
-    path.split(".").reduce((node, part) => node?.[part], dictionary);
-  const interpolate = (text, values = {}) =>
-    text.replace(/\{(\w+)\}/g, (match, name) =>
-      values[name] === undefined ? match : String(values[name]),
-    );
-  const render = (dictionary, headline) => {
-    const { key, values } = statusHeadlineKey(headline);
-    return interpolate(
-      pick(dictionary, key.replace(/^publicStatus\./, "")),
-      values,
-    );
-  };
-
-  const allOnline = statusHeadline(
-    Array.from({ length: 8 }, () => HEADLINE_SERVER(true)),
+const pick = (dictionary, path) =>
+  path.split(".").reduce((node, part) => node?.[part], dictionary);
+const interpolate = (text, values = {}) =>
+  text.replace(/\{(\w+)\}/g, (match, name) =>
+    values[name] === undefined ? match : String(values[name]),
   );
-  const partial = statusHeadline([
-    ...Array.from({ length: 7 }, () => HEADLINE_SERVER(true)),
-    HEADLINE_SERVER(false, 1, false),
-  ]);
-  const allOffline = statusHeadline(
-    Array.from({ length: 8 }, () => HEADLINE_SERVER(false, 1, false)),
-  );
-  const low = statusHeadline([
-    HEADLINE_SERVER(true, 0.92),
-    ...Array.from({ length: 7 }, () => HEADLINE_SERVER(true, 1)),
-  ]);
-  // 8 在线 / 2 异常 / 5 离线：有异常时三档全写，与筛选 Tab 一一对应。
-  const counts = statusHeadline([
-    ...Array.from({ length: 8 }, () => HEADLINE_SERVER(true)),
-    ...Array.from({ length: 2 }, () => HEADLINE_SERVER(true, 1, false)),
-    ...Array.from({ length: 5 }, () => HEADLINE_SERVER(false, 1, false)),
-  ]);
-  const countsLow = statusHeadline([
-    ...Array.from({ length: 8 }, () => HEADLINE_SERVER(true)),
-    ...Array.from({ length: 2 }, () => HEADLINE_SERVER(true, 0.9, false)),
-    ...Array.from({ length: 5 }, () => HEADLINE_SERVER(false, 1, false)),
-  ]);
-
-  assert.deepEqual(statusHeadlineKey(statusHeadline([])), {
-    key: "publicStatus.summary.noServers",
-  });
-  assert.deepEqual(statusHeadlineKey(allOnline), {
-    key: "publicStatus.hero.allOnline",
-    values: { total: 8 },
-  });
-  assert.deepEqual(statusHeadlineKey(partial), {
-    key: "publicStatus.hero.partial",
-    values: { total: 8, online: 7, offline: 1 },
-  });
-  assert.deepEqual(statusHeadlineKey(allOffline), {
-    key: "publicStatus.hero.allOffline",
-  });
-  assert.deepEqual(statusHeadlineKey(low), {
-    key: "publicStatus.hero.allOnlineLow",
-    values: { total: 8, low: 1 },
-  });
-  assert.deepEqual(statusHeadlineKey(counts), {
-    key: "publicStatus.hero.counts",
-    values: { online: 8, abnormal: 2, offline: 5 },
-  });
-  assert.deepEqual(statusHeadlineKey(countsLow), {
-    key: "publicStatus.hero.countsLow",
-    values: { online: 8, abnormal: 2, offline: 5, low: 2 },
-  });
-
-  assert.equal(
-    render(zh.publicStatus, counts),
-    "8 在线 · 2 异常 · 5 离线",
-  );
-  assert.equal(
-    render(en.publicStatus, counts),
-    "8 online · 2 abnormal · 5 offline",
-  );
-  assert.equal(
-    render(zh.publicStatus, countsLow),
-    "8 在线 · 2 异常 · 5 离线；2 台可用率偏低",
-  );
-  assert.equal(
-    render(en.publicStatus, countsLow),
-    "8 online · 2 abnormal · 5 offline; 2 with low availability",
+const renderKey = (dictionary, text) =>
+  interpolate(
+    pick(dictionary, text.key.replace(/^publicStatus\./, "")),
+    text.values,
   );
 
-  assert.equal(render(zh.publicStatus, allOnline), "全部 8 台在线，服务正常");
+/** 全部在线的 8 台健康节点；四个结论测试共用这一份口径。 */
+const ALL_ONLINE_8 = statusHeadline(
+  Array.from({ length: 8 }, () => HEADLINE_SERVER(true)),
+);
+const PARTIAL_8 = statusHeadline([
+  ...Array.from({ length: 7 }, () => HEADLINE_SERVER(true)),
+  HEADLINE_SERVER(false, 1, false),
+]);
+const ALL_OFFLINE_8 = statusHeadline(
+  Array.from({ length: 8 }, () => HEADLINE_SERVER(false, 1, false)),
+);
+/** 全部在线但有 1 台可用率低于 95%：左侧不能写「全部正常」。 */
+const ALL_ONLINE_LOW = statusHeadline([
+  HEADLINE_SERVER(true, 0.92),
+  ...Array.from({ length: 7 }, () => HEADLINE_SERVER(true, 1)),
+]);
+/** 8 在线 / 2 降级 / 5 离线：与筛选 Tab 一一对应。 */
+const ABNORMAL_8_2_5 = statusHeadline([
+  ...Array.from({ length: 8 }, () => HEADLINE_SERVER(true)),
+  ...Array.from({ length: 2 }, () => HEADLINE_SERVER(true, 1, false)),
+  ...Array.from({ length: 5 }, () => HEADLINE_SERVER(false, 1, false)),
+]);
+
+test("statusVerdict keeps the left side a short qualitative verdict", () => {
+  assert.equal(statusVerdict(statusHeadline([])), "empty");
+  assert.equal(statusVerdict(ALL_ONLINE_8), "all-online");
+  assert.equal(statusVerdict(PARTIAL_8), "partial");
+  assert.equal(statusVerdict(ALL_OFFLINE_8), "all-offline");
+  // 全部在线但有低可用率节点：属于「部分异常」，右侧徽章解释细节。
+  assert.equal(statusVerdict(ALL_ONLINE_LOW), "partial");
+  assert.equal(statusVerdict(ABNORMAL_8_2_5), "partial");
+  // 低可用率不改变「全部离线」的主结论。
   assert.equal(
-    render(en.publicStatus, allOnline),
-    "All 8 nodes online, service normal",
-  );
-  assert.equal(render(zh.publicStatus, partial), "7 / 8 台在线，1 台离线");
-  assert.equal(render(en.publicStatus, partial), "7 / 8 online, 1 offline");
-  assert.equal(render(zh.publicStatus, allOffline), "当前没有在线节点");
-  assert.equal(
-    render(en.publicStatus, allOffline),
-    "No nodes online right now",
-  );
-  assert.equal(
-    render(zh.publicStatus, low),
-    "全部 8 台在线，1 台可用率偏低",
-  );
-  assert.equal(
-    render(en.publicStatus, low),
-    "All 8 nodes online, 1 with low availability",
+    statusVerdict(
+      statusHeadline([HEADLINE_SERVER(false, 0.9), HEADLINE_SERVER(false, 1)]),
+    ),
+    "all-offline",
   );
 });
 
-test("statusHeadlineKey appends the low-availability clause to every verdict", () => {
-  const partialLow = statusHeadline([
-    HEADLINE_SERVER(true, 0.9),
-    HEADLINE_SERVER(false, 1),
-  ]);
-  assert.deepEqual(statusHeadlineKey(partialLow), {
-    key: "publicStatus.hero.partialLow",
-    values: { total: 2, online: 1, offline: 1, low: 1 },
+test("statusHeadlineKey maps every verdict to a bilingual short sentence", () => {
+  assert.deepEqual(statusHeadlineKey(statusHeadline([])), {
+    key: "publicStatus.summary.noServers",
+  });
+  assert.deepEqual(statusHeadlineKey(ALL_ONLINE_8), {
+    key: "publicStatus.hero.verdictAllOnline",
+  });
+  assert.deepEqual(statusHeadlineKey(PARTIAL_8), {
+    key: "publicStatus.hero.verdictPartial",
+  });
+  assert.deepEqual(statusHeadlineKey(ALL_OFFLINE_8), {
+    key: "publicStatus.hero.verdictAllOffline",
+  });
+  assert.deepEqual(statusHeadlineKey(ALL_ONLINE_LOW), {
+    key: "publicStatus.hero.verdictPartial",
+  });
+  assert.deepEqual(statusHeadlineKey(ABNORMAL_8_2_5), {
+    key: "publicStatus.hero.verdictPartial",
   });
 
-  const allOfflineLow = statusHeadline([
-    HEADLINE_SERVER(false, 0.9),
-    HEADLINE_SERVER(false, 1),
+  assert.equal(renderKey(zh.publicStatus, statusHeadlineKey(ALL_ONLINE_8)), "全部正常");
+  assert.equal(renderKey(en.publicStatus, statusHeadlineKey(ALL_ONLINE_8)), "All normal");
+  assert.equal(renderKey(zh.publicStatus, statusHeadlineKey(PARTIAL_8)), "部分节点异常");
+  assert.equal(
+    renderKey(en.publicStatus, statusHeadlineKey(PARTIAL_8)),
+    "Some nodes degraded",
+  );
+  assert.equal(renderKey(zh.publicStatus, statusHeadlineKey(ALL_OFFLINE_8)), "全部离线");
+  assert.equal(
+    renderKey(en.publicStatus, statusHeadlineKey(ALL_OFFLINE_8)),
+    "All offline",
+  );
+});
+
+test("statusHeadlineCounts mirrors the filter tabs and omits a zero degraded item", () => {
+  assert.deepEqual(statusHeadlineCounts(ALL_ONLINE_8), [
+    { kind: "online", value: 8, key: "publicStatus.hero.countOnline" },
+    { kind: "offline", value: 0, key: "publicStatus.hero.countOffline" },
   ]);
-  assert.deepEqual(statusHeadlineKey(allOfflineLow), {
-    key: "publicStatus.hero.allOfflineLow",
-    values: { low: 1 },
+  assert.deepEqual(statusHeadlineCounts(PARTIAL_8), [
+    { kind: "online", value: 7, key: "publicStatus.hero.countOnline" },
+    { kind: "offline", value: 1, key: "publicStatus.hero.countOffline" },
+  ]);
+  assert.deepEqual(statusHeadlineCounts(ALL_OFFLINE_8), [
+    { kind: "online", value: 0, key: "publicStatus.hero.countOnline" },
+    { kind: "offline", value: 8, key: "publicStatus.hero.countOffline" },
+  ]);
+  // 异常为 0 时没有 degraded 项；有异常时顺序为在线 → 降级 → 离线。
+  assert.deepEqual(statusHeadlineCounts(ABNORMAL_8_2_5), [
+    { kind: "online", value: 8, key: "publicStatus.hero.countOnline" },
+    { kind: "abnormal", value: 2, key: "publicStatus.hero.countAbnormal" },
+    { kind: "offline", value: 5, key: "publicStatus.hero.countOffline" },
+  ]);
+  assert.deepEqual(statusHeadlineCounts(statusHeadline([])), []);
+
+  // 与筛选 Tab 的计数函数同源：三项互斥且合计 = 总数。
+  const tabs = publicServerCounts([
+    ...Array.from({ length: 8 }, () => ({ online: true, xray_running: true })),
+    ...Array.from({ length: 2 }, () => ({ online: true, xray_running: false })),
+    ...Array.from({ length: 5 }, () => ({ online: false, xray_running: false })),
+  ]);
+  assert.deepEqual(
+    statusHeadlineCounts(ABNORMAL_8_2_5).map((item) => item.value),
+    [tabs.online, tabs.abnormal, tabs.offline],
+  );
+});
+
+test("statusLowAvailabilityKey only appears when the count is positive", () => {
+  assert.equal(statusLowAvailabilityKey(ALL_ONLINE_8), null);
+  assert.deepEqual(statusLowAvailabilityKey(ALL_ONLINE_LOW), {
+    key: "publicStatus.hero.lowAvailability",
+    values: { count: 1 },
   });
+
+  const fiveLow = statusHeadline([
+    ...Array.from({ length: 5 }, () => HEADLINE_SERVER(true, 0.9)),
+    ...Array.from({ length: 3 }, () => HEADLINE_SERVER(true, 1)),
+  ]);
+  const text = statusLowAvailabilityKey(fiveLow);
+  assert.deepEqual(text, {
+    key: "publicStatus.hero.lowAvailability",
+    values: { count: 5 },
+  });
+  assert.equal(renderKey(zh.publicStatus, text), "5 台可用率偏低");
+  assert.equal(renderKey(en.publicStatus, text), "5 with low availability");
+});
+
+test("status count items render bilingual numbers and labels", () => {
+  const renderCount = (dictionary, item) =>
+    interpolate(
+      pick(dictionary, item.key.replace(/^publicStatus\./, "")),
+      { count: item.value },
+    );
+  const counts = statusHeadlineCounts(ABNORMAL_8_2_5);
+  assert.deepEqual(
+    counts.map((item) => renderCount(zh.publicStatus, item)),
+    ["8 在线", "2 降级", "5 离线"],
+  );
+  assert.deepEqual(
+    counts.map((item) => renderCount(en.publicStatus, item)),
+    ["8 online", "2 degraded", "5 offline"],
+  );
+
+  const offlineOnly = statusHeadlineCounts(ALL_OFFLINE_8);
+  assert.deepEqual(
+    offlineOnly.map((item) => renderCount(zh.publicStatus, item)),
+    ["0 在线", "8 离线"],
+  );
+  assert.ok(
+    offlineOnly.every((item) => item.kind !== "abnormal"),
+    "异常为 0 时不应出现降级项",
+  );
 });
 
 test("totalOnlineRate sums both directions of online servers only", () => {
@@ -981,15 +1023,14 @@ test("status page dynamic i18n keys exist in both locales", () => {
     "summary.averageUptime",
     "summary.uptime24hHint",
     "summary.today",
-    "hero.allOnline",
-    "hero.allOnlineLow",
-    "hero.partial",
-    "hero.partialLow",
-    "hero.counts",
-    "hero.countsLow",
+    "hero.verdictPartial",
+    "hero.verdictAllOnline",
+    "hero.verdictAllOffline",
+    "hero.countOnline",
+    "hero.countAbnormal",
+    "hero.countOffline",
+    "hero.lowAvailability",
     "hero.busiestLoad",
-    "hero.allOffline",
-    "hero.allOfflineLow",
     "hero.averageLatency",
     "hero.averageUptime",
     "hero.totalRate",

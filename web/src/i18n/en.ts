@@ -232,17 +232,16 @@ const en = {
     },
     hero: {
       aria: "Service overview",
-      allOnline: "All {total} nodes online, service normal",
-      allOnlineLow: "All {total} nodes online, {low} with low availability",
-      partial: "{online} / {total} online, {offline} offline",
-      partialLow:
-        "{online} / {total} online, {offline} offline; {low} with low availability",
-      // With abnormal nodes the three buckets mirror the filter tabs.
-      counts: "{online} online · {abnormal} abnormal · {offline} offline",
-      countsLow:
-        "{online} online · {abnormal} abnormal · {offline} offline; {low} with low availability",
-      allOffline: "No nodes online right now",
-      allOfflineLow: "No nodes online right now; {low} with low availability",
+      // Short verdict on the left of the capsule; counts live in the middle.
+      verdictPartial: "Some nodes degraded",
+      verdictAllOnline: "All normal",
+      verdictAllOffline: "All offline",
+      // Count items mirror the filter tabs; "degraded" = the abnormal bucket.
+      countOnline: "{count} online",
+      countAbnormal: "{count} degraded",
+      countOffline: "{count} offline",
+      // Right-side badge: only when nodes fall below the availability floor.
+      lowAvailability: "{count} with low availability",
       averageLatency: "Avg latency",
       averageUptime: "24h uptime",
       totalRate: "Total rate",
