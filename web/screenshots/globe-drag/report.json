@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-29T09:51:30.028Z",
+  "generatedAt": "2026-11-29T10:04:54.391Z",
   "fixture": {
     "servers": 13,
     "countries": 7,
@@ -189,9 +189,9 @@
       "detail": "{\"samples\":6847,\"assigned\":6847,\"countries\":234}"
     },
     {
-      "name": "1440/dark-regions: 归属计算耗时 8.5ms 在预算内（≤250ms，只算一次）",
+      "name": "1440/dark-regions: 归属计算耗时 7.9ms 在预算内（≤250ms，只算一次）",
       "ok": true,
-      "detail": "8.5"
+      "detail": "7.9"
     },
     {
       "name": "1440/dark-regions: 有节点国家整片点阵透明度 0.8 / 无节点 0.35",
@@ -454,9 +454,9 @@
       "detail": "62 -> 64"
     },
     {
-      "name": "1440/dark-drag: 快速松手进入惯性（velocity -7.377 rad/s）",
+      "name": "1440/dark-drag: 快速松手进入惯性（velocity -7.332 rad/s）",
       "ok": true,
-      "detail": "{\"inertia\":true,\"velocity\":-7.377}"
+      "detail": "{\"inertia\":true,\"velocity\":-7.332}"
     },
     {
       "name": "1440/dark-drag: 惯性配置 = 100ms 采样 / 0.94 每帧 / 最长 600ms",
@@ -471,12 +471,12 @@
     {
       "name": "1440/dark-drag: 惯性速度按帧衰减",
       "ok": true,
-      "detail": "{\"start\":-7.377,\"mid\":-4.227}"
+      "detail": "{\"start\":-7.332,\"mid\":-4.2}"
     },
     {
-      "name": "1440/dark-drag: 惯性在 0.6s 上限内停止（实测 598ms）",
+      "name": "1440/dark-drag: 惯性在 0.6s 上限内停止（实测 616ms）",
       "ok": true,
-      "detail": "598"
+      "detail": "616"
     },
     {
       "name": "1440/dark-drag: 惯性结束后无聚焦 → 自转恢复",
@@ -531,7 +531,7 @@
     {
       "name": "1440/reduced-motion-drag: 松手 1.8s 后两次画布完全相同",
       "ok": true,
-      "detail": "bytes 55116 / 55116"
+      "detail": "bytes 57636 / 57636"
     },
     {
       "name": "1440/reduced-motion-drag: 无 console 错误",
@@ -708,7 +708,7 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 8.1,
+        "countryMs": 7.1,
         "countryAlpha": 0.8,
         "neutralAlpha": 0.35,
         "rotation": 141,
@@ -747,7 +747,7 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 8.1,
+        "countryMs": 7.1,
         "countryAlpha": 0.8,
         "neutralAlpha": 0.35,
         "rotation": 144,
@@ -786,7 +786,7 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 8.1,
+        "countryMs": 7.1,
         "countryAlpha": 0.8,
         "neutralAlpha": 0.35,
         "rotation": 61,
@@ -826,7 +826,7 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 8.1,
+        "countryMs": 7.1,
         "countryAlpha": 0.8,
         "neutralAlpha": 0.35,
         "rotation": 61,
@@ -865,7 +865,7 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 8.1,
+        "countryMs": 7.1,
         "countryAlpha": 0.8,
         "neutralAlpha": 0.35,
         "rotation": 61,
@@ -904,7 +904,7 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 8.1,
+        "countryMs": 7.1,
         "countryAlpha": 0.8,
         "neutralAlpha": 0.35,
         "rotation": 62,
@@ -943,7 +943,7 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 8.1,
+        "countryMs": 7.1,
         "countryAlpha": 0.8,
         "neutralAlpha": 0.35,
         "rotation": 254,
@@ -953,7 +953,7 @@
         "pitchLimit": 35,
         "auto": "paused",
         "inertia": true,
-        "inertiaVelocity": -7.377,
+        "inertiaVelocity": -7.332,
         "inertiaMaxMs": 600,
         "inertiaDecay": 0.94,
         "inertiaWindowMs": 100,
@@ -982,7 +982,7 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 8.1,
+        "countryMs": 7.1,
         "countryAlpha": 0.8,
         "neutralAlpha": 0.35,
         "rotation": 207,
@@ -992,7 +992,7 @@
         "pitchLimit": 35,
         "auto": "paused",
         "inertia": true,
-        "inertiaVelocity": -4.227,
+        "inertiaVelocity": -4.2,
         "inertiaMaxMs": 600,
         "inertiaDecay": 0.94,
         "inertiaWindowMs": 100,
@@ -1021,10 +1021,10 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 8.1,
+        "countryMs": 7.1,
         "countryAlpha": 0.8,
         "neutralAlpha": 0.35,
-        "rotation": 161,
+        "rotation": 160,
         "rotationSpeed": 0.08,
         "rotationPeriod": 78.5,
         "pitch": -35,
@@ -1055,13 +1055,13 @@
           "width": 326,
           "height": 326
         },
-        "elapsedMs": 598
+        "elapsedMs": 616
       },
       "final": {
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 8.1,
+        "countryMs": 7.1,
         "countryAlpha": 0.8,
         "neutralAlpha": 0.35,
         "rotation": 161,
@@ -1102,7 +1102,7 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 7.7,
+        "countryMs": 7.6,
         "countryAlpha": 0.8,
         "neutralAlpha": 0.35,
         "rotation": 137,
@@ -1141,7 +1141,7 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 7.7,
+        "countryMs": 7.6,
         "countryAlpha": 0.8,
         "neutralAlpha": 0.35,
         "rotation": 82,
@@ -1180,7 +1180,7 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 7.7,
+        "countryMs": 7.6,
         "countryAlpha": 0.8,
         "neutralAlpha": 0.35,
         "rotation": 82,
@@ -1219,7 +1219,7 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 7.7,
+        "countryMs": 7.6,
         "countryAlpha": 0.8,
         "neutralAlpha": 0.35,
         "rotation": 82,
@@ -1258,7 +1258,7 @@
   },
   "errors": [],
   "summary": {
-    "countryMs": 8.5,
+    "countryMs": 7.9,
     "landSamples": 6847,
     "assigned": 6847,
     "sampled": [

@@ -70,14 +70,6 @@ export const GLOBE_PITCH_DEG_PER_PX = 0.35;
 export const GLOBE_PITCH_LIMIT_DEG = 35;
 
 /**
- * 松手后恢复自动旋转的等待时间（毫秒）。
- *
- * 保留旧导出给仍引用它的验收脚本；新惯性链路以 `GLOBE_INERTIA_MAX_MS`
- * 为准，松手后惯性结束即恢复自转。
- */
-export const GLOBE_DRAG_RESUME_MS = 1500;
-
-/**
  * 悬停 / 聚焦大洲 chip 时，地球转到该大洲正面的动画时长（毫秒）。
  *
  * 600ms 是需求上限：足够看清方向，又不会让「悬停」变成一次等待。

@@ -2,11 +2,23 @@
 
 **中文**：探针页（`/status`）页头与服务器列表共用同一套栅格
 （`grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4`）。KPI 卡片占
-3 列（xl）/ 2 列（lg、sm），地球占最后 1 列；1440 下卡片右缘与第 3 张服务器卡
-右缘对齐（误差 ≤1px），地球宽 **326px**。
-卡片里的四列 KPI 等分铺满内容宽度，列距 40px，面积图随列宽变长。
+3 列（xl）/ 2 列（lg、sm），再向右多占 **56px**（`lg:-mr-14`），
+越过 16px 栏距后**压住地球左缘 40px**；地球仍占最后 1 列、
+宽 **326px**。卡片背景 0–72% 实色，72% → 88%
+淡到 45% 卡片色，100% 全透明；1px 边框改由 `::before` 描边并加
+75% → 100% 的水平遮罩，右端没有硬线。卡片里的四列 KPI 等分铺满内容宽度，
+列距 40px，面积图随列宽变长。
 地球不套卡片、无边框、无底色，只保留一层 primary 3–4% 的径向光晕；
 `<lg` 时地球落到卡片下方，宽度最多 340px。
+
+卡片右缘的像素扫描（1440 亮 / 暗、390 亮 / 暗，隐藏地球后逐列比对）：
+1440 最大相邻色差 **0 / 0**，
+390 **1 / 0**；
+最长连续「1px 边线」**0px**（四档都是 0）。
+渐隐区里的 chips 文字最低对比度：暗 **南美洲0/1 5.91:1**、亮
+**南美洲0/1 5.5:1**；流量数值 / 单位 / 副行 / delta 最低：暗
+**unit 7.08:1**、亮 **delta 4.9:1**。
+可见交界处的 2x 特写：`fade-seam-1440-dark.png` / `fade-seam-1440-light.png`。
 
 节点按状态着色（绿 = 全部在线、黄 = 部分离线、红 = 全部离线），
 **直径 4–9px**（按台数）、外圈 **2px** 卡片色描边；陆地点阵暗色用
@@ -20,7 +32,9 @@ foreground 45%、亮色中性点合成约 #c9ccd4；中性陆地 0.35、有节�
 每枚显示大洲名 + `在线/总数`，底色是状态色的 8%；超过 6 个折成 `+N`；
 没有国家代码的节点归到「其他」。chips 是等宽 grid（≥sm 用
 `repeat(auto-fit, minmax(96px, 1fr))`）：3 枚时三枚平分整行、右端不留空，
-`+N` 占最后一格，390 下固定两列换行。chips 只读；悬停 / 聚焦才展开该大洲
+`+N` 占最后一格，390 下固定两列换行。chip 文字向 `--foreground` 混 20%
+（暗色提亮 / 亮色压暗），计数取消 80% 透明度，保证渐隐区里仍 ≥4.5:1；
+底色（8%）与描边（25%）不变。chips 只读；悬停 / 聚焦才展开该大洲
 内的国家明细（最多 8 行，其余 `+N`），不新增下钻。悬停或键盘聚焦某枚
 chip 时，右上角地球在 **600ms** 内以 `ease-out` 转到该大洲有节点国家的
 **加权中心**（按各国节点数加权，质心取自世界地图数据），自转暂停；该大洲
@@ -33,25 +47,39 @@ chip 时，右上角地球在 **600ms** 内以 `ease-out` 转到该大洲有节�
 
 ```
 1440（同一套 4 列栅格）
-┌──────────────────────────────────────────────┐ ┌───────────────┐
-│ KPI 卡片：3 列（1010px）                      │ │            [?]│
-│ 结论 · 四列等分铺满 / 40px 列距 · 脚注        │ │  点阵地球 326px│
-│ 地区分布 亚洲 6/8 欧洲 4/4 … +1               │ │               │
-└──────────────────────────────────────────────┘ └───────────────┘
-└─ 与下方第 3 张服务器卡右缘对齐 ─┘
+┌─────────────────────────────────────────────────┐┌───────────────┐
+│ KPI 卡片：3 列（1010px）+ 向右 56px 渐隐          ││            [?]│
+│ 结论 · 四列等分铺满 / 40px 列距 · 脚注             ││  点阵地球 326px│
+│ 地区分布 亚洲 6/8 欧洲 4/4 … +1   ← 72% 后淡出 →  ││               │
+└─────────────────────────────────────────────────┘└───────────────┘
+              └─ 卡片尾部压住地球左缘 40px（无边框硬线）─┘
 
-390：KPI 卡片满宽 → 四块 KPI 堆叠 → 大洲 chips 换行 → 地球 340px 居中
+390：KPI 卡片满宽（右缘同样渐隐）→ 四块 KPI 堆叠 → 大洲 chips 换行 → 地球 340px 居中
 ```
 
 **English**: The probe header now shares the server-list grid
 (`grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4`). The KPI card spans
-three columns at xl (two at lg/sm) and the globe takes the last column; at 1440
-the card's right edge lands on the third server card's right edge (≤1px) and the
-globe is **326px** wide. The four KPI tracks split
-the card's content width evenly with a 40px gutter, and the area charts stretch
-with them. The globe keeps no card surface, border or fill — only the faint
-3–4% primary radial glow; below `lg`
-it drops under the card at up to 340px.
+three columns at xl (two at lg/sm) and reaches **56px** further
+right (`lg:-mr-14`), crossing the 16px gutter to overlap the globe's left edge
+by **40px**; the globe still owns the last column and stays
+**326px** wide. The card surface is solid to 72%,
+drops to 45% card colour at 88% and is fully transparent at 100%; its 1px border
+is now a `::before` stroke masked from 75% to 100%, so the right end has no hard
+line. The four KPI tracks split the card's content width evenly with a 40px
+gutter, and the area charts stretch with them. The globe keeps no card surface,
+border or fill — only the faint 3–4% primary radial glow; below `lg` it drops
+under the card at up to 340px.
+
+Right-edge pixel scan (1440 light / dark and 390 light / dark, with the globe
+hidden): max adjacent channel delta **0 /
+0** at 1440 and
+**1 /
+0** at 390; the longest run of a 1px
+line is **0px** (0 at every viewport). The 2x
+seam close-ups are `fade-seam-1440-{dark,light}.png`.
+Lowest chip-text contrast in the fade: dark **南美洲0/1 5.91:1**, light
+**南美洲0/1 5.5:1**; lowest traffic value / unit / total / delta
+contrast: dark **unit 7.08:1**, light **delta 4.9:1**.
 
 Nodes are status-coloured (green all online, yellow partially offline, red fully
 offline), **4–9px in diameter** by node count with a **2px** card-coloured ring;
@@ -69,7 +97,10 @@ continent: at most 6 chips sorted by node count, each showing the continent name
 `online/total` on an 8%-opacity status background; beyond six folds into `+N`;
 nodes without a country code fall under "Other". The chips form an equal-width
 grid (`repeat(auto-fit, minmax(96px, 1fr))` from `sm`): three chips split the
-whole row, `+N` takes the last cell, and 390 wraps to two columns. The chips are
+whole row, `+N` takes the last cell, and 390 wraps to two columns. Chip text is
+mixed 20% toward `--foreground` (lighter in dark, darker in light) and the count
+drops its 80% opacity so every chip stays at or above 4.5:1 over the fade; the
+8% tint and 25% border are unchanged. The chips are
 read-only; hovering / focusing one reveals its country breakdown (at most 8 rows,
 the rest as `+N`) with no drill-down. Hovering or keyboard-focusing a chip turns
 the globe to that continent's **node-weighted centre** in **600ms** with an
@@ -88,10 +119,14 @@ only, and `aria-label` / tooltips are unchanged.
 |---|---|
 | 地球直径 / globe diameter | 326 × 326 px |
 | 页头高度 / hero height | 326 px |
-| KPI 卡片 / KPI card | 1010 × 326 px |
+| KPI 卡片 / KPI card | 1066 × 326 px |
 | 页头栅格 / hero grid | 326px 326px 326px 326px + 16px |
 | 第 3 张服务器卡右缘 / 3rd server-card right | 1054 px |
-| 卡片右缘 / card right | 1054 px |
+| 卡片右缘 / card right | 1110 px（= 第 3 张卡 + 56px） |
+| 卡片—地球重叠 / card–globe overlap | 40 px（32–48） |
+| 卡片右缘硬线扫描 / right-edge scan | 最大相邻差 0 / 0，最长连续 1px 线 0 / 0 px |
+| 渐隐区 chips 最低对比度 / chip contrast | 暗 南美洲0/1 5.91:1 / 亮 南美洲0/1 5.5:1 |
+| 渐隐区流量最低对比度 / traffic contrast | 暗 unit 7.08:1 / 亮 delta 4.9:1 |
 | 国家节点 / country nodes | 13 |
 | 陆地点阵 / land samples | 6847 |
 | 状态计数 / status counts | 8 green / 2 yellow / 3 red |
@@ -103,11 +138,12 @@ only, and `aria-label` / tooltips are unchanged.
 | 中性点透明度 / neutral dot alpha | 0.35（合成 46, 46, 48，对比度 1.46:1） |
 | 亮区透明度 / lit country alpha | 0.8（亮区对比度 5.94–3.5:1） |
 | 自转 / auto-spin | 0.08 rad/s（78.5s / turn） |
-| 大洲聚焦 / continent focus | 600ms ease-out → NA（-99.9°, 45.6°），变暗 0.45 |
+| 大洲聚焦 / continent focus | 600ms ease-out → SA（-53.1°, -10.8°），变暗 0.45 |
 | 节点对比度 / node contrast | 4.94:1 起 / min |
 | 横向溢出 / horizontal overflow | 1440 ≤ 1440 |
 
-Screenshots: 1440 / 390 × light / dark, one globe hover per status, the "?"
+Screenshots: 1440 / 390 × light / dark, the 2x `fade-seam-1440-{dark,light}.png`
+close-ups of the card→globe seam, one globe hover per status, the "?"
 legend tooltip (zh + en), the continent chips row (1440 / 390, light / dark) and
 its country-detail hover (1440 light / dark), the English page and the
 reduced-motion still. The `focus-before-*` / `focus-after-*` pair shows the
@@ -118,5 +154,5 @@ globe angle before and after hovering the chip farthest from the current angle;
 1440, two columns at 390). `report.json` holds every assertion and geometry /
 pixel reading.
 
-Generated: 2026-11-29T09:50:30.927Z
-Checks: 367/367 passed
+Generated: 2026-11-29T10:09:14.278Z
+Checks: 409/409 passed

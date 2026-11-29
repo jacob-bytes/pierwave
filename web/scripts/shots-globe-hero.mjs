@@ -9,7 +9,10 @@
  * 覆盖（中文）：
  * - 1440 / 390、亮 / 暗四套整页与页头截图；
  * - 页头与服务器列表共用 4 列栅格：KPI 卡片占 3 列、地球占最后 1 列
- *   （1440 下 326px，300–340 区间）；卡片右缘与第 3 张服务器卡右缘对齐；
+ *   （1440 下 326px，300–340 区间）；卡片向右多占 56px，与地球左缘重叠 40px
+ *   （32–48 区间），右缘 = 第 3 张服务器卡右缘 + 56px；
+ * - 卡片背景 0–72% 实色、100% 透明；边框由伪元素 75%→100% 遮罩淡出；像素扫描
+ *   证明右缘没有连续 1px 硬线；渐隐区 chips / 流量文字对比度 ≥4.5:1；
  * - 地球独立成块（无背景 / 边框 / 环 / 影）；图例收成右上角问号 button + tooltip；
  * - <lg 地球落到卡片下方，宽度最多 340px；大洲 chips 三色 + 其他 + N，
  *   悬停展开国家明细（最多 8 行 + N）；
@@ -25,11 +28,14 @@
  * - 自转（1.5s 两次画布不同）、reduced-motion 静止（两次完全相同）、主题切换重绘。
  *
  * Coverage (English): 1440/390 light & dark page + hero shots; the shared 4-col
- * grid (KPI card 3 cols, globe the last col, 326px at 1440) with the card's right
- * edge on the third server card, no card material on the globe, the legend
- * collapsed into a "?" button + tooltip; <lg globe below the card (max 340px);
- * continent chips (three tones + Other + N, country detail on hover) and measured
- * dot/node contrast;
+ * grid (KPI card 3 cols, globe the last col, 326px at 1440) with the card
+ * reaching 56px past the third server card and overlapping the globe by 40px
+ * (32–48); a card surface that is solid to 72% and transparent at 100%, a
+ * masked pseudo-element border, a pixel scan proving no continuous 1px right
+ * edge, and ≥4.5:1 text contrast for the chips / traffic values in the fade;
+ * no card material on the globe, the legend collapsed into a "?" button +
+ * tooltip; <lg globe below the card (max 340px); continent chips (three tones +
+ * Other + N, country detail on hover) and measured dot/node contrast;
  * 1.5° dot sampling; status-coloured nodes verified from canvas pixels; node
  * radius grows with node count and the node keeps a card-coloured stroke; hover
  * tooltip with country, totals and at most three node names (one shot per
@@ -56,6 +62,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { inflateSync } from "node:zlib";
 import en from "../src/i18n/en.ts";
 import zh from "../src/i18n/zh-CN.ts";
 import { countryDisplayName } from "../src/lib/country.ts";
@@ -374,6 +381,10 @@ const GLOBE_MIN = 300;
 const GLOBE_MAX = 340;
 /** 1440 下 1400 容器（px-6）最后一列的理论宽度：（1352 - 3×16）/ 4。 */
 const GLOBE_1440 = 326;
+/** 卡片 `lg:-mr-14` 向右多占的宽度（56px）。 */
+const CARD_EXTEND_PX = 56;
+/** 56px 右伸 − 16px 栅格 gap = 与地球重叠的 40px（要求 32–48px）。 */
+const CARD_OVERLAP_PX = 40;
 
 function json(route, body, status = 200) {
   return route.fulfill({
@@ -460,7 +471,10 @@ const report = {
     wide: "same 4-col grid as the server list: [ KPI card 3 cols ] [ globe 1 col ]",
     narrow: "<lg: KPI card / globe below in the last column (max 340px)",
     globeDiameterWide: GLOBE_1440,
-    cardRightAlignsThirdServerCard: true,
+    cardRightAlignsThirdServerCard: false,
+    cardFade:
+      "card surface fades right: full to 72%, 45% at 88%, transparent at 100%; 1px border masked 75%→100%",
+    cardGlobeOverlap: `${CARD_OVERLAP_PX}px (card lg:-mr-14 = ${CARD_EXTEND_PX}px > 16px grid gap)`,
     legend: "small ? button with a hover/focus tooltip, no standing caption",
     regionChips:
       "max 6 continents, node count desc, +N overflow, country detail on hover",
@@ -488,6 +502,471 @@ function check(name, condition, detail) {
   }
 }
 
+/* ------------------------------------------------------------------ *
+ * 卡片渐隐的像素验收 / Pixel checks for the hero card dissolve
+ *
+ * `hero-card` 的右端必须和地球接上、不能留下 1px 硬线。CSS 里已经用了
+ * 水平渐变 + 伪元素描边遮罩，这里再从渲染像素上验证一次：
+ * - 卡片 0–72% 与 `--card` 实色逐像素一致，100% 只剩页面底色；
+ * - 右缘一列与其外侧的色差不超过抗锯齿噪声，且不存在连续的「1px 边线」；
+ * - 渐隐区里的 chips / 流量数值用真实渲染底色算 WCAG 对比度（≥4.5:1）。
+ *
+ * 取样时把地球与文字临时隐藏（`visibility` / `color: transparent`），这样量到
+ * 的就是卡片自身与文字的真实底色；量完恢复，后续截图不受影响。
+ * ------------------------------------------------------------------ */
+
+/** 最小 PNG 解码器：Playwright 截图是 8-bit RGB / RGBA、非隔行。 */
+function decodePng(buffer) {
+  assert.equal(buffer.readUInt32BE(0), 0x89504e47, "screenshot is not a PNG");
+  let offset = 8;
+  let width = 0;
+  let height = 0;
+  let bitDepth = 0;
+  let colorType = 0;
+  const chunks = [];
+  while (offset < buffer.length) {
+    const length = buffer.readUInt32BE(offset);
+    const type = buffer.toString("ascii", offset + 4, offset + 8);
+    const data = buffer.subarray(offset + 8, offset + 8 + length);
+    if (type === "IHDR") {
+      width = data.readUInt32BE(0);
+      height = data.readUInt32BE(4);
+      bitDepth = data[8];
+      colorType = data[9];
+      assert.equal(data[12], 0, "interlaced PNG is not supported");
+    } else if (type === "IDAT") {
+      chunks.push(data);
+    } else if (type === "IEND") {
+      break;
+    }
+    offset += length + 12;
+  }
+  assert.equal(bitDepth, 8, `unsupported PNG bit depth ${bitDepth}`);
+  assert.ok(
+    colorType === 6 || colorType === 2,
+    `unsupported PNG color type ${colorType}`,
+  );
+  const channels = colorType === 6 ? 4 : 3;
+  const stride = width * channels;
+  const raw = inflateSync(Buffer.concat(chunks));
+  const pixels = Buffer.alloc(width * height * 4);
+  let previous = Buffer.alloc(stride);
+  let cursor = 0;
+  for (let y = 0; y < height; y += 1) {
+    const filter = raw[cursor];
+    cursor += 1;
+    const line = Buffer.from(raw.subarray(cursor, cursor + stride));
+    cursor += stride;
+    for (let x = 0; x < stride; x += 1) {
+      const left = x >= channels ? line[x - channels] : 0;
+      const up = previous[x];
+      const upLeft = x >= channels ? previous[x - channels] : 0;
+      const value = line[x];
+      if (filter === 1) line[x] = (value + left) & 0xff;
+      else if (filter === 2) line[x] = (value + up) & 0xff;
+      else if (filter === 3) line[x] = (value + ((left + up) >> 1)) & 0xff;
+      else if (filter === 4) {
+        const estimate = left + up - upLeft;
+        const pa = Math.abs(estimate - left);
+        const pb = Math.abs(estimate - up);
+        const pc = Math.abs(estimate - upLeft);
+        const predictor = pa <= pb && pa <= pc ? left : pb <= pc ? up : upLeft;
+        line[x] = (value + predictor) & 0xff;
+      } else if (filter !== 0) {
+        throw new Error(`unsupported PNG filter ${filter}`);
+      }
+    }
+    for (let x = 0; x < width; x += 1) {
+      const source = x * channels;
+      const target = (y * width + x) * 4;
+      pixels[target] = line[source];
+      pixels[target + 1] = line[source + 1];
+      pixels[target + 2] = line[source + 2];
+      pixels[target + 3] = channels === 4 ? line[source + 3] : 255;
+    }
+    previous = line;
+  }
+  return { width, height, data: pixels };
+}
+
+function samplePixel(image, x, y) {
+  const px = Math.max(0, Math.min(image.width - 1, Math.round(x)));
+  const py = Math.max(0, Math.min(image.height - 1, Math.round(y)));
+  const index = (py * image.width + px) * 4;
+  return [image.data[index], image.data[index + 1], image.data[index + 2]];
+}
+
+function channelDelta(a, b) {
+  return Math.max(
+    Math.abs(a[0] - b[0]),
+    Math.abs(a[1] - b[1]),
+    Math.abs(a[2] - b[2]),
+  );
+}
+
+function relativeLuminance([r, g, b]) {
+  const channel = (value) => {
+    const normalized = value / 255;
+    return normalized <= 0.03928
+      ? normalized / 12.92
+      : ((normalized + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+}
+
+function contrastRatio(a, b) {
+  const high = Math.max(relativeLuminance(a), relativeLuminance(b));
+  const low = Math.min(relativeLuminance(a), relativeLuminance(b));
+  return (high + 0.05) / (low + 0.05);
+}
+
+/** 矩形内每个像素都当作一次文字背景，取最低对比度。 */
+function worstContrast(image, rect, color) {
+  const left = Math.max(0, Math.ceil(rect.left));
+  const top = Math.max(0, Math.ceil(rect.top));
+  const right = Math.min(image.width - 1, Math.floor(rect.right));
+  const bottom = Math.min(image.height - 1, Math.floor(rect.bottom));
+  let worst = Number.POSITIVE_INFINITY;
+  let at = null;
+  for (let y = top; y <= bottom; y += 1) {
+    for (let x = left; x <= right; x += 1) {
+      const pixel = samplePixel(image, x, y);
+      const ratio = contrastRatio(color, pixel);
+      if (ratio < worst) {
+        worst = ratio;
+        at = { x, y, pixel };
+      }
+    }
+  }
+  return {
+    ratio: Number(worst.toFixed(2)),
+    at,
+  };
+}
+
+/** `box-shadow` 里不能有非零长度（`ring-0` 仍会序列化成 0px 阴影）。 */
+function shadowIsZero(boxShadow) {
+  const lengths = [...(boxShadow ?? "").matchAll(/-?\d+(?:\.\d+)?px/g)].map(
+    (match) => Number.parseFloat(match[0]),
+  );
+  return lengths.length > 0 && lengths.every((value) => Math.abs(value) < 0.01);
+}
+
+/**
+ * 卡片右缘 1px 硬线扫描。
+ *
+ * `cardRight` 是截图里卡片最右侧仍属于卡片的那一列；`cardRight + 1` 是页面底色。
+ * 真实的 1px 边框会让 last-inside 列相对两侧出现一个孤立尖峰；渐变淡出的卡尾
+ * 只会随行平滑变化（相邻色的差 ≤1–2）。
+ */
+function scanRightEdge(image, cardRight, top, bottom) {
+  const edgeDeltas = [];
+  let longestRun = 0;
+  let run = 0;
+  for (let y = top; y <= bottom; y += 1) {
+    const inside = samplePixel(image, cardRight, y);
+    const outside = samplePixel(image, cardRight + 1, y);
+    const gradient = channelDelta(
+      samplePixel(image, cardRight - 4, y),
+      samplePixel(image, cardRight - 7, y),
+    );
+    const edgeDelta = channelDelta(inside, outside);
+    edgeDeltas.push(edgeDelta);
+    const lineLike = edgeDelta >= 4 && edgeDelta >= gradient + 3;
+    run = lineLike ? run + 1 : 0;
+    longestRun = Math.max(longestRun, run);
+  }
+  const sorted = [...edgeDeltas].sort((a, b) => a - b);
+  return {
+    rows: edgeDeltas.length,
+    maxEdgeDelta: Math.max(...edgeDeltas),
+    p99: sorted[Math.floor(sorted.length * 0.99)] ?? 0,
+    longestRun,
+  };
+}
+
+/**
+ * 渐隐区的像素验收。
+ *
+ * 返回读数写进 `report.metrics[label-fade]`，断言进 `report.checks`。
+ */
+async function checkFade(page, label, width) {
+  const metrics = await measure(page);
+  const targets = await page.evaluate(() => {
+    const colorToRgb = (css) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1;
+      canvas.height = 1;
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      context.fillStyle = css;
+      context.fillRect(0, 0, 1, 1);
+      const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
+      return [r, g, b];
+    };
+    const resolveVar = (name) => {
+      const probe = document.createElement("span");
+      probe.style.color = `var(${name})`;
+      probe.style.position = "absolute";
+      probe.style.pointerEvents = "none";
+      document.body.appendChild(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return colorToRgb(color);
+    };
+    const rect = (element) => {
+      if (!element) return null;
+      const box = element.getBoundingClientRect();
+      return {
+        left: box.left,
+        top: box.top,
+        right: box.right,
+        bottom: box.bottom,
+        width: box.width,
+        height: box.height,
+      };
+    };
+    const textColor = (element) =>
+      element ? colorToRgb(getComputedStyle(element).color) : null;
+    const card = document.querySelector("[data-hero-card]");
+    const chips = [...document.querySelectorAll("[data-region-chip]")].map(
+      (element) => ({
+        text: (element.textContent ?? "").trim(),
+        rect: rect(element),
+        color: textColor(element),
+      }),
+    );
+    const overflow = document.querySelector(
+      '[data-slot="hero-region-overflow"]',
+    );
+    if (overflow) {
+      chips.push({
+        text: (overflow.textContent ?? "").trim(),
+        rect: rect(overflow),
+        color: textColor(overflow),
+      });
+    }
+    const traffic = document.querySelector(
+      '[data-slot="hero-traffic-values"]',
+    );
+    const trafficParts = traffic
+      ? [
+          ['value', '[data-slot="hero-kpi-value"]'],
+          ['unit', '[data-slot="hero-kpi-unit"]'],
+          ['total', '[data-slot="hero-kpi-subvalue"]'],
+          ['delta', '[data-slot="hero-traffic-delta"]'],
+        ]
+          .map(([name, selector]) => {
+            const element = traffic.querySelector(selector);
+            return element
+              ? {
+                  name,
+                  text: (element.textContent ?? "").trim(),
+                  color: textColor(element),
+                }
+              : null;
+          })
+          .filter(Boolean)
+      : [];
+    return {
+      card: rect(card),
+      cardColor: resolveVar("--card"),
+      pageColor: resolveVar("--background"),
+      chips,
+      chipRow: rect(
+        document.querySelector('[data-slot="hero-region-chips"]'),
+      ),
+      traffic: {
+        rect: rect(traffic),
+        parts: trafficParts,
+      },
+    };
+  });
+
+  const surface = metrics.cardSurface;
+  const masked = `${metrics.cardBorder?.maskImage ?? ""} ${
+    metrics.cardBorder?.webkitMaskImage ?? ""
+  }`;
+  check(
+    `${label}: 卡片背景为水平渐隐（0 / 72% 实色，100% 透明）`,
+    surface !== null &&
+      surface.backgroundColor === "rgba(0, 0, 0, 0)" &&
+      /^linear-gradient\(90deg/.test(surface.backgroundImage) &&
+      surface.backgroundImage.includes("72%") &&
+      /rgba\(0, 0, 0, 0\) 100%\)$/.test(surface.backgroundImage),
+    JSON.stringify(surface),
+  );
+  check(
+    `${label}: 卡片不再有非零落影（右端不留暗边）`,
+    surface !== null && shadowIsZero(surface.boxShadow),
+    String(surface?.boxShadow),
+  );
+  check(
+    `${label}: 边框由伪元素描边 + 右端 75% → 100% 遮罩淡出`,
+    metrics.cardBorder !== null &&
+      metrics.cardBorder.borderRightWidth === "1px" &&
+      /linear-gradient\(90deg/.test(masked) &&
+      masked.includes("75%") &&
+      /rgba\(0, 0, 0, 0\)|transparent/.test(masked),
+    JSON.stringify(metrics.cardBorder),
+  );
+
+  // 量背景前先把地球与文字藏起来：得到的才是卡片本身 / 文字的真实底色。
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.evaluate(() => {
+    const stage = document.querySelector('[data-slot="hero-globe-stage"]');
+    if (stage instanceof HTMLElement) stage.style.visibility = "hidden";
+  });
+  const hiddenText = await page.addStyleTag({
+    content:
+      '[data-hero-card] * { color: transparent !important; -webkit-text-fill-color: transparent !important; }',
+  });
+  try {
+    const card = targets.card;
+    const clip = {
+      x: Math.max(0, Math.round(card.left) - 2),
+      y: Math.max(0, Math.round(card.top)),
+      width: Math.round(card.width) + 4,
+      height: Math.round(card.height),
+    };
+    // 整页 clip 用来扫描右缘外侧；卡片元素截图用来量背景与文字底色。
+    const clipImage = decodePng(
+      await page.screenshot({ clip, animations: "disabled" }),
+    );
+    const cardImage = decodePng(
+      await page
+        .locator("[data-hero-card]")
+        .screenshot({ animations: "disabled" }),
+    );
+    const rowY = 8;
+    const fractions = [0.05, 0.3, 0.6, 0.7, 0.719];
+    const solidSamples = fractions.map((fraction) =>
+      samplePixel(cardImage, cardImage.width * fraction, rowY),
+    );
+    check(
+      `${label}: 卡片背景 0–72% 不透明（与 --card 逐像素一致）`,
+      solidSamples.every(
+        (pixel) => channelDelta(pixel, targets.cardColor) <= 2,
+      ),
+      JSON.stringify({
+        samples: solidSamples,
+        cardColor: targets.cardColor,
+        fractions,
+      }),
+    );
+    const tail = samplePixel(cardImage, cardImage.width - 1, rowY);
+    check(
+      `${label}: 卡片背景 100% 透明（只剩页面底色）`,
+      channelDelta(tail, targets.pageColor) <= 2,
+      JSON.stringify({ tail, pageColor: targets.pageColor }),
+    );
+
+    const edge = scanRightEdge(
+      clipImage,
+      Math.round(card.left) - clip.x + Math.round(card.width) - 1,
+      20,
+      clipImage.height - 20,
+    );
+    check(
+      `${label}: 卡片右缘无连续 1px 硬线（最长 ${edge.longestRun}px / 最大相邻差 ${edge.maxEdgeDelta}）`,
+      edge.longestRun <= 2 && edge.maxEdgeDelta <= 3,
+      JSON.stringify(edge),
+    );
+
+    // 渐隐区文字：把文字透明后，矩形内每个像素都是真实底色。
+    // chips 是 24px 高的胶囊，横向内缩 14px 避开两端 25% 状态色描边；
+    // 计数已经取消 80% 透明度（见 index.css），所以文字色即实际渲染色。
+    const localRect = (rect, insetX, insetY) => ({
+      left: rect.left - card.left + insetX,
+      top: rect.top - card.top + insetY,
+      right: rect.right - card.left - insetX,
+      bottom: rect.bottom - card.top - insetY,
+    });
+    const chipReadings = targets.chips.map((chip) => {
+      const sample = worstContrast(
+        cardImage,
+        localRect(chip.rect, 14, 4),
+        chip.color,
+      );
+      return {
+        text: chip.text,
+        color: chip.color,
+        ratio: sample.ratio,
+        at: sample.at,
+      };
+    });
+    check(
+      `${label}: 渐隐区 chips 文字对比度 ≥4.5:1`,
+      chipReadings.length > 0 &&
+        chipReadings.every((chip) => chip.ratio >= 4.5),
+      JSON.stringify(chipReadings),
+    );
+
+    const trafficReadings = targets.traffic.parts.map((part) => {
+      const sample = worstContrast(
+        cardImage,
+        localRect(targets.traffic.rect, 1, 1),
+        part.color,
+      );
+      return {
+        name: part.name,
+        text: part.text,
+        color: part.color,
+        ratio: sample.ratio,
+        at: sample.at,
+      };
+    });
+    check(
+      `${label}: 渐隐区流量数值 / 单位 / 副行 / delta 对比度 ≥4.5:1`,
+      trafficReadings.length > 0 &&
+        trafficReadings.every((part) => part.ratio >= 4.5),
+      JSON.stringify(trafficReadings),
+    );
+
+    if (width >= 1024) {
+      const fadeStart = targets.card.left + targets.card.width * 0.72;
+      check(
+        `${label}: 流量数值落在 72% 后的渐隐区（左缘 ${targets.traffic.rect?.left?.toFixed(1)} ≥ ${fadeStart.toFixed(1)}）`,
+        targets.traffic.rect !== null &&
+          targets.traffic.rect.left >= fadeStart - 1,
+        JSON.stringify({
+          trafficLeft: targets.traffic.rect?.left,
+          fadeStart,
+        }),
+      );
+      check(
+        `${label}: 大洲 chips 延伸到渐隐区（右缘 ${targets.chipRow?.right?.toFixed(1)} > ${fadeStart.toFixed(1)}）`,
+        targets.chipRow !== null && targets.chipRow.right > fadeStart,
+        JSON.stringify({ chipRow: targets.chipRow, fadeStart }),
+      );
+    }
+
+    report.metrics[`${label}-fade`] = {
+      card: metrics.card,
+      overlap:
+        width >= 1024 && metrics.card !== null && metrics.stage !== null
+          ? Number((metrics.card.right - metrics.stage.left).toFixed(2))
+          : null,
+      background: {
+        rowY,
+        fractions,
+        samples: solidSamples,
+        tail,
+        cardColor: targets.cardColor,
+        pageColor: targets.pageColor,
+      },
+      edge,
+      chips: chipReadings,
+      traffic: trafficReadings,
+    };
+  } finally {
+    await hiddenText.evaluate((element) => element.remove());
+    await page.evaluate(() => {
+      const stage = document.querySelector('[data-slot="hero-globe-stage"]');
+      if (stage instanceof HTMLElement) stage.style.visibility = "";
+    });
+  }
+}
+
 async function openPage(
   browser,
   base,
@@ -500,11 +979,12 @@ async function openPage(
     status = PUBLIC_STATUS,
     expectedNodes = NODES.length,
     waitForEmpty = false,
+    deviceScaleFactor = 1,
   },
 ) {
   const context = await browser.newContext({
     viewport: { width, height },
-    deviceScaleFactor: 1,
+    deviceScaleFactor,
     colorScheme: theme,
     reducedMotion,
   });
@@ -779,7 +1259,28 @@ async function measure(page) {
         ? parseFloat(getComputedStyle(card).paddingLeft) +
           parseFloat(getComputedStyle(card).paddingRight)
         : null,
+      cardPaddingLeft: card
+        ? parseFloat(getComputedStyle(card).paddingLeft)
+        : null,
+      cardPaddingRight: card
+        ? parseFloat(getComputedStyle(card).paddingRight)
+        : null,
       cardSurface: surface(card),
+      cardBorder: card
+        ? (() => {
+            const style = getComputedStyle(card, "::before");
+            return {
+              content: style.content,
+              borderTopWidth: style.borderTopWidth,
+              borderRightWidth: style.borderRightWidth,
+              borderBottomWidth: style.borderBottomWidth,
+              borderLeftWidth: style.borderLeftWidth,
+              borderRightColor: style.borderRightColor,
+              maskImage: style.maskImage,
+              webkitMaskImage: style.webkitMaskImage,
+            };
+          })()
+        : null,
       stage: rect(stage),
       stageSurface: surface(stage),
       globe: rect(globe),
@@ -1078,8 +1579,9 @@ function assertCommon(label, metrics, hintAria) {
 /**
  * 页头与服务器列表共用同一套 4 列栅格。
  *
- * - KPI 卡片占 3 列 + 2 个 gap，右缘 = 第 3 张服务器卡右缘；
- * - 地球占最后 1 列（1440 下 336px），不套卡片材质；
+ * - KPI 卡片占 3 列 + 2 个 gap，再向右多占 56px（`lg:-mr-14`），
+ *   与地球重叠 40px；右缘 = 第 3 张服务器卡右缘 + 56；
+ * - 地球占最后 1 列（1440 下 326px），不套卡片材质；
  * - 卡片高度不超过地球区域，地区 chips 填在卡片下部。
  */
 function assertWideLayout(label, metrics) {
@@ -1095,7 +1597,9 @@ function assertWideLayout(label, metrics) {
     JSON.stringify({ hero: metrics.heroGrid, server: metrics.serverGridColumns }),
   );
   const expectedCardWidth =
-    tracks.length === 4 ? tracks[0] + tracks[1] + tracks[2] + gap * 2 : 0;
+    tracks.length === 4
+      ? tracks[0] + tracks[1] + tracks[2] + gap * 2 + CARD_EXTEND_PX
+      : 0;
   check(
     `${label}: KPI 卡片占 3 列（${expectedCardWidth.toFixed(1)}px）`,
     metrics.card !== null &&
@@ -1109,10 +1613,12 @@ function assertWideLayout(label, metrics) {
   );
   const thirdCardRight = metrics.serverCards[2]?.right ?? null;
   check(
-    `${label}: 卡片右缘 = 第 3 张服务器卡右缘（≤1px）`,
+    `${label}: 卡片右缘 = 第 3 张服务器卡右缘 + ${CARD_EXTEND_PX}px（≤1px）`,
     metrics.card !== null &&
       thirdCardRight !== null &&
-      Math.abs(metrics.card.right - thirdCardRight) <= 1,
+      Math.abs(
+        metrics.card.right - thirdCardRight - CARD_EXTEND_PX,
+      ) <= 1,
     JSON.stringify({
       cardRight: metrics.card?.right,
       thirdServerCardRight: thirdCardRight,
@@ -1139,18 +1645,24 @@ function assertWideLayout(label, metrics) {
     JSON.stringify(metrics.disc),
   );
   check(
-    `${label}: 球区靠右对齐、与卡片之间留出一个 gap`,
+    `${label}: 球区靠右对齐、卡片向右与地球重叠 ${CARD_OVERLAP_PX}px`,
     metrics.stage !== null &&
       metrics.hero !== null &&
       metrics.card !== null &&
       Math.abs(metrics.stage.right - metrics.hero.right) <= 1 &&
       Math.abs(metrics.stage.width - tracks[3]) <= 1 &&
-      Math.abs(metrics.stage.left - (metrics.card.right + gap)) <= 1,
+      Math.abs(metrics.stage.left - (metrics.card.right - CARD_OVERLAP_PX)) <=
+        1 &&
+      metrics.card.right - metrics.stage.left >= 32 &&
+      metrics.card.right - metrics.stage.left <= 48,
     JSON.stringify({
       stage: metrics.stage,
       hero: metrics.hero,
       card: metrics.card,
-      gap,
+      overlap:
+        metrics.card && metrics.stage
+          ? Number((metrics.card.right - metrics.stage.left).toFixed(2))
+          : null,
     }),
   );
   check(
@@ -1182,23 +1694,25 @@ function assertWideLayout(label, metrics) {
     `${label}: 四列 KPI 等分铺满卡片内容宽度`,
     metrics.kpiColumns.length === 4 &&
       metrics.card !== null &&
-      metrics.cardPaddingX !== null &&
+      metrics.cardPaddingLeft !== null &&
+      metrics.cardPaddingRight !== null &&
       Math.abs(
         Math.max(...metrics.kpiColumns.map((column) => column.width)) -
           Math.min(...metrics.kpiColumns.map((column) => column.width)),
       ) <= 2 &&
       Math.abs(
         metrics.kpiColumns[0].left -
-          (metrics.card.left + metrics.cardPaddingX / 2),
+          (metrics.card.left + metrics.cardPaddingLeft),
       ) <= 2 &&
       Math.abs(
         metrics.kpiColumns[3].right -
-          (metrics.card.right - metrics.cardPaddingX / 2),
+          (metrics.card.right - metrics.cardPaddingRight),
       ) <= 2,
     JSON.stringify({
       widths: metrics.kpiColumns.map((column) => column.width),
       card: metrics.card,
-      cardPaddingX: metrics.cardPaddingX,
+      cardPaddingLeft: metrics.cardPaddingLeft,
+      cardPaddingRight: metrics.cardPaddingRight,
       firstLeft: metrics.kpiColumns[0]?.left,
       lastRight: metrics.kpiColumns[3]?.right,
     }),
@@ -2046,6 +2560,9 @@ async function runViewport(browser, base, { width, height, theme }) {
     file: `${width}-${theme}-rotation-b.png`,
   });
 
+  // 卡片渐隐 / 与地球交界处的像素验收（量完会恢复地球与文字）。
+  await checkFade(page, label, width);
+
   // 主题切换由 MutationObserver 触发重绘：只改 data-theme 也应该变亮 / 变暗。
   const beforeTheme = await captureCanvas(page);
   await page.evaluate(() => {
@@ -2061,6 +2578,51 @@ async function runViewport(browser, base, { width, height, theme }) {
     `bytes ${beforeTheme.length} / ${afterTheme.length}`,
   );
 
+  check(
+    `${label}: 无 console 错误`,
+    consoleErrors.length === 0,
+    consoleErrors.join(" | ") || "none",
+  );
+  await context.close();
+}
+
+/**
+ * 交界处 2x 特写：卡片右缘淡出 + 地球左缘点阵压在同一块背景上。
+ * 亮暗各一张，用于肉眼确认「没有硬边」。
+ */
+async function runFadeCloseup(browser, base, theme) {
+  const label = `1440/${theme}-fade-seam`;
+  const { page, context, consoleErrors } = await openPage(browser, base, {
+    width: 1440,
+    height: 900,
+    theme,
+    reducedMotion: "reduce",
+    locale: "zh-CN",
+    deviceScaleFactor: 2,
+  });
+  const metrics = await measure(page);
+  report.metrics[label] = metrics;
+  const overlap =
+    metrics.card !== null && metrics.stage !== null
+      ? Number((metrics.card.right - metrics.stage.left).toFixed(2))
+      : null;
+  check(
+    `${label}: 卡片与地球重叠 ${overlap ?? "—"}px（32–48px）`,
+    overlap !== null && overlap >= 32 && overlap <= 48,
+    JSON.stringify({ card: metrics.card, stage: metrics.stage, overlap }),
+  );
+  const x = Math.max(0, metrics.stage.left - 130);
+  const y = Math.max(0, metrics.card.top + 12);
+  const right = Math.min(metrics.viewport.width, metrics.stage.left + 130);
+  const bottom = metrics.card.bottom - 12;
+  await capture(page, `fade-seam-1440-${theme}`, {
+    clip: {
+      x,
+      y,
+      width: Math.max(1, right - x),
+      height: Math.max(1, bottom - y),
+    },
+  });
   check(
     `${label}: 无 console 错误`,
     consoleErrors.length === 0,
@@ -2385,6 +2947,21 @@ async function runOverflow(browser, base) {
       JSON.stringify(metrics.sparklines.map((line) => [line.width, line.height])),
     );
     assertRegionChips(label, metrics);
+    if (width >= 1024) {
+      const overlap =
+        metrics.card !== null && metrics.stage !== null
+          ? Number((metrics.card.right - metrics.stage.left).toFixed(2))
+          : null;
+      check(
+        `${label}: 卡片与地球重叠 ${overlap ?? "—"}px（32–48px）`,
+        overlap !== null && overlap >= 32 && overlap <= 48,
+        JSON.stringify({
+          card: metrics.card,
+          stage: metrics.stage,
+          overlap,
+        }),
+      );
+    }
     check(
       `${label}: 无 console 错误`,
       consoleErrors.length === 0,
@@ -2575,6 +3152,8 @@ try {
     await runViewport(browser, BASE, scenario);
   }
   await runStatic(browser, BASE);
+  await runFadeCloseup(browser, BASE, "dark");
+  await runFadeCloseup(browser, BASE, "light");
   await runEnglish(browser, BASE);
   await runOverflow(browser, BASE);
   for (const scenario of [
@@ -2599,6 +3178,31 @@ writeFileSync(
 );
 
 const wide = report.metrics["1440/dark"];
+const fadeDark = report.metrics["1440/dark-fade"];
+const fadeLight = report.metrics["1440/light-fade"];
+const fade = report.metrics["1440/dark-fade"];
+const fadeNarrowDark = report.metrics["390/dark-fade"];
+const fadeNarrowLight = report.metrics["390/light-fade"];
+const minRatio = (readings) =>
+  readings.length > 0
+    ? Math.min(...readings.map((reading) => reading.ratio)).toFixed(2)
+    : "—";
+const chipReading = (theme) => {
+  const values = theme?.chips ?? [];
+  const worst = values.reduce(
+    (low, chip) => (chip.ratio < low.ratio ? chip : low),
+    values[0] ?? { text: "—", ratio: Number.NaN },
+  );
+  return `${worst.text} ${worst.ratio}:1`;
+};
+const trafficReading = (theme) => {
+  const values = theme?.traffic ?? [];
+  const worst = values.reduce(
+    (low, part) => (part.ratio < low.ratio ? part : low),
+    values[0] ?? { name: "—", ratio: Number.NaN },
+  );
+  return `${worst.name} ${worst.ratio}:1`;
+};
 const nodeSamples = report.metrics["1440/reduced-motion-nodes"]?.samples ?? [];
 const nodeReading = (country) => {
   const sample = nodeSamples.find((item) => item.country === country);
@@ -2612,11 +3216,23 @@ writeFileSync(
 
 **中文**：探针页（\`/status\`）页头与服务器列表共用同一套栅格
 （\`grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4\`）。KPI 卡片占
-3 列（xl）/ 2 列（lg、sm），地球占最后 1 列；1440 下卡片右缘与第 3 张服务器卡
-右缘对齐（误差 ≤1px），地球宽 **${wide?.disc?.width ?? GLOBE_1440}px**。
-卡片里的四列 KPI 等分铺满内容宽度，列距 40px，面积图随列宽变长。
+3 列（xl）/ 2 列（lg、sm），再向右多占 **${CARD_EXTEND_PX}px**（\`lg:-mr-14\`），
+越过 16px 栏距后**压住地球左缘 ${CARD_OVERLAP_PX}px**；地球仍占最后 1 列、
+宽 **${wide?.disc?.width ?? GLOBE_1440}px**。卡片背景 0–72% 实色，72% → 88%
+淡到 45% 卡片色，100% 全透明；1px 边框改由 \`::before\` 描边并加
+75% → 100% 的水平遮罩，右端没有硬线。卡片里的四列 KPI 等分铺满内容宽度，
+列距 40px，面积图随列宽变长。
 地球不套卡片、无边框、无底色，只保留一层 primary 3–4% 的径向光晕；
 \`<lg\` 时地球落到卡片下方，宽度最多 340px。
+
+卡片右缘的像素扫描（1440 亮 / 暗、390 亮 / 暗，隐藏地球后逐列比对）：
+1440 最大相邻色差 **${fadeDark?.edge?.maxEdgeDelta ?? 0} / ${fadeLight?.edge?.maxEdgeDelta ?? 0}**，
+390 **${fadeNarrowDark?.edge?.maxEdgeDelta ?? 0} / ${fadeNarrowLight?.edge?.maxEdgeDelta ?? 0}**；
+最长连续「1px 边线」**${fadeDark?.edge?.longestRun ?? 0}px**（四档都是 0）。
+渐隐区里的 chips 文字最低对比度：暗 **${chipReading(fadeDark)}**、亮
+**${chipReading(fadeLight)}**；流量数值 / 单位 / 副行 / delta 最低：暗
+**${trafficReading(fadeDark)}**、亮 **${trafficReading(fadeLight)}**。
+可见交界处的 2x 特写：\`fade-seam-1440-dark.png\` / \`fade-seam-1440-light.png\`。
 
 节点按状态着色（绿 = 全部在线、黄 = 部分离线、红 = 全部离线），
 **直径 4–9px**（按台数）、外圈 **2px** 卡片色描边；陆地点阵暗色用
@@ -2630,7 +3246,9 @@ foreground 45%、亮色中性点合成约 #c9ccd4；中性陆地 0.35、有节�
 每枚显示大洲名 + \`在线/总数\`，底色是状态色的 8%；超过 6 个折成 \`+N\`；
 没有国家代码的节点归到「其他」。chips 是等宽 grid（≥sm 用
 \`repeat(auto-fit, minmax(96px, 1fr))\`）：3 枚时三枚平分整行、右端不留空，
-\`+N\` 占最后一格，390 下固定两列换行。chips 只读；悬停 / 聚焦才展开该大洲
+\`+N\` 占最后一格，390 下固定两列换行。chip 文字向 \`--foreground\` 混 20%
+（暗色提亮 / 亮色压暗），计数取消 80% 透明度，保证渐隐区里仍 ≥4.5:1；
+底色（8%）与描边（25%）不变。chips 只读；悬停 / 聚焦才展开该大洲
 内的国家明细（最多 8 行，其余 \`+N\`），不新增下钻。悬停或键盘聚焦某枚
 chip 时，右上角地球在 **600ms** 内以 \`ease-out\` 转到该大洲有节点国家的
 **加权中心**（按各国节点数加权，质心取自世界地图数据），自转暂停；该大洲
@@ -2643,25 +3261,39 @@ chip 时，右上角地球在 **600ms** 内以 \`ease-out\` 转到该大洲有�
 
 \`\`\`
 1440（同一套 4 列栅格）
-┌──────────────────────────────────────────────┐ ┌───────────────┐
-│ KPI 卡片：3 列（1010px）                      │ │            [?]│
-│ 结论 · 四列等分铺满 / 40px 列距 · 脚注        │ │  点阵地球 326px│
-│ 地区分布 亚洲 6/8 欧洲 4/4 … +1               │ │               │
-└──────────────────────────────────────────────┘ └───────────────┘
-└─ 与下方第 3 张服务器卡右缘对齐 ─┘
+┌─────────────────────────────────────────────────┐┌───────────────┐
+│ KPI 卡片：3 列（1010px）+ 向右 56px 渐隐          ││            [?]│
+│ 结论 · 四列等分铺满 / 40px 列距 · 脚注             ││  点阵地球 326px│
+│ 地区分布 亚洲 6/8 欧洲 4/4 … +1   ← 72% 后淡出 →  ││               │
+└─────────────────────────────────────────────────┘└───────────────┘
+              └─ 卡片尾部压住地球左缘 40px（无边框硬线）─┘
 
-390：KPI 卡片满宽 → 四块 KPI 堆叠 → 大洲 chips 换行 → 地球 340px 居中
+390：KPI 卡片满宽（右缘同样渐隐）→ 四块 KPI 堆叠 → 大洲 chips 换行 → 地球 340px 居中
 \`\`\`
 
 **English**: The probe header now shares the server-list grid
 (\`grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4\`). The KPI card spans
-three columns at xl (two at lg/sm) and the globe takes the last column; at 1440
-the card's right edge lands on the third server card's right edge (≤1px) and the
-globe is **${wide?.disc?.width ?? GLOBE_1440}px** wide. The four KPI tracks split
-the card's content width evenly with a 40px gutter, and the area charts stretch
-with them. The globe keeps no card surface, border or fill — only the faint
-3–4% primary radial glow; below \`lg\`
-it drops under the card at up to 340px.
+three columns at xl (two at lg/sm) and reaches **${CARD_EXTEND_PX}px** further
+right (\`lg:-mr-14\`), crossing the 16px gutter to overlap the globe's left edge
+by **${CARD_OVERLAP_PX}px**; the globe still owns the last column and stays
+**${wide?.disc?.width ?? GLOBE_1440}px** wide. The card surface is solid to 72%,
+drops to 45% card colour at 88% and is fully transparent at 100%; its 1px border
+is now a \`::before\` stroke masked from 75% to 100%, so the right end has no hard
+line. The four KPI tracks split the card's content width evenly with a 40px
+gutter, and the area charts stretch with them. The globe keeps no card surface,
+border or fill — only the faint 3–4% primary radial glow; below \`lg\` it drops
+under the card at up to 340px.
+
+Right-edge pixel scan (1440 light / dark and 390 light / dark, with the globe
+hidden): max adjacent channel delta **${fadeDark?.edge?.maxEdgeDelta ?? 0} /
+${fadeLight?.edge?.maxEdgeDelta ?? 0}** at 1440 and
+**${fadeNarrowDark?.edge?.maxEdgeDelta ?? 0} /
+${fadeNarrowLight?.edge?.maxEdgeDelta ?? 0}** at 390; the longest run of a 1px
+line is **${fadeDark?.edge?.longestRun ?? 0}px** (0 at every viewport). The 2x
+seam close-ups are \`fade-seam-1440-{dark,light}.png\`.
+Lowest chip-text contrast in the fade: dark **${chipReading(fadeDark)}**, light
+**${chipReading(fadeLight)}**; lowest traffic value / unit / total / delta
+contrast: dark **${trafficReading(fadeDark)}**, light **${trafficReading(fadeLight)}**.
 
 Nodes are status-coloured (green all online, yellow partially offline, red fully
 offline), **4–9px in diameter** by node count with a **2px** card-coloured ring;
@@ -2679,7 +3311,10 @@ continent: at most 6 chips sorted by node count, each showing the continent name
 \`online/total\` on an 8%-opacity status background; beyond six folds into \`+N\`;
 nodes without a country code fall under "Other". The chips form an equal-width
 grid (\`repeat(auto-fit, minmax(96px, 1fr))\` from \`sm\`): three chips split the
-whole row, \`+N\` takes the last cell, and 390 wraps to two columns. The chips are
+whole row, \`+N\` takes the last cell, and 390 wraps to two columns. Chip text is
+mixed 20% toward \`--foreground\` (lighter in dark, darker in light) and the count
+drops its 80% opacity so every chip stays at or above 4.5:1 over the fade; the
+8% tint and 25% border are unchanged. The chips are
 read-only; hovering / focusing one reveals its country breakdown (at most 8 rows,
 the rest as \`+N\`) with no drill-down. Hovering or keyboard-focusing a chip turns
 the globe to that continent's **node-weighted centre** in **600ms** with an
@@ -2701,7 +3336,11 @@ only, and \`aria-label\` / tooltips are unchanged.
 | KPI 卡片 / KPI card | ${wide?.card?.width ?? 1010} × ${wide?.card?.height ?? 326} px |
 | 页头栅格 / hero grid | ${wide?.heroGrid?.gridTemplateColumns ?? "326px 326px 326px 326px"} + ${wide?.heroGrid?.columnGap ?? "16px"} |
 | 第 3 张服务器卡右缘 / 3rd server-card right | ${wide?.serverCards?.[2]?.right ?? "—"} px |
-| 卡片右缘 / card right | ${wide?.card?.right ?? "—"} px |
+| 卡片右缘 / card right | ${wide?.card?.right ?? "—"} px（= 第 3 张卡 + ${CARD_EXTEND_PX}px） |
+| 卡片—地球重叠 / card–globe overlap | ${fade?.overlap ?? CARD_OVERLAP_PX} px（32–48） |
+| 卡片右缘硬线扫描 / right-edge scan | 最大相邻差 ${fadeDark?.edge?.maxEdgeDelta ?? 0} / ${fadeLight?.edge?.maxEdgeDelta ?? 0}，最长连续 1px 线 ${fadeDark?.edge?.longestRun ?? 0} / ${fadeLight?.edge?.longestRun ?? 0} px |
+| 渐隐区 chips 最低对比度 / chip contrast | 暗 ${chipReading(fadeDark)} / 亮 ${chipReading(fadeLight)} |
+| 渐隐区流量最低对比度 / traffic contrast | 暗 ${trafficReading(fadeDark)} / 亮 ${trafficReading(fadeLight)} |
 | 国家节点 / country nodes | ${wide?.globeNodes ?? NODES.length} |
 | 陆地点阵 / land samples | ${wide?.landSamples ?? 0} |
 | 状态计数 / status counts | ${STATUS_COUNTS.online} green / ${STATUS_COUNTS.partial} yellow / ${STATUS_COUNTS.offline} red |
@@ -2721,7 +3360,8 @@ only, and \`aria-label\` / tooltips are unchanged.
   ).toFixed(2)}:1 起 / min |
 | 横向溢出 / horizontal overflow | ${wide?.scrollWidth ?? 0} ≤ ${wide?.viewport?.width ?? 1440} |
 
-Screenshots: 1440 / 390 × light / dark, one globe hover per status, the "?"
+Screenshots: 1440 / 390 × light / dark, the 2x \`fade-seam-1440-{dark,light}.png\`
+close-ups of the card→globe seam, one globe hover per status, the "?"
 legend tooltip (zh + en), the continent chips row (1440 / 390, light / dark) and
 its country-detail hover (1440 light / dark), the English page and the
 reduced-motion still. The \`focus-before-*\` / \`focus-after-*\` pair shows the

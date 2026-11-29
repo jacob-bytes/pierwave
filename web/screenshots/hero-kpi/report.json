@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-29T09:52:46.297Z",
+  "generatedAt": "2026-11-29T10:04:08.373Z",
   "shots": [
     {
       "name": "hero-1440-dark",
@@ -82,12 +82,12 @@
       "file": "region-detail-tooltip-1440-light.png"
     },
     {
-      "name": "card-globe-gap-1440-dark",
-      "file": "card-globe-gap-1440-dark.png"
+      "name": "card-globe-merge-1440-dark",
+      "file": "card-globe-merge-1440-dark.png"
     },
     {
-      "name": "card-globe-gap-1440-light",
-      "file": "card-globe-gap-1440-light.png"
+      "name": "card-globe-merge-1440-light",
+      "file": "card-globe-merge-1440-light.png"
     },
     {
       "name": "hero-breathing-ring-1440-dark",
@@ -154,7 +154,7 @@
     {
       "name": "1440/dark: 四列等分（最大差 ≤2px）",
       "ok": true,
-      "detail": "[212.5,212.5,212.5,212.5]"
+      "detail": "[219.5,219.5,219.5,219.5]"
     },
     {
       "name": "1440/dark: 列距 32–44px",
@@ -164,7 +164,7 @@
     {
       "name": "1440/dark: 四列铺满卡片内容宽度（误差 ≤2px）",
       "ok": true,
-      "detail": "{\"gridWidth\":970,\"contentWidth\":970,\"kpiSection\":{\"left\":64,\"top\":171.09,\"right\":1034,\"bottom\":277.09,\"width\":970,\"height\":106},\"firstColumnLeft\":64,\"lastColumnRight\":1034}"
+      "detail": "{\"gridWidth\":998,\"contentWidth\":998,\"kpiSection\":{\"left\":64,\"top\":171.09,\"right\":1062,\"bottom\":277.09,\"width\":998,\"height\":106},\"firstColumnLeft\":64,\"lastColumnRight\":1062}"
     },
     {
       "name": "1440/dark: 数值字号 24px",
@@ -174,12 +174,12 @@
     {
       "name": "1440/dark: 标签 / 数值 / 趋势线左对齐",
       "ok": true,
-      "detail": "[{\"kpi\":\"latency\",\"columnLeft\":64,\"labelLeft\":64,\"valueLeft\":64,\"rateFlowLeft\":null,\"chartLeft\":64},{\"kpi\":\"uptime\",\"columnLeft\":316.5,\"labelLeft\":316.5,\"valueLeft\":316.5,\"rateFlowLeft\":null,\"chartLeft\":316.5},{\"kpi\":\"rate\",\"columnLeft\":569,\"labelLeft\":569,\"valueLeft\":585,\"rateFlowLeft\":569,\"chartLeft\":569},{\"kpi\":\"traffic\",\"columnLeft\":821.5,\"labelLeft\":821.5,\"valueLeft\":821.5,\"rateFlowLeft\":null,\"chartLeft\":821.5}]"
+      "detail": "[{\"kpi\":\"latency\",\"columnLeft\":64,\"labelLeft\":64,\"valueLeft\":64,\"rateFlowLeft\":null,\"chartLeft\":64},{\"kpi\":\"uptime\",\"columnLeft\":323.5,\"labelLeft\":323.5,\"valueLeft\":323.5,\"rateFlowLeft\":null,\"chartLeft\":323.5},{\"kpi\":\"rate\",\"columnLeft\":583,\"labelLeft\":583,\"valueLeft\":599,\"rateFlowLeft\":583,\"chartLeft\":583},{\"kpi\":\"traffic\",\"columnLeft\":842.5,\"labelLeft\":842.5,\"valueLeft\":842.5,\"rateFlowLeft\":null,\"chartLeft\":842.5}]"
     },
     {
       "name": "1440/dark: 趋势线宽度跟随列宽",
       "ok": true,
-      "detail": "[[\"latency\",212.5,212.5],[\"uptime\",212.5,212.5],[\"rate\",212.5,212.5],[\"traffic\",212.5,212.5]]"
+      "detail": "[[\"latency\",219.5,219.5],[\"uptime\",219.5,219.5],[\"rate\",219.5,219.5],[\"traffic\",219.5,219.5]]"
     },
     {
       "name": "1440/dark: 第四块显示今日流量 / 累计副行",
@@ -212,9 +212,9 @@
       "detail": "{\"disc\":{\"left\":1070,\"top\":81,\"right\":1396,\"bottom\":407,\"width\":326,\"height\":326},\"tracks\":[326,326,326,326]}"
     },
     {
-      "name": "1440/dark: 卡片右缘 = 第 3 张服务器卡右缘（≤1px）",
+      "name": "1440/dark: 卡片右缘 = 第 3 张服务器卡右缘 + 56px（≤1px）",
       "ok": true,
-      "detail": "{\"cardRight\":1054,\"thirdServerCardRight\":1054}"
+      "detail": "{\"cardRight\":1110,\"thirdServerCardRight\":1054,\"extend\":56}"
     },
     {
       "name": "1440/dark: 卡片高度不超过地球",
@@ -227,9 +227,9 @@
       "detail": "relative"
     },
     {
-      "name": "1440/dark: 卡片与地球之间留一个 16px gap",
+      "name": "1440/dark: 卡片向右与地球重叠 40px（32–48px）",
       "ok": true,
-      "detail": "{\"cardRight\":1054,\"discLeft\":1070}"
+      "detail": "{\"cardRight\":1110,\"discLeft\":1070,\"overlap\":40}"
     },
     {
       "name": "1440/dark: 无 console 错误",
@@ -279,7 +279,7 @@
     {
       "name": "1440/light: 四列等分（最大差 ≤2px）",
       "ok": true,
-      "detail": "[212.5,212.5,212.5,212.5]"
+      "detail": "[219.5,219.5,219.5,219.5]"
     },
     {
       "name": "1440/light: 列距 32–44px",
@@ -289,7 +289,7 @@
     {
       "name": "1440/light: 四列铺满卡片内容宽度（误差 ≤2px）",
       "ok": true,
-      "detail": "{\"gridWidth\":970,\"contentWidth\":970,\"kpiSection\":{\"left\":64,\"top\":171.09,\"right\":1034,\"bottom\":277.09,\"width\":970,\"height\":106},\"firstColumnLeft\":64,\"lastColumnRight\":1034}"
+      "detail": "{\"gridWidth\":998,\"contentWidth\":998,\"kpiSection\":{\"left\":64,\"top\":171.09,\"right\":1062,\"bottom\":277.09,\"width\":998,\"height\":106},\"firstColumnLeft\":64,\"lastColumnRight\":1062}"
     },
     {
       "name": "1440/light: 数值字号 24px",
@@ -299,12 +299,12 @@
     {
       "name": "1440/light: 标签 / 数值 / 趋势线左对齐",
       "ok": true,
-      "detail": "[{\"kpi\":\"latency\",\"columnLeft\":64,\"labelLeft\":64,\"valueLeft\":64,\"rateFlowLeft\":null,\"chartLeft\":64},{\"kpi\":\"uptime\",\"columnLeft\":316.5,\"labelLeft\":316.5,\"valueLeft\":316.5,\"rateFlowLeft\":null,\"chartLeft\":316.5},{\"kpi\":\"rate\",\"columnLeft\":569,\"labelLeft\":569,\"valueLeft\":585,\"rateFlowLeft\":569,\"chartLeft\":569},{\"kpi\":\"traffic\",\"columnLeft\":821.5,\"labelLeft\":821.5,\"valueLeft\":821.5,\"rateFlowLeft\":null,\"chartLeft\":821.5}]"
+      "detail": "[{\"kpi\":\"latency\",\"columnLeft\":64,\"labelLeft\":64,\"valueLeft\":64,\"rateFlowLeft\":null,\"chartLeft\":64},{\"kpi\":\"uptime\",\"columnLeft\":323.5,\"labelLeft\":323.5,\"valueLeft\":323.5,\"rateFlowLeft\":null,\"chartLeft\":323.5},{\"kpi\":\"rate\",\"columnLeft\":583,\"labelLeft\":583,\"valueLeft\":599,\"rateFlowLeft\":583,\"chartLeft\":583},{\"kpi\":\"traffic\",\"columnLeft\":842.5,\"labelLeft\":842.5,\"valueLeft\":842.5,\"rateFlowLeft\":null,\"chartLeft\":842.5}]"
     },
     {
       "name": "1440/light: 趋势线宽度跟随列宽",
       "ok": true,
-      "detail": "[[\"latency\",212.5,212.5],[\"uptime\",212.5,212.5],[\"rate\",212.5,212.5],[\"traffic\",212.5,212.5]]"
+      "detail": "[[\"latency\",219.5,219.5],[\"uptime\",219.5,219.5],[\"rate\",219.5,219.5],[\"traffic\",219.5,219.5]]"
     },
     {
       "name": "1440/light: 第四块显示今日流量 / 累计副行",
@@ -337,9 +337,9 @@
       "detail": "{\"disc\":{\"left\":1070,\"top\":81,\"right\":1396,\"bottom\":407,\"width\":326,\"height\":326},\"tracks\":[326,326,326,326]}"
     },
     {
-      "name": "1440/light: 卡片右缘 = 第 3 张服务器卡右缘（≤1px）",
+      "name": "1440/light: 卡片右缘 = 第 3 张服务器卡右缘 + 56px（≤1px）",
       "ok": true,
-      "detail": "{\"cardRight\":1054,\"thirdServerCardRight\":1054}"
+      "detail": "{\"cardRight\":1110,\"thirdServerCardRight\":1054,\"extend\":56}"
     },
     {
       "name": "1440/light: 卡片高度不超过地球",
@@ -352,9 +352,9 @@
       "detail": "relative"
     },
     {
-      "name": "1440/light: 卡片与地球之间留一个 16px gap",
+      "name": "1440/light: 卡片向右与地球重叠 40px（32–48px）",
       "ok": true,
-      "detail": "{\"cardRight\":1054,\"discLeft\":1070}"
+      "detail": "{\"cardRight\":1110,\"discLeft\":1070,\"overlap\":40}"
     },
     {
       "name": "1440/light: 无 console 错误",
@@ -569,12 +569,12 @@
     {
       "name": "1024/dark-breakpoint: 四段都完整落在卡片内（不被 overflow-hidden 裁掉）",
       "ok": true,
-      "detail": "{\"card\":{\"left\":24,\"top\":81,\"right\":669.33,\"bottom\":395.66,\"width\":645.33,\"height\":314.66},\"headlineTop\":108.03,\"regionsBottom\":368.63}"
+      "detail": "{\"card\":{\"left\":24,\"top\":81,\"right\":725.33,\"bottom\":395.66,\"width\":701.33,\"height\":314.66},\"headlineTop\":108.03,\"regionsBottom\":368.63}"
     },
     {
       "name": "1024/dark-breakpoint: 四列等分铺满内容宽度",
       "ok": true,
-      "detail": "[[44,121.33],[205.33,121.33],[366.66,121.33],[527.98,121.34]]"
+      "detail": "[[44,128.33],[212.33,128.33],[380.66,128.33],[548.98,128.34]]"
     },
     {
       "name": "1024/dark-breakpoint: 没有横向溢出",
@@ -594,12 +594,12 @@
     {
       "name": "1280/dark-breakpoint: 四段都完整落在卡片内（不被 overflow-hidden 裁掉）",
       "ok": true,
-      "detail": "{\"card\":{\"left\":24,\"top\":81,\"right\":944,\"bottom\":377,\"width\":920,\"height\":296},\"headlineTop\":110.3,\"regionsBottom\":347.7}"
+      "detail": "{\"card\":{\"left\":24,\"top\":81,\"right\":1000,\"bottom\":377,\"width\":976,\"height\":296},\"headlineTop\":110.3,\"regionsBottom\":347.7}"
     },
     {
       "name": "1280/dark-breakpoint: 四列等分铺满内容宽度",
       "ok": true,
-      "detail": "[[44,190],[274,190],[504,190],[734,190]]"
+      "detail": "[[44,197],[281,197],[518,197],[755,197]]"
     },
     {
       "name": "1280/dark-breakpoint: 没有横向溢出",
@@ -612,14 +612,14 @@
       "detail": "none"
     },
     {
-      "name": "1440/dark-card-globe-gap: 卡片右缘 = 第 3 张服务器卡右缘（≤1px）",
+      "name": "1440/dark-card-globe-gap: 卡片右缘 = 第 3 张服务器卡右缘 + 56px（≤1px）",
       "ok": true,
-      "detail": "{\"cardRight\":1054,\"thirdServerCardRight\":1054}"
+      "detail": "{\"cardRight\":1110,\"thirdServerCardRight\":1054}"
     },
     {
-      "name": "1440/dark-card-globe-gap: 卡片与地球之间一个 16px gap",
+      "name": "1440/dark-card-globe-gap: 卡片向右与地球重叠 40px（32–48px）",
       "ok": true,
-      "detail": "{\"cardRight\":1054,\"discLeft\":1070}"
+      "detail": "{\"cardRight\":1110,\"discLeft\":1070,\"overlap\":40}"
     },
     {
       "name": "1440/dark-card-globe-gap: 无 console 错误",
@@ -627,14 +627,14 @@
       "detail": "none"
     },
     {
-      "name": "1440/light-card-globe-gap: 卡片右缘 = 第 3 张服务器卡右缘（≤1px）",
+      "name": "1440/light-card-globe-gap: 卡片右缘 = 第 3 张服务器卡右缘 + 56px（≤1px）",
       "ok": true,
-      "detail": "{\"cardRight\":1054,\"thirdServerCardRight\":1054}"
+      "detail": "{\"cardRight\":1110,\"thirdServerCardRight\":1054}"
     },
     {
-      "name": "1440/light-card-globe-gap: 卡片与地球之间一个 16px gap",
+      "name": "1440/light-card-globe-gap: 卡片向右与地球重叠 40px（32–48px）",
       "ok": true,
-      "detail": "{\"cardRight\":1054,\"discLeft\":1070}"
+      "detail": "{\"cardRight\":1110,\"discLeft\":1070,\"overlap\":40}"
     },
     {
       "name": "1440/light-card-globe-gap: 无 console 错误",
@@ -769,9 +769,9 @@
       "card": {
         "left": 44,
         "top": 81,
-        "right": 1054,
+        "right": 1110,
         "bottom": 407,
-        "width": 1010,
+        "width": 1066,
         "height": 326
       },
       "heroGrid": {
@@ -812,21 +812,21 @@
           "height": 330.39
         }
       ],
-      "contentWidth": 970,
+      "contentWidth": 998,
       "grid": {
         "left": 64,
         "top": 171.09,
-        "right": 1034,
+        "right": 1062,
         "bottom": 277.09,
-        "width": 970,
+        "width": 998,
         "height": 106
       },
       "kpiSection": {
         "left": 64,
         "top": 171.09,
-        "right": 1034,
+        "right": 1062,
         "bottom": 277.09,
-        "width": 970,
+        "width": 998,
         "height": 106
       },
       "headline": {
@@ -840,27 +840,27 @@
       "footerLine": {
         "left": 64,
         "top": 304.39,
-        "right": 1034,
+        "right": 1062,
         "bottom": 320.39,
-        "width": 970,
+        "width": 998,
         "height": 16
       },
       "footerText": "最忙节点香港-01· 负载 1.68",
       "regionChips": {
         "left": 64,
         "top": 347.7,
-        "right": 1034,
+        "right": 1062,
         "bottom": 371.7,
-        "width": 970,
+        "width": 998,
         "height": 24
       },
       "regionChipsList": [
         {
           "left": 120,
           "top": 347.7,
-          "right": 267.33,
+          "right": 272,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -871,11 +871,11 @@
           "text": "亚洲6/8"
         },
         {
-          "left": 273.33,
+          "left": 278,
           "top": 347.7,
-          "right": 420.66,
+          "right": 430,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -886,11 +886,11 @@
           "text": "欧洲4/4"
         },
         {
-          "left": 426.66,
+          "left": 436,
           "top": 347.7,
-          "right": 573.98,
+          "right": 588,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -901,11 +901,11 @@
           "text": "北美洲3/4"
         },
         {
-          "left": 579.98,
+          "left": 594,
           "top": 347.7,
-          "right": 727.33,
+          "right": 746,
           "bottom": 371.7,
-          "width": 147.34,
+          "width": 152,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -916,11 +916,11 @@
           "text": "南美洲0/1"
         },
         {
-          "left": 733.33,
+          "left": 752,
           "top": 347.7,
-          "right": 880.66,
+          "right": 904,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "AF",
           "status": "online",
@@ -931,11 +931,11 @@
           "text": "非洲1/1"
         },
         {
-          "left": 886.66,
+          "left": 910,
           "top": 347.7,
-          "right": 1033.98,
+          "right": 1062,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -964,9 +964,9 @@
           "rect": {
             "left": 64,
             "top": 171.09,
-            "right": 1034,
+            "right": 1062,
             "bottom": 277.09,
-            "width": 970,
+            "width": 998,
             "height": 106
           }
         },
@@ -975,9 +975,9 @@
           "rect": {
             "left": 64,
             "top": 304.39,
-            "right": 1034,
+            "right": 1062,
             "bottom": 320.39,
-            "width": 970,
+            "width": 998,
             "height": 16
           }
         },
@@ -986,9 +986,9 @@
           "rect": {
             "left": 64,
             "top": 347.7,
-            "right": 1034,
+            "right": 1062,
             "bottom": 371.7,
-            "width": 970,
+            "width": 998,
             "height": 24
           },
           "insetTop": 0
@@ -999,9 +999,9 @@
           "kpi": "latency",
           "left": 64,
           "top": 171.09,
-          "right": 276.5,
+          "right": 283.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
           "labelLeft": 64,
           "valueLeft": 64,
@@ -1021,22 +1021,22 @@
           "chart": {
             "left": 64,
             "top": 253.09,
-            "right": 276.5,
+            "right": 283.5,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "uptime",
-          "left": 316.5,
+          "left": 323.5,
           "top": 171.09,
-          "right": 529,
+          "right": 543,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 316.5,
-          "valueLeft": 316.5,
+          "labelLeft": 323.5,
+          "valueLeft": 323.5,
           "subvalueLeft": null,
           "rateFlowLeft": null,
           "valueFontSize": 24,
@@ -1051,26 +1051,26 @@
           "trafficDeltaText": null,
           "trafficDeltaColor": null,
           "chart": {
-            "left": 316.5,
+            "left": 323.5,
             "top": 253.09,
-            "right": 529,
+            "right": 543,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "rate",
-          "left": 569,
+          "left": 583,
           "top": 171.09,
-          "right": 781.5,
+          "right": 802.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 569,
-          "valueLeft": 585,
+          "labelLeft": 583,
+          "valueLeft": 599,
           "subvalueLeft": null,
-          "rateFlowLeft": 569,
+          "rateFlowLeft": 583,
           "valueFontSize": 24,
           "valueText": "8.22MB/s",
           "subvalueText": null,
@@ -1083,25 +1083,25 @@
           "trafficDeltaText": null,
           "trafficDeltaColor": null,
           "chart": {
-            "left": 569,
+            "left": 583,
             "top": 253.09,
-            "right": 781.5,
+            "right": 802.5,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "traffic",
-          "left": 821.5,
+          "left": 842.5,
           "top": 171.09,
-          "right": 1034,
+          "right": 1062,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 821.5,
-          "valueLeft": 821.5,
-          "subvalueLeft": 821.5,
+          "labelLeft": 842.5,
+          "valueLeft": 842.5,
+          "subvalueLeft": 842.5,
           "rateFlowLeft": null,
           "valueFontSize": 24,
           "valueText": "154GB",
@@ -1115,11 +1115,11 @@
           "trafficDeltaText": "较本月日均 +525%",
           "trafficDeltaColor": "oklch(0.73 0.16 152)",
           "chart": {
-            "left": 821.5,
+            "left": 842.5,
             "top": 253.09,
-            "right": 1034,
+            "right": 1062,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         }
@@ -1131,9 +1131,9 @@
           "aria": null,
           "left": 64,
           "top": 253.09,
-          "right": 276.5,
+          "right": 283.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -1263,11 +1263,11 @@
           "kind": "uptime",
           "state": "ready",
           "aria": null,
-          "left": 316.5,
+          "left": 323.5,
           "top": 253.09,
-          "right": 529,
+          "right": 543,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -1429,11 +1429,11 @@
           "kind": "rate",
           "state": "ready",
           "aria": null,
-          "left": 569,
+          "left": 583,
           "top": 253.09,
-          "right": 781.5,
+          "right": 802.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -1647,11 +1647,11 @@
           "kind": "traffic",
           "state": "ready",
           "aria": null,
-          "left": 821.5,
+          "left": 842.5,
           "top": 253.09,
-          "right": 1034,
+          "right": 1062,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -1806,9 +1806,9 @@
       "card": {
         "left": 44,
         "top": 81,
-        "right": 1054,
+        "right": 1110,
         "bottom": 407,
-        "width": 1010,
+        "width": 1066,
         "height": 326
       },
       "heroGrid": {
@@ -1849,21 +1849,21 @@
           "height": 330.39
         }
       ],
-      "contentWidth": 970,
+      "contentWidth": 998,
       "grid": {
         "left": 64,
         "top": 171.09,
-        "right": 1034,
+        "right": 1062,
         "bottom": 277.09,
-        "width": 970,
+        "width": 998,
         "height": 106
       },
       "kpiSection": {
         "left": 64,
         "top": 171.09,
-        "right": 1034,
+        "right": 1062,
         "bottom": 277.09,
-        "width": 970,
+        "width": 998,
         "height": 106
       },
       "headline": {
@@ -1877,27 +1877,27 @@
       "footerLine": {
         "left": 64,
         "top": 304.39,
-        "right": 1034,
+        "right": 1062,
         "bottom": 320.39,
-        "width": 970,
+        "width": 998,
         "height": 16
       },
       "footerText": "最忙节点香港-01· 负载 1.68",
       "regionChips": {
         "left": 64,
         "top": 347.7,
-        "right": 1034,
+        "right": 1062,
         "bottom": 371.7,
-        "width": 970,
+        "width": 998,
         "height": 24
       },
       "regionChipsList": [
         {
           "left": 120,
           "top": 347.7,
-          "right": 267.33,
+          "right": 272,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -1908,11 +1908,11 @@
           "text": "亚洲6/8"
         },
         {
-          "left": 273.33,
+          "left": 278,
           "top": 347.7,
-          "right": 420.66,
+          "right": 430,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -1923,11 +1923,11 @@
           "text": "欧洲4/4"
         },
         {
-          "left": 426.66,
+          "left": 436,
           "top": 347.7,
-          "right": 573.98,
+          "right": 588,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -1938,11 +1938,11 @@
           "text": "北美洲3/4"
         },
         {
-          "left": 579.98,
+          "left": 594,
           "top": 347.7,
-          "right": 727.33,
+          "right": 746,
           "bottom": 371.7,
-          "width": 147.34,
+          "width": 152,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -1953,11 +1953,11 @@
           "text": "南美洲0/1"
         },
         {
-          "left": 733.33,
+          "left": 752,
           "top": 347.7,
-          "right": 880.66,
+          "right": 904,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "AF",
           "status": "online",
@@ -1968,11 +1968,11 @@
           "text": "非洲1/1"
         },
         {
-          "left": 886.66,
+          "left": 910,
           "top": 347.7,
-          "right": 1033.98,
+          "right": 1062,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -2001,9 +2001,9 @@
           "rect": {
             "left": 64,
             "top": 171.09,
-            "right": 1034,
+            "right": 1062,
             "bottom": 277.09,
-            "width": 970,
+            "width": 998,
             "height": 106
           }
         },
@@ -2012,9 +2012,9 @@
           "rect": {
             "left": 64,
             "top": 304.39,
-            "right": 1034,
+            "right": 1062,
             "bottom": 320.39,
-            "width": 970,
+            "width": 998,
             "height": 16
           }
         },
@@ -2023,9 +2023,9 @@
           "rect": {
             "left": 64,
             "top": 347.7,
-            "right": 1034,
+            "right": 1062,
             "bottom": 371.7,
-            "width": 970,
+            "width": 998,
             "height": 24
           },
           "insetTop": 0
@@ -2036,9 +2036,9 @@
           "kpi": "latency",
           "left": 64,
           "top": 171.09,
-          "right": 276.5,
+          "right": 283.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
           "labelLeft": 64,
           "valueLeft": 64,
@@ -2058,22 +2058,22 @@
           "chart": {
             "left": 64,
             "top": 253.09,
-            "right": 276.5,
+            "right": 283.5,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "uptime",
-          "left": 316.5,
+          "left": 323.5,
           "top": 171.09,
-          "right": 529,
+          "right": 543,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 316.5,
-          "valueLeft": 316.5,
+          "labelLeft": 323.5,
+          "valueLeft": 323.5,
           "subvalueLeft": null,
           "rateFlowLeft": null,
           "valueFontSize": 24,
@@ -2088,26 +2088,26 @@
           "trafficDeltaText": null,
           "trafficDeltaColor": null,
           "chart": {
-            "left": 316.5,
+            "left": 323.5,
             "top": 253.09,
-            "right": 529,
+            "right": 543,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "rate",
-          "left": 569,
+          "left": 583,
           "top": 171.09,
-          "right": 781.5,
+          "right": 802.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 569,
-          "valueLeft": 585,
+          "labelLeft": 583,
+          "valueLeft": 599,
           "subvalueLeft": null,
-          "rateFlowLeft": 569,
+          "rateFlowLeft": 583,
           "valueFontSize": 24,
           "valueText": "8.22MB/s",
           "subvalueText": null,
@@ -2120,25 +2120,25 @@
           "trafficDeltaText": null,
           "trafficDeltaColor": null,
           "chart": {
-            "left": 569,
+            "left": 583,
             "top": 253.09,
-            "right": 781.5,
+            "right": 802.5,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "traffic",
-          "left": 821.5,
+          "left": 842.5,
           "top": 171.09,
-          "right": 1034,
+          "right": 1062,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 821.5,
-          "valueLeft": 821.5,
-          "subvalueLeft": 821.5,
+          "labelLeft": 842.5,
+          "valueLeft": 842.5,
+          "subvalueLeft": 842.5,
           "rateFlowLeft": null,
           "valueFontSize": 24,
           "valueText": "154GB",
@@ -2152,11 +2152,11 @@
           "trafficDeltaText": "较本月日均 +525%",
           "trafficDeltaColor": "oklch(0.52 0.14 152)",
           "chart": {
-            "left": 821.5,
+            "left": 842.5,
             "top": 253.09,
-            "right": 1034,
+            "right": 1062,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         }
@@ -2168,9 +2168,9 @@
           "aria": null,
           "left": 64,
           "top": 253.09,
-          "right": 276.5,
+          "right": 283.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -2300,11 +2300,11 @@
           "kind": "uptime",
           "state": "ready",
           "aria": null,
-          "left": 316.5,
+          "left": 323.5,
           "top": 253.09,
-          "right": 529,
+          "right": 543,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -2466,11 +2466,11 @@
           "kind": "rate",
           "state": "ready",
           "aria": null,
-          "left": 569,
+          "left": 583,
           "top": 253.09,
-          "right": 781.5,
+          "right": 802.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -2684,11 +2684,11 @@
           "kind": "traffic",
           "state": "ready",
           "aria": null,
-          "left": 821.5,
+          "left": 842.5,
           "top": 253.09,
-          "right": 1034,
+          "right": 1062,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -4917,9 +4917,9 @@
       "card": {
         "left": 44,
         "top": 81,
-        "right": 1054,
+        "right": 1110,
         "bottom": 407,
-        "width": 1010,
+        "width": 1066,
         "height": 326
       },
       "heroGrid": {
@@ -4960,21 +4960,21 @@
           "height": 330.39
         }
       ],
-      "contentWidth": 970,
+      "contentWidth": 998,
       "grid": {
         "left": 64,
         "top": 171.09,
-        "right": 1034,
+        "right": 1062,
         "bottom": 277.09,
-        "width": 970,
+        "width": 998,
         "height": 106
       },
       "kpiSection": {
         "left": 64,
         "top": 171.09,
-        "right": 1034,
+        "right": 1062,
         "bottom": 277.09,
-        "width": 970,
+        "width": 998,
         "height": 106
       },
       "headline": {
@@ -4988,27 +4988,27 @@
       "footerLine": {
         "left": 64,
         "top": 304.39,
-        "right": 1034,
+        "right": 1062,
         "bottom": 320.39,
-        "width": 970,
+        "width": 998,
         "height": 16
       },
       "footerText": "最忙节点香港-01· 负载 1.68",
       "regionChips": {
         "left": 64,
         "top": 347.7,
-        "right": 1034,
+        "right": 1062,
         "bottom": 371.7,
-        "width": 970,
+        "width": 998,
         "height": 24
       },
       "regionChipsList": [
         {
           "left": 120,
           "top": 347.7,
-          "right": 267.33,
+          "right": 272,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -5019,11 +5019,11 @@
           "text": "亚洲6/8"
         },
         {
-          "left": 273.33,
+          "left": 278,
           "top": 347.7,
-          "right": 420.66,
+          "right": 430,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -5034,11 +5034,11 @@
           "text": "欧洲4/4"
         },
         {
-          "left": 426.66,
+          "left": 436,
           "top": 347.7,
-          "right": 573.98,
+          "right": 588,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -5049,11 +5049,11 @@
           "text": "北美洲3/4"
         },
         {
-          "left": 579.98,
+          "left": 594,
           "top": 347.7,
-          "right": 727.33,
+          "right": 746,
           "bottom": 371.7,
-          "width": 147.34,
+          "width": 152,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -5064,11 +5064,11 @@
           "text": "南美洲0/1"
         },
         {
-          "left": 733.33,
+          "left": 752,
           "top": 347.7,
-          "right": 880.66,
+          "right": 904,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "AF",
           "status": "online",
@@ -5079,11 +5079,11 @@
           "text": "非洲1/1"
         },
         {
-          "left": 886.66,
+          "left": 910,
           "top": 347.7,
-          "right": 1033.98,
+          "right": 1062,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -5112,9 +5112,9 @@
           "rect": {
             "left": 64,
             "top": 171.09,
-            "right": 1034,
+            "right": 1062,
             "bottom": 277.09,
-            "width": 970,
+            "width": 998,
             "height": 106
           }
         },
@@ -5123,9 +5123,9 @@
           "rect": {
             "left": 64,
             "top": 304.39,
-            "right": 1034,
+            "right": 1062,
             "bottom": 320.39,
-            "width": 970,
+            "width": 998,
             "height": 16
           }
         },
@@ -5134,9 +5134,9 @@
           "rect": {
             "left": 64,
             "top": 347.7,
-            "right": 1034,
+            "right": 1062,
             "bottom": 371.7,
-            "width": 970,
+            "width": 998,
             "height": 24
           },
           "insetTop": 0
@@ -5147,9 +5147,9 @@
           "kpi": "latency",
           "left": 64,
           "top": 171.09,
-          "right": 276.5,
+          "right": 283.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
           "labelLeft": 64,
           "valueLeft": 64,
@@ -5169,22 +5169,22 @@
           "chart": {
             "left": 64,
             "top": 253.09,
-            "right": 276.5,
+            "right": 283.5,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "uptime",
-          "left": 316.5,
+          "left": 323.5,
           "top": 171.09,
-          "right": 529,
+          "right": 543,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 316.5,
-          "valueLeft": 316.5,
+          "labelLeft": 323.5,
+          "valueLeft": 323.5,
           "subvalueLeft": null,
           "rateFlowLeft": null,
           "valueFontSize": 24,
@@ -5199,26 +5199,26 @@
           "trafficDeltaText": null,
           "trafficDeltaColor": null,
           "chart": {
-            "left": 316.5,
+            "left": 323.5,
             "top": 253.09,
-            "right": 529,
+            "right": 543,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "rate",
-          "left": 569,
+          "left": 583,
           "top": 171.09,
-          "right": 781.5,
+          "right": 802.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 569,
-          "valueLeft": 585,
+          "labelLeft": 583,
+          "valueLeft": 599,
           "subvalueLeft": null,
-          "rateFlowLeft": 569,
+          "rateFlowLeft": 583,
           "valueFontSize": 24,
           "valueText": "8.22MB/s",
           "subvalueText": null,
@@ -5231,25 +5231,25 @@
           "trafficDeltaText": null,
           "trafficDeltaColor": null,
           "chart": {
-            "left": 569,
+            "left": 583,
             "top": 253.09,
-            "right": 781.5,
+            "right": 802.5,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "traffic",
-          "left": 821.5,
+          "left": 842.5,
           "top": 171.09,
-          "right": 1034,
+          "right": 1062,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 821.5,
-          "valueLeft": 821.5,
-          "subvalueLeft": 821.5,
+          "labelLeft": 842.5,
+          "valueLeft": 842.5,
+          "subvalueLeft": 842.5,
           "rateFlowLeft": null,
           "valueFontSize": 24,
           "valueText": "154GB",
@@ -5263,11 +5263,11 @@
           "trafficDeltaText": "较本月日均 +525%",
           "trafficDeltaColor": "oklch(0.73 0.16 152)",
           "chart": {
-            "left": 821.5,
+            "left": 842.5,
             "top": 253.09,
-            "right": 1034,
+            "right": 1062,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         }
@@ -5279,9 +5279,9 @@
           "aria": null,
           "left": 64,
           "top": 253.09,
-          "right": 276.5,
+          "right": 283.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -5411,11 +5411,11 @@
           "kind": "uptime",
           "state": "ready",
           "aria": null,
-          "left": 316.5,
+          "left": 323.5,
           "top": 253.09,
-          "right": 529,
+          "right": 543,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -5577,11 +5577,11 @@
           "kind": "rate",
           "state": "ready",
           "aria": null,
-          "left": 569,
+          "left": 583,
           "top": 253.09,
-          "right": 781.5,
+          "right": 802.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -5795,11 +5795,11 @@
           "kind": "traffic",
           "state": "ready",
           "aria": null,
-          "left": 821.5,
+          "left": 842.5,
           "top": 253.09,
-          "right": 1034,
+          "right": 1062,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -5937,9 +5937,9 @@
       "card": {
         "left": 44,
         "top": 81,
-        "right": 1054,
+        "right": 1110,
         "bottom": 407,
-        "width": 1010,
+        "width": 1066,
         "height": 326
       },
       "heroGrid": {
@@ -5980,21 +5980,21 @@
           "height": 330.39
         }
       ],
-      "contentWidth": 970,
+      "contentWidth": 998,
       "grid": {
         "left": 64,
         "top": 171.09,
-        "right": 1034,
+        "right": 1062,
         "bottom": 277.09,
-        "width": 970,
+        "width": 998,
         "height": 106
       },
       "kpiSection": {
         "left": 64,
         "top": 171.09,
-        "right": 1034,
+        "right": 1062,
         "bottom": 277.09,
-        "width": 970,
+        "width": 998,
         "height": 106
       },
       "headline": {
@@ -6008,27 +6008,27 @@
       "footerLine": {
         "left": 64,
         "top": 304.39,
-        "right": 1034,
+        "right": 1062,
         "bottom": 320.39,
-        "width": 970,
+        "width": 998,
         "height": 16
       },
       "footerText": "最忙节点香港-01· 负载 1.68",
       "regionChips": {
         "left": 64,
         "top": 347.7,
-        "right": 1034,
+        "right": 1062,
         "bottom": 371.7,
-        "width": 970,
+        "width": 998,
         "height": 24
       },
       "regionChipsList": [
         {
           "left": 120,
           "top": 347.7,
-          "right": 267.33,
+          "right": 272,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -6039,11 +6039,11 @@
           "text": "亚洲6/8"
         },
         {
-          "left": 273.33,
+          "left": 278,
           "top": 347.7,
-          "right": 420.66,
+          "right": 430,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -6054,11 +6054,11 @@
           "text": "欧洲4/4"
         },
         {
-          "left": 426.66,
+          "left": 436,
           "top": 347.7,
-          "right": 573.98,
+          "right": 588,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -6069,11 +6069,11 @@
           "text": "北美洲3/4"
         },
         {
-          "left": 579.98,
+          "left": 594,
           "top": 347.7,
-          "right": 727.33,
+          "right": 746,
           "bottom": 371.7,
-          "width": 147.34,
+          "width": 152,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -6084,11 +6084,11 @@
           "text": "南美洲0/1"
         },
         {
-          "left": 733.33,
+          "left": 752,
           "top": 347.7,
-          "right": 880.66,
+          "right": 904,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "AF",
           "status": "online",
@@ -6099,11 +6099,11 @@
           "text": "非洲1/1"
         },
         {
-          "left": 886.66,
+          "left": 910,
           "top": 347.7,
-          "right": 1033.98,
+          "right": 1062,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -6132,9 +6132,9 @@
           "rect": {
             "left": 64,
             "top": 171.09,
-            "right": 1034,
+            "right": 1062,
             "bottom": 277.09,
-            "width": 970,
+            "width": 998,
             "height": 106
           }
         },
@@ -6143,9 +6143,9 @@
           "rect": {
             "left": 64,
             "top": 304.39,
-            "right": 1034,
+            "right": 1062,
             "bottom": 320.39,
-            "width": 970,
+            "width": 998,
             "height": 16
           }
         },
@@ -6154,9 +6154,9 @@
           "rect": {
             "left": 64,
             "top": 347.7,
-            "right": 1034,
+            "right": 1062,
             "bottom": 371.7,
-            "width": 970,
+            "width": 998,
             "height": 24
           },
           "insetTop": 0
@@ -6167,9 +6167,9 @@
           "kpi": "latency",
           "left": 64,
           "top": 171.09,
-          "right": 276.5,
+          "right": 283.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
           "labelLeft": 64,
           "valueLeft": 64,
@@ -6189,22 +6189,22 @@
           "chart": {
             "left": 64,
             "top": 253.09,
-            "right": 276.5,
+            "right": 283.5,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "uptime",
-          "left": 316.5,
+          "left": 323.5,
           "top": 171.09,
-          "right": 529,
+          "right": 543,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 316.5,
-          "valueLeft": 316.5,
+          "labelLeft": 323.5,
+          "valueLeft": 323.5,
           "subvalueLeft": null,
           "rateFlowLeft": null,
           "valueFontSize": 24,
@@ -6219,26 +6219,26 @@
           "trafficDeltaText": null,
           "trafficDeltaColor": null,
           "chart": {
-            "left": 316.5,
+            "left": 323.5,
             "top": 253.09,
-            "right": 529,
+            "right": 543,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "rate",
-          "left": 569,
+          "left": 583,
           "top": 171.09,
-          "right": 781.5,
+          "right": 802.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 569,
-          "valueLeft": 585,
+          "labelLeft": 583,
+          "valueLeft": 599,
           "subvalueLeft": null,
-          "rateFlowLeft": 569,
+          "rateFlowLeft": 583,
           "valueFontSize": 24,
           "valueText": "8.22MB/s",
           "subvalueText": null,
@@ -6251,25 +6251,25 @@
           "trafficDeltaText": null,
           "trafficDeltaColor": null,
           "chart": {
-            "left": 569,
+            "left": 583,
             "top": 253.09,
-            "right": 781.5,
+            "right": 802.5,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "traffic",
-          "left": 821.5,
+          "left": 842.5,
           "top": 171.09,
-          "right": 1034,
+          "right": 1062,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 821.5,
-          "valueLeft": 821.5,
-          "subvalueLeft": 821.5,
+          "labelLeft": 842.5,
+          "valueLeft": 842.5,
+          "subvalueLeft": 842.5,
           "rateFlowLeft": null,
           "valueFontSize": 24,
           "valueText": "154GB",
@@ -6283,11 +6283,11 @@
           "trafficDeltaText": "较本月日均 +525%",
           "trafficDeltaColor": "oklch(0.73 0.16 152)",
           "chart": {
-            "left": 821.5,
+            "left": 842.5,
             "top": 253.09,
-            "right": 1034,
+            "right": 1062,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         }
@@ -6299,9 +6299,9 @@
           "aria": null,
           "left": 64,
           "top": 253.09,
-          "right": 276.5,
+          "right": 283.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -6431,11 +6431,11 @@
           "kind": "uptime",
           "state": "ready",
           "aria": null,
-          "left": 316.5,
+          "left": 323.5,
           "top": 253.09,
-          "right": 529,
+          "right": 543,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -6597,11 +6597,11 @@
           "kind": "rate",
           "state": "ready",
           "aria": null,
-          "left": 569,
+          "left": 583,
           "top": 253.09,
-          "right": 781.5,
+          "right": 802.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -6815,11 +6815,11 @@
           "kind": "traffic",
           "state": "ready",
           "aria": null,
-          "left": 821.5,
+          "left": 842.5,
           "top": 253.09,
-          "right": 1034,
+          "right": 1062,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -6974,9 +6974,9 @@
       "card": {
         "left": 44,
         "top": 81,
-        "right": 1054,
+        "right": 1110,
         "bottom": 407,
-        "width": 1010,
+        "width": 1066,
         "height": 326
       },
       "heroGrid": {
@@ -7017,21 +7017,21 @@
           "height": 330.39
         }
       ],
-      "contentWidth": 970,
+      "contentWidth": 998,
       "grid": {
         "left": 64,
         "top": 171.09,
-        "right": 1034,
+        "right": 1062,
         "bottom": 277.09,
-        "width": 970,
+        "width": 998,
         "height": 106
       },
       "kpiSection": {
         "left": 64,
         "top": 171.09,
-        "right": 1034,
+        "right": 1062,
         "bottom": 277.09,
-        "width": 970,
+        "width": 998,
         "height": 106
       },
       "headline": {
@@ -7045,27 +7045,27 @@
       "footerLine": {
         "left": 64,
         "top": 304.39,
-        "right": 1034,
+        "right": 1062,
         "bottom": 320.39,
-        "width": 970,
+        "width": 998,
         "height": 16
       },
       "footerText": "最忙节点香港-01· 负载 1.68",
       "regionChips": {
         "left": 64,
         "top": 347.7,
-        "right": 1034,
+        "right": 1062,
         "bottom": 371.7,
-        "width": 970,
+        "width": 998,
         "height": 24
       },
       "regionChipsList": [
         {
           "left": 120,
           "top": 347.7,
-          "right": 267.33,
+          "right": 272,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -7076,11 +7076,11 @@
           "text": "亚洲6/8"
         },
         {
-          "left": 273.33,
+          "left": 278,
           "top": 347.7,
-          "right": 420.66,
+          "right": 430,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -7091,11 +7091,11 @@
           "text": "欧洲4/4"
         },
         {
-          "left": 426.66,
+          "left": 436,
           "top": 347.7,
-          "right": 573.98,
+          "right": 588,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -7106,11 +7106,11 @@
           "text": "北美洲3/4"
         },
         {
-          "left": 579.98,
+          "left": 594,
           "top": 347.7,
-          "right": 727.33,
+          "right": 746,
           "bottom": 371.7,
-          "width": 147.34,
+          "width": 152,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -7121,11 +7121,11 @@
           "text": "南美洲0/1"
         },
         {
-          "left": 733.33,
+          "left": 752,
           "top": 347.7,
-          "right": 880.66,
+          "right": 904,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "AF",
           "status": "online",
@@ -7136,11 +7136,11 @@
           "text": "非洲1/1"
         },
         {
-          "left": 886.66,
+          "left": 910,
           "top": 347.7,
-          "right": 1033.98,
+          "right": 1062,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -7169,9 +7169,9 @@
           "rect": {
             "left": 64,
             "top": 171.09,
-            "right": 1034,
+            "right": 1062,
             "bottom": 277.09,
-            "width": 970,
+            "width": 998,
             "height": 106
           }
         },
@@ -7180,9 +7180,9 @@
           "rect": {
             "left": 64,
             "top": 304.39,
-            "right": 1034,
+            "right": 1062,
             "bottom": 320.39,
-            "width": 970,
+            "width": 998,
             "height": 16
           }
         },
@@ -7191,9 +7191,9 @@
           "rect": {
             "left": 64,
             "top": 347.7,
-            "right": 1034,
+            "right": 1062,
             "bottom": 371.7,
-            "width": 970,
+            "width": 998,
             "height": 24
           },
           "insetTop": 0
@@ -7204,9 +7204,9 @@
           "kpi": "latency",
           "left": 64,
           "top": 171.09,
-          "right": 276.5,
+          "right": 283.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
           "labelLeft": 64,
           "valueLeft": 64,
@@ -7226,22 +7226,22 @@
           "chart": {
             "left": 64,
             "top": 253.09,
-            "right": 276.5,
+            "right": 283.5,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "uptime",
-          "left": 316.5,
+          "left": 323.5,
           "top": 171.09,
-          "right": 529,
+          "right": 543,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 316.5,
-          "valueLeft": 316.5,
+          "labelLeft": 323.5,
+          "valueLeft": 323.5,
           "subvalueLeft": null,
           "rateFlowLeft": null,
           "valueFontSize": 24,
@@ -7256,26 +7256,26 @@
           "trafficDeltaText": null,
           "trafficDeltaColor": null,
           "chart": {
-            "left": 316.5,
+            "left": 323.5,
             "top": 253.09,
-            "right": 529,
+            "right": 543,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "rate",
-          "left": 569,
+          "left": 583,
           "top": 171.09,
-          "right": 781.5,
+          "right": 802.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 569,
-          "valueLeft": 585,
+          "labelLeft": 583,
+          "valueLeft": 599,
           "subvalueLeft": null,
-          "rateFlowLeft": 569,
+          "rateFlowLeft": 583,
           "valueFontSize": 24,
           "valueText": "8.22MB/s",
           "subvalueText": null,
@@ -7288,25 +7288,25 @@
           "trafficDeltaText": null,
           "trafficDeltaColor": null,
           "chart": {
-            "left": 569,
+            "left": 583,
             "top": 253.09,
-            "right": 781.5,
+            "right": 802.5,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "traffic",
-          "left": 821.5,
+          "left": 842.5,
           "top": 171.09,
-          "right": 1034,
+          "right": 1062,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 821.5,
-          "valueLeft": 821.5,
-          "subvalueLeft": 821.5,
+          "labelLeft": 842.5,
+          "valueLeft": 842.5,
+          "subvalueLeft": 842.5,
           "rateFlowLeft": null,
           "valueFontSize": 24,
           "valueText": "154GB",
@@ -7320,11 +7320,11 @@
           "trafficDeltaText": "较本月日均 +525%",
           "trafficDeltaColor": "oklch(0.52 0.14 152)",
           "chart": {
-            "left": 821.5,
+            "left": 842.5,
             "top": 253.09,
-            "right": 1034,
+            "right": 1062,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         }
@@ -7336,9 +7336,9 @@
           "aria": null,
           "left": 64,
           "top": 253.09,
-          "right": 276.5,
+          "right": 283.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -7468,11 +7468,11 @@
           "kind": "uptime",
           "state": "ready",
           "aria": null,
-          "left": 316.5,
+          "left": 323.5,
           "top": 253.09,
-          "right": 529,
+          "right": 543,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -7634,11 +7634,11 @@
           "kind": "rate",
           "state": "ready",
           "aria": null,
-          "left": 569,
+          "left": 583,
           "top": 253.09,
-          "right": 781.5,
+          "right": 802.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -7852,11 +7852,11 @@
           "kind": "traffic",
           "state": "ready",
           "aria": null,
-          "left": 821.5,
+          "left": 842.5,
           "top": 253.09,
-          "right": 1034,
+          "right": 1062,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -8011,9 +8011,9 @@
       "card": {
         "left": 44,
         "top": 81,
-        "right": 1054,
+        "right": 1110,
         "bottom": 407,
-        "width": 1010,
+        "width": 1066,
         "height": 326
       },
       "heroGrid": {
@@ -8054,21 +8054,21 @@
           "height": 330.39
         }
       ],
-      "contentWidth": 970,
+      "contentWidth": 998,
       "grid": {
         "left": 64,
         "top": 171.09,
-        "right": 1034,
+        "right": 1062,
         "bottom": 277.09,
-        "width": 970,
+        "width": 998,
         "height": 106
       },
       "kpiSection": {
         "left": 64,
         "top": 171.09,
-        "right": 1034,
+        "right": 1062,
         "bottom": 277.09,
-        "width": 970,
+        "width": 998,
         "height": 106
       },
       "headline": {
@@ -8082,27 +8082,27 @@
       "footerLine": {
         "left": 64,
         "top": 304.39,
-        "right": 1034,
+        "right": 1062,
         "bottom": 320.39,
-        "width": 970,
+        "width": 998,
         "height": 16
       },
       "footerText": "最忙节点香港-01· 负载 1.68",
       "regionChips": {
         "left": 64,
         "top": 347.7,
-        "right": 1034,
+        "right": 1062,
         "bottom": 371.7,
-        "width": 970,
+        "width": 998,
         "height": 24
       },
       "regionChipsList": [
         {
           "left": 120,
           "top": 347.7,
-          "right": 267.33,
+          "right": 272,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -8113,11 +8113,11 @@
           "text": "亚洲6/8"
         },
         {
-          "left": 273.33,
+          "left": 278,
           "top": 347.7,
-          "right": 420.66,
+          "right": 430,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -8128,11 +8128,11 @@
           "text": "欧洲4/4"
         },
         {
-          "left": 426.66,
+          "left": 436,
           "top": 347.7,
-          "right": 573.98,
+          "right": 588,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -8143,11 +8143,11 @@
           "text": "北美洲3/4"
         },
         {
-          "left": 579.98,
+          "left": 594,
           "top": 347.7,
-          "right": 727.33,
+          "right": 746,
           "bottom": 371.7,
-          "width": 147.34,
+          "width": 152,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -8158,11 +8158,11 @@
           "text": "南美洲0/1"
         },
         {
-          "left": 733.33,
+          "left": 752,
           "top": 347.7,
-          "right": 880.66,
+          "right": 904,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "AF",
           "status": "online",
@@ -8173,11 +8173,11 @@
           "text": "非洲1/1"
         },
         {
-          "left": 886.66,
+          "left": 910,
           "top": 347.7,
-          "right": 1033.98,
+          "right": 1062,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -8206,9 +8206,9 @@
           "rect": {
             "left": 64,
             "top": 171.09,
-            "right": 1034,
+            "right": 1062,
             "bottom": 277.09,
-            "width": 970,
+            "width": 998,
             "height": 106
           }
         },
@@ -8217,9 +8217,9 @@
           "rect": {
             "left": 64,
             "top": 304.39,
-            "right": 1034,
+            "right": 1062,
             "bottom": 320.39,
-            "width": 970,
+            "width": 998,
             "height": 16
           }
         },
@@ -8228,9 +8228,9 @@
           "rect": {
             "left": 64,
             "top": 347.7,
-            "right": 1034,
+            "right": 1062,
             "bottom": 371.7,
-            "width": 970,
+            "width": 998,
             "height": 24
           },
           "insetTop": 0
@@ -8241,9 +8241,9 @@
           "kpi": "latency",
           "left": 64,
           "top": 171.09,
-          "right": 276.5,
+          "right": 283.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
           "labelLeft": 64,
           "valueLeft": 64,
@@ -8263,22 +8263,22 @@
           "chart": {
             "left": 64,
             "top": 253.09,
-            "right": 276.5,
+            "right": 283.5,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "uptime",
-          "left": 316.5,
+          "left": 323.5,
           "top": 171.09,
-          "right": 529,
+          "right": 543,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 316.5,
-          "valueLeft": 316.5,
+          "labelLeft": 323.5,
+          "valueLeft": 323.5,
           "subvalueLeft": null,
           "rateFlowLeft": null,
           "valueFontSize": 24,
@@ -8293,26 +8293,26 @@
           "trafficDeltaText": null,
           "trafficDeltaColor": null,
           "chart": {
-            "left": 316.5,
+            "left": 323.5,
             "top": 253.09,
-            "right": 529,
+            "right": 543,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "rate",
-          "left": 569,
+          "left": 583,
           "top": 171.09,
-          "right": 781.5,
+          "right": 802.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 569,
-          "valueLeft": 585,
+          "labelLeft": 583,
+          "valueLeft": 599,
           "subvalueLeft": null,
-          "rateFlowLeft": 569,
+          "rateFlowLeft": 583,
           "valueFontSize": 24,
           "valueText": "8.22MB/s",
           "subvalueText": null,
@@ -8325,25 +8325,25 @@
           "trafficDeltaText": null,
           "trafficDeltaColor": null,
           "chart": {
-            "left": 569,
+            "left": 583,
             "top": 253.09,
-            "right": 781.5,
+            "right": 802.5,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "traffic",
-          "left": 821.5,
+          "left": 842.5,
           "top": 171.09,
-          "right": 1034,
+          "right": 1062,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 821.5,
-          "valueLeft": 821.5,
-          "subvalueLeft": 821.5,
+          "labelLeft": 842.5,
+          "valueLeft": 842.5,
+          "subvalueLeft": 842.5,
           "rateFlowLeft": null,
           "valueFontSize": 24,
           "valueText": "154GB",
@@ -8357,11 +8357,11 @@
           "trafficDeltaText": "较本月日均 +525%",
           "trafficDeltaColor": "oklch(0.73 0.16 152)",
           "chart": {
-            "left": 821.5,
+            "left": 842.5,
             "top": 253.09,
-            "right": 1034,
+            "right": 1062,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         }
@@ -8373,9 +8373,9 @@
           "aria": null,
           "left": 64,
           "top": 253.09,
-          "right": 276.5,
+          "right": 283.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -8505,11 +8505,11 @@
           "kind": "uptime",
           "state": "ready",
           "aria": null,
-          "left": 316.5,
+          "left": 323.5,
           "top": 253.09,
-          "right": 529,
+          "right": 543,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -8671,11 +8671,11 @@
           "kind": "rate",
           "state": "ready",
           "aria": null,
-          "left": 569,
+          "left": 583,
           "top": 253.09,
-          "right": 781.5,
+          "right": 802.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -8889,11 +8889,11 @@
           "kind": "traffic",
           "state": "ready",
           "aria": null,
-          "left": 821.5,
+          "left": 842.5,
           "top": 253.09,
-          "right": 1034,
+          "right": 1062,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -9062,9 +9062,9 @@
       "card": {
         "left": 44,
         "top": 81,
-        "right": 1054,
+        "right": 1110,
         "bottom": 407,
-        "width": 1010,
+        "width": 1066,
         "height": 326
       },
       "heroGrid": {
@@ -9105,21 +9105,21 @@
           "height": 330.39
         }
       ],
-      "contentWidth": 970,
+      "contentWidth": 998,
       "grid": {
         "left": 64,
         "top": 171.09,
-        "right": 1034,
+        "right": 1062,
         "bottom": 277.09,
-        "width": 970,
+        "width": 998,
         "height": 106
       },
       "kpiSection": {
         "left": 64,
         "top": 171.09,
-        "right": 1034,
+        "right": 1062,
         "bottom": 277.09,
-        "width": 970,
+        "width": 998,
         "height": 106
       },
       "headline": {
@@ -9133,27 +9133,27 @@
       "footerLine": {
         "left": 64,
         "top": 304.39,
-        "right": 1034,
+        "right": 1062,
         "bottom": 320.39,
-        "width": 970,
+        "width": 998,
         "height": 16
       },
       "footerText": "最忙节点香港-01· 负载 1.68",
       "regionChips": {
         "left": 64,
         "top": 347.7,
-        "right": 1034,
+        "right": 1062,
         "bottom": 371.7,
-        "width": 970,
+        "width": 998,
         "height": 24
       },
       "regionChipsList": [
         {
           "left": 120,
           "top": 347.7,
-          "right": 267.33,
+          "right": 272,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -9164,11 +9164,11 @@
           "text": "亚洲6/8"
         },
         {
-          "left": 273.33,
+          "left": 278,
           "top": 347.7,
-          "right": 420.66,
+          "right": 430,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -9179,11 +9179,11 @@
           "text": "欧洲4/4"
         },
         {
-          "left": 426.66,
+          "left": 436,
           "top": 347.7,
-          "right": 573.98,
+          "right": 588,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -9194,11 +9194,11 @@
           "text": "北美洲3/4"
         },
         {
-          "left": 579.98,
+          "left": 594,
           "top": 347.7,
-          "right": 727.33,
+          "right": 746,
           "bottom": 371.7,
-          "width": 147.34,
+          "width": 152,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -9209,11 +9209,11 @@
           "text": "南美洲0/1"
         },
         {
-          "left": 733.33,
+          "left": 752,
           "top": 347.7,
-          "right": 880.66,
+          "right": 904,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "AF",
           "status": "online",
@@ -9224,11 +9224,11 @@
           "text": "非洲1/1"
         },
         {
-          "left": 886.66,
+          "left": 910,
           "top": 347.7,
-          "right": 1033.98,
+          "right": 1062,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -9257,9 +9257,9 @@
           "rect": {
             "left": 64,
             "top": 171.09,
-            "right": 1034,
+            "right": 1062,
             "bottom": 277.09,
-            "width": 970,
+            "width": 998,
             "height": 106
           }
         },
@@ -9268,9 +9268,9 @@
           "rect": {
             "left": 64,
             "top": 304.39,
-            "right": 1034,
+            "right": 1062,
             "bottom": 320.39,
-            "width": 970,
+            "width": 998,
             "height": 16
           }
         },
@@ -9279,9 +9279,9 @@
           "rect": {
             "left": 64,
             "top": 347.7,
-            "right": 1034,
+            "right": 1062,
             "bottom": 371.7,
-            "width": 970,
+            "width": 998,
             "height": 24
           },
           "insetTop": 0
@@ -9292,9 +9292,9 @@
           "kpi": "latency",
           "left": 64,
           "top": 171.09,
-          "right": 276.5,
+          "right": 283.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
           "labelLeft": 64,
           "valueLeft": 64,
@@ -9314,22 +9314,22 @@
           "chart": {
             "left": 64,
             "top": 253.09,
-            "right": 276.5,
+            "right": 283.5,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "uptime",
-          "left": 316.5,
+          "left": 323.5,
           "top": 171.09,
-          "right": 529,
+          "right": 543,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 316.5,
-          "valueLeft": 316.5,
+          "labelLeft": 323.5,
+          "valueLeft": 323.5,
           "subvalueLeft": null,
           "rateFlowLeft": null,
           "valueFontSize": 24,
@@ -9344,26 +9344,26 @@
           "trafficDeltaText": null,
           "trafficDeltaColor": null,
           "chart": {
-            "left": 316.5,
+            "left": 323.5,
             "top": 253.09,
-            "right": 529,
+            "right": 543,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "rate",
-          "left": 569,
+          "left": 583,
           "top": 171.09,
-          "right": 781.5,
+          "right": 802.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 569,
-          "valueLeft": 585,
+          "labelLeft": 583,
+          "valueLeft": 599,
           "subvalueLeft": null,
-          "rateFlowLeft": 569,
+          "rateFlowLeft": 583,
           "valueFontSize": 24,
           "valueText": "8.22MB/s",
           "subvalueText": null,
@@ -9376,25 +9376,25 @@
           "trafficDeltaText": null,
           "trafficDeltaColor": null,
           "chart": {
-            "left": 569,
+            "left": 583,
             "top": 253.09,
-            "right": 781.5,
+            "right": 802.5,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "traffic",
-          "left": 821.5,
+          "left": 842.5,
           "top": 171.09,
-          "right": 1034,
+          "right": 1062,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 821.5,
-          "valueLeft": 821.5,
-          "subvalueLeft": 821.5,
+          "labelLeft": 842.5,
+          "valueLeft": 842.5,
+          "subvalueLeft": 842.5,
           "rateFlowLeft": null,
           "valueFontSize": 24,
           "valueText": "154GB",
@@ -9408,11 +9408,11 @@
           "trafficDeltaText": "较本月日均 +525%",
           "trafficDeltaColor": "oklch(0.52 0.14 152)",
           "chart": {
-            "left": 821.5,
+            "left": 842.5,
             "top": 253.09,
-            "right": 1034,
+            "right": 1062,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         }
@@ -9424,9 +9424,9 @@
           "aria": null,
           "left": 64,
           "top": 253.09,
-          "right": 276.5,
+          "right": 283.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -9556,11 +9556,11 @@
           "kind": "uptime",
           "state": "ready",
           "aria": null,
-          "left": 316.5,
+          "left": 323.5,
           "top": 253.09,
-          "right": 529,
+          "right": 543,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -9722,11 +9722,11 @@
           "kind": "rate",
           "state": "ready",
           "aria": null,
-          "left": 569,
+          "left": 583,
           "top": 253.09,
-          "right": 781.5,
+          "right": 802.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -9940,11 +9940,11 @@
           "kind": "traffic",
           "state": "ready",
           "aria": null,
-          "left": 821.5,
+          "left": 842.5,
           "top": 253.09,
-          "right": 1034,
+          "right": 1062,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -10113,9 +10113,9 @@
       "card": {
         "left": 24,
         "top": 81,
-        "right": 669.33,
+        "right": 725.33,
         "bottom": 395.66,
-        "width": 645.33,
+        "width": 701.33,
         "height": 314.66
       },
       "heroGrid": {
@@ -10156,21 +10156,21 @@
           "height": 330.39
         }
       ],
-      "contentWidth": 605.328125,
+      "contentWidth": 633.328125,
       "grid": {
         "left": 44,
         "top": 154.56,
-        "right": 649.33,
+        "right": 677.33,
         "bottom": 260.56,
-        "width": 605.33,
+        "width": 633.33,
         "height": 106
       },
       "kpiSection": {
         "left": 44,
         "top": 154.56,
-        "right": 649.33,
+        "right": 677.33,
         "bottom": 260.56,
-        "width": 605.33,
+        "width": 633.33,
         "height": 106
       },
       "headline": {
@@ -10184,27 +10184,27 @@
       "footerLine": {
         "left": 44,
         "top": 279.59,
-        "right": 649.33,
+        "right": 677.33,
         "bottom": 295.59,
-        "width": 605.33,
+        "width": 633.33,
         "height": 16
       },
       "footerText": "最忙节点香港-01· 负载 1.68",
       "regionChips": {
         "left": 44,
         "top": 314.63,
-        "right": 649.33,
+        "right": 677.33,
         "bottom": 368.63,
-        "width": 605.33,
+        "width": 633.33,
         "height": 54
       },
       "regionChipsList": [
         {
           "left": 100,
           "top": 314.63,
-          "right": 205.06,
+          "right": 210.66,
           "bottom": 338.63,
-          "width": 105.06,
+          "width": 110.66,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -10215,11 +10215,11 @@
           "text": "亚洲6/8"
         },
         {
-          "left": 211.06,
+          "left": 216.66,
           "top": 314.63,
-          "right": 316.13,
+          "right": 327.33,
           "bottom": 338.63,
-          "width": 105.06,
+          "width": 110.67,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -10230,11 +10230,11 @@
           "text": "欧洲4/4"
         },
         {
-          "left": 322.13,
+          "left": 333.33,
           "top": 314.63,
-          "right": 427.19,
+          "right": 443.98,
           "bottom": 338.63,
-          "width": 105.06,
+          "width": 110.66,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -10245,11 +10245,11 @@
           "text": "北美洲3/4"
         },
         {
-          "left": 433.19,
+          "left": 449.98,
           "top": 314.63,
-          "right": 538.25,
+          "right": 560.66,
           "bottom": 338.63,
-          "width": 105.06,
+          "width": 110.67,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -10260,11 +10260,11 @@
           "text": "南美洲0/1"
         },
         {
-          "left": 544.25,
+          "left": 566.66,
           "top": 314.63,
-          "right": 649.33,
+          "right": 677.33,
           "bottom": 338.63,
-          "width": 105.08,
+          "width": 110.67,
           "height": 24,
           "continent": "AF",
           "status": "online",
@@ -10277,9 +10277,9 @@
         {
           "left": 100,
           "top": 344.63,
-          "right": 205.06,
+          "right": 210.66,
           "bottom": 368.63,
-          "width": 105.06,
+          "width": 110.66,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -10308,9 +10308,9 @@
           "rect": {
             "left": 44,
             "top": 154.56,
-            "right": 649.33,
+            "right": 677.33,
             "bottom": 260.56,
-            "width": 605.33,
+            "width": 633.33,
             "height": 106
           }
         },
@@ -10319,9 +10319,9 @@
           "rect": {
             "left": 44,
             "top": 279.59,
-            "right": 649.33,
+            "right": 677.33,
             "bottom": 295.59,
-            "width": 605.33,
+            "width": 633.33,
             "height": 16
           }
         },
@@ -10330,9 +10330,9 @@
           "rect": {
             "left": 44,
             "top": 314.63,
-            "right": 649.33,
+            "right": 677.33,
             "bottom": 368.63,
-            "width": 605.33,
+            "width": 633.33,
             "height": 54
           },
           "insetTop": 0
@@ -10343,9 +10343,9 @@
           "kpi": "latency",
           "left": 44,
           "top": 154.56,
-          "right": 165.33,
+          "right": 172.33,
           "bottom": 260.56,
-          "width": 121.33,
+          "width": 128.33,
           "height": 106,
           "labelLeft": 44,
           "valueLeft": 44,
@@ -10365,22 +10365,22 @@
           "chart": {
             "left": 44,
             "top": 236.56,
-            "right": 165.33,
+            "right": 172.33,
             "bottom": 260.56,
-            "width": 121.33,
+            "width": 128.33,
             "height": 24
           }
         },
         {
           "kpi": "uptime",
-          "left": 205.33,
+          "left": 212.33,
           "top": 154.56,
-          "right": 326.66,
+          "right": 340.66,
           "bottom": 260.56,
-          "width": 121.33,
+          "width": 128.33,
           "height": 106,
-          "labelLeft": 205.33,
-          "valueLeft": 205.33,
+          "labelLeft": 212.33,
+          "valueLeft": 212.33,
           "subvalueLeft": null,
           "rateFlowLeft": null,
           "valueFontSize": 24,
@@ -10395,26 +10395,26 @@
           "trafficDeltaText": null,
           "trafficDeltaColor": null,
           "chart": {
-            "left": 205.33,
+            "left": 212.33,
             "top": 236.56,
-            "right": 326.66,
+            "right": 340.66,
             "bottom": 260.56,
-            "width": 121.33,
+            "width": 128.33,
             "height": 24
           }
         },
         {
           "kpi": "rate",
-          "left": 366.66,
+          "left": 380.66,
           "top": 154.56,
-          "right": 487.98,
+          "right": 508.98,
           "bottom": 260.56,
-          "width": 121.33,
+          "width": 128.33,
           "height": 106,
-          "labelLeft": 366.66,
-          "valueLeft": 382.66,
+          "labelLeft": 380.66,
+          "valueLeft": 396.66,
           "subvalueLeft": null,
-          "rateFlowLeft": 366.66,
+          "rateFlowLeft": 380.66,
           "valueFontSize": 24,
           "valueText": "8.22MB/s",
           "subvalueText": null,
@@ -10427,25 +10427,25 @@
           "trafficDeltaText": null,
           "trafficDeltaColor": null,
           "chart": {
-            "left": 366.66,
+            "left": 380.66,
             "top": 236.56,
-            "right": 487.98,
+            "right": 508.98,
             "bottom": 260.56,
-            "width": 121.33,
+            "width": 128.33,
             "height": 24
           }
         },
         {
           "kpi": "traffic",
-          "left": 527.98,
+          "left": 548.98,
           "top": 154.56,
-          "right": 649.33,
+          "right": 677.33,
           "bottom": 260.56,
-          "width": 121.34,
+          "width": 128.34,
           "height": 106,
-          "labelLeft": 527.98,
-          "valueLeft": 527.98,
-          "subvalueLeft": 527.98,
+          "labelLeft": 548.98,
+          "valueLeft": 548.98,
+          "subvalueLeft": 548.98,
           "rateFlowLeft": null,
           "valueFontSize": 24,
           "valueText": "154GB",
@@ -10459,11 +10459,11 @@
           "trafficDeltaText": "较本月日均 +525%",
           "trafficDeltaColor": "oklch(0.73 0.16 152)",
           "chart": {
-            "left": 527.98,
+            "left": 548.98,
             "top": 236.56,
-            "right": 649.33,
+            "right": 677.33,
             "bottom": 260.56,
-            "width": 121.34,
+            "width": 128.34,
             "height": 24
           }
         }
@@ -10475,9 +10475,9 @@
           "aria": null,
           "left": 44,
           "top": 236.56,
-          "right": 165.33,
+          "right": 172.33,
           "bottom": 260.56,
-          "width": 121.33,
+          "width": 128.33,
           "height": 24,
           "linePaths": [
             {
@@ -10607,11 +10607,11 @@
           "kind": "uptime",
           "state": "ready",
           "aria": null,
-          "left": 205.33,
+          "left": 212.33,
           "top": 236.56,
-          "right": 326.66,
+          "right": 340.66,
           "bottom": 260.56,
-          "width": 121.33,
+          "width": 128.33,
           "height": 24,
           "linePaths": [
             {
@@ -10773,11 +10773,11 @@
           "kind": "rate",
           "state": "ready",
           "aria": null,
-          "left": 366.66,
+          "left": 380.66,
           "top": 236.56,
-          "right": 487.98,
+          "right": 508.98,
           "bottom": 260.56,
-          "width": 121.33,
+          "width": 128.33,
           "height": 24,
           "linePaths": [
             {
@@ -10991,11 +10991,11 @@
           "kind": "traffic",
           "state": "ready",
           "aria": null,
-          "left": 527.98,
+          "left": 548.98,
           "top": 236.56,
-          "right": 649.33,
+          "right": 677.33,
           "bottom": 260.56,
-          "width": 121.34,
+          "width": 128.34,
           "height": 24,
           "linePaths": [
             {
@@ -11150,9 +11150,9 @@
       "card": {
         "left": 24,
         "top": 81,
-        "right": 944,
+        "right": 1000,
         "bottom": 377,
-        "width": 920,
+        "width": 976,
         "height": 296
       },
       "heroGrid": {
@@ -11193,21 +11193,21 @@
           "height": 330.39
         }
       ],
-      "contentWidth": 880,
+      "contentWidth": 908,
       "grid": {
         "left": 44,
         "top": 159.09,
-        "right": 924,
+        "right": 952,
         "bottom": 265.09,
-        "width": 880,
+        "width": 908,
         "height": 106
       },
       "kpiSection": {
         "left": 44,
         "top": 159.09,
-        "right": 924,
+        "right": 952,
         "bottom": 265.09,
-        "width": 880,
+        "width": 908,
         "height": 106
       },
       "headline": {
@@ -11221,27 +11221,27 @@
       "footerLine": {
         "left": 44,
         "top": 286.39,
-        "right": 924,
+        "right": 952,
         "bottom": 302.39,
-        "width": 880,
+        "width": 908,
         "height": 16
       },
       "footerText": "最忙节点香港-01· 负载 1.68",
       "regionChips": {
         "left": 44,
         "top": 323.7,
-        "right": 924,
+        "right": 952,
         "bottom": 347.7,
-        "width": 880,
+        "width": 908,
         "height": 24
       },
       "regionChipsList": [
         {
           "left": 100,
           "top": 323.7,
-          "right": 232.33,
+          "right": 237,
           "bottom": 347.7,
-          "width": 132.33,
+          "width": 137,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -11252,11 +11252,11 @@
           "text": "亚洲6/8"
         },
         {
-          "left": 238.33,
+          "left": 243,
           "top": 323.7,
-          "right": 370.66,
+          "right": 380,
           "bottom": 347.7,
-          "width": 132.33,
+          "width": 137,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -11267,11 +11267,11 @@
           "text": "欧洲4/4"
         },
         {
-          "left": 376.66,
+          "left": 386,
           "top": 323.7,
-          "right": 508.98,
+          "right": 523,
           "bottom": 347.7,
-          "width": 132.33,
+          "width": 137,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -11282,11 +11282,11 @@
           "text": "北美洲3/4"
         },
         {
-          "left": 514.98,
+          "left": 529,
           "top": 323.7,
-          "right": 647.33,
+          "right": 666,
           "bottom": 347.7,
-          "width": 132.34,
+          "width": 137,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -11297,11 +11297,11 @@
           "text": "南美洲0/1"
         },
         {
-          "left": 653.33,
+          "left": 672,
           "top": 323.7,
-          "right": 785.66,
+          "right": 809,
           "bottom": 347.7,
-          "width": 132.33,
+          "width": 137,
           "height": 24,
           "continent": "AF",
           "status": "online",
@@ -11312,11 +11312,11 @@
           "text": "非洲1/1"
         },
         {
-          "left": 791.66,
+          "left": 815,
           "top": 323.7,
-          "right": 923.98,
+          "right": 952,
           "bottom": 347.7,
-          "width": 132.33,
+          "width": 137,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -11345,9 +11345,9 @@
           "rect": {
             "left": 44,
             "top": 159.09,
-            "right": 924,
+            "right": 952,
             "bottom": 265.09,
-            "width": 880,
+            "width": 908,
             "height": 106
           }
         },
@@ -11356,9 +11356,9 @@
           "rect": {
             "left": 44,
             "top": 286.39,
-            "right": 924,
+            "right": 952,
             "bottom": 302.39,
-            "width": 880,
+            "width": 908,
             "height": 16
           }
         },
@@ -11367,9 +11367,9 @@
           "rect": {
             "left": 44,
             "top": 323.7,
-            "right": 924,
+            "right": 952,
             "bottom": 347.7,
-            "width": 880,
+            "width": 908,
             "height": 24
           },
           "insetTop": 0
@@ -11380,9 +11380,9 @@
           "kpi": "latency",
           "left": 44,
           "top": 159.09,
-          "right": 234,
+          "right": 241,
           "bottom": 265.09,
-          "width": 190,
+          "width": 197,
           "height": 106,
           "labelLeft": 44,
           "valueLeft": 44,
@@ -11402,22 +11402,22 @@
           "chart": {
             "left": 44,
             "top": 241.09,
-            "right": 234,
+            "right": 241,
             "bottom": 265.09,
-            "width": 190,
+            "width": 197,
             "height": 24
           }
         },
         {
           "kpi": "uptime",
-          "left": 274,
+          "left": 281,
           "top": 159.09,
-          "right": 464,
+          "right": 478,
           "bottom": 265.09,
-          "width": 190,
+          "width": 197,
           "height": 106,
-          "labelLeft": 274,
-          "valueLeft": 274,
+          "labelLeft": 281,
+          "valueLeft": 281,
           "subvalueLeft": null,
           "rateFlowLeft": null,
           "valueFontSize": 24,
@@ -11432,26 +11432,26 @@
           "trafficDeltaText": null,
           "trafficDeltaColor": null,
           "chart": {
-            "left": 274,
+            "left": 281,
             "top": 241.09,
-            "right": 464,
+            "right": 478,
             "bottom": 265.09,
-            "width": 190,
+            "width": 197,
             "height": 24
           }
         },
         {
           "kpi": "rate",
-          "left": 504,
+          "left": 518,
           "top": 159.09,
-          "right": 694,
+          "right": 715,
           "bottom": 265.09,
-          "width": 190,
+          "width": 197,
           "height": 106,
-          "labelLeft": 504,
-          "valueLeft": 520,
+          "labelLeft": 518,
+          "valueLeft": 534,
           "subvalueLeft": null,
-          "rateFlowLeft": 504,
+          "rateFlowLeft": 518,
           "valueFontSize": 24,
           "valueText": "8.22MB/s",
           "subvalueText": null,
@@ -11464,25 +11464,25 @@
           "trafficDeltaText": null,
           "trafficDeltaColor": null,
           "chart": {
-            "left": 504,
+            "left": 518,
             "top": 241.09,
-            "right": 694,
+            "right": 715,
             "bottom": 265.09,
-            "width": 190,
+            "width": 197,
             "height": 24
           }
         },
         {
           "kpi": "traffic",
-          "left": 734,
+          "left": 755,
           "top": 159.09,
-          "right": 924,
+          "right": 952,
           "bottom": 265.09,
-          "width": 190,
+          "width": 197,
           "height": 106,
-          "labelLeft": 734,
-          "valueLeft": 734,
-          "subvalueLeft": 734,
+          "labelLeft": 755,
+          "valueLeft": 755,
+          "subvalueLeft": 755,
           "rateFlowLeft": null,
           "valueFontSize": 24,
           "valueText": "154GB",
@@ -11496,11 +11496,11 @@
           "trafficDeltaText": "较本月日均 +525%",
           "trafficDeltaColor": "oklch(0.73 0.16 152)",
           "chart": {
-            "left": 734,
+            "left": 755,
             "top": 241.09,
-            "right": 924,
+            "right": 952,
             "bottom": 265.09,
-            "width": 190,
+            "width": 197,
             "height": 24
           }
         }
@@ -11512,9 +11512,9 @@
           "aria": null,
           "left": 44,
           "top": 241.09,
-          "right": 234,
+          "right": 241,
           "bottom": 265.09,
-          "width": 190,
+          "width": 197,
           "height": 24,
           "linePaths": [
             {
@@ -11644,11 +11644,11 @@
           "kind": "uptime",
           "state": "ready",
           "aria": null,
-          "left": 274,
+          "left": 281,
           "top": 241.09,
-          "right": 464,
+          "right": 478,
           "bottom": 265.09,
-          "width": 190,
+          "width": 197,
           "height": 24,
           "linePaths": [
             {
@@ -11810,11 +11810,11 @@
           "kind": "rate",
           "state": "ready",
           "aria": null,
-          "left": 504,
+          "left": 518,
           "top": 241.09,
-          "right": 694,
+          "right": 715,
           "bottom": 265.09,
-          "width": 190,
+          "width": 197,
           "height": 24,
           "linePaths": [
             {
@@ -12028,11 +12028,11 @@
           "kind": "traffic",
           "state": "ready",
           "aria": null,
-          "left": 734,
+          "left": 755,
           "top": 241.09,
-          "right": 924,
+          "right": 952,
           "bottom": 265.09,
-          "width": 190,
+          "width": 197,
           "height": 24,
           "linePaths": [
             {
@@ -12187,9 +12187,9 @@
       "card": {
         "left": 44,
         "top": 81,
-        "right": 1054,
+        "right": 1110,
         "bottom": 407,
-        "width": 1010,
+        "width": 1066,
         "height": 326
       },
       "heroGrid": {
@@ -12230,21 +12230,21 @@
           "height": 330.39
         }
       ],
-      "contentWidth": 970,
+      "contentWidth": 998,
       "grid": {
         "left": 64,
         "top": 171.09,
-        "right": 1034,
+        "right": 1062,
         "bottom": 277.09,
-        "width": 970,
+        "width": 998,
         "height": 106
       },
       "kpiSection": {
         "left": 64,
         "top": 171.09,
-        "right": 1034,
+        "right": 1062,
         "bottom": 277.09,
-        "width": 970,
+        "width": 998,
         "height": 106
       },
       "headline": {
@@ -12258,27 +12258,27 @@
       "footerLine": {
         "left": 64,
         "top": 304.39,
-        "right": 1034,
+        "right": 1062,
         "bottom": 320.39,
-        "width": 970,
+        "width": 998,
         "height": 16
       },
       "footerText": "最忙节点香港-01· 负载 1.68",
       "regionChips": {
         "left": 64,
         "top": 347.7,
-        "right": 1034,
+        "right": 1062,
         "bottom": 371.7,
-        "width": 970,
+        "width": 998,
         "height": 24
       },
       "regionChipsList": [
         {
           "left": 120,
           "top": 347.7,
-          "right": 267.33,
+          "right": 272,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -12289,11 +12289,11 @@
           "text": "亚洲6/8"
         },
         {
-          "left": 273.33,
+          "left": 278,
           "top": 347.7,
-          "right": 420.66,
+          "right": 430,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -12304,11 +12304,11 @@
           "text": "欧洲4/4"
         },
         {
-          "left": 426.66,
+          "left": 436,
           "top": 347.7,
-          "right": 573.98,
+          "right": 588,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -12319,11 +12319,11 @@
           "text": "北美洲3/4"
         },
         {
-          "left": 579.98,
+          "left": 594,
           "top": 347.7,
-          "right": 727.33,
+          "right": 746,
           "bottom": 371.7,
-          "width": 147.34,
+          "width": 152,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -12334,11 +12334,11 @@
           "text": "南美洲0/1"
         },
         {
-          "left": 733.33,
+          "left": 752,
           "top": 347.7,
-          "right": 880.66,
+          "right": 904,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "AF",
           "status": "online",
@@ -12349,11 +12349,11 @@
           "text": "非洲1/1"
         },
         {
-          "left": 886.66,
+          "left": 910,
           "top": 347.7,
-          "right": 1033.98,
+          "right": 1062,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -12382,9 +12382,9 @@
           "rect": {
             "left": 64,
             "top": 171.09,
-            "right": 1034,
+            "right": 1062,
             "bottom": 277.09,
-            "width": 970,
+            "width": 998,
             "height": 106
           }
         },
@@ -12393,9 +12393,9 @@
           "rect": {
             "left": 64,
             "top": 304.39,
-            "right": 1034,
+            "right": 1062,
             "bottom": 320.39,
-            "width": 970,
+            "width": 998,
             "height": 16
           }
         },
@@ -12404,9 +12404,9 @@
           "rect": {
             "left": 64,
             "top": 347.7,
-            "right": 1034,
+            "right": 1062,
             "bottom": 371.7,
-            "width": 970,
+            "width": 998,
             "height": 24
           },
           "insetTop": 0
@@ -12417,9 +12417,9 @@
           "kpi": "latency",
           "left": 64,
           "top": 171.09,
-          "right": 276.5,
+          "right": 283.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
           "labelLeft": 64,
           "valueLeft": 64,
@@ -12439,22 +12439,22 @@
           "chart": {
             "left": 64,
             "top": 253.09,
-            "right": 276.5,
+            "right": 283.5,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "uptime",
-          "left": 316.5,
+          "left": 323.5,
           "top": 171.09,
-          "right": 529,
+          "right": 543,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 316.5,
-          "valueLeft": 316.5,
+          "labelLeft": 323.5,
+          "valueLeft": 323.5,
           "subvalueLeft": null,
           "rateFlowLeft": null,
           "valueFontSize": 24,
@@ -12469,26 +12469,26 @@
           "trafficDeltaText": null,
           "trafficDeltaColor": null,
           "chart": {
-            "left": 316.5,
+            "left": 323.5,
             "top": 253.09,
-            "right": 529,
+            "right": 543,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "rate",
-          "left": 569,
+          "left": 583,
           "top": 171.09,
-          "right": 781.5,
+          "right": 802.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 569,
-          "valueLeft": 585,
+          "labelLeft": 583,
+          "valueLeft": 599,
           "subvalueLeft": null,
-          "rateFlowLeft": 569,
+          "rateFlowLeft": 583,
           "valueFontSize": 24,
           "valueText": "8.22MB/s",
           "subvalueText": null,
@@ -12501,25 +12501,25 @@
           "trafficDeltaText": null,
           "trafficDeltaColor": null,
           "chart": {
-            "left": 569,
+            "left": 583,
             "top": 253.09,
-            "right": 781.5,
+            "right": 802.5,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "traffic",
-          "left": 821.5,
+          "left": 842.5,
           "top": 171.09,
-          "right": 1034,
+          "right": 1062,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 821.5,
-          "valueLeft": 821.5,
-          "subvalueLeft": 821.5,
+          "labelLeft": 842.5,
+          "valueLeft": 842.5,
+          "subvalueLeft": 842.5,
           "rateFlowLeft": null,
           "valueFontSize": 24,
           "valueText": "154GB",
@@ -12533,11 +12533,11 @@
           "trafficDeltaText": "较本月日均 +525%",
           "trafficDeltaColor": "oklch(0.73 0.16 152)",
           "chart": {
-            "left": 821.5,
+            "left": 842.5,
             "top": 253.09,
-            "right": 1034,
+            "right": 1062,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         }
@@ -12549,9 +12549,9 @@
           "aria": null,
           "left": 64,
           "top": 253.09,
-          "right": 276.5,
+          "right": 283.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -12681,11 +12681,11 @@
           "kind": "uptime",
           "state": "ready",
           "aria": null,
-          "left": 316.5,
+          "left": 323.5,
           "top": 253.09,
-          "right": 529,
+          "right": 543,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -12847,11 +12847,11 @@
           "kind": "rate",
           "state": "ready",
           "aria": null,
-          "left": 569,
+          "left": 583,
           "top": 253.09,
-          "right": 781.5,
+          "right": 802.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -13065,11 +13065,11 @@
           "kind": "traffic",
           "state": "ready",
           "aria": null,
-          "left": 821.5,
+          "left": 842.5,
           "top": 253.09,
-          "right": 1034,
+          "right": 1062,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -13207,9 +13207,9 @@
       "card": {
         "left": 44,
         "top": 81,
-        "right": 1054,
+        "right": 1110,
         "bottom": 407,
-        "width": 1010,
+        "width": 1066,
         "height": 326
       },
       "heroGrid": {
@@ -13250,21 +13250,21 @@
           "height": 330.39
         }
       ],
-      "contentWidth": 970,
+      "contentWidth": 998,
       "grid": {
         "left": 64,
         "top": 171.09,
-        "right": 1034,
+        "right": 1062,
         "bottom": 277.09,
-        "width": 970,
+        "width": 998,
         "height": 106
       },
       "kpiSection": {
         "left": 64,
         "top": 171.09,
-        "right": 1034,
+        "right": 1062,
         "bottom": 277.09,
-        "width": 970,
+        "width": 998,
         "height": 106
       },
       "headline": {
@@ -13278,27 +13278,27 @@
       "footerLine": {
         "left": 64,
         "top": 304.39,
-        "right": 1034,
+        "right": 1062,
         "bottom": 320.39,
-        "width": 970,
+        "width": 998,
         "height": 16
       },
       "footerText": "最忙节点香港-01· 负载 1.68",
       "regionChips": {
         "left": 64,
         "top": 347.7,
-        "right": 1034,
+        "right": 1062,
         "bottom": 371.7,
-        "width": 970,
+        "width": 998,
         "height": 24
       },
       "regionChipsList": [
         {
           "left": 120,
           "top": 347.7,
-          "right": 267.33,
+          "right": 272,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -13309,11 +13309,11 @@
           "text": "亚洲6/8"
         },
         {
-          "left": 273.33,
+          "left": 278,
           "top": 347.7,
-          "right": 420.66,
+          "right": 430,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -13324,11 +13324,11 @@
           "text": "欧洲4/4"
         },
         {
-          "left": 426.66,
+          "left": 436,
           "top": 347.7,
-          "right": 573.98,
+          "right": 588,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -13339,11 +13339,11 @@
           "text": "北美洲3/4"
         },
         {
-          "left": 579.98,
+          "left": 594,
           "top": 347.7,
-          "right": 727.33,
+          "right": 746,
           "bottom": 371.7,
-          "width": 147.34,
+          "width": 152,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -13354,11 +13354,11 @@
           "text": "南美洲0/1"
         },
         {
-          "left": 733.33,
+          "left": 752,
           "top": 347.7,
-          "right": 880.66,
+          "right": 904,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "AF",
           "status": "online",
@@ -13369,11 +13369,11 @@
           "text": "非洲1/1"
         },
         {
-          "left": 886.66,
+          "left": 910,
           "top": 347.7,
-          "right": 1033.98,
+          "right": 1062,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -13402,9 +13402,9 @@
           "rect": {
             "left": 64,
             "top": 171.09,
-            "right": 1034,
+            "right": 1062,
             "bottom": 277.09,
-            "width": 970,
+            "width": 998,
             "height": 106
           }
         },
@@ -13413,9 +13413,9 @@
           "rect": {
             "left": 64,
             "top": 304.39,
-            "right": 1034,
+            "right": 1062,
             "bottom": 320.39,
-            "width": 970,
+            "width": 998,
             "height": 16
           }
         },
@@ -13424,9 +13424,9 @@
           "rect": {
             "left": 64,
             "top": 347.7,
-            "right": 1034,
+            "right": 1062,
             "bottom": 371.7,
-            "width": 970,
+            "width": 998,
             "height": 24
           },
           "insetTop": 0
@@ -13437,9 +13437,9 @@
           "kpi": "latency",
           "left": 64,
           "top": 171.09,
-          "right": 276.5,
+          "right": 283.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
           "labelLeft": 64,
           "valueLeft": 64,
@@ -13459,22 +13459,22 @@
           "chart": {
             "left": 64,
             "top": 253.09,
-            "right": 276.5,
+            "right": 283.5,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "uptime",
-          "left": 316.5,
+          "left": 323.5,
           "top": 171.09,
-          "right": 529,
+          "right": 543,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 316.5,
-          "valueLeft": 316.5,
+          "labelLeft": 323.5,
+          "valueLeft": 323.5,
           "subvalueLeft": null,
           "rateFlowLeft": null,
           "valueFontSize": 24,
@@ -13489,26 +13489,26 @@
           "trafficDeltaText": null,
           "trafficDeltaColor": null,
           "chart": {
-            "left": 316.5,
+            "left": 323.5,
             "top": 253.09,
-            "right": 529,
+            "right": 543,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "rate",
-          "left": 569,
+          "left": 583,
           "top": 171.09,
-          "right": 781.5,
+          "right": 802.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 569,
-          "valueLeft": 585,
+          "labelLeft": 583,
+          "valueLeft": 599,
           "subvalueLeft": null,
-          "rateFlowLeft": 569,
+          "rateFlowLeft": 583,
           "valueFontSize": 24,
           "valueText": "8.22MB/s",
           "subvalueText": null,
@@ -13521,25 +13521,25 @@
           "trafficDeltaText": null,
           "trafficDeltaColor": null,
           "chart": {
-            "left": 569,
+            "left": 583,
             "top": 253.09,
-            "right": 781.5,
+            "right": 802.5,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "traffic",
-          "left": 821.5,
+          "left": 842.5,
           "top": 171.09,
-          "right": 1034,
+          "right": 1062,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 821.5,
-          "valueLeft": 821.5,
-          "subvalueLeft": 821.5,
+          "labelLeft": 842.5,
+          "valueLeft": 842.5,
+          "subvalueLeft": 842.5,
           "rateFlowLeft": null,
           "valueFontSize": 24,
           "valueText": "154GB",
@@ -13553,11 +13553,11 @@
           "trafficDeltaText": "较本月日均 +525%",
           "trafficDeltaColor": "oklch(0.52 0.14 152)",
           "chart": {
-            "left": 821.5,
+            "left": 842.5,
             "top": 253.09,
-            "right": 1034,
+            "right": 1062,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         }
@@ -13569,9 +13569,9 @@
           "aria": null,
           "left": 64,
           "top": 253.09,
-          "right": 276.5,
+          "right": 283.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -13701,11 +13701,11 @@
           "kind": "uptime",
           "state": "ready",
           "aria": null,
-          "left": 316.5,
+          "left": 323.5,
           "top": 253.09,
-          "right": 529,
+          "right": 543,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -13867,11 +13867,11 @@
           "kind": "rate",
           "state": "ready",
           "aria": null,
-          "left": 569,
+          "left": 583,
           "top": 253.09,
-          "right": 781.5,
+          "right": 802.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -14085,11 +14085,11 @@
           "kind": "traffic",
           "state": "ready",
           "aria": null,
-          "left": 821.5,
+          "left": 842.5,
           "top": 253.09,
-          "right": 1034,
+          "right": 1062,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -14227,9 +14227,9 @@
       "card": {
         "left": 44,
         "top": 81,
-        "right": 1054,
+        "right": 1110,
         "bottom": 407,
-        "width": 1010,
+        "width": 1066,
         "height": 326
       },
       "heroGrid": {
@@ -14270,21 +14270,21 @@
           "height": 330.39
         }
       ],
-      "contentWidth": 970,
+      "contentWidth": 998,
       "grid": {
         "left": 64,
         "top": 171.09,
-        "right": 1034,
+        "right": 1062,
         "bottom": 277.09,
-        "width": 970,
+        "width": 998,
         "height": 106
       },
       "kpiSection": {
         "left": 64,
         "top": 171.09,
-        "right": 1034,
+        "right": 1062,
         "bottom": 277.09,
-        "width": 970,
+        "width": 998,
         "height": 106
       },
       "headline": {
@@ -14298,27 +14298,27 @@
       "footerLine": {
         "left": 64,
         "top": 304.39,
-        "right": 1034,
+        "right": 1062,
         "bottom": 320.39,
-        "width": 970,
+        "width": 998,
         "height": 16
       },
       "footerText": "最忙节点香港-01· 负载 1.68",
       "regionChips": {
         "left": 64,
         "top": 347.7,
-        "right": 1034,
+        "right": 1062,
         "bottom": 371.7,
-        "width": 970,
+        "width": 998,
         "height": 24
       },
       "regionChipsList": [
         {
           "left": 120,
           "top": 347.7,
-          "right": 267.33,
+          "right": 272,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -14329,11 +14329,11 @@
           "text": "亚洲6/8"
         },
         {
-          "left": 273.33,
+          "left": 278,
           "top": 347.7,
-          "right": 420.66,
+          "right": 430,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -14344,11 +14344,11 @@
           "text": "欧洲4/4"
         },
         {
-          "left": 426.66,
+          "left": 436,
           "top": 347.7,
-          "right": 573.98,
+          "right": 588,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -14359,11 +14359,11 @@
           "text": "北美洲3/4"
         },
         {
-          "left": 579.98,
+          "left": 594,
           "top": 347.7,
-          "right": 727.33,
+          "right": 746,
           "bottom": 371.7,
-          "width": 147.34,
+          "width": 152,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -14374,11 +14374,11 @@
           "text": "南美洲0/1"
         },
         {
-          "left": 733.33,
+          "left": 752,
           "top": 347.7,
-          "right": 880.66,
+          "right": 904,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "AF",
           "status": "online",
@@ -14389,11 +14389,11 @@
           "text": "非洲1/1"
         },
         {
-          "left": 886.66,
+          "left": 910,
           "top": 347.7,
-          "right": 1033.98,
+          "right": 1062,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -14422,9 +14422,9 @@
           "rect": {
             "left": 64,
             "top": 171.09,
-            "right": 1034,
+            "right": 1062,
             "bottom": 277.09,
-            "width": 970,
+            "width": 998,
             "height": 106
           }
         },
@@ -14433,9 +14433,9 @@
           "rect": {
             "left": 64,
             "top": 304.39,
-            "right": 1034,
+            "right": 1062,
             "bottom": 320.39,
-            "width": 970,
+            "width": 998,
             "height": 16
           }
         },
@@ -14444,9 +14444,9 @@
           "rect": {
             "left": 64,
             "top": 347.7,
-            "right": 1034,
+            "right": 1062,
             "bottom": 371.7,
-            "width": 970,
+            "width": 998,
             "height": 24
           },
           "insetTop": 0
@@ -14457,9 +14457,9 @@
           "kpi": "latency",
           "left": 64,
           "top": 171.09,
-          "right": 276.5,
+          "right": 283.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
           "labelLeft": 64,
           "valueLeft": 64,
@@ -14479,22 +14479,22 @@
           "chart": {
             "left": 64,
             "top": 253.09,
-            "right": 276.5,
+            "right": 283.5,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "uptime",
-          "left": 316.5,
+          "left": 323.5,
           "top": 171.09,
-          "right": 529,
+          "right": 543,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 316.5,
-          "valueLeft": 316.5,
+          "labelLeft": 323.5,
+          "valueLeft": 323.5,
           "subvalueLeft": null,
           "rateFlowLeft": null,
           "valueFontSize": 24,
@@ -14509,26 +14509,26 @@
           "trafficDeltaText": null,
           "trafficDeltaColor": null,
           "chart": {
-            "left": 316.5,
+            "left": 323.5,
             "top": 253.09,
-            "right": 529,
+            "right": 543,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "rate",
-          "left": 569,
+          "left": 583,
           "top": 171.09,
-          "right": 781.5,
+          "right": 802.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 569,
-          "valueLeft": 585,
+          "labelLeft": 583,
+          "valueLeft": 599,
           "subvalueLeft": null,
-          "rateFlowLeft": 569,
+          "rateFlowLeft": 583,
           "valueFontSize": 24,
           "valueText": "8.22MB/s",
           "subvalueText": null,
@@ -14541,25 +14541,25 @@
           "trafficDeltaText": null,
           "trafficDeltaColor": null,
           "chart": {
-            "left": 569,
+            "left": 583,
             "top": 253.09,
-            "right": 781.5,
+            "right": 802.5,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "traffic",
-          "left": 821.5,
+          "left": 842.5,
           "top": 171.09,
-          "right": 1034,
+          "right": 1062,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 821.5,
-          "valueLeft": 821.5,
-          "subvalueLeft": 821.5,
+          "labelLeft": 842.5,
+          "valueLeft": 842.5,
+          "subvalueLeft": 842.5,
           "rateFlowLeft": null,
           "valueFontSize": 24,
           "valueText": "154GB",
@@ -14573,11 +14573,11 @@
           "trafficDeltaText": "较本月日均 +525%",
           "trafficDeltaColor": "oklch(0.73 0.16 152)",
           "chart": {
-            "left": 821.5,
+            "left": 842.5,
             "top": 253.09,
-            "right": 1034,
+            "right": 1062,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         }
@@ -14589,9 +14589,9 @@
           "aria": null,
           "left": 64,
           "top": 253.09,
-          "right": 276.5,
+          "right": 283.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -14721,11 +14721,11 @@
           "kind": "uptime",
           "state": "ready",
           "aria": null,
-          "left": 316.5,
+          "left": 323.5,
           "top": 253.09,
-          "right": 529,
+          "right": 543,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -14887,11 +14887,11 @@
           "kind": "rate",
           "state": "ready",
           "aria": null,
-          "left": 569,
+          "left": 583,
           "top": 253.09,
-          "right": 781.5,
+          "right": 802.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -15105,11 +15105,11 @@
           "kind": "traffic",
           "state": "ready",
           "aria": null,
-          "left": 821.5,
+          "left": 842.5,
           "top": 253.09,
-          "right": 1034,
+          "right": 1062,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -15247,9 +15247,9 @@
       "card": {
         "left": 44,
         "top": 81,
-        "right": 1054,
+        "right": 1110,
         "bottom": 407,
-        "width": 1010,
+        "width": 1066,
         "height": 326
       },
       "heroGrid": {
@@ -15290,21 +15290,21 @@
           "height": 330.39
         }
       ],
-      "contentWidth": 970,
+      "contentWidth": 998,
       "grid": {
         "left": 64,
         "top": 171.09,
-        "right": 1034,
+        "right": 1062,
         "bottom": 277.09,
-        "width": 970,
+        "width": 998,
         "height": 106
       },
       "kpiSection": {
         "left": 64,
         "top": 171.09,
-        "right": 1034,
+        "right": 1062,
         "bottom": 277.09,
-        "width": 970,
+        "width": 998,
         "height": 106
       },
       "headline": {
@@ -15318,27 +15318,27 @@
       "footerLine": {
         "left": 64,
         "top": 304.39,
-        "right": 1034,
+        "right": 1062,
         "bottom": 320.39,
-        "width": 970,
+        "width": 998,
         "height": 16
       },
       "footerText": "最忙节点香港-01· 负载 1.68",
       "regionChips": {
         "left": 64,
         "top": 347.7,
-        "right": 1034,
+        "right": 1062,
         "bottom": 371.7,
-        "width": 970,
+        "width": 998,
         "height": 24
       },
       "regionChipsList": [
         {
           "left": 120,
           "top": 347.7,
-          "right": 267.33,
+          "right": 272,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -15349,11 +15349,11 @@
           "text": "亚洲6/8"
         },
         {
-          "left": 273.33,
+          "left": 278,
           "top": 347.7,
-          "right": 420.66,
+          "right": 430,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -15364,11 +15364,11 @@
           "text": "欧洲4/4"
         },
         {
-          "left": 426.66,
+          "left": 436,
           "top": 347.7,
-          "right": 573.98,
+          "right": 588,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -15379,11 +15379,11 @@
           "text": "北美洲3/4"
         },
         {
-          "left": 579.98,
+          "left": 594,
           "top": 347.7,
-          "right": 727.33,
+          "right": 746,
           "bottom": 371.7,
-          "width": 147.34,
+          "width": 152,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -15394,11 +15394,11 @@
           "text": "南美洲0/1"
         },
         {
-          "left": 733.33,
+          "left": 752,
           "top": 347.7,
-          "right": 880.66,
+          "right": 904,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "AF",
           "status": "online",
@@ -15409,11 +15409,11 @@
           "text": "非洲1/1"
         },
         {
-          "left": 886.66,
+          "left": 910,
           "top": 347.7,
-          "right": 1033.98,
+          "right": 1062,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -15442,9 +15442,9 @@
           "rect": {
             "left": 64,
             "top": 171.09,
-            "right": 1034,
+            "right": 1062,
             "bottom": 277.09,
-            "width": 970,
+            "width": 998,
             "height": 106
           }
         },
@@ -15453,9 +15453,9 @@
           "rect": {
             "left": 64,
             "top": 304.39,
-            "right": 1034,
+            "right": 1062,
             "bottom": 320.39,
-            "width": 970,
+            "width": 998,
             "height": 16
           }
         },
@@ -15464,9 +15464,9 @@
           "rect": {
             "left": 64,
             "top": 347.7,
-            "right": 1034,
+            "right": 1062,
             "bottom": 371.7,
-            "width": 970,
+            "width": 998,
             "height": 24
           },
           "insetTop": 0
@@ -15477,9 +15477,9 @@
           "kpi": "latency",
           "left": 64,
           "top": 171.09,
-          "right": 276.5,
+          "right": 283.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
           "labelLeft": 64,
           "valueLeft": 64,
@@ -15499,22 +15499,22 @@
           "chart": {
             "left": 64,
             "top": 253.09,
-            "right": 276.5,
+            "right": 283.5,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "uptime",
-          "left": 316.5,
+          "left": 323.5,
           "top": 171.09,
-          "right": 529,
+          "right": 543,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 316.5,
-          "valueLeft": 316.5,
+          "labelLeft": 323.5,
+          "valueLeft": 323.5,
           "subvalueLeft": null,
           "rateFlowLeft": null,
           "valueFontSize": 24,
@@ -15529,26 +15529,26 @@
           "trafficDeltaText": null,
           "trafficDeltaColor": null,
           "chart": {
-            "left": 316.5,
+            "left": 323.5,
             "top": 253.09,
-            "right": 529,
+            "right": 543,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "rate",
-          "left": 569,
+          "left": 583,
           "top": 171.09,
-          "right": 781.5,
+          "right": 802.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 569,
-          "valueLeft": 585,
+          "labelLeft": 583,
+          "valueLeft": 599,
           "subvalueLeft": null,
-          "rateFlowLeft": 569,
+          "rateFlowLeft": 583,
           "valueFontSize": 24,
           "valueText": "8.22MB/s",
           "subvalueText": null,
@@ -15561,25 +15561,25 @@
           "trafficDeltaText": null,
           "trafficDeltaColor": null,
           "chart": {
-            "left": 569,
+            "left": 583,
             "top": 253.09,
-            "right": 781.5,
+            "right": 802.5,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "traffic",
-          "left": 821.5,
+          "left": 842.5,
           "top": 171.09,
-          "right": 1034,
+          "right": 1062,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 821.5,
-          "valueLeft": 821.5,
-          "subvalueLeft": 821.5,
+          "labelLeft": 842.5,
+          "valueLeft": 842.5,
+          "subvalueLeft": 842.5,
           "rateFlowLeft": null,
           "valueFontSize": 24,
           "valueText": "154GB",
@@ -15593,11 +15593,11 @@
           "trafficDeltaText": "较本月日均 +525%",
           "trafficDeltaColor": "oklch(0.73 0.16 152)",
           "chart": {
-            "left": 821.5,
+            "left": 842.5,
             "top": 253.09,
-            "right": 1034,
+            "right": 1062,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         }
@@ -15609,9 +15609,9 @@
           "aria": null,
           "left": 64,
           "top": 253.09,
-          "right": 276.5,
+          "right": 283.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -15741,11 +15741,11 @@
           "kind": "uptime",
           "state": "ready",
           "aria": null,
-          "left": 316.5,
+          "left": 323.5,
           "top": 253.09,
-          "right": 529,
+          "right": 543,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -15907,11 +15907,11 @@
           "kind": "rate",
           "state": "ready",
           "aria": null,
-          "left": 569,
+          "left": 583,
           "top": 253.09,
-          "right": 781.5,
+          "right": 802.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -16125,11 +16125,11 @@
           "kind": "traffic",
           "state": "ready",
           "aria": null,
-          "left": 821.5,
+          "left": 842.5,
           "top": 253.09,
-          "right": 1034,
+          "right": 1062,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -16267,9 +16267,9 @@
       "card": {
         "left": 44,
         "top": 81,
-        "right": 1054,
+        "right": 1110,
         "bottom": 407,
-        "width": 1010,
+        "width": 1066,
         "height": 326
       },
       "heroGrid": {
@@ -16310,21 +16310,21 @@
           "height": 330.39
         }
       ],
-      "contentWidth": 970,
+      "contentWidth": 998,
       "grid": {
         "left": 64,
         "top": 171.09,
-        "right": 1034,
+        "right": 1062,
         "bottom": 277.09,
-        "width": 970,
+        "width": 998,
         "height": 106
       },
       "kpiSection": {
         "left": 64,
         "top": 171.09,
-        "right": 1034,
+        "right": 1062,
         "bottom": 277.09,
-        "width": 970,
+        "width": 998,
         "height": 106
       },
       "headline": {
@@ -16338,27 +16338,27 @@
       "footerLine": {
         "left": 64,
         "top": 304.39,
-        "right": 1034,
+        "right": 1062,
         "bottom": 320.39,
-        "width": 970,
+        "width": 998,
         "height": 16
       },
       "footerText": "最忙节点香港-01· 负载 1.68",
       "regionChips": {
         "left": 64,
         "top": 347.7,
-        "right": 1034,
+        "right": 1062,
         "bottom": 371.7,
-        "width": 970,
+        "width": 998,
         "height": 24
       },
       "regionChipsList": [
         {
           "left": 120,
           "top": 347.7,
-          "right": 267.33,
+          "right": 272,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -16369,11 +16369,11 @@
           "text": "亚洲6/8"
         },
         {
-          "left": 273.33,
+          "left": 278,
           "top": 347.7,
-          "right": 420.66,
+          "right": 430,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -16384,11 +16384,11 @@
           "text": "欧洲4/4"
         },
         {
-          "left": 426.66,
+          "left": 436,
           "top": 347.7,
-          "right": 573.98,
+          "right": 588,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -16399,11 +16399,11 @@
           "text": "北美洲3/4"
         },
         {
-          "left": 579.98,
+          "left": 594,
           "top": 347.7,
-          "right": 727.33,
+          "right": 746,
           "bottom": 371.7,
-          "width": 147.34,
+          "width": 152,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -16414,11 +16414,11 @@
           "text": "南美洲0/1"
         },
         {
-          "left": 733.33,
+          "left": 752,
           "top": 347.7,
-          "right": 880.66,
+          "right": 904,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "AF",
           "status": "online",
@@ -16429,11 +16429,11 @@
           "text": "非洲1/1"
         },
         {
-          "left": 886.66,
+          "left": 910,
           "top": 347.7,
-          "right": 1033.98,
+          "right": 1062,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -16462,9 +16462,9 @@
           "rect": {
             "left": 64,
             "top": 171.09,
-            "right": 1034,
+            "right": 1062,
             "bottom": 277.09,
-            "width": 970,
+            "width": 998,
             "height": 106
           }
         },
@@ -16473,9 +16473,9 @@
           "rect": {
             "left": 64,
             "top": 304.39,
-            "right": 1034,
+            "right": 1062,
             "bottom": 320.39,
-            "width": 970,
+            "width": 998,
             "height": 16
           }
         },
@@ -16484,9 +16484,9 @@
           "rect": {
             "left": 64,
             "top": 347.7,
-            "right": 1034,
+            "right": 1062,
             "bottom": 371.7,
-            "width": 970,
+            "width": 998,
             "height": 24
           },
           "insetTop": 0
@@ -16497,9 +16497,9 @@
           "kpi": "latency",
           "left": 64,
           "top": 171.09,
-          "right": 276.5,
+          "right": 283.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
           "labelLeft": 64,
           "valueLeft": 64,
@@ -16519,22 +16519,22 @@
           "chart": {
             "left": 64,
             "top": 253.09,
-            "right": 276.5,
+            "right": 283.5,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "uptime",
-          "left": 316.5,
+          "left": 323.5,
           "top": 171.09,
-          "right": 529,
+          "right": 543,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 316.5,
-          "valueLeft": 316.5,
+          "labelLeft": 323.5,
+          "valueLeft": 323.5,
           "subvalueLeft": null,
           "rateFlowLeft": null,
           "valueFontSize": 24,
@@ -16549,26 +16549,26 @@
           "trafficDeltaText": null,
           "trafficDeltaColor": null,
           "chart": {
-            "left": 316.5,
+            "left": 323.5,
             "top": 253.09,
-            "right": 529,
+            "right": 543,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "rate",
-          "left": 569,
+          "left": 583,
           "top": 171.09,
-          "right": 781.5,
+          "right": 802.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 569,
-          "valueLeft": 585,
+          "labelLeft": 583,
+          "valueLeft": 599,
           "subvalueLeft": null,
-          "rateFlowLeft": 569,
+          "rateFlowLeft": 583,
           "valueFontSize": 24,
           "valueText": "8.22MB/s",
           "subvalueText": null,
@@ -16581,25 +16581,25 @@
           "trafficDeltaText": null,
           "trafficDeltaColor": null,
           "chart": {
-            "left": 569,
+            "left": 583,
             "top": 253.09,
-            "right": 781.5,
+            "right": 802.5,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "traffic",
-          "left": 821.5,
+          "left": 842.5,
           "top": 171.09,
-          "right": 1034,
+          "right": 1062,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 821.5,
-          "valueLeft": 821.5,
-          "subvalueLeft": 821.5,
+          "labelLeft": 842.5,
+          "valueLeft": 842.5,
+          "subvalueLeft": 842.5,
           "rateFlowLeft": null,
           "valueFontSize": 24,
           "valueText": "224GB",
@@ -16613,11 +16613,11 @@
           "trafficDeltaText": "较本月日均 +12%",
           "trafficDeltaColor": "oklch(0.73 0.16 152)",
           "chart": {
-            "left": 821.5,
+            "left": 842.5,
             "top": 253.09,
-            "right": 1034,
+            "right": 1062,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         }
@@ -16629,9 +16629,9 @@
           "aria": null,
           "left": 64,
           "top": 253.09,
-          "right": 276.5,
+          "right": 283.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -16761,11 +16761,11 @@
           "kind": "uptime",
           "state": "ready",
           "aria": null,
-          "left": 316.5,
+          "left": 323.5,
           "top": 253.09,
-          "right": 529,
+          "right": 543,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -16927,11 +16927,11 @@
           "kind": "rate",
           "state": "ready",
           "aria": null,
-          "left": 569,
+          "left": 583,
           "top": 253.09,
-          "right": 781.5,
+          "right": 802.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -17145,11 +17145,11 @@
           "kind": "traffic",
           "state": "ready",
           "aria": null,
-          "left": 821.5,
+          "left": 842.5,
           "top": 253.09,
-          "right": 1034,
+          "right": 1062,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -17283,15 +17283,15 @@
     },
     "1440/dark/traffic-up-delta": {
       "kpi": "traffic",
-      "left": 821.5,
+      "left": 842.5,
       "top": 171.09,
-      "right": 1034,
+      "right": 1062,
       "bottom": 277.09,
-      "width": 212.5,
+      "width": 219.5,
       "height": 106,
-      "labelLeft": 821.5,
-      "valueLeft": 821.5,
-      "subvalueLeft": 821.5,
+      "labelLeft": 842.5,
+      "valueLeft": 842.5,
+      "subvalueLeft": 842.5,
       "rateFlowLeft": null,
       "valueFontSize": 24,
       "valueText": "224GB",
@@ -17305,11 +17305,11 @@
       "trafficDeltaText": "较本月日均 +12%",
       "trafficDeltaColor": "oklch(0.73 0.16 152)",
       "chart": {
-        "left": 821.5,
+        "left": 842.5,
         "top": 253.09,
-        "right": 1034,
+        "right": 1062,
         "bottom": 277.09,
-        "width": 212.5,
+        "width": 219.5,
         "height": 24
       }
     },
@@ -17324,9 +17324,9 @@
       "card": {
         "left": 44,
         "top": 81,
-        "right": 1054,
+        "right": 1110,
         "bottom": 407,
-        "width": 1010,
+        "width": 1066,
         "height": 326
       },
       "heroGrid": {
@@ -17367,21 +17367,21 @@
           "height": 330.39
         }
       ],
-      "contentWidth": 970,
+      "contentWidth": 998,
       "grid": {
         "left": 64,
         "top": 171.09,
-        "right": 1034,
+        "right": 1062,
         "bottom": 277.09,
-        "width": 970,
+        "width": 998,
         "height": 106
       },
       "kpiSection": {
         "left": 64,
         "top": 171.09,
-        "right": 1034,
+        "right": 1062,
         "bottom": 277.09,
-        "width": 970,
+        "width": 998,
         "height": 106
       },
       "headline": {
@@ -17395,27 +17395,27 @@
       "footerLine": {
         "left": 64,
         "top": 304.39,
-        "right": 1034,
+        "right": 1062,
         "bottom": 320.39,
-        "width": 970,
+        "width": 998,
         "height": 16
       },
       "footerText": "最忙节点香港-01· 负载 1.68",
       "regionChips": {
         "left": 64,
         "top": 347.7,
-        "right": 1034,
+        "right": 1062,
         "bottom": 371.7,
-        "width": 970,
+        "width": 998,
         "height": 24
       },
       "regionChipsList": [
         {
           "left": 120,
           "top": 347.7,
-          "right": 267.33,
+          "right": 272,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -17426,11 +17426,11 @@
           "text": "亚洲6/8"
         },
         {
-          "left": 273.33,
+          "left": 278,
           "top": 347.7,
-          "right": 420.66,
+          "right": 430,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -17441,11 +17441,11 @@
           "text": "欧洲4/4"
         },
         {
-          "left": 426.66,
+          "left": 436,
           "top": 347.7,
-          "right": 573.98,
+          "right": 588,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -17456,11 +17456,11 @@
           "text": "北美洲3/4"
         },
         {
-          "left": 579.98,
+          "left": 594,
           "top": 347.7,
-          "right": 727.33,
+          "right": 746,
           "bottom": 371.7,
-          "width": 147.34,
+          "width": 152,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -17471,11 +17471,11 @@
           "text": "南美洲0/1"
         },
         {
-          "left": 733.33,
+          "left": 752,
           "top": 347.7,
-          "right": 880.66,
+          "right": 904,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "AF",
           "status": "online",
@@ -17486,11 +17486,11 @@
           "text": "非洲1/1"
         },
         {
-          "left": 886.66,
+          "left": 910,
           "top": 347.7,
-          "right": 1033.98,
+          "right": 1062,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -17519,9 +17519,9 @@
           "rect": {
             "left": 64,
             "top": 171.09,
-            "right": 1034,
+            "right": 1062,
             "bottom": 277.09,
-            "width": 970,
+            "width": 998,
             "height": 106
           }
         },
@@ -17530,9 +17530,9 @@
           "rect": {
             "left": 64,
             "top": 304.39,
-            "right": 1034,
+            "right": 1062,
             "bottom": 320.39,
-            "width": 970,
+            "width": 998,
             "height": 16
           }
         },
@@ -17541,9 +17541,9 @@
           "rect": {
             "left": 64,
             "top": 347.7,
-            "right": 1034,
+            "right": 1062,
             "bottom": 371.7,
-            "width": 970,
+            "width": 998,
             "height": 24
           },
           "insetTop": 0
@@ -17554,9 +17554,9 @@
           "kpi": "latency",
           "left": 64,
           "top": 171.09,
-          "right": 276.5,
+          "right": 283.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
           "labelLeft": 64,
           "valueLeft": 64,
@@ -17576,22 +17576,22 @@
           "chart": {
             "left": 64,
             "top": 253.09,
-            "right": 276.5,
+            "right": 283.5,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "uptime",
-          "left": 316.5,
+          "left": 323.5,
           "top": 171.09,
-          "right": 529,
+          "right": 543,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 316.5,
-          "valueLeft": 316.5,
+          "labelLeft": 323.5,
+          "valueLeft": 323.5,
           "subvalueLeft": null,
           "rateFlowLeft": null,
           "valueFontSize": 24,
@@ -17606,26 +17606,26 @@
           "trafficDeltaText": null,
           "trafficDeltaColor": null,
           "chart": {
-            "left": 316.5,
+            "left": 323.5,
             "top": 253.09,
-            "right": 529,
+            "right": 543,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "rate",
-          "left": 569,
+          "left": 583,
           "top": 171.09,
-          "right": 781.5,
+          "right": 802.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 569,
-          "valueLeft": 585,
+          "labelLeft": 583,
+          "valueLeft": 599,
           "subvalueLeft": null,
-          "rateFlowLeft": 569,
+          "rateFlowLeft": 583,
           "valueFontSize": 24,
           "valueText": "8.22MB/s",
           "subvalueText": null,
@@ -17638,25 +17638,25 @@
           "trafficDeltaText": null,
           "trafficDeltaColor": null,
           "chart": {
-            "left": 569,
+            "left": 583,
             "top": 253.09,
-            "right": 781.5,
+            "right": 802.5,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "traffic",
-          "left": 821.5,
+          "left": 842.5,
           "top": 171.09,
-          "right": 1034,
+          "right": 1062,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 821.5,
-          "valueLeft": 821.5,
-          "subvalueLeft": 821.5,
+          "labelLeft": 842.5,
+          "valueLeft": 842.5,
+          "subvalueLeft": 842.5,
           "rateFlowLeft": null,
           "valueFontSize": 24,
           "valueText": "160GB",
@@ -17670,11 +17670,11 @@
           "trafficDeltaText": "较本月日均 -20%",
           "trafficDeltaColor": "oklch(0.82 0.16 80)",
           "chart": {
-            "left": 821.5,
+            "left": 842.5,
             "top": 253.09,
-            "right": 1034,
+            "right": 1062,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         }
@@ -17686,9 +17686,9 @@
           "aria": null,
           "left": 64,
           "top": 253.09,
-          "right": 276.5,
+          "right": 283.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -17818,11 +17818,11 @@
           "kind": "uptime",
           "state": "ready",
           "aria": null,
-          "left": 316.5,
+          "left": 323.5,
           "top": 253.09,
-          "right": 529,
+          "right": 543,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -17984,11 +17984,11 @@
           "kind": "rate",
           "state": "ready",
           "aria": null,
-          "left": 569,
+          "left": 583,
           "top": 253.09,
-          "right": 781.5,
+          "right": 802.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -18202,11 +18202,11 @@
           "kind": "traffic",
           "state": "ready",
           "aria": null,
-          "left": 821.5,
+          "left": 842.5,
           "top": 253.09,
-          "right": 1034,
+          "right": 1062,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -18340,15 +18340,15 @@
     },
     "1440/dark/traffic-down-delta": {
       "kpi": "traffic",
-      "left": 821.5,
+      "left": 842.5,
       "top": 171.09,
-      "right": 1034,
+      "right": 1062,
       "bottom": 277.09,
-      "width": 212.5,
+      "width": 219.5,
       "height": 106,
-      "labelLeft": 821.5,
-      "valueLeft": 821.5,
-      "subvalueLeft": 821.5,
+      "labelLeft": 842.5,
+      "valueLeft": 842.5,
+      "subvalueLeft": 842.5,
       "rateFlowLeft": null,
       "valueFontSize": 24,
       "valueText": "160GB",
@@ -18362,11 +18362,11 @@
       "trafficDeltaText": "较本月日均 -20%",
       "trafficDeltaColor": "oklch(0.82 0.16 80)",
       "chart": {
-        "left": 821.5,
+        "left": 842.5,
         "top": 253.09,
-        "right": 1034,
+        "right": 1062,
         "bottom": 277.09,
-        "width": 212.5,
+        "width": 219.5,
         "height": 24
       }
     },
@@ -18381,9 +18381,9 @@
       "card": {
         "left": 44,
         "top": 81,
-        "right": 1054,
+        "right": 1110,
         "bottom": 407,
-        "width": 1010,
+        "width": 1066,
         "height": 326
       },
       "heroGrid": {
@@ -18424,21 +18424,21 @@
           "height": 330.39
         }
       ],
-      "contentWidth": 970,
+      "contentWidth": 998,
       "grid": {
         "left": 64,
         "top": 171.09,
-        "right": 1034,
+        "right": 1062,
         "bottom": 277.09,
-        "width": 970,
+        "width": 998,
         "height": 106
       },
       "kpiSection": {
         "left": 64,
         "top": 171.09,
-        "right": 1034,
+        "right": 1062,
         "bottom": 277.09,
-        "width": 970,
+        "width": 998,
         "height": 106
       },
       "headline": {
@@ -18452,27 +18452,27 @@
       "footerLine": {
         "left": 64,
         "top": 304.39,
-        "right": 1034,
+        "right": 1062,
         "bottom": 320.39,
-        "width": 970,
+        "width": 998,
         "height": 16
       },
       "footerText": "最忙节点香港-01· 负载 1.68",
       "regionChips": {
         "left": 64,
         "top": 347.7,
-        "right": 1034,
+        "right": 1062,
         "bottom": 371.7,
-        "width": 970,
+        "width": 998,
         "height": 24
       },
       "regionChipsList": [
         {
           "left": 120,
           "top": 347.7,
-          "right": 267.33,
+          "right": 272,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -18483,11 +18483,11 @@
           "text": "亚洲6/8"
         },
         {
-          "left": 273.33,
+          "left": 278,
           "top": 347.7,
-          "right": 420.66,
+          "right": 430,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -18498,11 +18498,11 @@
           "text": "欧洲4/4"
         },
         {
-          "left": 426.66,
+          "left": 436,
           "top": 347.7,
-          "right": 573.98,
+          "right": 588,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -18513,11 +18513,11 @@
           "text": "北美洲3/4"
         },
         {
-          "left": 579.98,
+          "left": 594,
           "top": 347.7,
-          "right": 727.33,
+          "right": 746,
           "bottom": 371.7,
-          "width": 147.34,
+          "width": 152,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -18528,11 +18528,11 @@
           "text": "南美洲0/1"
         },
         {
-          "left": 733.33,
+          "left": 752,
           "top": 347.7,
-          "right": 880.66,
+          "right": 904,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "AF",
           "status": "online",
@@ -18543,11 +18543,11 @@
           "text": "非洲1/1"
         },
         {
-          "left": 886.66,
+          "left": 910,
           "top": 347.7,
-          "right": 1033.98,
+          "right": 1062,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -18576,9 +18576,9 @@
           "rect": {
             "left": 64,
             "top": 171.09,
-            "right": 1034,
+            "right": 1062,
             "bottom": 277.09,
-            "width": 970,
+            "width": 998,
             "height": 106
           }
         },
@@ -18587,9 +18587,9 @@
           "rect": {
             "left": 64,
             "top": 304.39,
-            "right": 1034,
+            "right": 1062,
             "bottom": 320.39,
-            "width": 970,
+            "width": 998,
             "height": 16
           }
         },
@@ -18598,9 +18598,9 @@
           "rect": {
             "left": 64,
             "top": 347.7,
-            "right": 1034,
+            "right": 1062,
             "bottom": 371.7,
-            "width": 970,
+            "width": 998,
             "height": 24
           },
           "insetTop": 0
@@ -18611,9 +18611,9 @@
           "kpi": "latency",
           "left": 64,
           "top": 171.09,
-          "right": 276.5,
+          "right": 283.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
           "labelLeft": 64,
           "valueLeft": 64,
@@ -18633,22 +18633,22 @@
           "chart": {
             "left": 64,
             "top": 253.09,
-            "right": 276.5,
+            "right": 283.5,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "uptime",
-          "left": 316.5,
+          "left": 323.5,
           "top": 171.09,
-          "right": 529,
+          "right": 543,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 316.5,
-          "valueLeft": 316.5,
+          "labelLeft": 323.5,
+          "valueLeft": 323.5,
           "subvalueLeft": null,
           "rateFlowLeft": null,
           "valueFontSize": 24,
@@ -18663,26 +18663,26 @@
           "trafficDeltaText": null,
           "trafficDeltaColor": null,
           "chart": {
-            "left": 316.5,
+            "left": 323.5,
             "top": 253.09,
-            "right": 529,
+            "right": 543,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "rate",
-          "left": 569,
+          "left": 583,
           "top": 171.09,
-          "right": 781.5,
+          "right": 802.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 569,
-          "valueLeft": 585,
+          "labelLeft": 583,
+          "valueLeft": 599,
           "subvalueLeft": null,
-          "rateFlowLeft": 569,
+          "rateFlowLeft": 583,
           "valueFontSize": 24,
           "valueText": "8.22MB/s",
           "subvalueText": null,
@@ -18695,25 +18695,25 @@
           "trafficDeltaText": null,
           "trafficDeltaColor": null,
           "chart": {
-            "left": 569,
+            "left": 583,
             "top": 253.09,
-            "right": 781.5,
+            "right": 802.5,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "traffic",
-          "left": 821.5,
+          "left": 842.5,
           "top": 171.09,
-          "right": 1034,
+          "right": 1062,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 821.5,
-          "valueLeft": 821.5,
-          "subvalueLeft": 821.5,
+          "labelLeft": 842.5,
+          "valueLeft": 842.5,
+          "subvalueLeft": 842.5,
           "rateFlowLeft": null,
           "valueFontSize": 24,
           "valueText": "200GB",
@@ -18727,11 +18727,11 @@
           "trafficDeltaText": "与本月日均持平",
           "trafficDeltaColor": "oklch(0.7 0.015 285)",
           "chart": {
-            "left": 821.5,
+            "left": 842.5,
             "top": 253.09,
-            "right": 1034,
+            "right": 1062,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         }
@@ -18743,9 +18743,9 @@
           "aria": null,
           "left": 64,
           "top": 253.09,
-          "right": 276.5,
+          "right": 283.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -18875,11 +18875,11 @@
           "kind": "uptime",
           "state": "ready",
           "aria": null,
-          "left": 316.5,
+          "left": 323.5,
           "top": 253.09,
-          "right": 529,
+          "right": 543,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -19041,11 +19041,11 @@
           "kind": "rate",
           "state": "ready",
           "aria": null,
-          "left": 569,
+          "left": 583,
           "top": 253.09,
-          "right": 781.5,
+          "right": 802.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -19259,11 +19259,11 @@
           "kind": "traffic",
           "state": "ready",
           "aria": null,
-          "left": 821.5,
+          "left": 842.5,
           "top": 253.09,
-          "right": 1034,
+          "right": 1062,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -19397,15 +19397,15 @@
     },
     "1440/dark/traffic-flat-delta": {
       "kpi": "traffic",
-      "left": 821.5,
+      "left": 842.5,
       "top": 171.09,
-      "right": 1034,
+      "right": 1062,
       "bottom": 277.09,
-      "width": 212.5,
+      "width": 219.5,
       "height": 106,
-      "labelLeft": 821.5,
-      "valueLeft": 821.5,
-      "subvalueLeft": 821.5,
+      "labelLeft": 842.5,
+      "valueLeft": 842.5,
+      "subvalueLeft": 842.5,
       "rateFlowLeft": null,
       "valueFontSize": 24,
       "valueText": "200GB",
@@ -19419,11 +19419,11 @@
       "trafficDeltaText": "与本月日均持平",
       "trafficDeltaColor": "oklch(0.7 0.015 285)",
       "chart": {
-        "left": 821.5,
+        "left": 842.5,
         "top": 253.09,
-        "right": 1034,
+        "right": 1062,
         "bottom": 277.09,
-        "width": 212.5,
+        "width": 219.5,
         "height": 24
       }
     },
@@ -19438,9 +19438,9 @@
       "card": {
         "left": 44,
         "top": 81,
-        "right": 1054,
+        "right": 1110,
         "bottom": 407,
-        "width": 1010,
+        "width": 1066,
         "height": 326
       },
       "heroGrid": {
@@ -19481,21 +19481,21 @@
           "height": 330.39
         }
       ],
-      "contentWidth": 970,
+      "contentWidth": 998,
       "grid": {
         "left": 64,
         "top": 171.09,
-        "right": 1034,
+        "right": 1062,
         "bottom": 277.09,
-        "width": 970,
+        "width": 998,
         "height": 106
       },
       "kpiSection": {
         "left": 64,
         "top": 171.09,
-        "right": 1034,
+        "right": 1062,
         "bottom": 277.09,
-        "width": 970,
+        "width": 998,
         "height": 106
       },
       "headline": {
@@ -19509,27 +19509,27 @@
       "footerLine": {
         "left": 64,
         "top": 304.39,
-        "right": 1034,
+        "right": 1062,
         "bottom": 320.39,
-        "width": 970,
+        "width": 998,
         "height": 16
       },
       "footerText": "最忙节点香港-01· 负载 1.68",
       "regionChips": {
         "left": 64,
         "top": 347.7,
-        "right": 1034,
+        "right": 1062,
         "bottom": 371.7,
-        "width": 970,
+        "width": 998,
         "height": 24
       },
       "regionChipsList": [
         {
           "left": 120,
           "top": 347.7,
-          "right": 267.33,
+          "right": 272,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -19540,11 +19540,11 @@
           "text": "亚洲6/8"
         },
         {
-          "left": 273.33,
+          "left": 278,
           "top": 347.7,
-          "right": 420.66,
+          "right": 430,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -19555,11 +19555,11 @@
           "text": "欧洲4/4"
         },
         {
-          "left": 426.66,
+          "left": 436,
           "top": 347.7,
-          "right": 573.98,
+          "right": 588,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -19570,11 +19570,11 @@
           "text": "北美洲3/4"
         },
         {
-          "left": 579.98,
+          "left": 594,
           "top": 347.7,
-          "right": 727.33,
+          "right": 746,
           "bottom": 371.7,
-          "width": 147.34,
+          "width": 152,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -19585,11 +19585,11 @@
           "text": "南美洲0/1"
         },
         {
-          "left": 733.33,
+          "left": 752,
           "top": 347.7,
-          "right": 880.66,
+          "right": 904,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "AF",
           "status": "online",
@@ -19600,11 +19600,11 @@
           "text": "非洲1/1"
         },
         {
-          "left": 886.66,
+          "left": 910,
           "top": 347.7,
-          "right": 1033.98,
+          "right": 1062,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -19633,9 +19633,9 @@
           "rect": {
             "left": 64,
             "top": 171.09,
-            "right": 1034,
+            "right": 1062,
             "bottom": 277.09,
-            "width": 970,
+            "width": 998,
             "height": 106
           }
         },
@@ -19644,9 +19644,9 @@
           "rect": {
             "left": 64,
             "top": 304.39,
-            "right": 1034,
+            "right": 1062,
             "bottom": 320.39,
-            "width": 970,
+            "width": 998,
             "height": 16
           }
         },
@@ -19655,9 +19655,9 @@
           "rect": {
             "left": 64,
             "top": 347.7,
-            "right": 1034,
+            "right": 1062,
             "bottom": 371.7,
-            "width": 970,
+            "width": 998,
             "height": 24
           },
           "insetTop": 0
@@ -19668,9 +19668,9 @@
           "kpi": "latency",
           "left": 64,
           "top": 171.09,
-          "right": 276.5,
+          "right": 283.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
           "labelLeft": 64,
           "valueLeft": 64,
@@ -19690,22 +19690,22 @@
           "chart": {
             "left": 64,
             "top": 253.09,
-            "right": 276.5,
+            "right": 283.5,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "uptime",
-          "left": 316.5,
+          "left": 323.5,
           "top": 171.09,
-          "right": 529,
+          "right": 543,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 316.5,
-          "valueLeft": 316.5,
+          "labelLeft": 323.5,
+          "valueLeft": 323.5,
           "subvalueLeft": null,
           "rateFlowLeft": null,
           "valueFontSize": 24,
@@ -19720,26 +19720,26 @@
           "trafficDeltaText": null,
           "trafficDeltaColor": null,
           "chart": {
-            "left": 316.5,
+            "left": 323.5,
             "top": 253.09,
-            "right": 529,
+            "right": 543,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "rate",
-          "left": 569,
+          "left": 583,
           "top": 171.09,
-          "right": 781.5,
+          "right": 802.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 569,
-          "valueLeft": 585,
+          "labelLeft": 583,
+          "valueLeft": 599,
           "subvalueLeft": null,
-          "rateFlowLeft": 569,
+          "rateFlowLeft": 583,
           "valueFontSize": 24,
           "valueText": "8.22MB/s",
           "subvalueText": null,
@@ -19752,25 +19752,25 @@
           "trafficDeltaText": null,
           "trafficDeltaColor": null,
           "chart": {
-            "left": 569,
+            "left": 583,
             "top": 253.09,
-            "right": 781.5,
+            "right": 802.5,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "traffic",
-          "left": 821.5,
+          "left": 842.5,
           "top": 171.09,
-          "right": 1034,
+          "right": 1062,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 821.5,
-          "valueLeft": 821.5,
-          "subvalueLeft": 821.5,
+          "labelLeft": 842.5,
+          "valueLeft": 842.5,
+          "subvalueLeft": 842.5,
           "rateFlowLeft": null,
           "valueFontSize": 24,
           "valueText": "100GB",
@@ -19784,11 +19784,11 @@
           "trafficDeltaText": null,
           "trafficDeltaColor": null,
           "chart": {
-            "left": 821.5,
+            "left": 842.5,
             "top": 253.09,
-            "right": 1034,
+            "right": 1062,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         }
@@ -19800,9 +19800,9 @@
           "aria": null,
           "left": 64,
           "top": 253.09,
-          "right": 276.5,
+          "right": 283.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -19932,11 +19932,11 @@
           "kind": "uptime",
           "state": "ready",
           "aria": null,
-          "left": 316.5,
+          "left": 323.5,
           "top": 253.09,
-          "right": 529,
+          "right": 543,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -20098,11 +20098,11 @@
           "kind": "rate",
           "state": "ready",
           "aria": null,
-          "left": 569,
+          "left": 583,
           "top": 253.09,
-          "right": 781.5,
+          "right": 802.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -20316,11 +20316,11 @@
           "kind": "traffic",
           "state": "ready",
           "aria": null,
-          "left": 821.5,
+          "left": 842.5,
           "top": 253.09,
-          "right": 1034,
+          "right": 1062,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -20454,15 +20454,15 @@
     },
     "1440/dark/traffic-hidden-zero-delta": {
       "kpi": "traffic",
-      "left": 821.5,
+      "left": 842.5,
       "top": 171.09,
-      "right": 1034,
+      "right": 1062,
       "bottom": 277.09,
-      "width": 212.5,
+      "width": 219.5,
       "height": 106,
-      "labelLeft": 821.5,
-      "valueLeft": 821.5,
-      "subvalueLeft": 821.5,
+      "labelLeft": 842.5,
+      "valueLeft": 842.5,
+      "subvalueLeft": 842.5,
       "rateFlowLeft": null,
       "valueFontSize": 24,
       "valueText": "100GB",
@@ -20476,11 +20476,11 @@
       "trafficDeltaText": null,
       "trafficDeltaColor": null,
       "chart": {
-        "left": 821.5,
+        "left": 842.5,
         "top": 253.09,
-        "right": 1034,
+        "right": 1062,
         "bottom": 277.09,
-        "width": 212.5,
+        "width": 219.5,
         "height": 24
       }
     },
@@ -20495,9 +20495,9 @@
       "card": {
         "left": 44,
         "top": 81,
-        "right": 1054,
+        "right": 1110,
         "bottom": 407,
-        "width": 1010,
+        "width": 1066,
         "height": 326
       },
       "heroGrid": {
@@ -20538,21 +20538,21 @@
           "height": 330.39
         }
       ],
-      "contentWidth": 970,
+      "contentWidth": 998,
       "grid": {
         "left": 64,
         "top": 171.09,
-        "right": 1034,
+        "right": 1062,
         "bottom": 277.09,
-        "width": 970,
+        "width": 998,
         "height": 106
       },
       "kpiSection": {
         "left": 64,
         "top": 171.09,
-        "right": 1034,
+        "right": 1062,
         "bottom": 277.09,
-        "width": 970,
+        "width": 998,
         "height": 106
       },
       "headline": {
@@ -20566,27 +20566,27 @@
       "footerLine": {
         "left": 64,
         "top": 304.39,
-        "right": 1034,
+        "right": 1062,
         "bottom": 320.39,
-        "width": 970,
+        "width": 998,
         "height": 16
       },
       "footerText": "最忙节点香港-01· 负载 1.68",
       "regionChips": {
         "left": 64,
         "top": 347.7,
-        "right": 1034,
+        "right": 1062,
         "bottom": 371.7,
-        "width": 970,
+        "width": 998,
         "height": 24
       },
       "regionChipsList": [
         {
           "left": 120,
           "top": 347.7,
-          "right": 267.33,
+          "right": 272,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "AS",
           "status": "partial",
@@ -20597,11 +20597,11 @@
           "text": "亚洲6/8"
         },
         {
-          "left": 273.33,
+          "left": 278,
           "top": 347.7,
-          "right": 420.66,
+          "right": 430,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "EU",
           "status": "online",
@@ -20612,11 +20612,11 @@
           "text": "欧洲4/4"
         },
         {
-          "left": 426.66,
+          "left": 436,
           "top": 347.7,
-          "right": 573.98,
+          "right": 588,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "NA",
           "status": "partial",
@@ -20627,11 +20627,11 @@
           "text": "北美洲3/4"
         },
         {
-          "left": 579.98,
+          "left": 594,
           "top": 347.7,
-          "right": 727.33,
+          "right": 746,
           "bottom": 371.7,
-          "width": 147.34,
+          "width": 152,
           "height": 24,
           "continent": "SA",
           "status": "offline",
@@ -20642,11 +20642,11 @@
           "text": "南美洲0/1"
         },
         {
-          "left": 733.33,
+          "left": 752,
           "top": 347.7,
-          "right": 880.66,
+          "right": 904,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "AF",
           "status": "online",
@@ -20657,11 +20657,11 @@
           "text": "非洲1/1"
         },
         {
-          "left": 886.66,
+          "left": 910,
           "top": 347.7,
-          "right": 1033.98,
+          "right": 1062,
           "bottom": 371.7,
-          "width": 147.33,
+          "width": 152,
           "height": 24,
           "continent": "OC",
           "status": "online",
@@ -20690,9 +20690,9 @@
           "rect": {
             "left": 64,
             "top": 171.09,
-            "right": 1034,
+            "right": 1062,
             "bottom": 277.09,
-            "width": 970,
+            "width": 998,
             "height": 106
           }
         },
@@ -20701,9 +20701,9 @@
           "rect": {
             "left": 64,
             "top": 304.39,
-            "right": 1034,
+            "right": 1062,
             "bottom": 320.39,
-            "width": 970,
+            "width": 998,
             "height": 16
           }
         },
@@ -20712,9 +20712,9 @@
           "rect": {
             "left": 64,
             "top": 347.7,
-            "right": 1034,
+            "right": 1062,
             "bottom": 371.7,
-            "width": 970,
+            "width": 998,
             "height": 24
           },
           "insetTop": 0
@@ -20725,9 +20725,9 @@
           "kpi": "latency",
           "left": 64,
           "top": 171.09,
-          "right": 276.5,
+          "right": 283.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
           "labelLeft": 64,
           "valueLeft": 64,
@@ -20747,22 +20747,22 @@
           "chart": {
             "left": 64,
             "top": 253.09,
-            "right": 276.5,
+            "right": 283.5,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "uptime",
-          "left": 316.5,
+          "left": 323.5,
           "top": 171.09,
-          "right": 529,
+          "right": 543,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 316.5,
-          "valueLeft": 316.5,
+          "labelLeft": 323.5,
+          "valueLeft": 323.5,
           "subvalueLeft": null,
           "rateFlowLeft": null,
           "valueFontSize": 24,
@@ -20777,26 +20777,26 @@
           "trafficDeltaText": null,
           "trafficDeltaColor": null,
           "chart": {
-            "left": 316.5,
+            "left": 323.5,
             "top": 253.09,
-            "right": 529,
+            "right": 543,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "rate",
-          "left": 569,
+          "left": 583,
           "top": 171.09,
-          "right": 781.5,
+          "right": 802.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 569,
-          "valueLeft": 585,
+          "labelLeft": 583,
+          "valueLeft": 599,
           "subvalueLeft": null,
-          "rateFlowLeft": 569,
+          "rateFlowLeft": 583,
           "valueFontSize": 24,
           "valueText": "8.22MB/s",
           "subvalueText": null,
@@ -20809,24 +20809,24 @@
           "trafficDeltaText": null,
           "trafficDeltaColor": null,
           "chart": {
-            "left": 569,
+            "left": 583,
             "top": 253.09,
-            "right": 781.5,
+            "right": 802.5,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         },
         {
           "kpi": "traffic",
-          "left": 821.5,
+          "left": 842.5,
           "top": 171.09,
-          "right": 1034,
+          "right": 1062,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 106,
-          "labelLeft": 821.5,
-          "valueLeft": 821.5,
+          "labelLeft": 842.5,
+          "valueLeft": 842.5,
           "subvalueLeft": null,
           "rateFlowLeft": null,
           "valueFontSize": 24,
@@ -20841,11 +20841,11 @@
           "trafficDeltaText": null,
           "trafficDeltaColor": null,
           "chart": {
-            "left": 821.5,
+            "left": 842.5,
             "top": 253.09,
-            "right": 1034,
+            "right": 1062,
             "bottom": 277.09,
-            "width": 212.5,
+            "width": 219.5,
             "height": 24
           }
         }
@@ -20857,9 +20857,9 @@
           "aria": null,
           "left": 64,
           "top": 253.09,
-          "right": 276.5,
+          "right": 283.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -20989,11 +20989,11 @@
           "kind": "uptime",
           "state": "ready",
           "aria": null,
-          "left": 316.5,
+          "left": 323.5,
           "top": 253.09,
-          "right": 529,
+          "right": 543,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -21155,11 +21155,11 @@
           "kind": "rate",
           "state": "ready",
           "aria": null,
-          "left": 569,
+          "left": 583,
           "top": 253.09,
-          "right": 781.5,
+          "right": 802.5,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -21373,11 +21373,11 @@
           "kind": "traffic",
           "state": "ready",
           "aria": null,
-          "left": 821.5,
+          "left": 842.5,
           "top": 253.09,
-          "right": 1034,
+          "right": 1062,
           "bottom": 277.09,
-          "width": 212.5,
+          "width": 219.5,
           "height": 24,
           "linePaths": [
             {
@@ -21511,14 +21511,14 @@
     },
     "1440/dark/traffic-hidden-missing-delta": {
       "kpi": "traffic",
-      "left": 821.5,
+      "left": 842.5,
       "top": 171.09,
-      "right": 1034,
+      "right": 1062,
       "bottom": 277.09,
-      "width": 212.5,
+      "width": 219.5,
       "height": 106,
-      "labelLeft": 821.5,
-      "valueLeft": 821.5,
+      "labelLeft": 842.5,
+      "valueLeft": 842.5,
       "subvalueLeft": null,
       "rateFlowLeft": null,
       "valueFontSize": 24,
@@ -21533,11 +21533,11 @@
       "trafficDeltaText": null,
       "trafficDeltaColor": null,
       "chart": {
-        "left": 821.5,
+        "left": 842.5,
         "top": 253.09,
-        "right": 1034,
+        "right": 1062,
         "bottom": 277.09,
-        "width": 212.5,
+        "width": 219.5,
         "height": 24
       }
     }

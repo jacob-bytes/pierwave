@@ -17,13 +17,13 @@
   国家明细浮层单独特写；
 - `no-data-gap-closeup-1440-dark.png`：延迟列（含无数据缺口）3x 特写；
 - `no-data-gap-sparkline-1440-dark.png`：迷你图 3x 特写；
-- `card-globe-gap-1440-dark.png` / `card-globe-gap-1440-light.png`：
-  卡片右缘 / 第 3 张服务器卡右缘 / 地球左缘的 3x 特写（一个 16px gap）；
+- `card-globe-merge-1440-dark.png` / `card-globe-merge-1440-light.png`：
+  卡片右缘 / 地球左缘的 3x 特写：卡片向右压住地球 40px，背景与边框在交界处淡出；
 - `hero-breathing-ring-1440-dark.png`：等 12s 让 JP 转到正面后的呼吸环；
 - `hero-reduced-motion-1440-dark.png`：减动效下呼吸环关闭。
 
 断言（`report.json`）：四列等分铺满卡片内容宽度（误差 ≤2px，实测
-latency 212.5px / uptime 212.5px / rate 212.5px / traffic 212.5px）、列距 32–44px、卡片四段间距 ≤28px（1440 实测 headline→stats 27.29px / stats→footer 27.3px / footer→regions 27.31px；
+latency 219.5px / uptime 219.5px / rate 219.5px / traffic 219.5px）、列距 32–44px、卡片四段间距 ≤28px（1440 实测 headline→stats 27.29px / stats→footer 27.3px / footer→regions 27.31px；
 390 实测 headline→stats 20px / stats→footer 20px / footer→regions 12px；1024 / 1280 只量不截图，四段同样完整落在卡片内）、
 数值 24px、标签 / 数值 / 趋势线左对齐、趋势线宽度跟随列宽、
 折线与补线保持 1.5px、四张图都有面积填充（12% ≤ 15%、颜色跟随线色、
@@ -34,8 +34,8 @@ latency 212.5px / uptime 212.5px / rate 212.5px / traffic 212.5px）、列距 32
 脚注只保留「最忙节点 · 负载」、大洲 chips ≤6 且按节点数降序、
 悬停明细行数 = min(8, 国家数) 且每行是「国家名 + 在线/总数」、
 390 无横向溢出、地球占最后 1 列（300–340px）、卡片右缘 = 第 3 张服务器卡
-右缘（≤1px）、卡片高度不超过地球、卡片与地球之间一个 16px gap、呼吸环
-2.4s 且 reduced-motion 关闭、截图时没有 hover。
+右缘 + 56px 渐隐延伸、卡片高度不超过地球、卡片向右与地球重叠 40px（32–48px）、
+呼吸环 2.4s 且 reduced-motion 关闭、截图时没有 hover。
 
 **English**: Acceptance screenshots and measurements for the public status hero.
 
@@ -56,13 +56,14 @@ latency 212.5px / uptime 212.5px / rate 212.5px / traffic 212.5px）、列距 32
 - `region-detail-tooltip-1440-{dark,light}.png`: the country breakdown tooltip alone;
 - `no-data-gap-closeup-1440-dark.png`: 3x close-up of the latency column with a no-data gap;
 - `no-data-gap-sparkline-1440-dark.png`: 3x sparkline close-up;
-- `card-globe-gap-1440-{dark,light}.png`: 3x close-up of the card's right edge,
-  the third server card's right edge and the globe's left edge (one 16px gap);
+- `card-globe-merge-1440-{dark,light}.png`: 3x close-up of the card's right
+  edge and the globe's left edge: the card reaches 40px over the globe and its
+  background and border dissolve across the seam;
 - `hero-breathing-ring-1440-dark.png`: the breathing ring once JP rotates to the front (12s wait);
 - `hero-reduced-motion-1440-dark.png`: reduced motion, breathing ring off.
 
 Checks in `report.json`: four equal tracks filling the card's content width
-(≤2px error; measured latency 212.5px / uptime 212.5px / rate 212.5px / traffic 212.5px), a 32–44px gutter, every card section gap
+(≤2px error; measured latency 219.5px / uptime 219.5px / rate 219.5px / traffic 219.5px), a 32–44px gutter, every card section gap
 ≤28px (1440: headline→stats 27.29px / stats→footer 27.3px / footer→regions 27.31px; 390: headline→stats 20px / stats→footer 20px / footer→regions 12px; 1024 / 1280 are
 measurement-only, with every section still inside the card), 24px values,
 label/value/chart left-aligned, chart width follows the column, 1.5px lines and
@@ -76,10 +77,10 @@ negative = warning, |Δ|<1% = flat; hidden when the average is 0 or a field is
 missing), the footer keeps only "busiest node · load", at most 6 continent chips
 sorted by node count, the hover breakdown rows = min(8, countries) with
 "country name + online/total", no horizontal overflow at 390, the globe taking
-the last column (300–340px), the card's right edge on the third server card's
-right edge (≤1px), the card no taller than the globe, one 16px gap between card
-and globe, a 2.4s breathing ring that turns off under reduced motion, and no
-hover tooltip in any screenshot.
+the last column (300–340px), the card's right edge 56px past the third server
+card's right edge, the card no taller than the globe, a 40px overlap between the
+card and the globe (32–48px), a 2.4s breathing ring that turns off under reduced
+motion, and no hover tooltip in any screenshot.
 
-Generated: 2026-11-29T09:52:46.297Z
+Generated: 2026-11-29T10:04:08.373Z
 Checks: 129/129 passed

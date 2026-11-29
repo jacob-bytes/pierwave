@@ -6,7 +6,8 @@
 // 覆盖：
 // - 1440 亮 / 暗：四列等分铺满卡片内容宽度（误差 ≤2px）、列距 32–44px、
 //   数值 24px、标签 / 数值 / 趋势线左对齐、地球占最后 1 列（300–340px）+ 呼吸环、
-//   卡片右缘 = 第 3 张服务器卡右缘、卡片四段间距 ≤28px；
+//   卡片右缘 = 第 3 张服务器卡右缘 + 56px（渐隐向右延伸）、卡片四段间距 ≤28px；
+// - 卡片向右与地球重叠 40px（32–48px 区间）：背景 72% 后淡出、边框右端不可见；
 // - 四张迷你图都有面积填充（12% ≤ 15%，颜色跟随线色，速率上下行各一片）；
 // - 第四块流量：今日大数字 / 累计副行来自 summary，迷你图由 rate 积分；
 // - 脚注只保留「最忙节点 · 负载」，不再重复累计 / 今日流量；
@@ -675,6 +676,11 @@ async function measure(page) {
 
 const BASELINE_Y = 23;
 const VALUE_FONT_1440 = 24;
+/** 卡片为向右渐隐多占的距离：`lg:-mr-14` = 56px。 */
+const CARD_FADE_EXTEND = 56;
+/** 卡片右缘越过地球左缘的重叠区间（56px − 16px 栏距 = 40px）。 */
+const CARD_GLOBE_OVERLAP_MIN = 32;
+const CARD_GLOBE_OVERLAP_MAX = 48;
 
 function assertChartContinuity(label, metrics) {
   for (const chart of metrics.charts) {
@@ -1068,13 +1074,16 @@ async function runViewport(browser, base, { width, height, theme }) {
       JSON.stringify({ disc: metrics.disc, tracks }),
     );
     check(
-      `${label}: 卡片右缘 = 第 3 张服务器卡右缘（≤1px）`,
+      `${label}: 卡片右缘 = 第 3 张服务器卡右缘 + ${CARD_FADE_EXTEND}px（≤1px）`,
       metrics.card !== null &&
         metrics.serverCards[2] !== null &&
-        Math.abs(metrics.card.right - metrics.serverCards[2].right) <= 1,
+        Math.abs(
+          metrics.card.right - metrics.serverCards[2].right - CARD_FADE_EXTEND,
+        ) <= 1,
       JSON.stringify({
         cardRight: metrics.card?.right,
         thirdServerCardRight: metrics.serverCards[2]?.right,
+        extend: CARD_FADE_EXTEND,
       }),
     );
     check(
@@ -1092,14 +1101,19 @@ async function runViewport(browser, base, { width, height, theme }) {
       metrics.globePosition !== "absolute",
       metrics.globePosition,
     );
+    const overlap =
+      metrics.card !== null && metrics.disc !== null
+        ? Number((metrics.card.right - metrics.disc.left).toFixed(2))
+        : null;
     check(
-      `${label}: 卡片与地球之间留一个 16px gap`,
-      metrics.disc !== null &&
-        metrics.card !== null &&
-        Math.abs(metrics.disc.left - metrics.card.right - 16) <= 1,
+      `${label}: 卡片向右与地球重叠 ${overlap ?? "—"}px（32–48px）`,
+      overlap !== null &&
+        overlap >= CARD_GLOBE_OVERLAP_MIN &&
+        overlap <= CARD_GLOBE_OVERLAP_MAX,
       JSON.stringify({
         cardRight: metrics.card?.right,
         discLeft: metrics.disc?.left,
+        overlap,
       }),
     );
 
@@ -1444,8 +1458,8 @@ async function runRingEvidence(browser, base) {
 }
 
 /**
- * 卡片右缘 / 地球左缘的 3x 特写：证明 KPI 卡片右缘与第 3 张服务器卡对齐，
- * 且与地球之间只隔一个 16px gap。亮暗各一张。
+ * 卡片右缘 / 地球左缘的 3x 特写：卡片向右越过 16px 栏距、压住地球左缘 40px，
+ * 背景与边框在交界处淡出。亮暗各一张。
  */
 async function runCardGlobeGap(browser, base, theme) {
   const label = `1440/${theme}-card-globe-gap`;
@@ -1459,31 +1473,39 @@ async function runCardGlobeGap(browser, base, theme) {
   report.metrics[label] = metrics;
 
   check(
-    `${label}: 卡片右缘 = 第 3 张服务器卡右缘（≤1px）`,
+    `${label}: 卡片右缘 = 第 3 张服务器卡右缘 + ${CARD_FADE_EXTEND}px（≤1px）`,
     metrics.card !== null &&
       metrics.serverCards[2] !== null &&
-      Math.abs(metrics.card.right - metrics.serverCards[2].right) <= 1,
+      Math.abs(
+        metrics.card.right - metrics.serverCards[2].right - CARD_FADE_EXTEND,
+      ) <= 1,
     JSON.stringify({
       cardRight: metrics.card?.right,
       thirdServerCardRight: metrics.serverCards[2]?.right,
     }),
   );
+  const overlap =
+    metrics.card !== null && metrics.disc !== null
+      ? Number((metrics.card.right - metrics.disc.left).toFixed(2))
+      : null;
   check(
-    `${label}: 卡片与地球之间一个 16px gap`,
-    metrics.card !== null &&
-      metrics.disc !== null &&
-      Math.abs(metrics.disc.left - metrics.card.right - 16) <= 1,
+    `${label}: 卡片向右与地球重叠 ${overlap ?? "—"}px（32–48px）`,
+    overlap !== null &&
+      overlap >= CARD_GLOBE_OVERLAP_MIN &&
+      overlap <= CARD_GLOBE_OVERLAP_MAX,
     JSON.stringify({
       cardRight: metrics.card?.right,
       discLeft: metrics.disc?.left,
+      overlap,
     }),
   );
 
-  const x = Math.max(0, metrics.disc.left - 150);
+  // 特写以交界为中心：左侧留 130px 看卡片淡出，右侧留 130px 看地球点阵。
+  const x = Math.max(0, metrics.disc.left - 130);
   const y = Math.max(0, metrics.card.top + 12);
-  const right = Math.min(metrics.viewport.width, metrics.disc.left + 110);
+  const right = Math.min(metrics.viewport.width, metrics.disc.left + 130);
   const bottom = metrics.card.bottom - 12;
-  await capturePage(page, `card-globe-gap-1440-${theme}`, {
+  await capturePage(page, `card-globe-merge-1440-${theme}`, {
     clip: {
       x,
       y,
@@ -1758,8 +1780,8 @@ writeFileSync(
   国家明细浮层单独特写；
 - \`no-data-gap-closeup-1440-dark.png\`：延迟列（含无数据缺口）3x 特写；
 - \`no-data-gap-sparkline-1440-dark.png\`：迷你图 3x 特写；
-- \`card-globe-gap-1440-dark.png\` / \`card-globe-gap-1440-light.png\`：
-  卡片右缘 / 第 3 张服务器卡右缘 / 地球左缘的 3x 特写（一个 16px gap）；
+- \`card-globe-merge-1440-dark.png\` / \`card-globe-merge-1440-light.png\`：
+  卡片右缘 / 地球左缘的 3x 特写：卡片向右压住地球 40px，背景与边框在交界处淡出；
 - \`hero-breathing-ring-1440-dark.png\`：等 12s 让 JP 转到正面后的呼吸环；
 - \`hero-reduced-motion-1440-dark.png\`：减动效下呼吸环关闭。
 
@@ -1775,8 +1797,8 @@ ${columnText}）、列距 32–44px、卡片四段间距 ≤28px（1440 实测 $
 脚注只保留「最忙节点 · 负载」、大洲 chips ≤6 且按节点数降序、
 悬停明细行数 = min(8, 国家数) 且每行是「国家名 + 在线/总数」、
 390 无横向溢出、地球占最后 1 列（300–340px）、卡片右缘 = 第 3 张服务器卡
-右缘（≤1px）、卡片高度不超过地球、卡片与地球之间一个 16px gap、呼吸环
-2.4s 且 reduced-motion 关闭、截图时没有 hover。
+右缘 + 56px 渐隐延伸、卡片高度不超过地球、卡片向右与地球重叠 40px（32–48px）、
+呼吸环 2.4s 且 reduced-motion 关闭、截图时没有 hover。
 
 **English**: Acceptance screenshots and measurements for the public status hero.
 
@@ -1797,8 +1819,9 @@ ${columnText}）、列距 32–44px、卡片四段间距 ≤28px（1440 实测 $
 - \`region-detail-tooltip-1440-{dark,light}.png\`: the country breakdown tooltip alone;
 - \`no-data-gap-closeup-1440-dark.png\`: 3x close-up of the latency column with a no-data gap;
 - \`no-data-gap-sparkline-1440-dark.png\`: 3x sparkline close-up;
-- \`card-globe-gap-1440-{dark,light}.png\`: 3x close-up of the card's right edge,
-  the third server card's right edge and the globe's left edge (one 16px gap);
+- \`card-globe-merge-1440-{dark,light}.png\`: 3x close-up of the card's right
+  edge and the globe's left edge: the card reaches 40px over the globe and its
+  background and border dissolve across the seam;
 - \`hero-breathing-ring-1440-dark.png\`: the breathing ring once JP rotates to the front (12s wait);
 - \`hero-reduced-motion-1440-dark.png\`: reduced motion, breathing ring off.
 
@@ -1817,10 +1840,10 @@ negative = warning, |Δ|<1% = flat; hidden when the average is 0 or a field is
 missing), the footer keeps only "busiest node · load", at most 6 continent chips
 sorted by node count, the hover breakdown rows = min(8, countries) with
 "country name + online/total", no horizontal overflow at 390, the globe taking
-the last column (300–340px), the card's right edge on the third server card's
-right edge (≤1px), the card no taller than the globe, one 16px gap between card
-and globe, a 2.4s breathing ring that turns off under reduced motion, and no
-hover tooltip in any screenshot.
+the last column (300–340px), the card's right edge 56px past the third server
+card's right edge, the card no taller than the globe, a 40px overlap between the
+card and the globe (32–48px), a 2.4s breathing ring that turns off under reduced
+motion, and no hover tooltip in any screenshot.
 
 Generated: ${report.generatedAt}
 Checks: ${report.checks.length - failed.length}/${report.checks.length} passed

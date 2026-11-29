@@ -332,6 +332,69 @@
 }
 
 /*
+ * 页头 KPI 卡片：向右溶解，与点阵地球接成一块。
+ *
+ * 左侧 0–72% 仍是完整实心卡片（结论、四个 KPI、趋势线都在这里读）；72% 后
+ * 开始变淡，88% 只剩 45% 卡片色，到 100% 全透明、落在页面底色上。卡片用
+ * `lg:-mr-14`（56px）越过 16px 栏距、压住地球左缘 40px，地球点阵从半透明的
+ * 卡尾里透出来，不再有「实心卡 vs 透明球」的硬交界。
+ *
+ * 边框不能直接画在卡片上：1px 的右 / 上 / 下边会在右端留下一条硬线。这里改用
+ * `::before` 描边 + 水平遮罩（75% → 100% 淡出），右缘没有可扫描到的连续边线。
+ * 卡片自己的圆角仍在左侧成立；右端已经透明，圆角看不出来也不影响。卡片同时
+ * 去掉 `shadow-card`：落影是带硬边的矩形，会在右端留下暗边，渐隐面不再叠加。
+ *
+ * 只改卡片材质，不动内部布局；文字与图表的对比度由 `.hero-card` 下的节点
+ * 自己保证（渐隐区里的 chips / 流量数值在截图脚本里实测对比度）。
+ */
+.hero-card {
+  background-color: transparent;
+  background-image: linear-gradient(
+    90deg,
+    var(--card) 0%,
+    var(--card) 72%,
+    color-mix(in oklab, var(--card) 45%, transparent) 88%,
+    transparent 100%
+  );
+}
+
+.hero-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border: 1px solid color-mix(in oklab, var(--foreground) 10%, transparent);
+  border-radius: inherit;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, #000 0 75%, transparent 100%);
+  mask-image: linear-gradient(90deg, #000 0 75%, transparent 100%);
+}
+
+/*
+ * 渐隐区里的大洲 chips：文字必须保持 ≥4.5:1。
+ *
+ * 状态色本身放在同色 8% 底上，实测最近只有 4.39:1（亮色 destructive），
+ * 且计数还带 80% 透明度，会进一步拉低实际渲染对比度。这里只把文字向
+ * `--foreground` 混 20%：暗色主题提亮、亮色主题压暗，不新增色相；计数
+ * 取消 80% 透明度。底色 / 描边（8% / 25%）保持不变。
+ */
+[data-region-chip][data-region-status="online"] {
+  color: color-mix(in oklab, var(--success) 80%, var(--foreground));
+}
+
+[data-region-chip][data-region-status="partial"] {
+  color: color-mix(in oklab, var(--warning) 80%, var(--foreground));
+}
+
+[data-region-chip][data-region-status="offline"] {
+  color: color-mix(in oklab, var(--destructive) 80%, var(--foreground));
+}
+
+[data-region-chip] > .tnum {
+  opacity: 1;
+}
+
+/*
  * 小字号语义类：全站文字下限是 11px（见 docs/DESIGN.md「字号 / Typography」），
  * 而「常用辅助信息」统一落在 12px —— 行内元信息、时间戳、说明、图例正文。
  * `.type-micro` 就是这一档的语义类：12px + 0.01em 字距。

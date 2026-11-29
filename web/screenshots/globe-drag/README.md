@@ -14,7 +14,7 @@
 | 俄罗斯 / Russia（无节点） | 中性 / neutral | neutral rgba(244, 244, 244, 46) |
 
 点阵归属（抽 4 个真实坐标，脚本独立重建图集验证）：上海 → CN、巴黎 → FR、
-悉尼 → AU、莫斯科 → RU。首帧归属耗时 **8.5ms**，
+悉尼 → AU、莫斯科 → RU。首帧归属耗时 **7.9ms**，
 **6847 / 6847**
 个陆地点全部命中（国界 1px 混色由 5×5 邻域多数表决消掉）。
 
@@ -35,7 +35,7 @@ the brighter, larger lights; tooltips are unchanged. Auto-spin is **0.08 rad/s**
 
 Attribution probes (four real coordinates, checked by rebuilding the atlas
 independently in the script): Shanghai → CN, Paris → FR, Sydney → AU, Moscow →
-RU. First-frame attribution took **8.5ms** and
+RU. First-frame attribution took **7.9ms** and
 resolved **6847 / 6847**
 land samples (5x5 neighbourhood voting removes 1px border blends).
 
@@ -55,7 +55,7 @@ the view stays where it was released.
 |---|---|
 | 陆地点阵 / land samples | 6847 |
 | 归到国家 / attributed | 6847 |
-| 归属计算 / attribution cost | 8.5 ms（一次 / once） |
+| 归属计算 / attribution cost | 7.9 ms（一次 / once） |
 | 国家数 / countries in atlas | 234 |
 | 有节点国家点阵透明度 / lit country dot alpha | 0.8 |
 | 无节点国家点阵透明度 / neutral dot alpha | 0.35 |
@@ -63,7 +63,7 @@ the view stays where it was released.
 | 拖拽灵敏度 / drag sensitivity | 0.55° / px 水平，0.35° / px 垂直 |
 | 俯仰上限 / pitch limit | ±35° |
 | 惯性 / inertia | 最后 100ms 采样，0.94/帧衰减，最长 600ms |
-| 惯性实测 / measured inertia | 598 ms（velocity -7.377 → 0） |
+| 惯性实测 / measured inertia | 616 ms（velocity -7.332 → 0） |
 | 拖拽前角度 / rotation before | 141° |
 | 水平拖拽 150px / 150px drag | -83° |
 | 俯仰 / pitch after drag | 35° → -35° |
@@ -79,5 +79,5 @@ RU in one frame), `country-cn-online.png` (3/3 all online), `country-jp-partial.
 `reduced-motion-before/after-drag.png` pair. `report.json` holds every
 assertion plus the raw pixel / angle readings.
 
-Generated: 2026-11-29T09:51:30.028Z
+Generated: 2026-11-29T10:04:54.391Z
 Checks: 75/75 passed
