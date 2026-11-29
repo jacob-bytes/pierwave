@@ -150,8 +150,11 @@ test("card sections are evenly spread with no gap over 28px at lg", () => {
     /data-slot="hero-kpi-section"\s+className="mt-5 min-w-0 lg:mt-0"/,
   );
   assert.match(hero, /<div className="mt-5 min-w-0 lg:mt-0">/);
-  assert.match(hero, /pt-3[\s\S]{0,80}sm:flex-row/);
-  assert.match(hero, /max-sm:flex-none/);
+  assert.match(hero, /pt-3[\s\S]{0,120}sm:flex-row/);
+  // 标题在最左、标签行在标题右侧同一行；<sm 时标题自己一行、标签换行。
+  assert.match(hero, /data-region-title/);
+  assert.match(hero, /max-sm:gap-1/);
+  assert.match(hero, /data-region-labels[\s\S]{0,120}flex-wrap/);
   // 地区 chips 不再用 mt-auto 吃掉全部剩余高度（那正是旧版的大空隙）。
   assert.doesNotMatch(hero, /mt-auto flex min-w-0 flex-wrap/);
 });
@@ -294,14 +297,14 @@ test("both locales carry the four chart labels and the empty label", () => {
   }
 });
 
-test("continent distribution is a 6px bar with aligned segment labels", () => {
+test("continent distribution is a 4px bar with labels above it", () => {
   const hero = read("../components/status/Hero.tsx");
   const regions = read("./statusRegions.ts");
   const css = read("../index.css");
-  // 数据层：6px 高 / 1px 间隙 / 其余段 0.35 / 明细最多 8 行。
-  assert.match(regions, /REGION_SEGMENT_HEIGHT = 6/);
+  // 数据层：4px 高 / 1px 间隙 / 其余段 0.35 / 明细最多 8 行。
+  assert.match(regions, /REGION_SEGMENT_HEIGHT = 4/);
   assert.match(regions, /REGION_SEGMENT_GAP = 1/);
-  assert.match(regions, /REGION_LABEL_DOT_ONLY_SHARE = 0\.1/);
+  assert.match(regions, /REGION_LABEL_SHORT_SHARE = 0\.1/);
   assert.match(regions, /REGION_DIMMED_OPACITY = 0\.35/);
   assert.match(regions, /REGION_DETAIL_LIMIT = 8/);
   assert.match(regions, /b\.total - a\.total/);
@@ -330,9 +333,14 @@ test("continent distribution is a 6px bar with aligned segment labels", () => {
     );
   }
   assert.doesNotMatch(hero, /RegionChip|data-region-chip|bg-success\/\[0\.08\]/);
-  // 堆叠条：6px 高、胶囊圆角；1px 段间距由透明右边框 + padding clip 实现，
-  // 元素宽度仍严格等于占比。
+  // 堆叠条：4px 高、胶囊圆角；1px 段间距由透明右边框 + padding clip 实现，
+  // 元素宽度仍严格等于占比。标签在条上方，且比条先出现。
   assert.match(hero, /data-region-bar/);
+  assert.ok(
+    hero.indexOf("data-region-labels") <
+      hero.indexOf("data-region-bar\n"),
+    "标签行必须在堆叠条上方",
+  );
   assert.match(hero, /data-region-segment/);
   assert.match(hero, /width: `\$\{share \* 100\}%`/);
   assert.match(hero, /borderRightWidth/);
@@ -352,17 +360,25 @@ test("continent distribution is a 6px bar with aligned segment labels", () => {
     ),
     /onClick|<button|role="button"/,
   );
-  // 标签与段一一对齐：每个段一个容器、宽度 = 占比、<10% 降级成圆点。
+  // 标签与段一一对齐：每个段一个容器、宽度 = 占比；<10% 用「状态点 + 简称」，
+  // 完整数字只进 tooltip，不再只剩一个孤零零的圆点。
   assert.match(hero, /data-region-label/);
   assert.match(hero, /segments\.map\(\(segment, index\) =>/);
   assert.doesNotMatch(hero, /labels\.labels\.map|CONTINENT_LABEL_LIMIT/);
-  assert.match(hero, /data-region-label-mode=\{full \? "full" : "dot"\}/);
+  assert.match(hero, /data-region-label-mode=\{full \? "full" : "short"\}/);
   assert.match(hero, /regionLabelMode\(share\)/);
+  assert.match(hero, /continentShortNameKey/);
+  // 宽度 = 占比；最小宽度只保证放得下状态点，390 下允许换行而不是截字。
+  assert.match(hero, /min-w-2\.5/);
+  assert.match(hero, /max-sm:min-w-max/);
+  assert.match(hero, /onPointerEnter=\{\(\) => onEnter\(group\.continent\)\}/);
   // 窄容器（390 的 12.5% 段）只留名称，数字交给 tooltip；不出现半截文字。
   assert.match(
     css,
-    /\[data-region-label\]\s*{\s*container-type: inline-size/,
+    /\[data-region-label-mode="full"\]\s*{\s*container-type: inline-size/,
   );
+  // 短标签不能设 container-type，否则 min-width: max-content 失效、简称被截断。
+  assert.doesNotMatch(css, /\[data-region-label\]\s*{[^}]*container-type/);
   assert.match(
     css,
     /@container \(max-width: 46px\)[\s\S]{0,120}\[data-region-label-count\]/,
@@ -381,11 +397,12 @@ test("continent distribution is a 6px bar with aligned segment labels", () => {
   assert.match(hero, /regionCountryDetails\(group\)/);
   assert.match(hero, /data-region-detail-more/);
 
-  // 标题行浅色胶囊：警告态用 warning/8 + warning/20；状态点保持静态。
+  // 标题行浅色胶囊：警告态用 warning/8 + warning/20；只有「活着」的状态点
+  // 复用 .status-breathe（2s、opacity 1→0.55），离线 / 异常保持静止。
   assert.match(hero, /bg-warning\/8/);
   assert.match(hero, /border-warning\/20/);
   assert.match(hero, /data-hero-headline-capsule/);
-  assert.doesNotMatch(hero, /status-breathe/);
+  assert.match(hero, /calm && "status-breathe"/);
   // 最忙节点前的小 CpuIcon（12–14px，muted）。
   assert.match(hero, /CpuIcon/);
   assert.match(hero, /size-3\.5/);
@@ -443,7 +460,25 @@ test("both locales carry the stacked-region keys", () => {
     ]) {
       assert.match(locale, new RegExp(`\\b${continent}: "`));
     }
+    // <10% 的窄标签用简称；两套语言都必须有这一组键。
+    assert.match(locale, /continentsShort: \{/);
+    const short = locale.slice(locale.indexOf("continentsShort:"));
+    for (const continent of [
+      "as",
+      "eu",
+      "na",
+      "sa",
+      "af",
+      "oc",
+      "an",
+      "other",
+    ]) {
+      assert.match(short.slice(0, 400), new RegExp(`\\b${continent}: "`));
+    }
   }
+  assert.match(locales.zh, /sa: "南美"/);
+  assert.match(locales.zh, /na: "北美"/);
+  assert.match(locales.en, /sa: "S\. Am\."/);
 });
 
 test("hero tolerates an old backend without series", () => {
@@ -470,14 +505,26 @@ test("all four KPI numbers share the 19/26/24px scale and 12px units", () => {
     hero,
     /text-\[19px\] leading-none font-semibold whitespace-nowrap sm:text-\[26px\] lg:text-\[24px\]/,
   );
-  // `%` 从大数字里拆出来，和 ms / MB\/s 一样是 12px muted。
-  assert.match(
-    hero,
-    /text-xs font-normal text-muted-foreground[\s\S]{0,80}>\s*%\s*</,
+  // `%` 从大数字里拆出来，和 ms / MB\/s 一样是 12px muted、不跟随主数值字号；
+  // 390 下收到 11px，且单位本身不换行。
+  const units = [
+    ...hero.matchAll(
+      /text-\[12px\] text-muted-foreground font-normal whitespace-nowrap max-sm:text-\[11px\]/g,
+    ),
+  ];
+  assert.equal(units.length, 4, "四个单位都要用 12px / 390 11px 这一档");
+  assert.equal(
+    (hero.match(/data-slot="hero-kpi-unit"/g) ?? []).length,
+    4,
+    "速率、延迟、可用率、流量各有一个单位",
   );
   assert.match(
     hero,
-    /text-xs font-normal text-muted-foreground[\s\S]{0,80}>\s*ms\s*</,
+    /data-slot="hero-kpi-unit"[\s\S]{0,160}>\s*%\s*<\/span>/,
+  );
+  assert.match(
+    hero,
+    /data-slot="hero-kpi-unit"[\s\S]{0,160}>\s*ms\s*<\/span>/,
   );
 });
 

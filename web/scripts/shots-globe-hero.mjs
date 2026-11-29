@@ -15,8 +15,9 @@
  *   60%→100% 遮罩淡出；像素扫描证明右缘没有连续 1px 硬线、卡片—地球交界
  *   ±40px 内相邻列色差 ≤2；渐隐区大洲标签 / 流量文字对比度 ≥4.5:1；
  * - 地球独立成块（无背景 / 边框 / 环 / 影）；图例收成右上角问号 button + tooltip；
- * - <lg 地球落到卡片下方，390 下 232px（220–240 区间）；大洲堆叠条三色 + 其他，
- *   悬停展开国家明细（最多 8 行 + N）；
+ * - <lg 地球落到卡片下方，390 下 232px（220–240 区间）；4px 大洲堆叠条三色 +
+ *   其他，标签在条上方、与段左缘对齐（<10% 显示「状态点 + 简称」），
+ *   悬停段 / 标签展开国家明细（最多 8 行 + N）；
  * - 陆地点阵 / 节点对比度实测（暗色 foreground 45%、亮色中性点合成 #b3b8c4，
  *   中性 0.48 / 有节点 0.9、自转 0.08 rad/s）；
  * - 陆地点阵 1.5° 采样、节点三档状态色（全在线 / 部分离线 / 全离线）像素取样；
@@ -37,8 +38,9 @@
  * ±40px of the card-globe seam, and ≥4.5:1 text contrast for the region labels /
  * traffic values in the fade;
  * no card material on the globe, the legend collapsed into a "?" button +
- * tooltip; <lg globe below the card (232px at 390); the continent stack (three tones +
- * Other + N, country detail on hover) and measured dot/node contrast;
+ * tooltip; <lg globe below the card (232px at 390); the 4px continent stack (three
+ * tones + Other, labels above the bar aligned to each segment, a dot + short name
+ * below 10%, country detail on hover) and measured dot/node contrast;
  * 1.5° dot sampling; status-coloured nodes verified from canvas pixels; node
  * radius grows with node count and the node keeps a card-coloured stroke; hover
  * tooltip with country, totals and at most three node names (one shot per
@@ -320,6 +322,19 @@ const PUBLIC_STATUS = {
 };
 
 /**
+ * 全部在线 + 高可用率：标题结论是「全部在线」，状态点才会挂 `.status-breathe`
+ * （2s、opacity 1→0.55）。默认 fixture 含离线节点，圆点按约定保持静止。
+ */
+const CALM_STATUS = {
+  ...PUBLIC_STATUS,
+  summary: {
+    ...PUBLIC_STATUS.summary,
+    servers_online: SERVERS.length,
+  },
+  servers: SERVERS.map((server) => ({ ...server, online: true })),
+};
+
+/**
  * 空数据：`series` 三条数组全 null、所有机器都没有 24h 采样桶。
  *
  * 四张迷你图必须同时进空态；卡片里「数据收集中」只允许出现一次。
@@ -515,7 +530,7 @@ const report = {
     cardGlobeOverlap: `${CARD_OVERLAP_PX}px (card lg:-mr-14 = ${CARD_EXTEND_PX}px > 16px grid gap)`,
     legend: "small ? button with a hover/focus tooltip, no standing caption",
     regionBar:
-      "stacked 6px bar, width = node share, one aligned label per segment (dot only below 10%), country detail on hover/focus",
+      "stacked 4px bar, width = node share, one aligned label above each segment (dot + short name below 10%, full numbers in the tooltip), country detail on hover/focus",
   },
   fixture: {
     servers: SERVERS.length,
@@ -1398,12 +1413,18 @@ async function measure(page) {
           backgroundColor: style.backgroundColor,
           borderColor: style.borderTopColor,
           borderRadius: style.borderRadius,
+          color: style.color,
           dot: dot
             ? {
                 ...rect(dot),
                 backgroundColor: getComputedStyle(dot).backgroundColor,
                 animationName: getComputedStyle(dot).animationName,
                 animationDuration: getComputedStyle(dot).animationDuration,
+                animationIterationCount: getComputedStyle(dot)
+                  .animationIterationCount,
+                animationTimingFunction:
+                  getComputedStyle(dot).animationTimingFunction,
+                opacity: getComputedStyle(dot).opacity,
               }
             : null,
         };
@@ -1496,6 +1517,7 @@ async function measure(page) {
       heroAria: card?.getAttribute("aria-label") ?? null,
       mutedForeground: resolveVar("--muted-foreground"),
       palette: {
+        primary: resolveVar("--primary"),
         online: resolveVar("--success"),
         partial: resolveVar("--warning"),
         offline: resolveVar("--destructive"),
@@ -1525,6 +1547,12 @@ async function measure(page) {
         ? [...serverGrid.children].slice(0, 4).map((element) => rect(element))
         : [],
       regionRow: rect(regionRow),
+      regionTitle: rect(document.querySelector("[data-region-title]")),
+      regionLabelRows: [
+        ...document.querySelectorAll("[data-region-label]"),
+      ].map((element) =>
+        Number(element.getBoundingClientRect().top.toFixed(2)),
+      ),
       regionBar: rect(regionBar),
       regionBarStyle: (() => {
         if (!regionBar) return null;
@@ -2354,6 +2382,7 @@ async function checkHintTooltip(
         }),
       ),
       palette: {
+        primary: resolveVar("--primary"),
         online: resolveVar("--success"),
         partial: resolveVar("--warning"),
         offline: resolveVar("--destructive"),
@@ -2492,13 +2521,16 @@ async function checkHintTooltip(
 }
 
 /**
- * 大洲堆叠条：每段宽度 = 节点占比 / 三色映射 / 3 个常驻标签 / 不溢出。
+ * 大洲堆叠条：每段宽度 = 节点占比 / 三色映射 / 标签在条上方 / 不溢出。
  *
- * 段与段之间用 2px 透明右边框实现视觉间隙；`getBoundingClientRect` 量到的
+ * 段与段之间用 1px 透明右边框实现视觉间隙；`getBoundingClientRect` 量到的
  * 元素宽度仍严格等于节点占比（误差 ≤1%），所以这里直接按宽度判定。
+ * 标签在条上方、与段共用百分比宽度；<10% 的窄标签显示「状态点 + 简称」，
+ * 390 放不下时换行（首行标签仍与段左缘对齐）。
  */
 function assertRegionBar(label, metrics) {
   const expected = SEGMENTS;
+  const narrow = metrics.viewport.width < 640;
   check(
     `${label}: 堆叠条每段对应一个大洲（共 ${metrics.segments.length} 段）`,
     metrics.segments.length === expected.length &&
@@ -2550,7 +2582,7 @@ function assertRegionBar(label, metrics) {
     ),
   );
   check(
-    `${label}: 三段宽度之和 = 条宽（段间 2px 间隙不撑宽）`,
+    `${label}: 三段宽度之和 = 条宽（段间 1px 间隙不撑宽）`,
     metrics.regionBar !== null &&
       Math.abs(
         metrics.segments.reduce((sum, segment) => sum + segment.width, 0) -
@@ -2585,10 +2617,13 @@ function assertRegionBar(label, metrics) {
       tokens: metrics.regionStatusColors,
     }),
   );
-  // 每个段一个标签容器：宽度 = 段宽，左缘与段对齐（≤1px）。
+  // 每个段一个标签容器，且全部在条的上方；条与标签行同宽。
   check(
-    `${label}: 每个大洲段都有一个对齐标签`,
+    `${label}: 每个大洲段都有一个标签，全部排在条的上方`,
     metrics.labels.length === metrics.segments.length &&
+      metrics.regionBar !== null &&
+      metrics.regionLabelRow !== null &&
+      Math.abs(metrics.regionBar.width - metrics.regionLabelRow.width) <= 1 &&
       metrics.labels.every((item, index) => {
         const segment = metrics.segments[index];
         return (
@@ -2597,35 +2632,113 @@ function assertRegionBar(label, metrics) {
           item.status === segment.status &&
           item.total === segment.total &&
           item.online === segment.online &&
+          item.bottom <= metrics.regionBar.top + 0.5
+        );
+      }),
+    JSON.stringify({
+      bar: metrics.regionBar,
+      labelRow: metrics.regionLabelRow,
+      labels: metrics.labels.map((item) => [
+        item.continent,
+        item.top,
+        item.bottom,
+      ]),
+    }),
+  );
+  if (narrow) {
+    // 390：标签放不下时换行；首行标签仍与对应段严格对齐。
+    const firstTop = Math.min(...metrics.labels.map((item) => Math.floor(item.top)));
+    check(
+      `${label}: 390 标签行换行，首行标签仍与段左缘对齐（≤1px）`,
+      new Set(metrics.regionLabelRows.map((top) => Math.round(top))).size >= 2 &&
+        metrics.labels.every((item, index) => {
+          if (Math.floor(item.top) !== firstTop) return true;
+          const segment = metrics.segments[index];
+          return (
+            segment !== undefined &&
+            Math.abs(item.left - segment.left) <= 1
+          );
+        }),
+      JSON.stringify({
+        rows: metrics.regionLabelRows,
+        labels: metrics.labels.map((item) => [
+          item.continent,
+          item.left,
+          item.width,
+        ]),
+        segments: metrics.segments.map((segment) => [
+          segment.continent,
+          segment.left,
+          segment.width,
+        ]),
+      }),
+    );
+    check(
+      `${label}: 390 标题单独一行、标签行 / 条在下方`,
+      metrics.regionTitle !== null &&
+        metrics.regionLabelRow !== null &&
+        metrics.regionBar !== null &&
+        metrics.regionTitle.bottom <= metrics.regionLabelRow.top + 0.5 &&
+        metrics.regionLabelRow.bottom <= metrics.regionBar.top + 0.5,
+      JSON.stringify({
+        title: metrics.regionTitle,
+        labelRow: metrics.regionLabelRow,
+        bar: metrics.regionBar,
+      }),
+    );
+  } else {
+    // ≥sm：标题在最左、标签行同一行；每个标签宽度 = 段宽、左缘对齐。
+    check(
+      `${label}: 每个标签宽度 = 段宽、左缘对齐（≤1px）`,
+      metrics.labels.every((item, index) => {
+        const segment = metrics.segments[index];
+        return (
+          segment !== undefined &&
           Math.abs(item.left - segment.left) <= 1 &&
           Math.abs(item.width - segment.width) <= 1 &&
           Math.abs(item.borderRightWidth - segment.borderRightWidth) <= 0.1
         );
       }),
-    JSON.stringify({
-      labels: metrics.labels.map((item) => [
-        item.continent,
-        item.left,
-        item.width,
-      ]),
-      segments: metrics.segments.map((segment) => [
-        segment.continent,
-        segment.left,
-        segment.width,
-      ]),
-    }),
-  );
-  // <10% 只留状态圆点；≥10% 显示「大洲名 + 在线/总数」。
+      JSON.stringify({
+        labels: metrics.labels.map((item) => [
+          item.continent,
+          item.left,
+          item.width,
+        ]),
+        segments: metrics.segments.map((segment) => [
+          segment.continent,
+          segment.left,
+          segment.width,
+        ]),
+      }),
+    );
+    check(
+      `${label}: 标题与标签行同一行（标题在最左）`,
+      metrics.regionTitle !== null &&
+        metrics.regionLabelRow !== null &&
+        metrics.regionTitle.right <= metrics.regionLabelRow.left + 0.5 &&
+        Math.abs(metrics.regionTitle.top - metrics.regionLabelRow.top) <= 2 &&
+        new Set(metrics.regionLabelRows.map((top) => Math.round(top))).size === 1,
+      JSON.stringify({
+        title: metrics.regionTitle,
+        labelRow: metrics.regionLabelRow,
+        rows: metrics.regionLabelRows,
+      }),
+    );
+  }
+  // <10% 显示「状态点 + 简称」；≥10% 显示「大洲名 + 在线/总数」。
   check(
-    `${label}: <10% 标签降级成圆点，其余显示名称与数字`,
+    `${label}: <10% 标签显示「状态点 + 简称」，其余显示名称与数字`,
     metrics.labels.every((item) => {
       const expectedMode = regionLabelMode(item.share);
       const text = (item.text ?? "").trim();
+      const shortName =
+        zh.publicStatus.hero.continentsShort[item.continent.toLowerCase()];
       return (
         item.mode === expectedMode &&
         item.share >= 0 &&
-        (expectedMode === "dot"
-          ? text === "" && item.dot !== null
+        (expectedMode === "short"
+          ? text === shortName && item.dot !== null
           : text.length > 0 &&
             (item.countVisible
               ? text.includes(`${item.online}/${item.total}`)
@@ -2642,12 +2755,12 @@ function assertRegionBar(label, metrics) {
     ),
   );
   check(
-    `${label}: 标签 11px、muted 文字、圆点用状态填充色`,
+    `${label}: 标签 11px、muted 文字、状态点用状态填充色`,
     metrics.labels.every(
       (item) =>
         item.fontSize === "11px" &&
         item.color === metrics.mutedForeground &&
-        (item.mode === "dot"
+        (item.mode === "short"
           ? item.dot === metrics.regionStatusColors?.[item.status]
           : item.dot === null),
     ),
@@ -2664,9 +2777,9 @@ function assertRegionBar(label, metrics) {
     metrics.labels.filter((item) => item.continent === "OTHER").length === 1,
     JSON.stringify(metrics.labels.map((item) => item.continent)),
   );
-  // 6px 高、胶囊圆角；段间隙由 1px 透明右边框实现。
+  // 4px 高、胶囊圆角；段间隙由 1px 透明右边框实现。
   check(
-    `${label}: 条高 6px、胶囊圆角、段间 1px 透明间隙`,
+    `${label}: 条高 ${REGION_SEGMENT_HEIGHT}px、胶囊圆角、段间 1px 透明间隙`,
     metrics.regionBar !== null &&
       Math.abs(metrics.regionBar.height - REGION_SEGMENT_HEIGHT) <= 0.5 &&
       metrics.segmentRadius !== null &&
@@ -2685,18 +2798,6 @@ function assertRegionBar(label, metrics) {
       height: metrics.regionBarStyle?.height,
       radius: metrics.segmentRadius,
       gaps: metrics.segments.map((segment) => segment.borderRightWidth),
-    }),
-  );
-  check(
-    `${label}: 段宽总和 = 条宽（${REGION_SEGMENT_GAP}px 间隙不撑宽）`,
-    metrics.regionBar !== null &&
-      Math.abs(
-        metrics.segments.reduce((sum, segment) => sum + segment.width, 0) -
-          metrics.regionBar.width,
-      ) <= 1,
-    JSON.stringify({
-      bar: metrics.regionBar,
-      widths: metrics.segments.map((segment) => segment.width),
     }),
   );
   check(
@@ -3042,8 +3143,49 @@ async function checkRegionDetail(page, label, width, theme) {
   });
   await page.waitForTimeout(200);
 
-  // 悬停条 / 标签（不压在某一段上）→ 总览：每个大洲一行。
-  await page.locator("[data-region-labels]").hover({ force: true });
+  // 悬停标签本身也应高亮对应项并展开同一份国家明细。
+  const firstLabel = page.locator("[data-region-label]").first();
+  await firstLabel.hover();
+  await page.waitForSelector("[data-region-detail]", { timeout: 3_000 });
+  await page.waitForTimeout(250);
+  const labelHover = await page.evaluate(() => ({
+    active: [
+      ...document.querySelectorAll("[data-region-label]"),
+    ].filter(
+      (element) =>
+        element.getAttribute("data-region-label-active") === "true",
+    ).map((element) => element.getAttribute("data-region-continent")),
+    mode: document
+      .querySelector("[data-region-tooltip-mode]")
+      ?.getAttribute("data-region-tooltip-mode"),
+    weight: (() => {
+      const active = document.querySelector(
+        "[data-region-label][data-region-label-active='true']",
+      );
+      return active ? getComputedStyle(active).fontWeight : null;
+    })(),
+  }));
+  report.metrics[`${label}-label-hover`] = labelHover;
+  check(
+    `${label}: 悬停标签时对应项加粗并展开该国明细`,
+    labelHover.mode === "country" &&
+      labelHover.active.length === 1 &&
+      labelHover.active[0] === expected.continent &&
+      Number(labelHover.weight) >= 600,
+    JSON.stringify(labelHover),
+  );
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(250);
+
+  // 悬停标签行与条之间的空隙（不压在某一段上）→ 总览：每个大洲一行。
+  const labelRowBox = await page.locator("[data-region-labels]").boundingBox();
+  const regionBarBox = await page.locator("[data-region-bar]").boundingBox();
+  if (labelRowBox !== null && regionBarBox !== null) {
+    await page.mouse.move(
+      labelRowBox.x + 8,
+      (labelRowBox.y + labelRowBox.height + regionBarBox.y) / 2,
+    );
+  }
   await page.waitForSelector("[data-region-overview]", { timeout: 3_000 });
   const overview = await page
     .locator("[data-region-overview]")
@@ -3424,8 +3566,10 @@ async function runViewport(browser, base, { width, height, theme }) {
     metrics.heroAria === HERO_ARIA_ZH,
     metrics.heroAria,
   );
+  // 默认 fixture 有离线节点：状态点按约定静止（只有「活着」才呼吸，
+  // 见 runHeadlineBreath 的 CALM_STATUS）。
   check(
-    `${label}: 标题行是浅色胶囊 + 静态状态点`,
+    `${label}: 标题行是浅色胶囊 + 状态点（部分离线时静止）`,
     metrics.headlineCapsule !== null &&
       metrics.headlineCapsule.text.length > 0 &&
       metrics.headlineCapsule.backgroundColor !== "rgba(0, 0, 0, 0)" &&
@@ -3528,6 +3672,92 @@ async function runViewport(browser, base, { width, height, theme }) {
     `bytes ${beforeTheme.length} / ${afterTheme.length}`,
   );
 
+  check(
+    `${label}: 无 console 错误`,
+    consoleErrors.length === 0,
+    consoleErrors.join(" | ") || "none",
+  );
+  await context.close();
+}
+
+/**
+ * 顶部状态点呼吸：默认 fixture 有离线节点，圆点按约定静止；这里换成全部
+ * 在线的高可用率数据，断言 `.status-breathe` 生效（2s / infinite /
+ * ease-in-out），并截标题胶囊特写。reduced-motion 单独验一遍。
+ */
+async function runHeadlineBreath(browser, base, theme) {
+  const label = `1440/${theme}-headline-breath`;
+  const { page, context, consoleErrors } = await openPage(browser, base, {
+    width: 1440,
+    height: 900,
+    theme,
+    reducedMotion: "no-preference",
+    locale: "zh-CN",
+    status: CALM_STATUS,
+  });
+  const metrics = await measure(page);
+  report.metrics[label] = metrics;
+  const capsule = metrics.headlineCapsule;
+  check(
+    `${label}: 全部在线时状态点在呼吸（2s、opacity 1→0.55、无限循环）`,
+    capsule !== null &&
+      capsule.dot !== null &&
+      capsule.dot.animationName === "status-breathe" &&
+      capsule.dot.animationDuration === "2s" &&
+      capsule.dot.animationIterationCount === "infinite" &&
+      capsule.dot.animationTimingFunction === "ease-in-out",
+    JSON.stringify(capsule?.dot ?? null),
+  );
+  check(
+    `${label}: 呼吸点仍是 primary 色`,
+    capsule !== null &&
+      capsule.dot !== null &&
+      capsule.dot.backgroundColor === metrics.palette.primary,
+    JSON.stringify({
+      dot: capsule?.dot?.backgroundColor ?? null,
+      primary: metrics.palette.primary,
+    }),
+  );
+  await captureLocator(
+    page,
+    '[data-slot="hero-headline"]',
+    `headline-breath-1440-${theme}`,
+  );
+  check(
+    `${label}: 无 console 错误`,
+    consoleErrors.length === 0,
+    consoleErrors.join(" | ") || "none",
+  );
+  await context.close();
+}
+
+/** reduced-motion：状态点即使「活着」也不呼吸，直接呈现终态。 */
+async function runHeadlineReducedMotion(browser, base) {
+  const label = "1440/reduced-motion-headline";
+  const { page, context, consoleErrors } = await openPage(browser, base, {
+    width: 1440,
+    height: 900,
+    theme: "dark",
+    reducedMotion: "reduce",
+    locale: "zh-CN",
+    status: CALM_STATUS,
+  });
+  const metrics = await measure(page);
+  report.metrics[label] = metrics;
+  // 全站的 reduced-motion 规则会把 animation-duration 压到 0.01ms，
+  // 因此这里只认动画名关闭 + 不透明终态。
+  check(
+    `${label}: reduced-motion 下状态点呼吸关闭`,
+    metrics.headlineCapsule?.dot !== null &&
+      metrics.headlineCapsule.dot.animationName === "none" &&
+      metrics.headlineCapsule.dot.opacity === "1",
+    JSON.stringify(metrics.headlineCapsule?.dot ?? null),
+  );
+  await captureLocator(
+    page,
+    '[data-slot="hero-headline"]',
+    "headline-reduced-motion-1440-dark",
+  );
   check(
     `${label}: 无 console 错误`,
     consoleErrors.length === 0,
@@ -4277,6 +4507,9 @@ try {
     await runViewport(browser, BASE, scenario);
   }
   await runStatic(browser, BASE);
+  await runHeadlineBreath(browser, BASE, "dark");
+  await runHeadlineBreath(browser, BASE, "light");
+  await runHeadlineReducedMotion(browser, BASE);
   await runFadeCloseup(browser, BASE, "dark");
   await runFadeCloseup(browser, BASE, "light");
   await runEnglish(browser, BASE);
@@ -4372,17 +4605,19 @@ foreground 45%、亮色中性点合成约 #b3b8c4；中性陆地 0.48、有节�
 3 个节点名（两列小 tag），没有点击行为。
 图例收成球右上角的小问号，tooltip 里逐行给出绿 / 黄 / 红三档。
 
-卡片脚注下方新增「地区分布」：一条 **6px 高**的大洲堆叠进度条，按节点数
-降序排列，每段宽度 = 该大洲节点占比（误差 ≤1%），段色 = 三档状态的
-**fill token**（全在线 success-fill / 部分离线 warning-fill / 全离线
-destructive-fill；文字仍用原语义色），段间 **1px** 透明间隙、\`rounded-full\`
-胶囊；没有节点的大洲不进聚合、不占宽度，没有国家代码的节点归到「其他」。
-条下每个段都有一个**等宽、左缘对齐**的标签：≥10% 显示「大洲名 + 在线/总数」，
-<10% 只留状态圆点（数字与完整信息进 tooltip）；悬停 / 键盘聚焦某段时该段
-提亮、其余段压到 **0.35**，对应标签加粗提亮，tooltip 从「每个大洲一行」
-切换成该大洲的国家明细。两种行都是「名称左、数字右（tabular-nums）、
-**3px** 迷你条压在数字下方」，迷你条底槽 \`bg-muted\`、按在线比例填充，
-最多 8 行，其余 \`+N\`。
+卡片脚注下方是「地区分布」：标题在最左、标签行在标题右侧同一行，**4px 高**
+的大洲堆叠条在标签下方整宽。条按节点数降序排列，每段宽度 = 该大洲节点占比
+（误差 ≤1%），段色 = 三档状态的 **fill token**（全在线 success-fill /
+部分离线 warning-fill / 全离线 destructive-fill；文字仍用原语义色），段间
+**1px** 透明间隙、\`rounded-full\` 胶囊；没有节点的大洲不进聚合、不占宽度，
+没有国家代码的节点归到「其他」。标签与条共用百分比宽度，每个标签**左缘与
+对应段严格对齐**：≥10% 显示「大洲名 + 在线/总数」，<10% 显示「状态点 +
+简称」（例如「南美」，完整数字进 tooltip），不再只剩一个孤零零的圆点；
+390 下标题单独一行、标签行换行，条仍在下方整宽。悬停 / 键盘聚焦某段或
+悬停标签时该段提亮、其余段压到 **0.35**，对应标签加粗提亮，tooltip 从
+「每个大洲一行」切换成该大洲的国家明细。两种行都是「名称左、数字右
+（tabular-nums）、**3px** 迷你条压在数字下方」，迷你条底槽 \`bg-muted\`、
+按在线比例填充，最多 8 行，其余 \`+N\`。
 段只读，没有点击；悬停或聚焦某段时，右上角地球在 **600ms** 内以
 \`ease-out\` 转到该大洲有节点国家的 **加权中心**（按各国节点数加权，质心取自
 世界地图数据），自转暂停；该大洲之外的点阵 / 节点压暗到 **0.45**。移开
@@ -4402,11 +4637,12 @@ destructive-fill；文字仍用原语义色），段间 **1px** 透明间隙、\
 ┌─────────────────────────────────────────────────┐┌───────────────┐
 │ KPI 卡片：3 列（1010px）+ 向右 56px 渐隐          ││            [?]│
 │ 结论 · 四列等分铺满 / 40px 列距 · 脚注             ││ 点阵地球 280px │
-│ 地区分布 ▰▰▰▰▰▰▰▰▰▰▱▱▱ 亚洲 12/13 … ← 58% 后淡出 →││               │
+│ 地区分布  亚洲 12/13  欧洲 4/4  …  ← 58% 后淡出 →││               │
+│ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰ 4px 条（整宽）      ││               │
 └─────────────────────────────────────────────────┘└───────────────┘
               └─ 卡片尾部压住球区左缘 40px（地球本身 17px，无硬线）─┘
 
-390：KPI 卡片满宽（右缘同样渐隐）→ 四块 KPI 堆叠 → 地区分布标签 / 堆叠条 / 对齐标签 → 地球 232px 居中
+390：KPI 卡片满宽（右缘同样渐隐）→ 四块 KPI 堆叠 → 地区分布（标题一行 / 标签换行 / 4px 条）→ 地球 232px 居中
 \`\`\`
 
 **English**: The probe header now shares the server-list grid
@@ -4448,17 +4684,21 @@ a status Badge, a hairline separator, total / online / offline and up to three
 node names in a two-column tag grid, with no click. The legend is the small "?" in the globe's top-right corner, whose
 tooltip lists the green / yellow / red meanings.
 
-A "Regions" stack now fills the card's lower blank and aggregates by continent:
-one **6px** bar sorted by node count, each segment's width equal to that
-continent's node share (≤1% error), coloured by the three-state **fill tokens**
-(all online success-fill / partially offline warning-fill / fully offline
-destructive-fill; text keeps the original semantic tokens), with **1px**
-transparent gaps and full-pill radii; continents without nodes never enter the
-aggregation and take no width, and nodes without a country code fall under
-"Other". Every segment owns an equal-width, left-aligned label below the bar:
-≥10% shows \`name + online/total\`, <10% keeps only the status dot (numbers and
-detail live in the tooltip). Hovering or keyboard-focusing a segment brightens
-it, dims every other segment to **0.35**, bolds/brightens its label, and switches
+A "Regions" row fills the card's lower blank and aggregates by continent: the
+title sits at far left, the label row shares that line, and one **4px** bar spans
+the full width beneath the labels. The bar is sorted by node count, each
+segment's width equal to that continent's node share (≤1% error), coloured by the
+three-state **fill tokens** (all online success-fill / partially offline
+warning-fill / fully offline destructive-fill; text keeps the original semantic
+tokens), with **1px** transparent gaps and full-pill radii; continents without
+nodes never enter the aggregation and take no width, and nodes without a country
+code fall under "Other". Labels share the bar's percentage widths and their left
+edges line up with their segments: ≥10% shows \`name + online/total\`, <10%
+shows a status dot plus a short name such as "S. Am." (numbers and the full
+name live in the tooltip) instead of a lone dot. At 390 the title gets its own
+line, the label row wraps, and the bar stays full width below. Hovering or
+keyboard-focusing a segment (or hovering its label) brightens it, dims every
+other segment to **0.35**, bolds/brightens its label, and switches
 the tooltip from one row per continent to that continent's country breakdown;
 both row types put the name left, tabular numbers right and a **3px** mini bar
 (bg-muted track) directly under the numbers, capped at 8 rows with the rest as
@@ -4501,7 +4741,7 @@ only, and \`aria-label\` / tooltips are unchanged.
 | JP（4 台）/ JP (4 nodes) | ${nodeReading("JP")} |
 | KR（2 台）/ KR (2 nodes) | ${nodeReading("KR")} |
 | HK（1 台）/ HK (1 node) | ${nodeReading("HK")} |
-| 大洲堆叠条 / continent stack | ${wide?.segments?.length ?? 0} 段，条宽 ${wide?.regionBar?.width ?? "—"}px；常驻标签 ${wide?.labels?.length ?? 0} 个 |
+| 大洲堆叠条 / continent stack | ${wide?.segments?.length ?? 0} 段，条高 ${wide?.regionBar?.height ?? 4}px、宽 ${wide?.regionBar?.width ?? "—"}px；条上标签 ${wide?.labels?.length ?? 0} 个（<10% 为「点 + 简称」） |
 | 图例 / legend | 右上角「?」按钮，悬停 tooltip ${report.metrics["1440/dark-hint-tooltip"]?.fontSize ?? "12px"} |
 | 中性点透明度 / neutral dot alpha | ${wide?.neutralAlpha ?? 0.48}（合成 ${wide?.colors?.neutralSurface?.join(", ") ?? "—"}，对比度 ${wide?.contrast?.neutral ?? "—"}:1） |
 | 亮区透明度 / lit country alpha | ${wide?.countryAlpha ?? 0.9}（亮区对比度 ${wide?.contrast?.litOnline ?? "—"}–${wide?.contrast?.litOffline ?? "—"}:1） |
@@ -4516,9 +4756,10 @@ only, and \`aria-label\` / tooltips are unchanged.
 
 Screenshots: 1440 / 390 × light / dark, the 3x \`fade-seam-1440-{dark,light}.png\`
 close-ups of the card→globe seam, one globe hover per status, the "?"
-legend tooltip (zh + en), the continent stack (1440 / 390, light / dark), its
-segment country-detail hover, its all-continent overview and keyboard focus
-(1440 / 390, light / dark),
+legend tooltip (zh + en), the continent stack above/below layout (1440 / 390,
+light / dark), its segment and label country-detail hovers, its all-continent
+overview and keyboard focus (1440 / 390, light / dark), the breathing status dot
+and its reduced-motion still (\`headline-breath-*\` / \`headline-reduced-motion-*\`),
 a 12-country fixture showing 8 rows + \`+4\` (\`region-overflow-1440-dark.png\`),
 the English page and the reduced-motion still. The \`focus-before-*\` / \`focus-after-*\` pair shows the
 globe angle before and after hovering the segment farthest from the current angle;

@@ -270,6 +270,17 @@ const zhCN = {
         an: "南极洲",
         other: "其他",
       },
+      // 占比 <10% 的窄标签只放得下「状态点 + 简称」，数字交给 tooltip。
+      continentsShort: {
+        as: "亚洲",
+        eu: "欧洲",
+        na: "北美",
+        sa: "南美",
+        af: "非洲",
+        oc: "大洋",
+        an: "南极",
+        other: "其他",
+      },
     },
     toolbar: {
       filter: "筛选节点",

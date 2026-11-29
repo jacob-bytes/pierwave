@@ -2,7 +2,7 @@
  * 探针页 Hero 的「地区分布」数据（大洲粒度）。
  *
  * 只做纯聚合：把节点按 ISO2 → 大洲归组，算每个大洲的在线 / 总数与三档状态，
- * 再给出堆叠条的占比、条下与段对齐的标签形态和 tooltip 的两种行数据。
+ * 再给出堆叠条的占比、条上与段对齐的标签形态和 tooltip 的两种行数据。
  * 组件只负责把状态映射成颜色与文案。
  *
  * 不碰后端 —— `servers[].country_code` 与 `servers[].online` 已经是公开 API
@@ -25,17 +25,17 @@ import { globeWeightedCenter } from "./globeProjection.ts";
  */
 export const CONTINENT_LABEL_LIMIT = 3;
 
-/** 堆叠条高度（px）：需求是 6px（比旧版 8px 更轻）。 */
-export const REGION_SEGMENT_HEIGHT = 6;
+/** 堆叠条高度（px）：需求是 4px（比旧版 8 / 6px 更轻）。 */
+export const REGION_SEGMENT_HEIGHT = 4;
 
 /** 相邻两段之间的透明间隙（px）：需求是 1px。 */
 export const REGION_SEGMENT_GAP = 1;
 
 /**
- * 标签的两种形态：占比 <10% 时容器放不下「名称 + 数字」，只留一个状态圆点，
- * 完整信息交给悬停 tooltip。
+ * 标签的两种形态：占比 <10% 时容器放不下「名称 + 数字」，退成
+ * 「状态点 + 简称」（例如「南美」），完整数字交给悬停 tooltip。
  */
-export const REGION_LABEL_DOT_ONLY_SHARE = 0.1;
+export const REGION_LABEL_SHORT_SHARE = 0.1;
 
 /** 悬停某段时其余段的不透明度：需求是 0.35。 */
 export const REGION_DIMMED_OPACITY = 0.35;
@@ -111,14 +111,15 @@ export function regionStatus(online: number, offline: number): RegionStatus {
 }
 
 /**
- * 条下对齐标签的形态：占比达到 10% 才显示「大洲名 + 在线/总数」，
- * 更窄的段只画一个状态圆点，完整信息由 tooltip 承载。
+ * 条上对齐标签的形态：占比达到 10% 才显示「大洲名 + 在线/总数」，
+ * 更窄的段显示「状态点 + 简称」（不再只剩一个孤零零的圆点），
+ * 完整数字由 tooltip 承载。
  *
  * `share` 是 0..1 的节点占比；非法值（NaN / 负数）按 0 处理。
  */
-export function regionLabelMode(share: number): "dot" | "full" {
-  if (!Number.isFinite(share) || share < REGION_LABEL_DOT_ONLY_SHARE) {
-    return "dot";
+export function regionLabelMode(share: number): "short" | "full" {
+  if (!Number.isFinite(share) || share < REGION_LABEL_SHORT_SHARE) {
+    return "short";
   }
   return "full";
 }

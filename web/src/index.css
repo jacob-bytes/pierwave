@@ -356,11 +356,15 @@
 }
 
 /*
- * 地区分布条的对齐标签：每个标签容器就是自己的容器查询单位。
- * 窄容器（<46px）放不下「名称 + 在线/总数」时只保留名称，数字与完整信息
- * 交给 tooltip；这样 390 下不会出现「欧… 4/4」这类半截文字。
+ * 地区分布条的对齐标签：只有「完整名称 + 在线/总数」形态的标签需要当容器
+ * 查询单位 —— 窄容器（<46px）放不下数字时只保留名称，数字与完整信息交给
+ * tooltip，390 下不会出现「欧… 4/4」这类半截文字。
+ *
+ * 「状态点 + 简称」的窄标签刻意不设 `container-type`：inline-size 包含会
+ * 让元素的 intrinsic max-content 归零，`min-width: max-content` 就失效，
+ * 简称会被截成半个字；它也不需要容器查询（本来就没有数字）。
  */
-[data-region-label] {
+[data-region-label-mode="full"] {
   container-type: inline-size;
 }
 

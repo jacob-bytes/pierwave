@@ -277,6 +277,17 @@ const en = {
         an: "Antarctica",
         other: "Other",
       },
+      // Short labels for <10% segments: dot + abbreviated name, numbers in the tooltip.
+      continentsShort: {
+        as: "Asia",
+        eu: "Europe",
+        na: "N. Am.",
+        sa: "S. Am.",
+        af: "Africa",
+        oc: "Oceania",
+        an: "Antarctica",
+        other: "Other",
+      },
     },
     toolbar: {
       filter: "Filter nodes",

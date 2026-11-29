@@ -4,7 +4,7 @@ import {
   CONTINENT_LABEL_LIMIT,
   REGION_DETAIL_LIMIT,
   REGION_DIMMED_OPACITY,
-  REGION_LABEL_DOT_ONLY_SHARE,
+  REGION_LABEL_SHORT_SHARE,
   REGION_SEGMENT_GAP,
   REGION_SEGMENT_HEIGHT,
   continentFlagCountry,
@@ -121,20 +121,20 @@ test("三档状态口径：全在线 / 部分离线 / 全离线", () => {
   assert.equal(regionStatus(0, 2), "offline");
   // 状态常量就是需求里的三档。
   assert.equal(CONTINENT_LABEL_LIMIT, 3);
-  assert.equal(REGION_SEGMENT_HEIGHT, 6);
+  assert.equal(REGION_SEGMENT_HEIGHT, 4);
   assert.equal(REGION_SEGMENT_GAP, 1);
-  assert.equal(REGION_LABEL_DOT_ONLY_SHARE, 0.1);
+  assert.equal(REGION_LABEL_SHORT_SHARE, 0.1);
   assert.equal(REGION_DIMMED_OPACITY, 0.35);
 });
 
-test("对齐标签的形态：<10% 只留圆点，10% 起显示完整名称/数字", () => {
-  assert.equal(regionLabelMode(0), "dot");
-  assert.equal(regionLabelMode(0.0999), "dot");
+test("对齐标签的形态：<10% 用「状态点 + 简称」，10% 起显示完整名称/数字", () => {
+  assert.equal(regionLabelMode(0), "short");
+  assert.equal(regionLabelMode(0.0999), "short");
   assert.equal(regionLabelMode(0.1), "full");
   assert.equal(regionLabelMode(0.25), "full");
-  // 非法值不抛错，按「放不下」处理。
-  assert.equal(regionLabelMode(Number.NaN), "dot");
-  assert.equal(regionLabelMode(-1), "dot");
+  // 非法值不抛错，按「放不下」处理：简称 + 圆点，而不是空白。
+  assert.equal(regionLabelMode(Number.NaN), "short");
+  assert.equal(regionLabelMode(-1), "short");
 });
 
 test("堆叠条：每段 share = 节点数 / 全部节点，顺序与聚合一致", () => {
