@@ -372,29 +372,7 @@
   mask-image: linear-gradient(90deg, #000 0 60%, transparent 100%);
 }
 
-/*
- * 渐隐区里的大洲 chips：文字必须保持 ≥4.5:1。
- *
- * 状态色本身放在同色 8% 底上，实测最近只有 4.39:1（亮色 destructive），
- * 且计数还带 80% 透明度，会进一步拉低实际渲染对比度。这里只把文字向
- * `--foreground` 混 20%：暗色主题提亮、亮色主题压暗，不新增色相；计数
- * 取消 80% 透明度。底色 / 描边（8% / 25%）保持不变。
- */
-[data-region-chip][data-region-status="online"] {
-  color: color-mix(in oklab, var(--success) 80%, var(--foreground));
-}
 
-[data-region-chip][data-region-status="partial"] {
-  color: color-mix(in oklab, var(--warning) 80%, var(--foreground));
-}
-
-[data-region-chip][data-region-status="offline"] {
-  color: color-mix(in oklab, var(--destructive) 80%, var(--foreground));
-}
-
-[data-region-chip] > .tnum {
-  opacity: 1;
-}
 
 /*
  * 小字号语义类：全站文字下限是 11px（见 docs/DESIGN.md「字号 / Typography」），

@@ -258,9 +258,7 @@ const zhCN = {
       globeStatusOffline: "全部离线",
       regionDistribution: "地区分布",
       regionUngrouped: "未分组",
-      regionChipAria: "{name}：在线 {online} / 共 {total} 台",
-      regionOverflow: "+{count}",
-      regionOverflowTitle: "另有 {count} 个大洲、{nodes} 台节点",
+      regionSegmentAria: "{name}：在线 {online} / 共 {total} 台",
       regionDetailMore: "+{count}",
       continents: {
         as: "亚洲",

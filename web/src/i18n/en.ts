@@ -265,9 +265,7 @@ const en = {
       globeStatusOffline: "All offline",
       regionDistribution: "Regions",
       regionUngrouped: "Ungrouped",
-      regionChipAria: "{name}: {online} of {total} online",
-      regionOverflow: "+{count}",
-      regionOverflowTitle: "{count} more continents, {nodes} nodes",
+      regionSegmentAria: "{name}: {online} of {total} online",
       regionDetailMore: "+{count}",
       continents: {
         as: "Asia",

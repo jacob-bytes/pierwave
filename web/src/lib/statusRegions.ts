@@ -1,8 +1,8 @@
 /**
- * 探针页 Hero 的「地区分布」chips 数据（大洲粒度）。
+ * 探针页 Hero 的「地区分布」数据（大洲粒度）。
  *
  * 只做纯聚合：把节点按 ISO2 → 大洲归组，算每个大洲的在线 / 总数与三档状态，
- * 再按节点数降序取前 N 个；每个大洲内部保留国家明细，供悬停浮层展示。
+ * 再给出堆叠条的占比、条下常驻标签（前 3 个）和 tooltip 的两种行数据。
  * 组件只负责把状态映射成颜色与文案。
  *
  * 不碰后端 —— `servers[].country_code` 与 `servers[].online` 已经是公开 API
@@ -17,18 +17,27 @@ import {
 import { globeWeightedCenter } from "./globeProjection.ts";
 
 /**
- * chips 行最多显示几个大洲。
+ * 条下常驻标签最多显示几个大洲；其余只出现在 tooltip 里。
  *
- * 大洲只有 7 个 + 「其他」，但一行里全铺开会把卡片下部变成另一张图表；
- * 需求把上限压到 6 枚，超出的折成「+N」。默认最多 6 枚。
+ * 大洲只有 7 个 +「其他」，但全铺开会让卡片下部变成第二张图表；
+ * 常驻只留节点最多的 3 个，完整分布交给悬停 / 聚焦。
  */
-export const CONTINENT_CHIP_LIMIT = 6;
+export const CONTINENT_LABEL_LIMIT = 3;
 
-/** 悬停浮层里最多列几行国家明细；其余折成「+N」。 */
+/** 堆叠条高度（px）：需求是 8px。 */
+export const REGION_SEGMENT_HEIGHT = 8;
+
+/** 相邻两段之间的透明间隙（px）：需求是 2px。 */
+export const REGION_SEGMENT_GAP = 2;
+
+/** 悬停某段时其余段的不透明度：需求是 0.35。 */
+export const REGION_DIMMED_OPACITY = 0.35;
+
+/** tooltip 里最多列几行；其余折成「+N」。 */
 export const REGION_DETAIL_LIMIT = 8;
 
-/** 大洲 chip 的三档状态：全在线 / 部分离线 / 全离线。 */
-export type RegionChipStatus = "online" | "partial" | "offline";
+/** 大洲的三档状态：全在线 / 部分离线 / 全离线。 */
+export type RegionStatus = "online" | "partial" | "offline";
 
 /** 聚合所需的最小字段；与 `globeCountryNodes` 同一套输入。 */
 export interface RegionServer {
@@ -51,17 +60,28 @@ export interface ContinentGroup {
   total: number;
   online: number;
   offline: number;
-  status: RegionChipStatus;
+  status: RegionStatus;
   /** 国家明细：节点数降序 → 国家代码升序；`null`（未分组）排最后。 */
   countries: ContinentCountry[];
 }
 
-export interface ContinentChips {
-  /** 最多 `limit` 个，按节点数降序。 */
-  chips: ContinentGroup[];
-  /** 被折叠的大洲（原始聚合顺序，供 tooltip 使用）。 */
+/** 堆叠条的一段：大洲 + 节点数占比。 */
+export interface RegionSegment {
+  group: ContinentGroup;
+  /** 该大洲节点数 / 全部节点数，0..1；没有节点时是 0。 */
+  share: number;
+}
+
+/** 条下常驻标签：前 `limit` 个大洲，其余收进 tooltip。 */
+export interface RegionLabels {
+  labels: ContinentGroup[];
   hidden: ContinentGroup[];
-  /** `hidden.length`，即「+N」的 N。 */
+}
+
+/** 悬停 / 聚焦整条时的「每个大洲一行」数据。 */
+export interface ContinentOverview {
+  rows: ContinentGroup[];
+  /** 被折叠的大洲数（「+N」的 N）。 */
   overflow: number;
   /** 被折叠大洲的节点总数。 */
   hiddenNodes: number;
@@ -76,10 +96,8 @@ export interface RegionCountryDetails {
   hiddenNodes: number;
 }
 
-function statusFromCounts(
-  online: number,
-  offline: number,
-): RegionChipStatus {
+/** 在线 / 离线台数 → 三档状态；大洲与国家明细共用这一套口径。 */
+export function regionStatus(online: number, offline: number): RegionStatus {
   if (online > 0 && offline === 0) return "online";
   if (online === 0) return "offline";
   return "partial";
@@ -93,6 +111,8 @@ function statusFromCounts(
  * - 已收录之外但合法的 ISO2 也会落到 `OTHER`，明细里仍显示国家名；
  * - 排序：节点数降序 → 固定大洲顺序（`OTHER` 最后）→ 重复执行稳定。
  * - 大洲状态由在线 / 离线台数推出，`other` 与其他大洲用同一套绿 / 黄 / 红。
+ *
+ * 没有节点的大洲不会出现在结果里，因此堆叠条天然「无节点不占宽度」。
  */
 export function continentGroups(
   servers: readonly RegionServer[],
@@ -103,7 +123,10 @@ export function continentGroups(
       total: number;
       online: number;
       offline: number;
-      countries: Map<string | null, { total: number; online: number; offline: number }>;
+      countries: Map<
+        string | null,
+        { total: number; online: number; offline: number }
+      >;
     }
   >();
 
@@ -159,7 +182,7 @@ export function continentGroups(
       total: group.total,
       online: group.online,
       offline: group.offline,
-      status: statusFromCounts(group.online, group.offline),
+      status: regionStatus(group.online, group.offline),
       countries,
     });
   }
@@ -171,30 +194,83 @@ export function continentGroups(
 }
 
 /**
- * 取前 `limit` 个大洲，其余折成 `overflow`。
+ * 堆叠条：每段一个大洲，`share` 是节点数占比。
  *
- * `limit` 非法 / 负数按 0 处理（一行都不画），超过总数时全部显示。
- * `overflow` 是「剩下的大洲数」，与需求里的「+N」一致，不是剩余节点数；
- * 剩余节点数另给 `hiddenNodes`，供 tooltip 解释被折叠的规模。
+ * 顺序沿用 `continentGroups` 的「节点数降序 → 固定大洲顺序」，
+ * 段宽由 `share` 线性映射；总数为 0 时所有 `share` 都是 0，
+ * 调用方据此不画条。
  */
-export function continentChips(
-  servers: readonly RegionServer[],
-  limit: number = CONTINENT_CHIP_LIMIT,
-): ContinentChips {
-  const groups = continentGroups(servers);
-  const max =
-    Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 0;
-  const chips = groups.slice(0, max);
-  const hidden = groups.slice(chips.length);
+export function regionSegments(
+  groups: readonly ContinentGroup[],
+): RegionSegment[] {
+  const total = groups.reduce((sum, group) => sum + group.total, 0);
+  return groups.map((group) => ({
+    group,
+    share: total > 0 ? group.total / total : 0,
+  }));
+}
+
+/**
+ * 条下常驻标签：前 `limit` 个大洲，其余留给 tooltip。
+ *
+ * `limit` 非法 / 负数按 0 处理；超过总数时全部显示。
+ */
+export function regionLabels(
+  groups: readonly ContinentGroup[],
+  limit: number = CONTINENT_LABEL_LIMIT,
+): RegionLabels {
+  const max = Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 0;
   return {
-    chips,
-    hidden,
+    labels: groups.slice(0, max),
+    hidden: groups.slice(max),
+  };
+}
+
+/**
+ * tooltip 的「每个大洲一行」数据：最多 `limit` 行，其余折成「+N」。
+ *
+ * 与 `regionCountryDetails` 同一套上限口径（需求是 8 行）。
+ */
+export function continentOverview(
+  groups: readonly ContinentGroup[],
+  limit: number = REGION_DETAIL_LIMIT,
+): ContinentOverview {
+  const max = Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 0;
+  const rows = groups.slice(0, max);
+  const hidden = groups.slice(rows.length);
+  return {
+    rows,
     overflow: hidden.length,
     hiddenNodes: hidden.reduce((sum, group) => sum + group.total, 0),
   };
 }
 
-/** 大洲 chip → 地球正面朝向的经纬度。 */
+/**
+ * 大洲的代表国家：该大洲按节点数排序后的第一个真实国家。
+ *
+ * tooltip 里每个大洲行只需要一面国旗；`OTHER` 里可能只有无代码节点，
+ * 这时返回 `null`，由组件改画中性地球图标。
+ */
+export function continentFlagCountry(
+  group: ContinentGroup,
+): string | null {
+  for (const country of group.countries) {
+    if (country.country !== null) return country.country;
+  }
+  return null;
+}
+
+/** 大洲 tooltip 行的在线比例，0..1；没有节点时是 0。 */
+export function continentOnlineRatio(group: ContinentGroup): number {
+  return group.total > 0 ? group.online / group.total : 0;
+}
+
+/** 国家 tooltip 行的在线比例，0..1；没有节点时是 0。 */
+export function countryOnlineRatio(country: ContinentCountry): number {
+  return country.total > 0 ? country.online / country.total : 0;
+}
+
+/** 大洲段 → 地球正面朝向的经纬度。 */
 export interface RegionFocusTarget {
   /** -180..180，圆周加权平均。 */
   lon: number;
@@ -207,7 +283,7 @@ export interface RegionFocusTarget {
 }
 
 /**
- * 某个大洲的「有节点国家」加权中心，供 chip 悬停 / 聚焦时把地球转过去。
+ * 某个大洲的「有节点国家」加权中心，供段悬停 / 聚焦时把地球转过去。
  *
  * 权重是该国节点数（不是国家数），质心来自 `globeProjection` 的世界地图数据；
  * `country === null`（未分组）与地图里没有路径的国家不参与。一个大洲里没有
@@ -237,8 +313,7 @@ export function regionCountryDetails(
   group: ContinentGroup,
   limit: number = REGION_DETAIL_LIMIT,
 ): RegionCountryDetails {
-  const max =
-    Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 0;
+  const max = Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 0;
   const rows = group.countries.slice(0, max);
   const hidden = group.countries.slice(rows.length);
   return {

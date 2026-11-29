@@ -1,12 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  CONTINENT_CHIP_LIMIT,
+  CONTINENT_LABEL_LIMIT,
   REGION_DETAIL_LIMIT,
-  continentChips,
-  continentFocusTarget,
+  REGION_DIMMED_OPACITY,
+  REGION_SEGMENT_GAP,
+  REGION_SEGMENT_HEIGHT,
+  continentFlagCountry,
   continentGroups,
+  continentFocusTarget,
+  continentOnlineRatio,
+  continentOverview,
+  countryOnlineRatio,
   regionCountryDetails,
+  regionLabels,
+  regionSegments,
+  regionStatus,
 } from "./statusRegions.ts";
 import { globeCountryCentroid } from "./globeProjection.ts";
 
@@ -104,53 +113,141 @@ test("排序：节点数降序 → 固定大洲顺序，OTHER 最后", () => {
   assert.deepEqual(continentGroups(servers()), groups);
 });
 
-test("默认最多 6 枚 chip，超出部分用 overflow 计数", () => {
-  const result = continentChips(servers());
-  assert.equal(CONTINENT_CHIP_LIMIT, 6);
-  assert.equal(result.chips.length, 6);
-  assert.deepEqual(
-    result.chips.map((chip) => chip.continent),
-    ["AS", "OTHER", "EU", "NA", "SA", "AF"],
-  );
-  assert.deepEqual(
-    result.hidden.map((chip) => chip.continent),
-    ["OC", "AN"],
-  );
-  assert.equal(result.overflow, 2);
-  assert.equal(result.hiddenNodes, 2);
+test("三档状态口径：全在线 / 部分离线 / 全离线", () => {
+  assert.equal(regionStatus(3, 0), "online");
+  assert.equal(regionStatus(2, 1), "partial");
+  assert.equal(regionStatus(0, 2), "offline");
+  // 状态常量就是需求里的三档。
+  assert.equal(CONTINENT_LABEL_LIMIT, 3);
+  assert.equal(REGION_SEGMENT_HEIGHT, 8);
+  assert.equal(REGION_SEGMENT_GAP, 2);
+  assert.equal(REGION_DIMMED_OPACITY, 0.35);
 });
 
-test("只有一个大洲时仍然返回一枚 chip", () => {
-  const result = continentChips([
-    { country_code: "JP", online: true },
-    { country_code: "KR", online: false },
+test("堆叠条：每段 share = 节点数 / 全部节点，顺序与聚合一致", () => {
+  const groups = continentGroups(servers());
+  const segments = regionSegments(groups);
+  assert.equal(segments.length, groups.length);
+  assert.deepEqual(
+    segments.map((segment) => segment.group.continent),
+    groups.map((group) => group.continent),
+  );
+  // 16 台：AS 5、OTHER 3、EU 2、NA 2，其余各 1。
+  assert.deepEqual(
+    segments.map((segment) => segment.share),
+    [5 / 16, 3 / 16, 2 / 16, 2 / 16, 1 / 16, 1 / 16, 1 / 16, 1 / 16],
+  );
+  const sum = segments.reduce((total, segment) => total + segment.share, 0);
+  assert.ok(Math.abs(sum - 1) < 1e-12);
+  // 0 节点的大洲 share 是 0，不占宽度。
+  const empty = regionSegments([
+    {
+      continent: "AN",
+      total: 0,
+      online: 0,
+      offline: 0,
+      status: "offline",
+      countries: [],
+    },
   ]);
-  assert.equal(result.chips.length, 1);
-  assert.equal(result.chips[0].continent, "AS");
-  assert.equal(result.chips[0].total, 2);
-  assert.equal(result.chips[0].online, 1);
-  assert.equal(result.overflow, 0);
-  assert.equal(result.hiddenNodes, 0);
+  assert.equal(empty[0].share, 0);
+  assert.deepEqual(regionSegments([]), []);
 });
 
-test("limit 可覆盖；非法 limit 返回空 chips", () => {
-  const two = continentChips(servers(), 2);
-  assert.equal(two.chips.length, 2);
-  assert.equal(two.overflow, 6);
-  assert.equal(two.hiddenNodes, 8);
+test("条下常驻标签：默认前 3 个大洲，其余只进 tooltip", () => {
+  const groups = continentGroups(servers());
+  const { labels, hidden } = regionLabels(groups);
+  assert.deepEqual(
+    labels.map((group) => group.continent),
+    ["AS", "OTHER", "EU"],
+  );
+  assert.deepEqual(
+    hidden.map((group) => group.continent),
+    ["NA", "SA", "AF", "OC", "AN"],
+  );
+  assert.equal(labels.length, CONTINENT_LABEL_LIMIT);
+
+  assert.deepEqual(
+    regionLabels(groups, 2).labels.map((group) => group.continent),
+    ["AS", "OTHER"],
+  );
+  for (const limit of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+    const result = regionLabels(groups, limit);
+    assert.equal(result.labels.length, 0);
+    assert.equal(result.hidden.length, groups.length);
+  }
+  assert.deepEqual(regionLabels([]), { labels: [], hidden: [] });
+});
+
+test("大洲 tooltip 总览：最多 8 行，其余折成 +N", () => {
+  const groups = continentGroups(servers());
+  const overview = continentOverview(groups, 3);
+  assert.deepEqual(
+    overview.rows.map((group) => group.continent),
+    ["AS", "OTHER", "EU"],
+  );
+  assert.equal(overview.overflow, 5);
+  assert.equal(overview.hiddenNodes, 6);
+
+  const all = continentOverview(groups);
+  assert.equal(all.rows.length, groups.length);
+  assert.equal(all.overflow, 0);
+  assert.equal(all.hiddenNodes, 0);
 
   for (const limit of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
-    const result = continentChips(servers(), limit);
-    assert.equal(result.chips.length, 0);
-    assert.equal(result.overflow, 8);
+    const result = continentOverview(groups, limit);
+    assert.equal(result.rows.length, 0);
+    assert.equal(result.overflow, groups.length);
   }
 });
 
-test("空列表：不抛错，返回空 chips", () => {
+test("国旗取该大洲节点最多的真实国家；未分组没有国旗", () => {
+  const groups = continentGroups(servers());
+  assert.equal(continentFlagCountry(byContinent(groups, "AS")), "JP");
+  assert.equal(continentFlagCountry(byContinent(groups, "EU")), "DE");
+  assert.equal(continentFlagCountry(byContinent(groups, "OTHER")), null);
+  assert.equal(
+    continentFlagCountry({
+      continent: "NA",
+      total: 1,
+      online: 1,
+      offline: 0,
+      status: "online",
+      countries: [{ country: null, total: 1, online: 1, offline: 0 }],
+    }),
+    null,
+  );
+});
+
+test("在线比例：大洲 / 国家同一口径，0 台时为 0", () => {
+  const groups = continentGroups(servers());
+  assert.equal(continentOnlineRatio(byContinent(groups, "AS")), 4 / 5);
+  assert.equal(continentOnlineRatio(byContinent(groups, "EU")), 1);
+  assert.equal(continentOnlineRatio(byContinent(groups, "SA")), 0);
+  const asia = byContinent(groups, "AS");
+  const jp = asia.countries.find((country) => country.country === "JP");
+  const cn = asia.countries.find((country) => country.country === "CN");
+  assert.equal(countryOnlineRatio(jp), 1);
+  assert.equal(countryOnlineRatio(cn), 1 / 2);
+  assert.equal(
+    continentOnlineRatio({
+      continent: "AN",
+      total: 0,
+      online: 0,
+      offline: 0,
+      status: "offline",
+      countries: [],
+    }),
+    0,
+  );
+});
+
+test("空列表：不抛错，返回空条 / 空标签", () => {
   assert.deepEqual(continentGroups([]), []);
-  assert.deepEqual(continentChips([]), {
-    chips: [],
-    hidden: [],
+  assert.deepEqual(regionSegments([]), []);
+  assert.deepEqual(regionLabels([]), { labels: [], hidden: [] });
+  assert.deepEqual(continentOverview([]), {
+    rows: [],
     overflow: 0,
     hiddenNodes: 0,
   });
@@ -209,9 +306,7 @@ test("大洲聚焦中心：按节点数加权国家质心，跳过无代码 / �
   assert.ok(jp && cn);
   assert.equal(target.nodes, 5);
   assert.equal(target.countries, 2);
-  assert.ok(
-    Math.abs(target.lat - (jp.lat * 3 + cn.lat * 2) / 5) < 1e-9,
-  );
+  assert.ok(Math.abs(target.lat - (jp.lat * 3 + cn.lat * 2) / 5) < 1e-9);
   // 加权中心更靠近节点更多的 JP。
   assert.ok(Math.abs(target.lon - jp.lon) < Math.abs(target.lon - cn.lon));
 

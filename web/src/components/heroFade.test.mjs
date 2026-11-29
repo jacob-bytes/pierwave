@@ -124,29 +124,6 @@ test("地球容器留在栅格流里，并压到卡片下面一层", () => {
   assert.doesNotMatch(className, /(?:^|\s)absolute(?:\s|$)/, className);
 });
 
-test("渐隐区的大洲 chips 文字保持 4.5:1 的对比度余量", () => {
-  // 状态色在 8% 同色底上的原值最低只有 4.39:1（亮色 destructive），
-  // 文字向 foreground 混 20% 后实测 5.5–6.3:1；计数不再带 80% 透明度。
-  for (const [status, token] of [
-    ["online", "success"],
-    ["partial", "warning"],
-    ["offline", "destructive"],
-  ]) {
-    assert.match(
-      CSS,
-      new RegExp(
-        `\\[data-region-chip\\]\\[data-region-status="${status}"\\]\\s*\\{[^}]*color:\\s*color-mix\\(in oklab, var\\(--${token}\\) 80%, var\\(--foreground\\)\\)`,
-      ),
-      `chip ${status} 文字没有向 foreground 混色`,
-    );
-  }
-  assert.match(
-    CSS,
-    /\[data-region-chip\] > \.tnum\s*\{\s*opacity:\s*1;/,
-    "chip 计数仍带 80% 透明度",
-  );
-});
-
 test("卡片向右多占 56px，与地球重叠 40px（32–48px 区间）", () => {
   // Tailwind 14 / 4 都按 0.25rem 一档，根字号 16px：14 = 56px、4 = 16px。
   const extend = 14 * 4;

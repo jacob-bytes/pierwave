@@ -98,14 +98,15 @@ test("hero shares the server grid: KPI card spans three columns, globe one", () 
   assert.match(hero, /md:mt-auto/);
   assert.match(hero, /data-slot="hero-kpi-grid"/);
   assert.match(hero, /data-slot="hero-kpi-column"/);
-  // 卡片内不再画横向分隔线，改用间距分组；脚注下方补地区分布 chips。
+  // 卡片内不再画横向分隔线，改用间距分组；脚注下方补地区分布堆叠条。
   assert.match(hero, /data-slot="hero-kpi-section"/);
   assert.match(hero, /data-slot="hero-footer-line"/);
-  assert.match(hero, /<RegionDistribution\s+chips=\{chips\}/);
+  assert.match(hero, /<RegionDistribution\s+groups=\{regionGroups\}/);
+  assert.match(hero, /segments=\{segments\}/);
+  assert.match(hero, /labels=\{labels\}/);
   assert.match(hero, /activeContinent=\{activeContinent\}/);
-  assert.match(hero, /data-slot="hero-region-chips"/);
-  assert.match(hero, /data-region-chip/);
-  assert.match(hero, /data-slot="hero-region-overflow"/);
+  assert.match(hero, /data-slot="hero-region-distribution"/);
+  assert.match(hero, /data-region-segment/);
   assert.doesNotMatch(hero, /border-t border-border pt-4/);
   assert.doesNotMatch(hero, /border-t border-border pt-3/);
   assert.match(
@@ -164,14 +165,11 @@ test("mini charts are footnotes: 1.5px line, 20/24px tall, no axes or legend", (
   assert.match(spark, /h-5/);
   assert.match(spark, /md:h-6/);
   assert.doesNotMatch(spark, /md:h-12/);
-  // 三张图都有面积填充，且只有一层 12% 的线色渐变（≤15%）。
+  // 三张图都有面积填充，且只有一层线色渐变：顶部 15%、底部 0。
   const opacity = Number(
     spark.match(/stopOpacity="([\d.]+)"/)?.[1] ?? "0",
   );
-  assert.ok(
-    opacity >= 0.08 && opacity <= 0.15,
-    `面积透明度应在 8%–15%，实测 ${opacity}`,
-  );
+  assert.equal(opacity, 0.15, `面积顶部透明度应为 15%，实测 ${opacity}`);
   assert.match(spark, /stopColor="currentColor"/);
   assert.match(spark, /stopOpacity="0"/);
   assert.match(spark, /linearGradient/);
@@ -296,56 +294,63 @@ test("both locales carry the four chart labels and the empty label", () => {
   }
 });
 
-test("continent chips are read-only, capped at 6 and use the 8% status tints", () => {
+test("continent distribution is a stacked 8px bar with a 3-label cap", () => {
   const hero = read("../components/status/Hero.tsx");
   const regions = read("./statusRegions.ts");
-  // 数据层：默认 6 枚 / 节点数降序 / +N / 每个大洲最多 8 行国家明细。
-  assert.match(regions, /CONTINENT_CHIP_LIMIT = 6/);
+  // 数据层：3 个常驻标签 / 8px 高 / 2px 间隙 / 其余段 0.35 / 明细最多 8 行。
+  assert.match(regions, /CONTINENT_LABEL_LIMIT = 3/);
+  assert.match(regions, /REGION_SEGMENT_HEIGHT = 8/);
+  assert.match(regions, /REGION_SEGMENT_GAP = 2/);
+  assert.match(regions, /REGION_DIMMED_OPACITY = 0\.35/);
   assert.match(regions, /REGION_DETAIL_LIMIT = 8/);
   assert.match(regions, /b\.total - a\.total/);
-  assert.match(regions, /hidden\.length/);
   assert.match(regions, /continentOrder\(a\.continent\)/);
-  // 视图层：状态色 8% 底色；未分组只出现在悬停明细里，不再单独一枚 chip。
+  assert.match(regions, /share: total > 0 \? group\.total \/ total : 0/);
+
+  // 视图层：三段 = 三档状态色，没有旧的 8% 药丸底色。
   for (const tone of ["success", "warning", "destructive"]) {
-    assert.match(hero, new RegExp(`bg-${tone}/\\[0\\.08\\]`));
+    assert.match(hero, new RegExp(`bg-${tone}`, "i"));
   }
-  // 等宽 grid：≥sm 用 auto-fit + 96px 下限，3 枚时三枚平分整行；
-  // 390 下两列换行。chip 与 +N 都吃满自己的格子（w-full）。
-  assert.match(hero, /data-region-grid/);
-  assert.match(hero, /grid-cols-2/);
-  assert.match(
-    hero,
-    /sm:grid-cols-\[repeat\(auto-fit,minmax\(96px,1fr\)\)\]/,
-  );
-  assert.match(hero, /flex h-6 w-full min-w-0 items-center justify-center/);
-  assert.match(hero, /flex h-6 w-full items-center justify-center/);
-  // 旧的 flex-wrap 芯片行不能回来。
+  assert.doesNotMatch(hero, /RegionChip|data-region-chip|bg-success\/\[0\.08\]/);
+  // 堆叠条：段宽由 share 的百分比决定；2px 段间距由透明右边框 + padding clip
+  // 实现，元素宽度仍严格等于占比；圆角 4px、8px 高。
+  assert.match(hero, /data-region-bar/);
+  assert.match(hero, /data-region-segment/);
+  assert.match(hero, /width: `\$\{share \* 100\}%`/);
+  assert.match(hero, /borderRightWidth/);
+  assert.match(hero, /bg-clip-padding/);
+  assert.match(hero, /rounded-\[4px\]/);
+  assert.match(hero, /REGION_SEGMENT_HEIGHT/);
+  assert.match(hero, /opacity: dimmed \? REGION_DIMMED_OPACITY : 1/);
+  // 只读 + 键盘可达：段不是按钮 / 链接，focus 等同 hover。
+  assert.match(hero, /role="listitem"/);
+  assert.match(hero, /tabIndex=\{0\}/);
+  assert.match(hero, /onFocus=\{/);
+  assert.match(hero, /onPointerEnter=\{/);
   assert.doesNotMatch(
-    hero,
-    /role="list"[\s\S]{0,200}flex min-w-0 flex-1 flex-wrap items-center gap-1\.5/,
+    hero.slice(
+      hero.indexOf("function RegionDistribution("),
+      hero.indexOf("function RegionDistribution(") + 4000,
+    ),
+    /onClick|<button|role="button"/,
   );
-  assert.match(hero, /continentChips/);
-  assert.match(hero, /continentNameKey\(group\.continent\)/);
-  assert.match(hero, /data-region-continent=\{group\.continent\}/);
-  // 只读：chip 不是按钮 / 链接，也没有点击处理；Tab 焦点只用于展开国家明细。
-  const chip = hero.slice(
-    hero.indexOf("function RegionChip("),
-    hero.indexOf("function RegionDistribution("),
-  );
-  assert.match(chip, /role="listitem"/);
-  assert.doesNotMatch(chip, /onClick|href=|<button|role="button"/);
-  assert.match(chip, /tabIndex=\{0\}/);
-  assert.match(chip, /aria-label=\{ariaLabel\}/);
-  assert.match(chip, /data-region-detail/);
-  assert.match(chip, /data-region-detail-row/);
-  assert.match(chip, /regionCountryDetails\(group\)/);
-  // 超过 6 枚：`+N` 的 N 是剩余大洲数，不是剩余节点数。
-  assert.match(hero, /chips\.overflow > 0/);
-  assert.match(hero, /t\("publicStatus\.hero\.regionOverflow"/);
-  assert.match(hero, /data-region-overflow=\{chips\.overflow\}/);
+  // 条下最多 3 个大洲名 + 在线/总数，其余在 tooltip。
+  assert.match(hero, /data-region-label/);
+  assert.match(hero, /labels\.labels\.map/);
+  assert.match(hero, /CONTINENT_LABEL_LIMIT/);
+  // tooltip 两种模式：大洲总览 / 该国明细；每行都有国旗 + 迷你占比条。
+  assert.match(hero, /data-region-overview-row/);
+  assert.match(hero, /data-region-detail-row/);
+  assert.match(hero, /data-region-flag/);
+  assert.match(hero, /data-region-mini-bar/);
+  assert.match(hero, /countryCodeToFlag/);
+  assert.match(hero, /bg-muted/);
+  assert.match(hero, /continentOverview\(groups\)/);
+  assert.match(hero, /regionCountryDetails\(group\)/);
+  assert.match(hero, /data-region-detail-more/);
 });
 
-test("both locales carry the region-chip keys", () => {
+test("both locales carry the stacked-region keys", () => {
   const locales = {
     zh: read("../i18n/zh-CN.ts"),
     en: read("../i18n/en.ts"),
@@ -354,9 +359,7 @@ test("both locales carry the region-chip keys", () => {
     for (const key of [
       "regionDistribution",
       "regionUngrouped",
-      "regionChipAria",
-      "regionOverflow",
-      "regionOverflowTitle",
+      "regionSegmentAria",
       "regionDetailMore",
     ]) {
       assert.match(
@@ -365,15 +368,27 @@ test("both locales carry the region-chip keys", () => {
         `${locale} 缺少 ${key}`,
       );
     }
+    // 旧 chips 键已删除，避免两套文案并存。
+    for (const removed of [
+      "regionChipAria",
+      "regionOverflow",
+      "regionOverflowTitle",
+    ]) {
+      assert.doesNotMatch(
+        source,
+        new RegExp(`\\b${removed}:`),
+        `${locale} 仍保留旧键 ${removed}`,
+      );
+    }
   }
-  // 中文两枚核心文案与需求原文一致；英文不是空串。
+  // 中文核心文案与需求原文一致；英文不是空串。
   assert.match(locales.zh, /regionDistribution: "地区分布"/);
   assert.match(locales.zh, /regionUngrouped: "未分组"/);
-  assert.match(locales.zh, /regionOverflow: "\+\{count\}"/);
+  assert.match(locales.zh, /regionSegmentAria: "\{name\}：在线 \{online\} \/ 共 \{total\} 台"/);
+  assert.match(locales.zh, /regionDetailMore: "\+\{count\}"/);
   assert.match(locales.en, /regionDistribution: "Regions"/);
   assert.match(locales.en, /regionUngrouped: "Ungrouped"/);
-  assert.match(locales.zh, /regionOverflowTitle: "另有 \{count\} 个大洲/);
-  assert.match(locales.zh, /regionDetailMore: "\+\{count\}"/);
+  assert.match(locales.en, /regionSegmentAria: "\{name\}: \{online\} of \{total\} online"/);
   for (const locale of [locales.zh, locales.en]) {
     for (const continent of [
       "as",
@@ -510,10 +525,10 @@ test("hero links continent chips to the globe and shows the month-daily delta", 
 
   // chip 可键盘聚焦、无点击；悬停 / 聚焦都驱动同一份地球目标。
   assert.match(hero, /tabIndex=\{0\}/);
-  assert.match(hero, /onPointerEnter=\{onEnter\}/);
-  assert.match(hero, /onPointerLeave=\{onLeave\}/);
-  assert.match(hero, /onFocus=\{onFocus\}/);
-  assert.match(hero, /onBlur=\{onBlur\}/);
+  assert.match(hero, /onPointerEnter=\{\(\) => onEnter/);
+  assert.match(hero, /onPointerLeave=\{\(\) => onLeave\(group\.continent\)\}/);
+  assert.match(hero, /onFocus=\{\(\) => onFocus\(group\.continent\)\}/);
+  assert.match(hero, /onBlur=\{\(\) => onBlur\(group\.continent\)\}/);
   assert.doesNotMatch(hero, /onClick=\{/);
   assert.match(hero, /continentFocusTarget\(group\)/);
   assert.match(hero, /const activeContinent = hoveredContinent \?\? focusedContinent/);
@@ -538,4 +553,65 @@ test("hero links continent chips to the globe and shows the month-daily delta", 
   }
   assert.match(zh, /trafficVsMonthUp: "较本月日均 \+{percent}%"/);
   assert.match(en, /trafficVsMonthFlat: "In line with the monthly daily average"/);
+});
+
+test("hero sparklines use monotone cubic smoothing, not a staircase", () => {
+  const spark = read("../components/status/HeroSparkline.tsx");
+  const geometry = read("./sparkline.ts");
+  // 组件显式开启平滑；几何层用 Fritsch–Carlson 切线，输出 C 命令。
+  assert.match(spark, /smooth: true/);
+  assert.match(geometry, /smooth\?: boolean/);
+  assert.match(geometry, /const smooth = options\.smooth === true/);
+  assert.match(geometry, /function monotoneTangents/);
+  assert.match(geometry, /function hermiteSegment/);
+  assert.match(geometry, /const tangents = new Map<number, number>/);
+  assert.match(geometry, /tangentAt\(index - 1\)/);
+  // 平滑段必须用 C，且不能再把相邻点用 L 连起来。
+  const builder = geometry.slice(
+    geometry.indexOf("function createCurvePathBuilder"),
+    geometry.indexOf("/**\n * 显著下跌点"),
+  );
+  assert.match(builder, /hermiteSegment\(current, point, fromTangent, toTangent\)/);
+  assert.match(builder, /straightSegment\(current, point\)/);
+  assert.match(geometry, /return `C\$\{fixed\(from\.x \+ dx\)/);
+  // 缺口补线 / 面积底边也写成共线 C，整条 path 只有 M / C。
+  assert.match(
+    geometry,
+    /smooth\s*\?\s*straightSegment\(current, point\)\s*:\s*`L\$\{fixed/,
+  );
+  // 面积顶边复用同一条曲线，并在底部闭合。
+  assert.match(geometry, /segment\.curve\(/);
+  assert.match(geometry, /segment\.line\(\{ x: last\.x, y: height \}\)/);
+  assert.match(geometry, /areaSegments\.push\(`\$\{d\} Z`\)/);
+});
+
+test("uptime and latency mark significant drops with one semantic dot", () => {
+  const spark = read("../components/status/HeroSparkline.tsx");
+  const geometry = read("./sparkline.ts");
+  // 只有这两张图标点；速率 / 累计流量不标。
+  assert.match(
+    spark,
+    /kind === "uptime" \|\| kind === "latency"[\s\S]{0,200}sparklineDrops\(values\)/,
+  );
+  assert.match(geometry, /SPARKLINE_DROP_THRESHOLD = 0\.15/);
+  assert.match(geometry, /export function sparklineDrops/);
+  assert.match(geometry, /current > previous \|\| current > next/);
+  // 2.5px 半径 = 5px 直径；颜色按语义：可用率 destructive、延迟 primary。
+  assert.match(spark, /data-slot="hero-sparkline-drop"/);
+  assert.match(spark, /data-drop-index=\{drop\.index\}/);
+  assert.match(spark, /data-drop-value=\{drop\.value\}/);
+  assert.match(spark, /data-drop-ratio=\{drop\.drop\.toFixed\(4\)\}/);
+  assert.match(spark, /"block size-\[5px\] rounded-full"/);
+  assert.match(spark, /kind === "uptime" \? "bg-destructive" : "bg-primary"/);
+  // 只淡入一次 200ms；减弱动效时不挂动画类。
+  assert.match(spark, /"animate-in fade-in-0 duration-200"/);
+  assert.match(spark, /reducedMotion \? null : "animate-in fade-in-0 duration-200"/);
+  assert.match(spark, /usePrefersReducedMotion\(\)/);
+  assert.doesNotMatch(spark, /animate-(pulse|bounce|ping|spin)/);
+  assert.doesNotMatch(spark, /infinite/);
+  // 圆点不拦截指针：悬停仍由 SVG 命中，tooltip 逻辑不变。
+  assert.match(spark, /className="pointer-events-none absolute -translate-x-1\/2 -translate-y-1\/2"/);
+  assert.match(spark, /aria-hidden="true"/);
+  // tooltip 仍然读原始 values，不因标点改数据。
+  assert.match(spark, /const value = values\[index\]/);
 });
