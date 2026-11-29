@@ -114,16 +114,6 @@ export function continentNameKey(continent: ContinentCode): string {
   return `publicStatus.hero.continents.${continent.toLowerCase()}`;
 }
 
-/**
- * 大洲简称的 i18n 键：`publicStatus.hero.continentsShort.as` 等。
- *
- * 只给地区分布条里占比 <10% 的窄标签用：完整的「名称 + 在线/总数」放不下，
- * 退成「状态点 + 简称」（例如「南美」），数字与全称仍由 tooltip 承载。
- */
-export function continentShortNameKey(continent: ContinentCode): string {
-  return `publicStatus.hero.continentsShort.${continent.toLowerCase()}`;
-}
-
 /** 大洲在排序里的位置：真实大洲按固定顺序，`OTHER` 永远最后。 */
 export function continentOrder(continent: ContinentCode): number {
   return CONTINENT_CODES.indexOf(continent);

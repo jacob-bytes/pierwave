@@ -18,8 +18,8 @@ KPI 等分铺满内容宽度，列距 40px，面积图随列宽变长。
 卡片—地球交界（card.right）±40px 内相邻列最大色差：暗
 **2**、亮 **1**（要求 ≤2）。
 渐隐区里的大洲标签文字最低对比度：暗 **亚洲9/13 7.03:1**、亮
-**大洋 5.23:1**；流量数值 / 单位 / 副行 / delta 最低：暗
-**unit 7.13:1**、亮 **delta 4.9:1**。
+**亚洲9/13 5.5:1**；流量数值 / 单位 / 副行 / delta 最低：暗
+**unit 7.13:1**、亮 **delta 4.83:1**。
 可见交界处的 3x 特写：`fade-seam-1440-dark.png` / `fade-seam-1440-light.png`。
 
 节点按状态着色（绿 = 全部在线、黄 = 部分离线、红 = 全部离线），
@@ -30,17 +30,16 @@ foreground 45%、亮色中性点合成约 #b3b8c4；中性陆地 0.48、有节�
 3 个节点名（两列小 tag），没有点击行为。
 图例收成球右上角的小问号，tooltip 里逐行给出绿 / 黄 / 红三档。
 
-卡片脚注下方是「地区分布」：标题在最左、标签行在标题右侧同一行，**4px 高**
-的大洲堆叠条在标签下方整宽。条按节点数降序排列，每段宽度 = 该大洲节点占比
+卡片脚注下方是「地区分布」，**文字与条彻底分离**：第一行是标题 + 图例
+tags（`● 亚洲 10/13  ● 北美 0/1  ● 其他 0/1` 这种形态），tag 宽度由内容
+决定，不再按段宽对齐，390 下自然换行、不压条也不溢出；第二行才是 **4px 高**、
+整宽、圆角的堆叠条。条按节点数降序排列，每段宽度 = 该大洲节点占比
 （误差 ≤1%），段色 = 三档状态的 **fill token**（全在线 success-fill /
 部分离线 warning-fill / 全离线 destructive-fill；文字仍用原语义色），段间
-**1px** 透明间隙、`rounded-full` 胶囊；没有节点的大洲不进聚合、不占宽度，
-没有国家代码的节点归到「其他」。标签与条共用百分比宽度，每个标签**左缘与
-对应段严格对齐**：≥10% 显示「大洲名 + 在线/总数」，<10% 显示「状态点 +
-简称」（例如「南美」，完整数字进 tooltip），不再只剩一个孤零零的圆点；
-390 下标题单独一行、标签行换行，条仍在下方整宽。悬停 / 键盘聚焦某段或
-悬停标签时该段提亮、其余段压到 **0.35**，对应标签加粗提亮，tooltip 从
-「每个大洲一行」切换成该大洲的国家明细。两种行都是「名称左、数字右
+**1px** 背景色缝；没有节点的大洲不进聚合、不占宽度，没有国家代码的节点归到
+「其他」。图例 tags 与段双向联动：悬停 tag 高亮对应段，悬停段高亮对应 tag；
+键盘聚焦某段时该段提亮、其余段压到 **0.35**，对应 tag 加粗提亮，tooltip
+从「每个大洲一行」切换成该大洲的国家明细。两种行都是「名称左、数字右
 （tabular-nums）、**3px** 迷你条压在数字下方」，迷你条底槽 `bg-muted`、
 按在线比例填充，最多 8 行，其余 `+N`。
 段只读，没有点击；悬停或聚焦某段时，右上角地球在 **600ms** 内以
@@ -95,8 +94,8 @@ line is **0px** (0 at every viewport). Within
 light (target ≤2). The 3x seam close-ups are
 `fade-seam-1440-{dark,light}.png`.
 Lowest region-label contrast in the fade: dark **亚洲9/13 7.03:1**, light
-**大洋 5.23:1**; lowest traffic value / unit / total / delta
-contrast: dark **unit 7.13:1**, light **delta 4.9:1**.
+**亚洲9/13 5.5:1**; lowest traffic value / unit / total / delta
+contrast: dark **unit 7.13:1**, light **delta 4.83:1**.
 
 Nodes are status-coloured (green all online, yellow partially offline, red fully
 offline), **5–10px in diameter** by node count with a **2px** card-coloured ring;
@@ -109,21 +108,20 @@ a status Badge, a hairline separator, total / online / offline and up to three
 node names in a two-column tag grid, with no click. The legend is the small "?" in the globe's top-right corner, whose
 tooltip lists the green / yellow / red meanings.
 
-A "Regions" row fills the card's lower blank and aggregates by continent: the
-title sits at far left, the label row shares that line, and one **4px** bar spans
-the full width beneath the labels. The bar is sorted by node count, each
-segment's width equal to that continent's node share (≤1% error), coloured by the
-three-state **fill tokens** (all online success-fill / partially offline
-warning-fill / fully offline destructive-fill; text keeps the original semantic
-tokens), with **1px** transparent gaps and full-pill radii; continents without
-nodes never enter the aggregation and take no width, and nodes without a country
-code fall under "Other". Labels share the bar's percentage widths and their left
-edges line up with their segments: ≥10% shows `name + online/total`, <10%
-shows a status dot plus a short name such as "S. Am." (numbers and the full
-name live in the tooltip) instead of a lone dot. At 390 the title gets its own
-line, the label row wraps, and the bar stays full width below. Hovering or
-keyboard-focusing a segment (or hovering its label) brightens it, dims every
-other segment to **0.35**, bolds/brightens its label, and switches
+A "Regions" block fills the card's lower blank and aggregates by continent.
+**Text and bar are fully separated**: the first row is the title plus legend tags
+(`● Asia 10/13  ● N. Am. 0/1  ● Other 0/1`), sized by their content and never
+aligned to segment widths; at 390 they wrap naturally without covering the bar
+or overflowing. The second row is the **4px** rounded, full-width stacked bar,
+sorted by node count, each segment's width equal to that continent's node share
+(≤1% error), coloured by the three-state **fill tokens** (all online
+success-fill / partially offline warning-fill / fully offline destructive-fill;
+text keeps the original semantic tokens), with **1px** background-coloured seams;
+continents without nodes never enter the aggregation and take no width, and
+nodes without a country code fall under "Other". Tags and segments link both
+ways: hovering a tag highlights its segment and hovering a segment highlights
+its tag. Hovering or keyboard-focusing a segment brightens it, dims every
+other segment to **0.35**, bolds/brightens its tag, and switches
 the tooltip from one row per continent to that continent's country breakdown;
 both row types put the name left, tabular numbers right and a **3px** mini bar
 (bg-muted track) directly under the numbers, capped at 8 rows with the rest as
@@ -157,16 +155,19 @@ only, and `aria-label` / tooltips are unchanged.
 | 卡片右缘 / card right | 1110 px（= 第 3 张卡 + 56px） |
 | 卡片—地球重叠 / card–globe overlap | 40 px（32–48） |
 | 卡片右缘硬线扫描 / right-edge scan | 最大相邻差 0 / 0，最长连续 1px 线 0 / 0 px |
-| 渐隐区大洲标签最低对比度 / region-label contrast | 暗 亚洲9/13 7.03:1 / 亮 大洋 5.23:1 |
-| 渐隐区流量最低对比度 / traffic contrast | 暗 unit 7.13:1 / 亮 delta 4.9:1 |
+| 渐隐区大洲标签最低对比度 / region-label contrast | 暗 亚洲9/13 7.03:1 / 亮 亚洲9/13 5.5:1 |
+| 渐隐区流量最低对比度 / traffic contrast | 暗 unit 7.13:1 / 亮 delta 4.83:1 |
 | 交界 ±40px 相邻列色差 / seam adjacent-column delta | 暗 2 / 亮 1（≤2） |
+| 顶部口径 / headline counts | 15 在线 · 2 异常 · 7 离线（= 筛选 Tab：全部24 / 在线15 / 离线7 / 异常2） |
+| 四图基线 / chart baseline | top 244.69 / bottom 268.69（四图差 0px） |
+| 最忙节点 badge / busiest badge | 最高负载未分组-01(1.96) |
 | 国家节点 / country nodes | 13 |
 | 陆地点阵 / land samples | 6847 |
 | 状态计数 / status counts | 8 green / 2 yellow / 3 red |
 | JP（4 台）/ JP (4 nodes) | 半径 4.5px / 标称直径 9px / 取样 8px |
 | KR（2 台）/ KR (2 nodes) | 半径 3.5px / 标称直径 7px / 取样 6px |
 | HK（1 台）/ HK (1 node) | 半径 2.5px / 标称直径 5px / 取样 4px |
-| 大洲堆叠条 / continent stack | 6 段，条高 4px、宽 942px；条上标签 6 个（<10% 为「点 + 简称」） |
+| 大洲堆叠条 / continent stack | 6 段，条高 4px、宽 998px；图例 tags 6 个（点 + 名称 + 在线/总数，不按段宽对齐） |
 | 图例 / legend | 右上角「?」按钮，悬停 tooltip 12px |
 | 中性点透明度 / neutral dot alpha | 0.48（合成 59, 59, 62，对比度 1.77:1） |
 | 亮区透明度 / lit country alpha | 0.9（亮区对比度 7.34–4.16:1） |
@@ -190,5 +191,5 @@ globe angle before and after hovering the segment farthest from the current angl
 share at both 1440 and 390). `report.json` holds every assertion and geometry /
 pixel reading.
 
-Generated: 2026-11-29T12:56:16.515Z
-Checks: 595/595 passed
+Generated: 2026-11-29T14:38:26.125Z
+Checks: 618/618 passed

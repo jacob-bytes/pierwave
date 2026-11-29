@@ -230,6 +230,10 @@ const zhCN = {
       partial: "{online} / {total} 台在线，{offline} 台离线",
       partialLow:
         "{online} / {total} 台在线，{offline} 台离线；{low} 台可用率偏低",
+      // 有异常节点时三档一起写，数字与筛选 Tab（在线 / 异常 / 离线）一一对应。
+      counts: "{online} 在线 · {abnormal} 异常 · {offline} 离线",
+      countsLow:
+        "{online} 在线 · {abnormal} 异常 · {offline} 离线；{low} 台可用率偏低",
       allOffline: "当前没有在线节点",
       allOfflineLow: "当前没有在线节点；{low} 台可用率偏低",
       averageLatency: "平均延迟",
@@ -241,6 +245,7 @@ const zhCN = {
       trafficVsMonthDown: "较本月日均 -{percent}%",
       trafficVsMonthFlat: "与本月日均持平",
       load: "负载 {value}",
+      busiestLoad: "最高负载",
       chartEmpty: "数据收集中",
       rateChart: "最近一小时总速率趋势",
       latencyChart: "最近一小时平均延迟趋势",
@@ -268,17 +273,6 @@ const zhCN = {
         af: "非洲",
         oc: "大洋洲",
         an: "南极洲",
-        other: "其他",
-      },
-      // 占比 <10% 的窄标签只放得下「状态点 + 简称」，数字交给 tooltip。
-      continentsShort: {
-        as: "亚洲",
-        eu: "欧洲",
-        na: "北美",
-        sa: "南美",
-        af: "非洲",
-        oc: "大洋",
-        an: "南极",
         other: "其他",
       },
     },

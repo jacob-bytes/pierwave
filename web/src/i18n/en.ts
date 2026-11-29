@@ -237,6 +237,10 @@ const en = {
       partial: "{online} / {total} online, {offline} offline",
       partialLow:
         "{online} / {total} online, {offline} offline; {low} with low availability",
+      // With abnormal nodes the three buckets mirror the filter tabs.
+      counts: "{online} online · {abnormal} abnormal · {offline} offline",
+      countsLow:
+        "{online} online · {abnormal} abnormal · {offline} offline; {low} with low availability",
       allOffline: "No nodes online right now",
       allOfflineLow: "No nodes online right now; {low} with low availability",
       averageLatency: "Avg latency",
@@ -248,6 +252,7 @@ const en = {
       trafficVsMonthDown: "{percent}% below the monthly daily average",
       trafficVsMonthFlat: "In line with the monthly daily average",
       load: "Load {value}",
+      busiestLoad: "Peak load",
       chartEmpty: "Collecting data",
       rateChart: "Total rate over the last hour",
       latencyChart: "Average latency over the last hour",
@@ -272,17 +277,6 @@ const en = {
         eu: "Europe",
         na: "North America",
         sa: "South America",
-        af: "Africa",
-        oc: "Oceania",
-        an: "Antarctica",
-        other: "Other",
-      },
-      // Short labels for <10% segments: dot + abbreviated name, numbers in the tooltip.
-      continentsShort: {
-        as: "Asia",
-        eu: "Europe",
-        na: "N. Am.",
-        sa: "S. Am.",
         af: "Africa",
         oc: "Oceania",
         an: "Antarctica",

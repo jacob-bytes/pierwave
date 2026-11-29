@@ -150,11 +150,11 @@ test("card sections are evenly spread with no gap over 28px at lg", () => {
     /data-slot="hero-kpi-section"\s+className="mt-5 min-w-0 lg:mt-0"/,
   );
   assert.match(hero, /<div className="mt-5 min-w-0 lg:mt-0">/);
-  assert.match(hero, /pt-3[\s\S]{0,120}sm:flex-row/);
-  // 标题在最左、标签行在标题右侧同一行；<sm 时标题自己一行、标签换行。
+  assert.match(hero, /flex min-w-0 flex-col gap-1\.5 pt-3 lg:pt-0/);
+  // 第一行是标题 + 图例 tags（可换行），第二行才是整宽条。
   assert.match(hero, /data-region-title/);
-  assert.match(hero, /max-sm:gap-1/);
-  assert.match(hero, /data-region-labels[\s\S]{0,120}flex-wrap/);
+  assert.match(hero, /data-region-header/);
+  assert.match(hero, /data-region-labels[\s\S]{0,160}flex-wrap/);
   // 地区 chips 不再用 mt-auto 吃掉全部剩余高度（那正是旧版的大空隙）。
   assert.doesNotMatch(hero, /mt-auto flex min-w-0 flex-wrap/);
 });
@@ -304,13 +304,13 @@ test("continent distribution is a 4px bar with labels above it", () => {
   // 数据层：4px 高 / 1px 间隙 / 其余段 0.35 / 明细最多 8 行。
   assert.match(regions, /REGION_SEGMENT_HEIGHT = 4/);
   assert.match(regions, /REGION_SEGMENT_GAP = 1/);
-  assert.match(regions, /REGION_LABEL_SHORT_SHARE = 0\.1/);
   assert.match(regions, /REGION_DIMMED_OPACITY = 0\.35/);
   assert.match(regions, /REGION_DETAIL_LIMIT = 8/);
   assert.match(regions, /b\.total - a\.total/);
   assert.match(regions, /continentOrder\(a\.continent\)/);
   assert.match(regions, /share: total > 0 \? group\.total \/ total : 0/);
-  assert.match(regions, /regionLabelMode/);
+  // 图例 tags 的宽度由内容决定，不再有「<10% 简称」的宽度对齐逻辑。
+  assert.doesNotMatch(regions, /regionLabelMode|REGION_LABEL_SHORT_SHARE/);
 
   // 填充色与文字色分离：fill token 三档都有，地球节点也改读 fill token。
   assert.match(css, /--success-fill: #10b981/);
@@ -333,56 +333,52 @@ test("continent distribution is a 4px bar with labels above it", () => {
     );
   }
   assert.doesNotMatch(hero, /RegionChip|data-region-chip|bg-success\/\[0\.08\]/);
-  // 堆叠条：4px 高、胶囊圆角；1px 段间距由透明右边框 + padding clip 实现，
-  // 元素宽度仍严格等于占比。标签在条上方，且比条先出现。
+  // 版式：第一行标题 + 图例 tags，第二行整宽堆叠条；文字与条彻底分离。
+  assert.match(hero, /data-region-header/);
+  assert.match(hero, /data-region-tags/);
   assert.match(hero, /data-region-bar/);
   assert.ok(
-    hero.indexOf("data-region-labels") <
-      hero.indexOf("data-region-bar\n"),
-    "标签行必须在堆叠条上方",
+    hero.indexOf("data-region-tags") < hero.indexOf("data-region-bar\n"),
+    "图例 tags 必须在堆叠条上方",
   );
+  // tags 不按段宽对齐：没有 width / borderRightWidth，可以换行、不溢出。
+  const tagBlock = hero.slice(
+    hero.indexOf("data-region-tags"),
+    hero.indexOf("data-region-bar\n"),
+  );
+  assert.doesNotMatch(tagBlock, /width: `\$\{share/);
+  assert.doesNotMatch(tagBlock, /borderRightWidth/);
+  assert.match(tagBlock, /flex-wrap/);
+  assert.match(tagBlock, /whitespace-nowrap/);
+  assert.match(tagBlock, /data-region-label-count/);
+  assert.match(tagBlock, /\{group\.online\}\/\{group\.total\}/);
+  assert.doesNotMatch(tagBlock, /continentShortNameKey|data-region-label-mode/);
+  // 双向联动：tag 与段都挂同一个 onEnter；段另有键盘 focus。
+  assert.match(hero, /onPointerEnter=\{\(\) => onEnter\(group\.continent\)\}/);
+  assert.match(hero, /onFocus=\{\(\) => onFocus\(group\.continent\)\}/);
+  // 堆叠条：整宽、圆角、1px 段缝由透明右边框 + 父级背景色实现。
+  assert.match(hero, /w-full items-stretch overflow-hidden rounded-full bg-background/);
+  assert.match(hero, /border-transparent bg-clip-padding/);
+  assert.doesNotMatch(hero, /h-full shrink-0 rounded-full border-transparent/);
   assert.match(hero, /data-region-segment/);
   assert.match(hero, /width: `\$\{share \* 100\}%`/);
   assert.match(hero, /borderRightWidth/);
-  assert.match(hero, /bg-clip-padding/);
-  assert.match(hero, /rounded-full/);
   assert.match(hero, /REGION_SEGMENT_HEIGHT/);
   assert.match(hero, /opacity: dimmed \? REGION_DIMMED_OPACITY : 1/);
   // 只读 + 键盘可达：段不是按钮 / 链接，focus 等同 hover。
   assert.match(hero, /role="listitem"/);
   assert.match(hero, /tabIndex=\{0\}/);
-  assert.match(hero, /onFocus=\{/);
-  assert.match(hero, /onPointerEnter=\{/);
   assert.doesNotMatch(
     hero.slice(
       hero.indexOf("function RegionDistribution("),
-      hero.indexOf("function RegionDistribution(") + 6000,
+      hero.indexOf("function RegionDistribution(") + 7000,
     ),
     /onClick|<button|role="button"/,
   );
-  // 标签与段一一对齐：每个段一个容器、宽度 = 占比；<10% 用「状态点 + 简称」，
-  // 完整数字只进 tooltip，不再只剩一个孤零零的圆点。
+  // 标签与段一一对应；完整数字常驻，不再需要 tooltip 才看得到。
   assert.match(hero, /data-region-label/);
-  assert.match(hero, /segments\.map\(\(segment, index\) =>/);
+  assert.match(hero, /segments\.map\(\(segment\) =>/);
   assert.doesNotMatch(hero, /labels\.labels\.map|CONTINENT_LABEL_LIMIT/);
-  assert.match(hero, /data-region-label-mode=\{full \? "full" : "short"\}/);
-  assert.match(hero, /regionLabelMode\(share\)/);
-  assert.match(hero, /continentShortNameKey/);
-  // 宽度 = 占比；最小宽度只保证放得下状态点，390 下允许换行而不是截字。
-  assert.match(hero, /min-w-2\.5/);
-  assert.match(hero, /max-sm:min-w-max/);
-  assert.match(hero, /onPointerEnter=\{\(\) => onEnter\(group\.continent\)\}/);
-  // 窄容器（390 的 12.5% 段）只留名称，数字交给 tooltip；不出现半截文字。
-  assert.match(
-    css,
-    /\[data-region-label-mode="full"\]\s*{\s*container-type: inline-size/,
-  );
-  // 短标签不能设 container-type，否则 min-width: max-content 失效、简称被截断。
-  assert.doesNotMatch(css, /\[data-region-label\]\s*{[^}]*container-type/);
-  assert.match(
-    css,
-    /@container \(max-width: 46px\)[\s\S]{0,120}\[data-region-label-count\]/,
-  );
   // tooltip 两种模式：大洲总览 / 该国明细；每行都有国旗 + 迷你占比条，
   // 数字 tabular、条高 3px 且压在数字下方。
   assert.match(hero, /data-region-overview-row/);
@@ -460,25 +456,18 @@ test("both locales carry the stacked-region keys", () => {
     ]) {
       assert.match(locale, new RegExp(`\\b${continent}: "`));
     }
-    // <10% 的窄标签用简称；两套语言都必须有这一组键。
-    assert.match(locale, /continentsShort: \{/);
-    const short = locale.slice(locale.indexOf("continentsShort:"));
-    for (const continent of [
-      "as",
-      "eu",
-      "na",
-      "sa",
-      "af",
-      "oc",
-      "an",
-      "other",
-    ]) {
-      assert.match(short.slice(0, 400), new RegExp(`\\b${continent}: "`));
+  }
+  for (const [locale, source] of Object.entries(locales)) {
+    for (const key of ["counts", "countsLow", "busiestLoad"]) {
+      assert.match(
+        source,
+        new RegExp(`\\b${key}:`),
+        `${locale} 缺少 ${key}`,
+      );
     }
   }
-  assert.match(locales.zh, /sa: "南美"/);
-  assert.match(locales.zh, /na: "北美"/);
-  assert.match(locales.en, /sa: "S\. Am\."/);
+  assert.match(locales.zh, /counts: "\{online\} 在线 · \{abnormal\} 异常 · \{offline\} 离线"/);
+  assert.match(locales.en, /counts: "\{online\} online · \{abnormal\} abnormal · \{offline\} offline"/);
 });
 
 test("hero tolerates an old backend without series", () => {
@@ -512,11 +501,12 @@ test("all four KPI numbers share the 19/26/24px scale and 12px units", () => {
       /text-\[12px\] text-muted-foreground font-normal whitespace-nowrap max-sm:text-\[11px\]/g,
     ),
   ];
-  assert.equal(units.length, 4, "四个单位都要用 12px / 390 11px 这一档");
+  // 速率只有一个模板（渲染出上下两行），所以源码里是 4 处单位。
+  assert.equal(units.length, 4, "四列单位模板都要用 12px / 390 11px 这一档");
   assert.equal(
     (hero.match(/data-slot="hero-kpi-unit"/g) ?? []).length,
     4,
-    "速率、延迟、可用率、流量各有一个单位",
+    "速率模板 + 延迟 / 可用率 / 流量各一个单位",
   );
   assert.match(
     hero,
@@ -526,6 +516,61 @@ test("all four KPI numbers share the 19/26/24px scale and 12px units", () => {
     hero,
     /data-slot="hero-kpi-unit"[\s\S]{0,160}>\s*ms\s*<\/span>/,
   );
+});
+
+test("KPI values live in one fixed 64px box, so the four charts share a baseline", () => {
+  const hero = read("../components/status/Hero.tsx");
+  // 主数值 + 辅助行放在固定高度容器里：四列无论几行数值都占 64px。
+  assert.match(hero, /data-slot="hero-kpi-fixed"/);
+  assert.match(hero, /h-16/);
+  // 流量辅助行强制单行：nowrap + 溢出截断，不回两行。
+  const subrow = hero.slice(
+    hero.indexOf('data-slot="hero-kpi-subrow"'),
+    hero.indexOf('data-slot="hero-kpi-subrow"') + 400,
+  );
+  assert.match(subrow, /whitespace-nowrap/);
+  assert.match(subrow, /overflow-hidden/);
+  assert.match(hero, /data-slot="hero-kpi-subvalue"[\s\S]{0,160}truncate/);
+  // 速率上下行各占一行；上行略 muted、两行都 tabular-nums。
+  assert.match(hero, /data-slot="hero-rate-row"/);
+  assert.match(hero, /data-rate-direction=\{direction\}/);
+  assert.match(hero, /data-rate-muted=/);
+  assert.match(hero, /flex min-w-0 flex-col items-start gap-1/);
+  assert.match(hero, /tnum inline-flex items-baseline gap-1 text-\[19px\]/);
+});
+
+test("headline counts use the same buckets as the filter tabs", () => {
+  const pub = read("./publicStatus.ts");
+  const hero = read("../components/status/Hero.tsx");
+  // 在线 / 异常 / 离线三档口径写死在一处，Tab 与顶部共用。
+  assert.match(pub, /server\.xray_running === false/);
+  assert.match(pub, /abnormal \+= 1/);
+  assert.match(pub, /offline = total - online - abnormal/);
+  // 有异常走「x 在线 · y 异常 · z 离线」，无异常回退旧句式。
+  assert.match(pub, /publicStatus\.hero\.counts/);
+  assert.match(pub, /abnormal > 0/);
+  // 顶部暴露数字给截图断言，避免从文案里反解析。
+  for (const attr of [
+    "data-hero-online",
+    "data-hero-abnormal",
+    "data-hero-offline",
+    "data-hero-total",
+  ]) {
+    assert.match(hero, new RegExp(attr));
+  }
+});
+
+test("the busiest node is a lightweight badge between KPI and regions", () => {
+  const hero = read("../components/status/Hero.tsx");
+  assert.match(hero, /data-slot="hero-busiest-badge"/);
+  assert.match(hero, /bg-muted\/40/);
+  assert.match(hero, /rounded-\[6px\]/);
+  assert.match(hero, /text-\[11px\]/);
+  assert.match(hero, /data-slot="hero-busiest-icon"/);
+  assert.match(hero, /data-slot="hero-busiest-name"/);
+  assert.match(hero, /data-slot="hero-busiest-load"/);
+  assert.match(hero, /tabular-nums text-warning/);
+  assert.match(hero, /\(\{busiestLoad\}\)/);
 });
 
 test("the fourth KPI shows today's traffic and a cumulative subline", () => {
@@ -543,11 +588,12 @@ test("the fourth KPI shows today's traffic and a cumulative subline", () => {
     /<HeroSparkline[\s\S]{0,160}kind="traffic"[\s\S]{0,160}data=\{trafficChart\}/,
   );
   assert.match(hero, /formatByteValue\(totalTraffic\)/);
-  // 旧脚注的今日 / 累计流量已删除，脚注只留最忙节点。
+  // 旧脚注的今日 / 累计流量已删除，脚注只留「最高负载」badge。
   assert.doesNotMatch(hero, /summary\.monthTraffic/);
   assert.doesNotMatch(hero, /publicStatus\.summary\.today/);
   assert.doesNotMatch(hero, /formatBytes\(summary\.traffic_/);
-  assert.match(hero, /最忙节点/);
+  assert.match(hero, /busiestLoad/);
+  assert.match(hero, /data-slot="hero-busiest-badge"/);
 });
 
 test("uptime number and chart share one sample source", () => {
@@ -583,6 +629,9 @@ test("rate chart floors nonzero values and keeps 0 on the baseline", () => {
   const spark = read("../components/status/HeroSparkline.tsx");
   assert.match(spark, /minNonZeroGap: 3/);
   assert.match(spark, /const HEIGHT = 24/);
+  // 上下行仍是 primary + muted 两条平滑曲线（颜色不动）。
+  assert.match(spark, /index === 0 \? "text-primary" : "text-muted-foreground"/);
+  assert.match(spark, /smooth: true/);
 });
 
 test("empty label is readable: 11px, opaque muted", () => {

@@ -32,10 +32,12 @@
 - `hero-reduced-motion-1440-dark.png`：减动效下呼吸环关闭。
 
 断言（`report.json`）：四列等分铺满卡片内容宽度（误差 ≤2px，实测
-latency 219.5px / uptime 219.5px / rate 219.5px / traffic 219.5px）、列距 32–44px、卡片四段间距 ≤28px（1440 实测 headline→stats 16.29px / stats→footer 16.3px / footer→regions 16.31px；
+latency 219.5px / uptime 219.5px / rate 219.5px / traffic 219.5px）、列距 32–44px、卡片四段间距 ≤28px（1440 实测 headline→stats 12.1px / stats→footer 12.11px / footer→regions 12.09px；
 390 实测 headline→stats 20px / stats→footer 20px / footer→regions 12px；1024 / 1280 只量不截图，四段同样完整落在卡片内）、
 数值 24px、单位 12px（390 下 11px）且不换行、标签 / 数值 / 趋势线左对齐、
-趋势线宽度跟随列宽、
+趋势线宽度跟随列宽、四列数值区固定 64px（四张图 top / bottom 差 ≤1px；
+390 每张图在各自行内垂直居中）、速率两行（↓ / ↑，上行略 muted、tabular-nums）、
+顶部胶囊三个数字 = 筛选 Tab 数字（在线 / 异常 / 离线 / 总数）、
 折线与补线保持 1.5px、折线只由 M / C 组成（单调三次 Hermite，无 L 阶梯；
 每个 C 端点落在原采样点 x 槽位上，控制点不越出段端点 y 区间 ⇒ 不过冲）、
 四张图都有面积填充（顶部 15% → 底部 0、颜色跟随线色、速率上下行各一片、
@@ -45,9 +47,11 @@ latency 219.5px / uptime 219.5px / rate 219.5px / traffic 219.5px）、列距 32
 第四块今日数值 = `summary.traffic_today`、副行累计 = `summary.traffic_month`、
 副行的「较本月日均」= (今日 - 月累计/含今天已过天数) / 日均（四舍五入整数，
 正数 success / 负数 warning / |Δ|<1% 持平；日均 0 或字段缺失整句不渲染）、
-脚注只保留「最忙节点 · 负载」、地区分布标题与标签行同一行（390 标题独占一行、
-标签换行）、4px 堆叠条在标签下方整宽、每段宽度 = 节点占比（≤1%）、
-三档状态色同屏、标签左缘与段对齐（≤1px，<10% 显示「状态点 + 简称」）、
+副行强制单行（nowrap + 溢出截断）、最忙节点收成 badge（CpuIcon + 最高负载 +
+节点名 + (load)，负载 warning 色、bg-muted/40、6px 圆角、11px）、
+地区分布第一行是标题 + 图例 tags（tags 宽度由内容决定、390 换行、不压条）、
+第二行是整宽 4px 圆角堆叠条（段间 1px 背景色缝、每段宽度 = 节点占比 ≤1%）、
+三档状态色同屏、tags 显示「状态点 + 大洲名 + 在线/总数」且不再按段宽对齐、
 悬停明细行数 = min(8, 国家数) 且每行是「国旗 + 国家名 + 在线/总数 + 迷你条」、
 390 无横向溢出、地球占最后 1 列（300–340px）、卡片右缘 = 第 3 张服务器卡
 右缘 + 56px 渐隐延伸、卡片高度不超过地球、卡片向右与地球重叠 40px（32–48px）、
@@ -89,10 +93,14 @@ latency 219.5px / uptime 219.5px / rate 219.5px / traffic 219.5px）、列距 32
 
 Checks in `report.json`: four equal tracks filling the card's content width
 (≤2px error; measured latency 219.5px / uptime 219.5px / rate 219.5px / traffic 219.5px), a 32–44px gutter, every card section gap
-≤28px (1440: headline→stats 16.29px / stats→footer 16.3px / footer→regions 16.31px; 390: headline→stats 20px / stats→footer 20px / footer→regions 12px; 1024 / 1280 are
+≤28px (1440: headline→stats 12.1px / stats→footer 12.11px / footer→regions 12.09px; 390: headline→stats 20px / stats→footer 20px / footer→regions 12px; 1024 / 1280 are
 measurement-only, with every section still inside the card), 24px values,
 12px units (11px at 390) that never wrap, label/value/chart left-aligned, chart
-width follows the column, 1.5px lines and
+width follows the column, a fixed 64px value box (all four charts within 1px of
+the same top / bottom; each chart vertically centred in its own row at 390), a
+two-line rate block (↓ / ↑, upload slightly muted, both tabular-nums), the
+headline counts matching the filter tabs (online / abnormal / offline / total),
+1.5px lines and
 bridge strokes, M / C-only lines (monotone cubic Hermite, no L staircase; every C
 endpoint sits on an original sample x slot and both control points stay inside
 the segment's y band, so there is no overshoot), an area fill on all four charts
@@ -106,16 +114,18 @@ traffic line with no reset to the baseline, today's traffic equals
 the subline's "vs. monthly daily average" = (today − month-to-date / elapsed days
 including today) / daily average (rounded to an integer; positive = success,
 negative = warning, |Δ|<1% = flat; hidden when the average is 0 or a field is
-missing), the footer keeps only "busiest node · load", a region row whose title
-sits on the label line at 1440 (own line at 390, labels wrapping), a 4px bar
-below the labels and full width, segment widths matching node shares (≤1%), all
-three status colours, labels left-aligned with their segments (≤1px; <10% shows
-a dot plus short name), the hover breakdown rows = min(8, countries) with
+missing), the subline forced onto one line (nowrap + ellipsis), the busiest node
+as a badge (CpuIcon + peak load + name + (load), warning-coloured load,
+bg-muted/40, 6px radius, 11px), a region header with the title plus legend tags
+(content-sized, wrapping at 390, never over the bar), a full-width 4px rounded
+bar below it (1px background-coloured seams, segment widths matching node shares
+≤1%), all three status colours, tags showing dot + continent + online/total and
+no longer aligned to segment widths, the hover breakdown rows = min(8, countries) with
 "flag + country name + online/total + mini bar", no horizontal overflow at 390, the globe taking
 the last column (300–340px), the card's right edge 56px past the third server
 card's right edge, the card no taller than the globe, a 40px overlap between the
 card and the globe (32–48px), a 2.4s breathing ring that turns off under reduced
 motion, and no hover tooltip in any screenshot.
 
-Generated: 2026-11-29T13:12:37.815Z
-Checks: 178/178 passed
+Generated: 2026-11-29T14:37:28.408Z
+Checks: 206/206 passed

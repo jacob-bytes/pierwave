@@ -711,28 +711,51 @@ export type StatusHeadlineKind =
 export interface StatusHeadline {
   kind: StatusHeadlineKind;
   total: number;
+  /** 心跳在线且 Xray 在跑（筛选 Tab 的「在线」）。 */
   online: number;
+  /** 心跳在线但 Xray 没跑（筛选 Tab 的「异常」）。 */
+  abnormal: number;
+  /** 心跳已断（筛选 Tab 的「离线」）。 */
   offline: number;
   /** 24h 可用率有采样且低于 95% 的台数。 */
   lowAvailability: number;
 }
 
 /**
+ * 公开页顶部的台数口径，与筛选 Tab / 卡片状态**完全同源**：
+ * 在线 = `online && xray_running !== false`、异常 = `online && xray_running === false`、
+ * 离线 = `!online`。三档互斥且合计 = 总数。
+ */
+export type StatusHeadlineServer = {
+  online: boolean;
+  xray_running?: boolean | null;
+  uptime_24h: number | null;
+};
+
+/**
  * 公开页顶部的一句话结论。
  *
- * 优先级：没有节点 → 全部离线 → 全部在线 → 部分离线。
- * `online` 以心跳为准，和卡片一致：Agent 在线但 Xray 没跑仍算在线，
- * 那是「异常」，不是「离线」。可用率只统计有采样的机器 —— 没数据
- * 不等于 0%，也不该被算成「可用率偏低」。
+ * 三种台数的口径与筛选 Tab 一致（见 `StatusHeadlineServer`）；`kind` 只表达
+ * 「整页处于什么结论」，用于胶囊配色与空态判断：
+ * - 没有任何节点 → empty；
+ * - 没有任何一台「活着」（在线 + 异常都是 0）→ all-offline；
+ * - 全部健康在线 → all-online；
+ * - 其余（含异常）→ partial。
+ *
+ * 可用率只统计有采样的机器 —— 没数据不等于 0%，也不该被算成「可用率偏低」。
  */
 export function statusHeadline(
-  servers: readonly { online: boolean; uptime_24h: number | null }[],
+  servers: readonly StatusHeadlineServer[],
 ): StatusHeadline {
   let online = 0;
+  let abnormal = 0;
   let lowAvailability = 0;
 
   for (const server of servers) {
-    if (server.online) online += 1;
+    if (server.online) {
+      if (server.xray_running === false) abnormal += 1;
+      else online += 1;
+    }
     const ratio = server.uptime_24h;
     if (
       ratio !== null &&
@@ -745,16 +768,17 @@ export function statusHeadline(
   }
 
   const total = servers.length;
+  const offline = total - online - abnormal;
   const kind: StatusHeadlineKind =
     total === 0
       ? "empty"
-      : online === 0
+      : online + abnormal === 0
         ? "all-offline"
         : online === total
           ? "all-online"
           : "partial";
 
-  return { kind, total, online, offline: total - online, lowAvailability };
+  return { kind, total, online, abnormal, offline, lowAvailability };
 }
 
 /** 结论对应的 i18n 键与插值；组件不自己拼句子，标点留给翻译层。 */
@@ -764,9 +788,30 @@ export interface HeadlineText {
 }
 
 export function statusHeadlineKey(headline: StatusHeadline): HeadlineText {
-  const { kind, total, online, offline, lowAvailability: low } = headline;
+  const {
+    kind,
+    total,
+    online,
+    abnormal,
+    offline,
+    lowAvailability: low,
+  } = headline;
 
   if (kind === "empty") return { key: "publicStatus.summary.noServers" };
+
+  // 有异常时三档全部写出来（在线 · 异常 · 离线），和筛选 Tab 的数字一一对应；
+  // 没有异常时沿用旧句式，避免「0 异常」这种噪音。
+  if (abnormal > 0) {
+    return low > 0
+      ? {
+          key: "publicStatus.hero.countsLow",
+          values: { online, abnormal, offline, low },
+        }
+      : {
+          key: "publicStatus.hero.counts",
+          values: { online, abnormal, offline },
+        };
+  }
 
   if (kind === "all-offline") {
     return low > 0

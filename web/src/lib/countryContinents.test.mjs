@@ -4,7 +4,6 @@ import {
   CONTINENT_CODES,
   CONTINENT_COUNTRY_CODES,
   continentNameKey,
-  continentShortNameKey,
   countryContinent,
 } from "./countryContinents.ts";
 
@@ -95,26 +94,4 @@ test("i18n 键按大洲代码生成，大小写稳定", () => {
     continentNameKey("OTHER"),
     "publicStatus.hero.continents.other",
   );
-});
-
-test("简称键与全称键并列，用于 <10% 的窄标签", () => {
-  assert.equal(
-    continentShortNameKey("SA"),
-    "publicStatus.hero.continentsShort.sa",
-  );
-  assert.equal(
-    continentShortNameKey("NA"),
-    "publicStatus.hero.continentsShort.na",
-  );
-  assert.equal(
-    continentShortNameKey("OTHER"),
-    "publicStatus.hero.continentsShort.other",
-  );
-  // 每个大洲都有简称键，UI 不会出现空标签。
-  for (const continent of CONTINENT_CODES) {
-    assert.match(
-      continentShortNameKey(continent),
-      /^publicStatus\.hero\.continentsShort\.[a-z]+$/,
-    );
-  }
 });

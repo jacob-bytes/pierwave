@@ -9,9 +9,12 @@
 //   页头高度 ≤290px、卡片右缘 = 第 3 张服务器卡右缘 + 56px、卡片四段间距 ≤28px；
 // - 卡片向右与地球重叠 40px（32–48px 区间）：背景 58% 后淡出、边框右端不可见；
 // - 四张迷你图都有面积填充（顶部 15% → 底部 0，颜色跟随线色，速率上下行各一片）；
-// - 第四块流量：今日大数字 / 累计副行来自 summary，迷你图由 rate 积分；
-// - 脚注只保留「最忙节点 · 负载」，不再重复累计 / 今日流量；
-// - 大洲 chips ≤6、状态三色、悬停展开国家明细（最多 8 行 +N）；
+// - 四列数值区固定 64px：四张图 top / bottom 差 ≤1px；390 每张图在各自行内居中；
+// - 速率强制两行（↓ / ↑，上行略 muted、tabular-nums），面积图仍是 primary + muted；
+// - 第四块流量：今日大数字 / 累计副行来自 summary，副行 nowrap + 截断只占 1 行；
+// - 顶部胶囊的数字 = 筛选 Tab 数字（在线 / 异常 / 离线 / 总数）；
+// - 最忙节点收成 badge：CpuIcon + 最高负载 + 节点名 + (load)，负载 warning 色；
+// - 地区分布：标题 + 图例 tags 在条上方，tags 可换行、不按段宽对齐、不压条；
 // - 390 亮 / 暗：四行堆叠、无横向溢出、四段间距 ≤28px、地球 232px（220–240）；
 // - 1024 / 1280 只量不截图：卡片与地球同高时四段完整待在卡片内、间距 ≤28px，
 //   四列仍然等分铺满（防止 lg 地球变矮后 justify-evenly 被裁切）；
@@ -48,7 +51,6 @@ import {
   REGION_SEGMENT_HEIGHT,
   REGION_SEGMENT_GAP,
   continentGroups,
-  regionLabelMode,
   regionSegments,
 } from "../src/lib/statusRegions.ts";
 
@@ -128,6 +130,12 @@ const NOW = Math.floor(Date.now() / 1000);
 const HOUR = 3600;
 const END = Math.floor(NOW / HOUR) * HOUR;
 
+/**
+ * 两台「心跳在线、Xray 停了」的异常节点：顶部胶囊必须写成
+ * `13 在线 · 2 异常 · 4 离线`，与筛选 Tab 的三个数字完全一致。
+ */
+const ABNORMAL_NAMES = new Set(["东京-02", "美东-01"]);
+
 function buildServers() {
   const servers = [];
   let index = 0;
@@ -143,7 +151,7 @@ function buildServers() {
         id: `srv-${String(index).padStart(2, "0")}`,
         name,
         online,
-        xray_running: online,
+        xray_running: online ? !ABNORMAL_NAMES.has(name) : false,
         load1: Number((0.35 + index * 0.07).toFixed(2)),
         mem_used: 2_400_000_000 + index * 12_000_000,
         mem_total: 8_000_000_000,
@@ -536,9 +544,36 @@ async function measure(page) {
       const rateFlow = column.querySelector('[data-slot="hero-rate-flow"]');
       const chart = column.querySelector('[data-slot="hero-sparkline"]');
       const unit = column.querySelector('[data-slot="hero-kpi-unit"]');
+      const fixed = column.querySelector('[data-slot="hero-kpi-fixed"]');
+      const valueRow = column.querySelector(
+        '[data-slot="hero-kpi-value-row"]',
+      );
+      const subrow = column.querySelector('[data-slot="hero-kpi-subrow"]');
+      const subrowStyle = subrow ? getComputedStyle(subrow) : null;
+      const rateRows = [
+        ...column.querySelectorAll('[data-slot="hero-rate-row"]'),
+      ].map((row) => {
+        const rowValue = row.querySelector('[data-slot="hero-kpi-value"]');
+        return {
+          direction: row.getAttribute("data-rate-direction"),
+          muted: row.getAttribute("data-rate-muted"),
+          ...toRect(row),
+          text: row.textContent,
+          color: rowValue ? getComputedStyle(rowValue).color : null,
+          fontVariantNumeric: rowValue
+            ? getComputedStyle(rowValue).fontVariantNumeric
+            : null,
+          fontSize: rowValue
+            ? parseFloat(getComputedStyle(rowValue).fontSize)
+            : null,
+        };
+      });
+      const columnStyle = getComputedStyle(column);
       return {
         kpi: column.getAttribute("data-kpi"),
         ...toRect(column),
+        paddingTop: parseFloat(columnStyle.paddingTop),
+        paddingBottom: parseFloat(columnStyle.paddingBottom),
         labelLeft: label ? Number(label.getBoundingClientRect().left.toFixed(2)) : null,
         valueLeft: value
           ? Number(value.getBoundingClientRect().left.toFixed(2))
@@ -556,6 +591,23 @@ async function measure(page) {
         unitWhiteSpace: unit ? getComputedStyle(unit).whiteSpace : null,
         unitText: unit?.textContent ?? null,
         valueText: value?.textContent ?? null,
+        valueRow: toRect(valueRow),
+        fixed: toRect(fixed),
+        fixedHeight: fixed
+          ? parseFloat(getComputedStyle(fixed).height)
+          : null,
+        subrow: subrow
+          ? {
+              ...toRect(subrow),
+              whiteSpace: subrowStyle.whiteSpace,
+              overflow: subrowStyle.overflow,
+              height: parseFloat(subrowStyle.height),
+              lineHeight: subrowStyle.lineHeight,
+              scrollWidth: subrow.scrollWidth,
+              clientWidth: subrow.clientWidth,
+            }
+          : null,
+        rateRows,
         subvalueText: subvalue?.textContent ?? null,
         trafficToday: value?.getAttribute("data-traffic-today") ?? null,
         trafficTotal: subvalue?.getAttribute("data-traffic-total") ?? null,
@@ -708,9 +760,71 @@ async function measure(page) {
       grid: toRect(grid),
       kpiSection: toRect(kpiSection),
       headline: toRect(headline),
+      headlineStats: (() => {
+        const element = document.querySelector('[data-slot="hero-headline"]');
+        if (!element) return null;
+        return {
+          text: element.textContent,
+          kind: element.getAttribute("data-hero-headline-kind"),
+          online: Number(element.getAttribute("data-hero-online")),
+          abnormal: Number(element.getAttribute("data-hero-abnormal")),
+          offline: Number(element.getAttribute("data-hero-offline")),
+          total: Number(element.getAttribute("data-hero-total")),
+        };
+      })(),
+      filterCounts: (() => {
+        const group = document.querySelector(
+          '[role="group"][aria-label="筛选节点"]',
+        );
+        if (!group) return null;
+        return [...group.querySelectorAll("button")].map((button) => ({
+          // 文字按钮没有 aria-label；从「在线 13」里取标签，数字单独解析。
+          label:
+            button.getAttribute("aria-label") ??
+            (button.textContent ?? "").replace(/\d+\s*$/, "").trim(),
+          text: button.textContent,
+        }));
+      })(),
+      warningColor: (() => {
+        const probe = document.createElement("span");
+        probe.style.color = "var(--warning)";
+        probe.style.position = "absolute";
+        probe.style.pointerEvents = "none";
+        document.body.appendChild(probe);
+        const color = getComputedStyle(probe).color;
+        probe.remove();
+        return color;
+      })(),
+      busiest: (() => {
+        const badge = document.querySelector(
+          '[data-slot="hero-busiest-badge"]',
+        );
+        if (!badge) return null;
+        const style = getComputedStyle(badge);
+        const icon = badge.querySelector('[data-slot="hero-busiest-icon"]');
+        const name = badge.querySelector('[data-slot="hero-busiest-name"]');
+        const load = badge.querySelector('[data-slot="hero-busiest-load"]');
+        return {
+          ...toRect(badge),
+          text: badge.textContent,
+          background: style.backgroundColor,
+          borderRadius: style.borderRadius,
+          fontSize: style.fontSize,
+          icon: icon ? toRect(icon) : null,
+          name: name?.textContent ?? null,
+          nameTitle: name?.getAttribute("title") ?? null,
+          load: load
+            ? { text: load.textContent, color: getComputedStyle(load).color }
+            : null,
+          loadValue: load
+            ? Number((load.textContent ?? "").replace(/[()]/g, ""))
+            : null,
+        };
+      })(),
       footerLine: toRect(footerLine),
       footerText: footerLine?.textContent ?? null,
       regionChips: toRect(regionChips),
+      regionHeader: toRect(document.querySelector("[data-region-header]")),
       regionTitle: toRect(
         document.querySelector("[data-region-title]"),
       ),
@@ -723,6 +837,12 @@ async function measure(page) {
         Number(element.getBoundingClientRect().top.toFixed(2)),
       ),
       regionBar: toRect(regionBar),
+      regionBarRadius: regionBar
+        ? getComputedStyle(regionBar).borderRadius
+        : null,
+      regionBarBackground: regionBar
+        ? getComputedStyle(regionBar).backgroundColor
+        : null,
       regionSegmentsList: [
         ...document.querySelectorAll("[data-region-segment]"),
       ].map((element) => ({
@@ -751,15 +871,20 @@ async function measure(page) {
           total: Number(element.getAttribute("data-region-total")),
           online: Number(element.getAttribute("data-region-online")),
           share: Number(element.getAttribute("data-region-share")),
-          mode: element.getAttribute("data-region-label-mode"),
           text: element.textContent,
           fontSize: style.fontSize,
           fontWeight: style.fontWeight,
           color: style.color,
+          whiteSpace: style.whiteSpace,
           borderRightWidth: Number.parseFloat(style.borderRightWidth),
-          dot: element.firstElementChild
-            ? getComputedStyle(element.firstElementChild).backgroundColor
-            : null,
+          count: Number(
+            (element.textContent ?? "").match(/(\d+)\/(\d+)$/)?.[1] ?? NaN,
+          ),
+          countText: element.textContent ?? "",
+          dot: (() => {
+            const dot = element.querySelector("[data-region-label-dot]");
+            return dot ? getComputedStyle(dot).backgroundColor : null;
+          })(),
         };
       }),
       sections: [
@@ -1225,40 +1350,43 @@ async function runViewport(browser, base, { width, height, theme }) {
     }),
   );
 
-  const shortName = (continent) =>
-    zh.publicStatus.hero.continentsShort[continent.toLowerCase()];
   check(
-    `${label}: <10% 标签显示「简称 + 状态点」，其余显示名称 + 在线/总数`,
-    metrics.regionLabelsList.every((item) => {
-      const expectedMode = regionLabelMode(item.share);
-      const text = (item.text ?? "").trim();
-      return (
-        item.mode === expectedMode &&
-        item.fontSize === "11px" &&
-        (expectedMode === "short"
-          ? text === shortName(item.continent) && item.dot !== null
-          : text.includes(`${item.online}/${item.total}`))
-      );
-    }),
+    `${label}: 图例 tags = 状态点 + 大洲名 + 在线/总数（11px、单行）`,
+    metrics.regionLabelsList.length > 0 &&
+      metrics.regionLabelsList.every(
+        (item) =>
+          item.fontSize === "11px" &&
+          item.whiteSpace === "nowrap" &&
+          item.dot !== null &&
+          (item.text ?? "").includes(`${item.online}/${item.total}`),
+      ),
     JSON.stringify(
       metrics.regionLabelsList.map((item) => [
         item.continent,
-        item.share,
-        item.mode,
+        item.fontSize,
+        item.dot,
         item.text,
       ]),
     ),
   );
+  // 文字与条彻底分离：标题和 tags 都在条的上面，tags 的 bottom ≤ 条 top。
   check(
-    `${label}: 标签排在条的上方，条在标签下方整宽`,
-    metrics.regionLabelRow !== null &&
+    `${label}: 标题 + tags 在条上方，标签与条无重叠`,
+    metrics.regionHeader !== null &&
+      metrics.regionTitle !== null &&
+      metrics.regionLabelRow !== null &&
       metrics.regionBar !== null &&
       metrics.regionLabelsList.length > 0 &&
+      metrics.regionTitle.top >= metrics.regionHeader.top - 0.5 &&
+      metrics.regionLabelRow.top >= metrics.regionHeader.top - 0.5 &&
+      Math.abs(metrics.regionTitle.top - metrics.regionLabelRow.top) <= 2 &&
+      metrics.regionTitle.right <= metrics.regionLabelRow.left + 0.5 &&
       metrics.regionLabelsList.every(
-        (item) => item.bottom <= metrics.regionBar.top + 0.5,
-      ) &&
-      Math.abs(metrics.regionBar.width - metrics.regionLabelRow.width) <= 1,
+        (item) => item.bottom <= metrics.regionBar.top - 0.5,
+      ),
     JSON.stringify({
+      header: metrics.regionHeader,
+      title: metrics.regionTitle,
       labelRow: metrics.regionLabelRow,
       labels: metrics.regionLabelsList.map((item) => [
         item.continent,
@@ -1268,54 +1396,142 @@ async function runViewport(browser, base, { width, height, theme }) {
       bar: metrics.regionBar,
     }),
   );
+  check(
+    `${label}: 条整宽（= 地区分布内容宽）、圆角、段间 1px 背景色缝`,
+    metrics.regionBar !== null &&
+      metrics.regionChips !== null &&
+      Math.abs(metrics.regionBar.width - metrics.regionChips.width) <= 1 &&
+      metrics.regionBarRadius !== "0px" &&
+      Math.abs(metrics.regionBar.height - REGION_SEGMENT_HEIGHT) <= 0.5,
+    JSON.stringify({
+      bar: metrics.regionBar,
+      row: metrics.regionChips,
+      radius: metrics.regionBarRadius,
+      height: metrics.regionBar.height,
+    }),
+  );
+  const aligned = metrics.regionLabelsList.filter((item, index) => {
+    const segment = metrics.regionSegmentsList[index];
+    return (
+      segment !== undefined &&
+      Math.abs(item.left - segment.left) <= 1 &&
+      Math.abs(item.width - segment.width) <= 1
+    );
+  });
   if (width >= 1024) {
     check(
-      `${label}: 每个标签左缘与段左缘对齐（≤1px）`,
-      metrics.regionLabelsList.every((item, index) => {
-        const segment = metrics.regionSegmentsList[index];
-        return (
-          segment !== undefined &&
-          Math.abs(item.left - segment.left) <= 1 &&
-          Math.abs(item.width - segment.width) <= 1
-        );
-      }),
-      JSON.stringify(
-        metrics.regionLabelsList.map((item, index) => [
-          item.continent,
-          item.left,
-          metrics.regionSegmentsList[index]?.left,
-        ]),
-      ),
-    );
-    check(
-      `${label}: 标题与标签行同一行（标题在最左）`,
-      metrics.regionTitle !== null &&
-        metrics.regionLabelRow !== null &&
-        metrics.regionTitle.right <= metrics.regionLabelRow.left + 0.5 &&
-        Math.abs(metrics.regionTitle.top - metrics.regionLabelRow.top) <= 2,
+      `${label}: tags 不再按段宽对齐`,
+      aligned.length === 0 &&
+        metrics.regionLabelsList.every(
+          (item) => item.borderRightWidth === 0,
+        ) &&
+        new Set(metrics.regionLabelRows.map((top) => Math.round(top))).size ===
+          1,
       JSON.stringify({
-        title: metrics.regionTitle,
-        labels: metrics.regionLabelRow,
+        aligned,
+        widths: metrics.regionLabelsList.map((item) => item.width),
+        tops: metrics.regionLabelRows,
       }),
     );
   } else {
     check(
-      `${label}: 390 标题单独一行、标签行换行、条在下方`,
-      metrics.regionTitle !== null &&
-        metrics.regionLabelRow !== null &&
-        metrics.regionBar !== null &&
-        metrics.regionTitle.bottom <= metrics.regionLabelRow.top + 0.5 &&
-        new Set(metrics.regionLabelRows.map((top) => Math.round(top)))
-          .size >= 2 &&
-        metrics.regionLabelRow.bottom <= metrics.regionBar.top + 0.5,
+      `${label}: 390 tags 换行且标题仍在首行，不溢出`,
+      new Set(metrics.regionLabelRows.map((top) => Math.round(top))).size >= 2 &&
+        metrics.regionTitle !== null &&
+        Math.abs(
+          metrics.regionTitle.top -
+            Math.min(...metrics.regionLabelRows),
+        ) <= 2 &&
+        metrics.scrollWidth <= metrics.viewport.width + 1,
       JSON.stringify({
         title: metrics.regionTitle,
-        labelRow: metrics.regionLabelRow,
         rows: metrics.regionLabelRows,
-        bar: metrics.regionBar,
+        scrollWidth: metrics.scrollWidth,
+        viewport: metrics.viewport.width,
       }),
     );
   }
+
+  // ---- 固定高度数值区 / 速率两行 / 流量辅助行单行 ----
+  check(
+    `${label}: 四列数值区固定 64px（主数值 + 1 行辅助）`,
+    metrics.columns.length === 4 &&
+      metrics.columns.every(
+        (column) =>
+          Math.abs((column.fixedHeight ?? 0) - 64) <= 0.5 &&
+          column.valueRow !== null &&
+          column.valueRow.height > 0 &&
+          column.valueRow.height <= 64,
+      ),
+    JSON.stringify(
+      metrics.columns.map((column) => [
+        column.kpi,
+        column.fixedHeight,
+        column.valueRow?.height,
+      ]),
+    ),
+  );
+  const trafficColumn = metrics.columns.find(
+    (column) => column.kpi === "traffic",
+  );
+  check(
+    `${label}: 流量辅助行强制单行（nowrap + 截断，高度 = 1 行）`,
+    trafficColumn?.subrow !== null &&
+      trafficColumn?.subrow !== undefined &&
+      trafficColumn.subrow.whiteSpace === "nowrap" &&
+      trafficColumn.subrow.overflow === "hidden" &&
+      trafficColumn.subrow.height <= 14 &&
+      trafficColumn.subrow.bottom <=
+        (trafficColumn.fixed?.bottom ?? 0) + 0.5,
+    JSON.stringify(trafficColumn?.subrow ?? null),
+  );
+  const rateColumn = metrics.columns.find((column) => column.kpi === "rate");
+  check(
+    `${label}: 速率上下行各一行，上行略 muted、两行 tabular-nums`,
+    rateColumn !== undefined &&
+      rateColumn.rateRows.length === 2 &&
+      rateColumn.rateRows[0].direction === "rx" &&
+      rateColumn.rateRows[1].direction === "tx" &&
+      rateColumn.rateRows[1].muted === "true" &&
+      rateColumn.rateRows[0].muted === "false" &&
+      rateColumn.rateRows[0].bottom <= rateColumn.rateRows[1].top + 0.5 &&
+      Math.abs(rateColumn.rateRows[0].left - rateColumn.rateRows[1].left) <=
+        0.5 &&
+      rateColumn.rateRows.every(
+        (row) => row.fontVariantNumeric === "tabular-nums",
+      ) &&
+      rateColumn.rateRows[1].color !== rateColumn.rateRows[0].color,
+    JSON.stringify(rateColumn?.rateRows ?? null),
+  );
+
+  // ---- 顶部口径与筛选 Tab 完全一致 ----
+  const tabCounts = Object.fromEntries(
+    (metrics.filterCounts ?? []).map((button) => [
+      button.label,
+      Number((button.text ?? "").match(/(\d+)\s*$/)?.[1] ?? NaN),
+    ]),
+  );
+  const headlineStats = metrics.headlineStats;
+  check(
+    `${label}: 顶部数字 = 筛选 Tab 数字（在线/异常/离线/总数）`,
+    headlineStats !== null &&
+      Number.isFinite(tabCounts["在线"]) &&
+      headlineStats.online === tabCounts["在线"] &&
+      headlineStats.abnormal === tabCounts["异常"] &&
+      headlineStats.offline === tabCounts["离线"] &&
+      headlineStats.total === tabCounts["全部"],
+    JSON.stringify({ headlineStats, tabCounts }),
+  );
+  check(
+    `${label}: 有异常时标题胶囊 =「{online} 在线 · {abnormal} 异常 · {offline} 离线」`,
+    headlineStats !== null &&
+      headlineStats.abnormal === 2 &&
+      (headlineStats.text ?? "").includes(
+        `${headlineStats.online} 在线 · ${headlineStats.abnormal} 异常 · ${headlineStats.offline} 离线`,
+      ) &&
+      !(headlineStats.text ?? "").includes("全部"),
+    JSON.stringify(headlineStats),
+  );
 
   const expectedUnitSize = width >= 1024 ? 12 : 11;
   check(
@@ -1414,6 +1630,15 @@ async function runViewport(browser, base, { width, height, theme }) {
         metrics.columns.map((column) => [column.kpi, column.chart?.width, column.width]),
       ),
     );
+    const chartTops = metrics.columns.map((column) => column.chart.top);
+    const chartBottoms = metrics.columns.map((column) => column.chart.bottom);
+    check(
+      `${label}: 四张面积图 top 差 ≤1px、bottom 差 ≤1px`,
+      chartTops.length === 4 &&
+        Math.max(...chartTops) - Math.min(...chartTops) <= 1 &&
+        Math.max(...chartBottoms) - Math.min(...chartBottoms) <= 1,
+      JSON.stringify({ chartTops, chartBottoms }),
+    );
 
     const traffic = metrics.columns.find((column) => column.kpi === "traffic");
     check(
@@ -1440,12 +1665,33 @@ async function runViewport(browser, base, { width, height, theme }) {
     );
 
     check(
-      `${label}: 脚注不再重复流量`,
-      metrics.footerText !== null &&
-        metrics.footerText.includes("最忙节点") &&
+      `${label}: 最忙节点收成 badge（CpuIcon + 最高负载 + 节点名 + (load)）`,
+      metrics.busiest !== null &&
+        metrics.busiest.icon !== null &&
+        (metrics.busiest.text ?? "").includes("最高负载") &&
+        metrics.busiest.name !== null &&
+        (metrics.busiest.text ?? "").includes(metrics.busiest.name) &&
+        metrics.busiest.load !== null &&
+        metrics.busiest.load.text === `(${metrics.busiest.loadValue})` &&
         !metrics.footerText.includes("累计流量") &&
         !metrics.footerText.includes("今日"),
-      metrics.footerText,
+      JSON.stringify(metrics.busiest),
+    );
+    check(
+      `${label}: badge 背景 muted/40、6px 圆角、11px、负载 warning 色`,
+      metrics.busiest !== null &&
+        metrics.busiest.borderRadius === "6px" &&
+        metrics.busiest.fontSize === "11px" &&
+        metrics.busiest.background !== "rgba(0, 0, 0, 0)" &&
+        metrics.busiest.load !== null &&
+        metrics.busiest.load.color === metrics.warningColor,
+      JSON.stringify({
+        background: metrics.busiest?.background,
+        radius: metrics.busiest?.borderRadius,
+        fontSize: metrics.busiest?.fontSize,
+        load: metrics.busiest?.load,
+        warning: metrics.warningColor,
+      }),
     );
 
     check(
@@ -1524,7 +1770,7 @@ async function runViewport(browser, base, { width, height, theme }) {
       ),
     );
     check(
-      `${label}: 每个段都有同宽标签、左缘与段对齐（≤1px）`,
+      `${label}: tags 与段一一对应（颜色/数字），但宽度不按占比`,
       metrics.regionLabelsList.length === metrics.regionSegmentsList.length &&
         metrics.regionLabelsList.every((item, index) => {
           const segment = metrics.regionSegmentsList[index];
@@ -1532,9 +1778,9 @@ async function runViewport(browser, base, { width, height, theme }) {
             segment !== undefined &&
             item.continent === segment.continent &&
             item.status === segment.status &&
-            Math.abs(item.left - segment.left) <= 1 &&
-            Math.abs(item.width - segment.width) <= 1 &&
-            Math.abs(item.borderRightWidth - segment.borderRightWidth) <= 0.1
+            item.online === segment.online &&
+            item.total === segment.total &&
+            item.borderRightWidth === 0
           );
         }),
       JSON.stringify({
@@ -1648,6 +1894,31 @@ async function runViewport(browser, base, { width, height, theme }) {
           Math.abs(column.width - metrics.columns[0].width) <= 1,
       ),
       JSON.stringify(metrics.columns.map((column) => [column.left, column.width])),
+    );
+    // 390 四列是堆叠的四行（不是四条并排轨道），图表跟随各自行垂直居中；
+    // 数值区都是 64px，所以「值 → 图」的相对位置四行一致。
+    check(
+      `${label}: 390 每行面积图在行内垂直居中（误差 ≤1px）`,
+      metrics.columns.every(
+        (column) =>
+          column.chart !== null &&
+          Math.abs(
+            column.chart.top +
+              column.chart.height / 2 -
+              (column.top +
+                column.paddingTop +
+                (column.height - column.paddingTop - column.paddingBottom) / 2),
+          ) <= 1,
+      ),
+      JSON.stringify(
+        metrics.columns.map((column) => [
+          column.kpi,
+          column.chart?.top,
+          column.chart?.height,
+          column.top,
+          column.height,
+        ]),
+      ),
     );
     check(
       `${label}: 390 地球 232px（220–240 区间）`,
@@ -1809,8 +2080,8 @@ async function runAreaCloseup(browser, base, theme) {
 }
 
 /**
- * 大洲 chips + 悬停国家明细：悬停第一枚 chip（fixture 里是亚洲），断言
- * 浮层行数 = min(8, 国家数)、每行都有「在线/总数」，并截下 chips 行 + 浮层。
+ * 图例 tags + 悬停国家明细：悬停第一段（fixture 里是亚洲），断言
+ * 浮层行数 = min(8, 国家数)、每行都有「在线/总数」，并截下 tags 行 + 浮层。
  * 亮暗各一组。
  */
 async function runRegionDetail(browser, base, theme) {
@@ -2510,7 +2781,9 @@ writeFileSync(
 ${columnText}）、列距 32–44px、卡片四段间距 ≤28px（1440 实测 ${gapText}；
 390 实测 ${narrowGapText}；1024 / 1280 只量不截图，四段同样完整落在卡片内）、
 数值 24px、单位 12px（390 下 11px）且不换行、标签 / 数值 / 趋势线左对齐、
-趋势线宽度跟随列宽、
+趋势线宽度跟随列宽、四列数值区固定 64px（四张图 top / bottom 差 ≤1px；
+390 每张图在各自行内垂直居中）、速率两行（↓ / ↑，上行略 muted、tabular-nums）、
+顶部胶囊三个数字 = 筛选 Tab 数字（在线 / 异常 / 离线 / 总数）、
 折线与补线保持 1.5px、折线只由 M / C 组成（单调三次 Hermite，无 L 阶梯；
 每个 C 端点落在原采样点 x 槽位上，控制点不越出段端点 y 区间 ⇒ 不过冲）、
 四张图都有面积填充（顶部 15% → 底部 0、颜色跟随线色、速率上下行各一片、
@@ -2520,9 +2793,11 @@ ${columnText}）、列距 32–44px、卡片四段间距 ≤28px（1440 实测 $
 第四块今日数值 = \`summary.traffic_today\`、副行累计 = \`summary.traffic_month\`、
 副行的「较本月日均」= (今日 - 月累计/含今天已过天数) / 日均（四舍五入整数，
 正数 success / 负数 warning / |Δ|<1% 持平；日均 0 或字段缺失整句不渲染）、
-脚注只保留「最忙节点 · 负载」、地区分布标题与标签行同一行（390 标题独占一行、
-标签换行）、4px 堆叠条在标签下方整宽、每段宽度 = 节点占比（≤1%）、
-三档状态色同屏、标签左缘与段对齐（≤1px，<10% 显示「状态点 + 简称」）、
+副行强制单行（nowrap + 溢出截断）、最忙节点收成 badge（CpuIcon + 最高负载 +
+节点名 + (load)，负载 warning 色、bg-muted/40、6px 圆角、11px）、
+地区分布第一行是标题 + 图例 tags（tags 宽度由内容决定、390 换行、不压条）、
+第二行是整宽 4px 圆角堆叠条（段间 1px 背景色缝、每段宽度 = 节点占比 ≤1%）、
+三档状态色同屏、tags 显示「状态点 + 大洲名 + 在线/总数」且不再按段宽对齐、
 悬停明细行数 = min(8, 国家数) 且每行是「国旗 + 国家名 + 在线/总数 + 迷你条」、
 390 无横向溢出、地球占最后 1 列（300–340px）、卡片右缘 = 第 3 张服务器卡
 右缘 + 56px 渐隐延伸、卡片高度不超过地球、卡片向右与地球重叠 40px（32–48px）、
@@ -2567,7 +2842,11 @@ Checks in \`report.json\`: four equal tracks filling the card's content width
 ≤28px (1440: ${gapText}; 390: ${narrowGapText}; 1024 / 1280 are
 measurement-only, with every section still inside the card), 24px values,
 12px units (11px at 390) that never wrap, label/value/chart left-aligned, chart
-width follows the column, 1.5px lines and
+width follows the column, a fixed 64px value box (all four charts within 1px of
+the same top / bottom; each chart vertically centred in its own row at 390), a
+two-line rate block (↓ / ↑, upload slightly muted, both tabular-nums), the
+headline counts matching the filter tabs (online / abnormal / offline / total),
+1.5px lines and
 bridge strokes, M / C-only lines (monotone cubic Hermite, no L staircase; every C
 endpoint sits on an original sample x slot and both control points stay inside
 the segment's y band, so there is no overshoot), an area fill on all four charts
@@ -2581,11 +2860,13 @@ traffic line with no reset to the baseline, today's traffic equals
 the subline's "vs. monthly daily average" = (today − month-to-date / elapsed days
 including today) / daily average (rounded to an integer; positive = success,
 negative = warning, |Δ|<1% = flat; hidden when the average is 0 or a field is
-missing), the footer keeps only "busiest node · load", a region row whose title
-sits on the label line at 1440 (own line at 390, labels wrapping), a 4px bar
-below the labels and full width, segment widths matching node shares (≤1%), all
-three status colours, labels left-aligned with their segments (≤1px; <10% shows
-a dot plus short name), the hover breakdown rows = min(8, countries) with
+missing), the subline forced onto one line (nowrap + ellipsis), the busiest node
+as a badge (CpuIcon + peak load + name + (load), warning-coloured load,
+bg-muted/40, 6px radius, 11px), a region header with the title plus legend tags
+(content-sized, wrapping at 390, never over the bar), a full-width 4px rounded
+bar below it (1px background-coloured seams, segment widths matching node shares
+≤1%), all three status colours, tags showing dot + continent + online/total and
+no longer aligned to segment widths, the hover breakdown rows = min(8, countries) with
 "flag + country name + online/total + mini bar", no horizontal overflow at 390, the globe taking
 the last column (300–340px), the card's right edge 56px past the third server
 card's right edge, the card no taller than the globe, a 40px overlap between the

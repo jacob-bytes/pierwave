@@ -345,8 +345,9 @@ test("averageUptime24h averages real samples only, clamping dirty ratios", () =>
   );
 });
 
-const HEADLINE_SERVER = (online, uptime_24h = 1) => ({
+const HEADLINE_SERVER = (online, uptime_24h = 1, xray_running = online) => ({
   online,
+  xray_running,
   uptime_24h,
 });
 
@@ -355,6 +356,7 @@ test("statusHeadline picks one verdict from the online count", () => {
     kind: "empty",
     total: 0,
     online: 0,
+    abnormal: 0,
     offline: 0,
     lowAvailability: 0,
   });
@@ -366,40 +368,85 @@ test("statusHeadline picks one verdict from the online count", () => {
     kind: "all-online",
     total: 8,
     online: 8,
+    abnormal: 0,
     offline: 0,
     lowAvailability: 0,
   });
 
   const partial = statusHeadline([
     ...Array.from({ length: 7 }, () => HEADLINE_SERVER(true)),
-    HEADLINE_SERVER(false),
+    HEADLINE_SERVER(false, 1, false),
   ]);
   assert.equal(partial.kind, "partial");
   assert.equal(partial.online, 7);
+  assert.equal(partial.abnormal, 0);
   assert.equal(partial.total, 8);
   assert.equal(partial.offline, 1);
 
   const allOffline = statusHeadline(
-    Array.from({ length: 8 }, () => HEADLINE_SERVER(false)),
+    Array.from({ length: 8 }, () => HEADLINE_SERVER(false, 1, false)),
   );
   assert.deepEqual(allOffline, {
     kind: "all-offline",
     total: 8,
     online: 0,
+    abnormal: 0,
     offline: 8,
     lowAvailability: 0,
   });
 });
 
-test("statusHeadline counts abnormal agents as online and low uptime separately", () => {
-  // 心跳还在 = 在线；xray_running 不影响头部结论（卡片上另有「异常」）。
+test("statusHeadline splits healthy / abnormal / offline exactly like the filter tabs", () => {
+  // 在线 = online && xray_running !== false；异常 = online && xray_running === false；
+  // 离线 = !online。三档互斥、合计 = total，和 `publicServerCounts` 同源。
   const headline = statusHeadline([
-    HEADLINE_SERVER(true, 0.8),
-    ...Array.from({ length: 7 }, () => HEADLINE_SERVER(true, 1)),
+    HEADLINE_SERVER(true, 0.8), // 在线（低可用率单独计数）
+    HEADLINE_SERVER(true, 1),
+    HEADLINE_SERVER(true, 1),
+    HEADLINE_SERVER(true, 1, false), // 异常
+    HEADLINE_SERVER(true, 1, false), // 异常
+    HEADLINE_SERVER(false, 1, false), // 离线
+    HEADLINE_SERVER(false, 1, true), // 离线优先：心跳没了 xray 字段不可信
   ]);
-  assert.equal(headline.kind, "all-online");
-  assert.equal(headline.online, 8);
+  assert.equal(headline.total, 7);
+  assert.equal(headline.online, 3);
+  assert.equal(headline.abnormal, 2);
+  assert.equal(headline.offline, 2);
+  assert.equal(headline.online + headline.abnormal + headline.offline, 7);
+  assert.equal(headline.kind, "partial");
   assert.equal(headline.lowAvailability, 1, "低于 95% 的机器单独计数");
+
+  const counts = publicServerCounts([
+    { online: true, xray_running: true },
+    { online: true, xray_running: null },
+    { online: true, xray_running: false },
+    { online: false, xray_running: true },
+  ]);
+  const tabHeadline = statusHeadline([
+    { online: true, xray_running: true, uptime_24h: 1 },
+    { online: true, xray_running: null, uptime_24h: 1 },
+    { online: true, xray_running: false, uptime_24h: 1 },
+    { online: false, xray_running: true, uptime_24h: 1 },
+  ]);
+  assert.deepEqual(
+    {
+      online: tabHeadline.online,
+      abnormal: tabHeadline.abnormal,
+      offline: tabHeadline.offline,
+    },
+    { online: counts.online, abnormal: counts.abnormal, offline: counts.offline },
+  );
+});
+
+test("statusHeadline treats all-abnormal nodes as still alive (partial, not offline)", () => {
+  const headline = statusHeadline([
+    HEADLINE_SERVER(true, 1, false),
+    HEADLINE_SERVER(true, 1, false),
+  ]);
+  assert.equal(headline.kind, "partial");
+  assert.equal(headline.online, 0);
+  assert.equal(headline.abnormal, 2);
+  assert.equal(headline.offline, 0);
 });
 
 test("statusHeadline treats 95% as the low-availability boundary", () => {
@@ -437,14 +484,25 @@ test("statusHeadlineKey maps every verdict to a bilingual sentence", () => {
   );
   const partial = statusHeadline([
     ...Array.from({ length: 7 }, () => HEADLINE_SERVER(true)),
-    HEADLINE_SERVER(false),
+    HEADLINE_SERVER(false, 1, false),
   ]);
   const allOffline = statusHeadline(
-    Array.from({ length: 8 }, () => HEADLINE_SERVER(false)),
+    Array.from({ length: 8 }, () => HEADLINE_SERVER(false, 1, false)),
   );
   const low = statusHeadline([
     HEADLINE_SERVER(true, 0.92),
     ...Array.from({ length: 7 }, () => HEADLINE_SERVER(true, 1)),
+  ]);
+  // 8 在线 / 2 异常 / 5 离线：有异常时三档全写，与筛选 Tab 一一对应。
+  const counts = statusHeadline([
+    ...Array.from({ length: 8 }, () => HEADLINE_SERVER(true)),
+    ...Array.from({ length: 2 }, () => HEADLINE_SERVER(true, 1, false)),
+    ...Array.from({ length: 5 }, () => HEADLINE_SERVER(false, 1, false)),
+  ]);
+  const countsLow = statusHeadline([
+    ...Array.from({ length: 8 }, () => HEADLINE_SERVER(true)),
+    ...Array.from({ length: 2 }, () => HEADLINE_SERVER(true, 0.9, false)),
+    ...Array.from({ length: 5 }, () => HEADLINE_SERVER(false, 1, false)),
   ]);
 
   assert.deepEqual(statusHeadlineKey(statusHeadline([])), {
@@ -465,6 +523,31 @@ test("statusHeadlineKey maps every verdict to a bilingual sentence", () => {
     key: "publicStatus.hero.allOnlineLow",
     values: { total: 8, low: 1 },
   });
+  assert.deepEqual(statusHeadlineKey(counts), {
+    key: "publicStatus.hero.counts",
+    values: { online: 8, abnormal: 2, offline: 5 },
+  });
+  assert.deepEqual(statusHeadlineKey(countsLow), {
+    key: "publicStatus.hero.countsLow",
+    values: { online: 8, abnormal: 2, offline: 5, low: 2 },
+  });
+
+  assert.equal(
+    render(zh.publicStatus, counts),
+    "8 在线 · 2 异常 · 5 离线",
+  );
+  assert.equal(
+    render(en.publicStatus, counts),
+    "8 online · 2 abnormal · 5 offline",
+  );
+  assert.equal(
+    render(zh.publicStatus, countsLow),
+    "8 在线 · 2 异常 · 5 离线；2 台可用率偏低",
+  );
+  assert.equal(
+    render(en.publicStatus, countsLow),
+    "8 online · 2 abnormal · 5 offline; 2 with low availability",
+  );
 
   assert.equal(render(zh.publicStatus, allOnline), "全部 8 台在线，服务正常");
   assert.equal(
@@ -902,6 +985,9 @@ test("status page dynamic i18n keys exist in both locales", () => {
     "hero.allOnlineLow",
     "hero.partial",
     "hero.partialLow",
+    "hero.counts",
+    "hero.countsLow",
+    "hero.busiestLoad",
     "hero.allOffline",
     "hero.allOfflineLow",
     "hero.averageLatency",

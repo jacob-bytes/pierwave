@@ -27,7 +27,6 @@ import type {
 import { countryCodeToFlag, countryDisplayName } from "@/lib/country";
 import {
   continentNameKey,
-  continentShortNameKey,
   type ContinentCode,
 } from "@/lib/countryContinents";
 import { formatByteValue } from "@/lib/bytes";
@@ -60,7 +59,6 @@ import {
   continentOverview,
   countryOnlineRatio,
   regionCountryDetails,
-  regionLabelMode,
   regionSegments,
   regionStatus,
   REGION_DIMMED_OPACITY,
@@ -88,17 +86,20 @@ import { cn } from "@/lib/utils";
  * 页头行高随之为 280px（390 下 232px，落在 220–240 区间）。
  * <lg 时地球落到 KPI 卡片下方，成为同一栅格里的独立单元格。
  *
- * - 在线 x/y 只在这里出现（旧汇总卡已删除）；
+ * - 顶部胶囊的台数按 `servers` 现算，与筛选 Tab 同口径：
+ *   在线 = `online && xray_running !== false`、异常 = `online && xray_running === false`、
+ *   离线 = `!online`；有异常时写「8 在线 · 2 异常 · 5 离线」，没有异常才退回
+ *   旧的「x / y 台在线」句式，后面仍可接「N 台可用率偏低」；
  * - 平均可用率只在这里出现（带三档色阶与填充条）；
- * - 当前总速率由在线机器的上下行速率现算；
+ * - 当前总速率由在线机器的上下行速率现算，上下行各占一行（↑ 行略 muted）；
  * - 第四块是流量：大数字是今日流量，副行是累计流量 + 「较本月日均 ±N%」；
- *   日均按 `generated_at` 的本地日期（含今天）算，字段缺失 / 为 0 时整句隐藏；
- *   旧的脚注重复项已删，脚注只留「最忙节点 · 负载」；
- * - 脚注下方是「地区分布」：标题在最左、标签行在右侧同一行，4px 高的大洲
- *   堆叠条在标签下方整宽；标签宽度 = 段占比、左缘与段对齐（<10% 显示
- *   「状态点 + 简称」，完整数字进 tooltip），完整分布与国家明细都在悬停 /
- *   聚焦浮层里，不新增下钻；悬停 / 聚焦同时把右上角地球转到该大洲加权
- *   中心并压暗其它大洲。
+ *   副行强制单行（nowrap + 截断），不把 64px 的数值区撑成三行；日均按
+ *   `generated_at` 的本地日期（含今天）算，字段缺失 / 为 0 时整句隐藏；
+ * - KPI 与地区分布之间是「最高负载」badge：CpuIcon + 文案 + 节点名 + (负载)；
+ * - 地区分布**文字与条彻底分离**：第一行是标题 + 图例 tags（宽度由内容决定、
+ *   可换行、不压条），第二行是整宽 4px 圆角堆叠条，段间 1px 背景色缝；
+ *   tags 与段双向悬停联动，完整分布与国家明细在悬停条 / 聚焦段时展开，
+ *   同时把右上角地球转到该大洲加权中心并压暗其它大洲。
  *
  * 卡片与点阵完全沿用 `ServerCard`，这里只负责页面顶部；地球本身见
  * `NodeGlobe`（状态着色、悬停 tooltip、自转与 reduced-motion 都在那里）。
@@ -127,13 +128,17 @@ import { cn } from "@/lib/utils";
 function Stat({
   kpi,
   label,
-  children,
+  value,
+  sub,
   chart,
 }: {
   /** 断言 / 截图脚本按它定位单列。 */
   kpi: "latency" | "uptime" | "rate" | "traffic";
   label: string;
-  children: ReactNode;
+  /** 主数值（速率是上下两行，仍作为一个整体放在第一行容器里）。 */
+  value: ReactNode;
+  /** 辅助行（目前只有流量有）；没有时不占位，但高度仍由固定容器保留。 */
+  sub?: ReactNode;
   /** KPI 下方的迷你图；无数据时由 `HeroSparkline` 自己画空态。 */
   chart: ReactNode;
 }) {
@@ -150,13 +155,27 @@ function Stat({
         >
           {label}
         </div>
-        {/* `min-h` 而不是固定高度：速率要放上下两个数字，窄屏换行时让它自然长高，
-            另外三个数字仍从同一基线开始。宽屏列宽等分，迷你图用 `mt-auto`
-            贴到列底，数字换成两行时四张图仍然在同一条水平线上。 */}
-        {/* 宽屏固定预留两行数值的高度：速率是上下两行，固定后四列的趋势线
-            落在同一条基线上，不靠 `mt-auto` 互相追赶。 */}
-        <div className="mt-1.5 flex min-h-8 flex-wrap items-baseline gap-1 whitespace-nowrap sm:min-h-9 md:min-h-[56px]">
-          {children}
+        {/* 固定高度（64px）的数值区：四列无论主数值是 1 行还是 2 行、辅助行
+            有没有，都占同样的高度，迷你图因此从同一条基线开始。辅助行固定
+            只有 1 行的位置，第二行内容由各列自己截断，不允许把容器撑高。 */}
+        <div
+          data-slot="hero-kpi-fixed"
+          className="mt-1.5 flex h-16 min-w-0 flex-col items-start justify-start gap-1"
+        >
+          <div
+            data-slot="hero-kpi-value-row"
+            className="flex min-w-0 max-w-full items-baseline gap-1 whitespace-nowrap"
+          >
+            {value}
+          </div>
+          {sub === undefined ? null : (
+            <div
+              data-slot="hero-kpi-subrow"
+              className="flex min-w-0 max-w-full items-baseline gap-x-1.5 overflow-hidden text-[11px] leading-none whitespace-nowrap text-muted-foreground"
+            >
+              {sub}
+            </div>
+          )}
         </div>
       </div>
       <div className="w-[42%] max-w-44 shrink-0 md:mt-auto md:w-full md:max-w-none md:pt-1">
@@ -167,25 +186,41 @@ function Stat({
 }
 
 /**
- * 一个方向的当前速率：`↓ 12.3 MB/s`。
+ * 一个方向的当前速率：`↓ 12.3 MB/s`，永远独占一行。
  *
  * 数值变化时用 `key` 重挂载一次 `value-settle`（150ms 透明度 0.55→1），
  * 只在这一格真的变了才播；20 秒轮询拿回同样的数字时 key 不变，不会闪。
+ *
+ * 上行整行用 `text-foreground/70` 轻微压暗 / 下行保持全亮，让两行的主次
+ * 关系一眼可读；两个数字都是 `tabular-nums`，刷新时不会左右跳。
  */
 function RateValue({
   icon: Icon,
   label,
   bps,
+  direction,
+  muted = false,
 }: {
   icon: LucideIcon;
   /** 无障碍名称（下行 / 上行）；图标本身对读屏隐藏。 */
   label: string;
   bps: number | null;
+  direction: "rx" | "tx";
+  muted?: boolean;
 }) {
   const parts = rateParts(bps);
+  const valueClass = cn(
+    "tnum inline-flex items-baseline gap-1 text-[19px] leading-none font-semibold whitespace-nowrap sm:text-[26px] lg:text-[24px]",
+    muted ? "text-foreground/70" : "text-foreground",
+  );
 
   return (
-    <span className="inline-flex min-w-0 items-baseline gap-1">
+    <span
+      data-slot="hero-rate-row"
+      data-rate-direction={direction}
+      data-rate-muted={muted ? "true" : "false"}
+      className="inline-flex min-w-0 max-w-full items-baseline gap-1 whitespace-nowrap"
+    >
       <Icon
         className="size-3 shrink-0 self-center text-muted-foreground"
         aria-hidden="true"
@@ -195,16 +230,21 @@ function RateValue({
         <span
           data-slot="hero-kpi-value"
           data-kpi="rate"
-          className="text-[19px] leading-none font-semibold text-muted-foreground sm:text-[26px] lg:text-[24px]"
+          data-rate-direction={direction}
+          className={cn(
+            "text-[19px] leading-none font-semibold sm:text-[26px] lg:text-[24px]",
+            muted ? "text-foreground/70" : "text-muted-foreground",
+          )}
         >
           —
         </span>
       ) : (
         <span
-          key={`${parts.value} ${parts.unit}`}
+          key={`${direction}-${parts.value} ${parts.unit}`}
           data-slot="hero-kpi-value"
           data-kpi="rate"
-          className="value-settle tnum inline-flex items-baseline gap-1 text-[19px] leading-none font-semibold whitespace-nowrap sm:text-[26px] lg:text-[24px]"
+          data-rate-direction={direction}
+          className={cn("value-settle", valueClass)}
         >
           {parts.value}
           <span
@@ -220,11 +260,12 @@ function RateValue({
 }
 
 /**
- * 当前总速率拆成上下行：`↓ 12.3 MB/s  ↑ 3.1 MB/s`。
+ * 当前总速率拆成上下行，各占一行：`↓ 12.3 MB/s` / `↑ 3.1 MB/s`。
  *
- * 两个方向都有数据才并列（桌面）；390 下每列只有约 100px，flex 自动换行成
- * 两行，不会把数字截断。两个方向都没有读数时整组只画一个 `—` —— 0 是
- * 「确实没有流量」，`—` 是「不知道」，两者不能混。
+ * 两行都左对齐、互不换行；390 下也只有两行（不再横向并排挤成
+ * 「↓ 12.3 MB/s ↑ 3.1 MB/s」）。上行略 muted，下行保持全亮。
+ * 两个方向都没有读数时整组只画一个 `—` —— 0 是「确实没有流量」，
+ * `—` 是「不知道」，两者不能混。
  */
 function RateFlow({ rate }: { rate: OnlineRate | null }) {
   const { t } = useI18n();
@@ -244,18 +285,21 @@ function RateFlow({ rate }: { rate: OnlineRate | null }) {
   return (
     <div
       data-slot="hero-rate-flow"
-      className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-1"
+      className="flex min-w-0 flex-col items-start gap-1"
       title={formatRatePairText(rate.rx, rate.tx) ?? undefined}
     >
       <RateValue
         icon={ArrowDownIcon}
         label={t("publicStatus.server.trafficRx")}
         bps={rate.rx}
+        direction="rx"
       />
       <RateValue
         icon={ArrowUpIcon}
         label={t("publicStatus.server.trafficTx")}
         bps={rate.tx}
+        direction="tx"
+        muted
       />
     </div>
   );
@@ -471,26 +515,25 @@ function RegionCountryRows({ group }: { group: ContinentGroup }) {
 }
 
 /**
- * 卡片脚注下方的「地区分布」：标题 + 一排与段对齐的标签 + 一条 4px 堆叠条。
+ * 卡片脚注下方的「地区分布」：标题 + 图例 tags，下面一条整宽 4px 堆叠条。
  *
- * - 每段 = 一个大洲，宽度 = 节点数占比；没有节点的大洲不进聚合，不占宽度；
- * - 段色 = 该大洲状态（全在线 success-fill / 部分离线 warning-fill /
- *   全离线 destructive-fill），填充色与文字色分离；
- * - 段间 1px 透明间隙（透明右边框 + `bg-clip-padding`，元素宽度仍严格等于
- *   占比），每段是 `rounded-full` 胶囊；
- * - 版式：标题在最左，标签行在标题右侧同一行；条在标签下方整宽。标题与
- *   标签 / 条共享同一列宽（`flex-1`），所以每个标签左缘与对应段严格对齐；
- *   <sm 时标题单独一行、标签行换行，条仍在下方整宽；
- * - 标签宽度 = 段占比，最小宽度只保证放得下状态点；占比 <10% 显示
- *   「状态点 + 简称」（例如「南美」），完整名称与数字在 tooltip 里；
- *   占比 ≥10% 显示「大洲名 + 在线/总数」；
- * - 悬停 / 聚焦段或标签时对应标签加粗、提亮，其余标签保持 muted；
- *   同时把右上角地球转到该大洲加权中心并压暗其它大洲。
+ * 版式是硬要求：**文字与条彻底分离**。
+ * - 第一行：`地区分布` 标题 + 每个大洲一枚图例 tag（● 亚洲 10/13）；
+ *   tag 尺寸由内容决定，不再按段宽对齐，也不会压到条上；空间不够就换行
+ *   （390 下必然换行），整行永远不横向溢出；
+ * - 第二行：4px 高、整宽、圆角的堆叠条；段宽 = 节点数占比；没有节点的大洲
+ *   不进聚合、不占宽度；段间 1px 缝由「透明右边框 + 父级背景色」实现，
+ *   元素宽度仍严格等于占比；
+ * - 悬停 / 聚焦联动是双向的：悬停 tag 高亮对应段，悬停段高亮对应 tag，
+ *   同时把右上角地球转到该大洲加权中心并压暗其它段；
+ * - tag 悬停既高亮对应段，也展开该国明细；条 / 间隙悬停显示大洲总览；
+ *   键盘聚焦段同样能打开。标题本身不触发任何高亮。
  */
 function RegionDistribution({
   groups,
   segments,
   activeContinent,
+  focusedContinent,
   onEnter,
   onLeave,
   onFocus,
@@ -499,55 +542,59 @@ function RegionDistribution({
   groups: ContinentGroup[];
   segments: RegionSegment[];
   activeContinent: ContinentCode | null;
+  /** 键盘焦点所在的大洲；与鼠标悬停分开，用来决定 tooltip 是否展开。 */
+  focusedContinent: ContinentCode | null;
   onEnter: (continent: ContinentCode) => void;
   onLeave: (continent: ContinentCode) => void;
   onFocus: (continent: ContinentCode) => void;
   onBlur: (continent: ContinentCode) => void;
 }) {
   const { t } = useI18n();
-  const [hovering, setHovering] = useState(false);
+  const [hoveringRegion, setHoveringRegion] = useState(false);
   const overview = useMemo(() => continentOverview(groups), [groups]);
   const activeGroup =
     activeContinent === null
       ? null
       : (groups.find((group) => group.continent === activeContinent) ?? null);
-  const open = hovering || activeGroup !== null;
+  // 指针进入整块地区分布（标题 / tags / 条 / 间隙）就展开明细：tags 悬停时
+  // activeGroup 把内容切成该国明细，条与间隙则显示大洲总览；键盘聚焦段同样展开。
+  const open =
+    hoveringRegion || focusedContinent !== null || activeGroup !== null;
 
   if (segments.length === 0) return null;
 
   const label = t("publicStatus.hero.regionDistribution");
 
   return (
-    <div
-      data-slot="hero-region-distribution"
-      className="flex min-w-0 flex-col gap-1.5 pt-3 max-sm:gap-1 sm:flex-row sm:items-center sm:gap-2 lg:pt-0"
-    >
-      {/* 标题只占最左一小段；标签行在它右侧同一行，条在标签下方整宽。 */}
-      <span
-        data-region-title
-        className="shrink-0 text-xs text-muted-foreground"
-      >
-        {label}
-      </span>
-      <TooltipProvider delayDuration={150}>
-        <Tooltip open={open}>
-          <TooltipTrigger asChild>
+    <TooltipProvider delayDuration={150}>
+      <Tooltip open={open}>
+        <TooltipTrigger asChild>
+          <div
+            data-slot="hero-region-distribution"
+            className="flex min-w-0 flex-col gap-1.5 pt-3 lg:pt-0"
+            onPointerEnter={() => setHoveringRegion(true)}
+            onPointerLeave={() => setHoveringRegion(false)}
+          >
+            {/* 第一行：标题 + 图例 tags。tags 宽度由内容决定，wrap 而不是按段宽。 */}
             <div
-              data-region-bar-wrap
-              className="flex min-w-0 flex-1 flex-col gap-1"
-              onPointerEnter={() => setHovering(true)}
-              onPointerLeave={() => setHovering(false)}
+              data-region-header
+              className="flex min-w-0 items-start gap-x-3"
             >
-              {/* 标签行与条共用百分比宽度 + 透明右边框，左缘与段严格对齐；
-                  <sm 放不下时允许换行，min-w-max 保证简称不被截断。 */}
+              <span
+                data-region-title
+                className="shrink-0 text-xs text-muted-foreground"
+              >
+                {label}
+              </span>
               <div
                 data-region-labels
-                className="flex min-w-0 flex-wrap items-center gap-y-1 text-[11px] leading-none"
+                data-region-tags
+                className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-[11px] leading-none"
               >
-                {segments.map((segment, index) => {
+                {segments.map((segment) => {
                   const { group, share } = segment;
                   const active = activeContinent === group.continent;
-                  const full = regionLabelMode(share) === "full";
+                  const name = t(continentNameKey(group.continent));
                   return (
                     <span
                       key={group.continent}
@@ -557,72 +604,50 @@ function RegionDistribution({
                       data-region-online={group.online}
                       data-region-total={group.total}
                       data-region-share={share.toFixed(6)}
-                      data-region-label-mode={full ? "full" : "short"}
                       data-region-label-active={active ? "true" : "false"}
                       aria-label={t("publicStatus.hero.regionSegmentAria", {
-                        name: t(continentNameKey(group.continent)),
+                        name,
                         online: group.online,
                         total: group.total,
                       })}
                       onPointerEnter={() => onEnter(group.continent)}
                       onPointerLeave={() => onLeave(group.continent)}
-                      style={{
-                        width: `${share * 100}%`,
-                        borderRightWidth:
-                          index < segments.length - 1
-                            ? REGION_SEGMENT_GAP
-                            : 0,
-                      }}
                       className={cn(
-                        "flex min-w-2.5 items-center gap-0.5 overflow-hidden border-transparent pr-0.5 whitespace-nowrap transition-[color,font-weight] duration-150 max-sm:min-w-max",
+                        "inline-flex max-w-full items-center gap-1 whitespace-nowrap transition-[color,font-weight] duration-150",
                         active
                           ? "font-semibold text-foreground"
                           : "text-muted-foreground",
                       )}
                     >
-                      {full ? (
-                        <span
-                          data-region-label-text
-                          className="flex min-w-0 items-center gap-0.5"
-                        >
-                          <span className="min-w-0 truncate">
-                            {t(continentNameKey(group.continent))}
-                          </span>
-                          <span
-                            data-region-label-count
-                            className="tnum shrink-0 tabular-nums opacity-80"
-                          >
-                            {group.online}/{group.total}
-                          </span>
-                        </span>
-                      ) : (
-                        <>
-                          <span
-                            aria-hidden="true"
-                            data-region-label-dot
-                            className={cn(
-                              "size-1.5 shrink-0 rounded-full",
-                              REGION_FILL_CLASS[group.status],
-                            )}
-                          />
-                          <span
-                            data-region-label-text
-                            data-region-label-short
-                            className="min-w-0 truncate"
-                          >
-                            {t(continentShortNameKey(group.continent))}
-                          </span>
-                        </>
-                      )}
+                      <span
+                        aria-hidden="true"
+                        data-region-label-dot
+                        className={cn(
+                          "size-1.5 shrink-0 rounded-full",
+                          REGION_FILL_CLASS[group.status],
+                        )}
+                      />
+                      <span data-region-label-text className="truncate">
+                        {name}
+                      </span>
+                      <span
+                        data-region-label-count
+                        className="tnum shrink-0 tabular-nums opacity-80"
+                      >
+                        {group.online}/{group.total}
+                      </span>
                     </span>
                   );
                 })}
               </div>
+            </div>
+            {/* 第二行：整宽堆叠条。父级铺背景色，段的 1px 透明右边框就是「缝」。 */}
+            <div data-region-bar-wrap className="min-w-0">
               <div
                 role="list"
                 aria-label={label}
                 data-region-bar
-                className="flex w-full items-stretch"
+                className="flex w-full items-stretch overflow-hidden rounded-full bg-background"
                 style={{ height: REGION_SEGMENT_HEIGHT }}
               >
                 {segments.map((segment, index) => {
@@ -662,7 +687,7 @@ function RegionDistribution({
                             : 0,
                       }}
                       className={cn(
-                        "h-full shrink-0 rounded-full border-transparent bg-clip-padding transition-[opacity,filter] duration-150 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                        "h-full shrink-0 border-transparent bg-clip-padding transition-[opacity,filter] duration-150 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                         REGION_FILL_CLASS[group.status],
                         active && "brightness-125",
                       )}
@@ -671,29 +696,29 @@ function RegionDistribution({
                 })}
               </div>
             </div>
-          </TooltipTrigger>
-          <TooltipContent
-            side="top"
-            align="start"
-            sideOffset={6}
-            className="w-64 max-w-[calc(100vw-1rem)] items-stretch border border-border bg-popover px-2.5 py-2 text-[11px] leading-tight text-popover-foreground shadow-sm [&_svg]:bg-popover [&_svg]:fill-popover"
+          </div>
+        </TooltipTrigger>
+        <TooltipContent
+          side="top"
+          align="start"
+          sideOffset={6}
+          className="w-64 max-w-[calc(100vw-1rem)] items-stretch border border-border bg-popover px-2.5 py-2 text-[11px] leading-tight text-popover-foreground shadow-sm [&_svg]:bg-popover [&_svg]:fill-popover"
+        >
+          <div
+            data-region-tooltip-mode={
+              activeGroup === null ? "overview" : "country"
+            }
+            className="w-full min-w-0"
           >
-            <div
-              data-region-tooltip-mode={
-                activeGroup === null ? "overview" : "country"
-              }
-              className="w-full min-w-0"
-            >
-              {activeGroup === null ? (
-                <RegionOverviewRows overview={overview} />
-              ) : (
-                <RegionCountryRows group={activeGroup} />
-              )}
-            </div>
-          </TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
-    </div>
+            {activeGroup === null ? (
+              <RegionOverviewRows overview={overview} />
+            ) : (
+              <RegionCountryRows group={activeGroup} />
+            )}
+          </div>
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
   );
 }
 
@@ -885,6 +910,11 @@ export function Hero({
             capsuleTone,
           )}
           data-hero-headline-capsule
+          data-hero-headline-kind={headline.kind}
+          data-hero-online={headline.online}
+          data-hero-abnormal={headline.abnormal}
+          data-hero-offline={headline.offline}
+          data-hero-total={headline.total}
         >
           <span
             aria-hidden="true"
@@ -921,31 +951,32 @@ export function Hero({
                   showEmptyHint={emptyHintKpi === "latency"}
                 />
               }
-            >
-              {averageLatencyMs === null ? (
-                <span
-                  data-slot="hero-kpi-value"
-                  data-kpi="latency"
-                  className="text-[19px] leading-none font-semibold text-muted-foreground sm:text-[26px] lg:text-[24px]"
-                >
-                  —
-                </span>
-              ) : (
-                <span
-                  data-slot="hero-kpi-value"
-                  data-kpi="latency"
-                  className="tnum inline-flex items-baseline gap-1 text-[19px] leading-none font-semibold sm:text-[26px] lg:text-[24px]"
-                >
-                  {averageLatencyMs}
+              value={
+                averageLatencyMs === null ? (
                   <span
-                    data-slot="hero-kpi-unit"
-                    className="text-[12px] text-muted-foreground font-normal whitespace-nowrap max-sm:text-[11px]"
+                    data-slot="hero-kpi-value"
+                    data-kpi="latency"
+                    className="text-[19px] leading-none font-semibold text-muted-foreground sm:text-[26px] lg:text-[24px]"
                   >
-                    ms
+                    —
                   </span>
-                </span>
-              )}
-            </Stat>
+                ) : (
+                  <span
+                    data-slot="hero-kpi-value"
+                    data-kpi="latency"
+                    className="tnum inline-flex items-baseline gap-1 text-[19px] leading-none font-semibold sm:text-[26px] lg:text-[24px]"
+                  >
+                    {averageLatencyMs}
+                    <span
+                      data-slot="hero-kpi-unit"
+                      className="text-[12px] text-muted-foreground font-normal whitespace-nowrap max-sm:text-[11px]"
+                    >
+                      ms
+                    </span>
+                  </span>
+                )
+              }
+            />
 
             <Stat
               kpi="uptime"
@@ -958,34 +989,35 @@ export function Hero({
                   showEmptyHint={emptyHintKpi === "uptime"}
                 />
               }
-            >
-              {averagePercentText === null ? (
-                <span
-                  data-slot="hero-kpi-value"
-                  data-kpi="uptime"
-                  className="text-[19px] leading-none font-semibold text-muted-foreground sm:text-[26px] lg:text-[24px]"
-                >
-                  —
-                </span>
-              ) : (
-                <span
-                  data-slot="hero-kpi-value"
-                  data-kpi="uptime"
-                  className={cn(
-                    "tnum inline-flex items-baseline gap-1 text-[19px] leading-none font-semibold sm:text-[26px] lg:text-[24px]",
-                    AVAILABILITY_TEXT_CLASS[averageTone],
-                  )}
-                >
-                  {averagePercentText}
+              value={
+                averagePercentText === null ? (
                   <span
-                    data-slot="hero-kpi-unit"
-                    className="text-[12px] text-muted-foreground font-normal whitespace-nowrap max-sm:text-[11px]"
+                    data-slot="hero-kpi-value"
+                    data-kpi="uptime"
+                    className="text-[19px] leading-none font-semibold text-muted-foreground sm:text-[26px] lg:text-[24px]"
                   >
-                    %
+                    —
                   </span>
-                </span>
-              )}
-            </Stat>
+                ) : (
+                  <span
+                    data-slot="hero-kpi-value"
+                    data-kpi="uptime"
+                    className={cn(
+                      "tnum inline-flex items-baseline gap-1 text-[19px] leading-none font-semibold sm:text-[26px] lg:text-[24px]",
+                      AVAILABILITY_TEXT_CLASS[averageTone],
+                    )}
+                  >
+                    {averagePercentText}
+                    <span
+                      data-slot="hero-kpi-unit"
+                      className="text-[12px] text-muted-foreground font-normal whitespace-nowrap max-sm:text-[11px]"
+                    >
+                      %
+                    </span>
+                  </span>
+                )
+              }
+            />
 
             <Stat
               kpi="rate"
@@ -997,9 +1029,8 @@ export function Hero({
                   showEmptyHint={emptyHintKpi === "rate"}
                 />
               }
-            >
-              <RateFlow rate={rate} />
-            </Stat>
+              value={<RateFlow rate={rate} />}
+            />
 
             <Stat
               kpi="traffic"
@@ -1011,12 +1042,8 @@ export function Hero({
                   showEmptyHint={emptyHintKpi === "traffic"}
                 />
               }
-            >
-              <div
-                data-slot="hero-traffic-values"
-                className="flex min-w-0 flex-col gap-0.5"
-              >
-                {todayParts === null ? (
+              value={
+                todayParts === null ? (
                   <span
                     data-slot="hero-kpi-value"
                     data-kpi="traffic"
@@ -1039,17 +1066,16 @@ export function Hero({
                       {todayParts.unit}
                     </span>
                   </span>
-                )}
-                {totalTraffic === null ? null : (
-                  <div
-                    data-slot="hero-traffic-subrow"
-                    className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-[11px] leading-none text-muted-foreground"
-                  >
+                )
+              }
+              sub={
+                totalTraffic === null ? undefined : (
+                  <>
                     <span
                       data-slot="hero-kpi-subvalue"
                       data-kpi="traffic"
                       data-traffic-total={totalTraffic}
-                      className="tnum whitespace-nowrap"
+                      className="tnum min-w-0 truncate"
                     >
                       {t("publicStatus.hero.trafficTotal")}{" "}
                       <span className="text-foreground/80">
@@ -1058,7 +1084,7 @@ export function Hero({
                     </span>
                     {trafficDelta === null || trafficDeltaText === null ? null : (
                       <>
-                        <span aria-hidden="true" className="opacity-60">
+                        <span aria-hidden="true" className="shrink-0 opacity-60">
                           ·
                         </span>
                         <span
@@ -1071,7 +1097,7 @@ export function Hero({
                           }
                           data-traffic-month-days={trafficDelta.days}
                           className={cn(
-                            "tnum whitespace-nowrap",
+                            "tnum min-w-0 truncate",
                             TRAFFIC_DELTA_TONE_CLASS[trafficDelta.tone],
                           )}
                         >
@@ -1079,49 +1105,55 @@ export function Hero({
                         </span>
                       </>
                     )}
-                  </div>
-                )}
-              </div>
-            </Stat>
+                  </>
+                )
+              }
+            />
           </div>
         </div>
 
-        {/* 脚注只保留「最忙节点 · 负载」；今日 / 累计流量已经移到第四块，
-            不再重复。 */}
+        {/* KPI 与地区分布之间：最忙节点收成一枚轻量 badge（左侧对齐）。
+            `CpuIcon + 最高负载 + 节点名 + (1.62)`；负载用 warning 文字色，
+            背景 muted/40、6px 圆角、11px，不抢 KPI 的注意力。 */}
         <div className="mt-5 min-w-0 lg:mt-0">
           <div
             data-slot="hero-footer-line"
-            className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground"
+            className="flex min-w-0 items-center gap-3 text-xs text-muted-foreground"
           >
-            <span className="inline-flex min-w-0 items-center gap-1.5">
-              <CpuIcon
-                data-slot="hero-busiest-icon"
-                aria-hidden="true"
-                className="size-3.5 shrink-0 text-muted-foreground"
-              />
-              <span className="shrink-0">
-                {t("publicStatus.summary.busiest")}
-              </span>
-              {busiest ? (
-                <>
-                  <span
-                    className="max-w-40 truncate text-foreground"
-                    title={busiest.name}
-                  >
-                    {busiest.name}
-                  </span>
-                  {busiestLoad === null ? null : (
-                    <span className="tnum shrink-0">
-                      · {t("publicStatus.hero.load", { value: busiestLoad })}
-                    </span>
-                  )}
-                </>
-              ) : (
-                <span className="truncate">
-                  {t("publicStatus.summary.busiestHint")}
+            {busiest ? (
+              <span
+                data-slot="hero-busiest-badge"
+                data-hero-busiest-name={busiest.name}
+                data-hero-busiest-load={busiestLoad ?? undefined}
+                className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-[6px] bg-muted/40 px-2 py-1 text-[11px] leading-none text-muted-foreground"
+              >
+                <CpuIcon
+                  data-slot="hero-busiest-icon"
+                  aria-hidden="true"
+                  className="size-3.5 shrink-0 text-muted-foreground"
+                />
+                <span className="shrink-0">{t("publicStatus.hero.busiestLoad")}</span>
+                <span
+                  data-slot="hero-busiest-name"
+                  className="min-w-0 truncate text-foreground"
+                  title={busiest.name}
+                >
+                  {busiest.name}
                 </span>
-              )}
-            </span>
+                {busiestLoad === null ? null : (
+                  <span
+                    data-slot="hero-busiest-load"
+                    className="tnum shrink-0 tabular-nums text-warning"
+                  >
+                    ({busiestLoad})
+                  </span>
+                )}
+              </span>
+            ) : (
+              <span className="truncate">
+                {t("publicStatus.summary.busiestHint")}
+              </span>
+            )}
           </div>
         </div>
 
@@ -1131,6 +1163,7 @@ export function Hero({
           groups={regionGroups}
           segments={segments}
           activeContinent={activeContinent}
+          focusedContinent={focusedContinent}
           onEnter={(continent) => setHoveredContinent(continent)}
           onLeave={(continent) =>
             setHoveredContinent((previous) =>
