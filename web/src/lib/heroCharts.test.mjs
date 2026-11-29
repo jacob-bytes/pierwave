@@ -103,7 +103,6 @@ test("hero shares the server grid: KPI card spans three columns, globe one", () 
   assert.match(hero, /data-slot="hero-footer-line"/);
   assert.match(hero, /<RegionDistribution\s+groups=\{regionGroups\}/);
   assert.match(hero, /segments=\{segments\}/);
-  assert.match(hero, /labels=\{labels\}/);
   assert.match(hero, /activeContinent=\{activeContinent\}/);
   assert.match(hero, /data-slot="hero-region-distribution"/);
   assert.match(hero, /data-region-segment/);
@@ -151,7 +150,8 @@ test("card sections are evenly spread with no gap over 28px at lg", () => {
     /data-slot="hero-kpi-section"\s+className="mt-5 min-w-0 lg:mt-0"/,
   );
   assert.match(hero, /<div className="mt-5 min-w-0 lg:mt-0">/);
-  assert.match(hero, /pt-3 lg:pt-0/);
+  assert.match(hero, /pt-3[\s\S]{0,80}sm:flex-row/);
+  assert.match(hero, /max-sm:flex-none/);
   // 地区 chips 不再用 mt-auto 吃掉全部剩余高度（那正是旧版的大空隙）。
   assert.doesNotMatch(hero, /mt-auto flex min-w-0 flex-wrap/);
 });
@@ -294,32 +294,50 @@ test("both locales carry the four chart labels and the empty label", () => {
   }
 });
 
-test("continent distribution is a stacked 8px bar with a 3-label cap", () => {
+test("continent distribution is a 6px bar with aligned segment labels", () => {
   const hero = read("../components/status/Hero.tsx");
   const regions = read("./statusRegions.ts");
-  // 数据层：3 个常驻标签 / 8px 高 / 2px 间隙 / 其余段 0.35 / 明细最多 8 行。
-  assert.match(regions, /CONTINENT_LABEL_LIMIT = 3/);
-  assert.match(regions, /REGION_SEGMENT_HEIGHT = 8/);
-  assert.match(regions, /REGION_SEGMENT_GAP = 2/);
+  const css = read("../index.css");
+  // 数据层：6px 高 / 1px 间隙 / 其余段 0.35 / 明细最多 8 行。
+  assert.match(regions, /REGION_SEGMENT_HEIGHT = 6/);
+  assert.match(regions, /REGION_SEGMENT_GAP = 1/);
+  assert.match(regions, /REGION_LABEL_DOT_ONLY_SHARE = 0\.1/);
   assert.match(regions, /REGION_DIMMED_OPACITY = 0\.35/);
   assert.match(regions, /REGION_DETAIL_LIMIT = 8/);
   assert.match(regions, /b\.total - a\.total/);
   assert.match(regions, /continentOrder\(a\.continent\)/);
   assert.match(regions, /share: total > 0 \? group\.total \/ total : 0/);
+  assert.match(regions, /regionLabelMode/);
 
-  // 视图层：三段 = 三档状态色，没有旧的 8% 药丸底色。
-  for (const tone of ["success", "warning", "destructive"]) {
-    assert.match(hero, new RegExp(`bg-${tone}`, "i"));
+  // 填充色与文字色分离：fill token 三档都有，地球节点也改读 fill token。
+  assert.match(css, /--success-fill: #10b981/);
+  assert.match(css, /--warning-fill: #f59e0b/);
+  assert.match(css, /--destructive-fill: #ef4444/);
+  assert.match(css, /--globe-online: var\(--success-fill\)/);
+  assert.match(css, /--globe-partial: var\(--warning-fill\)/);
+  assert.match(css, /--globe-offline: var\(--destructive-fill\)/);
+
+  // 视图层：地区条 / 状态圆点 / 迷你条都走 fill token，不再拿文字色铺面积。
+  for (const [status, tone] of [
+    ["online", "success"],
+    ["partial", "warning"],
+    ["offline", "destructive"],
+  ]) {
+    assert.match(
+      hero,
+      new RegExp(`${status}: "bg-${tone}-fill"`),
+      `地区段缺少 ${tone}-fill`,
+    );
   }
   assert.doesNotMatch(hero, /RegionChip|data-region-chip|bg-success\/\[0\.08\]/);
-  // 堆叠条：段宽由 share 的百分比决定；2px 段间距由透明右边框 + padding clip
-  // 实现，元素宽度仍严格等于占比；圆角 4px、8px 高。
+  // 堆叠条：6px 高、胶囊圆角；1px 段间距由透明右边框 + padding clip 实现，
+  // 元素宽度仍严格等于占比。
   assert.match(hero, /data-region-bar/);
   assert.match(hero, /data-region-segment/);
   assert.match(hero, /width: `\$\{share \* 100\}%`/);
   assert.match(hero, /borderRightWidth/);
   assert.match(hero, /bg-clip-padding/);
-  assert.match(hero, /rounded-\[4px\]/);
+  assert.match(hero, /rounded-full/);
   assert.match(hero, /REGION_SEGMENT_HEIGHT/);
   assert.match(hero, /opacity: dimmed \? REGION_DIMMED_OPACITY : 1/);
   // 只读 + 键盘可达：段不是按钮 / 链接，focus 等同 hover。
@@ -330,24 +348,47 @@ test("continent distribution is a stacked 8px bar with a 3-label cap", () => {
   assert.doesNotMatch(
     hero.slice(
       hero.indexOf("function RegionDistribution("),
-      hero.indexOf("function RegionDistribution(") + 4000,
+      hero.indexOf("function RegionDistribution(") + 6000,
     ),
     /onClick|<button|role="button"/,
   );
-  // 条下最多 3 个大洲名 + 在线/总数，其余在 tooltip。
+  // 标签与段一一对齐：每个段一个容器、宽度 = 占比、<10% 降级成圆点。
   assert.match(hero, /data-region-label/);
-  assert.match(hero, /labels\.labels\.map/);
-  assert.match(hero, /CONTINENT_LABEL_LIMIT/);
-  // tooltip 两种模式：大洲总览 / 该国明细；每行都有国旗 + 迷你占比条。
+  assert.match(hero, /segments\.map\(\(segment, index\) =>/);
+  assert.doesNotMatch(hero, /labels\.labels\.map|CONTINENT_LABEL_LIMIT/);
+  assert.match(hero, /data-region-label-mode=\{full \? "full" : "dot"\}/);
+  assert.match(hero, /regionLabelMode\(share\)/);
+  // 窄容器（390 的 12.5% 段）只留名称，数字交给 tooltip；不出现半截文字。
+  assert.match(
+    css,
+    /\[data-region-label\]\s*{\s*container-type: inline-size/,
+  );
+  assert.match(
+    css,
+    /@container \(max-width: 46px\)[\s\S]{0,120}\[data-region-label-count\]/,
+  );
+  // tooltip 两种模式：大洲总览 / 该国明细；每行都有国旗 + 迷你占比条，
+  // 数字 tabular、条高 3px 且压在数字下方。
   assert.match(hero, /data-region-overview-row/);
   assert.match(hero, /data-region-detail-row/);
   assert.match(hero, /data-region-flag/);
   assert.match(hero, /data-region-mini-bar/);
+  assert.match(hero, /h-\[3px\]/);
+  assert.match(hero, /rounded-full bg-muted/);
+  assert.match(hero, /tabular-nums/);
   assert.match(hero, /countryCodeToFlag/);
-  assert.match(hero, /bg-muted/);
   assert.match(hero, /continentOverview\(groups\)/);
   assert.match(hero, /regionCountryDetails\(group\)/);
   assert.match(hero, /data-region-detail-more/);
+
+  // 标题行浅色胶囊：警告态用 warning/8 + warning/20；状态点保持静态。
+  assert.match(hero, /bg-warning\/8/);
+  assert.match(hero, /border-warning\/20/);
+  assert.match(hero, /data-hero-headline-capsule/);
+  assert.doesNotMatch(hero, /status-breathe/);
+  // 最忙节点前的小 CpuIcon（12–14px，muted）。
+  assert.match(hero, /CpuIcon/);
+  assert.match(hero, /size-3\.5/);
 });
 
 test("both locales carry the stacked-region keys", () => {

@@ -45,9 +45,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import zh from "../src/i18n/zh-CN.ts";
 import { formatByteValue } from "../src/lib/bytes.ts";
 import {
-  CONTINENT_LABEL_LIMIT,
+  REGION_SEGMENT_HEIGHT,
+  REGION_SEGMENT_GAP,
   continentGroups,
-  regionLabels,
+  regionLabelMode,
   regionSegments,
 } from "../src/lib/statusRegions.ts";
 
@@ -182,7 +183,6 @@ function buildServers() {
 const SERVERS = buildServers();
 const GROUPS = continentGroups(SERVERS);
 const SEGMENTS = regionSegments(GROUPS);
-const LABELS = regionLabels(GROUPS);
 
 /**
  * 刻意留出可见缺口：
@@ -719,17 +719,34 @@ async function measure(page) {
         share: Number(element.getAttribute("data-region-share")),
         opacity: Number(getComputedStyle(element).opacity),
         background: getComputedStyle(element).backgroundColor,
+        borderRadius: getComputedStyle(element).borderRadius,
+        borderRightWidth: Number.parseFloat(
+          getComputedStyle(element).borderRightWidth,
+        ),
         ariaLabel: element.getAttribute("aria-label"),
       })),
       regionLabelsList: [
         ...document.querySelectorAll("[data-region-label]"),
-      ].map((element) => ({
-        ...toRect(element),
-        continent: element.getAttribute("data-region-continent"),
-        total: Number(element.getAttribute("data-region-total")),
-        online: Number(element.getAttribute("data-region-online")),
-        text: element.textContent,
-      })),
+      ].map((element) => {
+        const style = getComputedStyle(element);
+        return {
+          ...toRect(element),
+          continent: element.getAttribute("data-region-continent"),
+          status: element.getAttribute("data-region-status"),
+          total: Number(element.getAttribute("data-region-total")),
+          online: Number(element.getAttribute("data-region-online")),
+          share: Number(element.getAttribute("data-region-share")),
+          mode: element.getAttribute("data-region-label-mode"),
+          text: element.textContent,
+          fontSize: style.fontSize,
+          fontWeight: style.fontWeight,
+          color: style.color,
+          borderRightWidth: Number.parseFloat(style.borderRightWidth),
+          dot: element.firstElementChild
+            ? getComputedStyle(element.firstElementChild).backgroundColor
+            : null,
+        };
+      }),
       sections: [
         { name: "headline", rect: toRect(headline) },
         { name: "stats", rect: toRect(kpiSection) },
@@ -1305,14 +1322,26 @@ async function runViewport(browser, base, { width, height, theme }) {
     );
 
     check(
-      `${label}: 堆叠条每段对应一个大洲（8px 高）`,
+      `${label}: 堆叠条每段对应一个大洲（${REGION_SEGMENT_HEIGHT}px 高）`,
       metrics.regionSegmentsList.length === GROUPS.length &&
         metrics.regionBar !== null &&
-        Math.abs(metrics.regionBar.height - 8) <= 0.5,
+        Math.abs(
+          metrics.regionBar.height - REGION_SEGMENT_HEIGHT,
+        ) <= 0.5 &&
+        metrics.regionSegmentsList.every(
+          (segment, index) =>
+            Math.abs(
+              segment.borderRightWidth -
+                (index < metrics.regionSegmentsList.length - 1
+                  ? REGION_SEGMENT_GAP
+                  : 0),
+            ) <= 0.1,
+        ),
       JSON.stringify({
         rendered: metrics.regionSegmentsList.length,
         expected: GROUPS.length,
         bar: metrics.regionBar,
+        gaps: metrics.regionSegmentsList.map((segment) => segment.borderRightWidth),
       }),
     );
     check(
@@ -1368,18 +1397,52 @@ async function runViewport(browser, base, { width, height, theme }) {
       ),
     );
     check(
-      `${label}: 条下只常驻 3 个大洲标签`,
-      metrics.regionLabelsList.length === CONTINENT_LABEL_LIMIT &&
-        metrics.regionLabelsList.length === LABELS.labels.length &&
-        metrics.regionLabelsList.every(
-          (label, index) =>
-            label.continent === LABELS.labels[index].continent &&
-            (label.text ?? "").includes(
-              `${LABELS.labels[index].online}/${LABELS.labels[index].total}`,
-            ),
-        ),
+      `${label}: 每个段都有同宽标签、左缘与段对齐（≤1px）`,
+      metrics.regionLabelsList.length === metrics.regionSegmentsList.length &&
+        metrics.regionLabelsList.every((item, index) => {
+          const segment = metrics.regionSegmentsList[index];
+          return (
+            segment !== undefined &&
+            item.continent === segment.continent &&
+            item.status === segment.status &&
+            Math.abs(item.left - segment.left) <= 1 &&
+            Math.abs(item.width - segment.width) <= 1 &&
+            Math.abs(item.borderRightWidth - segment.borderRightWidth) <= 0.1
+          );
+        }),
+      JSON.stringify({
+        labels: metrics.regionLabelsList.map((item) => [
+          item.continent,
+          item.left,
+          item.width,
+        ]),
+        segments: metrics.regionSegmentsList.map((segment) => [
+          segment.continent,
+          segment.left,
+          segment.width,
+        ]),
+      }),
+    );
+    check(
+      `${label}: <10% 标签只留圆点，其余显示名称 + 在线/总数`,
+      metrics.regionLabelsList.every((item) => {
+        const expectedMode = regionLabelMode(item.share);
+        const text = (item.text ?? "").trim();
+        return (
+          item.mode === expectedMode &&
+          item.fontSize === "11px" &&
+          (expectedMode === "dot"
+            ? text === "" && item.dot !== null
+            : text.includes(`${item.online}/${item.total}`))
+        );
+      }),
       JSON.stringify(
-        metrics.regionLabelsList.map((item) => [item.continent, item.text]),
+        metrics.regionLabelsList.map((item) => [
+          item.continent,
+          item.share,
+          item.mode,
+          item.text,
+        ]),
       ),
     );
     const tracks = (metrics.heroGrid?.gridTemplateColumns ?? "")
@@ -2346,7 +2409,7 @@ ${columnText}）、列距 32–44px、卡片四段间距 ≤28px（1440 实测 $
 副行的「较本月日均」= (今日 - 月累计/含今天已过天数) / 日均（四舍五入整数，
 正数 success / 负数 warning / |Δ|<1% 持平；日均 0 或字段缺失整句不渲染）、
 脚注只保留「最忙节点 · 负载」、大洲堆叠条每段宽度 = 节点占比（≤1%）、
-三档状态色同屏、条下只常驻 3 个大洲、
+三档状态色同屏、每个段都有等宽对齐标签（<10% 只留圆点）、
 悬停明细行数 = min(8, 国家数) 且每行是「国旗 + 国家名 + 在线/总数 + 迷你条」、
 390 无横向溢出、地球占最后 1 列（300–340px）、卡片右缘 = 第 3 张服务器卡
 右缘 + 56px 渐隐延伸、卡片高度不超过地球、卡片向右与地球重叠 40px（32–48px）、

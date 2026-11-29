@@ -88,6 +88,14 @@
   --color-destructive: var(--destructive);
   --color-warning: var(--warning);
   --color-success: var(--success);
+  /*
+   * 填充色 / 文字色分离：`--*-fill` 只给面积（分布条、地球点阵、迷你条），
+   * 不参与正文小字。原 `--warning` / `--success` / `--destructive` 仍承担
+   * 文字对比度职责，不改成这里的亮色值。
+   */
+  --color-destructive-fill: var(--destructive-fill);
+  --color-warning-fill: var(--warning-fill);
+  --color-success-fill: var(--success-fill);
   --color-qr: var(--qr-background);
   --color-qr-foreground: var(--qr-foreground);
   --color-accent-foreground: var(--accent-foreground);
@@ -151,6 +159,14 @@
   --warning: oklch(0.82 0.16 80);
   /* 在线 / 健康状态点；只用于状态点，不参与图表配色。 */
   --success: oklch(0.73 0.16 152);
+  /*
+   * 面积填充色（暗色）：比同语义的文字 token 更亮、更饱和，用于地区分布条、
+   * 地球国家点阵 / 节点、tooltip 迷你条。文字仍用上面的 `--success` 等，
+   * 避免亮色 `--warning`（接近锈色）被当成大面积底色。
+   */
+  --success-fill: #10b981;
+  --warning-fill: #f59e0b;
+  --destructive-fill: #ef4444;
   /* 二维码固定白底黑码，任何主题下都保证可扫 */
   --qr-background: oklch(1 0 0);
   --qr-foreground: oklch(0 0 0);
@@ -234,6 +250,13 @@
   --warning: oklch(0.53 0.146 49.0);
   /* 浅底上保持可见的深绿；只用于状态点。 */
   --success: oklch(0.52 0.14 152);
+  /*
+   * 面积填充色（亮色）：与暗色同一组色相，只做装饰性面积；
+   * 亮色 `--warning` 的文字色接近锈色，不能拿来铺条。
+   */
+  --success-fill: #10b981;
+  --warning-fill: #f59e0b;
+  --destructive-fill: #ef4444;
   --qr-background: oklch(1 0 0);
   --qr-foreground: oklch(0 0 0);
   --border: oklch(0.94 0.009 264.5);
@@ -278,8 +301,8 @@
  * 颜色只在这里定义一次，`NodeGlobe` 读取计算后的值画进 canvas：
  * - 点阵：暗色用 foreground 45%，亮色用 #6b7388 的 slate 墨色；NodeGlobe 再乘
  *   0.48 的中性透明度，亮色下叠在页面底色上约 #b3b8c4，成为一层可读的地形底纹。
- * - 节点按状态取色：全在线 success、部分离线 warning、全离线 destructive；
- *   三档都来自现有状态色，不自造颜色。
+ * - 节点按状态取色：全在线 success-fill、部分离线 warning-fill、全离线
+ *   destructive-fill；点阵是大面积填充，用 fill token 而不是文字色。
  * - 节点描边 = 卡片色：圆点外侧一圈 2px，把节点从点阵里「挖」出来，
  *   像一盏盏亮着的灯。
  * - 呼吸环 = primary 的极低透明度，只在节点最多的一圈出现。
@@ -290,9 +313,9 @@
 :root,
 .dark {
   --globe-dot: color-mix(in oklab, var(--foreground) 45%, transparent);
-  --globe-online: var(--success);
-  --globe-partial: var(--warning);
-  --globe-offline: var(--destructive);
+  --globe-online: var(--success-fill);
+  --globe-partial: var(--warning-fill);
+  --globe-offline: var(--destructive-fill);
   --globe-node-stroke: var(--card);
   --globe-ring: var(--primary);
   --globe-glow: color-mix(in oklab, var(--primary) 5%, transparent);
@@ -329,6 +352,21 @@
       var(--globe-glow) 0%,
       transparent 70%
     );
+  }
+}
+
+/*
+ * 地区分布条的对齐标签：每个标签容器就是自己的容器查询单位。
+ * 窄容器（<46px）放不下「名称 + 在线/总数」时只保留名称，数字与完整信息
+ * 交给 tooltip；这样 390 下不会出现「欧… 4/4」这类半截文字。
+ */
+[data-region-label] {
+  container-type: inline-size;
+}
+
+@container (max-width: 46px) {
+  [data-region-label-count] {
+    display: none;
   }
 }
 

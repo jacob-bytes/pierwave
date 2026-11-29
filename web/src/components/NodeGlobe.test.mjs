@@ -85,10 +85,10 @@ test("the globe reads theme colors once per theme change, never per frame", () =
     css,
     /--globe-dot: color-mix\(in oklab, var\(--foreground\) 45%, transparent\)/,
   );
-  // 三档状态色都来自现有状态色，不自造第四种。
-  assert.match(css, /--globe-online: var\(--success\)/);
-  assert.match(css, /--globe-partial: var\(--warning\)/);
-  assert.match(css, /--globe-offline: var\(--destructive\)/);
+  // 三档状态色来自「面积填充」token，文字仍用 --success 等原 token。
+  assert.match(css, /--globe-online: var\(--success-fill\)/);
+  assert.match(css, /--globe-partial: var\(--warning-fill\)/);
+  assert.match(css, /--globe-offline: var\(--destructive-fill\)/);
   assert.match(css, /--globe-node-stroke: var\(--card\)/);
   assert.match(css, /--globe-ring: var\(--primary\)/);
   // 亮色单独给一支 slate 墨色：0.48 透明度叠在页面底色上约 #b3b8c4。
@@ -190,27 +190,41 @@ test("hover shows a tooltip: country, totals, status and at most three node name
   assert.match(globe, /data-globe-tooltip-name/);
   assert.match(globe, /data-globe-tooltip-counts/);
   assert.match(globe, /data-globe-tooltip-status-line/);
+  assert.match(globe, /data-globe-tooltip-status-badge/);
   assert.match(globe, /data-globe-tooltip-tone=\{tip\.status\}/);
+  assert.match(globe, /data-globe-tooltip-separator/);
   assert.match(globe, /data-globe-tooltip-names/);
-  // 状态行使用三档状态色（绿 / 黄 / 红），仍只来自 token。
-  assert.match(globe, /const STATUS_TEXT_CLASS[\s\S]{0,220}text-success/);
-  assert.match(globe, /const STATUS_TEXT_CLASS[\s\S]{0,260}text-warning/);
-  assert.match(globe, /const STATUS_TEXT_CLASS[\s\S]{0,300}text-destructive/);
+  // 状态 Badge：底色 / 描边走 fill token，文字走原状态文字色。
+  assert.match(globe, /const STATUS_BADGE_CLASS[\s\S]{0,260}bg-success-fill/);
+  assert.match(globe, /const STATUS_BADGE_CLASS[\s\S]{0,320}text-warning/);
+  assert.match(globe, /const STATUS_DOT_CLASS[\s\S]{0,240}bg-destructive-fill/);
+  assert.match(globe, /<Badge/);
   // 国家名本地化，失败回落到 ISO2。
   assert.match(globe, /useI18n\(\)/);
   assert.match(globe, /countryDisplayName\(tip\.country, locale\)/);
-  assert.match(globe, /tip\.names\.join\(" · "\)/);
-  // 顺序：国家名 → 台数 → 前 3 个节点。
+  // 节点名渲染成小 tag（两列），不再用一行 ` · ` 拼接。
+  assert.match(globe, /tip\.names\.map\(\(name\) =>/);
+  assert.match(globe, /data-globe-tooltip-node-tag/);
+  assert.match(globe, /grid-cols-2/);
+  assert.match(globe, /bg-muted\/40/);
+  assert.doesNotMatch(globe, /tip\.names\.join\(" · "\)/);
+  // 数字等宽对齐全。
+  assert.match(globe, /tnum tabular-nums/);
+  // 顺序：国家名 + 状态 Badge → 分隔线 → 台数 → 节点 tag。
   assert.ok(
     globe.indexOf("data-globe-tooltip-name") <
-      globe.indexOf("data-globe-tooltip-counts"),
-  );
-  assert.ok(
-    globe.indexOf("data-globe-tooltip-counts") <
       globe.indexOf("data-globe-tooltip-status-line"),
   );
   assert.ok(
     globe.indexOf("data-globe-tooltip-status-line") <
+      globe.indexOf("data-globe-tooltip-separator"),
+  );
+  assert.ok(
+    globe.indexOf("data-globe-tooltip-separator") <
+      globe.indexOf("data-globe-tooltip-counts"),
+  );
+  assert.ok(
+    globe.indexOf("data-globe-tooltip-counts") <
       globe.indexOf("data-globe-tooltip-names"),
   );
   // 命中与绘制共用同一套投影，热区不会和画面错位。

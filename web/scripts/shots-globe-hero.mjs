@@ -82,10 +82,11 @@ import {
   projectGlobePoint,
 } from "../src/lib/globeProjection.ts";
 import {
-  CONTINENT_LABEL_LIMIT,
+  REGION_SEGMENT_GAP,
+  REGION_SEGMENT_HEIGHT,
   continentGroups,
   continentFocusTarget,
-  regionLabels,
+  regionLabelMode,
   regionSegments,
 } from "../src/lib/statusRegions.ts";
 
@@ -278,7 +279,6 @@ const SERVERS = buildServers();
 const NODES = globeCountryNodes(SERVERS);
 const GROUPS = continentGroups(SERVERS);
 const SEGMENTS = regionSegments(GROUPS);
-const LABELS = regionLabels(GROUPS);
 const FACING_DEG = globeFacingLongitude(NODES);
 const SUMMARY = globeSummaryCountry(NODES);
 const STATUS_COUNTS = NODES.reduce(
@@ -515,7 +515,7 @@ const report = {
     cardGlobeOverlap: `${CARD_OVERLAP_PX}px (card lg:-mr-14 = ${CARD_EXTEND_PX}px > 16px grid gap)`,
     legend: "small ? button with a hover/focus tooltip, no standing caption",
     regionBar:
-      "stacked 8px bar, width = node share, 3 standing labels, country detail on hover/focus",
+      "stacked 6px bar, width = node share, one aligned label per segment (dot only below 10%), country detail on hover/focus",
   },
   fixture: {
     servers: SERVERS.length,
@@ -795,11 +795,16 @@ async function checkFade(page, label, width) {
       element ? colorToRgb(getComputedStyle(element).color) : null;
     const card = document.querySelector("[data-hero-card]");
     const labels = [...document.querySelectorAll("[data-region-label]")].map(
-      (element) => ({
-        text: (element.textContent ?? "").trim(),
-        rect: rect(element),
-        color: textColor(element),
-      }),
+      (element) => {
+        // 状态圆点在标签容器左端，不能把它当成文字底色；只量文字容器的矩形。
+        const textElement = element.querySelector("[data-region-label-text]");
+        return {
+          text: (element.textContent ?? "").trim(),
+          rect: rect(element),
+          textRect: textElement ? rect(textElement) : null,
+          color: textColor(textElement ?? element),
+        };
+      },
     );
     const traffic = document.querySelector(
       '[data-slot="hero-traffic-values"]',
@@ -970,19 +975,21 @@ async function checkFade(page, label, width) {
       right: rect.right - card.left - insetX,
       bottom: rect.bottom - card.top - insetY,
     });
-    const labelReadings = targets.labels.map((item) => {
-      const sample = worstContrast(
-        cardImage,
-        localRect(item.rect, 1, 1),
-        item.color,
-      );
-      return {
-        text: item.text,
-        color: item.color,
-        ratio: sample.ratio,
-        at: sample.at,
-      };
-    });
+    const labelReadings = targets.labels
+      .filter((item) => item.textRect !== null && item.text.length > 0)
+      .map((item) => {
+        const sample = worstContrast(
+          cardImage,
+          localRect(item.textRect, 1, 1),
+          item.color,
+        );
+        return {
+          text: item.text,
+          color: item.color,
+          ratio: sample.ratio,
+          at: sample.at,
+        };
+      });
     check(
       `${label}: 渐隐区大洲标签文字对比度 ≥4.5:1`,
       labelReadings.length > 0 &&
@@ -1379,6 +1386,34 @@ async function measure(page) {
       stageSurface: surface(stage),
       frame: rect(frame),
       frameSurface: surface(frame),
+      headlineCapsule: (() => {
+        const capsule = document.querySelector("[data-hero-headline-capsule]");
+        const dot = document.querySelector("[data-hero-headline-dot]");
+        if (!capsule) return null;
+        const style = getComputedStyle(capsule);
+        return {
+          rect: rect(capsule),
+          text: capsule.textContent,
+          surface: surface(capsule),
+          backgroundColor: style.backgroundColor,
+          borderColor: style.borderTopColor,
+          borderRadius: style.borderRadius,
+          dot: dot
+            ? {
+                ...rect(dot),
+                backgroundColor: getComputedStyle(dot).backgroundColor,
+                animationName: getComputedStyle(dot).animationName,
+                animationDuration: getComputedStyle(dot).animationDuration,
+              }
+            : null,
+        };
+      })(),
+      busiestIcon: (() => {
+        const icon = document.querySelector('[data-slot="hero-busiest-icon"]');
+        return icon
+          ? { ...rect(icon), color: getComputedStyle(icon).color }
+          : null;
+      })(),
       sections: [
         {
           name: "headline",
@@ -1459,6 +1494,7 @@ async function measure(page) {
           : null,
       },
       heroAria: card?.getAttribute("aria-label") ?? null,
+      mutedForeground: resolveVar("--muted-foreground"),
       palette: {
         online: resolveVar("--success"),
         partial: resolveVar("--warning"),
@@ -1475,9 +1511,9 @@ async function measure(page) {
           return color;
         };
         return {
-          online: read("bg-success"),
-          partial: read("bg-warning"),
-          offline: read("bg-destructive"),
+          online: read("bg-success-fill"),
+          partial: read("bg-warning-fill"),
+          offline: read("bg-destructive-fill"),
         };
       })(),
       serverGrid: rect(serverGrid),
@@ -1498,6 +1534,10 @@ async function measure(page) {
           gap: style.columnGap,
           display: style.display,
         };
+      })(),
+      segmentRadius: (() => {
+        const segment = document.querySelector("[data-region-segment]");
+        return segment ? getComputedStyle(segment).borderRadius : null;
       })(),
       regionLabelRow: rect(regionLabelRow),
       regionLabelRowStyle: regionLabelRow
@@ -1539,14 +1579,34 @@ async function measure(page) {
         },
       ),
       labels: [...document.querySelectorAll("[data-region-label]")].map(
-        (element) => ({
-          ...rect(element),
-          continent: element.getAttribute("data-region-continent"),
-          status: element.getAttribute("data-region-status"),
-          total: Number(element.getAttribute("data-region-total")),
-          online: Number(element.getAttribute("data-region-online")),
-          text: element.textContent,
-        }),
+        (element) => {
+          const style = getComputedStyle(element);
+          return {
+            ...rect(element),
+            continent: element.getAttribute("data-region-continent"),
+            status: element.getAttribute("data-region-status"),
+            total: Number(element.getAttribute("data-region-total")),
+            online: Number(element.getAttribute("data-region-online")),
+            share: Number(element.getAttribute("data-region-share")),
+            mode: element.getAttribute("data-region-label-mode"),
+            active: element.getAttribute("data-region-label-active"),
+            text: element.textContent,
+            fontSize: style.fontSize,
+            fontWeight: style.fontWeight,
+            color: style.color,
+            borderRightWidth: Number.parseFloat(style.borderRightWidth),
+            dot: (() => {
+              const dot = element.querySelector("[data-region-label-dot]");
+              return dot ? getComputedStyle(dot).backgroundColor : null;
+            })(),
+            countVisible: (() => {
+              const count = element.querySelector(
+                "[data-region-label-count]",
+              );
+              return count ? getComputedStyle(count).display !== "none" : false;
+            })(),
+          };
+        },
       ),
       sparklines: sparklines.map((element) => ({
         ...rect(element),
@@ -1565,6 +1625,19 @@ async function measure(page) {
             status: tooltip.getAttribute("data-globe-tooltip-status"),
             name: text(tooltip.querySelector("[data-globe-tooltip-name]")),
             counts: text(tooltip.querySelector("[data-globe-tooltip-counts]")),
+            countsNumeric: (() => {
+              const element = tooltip.querySelector(
+                "[data-globe-tooltip-counts]",
+              );
+              return element
+                ? {
+                    fontVariantNumeric: getComputedStyle(element)
+                      .fontVariantNumeric,
+                    fontSize: getComputedStyle(element).fontSize,
+                    color: getComputedStyle(element).color,
+                  }
+                : null;
+            })(),
             statusLine: text(
               tooltip.querySelector("[data-globe-tooltip-status-line]"),
             ),
@@ -1577,9 +1650,64 @@ async function measure(page) {
               );
               return line ? getComputedStyle(line).color : null;
             })(),
-            names: text(tooltip.querySelector("[data-globe-tooltip-names]")),
+            badge: (() => {
+              const badge = tooltip.querySelector(
+                "[data-globe-tooltip-status-badge]",
+              );
+              if (!badge) return null;
+              const style = getComputedStyle(badge);
+              return {
+                text: badge.textContent,
+                color: style.color,
+                backgroundColor: style.backgroundColor,
+                borderColor: style.borderTopColor,
+                rect: rect(badge),
+                dot: badge.firstElementChild
+                  ? getComputedStyle(badge.firstElementChild).backgroundColor
+                  : null,
+              };
+            })(),
+            separators: tooltip.querySelectorAll(
+              "[data-globe-tooltip-separator]",
+            ).length,
+            names: [...tooltip.querySelectorAll("[data-globe-tooltip-node-tag]")].map(
+              (tag) => tag.textContent,
+            ),
+            nameTags: [
+              ...tooltip.querySelectorAll("[data-globe-tooltip-node-tag]"),
+            ].map((tag) => {
+              const style = getComputedStyle(tag);
+              return {
+                text: tag.textContent,
+                rect: rect(tag),
+                backgroundColor: style.backgroundColor,
+                borderWidth: style.borderTopWidth,
+                borderRadius: style.borderRadius,
+                fontSize: style.fontSize,
+              };
+            }),
+            namesText: text(tooltip.querySelector("[data-globe-tooltip-names]")),
+            namesGridColumns: (() => {
+              const element = tooltip.querySelector(
+                "[data-globe-tooltip-names]",
+              );
+              return element
+                ? getComputedStyle(element).gridTemplateColumns
+                : null;
+            })(),
             text: tooltip.textContent,
             rect: rect(tooltip),
+            surface: (() => {
+              const style = getComputedStyle(tooltip);
+              return {
+                backgroundColor: style.backgroundColor,
+                popover: resolveVar("--popover"),
+                borderTopWidth: style.borderTopWidth,
+                borderColor: style.borderTopColor,
+                boxShadow: style.boxShadow,
+                borderRadius: style.borderRadius,
+              };
+            })(),
           }
         : null,
     };
@@ -2088,9 +2216,9 @@ async function sampleCanvas(page, targets) {
       online: resolveVar("--globe-online"),
       partial: resolveVar("--globe-partial"),
       offline: resolveVar("--globe-offline"),
-      success: resolveVar("--success"),
-      warning: resolveVar("--warning"),
-      destructive: resolveVar("--destructive"),
+      success: resolveVar("--success-fill"),
+      warning: resolveVar("--warning-fill"),
+      destructive: resolveVar("--destructive-fill"),
     };
 
     const pixel = (px, py) => [...ctx.getImageData(px, py, 1, 1).data];
@@ -2457,36 +2585,118 @@ function assertRegionBar(label, metrics) {
       tokens: metrics.regionStatusColors,
     }),
   );
-  // 常驻标签最多 3 个，内容 = 大洲名 + 在线/总数。
+  // 每个段一个标签容器：宽度 = 段宽，左缘与段对齐（≤1px）。
   check(
-    `${label}: 条下最多 ${CONTINENT_LABEL_LIMIT} 个大洲标签`,
-    metrics.labels.length === CONTINENT_LABEL_LIMIT &&
-      metrics.labels.length === LABELS.labels.length &&
+    `${label}: 每个大洲段都有一个对齐标签`,
+    metrics.labels.length === metrics.segments.length &&
       metrics.labels.every((item, index) => {
-        const group = LABELS.labels[index];
+        const segment = metrics.segments[index];
         return (
-          item.continent === group.continent &&
-          (item.text ?? "").includes(`${group.online}/${group.total}`)
+          segment !== undefined &&
+          item.continent === segment.continent &&
+          item.status === segment.status &&
+          item.total === segment.total &&
+          item.online === segment.online &&
+          Math.abs(item.left - segment.left) <= 1 &&
+          Math.abs(item.width - segment.width) <= 1 &&
+          Math.abs(item.borderRightWidth - segment.borderRightWidth) <= 0.1
         );
       }),
     JSON.stringify({
-      rendered: metrics.labels.map((item) => [item.continent, item.text]),
-      expected: LABELS.labels.map((group) => group.continent),
+      labels: metrics.labels.map((item) => [
+        item.continent,
+        item.left,
+        item.width,
+      ]),
+      segments: metrics.segments.map((segment) => [
+        segment.continent,
+        segment.left,
+        segment.width,
+      ]),
     }),
   );
-  // 8px 高、圆角 4px；段间隙由 2px 透明右边框实现。
+  // <10% 只留状态圆点；≥10% 显示「大洲名 + 在线/总数」。
   check(
-    `${label}: 条高 8px、段间 2px 透明间隙`,
+    `${label}: <10% 标签降级成圆点，其余显示名称与数字`,
+    metrics.labels.every((item) => {
+      const expectedMode = regionLabelMode(item.share);
+      const text = (item.text ?? "").trim();
+      return (
+        item.mode === expectedMode &&
+        item.share >= 0 &&
+        (expectedMode === "dot"
+          ? text === "" && item.dot !== null
+          : text.length > 0 &&
+            (item.countVisible
+              ? text.includes(`${item.online}/${item.total}`)
+              : item.width < 48))
+      );
+    }),
+    JSON.stringify(
+      metrics.labels.map((item) => [
+        item.continent,
+        item.share,
+        item.mode,
+        item.text,
+      ]),
+    ),
+  );
+  check(
+    `${label}: 标签 11px、muted 文字、圆点用状态填充色`,
+    metrics.labels.every(
+      (item) =>
+        item.fontSize === "11px" &&
+        item.color === metrics.mutedForeground &&
+        (item.mode === "dot"
+          ? item.dot === metrics.regionStatusColors?.[item.status]
+          : item.dot === null),
+    ),
+    JSON.stringify({
+      fontSize: metrics.labels.map((item) => item.fontSize),
+      color: metrics.labels[0]?.color,
+      mutedForeground: metrics.mutedForeground,
+      dots: metrics.labels.map((item) => [item.continent, item.dot]),
+      tokens: metrics.regionStatusColors,
+    }),
+  );
+  check(
+    `${label}: 标签是「地区分布」的从属信息，不重复常驻未分组项`,
+    metrics.labels.filter((item) => item.continent === "OTHER").length === 1,
+    JSON.stringify(metrics.labels.map((item) => item.continent)),
+  );
+  // 6px 高、胶囊圆角；段间隙由 1px 透明右边框实现。
+  check(
+    `${label}: 条高 6px、胶囊圆角、段间 1px 透明间隙`,
     metrics.regionBar !== null &&
-      Math.abs(metrics.regionBar.height - 8) <= 0.5 &&
+      Math.abs(metrics.regionBar.height - REGION_SEGMENT_HEIGHT) <= 0.5 &&
+      metrics.segmentRadius !== null &&
+      metrics.segmentRadius !== "0px" &&
       metrics.segments.every(
         (segment, index) =>
-          segment.borderRightWidth ===
-          (index < metrics.segments.length - 1 ? 2 : 0),
+          Math.abs(
+            segment.borderRightWidth -
+              (index < metrics.segments.length - 1
+                ? REGION_SEGMENT_GAP
+                : 0),
+          ) <= 0.1,
       ),
     JSON.stringify({
       bar: metrics.regionBar,
       height: metrics.regionBarStyle?.height,
+      radius: metrics.segmentRadius,
+      gaps: metrics.segments.map((segment) => segment.borderRightWidth),
+    }),
+  );
+  check(
+    `${label}: 段宽总和 = 条宽（${REGION_SEGMENT_GAP}px 间隙不撑宽）`,
+    metrics.regionBar !== null &&
+      Math.abs(
+        metrics.segments.reduce((sum, segment) => sum + segment.width, 0) -
+          metrics.regionBar.width,
+      ) <= 1,
+    JSON.stringify({
+      bar: metrics.regionBar,
+      widths: metrics.segments.map((segment) => segment.width),
     }),
   );
   check(
@@ -2519,11 +2729,20 @@ async function checkRegionDetail(page, label, width, theme) {
   const segment = page.locator("[data-region-segment]").first();
   await segment.hover();
   await page.waitForSelector("[data-region-detail]", { timeout: 3_000 });
+  // 标签的 font-weight 有 150ms 过渡，等它落定再读，避免量到 400。
+  await page.waitForTimeout(250);
   const detail = page.locator("[data-region-detail]");
   const data = await detail.evaluate((element) => {
     const rows = [...element.querySelectorAll("[data-region-detail-row]")];
     const tooltip = element.closest('[data-slot="tooltip-content"]');
+    const mutedProbe = document.createElement("span");
+    mutedProbe.className = "bg-muted";
+    mutedProbe.style.pointerEvents = "none";
+    document.body.appendChild(mutedProbe);
+    const mutedBackground = getComputedStyle(mutedProbe).backgroundColor;
+    mutedProbe.remove();
     return {
+      mutedBackground,
       mode: document
         .querySelector("[data-region-tooltip-mode]")
         ?.getAttribute("data-region-tooltip-mode"),
@@ -2533,6 +2752,15 @@ async function checkRegionDetail(page, label, width, theme) {
       ),
       rows: rows.map((row) => {
         const fill = row.querySelector("[data-region-mini-fill]");
+        const miniBar = row.querySelector("[data-region-mini-bar]");
+        const count = row.querySelector("[data-region-row-count]");
+        const name = row.querySelector("[data-region-row-name]");
+        const barCell = row.querySelector("[data-region-row-bar]");
+        const rowRect = row.getBoundingClientRect();
+        const countRect = count?.getBoundingClientRect();
+        const nameRect = name?.getBoundingClientRect();
+        const barRect = miniBar?.getBoundingClientRect();
+        const barStyle = miniBar ? getComputedStyle(miniBar) : null;
         return {
           country: row.getAttribute("data-region-detail-country"),
           online: Number(row.getAttribute("data-region-detail-online")),
@@ -2541,8 +2769,35 @@ async function checkRegionDetail(page, label, width, theme) {
           flag: row.querySelector("[data-region-flag]")?.textContent ?? "",
           miniFill: fill ? parseFloat(fill.style.width) : null,
           miniStatus: fill?.getAttribute("data-region-status") ?? null,
+          rowHeight: rowRect.height,
+          nameLeft: nameRect?.left ?? null,
+          countRight: countRect?.right ?? null,
+          countTop: countRect?.top ?? null,
+          countBottom: countRect?.bottom ?? null,
+          countFontVariantNumeric: count
+            ? getComputedStyle(count).fontVariantNumeric
+            : null,
+          barTop: barRect?.top ?? null,
+          barRight: barRect?.right ?? null,
+          barLeft: barRect?.left ?? null,
+          barWidth: barRect?.width ?? null,
+          barHeight: barStyle?.height ?? null,
+          barRadius: barStyle?.borderRadius ?? null,
+          barBackground: barStyle?.backgroundColor ?? null,
+          barCellExists: barCell !== null,
         };
       }),
+      labels: [...document.querySelectorAll("[data-region-label]")].map(
+        (label) => {
+          const style = getComputedStyle(label);
+          return {
+            continent: label.getAttribute("data-region-continent"),
+            active: label.getAttribute("data-region-label-active"),
+            fontWeight: style.fontWeight,
+            color: style.color,
+          };
+        },
+      ),
       overviewRows: element.querySelectorAll("[data-region-overview-row]")
         .length,
       more:
@@ -2612,6 +2867,87 @@ async function checkRegionDetail(page, label, width, theme) {
       background: data.tooltipBackground,
       color: data.tooltipColor,
     }),
+  );
+  // 行高一致；名称左、数字右（tabular-nums）、3px 迷你条压在数字下方。
+  const row = data.rows[0];
+  check(
+    `${label}: tooltip 明细行高一致`,
+    data.rows.length > 0 &&
+      data.rows.every(
+        (item) =>
+          row !== undefined && Math.abs(item.rowHeight - row.rowHeight) <= 0.5,
+      ),
+    JSON.stringify(data.rows.map((item) => item.rowHeight)),
+  );
+  check(
+    `${label}: 明细行 = 名称左 + 数字右 + 条在数字下`,
+    row !== undefined &&
+      data.rows.every(
+        (item) =>
+          item.nameLeft !== null &&
+          item.countRight !== null &&
+          item.countTop !== null &&
+          item.countBottom !== null &&
+          item.barTop !== null &&
+          item.barRight !== null &&
+          item.nameLeft < item.countRight - 1 &&
+          Math.abs(item.barRight - item.countRight) <= 1 &&
+          item.barTop >= item.countBottom - 0.5 &&
+          item.barCellExists,
+      ),
+    JSON.stringify(
+      data.rows.map((item) => ({
+        country: item.country,
+        nameLeft: item.nameLeft,
+        countRight: item.countRight,
+        countBottom: item.countBottom,
+        barTop: item.barTop,
+        barRight: item.barRight,
+      })),
+    ),
+  );
+  check(
+    `${label}: 迷你条高 3px、胶囊圆角、底槽 bg-muted`,
+    row !== undefined &&
+      data.rows.every(
+        (item) =>
+          item.barHeight === "3px" &&
+          item.barRadius !== null &&
+          item.barRadius !== "0px" &&
+          item.barBackground === data.mutedBackground,
+      ),
+    JSON.stringify({
+      bar: row?.barHeight,
+      radius: row?.barRadius,
+      background: row?.barBackground,
+      muted: data.mutedBackground,
+    }),
+  );
+  check(
+    `${label}: tooltip 数字 tabular-nums`,
+    data.rows.length > 0 &&
+      data.rows.every(
+        (item) => item.countFontVariantNumeric === "tabular-nums",
+      ),
+    JSON.stringify(
+      data.rows.map((item) => item.countFontVariantNumeric),
+    ),
+  );
+  // 悬停段时，对应标签加粗 / 提亮；其它标签保持 muted。
+  check(
+    `${label}: 悬停段时对应标签加粗/提亮`,
+    data.labels.length > 0 &&
+      data.labels.filter((item) => item.active === "true").length === 1 &&
+      data.labels[0].active === "true" &&
+      Number(data.labels[0].fontWeight) >= 600 &&
+      data.labels.slice(1).every((item) => Number(item.fontWeight) < 600),
+    JSON.stringify(
+      data.labels.map((item) => [
+        item.continent,
+        item.active,
+        item.fontWeight,
+      ]),
+    ),
   );
 
   const regionRow = await page
@@ -2707,7 +3043,7 @@ async function checkRegionDetail(page, label, width, theme) {
   await page.waitForTimeout(200);
 
   // 悬停条 / 标签（不压在某一段上）→ 总览：每个大洲一行。
-  await page.locator("[data-region-labels]").hover();
+  await page.locator("[data-region-labels]").hover({ force: true });
   await page.waitForSelector("[data-region-overview]", { timeout: 3_000 });
   const overview = await page
     .locator("[data-region-overview]")
@@ -3089,6 +3425,25 @@ async function runViewport(browser, base, { width, height, theme }) {
     metrics.heroAria,
   );
   check(
+    `${label}: 标题行是浅色胶囊 + 静态状态点`,
+    metrics.headlineCapsule !== null &&
+      metrics.headlineCapsule.text.length > 0 &&
+      metrics.headlineCapsule.backgroundColor !== "rgba(0, 0, 0, 0)" &&
+      metrics.headlineCapsule.borderRadius !== "0px" &&
+      metrics.headlineCapsule.dot !== null &&
+      metrics.headlineCapsule.dot.animationName === "none" &&
+      metrics.headlineCapsule.dot.animationDuration === "0s",
+    JSON.stringify(metrics.headlineCapsule),
+  );
+  check(
+    `${label}: 最忙节点前有 14px muted CpuIcon`,
+    metrics.busiestIcon !== null &&
+      Math.abs(metrics.busiestIcon.width - 14) <= 0.5 &&
+      Math.abs(metrics.busiestIcon.height - 14) <= 0.5 &&
+      metrics.busiestIcon.color === metrics.mutedForeground,
+    JSON.stringify(metrics.busiestIcon),
+  );
+  check(
     `${label}: 汇总节点（JP）与 2.4s 呼吸环`,
     metrics.globeSummary === SUMMARY.country &&
       metrics.globeBreathe === "on" &&
@@ -3373,12 +3728,14 @@ async function runStatic(browser, base) {
       JSON.stringify(hovered.tooltip),
     );
     check(
-      `${label}: ${expectation.country} tooltip 状态行 = ${expectation.label}`,
+      `${label}: ${expectation.country} tooltip 状态 Badge = ${expectation.label}`,
       hovered.tooltip?.statusLine === expectation.label &&
-        hovered.tooltip?.tone === expectation.status,
+        hovered.tooltip?.tone === expectation.status &&
+        hovered.tooltip?.badge?.text === expectation.label,
       JSON.stringify({
         statusLine: hovered.tooltip?.statusLine,
         tone: hovered.tooltip?.tone,
+        badge: hovered.tooltip?.badge,
       }),
     );
     check(
@@ -3397,10 +3754,9 @@ async function runStatic(browser, base) {
         hovered.tooltip.counts.includes(String(target.offline)),
       JSON.stringify(hovered.tooltip?.counts),
     );
-    const shownNames =
-      hovered.tooltip?.names === null || hovered.tooltip?.names === undefined
-        ? []
-        : hovered.tooltip.names.split(" · ");
+    const shownNames = Array.isArray(hovered.tooltip?.names)
+      ? hovered.tooltip.names
+      : [];
     check(
       `${label}: ${expectation.country} tooltip 最多 3 个节点名且都来自该国`,
       shownNames.length > 0 &&
@@ -3412,6 +3768,49 @@ async function runStatic(browser, base) {
           ),
         ),
       JSON.stringify(shownNames),
+    );
+    check(
+      `${label}: ${expectation.country} tooltip 标题 → 分隔线 → 台数 → 节点 tag`,
+      hovered.tooltip?.separators === 1 &&
+        typeof hovered.tooltip?.name === "string" &&
+        hovered.tooltip.name.length > 0 &&
+        hovered.tooltip?.counts !== null &&
+        Array.isArray(hovered.tooltip?.nameTags) &&
+        hovered.tooltip.nameTags.length === shownNames.length,
+      JSON.stringify({
+        separators: hovered.tooltip?.separators,
+        name: hovered.tooltip?.name,
+        counts: hovered.tooltip?.counts,
+        tags: hovered.tooltip?.nameTags?.length,
+      }),
+    );
+    check(
+      `${label}: ${expectation.country} tooltip 数字 tabular-nums`,
+      hovered.tooltip?.countsNumeric?.fontVariantNumeric === "tabular-nums",
+      JSON.stringify(hovered.tooltip?.countsNumeric),
+    );
+    check(
+      `${label}: ${expectation.country} tooltip 节点 tag 两列、小字号、muted 底`,
+      typeof hovered.tooltip?.namesGridColumns === "string" &&
+        hovered.tooltip.namesGridColumns.trim().split(/\s+/).length === 2 &&
+        hovered.tooltip?.nameTags?.every(
+          (tag) =>
+            tag.fontSize === "11px" &&
+            tag.borderRadius !== "0px" &&
+            tag.backgroundColor !== "rgba(0, 0, 0, 0)",
+        ),
+      JSON.stringify({
+        grid: hovered.tooltip?.namesGridColumns,
+        tags: hovered.tooltip?.nameTags,
+      }),
+    );
+    check(
+      `${label}: ${expectation.country} tooltip 轻阴影、popover 表面`,
+      hovered.tooltip?.surface?.backgroundColor ===
+        hovered.tooltip?.surface?.popover &&
+        typeof hovered.tooltip?.surface?.boxShadow === "string" &&
+        !/0px (10|15|20|25)px/.test(hovered.tooltip.surface.boxShadow),
+      JSON.stringify(hovered.tooltip?.surface),
     );
     check(
       `${label}: ${expectation.country} tooltip 国家名是本地化名称`,
@@ -3426,7 +3825,7 @@ async function runStatic(browser, base) {
   const krTooltip = report.metrics[`${label}-tooltip-KR`];
   check(
     `${label}: 全离线国家的 tooltip 列出节点名`,
-    typeof krTooltip?.names === "string" && krTooltip.names.length > 0,
+    Array.isArray(krTooltip?.names) && krTooltip.names.length > 0,
     JSON.stringify(krTooltip?.names),
   );
 
@@ -3778,7 +4177,7 @@ async function runRegionRowLimit(browser, base) {
 
 /**
  * 只有三个大洲（亚洲 / 欧洲 / 北美洲）：条宽按 4 : 2 : 2 的节点占比切分，
- * 3 个常驻标签全显示；1440 / 390 都只量段宽比例，不套用旧的等宽 chip 断言。
+ * 3 个段各自的标签全显示；1440 / 390 都只量段宽比例，不套用旧的等宽 chip 断言。
  */
 async function runThreeRegions(browser, base, { width, height, theme }) {
   const label = `${width}/${theme}/three-regions`;
@@ -3969,18 +4368,21 @@ KPI 等分铺满内容宽度，列距 40px，面积图随列宽变长。
 **直径 5–10px**（按台数）、外圈 **2px** 卡片色描边；陆地点阵暗色用
 foreground 45%、亮色中性点合成约 #b3b8c4；中性陆地 0.48、有节点国家 0.9，
 自转 **0.08 rad/s**（约 78.5 秒一圈），首帧面向节点最多的大洲。悬停给出
-国家名、总 / 在线 / 离线、一行状态文字（绿 / 黄 / 红）与最多 3 个节点名，
-没有点击行为。
+国家名 + 状态 Badge（绿 / 黄 / 红）、极淡分隔线、总 / 在线 / 离线与最多
+3 个节点名（两列小 tag），没有点击行为。
 图例收成球右上角的小问号，tooltip 里逐行给出绿 / 黄 / 红三档。
 
-卡片脚注下方新增「地区分布」：一条 **8px 高**的大洲堆叠进度条，按节点数
-降序排列，每段宽度 = 该大洲节点占比（误差 ≤1%），段色 = 三档状态
-（全在线 success / 部分离线 warning / 全离线 destructive），段间 **2px**
-透明间隙、圆角 **4px**；没有节点的大洲不进聚合、不占宽度，没有国家代码的
-节点归到「其他」。条下只常驻节点最多的 **3** 个大洲（大洲名 + \`在线/总数\`），
-其余收进 tooltip。悬停 / 键盘聚焦某段时该段提亮、其余段压到 **0.35**，
-tooltip 从「每个大洲一行」切换成该大洲的国家明细；两种行都带国旗 +
-\`在线/总数\` + 一条按在线比例填充的迷你条，最多 8 行，其余 \`+N\`。
+卡片脚注下方新增「地区分布」：一条 **6px 高**的大洲堆叠进度条，按节点数
+降序排列，每段宽度 = 该大洲节点占比（误差 ≤1%），段色 = 三档状态的
+**fill token**（全在线 success-fill / 部分离线 warning-fill / 全离线
+destructive-fill；文字仍用原语义色），段间 **1px** 透明间隙、\`rounded-full\`
+胶囊；没有节点的大洲不进聚合、不占宽度，没有国家代码的节点归到「其他」。
+条下每个段都有一个**等宽、左缘对齐**的标签：≥10% 显示「大洲名 + 在线/总数」，
+<10% 只留状态圆点（数字与完整信息进 tooltip）；悬停 / 键盘聚焦某段时该段
+提亮、其余段压到 **0.35**，对应标签加粗提亮，tooltip 从「每个大洲一行」
+切换成该大洲的国家明细。两种行都是「名称左、数字右（tabular-nums）、
+**3px** 迷你条压在数字下方」，迷你条底槽 \`bg-muted\`、按在线比例填充，
+最多 8 行，其余 \`+N\`。
 段只读，没有点击；悬停或聚焦某段时，右上角地球在 **600ms** 内以
 \`ease-out\` 转到该大洲有节点国家的 **加权中心**（按各国节点数加权，质心取自
 世界地图数据），自转暂停；该大洲之外的点阵 / 节点压暗到 **0.45**。移开
@@ -4004,7 +4406,7 @@ tooltip 从「每个大洲一行」切换成该大洲的国家明细；两种行
 └─────────────────────────────────────────────────┘└───────────────┘
               └─ 卡片尾部压住球区左缘 40px（地球本身 17px，无硬线）─┘
 
-390：KPI 卡片满宽（右缘同样渐隐）→ 四块 KPI 堆叠 → 堆叠条 + 3 个大洲标签 → 地球 232px 居中
+390：KPI 卡片满宽（右缘同样渐隐）→ 四块 KPI 堆叠 → 地区分布标签 / 堆叠条 / 对齐标签 → 地球 232px 居中
 \`\`\`
 
 **English**: The probe header now shares the server-list grid
@@ -4042,22 +4444,25 @@ neutral dots composite to about #b3b8c4. Node-less land sits at **0.48** alpha
 while countries with nodes stay at **0.9**; auto-spin is **0.08 rad/s** (about
 78.5s per turn) from a first frame facing the busiest continent. Hovering shows
 the country name,
-total / online / offline, a coloured status line and up to three node names,
-with no click. The legend is the small "?" in the globe's top-right corner, whose
+a status Badge, a hairline separator, total / online / offline and up to three
+node names in a two-column tag grid, with no click. The legend is the small "?" in the globe's top-right corner, whose
 tooltip lists the green / yellow / red meanings.
 
 A "Regions" stack now fills the card's lower blank and aggregates by continent:
-one **8px** bar sorted by node count, each segment's width equal to that
-continent's node share (≤1% error), coloured by the three-state rule (all online
-success / partially offline warning / fully offline destructive), with **2px**
-transparent gaps and **4px** radii; continents without nodes never enter the
+one **6px** bar sorted by node count, each segment's width equal to that
+continent's node share (≤1% error), coloured by the three-state **fill tokens**
+(all online success-fill / partially offline warning-fill / fully offline
+destructive-fill; text keeps the original semantic tokens), with **1px**
+transparent gaps and full-pill radii; continents without nodes never enter the
 aggregation and take no width, and nodes without a country code fall under
-"Other". Below the bar only the top **3** continents stay visible (name +
-\`online/total\`); the rest live in the tooltip. Hovering or keyboard-focusing a
-segment brightens it, dims every other segment to **0.35**, and switches the
-tooltip from one row per continent to that continent's country breakdown; both
-row types carry a flag, \`online/total\` and a mini bar filled by the online
-ratio, capped at 8 rows with the rest as \`+N\`. Segments are read-only and have
+"Other". Every segment owns an equal-width, left-aligned label below the bar:
+≥10% shows \`name + online/total\`, <10% keeps only the status dot (numbers and
+detail live in the tooltip). Hovering or keyboard-focusing a segment brightens
+it, dims every other segment to **0.35**, bolds/brightens its label, and switches
+the tooltip from one row per continent to that continent's country breakdown;
+both row types put the name left, tabular numbers right and a **3px** mini bar
+(bg-muted track) directly under the numbers, capped at 8 rows with the rest as
+\`+N\`. Segments are read-only and have
 no click; hovering or focusing one turns the globe to that continent's
 **node-weighted centre** in **600ms** with an ease-out curve and pauses
 auto-spin; every other continent's dots / nodes dim to **0.45**. Leaving the

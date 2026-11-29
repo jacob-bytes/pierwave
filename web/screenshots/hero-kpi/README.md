@@ -30,7 +30,7 @@
 - `hero-reduced-motion-1440-dark.png`：减动效下呼吸环关闭。
 
 断言（`report.json`）：四列等分铺满卡片内容宽度（误差 ≤2px，实测
-latency 219.5px / uptime 219.5px / rate 219.5px / traffic 219.5px）、列距 32–44px、卡片四段间距 ≤28px（1440 实测 headline→stats 17.5px / stats→footer 17.5px / footer→regions 17.5px；
+latency 219.5px / uptime 219.5px / rate 219.5px / traffic 219.5px）、列距 32–44px、卡片四段间距 ≤28px（1440 实测 headline→stats 15.5px / stats→footer 15.5px / footer→regions 15.5px；
 390 实测 headline→stats 20px / stats→footer 20px / footer→regions 12px；1024 / 1280 只量不截图，四段同样完整落在卡片内）、
 数值 24px、标签 / 数值 / 趋势线左对齐、趋势线宽度跟随列宽、
 折线与补线保持 1.5px、折线只由 M / C 组成（单调三次 Hermite，无 L 阶梯；
@@ -43,7 +43,7 @@ latency 219.5px / uptime 219.5px / rate 219.5px / traffic 219.5px）、列距 32
 副行的「较本月日均」= (今日 - 月累计/含今天已过天数) / 日均（四舍五入整数，
 正数 success / 负数 warning / |Δ|<1% 持平；日均 0 或字段缺失整句不渲染）、
 脚注只保留「最忙节点 · 负载」、大洲堆叠条每段宽度 = 节点占比（≤1%）、
-三档状态色同屏、条下只常驻 3 个大洲、
+三档状态色同屏、每个段都有等宽对齐标签（<10% 只留圆点）、
 悬停明细行数 = min(8, 国家数) 且每行是「国旗 + 国家名 + 在线/总数 + 迷你条」、
 390 无横向溢出、地球占最后 1 列（300–340px）、卡片右缘 = 第 3 张服务器卡
 右缘 + 56px 渐隐延伸、卡片高度不超过地球、卡片向右与地球重叠 40px（32–48px）、
@@ -83,7 +83,7 @@ latency 219.5px / uptime 219.5px / rate 219.5px / traffic 219.5px）、列距 32
 
 Checks in `report.json`: four equal tracks filling the card's content width
 (≤2px error; measured latency 219.5px / uptime 219.5px / rate 219.5px / traffic 219.5px), a 32–44px gutter, every card section gap
-≤28px (1440: headline→stats 17.5px / stats→footer 17.5px / footer→regions 17.5px; 390: headline→stats 20px / stats→footer 20px / footer→regions 12px; 1024 / 1280 are
+≤28px (1440: headline→stats 15.5px / stats→footer 15.5px / footer→regions 15.5px; 390: headline→stats 20px / stats→footer 20px / footer→regions 12px; 1024 / 1280 are
 measurement-only, with every section still inside the card), 24px values,
 label/value/chart left-aligned, chart width follows the column, 1.5px lines and
 bridge strokes, M / C-only lines (monotone cubic Hermite, no L staircase; every C
@@ -108,5 +108,5 @@ card's right edge, the card no taller than the globe, a 40px overlap between the
 card and the globe (32–48px), a 2.4s breathing ring that turns off under reduced
 motion, and no hover tooltip in any screenshot.
 
-Generated: 2026-11-29T11:52:50.415Z
-Checks: 160/160 passed
+Generated: 2026-11-29T12:33:37.327Z
+Checks: 162/162 passed

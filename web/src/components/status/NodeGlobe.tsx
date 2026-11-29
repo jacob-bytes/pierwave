@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Badge } from "@/components/ui/badge";
 import { countryDisplayName } from "@/lib/country";
 import {
   countryContinent,
@@ -58,8 +59,9 @@ import { cn } from "@/lib/utils";
  * 1. 按国家着色的陆地点阵（离屏 canvas 从 `worldMapPaths.json` 采样，1.5° 网格，
  *    每个点先归到 ISO2，再按该国状态取色；没有节点的国家保持中性灰）；
  * 2. 有节点的国家圆点（直径 5–10px，按台数变大），颜色表达状态：
- *    全在线 success / 部分离线 warning / 全离线 destructive，外面一圈
- *    2px `--globe-node-stroke`（卡片色）描边，像一盏盏亮着的灯；
+ *    全在线 success-fill / 部分离线 warning-fill / 全离线 destructive-fill
+ *    （面积用 fill token，文字仍用原语义色），外面一圈 2px
+ *    `--globe-node-stroke`（卡片色）描边，像一盏盏亮着的灯；
  * 3. 汇总节点（节点数最多的国家）一圈 2.4s 的极轻呼吸环；
  * 4. 一层 primary 5% 的径向光晕，把球「托」在页面背景上。
  *
@@ -358,10 +360,19 @@ const STATUS_LABEL_KEY: Record<GlobeCountryStatus, string> = {
   partial: "publicStatus.hero.globeStatusPartial",
   offline: "publicStatus.hero.globeStatusOffline",
 };
-const STATUS_TEXT_CLASS: Record<GlobeCountryStatus, string> = {
-  online: "text-success",
-  partial: "text-warning",
-  offline: "text-destructive",
+/**
+ * 状态 Badge 的底色 / 描边走 `*-fill` 面积 token，文字仍走 `--success` 等
+ * 文字 token：亮色下锈色的 `--warning` 只适合写字，不适合当底色。
+ */
+const STATUS_BADGE_CLASS: Record<GlobeCountryStatus, string> = {
+  online: "border-success-fill/30 bg-success-fill/10 text-success",
+  partial: "border-warning-fill/30 bg-warning-fill/10 text-warning",
+  offline: "border-destructive-fill/30 bg-destructive-fill/10 text-destructive",
+};
+const STATUS_DOT_CLASS: Record<GlobeCountryStatus, string> = {
+  online: "bg-success-fill",
+  partial: "bg-warning-fill",
+  offline: "bg-destructive-fill",
 };
 
 /** 悬停中的国家；坐标相对 disc 左上角，tooltip 直接按它定位。 */
@@ -1256,49 +1267,74 @@ export function NodeGlobe({ servers, focus = null, className }: NodeGlobeProps) 
             data-globe-tooltip
             data-globe-tooltip-country={tip.country}
             data-globe-tooltip-status={tip.status}
-            className="pointer-events-none absolute z-20 w-max max-w-[220px] rounded-lg border border-border bg-popover px-2.5 py-2 text-xs leading-normal text-popover-foreground shadow-lg/40"
+            className="pointer-events-none absolute z-20 w-max max-w-[220px] rounded-lg border border-border bg-popover px-2.5 py-2 text-xs leading-normal text-popover-foreground shadow-sm"
             style={{
               left: tip.x,
               top: tipBelow ? tip.y + 14 : tip.y - 12,
               transform: `translate(-50%, ${tipBelow ? "0" : "-100%"})`,
             }}
           >
-            <div
-              data-globe-tooltip-name
-              className="truncate font-medium text-foreground"
-            >
-              {tipCountryName}
+            <div className="flex min-w-0 items-center justify-between gap-2">
+              <div
+                data-globe-tooltip-name
+                className="min-w-0 truncate font-semibold text-foreground"
+              >
+                {tipCountryName}
+              </div>
+              <Badge
+                variant="outline"
+                data-globe-tooltip-status-line
+                data-globe-tooltip-status-badge
+                data-globe-tooltip-tone={tip.status}
+                className={cn(
+                  "shrink-0 gap-1 border px-1.5 text-[11px] font-medium",
+                  STATUS_BADGE_CLASS[tip.status],
+                )}
+              >
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "size-1.5 shrink-0 rounded-full",
+                    STATUS_DOT_CLASS[tip.status],
+                  )}
+                />
+                {t(STATUS_LABEL_KEY[tip.status])}
+              </Badge>
             </div>
             <div
+              data-globe-tooltip-separator
+              aria-hidden="true"
+              className="my-1.5 h-px w-full bg-border/60"
+            />
+            <div
               data-globe-tooltip-counts
-              className="tnum mt-1 flex items-baseline gap-x-2 text-muted-foreground"
+              className="tnum tabular-nums flex flex-wrap items-baseline gap-x-1.5 text-xs text-muted-foreground"
             >
-              <span>
-                {t("publicStatus.hero.globeTotal", { total: tip.total })}
-              </span>
+              <span>{t("publicStatus.hero.globeTotal", { total: tip.total })}</span>
+              <span aria-hidden="true">·</span>
               <span>
                 {t("publicStatus.hero.globeOnline", { online: tip.online })}
               </span>
+              <span aria-hidden="true">·</span>
               <span>
                 {t("publicStatus.hero.globeOffline", { offline: tip.offline })}
               </span>
             </div>
-            <div
-              data-globe-tooltip-status-line
-              data-globe-tooltip-tone={tip.status}
-              className={cn(
-                "mt-1 text-xs font-medium",
-                STATUS_TEXT_CLASS[tip.status],
-              )}
-            >
-              {t(STATUS_LABEL_KEY[tip.status])}
-            </div>
             {tip.names.length > 0 ? (
               <div
                 data-globe-tooltip-names
-                className="mt-1 truncate text-muted-foreground"
+                className="mt-1.5 grid grid-cols-2 gap-1"
               >
-                {tip.names.join(" · ")}
+                {tip.names.map((name) => (
+                  <span
+                    key={name}
+                    data-globe-tooltip-node-tag
+                    title={name}
+                    className="min-w-0 truncate rounded border border-border bg-muted/40 px-1.5 py-0.5 text-[11px] leading-tight text-muted-foreground"
+                  >
+                    {name}
+                  </span>
+                ))}
               </div>
             ) : null}
           </div>
