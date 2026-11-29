@@ -18,13 +18,16 @@ node screenshots/cost-monthly/shots.mjs
 
 脚本自带静态服务器与 API mock，不需要主控或数据库。Mock 数据：月付 ¥100、
 年付 ¥1,000、3 个月 ¥300、一次性 ¥500、未知币种 AED ¥320，因此
-**月均 = 100 + 1000/12 + 300/3 = ¥283.33**、总额 = ¥1,900.00（不含 AED）、
-未来 12 个月 = ¥3,900.00。
+**月均 = 100 + 1000/12 + 300/3 = 283.33**、总额 = 1,900.00（不含 AED）、
+未来 12 个月 = 3,900.00。KPI 数值是纯数字金额，不带 `CNY`；单位由每张卡
+标题后的 `?` tooltip 说明。
 
 The script serves `dist` and mocks every API, so no controller or database is
 needed. Mock data: monthly ¥100, yearly ¥1,000, 3-month ¥300, one-time ¥500,
 and an AED server (no FX rate). So **monthly = 100 + 1000/12 + 300/3 =
-¥283.33**, total = ¥1,900.00 (AED excluded), next 12 months = ¥3,900.00.
+283.33**, total = 1,900.00 (AED excluded), next 12 months = 3,900.00. KPI
+values are plain numbers without `CNY`; the unit lives in the `?` tooltip
+beside each title.
 
 ## 口径 / Definitions
 
@@ -69,23 +72,31 @@ Shared `ChainKpi` grid:
 | `kpi-{light,dark}-{1440,390}.png` | 四格 KPI 本体的亮 / 暗、桌面 / 窄屏 |
 | `page-{light,dark}-{1440,390}.png` | 成本 tab 首屏（KPI + 图表 + 卡片） |
 | `kpi-en-dark-1440.png` | 英文四格，验证中英成对 |
-| `report.json` | 运行时断言：四格、4 列 / 2×2、金额、副行文案、无横向溢出 |
+| `report.json` | 运行时断言：四格、4 列 / 2×2、纯数字金额、`?` tooltip、副行文案、无横向溢出 |
 
 ## 断言 / Assertions
 
 - 四格标签：总开销 / 本年度总开销 / 未来 12 个月 / 月均开销；
 - 1440 计算列数 = 4、行起点 = 1；390 计算列数 = 2、行起点 = 2；
-- 月均 = `CNY 283.33`（¥500 一次性不进月均）；
-- 总额 = `CNY 1,900.00`（AED 不计入，一次性计入）；
-- 未来 12 个月 = `CNY 3,900.00`，副行中文
+- 四格数值都不含 `CNY`，只保留千分位 + 两位小数；
+- 每格标题后都有一个 `?`，tooltip 中文
+  「金额单位为人民币（CNY），外币已按汇率折算」、英文
+  「Amounts are in CNY; foreign currencies are converted at the configured rate」；
+- 数值单行（`white-space: nowrap`）且不溢出单元格；
+- 月均 = `283.33`（¥500 一次性不进月均）；
+- 总额 = `1,900.00`（AED 不计入，一次性计入）；
+- 未来 12 个月 = `3,900.00`，副行中文
   「按到期日排期累加 · 月付计 12 次」、英文
   「Due-date schedule · monthly ×12」；
 - 月均 × 12（¥3,399.96）≠ 未来 12 个月（¥3,900.00），量级在同一档；
 - 四个视口都没有横向溢出，页面无 console / page error。
 
 - Four labels as above; computed columns 4 at 1440 and 2 at 390 (two rows);
-- monthly = `CNY 283.33`; total = `CNY 1,900.00`; next 12 months =
-  `CNY 3,900.00`;
+- all four values are plain numbers (no `CNY`), two decimals with thousands
+  separators; every title has a `?` whose bilingual tooltip explains the CNY
+  unit;
+- values stay on one line and never overflow the cell;
+- monthly = `283.33`; total = `1,900.00`; next 12 months = `3,900.00`;
 - the next-12 hint reads “按到期日排期累加 · 月付计 12 次” / “Due-date
   schedule · monthly ×12”;
 - monthly × 12 ≠ next 12 months, but the same order of magnitude;

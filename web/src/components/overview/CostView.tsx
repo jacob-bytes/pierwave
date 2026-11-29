@@ -1,10 +1,11 @@
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Link } from "react-router-dom";
 import {
-  Cell,
   Pie,
   PieChart,
   ResponsiveContainer,
+  Sector,
+  type PieSectorShapeProps,
 } from "recharts";
 import {
   ChevronLeftIcon,
@@ -45,6 +46,7 @@ import {
   buildRenewalMonth,
   costFxMode,
   formatCny,
+  formatCnyAmount,
   formatCnyAxisTick,
   formatCurrency,
   formatMonthIndex,
@@ -72,11 +74,12 @@ import { useChartEnterAnimation } from "@/lib/useChartEnterAnimation";
 
 /** 饼图沿用单一 primary 色相，仅用透明度阶梯区分。 */
 const PIE_OPACITY = [1, 0.8, 0.65, 0.5, 0.35];
+/** 悬停时非活动扇区淡到接近背景；活动扇区回到 1 并外扩 2px。 */
+const PIE_DIM_OPACITY = 0.1;
 
 interface CurrencyPieRow {
   key: string;
   label: string;
-  originalCents: number | null;
   cnyCents: number;
   share: number;
   count: number;
@@ -177,6 +180,7 @@ function CostBody({
           { n: overview.remainingMonths },
         );
   const fxMode = costFxMode(overview, fx.provided);
+  const amountUnitHint = t("overview.cost.amountUnitHint");
 
   return (
     <div className="space-y-4 -mb-4" data-cost-view>
@@ -186,22 +190,30 @@ function CostBody({
       <ChainKpiGrid data-cost-kpis>
         <ChainKpiCell
           label={t("overview.cost.total")}
-          value={formatCny(overview.totalCnyCents, locale)}
+          value={formatCnyAmount(overview.totalCnyCents, locale)}
+          labelHint={amountUnitHint}
+          valueClassName="whitespace-nowrap"
           hint={t("overview.cost.totalHint")}
         />
         <ChainKpiCell
           label={t("overview.cost.currentYear")}
-          value={formatCny(overview.currentYearCnyCents, locale)}
+          value={formatCnyAmount(overview.currentYearCnyCents, locale)}
+          labelHint={amountUnitHint}
+          valueClassName="whitespace-nowrap"
           hint={currentYearHint}
         />
         <ChainKpiCell
           label={t("overview.cost.next12")}
-          value={formatCny(overview.next12CnyCents, locale)}
+          value={formatCnyAmount(overview.next12CnyCents, locale)}
+          labelHint={amountUnitHint}
+          valueClassName="whitespace-nowrap"
           hint={t("overview.cost.next12Hint")}
         />
         <ChainKpiCell
           label={t("overview.cost.monthly")}
-          value={formatCny(overview.monthlyCnyCents, locale)}
+          value={formatCnyAmount(overview.monthlyCnyCents, locale)}
+          labelHint={amountUnitHint}
+          valueClassName="whitespace-nowrap"
           hint={t("overview.cost.monthlyHint")}
         />
       </ChainKpiGrid>
@@ -1524,6 +1536,41 @@ function CurrencyMixCard({
           source: sourceLabel,
           time: formatAbsoluteTime(updatedAt),
         });
+  const activeRow = activeIndex === null ? null : (pieRows[activeIndex] ?? null);
+  const centerLabel = activeRow?.label ?? t("overview.cost.mixCenter");
+  const centerAmount = formatCny(
+    activeRow?.cnyCents ?? totalCnyCents,
+    locale,
+  );
+  const centerShare = activeRow ? formatSharePercent(activeRow.share) : null;
+
+  /** 扇区：活动扇区 1 不透明度 + 外扩 2px，其余淡到 0.1。 */
+  function renderSector(props: PieSectorShapeProps) {
+    const active = props.index === activeIndex;
+    const baseOpacity = PIE_OPACITY[props.index % PIE_OPACITY.length];
+    const opacity =
+      activeIndex === null ? baseOpacity : active ? 1 : PIE_DIM_OPACITY;
+    const radius = (props.outerRadius ?? 0) + (active ? 2 : 0);
+    return (
+      <Sector
+        cx={props.cx}
+        cy={props.cy}
+        innerRadius={props.innerRadius}
+        outerRadius={radius}
+        startAngle={props.startAngle}
+        endAngle={props.endAngle}
+        cornerRadius={props.cornerRadius}
+        fill="var(--primary)"
+        fillOpacity={opacity}
+        stroke="none"
+        data-pie-sector={String(props.payload?.label ?? props.name ?? "")}
+        data-pie-sector-index={props.index}
+        data-pie-sector-radius={radius}
+        data-pie-sector-opacity={opacity}
+        data-pie-sector-active={active ? "true" : undefined}
+      />
+    );
+  }
 
   return (
     <Card
@@ -1557,142 +1604,177 @@ function CurrencyMixCard({
         <CardContent className="relative flex flex-1 flex-col p-3">
           <div className="flex flex-1 items-center">
             <div className="grid w-full grid-cols-1 items-center gap-4 sm:grid-cols-[minmax(0,45fr)_minmax(0,55fr)]">
-            <div
-              className="relative mx-auto h-[280px] w-full max-w-[300px]"
-              data-currency-pie
-            >
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={pieRows}
-                    dataKey="cnyCents"
-                    nameKey="label"
-                    innerRadius="60%"
-                    outerRadius="92%"
-                    paddingAngle={2}
-                    stroke="none"
-                    isAnimationActive={chartEnter.isAnimationActive}
-                    animationDuration={chartEnter.animationDuration}
-                    animationEasing={chartEnter.animationEasing}
-                    onAnimationEnd={chartEnter.onAnimationEnd}
-                    onMouseEnter={(_, index) => setActiveIndex(index)}
-                    onMouseLeave={() => setActiveIndex(null)}
-                  >
-                    {pieRows.map((row, index) => (
-                      <Cell
-                        key={row.key}
-                        data-pie-sector={row.label}
-                        fill="var(--primary)"
-                        fillOpacity={
-                          activeIndex === null || activeIndex === index
-                            ? PIE_OPACITY[index % PIE_OPACITY.length]
-                            : 0.18
-                        }
-                      />
-                    ))}
-                  </Pie>
-                </PieChart>
-              </ResponsiveContainer>
               <div
-                className={cn(
-                  "pointer-events-none absolute inset-0 z-0 flex flex-col items-center justify-center text-center transition-opacity duration-150",
-                  activeIndex !== null && "opacity-0",
-                )}
+                className="relative mx-auto h-[280px] w-full max-w-[300px]"
+                data-currency-pie
               >
-                <span className="text-[11px] text-muted-foreground">
-                  {t("overview.cost.mixCenter")}
-                </span>
-                <span
-                  data-pie-center-amount
-                  className="font-mono text-lg tabular-nums text-foreground"
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={pieRows}
+                      dataKey="cnyCents"
+                      nameKey="label"
+                      innerRadius="60%"
+                      outerRadius="92%"
+                      paddingAngle={2}
+                      stroke="none"
+                      shape={renderSector}
+                      rootTabIndex={-1}
+                      isAnimationActive={chartEnter.isAnimationActive}
+                      animationDuration={chartEnter.animationDuration}
+                      animationEasing={chartEnter.animationEasing}
+                      onAnimationEnd={chartEnter.onAnimationEnd}
+                      onMouseEnter={(_, index) => setActiveIndex(index)}
+                      onMouseLeave={() => setActiveIndex(null)}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+                <div
+                  aria-live="polite"
+                  className="pointer-events-none absolute inset-0 z-0 flex flex-col items-center justify-center text-center"
                 >
-                  {formatCny(totalCnyCents, locale)}
-                </span>
+                  <span
+                    data-pie-center-label
+                    className="max-w-full truncate px-2 text-[11px] text-muted-foreground"
+                  >
+                    {centerLabel}
+                  </span>
+                  <span
+                    key={centerAmount}
+                    data-pie-center-amount
+                    className="value-settle max-w-full truncate px-1 font-mono text-lg tabular-nums text-foreground"
+                  >
+                    {centerAmount}
+                  </span>
+                  <span
+                    data-pie-center-share
+                    className="min-h-[15px] text-[11px] leading-tight text-muted-foreground tabular-nums"
+                  >
+                    {centerShare ?? ""}
+                  </span>
+                </div>
               </div>
-            </div>
 
-                <ul className="min-w-0" data-pie-legend>
-                  {pieRows.map((row, index) => (
+              <ul className="flex min-w-0 flex-col gap-0.5" data-pie-legend>
+                {pieRows.map((row, index) => {
+                  const active = activeIndex === index;
+                  const dimmed = activeIndex !== null && !active;
+                  const baseOpacity =
+                    PIE_OPACITY[index % PIE_OPACITY.length];
+                  const dotOpacity =
+                    activeIndex === null
+                      ? baseOpacity
+                      : active
+                        ? 1
+                        : PIE_DIM_OPACITY;
+                  return (
                     <li
                       key={row.key}
                       data-pie-legend-row
                       data-pie-currency={row.label}
+                      data-pie-legend-active={active ? "true" : undefined}
+                      tabIndex={0}
+                      aria-label={`${row.label}, ${formatCny(row.cnyCents, locale)}, ${formatSharePercent(row.share)}, ${t("overview.cost.mixServersCount", { n: row.count })}`}
+                      title={
+                        row.isOther
+                          ? currencyLegendTitle(row, locale)
+                          : undefined
+                      }
                       onMouseEnter={() => setActiveIndex(index)}
-                      onMouseLeave={() => setActiveIndex(null)}
+                      onMouseLeave={(event) => {
+                        if (event.currentTarget.matches(":focus")) return;
+                        setActiveIndex((current) =>
+                          current === index ? null : current,
+                        );
+                      }}
+                      onFocus={() => setActiveIndex(index)}
+                      onBlur={() =>
+                        setActiveIndex((current) =>
+                          current === index ? null : current,
+                        )
+                      }
+                      onKeyDown={(event) => {
+                        if (event.key === "Escape") setActiveIndex(null);
+                      }}
                       className={cn(
-                        "flex items-center gap-2 rounded px-1 py-1 transition-colors duration-150",
-                        activeIndex === index && "bg-muted/50",
+                        "grid min-w-0 cursor-default grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2.5 rounded-md px-2 py-1.5 outline-none transition-colors duration-150",
+                        "focus-visible:ring-2 focus-visible:ring-ring",
+                        active && "bg-muted/50",
                       )}
                     >
                       <span
                         aria-hidden="true"
+                        data-pie-legend-dot
                         className="size-2 shrink-0 rounded-[2px] bg-primary"
-                        style={{
-                          opacity: PIE_OPACITY[index % PIE_OPACITY.length],
-                        }}
+                        style={{ opacity: dotOpacity }}
                       />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-baseline justify-between gap-2">
-                          <span
-                            data-pie-legend-code
-                            className="min-w-0 truncate font-mono text-sm"
-                          >
-                            {row.label}
-                            <span className="ml-1 text-[11px] text-muted-foreground">
-                              {t("overview.cost.mixServersCount", {
-                                n: row.count,
-                              })}
-                            </span>
-                          </span>
-                          <span
-                            data-pie-legend-share
-                            data-cost-share
-                            className="w-10 shrink-0 text-right text-[13px] text-muted-foreground tabular-nums"
-                          >
-                            {formatSharePercent(row.share)}
-                          </span>
-                        </div>
-                        <div className="mt-0.5 flex items-baseline justify-between gap-2 text-[11px] text-muted-foreground">
-                          <span className="min-w-0 truncate font-mono tabular-nums">
-                            {row.originalCents === null
-                              ? "—"
-                              : row.items[0]?.currency === "CNY"
-                                ? ""
-                                : formatCurrency(
-                                    row.originalCents,
-                                    row.items[0]?.currency ?? "",
-                                    locale,
-                                  )}
-                          </span>
-                          <span
-                            data-pie-legend-amount
-                            className="shrink-0 font-mono text-[13px] text-foreground tabular-nums"
-                          >
-                            {formatCny(row.cnyCents, locale)}
-                          </span>
-                        </div>
-                      </div>
+                      <span
+                        data-pie-legend-code
+                        className={cn(
+                          "min-w-0 truncate font-mono text-sm",
+                          dimmed && "opacity-[0.45]",
+                        )}
+                      >
+                        {row.label}
+                        <span
+                          data-pie-legend-count
+                          className="ml-1 text-[11px] text-muted-foreground"
+                        >
+                          {t("overview.cost.mixServersCount", {
+                            n: row.count,
+                          })}
+                        </span>
+                      </span>
+                      <span
+                        className={cn(
+                          "flex shrink-0 items-baseline gap-2 font-mono tabular-nums",
+                          dimmed && "opacity-[0.45]",
+                        )}
+                      >
+                        <span
+                          data-pie-legend-amount
+                          className="text-[13px] text-foreground"
+                        >
+                          {formatCny(row.cnyCents, locale)}
+                        </span>
+                        <span
+                          data-pie-legend-share
+                          data-cost-share
+                          className="w-9 text-right text-[13px] text-muted-foreground"
+                        >
+                          {formatSharePercent(row.share)}
+                        </span>
+                      </span>
                     </li>
-                  ))}
-                </ul>
-              </div>
+                  );
+                })}
+              </ul>
             </div>
-            <p
-              data-mix-summary
-              data-cost-note="mix"
-              className="mt-2 border-t border-border pt-2 text-xs leading-normal text-muted-foreground"
-            >
-              {summary}
-            </p>
-            {activeIndex !== null && pieRows[activeIndex] ? (
-              <div className="pointer-events-none absolute right-3 top-3 z-30 w-52 max-sm:inset-x-2 max-sm:bottom-2 max-sm:top-auto">
-                <CurrencyPieDetail row={pieRows[activeIndex]} />
-              </div>
-            ) : null}
-          </CardContent>
+          </div>
+          <p
+            data-mix-summary
+            data-cost-note="mix"
+            className="mt-2 border-t border-border pt-2 text-xs leading-normal text-muted-foreground"
+          >
+            {summary}
+          </p>
+        </CardContent>
       )}
     </Card>
   );
+}
+
+/** 「其他」图例行的原生 title：不占三列布局，但仍能看到拆分明细。 */
+function currencyLegendTitle(
+  row: CurrencyPieRow,
+  locale: string,
+): string {
+  return row.items
+    .map(
+      (item) =>
+        `${item.currency} ${formatCny(item.cycleCnyCents, locale)} · ${formatSharePercent(item.share)}`,
+    )
+    .join("\n");
 }
 
 function buildCurrencyPieRows(
@@ -1702,7 +1784,6 @@ function buildCurrencyPieRows(
   const mapped: CurrencyPieRow[] = rows.map((row) => ({
     key: row.currency,
     label: row.currency,
-    originalCents: row.cycleOriginalCents,
     cnyCents: row.cycleCnyCents,
     share: row.share,
     count: row.count,
@@ -1718,7 +1799,6 @@ function buildCurrencyPieRows(
     {
       key: "__other__",
       label: otherLabel,
-      originalCents: null,
       cnyCents: rest.reduce((sum, row) => sum + row.cnyCents, 0),
       share: rest.reduce((sum, row) => sum + row.share, 0),
       count: rest.reduce((sum, row) => sum + row.count, 0),
@@ -1726,52 +1806,6 @@ function buildCurrencyPieRows(
       isOther: true,
     },
   ];
-}
-
-function CurrencyPieDetail({ row }: { row: CurrencyPieRow }) {
-  const { locale } = useI18n();
-
-  return (
-    <div
-      data-pie-tooltip
-      className="w-52 rounded-md border border-border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-lg/40"
-    >
-      <div className="flex items-baseline justify-between gap-3 border-b border-border/60 pb-1.5">
-        <span className="font-medium">{row.label}</span>
-        <span className="font-mono tabular-nums" data-cost-share>
-          {formatSharePercent(row.share)}
-        </span>
-      </div>
-      {row.isOther ? (
-        <ul className="mt-1.5 flex max-h-40 flex-col gap-1 overflow-y-auto">
-          {row.items.map((item) => (
-            <li
-              key={item.currency}
-              data-pie-tooltip-item
-              className="flex items-center justify-between gap-3"
-            >
-              <span className="font-mono text-muted-foreground">
-                {item.currency}
-              </span>
-              <span className="font-mono tabular-nums">
-                {formatCny(item.cycleCnyCents, locale)}
-              </span>
-              <span
-                data-cost-share
-                className="w-8 text-right text-muted-foreground tabular-nums"
-              >
-                {formatSharePercent(item.share)}
-              </span>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="mt-1.5 font-mono tabular-nums">
-          {formatCny(row.cnyCents, locale)}
-        </p>
-      )}
-    </div>
-  );
 }
 
 function OneTimeCard({

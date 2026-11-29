@@ -2606,7 +2606,6 @@ for (const scenario of activeScenarios) {
         if (!chart || !legend) return null;
         const chartRect = chart.getBoundingClientRect();
         const legendRect = legend.getBoundingClientRect();
-        const tooltip = document.querySelector("[data-pie-tooltip]");
         return {
           sectors: document.querySelectorAll("[data-pie-sector]").length,
           legendRows: [
@@ -2643,13 +2642,14 @@ for (const scenario of activeScenarios) {
             };
           })(),
           legendWidth: legendRect.width,
-          tooltip: tooltip
-            ? {
-                text: tooltip.textContent?.trim() ?? "",
-                items: tooltip.querySelectorAll("[data-pie-tooltip-item]")
-                  .length,
-              }
-            : null,
+          centerLabel:
+            document
+              .querySelector("[data-pie-center-label]")
+              ?.textContent?.trim() ?? "",
+          centerShare:
+            document
+              .querySelector("[data-pie-center-share]")
+              ?.textContent?.trim() ?? "",
         };
       })(),
       costAxis: (() => {
@@ -3634,11 +3634,12 @@ for (const scenario of activeScenarios) {
       }
     }
     if (scenario.action === "pieHoverOther") {
-      if (!metrics.currencyPie?.tooltip?.text?.includes("其他")) {
-        errors.push(`${scenario.id}: pie other tooltip missing`);
+      const label = metrics.currencyPie?.centerLabel ?? "";
+      if (!label.includes("其他") && !label.includes("Other")) {
+        errors.push(`${scenario.id}: pie other center label missing (${label})`);
       }
-      if ((metrics.currencyPie?.tooltip?.items ?? 0) < 1) {
-        errors.push(`${scenario.id}: pie other tooltip has no currencies`);
+      if (!metrics.currencyPie?.centerShare) {
+        errors.push(`${scenario.id}: pie other center share missing`);
       }
     }
     if (!metrics.mixSummary?.includes("CNY")) {

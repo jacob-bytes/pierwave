@@ -1097,6 +1097,7 @@ const zhCN = {
       next12Hint: "按到期日排期累加 · 月付计 12 次",
       monthly: "月均开销",
       monthlyHint: "不含一次性",
+      amountUnitHint: "金额单位为人民币（CNY），外币已按汇率折算",
       fxDetailsTitle: "汇率明细",
       fxDetailsAria: "查看汇率明细",
       fxSourceAuto: "自动汇率",

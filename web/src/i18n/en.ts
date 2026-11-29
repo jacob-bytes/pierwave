@@ -1129,6 +1129,8 @@ const en = {
       next12Hint: "Due-date schedule · monthly ×12",
       monthly: "Monthly average",
       monthlyHint: "One-time excluded",
+      amountUnitHint:
+        "Amounts are in CNY; foreign currencies are converted at the configured rate",
       fxDetailsTitle: "FX details",
       fxDetailsAria: "View FX details",
       fxSourceAuto: "Automatic rates",

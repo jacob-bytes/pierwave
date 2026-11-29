@@ -543,6 +543,21 @@ export function formatCny(cents: number, locale = "zh-CN"): string {
   return formatMoney(cents, "CNY", locale);
 }
 
+/**
+ * KPI 数值的 CNY 金额：`1,810.75`，不带币种代码。
+ *
+ * 成本四张卡的标题旁已经有单位说明（`?` tooltip），数字前面不再重复
+ * `CNY`，窄屏也能保持单行。千分位与两位小数与 `formatMoney` 完全一致。
+ */
+export function formatCnyAmount(cents: number, locale = "zh-CN"): string {
+  if (!Number.isFinite(cents)) return "—";
+  const value = cents === 0 ? 0 : cents;
+  return safeNumberFormat(locale, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value / 100);
+}
+
 /** 原币金额；未知币种代码也能安全展示。 */
 export function formatCurrency(
   cents: number,

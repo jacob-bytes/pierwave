@@ -1,6 +1,13 @@
 import type { ComponentProps, ReactNode } from "react";
+import { CircleHelpIcon } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
 /**
@@ -78,6 +85,8 @@ export function ChainKpiCell({
   label,
   value,
   hint,
+  labelHint,
+  valueClassName,
   tone = "muted",
   className,
   ...props
@@ -85,6 +94,10 @@ export function ChainKpiCell({
   label: string;
   value: string;
   hint?: string;
+  /** 标签后的 `?`：点击聚焦 / 悬停都给出同一句口径说明。 */
+  labelHint?: string;
+  /** 追加到数值上的类名，例如成本 KPI 的 `whitespace-nowrap`。 */
+  valueClassName?: string;
   tone?: ChainKpiTone;
 } & ComponentProps<"div">) {
   return (
@@ -100,13 +113,38 @@ export function ChainKpiCell({
       )}
       {...props}
     >
-      <p
-        data-chain-kpi-label
-        className="truncate text-xs leading-tight text-muted-foreground"
-        title={label}
-      >
-        {label}
-      </p>
+      <div className="flex min-w-0 items-center gap-1">
+        <p
+          data-chain-kpi-label
+          className="min-w-0 truncate text-xs leading-tight text-muted-foreground"
+          title={label}
+        >
+          {label}
+        </p>
+        {labelHint ? (
+          <TooltipProvider delayDuration={150}>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  data-chain-kpi-help
+                  aria-label={labelHint}
+                  className="inline-flex size-3.5 shrink-0 cursor-help items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <CircleHelpIcon className="size-3" aria-hidden="true" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent
+                side="top"
+                data-chain-kpi-tooltip
+                className="max-w-64 text-center leading-normal"
+              >
+                {labelHint}
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+        ) : null}
+      </div>
       <p
         // `key={value}`：只有数字真的变了才重挂载，`value-settle` 才会重播；
         // 拿回同样的值时不闪。外层 cell / 卡片不重挂载，布局不跳。
@@ -116,6 +154,7 @@ export function ChainKpiCell({
           "mt-1 text-[28px] leading-none font-medium tracking-tight break-words tabular-nums",
           "value-settle",
           TONE_CLASS[tone],
+          valueClassName,
         )}
       >
         {value}

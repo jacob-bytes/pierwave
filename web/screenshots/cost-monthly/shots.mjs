@@ -374,11 +374,15 @@ async function openPage({ theme, width, locale = "zh-CN" }) {
   await page.goto(`${base}/?view=cost`, { waitUntil: "domcontentloaded" });
   await page.waitForSelector("[data-cost-kpis]", { timeout: 20000 });
   // 等成本 KPI 的数字落定（settings + servers 两个查询都完成）。
+  // 新口径：数值是纯数字金额，不再以 CNY 开头。
   await page.waitForFunction(
     () => {
       const values = [...document.querySelectorAll("[data-cost-kpis] [data-chain-kpi-value]")]
         .map((node) => node.textContent?.trim() ?? "");
-      return values.length === 4 && values.every((value) => value.startsWith("CNY"));
+      return (
+        values.length === 4 &&
+        values.every((value) => /^\d[\d,]*\.\d{2}$/.test(value))
+      );
     },
     undefined,
     { timeout: 20000 },
@@ -408,11 +412,21 @@ async function readCostKpi(page) {
       gridWidth: Math.round(grid.getBoundingClientRect().width),
       gap: style.columnGap,
       firstRowBreak: Math.round((secondCell?.top ?? 0) - (firstCell?.top ?? 0)),
-      cells: cells.map((cell) => ({
-        label: cell.querySelector("[data-chain-kpi-label]")?.textContent?.trim() ?? "",
-        value: cell.querySelector("[data-chain-kpi-value]")?.textContent?.trim() ?? "",
-        hint: cell.querySelector("[data-chain-kpi-hint]")?.textContent?.trim() ?? "",
-      })),
+      cells: cells.map((cell) => {
+        const value = cell.querySelector("[data-chain-kpi-value]");
+        const help = cell.querySelector("[data-chain-kpi-help]");
+        return {
+          label: cell.querySelector("[data-chain-kpi-label]")?.textContent?.trim() ?? "",
+          value: value?.textContent?.trim() ?? "",
+          hint: cell.querySelector("[data-chain-kpi-hint]")?.textContent?.trim() ?? "",
+          hasHelp: Boolean(help),
+          helpLabel: help?.getAttribute("aria-label") ?? null,
+          whiteSpace: value ? getComputedStyle(value).whiteSpace : null,
+          valueOverflow: value
+            ? Math.max(0, value.scrollWidth - value.clientWidth)
+            : null,
+        };
+      }),
       overflowX: document.documentElement.scrollWidth > window.innerWidth,
     };
   });
@@ -452,11 +466,12 @@ function assertCostKpi(kpi, { theme, width }) {
     `${theme}/${width}: monthly label`,
   );
   // 未知币种 AED 不计入总额、一次性计入总额：100 + 1000 + 300 + 500 = 1900。
-  assert.equal(kpi.cells[0].value, "CNY 1,900.00", `${theme}/${width}: total value`);
+  // KPI 值不再带 CNY，只保留千分位 + 两位小数。
+  assert.equal(kpi.cells[0].value, "1,900.00", `${theme}/${width}: total value`);
   // 月均：100 + 1000/12 + 300/3 = 283.33；一次性 500 不计入。
   assert.equal(
     kpi.cells[3].value,
-    "CNY 283.33",
+    "283.33",
     `${theme}/${width}: monthly value`,
   );
   assert.equal(
@@ -467,9 +482,31 @@ function assertCostKpi(kpi, { theme, width }) {
   // 未来 12 个月：12×100 + 1×1000 + 4×300 + 1×500 = 3900。
   assert.equal(
     kpi.cells[2].value,
-    "CNY 3,900.00",
+    "3,900.00",
     `${theme}/${width}: next12 value`,
   );
+  for (const cell of kpi.cells) {
+    assert.ok(
+      !cell.value.includes("CNY"),
+      `${theme}/${width}: KPI value must not include CNY`,
+    );
+    assert.equal(cell.hasHelp, true, `${theme}/${width}: ? icon missing`);
+    assert.equal(
+      cell.helpLabel,
+      "金额单位为人民币（CNY），外币已按汇率折算",
+      `${theme}/${width}: ? tooltip text`,
+    );
+    assert.equal(
+      cell.whiteSpace,
+      "nowrap",
+      `${theme}/${width}: KPI value must not wrap`,
+    );
+    assert.equal(
+      cell.valueOverflow,
+      0,
+      `${theme}/${width}: KPI value overflows its cell`,
+    );
+  }
   assert.equal(
     kpi.cells[2].hint,
     "按到期日排期累加 · 月付计 12 次",
@@ -533,7 +570,10 @@ report.assertions = {
   fourCells: true,
   desktopFourColumns: true,
   narrowTwoByTwo: true,
-  monthlyValue: "CNY 283.33",
+  monthlyValue: "283.33",
+  kpiValuesWithoutCny: true,
+  kpiHelpOnEveryCard: true,
+  kpiNowrapNoOverflow: true,
   monthlyExcludesOneTime: true,
   unknownCurrencyExcluded: true,
   next12HintZh: "按到期日排期累加 · 月付计 12 次",

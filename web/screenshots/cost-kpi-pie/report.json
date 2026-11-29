@@ -1,0 +1,838 @@
+{
+  "generatedAt": "2026-11-29T11:07:00.095Z",
+  "viewports": {
+    "light-1440": {
+      "kpi": {
+        "count": 4,
+        "columns": 4,
+        "rows": 1,
+        "cells": [
+          {
+            "label": "总开销",
+            "value": "2,217.00",
+            "hint": "在线且费用完整 · 各计一个周期",
+            "hasHelp": true,
+            "helpLabel": "金额单位为人民币（CNY），外币已按汇率折算",
+            "whiteSpace": "nowrap",
+            "valueOverflow": 0
+          },
+          {
+            "label": "本年度总开销",
+            "value": "2,217.00",
+            "hint": "按本年度剩余 1 个月折算",
+            "hasHelp": true,
+            "helpLabel": "金额单位为人民币（CNY），外币已按汇率折算",
+            "whiteSpace": "nowrap",
+            "valueOverflow": 0
+          },
+          {
+            "label": "未来 12 个月",
+            "value": "26,604.00",
+            "hint": "按到期日排期累加 · 月付计 12 次",
+            "hasHelp": true,
+            "helpLabel": "金额单位为人民币（CNY），外币已按汇率折算",
+            "whiteSpace": "nowrap",
+            "valueOverflow": 0
+          },
+          {
+            "label": "月均开销",
+            "value": "2,217.00",
+            "hint": "不含一次性",
+            "hasHelp": true,
+            "helpLabel": "金额单位为人民币（CNY），外币已按汇率折算",
+            "whiteSpace": "nowrap",
+            "valueOverflow": 0
+          }
+        ],
+        "overflowX": false
+      },
+      "pie": {
+        "sectors": [
+          {
+            "label": "USD",
+            "opacity": 1,
+            "radius": 124.2,
+            "active": false
+          },
+          {
+            "label": "EUR",
+            "opacity": 0.8,
+            "radius": 124.2,
+            "active": false
+          },
+          {
+            "label": "GBP",
+            "opacity": 0.65,
+            "radius": 124.2,
+            "active": false
+          },
+          {
+            "label": "CNY",
+            "opacity": 0.5,
+            "radius": 124.2,
+            "active": false
+          },
+          {
+            "label": "JPY",
+            "opacity": 0.35,
+            "radius": 124.2,
+            "active": false
+          }
+        ],
+        "legend": [
+          {
+            "currency": "USD",
+            "active": false,
+            "code": "USD1 台",
+            "codeOpacity": 1,
+            "amount": "CNY 864.00",
+            "share": "39%",
+            "dotOpacity": 1
+          },
+          {
+            "currency": "EUR",
+            "active": false,
+            "code": "EUR1 台",
+            "codeOpacity": 1,
+            "amount": "CNY 702.00",
+            "share": "32%",
+            "dotOpacity": 0.8
+          },
+          {
+            "currency": "GBP",
+            "active": false,
+            "code": "GBP1 台",
+            "codeOpacity": 1,
+            "amount": "CNY 455.00",
+            "share": "21%",
+            "dotOpacity": 0.65
+          },
+          {
+            "currency": "CNY",
+            "active": false,
+            "code": "CNY1 台",
+            "codeOpacity": 1,
+            "amount": "CNY 100.00",
+            "share": "5%",
+            "dotOpacity": 0.5
+          },
+          {
+            "currency": "JPY",
+            "active": false,
+            "code": "JPY1 台",
+            "codeOpacity": 1,
+            "amount": "CNY 96.00",
+            "share": "4%",
+            "dotOpacity": 0.35
+          }
+        ],
+        "center": {
+          "label": "合计",
+          "amount": "CNY 2,217.00",
+          "share": ""
+        },
+        "cardOverflow": 0,
+        "legendOverflow": 0,
+        "documentOverflow": 0
+      }
+    },
+    "dark-1440": {
+      "kpi": {
+        "count": 4,
+        "columns": 4,
+        "rows": 1,
+        "cells": [
+          {
+            "label": "总开销",
+            "value": "2,217.00",
+            "hint": "在线且费用完整 · 各计一个周期",
+            "hasHelp": true,
+            "helpLabel": "金额单位为人民币（CNY），外币已按汇率折算",
+            "whiteSpace": "nowrap",
+            "valueOverflow": 0
+          },
+          {
+            "label": "本年度总开销",
+            "value": "2,217.00",
+            "hint": "按本年度剩余 1 个月折算",
+            "hasHelp": true,
+            "helpLabel": "金额单位为人民币（CNY），外币已按汇率折算",
+            "whiteSpace": "nowrap",
+            "valueOverflow": 0
+          },
+          {
+            "label": "未来 12 个月",
+            "value": "26,604.00",
+            "hint": "按到期日排期累加 · 月付计 12 次",
+            "hasHelp": true,
+            "helpLabel": "金额单位为人民币（CNY），外币已按汇率折算",
+            "whiteSpace": "nowrap",
+            "valueOverflow": 0
+          },
+          {
+            "label": "月均开销",
+            "value": "2,217.00",
+            "hint": "不含一次性",
+            "hasHelp": true,
+            "helpLabel": "金额单位为人民币（CNY），外币已按汇率折算",
+            "whiteSpace": "nowrap",
+            "valueOverflow": 0
+          }
+        ],
+        "overflowX": false
+      },
+      "pie": {
+        "sectors": [
+          {
+            "label": "USD",
+            "opacity": 1,
+            "radius": 124.2,
+            "active": false
+          },
+          {
+            "label": "EUR",
+            "opacity": 0.8,
+            "radius": 124.2,
+            "active": false
+          },
+          {
+            "label": "GBP",
+            "opacity": 0.65,
+            "radius": 124.2,
+            "active": false
+          },
+          {
+            "label": "CNY",
+            "opacity": 0.5,
+            "radius": 124.2,
+            "active": false
+          },
+          {
+            "label": "JPY",
+            "opacity": 0.35,
+            "radius": 124.2,
+            "active": false
+          }
+        ],
+        "legend": [
+          {
+            "currency": "USD",
+            "active": false,
+            "code": "USD1 台",
+            "codeOpacity": 1,
+            "amount": "CNY 864.00",
+            "share": "39%",
+            "dotOpacity": 1
+          },
+          {
+            "currency": "EUR",
+            "active": false,
+            "code": "EUR1 台",
+            "codeOpacity": 1,
+            "amount": "CNY 702.00",
+            "share": "32%",
+            "dotOpacity": 0.8
+          },
+          {
+            "currency": "GBP",
+            "active": false,
+            "code": "GBP1 台",
+            "codeOpacity": 1,
+            "amount": "CNY 455.00",
+            "share": "21%",
+            "dotOpacity": 0.65
+          },
+          {
+            "currency": "CNY",
+            "active": false,
+            "code": "CNY1 台",
+            "codeOpacity": 1,
+            "amount": "CNY 100.00",
+            "share": "5%",
+            "dotOpacity": 0.5
+          },
+          {
+            "currency": "JPY",
+            "active": false,
+            "code": "JPY1 台",
+            "codeOpacity": 1,
+            "amount": "CNY 96.00",
+            "share": "4%",
+            "dotOpacity": 0.35
+          }
+        ],
+        "center": {
+          "label": "合计",
+          "amount": "CNY 2,217.00",
+          "share": ""
+        },
+        "cardOverflow": 0,
+        "legendOverflow": 0,
+        "documentOverflow": 0
+      }
+    },
+    "light-390": {
+      "kpi": {
+        "count": 4,
+        "columns": 2,
+        "rows": 2,
+        "cells": [
+          {
+            "label": "总开销",
+            "value": "2,217.00",
+            "hint": "在线且费用完整 · 各计一个周期",
+            "hasHelp": true,
+            "helpLabel": "金额单位为人民币（CNY），外币已按汇率折算",
+            "whiteSpace": "nowrap",
+            "valueOverflow": 0
+          },
+          {
+            "label": "本年度总开销",
+            "value": "2,217.00",
+            "hint": "按本年度剩余 1 个月折算",
+            "hasHelp": true,
+            "helpLabel": "金额单位为人民币（CNY），外币已按汇率折算",
+            "whiteSpace": "nowrap",
+            "valueOverflow": 0
+          },
+          {
+            "label": "未来 12 个月",
+            "value": "26,604.00",
+            "hint": "按到期日排期累加 · 月付计 12 次",
+            "hasHelp": true,
+            "helpLabel": "金额单位为人民币（CNY），外币已按汇率折算",
+            "whiteSpace": "nowrap",
+            "valueOverflow": 0
+          },
+          {
+            "label": "月均开销",
+            "value": "2,217.00",
+            "hint": "不含一次性",
+            "hasHelp": true,
+            "helpLabel": "金额单位为人民币（CNY），外币已按汇率折算",
+            "whiteSpace": "nowrap",
+            "valueOverflow": 0
+          }
+        ],
+        "overflowX": false
+      },
+      "pie": {
+        "sectors": [
+          {
+            "label": "USD",
+            "opacity": 1,
+            "radius": 124.2,
+            "active": false
+          },
+          {
+            "label": "EUR",
+            "opacity": 0.8,
+            "radius": 124.2,
+            "active": false
+          },
+          {
+            "label": "GBP",
+            "opacity": 0.65,
+            "radius": 124.2,
+            "active": false
+          },
+          {
+            "label": "CNY",
+            "opacity": 0.5,
+            "radius": 124.2,
+            "active": false
+          },
+          {
+            "label": "JPY",
+            "opacity": 0.35,
+            "radius": 124.2,
+            "active": false
+          }
+        ],
+        "legend": [
+          {
+            "currency": "USD",
+            "active": false,
+            "code": "USD1 台",
+            "codeOpacity": 1,
+            "amount": "CNY 864.00",
+            "share": "39%",
+            "dotOpacity": 1
+          },
+          {
+            "currency": "EUR",
+            "active": false,
+            "code": "EUR1 台",
+            "codeOpacity": 1,
+            "amount": "CNY 702.00",
+            "share": "32%",
+            "dotOpacity": 0.8
+          },
+          {
+            "currency": "GBP",
+            "active": false,
+            "code": "GBP1 台",
+            "codeOpacity": 1,
+            "amount": "CNY 455.00",
+            "share": "21%",
+            "dotOpacity": 0.65
+          },
+          {
+            "currency": "CNY",
+            "active": false,
+            "code": "CNY1 台",
+            "codeOpacity": 1,
+            "amount": "CNY 100.00",
+            "share": "5%",
+            "dotOpacity": 0.5
+          },
+          {
+            "currency": "JPY",
+            "active": false,
+            "code": "JPY1 台",
+            "codeOpacity": 1,
+            "amount": "CNY 96.00",
+            "share": "4%",
+            "dotOpacity": 0.35
+          }
+        ],
+        "center": {
+          "label": "合计",
+          "amount": "CNY 2,217.00",
+          "share": ""
+        },
+        "cardOverflow": 0,
+        "legendOverflow": 0,
+        "documentOverflow": 0
+      }
+    },
+    "dark-390": {
+      "kpi": {
+        "count": 4,
+        "columns": 2,
+        "rows": 2,
+        "cells": [
+          {
+            "label": "总开销",
+            "value": "2,217.00",
+            "hint": "在线且费用完整 · 各计一个周期",
+            "hasHelp": true,
+            "helpLabel": "金额单位为人民币（CNY），外币已按汇率折算",
+            "whiteSpace": "nowrap",
+            "valueOverflow": 0
+          },
+          {
+            "label": "本年度总开销",
+            "value": "2,217.00",
+            "hint": "按本年度剩余 1 个月折算",
+            "hasHelp": true,
+            "helpLabel": "金额单位为人民币（CNY），外币已按汇率折算",
+            "whiteSpace": "nowrap",
+            "valueOverflow": 0
+          },
+          {
+            "label": "未来 12 个月",
+            "value": "26,604.00",
+            "hint": "按到期日排期累加 · 月付计 12 次",
+            "hasHelp": true,
+            "helpLabel": "金额单位为人民币（CNY），外币已按汇率折算",
+            "whiteSpace": "nowrap",
+            "valueOverflow": 0
+          },
+          {
+            "label": "月均开销",
+            "value": "2,217.00",
+            "hint": "不含一次性",
+            "hasHelp": true,
+            "helpLabel": "金额单位为人民币（CNY），外币已按汇率折算",
+            "whiteSpace": "nowrap",
+            "valueOverflow": 0
+          }
+        ],
+        "overflowX": false
+      },
+      "pie": {
+        "sectors": [
+          {
+            "label": "USD",
+            "opacity": 1,
+            "radius": 124.2,
+            "active": false
+          },
+          {
+            "label": "EUR",
+            "opacity": 0.8,
+            "radius": 124.2,
+            "active": false
+          },
+          {
+            "label": "GBP",
+            "opacity": 0.65,
+            "radius": 124.2,
+            "active": false
+          },
+          {
+            "label": "CNY",
+            "opacity": 0.5,
+            "radius": 124.2,
+            "active": false
+          },
+          {
+            "label": "JPY",
+            "opacity": 0.35,
+            "radius": 124.2,
+            "active": false
+          }
+        ],
+        "legend": [
+          {
+            "currency": "USD",
+            "active": false,
+            "code": "USD1 台",
+            "codeOpacity": 1,
+            "amount": "CNY 864.00",
+            "share": "39%",
+            "dotOpacity": 1
+          },
+          {
+            "currency": "EUR",
+            "active": false,
+            "code": "EUR1 台",
+            "codeOpacity": 1,
+            "amount": "CNY 702.00",
+            "share": "32%",
+            "dotOpacity": 0.8
+          },
+          {
+            "currency": "GBP",
+            "active": false,
+            "code": "GBP1 台",
+            "codeOpacity": 1,
+            "amount": "CNY 455.00",
+            "share": "21%",
+            "dotOpacity": 0.65
+          },
+          {
+            "currency": "CNY",
+            "active": false,
+            "code": "CNY1 台",
+            "codeOpacity": 1,
+            "amount": "CNY 100.00",
+            "share": "5%",
+            "dotOpacity": 0.5
+          },
+          {
+            "currency": "JPY",
+            "active": false,
+            "code": "JPY1 台",
+            "codeOpacity": 1,
+            "amount": "CNY 96.00",
+            "share": "4%",
+            "dotOpacity": 0.35
+          }
+        ],
+        "center": {
+          "label": "合计",
+          "amount": "CNY 2,217.00",
+          "share": ""
+        },
+        "cardOverflow": 0,
+        "legendOverflow": 0,
+        "documentOverflow": 0
+      }
+    }
+  },
+  "kpiTooltip": {
+    "zh": "金额单位为人民币（CNY），外币已按汇率折算",
+    "en": "Amounts are in CNY; foreign currencies are converted at the configured rate"
+  },
+  "pie": {
+    "hoverLegend": {
+      "sectors": [
+        {
+          "label": "USD",
+          "opacity": 0.1,
+          "radius": 124.2,
+          "active": false
+        },
+        {
+          "label": "EUR",
+          "opacity": 1,
+          "radius": 126.2,
+          "active": true
+        },
+        {
+          "label": "GBP",
+          "opacity": 0.1,
+          "radius": 124.2,
+          "active": false
+        },
+        {
+          "label": "CNY",
+          "opacity": 0.1,
+          "radius": 124.2,
+          "active": false
+        },
+        {
+          "label": "JPY",
+          "opacity": 0.1,
+          "radius": 124.2,
+          "active": false
+        }
+      ],
+      "legend": [
+        {
+          "currency": "USD",
+          "active": false,
+          "code": "USD1 台",
+          "codeOpacity": 0.45,
+          "amount": "CNY 864.00",
+          "share": "39%",
+          "dotOpacity": 0.1
+        },
+        {
+          "currency": "EUR",
+          "active": true,
+          "code": "EUR1 台",
+          "codeOpacity": 1,
+          "amount": "CNY 702.00",
+          "share": "32%",
+          "dotOpacity": 1
+        },
+        {
+          "currency": "GBP",
+          "active": false,
+          "code": "GBP1 台",
+          "codeOpacity": 0.45,
+          "amount": "CNY 455.00",
+          "share": "21%",
+          "dotOpacity": 0.1
+        },
+        {
+          "currency": "CNY",
+          "active": false,
+          "code": "CNY1 台",
+          "codeOpacity": 0.45,
+          "amount": "CNY 100.00",
+          "share": "5%",
+          "dotOpacity": 0.1
+        },
+        {
+          "currency": "JPY",
+          "active": false,
+          "code": "JPY1 台",
+          "codeOpacity": 0.45,
+          "amount": "CNY 96.00",
+          "share": "4%",
+          "dotOpacity": 0.1
+        }
+      ],
+      "center": {
+        "label": "EUR",
+        "amount": "CNY 702.00",
+        "share": "32%"
+      },
+      "cardOverflow": 0,
+      "legendOverflow": 0,
+      "documentOverflow": 0
+    },
+    "hoverSector": {
+      "sectors": [
+        {
+          "label": "USD",
+          "opacity": 0.1,
+          "radius": 124.2,
+          "active": false
+        },
+        {
+          "label": "EUR",
+          "opacity": 0.1,
+          "radius": 124.2,
+          "active": false
+        },
+        {
+          "label": "GBP",
+          "opacity": 1,
+          "radius": 126.2,
+          "active": true
+        },
+        {
+          "label": "CNY",
+          "opacity": 0.1,
+          "radius": 124.2,
+          "active": false
+        },
+        {
+          "label": "JPY",
+          "opacity": 0.1,
+          "radius": 124.2,
+          "active": false
+        }
+      ],
+      "legend": [
+        {
+          "currency": "USD",
+          "active": false,
+          "code": "USD1 台",
+          "codeOpacity": 0.45,
+          "amount": "CNY 864.00",
+          "share": "39%",
+          "dotOpacity": 0.1
+        },
+        {
+          "currency": "EUR",
+          "active": false,
+          "code": "EUR1 台",
+          "codeOpacity": 0.45,
+          "amount": "CNY 702.00",
+          "share": "32%",
+          "dotOpacity": 0.1
+        },
+        {
+          "currency": "GBP",
+          "active": true,
+          "code": "GBP1 台",
+          "codeOpacity": 1,
+          "amount": "CNY 455.00",
+          "share": "21%",
+          "dotOpacity": 1
+        },
+        {
+          "currency": "CNY",
+          "active": false,
+          "code": "CNY1 台",
+          "codeOpacity": 0.45,
+          "amount": "CNY 100.00",
+          "share": "5%",
+          "dotOpacity": 0.1
+        },
+        {
+          "currency": "JPY",
+          "active": false,
+          "code": "JPY1 台",
+          "codeOpacity": 0.45,
+          "amount": "CNY 96.00",
+          "share": "4%",
+          "dotOpacity": 0.1
+        }
+      ],
+      "center": {
+        "label": "GBP",
+        "amount": "CNY 455.00",
+        "share": "21%"
+      },
+      "cardOverflow": 0,
+      "legendOverflow": 0,
+      "documentOverflow": 0
+    },
+    "focus": {
+      "sectors": [
+        {
+          "label": "USD",
+          "opacity": 1,
+          "radius": 126.2,
+          "active": true
+        },
+        {
+          "label": "EUR",
+          "opacity": 0.1,
+          "radius": 124.2,
+          "active": false
+        },
+        {
+          "label": "GBP",
+          "opacity": 0.1,
+          "radius": 124.2,
+          "active": false
+        },
+        {
+          "label": "CNY",
+          "opacity": 0.1,
+          "radius": 124.2,
+          "active": false
+        },
+        {
+          "label": "JPY",
+          "opacity": 0.1,
+          "radius": 124.2,
+          "active": false
+        }
+      ],
+      "legend": [
+        {
+          "currency": "USD",
+          "active": true,
+          "code": "USD1 台",
+          "codeOpacity": 1,
+          "amount": "CNY 864.00",
+          "share": "39%",
+          "dotOpacity": 1
+        },
+        {
+          "currency": "EUR",
+          "active": false,
+          "code": "EUR1 台",
+          "codeOpacity": 0.45,
+          "amount": "CNY 702.00",
+          "share": "32%",
+          "dotOpacity": 0.1
+        },
+        {
+          "currency": "GBP",
+          "active": false,
+          "code": "GBP1 台",
+          "codeOpacity": 0.45,
+          "amount": "CNY 455.00",
+          "share": "21%",
+          "dotOpacity": 0.1
+        },
+        {
+          "currency": "CNY",
+          "active": false,
+          "code": "CNY1 台",
+          "codeOpacity": 0.45,
+          "amount": "CNY 100.00",
+          "share": "5%",
+          "dotOpacity": 0.1
+        },
+        {
+          "currency": "JPY",
+          "active": false,
+          "code": "JPY1 台",
+          "codeOpacity": 0.45,
+          "amount": "CNY 96.00",
+          "share": "4%",
+          "dotOpacity": 0.1
+        }
+      ],
+      "center": {
+        "label": "USD",
+        "amount": "CNY 864.00",
+        "share": "39%"
+      },
+      "cardOverflow": 0,
+      "legendOverflow": 0,
+      "documentOverflow": 0
+    }
+  },
+  "assertions": {
+    "kpiPlainAmounts": true,
+    "kpiNoCny": true,
+    "kpiHelpOnEveryCard": true,
+    "kpiTooltipZh": "金额单位为人民币（CNY），外币已按汇率折算",
+    "kpiTooltipEn": "Amounts are in CNY; foreign currencies are converted at the configured rate",
+    "kpiNowrapNoOverflow": true,
+    "pieThreeColumnLegend": true,
+    "activeSectorOpacity": 1,
+    "inactiveSectorOpacityMax": 0.12,
+    "activeSectorExpandPx": 2,
+    "legendDimOpacity": 0.45,
+    "centerSwitchesOnLegendHover": true,
+    "centerSwitchesOnSectorHover": true,
+    "centerResetsToTotal": true,
+    "keyboardFocusEqualsHover": true,
+    "legendDotsMatchSectorsOnHover": true,
+    "emptyStateKept": true
+  },
+  "errors": []
+}
