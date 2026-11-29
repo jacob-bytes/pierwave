@@ -1,6 +1,10 @@
 {
-  "generatedAt": "2026-11-29T16:43:28.487Z",
+  "generatedAt": "2026-11-29T21:00:21.635Z",
   "shots": [
+    {
+      "name": "kpi-grid-1440-dark",
+      "file": "kpi-grid-1440-dark.png"
+    },
     {
       "name": "hero-1440-dark",
       "file": "hero-1440-dark.png"
@@ -8,6 +12,10 @@
     {
       "name": "viewport-1440-dark",
       "file": "viewport-1440-dark.png"
+    },
+    {
+      "name": "kpi-grid-1440-light",
+      "file": "kpi-grid-1440-light.png"
     },
     {
       "name": "hero-1440-light",
@@ -18,12 +26,20 @@
       "file": "viewport-1440-light.png"
     },
     {
+      "name": "kpi-grid-390-dark",
+      "file": "kpi-grid-390-dark.png"
+    },
+    {
       "name": "hero-390-dark",
       "file": "hero-390-dark.png"
     },
     {
       "name": "page-390-dark",
       "file": "page-390-dark.png"
+    },
+    {
+      "name": "kpi-grid-390-light",
+      "file": "kpi-grid-390-light.png"
     },
     {
       "name": "hero-390-light",
@@ -357,6 +373,16 @@
       "detail": "[[\"latency\",\"ms\",12,\"nowrap\"],[\"uptime\",\"%\",12,\"nowrap\"],[\"rate\",\"MB/s\",11,\"nowrap\"],[\"traffic\",\"GB\",12,\"nowrap\"]]"
     },
     {
+      "name": "1440/dark: ≥md 四列之间恰好 3 条 1px 竖线",
+      "ok": true,
+      "detail": "[[\"latency\",\"static\",\"auto\",\"auto\",\"auto\",\"rgba(0, 0, 0, 0)\"],[\"uptime\",\"absolute\",\"1px\",\"98px\",\"-20px\",\"oklab(1 0 0 / 0.048)\"],[\"rate\",\"absolute\",\"1px\",\"98px\",\"-20px\",\"oklab(1 0 0 / 0.048)\"],[\"traffic\",\"absolute\",\"1px\",\"98px\",\"-20px\",\"oklab(1 0 0 / 0.048)\"]]"
+    },
+    {
+      "name": "1440/dark: 竖线只在四列统计区内（不贯穿标题 / 地区分布）",
+      "ok": true,
+      "detail": "{\"stats\":{\"left\":60,\"top\":146.19,\"right\":1062,\"bottom\":244.19,\"width\":1002,\"height\":98},\"regions\":{\"left\":60,\"top\":260.19,\"right\":1062,\"bottom\":286.19,\"width\":1002,\"height\":26},\"columns\":[[\"latency\",146.19,98],[\"uptime\",146.19,98],[\"rate\",146.19,98],[\"traffic\",146.19,98]]}"
+    },
+    {
       "name": "1440/dark: 四列等分（最大差 ≤2px）",
       "ok": true,
       "detail": "[220.5,220.5,220.5,220.5]"
@@ -427,9 +453,14 @@
       "detail": "[[\"AS\",0.421,0.4211],[\"EU\",0.2105,0.2105],[\"NA\",0.2105,0.2105],[\"SA\",0.0526,0.0526],[\"AF\",0.0526,0.0526],[\"OC\",0.0526,0.0526]]"
     },
     {
-      "name": "1440/dark: 三档状态色同屏",
+      "name": "1440/dark: 条段只用品牌色阶（--primary 0.85→0.18），没有 warning / destructive 底色",
       "ok": true,
-      "detail": "[[\"AS\",\"partial\"],[\"EU\",\"online\"],[\"NA\",\"partial\"],[\"SA\",\"offline\"],[\"AF\",\"online\"],[\"OC\",\"online\"]]"
+      "detail": "{\"segments\":[[\"AS\",\"partial\",\"primary\",0.85,\"oklab(0.662 -0.0168454 -0.178206 / 0.85)\",\"oklab(0.662 -0.0168454 -0.178206 / 0.85)\"],[\"EU\",\"online\",\"primary\",0.65,\"oklab(0.662 -0.0168454 -0.178206 / 0.65)\",\"oklab(0.662 -0.0168454 -0.178206 / 0.65)\"],[\"NA\",\"partial\",\"primary\",0.5,\"oklab(0.662 -0.0168454 -0.178206 / 0.5)\",\"oklab(0.662 -0.0168454 -0.178206 / 0.5)\"],[\"SA\",\"offline\",\"primary\",0.38,\"oklab(0.662 -0.0168454 -0.178206 / 0.38)\",\"oklab(0.662 -0.0168454 -0.178206 / 0.38)\"],[\"AF\",\"online\",\"primary\",0.26,\"oklab(0.662 -0.0168454 -0.178206 / 0.26)\",\"oklab(0.662 -0.0168454 -0.178206 / 0.26)\"],[\"OC\",\"online\",\"primary\",0.18,\"oklab(0.662 -0.0168454 -0.178206 / 0.18)\",\"oklab(0.662 -0.0168454 -0.178206 / 0.18)\"]],\"ramp\":[0.85,0.65,0.5,0.38,0.26,0.18]}"
+    },
+    {
+      "name": "1440/dark: 三档健康状态同屏，但只由圆点表达",
+      "ok": true,
+      "detail": "{\"statuses\":[[\"AS\",\"partial\"],[\"EU\",\"online\"],[\"NA\",\"partial\"],[\"SA\",\"offline\"],[\"AF\",\"online\"],[\"OC\",\"online\"]],\"dots\":[[\"partial\",\"rgb(245, 158, 11)\"],[\"online\",\"rgb(16, 185, 129)\"],[\"partial\",\"rgb(245, 158, 11)\"],[\"offline\",\"rgb(239, 68, 68)\"],[\"online\",\"rgb(16, 185, 129)\"],[\"online\",\"rgb(16, 185, 129)\"]]}"
     },
     {
       "name": "1440/dark: tags 与段一一对应（颜色/数字），但宽度不按占比",
@@ -577,6 +608,16 @@
       "detail": "[[\"latency\",\"ms\",12,\"nowrap\"],[\"uptime\",\"%\",12,\"nowrap\"],[\"rate\",\"MB/s\",11,\"nowrap\"],[\"traffic\",\"GB\",12,\"nowrap\"]]"
     },
     {
+      "name": "1440/light: ≥md 四列之间恰好 3 条 1px 竖线",
+      "ok": true,
+      "detail": "[[\"latency\",\"static\",\"auto\",\"auto\",\"auto\",\"rgba(0, 0, 0, 0)\"],[\"uptime\",\"absolute\",\"1px\",\"98px\",\"-20px\",\"oklab(0.94 -0.000862611 -0.00895856 / 0.6)\"],[\"rate\",\"absolute\",\"1px\",\"98px\",\"-20px\",\"oklab(0.94 -0.000862611 -0.00895856 / 0.6)\"],[\"traffic\",\"absolute\",\"1px\",\"98px\",\"-20px\",\"oklab(0.94 -0.000862611 -0.00895856 / 0.6)\"]]"
+    },
+    {
+      "name": "1440/light: 竖线只在四列统计区内（不贯穿标题 / 地区分布）",
+      "ok": true,
+      "detail": "{\"stats\":{\"left\":60,\"top\":146.19,\"right\":1062,\"bottom\":244.19,\"width\":1002,\"height\":98},\"regions\":{\"left\":60,\"top\":260.19,\"right\":1062,\"bottom\":286.19,\"width\":1002,\"height\":26},\"columns\":[[\"latency\",146.19,98],[\"uptime\",146.19,98],[\"rate\",146.19,98],[\"traffic\",146.19,98]]}"
+    },
+    {
       "name": "1440/light: 四列等分（最大差 ≤2px）",
       "ok": true,
       "detail": "[220.5,220.5,220.5,220.5]"
@@ -647,9 +688,14 @@
       "detail": "[[\"AS\",0.421,0.4211],[\"EU\",0.2105,0.2105],[\"NA\",0.2105,0.2105],[\"SA\",0.0526,0.0526],[\"AF\",0.0526,0.0526],[\"OC\",0.0526,0.0526]]"
     },
     {
-      "name": "1440/light: 三档状态色同屏",
+      "name": "1440/light: 条段只用品牌色阶（--primary 0.85→0.18），没有 warning / destructive 底色",
       "ok": true,
-      "detail": "[[\"AS\",\"partial\"],[\"EU\",\"online\"],[\"NA\",\"partial\"],[\"SA\",\"offline\"],[\"AF\",\"online\"],[\"OC\",\"online\"]]"
+      "detail": "{\"segments\":[[\"AS\",\"partial\",\"primary\",0.85,\"oklab(0.424 -0.0151355 -0.198424 / 0.85)\",\"oklab(0.424 -0.0151355 -0.198424 / 0.85)\"],[\"EU\",\"online\",\"primary\",0.65,\"oklab(0.424 -0.0151355 -0.198424 / 0.65)\",\"oklab(0.424 -0.0151355 -0.198424 / 0.65)\"],[\"NA\",\"partial\",\"primary\",0.5,\"oklab(0.424 -0.0151355 -0.198424 / 0.5)\",\"oklab(0.424 -0.0151355 -0.198424 / 0.5)\"],[\"SA\",\"offline\",\"primary\",0.38,\"oklab(0.424 -0.0151355 -0.198424 / 0.38)\",\"oklab(0.424 -0.0151355 -0.198424 / 0.38)\"],[\"AF\",\"online\",\"primary\",0.26,\"oklab(0.424 -0.0151355 -0.198424 / 0.26)\",\"oklab(0.424 -0.0151355 -0.198424 / 0.26)\"],[\"OC\",\"online\",\"primary\",0.18,\"oklab(0.424 -0.0151355 -0.198424 / 0.18)\",\"oklab(0.424 -0.0151355 -0.198424 / 0.18)\"]],\"ramp\":[0.85,0.65,0.5,0.38,0.26,0.18]}"
+    },
+    {
+      "name": "1440/light: 三档健康状态同屏，但只由圆点表达",
+      "ok": true,
+      "detail": "{\"statuses\":[[\"AS\",\"partial\"],[\"EU\",\"online\"],[\"NA\",\"partial\"],[\"SA\",\"offline\"],[\"AF\",\"online\"],[\"OC\",\"online\"]],\"dots\":[[\"partial\",\"rgb(245, 158, 11)\"],[\"online\",\"rgb(16, 185, 129)\"],[\"partial\",\"rgb(245, 158, 11)\"],[\"offline\",\"rgb(239, 68, 68)\"],[\"online\",\"rgb(16, 185, 129)\"],[\"online\",\"rgb(16, 185, 129)\"]]}"
     },
     {
       "name": "1440/light: tags 与段一一对应（颜色/数字），但宽度不按占比",
@@ -797,6 +843,11 @@
       "detail": "[[\"latency\",\"ms\",11,\"nowrap\"],[\"uptime\",\"%\",11,\"nowrap\"],[\"rate\",\"MB/s\",11,\"nowrap\"],[\"traffic\",\"GB\",11,\"nowrap\"]]"
     },
     {
+      "name": "390/dark: 390 四列堆叠时没有竖线",
+      "ok": true,
+      "detail": "[[\"latency\",\"static\",\"rgba(0, 0, 0, 0)\",0,0],[\"uptime\",\"static\",\"rgba(0, 0, 0, 0)\",0,0],[\"rate\",\"static\",\"rgba(0, 0, 0, 0)\",0,0],[\"traffic\",\"static\",\"rgba(0, 0, 0, 0)\",0,0]]"
+    },
+    {
       "name": "390/dark: 390 四列堆叠",
       "ok": true,
       "detail": "[174.19,257.19,352.19,447.19]"
@@ -937,6 +988,11 @@
       "detail": "[[\"latency\",\"ms\",11,\"nowrap\"],[\"uptime\",\"%\",11,\"nowrap\"],[\"rate\",\"MB/s\",11,\"nowrap\"],[\"traffic\",\"GB\",11,\"nowrap\"]]"
     },
     {
+      "name": "390/light: 390 四列堆叠时没有竖线",
+      "ok": true,
+      "detail": "[[\"latency\",\"static\",\"rgba(0, 0, 0, 0)\",0,0],[\"uptime\",\"static\",\"rgba(0, 0, 0, 0)\",0,0],[\"rate\",\"static\",\"rgba(0, 0, 0, 0)\",0,0],[\"traffic\",\"static\",\"rgba(0, 0, 0, 0)\",0,0]]"
+    },
+    {
       "name": "390/light: 390 四列堆叠",
       "ok": true,
       "detail": "[174.19,257.19,352.19,447.19]"
@@ -1054,7 +1110,7 @@
     {
       "name": "1440/dark-drops: 悬停下跌点 tooltip 仍显示 18 ms",
       "ok": true,
-      "detail": "23:50:00平均延迟18 ms"
+      "detail": "04:50:00平均延迟18 ms"
     },
     {
       "name": "1440/dark-drops: 无 console 错误",
@@ -1064,7 +1120,7 @@
     {
       "name": "1440/light-drops: 悬停下跌点 tooltip 仍显示 18 ms",
       "ok": true,
-      "detail": "23:50:00平均延迟18 ms"
+      "detail": "04:50:00平均延迟18 ms"
     },
     {
       "name": "1440/light-drops: 无 console 错误",
@@ -1074,7 +1130,7 @@
     {
       "name": "390/dark-drops: 悬停下跌点 tooltip 仍显示 18 ms",
       "ok": true,
-      "detail": "23:50:00平均延迟18 ms"
+      "detail": "04:50:00平均延迟18 ms"
     },
     {
       "name": "390/dark-drops: 无 console 错误",
@@ -1084,7 +1140,7 @@
     {
       "name": "390/light-drops: 悬停下跌点 tooltip 仍显示 18 ms",
       "ok": true,
-      "detail": "23:50:00平均延迟18 ms"
+      "detail": "04:50:00平均延迟18 ms"
     },
     {
       "name": "390/light-drops: 无 console 错误",
@@ -1157,6 +1213,16 @@
       "detail": "none"
     },
     {
+      "name": "1024/dark-breakpoint: ≥md 四列之间恰好 3 条 1px 竖线",
+      "ok": true,
+      "detail": "[[\"latency\",\"static\",\"auto\",\"auto\",\"auto\",\"rgba(0, 0, 0, 0)\"],[\"uptime\",\"absolute\",\"1px\",\"98px\",\"-20px\",\"oklab(1 0 0 / 0.048)\"],[\"rate\",\"absolute\",\"1px\",\"98px\",\"-20px\",\"oklab(1 0 0 / 0.048)\"],[\"traffic\",\"absolute\",\"1px\",\"98px\",\"-20px\",\"oklab(1 0 0 / 0.048)\"]]"
+    },
+    {
+      "name": "1024/dark-breakpoint: 竖线只在四列统计区内（不贯穿标题 / 地区分布）",
+      "ok": true,
+      "detail": "{\"stats\":{\"left\":40,\"top\":146.19,\"right\":677.33,\"bottom\":244.19,\"width\":637.33,\"height\":98},\"regions\":{\"left\":40,\"top\":260.19,\"right\":677.33,\"bottom\":286.19,\"width\":637.33,\"height\":26},\"columns\":[[\"latency\",146.19,98],[\"uptime\",146.19,98],[\"rate\",146.19,98],[\"traffic\",146.19,98]]}"
+    },
+    {
       "name": "1024/dark-breakpoint: 卡片三段间距 ≤28px",
       "ok": true,
       "detail": "[{\"from\":\"headline\",\"to\":\"stats\",\"gap\":16},{\"from\":\"stats\",\"to\":\"regions\",\"gap\":16}]"
@@ -1185,6 +1251,16 @@
       "name": "1024/dark-breakpoint: 无 console 错误",
       "ok": true,
       "detail": "none"
+    },
+    {
+      "name": "1280/dark-breakpoint: ≥md 四列之间恰好 3 条 1px 竖线",
+      "ok": true,
+      "detail": "[[\"latency\",\"static\",\"auto\",\"auto\",\"auto\",\"rgba(0, 0, 0, 0)\"],[\"uptime\",\"absolute\",\"1px\",\"98px\",\"-20px\",\"oklab(1 0 0 / 0.048)\"],[\"rate\",\"absolute\",\"1px\",\"98px\",\"-20px\",\"oklab(1 0 0 / 0.048)\"],[\"traffic\",\"absolute\",\"1px\",\"98px\",\"-20px\",\"oklab(1 0 0 / 0.048)\"]]"
+    },
+    {
+      "name": "1280/dark-breakpoint: 竖线只在四列统计区内（不贯穿标题 / 地区分布）",
+      "ok": true,
+      "detail": "{\"stats\":{\"left\":40,\"top\":146.19,\"right\":952,\"bottom\":244.19,\"width\":912,\"height\":98},\"regions\":{\"left\":40,\"top\":260.19,\"right\":952,\"bottom\":286.19,\"width\":912,\"height\":26},\"columns\":[[\"latency\",146.19,98],[\"uptime\",146.19,98],[\"rate\",146.19,98],[\"traffic\",146.19,98]]}"
     },
     {
       "name": "1280/dark-breakpoint: 卡片三段间距 ≤28px",
@@ -1637,6 +1713,19 @@
       },
       "regionBarRadius": "3.35544e+07px",
       "regionBarBackground": "oklch(0.145 0.004 285)",
+      "regionRampColors": [
+        "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.18)"
+      ],
+      "regionStatusColors": {
+        "online": "rgb(16, 185, 129)",
+        "partial": "rgb(245, 158, 11)",
+        "offline": "rgb(239, 68, 68)"
+      },
       "regionSegmentsList": [
         {
           "left": 60,
@@ -1650,8 +1739,10 @@
           "total": 8,
           "online": 6,
           "share": 0.421053,
+          "fill": "primary",
+          "ramp": 0.85,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "亚洲：在线 6 / 共 8 台"
@@ -1668,8 +1759,10 @@
           "total": 4,
           "online": 4,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.65,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "欧洲：在线 4 / 共 4 台"
@@ -1686,8 +1779,10 @@
           "total": 4,
           "online": 3,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.5,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "北美洲：在线 3 / 共 4 台"
@@ -1704,8 +1799,10 @@
           "total": 1,
           "online": 0,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.38,
           "opacity": 1,
-          "background": "rgb(239, 68, 68)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "南美洲：在线 0 / 共 1 台"
@@ -1722,8 +1819,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.26,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "非洲：在线 1 / 共 1 台"
@@ -1740,8 +1839,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.18,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.18)",
           "borderRadius": "0px",
           "borderRightWidth": 0,
           "ariaLabel": "大洋洲：在线 1 / 共 1 台"
@@ -1928,6 +2029,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "none",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 60,
           "valueLeft": 60,
           "subvalueLeft": null,
@@ -1984,6 +2096,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 320.5,
           "valueLeft": 320.5,
           "subvalueLeft": null,
@@ -2040,6 +2163,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 581,
           "valueLeft": 597,
           "subvalueLeft": null,
@@ -2125,6 +2259,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 841.5,
           "valueLeft": 841.5,
           "subvalueLeft": 841.5,
@@ -3808,6 +3953,19 @@
       },
       "regionBarRadius": "3.35544e+07px",
       "regionBarBackground": "oklch(0.979 0.003 264.5)",
+      "regionRampColors": [
+        "oklab(0.424 -0.0151355 -0.198424 / 0.85)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.65)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.5)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.38)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.26)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.18)"
+      ],
+      "regionStatusColors": {
+        "online": "rgb(16, 185, 129)",
+        "partial": "rgb(245, 158, 11)",
+        "offline": "rgb(239, 68, 68)"
+      },
       "regionSegmentsList": [
         {
           "left": 60,
@@ -3821,8 +3979,10 @@
           "total": 8,
           "online": 6,
           "share": 0.421053,
+          "fill": "primary",
+          "ramp": 0.85,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.85)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "亚洲：在线 6 / 共 8 台"
@@ -3839,8 +3999,10 @@
           "total": 4,
           "online": 4,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.65,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.65)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "欧洲：在线 4 / 共 4 台"
@@ -3857,8 +4019,10 @@
           "total": 4,
           "online": 3,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.5,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.5)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "北美洲：在线 3 / 共 4 台"
@@ -3875,8 +4039,10 @@
           "total": 1,
           "online": 0,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.38,
           "opacity": 1,
-          "background": "rgb(239, 68, 68)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.38)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "南美洲：在线 0 / 共 1 台"
@@ -3893,8 +4059,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.26,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.26)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "非洲：在线 1 / 共 1 台"
@@ -3911,8 +4079,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.18,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.18)",
           "borderRadius": "0px",
           "borderRightWidth": 0,
           "ariaLabel": "大洋洲：在线 1 / 共 1 台"
@@ -4099,6 +4269,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "none",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 60,
           "valueLeft": 60,
           "subvalueLeft": null,
@@ -4155,6 +4336,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(0.94 -0.000862611 -0.00895856 / 0.6)"
+          },
           "labelLeft": 320.5,
           "valueLeft": 320.5,
           "subvalueLeft": null,
@@ -4211,6 +4403,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(0.94 -0.000862611 -0.00895856 / 0.6)"
+          },
           "labelLeft": 581,
           "valueLeft": 597,
           "subvalueLeft": null,
@@ -4296,6 +4499,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(0.94 -0.000862611 -0.00895856 / 0.6)"
+          },
           "labelLeft": 841.5,
           "valueLeft": 841.5,
           "subvalueLeft": 841.5,
@@ -5979,6 +6193,19 @@
       },
       "regionBarRadius": "3.35544e+07px",
       "regionBarBackground": "oklch(0.145 0.004 285)",
+      "regionRampColors": [
+        "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.18)"
+      ],
+      "regionStatusColors": {
+        "online": "rgb(16, 185, 129)",
+        "partial": "rgb(245, 158, 11)",
+        "offline": "rgb(239, 68, 68)"
+      },
       "regionSegmentsList": [
         {
           "left": 32,
@@ -5992,8 +6219,10 @@
           "total": 8,
           "online": 6,
           "share": 0.421053,
+          "fill": "primary",
+          "ramp": 0.85,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "亚洲：在线 6 / 共 8 台"
@@ -6010,8 +6239,10 @@
           "total": 4,
           "online": 4,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.65,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "欧洲：在线 4 / 共 4 台"
@@ -6028,8 +6259,10 @@
           "total": 4,
           "online": 3,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.5,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "北美洲：在线 3 / 共 4 台"
@@ -6046,8 +6279,10 @@
           "total": 1,
           "online": 0,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.38,
           "opacity": 1,
-          "background": "rgb(239, 68, 68)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "南美洲：在线 0 / 共 1 台"
@@ -6064,8 +6299,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.26,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "非洲：在线 1 / 共 1 台"
@@ -6082,8 +6319,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.18,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.18)",
           "borderRadius": "0px",
           "borderRightWidth": 0,
           "ariaLabel": "大洋洲：在线 1 / 共 1 台"
@@ -6270,6 +6509,17 @@
           "height": 83,
           "paddingTop": 0,
           "paddingBottom": 12,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "none",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 32,
           "valueLeft": 32,
           "subvalueLeft": null,
@@ -6326,6 +6576,17 @@
           "height": 95,
           "paddingTop": 12,
           "paddingBottom": 12,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 32,
           "valueLeft": 32,
           "subvalueLeft": null,
@@ -6382,6 +6643,17 @@
           "height": 95,
           "paddingTop": 12,
           "paddingBottom": 12,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 32,
           "valueLeft": 48,
           "subvalueLeft": null,
@@ -6467,6 +6739,17 @@
           "height": 82,
           "paddingTop": 12,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 32,
           "valueLeft": 32,
           "subvalueLeft": 32,
@@ -8150,6 +8433,19 @@
       },
       "regionBarRadius": "3.35544e+07px",
       "regionBarBackground": "oklch(0.979 0.003 264.5)",
+      "regionRampColors": [
+        "oklab(0.424 -0.0151355 -0.198424 / 0.85)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.65)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.5)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.38)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.26)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.18)"
+      ],
+      "regionStatusColors": {
+        "online": "rgb(16, 185, 129)",
+        "partial": "rgb(245, 158, 11)",
+        "offline": "rgb(239, 68, 68)"
+      },
       "regionSegmentsList": [
         {
           "left": 32,
@@ -8163,8 +8459,10 @@
           "total": 8,
           "online": 6,
           "share": 0.421053,
+          "fill": "primary",
+          "ramp": 0.85,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.85)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "亚洲：在线 6 / 共 8 台"
@@ -8181,8 +8479,10 @@
           "total": 4,
           "online": 4,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.65,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.65)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "欧洲：在线 4 / 共 4 台"
@@ -8199,8 +8499,10 @@
           "total": 4,
           "online": 3,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.5,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.5)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "北美洲：在线 3 / 共 4 台"
@@ -8217,8 +8519,10 @@
           "total": 1,
           "online": 0,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.38,
           "opacity": 1,
-          "background": "rgb(239, 68, 68)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.38)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "南美洲：在线 0 / 共 1 台"
@@ -8235,8 +8539,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.26,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.26)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "非洲：在线 1 / 共 1 台"
@@ -8253,8 +8559,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.18,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.18)",
           "borderRadius": "0px",
           "borderRightWidth": 0,
           "ariaLabel": "大洋洲：在线 1 / 共 1 台"
@@ -8441,6 +8749,17 @@
           "height": 83,
           "paddingTop": 0,
           "paddingBottom": 12,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "none",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 32,
           "valueLeft": 32,
           "subvalueLeft": null,
@@ -8497,6 +8816,17 @@
           "height": 95,
           "paddingTop": 12,
           "paddingBottom": 12,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "\"\"",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 32,
           "valueLeft": 32,
           "subvalueLeft": null,
@@ -8553,6 +8883,17 @@
           "height": 95,
           "paddingTop": 12,
           "paddingBottom": 12,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "\"\"",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 32,
           "valueLeft": 48,
           "subvalueLeft": null,
@@ -8638,6 +8979,17 @@
           "height": 82,
           "paddingTop": 12,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "\"\"",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 32,
           "valueLeft": 32,
           "subvalueLeft": 32,
@@ -10321,6 +10673,19 @@
       },
       "regionBarRadius": "3.35544e+07px",
       "regionBarBackground": "oklch(0.145 0.004 285)",
+      "regionRampColors": [
+        "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.18)"
+      ],
+      "regionStatusColors": {
+        "online": "rgb(16, 185, 129)",
+        "partial": "rgb(245, 158, 11)",
+        "offline": "rgb(239, 68, 68)"
+      },
       "regionSegmentsList": [
         {
           "left": 60,
@@ -10334,8 +10699,10 @@
           "total": 8,
           "online": 6,
           "share": 0.421053,
+          "fill": "primary",
+          "ramp": 0.85,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "亚洲：在线 6 / 共 8 台"
@@ -10352,8 +10719,10 @@
           "total": 4,
           "online": 4,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.65,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "欧洲：在线 4 / 共 4 台"
@@ -10370,8 +10739,10 @@
           "total": 4,
           "online": 3,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.5,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "北美洲：在线 3 / 共 4 台"
@@ -10388,8 +10759,10 @@
           "total": 1,
           "online": 0,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.38,
           "opacity": 1,
-          "background": "rgb(239, 68, 68)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "南美洲：在线 0 / 共 1 台"
@@ -10406,8 +10779,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.26,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "非洲：在线 1 / 共 1 台"
@@ -10424,8 +10799,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.18,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.18)",
           "borderRadius": "0px",
           "borderRightWidth": 0,
           "ariaLabel": "大洋洲：在线 1 / 共 1 台"
@@ -10612,6 +10989,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "none",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 60,
           "valueLeft": 60,
           "subvalueLeft": null,
@@ -10668,6 +11056,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 320.5,
           "valueLeft": 320.5,
           "subvalueLeft": null,
@@ -10724,6 +11123,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 581,
           "valueLeft": 597,
           "subvalueLeft": null,
@@ -10809,6 +11219,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 841.5,
           "valueLeft": 841.5,
           "subvalueLeft": 841.5,
@@ -12480,6 +12901,19 @@
       },
       "regionBarRadius": "3.35544e+07px",
       "regionBarBackground": "oklch(0.145 0.004 285)",
+      "regionRampColors": [
+        "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.18)"
+      ],
+      "regionStatusColors": {
+        "online": "rgb(16, 185, 129)",
+        "partial": "rgb(245, 158, 11)",
+        "offline": "rgb(239, 68, 68)"
+      },
       "regionSegmentsList": [
         {
           "left": 32,
@@ -12493,8 +12927,10 @@
           "total": 8,
           "online": 6,
           "share": 0.421053,
+          "fill": "primary",
+          "ramp": 0.85,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "亚洲：在线 6 / 共 8 台"
@@ -12511,8 +12947,10 @@
           "total": 4,
           "online": 4,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.65,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "欧洲：在线 4 / 共 4 台"
@@ -12529,8 +12967,10 @@
           "total": 4,
           "online": 3,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.5,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "北美洲：在线 3 / 共 4 台"
@@ -12547,8 +12987,10 @@
           "total": 1,
           "online": 0,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.38,
           "opacity": 1,
-          "background": "rgb(239, 68, 68)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "南美洲：在线 0 / 共 1 台"
@@ -12565,8 +13007,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.26,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "非洲：在线 1 / 共 1 台"
@@ -12583,8 +13027,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.18,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.18)",
           "borderRadius": "0px",
           "borderRightWidth": 0,
           "ariaLabel": "大洋洲：在线 1 / 共 1 台"
@@ -12771,6 +13217,17 @@
           "height": 83,
           "paddingTop": 0,
           "paddingBottom": 12,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "none",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 32,
           "valueLeft": 32,
           "subvalueLeft": null,
@@ -12827,6 +13284,17 @@
           "height": 95,
           "paddingTop": 12,
           "paddingBottom": 12,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 32,
           "valueLeft": 32,
           "subvalueLeft": null,
@@ -12883,6 +13351,17 @@
           "height": 95,
           "paddingTop": 12,
           "paddingBottom": 12,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 32,
           "valueLeft": 48,
           "subvalueLeft": null,
@@ -12968,6 +13447,17 @@
           "height": 82,
           "paddingTop": 12,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 32,
           "valueLeft": 32,
           "subvalueLeft": 32,
@@ -14639,6 +15129,19 @@
       },
       "regionBarRadius": "3.35544e+07px",
       "regionBarBackground": "oklch(0.979 0.003 264.5)",
+      "regionRampColors": [
+        "oklab(0.424 -0.0151355 -0.198424 / 0.85)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.65)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.5)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.38)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.26)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.18)"
+      ],
+      "regionStatusColors": {
+        "online": "rgb(16, 185, 129)",
+        "partial": "rgb(245, 158, 11)",
+        "offline": "rgb(239, 68, 68)"
+      },
       "regionSegmentsList": [
         {
           "left": 60,
@@ -14652,8 +15155,10 @@
           "total": 8,
           "online": 6,
           "share": 0.421053,
+          "fill": "primary",
+          "ramp": 0.85,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.85)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "亚洲：在线 6 / 共 8 台"
@@ -14670,8 +15175,10 @@
           "total": 4,
           "online": 4,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.65,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.65)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "欧洲：在线 4 / 共 4 台"
@@ -14688,8 +15195,10 @@
           "total": 4,
           "online": 3,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.5,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.5)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "北美洲：在线 3 / 共 4 台"
@@ -14706,8 +15215,10 @@
           "total": 1,
           "online": 0,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.38,
           "opacity": 1,
-          "background": "rgb(239, 68, 68)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.38)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "南美洲：在线 0 / 共 1 台"
@@ -14724,8 +15235,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.26,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.26)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "非洲：在线 1 / 共 1 台"
@@ -14742,8 +15255,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.18,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.18)",
           "borderRadius": "0px",
           "borderRightWidth": 0,
           "ariaLabel": "大洋洲：在线 1 / 共 1 台"
@@ -14930,6 +15445,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "none",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 60,
           "valueLeft": 60,
           "subvalueLeft": null,
@@ -14986,6 +15512,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(0.94 -0.000862611 -0.00895856 / 0.6)"
+          },
           "labelLeft": 320.5,
           "valueLeft": 320.5,
           "subvalueLeft": null,
@@ -15042,6 +15579,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(0.94 -0.000862611 -0.00895856 / 0.6)"
+          },
           "labelLeft": 581,
           "valueLeft": 597,
           "subvalueLeft": null,
@@ -15127,6 +15675,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(0.94 -0.000862611 -0.00895856 / 0.6)"
+          },
           "labelLeft": 841.5,
           "valueLeft": 841.5,
           "subvalueLeft": 841.5,
@@ -16798,6 +17357,19 @@
       },
       "regionBarRadius": "3.35544e+07px",
       "regionBarBackground": "oklch(0.979 0.003 264.5)",
+      "regionRampColors": [
+        "oklab(0.424 -0.0151355 -0.198424 / 0.85)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.65)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.5)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.38)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.26)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.18)"
+      ],
+      "regionStatusColors": {
+        "online": "rgb(16, 185, 129)",
+        "partial": "rgb(245, 158, 11)",
+        "offline": "rgb(239, 68, 68)"
+      },
       "regionSegmentsList": [
         {
           "left": 32,
@@ -16811,8 +17383,10 @@
           "total": 8,
           "online": 6,
           "share": 0.421053,
+          "fill": "primary",
+          "ramp": 0.85,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.85)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "亚洲：在线 6 / 共 8 台"
@@ -16829,8 +17403,10 @@
           "total": 4,
           "online": 4,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.65,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.65)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "欧洲：在线 4 / 共 4 台"
@@ -16847,8 +17423,10 @@
           "total": 4,
           "online": 3,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.5,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.5)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "北美洲：在线 3 / 共 4 台"
@@ -16865,8 +17443,10 @@
           "total": 1,
           "online": 0,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.38,
           "opacity": 1,
-          "background": "rgb(239, 68, 68)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.38)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "南美洲：在线 0 / 共 1 台"
@@ -16883,8 +17463,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.26,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.26)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "非洲：在线 1 / 共 1 台"
@@ -16901,8 +17483,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.18,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.18)",
           "borderRadius": "0px",
           "borderRightWidth": 0,
           "ariaLabel": "大洋洲：在线 1 / 共 1 台"
@@ -17089,6 +17673,17 @@
           "height": 83,
           "paddingTop": 0,
           "paddingBottom": 12,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "none",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 32,
           "valueLeft": 32,
           "subvalueLeft": null,
@@ -17145,6 +17740,17 @@
           "height": 95,
           "paddingTop": 12,
           "paddingBottom": 12,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "\"\"",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 32,
           "valueLeft": 32,
           "subvalueLeft": null,
@@ -17201,6 +17807,17 @@
           "height": 95,
           "paddingTop": 12,
           "paddingBottom": 12,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "\"\"",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 32,
           "valueLeft": 48,
           "subvalueLeft": null,
@@ -17286,6 +17903,17 @@
           "height": 82,
           "paddingTop": 12,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "\"\"",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 32,
           "valueLeft": 32,
           "subvalueLeft": 32,
@@ -18957,6 +19585,19 @@
       },
       "regionBarRadius": "3.35544e+07px",
       "regionBarBackground": "oklch(0.145 0.004 285)",
+      "regionRampColors": [
+        "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.18)"
+      ],
+      "regionStatusColors": {
+        "online": "rgb(16, 185, 129)",
+        "partial": "rgb(245, 158, 11)",
+        "offline": "rgb(239, 68, 68)"
+      },
       "regionSegmentsList": [
         {
           "left": 60,
@@ -18970,8 +19611,10 @@
           "total": 8,
           "online": 6,
           "share": 0.421053,
+          "fill": "primary",
+          "ramp": 0.85,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "亚洲：在线 6 / 共 8 台"
@@ -18988,8 +19631,10 @@
           "total": 4,
           "online": 4,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.65,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "欧洲：在线 4 / 共 4 台"
@@ -19006,8 +19651,10 @@
           "total": 4,
           "online": 3,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.5,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "北美洲：在线 3 / 共 4 台"
@@ -19024,8 +19671,10 @@
           "total": 1,
           "online": 0,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.38,
           "opacity": 1,
-          "background": "rgb(239, 68, 68)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "南美洲：在线 0 / 共 1 台"
@@ -19042,8 +19691,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.26,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "非洲：在线 1 / 共 1 台"
@@ -19060,8 +19711,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.18,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.18)",
           "borderRadius": "0px",
           "borderRightWidth": 0,
           "ariaLabel": "大洋洲：在线 1 / 共 1 台"
@@ -19248,6 +19901,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "none",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 60,
           "valueLeft": 60,
           "subvalueLeft": null,
@@ -19304,6 +19968,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 320.5,
           "valueLeft": 320.5,
           "subvalueLeft": null,
@@ -19360,6 +20035,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 581,
           "valueLeft": 597,
           "subvalueLeft": null,
@@ -19445,6 +20131,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 841.5,
           "valueLeft": 841.5,
           "subvalueLeft": 841.5,
@@ -21128,6 +21825,19 @@
       },
       "regionBarRadius": "3.35544e+07px",
       "regionBarBackground": "oklch(0.979 0.003 264.5)",
+      "regionRampColors": [
+        "oklab(0.424 -0.0151355 -0.198424 / 0.85)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.65)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.5)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.38)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.26)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.18)"
+      ],
+      "regionStatusColors": {
+        "online": "rgb(16, 185, 129)",
+        "partial": "rgb(245, 158, 11)",
+        "offline": "rgb(239, 68, 68)"
+      },
       "regionSegmentsList": [
         {
           "left": 60,
@@ -21141,8 +21851,10 @@
           "total": 8,
           "online": 6,
           "share": 0.421053,
+          "fill": "primary",
+          "ramp": 0.85,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.85)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "亚洲：在线 6 / 共 8 台"
@@ -21159,8 +21871,10 @@
           "total": 4,
           "online": 4,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.65,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.65)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "欧洲：在线 4 / 共 4 台"
@@ -21177,8 +21891,10 @@
           "total": 4,
           "online": 3,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.5,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.5)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "北美洲：在线 3 / 共 4 台"
@@ -21195,8 +21911,10 @@
           "total": 1,
           "online": 0,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.38,
           "opacity": 1,
-          "background": "rgb(239, 68, 68)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.38)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "南美洲：在线 0 / 共 1 台"
@@ -21213,8 +21931,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.26,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.26)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "非洲：在线 1 / 共 1 台"
@@ -21231,8 +21951,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.18,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.18)",
           "borderRadius": "0px",
           "borderRightWidth": 0,
           "ariaLabel": "大洋洲：在线 1 / 共 1 台"
@@ -21419,6 +22141,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "none",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 60,
           "valueLeft": 60,
           "subvalueLeft": null,
@@ -21475,6 +22208,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(0.94 -0.000862611 -0.00895856 / 0.6)"
+          },
           "labelLeft": 320.5,
           "valueLeft": 320.5,
           "subvalueLeft": null,
@@ -21531,6 +22275,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(0.94 -0.000862611 -0.00895856 / 0.6)"
+          },
           "labelLeft": 581,
           "valueLeft": 597,
           "subvalueLeft": null,
@@ -21616,6 +22371,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(0.94 -0.000862611 -0.00895856 / 0.6)"
+          },
           "labelLeft": 841.5,
           "valueLeft": 841.5,
           "subvalueLeft": 841.5,
@@ -23299,6 +24065,19 @@
       },
       "regionBarRadius": "3.35544e+07px",
       "regionBarBackground": "oklch(0.145 0.004 285)",
+      "regionRampColors": [
+        "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.18)"
+      ],
+      "regionStatusColors": {
+        "online": "rgb(16, 185, 129)",
+        "partial": "rgb(245, 158, 11)",
+        "offline": "rgb(239, 68, 68)"
+      },
       "regionSegmentsList": [
         {
           "left": 60,
@@ -23312,8 +24091,10 @@
           "total": 8,
           "online": 6,
           "share": 0.421053,
+          "fill": "primary",
+          "ramp": 0.85,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "亚洲：在线 6 / 共 8 台"
@@ -23330,8 +24111,10 @@
           "total": 4,
           "online": 4,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.65,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "欧洲：在线 4 / 共 4 台"
@@ -23348,8 +24131,10 @@
           "total": 4,
           "online": 3,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.5,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "北美洲：在线 3 / 共 4 台"
@@ -23366,8 +24151,10 @@
           "total": 1,
           "online": 0,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.38,
           "opacity": 1,
-          "background": "rgb(239, 68, 68)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "南美洲：在线 0 / 共 1 台"
@@ -23384,8 +24171,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.26,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "非洲：在线 1 / 共 1 台"
@@ -23402,8 +24191,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.18,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.18)",
           "borderRadius": "0px",
           "borderRightWidth": 0,
           "ariaLabel": "大洋洲：在线 1 / 共 1 台"
@@ -23590,6 +24381,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "none",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 60,
           "valueLeft": 60,
           "subvalueLeft": null,
@@ -23646,6 +24448,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 320.5,
           "valueLeft": 320.5,
           "subvalueLeft": null,
@@ -23702,6 +24515,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 581,
           "valueLeft": 597,
           "subvalueLeft": null,
@@ -23787,6 +24611,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 841.5,
           "valueLeft": 841.5,
           "subvalueLeft": 841.5,
@@ -25458,6 +26293,19 @@
       },
       "regionBarRadius": "3.35544e+07px",
       "regionBarBackground": "oklch(0.979 0.003 264.5)",
+      "regionRampColors": [
+        "oklab(0.424 -0.0151355 -0.198424 / 0.85)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.65)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.5)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.38)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.26)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.18)"
+      ],
+      "regionStatusColors": {
+        "online": "rgb(16, 185, 129)",
+        "partial": "rgb(245, 158, 11)",
+        "offline": "rgb(239, 68, 68)"
+      },
       "regionSegmentsList": [
         {
           "left": 60,
@@ -25471,8 +26319,10 @@
           "total": 8,
           "online": 6,
           "share": 0.421053,
+          "fill": "primary",
+          "ramp": 0.85,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.85)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "亚洲：在线 6 / 共 8 台"
@@ -25489,8 +26339,10 @@
           "total": 4,
           "online": 4,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.65,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.65)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "欧洲：在线 4 / 共 4 台"
@@ -25507,8 +26359,10 @@
           "total": 4,
           "online": 3,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.5,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.5)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "北美洲：在线 3 / 共 4 台"
@@ -25525,8 +26379,10 @@
           "total": 1,
           "online": 0,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.38,
           "opacity": 1,
-          "background": "rgb(239, 68, 68)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.38)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "南美洲：在线 0 / 共 1 台"
@@ -25543,8 +26399,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.26,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.26)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "非洲：在线 1 / 共 1 台"
@@ -25561,8 +26419,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.18,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.18)",
           "borderRadius": "0px",
           "borderRightWidth": 0,
           "ariaLabel": "大洋洲：在线 1 / 共 1 台"
@@ -25749,6 +26609,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "none",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 60,
           "valueLeft": 60,
           "subvalueLeft": null,
@@ -25805,6 +26676,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(0.94 -0.000862611 -0.00895856 / 0.6)"
+          },
           "labelLeft": 320.5,
           "valueLeft": 320.5,
           "subvalueLeft": null,
@@ -25861,6 +26743,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(0.94 -0.000862611 -0.00895856 / 0.6)"
+          },
           "labelLeft": 581,
           "valueLeft": 597,
           "subvalueLeft": null,
@@ -25946,6 +26839,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(0.94 -0.000862611 -0.00895856 / 0.6)"
+          },
           "labelLeft": 841.5,
           "valueLeft": 841.5,
           "subvalueLeft": 841.5,
@@ -27617,6 +28521,19 @@
       },
       "regionBarRadius": "3.35544e+07px",
       "regionBarBackground": "oklch(0.145 0.004 285)",
+      "regionRampColors": [
+        "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.18)"
+      ],
+      "regionStatusColors": {
+        "online": "rgb(16, 185, 129)",
+        "partial": "rgb(245, 158, 11)",
+        "offline": "rgb(239, 68, 68)"
+      },
       "regionSegmentsList": [
         {
           "left": 60,
@@ -27630,8 +28547,10 @@
           "total": 8,
           "online": 6,
           "share": 0.421053,
+          "fill": "primary",
+          "ramp": 0.85,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "亚洲：在线 6 / 共 8 台"
@@ -27648,8 +28567,10 @@
           "total": 4,
           "online": 4,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.65,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "欧洲：在线 4 / 共 4 台"
@@ -27666,8 +28587,10 @@
           "total": 4,
           "online": 3,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.5,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "北美洲：在线 3 / 共 4 台"
@@ -27684,8 +28607,10 @@
           "total": 1,
           "online": 0,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.38,
           "opacity": 1,
-          "background": "rgb(239, 68, 68)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "南美洲：在线 0 / 共 1 台"
@@ -27702,8 +28627,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.26,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "非洲：在线 1 / 共 1 台"
@@ -27720,8 +28647,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.18,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.18)",
           "borderRadius": "0px",
           "borderRightWidth": 0,
           "ariaLabel": "大洋洲：在线 1 / 共 1 台"
@@ -27908,6 +28837,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "none",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 60,
           "valueLeft": 60,
           "subvalueLeft": null,
@@ -27964,6 +28904,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 320.5,
           "valueLeft": 320.5,
           "subvalueLeft": null,
@@ -28020,6 +28971,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 581,
           "valueLeft": 597,
           "subvalueLeft": null,
@@ -28105,6 +29067,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 841.5,
           "valueLeft": 841.5,
           "subvalueLeft": 841.5,
@@ -29814,6 +30787,19 @@
       },
       "regionBarRadius": "3.35544e+07px",
       "regionBarBackground": "oklch(0.979 0.003 264.5)",
+      "regionRampColors": [
+        "oklab(0.424 -0.0151355 -0.198424 / 0.85)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.65)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.5)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.38)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.26)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.18)"
+      ],
+      "regionStatusColors": {
+        "online": "rgb(16, 185, 129)",
+        "partial": "rgb(245, 158, 11)",
+        "offline": "rgb(239, 68, 68)"
+      },
       "regionSegmentsList": [
         {
           "left": 60,
@@ -29827,8 +30813,10 @@
           "total": 8,
           "online": 6,
           "share": 0.421053,
+          "fill": "primary",
+          "ramp": 0.85,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.85)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "亚洲：在线 6 / 共 8 台"
@@ -29845,8 +30833,10 @@
           "total": 4,
           "online": 4,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.65,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.65)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "欧洲：在线 4 / 共 4 台"
@@ -29863,8 +30853,10 @@
           "total": 4,
           "online": 3,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.5,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.5)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "北美洲：在线 3 / 共 4 台"
@@ -29881,8 +30873,10 @@
           "total": 1,
           "online": 0,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.38,
           "opacity": 1,
-          "background": "rgb(239, 68, 68)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.38)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "南美洲：在线 0 / 共 1 台"
@@ -29899,8 +30893,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.26,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.26)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "非洲：在线 1 / 共 1 台"
@@ -29917,8 +30913,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.18,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.18)",
           "borderRadius": "0px",
           "borderRightWidth": 0,
           "ariaLabel": "大洋洲：在线 1 / 共 1 台"
@@ -30105,6 +31103,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "none",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 60,
           "valueLeft": 60,
           "subvalueLeft": null,
@@ -30161,6 +31170,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(0.94 -0.000862611 -0.00895856 / 0.6)"
+          },
           "labelLeft": 320.5,
           "valueLeft": 320.5,
           "subvalueLeft": null,
@@ -30217,6 +31237,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(0.94 -0.000862611 -0.00895856 / 0.6)"
+          },
           "labelLeft": 581,
           "valueLeft": 597,
           "subvalueLeft": null,
@@ -30302,6 +31333,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(0.94 -0.000862611 -0.00895856 / 0.6)"
+          },
           "labelLeft": 841.5,
           "valueLeft": 841.5,
           "subvalueLeft": 841.5,
@@ -32011,6 +33053,19 @@
       },
       "regionBarRadius": "3.35544e+07px",
       "regionBarBackground": "oklch(0.145 0.004 285)",
+      "regionRampColors": [
+        "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.18)"
+      ],
+      "regionStatusColors": {
+        "online": "rgb(16, 185, 129)",
+        "partial": "rgb(245, 158, 11)",
+        "offline": "rgb(239, 68, 68)"
+      },
       "regionSegmentsList": [
         {
           "left": 32,
@@ -32024,8 +33079,10 @@
           "total": 8,
           "online": 6,
           "share": 0.421053,
+          "fill": "primary",
+          "ramp": 0.85,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "亚洲：在线 6 / 共 8 台"
@@ -32042,8 +33099,10 @@
           "total": 4,
           "online": 4,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.65,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "欧洲：在线 4 / 共 4 台"
@@ -32060,8 +33119,10 @@
           "total": 4,
           "online": 3,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.5,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "北美洲：在线 3 / 共 4 台"
@@ -32078,8 +33139,10 @@
           "total": 1,
           "online": 0,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.38,
           "opacity": 1,
-          "background": "rgb(239, 68, 68)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "南美洲：在线 0 / 共 1 台"
@@ -32096,8 +33159,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.26,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "非洲：在线 1 / 共 1 台"
@@ -32114,8 +33179,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.18,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.18)",
           "borderRadius": "0px",
           "borderRightWidth": 0,
           "ariaLabel": "大洋洲：在线 1 / 共 1 台"
@@ -32302,6 +33369,17 @@
           "height": 83,
           "paddingTop": 0,
           "paddingBottom": 12,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "none",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 32,
           "valueLeft": 32,
           "subvalueLeft": null,
@@ -32358,6 +33436,17 @@
           "height": 95,
           "paddingTop": 12,
           "paddingBottom": 12,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 32,
           "valueLeft": 32,
           "subvalueLeft": null,
@@ -32414,6 +33503,17 @@
           "height": 95,
           "paddingTop": 12,
           "paddingBottom": 12,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 32,
           "valueLeft": 48,
           "subvalueLeft": null,
@@ -32499,6 +33599,17 @@
           "height": 82,
           "paddingTop": 12,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 32,
           "valueLeft": 32,
           "subvalueLeft": 32,
@@ -34208,6 +35319,19 @@
       },
       "regionBarRadius": "3.35544e+07px",
       "regionBarBackground": "oklch(0.979 0.003 264.5)",
+      "regionRampColors": [
+        "oklab(0.424 -0.0151355 -0.198424 / 0.85)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.65)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.5)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.38)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.26)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.18)"
+      ],
+      "regionStatusColors": {
+        "online": "rgb(16, 185, 129)",
+        "partial": "rgb(245, 158, 11)",
+        "offline": "rgb(239, 68, 68)"
+      },
       "regionSegmentsList": [
         {
           "left": 32,
@@ -34221,8 +35345,10 @@
           "total": 8,
           "online": 6,
           "share": 0.421053,
+          "fill": "primary",
+          "ramp": 0.85,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.85)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "亚洲：在线 6 / 共 8 台"
@@ -34239,8 +35365,10 @@
           "total": 4,
           "online": 4,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.65,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.65)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "欧洲：在线 4 / 共 4 台"
@@ -34257,8 +35385,10 @@
           "total": 4,
           "online": 3,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.5,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.5)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "北美洲：在线 3 / 共 4 台"
@@ -34275,8 +35405,10 @@
           "total": 1,
           "online": 0,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.38,
           "opacity": 1,
-          "background": "rgb(239, 68, 68)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.38)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "南美洲：在线 0 / 共 1 台"
@@ -34293,8 +35425,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.26,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.26)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "非洲：在线 1 / 共 1 台"
@@ -34311,8 +35445,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.18,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.18)",
           "borderRadius": "0px",
           "borderRightWidth": 0,
           "ariaLabel": "大洋洲：在线 1 / 共 1 台"
@@ -34499,6 +35635,17 @@
           "height": 83,
           "paddingTop": 0,
           "paddingBottom": 12,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "none",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 32,
           "valueLeft": 32,
           "subvalueLeft": null,
@@ -34555,6 +35702,17 @@
           "height": 95,
           "paddingTop": 12,
           "paddingBottom": 12,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "\"\"",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 32,
           "valueLeft": 32,
           "subvalueLeft": null,
@@ -34611,6 +35769,17 @@
           "height": 95,
           "paddingTop": 12,
           "paddingBottom": 12,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "\"\"",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 32,
           "valueLeft": 48,
           "subvalueLeft": null,
@@ -34696,6 +35865,17 @@
           "height": 82,
           "paddingTop": 12,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "\"\"",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 32,
           "valueLeft": 32,
           "subvalueLeft": 32,
@@ -36405,6 +37585,19 @@
       },
       "regionBarRadius": "3.35544e+07px",
       "regionBarBackground": "oklch(0.145 0.004 285)",
+      "regionRampColors": [
+        "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.18)"
+      ],
+      "regionStatusColors": {
+        "online": "rgb(16, 185, 129)",
+        "partial": "rgb(245, 158, 11)",
+        "offline": "rgb(239, 68, 68)"
+      },
       "regionSegmentsList": [
         {
           "left": 60,
@@ -36418,8 +37611,10 @@
           "total": 8,
           "online": 6,
           "share": 0.421053,
+          "fill": "primary",
+          "ramp": 0.85,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "亚洲：在线 6 / 共 8 台"
@@ -36436,8 +37631,10 @@
           "total": 4,
           "online": 4,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.65,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "欧洲：在线 4 / 共 4 台"
@@ -36454,8 +37651,10 @@
           "total": 4,
           "online": 3,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.5,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "北美洲：在线 3 / 共 4 台"
@@ -36472,8 +37671,10 @@
           "total": 1,
           "online": 0,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.38,
           "opacity": 1,
-          "background": "rgb(239, 68, 68)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "南美洲：在线 0 / 共 1 台"
@@ -36490,8 +37691,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.26,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "非洲：在线 1 / 共 1 台"
@@ -36508,8 +37711,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.18,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.18)",
           "borderRadius": "0px",
           "borderRightWidth": 0,
           "ariaLabel": "大洋洲：在线 1 / 共 1 台"
@@ -36696,6 +37901,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "none",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 60,
           "valueLeft": 60,
           "subvalueLeft": null,
@@ -36752,6 +37968,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 320.5,
           "valueLeft": 320.5,
           "subvalueLeft": null,
@@ -36808,6 +38035,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 581,
           "valueLeft": 597,
           "subvalueLeft": null,
@@ -36893,6 +38131,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 841.5,
           "valueLeft": 841.5,
           "subvalueLeft": 841.5,
@@ -38598,6 +39847,19 @@
       },
       "regionBarRadius": "3.35544e+07px",
       "regionBarBackground": "oklch(0.145 0.004 285)",
+      "regionRampColors": [
+        "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.18)"
+      ],
+      "regionStatusColors": {
+        "online": "rgb(16, 185, 129)",
+        "partial": "rgb(245, 158, 11)",
+        "offline": "rgb(239, 68, 68)"
+      },
       "regionSegmentsList": [
         {
           "left": 60,
@@ -38611,8 +39873,10 @@
           "total": 8,
           "online": 6,
           "share": 0.421053,
+          "fill": "primary",
+          "ramp": 0.85,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "亚洲：在线 6 / 共 8 台"
@@ -38629,8 +39893,10 @@
           "total": 4,
           "online": 4,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.65,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "欧洲：在线 4 / 共 4 台"
@@ -38647,8 +39913,10 @@
           "total": 4,
           "online": 3,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.5,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "北美洲：在线 3 / 共 4 台"
@@ -38665,8 +39933,10 @@
           "total": 1,
           "online": 0,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.38,
           "opacity": 1,
-          "background": "rgb(239, 68, 68)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "南美洲：在线 0 / 共 1 台"
@@ -38683,8 +39953,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.26,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "非洲：在线 1 / 共 1 台"
@@ -38701,8 +39973,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.18,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.18)",
           "borderRadius": "0px",
           "borderRightWidth": 0,
           "ariaLabel": "大洋洲：在线 1 / 共 1 台"
@@ -38889,6 +40163,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "none",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 60,
           "valueLeft": 60,
           "subvalueLeft": null,
@@ -38945,6 +40230,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 320.5,
           "valueLeft": 320.5,
           "subvalueLeft": null,
@@ -39001,6 +40297,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 581,
           "valueLeft": 597,
           "subvalueLeft": null,
@@ -39086,6 +40393,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 841.5,
           "valueLeft": 841.5,
           "subvalueLeft": 841.5,
@@ -40797,6 +42115,19 @@
       },
       "regionBarRadius": "3.35544e+07px",
       "regionBarBackground": "oklch(0.979 0.003 264.5)",
+      "regionRampColors": [
+        "oklab(0.424 -0.0151355 -0.198424 / 0.85)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.65)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.5)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.38)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.26)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.18)"
+      ],
+      "regionStatusColors": {
+        "online": "rgb(16, 185, 129)",
+        "partial": "rgb(245, 158, 11)",
+        "offline": "rgb(239, 68, 68)"
+      },
       "regionSegmentsList": [
         {
           "left": 60,
@@ -40810,8 +42141,10 @@
           "total": 8,
           "online": 6,
           "share": 0.421053,
+          "fill": "primary",
+          "ramp": 0.85,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.85)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "亚洲：在线 6 / 共 8 台"
@@ -40828,8 +42161,10 @@
           "total": 4,
           "online": 4,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.65,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.65)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "欧洲：在线 4 / 共 4 台"
@@ -40846,8 +42181,10 @@
           "total": 4,
           "online": 3,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.5,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.5)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "北美洲：在线 3 / 共 4 台"
@@ -40864,8 +42201,10 @@
           "total": 1,
           "online": 0,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.38,
           "opacity": 1,
-          "background": "rgb(239, 68, 68)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.38)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "南美洲：在线 0 / 共 1 台"
@@ -40882,8 +42221,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.26,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.26)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "非洲：在线 1 / 共 1 台"
@@ -40900,8 +42241,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.18,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.18)",
           "borderRadius": "0px",
           "borderRightWidth": 0,
           "ariaLabel": "大洋洲：在线 1 / 共 1 台"
@@ -41088,6 +42431,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "none",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 60,
           "valueLeft": 60,
           "subvalueLeft": null,
@@ -41144,6 +42498,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(0.94 -0.000862611 -0.00895856 / 0.6)"
+          },
           "labelLeft": 320.5,
           "valueLeft": 320.5,
           "subvalueLeft": null,
@@ -41200,6 +42565,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(0.94 -0.000862611 -0.00895856 / 0.6)"
+          },
           "labelLeft": 581,
           "valueLeft": 597,
           "subvalueLeft": null,
@@ -41285,6 +42661,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(0.94 -0.000862611 -0.00895856 / 0.6)"
+          },
           "labelLeft": 841.5,
           "valueLeft": 841.5,
           "subvalueLeft": 841.5,
@@ -42996,6 +44383,19 @@
       },
       "regionBarRadius": "3.35544e+07px",
       "regionBarBackground": "oklch(0.145 0.004 285)",
+      "regionRampColors": [
+        "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.18)"
+      ],
+      "regionStatusColors": {
+        "online": "rgb(16, 185, 129)",
+        "partial": "rgb(245, 158, 11)",
+        "offline": "rgb(239, 68, 68)"
+      },
       "regionSegmentsList": [
         {
           "left": 40,
@@ -43009,8 +44409,10 @@
           "total": 8,
           "online": 6,
           "share": 0.421053,
+          "fill": "primary",
+          "ramp": 0.85,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "亚洲：在线 6 / 共 8 台"
@@ -43027,8 +44429,10 @@
           "total": 4,
           "online": 4,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.65,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "欧洲：在线 4 / 共 4 台"
@@ -43045,8 +44449,10 @@
           "total": 4,
           "online": 3,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.5,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "北美洲：在线 3 / 共 4 台"
@@ -43063,8 +44469,10 @@
           "total": 1,
           "online": 0,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.38,
           "opacity": 1,
-          "background": "rgb(239, 68, 68)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "南美洲：在线 0 / 共 1 台"
@@ -43081,8 +44489,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.26,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "非洲：在线 1 / 共 1 台"
@@ -43099,8 +44509,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.18,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.18)",
           "borderRadius": "0px",
           "borderRightWidth": 0,
           "ariaLabel": "大洋洲：在线 1 / 共 1 台"
@@ -43287,6 +44699,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "none",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 40,
           "valueLeft": 40,
           "subvalueLeft": null,
@@ -43343,6 +44766,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 209.33,
           "valueLeft": 209.33,
           "subvalueLeft": null,
@@ -43399,6 +44833,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 378.66,
           "valueLeft": 394.66,
           "subvalueLeft": null,
@@ -43484,6 +44929,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 547.98,
           "valueLeft": 547.98,
           "subvalueLeft": 547.98,
@@ -45167,6 +46623,19 @@
       },
       "regionBarRadius": "3.35544e+07px",
       "regionBarBackground": "oklch(0.145 0.004 285)",
+      "regionRampColors": [
+        "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.18)"
+      ],
+      "regionStatusColors": {
+        "online": "rgb(16, 185, 129)",
+        "partial": "rgb(245, 158, 11)",
+        "offline": "rgb(239, 68, 68)"
+      },
       "regionSegmentsList": [
         {
           "left": 40,
@@ -45180,8 +46649,10 @@
           "total": 8,
           "online": 6,
           "share": 0.421053,
+          "fill": "primary",
+          "ramp": 0.85,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "亚洲：在线 6 / 共 8 台"
@@ -45198,8 +46669,10 @@
           "total": 4,
           "online": 4,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.65,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "欧洲：在线 4 / 共 4 台"
@@ -45216,8 +46689,10 @@
           "total": 4,
           "online": 3,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.5,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "北美洲：在线 3 / 共 4 台"
@@ -45234,8 +46709,10 @@
           "total": 1,
           "online": 0,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.38,
           "opacity": 1,
-          "background": "rgb(239, 68, 68)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "南美洲：在线 0 / 共 1 台"
@@ -45252,8 +46729,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.26,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "非洲：在线 1 / 共 1 台"
@@ -45270,8 +46749,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.18,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.18)",
           "borderRadius": "0px",
           "borderRightWidth": 0,
           "ariaLabel": "大洋洲：在线 1 / 共 1 台"
@@ -45458,6 +46939,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "none",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 40,
           "valueLeft": 40,
           "subvalueLeft": null,
@@ -45514,6 +47006,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 278,
           "valueLeft": 278,
           "subvalueLeft": null,
@@ -45570,6 +47073,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 516,
           "valueLeft": 532,
           "subvalueLeft": null,
@@ -45655,6 +47169,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 754,
           "valueLeft": 754,
           "subvalueLeft": 754,
@@ -47338,6 +48863,19 @@
       },
       "regionBarRadius": "3.35544e+07px",
       "regionBarBackground": "oklch(0.145 0.004 285)",
+      "regionRampColors": [
+        "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.18)"
+      ],
+      "regionStatusColors": {
+        "online": "rgb(16, 185, 129)",
+        "partial": "rgb(245, 158, 11)",
+        "offline": "rgb(239, 68, 68)"
+      },
       "regionSegmentsList": [
         {
           "left": 60,
@@ -47351,8 +48889,10 @@
           "total": 8,
           "online": 6,
           "share": 0.421053,
+          "fill": "primary",
+          "ramp": 0.85,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "亚洲：在线 6 / 共 8 台"
@@ -47369,8 +48909,10 @@
           "total": 4,
           "online": 4,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.65,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "欧洲：在线 4 / 共 4 台"
@@ -47387,8 +48929,10 @@
           "total": 4,
           "online": 3,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.5,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "北美洲：在线 3 / 共 4 台"
@@ -47405,8 +48949,10 @@
           "total": 1,
           "online": 0,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.38,
           "opacity": 1,
-          "background": "rgb(239, 68, 68)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "南美洲：在线 0 / 共 1 台"
@@ -47423,8 +48969,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.26,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "非洲：在线 1 / 共 1 台"
@@ -47441,8 +48989,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.18,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.18)",
           "borderRadius": "0px",
           "borderRightWidth": 0,
           "ariaLabel": "大洋洲：在线 1 / 共 1 台"
@@ -47629,6 +49179,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "none",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 60,
           "valueLeft": 60,
           "subvalueLeft": null,
@@ -47685,6 +49246,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 320.5,
           "valueLeft": 320.5,
           "subvalueLeft": null,
@@ -47741,6 +49313,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 581,
           "valueLeft": 597,
           "subvalueLeft": null,
@@ -47826,6 +49409,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 841.5,
           "valueLeft": 841.5,
           "subvalueLeft": 841.5,
@@ -49497,6 +51091,19 @@
       },
       "regionBarRadius": "3.35544e+07px",
       "regionBarBackground": "oklch(0.979 0.003 264.5)",
+      "regionRampColors": [
+        "oklab(0.424 -0.0151355 -0.198424 / 0.85)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.65)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.5)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.38)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.26)",
+        "oklab(0.424 -0.0151355 -0.198424 / 0.18)"
+      ],
+      "regionStatusColors": {
+        "online": "rgb(16, 185, 129)",
+        "partial": "rgb(245, 158, 11)",
+        "offline": "rgb(239, 68, 68)"
+      },
       "regionSegmentsList": [
         {
           "left": 60,
@@ -49510,8 +51117,10 @@
           "total": 8,
           "online": 6,
           "share": 0.421053,
+          "fill": "primary",
+          "ramp": 0.85,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.85)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "亚洲：在线 6 / 共 8 台"
@@ -49528,8 +51137,10 @@
           "total": 4,
           "online": 4,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.65,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.65)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "欧洲：在线 4 / 共 4 台"
@@ -49546,8 +51157,10 @@
           "total": 4,
           "online": 3,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.5,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.5)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "北美洲：在线 3 / 共 4 台"
@@ -49564,8 +51177,10 @@
           "total": 1,
           "online": 0,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.38,
           "opacity": 1,
-          "background": "rgb(239, 68, 68)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.38)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "南美洲：在线 0 / 共 1 台"
@@ -49582,8 +51197,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.26,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.26)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "非洲：在线 1 / 共 1 台"
@@ -49600,8 +51217,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.18,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.424 -0.0151355 -0.198424 / 0.18)",
           "borderRadius": "0px",
           "borderRightWidth": 0,
           "ariaLabel": "大洋洲：在线 1 / 共 1 台"
@@ -49788,6 +51407,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "none",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 60,
           "valueLeft": 60,
           "subvalueLeft": null,
@@ -49844,6 +51474,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(0.94 -0.000862611 -0.00895856 / 0.6)"
+          },
           "labelLeft": 320.5,
           "valueLeft": 320.5,
           "subvalueLeft": null,
@@ -49900,6 +51541,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(0.94 -0.000862611 -0.00895856 / 0.6)"
+          },
           "labelLeft": 581,
           "valueLeft": 597,
           "subvalueLeft": null,
@@ -49985,6 +51637,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(0.94 0.009 264.5)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(0.94 -0.000862611 -0.00895856 / 0.6)"
+          },
           "labelLeft": 841.5,
           "valueLeft": 841.5,
           "subvalueLeft": 841.5,
@@ -51656,6 +53319,19 @@
       },
       "regionBarRadius": "3.35544e+07px",
       "regionBarBackground": "oklch(0.145 0.004 285)",
+      "regionRampColors": [
+        "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.18)"
+      ],
+      "regionStatusColors": {
+        "online": "rgb(16, 185, 129)",
+        "partial": "rgb(245, 158, 11)",
+        "offline": "rgb(239, 68, 68)"
+      },
       "regionSegmentsList": [
         {
           "left": 60,
@@ -51669,8 +53345,10 @@
           "total": 8,
           "online": 6,
           "share": 0.421053,
+          "fill": "primary",
+          "ramp": 0.85,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "亚洲：在线 6 / 共 8 台"
@@ -51687,8 +53365,10 @@
           "total": 4,
           "online": 4,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.65,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "欧洲：在线 4 / 共 4 台"
@@ -51705,8 +53385,10 @@
           "total": 4,
           "online": 3,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.5,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "北美洲：在线 3 / 共 4 台"
@@ -51723,8 +53405,10 @@
           "total": 1,
           "online": 0,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.38,
           "opacity": 1,
-          "background": "rgb(239, 68, 68)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "南美洲：在线 0 / 共 1 台"
@@ -51741,8 +53425,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.26,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "非洲：在线 1 / 共 1 台"
@@ -51759,8 +53445,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.18,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.18)",
           "borderRadius": "0px",
           "borderRightWidth": 0,
           "ariaLabel": "大洋洲：在线 1 / 共 1 台"
@@ -51947,6 +53635,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "none",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 60,
           "valueLeft": 60,
           "subvalueLeft": null,
@@ -52003,6 +53702,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 320.5,
           "valueLeft": 320.5,
           "subvalueLeft": null,
@@ -52059,6 +53769,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 581,
           "valueLeft": 597,
           "subvalueLeft": null,
@@ -52144,6 +53865,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 841.5,
           "valueLeft": 841.5,
           "subvalueLeft": 841.5,
@@ -53815,6 +55547,19 @@
       },
       "regionBarRadius": "3.35544e+07px",
       "regionBarBackground": "oklch(0.145 0.004 285)",
+      "regionRampColors": [
+        "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.18)"
+      ],
+      "regionStatusColors": {
+        "online": "rgb(16, 185, 129)",
+        "partial": "rgb(245, 158, 11)",
+        "offline": "rgb(239, 68, 68)"
+      },
       "regionSegmentsList": [
         {
           "left": 60,
@@ -53828,8 +55573,10 @@
           "total": 8,
           "online": 6,
           "share": 0.421053,
+          "fill": "primary",
+          "ramp": 0.85,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "亚洲：在线 6 / 共 8 台"
@@ -53846,8 +55593,10 @@
           "total": 4,
           "online": 4,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.65,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "欧洲：在线 4 / 共 4 台"
@@ -53864,8 +55613,10 @@
           "total": 4,
           "online": 3,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.5,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "北美洲：在线 3 / 共 4 台"
@@ -53882,8 +55633,10 @@
           "total": 1,
           "online": 0,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.38,
           "opacity": 1,
-          "background": "rgb(239, 68, 68)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "南美洲：在线 0 / 共 1 台"
@@ -53900,8 +55653,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.26,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "非洲：在线 1 / 共 1 台"
@@ -53918,8 +55673,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.18,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.18)",
           "borderRadius": "0px",
           "borderRightWidth": 0,
           "ariaLabel": "大洋洲：在线 1 / 共 1 台"
@@ -54106,6 +55863,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "none",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 60,
           "valueLeft": 60,
           "subvalueLeft": null,
@@ -54162,6 +55930,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 320.5,
           "valueLeft": 320.5,
           "subvalueLeft": null,
@@ -54218,6 +55997,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 581,
           "valueLeft": 597,
           "subvalueLeft": null,
@@ -54303,6 +56093,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 841.5,
           "valueLeft": 841.5,
           "subvalueLeft": 841.5,
@@ -55974,6 +57775,19 @@
       },
       "regionBarRadius": "3.35544e+07px",
       "regionBarBackground": "oklch(0.145 0.004 285)",
+      "regionRampColors": [
+        "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.18)"
+      ],
+      "regionStatusColors": {
+        "online": "rgb(16, 185, 129)",
+        "partial": "rgb(245, 158, 11)",
+        "offline": "rgb(239, 68, 68)"
+      },
       "regionSegmentsList": [
         {
           "left": 60,
@@ -55987,8 +57801,10 @@
           "total": 8,
           "online": 6,
           "share": 0.421053,
+          "fill": "primary",
+          "ramp": 0.85,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "亚洲：在线 6 / 共 8 台"
@@ -56005,8 +57821,10 @@
           "total": 4,
           "online": 4,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.65,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "欧洲：在线 4 / 共 4 台"
@@ -56023,8 +57841,10 @@
           "total": 4,
           "online": 3,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.5,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "北美洲：在线 3 / 共 4 台"
@@ -56041,8 +57861,10 @@
           "total": 1,
           "online": 0,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.38,
           "opacity": 1,
-          "background": "rgb(239, 68, 68)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "南美洲：在线 0 / 共 1 台"
@@ -56059,8 +57881,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.26,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "非洲：在线 1 / 共 1 台"
@@ -56077,8 +57901,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.18,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.18)",
           "borderRadius": "0px",
           "borderRightWidth": 0,
           "ariaLabel": "大洋洲：在线 1 / 共 1 台"
@@ -56265,6 +58091,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "none",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 60,
           "valueLeft": 60,
           "subvalueLeft": null,
@@ -56321,6 +58158,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 320.5,
           "valueLeft": 320.5,
           "subvalueLeft": null,
@@ -56377,6 +58225,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 581,
           "valueLeft": 597,
           "subvalueLeft": null,
@@ -56462,6 +58321,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 841.5,
           "valueLeft": 841.5,
           "subvalueLeft": 841.5,
@@ -57874,6 +59744,17 @@
       "height": 98,
       "paddingTop": 0,
       "paddingBottom": 0,
+      "borderLeftWidth": 0,
+      "borderRightWidth": 0,
+      "borderRightColor": "oklch(1 0 0 / 0.08)",
+      "divider": {
+        "content": "\"\"",
+        "position": "absolute",
+        "width": "1px",
+        "height": "98px",
+        "left": "-20px",
+        "backgroundColor": "oklab(1 0 0 / 0.048)"
+      },
       "labelLeft": 841.5,
       "valueLeft": 841.5,
       "subvalueLeft": 841.5,
@@ -58206,6 +60087,19 @@
       },
       "regionBarRadius": "3.35544e+07px",
       "regionBarBackground": "oklch(0.145 0.004 285)",
+      "regionRampColors": [
+        "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.18)"
+      ],
+      "regionStatusColors": {
+        "online": "rgb(16, 185, 129)",
+        "partial": "rgb(245, 158, 11)",
+        "offline": "rgb(239, 68, 68)"
+      },
       "regionSegmentsList": [
         {
           "left": 60,
@@ -58219,8 +60113,10 @@
           "total": 8,
           "online": 6,
           "share": 0.421053,
+          "fill": "primary",
+          "ramp": 0.85,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "亚洲：在线 6 / 共 8 台"
@@ -58237,8 +60133,10 @@
           "total": 4,
           "online": 4,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.65,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "欧洲：在线 4 / 共 4 台"
@@ -58255,8 +60153,10 @@
           "total": 4,
           "online": 3,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.5,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "北美洲：在线 3 / 共 4 台"
@@ -58273,8 +60173,10 @@
           "total": 1,
           "online": 0,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.38,
           "opacity": 1,
-          "background": "rgb(239, 68, 68)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "南美洲：在线 0 / 共 1 台"
@@ -58291,8 +60193,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.26,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "非洲：在线 1 / 共 1 台"
@@ -58309,8 +60213,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.18,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.18)",
           "borderRadius": "0px",
           "borderRightWidth": 0,
           "ariaLabel": "大洋洲：在线 1 / 共 1 台"
@@ -58497,6 +60403,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "none",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 60,
           "valueLeft": 60,
           "subvalueLeft": null,
@@ -58553,6 +60470,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 320.5,
           "valueLeft": 320.5,
           "subvalueLeft": null,
@@ -58609,6 +60537,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 581,
           "valueLeft": 597,
           "subvalueLeft": null,
@@ -58694,6 +60633,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 841.5,
           "valueLeft": 841.5,
           "subvalueLeft": 841.5,
@@ -60106,6 +62056,17 @@
       "height": 98,
       "paddingTop": 0,
       "paddingBottom": 0,
+      "borderLeftWidth": 0,
+      "borderRightWidth": 0,
+      "borderRightColor": "oklch(1 0 0 / 0.08)",
+      "divider": {
+        "content": "\"\"",
+        "position": "absolute",
+        "width": "1px",
+        "height": "98px",
+        "left": "-20px",
+        "backgroundColor": "oklab(1 0 0 / 0.048)"
+      },
       "labelLeft": 841.5,
       "valueLeft": 841.5,
       "subvalueLeft": 841.5,
@@ -60438,6 +62399,19 @@
       },
       "regionBarRadius": "3.35544e+07px",
       "regionBarBackground": "oklch(0.145 0.004 285)",
+      "regionRampColors": [
+        "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.18)"
+      ],
+      "regionStatusColors": {
+        "online": "rgb(16, 185, 129)",
+        "partial": "rgb(245, 158, 11)",
+        "offline": "rgb(239, 68, 68)"
+      },
       "regionSegmentsList": [
         {
           "left": 60,
@@ -60451,8 +62425,10 @@
           "total": 8,
           "online": 6,
           "share": 0.421053,
+          "fill": "primary",
+          "ramp": 0.85,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "亚洲：在线 6 / 共 8 台"
@@ -60469,8 +62445,10 @@
           "total": 4,
           "online": 4,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.65,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "欧洲：在线 4 / 共 4 台"
@@ -60487,8 +62465,10 @@
           "total": 4,
           "online": 3,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.5,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "北美洲：在线 3 / 共 4 台"
@@ -60505,8 +62485,10 @@
           "total": 1,
           "online": 0,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.38,
           "opacity": 1,
-          "background": "rgb(239, 68, 68)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "南美洲：在线 0 / 共 1 台"
@@ -60523,8 +62505,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.26,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "非洲：在线 1 / 共 1 台"
@@ -60541,8 +62525,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.18,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.18)",
           "borderRadius": "0px",
           "borderRightWidth": 0,
           "ariaLabel": "大洋洲：在线 1 / 共 1 台"
@@ -60729,6 +62715,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "none",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 60,
           "valueLeft": 60,
           "subvalueLeft": null,
@@ -60785,6 +62782,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 320.5,
           "valueLeft": 320.5,
           "subvalueLeft": null,
@@ -60841,6 +62849,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 581,
           "valueLeft": 597,
           "subvalueLeft": null,
@@ -60926,6 +62945,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 841.5,
           "valueLeft": 841.5,
           "subvalueLeft": 841.5,
@@ -62338,6 +64368,17 @@
       "height": 98,
       "paddingTop": 0,
       "paddingBottom": 0,
+      "borderLeftWidth": 0,
+      "borderRightWidth": 0,
+      "borderRightColor": "oklch(1 0 0 / 0.08)",
+      "divider": {
+        "content": "\"\"",
+        "position": "absolute",
+        "width": "1px",
+        "height": "98px",
+        "left": "-20px",
+        "backgroundColor": "oklab(1 0 0 / 0.048)"
+      },
       "labelLeft": 841.5,
       "valueLeft": 841.5,
       "subvalueLeft": 841.5,
@@ -62670,6 +64711,19 @@
       },
       "regionBarRadius": "3.35544e+07px",
       "regionBarBackground": "oklch(0.145 0.004 285)",
+      "regionRampColors": [
+        "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.18)"
+      ],
+      "regionStatusColors": {
+        "online": "rgb(16, 185, 129)",
+        "partial": "rgb(245, 158, 11)",
+        "offline": "rgb(239, 68, 68)"
+      },
       "regionSegmentsList": [
         {
           "left": 60,
@@ -62683,8 +64737,10 @@
           "total": 8,
           "online": 6,
           "share": 0.421053,
+          "fill": "primary",
+          "ramp": 0.85,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "亚洲：在线 6 / 共 8 台"
@@ -62701,8 +64757,10 @@
           "total": 4,
           "online": 4,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.65,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "欧洲：在线 4 / 共 4 台"
@@ -62719,8 +64777,10 @@
           "total": 4,
           "online": 3,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.5,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "北美洲：在线 3 / 共 4 台"
@@ -62737,8 +64797,10 @@
           "total": 1,
           "online": 0,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.38,
           "opacity": 1,
-          "background": "rgb(239, 68, 68)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "南美洲：在线 0 / 共 1 台"
@@ -62755,8 +64817,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.26,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "非洲：在线 1 / 共 1 台"
@@ -62773,8 +64837,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.18,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.18)",
           "borderRadius": "0px",
           "borderRightWidth": 0,
           "ariaLabel": "大洋洲：在线 1 / 共 1 台"
@@ -62961,6 +65027,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "none",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 60,
           "valueLeft": 60,
           "subvalueLeft": null,
@@ -63017,6 +65094,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 320.5,
           "valueLeft": 320.5,
           "subvalueLeft": null,
@@ -63073,6 +65161,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 581,
           "valueLeft": 597,
           "subvalueLeft": null,
@@ -63158,6 +65257,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 841.5,
           "valueLeft": 841.5,
           "subvalueLeft": 841.5,
@@ -64570,6 +66680,17 @@
       "height": 98,
       "paddingTop": 0,
       "paddingBottom": 0,
+      "borderLeftWidth": 0,
+      "borderRightWidth": 0,
+      "borderRightColor": "oklch(1 0 0 / 0.08)",
+      "divider": {
+        "content": "\"\"",
+        "position": "absolute",
+        "width": "1px",
+        "height": "98px",
+        "left": "-20px",
+        "backgroundColor": "oklab(1 0 0 / 0.048)"
+      },
       "labelLeft": 841.5,
       "valueLeft": 841.5,
       "subvalueLeft": 841.5,
@@ -64902,6 +67023,19 @@
       },
       "regionBarRadius": "3.35544e+07px",
       "regionBarBackground": "oklch(0.145 0.004 285)",
+      "regionRampColors": [
+        "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
+        "oklab(0.662 -0.0168454 -0.178206 / 0.18)"
+      ],
+      "regionStatusColors": {
+        "online": "rgb(16, 185, 129)",
+        "partial": "rgb(245, 158, 11)",
+        "offline": "rgb(239, 68, 68)"
+      },
       "regionSegmentsList": [
         {
           "left": 60,
@@ -64915,8 +67049,10 @@
           "total": 8,
           "online": 6,
           "share": 0.421053,
+          "fill": "primary",
+          "ramp": 0.85,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "亚洲：在线 6 / 共 8 台"
@@ -64933,8 +67069,10 @@
           "total": 4,
           "online": 4,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.65,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "欧洲：在线 4 / 共 4 台"
@@ -64951,8 +67089,10 @@
           "total": 4,
           "online": 3,
           "share": 0.210526,
+          "fill": "primary",
+          "ramp": 0.5,
           "opacity": 1,
-          "background": "rgb(245, 158, 11)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "北美洲：在线 3 / 共 4 台"
@@ -64969,8 +67109,10 @@
           "total": 1,
           "online": 0,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.38,
           "opacity": 1,
-          "background": "rgb(239, 68, 68)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "南美洲：在线 0 / 共 1 台"
@@ -64987,8 +67129,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.26,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
           "borderRadius": "0px",
           "borderRightWidth": 1,
           "ariaLabel": "非洲：在线 1 / 共 1 台"
@@ -65005,8 +67149,10 @@
           "total": 1,
           "online": 1,
           "share": 0.052632,
+          "fill": "primary",
+          "ramp": 0.18,
           "opacity": 1,
-          "background": "rgb(16, 185, 129)",
+          "background": "oklab(0.662 -0.0168454 -0.178206 / 0.18)",
           "borderRadius": "0px",
           "borderRightWidth": 0,
           "ariaLabel": "大洋洲：在线 1 / 共 1 台"
@@ -65193,6 +67339,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "none",
+            "position": "static",
+            "width": "auto",
+            "height": "auto",
+            "left": "auto",
+            "backgroundColor": "rgba(0, 0, 0, 0)"
+          },
           "labelLeft": 60,
           "valueLeft": 60,
           "subvalueLeft": null,
@@ -65249,6 +67406,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 320.5,
           "valueLeft": 320.5,
           "subvalueLeft": null,
@@ -65305,6 +67473,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 581,
           "valueLeft": 597,
           "subvalueLeft": null,
@@ -65390,6 +67569,17 @@
           "height": 98,
           "paddingTop": 0,
           "paddingBottom": 0,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "borderRightColor": "oklch(1 0 0 / 0.08)",
+          "divider": {
+            "content": "\"\"",
+            "position": "absolute",
+            "width": "1px",
+            "height": "98px",
+            "left": "-20px",
+            "backgroundColor": "oklab(1 0 0 / 0.048)"
+          },
           "labelLeft": 841.5,
           "valueLeft": 841.5,
           "subvalueLeft": null,
@@ -66790,6 +68980,17 @@
       "height": 98,
       "paddingTop": 0,
       "paddingBottom": 0,
+      "borderLeftWidth": 0,
+      "borderRightWidth": 0,
+      "borderRightColor": "oklch(1 0 0 / 0.08)",
+      "divider": {
+        "content": "\"\"",
+        "position": "absolute",
+        "width": "1px",
+        "height": "98px",
+        "left": "-20px",
+        "backgroundColor": "oklab(1 0 0 / 0.048)"
+      },
       "labelLeft": 841.5,
       "valueLeft": 841.5,
       "subvalueLeft": null,

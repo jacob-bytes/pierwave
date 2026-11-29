@@ -7,6 +7,8 @@
 - `hero-390-dark.png` / `hero-390-light.png`：390 卡片（四块堆叠）；
 - `page-390-dark.png` / `page-390-light.png`：390 整页；
 - `area-charts-1440-dark.png` / `area-charts-1440-light.png`：四张趋势图并排 3x 特写；
+- `kpi-grid-1440-{dark,light}.png`：四列 KPI 统计区特写（含 3 条 1px 竖线）；
+- `kpi-grid-390-{dark,light}.png`：390 四行堆叠统计区（无竖线）；
 - `unit-scale-1440-dark.png` / `unit-scale-1440-light.png`：延迟列 3x 特写，
   看 24px 主数值与 12px muted 单位的层级（390 下单位 11px）；
 - `rate-line-closeup-1440-dark.png` / `rate-line-closeup-1440-light.png`：
@@ -64,7 +66,12 @@ latency 220.5px / uptime 220.5px / rate 220.5px / traffic 220.5px）、列距 32
 负载 warning 色、bg-muted/40、6px 圆角、11px）、
 地区分布第一行是标题 + 图例 tags（tags 宽度由内容决定、390 换行、不压条）、
 第二行是整宽 4px 圆角堆叠条（段间 1px 背景色缝、每段宽度 = 节点占比 ≤1%）、
-三档状态色同屏、tags 显示「状态点 + 大洲名 + 在线/总数」且不再按段宽对齐、
+条段只用 `--primary` 品牌色阶（0.85 / 0.65 / 0.5 / 0.38 / 0.26 / 0.18，
+整条没有 warning / destructive 底色）、三档健康状态只由 tags 的三色圆点
+（success-fill / warning-fill / destructive-fill）表达、
+tags 显示「状态点 + 大洲名 + 在线/总数」且不再按段宽对齐、
+四列 KPI 在 ≥md 时列间有 3 条 1px `border/60` 伪元素竖线（390 堆叠时
+完全隐藏），竖线高度 = 统计区高度、不贯穿标题行 / 地区分布、
 悬停明细行数 = min(8, 国家数) 且每行是「国旗 + 国家名 + 在线/总数 + 迷你条」、
 390 无横向溢出、页头高度 ≤240px、地球定尺 240×240（390 下 200px）、
 卡片右缘 = 第 3 张服务器卡
@@ -77,6 +84,8 @@ latency 220.5px / uptime 220.5px / rate 220.5px / traffic 220.5px）、列距 32
 - `viewport-1440-{dark,light}.png`: first viewport at 1440;
 - `hero-390-{dark,light}.png` / `page-390-{dark,light}.png`: card and full page at 390;
 - `area-charts-1440-{dark,light}.png`: 3x close-up of the four trend charts side by side;
+- `kpi-grid-1440-{dark,light}.png`: the four KPI columns (with the three 1px dividers);
+- `kpi-grid-390-{dark,light}.png`: the four stacked KPI rows (no dividers);
 - `unit-scale-1440-{dark,light}.png`: 3x close-up of the latency column showing
   the 24px value and the 12px muted unit (11px at 390);
 - `rate-line-closeup-1440-{dark,light}.png`: 3x close-up of the rate column
@@ -149,13 +158,19 @@ centred at 390; CpuIcon + peak load + name + (load), warning-coloured load,
 bg-muted/40, 6px radius, 11px), a region header with the title plus legend tags
 (content-sized, wrapping at 390, never over the bar), a full-width 4px rounded
 bar below it (1px background-coloured seams, segment widths matching node shares
-≤1%), all three status colours, tags showing dot + continent + online/total and
-no longer aligned to segment widths, the hover breakdown rows = min(8, countries) with
+≤1%), the bar itself using only the `--primary` ramp
+(0.85 / 0.65 / 0.5 / 0.38 / 0.26 / 0.18, no warning or destructive tint) while
+the three-colour legend dots (success-fill / warning-fill / destructive-fill)
+still carry health, tags showing dot + continent + online/total and
+no longer aligned to segment widths, 3 × 1px `border/60` pseudo-element dividers
+between the four KPI columns at ≥md (none when stacked at 390, height equal to
+the stats row so they never reach the headline or the region row), the hover
+breakdown rows = min(8, countries) with
 "flag + country name + online/total + mini bar", no horizontal overflow at 390, the hero ≤240px tall, a 240×240 globe
 (200px at 390), the card's right edge 56px past the third server
 card's right edge, the card no taller than the globe, a 40px overlap between the
 card and the globe (32–48px), a 2.4s breathing ring that turns off under reduced
 motion, and no hover tooltip in any screenshot.
 
-Generated: 2026-11-29T16:43:28.487Z
-Checks: 222/222 passed
+Generated: 2026-11-29T21:00:21.635Z
+Checks: 234/234 passed

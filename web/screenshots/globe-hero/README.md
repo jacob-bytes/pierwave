@@ -10,6 +10,8 @@
 KPI 等分铺满内容宽度，列距 40px，趋势图随列宽变长。
 地球不套卡片、无边框、无底色，只保留一层 primary 的极淡径向光晕（opacity 0.07）；
 `<lg` 时地球落到卡片下方：390 下 200px，`sm` 起 240px。
+四列 KPI 之间在 ≥md 时各有 1 条 **1px** 的 `border/60` 伪元素竖线（共 3 条，
+高度 = 统计区高度，不贯穿标题行 / 地区分布），390 堆叠时完全隐藏。
 
 卡片右缘的像素扫描（1440 亮 / 暗、390 亮 / 暗，隐藏地球后逐列比对）：
 1440 最大相邻色差 **0 / 0**，
@@ -37,9 +39,10 @@ KPI 下方是「地区分布」，**文字与条彻底分离**：第一行是标
 tags（`● 亚洲 10/13  ● 北美 0/1  ● 其他 0/1` 这种形态），tag 宽度由内容
 决定，不再按段宽对齐，390 下自然换行、不压条也不溢出；第二行才是 **4px 高**、
 整宽、圆角的堆叠条。条按节点数降序排列，每段宽度 = 该大洲节点占比
-（误差 ≤1%），段色 = 三档状态的 **fill token**（全在线 success-fill /
-部分离线 warning-fill / 全离线 destructive-fill；文字仍用原语义色），段间
-**1px** 背景色缝；没有节点的大洲不进聚合、不占宽度，没有国家代码的节点归到
+（误差 ≤1%），段色 = **品牌色阶**（`--primary` 的 0.85 / 0.65 / 0.5 /
+0.38 / 0.26 / 0.18，按段序递减；整条不出现红 / 橙），健康状态只由 tags 的
+**圆点**（success-fill / warning-fill / destructive-fill）和 tooltip 表达，
+段间 **1px** 背景色缝；没有节点的大洲不进聚合、不占宽度，没有国家代码的节点归到
 「其他」。图例 tags 与段双向联动：悬停 tag 高亮对应段，悬停段高亮对应 tag；
 键盘聚焦某段时该段提亮、其余段压到 **0.35**，对应 tag 加粗提亮，tooltip
 从「每个大洲一行」切换成该大洲的国家明细。两种行都是「名称左、数字右
@@ -122,9 +125,10 @@ A "Regions" block fills the card's lower blank and aggregates by continent.
 aligned to segment widths; at 390 they wrap naturally without covering the bar
 or overflowing. The second row is the **4px** rounded, full-width stacked bar,
 sorted by node count, each segment's width equal to that continent's node share
-(≤1% error), coloured by the three-state **fill tokens** (all online
-success-fill / partially offline warning-fill / fully offline destructive-fill;
-text keeps the original semantic tokens), with **1px** background-coloured seams;
+(≤1% error), coloured only by the **--primary ramp** (0.85 / 0.65 / 0.5 /
+0.38 / 0.26 / 0.18 by node-count rank; no red or orange in the bar). Health stays
+on the three-colour legend **dots** (success-fill / warning-fill /
+destructive-fill) and in the tooltip; the bar uses **1px** background-coloured seams;
 continents without nodes never enter the aggregation and take no width, and
 nodes without a country code fall under "Other". Tags and segments link both
 ways: hovering a tag highlights its segment and hovering a segment highlights
@@ -175,7 +179,7 @@ only, and `aria-label` / tooltips are unchanged.
 | JP（4 台）/ JP (4 nodes) | 半径 4.5px / 标称直径 9px / 取样 8px |
 | KR（2 台）/ KR (2 nodes) | 半径 3.5px / 标称直径 7px / 取样 6px |
 | HK（1 台）/ HK (1 node) | 半径 2.5px / 标称直径 5px / 取样 3px |
-| 大洲堆叠条 / continent stack | 6 段，条高 4px、宽 1002px；图例 tags 6 个（点 + 名称 + 在线/总数，不按段宽对齐） |
+| 大洲堆叠条 / continent stack | 6 段，条高 4px、宽 1002px；段色为 --primary 0.85→0.18 品牌色阶（无红 / 橙）；图例 tags 6 个（三色圆点 + 名称 + 在线/总数，不按段宽对齐） |
 | 图例 / legend | 球右下角 24px 圆形 `?`（无可见文案），距球框右 / 下 8px，球面间距 10.42px；悬停 tooltip 12px |
 | 中性点透明度 / neutral dot alpha | 0.48（合成 63, 63, 66，对比度 1.88:1） |
 | 亮区透明度 / lit country alpha | 0.9（亮区对比度 7.34–4.16:1） |
@@ -201,5 +205,5 @@ globe angle before and after hovering the segment farthest from the current angl
 share at both 1440 and 390). `report.json` holds every assertion and geometry /
 pixel reading.
 
-Generated: 2026-11-29T16:41:16.355Z
-Checks: 930/930 passed
+Generated: 2026-11-29T20:28:01.087Z
+Checks: 943/943 passed

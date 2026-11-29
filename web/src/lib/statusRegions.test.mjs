@@ -6,6 +6,7 @@ import {
   REGION_DIMMED_OPACITY,
   REGION_SEGMENT_GAP,
   REGION_SEGMENT_HEIGHT,
+  REGION_SEGMENT_RAMP,
   continentFlagCountry,
   continentGroups,
   continentFocusTarget,
@@ -14,6 +15,7 @@ import {
   countryOnlineRatio,
   regionCountryDetails,
   regionLabels,
+  regionSegmentOpacity,
   regionSegments,
   regionStatus,
 } from "./statusRegions.ts";
@@ -122,6 +124,22 @@ test("三档状态口径：全在线 / 部分离线 / 全离线", () => {
   assert.equal(REGION_SEGMENT_HEIGHT, 4);
   assert.equal(REGION_SEGMENT_GAP, 1);
   assert.equal(REGION_DIMMED_OPACITY, 0.35);
+});
+
+test("堆叠条品牌色阶：0.85→0.18 单调变浅，越界不循环", () => {
+  // 需求给定的六档。
+  assert.deepEqual([...REGION_SEGMENT_RAMP], [0.85, 0.65, 0.5, 0.38, 0.26, 0.18]);
+  assert.deepEqual(
+    REGION_SEGMENT_RAMP.map((_, index) => regionSegmentOpacity(index)),
+    [...REGION_SEGMENT_RAMP],
+  );
+  // 段数多于色阶时沿用最后一档，不会回到深色（否则视觉上会误以为又「更重要」）。
+  assert.equal(regionSegmentOpacity(6), 0.18);
+  assert.equal(regionSegmentOpacity(99), 0.18);
+  // 非法索引按第一档处理；不产生 NaN / undefined。
+  assert.equal(regionSegmentOpacity(-1), 0.85);
+  assert.equal(regionSegmentOpacity(Number.NaN), 0.85);
+  assert.equal(regionSegmentOpacity(1.9), 0.65);
 });
 
 test("堆叠条：每段 share = 节点数 / 全部节点，顺序与聚合一致", () => {

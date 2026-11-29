@@ -64,6 +64,7 @@ import {
   continentOverview,
   countryOnlineRatio,
   regionCountryDetails,
+  regionSegmentOpacity,
   regionSegments,
   regionStatus,
   REGION_DIMMED_OPACITY,
@@ -106,6 +107,8 @@ import { cn } from "@/lib/utils";
  *   CpuIcon + 文案 + 节点名 + (负载)；
  * - 地区分布**文字与条彻底分离**：第一行是标题 + 图例 tags（宽度由内容决定、
  *   可换行、不压条），第二行是整宽 4px 圆角堆叠条，段间 1px 背景色缝；
+ *   条只表达大洲占比：每段用 `--primary` 的不透明度色阶（0.85 → 0.18），
+ *   健康状态只保留在 tags / tooltip 的圆点上，整条不出现红 / 橙；
  *   tags 与段双向悬停联动，完整分布与国家明细在悬停条 / 聚焦段时展开，
  *   同时把右上角地球转到该大洲加权中心并压暗其它大洲。
  *
@@ -138,6 +141,7 @@ function Stat({
   value,
   sub,
   chart,
+  first = false,
 }: {
   /** 断言 / 截图脚本按它定位单列。 */
   kpi: "latency" | "uptime" | "rate" | "traffic";
@@ -148,12 +152,21 @@ function Stat({
   sub?: ReactNode;
   /** KPI 下方的迷你图；无数据时由 `HeroSparkline` 自己画空态。 */
   chart: ReactNode;
+  /** 第一列不画左侧分隔线（竖线落在第 2–4 列的左缘）。 */
+  first?: boolean;
 }) {
   return (
     <div
       data-slot="hero-kpi-column"
       data-kpi={kpi}
-      className="flex min-w-0 items-center gap-3 py-3 first:pt-0 last:pb-0 md:flex-col md:items-stretch md:gap-0 md:py-0"
+      className={cn(
+        "flex min-w-0 items-center gap-3 py-3 first:pt-0 last:pb-0 md:relative md:flex-col md:items-stretch md:gap-0 md:py-0",
+        // ≥md 的四列分隔线：画在列左缘外 20px（正好是 40px 列距的中点），
+        // 1px、`border/60`、高度 = 列高。用伪元素而不是 border / divide-x，
+        // 列内容宽度不会被吃掉 1px（趋势图仍严格跟随列宽）。
+        !first &&
+          "md:before:pointer-events-none md:before:absolute md:before:inset-y-0 md:before:-left-5 md:before:w-px md:before:bg-border/60 md:before:content-[''] max-md:before:hidden",
+      )}
     >
       <div className="min-w-0 flex-1 md:flex-none">
         <div
@@ -318,6 +331,9 @@ function RateFlow({ rate }: { rate: OnlineRate | null }) {
  *
  * 只走 `*-fill` 面积 token：亮色 `--warning` 是接近锈色的文字色，铺成整条
  * 会发褐；文字（tooltip 数字、标签）仍用原 `--warning` 等语义色。
+ *
+ * 只给**圆点 / 迷你条**用：整条堆叠条走 `--primary` 色阶（见
+ * `regionSegmentOpacity`），不让健康状态把条染红 / 黄。
  */
 const REGION_FILL_CLASS: Record<RegionStatus, string> = {
   online: "bg-success-fill",
@@ -557,6 +573,9 @@ function RegionCountryRows({ group }: { group: ContinentGroup }) {
  * - 第二行：4px 高、整宽、圆角的堆叠条；段宽 = 节点数占比；没有节点的大洲
  *   不进聚合、不占宽度；段间 1px 缝由「透明右边框 + 父级背景色」实现，
  *   元素宽度仍严格等于占比；
+ * - 段的底色只走品牌色阶（`--primary` 的 0.85 / 0.65 / 0.5 / 0.38 / 0.26 /
+ *   0.18），按节点数降序分配；健康状态不参与条的颜色，只留在图例圆点与
+ *   tooltip 的迷你条 / 状态文字里；
  * - 悬停 / 聚焦联动是双向的：悬停 tag 高亮对应段，悬停段高亮对应 tag，
  *   同时把右上角地球转到该大洲加权中心并压暗其它段；
  * - tag 悬停既高亮对应段，也展开该国明细；条 / 间隙悬停显示大洲总览；
@@ -689,6 +708,8 @@ function RegionDistribution({
                   const active = activeContinent === group.continent;
                   // 有悬停 / 焦点时只有当前段保持不透明，其余压暗。
                   const dimmed = activeContinent !== null && !active;
+                  // 条只表达占比：按节点数降序取品牌色阶，健康状态不进条色。
+                  const rampOpacity = regionSegmentOpacity(index);
                   return (
                     <span
                       key={group.continent}
@@ -702,6 +723,8 @@ function RegionDistribution({
                       data-region-share={share.toFixed(6)}
                       data-region-active={active ? "true" : "false"}
                       data-region-dimmed={dimmed ? "true" : "false"}
+                      data-region-fill="primary"
+                      data-region-ramp-opacity={rampOpacity}
                       aria-label={t("publicStatus.hero.regionSegmentAria", {
                         name,
                         online: group.online,
@@ -718,10 +741,10 @@ function RegionDistribution({
                           index < segments.length - 1
                             ? REGION_SEGMENT_GAP
                             : 0,
+                        backgroundColor: `color-mix(in oklab, var(--primary) ${rampOpacity * 100}%, transparent)`,
                       }}
                       className={cn(
                         "h-full shrink-0 border-transparent bg-clip-padding transition-[opacity,filter] duration-150 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                        REGION_FILL_CLASS[group.status],
                         active && "brightness-125",
                       )}
                     />
@@ -1082,7 +1105,10 @@ export function Hero({
 
         {/* 四个大数字：<md 堆叠成四行（标题 + 数字 + 迷你图），md 起四列等分。
             卡片内容宽度铺满（xl 1440 下约 970px），列距 40px，每组约 212px；
-            四张迷你图随列宽变长并落在同一条基线上。 */}
+            四张迷你图随列宽变长并落在同一条基线上。≥md 的列间用 1px
+            `border/60` 伪元素竖线分隔（落在 40px 列距中点；390 堆叠时没有
+            竖线）；竖线只属于这四列本身，不会延伸到上面的标题行和下面的
+            地区分布。 */}
         <div
           data-slot="hero-kpi-section"
           className="min-w-0"
@@ -1093,6 +1119,7 @@ export function Hero({
           >
             <Stat
               kpi="latency"
+              first
               label={t("publicStatus.hero.averageLatency")}
               chart={
                 <HeroSparkline

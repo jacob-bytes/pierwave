@@ -16,8 +16,9 @@
  *   ±40px 内相邻列色差 ≤2；渐隐区大洲标签 / 流量文字对比度 ≥4.5:1；
  * - 地球独立成块（无背景 / 边框 / 环 / 影）；图例收成球右下角 24px 圆形 `?`
  *   按钮（距球框右 / 下各 8px），悬停 / 键盘聚焦展开 tooltip；
- * - <lg 地球落到卡片下方，390 下 200px；4px 大洲堆叠条三色 +
- *   其他，图例 tags（状态点 + 名称 + 在线/总数）在条上方、不按段宽对齐、
+ * - <lg 地球落到卡片下方，390 下 200px；4px 大洲堆叠条改用 --primary 品牌
+ *   色阶（0.85→0.18，整条无红 / 橙），健康状态只留在图例圆点与 tooltip；
+ *   图例 tags（状态点 + 名称 + 在线/总数）在条上方、不按段宽对齐、
  *   tags 与段双向悬停联动；悬停展开国家明细（最多 8 行 + N）；
  * - 顶部胶囊 = 定性结论（部分节点异常 / 全部正常 / 全部离线）+ 分色计数
  *   `● 15 在线  ● 2 降级  ● 7 离线`（异常为 0 时省略降级项）+ 低可用率徽章；
@@ -91,6 +92,7 @@ import {
 import {
   REGION_SEGMENT_GAP,
   REGION_SEGMENT_HEIGHT,
+  REGION_SEGMENT_RAMP,
   continentGroups,
   continentFocusTarget,
   regionSegments,
@@ -576,7 +578,9 @@ const report = {
     cardGlobeOverlap: `${CARD_OVERLAP_PX}px (card lg:-mr-14 = ${CARD_EXTEND_PX}px > 16px grid gap)`,
     legend: "small ? button with a hover/focus tooltip, no standing caption",
     regionBar:
-      "stacked 4px bar, width = node share, one aligned label above each segment (dot + short name below 10%, full numbers in the tooltip), country detail on hover/focus",
+      "stacked 4px bar, width = node share, neutral --primary ramp 0.85→0.18 (no red/orange); health stays on the three-colour legend dots and tooltip; one label above each segment, country detail on hover/focus",
+    kpiDividers:
+      "≥md: 3 × 1px border/60 pseudo-element vertical lines between the four KPI columns (hidden when stacked at 390), confined to the stats row",
   },
   fixture: {
     servers: SERVERS.length,
@@ -1155,6 +1159,9 @@ async function openPage(
     reducedMotion,
   });
   const page = await context.newPage();
+  // 3x 截图 + 像素扫描在忙碌机器上偶尔会超过 Playwright 默认 30s；
+  // 只放宽整体默认超时，显式传入的短超时（如 tooltip 3s）不受影响。
+  page.setDefaultTimeout(90_000);
   const consoleErrors = [];
   page.on("console", (message) => {
     if (message.type() === "error") consoleErrors.push(message.text());
@@ -1173,31 +1180,41 @@ async function openPage(
   );
   await page.route("**/api/v1/**", (route) => handleApi(route, status));
   await page.goto(`${base}/status`, { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("[data-hero-card]", { timeout: 30_000 });
-  await page.waitForSelector("[data-node-globe] [data-globe-canvas]", {
-    timeout: 30_000,
-  });
-  await page.waitForFunction(
-    (expectedNodes) => {
-      const canvas = document.querySelector("[data-globe-canvas]");
-      const sparklines = document.querySelectorAll(
-        '[data-slot="hero-sparkline"]',
+  // 连续创建大量 context 时，偶发的首帧空白会让等待超时；重载一次即可恢复，
+  // 不改变任何断言（第二次仍失败才真正报错）。
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      await page.waitForSelector("[data-hero-card]", { timeout: 30_000 });
+      await page.waitForSelector("[data-node-globe] [data-globe-canvas]", {
+        timeout: 30_000,
+      });
+      await page.waitForFunction(
+        (expectedNodes) => {
+          const canvas = document.querySelector("[data-globe-canvas]");
+          const sparklines = document.querySelectorAll(
+            '[data-slot="hero-sparkline"]',
+          );
+          const nodes = document.querySelector("[data-node-globe]");
+          const hint = document.querySelector('[data-slot="hero-globe-hint"]');
+          return (
+            canvas instanceof HTMLCanvasElement &&
+            canvas.width > 100 &&
+            sparklines.length === 4 &&
+            hint !== null &&
+            document.querySelectorAll("[data-region-segment]").length > 0 &&
+            document.querySelector('[data-slot="status-server-grid"]') !== null &&
+            nodes?.getAttribute("data-globe-nodes") === String(expectedNodes)
+          );
+        },
+        expectedNodes,
+        { timeout: 30_000 },
       );
-      const nodes = document.querySelector("[data-node-globe]");
-      const hint = document.querySelector('[data-slot="hero-globe-hint"]');
-      return (
-        canvas instanceof HTMLCanvasElement &&
-        canvas.width > 100 &&
-        sparklines.length === 4 &&
-        hint !== null &&
-        document.querySelectorAll("[data-region-segment]").length > 0 &&
-        document.querySelector('[data-slot="status-server-grid"]') !== null &&
-        nodes?.getAttribute("data-globe-nodes") === String(expectedNodes)
-      );
-    },
-    expectedNodes,
-    { timeout: 30_000 },
-  );
+      break;
+    } catch (error) {
+      if (attempt >= 1) throw error;
+      await page.reload({ waitUntil: "domcontentloaded" });
+    }
+  }
   if (waitForEmpty) {
     await page.waitForFunction(
       () =>
@@ -1744,6 +1761,17 @@ async function measure(page) {
           offline: read("bg-destructive-fill"),
         };
       })(),
+      // 用与 Hero 相同的 color-mix 公式算一份品牌色阶参考值：段底色必须逐档
+      // 命中它，才能证明条完全由 `--primary` 派生、不含红 / 橙。
+      regionRampColors: [0.85, 0.65, 0.5, 0.38, 0.26, 0.18].map((opacity) => {
+        const probe = document.createElement("span");
+        probe.style.pointerEvents = "none";
+        probe.style.backgroundColor = `color-mix(in oklab, var(--primary) ${opacity * 100}%, transparent)`;
+        document.body.appendChild(probe);
+        const color = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return color;
+      }),
       verdictDots: (() => {
         const read = (className) => {
           const probe = document.createElement("span");
@@ -1824,6 +1852,8 @@ async function measure(page) {
             share: Number(element.getAttribute("data-region-share")),
             active: element.getAttribute("data-region-active"),
             dimmed: element.getAttribute("data-region-dimmed"),
+            fill: element.getAttribute("data-region-fill"),
+            ramp: Number(element.getAttribute("data-region-ramp-opacity")),
             ariaLabel: element.getAttribute("aria-label"),
             background: style.backgroundColor,
             opacity: Number(style.opacity),
@@ -1869,10 +1899,25 @@ async function measure(page) {
         emptyHint: element.getAttribute("data-empty-hint"),
         aria: element.getAttribute("aria-label"),
       })),
-      kpiColumns: kpiColumns.map((element) => ({
-        ...rect(element),
-        kpi: element.getAttribute("data-kpi"),
-      })),
+      kpiColumns: kpiColumns.map((element) => {
+        const style = getComputedStyle(element);
+        const before = getComputedStyle(element, "::before");
+        return {
+          ...rect(element),
+          kpi: element.getAttribute("data-kpi"),
+          borderLeftWidth: Number.parseFloat(style.borderLeftWidth),
+          borderRightWidth: Number.parseFloat(style.borderRightWidth),
+          borderRightColor: style.borderRightColor,
+          divider: {
+            content: before.content,
+            position: before.position,
+            width: before.width,
+            height: before.height,
+            left: before.left,
+            backgroundColor: before.backgroundColor,
+          },
+        };
+      }),
       tooltip: tooltip
         ? {
             country: tooltip.getAttribute("data-globe-tooltip-country"),
@@ -2973,7 +3018,7 @@ function assertHeadlineCounts(label, metrics) {
 }
 
 /**
- * 大洲堆叠条：每段宽度 = 节点占比 / 三色映射 / 图例 tags 在条上方 / 不溢出。
+ * 大洲堆叠条：每段宽度 = 节点占比 / 品牌色阶 / 图例 tags 在条上方 / 不溢出。
  *
  * 段与段之间用 1px 透明右边框实现视觉间隙；`getBoundingClientRect` 量到的
  * 元素宽度仍严格等于节点占比（误差 ≤1%），所以这里直接按宽度判定。
@@ -3044,29 +3089,56 @@ function assertRegionBar(label, metrics) {
       widths: metrics.segments.map((segment) => segment.width),
     }),
   );
-  // 三档状态色在 fixture 里各至少一段，且每段底色 = 该状态 token。
+  // 三档健康状态仍在数据里（fixture 三档同屏），但只由圆点表达；条本身
+  // 按节点占比取品牌色阶，不允许出现红 / 橙。
   const statuses = new Set(metrics.segments.map((segment) => segment.status));
   check(
-    `${label}: 绿 / 黄 / 红三档段同屏`,
+    `${label}: 绿 / 黄 / 红三档健康状态同屏（只留给圆点）`,
     statuses.has("online") &&
       statuses.has("partial") &&
       statuses.has("offline"),
     JSON.stringify([...statuses]),
   );
   check(
-    `${label}: 段色与三档状态 token 一一对应`,
-    metrics.segments.every(
-      (segment) =>
-        metrics.regionStatusColors?.[segment.status] === segment.background,
-    ),
+    `${label}: 条段只用品牌色阶（--primary 0.85→0.18），无 success / warning / destructive 底色`,
+    metrics.segments.every((segment, index) => {
+      const expected =
+        metrics.regionRampColors[
+          Math.min(index, metrics.regionRampColors.length - 1)
+        ];
+      return (
+        segment.fill === "primary" &&
+        segment.ramp ===
+          REGION_SEGMENT_RAMP[
+            Math.min(index, REGION_SEGMENT_RAMP.length - 1)
+          ] &&
+        segment.background === expected &&
+        segment.background !== "rgba(0, 0, 0, 0)"
+      );
+    }),
     JSON.stringify({
-      segments: metrics.segments.map((segment) => [
+      segments: metrics.segments.map((segment, index) => [
         segment.continent,
         segment.status,
+        segment.fill,
+        segment.ramp,
         segment.background,
+        metrics.regionRampColors[
+          Math.min(index, metrics.regionRampColors.length - 1)
+        ],
       ]),
-      tokens: metrics.regionStatusColors,
+      ramp: REGION_SEGMENT_RAMP,
     }),
+  );
+  check(
+    `${label}: 图例圆点仍是三色填充（success / warning / destructive）`,
+    new Set(metrics.labels.map((label) => label.dot)).size === 3 &&
+      metrics.labels.every(
+        (label) => label.dot === metrics.regionStatusColors?.[label.status],
+      ),
+    JSON.stringify(
+      metrics.labels.map((label) => [label.status, label.dot]),
+    ),
   );
   // 图例 tags：每段一枚，全部在条的上方；tags 宽度由内容决定，不压条。
   check(
@@ -3233,6 +3305,89 @@ function assertRegionBar(label, metrics) {
     JSON.stringify(other),
   );
 }
+
+/**
+ * 四列 KPI 的竖线：≥md 时列间 3 条 1px `border/60` 伪元素；390 堆叠时完全
+ * 没有竖线。竖线属于列元素本身（height = 列高），不会伸到标题行 / 地区分布。
+ */
+function assertKpiDividers(label, metrics) {
+  const columns = metrics.kpiColumns;
+  const wide = metrics.viewport.width >= 768;
+  const hidden = (column) =>
+    column.divider.position === "static" ||
+    column.divider.backgroundColor === "rgba(0, 0, 0, 0)";
+  if (!wide) {
+    check(
+      `${label}: 390 四列堆叠时没有竖线`,
+      columns.length === 4 &&
+        columns.every(
+          (column) =>
+            hidden(column) &&
+            column.borderLeftWidth === 0 &&
+            column.borderRightWidth === 0,
+        ),
+      JSON.stringify(
+        columns.map((column) => [
+          column.kpi,
+          column.divider.position,
+          column.divider.backgroundColor,
+          column.borderLeftWidth,
+          column.borderRightWidth,
+        ]),
+      ),
+    );
+    return;
+  }
+  const stats = metrics.sections?.find((section) => section.name === "stats")
+    ?.rect;
+  const regions = metrics.sections?.find((section) => section.name === "regions")
+    ?.rect;
+  check(
+    `${label}: ≥md 四列之间恰好 3 条 1px 竖线`,
+    columns.length === 4 &&
+      hidden(columns[0]) &&
+      columns.slice(1).every(
+        (column) =>
+          column.divider.position === "absolute" &&
+          column.divider.content !== "none" &&
+          column.divider.width === "1px" &&
+          column.divider.height === `${column.height}px` &&
+          column.divider.left === "-20px" &&
+          column.divider.backgroundColor !== "rgba(0, 0, 0, 0)",
+      ),
+    JSON.stringify(
+      columns.map((column) => [
+        column.kpi,
+        column.divider.position,
+        column.divider.width,
+        column.divider.height,
+        column.divider.left,
+        column.divider.backgroundColor,
+      ]),
+    ),
+  );
+  check(
+    `${label}: 竖线只在四列统计区内（不贯穿标题行 / 地区分布）`,
+    stats !== undefined &&
+      regions !== undefined &&
+      columns.every(
+        (column) =>
+          column.top >= stats.top - 0.5 &&
+          column.top + column.height <= stats.top + stats.height + 0.5,
+      ) &&
+      stats.top + stats.height <= regions.top + 0.5,
+    JSON.stringify({
+      stats,
+      regions,
+      columns: columns.map((column) => [
+        column.kpi,
+        column.top,
+        column.height,
+      ]),
+    }),
+  );
+}
+
 
 /**
  * 悬停第一段大洲：浮层最多 8 行国家明细，每行是「国旗 + 国家名 + 在线/总数 + 迷你条」。
@@ -4004,7 +4159,24 @@ async function checkHintHover(page, label, metrics) {
   await page.waitForSelector('[data-slot="tooltip-content"]', {
     timeout: 5_000,
   });
-  await page.waitForTimeout(180);
+  // 忙机器上 150ms 的颜色过渡可能还没落到最终值；等到 computed color 真的
+  // 变成 foreground（最多 3s），再读背景，断言本身不变。
+  await page
+    .waitForFunction(
+      (foreground) => {
+        const element = document.querySelector(
+          '[data-slot="hero-globe-hint"]',
+        );
+        return (
+          element !== null &&
+          getComputedStyle(element).color === foreground &&
+          getComputedStyle(element).backgroundColor !== "rgba(0, 0, 0, 0)"
+        );
+      },
+      metrics.foreground,
+      { timeout: 3_000 },
+    )
+    .catch(() => {});
   const style = await page.evaluate(() => {
     const element = document.querySelector('[data-slot="hero-globe-hint"]');
     if (!element) return null;
@@ -4135,6 +4307,7 @@ async function runViewport(browser, base, { width, height, theme }) {
     assertNarrowLayout(label, metrics);
   }
   assertRegionBar(label, metrics);
+  assertKpiDividers(label, metrics);
   await checkHintHover(page, label, metrics);
 
   await captureLocator(page, '[data-slot="hero-globe-stage"]', `globe-${width}-${theme}`);
@@ -4149,6 +4322,11 @@ async function runViewport(browser, base, { width, height, theme }) {
     page,
     '[data-slot="hero-region-distribution"]',
     `region-bar-${width}-${theme}`,
+  );
+  await captureLocator(
+    page,
+    '[data-slot="hero-kpi-section"]',
+    `kpi-grid-${width}-${theme}`,
   );
   if (width < 1024) {
     await capture(page, `page-${width}-${theme}`, { fullPage: true });
@@ -5174,6 +5352,9 @@ const BASE = `http://127.0.0.1:${port}`;
 const browser = await chromium.launch({
   executablePath: CHROME,
   headless: true,
+  // headless + GPU 合成器在本机会让 CSS 过渡 / rAF tween 停在首帧；
+  // 软件光栅化下 hover 与 600ms 聚焦动画都能正常落定，截图也更确定。
+  args: ["--disable-gpu"],
 });
 
 try {
@@ -5296,6 +5477,8 @@ writeFileSync(
 KPI 等分铺满内容宽度，列距 40px，趋势图随列宽变长。
 地球不套卡片、无边框、无底色，只保留一层 primary 的极淡径向光晕（opacity 0.07）；
 \`<lg\` 时地球落到卡片下方：390 下 200px，\`sm\` 起 240px。
+四列 KPI 之间在 ≥md 时各有 1 条 **1px** 的 \`border/60\` 伪元素竖线（共 3 条，
+高度 = 统计区高度，不贯穿标题行 / 地区分布），390 堆叠时完全隐藏。
 
 卡片右缘的像素扫描（1440 亮 / 暗、390 亮 / 暗，隐藏地球后逐列比对）：
 1440 最大相邻色差 **${fadeDark?.edge?.maxEdgeDelta ?? 0} / ${fadeLight?.edge?.maxEdgeDelta ?? 0}**，
@@ -5323,9 +5506,10 @@ KPI 下方是「地区分布」，**文字与条彻底分离**：第一行是标
 tags（\`● 亚洲 10/13  ● 北美 0/1  ● 其他 0/1\` 这种形态），tag 宽度由内容
 决定，不再按段宽对齐，390 下自然换行、不压条也不溢出；第二行才是 **4px 高**、
 整宽、圆角的堆叠条。条按节点数降序排列，每段宽度 = 该大洲节点占比
-（误差 ≤1%），段色 = 三档状态的 **fill token**（全在线 success-fill /
-部分离线 warning-fill / 全离线 destructive-fill；文字仍用原语义色），段间
-**1px** 背景色缝；没有节点的大洲不进聚合、不占宽度，没有国家代码的节点归到
+（误差 ≤1%），段色 = **品牌色阶**（\`--primary\` 的 0.85 / 0.65 / 0.5 /
+0.38 / 0.26 / 0.18，按段序递减；整条不出现红 / 橙），健康状态只由 tags 的
+**圆点**（success-fill / warning-fill / destructive-fill）和 tooltip 表达，
+段间 **1px** 背景色缝；没有节点的大洲不进聚合、不占宽度，没有国家代码的节点归到
 「其他」。图例 tags 与段双向联动：悬停 tag 高亮对应段，悬停段高亮对应 tag；
 键盘聚焦某段时该段提亮、其余段压到 **0.35**，对应 tag 加粗提亮，tooltip
 从「每个大洲一行」切换成该大洲的国家明细。两种行都是「名称左、数字右
@@ -5408,9 +5592,10 @@ A "Regions" block fills the card's lower blank and aggregates by continent.
 aligned to segment widths; at 390 they wrap naturally without covering the bar
 or overflowing. The second row is the **4px** rounded, full-width stacked bar,
 sorted by node count, each segment's width equal to that continent's node share
-(≤1% error), coloured by the three-state **fill tokens** (all online
-success-fill / partially offline warning-fill / fully offline destructive-fill;
-text keeps the original semantic tokens), with **1px** background-coloured seams;
+(≤1% error), coloured only by the **--primary ramp** (0.85 / 0.65 / 0.5 /
+0.38 / 0.26 / 0.18 by node-count rank; no red or orange in the bar). Health stays
+on the three-colour legend **dots** (success-fill / warning-fill /
+destructive-fill) and in the tooltip; the bar uses **1px** background-coloured seams;
 continents without nodes never enter the aggregation and take no width, and
 nodes without a country code fall under "Other". Tags and segments link both
 ways: hovering a tag highlights its segment and hovering a segment highlights
@@ -5461,7 +5646,7 @@ only, and \`aria-label\` / tooltips are unchanged.
 | JP（4 台）/ JP (4 nodes) | ${nodeReading("JP")} |
 | KR（2 台）/ KR (2 nodes) | ${nodeReading("KR")} |
 | HK（1 台）/ HK (1 node) | ${nodeReading("HK")} |
-| 大洲堆叠条 / continent stack | ${wide?.segments?.length ?? 0} 段，条高 ${wide?.regionBar?.height ?? 4}px、宽 ${wide?.regionBar?.width ?? "—"}px；图例 tags ${wide?.labels?.length ?? 0} 个（点 + 名称 + 在线/总数，不按段宽对齐） |
+| 大洲堆叠条 / continent stack | ${wide?.segments?.length ?? 0} 段，条高 ${wide?.regionBar?.height ?? 4}px、宽 ${wide?.regionBar?.width ?? "—"}px；段色为 --primary 0.85→0.18 品牌色阶（无红 / 橙）；图例 tags ${wide?.labels?.length ?? 0} 个（三色圆点 + 名称 + 在线/总数，不按段宽对齐） |
 | 图例 / legend | 球右下角 24px 圆形 \`?\`（无可见文案），距球框右 / 下 8px，球面间距 ${wide?.hintGap ?? "—"}px；悬停 tooltip ${report.metrics["1440/dark-hint-tooltip"]?.fontSize ?? "12px"} |
 | 中性点透明度 / neutral dot alpha | ${wide?.neutralAlpha ?? 0.48}（合成 ${wide?.colors?.neutralSurface?.join(", ") ?? "—"}，对比度 ${wide?.contrast?.neutral ?? "—"}:1） |
 | 亮区透明度 / lit country alpha | ${wide?.countryAlpha ?? 0.9}（亮区对比度 ${wide?.contrast?.litOnline ?? "—"}–${wide?.contrast?.litOffline ?? "—"}:1） |

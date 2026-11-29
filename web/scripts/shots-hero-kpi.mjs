@@ -18,6 +18,9 @@
 // - 最忙节点收成 badge，与标题胶囊同一行右对齐（justify-between）：
 //   CpuIcon + 最高负载 + 节点名 + (load)，负载 warning 色；
 // - 地区分布：标题 + 图例 tags 在条上方，tags 可换行、不按段宽对齐、不压条；
+//   条段只用 --primary 品牌色阶（0.85→0.18，无红 / 橙），健康只留三色圆点；
+// - 四列 KPI：≥md 时列间 3 条 1px `border/60` 伪元素竖线，390 堆叠时隐藏；
+//   竖线只在统计区内，不贯穿标题行 / 地区分布；
 // - 390 亮 / 暗：四行堆叠、无横向溢出、段间距 ≤28px、地球 200px；
 // - 1024 / 1280 只量不截图：三段完整待在卡片内、间距 ≤28px，
 //   四列仍然等分铺满；
@@ -57,6 +60,7 @@ import { GAP_TRANSITION_SLOTS } from "../src/lib/sparkline.ts";
 import {
   REGION_SEGMENT_HEIGHT,
   REGION_SEGMENT_GAP,
+  REGION_SEGMENT_RAMP,
   continentGroups,
   regionSegments,
 } from "../src/lib/statusRegions.ts";
@@ -383,6 +387,9 @@ async function openPage(
     reducedMotion,
   });
   const page = await context.newPage();
+  // 3x 截图 + 像素扫描在忙碌机器上偶尔会超过 Playwright 默认 30s；
+  // 只放宽整体默认超时，显式传入的短超时（如 tooltip 3s）不受影响。
+  page.setDefaultTimeout(90_000);
   const consoleErrors = [];
   page.on("console", (message) => {
     if (message.type() === "error") consoleErrors.push(message.text());
@@ -401,27 +408,36 @@ async function openPage(
   );
   await page.route("**/api/v1/**", (route) => handleApi(route, status));
   await page.goto(`${base}/status`, { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("[data-hero-card]", { timeout: 30_000 });
-  await page.waitForSelector("[data-node-globe] [data-globe-canvas]", {
-    timeout: 30_000,
-  });
-  await page.waitForFunction(
-    () => {
-      const canvas = document.querySelector("[data-globe-canvas]");
-      const sparklines = document.querySelectorAll(
-        '[data-slot="hero-sparkline"]',
+  // 连续创建大量 context 时偶发首帧空白；重载一次即可恢复，不改变断言。
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      await page.waitForSelector("[data-hero-card]", { timeout: 30_000 });
+      await page.waitForSelector("[data-node-globe] [data-globe-canvas]", {
+        timeout: 30_000,
+      });
+      await page.waitForFunction(
+        () => {
+          const canvas = document.querySelector("[data-globe-canvas]");
+          const sparklines = document.querySelectorAll(
+            '[data-slot="hero-sparkline"]',
+          );
+          const nodes = document.querySelector("[data-node-globe]");
+          return (
+            canvas instanceof HTMLCanvasElement &&
+            canvas.width > 100 &&
+            sparklines.length === 4 &&
+            nodes?.getAttribute("data-globe-nodes") === "12"
+          );
+        },
+        null,
+        { timeout: 30_000 },
       );
-      const nodes = document.querySelector("[data-node-globe]");
-      return (
-        canvas instanceof HTMLCanvasElement &&
-        canvas.width > 100 &&
-        sparklines.length === 4 &&
-        nodes?.getAttribute("data-globe-nodes") === "12"
-      );
-    },
-    null,
-    { timeout: 30_000 },
-  );
+      break;
+    } catch (error) {
+      if (attempt >= 1) throw error;
+      await page.reload({ waitUntil: "domcontentloaded" });
+    }
+  }
   await page.evaluate(() => document.fonts.ready);
   // 鼠标停在左上角：截图里不出现 hover / tooltip。
   await page.mouse.move(0, 0);
@@ -588,11 +604,23 @@ async function measure(page) {
         };
       });
       const columnStyle = getComputedStyle(column);
+      const dividerStyle = getComputedStyle(column, "::before");
       return {
         kpi: column.getAttribute("data-kpi"),
         ...toRect(column),
         paddingTop: parseFloat(columnStyle.paddingTop),
         paddingBottom: parseFloat(columnStyle.paddingBottom),
+        borderLeftWidth: parseFloat(columnStyle.borderLeftWidth),
+        borderRightWidth: parseFloat(columnStyle.borderRightWidth),
+        borderRightColor: columnStyle.borderRightColor,
+        divider: {
+          content: dividerStyle.content,
+          position: dividerStyle.position,
+          width: dividerStyle.width,
+          height: dividerStyle.height,
+          left: dividerStyle.left,
+          backgroundColor: dividerStyle.backgroundColor,
+        },
         labelLeft: label ? Number(label.getBoundingClientRect().left.toFixed(2)) : null,
         valueLeft: value
           ? Number(value.getBoundingClientRect().left.toFixed(2))
@@ -953,6 +981,32 @@ async function measure(page) {
       regionBarBackground: regionBar
         ? getComputedStyle(regionBar).backgroundColor
         : null,
+      // 与 Hero 相同的 `color-mix` 公式：段底色必须逐档命中品牌色阶。
+      regionRampColors: [0.85, 0.65, 0.5, 0.38, 0.26, 0.18].map((opacity) => {
+        const probe = document.createElement("span");
+        probe.style.pointerEvents = "none";
+        probe.style.backgroundColor = `color-mix(in oklab, var(--primary) ${opacity * 100}%, transparent)`;
+        document.body.appendChild(probe);
+        const color = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return color;
+      }),
+      regionStatusColors: (() => {
+        const read = (className) => {
+          const probe = document.createElement("span");
+          probe.className = className;
+          probe.style.pointerEvents = "none";
+          document.body.appendChild(probe);
+          const color = getComputedStyle(probe).backgroundColor;
+          probe.remove();
+          return color;
+        };
+        return {
+          online: read("bg-success-fill"),
+          partial: read("bg-warning-fill"),
+          offline: read("bg-destructive-fill"),
+        };
+      })(),
       regionSegmentsList: [
         ...document.querySelectorAll("[data-region-segment]"),
       ].map((element) => ({
@@ -962,6 +1016,8 @@ async function measure(page) {
         total: Number(element.getAttribute("data-region-total")),
         online: Number(element.getAttribute("data-region-online")),
         share: Number(element.getAttribute("data-region-share")),
+        fill: element.getAttribute("data-region-fill"),
+        ramp: Number(element.getAttribute("data-region-ramp-opacity")),
         opacity: Number(getComputedStyle(element).opacity),
         background: getComputedStyle(element).backgroundColor,
         borderRadius: getComputedStyle(element).borderRadius,
@@ -1445,6 +1501,88 @@ function assertAreaFills(label, metrics) {
 }
 
 
+/**
+ * 四列 KPI 的 1px 竖线：≥md 时 3 条（第 2–4 列左缘外 20px 的 ::before），
+ * 390 堆叠时完全隐藏；竖线只属于四列统计区，不伸到标题行 / 地区分布。
+ */
+function assertKpiDividers(label, metrics) {
+  const columns = metrics.columns;
+  const wide = metrics.viewport.width >= 768;
+  const hidden = (column) =>
+    column.divider.position === "static" ||
+    column.divider.backgroundColor === "rgba(0, 0, 0, 0)";
+  if (!wide) {
+    check(
+      `${label}: 390 四列堆叠时没有竖线`,
+      columns.length === 4 &&
+        columns.every(
+          (column) =>
+            hidden(column) &&
+            column.borderLeftWidth === 0 &&
+            column.borderRightWidth === 0,
+        ),
+      JSON.stringify(
+        columns.map((column) => [
+          column.kpi,
+          column.divider.position,
+          column.divider.backgroundColor,
+          column.borderLeftWidth,
+          column.borderRightWidth,
+        ]),
+      ),
+    );
+    return;
+  }
+  const stats = metrics.sections.find((section) => section.name === "stats")
+    ?.rect;
+  const regions = metrics.sections.find((section) => section.name === "regions")
+    ?.rect;
+  check(
+    `${label}: ≥md 四列之间恰好 3 条 1px 竖线`,
+    columns.length === 4 &&
+      hidden(columns[0]) &&
+      columns.slice(1).every(
+        (column) =>
+          column.divider.position === "absolute" &&
+          column.divider.content !== "none" &&
+          column.divider.width === "1px" &&
+          column.divider.height === `${column.height}px` &&
+          column.divider.left === "-20px" &&
+          column.divider.backgroundColor !== "rgba(0, 0, 0, 0)",
+      ),
+    JSON.stringify(
+      columns.map((column) => [
+        column.kpi,
+        column.divider.position,
+        column.divider.width,
+        column.divider.height,
+        column.divider.left,
+        column.divider.backgroundColor,
+      ]),
+    ),
+  );
+  check(
+    `${label}: 竖线只在四列统计区内（不贯穿标题 / 地区分布）`,
+    stats !== undefined &&
+      regions !== undefined &&
+      columns.every(
+        (column) =>
+          column.top >= stats.top - 0.5 &&
+          column.top + column.height <= stats.top + stats.height + 0.5,
+      ) &&
+      stats.top + stats.height <= regions.top + 0.5,
+    JSON.stringify({
+      stats,
+      regions,
+      columns: columns.map((column) => [
+        column.kpi,
+        column.top,
+        column.height,
+      ]),
+    }),
+  );
+}
+
 async function runViewport(browser, base, { width, height, theme }) {
   const label = `${width}/${theme}`;
   const { page, context, consoleErrors } = await openPage(browser, base, {
@@ -1794,7 +1932,13 @@ async function runViewport(browser, base, { width, height, theme }) {
     ),
   );
 
+  await captureLocator(
+    page.locator('[data-slot="hero-kpi-grid"]'),
+    `kpi-grid-${width}-${theme}`,
+  );
+
   if (width >= 1024) {
+    assertKpiDividers(label, metrics);
     const widths = metrics.columns.map((column) => column.width);
     check(
       `${label}: 四列等分（最大差 ≤2px）`,
@@ -2015,15 +2159,51 @@ async function runViewport(browser, base, { width, height, theme }) {
       ),
     );
     check(
-      `${label}: 三档状态色同屏`,
+      `${label}: 条段只用品牌色阶（--primary 0.85→0.18），没有 warning / destructive 底色`,
+      metrics.regionSegmentsList.every((segment, index) => {
+        const expected =
+          metrics.regionRampColors[
+            Math.min(index, metrics.regionRampColors.length - 1)
+          ];
+        return (
+          segment.fill === "primary" &&
+          segment.ramp ===
+            REGION_SEGMENT_RAMP[
+              Math.min(index, REGION_SEGMENT_RAMP.length - 1)
+            ] &&
+          segment.background === expected &&
+          segment.background !== "rgba(0, 0, 0, 0)"
+        );
+      }),
+      JSON.stringify({
+        segments: metrics.regionSegmentsList.map((segment, index) => [
+          segment.continent,
+          segment.status,
+          segment.fill,
+          segment.ramp,
+          segment.background,
+          metrics.regionRampColors[
+            Math.min(index, metrics.regionRampColors.length - 1)
+          ],
+        ]),
+        ramp: REGION_SEGMENT_RAMP,
+      }),
+    );
+    check(
+      `${label}: 三档健康状态同屏，但只由圆点表达`,
       new Set(metrics.regionSegmentsList.map((segment) => segment.status))
-        .size >= 3,
-      JSON.stringify(
-        metrics.regionSegmentsList.map((segment) => [
+        .size >= 3 &&
+        new Set(metrics.regionLabelsList.map((item) => item.dot)).size === 3 &&
+        metrics.regionLabelsList.every(
+          (item) => item.dot === metrics.regionStatusColors?.[item.status],
+        ),
+      JSON.stringify({
+        statuses: metrics.regionSegmentsList.map((segment) => [
           segment.continent,
           segment.status,
         ]),
-      ),
+        dots: metrics.regionLabelsList.map((item) => [item.status, item.dot]),
+      }),
     );
     check(
       `${label}: tags 与段一一对应（颜色/数字），但宽度不按占比`,
@@ -2133,6 +2313,7 @@ async function runViewport(browser, base, { width, height, theme }) {
     await captureCard(page, `hero-${width}-${theme}`);
     await capturePage(page, `viewport-${width}-${theme}`);
   } else {
+    assertKpiDividers(label, metrics);
     const ys = metrics.columns.map((column) => column.top);
     check(
       `${label}: 390 四列堆叠`,
@@ -2235,6 +2416,7 @@ async function runBreakpoint(browser, base, width) {
   });
   const metrics = await measure(page);
   report.metrics[label] = metrics;
+  assertKpiDividers(label, metrics);
   assertSmoothCurves(label, metrics);
   const gaps = sectionGaps(metrics);
   metrics.sectionGaps = gaps;
@@ -2953,6 +3135,9 @@ const BASE = `http://127.0.0.1:${port}`;
 const browser = await chromium.launch({
   executablePath: CHROME,
   headless: true,
+  // headless + GPU 合成器在本机会让 CSS 过渡 / rAF tween 停在首帧；
+  // 软件光栅化下 hover 与 600ms 聚焦动画都能正常落定，截图也更确定。
+  args: ["--disable-gpu"],
 });
 
 try {
@@ -3036,6 +3221,8 @@ writeFileSync(
 - \`hero-390-dark.png\` / \`hero-390-light.png\`：390 卡片（四块堆叠）；
 - \`page-390-dark.png\` / \`page-390-light.png\`：390 整页；
 - \`area-charts-1440-dark.png\` / \`area-charts-1440-light.png\`：四张趋势图并排 3x 特写；
+- \`kpi-grid-1440-{dark,light}.png\`：四列 KPI 统计区特写（含 3 条 1px 竖线）；
+- \`kpi-grid-390-{dark,light}.png\`：390 四行堆叠统计区（无竖线）；
 - \`unit-scale-1440-dark.png\` / \`unit-scale-1440-light.png\`：延迟列 3x 特写，
   看 24px 主数值与 12px muted 单位的层级（390 下单位 11px）；
 - \`rate-line-closeup-1440-dark.png\` / \`rate-line-closeup-1440-light.png\`：
@@ -3093,7 +3280,12 @@ ${columnText}）、列距 32–44px、卡片三段间距 ≤28px（1440 实测 $
 负载 warning 色、bg-muted/40、6px 圆角、11px）、
 地区分布第一行是标题 + 图例 tags（tags 宽度由内容决定、390 换行、不压条）、
 第二行是整宽 4px 圆角堆叠条（段间 1px 背景色缝、每段宽度 = 节点占比 ≤1%）、
-三档状态色同屏、tags 显示「状态点 + 大洲名 + 在线/总数」且不再按段宽对齐、
+条段只用 \`--primary\` 品牌色阶（0.85 / 0.65 / 0.5 / 0.38 / 0.26 / 0.18，
+整条没有 warning / destructive 底色）、三档健康状态只由 tags 的三色圆点
+（success-fill / warning-fill / destructive-fill）表达、
+tags 显示「状态点 + 大洲名 + 在线/总数」且不再按段宽对齐、
+四列 KPI 在 ≥md 时列间有 3 条 1px \`border/60\` 伪元素竖线（390 堆叠时
+完全隐藏），竖线高度 = 统计区高度、不贯穿标题行 / 地区分布、
 悬停明细行数 = min(8, 国家数) 且每行是「国旗 + 国家名 + 在线/总数 + 迷你条」、
 390 无横向溢出、页头高度 ≤240px、地球定尺 240×240（390 下 200px）、
 卡片右缘 = 第 3 张服务器卡
@@ -3106,6 +3298,8 @@ ${columnText}）、列距 32–44px、卡片三段间距 ≤28px（1440 实测 $
 - \`viewport-1440-{dark,light}.png\`: first viewport at 1440;
 - \`hero-390-{dark,light}.png\` / \`page-390-{dark,light}.png\`: card and full page at 390;
 - \`area-charts-1440-{dark,light}.png\`: 3x close-up of the four trend charts side by side;
+- \`kpi-grid-1440-{dark,light}.png\`: the four KPI columns (with the three 1px dividers);
+- \`kpi-grid-390-{dark,light}.png\`: the four stacked KPI rows (no dividers);
 - \`unit-scale-1440-{dark,light}.png\`: 3x close-up of the latency column showing
   the 24px value and the 12px muted unit (11px at 390);
 - \`rate-line-closeup-1440-{dark,light}.png\`: 3x close-up of the rate column
@@ -3178,8 +3372,14 @@ centred at 390; CpuIcon + peak load + name + (load), warning-coloured load,
 bg-muted/40, 6px radius, 11px), a region header with the title plus legend tags
 (content-sized, wrapping at 390, never over the bar), a full-width 4px rounded
 bar below it (1px background-coloured seams, segment widths matching node shares
-≤1%), all three status colours, tags showing dot + continent + online/total and
-no longer aligned to segment widths, the hover breakdown rows = min(8, countries) with
+≤1%), the bar itself using only the \`--primary\` ramp
+(0.85 / 0.65 / 0.5 / 0.38 / 0.26 / 0.18, no warning or destructive tint) while
+the three-colour legend dots (success-fill / warning-fill / destructive-fill)
+still carry health, tags showing dot + continent + online/total and
+no longer aligned to segment widths, 3 × 1px \`border/60\` pseudo-element dividers
+between the four KPI columns at ≥md (none when stacked at 390, height equal to
+the stats row so they never reach the headline or the region row), the hover
+breakdown rows = min(8, countries) with
 "flag + country name + online/total + mini bar", no horizontal overflow at 390, the hero ≤240px tall, a 240×240 globe
 (200px at 390), the card's right edge 56px past the third server
 card's right edge, the card no taller than the globe, a 40px overlap between the
