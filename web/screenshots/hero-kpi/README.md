@@ -23,7 +23,7 @@
 - `hero-reduced-motion-1440-dark.png`：减动效下呼吸环关闭。
 
 断言（`report.json`）：四列等分铺满卡片内容宽度（误差 ≤2px，实测
-latency 219.5px / uptime 219.5px / rate 219.5px / traffic 219.5px）、列距 32–44px、卡片四段间距 ≤28px（1440 实测 headline→stats 27.29px / stats→footer 27.3px / footer→regions 27.31px；
+latency 219.5px / uptime 219.5px / rate 219.5px / traffic 219.5px）、列距 32–44px、卡片四段间距 ≤28px（1440 实测 headline→stats 18.1px / stats→footer 18.11px / footer→regions 18.09px；
 390 实测 headline→stats 20px / stats→footer 20px / footer→regions 12px；1024 / 1280 只量不截图，四段同样完整落在卡片内）、
 数值 24px、标签 / 数值 / 趋势线左对齐、趋势线宽度跟随列宽、
 折线与补线保持 1.5px、四张图都有面积填充（12% ≤ 15%、颜色跟随线色、
@@ -64,7 +64,7 @@ latency 219.5px / uptime 219.5px / rate 219.5px / traffic 219.5px）、列距 32
 
 Checks in `report.json`: four equal tracks filling the card's content width
 (≤2px error; measured latency 219.5px / uptime 219.5px / rate 219.5px / traffic 219.5px), a 32–44px gutter, every card section gap
-≤28px (1440: headline→stats 27.29px / stats→footer 27.3px / footer→regions 27.31px; 390: headline→stats 20px / stats→footer 20px / footer→regions 12px; 1024 / 1280 are
+≤28px (1440: headline→stats 18.1px / stats→footer 18.11px / footer→regions 18.09px; 390: headline→stats 20px / stats→footer 20px / footer→regions 12px; 1024 / 1280 are
 measurement-only, with every section still inside the card), 24px values,
 label/value/chart left-aligned, chart width follows the column, 1.5px lines and
 bridge strokes, an area fill on all four charts (12% ≤ 15%, colour following the
@@ -82,5 +82,5 @@ card's right edge, the card no taller than the globe, a 40px overlap between the
 card and the globe (32–48px), a 2.4s breathing ring that turns off under reduced
 motion, and no hover tooltip in any screenshot.
 
-Generated: 2026-11-29T10:49:56.418Z
-Checks: 129/129 passed
+Generated: 2026-11-29T11:33:23.388Z
+Checks: 135/135 passed

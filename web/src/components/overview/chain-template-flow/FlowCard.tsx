@@ -87,13 +87,13 @@ function CardTooltip({
           {title}
         </p>
         <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5">
-          <dt className="text-background/70">
+          <dt className="text-muted-foreground">
             {t("overview.chainTemplateInsight.tooltipStatus")}
           </dt>
           <dd>{statusText(card.status, t)}</dd>
           {card.tag !== undefined ? (
             <>
-              <dt className="text-background/70">
+              <dt className="text-muted-foreground">
                 {t("overview.chainLatency.flowPathTag")}
               </dt>
               <dd>{tagText(card.tag, t)}</dd>
@@ -103,7 +103,7 @@ function CardTooltip({
         {card.group !== undefined &&
         card.group.trim() !== "" &&
         card.group !== title ? (
-          <p className="mt-1 truncate text-background/70" title={card.group}>
+          <p className="mt-1 truncate text-muted-foreground" title={card.group}>
             {card.group}
           </p>
         ) : null}
@@ -170,15 +170,15 @@ function CardTooltip({
         {card.name}
       </p>
       <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5">
-        <dt className="text-background/70">
+        <dt className="text-muted-foreground">
           {t("overview.chainTemplateInsight.tooltipStatus")}
         </dt>
         <dd>{statusText(card.status, t)}</dd>
-        <dt className="text-background/70">
+        <dt className="text-muted-foreground">
           {t("overview.chainTemplateInsight.tooltipChains")}
         </dt>
         <dd className="font-mono tabular-nums">{card.chains}</dd>
-        <dt className="text-background/70">
+        <dt className="text-muted-foreground">
           {t("overview.chainTemplateInsight.tooltipUsers")}
         </dt>
         <dd className="font-mono tabular-nums">{card.users}</dd>
@@ -475,7 +475,7 @@ export const TemplateCardNode = memo(function TemplateCardNode({
       <TooltipContent
         side="top"
         sideOffset={6}
-        className="max-w-72 bg-foreground text-background"
+        className="max-w-72"
       >
         <CardTooltip card={card} chain={chain} title={title} />
       </TooltipContent>

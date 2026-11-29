@@ -8,14 +8,14 @@
  *
  * 覆盖（中文）：
  * - 1440 / 390、亮 / 暗四套整页与页头截图；
- * - 页头与服务器列表共用 4 列栅格：KPI 卡片占 3 列、地球占最后 1 列
- *   （1440 下 326px，300–340 区间）；卡片向右多占 56px，与地球左缘重叠 40px
+ * - 页头与服务器列表共用 4 列栅格：KPI 卡片占 3 列、地球占最后 1 列并定尺
+ *   280×280 居中（页头高度 ≤290）；卡片向右多占 56px，与球区左缘重叠 40px
  *   （32–48 区间），右缘 = 第 3 张服务器卡右缘 + 56px；
  * - 卡片背景 0–58% 实色、78% 70%、92% 30%、100% 透明；边框由伪元素
  *   60%→100% 遮罩淡出；像素扫描证明右缘没有连续 1px 硬线、卡片—地球交界
  *   ±40px 内相邻列色差 ≤2；渐隐区 chips / 流量文字对比度 ≥4.5:1；
  * - 地球独立成块（无背景 / 边框 / 环 / 影）；图例收成右上角问号 button + tooltip；
- * - <lg 地球落到卡片下方，宽度最多 340px；大洲 chips 三色 + 其他 + N，
+ * - <lg 地球落到卡片下方，390 下 232px（220–240 区间）；大洲 chips 三色 + 其他 + N，
  *   悬停展开国家明细（最多 8 行 + N）；
  * - 陆地点阵 / 节点对比度实测（暗色 foreground 45%、亮色中性点合成 #b3b8c4，
  *   中性 0.48 / 有节点 0.9、自转 0.08 rad/s）；
@@ -29,15 +29,15 @@
  * - 自转（1.5s 两次画布不同）、reduced-motion 静止（两次完全相同）、主题切换重绘。
  *
  * Coverage (English): 1440/390 light & dark page + hero shots; the shared 4-col
- * grid (KPI card 3 cols, globe the last col, 326px at 1440) with the card
- * reaching 56px past the third server card and overlapping the globe by 40px
- * (32–48); a card surface that is solid to 58%, 70% card at 78%, 30% at 92%
+ * grid (KPI card 3 cols, globe the last col at a fixed 280×280 centred, hero
+ * height ≤290) with the card reaching 56px past the third server card and
+ * overlapping the globe stage by 40px (32–48); a card surface that is solid to 58%, 70% card at 78%, 30% at 92%
  * and transparent at 100%, a pseudo-element border masked from 60%, pixel scans
  * proving no continuous 1px right edge and ≤2 adjacent-column delta within
  * ±40px of the card-globe seam, and ≥4.5:1 text contrast for the chips /
  * traffic values in the fade;
  * no card material on the globe, the legend collapsed into a "?" button +
- * tooltip; <lg globe below the card (max 340px); continent chips (three tones +
+ * tooltip; <lg globe below the card (232px at 390); continent chips (three tones +
  * Other + N, country detail on hover) and measured dot/node contrast;
  * 1.5° dot sampling; status-coloured nodes verified from canvas pixels; node
  * radius grows with node count and the node keeps a card-coloured stroke; hover
@@ -379,11 +379,15 @@ const LEGEND_EN = {
   partial: en.publicStatus.hero.globeStatusPartial,
   offline: en.publicStatus.hero.globeStatusOffline,
 };
-/** 地球区域宽度的允许区间：跟随最后 1 列，约 300–340px。 */
-const GLOBE_MIN = 300;
-const GLOBE_MAX = 340;
-/** 1440 下 1400 容器（px-6）最后一列的理论宽度：（1352 - 3×16）/ 4。 */
-const GLOBE_1440 = 326;
+/** 宽屏地球定尺 280×280（最后一列 300–340px 内水平居中）。 */
+const GLOBE_1440 = 280;
+/** <sm（390）地球 232px，落在要求的 220–240 区间。 */
+const GLOBE_NARROW_MIN = 220;
+const GLOBE_NARROW_MAX = 240;
+/** 页头高度上限：地球 280 + 10px 余量。 */
+const HERO_MAX_HEIGHT = 290;
+/** 小问号与地球圆盘之间的最小空隙。 */
+const HINT_MIN_CLEARANCE = 8;
 /** 卡片 `lg:-mr-14` 向右多占的宽度（56px）。 */
 const CARD_EXTEND_PX = 56;
 /** 56px 右伸 − 16px 栅格 gap = 与地球重叠的 40px（要求 32–48px）。 */
@@ -472,7 +476,7 @@ const report = {
   generatedAt: new Date().toISOString(),
   layout: {
     wide: "same 4-col grid as the server list: [ KPI card 3 cols ] [ globe 1 col ]",
-    narrow: "<lg: KPI card / globe below in the last column (max 340px)",
+    narrow: "<lg: KPI card / globe below in the last column (232px at 390, 280px from sm)",
     globeDiameterWide: GLOBE_1440,
     cardRightAlignsThirdServerCard: false,
     cardFade:
@@ -1175,6 +1179,7 @@ async function measure(page) {
     const hero = document.querySelector("[data-hero]");
     const card = document.querySelector("[data-hero-card]");
     const stage = document.querySelector('[data-slot="hero-globe-stage"]');
+    const frame = document.querySelector('[data-slot="hero-globe-frame"]');
     const serverGrid = document.querySelector('[data-slot="status-server-grid"]');
     const chipRow = document.querySelector('[data-slot="hero-region-chips"]');
     const overflowChip = document.querySelector(
@@ -1351,6 +1356,29 @@ async function measure(page) {
         : null,
       stage: rect(stage),
       stageSurface: surface(stage),
+      frame: rect(frame),
+      frameSurface: surface(frame),
+      sections: [
+        {
+          name: "headline",
+          rect: rect(document.querySelector('[data-slot="hero-headline"]')),
+        },
+        {
+          name: "stats",
+          rect: rect(document.querySelector('[data-slot="hero-kpi-section"]')),
+        },
+        {
+          name: "footer",
+          rect: rect(document.querySelector('[data-slot="hero-footer-line"]')),
+        },
+        {
+          name: "regions",
+          rect: rect(chipRow),
+          insetTop: chipRow
+            ? parseFloat(getComputedStyle(chipRow).paddingTop)
+            : 0,
+        },
+      ].filter((section) => section.rect !== null),
       globe: rect(globe),
       globePosition: globe ? getComputedStyle(globe).position : null,
       globeAriaHidden: globe?.getAttribute("aria-hidden") ?? null,
@@ -1521,6 +1549,26 @@ function parseTracks(value) {
     .filter((size) => Number.isFinite(size));
 }
 
+const MAX_SECTION_GAP = 28;
+
+/** 四段（标题 / 统计 / 脚注 / 地区分布）之间的实际视觉间距。 */
+function sectionGaps(metrics) {
+  return metrics.sections.slice(1).map((section, index) => {
+    const previous = metrics.sections[index];
+    return {
+      from: previous.name,
+      to: section.name,
+      gap: Number(
+        (
+          section.rect.top +
+          (section.insetTop ?? 0) -
+          previous.rect.bottom
+        ).toFixed(2),
+      ),
+    };
+  });
+}
+
 function assertCommon(label, metrics, hintAria) {
   check(`${label}: 四条迷你趋势线都在`, metrics.sparklines.length === 4);
   check(
@@ -1649,7 +1697,7 @@ function assertCommon(label, metrics, hintAria) {
  *
  * - KPI 卡片占 3 列 + 2 个 gap，再向右多占 56px（`lg:-mr-14`），
  *   与地球重叠 40px；右缘 = 第 3 张服务器卡右缘 + 56；
- * - 地球占最后 1 列（1440 下 326px），不套卡片材质；
+ * - 地球占最后 1 列、定尺 280×280 居中（页头 280px），不套卡片材质；
  * - 卡片高度不超过地球区域，地区 chips 填在卡片下部。
  */
 function assertWideLayout(label, metrics) {
@@ -1696,21 +1744,42 @@ function assertWideLayout(label, metrics) {
           : null,
     }),
   );
+  const lastTrack = tracks[3] ?? 0;
+  const lastTrackCenter = metrics.hero.right - lastTrack / 2;
   check(
-    `${label}: 地球占最后 1 列（${tracks[3]?.toFixed(1)}px，300–340）`,
-    tracks.length === 4 &&
-      tracks[3] >= GLOBE_MIN - 1 &&
-      tracks[3] <= GLOBE_MAX + 1 &&
-      metrics.disc !== null &&
-      Math.abs(metrics.disc.width - tracks[3]) <= 1,
-    JSON.stringify({ track: tracks[3], disc: metrics.disc }),
-  );
-  check(
-    `${label}: 1440 地球 336px（误差 ≤1px）`,
+    `${label}: 地球定尺 280×280（误差 ≤1px）`,
     metrics.disc !== null &&
       Math.abs(metrics.disc.width - GLOBE_1440) <= 1 &&
       Math.abs(metrics.disc.height - GLOBE_1440) <= 1,
-    JSON.stringify(metrics.disc),
+    JSON.stringify({ disc: metrics.disc, expected: GLOBE_1440 }),
+  );
+  check(
+    `${label}: 地球在最后一列（${lastTrack.toFixed(1)}px）水平居中`,
+    metrics.frame !== null &&
+      Math.abs((metrics.frame.left + metrics.frame.right) / 2 - lastTrackCenter) <=
+        1 &&
+      Math.abs((metrics.disc.left + metrics.disc.right) / 2 - lastTrackCenter) <=
+        1 &&
+      metrics.frame.left >= lastTrackCenter - lastTrack / 2 - 1 &&
+      metrics.frame.right <= metrics.hero.right + 1,
+    JSON.stringify({
+      track: lastTrack,
+      trackCenter: lastTrackCenter,
+      frame: metrics.frame,
+      hero: metrics.hero,
+    }),
+  );
+  check(
+    `${label}: 页头高度 ≤${HERO_MAX_HEIGHT}px（实测 ${metrics.hero?.height}px）`,
+    metrics.hero !== null &&
+      metrics.card !== null &&
+      metrics.hero.height <= HERO_MAX_HEIGHT &&
+      metrics.card.height <= HERO_MAX_HEIGHT,
+    JSON.stringify({
+      hero: metrics.hero,
+      card: metrics.card,
+      limit: HERO_MAX_HEIGHT,
+    }),
   );
   check(
     `${label}: 球区靠右对齐、卡片向右与地球重叠 ${CARD_OVERLAP_PX}px`,
@@ -1735,28 +1804,42 @@ function assertWideLayout(label, metrics) {
   );
   check(
     `${label}: 地球区域没有卡片材质（无底色 / 边框 / 环 / 影）`,
-    metrics.stageSurface !== null &&
-      metrics.stageSurface.backgroundColor === "rgba(0, 0, 0, 0)" &&
-      metrics.stageSurface.backgroundImage === "none" &&
-      [
-        metrics.stageSurface.borderTopWidth,
-        metrics.stageSurface.borderRightWidth,
-        metrics.stageSurface.borderBottomWidth,
-        metrics.stageSurface.borderLeftWidth,
-      ].every((width) => width === "0px") &&
-      metrics.stageSurface.boxShadow === "none",
-    JSON.stringify(metrics.stageSurface),
+    [metrics.stageSurface, metrics.frameSurface].every(
+      (surface) =>
+        surface !== null &&
+        surface.backgroundColor === "rgba(0, 0, 0, 0)" &&
+        surface.backgroundImage === "none" &&
+        [
+          surface.borderTopWidth,
+          surface.borderRightWidth,
+          surface.borderBottomWidth,
+          surface.borderLeftWidth,
+        ].every((width) => width === "0px") &&
+        surface.boxShadow === "none",
+    ),
+    JSON.stringify({
+      stage: metrics.stageSurface,
+      frame: metrics.frameSurface,
+    }),
   );
   check(
-    `${label}: 卡片高度不超过地球区域（300–340）`,
+    `${label}: 卡片高度不超过地球（${metrics.disc?.height}px）且 ≤${HERO_MAX_HEIGHT}px`,
     metrics.card !== null &&
       metrics.disc !== null &&
       metrics.card.height <= metrics.disc.height + 1 &&
-      metrics.card.height <= GLOBE_MAX + 1,
+      metrics.card.height <= HERO_MAX_HEIGHT,
     JSON.stringify({
       cardHeight: metrics.card?.height,
       discHeight: metrics.disc?.height,
     }),
+  );
+  check(
+    `${label}: 卡片四段间距 ≤${MAX_SECTION_GAP}px`,
+    sectionGaps(metrics).length === 3 &&
+      sectionGaps(metrics).every(
+        (item) => item.gap >= 0 && item.gap <= MAX_SECTION_GAP,
+      ),
+    JSON.stringify(sectionGaps(metrics)),
   );
   check(
     `${label}: 四列 KPI 等分铺满卡片内容宽度`,
@@ -1785,13 +1868,33 @@ function assertWideLayout(label, metrics) {
       lastRight: metrics.kpiColumns[3]?.right,
     }),
   );
+  const frame = metrics.frame;
+  const hint = metrics.hint.rect;
+  const centerX = frame ? (frame.left + frame.right) / 2 : Number.NaN;
+  const centerY = frame ? (frame.top + frame.bottom) / 2 : Number.NaN;
+  const radius = metrics.disc
+    ? Math.min(metrics.disc.width, metrics.disc.height) / 2 - 1
+    : Number.NaN;
+  const nearestX = hint
+    ? Math.min(Math.max(centerX, hint.left), hint.right)
+    : Number.NaN;
+  const nearestY = hint
+    ? Math.min(Math.max(centerY, hint.top), hint.bottom)
+    : Number.NaN;
+  const clearance = Math.hypot(centerX - nearestX, centerY - nearestY) - radius;
+  metrics.hintClearance = Number(clearance.toFixed(2));
   check(
-    `${label}: 问号在球区右上角`,
-    metrics.stage !== null &&
-      metrics.hint.rect !== null &&
-      Math.abs(metrics.hint.rect.right - metrics.stage.right) <= 1 &&
-      Math.abs(metrics.hint.rect.top - metrics.stage.top) <= 1,
-    JSON.stringify({ stage: metrics.stage, hint: metrics.hint.rect }),
+    `${label}: 问号贴地球右上角（top-0 right-0）`,
+    frame !== null &&
+      hint !== null &&
+      Math.abs(hint.right - frame.right) <= 1 &&
+      Math.abs(hint.top - frame.top) <= 1,
+    JSON.stringify({ frame, hint }),
+  );
+  check(
+    `${label}: 问号与地球圆盘间隙 ${clearance.toFixed(1)}px ≥ ${HINT_MIN_CLEARANCE}px（不压点阵）`,
+    Number.isFinite(clearance) && clearance >= HINT_MIN_CLEARANCE,
+    JSON.stringify({ frame, hint, radius, clearance }),
   );
 }
 
@@ -1804,22 +1907,72 @@ function assertNarrowLayout(label, metrics) {
     JSON.stringify({ card: metrics.card, stage: metrics.stage }),
   );
   check(
-    `${label}: <lg 球宽跟随容器（300–340）`,
+    `${label}: 390 地球 232px，落在 220–240 区间`,
     metrics.disc !== null &&
-      metrics.disc.width <= GLOBE_MAX + 1 &&
-      metrics.disc.width >= GLOBE_MIN,
+      metrics.disc.width >= GLOBE_NARROW_MIN &&
+      metrics.disc.width <= GLOBE_NARROW_MAX &&
+      Math.abs(metrics.disc.width - 232) <= 1 &&
+      Math.abs(metrics.disc.height - 232) <= 1,
     JSON.stringify(metrics.disc),
   );
   check(
-    `${label}: <lg KPI 卡片满宽、球区水平居中`,
+    `${label}: <lg KPI 卡片满宽、地球水平居中`,
     metrics.card !== null &&
       metrics.hero !== null &&
+      metrics.frame !== null &&
       Math.abs(metrics.card.width - metrics.hero.width) <= 1 &&
       Math.abs(
         (metrics.stage.left + metrics.stage.right) / 2 -
           (metrics.hero.left + metrics.hero.right) / 2,
+      ) <= 1 &&
+      Math.abs(
+        (metrics.frame.left + metrics.frame.right) / 2 -
+          (metrics.hero.left + metrics.hero.right) / 2,
       ) <= 1,
-    JSON.stringify({ card: metrics.card, hero: metrics.hero, stage: metrics.stage }),
+    JSON.stringify({
+      card: metrics.card,
+      hero: metrics.hero,
+      stage: metrics.stage,
+      frame: metrics.frame,
+    }),
+  );
+  const frame = metrics.frame;
+  const hint = metrics.hint.rect;
+  const centerX = frame ? (frame.left + frame.right) / 2 : Number.NaN;
+  const centerY = frame ? (frame.top + frame.bottom) / 2 : Number.NaN;
+  const radius = metrics.disc
+    ? Math.min(metrics.disc.width, metrics.disc.height) / 2 - 1
+    : Number.NaN;
+  const nearestX = hint
+    ? Math.min(Math.max(centerX, hint.left), hint.right)
+    : Number.NaN;
+  const nearestY = hint
+    ? Math.min(Math.max(centerY, hint.top), hint.bottom)
+    : Number.NaN;
+  const clearance = Math.hypot(centerX - nearestX, centerY - nearestY) - radius;
+  metrics.hintClearance = Number(clearance.toFixed(2));
+  check(
+    `${label}: 问号 28×28 贴地球右上角`,
+    frame !== null &&
+      hint !== null &&
+      Math.abs(hint.width - 28) <= 1 &&
+      Math.abs(hint.height - 28) <= 1 &&
+      Math.abs(hint.right - frame.right) <= 1 &&
+      Math.abs(hint.top - frame.top) <= 1,
+    JSON.stringify({ frame, hint }),
+  );
+  check(
+    `${label}: 问号与地球圆盘间隙 ${clearance.toFixed(1)}px ≥ ${HINT_MIN_CLEARANCE}px`,
+    Number.isFinite(clearance) && clearance >= HINT_MIN_CLEARANCE,
+    JSON.stringify({ frame, hint, radius, clearance }),
+  );
+  check(
+    `${label}: 卡片四段间距 ≤${MAX_SECTION_GAP}px`,
+    sectionGaps(metrics).length === 3 &&
+      sectionGaps(metrics).every(
+        (item) => item.gap >= 0 && item.gap <= MAX_SECTION_GAP,
+      ),
+    JSON.stringify(sectionGaps(metrics)),
   );
   check(
     `${label}: 迷你图保持 20px 高`,
@@ -1973,6 +2126,50 @@ async function checkHintTooltip(
       probe.remove();
       return color;
     };
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    const toRgb = (css) => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = css;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+      return [r, g, b];
+    };
+    const luminance = ([r, g, b]) => {
+      const channel = (value) => {
+        const normalized = value / 255;
+        return normalized <= 0.03928
+          ? normalized / 12.92
+          : ((normalized + 0.055) / 1.055) ** 2.4;
+      };
+      return (
+        0.2126 * channel(r) +
+        0.7152 * channel(g) +
+        0.0722 * channel(b)
+      );
+    };
+    const contrast = (a, b) => {
+      const high = Math.max(luminance(a), luminance(b));
+      const low = Math.min(luminance(a), luminance(b));
+      return Number(((high + 0.05) / (low + 0.05)).toFixed(2));
+    };
+    const style = getComputedStyle(element);
+    const background = toRgb(style.backgroundColor);
+    const arrow = element.querySelector("svg");
+    const arrowStyle = arrow ? getComputedStyle(arrow) : null;
+    const directText = [...element.querySelectorAll("*")].filter((node) =>
+      [...node.childNodes].some(
+        (child) =>
+          child.nodeType === Node.TEXT_NODE && child.textContent.trim() !== "",
+      ),
+    );
+    const contrasts = directText.map((node) => ({
+      text: node.textContent.trim().slice(0, 80),
+      color: getComputedStyle(node).color,
+      ratio: contrast(background, toRgb(getComputedStyle(node).color)),
+    }));
     return {
       hint: element.querySelector("[data-globe-hint-text]")?.textContent ?? null,
       legends: [...element.querySelectorAll("[data-globe-legend]")].map(
@@ -1991,6 +2188,24 @@ async function checkHintTooltip(
       text: element.textContent,
       fontSize: getComputedStyle(element).fontSize,
       rect: element.getBoundingClientRect().toJSON(),
+      surface: {
+        theme: document.documentElement.dataset.theme ?? null,
+        background,
+        luminance: Number(luminance(background).toFixed(4)),
+        borderTopWidth: style.borderTopWidth,
+        borderColor: style.borderTopColor,
+        boxShadow: style.boxShadow,
+        color: style.color,
+        arrow: {
+          background: arrowStyle ? toRgb(arrowStyle.backgroundColor) : null,
+          fill: arrowStyle ? toRgb(arrowStyle.fill) : null,
+        },
+        contrasts,
+        minContrast:
+          contrasts.length > 0
+            ? Math.min(...contrasts.map((item) => item.ratio))
+            : null,
+      },
     };
   });
   report.metrics[`${label}-hint-tooltip`] = tip;
@@ -2024,6 +2239,53 @@ async function checkHintTooltip(
     `${label}: 问号 tooltip 12px`,
     tip?.fontSize === "12px",
     String(tip?.fontSize),
+  );
+  const surface = tip?.surface;
+  if (label.includes("light")) {
+    check(
+      `${label}: 亮色 tooltip 是浅色卡片底（背景亮度 ${surface?.luminance} > 0.8）`,
+      typeof surface?.luminance === "number" && surface.luminance > 0.8,
+      JSON.stringify(surface),
+    );
+  } else {
+    check(
+      `${label}: 暗色 tooltip 仍是深色底（背景亮度 ${surface?.luminance} < 0.2）`,
+      typeof surface?.luminance === "number" && surface.luminance < 0.2,
+      JSON.stringify(surface),
+    );
+  }
+  check(
+    `${label}: tooltip 文字对 popover 底 ≥4.5:1（最低 ${surface?.minContrast}）`,
+    typeof surface?.minContrast === "number" && surface.minContrast >= 4.5,
+    JSON.stringify(surface?.contrasts),
+  );
+  check(
+    `${label}: tooltip 箭头与卡片同底色（bg-popover / fill-popover）`,
+    surface?.arrow.background !== null &&
+      surface?.arrow.fill !== null &&
+      surface.arrow.background.join() === surface.background.join() &&
+      surface.arrow.fill.join() === surface.background.join(),
+    JSON.stringify(surface?.arrow),
+  );
+  const viewport = page.viewportSize();
+  check(
+    `${label}: tooltip 完整落在视口内（left ${tip?.rect.left?.toFixed(1)} ≥ 0，right ${tip?.rect.right?.toFixed(1)} ≤ ${viewport?.width}）`,
+    tip?.rect.left >= -0.5 &&
+      tip?.rect.right <= (viewport?.width ?? 0) + 0.5 &&
+      tip?.rect.top >= -0.5 &&
+      tip?.rect.bottom <= (viewport?.height ?? 0) + 0.5,
+    JSON.stringify({ rect: tip?.rect, viewport }),
+  );
+  check(
+    `${label}: tooltip 有 1px border-border 与 shadow-sm`,
+    surface?.borderTopWidth === "1px" &&
+      typeof surface.boxShadow === "string" &&
+      surface.boxShadow !== "none",
+    JSON.stringify({
+      borderTopWidth: surface?.borderTopWidth,
+      borderColor: surface?.borderColor,
+      boxShadow: surface?.boxShadow,
+    }),
   );
   if (shotName) await capture(page, shotName);
   // 收起，避免污染后续截图。
@@ -2596,14 +2858,15 @@ async function runViewport(browser, base, { width, height, theme }) {
   }
 
   // 图例已经收进问号：悬停展开 tooltip，单独留一张证据图。
+  // 1440 / 390 都测：亮色下必须是浅色卡片底，不能是黑底。
+  await checkHintTooltip(
+    page,
+    label,
+    HINT_ZH,
+    LEGEND_ZH,
+    `hint-tooltip-${width}-${theme}`,
+  );
   if (width >= 1024) {
-    await checkHintTooltip(
-      page,
-      label,
-      HINT_ZH,
-      LEGEND_ZH,
-      `hint-tooltip-${width}-${theme}`,
-    );
     await checkRegionDetail(page, label, width, theme);
     await checkRegionFocus(page, label, width, theme);
   }
@@ -3015,6 +3278,8 @@ async function runOverflow(browser, base) {
       JSON.stringify(metrics.sparklines.map((line) => [line.width, line.height])),
     );
     assertRegionChips(label, metrics);
+    // 中间断点也展开问号浮层：768 下地球在左列，浮层必须收窄后仍落在视口内。
+    await checkHintTooltip(page, label, HINT_ZH, LEGEND_ZH, null);
     if (width >= 1024) {
       const overlap =
         metrics.card !== null && metrics.stage !== null
@@ -3287,13 +3552,13 @@ writeFileSync(
 **中文**：探针页（\`/status\`）页头与服务器列表共用同一套栅格
 （\`grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4\`）。KPI 卡片占
 3 列（xl）/ 2 列（lg、sm），再向右多占 **${CARD_EXTEND_PX}px**（\`lg:-mr-14\`），
-越过 16px 栏距后**压住地球左缘 ${CARD_OVERLAP_PX}px**；地球仍占最后 1 列、
+越过 16px 栏距后**压住球区左缘 ${CARD_OVERLAP_PX}px**（地球本身约 17px）；地球占最后 1 列、定尺 280×280 居中、
 宽 **${wide?.disc?.width ?? GLOBE_1440}px**。卡片背景 0–58% 实色，58% → 78%
 平滑降到 70% 卡片色，78% → 92% 降到 30%，100% 全透明；1px 边框改由
 \`::before\` 描边并加 60% → 100% 的水平遮罩，右端没有硬线。卡片里的四列
 KPI 等分铺满内容宽度，列距 40px，面积图随列宽变长。
 地球不套卡片、无边框、无底色，只保留一层 primary 5% 的径向光晕；
-\`<lg\` 时地球落到卡片下方，宽度最多 340px。
+\`<lg\` 时地球落到卡片下方：390 下 232px，\`sm\` 起 280px。
 
 卡片右缘的像素扫描（1440 亮 / 暗、390 亮 / 暗，隐藏地球后逐列比对）：
 1440 最大相邻色差 **${fadeDark?.edge?.maxEdgeDelta ?? 0} / ${fadeLight?.edge?.maxEdgeDelta ?? 0}**，
@@ -3335,26 +3600,27 @@ chip 时，右上角地球在 **600ms** 内以 \`ease-out\` 转到该大洲有�
 1440（同一套 4 列栅格）
 ┌─────────────────────────────────────────────────┐┌───────────────┐
 │ KPI 卡片：3 列（1010px）+ 向右 56px 渐隐          ││            [?]│
-│ 结论 · 四列等分铺满 / 40px 列距 · 脚注             ││  点阵地球 326px│
+│ 结论 · 四列等分铺满 / 40px 列距 · 脚注             ││ 点阵地球 280px │
 │ 地区分布 亚洲 6/8 欧洲 4/4 … +1   ← 58% 后淡出 →  ││               │
 └─────────────────────────────────────────────────┘└───────────────┘
-              └─ 卡片尾部压住地球左缘 40px（无边框硬线）─┘
+              └─ 卡片尾部压住球区左缘 40px（地球本身 17px，无硬线）─┘
 
-390：KPI 卡片满宽（右缘同样渐隐）→ 四块 KPI 堆叠 → 大洲 chips 换行 → 地球 340px 居中
+390：KPI 卡片满宽（右缘同样渐隐）→ 四块 KPI 堆叠 → 大洲 chips 换行 → 地球 232px 居中
 \`\`\`
 
 **English**: The probe header now shares the server-list grid
 (\`grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4\`). The KPI card spans
 three columns at xl (two at lg/sm) and reaches **${CARD_EXTEND_PX}px** further
 right (\`lg:-mr-14\`), crossing the 16px gutter to overlap the globe's left edge
-by **${CARD_OVERLAP_PX}px**; the globe still owns the last column and stays
+by **${CARD_OVERLAP_PX}px** into the globe stage (about 17px over the globe
+itself); the globe owns the last column at a fixed 280×280, centred, and stays
 **${wide?.disc?.width ?? GLOBE_1440}px** wide. The card surface is solid to 58%,
 eases to 70% card colour at 78% and 30% at 92%, and is fully transparent at 100%;
 its 1px border is now a \`::before\` stroke masked from 60% to 100%, so the right
 end has no hard line. The four KPI tracks split the card's content width evenly
 with a 40px gutter, and the area charts stretch with them. The globe keeps no card
 surface, border or fill — only the faint 5% primary radial glow; below \`lg\` it
-drops under the card at up to 340px.
+drops under the card: 232px at 390 and 280px from \`sm\`.
 
 Right-edge pixel scan (1440 light / dark and 390 light / dark, with the globe
 hidden): max adjacent channel delta **${fadeDark?.edge?.maxEdgeDelta ?? 0} /
@@ -3407,8 +3673,8 @@ only, and \`aria-label\` / tooltips are unchanged.
 | 项目 / Item | 值 / Value |
 |---|---|
 | 地球直径 / globe diameter | ${wide?.disc?.width ?? GLOBE_1440} × ${wide?.disc?.height ?? GLOBE_1440} px |
-| 页头高度 / hero height | ${wide?.hero?.height ?? GLOBE_1440} px |
-| KPI 卡片 / KPI card | ${wide?.card?.width ?? 1010} × ${wide?.card?.height ?? 326} px |
+| 页头高度 / hero height | ${wide?.hero?.height ?? GLOBE_1440} px（≤${HERO_MAX_HEIGHT}） |
+| KPI 卡片 / KPI card | ${wide?.card?.width ?? 1010} × ${wide?.card?.height ?? 280} px |
 | 页头栅格 / hero grid | ${wide?.heroGrid?.gridTemplateColumns ?? "326px 326px 326px 326px"} + ${wide?.heroGrid?.columnGap ?? "16px"} |
 | 第 3 张服务器卡右缘 / 3rd server-card right | ${wide?.serverCards?.[2]?.right ?? "—"} px |
 | 卡片右缘 / card right | ${wide?.card?.right ?? "—"} px（= 第 3 张卡 + ${CARD_EXTEND_PX}px） |

@@ -70,7 +70,8 @@ import { cn } from "@/lib/utils";
  * 版式：页头与下方服务器格子共用同一套栅格（`PUBLIC_STATUS_GRID`：1 / 2 / 3 / 4
  * 列）。KPI 卡片占 3 列（xl）/ 2 列（lg、sm），地球占最后 1 列——因此 1440 下
  * 卡片右缘与第 3 张服务器卡的右缘严格对齐。地球区域不套卡片、无边框、无底色，
- * 直接落在页面背景上，宽度跟随最后 1 列（1440 下 326px）。
+ * 直接落在页面背景上；地球本身定尺 **280×280** 并在最后一列水平居中，
+ * 页头行高随之为 280px（390 下 232px，落在 220–240 区间）。
  * <lg 时地球落到 KPI 卡片下方，成为同一栅格里的独立单元格。
  *
  * - 在线 x/y 只在这里出现（旧汇总卡已删除）；
@@ -92,11 +93,11 @@ import { cn } from "@/lib/utils";
  * 四列共用一条「数据收集中」提示，只由第一张空图在右下角写一次
  * （详见 `HeroSparkline`）。
  *
- * 高度方向：卡片与地球同高（1440 下都是 326px）。<lg 卡片不在同一行、高度由
+ * 高度方向：卡片与地球同高（1440 下都是 280px）。<lg 卡片不在同一行、高度由
  * 内容决定，四段之间用 20 / 20 / 12px 的外边距分组；≥lg 卡片被地球撑高，
  * 四段改为 `justify-evenly` + 12px 最小间距，多出来的高度平均分给卡片上下
- * 内边距和四段之间（1440 实测约 27px），不再把空白堆在「脚注」与「地区分布」
- * 之间。
+ * 内边距和四段之间（1440 实测约 18px，上限仍 ≤28px），不再把空白堆在
+ * 「脚注」与「地区分布」之间。
  */
 
 /**
@@ -892,73 +893,81 @@ export function Hero({
       </Card>
 
       {/* 地球是页头最后 1 列的独立单元格：不套卡片、无边框底色，直接落在
-          页面背景上。宽度跟随最后 1 列（1440 时为 326px），但整体封顶
-          340px；<lg 落到卡片下方。 */}
+          页面背景上。外层占满最后一列，内层地球定尺 280×280 并水平居中
+          （390 下 232px），页头行高由地球决定；<lg 落到卡片下方。 */}
       <div
         data-slot="hero-globe-stage"
-        className="relative z-0 mx-auto w-full max-w-[340px] min-w-0 self-center sm:col-span-1"
+        className="relative z-0 mx-auto w-full min-w-0 self-center sm:col-span-1"
       >
-        <NodeGlobe
-          servers={servers}
-          focus={globeFocus}
-          className="aspect-square w-full"
-        />
-        {/* 图例收成一个小问号：悬停 / 聚焦才展开，球下方不再常驻一行说明。 */}
-        <TooltipProvider delayDuration={150}>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t("publicStatus.hero.globeHintAria")}
-                data-slot="hero-globe-hint"
-                className="absolute top-0 right-0 text-muted-foreground hover:text-foreground"
+        <div
+          data-slot="hero-globe-frame"
+          className="relative mx-auto aspect-square w-[232px] max-w-full sm:w-[280px]"
+        >
+          <NodeGlobe
+            servers={servers}
+            focus={globeFocus}
+            className="aspect-square w-full"
+          />
+          {/* 图例收成一个小问号：悬停 / 聚焦才展开，球下方不再常驻一行说明。
+              按钮贴地球右上角；圆角留出的空隙保证它不压到点阵。 */}
+          <TooltipProvider delayDuration={150}>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t("publicStatus.hero.globeHintAria")}
+                  data-slot="hero-globe-hint"
+                  className="absolute top-0 right-0 text-muted-foreground hover:text-foreground max-sm:min-h-7 max-sm:min-w-7"
+                >
+                  <CircleHelpIcon className="icon-sm" aria-hidden="true" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent
+                side="left"
+                align="start"
+                sideOffset={8}
+                collisionPadding={8}
+                className="max-w-[16rem] items-start leading-normal text-pretty lg:max-w-[22rem]"
               >
-                <CircleHelpIcon className="icon-sm" aria-hidden="true" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent
-              side="left"
-              align="start"
-              className="max-w-[22rem] items-start leading-normal text-pretty"
-            >
-              <div className="flex flex-col gap-1.5">
-                <span data-globe-hint-text>{t("publicStatus.hero.globeHint")}</span>
-                <span
-                  data-globe-legend="online"
-                  className="inline-flex items-center gap-1.5 text-success"
-                >
+                <div className="flex flex-col gap-1.5">
+                  <span data-globe-hint-text>{t("publicStatus.hero.globeHint")}</span>
                   <span
-                    aria-hidden="true"
-                    className="size-1.5 rounded-full bg-success"
-                  />
-                  {t("publicStatus.hero.globeStatusOnline")}
-                </span>
-                <span
-                  data-globe-legend="partial"
-                  className="inline-flex items-center gap-1.5 text-warning"
-                >
+                    data-globe-legend="online"
+                    className="inline-flex items-center gap-1.5 text-success"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="size-1.5 rounded-full bg-success"
+                    />
+                    {t("publicStatus.hero.globeStatusOnline")}
+                  </span>
                   <span
-                    aria-hidden="true"
-                    className="size-1.5 rounded-full bg-warning"
-                  />
-                  {t("publicStatus.hero.globeStatusPartial")}
-                </span>
-                <span
-                  data-globe-legend="offline"
-                  className="inline-flex items-center gap-1.5 text-destructive"
-                >
+                    data-globe-legend="partial"
+                    className="inline-flex items-center gap-1.5 text-warning"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="size-1.5 rounded-full bg-warning"
+                    />
+                    {t("publicStatus.hero.globeStatusPartial")}
+                  </span>
                   <span
-                    aria-hidden="true"
-                    className="size-1.5 rounded-full bg-destructive"
-                  />
-                  {t("publicStatus.hero.globeStatusOffline")}
-                </span>
-              </div>
-            </TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
+                    data-globe-legend="offline"
+                    className="inline-flex items-center gap-1.5 text-destructive"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="size-1.5 rounded-full bg-destructive"
+                    />
+                    {t("publicStatus.hero.globeStatusOffline")}
+                  </span>
+                </div>
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+        </div>
       </div>
     </div>
   );

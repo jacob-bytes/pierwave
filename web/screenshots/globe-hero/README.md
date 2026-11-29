@@ -3,13 +3,13 @@
 **中文**：探针页（`/status`）页头与服务器列表共用同一套栅格
 （`grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4`）。KPI 卡片占
 3 列（xl）/ 2 列（lg、sm），再向右多占 **56px**（`lg:-mr-14`），
-越过 16px 栏距后**压住地球左缘 40px**；地球仍占最后 1 列、
-宽 **326px**。卡片背景 0–58% 实色，58% → 78%
+越过 16px 栏距后**压住球区左缘 40px**（地球本身约 17px）；地球占最后 1 列、定尺 280×280 居中、
+宽 **280px**。卡片背景 0–58% 实色，58% → 78%
 平滑降到 70% 卡片色，78% → 92% 降到 30%，100% 全透明；1px 边框改由
 `::before` 描边并加 60% → 100% 的水平遮罩，右端没有硬线。卡片里的四列
 KPI 等分铺满内容宽度，列距 40px，面积图随列宽变长。
 地球不套卡片、无边框、无底色，只保留一层 primary 5% 的径向光晕；
-`<lg` 时地球落到卡片下方，宽度最多 340px。
+`<lg` 时地球落到卡片下方：390 下 232px，`sm` 起 280px。
 
 卡片右缘的像素扫描（1440 亮 / 暗、390 亮 / 暗，隐藏地球后逐列比对）：
 1440 最大相邻色差 **0 / 0**，
@@ -51,26 +51,27 @@ chip 时，右上角地球在 **600ms** 内以 `ease-out` 转到该大洲有节�
 1440（同一套 4 列栅格）
 ┌─────────────────────────────────────────────────┐┌───────────────┐
 │ KPI 卡片：3 列（1010px）+ 向右 56px 渐隐          ││            [?]│
-│ 结论 · 四列等分铺满 / 40px 列距 · 脚注             ││  点阵地球 326px│
+│ 结论 · 四列等分铺满 / 40px 列距 · 脚注             ││ 点阵地球 280px │
 │ 地区分布 亚洲 6/8 欧洲 4/4 … +1   ← 58% 后淡出 →  ││               │
 └─────────────────────────────────────────────────┘└───────────────┘
-              └─ 卡片尾部压住地球左缘 40px（无边框硬线）─┘
+              └─ 卡片尾部压住球区左缘 40px（地球本身 17px，无硬线）─┘
 
-390：KPI 卡片满宽（右缘同样渐隐）→ 四块 KPI 堆叠 → 大洲 chips 换行 → 地球 340px 居中
+390：KPI 卡片满宽（右缘同样渐隐）→ 四块 KPI 堆叠 → 大洲 chips 换行 → 地球 232px 居中
 ```
 
 **English**: The probe header now shares the server-list grid
 (`grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4`). The KPI card spans
 three columns at xl (two at lg/sm) and reaches **56px** further
 right (`lg:-mr-14`), crossing the 16px gutter to overlap the globe's left edge
-by **40px**; the globe still owns the last column and stays
-**326px** wide. The card surface is solid to 58%,
+by **40px** into the globe stage (about 17px over the globe
+itself); the globe owns the last column at a fixed 280×280, centred, and stays
+**280px** wide. The card surface is solid to 58%,
 eases to 70% card colour at 78% and 30% at 92%, and is fully transparent at 100%;
 its 1px border is now a `::before` stroke masked from 60% to 100%, so the right
 end has no hard line. The four KPI tracks split the card's content width evenly
 with a 40px gutter, and the area charts stretch with them. The globe keeps no card
 surface, border or fill — only the faint 5% primary radial glow; below `lg` it
-drops under the card at up to 340px.
+drops under the card: 232px at 390 and 280px from `sm`.
 
 Right-edge pixel scan (1440 light / dark and 390 light / dark, with the globe
 hidden): max adjacent channel delta **0 /
@@ -122,9 +123,9 @@ only, and `aria-label` / tooltips are unchanged.
 
 | 项目 / Item | 值 / Value |
 |---|---|
-| 地球直径 / globe diameter | 326 × 326 px |
-| 页头高度 / hero height | 326 px |
-| KPI 卡片 / KPI card | 1066 × 326 px |
+| 地球直径 / globe diameter | 280 × 280 px |
+| 页头高度 / hero height | 280 px（≤290） |
+| KPI 卡片 / KPI card | 1066 × 280 px |
 | 页头栅格 / hero grid | 326px 326px 326px 326px + 16px |
 | 第 3 张服务器卡右缘 / 3rd server-card right | 1054 px |
 | 卡片右缘 / card right | 1110 px（= 第 3 张卡 + 56px） |
@@ -137,7 +138,7 @@ only, and `aria-label` / tooltips are unchanged.
 | 陆地点阵 / land samples | 6847 |
 | 状态计数 / status counts | 8 green / 2 yellow / 3 red |
 | JP（4 台）/ JP (4 nodes) | 半径 4.5px / 标称直径 9px / 取样 8px |
-| KR（2 台）/ KR (2 nodes) | 半径 3.5px / 标称直径 7px / 取样 5px |
+| KR（2 台）/ KR (2 nodes) | 半径 3.5px / 标称直径 7px / 取样 6px |
 | HK（1 台）/ HK (1 node) | 半径 2.5px / 标称直径 5px / 取样 4px |
 | 大洲 chips / continent chips | 6 + +0 / 0 hidden continents |
 | 图例 / legend | 右上角「?」按钮，悬停 tooltip 12px |
@@ -160,5 +161,5 @@ globe angle before and after hovering the chip farthest from the current angle;
 1440, two columns at 390). `report.json` holds every assertion and geometry /
 pixel reading.
 
-Generated: 2026-11-29T10:52:16.706Z
-Checks: 411/411 passed
+Generated: 2026-11-29T11:32:19.454Z
+Checks: 488/488 passed

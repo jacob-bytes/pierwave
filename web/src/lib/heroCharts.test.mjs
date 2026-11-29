@@ -57,20 +57,23 @@ test("hero shares the server grid: KPI card spans three columns, globe one", () 
   assert.doesNotMatch(hero, /lg:-right-\[34px\]/);
   assert.doesNotMatch(hero, /lg:h-\[280px\]/);
   assert.doesNotMatch(hero, /h-\[220px\]/);
-  // 地球区域：占最后 1 列，宽度跟随列宽但整体封顶 340px。
+  // 地球区域：外层仍占最后 1 列，内层地球定尺 280×280（390 下 232）并居中。
   assert.match(hero, /data-slot="hero-globe-stage"/);
   assert.match(hero, /sm:col-span-1/);
-  assert.match(hero, /max-w-\[340px\]/);
+  assert.match(hero, /data-slot="hero-globe-frame"/);
+  assert.match(hero, /w-\[232px\] max-w-full sm:w-\[280px\]/);
+  assert.doesNotMatch(hero, /max-w-\[340px\]/);
   assert.doesNotMatch(hero, /lg:max-w-none/);
   const stage = hero.slice(
     hero.indexOf('data-slot="hero-globe-stage"'),
-    hero.indexOf('data-slot="hero-globe-hint"'),
+    hero.indexOf('data-slot="hero-globe-frame"'),
   );
   for (const banned of ["bg-card", "bg-background", "border", "ring-", "shadow"]) {
     assert.ok(!stage.includes(banned), `地球区域不该有 ${banned}`);
   }
   // 图例收成一个小问号按钮：悬停 / 聚焦由 Tooltip 展开，不再常驻一行说明。
   assert.match(hero, /data-slot="hero-globe-hint"/);
+  assert.match(hero, /className="absolute top-0 right-0[^"]*max-sm:min-w-7/);
   assert.match(hero, /aria-label=\{t\("publicStatus\.hero\.globeHintAria"\)\}/);
   assert.match(hero, /<TooltipTrigger asChild>/);
   assert.match(hero, /<TooltipContent/);
@@ -138,7 +141,7 @@ test("card sections are evenly spread with no gap over 28px at lg", () => {
   // ≥lg 卡片被地球撑高：四段（标题 / 统计 / 脚注 / 地区分布）用 space-evenly
   // 分组，12px 是段间距的下限；1440 下多出来的高度平均分给段间距与卡片上下
   // 内边距，实测约 27px，不会堆在脚注与地区 chips 之间。
-  // 若换成 justify-between，326px 卡片会产生 37.5px 的段间距，超过 28px 上限。
+  // 若换成 justify-between，280px 卡片会把剩余高度全塞进三段间距，超过 28px 上限。
   assert.match(hero, /lg:h-full lg:justify-evenly lg:gap-3/);
   assert.doesNotMatch(hero, /justify-between/);
   // <lg 的 20 / 20 / 12px 外边距在 ≥lg 清零，交给 flex 的段间距。

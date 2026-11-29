@@ -78,11 +78,11 @@ function EdgeTooltip({
           {source} → {target}
         </p>
         <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5">
-          <dt className="text-background/70">
+          <dt className="text-muted-foreground">
             {translate("overview.chainTemplateInsight.flowLatency")}
           </dt>
           <dd className="font-mono tabular-nums">{latency}</dd>
-          <dt className="text-background/70">
+          <dt className="text-muted-foreground">
             {translate("overview.chainLatency.flowSegmentLoss")}
           </dt>
           <dd className="font-mono tabular-nums">
@@ -90,7 +90,7 @@ function EdgeTooltip({
           </dd>
         </dl>
         {edge.estimated ? (
-          <p data-chain-flow-estimated className="mt-1 text-background/70">
+          <p data-chain-flow-estimated className="mt-1 text-muted-foreground">
             {translate("overview.chainLatency.multiPathEstimate")}
           </p>
         ) : null}
@@ -117,17 +117,17 @@ function EdgeTooltip({
       <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5">
         {edge.merged ? null : (
           <>
-            <dt className="text-background/70">
+            <dt className="text-muted-foreground">
               {translate("overview.chainTemplateInsight.flowLatency")}
             </dt>
             <dd className="font-mono tabular-nums">{latency}</dd>
           </>
         )}
-        <dt className="text-background/70">
+        <dt className="text-muted-foreground">
           {translate("overview.chainTemplateInsight.tooltipChains")}
         </dt>
         <dd className="font-mono tabular-nums">{edge.chains}</dd>
-        <dt className="text-background/70">
+        <dt className="text-muted-foreground">
           {translate("overview.chainTemplateInsight.tooltipUsers")}
         </dt>
         <dd className="font-mono tabular-nums">{edge.users}</dd>
@@ -363,7 +363,7 @@ export function TemplateEdgeLayer({ data }: EdgeProps) {
             <TooltipContent
               side="top"
               sideOffset={6}
-              className="max-w-64 bg-foreground text-background"
+              className="max-w-64"
               onPointerEnter={activateHighlight}
             >
               <EdgeTooltip
@@ -412,7 +412,7 @@ export function TemplateEdgeLayer({ data }: EdgeProps) {
             <TooltipContent
               side="top"
               sideOffset={6}
-              className="max-w-64 bg-foreground text-background"
+              className="max-w-64"
               onPointerEnter={activateHighlight}
             >
               <EdgeTooltip

@@ -4,7 +4,7 @@
 每个国家用唯一颜色（ISO2 → R 通道 i+1）填进 **1440×720** 的离屏 canvas，
 读出像素后给每个 1.5° 陆地点标注国家；只在首帧算一次并模块级缓存。
 有节点的国家整片陆地点用状态色、透明度 **0.9**，没有节点的国家保持中性灰（0.48）；
-节点圆心仍是更亮、更大的那盏灯，tooltip 不变。
+节点圆心仍是更亮、更大的那盏灯；悬停 tooltip 跟随主题（亮色浅底、对比度 ≥4.5:1）。
 
 | 国家 / Country | 状态 / Status | 读数 / Pixel |
 |---|---|---|
@@ -14,7 +14,7 @@
 | 俄罗斯 / Russia（无节点） | 中性 / neutral | neutral rgba(246, 246, 246, 57) |
 
 点阵归属（抽 4 个真实坐标，脚本独立重建图集验证）：上海 → CN、巴黎 → FR、
-悉尼 → AU、莫斯科 → RU。首帧归属耗时 **8.6ms**，
+悉尼 → AU、莫斯科 → RU。首帧归属耗时 **9.4ms**，
 **6847 / 6847**
 个陆地点全部命中（国界 1px 混色由 5×5 邻域多数表决消掉）。
 
@@ -30,12 +30,13 @@ channel i+1) into a **1440×720** offscreen canvas; reading those pixels tags
 every 1.5° land sample with its country. This runs once, cached at module level.
 Countries with nodes tint their whole land area in the status colour at **0.9**
 alpha while node-less countries drop to **0.48**, and the node centres remain
-the brighter, larger lights; tooltips are unchanged. Auto-spin is **0.08 rad/s**
+the brighter, larger lights; the hover tooltip follows the theme (light
+popover surface, ≥4.5:1 text contrast). Auto-spin is **0.08 rad/s**
 (about 78.5s per turn).
 
 Attribution probes (four real coordinates, checked by rebuilding the atlas
 independently in the script): Shanghai → CN, Paris → FR, Sydney → AU, Moscow →
-RU. First-frame attribution took **8.6ms** and
+RU. First-frame attribution took **9.4ms** and
 resolved **6847 / 6847**
 land samples (5x5 neighbourhood voting removes 1px border blends).
 
@@ -55,7 +56,7 @@ the view stays where it was released.
 |---|---|
 | 陆地点阵 / land samples | 6847 |
 | 归到国家 / attributed | 6847 |
-| 归属计算 / attribution cost | 8.6 ms（一次 / once） |
+| 归属计算 / attribution cost | 9.4 ms（一次 / once） |
 | 国家数 / countries in atlas | 234 |
 | 有节点国家点阵透明度 / lit country dot alpha | 0.9 |
 | 无节点国家点阵透明度 / neutral dot alpha | 0.48 |
@@ -63,13 +64,15 @@ the view stays where it was released.
 | 拖拽灵敏度 / drag sensitivity | 0.55° / px 水平，0.35° / px 垂直 |
 | 俯仰上限 / pitch limit | ±35° |
 | 惯性 / inertia | 最后 100ms 采样，0.94/帧衰减，最长 600ms |
-| 惯性实测 / measured inertia | 599 ms（velocity -7.349 → 0） |
-| 拖拽前角度 / rotation before | 140° |
-| 水平拖拽 150px / 150px drag | -83° |
+| 惯性实测 / measured inertia | 617 ms（velocity -7.742 → 0） |
+| 拖拽前角度 / rotation before | 141° |
+| 水平拖拽 150px / 150px drag | -82° |
 | 俯仰 / pitch after drag | 35° → -35° |
 | reduced-motion 拖拽 / reduced drag | 137° → 82°（pitch 14°） |
 | 光标 / cursor | grab → grabbing → grab |
 | 球内 touch-action | none |
+| 亮色 tooltip 背景亮度 / light tooltip luminance | 1 |
+| 亮色 tooltip 最低对比度 / light tooltip contrast | 5.12:1 |
 
 Screenshots: `globe-regions-canvas.png` / `globe-regions.png` (CN / JP / AU /
 RU in one frame), `country-cn-online.png` (3/3 all online), `country-jp-partial.png`
@@ -79,5 +82,5 @@ RU in one frame), `country-cn-online.png` (3/3 all online), `country-jp-partial.
 `reduced-motion-before/after-drag.png` pair. `report.json` holds every
 assertion plus the raw pixel / angle readings.
 
-Generated: 2026-11-29T10:50:49.366Z
-Checks: 75/75 passed
+Generated: 2026-11-29T11:34:08.970Z
+Checks: 79/79 passed

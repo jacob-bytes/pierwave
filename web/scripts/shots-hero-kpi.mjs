@@ -5,14 +5,14 @@
 //
 // 覆盖：
 // - 1440 亮 / 暗：四列等分铺满卡片内容宽度（误差 ≤2px）、列距 32–44px、
-//   数值 24px、标签 / 数值 / 趋势线左对齐、地球占最后 1 列（300–340px）+ 呼吸环、
-//   卡片右缘 = 第 3 张服务器卡右缘 + 56px（渐隐向右延伸）、卡片四段间距 ≤28px；
+//   数值 24px、标签 / 数值 / 趋势线左对齐、地球定尺 280×280 在最后 1 列居中、
+//   页头高度 ≤290px、卡片右缘 = 第 3 张服务器卡右缘 + 56px、卡片四段间距 ≤28px；
 // - 卡片向右与地球重叠 40px（32–48px 区间）：背景 58% 后淡出、边框右端不可见；
 // - 四张迷你图都有面积填充（12% ≤ 15%，颜色跟随线色，速率上下行各一片）；
 // - 第四块流量：今日大数字 / 累计副行来自 summary，迷你图由 rate 积分；
 // - 脚注只保留「最忙节点 · 负载」，不再重复累计 / 今日流量；
 // - 大洲 chips ≤6、状态三色、悬停展开国家明细（最多 8 行 +N）；
-// - 390 亮 / 暗：四行堆叠、无横向溢出、四段间距 ≤28px；
+// - 390 亮 / 暗：四行堆叠、无横向溢出、四段间距 ≤28px、地球 232px（220–240）；
 // - 1024 / 1280 只量不截图：卡片与地球同高时四段完整待在卡片内、间距 ≤28px，
 //   四列仍然等分铺满（防止 lg 地球变矮后 justify-evenly 被裁切）；
 // - 无数据缺口：折线仍然只有 1 个 M，补线水平段落在 viewBox 基线 y=23，
@@ -460,6 +460,8 @@ async function measure(page) {
     );
     const globe = document.querySelector("[data-node-globe]");
     const disc = document.querySelector("[data-globe-disc]");
+    const stage = document.querySelector('[data-slot="hero-globe-stage"]');
+    const frame = document.querySelector('[data-slot="hero-globe-frame"]');
     const canvas = document.querySelector("[data-globe-canvas]");
     const cardStyle = card ? getComputedStyle(card) : null;
     const heroStyle = hero ? getComputedStyle(hero) : null;
@@ -597,6 +599,7 @@ async function measure(page) {
       scrollWidth: document.documentElement.scrollWidth,
       bodyScrollWidth: document.body.scrollWidth,
       theme: document.documentElement.dataset.theme ?? null,
+      hero: toRect(hero),
       card: toRect(card),
       heroGrid: heroStyle
         ? {
@@ -660,6 +663,8 @@ async function measure(page) {
       ).length,
       globe: toRect(globe),
       disc: toRect(disc),
+      stage: toRect(stage),
+      frame: toRect(frame),
       canvas: canvas ? { width: canvas.width, height: canvas.height } : null,
       globePosition: globe ? getComputedStyle(globe).position : null,
       globeSummary: globe?.getAttribute("data-globe-summary") ?? null,
@@ -1064,14 +1069,34 @@ async function runViewport(browser, base, { width, height, theme }) {
       .split(" ")
       .map((track) => Number.parseFloat(track))
       .filter((size) => Number.isFinite(size));
+    const lastTrackCenter =
+      metrics.hero !== null && tracks.length === 4
+        ? metrics.hero.right - tracks[3] / 2
+        : Number.NaN;
     check(
-      `${label}: 地球占最后 1 列（300–340px）`,
+      `${label}: 地球定尺 280×280 并在最后一列居中`,
       metrics.disc !== null &&
-        metrics.disc.width >= 300 - 1 &&
-        metrics.disc.width <= 340 + 1 &&
+        metrics.frame !== null &&
+        Math.abs(metrics.disc.width - 280) <= 1 &&
+        Math.abs(metrics.disc.height - 280) <= 1 &&
         tracks.length === 4 &&
-        Math.abs(metrics.disc.width - tracks[3]) <= 1,
-      JSON.stringify({ disc: metrics.disc, tracks }),
+        Math.abs(
+          (metrics.frame.left + metrics.frame.right) / 2 - lastTrackCenter,
+        ) <= 1,
+      JSON.stringify({
+        disc: metrics.disc,
+        frame: metrics.frame,
+        tracks,
+        lastTrackCenter,
+      }),
+    );
+    check(
+      `${label}: 页头高度 ≤290px（实测 ${metrics.hero?.height}px）`,
+      metrics.hero !== null &&
+        metrics.card !== null &&
+        metrics.hero.height <= 290 &&
+        metrics.card.height <= 290,
+      JSON.stringify({ hero: metrics.hero, card: metrics.card }),
     );
     check(
       `${label}: 卡片右缘 = 第 3 张服务器卡右缘 + ${CARD_FADE_EXTEND}px（≤1px）`,
@@ -1087,10 +1112,11 @@ async function runViewport(browser, base, { width, height, theme }) {
       }),
     );
     check(
-      `${label}: 卡片高度不超过地球`,
+      `${label}: 卡片高度不超过地球（280px）`,
       metrics.card !== null &&
         metrics.disc !== null &&
-        metrics.card.height <= metrics.disc.height + 1,
+        metrics.card.height <= metrics.disc.height + 1 &&
+        metrics.card.height <= 290,
       JSON.stringify({
         cardHeight: metrics.card?.height,
         discHeight: metrics.disc?.height,
@@ -1102,17 +1128,17 @@ async function runViewport(browser, base, { width, height, theme }) {
       metrics.globePosition,
     );
     const overlap =
-      metrics.card !== null && metrics.disc !== null
-        ? Number((metrics.card.right - metrics.disc.left).toFixed(2))
+      metrics.card !== null && metrics.stage !== null
+        ? Number((metrics.card.right - metrics.stage.left).toFixed(2))
         : null;
     check(
-      `${label}: 卡片向右与地球重叠 ${overlap ?? "—"}px（32–48px）`,
+      `${label}: 卡片向右与球区重叠 ${overlap ?? "—"}px（32–48px）`,
       overlap !== null &&
         overlap >= CARD_GLOBE_OVERLAP_MIN &&
         overlap <= CARD_GLOBE_OVERLAP_MAX,
       JSON.stringify({
         cardRight: metrics.card?.right,
-        discLeft: metrics.disc?.left,
+        stageLeft: metrics.stage?.left,
         overlap,
       }),
     );
@@ -1139,9 +1165,23 @@ async function runViewport(browser, base, { width, height, theme }) {
       JSON.stringify(metrics.columns.map((column) => [column.left, column.width])),
     );
     check(
-      `${label}: 390 地球静态块 340px`,
-      Math.abs(metrics.disc.height - 340) <= 1,
-      String(metrics.disc.height),
+      `${label}: 390 地球 232px（220–240 区间）`,
+      metrics.disc !== null &&
+        metrics.disc.width >= 220 &&
+        metrics.disc.width <= 240 &&
+        Math.abs(metrics.disc.width - 232) <= 1 &&
+        Math.abs(metrics.disc.height - 232) <= 1,
+      JSON.stringify(metrics.disc),
+    );
+    check(
+      `${label}: 390 地球在卡片下方水平居中`,
+      metrics.hero !== null &&
+        metrics.frame !== null &&
+        Math.abs(
+          (metrics.frame.left + metrics.frame.right) / 2 -
+            (metrics.hero.left + metrics.hero.right) / 2,
+        ) <= 1,
+      JSON.stringify({ hero: metrics.hero, frame: metrics.frame }),
     );
     await captureCard(page, `hero-${width}-${theme}`);
     await capturePage(page, `page-${width}-${theme}`, { fullPage: true });
@@ -1176,6 +1216,15 @@ async function runBreakpoint(browser, base, width) {
     gaps.length === 3 &&
       gaps.every((item) => item.gap >= 0 && item.gap <= MAX_SECTION_GAP),
     JSON.stringify(gaps),
+  );
+  check(
+    `${label}: 地球 280×280、页头高度 ≤290px`,
+    metrics.disc !== null &&
+      metrics.hero !== null &&
+      Math.abs(metrics.disc.width - 280) <= 1 &&
+      Math.abs(metrics.disc.height - 280) <= 1 &&
+      metrics.hero.height <= 290,
+    JSON.stringify({ disc: metrics.disc, hero: metrics.hero }),
   );
   check(
     `${label}: 四段都完整落在卡片内（不被 overflow-hidden 裁掉）`,
@@ -1485,17 +1534,17 @@ async function runCardGlobeGap(browser, base, theme) {
     }),
   );
   const overlap =
-    metrics.card !== null && metrics.disc !== null
-      ? Number((metrics.card.right - metrics.disc.left).toFixed(2))
+    metrics.card !== null && metrics.stage !== null
+      ? Number((metrics.card.right - metrics.stage.left).toFixed(2))
       : null;
   check(
-    `${label}: 卡片向右与地球重叠 ${overlap ?? "—"}px（32–48px）`,
+    `${label}: 卡片向右与球区重叠 ${overlap ?? "—"}px（32–48px）`,
     overlap !== null &&
       overlap >= CARD_GLOBE_OVERLAP_MIN &&
       overlap <= CARD_GLOBE_OVERLAP_MAX,
     JSON.stringify({
       cardRight: metrics.card?.right,
-      discLeft: metrics.disc?.left,
+      stageLeft: metrics.stage?.left,
       overlap,
     }),
   );

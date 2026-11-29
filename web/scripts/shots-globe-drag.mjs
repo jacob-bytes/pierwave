@@ -17,6 +17,7 @@
  *   0.94/帧衰减、最长 0.6s，结束后无聚焦才恢复自转；
  * - reduced-motion 下不自动旋转，但仍可拖拽且松手后停在拖到的角度；
  * - 拖拽前后画布不同、角度读数符合公式，页面在球上滚轮仍可滚动；
+ * - 地球悬停 tooltip 跟随主题：亮色是浅色 popover 底（亮度 >0.8）、文字对比度 ≥4.5:1；
  * - 无 console 错误、无横向溢出。
  *
  * Coverage (English): build-time ISO2 attribution for land dots (Shanghai /
@@ -28,7 +29,9 @@
  * pauses on pointerdown, then flings with the last 100ms velocity (0.94/frame,
  * capped at 0.6s) and resumes auto-spin only when no chip is focused; reduced-motion keeps
  * the globe draggable but never auto-rotates; before/after view change, wheel
- * scrolling over the globe still works, no console errors and no overflow.
+ * scrolling over the globe still works; the hover tooltip follows the theme
+ * (light popover background, text contrast ≥4.5:1); no console errors and no
+ * overflow.
  *
  * 数据由 Playwright 拦截 `GET /api/v1/public/status` 返回，不启动后端、不写库。
  */
@@ -710,7 +713,9 @@ async function sampleLandDots(page, rotationDeg) {
       for (let dy = -2; dy <= 2; dy += 1) {
         for (let dx = -2; dx <= 2; dx += 1) {
           const data = pixel(px + dx, py + dy);
-          if (data[3] > best[3]) best = data;
+          // 节点填充 / 2px 卡片色描边是不透明（alpha 255），不是陆地点阵；
+          // 只取 alpha ≤240 的圆点，避免 9×9 邻域把附近的节点算进来。
+          if (data[3] > best[3] && data[3] <= 240) best = data;
         }
       }
       return best;
@@ -719,10 +724,14 @@ async function sampleLandDots(page, rotationDeg) {
       const px = Math.round((target.x - rect.left) * sx);
       const py = Math.round((target.y - rect.top) * sy);
       let best = [0, 0, 0, 0];
-      for (let dy = -2; dy <= 2; dy += 1) {
-        for (let dx = -2; dx <= 2; dx += 1) {
+      // 球缩到 280 后点更小、更密；5×5 可能只采到抗锯齿边缘，
+      // 扩到 9×9 找最近几个采样点里最亮的那颗圆点。
+      for (let dy = -4; dy <= 4; dy += 1) {
+        for (let dx = -4; dx <= 4; dx += 1) {
           const data = pixel(px + dx, py + dy);
-          if (data[3] > best[3]) best = data;
+          // 节点填充 / 2px 卡片色描边是不透明（alpha 255），不是陆地点阵；
+          // 只取 alpha ≤240 的圆点，避免 9×9 邻域把附近的节点算进来。
+          if (data[3] > best[3] && data[3] <= 240) best = data;
         }
       }
       return {
@@ -1017,6 +1026,126 @@ async function runRegions(page, label) {
   );
   await captureLocator(page, '[data-slot="hero-globe-stage"]', "country-neutral-ru");
   return { globe, sampled };
+}
+
+/**
+ * 亮色地球 tooltip：自定义浮层也必须跟随主题（浅色卡片底），
+ * 文字对 popover 底 ≥4.5:1，不能出现黑底 / 低对比。
+ */
+async function runLightTooltip(browser, base) {
+  const label = "1440/light-tooltip";
+  const { page, context, consoleErrors } = await openPage(browser, base, {
+    width: 1440,
+    height: 900,
+    theme: "light",
+    reducedMotion: "reduce",
+  });
+  const globe = await readGlobe(page);
+  const target = projectNode("CN", globe.disc, globe.rotation);
+  await page.mouse.move(target.x, target.y);
+  await page.waitForFunction(
+    () => document.querySelector("[data-globe-tooltip]") !== null,
+    null,
+    { timeout: 5_000 },
+  );
+  await page.waitForTimeout(140);
+  const data = await page.evaluate(() => {
+    const element = document.querySelector("[data-globe-tooltip]");
+    if (!element) return null;
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    const toRgb = (css) => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = css;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+      return [r, g, b];
+    };
+    const luminance = ([r, g, b]) => {
+      const channel = (value) => {
+        const normalized = value / 255;
+        return normalized <= 0.03928
+          ? normalized / 12.92
+          : ((normalized + 0.055) / 1.055) ** 2.4;
+      };
+      return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+    };
+    const contrast = (a, b) => {
+      const high = Math.max(luminance(a), luminance(b));
+      const low = Math.min(luminance(a), luminance(b));
+      return Number(((high + 0.05) / (low + 0.05)).toFixed(2));
+    };
+    const style = getComputedStyle(element);
+    const background = toRgb(style.backgroundColor);
+    const resolveVar = (name) => {
+      const probe = document.createElement("span");
+      probe.style.color = `var(${name})`;
+      probe.style.position = "absolute";
+      probe.style.pointerEvents = "none";
+      document.body.appendChild(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    };
+    const text = [...element.querySelectorAll("*")]
+      .filter((node) =>
+        [...node.childNodes].some(
+          (child) =>
+            child.nodeType === Node.TEXT_NODE && child.textContent.trim() !== "",
+        ),
+      )
+      .map((node) => ({
+        text: node.textContent.trim().slice(0, 80),
+        color: getComputedStyle(node).color,
+        ratio: contrast(background, toRgb(getComputedStyle(node).color)),
+      }));
+    return {
+      theme: document.documentElement.dataset.theme ?? null,
+      background,
+      popover: toRgb(style.backgroundColor),
+      popoverVar: toRgb(resolveVar("--popover")),
+      luminance: Number(luminance(background).toFixed(4)),
+      borderTopWidth: style.borderTopWidth,
+      boxShadow: style.boxShadow,
+      texts: text,
+      minContrast: text.length
+        ? Math.min(...text.map((item) => item.ratio))
+        : null,
+    };
+  });
+  report.metrics[label] = data;
+  check(
+    `${label}: 亮色地球 tooltip 是浅色 popover 底（亮度 ${data?.luminance} > 0.8）`,
+    data?.theme === "light" &&
+      typeof data.luminance === "number" &&
+      data.luminance > 0.8 &&
+      data.background.join() === data.popoverVar.join(),
+    JSON.stringify(data),
+  );
+  check(
+    `${label}: 亮色地球 tooltip 文字对比度 ≥4.5:1（最低 ${data?.minContrast}）`,
+    typeof data?.minContrast === "number" && data.minContrast >= 4.5,
+    JSON.stringify(data?.texts),
+  );
+  check(
+    `${label}: 亮色地球 tooltip 有边框与阴影（不是黑底）`,
+    data?.borderTopWidth === "1px" &&
+      typeof data.boxShadow === "string" &&
+      data.boxShadow !== "none",
+    JSON.stringify({
+      borderTopWidth: data?.borderTopWidth,
+      boxShadow: data?.boxShadow,
+    }),
+  );
+  await captureTooltip(page, globe.disc, "globe-tooltip-light-1440");
+  check(
+    `${label}: 无 console 错误`,
+    consoleErrors.length === 0,
+    consoleErrors.join(" | ") || "none",
+  );
+  await context.close();
 }
 
 /** 正常动效：自转、拖拽暂停 / 恢复、±35° 俯仰、光标与页面滚动。 */
@@ -1408,6 +1537,7 @@ try {
   );
   await context.close();
 
+  await runLightTooltip(browser, BASE);
   await runDrag(browser, BASE);
   await runReducedMotionDrag(browser, BASE);
 
@@ -1446,7 +1576,7 @@ writeFileSync(
 每个国家用唯一颜色（ISO2 → R 通道 i+1）填进 **1440×720** 的离屏 canvas，
 读出像素后给每个 1.5° 陆地点标注国家；只在首帧算一次并模块级缓存。
 有节点的国家整片陆地点用状态色、透明度 **0.9**，没有节点的国家保持中性灰（0.48）；
-节点圆心仍是更亮、更大的那盏灯，tooltip 不变。
+节点圆心仍是更亮、更大的那盏灯；悬停 tooltip 跟随主题（亮色浅底、对比度 ≥4.5:1）。
 
 | 国家 / Country | 状态 / Status | 读数 / Pixel |
 |---|---|---|
@@ -1472,7 +1602,8 @@ channel i+1) into a **1440×720** offscreen canvas; reading those pixels tags
 every 1.5° land sample with its country. This runs once, cached at module level.
 Countries with nodes tint their whole land area in the status colour at **0.9**
 alpha while node-less countries drop to **0.48**, and the node centres remain
-the brighter, larger lights; tooltips are unchanged. Auto-spin is **0.08 rad/s**
+the brighter, larger lights; the hover tooltip follows the theme (light
+popover surface, ≥4.5:1 text contrast). Auto-spin is **0.08 rad/s**
 (about 78.5s per turn).
 
 Attribution probes (four real coordinates, checked by rebuilding the atlas
@@ -1512,6 +1643,8 @@ the view stays where it was released.
 | reduced-motion 拖拽 / reduced drag | ${reducedMetrics?.before?.rotation ?? "—"}° → ${reducedMetrics?.dragged?.rotation ?? "—"}°（pitch ${reducedMetrics?.dragged?.pitch ?? "—"}°） |
 | 光标 / cursor | grab → grabbing → grab |
 | 球内 touch-action | ${dragMetrics?.initial?.touchAction ?? "—"} |
+| 亮色 tooltip 背景亮度 / light tooltip luminance | ${report.metrics["1440/light-tooltip"]?.luminance ?? "—"} |
+| 亮色 tooltip 最低对比度 / light tooltip contrast | ${report.metrics["1440/light-tooltip"]?.minContrast ?? "—"}:1 |
 
 Screenshots: \`globe-regions-canvas.png\` / \`globe-regions.png\` (CN / JP / AU /
 RU in one frame), \`country-cn-online.png\` (3/3 all online), \`country-jp-partial.png\`
