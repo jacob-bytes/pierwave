@@ -60,6 +60,10 @@ import en from "../src/i18n/en.ts";
 import zh from "../src/i18n/zh-CN.ts";
 import { countryDisplayName } from "../src/lib/country.ts";
 import {
+  GLOBE_FOCUS_DIM_ALPHA,
+  GLOBE_FOCUS_MS,
+  GLOBE_TILT_DEG,
+  globeCountryCentroid,
   globeCountryNodes,
   globeDiscOffset,
   globeFacingLongitude,
@@ -67,7 +71,10 @@ import {
   globeSummaryCountry,
   projectGlobePoint,
 } from "../src/lib/globeProjection.ts";
-import { continentChips } from "../src/lib/statusRegions.ts";
+import {
+  continentChips,
+  continentFocusTarget,
+} from "../src/lib/statusRegions.ts";
 
 const WEB = fileURLToPath(new URL("..", import.meta.url));
 const ROOT = resolve(WEB, "..");
@@ -780,6 +787,17 @@ async function measure(page) {
       globeAriaHidden: globe?.getAttribute("aria-hidden") ?? null,
       globeMode: globe?.getAttribute("data-globe-mode") ?? null,
       globeFacing: globe?.getAttribute("data-globe-facing") ?? null,
+      globeAuto: globe?.getAttribute("data-globe-auto") ?? null,
+      globeRotation: Number(globe?.getAttribute("data-globe-rotation") ?? "NaN"),
+      globePitch: Number(globe?.getAttribute("data-globe-pitch") ?? "NaN"),
+      globeTween: globe?.getAttribute("data-globe-tween") ?? null,
+      focusContinent: globe?.getAttribute("data-globe-focus-continent") ?? null,
+      focusLon: Number(globe?.getAttribute("data-globe-focus-lon") ?? "NaN"),
+      focusLat: Number(globe?.getAttribute("data-globe-focus-lat") ?? "NaN"),
+      focusDimAlpha: Number(
+        globe?.getAttribute("data-globe-focus-dim-alpha") ?? "NaN",
+      ),
+      focusMs: Number(globe?.getAttribute("data-globe-focus-ms") ?? "NaN"),
       rotationSpeed: Number(
         globe?.getAttribute("data-globe-rotation-speed") ?? "NaN",
       ),
@@ -871,6 +889,7 @@ async function measure(page) {
             element.getAttribute("data-region-country-count"),
           ),
           ariaLabel: element.getAttribute("aria-label"),
+          active: element.getAttribute("data-region-active"),
           text: element.textContent,
           background: getComputedStyle(element).backgroundColor,
           color: getComputedStyle(element).color,
@@ -1685,6 +1704,266 @@ async function checkRegionDetail(page, label, width, theme) {
   await page.waitForTimeout(250);
 }
 
+/** 最短有向角差（度）。 */
+function angleDelta(from, to) {
+  const raw = (((to - from) % 360) + 360) % 360;
+  return raw > 180 ? raw - 360 : raw;
+}
+
+/**
+ * 大洲 chip ↔ 地球联动：
+ * - 悬停 / 键盘聚焦把该大洲的加权中心转到正面（600ms，误差 ≤5°），自转暂停；
+ * - 同时挂上 0.45 的「非当前大洲」变暗倍率；
+ * - 移开 / 失焦后自转恢复、变暗取消。
+ *
+ * 截图：悬停前 / 后各一张地球，键盘聚焦再来一张。
+ */
+async function checkRegionFocus(page, label, width, theme) {
+  const before = await measure(page);
+  // 选与当前朝向差得最远的大洲做翻转，避免自转恰好停在目标附近时看不出
+  // 角度变化；键盘聚焦换第二远的一枚，验证另一枚 chip 也能驱动同一颗地球。
+  const candidates = REGIONS.chips
+    .map((group, index) => ({
+      group,
+      index,
+      target: continentFocusTarget(group),
+    }))
+    .filter((candidate) => candidate.target !== null)
+    .map((candidate) => ({
+      ...candidate,
+      distance: Math.abs(
+        angleDelta(before.globeRotation, candidate.target.lon),
+      ),
+    }))
+    .sort((a, b) => b.distance - a.distance);
+  const first = candidates[0];
+  const second = candidates[1] ?? candidates[0];
+  check(
+    `${label}: chip 的加权中心可计算`,
+    first !== undefined && first.target.nodes > 0,
+    JSON.stringify(candidates.slice(0, 3)),
+  );
+  if (!first) return;
+  const { group, target, index: hoverIndex } = first;
+  const group2 = second.group;
+  const target2 = second.target;
+
+  const beforeFile = await captureLocator(
+    page,
+    '[data-slot="hero-globe-stage"]',
+    `focus-before-${width}-${theme}`,
+  );
+
+  const chip = page.locator("[data-region-chip]").nth(hoverIndex);
+  await chip.hover();
+  await page.waitForTimeout(GLOBE_FOCUS_MS + 250);
+  const after = await measure(page);
+  report.metrics[`${label}-focus-hover`] = after;
+
+  check(
+    `${label}: 悬停 chip 后自转暂停`,
+    after.globeAuto === "paused" && after.globeTween === "false",
+    JSON.stringify({ auto: after.globeAuto, tween: after.globeTween }),
+  );
+  check(
+    `${label}: 地球聚焦到 ${group.continent} 的加权中心`,
+    after.focusContinent === group.continent &&
+      Math.abs(after.focusLon - target.lon) <= 0.1 &&
+      Math.abs(after.focusLat - target.lat) <= 0.1,
+    JSON.stringify({
+      focus: [after.focusContinent, after.focusLon, after.focusLat],
+      target,
+    }),
+  );
+  check(
+    `${label}: 600ms 后目标大洲中心朝向（旋转误差 ≤5°）`,
+    Math.abs(angleDelta(after.globeRotation, target.lon)) <= 5,
+    JSON.stringify({
+      rotation: after.globeRotation,
+      targetLon: target.lon,
+      delta: angleDelta(after.globeRotation, target.lon),
+    }),
+  );
+  const expectedPitch = Math.max(
+    -35,
+    Math.min(35, target.lat - GLOBE_TILT_DEG),
+  );
+  check(
+    `${label}: 600ms 后目标大洲纬度居中（俯仰误差 ≤5°）`,
+    Math.abs(after.globePitch - expectedPitch) <= 5,
+    JSON.stringify({ pitch: after.globePitch, expectedPitch, target }),
+  );
+  check(
+    `${label}: 非当前大洲点阵变暗倍率 = 0.45`,
+    after.focusDimAlpha === GLOBE_FOCUS_DIM_ALPHA,
+    String(after.focusDimAlpha),
+  );
+  check(
+    `${label}: 聚焦补间 600ms`,
+    after.focusMs === GLOBE_FOCUS_MS,
+    String(after.focusMs),
+  );
+  check(
+    `${label}: 当前 chip 标记 active`,
+    after.chips.find((item) => item.continent === group.continent)?.active ===
+      "true",
+    JSON.stringify(after.chips.map((item) => [item.continent, item.active])),
+  );
+  const afterFile = await captureLocator(
+    page,
+    '[data-slot="hero-globe-stage"]',
+    `focus-after-${width}-${theme}`,
+  );
+  check(
+    `${label}: chip 悬停前后地球角度变化（${before.globeRotation}° → ${after.globeRotation}°）`,
+    Math.abs(angleDelta(before.globeRotation, after.globeRotation)) > 5 &&
+      !readFileSync(resolve(OUT, beforeFile)).equals(
+        readFileSync(resolve(OUT, afterFile)),
+      ),
+    JSON.stringify({
+      before: before.globeRotation,
+      after: after.globeRotation,
+    }),
+  );
+
+  // 移开指针：自转恢复、变暗取消。
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(350);
+  const resumed = await measure(page);
+  check(
+    `${label}: 指针离开 chip 后自转恢复`,
+    resumed.globeAuto === "spinning" && resumed.focusContinent === null,
+    JSON.stringify({
+      auto: resumed.globeAuto,
+      focus: resumed.focusContinent,
+    }),
+  );
+
+  if (!target2 || !group2) return;
+  // 键盘聚焦另一枚 chip：不点鼠标也能联动。
+  await page.locator("[data-region-chip]").nth(second.index).focus();
+  await page.waitForTimeout(GLOBE_FOCUS_MS + 250);
+  const keyboard = await measure(page);
+  report.metrics[`${label}-focus-keyboard`] = keyboard;
+  check(
+    `${label}: 键盘聚焦第二枚 chip 也联动地球`,
+    keyboard.focusContinent === group2.continent &&
+      keyboard.globeAuto === "paused" &&
+      Math.abs(angleDelta(keyboard.globeRotation, target2.lon)) <= 5,
+    JSON.stringify({
+      focus: keyboard.focusContinent,
+      rotation: keyboard.globeRotation,
+      target: target2,
+      auto: keyboard.globeAuto,
+    }),
+  );
+  await captureLocator(
+    page,
+    '[data-slot="hero-globe-stage"]',
+    `focus-keyboard-${width}-${theme}`,
+  );
+
+  // 失焦：恢复自转。
+  await page.evaluate(() => {
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+  });
+  await page.waitForTimeout(350);
+  const blurred = await measure(page);
+  check(
+    `${label}: 失焦后自转恢复`,
+    blurred.globeAuto === "spinning" && blurred.focusContinent === null,
+    JSON.stringify({
+      auto: blurred.globeAuto,
+      focus: blurred.focusContinent,
+    }),
+  );
+
+  // 变暗不只写 data 属性：固定聚焦欧洲，读同一帧里法国（聚焦大洲 EU、
+  // 有节点所以保持 0.8）与中国西部（非聚焦 AS）的陆地点阵 alpha。
+  const euChip = page.locator(
+    '[data-region-chip][data-region-continent="EU"]',
+  );
+  if ((await euChip.count()) === 0) return;
+  await euChip.hover();
+  await page.waitForTimeout(GLOBE_FOCUS_MS + 250);
+  const euView = await measure(page);
+  const dimAlpha = await page.evaluate(
+    ({ rotationDeg, pitchDeg, tiltDeg, points }) => {
+      const canvas = document.querySelector("[data-globe-canvas]");
+      const disc = document.querySelector("[data-globe-disc]");
+      if (!(canvas instanceof HTMLCanvasElement) || !disc) return null;
+      const rect = canvas.getBoundingClientRect();
+      const discBox = disc.getBoundingClientRect();
+      const ctx = canvas.getContext("2d");
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+      const radius = Math.min(discBox.width, discBox.height) / 2 - 1;
+      const tilt = ((tiltDeg + pitchDeg) * Math.PI) / 180;
+      const maxAlpha = (x, y) => {
+        const px = Math.round((x - rect.left) * scaleX);
+        const py = Math.round((y - rect.top) * scaleY);
+        let best = 0;
+        let bestPixel = null;
+        for (let dy = -4; dy <= 4; dy += 1) {
+          for (let dx = -4; dx <= 4; dx += 1) {
+            const data = ctx.getImageData(px + dx, py + dy, 1, 1).data;
+            if (data[3] > best) {
+              best = data[3];
+              bestPixel = [data[0], data[1], data[2], data[3]];
+            }
+          }
+        }
+        return { alpha: best, pixel: bestPixel, at: [px, py] };
+      };
+      return points.map((point) => {
+        const lon = (point.lon * Math.PI) / 180 - (rotationDeg * Math.PI) / 180;
+        const lat = (point.lat * Math.PI) / 180;
+        const cosLat = Math.cos(lat);
+        const sinLat = Math.sin(lat);
+        const cosTilt = Math.cos(tilt);
+        const sinTilt = Math.sin(tilt);
+        const x3 = cosLat * Math.sin(lon);
+        const y3 = cosTilt * sinLat - sinTilt * cosLat * Math.cos(lon);
+        const z = sinTilt * sinLat + cosTilt * cosLat * Math.cos(lon);
+        if (z <= 0) return { country: point.country, alpha: null, z };
+        return {
+          country: point.country,
+          ...maxAlpha(
+            rect.left + rect.width / 2 + x3 * radius,
+            rect.top + rect.height / 2 - y3 * radius,
+          ),
+          z,
+        };
+      });
+    },
+    {
+      rotationDeg: euView.globeRotation,
+      pitchDeg: euView.globePitch,
+      tiltDeg: GLOBE_TILT_DEG,
+      // 法国南部（EU，有节点 → 保持亮）与中国西部（AS，非聚焦 → 0.45）。
+      points: [
+        { country: "FR", lon: 0, lat: 44 },
+        { country: "CN", lon: 90, lat: 35 },
+      ],
+    },
+  );
+  report.metrics[`${label}-focus-dim`] = dimAlpha;
+  const frAlpha = dimAlpha?.find((item) => item.country === "FR")?.alpha;
+  const cnAlpha = dimAlpha?.find((item) => item.country === "CN")?.alpha;
+  check(
+    `${label}: 非聚焦大洲点阵实际变暗（EU 法国 ${frAlpha} vs AS 中国 ${cnAlpha} / 255）`,
+    typeof frAlpha === "number" &&
+      typeof cnAlpha === "number" &&
+      frAlpha > cnAlpha + 40 &&
+      cnAlpha <= 160,
+    JSON.stringify(dimAlpha),
+  );
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(250);
+}
+
 async function runViewport(browser, base, { width, height, theme }) {
   const label = `${width}/${theme}`;
   const { page, context, consoleErrors } = await openPage(browser, base, {
@@ -1744,6 +2023,7 @@ async function runViewport(browser, base, { width, height, theme }) {
       `hint-tooltip-${width}-${theme}`,
     );
     await checkRegionDetail(page, label, width, theme);
+    await checkRegionFocus(page, label, width, theme);
   }
 
   // 自转：间隔 1.5s 的两张画布截图必须不同（0.08 rad/s ≈ 6.9°）。
@@ -2351,7 +2631,11 @@ foreground 45%、亮色中性点合成约 #c9ccd4；中性陆地 0.35、有节�
 没有国家代码的节点归到「其他」。chips 是等宽 grid（≥sm 用
 \`repeat(auto-fit, minmax(96px, 1fr))\`）：3 枚时三枚平分整行、右端不留空，
 \`+N\` 占最后一格，390 下固定两列换行。chips 只读；悬停 / 聚焦才展开该大洲
-内的国家明细（最多 8 行，其余 \`+N\`），不新增下钻。
+内的国家明细（最多 8 行，其余 \`+N\`），不新增下钻。悬停或键盘聚焦某枚
+chip 时，右上角地球在 **600ms** 内以 \`ease-out\` 转到该大洲有节点国家的
+**加权中心**（按各国节点数加权，质心取自世界地图数据），自转暂停；该大洲
+之外的点阵 / 节点压暗到 **0.45**。移开指针或失焦后恢复自转并取消变暗。
+拖动期间 chip 聚焦不生效（拖动优先）。
 
 空数据（\`series\` 三条数组全 null、没有 24h 采样桶）时，四张迷你图都只画
 底部极淡虚线基线；整张卡片只在第一张空图（平均延迟）的右下角写一次
@@ -2397,7 +2681,11 @@ nodes without a country code fall under "Other". The chips form an equal-width
 grid (\`repeat(auto-fit, minmax(96px, 1fr))\` from \`sm\`): three chips split the
 whole row, \`+N\` takes the last cell, and 390 wraps to two columns. The chips are
 read-only; hovering / focusing one reveals its country breakdown (at most 8 rows,
-the rest as \`+N\`) with no drill-down.
+the rest as \`+N\`) with no drill-down. Hovering or keyboard-focusing a chip turns
+the globe to that continent's **node-weighted centre** in **600ms** with an
+ease-out curve and pauses auto-spin; every other continent's dots / nodes dim to
+**0.45**. Leaving the chip or blurring resumes the spin and removes the dim.
+While dragging, chip focus is ignored (drag wins).
 
 With an all-null series (and no 24h buckets) all four mini charts draw only a
 faint dashed bottom baseline. The card writes \`Collecting data\` once, at the
@@ -2425,6 +2713,7 @@ only, and \`aria-label\` / tooltips are unchanged.
 | 中性点透明度 / neutral dot alpha | ${wide?.neutralAlpha ?? 0.35}（合成 ${wide?.colors?.neutralSurface?.join(", ") ?? "—"}，对比度 ${wide?.contrast?.neutral ?? "—"}:1） |
 | 亮区透明度 / lit country alpha | ${wide?.countryAlpha ?? 0.8}（亮区对比度 ${wide?.contrast?.litOnline ?? "—"}–${wide?.contrast?.litOffline ?? "—"}:1） |
 | 自转 / auto-spin | ${wide?.rotationSpeed ?? 0.08} rad/s（${wide?.rotationPeriod ?? 78.5}s / turn） |
+| 大洲聚焦 / continent focus | 600ms ease-out → ${report.metrics["1440/dark-focus-hover"]?.focusContinent ?? "—"}（${report.metrics["1440/dark-focus-hover"]?.focusLon ?? "—"}°, ${report.metrics["1440/dark-focus-hover"]?.focusLat ?? "—"}°），变暗 ${report.metrics["1440/dark-focus-hover"]?.focusDimAlpha ?? GLOBE_FOCUS_DIM_ALPHA} |
 | 节点对比度 / node contrast | ${Math.min(
     wide?.contrast?.online ?? 0,
     wide?.contrast?.partial ?? 0,
@@ -2435,7 +2724,9 @@ only, and \`aria-label\` / tooltips are unchanged.
 Screenshots: 1440 / 390 × light / dark, one globe hover per status, the "?"
 legend tooltip (zh + en), the continent chips row (1440 / 390, light / dark) and
 its country-detail hover (1440 light / dark), the English page and the
-reduced-motion still. The \`empty-*\` shots use an all-null series (one
+reduced-motion still. The \`focus-before-*\` / \`focus-after-*\` pair shows the
+globe angle before and after hovering the chip farthest from the current angle;
+\`focus-keyboard-*\` is the same link driven by keyboard focus. The \`empty-*\` shots use an all-null series (one
 "Collecting data" hint at the first chart's bottom-right); \`three-chips-*\` /
 \`three-hero-*\` use a three-continent fixture (three equal chips on one row at
 1440, two columns at 390). \`report.json\` holds every assertion and geometry /

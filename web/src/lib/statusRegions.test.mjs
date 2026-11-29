@@ -4,9 +4,11 @@ import {
   CONTINENT_CHIP_LIMIT,
   REGION_DETAIL_LIMIT,
   continentChips,
+  continentFocusTarget,
   continentGroups,
   regionCountryDetails,
 } from "./statusRegions.ts";
+import { globeCountryCentroid } from "./globeProjection.ts";
 
 const servers = () => [
   { country_code: "JP", online: true },
@@ -194,4 +196,39 @@ test("悬停明细：非法 limit 返回空 rows，全部计入 overflow", () =>
     assert.equal(details.overflow, 2);
     assert.equal(details.hiddenNodes, 5);
   }
+});
+
+test("大洲聚焦中心：按节点数加权国家质心，跳过无代码 / 无路径国家", () => {
+  const groups = continentGroups(servers());
+  const asia = byContinent(groups, "AS");
+  const target = continentFocusTarget(asia);
+  assert.ok(target);
+  // 亚洲 fixture：JP 3 台、CN 2 台，权重 3 : 2。
+  const jp = globeCountryCentroid("JP");
+  const cn = globeCountryCentroid("CN");
+  assert.ok(jp && cn);
+  assert.equal(target.nodes, 5);
+  assert.equal(target.countries, 2);
+  assert.ok(
+    Math.abs(target.lat - (jp.lat * 3 + cn.lat * 2) / 5) < 1e-9,
+  );
+  // 加权中心更靠近节点更多的 JP。
+  assert.ok(Math.abs(target.lon - jp.lon) < Math.abs(target.lon - cn.lon));
+
+  // 「其他」里只有无代码节点 → 没有可落图的国家，返回 null。
+  const other = byContinent(groups, "OTHER");
+  assert.equal(continentFocusTarget(other), null);
+
+  // 空大洲同样返回 null。
+  assert.equal(
+    continentFocusTarget({
+      continent: "AN",
+      total: 0,
+      online: 0,
+      offline: 0,
+      status: "offline",
+      countries: [],
+    }),
+    null,
+  );
 });

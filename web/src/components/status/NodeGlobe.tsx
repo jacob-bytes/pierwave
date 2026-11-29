@@ -1,33 +1,50 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { countryDisplayName } from "@/lib/country";
 import {
+  countryContinent,
+  type ContinentCode,
+} from "@/lib/countryContinents";
+import {
   GLOBE_BREATH_PERIOD_MS,
   GLOBE_COUNTRY_DOT_ALPHA,
-  GLOBE_DRAG_RESUME_MS,
+  GLOBE_FOCUS_DIM_ALPHA,
+  GLOBE_FOCUS_MS,
+  GLOBE_INERTIA_DECAY,
+  GLOBE_INERTIA_MAX_MS,
+  GLOBE_INERTIA_MIN_SPEED,
+  GLOBE_INERTIA_WINDOW_MS,
   GLOBE_NEUTRAL_DOT_ALPHA,
   GLOBE_PITCH_LIMIT_DEG,
   GLOBE_ROTATION_SPEED,
   GLOBE_TILT_DEG,
   advanceGlobeRotation,
+  clampGlobePitch,
   globeCountryColorTable,
   globeCountryNodes,
   globeDepthAlpha,
   globeDiscOffset,
   globeDragPitch,
   globeDragRotation,
+  globeEaseOut,
   globeFacingLongitude,
+  globeFacingView,
+  globeInertiaStep,
   globeNodeRadius,
   globeRingPulse,
+  globeRotationVelocity,
   globeSamplesCountryIndices,
   globeSamplesFromMask,
   globeSummaryCountry,
+  globeTweenRotation,
   normalizeGlobeRotation,
   projectGlobePoint,
   type GlobeCountryAtlas,
   type GlobeCountryNode,
   type GlobeCountryStatus,
+  type GlobeInertiaState,
   type GlobeLandMask,
   type GlobeLandSample,
+  type GlobeRotationSample,
 } from "@/lib/globeProjection";
 import { useI18n } from "@/i18n";
 import { usePrefersReducedMotion } from "@/lib/usePrefersReducedMotion";
@@ -57,9 +74,14 @@ import { cn } from "@/lib/utils";
  *   最多 3 个节点名）。命中判定与绘制共用 `projectGlobePoint` +
  *   `globeDiscOffset`，画面与热区不会错位；
  * - 指针拖拽旋转：水平 0.55°/px、垂直 0.35°/px 且俯仰限制在 ±35°；拖动时
- *   暂停自转，松手 1.5s 后恢复。拖拽期间每帧只画一次（pointermove 合并到
+ *   暂停自转，松手按最后 100ms 的角速度进入惯性（0.94/帧衰减、最长 600ms），
+ *   结束后没有大洲聚焦才恢复自转。拖拽期间每帧只画一次（pointermove 合并到
  *   rAF），所以跟手；球内 `touch-action: none`，页面其它地方照常滚动；
- * - `prefers-reduced-motion` 下不自动旋转，但仍可拖拽（松手后停在拖到的角度）。
+ * - 大洲 chip 悬停 / 键盘聚焦：600ms ease-out 把该大洲的加权中心转到正面，
+ *   暂停自转，并把其它大洲的点阵 / 节点压暗到 0.45；失焦后恢复。拖动期间
+ *   chip 聚焦不生效（拖动优先）；
+ * - `prefers-reduced-motion` 下不自动旋转，聚焦直接就位、仍可拖拽
+ *   （松手后停在拖到的角度）。
  *
  * 球本身仍是 `aria-hidden`，同一份数据在下方节点卡片里完整可读；键盘旋转
  * 是可选需求，这里不做，避免给一个装饰元素加 Tab 焦点。
@@ -67,8 +89,8 @@ import { cn } from "@/lib/utils";
  * 生命周期由这一层负责：0.08 rad/s（约 78.5 秒一圈）的 rAF 自转、首帧面向
  * 节点最多的国家、`prefers-reduced-motion` 时停在同一朝向、
  * IntersectionObserver / `document.hidden` 时暂停、DPR 上限 2、卸载时清理
- * observer、rAF、指针捕获与恢复定时器。主题变化只重读一次计算样式，不在
- * 每一帧调用 `getComputedStyle`。
+ * observer、自转 / 补间两条 rAF、指针捕获。主题变化只重读一次计算样式，
+ * 不在每一帧调用 `getComputedStyle`。
  */
 
 /** 国家路径的形状；与 `worldMapPaths.json` 的生成脚本一致。 */
@@ -309,6 +331,27 @@ interface GlobeDragState {
   startPitch: number;
 }
 
+/**
+ * 大洲 chip 悬停 / 聚焦传给地球的目标。
+ *
+ * 经度 / 纬度已经由 `continentFocusTarget` 按节点数加权算好；地球只负责
+ * 在 600ms 内把这一点转到正面，并压暗其它大洲。
+ */
+export interface GlobeFocus {
+  continent: ContinentCode;
+  lon: number;
+  lat: number;
+}
+
+/** 聚焦补间：从当前视角转到目标视角，`startMs` 是 performance.now()。 */
+interface GlobeFocusTween {
+  fromRotation: number;
+  toRotation: number;
+  fromPitch: number;
+  toPitch: number;
+  startMs: number;
+}
+
 /** 三档状态在悬停 tooltip 里的文字与颜色；颜色仍只来自 token。 */
 const STATUS_LABEL_KEY: Record<GlobeCountryStatus, string> = {
   online: "publicStatus.hero.globeStatusOnline",
@@ -341,10 +384,12 @@ export interface NodeGlobeProps {
     country_code?: string | null;
     online: boolean;
   }[];
+  /** 大洲 chip 悬停 / 聚焦的目标；null = 没有联动。 */
+  focus?: GlobeFocus | null;
   className?: string;
 }
 
-export function NodeGlobe({ servers, className }: NodeGlobeProps) {
+export function NodeGlobe({ servers, focus = null, className }: NodeGlobeProps) {
   const { t, locale } = useI18n();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const discRef = useRef<HTMLDivElement>(null);
@@ -364,12 +409,20 @@ export function NodeGlobe({ servers, className }: NodeGlobeProps) {
     startRotation: 0,
     startPitch: 0,
   });
-  /** 拖拽中 / 松手后的 1.5s 内暂停自转；ref 给 rAF 与 observer 读。 */
+  /** 拖拽 / 惯性 / 大洲聚焦期间暂停自转；ref 给 rAF 与 observer 读。 */
   const autoPausedRef = useRef(false);
-  /** 松手恢复自转的定时器；放组件级，effect 重建不清它。 */
-  const resumeTimerRef = useRef(0);
-  /** 最新一次 effect 里的 `start()`，定时器恢复时调用当前版本。 */
-  const startRef = useRef<() => void>(() => {});
+  /** 当前 chip 聚焦目标；draw 的变暗与补间都读它。 */
+  const focusRef = useRef<GlobeFocus | null>(null);
+  /** 上一次应用的目标 key，避免同一目标重复起补间。 */
+  const focusKeyRef = useRef<string | null>(null);
+  /** 600ms ease-out 补间；null = 不在补间。 */
+  const tweenRef = useRef<GlobeFocusTween | null>(null);
+  /** 松手惯性；null = 没有惯性。 */
+  const inertiaRef = useRef<GlobeInertiaState | null>(null);
+  /** 最后 100ms 的指针旋转采样；松手时算角速度。 */
+  const dragSamplesRef = useRef<GlobeRotationSample[]>([]);
+  /** 最新一次 effect 里的聚焦切换函数；props 变化时由独立 effect 调用。 */
+  const applyFocusRef = useRef<(next: GlobeFocus | null) => void>(() => {});
   const reducedMotion = usePrefersReducedMotion();
   const [tip, setTip] = useState<GlobeTip | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -390,16 +443,6 @@ export function NodeGlobe({ servers, className }: NodeGlobeProps) {
     for (const node of nodes) counts[node.status] += 1;
     return counts;
   }, [nodes]);
-
-  // 恢复定时器只在组件卸载时清；effect 因数据刷新重建时不能丢它。
-  useEffect(() => {
-    return () => {
-      if (resumeTimerRef.current !== 0) {
-        window.clearTimeout(resumeTimerRef.current);
-        resumeTimerRef.current = 0;
-      }
-    };
-  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -422,6 +465,10 @@ export function NodeGlobe({ servers, className }: NodeGlobeProps) {
       /** 拖拽时的一次性重绘（pointermove 合并到下一帧）。 */
       drawRaf: 0,
       lastTime: 0,
+      /** 聚焦补间 / 惯性的独立 rAF；自转循环暂停时它继续画。 */
+      motionRaf: 0,
+      /** 惯性帧的时间基准；0 = 下一帧只落定 dt。 */
+      motionLastTime: 0,
       /** 汇总节点呼吸环的相位 0..1；reduced-motion 时恒为 0 且不画。 */
       pulse: 0,
       /** 最近一次指针位置（client 坐标）；离开球面后为 null。 */
@@ -440,6 +487,11 @@ export function NodeGlobe({ servers, className }: NodeGlobeProps) {
         node.status === "online" ? 1 : node.status === "partial" ? 2 : 3;
     }
     const sampleCountries = coloring.indices;
+    // 图集索引 → 大洲。聚焦时整片「不在这枚 chip 里」的陆地点按 0.45 压暗；
+    // 只在 effect 里算一次，draw 每帧只做比较。
+    const continentByIndex = coloring.countries.map((country) =>
+      countryContinent(country),
+    );
     const tiltRad = () => (GLOBE_TILT_DEG + pitchRef.current) * DEG;
 
     /** 命中判定：返回离指针最近、且在节点半径 + 6px 内的国家。 */
@@ -532,6 +584,21 @@ export function NodeGlobe({ servers, className }: NodeGlobeProps) {
       if (root.dataset.globePitch !== pitchValue) {
         root.dataset.globePitch = pitchValue;
       }
+      // 补间 / 惯性状态给验收脚本读：不靠计时器猜「是否还在动」。
+      const tweenValue = tweenRef.current ? "true" : "false";
+      if (root.dataset.globeTween !== tweenValue) {
+        root.dataset.globeTween = tweenValue;
+      }
+      const inertiaValue = inertiaRef.current ? "true" : "false";
+      if (root.dataset.globeInertia !== inertiaValue) {
+        root.dataset.globeInertia = inertiaValue;
+      }
+      const velocityValue = String(
+        Math.round((inertiaRef.current?.velocityRadPerSec ?? 0) * 1000) / 1000,
+      );
+      if (root.dataset.globeInertiaVelocity !== velocityValue) {
+        root.dataset.globeInertiaVelocity = velocityValue;
+      }
     };
 
     const draw = () => {
@@ -548,6 +615,19 @@ export function NodeGlobe({ servers, className }: NodeGlobeProps) {
 
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, pixelWidth, pixelHeight);
+
+      // chip 聚焦时：只有该大洲保持正常透明度，其它大洲 ×0.45。拖动期间
+      // 聚焦不生效（拖动优先），所以 `drag.active` 为真时整张球恢复原亮度。
+      const focusContinent = focusRef.current?.continent ?? null;
+      const dimActive = focusContinent !== null && !drag.active;
+      const dimFor = (countryIndex: number): number => {
+        if (!dimActive) return 1;
+        const continent =
+          countryIndex >= 0
+            ? (continentByIndex[countryIndex] ?? "OTHER")
+            : null;
+        return continent === focusContinent ? 1 : GLOBE_FOCUS_DIM_ALPHA;
+      };
 
       // 陆地点阵：按「国家状态 + 深度」分桶，一次 fill 一整桶。
       // 有节点的国家用状态色（透明度 0.8），其余保持中性 `--globe-dot`。
@@ -572,7 +652,8 @@ export function NodeGlobe({ servers, className }: NodeGlobeProps) {
             group === 0
               ? GLOBE_NEUTRAL_DOT_ALPHA
               : GLOBE_COUNTRY_DOT_ALPHA;
-          const alpha = globeDepthAlpha(point.z) * alphaScale;
+          const alpha =
+            globeDepthAlpha(point.z) * alphaScale * dimFor(countryIndex);
           const bucket = Math.min(
             DOT_ALPHA_BUCKETS - 1,
             Math.max(0, Math.ceil(alpha * DOT_ALPHA_BUCKETS) - 1),
@@ -610,12 +691,14 @@ export function NodeGlobe({ servers, className }: NodeGlobeProps) {
         const sy = cy + offset.y;
         const nodeRadius = globeNodeRadius(node.total) * runtime.dpr;
         const fill = runtime.colors.status[node.status];
+        const nodeIndex = COUNTRY_INDEX_BY_CODE.get(node.country);
+        const nodeDim = nodeIndex === undefined ? 1 : dimFor(nodeIndex);
 
         if (fill) {
           ctx.beginPath();
           ctx.arc(sx, sy, nodeRadius, 0, TAU);
           ctx.fillStyle = fill;
-          ctx.globalAlpha = 0.88 + point.z * 0.12;
+          ctx.globalAlpha = (0.88 + point.z * 0.12) * nodeDim;
           ctx.fill();
           ctx.globalAlpha = 1;
         }
@@ -632,7 +715,9 @@ export function NodeGlobe({ servers, className }: NodeGlobeProps) {
           );
           ctx.strokeStyle = runtime.colors.nodeStroke;
           ctx.lineWidth = NODE_STROKE_WIDTH * runtime.dpr;
+          ctx.globalAlpha = nodeDim;
           ctx.stroke();
+          ctx.globalAlpha = 1;
         }
       }
 
@@ -660,7 +745,10 @@ export function NodeGlobe({ servers, className }: NodeGlobeProps) {
           ctx.arc(sx, sy, ringRadius, 0, TAU);
           ctx.strokeStyle = runtime.colors.ring;
           ctx.lineWidth = runtime.dpr;
-          ctx.globalAlpha = BREATH_RING_MAX_ALPHA * (1 - pulse);
+          const summaryIndex = COUNTRY_INDEX_BY_CODE.get(summary.country);
+          const summaryDim =
+            summaryIndex === undefined ? 1 : dimFor(summaryIndex);
+          ctx.globalAlpha = BREATH_RING_MAX_ALPHA * (1 - pulse) * summaryDim;
           ctx.stroke();
           ctx.globalAlpha = 1;
         }
@@ -719,7 +807,6 @@ export function NodeGlobe({ servers, className }: NodeGlobeProps) {
       runtime.lastTime = 0;
       runtime.raf = requestAnimationFrame(frame);
     };
-    startRef.current = start;
 
     /** 拖拽中的一次性重绘：pointermove 每帧最多画一次，跟手且不空转。 */
     const requestDraw = () => {
@@ -745,6 +832,140 @@ export function NodeGlobe({ servers, className }: NodeGlobeProps) {
       draw();
     };
 
+    /** 惯性 / 补间都结束后，没有 chip 聚焦才恢复自转。 */
+    const resumeSpinWhenIdle = () => {
+      if (
+        drag.active ||
+        focusRef.current !== null ||
+        inertiaRef.current !== null ||
+        tweenRef.current !== null
+      ) {
+        return;
+      }
+      autoPausedRef.current = false;
+      setAutoPaused(false);
+      start();
+    };
+
+    const stopMotion = () => {
+      if (runtime.motionRaf !== 0) {
+        cancelAnimationFrame(runtime.motionRaf);
+        runtime.motionRaf = 0;
+      }
+      runtime.motionLastTime = 0;
+    };
+
+    /**
+     * 聚焦补间 / 惯性的帧循环。
+     *
+     * 自转循环在暂停时是停掉的（`start()` 直接返回），所以这里单独跑一条
+     * rAF：补间按绝对时间算 600ms 进度，惯性按帧推进并衰减；两者都结束后
+     * 交给 `resumeSpinWhenIdle()` 决定是否恢复自转。
+     */
+    const motionFrame = (time: number) => {
+      runtime.motionRaf = 0;
+      if (runtime.disposed) return;
+      let active = false;
+
+      if (tweenRef.current) {
+        const tween = tweenRef.current;
+        const progress = (time - tween.startMs) / GLOBE_FOCUS_MS;
+        const eased = globeEaseOut(progress);
+        rotationRef.current = globeTweenRotation(
+          tween.fromRotation,
+          tween.toRotation,
+          progress,
+        );
+        pitchRef.current = clampGlobePitch(
+          tween.fromPitch + (tween.toPitch - tween.fromPitch) * eased,
+        );
+        if (progress < 1) active = true;
+        else tweenRef.current = null;
+        runtime.pulse = globeRingPulse(time);
+        draw();
+      } else if (inertiaRef.current) {
+        const elapsed =
+          runtime.motionLastTime === 0
+            ? 1000 / 60
+            : time - runtime.motionLastTime;
+        runtime.motionLastTime = time;
+        const step = globeInertiaStep(inertiaRef.current, elapsed);
+        rotationRef.current = step.state.rotationRad;
+        // 惯性只沿用拖拽结束时的俯仰，并保持在 ±35° 内。
+        pitchRef.current = clampGlobePitch(pitchRef.current);
+        inertiaRef.current = step.active ? step.state : null;
+        runtime.pulse = globeRingPulse(time);
+        draw();
+        if (step.active) active = true;
+        else runtime.motionLastTime = 0;
+      }
+
+      if (active) {
+        runtime.motionRaf = requestAnimationFrame(motionFrame);
+        return;
+      }
+      resumeSpinWhenIdle();
+    };
+
+    const startMotion = () => {
+      if (runtime.disposed || runtime.motionRaf !== 0) return;
+      runtime.motionLastTime = 0;
+      runtime.motionRaf = requestAnimationFrame(motionFrame);
+    };
+
+    /**
+     * 应用 chip 聚焦目标（props 变化时由组件级 effect 调用）。
+     *
+     * - 聚焦：暂停自转、取消惯性，600ms ease-out 转到目标；reduced-motion 下
+     *   直接就位。拖动期间只记目标、不转视角 —— 拖动优先。
+     * - 失焦：取消补间、恢复亮度；自转等惯性（如果有）结束后再恢复。
+     */
+    const applyFocus = (next: GlobeFocus | null) => {
+      const key = next
+        ? `${next.continent}:${next.lon.toFixed(4)}:${next.lat.toFixed(4)}`
+        : null;
+      if (key === focusKeyRef.current) return;
+      focusKeyRef.current = key;
+      focusRef.current = next;
+
+      if (next === null) {
+        tweenRef.current = null;
+        requestDraw();
+        resumeSpinWhenIdle();
+        return;
+      }
+
+      autoPausedRef.current = true;
+      setAutoPaused(true);
+      inertiaRef.current = null;
+      tweenRef.current = null;
+      stop();
+
+      if (drag.active) {
+        // 拖动期间 chip 聚焦不生效：角度完全跟指针走。
+        requestDraw();
+        return;
+      }
+
+      const target = globeFacingView(next.lon, next.lat);
+      if (reducedMotion) {
+        rotationRef.current = target.rotationRad;
+        pitchRef.current = target.pitchDeg;
+        requestDraw();
+        return;
+      }
+
+      tweenRef.current = {
+        fromRotation: rotationRef.current,
+        toRotation: target.rotationRad,
+        fromPitch: pitchRef.current,
+        toPitch: target.pitchDeg,
+        startMs: nowMs(),
+      };
+      startMotion();
+    };
+    applyFocusRef.current = applyFocus;
+
     // 首帧：自转与静止版都先面向节点最多的大洲（没有节点时回落到亚洲）。
     // 用户拖过、或数据刷新重建 effect 时保持当前视角，不再拨回去。
     if (!hasDraggedRef.current && !positionedRef.current) {
@@ -761,6 +982,11 @@ export function NodeGlobe({ servers, className }: NodeGlobeProps) {
       start();
     }
 
+    // 数据刷新重建 effect 时，未完成的补间 / 惯性接着跑（ref 在组件级）。
+    if (tweenRef.current !== null || inertiaRef.current !== null) {
+      startMotion();
+    }
+
     /** 拖拽起点：记录指针与当时的旋转 / 俯仰，暂停自转。 */
     const onPointerDown = (event: PointerEvent) => {
       if (event.pointerType === "mouse" && event.button !== 0) return;
@@ -772,10 +998,13 @@ export function NodeGlobe({ servers, className }: NodeGlobeProps) {
       drag.startY = event.clientY;
       drag.startRotation = rotationRef.current;
       drag.startPitch = pitchRef.current;
-      if (resumeTimerRef.current !== 0) {
-        window.clearTimeout(resumeTimerRef.current);
-        resumeTimerRef.current = 0;
-      }
+      // 拖动优先：取消正在进行的聚焦补间 / 惯性，重新开始采样。
+      tweenRef.current = null;
+      inertiaRef.current = null;
+      stopMotion();
+      dragSamplesRef.current = [
+        { rotationRad: rotationRef.current, timeMs: nowMs() },
+      ];
       autoPausedRef.current = true;
       setAutoPaused(true);
       setDragging(true);
@@ -800,13 +1029,29 @@ export function NodeGlobe({ servers, className }: NodeGlobeProps) {
           drag.startPitch,
           event.clientY - drag.startY,
         );
+        // 只保留最近一段采样；`globeRotationVelocity` 自己再按 100ms 过滤。
+        const sampleTime = nowMs();
+        const samples = dragSamplesRef.current;
+        samples.push({ rotationRad: rotationRef.current, timeMs: sampleTime });
+        while (
+          samples.length > 0 &&
+          sampleTime - samples[0].timeMs > GLOBE_INERTIA_WINDOW_MS * 2
+        ) {
+          samples.shift();
+        }
         requestDraw();
         return;
       }
       updateHover();
     };
 
-    /** 松手 / 取消：释放捕获；1.5s 后恢复自转（reduced-motion 不恢复）。 */
+    /**
+     * 松手 / 取消：释放捕获，按最后 100ms 的角速度进入惯性。
+     *
+     * - 速度 ≥ 阈值：0.94/帧衰减，最长 600ms；惯性期间保持拖拽的俯仰限制；
+     * - 速度不足 / reduced-motion：停住；
+     * - 惯性结束后若没有 chip 聚焦，恢复自转（有聚焦则保持暂停）。
+     */
     const finishDrag = (event: PointerEvent) => {
       if (!drag.active || event.pointerId !== drag.pointerId) return;
       drag.active = false;
@@ -822,23 +1067,36 @@ export function NodeGlobe({ servers, className }: NodeGlobeProps) {
           // 捕获可能已被浏览器释放；忽略。
         }
       }
+      const velocity = globeRotationVelocity(
+        dragSamplesRef.current,
+        nowMs(),
+        GLOBE_INERTIA_WINDOW_MS,
+      );
+      dragSamplesRef.current = [];
       requestDraw();
       if (runtime.pointer) updateHover();
       else setTip(null);
+
       if (reducedMotion) {
+        inertiaRef.current = null;
         autoPausedRef.current = false;
         setAutoPaused(false);
         return;
       }
-      if (resumeTimerRef.current !== 0) {
-        window.clearTimeout(resumeTimerRef.current);
+
+      if (Math.abs(velocity) >= GLOBE_INERTIA_MIN_SPEED) {
+        inertiaRef.current = {
+          rotationRad: rotationRef.current,
+          velocityRadPerSec: velocity,
+          elapsedMs: 0,
+        };
+        runtime.motionLastTime = 0;
+        startMotion();
+        return;
       }
-      resumeTimerRef.current = window.setTimeout(() => {
-        resumeTimerRef.current = 0;
-        autoPausedRef.current = false;
-        setAutoPaused(false);
-        startRef.current();
-      }, GLOBE_DRAG_RESUME_MS);
+
+      // 没有惯性：没有 chip 聚焦就立刻恢复自转；有聚焦保持暂停。
+      resumeSpinWhenIdle();
     };
 
     const onPointerLeave = () => {
@@ -859,8 +1117,13 @@ export function NodeGlobe({ servers, className }: NodeGlobeProps) {
               runtime.visible = entries.some(
                 (entry) => entry.isIntersecting,
               );
-              if (runtime.visible) start();
-              else stop();
+              if (runtime.visible) {
+                if (tweenRef.current || inertiaRef.current) startMotion();
+                start();
+              } else {
+                stop();
+                stopMotion();
+              }
             },
             { threshold: 0.01 },
           )
@@ -874,8 +1137,13 @@ export function NodeGlobe({ servers, className }: NodeGlobeProps) {
     resizeObserver?.observe(disc);
 
     const onVisibilityChange = () => {
-      if (document.hidden) stop();
-      else start();
+      if (document.hidden) {
+        stop();
+        stopMotion();
+      } else {
+        if (tweenRef.current || inertiaRef.current) startMotion();
+        start();
+      }
     };
     document.addEventListener("visibilitychange", onVisibilityChange);
 
@@ -893,6 +1161,7 @@ export function NodeGlobe({ servers, className }: NodeGlobeProps) {
     return () => {
       runtime.disposed = true;
       stop();
+      stopMotion();
       if (runtime.drawRaf !== 0) {
         cancelAnimationFrame(runtime.drawRaf);
         runtime.drawRaf = 0;
@@ -909,6 +1178,11 @@ export function NodeGlobe({ servers, className }: NodeGlobeProps) {
     };
   }, [coloring, nodes, reducedMotion, samples, facingLon, summary]);
 
+  // chip 悬停 / 聚焦只改这一层：不重建 canvas effect，也不打断拖动采样。
+  useEffect(() => {
+    applyFocusRef.current(focus);
+  }, [focus?.continent, focus?.lon, focus?.lat]);
+
   const tipCountryName = tip
     ? (countryDisplayName(tip.country, locale) ?? tip.country)
     : null;
@@ -922,7 +1196,19 @@ export function NodeGlobe({ servers, className }: NodeGlobeProps) {
       data-globe-auto={reducedMotion ? "static" : autoPaused ? "paused" : "spinning"}
       data-globe-dragging={dragging ? "true" : "false"}
       data-globe-pitch-limit={GLOBE_PITCH_LIMIT_DEG}
-      data-globe-resume-ms={GLOBE_DRAG_RESUME_MS}
+      data-globe-focus-continent={focus?.continent}
+      data-globe-focus-lon={
+        focus ? Math.round(focus.lon * 10) / 10 : undefined
+      }
+      data-globe-focus-lat={
+        focus ? Math.round(focus.lat * 10) / 10 : undefined
+      }
+      data-globe-focus-dim-alpha={GLOBE_FOCUS_DIM_ALPHA}
+      data-globe-focus-ms={GLOBE_FOCUS_MS}
+      data-globe-inertia-window-ms={GLOBE_INERTIA_WINDOW_MS}
+      data-globe-inertia-max-ms={GLOBE_INERTIA_MAX_MS}
+      data-globe-inertia-decay={GLOBE_INERTIA_DECAY}
+      data-globe-inertia-min-speed={GLOBE_INERTIA_MIN_SPEED}
       data-globe-rotation-speed={GLOBE_ROTATION_SPEED}
       data-globe-rotation-period={Math.round((TAU / GLOBE_ROTATION_SPEED) * 10) / 10}
       data-globe-facing={Math.round(facingLon)}

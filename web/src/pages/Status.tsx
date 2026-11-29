@@ -117,6 +117,7 @@ function StatusContent({ data }: { data: PublicStatus }) {
         summary={data.summary}
         servers={data.servers}
         series={data.series ?? null}
+        generatedAt={data.generated_at}
       />
 
       {allOffline ? (

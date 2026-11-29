@@ -21,7 +21,11 @@ foreground 45%、亮色中性点合成约 #c9ccd4；中性陆地 0.35、有节�
 没有国家代码的节点归到「其他」。chips 是等宽 grid（≥sm 用
 `repeat(auto-fit, minmax(96px, 1fr))`）：3 枚时三枚平分整行、右端不留空，
 `+N` 占最后一格，390 下固定两列换行。chips 只读；悬停 / 聚焦才展开该大洲
-内的国家明细（最多 8 行，其余 `+N`），不新增下钻。
+内的国家明细（最多 8 行，其余 `+N`），不新增下钻。悬停或键盘聚焦某枚
+chip 时，右上角地球在 **600ms** 内以 `ease-out` 转到该大洲有节点国家的
+**加权中心**（按各国节点数加权，质心取自世界地图数据），自转暂停；该大洲
+之外的点阵 / 节点压暗到 **0.45**。移开指针或失焦后恢复自转并取消变暗。
+拖动期间 chip 聚焦不生效（拖动优先）。
 
 空数据（`series` 三条数组全 null、没有 24h 采样桶）时，四张迷你图都只画
 底部极淡虚线基线；整张卡片只在第一张空图（平均延迟）的右下角写一次
@@ -67,7 +71,11 @@ nodes without a country code fall under "Other". The chips form an equal-width
 grid (`repeat(auto-fit, minmax(96px, 1fr))` from `sm`): three chips split the
 whole row, `+N` takes the last cell, and 390 wraps to two columns. The chips are
 read-only; hovering / focusing one reveals its country breakdown (at most 8 rows,
-the rest as `+N`) with no drill-down.
+the rest as `+N`) with no drill-down. Hovering or keyboard-focusing a chip turns
+the globe to that continent's **node-weighted centre** in **600ms** with an
+ease-out curve and pauses auto-spin; every other continent's dots / nodes dim to
+**0.45**. Leaving the chip or blurring resumes the spin and removes the dim.
+While dragging, chip focus is ignored (drag wins).
 
 With an all-null series (and no 24h buckets) all four mini charts draw only a
 faint dashed bottom baseline. The card writes `Collecting data` once, at the
@@ -95,17 +103,20 @@ only, and `aria-label` / tooltips are unchanged.
 | 中性点透明度 / neutral dot alpha | 0.35（合成 46, 46, 48，对比度 1.46:1） |
 | 亮区透明度 / lit country alpha | 0.8（亮区对比度 5.94–3.5:1） |
 | 自转 / auto-spin | 0.08 rad/s（78.5s / turn） |
+| 大洲聚焦 / continent focus | 600ms ease-out → NA（-99.9°, 45.6°），变暗 0.45 |
 | 节点对比度 / node contrast | 4.94:1 起 / min |
 | 横向溢出 / horizontal overflow | 1440 ≤ 1440 |
 
 Screenshots: 1440 / 390 × light / dark, one globe hover per status, the "?"
 legend tooltip (zh + en), the continent chips row (1440 / 390, light / dark) and
 its country-detail hover (1440 light / dark), the English page and the
-reduced-motion still. The `empty-*` shots use an all-null series (one
+reduced-motion still. The `focus-before-*` / `focus-after-*` pair shows the
+globe angle before and after hovering the chip farthest from the current angle;
+`focus-keyboard-*` is the same link driven by keyboard focus. The `empty-*` shots use an all-null series (one
 "Collecting data" hint at the first chart's bottom-right); `three-chips-*` /
 `three-hero-*` use a three-continent fixture (three equal chips on one row at
 1440, two columns at 390). `report.json` holds every assertion and geometry /
 pixel reading.
 
-Generated: 2026-11-29T09:24:16.972Z
-Checks: 341/341 passed
+Generated: 2026-11-29T09:50:30.927Z
+Checks: 367/367 passed

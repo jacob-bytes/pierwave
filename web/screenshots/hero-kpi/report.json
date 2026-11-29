@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-29T09:25:20.470Z",
+  "generatedAt": "2026-11-29T09:52:46.297Z",
   "shots": [
     {
       "name": "hero-1440-dark",
@@ -96,6 +96,18 @@
     {
       "name": "hero-reduced-motion-1440-dark",
       "file": "hero-reduced-motion-1440-dark.png"
+    },
+    {
+      "name": "traffic-delta-up",
+      "file": "traffic-delta-up.png"
+    },
+    {
+      "name": "traffic-delta-down",
+      "file": "traffic-delta-down.png"
+    },
+    {
+      "name": "traffic-delta-flat",
+      "file": "traffic-delta-flat.png"
     }
   ],
   "checks": [
@@ -648,6 +660,101 @@
       "name": "1440/reduced-motion: 无 console 错误",
       "ok": true,
       "detail": "none"
+    },
+    {
+      "name": "1440/dark/traffic-up: 差值 = 12%",
+      "ok": true,
+      "detail": "{\"delta\":\"12\",\"tone\":\"up\"}"
+    },
+    {
+      "name": "1440/dark/traffic-up: 本月日均 = 200 GB、已过 10 天",
+      "ok": true,
+      "detail": "{\"avg\":\"214748364800\",\"days\":\"10\"}"
+    },
+    {
+      "name": "1440/dark/traffic-up: 文案 = 较本月日均 +12%",
+      "ok": true,
+      "detail": "\"较本月日均 +12%\""
+    },
+    {
+      "name": "1440/dark/traffic-up: 正数用 success 色",
+      "ok": true,
+      "detail": "{\"color\":\"oklch(0.73 0.16 152)\",\"expected\":\"oklch(0.73 0.16 152)\"}"
+    },
+    {
+      "name": "1440/dark/traffic-up: 无 console 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "1440/dark/traffic-down: 差值 = -20%",
+      "ok": true,
+      "detail": "{\"delta\":\"-20\",\"tone\":\"down\"}"
+    },
+    {
+      "name": "1440/dark/traffic-down: 本月日均 = 200 GB、已过 10 天",
+      "ok": true,
+      "detail": "{\"avg\":\"214748364800\",\"days\":\"10\"}"
+    },
+    {
+      "name": "1440/dark/traffic-down: 文案 = 较本月日均 -20%",
+      "ok": true,
+      "detail": "\"较本月日均 -20%\""
+    },
+    {
+      "name": "1440/dark/traffic-down: 负数用 warning 色",
+      "ok": true,
+      "detail": "{\"color\":\"oklch(0.82 0.16 80)\",\"expected\":\"oklch(0.82 0.16 80)\"}"
+    },
+    {
+      "name": "1440/dark/traffic-down: 无 console 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "1440/dark/traffic-flat: 差值 = 0%",
+      "ok": true,
+      "detail": "{\"delta\":\"0\",\"tone\":\"flat\"}"
+    },
+    {
+      "name": "1440/dark/traffic-flat: 本月日均 = 200 GB、已过 10 天",
+      "ok": true,
+      "detail": "{\"avg\":\"214748364800\",\"days\":\"10\"}"
+    },
+    {
+      "name": "1440/dark/traffic-flat: 文案 = 与本月日均持平",
+      "ok": true,
+      "detail": "\"与本月日均持平\""
+    },
+    {
+      "name": "1440/dark/traffic-flat: 持平不用 success / warning",
+      "ok": true,
+      "detail": "\"oklch(0.7 0.015 285)\""
+    },
+    {
+      "name": "1440/dark/traffic-flat: 无 console 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "1440/dark/traffic-hidden-zero: 日均缺失 / 为 0 时整句隐藏",
+      "ok": true,
+      "detail": "{\"delta\":null,\"text\":null,\"total\":\"累计 0 B\"}"
+    },
+    {
+      "name": "1440/dark/traffic-hidden-zero: 无 console 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "1440/dark/traffic-hidden-missing: 日均缺失 / 为 0 时整句隐藏",
+      "ok": true,
+      "detail": "{\"delta\":null,\"text\":null,\"total\":null}"
+    },
+    {
+      "name": "1440/dark/traffic-hidden-missing: 无 console 错误",
+      "ok": true,
+      "detail": "none"
     }
   ],
   "metrics": {
@@ -905,6 +1012,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 64,
             "top": 253.09,
@@ -931,6 +1044,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 316.5,
             "top": 253.09,
@@ -957,6 +1076,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 569,
             "top": 253.09,
@@ -983,6 +1108,12 @@
           "subvalueText": "累计 714 GB",
           "trafficToday": "165356240896",
           "trafficTotal": "766651662336",
+          "trafficDelta": "525",
+          "trafficDeltaTone": "up",
+          "trafficDeltaAvg": "26436264218.48",
+          "trafficDeltaDays": "29",
+          "trafficDeltaText": "较本月日均 +525%",
+          "trafficDeltaColor": "oklch(0.73 0.16 152)",
           "chart": {
             "left": 821.5,
             "top": 253.09,
@@ -1918,6 +2049,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 64,
             "top": 253.09,
@@ -1944,6 +2081,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 316.5,
             "top": 253.09,
@@ -1970,6 +2113,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 569,
             "top": 253.09,
@@ -1996,6 +2145,12 @@
           "subvalueText": "累计 714 GB",
           "trafficToday": "165356240896",
           "trafficTotal": "766651662336",
+          "trafficDelta": "525",
+          "trafficDeltaTone": "up",
+          "trafficDeltaAvg": "26436264218.48",
+          "trafficDeltaDays": "29",
+          "trafficDeltaText": "较本月日均 +525%",
+          "trafficDeltaColor": "oklch(0.52 0.14 152)",
           "chart": {
             "left": 821.5,
             "top": 253.09,
@@ -2931,6 +3086,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 221.09,
             "top": 158.75,
@@ -2957,6 +3118,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 221.09,
             "top": 237.75,
@@ -2983,6 +3150,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 221.09,
             "top": 322.75,
@@ -3009,6 +3182,12 @@
           "subvalueText": "累计 714 GB",
           "trafficToday": "165356240896",
           "trafficTotal": "766651662336",
+          "trafficDelta": "525",
+          "trafficDeltaTone": "up",
+          "trafficDeltaAvg": "26436264218.48",
+          "trafficDeltaDays": "29",
+          "trafficDeltaText": "较本月日均 +525%",
+          "trafficDeltaColor": "oklch(0.73 0.16 152)",
           "chart": {
             "left": 221.09,
             "top": 408.25,
@@ -3944,6 +4123,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 221.09,
             "top": 158.75,
@@ -3970,6 +4155,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 221.09,
             "top": 237.75,
@@ -3996,6 +4187,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 221.09,
             "top": 322.75,
@@ -4022,6 +4219,12 @@
           "subvalueText": "累计 714 GB",
           "trafficToday": "165356240896",
           "trafficTotal": "766651662336",
+          "trafficDelta": "525",
+          "trafficDeltaTone": "up",
+          "trafficDeltaAvg": "26436264218.48",
+          "trafficDeltaDays": "29",
+          "trafficDeltaText": "较本月日均 +525%",
+          "trafficDeltaColor": "oklch(0.52 0.14 152)",
           "chart": {
             "left": 221.09,
             "top": 408.25,
@@ -4957,6 +5160,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 64,
             "top": 253.09,
@@ -4983,6 +5192,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 316.5,
             "top": 253.09,
@@ -5009,6 +5224,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 569,
             "top": 253.09,
@@ -5035,6 +5256,12 @@
           "subvalueText": "累计 714 GB",
           "trafficToday": "165356240896",
           "trafficTotal": "766651662336",
+          "trafficDelta": "525",
+          "trafficDeltaTone": "up",
+          "trafficDeltaAvg": "26436264218.48",
+          "trafficDeltaDays": "29",
+          "trafficDeltaText": "较本月日均 +525%",
+          "trafficDeltaColor": "oklch(0.73 0.16 152)",
           "chart": {
             "left": 821.5,
             "top": 253.09,
@@ -5953,6 +6180,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 64,
             "top": 253.09,
@@ -5979,6 +6212,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 316.5,
             "top": 253.09,
@@ -6005,6 +6244,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 569,
             "top": 253.09,
@@ -6031,6 +6276,12 @@
           "subvalueText": "累计 714 GB",
           "trafficToday": "165356240896",
           "trafficTotal": "766651662336",
+          "trafficDelta": "525",
+          "trafficDeltaTone": "up",
+          "trafficDeltaAvg": "26436264218.48",
+          "trafficDeltaDays": "29",
+          "trafficDeltaText": "较本月日均 +525%",
+          "trafficDeltaColor": "oklch(0.73 0.16 152)",
           "chart": {
             "left": 821.5,
             "top": 253.09,
@@ -6966,6 +7217,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 64,
             "top": 253.09,
@@ -6992,6 +7249,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 316.5,
             "top": 253.09,
@@ -7018,6 +7281,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 569,
             "top": 253.09,
@@ -7044,6 +7313,12 @@
           "subvalueText": "累计 714 GB",
           "trafficToday": "165356240896",
           "trafficTotal": "766651662336",
+          "trafficDelta": "525",
+          "trafficDeltaTone": "up",
+          "trafficDeltaAvg": "26436264218.48",
+          "trafficDeltaDays": "29",
+          "trafficDeltaText": "较本月日均 +525%",
+          "trafficDeltaColor": "oklch(0.52 0.14 152)",
           "chart": {
             "left": 821.5,
             "top": 253.09,
@@ -7979,6 +8254,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 64,
             "top": 253.09,
@@ -8005,6 +8286,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 316.5,
             "top": 253.09,
@@ -8031,6 +8318,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 569,
             "top": 253.09,
@@ -8057,6 +8350,12 @@
           "subvalueText": "累计 714 GB",
           "trafficToday": "165356240896",
           "trafficTotal": "766651662336",
+          "trafficDelta": "525",
+          "trafficDeltaTone": "up",
+          "trafficDeltaAvg": "26436264218.48",
+          "trafficDeltaDays": "29",
+          "trafficDeltaText": "较本月日均 +525%",
+          "trafficDeltaColor": "oklch(0.73 0.16 152)",
           "chart": {
             "left": 821.5,
             "top": 253.09,
@@ -9006,6 +9305,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 64,
             "top": 253.09,
@@ -9032,6 +9337,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 316.5,
             "top": 253.09,
@@ -9058,6 +9369,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 569,
             "top": 253.09,
@@ -9084,6 +9401,12 @@
           "subvalueText": "累计 714 GB",
           "trafficToday": "165356240896",
           "trafficTotal": "766651662336",
+          "trafficDelta": "525",
+          "trafficDeltaTone": "up",
+          "trafficDeltaAvg": "26436264218.48",
+          "trafficDeltaDays": "29",
+          "trafficDeltaText": "较本月日均 +525%",
+          "trafficDeltaColor": "oklch(0.52 0.14 152)",
           "chart": {
             "left": 821.5,
             "top": 253.09,
@@ -10033,6 +10356,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 44,
             "top": 236.56,
@@ -10059,6 +10388,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 205.33,
             "top": 236.56,
@@ -10085,6 +10420,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 366.66,
             "top": 236.56,
@@ -10111,6 +10452,12 @@
           "subvalueText": "累计 714 GB",
           "trafficToday": "165356240896",
           "trafficTotal": "766651662336",
+          "trafficDelta": "525",
+          "trafficDeltaTone": "up",
+          "trafficDeltaAvg": "26436264218.48",
+          "trafficDeltaDays": "29",
+          "trafficDeltaText": "较本月日均 +525%",
+          "trafficDeltaColor": "oklch(0.73 0.16 152)",
           "chart": {
             "left": 527.98,
             "top": 236.56,
@@ -11046,6 +11393,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 44,
             "top": 241.09,
@@ -11072,6 +11425,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 274,
             "top": 241.09,
@@ -11098,6 +11457,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 504,
             "top": 241.09,
@@ -11124,6 +11489,12 @@
           "subvalueText": "累计 714 GB",
           "trafficToday": "165356240896",
           "trafficTotal": "766651662336",
+          "trafficDelta": "525",
+          "trafficDeltaTone": "up",
+          "trafficDeltaAvg": "26436264218.48",
+          "trafficDeltaDays": "29",
+          "trafficDeltaText": "较本月日均 +525%",
+          "trafficDeltaColor": "oklch(0.73 0.16 152)",
           "chart": {
             "left": 734,
             "top": 241.09,
@@ -12059,6 +12430,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 64,
             "top": 253.09,
@@ -12085,6 +12462,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 316.5,
             "top": 253.09,
@@ -12111,6 +12494,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 569,
             "top": 253.09,
@@ -12137,6 +12526,12 @@
           "subvalueText": "累计 714 GB",
           "trafficToday": "165356240896",
           "trafficTotal": "766651662336",
+          "trafficDelta": "525",
+          "trafficDeltaTone": "up",
+          "trafficDeltaAvg": "26436264218.48",
+          "trafficDeltaDays": "29",
+          "trafficDeltaText": "较本月日均 +525%",
+          "trafficDeltaColor": "oklch(0.73 0.16 152)",
           "chart": {
             "left": 821.5,
             "top": 253.09,
@@ -13055,6 +13450,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 64,
             "top": 253.09,
@@ -13081,6 +13482,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 316.5,
             "top": 253.09,
@@ -13107,6 +13514,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 569,
             "top": 253.09,
@@ -13133,6 +13546,12 @@
           "subvalueText": "累计 714 GB",
           "trafficToday": "165356240896",
           "trafficTotal": "766651662336",
+          "trafficDelta": "525",
+          "trafficDeltaTone": "up",
+          "trafficDeltaAvg": "26436264218.48",
+          "trafficDeltaDays": "29",
+          "trafficDeltaText": "较本月日均 +525%",
+          "trafficDeltaColor": "oklch(0.52 0.14 152)",
           "chart": {
             "left": 821.5,
             "top": 253.09,
@@ -14051,6 +14470,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 64,
             "top": 253.09,
@@ -14077,6 +14502,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 316.5,
             "top": 253.09,
@@ -14103,6 +14534,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 569,
             "top": 253.09,
@@ -14129,6 +14566,12 @@
           "subvalueText": "累计 714 GB",
           "trafficToday": "165356240896",
           "trafficTotal": "766651662336",
+          "trafficDelta": "525",
+          "trafficDeltaTone": "up",
+          "trafficDeltaAvg": "26436264218.48",
+          "trafficDeltaDays": "29",
+          "trafficDeltaText": "较本月日均 +525%",
+          "trafficDeltaColor": "oklch(0.73 0.16 152)",
           "chart": {
             "left": 821.5,
             "top": 253.09,
@@ -15047,6 +15490,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 64,
             "top": 253.09,
@@ -15073,6 +15522,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 316.5,
             "top": 253.09,
@@ -15099,6 +15554,12 @@
           "subvalueText": null,
           "trafficToday": null,
           "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
           "chart": {
             "left": 569,
             "top": 253.09,
@@ -15125,6 +15586,12 @@
           "subvalueText": "累计 714 GB",
           "trafficToday": "165356240896",
           "trafficTotal": "766651662336",
+          "trafficDelta": "525",
+          "trafficDeltaTone": "up",
+          "trafficDeltaAvg": "26436264218.48",
+          "trafficDeltaDays": "29",
+          "trafficDeltaText": "较本月日均 +525%",
+          "trafficDeltaColor": "oklch(0.73 0.16 152)",
           "chart": {
             "left": 821.5,
             "top": 253.09,
@@ -15788,6 +16255,5291 @@
       "globeBreathPeriod": "2400",
       "globeNodes": "12",
       "landSamples": 6847
+    },
+    "1440/dark/traffic-up": {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "scrollWidth": 1440,
+      "bodyScrollWidth": 1440,
+      "theme": "dark",
+      "card": {
+        "left": 44,
+        "top": 81,
+        "right": 1054,
+        "bottom": 407,
+        "width": 1010,
+        "height": 326
+      },
+      "heroGrid": {
+        "gridTemplateColumns": "326px 326px 326px 326px",
+        "columnGap": "16px"
+      },
+      "serverCards": [
+        {
+          "left": 44,
+          "top": 471,
+          "right": 370,
+          "bottom": 801.39,
+          "width": 326,
+          "height": 330.39
+        },
+        {
+          "left": 386,
+          "top": 471,
+          "right": 712,
+          "bottom": 801.39,
+          "width": 326,
+          "height": 330.39
+        },
+        {
+          "left": 728,
+          "top": 471,
+          "right": 1054,
+          "bottom": 801.39,
+          "width": 326,
+          "height": 330.39
+        },
+        {
+          "left": 1070,
+          "top": 471,
+          "right": 1396,
+          "bottom": 801.39,
+          "width": 326,
+          "height": 330.39
+        }
+      ],
+      "contentWidth": 970,
+      "grid": {
+        "left": 64,
+        "top": 171.09,
+        "right": 1034,
+        "bottom": 277.09,
+        "width": 970,
+        "height": 106
+      },
+      "kpiSection": {
+        "left": 64,
+        "top": 171.09,
+        "right": 1034,
+        "bottom": 277.09,
+        "width": 970,
+        "height": 106
+      },
+      "headline": {
+        "left": 64,
+        "top": 116.3,
+        "right": 576,
+        "bottom": 143.8,
+        "width": 512,
+        "height": 27.5
+      },
+      "footerLine": {
+        "left": 64,
+        "top": 304.39,
+        "right": 1034,
+        "bottom": 320.39,
+        "width": 970,
+        "height": 16
+      },
+      "footerText": "最忙节点香港-01· 负载 1.68",
+      "regionChips": {
+        "left": 64,
+        "top": 347.7,
+        "right": 1034,
+        "bottom": 371.7,
+        "width": 970,
+        "height": 24
+      },
+      "regionChipsList": [
+        {
+          "left": 120,
+          "top": 347.7,
+          "right": 267.33,
+          "bottom": 371.7,
+          "width": 147.33,
+          "height": 24,
+          "continent": "AS",
+          "status": "partial",
+          "total": 8,
+          "online": 6,
+          "countryCount": 4,
+          "ariaLabel": "亚洲：在线 6 / 共 8 台",
+          "text": "亚洲6/8"
+        },
+        {
+          "left": 273.33,
+          "top": 347.7,
+          "right": 420.66,
+          "bottom": 371.7,
+          "width": 147.33,
+          "height": 24,
+          "continent": "EU",
+          "status": "online",
+          "total": 4,
+          "online": 4,
+          "countryCount": 3,
+          "ariaLabel": "欧洲：在线 4 / 共 4 台",
+          "text": "欧洲4/4"
+        },
+        {
+          "left": 426.66,
+          "top": 347.7,
+          "right": 573.98,
+          "bottom": 371.7,
+          "width": 147.33,
+          "height": 24,
+          "continent": "NA",
+          "status": "partial",
+          "total": 4,
+          "online": 3,
+          "countryCount": 2,
+          "ariaLabel": "北美洲：在线 3 / 共 4 台",
+          "text": "北美洲3/4"
+        },
+        {
+          "left": 579.98,
+          "top": 347.7,
+          "right": 727.33,
+          "bottom": 371.7,
+          "width": 147.34,
+          "height": 24,
+          "continent": "SA",
+          "status": "offline",
+          "total": 1,
+          "online": 0,
+          "countryCount": 1,
+          "ariaLabel": "南美洲：在线 0 / 共 1 台",
+          "text": "南美洲0/1"
+        },
+        {
+          "left": 733.33,
+          "top": 347.7,
+          "right": 880.66,
+          "bottom": 371.7,
+          "width": 147.33,
+          "height": 24,
+          "continent": "AF",
+          "status": "online",
+          "total": 1,
+          "online": 1,
+          "countryCount": 1,
+          "ariaLabel": "非洲：在线 1 / 共 1 台",
+          "text": "非洲1/1"
+        },
+        {
+          "left": 886.66,
+          "top": 347.7,
+          "right": 1033.98,
+          "bottom": 371.7,
+          "width": 147.33,
+          "height": 24,
+          "continent": "OC",
+          "status": "online",
+          "total": 1,
+          "online": 1,
+          "countryCount": 1,
+          "ariaLabel": "大洋洲：在线 1 / 共 1 台",
+          "text": "大洋洲1/1"
+        }
+      ],
+      "regionOverflowChip": null,
+      "sections": [
+        {
+          "name": "headline",
+          "rect": {
+            "left": 64,
+            "top": 116.3,
+            "right": 576,
+            "bottom": 143.8,
+            "width": 512,
+            "height": 27.5
+          }
+        },
+        {
+          "name": "stats",
+          "rect": {
+            "left": 64,
+            "top": 171.09,
+            "right": 1034,
+            "bottom": 277.09,
+            "width": 970,
+            "height": 106
+          }
+        },
+        {
+          "name": "footer",
+          "rect": {
+            "left": 64,
+            "top": 304.39,
+            "right": 1034,
+            "bottom": 320.39,
+            "width": 970,
+            "height": 16
+          }
+        },
+        {
+          "name": "regions",
+          "rect": {
+            "left": 64,
+            "top": 347.7,
+            "right": 1034,
+            "bottom": 371.7,
+            "width": 970,
+            "height": 24
+          },
+          "insetTop": 0
+        }
+      ],
+      "columns": [
+        {
+          "kpi": "latency",
+          "left": 64,
+          "top": 171.09,
+          "right": 276.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "labelLeft": 64,
+          "valueLeft": 64,
+          "subvalueLeft": null,
+          "rateFlowLeft": null,
+          "valueFontSize": 24,
+          "valueText": "45ms",
+          "subvalueText": null,
+          "trafficToday": null,
+          "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
+          "chart": {
+            "left": 64,
+            "top": 253.09,
+            "right": 276.5,
+            "bottom": 277.09,
+            "width": 212.5,
+            "height": 24
+          }
+        },
+        {
+          "kpi": "uptime",
+          "left": 316.5,
+          "top": 171.09,
+          "right": 529,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "labelLeft": 316.5,
+          "valueLeft": 316.5,
+          "subvalueLeft": null,
+          "rateFlowLeft": null,
+          "valueFontSize": 24,
+          "valueText": "99.8%",
+          "subvalueText": null,
+          "trafficToday": null,
+          "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
+          "chart": {
+            "left": 316.5,
+            "top": 253.09,
+            "right": 529,
+            "bottom": 277.09,
+            "width": 212.5,
+            "height": 24
+          }
+        },
+        {
+          "kpi": "rate",
+          "left": 569,
+          "top": 171.09,
+          "right": 781.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "labelLeft": 569,
+          "valueLeft": 585,
+          "subvalueLeft": null,
+          "rateFlowLeft": 569,
+          "valueFontSize": 24,
+          "valueText": "8.22MB/s",
+          "subvalueText": null,
+          "trafficToday": null,
+          "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
+          "chart": {
+            "left": 569,
+            "top": 253.09,
+            "right": 781.5,
+            "bottom": 277.09,
+            "width": 212.5,
+            "height": 24
+          }
+        },
+        {
+          "kpi": "traffic",
+          "left": 821.5,
+          "top": 171.09,
+          "right": 1034,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "labelLeft": 821.5,
+          "valueLeft": 821.5,
+          "subvalueLeft": 821.5,
+          "rateFlowLeft": null,
+          "valueFontSize": 24,
+          "valueText": "224GB",
+          "subvalueText": "累计 1.95 TB",
+          "trafficToday": "240518168576",
+          "trafficTotal": "2147483648000",
+          "trafficDelta": "12",
+          "trafficDeltaTone": "up",
+          "trafficDeltaAvg": "214748364800",
+          "trafficDeltaDays": "10",
+          "trafficDeltaText": "较本月日均 +12%",
+          "trafficDeltaColor": "oklch(0.73 0.16 152)",
+          "chart": {
+            "left": 821.5,
+            "top": 253.09,
+            "right": 1034,
+            "bottom": 277.09,
+            "width": 212.5,
+            "height": 24
+          }
+        }
+      ],
+      "charts": [
+        {
+          "kind": "latency",
+          "state": "ready",
+          "aria": null,
+          "left": 64,
+          "top": 253.09,
+          "right": 276.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "linePaths": [
+            {
+              "mCount": 1,
+              "points": [
+                {
+                  "command": "M",
+                  "x": 0,
+                  "y": 12
+                },
+                {
+                  "command": "L",
+                  "x": 21.82,
+                  "y": 7.56
+                },
+                {
+                  "command": "L",
+                  "x": 43.64,
+                  "y": 4.61
+                },
+                {
+                  "command": "L",
+                  "x": 65.45,
+                  "y": 3.13
+                },
+                {
+                  "command": "L",
+                  "x": 65.45,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 10.52
+                },
+                {
+                  "command": "L",
+                  "x": 152.73,
+                  "y": 14.96
+                },
+                {
+                  "command": "L",
+                  "x": 174.55,
+                  "y": 19.39
+                },
+                {
+                  "command": "L",
+                  "x": 196.36,
+                  "y": 20.87
+                },
+                {
+                  "command": "L",
+                  "x": 218.18,
+                  "y": 20.87
+                },
+                {
+                  "command": "L",
+                  "x": 240,
+                  "y": 17.91
+                }
+              ]
+            }
+          ],
+          "gapPaths": [
+            {
+              "mCount": 1,
+              "points": [
+                {
+                  "command": "M",
+                  "x": 65.45,
+                  "y": 3.13
+                },
+                {
+                  "command": "L",
+                  "x": 65.45,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 10.52
+                }
+              ]
+            }
+          ],
+          "areaPaths": [
+            {
+              "series": 0,
+              "d": "M0.00 24.00 L0.00 12.00 L21.82 7.56 L43.64 4.61 L65.45 3.13 L65.45 24.00 Z M130.91 24.00 L130.91 10.52 L152.73 14.96 L174.55 19.39 L196.36 20.87 L218.18 20.87 L240.00 17.91 L240.00 24.00 Z",
+              "fill": "url(#pw-hero-spark-area-_r_0_-0)",
+              "gradient": true,
+              "stops": [
+                {
+                  "color": "oklch(0.662 0.179 264.6)",
+                  "opacity": 0.12
+                },
+                {
+                  "color": "oklch(0.662 0.179 264.6)",
+                  "opacity": 0
+                }
+              ],
+              "maxOpacity": 0.12
+            }
+          ],
+          "lineColors": [
+            "oklch(0.662 0.179 264.6)"
+          ],
+          "lineWidths": [
+            1.5
+          ],
+          "gapWidths": [
+            1.5
+          ],
+          "tooltipCount": 0
+        },
+        {
+          "kind": "uptime",
+          "state": "ready",
+          "aria": null,
+          "left": 316.5,
+          "top": 253.09,
+          "right": 529,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "linePaths": [
+            {
+              "mCount": 1,
+              "points": [
+                {
+                  "command": "M",
+                  "x": 0,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 10.43,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 20.87,
+                  "y": 1.22
+                },
+                {
+                  "command": "L",
+                  "x": 31.3,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 41.74,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 52.17,
+                  "y": 1.22
+                },
+                {
+                  "command": "L",
+                  "x": 62.61,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 73.04,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 83.48,
+                  "y": 1.22
+                },
+                {
+                  "command": "L",
+                  "x": 93.91,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 104.35,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 114.78,
+                  "y": 1.22
+                },
+                {
+                  "command": "L",
+                  "x": 125.22,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 135.65,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 146.09,
+                  "y": 1.22
+                },
+                {
+                  "command": "L",
+                  "x": 156.52,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 166.96,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 177.39,
+                  "y": 1.22
+                },
+                {
+                  "command": "L",
+                  "x": 187.83,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 198.26,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 208.7,
+                  "y": 1.22
+                },
+                {
+                  "command": "L",
+                  "x": 219.13,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 229.57,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 240,
+                  "y": 1.22
+                }
+              ]
+            }
+          ],
+          "gapPaths": [],
+          "areaPaths": [
+            {
+              "series": 0,
+              "d": "M0.00 24.00 L0.00 1.66 L10.43 1.44 L20.87 1.22 L31.30 1.66 L41.74 1.44 L52.17 1.22 L62.61 1.66 L73.04 1.44 L83.48 1.22 L93.91 1.66 L104.35 1.44 L114.78 1.22 L125.22 1.66 L135.65 1.44 L146.09 1.22 L156.52 1.66 L166.96 1.44 L177.39 1.22 L187.83 1.66 L198.26 1.44 L208.70 1.22 L219.13 1.66 L229.57 1.44 L240.00 1.22 L240.00 24.00 Z",
+              "fill": "url(#pw-hero-spark-area-_r_1_-0)",
+              "gradient": true,
+              "stops": [
+                {
+                  "color": "oklch(0.965 0.003 285)",
+                  "opacity": 0.12
+                },
+                {
+                  "color": "oklch(0.965 0.003 285)",
+                  "opacity": 0
+                }
+              ],
+              "maxOpacity": 0.12
+            }
+          ],
+          "lineColors": [
+            "oklch(0.965 0.003 285)"
+          ],
+          "lineWidths": [
+            1.5
+          ],
+          "gapWidths": [],
+          "tooltipCount": 0
+        },
+        {
+          "kind": "rate",
+          "state": "ready",
+          "aria": null,
+          "left": 569,
+          "top": 253.09,
+          "right": 781.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "linePaths": [
+            {
+              "mCount": 1,
+              "points": [
+                {
+                  "command": "M",
+                  "x": 0,
+                  "y": 2.55
+                },
+                {
+                  "command": "L",
+                  "x": 21.82,
+                  "y": 1.12
+                },
+                {
+                  "command": "L",
+                  "x": 43.64,
+                  "y": 1
+                },
+                {
+                  "command": "L",
+                  "x": 65.45,
+                  "y": 2.31
+                },
+                {
+                  "command": "L",
+                  "x": 87.27,
+                  "y": 3.84
+                },
+                {
+                  "command": "L",
+                  "x": 109.09,
+                  "y": 4.18
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 3.03
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 196.36,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 196.36,
+                  "y": 1.85
+                },
+                {
+                  "command": "L",
+                  "x": 218.18,
+                  "y": 3.48
+                },
+                {
+                  "command": "L",
+                  "x": 240,
+                  "y": 4.25
+                }
+              ]
+            },
+            {
+              "mCount": 1,
+              "points": [
+                {
+                  "command": "M",
+                  "x": 0,
+                  "y": 16.6
+                },
+                {
+                  "command": "L",
+                  "x": 21.82,
+                  "y": 16.84
+                },
+                {
+                  "command": "L",
+                  "x": 43.64,
+                  "y": 17.35
+                },
+                {
+                  "command": "L",
+                  "x": 65.45,
+                  "y": 17.65
+                },
+                {
+                  "command": "L",
+                  "x": 87.27,
+                  "y": 17.48
+                },
+                {
+                  "command": "L",
+                  "x": 109.09,
+                  "y": 16.98
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 16.62
+                },
+                {
+                  "command": "L",
+                  "x": 152.73,
+                  "y": 16.73
+                },
+                {
+                  "command": "L",
+                  "x": 174.55,
+                  "y": 17.21
+                },
+                {
+                  "command": "L",
+                  "x": 196.36,
+                  "y": 17.61
+                },
+                {
+                  "command": "L",
+                  "x": 218.18,
+                  "y": 17.57
+                },
+                {
+                  "command": "L",
+                  "x": 240,
+                  "y": 17.13
+                }
+              ]
+            }
+          ],
+          "gapPaths": [
+            {
+              "mCount": 1,
+              "points": [
+                {
+                  "command": "M",
+                  "x": 130.91,
+                  "y": 3.03
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 196.36,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 196.36,
+                  "y": 1.85
+                }
+              ]
+            }
+          ],
+          "areaPaths": [
+            {
+              "series": 0,
+              "d": "M0.00 24.00 L0.00 2.55 L21.82 1.12 L43.64 1.00 L65.45 2.31 L87.27 3.84 L109.09 4.18 L130.91 3.03 L130.91 24.00 Z M196.36 24.00 L196.36 1.85 L218.18 3.48 L240.00 4.25 L240.00 24.00 Z",
+              "fill": "url(#pw-hero-spark-area-_r_2_-0)",
+              "gradient": true,
+              "stops": [
+                {
+                  "color": "oklch(0.662 0.179 264.6)",
+                  "opacity": 0.12
+                },
+                {
+                  "color": "oklch(0.662 0.179 264.6)",
+                  "opacity": 0
+                }
+              ],
+              "maxOpacity": 0.12
+            },
+            {
+              "series": 1,
+              "d": "M0.00 24.00 L0.00 16.60 L21.82 16.84 L43.64 17.35 L65.45 17.65 L87.27 17.48 L109.09 16.98 L130.91 16.62 L152.73 16.73 L174.55 17.21 L196.36 17.61 L218.18 17.57 L240.00 17.13 L240.00 24.00 Z",
+              "fill": "url(#pw-hero-spark-area-_r_2_-1)",
+              "gradient": true,
+              "stops": [
+                {
+                  "color": "oklch(0.7 0.015 285)",
+                  "opacity": 0.12
+                },
+                {
+                  "color": "oklch(0.7 0.015 285)",
+                  "opacity": 0
+                }
+              ],
+              "maxOpacity": 0.12
+            }
+          ],
+          "lineColors": [
+            "oklch(0.662 0.179 264.6)",
+            "oklch(0.7 0.015 285)"
+          ],
+          "lineWidths": [
+            1.5,
+            1.5
+          ],
+          "gapWidths": [
+            1.5
+          ],
+          "tooltipCount": 0
+        },
+        {
+          "kind": "traffic",
+          "state": "ready",
+          "aria": null,
+          "left": 821.5,
+          "top": 253.09,
+          "right": 1034,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "linePaths": [
+            {
+              "mCount": 1,
+              "points": [
+                {
+                  "command": "M",
+                  "x": 0,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 21.82,
+                  "y": 20.49
+                },
+                {
+                  "command": "L",
+                  "x": 43.64,
+                  "y": 18.01
+                },
+                {
+                  "command": "L",
+                  "x": 65.45,
+                  "y": 15.68
+                },
+                {
+                  "command": "L",
+                  "x": 87.27,
+                  "y": 13.47
+                },
+                {
+                  "command": "L",
+                  "x": 109.09,
+                  "y": 11.25
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 8.89
+                },
+                {
+                  "command": "L",
+                  "x": 152.73,
+                  "y": 8.33
+                },
+                {
+                  "command": "L",
+                  "x": 174.55,
+                  "y": 7.81
+                },
+                {
+                  "command": "L",
+                  "x": 196.36,
+                  "y": 5.44
+                },
+                {
+                  "command": "L",
+                  "x": 218.18,
+                  "y": 3.2
+                },
+                {
+                  "command": "L",
+                  "x": 240,
+                  "y": 1
+                }
+              ]
+            }
+          ],
+          "gapPaths": [],
+          "areaPaths": [
+            {
+              "series": 0,
+              "d": "M0.00 24.00 L0.00 23.00 L21.82 20.49 L43.64 18.01 L65.45 15.68 L87.27 13.47 L109.09 11.25 L130.91 8.89 L152.73 8.33 L174.55 7.81 L196.36 5.44 L218.18 3.20 L240.00 1.00 L240.00 24.00 Z",
+              "fill": "url(#pw-hero-spark-area-_r_3_-0)",
+              "gradient": true,
+              "stops": [
+                {
+                  "color": "oklch(0.662 0.179 264.6)",
+                  "opacity": 0.12
+                },
+                {
+                  "color": "oklch(0.662 0.179 264.6)",
+                  "opacity": 0
+                }
+              ],
+              "maxOpacity": 0.12
+            }
+          ],
+          "lineColors": [
+            "oklch(0.662 0.179 264.6)"
+          ],
+          "lineWidths": [
+            1.5
+          ],
+          "gapWidths": [],
+          "tooltipCount": 0
+        }
+      ],
+      "tooltipCount": 0,
+      "globe": {
+        "left": 1070,
+        "top": 81,
+        "right": 1396,
+        "bottom": 407,
+        "width": 326,
+        "height": 326
+      },
+      "disc": {
+        "left": 1070,
+        "top": 81,
+        "right": 1396,
+        "bottom": 407,
+        "width": 326,
+        "height": 326
+      },
+      "canvas": {
+        "width": 326,
+        "height": 326
+      },
+      "globePosition": "relative",
+      "globeSummary": "JP",
+      "globeBreathe": "off",
+      "globeBreathPeriod": "2400",
+      "globeNodes": "12",
+      "landSamples": 6847
+    },
+    "1440/dark/traffic-up-palette": {
+      "success": "oklch(0.73 0.16 152)",
+      "warning": "oklch(0.82 0.16 80)",
+      "muted": "oklch(0.7 0.015 285)"
+    },
+    "1440/dark/traffic-up-delta": {
+      "kpi": "traffic",
+      "left": 821.5,
+      "top": 171.09,
+      "right": 1034,
+      "bottom": 277.09,
+      "width": 212.5,
+      "height": 106,
+      "labelLeft": 821.5,
+      "valueLeft": 821.5,
+      "subvalueLeft": 821.5,
+      "rateFlowLeft": null,
+      "valueFontSize": 24,
+      "valueText": "224GB",
+      "subvalueText": "累计 1.95 TB",
+      "trafficToday": "240518168576",
+      "trafficTotal": "2147483648000",
+      "trafficDelta": "12",
+      "trafficDeltaTone": "up",
+      "trafficDeltaAvg": "214748364800",
+      "trafficDeltaDays": "10",
+      "trafficDeltaText": "较本月日均 +12%",
+      "trafficDeltaColor": "oklch(0.73 0.16 152)",
+      "chart": {
+        "left": 821.5,
+        "top": 253.09,
+        "right": 1034,
+        "bottom": 277.09,
+        "width": 212.5,
+        "height": 24
+      }
+    },
+    "1440/dark/traffic-down": {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "scrollWidth": 1440,
+      "bodyScrollWidth": 1440,
+      "theme": "dark",
+      "card": {
+        "left": 44,
+        "top": 81,
+        "right": 1054,
+        "bottom": 407,
+        "width": 1010,
+        "height": 326
+      },
+      "heroGrid": {
+        "gridTemplateColumns": "326px 326px 326px 326px",
+        "columnGap": "16px"
+      },
+      "serverCards": [
+        {
+          "left": 44,
+          "top": 471,
+          "right": 370,
+          "bottom": 801.39,
+          "width": 326,
+          "height": 330.39
+        },
+        {
+          "left": 386,
+          "top": 471,
+          "right": 712,
+          "bottom": 801.39,
+          "width": 326,
+          "height": 330.39
+        },
+        {
+          "left": 728,
+          "top": 471,
+          "right": 1054,
+          "bottom": 801.39,
+          "width": 326,
+          "height": 330.39
+        },
+        {
+          "left": 1070,
+          "top": 471,
+          "right": 1396,
+          "bottom": 801.39,
+          "width": 326,
+          "height": 330.39
+        }
+      ],
+      "contentWidth": 970,
+      "grid": {
+        "left": 64,
+        "top": 171.09,
+        "right": 1034,
+        "bottom": 277.09,
+        "width": 970,
+        "height": 106
+      },
+      "kpiSection": {
+        "left": 64,
+        "top": 171.09,
+        "right": 1034,
+        "bottom": 277.09,
+        "width": 970,
+        "height": 106
+      },
+      "headline": {
+        "left": 64,
+        "top": 116.3,
+        "right": 576,
+        "bottom": 143.8,
+        "width": 512,
+        "height": 27.5
+      },
+      "footerLine": {
+        "left": 64,
+        "top": 304.39,
+        "right": 1034,
+        "bottom": 320.39,
+        "width": 970,
+        "height": 16
+      },
+      "footerText": "最忙节点香港-01· 负载 1.68",
+      "regionChips": {
+        "left": 64,
+        "top": 347.7,
+        "right": 1034,
+        "bottom": 371.7,
+        "width": 970,
+        "height": 24
+      },
+      "regionChipsList": [
+        {
+          "left": 120,
+          "top": 347.7,
+          "right": 267.33,
+          "bottom": 371.7,
+          "width": 147.33,
+          "height": 24,
+          "continent": "AS",
+          "status": "partial",
+          "total": 8,
+          "online": 6,
+          "countryCount": 4,
+          "ariaLabel": "亚洲：在线 6 / 共 8 台",
+          "text": "亚洲6/8"
+        },
+        {
+          "left": 273.33,
+          "top": 347.7,
+          "right": 420.66,
+          "bottom": 371.7,
+          "width": 147.33,
+          "height": 24,
+          "continent": "EU",
+          "status": "online",
+          "total": 4,
+          "online": 4,
+          "countryCount": 3,
+          "ariaLabel": "欧洲：在线 4 / 共 4 台",
+          "text": "欧洲4/4"
+        },
+        {
+          "left": 426.66,
+          "top": 347.7,
+          "right": 573.98,
+          "bottom": 371.7,
+          "width": 147.33,
+          "height": 24,
+          "continent": "NA",
+          "status": "partial",
+          "total": 4,
+          "online": 3,
+          "countryCount": 2,
+          "ariaLabel": "北美洲：在线 3 / 共 4 台",
+          "text": "北美洲3/4"
+        },
+        {
+          "left": 579.98,
+          "top": 347.7,
+          "right": 727.33,
+          "bottom": 371.7,
+          "width": 147.34,
+          "height": 24,
+          "continent": "SA",
+          "status": "offline",
+          "total": 1,
+          "online": 0,
+          "countryCount": 1,
+          "ariaLabel": "南美洲：在线 0 / 共 1 台",
+          "text": "南美洲0/1"
+        },
+        {
+          "left": 733.33,
+          "top": 347.7,
+          "right": 880.66,
+          "bottom": 371.7,
+          "width": 147.33,
+          "height": 24,
+          "continent": "AF",
+          "status": "online",
+          "total": 1,
+          "online": 1,
+          "countryCount": 1,
+          "ariaLabel": "非洲：在线 1 / 共 1 台",
+          "text": "非洲1/1"
+        },
+        {
+          "left": 886.66,
+          "top": 347.7,
+          "right": 1033.98,
+          "bottom": 371.7,
+          "width": 147.33,
+          "height": 24,
+          "continent": "OC",
+          "status": "online",
+          "total": 1,
+          "online": 1,
+          "countryCount": 1,
+          "ariaLabel": "大洋洲：在线 1 / 共 1 台",
+          "text": "大洋洲1/1"
+        }
+      ],
+      "regionOverflowChip": null,
+      "sections": [
+        {
+          "name": "headline",
+          "rect": {
+            "left": 64,
+            "top": 116.3,
+            "right": 576,
+            "bottom": 143.8,
+            "width": 512,
+            "height": 27.5
+          }
+        },
+        {
+          "name": "stats",
+          "rect": {
+            "left": 64,
+            "top": 171.09,
+            "right": 1034,
+            "bottom": 277.09,
+            "width": 970,
+            "height": 106
+          }
+        },
+        {
+          "name": "footer",
+          "rect": {
+            "left": 64,
+            "top": 304.39,
+            "right": 1034,
+            "bottom": 320.39,
+            "width": 970,
+            "height": 16
+          }
+        },
+        {
+          "name": "regions",
+          "rect": {
+            "left": 64,
+            "top": 347.7,
+            "right": 1034,
+            "bottom": 371.7,
+            "width": 970,
+            "height": 24
+          },
+          "insetTop": 0
+        }
+      ],
+      "columns": [
+        {
+          "kpi": "latency",
+          "left": 64,
+          "top": 171.09,
+          "right": 276.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "labelLeft": 64,
+          "valueLeft": 64,
+          "subvalueLeft": null,
+          "rateFlowLeft": null,
+          "valueFontSize": 24,
+          "valueText": "45ms",
+          "subvalueText": null,
+          "trafficToday": null,
+          "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
+          "chart": {
+            "left": 64,
+            "top": 253.09,
+            "right": 276.5,
+            "bottom": 277.09,
+            "width": 212.5,
+            "height": 24
+          }
+        },
+        {
+          "kpi": "uptime",
+          "left": 316.5,
+          "top": 171.09,
+          "right": 529,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "labelLeft": 316.5,
+          "valueLeft": 316.5,
+          "subvalueLeft": null,
+          "rateFlowLeft": null,
+          "valueFontSize": 24,
+          "valueText": "99.8%",
+          "subvalueText": null,
+          "trafficToday": null,
+          "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
+          "chart": {
+            "left": 316.5,
+            "top": 253.09,
+            "right": 529,
+            "bottom": 277.09,
+            "width": 212.5,
+            "height": 24
+          }
+        },
+        {
+          "kpi": "rate",
+          "left": 569,
+          "top": 171.09,
+          "right": 781.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "labelLeft": 569,
+          "valueLeft": 585,
+          "subvalueLeft": null,
+          "rateFlowLeft": 569,
+          "valueFontSize": 24,
+          "valueText": "8.22MB/s",
+          "subvalueText": null,
+          "trafficToday": null,
+          "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
+          "chart": {
+            "left": 569,
+            "top": 253.09,
+            "right": 781.5,
+            "bottom": 277.09,
+            "width": 212.5,
+            "height": 24
+          }
+        },
+        {
+          "kpi": "traffic",
+          "left": 821.5,
+          "top": 171.09,
+          "right": 1034,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "labelLeft": 821.5,
+          "valueLeft": 821.5,
+          "subvalueLeft": 821.5,
+          "rateFlowLeft": null,
+          "valueFontSize": 24,
+          "valueText": "160GB",
+          "subvalueText": "累计 1.95 TB",
+          "trafficToday": "171798691840",
+          "trafficTotal": "2147483648000",
+          "trafficDelta": "-20",
+          "trafficDeltaTone": "down",
+          "trafficDeltaAvg": "214748364800",
+          "trafficDeltaDays": "10",
+          "trafficDeltaText": "较本月日均 -20%",
+          "trafficDeltaColor": "oklch(0.82 0.16 80)",
+          "chart": {
+            "left": 821.5,
+            "top": 253.09,
+            "right": 1034,
+            "bottom": 277.09,
+            "width": 212.5,
+            "height": 24
+          }
+        }
+      ],
+      "charts": [
+        {
+          "kind": "latency",
+          "state": "ready",
+          "aria": null,
+          "left": 64,
+          "top": 253.09,
+          "right": 276.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "linePaths": [
+            {
+              "mCount": 1,
+              "points": [
+                {
+                  "command": "M",
+                  "x": 0,
+                  "y": 12
+                },
+                {
+                  "command": "L",
+                  "x": 21.82,
+                  "y": 7.56
+                },
+                {
+                  "command": "L",
+                  "x": 43.64,
+                  "y": 4.61
+                },
+                {
+                  "command": "L",
+                  "x": 65.45,
+                  "y": 3.13
+                },
+                {
+                  "command": "L",
+                  "x": 65.45,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 10.52
+                },
+                {
+                  "command": "L",
+                  "x": 152.73,
+                  "y": 14.96
+                },
+                {
+                  "command": "L",
+                  "x": 174.55,
+                  "y": 19.39
+                },
+                {
+                  "command": "L",
+                  "x": 196.36,
+                  "y": 20.87
+                },
+                {
+                  "command": "L",
+                  "x": 218.18,
+                  "y": 20.87
+                },
+                {
+                  "command": "L",
+                  "x": 240,
+                  "y": 17.91
+                }
+              ]
+            }
+          ],
+          "gapPaths": [
+            {
+              "mCount": 1,
+              "points": [
+                {
+                  "command": "M",
+                  "x": 65.45,
+                  "y": 3.13
+                },
+                {
+                  "command": "L",
+                  "x": 65.45,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 10.52
+                }
+              ]
+            }
+          ],
+          "areaPaths": [
+            {
+              "series": 0,
+              "d": "M0.00 24.00 L0.00 12.00 L21.82 7.56 L43.64 4.61 L65.45 3.13 L65.45 24.00 Z M130.91 24.00 L130.91 10.52 L152.73 14.96 L174.55 19.39 L196.36 20.87 L218.18 20.87 L240.00 17.91 L240.00 24.00 Z",
+              "fill": "url(#pw-hero-spark-area-_r_0_-0)",
+              "gradient": true,
+              "stops": [
+                {
+                  "color": "oklch(0.662 0.179 264.6)",
+                  "opacity": 0.12
+                },
+                {
+                  "color": "oklch(0.662 0.179 264.6)",
+                  "opacity": 0
+                }
+              ],
+              "maxOpacity": 0.12
+            }
+          ],
+          "lineColors": [
+            "oklch(0.662 0.179 264.6)"
+          ],
+          "lineWidths": [
+            1.5
+          ],
+          "gapWidths": [
+            1.5
+          ],
+          "tooltipCount": 0
+        },
+        {
+          "kind": "uptime",
+          "state": "ready",
+          "aria": null,
+          "left": 316.5,
+          "top": 253.09,
+          "right": 529,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "linePaths": [
+            {
+              "mCount": 1,
+              "points": [
+                {
+                  "command": "M",
+                  "x": 0,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 10.43,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 20.87,
+                  "y": 1.22
+                },
+                {
+                  "command": "L",
+                  "x": 31.3,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 41.74,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 52.17,
+                  "y": 1.22
+                },
+                {
+                  "command": "L",
+                  "x": 62.61,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 73.04,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 83.48,
+                  "y": 1.22
+                },
+                {
+                  "command": "L",
+                  "x": 93.91,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 104.35,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 114.78,
+                  "y": 1.22
+                },
+                {
+                  "command": "L",
+                  "x": 125.22,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 135.65,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 146.09,
+                  "y": 1.22
+                },
+                {
+                  "command": "L",
+                  "x": 156.52,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 166.96,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 177.39,
+                  "y": 1.22
+                },
+                {
+                  "command": "L",
+                  "x": 187.83,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 198.26,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 208.7,
+                  "y": 1.22
+                },
+                {
+                  "command": "L",
+                  "x": 219.13,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 229.57,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 240,
+                  "y": 1.22
+                }
+              ]
+            }
+          ],
+          "gapPaths": [],
+          "areaPaths": [
+            {
+              "series": 0,
+              "d": "M0.00 24.00 L0.00 1.66 L10.43 1.44 L20.87 1.22 L31.30 1.66 L41.74 1.44 L52.17 1.22 L62.61 1.66 L73.04 1.44 L83.48 1.22 L93.91 1.66 L104.35 1.44 L114.78 1.22 L125.22 1.66 L135.65 1.44 L146.09 1.22 L156.52 1.66 L166.96 1.44 L177.39 1.22 L187.83 1.66 L198.26 1.44 L208.70 1.22 L219.13 1.66 L229.57 1.44 L240.00 1.22 L240.00 24.00 Z",
+              "fill": "url(#pw-hero-spark-area-_r_1_-0)",
+              "gradient": true,
+              "stops": [
+                {
+                  "color": "oklch(0.965 0.003 285)",
+                  "opacity": 0.12
+                },
+                {
+                  "color": "oklch(0.965 0.003 285)",
+                  "opacity": 0
+                }
+              ],
+              "maxOpacity": 0.12
+            }
+          ],
+          "lineColors": [
+            "oklch(0.965 0.003 285)"
+          ],
+          "lineWidths": [
+            1.5
+          ],
+          "gapWidths": [],
+          "tooltipCount": 0
+        },
+        {
+          "kind": "rate",
+          "state": "ready",
+          "aria": null,
+          "left": 569,
+          "top": 253.09,
+          "right": 781.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "linePaths": [
+            {
+              "mCount": 1,
+              "points": [
+                {
+                  "command": "M",
+                  "x": 0,
+                  "y": 2.55
+                },
+                {
+                  "command": "L",
+                  "x": 21.82,
+                  "y": 1.12
+                },
+                {
+                  "command": "L",
+                  "x": 43.64,
+                  "y": 1
+                },
+                {
+                  "command": "L",
+                  "x": 65.45,
+                  "y": 2.31
+                },
+                {
+                  "command": "L",
+                  "x": 87.27,
+                  "y": 3.84
+                },
+                {
+                  "command": "L",
+                  "x": 109.09,
+                  "y": 4.18
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 3.03
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 196.36,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 196.36,
+                  "y": 1.85
+                },
+                {
+                  "command": "L",
+                  "x": 218.18,
+                  "y": 3.48
+                },
+                {
+                  "command": "L",
+                  "x": 240,
+                  "y": 4.25
+                }
+              ]
+            },
+            {
+              "mCount": 1,
+              "points": [
+                {
+                  "command": "M",
+                  "x": 0,
+                  "y": 16.6
+                },
+                {
+                  "command": "L",
+                  "x": 21.82,
+                  "y": 16.84
+                },
+                {
+                  "command": "L",
+                  "x": 43.64,
+                  "y": 17.35
+                },
+                {
+                  "command": "L",
+                  "x": 65.45,
+                  "y": 17.65
+                },
+                {
+                  "command": "L",
+                  "x": 87.27,
+                  "y": 17.48
+                },
+                {
+                  "command": "L",
+                  "x": 109.09,
+                  "y": 16.98
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 16.62
+                },
+                {
+                  "command": "L",
+                  "x": 152.73,
+                  "y": 16.73
+                },
+                {
+                  "command": "L",
+                  "x": 174.55,
+                  "y": 17.21
+                },
+                {
+                  "command": "L",
+                  "x": 196.36,
+                  "y": 17.61
+                },
+                {
+                  "command": "L",
+                  "x": 218.18,
+                  "y": 17.57
+                },
+                {
+                  "command": "L",
+                  "x": 240,
+                  "y": 17.13
+                }
+              ]
+            }
+          ],
+          "gapPaths": [
+            {
+              "mCount": 1,
+              "points": [
+                {
+                  "command": "M",
+                  "x": 130.91,
+                  "y": 3.03
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 196.36,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 196.36,
+                  "y": 1.85
+                }
+              ]
+            }
+          ],
+          "areaPaths": [
+            {
+              "series": 0,
+              "d": "M0.00 24.00 L0.00 2.55 L21.82 1.12 L43.64 1.00 L65.45 2.31 L87.27 3.84 L109.09 4.18 L130.91 3.03 L130.91 24.00 Z M196.36 24.00 L196.36 1.85 L218.18 3.48 L240.00 4.25 L240.00 24.00 Z",
+              "fill": "url(#pw-hero-spark-area-_r_2_-0)",
+              "gradient": true,
+              "stops": [
+                {
+                  "color": "oklch(0.662 0.179 264.6)",
+                  "opacity": 0.12
+                },
+                {
+                  "color": "oklch(0.662 0.179 264.6)",
+                  "opacity": 0
+                }
+              ],
+              "maxOpacity": 0.12
+            },
+            {
+              "series": 1,
+              "d": "M0.00 24.00 L0.00 16.60 L21.82 16.84 L43.64 17.35 L65.45 17.65 L87.27 17.48 L109.09 16.98 L130.91 16.62 L152.73 16.73 L174.55 17.21 L196.36 17.61 L218.18 17.57 L240.00 17.13 L240.00 24.00 Z",
+              "fill": "url(#pw-hero-spark-area-_r_2_-1)",
+              "gradient": true,
+              "stops": [
+                {
+                  "color": "oklch(0.7 0.015 285)",
+                  "opacity": 0.12
+                },
+                {
+                  "color": "oklch(0.7 0.015 285)",
+                  "opacity": 0
+                }
+              ],
+              "maxOpacity": 0.12
+            }
+          ],
+          "lineColors": [
+            "oklch(0.662 0.179 264.6)",
+            "oklch(0.7 0.015 285)"
+          ],
+          "lineWidths": [
+            1.5,
+            1.5
+          ],
+          "gapWidths": [
+            1.5
+          ],
+          "tooltipCount": 0
+        },
+        {
+          "kind": "traffic",
+          "state": "ready",
+          "aria": null,
+          "left": 821.5,
+          "top": 253.09,
+          "right": 1034,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "linePaths": [
+            {
+              "mCount": 1,
+              "points": [
+                {
+                  "command": "M",
+                  "x": 0,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 21.82,
+                  "y": 20.49
+                },
+                {
+                  "command": "L",
+                  "x": 43.64,
+                  "y": 18.01
+                },
+                {
+                  "command": "L",
+                  "x": 65.45,
+                  "y": 15.68
+                },
+                {
+                  "command": "L",
+                  "x": 87.27,
+                  "y": 13.47
+                },
+                {
+                  "command": "L",
+                  "x": 109.09,
+                  "y": 11.25
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 8.89
+                },
+                {
+                  "command": "L",
+                  "x": 152.73,
+                  "y": 8.33
+                },
+                {
+                  "command": "L",
+                  "x": 174.55,
+                  "y": 7.81
+                },
+                {
+                  "command": "L",
+                  "x": 196.36,
+                  "y": 5.44
+                },
+                {
+                  "command": "L",
+                  "x": 218.18,
+                  "y": 3.2
+                },
+                {
+                  "command": "L",
+                  "x": 240,
+                  "y": 1
+                }
+              ]
+            }
+          ],
+          "gapPaths": [],
+          "areaPaths": [
+            {
+              "series": 0,
+              "d": "M0.00 24.00 L0.00 23.00 L21.82 20.49 L43.64 18.01 L65.45 15.68 L87.27 13.47 L109.09 11.25 L130.91 8.89 L152.73 8.33 L174.55 7.81 L196.36 5.44 L218.18 3.20 L240.00 1.00 L240.00 24.00 Z",
+              "fill": "url(#pw-hero-spark-area-_r_3_-0)",
+              "gradient": true,
+              "stops": [
+                {
+                  "color": "oklch(0.662 0.179 264.6)",
+                  "opacity": 0.12
+                },
+                {
+                  "color": "oklch(0.662 0.179 264.6)",
+                  "opacity": 0
+                }
+              ],
+              "maxOpacity": 0.12
+            }
+          ],
+          "lineColors": [
+            "oklch(0.662 0.179 264.6)"
+          ],
+          "lineWidths": [
+            1.5
+          ],
+          "gapWidths": [],
+          "tooltipCount": 0
+        }
+      ],
+      "tooltipCount": 0,
+      "globe": {
+        "left": 1070,
+        "top": 81,
+        "right": 1396,
+        "bottom": 407,
+        "width": 326,
+        "height": 326
+      },
+      "disc": {
+        "left": 1070,
+        "top": 81,
+        "right": 1396,
+        "bottom": 407,
+        "width": 326,
+        "height": 326
+      },
+      "canvas": {
+        "width": 326,
+        "height": 326
+      },
+      "globePosition": "relative",
+      "globeSummary": "JP",
+      "globeBreathe": "off",
+      "globeBreathPeriod": "2400",
+      "globeNodes": "12",
+      "landSamples": 6847
+    },
+    "1440/dark/traffic-down-palette": {
+      "success": "oklch(0.73 0.16 152)",
+      "warning": "oklch(0.82 0.16 80)",
+      "muted": "oklch(0.7 0.015 285)"
+    },
+    "1440/dark/traffic-down-delta": {
+      "kpi": "traffic",
+      "left": 821.5,
+      "top": 171.09,
+      "right": 1034,
+      "bottom": 277.09,
+      "width": 212.5,
+      "height": 106,
+      "labelLeft": 821.5,
+      "valueLeft": 821.5,
+      "subvalueLeft": 821.5,
+      "rateFlowLeft": null,
+      "valueFontSize": 24,
+      "valueText": "160GB",
+      "subvalueText": "累计 1.95 TB",
+      "trafficToday": "171798691840",
+      "trafficTotal": "2147483648000",
+      "trafficDelta": "-20",
+      "trafficDeltaTone": "down",
+      "trafficDeltaAvg": "214748364800",
+      "trafficDeltaDays": "10",
+      "trafficDeltaText": "较本月日均 -20%",
+      "trafficDeltaColor": "oklch(0.82 0.16 80)",
+      "chart": {
+        "left": 821.5,
+        "top": 253.09,
+        "right": 1034,
+        "bottom": 277.09,
+        "width": 212.5,
+        "height": 24
+      }
+    },
+    "1440/dark/traffic-flat": {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "scrollWidth": 1440,
+      "bodyScrollWidth": 1440,
+      "theme": "dark",
+      "card": {
+        "left": 44,
+        "top": 81,
+        "right": 1054,
+        "bottom": 407,
+        "width": 1010,
+        "height": 326
+      },
+      "heroGrid": {
+        "gridTemplateColumns": "326px 326px 326px 326px",
+        "columnGap": "16px"
+      },
+      "serverCards": [
+        {
+          "left": 44,
+          "top": 471,
+          "right": 370,
+          "bottom": 801.39,
+          "width": 326,
+          "height": 330.39
+        },
+        {
+          "left": 386,
+          "top": 471,
+          "right": 712,
+          "bottom": 801.39,
+          "width": 326,
+          "height": 330.39
+        },
+        {
+          "left": 728,
+          "top": 471,
+          "right": 1054,
+          "bottom": 801.39,
+          "width": 326,
+          "height": 330.39
+        },
+        {
+          "left": 1070,
+          "top": 471,
+          "right": 1396,
+          "bottom": 801.39,
+          "width": 326,
+          "height": 330.39
+        }
+      ],
+      "contentWidth": 970,
+      "grid": {
+        "left": 64,
+        "top": 171.09,
+        "right": 1034,
+        "bottom": 277.09,
+        "width": 970,
+        "height": 106
+      },
+      "kpiSection": {
+        "left": 64,
+        "top": 171.09,
+        "right": 1034,
+        "bottom": 277.09,
+        "width": 970,
+        "height": 106
+      },
+      "headline": {
+        "left": 64,
+        "top": 116.3,
+        "right": 576,
+        "bottom": 143.8,
+        "width": 512,
+        "height": 27.5
+      },
+      "footerLine": {
+        "left": 64,
+        "top": 304.39,
+        "right": 1034,
+        "bottom": 320.39,
+        "width": 970,
+        "height": 16
+      },
+      "footerText": "最忙节点香港-01· 负载 1.68",
+      "regionChips": {
+        "left": 64,
+        "top": 347.7,
+        "right": 1034,
+        "bottom": 371.7,
+        "width": 970,
+        "height": 24
+      },
+      "regionChipsList": [
+        {
+          "left": 120,
+          "top": 347.7,
+          "right": 267.33,
+          "bottom": 371.7,
+          "width": 147.33,
+          "height": 24,
+          "continent": "AS",
+          "status": "partial",
+          "total": 8,
+          "online": 6,
+          "countryCount": 4,
+          "ariaLabel": "亚洲：在线 6 / 共 8 台",
+          "text": "亚洲6/8"
+        },
+        {
+          "left": 273.33,
+          "top": 347.7,
+          "right": 420.66,
+          "bottom": 371.7,
+          "width": 147.33,
+          "height": 24,
+          "continent": "EU",
+          "status": "online",
+          "total": 4,
+          "online": 4,
+          "countryCount": 3,
+          "ariaLabel": "欧洲：在线 4 / 共 4 台",
+          "text": "欧洲4/4"
+        },
+        {
+          "left": 426.66,
+          "top": 347.7,
+          "right": 573.98,
+          "bottom": 371.7,
+          "width": 147.33,
+          "height": 24,
+          "continent": "NA",
+          "status": "partial",
+          "total": 4,
+          "online": 3,
+          "countryCount": 2,
+          "ariaLabel": "北美洲：在线 3 / 共 4 台",
+          "text": "北美洲3/4"
+        },
+        {
+          "left": 579.98,
+          "top": 347.7,
+          "right": 727.33,
+          "bottom": 371.7,
+          "width": 147.34,
+          "height": 24,
+          "continent": "SA",
+          "status": "offline",
+          "total": 1,
+          "online": 0,
+          "countryCount": 1,
+          "ariaLabel": "南美洲：在线 0 / 共 1 台",
+          "text": "南美洲0/1"
+        },
+        {
+          "left": 733.33,
+          "top": 347.7,
+          "right": 880.66,
+          "bottom": 371.7,
+          "width": 147.33,
+          "height": 24,
+          "continent": "AF",
+          "status": "online",
+          "total": 1,
+          "online": 1,
+          "countryCount": 1,
+          "ariaLabel": "非洲：在线 1 / 共 1 台",
+          "text": "非洲1/1"
+        },
+        {
+          "left": 886.66,
+          "top": 347.7,
+          "right": 1033.98,
+          "bottom": 371.7,
+          "width": 147.33,
+          "height": 24,
+          "continent": "OC",
+          "status": "online",
+          "total": 1,
+          "online": 1,
+          "countryCount": 1,
+          "ariaLabel": "大洋洲：在线 1 / 共 1 台",
+          "text": "大洋洲1/1"
+        }
+      ],
+      "regionOverflowChip": null,
+      "sections": [
+        {
+          "name": "headline",
+          "rect": {
+            "left": 64,
+            "top": 116.3,
+            "right": 576,
+            "bottom": 143.8,
+            "width": 512,
+            "height": 27.5
+          }
+        },
+        {
+          "name": "stats",
+          "rect": {
+            "left": 64,
+            "top": 171.09,
+            "right": 1034,
+            "bottom": 277.09,
+            "width": 970,
+            "height": 106
+          }
+        },
+        {
+          "name": "footer",
+          "rect": {
+            "left": 64,
+            "top": 304.39,
+            "right": 1034,
+            "bottom": 320.39,
+            "width": 970,
+            "height": 16
+          }
+        },
+        {
+          "name": "regions",
+          "rect": {
+            "left": 64,
+            "top": 347.7,
+            "right": 1034,
+            "bottom": 371.7,
+            "width": 970,
+            "height": 24
+          },
+          "insetTop": 0
+        }
+      ],
+      "columns": [
+        {
+          "kpi": "latency",
+          "left": 64,
+          "top": 171.09,
+          "right": 276.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "labelLeft": 64,
+          "valueLeft": 64,
+          "subvalueLeft": null,
+          "rateFlowLeft": null,
+          "valueFontSize": 24,
+          "valueText": "45ms",
+          "subvalueText": null,
+          "trafficToday": null,
+          "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
+          "chart": {
+            "left": 64,
+            "top": 253.09,
+            "right": 276.5,
+            "bottom": 277.09,
+            "width": 212.5,
+            "height": 24
+          }
+        },
+        {
+          "kpi": "uptime",
+          "left": 316.5,
+          "top": 171.09,
+          "right": 529,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "labelLeft": 316.5,
+          "valueLeft": 316.5,
+          "subvalueLeft": null,
+          "rateFlowLeft": null,
+          "valueFontSize": 24,
+          "valueText": "99.8%",
+          "subvalueText": null,
+          "trafficToday": null,
+          "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
+          "chart": {
+            "left": 316.5,
+            "top": 253.09,
+            "right": 529,
+            "bottom": 277.09,
+            "width": 212.5,
+            "height": 24
+          }
+        },
+        {
+          "kpi": "rate",
+          "left": 569,
+          "top": 171.09,
+          "right": 781.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "labelLeft": 569,
+          "valueLeft": 585,
+          "subvalueLeft": null,
+          "rateFlowLeft": 569,
+          "valueFontSize": 24,
+          "valueText": "8.22MB/s",
+          "subvalueText": null,
+          "trafficToday": null,
+          "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
+          "chart": {
+            "left": 569,
+            "top": 253.09,
+            "right": 781.5,
+            "bottom": 277.09,
+            "width": 212.5,
+            "height": 24
+          }
+        },
+        {
+          "kpi": "traffic",
+          "left": 821.5,
+          "top": 171.09,
+          "right": 1034,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "labelLeft": 821.5,
+          "valueLeft": 821.5,
+          "subvalueLeft": 821.5,
+          "rateFlowLeft": null,
+          "valueFontSize": 24,
+          "valueText": "200GB",
+          "subvalueText": "累计 1.95 TB",
+          "trafficToday": "214748364800",
+          "trafficTotal": "2147483648000",
+          "trafficDelta": "0",
+          "trafficDeltaTone": "flat",
+          "trafficDeltaAvg": "214748364800",
+          "trafficDeltaDays": "10",
+          "trafficDeltaText": "与本月日均持平",
+          "trafficDeltaColor": "oklch(0.7 0.015 285)",
+          "chart": {
+            "left": 821.5,
+            "top": 253.09,
+            "right": 1034,
+            "bottom": 277.09,
+            "width": 212.5,
+            "height": 24
+          }
+        }
+      ],
+      "charts": [
+        {
+          "kind": "latency",
+          "state": "ready",
+          "aria": null,
+          "left": 64,
+          "top": 253.09,
+          "right": 276.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "linePaths": [
+            {
+              "mCount": 1,
+              "points": [
+                {
+                  "command": "M",
+                  "x": 0,
+                  "y": 12
+                },
+                {
+                  "command": "L",
+                  "x": 21.82,
+                  "y": 7.56
+                },
+                {
+                  "command": "L",
+                  "x": 43.64,
+                  "y": 4.61
+                },
+                {
+                  "command": "L",
+                  "x": 65.45,
+                  "y": 3.13
+                },
+                {
+                  "command": "L",
+                  "x": 65.45,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 10.52
+                },
+                {
+                  "command": "L",
+                  "x": 152.73,
+                  "y": 14.96
+                },
+                {
+                  "command": "L",
+                  "x": 174.55,
+                  "y": 19.39
+                },
+                {
+                  "command": "L",
+                  "x": 196.36,
+                  "y": 20.87
+                },
+                {
+                  "command": "L",
+                  "x": 218.18,
+                  "y": 20.87
+                },
+                {
+                  "command": "L",
+                  "x": 240,
+                  "y": 17.91
+                }
+              ]
+            }
+          ],
+          "gapPaths": [
+            {
+              "mCount": 1,
+              "points": [
+                {
+                  "command": "M",
+                  "x": 65.45,
+                  "y": 3.13
+                },
+                {
+                  "command": "L",
+                  "x": 65.45,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 10.52
+                }
+              ]
+            }
+          ],
+          "areaPaths": [
+            {
+              "series": 0,
+              "d": "M0.00 24.00 L0.00 12.00 L21.82 7.56 L43.64 4.61 L65.45 3.13 L65.45 24.00 Z M130.91 24.00 L130.91 10.52 L152.73 14.96 L174.55 19.39 L196.36 20.87 L218.18 20.87 L240.00 17.91 L240.00 24.00 Z",
+              "fill": "url(#pw-hero-spark-area-_r_0_-0)",
+              "gradient": true,
+              "stops": [
+                {
+                  "color": "oklch(0.662 0.179 264.6)",
+                  "opacity": 0.12
+                },
+                {
+                  "color": "oklch(0.662 0.179 264.6)",
+                  "opacity": 0
+                }
+              ],
+              "maxOpacity": 0.12
+            }
+          ],
+          "lineColors": [
+            "oklch(0.662 0.179 264.6)"
+          ],
+          "lineWidths": [
+            1.5
+          ],
+          "gapWidths": [
+            1.5
+          ],
+          "tooltipCount": 0
+        },
+        {
+          "kind": "uptime",
+          "state": "ready",
+          "aria": null,
+          "left": 316.5,
+          "top": 253.09,
+          "right": 529,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "linePaths": [
+            {
+              "mCount": 1,
+              "points": [
+                {
+                  "command": "M",
+                  "x": 0,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 10.43,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 20.87,
+                  "y": 1.22
+                },
+                {
+                  "command": "L",
+                  "x": 31.3,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 41.74,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 52.17,
+                  "y": 1.22
+                },
+                {
+                  "command": "L",
+                  "x": 62.61,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 73.04,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 83.48,
+                  "y": 1.22
+                },
+                {
+                  "command": "L",
+                  "x": 93.91,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 104.35,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 114.78,
+                  "y": 1.22
+                },
+                {
+                  "command": "L",
+                  "x": 125.22,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 135.65,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 146.09,
+                  "y": 1.22
+                },
+                {
+                  "command": "L",
+                  "x": 156.52,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 166.96,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 177.39,
+                  "y": 1.22
+                },
+                {
+                  "command": "L",
+                  "x": 187.83,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 198.26,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 208.7,
+                  "y": 1.22
+                },
+                {
+                  "command": "L",
+                  "x": 219.13,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 229.57,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 240,
+                  "y": 1.22
+                }
+              ]
+            }
+          ],
+          "gapPaths": [],
+          "areaPaths": [
+            {
+              "series": 0,
+              "d": "M0.00 24.00 L0.00 1.66 L10.43 1.44 L20.87 1.22 L31.30 1.66 L41.74 1.44 L52.17 1.22 L62.61 1.66 L73.04 1.44 L83.48 1.22 L93.91 1.66 L104.35 1.44 L114.78 1.22 L125.22 1.66 L135.65 1.44 L146.09 1.22 L156.52 1.66 L166.96 1.44 L177.39 1.22 L187.83 1.66 L198.26 1.44 L208.70 1.22 L219.13 1.66 L229.57 1.44 L240.00 1.22 L240.00 24.00 Z",
+              "fill": "url(#pw-hero-spark-area-_r_1_-0)",
+              "gradient": true,
+              "stops": [
+                {
+                  "color": "oklch(0.965 0.003 285)",
+                  "opacity": 0.12
+                },
+                {
+                  "color": "oklch(0.965 0.003 285)",
+                  "opacity": 0
+                }
+              ],
+              "maxOpacity": 0.12
+            }
+          ],
+          "lineColors": [
+            "oklch(0.965 0.003 285)"
+          ],
+          "lineWidths": [
+            1.5
+          ],
+          "gapWidths": [],
+          "tooltipCount": 0
+        },
+        {
+          "kind": "rate",
+          "state": "ready",
+          "aria": null,
+          "left": 569,
+          "top": 253.09,
+          "right": 781.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "linePaths": [
+            {
+              "mCount": 1,
+              "points": [
+                {
+                  "command": "M",
+                  "x": 0,
+                  "y": 2.55
+                },
+                {
+                  "command": "L",
+                  "x": 21.82,
+                  "y": 1.12
+                },
+                {
+                  "command": "L",
+                  "x": 43.64,
+                  "y": 1
+                },
+                {
+                  "command": "L",
+                  "x": 65.45,
+                  "y": 2.31
+                },
+                {
+                  "command": "L",
+                  "x": 87.27,
+                  "y": 3.84
+                },
+                {
+                  "command": "L",
+                  "x": 109.09,
+                  "y": 4.18
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 3.03
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 196.36,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 196.36,
+                  "y": 1.85
+                },
+                {
+                  "command": "L",
+                  "x": 218.18,
+                  "y": 3.48
+                },
+                {
+                  "command": "L",
+                  "x": 240,
+                  "y": 4.25
+                }
+              ]
+            },
+            {
+              "mCount": 1,
+              "points": [
+                {
+                  "command": "M",
+                  "x": 0,
+                  "y": 16.6
+                },
+                {
+                  "command": "L",
+                  "x": 21.82,
+                  "y": 16.84
+                },
+                {
+                  "command": "L",
+                  "x": 43.64,
+                  "y": 17.35
+                },
+                {
+                  "command": "L",
+                  "x": 65.45,
+                  "y": 17.65
+                },
+                {
+                  "command": "L",
+                  "x": 87.27,
+                  "y": 17.48
+                },
+                {
+                  "command": "L",
+                  "x": 109.09,
+                  "y": 16.98
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 16.62
+                },
+                {
+                  "command": "L",
+                  "x": 152.73,
+                  "y": 16.73
+                },
+                {
+                  "command": "L",
+                  "x": 174.55,
+                  "y": 17.21
+                },
+                {
+                  "command": "L",
+                  "x": 196.36,
+                  "y": 17.61
+                },
+                {
+                  "command": "L",
+                  "x": 218.18,
+                  "y": 17.57
+                },
+                {
+                  "command": "L",
+                  "x": 240,
+                  "y": 17.13
+                }
+              ]
+            }
+          ],
+          "gapPaths": [
+            {
+              "mCount": 1,
+              "points": [
+                {
+                  "command": "M",
+                  "x": 130.91,
+                  "y": 3.03
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 196.36,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 196.36,
+                  "y": 1.85
+                }
+              ]
+            }
+          ],
+          "areaPaths": [
+            {
+              "series": 0,
+              "d": "M0.00 24.00 L0.00 2.55 L21.82 1.12 L43.64 1.00 L65.45 2.31 L87.27 3.84 L109.09 4.18 L130.91 3.03 L130.91 24.00 Z M196.36 24.00 L196.36 1.85 L218.18 3.48 L240.00 4.25 L240.00 24.00 Z",
+              "fill": "url(#pw-hero-spark-area-_r_2_-0)",
+              "gradient": true,
+              "stops": [
+                {
+                  "color": "oklch(0.662 0.179 264.6)",
+                  "opacity": 0.12
+                },
+                {
+                  "color": "oklch(0.662 0.179 264.6)",
+                  "opacity": 0
+                }
+              ],
+              "maxOpacity": 0.12
+            },
+            {
+              "series": 1,
+              "d": "M0.00 24.00 L0.00 16.60 L21.82 16.84 L43.64 17.35 L65.45 17.65 L87.27 17.48 L109.09 16.98 L130.91 16.62 L152.73 16.73 L174.55 17.21 L196.36 17.61 L218.18 17.57 L240.00 17.13 L240.00 24.00 Z",
+              "fill": "url(#pw-hero-spark-area-_r_2_-1)",
+              "gradient": true,
+              "stops": [
+                {
+                  "color": "oklch(0.7 0.015 285)",
+                  "opacity": 0.12
+                },
+                {
+                  "color": "oklch(0.7 0.015 285)",
+                  "opacity": 0
+                }
+              ],
+              "maxOpacity": 0.12
+            }
+          ],
+          "lineColors": [
+            "oklch(0.662 0.179 264.6)",
+            "oklch(0.7 0.015 285)"
+          ],
+          "lineWidths": [
+            1.5,
+            1.5
+          ],
+          "gapWidths": [
+            1.5
+          ],
+          "tooltipCount": 0
+        },
+        {
+          "kind": "traffic",
+          "state": "ready",
+          "aria": null,
+          "left": 821.5,
+          "top": 253.09,
+          "right": 1034,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "linePaths": [
+            {
+              "mCount": 1,
+              "points": [
+                {
+                  "command": "M",
+                  "x": 0,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 21.82,
+                  "y": 20.49
+                },
+                {
+                  "command": "L",
+                  "x": 43.64,
+                  "y": 18.01
+                },
+                {
+                  "command": "L",
+                  "x": 65.45,
+                  "y": 15.68
+                },
+                {
+                  "command": "L",
+                  "x": 87.27,
+                  "y": 13.47
+                },
+                {
+                  "command": "L",
+                  "x": 109.09,
+                  "y": 11.25
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 8.89
+                },
+                {
+                  "command": "L",
+                  "x": 152.73,
+                  "y": 8.33
+                },
+                {
+                  "command": "L",
+                  "x": 174.55,
+                  "y": 7.81
+                },
+                {
+                  "command": "L",
+                  "x": 196.36,
+                  "y": 5.44
+                },
+                {
+                  "command": "L",
+                  "x": 218.18,
+                  "y": 3.2
+                },
+                {
+                  "command": "L",
+                  "x": 240,
+                  "y": 1
+                }
+              ]
+            }
+          ],
+          "gapPaths": [],
+          "areaPaths": [
+            {
+              "series": 0,
+              "d": "M0.00 24.00 L0.00 23.00 L21.82 20.49 L43.64 18.01 L65.45 15.68 L87.27 13.47 L109.09 11.25 L130.91 8.89 L152.73 8.33 L174.55 7.81 L196.36 5.44 L218.18 3.20 L240.00 1.00 L240.00 24.00 Z",
+              "fill": "url(#pw-hero-spark-area-_r_3_-0)",
+              "gradient": true,
+              "stops": [
+                {
+                  "color": "oklch(0.662 0.179 264.6)",
+                  "opacity": 0.12
+                },
+                {
+                  "color": "oklch(0.662 0.179 264.6)",
+                  "opacity": 0
+                }
+              ],
+              "maxOpacity": 0.12
+            }
+          ],
+          "lineColors": [
+            "oklch(0.662 0.179 264.6)"
+          ],
+          "lineWidths": [
+            1.5
+          ],
+          "gapWidths": [],
+          "tooltipCount": 0
+        }
+      ],
+      "tooltipCount": 0,
+      "globe": {
+        "left": 1070,
+        "top": 81,
+        "right": 1396,
+        "bottom": 407,
+        "width": 326,
+        "height": 326
+      },
+      "disc": {
+        "left": 1070,
+        "top": 81,
+        "right": 1396,
+        "bottom": 407,
+        "width": 326,
+        "height": 326
+      },
+      "canvas": {
+        "width": 326,
+        "height": 326
+      },
+      "globePosition": "relative",
+      "globeSummary": "JP",
+      "globeBreathe": "off",
+      "globeBreathPeriod": "2400",
+      "globeNodes": "12",
+      "landSamples": 6847
+    },
+    "1440/dark/traffic-flat-palette": {
+      "success": "oklch(0.73 0.16 152)",
+      "warning": "oklch(0.82 0.16 80)",
+      "muted": "oklch(0.7 0.015 285)"
+    },
+    "1440/dark/traffic-flat-delta": {
+      "kpi": "traffic",
+      "left": 821.5,
+      "top": 171.09,
+      "right": 1034,
+      "bottom": 277.09,
+      "width": 212.5,
+      "height": 106,
+      "labelLeft": 821.5,
+      "valueLeft": 821.5,
+      "subvalueLeft": 821.5,
+      "rateFlowLeft": null,
+      "valueFontSize": 24,
+      "valueText": "200GB",
+      "subvalueText": "累计 1.95 TB",
+      "trafficToday": "214748364800",
+      "trafficTotal": "2147483648000",
+      "trafficDelta": "0",
+      "trafficDeltaTone": "flat",
+      "trafficDeltaAvg": "214748364800",
+      "trafficDeltaDays": "10",
+      "trafficDeltaText": "与本月日均持平",
+      "trafficDeltaColor": "oklch(0.7 0.015 285)",
+      "chart": {
+        "left": 821.5,
+        "top": 253.09,
+        "right": 1034,
+        "bottom": 277.09,
+        "width": 212.5,
+        "height": 24
+      }
+    },
+    "1440/dark/traffic-hidden-zero": {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "scrollWidth": 1440,
+      "bodyScrollWidth": 1440,
+      "theme": "dark",
+      "card": {
+        "left": 44,
+        "top": 81,
+        "right": 1054,
+        "bottom": 407,
+        "width": 1010,
+        "height": 326
+      },
+      "heroGrid": {
+        "gridTemplateColumns": "326px 326px 326px 326px",
+        "columnGap": "16px"
+      },
+      "serverCards": [
+        {
+          "left": 44,
+          "top": 471,
+          "right": 370,
+          "bottom": 801.39,
+          "width": 326,
+          "height": 330.39
+        },
+        {
+          "left": 386,
+          "top": 471,
+          "right": 712,
+          "bottom": 801.39,
+          "width": 326,
+          "height": 330.39
+        },
+        {
+          "left": 728,
+          "top": 471,
+          "right": 1054,
+          "bottom": 801.39,
+          "width": 326,
+          "height": 330.39
+        },
+        {
+          "left": 1070,
+          "top": 471,
+          "right": 1396,
+          "bottom": 801.39,
+          "width": 326,
+          "height": 330.39
+        }
+      ],
+      "contentWidth": 970,
+      "grid": {
+        "left": 64,
+        "top": 171.09,
+        "right": 1034,
+        "bottom": 277.09,
+        "width": 970,
+        "height": 106
+      },
+      "kpiSection": {
+        "left": 64,
+        "top": 171.09,
+        "right": 1034,
+        "bottom": 277.09,
+        "width": 970,
+        "height": 106
+      },
+      "headline": {
+        "left": 64,
+        "top": 116.3,
+        "right": 576,
+        "bottom": 143.8,
+        "width": 512,
+        "height": 27.5
+      },
+      "footerLine": {
+        "left": 64,
+        "top": 304.39,
+        "right": 1034,
+        "bottom": 320.39,
+        "width": 970,
+        "height": 16
+      },
+      "footerText": "最忙节点香港-01· 负载 1.68",
+      "regionChips": {
+        "left": 64,
+        "top": 347.7,
+        "right": 1034,
+        "bottom": 371.7,
+        "width": 970,
+        "height": 24
+      },
+      "regionChipsList": [
+        {
+          "left": 120,
+          "top": 347.7,
+          "right": 267.33,
+          "bottom": 371.7,
+          "width": 147.33,
+          "height": 24,
+          "continent": "AS",
+          "status": "partial",
+          "total": 8,
+          "online": 6,
+          "countryCount": 4,
+          "ariaLabel": "亚洲：在线 6 / 共 8 台",
+          "text": "亚洲6/8"
+        },
+        {
+          "left": 273.33,
+          "top": 347.7,
+          "right": 420.66,
+          "bottom": 371.7,
+          "width": 147.33,
+          "height": 24,
+          "continent": "EU",
+          "status": "online",
+          "total": 4,
+          "online": 4,
+          "countryCount": 3,
+          "ariaLabel": "欧洲：在线 4 / 共 4 台",
+          "text": "欧洲4/4"
+        },
+        {
+          "left": 426.66,
+          "top": 347.7,
+          "right": 573.98,
+          "bottom": 371.7,
+          "width": 147.33,
+          "height": 24,
+          "continent": "NA",
+          "status": "partial",
+          "total": 4,
+          "online": 3,
+          "countryCount": 2,
+          "ariaLabel": "北美洲：在线 3 / 共 4 台",
+          "text": "北美洲3/4"
+        },
+        {
+          "left": 579.98,
+          "top": 347.7,
+          "right": 727.33,
+          "bottom": 371.7,
+          "width": 147.34,
+          "height": 24,
+          "continent": "SA",
+          "status": "offline",
+          "total": 1,
+          "online": 0,
+          "countryCount": 1,
+          "ariaLabel": "南美洲：在线 0 / 共 1 台",
+          "text": "南美洲0/1"
+        },
+        {
+          "left": 733.33,
+          "top": 347.7,
+          "right": 880.66,
+          "bottom": 371.7,
+          "width": 147.33,
+          "height": 24,
+          "continent": "AF",
+          "status": "online",
+          "total": 1,
+          "online": 1,
+          "countryCount": 1,
+          "ariaLabel": "非洲：在线 1 / 共 1 台",
+          "text": "非洲1/1"
+        },
+        {
+          "left": 886.66,
+          "top": 347.7,
+          "right": 1033.98,
+          "bottom": 371.7,
+          "width": 147.33,
+          "height": 24,
+          "continent": "OC",
+          "status": "online",
+          "total": 1,
+          "online": 1,
+          "countryCount": 1,
+          "ariaLabel": "大洋洲：在线 1 / 共 1 台",
+          "text": "大洋洲1/1"
+        }
+      ],
+      "regionOverflowChip": null,
+      "sections": [
+        {
+          "name": "headline",
+          "rect": {
+            "left": 64,
+            "top": 116.3,
+            "right": 576,
+            "bottom": 143.8,
+            "width": 512,
+            "height": 27.5
+          }
+        },
+        {
+          "name": "stats",
+          "rect": {
+            "left": 64,
+            "top": 171.09,
+            "right": 1034,
+            "bottom": 277.09,
+            "width": 970,
+            "height": 106
+          }
+        },
+        {
+          "name": "footer",
+          "rect": {
+            "left": 64,
+            "top": 304.39,
+            "right": 1034,
+            "bottom": 320.39,
+            "width": 970,
+            "height": 16
+          }
+        },
+        {
+          "name": "regions",
+          "rect": {
+            "left": 64,
+            "top": 347.7,
+            "right": 1034,
+            "bottom": 371.7,
+            "width": 970,
+            "height": 24
+          },
+          "insetTop": 0
+        }
+      ],
+      "columns": [
+        {
+          "kpi": "latency",
+          "left": 64,
+          "top": 171.09,
+          "right": 276.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "labelLeft": 64,
+          "valueLeft": 64,
+          "subvalueLeft": null,
+          "rateFlowLeft": null,
+          "valueFontSize": 24,
+          "valueText": "45ms",
+          "subvalueText": null,
+          "trafficToday": null,
+          "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
+          "chart": {
+            "left": 64,
+            "top": 253.09,
+            "right": 276.5,
+            "bottom": 277.09,
+            "width": 212.5,
+            "height": 24
+          }
+        },
+        {
+          "kpi": "uptime",
+          "left": 316.5,
+          "top": 171.09,
+          "right": 529,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "labelLeft": 316.5,
+          "valueLeft": 316.5,
+          "subvalueLeft": null,
+          "rateFlowLeft": null,
+          "valueFontSize": 24,
+          "valueText": "99.8%",
+          "subvalueText": null,
+          "trafficToday": null,
+          "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
+          "chart": {
+            "left": 316.5,
+            "top": 253.09,
+            "right": 529,
+            "bottom": 277.09,
+            "width": 212.5,
+            "height": 24
+          }
+        },
+        {
+          "kpi": "rate",
+          "left": 569,
+          "top": 171.09,
+          "right": 781.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "labelLeft": 569,
+          "valueLeft": 585,
+          "subvalueLeft": null,
+          "rateFlowLeft": 569,
+          "valueFontSize": 24,
+          "valueText": "8.22MB/s",
+          "subvalueText": null,
+          "trafficToday": null,
+          "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
+          "chart": {
+            "left": 569,
+            "top": 253.09,
+            "right": 781.5,
+            "bottom": 277.09,
+            "width": 212.5,
+            "height": 24
+          }
+        },
+        {
+          "kpi": "traffic",
+          "left": 821.5,
+          "top": 171.09,
+          "right": 1034,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "labelLeft": 821.5,
+          "valueLeft": 821.5,
+          "subvalueLeft": 821.5,
+          "rateFlowLeft": null,
+          "valueFontSize": 24,
+          "valueText": "100GB",
+          "subvalueText": "累计 0 B",
+          "trafficToday": "107374182400",
+          "trafficTotal": "0",
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
+          "chart": {
+            "left": 821.5,
+            "top": 253.09,
+            "right": 1034,
+            "bottom": 277.09,
+            "width": 212.5,
+            "height": 24
+          }
+        }
+      ],
+      "charts": [
+        {
+          "kind": "latency",
+          "state": "ready",
+          "aria": null,
+          "left": 64,
+          "top": 253.09,
+          "right": 276.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "linePaths": [
+            {
+              "mCount": 1,
+              "points": [
+                {
+                  "command": "M",
+                  "x": 0,
+                  "y": 12
+                },
+                {
+                  "command": "L",
+                  "x": 21.82,
+                  "y": 7.56
+                },
+                {
+                  "command": "L",
+                  "x": 43.64,
+                  "y": 4.61
+                },
+                {
+                  "command": "L",
+                  "x": 65.45,
+                  "y": 3.13
+                },
+                {
+                  "command": "L",
+                  "x": 65.45,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 10.52
+                },
+                {
+                  "command": "L",
+                  "x": 152.73,
+                  "y": 14.96
+                },
+                {
+                  "command": "L",
+                  "x": 174.55,
+                  "y": 19.39
+                },
+                {
+                  "command": "L",
+                  "x": 196.36,
+                  "y": 20.87
+                },
+                {
+                  "command": "L",
+                  "x": 218.18,
+                  "y": 20.87
+                },
+                {
+                  "command": "L",
+                  "x": 240,
+                  "y": 17.91
+                }
+              ]
+            }
+          ],
+          "gapPaths": [
+            {
+              "mCount": 1,
+              "points": [
+                {
+                  "command": "M",
+                  "x": 65.45,
+                  "y": 3.13
+                },
+                {
+                  "command": "L",
+                  "x": 65.45,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 10.52
+                }
+              ]
+            }
+          ],
+          "areaPaths": [
+            {
+              "series": 0,
+              "d": "M0.00 24.00 L0.00 12.00 L21.82 7.56 L43.64 4.61 L65.45 3.13 L65.45 24.00 Z M130.91 24.00 L130.91 10.52 L152.73 14.96 L174.55 19.39 L196.36 20.87 L218.18 20.87 L240.00 17.91 L240.00 24.00 Z",
+              "fill": "url(#pw-hero-spark-area-_r_0_-0)",
+              "gradient": true,
+              "stops": [
+                {
+                  "color": "oklch(0.662 0.179 264.6)",
+                  "opacity": 0.12
+                },
+                {
+                  "color": "oklch(0.662 0.179 264.6)",
+                  "opacity": 0
+                }
+              ],
+              "maxOpacity": 0.12
+            }
+          ],
+          "lineColors": [
+            "oklch(0.662 0.179 264.6)"
+          ],
+          "lineWidths": [
+            1.5
+          ],
+          "gapWidths": [
+            1.5
+          ],
+          "tooltipCount": 0
+        },
+        {
+          "kind": "uptime",
+          "state": "ready",
+          "aria": null,
+          "left": 316.5,
+          "top": 253.09,
+          "right": 529,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "linePaths": [
+            {
+              "mCount": 1,
+              "points": [
+                {
+                  "command": "M",
+                  "x": 0,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 10.43,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 20.87,
+                  "y": 1.22
+                },
+                {
+                  "command": "L",
+                  "x": 31.3,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 41.74,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 52.17,
+                  "y": 1.22
+                },
+                {
+                  "command": "L",
+                  "x": 62.61,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 73.04,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 83.48,
+                  "y": 1.22
+                },
+                {
+                  "command": "L",
+                  "x": 93.91,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 104.35,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 114.78,
+                  "y": 1.22
+                },
+                {
+                  "command": "L",
+                  "x": 125.22,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 135.65,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 146.09,
+                  "y": 1.22
+                },
+                {
+                  "command": "L",
+                  "x": 156.52,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 166.96,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 177.39,
+                  "y": 1.22
+                },
+                {
+                  "command": "L",
+                  "x": 187.83,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 198.26,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 208.7,
+                  "y": 1.22
+                },
+                {
+                  "command": "L",
+                  "x": 219.13,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 229.57,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 240,
+                  "y": 1.22
+                }
+              ]
+            }
+          ],
+          "gapPaths": [],
+          "areaPaths": [
+            {
+              "series": 0,
+              "d": "M0.00 24.00 L0.00 1.66 L10.43 1.44 L20.87 1.22 L31.30 1.66 L41.74 1.44 L52.17 1.22 L62.61 1.66 L73.04 1.44 L83.48 1.22 L93.91 1.66 L104.35 1.44 L114.78 1.22 L125.22 1.66 L135.65 1.44 L146.09 1.22 L156.52 1.66 L166.96 1.44 L177.39 1.22 L187.83 1.66 L198.26 1.44 L208.70 1.22 L219.13 1.66 L229.57 1.44 L240.00 1.22 L240.00 24.00 Z",
+              "fill": "url(#pw-hero-spark-area-_r_1_-0)",
+              "gradient": true,
+              "stops": [
+                {
+                  "color": "oklch(0.965 0.003 285)",
+                  "opacity": 0.12
+                },
+                {
+                  "color": "oklch(0.965 0.003 285)",
+                  "opacity": 0
+                }
+              ],
+              "maxOpacity": 0.12
+            }
+          ],
+          "lineColors": [
+            "oklch(0.965 0.003 285)"
+          ],
+          "lineWidths": [
+            1.5
+          ],
+          "gapWidths": [],
+          "tooltipCount": 0
+        },
+        {
+          "kind": "rate",
+          "state": "ready",
+          "aria": null,
+          "left": 569,
+          "top": 253.09,
+          "right": 781.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "linePaths": [
+            {
+              "mCount": 1,
+              "points": [
+                {
+                  "command": "M",
+                  "x": 0,
+                  "y": 2.55
+                },
+                {
+                  "command": "L",
+                  "x": 21.82,
+                  "y": 1.12
+                },
+                {
+                  "command": "L",
+                  "x": 43.64,
+                  "y": 1
+                },
+                {
+                  "command": "L",
+                  "x": 65.45,
+                  "y": 2.31
+                },
+                {
+                  "command": "L",
+                  "x": 87.27,
+                  "y": 3.84
+                },
+                {
+                  "command": "L",
+                  "x": 109.09,
+                  "y": 4.18
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 3.03
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 196.36,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 196.36,
+                  "y": 1.85
+                },
+                {
+                  "command": "L",
+                  "x": 218.18,
+                  "y": 3.48
+                },
+                {
+                  "command": "L",
+                  "x": 240,
+                  "y": 4.25
+                }
+              ]
+            },
+            {
+              "mCount": 1,
+              "points": [
+                {
+                  "command": "M",
+                  "x": 0,
+                  "y": 16.6
+                },
+                {
+                  "command": "L",
+                  "x": 21.82,
+                  "y": 16.84
+                },
+                {
+                  "command": "L",
+                  "x": 43.64,
+                  "y": 17.35
+                },
+                {
+                  "command": "L",
+                  "x": 65.45,
+                  "y": 17.65
+                },
+                {
+                  "command": "L",
+                  "x": 87.27,
+                  "y": 17.48
+                },
+                {
+                  "command": "L",
+                  "x": 109.09,
+                  "y": 16.98
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 16.62
+                },
+                {
+                  "command": "L",
+                  "x": 152.73,
+                  "y": 16.73
+                },
+                {
+                  "command": "L",
+                  "x": 174.55,
+                  "y": 17.21
+                },
+                {
+                  "command": "L",
+                  "x": 196.36,
+                  "y": 17.61
+                },
+                {
+                  "command": "L",
+                  "x": 218.18,
+                  "y": 17.57
+                },
+                {
+                  "command": "L",
+                  "x": 240,
+                  "y": 17.13
+                }
+              ]
+            }
+          ],
+          "gapPaths": [
+            {
+              "mCount": 1,
+              "points": [
+                {
+                  "command": "M",
+                  "x": 130.91,
+                  "y": 3.03
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 196.36,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 196.36,
+                  "y": 1.85
+                }
+              ]
+            }
+          ],
+          "areaPaths": [
+            {
+              "series": 0,
+              "d": "M0.00 24.00 L0.00 2.55 L21.82 1.12 L43.64 1.00 L65.45 2.31 L87.27 3.84 L109.09 4.18 L130.91 3.03 L130.91 24.00 Z M196.36 24.00 L196.36 1.85 L218.18 3.48 L240.00 4.25 L240.00 24.00 Z",
+              "fill": "url(#pw-hero-spark-area-_r_2_-0)",
+              "gradient": true,
+              "stops": [
+                {
+                  "color": "oklch(0.662 0.179 264.6)",
+                  "opacity": 0.12
+                },
+                {
+                  "color": "oklch(0.662 0.179 264.6)",
+                  "opacity": 0
+                }
+              ],
+              "maxOpacity": 0.12
+            },
+            {
+              "series": 1,
+              "d": "M0.00 24.00 L0.00 16.60 L21.82 16.84 L43.64 17.35 L65.45 17.65 L87.27 17.48 L109.09 16.98 L130.91 16.62 L152.73 16.73 L174.55 17.21 L196.36 17.61 L218.18 17.57 L240.00 17.13 L240.00 24.00 Z",
+              "fill": "url(#pw-hero-spark-area-_r_2_-1)",
+              "gradient": true,
+              "stops": [
+                {
+                  "color": "oklch(0.7 0.015 285)",
+                  "opacity": 0.12
+                },
+                {
+                  "color": "oklch(0.7 0.015 285)",
+                  "opacity": 0
+                }
+              ],
+              "maxOpacity": 0.12
+            }
+          ],
+          "lineColors": [
+            "oklch(0.662 0.179 264.6)",
+            "oklch(0.7 0.015 285)"
+          ],
+          "lineWidths": [
+            1.5,
+            1.5
+          ],
+          "gapWidths": [
+            1.5
+          ],
+          "tooltipCount": 0
+        },
+        {
+          "kind": "traffic",
+          "state": "ready",
+          "aria": null,
+          "left": 821.5,
+          "top": 253.09,
+          "right": 1034,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "linePaths": [
+            {
+              "mCount": 1,
+              "points": [
+                {
+                  "command": "M",
+                  "x": 0,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 21.82,
+                  "y": 20.49
+                },
+                {
+                  "command": "L",
+                  "x": 43.64,
+                  "y": 18.01
+                },
+                {
+                  "command": "L",
+                  "x": 65.45,
+                  "y": 15.68
+                },
+                {
+                  "command": "L",
+                  "x": 87.27,
+                  "y": 13.47
+                },
+                {
+                  "command": "L",
+                  "x": 109.09,
+                  "y": 11.25
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 8.89
+                },
+                {
+                  "command": "L",
+                  "x": 152.73,
+                  "y": 8.33
+                },
+                {
+                  "command": "L",
+                  "x": 174.55,
+                  "y": 7.81
+                },
+                {
+                  "command": "L",
+                  "x": 196.36,
+                  "y": 5.44
+                },
+                {
+                  "command": "L",
+                  "x": 218.18,
+                  "y": 3.2
+                },
+                {
+                  "command": "L",
+                  "x": 240,
+                  "y": 1
+                }
+              ]
+            }
+          ],
+          "gapPaths": [],
+          "areaPaths": [
+            {
+              "series": 0,
+              "d": "M0.00 24.00 L0.00 23.00 L21.82 20.49 L43.64 18.01 L65.45 15.68 L87.27 13.47 L109.09 11.25 L130.91 8.89 L152.73 8.33 L174.55 7.81 L196.36 5.44 L218.18 3.20 L240.00 1.00 L240.00 24.00 Z",
+              "fill": "url(#pw-hero-spark-area-_r_3_-0)",
+              "gradient": true,
+              "stops": [
+                {
+                  "color": "oklch(0.662 0.179 264.6)",
+                  "opacity": 0.12
+                },
+                {
+                  "color": "oklch(0.662 0.179 264.6)",
+                  "opacity": 0
+                }
+              ],
+              "maxOpacity": 0.12
+            }
+          ],
+          "lineColors": [
+            "oklch(0.662 0.179 264.6)"
+          ],
+          "lineWidths": [
+            1.5
+          ],
+          "gapWidths": [],
+          "tooltipCount": 0
+        }
+      ],
+      "tooltipCount": 0,
+      "globe": {
+        "left": 1070,
+        "top": 81,
+        "right": 1396,
+        "bottom": 407,
+        "width": 326,
+        "height": 326
+      },
+      "disc": {
+        "left": 1070,
+        "top": 81,
+        "right": 1396,
+        "bottom": 407,
+        "width": 326,
+        "height": 326
+      },
+      "canvas": {
+        "width": 326,
+        "height": 326
+      },
+      "globePosition": "relative",
+      "globeSummary": "JP",
+      "globeBreathe": "off",
+      "globeBreathPeriod": "2400",
+      "globeNodes": "12",
+      "landSamples": 6847
+    },
+    "1440/dark/traffic-hidden-zero-palette": {
+      "success": "oklch(0.73 0.16 152)",
+      "warning": "oklch(0.82 0.16 80)",
+      "muted": "oklch(0.7 0.015 285)"
+    },
+    "1440/dark/traffic-hidden-zero-delta": {
+      "kpi": "traffic",
+      "left": 821.5,
+      "top": 171.09,
+      "right": 1034,
+      "bottom": 277.09,
+      "width": 212.5,
+      "height": 106,
+      "labelLeft": 821.5,
+      "valueLeft": 821.5,
+      "subvalueLeft": 821.5,
+      "rateFlowLeft": null,
+      "valueFontSize": 24,
+      "valueText": "100GB",
+      "subvalueText": "累计 0 B",
+      "trafficToday": "107374182400",
+      "trafficTotal": "0",
+      "trafficDelta": null,
+      "trafficDeltaTone": null,
+      "trafficDeltaAvg": null,
+      "trafficDeltaDays": null,
+      "trafficDeltaText": null,
+      "trafficDeltaColor": null,
+      "chart": {
+        "left": 821.5,
+        "top": 253.09,
+        "right": 1034,
+        "bottom": 277.09,
+        "width": 212.5,
+        "height": 24
+      }
+    },
+    "1440/dark/traffic-hidden-missing": {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "scrollWidth": 1440,
+      "bodyScrollWidth": 1440,
+      "theme": "dark",
+      "card": {
+        "left": 44,
+        "top": 81,
+        "right": 1054,
+        "bottom": 407,
+        "width": 1010,
+        "height": 326
+      },
+      "heroGrid": {
+        "gridTemplateColumns": "326px 326px 326px 326px",
+        "columnGap": "16px"
+      },
+      "serverCards": [
+        {
+          "left": 44,
+          "top": 471,
+          "right": 370,
+          "bottom": 801.39,
+          "width": 326,
+          "height": 330.39
+        },
+        {
+          "left": 386,
+          "top": 471,
+          "right": 712,
+          "bottom": 801.39,
+          "width": 326,
+          "height": 330.39
+        },
+        {
+          "left": 728,
+          "top": 471,
+          "right": 1054,
+          "bottom": 801.39,
+          "width": 326,
+          "height": 330.39
+        },
+        {
+          "left": 1070,
+          "top": 471,
+          "right": 1396,
+          "bottom": 801.39,
+          "width": 326,
+          "height": 330.39
+        }
+      ],
+      "contentWidth": 970,
+      "grid": {
+        "left": 64,
+        "top": 171.09,
+        "right": 1034,
+        "bottom": 277.09,
+        "width": 970,
+        "height": 106
+      },
+      "kpiSection": {
+        "left": 64,
+        "top": 171.09,
+        "right": 1034,
+        "bottom": 277.09,
+        "width": 970,
+        "height": 106
+      },
+      "headline": {
+        "left": 64,
+        "top": 116.3,
+        "right": 576,
+        "bottom": 143.8,
+        "width": 512,
+        "height": 27.5
+      },
+      "footerLine": {
+        "left": 64,
+        "top": 304.39,
+        "right": 1034,
+        "bottom": 320.39,
+        "width": 970,
+        "height": 16
+      },
+      "footerText": "最忙节点香港-01· 负载 1.68",
+      "regionChips": {
+        "left": 64,
+        "top": 347.7,
+        "right": 1034,
+        "bottom": 371.7,
+        "width": 970,
+        "height": 24
+      },
+      "regionChipsList": [
+        {
+          "left": 120,
+          "top": 347.7,
+          "right": 267.33,
+          "bottom": 371.7,
+          "width": 147.33,
+          "height": 24,
+          "continent": "AS",
+          "status": "partial",
+          "total": 8,
+          "online": 6,
+          "countryCount": 4,
+          "ariaLabel": "亚洲：在线 6 / 共 8 台",
+          "text": "亚洲6/8"
+        },
+        {
+          "left": 273.33,
+          "top": 347.7,
+          "right": 420.66,
+          "bottom": 371.7,
+          "width": 147.33,
+          "height": 24,
+          "continent": "EU",
+          "status": "online",
+          "total": 4,
+          "online": 4,
+          "countryCount": 3,
+          "ariaLabel": "欧洲：在线 4 / 共 4 台",
+          "text": "欧洲4/4"
+        },
+        {
+          "left": 426.66,
+          "top": 347.7,
+          "right": 573.98,
+          "bottom": 371.7,
+          "width": 147.33,
+          "height": 24,
+          "continent": "NA",
+          "status": "partial",
+          "total": 4,
+          "online": 3,
+          "countryCount": 2,
+          "ariaLabel": "北美洲：在线 3 / 共 4 台",
+          "text": "北美洲3/4"
+        },
+        {
+          "left": 579.98,
+          "top": 347.7,
+          "right": 727.33,
+          "bottom": 371.7,
+          "width": 147.34,
+          "height": 24,
+          "continent": "SA",
+          "status": "offline",
+          "total": 1,
+          "online": 0,
+          "countryCount": 1,
+          "ariaLabel": "南美洲：在线 0 / 共 1 台",
+          "text": "南美洲0/1"
+        },
+        {
+          "left": 733.33,
+          "top": 347.7,
+          "right": 880.66,
+          "bottom": 371.7,
+          "width": 147.33,
+          "height": 24,
+          "continent": "AF",
+          "status": "online",
+          "total": 1,
+          "online": 1,
+          "countryCount": 1,
+          "ariaLabel": "非洲：在线 1 / 共 1 台",
+          "text": "非洲1/1"
+        },
+        {
+          "left": 886.66,
+          "top": 347.7,
+          "right": 1033.98,
+          "bottom": 371.7,
+          "width": 147.33,
+          "height": 24,
+          "continent": "OC",
+          "status": "online",
+          "total": 1,
+          "online": 1,
+          "countryCount": 1,
+          "ariaLabel": "大洋洲：在线 1 / 共 1 台",
+          "text": "大洋洲1/1"
+        }
+      ],
+      "regionOverflowChip": null,
+      "sections": [
+        {
+          "name": "headline",
+          "rect": {
+            "left": 64,
+            "top": 116.3,
+            "right": 576,
+            "bottom": 143.8,
+            "width": 512,
+            "height": 27.5
+          }
+        },
+        {
+          "name": "stats",
+          "rect": {
+            "left": 64,
+            "top": 171.09,
+            "right": 1034,
+            "bottom": 277.09,
+            "width": 970,
+            "height": 106
+          }
+        },
+        {
+          "name": "footer",
+          "rect": {
+            "left": 64,
+            "top": 304.39,
+            "right": 1034,
+            "bottom": 320.39,
+            "width": 970,
+            "height": 16
+          }
+        },
+        {
+          "name": "regions",
+          "rect": {
+            "left": 64,
+            "top": 347.7,
+            "right": 1034,
+            "bottom": 371.7,
+            "width": 970,
+            "height": 24
+          },
+          "insetTop": 0
+        }
+      ],
+      "columns": [
+        {
+          "kpi": "latency",
+          "left": 64,
+          "top": 171.09,
+          "right": 276.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "labelLeft": 64,
+          "valueLeft": 64,
+          "subvalueLeft": null,
+          "rateFlowLeft": null,
+          "valueFontSize": 24,
+          "valueText": "45ms",
+          "subvalueText": null,
+          "trafficToday": null,
+          "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
+          "chart": {
+            "left": 64,
+            "top": 253.09,
+            "right": 276.5,
+            "bottom": 277.09,
+            "width": 212.5,
+            "height": 24
+          }
+        },
+        {
+          "kpi": "uptime",
+          "left": 316.5,
+          "top": 171.09,
+          "right": 529,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "labelLeft": 316.5,
+          "valueLeft": 316.5,
+          "subvalueLeft": null,
+          "rateFlowLeft": null,
+          "valueFontSize": 24,
+          "valueText": "99.8%",
+          "subvalueText": null,
+          "trafficToday": null,
+          "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
+          "chart": {
+            "left": 316.5,
+            "top": 253.09,
+            "right": 529,
+            "bottom": 277.09,
+            "width": 212.5,
+            "height": 24
+          }
+        },
+        {
+          "kpi": "rate",
+          "left": 569,
+          "top": 171.09,
+          "right": 781.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "labelLeft": 569,
+          "valueLeft": 585,
+          "subvalueLeft": null,
+          "rateFlowLeft": 569,
+          "valueFontSize": 24,
+          "valueText": "8.22MB/s",
+          "subvalueText": null,
+          "trafficToday": null,
+          "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
+          "chart": {
+            "left": 569,
+            "top": 253.09,
+            "right": 781.5,
+            "bottom": 277.09,
+            "width": 212.5,
+            "height": 24
+          }
+        },
+        {
+          "kpi": "traffic",
+          "left": 821.5,
+          "top": 171.09,
+          "right": 1034,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 106,
+          "labelLeft": 821.5,
+          "valueLeft": 821.5,
+          "subvalueLeft": null,
+          "rateFlowLeft": null,
+          "valueFontSize": 24,
+          "valueText": "100GB",
+          "subvalueText": null,
+          "trafficToday": "107374182400",
+          "trafficTotal": null,
+          "trafficDelta": null,
+          "trafficDeltaTone": null,
+          "trafficDeltaAvg": null,
+          "trafficDeltaDays": null,
+          "trafficDeltaText": null,
+          "trafficDeltaColor": null,
+          "chart": {
+            "left": 821.5,
+            "top": 253.09,
+            "right": 1034,
+            "bottom": 277.09,
+            "width": 212.5,
+            "height": 24
+          }
+        }
+      ],
+      "charts": [
+        {
+          "kind": "latency",
+          "state": "ready",
+          "aria": null,
+          "left": 64,
+          "top": 253.09,
+          "right": 276.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "linePaths": [
+            {
+              "mCount": 1,
+              "points": [
+                {
+                  "command": "M",
+                  "x": 0,
+                  "y": 12
+                },
+                {
+                  "command": "L",
+                  "x": 21.82,
+                  "y": 7.56
+                },
+                {
+                  "command": "L",
+                  "x": 43.64,
+                  "y": 4.61
+                },
+                {
+                  "command": "L",
+                  "x": 65.45,
+                  "y": 3.13
+                },
+                {
+                  "command": "L",
+                  "x": 65.45,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 10.52
+                },
+                {
+                  "command": "L",
+                  "x": 152.73,
+                  "y": 14.96
+                },
+                {
+                  "command": "L",
+                  "x": 174.55,
+                  "y": 19.39
+                },
+                {
+                  "command": "L",
+                  "x": 196.36,
+                  "y": 20.87
+                },
+                {
+                  "command": "L",
+                  "x": 218.18,
+                  "y": 20.87
+                },
+                {
+                  "command": "L",
+                  "x": 240,
+                  "y": 17.91
+                }
+              ]
+            }
+          ],
+          "gapPaths": [
+            {
+              "mCount": 1,
+              "points": [
+                {
+                  "command": "M",
+                  "x": 65.45,
+                  "y": 3.13
+                },
+                {
+                  "command": "L",
+                  "x": 65.45,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 10.52
+                }
+              ]
+            }
+          ],
+          "areaPaths": [
+            {
+              "series": 0,
+              "d": "M0.00 24.00 L0.00 12.00 L21.82 7.56 L43.64 4.61 L65.45 3.13 L65.45 24.00 Z M130.91 24.00 L130.91 10.52 L152.73 14.96 L174.55 19.39 L196.36 20.87 L218.18 20.87 L240.00 17.91 L240.00 24.00 Z",
+              "fill": "url(#pw-hero-spark-area-_r_0_-0)",
+              "gradient": true,
+              "stops": [
+                {
+                  "color": "oklch(0.662 0.179 264.6)",
+                  "opacity": 0.12
+                },
+                {
+                  "color": "oklch(0.662 0.179 264.6)",
+                  "opacity": 0
+                }
+              ],
+              "maxOpacity": 0.12
+            }
+          ],
+          "lineColors": [
+            "oklch(0.662 0.179 264.6)"
+          ],
+          "lineWidths": [
+            1.5
+          ],
+          "gapWidths": [
+            1.5
+          ],
+          "tooltipCount": 0
+        },
+        {
+          "kind": "uptime",
+          "state": "ready",
+          "aria": null,
+          "left": 316.5,
+          "top": 253.09,
+          "right": 529,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "linePaths": [
+            {
+              "mCount": 1,
+              "points": [
+                {
+                  "command": "M",
+                  "x": 0,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 10.43,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 20.87,
+                  "y": 1.22
+                },
+                {
+                  "command": "L",
+                  "x": 31.3,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 41.74,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 52.17,
+                  "y": 1.22
+                },
+                {
+                  "command": "L",
+                  "x": 62.61,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 73.04,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 83.48,
+                  "y": 1.22
+                },
+                {
+                  "command": "L",
+                  "x": 93.91,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 104.35,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 114.78,
+                  "y": 1.22
+                },
+                {
+                  "command": "L",
+                  "x": 125.22,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 135.65,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 146.09,
+                  "y": 1.22
+                },
+                {
+                  "command": "L",
+                  "x": 156.52,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 166.96,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 177.39,
+                  "y": 1.22
+                },
+                {
+                  "command": "L",
+                  "x": 187.83,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 198.26,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 208.7,
+                  "y": 1.22
+                },
+                {
+                  "command": "L",
+                  "x": 219.13,
+                  "y": 1.66
+                },
+                {
+                  "command": "L",
+                  "x": 229.57,
+                  "y": 1.44
+                },
+                {
+                  "command": "L",
+                  "x": 240,
+                  "y": 1.22
+                }
+              ]
+            }
+          ],
+          "gapPaths": [],
+          "areaPaths": [
+            {
+              "series": 0,
+              "d": "M0.00 24.00 L0.00 1.66 L10.43 1.44 L20.87 1.22 L31.30 1.66 L41.74 1.44 L52.17 1.22 L62.61 1.66 L73.04 1.44 L83.48 1.22 L93.91 1.66 L104.35 1.44 L114.78 1.22 L125.22 1.66 L135.65 1.44 L146.09 1.22 L156.52 1.66 L166.96 1.44 L177.39 1.22 L187.83 1.66 L198.26 1.44 L208.70 1.22 L219.13 1.66 L229.57 1.44 L240.00 1.22 L240.00 24.00 Z",
+              "fill": "url(#pw-hero-spark-area-_r_1_-0)",
+              "gradient": true,
+              "stops": [
+                {
+                  "color": "oklch(0.965 0.003 285)",
+                  "opacity": 0.12
+                },
+                {
+                  "color": "oklch(0.965 0.003 285)",
+                  "opacity": 0
+                }
+              ],
+              "maxOpacity": 0.12
+            }
+          ],
+          "lineColors": [
+            "oklch(0.965 0.003 285)"
+          ],
+          "lineWidths": [
+            1.5
+          ],
+          "gapWidths": [],
+          "tooltipCount": 0
+        },
+        {
+          "kind": "rate",
+          "state": "ready",
+          "aria": null,
+          "left": 569,
+          "top": 253.09,
+          "right": 781.5,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "linePaths": [
+            {
+              "mCount": 1,
+              "points": [
+                {
+                  "command": "M",
+                  "x": 0,
+                  "y": 2.55
+                },
+                {
+                  "command": "L",
+                  "x": 21.82,
+                  "y": 1.12
+                },
+                {
+                  "command": "L",
+                  "x": 43.64,
+                  "y": 1
+                },
+                {
+                  "command": "L",
+                  "x": 65.45,
+                  "y": 2.31
+                },
+                {
+                  "command": "L",
+                  "x": 87.27,
+                  "y": 3.84
+                },
+                {
+                  "command": "L",
+                  "x": 109.09,
+                  "y": 4.18
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 3.03
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 196.36,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 196.36,
+                  "y": 1.85
+                },
+                {
+                  "command": "L",
+                  "x": 218.18,
+                  "y": 3.48
+                },
+                {
+                  "command": "L",
+                  "x": 240,
+                  "y": 4.25
+                }
+              ]
+            },
+            {
+              "mCount": 1,
+              "points": [
+                {
+                  "command": "M",
+                  "x": 0,
+                  "y": 16.6
+                },
+                {
+                  "command": "L",
+                  "x": 21.82,
+                  "y": 16.84
+                },
+                {
+                  "command": "L",
+                  "x": 43.64,
+                  "y": 17.35
+                },
+                {
+                  "command": "L",
+                  "x": 65.45,
+                  "y": 17.65
+                },
+                {
+                  "command": "L",
+                  "x": 87.27,
+                  "y": 17.48
+                },
+                {
+                  "command": "L",
+                  "x": 109.09,
+                  "y": 16.98
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 16.62
+                },
+                {
+                  "command": "L",
+                  "x": 152.73,
+                  "y": 16.73
+                },
+                {
+                  "command": "L",
+                  "x": 174.55,
+                  "y": 17.21
+                },
+                {
+                  "command": "L",
+                  "x": 196.36,
+                  "y": 17.61
+                },
+                {
+                  "command": "L",
+                  "x": 218.18,
+                  "y": 17.57
+                },
+                {
+                  "command": "L",
+                  "x": 240,
+                  "y": 17.13
+                }
+              ]
+            }
+          ],
+          "gapPaths": [
+            {
+              "mCount": 1,
+              "points": [
+                {
+                  "command": "M",
+                  "x": 130.91,
+                  "y": 3.03
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 196.36,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 196.36,
+                  "y": 1.85
+                }
+              ]
+            }
+          ],
+          "areaPaths": [
+            {
+              "series": 0,
+              "d": "M0.00 24.00 L0.00 2.55 L21.82 1.12 L43.64 1.00 L65.45 2.31 L87.27 3.84 L109.09 4.18 L130.91 3.03 L130.91 24.00 Z M196.36 24.00 L196.36 1.85 L218.18 3.48 L240.00 4.25 L240.00 24.00 Z",
+              "fill": "url(#pw-hero-spark-area-_r_2_-0)",
+              "gradient": true,
+              "stops": [
+                {
+                  "color": "oklch(0.662 0.179 264.6)",
+                  "opacity": 0.12
+                },
+                {
+                  "color": "oklch(0.662 0.179 264.6)",
+                  "opacity": 0
+                }
+              ],
+              "maxOpacity": 0.12
+            },
+            {
+              "series": 1,
+              "d": "M0.00 24.00 L0.00 16.60 L21.82 16.84 L43.64 17.35 L65.45 17.65 L87.27 17.48 L109.09 16.98 L130.91 16.62 L152.73 16.73 L174.55 17.21 L196.36 17.61 L218.18 17.57 L240.00 17.13 L240.00 24.00 Z",
+              "fill": "url(#pw-hero-spark-area-_r_2_-1)",
+              "gradient": true,
+              "stops": [
+                {
+                  "color": "oklch(0.7 0.015 285)",
+                  "opacity": 0.12
+                },
+                {
+                  "color": "oklch(0.7 0.015 285)",
+                  "opacity": 0
+                }
+              ],
+              "maxOpacity": 0.12
+            }
+          ],
+          "lineColors": [
+            "oklch(0.662 0.179 264.6)",
+            "oklch(0.7 0.015 285)"
+          ],
+          "lineWidths": [
+            1.5,
+            1.5
+          ],
+          "gapWidths": [
+            1.5
+          ],
+          "tooltipCount": 0
+        },
+        {
+          "kind": "traffic",
+          "state": "ready",
+          "aria": null,
+          "left": 821.5,
+          "top": 253.09,
+          "right": 1034,
+          "bottom": 277.09,
+          "width": 212.5,
+          "height": 24,
+          "linePaths": [
+            {
+              "mCount": 1,
+              "points": [
+                {
+                  "command": "M",
+                  "x": 0,
+                  "y": 23
+                },
+                {
+                  "command": "L",
+                  "x": 21.82,
+                  "y": 20.49
+                },
+                {
+                  "command": "L",
+                  "x": 43.64,
+                  "y": 18.01
+                },
+                {
+                  "command": "L",
+                  "x": 65.45,
+                  "y": 15.68
+                },
+                {
+                  "command": "L",
+                  "x": 87.27,
+                  "y": 13.47
+                },
+                {
+                  "command": "L",
+                  "x": 109.09,
+                  "y": 11.25
+                },
+                {
+                  "command": "L",
+                  "x": 130.91,
+                  "y": 8.89
+                },
+                {
+                  "command": "L",
+                  "x": 152.73,
+                  "y": 8.33
+                },
+                {
+                  "command": "L",
+                  "x": 174.55,
+                  "y": 7.81
+                },
+                {
+                  "command": "L",
+                  "x": 196.36,
+                  "y": 5.44
+                },
+                {
+                  "command": "L",
+                  "x": 218.18,
+                  "y": 3.2
+                },
+                {
+                  "command": "L",
+                  "x": 240,
+                  "y": 1
+                }
+              ]
+            }
+          ],
+          "gapPaths": [],
+          "areaPaths": [
+            {
+              "series": 0,
+              "d": "M0.00 24.00 L0.00 23.00 L21.82 20.49 L43.64 18.01 L65.45 15.68 L87.27 13.47 L109.09 11.25 L130.91 8.89 L152.73 8.33 L174.55 7.81 L196.36 5.44 L218.18 3.20 L240.00 1.00 L240.00 24.00 Z",
+              "fill": "url(#pw-hero-spark-area-_r_3_-0)",
+              "gradient": true,
+              "stops": [
+                {
+                  "color": "oklch(0.662 0.179 264.6)",
+                  "opacity": 0.12
+                },
+                {
+                  "color": "oklch(0.662 0.179 264.6)",
+                  "opacity": 0
+                }
+              ],
+              "maxOpacity": 0.12
+            }
+          ],
+          "lineColors": [
+            "oklch(0.662 0.179 264.6)"
+          ],
+          "lineWidths": [
+            1.5
+          ],
+          "gapWidths": [],
+          "tooltipCount": 0
+        }
+      ],
+      "tooltipCount": 0,
+      "globe": {
+        "left": 1070,
+        "top": 81,
+        "right": 1396,
+        "bottom": 407,
+        "width": 326,
+        "height": 326
+      },
+      "disc": {
+        "left": 1070,
+        "top": 81,
+        "right": 1396,
+        "bottom": 407,
+        "width": 326,
+        "height": 326
+      },
+      "canvas": {
+        "width": 326,
+        "height": 326
+      },
+      "globePosition": "relative",
+      "globeSummary": "JP",
+      "globeBreathe": "off",
+      "globeBreathPeriod": "2400",
+      "globeNodes": "12",
+      "landSamples": 6847
+    },
+    "1440/dark/traffic-hidden-missing-palette": {
+      "success": "oklch(0.73 0.16 152)",
+      "warning": "oklch(0.82 0.16 80)",
+      "muted": "oklch(0.7 0.015 285)"
+    },
+    "1440/dark/traffic-hidden-missing-delta": {
+      "kpi": "traffic",
+      "left": 821.5,
+      "top": 171.09,
+      "right": 1034,
+      "bottom": 277.09,
+      "width": 212.5,
+      "height": 106,
+      "labelLeft": 821.5,
+      "valueLeft": 821.5,
+      "subvalueLeft": null,
+      "rateFlowLeft": null,
+      "valueFontSize": 24,
+      "valueText": "100GB",
+      "subvalueText": null,
+      "trafficToday": "107374182400",
+      "trafficTotal": null,
+      "trafficDelta": null,
+      "trafficDeltaTone": null,
+      "trafficDeltaAvg": null,
+      "trafficDeltaDays": null,
+      "trafficDeltaText": null,
+      "trafficDeltaColor": null,
+      "chart": {
+        "left": 821.5,
+        "top": 253.09,
+        "right": 1034,
+        "bottom": 277.09,
+        "width": 212.5,
+        "height": 24
+      }
     }
   },
   "errors": []

@@ -34,6 +34,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import zh from "../src/i18n/zh-CN.ts";
 import { formatByteValue } from "../src/lib/bytes.ts";
 import {
   CONTINENT_CHIP_LIMIT,
@@ -219,10 +220,10 @@ function json(route, body, status = 200) {
   });
 }
 
-async function handleApi(route) {
+async function handleApi(route, status = PUBLIC_STATUS) {
   const url = new URL(route.request().url());
   if (url.pathname === "/api/v1/public/status") {
-    return json(route, PUBLIC_STATUS);
+    return json(route, status);
   }
   return json(route, { error: "not found", code: "not_found" }, 404);
 }
@@ -309,7 +310,14 @@ function check(name, condition, detail) {
 async function openPage(
   browser,
   base,
-  { width, height, theme, reducedMotion = "no-preference", deviceScaleFactor = 1 },
+  {
+    width,
+    height,
+    theme,
+    reducedMotion = "no-preference",
+    deviceScaleFactor = 1,
+    status = PUBLIC_STATUS,
+  },
 ) {
   const context = await browser.newContext({
     viewport: { width, height },
@@ -334,7 +342,7 @@ async function openPage(
     },
     { theme, locale: "zh-CN" },
   );
-  await page.route("**/api/v1/**", handleApi);
+  await page.route("**/api/v1/**", (route) => handleApi(route, status));
   await page.goto(`${base}/status`, { waitUntil: "domcontentloaded" });
   await page.waitForSelector("[data-hero-card]", { timeout: 30_000 });
   await page.waitForSelector("[data-node-globe] [data-globe-canvas]", {
@@ -479,6 +487,7 @@ async function measure(page) {
       const label = column.querySelector('[data-slot="hero-kpi-label"]');
       const value = column.querySelector('[data-slot="hero-kpi-value"]');
       const subvalue = column.querySelector('[data-slot="hero-kpi-subvalue"]');
+      const delta = column.querySelector('[data-slot="hero-traffic-delta"]');
       const rateFlow = column.querySelector('[data-slot="hero-rate-flow"]');
       const chart = column.querySelector('[data-slot="hero-sparkline"]');
       return {
@@ -501,6 +510,15 @@ async function measure(page) {
         subvalueText: subvalue?.textContent ?? null,
         trafficToday: value?.getAttribute("data-traffic-today") ?? null,
         trafficTotal: subvalue?.getAttribute("data-traffic-total") ?? null,
+        trafficDelta: delta?.getAttribute("data-traffic-delta") ?? null,
+        trafficDeltaTone:
+          delta?.getAttribute("data-traffic-delta-tone") ?? null,
+        trafficDeltaAvg:
+          delta?.getAttribute("data-traffic-month-avg") ?? null,
+        trafficDeltaDays:
+          delta?.getAttribute("data-traffic-month-days") ?? null,
+        trafficDeltaText: delta?.textContent ?? null,
+        trafficDeltaColor: delta ? getComputedStyle(delta).color : null,
         chart: toRect(chart),
       };
     });
@@ -1509,6 +1527,164 @@ async function runReducedMotion(browser, base) {
   await context.close();
 }
 
+/**
+ * 今日 vs 本月日均：正 / 负 / 持平 / 隐藏四种读数。
+ *
+ * 固定 `generated_at` 为本地 11 月 10 日中午 → 当月已过 10 天（含今天）；
+ * 月累计 2000 GB → 日均 200 GB。今日 224 / 160 / 200 GB 分别得到
+ * +12% / -20% / 持平；月累计为 0 或字段缺失时整句隐藏。
+ */
+async function runTrafficDelta(browser, base) {
+  const GB = 1024 ** 3;
+  const generatedAt = new Date(2026, 10, 10, 12, 0, 0, 0).getTime() / 1000;
+  const makeStatus = (summaryPatch, { includeMonth = true } = {}) => {
+    const summary = { ...PUBLIC_STATUS.summary, ...summaryPatch };
+    if (!includeMonth) delete summary.traffic_month;
+    return { ...PUBLIC_STATUS, generated_at: generatedAt, summary };
+  };
+  const scenarios = [
+    {
+      name: "up",
+      status: makeStatus({ traffic_today: 224 * GB, traffic_month: 2000 * GB }),
+      percent: 12,
+      tone: "up",
+      text: zh.publicStatus.hero.trafficVsMonthUp.replace("{percent}", "12"),
+    },
+    {
+      name: "down",
+      status: makeStatus({ traffic_today: 160 * GB, traffic_month: 2000 * GB }),
+      percent: -20,
+      tone: "down",
+      text: zh.publicStatus.hero.trafficVsMonthDown.replace("{percent}", "20"),
+    },
+    {
+      name: "flat",
+      status: makeStatus({ traffic_today: 200 * GB, traffic_month: 2000 * GB }),
+      percent: 0,
+      tone: "flat",
+      text: zh.publicStatus.hero.trafficVsMonthFlat,
+    },
+    {
+      name: "hidden-zero",
+      status: makeStatus({ traffic_today: 100 * GB, traffic_month: 0 }),
+      hidden: true,
+    },
+    {
+      name: "hidden-missing",
+      status: makeStatus({ traffic_today: 100 * GB }, { includeMonth: false }),
+      hidden: true,
+    },
+  ];
+
+  for (const scenario of scenarios) {
+    const label = `1440/dark/traffic-${scenario.name}`;
+    const { page, context, consoleErrors } = await openPage(browser, base, {
+      width: 1440,
+      height: 900,
+      theme: "dark",
+      reducedMotion: "reduce",
+      status: scenario.status,
+    });
+    const metrics = await measure(page);
+    report.metrics[label] = metrics;
+    const palette = await page.evaluate(() => {
+      const read = (name) => {
+        const probe = document.createElement("span");
+        probe.style.color = `var(${name})`;
+        probe.style.position = "absolute";
+        probe.style.pointerEvents = "none";
+        document.body.appendChild(probe);
+        const color = getComputedStyle(probe).color;
+        probe.remove();
+        return color;
+      };
+      return {
+        success: read("--success"),
+        warning: read("--warning"),
+        muted: read("--muted-foreground"),
+      };
+    });
+    report.metrics[`${label}-palette`] = palette;
+    const traffic = metrics.columns.find((column) => column.kpi === "traffic");
+    report.metrics[`${label}-delta`] = traffic;
+
+    if (scenario.hidden) {
+      check(
+        `${label}: 日均缺失 / 为 0 时整句隐藏`,
+        traffic !== undefined &&
+          traffic.trafficDelta === null &&
+          traffic.trafficDeltaText === null,
+        JSON.stringify({
+          delta: traffic?.trafficDelta,
+          text: traffic?.trafficDeltaText,
+          total: traffic?.subvalueText,
+        }),
+      );
+    } else {
+      check(
+        `${label}: 差值 = ${scenario.percent}%`,
+        traffic?.trafficDelta === String(scenario.percent) &&
+          traffic?.trafficDeltaTone === scenario.tone,
+        JSON.stringify({
+          delta: traffic?.trafficDelta,
+          tone: traffic?.trafficDeltaTone,
+        }),
+      );
+      check(
+        `${label}: 本月日均 = 200 GB、已过 10 天`,
+        traffic?.trafficDeltaAvg === String(200 * GB) &&
+          traffic?.trafficDeltaDays === "10",
+        JSON.stringify({
+          avg: traffic?.trafficDeltaAvg,
+          days: traffic?.trafficDeltaDays,
+        }),
+      );
+      check(
+        `${label}: 文案 = ${scenario.text}`,
+        traffic?.trafficDeltaText === scenario.text,
+        JSON.stringify(traffic?.trafficDeltaText),
+      );
+      if (scenario.tone === "up") {
+        check(
+          `${label}: 正数用 success 色`,
+          traffic?.trafficDeltaColor === palette.success,
+          JSON.stringify({
+            color: traffic?.trafficDeltaColor,
+            expected: palette.success,
+          }),
+        );
+      } else if (scenario.tone === "down") {
+        check(
+          `${label}: 负数用 warning 色`,
+          traffic?.trafficDeltaColor === palette.warning,
+          JSON.stringify({
+            color: traffic?.trafficDeltaColor,
+            expected: palette.warning,
+          }),
+        );
+      } else {
+        check(
+          `${label}: 持平不用 success / warning`,
+          traffic?.trafficDeltaColor !== palette.success &&
+            traffic?.trafficDeltaColor !== palette.warning,
+          JSON.stringify(traffic?.trafficDeltaColor),
+        );
+      }
+      await captureLocator(
+        page.locator('[data-kpi="traffic"]').first(),
+        `traffic-delta-${scenario.name}`,
+      );
+    }
+
+    check(
+      `${label}: 无 console 错误`,
+      consoleErrors.length === 0,
+      consoleErrors.join(" | ") || "none",
+    );
+    await context.close();
+  }
+}
+
 DIST = await snapshotDist();
 const { server: staticServer, port } = await startStaticServer();
 const BASE = `http://127.0.0.1:${port}`;
@@ -1537,6 +1713,7 @@ try {
   await runCardGlobeGap(browser, BASE, "light");
   await runRingEvidence(browser, BASE);
   await runReducedMotion(browser, BASE);
+  await runTrafficDelta(browser, BASE);
 } finally {
   await browser.close();
   staticServer.close();
@@ -1593,6 +1770,8 @@ ${columnText}）、列距 32–44px、卡片四段间距 ≤28px（1440 实测 $
 折线与补线保持 1.5px、四张图都有面积填充（12% ≤ 15%、颜色跟随线色、
 速率上下行各一片、面积闭合）、流量图只有一条累计折线且没有回落基线、
 第四块今日数值 = \`summary.traffic_today\`、副行累计 = \`summary.traffic_month\`、
+副行的「较本月日均」= (今日 - 月累计/含今天已过天数) / 日均（四舍五入整数，
+正数 success / 负数 warning / |Δ|<1% 持平；日均 0 或字段缺失整句不渲染）、
 脚注只保留「最忙节点 · 负载」、大洲 chips ≤6 且按节点数降序、
 悬停明细行数 = min(8, 国家数) 且每行是「国家名 + 在线/总数」、
 390 无横向溢出、地球占最后 1 列（300–340px）、卡片右缘 = 第 3 张服务器卡
@@ -1609,6 +1788,10 @@ ${columnText}）、列距 32–44px、卡片四段间距 ≤28px（1440 实测 $
   (two filled areas, upload and download);
 - \`area-traffic-closeup-1440-{dark,light}.png\`: 3x close-up of the traffic column
   (today / cumulative + the cumulative area chart integrated from the last hour's rate series);
+- \`traffic-delta-up.png\` / \`traffic-delta-down.png\` / \`traffic-delta-flat.png\`:
+  the traffic column with "vs. monthly daily average" at +12% (success), -20%
+  (warning) and flat (muted), driven by a fixed \`generated_at\` of Nov 10, a
+  2000 GB month-to-date and 200 GB daily average;
 - \`region-detail-hover-1440-{dark,light}.png\`: continent chips + the hovered
   country breakdown (Asia 6/8: Japan / Singapore / Hong Kong / India);
 - \`region-detail-tooltip-1440-{dark,light}.png\`: the country breakdown tooltip alone;
@@ -1628,8 +1811,11 @@ bridge strokes, an area fill on all four charts (12% ≤ 15%, colour following t
 line, a separate fill per rate series, every area closed), a single monotonic
 traffic line with no reset to the baseline, today's traffic equals
 \`summary.traffic_today\`, the cumulative subline equals \`summary.traffic_month\`,
-the footer keeps only "busiest node · load", at most 6 continent chips sorted by
-node count, the hover breakdown rows = min(8, countries) with
+the subline's "vs. monthly daily average" = (today − month-to-date / elapsed days
+including today) / daily average (rounded to an integer; positive = success,
+negative = warning, |Δ|<1% = flat; hidden when the average is 0 or a field is
+missing), the footer keeps only "busiest node · load", at most 6 continent chips
+sorted by node count, the hover breakdown rows = min(8, countries) with
 "country name + online/total", no horizontal overflow at 390, the globe taking
 the last column (300–340px), the card's right edge on the third server card's
 right edge (≤1px), the card no taller than the globe, one 16px gap between card

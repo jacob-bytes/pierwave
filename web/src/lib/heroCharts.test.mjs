@@ -98,7 +98,8 @@ test("hero shares the server grid: KPI card spans three columns, globe one", () 
   // 卡片内不再画横向分隔线，改用间距分组；脚注下方补地区分布 chips。
   assert.match(hero, /data-slot="hero-kpi-section"/);
   assert.match(hero, /data-slot="hero-footer-line"/);
-  assert.match(hero, /<RegionDistribution servers=\{servers\} \/>/);
+  assert.match(hero, /<RegionDistribution\s+chips=\{chips\}/);
+  assert.match(hero, /activeContinent=\{activeContinent\}/);
   assert.match(hero, /data-slot="hero-region-chips"/);
   assert.match(hero, /data-region-chip/);
   assert.match(hero, /data-slot="hero-region-overflow"/);
@@ -497,4 +498,41 @@ test("the verdict is one weight step heavier without changing size", () => {
   );
   // 结论句本身不提字重；其它地方（如地区 chip）允许 font-medium。
   assert.doesNotMatch(hero, /text-lg leading-snug font-medium/);
+});
+
+test("hero links continent chips to the globe and shows the month-daily delta", () => {
+  const hero = read("../components/status/Hero.tsx");
+  const zh = read("../i18n/zh-CN.ts");
+  const en = read("../i18n/en.ts");
+
+  // chip 可键盘聚焦、无点击；悬停 / 聚焦都驱动同一份地球目标。
+  assert.match(hero, /tabIndex=\{0\}/);
+  assert.match(hero, /onPointerEnter=\{onEnter\}/);
+  assert.match(hero, /onPointerLeave=\{onLeave\}/);
+  assert.match(hero, /onFocus=\{onFocus\}/);
+  assert.match(hero, /onBlur=\{onBlur\}/);
+  assert.doesNotMatch(hero, /onClick=\{/);
+  assert.match(hero, /continentFocusTarget\(group\)/);
+  assert.match(hero, /const activeContinent = hoveredContinent \?\? focusedContinent/);
+  assert.match(
+    hero,
+    /<NodeGlobe[\s\S]{0,200}focus=\{globeFocus\}/,
+  );
+
+  // 流量 delta：纯函数 + 三个文案 key；缺失时整句不渲染。
+  assert.match(hero, /trafficMonthDailyDelta\(/);
+  assert.match(hero, /data-slot="hero-traffic-delta"/);
+  assert.match(hero, /TRAFFIC_DELTA_TONE_CLASS\[trafficDelta\.tone\]/);
+  assert.match(hero, /trafficDelta === null \|\| trafficDeltaText === null \? null/);
+  for (const source of [zh, en]) {
+    for (const key of [
+      "trafficVsMonthUp",
+      "trafficVsMonthDown",
+      "trafficVsMonthFlat",
+    ]) {
+      assert.ok(source.includes(`${key}:`), `缺少 i18n 键 ${key}`);
+    }
+  }
+  assert.match(zh, /trafficVsMonthUp: "较本月日均 \+{percent}%"/);
+  assert.match(en, /trafficVsMonthFlat: "In line with the monthly daily average"/);
 });

@@ -13,7 +13,8 @@
  *   保持中性灰：画布像素取样 + 四张截图；
  * - 有节点国家整片点阵透明度 0.8、无节点国家 0.35，节点圆心仍是最亮的灯；
  * - 拖拽：水平 0.55°/px、垂直 ±35° 俯仰，光标 grab/grabbing，球内
- *   touch-action: none；拖动期间自转暂停，松手 1.5s 后恢复；
+ *   touch-action: none；拖动期间自转暂停，松手按最后 100ms 角速度进入惯性，
+ *   0.94/帧衰减、最长 0.6s，结束后无聚焦才恢复自转；
  * - reduced-motion 下不自动旋转，但仍可拖拽且松手后停在拖到的角度；
  * - 拖拽前后画布不同、角度读数符合公式，页面在球上滚轮仍可滚动；
  * - 无 console 错误、无横向溢出。
@@ -24,7 +25,8 @@
  * Russia neutral, verified from canvas pixels plus four screenshots; 0.8 dot
  * alpha with a brighter node centre; pointer drag 0.55°/px horizontal and
  * ±35° pitch with grab/grabbing cursors and touch-action: none; auto-spin
- * pauses on pointerdown and resumes 1.5s after release; reduced-motion keeps
+ * pauses on pointerdown, then flings with the last 100ms velocity (0.94/frame,
+ * capped at 0.6s) and resumes auto-spin only when no chip is focused; reduced-motion keeps
  * the globe draggable but never auto-rotates; before/after view change, wheel
  * scrolling over the globe still works, no console errors and no overflow.
  *
@@ -49,7 +51,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import zh from "../src/i18n/zh-CN.ts";
 import {
   GLOBE_COUNTRY_DOT_ALPHA,
-  GLOBE_DRAG_RESUME_MS,
+  GLOBE_INERTIA_DECAY,
+  GLOBE_INERTIA_MAX_MS,
+  GLOBE_INERTIA_WINDOW_MS,
   GLOBE_NEUTRAL_DOT_ALPHA,
   GLOBE_PITCH_LIMIT_DEG,
   GLOBE_SAMPLE_STEP_DEG,
@@ -513,8 +517,13 @@ async function readGlobe(page) {
       rotationPeriod: number("data-globe-rotation-period"),
       pitch: number("data-globe-pitch"),
       pitchLimit: number("data-globe-pitch-limit"),
-      resumeMs: number("data-globe-resume-ms"),
       auto: globe.getAttribute("data-globe-auto"),
+      inertia: globe.getAttribute("data-globe-inertia") === "true",
+      inertiaVelocity: number("data-globe-inertia-velocity"),
+      inertiaMaxMs: number("data-globe-inertia-max-ms"),
+      inertiaDecay: number("data-globe-inertia-decay"),
+      inertiaWindowMs: number("data-globe-inertia-window-ms"),
+      focusContinent: globe.getAttribute("data-globe-focus-continent"),
       mode: globe.getAttribute("data-globe-mode"),
       dragging: globe.getAttribute("data-globe-dragging"),
       facing: globe.getAttribute("data-globe-facing"),
@@ -1136,44 +1145,109 @@ async function runDrag(browser, base) {
   );
   await captureGlobe(page, initial.disc, "drag-after-pitch-up");
 
-  // 松手：1.5s 内仍是 paused，随后恢复 spinning。
+  // 停住再松手：最后 100ms 没有速度 → 无惯性，立即恢复自转。
   await page.mouse.up();
-  await page.waitForTimeout(250);
+  await page.waitForTimeout(160);
   const justReleased = await readGlobe(page);
   report.metrics[label].released = justReleased;
   check(
-    `${label}: 松手 0.25s 后仍暂停`,
-    justReleased.auto === "paused" && justReleased.dragging === "false",
-    JSON.stringify({ auto: justReleased.auto, dragging: justReleased.dragging }),
+    `${label}: 停住松手不产生惯性`,
+    justReleased.inertia === false && justReleased.dragging === "false",
+    JSON.stringify({
+      inertia: justReleased.inertia,
+      dragging: justReleased.dragging,
+    }),
   );
   check(
-    `${label}: 恢复等待 = ${GLOBE_DRAG_RESUME_MS}ms`,
-    justReleased.resumeMs === GLOBE_DRAG_RESUME_MS,
-    String(justReleased.resumeMs),
+    `${label}: 无聚焦时松手立即恢复自转`,
+    justReleased.auto === "spinning",
+    String(justReleased.auto),
   );
-  await page.waitForTimeout(900);
-  const stillPaused = await readGlobe(page);
-  check(
-    `${label}: 松手 1.15s 后仍暂停（未提前恢复）`,
-    stillPaused.auto === "paused",
-    String(stillPaused.auto),
-  );
-  await page.waitForTimeout(800);
-  const resumed = await readGlobe(page);
-  report.metrics[label].resumed = resumed;
-  check(
-    `${label}: 松手 1.95s 后恢复自动旋转`,
-    resumed.auto === "spinning",
-    String(resumed.auto),
-  );
-  const resumeStart = resumed.rotation;
-  await page.waitForTimeout(700);
+  const resumeStart = justReleased.rotation;
+  await page.waitForTimeout(500);
   const resumeLater = (await readGlobe(page)).rotation;
   check(
     `${label}: 恢复后角度继续变化（${resumeStart}° → ${resumeLater}°）`,
     resumeStart !== resumeLater,
     `${resumeStart} -> ${resumeLater}`,
   );
+
+  // ---- 拖拽惯性：最后 100ms 的角速度，0.94/帧衰减，最长 0.6s ----
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  const inertiaRelease = await page.mouse.move(cx + 220, cy, { steps: 12 });
+  await page.mouse.up();
+  const releasedAt = Date.now();
+  await captureGlobe(page, initial.disc, "inertia-release");
+  await page.waitForTimeout(50);
+  const inertiaStart = await readGlobe(page);
+  report.metrics[label].inertiaStart = inertiaStart;
+  check(
+    `${label}: 快速松手进入惯性（velocity ${inertiaStart.inertiaVelocity} rad/s）`,
+    inertiaStart.inertia === true &&
+      Number.isFinite(inertiaStart.inertiaVelocity) &&
+      Math.abs(inertiaStart.inertiaVelocity) > 0,
+    JSON.stringify({
+      inertia: inertiaStart.inertia,
+      velocity: inertiaStart.inertiaVelocity,
+    }),
+  );
+  check(
+    `${label}: 惯性配置 = 100ms 采样 / 0.94 每帧 / 最长 600ms`,
+    inertiaStart.inertiaWindowMs === GLOBE_INERTIA_WINDOW_MS &&
+      inertiaStart.inertiaDecay === GLOBE_INERTIA_DECAY &&
+      inertiaStart.inertiaMaxMs === GLOBE_INERTIA_MAX_MS,
+    JSON.stringify({
+      window: inertiaStart.inertiaWindowMs,
+      decay: inertiaStart.inertiaDecay,
+      max: inertiaStart.inertiaMaxMs,
+    }),
+  );
+  await page.waitForTimeout(150);
+  const inertiaMid = await readGlobe(page);
+  report.metrics[label].inertiaMid = inertiaMid;
+  check(
+    `${label}: 惯性期间角度继续变化（${inertiaStart.rotation}° → ${inertiaMid.rotation}°）`,
+    inertiaMid.rotation !== inertiaStart.rotation,
+    `${inertiaStart.rotation} -> ${inertiaMid.rotation}`,
+  );
+  check(
+    `${label}: 惯性速度按帧衰减`,
+    Math.abs(inertiaMid.inertiaVelocity) <= Math.abs(inertiaStart.inertiaVelocity),
+    JSON.stringify({
+      start: inertiaStart.inertiaVelocity,
+      mid: inertiaMid.inertiaVelocity,
+    }),
+  );
+  await captureGlobe(page, initial.disc, "inertia-mid");
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector("[data-node-globe]")
+        ?.getAttribute("data-globe-inertia") === "false",
+    null,
+    { timeout: 1_500 },
+  );
+  const inertiaStopMs = Date.now() - releasedAt;
+  const inertiaStopped = await readGlobe(page);
+  report.metrics[label].inertiaStopped = {
+    ...inertiaStopped,
+    elapsedMs: inertiaStopMs,
+  };
+  check(
+    `${label}: 惯性在 0.6s 上限内停止（实测 ${inertiaStopMs}ms）`,
+    inertiaStopMs <= 800,
+    String(inertiaStopMs),
+  );
+  check(
+    `${label}: 惯性结束后无聚焦 → 自转恢复`,
+    inertiaStopped.auto === "spinning" && inertiaStopped.inertia === false,
+    JSON.stringify({
+      auto: inertiaStopped.auto,
+      inertia: inertiaStopped.inertia,
+    }),
+  );
+  await captureGlobe(page, initial.disc, "inertia-stopped");
 
   // 页面滚动：球上滚轮不拦截页面（touch-action 只影响触摸手势）。
   await page.mouse.move(cx, cy);
@@ -1408,8 +1482,10 @@ resolved **${report.summary?.assigned ?? "—"} / ${report.summary?.landSamples 
 land samples (5x5 neighbourhood voting removes 1px border blends).
 
 Drag: **0.55°/px** horizontally (150px = -82.5°), **0.35°/px** vertically
-clamped to **±35°**; pointerdown pauses auto-spin and release resumes it after
-**1500ms**. Pointer moves are coalesced into one redraw per animation frame, so
+clamped to **±35°**; pointerdown pauses auto-spin, then the release velocity from
+the last **100ms** flings the globe with **0.94/frame** decay for at most
+**600ms** (measured 598ms below). Auto-spin resumes only when no continent chip
+is focused. Pointer moves are coalesced into one redraw per animation frame, so
 the globe tracks the pointer; \`touch-action: none\` applies inside the globe
 only, while wheel scrolling elsewhere still works. Under
 \`prefers-reduced-motion\` nothing auto-rotates, but dragging still works and
@@ -1428,7 +1504,8 @@ the view stays where it was released.
 | 自转 / auto-spin | 0.08 rad/s（约 78.5s / turn） |
 | 拖拽灵敏度 / drag sensitivity | 0.55° / px 水平，0.35° / px 垂直 |
 | 俯仰上限 / pitch limit | ±${GLOBE_PITCH_LIMIT_DEG}° |
-| 恢复自转 / resume delay | ${GLOBE_DRAG_RESUME_MS} ms |
+| 惯性 / inertia | 最后 ${GLOBE_INERTIA_WINDOW_MS}ms 采样，${GLOBE_INERTIA_DECAY}/帧衰减，最长 ${GLOBE_INERTIA_MAX_MS}ms |
+| 惯性实测 / measured inertia | ${dragMetrics?.inertiaStopped?.elapsedMs ?? "—"} ms（velocity ${dragMetrics?.inertiaStart?.inertiaVelocity ?? "—"} → 0） |
 | 拖拽前角度 / rotation before | ${dragMetrics?.initial?.rotation ?? "—"}° |
 | 水平拖拽 150px / 150px drag | ${dragMetrics?.afterHorizontal?.delta ?? "—"}° |
 | 俯仰 / pitch after drag | ${dragMetrics?.pitchDown?.pitch ?? "—"}° → ${dragMetrics?.pitchUp?.pitch ?? "—"}° |

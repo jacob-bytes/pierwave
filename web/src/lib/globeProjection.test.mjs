@@ -7,7 +7,12 @@ import {
   GLOBE_DEFAULT_FACING_LON,
   GLOBE_DEPTH_EXPONENT,
   GLOBE_DRAG_DEG_PER_PX,
-  GLOBE_DRAG_RESUME_MS,
+  GLOBE_FOCUS_DIM_ALPHA,
+  GLOBE_FOCUS_MS,
+  GLOBE_INERTIA_DECAY,
+  GLOBE_INERTIA_MAX_MS,
+  GLOBE_INERTIA_MIN_SPEED,
+  GLOBE_INERTIA_WINDOW_MS,
   GLOBE_NEUTRAL_DOT_ALPHA,
   GLOBE_NODE_MAX_RADIUS,
   GLOBE_NODE_MIN_RADIUS,
@@ -15,9 +20,12 @@ import {
   GLOBE_PITCH_LIMIT_DEG,
   GLOBE_ROTATION_SPEED,
   GLOBE_SAMPLE_STEP_DEG,
+  GLOBE_TILT_DEG,
   GLOBE_TOOLTIP_NAMES,
   advanceGlobeRotation,
   clampGlobePitch,
+  globeAngleDelta,
+  globeCountryCentroid,
   globeCountryColorTable,
   globeCountryIndexAt,
   globeCountryNodes,
@@ -26,9 +34,15 @@ import {
   globeDiscOffset,
   globeDragPitch,
   globeDragRotation,
+  globeEaseOut,
   globeFacingLongitude,
+  globeFacingView,
+  globeInertiaStep,
   globeNodeRadius,
   globeRingPulse,
+  globeRotationVelocity,
+  globeTweenRotation,
+  globeWeightedCenter,
   globeSamplesCountryIndices,
   globeSamplesFromMask,
   globeSummaryCountry,
@@ -461,7 +475,6 @@ test("采样：非法遮罩 / 非法步长返回空数组", () => {
 test("拖拽：横向 0.55°/px、向右拖旋转角减小、跨 2π 归一化", () => {
   assert.equal(GLOBE_DRAG_DEG_PER_PX, 0.55);
   assert.equal(GLOBE_PITCH_DEG_PER_PX, 0.35);
-  assert.equal(GLOBE_DRAG_RESUME_MS, 1500);
   // 有节点的国家保持 0.8；没有节点的中性点降到 0.35，亮区才压得住中性区。
   assert.equal(GLOBE_COUNTRY_DOT_ALPHA, 0.8);
   assert.equal(GLOBE_NEUTRAL_DOT_ALPHA, 0.35);
@@ -621,4 +634,189 @@ test("批量归属：与逐点查询一致，非法图集全部 -1", () => {
   });
   assert.deepEqual([...empty], [-1, -1, -1, -1]);
   assert.equal(globeSamplesCountryIndices([], atlas).length, 0);
+});
+
+test("大洲聚焦：600ms、0.45 变暗、100ms 采样、0.94/帧、0.6s 上限", () => {
+  assert.equal(GLOBE_FOCUS_MS, 600);
+  assert.equal(GLOBE_FOCUS_DIM_ALPHA, 0.45);
+  assert.equal(GLOBE_INERTIA_WINDOW_MS, 100);
+  assert.equal(GLOBE_INERTIA_MAX_MS, 600);
+  assert.equal(GLOBE_INERTIA_DECAY, 0.94);
+  assert.equal(GLOBE_INERTIA_MIN_SPEED, 0.05);
+});
+
+test("国家质心来自世界地图，加权中心按节点数计算并处理经度跨线", () => {
+  const jp = globeCountryCentroid("jp");
+  const cn = globeCountryCentroid(" CN ");
+  assert.ok(jp && cn);
+  assert.ok(jp.lon > 120 && jp.lon < 160);
+  assert.equal(globeCountryCentroid("ZZ"), null);
+  assert.equal(globeCountryCentroid(null), null);
+
+  const center = globeWeightedCenter([
+    { country: "JP", total: 3 },
+    { country: "CN", total: 1 },
+  ]);
+  assert.ok(center);
+  assert.equal(center.total, 4);
+  assert.equal(center.countries, 2);
+  const expectedLon = (jp.lon * 3 + cn.lon) / 4;
+  const expectedLat = (jp.lat * 3 + cn.lat) / 4;
+  // 圆周平均与两点算术平均只差一个小于 0.5° 的二阶项。
+  assert.ok(Math.abs(center.lon - expectedLon) < 0.5);
+  assert.ok(Math.abs(center.lat - expectedLat) < 1e-9);
+
+  // 经度跨 180°：斐济（东经约 178°）与萨摩亚（西经约 172°）的中心应落在
+  // 太平洋中间（约 ±180°），而不是被算术平均拉到 0°。
+  const fiji = globeCountryCentroid("FJ");
+  const samoa = globeCountryCentroid("WS");
+  if (fiji && samoa) {
+    const pacific = globeWeightedCenter([
+      { country: "FJ", total: 1 },
+      { country: "WS", total: 1 },
+    ]);
+    assert.ok(pacific);
+    assert.ok(Math.abs(Math.abs(pacific.lon) - 180) < 10);
+  }
+
+  // 无法落图 / 非法权重不参与；全部无效返回 null。
+  assert.equal(
+    globeWeightedCenter([
+      { country: null, total: 2 },
+      { country: "ZZ", total: 2 },
+      { country: "JP", total: 0 },
+      { country: "CN", total: Number.NaN },
+    ]),
+    null,
+  );
+});
+
+test("聚焦视角：rotation = 经度，pitch 抵消倾角并钳制 ±35°", () => {
+  const view = globeFacingView(137, 36);
+  assert.ok(Math.abs(view.rotationRad - 137 * DEG) < 1e-12);
+  assert.equal(view.pitchDeg, 36 - GLOBE_TILT_DEG);
+  // 用真实投影回代：目标点必须落在球心（误差 ≤1e-9）。
+  const point = projectGlobePoint(
+    137,
+    36,
+    view.rotationRad,
+    (GLOBE_TILT_DEG + view.pitchDeg) * DEG,
+  );
+  assert.ok(Math.abs(point.x) < 1e-9);
+  assert.ok(Math.abs(point.y) < 1e-9);
+  assert.ok(point.z > 0);
+
+  // 高纬度：pitch 被钳到 +35°，目标点仍落在垂直中线上（x = 0）。
+  const arctic = globeFacingView(20, 80);
+  assert.equal(arctic.pitchDeg, GLOBE_PITCH_LIMIT_DEG);
+  const arcticPoint = projectGlobePoint(
+    20,
+    80,
+    arctic.rotationRad,
+    (GLOBE_TILT_DEG + arctic.pitchDeg) * DEG,
+  );
+  assert.ok(Math.abs(arcticPoint.x) < 1e-9);
+
+  // 非法输入回到 0 / 水平，不产生 NaN。
+  assert.deepEqual(globeFacingView(Number.NaN, 10), {
+    rotationRad: 0,
+    pitchDeg: 0,
+  });
+});
+
+test("最短角差与 ease-out 补间：600ms 末帧精确朝向目标", () => {
+  assert.ok(Math.abs(globeAngleDelta(350 * DEG, 10 * DEG) - 20 * DEG) < 1e-12);
+  assert.ok(Math.abs(globeAngleDelta(10 * DEG, 350 * DEG) + 20 * DEG) < 1e-12);
+  assert.equal(globeAngleDelta(Number.NaN, 0), 0);
+
+  assert.equal(globeEaseOut(-1), 0);
+  assert.equal(globeEaseOut(1), 1);
+  assert.equal(globeEaseOut(0.5), 0.875);
+  assert.equal(globeEaseOut(Number.NaN), 0);
+
+  const from = 350 * DEG;
+  const to = 10 * DEG;
+  assert.ok(
+    Math.abs(globeTweenRotation(from, to, 0) - normalizeGlobeRotation(from)) <
+      1e-12,
+  );
+  assert.ok(
+    Math.abs(
+      globeTweenRotation(from, to, 0.5) -
+        normalizeGlobeRotation((350 + 20 * 0.875) * DEG),
+    ) < 1e-12,
+  );
+  assert.ok(Math.abs(globeTweenRotation(from, to, 1) - 10 * DEG) < 1e-12);
+  // 超过 1 不再前进；NaN 回到起点。
+  assert.ok(Math.abs(globeTweenRotation(from, to, 2) - 10 * DEG) < 1e-12);
+  assert.ok(
+    Math.abs(globeTweenRotation(from, to, Number.NaN) - normalizeGlobeRotation(from)) <
+      1e-12,
+  );
+
+  // 600ms 后的朝向就是目标经度（误差 ≤0.001°）。
+  const view = globeFacingView(137, 36);
+  const landed = globeTweenRotation(0, view.rotationRad, GLOBE_FOCUS_MS / GLOBE_FOCUS_MS);
+  assert.ok(Math.abs(landed - view.rotationRad) < 1e-12);
+});
+
+test("松手角速度只取最后 100ms，跨 0° 不算反向", () => {
+  const samples = [
+    { rotationRad: 0, timeMs: 0 },
+    { rotationRad: 10 * DEG, timeMs: 60 },
+    { rotationRad: 30 * DEG, timeMs: 100 },
+  ];
+  assert.ok(Math.abs(globeRotationVelocity(samples, 100) - 300 * DEG) < 1e-9);
+
+  // 跨 0 / 2π：350° → 5°，末 100ms 的速度是 +15°/0.1s。
+  const wrapped = [
+    { rotationRad: 350 * DEG, timeMs: 0 },
+    { rotationRad: 5 * DEG, timeMs: 100 },
+  ];
+  assert.ok(Math.abs(globeRotationVelocity(wrapped, 100) - 150 * DEG) < 1e-9);
+
+  // 窗口外的旧采样不参与；停住再松手没有惯性。
+  assert.equal(globeRotationVelocity(samples, 500), 0);
+  assert.equal(
+    globeRotationVelocity([{ rotationRad: 0, timeMs: 0 }], 10),
+    0,
+  );
+  assert.equal(globeRotationVelocity([], 10), 0);
+  assert.equal(globeRotationVelocity(samples, Number.NaN), 0);
+});
+
+test("惯性：0.94/帧衰减，最长 0.6s，速度阈值以下提前停止", () => {
+  let state = { rotationRad: 0, velocityRadPerSec: 4, elapsedMs: 0 };
+  let frames = 0;
+  let step = globeInertiaStep(state, 1000 / 60);
+  while (step.active && frames < 120) {
+    state = step.state;
+    frames += 1;
+    step = globeInertiaStep(state, 1000 / 60);
+  }
+  state = step.state;
+  assert.ok(
+    state.elapsedMs <= GLOBE_INERTIA_MAX_MS + 1000 / 60 + 1e-9,
+    `elapsed ${state.elapsedMs}`,
+  );
+  assert.ok(state.elapsedMs > 400, `elapsed ${state.elapsedMs}`);
+  assert.ok(state.rotationRad > 0);
+  // 0.6s ≈ 36 帧，速度衰减到 0.94^36 ≈ 10.8%。
+  assert.ok(
+    Math.abs(state.velocityRadPerSec - 4 * Math.pow(0.94, 36)) < 0.1,
+  );
+  assert.equal(step.active, false);
+
+  // 很小的速度在阈值以下立即停；非法 dt 不产生 NaN。
+  const slow = globeInertiaStep(
+    { rotationRad: 0, velocityRadPerSec: GLOBE_INERTIA_MIN_SPEED / 2, elapsedMs: 0 },
+    1000 / 60,
+  );
+  assert.equal(slow.active, false);
+  const still = globeInertiaStep(
+    { rotationRad: 1, velocityRadPerSec: 1, elapsedMs: 0 },
+    Number.NaN,
+  );
+  assert.equal(still.state.rotationRad, 1);
+  assert.ok(Number.isFinite(still.state.rotationRad));
 });

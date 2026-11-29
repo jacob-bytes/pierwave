@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
  * - 节点按状态着色（success / warning / destructive），直径随台数 4–9px，
  *   外圈 2px 卡片色描边；
  * - 悬停 tooltip 给国家名、总 / 在线 / 离线与最多 3 个节点名，没有点击；
- * - 指针拖拽旋转、俯仰 ±35°、拖动暂停自转、松手 1.5s 恢复；
+ * - 指针拖拽旋转、俯仰 ±35°、拖动暂停自转、松手惯性 0.6s 内停、无聚焦才恢复；
  * - 动画尊重 reduced-motion / 不可见 / 页签隐藏，并在卸载时清理；
  * - 颜色只从 CSS 变量读，不写死、不引入新依赖。
  */
@@ -311,43 +311,50 @@ test("no new dependency is introduced for the globe", () => {
   assert.match(globe, /from "@\/lib\/worldMapPaths\.json"/);
 });
 
-test("pointer drag rotates the globe, clamps pitch and pauses auto-spin", () => {
-  // 角度数学在纯函数里；组件只负责事件、捕获与暂停。
+test("pointer drag rotates the globe, clamps pitch and feeds inertia", () => {
+  // 角度数学在纯函数里；组件只负责事件、捕获与暂停 / 惯性。
   assert.match(globe, /globeDragRotation\(/);
   assert.match(globe, /globeDragPitch\(/);
   assert.match(globe, /GLOBE_PITCH_LIMIT_DEG/);
-  assert.match(globe, /GLOBE_DRAG_RESUME_MS/);
+  assert.match(globe, /globeRotationVelocity\(/);
+  assert.match(globe, /globeInertiaStep\(/);
+  assert.match(globe, /GLOBE_INERTIA_WINDOW_MS/);
+  assert.match(globe, /GLOBE_INERTIA_MAX_MS/);
+  assert.match(globe, /GLOBE_INERTIA_DECAY/);
   assert.match(globe, /addEventListener\("pointerdown"/);
   assert.match(globe, /addEventListener\("pointerup"/);
   assert.match(globe, /addEventListener\("pointercancel"/);
   assert.match(globe, /setPointerCapture\(event\.pointerId\)/);
   assert.match(globe, /releasePointerCapture\(event\.pointerId\)/);
-  // 拖动立即暂停自转，松手 1.5s 后才 start()。
+  // 拖动立即暂停自转；松手按最后 100ms 的速度进入惯性，结束后无聚焦才恢复。
   assert.match(globe, /autoPausedRef\.current = true/);
   assert.match(globe, /autoPausedRef\.current = false/);
-  assert.match(
-    globe,
-    /resumeTimerRef\.current = window\.setTimeout\(\(\) => \{[\s\S]{0,200}GLOBE_DRAG_RESUME_MS/,
-  );
-  assert.match(globe, /startRef\.current\(\)/);
+  assert.match(globe, /const resumeSpinWhenIdle = \(\) => \{/);
+  assert.match(globe, /resumeSpinWhenIdle\(\)/);
+  assert.match(globe, /samples\.push\(\{ rotationRad/);
   // 每个 pointermove 合并到下一帧，不逐事件重绘。
   assert.match(globe, /requestAnimationFrame\(\(\) => \{[\s\S]{0,120}draw\(\);/);
   // 拖拽光标 + 球内 touch-action: none（不拦截页面其它区域的滚动）。
   assert.match(globe, /cursor-grabbing/);
   assert.match(globe, /cursor-grab/);
   assert.match(globe, /touch-none/);
-  // 验收脚本按 data 属性读角度 / 暂停状态 / 上限。
+  // 验收脚本按 data 属性读角度 / 暂停状态 / 上限 / 惯性 / 聚焦。
   for (const attribute of [
     "data-globe-auto",
     "data-globe-pitch-limit",
-    "data-globe-resume-ms",
     "data-globe-dragging",
+    "data-globe-inertia-max-ms",
+    "data-globe-inertia-decay",
+    "data-globe-focus-continent",
+    "data-globe-focus-dim-alpha",
   ]) {
     assert.ok(globe.includes(attribute), `缺少 ${attribute}`);
   }
-  // 角度 / 俯仰每帧写到 dataset（避免每帧 setState）。
+  // 角度 / 俯仰 / 惯性状态每帧写到 dataset（避免每帧 setState）。
   assert.match(globe, /root\.dataset\.globeRotation/);
   assert.match(globe, /root\.dataset\.globePitch/);
+  assert.match(globe, /root\.dataset\.globeInertia/);
+  assert.match(globe, /root\.dataset\.globeInertiaVelocity/);
   // 俯仰作用在投影的 tilt 上，而不是只改 canvas 位移。
   assert.match(globe, /GLOBE_TILT_DEG \+ pitchRef\.current/);
   // 轻点 / 拖拽都不下钻：没有 click 监听与跳转。
@@ -357,7 +364,7 @@ test("pointer drag rotates the globe, clamps pitch and pauses auto-spin", () => 
 test("reduced motion keeps the globe draggable but never auto-rotates", () => {
   const start = globe.slice(
     globe.indexOf("const start = () => {"),
-    globe.indexOf("startRef.current = start;"),
+    globe.indexOf("/** 拖拽中的一次性重绘"),
   );
   assert.ok(start.length > 0, "没有找到 start()");
   // 自转入口直接排除 reduced-motion；拖拽入口没有这个分支。
@@ -419,4 +426,36 @@ test("each land sample is attributed to a country and tinted by its status", () 
     globe.indexOf("// 国家节点：") < globe.indexOf("// 汇总节点"),
     "节点必须画在点阵之上",
   );
+});
+
+test("continent focus tweens 600ms, dims other continents and yields to drag", () => {
+  assert.match(globe, /export interface GlobeFocus/);
+  assert.match(globe, /globeFacingView\(next\.lon, next\.lat\)/);
+  assert.match(globe, /globeTweenRotation\(/);
+  assert.match(globe, /globeEaseOut\(/);
+  assert.match(globe, /GLOBE_FOCUS_MS/);
+  assert.match(globe, /GLOBE_FOCUS_DIM_ALPHA/);
+  assert.match(globe, /const continentByIndex = coloring\.countries\.map/);
+  assert.match(globe, /const dimFor = \(countryIndex: number\)/);
+  assert.match(globe, /alphaScale \* dimFor\(countryIndex\)/);
+  assert.match(globe, /data-globe-focus-continent/);
+  assert.match(globe, /data-globe-focus-dim-alpha=\{GLOBE_FOCUS_DIM_ALPHA\}/);
+  assert.match(globe, /data-globe-focus-ms=\{GLOBE_FOCUS_MS\}/);
+  // 独立 effect 只把新目标交给 canvas 层，不重建 rAF / 拖动采样。
+  assert.match(globe, /useEffect\(\(\) => \{\s*applyFocusRef\.current\(focus\);/);
+  // 拖动优先：pointerdown 取消补间，applyFocus 在拖动中只记目标不转视角。
+  const pointerDown = globe.slice(
+    globe.indexOf("const onPointerDown ="),
+    globe.indexOf("const onPointerMove ="),
+  );
+  assert.match(pointerDown, /tweenRef\.current = null/);
+  assert.match(pointerDown, /inertiaRef\.current = null/);
+  const applyFocus = globe.slice(
+    globe.indexOf("const applyFocus ="),
+    globe.indexOf("applyFocusRef.current = applyFocus"),
+  );
+  assert.match(applyFocus, /if \(drag\.active\) \{/);
+  // 拖动 / 惯性期间 autoPaused 保持；无聚焦才恢复。
+  assert.match(globe, /const resumeSpinWhenIdle = \(\) => \{/);
+  assert.match(globe, /focusRef\.current !== null/);
 });

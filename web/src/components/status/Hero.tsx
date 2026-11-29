@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import { AVAILABILITY_TEXT_CLASS } from "@/components/status/Availability";
 import { HeroSparkline } from "@/components/status/HeroSparkline";
-import { NodeGlobe } from "@/components/status/NodeGlobe";
+import { NodeGlobe, type GlobeFocus } from "@/components/status/NodeGlobe";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
@@ -23,7 +23,10 @@ import type {
   PublicStatusSummary,
 } from "@/lib/api";
 import { countryDisplayName } from "@/lib/country";
-import { continentNameKey } from "@/lib/countryContinents";
+import {
+  continentNameKey,
+  type ContinentCode,
+} from "@/lib/countryContinents";
 import { formatByteValue } from "@/lib/bytes";
 import {
   heroLatencySeries,
@@ -48,10 +51,16 @@ import {
 } from "@/lib/publicStatus";
 import {
   continentChips,
+  continentFocusTarget,
   regionCountryDetails,
+  type ContinentChips,
   type ContinentGroup,
   type RegionChipStatus,
 } from "@/lib/statusRegions";
+import {
+  trafficMonthDailyDelta,
+  type TrafficMonthTone,
+} from "@/lib/trafficDelta";
 import { cn } from "@/lib/utils";
 
 /**
@@ -67,10 +76,12 @@ import { cn } from "@/lib/utils";
  * - 在线 x/y 只在这里出现（旧汇总卡已删除）；
  * - 平均可用率只在这里出现（带三档色阶与填充条）；
  * - 当前总速率由在线机器的上下行速率现算；
- * - 第四块是流量：大数字是今日流量，副行是累计流量；旧的脚注重复项已删，
- *   脚注只留「最忙节点 · 负载」；
+ * - 第四块是流量：大数字是今日流量，副行是累计流量 + 「较本月日均 ±N%」；
+ *   日均按 `generated_at` 的本地日期（含今天）算，字段缺失 / 为 0 时整句隐藏；
+ *   旧的脚注重复项已删，脚注只留「最忙节点 · 负载」；
  * - 脚注下方补一行大洲 chips（最多 6 枚，按节点数降序），把卡片下部的
- *   空白变成可读的分布信息；国家明细在悬停 / 聚焦浮层里，不新增下钻。
+ *   空白变成可读的分布信息；国家明细在悬停 / 聚焦浮层里，不新增下钻；
+ *   悬停 / 聚焦同时把右上角地球转到该大洲加权中心并压暗其它大洲。
  *
  * 卡片与点阵完全沿用 `ServerCard`，这里只负责页面顶部；地球本身见
  * `NodeGlobe`（状态着色、悬停 tooltip、自转与 reduced-motion 都在那里）。
@@ -240,21 +251,40 @@ const REGION_TONE_CLASS: Record<RegionChipStatus, string> = {
   offline: "border-destructive/25 bg-destructive/[0.08] text-destructive",
 };
 
+/** 今日流量相对本月日均：涨用 success、跌用 warning、持平保持 muted。 */
+const TRAFFIC_DELTA_TONE_CLASS: Record<TrafficMonthTone, string> = {
+  up: "text-success",
+  down: "text-warning",
+  flat: "text-muted-foreground",
+};
+
 /**
  * 一个大洲 chip：`亚洲 8/9`。
  *
  * 只读，不下钻：用 `span` + `role="listitem"`，没有 onClick；悬停 / 键盘聚焦
- * 展开该大洲内的国家明细（最多 8 行 +N）。chip 本身只回答「这一片区域是否
- * 可用」，国家明细是补充信息，所以浮层不画成第二条工具栏。
+ * 展开该大洲内的国家明细（最多 8 行 +N），同时把地球转到该大洲正面并压暗
+ * 其它大洲。chip 本身只回答「这一片区域是否可用」，国家明细是补充信息，
+ * 所以浮层不画成第二条工具栏。
  */
 function RegionChip({
   group,
   name,
   ariaLabel,
+  active,
+  onEnter,
+  onLeave,
+  onFocus,
+  onBlur,
 }: {
   group: ContinentGroup;
   name: string;
   ariaLabel: string;
+  /** 当前这枚 chip 是否正在驱动地球。 */
+  active: boolean;
+  onEnter: () => void;
+  onLeave: () => void;
+  onFocus: () => void;
+  onBlur: () => void;
 }) {
   const { t, locale } = useI18n();
   const details = regionCountryDetails(group);
@@ -271,7 +301,12 @@ function RegionChip({
           data-region-total={group.total}
           data-region-online={group.online}
           data-region-country-count={group.countries.length}
+          data-region-active={active ? "true" : "false"}
           aria-label={ariaLabel}
+          onPointerEnter={onEnter}
+          onPointerLeave={onLeave}
+          onFocus={onFocus}
+          onBlur={onBlur}
           className={cn(
             "flex h-6 w-full min-w-0 items-center justify-center gap-1 rounded-full border px-2 text-[11px] leading-none font-medium whitespace-nowrap",
             REGION_TONE_CLASS[group.status],
@@ -351,9 +386,22 @@ function RegionChip({
  * 新接口；超出 6 个大洲的部分折成一个 `+N`，`title` 说明被折叠的大洲数与
  * 节点数。悬停 / 聚焦某枚 chip 才展开国家明细，常驻界面只保留大洲粒度。
  */
-function RegionDistribution({ servers }: { servers: PublicStatusServer[] }) {
+function RegionDistribution({
+  chips,
+  activeContinent,
+  onEnter,
+  onLeave,
+  onFocus,
+  onBlur,
+}: {
+  chips: ContinentChips;
+  activeContinent: ContinentCode | null;
+  onEnter: (continent: ContinentCode) => void;
+  onLeave: (continent: ContinentCode) => void;
+  onFocus: (continent: ContinentCode) => void;
+  onBlur: (continent: ContinentCode) => void;
+}) {
   const { t } = useI18n();
-  const chips = useMemo(() => continentChips(servers), [servers]);
 
   if (chips.chips.length === 0) return null;
 
@@ -386,6 +434,11 @@ function RegionDistribution({ servers }: { servers: PublicStatusServer[] }) {
                   online: group.online,
                   total: group.total,
                 })}
+                active={activeContinent === group.continent}
+                onEnter={() => onEnter(group.continent)}
+                onLeave={() => onLeave(group.continent)}
+                onFocus={() => onFocus(group.continent)}
+                onBlur={() => onBlur(group.continent)}
               />
             );
           })}
@@ -452,6 +505,7 @@ export function Hero({
   summary,
   servers,
   series,
+  generatedAt,
 }: {
   summary: PublicStatusSummary;
   servers: PublicStatusServer[];
@@ -460,8 +514,31 @@ export function Hero({
    * 进空态，可用率图仍由 `buckets_24h` 现算。
    */
   series?: PublicStatusSeries | null;
+  /**
+   * 响应生成时间（Unix 秒），用于「今日 vs 本月日均」的当月天数；
+   * 旧后端 / 缺失时不显示这句比较。
+   */
+  generatedAt?: number;
 }) {
   const { t } = useI18n();
+  const [hoveredContinent, setHoveredContinent] =
+    useState<ContinentCode | null>(null);
+  const [focusedContinent, setFocusedContinent] =
+    useState<ContinentCode | null>(null);
+  // 悬停优先于键盘焦点：鼠标移到另一枚 chip 时立刻切换，移开后回到焦点那枚。
+  const activeContinent = hoveredContinent ?? focusedContinent;
+  const chips = useMemo(() => continentChips(servers), [servers]);
+  const globeFocus = useMemo<GlobeFocus | null>(() => {
+    if (activeContinent === null) return null;
+    const group = chips.chips.find(
+      (chip) => chip.continent === activeContinent,
+    );
+    if (!group) return null;
+    const target = continentFocusTarget(group);
+    return target
+      ? { continent: activeContinent, lon: target.lon, lat: target.lat }
+      : null;
+  }, [activeContinent, chips]);
 
   const headline = statusHeadline(servers);
   const headlineText = statusHeadlineKey(headline);
@@ -488,6 +565,24 @@ export function Hero({
   const todayTraffic = finiteBytes(summary.traffic_today);
   const totalTraffic = finiteBytes(summary.traffic_month);
   const todayParts = todayTraffic === null ? null : splitByteText(todayTraffic);
+  // 今日 vs 本月日均：日均 = 月累计 / 含今天的已过天数；缺字段 / 日均 0 时
+  // 整句不渲染。面积图仍只画 rate 积分，不受这句影响。
+  const trafficDelta = trafficMonthDailyDelta(
+    todayTraffic,
+    totalTraffic,
+    generatedAt,
+  );
+  const trafficDeltaText =
+    trafficDelta === null
+      ? null
+      : trafficDelta.tone === "flat"
+        ? t("publicStatus.hero.trafficVsMonthFlat")
+        : t(
+            trafficDelta.tone === "up"
+              ? "publicStatus.hero.trafficVsMonthUp"
+              : "publicStatus.hero.trafficVsMonthDown",
+            { percent: Math.abs(trafficDelta.percent) },
+          );
 
   // 平均可用率与图必须同源：24 个桶全空时，即使后端仍带着 uptime_24h，
   // 也把数字显示为 —。否则会出现「100% + 数据收集中」的自相矛盾。
@@ -697,17 +792,45 @@ export function Hero({
                   </span>
                 )}
                 {totalTraffic === null ? null : (
-                  <span
-                    data-slot="hero-kpi-subvalue"
-                    data-kpi="traffic"
-                    data-traffic-total={totalTraffic}
-                    className="tnum text-[11px] leading-none text-muted-foreground whitespace-nowrap"
+                  <div
+                    data-slot="hero-traffic-subrow"
+                    className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-[11px] leading-none text-muted-foreground"
                   >
-                    {t("publicStatus.hero.trafficTotal")}{" "}
-                    <span className="text-foreground/80">
-                      {formatByteValue(totalTraffic)}
+                    <span
+                      data-slot="hero-kpi-subvalue"
+                      data-kpi="traffic"
+                      data-traffic-total={totalTraffic}
+                      className="tnum whitespace-nowrap"
+                    >
+                      {t("publicStatus.hero.trafficTotal")}{" "}
+                      <span className="text-foreground/80">
+                        {formatByteValue(totalTraffic)}
+                      </span>
                     </span>
-                  </span>
+                    {trafficDelta === null || trafficDeltaText === null ? null : (
+                      <>
+                        <span aria-hidden="true" className="opacity-60">
+                          ·
+                        </span>
+                        <span
+                          data-slot="hero-traffic-delta"
+                          data-kpi="traffic"
+                          data-traffic-delta={trafficDelta.percent}
+                          data-traffic-delta-tone={trafficDelta.tone}
+                          data-traffic-month-avg={
+                            Math.round(trafficDelta.average * 100) / 100
+                          }
+                          data-traffic-month-days={trafficDelta.days}
+                          className={cn(
+                            "tnum whitespace-nowrap",
+                            TRAFFIC_DELTA_TONE_CLASS[trafficDelta.tone],
+                          )}
+                        >
+                          {trafficDeltaText}
+                        </span>
+                      </>
+                    )}
+                  </div>
                 )}
               </div>
             </Stat>
@@ -749,8 +872,23 @@ export function Hero({
         </div>
 
         {/* 脚注下方的空白交给地区分布：最多 6 枚大洲 chip，只读；
-            国家明细在悬停 / 聚焦浮层里。 */}
-        <RegionDistribution servers={servers} />
+            国家明细在悬停 / 聚焦浮层里，同时驱动右上角地球的朝向。 */}
+        <RegionDistribution
+          chips={chips}
+          activeContinent={activeContinent}
+          onEnter={(continent) => setHoveredContinent(continent)}
+          onLeave={(continent) =>
+            setHoveredContinent((previous) =>
+              previous === continent ? null : previous,
+            )
+          }
+          onFocus={(continent) => setFocusedContinent(continent)}
+          onBlur={(continent) =>
+            setFocusedContinent((previous) =>
+              previous === continent ? null : previous,
+            )
+          }
+        />
       </Card>
 
       {/* 地球是页头最后 1 列的独立单元格：不套卡片、无边框底色，直接落在
@@ -760,7 +898,11 @@ export function Hero({
         data-slot="hero-globe-stage"
         className="relative mx-auto w-full max-w-[340px] min-w-0 self-center sm:col-span-1"
       >
-        <NodeGlobe servers={servers} className="aspect-square w-full" />
+        <NodeGlobe
+          servers={servers}
+          focus={globeFocus}
+          className="aspect-square w-full"
+        />
         {/* 图例收成一个小问号：悬停 / 聚焦才展开，球下方不再常驻一行说明。 */}
         <TooltipProvider delayDuration={150}>
           <Tooltip>

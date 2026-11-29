@@ -14,6 +14,7 @@ import {
   countryContinent,
   type ContinentCode,
 } from "./countryContinents.ts";
+import { globeWeightedCenter } from "./globeProjection.ts";
 
 /**
  * chips 行最多显示几个大洲。
@@ -190,6 +191,38 @@ export function continentChips(
     hidden,
     overflow: hidden.length,
     hiddenNodes: hidden.reduce((sum, group) => sum + group.total, 0),
+  };
+}
+
+/** 大洲 chip → 地球正面朝向的经纬度。 */
+export interface RegionFocusTarget {
+  /** -180..180，圆周加权平均。 */
+  lon: number;
+  /** -90..90，按节点数加权。 */
+  lat: number;
+  /** 参与加权的节点数（= 该大洲的 total）。 */
+  nodes: number;
+  /** 参与加权的国家数。 */
+  countries: number;
+}
+
+/**
+ * 某个大洲的「有节点国家」加权中心，供 chip 悬停 / 聚焦时把地球转过去。
+ *
+ * 权重是该国节点数（不是国家数），质心来自 `globeProjection` 的世界地图数据；
+ * `country === null`（未分组）与地图里没有路径的国家不参与。一个大洲里没有
+ * 可落图的国家时返回 null，调用方不发起旋转（例如只有无代码节点时的「其他」）。
+ */
+export function continentFocusTarget(
+  group: ContinentGroup,
+): RegionFocusTarget | null {
+  const center = globeWeightedCenter(group.countries);
+  if (!center) return null;
+  return {
+    lon: center.lon,
+    lat: center.lat,
+    nodes: center.total,
+    countries: center.countries,
   };
 }
 

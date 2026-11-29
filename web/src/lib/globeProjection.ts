@@ -69,8 +69,41 @@ export const GLOBE_PITCH_DEG_PER_PX = 0.35;
 /** 垂直拖拽的俯仰上限（度）：南北极最多翻到 ±35°，不把球翻个底朝天。 */
 export const GLOBE_PITCH_LIMIT_DEG = 35;
 
-/** 松手后恢复自动旋转的等待时间（毫秒）。 */
+/**
+ * 松手后恢复自动旋转的等待时间（毫秒）。
+ *
+ * 保留旧导出给仍引用它的验收脚本；新惯性链路以 `GLOBE_INERTIA_MAX_MS`
+ * 为准，松手后惯性结束即恢复自转。
+ */
 export const GLOBE_DRAG_RESUME_MS = 1500;
+
+/**
+ * 悬停 / 聚焦大洲 chip 时，地球转到该大洲正面的动画时长（毫秒）。
+ *
+ * 600ms 是需求上限：足够看清方向，又不会让「悬停」变成一次等待。
+ * 缓动是 `ease-out`（`globeEaseOut`），开始快、结束稳。
+ */
+export const GLOBE_FOCUS_MS = 600;
+
+/**
+ * 聚焦某个大洲时，其他大洲陆地点阵 / 节点的不透明度倍率。
+ *
+ * 0.45 而不是 0：被压暗的区域仍然保留地理轮廓，用户还能看出「球还在」，
+ * 但视觉重心明确落在当前大洲上。
+ */
+export const GLOBE_FOCUS_DIM_ALPHA = 0.45;
+
+/** 计算松手角速度时回看的窗口（毫秒）：只取最后 100ms 的指针采样。 */
+export const GLOBE_INERTIA_WINDOW_MS = 100;
+
+/** 惯性最长持续时间（毫秒）；到点无论速度都停。 */
+export const GLOBE_INERTIA_MAX_MS = 600;
+
+/** 惯性速度每帧（60fps）衰减系数；0.94 对应约 0.45s 衰减到 1/4。 */
+export const GLOBE_INERTIA_DECAY = 0.94;
+
+/** 低于这个角速度（弧度/秒）就停止惯性，避免最后几度拖泥带水。 */
+export const GLOBE_INERTIA_MIN_SPEED = 0.05;
 
 /**
  * 有节点的国家，陆地点阵的不透明度。
@@ -432,6 +465,244 @@ export function globeFacingLongitude(
   countries: readonly GlobeCountryNode[],
 ): number {
   return globeSummaryCountry(countries)?.lon ?? GLOBE_DEFAULT_FACING_LON;
+}
+
+/** 一个国家在地图数据里的质心；没有该国路径 / 非法代码返回 null。 */
+export function globeCountryCentroid(
+  country: string | null | undefined,
+): { lon: number; lat: number } | null {
+  if (typeof country !== "string") return null;
+  const shape = COUNTRIES[country.trim().toUpperCase()];
+  if (!shape) return null;
+  return mapPointToLonLat(shape.c);
+}
+
+/** 加权中心所需的「国家 + 节点数」；`country` 为 null 的节点无法落图。 */
+export interface GlobeWeightedCountry {
+  country: string | null;
+  total: number;
+}
+
+/** 一组国家的加权地理中心。 */
+export interface GlobeWeightedCenter {
+  /** -180..180。 */
+  lon: number;
+  /** -90..90。 */
+  lat: number;
+  /** 参与加权的节点总数。 */
+  total: number;
+  /** 参与加权的国家数。 */
+  countries: number;
+}
+
+/** 经度归一化到 [-180, 180)。 */
+function normalizeLonDeg(lon: number): number {
+  if (!Number.isFinite(lon)) return 0;
+  return ((((lon + 180) % 360) + 360) % 360) - 180;
+}
+
+/**
+ * 按节点数加权的地理中心（经纬度）。
+ *
+ * 经度用圆周平均（`atan2(Σsin, Σcos)`）而不是直接算术平均：跨 180° 经线
+ * 的大洲（大洋洲、白令海峡两侧）不会被算到地球另一侧；纬度和权重仍是普通
+ * 加权平均。没有可落图的国家 / 权重全为 0 时返回 null。
+ *
+ * `total` 忽略非有限值与非正数；同一份输入重复执行结果稳定。
+ */
+export function globeWeightedCenter(
+  countries: readonly GlobeWeightedCountry[],
+): GlobeWeightedCenter | null {
+  let sinSum = 0;
+  let cosSum = 0;
+  let lonSum = 0;
+  let latSum = 0;
+  let total = 0;
+  let count = 0;
+
+  for (const item of countries) {
+    const weight = item.total;
+    if (!Number.isFinite(weight) || weight <= 0) continue;
+    const centroid = globeCountryCentroid(item.country);
+    if (!centroid) continue;
+    const lonRad = centroid.lon * DEG;
+    sinSum += Math.sin(lonRad) * weight;
+    cosSum += Math.cos(lonRad) * weight;
+    lonSum += centroid.lon * weight;
+    latSum += centroid.lat * weight;
+    total += weight;
+    count += 1;
+  }
+
+  if (count === 0 || total <= 0) return null;
+
+  // 等权反向（sin / cos 恰好抵消）时圆周平均没有方向，退回算术平均，
+  // 至少仍然按权重落在两者之间，不会突然跳到 0°。
+  const magnitude = Math.hypot(sinSum, cosSum);
+  const lon =
+    magnitude < 1e-9
+      ? normalizeLonDeg(lonSum / total)
+      : normalizeLonDeg((Math.atan2(sinSum, cosSum) * 180) / Math.PI);
+
+  return { lon, lat: latSum / total, total, countries: count };
+}
+
+/**
+ * 两个角度（弧度）之间的最短有向差，落在 (-π, π]。
+ *
+ * 从 350° 转到 10° 是 +20° 而不是 -340°；惯性速度与聚焦补间都走这里，
+ * 不会因为 `normalizeGlobeRotation` 的 0..2π 归一化而反向转一整圈。
+ */
+export function globeAngleDelta(fromRad: number, toRad: number): number {
+  if (!Number.isFinite(fromRad) || !Number.isFinite(toRad)) return 0;
+  const raw = (((toRad - fromRad) % TAU) + TAU) % TAU;
+  return raw > Math.PI ? raw - TAU : raw;
+}
+
+/** `ease-out` 三次曲线：0 → 0、1 → 1，前段快后段稳。 */
+export function globeEaseOut(progress: number): number {
+  if (!Number.isFinite(progress)) return 0;
+  const clamped = Math.min(1, Math.max(0, progress));
+  const inverse = 1 - clamped;
+  return 1 - inverse * inverse * inverse;
+}
+
+/**
+ * 聚焦补间的旋转角：从 `fromRad` 沿最短方向转到 `toRad`。
+ *
+ * `progress` 是 0..1 的线性时间进度，内部再做 `ease-out`；非法值按 0 处理。
+ * 返回值始终归一化到 [0, 2π)。
+ */
+export function globeTweenRotation(
+  fromRad: number,
+  toRad: number,
+  progress: number,
+): number {
+  if (!Number.isFinite(fromRad) || !Number.isFinite(toRad)) {
+    return normalizeGlobeRotation(fromRad);
+  }
+  return normalizeGlobeRotation(
+    fromRad + globeAngleDelta(fromRad, toRad) * globeEaseOut(progress),
+  );
+}
+
+/** 让某个经纬度正对屏幕所需的旋转 / 俯仰。 */
+export interface GlobeFacingView {
+  /** 自转角（弧度，0..2π）。 */
+  rotationRad: number;
+  /** 俯仰（度，已钳制在 ±35°）。 */
+  pitchDeg: number;
+}
+
+/**
+ * 经纬度 → 正对镜头所需的视角。
+ *
+ * 正交投影里，`rotation = lon` 使该点落在水平中线上；垂直方向要抵消固定
+ * 轴倾角，`pitch = lat - GLOBE_TILT_DEG`，再按拖拽同一把尺子钳到 ±35°。
+ * 高纬度地区会因钳制留下几度偏差，这是「不把球翻个底朝天」的代价。
+ */
+export function globeFacingView(
+  lonDeg: number,
+  latDeg: number,
+): GlobeFacingView {
+  if (!Number.isFinite(lonDeg) || !Number.isFinite(latDeg)) {
+    return { rotationRad: 0, pitchDeg: 0 };
+  }
+  return {
+    rotationRad: normalizeGlobeRotation(lonDeg * DEG),
+    pitchDeg: clampGlobePitch(latDeg - GLOBE_TILT_DEG),
+  };
+}
+
+/** 指针采样：某时刻的自转角。 */
+export interface GlobeRotationSample {
+  rotationRad: number;
+  timeMs: number;
+}
+
+/**
+ * 松手角速度（弧度/秒），只取最后 `windowMs` 内的采样。
+ *
+ * 用逐段最短差累加，跨 0 / 2π 不会算出反向速度；窗口内少于两个有效采样、
+ * 时间差非正或采样太旧（最后一条已超出窗口）都返回 0 —— 停住再松手没有惯性。
+ */
+export function globeRotationVelocity(
+  samples: readonly GlobeRotationSample[],
+  nowMs: number,
+  windowMs: number = GLOBE_INERTIA_WINDOW_MS,
+): number {
+  if (!Number.isFinite(nowMs) || samples.length < 2) return 0;
+  const window =
+    Number.isFinite(windowMs) && windowMs > 0
+      ? windowMs
+      : GLOBE_INERTIA_WINDOW_MS;
+  const recent = samples
+    .filter(
+      (sample) =>
+        Number.isFinite(sample.rotationRad) &&
+        Number.isFinite(sample.timeMs) &&
+        sample.timeMs <= nowMs + 1 &&
+        nowMs - sample.timeMs <= window,
+    )
+    .sort((a, b) => a.timeMs - b.timeMs);
+  if (recent.length < 2) return 0;
+
+  let delta = 0;
+  for (let index = 1; index < recent.length; index += 1) {
+    delta += globeAngleDelta(
+      recent[index - 1].rotationRad,
+      recent[index].rotationRad,
+    );
+  }
+  const elapsedSeconds = (recent[recent.length - 1].timeMs - recent[0].timeMs) / 1000;
+  if (!(elapsedSeconds > 0)) return 0;
+  return delta / elapsedSeconds;
+}
+
+/** 惯性状态：角度、当前角速度、已持续时间。 */
+export interface GlobeInertiaState {
+  rotationRad: number;
+  velocityRadPerSec: number;
+  elapsedMs: number;
+}
+
+/** 一帧惯性后的状态；`active = false` 表示惯性结束。 */
+export interface GlobeInertiaStep {
+  state: GlobeInertiaState;
+  active: boolean;
+}
+
+/**
+ * 推进一帧惯性。
+ *
+ * - 角速度按 60fps 归一：`velocity *= 0.94^(dt/16.67ms)`，所以掉帧时也是
+ *   「0.94/帧」而不是按秒突然衰减；
+ * - 角度用衰减后的速度推进，并归一化到 [0, 2π)；
+ * - 超过 `GLOBE_INERTIA_MAX_MS` 或速度低于 `GLOBE_INERTIA_MIN_SPEED` 时
+ *   `active = false`，该帧的角度仍然返回，调用方停在最后一帧。
+ * - 非法 dt 按 0 处理（只返回当前状态），不会产生 NaN。
+ */
+export function globeInertiaStep(
+  state: GlobeInertiaState,
+  dtMs: number,
+): GlobeInertiaStep {
+  const dt =
+    Number.isFinite(dtMs) && dtMs > 0 ? Math.min(100, dtMs) : 0;
+  const frames = dt / (1000 / 60);
+  const velocity = Number.isFinite(state.velocityRadPerSec)
+    ? state.velocityRadPerSec * Math.pow(GLOBE_INERTIA_DECAY, frames)
+    : 0;
+  const rotation = normalizeGlobeRotation(
+    state.rotationRad + velocity * (dt / 1000),
+  );
+  const elapsed = (Number.isFinite(state.elapsedMs) ? state.elapsedMs : 0) + dt;
+  const active =
+    elapsed < GLOBE_INERTIA_MAX_MS &&
+    Math.abs(velocity) >= GLOBE_INERTIA_MIN_SPEED;
+  return {
+    state: { rotationRad: rotation, velocityRadPerSec: velocity, elapsedMs: elapsed },
+    active,
+  };
 }
 
 /** 汇总节点呼吸环的周期（毫秒）。 */
