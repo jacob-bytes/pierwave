@@ -14,13 +14,14 @@
  * - 卡片背景 0–58% 实色、78% 70%、92% 30%、100% 透明；边框由伪元素
  *   60%→100% 遮罩淡出；像素扫描证明右缘没有连续 1px 硬线、卡片—地球交界
  *   ±40px 内相邻列色差 ≤2；渐隐区大洲标签 / 流量文字对比度 ≥4.5:1；
- * - 地球独立成块（无背景 / 边框 / 环 / 影）；图例收成右上角问号 button + tooltip；
+ * - 地球独立成块（无背景 / 边框 / 环 / 影）；图例收成球右下角图标 + 短提示，
+ *   悬停 / 键盘聚焦展开 tooltip；
  * - <lg 地球落到卡片下方，390 下 232px（220–240 区间）；4px 大洲堆叠条三色 +
  *   其他，图例 tags（状态点 + 名称 + 在线/总数）在条上方、不按段宽对齐、
  *   tags 与段双向悬停联动；悬停展开国家明细（最多 8 行 + N）；
  * - 顶部胶囊三个数字 = 筛选 Tab 数字（在线 / 异常 / 离线），含异常时写
  *   「x 在线 · y 异常 · z 离线」；最忙节点是 CpuIcon + 最高负载 + 名称 + (load)；
- * - 陆地点阵 / 节点对比度实测（暗色 foreground 45%、亮色中性点合成 #b3b8c4，
+ * - 陆地点阵 / 节点对比度实测（暗色 foreground 48%、亮色中性点合成 #a7adba，
  *   中性 0.48 / 有节点 0.9、自转 0.08 rad/s）；
  * - 陆地点阵 1.5° 采样、节点三档状态色（全在线 / 部分离线 / 全离线）像素取样；
  * - 节点直径随台数变大（1 台 5px、4 台 9px，整体 5–10px）并带 2px 卡片色描边；
@@ -28,7 +29,7 @@
  *   三档各一张截图；
  * - 空数据（series 全 null + 无 24h 桶）：四张图都画底部虚线基线，整卡只在
  *   第一张空图右下角写一次「数据收集中」；3 个大洲时段宽按 4 : 2 : 2；
- * - 问号 tooltip 的中英图例都出现、390 / 768 / 1024 / 1280 无横向溢出；
+ * - 右下角提示的 tooltip 中英图例都出现、390 / 768 / 1024 / 1280 无横向溢出；
  * - 自转（1.5s 两次画布不同）、reduced-motion 静止（两次完全相同）、主题切换重绘。
  *
  * Coverage (English): 1440/390 light & dark page + hero shots; the shared 4-col
@@ -423,6 +424,9 @@ const MANY_STATUS = {
 
 const HINT_ZH = zh.publicStatus.hero.globeHint;
 const HINT_EN = en.publicStatus.hero.globeHint;
+const HINT_TEXT_ZH = zh.publicStatus.hero.globeDragHint;
+const HINT_TEXT_EN = en.publicStatus.hero.globeDragHint;
+const HINT_TEXT_ZH_NARROW = zh.publicStatus.hero.globeDragHintShort;
 const HINT_ARIA_ZH = zh.publicStatus.hero.globeHintAria;
 const HINT_ARIA_EN = en.publicStatus.hero.globeHintAria;
 const HERO_ARIA_ZH = zh.publicStatus.hero.aria;
@@ -443,8 +447,11 @@ const GLOBE_NARROW_MIN = 220;
 const GLOBE_NARROW_MAX = 240;
 /** 页头高度上限：地球 280 + 10px 余量。 */
 const HERO_MAX_HEIGHT = 290;
-/** 小问号与地球圆盘之间的最小空隙。 */
-const HINT_MIN_CLEARANCE = 8;
+/**
+ * `.globe-fade` 遮罩在 58% 半径内仍是实心点阵；右下角提示必须落在这一圈
+ * 之外，才算「不压点阵」（更外面的点已经被遮罩淡出）。
+ */
+const HINT_DOT_CORE_RATIO = 0.58;
 /** 卡片 `lg:-mr-14` 向右多占的宽度（56px）。 */
 const CARD_EXTEND_PX = 56;
 /** 56px 右伸 − 16px 栅格 gap = 与地球重叠的 40px（要求 32–48px）。 */
@@ -1226,6 +1233,7 @@ async function measure(page) {
         borderLeftWidth: style.borderLeftWidth,
         boxShadow: style.boxShadow,
         borderRadius: style.borderRadius,
+        opacity: style.opacity,
       };
     };
     const text = (element) => (element ? element.textContent : null);
@@ -1561,10 +1569,28 @@ async function measure(page) {
         ? { width: canvas.width, height: canvas.height }
         : null,
       glow: surface(document.querySelector("[data-globe-glow]")),
+      glowBeforeCanvas:
+        document.querySelector("[data-globe-glow]") &&
+        canvas &&
+        Boolean(
+          document
+            .querySelector("[data-globe-glow]")
+            .compareDocumentPosition(canvas) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+        ),
       outlineExists: document.querySelector("[data-globe-outline]") !== null,
       hint: {
         tag: hint ? hint.tagName : null,
         ariaLabel: hint?.getAttribute("aria-label") ?? null,
+        placement: hint?.getAttribute("data-globe-hint-placement") ?? null,
+        visibleText: hint
+          ? [...hint.querySelectorAll("[data-globe-hint-text]")]
+              .filter((node) => getComputedStyle(node).display !== "none")
+              .map((node) => node.textContent)
+              .join("")
+          : null,
+        fontSize: hint ? getComputedStyle(hint).fontSize : null,
+        color: hint ? getComputedStyle(hint).color : null,
         rect: rect(hint),
         tooltip: hintTooltip
           ? {
@@ -1903,12 +1929,12 @@ function assertCommon(label, metrics, hintAria) {
     JSON.stringify({ neutral: contrast?.neutral }),
   );
   check(
-    `${label}: 亮色中性点合成约 #b3b8c4（比改前深一档）`,
+    `${label}: 亮色中性点合成约 #a7adba（再深一档，对比度不降）`,
     metrics.theme !== "light" ||
       (Array.isArray(metrics.colors?.neutralSurface) &&
-        Math.abs(metrics.colors.neutralSurface[0] - 179) <= 6 &&
-        Math.abs(metrics.colors.neutralSurface[1] - 184) <= 6 &&
-        Math.abs(metrics.colors.neutralSurface[2] - 196) <= 6),
+        Math.abs(metrics.colors.neutralSurface[0] - 167) <= 6 &&
+        Math.abs(metrics.colors.neutralSurface[1] - 173) <= 6 &&
+        Math.abs(metrics.colors.neutralSurface[2] - 186) <= 6),
     JSON.stringify(metrics.colors?.neutralSurface),
   );
   check(
@@ -1938,9 +1964,9 @@ function assertCommon(label, metrics, hintAria) {
     metrics.globePosition !== "absolute",
     String(metrics.globePosition),
   );
-  // 图例是一个带无障碍名称的问号按钮，常驻说明文字已经收进 tooltip。
+  // 图例是球右下角一行带无障碍名称的小字，完整说明收进 tooltip。
   check(
-    `${label}: 图例是带 aria-label 的问号按钮`,
+    `${label}: 图例提示是带 aria-label 的可聚焦按钮`,
     metrics.hint.tag === "BUTTON" && metrics.hint.ariaLabel === hintAria,
     JSON.stringify({
       tag: metrics.hint.tag,
@@ -1948,11 +1974,38 @@ function assertCommon(label, metrics, hintAria) {
       expected: hintAria,
     }),
   );
-  // 球体不画轮廓，只有一层极淡光晕。
+  // 球体不画轮廓，只有一层极淡光晕；光晕在画布之前（垫在点阵背后）。
   check(
     `${label}: 不画球体轮廓`,
     metrics.outlineExists === false,
     String(metrics.outlineExists),
+  );
+  check(
+    `${label}: 球体背后有极淡 radial 辉光，opacity ${metrics.glow?.opacity} ≤ 0.08`,
+    metrics.glowBeforeCanvas === true &&
+      metrics.glow !== null &&
+      Number(metrics.glow.opacity) > 0 &&
+      Number(metrics.glow.opacity) <= 0.08 &&
+      metrics.glow.backgroundColor === "rgba(0, 0, 0, 0)",
+    JSON.stringify({
+      beforeCanvas: metrics.glowBeforeCanvas,
+      opacity: metrics.glow?.opacity,
+      background: metrics.glow?.backgroundColor,
+    }),
+  );
+  check(
+    `${label}: 辉光渐变 circle at 50% 45%、7% → 68%（不越出球缘）`,
+    typeof metrics.glow?.backgroundImage === "string" &&
+      metrics.glow.backgroundImage.includes("radial-gradient") &&
+      metrics.glow.backgroundImage.includes("50% 45%") &&
+      metrics.glow.backgroundImage.includes("68%") &&
+      // 只用 --primary 一支色相 + transparent，不引入新颜色（暗色同样成立）。
+      typeof metrics.palette?.primary === "string" &&
+      metrics.glow.backgroundImage.includes(metrics.palette.primary),
+    JSON.stringify({
+      backgroundImage: metrics.glow?.backgroundImage,
+      primary: metrics.palette?.primary,
+    }),
   );
 }
 
@@ -1964,6 +2017,62 @@ function assertCommon(label, metrics, hintAria) {
  * - 地球占最后 1 列、定尺 280×280 居中（页头 280px），不套卡片材质；
  * - 卡片高度不超过地球区域，地区堆叠条填在卡片下部。
  */
+/**
+ * 球右下角提示的几何：贴右下角、11px muted、落在径向遮罩的实心点阵之外，
+ * 且不越出地球方框（因此也不会顶到卡片 / 视口边缘）。
+ */
+function assertHintCorner(label, metrics) {
+  const frame = metrics.frame;
+  const hint = metrics.hint.rect;
+  const centerX = frame ? (frame.left + frame.right) / 2 : Number.NaN;
+  const centerY = frame ? (frame.top + frame.bottom) / 2 : Number.NaN;
+  const radius = metrics.disc
+    ? Math.min(metrics.disc.width, metrics.disc.height) / 2 - 1
+    : Number.NaN;
+  const nearestX = hint
+    ? Math.min(Math.max(centerX, hint.left), hint.right)
+    : Number.NaN;
+  const nearestY = hint
+    ? Math.min(Math.max(centerY, hint.top), hint.bottom)
+    : Number.NaN;
+  const distance = Math.hypot(centerX - nearestX, centerY - nearestY);
+  const coreRadius = radius * HINT_DOT_CORE_RATIO;
+  metrics.hintCoreClearance = Number((distance - coreRadius).toFixed(2));
+  check(
+    `${label}: 提示贴地球右下角（right-0 bottom-0）`,
+    frame !== null &&
+      hint !== null &&
+      Math.abs(hint.right - frame.right) <= 1 &&
+      Math.abs(hint.bottom - frame.bottom) <= 1 &&
+      hint.top >= frame.top - 1 &&
+      hint.left >= frame.left - 1,
+    JSON.stringify({ frame, hint }),
+  );
+  check(
+    `${label}: 提示不压点阵内核（提示最近点距圆心 ${distance.toFixed(1)}px ≥ 实心区 ${coreRadius.toFixed(1)}px）`,
+    Number.isFinite(distance) && distance >= coreRadius,
+    JSON.stringify({ frame, hint, radius, distance, coreRadius }),
+  );
+  check(
+    `${label}: 提示 11px muted、有可读文案`,
+    metrics.hint.fontSize === "11px" &&
+      metrics.hint.color === metrics.mutedForeground &&
+      typeof metrics.hint.visibleText === "string" &&
+      metrics.hint.visibleText.trim().length > 0,
+    JSON.stringify({
+      fontSize: metrics.hint.fontSize,
+      color: metrics.hint.color,
+      text: metrics.hint.visibleText,
+      muted: metrics.mutedForeground,
+    }),
+  );
+  check(
+    `${label}: 提示标记在右下角（data-globe-hint-placement）`,
+    metrics.hint.placement === "bottom-right",
+    String(metrics.hint.placement),
+  );
+}
+
 function assertWideLayout(label, metrics) {
   const tracks = parseTracks(metrics.heroGrid?.gridTemplateColumns);
   const gap = Number.parseFloat(metrics.heroGrid?.columnGap ?? "0");
@@ -2141,34 +2250,7 @@ function assertWideLayout(label, metrics) {
       lastRight: metrics.kpiColumns[3]?.right,
     }),
   );
-  const frame = metrics.frame;
-  const hint = metrics.hint.rect;
-  const centerX = frame ? (frame.left + frame.right) / 2 : Number.NaN;
-  const centerY = frame ? (frame.top + frame.bottom) / 2 : Number.NaN;
-  const radius = metrics.disc
-    ? Math.min(metrics.disc.width, metrics.disc.height) / 2 - 1
-    : Number.NaN;
-  const nearestX = hint
-    ? Math.min(Math.max(centerX, hint.left), hint.right)
-    : Number.NaN;
-  const nearestY = hint
-    ? Math.min(Math.max(centerY, hint.top), hint.bottom)
-    : Number.NaN;
-  const clearance = Math.hypot(centerX - nearestX, centerY - nearestY) - radius;
-  metrics.hintClearance = Number(clearance.toFixed(2));
-  check(
-    `${label}: 问号贴地球右上角（top-0 right-0）`,
-    frame !== null &&
-      hint !== null &&
-      Math.abs(hint.right - frame.right) <= 1 &&
-      Math.abs(hint.top - frame.top) <= 1,
-    JSON.stringify({ frame, hint }),
-  );
-  check(
-    `${label}: 问号与地球圆盘间隙 ${clearance.toFixed(1)}px ≥ ${HINT_MIN_CLEARANCE}px（不压点阵）`,
-    Number.isFinite(clearance) && clearance >= HINT_MIN_CLEARANCE,
-    JSON.stringify({ frame, hint, radius, clearance }),
-  );
+  assertHintCorner(label, metrics);
 }
 
 function assertNarrowLayout(label, metrics) {
@@ -2209,36 +2291,7 @@ function assertNarrowLayout(label, metrics) {
       frame: metrics.frame,
     }),
   );
-  const frame = metrics.frame;
-  const hint = metrics.hint.rect;
-  const centerX = frame ? (frame.left + frame.right) / 2 : Number.NaN;
-  const centerY = frame ? (frame.top + frame.bottom) / 2 : Number.NaN;
-  const radius = metrics.disc
-    ? Math.min(metrics.disc.width, metrics.disc.height) / 2 - 1
-    : Number.NaN;
-  const nearestX = hint
-    ? Math.min(Math.max(centerX, hint.left), hint.right)
-    : Number.NaN;
-  const nearestY = hint
-    ? Math.min(Math.max(centerY, hint.top), hint.bottom)
-    : Number.NaN;
-  const clearance = Math.hypot(centerX - nearestX, centerY - nearestY) - radius;
-  metrics.hintClearance = Number(clearance.toFixed(2));
-  check(
-    `${label}: 问号 28×28 贴地球右上角`,
-    frame !== null &&
-      hint !== null &&
-      Math.abs(hint.width - 28) <= 1 &&
-      Math.abs(hint.height - 28) <= 1 &&
-      Math.abs(hint.right - frame.right) <= 1 &&
-      Math.abs(hint.top - frame.top) <= 1,
-    JSON.stringify({ frame, hint }),
-  );
-  check(
-    `${label}: 问号与地球圆盘间隙 ${clearance.toFixed(1)}px ≥ ${HINT_MIN_CLEARANCE}px`,
-    Number.isFinite(clearance) && clearance >= HINT_MIN_CLEARANCE,
-    JSON.stringify({ frame, hint, radius, clearance }),
-  );
+  assertHintCorner(label, metrics);
   check(
     `${label}: 卡片四段间距 ≤${MAX_SECTION_GAP}px`,
     sectionGaps(metrics).length === 3 &&
@@ -2500,7 +2553,7 @@ async function checkHintTooltip(
   });
   report.metrics[`${label}-hint-tooltip`] = tip;
   check(
-    `${label}: 问号 tooltip 第一行 = hero.globeHint`,
+    `${label}: 右下角提示 tooltip 第一行 = hero.globeHint`,
     tip?.hint === expectedText,
     JSON.stringify({ hint: tip?.hint, expected: expectedText }),
   );
@@ -2526,7 +2579,7 @@ async function checkHintTooltip(
     }),
   );
   check(
-    `${label}: 问号 tooltip 12px`,
+    `${label}: 右下角提示 tooltip 12px`,
     tip?.fontSize === "12px",
     String(tip?.fontSize),
   );
@@ -2581,13 +2634,13 @@ async function checkHintTooltip(
   // 收起，避免污染后续截图。
   await page.mouse.move(5, 5);
   await page.waitForTimeout(300);
-  // 键盘用户同样能展开：聚焦问号按钮即可（Radix Tooltip）。
+  // 键盘用户同样能展开：聚焦右下角提示即可（Radix Tooltip）。
   await trigger.focus();
   const openedOnFocus = await page
     .waitForSelector('[data-slot="tooltip-content"]', { timeout: 3_000 })
     .then(() => true)
     .catch(() => false);
-  check(`${label}: 问号键盘聚焦也展开 tooltip`, openedOnFocus);
+  check(`${label}: 右下角提示键盘聚焦也展开 tooltip`, openedOnFocus);
   await page.keyboard.press("Escape");
   await page.waitForTimeout(250);
 }
@@ -3651,6 +3704,20 @@ async function runViewport(browser, base, { width, height, theme }) {
   report.metrics[label] = metrics;
   assertCommon(label, metrics, HINT_ARIA_ZH);
   check(
+    `${label}: 右下角提示文案 = ${width < 640 ? HINT_TEXT_ZH_NARROW : HINT_TEXT_ZH}`,
+    metrics.hint.visibleText ===
+      (width < 640 ? HINT_TEXT_ZH_NARROW : HINT_TEXT_ZH),
+    JSON.stringify({ text: metrics.hint.visibleText }),
+  );
+  check(
+    `${label}: 右上角没有孤立的 ?（提示在地球下半部）`,
+    metrics.hint.rect !== null &&
+      metrics.frame !== null &&
+      metrics.hint.rect.top >
+        metrics.frame.top + metrics.frame.height / 2,
+    JSON.stringify({ hint: metrics.hint.rect, frame: metrics.frame }),
+  );
+  check(
     `${label}: 页头 aria-label 是「服务概况」`,
     metrics.heroAria === HERO_ARIA_ZH,
     metrics.heroAria,
@@ -3697,6 +3764,12 @@ async function runViewport(browser, base, { width, height, theme }) {
   assertRegionBar(label, metrics);
 
   await captureLocator(page, '[data-slot="hero-globe-stage"]', `globe-${width}-${theme}`);
+  await captureLocator(
+    page,
+    '[data-slot="hero-globe-frame"]',
+    `hint-corner-${width}-${theme}`,
+  );
+  await captureLocator(page, "[data-globe-glow]", `glow-${width}-${theme}`);
   await captureLocator(page, "[data-hero]", `hero-${width}-${theme}`);
   await captureLocator(
     page,
@@ -3709,7 +3782,7 @@ async function runViewport(browser, base, { width, height, theme }) {
     await capture(page, `viewport-${width}-${theme}`);
   }
 
-  // 图例已经收进问号：悬停展开 tooltip，单独留一张证据图。
+  // 图例已经收进右下角提示：悬停展开 tooltip，单独留一张证据图。
   // 1440 / 390 都测：亮色下必须是浅色卡片底，不能是黑底。
   await checkHintTooltip(
     page,
@@ -4196,6 +4269,11 @@ async function runEnglish(browser, base) {
   const metrics = await measure(page);
   report.metrics[label] = metrics;
   assertCommon(label, metrics, HINT_ARIA_EN);
+  check(
+    `${label}: 英文右下角提示 = ${HINT_TEXT_EN}`,
+    metrics.hint.visibleText === HINT_TEXT_EN,
+    JSON.stringify({ text: metrics.hint.visibleText }),
+  );
   await captureLocator(page, "[data-hero]", "hero-1440-dark-en");
   await checkHintTooltip(
     page,
@@ -4262,7 +4340,7 @@ async function runOverflow(browser, base) {
     );
     assertHeadlineCounts(label, metrics);
     assertRegionBar(label, metrics);
-    // 中间断点也展开问号浮层：768 下地球在左列，浮层必须收窄后仍落在视口内。
+    // 中间断点也展开右下角提示浮层：768 下地球在左列，浮层必须收窄后仍落在视口内。
     await checkHintTooltip(page, label, HINT_ZH, LEGEND_ZH, null);
     if (width >= 1024) {
       const overlap =
@@ -4674,7 +4752,7 @@ writeFileSync(
 平滑降到 70% 卡片色，78% → 92% 降到 30%，100% 全透明；1px 边框改由
 \`::before\` 描边并加 60% → 100% 的水平遮罩，右端没有硬线。卡片里的四列
 KPI 等分铺满内容宽度，列距 40px，面积图随列宽变长。
-地球不套卡片、无边框、无底色，只保留一层 primary 5% 的径向光晕；
+地球不套卡片、无边框、无底色，只保留一层 primary 的极淡径向光晕（opacity 0.07）；
 \`<lg\` 时地球落到卡片下方：390 下 232px，\`sm\` 起 280px。
 
 卡片右缘的像素扫描（1440 亮 / 暗、390 亮 / 暗，隐藏地球后逐列比对）：
@@ -4690,11 +4768,12 @@ KPI 等分铺满内容宽度，列距 40px，面积图随列宽变长。
 
 节点按状态着色（绿 = 全部在线、黄 = 部分离线、红 = 全部离线），
 **直径 5–10px**（按台数）、外圈 **2px** 卡片色描边；陆地点阵暗色用
-foreground 45%、亮色中性点合成约 #b3b8c4；中性陆地 0.48、有节点国家 0.9，
+foreground 48%、亮色中性点合成约 #a7adba；中性陆地 0.48、有节点国家 0.9，
 自转 **0.08 rad/s**（约 78.5 秒一圈），首帧面向节点最多的大洲。悬停给出
 国家名 + 状态 Badge（绿 / 黄 / 红）、极淡分隔线、总 / 在线 / 离线与最多
 3 个节点名（两列小 tag），没有点击行为。
-图例收成球右上角的小问号，tooltip 里逐行给出绿 / 黄 / 红三档。
+图例收成球右下角的一行小字（图标 +「拖拽旋转 · 悬停查看」），
+tooltip 里逐行给出绿 / 黄 / 红三档；390 只留图标 +「旋转」。
 
 卡片脚注下方是「地区分布」，**文字与条彻底分离**：第一行是标题 + 图例
 tags（\`● 亚洲 10/13  ● 北美 0/1  ● 其他 0/1\` 这种形态），tag 宽度由内容
@@ -4725,9 +4804,9 @@ tags（\`● 亚洲 10/13  ● 北美 0/1  ● 其他 0/1\` 这种形态），ta
 \`\`\`
 1440（同一套 4 列栅格）
 ┌─────────────────────────────────────────────────┐┌───────────────┐
-│ KPI 卡片：3 列（1010px）+ 向右 56px 渐隐          ││            [?]│
+│ KPI 卡片：3 列（1010px）+ 向右 56px 渐隐          ││               │
 │ 结论 · 四列等分铺满 / 40px 列距 · 脚注             ││ 点阵地球 280px │
-│ 地区分布  亚洲 12/13  欧洲 4/4  …  ← 58% 后淡出 →││               │
+│ 地区分布  亚洲 12/13  欧洲 4/4  …  ← 58% 后淡出 →││   ◉ 拖拽旋转   │
 │ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰ 4px 条（整宽）      ││               │
 └─────────────────────────────────────────────────┘└───────────────┘
               └─ 卡片尾部压住球区左缘 40px（地球本身 17px，无硬线）─┘
@@ -4746,7 +4825,8 @@ eases to 70% card colour at 78% and 30% at 92%, and is fully transparent at 100%
 its 1px border is now a \`::before\` stroke masked from 60% to 100%, so the right
 end has no hard line. The four KPI tracks split the card's content width evenly
 with a 40px gutter, and the area charts stretch with them. The globe keeps no card
-surface, border or fill — only the faint 5% primary radial glow; below \`lg\` it
+surface, border or fill — only the faint primary radial glow at opacity 0.07;
+below \`lg\` it
 drops under the card: 232px at 390 and 280px from \`sm\`.
 
 Right-edge pixel scan (1440 light / dark and 390 light / dark, with the globe
@@ -4765,14 +4845,15 @@ contrast: dark **${trafficReading(fadeDark)}**, light **${trafficReading(fadeLig
 
 Nodes are status-coloured (green all online, yellow partially offline, red fully
 offline), **5–10px in diameter** by node count with a **2px** card-coloured ring;
-the land dot field uses foreground at 45% in dark mode; in light mode the
-neutral dots composite to about #b3b8c4. Node-less land sits at **0.48** alpha
+the land dot field uses foreground at 48% in dark mode; in light mode the
+neutral dots composite to about #a7adba. Node-less land sits at **0.48** alpha
 while countries with nodes stay at **0.9**; auto-spin is **0.08 rad/s** (about
 78.5s per turn) from a first frame facing the busiest continent. Hovering shows
 the country name,
 a status Badge, a hairline separator, total / online / offline and up to three
-node names in a two-column tag grid, with no click. The legend is the small "?" in the globe's top-right corner, whose
-tooltip lists the green / yellow / red meanings.
+node names in a two-column tag grid, with no click. The legend is a small
+icon + "Drag to rotate · Hover for details" line at the globe's bottom-right,
+whose tooltip lists the green / yellow / red meanings (390 keeps icon + "Rotate").
 
 A "Regions" block fills the card's lower blank and aggregates by continent.
 **Text and bar are fully separated**: the first row is the title plus legend tags
@@ -4834,7 +4915,7 @@ only, and \`aria-label\` / tooltips are unchanged.
 | KR（2 台）/ KR (2 nodes) | ${nodeReading("KR")} |
 | HK（1 台）/ HK (1 node) | ${nodeReading("HK")} |
 | 大洲堆叠条 / continent stack | ${wide?.segments?.length ?? 0} 段，条高 ${wide?.regionBar?.height ?? 4}px、宽 ${wide?.regionBar?.width ?? "—"}px；图例 tags ${wide?.labels?.length ?? 0} 个（点 + 名称 + 在线/总数，不按段宽对齐） |
-| 图例 / legend | 右上角「?」按钮，悬停 tooltip ${report.metrics["1440/dark-hint-tooltip"]?.fontSize ?? "12px"} |
+| 图例 / legend | 球右下角图标 +「拖拽旋转 · 悬停查看」，悬停 tooltip ${report.metrics["1440/dark-hint-tooltip"]?.fontSize ?? "12px"} |
 | 中性点透明度 / neutral dot alpha | ${wide?.neutralAlpha ?? 0.48}（合成 ${wide?.colors?.neutralSurface?.join(", ") ?? "—"}，对比度 ${wide?.contrast?.neutral ?? "—"}:1） |
 | 亮区透明度 / lit country alpha | ${wide?.countryAlpha ?? 0.9}（亮区对比度 ${wide?.contrast?.litOnline ?? "—"}–${wide?.contrast?.litOffline ?? "—"}:1） |
 | 自转 / auto-spin | ${wide?.rotationSpeed ?? 0.08} rad/s（${wide?.rotationPeriod ?? 78.5}s / turn） |

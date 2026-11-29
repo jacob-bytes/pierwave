@@ -71,14 +71,22 @@ test("hero shares the server grid: KPI card spans three columns, globe one", () 
   for (const banned of ["bg-card", "bg-background", "border", "ring-", "shadow"]) {
     assert.ok(!stage.includes(banned), `地球区域不该有 ${banned}`);
   }
-  // 图例收成一个小问号按钮：悬停 / 聚焦由 Tooltip 展开，不再常驻一行说明。
+  // 图例收成球右下角的一行小字（图标 + 文案）：悬停 / 聚焦由 Tooltip 展开。
   assert.match(hero, /data-slot="hero-globe-hint"/);
-  assert.match(hero, /className="absolute top-0 right-0[^"]*max-sm:min-w-7/);
+  assert.match(hero, /data-globe-hint-placement="bottom-right"/);
+  assert.match(
+    hero,
+    /className="absolute right-0 bottom-0[^"]*text-\[11px\][^"]*text-muted-foreground/,
+  );
   assert.match(hero, /aria-label=\{t\("publicStatus\.hero\.globeHintAria"\)\}/);
   assert.match(hero, /<TooltipTrigger asChild>/);
   assert.match(hero, /<TooltipContent/);
-  assert.match(hero, /CircleHelpIcon/);
-  assert.match(hero, /t\("publicStatus\.hero\.globeHint"\)/);
+  assert.match(hero, /Rotate3dIcon/);
+  assert.match(hero, /t\("publicStatus\.hero\.globeDragHint"\)/);
+  assert.match(hero, /t\("publicStatus\.hero\.globeDragHintShort"\)/);
+  // 右上角孤立的 `?` 已删除，不再常驻说明行。
+  assert.doesNotMatch(hero, /CircleHelpIcon/);
+  assert.doesNotMatch(hero, /className="absolute top-0 right-0/);
   assert.doesNotMatch(hero, /<p[\s\S]{0,160}data-slot="hero-globe-hint"/);
   // 结论句可以长到 32rem；旧的 24rem 上限和 34rem 固定 KPI 宽度都不能回来。
   assert.match(hero, /lg:max-w-\[32rem\]/);

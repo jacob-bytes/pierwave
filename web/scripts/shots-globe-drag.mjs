@@ -701,9 +701,11 @@ async function sampleLandDots(page, rotationDeg) {
       partial: resolveVar("--globe-partial"),
       offline: resolveVar("--globe-offline"),
       neutral: resolveVar("--globe-dot"),
-      success: resolveVar("--success"),
-      warning: resolveVar("--warning"),
-      destructive: resolveVar("--destructive"),
+      // 地球点阵 / 节点用的是「面积填充」token；文字色 --success 等更暗 / 更亮，
+      // 不能拿来当大面积底色的期望值（与 index.css 的分工一致）。
+      success: resolveVar("--success-fill"),
+      warning: resolveVar("--warning-fill"),
+      destructive: resolveVar("--destructive-fill"),
     };
     const pixel = (px, py) => [...ctx.getImageData(px, py, 1, 1).data];
     const maxAlphaAt = (x, y) => {
@@ -880,7 +882,7 @@ async function runRegions(page, label) {
   if (sampled) {
     const { palette, samples } = sampled;
     check(
-      `${label}: 三档色 = success / warning / destructive`,
+      `${label}: 三档色 = success-fill / warning-fill / destructive-fill`,
       palette.online.join() === palette.success.join() &&
         palette.partial.join() === palette.warning.join() &&
         palette.offline.join() === palette.destructive.join(),

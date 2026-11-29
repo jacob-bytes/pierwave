@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-29T11:34:08.970Z",
+  "generatedAt": "2026-11-29T14:56:44.449Z",
   "fixture": {
     "servers": 13,
     "countries": 7,
@@ -193,9 +193,9 @@
       "detail": "{\"samples\":6847,\"assigned\":6847,\"countries\":234}"
     },
     {
-      "name": "1440/dark-regions: 归属计算耗时 9.4ms 在预算内（≤250ms，只算一次）",
+      "name": "1440/dark-regions: 归属计算耗时 9.2ms 在预算内（≤250ms，只算一次）",
       "ok": true,
-      "detail": "9.4"
+      "detail": "9.2"
     },
     {
       "name": "1440/dark-regions: 有节点国家整片点阵透明度 0.9 / 无节点 0.48",
@@ -248,19 +248,19 @@
       "detail": "[true,true,true,true]"
     },
     {
-      "name": "1440/dark-regions: 三档色 = success / warning / destructive",
+      "name": "1440/dark-regions: 三档色 = success-fill / warning-fill / destructive-fill",
       "ok": true,
-      "detail": "{\"online\":[70,196,115,255],\"partial\":[250,183,42,255],\"offline\":[230,67,67,255],\"neutral\":[242,242,244,115],\"success\":[70,196,115,255],\"warning\":[250,183,42,255],\"destructive\":[230,67,67,255]}"
+      "detail": "{\"online\":[16,185,129,255],\"partial\":[245,158,11,255],\"offline\":[239,68,68,255],\"neutral\":[245,245,247,122],\"success\":[16,185,129,255],\"warning\":[245,158,11,255],\"destructive\":[239,68,68,255]}"
     },
     {
       "name": "1440/dark-regions: 三档颜色互不相同",
       "ok": true,
-      "detail": "[[70,196,115,255],[250,183,42,255],[230,67,67,255]]"
+      "detail": "[[16,185,129,255],[245,158,11,255],[239,68,68,255]]"
     },
     {
       "name": "1440/dark-regions: CN（online）陆地点颜色正确",
       "ok": true,
-      "detail": "{\"pixel\":[70,196,116,229],\"expected\":[70,196,115,255],\"x\":1180,\"y\":165}"
+      "detail": "{\"pixel\":[16,185,129,229],\"expected\":[16,185,129,255],\"x\":1180,\"y\":165}"
     },
     {
       "name": "1440/dark-regions: CN（online）陆地点 alpha ≈ 220",
@@ -270,7 +270,7 @@
     {
       "name": "1440/dark-regions: JP（partial）陆地点颜色正确",
       "ok": true,
-      "detail": "{\"pixel\":[251,183,42,229],\"expected\":[250,183,42,255],\"x\":1243,\"y\":148}"
+      "detail": "{\"pixel\":[245,158,11,229],\"expected\":[245,158,11,255],\"x\":1243,\"y\":148}"
     },
     {
       "name": "1440/dark-regions: JP（partial）陆地点 alpha ≈ 221",
@@ -280,7 +280,7 @@
     {
       "name": "1440/dark-regions: AU（offline）陆地点颜色正确",
       "ok": true,
-      "detail": "{\"pixel\":[231,67,68,229],\"expected\":[230,67,67,255],\"x\":1199,\"y\":305}"
+      "detail": "{\"pixel\":[239,68,68,229],\"expected\":[239,68,68,255],\"x\":1199,\"y\":305}"
     },
     {
       "name": "1440/dark-regions: AU（offline）陆地点 alpha ≈ 216",
@@ -290,17 +290,17 @@
     {
       "name": "1440/dark-regions: RU（neutral）陆地点颜色正确",
       "ok": true,
-      "detail": "{\"pixel\":[246,246,246,57],\"expected\":[242,242,244,115],\"x\":1182,\"y\":113}"
+      "detail": "{\"pixel\":[242,242,247,61],\"expected\":[245,245,247,122],\"x\":1182,\"y\":113}"
     },
     {
-      "name": "1440/dark-regions: RU（neutral）陆地点 alpha ≈ 48",
+      "name": "1440/dark-regions: RU（neutral）陆地点 alpha ≈ 51",
       "ok": true,
-      "detail": "{\"alpha\":57,\"expected\":48}"
+      "detail": "{\"alpha\":61,\"expected\":51}"
     },
     {
       "name": "1440/dark-regions: 中国 3/3 全绿的区域比中性俄罗斯更亮",
       "ok": true,
-      "detail": "{\"cn\":229,\"ru\":57}"
+      "detail": "{\"cn\":229,\"ru\":61}"
     },
     {
       "name": "1440/dark-regions: 海面点阵为空（海洋不着色）",
@@ -310,7 +310,7 @@
     {
       "name": "1440/dark-regions: CN 悬停命中且状态 = online",
       "ok": true,
-      "detail": "{\"country\":\"CN\",\"status\":\"online\",\"name\":\"中国\",\"counts\":\"总节点 3在线 3离线 0\",\"statusLine\":\"全部在线\",\"tone\":\"online\",\"names\":\"北京-01 · 广州-01 · 上海-01\"}"
+      "detail": "{\"country\":\"CN\",\"status\":\"online\",\"name\":\"中国\",\"counts\":\"总节点 3·在线 3·离线 0\",\"statusLine\":\"全部在线\",\"tone\":\"online\",\"names\":\"北京-01广州-01上海-01\"}"
     },
     {
       "name": "1440/dark-regions: CN tooltip 状态行 = 全部在线",
@@ -320,7 +320,7 @@
     {
       "name": "1440/dark-regions: CN tooltip 台数 = 3/3/0",
       "ok": true,
-      "detail": "\"总节点 3在线 3离线 0\""
+      "detail": "\"总节点 3·在线 3·离线 0\""
     },
     {
       "name": "1440/dark-regions: CN tooltip 国家名已本地化",
@@ -335,7 +335,7 @@
     {
       "name": "1440/dark-regions: JP 悬停命中且状态 = partial",
       "ok": true,
-      "detail": "{\"country\":\"JP\",\"status\":\"partial\",\"name\":\"日本\",\"counts\":\"总节点 4在线 3离线 1\",\"statusLine\":\"部分离线\",\"tone\":\"partial\",\"names\":\"东京-01 · 大阪-01 · 东京-02\"}"
+      "detail": "{\"country\":\"JP\",\"status\":\"partial\",\"name\":\"日本\",\"counts\":\"总节点 4·在线 3·离线 1\",\"statusLine\":\"部分离线\",\"tone\":\"partial\",\"names\":\"东京-01大阪-01东京-02\"}"
     },
     {
       "name": "1440/dark-regions: JP tooltip 状态行 = 部分离线",
@@ -345,7 +345,7 @@
     {
       "name": "1440/dark-regions: JP tooltip 台数 = 4/3/1",
       "ok": true,
-      "detail": "\"总节点 4在线 3离线 1\""
+      "detail": "\"总节点 4·在线 3·离线 1\""
     },
     {
       "name": "1440/dark-regions: JP tooltip 国家名已本地化",
@@ -360,7 +360,7 @@
     {
       "name": "1440/dark-regions: AU 悬停命中且状态 = offline",
       "ok": true,
-      "detail": "{\"country\":\"AU\",\"status\":\"offline\",\"name\":\"澳大利亚\",\"counts\":\"总节点 1在线 0离线 1\",\"statusLine\":\"全部离线\",\"tone\":\"offline\",\"names\":\"悉尼-01\"}"
+      "detail": "{\"country\":\"AU\",\"status\":\"offline\",\"name\":\"澳大利亚\",\"counts\":\"总节点 1·在线 0·离线 1\",\"statusLine\":\"全部离线\",\"tone\":\"offline\",\"names\":\"悉尼-01\"}"
     },
     {
       "name": "1440/dark-regions: AU tooltip 状态行 = 全部离线",
@@ -370,7 +370,7 @@
     {
       "name": "1440/dark-regions: AU tooltip 台数 = 1/0/1",
       "ok": true,
-      "detail": "\"总节点 1在线 0离线 1\""
+      "detail": "\"总节点 1·在线 0·离线 1\""
     },
     {
       "name": "1440/dark-regions: AU tooltip 国家名已本地化",
@@ -390,17 +390,17 @@
     {
       "name": "1440/light-tooltip: 亮色地球 tooltip 是浅色 popover 底（亮度 1 > 0.8）",
       "ok": true,
-      "detail": "{\"theme\":\"light\",\"background\":[255,255,255],\"popover\":[255,255,255],\"popoverVar\":[255,255,255],\"luminance\":1,\"borderTopWidth\":\"1px\",\"boxShadow\":\"rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, oklab(0 0 0 / 0.4) 0px 10px 15px -3px, oklab(0 0 0 / 0.4) 0px 4px 6px -4px\",\"texts\":[{\"text\":\"中国\",\"color\":\"oklch(0.253 0.03 267.4)\",\"ratio\":15.88},{\"text\":\"总节点 3\",\"color\":\"oklch(0.52 0.035 265.1)\",\"ratio\":5.51},{\"text\":\"在线 3\",\"color\":\"oklch(0.52 0.035 265.1)\",\"ratio\":5.51},{\"text\":\"离线 0\",\"color\":\"oklch(0.52 0.035 265.1)\",\"ratio\":5.51},{\"text\":\"全部在线\",\"color\":\"oklch(0.52 0.14 152)\",\"ratio\":5.12},{\"text\":\"北京-01 · 广州-01 · 上海-01\",\"color\":\"oklch(0.52 0.035 265.1)\",\"ratio\":5.51}],\"minContrast\":5.12}"
+      "detail": "{\"theme\":\"light\",\"background\":[255,255,255],\"popover\":[255,255,255],\"popoverVar\":[255,255,255],\"luminance\":1,\"borderTopWidth\":\"1px\",\"boxShadow\":\"rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0.1) 0px 1px 3px 0px, rgba(0, 0, 0, 0.1) 0px 1px 2px -1px\",\"texts\":[{\"text\":\"中国\",\"color\":\"oklch(0.253 0.03 267.4)\",\"ratio\":15.88},{\"text\":\"全部在线\",\"color\":\"oklch(0.52 0.14 152)\",\"ratio\":5.12},{\"text\":\"总节点 3\",\"color\":\"oklch(0.52 0.035 265.1)\",\"ratio\":5.51},{\"text\":\"·\",\"color\":\"oklch(0.52 0.035 265.1)\",\"ratio\":5.51},{\"text\":\"在线 3\",\"color\":\"oklch(0.52 0.035 265.1)\",\"ratio\":5.51},{\"text\":\"·\",\"color\":\"oklch(0.52 0.035 265.1)\",\"ratio\":5.51},{\"text\":\"离线 0\",\"color\":\"oklch(0.52 0.035 265.1)\",\"ratio\":5.51},{\"text\":\"北京-01\",\"color\":\"oklch(0.52 0.035 265.1)\",\"ratio\":5.51},{\"text\":\"广州-01\",\"color\":\"oklch(0.52 0.035 265.1)\",\"ratio\":5.51},{\"text\":\"上海-01\",\"color\":\"oklch(0.52 0.035 265.1)\",\"ratio\":5.51}],\"minContrast\":5.12}"
     },
     {
       "name": "1440/light-tooltip: 亮色地球 tooltip 文字对比度 ≥4.5:1（最低 5.12）",
       "ok": true,
-      "detail": "[{\"text\":\"中国\",\"color\":\"oklch(0.253 0.03 267.4)\",\"ratio\":15.88},{\"text\":\"总节点 3\",\"color\":\"oklch(0.52 0.035 265.1)\",\"ratio\":5.51},{\"text\":\"在线 3\",\"color\":\"oklch(0.52 0.035 265.1)\",\"ratio\":5.51},{\"text\":\"离线 0\",\"color\":\"oklch(0.52 0.035 265.1)\",\"ratio\":5.51},{\"text\":\"全部在线\",\"color\":\"oklch(0.52 0.14 152)\",\"ratio\":5.12},{\"text\":\"北京-01 · 广州-01 · 上海-01\",\"color\":\"oklch(0.52 0.035 265.1)\",\"ratio\":5.51}]"
+      "detail": "[{\"text\":\"中国\",\"color\":\"oklch(0.253 0.03 267.4)\",\"ratio\":15.88},{\"text\":\"全部在线\",\"color\":\"oklch(0.52 0.14 152)\",\"ratio\":5.12},{\"text\":\"总节点 3\",\"color\":\"oklch(0.52 0.035 265.1)\",\"ratio\":5.51},{\"text\":\"·\",\"color\":\"oklch(0.52 0.035 265.1)\",\"ratio\":5.51},{\"text\":\"在线 3\",\"color\":\"oklch(0.52 0.035 265.1)\",\"ratio\":5.51},{\"text\":\"·\",\"color\":\"oklch(0.52 0.035 265.1)\",\"ratio\":5.51},{\"text\":\"离线 0\",\"color\":\"oklch(0.52 0.035 265.1)\",\"ratio\":5.51},{\"text\":\"北京-01\",\"color\":\"oklch(0.52 0.035 265.1)\",\"ratio\":5.51},{\"text\":\"广州-01\",\"color\":\"oklch(0.52 0.035 265.1)\",\"ratio\":5.51},{\"text\":\"上海-01\",\"color\":\"oklch(0.52 0.035 265.1)\",\"ratio\":5.51}]"
     },
     {
       "name": "1440/light-tooltip: 亮色地球 tooltip 有边框与阴影（不是黑底）",
       "ok": true,
-      "detail": "{\"borderTopWidth\":\"1px\",\"boxShadow\":\"rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, oklab(0 0 0 / 0.4) 0px 10px 15px -3px, oklab(0 0 0 / 0.4) 0px 4px 6px -4px\"}"
+      "detail": "{\"borderTopWidth\":\"1px\",\"boxShadow\":\"rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0.1) 0px 1px 3px 0px, rgba(0, 0, 0, 0.1) 0px 1px 2px -1px\"}"
     },
     {
       "name": "1440/light-tooltip: 无 console 错误",
@@ -423,9 +423,9 @@
       "detail": "grab"
     },
     {
-      "name": "1440/dark-drag: 自动旋转确实在转（141° → 144°）",
+      "name": "1440/dark-drag: 自动旋转确实在转（139° → 141°）",
       "ok": true,
-      "detail": "141 -> 144"
+      "detail": "139 -> 141"
     },
     {
       "name": "1440/dark-drag: 拖拽中 data-globe-auto = paused",
@@ -438,14 +438,14 @@
       "detail": "grabbing"
     },
     {
-      "name": "1440/dark-drag: 按住不动 0.5s，自转保持暂停（144° = 144°）",
+      "name": "1440/dark-drag: 按住不动 0.5s，自转保持暂停（142° = 142°）",
       "ok": true,
-      "detail": "144 -> 144"
+      "detail": "142 -> 142"
     },
     {
-      "name": "1440/dark-drag: 水平拖 150px → 旋转 -82°（期望 -82.5°）",
+      "name": "1440/dark-drag: 水平拖 150px → 旋转 -83°（期望 -82.5°）",
       "ok": true,
-      "detail": "{\"delta\":-82,\"expected\":-82.5}"
+      "detail": "{\"delta\":-83,\"expected\":-82.5}"
     },
     {
       "name": "1440/dark-drag: 拖拽前后视角截图不同",
@@ -473,14 +473,14 @@
       "detail": "spinning"
     },
     {
-      "name": "1440/dark-drag: 恢复后角度继续变化（62° → 65°）",
+      "name": "1440/dark-drag: 恢复后角度继续变化（60° → 62°）",
       "ok": true,
-      "detail": "62 -> 65"
+      "detail": "60 -> 62"
     },
     {
-      "name": "1440/dark-drag: 快速松手进入惯性（velocity -7.742 rad/s）",
+      "name": "1440/dark-drag: 快速松手进入惯性（velocity -7.291 rad/s）",
       "ok": true,
-      "detail": "{\"inertia\":true,\"velocity\":-7.742}"
+      "detail": "{\"inertia\":true,\"velocity\":-7.291}"
     },
     {
       "name": "1440/dark-drag: 惯性配置 = 100ms 采样 / 0.94 每帧 / 最长 600ms",
@@ -488,19 +488,19 @@
       "detail": "{\"window\":100,\"decay\":0.94,\"max\":600}"
     },
     {
-      "name": "1440/dark-drag: 惯性期间角度继续变化（262° → 208°）",
+      "name": "1440/dark-drag: 惯性期间角度继续变化（252° → 206°）",
       "ok": true,
-      "detail": "262 -> 208"
+      "detail": "252 -> 206"
     },
     {
       "name": "1440/dark-drag: 惯性速度按帧衰减",
       "ok": true,
-      "detail": "{\"start\":-7.742,\"mid\":-4.171}"
+      "detail": "{\"start\":-7.291,\"mid\":-4.176}"
     },
     {
-      "name": "1440/dark-drag: 惯性在 0.6s 上限内停止（实测 617ms）",
+      "name": "1440/dark-drag: 惯性在 0.6s 上限内停止（实测 614ms）",
       "ok": true,
-      "detail": "617"
+      "detail": "614"
     },
     {
       "name": "1440/dark-drag: 惯性结束后无聚焦 → 自转恢复",
@@ -555,7 +555,7 @@
     {
       "name": "1440/reduced-motion-drag: 松手 1.8s 后两次画布完全相同",
       "ok": true,
-      "detail": "bytes 46294 / 46294"
+      "detail": "bytes 60909 / 60909"
     },
     {
       "name": "1440/reduced-motion-drag: 无 console 错误",
@@ -597,45 +597,45 @@
     "dark-land-dots": {
       "palette": {
         "online": [
-          70,
-          196,
-          115,
+          16,
+          185,
+          129,
           255
         ],
         "partial": [
-          250,
-          183,
-          42,
+          245,
+          158,
+          11,
           255
         ],
         "offline": [
-          230,
-          67,
-          67,
+          239,
+          68,
+          68,
           255
         ],
         "neutral": [
-          242,
-          242,
-          244,
-          115
+          245,
+          245,
+          247,
+          122
         ],
         "success": [
-          70,
-          196,
-          115,
+          16,
+          185,
+          129,
           255
         ],
         "warning": [
-          250,
-          183,
-          42,
+          245,
+          158,
+          11,
           255
         ],
         "destructive": [
-          230,
-          67,
-          67,
+          239,
+          68,
+          68,
           255
         ]
       },
@@ -647,9 +647,9 @@
           "x": 1180.1050616629623,
           "y": 165.11593762861168,
           "pixel": [
-            70,
-            196,
-            116,
+            16,
+            185,
+            129,
             229
           ]
         },
@@ -660,9 +660,9 @@
           "x": 1242.6638432903494,
           "y": 148.27618945903583,
           "pixel": [
-            251,
-            183,
-            42,
+            245,
+            158,
+            11,
             229
           ]
         },
@@ -673,8 +673,8 @@
           "x": 1199.4724458330113,
           "y": 304.66915840628957,
           "pixel": [
-            231,
-            67,
+            239,
+            68,
             68,
             229
           ]
@@ -686,10 +686,10 @@
           "x": 1182.1709177374676,
           "y": 113.10778928300746,
           "pixel": [
-            246,
-            246,
-            246,
-            57
+            242,
+            242,
+            247,
+            61
           ]
         }
       ],
@@ -704,25 +704,25 @@
       "country": "CN",
       "status": "online",
       "name": "中国",
-      "counts": "总节点 3在线 3离线 0",
+      "counts": "总节点 3·在线 3·离线 0",
       "statusLine": "全部在线",
       "tone": "online",
-      "names": "北京-01 · 广州-01 · 上海-01"
+      "names": "北京-01广州-01上海-01"
     },
     "1440/dark-regions-tooltip-JP": {
       "country": "JP",
       "status": "partial",
       "name": "日本",
-      "counts": "总节点 4在线 3离线 1",
+      "counts": "总节点 4·在线 3·离线 1",
       "statusLine": "部分离线",
       "tone": "partial",
-      "names": "东京-01 · 大阪-01 · 东京-02"
+      "names": "东京-01大阪-01东京-02"
     },
     "1440/dark-regions-tooltip-AU": {
       "country": "AU",
       "status": "offline",
       "name": "澳大利亚",
-      "counts": "总节点 1在线 0离线 1",
+      "counts": "总节点 1·在线 0·离线 1",
       "statusLine": "全部离线",
       "tone": "offline",
       "names": "悉尼-01"
@@ -746,7 +746,7 @@
       ],
       "luminance": 1,
       "borderTopWidth": "1px",
-      "boxShadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, oklab(0 0 0 / 0.4) 0px 10px 15px -3px, oklab(0 0 0 / 0.4) 0px 4px 6px -4px",
+      "boxShadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0.1) 0px 1px 3px 0px, rgba(0, 0, 0, 0.1) 0px 1px 2px -1px",
       "texts": [
         {
           "text": "中国",
@@ -754,7 +754,17 @@
           "ratio": 15.88
         },
         {
+          "text": "全部在线",
+          "color": "oklch(0.52 0.14 152)",
+          "ratio": 5.12
+        },
+        {
           "text": "总节点 3",
+          "color": "oklch(0.52 0.035 265.1)",
+          "ratio": 5.51
+        },
+        {
+          "text": "·",
           "color": "oklch(0.52 0.035 265.1)",
           "ratio": 5.51
         },
@@ -764,17 +774,27 @@
           "ratio": 5.51
         },
         {
+          "text": "·",
+          "color": "oklch(0.52 0.035 265.1)",
+          "ratio": 5.51
+        },
+        {
           "text": "离线 0",
           "color": "oklch(0.52 0.035 265.1)",
           "ratio": 5.51
         },
         {
-          "text": "全部在线",
-          "color": "oklch(0.52 0.14 152)",
-          "ratio": 5.12
+          "text": "北京-01",
+          "color": "oklch(0.52 0.035 265.1)",
+          "ratio": 5.51
         },
         {
-          "text": "北京-01 · 广州-01 · 上海-01",
+          "text": "广州-01",
+          "color": "oklch(0.52 0.035 265.1)",
+          "ratio": 5.51
+        },
+        {
+          "text": "上海-01",
           "color": "oklch(0.52 0.035 265.1)",
           "ratio": 5.51
         }
@@ -786,10 +806,10 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 7.5,
+        "countryMs": 8.1,
         "countryAlpha": 0.9,
         "neutralAlpha": 0.48,
-        "rotation": 141,
+        "rotation": 138,
         "rotationSpeed": 0.08,
         "rotationPeriod": 78.5,
         "pitch": 0,
@@ -825,10 +845,10 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 7.5,
+        "countryMs": 8.1,
         "countryAlpha": 0.9,
         "neutralAlpha": 0.48,
-        "rotation": 144,
+        "rotation": 142,
         "rotationSpeed": 0.08,
         "rotationPeriod": 78.5,
         "pitch": 0,
@@ -864,10 +884,10 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 7.5,
+        "countryMs": 8.1,
         "countryAlpha": 0.9,
         "neutralAlpha": 0.48,
-        "rotation": 62,
+        "rotation": 59,
         "rotationSpeed": 0.08,
         "rotationPeriod": 78.5,
         "pitch": 0,
@@ -898,16 +918,16 @@
           "width": 280,
           "height": 280
         },
-        "delta": -82
+        "delta": -83
       },
       "pitchDown": {
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 7.5,
+        "countryMs": 8.1,
         "countryAlpha": 0.9,
         "neutralAlpha": 0.48,
-        "rotation": 62,
+        "rotation": 59,
         "rotationSpeed": 0.08,
         "rotationPeriod": 78.5,
         "pitch": 35,
@@ -943,10 +963,10 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 7.5,
+        "countryMs": 8.1,
         "countryAlpha": 0.9,
         "neutralAlpha": 0.48,
-        "rotation": 62,
+        "rotation": 59,
         "rotationSpeed": 0.08,
         "rotationPeriod": 78.5,
         "pitch": -35,
@@ -982,10 +1002,10 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 7.5,
+        "countryMs": 8.1,
         "countryAlpha": 0.9,
         "neutralAlpha": 0.48,
-        "rotation": 62,
+        "rotation": 60,
         "rotationSpeed": 0.08,
         "rotationPeriod": 78.5,
         "pitch": -35,
@@ -1021,17 +1041,17 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 7.5,
+        "countryMs": 8.1,
         "countryAlpha": 0.9,
         "neutralAlpha": 0.48,
-        "rotation": 262,
+        "rotation": 252,
         "rotationSpeed": 0.08,
         "rotationPeriod": 78.5,
         "pitch": -35,
         "pitchLimit": 35,
         "auto": "paused",
         "inertia": true,
-        "inertiaVelocity": -7.742,
+        "inertiaVelocity": -7.291,
         "inertiaMaxMs": 600,
         "inertiaDecay": 0.94,
         "inertiaWindowMs": 100,
@@ -1060,17 +1080,17 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 7.5,
+        "countryMs": 8.1,
         "countryAlpha": 0.9,
         "neutralAlpha": 0.48,
-        "rotation": 208,
+        "rotation": 206,
         "rotationSpeed": 0.08,
         "rotationPeriod": 78.5,
         "pitch": -35,
         "pitchLimit": 35,
         "auto": "paused",
         "inertia": true,
-        "inertiaVelocity": -4.171,
+        "inertiaVelocity": -4.176,
         "inertiaMaxMs": 600,
         "inertiaDecay": 0.94,
         "inertiaWindowMs": 100,
@@ -1099,10 +1119,10 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 7.5,
+        "countryMs": 8.1,
         "countryAlpha": 0.9,
         "neutralAlpha": 0.48,
-        "rotation": 162,
+        "rotation": 159,
         "rotationSpeed": 0.08,
         "rotationPeriod": 78.5,
         "pitch": -35,
@@ -1133,16 +1153,16 @@
           "width": 280,
           "height": 280
         },
-        "elapsedMs": 617
+        "elapsedMs": 614
       },
       "final": {
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 7.5,
+        "countryMs": 8.1,
         "countryAlpha": 0.9,
         "neutralAlpha": 0.48,
-        "rotation": 163,
+        "rotation": 160,
         "rotationSpeed": 0.08,
         "rotationPeriod": 78.5,
         "pitch": -35,
@@ -1180,7 +1200,7 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 8.4,
+        "countryMs": 9.2,
         "countryAlpha": 0.9,
         "neutralAlpha": 0.48,
         "rotation": 137,
@@ -1219,7 +1239,7 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 8.4,
+        "countryMs": 9.2,
         "countryAlpha": 0.9,
         "neutralAlpha": 0.48,
         "rotation": 82,
@@ -1258,7 +1278,7 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 8.4,
+        "countryMs": 9.2,
         "countryAlpha": 0.9,
         "neutralAlpha": 0.48,
         "rotation": 82,
@@ -1297,7 +1317,7 @@
         "samples": 6847,
         "countries": 234,
         "assigned": 6847,
-        "countryMs": 8.4,
+        "countryMs": 9.2,
         "countryAlpha": 0.9,
         "neutralAlpha": 0.48,
         "rotation": 82,
@@ -1336,7 +1356,7 @@
   },
   "errors": [],
   "summary": {
-    "countryMs": 9.4,
+    "countryMs": 9.2,
     "landSamples": 6847,
     "assigned": 6847,
     "sampled": [
@@ -1347,9 +1367,9 @@
         "x": 1180.1050616629623,
         "y": 165.11593762861168,
         "pixel": [
-          70,
-          196,
-          116,
+          16,
+          185,
+          129,
           229
         ]
       },
@@ -1360,9 +1380,9 @@
         "x": 1242.6638432903494,
         "y": 148.27618945903583,
         "pixel": [
-          251,
-          183,
-          42,
+          245,
+          158,
+          11,
           229
         ]
       },
@@ -1373,8 +1393,8 @@
         "x": 1199.4724458330113,
         "y": 304.66915840628957,
         "pixel": [
-          231,
-          67,
+          239,
+          68,
           68,
           229
         ]
@@ -1386,10 +1406,10 @@
         "x": 1182.1709177374676,
         "y": 113.10778928300746,
         "pixel": [
-          246,
-          246,
-          246,
-          57
+          242,
+          242,
+          247,
+          61
         ]
       }
     ],

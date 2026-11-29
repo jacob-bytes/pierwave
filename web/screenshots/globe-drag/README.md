@@ -8,13 +8,13 @@
 
 | 国家 / Country | 状态 / Status | 读数 / Pixel |
 |---|---|---|
-| 中国 / China | 3/3 全部在线（绿） | online rgba(70, 196, 116, 229) |
-| 日本 / Japan | 3/4 部分离线（黄） | partial rgba(251, 183, 42, 229) |
-| 澳大利亚 / Australia | 0/1 全部离线（红） | offline rgba(231, 67, 68, 229) |
-| 俄罗斯 / Russia（无节点） | 中性 / neutral | neutral rgba(246, 246, 246, 57) |
+| 中国 / China | 3/3 全部在线（绿） | online rgba(16, 185, 129, 229) |
+| 日本 / Japan | 3/4 部分离线（黄） | partial rgba(245, 158, 11, 229) |
+| 澳大利亚 / Australia | 0/1 全部离线（红） | offline rgba(239, 68, 68, 229) |
+| 俄罗斯 / Russia（无节点） | 中性 / neutral | neutral rgba(242, 242, 247, 61) |
 
 点阵归属（抽 4 个真实坐标，脚本独立重建图集验证）：上海 → CN、巴黎 → FR、
-悉尼 → AU、莫斯科 → RU。首帧归属耗时 **9.4ms**，
+悉尼 → AU、莫斯科 → RU。首帧归属耗时 **9.2ms**，
 **6847 / 6847**
 个陆地点全部命中（国界 1px 混色由 5×5 邻域多数表决消掉）。
 
@@ -36,7 +36,7 @@ popover surface, ≥4.5:1 text contrast). Auto-spin is **0.08 rad/s**
 
 Attribution probes (four real coordinates, checked by rebuilding the atlas
 independently in the script): Shanghai → CN, Paris → FR, Sydney → AU, Moscow →
-RU. First-frame attribution took **9.4ms** and
+RU. First-frame attribution took **9.2ms** and
 resolved **6847 / 6847**
 land samples (5x5 neighbourhood voting removes 1px border blends).
 
@@ -56,7 +56,7 @@ the view stays where it was released.
 |---|---|
 | 陆地点阵 / land samples | 6847 |
 | 归到国家 / attributed | 6847 |
-| 归属计算 / attribution cost | 9.4 ms（一次 / once） |
+| 归属计算 / attribution cost | 9.2 ms（一次 / once） |
 | 国家数 / countries in atlas | 234 |
 | 有节点国家点阵透明度 / lit country dot alpha | 0.9 |
 | 无节点国家点阵透明度 / neutral dot alpha | 0.48 |
@@ -64,9 +64,9 @@ the view stays where it was released.
 | 拖拽灵敏度 / drag sensitivity | 0.55° / px 水平，0.35° / px 垂直 |
 | 俯仰上限 / pitch limit | ±35° |
 | 惯性 / inertia | 最后 100ms 采样，0.94/帧衰减，最长 600ms |
-| 惯性实测 / measured inertia | 617 ms（velocity -7.742 → 0） |
-| 拖拽前角度 / rotation before | 141° |
-| 水平拖拽 150px / 150px drag | -82° |
+| 惯性实测 / measured inertia | 614 ms（velocity -7.291 → 0） |
+| 拖拽前角度 / rotation before | 138° |
+| 水平拖拽 150px / 150px drag | -83° |
 | 俯仰 / pitch after drag | 35° → -35° |
 | reduced-motion 拖拽 / reduced drag | 137° → 82°（pitch 14°） |
 | 光标 / cursor | grab → grabbing → grab |
@@ -82,5 +82,5 @@ RU in one frame), `country-cn-online.png` (3/3 all online), `country-jp-partial.
 `reduced-motion-before/after-drag.png` pair. `report.json` holds every
 assertion plus the raw pixel / angle readings.
 
-Generated: 2026-11-29T11:34:08.970Z
+Generated: 2026-11-29T14:56:44.449Z
 Checks: 79/79 passed

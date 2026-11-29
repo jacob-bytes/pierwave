@@ -83,7 +83,7 @@ test("the globe reads theme colors once per theme change, never per frame", () =
   );
   assert.match(
     css,
-    /--globe-dot: color-mix\(in oklab, var\(--foreground\) 45%, transparent\)/,
+    /--globe-dot: color-mix\(in oklab, var\(--foreground\) 48%, transparent\)/,
   );
   // 三档状态色来自「面积填充」token，文字仍用 --success 等原 token。
   assert.match(css, /--globe-online: var\(--success-fill\)/);
@@ -91,10 +91,10 @@ test("the globe reads theme colors once per theme change, never per frame", () =
   assert.match(css, /--globe-offline: var\(--destructive-fill\)/);
   assert.match(css, /--globe-node-stroke: var\(--card\)/);
   assert.match(css, /--globe-ring: var\(--primary\)/);
-  // 亮色单独给一支 slate 墨色：0.48 透明度叠在页面底色上约 #b3b8c4。
+  // 亮色单独给一支 slate 墨色：0.48 透明度叠在页面底色上约 #a7adba。
   assert.match(
     css,
-    /\[data-theme="light"\][\s\S]{0,400}--globe-dot: #6b7388/,
+    /\[data-theme="light"\][\s\S]{0,400}--globe-dot: #4f5c76/,
   );
   // 球体不画轮廓：既没有 --globe-outline 变量，也没有 DOM 圆环。
   assert.doesNotMatch(css, /--globe-outline/);
@@ -245,6 +245,8 @@ test("both locales carry the hint and the tooltip labels", () => {
   for (const source of [zh, en]) {
     for (const key of [
       "globeHint",
+      "globeDragHint",
+      "globeDragHintShort",
       "globeHintAria",
       "globeTotal",
       "globeOnline",
@@ -274,12 +276,18 @@ test("both locales carry the hint and the tooltip labels", () => {
   assert.ok(!zh.includes("globeCaption"));
   assert.ok(!en.includes("globeCaption"));
   assert.match(hero, /t\("publicStatus\.hero\.globeHint"\)/);
-  // 图例是一个带无障碍名称的问号按钮；tooltip 由 Radix 提供键盘 / 悬停开合。
+  // 右下角是一行可聚焦的小字提示（图标 + 文案），同时是 tooltip 的 trigger。
   assert.match(hero, /data-slot="hero-globe-hint"/);
+  assert.match(hero, /data-globe-hint-placement="bottom-right"/);
   assert.match(hero, /aria-label=\{t\("publicStatus\.hero\.globeHintAria"\)\}/);
+  assert.match(hero, /t\("publicStatus\.hero\.globeDragHint"\)/);
+  assert.match(hero, /t\("publicStatus\.hero\.globeDragHintShort"\)/);
   assert.match(hero, /<TooltipProvider/);
   assert.match(hero, /<TooltipTrigger asChild>/);
   assert.match(hero, /<TooltipContent/);
+  // 右上角孤立的 `?` 按钮已删除。
+  assert.doesNotMatch(hero, /CircleHelpIcon/);
+  assert.doesNotMatch(hero, /className="absolute top-0 right-0/);
 });
 
 test("DPR is capped at 2 and the sphere is neither filled nor outlined", () => {
@@ -289,18 +297,22 @@ test("DPR is capped at 2 and the sphere is neither filled nor outlined", () => {
     /ctx\.arc\(cx, cy, radius[^)]*\)[\s\S]{0,40}ctx\.fill\(/,
   );
   assert.equal(fillCircle, null, "球体不能被填充");
-  // 也不描球体轮廓；用一层 5% primary 的径向光晕把球托在页面上（亮暗同值）。
+  // 也不描球体轮廓；用一层 primary 的极淡径向光晕把球托在页面上（亮暗同值）。
   assert.match(globe, /data-globe-glow/);
   assert.match(globe, /globe-glow/);
   assert.match(css, /\.globe-glow/);
+  // 指定的渐变：圆心略高于正中，7% -> 68% 收干净；整层 opacity 0.07。
   assert.match(
     css,
-    /--globe-glow: color-mix\(in oklab, var\(--primary\) 5%, transparent\)/,
+    /background: radial-gradient\(\s*circle at 50% 45%,\s*var\(--primary\) 7%,\s*transparent 68%\s*\)/,
   );
-  assert.match(
-    css,
-    /\[data-theme="light"\][\s\S]{0,400}--globe-glow: color-mix\(in oklab, var\(--primary\) 5%, transparent\)/,
+  assert.match(css, /\.globe-glow[\s\S]{0,300}opacity: 0\.07/);
+  const glowOpacity = Number(
+    css.match(/\.globe-glow[\s\S]{0,300}opacity: ([\d.]+)/)?.[1] ?? "1",
   );
+  assert.ok(glowOpacity <= 0.08, `光晕 opacity ${glowOpacity} 必须 ≤0.08`);
+  // 不再有旧的 --globe-glow 5% 变量。
+  assert.doesNotMatch(css, /--globe-glow/);
 });
 
 test("no new dependency is introduced for the globe", () => {

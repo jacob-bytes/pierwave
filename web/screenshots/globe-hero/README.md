@@ -8,7 +8,7 @@
 平滑降到 70% 卡片色，78% → 92% 降到 30%，100% 全透明；1px 边框改由
 `::before` 描边并加 60% → 100% 的水平遮罩，右端没有硬线。卡片里的四列
 KPI 等分铺满内容宽度，列距 40px，面积图随列宽变长。
-地球不套卡片、无边框、无底色，只保留一层 primary 5% 的径向光晕；
+地球不套卡片、无边框、无底色，只保留一层 primary 的极淡径向光晕（opacity 0.07）；
 `<lg` 时地球落到卡片下方：390 下 232px，`sm` 起 280px。
 
 卡片右缘的像素扫描（1440 亮 / 暗、390 亮 / 暗，隐藏地球后逐列比对）：
@@ -24,11 +24,12 @@ KPI 等分铺满内容宽度，列距 40px，面积图随列宽变长。
 
 节点按状态着色（绿 = 全部在线、黄 = 部分离线、红 = 全部离线），
 **直径 5–10px**（按台数）、外圈 **2px** 卡片色描边；陆地点阵暗色用
-foreground 45%、亮色中性点合成约 #b3b8c4；中性陆地 0.48、有节点国家 0.9，
+foreground 48%、亮色中性点合成约 #a7adba；中性陆地 0.48、有节点国家 0.9，
 自转 **0.08 rad/s**（约 78.5 秒一圈），首帧面向节点最多的大洲。悬停给出
 国家名 + 状态 Badge（绿 / 黄 / 红）、极淡分隔线、总 / 在线 / 离线与最多
 3 个节点名（两列小 tag），没有点击行为。
-图例收成球右上角的小问号，tooltip 里逐行给出绿 / 黄 / 红三档。
+图例收成球右下角的一行小字（图标 +「拖拽旋转 · 悬停查看」），
+tooltip 里逐行给出绿 / 黄 / 红三档；390 只留图标 +「旋转」。
 
 卡片脚注下方是「地区分布」，**文字与条彻底分离**：第一行是标题 + 图例
 tags（`● 亚洲 10/13  ● 北美 0/1  ● 其他 0/1` 这种形态），tag 宽度由内容
@@ -59,9 +60,9 @@ tags（`● 亚洲 10/13  ● 北美 0/1  ● 其他 0/1` 这种形态），tag 
 ```
 1440（同一套 4 列栅格）
 ┌─────────────────────────────────────────────────┐┌───────────────┐
-│ KPI 卡片：3 列（1010px）+ 向右 56px 渐隐          ││            [?]│
+│ KPI 卡片：3 列（1010px）+ 向右 56px 渐隐          ││               │
 │ 结论 · 四列等分铺满 / 40px 列距 · 脚注             ││ 点阵地球 280px │
-│ 地区分布  亚洲 12/13  欧洲 4/4  …  ← 58% 后淡出 →││               │
+│ 地区分布  亚洲 12/13  欧洲 4/4  …  ← 58% 后淡出 →││   ◉ 拖拽旋转   │
 │ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰ 4px 条（整宽）      ││               │
 └─────────────────────────────────────────────────┘└───────────────┘
               └─ 卡片尾部压住球区左缘 40px（地球本身 17px，无硬线）─┘
@@ -80,7 +81,8 @@ eases to 70% card colour at 78% and 30% at 92%, and is fully transparent at 100%
 its 1px border is now a `::before` stroke masked from 60% to 100%, so the right
 end has no hard line. The four KPI tracks split the card's content width evenly
 with a 40px gutter, and the area charts stretch with them. The globe keeps no card
-surface, border or fill — only the faint 5% primary radial glow; below `lg` it
+surface, border or fill — only the faint primary radial glow at opacity 0.07;
+below `lg` it
 drops under the card: 232px at 390 and 280px from `sm`.
 
 Right-edge pixel scan (1440 light / dark and 390 light / dark, with the globe
@@ -99,14 +101,15 @@ contrast: dark **unit 7.13:1**, light **delta 4.83:1**.
 
 Nodes are status-coloured (green all online, yellow partially offline, red fully
 offline), **5–10px in diameter** by node count with a **2px** card-coloured ring;
-the land dot field uses foreground at 45% in dark mode; in light mode the
-neutral dots composite to about #b3b8c4. Node-less land sits at **0.48** alpha
+the land dot field uses foreground at 48% in dark mode; in light mode the
+neutral dots composite to about #a7adba. Node-less land sits at **0.48** alpha
 while countries with nodes stay at **0.9**; auto-spin is **0.08 rad/s** (about
 78.5s per turn) from a first frame facing the busiest continent. Hovering shows
 the country name,
 a status Badge, a hairline separator, total / online / offline and up to three
-node names in a two-column tag grid, with no click. The legend is the small "?" in the globe's top-right corner, whose
-tooltip lists the green / yellow / red meanings.
+node names in a two-column tag grid, with no click. The legend is a small
+icon + "Drag to rotate · Hover for details" line at the globe's bottom-right,
+whose tooltip lists the green / yellow / red meanings (390 keeps icon + "Rotate").
 
 A "Regions" block fills the card's lower blank and aggregates by continent.
 **Text and bar are fully separated**: the first row is the title plus legend tags
@@ -168,8 +171,8 @@ only, and `aria-label` / tooltips are unchanged.
 | KR（2 台）/ KR (2 nodes) | 半径 3.5px / 标称直径 7px / 取样 6px |
 | HK（1 台）/ HK (1 node) | 半径 2.5px / 标称直径 5px / 取样 4px |
 | 大洲堆叠条 / continent stack | 6 段，条高 4px、宽 998px；图例 tags 6 个（点 + 名称 + 在线/总数，不按段宽对齐） |
-| 图例 / legend | 右上角「?」按钮，悬停 tooltip 12px |
-| 中性点透明度 / neutral dot alpha | 0.48（合成 59, 59, 62，对比度 1.77:1） |
+| 图例 / legend | 球右下角图标 +「拖拽旋转 · 悬停查看」，悬停 tooltip 12px |
+| 中性点透明度 / neutral dot alpha | 0.48（合成 63, 63, 66，对比度 1.88:1） |
 | 亮区透明度 / lit country alpha | 0.9（亮区对比度 7.34–4.16:1） |
 | 自转 / auto-spin | 0.08 rad/s（78.5s / turn） |
 | 大洲聚焦 / continent focus | 600ms ease-out → SA（-53.1°, -10.8°），变暗 0.45 |
@@ -191,5 +194,5 @@ globe angle before and after hovering the segment farthest from the current angl
 share at both 1440 and 390). `report.json` holds every assertion and geometry /
 pixel reading.
 
-Generated: 2026-11-29T14:38:26.125Z
-Checks: 618/618 passed
+Generated: 2026-11-29T14:57:36.556Z
+Checks: 647/647 passed

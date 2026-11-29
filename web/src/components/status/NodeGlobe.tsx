@@ -63,12 +63,13 @@ import { cn } from "@/lib/utils";
  *    （面积用 fill token，文字仍用原语义色），外面一圈 2px
  *    `--globe-node-stroke`（卡片色）描边，像一盏盏亮着的灯；
  * 3. 汇总节点（节点数最多的国家）一圈 2.4s 的极轻呼吸环；
- * 4. 一层 primary 5% 的径向光晕，把球「托」在页面背景上。
+ * 4. 一层 primary 的极淡径向光晕（整层 7% 不透明度），把球「托」在页面背景上。
  *
  * 点阵透明度随正交投影深度 `z` 衰减（`z^0.22`），再叠一层 CSS 径向遮罩
  * 向边缘渐隐；没有连线、没有点击下钻。有节点的国家整片陆地点用状态色、
  * 透明度 0.9（`GLOBE_COUNTRY_DOT_ALPHA`），形成「区域亮起」；没有节点的
- * 国家降到 0.48（`GLOBE_NEUTRAL_DOT_ALPHA`），只留一层淡底纹；节点圆心仍是
+ * 国家降到 0.48（`GLOBE_NEUTRAL_DOT_ALPHA`），只留一层淡底纹（亮色合成
+ * 比上一版再深一档）；节点圆心仍是
  * 更亮、更大的那盏灯。
  *
  * 交互：
@@ -291,7 +292,7 @@ interface GlobeColors {
 /**
  * 读取当前主题下的 CSS 变量（一次性）。
  *
- * 这些变量在 `index.css` 里成对定义：`--globe-dot` 暗色取 foreground 45%、亮色取 slate 灰；
+ * 这些变量在 `index.css` 里成对定义：`--globe-dot` 暗色取 foreground 48%、亮色取 slate 灰；
  * `--globe-online` / `--globe-partial` / `--globe-offline` 分别是
  * success / warning / destructive；描边是 `--globe-node-stroke`；汇总节点
  * 呼吸环是 `--globe-ring`。缺变量时返回 null，对应图层直接不画，不在组件里

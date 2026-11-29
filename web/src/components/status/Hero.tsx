@@ -2,9 +2,9 @@ import { useMemo, useState, type ReactNode } from "react";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
-  CircleHelpIcon,
   CpuIcon,
   GlobeIcon,
+  Rotate3dIcon,
   type LucideIcon,
 } from "lucide-react";
 import { AVAILABILITY_TEXT_CLASS } from "@/components/status/Availability";
@@ -1195,25 +1195,41 @@ export function Hero({
             focus={globeFocus}
             className="aspect-square w-full"
           />
-          {/* 图例收成一个小问号：悬停 / 聚焦才展开，球下方不再常驻一行说明。
-              按钮贴地球右上角；圆角留出的空隙保证它不压到点阵。 */}
+          {/* 图例收成球右下角的一行小字：图标 +「拖拽旋转 · 悬停查看」。
+              它是 tooltip 的 trigger，悬停 / 键盘聚焦才展开完整图例；位置落在
+              径向遮罩已经淡出的右下角，不压点阵中心。390 只留图标 +「旋转」，
+              整行不超出卡片。 */}
           <TooltipProvider delayDuration={150}>
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
                   type="button"
                   variant="ghost"
-                  size="icon-sm"
+                  size="sm"
                   aria-label={t("publicStatus.hero.globeHintAria")}
                   data-slot="hero-globe-hint"
-                  className="absolute top-0 right-0 text-muted-foreground hover:text-foreground max-sm:min-h-7 max-sm:min-w-7"
+                  data-globe-hint-placement="bottom-right"
+                  className="absolute right-0 bottom-0 h-auto gap-1 rounded-sm px-1 py-0.5 text-[11px] leading-none font-normal text-muted-foreground hover:bg-transparent hover:text-foreground max-sm:min-h-0 max-sm:min-w-0"
                 >
-                  <CircleHelpIcon className="icon-sm" aria-hidden="true" />
+                  <Rotate3dIcon className="size-3" aria-hidden="true" />
+                  <span
+                    data-globe-hint-text
+                    className="whitespace-nowrap max-sm:hidden"
+                  >
+                    {t("publicStatus.hero.globeDragHint")}
+                  </span>
+                  <span
+                    data-globe-hint-text
+                    data-globe-hint-compact
+                    className="whitespace-nowrap sm:hidden"
+                  >
+                    {t("publicStatus.hero.globeDragHintShort")}
+                  </span>
                 </Button>
               </TooltipTrigger>
               <TooltipContent
-                side="left"
-                align="start"
+                side="top"
+                align="end"
                 sideOffset={8}
                 collisionPadding={8}
                 className="max-w-[16rem] items-start leading-normal text-pretty lg:max-w-[22rem]"

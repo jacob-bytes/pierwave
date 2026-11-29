@@ -261,7 +261,9 @@ const en = {
       trafficChartValue: "Last hour total",
       globeHint:
         "Lit regions have nodes; the more nodes, the brighter. Hover for details.",
-      globeHintAria: "Node color legend",
+      globeDragHint: "Drag to rotate · Hover for details",
+      globeDragHintShort: "Rotate",
+      globeHintAria: "Drag to rotate · Hover for details",
       globeTotal: "Total {total}",
       globeOnline: "Online {online}",
       globeOffline: "Offline {offline}",

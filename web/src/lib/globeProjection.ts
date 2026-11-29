@@ -110,8 +110,8 @@ export const GLOBE_COUNTRY_DOT_ALPHA = 0.9;
  * 没有节点的国家，陆地点阵的不透明度。
  *
  * 0.48：中性陆地仍然只作地形底纹，但比旧版 0.35 更实一档，「哪些国家有
- * 节点」依旧一眼可见。亮色下 `--globe-dot` 取 #6b7388，0.48 叠在页面底色
- * 上约 #b3b8c4。
+ * 节点」依旧一眼可见。亮色下 `--globe-dot` 取 #4f5c76，0.48 叠在页面底色
+ * 上约 #a7adba（比上一版再深一档）。
  */
 export const GLOBE_NEUTRAL_DOT_ALPHA = 0.48;
 
