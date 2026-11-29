@@ -608,6 +608,13 @@
   }
   html {
     @apply font-sans antialiased;
+    /*
+     * 公开探针页的 sticky 页头会盖住锚点 / `scrollIntoView` 的目标。
+     * `StatusHeader` 挂载时把实测高度写进 `--status-header-height`，
+     * 这里消费：跳转目标顶端停在页头下沿而不是 0。变量不在时是 0，
+     * 后台页面（滚动容器是 `#main-content`，不是 html）不受影响。
+     */
+    scroll-padding-top: var(--status-header-height, 0px);
   }
   body {
     @apply bg-background text-foreground;
@@ -616,6 +623,23 @@
     background: color-mix(in oklch, var(--primary) 30%, transparent);
     color: var(--foreground);
   }
+}
+
+/*
+ * 公开探针页（`/status`、`/status/:id`）的 sticky 页头。
+ *
+ * 背景由组件上的 `bg-card` 保证是不透明实色（card/background 混色会让滚动的
+ * hero 和页头融成一片）。这里只负责「滚动后才出现」的落影：
+ * 一条 20px 模糊、-16px spread 的极淡投影，实际可见范围不到 4px，
+ * 只把页头下缘从经过的内容里分开，不与 1px 分隔线叠加成重边框。
+ * 停在顶部时 `data-scrolled="false"`，页头下面没有阴影。
+ */
+[data-status-header] {
+  transition: box-shadow 180ms var(--ease-out-soft);
+}
+
+[data-status-header][data-scrolled="true"] {
+  box-shadow: 0 12px 20px -16px var(--sticky-scroll-shadow);
 }
 
 /*

@@ -159,7 +159,7 @@ export function StatusSkeleton({ label }: { label: string }) {
 export function StatusRouteSkeleton({ label }: { label: string }) {
   return (
     <div className="flex min-h-dvh flex-col bg-background">
-      <header className="border-b border-border bg-[color-mix(in_oklab,var(--card)_80%,var(--background))]">
+      <header className="border-b border-border bg-card">
         <div
           aria-hidden="true"
           className={cn(PAGE_CONTAINER, "flex items-center gap-2 py-3 sm:gap-3")}

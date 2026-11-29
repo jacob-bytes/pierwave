@@ -1,0 +1,798 @@
+{
+  "generatedAt": "2026-11-29T15:49:10.481Z",
+  "shots": [
+    {
+      "name": "header-top-1440-light",
+      "file": "header-top-1440-light.png"
+    },
+    {
+      "name": "header-scrolled-1440-light",
+      "file": "header-scrolled-1440-light.png"
+    },
+    {
+      "name": "header-band-1440-light",
+      "file": "header-band-1440-light.png"
+    },
+    {
+      "name": "header-edge-1440-light",
+      "file": "header-edge-1440-light.png"
+    },
+    {
+      "name": "anchor-jump-1440-light",
+      "file": "anchor-jump-1440-light.png"
+    },
+    {
+      "name": "header-top-1440-dark",
+      "file": "header-top-1440-dark.png"
+    },
+    {
+      "name": "header-scrolled-1440-dark",
+      "file": "header-scrolled-1440-dark.png"
+    },
+    {
+      "name": "header-band-1440-dark",
+      "file": "header-band-1440-dark.png"
+    },
+    {
+      "name": "header-edge-1440-dark",
+      "file": "header-edge-1440-dark.png"
+    },
+    {
+      "name": "anchor-jump-1440-dark",
+      "file": "anchor-jump-1440-dark.png"
+    },
+    {
+      "name": "header-top-390-light",
+      "file": "header-top-390-light.png"
+    },
+    {
+      "name": "header-scrolled-390-light",
+      "file": "header-scrolled-390-light.png"
+    },
+    {
+      "name": "header-band-390-light",
+      "file": "header-band-390-light.png"
+    },
+    {
+      "name": "header-edge-390-light",
+      "file": "header-edge-390-light.png"
+    },
+    {
+      "name": "anchor-jump-390-light",
+      "file": "anchor-jump-390-light.png"
+    },
+    {
+      "name": "header-top-390-dark",
+      "file": "header-top-390-dark.png"
+    },
+    {
+      "name": "header-scrolled-390-dark",
+      "file": "header-scrolled-390-dark.png"
+    },
+    {
+      "name": "header-band-390-dark",
+      "file": "header-band-390-dark.png"
+    },
+    {
+      "name": "header-edge-390-dark",
+      "file": "header-edge-390-dark.png"
+    },
+    {
+      "name": "anchor-jump-390-dark",
+      "file": "anchor-jump-390-dark.png"
+    }
+  ],
+  "checks": [
+    {
+      "name": "1440-light: 页头背景 alpha = 1（不透明）",
+      "ok": true,
+      "detail": "computed=oklch(1 0 0) rgba=255,255,255,255"
+    },
+    {
+      "name": "1440-light: 页头背景 RGB = --card 实色",
+      "ok": true,
+      "detail": "header=255,255,255,255 card=255,255,255,255"
+    },
+    {
+      "name": "1440-light: 顶部无落影",
+      "ok": true,
+      "detail": "scrolled=false shadow=none"
+    },
+    {
+      "name": "1440-light: scroll-padding-top = 页头高度",
+      "ok": true,
+      "detail": "scroll-padding-top=65px header=65"
+    },
+    {
+      "name": "1440-light: --status-header-height = 页头高度",
+      "ok": true,
+      "detail": "var=65px header=65"
+    },
+    {
+      "name": "1440-light: sticky 定位与 1px 分隔线保留",
+      "ok": true,
+      "detail": "position=sticky border=1px"
+    },
+    {
+      "name": "1440-light: 地球图例 tooltip（?）仍可展开",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-light: 地球拖拽仍可命中（dragging true → false，自转暂停）",
+      "ok": true,
+      "detail": "box={\"x\":1113,\"y\":81,\"width\":240,\"height\":240} hit={\"tag\":\"DIV\",\"slot\":null,\"inGlobe\":true,\"disc\":true,\"pointerEvents\":\"auto\",\"zIndex\":\"auto\",\"html\":\"<div data-globe-disc=\\\"true\\\" data-globe-cursor=\\\"grab\\\" class=\\\"relative mx-auto aspect-square h-full max-w-full touch-none cursor-grab\\\"><div aria-hidden=\\\"true\\\" dat\",\"chain\":[{\"tag\":\"DIV\",\"slot\":null,\"cls\":\"relative mx-auto aspect-square h-full max-w-full touch-none cursor-grab\"},{\"tag\":\"DIV\",\"slot\":null,\"cls\":\"relative select-none aspect-square w-full\"},{\"tag\":\"DIV\",\"slot\":\"hero-globe-frame\",\"cls\":\"relative mx-auto aspect-square w-[200px] max-w-full sm:w-[240px]\"},{\"tag\":\"DIV\",\"slot\":\"hero-globe-stage\",\"cls\":\"relative z-0 mx-auto w-full min-w-0 self-center sm:col-span-1\"},{\"tag\":\"DIV\",\"slot\":null,\"cls\":\"grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 min-w-0 items-stretch\"}],\"tooltip\":null} during=true auto=paused after=false"
+    },
+    {
+      "name": "1440-light: 筛选栏仍可切换（离线 2 → 全部 14）",
+      "ok": true,
+      "detail": "offline=2 all=14"
+    },
+    {
+      "name": "1440-light: 滚动后页头仍在顶部且高度不变",
+      "ok": true,
+      "detail": "top=0 height=65 vs 65"
+    },
+    {
+      "name": "1440-light: 滚动后出现落影（且不是常驻阴影）",
+      "ok": true,
+      "detail": "scrolled=true shadow=rgba(0, 0, 0, 0.16) 0px 12px 20px -16px"
+    },
+    {
+      "name": "1440-light: hero 中部确实压在页头下（卡片顶端 < 0，底端 > 页头）",
+      "ok": true,
+      "detail": "heroCard={\"left\":44,\"top\":-70,\"right\":1110,\"bottom\":151.19,\"width\":1066,\"height\":221.19} header=65"
+    },
+    {
+      "name": "1440-light: KPI 数值行与页头矩形相交（存在内容混入风险）",
+      "ok": true,
+      "detail": "kpiValue={\"left\":60,\"top\":17.19,\"right\":110.58,\"bottom\":41.19,\"width\":50.58,\"height\":24} header=65"
+    },
+    {
+      "name": "1440-light: 滚动前后文档宽度不变（无横向布局跳动）",
+      "ok": true,
+      "detail": "before=1440/1440 after=1440/1440"
+    },
+    {
+      "name": "1440-light: 页头底部 8px 条带无内容混入（单色）",
+      "ok": true,
+      "detail": "distinct=255,255,255"
+    },
+    {
+      "name": "1440-light: 底部条带像素 = --card 实色",
+      "ok": true,
+      "detail": "band=255,255,255 card=255,255,255"
+    },
+    {
+      "name": "1440-light: 条带全宽逐像素与 --card 一致（容差 1）",
+      "ok": true,
+      "detail": "mismatched=0 worst=0 rows=56..63"
+    },
+    {
+      "name": "1440-light: 页头背景色在画面里只出现一种（无半透明叠色）",
+      "ok": true,
+      "detail": "middle=255,255,255 band=255,255,255"
+    },
+    {
+      "name": "1440-light: 锚点跳转后节点网格贴在页头下沿（不被遮挡）",
+      "ok": true,
+      "detail": "grid.top=65 header=65 scrollY=320"
+    },
+    {
+      "name": "1440-light: 跳转后 scroll-padding-top 仍等于页头高度",
+      "ok": true,
+      "detail": "scroll-padding-top=65px header=65"
+    },
+    {
+      "name": "1440-light: 跳转前后页头高度 / 文档高度不变（无布局跳动）",
+      "ok": true,
+      "detail": "height=65 vs 65 scrollHeight=1771 vs 1771"
+    },
+    {
+      "name": "1440-light: 滚回顶部后落影消失",
+      "ok": true,
+      "detail": "scrolled=false shadow=none"
+    },
+    {
+      "name": "1440-light: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440-dark: 页头背景 alpha = 1（不透明）",
+      "ok": true,
+      "detail": "computed=oklch(0.175 0.005 285) rgba=16,16,19,255"
+    },
+    {
+      "name": "1440-dark: 页头背景 RGB = --card 实色",
+      "ok": true,
+      "detail": "header=16,16,19,255 card=16,16,19,255"
+    },
+    {
+      "name": "1440-dark: 顶部无落影",
+      "ok": true,
+      "detail": "scrolled=false shadow=none"
+    },
+    {
+      "name": "1440-dark: scroll-padding-top = 页头高度",
+      "ok": true,
+      "detail": "scroll-padding-top=65px header=65"
+    },
+    {
+      "name": "1440-dark: --status-header-height = 页头高度",
+      "ok": true,
+      "detail": "var=65px header=65"
+    },
+    {
+      "name": "1440-dark: sticky 定位与 1px 分隔线保留",
+      "ok": true,
+      "detail": "position=sticky border=1px"
+    },
+    {
+      "name": "1440-dark: 地球图例 tooltip（?）仍可展开",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-dark: 地球拖拽仍可命中（dragging true → false，自转暂停）",
+      "ok": true,
+      "detail": "box={\"x\":1113,\"y\":81,\"width\":240,\"height\":240} hit={\"tag\":\"DIV\",\"slot\":null,\"inGlobe\":true,\"disc\":true,\"pointerEvents\":\"auto\",\"zIndex\":\"auto\",\"html\":\"<div data-globe-disc=\\\"true\\\" data-globe-cursor=\\\"grab\\\" class=\\\"relative mx-auto aspect-square h-full max-w-full touch-none cursor-grab\\\"><div aria-hidden=\\\"true\\\" dat\",\"chain\":[{\"tag\":\"DIV\",\"slot\":null,\"cls\":\"relative mx-auto aspect-square h-full max-w-full touch-none cursor-grab\"},{\"tag\":\"DIV\",\"slot\":null,\"cls\":\"relative select-none aspect-square w-full\"},{\"tag\":\"DIV\",\"slot\":\"hero-globe-frame\",\"cls\":\"relative mx-auto aspect-square w-[200px] max-w-full sm:w-[240px]\"},{\"tag\":\"DIV\",\"slot\":\"hero-globe-stage\",\"cls\":\"relative z-0 mx-auto w-full min-w-0 self-center sm:col-span-1\"},{\"tag\":\"DIV\",\"slot\":null,\"cls\":\"grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 min-w-0 items-stretch\"}],\"tooltip\":null} during=true auto=paused after=false"
+    },
+    {
+      "name": "1440-dark: 筛选栏仍可切换（离线 2 → 全部 14）",
+      "ok": true,
+      "detail": "offline=2 all=14"
+    },
+    {
+      "name": "1440-dark: 滚动后页头仍在顶部且高度不变",
+      "ok": true,
+      "detail": "top=0 height=65 vs 65"
+    },
+    {
+      "name": "1440-dark: 滚动后出现落影（且不是常驻阴影）",
+      "ok": true,
+      "detail": "scrolled=true shadow=rgba(0, 0, 0, 0.6) 0px 12px 20px -16px"
+    },
+    {
+      "name": "1440-dark: hero 中部确实压在页头下（卡片顶端 < 0，底端 > 页头）",
+      "ok": true,
+      "detail": "heroCard={\"left\":44,\"top\":-70,\"right\":1110,\"bottom\":151.19,\"width\":1066,\"height\":221.19} header=65"
+    },
+    {
+      "name": "1440-dark: KPI 数值行与页头矩形相交（存在内容混入风险）",
+      "ok": true,
+      "detail": "kpiValue={\"left\":60,\"top\":17.19,\"right\":110.58,\"bottom\":41.19,\"width\":50.58,\"height\":24} header=65"
+    },
+    {
+      "name": "1440-dark: 滚动前后文档宽度不变（无横向布局跳动）",
+      "ok": true,
+      "detail": "before=1440/1440 after=1440/1440"
+    },
+    {
+      "name": "1440-dark: 页头底部 8px 条带无内容混入（单色）",
+      "ok": true,
+      "detail": "distinct=16,16,19"
+    },
+    {
+      "name": "1440-dark: 底部条带像素 = --card 实色",
+      "ok": true,
+      "detail": "band=16,16,19 card=16,16,19"
+    },
+    {
+      "name": "1440-dark: 条带全宽逐像素与 --card 一致（容差 1）",
+      "ok": true,
+      "detail": "mismatched=0 worst=0 rows=56..63"
+    },
+    {
+      "name": "1440-dark: 页头背景色在画面里只出现一种（无半透明叠色）",
+      "ok": true,
+      "detail": "middle=16,16,19 band=16,16,19"
+    },
+    {
+      "name": "1440-dark: 锚点跳转后节点网格贴在页头下沿（不被遮挡）",
+      "ok": true,
+      "detail": "grid.top=65 header=65 scrollY=320"
+    },
+    {
+      "name": "1440-dark: 跳转后 scroll-padding-top 仍等于页头高度",
+      "ok": true,
+      "detail": "scroll-padding-top=65px header=65"
+    },
+    {
+      "name": "1440-dark: 跳转前后页头高度 / 文档高度不变（无布局跳动）",
+      "ok": true,
+      "detail": "height=65 vs 65 scrollHeight=1771 vs 1771"
+    },
+    {
+      "name": "1440-dark: 滚回顶部后落影消失",
+      "ok": true,
+      "detail": "scrolled=false shadow=none"
+    },
+    {
+      "name": "1440-dark: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390-light: 页头背景 alpha = 1（不透明）",
+      "ok": true,
+      "detail": "computed=oklch(1 0 0) rgba=255,255,255,255"
+    },
+    {
+      "name": "390-light: 页头背景 RGB = --card 实色",
+      "ok": true,
+      "detail": "header=255,255,255,255 card=255,255,255,255"
+    },
+    {
+      "name": "390-light: 顶部无落影",
+      "ok": true,
+      "detail": "scrolled=false shadow=none"
+    },
+    {
+      "name": "390-light: scroll-padding-top = 页头高度",
+      "ok": true,
+      "detail": "scroll-padding-top=65px header=65"
+    },
+    {
+      "name": "390-light: --status-header-height = 页头高度",
+      "ok": true,
+      "detail": "var=65px header=65"
+    },
+    {
+      "name": "390-light: sticky 定位与 1px 分隔线保留",
+      "ok": true,
+      "detail": "position=sticky border=1px"
+    },
+    {
+      "name": "390-light: 地球图例 tooltip（?）仍可展开",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-light: 地球拖拽仍可命中（dragging true → false，自转暂停）",
+      "ok": true,
+      "detail": "box={\"x\":95,\"y\":625.2,\"width\":200,\"height\":200} hit={\"tag\":\"DIV\",\"slot\":null,\"inGlobe\":true,\"disc\":true,\"pointerEvents\":\"auto\",\"zIndex\":\"auto\",\"html\":\"<div data-globe-disc=\\\"true\\\" data-globe-cursor=\\\"grab\\\" class=\\\"relative mx-auto aspect-square h-full max-w-full touch-none cursor-grab\\\"><div aria-hidden=\\\"true\\\" dat\",\"chain\":[{\"tag\":\"DIV\",\"slot\":null,\"cls\":\"relative mx-auto aspect-square h-full max-w-full touch-none cursor-grab\"},{\"tag\":\"DIV\",\"slot\":null,\"cls\":\"relative select-none aspect-square w-full\"},{\"tag\":\"DIV\",\"slot\":\"hero-globe-frame\",\"cls\":\"relative mx-auto aspect-square w-[200px] max-w-full sm:w-[240px]\"},{\"tag\":\"DIV\",\"slot\":\"hero-globe-stage\",\"cls\":\"relative z-0 mx-auto w-full min-w-0 self-center sm:col-span-1\"},{\"tag\":\"DIV\",\"slot\":null,\"cls\":\"grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 min-w-0 items-stretch\"}],\"tooltip\":null} during=true auto=paused after=false"
+    },
+    {
+      "name": "390-light: 筛选栏仍可切换（离线 2 → 全部 14）",
+      "ok": true,
+      "detail": "offline=2 all=14"
+    },
+    {
+      "name": "390-light: 滚动后页头仍在顶部且高度不变",
+      "ok": true,
+      "detail": "top=0 height=65 vs 65"
+    },
+    {
+      "name": "390-light: 滚动后出现落影（且不是常驻阴影）",
+      "ok": true,
+      "detail": "scrolled=true shadow=rgba(0, 0, 0, 0.16) 0px 12px 20px -16px"
+    },
+    {
+      "name": "390-light: hero 中部确实压在页头下（卡片顶端 < 0，底端 > 页头）",
+      "ok": true,
+      "detail": "heroCard={\"left\":16,\"top\":-95,\"right\":374,\"bottom\":433.19,\"width\":358,\"height\":528.19} header=65"
+    },
+    {
+      "name": "390-light: KPI 数值行与页头矩形相交（存在内容混入风险）",
+      "ok": true,
+      "detail": "kpiValue={\"left\":32,\"top\":20.19,\"right\":74.97,\"bottom\":39.19,\"width\":42.97,\"height\":19} header=65"
+    },
+    {
+      "name": "390-light: 滚动前后文档宽度不变（无横向布局跳动）",
+      "ok": true,
+      "detail": "before=390/390 after=390/390"
+    },
+    {
+      "name": "390-light: 页头底部 8px 条带无内容混入（单色）",
+      "ok": true,
+      "detail": "distinct=255,255,255"
+    },
+    {
+      "name": "390-light: 底部条带像素 = --card 实色",
+      "ok": true,
+      "detail": "band=255,255,255 card=255,255,255"
+    },
+    {
+      "name": "390-light: 条带全宽逐像素与 --card 一致（容差 1）",
+      "ok": true,
+      "detail": "mismatched=0 worst=0 rows=56..63"
+    },
+    {
+      "name": "390-light: 页头背景色在画面里只出现一种（无半透明叠色）",
+      "ok": true,
+      "detail": "middle=255,255,255 band=255,255,255"
+    },
+    {
+      "name": "390-light: 锚点跳转后节点网格贴在页头下沿（不被遮挡）",
+      "ok": true,
+      "detail": "grid.top=65.19 header=65 scrollY=904"
+    },
+    {
+      "name": "390-light: 跳转后 scroll-padding-top 仍等于页头高度",
+      "ok": true,
+      "detail": "scroll-padding-top=65px header=65"
+    },
+    {
+      "name": "390-light: 跳转前后页头高度 / 文档高度不变（无布局跳动）",
+      "ok": true,
+      "detail": "height=65 vs 65 scrollHeight=6127 vs 6127"
+    },
+    {
+      "name": "390-light: 滚回顶部后落影消失",
+      "ok": true,
+      "detail": "scrolled=false shadow=none"
+    },
+    {
+      "name": "390-light: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390-dark: 页头背景 alpha = 1（不透明）",
+      "ok": true,
+      "detail": "computed=oklch(0.175 0.005 285) rgba=16,16,19,255"
+    },
+    {
+      "name": "390-dark: 页头背景 RGB = --card 实色",
+      "ok": true,
+      "detail": "header=16,16,19,255 card=16,16,19,255"
+    },
+    {
+      "name": "390-dark: 顶部无落影",
+      "ok": true,
+      "detail": "scrolled=false shadow=none"
+    },
+    {
+      "name": "390-dark: scroll-padding-top = 页头高度",
+      "ok": true,
+      "detail": "scroll-padding-top=65px header=65"
+    },
+    {
+      "name": "390-dark: --status-header-height = 页头高度",
+      "ok": true,
+      "detail": "var=65px header=65"
+    },
+    {
+      "name": "390-dark: sticky 定位与 1px 分隔线保留",
+      "ok": true,
+      "detail": "position=sticky border=1px"
+    },
+    {
+      "name": "390-dark: 地球图例 tooltip（?）仍可展开",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-dark: 地球拖拽仍可命中（dragging true → false，自转暂停）",
+      "ok": true,
+      "detail": "box={\"x\":95,\"y\":625.2,\"width\":200,\"height\":200} hit={\"tag\":\"DIV\",\"slot\":null,\"inGlobe\":true,\"disc\":true,\"pointerEvents\":\"auto\",\"zIndex\":\"auto\",\"html\":\"<div data-globe-disc=\\\"true\\\" data-globe-cursor=\\\"grab\\\" class=\\\"relative mx-auto aspect-square h-full max-w-full touch-none cursor-grab\\\"><div aria-hidden=\\\"true\\\" dat\",\"chain\":[{\"tag\":\"DIV\",\"slot\":null,\"cls\":\"relative mx-auto aspect-square h-full max-w-full touch-none cursor-grab\"},{\"tag\":\"DIV\",\"slot\":null,\"cls\":\"relative select-none aspect-square w-full\"},{\"tag\":\"DIV\",\"slot\":\"hero-globe-frame\",\"cls\":\"relative mx-auto aspect-square w-[200px] max-w-full sm:w-[240px]\"},{\"tag\":\"DIV\",\"slot\":\"hero-globe-stage\",\"cls\":\"relative z-0 mx-auto w-full min-w-0 self-center sm:col-span-1\"},{\"tag\":\"DIV\",\"slot\":null,\"cls\":\"grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 min-w-0 items-stretch\"}],\"tooltip\":null} during=true auto=paused after=false"
+    },
+    {
+      "name": "390-dark: 筛选栏仍可切换（离线 2 → 全部 14）",
+      "ok": true,
+      "detail": "offline=2 all=14"
+    },
+    {
+      "name": "390-dark: 滚动后页头仍在顶部且高度不变",
+      "ok": true,
+      "detail": "top=0 height=65 vs 65"
+    },
+    {
+      "name": "390-dark: 滚动后出现落影（且不是常驻阴影）",
+      "ok": true,
+      "detail": "scrolled=true shadow=rgba(0, 0, 0, 0.6) 0px 12px 20px -16px"
+    },
+    {
+      "name": "390-dark: hero 中部确实压在页头下（卡片顶端 < 0，底端 > 页头）",
+      "ok": true,
+      "detail": "heroCard={\"left\":16,\"top\":-95,\"right\":374,\"bottom\":433.19,\"width\":358,\"height\":528.19} header=65"
+    },
+    {
+      "name": "390-dark: KPI 数值行与页头矩形相交（存在内容混入风险）",
+      "ok": true,
+      "detail": "kpiValue={\"left\":32,\"top\":20.19,\"right\":74.97,\"bottom\":39.19,\"width\":42.97,\"height\":19} header=65"
+    },
+    {
+      "name": "390-dark: 滚动前后文档宽度不变（无横向布局跳动）",
+      "ok": true,
+      "detail": "before=390/390 after=390/390"
+    },
+    {
+      "name": "390-dark: 页头底部 8px 条带无内容混入（单色）",
+      "ok": true,
+      "detail": "distinct=16,16,19"
+    },
+    {
+      "name": "390-dark: 底部条带像素 = --card 实色",
+      "ok": true,
+      "detail": "band=16,16,19 card=16,16,19"
+    },
+    {
+      "name": "390-dark: 条带全宽逐像素与 --card 一致（容差 1）",
+      "ok": true,
+      "detail": "mismatched=0 worst=0 rows=56..63"
+    },
+    {
+      "name": "390-dark: 页头背景色在画面里只出现一种（无半透明叠色）",
+      "ok": true,
+      "detail": "middle=16,16,19 band=16,16,19"
+    },
+    {
+      "name": "390-dark: 锚点跳转后节点网格贴在页头下沿（不被遮挡）",
+      "ok": true,
+      "detail": "grid.top=65.19 header=65 scrollY=904"
+    },
+    {
+      "name": "390-dark: 跳转后 scroll-padding-top 仍等于页头高度",
+      "ok": true,
+      "detail": "scroll-padding-top=65px header=65"
+    },
+    {
+      "name": "390-dark: 跳转前后页头高度 / 文档高度不变（无布局跳动）",
+      "ok": true,
+      "detail": "height=65 vs 65 scrollHeight=6127 vs 6127"
+    },
+    {
+      "name": "390-dark: 滚回顶部后落影消失",
+      "ok": true,
+      "detail": "scrolled=false shadow=none"
+    },
+    {
+      "name": "390-dark: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "metrics": {
+    "globe-hit-1440-light": {
+      "tag": "DIV",
+      "slot": null,
+      "inGlobe": true,
+      "disc": true,
+      "pointerEvents": "auto",
+      "zIndex": "auto",
+      "html": "<div data-globe-disc=\"true\" data-globe-cursor=\"grab\" class=\"relative mx-auto aspect-square h-full max-w-full touch-none cursor-grab\"><div aria-hidden=\"true\" dat",
+      "chain": [
+        {
+          "tag": "DIV",
+          "slot": null,
+          "cls": "relative mx-auto aspect-square h-full max-w-full touch-none cursor-grab"
+        },
+        {
+          "tag": "DIV",
+          "slot": null,
+          "cls": "relative select-none aspect-square w-full"
+        },
+        {
+          "tag": "DIV",
+          "slot": "hero-globe-frame",
+          "cls": "relative mx-auto aspect-square w-[200px] max-w-full sm:w-[240px]"
+        },
+        {
+          "tag": "DIV",
+          "slot": "hero-globe-stage",
+          "cls": "relative z-0 mx-auto w-full min-w-0 self-center sm:col-span-1"
+        },
+        {
+          "tag": "DIV",
+          "slot": null,
+          "cls": "grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 min-w-0 items-stretch"
+        }
+      ],
+      "tooltip": null
+    },
+    "band-1440-light": {
+      "headerHeight": 65,
+      "bandRows": [
+        56,
+        63
+      ],
+      "sampledPixel": [
+        255,
+        255,
+        255
+      ],
+      "headerMiddlePixel": [
+        255,
+        255,
+        255
+      ],
+      "cardRgb": [
+        255,
+        255,
+        255
+      ],
+      "distinctColors": 1,
+      "mismatchedPixels": 0,
+      "worstChannelDelta": 0
+    },
+    "globe-hit-1440-dark": {
+      "tag": "DIV",
+      "slot": null,
+      "inGlobe": true,
+      "disc": true,
+      "pointerEvents": "auto",
+      "zIndex": "auto",
+      "html": "<div data-globe-disc=\"true\" data-globe-cursor=\"grab\" class=\"relative mx-auto aspect-square h-full max-w-full touch-none cursor-grab\"><div aria-hidden=\"true\" dat",
+      "chain": [
+        {
+          "tag": "DIV",
+          "slot": null,
+          "cls": "relative mx-auto aspect-square h-full max-w-full touch-none cursor-grab"
+        },
+        {
+          "tag": "DIV",
+          "slot": null,
+          "cls": "relative select-none aspect-square w-full"
+        },
+        {
+          "tag": "DIV",
+          "slot": "hero-globe-frame",
+          "cls": "relative mx-auto aspect-square w-[200px] max-w-full sm:w-[240px]"
+        },
+        {
+          "tag": "DIV",
+          "slot": "hero-globe-stage",
+          "cls": "relative z-0 mx-auto w-full min-w-0 self-center sm:col-span-1"
+        },
+        {
+          "tag": "DIV",
+          "slot": null,
+          "cls": "grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 min-w-0 items-stretch"
+        }
+      ],
+      "tooltip": null
+    },
+    "band-1440-dark": {
+      "headerHeight": 65,
+      "bandRows": [
+        56,
+        63
+      ],
+      "sampledPixel": [
+        16,
+        16,
+        19
+      ],
+      "headerMiddlePixel": [
+        16,
+        16,
+        19
+      ],
+      "cardRgb": [
+        16,
+        16,
+        19
+      ],
+      "distinctColors": 1,
+      "mismatchedPixels": 0,
+      "worstChannelDelta": 0
+    },
+    "globe-hit-390-light": {
+      "tag": "DIV",
+      "slot": null,
+      "inGlobe": true,
+      "disc": true,
+      "pointerEvents": "auto",
+      "zIndex": "auto",
+      "html": "<div data-globe-disc=\"true\" data-globe-cursor=\"grab\" class=\"relative mx-auto aspect-square h-full max-w-full touch-none cursor-grab\"><div aria-hidden=\"true\" dat",
+      "chain": [
+        {
+          "tag": "DIV",
+          "slot": null,
+          "cls": "relative mx-auto aspect-square h-full max-w-full touch-none cursor-grab"
+        },
+        {
+          "tag": "DIV",
+          "slot": null,
+          "cls": "relative select-none aspect-square w-full"
+        },
+        {
+          "tag": "DIV",
+          "slot": "hero-globe-frame",
+          "cls": "relative mx-auto aspect-square w-[200px] max-w-full sm:w-[240px]"
+        },
+        {
+          "tag": "DIV",
+          "slot": "hero-globe-stage",
+          "cls": "relative z-0 mx-auto w-full min-w-0 self-center sm:col-span-1"
+        },
+        {
+          "tag": "DIV",
+          "slot": null,
+          "cls": "grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 min-w-0 items-stretch"
+        }
+      ],
+      "tooltip": null
+    },
+    "band-390-light": {
+      "headerHeight": 65,
+      "bandRows": [
+        56,
+        63
+      ],
+      "sampledPixel": [
+        255,
+        255,
+        255
+      ],
+      "headerMiddlePixel": [
+        255,
+        255,
+        255
+      ],
+      "cardRgb": [
+        255,
+        255,
+        255
+      ],
+      "distinctColors": 1,
+      "mismatchedPixels": 0,
+      "worstChannelDelta": 0
+    },
+    "globe-hit-390-dark": {
+      "tag": "DIV",
+      "slot": null,
+      "inGlobe": true,
+      "disc": true,
+      "pointerEvents": "auto",
+      "zIndex": "auto",
+      "html": "<div data-globe-disc=\"true\" data-globe-cursor=\"grab\" class=\"relative mx-auto aspect-square h-full max-w-full touch-none cursor-grab\"><div aria-hidden=\"true\" dat",
+      "chain": [
+        {
+          "tag": "DIV",
+          "slot": null,
+          "cls": "relative mx-auto aspect-square h-full max-w-full touch-none cursor-grab"
+        },
+        {
+          "tag": "DIV",
+          "slot": null,
+          "cls": "relative select-none aspect-square w-full"
+        },
+        {
+          "tag": "DIV",
+          "slot": "hero-globe-frame",
+          "cls": "relative mx-auto aspect-square w-[200px] max-w-full sm:w-[240px]"
+        },
+        {
+          "tag": "DIV",
+          "slot": "hero-globe-stage",
+          "cls": "relative z-0 mx-auto w-full min-w-0 self-center sm:col-span-1"
+        },
+        {
+          "tag": "DIV",
+          "slot": null,
+          "cls": "grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 min-w-0 items-stretch"
+        }
+      ],
+      "tooltip": null
+    },
+    "band-390-dark": {
+      "headerHeight": 65,
+      "bandRows": [
+        56,
+        63
+      ],
+      "sampledPixel": [
+        16,
+        16,
+        19
+      ],
+      "headerMiddlePixel": [
+        16,
+        16,
+        19
+      ],
+      "cardRgb": [
+        16,
+        16,
+        19
+      ],
+      "distinctColors": 1,
+      "mismatchedPixels": 0,
+      "worstChannelDelta": 0
+    }
+  },
+  "errors": []
+}

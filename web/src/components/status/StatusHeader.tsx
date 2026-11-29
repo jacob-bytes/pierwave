@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ActivityIcon,
@@ -105,9 +105,64 @@ export function StatusHeader({
     data?.panel_name?.trim() || t("publicStatus.headingFallback");
   const dark = resolvedTheme === "dark";
   const themeLabel = t("publicStatus.header.themeToggle");
+  const headerRef = useRef<HTMLElement>(null);
+  /**
+   * 滚动后才给的落影。页头在页面顶部时下面就是 hero 起点，多一条阴影只会
+   * 让「页头和卡片」之间多一层脏边；只有内容真的从下面经过时才需要它把
+   * 页头从内容里「提」出来。滚回顶部立即撤掉。
+   */
+  const [scrolled, setScrolled] = useState(false);
+
+  /**
+   * 把页头的实测高度写进 `--status-header-height`，供 `index.css` 的
+   * `html { scroll-padding-top }` 使用：锚点 / `scrollIntoView` 跳转时
+   * 内容顶端停在页头下方，不会被 sticky 页头盖住。
+   *
+   * 实测而不是写死 64px：字体缩放、双语（英文更长的按钮）或以后页头内容
+   * 变化时，补偿高度跟着页头走。卸载时移除变量，后台页面（滚动容器是
+   * `#main-content`）不受影响。
+   */
+  useEffect(() => {
+    const header = headerRef.current;
+    if (!header) return;
+    const root = document.documentElement;
+    const sync = () => {
+      root.style.setProperty(
+        "--status-header-height",
+        `${header.getBoundingClientRect().height}px`,
+      );
+    };
+    sync();
+    const observer = new ResizeObserver(sync);
+    observer.observe(header);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--status-header-height");
+    };
+  }, []);
+
+  useEffect(() => {
+    const sync = () => setScrolled(window.scrollY > 2);
+    sync();
+    window.addEventListener("scroll", sync, { passive: true });
+    return () => window.removeEventListener("scroll", sync);
+  }, []);
 
   return (
-    <header className="sticky top-0 z-10 border-b border-border bg-[color-mix(in_oklab,var(--card)_80%,var(--background))]">
+    <header
+      ref={headerRef}
+      // 背景用不透明 `--card` 实色：card/background 的混色会让滚动的 hero
+      // 和页头融成一片，看起来像页头被蒙了一层。底部 1px 分隔线保留，
+      // 阴影只由滚动状态决定（见 index.css）。
+      //
+      // z-30 而不是 z-10 才是「内容透出来」的直接修复：hero 卡片自己就是
+      // `relative z-10`，与页头同层时后渲染的内容会画在页头上面（滚到 hero
+      // 中部时 KPI / 图表直接盖住页头）。30 高于内容卡片与表格 sticky 列
+      // （z-20），低于弹层 / tooltip（z-50）。
+      data-status-header
+      data-scrolled={scrolled ? "true" : "false"}
+      className="sticky top-0 z-30 border-b border-border bg-card"
+    >
       <div className={cn(PAGE_CONTAINER, "flex items-center gap-2 py-3 sm:gap-3")}>
         {/* 品牌区：logo 与两行文字等高，文字块靠行高撑满，两行之间只留 2px。 */}
         <div className="flex min-w-0 items-center gap-2.5">
