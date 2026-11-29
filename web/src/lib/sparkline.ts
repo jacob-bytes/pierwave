@@ -175,6 +175,207 @@ export interface MultiSparkOptions {
    * 所以默认关闭。整条线没有任何读数时永远返回 `null`，不补假基线。
    */
   bridgeGaps?: boolean;
+  /**
+   * true：连续数据段用**单调三次 Hermite**（Fritsch–Carlson）平滑，端点严格
+   * 落在采样点上，区间内不会过冲；面积填充沿用同一条曲线。缺口补线、面积
+   * 底边这些直线段仍写成共线的三次贝塞尔 —— 整条 path 只有 M / C。
+   *
+   * 默认关闭：概览页 / `RateTrend` 等既有调用方保留原来的折线外观；只有
+   * Hero 的四张迷你图打开。
+   */
+  smooth?: boolean;
+}
+
+/** 迷你图曲线上的一个点（viewBox 坐标）。 */
+interface CurvePoint {
+  x: number;
+  y: number;
+}
+
+/** 统一保留两位小数：path 字符串稳定，截图断言不会因浮点噪声抖动。 */
+function fixed(value: number): string {
+  return value.toFixed(2);
+}
+
+/**
+ * 单调三次 Hermite（Fritsch–Carlson）在每一段两端的切线。
+ *
+ * 切线被限制在 `3 × 割线斜率` 以内，因此每段的两个控制点都落在两端点的 y
+ * 值之间：曲线穿过每个采样点，但不会在两点之间冲高 / 压低（overshoot）。
+ * 平段（割线斜率为 0）两端切线固定为 0，不会把「持平」画成小鼓包。
+ */
+function monotoneTangents(points: readonly CurvePoint[]): number[] {
+  const count = points.length;
+  const tangents = new Array<number>(count).fill(0);
+  if (count < 2) return tangents;
+
+  const slopes = new Array<number>(count - 1).fill(0);
+  for (let index = 0; index < count - 1; index += 1) {
+    const dx = points[index + 1].x - points[index].x;
+    slopes[index] =
+      dx === 0 ? 0 : (points[index + 1].y - points[index].y) / dx;
+  }
+
+  tangents[0] = slopes[0];
+  tangents[count - 1] = slopes[count - 2];
+  for (let index = 1; index < count - 1; index += 1) {
+    const before = slopes[index - 1];
+    const after = slopes[index];
+    tangents[index] = before * after <= 0 ? 0 : (before + after) / 2;
+  }
+
+  // 限制器：任一区间如果切线超过 3 倍割线，就把两端切线同比例压回去。
+  for (let index = 0; index < count - 1; index += 1) {
+    const slope = slopes[index];
+    if (slope === 0) {
+      tangents[index] = 0;
+      tangents[index + 1] = 0;
+      continue;
+    }
+    let before = tangents[index] / slope;
+    let after = tangents[index + 1] / slope;
+    if (before < 0) before = 0;
+    if (after < 0) after = 0;
+    const magnitude = before * before + after * after;
+    const scale = magnitude > 9 ? 3 / Math.sqrt(magnitude) : 1;
+    tangents[index] = scale * before * slope;
+    tangents[index + 1] = scale * after * slope;
+  }
+  return tangents;
+}
+
+/** 直线段也写成三次贝塞尔：整条 path 只有 M / C，不再出现 L 阶梯。 */
+function straightSegment(from: CurvePoint, to: CurvePoint): string {
+  const dx = (to.x - from.x) / 3;
+  const dy = (to.y - from.y) / 3;
+  return `C${fixed(from.x + dx)} ${fixed(from.y + dy)} ${fixed(from.x + dx * 2)} ${fixed(from.y + dy * 2)} ${fixed(to.x)} ${fixed(to.y)}`;
+}
+
+/** 单调 Hermite 段：控制点由两端切线决定，端点严格落在采样点上。 */
+function hermiteSegment(
+  from: CurvePoint,
+  to: CurvePoint,
+  fromTangent: number,
+  toTangent: number,
+): string {
+  const dx = (to.x - from.x) / 3;
+  return `C${fixed(from.x + dx)} ${fixed(from.y + fromTangent * dx)} ${fixed(to.x - dx)} ${fixed(to.y - toTangent * dx)} ${fixed(to.x)} ${fixed(to.y)}`;
+}
+
+interface CurvePathBuilder {
+  move(point: CurvePoint): void;
+  /** 数据段：smooth 时用两端切线，否则写折线。 */
+  curve(point: CurvePoint, fromTangent?: number, toTangent?: number): void;
+  /** 缺口 / 面积底边：smooth 时仍写共线的三次贝塞尔，保持 C-only。 */
+  line(point: CurvePoint): void;
+  toString(): string | null;
+}
+
+function createCurvePathBuilder(smooth: boolean): CurvePathBuilder {
+  const parts: string[] = [];
+  let current: CurvePoint | null = null;
+
+  const move = (point: CurvePoint) => {
+    parts.push(`M${fixed(point.x)} ${fixed(point.y)}`);
+    current = point;
+  };
+
+  const curve = (
+    point: CurvePoint,
+    fromTangent?: number,
+    toTangent?: number,
+  ) => {
+    if (current === null) {
+      move(point);
+      return;
+    }
+    if (!smooth) {
+      parts.push(`L${fixed(point.x)} ${fixed(point.y)}`);
+    } else if (fromTangent === undefined || toTangent === undefined) {
+      parts.push(straightSegment(current, point));
+    } else {
+      parts.push(hermiteSegment(current, point, fromTangent, toTangent));
+    }
+    current = point;
+  };
+
+  const line = (point: CurvePoint) => {
+    if (current === null) {
+      move(point);
+      return;
+    }
+    parts.push(
+      smooth
+        ? straightSegment(current, point)
+        : `L${fixed(point.x)} ${fixed(point.y)}`,
+    );
+    current = point;
+  };
+
+  return {
+    move,
+    curve,
+    line,
+    toString: () => (parts.length > 0 ? parts.join(" ") : null),
+  };
+}
+
+/**
+ * 显著下跌点：局部最低，且比**前后相邻采样**的均值低至少 `threshold`。
+ *
+ * 只服务于会画「下跌点」的两张图（24h 可用率 / 延迟），因此：
+ * - 相邻位置必须有读数：缺口旁边没有可比基线，不标点；
+ * - 局部均值 <= 0 时（例如延迟 0 ms）没有「低 15%」可言，跳过；
+ * - 平台型低谷（两个相邻点同高）只保留一个点；
+ * - 连续多个点下降但只有一个最低点时，只标最低点。
+ */
+export const SPARKLINE_DROP_THRESHOLD = 0.15;
+
+export interface SparklineDrop {
+  /** 在对齐数组里的下标（与 x 位置、tooltip 的 index 一致）。 */
+  index: number;
+  /** 最低点的原始读数。 */
+  value: number;
+  /** 前后相邻采样的均值（原始单位）。 */
+  localMean: number;
+  /** 比局部均值低多少：0.15 = 低 15%。 */
+  drop: number;
+}
+
+export function sparklineDrops(
+  values: readonly (number | null | undefined)[],
+  threshold: number = SPARKLINE_DROP_THRESHOLD,
+): SparklineDrop[] {
+  const readings = values.map(valid);
+  const minDrop = Number.isFinite(threshold)
+    ? Math.max(0, threshold)
+    : SPARKLINE_DROP_THRESHOLD;
+  const candidates: SparklineDrop[] = [];
+
+  for (let index = 1; index < readings.length - 1; index += 1) {
+    const previous = readings[index - 1];
+    const current = readings[index];
+    const next = readings[index + 1];
+    if (previous === null || current === null || next === null) continue;
+    // 必须是局部最低（允许与一侧同高，平台在下面合并）。
+    if (current > previous || current > next) continue;
+    const localMean = (previous + next) / 2;
+    if (!(localMean > 0)) continue;
+    const drop = (localMean - current) / localMean;
+    if (drop < minDrop) continue;
+    candidates.push({ index, value: current, localMean, drop });
+  }
+
+  const merged: SparklineDrop[] = [];
+  for (const candidate of candidates) {
+    const last = merged[merged.length - 1];
+    if (last !== undefined && last.index === candidate.index - 1) {
+      if (candidate.value < last.value) merged[merged.length - 1] = candidate;
+      continue;
+    }
+    merged.push(candidate);
+  }
+  return merged;
 }
 
 export function multiSparkGeometry(
@@ -275,20 +476,44 @@ export function multiSparkGeometry(
       ? Math.min(mapped, height - floorGap)
       : mapped;
   };
-  const round = (value: number) => value.toFixed(2);
-
   /** 底部基线：与 y(0) 重合，补线沿它走。 */
   const baseline = height - 1;
+  const smooth = options.smooth === true;
 
   const built = values.map((line, lineIndex) => {
-    const points: ({ x: number; y: number } | null)[] = line.map(
-      (value, index) => (value === null ? null : { x: x(index), y: y(value) }),
+    const points: (CurvePoint | null)[] = line.map((value, index) =>
+      value === null ? null : { x: x(index), y: y(value) },
     );
-    const pathParts: string[] = [];
-    const gapParts: string[] = [];
-    let area = "";
+
+    // 切线只在「一段连续有效数据」内部计算：缺口两侧不共享斜率，否则补线
+    // 的竖直落差会把数据段的切线拽弯。
+    const tangents = new Map<number, number>();
+    if (smooth) {
+      let runStart = 0;
+      while (runStart < length) {
+        if (line[runStart] === null) {
+          runStart += 1;
+          continue;
+        }
+        let runEnd = runStart;
+        while (runEnd < length && line[runEnd] !== null) runEnd += 1;
+        if (runEnd - runStart >= 2) {
+          const runPoints = points.slice(runStart, runEnd) as CurvePoint[];
+          monotoneTangents(runPoints).forEach((value, offset) => {
+            tangents.set(runStart + offset, value);
+          });
+        }
+        runStart = runEnd;
+      }
+    }
+    const tangentAt = (index: number) => tangents.get(index);
+
+    const path = createCurvePathBuilder(smooth);
+    const gapPath = createCurvePathBuilder(smooth);
+    const areaSegments: string[] = [];
 
     // 面积始终按连续有效段闭合：缺口下方没有真实面积，不跨缺口填色。
+    // 顶边复用同一条单调曲线，底边垂直回落到 viewBox 底部后闭合。
     let runStart = 0;
     while (runStart < length) {
       if (line[runStart] === null) {
@@ -297,16 +522,23 @@ export function multiSparkGeometry(
       }
       let runEnd = runStart;
       while (runEnd < length && line[runEnd] !== null) runEnd += 1;
-      const run = line.slice(runStart, runEnd) as number[];
 
-      if (series[lineIndex].area && run.length >= 2) {
-        const areaSegment = run
-          .map(
-            (value, offset) =>
-              `L${round(x(runStart + offset))} ${round(y(value))}`,
-          )
-          .join(" ");
-        area += `M${round(x(runStart))} ${round(height)} ${areaSegment} L${round(x(runEnd - 1))} ${round(height)} Z `;
+      if (series[lineIndex].area && runEnd - runStart >= 2) {
+        const segment = createCurvePathBuilder(smooth);
+        const first = points[runStart] as CurvePoint;
+        segment.move({ x: first.x, y: height });
+        segment.line(first);
+        for (let index = runStart + 1; index < runEnd; index += 1) {
+          segment.curve(
+            points[index] as CurvePoint,
+            tangentAt(index - 1),
+            tangentAt(index),
+          );
+        }
+        const last = points[runEnd - 1] as CurvePoint;
+        segment.line({ x: last.x, y: height });
+        const d = segment.toString();
+        if (d !== null) areaSegments.push(`${d} Z`);
       }
 
       runStart = runEnd;
@@ -322,59 +554,52 @@ export function multiSparkGeometry(
       if (validCount >= 2) {
         const first = line.findIndex((value) => value !== null);
         if (first > 0) {
-          const firstX = round(x(first));
-          const firstY = round(y(line[first] as number));
-          pathParts.push(
-            `M0 ${baseline}`,
-            `L${firstX} ${baseline}`,
-            `L${firstX} ${firstY}`,
-          );
-          gapParts.push(
-            `M0 ${baseline} L${firstX} ${baseline} L${firstX} ${firstY}`,
-          );
+          path.move({ x: 0, y: baseline });
+          path.line({ x: x(first), y: baseline });
+          path.line(points[first] as CurvePoint);
+          gapPath.move({ x: 0, y: baseline });
+          gapPath.line({ x: x(first), y: baseline });
+          gapPath.line(points[first] as CurvePoint);
         } else {
-          pathParts.push(`M${round(x(0))} ${round(y(line[0] as number))}`);
+          path.move(points[0] as CurvePoint);
         }
 
+        // 主折线始终只有一个 M：有效点之间平滑相连，缺口处垂直落到基线、
+        // 横穿、再垂直回到下一个有效点。`gapPath` 用 muted 色覆盖同一段。
+        let previous = first;
         let index = first + 1;
         while (index < length) {
-          const value = line[index];
-          if (value !== null) {
-            pathParts.push(`L${round(x(index))} ${round(y(value))}`);
+          if (line[index] !== null) {
+            path.curve(
+              points[index] as CurvePoint,
+              tangentAt(previous),
+              tangentAt(index),
+            );
+            previous = index;
             index += 1;
             continue;
           }
 
-          // 一段连续的 null：从前一个有效点垂直落到基线，横穿缺口，再垂直
-          // 回到下一个有效点。主折线因此始终只有一个 M，`gapPath` 用 muted
-          // 色覆盖同一段，两段直接相接、不做渐变。
-          const previous = index - 1;
           let end = index;
           while (end < length && line[end] === null) end += 1;
-          const previousX = round(x(previous));
-          const previousY = round(y(line[previous] as number));
+          const previousPoint = points[previous] as CurvePoint;
+          const down = { x: previousPoint.x, y: baseline };
+          path.line(down);
+          gapPath.move(previousPoint);
+          gapPath.line(down);
 
           if (end < length) {
-            const nextX = round(x(end));
-            const nextY = round(y(line[end] as number));
-            pathParts.push(
-              `L${previousX} ${baseline}`,
-              `L${nextX} ${baseline}`,
-              `L${nextX} ${nextY}`,
-            );
-            gapParts.push(
-              `M${previousX} ${previousY} L${previousX} ${baseline} L${nextX} ${baseline} L${nextX} ${nextY}`,
-            );
+            const across = { x: x(end), y: baseline };
+            path.line(across);
+            path.line(points[end] as CurvePoint);
+            gapPath.line(across);
+            gapPath.line(points[end] as CurvePoint);
+            previous = end;
             index = end + 1;
           } else {
             // 末尾缺口：贴底画到右边缘，时间轴不被压缩。
-            pathParts.push(
-              `L${previousX} ${baseline}`,
-              `L${round(width)} ${baseline}`,
-            );
-            gapParts.push(
-              `M${previousX} ${previousY} L${previousX} ${baseline} L${round(width)} ${baseline}`,
-            );
+            path.line({ x: width, y: baseline });
+            gapPath.line({ x: width, y: baseline });
             index = length;
           }
         }
@@ -389,17 +614,16 @@ export function multiSparkGeometry(
         }
         let end = index;
         while (end < length && line[end] !== null) end += 1;
-        const run = line.slice(index, end) as number[];
 
-        if (run.length >= 2) {
-          pathParts.push(
-            run
-              .map(
-                (value, offset) =>
-                  `${offset === 0 ? "M" : "L"}${round(x(index + offset))} ${round(y(value))}`,
-              )
-              .join(" "),
-          );
+        if (end - index >= 2) {
+          path.move(points[index] as CurvePoint);
+          for (let offset = index + 1; offset < end; offset += 1) {
+            path.curve(
+              points[offset] as CurvePoint,
+              tangentAt(offset - 1),
+              tangentAt(offset),
+            );
+          }
         }
 
         index = end;
@@ -407,9 +631,9 @@ export function multiSparkGeometry(
     }
 
     return {
-      path: pathParts.join(" ").trim() || null,
-      area: area.trim() || null,
-      gapPath: gapParts.join(" ").trim() || null,
+      path: path.toString(),
+      area: areaSegments.join(" ") || null,
+      gapPath: gapPath.toString(),
       points,
     };
   });

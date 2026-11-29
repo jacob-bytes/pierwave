@@ -1,4 +1,4 @@
-# Hero KPI 四列 / 面积图 / 大洲 chips 验收
+# Hero KPI 四列 / 面积图 / 大洲堆叠条验收
 
 **中文**：探针页（`/status`）Hero 的验收截图与读数。
 
@@ -12,27 +12,39 @@
 - `area-traffic-closeup-1440-dark.png` / `area-traffic-closeup-1440-light.png`：
   流量列（今日 / 累计 + 最近一小时由速率积分出的累计面积图）3x 特写；
 - `region-detail-hover-1440-dark.png` / `region-detail-hover-1440-light.png`：
-  大洲 chips + 悬停国家明细（亚洲 6/8：日本 / 新加坡 / 香港 / 印度）；
+  大洲堆叠条 + 悬停某段时的国家明细（国旗 + 国家名 + 在线/总数 + 迷你条）；
 - `region-detail-tooltip-1440-dark.png` / `region-detail-tooltip-1440-light.png`：
   国家明细浮层单独特写；
-- `no-data-gap-closeup-1440-dark.png`：延迟列（含无数据缺口）3x 特写；
-- `no-data-gap-sparkline-1440-dark.png`：迷你图 3x 特写；
+- `no-data-gap-closeup-1440-{dark,light}.png`：延迟列（含无数据缺口）3x 特写；
+- `no-data-gap-sparkline-1440-{dark,light}.png`：迷你图 3x 特写；
+- `smooth-curve-closeup-1440-{dark,light}.png`：延迟列平滑曲线 3x 特写
+  （平滑穿过每个采样点，内部无数据段贴底连续）；
+- `smooth-rate-closeup-1440-{dark,light}.png`：速率列上下行平滑曲线 3x 特写；
+- `drop-marker-latency-{1440,390}-{dark,light}.png` / `drop-marker-uptime-…`：
+  下跌点 3x 特写（延迟 18ms、可用率 55%，语义色圆点落在最低点）；
+- `drop-tooltip-latency-{1440,390}-{dark,light}.png`：悬停下跌点时的 tooltip；
+- `drop-marker-reduced-motion-1440-dark.png`：减弱动效下圆点直接显示、无动画；
 - `card-globe-merge-1440-dark.png` / `card-globe-merge-1440-light.png`：
   卡片右缘 / 地球左缘的 3x 特写：卡片向右压住地球 40px，背景与边框在交界处淡出；
 - `hero-breathing-ring-1440-dark.png`：等 12s 让 JP 转到正面后的呼吸环；
 - `hero-reduced-motion-1440-dark.png`：减动效下呼吸环关闭。
 
 断言（`report.json`）：四列等分铺满卡片内容宽度（误差 ≤2px，实测
-latency 219.5px / uptime 219.5px / rate 219.5px / traffic 219.5px）、列距 32–44px、卡片四段间距 ≤28px（1440 实测 headline→stats 18.1px / stats→footer 18.11px / footer→regions 18.09px；
+latency 219.5px / uptime 219.5px / rate 219.5px / traffic 219.5px）、列距 32–44px、卡片四段间距 ≤28px（1440 实测 headline→stats 17.5px / stats→footer 17.5px / footer→regions 17.5px；
 390 实测 headline→stats 20px / stats→footer 20px / footer→regions 12px；1024 / 1280 只量不截图，四段同样完整落在卡片内）、
 数值 24px、标签 / 数值 / 趋势线左对齐、趋势线宽度跟随列宽、
-折线与补线保持 1.5px、四张图都有面积填充（12% ≤ 15%、颜色跟随线色、
-速率上下行各一片、面积闭合）、流量图只有一条累计折线且没有回落基线、
+折线与补线保持 1.5px、折线只由 M / C 组成（单调三次 Hermite，无 L 阶梯；
+每个 C 端点落在原采样点 x 槽位上，控制点不越出段端点 y 区间 ⇒ 不过冲）、
+四张图都有面积填充（顶部 15% → 底部 0、颜色跟随线色、速率上下行各一片、
+面积闭合）、延迟 / 24h 可用率各有一个下跌点（位置 = 采样点、直径 5px、
+可用率 destructive / 延迟 primary、只淡入一次 200ms、reduced-motion 无动画、
+悬停 tooltip 仍显示该点数值）、流量图只有一条累计折线且没有回落基线、
 第四块今日数值 = `summary.traffic_today`、副行累计 = `summary.traffic_month`、
 副行的「较本月日均」= (今日 - 月累计/含今天已过天数) / 日均（四舍五入整数，
 正数 success / 负数 warning / |Δ|<1% 持平；日均 0 或字段缺失整句不渲染）、
-脚注只保留「最忙节点 · 负载」、大洲 chips ≤6 且按节点数降序、
-悬停明细行数 = min(8, 国家数) 且每行是「国家名 + 在线/总数」、
+脚注只保留「最忙节点 · 负载」、大洲堆叠条每段宽度 = 节点占比（≤1%）、
+三档状态色同屏、条下只常驻 3 个大洲、
+悬停明细行数 = min(8, 国家数) 且每行是「国旗 + 国家名 + 在线/总数 + 迷你条」、
 390 无横向溢出、地球占最后 1 列（300–340px）、卡片右缘 = 第 3 张服务器卡
 右缘 + 56px 渐隐延伸、卡片高度不超过地球、卡片向右与地球重叠 40px（32–48px）、
 呼吸环 2.4s 且 reduced-motion 关闭、截图时没有 hover。
@@ -51,11 +63,18 @@ latency 219.5px / uptime 219.5px / rate 219.5px / traffic 219.5px）、列距 32
   the traffic column with "vs. monthly daily average" at +12% (success), -20%
   (warning) and flat (muted), driven by a fixed `generated_at` of Nov 10, a
   2000 GB month-to-date and 200 GB daily average;
-- `region-detail-hover-1440-{dark,light}.png`: continent chips + the hovered
-  country breakdown (Asia 6/8: Japan / Singapore / Hong Kong / India);
+- `region-detail-hover-1440-{dark,light}.png`: the continent stack + the hovered
+  continent's country breakdown (flag + name + online/total + mini bar);
 - `region-detail-tooltip-1440-{dark,light}.png`: the country breakdown tooltip alone;
-- `no-data-gap-closeup-1440-dark.png`: 3x close-up of the latency column with a no-data gap;
-- `no-data-gap-sparkline-1440-dark.png`: 3x sparkline close-up;
+- `no-data-gap-closeup-1440-{dark,light}.png`: 3x close-up of the latency column with a no-data gap;
+- `no-data-gap-sparkline-1440-{dark,light}.png`: 3x sparkline close-up;
+- `smooth-curve-closeup-1440-{dark,light}.png`: 3x close-up of the latency
+  column (the curve passes through every sample; no-data buckets stay on the baseline);
+- `smooth-rate-closeup-1440-{dark,light}.png`: 3x close-up of the smoothed rate lines;
+- `drop-marker-{latency,uptime}-{1440,390}-{dark,light}.png`: 3x drop-marker
+  close-ups (latency 18 ms, uptime 55%, semantic-coloured dot on the low point);
+- `drop-tooltip-latency-{1440,390}-{dark,light}.png`: tooltip while hovering the drop;
+- `drop-marker-reduced-motion-1440-dark.png`: the dot shown instantly with no animation;
 - `card-globe-merge-1440-{dark,light}.png`: 3x close-up of the card's right
   edge and the globe's left edge: the card reaches 40px over the globe and its
   background and border dissolve across the seam;
@@ -64,23 +83,30 @@ latency 219.5px / uptime 219.5px / rate 219.5px / traffic 219.5px）、列距 32
 
 Checks in `report.json`: four equal tracks filling the card's content width
 (≤2px error; measured latency 219.5px / uptime 219.5px / rate 219.5px / traffic 219.5px), a 32–44px gutter, every card section gap
-≤28px (1440: headline→stats 18.1px / stats→footer 18.11px / footer→regions 18.09px; 390: headline→stats 20px / stats→footer 20px / footer→regions 12px; 1024 / 1280 are
+≤28px (1440: headline→stats 17.5px / stats→footer 17.5px / footer→regions 17.5px; 390: headline→stats 20px / stats→footer 20px / footer→regions 12px; 1024 / 1280 are
 measurement-only, with every section still inside the card), 24px values,
 label/value/chart left-aligned, chart width follows the column, 1.5px lines and
-bridge strokes, an area fill on all four charts (12% ≤ 15%, colour following the
-line, a separate fill per rate series, every area closed), a single monotonic
+bridge strokes, M / C-only lines (monotone cubic Hermite, no L staircase; every C
+endpoint sits on an original sample x slot and both control points stay inside
+the segment's y band, so there is no overshoot), an area fill on all four charts
+(15% at the top → 0 at the bottom, colour following the line, a separate fill per
+rate series, every area closed), one drop marker each on latency / uptime
+(position on the sample, 5px diameter, destructive for uptime / primary for
+latency, one 200ms fade-in, no animation under reduced motion, hover tooltip
+unchanged), a single monotonic
 traffic line with no reset to the baseline, today's traffic equals
 `summary.traffic_today`, the cumulative subline equals `summary.traffic_month`,
 the subline's "vs. monthly daily average" = (today − month-to-date / elapsed days
 including today) / daily average (rounded to an integer; positive = success,
 negative = warning, |Δ|<1% = flat; hidden when the average is 0 or a field is
-missing), the footer keeps only "busiest node · load", at most 6 continent chips
-sorted by node count, the hover breakdown rows = min(8, countries) with
-"country name + online/total", no horizontal overflow at 390, the globe taking
+missing), the footer keeps only "busiest node · load", a continent stack whose segment
+widths match node shares (≤1%), all three status colours, at most 3 standing
+labels, the hover breakdown rows = min(8, countries) with
+"flag + country name + online/total + mini bar", no horizontal overflow at 390, the globe taking
 the last column (300–340px), the card's right edge 56px past the third server
 card's right edge, the card no taller than the globe, a 40px overlap between the
 card and the globe (32–48px), a 2.4s breathing ring that turns off under reduced
 motion, and no hover tooltip in any screenshot.
 
-Generated: 2026-11-29T11:33:23.388Z
-Checks: 135/135 passed
+Generated: 2026-11-29T11:52:50.415Z
+Checks: 160/160 passed

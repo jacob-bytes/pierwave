@@ -17,16 +17,24 @@ import {
   availabilityPercentText,
   type AvailabilityTone,
 } from "@/lib/publicStatus";
-import { multiSparkGeometry } from "@/lib/sparkline";
+import { multiSparkGeometry, sparklineDrops } from "@/lib/sparkline";
 import { formatClockTime } from "@/lib/time";
+import { usePrefersReducedMotion } from "@/lib/usePrefersReducedMotion";
 import { cn } from "@/lib/utils";
 
 /**
  * hero 三个 KPI 下方的迷你图。
  *
  * 视觉克制是硬要求：图高 20 / 24px、线宽 1.5px、无坐标轴 / 网格 / 图例，
- * 每张图只有一层很淡的面积渐变（12% 的线色，顶部到底部淡出，跟随折线颜色）。
+ * 每张图只有一层很淡的面积渐变（15% 的线色，顶部到底部淡出，跟随曲线颜色）。
  * 数值仍然由上方的大数字给，图只表达「趋势」，更像数字的注脚而不是一张独立的图表。
+ *
+ * 曲线与下跌点：
+ * - 相邻采样点之间用单调三次 Hermite（Fritsch–Carlson）平滑，端点仍在原值上，
+ *   区间内不过冲；面积填充跟随同一条曲线；
+ * - 24h 可用率 / 延迟若出现比前后局部均值低 ≥15% 的低谷，在最低点画一个
+ *   2.5px 半径的语义色圆点（可用率 destructive、延迟 primary）。圆点只做一次
+ *   200ms 淡入，不循环；`prefers-reduced-motion` 下直接显示。
  *
  * 空态与缺口：
  * - 整段没有数据（旧后端没有 `series`，或全 null）→ 底部一条极淡虚线基线，
@@ -185,6 +193,8 @@ export function HeroSparkline(props: HeroSparklineProps) {
   const [active, setActive] = useState<number | null>(null);
   // 鼠标移开时只在没有键盘焦点的情况下关闭读数，避免焦点态被 pointerleave 清掉。
   const [focused, setFocused] = useState(false);
+  // 下跌点只淡入一次；减弱动效时直接呈现终态（也不注册动画类）。
+  const reducedMotion = usePrefersReducedMotion();
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const tooltipId = `pw-hero-spark-tip-${uid}`;
   // 每一条线各有一片从线色渐变到透明的面积，两条速率线叠加时也能看清；
@@ -203,8 +213,8 @@ export function HeroSparkline(props: HeroSparklineProps) {
   // 速率图共用零基线（面积填充需要 0），延迟 / 可用率自适应纵轴，
   // 否则 97%–100% 这种窄区间会被压成一条直线。
   // 三张图都用面积：延迟 / 可用率一条线一片面积，速率上下行各一片。
-  // 面积从零基线闭合，颜色直接取折线的 `currentColor`，透明度 12% 保证
-  // 两条速率线叠加时仍然看得到层次、不会糊成实心块。
+  // 面积从零基线闭合，颜色直接取折线的 `currentColor`，顶部 15% 到底部 0
+  // 保证两条速率线叠加时仍然看得到层次、不会糊成实心块。
   const geometry = multiSparkGeometry(
     kind === "rate"
       ? [
@@ -225,6 +235,8 @@ export function HeroSparkline(props: HeroSparklineProps) {
       ...(kind === "rate" ? { minNonZeroGap: 3 } : {}),
       // 无数据的桶不抬笔：折线沿基线连续，缺口由 muted 补线覆盖。
       bridgeGaps: true,
+      // 相邻采样点之间用单调三次 Hermite 平滑；缺口补线仍是贴底直线。
+      smooth: true,
       minPoints: 2,
     },
   );
@@ -307,6 +319,16 @@ export function HeroSparkline(props: HeroSparklineProps) {
     return AVAILABILITY_TEXT_CLASS[uptimeTone ?? "unknown"];
   };
 
+  // 只有 24h 可用率与延迟图标记显著下跌：速率 / 累计流量是「越大越多」的
+  // 量，标红只会制造噪音。坐标取几何层给出的采样点，圆点正好落在曲线上。
+  const drops =
+    kind === "uptime" || kind === "latency"
+      ? sparklineDrops(values).flatMap((drop) => {
+          const point = geometry.series[0].points[drop.index];
+          return point === null ? [] : [{ ...drop, point }];
+        })
+      : [];
+
   return (
     <div
       className={cn("relative h-5 w-full md:h-6", props.className)}
@@ -350,7 +372,7 @@ export function HeroSparkline(props: HeroSparklineProps) {
                 y2="1"
                 className={lineClass(index)}
               >
-                <stop offset="0%" stopColor="currentColor" stopOpacity="0.12" />
+                <stop offset="0%" stopColor="currentColor" stopOpacity="0.15" />
                 <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
               </linearGradient>
             ),
@@ -410,6 +432,35 @@ export function HeroSparkline(props: HeroSparklineProps) {
           ),
         )}
       </svg>
+
+      {/* 显著下跌点：2.5px 半径的语义色圆点（可用率 destructive / 延迟 primary）。
+          只淡入一次；pointer-events 关闭，悬停仍然由 SVG 命中，tooltip 逻辑不变。 */}
+      {drops.map((drop) => (
+        <span
+          key={`drop-${drop.index}`}
+          aria-hidden="true"
+          data-slot="hero-sparkline-drop"
+          data-drop-index={drop.index}
+          data-drop-value={drop.value}
+          data-drop-ratio={drop.drop.toFixed(4)}
+          data-drop-x={drop.point.x.toFixed(2)}
+          data-drop-y={drop.point.y.toFixed(2)}
+          className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2"
+          style={{
+            left: `${(drop.point.x / WIDTH) * 100}%`,
+            top: `${(drop.point.y / HEIGHT) * 100}%`,
+          }}
+        >
+          <span
+            data-slot="hero-sparkline-drop-dot"
+            className={cn(
+              "block size-[5px] rounded-full",
+              kind === "uptime" ? "bg-destructive" : "bg-primary",
+              reducedMotion ? null : "animate-in fade-in-0 duration-200",
+            )}
+          />
+        </span>
+      ))}
 
       {active === null ? null : (
         <HeroTooltip

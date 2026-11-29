@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   MIN_SPARKLINE_POINTS,
+  SPARKLINE_DROP_THRESHOLD,
   multiSparkGeometry,
+  sparklineDrops,
   sparklineGeometry,
 } from "./sparkline.ts";
 
@@ -396,5 +398,214 @@ test("bridgeGaps keeps exactly one M per line with several separate gaps", () =>
     (multiple.series[0].gapPath.match(/M/g) ?? []).length,
     2,
     "两段缺口、两条补线",
+  );
+});
+
+// ---------------------------------------------------------------------------
+// `smooth`：单调三次 Hermite（Fritsch–Carlson）。
+//
+// 契约：
+// - 整条线只有 M / C，没有 L 阶梯；
+// - 每一段的端点严格落在原采样坐标上（曲线穿过原值）；
+// - 两个控制点都落在段端点的 y 区间内 —— 三次曲线的凸包性质保证区间内
+//   不会冲高 / 压低（no overshoot）；
+// - 面积顶边复用同一条曲线并在底部闭合；缺口补线仍是贴底直线（写成共线 C）。
+// ---------------------------------------------------------------------------
+
+/** 解析只含 M / C 的 path：返回起点、每段控制点和终点。 */
+function cubicPath(path) {
+  const segments = [];
+  let start = null;
+  let current = null;
+  for (const match of path.matchAll(/([MC])([^MC]*)/g)) {
+    const numbers = match[2]
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .map(Number);
+    if (match[1] === "M") {
+      start = { x: numbers[0], y: numbers[1] };
+      current = start;
+      continue;
+    }
+    const to = { x: numbers[4], y: numbers[5] };
+    segments.push({
+      from: current,
+      c1: { x: numbers[0], y: numbers[1] },
+      c2: { x: numbers[2], y: numbers[3] },
+      to,
+    });
+    current = to;
+  }
+  return { start, segments };
+}
+
+test("smooth geometry connects every sample with a cubic and no L staircase", () => {
+  const values = [10, 20, 30, 25];
+  const smooth = multi({ values, area: true }, 90, 40, { smooth: true });
+  const line = smooth.series[0];
+  assert.ok(line.path);
+  assert.ok(line.area);
+  assert.doesNotMatch(line.path, /[Ll]/, "平滑后不能再有 L 阶梯");
+  assert.doesNotMatch(line.area, /[Ll]/, "面积顶边同样只能是 C");
+
+  const { start, segments } = cubicPath(line.path);
+  assert.equal(segments.length, values.length - 1, "每对相邻采样一段 C");
+
+  // 端点的 x / y 必须与未平滑几何里的采样坐标逐点一致（曲线穿过原值）。
+  const straight = multi({ values }, 90, 40);
+  const samples = coords(straight.series[0].path);
+  const endpoints = [start, ...segments.map((segment) => segment.to)];
+  assert.deepEqual(
+    endpoints.map((point) => point.x),
+    samples.map((point) => point.x),
+  );
+  assert.deepEqual(
+    endpoints.map((point) => point.y),
+    samples.map((point) => point.y),
+  );
+  // 首尾采样仍然贴住 viewBox 左右边缘。
+  assert.equal(endpoints[0].x, 0);
+  assert.equal(endpoints[endpoints.length - 1].x, 90);
+});
+
+test("smooth geometry never overshoots between local extremes", () => {
+  const geometry = multi({ values: [10, 10, 50, 10, 10] }, 100, 40, {
+    smooth: true,
+  });
+  const { segments } = cubicPath(geometry.series[0].path);
+  assert.equal(segments.length, 4);
+  for (const segment of segments) {
+    const low = Math.min(segment.from.y, segment.to.y);
+    const high = Math.max(segment.from.y, segment.to.y);
+    assert.ok(
+      segment.c1.y >= low - 0.01 && segment.c1.y <= high + 0.01,
+      `控制点 1 越出段端点区间：${JSON.stringify(segment)}`,
+    );
+    assert.ok(
+      segment.c2.y >= low - 0.01 && segment.c2.y <= high + 0.01,
+      `控制点 2 越出段端点区间：${JSON.stringify(segment)}`,
+    );
+  }
+});
+
+test("smooth geometry keeps flat runs flat", () => {
+  const geometry = multi({ values: [10, 10, 10] }, 100, 40, { smooth: true });
+  const { segments } = cubicPath(geometry.series[0].path);
+  assert.ok(segments.every((segment) => segment.to.y === segments[0].from.y));
+  assert.ok(segments.every((segment) => segment.c1.y === segment.from.y));
+  assert.ok(segments.every((segment) => segment.c2.y === segment.to.y));
+});
+
+test("smooth area follows the same curve and closes on the baseline", () => {
+  const geometry = multi({ values: [10, 20, 15], area: true }, 100, 40, {
+    smooth: true,
+  });
+  const area = geometry.series[0].area;
+  const line = geometry.series[0].path;
+  assert.ok(area);
+  assert.ok(line);
+  assert.match(area, /Z$/, "面积 path 必须闭合");
+  const areaCurve = cubicPath(area);
+  const lineCurve = cubicPath(line);
+  // 面积 = 垂直下到第一个点 + 数据段（与折线完全一致）+ 垂直落回底部。
+  assert.equal(areaCurve.segments.length, lineCurve.segments.length + 2);
+  assert.deepEqual(
+    areaCurve.segments.slice(1, 1 + lineCurve.segments.length).map(
+      (segment) => ({
+        c1: segment.c1,
+        c2: segment.c2,
+        to: segment.to,
+      }),
+    ),
+    lineCurve.segments.map((segment) => ({
+      c1: segment.c1,
+      c2: segment.c2,
+      to: segment.to,
+    })),
+    "面积顶边必须与折线是同一条曲线",
+  );
+  const last = areaCurve.segments[areaCurve.segments.length - 1];
+  assert.equal(last.to.y, 40, "面积最后回到 viewBox 底部");
+});
+
+test("smooth + bridgeGaps stays one continuous C-only path", () => {
+  const geometry = multi(
+    { values: [10, 20, null, 40, 50] },
+    100,
+    40,
+    { smooth: true, bridgeGaps: true },
+  );
+  const line = geometry.series[0];
+  assert.ok(line.path);
+  assert.ok(line.gapPath);
+  assert.equal((line.path.match(/M/g) ?? []).length, 1, "平滑后仍然只有一个 M");
+  assert.doesNotMatch(line.path, /[Ll]/);
+  assert.doesNotMatch(line.gapPath, /[Ll]/);
+
+  const gap = cubicPath(line.gapPath);
+  assert.equal(gap.segments.length, 3, "落到基线 / 横穿 / 回到数据线");
+  assert.equal(gap.segments[0].to.y, 39, "先垂直落到基线");
+  assert.equal(gap.segments[1].to.y, 39, "横穿段落在基线 y=39");
+  assert.equal(gap.segments[2].from.y, 39, "再从基线回到数据线");
+  assert.ok(gap.segments[1].to.x > gap.segments[1].from.x);
+  // 补线终点与折线在同一个采样点上直接相接。
+  const lineCurve = cubicPath(line.path);
+  const linePoints = [lineCurve.start, ...lineCurve.segments.map((s) => s.to)];
+  assert.ok(
+    linePoints.some(
+      (point) =>
+        Math.abs(point.x - gap.segments[0].from.x) < 0.02 &&
+        Math.abs(point.y - gap.segments[0].from.y) < 0.02,
+    ),
+    "补线起点必须落在折线的有效采样点上",
+  );
+});
+
+// ---------------------------------------------------------------------------
+// `sparklineDrops`：显著下跌点（局部均值 -15%）。
+// ---------------------------------------------------------------------------
+
+test("drops need a local low at least 15% below its neighbours", () => {
+  assert.equal(SPARKLINE_DROP_THRESHOLD, 0.15);
+  assert.deepEqual(sparklineDrops([100, 100, 100]), [], "平线没有下跌");
+  // 85 恰好比 100 低 15%：包含；86 只低 14%：不包含。
+  assert.deepEqual(
+    sparklineDrops([100, 85, 100]).map((drop) => drop.index),
+    [1],
+    "15% 是包含的下界",
+  );
+  assert.deepEqual(
+    sparklineDrops([100, 86, 100]).map((drop) => drop.index),
+    [],
+    "14% 不算显著下跌",
+  );
+  assert.deepEqual(
+    sparklineDrops([100, 84, 100]).map((drop) => drop.index),
+    [1],
+  );
+});
+
+test("drops pick the lowest sample of a dip and collapse plateaus", () => {
+  assert.deepEqual(
+    sparklineDrops([100, 60, 20, 55, 100]).map((drop) => drop.index),
+    [2],
+    "一个低谷只标最低点",
+  );
+  const plateau = sparklineDrops([100, 40, 40, 100]);
+  assert.equal(plateau.length, 1, "相邻同高的低谷合并成一个点");
+  assert.equal(plateau[0].value, 40);
+  assert.ok(plateau[0].drop > 0.15);
+});
+
+test("drops need valid neighbours and a positive local mean", () => {
+  assert.deepEqual(sparklineDrops([100, null, 20, 100]), [], "缺口旁不标点");
+  assert.deepEqual(sparklineDrops([null, 20, null]), []);
+  assert.deepEqual(sparklineDrops([0, 0, 0]), [], "局部均值为 0 时没有百分比可言");
+  assert.deepEqual(sparklineDrops([-5, 10, -5]), [], "负数不是有效读数");
+  // 多个独立低谷各标一个点。
+  assert.deepEqual(
+    sparklineDrops([100, 50, 100, 100, 50, 100]).map((drop) => drop.index),
+    [1, 4],
   );
 });

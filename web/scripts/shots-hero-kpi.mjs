@@ -8,7 +8,7 @@
 //   数值 24px、标签 / 数值 / 趋势线左对齐、地球定尺 280×280 在最后 1 列居中、
 //   页头高度 ≤290px、卡片右缘 = 第 3 张服务器卡右缘 + 56px、卡片四段间距 ≤28px；
 // - 卡片向右与地球重叠 40px（32–48px 区间）：背景 58% 后淡出、边框右端不可见；
-// - 四张迷你图都有面积填充（12% ≤ 15%，颜色跟随线色，速率上下行各一片）；
+// - 四张迷你图都有面积填充（顶部 15% → 底部 0，颜色跟随线色，速率上下行各一片）；
 // - 第四块流量：今日大数字 / 累计副行来自 summary，迷你图由 rate 积分；
 // - 脚注只保留「最忙节点 · 负载」，不再重复累计 / 今日流量；
 // - 大洲 chips ≤6、状态三色、悬停展开国家明细（最多 8 行 +N）；
@@ -17,6 +17,13 @@
 //   四列仍然等分铺满（防止 lg 地球变矮后 justify-evenly 被裁切）；
 // - 无数据缺口：折线仍然只有 1 个 M，补线水平段落在 viewBox 基线 y=23，
 //   补线首尾与数据线坐标重合（视觉上直接相接）；
+// - 平滑曲线：四张图的折线只用 M / C（单调三次 Hermite），没有 L 阶梯；
+//   每个 C 端点都落在原采样点的 x 槽位上，两个控制点都不越出段端点的 y
+//   区间（凸包性质 ⇒ 不过冲）；面积 path 闭合；
+// - 下跌点：延迟 / 24h 可用率出现比前后局部均值低 ≥15% 的低谷时，在最低点
+//   画 2.5px 半径的语义色圆点（可用率 destructive / 延迟 primary）；只淡入
+//   一次 200ms，`prefers-reduced-motion` 下无动画仍可见；悬停圆点 tooltip
+//   仍显示该点数值；
 // - hover 无：截图时不悬停，页面上没有 tooltip；
 // - `prefers-reduced-motion`：呼吸环关闭。
 import assert from "node:assert/strict";
@@ -38,8 +45,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import zh from "../src/i18n/zh-CN.ts";
 import { formatByteValue } from "../src/lib/bytes.ts";
 import {
-  CONTINENT_CHIP_LIMIT,
-  continentChips,
+  CONTINENT_LABEL_LIMIT,
+  continentGroups,
+  regionLabels,
+  regionSegments,
 } from "../src/lib/statusRegions.ts";
 
 const WEB = fileURLToPath(new URL("..", import.meta.url));
@@ -171,7 +180,9 @@ function buildServers() {
 }
 
 const SERVERS = buildServers();
-const CONTINENTS = continentChips(SERVERS);
+const GROUPS = continentGroups(SERVERS);
+const SEGMENTS = regionSegments(GROUPS);
+const LABELS = regionLabels(GROUPS);
 
 /**
  * 刻意留出可见缺口：
@@ -211,6 +222,36 @@ const PUBLIC_STATUS = {
   },
   servers: SERVERS,
   series: SERIES,
+};
+
+/**
+ * 下跌点验收 fixture：
+ * - 延迟第 10 个采样（index 9）从 ~36ms 掉到 18ms；
+ * - 所有机器的 24h 第 18 个桶（index 17）掉到 55%，聚合后同样是 55%。
+ * 两处都低于前后局部均值 >15%，各自应出现且只出现一个下跌点。默认
+ * `PUBLIC_STATUS` 保持平稳，四张图不应有圆点。
+ */
+const DROP_LATENCY_INDEX = 9;
+const DROP_LATENCY_MS = 18;
+const DROP_UPTIME_INDEX = 17;
+const DROP_UPTIME_RATIO = 0.55;
+const DROP_SERIES = {
+  ...SERIES,
+  latency_ms: SERIES.latency_ms.map((value, index) =>
+    index === DROP_LATENCY_INDEX ? DROP_LATENCY_MS : value,
+  ),
+};
+const DROP_STATUS = {
+  ...PUBLIC_STATUS,
+  servers: SERVERS.map((server) => ({
+    ...server,
+    buckets_24h: server.buckets_24h.map((bucket, index) =>
+      index === DROP_UPTIME_INDEX
+        ? { ...bucket, online_ratio: DROP_UPTIME_RATIO }
+        : bucket,
+    ),
+  })),
+  series: DROP_SERIES,
 };
 
 function json(route, body, status = 200) {
@@ -456,8 +497,9 @@ async function measure(page) {
     const footerLine = document.querySelector('[data-slot="hero-footer-line"]');
     const headline = document.querySelector('[data-slot="hero-headline"]');
     const regionChips = document.querySelector(
-      '[data-slot="hero-region-chips"]',
+      '[data-slot="hero-region-distribution"]',
     );
+    const regionBar = document.querySelector("[data-region-bar]");
     const globe = document.querySelector("[data-node-globe]");
     const disc = document.querySelector("[data-globe-disc]");
     const stage = document.querySelector('[data-slot="hero-globe-stage"]');
@@ -569,13 +611,60 @@ async function measure(page) {
       const gapWidths = [
         ...element.querySelectorAll('[data-slot="hero-sparkline-gap"]'),
       ].map((path) => parseFloat(getComputedStyle(path).strokeWidth));
-      const parse = (d) => ({
-        mCount: (d.match(/M/g) ?? []).length,
-        points: [...d.matchAll(/([ML])([\d.-]+) ([\d.-]+)/g)].map((match) => ({
-          command: match[1],
-          x: Number(match[2]),
-          y: Number(match[3]),
-        })),
+      const parse = (d) => {
+        const start = d.match(/M([\d.-]+) ([\d.-]+)/);
+        const curves = [
+          ...d.matchAll(
+            /C([\d.-]+) ([\d.-]+) ([\d.-]+) ([\d.-]+) ([\d.-]+) ([\d.-]+)/g,
+          ),
+        ].map((match) => ({
+          c1x: Number(match[1]),
+          c1y: Number(match[2]),
+          c2x: Number(match[3]),
+          c2y: Number(match[4]),
+          x: Number(match[5]),
+          y: Number(match[6]),
+        }));
+        return {
+          d,
+          mCount: (d.match(/M/g) ?? []).length,
+          commands: [...d.matchAll(/[A-Za-z]/g)].map((match) => match[0]),
+          curves,
+          // 采样点 / 补线端点的顺序坐标：M 起点 + 每个 C 的终点。
+          points: [
+            ...(start
+              ? [{ command: "M", x: Number(start[1]), y: Number(start[2]) }]
+              : []),
+            ...curves.map((curve) => ({
+              command: "C",
+              x: curve.x,
+              y: curve.y,
+            })),
+          ],
+        };
+      };
+      const drops = [
+        ...element.querySelectorAll('[data-slot="hero-sparkline-drop"]'),
+      ].map((drop) => {
+        const dot = drop.querySelector('[data-slot="hero-sparkline-drop-dot"]');
+        const style = dot ? getComputedStyle(dot) : null;
+        const box = drop.getBoundingClientRect();
+        return {
+          index: Number(drop.getAttribute("data-drop-index")),
+          value: Number(drop.getAttribute("data-drop-value")),
+          ratio: Number(drop.getAttribute("data-drop-ratio")),
+          x: Number(drop.getAttribute("data-drop-x")),
+          y: Number(drop.getAttribute("data-drop-y")),
+          width: Number(box.width.toFixed(2)),
+          height: Number(box.height.toFixed(2)),
+          centerX: Number((box.left + box.width / 2).toFixed(2)),
+          centerY: Number((box.top + box.height / 2).toFixed(2)),
+          color: style?.backgroundColor ?? null,
+          animationName: style?.animationName ?? null,
+          animationDuration: style?.animationDuration ?? null,
+          animationIterationCount: style?.animationIterationCount ?? null,
+          opacity: style?.opacity ?? null,
+        };
       });
       return {
         kind: element.getAttribute("data-kind"),
@@ -588,6 +677,7 @@ async function measure(page) {
         lineColors,
         lineWidths,
         gapWidths,
+        drops,
         tooltipCount: element.querySelectorAll(
           '[data-slot="hero-sparkline-tooltip"]',
         ).length,
@@ -617,37 +707,29 @@ async function measure(page) {
       footerLine: toRect(footerLine),
       footerText: footerLine?.textContent ?? null,
       regionChips: toRect(regionChips),
-      regionChipsList: [...document.querySelectorAll("[data-region-chip]")].map(
-        (element) => ({
-          ...toRect(element),
-          continent: element.getAttribute("data-region-continent"),
-          status: element.getAttribute("data-region-status"),
-          total: Number(element.getAttribute("data-region-total")),
-          online: Number(element.getAttribute("data-region-online")),
-          countryCount: Number(
-            element.getAttribute("data-region-country-count"),
-          ),
-          ariaLabel: element.getAttribute("aria-label"),
-          text: element.textContent,
-        }),
-      ),
-      regionOverflowChip: (() => {
-        const chip = document.querySelector(
-          '[data-slot="hero-region-overflow"]',
-        );
-        return chip
-          ? {
-              ...toRect(chip),
-              text: chip.textContent,
-              continents: Number(
-                chip.getAttribute("data-region-overflow"),
-              ),
-              nodes: Number(
-                chip.getAttribute("data-region-overflow-nodes"),
-              ),
-            }
-          : null;
-      })(),
+      regionBar: toRect(regionBar),
+      regionSegmentsList: [
+        ...document.querySelectorAll("[data-region-segment]"),
+      ].map((element) => ({
+        ...toRect(element),
+        continent: element.getAttribute("data-region-continent"),
+        status: element.getAttribute("data-region-status"),
+        total: Number(element.getAttribute("data-region-total")),
+        online: Number(element.getAttribute("data-region-online")),
+        share: Number(element.getAttribute("data-region-share")),
+        opacity: Number(getComputedStyle(element).opacity),
+        background: getComputedStyle(element).backgroundColor,
+        ariaLabel: element.getAttribute("aria-label"),
+      })),
+      regionLabelsList: [
+        ...document.querySelectorAll("[data-region-label]"),
+      ].map((element) => ({
+        ...toRect(element),
+        continent: element.getAttribute("data-region-continent"),
+        total: Number(element.getAttribute("data-region-total")),
+        online: Number(element.getAttribute("data-region-online")),
+        text: element.textContent,
+      })),
       sections: [
         { name: "headline", rect: toRect(headline) },
         { name: "stats", rect: toRect(kpiSection) },
@@ -680,6 +762,10 @@ async function measure(page) {
 }
 
 const BASELINE_Y = 23;
+const SPARK_WIDTH = 240;
+const SPARK_HEIGHT = 24;
+/** 下跌点半径 2.5px → 直径 5px。 */
+const DROP_DIAMETER = 5;
 const VALUE_FONT_1440 = 24;
 /** 卡片为向右渐隐多占的距离：`lg:-mr-14` = 56px。 */
 const CARD_FADE_EXTEND = 56;
@@ -754,13 +840,201 @@ function assertChartContinuity(label, metrics) {
   );
 }
 
+/**
+ * 平滑曲线验收：折线只有 M / C，没有 L 阶梯；每段两个控制点都在段端点的
+ * y 区间内（三次贝塞尔的凸包性质 ⇒ 区间内不过冲）；无缺口的那条线 C 段数
+ * = 采样数 − 1，且每个端点都落在原采样的 x 槽位上（曲线穿过每个采样点）。
+ */
+function assertSmoothCurves(label, metrics) {
+  for (const chart of metrics.charts) {
+    for (const line of chart.linePaths) {
+      assert.ok(line.d.length > 0, `${label}: ${chart.kind} 折线为空`);
+      assert.doesNotMatch(line.d, /[Ll]/, `${label}: ${chart.kind} 仍有 L 阶梯`);
+      assert.ok(
+        line.commands.every((command) => command === "M" || command === "C"),
+        `${label}: ${chart.kind} 折线出现 M / C 之外的命令：${line.commands.join("")}`,
+      );
+      assert.ok(line.curves.length >= 1, `${label}: ${chart.kind} 没有 C 段`);
+      let previous = line.points[0];
+      assert.ok(previous, `${label}: ${chart.kind} 没有起点`);
+      for (const curve of line.curves) {
+        const low = Math.min(previous.y, curve.y) - 0.02;
+        const high = Math.max(previous.y, curve.y) + 0.02;
+        assert.ok(
+          curve.c1y >= low && curve.c1y <= high,
+          `${label}: ${chart.kind} 控制点 1 越出端点区间（会过冲）`,
+        );
+        assert.ok(
+          curve.c2y >= low && curve.c2y <= high,
+          `${label}: ${chart.kind} 控制点 2 越出端点区间（会过冲）`,
+        );
+        previous = curve;
+      }
+    }
+
+    // 延迟图有内部缺口，端点里混入基线补线坐标；它只校验「所有端点都在
+    // 采样槽位上」。没有缺口的线再校验 C 段数 = 采样数 − 1（每对相邻点一段）。
+    const expectation =
+      chart.kind === "uptime"
+        ? { sampleCount: 24, lineIndex: 0 }
+        : chart.kind === "rate"
+          ? { sampleCount: 12, lineIndex: 1 }
+          : chart.kind === "traffic"
+            ? { sampleCount: 12, lineIndex: 0 }
+            : null;
+    if (expectation !== null) {
+      const full = chart.linePaths[expectation.lineIndex];
+      assert.ok(full, `${label}: ${chart.kind} 缺少完整折线`);
+      assert.equal(
+        full.curves.length,
+        expectation.sampleCount - 1,
+        `${label}: ${chart.kind} 的 C 段数应等于采样数 − 1`,
+      );
+      full.points.forEach((point, index) => {
+        const expected =
+          (index / (expectation.sampleCount - 1)) * SPARK_WIDTH;
+        assert.ok(
+          Math.abs(point.x - expected) <= 0.02,
+          `${label}: ${chart.kind} 第 ${index} 个采样点 x=${point.x}，应为 ${expected}`,
+        );
+      });
+    }
+
+    const sampleCount = chart.kind === "uptime" ? 24 : 12;
+    for (const point of chart.linePaths.flatMap((line) => line.points)) {
+      const onSlot = Array.from({ length: sampleCount }, (_, index) =>
+        Math.abs(point.x - (index / (sampleCount - 1)) * SPARK_WIDTH) <= 0.02,
+      ).some(Boolean);
+      assert.ok(
+        onSlot,
+        `${label}: ${chart.kind} 端点 x=${point.x} 不在任何采样槽位上`,
+      );
+    }
+  }
+}
+
+function chartPalette(page) {
+  return page.evaluate(() => {
+    const read = (name) => {
+      const probe = document.createElement("span");
+      probe.style.color = `var(${name})`;
+      probe.style.position = "absolute";
+      probe.style.pointerEvents = "none";
+      document.body.appendChild(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    };
+    return {
+      primary: read("--primary"),
+      destructive: read("--destructive"),
+    };
+  });
+}
+
+/**
+ * 下跌点验收：
+ * - 延迟 / 可用率各一个点，位置 = 采样点 viewBox 坐标换算到 CSS 像素；
+ * - 点正好落在折线的采样端点上，并且是这一带最低（y 最大）的点；
+ * - 直径 5px（半径 2.5px），颜色按语义（可用率 destructive、延迟 primary）；
+ * - 只播一次 200ms 淡入；速率 / 流量不标点。
+ */
+function assertDropMarks(label, metrics, palette, { expected }) {
+  const expectedByKind = {
+    latency: { index: DROP_LATENCY_INDEX, value: DROP_LATENCY_MS },
+    uptime: { index: DROP_UPTIME_INDEX, value: DROP_UPTIME_RATIO },
+  };
+  for (const kind of ["latency", "uptime"]) {
+    const chart = metrics.charts.find((item) => item.kind === kind);
+    assert.ok(chart, `${label}: 缺少 ${kind} 图`);
+    assert.equal(chart.drops.length, 1, `${label}: ${kind} 应只有一个下跌点`);
+    const drop = chart.drops[0];
+    const target = expectedByKind[kind];
+    assert.equal(drop.index, target.index, `${label}: ${kind} 下跌点下标`);
+    assert.ok(
+      Math.abs(drop.value - target.value) < 1e-9,
+      `${label}: ${kind} 下跌点数值 ${drop.value}，应为 ${target.value}`,
+    );
+    assert.ok(drop.ratio >= 0.15, `${label}: ${kind} 跌幅 ${drop.ratio} 应 ≥15%`);
+
+    assert.ok(
+      Math.abs(drop.width - DROP_DIAMETER) <= 0.01 &&
+        Math.abs(drop.height - DROP_DIAMETER) <= 0.01,
+      `${label}: ${kind} 圆点应 ${DROP_DIAMETER}px 直径（2.5px 半径），实测 ${drop.width}×${drop.height}`,
+    );
+    assert.equal(
+      drop.color,
+      kind === "uptime" ? palette.destructive : palette.primary,
+      `${label}: ${kind} 圆点颜色不对`,
+    );
+    assert.ok(
+      Math.abs(
+        drop.centerX - (chart.left + (drop.x / SPARK_WIDTH) * chart.width),
+      ) <= 0.6,
+      `${label}: ${kind} 圆点 x 不在采样点上`,
+    );
+    assert.ok(
+      Math.abs(
+        drop.centerY - (chart.top + (drop.y / SPARK_HEIGHT) * chart.height),
+      ) <= 0.6,
+      `${label}: ${kind} 圆点 y 不在曲线上`,
+    );
+
+    const line = chart.linePaths[0];
+    assert.ok(
+      line.points.some(
+        (point) =>
+          Math.abs(point.x - drop.x) <= 0.02 &&
+          Math.abs(point.y - drop.y) <= 0.02,
+      ),
+      `${label}: ${kind} 圆点必须落在折线的采样点上`,
+    );
+    const step = SPARK_WIDTH / (chart.kind === "uptime" ? 23 : 11);
+    const nearby = line.points.filter(
+      (point) => Math.abs(point.x - drop.x) <= step * 1.01,
+    );
+    assert.ok(
+      nearby.every((point) => point.y <= drop.y + 0.02),
+      `${label}: ${kind} 圆点必须是这一带的最低点`,
+    );
+
+    if (expected === "animated") {
+      assert.equal(
+        drop.animationDuration,
+        "0.2s",
+        `${label}: ${kind} 淡入时长应为 200ms`,
+      );
+      assert.equal(
+        drop.animationIterationCount,
+        "1",
+        `${label}: ${kind} 只允许淡入一次`,
+      );
+      assert.notEqual(drop.animationName, "none", `${label}: ${kind} 没有淡入`);
+      assert.equal(drop.opacity, "1", `${label}: ${kind} 淡入后应为终态`);
+    } else {
+      assert.equal(
+        drop.animationName,
+        "none",
+        `${label}: ${kind} reduced-motion 下不应有动画`,
+      );
+      assert.equal(drop.opacity, "1", `${label}: ${kind} 应直接显示`);
+    }
+  }
+
+  for (const kind of ["rate", "traffic"]) {
+    const chart = metrics.charts.find((item) => item.kind === kind);
+    assert.ok(chart, `${label}: 缺少 ${kind} 图`);
+    assert.equal(chart.drops.length, 0, `${label}: ${kind} 不应有下跌点`);
+  }
+}
+
 function sectionGaps(metrics) {
   return metrics.sections.slice(1).map((section, index) => {
     const previous = metrics.sections[index];
     return {
       from: previous.name,
       to: section.name,
-      // `hero-region-chips` 的 pt-3 属于这段内容的内部留白，读数时算进
+      // `hero-region-distribution` 的 pt-3 属于这段内容的内部留白，读数时算进
       // 「脚注 → 地区分布」的实际视觉间距，而不是当成 0。
       gap: Number(
         (
@@ -776,7 +1050,7 @@ function sectionGaps(metrics) {
 const MAX_SECTION_GAP = 28;
 
 /**
- * 面积图验收：四张图都有填充，渐变从线色淡到底（最大 12%，≤15%），
+ * 面积图验收：四张图都有填充，渐变从线色淡到底（顶部 15% → 底部 0），
  * 每条线的面积色 = 该线的颜色；速率上下行各一片，不是只给一条线。
  */
 function assertAreaFills(label, metrics) {
@@ -878,8 +1152,15 @@ async function runViewport(browser, base, { width, height, theme }) {
 
   // 无论断点，折线都不能断；补线水平段必须落在基线。
   assertChartContinuity(label, metrics);
+  // 相邻采样点之间必须是单调三次曲线（M / C），不是阶梯 / 折线。
+  assertSmoothCurves(label, metrics);
   // 四张图都有面积填充，透明度 ≤15%，颜色跟随各自的线色。
   assertAreaFills(label, metrics);
+  check(
+    `${label}: 默认数据没有显著下跌点`,
+    metrics.charts.every((chart) => chart.drops.length === 0),
+    JSON.stringify(metrics.charts.map((chart) => [chart.kind, chart.drops.length])),
+  );
   // 卡片四段（标题 / 统计 / 脚注 / 地区分布）之间不超过 28px。
   const gaps = sectionGaps(metrics);
   metrics.sectionGaps = gaps;
@@ -1024,45 +1305,81 @@ async function runViewport(browser, base, { width, height, theme }) {
     );
 
     check(
-      `${label}: 大洲 chips ≤6`,
-      metrics.regionChipsList.length > 0 &&
-        metrics.regionChipsList.length <= CONTINENT_CHIP_LIMIT &&
-        metrics.regionChipsList.length === CONTINENTS.chips.length,
+      `${label}: 堆叠条每段对应一个大洲（8px 高）`,
+      metrics.regionSegmentsList.length === GROUPS.length &&
+        metrics.regionBar !== null &&
+        Math.abs(metrics.regionBar.height - 8) <= 0.5,
       JSON.stringify({
-        rendered: metrics.regionChipsList.length,
-        expected: CONTINENTS.chips.length,
+        rendered: metrics.regionSegmentsList.length,
+        expected: GROUPS.length,
+        bar: metrics.regionBar,
       }),
     );
     check(
-      `${label}: chips 按节点数降序且显示大洲名 + 在线/总数`,
-      metrics.regionChipsList.every((chip, index) => {
-        const expected = CONTINENTS.chips[index];
+      `${label}: 段按节点数降序，在线/总数与聚合一致`,
+      metrics.regionSegmentsList.every((segment, index) => {
+        const expected = GROUPS[index];
         return (
           expected !== undefined &&
-          chip.continent === expected.continent &&
-          chip.total === expected.total &&
-          chip.online === expected.online &&
-          chip.countryCount === expected.countries.length &&
-          (chip.text ?? "").includes(`${expected.online}/${expected.total}`) &&
-          typeof chip.ariaLabel === "string" &&
-          chip.ariaLabel.includes(`${expected.online}`) &&
-          chip.ariaLabel.includes(`${expected.total}`)
+          segment.continent === expected.continent &&
+          segment.total === expected.total &&
+          segment.online === expected.online &&
+          typeof segment.ariaLabel === "string" &&
+          segment.ariaLabel.includes(`${expected.online}`) &&
+          segment.ariaLabel.includes(`${expected.total}`)
         );
       }),
       JSON.stringify(
-        metrics.regionChipsList.map((chip) => [
-          chip.continent,
-          chip.total,
-          chip.online,
-          chip.text,
+        metrics.regionSegmentsList.map((segment) => [
+          segment.continent,
+          segment.total,
+          segment.online,
         ]),
       ),
     );
     check(
-      `${label}: 大洲 chip 状态三色都存在`,
-      new Set(metrics.regionChipsList.map((chip) => chip.status)).size >= 3,
+      `${label}: 段宽比例 = 节点占比（误差 ≤1%）`,
+      metrics.regionBar !== null &&
+        metrics.regionSegmentsList.length === SEGMENTS.length &&
+        metrics.regionSegmentsList.every(
+          (segment, index) =>
+            Math.abs(
+              segment.width / metrics.regionBar.width -
+                SEGMENTS[index].share,
+            ) <= 0.01,
+        ),
       JSON.stringify(
-        metrics.regionChipsList.map((chip) => [chip.continent, chip.status]),
+        metrics.regionSegmentsList.map((segment, index) => [
+          segment.continent,
+          Number((segment.width / metrics.regionBar.width).toFixed(4)),
+          Number(SEGMENTS[index].share.toFixed(4)),
+        ]),
+      ),
+    );
+    check(
+      `${label}: 三档状态色同屏`,
+      new Set(metrics.regionSegmentsList.map((segment) => segment.status))
+        .size >= 3,
+      JSON.stringify(
+        metrics.regionSegmentsList.map((segment) => [
+          segment.continent,
+          segment.status,
+        ]),
+      ),
+    );
+    check(
+      `${label}: 条下只常驻 3 个大洲标签`,
+      metrics.regionLabelsList.length === CONTINENT_LABEL_LIMIT &&
+        metrics.regionLabelsList.length === LABELS.labels.length &&
+        metrics.regionLabelsList.every(
+          (label, index) =>
+            label.continent === LABELS.labels[index].continent &&
+            (label.text ?? "").includes(
+              `${LABELS.labels[index].online}/${LABELS.labels[index].total}`,
+            ),
+        ),
+      JSON.stringify(
+        metrics.regionLabelsList.map((item) => [item.continent, item.text]),
       ),
     );
     const tracks = (metrics.heroGrid?.gridTemplateColumns ?? "")
@@ -1209,6 +1526,7 @@ async function runBreakpoint(browser, base, width) {
   });
   const metrics = await measure(page);
   report.metrics[label] = metrics;
+  assertSmoothCurves(label, metrics);
   const gaps = sectionGaps(metrics);
   metrics.sectionGaps = gaps;
   check(
@@ -1283,6 +1601,7 @@ async function runAreaCloseup(browser, base, theme) {
   const metrics = await measure(page);
   report.metrics[label] = metrics;
   assertAreaFills(label, metrics);
+  assertSmoothCurves(label, metrics);
   const gaps = sectionGaps(metrics);
   metrics.sectionGaps = gaps;
   check(
@@ -1333,9 +1652,9 @@ async function runRegionDetail(browser, base, theme) {
   const metrics = await measure(page);
   report.metrics[label] = metrics;
 
-  const expected = CONTINENTS.chips[0];
-  const chip = page.locator("[data-region-chip]").first();
-  await chip.hover();
+  const expected = SEGMENTS[0].group;
+  const segment = page.locator("[data-region-segment]").first();
+  await segment.hover();
   await page.waitForSelector("[data-region-detail]", { timeout: 3_000 });
   const detail = page.locator("[data-region-detail]");
   const detailMetrics = await detail.evaluate((element) => {
@@ -1345,12 +1664,20 @@ async function runRegionDetail(browser, base, theme) {
       countryCount: Number(
         element.getAttribute("data-region-detail-country-count"),
       ),
-      rows: rows.map((row) => ({
-        country: row.getAttribute("data-region-detail-country"),
-        online: Number(row.getAttribute("data-region-detail-online")),
-        total: Number(row.getAttribute("data-region-detail-total")),
-        text: row.textContent,
-      })),
+      mode: document
+        .querySelector("[data-region-tooltip-mode]")
+        ?.getAttribute("data-region-tooltip-mode"),
+      rows: rows.map((row) => {
+        const fill = row.querySelector("[data-region-mini-fill]");
+        return {
+          country: row.getAttribute("data-region-detail-country"),
+          online: Number(row.getAttribute("data-region-detail-online")),
+          total: Number(row.getAttribute("data-region-detail-total")),
+          text: row.textContent,
+          flag: row.querySelector("[data-region-flag]")?.textContent ?? "",
+          miniFill: fill ? parseFloat(fill.style.width) : null,
+        };
+      }),
       more: element.querySelector("[data-region-detail-more]")?.textContent ?? null,
     };
   });
@@ -1389,6 +1716,23 @@ async function runRegionDetail(browser, base, theme) {
       );
     }),
     JSON.stringify(detailMetrics.rows),
+  );
+  check(
+    `${label}: 悬停段时 tooltip 只显示该大洲的国家明细`,
+    detailMetrics.mode === "country",
+    String(detailMetrics.mode),
+  );
+  check(
+    `${label}: 明细每行都有国旗与在线比例迷你条`,
+    detailMetrics.rows.every(
+      (row) =>
+        row.flag !== "" &&
+        row.miniFill !== null &&
+        Math.abs(row.miniFill - (row.online / row.total) * 100) <= 1,
+    ),
+    JSON.stringify(
+      detailMetrics.rows.map((row) => [row.country, row.flag, row.miniFill]),
+    ),
   );
 
   const detailBox = await detail.boundingBox();
@@ -1431,25 +1775,26 @@ async function runRegionDetail(browser, base, theme) {
   await context.close();
 }
 
-async function runGapCloseup(browser, base) {
-  const label = "1440/dark-closeup";
+async function runGapCloseup(browser, base, theme) {
+  const label = `1440/${theme}-closeup`;
   const { page, context, consoleErrors } = await openPage(browser, base, {
     width: 1440,
     height: 900,
-    theme: "dark",
+    theme,
     deviceScaleFactor: 3,
   });
   const metrics = await measure(page);
   report.metrics[label] = metrics;
   assertChartContinuity(label, metrics);
+  assertSmoothCurves(label, metrics);
   assertAreaFills(label, metrics);
 
   const column = page.locator(
     '[data-slot="hero-kpi-column"][data-kpi="latency"]',
   );
-  await captureLocator(column, "no-data-gap-closeup-1440-dark");
+  await captureLocator(column, `no-data-gap-closeup-1440-${theme}`);
   const sparkline = column.locator('[data-slot="hero-sparkline"]');
-  await captureLocator(sparkline, "no-data-gap-sparkline-1440-dark");
+  await captureLocator(sparkline, `no-data-gap-sparkline-1440-${theme}`);
   check(
     `${label}: 特写里没有 hover`,
     metrics.tooltipCount === 0,
@@ -1581,6 +1926,7 @@ async function runReducedMotion(browser, base) {
   const metrics = await measure(page);
   report.metrics[label] = metrics;
   assertChartContinuity(label, metrics);
+  assertSmoothCurves(label, metrics);
   check(
     `${label}: 呼吸环随 reduced-motion 关闭`,
     metrics.globeBreathe === "off" && metrics.globeSummary === "JP",
@@ -1756,6 +2102,127 @@ async function runTrafficDelta(browser, base) {
   }
 }
 
+/**
+ * 平滑曲线 3x 特写：延迟列（带内部缺口）与速率列（上下行两条平滑曲线）。
+ * 同时断言 M / C、采样端点、控制点不过冲与面积闭合。
+ */
+async function runSmoothCloseup(browser, base, theme) {
+  const label = `1440/${theme}-smooth`;
+  const { page, context, consoleErrors } = await openPage(browser, base, {
+    width: 1440,
+    height: 900,
+    theme,
+    deviceScaleFactor: 3,
+  });
+  const metrics = await measure(page);
+  report.metrics[label] = metrics;
+  assertChartContinuity(label, metrics);
+  assertSmoothCurves(label, metrics);
+  assertAreaFills(label, metrics);
+
+  await captureLocator(
+    page.locator('[data-slot="hero-kpi-column"][data-kpi="latency"]'),
+    `smooth-curve-closeup-1440-${theme}`,
+  );
+  await captureLocator(
+    page.locator('[data-slot="hero-kpi-column"][data-kpi="rate"]'),
+    `smooth-rate-closeup-1440-${theme}`,
+  );
+  check(
+    `${label}: 无 console 错误`,
+    consoleErrors.length === 0,
+    consoleErrors.join(" | ") || "none",
+  );
+  await context.close();
+}
+
+/**
+ * 下跌点验收：默认 fixture 没有显著低谷，这里单独换成 DROP_STATUS，
+ * 断言圆点的位置 / 数值 / 颜色 / 200ms 一次性淡入，并截 3x 特写；
+ * 最后把鼠标移到圆点上，确认 tooltip 仍按原逻辑显示该点数值。
+ */
+async function runDropCloseup(browser, base, { width, height, theme }) {
+  const label = `${width}/${theme}-drops`;
+  const { page, context, consoleErrors } = await openPage(browser, base, {
+    width,
+    height,
+    theme,
+    deviceScaleFactor: 3,
+    status: DROP_STATUS,
+  });
+  const metrics = await measure(page);
+  report.metrics[label] = metrics;
+  const palette = await chartPalette(page);
+  report.metrics[`${label}-palette`] = palette;
+
+  assertSmoothCurves(label, metrics);
+  assertDropMarks(label, metrics, palette, { expected: "animated" });
+
+  await captureLocator(
+    page.locator('[data-slot="hero-kpi-column"][data-kpi="latency"]'),
+    `drop-marker-latency-${width}-${theme}`,
+  );
+  await captureLocator(
+    page.locator('[data-slot="hero-kpi-column"][data-kpi="uptime"]'),
+    `drop-marker-uptime-${width}-${theme}`,
+  );
+
+  const latency = metrics.charts.find((chart) => chart.kind === "latency");
+  assert.ok(latency?.drops[0], `${label}: 缺少延迟下跌点坐标`);
+  await page.mouse.move(latency.drops[0].centerX, latency.drops[0].centerY);
+  await page.waitForSelector('[data-slot="hero-sparkline-tooltip"]', {
+    timeout: 3_000,
+  });
+  const tooltipText = await page
+    .locator('[data-slot="hero-sparkline-tooltip"]')
+    .textContent();
+  check(
+    `${label}: 悬停下跌点 tooltip 仍显示 ${DROP_LATENCY_MS} ms`,
+    (tooltipText ?? "").includes(`${DROP_LATENCY_MS} ms`),
+    tooltipText,
+  );
+  await captureLocator(
+    page.locator('[data-slot="hero-kpi-column"][data-kpi="latency"]'),
+    `drop-tooltip-latency-${width}-${theme}`,
+  );
+  await page.mouse.move(0, 0);
+
+  check(
+    `${label}: 无 console 错误`,
+    consoleErrors.length === 0,
+    consoleErrors.join(" | ") || "none",
+  );
+  await context.close();
+}
+
+/** 减弱动效：圆点仍在，但没有动画（直接呈现终态）。 */
+async function runDropReducedMotion(browser, base) {
+  const label = "1440/reduced-motion-drops";
+  const { page, context, consoleErrors } = await openPage(browser, base, {
+    width: 1440,
+    height: 900,
+    theme: "dark",
+    reducedMotion: "reduce",
+    deviceScaleFactor: 2,
+    status: DROP_STATUS,
+  });
+  const metrics = await measure(page);
+  report.metrics[label] = metrics;
+  const palette = await chartPalette(page);
+  assertSmoothCurves(label, metrics);
+  assertDropMarks(label, metrics, palette, { expected: "static" });
+  await captureLocator(
+    page.locator('[data-slot="hero-kpi-column"][data-kpi="uptime"]'),
+    "drop-marker-reduced-motion-1440-dark",
+  );
+  check(
+    `${label}: 无 console 错误`,
+    consoleErrors.length === 0,
+    consoleErrors.join(" | ") || "none",
+  );
+  await context.close();
+}
+
 DIST = await snapshotDist();
 const { server: staticServer, port } = await startStaticServer();
 const BASE = `http://127.0.0.1:${port}`;
@@ -1773,9 +2240,33 @@ try {
   ]) {
     await runViewport(browser, BASE, scenario);
   }
-  await runGapCloseup(browser, BASE);
+  await runGapCloseup(browser, BASE, "dark");
+  await runGapCloseup(browser, BASE, "light");
   await runAreaCloseup(browser, BASE, "dark");
   await runAreaCloseup(browser, BASE, "light");
+  await runSmoothCloseup(browser, BASE, "dark");
+  await runSmoothCloseup(browser, BASE, "light");
+  await runDropCloseup(browser, BASE, {
+    width: 1440,
+    height: 900,
+    theme: "dark",
+  });
+  await runDropCloseup(browser, BASE, {
+    width: 1440,
+    height: 900,
+    theme: "light",
+  });
+  await runDropCloseup(browser, BASE, {
+    width: 390,
+    height: 844,
+    theme: "dark",
+  });
+  await runDropCloseup(browser, BASE, {
+    width: 390,
+    height: 844,
+    theme: "light",
+  });
+  await runDropReducedMotion(browser, BASE);
   await runRegionDetail(browser, BASE, "dark");
   await runRegionDetail(browser, BASE, "light");
   await runBreakpoint(browser, BASE, 1024);
@@ -1810,7 +2301,7 @@ writeFileSync(
 
 writeFileSync(
   resolve(OUT, "README.md"),
-  `# Hero KPI 四列 / 面积图 / 大洲 chips 验收
+  `# Hero KPI 四列 / 面积图 / 大洲堆叠条验收
 
 **中文**：探针页（\`/status\`）Hero 的验收截图与读数。
 
@@ -1824,11 +2315,18 @@ writeFileSync(
 - \`area-traffic-closeup-1440-dark.png\` / \`area-traffic-closeup-1440-light.png\`：
   流量列（今日 / 累计 + 最近一小时由速率积分出的累计面积图）3x 特写；
 - \`region-detail-hover-1440-dark.png\` / \`region-detail-hover-1440-light.png\`：
-  大洲 chips + 悬停国家明细（亚洲 6/8：日本 / 新加坡 / 香港 / 印度）；
+  大洲堆叠条 + 悬停某段时的国家明细（国旗 + 国家名 + 在线/总数 + 迷你条）；
 - \`region-detail-tooltip-1440-dark.png\` / \`region-detail-tooltip-1440-light.png\`：
   国家明细浮层单独特写；
-- \`no-data-gap-closeup-1440-dark.png\`：延迟列（含无数据缺口）3x 特写；
-- \`no-data-gap-sparkline-1440-dark.png\`：迷你图 3x 特写；
+- \`no-data-gap-closeup-1440-{dark,light}.png\`：延迟列（含无数据缺口）3x 特写；
+- \`no-data-gap-sparkline-1440-{dark,light}.png\`：迷你图 3x 特写；
+- \`smooth-curve-closeup-1440-{dark,light}.png\`：延迟列平滑曲线 3x 特写
+  （平滑穿过每个采样点，内部无数据段贴底连续）；
+- \`smooth-rate-closeup-1440-{dark,light}.png\`：速率列上下行平滑曲线 3x 特写；
+- \`drop-marker-latency-{1440,390}-{dark,light}.png\` / \`drop-marker-uptime-…\`：
+  下跌点 3x 特写（延迟 18ms、可用率 55%，语义色圆点落在最低点）；
+- \`drop-tooltip-latency-{1440,390}-{dark,light}.png\`：悬停下跌点时的 tooltip；
+- \`drop-marker-reduced-motion-1440-dark.png\`：减弱动效下圆点直接显示、无动画；
 - \`card-globe-merge-1440-dark.png\` / \`card-globe-merge-1440-light.png\`：
   卡片右缘 / 地球左缘的 3x 特写：卡片向右压住地球 40px，背景与边框在交界处淡出；
 - \`hero-breathing-ring-1440-dark.png\`：等 12s 让 JP 转到正面后的呼吸环；
@@ -1838,13 +2336,18 @@ writeFileSync(
 ${columnText}）、列距 32–44px、卡片四段间距 ≤28px（1440 实测 ${gapText}；
 390 实测 ${narrowGapText}；1024 / 1280 只量不截图，四段同样完整落在卡片内）、
 数值 24px、标签 / 数值 / 趋势线左对齐、趋势线宽度跟随列宽、
-折线与补线保持 1.5px、四张图都有面积填充（12% ≤ 15%、颜色跟随线色、
-速率上下行各一片、面积闭合）、流量图只有一条累计折线且没有回落基线、
+折线与补线保持 1.5px、折线只由 M / C 组成（单调三次 Hermite，无 L 阶梯；
+每个 C 端点落在原采样点 x 槽位上，控制点不越出段端点 y 区间 ⇒ 不过冲）、
+四张图都有面积填充（顶部 15% → 底部 0、颜色跟随线色、速率上下行各一片、
+面积闭合）、延迟 / 24h 可用率各有一个下跌点（位置 = 采样点、直径 5px、
+可用率 destructive / 延迟 primary、只淡入一次 200ms、reduced-motion 无动画、
+悬停 tooltip 仍显示该点数值）、流量图只有一条累计折线且没有回落基线、
 第四块今日数值 = \`summary.traffic_today\`、副行累计 = \`summary.traffic_month\`、
 副行的「较本月日均」= (今日 - 月累计/含今天已过天数) / 日均（四舍五入整数，
 正数 success / 负数 warning / |Δ|<1% 持平；日均 0 或字段缺失整句不渲染）、
-脚注只保留「最忙节点 · 负载」、大洲 chips ≤6 且按节点数降序、
-悬停明细行数 = min(8, 国家数) 且每行是「国家名 + 在线/总数」、
+脚注只保留「最忙节点 · 负载」、大洲堆叠条每段宽度 = 节点占比（≤1%）、
+三档状态色同屏、条下只常驻 3 个大洲、
+悬停明细行数 = min(8, 国家数) 且每行是「国旗 + 国家名 + 在线/总数 + 迷你条」、
 390 无横向溢出、地球占最后 1 列（300–340px）、卡片右缘 = 第 3 张服务器卡
 右缘 + 56px 渐隐延伸、卡片高度不超过地球、卡片向右与地球重叠 40px（32–48px）、
 呼吸环 2.4s 且 reduced-motion 关闭、截图时没有 hover。
@@ -1863,11 +2366,18 @@ ${columnText}）、列距 32–44px、卡片四段间距 ≤28px（1440 实测 $
   the traffic column with "vs. monthly daily average" at +12% (success), -20%
   (warning) and flat (muted), driven by a fixed \`generated_at\` of Nov 10, a
   2000 GB month-to-date and 200 GB daily average;
-- \`region-detail-hover-1440-{dark,light}.png\`: continent chips + the hovered
-  country breakdown (Asia 6/8: Japan / Singapore / Hong Kong / India);
+- \`region-detail-hover-1440-{dark,light}.png\`: the continent stack + the hovered
+  continent's country breakdown (flag + name + online/total + mini bar);
 - \`region-detail-tooltip-1440-{dark,light}.png\`: the country breakdown tooltip alone;
-- \`no-data-gap-closeup-1440-dark.png\`: 3x close-up of the latency column with a no-data gap;
-- \`no-data-gap-sparkline-1440-dark.png\`: 3x sparkline close-up;
+- \`no-data-gap-closeup-1440-{dark,light}.png\`: 3x close-up of the latency column with a no-data gap;
+- \`no-data-gap-sparkline-1440-{dark,light}.png\`: 3x sparkline close-up;
+- \`smooth-curve-closeup-1440-{dark,light}.png\`: 3x close-up of the latency
+  column (the curve passes through every sample; no-data buckets stay on the baseline);
+- \`smooth-rate-closeup-1440-{dark,light}.png\`: 3x close-up of the smoothed rate lines;
+- \`drop-marker-{latency,uptime}-{1440,390}-{dark,light}.png\`: 3x drop-marker
+  close-ups (latency 18 ms, uptime 55%, semantic-coloured dot on the low point);
+- \`drop-tooltip-latency-{1440,390}-{dark,light}.png\`: tooltip while hovering the drop;
+- \`drop-marker-reduced-motion-1440-dark.png\`: the dot shown instantly with no animation;
 - \`card-globe-merge-1440-{dark,light}.png\`: 3x close-up of the card's right
   edge and the globe's left edge: the card reaches 40px over the globe and its
   background and border dissolve across the seam;
@@ -1879,16 +2389,23 @@ Checks in \`report.json\`: four equal tracks filling the card's content width
 ≤28px (1440: ${gapText}; 390: ${narrowGapText}; 1024 / 1280 are
 measurement-only, with every section still inside the card), 24px values,
 label/value/chart left-aligned, chart width follows the column, 1.5px lines and
-bridge strokes, an area fill on all four charts (12% ≤ 15%, colour following the
-line, a separate fill per rate series, every area closed), a single monotonic
+bridge strokes, M / C-only lines (monotone cubic Hermite, no L staircase; every C
+endpoint sits on an original sample x slot and both control points stay inside
+the segment's y band, so there is no overshoot), an area fill on all four charts
+(15% at the top → 0 at the bottom, colour following the line, a separate fill per
+rate series, every area closed), one drop marker each on latency / uptime
+(position on the sample, 5px diameter, destructive for uptime / primary for
+latency, one 200ms fade-in, no animation under reduced motion, hover tooltip
+unchanged), a single monotonic
 traffic line with no reset to the baseline, today's traffic equals
 \`summary.traffic_today\`, the cumulative subline equals \`summary.traffic_month\`,
 the subline's "vs. monthly daily average" = (today − month-to-date / elapsed days
 including today) / daily average (rounded to an integer; positive = success,
 negative = warning, |Δ|<1% = flat; hidden when the average is 0 or a field is
-missing), the footer keeps only "busiest node · load", at most 6 continent chips
-sorted by node count, the hover breakdown rows = min(8, countries) with
-"country name + online/total", no horizontal overflow at 390, the globe taking
+missing), the footer keeps only "busiest node · load", a continent stack whose segment
+widths match node shares (≤1%), all three status colours, at most 3 standing
+labels, the hover breakdown rows = min(8, countries) with
+"flag + country name + online/total + mini bar", no horizontal overflow at 390, the globe taking
 the last column (300–340px), the card's right edge 56px past the third server
 card's right edge, the card no taller than the globe, a 40px overlap between the
 card and the globe (32–48px), a 2.4s breathing ring that turns off under reduced
