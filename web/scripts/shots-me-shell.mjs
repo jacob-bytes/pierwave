@@ -3,8 +3,9 @@
 // 覆盖：
 // - 非管理员在 `/me/*` 默认折叠侧栏，管理员保持展开；手动展开 / 折叠写
 //   localStorage 并在刷新后保持；移动端抽屉仍是展开态；
-// - 页头只留头像 / 用户名 / 状态，页面唯一 h1 是 `sr-only` 的当前标签名，
-//   不再有页面级刷新按钮与重复的「只显示你自己的数据」；
+// - 页头不再有重复的身份行（头像 / 用户名 / 状态），顶栏面包屑仍在；
+//   页面唯一 h1 是 `sr-only` 的当前标签名，不再有页面级刷新按钮与
+//   重复的「只显示你自己的数据」；
 // - 内容区最大 1200px 且居中（390 不溢出）；
 // - 标签复用 SlidingIndicator 下划线，切换后位置跟当前项；
 // - 概览套餐卡：标题行套餐名 + 状态徽章、到期大字、三格竖分隔线、
@@ -366,10 +367,15 @@ async function measure(page) {
       ),
     ];
     const total = document.querySelector('[data-slot="me-traffic-total"]');
-    const header = document.querySelector('[data-slot="me-profile-header"]');
+    const totalValue = total?.querySelector('[data-slot="me-number-value"]');
+    const totalChip = document.querySelector(
+      '[data-slot="me-traffic-total-chip"]',
+    );
+    const pageHeader = document.querySelector("header");
+    const breadcrumbNav = pageHeader?.querySelector("nav") ?? null;
     const h1 = document.querySelector("main h1");
     const asideStyle = aside ? getComputedStyle(aside) : null;
-    const totalStyle = total ? getComputedStyle(total) : null;
+    const totalValueStyle = totalValue ? getComputedStyle(totalValue) : null;
     const trafficCard = document.querySelector('[data-slot="me-traffic-card"]');
     const visibleText = (root) => {
       if (!root) return "";
@@ -441,6 +447,9 @@ async function measure(page) {
         borderRightWidth: Number.parseFloat(
           getComputedStyle(element).borderRightWidth,
         ),
+        borderTopWidth: Number.parseFloat(
+          getComputedStyle(element).borderTopWidth,
+        ),
         label: element.querySelector("p")?.textContent?.trim() ?? "",
       })),
       bars: bars.map((element) => ({
@@ -449,11 +458,31 @@ async function measure(page) {
       })),
       total: {
         text: total?.textContent?.replace(/\s+/g, " ").trim() ?? null,
-        title: total?.getAttribute("title") ?? null,
-        fontSize: totalStyle?.fontSize ?? null,
-        fontVariantNumeric: totalStyle?.fontVariantNumeric ?? null,
+        chipCount: document.querySelectorAll(
+          '[data-slot="me-traffic-total-chip"]',
+        ).length,
+        chipText:
+          totalChip?.textContent?.replace(/\s+/g, " ").trim() ?? null,
+        chipTitle: totalChip?.getAttribute("title") ?? null,
+        fontSize: totalValueStyle?.fontSize ?? null,
+        fontVariantNumeric: totalValueStyle?.fontVariantNumeric ?? null,
       },
-      header: box(header),
+      header: {
+        page: box(pageHeader),
+        text:
+          pageHeader?.innerText?.replace(/\s+/g, " ").trim() ?? null,
+        profileRows:
+          document.querySelectorAll('[data-slot="me-profile-header"]').length,
+        breadcrumb: {
+          count: pageHeader?.querySelectorAll("nav").length ?? 0,
+          label: breadcrumbNav?.getAttribute("aria-label") ?? null,
+          text:
+            breadcrumbNav?.innerText?.replace(/\s+/g, " ").trim() ?? null,
+          visible: breadcrumbNav
+            ? breadcrumbNav.getBoundingClientRect().width > 0
+            : false,
+        },
+      },
       h1: {
         count: document.querySelectorAll("main h1").length,
         className: h1?.className ?? null,
@@ -481,8 +510,6 @@ async function measure(page) {
         document.querySelector("main")?.innerText ?? ""
       ).includes("这里只显示你自己的数据"),
       trafficVisibleText: visibleText(trafficCard),
-      near7VisibleText:
-        visibleText(trafficCard).match(/近 7 天/g)?.length ?? 0,
       url: window.location.pathname,
     };
 
@@ -503,6 +530,33 @@ async function shotPage(page, file) {
 async function shotLocator(locator, file) {
   await locator.scrollIntoViewIfNeeded();
   await locator.screenshot({ path: path.join(OUT, file) });
+  report.screenshots.push(file);
+}
+
+/**
+ * 顶部区域特写：顶栏（面包屑）+ 标签栏。
+ *
+ * 这两块分属 AppShell 与 MeShell，没有共同祖先可以 `locator.screenshot`，
+ * 所以按两块的矩形取一段 clip：从顶栏顶部到标签栏底部留 8px。
+ */
+async function shotTopArea(page, file) {
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const clip = await page.evaluate(() => {
+    const pageHeader = document.querySelector("header");
+    const tabs = document.querySelector('[data-slot="me-tabs"]');
+    if (!pageHeader || !tabs) return null;
+    const headerRect = pageHeader.getBoundingClientRect();
+    const tabsRect = tabs.getBoundingClientRect();
+    const top = Math.max(0, headerRect.top);
+    return {
+      x: 0,
+      y: top,
+      width: window.innerWidth,
+      height: Math.ceil(tabsRect.bottom + 8 - top),
+    };
+  });
+  if (!clip) throw new Error(`top area is missing: ${file}`);
+  await page.screenshot({ path: path.join(OUT, file), clip });
   report.screenshots.push(file);
 }
 
@@ -587,13 +641,30 @@ async function runViewport({ width, height, theme, role = "user", empty = false,
       }),
     );
 
-    // 3) 页头：唯一 h1 为 sr-only、无页面级刷新、无重复声明。
+    // 3) 页头：唯一 h1 为 sr-only 的「概览」、无身份行、面包屑仍在、
+    //    无页面级刷新、无重复声明。
     check(
       `${label}: 页面只有一个 h1 且 sr-only（${metrics.h1.text}）`,
       metrics.h1.count === 1 &&
+        metrics.h1.text === "概览" &&
         /sr-only/.test(metrics.h1.className ?? "") &&
         (metrics.h1.box?.width ?? 99) <= 1,
       JSON.stringify(metrics.h1),
+    );
+    check(
+      `${label}: 页面内不再有身份行（me-profile-header）`,
+      metrics.header.profileRows === 0,
+      String(metrics.header.profileRows),
+    );
+    check(
+      `${label}: 顶栏面包屑仍在（窄屏折叠为当前页标题）`,
+      metrics.header.breadcrumb.count === 1 &&
+        metrics.header.breadcrumb.label === "面包屑" &&
+        (metrics.header.breadcrumb.text ?? "").includes("我的") &&
+        (width < 640
+          ? (metrics.header.text ?? "").includes("我的")
+          : metrics.header.breadcrumb.visible),
+      JSON.stringify(metrics.header),
     );
     check(
       `${label}: 页面级刷新按钮已移除（顶栏保留 1 个）`,
@@ -609,13 +680,8 @@ async function runViewport({ width, height, theme, role = "user", empty = false,
       metrics.ownDataText === false,
       String(metrics.ownDataText),
     );
-    check(
-      `${label}: 页头含头像 / 用户名 / 状态`,
-      metrics.header !== null && metrics.header.height > 30,
-      JSON.stringify(metrics.header),
-    );
 
-    // 4) 套餐卡：三格 + 2 条竖分隔线；7 天柱存在。
+    // 4) 套餐卡：三格（窄屏 2 列）、1px 分隔线；7 天柱存在。
     const [first, second, third] = metrics.stats;
     check(
       `${label}: 套餐卡三格（已用 / 今日 / 7 天日均）`,
@@ -625,18 +691,27 @@ async function runViewport({ width, height, theme, role = "user", empty = false,
         /7 天日均/.test(third?.label ?? ""),
       JSON.stringify(metrics.stats.map((item) => item.label)),
     );
+    // 宽屏三列：第二、三格各一条 border-left；窄屏两列：第三格整行
+    // 落在下一行，用 border-top 分隔。
     check(
-      `${label}: 三格之间是 2 条 1px 竖分隔线`,
+      `${label}: 三格之间用 1px 分隔线（宽屏竖线 / 窄屏 1 竖 1 横）`,
       metrics.stats.length === 3 &&
-        first.borderRightWidth === 1 &&
-        second.borderRightWidth === 1 &&
-        third.borderRightWidth === 0 &&
+        first.borderLeftWidth === 0 &&
+        second.borderLeftWidth === 1 &&
         Math.abs(second.left - first.right) <= 1 &&
-        Math.abs(third.left - second.right) <= 1,
+        (width >= 640
+          ? third.borderLeftWidth === 1 &&
+            Math.abs(third.left - second.right) <= 1
+          : third.borderLeftWidth === 0 &&
+            third.borderTopWidth === 1 &&
+            Math.abs(third.left - first.left) <= 1 &&
+            third.top >= second.bottom - 1),
       JSON.stringify(
         metrics.stats.map((item) => [
           item.borderLeftWidth,
-          item.borderRightWidth,
+          item.borderTopWidth,
+          item.left,
+          item.top,
         ]),
       ),
     );
@@ -652,11 +727,13 @@ async function runViewport({ width, height, theme, role = "user", empty = false,
       JSON.stringify(metrics.bars.map((bar) => [bar.height, bar.width])),
     );
 
-    // 5) 流量卡：唯一总量、22px 等宽、口径在 tooltip。
+    // 5) 流量卡：总量只在右上角 chip 出现一次、chip 数值 13px 等宽、
+    //    口径在 chip 的 title tooltip。
     check(
-      `${label}: 流量卡只出现一处「近 7 天」`,
-      metrics.near7VisibleText === 1,
-      String(metrics.near7VisibleText),
+      `${label}: 流量卡只有一个总量 chip`,
+      metrics.total.chipCount === 1 &&
+        (metrics.total.chipText ?? "").startsWith("近 7 天"),
+      JSON.stringify(metrics.total),
     );
     check(
       `${label}: 图例不再重复累计总量`,
@@ -664,15 +741,15 @@ async function runViewport({ width, height, theme, role = "user", empty = false,
       metrics.trafficVisibleText,
     );
     check(
-      `${label}: 总量 22px 且 tabular-nums`,
-      metrics.total.fontSize === "22px" &&
+      `${label}: chip 数值 13px 且 tabular-nums`,
+      metrics.total.fontSize === "13px" &&
         /tabular-nums/.test(metrics.total.fontVariantNumeric ?? ""),
       JSON.stringify(metrics.total),
     );
     check(
-      `${label}: 口径说明在 title tooltip 且包含 UTC+8`,
-      /UTC\+8/.test(metrics.total.title ?? ""),
-      String(metrics.total.title),
+      `${label}: 口径说明在 chip title 且包含 UTC+8`,
+      /UTC\+8/.test(metrics.total.chipTitle ?? ""),
+      String(metrics.total.chipTitle),
     );
 
     // 6) 标签下划线位置 = 当前选中项。
@@ -700,10 +777,7 @@ async function runViewport({ width, height, theme, role = "user", empty = false,
         `sidebar-${width}-${theme}-${role === "admin" ? "admin" : sidebar === "expanded" ? "expanded" : "collapsed"}.png`,
       );
     }
-    await shotLocator(
-      page.locator('[data-slot="me-profile-header"]'),
-      `${prefix}header-${width}-${theme}.png`,
-    );
+    await shotTopArea(page, `${prefix}top-${width}-${theme}.png`);
     await shotLocator(
       page.locator('[data-slot="me-plan-card"]'),
       `${prefix}plan-card-${width}-${theme}.png`,
@@ -821,6 +895,16 @@ async function runIndicatorSlide() {
       after.url === "/me/subscription",
       after.url,
     );
+    check(
+      `${label}: 切页后 sr-only h1 跟着当前标签（${after.h1.text}）`,
+      after.h1.count === 1 && after.h1.text === "我的订阅",
+      JSON.stringify(after.h1),
+    );
+    check(
+      `${label}: 切页后面包屑末级是「我的订阅」`,
+      (after.header.breadcrumb.text ?? "").includes("我的订阅"),
+      JSON.stringify(after.header.breadcrumb),
+    );
     check(`${label}: 无 console / page 错误`, errors.length === 0, errors.join(" | ") || "none");
   } finally {
     await context.close();
@@ -893,10 +977,9 @@ async function runEmptyTraffic() {
       JSON.stringify(metrics.bars.map((bar) => bar.height)),
     );
     check(
-      `${label}: 总量显示 — 且 tooltip 仍说明口径 + 暂无采样`,
-      (metrics.total.text ?? "").replace(/\s+/g, "") === "近7天—" &&
-        /UTC\+8/.test(metrics.total.title ?? "") &&
-        /暂无采样/.test(metrics.total.title ?? ""),
+      `${label}: 总量显示 — 且 chip title 仍说明口径`,
+      (metrics.total.text ?? "").replace(/\s+/g, "") === "—" &&
+        /UTC\+8/.test(metrics.total.chipTitle ?? ""),
       JSON.stringify(metrics.total),
     );
     await shotLocator(
@@ -967,9 +1050,10 @@ writeFileSync(
 - \`sidebar-1440-{dark,light}-collapsed.png\` / \`sidebar-1440-dark-expanded.png\`：
   侧栏折叠 / 展开；
 - \`sidebar-1440-dark-admin.png\`：管理员访问 \`/me\` 时侧栏保持展开；
-- \`header-{1440,390}-{dark,light}.png\`：页头（头像 + 用户名 + 状态）；
+- \`top-{1440,390}-{dark,light}.png\`（另含 \`expanded-top-1440-dark.png\` /
+  \`admin-top-1440-dark.png\`）：顶部区域（面包屑 + 标签栏）；
 - \`plan-card-{1440,390}-{dark,light}.png\`：套餐卡（到期大字 + 三格 + 7 天柱）；
-- \`traffic-card-{1440,390}-{dark,light}.png\`：流量卡（单处「近 7 天 X」）；
+- \`traffic-card-{1440,390}-{dark,light}.png\`：流量卡（右上角「近 7 天」总量 chip + 7 根柱）；
 - \`mini-bars-*.png\` / \`tabs-before|after-1440-dark.png\`：迷你柱与下划线滑动特写；
 - \`empty-plan-card-1440-dark.png\` / \`empty-mini-bars-1440-dark.png\`：无采样空态；
 - \`drawer-390-dark.png\`：移动端抽屉仍是展开态。
@@ -977,10 +1061,11 @@ writeFileSync(
 断言（\`report.json\`）：非管理员 \`/me\` 默认侧栏 56px、管理员保持 240px；
 手动展开 / 折叠写入 \`pierwave.sidebar\` 且刷新后保持；390 桌面侧栏隐藏、
 抽屉仍按视口 75% 展开（390 下 292.5px）；内容区 ≤1200px 且水平居中；页面唯一 h1 为 sr-only 的当前
-标签名；页面级刷新按钮移除（顶栏保留 1 个）；无重复「这里只显示你自己的数据」；
-套餐卡三格有 2 条 1px 竖分隔线，7 天日均后有 7 根迷你柱（无采样时全为
-空态柱 + —）；流量卡只出现一处「近 7 天」，总量 22px \`tabular-nums\`，
-UTC+8 口径在 title tooltip；标签下划线高 2px、切换后与当前标签同宽同偏移；
+标签名（\`概览\` / \`我的订阅\`）；页面级刷新按钮移除（顶栏保留 1 个）；无重复「这里只显示你自己的数据」；
+页面内不再有身份行（\`me-profile-header\`），顶栏面包屑仍在（窄屏折叠为当前页标题）；
+套餐卡三格用 1px 分隔线（宽屏 2 条竖线、窄屏 1 竖 1 横），7 天日均后有 7 根迷你柱（无采样时全为
+空态柱 + —）；流量卡总量只在右上角 chip 出现一次，chip 数值 13px \`tabular-nums\`，
+UTC+8 口径在 chip title tooltip；标签下划线高 2px、切换后与当前标签同宽同偏移；
 所有场景无横向溢出、无 console 错误。
 
 **English**: Acceptance screenshots for the \`/me\` shell and overview.
@@ -991,9 +1076,10 @@ UTC+8 口径在 title tooltip；标签下划线高 2px、切换后与当前标�
 - \`sidebar-1440-{dark,light}-collapsed.png\` / \`sidebar-1440-dark-expanded.png\`:
   collapsed / expanded sidebar;
 - \`sidebar-1440-dark-admin.png\`: sidebar stays expanded for an admin on \`/me\`;
-- \`header-{1440,390}-{dark,light}.png\`: header (avatar + username + status);
+- \`top-{1440,390}-{dark,light}.png\` (plus \`expanded-top-1440-dark.png\` /
+  \`admin-top-1440-dark.png\`): top area (breadcrumb + tab bar);
 - \`plan-card-{1440,390}-{dark,light}.png\`: package card (large days + three cells + 7 bars);
-- \`traffic-card-{1440,390}-{dark,light}.png\`: traffic card (one "Last 7 days X");
+- \`traffic-card-{1440,390}-{dark,light}.png\`: traffic card (top-right "Last 7 days" total chip + 7 bars);
 - \`mini-bars-*.png\` / \`tabs-before|after-1440-dark.png\`: close-ups;
 - \`empty-plan-card-1440-dark.png\` / \`empty-mini-bars-1440-dark.png\`: no-sample state;
 - \`drawer-390-dark.png\`: the mobile drawer still renders expanded.
@@ -1003,11 +1089,15 @@ admins keep 240px; manual expand / collapse persists in \`pierwave.sidebar\`
 across reloads; the desktop sidebar is hidden at 390 and the drawer still opens
 at 75% of the viewport (292.5px at 390);
 content is ≤1200px and horizontally centred; the only h1 is an \`sr-only\`
-current-tab name; the page-level refresh button is gone (the top bar keeps one);
+current-tab name (Overview / Subscription); the identity row
+(\`me-profile-header\`) is gone while the top-bar breadcrumb remains (collapsed
+to the current page title on narrow screens); the page-level refresh button is
+gone (the top bar keeps one);
 the repeated "only your own data" line is gone; the package card has three cells
-with two 1px vertical dividers and seven mini bars after the 7-day average (all
-empty-state bars plus "—" without samples); the traffic card shows one
-"Last 7 days" total at 22px \`tabular-nums\` with the UTC+8 note in a title
+with 1px dividers (two vertical on wide screens, one vertical and one horizontal
+on narrow ones) and seven mini bars after the 7-day average (all empty-state
+bars plus "—" without samples); the traffic card shows its total once in the
+top-right chip, at 13px \`tabular-nums\` with the UTC+8 note in the chip title
 tooltip; the tab underline is 2px and matches the active tab after switching;
 no scenario overflows horizontally or logs a console error.
 
