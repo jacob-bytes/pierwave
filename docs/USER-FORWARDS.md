@@ -43,7 +43,12 @@
 
 `GET /api/v1/me/summary` 顶层返回：
 `forward_limit`（条数上限）、`forward_servers`（与创建接口同一份额度快照：多套餐
-白名单并集、去重、按名称排序），以及 `forward_servers_reason`：
+白名单并集、去重、按名称排序），以及 `forward_servers_reason`。
+`forward_servers[]` 每项是 `{ id, name, online }`：`online` 仅在
+`servers.status = 'online'` 时为 `true`；`offline`、从未连过、历史脏值一律
+`false`，不把未知状态猜成在线。
+
+`forward_servers_reason` 的取值：
 
 | `forward_servers_reason` | 含义 |
 |---|---|
@@ -53,7 +58,12 @@
 
 `GET /api/v1/me/summary` exposes `forward_limit`, `forward_servers` (same allowance
 snapshot as creation: union of active package whitelists, de-duplicated, sorted by
-name) and `forward_servers_reason`:
+name) and `forward_servers_reason`. Each `forward_servers[]` item is
+`{ id, name, online }`; `online` is `true` only when `servers.status = 'online'`.
+`offline`, never-seen and legacy unknown statuses are `false` — unknown is never
+reported as online.
+
+The `forward_servers_reason` values are:
 
 | `forward_servers_reason` | Meaning |
 |---|---|
@@ -65,8 +75,8 @@ name) and `forward_servers_reason`:
 {
   "forward_limit": 2,
   "forward_servers": [
-    { "id": "srv-b", "name": "香港-01" },
-    { "id": "srv-a", "name": "日本-02" }
+    { "id": "srv-b", "name": "香港-01", "online": true },
+    { "id": "srv-a", "name": "日本-02", "online": false }
   ],
   "forward_servers_reason": null
 }
@@ -101,12 +111,26 @@ name) and `forward_servers_reason`:
       "updated_at": 1730000000
     }
   ],
-  "quota": { "limit": 2, "used": 1 }
+  "quota": { "limit": 2, "used": 1 },
+  "servers": [
+    { "id": "srv-b", "name": "香港-01", "online": true }
+  ],
+  "available_servers": [
+    { "id": "srv-b", "name": "香港-01", "online": true }
+  ]
 }
 ```
 
 `entry_address` 已经拼好「服务器地址 + 分配端口」，前端直接展示即可。
+`servers` / `available_servers` 是允许创建转发的服务器（与
+`/me/summary.forward_servers` 同一份额度快照，`servers` 是兼容别名，
+两者形状一致），每项同样带 `online`。没有配额时两个数组为空。
+
 `entry_address` is already `server address + allocated port`; render it as-is.
+`servers` / `available_servers` are the servers the user may create forwards on
+(the same allowance snapshot as `/me/summary.forward_servers`; `servers` is a
+compatibility alias and both arrays share the same shape). Every item carries `online`.
+Both arrays are empty when the quota is zero.
 
 ### 创建 / Create
 

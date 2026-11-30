@@ -116,22 +116,10 @@ pub async fn summary(
 
     // 自助转发可选的服务器：与创建转发用**同一份**额度快照，避免出现
     // 「下拉里有服务器、但配额是 0」的矛盾状态。limit = 0 时一律返回空。
+    // 每项带 `online`（只认 `servers.status = online`），供下拉标注健康状态。
     let forward_allowance =
         repo::packages::forward_allowance(&state.db.pool, &user.0.id, now).await?;
-    let mut forward_servers: Vec<&pierwave_domain::models::Server> = if forward_allowance.limit > 0
-    {
-        servers
-            .iter()
-            .filter(|server| forward_allowance.allows_server(&server.id))
-            .collect()
-    } else {
-        Vec::new()
-    };
-    forward_servers.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.id.cmp(&b.id)));
-    let forward_servers: Vec<Value> = forward_servers
-        .into_iter()
-        .map(|server| json!({ "id": server.id, "name": server.name }))
-        .collect();
+    let forward_servers = super::forwards::forward_server_options(&servers, &forward_allowance);
     // 空下拉必须能解释原因：历史套餐可能出现「有额度但白名单为空」，
     // 前端不能只看到一个空数组却没有任何可展示的理由。
     let forward_servers_reason = if !forward_servers.is_empty() {
@@ -925,10 +913,139 @@ mod tests {
         assert_eq!(
             body["forward_servers"],
             json!([
-                { "id": server_y, "name": "hk-a" },
-                { "id": server_x, "name": "hk-b" },
+                { "id": server_y, "name": "hk-a", "online": false },
+                { "id": server_x, "name": "hk-b", "online": false },
             ]),
             "多套餐取并集、按名称排序，且不能泄漏未授权服务器：{body}"
+        );
+    }
+
+    /// 从 `/me/summary` 与 `/me/forwards` 读出服务器下拉的 `(id, online)`，
+    /// 并断言三处（summary / servers / available_servers）是同一份快照。
+    async fn forward_picker_online(app: &Router, cookie: &str) -> Vec<(String, bool)> {
+        let (status, summary) = get(app, Some(cookie), "/api/v1/me/summary").await;
+        assert_eq!(status, StatusCode::OK, "{summary}");
+        let (status, list) = get(app, Some(cookie), "/api/v1/me/forwards").await;
+        assert_eq!(status, StatusCode::OK, "{list}");
+        let states = |items: &Value| -> Vec<(String, bool)> {
+            items
+                .as_array()
+                .unwrap_or_else(|| panic!("服务器下拉不是数组：{items}"))
+                .iter()
+                .map(|server| {
+                    (
+                        server["id"].as_str().unwrap().to_string(),
+                        server["online"]
+                            .as_bool()
+                            .unwrap_or_else(|| panic!("缺少 online：{server}")),
+                    )
+                })
+                .collect()
+        };
+        let summary_states = states(&summary["forward_servers"]);
+        assert_eq!(
+            states(&list["servers"]),
+            summary_states,
+            "列表的 servers 必须与 summary.forward_servers 同口径：{list}"
+        );
+        assert_eq!(
+            states(&list["available_servers"]),
+            summary_states,
+            "available_servers 与 servers 同口径：{list}"
+        );
+        // 既有字段回归：列表本身与配额不能因为增加下拉字段而消失。
+        assert!(list["items"].is_array(), "{list}");
+        assert_eq!(
+            list["quota"]["limit"], summary["forward_limit"],
+            "列表配额必须与 summary.forward_limit 一致：{list}"
+        );
+        summary_states
+    }
+
+    /// 自助转发下拉的 `online` 只认 `servers.status = online`：
+    /// 全在线 / 部分离线 / 全离线都按真实状态返回，未知状态不猜成在线。
+    #[tokio::test]
+    async fn forward_server_pickers_report_online_status() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist");
+        let (alice_id, alice_cookie) = make_user(&state, "alice", "user").await;
+
+        let (server_a, _node_a) = make_server_node(&state, "hk-a", "a").await;
+        let (server_b, _node_b) = make_server_node(&state, "hk-b", "b").await;
+        let (server_c, _node_c) = make_server_node(&state, "hk-c", "c").await;
+        // 不在白名单里的服务器：不能被新增字段顺带泄漏出去。
+        let (server_d, _node_d) = make_server_node(&state, "hk-d", "d").await;
+        repo::servers::mark_online(&state.db.pool, &server_d)
+            .await
+            .unwrap();
+
+        let package = give_package(&state, &alice_id, "A", Some(1_000), None, None).await;
+        repo::packages::set_forward_rules(
+            &state.db.pool,
+            &package.package_id,
+            3,
+            &[server_a.clone(), server_b.clone(), server_c.clone()],
+        )
+        .await
+        .unwrap();
+        let app = crate::app::router(state.clone());
+
+        // 新服务器默认 `offline`：全离线 → 每一项都是 false。
+        assert_eq!(
+            forward_picker_online(&app, &alice_cookie).await,
+            vec![
+                (server_a.clone(), false),
+                (server_b.clone(), false),
+                (server_c.clone(), false),
+            ],
+            "全离线必须是 false，且不能包含未授权服务器"
+        );
+
+        // 全在线。
+        for server_id in [&server_a, &server_b, &server_c] {
+            repo::servers::mark_online(&state.db.pool, server_id)
+                .await
+                .unwrap();
+        }
+        assert_eq!(
+            forward_picker_online(&app, &alice_cookie).await,
+            vec![
+                (server_a.clone(), true),
+                (server_b.clone(), true),
+                (server_c.clone(), true),
+            ],
+            "三台都 online 时才能报 true"
+        );
+
+        // 部分离线：只有被标记 offline 的那台是 false。
+        repo::servers::mark_offline(&state.db.pool, &server_b)
+            .await
+            .unwrap();
+        assert_eq!(
+            forward_picker_online(&app, &alice_cookie).await,
+            vec![
+                (server_a.clone(), true),
+                (server_b.clone(), false),
+                (server_c.clone(), true),
+            ],
+            "部分离线必须逐台如实返回"
+        );
+
+        // 历史 / 未知状态（既不是 online 也不是 offline）：不能报 true。
+        sqlx::query("UPDATE servers SET status = 'abnormal' WHERE id = ?")
+            .bind(&server_c)
+            .execute(&state.db.pool)
+            .await
+            .unwrap();
+        assert_eq!(
+            forward_picker_online(&app, &alice_cookie).await,
+            vec![
+                (server_a.clone(), true),
+                (server_b.clone(), false),
+                (server_c.clone(), false),
+            ],
+            "未知状态不能猜成在线"
         );
     }
 
@@ -1110,7 +1227,7 @@ mod tests {
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(
             body["forward_servers"],
-            json!([{ "id": server, "name": "hk-a" }])
+            json!([{ "id": server, "name": "hk-a", "online": false }])
         );
         assert!(
             body["forward_servers_reason"].is_null(),

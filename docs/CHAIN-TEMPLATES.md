@@ -151,6 +151,18 @@ Response includes `groups[].servers` with names so the UI needn't re-query.
 
 `GET /api/v1/me/chain-templates` → `{ items: [...], quota: { limit, used } }`
 
+每个模板额外带 `online_servers` / `total_servers`：`total_servers` 是模板各组
+引用到的**去重**服务器数（同一服务器跨组只算一次；已删除的服务器仍计入总数），
+`online_servers` 是其中 `servers.status = 'online'` 的数量。未知 / 历史脏状态
+不计入在线数。可见性不变：仍然只返回绑定在当前套餐里且 `enabled = true` 的模板。
+
+Each template also carries `online_servers` / `total_servers`: `total_servers` is
+the number of **de-duplicated** servers referenced by all groups (a server listed
+in several groups counts once; deleted servers still count toward the total), and
+`online_servers` is how many of them have `servers.status = 'online'`. Unknown or
+legacy statuses never count as online. Visibility is unchanged: only templates
+bound to an active package and `enabled = true` are returned.
+
 ```json
 {
   "items": [
@@ -162,6 +174,8 @@ Response includes `groups[].servers` with names so the UI needn't re-query.
       "transport": "none",
       "protocol": "tcp",
       "enabled": true,
+      "online_servers": 1,
+      "total_servers": 2,
       "groups": [
         { "seq": 0, "strategy": "round_robin",
           "server_ids": ["srv-hk"],

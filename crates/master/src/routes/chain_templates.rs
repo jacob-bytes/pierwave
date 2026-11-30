@@ -8,7 +8,7 @@
 //! 复用 `pierwave_domain` 的同一组校验函数，组数 / 成员数 / 策略 / 重复服务器
 //! 复用 `chains` 的规则；模板只额外拒绝 `transport = tls`（模板不携带证书）。
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use axum::extract::{Path, State};
 use axum::Json;
@@ -73,18 +73,35 @@ fn groups_json(groups: &[ChainTemplateGroup]) -> AppResult<String> {
     serde_json::to_string(groups).map_err(|error| AppError::Internal(error.into()))
 }
 
-/// `server_id -> name` 快照：模板列表一次读全部服务器，避免逐模板查库。
-async fn server_names(state: &AppState) -> AppResult<HashMap<String, String>> {
+/// 模板列表要展示的服务器快照：名称 + 是否在线。
+#[derive(Debug, Clone)]
+struct ServerLabel {
+    name: String,
+    online: bool,
+}
+
+/// `server_id -> (name, online)` 快照：模板列表一次读全部服务器，避免逐模板查库。
+async fn server_labels(state: &AppState) -> AppResult<HashMap<String, ServerLabel>> {
     Ok(repo::servers::list(&state.db.pool)
         .await?
         .into_iter()
-        .map(|server| (server.id, server.name))
+        .map(|server| {
+            (
+                server.id,
+                ServerLabel {
+                    name: server.name,
+                    // 只有明确 `online` 才算在线；`offline` / 历史脏值 / 未连过
+                    // 的服务器都如实报 false。
+                    online: server.status == "online",
+                },
+            )
+        })
         .collect())
 }
 
 /// 模板的对外形态：组里同时给 `server_ids` 与带名字的 `servers`，
 /// 前端不必再查一遍服务器列表；被删除的服务器显示原 id（不会静默消失）。
-pub fn template_json(template: &ChainTemplate, names: &HashMap<String, String>) -> Value {
+fn template_json(template: &ChainTemplate, labels: &HashMap<String, ServerLabel>) -> Value {
     let groups = chain_templates::parse_groups(&template.groups_json).unwrap_or_default();
     json!({
         "id": &template.id,
@@ -101,10 +118,47 @@ pub fn template_json(template: &ChainTemplate, names: &HashMap<String, String>) 
             "server_ids": &group.server_ids,
             "servers": group.server_ids.iter().map(|server_id| json!({
                 "id": server_id,
-                "name": names.get(server_id).cloned().unwrap_or_else(|| server_id.clone()),
+                "name": labels
+                    .get(server_id)
+                    .map(|label| label.name.clone())
+                    .unwrap_or_else(|| server_id.clone()),
             })).collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
     })
+}
+
+/// 模板引用的**去重**服务器数，以及其中 `status = online` 的数量。
+///
+/// 去重按模板定义里的 id 跨组统计：正常写路径不允许同一服务器出现在两组，
+/// 但历史 / 手工数据可能这样，计数不能重复。已删除或状态未知的服务器计入
+/// 总数、不计入在线数。
+fn online_server_counts(
+    groups: &[ChainTemplateGroup],
+    labels: &HashMap<String, ServerLabel>,
+) -> (usize, usize) {
+    let server_ids: BTreeSet<&str> = groups
+        .iter()
+        .flat_map(|group| group.server_ids.iter().map(String::as_str))
+        .map(str::trim)
+        .filter(|server_id| !server_id.is_empty())
+        .collect();
+    let online = server_ids
+        .iter()
+        .filter(|server_id| labels.get(**server_id).is_some_and(|label| label.online))
+        .count();
+    (online, server_ids.len())
+}
+
+fn template_server_counts(
+    template: &ChainTemplate,
+    labels: &HashMap<String, ServerLabel>,
+) -> (usize, usize) {
+    // 正常数据走与响应同一条解析路径；历史 / 手工数据可能违反「跨组不重复」
+    // 等规则而被 `parse_groups` 拒绝，此时退回宽松反序列化，计数仍按引用去重。
+    let groups = chain_templates::parse_groups(&template.groups_json)
+        .or_else(|_| serde_json::from_str::<Vec<ChainTemplateGroup>>(&template.groups_json))
+        .unwrap_or_default();
+    online_server_counts(&groups, labels)
 }
 
 fn load_error() -> AppError {
@@ -118,10 +172,10 @@ fn load_error() -> AppError {
 pub async fn list(State(state): State<AppState>, user: CurrentUser) -> AppResult<Json<Value>> {
     user.require_admin()?;
     let templates = repo::chain_templates::list(&state.db.pool).await?;
-    let names = server_names(&state).await?;
+    let labels = server_labels(&state).await?;
     let items: Vec<Value> = templates
         .iter()
-        .map(|template| template_json(template, &names))
+        .map(|template| template_json(template, &labels))
         .collect();
     Ok(Json(json!({ "items": items })))
 }
@@ -197,9 +251,9 @@ pub async fn create(
     )
     .await;
 
-    let names = server_names(&state).await?;
+    let labels = server_labels(&state).await?;
     Ok(Json(
-        json!({ "template": template_json(&template, &names) }),
+        json!({ "template": template_json(&template, &labels) }),
     ))
 }
 
@@ -317,8 +371,10 @@ pub async fn update(
     )
     .await;
 
-    let names = server_names(&state).await?;
-    Ok(Json(json!({ "template": template_json(&updated, &names) })))
+    let labels = server_labels(&state).await?;
+    Ok(Json(
+        json!({ "template": template_json(&updated, &labels) }),
+    ))
 }
 
 pub async fn delete(
@@ -371,10 +427,16 @@ pub async fn me_list(State(state): State<AppState>, user: CurrentUser) -> AppRes
     } else {
         Vec::new()
     };
-    let names = server_names(&state).await?;
+    let labels = server_labels(&state).await?;
     let items: Vec<Value> = templates
         .iter()
-        .map(|template| template_json(template, &names))
+        .map(|template| {
+            let mut item = template_json(template, &labels);
+            let (online, total) = template_server_counts(template, &labels);
+            item["online_servers"] = json!(online);
+            item["total_servers"] = json!(total);
+            item
+        })
         .collect();
 
     Ok(Json(json!({
@@ -1130,6 +1192,218 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "unexpected: {body}");
         assert_eq!(body["code"], "chain.port_allowed_exhausted");
+    }
+
+    /// 用户模板的 `online_servers` / `total_servers`：总数来自模板引用的服务器，
+    /// 只把 `status = online` 计入在线数；未知状态不算在线，模板可见性不变。
+    #[tokio::test]
+    async fn user_chain_templates_report_online_and_total_server_counts() {
+        let Fixture {
+            app, state, a, b, ..
+        } = setup().await;
+        let (c, _) = repo::servers::create(&state.db.pool, "sg-c", "10.0.0.3", "external")
+            .await
+            .unwrap();
+
+        // 正常写路径不允许同一服务器跨组，所以接口用例用三台唯一服务器；
+        // 「跨组重复只算一次」由下面的纯计数单测覆盖（历史数据形态）。
+        let template = create_template(
+            &state,
+            "港日新",
+            "native",
+            "tls",
+            "tcp",
+            &[&[&a, &b], &[&c.id]],
+        )
+        .await;
+
+        let (alice_id, alice_cookie) = make_user(&state, "alice").await;
+        bind_package(
+            &state,
+            "单链套餐",
+            1,
+            std::slice::from_ref(&template),
+            &alice_id,
+        )
+        .await;
+
+        // 全新服务器默认 offline：在线 0 / 总数 3。
+        let (status, body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::GET,
+            "/api/v1/me/chain-templates",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        assert_eq!(body["items"].as_array().unwrap().len(), 1);
+        assert_eq!(body["items"][0]["online_servers"], 0, "{body}");
+        assert_eq!(
+            body["items"][0]["total_servers"], 3,
+            "三台服务器都要计入总数：{body}"
+        );
+        // 既有字段回归：组、服务器名与配额仍然存在。
+        assert_eq!(body["items"][0]["groups"][0]["servers"][0]["name"], "hk-a");
+        assert_eq!(body["quota"], json!({"limit": 1, "used": 0}));
+
+        // 两台在线：2 / 3。
+        repo::servers::mark_online(&state.db.pool, &a)
+            .await
+            .unwrap();
+        repo::servers::mark_online(&state.db.pool, &b)
+            .await
+            .unwrap();
+        let (status, body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::GET,
+            "/api/v1/me/chain-templates",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        assert_eq!(body["items"][0]["online_servers"], 2, "{body}");
+        assert_eq!(body["items"][0]["total_servers"], 3, "{body}");
+
+        // a 掉线：1 / 3（b 仍在线）。
+        repo::servers::mark_offline(&state.db.pool, &a)
+            .await
+            .unwrap();
+        let (status, body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::GET,
+            "/api/v1/me/chain-templates",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        assert_eq!(body["items"][0]["online_servers"], 1, "{body}");
+
+        // 未知状态（abnormal）不是在线：a 变成 abnormal 后仍然只有 b 算在线。
+        sqlx::query("UPDATE servers SET status = 'abnormal' WHERE id = ?")
+            .bind(&a)
+            .execute(&state.db.pool)
+            .await
+            .unwrap();
+        let (status, body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::GET,
+            "/api/v1/me/chain-templates",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        assert_eq!(
+            body["items"][0]["online_servers"], 1,
+            "未知状态不能算在线：{body}"
+        );
+        assert_eq!(body["items"][0]["total_servers"], 3, "{body}");
+
+        // 全部离线：0 / 3。
+        repo::servers::mark_offline(&state.db.pool, &a)
+            .await
+            .unwrap();
+        repo::servers::mark_offline(&state.db.pool, &b)
+            .await
+            .unwrap();
+        let (status, body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::GET,
+            "/api/v1/me/chain-templates",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        assert_eq!(body["items"][0]["online_servers"], 0, "{body}");
+        assert_eq!(body["items"][0]["total_servers"], 3, "{body}");
+    }
+
+    /// 历史 / 手工数据可能让同一台服务器出现在多个组：计数必须按 id 去重，
+    /// 且在线数只统计 `ServerLabel.online == true` 的那一台。
+    #[test]
+    fn template_server_counts_dedupes_servers_across_groups() {
+        let groups = vec![
+            ChainTemplateGroup {
+                seq: 0,
+                strategy: "round_robin".into(),
+                server_ids: vec!["srv-a".into(), "srv-b".into()],
+            },
+            ChainTemplateGroup {
+                seq: 1,
+                strategy: "failover".into(),
+                // srv-a 与第 0 组重复：只应算一台。
+                server_ids: vec!["srv-a".into(), "srv-c".into()],
+            },
+        ];
+        let labels: HashMap<String, ServerLabel> = [
+            (
+                "srv-a",
+                ServerLabel {
+                    name: "香港".into(),
+                    online: true,
+                },
+            ),
+            (
+                "srv-b",
+                ServerLabel {
+                    name: "日本".into(),
+                    online: false,
+                },
+            ),
+            (
+                "srv-c",
+                ServerLabel {
+                    name: "新加坡".into(),
+                    online: true,
+                },
+            ),
+        ]
+        .into_iter()
+        .map(|(id, label)| (id.to_string(), label))
+        .collect();
+
+        assert_eq!(online_server_counts(&groups, &labels), (2, 3));
+        // 被删除 / 未上报的服务器计入总数，但不计入在线数。
+        assert_eq!(online_server_counts(&groups[..1], &HashMap::new()), (0, 2));
+    }
+
+    /// 历史模板若因跨组重复被严格解析拒绝，计数必须回退到宽松解析，
+    /// 否则 `total_servers` 会变成 0，和文档约定不一致。
+    #[test]
+    fn template_server_counts_falls_back_to_raw_groups_for_legacy_rows() {
+        let groups = vec![
+            ChainTemplateGroup {
+                seq: 0,
+                strategy: "round_robin".into(),
+                server_ids: vec!["srv-a".into(), "srv-b".into()],
+            },
+            ChainTemplateGroup {
+                seq: 1,
+                strategy: "failover".into(),
+                server_ids: vec!["srv-a".into(), "srv-c".into()],
+            },
+        ];
+        let template = ChainTemplate {
+            id: "tpl-legacy".into(),
+            name: "历史模板".into(),
+            engine: "native".into(),
+            security: "tls".into(),
+            transport: "none".into(),
+            protocol: "tcp".into(),
+            groups_json: serde_json::to_string(&groups).unwrap(),
+            enabled: true,
+            created_at: 0,
+        };
+
+        assert_eq!(
+            template_server_counts(&template, &HashMap::new()),
+            (0, 3),
+            "严格解析失败也必须按原始组去重计数"
+        );
     }
 
     /// 模板停用后用户不可见、也不能再建链。

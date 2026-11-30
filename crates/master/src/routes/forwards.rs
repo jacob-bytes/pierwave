@@ -717,13 +717,44 @@ pub(crate) async fn allocate_user_port_excluding(
     Ok(listen_port)
 }
 
+/// 自助转发下拉的服务器项：`{ id, name, online }`。
+///
+/// `online` 只认 `servers.status == "online"`；`offline`、历史脏值、从未连过
+/// 的服务器一律 `false`，不把未知状态猜成在线。列表与 `/me/summary` 的
+/// `forward_servers` 共用这一份实现，避免两处口径漂移。
+pub(crate) fn forward_server_options(
+    servers: &[Server],
+    allowance: &forwards::ForwardAllowance,
+) -> Vec<Value> {
+    let mut items: Vec<&Server> = if allowance.limit > 0 {
+        servers
+            .iter()
+            .filter(|server| allowance.allows_server(&server.id))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    items.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.id.cmp(&b.id)));
+    items
+        .into_iter()
+        .map(|server| {
+            json!({
+                "id": server.id,
+                "name": server.name,
+                "online": server.status == "online",
+            })
+        })
+        .collect()
+}
+
 /// 用户自己的转发列表：只按 `owner_user_id = 会话用户` 过滤。
 pub async fn me_list(State(state): State<AppState>, user: CurrentUser) -> AppResult<Json<Value>> {
     let allowance =
         repo::packages::forward_allowance(&state.db.pool, &user.0.id, repo::now()).await?;
     let used = repo::forwards::count_by_owner(&state.db.pool, &user.0.id).await?;
-    let servers: HashMap<String, Server> = repo::servers::list(&state.db.pool)
-        .await?
+    let server_list = repo::servers::list(&state.db.pool).await?;
+    let server_options = forward_server_options(&server_list, &allowance);
+    let servers: HashMap<String, Server> = server_list
         .into_iter()
         .map(|server| (server.id.clone(), server))
         .collect();
@@ -756,6 +787,10 @@ pub async fn me_list(State(state): State<AppState>, user: CurrentUser) -> AppRes
     Ok(Json(json!({
         "items": items,
         "quota": { "limit": allowance.limit, "used": used },
+        // 允许创建转发的服务器（同一份额度快照）。`servers` 是兼容别名，
+        // `available_servers` 是明确命名；两者形状一致，都带 `online`。
+        "servers": server_options.clone(),
+        "available_servers": server_options,
     })))
 }
 
