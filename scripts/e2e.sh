@@ -193,7 +193,14 @@ done
 [ "$ALICE_USED" = "9000" ] || { echo "FAIL: alice.used_bytes 期望 9000（(3000+1500)×2.0），实际 $ALICE_USED"; tail -20 "$WORK/agent.log"; exit 1; }
 echo "ok alice.used_bytes = 9000（加权后）"
 
-PACKAGE_USED=$(curl -sf -b "$WORK/cookie" "$BASE/api/v1/users?q=alice" | jget '["items"][0]["packages"][0]["used_bytes"]')
+# 套餐实例的 used_bytes 与用户累计值不在同一个写路径上落库，可能晚一拍；
+# 和上面的 ALICE_USED 一样轮询，避免偶发「用户已是 9000、实例还是 3000」。
+PACKAGE_USED=0
+for _ in $(seq 1 100); do
+  PACKAGE_USED=$(curl -sf -b "$WORK/cookie" "$BASE/api/v1/users?q=alice" 2>/dev/null | jget '["items"][0]["packages"][0]["used_bytes"]' 2>/dev/null || echo 0)
+  [ "$PACKAGE_USED" = "9000" ] && break
+  sleep 0.2
+done
 [ "$PACKAGE_USED" = "9000" ] || { echo "FAIL: 套餐实例 used_bytes 应为 9000，实际 $PACKAGE_USED"; exit 1; }
 
 # used_bytes 只能证明累计值到位，不能证明两条报告都已落库：
