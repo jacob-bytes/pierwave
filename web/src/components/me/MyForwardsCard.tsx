@@ -50,8 +50,6 @@ import {
 import type {
   MeForward,
   MeForwardQuota,
-  MeForwardServer,
-  MeForwardsResponse,
   MeSummary,
 } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
@@ -62,6 +60,7 @@ import {
   forwardCellClass,
   forwardHeadClass,
 } from "@/lib/meForwardsTable";
+import { resolveForwardServers } from "@/lib/meResources";
 import {
   createGate,
   entryLabel,
@@ -77,23 +76,6 @@ import { useIsDesktop } from "@/lib/useIsDesktop";
 import { cn } from "@/lib/utils";
 import { t, useI18n } from "@/i18n";
 import { MyForwardFormDialog } from "@/components/me/MyForwardFormDialog";
-
-/**
- * 允许自助转发的服务器来源。
- *
- * 契约主路径是 `/me/summary` 的 `forward_servers`；后端若把它放在
- * 列表响应的 `servers` / `available_servers` 里也能工作。字段存在但为
- * 空数组时视为「一个都不允许」，不再回落到另一个来源。
- */
-function allowedServers(
-  summary: MeSummary,
-  list: MeForwardsResponse | undefined,
-): MeForwardServer[] {
-  if (Array.isArray(summary.forward_servers)) return summary.forward_servers;
-  if (Array.isArray(list?.servers)) return list.servers;
-  if (Array.isArray(list?.available_servers)) return list.available_servers;
-  return [];
-}
 
 async function copyEntryAddress(address: string) {
   if (await copyText(address)) {
@@ -438,7 +420,7 @@ export function MyForwardsCard({ summary }: { summary: MeSummary }) {
   const data = forwards.data;
   const items = data?.items ?? [];
   const quota = data?.quota ?? null;
-  const servers = allowedServers(summary, data);
+  const servers = resolveForwardServers(summary.forward_servers, data);
   /*
    * 空 `forward_servers` 的解释：新后端返回 `forward_servers_reason`
    * （`forward_servers_empty` / `forward_limit_zero`），旧后端没有该字段。

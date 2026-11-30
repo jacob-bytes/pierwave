@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Loader2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { FormField } from "@/components/FormField";
+import { StatusDot } from "@/components/me/StatusDot";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -21,6 +22,7 @@ import {
 } from "@/components/ui/select";
 import type { ChainTemplate } from "@/lib/api";
 import { errorText } from "@/lib/errors";
+import { chainTemplateStatus } from "@/lib/serverStatusDot";
 import {
   chainActualEntryPort,
   entryPortInputError,
@@ -164,14 +166,47 @@ export function MyChainFormDialog({
               <SelectTrigger id="my-chain-template" className="w-full">
                 <SelectValue
                   placeholder={t("me.chains.form.templatePlaceholder")}
-                />
+                >
+                  {template?.name}
+                </SelectValue>
               </SelectTrigger>
-              <SelectContent>
-                {templates.map((item) => (
-                  <SelectItem key={item.id} value={item.id}>
-                    {item.name}
-                  </SelectItem>
-                ))}
+              {/* 窄屏下别让最长的名字把下拉撑出视口。 */}
+              <SelectContent className="max-w-[calc(100vw-2rem)]">
+                {templates.map((item) => {
+                  const status = chainTemplateStatus(item);
+                  return (
+                    <SelectItem
+                      key={item.id}
+                      value={item.id}
+                      textValue={item.name}
+                      title={t(status.titleKey, status.titleValues)}
+                      className="[&>span:last-child]:min-w-0"
+                    >
+                      <span className="flex w-full min-w-0 items-center gap-2">
+                        <StatusDot
+                          tone={status.tone}
+                          label={t(status.labelKey)}
+                        />
+                        <span className="min-w-0 flex-1 truncate">
+                          {item.name}
+                        </span>
+                        {/*
+                          右侧小字把「在线」说出来：390 触屏没有悬停，
+                          只靠颜色会让色觉障碍用户读不到状态。
+                        */}
+                        <span
+                          data-slot="status-summary"
+                          className="shrink-0 text-[11px] tabular-nums text-muted-foreground"
+                        >
+                          {t(
+                            status.summaryKey ?? status.labelKey,
+                            status.summaryValues,
+                          )}
+                        </span>
+                      </span>
+                    </SelectItem>
+                  );
+                })}
               </SelectContent>
             </Select>
             {template ? (

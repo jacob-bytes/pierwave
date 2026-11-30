@@ -18,12 +18,24 @@ function hasKey(dict, key) {
     .reduce((node, part) => (node == null ? undefined : node[part]), dict);
 }
 
-test("/me overview keeps only a full-width login-devices card", () => {
+test("/me overview keeps login devices full-width below the two-column row", () => {
   const overview = read("pages/me/Overview.tsx");
-  // 登录设备直接进入页面的纵向卡片流，不包并排网格。
+  // 两栏行只放流量卡 + 资源卡；登录设备仍在网格外面、独占整宽。
   assert.match(overview, /<LoginDevicesCard \/>/);
   assert.doesNotMatch(overview, /RecentLoginsCard/);
-  assert.doesNotMatch(overview, /lg:grid-cols-2/);
+  const pairStart = overview.indexOf('data-slot="me-overview-pair"');
+  const loginIndex = overview.indexOf("<LoginDevicesCard />");
+  assert.ok(pairStart > -1, "overview needs a me-overview-pair wrapper");
+  assert.ok(loginIndex > pairStart, "login devices must follow the pair");
+  const pair = overview.slice(pairStart, loginIndex);
+  assert.match(pair, /lg:grid-cols-2/);
+  assert.doesNotMatch(pair, /LoginDevicesCard/);
+  // 两栏之外不再有多余的并排网格。
+  assert.equal(
+    (overview.match(/lg:grid-cols-2/g) ?? []).length,
+    1,
+    "only the traffic + resources row is two-column",
+  );
 
   const card = read("components/me/LoginDevicesCard.tsx");
   assert.doesNotMatch(card, /RecentLoginsCard|sessions\.history/);

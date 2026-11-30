@@ -23,11 +23,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { StatusDot } from "@/components/me/StatusDot";
 import type { MeForward, MeForwardServer } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { errorText } from "@/lib/errors";
 import { entryLabel } from "@/lib/myForwards";
 import { useCreateMyForward } from "@/lib/queries";
+import { forwardServerStatus } from "@/lib/serverStatusDot";
 import {
   MY_FORWARD_PROTOCOLS,
   myForwardFormSchema,
@@ -194,16 +196,43 @@ export function MyForwardFormDialog({
                         disabled={pending}
                       >
                         <SelectTrigger id="my-forward-server" className="w-full">
+                          {/*
+                            显式给 SelectValue 子节点：Radix 就不会把选中项
+                            的整段内容 portal 回触发器，触发器保持「只有名称」。
+                          */}
                           <SelectValue
                             placeholder={t("me.forwards.serverPlaceholder")}
-                          />
+                          >
+                            {
+                              servers.find((server) => server.id === field.value)
+                                ?.name
+                            }
+                          </SelectValue>
                         </SelectTrigger>
-                        <SelectContent>
-                          {servers.map((server) => (
-                            <SelectItem key={server.id} value={server.id}>
-                              {server.name}
-                            </SelectItem>
-                          ))}
+                        {/* 窄屏下别让最长的名字把下拉撑出视口。 */}
+                        <SelectContent className="max-w-[calc(100vw-2rem)]">
+                          {servers.map((server) => {
+                            const status = forwardServerStatus(server);
+                            const label = t(status.labelKey);
+                            return (
+                              <SelectItem
+                                key={server.id}
+                                value={server.id}
+                                textValue={server.name}
+                                title={t(status.titleKey)}
+                                className="[&>span:last-child]:min-w-0"
+                              >
+                                <span className="flex w-full min-w-0 items-center gap-2">
+                                  <StatusDot tone={status.tone} label={label} />
+                                  {/* 选项文本里再补一份状态，SR 读 option 名称时也能听到。 */}
+                                  <span className="sr-only">{label}</span>
+                                  <span className="min-w-0 flex-1 truncate">
+                                    {server.name}
+                                  </span>
+                                </span>
+                              </SelectItem>
+                            );
+                          })}
                         </SelectContent>
                       </Select>
                     )}

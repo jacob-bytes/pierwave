@@ -1,0 +1,1353 @@
+{
+  "base": "http://127.0.0.1:61307",
+  "dist": "web/dist",
+  "generatedAt": "2026-11-30T16:45:03.463Z",
+  "screenshots": [
+    "overview-1440-dark.png",
+    "pair-1440-dark.png",
+    "resources-card-1440-dark.png",
+    "overview-390-dark.png",
+    "pair-390-dark.png",
+    "resources-card-390-dark.png",
+    "empty-overview-1440-dark.png",
+    "empty-pair-1440-dark.png",
+    "empty-resources-card-1440-dark.png",
+    "empty-overview-390-dark.png",
+    "empty-pair-390-dark.png",
+    "empty-resources-card-390-dark.png",
+    "overview-1440-light.png",
+    "pair-1440-light.png",
+    "resources-card-1440-light.png",
+    "overview-390-light.png",
+    "pair-390-light.png",
+    "resources-card-390-light.png",
+    "empty-overview-1440-light.png",
+    "empty-pair-1440-light.png",
+    "empty-resources-card-1440-light.png",
+    "empty-overview-390-light.png",
+    "empty-pair-390-light.png",
+    "empty-resources-card-390-light.png",
+    "fallback-1440-dark.png"
+  ],
+  "checks": [
+    {
+      "name": "1440/dark: 两张卡都存在",
+      "ok": true,
+      "detail": "{\"traffic\":{\"left\":148,\"top\":378.765625,\"right\":740,\"bottom\":690.765625,\"width\":592,\"height\":312},\"resources\":{\"left\":756,\"top\":378.765625,\"right\":1348,\"bottom\":690.765625,\"width\":592,\"height\":312}}"
+    },
+    {
+      "name": "1440/dark: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":{\"width\":1440,\"height\":1000},\"mainScrollWidth\":1384,\"mainClientWidth\":1384}"
+    },
+    {
+      "name": "1440/dark: 两张卡同一行且底边差 ≤1px",
+      "ok": true,
+      "detail": "{\"trafficTop\":378.765625,\"trafficBottom\":690.765625,\"resourcesTop\":378.765625,\"resourcesBottom\":690.765625}"
+    },
+    {
+      "name": "1440/dark: 左卡宽度约占一半（±5%，实测 49.3%）",
+      "ok": true,
+      "detail": "{\"trafficWidth\":592,\"pairWidth\":1200,\"ratio\":0.49333333333333335}"
+    },
+    {
+      "name": "1440/dark: 资源卡在流量卡右侧（无重叠）",
+      "ok": true,
+      "detail": "{\"trafficRight\":740,\"resourcesLeft\":756}"
+    },
+    {
+      "name": "1440/dark: 登录设备整宽在两张卡下方",
+      "ok": true,
+      "detail": "{\"login\":{\"left\":148,\"top\":706.765625,\"right\":1348,\"bottom\":936.84375,\"width\":1200,\"height\":230.078125},\"pair\":{\"left\":148,\"top\":378.765625,\"right\":1348,\"bottom\":690.765625,\"width\":1200,\"height\":312}}"
+    },
+    {
+      "name": "1440/dark: 三块资源齐全（节点 / 服务器 / 模板）",
+      "ok": true,
+      "detail": "[{\"resource\":\"nodes\",\"left\":772,\"top\":438.765625,\"right\":1332,\"bottom\":511.5625,\"width\":560,\"height\":72.796875},{\"resource\":\"forwards\",\"left\":772,\"top\":511.5625,\"right\":1332,\"bottom\":596.375,\"width\":560,\"height\":84.8125},{\"resource\":\"templates\",\"left\":772,\"top\":596.375,\"right\":1332,\"bottom\":674.765625,\"width\":560,\"height\":78.390625}]"
+    },
+    {
+      "name": "1440/dark: 节点数与接口一致（6 台）",
+      "ok": true,
+      "detail": "6 台"
+    },
+    {
+      "name": "1440/dark: 协议分布按 nodes[].protocol 聚合（VLESS 3 / TROJAN 2 / VMESS 1）",
+      "ok": true,
+      "detail": "[{\"protocol\":\"vless\",\"count\":\"3\",\"text\":\"VLESS3\"},{\"protocol\":\"trojan\",\"count\":\"2\",\"text\":\"TROJAN2\"},{\"protocol\":\"vmess\",\"count\":\"1\",\"text\":\"VMESS1\"}]"
+    },
+    {
+      "name": "1440/dark: 可转发服务器数 4、已授权、最多 3 个名字 + +1",
+      "ok": true,
+      "detail": "{\"count\":\"4 台\",\"authorized\":\"已授权\",\"names\":\"香港出口、新加坡中转、东京节点+1\"}"
+    },
+    {
+      "name": "1440/dark: 转发链模板 3 个、3 个名字、额度 5",
+      "ok": true,
+      "detail": "{\"count\":\"3 个\",\"names\":\"香港 → 日本、新加坡 → 洛杉矶、东京 → 香港\",\"quota\":\"额度 5\"}"
+    },
+    {
+      "name": "1440/dark: 不出现用户端拿不到的在线 / 离线状态",
+      "ok": true,
+      "detail": "资源概览可用节点6 台VLESS3TROJAN2VMESS1可转发服务器4 台已授权香港出口、新加坡中转、东京节点+1转发链模板3 个香港 → 日本、新加坡 → 洛杉矶、东京 → 香港额度 5"
+    },
+    {
+      "name": "1440/dark: 卡头是「资源概览」且三块标题齐全",
+      "ok": true,
+      "detail": "资源概览可用节点6 台VLESS3TROJAN2VMESS1可转发服务器4 台已授权香港出口、新加坡中转、东京节点+1转发链模板3 个香港 → 日本、新加坡 → 洛杉矶、东京 → 香港额度 5"
+    },
+    {
+      "name": "1440/dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "390/dark: 两张卡都存在",
+      "ok": true,
+      "detail": "{\"traffic\":{\"left\":24,\"top\":493.765625,\"right\":366,\"bottom\":805.765625,\"width\":342,\"height\":312},\"resources\":{\"left\":24,\"top\":821.765625,\"right\":366,\"bottom\":1109.125,\"width\":342,\"height\":287.359375}}"
+    },
+    {
+      "name": "390/dark: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":{\"width\":390,\"height\":844},\"mainScrollWidth\":390,\"mainClientWidth\":390}"
+    },
+    {
+      "name": "390/dark: 单列堆叠，资源卡在流量卡下方",
+      "ok": true,
+      "detail": "{\"trafficBottom\":805.765625,\"resourcesTop\":821.765625,\"trafficLeft\":24,\"resourcesLeft\":24}"
+    },
+    {
+      "name": "390/dark: 资源卡与流量卡等宽（同列）",
+      "ok": true,
+      "detail": "{\"trafficWidth\":342,\"resourcesWidth\":342}"
+    },
+    {
+      "name": "390/dark: 登录设备整宽在两张卡下方",
+      "ok": true,
+      "detail": "{\"login\":{\"left\":24,\"top\":1125.125,\"right\":366,\"bottom\":1355.203125,\"width\":342,\"height\":230.078125},\"pair\":{\"left\":24,\"top\":493.765625,\"right\":366,\"bottom\":1109.125,\"width\":342,\"height\":615.359375}}"
+    },
+    {
+      "name": "390/dark: 三块资源齐全（节点 / 服务器 / 模板）",
+      "ok": true,
+      "detail": "[{\"resource\":\"nodes\",\"left\":40,\"top\":881.765625,\"right\":350,\"bottom\":943.15625,\"width\":310,\"height\":61.390625},{\"resource\":\"forwards\",\"left\":40,\"top\":943.15625,\"right\":350,\"bottom\":1014.734375,\"width\":310,\"height\":71.578125},{\"resource\":\"templates\",\"left\":40,\"top\":1014.734375,\"right\":350,\"bottom\":1093.125,\"width\":310,\"height\":78.390625}]"
+    },
+    {
+      "name": "390/dark: 节点数与接口一致（6 台）",
+      "ok": true,
+      "detail": "6 台"
+    },
+    {
+      "name": "390/dark: 协议分布按 nodes[].protocol 聚合（VLESS 3 / TROJAN 2 / VMESS 1）",
+      "ok": true,
+      "detail": "[{\"protocol\":\"vless\",\"count\":\"3\",\"text\":\"VLESS3\"},{\"protocol\":\"trojan\",\"count\":\"2\",\"text\":\"TROJAN2\"},{\"protocol\":\"vmess\",\"count\":\"1\",\"text\":\"VMESS1\"}]"
+    },
+    {
+      "name": "390/dark: 可转发服务器数 4、已授权、最多 3 个名字 + +1",
+      "ok": true,
+      "detail": "{\"count\":\"4 台\",\"authorized\":\"已授权\",\"names\":\"香港出口、新加坡中转、东京节点+1\"}"
+    },
+    {
+      "name": "390/dark: 转发链模板 3 个、3 个名字、额度 5",
+      "ok": true,
+      "detail": "{\"count\":\"3 个\",\"names\":\"香港 → 日本、新加坡 → 洛杉矶、东京 → 香港\",\"quota\":\"额度 5\"}"
+    },
+    {
+      "name": "390/dark: 不出现用户端拿不到的在线 / 离线状态",
+      "ok": true,
+      "detail": "资源概览可用节点6 台VLESS3TROJAN2VMESS1可转发服务器4 台已授权香港出口、新加坡中转、东京节点+1转发链模板3 个香港 → 日本、新加坡 → 洛杉矶、东京 → 香港额度 5"
+    },
+    {
+      "name": "390/dark: 卡头是「资源概览」且三块标题齐全",
+      "ok": true,
+      "detail": "资源概览可用节点6 台VLESS3TROJAN2VMESS1可转发服务器4 台已授权香港出口、新加坡中转、东京节点+1转发链模板3 个香港 → 日本、新加坡 → 洛杉矶、东京 → 香港额度 5"
+    },
+    {
+      "name": "390/dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "1440/dark/empty: 两张卡都存在",
+      "ok": true,
+      "detail": "{\"traffic\":{\"left\":148,\"top\":378.765625,\"right\":740,\"bottom\":690.765625,\"width\":592,\"height\":312},\"resources\":{\"left\":756,\"top\":378.765625,\"right\":1348,\"bottom\":690.765625,\"width\":592,\"height\":312}}"
+    },
+    {
+      "name": "1440/dark/empty: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":{\"width\":1440,\"height\":1000},\"mainScrollWidth\":1384,\"mainClientWidth\":1384}"
+    },
+    {
+      "name": "1440/dark/empty: 两张卡同一行且底边差 ≤1px",
+      "ok": true,
+      "detail": "{\"trafficTop\":378.765625,\"trafficBottom\":690.765625,\"resourcesTop\":378.765625,\"resourcesBottom\":690.765625}"
+    },
+    {
+      "name": "1440/dark/empty: 左卡宽度约占一半（±5%，实测 49.3%）",
+      "ok": true,
+      "detail": "{\"trafficWidth\":592,\"pairWidth\":1200,\"ratio\":0.49333333333333335}"
+    },
+    {
+      "name": "1440/dark/empty: 资源卡在流量卡右侧（无重叠）",
+      "ok": true,
+      "detail": "{\"trafficRight\":740,\"resourcesLeft\":756}"
+    },
+    {
+      "name": "1440/dark/empty: 登录设备整宽在两张卡下方",
+      "ok": true,
+      "detail": "{\"login\":{\"left\":148,\"top\":706.765625,\"right\":1348,\"bottom\":936.84375,\"width\":1200,\"height\":230.078125},\"pair\":{\"left\":148,\"top\":378.765625,\"right\":1348,\"bottom\":690.765625,\"width\":1200,\"height\":312}}"
+    },
+    {
+      "name": "1440/dark/empty: 三块资源齐全（节点 / 服务器 / 模板）",
+      "ok": true,
+      "detail": "[{\"resource\":\"nodes\",\"left\":772,\"top\":438.765625,\"right\":1332,\"bottom\":513.765625,\"width\":560,\"height\":75},{\"resource\":\"forwards\",\"left\":772,\"top\":513.765625,\"right\":1332,\"bottom\":600.765625,\"width\":560,\"height\":87},{\"resource\":\"templates\",\"left\":772,\"top\":600.765625,\"right\":1332,\"bottom\":674.765625,\"width\":560,\"height\":74}]"
+    },
+    {
+      "name": "1440/dark/empty: 无节点显示 — 与「暂无可用节点」",
+      "ok": true,
+      "detail": "{\"count\":\"—\",\"empty\":\"暂无可用节点\"}"
+    },
+    {
+      "name": "1440/dark/empty: 未授权转发服务器显示「未授权」",
+      "ok": true,
+      "detail": "{\"count\":\"未授权\",\"authorized\":null}"
+    },
+    {
+      "name": "1440/dark/empty: 未绑定模板显示「未绑定」且没有配额行",
+      "ok": true,
+      "detail": "{\"count\":\"未绑定\",\"quota\":null}"
+    },
+    {
+      "name": "1440/dark/empty: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "390/dark/empty: 两张卡都存在",
+      "ok": true,
+      "detail": "{\"traffic\":{\"left\":24,\"top\":493.765625,\"right\":366,\"bottom\":805.765625,\"width\":342,\"height\":312},\"resources\":{\"left\":24,\"top\":821.765625,\"right\":366,\"bottom\":1036.9375,\"width\":342,\"height\":215.171875}}"
+    },
+    {
+      "name": "390/dark/empty: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":{\"width\":390,\"height\":844},\"mainScrollWidth\":390,\"mainClientWidth\":390}"
+    },
+    {
+      "name": "390/dark/empty: 单列堆叠，资源卡在流量卡下方",
+      "ok": true,
+      "detail": "{\"trafficBottom\":805.765625,\"resourcesTop\":821.765625,\"trafficLeft\":24,\"resourcesLeft\":24}"
+    },
+    {
+      "name": "390/dark/empty: 资源卡与流量卡等宽（同列）",
+      "ok": true,
+      "detail": "{\"trafficWidth\":342,\"resourcesWidth\":342}"
+    },
+    {
+      "name": "390/dark/empty: 登录设备整宽在两张卡下方",
+      "ok": true,
+      "detail": "{\"login\":{\"left\":24,\"top\":1052.9375,\"right\":366,\"bottom\":1283.015625,\"width\":342,\"height\":230.078125},\"pair\":{\"left\":24,\"top\":493.765625,\"right\":366,\"bottom\":1036.9375,\"width\":342,\"height\":543.171875}}"
+    },
+    {
+      "name": "390/dark/empty: 三块资源齐全（节点 / 服务器 / 模板）",
+      "ok": true,
+      "detail": "[{\"resource\":\"nodes\",\"left\":40,\"top\":881.765625,\"right\":350,\"bottom\":939.15625,\"width\":310,\"height\":57.390625},{\"resource\":\"forwards\",\"left\":40,\"top\":939.15625,\"right\":350,\"bottom\":986.546875,\"width\":310,\"height\":47.390625},{\"resource\":\"templates\",\"left\":40,\"top\":986.546875,\"right\":350,\"bottom\":1020.9375,\"width\":310,\"height\":34.390625}]"
+    },
+    {
+      "name": "390/dark/empty: 无节点显示 — 与「暂无可用节点」",
+      "ok": true,
+      "detail": "{\"count\":\"—\",\"empty\":\"暂无可用节点\"}"
+    },
+    {
+      "name": "390/dark/empty: 未授权转发服务器显示「未授权」",
+      "ok": true,
+      "detail": "{\"count\":\"未授权\",\"authorized\":null}"
+    },
+    {
+      "name": "390/dark/empty: 未绑定模板显示「未绑定」且没有配额行",
+      "ok": true,
+      "detail": "{\"count\":\"未绑定\",\"quota\":null}"
+    },
+    {
+      "name": "390/dark/empty: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "1440/light: 两张卡都存在",
+      "ok": true,
+      "detail": "{\"traffic\":{\"left\":148,\"top\":378.765625,\"right\":740,\"bottom\":690.765625,\"width\":592,\"height\":312},\"resources\":{\"left\":756,\"top\":378.765625,\"right\":1348,\"bottom\":690.765625,\"width\":592,\"height\":312}}"
+    },
+    {
+      "name": "1440/light: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":{\"width\":1440,\"height\":1000},\"mainScrollWidth\":1384,\"mainClientWidth\":1384}"
+    },
+    {
+      "name": "1440/light: 两张卡同一行且底边差 ≤1px",
+      "ok": true,
+      "detail": "{\"trafficTop\":378.765625,\"trafficBottom\":690.765625,\"resourcesTop\":378.765625,\"resourcesBottom\":690.765625}"
+    },
+    {
+      "name": "1440/light: 左卡宽度约占一半（±5%，实测 49.3%）",
+      "ok": true,
+      "detail": "{\"trafficWidth\":592,\"pairWidth\":1200,\"ratio\":0.49333333333333335}"
+    },
+    {
+      "name": "1440/light: 资源卡在流量卡右侧（无重叠）",
+      "ok": true,
+      "detail": "{\"trafficRight\":740,\"resourcesLeft\":756}"
+    },
+    {
+      "name": "1440/light: 登录设备整宽在两张卡下方",
+      "ok": true,
+      "detail": "{\"login\":{\"left\":148,\"top\":706.765625,\"right\":1348,\"bottom\":936.84375,\"width\":1200,\"height\":230.078125},\"pair\":{\"left\":148,\"top\":378.765625,\"right\":1348,\"bottom\":690.765625,\"width\":1200,\"height\":312}}"
+    },
+    {
+      "name": "1440/light: 三块资源齐全（节点 / 服务器 / 模板）",
+      "ok": true,
+      "detail": "[{\"resource\":\"nodes\",\"left\":772,\"top\":438.765625,\"right\":1332,\"bottom\":511.5625,\"width\":560,\"height\":72.796875},{\"resource\":\"forwards\",\"left\":772,\"top\":511.5625,\"right\":1332,\"bottom\":596.375,\"width\":560,\"height\":84.8125},{\"resource\":\"templates\",\"left\":772,\"top\":596.375,\"right\":1332,\"bottom\":674.765625,\"width\":560,\"height\":78.390625}]"
+    },
+    {
+      "name": "1440/light: 节点数与接口一致（6 台）",
+      "ok": true,
+      "detail": "6 台"
+    },
+    {
+      "name": "1440/light: 协议分布按 nodes[].protocol 聚合（VLESS 3 / TROJAN 2 / VMESS 1）",
+      "ok": true,
+      "detail": "[{\"protocol\":\"vless\",\"count\":\"3\",\"text\":\"VLESS3\"},{\"protocol\":\"trojan\",\"count\":\"2\",\"text\":\"TROJAN2\"},{\"protocol\":\"vmess\",\"count\":\"1\",\"text\":\"VMESS1\"}]"
+    },
+    {
+      "name": "1440/light: 可转发服务器数 4、已授权、最多 3 个名字 + +1",
+      "ok": true,
+      "detail": "{\"count\":\"4 台\",\"authorized\":\"已授权\",\"names\":\"香港出口、新加坡中转、东京节点+1\"}"
+    },
+    {
+      "name": "1440/light: 转发链模板 3 个、3 个名字、额度 5",
+      "ok": true,
+      "detail": "{\"count\":\"3 个\",\"names\":\"香港 → 日本、新加坡 → 洛杉矶、东京 → 香港\",\"quota\":\"额度 5\"}"
+    },
+    {
+      "name": "1440/light: 不出现用户端拿不到的在线 / 离线状态",
+      "ok": true,
+      "detail": "资源概览可用节点6 台VLESS3TROJAN2VMESS1可转发服务器4 台已授权香港出口、新加坡中转、东京节点+1转发链模板3 个香港 → 日本、新加坡 → 洛杉矶、东京 → 香港额度 5"
+    },
+    {
+      "name": "1440/light: 卡头是「资源概览」且三块标题齐全",
+      "ok": true,
+      "detail": "资源概览可用节点6 台VLESS3TROJAN2VMESS1可转发服务器4 台已授权香港出口、新加坡中转、东京节点+1转发链模板3 个香港 → 日本、新加坡 → 洛杉矶、东京 → 香港额度 5"
+    },
+    {
+      "name": "1440/light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "390/light: 两张卡都存在",
+      "ok": true,
+      "detail": "{\"traffic\":{\"left\":24,\"top\":493.765625,\"right\":366,\"bottom\":805.765625,\"width\":342,\"height\":312},\"resources\":{\"left\":24,\"top\":821.765625,\"right\":366,\"bottom\":1109.125,\"width\":342,\"height\":287.359375}}"
+    },
+    {
+      "name": "390/light: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":{\"width\":390,\"height\":844},\"mainScrollWidth\":390,\"mainClientWidth\":390}"
+    },
+    {
+      "name": "390/light: 单列堆叠，资源卡在流量卡下方",
+      "ok": true,
+      "detail": "{\"trafficBottom\":805.765625,\"resourcesTop\":821.765625,\"trafficLeft\":24,\"resourcesLeft\":24}"
+    },
+    {
+      "name": "390/light: 资源卡与流量卡等宽（同列）",
+      "ok": true,
+      "detail": "{\"trafficWidth\":342,\"resourcesWidth\":342}"
+    },
+    {
+      "name": "390/light: 登录设备整宽在两张卡下方",
+      "ok": true,
+      "detail": "{\"login\":{\"left\":24,\"top\":1125.125,\"right\":366,\"bottom\":1355.203125,\"width\":342,\"height\":230.078125},\"pair\":{\"left\":24,\"top\":493.765625,\"right\":366,\"bottom\":1109.125,\"width\":342,\"height\":615.359375}}"
+    },
+    {
+      "name": "390/light: 三块资源齐全（节点 / 服务器 / 模板）",
+      "ok": true,
+      "detail": "[{\"resource\":\"nodes\",\"left\":40,\"top\":881.765625,\"right\":350,\"bottom\":943.15625,\"width\":310,\"height\":61.390625},{\"resource\":\"forwards\",\"left\":40,\"top\":943.15625,\"right\":350,\"bottom\":1014.734375,\"width\":310,\"height\":71.578125},{\"resource\":\"templates\",\"left\":40,\"top\":1014.734375,\"right\":350,\"bottom\":1093.125,\"width\":310,\"height\":78.390625}]"
+    },
+    {
+      "name": "390/light: 节点数与接口一致（6 台）",
+      "ok": true,
+      "detail": "6 台"
+    },
+    {
+      "name": "390/light: 协议分布按 nodes[].protocol 聚合（VLESS 3 / TROJAN 2 / VMESS 1）",
+      "ok": true,
+      "detail": "[{\"protocol\":\"vless\",\"count\":\"3\",\"text\":\"VLESS3\"},{\"protocol\":\"trojan\",\"count\":\"2\",\"text\":\"TROJAN2\"},{\"protocol\":\"vmess\",\"count\":\"1\",\"text\":\"VMESS1\"}]"
+    },
+    {
+      "name": "390/light: 可转发服务器数 4、已授权、最多 3 个名字 + +1",
+      "ok": true,
+      "detail": "{\"count\":\"4 台\",\"authorized\":\"已授权\",\"names\":\"香港出口、新加坡中转、东京节点+1\"}"
+    },
+    {
+      "name": "390/light: 转发链模板 3 个、3 个名字、额度 5",
+      "ok": true,
+      "detail": "{\"count\":\"3 个\",\"names\":\"香港 → 日本、新加坡 → 洛杉矶、东京 → 香港\",\"quota\":\"额度 5\"}"
+    },
+    {
+      "name": "390/light: 不出现用户端拿不到的在线 / 离线状态",
+      "ok": true,
+      "detail": "资源概览可用节点6 台VLESS3TROJAN2VMESS1可转发服务器4 台已授权香港出口、新加坡中转、东京节点+1转发链模板3 个香港 → 日本、新加坡 → 洛杉矶、东京 → 香港额度 5"
+    },
+    {
+      "name": "390/light: 卡头是「资源概览」且三块标题齐全",
+      "ok": true,
+      "detail": "资源概览可用节点6 台VLESS3TROJAN2VMESS1可转发服务器4 台已授权香港出口、新加坡中转、东京节点+1转发链模板3 个香港 → 日本、新加坡 → 洛杉矶、东京 → 香港额度 5"
+    },
+    {
+      "name": "390/light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "1440/light/empty: 两张卡都存在",
+      "ok": true,
+      "detail": "{\"traffic\":{\"left\":148,\"top\":378.765625,\"right\":740,\"bottom\":690.765625,\"width\":592,\"height\":312},\"resources\":{\"left\":756,\"top\":378.765625,\"right\":1348,\"bottom\":690.765625,\"width\":592,\"height\":312}}"
+    },
+    {
+      "name": "1440/light/empty: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":{\"width\":1440,\"height\":1000},\"mainScrollWidth\":1384,\"mainClientWidth\":1384}"
+    },
+    {
+      "name": "1440/light/empty: 两张卡同一行且底边差 ≤1px",
+      "ok": true,
+      "detail": "{\"trafficTop\":378.765625,\"trafficBottom\":690.765625,\"resourcesTop\":378.765625,\"resourcesBottom\":690.765625}"
+    },
+    {
+      "name": "1440/light/empty: 左卡宽度约占一半（±5%，实测 49.3%）",
+      "ok": true,
+      "detail": "{\"trafficWidth\":592,\"pairWidth\":1200,\"ratio\":0.49333333333333335}"
+    },
+    {
+      "name": "1440/light/empty: 资源卡在流量卡右侧（无重叠）",
+      "ok": true,
+      "detail": "{\"trafficRight\":740,\"resourcesLeft\":756}"
+    },
+    {
+      "name": "1440/light/empty: 登录设备整宽在两张卡下方",
+      "ok": true,
+      "detail": "{\"login\":{\"left\":148,\"top\":706.765625,\"right\":1348,\"bottom\":936.84375,\"width\":1200,\"height\":230.078125},\"pair\":{\"left\":148,\"top\":378.765625,\"right\":1348,\"bottom\":690.765625,\"width\":1200,\"height\":312}}"
+    },
+    {
+      "name": "1440/light/empty: 三块资源齐全（节点 / 服务器 / 模板）",
+      "ok": true,
+      "detail": "[{\"resource\":\"nodes\",\"left\":772,\"top\":438.765625,\"right\":1332,\"bottom\":513.765625,\"width\":560,\"height\":75},{\"resource\":\"forwards\",\"left\":772,\"top\":513.765625,\"right\":1332,\"bottom\":600.765625,\"width\":560,\"height\":87},{\"resource\":\"templates\",\"left\":772,\"top\":600.765625,\"right\":1332,\"bottom\":674.765625,\"width\":560,\"height\":74}]"
+    },
+    {
+      "name": "1440/light/empty: 无节点显示 — 与「暂无可用节点」",
+      "ok": true,
+      "detail": "{\"count\":\"—\",\"empty\":\"暂无可用节点\"}"
+    },
+    {
+      "name": "1440/light/empty: 未授权转发服务器显示「未授权」",
+      "ok": true,
+      "detail": "{\"count\":\"未授权\",\"authorized\":null}"
+    },
+    {
+      "name": "1440/light/empty: 未绑定模板显示「未绑定」且没有配额行",
+      "ok": true,
+      "detail": "{\"count\":\"未绑定\",\"quota\":null}"
+    },
+    {
+      "name": "1440/light/empty: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "390/light/empty: 两张卡都存在",
+      "ok": true,
+      "detail": "{\"traffic\":{\"left\":24,\"top\":493.765625,\"right\":366,\"bottom\":805.765625,\"width\":342,\"height\":312},\"resources\":{\"left\":24,\"top\":821.765625,\"right\":366,\"bottom\":1036.9375,\"width\":342,\"height\":215.171875}}"
+    },
+    {
+      "name": "390/light/empty: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":{\"width\":390,\"height\":844},\"mainScrollWidth\":390,\"mainClientWidth\":390}"
+    },
+    {
+      "name": "390/light/empty: 单列堆叠，资源卡在流量卡下方",
+      "ok": true,
+      "detail": "{\"trafficBottom\":805.765625,\"resourcesTop\":821.765625,\"trafficLeft\":24,\"resourcesLeft\":24}"
+    },
+    {
+      "name": "390/light/empty: 资源卡与流量卡等宽（同列）",
+      "ok": true,
+      "detail": "{\"trafficWidth\":342,\"resourcesWidth\":342}"
+    },
+    {
+      "name": "390/light/empty: 登录设备整宽在两张卡下方",
+      "ok": true,
+      "detail": "{\"login\":{\"left\":24,\"top\":1052.9375,\"right\":366,\"bottom\":1283.015625,\"width\":342,\"height\":230.078125},\"pair\":{\"left\":24,\"top\":493.765625,\"right\":366,\"bottom\":1036.9375,\"width\":342,\"height\":543.171875}}"
+    },
+    {
+      "name": "390/light/empty: 三块资源齐全（节点 / 服务器 / 模板）",
+      "ok": true,
+      "detail": "[{\"resource\":\"nodes\",\"left\":40,\"top\":881.765625,\"right\":350,\"bottom\":939.15625,\"width\":310,\"height\":57.390625},{\"resource\":\"forwards\",\"left\":40,\"top\":939.15625,\"right\":350,\"bottom\":986.546875,\"width\":310,\"height\":47.390625},{\"resource\":\"templates\",\"left\":40,\"top\":986.546875,\"right\":350,\"bottom\":1020.9375,\"width\":310,\"height\":34.390625}]"
+    },
+    {
+      "name": "390/light/empty: 无节点显示 — 与「暂无可用节点」",
+      "ok": true,
+      "detail": "{\"count\":\"—\",\"empty\":\"暂无可用节点\"}"
+    },
+    {
+      "name": "390/light/empty: 未授权转发服务器显示「未授权」",
+      "ok": true,
+      "detail": "{\"count\":\"未授权\",\"authorized\":null}"
+    },
+    {
+      "name": "390/light/empty: 未绑定模板显示「未绑定」且没有配额行",
+      "ok": true,
+      "detail": "{\"count\":\"未绑定\",\"quota\":null}"
+    },
+    {
+      "name": "390/light/empty: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "1440/dark/fallback: summary 缺 forward_servers 时回落到 /me/forwards（2 台）",
+      "ok": true,
+      "detail": "{\"count\":\"2 台\",\"names\":\"回落的香港入口、回落的东京入口\"}"
+    },
+    {
+      "name": "1440/dark/fallback: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    }
+  ],
+  "metrics": {
+    "1440/dark": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1384,
+      "mainClientWidth": 1384,
+      "pair": {
+        "left": 148,
+        "top": 378.765625,
+        "right": 1348,
+        "bottom": 690.765625,
+        "width": 1200,
+        "height": 312
+      },
+      "traffic": {
+        "left": 148,
+        "top": 378.765625,
+        "right": 740,
+        "bottom": 690.765625,
+        "width": 592,
+        "height": 312
+      },
+      "resources": {
+        "left": 756,
+        "top": 378.765625,
+        "right": 1348,
+        "bottom": 690.765625,
+        "width": 592,
+        "height": 312
+      },
+      "login": {
+        "left": 148,
+        "top": 706.765625,
+        "right": 1348,
+        "bottom": 936.84375,
+        "width": 1200,
+        "height": 230.078125
+      },
+      "pairColumns": "592px 592px",
+      "blocks": [
+        {
+          "resource": "nodes",
+          "left": 772,
+          "top": 438.765625,
+          "right": 1332,
+          "bottom": 511.5625,
+          "width": 560,
+          "height": 72.796875
+        },
+        {
+          "resource": "forwards",
+          "left": 772,
+          "top": 511.5625,
+          "right": 1332,
+          "bottom": 596.375,
+          "width": 560,
+          "height": 84.8125
+        },
+        {
+          "resource": "templates",
+          "left": 772,
+          "top": 596.375,
+          "right": 1332,
+          "bottom": 674.765625,
+          "width": 560,
+          "height": 78.390625
+        }
+      ],
+      "text": {
+        "card": "资源概览可用节点6 台VLESS3TROJAN2VMESS1可转发服务器4 台已授权香港出口、新加坡中转、东京节点+1转发链模板3 个香港 → 日本、新加坡 → 洛杉矶、东京 → 香港额度 5",
+        "nodesCount": "6 台",
+        "nodesEmpty": null,
+        "protocols": [
+          {
+            "protocol": "vless",
+            "count": "3",
+            "text": "VLESS3"
+          },
+          {
+            "protocol": "trojan",
+            "count": "2",
+            "text": "TROJAN2"
+          },
+          {
+            "protocol": "vmess",
+            "count": "1",
+            "text": "VMESS1"
+          }
+        ],
+        "forwardCount": "4 台",
+        "forwardAuthorized": "已授权",
+        "forwardNames": "香港出口、新加坡中转、东京节点+1",
+        "templateCount": "3 个",
+        "templateNames": "香港 → 日本、新加坡 → 洛杉矶、东京 → 香港",
+        "templateQuota": "额度 5"
+      }
+    },
+    "390/dark": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "pair": {
+        "left": 24,
+        "top": 493.765625,
+        "right": 366,
+        "bottom": 1109.125,
+        "width": 342,
+        "height": 615.359375
+      },
+      "traffic": {
+        "left": 24,
+        "top": 493.765625,
+        "right": 366,
+        "bottom": 805.765625,
+        "width": 342,
+        "height": 312
+      },
+      "resources": {
+        "left": 24,
+        "top": 821.765625,
+        "right": 366,
+        "bottom": 1109.125,
+        "width": 342,
+        "height": 287.359375
+      },
+      "login": {
+        "left": 24,
+        "top": 1125.125,
+        "right": 366,
+        "bottom": 1355.203125,
+        "width": 342,
+        "height": 230.078125
+      },
+      "pairColumns": "342px",
+      "blocks": [
+        {
+          "resource": "nodes",
+          "left": 40,
+          "top": 881.765625,
+          "right": 350,
+          "bottom": 943.15625,
+          "width": 310,
+          "height": 61.390625
+        },
+        {
+          "resource": "forwards",
+          "left": 40,
+          "top": 943.15625,
+          "right": 350,
+          "bottom": 1014.734375,
+          "width": 310,
+          "height": 71.578125
+        },
+        {
+          "resource": "templates",
+          "left": 40,
+          "top": 1014.734375,
+          "right": 350,
+          "bottom": 1093.125,
+          "width": 310,
+          "height": 78.390625
+        }
+      ],
+      "text": {
+        "card": "资源概览可用节点6 台VLESS3TROJAN2VMESS1可转发服务器4 台已授权香港出口、新加坡中转、东京节点+1转发链模板3 个香港 → 日本、新加坡 → 洛杉矶、东京 → 香港额度 5",
+        "nodesCount": "6 台",
+        "nodesEmpty": null,
+        "protocols": [
+          {
+            "protocol": "vless",
+            "count": "3",
+            "text": "VLESS3"
+          },
+          {
+            "protocol": "trojan",
+            "count": "2",
+            "text": "TROJAN2"
+          },
+          {
+            "protocol": "vmess",
+            "count": "1",
+            "text": "VMESS1"
+          }
+        ],
+        "forwardCount": "4 台",
+        "forwardAuthorized": "已授权",
+        "forwardNames": "香港出口、新加坡中转、东京节点+1",
+        "templateCount": "3 个",
+        "templateNames": "香港 → 日本、新加坡 → 洛杉矶、东京 → 香港",
+        "templateQuota": "额度 5"
+      }
+    },
+    "1440/dark/empty": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1384,
+      "mainClientWidth": 1384,
+      "pair": {
+        "left": 148,
+        "top": 378.765625,
+        "right": 1348,
+        "bottom": 690.765625,
+        "width": 1200,
+        "height": 312
+      },
+      "traffic": {
+        "left": 148,
+        "top": 378.765625,
+        "right": 740,
+        "bottom": 690.765625,
+        "width": 592,
+        "height": 312
+      },
+      "resources": {
+        "left": 756,
+        "top": 378.765625,
+        "right": 1348,
+        "bottom": 690.765625,
+        "width": 592,
+        "height": 312
+      },
+      "login": {
+        "left": 148,
+        "top": 706.765625,
+        "right": 1348,
+        "bottom": 936.84375,
+        "width": 1200,
+        "height": 230.078125
+      },
+      "pairColumns": "592px 592px",
+      "blocks": [
+        {
+          "resource": "nodes",
+          "left": 772,
+          "top": 438.765625,
+          "right": 1332,
+          "bottom": 513.765625,
+          "width": 560,
+          "height": 75
+        },
+        {
+          "resource": "forwards",
+          "left": 772,
+          "top": 513.765625,
+          "right": 1332,
+          "bottom": 600.765625,
+          "width": 560,
+          "height": 87
+        },
+        {
+          "resource": "templates",
+          "left": 772,
+          "top": 600.765625,
+          "right": 1332,
+          "bottom": 674.765625,
+          "width": 560,
+          "height": 74
+        }
+      ],
+      "text": {
+        "card": "资源概览可用节点—暂无可用节点可转发服务器未授权转发链模板未绑定",
+        "nodesCount": "—",
+        "nodesEmpty": "暂无可用节点",
+        "protocols": [],
+        "forwardCount": "未授权",
+        "forwardAuthorized": null,
+        "forwardNames": null,
+        "templateCount": "未绑定",
+        "templateNames": null,
+        "templateQuota": null
+      }
+    },
+    "390/dark/empty": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "pair": {
+        "left": 24,
+        "top": 493.765625,
+        "right": 366,
+        "bottom": 1036.9375,
+        "width": 342,
+        "height": 543.171875
+      },
+      "traffic": {
+        "left": 24,
+        "top": 493.765625,
+        "right": 366,
+        "bottom": 805.765625,
+        "width": 342,
+        "height": 312
+      },
+      "resources": {
+        "left": 24,
+        "top": 821.765625,
+        "right": 366,
+        "bottom": 1036.9375,
+        "width": 342,
+        "height": 215.171875
+      },
+      "login": {
+        "left": 24,
+        "top": 1052.9375,
+        "right": 366,
+        "bottom": 1283.015625,
+        "width": 342,
+        "height": 230.078125
+      },
+      "pairColumns": "342px",
+      "blocks": [
+        {
+          "resource": "nodes",
+          "left": 40,
+          "top": 881.765625,
+          "right": 350,
+          "bottom": 939.15625,
+          "width": 310,
+          "height": 57.390625
+        },
+        {
+          "resource": "forwards",
+          "left": 40,
+          "top": 939.15625,
+          "right": 350,
+          "bottom": 986.546875,
+          "width": 310,
+          "height": 47.390625
+        },
+        {
+          "resource": "templates",
+          "left": 40,
+          "top": 986.546875,
+          "right": 350,
+          "bottom": 1020.9375,
+          "width": 310,
+          "height": 34.390625
+        }
+      ],
+      "text": {
+        "card": "资源概览可用节点—暂无可用节点可转发服务器未授权转发链模板未绑定",
+        "nodesCount": "—",
+        "nodesEmpty": "暂无可用节点",
+        "protocols": [],
+        "forwardCount": "未授权",
+        "forwardAuthorized": null,
+        "forwardNames": null,
+        "templateCount": "未绑定",
+        "templateNames": null,
+        "templateQuota": null
+      }
+    },
+    "1440/light": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1384,
+      "mainClientWidth": 1384,
+      "pair": {
+        "left": 148,
+        "top": 378.765625,
+        "right": 1348,
+        "bottom": 690.765625,
+        "width": 1200,
+        "height": 312
+      },
+      "traffic": {
+        "left": 148,
+        "top": 378.765625,
+        "right": 740,
+        "bottom": 690.765625,
+        "width": 592,
+        "height": 312
+      },
+      "resources": {
+        "left": 756,
+        "top": 378.765625,
+        "right": 1348,
+        "bottom": 690.765625,
+        "width": 592,
+        "height": 312
+      },
+      "login": {
+        "left": 148,
+        "top": 706.765625,
+        "right": 1348,
+        "bottom": 936.84375,
+        "width": 1200,
+        "height": 230.078125
+      },
+      "pairColumns": "592px 592px",
+      "blocks": [
+        {
+          "resource": "nodes",
+          "left": 772,
+          "top": 438.765625,
+          "right": 1332,
+          "bottom": 511.5625,
+          "width": 560,
+          "height": 72.796875
+        },
+        {
+          "resource": "forwards",
+          "left": 772,
+          "top": 511.5625,
+          "right": 1332,
+          "bottom": 596.375,
+          "width": 560,
+          "height": 84.8125
+        },
+        {
+          "resource": "templates",
+          "left": 772,
+          "top": 596.375,
+          "right": 1332,
+          "bottom": 674.765625,
+          "width": 560,
+          "height": 78.390625
+        }
+      ],
+      "text": {
+        "card": "资源概览可用节点6 台VLESS3TROJAN2VMESS1可转发服务器4 台已授权香港出口、新加坡中转、东京节点+1转发链模板3 个香港 → 日本、新加坡 → 洛杉矶、东京 → 香港额度 5",
+        "nodesCount": "6 台",
+        "nodesEmpty": null,
+        "protocols": [
+          {
+            "protocol": "vless",
+            "count": "3",
+            "text": "VLESS3"
+          },
+          {
+            "protocol": "trojan",
+            "count": "2",
+            "text": "TROJAN2"
+          },
+          {
+            "protocol": "vmess",
+            "count": "1",
+            "text": "VMESS1"
+          }
+        ],
+        "forwardCount": "4 台",
+        "forwardAuthorized": "已授权",
+        "forwardNames": "香港出口、新加坡中转、东京节点+1",
+        "templateCount": "3 个",
+        "templateNames": "香港 → 日本、新加坡 → 洛杉矶、东京 → 香港",
+        "templateQuota": "额度 5"
+      }
+    },
+    "390/light": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "pair": {
+        "left": 24,
+        "top": 493.765625,
+        "right": 366,
+        "bottom": 1109.125,
+        "width": 342,
+        "height": 615.359375
+      },
+      "traffic": {
+        "left": 24,
+        "top": 493.765625,
+        "right": 366,
+        "bottom": 805.765625,
+        "width": 342,
+        "height": 312
+      },
+      "resources": {
+        "left": 24,
+        "top": 821.765625,
+        "right": 366,
+        "bottom": 1109.125,
+        "width": 342,
+        "height": 287.359375
+      },
+      "login": {
+        "left": 24,
+        "top": 1125.125,
+        "right": 366,
+        "bottom": 1355.203125,
+        "width": 342,
+        "height": 230.078125
+      },
+      "pairColumns": "342px",
+      "blocks": [
+        {
+          "resource": "nodes",
+          "left": 40,
+          "top": 881.765625,
+          "right": 350,
+          "bottom": 943.15625,
+          "width": 310,
+          "height": 61.390625
+        },
+        {
+          "resource": "forwards",
+          "left": 40,
+          "top": 943.15625,
+          "right": 350,
+          "bottom": 1014.734375,
+          "width": 310,
+          "height": 71.578125
+        },
+        {
+          "resource": "templates",
+          "left": 40,
+          "top": 1014.734375,
+          "right": 350,
+          "bottom": 1093.125,
+          "width": 310,
+          "height": 78.390625
+        }
+      ],
+      "text": {
+        "card": "资源概览可用节点6 台VLESS3TROJAN2VMESS1可转发服务器4 台已授权香港出口、新加坡中转、东京节点+1转发链模板3 个香港 → 日本、新加坡 → 洛杉矶、东京 → 香港额度 5",
+        "nodesCount": "6 台",
+        "nodesEmpty": null,
+        "protocols": [
+          {
+            "protocol": "vless",
+            "count": "3",
+            "text": "VLESS3"
+          },
+          {
+            "protocol": "trojan",
+            "count": "2",
+            "text": "TROJAN2"
+          },
+          {
+            "protocol": "vmess",
+            "count": "1",
+            "text": "VMESS1"
+          }
+        ],
+        "forwardCount": "4 台",
+        "forwardAuthorized": "已授权",
+        "forwardNames": "香港出口、新加坡中转、东京节点+1",
+        "templateCount": "3 个",
+        "templateNames": "香港 → 日本、新加坡 → 洛杉矶、东京 → 香港",
+        "templateQuota": "额度 5"
+      }
+    },
+    "1440/light/empty": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1384,
+      "mainClientWidth": 1384,
+      "pair": {
+        "left": 148,
+        "top": 378.765625,
+        "right": 1348,
+        "bottom": 690.765625,
+        "width": 1200,
+        "height": 312
+      },
+      "traffic": {
+        "left": 148,
+        "top": 378.765625,
+        "right": 740,
+        "bottom": 690.765625,
+        "width": 592,
+        "height": 312
+      },
+      "resources": {
+        "left": 756,
+        "top": 378.765625,
+        "right": 1348,
+        "bottom": 690.765625,
+        "width": 592,
+        "height": 312
+      },
+      "login": {
+        "left": 148,
+        "top": 706.765625,
+        "right": 1348,
+        "bottom": 936.84375,
+        "width": 1200,
+        "height": 230.078125
+      },
+      "pairColumns": "592px 592px",
+      "blocks": [
+        {
+          "resource": "nodes",
+          "left": 772,
+          "top": 438.765625,
+          "right": 1332,
+          "bottom": 513.765625,
+          "width": 560,
+          "height": 75
+        },
+        {
+          "resource": "forwards",
+          "left": 772,
+          "top": 513.765625,
+          "right": 1332,
+          "bottom": 600.765625,
+          "width": 560,
+          "height": 87
+        },
+        {
+          "resource": "templates",
+          "left": 772,
+          "top": 600.765625,
+          "right": 1332,
+          "bottom": 674.765625,
+          "width": 560,
+          "height": 74
+        }
+      ],
+      "text": {
+        "card": "资源概览可用节点—暂无可用节点可转发服务器未授权转发链模板未绑定",
+        "nodesCount": "—",
+        "nodesEmpty": "暂无可用节点",
+        "protocols": [],
+        "forwardCount": "未授权",
+        "forwardAuthorized": null,
+        "forwardNames": null,
+        "templateCount": "未绑定",
+        "templateNames": null,
+        "templateQuota": null
+      }
+    },
+    "390/light/empty": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "pair": {
+        "left": 24,
+        "top": 493.765625,
+        "right": 366,
+        "bottom": 1036.9375,
+        "width": 342,
+        "height": 543.171875
+      },
+      "traffic": {
+        "left": 24,
+        "top": 493.765625,
+        "right": 366,
+        "bottom": 805.765625,
+        "width": 342,
+        "height": 312
+      },
+      "resources": {
+        "left": 24,
+        "top": 821.765625,
+        "right": 366,
+        "bottom": 1036.9375,
+        "width": 342,
+        "height": 215.171875
+      },
+      "login": {
+        "left": 24,
+        "top": 1052.9375,
+        "right": 366,
+        "bottom": 1283.015625,
+        "width": 342,
+        "height": 230.078125
+      },
+      "pairColumns": "342px",
+      "blocks": [
+        {
+          "resource": "nodes",
+          "left": 40,
+          "top": 881.765625,
+          "right": 350,
+          "bottom": 939.15625,
+          "width": 310,
+          "height": 57.390625
+        },
+        {
+          "resource": "forwards",
+          "left": 40,
+          "top": 939.15625,
+          "right": 350,
+          "bottom": 986.546875,
+          "width": 310,
+          "height": 47.390625
+        },
+        {
+          "resource": "templates",
+          "left": 40,
+          "top": 986.546875,
+          "right": 350,
+          "bottom": 1020.9375,
+          "width": 310,
+          "height": 34.390625
+        }
+      ],
+      "text": {
+        "card": "资源概览可用节点—暂无可用节点可转发服务器未授权转发链模板未绑定",
+        "nodesCount": "—",
+        "nodesEmpty": "暂无可用节点",
+        "protocols": [],
+        "forwardCount": "未授权",
+        "forwardAuthorized": null,
+        "forwardNames": null,
+        "templateCount": "未绑定",
+        "templateNames": null,
+        "templateQuota": null
+      }
+    },
+    "1440/dark/fallback": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1384,
+      "mainClientWidth": 1384,
+      "pair": {
+        "left": 148,
+        "top": 378.765625,
+        "right": 1348,
+        "bottom": 690.765625,
+        "width": 1200,
+        "height": 312
+      },
+      "traffic": {
+        "left": 148,
+        "top": 378.765625,
+        "right": 740,
+        "bottom": 690.765625,
+        "width": 592,
+        "height": 312
+      },
+      "resources": {
+        "left": 756,
+        "top": 378.765625,
+        "right": 1348,
+        "bottom": 690.765625,
+        "width": 592,
+        "height": 312
+      },
+      "login": {
+        "left": 148,
+        "top": 706.765625,
+        "right": 1348,
+        "bottom": 936.84375,
+        "width": 1200,
+        "height": 230.078125
+      },
+      "pairColumns": "592px 592px",
+      "blocks": [
+        {
+          "resource": "nodes",
+          "left": 772,
+          "top": 438.765625,
+          "right": 1332,
+          "bottom": 511.5625,
+          "width": 560,
+          "height": 72.796875
+        },
+        {
+          "resource": "forwards",
+          "left": 772,
+          "top": 511.5625,
+          "right": 1332,
+          "bottom": 596.375,
+          "width": 560,
+          "height": 84.8125
+        },
+        {
+          "resource": "templates",
+          "left": 772,
+          "top": 596.375,
+          "right": 1332,
+          "bottom": 674.765625,
+          "width": 560,
+          "height": 78.390625
+        }
+      ],
+      "text": {
+        "card": "资源概览可用节点6 台VLESS3TROJAN2VMESS1可转发服务器2 台已授权回落的香港入口、回落的东京入口转发链模板3 个香港 → 日本、新加坡 → 洛杉矶、东京 → 香港额度 5",
+        "nodesCount": "6 台",
+        "nodesEmpty": null,
+        "protocols": [
+          {
+            "protocol": "vless",
+            "count": "3",
+            "text": "VLESS3"
+          },
+          {
+            "protocol": "trojan",
+            "count": "2",
+            "text": "TROJAN2"
+          },
+          {
+            "protocol": "vmess",
+            "count": "1",
+            "text": "VMESS1"
+          }
+        ],
+        "forwardCount": "2 台",
+        "forwardAuthorized": "已授权",
+        "forwardNames": "回落的香港入口、回落的东京入口",
+        "templateCount": "3 个",
+        "templateNames": "香港 → 日本、新加坡 → 洛杉矶、东京 → 香港",
+        "templateQuota": "额度 5"
+      }
+    }
+  }
+}

@@ -1597,6 +1597,14 @@ export interface ChainTemplate {
    */
   entry_port_start?: number | null;
   entry_port_end?: number | null;
+  /**
+   * 模板服务器的在线统计（新后端可选字段；旧后端缺失）。
+   *
+   * 两个字段都缺失时显示「状态未知」；只有 `total_servers > 0` 且
+   * `online_servers === total_servers` 才算全部在线。
+   */
+  online_servers?: number;
+  total_servers?: number;
   created_at: number;
   groups: ChainTemplateGroup[];
 }
@@ -2658,6 +2666,12 @@ export interface MeSubscription {
 export interface MeForwardServer {
   id: string;
   name: string;
+  /**
+   * 服务器当前是否在线（新后端可选字段）。
+   *
+   * 旧后端不返回；缺失时前端显示灰色「状态未知」，不猜在线。
+   */
+  online?: boolean;
 }
 
 export interface MeForward {

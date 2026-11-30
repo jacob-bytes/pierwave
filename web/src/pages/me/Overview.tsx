@@ -3,6 +3,7 @@ import { ListError } from "@/components/common";
 import { meErrorText } from "@/lib/meError";
 import { useMeShellSummary } from "@/lib/meShell";
 import { LoginDevicesCard } from "@/components/me/LoginDevicesCard";
+import { MeResourcesCard } from "@/components/me/MeResourcesCard";
 import {
   MeTrafficBars,
   MeTrafficLegend,
@@ -115,7 +116,17 @@ export default function MeOverviewPage() {
     <div className="space-y-4">
       <OverviewCardA {...cardProps} />
 
-      <TrafficCard traffic={traffic} />
+      {/*
+        宽屏第一行两列：左「近 7 天用量」占一半，右「资源概览」同高、底边对齐；
+        390 自动堆叠成单列。「登录设备」保持整宽放在这一行下方。
+      */}
+      <div
+        data-slot="me-overview-pair"
+        className="grid items-stretch gap-4 lg:grid-cols-2"
+      >
+        <TrafficCard traffic={traffic} />
+        <MeResourcesCard />
+      </div>
 
       {/* 登录设备独占整宽：不再和另一张卡并排，避免一高一矮的底边错位。 */}
       <LoginDevicesCard />

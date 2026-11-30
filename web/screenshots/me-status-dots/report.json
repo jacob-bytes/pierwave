@@ -1,0 +1,2224 @@
+{
+  "base": "http://127.0.0.1:62684",
+  "dist": "web/dist",
+  "generatedAt": "2026-11-30T16:50:46.470Z",
+  "screenshots": [
+    "web/screenshots/me-status-dots/forward-1440-dark.png",
+    "web/screenshots/me-status-dots/chain-1440-dark.png",
+    "web/screenshots/me-status-dots/forward-1440-light.png",
+    "web/screenshots/me-status-dots/chain-1440-light.png",
+    "web/screenshots/me-status-dots/forward-390-dark.png",
+    "web/screenshots/me-status-dots/chain-390-dark.png",
+    "web/screenshots/me-status-dots/forward-390-light.png",
+    "web/screenshots/me-status-dots/chain-390-light.png"
+  ],
+  "checks": [
+    {
+      "name": "forward 1440-dark: 选项数量",
+      "ok": true,
+      "detail": "4/4"
+    },
+    {
+      "name": "forward 1440-dark #0: tone",
+      "ok": true,
+      "detail": "online"
+    },
+    {
+      "name": "forward 1440-dark #0: aria-label",
+      "ok": true,
+      "detail": "在线"
+    },
+    {
+      "name": "forward 1440-dark #0: tooltip",
+      "ok": true,
+      "detail": "该服务器在线"
+    },
+    {
+      "name": "forward 1440-dark #0: 8px dot",
+      "ok": true,
+      "detail": "{\"width\":\"8px\",\"height\":\"8px\",\"backgroundColor\":\"rgb(16, 185, 129)\",\"animationName\":\"status-breathe\"}"
+    },
+    {
+      "name": "forward 1440-dark #0: 呼吸仅绿点",
+      "ok": true,
+      "detail": "status-breathe"
+    },
+    {
+      "name": "forward 1440-dark #0: 颜色 success",
+      "ok": true,
+      "detail": "rgb(16, 185, 129) != rgb(16, 185, 129)"
+    },
+    {
+      "name": "forward 1440-dark #0: 单行不换行",
+      "ok": true,
+      "detail": "height=30.390625"
+    },
+    {
+      "name": "forward 1440-dark #0: 选项无横向溢出",
+      "ok": true,
+      "detail": "411/411"
+    },
+    {
+      "name": "forward 1440-dark #0: 名称可截断",
+      "ok": true,
+      "detail": "{\"overflow\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\"}"
+    },
+    {
+      "name": "forward 1440-dark #1: tone",
+      "ok": true,
+      "detail": "offline"
+    },
+    {
+      "name": "forward 1440-dark #1: aria-label",
+      "ok": true,
+      "detail": "离线"
+    },
+    {
+      "name": "forward 1440-dark #1: tooltip",
+      "ok": true,
+      "detail": "该服务器离线"
+    },
+    {
+      "name": "forward 1440-dark #1: 8px dot",
+      "ok": true,
+      "detail": "{\"width\":\"8px\",\"height\":\"8px\",\"backgroundColor\":\"rgb(239, 68, 68)\",\"animationName\":\"none\"}"
+    },
+    {
+      "name": "forward 1440-dark #1: 呼吸仅绿点",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "forward 1440-dark #1: 颜色 destructive",
+      "ok": true,
+      "detail": "rgb(239, 68, 68) != rgb(239, 68, 68)"
+    },
+    {
+      "name": "forward 1440-dark #1: 单行不换行",
+      "ok": true,
+      "detail": "height=30.390625"
+    },
+    {
+      "name": "forward 1440-dark #1: 选项无横向溢出",
+      "ok": true,
+      "detail": "411/411"
+    },
+    {
+      "name": "forward 1440-dark #1: 名称可截断",
+      "ok": true,
+      "detail": "{\"overflow\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\"}"
+    },
+    {
+      "name": "forward 1440-dark #2: tone",
+      "ok": true,
+      "detail": "unknown"
+    },
+    {
+      "name": "forward 1440-dark #2: aria-label",
+      "ok": true,
+      "detail": "状态未知"
+    },
+    {
+      "name": "forward 1440-dark #2: tooltip",
+      "ok": true,
+      "detail": "后端暂未提供该服务器的在线状态"
+    },
+    {
+      "name": "forward 1440-dark #2: 8px dot",
+      "ok": true,
+      "detail": "{\"width\":\"8px\",\"height\":\"8px\",\"backgroundColor\":\"oklab(0.7 0.00388229 -0.0144889 / 0.4)\",\"animationName\":\"none\"}"
+    },
+    {
+      "name": "forward 1440-dark #2: 呼吸仅绿点",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "forward 1440-dark #2: 灰点不动",
+      "ok": true,
+      "detail": "oklab(0.7 0.00388229 -0.0144889 / 0.4)"
+    },
+    {
+      "name": "forward 1440-dark #2: 单行不换行",
+      "ok": true,
+      "detail": "height=30.390625"
+    },
+    {
+      "name": "forward 1440-dark #2: 选项无横向溢出",
+      "ok": true,
+      "detail": "411/411"
+    },
+    {
+      "name": "forward 1440-dark #2: 名称可截断",
+      "ok": true,
+      "detail": "{\"overflow\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\"}"
+    },
+    {
+      "name": "forward 1440-dark #3: tone",
+      "ok": true,
+      "detail": "online"
+    },
+    {
+      "name": "forward 1440-dark #3: aria-label",
+      "ok": true,
+      "detail": "在线"
+    },
+    {
+      "name": "forward 1440-dark #3: tooltip",
+      "ok": true,
+      "detail": "该服务器在线"
+    },
+    {
+      "name": "forward 1440-dark #3: 8px dot",
+      "ok": true,
+      "detail": "{\"width\":\"8px\",\"height\":\"8px\",\"backgroundColor\":\"rgb(16, 185, 129)\",\"animationName\":\"status-breathe\"}"
+    },
+    {
+      "name": "forward 1440-dark #3: 呼吸仅绿点",
+      "ok": true,
+      "detail": "status-breathe"
+    },
+    {
+      "name": "forward 1440-dark #3: 颜色 success",
+      "ok": true,
+      "detail": "rgb(16, 185, 129) != rgb(16, 185, 129)"
+    },
+    {
+      "name": "forward 1440-dark #3: 单行不换行",
+      "ok": true,
+      "detail": "height=30.390625"
+    },
+    {
+      "name": "forward 1440-dark #3: 选项无横向溢出",
+      "ok": true,
+      "detail": "411/411"
+    },
+    {
+      "name": "forward 1440-dark #3: 名称可截断",
+      "ok": true,
+      "detail": "{\"overflow\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\"}"
+    },
+    {
+      "name": "forward 1440-dark: 页面无横向溢出",
+      "ok": true,
+      "detail": "1440/1440"
+    },
+    {
+      "name": "forward 1440-dark: 下拉在视口内",
+      "ok": true,
+      "detail": "{\"left\":517,\"right\":928,\"top\":340.21875,\"bottom\":461.78125,\"scrollWidth\":411,\"clientWidth\":411}"
+    },
+    {
+      "name": "forward 1440-dark: 触发器未被状态内容撑开",
+      "ok": true,
+      "detail": "选择服务器"
+    },
+    {
+      "name": "forward 1440-dark: 选中后触发器只显示名称",
+      "ok": true,
+      "detail": "东京 01"
+    },
+    {
+      "name": "chain 1440-dark: 选项数量",
+      "ok": true,
+      "detail": "4/4"
+    },
+    {
+      "name": "chain 1440-dark #0: tone",
+      "ok": true,
+      "detail": "online"
+    },
+    {
+      "name": "chain 1440-dark #0: aria-label",
+      "ok": true,
+      "detail": "全部在线"
+    },
+    {
+      "name": "chain 1440-dark #0: tooltip",
+      "ok": true,
+      "detail": "3 台服务器全部在线"
+    },
+    {
+      "name": "chain 1440-dark #0: 8px dot",
+      "ok": true,
+      "detail": "{\"width\":\"8px\",\"height\":\"8px\",\"backgroundColor\":\"rgb(16, 185, 129)\",\"animationName\":\"status-breathe\"}"
+    },
+    {
+      "name": "chain 1440-dark #0: 呼吸仅绿点",
+      "ok": true,
+      "detail": "status-breathe"
+    },
+    {
+      "name": "chain 1440-dark #0: 颜色 success",
+      "ok": true,
+      "detail": "rgb(16, 185, 129) != rgb(16, 185, 129)"
+    },
+    {
+      "name": "chain 1440-dark #0: 可见小字",
+      "ok": true,
+      "detail": "3/3 在线"
+    },
+    {
+      "name": "chain 1440-dark #0: 单行不换行",
+      "ok": true,
+      "detail": "height=30.390625"
+    },
+    {
+      "name": "chain 1440-dark #0: 选项无横向溢出",
+      "ok": true,
+      "detail": "475/475"
+    },
+    {
+      "name": "chain 1440-dark #0: 名称可截断",
+      "ok": true,
+      "detail": "{\"overflow\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\"}"
+    },
+    {
+      "name": "chain 1440-dark #1: tone",
+      "ok": true,
+      "detail": "partial"
+    },
+    {
+      "name": "chain 1440-dark #1: aria-label",
+      "ok": true,
+      "detail": "部分离线"
+    },
+    {
+      "name": "chain 1440-dark #1: tooltip",
+      "ok": true,
+      "detail": "1/3 台在线"
+    },
+    {
+      "name": "chain 1440-dark #1: 8px dot",
+      "ok": true,
+      "detail": "{\"width\":\"8px\",\"height\":\"8px\",\"backgroundColor\":\"rgb(245, 158, 11)\",\"animationName\":\"none\"}"
+    },
+    {
+      "name": "chain 1440-dark #1: 呼吸仅绿点",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "chain 1440-dark #1: 颜色 warning",
+      "ok": true,
+      "detail": "rgb(245, 158, 11) != rgb(245, 158, 11)"
+    },
+    {
+      "name": "chain 1440-dark #1: 可见小字",
+      "ok": true,
+      "detail": "1/3 在线"
+    },
+    {
+      "name": "chain 1440-dark #1: 单行不换行",
+      "ok": true,
+      "detail": "height=30.390625"
+    },
+    {
+      "name": "chain 1440-dark #1: 选项无横向溢出",
+      "ok": true,
+      "detail": "475/475"
+    },
+    {
+      "name": "chain 1440-dark #1: 名称可截断",
+      "ok": true,
+      "detail": "{\"overflow\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\"}"
+    },
+    {
+      "name": "chain 1440-dark #2: tone",
+      "ok": true,
+      "detail": "offline"
+    },
+    {
+      "name": "chain 1440-dark #2: aria-label",
+      "ok": true,
+      "detail": "全部离线"
+    },
+    {
+      "name": "chain 1440-dark #2: tooltip",
+      "ok": true,
+      "detail": "3 台服务器全部离线"
+    },
+    {
+      "name": "chain 1440-dark #2: 8px dot",
+      "ok": true,
+      "detail": "{\"width\":\"8px\",\"height\":\"8px\",\"backgroundColor\":\"rgb(239, 68, 68)\",\"animationName\":\"none\"}"
+    },
+    {
+      "name": "chain 1440-dark #2: 呼吸仅绿点",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "chain 1440-dark #2: 颜色 destructive",
+      "ok": true,
+      "detail": "rgb(239, 68, 68) != rgb(239, 68, 68)"
+    },
+    {
+      "name": "chain 1440-dark #2: 可见小字",
+      "ok": true,
+      "detail": "0/3 在线"
+    },
+    {
+      "name": "chain 1440-dark #2: 单行不换行",
+      "ok": true,
+      "detail": "height=30.390625"
+    },
+    {
+      "name": "chain 1440-dark #2: 选项无横向溢出",
+      "ok": true,
+      "detail": "475/475"
+    },
+    {
+      "name": "chain 1440-dark #2: 名称可截断",
+      "ok": true,
+      "detail": "{\"overflow\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\"}"
+    },
+    {
+      "name": "chain 1440-dark #3: tone",
+      "ok": true,
+      "detail": "unknown"
+    },
+    {
+      "name": "chain 1440-dark #3: aria-label",
+      "ok": true,
+      "detail": "状态未知"
+    },
+    {
+      "name": "chain 1440-dark #3: tooltip",
+      "ok": true,
+      "detail": "后端暂未提供模板服务器的在线状态"
+    },
+    {
+      "name": "chain 1440-dark #3: 8px dot",
+      "ok": true,
+      "detail": "{\"width\":\"8px\",\"height\":\"8px\",\"backgroundColor\":\"oklab(0.7 0.00388229 -0.0144889 / 0.4)\",\"animationName\":\"none\"}"
+    },
+    {
+      "name": "chain 1440-dark #3: 呼吸仅绿点",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "chain 1440-dark #3: 灰点不动",
+      "ok": true,
+      "detail": "oklab(0.7 0.00388229 -0.0144889 / 0.4)"
+    },
+    {
+      "name": "chain 1440-dark #3: 可见小字",
+      "ok": true,
+      "detail": "状态未知"
+    },
+    {
+      "name": "chain 1440-dark #3: 单行不换行",
+      "ok": true,
+      "detail": "height=30.390625"
+    },
+    {
+      "name": "chain 1440-dark #3: 选项无横向溢出",
+      "ok": true,
+      "detail": "475/475"
+    },
+    {
+      "name": "chain 1440-dark #3: 名称可截断",
+      "ok": true,
+      "detail": "{\"overflow\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\"}"
+    },
+    {
+      "name": "chain 1440-dark: 页面无横向溢出",
+      "ok": true,
+      "detail": "1440/1440"
+    },
+    {
+      "name": "chain 1440-dark: 下拉在视口内",
+      "ok": true,
+      "detail": "{\"left\":485,\"right\":960,\"top\":403.046875,\"bottom\":524.609375,\"scrollWidth\":475,\"clientWidth\":475}"
+    },
+    {
+      "name": "chain 1440-dark: 触发器只显示名称",
+      "ok": true,
+      "detail": "东京 → 洛杉矶（三跳）"
+    },
+    {
+      "name": "chain 1440-dark: 选中后触发器只显示名称",
+      "ok": true,
+      "detail": "香港 → 法兰克福（双击切换）"
+    },
+    {
+      "name": "1440-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "forward 1440-light: 选项数量",
+      "ok": true,
+      "detail": "4/4"
+    },
+    {
+      "name": "forward 1440-light #0: tone",
+      "ok": true,
+      "detail": "online"
+    },
+    {
+      "name": "forward 1440-light #0: aria-label",
+      "ok": true,
+      "detail": "在线"
+    },
+    {
+      "name": "forward 1440-light #0: tooltip",
+      "ok": true,
+      "detail": "该服务器在线"
+    },
+    {
+      "name": "forward 1440-light #0: 8px dot",
+      "ok": true,
+      "detail": "{\"width\":\"8px\",\"height\":\"8px\",\"backgroundColor\":\"rgb(16, 185, 129)\",\"animationName\":\"status-breathe\"}"
+    },
+    {
+      "name": "forward 1440-light #0: 呼吸仅绿点",
+      "ok": true,
+      "detail": "status-breathe"
+    },
+    {
+      "name": "forward 1440-light #0: 颜色 success",
+      "ok": true,
+      "detail": "rgb(16, 185, 129) != rgb(16, 185, 129)"
+    },
+    {
+      "name": "forward 1440-light #0: 单行不换行",
+      "ok": true,
+      "detail": "height=30.390625"
+    },
+    {
+      "name": "forward 1440-light #0: 选项无横向溢出",
+      "ok": true,
+      "detail": "411/411"
+    },
+    {
+      "name": "forward 1440-light #0: 名称可截断",
+      "ok": true,
+      "detail": "{\"overflow\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\"}"
+    },
+    {
+      "name": "forward 1440-light #1: tone",
+      "ok": true,
+      "detail": "offline"
+    },
+    {
+      "name": "forward 1440-light #1: aria-label",
+      "ok": true,
+      "detail": "离线"
+    },
+    {
+      "name": "forward 1440-light #1: tooltip",
+      "ok": true,
+      "detail": "该服务器离线"
+    },
+    {
+      "name": "forward 1440-light #1: 8px dot",
+      "ok": true,
+      "detail": "{\"width\":\"8px\",\"height\":\"8px\",\"backgroundColor\":\"rgb(239, 68, 68)\",\"animationName\":\"none\"}"
+    },
+    {
+      "name": "forward 1440-light #1: 呼吸仅绿点",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "forward 1440-light #1: 颜色 destructive",
+      "ok": true,
+      "detail": "rgb(239, 68, 68) != rgb(239, 68, 68)"
+    },
+    {
+      "name": "forward 1440-light #1: 单行不换行",
+      "ok": true,
+      "detail": "height=30.390625"
+    },
+    {
+      "name": "forward 1440-light #1: 选项无横向溢出",
+      "ok": true,
+      "detail": "411/411"
+    },
+    {
+      "name": "forward 1440-light #1: 名称可截断",
+      "ok": true,
+      "detail": "{\"overflow\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\"}"
+    },
+    {
+      "name": "forward 1440-light #2: tone",
+      "ok": true,
+      "detail": "unknown"
+    },
+    {
+      "name": "forward 1440-light #2: aria-label",
+      "ok": true,
+      "detail": "状态未知"
+    },
+    {
+      "name": "forward 1440-light #2: tooltip",
+      "ok": true,
+      "detail": "后端暂未提供该服务器的在线状态"
+    },
+    {
+      "name": "forward 1440-light #2: 8px dot",
+      "ok": true,
+      "detail": "{\"width\":\"8px\",\"height\":\"8px\",\"backgroundColor\":\"oklab(0.52 -0.0029896 -0.0348721 / 0.4)\",\"animationName\":\"none\"}"
+    },
+    {
+      "name": "forward 1440-light #2: 呼吸仅绿点",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "forward 1440-light #2: 灰点不动",
+      "ok": true,
+      "detail": "oklab(0.52 -0.0029896 -0.0348721 / 0.4)"
+    },
+    {
+      "name": "forward 1440-light #2: 单行不换行",
+      "ok": true,
+      "detail": "height=30.390625"
+    },
+    {
+      "name": "forward 1440-light #2: 选项无横向溢出",
+      "ok": true,
+      "detail": "411/411"
+    },
+    {
+      "name": "forward 1440-light #2: 名称可截断",
+      "ok": true,
+      "detail": "{\"overflow\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\"}"
+    },
+    {
+      "name": "forward 1440-light #3: tone",
+      "ok": true,
+      "detail": "online"
+    },
+    {
+      "name": "forward 1440-light #3: aria-label",
+      "ok": true,
+      "detail": "在线"
+    },
+    {
+      "name": "forward 1440-light #3: tooltip",
+      "ok": true,
+      "detail": "该服务器在线"
+    },
+    {
+      "name": "forward 1440-light #3: 8px dot",
+      "ok": true,
+      "detail": "{\"width\":\"8px\",\"height\":\"8px\",\"backgroundColor\":\"rgb(16, 185, 129)\",\"animationName\":\"status-breathe\"}"
+    },
+    {
+      "name": "forward 1440-light #3: 呼吸仅绿点",
+      "ok": true,
+      "detail": "status-breathe"
+    },
+    {
+      "name": "forward 1440-light #3: 颜色 success",
+      "ok": true,
+      "detail": "rgb(16, 185, 129) != rgb(16, 185, 129)"
+    },
+    {
+      "name": "forward 1440-light #3: 单行不换行",
+      "ok": true,
+      "detail": "height=30.390625"
+    },
+    {
+      "name": "forward 1440-light #3: 选项无横向溢出",
+      "ok": true,
+      "detail": "411/411"
+    },
+    {
+      "name": "forward 1440-light #3: 名称可截断",
+      "ok": true,
+      "detail": "{\"overflow\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\"}"
+    },
+    {
+      "name": "forward 1440-light: 页面无横向溢出",
+      "ok": true,
+      "detail": "1440/1440"
+    },
+    {
+      "name": "forward 1440-light: 下拉在视口内",
+      "ok": true,
+      "detail": "{\"left\":517,\"right\":928,\"top\":340.21875,\"bottom\":461.78125,\"scrollWidth\":411,\"clientWidth\":411}"
+    },
+    {
+      "name": "forward 1440-light: 触发器未被状态内容撑开",
+      "ok": true,
+      "detail": "选择服务器"
+    },
+    {
+      "name": "forward 1440-light: 选中后触发器只显示名称",
+      "ok": true,
+      "detail": "东京 01"
+    },
+    {
+      "name": "chain 1440-light: 选项数量",
+      "ok": true,
+      "detail": "4/4"
+    },
+    {
+      "name": "chain 1440-light #0: tone",
+      "ok": true,
+      "detail": "online"
+    },
+    {
+      "name": "chain 1440-light #0: aria-label",
+      "ok": true,
+      "detail": "全部在线"
+    },
+    {
+      "name": "chain 1440-light #0: tooltip",
+      "ok": true,
+      "detail": "3 台服务器全部在线"
+    },
+    {
+      "name": "chain 1440-light #0: 8px dot",
+      "ok": true,
+      "detail": "{\"width\":\"8px\",\"height\":\"8px\",\"backgroundColor\":\"rgb(16, 185, 129)\",\"animationName\":\"status-breathe\"}"
+    },
+    {
+      "name": "chain 1440-light #0: 呼吸仅绿点",
+      "ok": true,
+      "detail": "status-breathe"
+    },
+    {
+      "name": "chain 1440-light #0: 颜色 success",
+      "ok": true,
+      "detail": "rgb(16, 185, 129) != rgb(16, 185, 129)"
+    },
+    {
+      "name": "chain 1440-light #0: 可见小字",
+      "ok": true,
+      "detail": "3/3 在线"
+    },
+    {
+      "name": "chain 1440-light #0: 单行不换行",
+      "ok": true,
+      "detail": "height=30.390625"
+    },
+    {
+      "name": "chain 1440-light #0: 选项无横向溢出",
+      "ok": true,
+      "detail": "475/475"
+    },
+    {
+      "name": "chain 1440-light #0: 名称可截断",
+      "ok": true,
+      "detail": "{\"overflow\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\"}"
+    },
+    {
+      "name": "chain 1440-light #1: tone",
+      "ok": true,
+      "detail": "partial"
+    },
+    {
+      "name": "chain 1440-light #1: aria-label",
+      "ok": true,
+      "detail": "部分离线"
+    },
+    {
+      "name": "chain 1440-light #1: tooltip",
+      "ok": true,
+      "detail": "1/3 台在线"
+    },
+    {
+      "name": "chain 1440-light #1: 8px dot",
+      "ok": true,
+      "detail": "{\"width\":\"8px\",\"height\":\"8px\",\"backgroundColor\":\"rgb(245, 158, 11)\",\"animationName\":\"none\"}"
+    },
+    {
+      "name": "chain 1440-light #1: 呼吸仅绿点",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "chain 1440-light #1: 颜色 warning",
+      "ok": true,
+      "detail": "rgb(245, 158, 11) != rgb(245, 158, 11)"
+    },
+    {
+      "name": "chain 1440-light #1: 可见小字",
+      "ok": true,
+      "detail": "1/3 在线"
+    },
+    {
+      "name": "chain 1440-light #1: 单行不换行",
+      "ok": true,
+      "detail": "height=30.390625"
+    },
+    {
+      "name": "chain 1440-light #1: 选项无横向溢出",
+      "ok": true,
+      "detail": "475/475"
+    },
+    {
+      "name": "chain 1440-light #1: 名称可截断",
+      "ok": true,
+      "detail": "{\"overflow\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\"}"
+    },
+    {
+      "name": "chain 1440-light #2: tone",
+      "ok": true,
+      "detail": "offline"
+    },
+    {
+      "name": "chain 1440-light #2: aria-label",
+      "ok": true,
+      "detail": "全部离线"
+    },
+    {
+      "name": "chain 1440-light #2: tooltip",
+      "ok": true,
+      "detail": "3 台服务器全部离线"
+    },
+    {
+      "name": "chain 1440-light #2: 8px dot",
+      "ok": true,
+      "detail": "{\"width\":\"8px\",\"height\":\"8px\",\"backgroundColor\":\"rgb(239, 68, 68)\",\"animationName\":\"none\"}"
+    },
+    {
+      "name": "chain 1440-light #2: 呼吸仅绿点",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "chain 1440-light #2: 颜色 destructive",
+      "ok": true,
+      "detail": "rgb(239, 68, 68) != rgb(239, 68, 68)"
+    },
+    {
+      "name": "chain 1440-light #2: 可见小字",
+      "ok": true,
+      "detail": "0/3 在线"
+    },
+    {
+      "name": "chain 1440-light #2: 单行不换行",
+      "ok": true,
+      "detail": "height=30.390625"
+    },
+    {
+      "name": "chain 1440-light #2: 选项无横向溢出",
+      "ok": true,
+      "detail": "475/475"
+    },
+    {
+      "name": "chain 1440-light #2: 名称可截断",
+      "ok": true,
+      "detail": "{\"overflow\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\"}"
+    },
+    {
+      "name": "chain 1440-light #3: tone",
+      "ok": true,
+      "detail": "unknown"
+    },
+    {
+      "name": "chain 1440-light #3: aria-label",
+      "ok": true,
+      "detail": "状态未知"
+    },
+    {
+      "name": "chain 1440-light #3: tooltip",
+      "ok": true,
+      "detail": "后端暂未提供模板服务器的在线状态"
+    },
+    {
+      "name": "chain 1440-light #3: 8px dot",
+      "ok": true,
+      "detail": "{\"width\":\"8px\",\"height\":\"8px\",\"backgroundColor\":\"oklab(0.52 -0.0029896 -0.0348721 / 0.4)\",\"animationName\":\"none\"}"
+    },
+    {
+      "name": "chain 1440-light #3: 呼吸仅绿点",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "chain 1440-light #3: 灰点不动",
+      "ok": true,
+      "detail": "oklab(0.52 -0.0029896 -0.0348721 / 0.4)"
+    },
+    {
+      "name": "chain 1440-light #3: 可见小字",
+      "ok": true,
+      "detail": "状态未知"
+    },
+    {
+      "name": "chain 1440-light #3: 单行不换行",
+      "ok": true,
+      "detail": "height=30.390625"
+    },
+    {
+      "name": "chain 1440-light #3: 选项无横向溢出",
+      "ok": true,
+      "detail": "475/475"
+    },
+    {
+      "name": "chain 1440-light #3: 名称可截断",
+      "ok": true,
+      "detail": "{\"overflow\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\"}"
+    },
+    {
+      "name": "chain 1440-light: 页面无横向溢出",
+      "ok": true,
+      "detail": "1440/1440"
+    },
+    {
+      "name": "chain 1440-light: 下拉在视口内",
+      "ok": true,
+      "detail": "{\"left\":485,\"right\":960,\"top\":403.046875,\"bottom\":524.609375,\"scrollWidth\":475,\"clientWidth\":475}"
+    },
+    {
+      "name": "chain 1440-light: 触发器只显示名称",
+      "ok": true,
+      "detail": "东京 → 洛杉矶（三跳）"
+    },
+    {
+      "name": "chain 1440-light: 选中后触发器只显示名称",
+      "ok": true,
+      "detail": "香港 → 法兰克福（双击切换）"
+    },
+    {
+      "name": "1440-light: 无 console / page 错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "forward 390-dark: 选项数量",
+      "ok": true,
+      "detail": "4/4"
+    },
+    {
+      "name": "forward 390-dark #0: tone",
+      "ok": true,
+      "detail": "online"
+    },
+    {
+      "name": "forward 390-dark #0: aria-label",
+      "ok": true,
+      "detail": "在线"
+    },
+    {
+      "name": "forward 390-dark #0: tooltip",
+      "ok": true,
+      "detail": "该服务器在线"
+    },
+    {
+      "name": "forward 390-dark #0: 8px dot",
+      "ok": true,
+      "detail": "{\"width\":\"8px\",\"height\":\"8px\",\"backgroundColor\":\"rgb(16, 185, 129)\",\"animationName\":\"status-breathe\"}"
+    },
+    {
+      "name": "forward 390-dark #0: 呼吸仅绿点",
+      "ok": true,
+      "detail": "status-breathe"
+    },
+    {
+      "name": "forward 390-dark #0: 颜色 success",
+      "ok": true,
+      "detail": "rgb(16, 185, 129) != rgb(16, 185, 129)"
+    },
+    {
+      "name": "forward 390-dark #0: 单行不换行",
+      "ok": true,
+      "detail": "height=30.390625"
+    },
+    {
+      "name": "forward 390-dark #0: 选项无横向溢出",
+      "ok": true,
+      "detail": "321/321"
+    },
+    {
+      "name": "forward 390-dark #0: 名称可截断",
+      "ok": true,
+      "detail": "{\"overflow\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\"}"
+    },
+    {
+      "name": "forward 390-dark #1: tone",
+      "ok": true,
+      "detail": "offline"
+    },
+    {
+      "name": "forward 390-dark #1: aria-label",
+      "ok": true,
+      "detail": "离线"
+    },
+    {
+      "name": "forward 390-dark #1: tooltip",
+      "ok": true,
+      "detail": "该服务器离线"
+    },
+    {
+      "name": "forward 390-dark #1: 8px dot",
+      "ok": true,
+      "detail": "{\"width\":\"8px\",\"height\":\"8px\",\"backgroundColor\":\"rgb(239, 68, 68)\",\"animationName\":\"none\"}"
+    },
+    {
+      "name": "forward 390-dark #1: 呼吸仅绿点",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "forward 390-dark #1: 颜色 destructive",
+      "ok": true,
+      "detail": "rgb(239, 68, 68) != rgb(239, 68, 68)"
+    },
+    {
+      "name": "forward 390-dark #1: 单行不换行",
+      "ok": true,
+      "detail": "height=30.390625"
+    },
+    {
+      "name": "forward 390-dark #1: 选项无横向溢出",
+      "ok": true,
+      "detail": "321/321"
+    },
+    {
+      "name": "forward 390-dark #1: 名称可截断",
+      "ok": true,
+      "detail": "{\"overflow\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\"}"
+    },
+    {
+      "name": "forward 390-dark #2: tone",
+      "ok": true,
+      "detail": "unknown"
+    },
+    {
+      "name": "forward 390-dark #2: aria-label",
+      "ok": true,
+      "detail": "状态未知"
+    },
+    {
+      "name": "forward 390-dark #2: tooltip",
+      "ok": true,
+      "detail": "后端暂未提供该服务器的在线状态"
+    },
+    {
+      "name": "forward 390-dark #2: 8px dot",
+      "ok": true,
+      "detail": "{\"width\":\"8px\",\"height\":\"8px\",\"backgroundColor\":\"oklab(0.7 0.00388229 -0.0144889 / 0.4)\",\"animationName\":\"none\"}"
+    },
+    {
+      "name": "forward 390-dark #2: 呼吸仅绿点",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "forward 390-dark #2: 灰点不动",
+      "ok": true,
+      "detail": "oklab(0.7 0.00388229 -0.0144889 / 0.4)"
+    },
+    {
+      "name": "forward 390-dark #2: 单行不换行",
+      "ok": true,
+      "detail": "height=30.390625"
+    },
+    {
+      "name": "forward 390-dark #2: 选项无横向溢出",
+      "ok": true,
+      "detail": "321/321"
+    },
+    {
+      "name": "forward 390-dark #2: 名称可截断",
+      "ok": true,
+      "detail": "{\"overflow\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\"}"
+    },
+    {
+      "name": "forward 390-dark #3: tone",
+      "ok": true,
+      "detail": "online"
+    },
+    {
+      "name": "forward 390-dark #3: aria-label",
+      "ok": true,
+      "detail": "在线"
+    },
+    {
+      "name": "forward 390-dark #3: tooltip",
+      "ok": true,
+      "detail": "该服务器在线"
+    },
+    {
+      "name": "forward 390-dark #3: 8px dot",
+      "ok": true,
+      "detail": "{\"width\":\"8px\",\"height\":\"8px\",\"backgroundColor\":\"rgb(16, 185, 129)\",\"animationName\":\"status-breathe\"}"
+    },
+    {
+      "name": "forward 390-dark #3: 呼吸仅绿点",
+      "ok": true,
+      "detail": "status-breathe"
+    },
+    {
+      "name": "forward 390-dark #3: 颜色 success",
+      "ok": true,
+      "detail": "rgb(16, 185, 129) != rgb(16, 185, 129)"
+    },
+    {
+      "name": "forward 390-dark #3: 单行不换行",
+      "ok": true,
+      "detail": "height=30.390625"
+    },
+    {
+      "name": "forward 390-dark #3: 选项无横向溢出",
+      "ok": true,
+      "detail": "321/321"
+    },
+    {
+      "name": "forward 390-dark #3: 名称可截断",
+      "ok": true,
+      "detail": "{\"overflow\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\"}"
+    },
+    {
+      "name": "forward 390-dark: 页面无横向溢出",
+      "ok": true,
+      "detail": "390/390"
+    },
+    {
+      "name": "forward 390-dark: 下拉在视口内",
+      "ok": true,
+      "detail": "{\"left\":37,\"right\":358,\"top\":234.21875,\"bottom\":355.78125,\"scrollWidth\":321,\"clientWidth\":321}"
+    },
+    {
+      "name": "forward 390-dark: 触发器未被状态内容撑开",
+      "ok": true,
+      "detail": "选择服务器"
+    },
+    {
+      "name": "forward 390-dark: 选中后触发器只显示名称",
+      "ok": true,
+      "detail": "东京 01"
+    },
+    {
+      "name": "chain 390-dark: 选项数量",
+      "ok": true,
+      "detail": "4/4"
+    },
+    {
+      "name": "chain 390-dark #0: tone",
+      "ok": true,
+      "detail": "online"
+    },
+    {
+      "name": "chain 390-dark #0: aria-label",
+      "ok": true,
+      "detail": "全部在线"
+    },
+    {
+      "name": "chain 390-dark #0: tooltip",
+      "ok": true,
+      "detail": "3 台服务器全部在线"
+    },
+    {
+      "name": "chain 390-dark #0: 8px dot",
+      "ok": true,
+      "detail": "{\"width\":\"8px\",\"height\":\"8px\",\"backgroundColor\":\"rgb(16, 185, 129)\",\"animationName\":\"status-breathe\"}"
+    },
+    {
+      "name": "chain 390-dark #0: 呼吸仅绿点",
+      "ok": true,
+      "detail": "status-breathe"
+    },
+    {
+      "name": "chain 390-dark #0: 颜色 success",
+      "ok": true,
+      "detail": "rgb(16, 185, 129) != rgb(16, 185, 129)"
+    },
+    {
+      "name": "chain 390-dark #0: 可见小字",
+      "ok": true,
+      "detail": "3/3 在线"
+    },
+    {
+      "name": "chain 390-dark #0: 单行不换行",
+      "ok": true,
+      "detail": "height=30.390625"
+    },
+    {
+      "name": "chain 390-dark #0: 选项无横向溢出",
+      "ok": true,
+      "detail": "358/358"
+    },
+    {
+      "name": "chain 390-dark #0: 名称可截断",
+      "ok": true,
+      "detail": "{\"overflow\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\"}"
+    },
+    {
+      "name": "chain 390-dark #1: tone",
+      "ok": true,
+      "detail": "partial"
+    },
+    {
+      "name": "chain 390-dark #1: aria-label",
+      "ok": true,
+      "detail": "部分离线"
+    },
+    {
+      "name": "chain 390-dark #1: tooltip",
+      "ok": true,
+      "detail": "1/3 台在线"
+    },
+    {
+      "name": "chain 390-dark #1: 8px dot",
+      "ok": true,
+      "detail": "{\"width\":\"8px\",\"height\":\"8px\",\"backgroundColor\":\"rgb(245, 158, 11)\",\"animationName\":\"none\"}"
+    },
+    {
+      "name": "chain 390-dark #1: 呼吸仅绿点",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "chain 390-dark #1: 颜色 warning",
+      "ok": true,
+      "detail": "rgb(245, 158, 11) != rgb(245, 158, 11)"
+    },
+    {
+      "name": "chain 390-dark #1: 可见小字",
+      "ok": true,
+      "detail": "1/3 在线"
+    },
+    {
+      "name": "chain 390-dark #1: 单行不换行",
+      "ok": true,
+      "detail": "height=30.390625"
+    },
+    {
+      "name": "chain 390-dark #1: 选项无横向溢出",
+      "ok": true,
+      "detail": "358/358"
+    },
+    {
+      "name": "chain 390-dark #1: 名称可截断",
+      "ok": true,
+      "detail": "{\"overflow\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\"}"
+    },
+    {
+      "name": "chain 390-dark #2: tone",
+      "ok": true,
+      "detail": "offline"
+    },
+    {
+      "name": "chain 390-dark #2: aria-label",
+      "ok": true,
+      "detail": "全部离线"
+    },
+    {
+      "name": "chain 390-dark #2: tooltip",
+      "ok": true,
+      "detail": "3 台服务器全部离线"
+    },
+    {
+      "name": "chain 390-dark #2: 8px dot",
+      "ok": true,
+      "detail": "{\"width\":\"8px\",\"height\":\"8px\",\"backgroundColor\":\"rgb(239, 68, 68)\",\"animationName\":\"none\"}"
+    },
+    {
+      "name": "chain 390-dark #2: 呼吸仅绿点",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "chain 390-dark #2: 颜色 destructive",
+      "ok": true,
+      "detail": "rgb(239, 68, 68) != rgb(239, 68, 68)"
+    },
+    {
+      "name": "chain 390-dark #2: 可见小字",
+      "ok": true,
+      "detail": "0/3 在线"
+    },
+    {
+      "name": "chain 390-dark #2: 单行不换行",
+      "ok": true,
+      "detail": "height=30.390625"
+    },
+    {
+      "name": "chain 390-dark #2: 选项无横向溢出",
+      "ok": true,
+      "detail": "358/358"
+    },
+    {
+      "name": "chain 390-dark #2: 名称可截断",
+      "ok": true,
+      "detail": "{\"overflow\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\"}"
+    },
+    {
+      "name": "chain 390-dark #3: tone",
+      "ok": true,
+      "detail": "unknown"
+    },
+    {
+      "name": "chain 390-dark #3: aria-label",
+      "ok": true,
+      "detail": "状态未知"
+    },
+    {
+      "name": "chain 390-dark #3: tooltip",
+      "ok": true,
+      "detail": "后端暂未提供模板服务器的在线状态"
+    },
+    {
+      "name": "chain 390-dark #3: 8px dot",
+      "ok": true,
+      "detail": "{\"width\":\"8px\",\"height\":\"8px\",\"backgroundColor\":\"oklab(0.7 0.00388229 -0.0144889 / 0.4)\",\"animationName\":\"none\"}"
+    },
+    {
+      "name": "chain 390-dark #3: 呼吸仅绿点",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "chain 390-dark #3: 灰点不动",
+      "ok": true,
+      "detail": "oklab(0.7 0.00388229 -0.0144889 / 0.4)"
+    },
+    {
+      "name": "chain 390-dark #3: 可见小字",
+      "ok": true,
+      "detail": "状态未知"
+    },
+    {
+      "name": "chain 390-dark #3: 单行不换行",
+      "ok": true,
+      "detail": "height=30.390625"
+    },
+    {
+      "name": "chain 390-dark #3: 选项无横向溢出",
+      "ok": true,
+      "detail": "358/358"
+    },
+    {
+      "name": "chain 390-dark #3: 名称可截断",
+      "ok": true,
+      "detail": "{\"overflow\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\"}"
+    },
+    {
+      "name": "chain 390-dark: 页面无横向溢出",
+      "ok": true,
+      "detail": "390/390"
+    },
+    {
+      "name": "chain 390-dark: 下拉在视口内",
+      "ok": true,
+      "detail": "{\"left\":22,\"right\":380,\"top\":259.609375,\"bottom\":381.171875,\"scrollWidth\":358,\"clientWidth\":358}"
+    },
+    {
+      "name": "chain 390-dark: 触发器只显示名称",
+      "ok": true,
+      "detail": "东京 → 洛杉矶（三跳）"
+    },
+    {
+      "name": "chain 390-dark: 选中后触发器只显示名称",
+      "ok": true,
+      "detail": "香港 → 法兰克福（双击切换）"
+    },
+    {
+      "name": "390-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "forward 390-light: 选项数量",
+      "ok": true,
+      "detail": "4/4"
+    },
+    {
+      "name": "forward 390-light #0: tone",
+      "ok": true,
+      "detail": "online"
+    },
+    {
+      "name": "forward 390-light #0: aria-label",
+      "ok": true,
+      "detail": "在线"
+    },
+    {
+      "name": "forward 390-light #0: tooltip",
+      "ok": true,
+      "detail": "该服务器在线"
+    },
+    {
+      "name": "forward 390-light #0: 8px dot",
+      "ok": true,
+      "detail": "{\"width\":\"8px\",\"height\":\"8px\",\"backgroundColor\":\"rgb(16, 185, 129)\",\"animationName\":\"status-breathe\"}"
+    },
+    {
+      "name": "forward 390-light #0: 呼吸仅绿点",
+      "ok": true,
+      "detail": "status-breathe"
+    },
+    {
+      "name": "forward 390-light #0: 颜色 success",
+      "ok": true,
+      "detail": "rgb(16, 185, 129) != rgb(16, 185, 129)"
+    },
+    {
+      "name": "forward 390-light #0: 单行不换行",
+      "ok": true,
+      "detail": "height=30.390625"
+    },
+    {
+      "name": "forward 390-light #0: 选项无横向溢出",
+      "ok": true,
+      "detail": "321/321"
+    },
+    {
+      "name": "forward 390-light #0: 名称可截断",
+      "ok": true,
+      "detail": "{\"overflow\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\"}"
+    },
+    {
+      "name": "forward 390-light #1: tone",
+      "ok": true,
+      "detail": "offline"
+    },
+    {
+      "name": "forward 390-light #1: aria-label",
+      "ok": true,
+      "detail": "离线"
+    },
+    {
+      "name": "forward 390-light #1: tooltip",
+      "ok": true,
+      "detail": "该服务器离线"
+    },
+    {
+      "name": "forward 390-light #1: 8px dot",
+      "ok": true,
+      "detail": "{\"width\":\"8px\",\"height\":\"8px\",\"backgroundColor\":\"rgb(239, 68, 68)\",\"animationName\":\"none\"}"
+    },
+    {
+      "name": "forward 390-light #1: 呼吸仅绿点",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "forward 390-light #1: 颜色 destructive",
+      "ok": true,
+      "detail": "rgb(239, 68, 68) != rgb(239, 68, 68)"
+    },
+    {
+      "name": "forward 390-light #1: 单行不换行",
+      "ok": true,
+      "detail": "height=30.390625"
+    },
+    {
+      "name": "forward 390-light #1: 选项无横向溢出",
+      "ok": true,
+      "detail": "321/321"
+    },
+    {
+      "name": "forward 390-light #1: 名称可截断",
+      "ok": true,
+      "detail": "{\"overflow\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\"}"
+    },
+    {
+      "name": "forward 390-light #2: tone",
+      "ok": true,
+      "detail": "unknown"
+    },
+    {
+      "name": "forward 390-light #2: aria-label",
+      "ok": true,
+      "detail": "状态未知"
+    },
+    {
+      "name": "forward 390-light #2: tooltip",
+      "ok": true,
+      "detail": "后端暂未提供该服务器的在线状态"
+    },
+    {
+      "name": "forward 390-light #2: 8px dot",
+      "ok": true,
+      "detail": "{\"width\":\"8px\",\"height\":\"8px\",\"backgroundColor\":\"oklab(0.52 -0.0029896 -0.0348721 / 0.4)\",\"animationName\":\"none\"}"
+    },
+    {
+      "name": "forward 390-light #2: 呼吸仅绿点",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "forward 390-light #2: 灰点不动",
+      "ok": true,
+      "detail": "oklab(0.52 -0.0029896 -0.0348721 / 0.4)"
+    },
+    {
+      "name": "forward 390-light #2: 单行不换行",
+      "ok": true,
+      "detail": "height=30.390625"
+    },
+    {
+      "name": "forward 390-light #2: 选项无横向溢出",
+      "ok": true,
+      "detail": "321/321"
+    },
+    {
+      "name": "forward 390-light #2: 名称可截断",
+      "ok": true,
+      "detail": "{\"overflow\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\"}"
+    },
+    {
+      "name": "forward 390-light #3: tone",
+      "ok": true,
+      "detail": "online"
+    },
+    {
+      "name": "forward 390-light #3: aria-label",
+      "ok": true,
+      "detail": "在线"
+    },
+    {
+      "name": "forward 390-light #3: tooltip",
+      "ok": true,
+      "detail": "该服务器在线"
+    },
+    {
+      "name": "forward 390-light #3: 8px dot",
+      "ok": true,
+      "detail": "{\"width\":\"8px\",\"height\":\"8px\",\"backgroundColor\":\"rgb(16, 185, 129)\",\"animationName\":\"status-breathe\"}"
+    },
+    {
+      "name": "forward 390-light #3: 呼吸仅绿点",
+      "ok": true,
+      "detail": "status-breathe"
+    },
+    {
+      "name": "forward 390-light #3: 颜色 success",
+      "ok": true,
+      "detail": "rgb(16, 185, 129) != rgb(16, 185, 129)"
+    },
+    {
+      "name": "forward 390-light #3: 单行不换行",
+      "ok": true,
+      "detail": "height=30.390625"
+    },
+    {
+      "name": "forward 390-light #3: 选项无横向溢出",
+      "ok": true,
+      "detail": "321/321"
+    },
+    {
+      "name": "forward 390-light #3: 名称可截断",
+      "ok": true,
+      "detail": "{\"overflow\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\"}"
+    },
+    {
+      "name": "forward 390-light: 页面无横向溢出",
+      "ok": true,
+      "detail": "390/390"
+    },
+    {
+      "name": "forward 390-light: 下拉在视口内",
+      "ok": true,
+      "detail": "{\"left\":37,\"right\":358,\"top\":234.21875,\"bottom\":355.78125,\"scrollWidth\":321,\"clientWidth\":321}"
+    },
+    {
+      "name": "forward 390-light: 触发器未被状态内容撑开",
+      "ok": true,
+      "detail": "选择服务器"
+    },
+    {
+      "name": "forward 390-light: 选中后触发器只显示名称",
+      "ok": true,
+      "detail": "东京 01"
+    },
+    {
+      "name": "chain 390-light: 选项数量",
+      "ok": true,
+      "detail": "4/4"
+    },
+    {
+      "name": "chain 390-light #0: tone",
+      "ok": true,
+      "detail": "online"
+    },
+    {
+      "name": "chain 390-light #0: aria-label",
+      "ok": true,
+      "detail": "全部在线"
+    },
+    {
+      "name": "chain 390-light #0: tooltip",
+      "ok": true,
+      "detail": "3 台服务器全部在线"
+    },
+    {
+      "name": "chain 390-light #0: 8px dot",
+      "ok": true,
+      "detail": "{\"width\":\"8px\",\"height\":\"8px\",\"backgroundColor\":\"rgb(16, 185, 129)\",\"animationName\":\"status-breathe\"}"
+    },
+    {
+      "name": "chain 390-light #0: 呼吸仅绿点",
+      "ok": true,
+      "detail": "status-breathe"
+    },
+    {
+      "name": "chain 390-light #0: 颜色 success",
+      "ok": true,
+      "detail": "rgb(16, 185, 129) != rgb(16, 185, 129)"
+    },
+    {
+      "name": "chain 390-light #0: 可见小字",
+      "ok": true,
+      "detail": "3/3 在线"
+    },
+    {
+      "name": "chain 390-light #0: 单行不换行",
+      "ok": true,
+      "detail": "height=30.390625"
+    },
+    {
+      "name": "chain 390-light #0: 选项无横向溢出",
+      "ok": true,
+      "detail": "358/358"
+    },
+    {
+      "name": "chain 390-light #0: 名称可截断",
+      "ok": true,
+      "detail": "{\"overflow\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\"}"
+    },
+    {
+      "name": "chain 390-light #1: tone",
+      "ok": true,
+      "detail": "partial"
+    },
+    {
+      "name": "chain 390-light #1: aria-label",
+      "ok": true,
+      "detail": "部分离线"
+    },
+    {
+      "name": "chain 390-light #1: tooltip",
+      "ok": true,
+      "detail": "1/3 台在线"
+    },
+    {
+      "name": "chain 390-light #1: 8px dot",
+      "ok": true,
+      "detail": "{\"width\":\"8px\",\"height\":\"8px\",\"backgroundColor\":\"rgb(245, 158, 11)\",\"animationName\":\"none\"}"
+    },
+    {
+      "name": "chain 390-light #1: 呼吸仅绿点",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "chain 390-light #1: 颜色 warning",
+      "ok": true,
+      "detail": "rgb(245, 158, 11) != rgb(245, 158, 11)"
+    },
+    {
+      "name": "chain 390-light #1: 可见小字",
+      "ok": true,
+      "detail": "1/3 在线"
+    },
+    {
+      "name": "chain 390-light #1: 单行不换行",
+      "ok": true,
+      "detail": "height=30.390625"
+    },
+    {
+      "name": "chain 390-light #1: 选项无横向溢出",
+      "ok": true,
+      "detail": "358/358"
+    },
+    {
+      "name": "chain 390-light #1: 名称可截断",
+      "ok": true,
+      "detail": "{\"overflow\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\"}"
+    },
+    {
+      "name": "chain 390-light #2: tone",
+      "ok": true,
+      "detail": "offline"
+    },
+    {
+      "name": "chain 390-light #2: aria-label",
+      "ok": true,
+      "detail": "全部离线"
+    },
+    {
+      "name": "chain 390-light #2: tooltip",
+      "ok": true,
+      "detail": "3 台服务器全部离线"
+    },
+    {
+      "name": "chain 390-light #2: 8px dot",
+      "ok": true,
+      "detail": "{\"width\":\"8px\",\"height\":\"8px\",\"backgroundColor\":\"rgb(239, 68, 68)\",\"animationName\":\"none\"}"
+    },
+    {
+      "name": "chain 390-light #2: 呼吸仅绿点",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "chain 390-light #2: 颜色 destructive",
+      "ok": true,
+      "detail": "rgb(239, 68, 68) != rgb(239, 68, 68)"
+    },
+    {
+      "name": "chain 390-light #2: 可见小字",
+      "ok": true,
+      "detail": "0/3 在线"
+    },
+    {
+      "name": "chain 390-light #2: 单行不换行",
+      "ok": true,
+      "detail": "height=30.390625"
+    },
+    {
+      "name": "chain 390-light #2: 选项无横向溢出",
+      "ok": true,
+      "detail": "358/358"
+    },
+    {
+      "name": "chain 390-light #2: 名称可截断",
+      "ok": true,
+      "detail": "{\"overflow\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\"}"
+    },
+    {
+      "name": "chain 390-light #3: tone",
+      "ok": true,
+      "detail": "unknown"
+    },
+    {
+      "name": "chain 390-light #3: aria-label",
+      "ok": true,
+      "detail": "状态未知"
+    },
+    {
+      "name": "chain 390-light #3: tooltip",
+      "ok": true,
+      "detail": "后端暂未提供模板服务器的在线状态"
+    },
+    {
+      "name": "chain 390-light #3: 8px dot",
+      "ok": true,
+      "detail": "{\"width\":\"8px\",\"height\":\"8px\",\"backgroundColor\":\"oklab(0.52 -0.0029896 -0.0348721 / 0.4)\",\"animationName\":\"none\"}"
+    },
+    {
+      "name": "chain 390-light #3: 呼吸仅绿点",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "chain 390-light #3: 灰点不动",
+      "ok": true,
+      "detail": "oklab(0.52 -0.0029896 -0.0348721 / 0.4)"
+    },
+    {
+      "name": "chain 390-light #3: 可见小字",
+      "ok": true,
+      "detail": "状态未知"
+    },
+    {
+      "name": "chain 390-light #3: 单行不换行",
+      "ok": true,
+      "detail": "height=30.390625"
+    },
+    {
+      "name": "chain 390-light #3: 选项无横向溢出",
+      "ok": true,
+      "detail": "358/358"
+    },
+    {
+      "name": "chain 390-light #3: 名称可截断",
+      "ok": true,
+      "detail": "{\"overflow\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\"}"
+    },
+    {
+      "name": "chain 390-light: 页面无横向溢出",
+      "ok": true,
+      "detail": "390/390"
+    },
+    {
+      "name": "chain 390-light: 下拉在视口内",
+      "ok": true,
+      "detail": "{\"left\":22,\"right\":380,\"top\":259.609375,\"bottom\":381.171875,\"scrollWidth\":358,\"clientWidth\":358}"
+    },
+    {
+      "name": "chain 390-light: 触发器只显示名称",
+      "ok": true,
+      "detail": "东京 → 洛杉矶（三跳）"
+    },
+    {
+      "name": "chain 390-light: 选中后触发器只显示名称",
+      "ok": true,
+      "detail": "香港 → 法兰克福（双击切换）"
+    },
+    {
+      "name": "390-light: 无 console / page 错误",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "metrics": {
+    "forward-1440-dark": {
+      "tones": {
+        "online": 2,
+        "offline": 1,
+        "unknown": 1
+      },
+      "options": [
+        {
+          "tone": "online",
+          "ariaLabel": "在线",
+          "title": "该服务器在线",
+          "summary": null,
+          "dot": {
+            "width": "8px",
+            "height": "8px",
+            "backgroundColor": "rgb(16, 185, 129)",
+            "animationName": "status-breathe"
+          }
+        },
+        {
+          "tone": "offline",
+          "ariaLabel": "离线",
+          "title": "该服务器离线",
+          "summary": null,
+          "dot": {
+            "width": "8px",
+            "height": "8px",
+            "backgroundColor": "rgb(239, 68, 68)",
+            "animationName": "none"
+          }
+        },
+        {
+          "tone": "unknown",
+          "ariaLabel": "状态未知",
+          "title": "后端暂未提供该服务器的在线状态",
+          "summary": null,
+          "dot": {
+            "width": "8px",
+            "height": "8px",
+            "backgroundColor": "oklab(0.7 0.00388229 -0.0144889 / 0.4)",
+            "animationName": "none"
+          }
+        },
+        {
+          "tone": "online",
+          "ariaLabel": "在线",
+          "title": "该服务器在线",
+          "summary": null,
+          "dot": {
+            "width": "8px",
+            "height": "8px",
+            "backgroundColor": "rgb(16, 185, 129)",
+            "animationName": "status-breathe"
+          }
+        }
+      ]
+    },
+    "chain-1440-dark": {
+      "tones": {
+        "online": 1,
+        "partial": 1,
+        "offline": 1,
+        "unknown": 1
+      },
+      "options": [
+        {
+          "tone": "online",
+          "ariaLabel": "全部在线",
+          "title": "3 台服务器全部在线",
+          "summary": "3/3 在线",
+          "dot": {
+            "width": "8px",
+            "height": "8px",
+            "backgroundColor": "rgb(16, 185, 129)",
+            "animationName": "status-breathe"
+          }
+        },
+        {
+          "tone": "partial",
+          "ariaLabel": "部分离线",
+          "title": "1/3 台在线",
+          "summary": "1/3 在线",
+          "dot": {
+            "width": "8px",
+            "height": "8px",
+            "backgroundColor": "rgb(245, 158, 11)",
+            "animationName": "none"
+          }
+        },
+        {
+          "tone": "offline",
+          "ariaLabel": "全部离线",
+          "title": "3 台服务器全部离线",
+          "summary": "0/3 在线",
+          "dot": {
+            "width": "8px",
+            "height": "8px",
+            "backgroundColor": "rgb(239, 68, 68)",
+            "animationName": "none"
+          }
+        },
+        {
+          "tone": "unknown",
+          "ariaLabel": "状态未知",
+          "title": "后端暂未提供模板服务器的在线状态",
+          "summary": "状态未知",
+          "dot": {
+            "width": "8px",
+            "height": "8px",
+            "backgroundColor": "oklab(0.7 0.00388229 -0.0144889 / 0.4)",
+            "animationName": "none"
+          }
+        }
+      ]
+    },
+    "forward-1440-light": {
+      "tones": {
+        "online": 2,
+        "offline": 1,
+        "unknown": 1
+      },
+      "options": [
+        {
+          "tone": "online",
+          "ariaLabel": "在线",
+          "title": "该服务器在线",
+          "summary": null,
+          "dot": {
+            "width": "8px",
+            "height": "8px",
+            "backgroundColor": "rgb(16, 185, 129)",
+            "animationName": "status-breathe"
+          }
+        },
+        {
+          "tone": "offline",
+          "ariaLabel": "离线",
+          "title": "该服务器离线",
+          "summary": null,
+          "dot": {
+            "width": "8px",
+            "height": "8px",
+            "backgroundColor": "rgb(239, 68, 68)",
+            "animationName": "none"
+          }
+        },
+        {
+          "tone": "unknown",
+          "ariaLabel": "状态未知",
+          "title": "后端暂未提供该服务器的在线状态",
+          "summary": null,
+          "dot": {
+            "width": "8px",
+            "height": "8px",
+            "backgroundColor": "oklab(0.52 -0.0029896 -0.0348721 / 0.4)",
+            "animationName": "none"
+          }
+        },
+        {
+          "tone": "online",
+          "ariaLabel": "在线",
+          "title": "该服务器在线",
+          "summary": null,
+          "dot": {
+            "width": "8px",
+            "height": "8px",
+            "backgroundColor": "rgb(16, 185, 129)",
+            "animationName": "status-breathe"
+          }
+        }
+      ]
+    },
+    "chain-1440-light": {
+      "tones": {
+        "online": 1,
+        "partial": 1,
+        "offline": 1,
+        "unknown": 1
+      },
+      "options": [
+        {
+          "tone": "online",
+          "ariaLabel": "全部在线",
+          "title": "3 台服务器全部在线",
+          "summary": "3/3 在线",
+          "dot": {
+            "width": "8px",
+            "height": "8px",
+            "backgroundColor": "rgb(16, 185, 129)",
+            "animationName": "status-breathe"
+          }
+        },
+        {
+          "tone": "partial",
+          "ariaLabel": "部分离线",
+          "title": "1/3 台在线",
+          "summary": "1/3 在线",
+          "dot": {
+            "width": "8px",
+            "height": "8px",
+            "backgroundColor": "rgb(245, 158, 11)",
+            "animationName": "none"
+          }
+        },
+        {
+          "tone": "offline",
+          "ariaLabel": "全部离线",
+          "title": "3 台服务器全部离线",
+          "summary": "0/3 在线",
+          "dot": {
+            "width": "8px",
+            "height": "8px",
+            "backgroundColor": "rgb(239, 68, 68)",
+            "animationName": "none"
+          }
+        },
+        {
+          "tone": "unknown",
+          "ariaLabel": "状态未知",
+          "title": "后端暂未提供模板服务器的在线状态",
+          "summary": "状态未知",
+          "dot": {
+            "width": "8px",
+            "height": "8px",
+            "backgroundColor": "oklab(0.52 -0.0029896 -0.0348721 / 0.4)",
+            "animationName": "none"
+          }
+        }
+      ]
+    },
+    "forward-390-dark": {
+      "tones": {
+        "online": 2,
+        "offline": 1,
+        "unknown": 1
+      },
+      "options": [
+        {
+          "tone": "online",
+          "ariaLabel": "在线",
+          "title": "该服务器在线",
+          "summary": null,
+          "dot": {
+            "width": "8px",
+            "height": "8px",
+            "backgroundColor": "rgb(16, 185, 129)",
+            "animationName": "status-breathe"
+          }
+        },
+        {
+          "tone": "offline",
+          "ariaLabel": "离线",
+          "title": "该服务器离线",
+          "summary": null,
+          "dot": {
+            "width": "8px",
+            "height": "8px",
+            "backgroundColor": "rgb(239, 68, 68)",
+            "animationName": "none"
+          }
+        },
+        {
+          "tone": "unknown",
+          "ariaLabel": "状态未知",
+          "title": "后端暂未提供该服务器的在线状态",
+          "summary": null,
+          "dot": {
+            "width": "8px",
+            "height": "8px",
+            "backgroundColor": "oklab(0.7 0.00388229 -0.0144889 / 0.4)",
+            "animationName": "none"
+          }
+        },
+        {
+          "tone": "online",
+          "ariaLabel": "在线",
+          "title": "该服务器在线",
+          "summary": null,
+          "dot": {
+            "width": "8px",
+            "height": "8px",
+            "backgroundColor": "rgb(16, 185, 129)",
+            "animationName": "status-breathe"
+          }
+        }
+      ]
+    },
+    "chain-390-dark": {
+      "tones": {
+        "online": 1,
+        "partial": 1,
+        "offline": 1,
+        "unknown": 1
+      },
+      "options": [
+        {
+          "tone": "online",
+          "ariaLabel": "全部在线",
+          "title": "3 台服务器全部在线",
+          "summary": "3/3 在线",
+          "dot": {
+            "width": "8px",
+            "height": "8px",
+            "backgroundColor": "rgb(16, 185, 129)",
+            "animationName": "status-breathe"
+          }
+        },
+        {
+          "tone": "partial",
+          "ariaLabel": "部分离线",
+          "title": "1/3 台在线",
+          "summary": "1/3 在线",
+          "dot": {
+            "width": "8px",
+            "height": "8px",
+            "backgroundColor": "rgb(245, 158, 11)",
+            "animationName": "none"
+          }
+        },
+        {
+          "tone": "offline",
+          "ariaLabel": "全部离线",
+          "title": "3 台服务器全部离线",
+          "summary": "0/3 在线",
+          "dot": {
+            "width": "8px",
+            "height": "8px",
+            "backgroundColor": "rgb(239, 68, 68)",
+            "animationName": "none"
+          }
+        },
+        {
+          "tone": "unknown",
+          "ariaLabel": "状态未知",
+          "title": "后端暂未提供模板服务器的在线状态",
+          "summary": "状态未知",
+          "dot": {
+            "width": "8px",
+            "height": "8px",
+            "backgroundColor": "oklab(0.7 0.00388229 -0.0144889 / 0.4)",
+            "animationName": "none"
+          }
+        }
+      ]
+    },
+    "forward-390-light": {
+      "tones": {
+        "online": 2,
+        "offline": 1,
+        "unknown": 1
+      },
+      "options": [
+        {
+          "tone": "online",
+          "ariaLabel": "在线",
+          "title": "该服务器在线",
+          "summary": null,
+          "dot": {
+            "width": "8px",
+            "height": "8px",
+            "backgroundColor": "rgb(16, 185, 129)",
+            "animationName": "status-breathe"
+          }
+        },
+        {
+          "tone": "offline",
+          "ariaLabel": "离线",
+          "title": "该服务器离线",
+          "summary": null,
+          "dot": {
+            "width": "8px",
+            "height": "8px",
+            "backgroundColor": "rgb(239, 68, 68)",
+            "animationName": "none"
+          }
+        },
+        {
+          "tone": "unknown",
+          "ariaLabel": "状态未知",
+          "title": "后端暂未提供该服务器的在线状态",
+          "summary": null,
+          "dot": {
+            "width": "8px",
+            "height": "8px",
+            "backgroundColor": "oklab(0.52 -0.0029896 -0.0348721 / 0.4)",
+            "animationName": "none"
+          }
+        },
+        {
+          "tone": "online",
+          "ariaLabel": "在线",
+          "title": "该服务器在线",
+          "summary": null,
+          "dot": {
+            "width": "8px",
+            "height": "8px",
+            "backgroundColor": "rgb(16, 185, 129)",
+            "animationName": "status-breathe"
+          }
+        }
+      ]
+    },
+    "chain-390-light": {
+      "tones": {
+        "online": 1,
+        "partial": 1,
+        "offline": 1,
+        "unknown": 1
+      },
+      "options": [
+        {
+          "tone": "online",
+          "ariaLabel": "全部在线",
+          "title": "3 台服务器全部在线",
+          "summary": "3/3 在线",
+          "dot": {
+            "width": "8px",
+            "height": "8px",
+            "backgroundColor": "rgb(16, 185, 129)",
+            "animationName": "status-breathe"
+          }
+        },
+        {
+          "tone": "partial",
+          "ariaLabel": "部分离线",
+          "title": "1/3 台在线",
+          "summary": "1/3 在线",
+          "dot": {
+            "width": "8px",
+            "height": "8px",
+            "backgroundColor": "rgb(245, 158, 11)",
+            "animationName": "none"
+          }
+        },
+        {
+          "tone": "offline",
+          "ariaLabel": "全部离线",
+          "title": "3 台服务器全部离线",
+          "summary": "0/3 在线",
+          "dot": {
+            "width": "8px",
+            "height": "8px",
+            "backgroundColor": "rgb(239, 68, 68)",
+            "animationName": "none"
+          }
+        },
+        {
+          "tone": "unknown",
+          "ariaLabel": "状态未知",
+          "title": "后端暂未提供模板服务器的在线状态",
+          "summary": "状态未知",
+          "dot": {
+            "width": "8px",
+            "height": "8px",
+            "backgroundColor": "oklab(0.52 -0.0029896 -0.0348721 / 0.4)",
+            "animationName": "none"
+          }
+        }
+      ]
+    }
+  },
+  "summary": {
+    "total": 348,
+    "passed": 348,
+    "failed": 0
+  }
+}
