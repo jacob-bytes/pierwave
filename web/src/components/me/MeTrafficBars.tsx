@@ -80,6 +80,9 @@ export function MeTrafficTotalChip({ total }: { total: number | null }) {
       <MeNumber
         slot="me-traffic-total"
         text={total === null ? "—" : formatBytes(total)}
+        // chip 是注脚级信息，不能沿用卡片主数值的 22px；13px 才和「近 7 天」同层。
+        valueClassName="text-[13px] leading-none"
+        unitClassName="text-[11px] leading-none"
       />
     </span>
   );
