@@ -202,8 +202,10 @@ globe angle before and after hovering the segment farthest from the current angl
 `focus-keyboard-*` is the same link driven by keyboard focus. The `empty-*` shots use an all-null series (one
 "Collecting data" hint at the first chart's bottom-right); `three-regions-*` /
 `three-hero-*` use a three-continent fixture (segments keep the 4 : 2 : 2 node
-share at both 1440 and 390). `report.json` holds every assertion and geometry /
-pixel reading.
+share at both 1440 and 390); `all-offline-{viewport,page}-*` show the all-offline
+state at 1440 / 390 × light / dark, where the header is the only place the
+update time appears (the old note under the hero is gone). `report.json` holds
+every assertion and geometry / pixel reading.
 
-Generated: 2026-11-29T20:28:01.087Z
-Checks: 943/943 passed
+Generated: 2026-11-30T12:57:28.354Z
+Checks: 963/963 passed

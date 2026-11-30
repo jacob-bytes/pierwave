@@ -32,7 +32,6 @@ import {
   publicStatusPhase,
   PUBLIC_STATUS_GRID,
   statusGroupTabs,
-  statusHeadline,
   type StatusFilter,
   type StatusGroupFilter,
   type StatusView,
@@ -105,11 +104,6 @@ function StatusContent({ data }: { data: PublicStatus }) {
   const filtered = filterPublicServers(data.servers, filter, query, group);
   const narrowing =
     filter !== "all" || query.trim() !== "" || group !== null;
-  // 全部离线不是错误：hero 已给出结论，这里只补一条克制的时间说明，
-  // 不用红色、不弹告警，卡片仍按离线状态照常展示。
-  const allOffline =
-    data.servers.length > 0 &&
-    statusHeadline(data.servers).kind === "all-offline";
 
   return (
     <>
@@ -119,14 +113,6 @@ function StatusContent({ data }: { data: PublicStatus }) {
         series={data.series ?? null}
         generatedAt={data.generated_at}
       />
-
-      {allOffline ? (
-        <p className="mt-3 px-1 text-xs text-muted-foreground tnum">
-          {t("publicStatus.allOfflineNote", {
-            time: formatClockTime(data.generated_at),
-          })}
-        </p>
-      ) : null}
 
       <h2 className="sr-only">{t("publicStatus.servers.title")}</h2>
       <div className="mt-4 space-y-4">

@@ -243,10 +243,25 @@ test("filtering only narrows the list, never the hero source", () => {
   // 趋势序列从根级读；旧后端没有该字段时是 undefined → 空态。
   assert.match(page, /series=\{data\.series \?\? null\}/);
   assert.match(page, /const filtered = filterPublicServers\(/);
-  // 全部离线的说明只读 generated_at，不引入新的红色告警块。
-  assert.match(page, /allOfflineNote/);
-  assert.match(page, /statusHeadline\(data\.servers\)\.kind === "all-offline"/);
-  assert.match(page, /formatClockTime\(data\.generated_at\)/);
+});
+
+test("the update time renders once; the all-offline note is removed", () => {
+  const page = read("../pages/Status.tsx");
+  const header = read("../components/status/StatusHeader.tsx");
+  const hero = read("../components/status/Hero.tsx");
+
+  // 全部离线不再在 hero 下方补一条「最近一次更新」，页头是唯一的时间来源。
+  assert.doesNotMatch(page, /allOfflineNote/);
+  assert.doesNotMatch(page, /最近一次更新/);
+  assert.doesNotMatch(page, /formatClockTime\(data\.generated_at\)/);
+  assert.equal(pick(zh.publicStatus, "allOfflineNote"), undefined);
+  assert.equal(pick(en.publicStatus, "allOfflineNote"), undefined);
+
+  // 探针页上 `publicStatus.updatedAt` 只有页头一处引用，Hero 不重复渲染时间。
+  const statusSources = [page, header, hero].join("\n");
+  assert.equal(statusSources.match(/publicStatus\.updatedAt/g)?.length, 1);
+  assert.match(header, /t\("publicStatus\.updatedAt", \{ time \}\)/);
+  assert.doesNotMatch(hero, /formatClockTime/);
 });
 
 test("disabled and error states expose the right live-region semantics", () => {
@@ -289,7 +304,6 @@ test("public status polling keeps 20s normally and backs off on failure", () => 
 
 test("five-state copy exists in both locales and stays visitor-facing", () => {
   const keys = [
-    "allOfflineNote",
     "header.disabled",
     "servers.emptyTitle",
     "servers.emptyDescription",
@@ -324,11 +338,13 @@ test("five-state copy exists in both locales and stays visitor-facing", () => {
     "清除筛选",
   );
 
-  // 全部离线：只有一条时间说明，没有警报语气。
-  assert.match(pick(zh.publicStatus, "allOfflineNote"), /\{time\}/);
-  assert.match(pick(en.publicStatus, "allOfflineNote"), /\{time\}/);
-  assert.doesNotMatch(pick(zh.publicStatus, "allOfflineNote"), /错误|失败|警报/);
-  assert.doesNotMatch(pick(en.publicStatus, "allOfflineNote"), /error|fail|alert/i);
+  // 全部离线：结论由 hero 胶囊 + 右侧「无在线节点」表达，不再补时间说明。
+  assert.equal(pick(zh.publicStatus, "allOfflineNote"), undefined);
+  assert.equal(pick(en.publicStatus, "allOfflineNote"), undefined);
+  assert.equal(pick(zh.publicStatus.hero, "verdictAllOffline"), "全部离线");
+  assert.equal(pick(en.publicStatus.hero, "verdictAllOffline"), "All offline");
+  assert.equal(pick(zh.publicStatus.summary, "busiestHint"), "无在线节点");
+  assert.equal(pick(en.publicStatus.summary, "busiestHint"), "No node online");
 
   // 关闭：联系服务提供方，不用「管理员关闭」这种后台视角。
   assert.equal(pick(zh.publicStatus, "disabled.title"), "状态页未开放");

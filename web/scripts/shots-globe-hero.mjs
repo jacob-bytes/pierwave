@@ -32,6 +32,9 @@
  *   三档各一张截图；
  * - 空数据（series 全 null + 无 24h 桶）：四张图都画底部虚线基线，整卡只在
  *   第一张空图右下角写一次「数据收集中」；3 个大洲时段宽按 4 : 2 : 2；
+ * - 全部离线整页：页头是唯一更新时间（DOM 文本只出现 1 次），hero 不再补
+ *   「最近一次更新」；结论由胶囊「全部离线」+ 右侧「无在线节点」表达，
+ *   1440 / 390 × 亮暗各有整页与视口截图；
  * - 右下角提示的 tooltip 中英图例都出现、390 / 768 / 1024 / 1280 无横向溢出；
  * - 自转（1.5s 两次画布不同）、reduced-motion 静止（两次完全相同）、主题切换重绘。
  *
@@ -77,6 +80,7 @@ import { inflateSync } from "node:zlib";
 import en from "../src/i18n/en.ts";
 import zh from "../src/i18n/zh-CN.ts";
 import { countryDisplayName } from "../src/lib/country.ts";
+import { formatClockTime } from "../src/lib/time.ts";
 import {
   GLOBE_FOCUS_DIM_ALPHA,
   GLOBE_FOCUS_MS,
@@ -4618,6 +4622,102 @@ async function runHeadlineVerdicts(
 }
 
 /**
+ * 全部离线整页：页头是唯一的时间来源，hero 下方不再补「最近一次更新」。
+ *
+ * 断言 DOM 里 `更新于 HH:MM:SS` 的文本节点有且只有 1 个（页头），
+ * 已删除的 `allOfflineNote` / 「最近一次更新」在页面与语言包里都不再出现；
+ * 同时确认 hero 的结论由胶囊「全部离线」+ 右侧「无在线节点」表达，
+ * 补上 1440 / 390 × 亮暗的整页与视口截图。
+ */
+async function runAllOffline(browser, base, { width, height, theme }) {
+  const label = `${width}/${theme}/all-offline`;
+  const { page, context, consoleErrors } = await openPage(browser, base, {
+    width,
+    height,
+    theme,
+    reducedMotion: "no-preference",
+    locale: "zh-CN",
+    status: ALL_OFFLINE_STATUS,
+  });
+  const metrics = await measure(page);
+  report.metrics[label] = metrics;
+
+  const time = formatClockTime(ALL_OFFLINE_STATUS.generated_at);
+  const updatedLabel = zh.publicStatus.updatedAt.replace("{time}", time);
+  const audit = await page.evaluate(
+    ({ updatedLabel: expected, note }) => {
+      const textNodes = [];
+      const walker = document.createTreeWalker(
+        document.body,
+        NodeFilter.SHOW_TEXT,
+      );
+      while (walker.nextNode()) {
+        const value = (walker.currentNode.nodeValue ?? "").trim();
+        if (value.length > 0) textNodes.push(value);
+      }
+      const busiestHint = document.querySelector(
+        '[data-slot="hero-busiest-hint"]',
+      );
+      return {
+        updated: textNodes.filter((value) => value.includes(expected)).length,
+        staleNote: textNodes.filter((value) => value.includes(note)).length,
+        staleInBody: document.body.innerText.includes(note),
+        busiestHint: busiestHint?.textContent ?? null,
+        busiestBadge:
+          document.querySelector('[data-slot="hero-busiest-badge"]') !== null,
+      };
+    },
+    { updatedLabel, note: "最近一次更新" },
+  );
+  report.metrics[`${label}/update-time`] = audit;
+
+  check(
+    `${label}: DOM 中「${updatedLabel}」只出现 1 次`,
+    audit.updated === 1,
+    JSON.stringify({ updated: audit.updated, expected: updatedLabel }),
+  );
+  check(
+    `${label}: 已删除的「最近一次更新」不再渲染`,
+    audit.staleNote === 0 && !audit.staleInBody,
+    JSON.stringify({
+      staleNote: audit.staleNote,
+      staleInBody: audit.staleInBody,
+    }),
+  );
+  check(
+    `${label}: allOfflineNote 键已从 zh-CN / en 移除`,
+    zh.publicStatus.allOfflineNote === undefined &&
+      en.publicStatus.allOfflineNote === undefined,
+    JSON.stringify({
+      zh: zh.publicStatus.allOfflineNote ?? null,
+      en: en.publicStatus.allOfflineNote ?? null,
+    }),
+  );
+  check(
+    `${label}: hero 由「全部离线」+「无在线节点」表达，不再补时间说明`,
+    metrics.headlineCapsule?.verdict.kind === "all-offline" &&
+      metrics.headlineCapsule.verdict.text ===
+        zh.publicStatus.hero.verdictAllOffline &&
+      audit.busiestHint === zh.publicStatus.summary.busiestHint &&
+      audit.busiestBadge === false,
+    JSON.stringify({
+      verdict: metrics.headlineCapsule?.verdict ?? null,
+      busiestHint: audit.busiestHint,
+      busiestBadge: audit.busiestBadge,
+    }),
+  );
+
+  await capture(page, `all-offline-viewport-${width}-${theme}`);
+  await capture(page, `all-offline-page-${width}-${theme}`, { fullPage: true });
+  check(
+    `${label}: 无 console 错误`,
+    consoleErrors.length === 0,
+    consoleErrors.join(" | ") || "none",
+  );
+  await context.close();
+}
+
+/**
  * 交界处 3x 特写：卡片右缘淡出 + 地球左缘点阵压在同一块背景上。
  * 亮暗各一张，用于肉眼确认「没有硬边」。
  */
@@ -5414,6 +5514,7 @@ try {
   ]) {
     await runEmpty(browser, BASE, scenario);
     await runThreeRegions(browser, BASE, scenario);
+    await runAllOffline(browser, BASE, scenario);
   }
   await runRegionRowLimit(browser, BASE);
 } finally {
@@ -5673,8 +5774,10 @@ globe angle before and after hovering the segment farthest from the current angl
 \`focus-keyboard-*\` is the same link driven by keyboard focus. The \`empty-*\` shots use an all-null series (one
 "Collecting data" hint at the first chart's bottom-right); \`three-regions-*\` /
 \`three-hero-*\` use a three-continent fixture (segments keep the 4 : 2 : 2 node
-share at both 1440 and 390). \`report.json\` holds every assertion and geometry /
-pixel reading.
+share at both 1440 and 390); \`all-offline-{viewport,page}-*\` show the all-offline
+state at 1440 / 390 × light / dark, where the header is the only place the
+update time appears (the old note under the hero is gone). \`report.json\` holds
+every assertion and geometry / pixel reading.
 
 Generated: ${report.generatedAt}
 Checks: ${report.checks.length - failed.length}/${report.checks.length} passed
