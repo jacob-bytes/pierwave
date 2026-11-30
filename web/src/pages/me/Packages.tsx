@@ -33,7 +33,8 @@ import {
 import { cn } from "@/lib/utils";
 import { useI18n, t } from "@/i18n";
 
-const EVENTS_LIMIT = 20;
+/** 后端上限 200；一次取 50 条足够覆盖「最近事件」，卡内滚动而不是拉长页面。 */
+const EVENTS_LIMIT = 50;
 
 function PackageQuota({ instance }: { instance: UserPackageView }) {
   return instance.quota_bytes === null
@@ -264,44 +265,59 @@ function EventsCard({
   events: UseQueryResult<EnforcementEvent[]>;
 }) {
   useI18n();
+  const count = events.data?.length ?? 0;
+  // 两栏布局时卡片由左栏高度决定，事件列表在卡内滚动；390 单列没有高度约束，
+  // 同一份 flex 结构会自然撑开（overflow 不触发），不需要另写一套移动端结构。
   return (
-    <Card className="gap-4">
+    <Card className="flex h-full flex-col gap-4 lg:absolute lg:inset-0">
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-sm font-medium">
           <HistoryIcon className="size-4 text-muted-foreground" />
           {t("me.events.title")}
         </CardTitle>
+        {!events.isPending && !events.isError && count > 0 ? (
+          <CardAction>
+            <Badge
+              variant="secondary"
+              className="type-micro font-normal text-muted-foreground tabular-nums"
+            >
+              {t("me.events.recentCount", { n: count })}
+            </Badge>
+          </CardAction>
+        ) : null}
       </CardHeader>
-      <CardContent>
-        {events.isPending ? (
-          <div className="space-y-3">
-            {[0, 1, 2].map((index) => (
-              <Skeleton key={index} className="h-10 w-full" />
-            ))}
-          </div>
-        ) : events.isError ? (
-          <ListError
-            title={t("me.events.loadFailed")}
-            message={meErrorText(events.error, t("me.events.loadError"))}
-            retrying={events.isFetching}
-            onRetry={() => void events.refetch()}
-          />
-        ) : (events.data?.length ?? 0) > 0 ? (
-          <ol data-slot="event-timeline">
-            {(events.data ?? []).map((event, index, list) => (
-              <EventRow
-                key={event.id}
-                event={event}
-                last={index === list.length - 1}
-              />
-            ))}
-          </ol>
-        ) : (
-          <EmptyState
-            icon={HistoryIcon}
-            title={t("me.events.empty")}
-          />
-        )}
+      <CardContent className="flex min-h-0 flex-1 flex-col">
+        <div
+          data-slot="me-events-scroll"
+          className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden"
+        >
+          {events.isPending ? (
+            <div className="space-y-3">
+              {[0, 1, 2].map((index) => (
+                <Skeleton key={index} className="h-10 w-full" />
+              ))}
+            </div>
+          ) : events.isError ? (
+            <ListError
+              title={t("me.events.loadFailed")}
+              message={meErrorText(events.error, t("me.events.loadError"))}
+              retrying={events.isFetching}
+              onRetry={() => void events.refetch()}
+            />
+          ) : count > 0 ? (
+            <ol data-slot="event-timeline">
+              {(events.data ?? []).map((event, index, list) => (
+                <EventRow
+                  key={event.id}
+                  event={event}
+                  last={index === list.length - 1}
+                />
+              ))}
+            </ol>
+          ) : (
+            <EmptyState icon={HistoryIcon} title={t("me.events.empty")} />
+          )}
+        </div>
       </CardContent>
     </Card>
   );
@@ -326,7 +342,10 @@ export default function MePackagesPage() {
   return (
     <div
       data-slot="me-packages-grid"
-      className={cn("grid gap-4", hasInstances && "lg:grid-cols-2")}
+      className={cn(
+        "grid items-stretch gap-4",
+        hasInstances && "lg:grid-cols-2",
+      )}
     >
       <div className="min-w-0 space-y-4">
         {hasInstances ? (
@@ -389,7 +408,7 @@ export default function MePackagesPage() {
         )}
       </div>
       {hasInstances ? (
-        <div className="min-w-0">
+        <div className="relative min-w-0 lg:min-h-0">
           <EventsCard events={events} />
         </div>
       ) : null}

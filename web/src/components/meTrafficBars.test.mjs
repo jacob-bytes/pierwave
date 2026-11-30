@@ -24,15 +24,41 @@ test("7-day usage uses a demo-shaped stacked bar, not the admin recharts chart",
   assert.match(BARS, /data-slot="me-traffic-bar"/);
 });
 
-test("bars: downlink is solid primary, uplink is the demo diagonal pattern", () => {
+test("bars: downlink and uplink are solid primary fills, no diagonal pattern", () => {
+  // 上行不再是斜纹：同一 primary 色相的浅填充（primary/30），图例与柱同色。
+  assert.doesNotMatch(BARS, /repeating-linear-gradient/);
+  assert.doesNotMatch(BARS, /UPLINK_PATTERN/);
+  assert.match(BARS, /className="w-full bg-primary"/);
+  assert.match(BARS, /className="w-full bg-primary\/30"/);
   assert.match(
     BARS,
-    /repeating-linear-gradient\(\s*135deg,\s*var\(--muted-foreground\) 0 1\.5px,\s*transparent 1\.5px 3\.5px\)/,
+    /className="size-2 rounded-full bg-primary\/30"/,
   );
-  assert.match(BARS, /className="w-full bg-primary"/);
-  assert.match(BARS, /backgroundImage: UPLINK_PATTERN/);
+  // 悬停仍能区分上下行（整根柱提亮），没有引入新色相。
+  assert.match(BARS, /group-hover\/day:brightness-\[1\.08\]/);
   // 两段都进同一个 flex-col-reverse 堆叠，下行在底、上行在顶。
   assert.match(BARS, /flex-col-reverse/);
+});
+
+test("cumulative line: overlay, warning color, 3-tick right axis, tooltip row", () => {
+  assert.match(BARS, /trafficCumulativePoints\(slots\)/);
+  assert.match(
+    BARS,
+    /trafficCumulativePath\(cumulativePoints, \{\s*fromOrigin: true,?\s*\}\)/,
+  );
+  assert.match(BARS, /trafficCumulativeAxisTicks\(cumulativeTotal\)/);
+  assert.match(BARS, /data-slot="me-traffic-cumulative"/);
+  assert.match(BARS, /data-slot="me-traffic-cumulative-line"/);
+  assert.match(BARS, /stroke="var\(--warning\)"/);
+  assert.match(BARS, /vectorEffect="non-scaling-stroke"/);
+  assert.match(BARS, /data-slot="me-traffic-cumulative-dot"/);
+  assert.match(BARS, /data-cumulative=\{point\.cumulative\}/);
+  // 空数据（总量 0）不画曲线 / 右轴。
+  assert.match(BARS, /cumulativeTotal > 0 \?/);
+  assert.match(BARS, /data-slot="me-traffic-cumulative-tick"/);
+  assert.match(BARS, /formatTrafficCumulativeTick\(tick, cumulativeTotal\)/);
+  assert.match(BARS, /t\("trafficChart\.cumulative"\)/);
+  assert.match(BARS, /formatBytes\(cumulativePoints\[hover\.index\]\?\.cumulative \?\? 0\)/);
 });
 
 test("y axis has 4 ticks / 4 dashed gridlines including the 0 baseline", () => {

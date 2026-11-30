@@ -1,0 +1,1559 @@
+{
+  "base": "http://127.0.0.1:56632",
+  "dist": "web/dist",
+  "generatedAt": "2026-11-30T16:07:46.659Z",
+  "fixtures": {
+    "trafficTotal": 22978075033.6,
+    "events": 50,
+    "requestedEventsLimit": "50",
+    "eventsPath": "/api/v1/me/events"
+  },
+  "screenshots": [
+    "overview-1440-dark.png",
+    "traffic-card-1440-dark.png",
+    "tooltip-1440-dark.png",
+    "tooltip-only-1440-dark.png",
+    "packages-1440-dark.png",
+    "packages-grid-1440-dark.png",
+    "overview-1440-light.png",
+    "traffic-card-1440-light.png",
+    "tooltip-1440-light.png",
+    "tooltip-only-1440-light.png",
+    "packages-1440-light.png",
+    "packages-grid-1440-light.png",
+    "overview-390-dark.png",
+    "traffic-card-390-dark.png",
+    "tooltip-390-dark.png",
+    "tooltip-only-390-dark.png",
+    "packages-390-dark.png",
+    "packages-390-dark-bottom.png",
+    "overview-390-light.png",
+    "traffic-card-390-light.png",
+    "tooltip-390-light.png",
+    "tooltip-only-390-light.png",
+    "packages-390-light.png",
+    "packages-390-light-bottom.png",
+    "overview-1440-dark-empty.png",
+    "traffic-card-1440-dark-empty.png",
+    "overview-390-dark-empty.png",
+    "traffic-card-390-dark-empty.png"
+  ],
+  "checks": [
+    {
+      "name": "overview-1440-dark: 上行柱是实色浅填充，不再是渐变/斜纹",
+      "ok": true,
+      "detail": "{\"up\":{\"backgroundImage\":\"none\",\"backgroundColor\":\"oklab(0.662 -0.0168454 -0.178206 / 0.3)\"},\"down\":{\"backgroundImage\":\"none\",\"backgroundColor\":\"oklch(0.662 0.179 264.6)\"}}"
+    },
+    {
+      "name": "overview-1440-dark: 图例样本与柱子同色",
+      "ok": true,
+      "detail": "[{\"backgroundImage\":\"none\",\"backgroundColor\":\"oklch(0.662 0.179 264.6)\"},{\"backgroundImage\":\"none\",\"backgroundColor\":\"oklab(0.662 -0.0168454 -0.178206 / 0.3)\"}]"
+    },
+    {
+      "name": "overview-1440-dark: 图表里没有斜纹 / 渐变填充",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "overview-1440-dark: 累计曲线存在，终点 = 7 天总量",
+      "ok": true,
+      "detail": "{\"exists\":true,\"pathLength\":299,\"endY\":[\"92.857\",\"0\"],\"dots\":[{\"cumulative\":2254857830.4,\"top\":\"90.1869%\",\"left\":\"7.14286%\"},{\"cumulative\":6120328396.8,\"top\":\"73.3645%\",\"left\":\"21.4286%\"},{\"cumulative\":6120328396.8,\"top\":\"73.3645%\",\"left\":\"35.7143%\"},{\"cumulative\":11274289152,\"top\":\"50.9346%\",\"left\":\"50%\"},{\"cumulative\":17931488460.8,\"top\":\"21.9626%\",\"left\":\"64.2857%\"},{\"cumulative\":19327352832,\"top\":\"15.8879%\",\"left\":\"78.5714%\"},{\"cumulative\":22978075033.6,\"top\":\"0%\",\"left\":\"92.8571%\"}],\"ticks\":[{\"text\":\"0\",\"top\":\"212px\"},{\"text\":\"10.7 GB\",\"top\":\"106px\"},{\"text\":\"21.4 GB\",\"top\":\"0px\"}],\"axisCount\":3,\"totalText\":\"21.4 GB\"}"
+    },
+    {
+      "name": "overview-1440-dark: 右轴 3 个刻度（0 / 中点 / 总量）",
+      "ok": true,
+      "detail": "[{\"text\":\"0\",\"top\":\"212px\"},{\"text\":\"10.7 GB\",\"top\":\"106px\"},{\"text\":\"21.4 GB\",\"top\":\"0px\"}]"
+    },
+    {
+      "name": "overview-1440-dark: chip 总量与累计终点一致",
+      "ok": true,
+      "detail": "21.4GB"
+    },
+    {
+      "name": "overview-1440-dark: 文档 / 内容区无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":{\"width\":1440,\"height\":1000},\"mainScrollWidth\":1384,\"mainClientWidth\":1384}"
+    },
+    {
+      "name": "overview-1440-dark: tooltip 增加「累计」且数值正确",
+      "ok": true,
+      "detail": "11/28 下行 5.4 GB 上行 819 MB 合计 6.2 GB 累计 16.7 GB"
+    },
+    {
+      "name": "overview-1440-dark: tooltip 完整落在视口内",
+      "ok": true,
+      "detail": "{\"x\":911,\"y\":446.765625,\"width\":176,\"height\":149.65625}"
+    },
+    {
+      "name": "overview-1440-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "packages-1440-dark: 事件来源是 GET /api/v1/me/events 且 limit=50",
+      "ok": true,
+      "detail": "{\"eventsPath\":\"/api/v1/me/events\",\"eventsLimit\":\"50\"}"
+    },
+    {
+      "name": "packages-1440-dark: 卡头显示「最近 N 条」",
+      "ok": true,
+      "detail": "最近 50 条"
+    },
+    {
+      "name": "packages-1440-dark: 两张卡底部对齐（差 ≤1px）",
+      "ok": true,
+      "detail": "{\"bottomDelta\":0,\"position\":\"absolute\"}"
+    },
+    {
+      "name": "packages-1440-dark: 右卡高度由左栏决定，事件列表在卡内滚动",
+      "ok": true,
+      "detail": "{\"position\":\"absolute\",\"scroll\":{\"clientHeight\":274,\"scrollHeight\":2804,\"clientWidth\":560,\"scrollWidth\":560,\"overflowY\":\"auto\",\"overflowX\":\"hidden\",\"scrollbarWidth\":\"thin\",\"canScroll\":true},\"rows\":50}"
+    },
+    {
+      "name": "packages-1440-dark: 卡内只有一条竖向滚动条，没有横向溢出",
+      "ok": true,
+      "detail": "{\"clientHeight\":274,\"scrollHeight\":2804,\"clientWidth\":560,\"scrollWidth\":560,\"overflowY\":\"auto\",\"overflowX\":\"hidden\",\"scrollbarWidth\":\"thin\",\"canScroll\":true}"
+    },
+    {
+      "name": "packages-1440-dark: 卡片没有把两栏撑高",
+      "ok": true,
+      "detail": "{\"card\":344.953125,\"left\":344.953125}"
+    },
+    {
+      "name": "packages-1440-dark: 文档 / 内容区无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":{\"width\":1440,\"height\":1000},\"mainScrollWidth\":1384,\"mainClientWidth\":1384}"
+    },
+    {
+      "name": "packages-1440-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "overview-1440-light: 上行柱是实色浅填充，不再是渐变/斜纹",
+      "ok": true,
+      "detail": "{\"up\":{\"backgroundImage\":\"none\",\"backgroundColor\":\"oklab(0.424 -0.0151355 -0.198424 / 0.3)\"},\"down\":{\"backgroundImage\":\"none\",\"backgroundColor\":\"oklch(0.424 0.199 265.638)\"}}"
+    },
+    {
+      "name": "overview-1440-light: 图例样本与柱子同色",
+      "ok": true,
+      "detail": "[{\"backgroundImage\":\"none\",\"backgroundColor\":\"oklch(0.424 0.199 265.638)\"},{\"backgroundImage\":\"none\",\"backgroundColor\":\"oklab(0.424 -0.0151355 -0.198424 / 0.3)\"}]"
+    },
+    {
+      "name": "overview-1440-light: 图表里没有斜纹 / 渐变填充",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "overview-1440-light: 累计曲线存在，终点 = 7 天总量",
+      "ok": true,
+      "detail": "{\"exists\":true,\"pathLength\":299,\"endY\":[\"92.857\",\"0\"],\"dots\":[{\"cumulative\":2254857830.4,\"top\":\"90.1869%\",\"left\":\"7.14286%\"},{\"cumulative\":6120328396.8,\"top\":\"73.3645%\",\"left\":\"21.4286%\"},{\"cumulative\":6120328396.8,\"top\":\"73.3645%\",\"left\":\"35.7143%\"},{\"cumulative\":11274289152,\"top\":\"50.9346%\",\"left\":\"50%\"},{\"cumulative\":17931488460.8,\"top\":\"21.9626%\",\"left\":\"64.2857%\"},{\"cumulative\":19327352832,\"top\":\"15.8879%\",\"left\":\"78.5714%\"},{\"cumulative\":22978075033.6,\"top\":\"0%\",\"left\":\"92.8571%\"}],\"ticks\":[{\"text\":\"0\",\"top\":\"212px\"},{\"text\":\"10.7 GB\",\"top\":\"106px\"},{\"text\":\"21.4 GB\",\"top\":\"0px\"}],\"axisCount\":3,\"totalText\":\"21.4 GB\"}"
+    },
+    {
+      "name": "overview-1440-light: 右轴 3 个刻度（0 / 中点 / 总量）",
+      "ok": true,
+      "detail": "[{\"text\":\"0\",\"top\":\"212px\"},{\"text\":\"10.7 GB\",\"top\":\"106px\"},{\"text\":\"21.4 GB\",\"top\":\"0px\"}]"
+    },
+    {
+      "name": "overview-1440-light: chip 总量与累计终点一致",
+      "ok": true,
+      "detail": "21.4GB"
+    },
+    {
+      "name": "overview-1440-light: 文档 / 内容区无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":{\"width\":1440,\"height\":1000},\"mainScrollWidth\":1384,\"mainClientWidth\":1384}"
+    },
+    {
+      "name": "overview-1440-light: tooltip 增加「累计」且数值正确",
+      "ok": true,
+      "detail": "11/28 下行 5.4 GB 上行 819 MB 合计 6.2 GB 累计 16.7 GB"
+    },
+    {
+      "name": "overview-1440-light: tooltip 完整落在视口内",
+      "ok": true,
+      "detail": "{\"x\":911,\"y\":446.765625,\"width\":176,\"height\":149.65625}"
+    },
+    {
+      "name": "overview-1440-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "packages-1440-light: 事件来源是 GET /api/v1/me/events 且 limit=50",
+      "ok": true,
+      "detail": "{\"eventsPath\":\"/api/v1/me/events\",\"eventsLimit\":\"50\"}"
+    },
+    {
+      "name": "packages-1440-light: 卡头显示「最近 N 条」",
+      "ok": true,
+      "detail": "最近 50 条"
+    },
+    {
+      "name": "packages-1440-light: 两张卡底部对齐（差 ≤1px）",
+      "ok": true,
+      "detail": "{\"bottomDelta\":0,\"position\":\"absolute\"}"
+    },
+    {
+      "name": "packages-1440-light: 右卡高度由左栏决定，事件列表在卡内滚动",
+      "ok": true,
+      "detail": "{\"position\":\"absolute\",\"scroll\":{\"clientHeight\":274,\"scrollHeight\":2804,\"clientWidth\":560,\"scrollWidth\":560,\"overflowY\":\"auto\",\"overflowX\":\"hidden\",\"scrollbarWidth\":\"thin\",\"canScroll\":true},\"rows\":50}"
+    },
+    {
+      "name": "packages-1440-light: 卡内只有一条竖向滚动条，没有横向溢出",
+      "ok": true,
+      "detail": "{\"clientHeight\":274,\"scrollHeight\":2804,\"clientWidth\":560,\"scrollWidth\":560,\"overflowY\":\"auto\",\"overflowX\":\"hidden\",\"scrollbarWidth\":\"thin\",\"canScroll\":true}"
+    },
+    {
+      "name": "packages-1440-light: 卡片没有把两栏撑高",
+      "ok": true,
+      "detail": "{\"card\":344.953125,\"left\":344.953125}"
+    },
+    {
+      "name": "packages-1440-light: 文档 / 内容区无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":{\"width\":1440,\"height\":1000},\"mainScrollWidth\":1384,\"mainClientWidth\":1384}"
+    },
+    {
+      "name": "packages-1440-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "overview-390-dark: 上行柱是实色浅填充，不再是渐变/斜纹",
+      "ok": true,
+      "detail": "{\"up\":{\"backgroundImage\":\"none\",\"backgroundColor\":\"oklab(0.662 -0.0168454 -0.178206 / 0.3)\"},\"down\":{\"backgroundImage\":\"none\",\"backgroundColor\":\"oklch(0.662 0.179 264.6)\"}}"
+    },
+    {
+      "name": "overview-390-dark: 图例样本与柱子同色",
+      "ok": true,
+      "detail": "[{\"backgroundImage\":\"none\",\"backgroundColor\":\"oklch(0.662 0.179 264.6)\"},{\"backgroundImage\":\"none\",\"backgroundColor\":\"oklab(0.662 -0.0168454 -0.178206 / 0.3)\"}]"
+    },
+    {
+      "name": "overview-390-dark: 图表里没有斜纹 / 渐变填充",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "overview-390-dark: 累计曲线存在，终点 = 7 天总量",
+      "ok": true,
+      "detail": "{\"exists\":true,\"pathLength\":299,\"endY\":[\"92.857\",\"0\"],\"dots\":[{\"cumulative\":2254857830.4,\"top\":\"90.1869%\",\"left\":\"7.14286%\"},{\"cumulative\":6120328396.8,\"top\":\"73.3645%\",\"left\":\"21.4286%\"},{\"cumulative\":6120328396.8,\"top\":\"73.3645%\",\"left\":\"35.7143%\"},{\"cumulative\":11274289152,\"top\":\"50.9346%\",\"left\":\"50%\"},{\"cumulative\":17931488460.8,\"top\":\"21.9626%\",\"left\":\"64.2857%\"},{\"cumulative\":19327352832,\"top\":\"15.8879%\",\"left\":\"78.5714%\"},{\"cumulative\":22978075033.6,\"top\":\"0%\",\"left\":\"92.8571%\"}],\"ticks\":[{\"text\":\"0\",\"top\":\"212px\"},{\"text\":\"10.7 GB\",\"top\":\"106px\"},{\"text\":\"21.4 GB\",\"top\":\"0px\"}],\"axisCount\":3,\"totalText\":\"21.4 GB\"}"
+    },
+    {
+      "name": "overview-390-dark: 右轴 3 个刻度（0 / 中点 / 总量）",
+      "ok": true,
+      "detail": "[{\"text\":\"0\",\"top\":\"212px\"},{\"text\":\"10.7 GB\",\"top\":\"106px\"},{\"text\":\"21.4 GB\",\"top\":\"0px\"}]"
+    },
+    {
+      "name": "overview-390-dark: chip 总量与累计终点一致",
+      "ok": true,
+      "detail": "21.4GB"
+    },
+    {
+      "name": "overview-390-dark: 文档 / 内容区无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":{\"width\":390,\"height\":844},\"mainScrollWidth\":390,\"mainClientWidth\":390}"
+    },
+    {
+      "name": "overview-390-dark: tooltip 增加「累计」且数值正确",
+      "ok": true,
+      "detail": "11/28 下行 5.4 GB 上行 819 MB 合计 6.2 GB 累计 16.7 GB"
+    },
+    {
+      "name": "overview-390-dark: tooltip 完整落在视口内",
+      "ok": true,
+      "detail": "{\"x\":166,\"y\":588.65625,\"width\":176,\"height\":149.65625}"
+    },
+    {
+      "name": "overview-390-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "packages-390-dark: 事件来源是 GET /api/v1/me/events 且 limit=50",
+      "ok": true,
+      "detail": "{\"eventsPath\":\"/api/v1/me/events\",\"eventsLimit\":\"50\"}"
+    },
+    {
+      "name": "packages-390-dark: 卡头显示「最近 N 条」",
+      "ok": true,
+      "detail": "最近 50 条"
+    },
+    {
+      "name": "packages-390-dark: 两张卡底部对齐（差 ≤1px）",
+      "ok": true,
+      "detail": "{\"bottomDelta\":2890.421875,\"position\":\"static\"}"
+    },
+    {
+      "name": "packages-390-dark: 390 单列取消卡内滚动（自然高度）",
+      "ok": true,
+      "detail": "{\"scroll\":{\"clientHeight\":2804,\"scrollHeight\":2804,\"clientWidth\":310,\"scrollWidth\":310,\"overflowY\":\"auto\",\"overflowX\":\"hidden\",\"scrollbarWidth\":\"thin\",\"canScroll\":false},\"rows\":50}"
+    },
+    {
+      "name": "packages-390-dark: 文档 / 内容区无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":{\"width\":390,\"height\":844},\"mainScrollWidth\":390,\"mainClientWidth\":390}"
+    },
+    {
+      "name": "packages-390-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "overview-390-light: 上行柱是实色浅填充，不再是渐变/斜纹",
+      "ok": true,
+      "detail": "{\"up\":{\"backgroundImage\":\"none\",\"backgroundColor\":\"oklab(0.424 -0.0151355 -0.198424 / 0.3)\"},\"down\":{\"backgroundImage\":\"none\",\"backgroundColor\":\"oklch(0.424 0.199 265.638)\"}}"
+    },
+    {
+      "name": "overview-390-light: 图例样本与柱子同色",
+      "ok": true,
+      "detail": "[{\"backgroundImage\":\"none\",\"backgroundColor\":\"oklch(0.424 0.199 265.638)\"},{\"backgroundImage\":\"none\",\"backgroundColor\":\"oklab(0.424 -0.0151355 -0.198424 / 0.3)\"}]"
+    },
+    {
+      "name": "overview-390-light: 图表里没有斜纹 / 渐变填充",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "overview-390-light: 累计曲线存在，终点 = 7 天总量",
+      "ok": true,
+      "detail": "{\"exists\":true,\"pathLength\":299,\"endY\":[\"92.857\",\"0\"],\"dots\":[{\"cumulative\":2254857830.4,\"top\":\"90.1869%\",\"left\":\"7.14286%\"},{\"cumulative\":6120328396.8,\"top\":\"73.3645%\",\"left\":\"21.4286%\"},{\"cumulative\":6120328396.8,\"top\":\"73.3645%\",\"left\":\"35.7143%\"},{\"cumulative\":11274289152,\"top\":\"50.9346%\",\"left\":\"50%\"},{\"cumulative\":17931488460.8,\"top\":\"21.9626%\",\"left\":\"64.2857%\"},{\"cumulative\":19327352832,\"top\":\"15.8879%\",\"left\":\"78.5714%\"},{\"cumulative\":22978075033.6,\"top\":\"0%\",\"left\":\"92.8571%\"}],\"ticks\":[{\"text\":\"0\",\"top\":\"212px\"},{\"text\":\"10.7 GB\",\"top\":\"106px\"},{\"text\":\"21.4 GB\",\"top\":\"0px\"}],\"axisCount\":3,\"totalText\":\"21.4 GB\"}"
+    },
+    {
+      "name": "overview-390-light: 右轴 3 个刻度（0 / 中点 / 总量）",
+      "ok": true,
+      "detail": "[{\"text\":\"0\",\"top\":\"212px\"},{\"text\":\"10.7 GB\",\"top\":\"106px\"},{\"text\":\"21.4 GB\",\"top\":\"0px\"}]"
+    },
+    {
+      "name": "overview-390-light: chip 总量与累计终点一致",
+      "ok": true,
+      "detail": "21.4GB"
+    },
+    {
+      "name": "overview-390-light: 文档 / 内容区无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":{\"width\":390,\"height\":844},\"mainScrollWidth\":390,\"mainClientWidth\":390}"
+    },
+    {
+      "name": "overview-390-light: tooltip 增加「累计」且数值正确",
+      "ok": true,
+      "detail": "11/28 下行 5.4 GB 上行 819 MB 合计 6.2 GB 累计 16.7 GB"
+    },
+    {
+      "name": "overview-390-light: tooltip 完整落在视口内",
+      "ok": true,
+      "detail": "{\"x\":166,\"y\":588.65625,\"width\":176,\"height\":149.65625}"
+    },
+    {
+      "name": "overview-390-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "packages-390-light: 事件来源是 GET /api/v1/me/events 且 limit=50",
+      "ok": true,
+      "detail": "{\"eventsPath\":\"/api/v1/me/events\",\"eventsLimit\":\"50\"}"
+    },
+    {
+      "name": "packages-390-light: 卡头显示「最近 N 条」",
+      "ok": true,
+      "detail": "最近 50 条"
+    },
+    {
+      "name": "packages-390-light: 两张卡底部对齐（差 ≤1px）",
+      "ok": true,
+      "detail": "{\"bottomDelta\":2890.421875,\"position\":\"static\"}"
+    },
+    {
+      "name": "packages-390-light: 390 单列取消卡内滚动（自然高度）",
+      "ok": true,
+      "detail": "{\"scroll\":{\"clientHeight\":2804,\"scrollHeight\":2804,\"clientWidth\":310,\"scrollWidth\":310,\"overflowY\":\"auto\",\"overflowX\":\"hidden\",\"scrollbarWidth\":\"thin\",\"canScroll\":false},\"rows\":50}"
+    },
+    {
+      "name": "packages-390-light: 文档 / 内容区无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":{\"width\":390,\"height\":844},\"mainScrollWidth\":390,\"mainClientWidth\":390}"
+    },
+    {
+      "name": "packages-390-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "overview-1440-dark-empty: 空数据不画累计线 / 右轴",
+      "ok": true,
+      "detail": "{\"cumulative\":{\"exists\":false,\"pathLength\":0,\"endY\":null,\"dots\":[],\"ticks\":[],\"axisCount\":0,\"totalText\":null},\"emptyBars\":7}"
+    },
+    {
+      "name": "overview-1440-dark-empty: 文档 / 内容区无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":{\"width\":1440,\"height\":1000},\"mainScrollWidth\":1384,\"mainClientWidth\":1384}"
+    },
+    {
+      "name": "overview-1440-dark-empty: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "overview-390-dark-empty: 空数据不画累计线 / 右轴",
+      "ok": true,
+      "detail": "{\"cumulative\":{\"exists\":false,\"pathLength\":0,\"endY\":null,\"dots\":[],\"ticks\":[],\"axisCount\":0,\"totalText\":null},\"emptyBars\":7}"
+    },
+    {
+      "name": "overview-390-dark-empty: 文档 / 内容区无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":{\"width\":390,\"height\":844},\"mainScrollWidth\":390,\"mainClientWidth\":390}"
+    },
+    {
+      "name": "overview-390-dark-empty: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    }
+  ],
+  "metrics": {
+    "overview-1440-dark": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1384,
+      "mainClientWidth": 1384,
+      "card": {
+        "left": 148,
+        "top": 378.765625,
+        "right": 1348,
+        "bottom": 690.765625,
+        "width": 1200,
+        "height": 312
+      },
+      "total": {
+        "text": "21.4GB",
+        "title": null
+      },
+      "bars": [
+        {
+          "down": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklch(0.662 0.179 264.6)"
+          },
+          "up": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklab(0.662 -0.0168454 -0.178206 / 0.3)"
+          },
+          "rect": {
+            "left": 262.84375,
+            "top": 591.40625,
+            "right": 306.84375,
+            "bottom": 650.765625,
+            "width": 44,
+            "height": 59.359375
+          }
+        },
+        {
+          "down": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklch(0.662 0.179 264.6)"
+          },
+          "up": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklab(0.662 -0.0168454 -0.178206 / 0.3)"
+          },
+          "rect": {
+            "left": 416.5625,
+            "top": 549.015625,
+            "right": 460.5625,
+            "bottom": 650.765625,
+            "width": 44,
+            "height": 101.75
+          }
+        },
+        {
+          "down": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklch(0.662 0.179 264.6)"
+          },
+          "up": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklab(0.662 -0.0168454 -0.178206 / 0.3)"
+          },
+          "rect": {
+            "left": 723.984375,
+            "top": 515.09375,
+            "right": 767.984375,
+            "bottom": 650.765625,
+            "width": 44,
+            "height": 135.671875
+          }
+        },
+        {
+          "down": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklch(0.662 0.179 264.6)"
+          },
+          "up": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklab(0.662 -0.0168454 -0.178206 / 0.3)"
+          },
+          "rect": {
+            "left": 877.703125,
+            "top": 475.515625,
+            "right": 921.703125,
+            "bottom": 650.765625,
+            "width": 44,
+            "height": 175.25
+          }
+        },
+        {
+          "down": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklch(0.662 0.179 264.6)"
+          },
+          "up": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklab(0.662 -0.0168454 -0.178206 / 0.3)"
+          },
+          "rect": {
+            "left": 1031.421875,
+            "top": 614.03125,
+            "right": 1075.421875,
+            "bottom": 650.765625,
+            "width": 44,
+            "height": 36.734375
+          }
+        },
+        {
+          "down": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklch(0.662 0.179 264.6)"
+          },
+          "up": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklab(0.662 -0.0168454 -0.178206 / 0.3)"
+          },
+          "rect": {
+            "left": 1185.125,
+            "top": 554.671875,
+            "right": 1229.125,
+            "bottom": 650.765625,
+            "width": 44,
+            "height": 96.09375
+          }
+        }
+      ],
+      "legend": [
+        {
+          "backgroundImage": "none",
+          "backgroundColor": "oklch(0.662 0.179 264.6)"
+        },
+        {
+          "backgroundImage": "none",
+          "backgroundColor": "oklab(0.662 -0.0168454 -0.178206 / 0.3)"
+        }
+      ],
+      "gradientElements": 0,
+      "cumulative": {
+        "exists": true,
+        "pathLength": 299,
+        "endY": [
+          "92.857",
+          "0"
+        ],
+        "dots": [
+          {
+            "cumulative": 2254857830.4,
+            "top": "90.1869%",
+            "left": "7.14286%"
+          },
+          {
+            "cumulative": 6120328396.8,
+            "top": "73.3645%",
+            "left": "21.4286%"
+          },
+          {
+            "cumulative": 6120328396.8,
+            "top": "73.3645%",
+            "left": "35.7143%"
+          },
+          {
+            "cumulative": 11274289152,
+            "top": "50.9346%",
+            "left": "50%"
+          },
+          {
+            "cumulative": 17931488460.8,
+            "top": "21.9626%",
+            "left": "64.2857%"
+          },
+          {
+            "cumulative": 19327352832,
+            "top": "15.8879%",
+            "left": "78.5714%"
+          },
+          {
+            "cumulative": 22978075033.6,
+            "top": "0%",
+            "left": "92.8571%"
+          }
+        ],
+        "ticks": [
+          {
+            "text": "0",
+            "top": "212px"
+          },
+          {
+            "text": "10.7 GB",
+            "top": "106px"
+          },
+          {
+            "text": "21.4 GB",
+            "top": "0px"
+          }
+        ],
+        "axisCount": 3,
+        "totalText": "21.4 GB"
+      },
+      "emptyBars": 1,
+      "visibleText": "近 7 天用量 下行 上行 近 7 天 21.4 GB 0 2.5 GB 5 GB 7.5 GB 0 10.7 GB 21.4 GB 11/24 11/25 11/26 11/27 11/28 11/29 11/30 近 7 天逐日上下行流量 日期 下行 上行 合计 11/24 1.8 GB 307 MB 2.1 GB 11/25 3.1 GB 512 MB 3.6 GB 11/26 0 B 0 B 0 B 11/27 4.1 GB 717 MB 4.8 GB 11/28 5.4 GB 819 MB 6.2 GB 11/29 1.1 GB 205 MB 1.3 GB 11/30 2.9 GB 512 MB 3.4 GB"
+    },
+    "overview-1440-dark-tooltip": "11/28 下行 5.4 GB 上行 819 MB 合计 6.2 GB 累计 16.7 GB",
+    "packages-1440-dark": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1384,
+      "mainClientWidth": 1384,
+      "grid": {
+        "left": 148,
+        "top": 143.390625,
+        "right": 1348,
+        "bottom": 488.34375,
+        "width": 1200,
+        "height": 344.953125
+      },
+      "left": {
+        "left": 148,
+        "top": 143.390625,
+        "right": 740,
+        "bottom": 488.34375,
+        "width": 592,
+        "height": 344.953125
+      },
+      "leftColumn": {
+        "left": 756,
+        "top": 143.390625,
+        "right": 1348,
+        "bottom": 488.34375,
+        "width": 592,
+        "height": 344.953125
+      },
+      "card": {
+        "left": 756,
+        "top": 143.390625,
+        "right": 1348,
+        "bottom": 488.34375,
+        "width": 592,
+        "height": 344.953125
+      },
+      "cardPosition": "absolute",
+      "cardHeight": 344.953125,
+      "cardParentHeight": 344.953125,
+      "bottomDelta": 0,
+      "count": "最近 50 条",
+      "scroll": {
+        "clientHeight": 274,
+        "scrollHeight": 2804,
+        "clientWidth": 560,
+        "scrollWidth": 560,
+        "overflowY": "auto",
+        "overflowX": "hidden",
+        "scrollbarWidth": "thin",
+        "canScroll": true
+      },
+      "eventRows": 50,
+      "innerScrollbars": 1
+    },
+    "overview-1440-light": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1384,
+      "mainClientWidth": 1384,
+      "card": {
+        "left": 148,
+        "top": 378.765625,
+        "right": 1348,
+        "bottom": 690.765625,
+        "width": 1200,
+        "height": 312
+      },
+      "total": {
+        "text": "21.4GB",
+        "title": null
+      },
+      "bars": [
+        {
+          "down": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklch(0.424 0.199 265.638)"
+          },
+          "up": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklab(0.424 -0.0151355 -0.198424 / 0.3)"
+          },
+          "rect": {
+            "left": 262.84375,
+            "top": 591.40625,
+            "right": 306.84375,
+            "bottom": 650.765625,
+            "width": 44,
+            "height": 59.359375
+          }
+        },
+        {
+          "down": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklch(0.424 0.199 265.638)"
+          },
+          "up": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklab(0.424 -0.0151355 -0.198424 / 0.3)"
+          },
+          "rect": {
+            "left": 416.5625,
+            "top": 549.015625,
+            "right": 460.5625,
+            "bottom": 650.765625,
+            "width": 44,
+            "height": 101.75
+          }
+        },
+        {
+          "down": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklch(0.424 0.199 265.638)"
+          },
+          "up": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklab(0.424 -0.0151355 -0.198424 / 0.3)"
+          },
+          "rect": {
+            "left": 723.984375,
+            "top": 515.09375,
+            "right": 767.984375,
+            "bottom": 650.765625,
+            "width": 44,
+            "height": 135.671875
+          }
+        },
+        {
+          "down": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklch(0.424 0.199 265.638)"
+          },
+          "up": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklab(0.424 -0.0151355 -0.198424 / 0.3)"
+          },
+          "rect": {
+            "left": 877.703125,
+            "top": 475.515625,
+            "right": 921.703125,
+            "bottom": 650.765625,
+            "width": 44,
+            "height": 175.25
+          }
+        },
+        {
+          "down": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklch(0.424 0.199 265.638)"
+          },
+          "up": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklab(0.424 -0.0151355 -0.198424 / 0.3)"
+          },
+          "rect": {
+            "left": 1031.421875,
+            "top": 614.03125,
+            "right": 1075.421875,
+            "bottom": 650.765625,
+            "width": 44,
+            "height": 36.734375
+          }
+        },
+        {
+          "down": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklch(0.424 0.199 265.638)"
+          },
+          "up": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklab(0.424 -0.0151355 -0.198424 / 0.3)"
+          },
+          "rect": {
+            "left": 1185.125,
+            "top": 554.671875,
+            "right": 1229.125,
+            "bottom": 650.765625,
+            "width": 44,
+            "height": 96.09375
+          }
+        }
+      ],
+      "legend": [
+        {
+          "backgroundImage": "none",
+          "backgroundColor": "oklch(0.424 0.199 265.638)"
+        },
+        {
+          "backgroundImage": "none",
+          "backgroundColor": "oklab(0.424 -0.0151355 -0.198424 / 0.3)"
+        }
+      ],
+      "gradientElements": 0,
+      "cumulative": {
+        "exists": true,
+        "pathLength": 299,
+        "endY": [
+          "92.857",
+          "0"
+        ],
+        "dots": [
+          {
+            "cumulative": 2254857830.4,
+            "top": "90.1869%",
+            "left": "7.14286%"
+          },
+          {
+            "cumulative": 6120328396.8,
+            "top": "73.3645%",
+            "left": "21.4286%"
+          },
+          {
+            "cumulative": 6120328396.8,
+            "top": "73.3645%",
+            "left": "35.7143%"
+          },
+          {
+            "cumulative": 11274289152,
+            "top": "50.9346%",
+            "left": "50%"
+          },
+          {
+            "cumulative": 17931488460.8,
+            "top": "21.9626%",
+            "left": "64.2857%"
+          },
+          {
+            "cumulative": 19327352832,
+            "top": "15.8879%",
+            "left": "78.5714%"
+          },
+          {
+            "cumulative": 22978075033.6,
+            "top": "0%",
+            "left": "92.8571%"
+          }
+        ],
+        "ticks": [
+          {
+            "text": "0",
+            "top": "212px"
+          },
+          {
+            "text": "10.7 GB",
+            "top": "106px"
+          },
+          {
+            "text": "21.4 GB",
+            "top": "0px"
+          }
+        ],
+        "axisCount": 3,
+        "totalText": "21.4 GB"
+      },
+      "emptyBars": 1,
+      "visibleText": "近 7 天用量 下行 上行 近 7 天 21.4 GB 0 2.5 GB 5 GB 7.5 GB 0 10.7 GB 21.4 GB 11/24 11/25 11/26 11/27 11/28 11/29 11/30 近 7 天逐日上下行流量 日期 下行 上行 合计 11/24 1.8 GB 307 MB 2.1 GB 11/25 3.1 GB 512 MB 3.6 GB 11/26 0 B 0 B 0 B 11/27 4.1 GB 717 MB 4.8 GB 11/28 5.4 GB 819 MB 6.2 GB 11/29 1.1 GB 205 MB 1.3 GB 11/30 2.9 GB 512 MB 3.4 GB"
+    },
+    "overview-1440-light-tooltip": "11/28 下行 5.4 GB 上行 819 MB 合计 6.2 GB 累计 16.7 GB",
+    "packages-1440-light": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1384,
+      "mainClientWidth": 1384,
+      "grid": {
+        "left": 148,
+        "top": 143.390625,
+        "right": 1348,
+        "bottom": 488.34375,
+        "width": 1200,
+        "height": 344.953125
+      },
+      "left": {
+        "left": 148,
+        "top": 143.390625,
+        "right": 740,
+        "bottom": 488.34375,
+        "width": 592,
+        "height": 344.953125
+      },
+      "leftColumn": {
+        "left": 756,
+        "top": 143.390625,
+        "right": 1348,
+        "bottom": 488.34375,
+        "width": 592,
+        "height": 344.953125
+      },
+      "card": {
+        "left": 756,
+        "top": 143.390625,
+        "right": 1348,
+        "bottom": 488.34375,
+        "width": 592,
+        "height": 344.953125
+      },
+      "cardPosition": "absolute",
+      "cardHeight": 344.953125,
+      "cardParentHeight": 344.953125,
+      "bottomDelta": 0,
+      "count": "最近 50 条",
+      "scroll": {
+        "clientHeight": 274,
+        "scrollHeight": 2804,
+        "clientWidth": 560,
+        "scrollWidth": 560,
+        "overflowY": "auto",
+        "overflowX": "hidden",
+        "scrollbarWidth": "thin",
+        "canScroll": true
+      },
+      "eventRows": 50,
+      "innerScrollbars": 1
+    },
+    "overview-390-dark": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "card": {
+        "left": 24,
+        "top": 493.765625,
+        "right": 366,
+        "bottom": 832.65625,
+        "width": 342,
+        "height": 338.890625
+      },
+      "total": {
+        "text": "21.4GB",
+        "title": null
+      },
+      "bars": [
+        {
+          "down": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklch(0.662 0.179 264.6)"
+          },
+          "up": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklab(0.662 -0.0168454 -0.178206 / 0.3)"
+          },
+          "rect": {
+            "left": 85.359375,
+            "top": 733.296875,
+            "right": 100.0625,
+            "bottom": 792.65625,
+            "width": 14.703125,
+            "height": 59.359375
+          }
+        },
+        {
+          "down": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklch(0.662 0.179 264.6)"
+          },
+          "up": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklab(0.662 -0.0168454 -0.178206 / 0.3)"
+          },
+          "rect": {
+            "left": 118.78125,
+            "top": 690.90625,
+            "right": 133.484375,
+            "bottom": 792.65625,
+            "width": 14.703125,
+            "height": 101.75
+          }
+        },
+        {
+          "down": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklch(0.662 0.179 264.6)"
+          },
+          "up": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklab(0.662 -0.0168454 -0.178206 / 0.3)"
+          },
+          "rect": {
+            "left": 185.640625,
+            "top": 656.984375,
+            "right": 200.34375,
+            "bottom": 792.65625,
+            "width": 14.703125,
+            "height": 135.671875
+          }
+        },
+        {
+          "down": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklch(0.662 0.179 264.6)"
+          },
+          "up": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklab(0.662 -0.0168454 -0.178206 / 0.3)"
+          },
+          "rect": {
+            "left": 219.0625,
+            "top": 617.40625,
+            "right": 233.765625,
+            "bottom": 792.65625,
+            "width": 14.703125,
+            "height": 175.25
+          }
+        },
+        {
+          "down": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklch(0.662 0.179 264.6)"
+          },
+          "up": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklab(0.662 -0.0168454 -0.178206 / 0.3)"
+          },
+          "rect": {
+            "left": 252.5,
+            "top": 755.921875,
+            "right": 267.203125,
+            "bottom": 792.65625,
+            "width": 14.703125,
+            "height": 36.734375
+          }
+        },
+        {
+          "down": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklch(0.662 0.179 264.6)"
+          },
+          "up": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklab(0.662 -0.0168454 -0.178206 / 0.3)"
+          },
+          "rect": {
+            "left": 285.921875,
+            "top": 696.5625,
+            "right": 300.625,
+            "bottom": 792.65625,
+            "width": 14.703125,
+            "height": 96.09375
+          }
+        }
+      ],
+      "legend": [
+        {
+          "backgroundImage": "none",
+          "backgroundColor": "oklch(0.662 0.179 264.6)"
+        },
+        {
+          "backgroundImage": "none",
+          "backgroundColor": "oklab(0.662 -0.0168454 -0.178206 / 0.3)"
+        }
+      ],
+      "gradientElements": 0,
+      "cumulative": {
+        "exists": true,
+        "pathLength": 299,
+        "endY": [
+          "92.857",
+          "0"
+        ],
+        "dots": [
+          {
+            "cumulative": 2254857830.4,
+            "top": "90.1869%",
+            "left": "7.14286%"
+          },
+          {
+            "cumulative": 6120328396.8,
+            "top": "73.3645%",
+            "left": "21.4286%"
+          },
+          {
+            "cumulative": 6120328396.8,
+            "top": "73.3645%",
+            "left": "35.7143%"
+          },
+          {
+            "cumulative": 11274289152,
+            "top": "50.9346%",
+            "left": "50%"
+          },
+          {
+            "cumulative": 17931488460.8,
+            "top": "21.9626%",
+            "left": "64.2857%"
+          },
+          {
+            "cumulative": 19327352832,
+            "top": "15.8879%",
+            "left": "78.5714%"
+          },
+          {
+            "cumulative": 22978075033.6,
+            "top": "0%",
+            "left": "92.8571%"
+          }
+        ],
+        "ticks": [
+          {
+            "text": "0",
+            "top": "212px"
+          },
+          {
+            "text": "10.7 GB",
+            "top": "106px"
+          },
+          {
+            "text": "21.4 GB",
+            "top": "0px"
+          }
+        ],
+        "axisCount": 3,
+        "totalText": "21.4 GB"
+      },
+      "emptyBars": 1,
+      "visibleText": "近 7 天用量 下行 上行 近 7 天 21.4 GB 0 2.5 GB 5 GB 7.5 GB 0 10.7 GB 21.4 GB 11/24 11/25 11/26 11/27 11/28 11/29 11/30 近 7 天逐日上下行流量 日期 下行 上行 合计 11/24 1.8 GB 307 MB 2.1 GB 11/25 3.1 GB 512 MB 3.6 GB 11/26 0 B 0 B 0 B 11/27 4.1 GB 717 MB 4.8 GB 11/28 5.4 GB 819 MB 6.2 GB 11/29 1.1 GB 205 MB 1.3 GB 11/30 2.9 GB 512 MB 3.4 GB"
+    },
+    "overview-390-dark-tooltip": "11/28 下行 5.4 GB 上行 819 MB 合计 6.2 GB 累计 16.7 GB",
+    "packages-390-dark": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "grid": {
+        "left": 24,
+        "top": 143.390625,
+        "right": 366,
+        "bottom": 3378.765625,
+        "width": 342,
+        "height": 3235.375
+      },
+      "left": {
+        "left": 24,
+        "top": 143.390625,
+        "right": 366,
+        "bottom": 488.34375,
+        "width": 342,
+        "height": 344.953125
+      },
+      "leftColumn": {
+        "left": 24,
+        "top": 504.34375,
+        "right": 366,
+        "bottom": 3378.765625,
+        "width": 342,
+        "height": 2874.421875
+      },
+      "card": {
+        "left": 24,
+        "top": 504.34375,
+        "right": 366,
+        "bottom": 3378.765625,
+        "width": 342,
+        "height": 2874.421875
+      },
+      "cardPosition": "static",
+      "cardHeight": 2874.421875,
+      "cardParentHeight": 2874.421875,
+      "bottomDelta": 2890.421875,
+      "count": "最近 50 条",
+      "scroll": {
+        "clientHeight": 2804,
+        "scrollHeight": 2804,
+        "clientWidth": 310,
+        "scrollWidth": 310,
+        "overflowY": "auto",
+        "overflowX": "hidden",
+        "scrollbarWidth": "thin",
+        "canScroll": false
+      },
+      "eventRows": 50,
+      "innerScrollbars": 1
+    },
+    "overview-390-light": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "card": {
+        "left": 24,
+        "top": 493.765625,
+        "right": 366,
+        "bottom": 832.65625,
+        "width": 342,
+        "height": 338.890625
+      },
+      "total": {
+        "text": "21.4GB",
+        "title": null
+      },
+      "bars": [
+        {
+          "down": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklch(0.424 0.199 265.638)"
+          },
+          "up": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklab(0.424 -0.0151355 -0.198424 / 0.3)"
+          },
+          "rect": {
+            "left": 85.359375,
+            "top": 733.296875,
+            "right": 100.0625,
+            "bottom": 792.65625,
+            "width": 14.703125,
+            "height": 59.359375
+          }
+        },
+        {
+          "down": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklch(0.424 0.199 265.638)"
+          },
+          "up": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklab(0.424 -0.0151355 -0.198424 / 0.3)"
+          },
+          "rect": {
+            "left": 118.78125,
+            "top": 690.90625,
+            "right": 133.484375,
+            "bottom": 792.65625,
+            "width": 14.703125,
+            "height": 101.75
+          }
+        },
+        {
+          "down": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklch(0.424 0.199 265.638)"
+          },
+          "up": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklab(0.424 -0.0151355 -0.198424 / 0.3)"
+          },
+          "rect": {
+            "left": 185.640625,
+            "top": 656.984375,
+            "right": 200.34375,
+            "bottom": 792.65625,
+            "width": 14.703125,
+            "height": 135.671875
+          }
+        },
+        {
+          "down": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklch(0.424 0.199 265.638)"
+          },
+          "up": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklab(0.424 -0.0151355 -0.198424 / 0.3)"
+          },
+          "rect": {
+            "left": 219.0625,
+            "top": 617.40625,
+            "right": 233.765625,
+            "bottom": 792.65625,
+            "width": 14.703125,
+            "height": 175.25
+          }
+        },
+        {
+          "down": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklch(0.424 0.199 265.638)"
+          },
+          "up": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklab(0.424 -0.0151355 -0.198424 / 0.3)"
+          },
+          "rect": {
+            "left": 252.5,
+            "top": 755.921875,
+            "right": 267.203125,
+            "bottom": 792.65625,
+            "width": 14.703125,
+            "height": 36.734375
+          }
+        },
+        {
+          "down": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklch(0.424 0.199 265.638)"
+          },
+          "up": {
+            "backgroundImage": "none",
+            "backgroundColor": "oklab(0.424 -0.0151355 -0.198424 / 0.3)"
+          },
+          "rect": {
+            "left": 285.921875,
+            "top": 696.5625,
+            "right": 300.625,
+            "bottom": 792.65625,
+            "width": 14.703125,
+            "height": 96.09375
+          }
+        }
+      ],
+      "legend": [
+        {
+          "backgroundImage": "none",
+          "backgroundColor": "oklch(0.424 0.199 265.638)"
+        },
+        {
+          "backgroundImage": "none",
+          "backgroundColor": "oklab(0.424 -0.0151355 -0.198424 / 0.3)"
+        }
+      ],
+      "gradientElements": 0,
+      "cumulative": {
+        "exists": true,
+        "pathLength": 299,
+        "endY": [
+          "92.857",
+          "0"
+        ],
+        "dots": [
+          {
+            "cumulative": 2254857830.4,
+            "top": "90.1869%",
+            "left": "7.14286%"
+          },
+          {
+            "cumulative": 6120328396.8,
+            "top": "73.3645%",
+            "left": "21.4286%"
+          },
+          {
+            "cumulative": 6120328396.8,
+            "top": "73.3645%",
+            "left": "35.7143%"
+          },
+          {
+            "cumulative": 11274289152,
+            "top": "50.9346%",
+            "left": "50%"
+          },
+          {
+            "cumulative": 17931488460.8,
+            "top": "21.9626%",
+            "left": "64.2857%"
+          },
+          {
+            "cumulative": 19327352832,
+            "top": "15.8879%",
+            "left": "78.5714%"
+          },
+          {
+            "cumulative": 22978075033.6,
+            "top": "0%",
+            "left": "92.8571%"
+          }
+        ],
+        "ticks": [
+          {
+            "text": "0",
+            "top": "212px"
+          },
+          {
+            "text": "10.7 GB",
+            "top": "106px"
+          },
+          {
+            "text": "21.4 GB",
+            "top": "0px"
+          }
+        ],
+        "axisCount": 3,
+        "totalText": "21.4 GB"
+      },
+      "emptyBars": 1,
+      "visibleText": "近 7 天用量 下行 上行 近 7 天 21.4 GB 0 2.5 GB 5 GB 7.5 GB 0 10.7 GB 21.4 GB 11/24 11/25 11/26 11/27 11/28 11/29 11/30 近 7 天逐日上下行流量 日期 下行 上行 合计 11/24 1.8 GB 307 MB 2.1 GB 11/25 3.1 GB 512 MB 3.6 GB 11/26 0 B 0 B 0 B 11/27 4.1 GB 717 MB 4.8 GB 11/28 5.4 GB 819 MB 6.2 GB 11/29 1.1 GB 205 MB 1.3 GB 11/30 2.9 GB 512 MB 3.4 GB"
+    },
+    "overview-390-light-tooltip": "11/28 下行 5.4 GB 上行 819 MB 合计 6.2 GB 累计 16.7 GB",
+    "packages-390-light": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "grid": {
+        "left": 24,
+        "top": 143.390625,
+        "right": 366,
+        "bottom": 3378.765625,
+        "width": 342,
+        "height": 3235.375
+      },
+      "left": {
+        "left": 24,
+        "top": 143.390625,
+        "right": 366,
+        "bottom": 488.34375,
+        "width": 342,
+        "height": 344.953125
+      },
+      "leftColumn": {
+        "left": 24,
+        "top": 504.34375,
+        "right": 366,
+        "bottom": 3378.765625,
+        "width": 342,
+        "height": 2874.421875
+      },
+      "card": {
+        "left": 24,
+        "top": 504.34375,
+        "right": 366,
+        "bottom": 3378.765625,
+        "width": 342,
+        "height": 2874.421875
+      },
+      "cardPosition": "static",
+      "cardHeight": 2874.421875,
+      "cardParentHeight": 2874.421875,
+      "bottomDelta": 2890.421875,
+      "count": "最近 50 条",
+      "scroll": {
+        "clientHeight": 2804,
+        "scrollHeight": 2804,
+        "clientWidth": 310,
+        "scrollWidth": 310,
+        "overflowY": "auto",
+        "overflowX": "hidden",
+        "scrollbarWidth": "thin",
+        "canScroll": false
+      },
+      "eventRows": 50,
+      "innerScrollbars": 1
+    },
+    "overview-1440-dark-empty": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1384,
+      "mainClientWidth": 1384,
+      "card": {
+        "left": 148,
+        "top": 405.78125,
+        "right": 1348,
+        "bottom": 717.78125,
+        "width": 1200,
+        "height": 312
+      },
+      "total": {
+        "text": "—",
+        "title": null
+      },
+      "bars": [],
+      "legend": [
+        {
+          "backgroundImage": "none",
+          "backgroundColor": "oklch(0.662 0.179 264.6)"
+        },
+        {
+          "backgroundImage": "none",
+          "backgroundColor": "oklab(0.662 -0.0168454 -0.178206 / 0.3)"
+        }
+      ],
+      "gradientElements": 0,
+      "cumulative": {
+        "exists": false,
+        "pathLength": 0,
+        "endY": null,
+        "dots": [],
+        "ticks": [],
+        "axisCount": 0,
+        "totalText": null
+      },
+      "emptyBars": 7,
+      "visibleText": "近 7 天用量 下行 上行 近 7 天 — 0 2 GB 4 GB 6 GB 11/24 11/25 11/26 11/27 11/28 11/29 11/30 近 7 天逐日上下行流量 日期 下行 上行 合计 11/24 0 B 0 B 0 B 11/25 0 B 0 B 0 B 11/26 0 B 0 B 0 B 11/27 0 B 0 B 0 B 11/28 0 B 0 B 0 B 11/29 0 B 0 B 0 B 11/30 0 B 0 B 0 B"
+    },
+    "overview-390-dark-empty": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "card": {
+        "left": 24,
+        "top": 405.78125,
+        "right": 366,
+        "bottom": 717.78125,
+        "width": 342,
+        "height": 312
+      },
+      "total": {
+        "text": "—",
+        "title": null
+      },
+      "bars": [],
+      "legend": [
+        {
+          "backgroundImage": "none",
+          "backgroundColor": "oklch(0.662 0.179 264.6)"
+        },
+        {
+          "backgroundImage": "none",
+          "backgroundColor": "oklab(0.662 -0.0168454 -0.178206 / 0.3)"
+        }
+      ],
+      "gradientElements": 0,
+      "cumulative": {
+        "exists": false,
+        "pathLength": 0,
+        "endY": null,
+        "dots": [],
+        "ticks": [],
+        "axisCount": 0,
+        "totalText": null
+      },
+      "emptyBars": 7,
+      "visibleText": "近 7 天用量 下行 上行 近 7 天 — 0 2 GB 4 GB 6 GB 11/24 11/25 11/26 11/27 11/28 11/29 11/30 近 7 天逐日上下行流量 日期 下行 上行 合计 11/24 0 B 0 B 0 B 11/25 0 B 0 B 0 B 11/26 0 B 0 B 0 B 11/27 0 B 0 B 0 B 11/28 0 B 0 B 0 B 11/29 0 B 0 B 0 B 11/30 0 B 0 B 0 B"
+    }
+  }
+}

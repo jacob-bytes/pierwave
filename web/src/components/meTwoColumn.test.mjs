@@ -103,6 +103,29 @@ test("event rows express the state once and keep a timeline", () => {
   assert.match(source, /bg-border/);
 });
 
+test("packages columns bottom-align; events scroll inside a capped right card", () => {
+  const source = read("pages/me/Packages.tsx");
+  // 两栏同高：左栏决定行高，右卡 h-full 并只在 lg 脱离文档流，避免 50 条事件撑高整行。
+  assert.match(source, /grid items-stretch gap-4/);
+  assert.match(source, /className="flex h-full flex-col gap-4 lg:absolute lg:inset-0"/);
+  // 事件列表是卡内唯一滚动容器；390 单列没有高度约束，自然高度、不滚动。
+  assert.match(source, /data-slot="me-events-scroll"/);
+  assert.match(source, /className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden"/);
+  assert.match(source, /EVENTS_LIMIT = 50/);
+  assert.match(source, /t\("me\.events\.recentCount", \{ n: count \}\)/);
+  assert.match(source, /useMeEvents\(hasInstances \? EVENTS_LIMIT : 0\)/);
+  // 细滚动条复用现有样式，不出现第二种滚动条。
+  const css = read("index.css");
+  assert.match(css, /\[data-slot="me-events-scroll"\] \{\s*scrollbar-width: thin;/s);
+  assert.match(css, /\[data-slot="me-events-scroll"\]::-webkit-scrollbar \{\s*width: 8px;/s);
+});
+
+test("packages event count key exists in both dictionaries", () => {
+  for (const [name, dict] of [["zh-CN", zh], ["en", en]]) {
+    assert.equal(typeof hasKey(dict, "me.events.recentCount"), "string", name);
+  }
+});
+
 test("packages page keeps both empty states", () => {
   const source = read("pages/me/Packages.tsx");
   assert.match(source, /me\.emptyPackages/);

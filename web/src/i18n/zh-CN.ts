@@ -4033,6 +4033,7 @@ const zhCN = {
     },
     events: {
       title: "最近事件",
+      recentCount: "最近 {n} 条",
       loadFailed: "事件加载失败",
       loadError: "无法加载事件记录，请稍后重试",
       empty: "暂无事件",

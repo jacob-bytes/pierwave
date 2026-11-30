@@ -1,0 +1,2367 @@
+{
+  "base": "http://127.0.0.1:55580",
+  "dist": "web/dist",
+  "generatedAt": "2026-11-30T15:59:23.149Z",
+  "screenshots": [
+    "overview-1440-dark.png",
+    "subscription-1440-dark.png",
+    "forwards-1440-dark.png",
+    "packages-1440-dark.png",
+    "overview-1440-light.png",
+    "subscription-1440-light.png",
+    "forwards-1440-light.png",
+    "packages-1440-light.png",
+    "overview-390-dark.png",
+    "subscription-390-dark.png",
+    "forwards-390-dark.png",
+    "packages-390-dark.png",
+    "overview-390-light.png",
+    "subscription-390-light.png",
+    "forwards-390-light.png",
+    "packages-390-light.png"
+  ],
+  "checks": [
+    {
+      "name": "overview-1440-dark: 顶部身份行已移除",
+      "ok": true,
+      "detail": "null"
+    },
+    {
+      "name": "overview-1440-dark: 页面内容里不再出现用户名 kenji",
+      "ok": true,
+      "detail": "概览我的订阅我的转发套餐25.3GB剩余流量轻量 · 50G正常26天后到期2026-12-26 · 每月 12 日重置已用额度24.7GB/ 50 GB剩余 51%今日用量3.4GB约为日均的 1.1 倍近 7 天日均3.06GB7 天共 21.4 GB近 7 天用量下行上行近 7 天21.4GB02.5 GB5 G"
+    },
+    {
+      "name": "overview-1440-dark: tabs 之上没有状态徽章",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "overview-1440-dark: 账号菜单仍带用户名",
+      "ok": true,
+      "detail": "{\"found\":true,\"ariaLabel\":\"kenji 的账号菜单\",\"usernameVisible\":true,\"box\":{\"left\":1313.40625,\"top\":11.5,\"right\":1416,\"bottom\":43.5,\"width\":102.59375,\"height\":32}}"
+    },
+    {
+      "name": "overview-1440-dark: PierWave › 我的 面包屑仍在",
+      "ok": true,
+      "detail": "{\"found\":true,\"text\":\"PierWave我的\",\"display\":\"flex\",\"box\":{\"left\":133,\"top\":16.296875,\"right\":247.109375,\"bottom\":38.6875,\"width\":114.109375,\"height\":22.390625}}"
+    },
+    {
+      "name": "overview-1440-dark: 宽屏上面包屑可见",
+      "ok": true,
+      "detail": "flex"
+    },
+    {
+      "name": "overview-1440-dark: 页面唯一 h1 为 sr-only 的「概览」",
+      "ok": true,
+      "detail": "{\"count\":1,\"className\":\"sr-only\",\"text\":\"概览\",\"box\":{\"left\":147,\"top\":79,\"right\":148,\"bottom\":80,\"width\":1,\"height\":1}}"
+    },
+    {
+      "name": "overview-1440-dark: 顶部到 tabs 为 24px（16–24 区间）",
+      "ok": true,
+      "detail": "24"
+    },
+    {
+      "name": "overview-1440-dark: tabs 到首卡为 24px（16–24 区间）",
+      "ok": true,
+      "detail": "24"
+    },
+    {
+      "name": "overview-1440-dark: 概览套餐卡仍显示状态徽章（正常）",
+      "ok": true,
+      "detail": "正常"
+    },
+    {
+      "name": "overview-1440-dark: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":{\"width\":1440,\"height\":1000},\"mainScrollWidth\":1384,\"mainClientWidth\":1384}"
+    },
+    {
+      "name": "overview-1440-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "subscription-1440-dark: 顶部身份行已移除",
+      "ok": true,
+      "detail": "null"
+    },
+    {
+      "name": "subscription-1440-dark: 页面内容里不再出现用户名 kenji",
+      "ok": true,
+      "detail": "概览我的订阅我的转发套餐我的订阅更新于 1 天前http://127.0.0.1:55580/api/v1/sub/d3adbeef01格式Clash / mihomo复制二维码修改套餐请联系管理员。重置链接我的节点不显示服务器地址。0当前套餐没有可用节点请联系管理员检查套餐范围。"
+    },
+    {
+      "name": "subscription-1440-dark: tabs 之上没有状态徽章",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "subscription-1440-dark: 账号菜单仍带用户名",
+      "ok": true,
+      "detail": "{\"found\":true,\"ariaLabel\":\"kenji 的账号菜单\",\"usernameVisible\":true,\"box\":{\"left\":1313.40625,\"top\":11.5,\"right\":1416,\"bottom\":43.5,\"width\":102.59375,\"height\":32}}"
+    },
+    {
+      "name": "subscription-1440-dark: PierWave › 我的 面包屑仍在",
+      "ok": true,
+      "detail": "{\"found\":true,\"text\":\"PierWave我的我的订阅\",\"display\":\"flex\",\"box\":{\"left\":133,\"top\":16.296875,\"right\":329.109375,\"bottom\":38.6875,\"width\":196.109375,\"height\":22.390625}}"
+    },
+    {
+      "name": "subscription-1440-dark: 宽屏上面包屑可见",
+      "ok": true,
+      "detail": "flex"
+    },
+    {
+      "name": "subscription-1440-dark: 页面唯一 h1 为 sr-only 的「我的订阅」",
+      "ok": true,
+      "detail": "{\"count\":1,\"className\":\"sr-only\",\"text\":\"我的订阅\",\"box\":{\"left\":147,\"top\":79,\"right\":148,\"bottom\":80,\"width\":1,\"height\":1}}"
+    },
+    {
+      "name": "subscription-1440-dark: 顶部到 tabs 为 24px（16–24 区间）",
+      "ok": true,
+      "detail": "24"
+    },
+    {
+      "name": "subscription-1440-dark: tabs 到首卡为 24px（16–24 区间）",
+      "ok": true,
+      "detail": "24"
+    },
+    {
+      "name": "subscription-1440-dark: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":{\"width\":1440,\"height\":1000},\"mainScrollWidth\":1384,\"mainClientWidth\":1384}"
+    },
+    {
+      "name": "subscription-1440-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "forwards-1440-dark: 顶部身份行已移除",
+      "ok": true,
+      "detail": "null"
+    },
+    {
+      "name": "forwards-1440-dark: 页面内容里不再出现用户名 kenji",
+      "ok": true,
+      "detail": "概览我的订阅我的转发套餐我的转发入口端口由系统自动分配；关闭开关会暂停转发。配额0 / 5 条新建转发管理员尚未授权任何服务器暂时无法新建转发；请联系管理员授权服务器。近 7 天转发用量近 7 天没有转发用量开启计费的自助转发产生流量后即可看到用量。我的转发链转发链模板与跳数由管理员定义；入口端口可留空由系统自动分配。"
+    },
+    {
+      "name": "forwards-1440-dark: tabs 之上没有状态徽章",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "forwards-1440-dark: 账号菜单仍带用户名",
+      "ok": true,
+      "detail": "{\"found\":true,\"ariaLabel\":\"kenji 的账号菜单\",\"usernameVisible\":true,\"box\":{\"left\":1313.40625,\"top\":11.5,\"right\":1416,\"bottom\":43.5,\"width\":102.59375,\"height\":32}}"
+    },
+    {
+      "name": "forwards-1440-dark: PierWave › 我的 面包屑仍在",
+      "ok": true,
+      "detail": "{\"found\":true,\"text\":\"PierWave我的我的转发\",\"display\":\"flex\",\"box\":{\"left\":133,\"top\":16.296875,\"right\":329.109375,\"bottom\":38.6875,\"width\":196.109375,\"height\":22.390625}}"
+    },
+    {
+      "name": "forwards-1440-dark: 宽屏上面包屑可见",
+      "ok": true,
+      "detail": "flex"
+    },
+    {
+      "name": "forwards-1440-dark: 页面唯一 h1 为 sr-only 的「我的转发」",
+      "ok": true,
+      "detail": "{\"count\":1,\"className\":\"sr-only\",\"text\":\"我的转发\",\"box\":{\"left\":147,\"top\":79,\"right\":148,\"bottom\":80,\"width\":1,\"height\":1}}"
+    },
+    {
+      "name": "forwards-1440-dark: 顶部到 tabs 为 24px（16–24 区间）",
+      "ok": true,
+      "detail": "24"
+    },
+    {
+      "name": "forwards-1440-dark: tabs 到首卡为 24px（16–24 区间）",
+      "ok": true,
+      "detail": "24"
+    },
+    {
+      "name": "forwards-1440-dark: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":{\"width\":1440,\"height\":1000},\"mainScrollWidth\":1384,\"mainClientWidth\":1384}"
+    },
+    {
+      "name": "forwards-1440-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "packages-1440-dark: 顶部身份行已移除",
+      "ok": true,
+      "detail": "null"
+    },
+    {
+      "name": "packages-1440-dark: 页面内容里不再出现用户名 kenji",
+      "ok": true,
+      "detail": "概览我的订阅我的转发套餐已开通套餐1 张轻量 · 50G正常用量24.7GB/ 50 GB到期 2026-12-26重置 每月 12 日历史套餐暂无历史套餐。最近事件暂无事件"
+    },
+    {
+      "name": "packages-1440-dark: tabs 之上没有状态徽章",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "packages-1440-dark: 账号菜单仍带用户名",
+      "ok": true,
+      "detail": "{\"found\":true,\"ariaLabel\":\"kenji 的账号菜单\",\"usernameVisible\":true,\"box\":{\"left\":1313.40625,\"top\":11.5,\"right\":1416,\"bottom\":43.5,\"width\":102.59375,\"height\":32}}"
+    },
+    {
+      "name": "packages-1440-dark: PierWave › 我的 面包屑仍在",
+      "ok": true,
+      "detail": "{\"found\":true,\"text\":\"PierWave我的套餐\",\"display\":\"flex\",\"box\":{\"left\":133,\"top\":16.296875,\"right\":301.109375,\"bottom\":38.6875,\"width\":168.109375,\"height\":22.390625}}"
+    },
+    {
+      "name": "packages-1440-dark: 宽屏上面包屑可见",
+      "ok": true,
+      "detail": "flex"
+    },
+    {
+      "name": "packages-1440-dark: 页面唯一 h1 为 sr-only 的「套餐」",
+      "ok": true,
+      "detail": "{\"count\":1,\"className\":\"sr-only\",\"text\":\"套餐\",\"box\":{\"left\":147,\"top\":79,\"right\":148,\"bottom\":80,\"width\":1,\"height\":1}}"
+    },
+    {
+      "name": "packages-1440-dark: 顶部到 tabs 为 24px（16–24 区间）",
+      "ok": true,
+      "detail": "24"
+    },
+    {
+      "name": "packages-1440-dark: tabs 到首卡为 24px（16–24 区间）",
+      "ok": true,
+      "detail": "24"
+    },
+    {
+      "name": "packages-1440-dark: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":{\"width\":1440,\"height\":1000},\"mainScrollWidth\":1384,\"mainClientWidth\":1384}"
+    },
+    {
+      "name": "packages-1440-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "overview-1440-light: 顶部身份行已移除",
+      "ok": true,
+      "detail": "null"
+    },
+    {
+      "name": "overview-1440-light: 页面内容里不再出现用户名 kenji",
+      "ok": true,
+      "detail": "概览我的订阅我的转发套餐25.3GB剩余流量轻量 · 50G正常26天后到期2026-12-26 · 每月 12 日重置已用额度24.7GB/ 50 GB剩余 51%今日用量3.4GB约为日均的 1.1 倍近 7 天日均3.06GB7 天共 21.4 GB近 7 天用量下行上行近 7 天21.4GB02.5 GB5 G"
+    },
+    {
+      "name": "overview-1440-light: tabs 之上没有状态徽章",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "overview-1440-light: 账号菜单仍带用户名",
+      "ok": true,
+      "detail": "{\"found\":true,\"ariaLabel\":\"kenji 的账号菜单\",\"usernameVisible\":true,\"box\":{\"left\":1313.40625,\"top\":11.5,\"right\":1416,\"bottom\":43.5,\"width\":102.59375,\"height\":32}}"
+    },
+    {
+      "name": "overview-1440-light: PierWave › 我的 面包屑仍在",
+      "ok": true,
+      "detail": "{\"found\":true,\"text\":\"PierWave我的\",\"display\":\"flex\",\"box\":{\"left\":133,\"top\":16.296875,\"right\":247.109375,\"bottom\":38.6875,\"width\":114.109375,\"height\":22.390625}}"
+    },
+    {
+      "name": "overview-1440-light: 宽屏上面包屑可见",
+      "ok": true,
+      "detail": "flex"
+    },
+    {
+      "name": "overview-1440-light: 页面唯一 h1 为 sr-only 的「概览」",
+      "ok": true,
+      "detail": "{\"count\":1,\"className\":\"sr-only\",\"text\":\"概览\",\"box\":{\"left\":147,\"top\":79,\"right\":148,\"bottom\":80,\"width\":1,\"height\":1}}"
+    },
+    {
+      "name": "overview-1440-light: 顶部到 tabs 为 24px（16–24 区间）",
+      "ok": true,
+      "detail": "24"
+    },
+    {
+      "name": "overview-1440-light: tabs 到首卡为 24px（16–24 区间）",
+      "ok": true,
+      "detail": "24"
+    },
+    {
+      "name": "overview-1440-light: 概览套餐卡仍显示状态徽章（正常）",
+      "ok": true,
+      "detail": "正常"
+    },
+    {
+      "name": "overview-1440-light: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":{\"width\":1440,\"height\":1000},\"mainScrollWidth\":1384,\"mainClientWidth\":1384}"
+    },
+    {
+      "name": "overview-1440-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "subscription-1440-light: 顶部身份行已移除",
+      "ok": true,
+      "detail": "null"
+    },
+    {
+      "name": "subscription-1440-light: 页面内容里不再出现用户名 kenji",
+      "ok": true,
+      "detail": "概览我的订阅我的转发套餐我的订阅更新于 1 天前http://127.0.0.1:55580/api/v1/sub/d3adbeef01格式Clash / mihomo复制二维码修改套餐请联系管理员。重置链接我的节点不显示服务器地址。0当前套餐没有可用节点请联系管理员检查套餐范围。"
+    },
+    {
+      "name": "subscription-1440-light: tabs 之上没有状态徽章",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "subscription-1440-light: 账号菜单仍带用户名",
+      "ok": true,
+      "detail": "{\"found\":true,\"ariaLabel\":\"kenji 的账号菜单\",\"usernameVisible\":true,\"box\":{\"left\":1313.40625,\"top\":11.5,\"right\":1416,\"bottom\":43.5,\"width\":102.59375,\"height\":32}}"
+    },
+    {
+      "name": "subscription-1440-light: PierWave › 我的 面包屑仍在",
+      "ok": true,
+      "detail": "{\"found\":true,\"text\":\"PierWave我的我的订阅\",\"display\":\"flex\",\"box\":{\"left\":133,\"top\":16.296875,\"right\":329.109375,\"bottom\":38.6875,\"width\":196.109375,\"height\":22.390625}}"
+    },
+    {
+      "name": "subscription-1440-light: 宽屏上面包屑可见",
+      "ok": true,
+      "detail": "flex"
+    },
+    {
+      "name": "subscription-1440-light: 页面唯一 h1 为 sr-only 的「我的订阅」",
+      "ok": true,
+      "detail": "{\"count\":1,\"className\":\"sr-only\",\"text\":\"我的订阅\",\"box\":{\"left\":147,\"top\":79,\"right\":148,\"bottom\":80,\"width\":1,\"height\":1}}"
+    },
+    {
+      "name": "subscription-1440-light: 顶部到 tabs 为 24px（16–24 区间）",
+      "ok": true,
+      "detail": "24"
+    },
+    {
+      "name": "subscription-1440-light: tabs 到首卡为 24px（16–24 区间）",
+      "ok": true,
+      "detail": "24"
+    },
+    {
+      "name": "subscription-1440-light: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":{\"width\":1440,\"height\":1000},\"mainScrollWidth\":1384,\"mainClientWidth\":1384}"
+    },
+    {
+      "name": "subscription-1440-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "forwards-1440-light: 顶部身份行已移除",
+      "ok": true,
+      "detail": "null"
+    },
+    {
+      "name": "forwards-1440-light: 页面内容里不再出现用户名 kenji",
+      "ok": true,
+      "detail": "概览我的订阅我的转发套餐我的转发入口端口由系统自动分配；关闭开关会暂停转发。配额0 / 5 条新建转发管理员尚未授权任何服务器暂时无法新建转发；请联系管理员授权服务器。近 7 天转发用量近 7 天没有转发用量开启计费的自助转发产生流量后即可看到用量。我的转发链转发链模板与跳数由管理员定义；入口端口可留空由系统自动分配。"
+    },
+    {
+      "name": "forwards-1440-light: tabs 之上没有状态徽章",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "forwards-1440-light: 账号菜单仍带用户名",
+      "ok": true,
+      "detail": "{\"found\":true,\"ariaLabel\":\"kenji 的账号菜单\",\"usernameVisible\":true,\"box\":{\"left\":1313.40625,\"top\":11.5,\"right\":1416,\"bottom\":43.5,\"width\":102.59375,\"height\":32}}"
+    },
+    {
+      "name": "forwards-1440-light: PierWave › 我的 面包屑仍在",
+      "ok": true,
+      "detail": "{\"found\":true,\"text\":\"PierWave我的我的转发\",\"display\":\"flex\",\"box\":{\"left\":133,\"top\":16.296875,\"right\":329.109375,\"bottom\":38.6875,\"width\":196.109375,\"height\":22.390625}}"
+    },
+    {
+      "name": "forwards-1440-light: 宽屏上面包屑可见",
+      "ok": true,
+      "detail": "flex"
+    },
+    {
+      "name": "forwards-1440-light: 页面唯一 h1 为 sr-only 的「我的转发」",
+      "ok": true,
+      "detail": "{\"count\":1,\"className\":\"sr-only\",\"text\":\"我的转发\",\"box\":{\"left\":147,\"top\":79,\"right\":148,\"bottom\":80,\"width\":1,\"height\":1}}"
+    },
+    {
+      "name": "forwards-1440-light: 顶部到 tabs 为 24px（16–24 区间）",
+      "ok": true,
+      "detail": "24"
+    },
+    {
+      "name": "forwards-1440-light: tabs 到首卡为 24px（16–24 区间）",
+      "ok": true,
+      "detail": "24"
+    },
+    {
+      "name": "forwards-1440-light: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":{\"width\":1440,\"height\":1000},\"mainScrollWidth\":1384,\"mainClientWidth\":1384}"
+    },
+    {
+      "name": "forwards-1440-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "packages-1440-light: 顶部身份行已移除",
+      "ok": true,
+      "detail": "null"
+    },
+    {
+      "name": "packages-1440-light: 页面内容里不再出现用户名 kenji",
+      "ok": true,
+      "detail": "概览我的订阅我的转发套餐已开通套餐1 张轻量 · 50G正常用量24.7GB/ 50 GB到期 2026-12-26重置 每月 12 日历史套餐暂无历史套餐。最近事件暂无事件"
+    },
+    {
+      "name": "packages-1440-light: tabs 之上没有状态徽章",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "packages-1440-light: 账号菜单仍带用户名",
+      "ok": true,
+      "detail": "{\"found\":true,\"ariaLabel\":\"kenji 的账号菜单\",\"usernameVisible\":true,\"box\":{\"left\":1313.40625,\"top\":11.5,\"right\":1416,\"bottom\":43.5,\"width\":102.59375,\"height\":32}}"
+    },
+    {
+      "name": "packages-1440-light: PierWave › 我的 面包屑仍在",
+      "ok": true,
+      "detail": "{\"found\":true,\"text\":\"PierWave我的套餐\",\"display\":\"flex\",\"box\":{\"left\":133,\"top\":16.296875,\"right\":301.109375,\"bottom\":38.6875,\"width\":168.109375,\"height\":22.390625}}"
+    },
+    {
+      "name": "packages-1440-light: 宽屏上面包屑可见",
+      "ok": true,
+      "detail": "flex"
+    },
+    {
+      "name": "packages-1440-light: 页面唯一 h1 为 sr-only 的「套餐」",
+      "ok": true,
+      "detail": "{\"count\":1,\"className\":\"sr-only\",\"text\":\"套餐\",\"box\":{\"left\":147,\"top\":79,\"right\":148,\"bottom\":80,\"width\":1,\"height\":1}}"
+    },
+    {
+      "name": "packages-1440-light: 顶部到 tabs 为 24px（16–24 区间）",
+      "ok": true,
+      "detail": "24"
+    },
+    {
+      "name": "packages-1440-light: tabs 到首卡为 24px（16–24 区间）",
+      "ok": true,
+      "detail": "24"
+    },
+    {
+      "name": "packages-1440-light: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":{\"width\":1440,\"height\":1000},\"mainScrollWidth\":1384,\"mainClientWidth\":1384}"
+    },
+    {
+      "name": "packages-1440-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "overview-390-dark: 顶部身份行已移除",
+      "ok": true,
+      "detail": "null"
+    },
+    {
+      "name": "overview-390-dark: 页面内容里不再出现用户名 kenji",
+      "ok": true,
+      "detail": "概览我的订阅我的转发套餐25.3GB剩余流量轻量 · 50G正常26天后到期2026-12-26 · 每月 12 日重置已用额度24.7GB/ 50 GB今日用量3.4GB近 7 天日均3.06GB近 7 天用量下行上行近 7 天21.4GB02.5 GB5 GB7.5 GB010.7 GB21.4 GB11/2411"
+    },
+    {
+      "name": "overview-390-dark: tabs 之上没有状态徽章",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "overview-390-dark: 账号菜单仍带用户名",
+      "ok": true,
+      "detail": "{\"found\":true,\"ariaLabel\":\"kenji 的账号菜单\",\"usernameVisible\":false,\"box\":{\"left\":332,\"top\":7.5,\"right\":374,\"bottom\":47.5,\"width\":42,\"height\":40}}"
+    },
+    {
+      "name": "overview-390-dark: PierWave › 我的 面包屑仍在",
+      "ok": true,
+      "detail": "{\"found\":true,\"text\":\"PierWave我的\",\"display\":\"none\",\"box\":{\"left\":0,\"top\":0,\"right\":0,\"bottom\":0,\"width\":0,\"height\":0}}"
+    },
+    {
+      "name": "overview-390-dark: 390 顶栏折叠为当前分区名「我的」",
+      "ok": true,
+      "detail": "我的探针K"
+    },
+    {
+      "name": "overview-390-dark: 页面唯一 h1 为 sr-only 的「概览」",
+      "ok": true,
+      "detail": "{\"count\":1,\"className\":\"sr-only\",\"text\":\"概览\",\"box\":{\"left\":23,\"top\":79,\"right\":24,\"bottom\":80,\"width\":1,\"height\":1}}"
+    },
+    {
+      "name": "overview-390-dark: 顶部到 tabs 为 24px（16–24 区间）",
+      "ok": true,
+      "detail": "24"
+    },
+    {
+      "name": "overview-390-dark: tabs 到首卡为 24px（16–24 区间）",
+      "ok": true,
+      "detail": "24"
+    },
+    {
+      "name": "overview-390-dark: 概览套餐卡仍显示状态徽章（正常）",
+      "ok": true,
+      "detail": "正常"
+    },
+    {
+      "name": "overview-390-dark: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":{\"width\":390,\"height\":844},\"mainScrollWidth\":390,\"mainClientWidth\":390}"
+    },
+    {
+      "name": "overview-390-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "subscription-390-dark: 顶部身份行已移除",
+      "ok": true,
+      "detail": "null"
+    },
+    {
+      "name": "subscription-390-dark: 页面内容里不再出现用户名 kenji",
+      "ok": true,
+      "detail": "概览我的订阅我的转发套餐我的订阅更新于 1 天前http://127.0.0.1:55580/api/v1/sub/d3adbeef01Clash / mihomo复制二维码修改套餐请联系管理员。重置链接我的节点不显示服务器地址。0当前套餐没有可用节点请联系管理员检查套餐范围。"
+    },
+    {
+      "name": "subscription-390-dark: tabs 之上没有状态徽章",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "subscription-390-dark: 账号菜单仍带用户名",
+      "ok": true,
+      "detail": "{\"found\":true,\"ariaLabel\":\"kenji 的账号菜单\",\"usernameVisible\":false,\"box\":{\"left\":332,\"top\":7.5,\"right\":374,\"bottom\":47.5,\"width\":42,\"height\":40}}"
+    },
+    {
+      "name": "subscription-390-dark: PierWave › 我的 面包屑仍在",
+      "ok": true,
+      "detail": "{\"found\":true,\"text\":\"PierWave我的我的订阅\",\"display\":\"none\",\"box\":{\"left\":0,\"top\":0,\"right\":0,\"bottom\":0,\"width\":0,\"height\":0}}"
+    },
+    {
+      "name": "subscription-390-dark: 390 顶栏折叠为当前分区名「我的订阅」",
+      "ok": true,
+      "detail": "我的订阅探针K"
+    },
+    {
+      "name": "subscription-390-dark: 页面唯一 h1 为 sr-only 的「我的订阅」",
+      "ok": true,
+      "detail": "{\"count\":1,\"className\":\"sr-only\",\"text\":\"我的订阅\",\"box\":{\"left\":23,\"top\":79,\"right\":24,\"bottom\":80,\"width\":1,\"height\":1}}"
+    },
+    {
+      "name": "subscription-390-dark: 顶部到 tabs 为 24px（16–24 区间）",
+      "ok": true,
+      "detail": "24"
+    },
+    {
+      "name": "subscription-390-dark: tabs 到首卡为 24px（16–24 区间）",
+      "ok": true,
+      "detail": "24"
+    },
+    {
+      "name": "subscription-390-dark: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":{\"width\":390,\"height\":844},\"mainScrollWidth\":390,\"mainClientWidth\":390}"
+    },
+    {
+      "name": "subscription-390-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "forwards-390-dark: 顶部身份行已移除",
+      "ok": true,
+      "detail": "null"
+    },
+    {
+      "name": "forwards-390-dark: 页面内容里不再出现用户名 kenji",
+      "ok": true,
+      "detail": "概览我的订阅我的转发套餐我的转发入口端口由系统自动分配；关闭开关会暂停转发。配额0 / 5 条新建转发管理员尚未授权任何服务器暂时无法新建转发；请联系管理员授权服务器。近 7 天转发用量近 7 天没有转发用量开启计费的自助转发产生流量后即可看到用量。我的转发链转发链模板与跳数由管理员定义；入口端口可留空由系统自动分配。"
+    },
+    {
+      "name": "forwards-390-dark: tabs 之上没有状态徽章",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "forwards-390-dark: 账号菜单仍带用户名",
+      "ok": true,
+      "detail": "{\"found\":true,\"ariaLabel\":\"kenji 的账号菜单\",\"usernameVisible\":false,\"box\":{\"left\":332,\"top\":7.5,\"right\":374,\"bottom\":47.5,\"width\":42,\"height\":40}}"
+    },
+    {
+      "name": "forwards-390-dark: PierWave › 我的 面包屑仍在",
+      "ok": true,
+      "detail": "{\"found\":true,\"text\":\"PierWave我的我的转发\",\"display\":\"none\",\"box\":{\"left\":0,\"top\":0,\"right\":0,\"bottom\":0,\"width\":0,\"height\":0}}"
+    },
+    {
+      "name": "forwards-390-dark: 390 顶栏折叠为当前分区名「我的转发」",
+      "ok": true,
+      "detail": "我的转发探针K"
+    },
+    {
+      "name": "forwards-390-dark: 页面唯一 h1 为 sr-only 的「我的转发」",
+      "ok": true,
+      "detail": "{\"count\":1,\"className\":\"sr-only\",\"text\":\"我的转发\",\"box\":{\"left\":23,\"top\":79,\"right\":24,\"bottom\":80,\"width\":1,\"height\":1}}"
+    },
+    {
+      "name": "forwards-390-dark: 顶部到 tabs 为 24px（16–24 区间）",
+      "ok": true,
+      "detail": "24"
+    },
+    {
+      "name": "forwards-390-dark: tabs 到首卡为 24px（16–24 区间）",
+      "ok": true,
+      "detail": "24"
+    },
+    {
+      "name": "forwards-390-dark: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":{\"width\":390,\"height\":844},\"mainScrollWidth\":390,\"mainClientWidth\":390}"
+    },
+    {
+      "name": "forwards-390-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "packages-390-dark: 顶部身份行已移除",
+      "ok": true,
+      "detail": "null"
+    },
+    {
+      "name": "packages-390-dark: 页面内容里不再出现用户名 kenji",
+      "ok": true,
+      "detail": "概览我的订阅我的转发套餐已开通套餐1 张轻量 · 50G正常用量24.7GB/ 50 GB到期 2026-12-26重置 每月 12 日历史套餐暂无历史套餐。最近事件暂无事件"
+    },
+    {
+      "name": "packages-390-dark: tabs 之上没有状态徽章",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "packages-390-dark: 账号菜单仍带用户名",
+      "ok": true,
+      "detail": "{\"found\":true,\"ariaLabel\":\"kenji 的账号菜单\",\"usernameVisible\":false,\"box\":{\"left\":332,\"top\":7.5,\"right\":374,\"bottom\":47.5,\"width\":42,\"height\":40}}"
+    },
+    {
+      "name": "packages-390-dark: PierWave › 我的 面包屑仍在",
+      "ok": true,
+      "detail": "{\"found\":true,\"text\":\"PierWave我的套餐\",\"display\":\"none\",\"box\":{\"left\":0,\"top\":0,\"right\":0,\"bottom\":0,\"width\":0,\"height\":0}}"
+    },
+    {
+      "name": "packages-390-dark: 390 顶栏折叠为当前分区名「套餐」",
+      "ok": true,
+      "detail": "套餐探针K"
+    },
+    {
+      "name": "packages-390-dark: 页面唯一 h1 为 sr-only 的「套餐」",
+      "ok": true,
+      "detail": "{\"count\":1,\"className\":\"sr-only\",\"text\":\"套餐\",\"box\":{\"left\":23,\"top\":79,\"right\":24,\"bottom\":80,\"width\":1,\"height\":1}}"
+    },
+    {
+      "name": "packages-390-dark: 顶部到 tabs 为 24px（16–24 区间）",
+      "ok": true,
+      "detail": "24"
+    },
+    {
+      "name": "packages-390-dark: tabs 到首卡为 24px（16–24 区间）",
+      "ok": true,
+      "detail": "24"
+    },
+    {
+      "name": "packages-390-dark: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":{\"width\":390,\"height\":844},\"mainScrollWidth\":390,\"mainClientWidth\":390}"
+    },
+    {
+      "name": "packages-390-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "overview-390-light: 顶部身份行已移除",
+      "ok": true,
+      "detail": "null"
+    },
+    {
+      "name": "overview-390-light: 页面内容里不再出现用户名 kenji",
+      "ok": true,
+      "detail": "概览我的订阅我的转发套餐25.3GB剩余流量轻量 · 50G正常26天后到期2026-12-26 · 每月 12 日重置已用额度24.7GB/ 50 GB今日用量3.4GB近 7 天日均3.06GB近 7 天用量下行上行近 7 天21.4GB02.5 GB5 GB7.5 GB010.7 GB21.4 GB11/2411"
+    },
+    {
+      "name": "overview-390-light: tabs 之上没有状态徽章",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "overview-390-light: 账号菜单仍带用户名",
+      "ok": true,
+      "detail": "{\"found\":true,\"ariaLabel\":\"kenji 的账号菜单\",\"usernameVisible\":false,\"box\":{\"left\":332,\"top\":7.5,\"right\":374,\"bottom\":47.5,\"width\":42,\"height\":40}}"
+    },
+    {
+      "name": "overview-390-light: PierWave › 我的 面包屑仍在",
+      "ok": true,
+      "detail": "{\"found\":true,\"text\":\"PierWave我的\",\"display\":\"none\",\"box\":{\"left\":0,\"top\":0,\"right\":0,\"bottom\":0,\"width\":0,\"height\":0}}"
+    },
+    {
+      "name": "overview-390-light: 390 顶栏折叠为当前分区名「我的」",
+      "ok": true,
+      "detail": "我的探针K"
+    },
+    {
+      "name": "overview-390-light: 页面唯一 h1 为 sr-only 的「概览」",
+      "ok": true,
+      "detail": "{\"count\":1,\"className\":\"sr-only\",\"text\":\"概览\",\"box\":{\"left\":23,\"top\":79,\"right\":24,\"bottom\":80,\"width\":1,\"height\":1}}"
+    },
+    {
+      "name": "overview-390-light: 顶部到 tabs 为 24px（16–24 区间）",
+      "ok": true,
+      "detail": "24"
+    },
+    {
+      "name": "overview-390-light: tabs 到首卡为 24px（16–24 区间）",
+      "ok": true,
+      "detail": "24"
+    },
+    {
+      "name": "overview-390-light: 概览套餐卡仍显示状态徽章（正常）",
+      "ok": true,
+      "detail": "正常"
+    },
+    {
+      "name": "overview-390-light: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":{\"width\":390,\"height\":844},\"mainScrollWidth\":390,\"mainClientWidth\":390}"
+    },
+    {
+      "name": "overview-390-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "subscription-390-light: 顶部身份行已移除",
+      "ok": true,
+      "detail": "null"
+    },
+    {
+      "name": "subscription-390-light: 页面内容里不再出现用户名 kenji",
+      "ok": true,
+      "detail": "概览我的订阅我的转发套餐我的订阅更新于 1 天前http://127.0.0.1:55580/api/v1/sub/d3adbeef01Clash / mihomo复制二维码修改套餐请联系管理员。重置链接我的节点不显示服务器地址。0当前套餐没有可用节点请联系管理员检查套餐范围。"
+    },
+    {
+      "name": "subscription-390-light: tabs 之上没有状态徽章",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "subscription-390-light: 账号菜单仍带用户名",
+      "ok": true,
+      "detail": "{\"found\":true,\"ariaLabel\":\"kenji 的账号菜单\",\"usernameVisible\":false,\"box\":{\"left\":332,\"top\":7.5,\"right\":374,\"bottom\":47.5,\"width\":42,\"height\":40}}"
+    },
+    {
+      "name": "subscription-390-light: PierWave › 我的 面包屑仍在",
+      "ok": true,
+      "detail": "{\"found\":true,\"text\":\"PierWave我的我的订阅\",\"display\":\"none\",\"box\":{\"left\":0,\"top\":0,\"right\":0,\"bottom\":0,\"width\":0,\"height\":0}}"
+    },
+    {
+      "name": "subscription-390-light: 390 顶栏折叠为当前分区名「我的订阅」",
+      "ok": true,
+      "detail": "我的订阅探针K"
+    },
+    {
+      "name": "subscription-390-light: 页面唯一 h1 为 sr-only 的「我的订阅」",
+      "ok": true,
+      "detail": "{\"count\":1,\"className\":\"sr-only\",\"text\":\"我的订阅\",\"box\":{\"left\":23,\"top\":79,\"right\":24,\"bottom\":80,\"width\":1,\"height\":1}}"
+    },
+    {
+      "name": "subscription-390-light: 顶部到 tabs 为 24px（16–24 区间）",
+      "ok": true,
+      "detail": "24"
+    },
+    {
+      "name": "subscription-390-light: tabs 到首卡为 24px（16–24 区间）",
+      "ok": true,
+      "detail": "24"
+    },
+    {
+      "name": "subscription-390-light: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":{\"width\":390,\"height\":844},\"mainScrollWidth\":390,\"mainClientWidth\":390}"
+    },
+    {
+      "name": "subscription-390-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "forwards-390-light: 顶部身份行已移除",
+      "ok": true,
+      "detail": "null"
+    },
+    {
+      "name": "forwards-390-light: 页面内容里不再出现用户名 kenji",
+      "ok": true,
+      "detail": "概览我的订阅我的转发套餐我的转发入口端口由系统自动分配；关闭开关会暂停转发。配额0 / 5 条新建转发管理员尚未授权任何服务器暂时无法新建转发；请联系管理员授权服务器。近 7 天转发用量近 7 天没有转发用量开启计费的自助转发产生流量后即可看到用量。我的转发链转发链模板与跳数由管理员定义；入口端口可留空由系统自动分配。"
+    },
+    {
+      "name": "forwards-390-light: tabs 之上没有状态徽章",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "forwards-390-light: 账号菜单仍带用户名",
+      "ok": true,
+      "detail": "{\"found\":true,\"ariaLabel\":\"kenji 的账号菜单\",\"usernameVisible\":false,\"box\":{\"left\":332,\"top\":7.5,\"right\":374,\"bottom\":47.5,\"width\":42,\"height\":40}}"
+    },
+    {
+      "name": "forwards-390-light: PierWave › 我的 面包屑仍在",
+      "ok": true,
+      "detail": "{\"found\":true,\"text\":\"PierWave我的我的转发\",\"display\":\"none\",\"box\":{\"left\":0,\"top\":0,\"right\":0,\"bottom\":0,\"width\":0,\"height\":0}}"
+    },
+    {
+      "name": "forwards-390-light: 390 顶栏折叠为当前分区名「我的转发」",
+      "ok": true,
+      "detail": "我的转发探针K"
+    },
+    {
+      "name": "forwards-390-light: 页面唯一 h1 为 sr-only 的「我的转发」",
+      "ok": true,
+      "detail": "{\"count\":1,\"className\":\"sr-only\",\"text\":\"我的转发\",\"box\":{\"left\":23,\"top\":79,\"right\":24,\"bottom\":80,\"width\":1,\"height\":1}}"
+    },
+    {
+      "name": "forwards-390-light: 顶部到 tabs 为 24px（16–24 区间）",
+      "ok": true,
+      "detail": "24"
+    },
+    {
+      "name": "forwards-390-light: tabs 到首卡为 24px（16–24 区间）",
+      "ok": true,
+      "detail": "24"
+    },
+    {
+      "name": "forwards-390-light: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":{\"width\":390,\"height\":844},\"mainScrollWidth\":390,\"mainClientWidth\":390}"
+    },
+    {
+      "name": "forwards-390-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "packages-390-light: 顶部身份行已移除",
+      "ok": true,
+      "detail": "null"
+    },
+    {
+      "name": "packages-390-light: 页面内容里不再出现用户名 kenji",
+      "ok": true,
+      "detail": "概览我的订阅我的转发套餐已开通套餐1 张轻量 · 50G正常用量24.7GB/ 50 GB到期 2026-12-26重置 每月 12 日历史套餐暂无历史套餐。最近事件暂无事件"
+    },
+    {
+      "name": "packages-390-light: tabs 之上没有状态徽章",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "packages-390-light: 账号菜单仍带用户名",
+      "ok": true,
+      "detail": "{\"found\":true,\"ariaLabel\":\"kenji 的账号菜单\",\"usernameVisible\":false,\"box\":{\"left\":332,\"top\":7.5,\"right\":374,\"bottom\":47.5,\"width\":42,\"height\":40}}"
+    },
+    {
+      "name": "packages-390-light: PierWave › 我的 面包屑仍在",
+      "ok": true,
+      "detail": "{\"found\":true,\"text\":\"PierWave我的套餐\",\"display\":\"none\",\"box\":{\"left\":0,\"top\":0,\"right\":0,\"bottom\":0,\"width\":0,\"height\":0}}"
+    },
+    {
+      "name": "packages-390-light: 390 顶栏折叠为当前分区名「套餐」",
+      "ok": true,
+      "detail": "套餐探针K"
+    },
+    {
+      "name": "packages-390-light: 页面唯一 h1 为 sr-only 的「套餐」",
+      "ok": true,
+      "detail": "{\"count\":1,\"className\":\"sr-only\",\"text\":\"套餐\",\"box\":{\"left\":23,\"top\":79,\"right\":24,\"bottom\":80,\"width\":1,\"height\":1}}"
+    },
+    {
+      "name": "packages-390-light: 顶部到 tabs 为 24px（16–24 区间）",
+      "ok": true,
+      "detail": "24"
+    },
+    {
+      "name": "packages-390-light: tabs 到首卡为 24px（16–24 区间）",
+      "ok": true,
+      "detail": "24"
+    },
+    {
+      "name": "packages-390-light: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":{\"width\":390,\"height\":844},\"mainScrollWidth\":390,\"mainClientWidth\":390}"
+    },
+    {
+      "name": "packages-390-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    }
+  ],
+  "metrics": {
+    "overview-1440-dark": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1384,
+      "mainClientWidth": 1384,
+      "main": {
+        "left": 56,
+        "top": 56,
+        "right": 1440,
+        "bottom": 1000,
+        "width": 1384,
+        "height": 944
+      },
+      "frame": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 936.84375,
+        "width": 1200,
+        "height": 856.84375
+      },
+      "tabs": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 119.390625,
+        "width": 1200,
+        "height": 39.390625
+      },
+      "firstCard": {
+        "left": 148,
+        "top": 143.390625,
+        "right": 1348,
+        "bottom": 936.84375,
+        "width": 1200,
+        "height": 793.453125
+      },
+      "h1": {
+        "count": 1,
+        "className": "sr-only",
+        "text": "概览",
+        "box": {
+          "left": 147,
+          "top": 79,
+          "right": 148,
+          "bottom": 80,
+          "width": 1,
+          "height": 1
+        }
+      },
+      "profileHeader": null,
+      "badgesAboveTabs": 0,
+      "planCardStatus": "正常",
+      "mainVisibleText": "概览我的订阅我的转发套餐25.3GB剩余流量轻量 · 50G正常26天后到期2026-12-26 · 每月 12 日重置已用额度24.7GB/ 50 GB剩余 51%今日用量3.4GB约为日均的 1.1 倍近 7 天日均3.06GB7 天共 21.4 GB近 7 天用量下行上行近 7 天21.4GB02.5 GB5 GB7.5 GB010.7 GB21.4 GB11/2411/2511/2611/2711/2811/2911/30登录设备没有其他登录设备当前设备是唯一在线的会话。",
+      "headerVisibleText": "PierWave我的探针Kkenji",
+      "accountTrigger": {
+        "found": true,
+        "ariaLabel": "kenji 的账号菜单",
+        "usernameVisible": true,
+        "box": {
+          "left": 1313.40625,
+          "top": 11.5,
+          "right": 1416,
+          "bottom": 43.5,
+          "width": 102.59375,
+          "height": 32
+        }
+      },
+      "breadcrumb": {
+        "found": true,
+        "text": "PierWave我的",
+        "display": "flex",
+        "box": {
+          "left": 133,
+          "top": 16.296875,
+          "right": 247.109375,
+          "bottom": 38.6875,
+          "width": 114.109375,
+          "height": 22.390625
+        }
+      },
+      "gaps": {
+        "topToTabs": 24,
+        "tabsToCard": 24
+      },
+      "url": "/me"
+    },
+    "subscription-1440-dark": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1384,
+      "mainClientWidth": 1384,
+      "main": {
+        "left": 56,
+        "top": 56,
+        "right": 1440,
+        "bottom": 1000,
+        "width": 1384,
+        "height": 944
+      },
+      "frame": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 611.75,
+        "width": 1200,
+        "height": 531.75
+      },
+      "tabs": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 119.390625,
+        "width": 1200,
+        "height": 39.390625
+      },
+      "firstCard": {
+        "left": 148,
+        "top": 143.390625,
+        "right": 1348,
+        "bottom": 611.75,
+        "width": 1200,
+        "height": 468.359375
+      },
+      "h1": {
+        "count": 1,
+        "className": "sr-only",
+        "text": "我的订阅",
+        "box": {
+          "left": 147,
+          "top": 79,
+          "right": 148,
+          "bottom": 80,
+          "width": 1,
+          "height": 1
+        }
+      },
+      "profileHeader": null,
+      "badgesAboveTabs": 0,
+      "planCardStatus": null,
+      "mainVisibleText": "概览我的订阅我的转发套餐我的订阅更新于 1 天前http://127.0.0.1:55580/api/v1/sub/d3adbeef01格式Clash / mihomo复制二维码修改套餐请联系管理员。重置链接我的节点不显示服务器地址。0当前套餐没有可用节点请联系管理员检查套餐范围。",
+      "headerVisibleText": "PierWave我的我的订阅探针Kkenji",
+      "accountTrigger": {
+        "found": true,
+        "ariaLabel": "kenji 的账号菜单",
+        "usernameVisible": true,
+        "box": {
+          "left": 1313.40625,
+          "top": 11.5,
+          "right": 1416,
+          "bottom": 43.5,
+          "width": 102.59375,
+          "height": 32
+        }
+      },
+      "breadcrumb": {
+        "found": true,
+        "text": "PierWave我的我的订阅",
+        "display": "flex",
+        "box": {
+          "left": 133,
+          "top": 16.296875,
+          "right": 329.109375,
+          "bottom": 38.6875,
+          "width": 196.109375,
+          "height": 22.390625
+        }
+      },
+      "gaps": {
+        "topToTabs": 24,
+        "tabsToCard": 24
+      },
+      "url": "/me/subscription"
+    },
+    "forwards-1440-dark": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1384,
+      "mainClientWidth": 1384,
+      "main": {
+        "left": 56,
+        "top": 56,
+        "right": 1440,
+        "bottom": 1000,
+        "width": 1384,
+        "height": 944
+      },
+      "frame": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 982.40625,
+        "width": 1200,
+        "height": 902.40625
+      },
+      "tabs": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 119.390625,
+        "width": 1200,
+        "height": 39.390625
+      },
+      "firstCard": {
+        "left": 148,
+        "top": 143.390625,
+        "right": 1348,
+        "bottom": 982.40625,
+        "width": 1200,
+        "height": 839.015625
+      },
+      "h1": {
+        "count": 1,
+        "className": "sr-only",
+        "text": "我的转发",
+        "box": {
+          "left": 147,
+          "top": 79,
+          "right": 148,
+          "bottom": 80,
+          "width": 1,
+          "height": 1
+        }
+      },
+      "profileHeader": null,
+      "badgesAboveTabs": 0,
+      "planCardStatus": null,
+      "mainVisibleText": "概览我的订阅我的转发套餐我的转发入口端口由系统自动分配；关闭开关会暂停转发。配额0 / 5 条新建转发管理员尚未授权任何服务器暂时无法新建转发；请联系管理员授权服务器。近 7 天转发用量近 7 天没有转发用量开启计费的自助转发产生流量后即可看到用量。我的转发链转发链模板与跳数由管理员定义；入口端口可留空由系统自动分配。配额0 / 1 条新建转发链当前套餐没有可用转发链模板请联系管理员为套餐授权转发链模板。",
+      "headerVisibleText": "PierWave我的我的转发探针Kkenji",
+      "accountTrigger": {
+        "found": true,
+        "ariaLabel": "kenji 的账号菜单",
+        "usernameVisible": true,
+        "box": {
+          "left": 1313.40625,
+          "top": 11.5,
+          "right": 1416,
+          "bottom": 43.5,
+          "width": 102.59375,
+          "height": 32
+        }
+      },
+      "breadcrumb": {
+        "found": true,
+        "text": "PierWave我的我的转发",
+        "display": "flex",
+        "box": {
+          "left": 133,
+          "top": 16.296875,
+          "right": 329.109375,
+          "bottom": 38.6875,
+          "width": 196.109375,
+          "height": 22.390625
+        }
+      },
+      "gaps": {
+        "topToTabs": 24,
+        "tabsToCard": 24
+      },
+      "url": "/me/forwards"
+    },
+    "packages-1440-dark": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1384,
+      "mainClientWidth": 1384,
+      "main": {
+        "left": 56,
+        "top": 56,
+        "right": 1440,
+        "bottom": 1000,
+        "width": 1384,
+        "height": 944
+      },
+      "frame": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 359.671875,
+        "width": 1200,
+        "height": 279.671875
+      },
+      "tabs": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 119.390625,
+        "width": 1200,
+        "height": 39.390625
+      },
+      "firstCard": {
+        "left": 148,
+        "top": 143.390625,
+        "right": 1348,
+        "bottom": 359.671875,
+        "width": 1200,
+        "height": 216.28125
+      },
+      "h1": {
+        "count": 1,
+        "className": "sr-only",
+        "text": "套餐",
+        "box": {
+          "left": 147,
+          "top": 79,
+          "right": 148,
+          "bottom": 80,
+          "width": 1,
+          "height": 1
+        }
+      },
+      "profileHeader": null,
+      "badgesAboveTabs": 0,
+      "planCardStatus": null,
+      "mainVisibleText": "概览我的订阅我的转发套餐已开通套餐1 张轻量 · 50G正常用量24.7GB/ 50 GB到期 2026-12-26重置 每月 12 日历史套餐暂无历史套餐。最近事件暂无事件",
+      "headerVisibleText": "PierWave我的套餐探针Kkenji",
+      "accountTrigger": {
+        "found": true,
+        "ariaLabel": "kenji 的账号菜单",
+        "usernameVisible": true,
+        "box": {
+          "left": 1313.40625,
+          "top": 11.5,
+          "right": 1416,
+          "bottom": 43.5,
+          "width": 102.59375,
+          "height": 32
+        }
+      },
+      "breadcrumb": {
+        "found": true,
+        "text": "PierWave我的套餐",
+        "display": "flex",
+        "box": {
+          "left": 133,
+          "top": 16.296875,
+          "right": 301.109375,
+          "bottom": 38.6875,
+          "width": 168.109375,
+          "height": 22.390625
+        }
+      },
+      "gaps": {
+        "topToTabs": 24,
+        "tabsToCard": 24
+      },
+      "url": "/me/packages"
+    },
+    "overview-1440-light": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1384,
+      "mainClientWidth": 1384,
+      "main": {
+        "left": 56,
+        "top": 56,
+        "right": 1440,
+        "bottom": 1000,
+        "width": 1384,
+        "height": 944
+      },
+      "frame": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 936.84375,
+        "width": 1200,
+        "height": 856.84375
+      },
+      "tabs": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 119.390625,
+        "width": 1200,
+        "height": 39.390625
+      },
+      "firstCard": {
+        "left": 148,
+        "top": 143.390625,
+        "right": 1348,
+        "bottom": 936.84375,
+        "width": 1200,
+        "height": 793.453125
+      },
+      "h1": {
+        "count": 1,
+        "className": "sr-only",
+        "text": "概览",
+        "box": {
+          "left": 147,
+          "top": 79,
+          "right": 148,
+          "bottom": 80,
+          "width": 1,
+          "height": 1
+        }
+      },
+      "profileHeader": null,
+      "badgesAboveTabs": 0,
+      "planCardStatus": "正常",
+      "mainVisibleText": "概览我的订阅我的转发套餐25.3GB剩余流量轻量 · 50G正常26天后到期2026-12-26 · 每月 12 日重置已用额度24.7GB/ 50 GB剩余 51%今日用量3.4GB约为日均的 1.1 倍近 7 天日均3.06GB7 天共 21.4 GB近 7 天用量下行上行近 7 天21.4GB02.5 GB5 GB7.5 GB010.7 GB21.4 GB11/2411/2511/2611/2711/2811/2911/30登录设备没有其他登录设备当前设备是唯一在线的会话。",
+      "headerVisibleText": "PierWave我的探针Kkenji",
+      "accountTrigger": {
+        "found": true,
+        "ariaLabel": "kenji 的账号菜单",
+        "usernameVisible": true,
+        "box": {
+          "left": 1313.40625,
+          "top": 11.5,
+          "right": 1416,
+          "bottom": 43.5,
+          "width": 102.59375,
+          "height": 32
+        }
+      },
+      "breadcrumb": {
+        "found": true,
+        "text": "PierWave我的",
+        "display": "flex",
+        "box": {
+          "left": 133,
+          "top": 16.296875,
+          "right": 247.109375,
+          "bottom": 38.6875,
+          "width": 114.109375,
+          "height": 22.390625
+        }
+      },
+      "gaps": {
+        "topToTabs": 24,
+        "tabsToCard": 24
+      },
+      "url": "/me"
+    },
+    "subscription-1440-light": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1384,
+      "mainClientWidth": 1384,
+      "main": {
+        "left": 56,
+        "top": 56,
+        "right": 1440,
+        "bottom": 1000,
+        "width": 1384,
+        "height": 944
+      },
+      "frame": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 611.75,
+        "width": 1200,
+        "height": 531.75
+      },
+      "tabs": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 119.390625,
+        "width": 1200,
+        "height": 39.390625
+      },
+      "firstCard": {
+        "left": 148,
+        "top": 143.390625,
+        "right": 1348,
+        "bottom": 611.75,
+        "width": 1200,
+        "height": 468.359375
+      },
+      "h1": {
+        "count": 1,
+        "className": "sr-only",
+        "text": "我的订阅",
+        "box": {
+          "left": 147,
+          "top": 79,
+          "right": 148,
+          "bottom": 80,
+          "width": 1,
+          "height": 1
+        }
+      },
+      "profileHeader": null,
+      "badgesAboveTabs": 0,
+      "planCardStatus": null,
+      "mainVisibleText": "概览我的订阅我的转发套餐我的订阅更新于 1 天前http://127.0.0.1:55580/api/v1/sub/d3adbeef01格式Clash / mihomo复制二维码修改套餐请联系管理员。重置链接我的节点不显示服务器地址。0当前套餐没有可用节点请联系管理员检查套餐范围。",
+      "headerVisibleText": "PierWave我的我的订阅探针Kkenji",
+      "accountTrigger": {
+        "found": true,
+        "ariaLabel": "kenji 的账号菜单",
+        "usernameVisible": true,
+        "box": {
+          "left": 1313.40625,
+          "top": 11.5,
+          "right": 1416,
+          "bottom": 43.5,
+          "width": 102.59375,
+          "height": 32
+        }
+      },
+      "breadcrumb": {
+        "found": true,
+        "text": "PierWave我的我的订阅",
+        "display": "flex",
+        "box": {
+          "left": 133,
+          "top": 16.296875,
+          "right": 329.109375,
+          "bottom": 38.6875,
+          "width": 196.109375,
+          "height": 22.390625
+        }
+      },
+      "gaps": {
+        "topToTabs": 24,
+        "tabsToCard": 24
+      },
+      "url": "/me/subscription"
+    },
+    "forwards-1440-light": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1384,
+      "mainClientWidth": 1384,
+      "main": {
+        "left": 56,
+        "top": 56,
+        "right": 1440,
+        "bottom": 1000,
+        "width": 1384,
+        "height": 944
+      },
+      "frame": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 982.40625,
+        "width": 1200,
+        "height": 902.40625
+      },
+      "tabs": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 119.390625,
+        "width": 1200,
+        "height": 39.390625
+      },
+      "firstCard": {
+        "left": 148,
+        "top": 143.390625,
+        "right": 1348,
+        "bottom": 982.40625,
+        "width": 1200,
+        "height": 839.015625
+      },
+      "h1": {
+        "count": 1,
+        "className": "sr-only",
+        "text": "我的转发",
+        "box": {
+          "left": 147,
+          "top": 79,
+          "right": 148,
+          "bottom": 80,
+          "width": 1,
+          "height": 1
+        }
+      },
+      "profileHeader": null,
+      "badgesAboveTabs": 0,
+      "planCardStatus": null,
+      "mainVisibleText": "概览我的订阅我的转发套餐我的转发入口端口由系统自动分配；关闭开关会暂停转发。配额0 / 5 条新建转发管理员尚未授权任何服务器暂时无法新建转发；请联系管理员授权服务器。近 7 天转发用量近 7 天没有转发用量开启计费的自助转发产生流量后即可看到用量。我的转发链转发链模板与跳数由管理员定义；入口端口可留空由系统自动分配。配额0 / 1 条新建转发链当前套餐没有可用转发链模板请联系管理员为套餐授权转发链模板。",
+      "headerVisibleText": "PierWave我的我的转发探针Kkenji",
+      "accountTrigger": {
+        "found": true,
+        "ariaLabel": "kenji 的账号菜单",
+        "usernameVisible": true,
+        "box": {
+          "left": 1313.40625,
+          "top": 11.5,
+          "right": 1416,
+          "bottom": 43.5,
+          "width": 102.59375,
+          "height": 32
+        }
+      },
+      "breadcrumb": {
+        "found": true,
+        "text": "PierWave我的我的转发",
+        "display": "flex",
+        "box": {
+          "left": 133,
+          "top": 16.296875,
+          "right": 329.109375,
+          "bottom": 38.6875,
+          "width": 196.109375,
+          "height": 22.390625
+        }
+      },
+      "gaps": {
+        "topToTabs": 24,
+        "tabsToCard": 24
+      },
+      "url": "/me/forwards"
+    },
+    "packages-1440-light": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1384,
+      "mainClientWidth": 1384,
+      "main": {
+        "left": 56,
+        "top": 56,
+        "right": 1440,
+        "bottom": 1000,
+        "width": 1384,
+        "height": 944
+      },
+      "frame": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 359.671875,
+        "width": 1200,
+        "height": 279.671875
+      },
+      "tabs": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 119.390625,
+        "width": 1200,
+        "height": 39.390625
+      },
+      "firstCard": {
+        "left": 148,
+        "top": 143.390625,
+        "right": 1348,
+        "bottom": 359.671875,
+        "width": 1200,
+        "height": 216.28125
+      },
+      "h1": {
+        "count": 1,
+        "className": "sr-only",
+        "text": "套餐",
+        "box": {
+          "left": 147,
+          "top": 79,
+          "right": 148,
+          "bottom": 80,
+          "width": 1,
+          "height": 1
+        }
+      },
+      "profileHeader": null,
+      "badgesAboveTabs": 0,
+      "planCardStatus": null,
+      "mainVisibleText": "概览我的订阅我的转发套餐已开通套餐1 张轻量 · 50G正常用量24.7GB/ 50 GB到期 2026-12-26重置 每月 12 日历史套餐暂无历史套餐。最近事件暂无事件",
+      "headerVisibleText": "PierWave我的套餐探针Kkenji",
+      "accountTrigger": {
+        "found": true,
+        "ariaLabel": "kenji 的账号菜单",
+        "usernameVisible": true,
+        "box": {
+          "left": 1313.40625,
+          "top": 11.5,
+          "right": 1416,
+          "bottom": 43.5,
+          "width": 102.59375,
+          "height": 32
+        }
+      },
+      "breadcrumb": {
+        "found": true,
+        "text": "PierWave我的套餐",
+        "display": "flex",
+        "box": {
+          "left": 133,
+          "top": 16.296875,
+          "right": 301.109375,
+          "bottom": 38.6875,
+          "width": 168.109375,
+          "height": 22.390625
+        }
+      },
+      "gaps": {
+        "topToTabs": 24,
+        "tabsToCard": 24
+      },
+      "url": "/me/packages"
+    },
+    "overview-390-dark": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "main": {
+        "left": 0,
+        "top": 56,
+        "right": 390,
+        "bottom": 844,
+        "width": 390,
+        "height": 788
+      },
+      "frame": {
+        "left": 24,
+        "top": 80,
+        "right": 366,
+        "bottom": 1078.734375,
+        "width": 342,
+        "height": 998.734375
+      },
+      "tabs": {
+        "left": 24,
+        "top": 80,
+        "right": 366,
+        "bottom": 119.390625,
+        "width": 342,
+        "height": 39.390625
+      },
+      "firstCard": {
+        "left": 24,
+        "top": 143.390625,
+        "right": 366,
+        "bottom": 1078.734375,
+        "width": 342,
+        "height": 935.34375
+      },
+      "h1": {
+        "count": 1,
+        "className": "sr-only",
+        "text": "概览",
+        "box": {
+          "left": 23,
+          "top": 79,
+          "right": 24,
+          "bottom": 80,
+          "width": 1,
+          "height": 1
+        }
+      },
+      "profileHeader": null,
+      "badgesAboveTabs": 0,
+      "planCardStatus": "正常",
+      "mainVisibleText": "概览我的订阅我的转发套餐25.3GB剩余流量轻量 · 50G正常26天后到期2026-12-26 · 每月 12 日重置已用额度24.7GB/ 50 GB今日用量3.4GB近 7 天日均3.06GB近 7 天用量下行上行近 7 天21.4GB02.5 GB5 GB7.5 GB010.7 GB21.4 GB11/2411/2511/2611/2711/2811/2911/30登录设备没有其他登录设备当前设备是唯一在线的会话。",
+      "headerVisibleText": "我的探针K",
+      "accountTrigger": {
+        "found": true,
+        "ariaLabel": "kenji 的账号菜单",
+        "usernameVisible": false,
+        "box": {
+          "left": 332,
+          "top": 7.5,
+          "right": 374,
+          "bottom": 47.5,
+          "width": 42,
+          "height": 40
+        }
+      },
+      "breadcrumb": {
+        "found": true,
+        "text": "PierWave我的",
+        "display": "none",
+        "box": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        }
+      },
+      "gaps": {
+        "topToTabs": 24,
+        "tabsToCard": 24
+      },
+      "url": "/me"
+    },
+    "subscription-390-dark": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "main": {
+        "left": 0,
+        "top": 56,
+        "right": 390,
+        "bottom": 844,
+        "width": 390,
+        "height": 788
+      },
+      "frame": {
+        "left": 24,
+        "top": 80,
+        "right": 366,
+        "bottom": 663.75,
+        "width": 342,
+        "height": 583.75
+      },
+      "tabs": {
+        "left": 24,
+        "top": 80,
+        "right": 366,
+        "bottom": 119.390625,
+        "width": 342,
+        "height": 39.390625
+      },
+      "firstCard": {
+        "left": 24,
+        "top": 143.390625,
+        "right": 366,
+        "bottom": 663.75,
+        "width": 342,
+        "height": 520.359375
+      },
+      "h1": {
+        "count": 1,
+        "className": "sr-only",
+        "text": "我的订阅",
+        "box": {
+          "left": 23,
+          "top": 79,
+          "right": 24,
+          "bottom": 80,
+          "width": 1,
+          "height": 1
+        }
+      },
+      "profileHeader": null,
+      "badgesAboveTabs": 0,
+      "planCardStatus": null,
+      "mainVisibleText": "概览我的订阅我的转发套餐我的订阅更新于 1 天前http://127.0.0.1:55580/api/v1/sub/d3adbeef01Clash / mihomo复制二维码修改套餐请联系管理员。重置链接我的节点不显示服务器地址。0当前套餐没有可用节点请联系管理员检查套餐范围。",
+      "headerVisibleText": "我的订阅探针K",
+      "accountTrigger": {
+        "found": true,
+        "ariaLabel": "kenji 的账号菜单",
+        "usernameVisible": false,
+        "box": {
+          "left": 332,
+          "top": 7.5,
+          "right": 374,
+          "bottom": 47.5,
+          "width": 42,
+          "height": 40
+        }
+      },
+      "breadcrumb": {
+        "found": true,
+        "text": "PierWave我的我的订阅",
+        "display": "none",
+        "box": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        }
+      },
+      "gaps": {
+        "topToTabs": 24,
+        "tabsToCard": 24
+      },
+      "url": "/me/subscription"
+    },
+    "forwards-390-dark": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "main": {
+        "left": 0,
+        "top": 56,
+        "right": 390,
+        "bottom": 844,
+        "width": 390,
+        "height": 788
+      },
+      "frame": {
+        "left": 24,
+        "top": 80,
+        "right": 366,
+        "bottom": 1132.78125,
+        "width": 342,
+        "height": 1052.78125
+      },
+      "tabs": {
+        "left": 24,
+        "top": 80,
+        "right": 366,
+        "bottom": 119.390625,
+        "width": 342,
+        "height": 39.390625
+      },
+      "firstCard": {
+        "left": 24,
+        "top": 143.390625,
+        "right": 366,
+        "bottom": 1132.78125,
+        "width": 342,
+        "height": 989.390625
+      },
+      "h1": {
+        "count": 1,
+        "className": "sr-only",
+        "text": "我的转发",
+        "box": {
+          "left": 23,
+          "top": 79,
+          "right": 24,
+          "bottom": 80,
+          "width": 1,
+          "height": 1
+        }
+      },
+      "profileHeader": null,
+      "badgesAboveTabs": 0,
+      "planCardStatus": null,
+      "mainVisibleText": "概览我的订阅我的转发套餐我的转发入口端口由系统自动分配；关闭开关会暂停转发。配额0 / 5 条新建转发管理员尚未授权任何服务器暂时无法新建转发；请联系管理员授权服务器。近 7 天转发用量近 7 天没有转发用量开启计费的自助转发产生流量后即可看到用量。我的转发链转发链模板与跳数由管理员定义；入口端口可留空由系统自动分配。配额0 / 1 条新建转发链当前套餐没有可用转发链模板请联系管理员为套餐授权转发链模板。",
+      "headerVisibleText": "我的转发探针K",
+      "accountTrigger": {
+        "found": true,
+        "ariaLabel": "kenji 的账号菜单",
+        "usernameVisible": false,
+        "box": {
+          "left": 332,
+          "top": 7.5,
+          "right": 374,
+          "bottom": 47.5,
+          "width": 42,
+          "height": 40
+        }
+      },
+      "breadcrumb": {
+        "found": true,
+        "text": "PierWave我的我的转发",
+        "display": "none",
+        "box": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        }
+      },
+      "gaps": {
+        "topToTabs": 24,
+        "tabsToCard": 24
+      },
+      "url": "/me/forwards"
+    },
+    "packages-390-dark": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "main": {
+        "left": 0,
+        "top": 56,
+        "right": 390,
+        "bottom": 844,
+        "width": 390,
+        "height": 788
+      },
+      "frame": {
+        "left": 24,
+        "top": 80,
+        "right": 366,
+        "bottom": 614.5625,
+        "width": 342,
+        "height": 534.5625
+      },
+      "tabs": {
+        "left": 24,
+        "top": 80,
+        "right": 366,
+        "bottom": 119.390625,
+        "width": 342,
+        "height": 39.390625
+      },
+      "firstCard": {
+        "left": 24,
+        "top": 143.390625,
+        "right": 366,
+        "bottom": 614.5625,
+        "width": 342,
+        "height": 471.171875
+      },
+      "h1": {
+        "count": 1,
+        "className": "sr-only",
+        "text": "套餐",
+        "box": {
+          "left": 23,
+          "top": 79,
+          "right": 24,
+          "bottom": 80,
+          "width": 1,
+          "height": 1
+        }
+      },
+      "profileHeader": null,
+      "badgesAboveTabs": 0,
+      "planCardStatus": null,
+      "mainVisibleText": "概览我的订阅我的转发套餐已开通套餐1 张轻量 · 50G正常用量24.7GB/ 50 GB到期 2026-12-26重置 每月 12 日历史套餐暂无历史套餐。最近事件暂无事件",
+      "headerVisibleText": "套餐探针K",
+      "accountTrigger": {
+        "found": true,
+        "ariaLabel": "kenji 的账号菜单",
+        "usernameVisible": false,
+        "box": {
+          "left": 332,
+          "top": 7.5,
+          "right": 374,
+          "bottom": 47.5,
+          "width": 42,
+          "height": 40
+        }
+      },
+      "breadcrumb": {
+        "found": true,
+        "text": "PierWave我的套餐",
+        "display": "none",
+        "box": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        }
+      },
+      "gaps": {
+        "topToTabs": 24,
+        "tabsToCard": 24
+      },
+      "url": "/me/packages"
+    },
+    "overview-390-light": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "main": {
+        "left": 0,
+        "top": 56,
+        "right": 390,
+        "bottom": 844,
+        "width": 390,
+        "height": 788
+      },
+      "frame": {
+        "left": 24,
+        "top": 80,
+        "right": 366,
+        "bottom": 1078.734375,
+        "width": 342,
+        "height": 998.734375
+      },
+      "tabs": {
+        "left": 24,
+        "top": 80,
+        "right": 366,
+        "bottom": 119.390625,
+        "width": 342,
+        "height": 39.390625
+      },
+      "firstCard": {
+        "left": 24,
+        "top": 143.390625,
+        "right": 366,
+        "bottom": 1078.734375,
+        "width": 342,
+        "height": 935.34375
+      },
+      "h1": {
+        "count": 1,
+        "className": "sr-only",
+        "text": "概览",
+        "box": {
+          "left": 23,
+          "top": 79,
+          "right": 24,
+          "bottom": 80,
+          "width": 1,
+          "height": 1
+        }
+      },
+      "profileHeader": null,
+      "badgesAboveTabs": 0,
+      "planCardStatus": "正常",
+      "mainVisibleText": "概览我的订阅我的转发套餐25.3GB剩余流量轻量 · 50G正常26天后到期2026-12-26 · 每月 12 日重置已用额度24.7GB/ 50 GB今日用量3.4GB近 7 天日均3.06GB近 7 天用量下行上行近 7 天21.4GB02.5 GB5 GB7.5 GB010.7 GB21.4 GB11/2411/2511/2611/2711/2811/2911/30登录设备没有其他登录设备当前设备是唯一在线的会话。",
+      "headerVisibleText": "我的探针K",
+      "accountTrigger": {
+        "found": true,
+        "ariaLabel": "kenji 的账号菜单",
+        "usernameVisible": false,
+        "box": {
+          "left": 332,
+          "top": 7.5,
+          "right": 374,
+          "bottom": 47.5,
+          "width": 42,
+          "height": 40
+        }
+      },
+      "breadcrumb": {
+        "found": true,
+        "text": "PierWave我的",
+        "display": "none",
+        "box": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        }
+      },
+      "gaps": {
+        "topToTabs": 24,
+        "tabsToCard": 24
+      },
+      "url": "/me"
+    },
+    "subscription-390-light": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "main": {
+        "left": 0,
+        "top": 56,
+        "right": 390,
+        "bottom": 844,
+        "width": 390,
+        "height": 788
+      },
+      "frame": {
+        "left": 24,
+        "top": 80,
+        "right": 366,
+        "bottom": 663.75,
+        "width": 342,
+        "height": 583.75
+      },
+      "tabs": {
+        "left": 24,
+        "top": 80,
+        "right": 366,
+        "bottom": 119.390625,
+        "width": 342,
+        "height": 39.390625
+      },
+      "firstCard": {
+        "left": 24,
+        "top": 143.390625,
+        "right": 366,
+        "bottom": 663.75,
+        "width": 342,
+        "height": 520.359375
+      },
+      "h1": {
+        "count": 1,
+        "className": "sr-only",
+        "text": "我的订阅",
+        "box": {
+          "left": 23,
+          "top": 79,
+          "right": 24,
+          "bottom": 80,
+          "width": 1,
+          "height": 1
+        }
+      },
+      "profileHeader": null,
+      "badgesAboveTabs": 0,
+      "planCardStatus": null,
+      "mainVisibleText": "概览我的订阅我的转发套餐我的订阅更新于 1 天前http://127.0.0.1:55580/api/v1/sub/d3adbeef01Clash / mihomo复制二维码修改套餐请联系管理员。重置链接我的节点不显示服务器地址。0当前套餐没有可用节点请联系管理员检查套餐范围。",
+      "headerVisibleText": "我的订阅探针K",
+      "accountTrigger": {
+        "found": true,
+        "ariaLabel": "kenji 的账号菜单",
+        "usernameVisible": false,
+        "box": {
+          "left": 332,
+          "top": 7.5,
+          "right": 374,
+          "bottom": 47.5,
+          "width": 42,
+          "height": 40
+        }
+      },
+      "breadcrumb": {
+        "found": true,
+        "text": "PierWave我的我的订阅",
+        "display": "none",
+        "box": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        }
+      },
+      "gaps": {
+        "topToTabs": 24,
+        "tabsToCard": 24
+      },
+      "url": "/me/subscription"
+    },
+    "forwards-390-light": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "main": {
+        "left": 0,
+        "top": 56,
+        "right": 390,
+        "bottom": 844,
+        "width": 390,
+        "height": 788
+      },
+      "frame": {
+        "left": 24,
+        "top": 80,
+        "right": 366,
+        "bottom": 1132.78125,
+        "width": 342,
+        "height": 1052.78125
+      },
+      "tabs": {
+        "left": 24,
+        "top": 80,
+        "right": 366,
+        "bottom": 119.390625,
+        "width": 342,
+        "height": 39.390625
+      },
+      "firstCard": {
+        "left": 24,
+        "top": 143.390625,
+        "right": 366,
+        "bottom": 1132.78125,
+        "width": 342,
+        "height": 989.390625
+      },
+      "h1": {
+        "count": 1,
+        "className": "sr-only",
+        "text": "我的转发",
+        "box": {
+          "left": 23,
+          "top": 79,
+          "right": 24,
+          "bottom": 80,
+          "width": 1,
+          "height": 1
+        }
+      },
+      "profileHeader": null,
+      "badgesAboveTabs": 0,
+      "planCardStatus": null,
+      "mainVisibleText": "概览我的订阅我的转发套餐我的转发入口端口由系统自动分配；关闭开关会暂停转发。配额0 / 5 条新建转发管理员尚未授权任何服务器暂时无法新建转发；请联系管理员授权服务器。近 7 天转发用量近 7 天没有转发用量开启计费的自助转发产生流量后即可看到用量。我的转发链转发链模板与跳数由管理员定义；入口端口可留空由系统自动分配。配额0 / 1 条新建转发链当前套餐没有可用转发链模板请联系管理员为套餐授权转发链模板。",
+      "headerVisibleText": "我的转发探针K",
+      "accountTrigger": {
+        "found": true,
+        "ariaLabel": "kenji 的账号菜单",
+        "usernameVisible": false,
+        "box": {
+          "left": 332,
+          "top": 7.5,
+          "right": 374,
+          "bottom": 47.5,
+          "width": 42,
+          "height": 40
+        }
+      },
+      "breadcrumb": {
+        "found": true,
+        "text": "PierWave我的我的转发",
+        "display": "none",
+        "box": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        }
+      },
+      "gaps": {
+        "topToTabs": 24,
+        "tabsToCard": 24
+      },
+      "url": "/me/forwards"
+    },
+    "packages-390-light": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "main": {
+        "left": 0,
+        "top": 56,
+        "right": 390,
+        "bottom": 844,
+        "width": 390,
+        "height": 788
+      },
+      "frame": {
+        "left": 24,
+        "top": 80,
+        "right": 366,
+        "bottom": 614.5625,
+        "width": 342,
+        "height": 534.5625
+      },
+      "tabs": {
+        "left": 24,
+        "top": 80,
+        "right": 366,
+        "bottom": 119.390625,
+        "width": 342,
+        "height": 39.390625
+      },
+      "firstCard": {
+        "left": 24,
+        "top": 143.390625,
+        "right": 366,
+        "bottom": 614.5625,
+        "width": 342,
+        "height": 471.171875
+      },
+      "h1": {
+        "count": 1,
+        "className": "sr-only",
+        "text": "套餐",
+        "box": {
+          "left": 23,
+          "top": 79,
+          "right": 24,
+          "bottom": 80,
+          "width": 1,
+          "height": 1
+        }
+      },
+      "profileHeader": null,
+      "badgesAboveTabs": 0,
+      "planCardStatus": null,
+      "mainVisibleText": "概览我的订阅我的转发套餐已开通套餐1 张轻量 · 50G正常用量24.7GB/ 50 GB到期 2026-12-26重置 每月 12 日历史套餐暂无历史套餐。最近事件暂无事件",
+      "headerVisibleText": "套餐探针K",
+      "accountTrigger": {
+        "found": true,
+        "ariaLabel": "kenji 的账号菜单",
+        "usernameVisible": false,
+        "box": {
+          "left": 332,
+          "top": 7.5,
+          "right": 374,
+          "bottom": 47.5,
+          "width": 42,
+          "height": 40
+        }
+      },
+      "breadcrumb": {
+        "found": true,
+        "text": "PierWave我的套餐",
+        "display": "none",
+        "box": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        }
+      },
+      "gaps": {
+        "topToTabs": 24,
+        "tabsToCard": 24
+      },
+      "url": "/me/packages"
+    }
+  }
+}

@@ -10,6 +10,7 @@ import type { TrafficSampleDay } from "./meOverview.ts";
 
 const BYTES_PER_GB = 1024 ** 3;
 const BYTES_PER_MB = 1024 ** 2;
+const BYTES_PER_TB = 1024 ** 4;
 /** 与全站字节轴一致：B / KB / MB / GB / TB 都按 1024 进位。 */
 const BYTES_PER_UNIT = [1, 1024, 1024 ** 2, 1024 ** 3, 1024 ** 4] as const;
 
@@ -81,6 +82,130 @@ export function trafficBarTotal(
   return total;
 }
 
+/** 累计曲线上的一个采样点；坐标是绘图区百分比（0–100），与柱共用 7 个槽位。 */
+export interface TrafficCumulativePoint {
+  /** 槽位下标（0 = 7 天窗口的第一天）。 */
+  index: number;
+  /** 从窗口第一天到这一天的 `downlink + uplink` 前缀和。 */
+  cumulative: number;
+  /** 绘图区横向百分比；落在柱子的中心（第 i 根柱 = (i + 0.5) / 7）。 */
+  x: number;
+  /** 绘图区纵向百分比：0 在顶部（累计 = 总量），100 在基线（累计 = 0）。 */
+  y: number;
+}
+
+/**
+ * 逐日累计点：按 `downlink + uplink` 从 0 累加到 7 天总量。
+ *
+ * 缺失的日期（`null`）按 0 处理，累计值保持不变；坐标仍按 7 个槽位排布，
+ * 因此曲线和柱子始终对齐。整窗都没有采样时所有点都在基线（y = 100），
+ * 组件据此不画线（总量为 0 时没有累计趋势可言）。
+ */
+export function trafficCumulativePoints(
+  slots: readonly (Pick<TrafficSampleDay, "downlink" | "uplink"> | null | undefined)[],
+  bars: number = ME_TRAFFIC_BARS,
+): TrafficCumulativePoint[] {
+  if (slots.length === 0) return [];
+  const columns = Number.isFinite(bars) && bars > 0 ? bars : ME_TRAFFIC_BARS;
+  let running = 0;
+  const runningTotals = slots.map((day) => {
+    running += trafficDayTotal(day);
+    return running;
+  });
+  const total = running;
+  return runningTotals.map((cumulative, index) => ({
+    index,
+    cumulative,
+    x: ((index + 0.5) / columns) * 100,
+    y: total > 0 ? (1 - cumulative / total) * 100 : 100,
+  }));
+}
+
+/** 三位小数足够让路径在 100×100 的 viewBox 里平滑，又不会膨胀 DOM。 */
+function coordinate(value: number): string {
+  if (!Number.isFinite(value)) return "0";
+  return value.toFixed(3).replace(/\.?0+$/, "") || "0";
+}
+
+/**
+ * 单调三次 Hermite 曲线（Fritsch–Carlson）：累计值只增不减，曲线也必须
+ * 单调，不能为了「平滑」在两天之间画出回落的假峰。
+ *
+ * 输入 / 输出都在 0–100 的百分比坐标系里；一个点只画 `M`，没有趋势可画。
+ * `fromOrigin` 为 true 时先在绘图区左缘补一个 (0, 100) 的零点：窗口第一天的
+ * 累计值不是 0，但窗口开始时的累计就是 0，曲线要从基线出发。
+ */
+export function trafficCumulativePath(
+  points: readonly Pick<TrafficCumulativePoint, "x" | "y">[],
+  { fromOrigin = false }: { fromOrigin?: boolean } = {},
+): string {
+  if (points.length === 0) return "";
+  const series = fromOrigin ? [{ x: 0, y: 100 }, ...points] : [...points];
+  const first = series[0];
+  if (series.length === 1) {
+    return `M ${coordinate(first.x)} ${coordinate(first.y)}`;
+  }
+
+  const count = series.length;
+  const widths: number[] = [];
+  const slopes: number[] = [];
+  for (let index = 0; index < count - 1; index += 1) {
+    const width = series[index + 1].x - series[index].x;
+    widths.push(width);
+    slopes.push(width > 0 ? (series[index + 1].y - series[index].y) / width : 0);
+  }
+
+  const tangents = Array.from({ length: count }, () => 0);
+  tangents[0] = slopes[0];
+  tangents[count - 1] = slopes[count - 2];
+  for (let index = 1; index < count - 1; index += 1) {
+    const previous = slopes[index - 1];
+    const next = slopes[index];
+    // 极值 / 平台：切线取 0，曲线不会冲过相邻点。
+    tangents[index] =
+      previous * next <= 0 ? 0 : (previous + next) / 2;
+  }
+  // 限制切线，保证每个区间内的三次曲线仍是单调的。
+  for (let index = 0; index < count - 1; index += 1) {
+    const slope = slopes[index];
+    if (slope === 0) {
+      tangents[index] = 0;
+      tangents[index + 1] = 0;
+      continue;
+    }
+    const start = tangents[index] / slope;
+    const end = tangents[index + 1] / slope;
+    const magnitude = start * start + end * end;
+    if (magnitude > 9) {
+      const scale = 3 / Math.sqrt(magnitude);
+      tangents[index] = scale * start * slope;
+      tangents[index + 1] = scale * end * slope;
+    }
+  }
+
+  let path = `M ${coordinate(first.x)} ${coordinate(first.y)}`;
+  for (let index = 0; index < count - 1; index += 1) {
+    const start = series[index];
+    const end = series[index + 1];
+    const width = widths[index];
+    const control1X = start.x + width / 3;
+    const control1Y = start.y + (tangents[index] * width) / 3;
+    const control2X = end.x - width / 3;
+    const control2Y = end.y - (tangents[index + 1] * width) / 3;
+    path +=
+      ` C ${coordinate(control1X)} ${coordinate(control1Y)}` +
+      ` ${coordinate(control2X)} ${coordinate(control2Y)}` +
+      ` ${coordinate(end.x)} ${coordinate(end.y)}`;
+  }
+  return path;
+}
+
+/** 累计轴固定 3 个刻度：0 / 中点 / 7 天总量；没有总量时不画轴。 */
+export function trafficCumulativeAxisTicks(total: number): number[] {
+  if (!Number.isFinite(total) || total <= 0) return [];
+  return [0, total / 2, total];
+}
+
 /**
  * 「整齐」的 4 档字节轴：0 / step / 2·step / 3·step。
  *
@@ -123,14 +248,26 @@ function trimDecimal(value: number): string {
 
 /**
  * y 轴标签统一到 GB / MB 一档，避免出现 `512 MB`、`1 GB` 混排：
- * 轴顶 ≥ 1 GB 时全部用 GB（可带一位小数），否则全部用 MB。
+ * 轴顶 ≥ 1 TB 时用 TB，≥ 1 GB 时全部用 GB（可带一位小数），否则全部用 MB。
  */
 export function formatMeTrafficTick(value: number, axisMax: number): string {
   if (!Number.isFinite(value)) return "—";
   if (value === 0) return "0";
+  if (axisMax >= BYTES_PER_TB) return `${trimDecimal(value / BYTES_PER_TB)} TB`;
   if (axisMax >= BYTES_PER_GB) return `${trimDecimal(value / BYTES_PER_GB)} GB`;
   if (axisMax >= BYTES_PER_MB) return `${trimDecimal(value / BYTES_PER_MB)} MB`;
   return formatByteValue(value);
+}
+
+/**
+ * 右轴（累计）刻度：与总量同一单位，0 不写单位。
+ * 总量 ≥ 1 TB 自动切到 TB，否则沿用 GB / MB，避免三个标签混排单位。
+ */
+export function formatTrafficCumulativeTick(
+  value: number,
+  total: number,
+): string {
+  return formatMeTrafficTick(value, total);
 }
 
 /** `2026-11-24` → `11/24`；其它格式原样返回，不吞掉后端的异常值。 */

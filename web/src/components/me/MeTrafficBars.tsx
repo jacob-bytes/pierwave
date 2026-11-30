@@ -13,21 +13,21 @@ import {
   ME_TRAFFIC_BARS,
   ME_TRAFFIC_EMPTY_HEIGHT,
   formatMeTrafficTick,
+  formatTrafficCumulativeTick,
   formatTrafficDayLabel,
   meTrafficAxis,
   trafficBarParts,
   trafficBarPercent,
+  trafficCumulativeAxisTicks,
+  trafficCumulativePath,
+  trafficCumulativePoints,
   trafficDayTotal,
 } from "@/lib/meTrafficBars";
 import { useI18n } from "@/i18n";
 
-/** demo `.up` 的斜纹：45° 反方向、1.5px 线 + 2px 间隙。 */
-const UPLINK_PATTERN =
-  "repeating-linear-gradient(135deg, var(--muted-foreground) 0 1.5px, transparent 1.5px 3.5px)";
-
 /** tooltip 固定宽度与估算高度：用于把它夹在图表容器内，避免溢出。 */
 const TOOLTIP_WIDTH = 176;
-const TOOLTIP_HEIGHT = 128;
+const TOOLTIP_HEIGHT = 160;
 const TOOLTIP_GAP = 8;
 
 interface HoverState {
@@ -37,9 +37,10 @@ interface HoverState {
 }
 
 /**
- * 图例：下行实心圆、上行同色斜纹。
+ * 图例：下行实心圆、上行同色浅填充圆。
  *
- * 只靠颜色区分上下行对色觉障碍不友好，所以上行的样本点也画成斜纹。
+ * 上行柱是 `primary/30` 的实色浅填充，不再用斜纹；图例样本与柱同色，
+ * 悬停时整根柱提亮，仍能看出上下两段的分界。
  */
 export function MeTrafficLegend() {
   const { t } = useI18n();
@@ -58,8 +59,7 @@ export function MeTrafficLegend() {
       <span className="inline-flex items-center gap-1.5">
         <i
           aria-hidden="true"
-          className="size-2 rounded-full"
-          style={{ backgroundImage: UPLINK_PATTERN }}
+          className="size-2 rounded-full bg-primary/30"
         />
         {t("trafficChart.uplink")}
       </span>
@@ -90,11 +90,13 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 /**
- * 近 7 天用量：7 根堆叠柱（下行实色 / 上行斜纹）。
+ * 近 7 天用量：7 根堆叠柱（下行实色 / 上行同色浅填充）+ 累计曲线。
  *
- * - y 轴固定 4 个标签 + 4 条虚线网格（含 0 基线），步长随数据自适应；
+ * - y 轴固定 4 个标签 + 4 条虚线网格（含 0 基线），步长随日峰值自适应；
  * - 柱高按「下行 + 上行」占轴顶的比例，420ms 从底部生长；
- * - 悬停某天给 tooltip（日期 / 下行 / 上行 / 合计）；
+ * - 累计曲线按天累加 `down + up`，从 0 到 7 天总量；右轴 3 个刻度
+ *   （0 / 中点 / 总量），用 `--warning` 与蓝色柱子区分；空数据不画；
+ * - 悬停某天给 tooltip（日期 / 下行 / 上行 / 合计 / 当天累计）；
  * - 整窗没有采样时画 7 根 2px 空柱，chip 显示 `—`；
  * - 读屏用户从 sr-only 逐日表取数，不依赖鼠标 tooltip。
  */
@@ -120,6 +122,12 @@ export function MeTrafficBars({
     0,
   );
   const axis = meTrafficAxis(dataMax);
+  const cumulativePoints = trafficCumulativePoints(slots);
+  const cumulativeTotal = cumulativePoints.at(-1)?.cumulative ?? 0;
+  const cumulativeTicks = trafficCumulativeAxisTicks(cumulativeTotal);
+  const cumulativePath = trafficCumulativePath(cumulativePoints, {
+    fromOrigin: true,
+  });
   const hovered = hover ? (slots[hover.index] ?? null) : null;
   const hoveredParts = hovered ? trafficBarParts(hovered) : null;
 
@@ -152,7 +160,7 @@ export function MeTrafficBars({
         aria-label={t("trafficChart.aria")}
         className="relative h-[236px]"
       >
-        <div className="absolute top-0 right-0 bottom-6 left-11">
+        <div className="absolute top-0 right-10 bottom-6 left-9 sm:right-12 sm:left-11">
           {/* 4 条网格线含 0 基线（0 / step / 2·step / 3·step），与 demo 一致。 */}
           {axis.ticks.map((tick) => (
             <i
@@ -213,12 +221,8 @@ export function MeTrafficBars({
                       <span
                         data-slot="me-traffic-bar-up"
                         aria-hidden="true"
-                        className="w-full"
-                        style={{
-                          flexGrow: parts.uplink,
-                          flexBasis: 0,
-                          backgroundImage: UPLINK_PATTERN,
-                        }}
+                        className="w-full bg-primary/30"
+                        style={{ flexGrow: parts.uplink, flexBasis: 0 }}
                       />
                     </div>
                   )}
@@ -226,11 +230,52 @@ export function MeTrafficBars({
               );
             })}
           </div>
+
+          {/*
+            累计曲线叠在柱子上方：x 仍是 7 个柱中心，y 从基线（累计 0）升到
+            轴顶（7 天总量）。总量为 0 时没有趋势，曲线、圆点和右轴都不渲染。
+          */}
+          {cumulativeTotal > 0 ? (
+            <>
+              <svg
+                data-slot="me-traffic-cumulative"
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+                viewBox="0 0 100 100"
+                preserveAspectRatio="none"
+              >
+                <path
+                  data-slot="me-traffic-cumulative-line"
+                  d={cumulativePath}
+                  fill="none"
+                  stroke="var(--warning)"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  vectorEffect="non-scaling-stroke"
+                />
+              </svg>
+              {cumulativePoints.map((point) => (
+                <span
+                  key={`cumulative-${point.index}`}
+                  data-slot="me-traffic-cumulative-dot"
+                  data-cumulative={point.cumulative}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-card"
+                  style={{
+                    left: `${point.x}%`,
+                    top: `${point.y}%`,
+                    backgroundColor: "var(--warning)",
+                  }}
+                />
+              ))}
+            </>
+          ) : null}
         </div>
 
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute top-0 bottom-6 left-0 w-11"
+          className="pointer-events-none absolute top-0 bottom-6 left-0 w-9 sm:w-11"
         >
           {axis.ticks.map((tick) => (
             <span
@@ -244,7 +289,29 @@ export function MeTrafficBars({
           ))}
         </div>
 
-        <div className="absolute right-0 bottom-0 left-11 grid grid-cols-7 text-center text-[11px] text-muted-foreground tabular-nums">
+        {/*
+          右轴只服务累计曲线：0 / 中点 / 总量。刻度与左轴同样吸在绘图区上下沿，
+          单位随总量在 MB / GB / TB 之间切换。
+        */}
+        {cumulativeTotal > 0 ? (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute top-0 right-0 bottom-6 w-10 sm:w-12"
+          >
+            {cumulativeTicks.map((tick) => (
+              <span
+                key={`cumulative-tick-${tick}`}
+                data-slot="me-traffic-cumulative-tick"
+                className="absolute right-0 w-full -translate-y-1/2 whitespace-nowrap text-right text-[11px] text-muted-foreground tabular-nums"
+                style={{ top: `${(1 - tick / cumulativeTotal) * 100}%` }}
+              >
+                {formatTrafficCumulativeTick(tick, cumulativeTotal)}
+              </span>
+            ))}
+          </div>
+        ) : null}
+
+        <div className="absolute right-10 bottom-0 left-9 grid grid-cols-7 text-center text-[11px] tracking-tight text-muted-foreground tabular-nums sm:right-12 sm:left-11 sm:tracking-normal">
           {slots.map((day, index) => (
             <span key={day?.date ?? `x-empty-${index}`} className="truncate">
               {day ? formatTrafficDayLabel(day.date) : ""}
@@ -274,10 +341,7 @@ export function MeTrafficBars({
                 label={t("trafficChart.uplink")}
                 value={formatBytes(hoveredParts?.uplink)}
                 marker={
-                  <span
-                    className="size-2 shrink-0 rounded-full"
-                    style={{ backgroundImage: UPLINK_PATTERN }}
-                  />
+                  <span className="size-2 shrink-0 rounded-full bg-primary/30" />
                 }
               />
               <ChartTooltipDivider />
@@ -285,6 +349,18 @@ export function MeTrafficBars({
                 label={t("me.traffic.total")}
                 value={formatBytes(hoveredParts?.total)}
               />
+              {cumulativeTotal > 0 ? (
+                <ChartTooltipRow
+                  label={t("trafficChart.cumulative")}
+                  value={formatBytes(cumulativePoints[hover.index]?.cumulative ?? 0)}
+                  marker={
+                    <span
+                      className="h-0.5 w-3.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: "var(--warning)" }}
+                    />
+                  }
+                />
+              ) : null}
             </div>
           </ChartTooltipShell>
         ) : null}

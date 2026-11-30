@@ -44,7 +44,7 @@ test("user content is capped at 1200px and centred only on /me", () => {
   assert.match(shell, /overflow-y-auto overscroll-y-contain p-6/);
 });
 
-test("MeShell header keeps only avatar, username and status", () => {
+test("MeShell drops the duplicate identity row and keeps the sr-only h1", () => {
   const shell = read("components/me/MeShell.tsx");
   // 唯一的 h1 是 sr-only，内容 = 当前标签名。
   assert.match(shell, /<h1 className="sr-only">\{heading\}<\/h1>/);
@@ -58,10 +58,36 @@ test("MeShell header keeps only avatar, username and status", () => {
   // 重复的「只显示你自己的数据」与页面级刷新都不再出现。
   assert.doesNotMatch(shell, /onlyOwnData/);
   assert.doesNotMatch(shell, /refreshAll|RefreshCwIcon|common\.refresh/);
-  // 页头内容：头像 + 用户名 + 状态徽章。
-  assert.match(shell, /<Avatar size="lg">/);
-  assert.match(shell, /\{data\.user\.username\}/);
-  assert.match(shell, /<MeStatusBadge status=\{data\.usage\.status\}/);
+  /*
+   * 顶部身份行（头像 / 用户名 / 状态徽章）已删除：账号菜单有头像与用户名，
+   * 套餐状态由套餐卡承担，页内不再重复。
+   */
+  assert.doesNotMatch(shell, /me-profile-header/);
+  assert.doesNotMatch(shell, /<Avatar/);
+  assert.doesNotMatch(shell, /data\.user\.username/);
+  assert.doesNotMatch(shell, /MeStatusBadge/);
+  // 状态仍在概览套餐卡里出现。
+  const card = read("components/me/overview/OverviewCardA.tsx");
+  assert.match(card, /<MeStatusBadge status=\{usage\.status\}/);
+  /*
+   * h1 留在 space-y 容器之外：sr-only 也参与 sibling 间距，
+   * 放进去会给标签额外加 24px 顶部空洞（内容区本身已有 p-6）。
+   */
+  assert.match(
+    shell,
+    /<\/h1>\s*\{[\s\S]*?<div className="space-y-6">\s*<StatusAlerts/,
+  );
+  assert.doesNotMatch(shell, /animate-in space-y-6/);
+});
+
+test("AppShell keeps the PierWave › 我的 breadcrumb on /me", () => {
+  const shell = read("components/AppShell.tsx");
+  assert.match(shell, /aria-label=\{t\("app\.breadcrumb"\)\}/);
+  assert.match(shell, /\{panelName\}/);
+  assert.match(shell, /\{pageLabel\}/);
+  assert.match(shell, /labelKey: "nav\.me"/);
+  assert.equal(hasKey(zh, "nav.me"), "我的");
+  assert.equal(hasKey(en, "nav.me"), "My account");
 });
 
 test("me tabs reuse the sliding underline while keeping routes", () => {

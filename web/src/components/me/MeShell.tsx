@@ -1,11 +1,10 @@
 import { Suspense, useEffect, useRef } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { ListError, ScrollFade } from "@/components/common";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SlidingIndicator } from "@/components/ui/sliding-indicator";
-import { MeStatusBadge, StatusAlerts } from "@/components/me/MeStatus";
+import { StatusAlerts } from "@/components/me/MeStatus";
 import { meErrorText } from "@/lib/meError";
 import { activeSection, meSections } from "@/lib/meSections";
 import { isSecretDecryptError } from "@/lib/settingsSecrets";
@@ -96,13 +95,6 @@ function MeSectionSkeleton() {
 function MeSkeleton() {
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <Skeleton className="size-10 rounded-full" />
-        <div className="space-y-2">
-          <Skeleton className="h-5 w-32" />
-          <Skeleton className="h-3 w-44" />
-        </div>
-      </div>
       <Skeleton className="h-9 w-full rounded-none" />
       <Skeleton className="h-52 w-full rounded-xl" />
       <div className="grid gap-4 lg:grid-cols-2">
@@ -139,17 +131,20 @@ function MeError({
 }
 
 /**
- * 四个分页共用的用户端外壳：身份、告警、顶部标签与独立路由容器。
+ * 四个分页共用的用户端外壳：告警、顶部标签与独立路由容器。
  *
  * 作为 `/me` 的布局路由使用，内容通过 `<Outlet>` 渲染；summary 只在这里
  * 请求一次，分页用 `useMeShellSummary()` 取同一份数据，切标签不重复加载。
+ *
+ * 页头不再重复「头像 + 用户名 + 状态」：账号菜单已经有头像与用户名，
+ * 套餐状态也已由套餐卡呈现。这里只保留 `sr-only` 的当前标签名。
  */
 export default function MeShell() {
   const { t } = useI18n();
   const { pathname } = useLocation();
   const summary = useMeSummary();
   const section = activeSection(pathname);
-  // `sr-only` 的 h1 用当前标签名：页头视觉上只留头像 / 用户名 / 状态，
+  // `sr-only` 的 h1 用当前标签名：页头视觉上不再有标题，
   // 读屏用户仍能从每页唯一的顶级标题知道自己在哪一节。
   const heading = t(section?.labelKey ?? "me.tabs.overview");
 
@@ -187,38 +182,25 @@ export default function MeShell() {
   if (!summary.data) return null;
 
   const data = summary.data;
-  const initial = data.user.username.slice(0, 1).toUpperCase();
 
   return (
-    <div className="animate-in space-y-6 fade-in-0 slide-in-from-bottom-1 duration-150">
+    <div className="animate-in fade-in-0 slide-in-from-bottom-1 duration-150">
       <h1 className="sr-only">{heading}</h1>
 
       {/*
-        页头只回答「我是谁、账户什么状态」：头像 + 用户名 + 状态徽章。
-        当前标签名由上面的 h1 承担（视觉上不重复），刷新动作在顶栏。
+        h1 放在间距容器外：`sr-only` 的 h1 虽然不占位，仍会触发 space-y
+        sibling 规则，给标签多加 24px 上边距。内容区内边距已经是 24px，
+        这一层从标签开始，页面顶部到标签的视觉间距保持 24px。
       */}
-      <div
-        data-slot="me-profile-header"
-        className="flex min-w-0 items-center gap-3"
-      >
-        <Avatar size="lg">
-          <AvatarFallback className="bg-primary/15 font-medium text-primary">
-            {initial}
-          </AvatarFallback>
-        </Avatar>
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <p className="truncate text-sm font-medium">{data.user.username}</p>
-          <MeStatusBadge status={data.usage.status} />
-        </div>
+      <div className="space-y-6">
+        <StatusAlerts summary={data} />
+
+        <MeTabs />
+
+        <Suspense fallback={<MeSectionSkeleton />}>
+          <Outlet context={{ summary: data } satisfies MeShellContext} />
+        </Suspense>
       </div>
-
-      <StatusAlerts summary={data} />
-
-      <MeTabs />
-
-      <Suspense fallback={<MeSectionSkeleton />}>
-        <Outlet context={{ summary: data } satisfies MeShellContext} />
-      </Suspense>
     </div>
   );
 }

@@ -4249,6 +4249,7 @@ const en = {
     },
     events: {
       title: "Recent events",
+      recentCount: "Latest {n}",
       loadFailed: "Events failed to load",
       loadError: "Could not load the event log. Please try again later.",
       empty: "No events",

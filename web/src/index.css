@@ -694,6 +694,35 @@ html[data-input="pointer"] :focus-visible {
 }
 
 /*
+ * 最近事件在卡内滚动：只留一条细竖向滚动条，不出现横向滚动条。
+ * 390 单列没有高度约束，`overflow-y: auto` 不会触发；这里不写媒体查询。
+ */
+[data-slot="me-events-scroll"] {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklch, var(--muted-foreground) 40%, transparent)
+    transparent;
+  overscroll-behavior-y: contain;
+}
+
+[data-slot="me-events-scroll"]::-webkit-scrollbar {
+  width: 8px;
+  height: 0;
+}
+
+[data-slot="me-events-scroll"]::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+[data-slot="me-events-scroll"]::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: color-mix(in oklch, var(--muted-foreground) 40%, transparent);
+}
+
+[data-slot="me-events-scroll"]::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in oklch, var(--muted-foreground) 60%, transparent);
+}
+
+/*
  * 横向可滚动表格要让人「看得见」还有内容：
  * 显式画出一条细滚动条（macOS 默认会隐藏），并让容器始终可横向拖动。
  */
