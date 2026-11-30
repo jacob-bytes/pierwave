@@ -1,0 +1,1773 @@
+{
+  "captured_at": "2026-11-30T15:07:22.695Z",
+  "base": "http://127.0.0.1:50041",
+  "dist": "/Users/jlthzy/Documents/mmrust/web/dist",
+  "demo": "/tmp/pw-accept/me-portal-demo.html",
+  "checks": [
+    {
+      "name": "bars@1440-light",
+      "ok": true,
+      "expected": 7,
+      "actual": 7
+    },
+    {
+      "name": "gridlines@1440-light",
+      "ok": true,
+      "expected": 4,
+      "actual": 4
+    },
+    {
+      "name": "ytick-count@1440-light",
+      "ok": true,
+      "expected": 4,
+      "actual": 4
+    },
+    {
+      "name": "down-bars@1440-light",
+      "ok": true,
+      "expected": 7,
+      "actual": 7
+    },
+    {
+      "name": "up-bars@1440-light",
+      "ok": true,
+      "expected": 7,
+      "actual": 7
+    },
+    {
+      "name": "downlink-solid-primary@1440-light",
+      "ok": true,
+      "expected": "oklch(0.424 0.199 265.638)",
+      "actual": "oklch(0.424 0.199 265.638)"
+    },
+    {
+      "name": "uplink-pattern@1440-light",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "chip@1440-light",
+      "ok": true,
+      "expected": "近 7 天 10.4 GB",
+      "actual": "近 7 天 10.4 GB"
+    },
+    {
+      "name": "chip-title@1440-light",
+      "ok": true,
+      "expected": "按 UTC+8 自然日统计",
+      "actual": "按 UTC+8 自然日统计"
+    },
+    {
+      "name": "legend@1440-light",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "ytick-labels@1440-light",
+      "ok": true,
+      "expected": [
+        "0",
+        "2 GB",
+        "4 GB",
+        "6 GB"
+      ],
+      "actual": [
+        "0",
+        "2 GB",
+        "4 GB",
+        "6 GB"
+      ]
+    },
+    {
+      "name": "animation@1440-light",
+      "ok": true,
+      "expected": {
+        "name": "me-traffic-grow",
+        "duration": "0.42s",
+        "timing": "cubic-bezier(0.22, 1, 0.36, 1)"
+      },
+      "actual": {
+        "name": "me-traffic-grow",
+        "duration": "0.42s",
+        "timing": "cubic-bezier(0.22, 1, 0.36, 1)"
+      }
+    },
+    {
+      "name": "animation-delays@1440-light",
+      "ok": true,
+      "expected": [
+        "0s",
+        "0.04s",
+        "0.08s",
+        "0.12s",
+        "0.16s",
+        "0.2s",
+        "0.24s"
+      ],
+      "actual": [
+        "0s",
+        "0.04s",
+        "0.08s",
+        "0.12s",
+        "0.16s",
+        "0.2s",
+        "0.24s"
+      ]
+    },
+    {
+      "name": "header-min-height@1440-light",
+      "ok": true,
+      "expected": "28px",
+      "actual": "28px"
+    },
+    {
+      "name": "header-height@1440-light",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "bar-radius@1440-light",
+      "ok": true,
+      "expected": "4px",
+      "actual": "4px"
+    },
+    {
+      "name": "no-overflow@1440-light",
+      "ok": true,
+      "expected": 1440,
+      "actual": 1440
+    },
+    {
+      "name": "no-body-overflow@1440-light",
+      "ok": true,
+      "expected": 1440,
+      "actual": 1440
+    },
+    {
+      "name": "card-inside-viewport@1440-light",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "no-page-errors@1440-light",
+      "ok": true,
+      "expected": [],
+      "actual": []
+    },
+    {
+      "name": "bars@1440-dark",
+      "ok": true,
+      "expected": 7,
+      "actual": 7
+    },
+    {
+      "name": "gridlines@1440-dark",
+      "ok": true,
+      "expected": 4,
+      "actual": 4
+    },
+    {
+      "name": "ytick-count@1440-dark",
+      "ok": true,
+      "expected": 4,
+      "actual": 4
+    },
+    {
+      "name": "down-bars@1440-dark",
+      "ok": true,
+      "expected": 7,
+      "actual": 7
+    },
+    {
+      "name": "up-bars@1440-dark",
+      "ok": true,
+      "expected": 7,
+      "actual": 7
+    },
+    {
+      "name": "downlink-solid-primary@1440-dark",
+      "ok": true,
+      "expected": "oklch(0.662 0.179 264.6)",
+      "actual": "oklch(0.662 0.179 264.6)"
+    },
+    {
+      "name": "uplink-pattern@1440-dark",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "chip@1440-dark",
+      "ok": true,
+      "expected": "近 7 天 10.4 GB",
+      "actual": "近 7 天 10.4 GB"
+    },
+    {
+      "name": "chip-title@1440-dark",
+      "ok": true,
+      "expected": "按 UTC+8 自然日统计",
+      "actual": "按 UTC+8 自然日统计"
+    },
+    {
+      "name": "legend@1440-dark",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "ytick-labels@1440-dark",
+      "ok": true,
+      "expected": [
+        "0",
+        "2 GB",
+        "4 GB",
+        "6 GB"
+      ],
+      "actual": [
+        "0",
+        "2 GB",
+        "4 GB",
+        "6 GB"
+      ]
+    },
+    {
+      "name": "animation@1440-dark",
+      "ok": true,
+      "expected": {
+        "name": "me-traffic-grow",
+        "duration": "0.42s",
+        "timing": "cubic-bezier(0.22, 1, 0.36, 1)"
+      },
+      "actual": {
+        "name": "me-traffic-grow",
+        "duration": "0.42s",
+        "timing": "cubic-bezier(0.22, 1, 0.36, 1)"
+      }
+    },
+    {
+      "name": "animation-delays@1440-dark",
+      "ok": true,
+      "expected": [
+        "0s",
+        "0.04s",
+        "0.08s",
+        "0.12s",
+        "0.16s",
+        "0.2s",
+        "0.24s"
+      ],
+      "actual": [
+        "0s",
+        "0.04s",
+        "0.08s",
+        "0.12s",
+        "0.16s",
+        "0.2s",
+        "0.24s"
+      ]
+    },
+    {
+      "name": "header-min-height@1440-dark",
+      "ok": true,
+      "expected": "28px",
+      "actual": "28px"
+    },
+    {
+      "name": "header-height@1440-dark",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "bar-radius@1440-dark",
+      "ok": true,
+      "expected": "4px",
+      "actual": "4px"
+    },
+    {
+      "name": "no-overflow@1440-dark",
+      "ok": true,
+      "expected": 1440,
+      "actual": 1440
+    },
+    {
+      "name": "no-body-overflow@1440-dark",
+      "ok": true,
+      "expected": 1440,
+      "actual": 1440
+    },
+    {
+      "name": "card-inside-viewport@1440-dark",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "no-page-errors@1440-dark",
+      "ok": true,
+      "expected": [],
+      "actual": []
+    },
+    {
+      "name": "tooltip-date",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "tooltip-rows",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "tooltip-downlink",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "tooltip-uplink",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "tooltip-total",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "tooltip-inside-viewport",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "bars@390-light",
+      "ok": true,
+      "expected": 7,
+      "actual": 7
+    },
+    {
+      "name": "gridlines@390-light",
+      "ok": true,
+      "expected": 4,
+      "actual": 4
+    },
+    {
+      "name": "ytick-count@390-light",
+      "ok": true,
+      "expected": 4,
+      "actual": 4
+    },
+    {
+      "name": "down-bars@390-light",
+      "ok": true,
+      "expected": 7,
+      "actual": 7
+    },
+    {
+      "name": "up-bars@390-light",
+      "ok": true,
+      "expected": 7,
+      "actual": 7
+    },
+    {
+      "name": "downlink-solid-primary@390-light",
+      "ok": true,
+      "expected": "oklch(0.424 0.199 265.638)",
+      "actual": "oklch(0.424 0.199 265.638)"
+    },
+    {
+      "name": "uplink-pattern@390-light",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "chip@390-light",
+      "ok": true,
+      "expected": "近 7 天 10.4 GB",
+      "actual": "近 7 天 10.4 GB"
+    },
+    {
+      "name": "chip-title@390-light",
+      "ok": true,
+      "expected": "按 UTC+8 自然日统计",
+      "actual": "按 UTC+8 自然日统计"
+    },
+    {
+      "name": "legend@390-light",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "ytick-labels@390-light",
+      "ok": true,
+      "expected": [
+        "0",
+        "2 GB",
+        "4 GB",
+        "6 GB"
+      ],
+      "actual": [
+        "0",
+        "2 GB",
+        "4 GB",
+        "6 GB"
+      ]
+    },
+    {
+      "name": "animation@390-light",
+      "ok": true,
+      "expected": {
+        "name": "me-traffic-grow",
+        "duration": "0.42s",
+        "timing": "cubic-bezier(0.22, 1, 0.36, 1)"
+      },
+      "actual": {
+        "name": "me-traffic-grow",
+        "duration": "0.42s",
+        "timing": "cubic-bezier(0.22, 1, 0.36, 1)"
+      }
+    },
+    {
+      "name": "animation-delays@390-light",
+      "ok": true,
+      "expected": [
+        "0s",
+        "0.04s",
+        "0.08s",
+        "0.12s",
+        "0.16s",
+        "0.2s",
+        "0.24s"
+      ],
+      "actual": [
+        "0s",
+        "0.04s",
+        "0.08s",
+        "0.12s",
+        "0.16s",
+        "0.2s",
+        "0.24s"
+      ]
+    },
+    {
+      "name": "header-min-height@390-light",
+      "ok": true,
+      "expected": "28px",
+      "actual": "28px"
+    },
+    {
+      "name": "header-height@390-light",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "bar-radius@390-light",
+      "ok": true,
+      "expected": "4px",
+      "actual": "4px"
+    },
+    {
+      "name": "no-overflow@390-light",
+      "ok": true,
+      "expected": 390,
+      "actual": 390
+    },
+    {
+      "name": "no-body-overflow@390-light",
+      "ok": true,
+      "expected": 390,
+      "actual": 390
+    },
+    {
+      "name": "card-inside-viewport@390-light",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "no-page-errors@390-light",
+      "ok": true,
+      "expected": [],
+      "actual": []
+    },
+    {
+      "name": "bars@390-dark",
+      "ok": true,
+      "expected": 7,
+      "actual": 7
+    },
+    {
+      "name": "gridlines@390-dark",
+      "ok": true,
+      "expected": 4,
+      "actual": 4
+    },
+    {
+      "name": "ytick-count@390-dark",
+      "ok": true,
+      "expected": 4,
+      "actual": 4
+    },
+    {
+      "name": "down-bars@390-dark",
+      "ok": true,
+      "expected": 7,
+      "actual": 7
+    },
+    {
+      "name": "up-bars@390-dark",
+      "ok": true,
+      "expected": 7,
+      "actual": 7
+    },
+    {
+      "name": "downlink-solid-primary@390-dark",
+      "ok": true,
+      "expected": "oklch(0.662 0.179 264.6)",
+      "actual": "oklch(0.662 0.179 264.6)"
+    },
+    {
+      "name": "uplink-pattern@390-dark",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "chip@390-dark",
+      "ok": true,
+      "expected": "近 7 天 10.4 GB",
+      "actual": "近 7 天 10.4 GB"
+    },
+    {
+      "name": "chip-title@390-dark",
+      "ok": true,
+      "expected": "按 UTC+8 自然日统计",
+      "actual": "按 UTC+8 自然日统计"
+    },
+    {
+      "name": "legend@390-dark",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "ytick-labels@390-dark",
+      "ok": true,
+      "expected": [
+        "0",
+        "2 GB",
+        "4 GB",
+        "6 GB"
+      ],
+      "actual": [
+        "0",
+        "2 GB",
+        "4 GB",
+        "6 GB"
+      ]
+    },
+    {
+      "name": "animation@390-dark",
+      "ok": true,
+      "expected": {
+        "name": "me-traffic-grow",
+        "duration": "0.42s",
+        "timing": "cubic-bezier(0.22, 1, 0.36, 1)"
+      },
+      "actual": {
+        "name": "me-traffic-grow",
+        "duration": "0.42s",
+        "timing": "cubic-bezier(0.22, 1, 0.36, 1)"
+      }
+    },
+    {
+      "name": "animation-delays@390-dark",
+      "ok": true,
+      "expected": [
+        "0s",
+        "0.04s",
+        "0.08s",
+        "0.12s",
+        "0.16s",
+        "0.2s",
+        "0.24s"
+      ],
+      "actual": [
+        "0s",
+        "0.04s",
+        "0.08s",
+        "0.12s",
+        "0.16s",
+        "0.2s",
+        "0.24s"
+      ]
+    },
+    {
+      "name": "header-min-height@390-dark",
+      "ok": true,
+      "expected": "28px",
+      "actual": "28px"
+    },
+    {
+      "name": "header-height@390-dark",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "bar-radius@390-dark",
+      "ok": true,
+      "expected": "4px",
+      "actual": "4px"
+    },
+    {
+      "name": "no-overflow@390-dark",
+      "ok": true,
+      "expected": 390,
+      "actual": 390
+    },
+    {
+      "name": "no-body-overflow@390-dark",
+      "ok": true,
+      "expected": 390,
+      "actual": 390
+    },
+    {
+      "name": "card-inside-viewport@390-dark",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "no-page-errors@390-dark",
+      "ok": true,
+      "expected": [],
+      "actual": []
+    },
+    {
+      "name": "tooltip-390-inside-viewport",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "en-no-overflow@390",
+      "ok": true,
+      "expected": 390,
+      "actual": 390
+    },
+    {
+      "name": "en-no-body-overflow@390",
+      "ok": true,
+      "expected": 390,
+      "actual": 390
+    },
+    {
+      "name": "en-bars@390",
+      "ok": true,
+      "expected": 7,
+      "actual": 7
+    },
+    {
+      "name": "en-no-page-errors@390",
+      "ok": true,
+      "expected": [],
+      "actual": []
+    },
+    {
+      "name": "empty-bars@empty-1440-light",
+      "ok": true,
+      "expected": 7,
+      "actual": 7
+    },
+    {
+      "name": "empty-stub-bars@empty-1440-light",
+      "ok": true,
+      "expected": 7,
+      "actual": 7
+    },
+    {
+      "name": "empty-no-stacks@empty-1440-light",
+      "ok": true,
+      "expected": 0,
+      "actual": 0
+    },
+    {
+      "name": "empty-chip@empty-1440-light",
+      "ok": true,
+      "expected": "近 7 天 —",
+      "actual": "近 7 天 —"
+    },
+    {
+      "name": "empty-chip-has-no-zero@empty-1440-light",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "empty-ytick-count@empty-1440-light",
+      "ok": true,
+      "expected": 4,
+      "actual": 4
+    },
+    {
+      "name": "empty-stub-height@empty-1440-light",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "empty-no-overflow@empty-1440-light",
+      "ok": true,
+      "expected": 1440,
+      "actual": 1440
+    },
+    {
+      "name": "empty-no-page-errors@empty-1440-light",
+      "ok": true,
+      "expected": [],
+      "actual": []
+    },
+    {
+      "name": "empty-bars@empty-1440-dark",
+      "ok": true,
+      "expected": 7,
+      "actual": 7
+    },
+    {
+      "name": "empty-stub-bars@empty-1440-dark",
+      "ok": true,
+      "expected": 7,
+      "actual": 7
+    },
+    {
+      "name": "empty-no-stacks@empty-1440-dark",
+      "ok": true,
+      "expected": 0,
+      "actual": 0
+    },
+    {
+      "name": "empty-chip@empty-1440-dark",
+      "ok": true,
+      "expected": "近 7 天 —",
+      "actual": "近 7 天 —"
+    },
+    {
+      "name": "empty-chip-has-no-zero@empty-1440-dark",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "empty-ytick-count@empty-1440-dark",
+      "ok": true,
+      "expected": 4,
+      "actual": 4
+    },
+    {
+      "name": "empty-stub-height@empty-1440-dark",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "empty-no-overflow@empty-1440-dark",
+      "ok": true,
+      "expected": 1440,
+      "actual": 1440
+    },
+    {
+      "name": "empty-no-page-errors@empty-1440-dark",
+      "ok": true,
+      "expected": [],
+      "actual": []
+    },
+    {
+      "name": "empty-bars@empty-390-dark",
+      "ok": true,
+      "expected": 7,
+      "actual": 7
+    },
+    {
+      "name": "empty-stub-bars@empty-390-dark",
+      "ok": true,
+      "expected": 7,
+      "actual": 7
+    },
+    {
+      "name": "empty-no-stacks@empty-390-dark",
+      "ok": true,
+      "expected": 0,
+      "actual": 0
+    },
+    {
+      "name": "empty-chip@empty-390-dark",
+      "ok": true,
+      "expected": "近 7 天 —",
+      "actual": "近 7 天 —"
+    },
+    {
+      "name": "empty-chip-has-no-zero@empty-390-dark",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "empty-ytick-count@empty-390-dark",
+      "ok": true,
+      "expected": 4,
+      "actual": 4
+    },
+    {
+      "name": "empty-stub-height@empty-390-dark",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "empty-no-overflow@empty-390-dark",
+      "ok": true,
+      "expected": 390,
+      "actual": 390
+    },
+    {
+      "name": "empty-no-page-errors@empty-390-dark",
+      "ok": true,
+      "expected": [],
+      "actual": []
+    },
+    {
+      "name": "reduced-motion-animation-name",
+      "ok": true,
+      "expected": "none",
+      "actual": "none"
+    },
+    {
+      "name": "reduced-motion-no-transform",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "reduced-motion-no-page-errors",
+      "ok": true,
+      "expected": [],
+      "actual": []
+    }
+  ],
+  "screenshots": [
+    "me-traffic-1440-light",
+    "me-traffic-1440-dark",
+    "me-traffic-tooltip-1440-dark",
+    "me-traffic-390-light",
+    "me-traffic-390-dark",
+    "me-traffic-tooltip-390-dark",
+    "me-traffic-390-dark-en",
+    "me-traffic-empty-1440-light",
+    "me-traffic-empty-1440-dark",
+    "me-traffic-empty-390-dark",
+    "me-traffic-reduced-motion-1440-dark",
+    "demo-overview-1440-light",
+    "demo-overview-390-light",
+    "demo-overview-1440-dark",
+    "demo-overview-390-dark"
+  ],
+  "demo_shots": [
+    "demo-overview-1440-light",
+    "demo-overview-390-light",
+    "demo-overview-1440-dark",
+    "demo-overview-390-dark"
+  ],
+  "measurements": {
+    "1440-light": {
+      "bars": 7,
+      "emptyBars": 0,
+      "downBars": 7,
+      "upBars": 7,
+      "stacks": 7,
+      "gridlines": 4,
+      "yTicks": [
+        "0",
+        "2 GB",
+        "4 GB",
+        "6 GB"
+      ],
+      "dateLabels": [
+        "11/24",
+        "11/25",
+        "11/26",
+        "11/27",
+        "11/28",
+        "11/29",
+        "11/30"
+      ],
+      "chipText": "近 7 天 10.4 GB",
+      "chipTitle": "按 UTC+8 自然日统计",
+      "legendText": "下行上行",
+      "primary": "oklch(0.424 0.199 265.638)",
+      "downColor": "oklch(0.424 0.199 265.638)",
+      "upColor": "rgba(0, 0, 0, 0)",
+      "upPattern": "repeating-linear-gradient(135deg, oklch(0.52 0.035 265.1) 0px, oklch(0.52 0.035 265.1) 1.5px, rgba(0, 0, 0, 0) 1.5px, rgba(0, 0, 0, 0) 3.5px)",
+      "animation": {
+        "name": "me-traffic-grow",
+        "duration": "0.42s",
+        "timing": "cubic-bezier(0.22, 1, 0.36, 1)",
+        "delays": [
+          "0s",
+          "0.04s",
+          "0.08s",
+          "0.12s",
+          "0.16s",
+          "0.2s",
+          "0.24s"
+        ],
+        "transform": "matrix(1, 0, 0, 1, 0, 0)"
+      },
+      "barHeights": [
+        34.6,
+        46.3,
+        164.3,
+        36,
+        20.5,
+        26.1,
+        38.9
+      ],
+      "headerRects": {
+        "header": {
+          "x": 148,
+          "y": 455,
+          "width": 1200,
+          "height": 28,
+          "right": 1348,
+          "bottom": 483
+        },
+        "title": {
+          "x": 164,
+          "y": 460,
+          "width": 70,
+          "height": 19,
+          "right": 234,
+          "bottom": 479
+        },
+        "actions": {
+          "x": 1129,
+          "y": 458,
+          "width": 203,
+          "height": 22,
+          "right": 1332,
+          "bottom": 480
+        },
+        "minHeight": "28px"
+      },
+      "barRadius": "4px",
+      "overflow": {
+        "viewport": 1440,
+        "html": 1440,
+        "body": 1440,
+        "cardRight": 1348,
+        "chart": {
+          "x": 164,
+          "y": 499,
+          "width": 1168,
+          "height": 236,
+          "right": 1332,
+          "bottom": 735
+        }
+      }
+    },
+    "1440-dark": {
+      "bars": 7,
+      "emptyBars": 0,
+      "downBars": 7,
+      "upBars": 7,
+      "stacks": 7,
+      "gridlines": 4,
+      "yTicks": [
+        "0",
+        "2 GB",
+        "4 GB",
+        "6 GB"
+      ],
+      "dateLabels": [
+        "11/24",
+        "11/25",
+        "11/26",
+        "11/27",
+        "11/28",
+        "11/29",
+        "11/30"
+      ],
+      "chipText": "近 7 天 10.4 GB",
+      "chipTitle": "按 UTC+8 自然日统计",
+      "legendText": "下行上行",
+      "primary": "oklch(0.662 0.179 264.6)",
+      "downColor": "oklch(0.662 0.179 264.6)",
+      "upColor": "rgba(0, 0, 0, 0)",
+      "upPattern": "repeating-linear-gradient(135deg, oklch(0.7 0.015 285) 0px, oklch(0.7 0.015 285) 1.5px, rgba(0, 0, 0, 0) 1.5px, rgba(0, 0, 0, 0) 3.5px)",
+      "animation": {
+        "name": "me-traffic-grow",
+        "duration": "0.42s",
+        "timing": "cubic-bezier(0.22, 1, 0.36, 1)",
+        "delays": [
+          "0s",
+          "0.04s",
+          "0.08s",
+          "0.12s",
+          "0.16s",
+          "0.2s",
+          "0.24s"
+        ],
+        "transform": "matrix(1, 0, 0, 1, 0, 0)"
+      },
+      "barHeights": [
+        34.6,
+        46.3,
+        164.3,
+        36,
+        20.5,
+        26.1,
+        38.9
+      ],
+      "headerRects": {
+        "header": {
+          "x": 148,
+          "y": 455,
+          "width": 1200,
+          "height": 28,
+          "right": 1348,
+          "bottom": 483
+        },
+        "title": {
+          "x": 164,
+          "y": 460,
+          "width": 70,
+          "height": 19,
+          "right": 234,
+          "bottom": 479
+        },
+        "actions": {
+          "x": 1129,
+          "y": 458,
+          "width": 203,
+          "height": 22,
+          "right": 1332,
+          "bottom": 480
+        },
+        "minHeight": "28px"
+      },
+      "barRadius": "4px",
+      "overflow": {
+        "viewport": 1440,
+        "html": 1440,
+        "body": 1440,
+        "cardRight": 1348,
+        "chart": {
+          "x": 164,
+          "y": 499,
+          "width": 1168,
+          "height": 236,
+          "right": 1332,
+          "bottom": 735
+        }
+      }
+    },
+    "tooltip": {
+      "text": "11/26下行4.28 GB上行381 MB合计4.65 GB",
+      "rows": [
+        "下行4.28 GB",
+        "上行381 MB",
+        "合计4.65 GB"
+      ],
+      "rect": {
+        "x": 621,
+        "y": 507,
+        "right": 797,
+        "bottom": 633
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 1400
+      }
+    },
+    "390-light": {
+      "bars": 7,
+      "emptyBars": 0,
+      "downBars": 7,
+      "upBars": 7,
+      "stacks": 7,
+      "gridlines": 4,
+      "yTicks": [
+        "0",
+        "2 GB",
+        "4 GB",
+        "6 GB"
+      ],
+      "dateLabels": [
+        "11/24",
+        "11/25",
+        "11/26",
+        "11/27",
+        "11/28",
+        "11/29",
+        "11/30"
+      ],
+      "chipText": "近 7 天 10.4 GB",
+      "chipTitle": "按 UTC+8 自然日统计",
+      "legendText": "下行上行",
+      "primary": "oklch(0.424 0.199 265.638)",
+      "downColor": "oklch(0.424 0.199 265.638)",
+      "upColor": "rgba(0, 0, 0, 0)",
+      "upPattern": "repeating-linear-gradient(135deg, oklch(0.52 0.035 265.1) 0px, oklch(0.52 0.035 265.1) 1.5px, rgba(0, 0, 0, 0) 1.5px, rgba(0, 0, 0, 0) 3.5px)",
+      "animation": {
+        "name": "me-traffic-grow",
+        "duration": "0.42s",
+        "timing": "cubic-bezier(0.22, 1, 0.36, 1)",
+        "delays": [
+          "0s",
+          "0.04s",
+          "0.08s",
+          "0.12s",
+          "0.16s",
+          "0.2s",
+          "0.24s"
+        ],
+        "transform": "matrix(1, 0, 0, 1, 0, 0)"
+      },
+      "barHeights": [
+        34.6,
+        46.3,
+        164.3,
+        36,
+        20.5,
+        26.1,
+        38.9
+      ],
+      "headerRects": {
+        "header": {
+          "x": 24,
+          "y": 637,
+          "width": 342,
+          "height": 28,
+          "right": 366,
+          "bottom": 665
+        },
+        "title": {
+          "x": 40,
+          "y": 642,
+          "width": 70,
+          "height": 19,
+          "right": 110,
+          "bottom": 661
+        },
+        "actions": {
+          "x": 147,
+          "y": 640,
+          "width": 203,
+          "height": 22,
+          "right": 350,
+          "bottom": 662
+        },
+        "minHeight": "28px"
+      },
+      "barRadius": "4px",
+      "overflow": {
+        "viewport": 390,
+        "html": 390,
+        "body": 390,
+        "cardRight": 366,
+        "chart": {
+          "x": 40,
+          "y": 681,
+          "width": 310,
+          "height": 236,
+          "right": 350,
+          "bottom": 917
+        }
+      }
+    },
+    "390-dark": {
+      "bars": 7,
+      "emptyBars": 0,
+      "downBars": 7,
+      "upBars": 7,
+      "stacks": 7,
+      "gridlines": 4,
+      "yTicks": [
+        "0",
+        "2 GB",
+        "4 GB",
+        "6 GB"
+      ],
+      "dateLabels": [
+        "11/24",
+        "11/25",
+        "11/26",
+        "11/27",
+        "11/28",
+        "11/29",
+        "11/30"
+      ],
+      "chipText": "近 7 天 10.4 GB",
+      "chipTitle": "按 UTC+8 自然日统计",
+      "legendText": "下行上行",
+      "primary": "oklch(0.662 0.179 264.6)",
+      "downColor": "oklch(0.662 0.179 264.6)",
+      "upColor": "rgba(0, 0, 0, 0)",
+      "upPattern": "repeating-linear-gradient(135deg, oklch(0.7 0.015 285) 0px, oklch(0.7 0.015 285) 1.5px, rgba(0, 0, 0, 0) 1.5px, rgba(0, 0, 0, 0) 3.5px)",
+      "animation": {
+        "name": "me-traffic-grow",
+        "duration": "0.42s",
+        "timing": "cubic-bezier(0.22, 1, 0.36, 1)",
+        "delays": [
+          "0s",
+          "0.04s",
+          "0.08s",
+          "0.12s",
+          "0.16s",
+          "0.2s",
+          "0.24s"
+        ],
+        "transform": "matrix(1, 0, 0, 1, 0, 0)"
+      },
+      "barHeights": [
+        34.6,
+        46.3,
+        164.3,
+        36,
+        20.5,
+        26.1,
+        38.9
+      ],
+      "headerRects": {
+        "header": {
+          "x": 24,
+          "y": 637,
+          "width": 342,
+          "height": 28,
+          "right": 366,
+          "bottom": 665
+        },
+        "title": {
+          "x": 40,
+          "y": 642,
+          "width": 70,
+          "height": 19,
+          "right": 110,
+          "bottom": 661
+        },
+        "actions": {
+          "x": 147,
+          "y": 640,
+          "width": 203,
+          "height": 22,
+          "right": 350,
+          "bottom": 662
+        },
+        "minHeight": "28px"
+      },
+      "barRadius": "4px",
+      "overflow": {
+        "viewport": 390,
+        "html": 390,
+        "body": 390,
+        "cardRight": 366,
+        "chart": {
+          "x": 40,
+          "y": 681,
+          "width": 310,
+          "height": 236,
+          "right": 350,
+          "bottom": 917
+        }
+      }
+    },
+    "tooltip-390": {
+      "text": "11/28下行546 MB上行47.5 MB合计594 MB",
+      "rect": {
+        "x": 166,
+        "y": 689,
+        "right": 342,
+        "bottom": 815
+      },
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "pageWidth": 390
+    },
+    "390-dark-en": {
+      "bars": 7,
+      "emptyBars": 0,
+      "downBars": 7,
+      "upBars": 7,
+      "stacks": 7,
+      "gridlines": 4,
+      "yTicks": [
+        "0",
+        "2 GB",
+        "4 GB",
+        "6 GB"
+      ],
+      "dateLabels": [
+        "11/24",
+        "11/25",
+        "11/26",
+        "11/27",
+        "11/28",
+        "11/29",
+        "11/30"
+      ],
+      "chipText": "Last 7 days 10.4 GB",
+      "chipTitle": "Counted by UTC+8 calendar day",
+      "legendText": "DownloadUpload",
+      "primary": "oklch(0.662 0.179 264.6)",
+      "downColor": "oklch(0.662 0.179 264.6)",
+      "upColor": "rgba(0, 0, 0, 0)",
+      "upPattern": "repeating-linear-gradient(135deg, oklch(0.7 0.015 285) 0px, oklch(0.7 0.015 285) 1.5px, rgba(0, 0, 0, 0) 1.5px, rgba(0, 0, 0, 0) 3.5px)",
+      "animation": {
+        "name": "me-traffic-grow",
+        "duration": "0.42s",
+        "timing": "cubic-bezier(0.22, 1, 0.36, 1)",
+        "delays": [
+          "0s",
+          "0.04s",
+          "0.08s",
+          "0.12s",
+          "0.16s",
+          "0.2s",
+          "0.24s"
+        ],
+        "transform": "matrix(1, 0, 0, 1, 0, 0)"
+      },
+      "barHeights": [
+        34.6,
+        46.3,
+        164.3,
+        36,
+        20.5,
+        26.1,
+        38.9
+      ],
+      "headerRects": {
+        "header": {
+          "x": 24,
+          "y": 673,
+          "width": 342,
+          "height": 49,
+          "right": 366,
+          "bottom": 722
+        },
+        "title": {
+          "x": 40,
+          "y": 673,
+          "width": 117,
+          "height": 19,
+          "right": 157,
+          "bottom": 692
+        },
+        "actions": {
+          "x": 77,
+          "y": 700,
+          "width": 273,
+          "height": 22,
+          "right": 350,
+          "bottom": 722
+        },
+        "minHeight": "28px"
+      },
+      "barRadius": "4px",
+      "overflow": {
+        "viewport": 390,
+        "html": 390,
+        "body": 390,
+        "cardRight": 366,
+        "chart": {
+          "x": 40,
+          "y": 738,
+          "width": 310,
+          "height": 236,
+          "right": 350,
+          "bottom": 974
+        }
+      }
+    },
+    "empty-1440-light": {
+      "bars": 7,
+      "emptyBars": 7,
+      "downBars": 0,
+      "upBars": 0,
+      "stacks": 0,
+      "gridlines": 4,
+      "yTicks": [
+        "0",
+        "2 GB",
+        "4 GB",
+        "6 GB"
+      ],
+      "dateLabels": [
+        "11/24",
+        "11/25",
+        "11/26",
+        "11/27",
+        "11/28",
+        "11/29",
+        "11/30"
+      ],
+      "chipText": "近 7 天 —",
+      "chipTitle": "按 UTC+8 自然日统计",
+      "legendText": "下行上行",
+      "primary": "oklch(0.424 0.199 265.638)",
+      "downColor": null,
+      "upColor": null,
+      "upPattern": null,
+      "animation": null,
+      "barHeights": [],
+      "headerRects": {
+        "header": {
+          "x": 148,
+          "y": 455,
+          "width": 1200,
+          "height": 28,
+          "right": 1348,
+          "bottom": 483
+        },
+        "title": {
+          "x": 164,
+          "y": 460,
+          "width": 70,
+          "height": 19,
+          "right": 234,
+          "bottom": 479
+        },
+        "actions": {
+          "x": 1160,
+          "y": 458,
+          "width": 172,
+          "height": 22,
+          "right": 1332,
+          "bottom": 480
+        },
+        "minHeight": "28px"
+      },
+      "barRadius": null,
+      "overflow": {
+        "viewport": 1440,
+        "html": 1440,
+        "body": 1440,
+        "cardRight": 1348,
+        "chart": {
+          "x": 164,
+          "y": 499,
+          "width": 1168,
+          "height": 236,
+          "right": 1332,
+          "bottom": 735
+        }
+      }
+    },
+    "empty-1440-dark": {
+      "bars": 7,
+      "emptyBars": 7,
+      "downBars": 0,
+      "upBars": 0,
+      "stacks": 0,
+      "gridlines": 4,
+      "yTicks": [
+        "0",
+        "2 GB",
+        "4 GB",
+        "6 GB"
+      ],
+      "dateLabels": [
+        "11/24",
+        "11/25",
+        "11/26",
+        "11/27",
+        "11/28",
+        "11/29",
+        "11/30"
+      ],
+      "chipText": "近 7 天 —",
+      "chipTitle": "按 UTC+8 自然日统计",
+      "legendText": "下行上行",
+      "primary": "oklch(0.662 0.179 264.6)",
+      "downColor": null,
+      "upColor": null,
+      "upPattern": null,
+      "animation": null,
+      "barHeights": [],
+      "headerRects": {
+        "header": {
+          "x": 148,
+          "y": 455,
+          "width": 1200,
+          "height": 28,
+          "right": 1348,
+          "bottom": 483
+        },
+        "title": {
+          "x": 164,
+          "y": 460,
+          "width": 70,
+          "height": 19,
+          "right": 234,
+          "bottom": 479
+        },
+        "actions": {
+          "x": 1160,
+          "y": 458,
+          "width": 172,
+          "height": 22,
+          "right": 1332,
+          "bottom": 480
+        },
+        "minHeight": "28px"
+      },
+      "barRadius": null,
+      "overflow": {
+        "viewport": 1440,
+        "html": 1440,
+        "body": 1440,
+        "cardRight": 1348,
+        "chart": {
+          "x": 164,
+          "y": 499,
+          "width": 1168,
+          "height": 236,
+          "right": 1332,
+          "bottom": 735
+        }
+      }
+    },
+    "empty-390-dark": {
+      "bars": 7,
+      "emptyBars": 7,
+      "downBars": 0,
+      "upBars": 0,
+      "stacks": 0,
+      "gridlines": 4,
+      "yTicks": [
+        "0",
+        "2 GB",
+        "4 GB",
+        "6 GB"
+      ],
+      "dateLabels": [
+        "11/24",
+        "11/25",
+        "11/26",
+        "11/27",
+        "11/28",
+        "11/29",
+        "11/30"
+      ],
+      "chipText": "近 7 天 —",
+      "chipTitle": "按 UTC+8 自然日统计",
+      "legendText": "下行上行",
+      "primary": "oklch(0.662 0.179 264.6)",
+      "downColor": null,
+      "upColor": null,
+      "upPattern": null,
+      "animation": null,
+      "barHeights": [],
+      "headerRects": {
+        "header": {
+          "x": 24,
+          "y": 630,
+          "width": 342,
+          "height": 28,
+          "right": 366,
+          "bottom": 658
+        },
+        "title": {
+          "x": 40,
+          "y": 635,
+          "width": 70,
+          "height": 19,
+          "right": 110,
+          "bottom": 654
+        },
+        "actions": {
+          "x": 178,
+          "y": 633,
+          "width": 172,
+          "height": 22,
+          "right": 350,
+          "bottom": 655
+        },
+        "minHeight": "28px"
+      },
+      "barRadius": null,
+      "overflow": {
+        "viewport": 390,
+        "html": 390,
+        "body": 390,
+        "cardRight": 366,
+        "chart": {
+          "x": 40,
+          "y": 674,
+          "width": 310,
+          "height": 236,
+          "right": 350,
+          "bottom": 910
+        }
+      }
+    },
+    "reducedMotion": {
+      "bars": 7,
+      "emptyBars": 0,
+      "downBars": 7,
+      "upBars": 7,
+      "stacks": 7,
+      "gridlines": 4,
+      "yTicks": [
+        "0",
+        "2 GB",
+        "4 GB",
+        "6 GB"
+      ],
+      "dateLabels": [
+        "11/24",
+        "11/25",
+        "11/26",
+        "11/27",
+        "11/28",
+        "11/29",
+        "11/30"
+      ],
+      "chipText": "近 7 天 10.4 GB",
+      "chipTitle": "按 UTC+8 自然日统计",
+      "legendText": "下行上行",
+      "primary": "oklch(0.662 0.179 264.6)",
+      "downColor": "oklch(0.662 0.179 264.6)",
+      "upColor": "rgba(0, 0, 0, 0)",
+      "upPattern": "repeating-linear-gradient(135deg, oklch(0.7 0.015 285) 0px, oklch(0.7 0.015 285) 1.5px, rgba(0, 0, 0, 0) 1.5px, rgba(0, 0, 0, 0) 3.5px)",
+      "animation": {
+        "name": "none",
+        "duration": "1e-05s",
+        "timing": "ease",
+        "delays": [
+          "0s",
+          "0.04s",
+          "0.08s",
+          "0.12s",
+          "0.16s",
+          "0.2s",
+          "0.24s"
+        ],
+        "transform": "none"
+      },
+      "barHeights": [
+        34.6,
+        46.3,
+        164.3,
+        36,
+        20.5,
+        26.1,
+        38.9
+      ],
+      "headerRects": {
+        "header": {
+          "x": 148,
+          "y": 455,
+          "width": 1200,
+          "height": 28,
+          "right": 1348,
+          "bottom": 483
+        },
+        "title": {
+          "x": 164,
+          "y": 460,
+          "width": 70,
+          "height": 19,
+          "right": 234,
+          "bottom": 479
+        },
+        "actions": {
+          "x": 1129,
+          "y": 458,
+          "width": 203,
+          "height": 22,
+          "right": 1332,
+          "bottom": 480
+        },
+        "minHeight": "28px"
+      },
+      "barRadius": "4px",
+      "overflow": {
+        "viewport": 1440,
+        "html": 1440,
+        "body": 1440,
+        "cardRight": 1348,
+        "chart": {
+          "x": 164,
+          "y": 499,
+          "width": 1168,
+          "height": 236,
+          "right": 1332,
+          "bottom": 735
+        }
+      }
+    },
+    "demo-1440-light": {
+      "card": {
+        "width": 1136,
+        "height": 324,
+        "padding": "20px"
+      },
+      "chart": {
+        "width": 1096,
+        "height": 236
+      },
+      "overflow": 0
+    },
+    "demo-390-light": {
+      "card": {
+        "width": 302,
+        "height": 338,
+        "padding": "20px"
+      },
+      "chart": {
+        "width": 262,
+        "height": 236
+      },
+      "overflow": 0
+    },
+    "demo-1440-dark": {
+      "card": {
+        "width": 1136,
+        "height": 324,
+        "padding": "20px"
+      },
+      "chart": {
+        "width": 1096,
+        "height": 236
+      },
+      "overflow": 0
+    },
+    "demo-390-dark": {
+      "card": {
+        "width": 302,
+        "height": 338,
+        "padding": "20px"
+      },
+      "chart": {
+        "width": 262,
+        "height": 236
+      },
+      "overflow": 0
+    }
+  }
+}

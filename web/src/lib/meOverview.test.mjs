@@ -8,6 +8,10 @@ import {
   daysTone,
   hasTrafficSamples,
   planResetDay,
+  proportionalHeight,
+  remainingPercent,
+  remainingRatio,
+  todayOverAverage,
   trafficWindowTotal,
   trafficTone,
 } from "./meOverview.ts";
@@ -205,6 +209,67 @@ test("planResetDay distinguishes no reset from unknown data", () => {
   );
   assert.equal(planResetDay(plan, null), undefined);
   assert.equal(planResetDay(plan, []), undefined);
+});
+
+// ---------------------------------------------------------------------------
+// 套餐卡：剩余环 / 脚注 / 迷你柱
+// ---------------------------------------------------------------------------
+test("remainingRatio draws the demo ring from the remaining share", () => {
+  // 77 / 100 = 0.77 → 环画到 77%。
+  assert.equal(remainingRatio(77 * GB, 100 * GB), 0.77);
+  assert.equal(remainingRatio(0, 100 * GB), 0);
+  // 剩余大于额度（脏数据）时夹到满环，不画出超过一圈的进度。
+  assert.equal(remainingRatio(120 * GB, 100 * GB), 1);
+  assert.equal(remainingRatio(-5 * GB, 100 * GB), 0);
+  // 不限量画满环。
+  assert.equal(remainingRatio(null, null), 1);
+  assert.equal(remainingRatio(null, 0), 1);
+  // 有限额度但剩余缺失：不知道就画 0，不冒充满环。
+  assert.equal(remainingRatio(null, 100 * GB), 0);
+  assert.equal(remainingRatio(Number.NaN, 100 * GB), 0);
+});
+
+test("remainingPercent gives the demo footnote and hides it when unknown", () => {
+  assert.equal(remainingPercent(77 * GB, 100 * GB), 77);
+  // 23.4 GB 已用 → 76.6% → 四舍五入 77%。
+  assert.equal(remainingPercent(76.6 * GB, 100 * GB), 77);
+  assert.equal(remainingPercent(34 * GB, 100 * GB), 34);
+  // 不限量 / 分母非正数 / 剩余缺失：不写「剩余 xx%」。
+  assert.equal(remainingPercent(null, null), null);
+  assert.equal(remainingPercent(null, 100 * GB), null);
+  assert.equal(remainingPercent(50 * GB, 0), null);
+  assert.equal(remainingPercent(50 * GB, null), null);
+  // 夹到 0..100。
+  assert.equal(remainingPercent(130 * GB, 100 * GB), 100);
+  assert.equal(remainingPercent(-1, 100 * GB), 0);
+});
+
+test("todayOverAverage matches the demo ratio and needs a baseline", () => {
+  // 4.2 / 1.48 = 2.84 → 2.8（与 demo 的「约为日均的 2.8 倍」一致）。
+  assert.equal(todayOverAverage(4.2 * GB, 1.48 * GB), 2.8);
+  assert.equal(todayOverAverage(2 * GB, 2 * GB), 1);
+  // 今天真的没用流量：0 倍是有效对比，不能当成「无数据」。
+  assert.equal(todayOverAverage(0, 2 * GB), 0);
+  // 没有基线（日均缺失 / <= 0）或今日缺失时省略脚注。
+  assert.equal(todayOverAverage(4.2 * GB, null), null);
+  assert.equal(todayOverAverage(4.2 * GB, 0), null);
+  assert.equal(todayOverAverage(4.2 * GB, undefined), null);
+  assert.equal(todayOverAverage(null, 1.48 * GB), null);
+  assert.equal(todayOverAverage(Number.NaN, 1.48 * GB), null);
+});
+
+test("proportionalHeight keeps the 2px baseline and caps at the full height", () => {
+  // demo 的 4.65 GB 尖峰 = 100%；0.98 GB ≈ 21%。
+  assert.equal(proportionalHeight(4.65, 4.65, 28, 2), 28);
+  assert.equal(Math.round(proportionalHeight(0.98, 4.65, 28, 2)), 6);
+  // 缺失 / 0 / 脏数据只留 2px 基线。
+  assert.equal(proportionalHeight(0, 4.65, 28, 2), 2);
+  assert.equal(proportionalHeight(null, 4.65, 28, 2), 2);
+  assert.equal(proportionalHeight(Number.NaN, 4.65, 28, 2), 2);
+  assert.equal(proportionalHeight(1, 0, 28, 2), 2);
+  assert.equal(proportionalHeight(1, null, 28, 2), 2);
+  // 超过最大值时压到满高，柱不会溢出容器。
+  assert.equal(proportionalHeight(9, 4.65, 28, 2), 28);
 });
 
 test("planResetDay ignores non-finite reset days", () => {

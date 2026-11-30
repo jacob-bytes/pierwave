@@ -78,44 +78,86 @@ test("me tabs reuse the sliding underline while keeping routes", () => {
   assert.doesNotMatch(shell, /border-b-2/);
 });
 
-test("overview package card is re-laid out without the ring", () => {
+test("overview plan card follows the demo: ring, expiry row, stats and footnotes", () => {
   const card = read("components/me/overview/OverviewCardA.tsx");
+  // 24px 卡片内边距，与 demo 的套餐卡一致。
+  assert.match(card, /<Card data-slot="me-plan-card" className="p-6">/);
+  // 左侧 136px 剩余环：轨道 muted、进度 primary、中心「剩余流量」。
+  assert.match(card, /size-\[136px\]/);
+  assert.match(card, /RING_RADIUS = 58/);
+  assert.match(card, /RING_CIRCUMFERENCE/);
+  assert.match(card, /data-slot="me-plan-ring-fill"/);
+  assert.match(card, /stroke-muted/);
+  assert.match(card, /stroke-primary/);
+  assert.match(card, /t\("me\.overview\.remainingTraffic"\)/);
+  assert.match(card, /t\("me\.overview\.ringAria"/);
   // 标题行：套餐名 + 状态徽章。
   assert.match(card, /<CardTitle[^>]*>\s*\{plan\.name\}/);
   assert.match(card, /<MeStatusBadge status=\{usage\.status\}/);
-  // 到期天数是大字。
-  assert.match(card, /text-4xl[^"]*tabular-nums/);
-  // 三格 + 竖分隔线：已用 / 今日 / 7 天日均。
-  assert.match(card, /grid grid-cols-3 divide-x divide-border/);
+  // 到期行：天数大字 + 「天后到期」+ 日期 + 重置日。
+  assert.match(card, /text-2xl[^"]*tabular-nums/);
+  assert.match(card, /t\("me\.overview\.daysLeftSuffix"\)/);
+  assert.match(card, /t\("me\.overview\.resetInline"/);
+  assert.match(card, /expiryMeta\.join\(" · "\)/);
+  // 三格指标（上边框 + 竖分隔线）：已用 / 今日 / 7 天日均。
+  assert.equal((card.match(/data-slot="me-plan-stat"/g) ?? []).length, 3);
+  assert.match(card, /grid-cols-3 border-t border-border/);
+  assert.equal((card.match(/border-l border-border/g) ?? []).length, 2);
   assert.match(card, /me\.overview\.used/);
   assert.match(card, /me\.overview\.todayUsage/);
   assert.match(card, /me\.overview\.dailyAverage/);
-  // 7 天日均后有一排迷你柱。
+  // 每格脚注：剩余 % / 日均倍数 / 7 天总量；数据不足时条件隐藏。
+  assert.match(card, /data-slot="me-plan-stat-foot"/);
+  assert.match(card, /me\.overview\.remainingFootnote/);
+  assert.match(card, /me\.overview\.vsAverage/);
+  assert.match(card, /me\.overview\.windowTotal/);
+  // 迷你柱：7 根，末根 primary、其余 primary 55%，无数据 2px 空柱。
+  assert.match(card, /BAR_SLOTS = 7/);
+  assert.match(card, /BAR_HEIGHT = 28/);
+  assert.match(card, /BAR_MIN_HEIGHT = 2/);
   assert.match(card, /<TrafficBars days=\{trafficDays\} \/>/);
   assert.match(card, /data-slot="me-traffic-mini-bars"/);
-  assert.match(card, /BAR_SLOTS = 7/);
-  // 环形指标彻底移除。
-  assert.doesNotMatch(card, /RING_|<svg|remainingTraffic|strokeDash/);
+  assert.match(card, /data-slot="me-plan-spark-bar"/);
+  assert.match(card, /bg-primary\/55/);
+  assert.match(card, /index === BAR_SLOTS - 1 && day \? "bg-primary"/);
+  assert.match(card, /rounded-\[2px\]/);
+  assert.doesNotMatch(card, /text-4xl/);
 });
 
-test("overview traffic card shows one total and keeps the UTC+8 note in a tooltip", () => {
+test("plan-card animations respect prefers-reduced-motion", () => {
+  const css = read("index.css");
+  assert.match(css, /@keyframes me-plan-ring-in/);
+  assert.match(css, /animation: me-plan-ring-in 700ms 120ms var\(--ease-out-soft\) both/);
+  assert.match(css, /@keyframes me-plan-spark-grow/);
+  assert.match(css, /\.me-plan-spark-bar \{[\s\S]*?animation: me-plan-spark-grow 320ms var\(--ease-out-soft\) both/);
+  assert.match(css, /\.me-plan-ring-fill,\s*\.me-plan-spark-bar \{\s*animation: none;/);
+  // 终态写在元素上，animation: none 时不会回到空环。
+  assert.match(css, /stroke-dashoffset: var\(--ring-offset\);/);
+});
+
+test("overview traffic card matches the demo: title + legend + total chip", () => {
   const overview = read("pages/me/Overview.tsx");
-  assert.match(overview, /t\("me\.traffic\.window"\)/);
-  assert.match(overview, /formatBytes\(total\)/);
-  // 旧版总量 chip 与「近 7 天用量」页头都撤销，只留一处。
-  assert.doesNotMatch(overview, /me\.traffic\.total/);
-  assert.doesNotMatch(overview, /me\.traffic\.title/);
+  // 卡片头照 demo：标题在左，图例 + 「近 7 天 X」chip 在右。
+  assert.match(overview, /t\("me\.traffic\.title"\)/);
+  assert.match(overview, /<MeTrafficLegend \/>/);
+  assert.match(overview, /<MeTrafficTotalChip total=\{total\} \/>/);
+  assert.match(overview, /trafficBarTotal\(traffic\.data\?\.days\)/);
+  // 概览不再复用管理端的 recharts 流量图 / 图例。
+  assert.doesNotMatch(overview, /components\/overview\/TrafficChart/);
+  assert.doesNotMatch(overview, /<TrafficChart/);
+  assert.doesNotMatch(overview, /<TrafficLegend/);
+  assert.doesNotMatch(overview, /formatBytes\(total\)/);
+  // 口径说明只放在 chip 的 title 里，不再单独占一行。
   assert.doesNotMatch(overview, /CardDescription/);
-  // 口径说明收进 title tooltip。
-  assert.match(overview, /title=\{\s*hasSamples/);
-  assert.match(overview, /t\("me\.traffic\.desc"\)/);
-  // 总计数字 22px 等宽。
-  assert.match(overview, /text-\[22px\][^"]*tabular-nums/);
-  // 图例不再重复累计总量。
-  assert.match(overview, /showCumulative=\{false\}/);
-  const chart = read("components/overview/TrafficChart.tsx");
-  assert.match(chart, /showCumulative = true/);
-  assert.match(chart, /showCumulative\?: boolean/);
+  const bars = read("components/me/MeTrafficBars.tsx");
+  assert.match(bars, /title=\{t\("me\.traffic\.chipTitle"\)\}/);
+  assert.match(bars, /total === null \? "—"/);
+  // 卡片头 min-height 28px（demo）。
+  assert.match(overview, /min-h-7/);
+  // 4 条虚线网格含 0 基线；柱顶 4px 圆角。
+  assert.match(bars, /axis\.ticks\.map/);
+  assert.doesNotMatch(bars, /axis\.ticks\.slice\(1\)/);
+  assert.match(bars, /rounded-t-\[4px\]/);
 });
 
 test("overview passes the 7-day series to the package card", () => {
@@ -126,15 +168,46 @@ test("overview passes the 7-day series to the package card", () => {
 });
 
 test("new me i18n keys exist in both dictionaries and dead keys are gone", () => {
-  assert.equal(typeof hasKey(zh, "me.traffic.window"), "string");
-  assert.equal(typeof hasKey(en, "me.traffic.window"), "string");
+  for (const dict of [zh, en]) {
+    assert.equal(typeof hasKey(dict, "me.traffic.window"), "string");
+    assert.equal(typeof hasKey(dict, "me.traffic.title"), "string");
+    assert.equal(typeof hasKey(dict, "me.traffic.total"), "string");
+    assert.equal(typeof hasKey(dict, "me.traffic.chipTitle"), "string");
+    assert.equal(hasKey(dict, "me.onlyOwnData"), undefined);
+  }
   assert.equal(hasKey(zh, "me.traffic.window"), "近 7 天");
   assert.match(hasKey(en, "me.traffic.window"), /last 7 days/i);
-  assert.match(hasKey(zh, "me.traffic.desc"), /UTC\+8/);
-  assert.match(hasKey(en, "me.traffic.desc"), /UTC\+8/);
+  assert.equal(hasKey(zh, "me.traffic.title"), "近 7 天用量");
+  assert.match(hasKey(en, "me.traffic.title"), /last 7 days usage/i);
+  assert.equal(hasKey(zh, "me.traffic.total"), "合计");
+  assert.match(hasKey(en, "me.traffic.total"), /total/i);
+  assert.equal(hasKey(zh, "me.traffic.chipTitle"), "按 UTC+8 自然日统计");
+  assert.match(hasKey(en, "me.traffic.chipTitle"), /UTC\+8/);
+  assert.equal(hasKey(zh, "me.traffic.desc"), undefined);
+  assert.equal(hasKey(en, "me.traffic.desc"), undefined);
+  // 套餐卡新增文案：两条都必须在两个词典里。
   for (const dict of [zh, en]) {
-    assert.equal(hasKey(dict, "me.onlyOwnData"), undefined);
-    assert.equal(hasKey(dict, "me.traffic.title"), undefined);
-    assert.equal(hasKey(dict, "me.traffic.total"), undefined);
+    for (const key of [
+      "me.overview.daysLeftSuffix",
+      "me.overview.resetInline",
+      "me.overview.remainingFootnote",
+      "me.overview.vsAverage",
+      "me.overview.windowTotal",
+      "me.overview.ringAria",
+      "me.overview.ringAriaUnlimited",
+    ]) {
+      assert.equal(typeof hasKey(dict, key), "string", `缺少 ${key}`);
+    }
   }
+  assert.equal(hasKey(zh, "me.overview.used"), "已用额度");
+  assert.match(hasKey(en, "me.overview.used"), /usage/i);
+  assert.equal(hasKey(zh, "me.overview.daysLeftSuffix"), "天后到期");
+  assert.match(hasKey(zh, "me.overview.resetInline"), /\{day\}/);
+  assert.equal(hasKey(zh, "me.overview.remainingFootnote"), "剩余 {percent}%");
+  assert.match(hasKey(zh, "me.overview.vsAverage"), /\{ratio\}/);
+  assert.match(hasKey(zh, "me.overview.windowTotal"), /\{total\}/);
+  assert.match(hasKey(en, "me.overview.windowTotal"), /\{total\}/);
+  // 环的无障碍描述：限量给「剩余 + 共」，不限量不带分母。
+  assert.match(hasKey(zh, "me.overview.ringAria"), /剩余流量 \{remaining\}，共 \{total\}/);
+  assert.match(hasKey(en, "me.overview.ringAriaUnlimited"), /\{remaining\}/);
 });

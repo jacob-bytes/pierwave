@@ -85,8 +85,11 @@ test("MeShell drops the page-level refresh and wraps tabs in ScrollFade", () => 
 test("/me overview gates today, daily average and total on real samples", () => {
   const source = read("pages/me/Overview.tsx");
   assert.match(source, /hasTrafficSamples\(traffic\.data\?\.days\)/);
-  assert.match(source, /trafficWindowTotal\(traffic\.data\?\.days\)/);
-  assert.match(source, /t\("me\.noSamples"\)/);
+  // 柱图和 chip 同口径；整窗无采样时 trafficBarTotal 返回 null，界面显示 —。
+  assert.match(source, /trafficBarTotal\(traffic\.data\?\.days\)/);
+  const bars = read("components/me/MeTrafficBars.tsx");
+  assert.match(bars, /total === null \? "—" : formatBytes\(total\)/);
+  assert.match(bars, /ME_TRAFFIC_EMPTY_HEIGHT/);
   const chart = read("components/overview/TrafficChart.tsx");
   // 无采样时图例不再出现「累计 0 B」。
   assert.match(chart, /cumulative > 0/);
@@ -207,7 +210,8 @@ test("repeated own-data claims and chain-template wording are cleaned up", () =>
   assert.equal(hasKey(zh, "me.subscription.desc"), undefined);
   assert.equal(hasKey(en, "me.events.desc"), undefined);
   assert.equal(hasKey(en, "me.subscription.desc"), undefined);
-  assert.equal(hasKey(zh, "me.traffic.desc").includes("你自己的"), false);
+  assert.equal(hasKey(zh, "me.traffic.desc"), undefined);
+  assert.equal(hasKey(en, "me.traffic.desc"), undefined);
   assert.equal(hasKey(zh, "me.nodes.desc").includes("你自己的"), false);
   // 链空态统一叫「转发链模板」。
   assert.match(hasKey(zh, "me.chains.noTemplateTitle"), /转发链模板/);

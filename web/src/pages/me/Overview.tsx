@@ -1,9 +1,13 @@
-import { lazy, Suspense } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { ListError } from "@/components/common";
 import { meErrorText } from "@/lib/meError";
 import { useMeShellSummary } from "@/lib/meShell";
 import { LoginDevicesCard } from "@/components/me/LoginDevicesCard";
+import {
+  MeTrafficBars,
+  MeTrafficLegend,
+  MeTrafficTotalChip,
+} from "@/components/me/MeTrafficBars";
 import {
   Card,
   CardContent,
@@ -12,67 +16,46 @@ import {
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { MeTraffic } from "@/lib/api";
-import { formatBytes } from "@/lib/format";
 import {
   dailyAverage,
   daysTone,
   hasTrafficSamples,
   planResetDay,
-  trafficWindowTotal,
 } from "@/lib/meOverview";
+import { trafficBarTotal } from "@/lib/meTrafficBars";
 import { useMeTraffic } from "@/lib/queries";
 import type { OverviewCardProps } from "@/components/me/overview/types";
 import OverviewCardA from "@/components/me/overview/OverviewCardA";
 import { useI18n } from "@/i18n";
 
-/** recharts 仍然只通过 lazy() 加载，不会进入主 chunk。 */
-const TrafficChart = lazy(() => import("@/components/overview/TrafficChart"));
-const TrafficLegend = lazy(() =>
-  import("@/components/overview/TrafficChart").then((m) => ({
-    default: m.TrafficLegend,
-  })),
-);
-
 const TRAFFIC_DAYS = 7;
 
 function TrafficCard({ traffic }: { traffic: UseQueryResult<MeTraffic> }) {
   const { t } = useI18n();
-  // 查询成功但整窗没有采样时总量是 null（显示 —），不能把「没数据」画成 0 B。
-  const total = trafficWindowTotal(traffic.data?.days);
-  const hasSamples = hasTrafficSamples(traffic.data?.days);
+  // 堆叠柱与 chip 同口径：逐日「下行 + 上行」。整窗没有采样时是 null（显示 —），
+  // 不能把「没数据」画成 0 B。
+  const total = trafficBarTotal(traffic.data?.days);
 
   return (
     <Card data-slot="me-traffic-card" className="gap-4">
       {/*
-        总量只出现一次：标题行就是「近 7 天 12 GB」。口径说明收进 title
-        tooltip，不再占一行副标题；图例也不再重复累计 chip。
+        对照 demo 的卡片头：标题在左，图例 + 总量 chip 在右。
+        口径说明只放在 chip 的 title 里，不再占一行副标题。
       */}
-      <CardHeader className="gap-2 md:grid-cols-[1fr_auto]">
-        <CardTitle
-          data-slot="me-traffic-total"
-          className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[22px] leading-none font-semibold tracking-tight tabular-nums"
-          title={
-            hasSamples
-              ? t("me.traffic.desc")
-              : `${t("me.traffic.desc")} · ${t("me.noSamples")}`
-          }
-        >
-          <span className="text-sm font-normal text-muted-foreground">
-            {t("me.traffic.window")}
-          </span>
-          <span>{total === null ? "—" : formatBytes(total)}</span>
+      <CardHeader className="flex min-h-7 flex-row flex-wrap items-center justify-between gap-2">
+        <CardTitle className="text-sm font-medium">
+          {t("me.traffic.title")}
         </CardTitle>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 md:justify-end">
-          <Suspense fallback={null}>
-            <TrafficLegend days={traffic.data?.days} showCumulative={false} />
-          </Suspense>
+        <div data-slot="me-traffic-actions" className="ms-auto flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+          <MeTrafficLegend />
+          <MeTrafficTotalChip total={total} />
         </div>
       </CardHeader>
       <CardContent>
         {traffic.isPending ? (
-          <Skeleton className="h-[248px] w-full" />
+          <Skeleton className="h-[236px] w-full" />
         ) : traffic.isError ? (
-          <div className="flex h-[248px] items-center justify-center">
+          <div className="flex h-[236px] items-center justify-center">
             <ListError
               title={t("me.traffic.loadFailed")}
               message={meErrorText(traffic.error, t("me.traffic.loadError"))}
@@ -81,9 +64,7 @@ function TrafficCard({ traffic }: { traffic: UseQueryResult<MeTraffic> }) {
             />
           </div>
         ) : (
-          <Suspense fallback={<Skeleton className="h-[248px] w-full" />}>
-            <TrafficChart days={traffic.data?.days ?? []} showLegend={false} />
-          </Suspense>
+          <MeTrafficBars days={traffic.data?.days ?? []} />
         )}
       </CardContent>
     </Card>

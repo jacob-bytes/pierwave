@@ -87,6 +87,72 @@ export function dailyAverage(
 }
 
 /**
+ * 剩余流量环的进度比例（0..1）。
+ *
+ * - 有限额度：按 `剩余 / 额度` 计算并夹到 0..1；剩余缺失时按 0 处理，
+ *   不把「不知道」画成满环；
+ * - 不限量（额度 null / <= 0）：画满环，表示没有额度压力。
+ *
+ * 环本身只是剩余量的可视化，数值仍以中心大字为准。
+ */
+export function remainingRatio(
+  remainingBytes: number | null | undefined,
+  limitBytes: number | null | undefined,
+): number {
+  if (!isNumber(limitBytes) || limitBytes <= 0) return 1;
+  if (!isNumber(remainingBytes)) return 0;
+  return Math.min(1, Math.max(0, remainingBytes / limitBytes));
+}
+
+/**
+ * 剩余额度占比（整数百分比，0..100），用于「剩余 77%」脚注。
+ *
+ * 不限量或额度非正数时返回 `null`，调用方省略这条脚注——
+ * 「剩余 100%」在不限量套餐上是误导，不如不写。
+ */
+export function remainingPercent(
+  remainingBytes: number | null | undefined,
+  limitBytes: number | null | undefined,
+): number | null {
+  if (!isNumber(remainingBytes)) return null;
+  if (!isNumber(limitBytes) || limitBytes <= 0) return null;
+  return Math.round(
+    Math.min(100, Math.max(0, (remainingBytes / limitBytes) * 100)),
+  );
+}
+
+/**
+ * 今日用量相对近 7 天日均的倍数，用于「约为日均的 2.8 倍」脚注。
+ *
+ * 保留一位小数。任一侧缺失、日均 <= 0（没有可比基线）时返回 `null`，
+ * 调用方省略脚注；今天真的没用流量（0）时返回 0，是有效对比。
+ */
+export function todayOverAverage(
+  todayBytes: number | null | undefined,
+  averageBytes: number | null | undefined,
+): number | null {
+  if (!isNumber(todayBytes) || !isNumber(averageBytes) || averageBytes <= 0) {
+    return null;
+  }
+  return Math.round((todayBytes / averageBytes) * 10) / 10;
+}
+
+/**
+ * 迷你柱的高度（px）：按窗口最大值等比缩放到 `fullHeight`，
+ * 至少留 `minHeight`；缺失 / 非有限值 / 最大值非正数时只留基线。
+ */
+export function proportionalHeight(
+  value: number | null | undefined,
+  max: number | null | undefined,
+  fullHeight: number,
+  minHeight: number,
+): number {
+  if (!isNumber(value) || !isNumber(max) || max <= 0) return minHeight;
+  const scaled = (value / max) * fullHeight;
+  return Math.min(fullHeight, Math.max(minHeight, scaled));
+}
+
+/**
  * 趋势窗口的「有没有采样」判定。
  *
  * 后端的 `/me/traffic` 会把窗口内缺数据的日期补 0，所以「查询成功」不等于

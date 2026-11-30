@@ -1292,3 +1292,76 @@ html[data-input="pointer"] :focus-visible {
     justify-self: stretch;
   }
 }
+
+/*
+ * 自助概览「近 7 天用量」柱状图的生长动画（420ms，ease-out-soft）。
+ *
+ * 每根柱从底部 scaleY(0) 长到 1，逐日 40ms 错峰；只播一次，不循环。
+ * prefers-reduced-motion 下直接呈现终态：显式写 `animation: none`，
+ * 而不是只依赖全局的 0.01ms 兜底，截图 / 断言里能明确读到「没有动画」。
+ */
+@keyframes me-traffic-grow {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+.me-traffic-bar {
+  transform-origin: bottom;
+  animation: me-traffic-grow 420ms var(--ease-out-soft) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .me-traffic-bar {
+    animation: none;
+  }
+}
+
+/*
+ * 自助概览套餐卡：136px 剩余流量环（700ms，ease-out-soft，120ms 后开始）。
+ *
+ * 终态（--ring-offset）写在元素本身上，所以 `animation: none` 时环仍然
+ * 停在「剩余比例」的位置，而不是回到空环；减弱动效直接呈现终态。
+ */
+@keyframes me-plan-ring-in {
+  from {
+    stroke-dashoffset: var(--ring-circumference);
+  }
+  to {
+    stroke-dashoffset: var(--ring-offset);
+  }
+}
+
+.me-plan-ring-fill {
+  stroke-dasharray: var(--ring-circumference);
+  stroke-dashoffset: var(--ring-offset);
+  animation: me-plan-ring-in 700ms 120ms var(--ease-out-soft) both;
+}
+
+/*
+ * 套餐卡「近 7 天日均」后的迷你柱：从底部生长，逐日 30ms 错峰。
+ * 与流量卡的 420ms 大柱区分开，短促收尾。
+ */
+@keyframes me-plan-spark-grow {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+.me-plan-spark-bar {
+  transform-origin: bottom;
+  animation: me-plan-spark-grow 320ms var(--ease-out-soft) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .me-plan-ring-fill,
+  .me-plan-spark-bar {
+    animation: none;
+  }
+}
