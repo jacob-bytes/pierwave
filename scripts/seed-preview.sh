@@ -20,11 +20,18 @@
 # 四跳丝带能看到一条完整可 pulse 的路径。
 # 每台 1–3 个节点，另有用户、套餐实例、订阅、转发与 7 天流量/可用率采样。
 #
-# 普通用户门户的演示账号：mei / password123（短码 d3adbeef02）。它的当前
-# 套餐是「月卡 · 100G」（已用 1/4，剩 19 天），历史里有「试用 · 10G」和
-# 上一轮月卡；另有 5 条 7 天内的断流/恢复事件、4 条转发（3 启用 + 1 停用，
-# 跨香港-02 / 新加坡-02）以及近 7 天用户流量与转发用量，一次 seed 就能把
-# 「我的」首页、套餐时间线、我的转发、订阅四块同时填满。
+# 用户门户的演示账号有三个，一次 seed 同时把「我的」首页、套餐时间线、
+# 我的转发、订阅四块填满：
+#   * mei / password123（短码 d3adbeef02）：月卡 100G，已用 1/4、剩 19 天；
+#     历史试用 10G + 上一轮月卡；5 条断流/恢复事件；4 条转发（3 启用 + 1 停用，
+#     跨香港-02 / 新加坡-02）。
+#   * demo / demo12345（短码沿用预览库，缺省 d3adbeef04）：月卡 50G，已用
+#     80%、剩 8 天；历史两张；4 条事件；4 条转发（跨香港-02 / 新加坡-01）。
+#   * admin / demo12345（role 仍是 admin；短码沿用预览库，缺省 d3adbeef05）：
+#     季卡 500G，已用 20%、剩 25 天；历史两张；4 条事件；4 条转发
+#     （跨东京-01 / 新加坡-03）。管理员也走同一套门户接口，补齐后可自测订阅。
+# 三个账号的套餐档位、用量、到期日、转发量级与事件日期各不相同；每个账号
+# 近 7 天都有带峰谷的用户流量与转发用量。
 #
 # 分组口径：servers.group_name 按**用途**分四类（建站 / 落地 / 入口 / 负载均衡），
 # 每台只属于一类、四类大致均衡；country_code 仍是真实地区（HK/JP/SG/US/KR/MY/TH），
@@ -67,11 +74,14 @@
 # 证明成员机器上确实有 / 没有在搬运数据。
 #
 # 幂等：主机与转发用固定 id + 事务内先删后插；用户/套餐/订阅用固定 id +
-# INSERT OR IGNORE。重复执行不会产生重复行，也不会改动 schema。
+# INSERT OR IGNORE。demo / admin 名下不属于种子前缀的旧套餐实例会被收敛掉，
+# 保证这两个账号各只有 1 张当前套餐（详见套餐实例段）。重复执行不会产生
+# 重复行，也不会改动 schema。
 #
 # 重置范围：servers（级联节点、转发、采样、期望态等）及其历史流量。
-# 用户、套餐与订阅**不删除**，缺少的用固定 id 补齐，避免把预览库里的
-# 登录账号冲掉。这是预览库种子，不是生产迁移脚本。
+# 用户、套餐与订阅**不删除**（demo / admin 的旧套餐实例除外），缺少的用
+# 固定 id 补齐，避免把预览库里的登录账号冲掉。这是预览库种子，不是生产迁移
+# 脚本。
 #
 # 用法 / Usage:
 #   ./scripts/seed-preview.sh
@@ -121,6 +131,11 @@ BEFORE_NODES="$(count_of nodes)"
 BEFORE_USERS="$(count_of users)"
 BEFORE_PACKAGES="$(count_of packages)"
 BEFORE_USER_PACKAGES="$(count_of user_packages)"
+# demo / admin 的旧预览套餐实例会被收敛掉（随机 id，不在种子前缀里）；
+# 先记数量，算 inserted 时加回来，否则首次执行的 inserted 会少 1。
+BEFORE_STALE_USER_PACKAGES="$(sqlite3 "$DB" "SELECT COUNT(*) FROM user_packages
+  WHERE user_id IN (SELECT id FROM users WHERE username IN ('demo', 'admin'))
+    AND id NOT LIKE 'c0ffee00-0003-4000-8000-%';")"
 BEFORE_SUBSCRIPTIONS="$(count_of subscriptions)"
 BEFORE_FORWARDS="$(count_of forwards)"
 BEFORE_CHAINS="$(count_of chains)"
@@ -454,12 +469,15 @@ SELECT
 FROM seed;
 
 -- ------------------------------------------------------------
--- 用户：3 个固定 id 的预览用户（密码哈希沿用预览库 alice 的占位值）
+-- 用户：5 个固定 id 的预览用户（密码哈希沿用预览库的占位值）
 -- ------------------------------------------------------------
--- 普通用户门户的演示账号是 mei（短码 d3adbeef02）：种子哈希对应
--- password123；如果预览库里这个账号被手动改过密码，以库里为准。
--- 下面的套餐、断流事件、转发、转发用量与近 7 天用户流量都集中写给 mei，
--- 保证「我的」首页 / 套餐时间线 / 我的转发 / 订阅四块同时有数据。
+-- mei / kenji / nora 的种子哈希对应 password123；如果预览库里这些账号被
+-- 手动改过密码，以库里为准。
+-- demo 与 admin 在旧预览库里是用随机 id 建的：这里仍按固定 id 补一条
+-- INSERT OR IGNORE，username 唯一约束会忽略它、保留库里现有的 id 与短码；
+-- 新库则直接拿到固定 id 和 d3adbeef04 / d3adbeef05 的短码。admin 的 role
+-- 写成 admin，只补门户展示数据，不改角色。
+-- 下面的套餐、事件、转发、转发用量与近 7 天用户流量对三个账号都写一份。
 INSERT OR IGNORE INTO users (
   id, username, password_hash, role, status, short_code,
   quota_bytes, used_bytes, created_at, updated_at, short_code_updated_at
@@ -481,7 +499,20 @@ INSERT OR IGNORE INTO users (
    'user', 'active', 'd3adbeef03', NULL, 51200000000,
    CAST(strftime('%s','now') AS INTEGER) - 7 * 86400,
    CAST(strftime('%s','now') AS INTEGER) - 86400,
-   CAST(strftime('%s','now') AS INTEGER) - 7 * 86400);
+   CAST(strftime('%s','now') AS INTEGER) - 7 * 86400),
+  -- demo / admin 的哈希对应 demo12345（新库没有这两个账号时才真正插入）。
+  ('c0ffee00-0002-4000-8000-000000000204', 'demo',
+   '$argon2id$v=19$m=19456,t=2,p=1$M9enWs/DSjKt6DxFLU42Rw$iNWpqtoyoRLy/wU16WnMz9/5y1dvh3d16x2VNODo2D8',
+   'user', 'active', 'd3adbeef04', NULL, 0,
+   CAST(strftime('%s','now') AS INTEGER) - 30 * 86400,
+   CAST(strftime('%s','now') AS INTEGER) - 4 * 86400,
+   CAST(strftime('%s','now') AS INTEGER) - 30 * 86400),
+  ('c0ffee00-0002-4000-8000-000000000205', 'admin',
+   '$argon2id$v=19$m=19456,t=2,p=1$y/pemTG3Q9edHETxqO/XUQ$mHuOt5PmQW337EO9jqFZ5guZP6uE/L1xcGhxfqMkLZs',
+   'admin', 'active', 'd3adbeef05', NULL, 0,
+   CAST(strftime('%s','now') AS INTEGER) - 120 * 86400,
+   CAST(strftime('%s','now') AS INTEGER) - 6 * 86400,
+   CAST(strftime('%s','now') AS INTEGER) - 120 * 86400);
 
 -- 预览库里 mei 的 used_bytes 可能被手工改过；把它拉回与当前套餐实例一致
 -- 的 25G（100G 套餐用掉 1/4，剩余 3/4），否则摘要卡的用量与套餐页对不上。
@@ -489,6 +520,17 @@ UPDATE users
    SET used_bytes = 25000000000,
        updated_at = CAST(strftime('%s','now') AS INTEGER) - 2 * 86400
  WHERE id = 'c0ffee00-0002-4000-8000-000000000202';
+
+-- demo / admin 在旧预览库里可能是随机 id；按 username 收敛 used_bytes，让它与
+-- 下面写入的当前套餐实例（50G 用 80%、500G 用 20%）同口径。
+UPDATE users
+   SET used_bytes = 42949672960,
+       updated_at = CAST(strftime('%s','now') AS INTEGER) - 2 * 86400
+ WHERE username = 'demo';
+UPDATE users
+   SET used_bytes = 107374182400,
+       updated_at = CAST(strftime('%s','now') AS INTEGER) - 2 * 86400
+ WHERE username = 'admin';
 
 -- ------------------------------------------------------------
 -- 套餐模板 + 套餐实例
@@ -506,13 +548,25 @@ INSERT OR IGNORE INTO packages (
   ('c0ffee00-0003-4000-8000-000000000303', '月卡 · 100G', 107374182400, 30, 'both', 1.0,
    CAST(strftime('%s','now') AS INTEGER) - 90 * 86400, 0, 102400, 5, 1),
   ('c0ffee00-0003-4000-8000-000000000304', '试用 · 10G', 10737418240, 7, 'both', 1.0,
-   CAST(strftime('%s','now') AS INTEGER) - 90 * 86400, 0, 51200, 1, 0);
+   CAST(strftime('%s','now') AS INTEGER) - 90 * 86400, 0, 51200, 1, 0),
+  -- demo / admin 用独立的套餐模板，避免把 301 / 302 的白名单顺带扩到
+  -- kenji / nora 身上。两档与 mei 的月卡 100G 不同：50G 月卡 / 500G 季卡。
+  ('c0ffee00-0003-4000-8000-000000000305', '月卡 · 50G', 53687091200, 30, 'both', 1.0,
+   CAST(strftime('%s','now') AS INTEGER) - 90 * 86400, 0, 102400, 5, 1),
+  ('c0ffee00-0003-4000-8000-000000000306', '季卡 · 500G', 536870912000, 90, 'both', 1.0,
+   CAST(strftime('%s','now') AS INTEGER) - 150 * 86400, 0, 204800, 20, 3);
 
 -- mei 的自助转发只允许落在两台演示服务器上；不写白名单时 forward_limit > 0
 -- 也会返回空下拉（package.forward_servers_empty），页面上看起来像坏了。
+-- demo 落在香港-02 / 新加坡-01，admin 落在东京-01 / 新加坡-03：与下面
+-- 各自 4 条转发实际所在的服务器一致。
 INSERT OR IGNORE INTO package_forward_servers (package_id, server_id) VALUES
   ('c0ffee00-0003-4000-8000-000000000303', 'c0ffee00-0000-4000-8000-000000000002'),
-  ('c0ffee00-0003-4000-8000-000000000303', 'c0ffee00-0000-4000-8000-000000000008');
+  ('c0ffee00-0003-4000-8000-000000000303', 'c0ffee00-0000-4000-8000-000000000008'),
+  ('c0ffee00-0003-4000-8000-000000000305', 'c0ffee00-0000-4000-8000-000000000002'),
+  ('c0ffee00-0003-4000-8000-000000000305', 'c0ffee00-0000-4000-8000-000000000007'),
+  ('c0ffee00-0003-4000-8000-000000000306', 'c0ffee00-0000-4000-8000-000000000004'),
+  ('c0ffee00-0003-4000-8000-000000000306', 'c0ffee00-0000-4000-8000-000000000012');
 
 INSERT OR IGNORE INTO user_packages (
   id, user_id, package_id, quota_override, used_bytes, direction, node_ratio,
@@ -561,6 +615,51 @@ UPDATE user_packages
        created_at = CAST(strftime('%s','now') AS INTEGER) - 11 * 86400
  WHERE id = 'c0ffee00-0003-4000-8000-000000000312';
 
+-- demo / admin 的套餐实例：各 1 张当前 + 2 张历史，固定 id 保证可重复执行。
+-- 旧预览库给 demo 留过一张随机 id 的月卡，会和种子套餐并成两张「当前套餐」；
+-- 这里先删掉这两个账号的非种子实例。前缀 c0ffee00-0003 都是本脚本的行，
+-- 所以重复执行只会删到 0 行。
+DELETE FROM user_packages
+ WHERE user_id IN (SELECT id FROM users WHERE username IN ('demo', 'admin'))
+   AND id NOT LIKE 'c0ffee00-0003-4000-8000-%';
+INSERT OR IGNORE INTO user_packages (
+  id, user_id, package_id, quota_override, used_bytes, direction, node_ratio,
+  expires_at, reset_day, status, created_at
+) VALUES
+  -- demo：月卡 50G 用掉 80%（40G），还剩 8 天；历史是试用 10G 与上一轮月卡。
+  ('c0ffee00-0003-4000-8000-000000000321',
+   (SELECT id FROM users WHERE username = 'demo'),
+   'c0ffee00-0003-4000-8000-000000000305', NULL, 42949672960, 'both', 1.0,
+   CAST(strftime('%s','now') AS INTEGER) + 8 * 86400, 1, 'active',
+   CAST(strftime('%s','now') AS INTEGER) - 22 * 86400),
+  ('c0ffee00-0003-4000-8000-000000000322',
+   (SELECT id FROM users WHERE username = 'demo'),
+   'c0ffee00-0003-4000-8000-000000000304', NULL, 9800000000, 'both', 1.0,
+   CAST(strftime('%s','now') AS INTEGER) - 33 * 86400, 1, 'active',
+   CAST(strftime('%s','now') AS INTEGER) - 40 * 86400),
+  ('c0ffee00-0003-4000-8000-000000000323',
+   (SELECT id FROM users WHERE username = 'demo'),
+   'c0ffee00-0003-4000-8000-000000000303', NULL, 94489280512, 'both', 1.0,
+   CAST(strftime('%s','now') AS INTEGER) - 50 * 86400, 1, 'active',
+   CAST(strftime('%s','now') AS INTEGER) - 80 * 86400),
+  -- admin：季卡 500G 用掉 20%（100G），还剩 25 天；历史是一张 7 天试用与一张
+  -- 上一轮月卡。管理员用同一套门户接口，所以套餐/节点/订阅都要有。
+  ('c0ffee00-0003-4000-8000-000000000324',
+   (SELECT id FROM users WHERE username = 'admin'),
+   'c0ffee00-0003-4000-8000-000000000306', NULL, 107374182400, 'both', 1.0,
+   CAST(strftime('%s','now') AS INTEGER) + 25 * 86400, 1, 'active',
+   CAST(strftime('%s','now') AS INTEGER) - 65 * 86400),
+  ('c0ffee00-0003-4000-8000-000000000325',
+   (SELECT id FROM users WHERE username = 'admin'),
+   'c0ffee00-0003-4000-8000-000000000304', NULL, 10485760000, 'both', 1.0,
+   CAST(strftime('%s','now') AS INTEGER) - 123 * 86400, 1, 'active',
+   CAST(strftime('%s','now') AS INTEGER) - 130 * 86400),
+  ('c0ffee00-0003-4000-8000-000000000326',
+   (SELECT id FROM users WHERE username = 'admin'),
+   'c0ffee00-0003-4000-8000-000000000303', NULL, 81604378624, 'both', 1.0,
+   CAST(strftime('%s','now') AS INTEGER) - 70 * 86400, 1, 'active',
+   CAST(strftime('%s','now') AS INTEGER) - 100 * 86400);
+
 -- ------------------------------------------------------------
 -- 订阅：固定 id，重复执行只跳过
 -- ------------------------------------------------------------
@@ -577,14 +676,27 @@ VALUES
   ('c0ffee00-0004-4000-8000-000000000403', 'c0ffee00-0002-4000-8000-000000000203',
    'Nora · 移动端',
    '["c0ffee00-0001-4000-8000-000000000108","c0ffee00-0001-4000-8000-000000000114"]',
-   'singbox', CAST(strftime('%s','now') AS INTEGER) - 6 * 86400);
+   'singbox', CAST(strftime('%s','now') AS INTEGER) - 6 * 86400),
+  -- demo / admin 的门户订阅。短码本身在 users 上（旧库沿用现有值，新库由
+  -- 上面的 INSERT 写成 d3adbeef04 / d3adbeef05），这里补的是订阅条目，
+  -- 让订阅页与 /sub/<short_code> 都有可渲染的节点集合。
+  ('c0ffee00-0004-4000-8000-000000000404',
+   (SELECT id FROM users WHERE username = 'demo'),
+   'Demo · 主订阅',
+   '["c0ffee00-0001-4000-8000-000000000104","c0ffee00-0001-4000-8000-000000000113","c0ffee00-0001-4000-8000-000000000120"]',
+   'clash', CAST(strftime('%s','now') AS INTEGER) - 9 * 86400),
+  ('c0ffee00-0004-4000-8000-000000000405',
+   (SELECT id FROM users WHERE username = 'admin'),
+   'Admin · 主订阅',
+   '["c0ffee00-0001-4000-8000-000000000107","c0ffee00-0001-4000-8000-000000000114","c0ffee00-0001-4000-8000-000000000119","c0ffee00-0001-4000-8000-000000000121"]',
+   'singbox', CAST(strftime('%s','now') AS INTEGER) - 21 * 86400);
 
 -- ------------------------------------------------------------
--- 断流 / 恢复事件：mei 最近 7 天，5 条（3 断 + 2 恢复）
+-- 断流 / 恢复事件：mei 5 条，demo / admin 各 4 条，全部落在最近 7 天
 -- ------------------------------------------------------------
 -- 顶部已经按 server_id 清过本脚本管理的主机，这里再按固定 id 写入，
 -- 重复执行不会累积。断流原因用 exhausted / expired，恢复用 recovered；
--- 两台服务器交错，套餐页的时间线一眼能看出「断了又恢复、又断」。
+-- 每个账号两台服务器交错，套餐页的时间线一眼能看出「断了又恢复、又断」。
 INSERT OR REPLACE INTO enforcement_events (
   id, user_id, username, server_id, server_name, reason, message, created_at, kind
 ) VALUES
@@ -612,7 +724,50 @@ INSERT OR REPLACE INTO enforcement_events (
    'c0ffee00-0002-4000-8000-000000000202', 'mei',
    'c0ffee00-0000-4000-8000-000000000002', '香港-02',
    'exhausted', '用户 mei 因额度用尽，已从服务器 香港-02 的配置中移除',
-   CAST(strftime('%s','now') AS INTEGER) - 18 * 3600, 'removed');
+   CAST(strftime('%s','now') AS INTEGER) - 18 * 3600, 'removed'),
+  -- demo：香港-02 / 新加坡-01 两台各断一次、恢复一次，日期比 mei 晚半天
+  -- 到一天，历史页不会三条账号的数据完全重合。
+  ('c0ffee00-0007-4000-8000-000000000621',
+   (SELECT id FROM users WHERE username = 'demo'), 'demo',
+   'c0ffee00-0000-4000-8000-000000000002', '香港-02',
+   'exhausted', '用户 demo 因额度用尽，已从服务器 香港-02 的配置中移除',
+   CAST(strftime('%s','now') AS INTEGER) - 6 * 86400 - 10800, 'removed'),
+  ('c0ffee00-0007-4000-8000-000000000622',
+   (SELECT id FROM users WHERE username = 'demo'), 'demo',
+   'c0ffee00-0000-4000-8000-000000000002', '香港-02',
+   'recovered', '用户 demo 因套餐恢复可用，已加入服务器 香港-02 的配置',
+   CAST(strftime('%s','now') AS INTEGER) - 4 * 86400 - 21600, 'restored'),
+  ('c0ffee00-0007-4000-8000-000000000623',
+   (SELECT id FROM users WHERE username = 'demo'), 'demo',
+   'c0ffee00-0000-4000-8000-000000000007', '新加坡-01',
+   'expired', '用户 demo 因套餐已到期，已从服务器 新加坡-01 的配置中移除',
+   CAST(strftime('%s','now') AS INTEGER) - 2 * 86400 - 7200, 'removed'),
+  ('c0ffee00-0007-4000-8000-000000000624',
+   (SELECT id FROM users WHERE username = 'demo'), 'demo',
+   'c0ffee00-0000-4000-8000-000000000007', '新加坡-01',
+   'recovered', '用户 demo 因套餐恢复可用，已加入服务器 新加坡-01 的配置',
+   CAST(strftime('%s','now') AS INTEGER) - 10 * 3600, 'restored'),
+  -- admin：东京-01 / 新加坡-03 各断一次、恢复一次。
+  ('c0ffee00-0007-4000-8000-000000000631',
+   (SELECT id FROM users WHERE username = 'admin'), 'admin',
+   'c0ffee00-0000-4000-8000-000000000004', '东京-01',
+   'exhausted', '用户 admin 因额度用尽，已从服务器 东京-01 的配置中移除',
+   CAST(strftime('%s','now') AS INTEGER) - 6 * 86400 - 1800, 'removed'),
+  ('c0ffee00-0007-4000-8000-000000000632',
+   (SELECT id FROM users WHERE username = 'admin'), 'admin',
+   'c0ffee00-0000-4000-8000-000000000004', '东京-01',
+   'recovered', '用户 admin 因套餐恢复可用，已加入服务器 东京-01 的配置',
+   CAST(strftime('%s','now') AS INTEGER) - 5 * 86400 - 14400, 'restored'),
+  ('c0ffee00-0007-4000-8000-000000000633',
+   (SELECT id FROM users WHERE username = 'admin'), 'admin',
+   'c0ffee00-0000-4000-8000-000000000012', '新加坡-03',
+   'expired', '用户 admin 因套餐已到期，已从服务器 新加坡-03 的配置中移除',
+   CAST(strftime('%s','now') AS INTEGER) - 3 * 86400 - 3600, 'removed'),
+  ('c0ffee00-0007-4000-8000-000000000634',
+   (SELECT id FROM users WHERE username = 'admin'), 'admin',
+   'c0ffee00-0000-4000-8000-000000000012', '新加坡-03',
+   'recovered', '用户 admin 因套餐恢复可用，已加入服务器 新加坡-03 的配置',
+   CAST(strftime('%s','now') AS INTEGER) - 20 * 3600, 'restored');
 
 -- ------------------------------------------------------------
 -- 转发：固定 id；旧主机的转发随 DELETE servers 级联清掉
@@ -663,40 +818,88 @@ INSERT INTO forwards (
   ('c0ffee00-0005-4000-8000-000000000510', 'c0ffee00-0000-4000-8000-000000000008', '新加坡-02 · 备份', 10002, '10.0.0.32', 9000, 0,
    CAST(strftime('%s','now') AS INTEGER) - 2 * 86400, CAST(strftime('%s','now') AS INTEGER) - 2 * 86400,
    'native', 0, 'tcp', 'c0ffee00-0002-4000-8000-000000000202', 0, 0, 0,
-   CAST(strftime('%s','now') AS INTEGER) - 2 * 86400);
+   CAST(strftime('%s','now') AS INTEGER) - 2 * 86400),
+  -- demo 的演示转发：3 条启用（511 / 512 / 513）+ 1 条停用（514），
+  -- 跨香港-02 与新加坡-01 两台；count_traffic 仍是混合开关。
+  ('c0ffee00-0005-4000-8000-000000000511', 'c0ffee00-0000-4000-8000-000000000002', '香港-02 · MySQL', 10003, '10.0.0.12', 3307, 1,
+   CAST(strftime('%s','now') AS INTEGER) - 15 * 86400, CAST(strftime('%s','now') AS INTEGER) - 3600,
+   'native', 0, 'tcp', (SELECT id FROM users WHERE username = 'demo'), 1, 134217728, 536870912,
+   CAST(strftime('%s','now') AS INTEGER) - 120),
+  ('c0ffee00-0005-4000-8000-000000000512', 'c0ffee00-0000-4000-8000-000000000007', '新加坡-01 · Redis', 10002, '10.0.0.31', 6379, 1,
+   CAST(strftime('%s','now') AS INTEGER) - 12 * 86400, CAST(strftime('%s','now') AS INTEGER) - 3600,
+   'native', 0, 'tcp', (SELECT id FROM users WHERE username = 'demo'), 1, 67108864, 268435456,
+   CAST(strftime('%s','now') AS INTEGER) - 120),
+  ('c0ffee00-0005-4000-8000-000000000513', 'c0ffee00-0000-4000-8000-000000000007', '新加坡-01 · MinIO', 10003, '10.0.0.31', 9000, 1,
+   CAST(strftime('%s','now') AS INTEGER) - 9 * 86400, CAST(strftime('%s','now') AS INTEGER) - 3600,
+   'native', 1, 'tcp', (SELECT id FROM users WHERE username = 'demo'), 0, 0, 0,
+   CAST(strftime('%s','now') AS INTEGER) - 120),
+  ('c0ffee00-0005-4000-8000-000000000514', 'c0ffee00-0000-4000-8000-000000000002', '香港-02 · 备份 HTTP', 10004, '10.0.0.12', 8088, 0,
+   CAST(strftime('%s','now') AS INTEGER) - 6 * 86400, CAST(strftime('%s','now') AS INTEGER) - 6 * 86400,
+   'native', 0, 'tcp', (SELECT id FROM users WHERE username = 'demo'), 0, 0, 0,
+   CAST(strftime('%s','now') AS INTEGER) - 6 * 86400),
+  -- admin 的演示转发：3 条启用（515 / 516 / 517）+ 1 条停用（518），
+  -- 跨东京-01 与新加坡-03 两台；量级比 demo 大一档。
+  ('c0ffee00-0005-4000-8000-000000000515', 'c0ffee00-0000-4000-8000-000000000004', '东京-01 · Git', 10003, '10.0.0.21', 3000, 1,
+   CAST(strftime('%s','now') AS INTEGER) - 28 * 86400, CAST(strftime('%s','now') AS INTEGER) - 3600,
+   'native', 0, 'tcp', (SELECT id FROM users WHERE username = 'admin'), 1, 268435456, 1073741824,
+   CAST(strftime('%s','now') AS INTEGER) - 120),
+  ('c0ffee00-0005-4000-8000-000000000516', 'c0ffee00-0000-4000-8000-000000000012', '新加坡-03 · PostgreSQL', 10001, '10.0.0.34', 5432, 1,
+   CAST(strftime('%s','now') AS INTEGER) - 21 * 86400, CAST(strftime('%s','now') AS INTEGER) - 3600,
+   'native', 0, 'tcp', (SELECT id FROM users WHERE username = 'admin'), 1, 104857600, 419430400,
+   CAST(strftime('%s','now') AS INTEGER) - 120),
+  ('c0ffee00-0005-4000-8000-000000000517', 'c0ffee00-0000-4000-8000-000000000012', '新加坡-03 · 对象存储', 10002, '10.0.0.34', 9000, 1,
+   CAST(strftime('%s','now') AS INTEGER) - 16 * 86400, CAST(strftime('%s','now') AS INTEGER) - 3600,
+   'native', 1, 'tcp', (SELECT id FROM users WHERE username = 'admin'), 0, 0, 0,
+   CAST(strftime('%s','now') AS INTEGER) - 120),
+  ('c0ffee00-0005-4000-8000-000000000518', 'c0ffee00-0000-4000-8000-000000000004', '东京-01 · 旧任务', 10004, '10.0.0.21', 8081, 0,
+   CAST(strftime('%s','now') AS INTEGER) - 11 * 86400, CAST(strftime('%s','now') AS INTEGER) - 11 * 86400,
+   'native', 0, 'tcp', (SELECT id FROM users WHERE username = 'admin'), 0, 0, 0,
+   CAST(strftime('%s','now') AS INTEGER) - 11 * 86400);
 
 INSERT INTO forward_status (
   server_id, forward_id, listening, error, updated_at, target_ok, target_fail_count, traffic_in, traffic_out
 )
 SELECT
   server_id, id,
-  CASE WHEN server_id IN (
+  CASE WHEN enabled = 1 AND server_id IN (
     'c0ffee00-0000-4000-8000-000000000001',
     'c0ffee00-0000-4000-8000-000000000002',
     'c0ffee00-0000-4000-8000-000000000004',
-    'c0ffee00-0000-4000-8000-000000000007'
+    'c0ffee00-0000-4000-8000-000000000007',
+    'c0ffee00-0000-4000-8000-000000000012'
   ) THEN 1 ELSE 0 END,
   '', CAST(strftime('%s','now') AS INTEGER) - 120,
-  CASE WHEN server_id IN (
+  CASE WHEN enabled = 1 AND server_id IN (
     'c0ffee00-0000-4000-8000-000000000001',
     'c0ffee00-0000-4000-8000-000000000002',
     'c0ffee00-0000-4000-8000-000000000004',
-    'c0ffee00-0000-4000-8000-000000000007'
+    'c0ffee00-0000-4000-8000-000000000007',
+    'c0ffee00-0000-4000-8000-000000000012'
   ) THEN 1 ELSE 0 END,
   0, last_traffic_in, last_traffic_out
 FROM forwards
 WHERE id LIKE 'c0ffee00-0005-%';
 
 -- ------------------------------------------------------------
--- mei 的近 7 天转发用量：4 条转发量级不同，占比条才有差异
+-- 三个账号的近 7 天转发用量：量级不同，占比条才有差异
 -- ------------------------------------------------------------
--- 503（数据库）最大，509（Redis）次之，507（面板）很小；510 已停用，
--- 只保留停用前几天（n = 4..6）的历史用量，今天不再增长。
-WITH RECURSIVE seed(forward_id, base_bytes, base_weighted, start_n, end_n) AS (VALUES
-  ('c0ffee00-0005-4000-8000-000000000503', 268435456, 322122547, 0, 6),
-  ('c0ffee00-0005-4000-8000-000000000507', 15728640, 18874368, 0, 6),
-  ('c0ffee00-0005-4000-8000-000000000509', 83886080, 100663296, 0, 6),
-  ('c0ffee00-0005-4000-8000-000000000510', 6291456, 7549747, 4, 6)
+-- mei 的 503（数据库）最大，509（Redis）次之，507（面板）很小；demo 的
+-- 511 / 512 中等，admin 的 515 / 516 最大。三条停用转发（510 / 514 / 518）
+-- 只保留停用前几天（n = 4..6）的历史用量，今天不再增长。user_id 用
+-- username 反查，兼容旧预览库里 demo / admin 的随机 id。
+WITH RECURSIVE seed(forward_id, user_name, base_bytes, base_weighted, start_n, end_n) AS (VALUES
+  ('c0ffee00-0005-4000-8000-000000000503', 'mei', 268435456, 322122547, 0, 6),
+  ('c0ffee00-0005-4000-8000-000000000507', 'mei', 15728640, 18874368, 0, 6),
+  ('c0ffee00-0005-4000-8000-000000000509', 'mei', 83886080, 100663296, 0, 6),
+  ('c0ffee00-0005-4000-8000-000000000510', 'mei', 6291456, 7549747, 4, 6),
+  ('c0ffee00-0005-4000-8000-000000000511', 'demo', 134217728, 161061273, 0, 6),
+  ('c0ffee00-0005-4000-8000-000000000512', 'demo', 67108864, 83886080, 0, 6),
+  ('c0ffee00-0005-4000-8000-000000000513', 'demo', 33554432, 41943040, 0, 6),
+  ('c0ffee00-0005-4000-8000-000000000514', 'demo', 8388608, 10485760, 4, 6),
+  ('c0ffee00-0005-4000-8000-000000000515', 'admin', 536870912, 671088640, 0, 6),
+  ('c0ffee00-0005-4000-8000-000000000516', 'admin', 209715200, 251658240, 0, 6),
+  ('c0ffee00-0005-4000-8000-000000000517', 'admin', 41943040, 50331648, 0, 6),
+  ('c0ffee00-0005-4000-8000-000000000518', 'admin', 8388608, 10485760, 4, 6)
 ),
 days(n) AS (
   SELECT 0 UNION ALL SELECT n + 1 FROM days WHERE n < 6
@@ -705,10 +908,11 @@ INSERT INTO forward_traffic_daily (day, forward_id, user_id, bytes, weighted)
 SELECT
   date('now', '+8 hours', '-' || days.n || ' days'),
   seed.forward_id,
-  'c0ffee00-0002-4000-8000-000000000202',
+  users.id,
   CAST(seed.base_bytes * (100 - days.n * 8) / 100 AS INTEGER),
   CAST(seed.base_weighted * (100 - days.n * 8) / 100 AS INTEGER)
 FROM seed
+JOIN users ON users.username = seed.user_name
 CROSS JOIN days
 WHERE days.n BETWEEN seed.start_n AND seed.end_n;
 
@@ -1541,6 +1745,39 @@ SELECT
   seed.total
 FROM seed;
 
+-- ------------------------------------------------------------
+-- demo / admin 的近 7 天用户流量（subject = users.id，同 /me/traffic 口径）
+-- ------------------------------------------------------------
+-- demo 走新加坡-01，7 天总量（MiB）920/780/1250/340/1080/640/410；admin 走
+-- 东京-01，量级整体大一档：1750/1500/2050/900/1650/1100/720。两串都有峰谷，
+-- 与 mei 的曲线不重合。user_id 用 username 反查，兼容旧预览库的随机 id。
+WITH day_totals(user_name, server_id, n, total) AS (VALUES
+  ('demo', 'c0ffee00-0000-4000-8000-000000000007', 0, 964689920),   -- 920 MiB
+  ('demo', 'c0ffee00-0000-4000-8000-000000000007', 1, 817889280),   -- 780 MiB
+  ('demo', 'c0ffee00-0000-4000-8000-000000000007', 2, 1310720000),  -- 1250 MiB
+  ('demo', 'c0ffee00-0000-4000-8000-000000000007', 3, 356515840),   -- 340 MiB
+  ('demo', 'c0ffee00-0000-4000-8000-000000000007', 4, 1132462080),  -- 1080 MiB
+  ('demo', 'c0ffee00-0000-4000-8000-000000000007', 5, 671088640),   -- 640 MiB
+  ('demo', 'c0ffee00-0000-4000-8000-000000000007', 6, 429916160),   -- 410 MiB
+  ('admin', 'c0ffee00-0000-4000-8000-000000000004', 0, 1835008000), -- 1750 MiB
+  ('admin', 'c0ffee00-0000-4000-8000-000000000004', 1, 1572864000), -- 1500 MiB
+  ('admin', 'c0ffee00-0000-4000-8000-000000000004', 2, 2149580800), -- 2050 MiB
+  ('admin', 'c0ffee00-0000-4000-8000-000000000004', 3, 943718400),  -- 900 MiB
+  ('admin', 'c0ffee00-0000-4000-8000-000000000004', 4, 1730150400), -- 1650 MiB
+  ('admin', 'c0ffee00-0000-4000-8000-000000000004', 5, 1153433600), -- 1100 MiB
+  ('admin', 'c0ffee00-0000-4000-8000-000000000004', 6, 754974720)   -- 720 MiB
+)
+INSERT INTO traffic_daily (day, server_id, subject, uplink, downlink, weighted)
+SELECT
+  date('now', '+8 hours', '-' || day_totals.n || ' days'),
+  day_totals.server_id,
+  users.id,
+  CAST(day_totals.total * (20 + day_totals.n % 4) / 100 AS INTEGER),
+  day_totals.total - CAST(day_totals.total * (20 + day_totals.n % 4) / 100 AS INTEGER),
+  day_totals.total
+FROM day_totals
+JOIN users ON users.username = day_totals.user_name;
+
 -- 节点维度流量（后台节点流量图用）
 WITH -- 覆盖最近 30 天：公开页的「较本月日均」需要月内多天数据，
 -- 只有 7 天时月均会被拉低，今日看起来会异常偏高。
@@ -1651,7 +1888,7 @@ AFTER_TRAFFIC_NODE="$(count_of traffic_node_daily)"
 
 USERS_INSERTED=$((AFTER_USERS - BEFORE_USERS))
 PACKAGES_INSERTED=$((AFTER_PACKAGES - BEFORE_PACKAGES))
-USER_PACKAGES_INSERTED=$((AFTER_USER_PACKAGES - BEFORE_USER_PACKAGES))
+USER_PACKAGES_INSERTED=$((AFTER_USER_PACKAGES - BEFORE_USER_PACKAGES + BEFORE_STALE_USER_PACKAGES))
 SUBSCRIPTIONS_INSERTED=$((AFTER_SUBSCRIPTIONS - BEFORE_SUBSCRIPTIONS))
 CHAIN_TEMPLATES_INSERTED=$((AFTER_CHAIN_TEMPLATES - BEFORE_CHAIN_TEMPLATES))
 CHAINS_INSERTED=$((AFTER_CHAINS - BEFORE_CHAINS))
@@ -1659,10 +1896,10 @@ CHAIN_GROUPS_INSERTED=$((AFTER_CHAIN_GROUPS - BEFORE_CHAIN_GROUPS))
 CHAIN_MEMBERS_INSERTED=$((AFTER_CHAIN_MEMBERS - BEFORE_CHAIN_MEMBERS))
 LATENCY_INSERTED=$((AFTER_LATENCY - BEFORE_LATENCY))
 PROBES_INSERTED=$((AFTER_PROBES - BEFORE_PROBES))
-USERS_SKIPPED=$((3 - USERS_INSERTED))
-PACKAGES_SKIPPED=$((4 - PACKAGES_INSERTED))
-USER_PACKAGES_SKIPPED=$((5 - USER_PACKAGES_INSERTED))
-SUBSCRIPTIONS_SKIPPED=$((3 - SUBSCRIPTIONS_INSERTED))
+USERS_SKIPPED=$((5 - USERS_INSERTED))
+PACKAGES_SKIPPED=$((6 - PACKAGES_INSERTED))
+USER_PACKAGES_SKIPPED=$((11 - USER_PACKAGES_INSERTED))
+SUBSCRIPTIONS_SKIPPED=$((5 - SUBSCRIPTIONS_INSERTED))
 
 STATUS_COUNTS="$(sqlite3 "$DB" "
   SELECT
@@ -1681,8 +1918,8 @@ echo "seed-preview: 已写入 ${AFTER_SERVERS} 台主机（在线 ${ONLINE} / �
 echo "seed-preview: ${AFTER_CHAIN_TEMPLATES} 个链模板 / ${AFTER_CHAINS} 条链（${AFTER_CHAIN_GROUPS} 组 / ${AFTER_CHAIN_MEMBERS} 成员），${AFTER_LATENCY} 条时延样本 / ${AFTER_PROBES} 条每跳探测样本。" >&2
 echo "seed-preview: 数据库 ${DB_REAL}（真实库 ${REAL_DB_REAL} 未被触碰）。" >&2
 
-printf '{"database":"data/preview.db","deleted":{"servers":%d,"chains":%d,"chain_templates":%d},"inserted":{"servers":%d,"nodes":%d,"users":%d,"packages":%d,"user_packages":%d,"subscriptions":%d,"forwards":%d,"chain_templates":%d,"chains":%d,"chain_groups":%d,"chain_group_members":%d,"forward_latency_samples":%d,"forward_probe_samples":%d,"server_samples":%d,"traffic_daily":%d,"traffic_node_daily":%d},"skipped":{"users":%d,"packages":%d,"user_packages":%d,"subscriptions":%d},"totals":{"servers":%d,"nodes":%d,"users":%d,"packages":%d,"user_packages":%d,"subscriptions":%d,"forwards":%d,"chain_templates":%d,"chains":%d,"chain_groups":%d,"chain_group_members":%d,"forward_latency_samples":%d,"forward_probe_samples":%d,"server_samples":%d,"traffic_daily":%d,"traffic_node_daily":%d},"statuses":{"online":%d,"abnormal":%d,"offline":%d,"no_data":%d}}\n' \
-  "$BEFORE_SERVERS" "$BEFORE_CHAINS" "$BEFORE_CHAIN_TEMPLATES" \
+printf '{"database":"data/preview.db","deleted":{"servers":%d,"chains":%d,"chain_templates":%d,"user_packages":%d},"inserted":{"servers":%d,"nodes":%d,"users":%d,"packages":%d,"user_packages":%d,"subscriptions":%d,"forwards":%d,"chain_templates":%d,"chains":%d,"chain_groups":%d,"chain_group_members":%d,"forward_latency_samples":%d,"forward_probe_samples":%d,"server_samples":%d,"traffic_daily":%d,"traffic_node_daily":%d},"skipped":{"users":%d,"packages":%d,"user_packages":%d,"subscriptions":%d},"totals":{"servers":%d,"nodes":%d,"users":%d,"packages":%d,"user_packages":%d,"subscriptions":%d,"forwards":%d,"chain_templates":%d,"chains":%d,"chain_groups":%d,"chain_group_members":%d,"forward_latency_samples":%d,"forward_probe_samples":%d,"server_samples":%d,"traffic_daily":%d,"traffic_node_daily":%d},"statuses":{"online":%d,"abnormal":%d,"offline":%d,"no_data":%d}}\n' \
+  "$BEFORE_SERVERS" "$BEFORE_CHAINS" "$BEFORE_CHAIN_TEMPLATES" "$BEFORE_STALE_USER_PACKAGES" \
   "$AFTER_SERVERS" "$AFTER_NODES" "$USERS_INSERTED" "$PACKAGES_INSERTED" "$USER_PACKAGES_INSERTED" "$SUBSCRIPTIONS_INSERTED" "$AFTER_FORWARDS" "$CHAIN_TEMPLATES_INSERTED" "$CHAINS_INSERTED" "$CHAIN_GROUPS_INSERTED" "$CHAIN_MEMBERS_INSERTED" "$LATENCY_INSERTED" "$PROBES_INSERTED" "$AFTER_SAMPLES" "$AFTER_TRAFFIC_DAILY" "$AFTER_TRAFFIC_NODE" \
   "$USERS_SKIPPED" "$PACKAGES_SKIPPED" "$USER_PACKAGES_SKIPPED" "$SUBSCRIPTIONS_SKIPPED" \
   "$AFTER_SERVERS" "$AFTER_NODES" "$AFTER_USERS" "$AFTER_PACKAGES" "$AFTER_USER_PACKAGES" "$AFTER_SUBSCRIPTIONS" "$AFTER_FORWARDS" "$AFTER_CHAIN_TEMPLATES" "$AFTER_CHAINS" "$AFTER_CHAIN_GROUPS" "$AFTER_CHAIN_MEMBERS" "$AFTER_LATENCY" "$AFTER_PROBES" "$AFTER_SAMPLES" "$AFTER_TRAFFIC_DAILY" "$AFTER_TRAFFIC_NODE" \
