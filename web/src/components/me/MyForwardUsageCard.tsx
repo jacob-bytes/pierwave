@@ -1,5 +1,6 @@
 import { ArrowRightLeftIcon, ChartColumnIcon } from "lucide-react";
 import { EmptyState, ListError } from "@/components/common";
+import { MeNumber } from "@/components/me/MeNumber";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Card,
@@ -67,16 +68,16 @@ export function MyForwardUsageCard() {
                 <dt className="text-muted-foreground">
                   {t("forwardUsage.raw")}
                 </dt>
-                <dd className="font-mono tabular-nums">
-                  {formatBytes(totals.bytes)}
+                <dd>
+                  <MeNumber text={formatBytes(totals.bytes)} />
                 </dd>
               </div>
               <div className="flex items-baseline gap-1.5">
                 <dt className="text-muted-foreground">
                   {t("forwardUsage.billed")}
                 </dt>
-                <dd className="font-mono tabular-nums">
-                  {formatBytes(totals.weighted)}
+                <dd>
+                  <MeNumber text={formatBytes(totals.weighted)} />
                 </dd>
               </div>
             </dl>
@@ -99,10 +100,10 @@ export function MyForwardUsageCard() {
                   >
                     {forwardUsageName(row, deletedLabel)}
                   </span>
-                  <span className="text-right font-mono tabular-nums">
+                  <span className="text-right tabular-nums">
                     {formatBytes(row.bytes)}
                   </span>
-                  <span className="text-right font-mono tabular-nums text-muted-foreground">
+                  <span className="text-right tabular-nums text-muted-foreground">
                     {formatBytes(row.weighted)}
                   </span>
                 </li>

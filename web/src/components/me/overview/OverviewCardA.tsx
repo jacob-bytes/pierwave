@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import { PackageIcon, TriangleAlertIcon } from "lucide-react";
 import { EmptyState } from "@/components/common";
+import { MeNumber } from "@/components/me/MeNumber";
 import { MeStatusBadge } from "@/components/me/MeStatus";
 import { Card, CardTitle } from "@/components/ui/card";
 import type { TrafficDay } from "@/lib/api";
@@ -70,7 +71,7 @@ function RemainingRing({
             })
           : t("me.overview.ringAriaUnlimited", { remaining })
       }
-      className="relative grid size-[136px] shrink-0 place-items-center justify-self-center sm:justify-self-start"
+      className="relative grid size-[120px] shrink-0 place-items-center justify-self-center sm:size-[136px] sm:justify-self-start"
     >
       <svg
         aria-hidden="true"
@@ -99,15 +100,11 @@ function RemainingRing({
         />
       </svg>
       <div className="flex max-w-[88px] flex-col items-center text-center">
-        <b
-          data-slot="me-plan-ring-value"
-          className={cn(
-            "leading-none font-semibold tracking-[-0.02em] tabular-nums",
-            remainingBytes === null ? "text-base" : "text-[22px]",
-          )}
-        >
-          {remaining}
-        </b>
+        <MeNumber
+          slot="me-plan-ring-value"
+          text={remaining}
+          className="flex-nowrap justify-center gap-x-0.5"
+        />
         <span className="mt-1 text-xs text-muted-foreground">
           {t("me.overview.remainingTraffic")}
         </span>
@@ -224,8 +221,8 @@ export default function OverviewCardA({
   ].filter((value): value is string => value !== null);
 
   return (
-    <Card data-slot="me-plan-card" className="p-6">
-      <div className="grid grid-cols-1 items-center gap-6 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-8">
+    <Card data-slot="me-plan-card" className="p-3.5 sm:p-6">
+      <div className="grid grid-cols-1 items-center gap-2.5 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-8">
         <RemainingRing
           remainingBytes={usage.remaining_bytes}
           limitBytes={limit}
@@ -241,7 +238,7 @@ export default function OverviewCardA({
 
           <div
             data-slot="me-plan-expiry"
-            className="mt-1.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-1"
+            className="mt-1 flex flex-wrap items-baseline gap-x-2.5 gap-y-1 sm:mt-1.5"
           >
             <b
               className={cn(
@@ -265,11 +262,11 @@ export default function OverviewCardA({
 
           <div
             data-slot="me-plan-stats"
-            className="mt-4 grid grid-cols-3 border-t border-border"
+            className="mt-2 grid grid-cols-2 border-t border-border sm:mt-4 sm:grid-cols-3"
           >
             <div
               data-slot="me-plan-stat"
-              className="min-w-0 pt-3.5 pr-3 sm:pr-5"
+              className="min-w-0 pt-2 pr-3 sm:pt-3.5 sm:pr-5"
             >
               <p
                 data-slot="me-plan-stat-label"
@@ -279,16 +276,16 @@ export default function OverviewCardA({
               </p>
               <p
                 data-slot="me-plan-stat-value"
-                className="mt-1.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-[22px] leading-none font-semibold tracking-[-0.02em] tabular-nums"
+                className="mt-1.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5"
               >
-                <span>{formatBytes(usage.used_bytes)}</span>
-                <span className="text-[13px] font-normal tracking-normal text-muted-foreground">
+                <MeNumber text={formatBytes(usage.used_bytes)} />
+                <span className="text-xs font-normal tracking-normal text-muted-foreground">
                   / {totalLabel}
                 </span>
               </p>
               <p
                 data-slot="me-plan-stat-foot"
-                className="mt-2.5 flex min-h-7 items-end text-xs text-muted-foreground"
+                className="mt-2.5 hidden min-h-7 items-end text-xs text-muted-foreground sm:flex"
               >
                 {remainingPct === null
                   ? null
@@ -300,7 +297,7 @@ export default function OverviewCardA({
 
             <div
               data-slot="me-plan-stat"
-              className="min-w-0 border-l border-border px-3 pt-3.5 sm:px-5"
+              className="min-w-0 border-l border-border px-3 pt-2 sm:px-5 sm:pt-3.5"
             >
               <p
                 data-slot="me-plan-stat-label"
@@ -310,14 +307,14 @@ export default function OverviewCardA({
               </p>
               <p
                 data-slot="me-plan-stat-value"
-                className="mt-1.5 text-[22px] leading-none font-semibold tracking-[-0.02em] tabular-nums"
+                className="mt-1.5"
                 title={todayBytes === null ? t("me.noSamples") : undefined}
               >
-                {todayBytes === null ? "—" : formatBytes(todayBytes)}
+                <MeNumber text={todayBytes === null ? "—" : formatBytes(todayBytes)} />
               </p>
               <p
                 data-slot="me-plan-stat-foot"
-                className="mt-2.5 flex min-h-7 items-end text-xs text-muted-foreground"
+                className="mt-2.5 hidden min-h-7 items-end text-xs text-muted-foreground sm:flex"
               >
                 {averageRatio === null
                   ? null
@@ -327,7 +324,7 @@ export default function OverviewCardA({
 
             <div
               data-slot="me-plan-stat"
-              className="min-w-0 border-l border-border pt-3.5 pl-3 sm:pl-5"
+              className="col-span-2 min-w-0 border-t border-border pt-2 sm:col-span-1 sm:border-t-0 sm:border-l sm:pt-3.5 sm:pl-5"
             >
               <p
                 data-slot="me-plan-stat-label"
@@ -335,23 +332,27 @@ export default function OverviewCardA({
               >
                 {t("me.overview.dailyAverage")}
               </p>
-              <div className="mt-1.5 flex flex-col items-start gap-2 sm:flex-row sm:items-end sm:justify-between">
+              <div className="mt-1.5 flex items-end justify-between gap-3">
                 <p
                   data-slot="me-plan-stat-value"
-                  className="text-[22px] leading-none font-semibold tracking-[-0.02em] whitespace-nowrap tabular-nums"
+                  className="min-w-0 whitespace-nowrap"
                   title={
                     dailyAverageBytes === null ? t("me.noSamples") : undefined
                   }
                 >
-                  {dailyAverageBytes === null
-                    ? "—"
-                    : formatBytes(dailyAverageBytes)}
+                  <MeNumber
+                    text={
+                      dailyAverageBytes === null
+                        ? "—"
+                        : formatBytes(dailyAverageBytes)
+                    }
+                  />
                 </p>
                 <TrafficBars days={trafficDays} />
               </div>
               <p
                 data-slot="me-plan-stat-foot"
-                className="mt-2 flex items-end text-xs text-muted-foreground"
+                className="mt-2 hidden items-end text-xs text-muted-foreground sm:flex"
               >
                 {windowTotal === null
                   ? null

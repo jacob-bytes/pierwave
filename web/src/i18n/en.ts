@@ -3509,7 +3509,7 @@ const en = {
       "Once a metered self-service forward moves traffic, its daily totals appear here.",
     meEmptyTitle: "No forward usage in the last 7 days",
     meEmptyDesc:
-      "Once a metered self-service forward moves traffic, its details appear here.",
+      "Enable billing on a self-service forward to see its usage.",
     filteredEmpty: "This user has no forward usage",
     loadFailed: "Could not load forward usage",
     loadError: "Could not load forward usage. Check your network and try again.",
@@ -4135,17 +4135,13 @@ const en = {
     shortCode: "Short code",
     noSamples: "No samples",
     todayTraffic: "Traffic today",
-    todayHint: "Since 00:00 today",
     monthTraffic: "Traffic this month",
-    monthHint: "Since the 1st of this month",
     packages: "Packages",
     packagesValue: "{n} packages",
     packagesValueOne: "{n} package",
-    packagesHint: "Includes active and finished packages",
     myPackages: "My packages",
     emptyPackages: "No packages yet",
-    emptyPackagesDesc:
-      "Ask an administrator to enable a package; quota and subscription will appear here automatically.",
+    emptyPackagesDesc: "Ask an administrator to enable a package.",
     status: {
       active: "Active",
       exhausted: "Exhausted",
@@ -4170,10 +4166,8 @@ const en = {
     },
     overview: {
       title: "Overview",
-      desc: "Your current package and traffic usage",
       noPackage: "No package yet",
-      noPackageDesc:
-        "Ask an administrator to enable a package; quota, nodes and subscription will appear here automatically.",
+      noPackageDesc: "Ask an administrator to enable a package.",
       expires: "Expires",
       trafficLimit: "Package quota",
       usage: "Traffic used",
@@ -4202,12 +4196,11 @@ const en = {
       title: "My subscription",
       copy: "Copy",
       qr: "QR code",
-      hint: "Contact an administrator to change packages; quota and status here update automatically.",
+      hint: "Contact an administrator to change packages.",
       copied: "Subscription link copied",
       copyError: "Copy failed. Please select the link and copy it manually.",
       format: "Format",
       formatAria: "Choose subscription output format",
-      formatHint: "Copy, QR code and import links all use this format",
       updatedAt: "Updated {time}",
       reset: "Reset link",
       resetTitle: "Reset subscription link?",
@@ -4227,12 +4220,8 @@ const en = {
     packagesPage: {
       current: "Active packages",
       currentEmpty: "No active packages",
-      currentEmptyDesc: "Expired packages are listed under package history below.",
       history: "Package history",
-      historyEmpty: "No package history",
-      historyEmptyDesc: "Expired packages are listed here.",
-      historyEmptyLine:
-        "No package history yet; expired packages will be listed here.",
+      historyEmptyLine: "No package history yet.",
       quota: "Quota",
       unlimited: "Unlimited",
       usage: "Usage",
@@ -4247,10 +4236,9 @@ const en = {
     },
     nodes: {
       title: "My nodes",
-      desc: "These nodes come from your currently usable packages; server addresses are never shown.",
+      desc: "Server addresses are not shown.",
       empty: "No nodes available",
-      emptyDesc:
-        "Nodes appear here automatically once a package is active; ask an administrator to enable one if you have none.",
+      emptyDesc: "Ask an administrator to enable a package.",
       emptyActive: "Your current package has no usable nodes",
       emptyActiveDesc: "Ask an administrator to check the package scope.",
       unavailableCount: "{n} more nodes cannot be configured right now",
@@ -4264,8 +4252,6 @@ const en = {
       loadFailed: "Events failed to load",
       loadError: "Could not load the event log. Please try again later.",
       empty: "No events",
-      emptyDesc:
-        "Nothing is recorded while everything is healthy; cut-off or restore events appear here automatically.",
       server: "Server: {name}",
       kind: {
         removed: "Cut off",
@@ -4289,7 +4275,6 @@ const en = {
       quotaStockAria: "{used} existing forwards; your package no longer allows new ones",
       add: "New forward",
       emptyTitle: "No forwards yet",
-      emptyDesc: "The entry address appears here after you create one.",
       unsupportedTitle: "Your package does not include self-service forwards",
       unsupportedDesc:
         "Ask an administrator to set a self-service forward limit in your package.",
@@ -4355,12 +4340,10 @@ const en = {
       },
       portAuto: "The entry port is assigned automatically by the system.",
       createTitle: "New forward",
-      createDesc: "Choose a server and target.",
       submit: "Create forward",
       submitting: "Creating…",
       formError: "Could not create the forward. Please try again.",
       createdTitle: "Forward created",
-      createdDesc: "Copy the entry address below.",
       createdFallback:
         "Forward created; the entry address will appear in the list shortly.",
       done: "Done",
@@ -4376,8 +4359,6 @@ const en = {
       quotaStockAria: "{used} existing forward chains; your package no longer allows new ones",
       add: "New forward chain",
       emptyTitle: "No forward chains yet",
-      emptyDesc:
-        "Pick a forward chain template and enter a target; the entry address will appear here.",
       unsupportedTitle: "Self-service forward chains are not available",
       unsupportedDesc:
         "Ask the administrator to set a forward chain limit and templates on your package.",
@@ -4421,7 +4402,7 @@ const en = {
       created: "Forward chain created: {address}",
       form: {
         title: "New forward chain",
-        desc: "Pick a template, an entry port and a target; leave the entry port empty to assign it automatically.",
+        desc: "Leave the entry port empty to assign it automatically.",
         template: "Forward chain template",
         templatePlaceholder: "Choose a forward chain template",
         templateRequired: "Choose a forward chain template",

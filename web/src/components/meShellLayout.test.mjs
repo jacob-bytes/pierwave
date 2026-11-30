@@ -80,10 +80,10 @@ test("me tabs reuse the sliding underline while keeping routes", () => {
 
 test("overview plan card follows the demo: ring, expiry row, stats and footnotes", () => {
   const card = read("components/me/overview/OverviewCardA.tsx");
-  // 24px 卡片内边距，与 demo 的套餐卡一致。
-  assert.match(card, /<Card data-slot="me-plan-card" className="p-6">/);
-  // 左侧 136px 剩余环：轨道 muted、进度 primary、中心「剩余流量」。
-  assert.match(card, /size-\[136px\]/);
+  // 1440 保持 24px 内边距；390 收紧到 16px 以降低卡片高度。
+  assert.match(card, /<Card data-slot="me-plan-card" className="p-3.5 sm:p-6">/);
+  // 左侧剩余环：桌面 136px、390 120px；轨道 muted、进度 primary、中心「剩余流量」。
+  assert.match(card, /size-\[120px\][^"]*sm:size-\[136px\]/);
   assert.match(card, /RING_RADIUS = 58/);
   assert.match(card, /RING_CIRCUMFERENCE/);
   assert.match(card, /data-slot="me-plan-ring-fill"/);
@@ -101,13 +101,17 @@ test("overview plan card follows the demo: ring, expiry row, stats and footnotes
   assert.match(card, /expiryMeta\.join\(" · "\)/);
   // 三格指标（上边框 + 竖分隔线）：已用 / 今日 / 7 天日均。
   assert.equal((card.match(/data-slot="me-plan-stat"/g) ?? []).length, 3);
-  assert.match(card, /grid-cols-3 border-t border-border/);
-  assert.equal((card.match(/border-l border-border/g) ?? []).length, 2);
+  // 390 两列（第三格横跨两列），≥sm 三列。
+  assert.match(card, /grid grid-cols-2 border-t border-border sm:mt-4 sm:grid-cols-3/);
+  assert.match(card, /col-span-2[^"]*sm:col-span-1/);
+  assert.equal((card.match(/border-l border-border/g) ?? []).length, 1);
+  assert.match(card, /sm:border-l/);
   assert.match(card, /me\.overview\.used/);
   assert.match(card, /me\.overview\.todayUsage/);
   assert.match(card, /me\.overview\.dailyAverage/);
-  // 每格脚注：剩余 % / 日均倍数 / 7 天总量；数据不足时条件隐藏。
+  // 每格脚注：桌面显示；390 隐藏以压缩高度（数据仍在 title / 其他视图）。
   assert.match(card, /data-slot="me-plan-stat-foot"/);
+  assert.match(card, /data-slot="me-plan-stat-foot"[\s\S]*?hidden[^"]*sm:flex/);
   assert.match(card, /me\.overview\.remainingFootnote/);
   assert.match(card, /me\.overview\.vsAverage/);
   assert.match(card, /me\.overview\.windowTotal/);

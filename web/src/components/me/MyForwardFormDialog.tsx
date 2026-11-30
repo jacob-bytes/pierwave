@@ -9,7 +9,6 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -126,18 +125,13 @@ export function MyForwardFormDialog({
         onOpenChange(next);
       }}
     >
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md" aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>
             {created
               ? t("me.forwards.createdTitle")
               : t("me.forwards.createTitle")}
           </DialogTitle>
-          <DialogDescription>
-            {created
-              ? t("me.forwards.createdDesc")
-              : t("me.forwards.createDesc")}
-          </DialogDescription>
         </DialogHeader>
 
         {created ? (

@@ -33,19 +33,13 @@ interface SessionListProps {
   errorText?: string;
   onRetry: () => void;
   onRevoke: (session: LoginSession) => Promise<void> | void;
-  /** 提供时显示「退出其他设备」的确认；管理员对话框不需要。 */
-  onRevokeOthers?: () => Promise<void> | void;
   revokingId?: string | null;
-  revokingOthers?: boolean;
   emptyTitle?: string;
   emptyDesc?: string;
   className?: string;
 }
 
-type ConfirmTarget =
-  | { kind: "one"; session: LoginSession }
-  | { kind: "others" }
-  | null;
+type ConfirmTarget = { session: LoginSession } | null;
 
 /**
  * 会话列表 + 踢出确认。用户端卡片与管理员对话框共用：
@@ -58,9 +52,7 @@ export function SessionList({
   errorText,
   onRetry,
   onRevoke,
-  onRevokeOthers,
   revokingId,
-  revokingOthers,
   emptyTitle,
   emptyDesc,
   className,
@@ -102,30 +94,10 @@ export function SessionList({
     );
   }
 
-  const confirming =
-    target?.kind === "others"
-      ? Boolean(revokingOthers)
-      : target?.kind === "one"
-        ? revokingId === target.session.id
-        : false;
-
-  const hasOthers = rows.some((session) => !session.current);
+  const confirming = target ? revokingId === target.session.id : false;
 
   return (
     <div className={cn("space-y-2", className)}>
-      {onRevokeOthers && hasOthers ? (
-        <div className="flex justify-end">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={Boolean(revokingOthers)}
-            onClick={() => setTarget({ kind: "others" })}
-          >
-            <LogOutIcon className="icon-sm" aria-hidden="true" />
-            {t("sessions.kickOthers")}
-          </Button>
-        </div>
-      ) : null}
       <ul className="divide-y divide-border rounded-xl border">
         {rows.map((session) => {
           const revoking = revokingId === session.id;
@@ -173,7 +145,7 @@ export function SessionList({
                 variant="outline"
                 size="sm"
                 disabled={revoking}
-                onClick={() => setTarget({ kind: "one", session })}
+                onClick={() => setTarget({ session })}
               >
                 <LogOutIcon className="icon-sm" aria-hidden="true" />
                 {session.current
@@ -197,18 +169,14 @@ export function SessionList({
               <LogOutIcon className="icon-lg" aria-hidden="true" />
             </AlertDialogMedia>
             <AlertDialogTitle>
-              {target?.kind === "others"
-                ? t("sessions.kickOthersTitle")
-                : target?.kind === "one" && target.session.current
-                  ? t("sessions.kickCurrentTitle")
-                  : t("sessions.kickTitle")}
+              {target?.session.current
+                ? t("sessions.kickCurrentTitle")
+                : t("sessions.kickTitle")}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {target?.kind === "others"
-                ? t("sessions.kickOthersDesc")
-                : target?.kind === "one" && target.session.current
-                  ? t("sessions.kickCurrentDesc")
-                  : t("sessions.kickDesc")}
+              {target?.session.current
+                ? t("sessions.kickCurrentDesc")
+                : t("sessions.kickDesc")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -224,20 +192,14 @@ export function SessionList({
                 const current = target;
                 void (async () => {
                   try {
-                    if (current.kind === "others") {
-                      await onRevokeOthers?.();
-                    } else {
-                      await onRevoke(current.session);
-                    }
+                    await onRevoke(current.session);
                   } finally {
                     setTarget(null);
                   }
                 })();
               }}
             >
-              {target?.kind === "others"
-                ? t("sessions.kickOthersConfirm")
-                : t("sessions.kickConfirm")}
+              {t("sessions.kickConfirm")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -9,6 +9,7 @@ import {
 import { UsageBar } from "@/components/UsageBar";
 import { meErrorText } from "@/lib/meError";
 import { useMeShellSummary } from "@/lib/meShell";
+import { MeNumber } from "@/components/me/MeNumber";
 import { MeStatusBadge } from "@/components/me/MeStatus";
 import { EmptyState, ListError } from "@/components/common";
 import { Badge } from "@/components/ui/badge";
@@ -54,7 +55,7 @@ function PackageRow({ instance }: { instance: UserPackageView }) {
         {instance.node_ratio !== 1 ? (
           <Badge
             variant="secondary"
-            className="w-fit shrink-0 font-mono type-micro font-normal text-muted-foreground"
+            className="w-fit shrink-0 type-micro font-normal text-muted-foreground"
           >
             {t("me.package.ratio", { ratio: instance.node_ratio })}
           </Badge>
@@ -64,6 +65,7 @@ function PackageRow({ instance }: { instance: UserPackageView }) {
         usedBytes={instance.used_bytes}
         quotaBytes={instance.quota_bytes}
         zeroAsUnlimited
+        emphasis
         label={t("me.packagesPage.usage")}
       />
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
@@ -130,8 +132,11 @@ function HistoryRow({
             </span>
           </p>
         </div>
-        <span className="shrink-0 font-mono text-[13px] tabular-nums text-muted-foreground">
-          {formatBytes(instance.used_bytes)} / <PackageQuota instance={instance} />
+        <span className="flex shrink-0 flex-wrap items-baseline gap-x-1.5">
+          <MeNumber text={formatBytes(instance.used_bytes)} />
+          <span className="text-xs font-normal tracking-normal text-muted-foreground">
+            / <PackageQuota instance={instance} />
+          </span>
         </span>
       </div>
     </li>
@@ -163,7 +168,7 @@ function PackageListCard({
         <CardAction>
           <Badge
             variant="secondary"
-            className="font-mono type-micro font-normal text-muted-foreground tabular-nums"
+            className="type-micro font-normal text-muted-foreground tabular-nums"
           >
             {t(
               count === 1 ? "me.packagesValueOne" : "me.packagesValue",
@@ -295,7 +300,6 @@ function EventsCard({
           <EmptyState
             icon={HistoryIcon}
             title={t("me.events.empty")}
-            description={t("me.events.emptyDesc")}
           />
         )}
       </CardContent>
@@ -335,7 +339,6 @@ export default function MePackagesPage() {
                 <EmptyState
                   icon={PackageIcon}
                   title={t("me.packagesPage.currentEmpty")}
-                  description={t("me.packagesPage.currentEmptyDesc")}
                 />
               }
               row={(instance) => <PackageRow instance={instance} />}

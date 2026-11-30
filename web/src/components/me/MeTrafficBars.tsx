@@ -6,6 +6,7 @@ import {
   ChartTooltipRow,
   ChartTooltipShell,
 } from "@/components/overview/ChartTooltipShell";
+import { MeNumber } from "@/components/me/MeNumber";
 import type { TrafficDay } from "@/lib/api";
 import { formatBytes } from "@/lib/format";
 import {
@@ -73,12 +74,13 @@ export function MeTrafficTotalChip({ total }: { total: number | null }) {
     <span
       data-slot="me-traffic-total-chip"
       title={t("me.traffic.chipTitle")}
-      className="inline-flex h-[22px] items-center gap-1 rounded-full border border-border px-2 text-[11px] text-muted-foreground tabular-nums"
+      className="inline-flex min-h-7 items-center gap-1.5 rounded-full border border-border px-2.5 text-xs text-muted-foreground"
     >
-      {t("me.traffic.window")}{" "}
-      <b className="font-medium text-foreground">
-        {total === null ? "—" : formatBytes(total)}
-      </b>
+      {t("me.traffic.window")}
+      <MeNumber
+        slot="me-traffic-total"
+        text={total === null ? "—" : formatBytes(total)}
+      />
     </span>
   );
 }

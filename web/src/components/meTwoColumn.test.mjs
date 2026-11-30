@@ -107,7 +107,10 @@ test("packages page keeps both empty states", () => {
   const source = read("pages/me/Packages.tsx");
   assert.match(source, /me\.emptyPackages/);
   assert.match(source, /me\.events\.empty/);
-  assert.match(source, /me\.events\.emptyDesc/);
+  // 纯功能说明已删：事件空态只留标题。
+  assert.equal(source.includes("me.events.emptyDesc"), false);
+  assert.equal(source.includes("me.packagesPage.currentEmptyDesc"), false);
+  assert.match(source, /me\.packagesPage\.historyEmptyLine/);
 });
 
 // ---------------------------------------------------------------------------

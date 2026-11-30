@@ -130,7 +130,7 @@ test("forward switches expand their hit area and the format select is 40px", () 
     2,
   );
   const subscription = read("pages/me/Subscription.tsx");
-  assert.match(subscription, /className="h-10! w-\[150px\] text-xs"/);
+  assert.match(subscription, /className="h-10! w-\[132px\] text-xs sm:w-\[150px\]"/);
 });
 
 // ---------------------------------------------------------------------------
@@ -213,8 +213,16 @@ test("repeated own-data claims and chain-template wording are cleaned up", () =>
   assert.equal(hasKey(zh, "me.traffic.desc"), undefined);
   assert.equal(hasKey(en, "me.traffic.desc"), undefined);
   assert.equal(hasKey(zh, "me.nodes.desc").includes("你自己的"), false);
-  // 链空态统一叫「转发链模板」。
+  // 链空态统一叫「转发链模板」；纯功能导语已删。
   assert.match(hasKey(zh, "me.chains.noTemplateTitle"), /转发链模板/);
-  assert.match(hasKey(zh, "me.chains.emptyDesc"), /转发链模板/);
+  assert.equal(hasKey(zh, "me.chains.emptyDesc"), undefined);
+  assert.equal(hasKey(en, "me.chains.emptyDesc"), undefined);
   assert.match(hasKey(en, "me.chains.noTemplateTitle"), /forward chain templates/i);
+  // 只有事实边界保留，且不再附带「这里会自动更新」之类的功能说明。
+  assert.equal(hasKey(zh, "me.nodes.desc"), "不显示服务器地址。");
+  assert.equal(hasKey(en, "me.nodes.desc"), "Server addresses are not shown.");
+  assert.equal(hasKey(zh, "me.subscription.hint"), "修改套餐请联系管理员。");
+  assert.equal(hasKey(en, "me.subscription.hint"), "Contact an administrator to change packages.");
+  assert.equal(hasKey(zh, "me.subscription.formatHint"), undefined);
+  assert.equal(hasKey(en, "me.subscription.formatHint"), undefined);
 });

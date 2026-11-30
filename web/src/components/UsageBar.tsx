@@ -1,3 +1,4 @@
+import { MeNumber } from "@/components/me/MeNumber";
 import { formatBytes, usagePercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { t } from "@/i18n";
@@ -58,6 +59,11 @@ interface UsageBarProps {
   overTone?: "destructive" | "warning";
   /** 数字行是否靠右：数值列统一 `end`，卡片/详情保持默认 `start`。 */
   align?: "start" | "end";
+  /**
+   * 用户门户的额度主数字：已用 22px semibold tabular，额度部分 12px muted。
+   * 管理端表格继续用紧凑的 13px，不跟着放大。
+   */
+  emphasis?: boolean;
   className?: string;
 }
 
@@ -68,6 +74,7 @@ export function UsageBar({
   label = t("usage.label"),
   overTone = "destructive",
   align = "start",
+  emphasis = false,
   className,
 }: UsageBarProps) {
   const quota =
@@ -86,7 +93,7 @@ export function UsageBar({
     >
       <div
         className={cn(
-          "flex items-center gap-3 text-[13px]",
+          emphasis ? "flex flex-wrap items-baseline gap-x-3 gap-y-1" : "flex items-center gap-3 text-[13px]",
           label
             ? "justify-between"
             : align === "end"
@@ -94,11 +101,24 @@ export function UsageBar({
               : "justify-start",
         )}
       >
-        {label ? <span className="text-muted-foreground">{label}</span> : null}
-        <span className="font-mono tabular-nums text-foreground/80">
-          {formatBytes(usedBytes)} /{" "}
-          {formatBytes(quotaBytes, { zeroAsUnlimited })}
-        </span>
+        {label ? (
+          <span className={emphasis ? "text-xs text-muted-foreground" : "text-muted-foreground"}>
+            {label}
+          </span>
+        ) : null}
+        {emphasis ? (
+          <span className="flex flex-wrap items-baseline gap-x-1.5">
+            <MeNumber text={formatBytes(usedBytes)} />
+            <span className="text-xs font-normal tracking-normal text-muted-foreground">
+              / {formatBytes(quotaBytes, { zeroAsUnlimited })}
+            </span>
+          </span>
+        ) : (
+          <span className="font-mono tabular-nums text-foreground/80">
+            {formatBytes(usedBytes)} /{" "}
+            {formatBytes(quotaBytes, { zeroAsUnlimited })}
+          </span>
+        )}
       </div>
       {percent === null ? null : (
         <UsageTrack

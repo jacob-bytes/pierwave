@@ -78,78 +78,84 @@ function SubscriptionCard({
   }
 
   return (
-    <Card className="gap-4">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-sm font-medium">
-          <Link2Icon className="size-4 text-muted-foreground" />
-          {t("me.subscription.title")}
+    <Card data-slot="me-subscription-card" className="gap-4">
+      <CardHeader className="flex flex-row items-center justify-between gap-2">
+        <CardTitle className="flex min-w-0 items-center gap-2 text-sm font-medium">
+          <Link2Icon className="size-4 shrink-0 text-muted-foreground" />
+          <span className="truncate">{t("me.subscription.title")}</span>
         </CardTitle>
+        <p
+          data-slot="me-subscription-updated"
+          className="shrink-0 text-xs text-muted-foreground"
+          title={formatAbsoluteTime(summary.subscription?.updated_at)}
+        >
+          {t("me.subscription.updatedAt", {
+            time: formatRelativeTime(summary.subscription?.updated_at),
+          })}
+        </p>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="space-y-1">
-            <span className="text-xs text-muted-foreground">
-              {t("me.subscription.format")}
-            </span>
-            <Select
-              value={format}
-              onValueChange={(value) => setFormat(value as SubscriptionFormat)}
-            >
-              <SelectTrigger
-                size="sm"
-                className="h-10! w-[150px] text-xs"
-                aria-label={t("me.subscription.formatAria")}
-                title={t("me.subscription.formatHint")}
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent align="start">
-                {SUBSCRIPTION_FORMATS.map((item) => {
-                  const description = SUBSCRIPTION_FORMAT_DESCRIPTIONS[item];
-                  return (
-                    <SelectItem
-                      key={item}
-                      value={item}
-                      className="text-xs"
-                      title={description ? t(description) : undefined}
-                    >
-                      {t(`subscriptions.formats.${item}`)}
-                    </SelectItem>
-                  );
-                })}
-              </SelectContent>
-            </Select>
-          </div>
-          <p
-            className="text-xs text-muted-foreground"
-            title={formatAbsoluteTime(summary.subscription?.updated_at)}
-          >
-            {t("me.subscription.updatedAt", {
-              time: formatRelativeTime(summary.subscription?.updated_at),
-            })}
-          </p>
-        </div>
-
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
           <code
-            className="min-w-0 flex-1 truncate rounded-md bg-muted px-2.5 py-2 font-mono text-xs text-muted-foreground"
+            data-slot="me-subscription-address"
+            className="order-1 min-w-0 flex-1 truncate whitespace-nowrap rounded-md bg-muted px-2.5 py-2 font-mono text-xs text-muted-foreground sm:order-2"
             title={url}
           >
             {url}
           </code>
-          <div className="flex shrink-0 items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => void handleCopy()}>
-              <CopyIcon className="size-3.5" />
-              {t("me.subscription.copy")}
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setQrOpen(true)}
-            >
-              <QrCodeIcon className="size-3.5" />
-              {t("me.subscription.qr")}
-            </Button>
+          <div className="order-2 flex items-center gap-2 sm:contents">
+            <div className="flex min-w-0 items-center gap-2 sm:order-1">
+              <span className="hidden text-xs text-muted-foreground sm:inline">
+                {t("me.subscription.format")}
+              </span>
+              <Select
+                value={format}
+                onValueChange={(value) => setFormat(value as SubscriptionFormat)}
+              >
+                <SelectTrigger
+                  size="sm"
+                  data-slot="me-subscription-format"
+                  className="h-10! w-[132px] text-xs sm:w-[150px]"
+                  aria-label={t("me.subscription.formatAria")}
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent align="start">
+                  {SUBSCRIPTION_FORMATS.map((item) => {
+                    const description = SUBSCRIPTION_FORMAT_DESCRIPTIONS[item];
+                    return (
+                      <SelectItem
+                        key={item}
+                        value={item}
+                        className="text-xs"
+                        title={description ? t(description) : undefined}
+                      >
+                        {t(`subscriptions.formats.${item}`)}
+                      </SelectItem>
+                    );
+                  })}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="ms-auto flex shrink-0 items-center gap-2 sm:order-3 sm:ms-0">
+              <Button
+                data-slot="me-subscription-copy"
+                size="sm"
+                onClick={() => void handleCopy()}
+              >
+                <CopyIcon className="size-3.5" />
+                {t("me.subscription.copy")}
+              </Button>
+              <Button
+                data-slot="me-subscription-qr"
+                variant="outline"
+                size="sm"
+                onClick={() => setQrOpen(true)}
+              >
+                <QrCodeIcon className="size-3.5" />
+                {t("me.subscription.qr")}
+              </Button>
+            </div>
           </div>
         </div>
 
@@ -196,7 +202,7 @@ function NodesCard({ summary }: { summary: MeSummary }) {
       : 0;
 
   return (
-    <Card className="gap-4">
+    <Card data-slot="me-nodes-card" className="gap-4">
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-sm font-medium">
           <ServerIcon className="size-4 text-muted-foreground" />
@@ -208,7 +214,7 @@ function NodesCard({ summary }: { summary: MeSummary }) {
         <CardAction>
           <Badge
             variant="secondary"
-            className="font-mono type-micro font-normal text-muted-foreground"
+            className="type-micro font-normal text-muted-foreground tabular-nums"
           >
             {summary.nodes.length}
           </Badge>
@@ -234,26 +240,33 @@ function NodesCard({ summary }: { summary: MeSummary }) {
             }
           />
         ) : (
-          <ul className="divide-y divide-border">
+          <ul
+            data-slot="me-nodes-grid"
+            className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3"
+          >
             {summary.nodes.map((node) => (
               <li
                 key={node.id}
-                className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0"
+                data-slot="me-node-tile"
+                className="min-w-0 rounded-lg border border-border bg-muted/20 p-3"
               >
-                <span className="min-w-0 truncate text-sm font-medium">
-                  {node.name}
-                </span>
-                <span className="flex shrink-0 items-center gap-2">
+                <div className="flex items-start justify-between gap-2">
+                  <span
+                    className="min-w-0 truncate text-sm font-medium"
+                    title={node.name}
+                  >
+                    {node.name}
+                  </span>
                   <Badge
                     variant="outline"
-                    className="border-transparent bg-primary/10 font-mono type-micro font-normal text-primary"
+                    className="shrink-0 border-transparent bg-primary/10 type-micro font-normal text-primary"
                   >
                     {node.protocol}
                   </Badge>
-                  <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                    <ServerIcon className="size-3.5" />
-                    {node.server_name || "—"}
-                  </span>
+                </div>
+                <span className="mt-1.5 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                  <ServerIcon className="size-3.5 shrink-0" />
+                  <span className="truncate">{node.server_name || "—"}</span>
                 </span>
               </li>
             ))}

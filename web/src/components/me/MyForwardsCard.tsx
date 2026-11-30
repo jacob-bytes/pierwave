@@ -147,7 +147,7 @@ function QuotaBadge({
     return (
       <Badge
         variant="secondary"
-        className="font-mono type-micro font-normal tabular-nums"
+        className="type-micro font-normal tabular-nums"
         aria-label={t("me.forwards.quotaStockAria", { used: itemCount })}
       >
         {t("me.forwards.quotaStock", { used: itemCount })}
@@ -160,7 +160,7 @@ function QuotaBadge({
       {t("me.forwards.quotaLabel")}
       <Badge
         variant="secondary"
-        className="font-mono type-micro font-normal tabular-nums"
+        className="type-micro font-normal tabular-nums"
         aria-label={t("me.forwards.quotaAria", {
           used: quota.used,
           limit: quota.limit,
@@ -461,7 +461,7 @@ export function MyForwardsCard({ summary }: { summary: MeSummary }) {
     : errorText(forwards.error, t("me.forwards.loadError"));
 
   return (
-    <Card className="gap-4">
+    <Card data-slot="me-forwards-card" className="gap-4">
       <CardHeader className="card-header-stack">
         <CardTitle className="flex items-center gap-2 text-sm font-medium">
           <ArrowRightLeftIcon className="size-4 text-muted-foreground" />
@@ -535,7 +535,6 @@ export function MyForwardsCard({ summary }: { summary: MeSummary }) {
               icon={ArrowRightLeftIcon}
               tone="primary"
               title={t("me.forwards.emptyTitle")}
-              description={t("me.forwards.emptyDesc")}
               action={
                 <Button
                   variant="outline"

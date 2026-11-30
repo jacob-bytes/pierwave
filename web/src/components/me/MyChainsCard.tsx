@@ -84,7 +84,7 @@ function ChainQuotaBadge({
     return (
       <Badge
         variant="secondary"
-        className="font-mono type-micro font-normal tabular-nums"
+        className="type-micro font-normal tabular-nums"
         aria-label={t("me.chains.quotaStockAria", { used: itemCount })}
       >
         {t("me.chains.quotaStock", { used: itemCount })}
@@ -97,7 +97,7 @@ function ChainQuotaBadge({
       {t("me.chains.quotaLabel")}
       <Badge
         variant="secondary"
-        className="font-mono type-micro font-normal tabular-nums"
+        className="type-micro font-normal tabular-nums"
         aria-label={t("me.chains.quotaAria", {
           used: quota.used,
           limit: quota.limit,
@@ -312,7 +312,6 @@ export function MyChainsCard() {
               icon={BracesIcon}
               tone="primary"
               title={t("me.chains.emptyTitle")}
-              description={t("me.chains.emptyDesc")}
               action={
                 creatable ? (
                   <Button
