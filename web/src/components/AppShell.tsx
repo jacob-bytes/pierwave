@@ -65,6 +65,12 @@ import {
   resolveSettingsTab,
 } from "@/lib/settingsTabs";
 import { cn } from "@/lib/utils";
+import {
+  isMePath,
+  parseSidebarPreference,
+  resolveSidebarCollapsed,
+  SIDEBAR_STORAGE_KEY,
+} from "@/lib/shellLayout";
 import { useTheme } from "@/lib/useTheme";
 import type { ThemeMode } from "@/lib/theme";
 import { useHealth, useLogout, usePanelName } from "@/lib/queries";
@@ -192,6 +198,8 @@ function NavEntry({
       end={item.end}
       onClick={onNavigate}
       aria-current={active ? "page" : undefined}
+      // 折叠后只剩图标：显式 aria-label + title，读屏与鼠标悬停都能拿到名称。
+      aria-label={collapsed ? t(item.labelKey) : undefined}
       title={collapsed ? t(item.labelKey) : undefined}
       className={cn(
         "relative flex h-8 items-center gap-2 rounded-md px-2.5 text-[13px] transition-colors duration-150",
@@ -266,6 +274,7 @@ function SidebarBody({
       <Link
         to={homePath}
         onClick={onNavigate}
+        aria-label={collapsed ? panelName : undefined}
         className={cn(
           "flex h-14 shrink-0 items-center gap-2.5 border-b border-sidebar-border",
           collapsed ? "justify-center px-0" : "px-4",
@@ -350,23 +359,49 @@ function SidebarBody({
   );
 }
 
-const SIDEBAR_KEY = "pierwave.sidebar";
+const SIDEBAR_KEY = SIDEBAR_STORAGE_KEY;
+
+/** localStorage 不可用（隐私模式 / 被禁用）时按「没有偏好」处理。 */
+function readSidebarPreference() {
+  try {
+    return parseSidebarPreference(localStorage.getItem(SIDEBAR_KEY));
+  } catch {
+    return null;
+  }
+}
+
+function persistSidebarPreference(collapsed: boolean) {
+  try {
+    localStorage.setItem(SIDEBAR_KEY, collapsed ? "collapsed" : "expanded");
+  } catch {
+    // 无法持久化时仍然本次生效，不阻断导航。
+  }
+}
 
 export default function AppShell({ user }: { user: SessionUser }) {
   const { t, locale, setLocale } = useI18n();
-  // 侧栏折叠状态跟着浏览器走：侧栏是导航结构，不是每次访问都要重新决定的偏好。
-  const [collapsed, setCollapsed] = useState(
-    () => localStorage.getItem(SIDEBAR_KEY) === "collapsed",
+  const { pathname, search } = useLocation();
+  /*
+   * 侧栏折叠状态跟着浏览器走，但「默认值」分角色：
+   * - 普通用户在 `/me/*` 默认收成图标栏，把宽度留给数据；
+   * - 管理员保持原本的展开状态；
+   * - 一旦用户手动展开 / 折叠，localStorage 里的选择优先，下次照旧。
+   */
+  const [collapsed, setCollapsed] = useState(() =>
+    resolveSidebarCollapsed({
+      role: user.role,
+      pathname,
+      stored: readSidebarPreference(),
+    }),
   );
   function toggleSidebar() {
     setCollapsed((prev) => {
       const next = !prev;
-      localStorage.setItem(SIDEBAR_KEY, next ? "collapsed" : "expanded");
+      persistSidebarPreference(next);
       return next;
     });
   }
   const { theme, setTheme } = useTheme();
-  const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const logout = useLogout();
   const health = useHealth();
@@ -698,14 +733,27 @@ export default function AppShell({ user }: { user: SessionUser }) {
           className="relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain p-6"
         >
           {/*
-            每个路由一个独立边界：渲染异常只影响当前页，切换路径时
-            通过 key 重新挂载，上一页的错误状态不会残留。
+            用户端内容区限宽 1200px 并居中，宽屏下不再把卡片拉成整行；
+            390 等窄屏本来就小于上限，布局与之前一致。
           */}
-          <ErrorBoundary key={pathname} homePath={homePath}>
-            <Suspense fallback={<PageLoading />}>
-              <Outlet />
-            </Suspense>
-          </ErrorBoundary>
+          <div
+            data-slot="content-frame"
+            data-me={isMePath(pathname) ? "true" : undefined}
+            className={cn(
+              "w-full",
+              isMePath(pathname) && "mx-auto max-w-[1200px]",
+            )}
+          >
+            {/*
+              每个路由一个独立边界：渲染异常只影响当前页，切换路径时
+              通过 key 重新挂载，上一页的错误状态不会残留。
+            */}
+            <ErrorBoundary key={pathname} homePath={homePath}>
+              <Suspense fallback={<PageLoading />}>
+                <Outlet />
+              </Suspense>
+            </ErrorBoundary>
+          </div>
         </main>
       </div>
 

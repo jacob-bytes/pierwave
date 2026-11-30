@@ -63,14 +63,20 @@ test("both quota cards stack their header actions below sm", () => {
 });
 
 // ---------------------------------------------------------------------------
-// U2：英文 390 页头刷新右对齐 + 分页条复用 ScrollFade
+// U2：页头不再有页面级刷新，分页条复用 ScrollFade + 滑动下划线
 // ---------------------------------------------------------------------------
-test("MeShell keeps refresh right-aligned and wraps tabs in ScrollFade", () => {
+test("MeShell drops the page-level refresh and wraps tabs in ScrollFade", () => {
   const source = read("components/me/MeShell.tsx");
-  assert.match(source, /className="ml-auto shrink-0"/);
+  // 刷新只在顶栏保留一份，页头不再重复按钮。
+  assert.doesNotMatch(source, /RefreshCwIcon|common\.refresh|refreshAll/);
   assert.match(source, /<ScrollFade>/);
   assert.match(source, /<\/ScrollFade>/);
   assert.match(source, /import \{ ListError, ScrollFade \}/);
+  // 标签下划线由 SlidingIndicator 画，路由仍是 Link。
+  assert.match(source, /<SlidingIndicator/);
+  assert.match(source, /placement="underline"/);
+  assert.match(source, /aria-selected=\{isActive\}/);
+  assert.match(source, /to=\{section\.path\}/);
 });
 
 // ---------------------------------------------------------------------------
@@ -193,8 +199,10 @@ test("new i18n keys exist in both dictionaries", () => {
 });
 
 test("repeated own-data claims and chain-template wording are cleaned up", () => {
-  // 「这里只显示你自己的数据」只在页头保留 1 处。
-  assert.equal(typeof hasKey(zh, "me.onlyOwnData"), "string");
+  // 「这里只显示你自己的数据」已从页头与词典中移除（每个标签不再重复）。
+  assert.equal(hasKey(zh, "me.onlyOwnData"), undefined);
+  assert.equal(hasKey(en, "me.onlyOwnData"), undefined);
+  assert.doesNotMatch(read("components/me/MeShell.tsx"), /onlyOwnData/);
   assert.equal(hasKey(zh, "me.events.desc"), undefined);
   assert.equal(hasKey(zh, "me.subscription.desc"), undefined);
   assert.equal(hasKey(en, "me.events.desc"), undefined);

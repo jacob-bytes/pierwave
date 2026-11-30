@@ -1,0 +1,605 @@
+{
+  "base": "http://127.0.0.1:8814",
+  "captured_at": "2026-11-30T14:15:35.496Z",
+  "forwards": {
+    "1440-dark": {
+      "overflow": {
+        "inner": 1440,
+        "document": 1440,
+        "body": 1440,
+        "overflow": false
+      },
+      "screenshot": "web/screenshots/me-forwards-packages-2col/forwards-1440-dark.png",
+      "table": {
+        "headers": [
+          {
+            "text": "入口",
+            "align": "left",
+            "x": 280,
+            "w": 371.5
+          },
+          {
+            "text": "目标",
+            "align": "left",
+            "x": 651.5,
+            "w": 353.8
+          },
+          {
+            "text": "协议",
+            "align": "left",
+            "x": 1005.3,
+            "w": 150.6
+          },
+          {
+            "text": "计费",
+            "align": "center",
+            "x": 1155.9,
+            "w": 79.8
+          },
+          {
+            "text": "启用",
+            "align": "center",
+            "x": 1235.7,
+            "w": 79.8
+          },
+          {
+            "text": "操作",
+            "align": "right",
+            "x": 1315.4,
+            "w": 84.6
+          }
+        ],
+        "rows": 3,
+        "first_row": [
+          {
+            "x": 280,
+            "w": 371.5,
+            "align": "left"
+          },
+          {
+            "x": 651.5,
+            "w": 353.8,
+            "align": "left"
+          },
+          {
+            "x": 1005.3,
+            "w": 150.6,
+            "align": "left"
+          },
+          {
+            "x": 1155.9,
+            "w": 79.8,
+            "align": "center"
+          },
+          {
+            "x": 1235.7,
+            "w": 79.8,
+            "align": "center"
+          },
+          {
+            "x": 1315.4,
+            "w": 84.6,
+            "align": "right"
+          }
+        ],
+        "switches": [
+          {
+            "label": "停止把 203.0.113.10:24123 的流量计入套餐",
+            "wrapper_text": ""
+          },
+          {
+            "label": "停用 203.0.113.10:24123",
+            "wrapper_text": ""
+          },
+          {
+            "label": "把 203.0.113.10:24124 的流量计入套餐",
+            "wrapper_text": ""
+          },
+          {
+            "label": "启用 203.0.113.10:24124",
+            "wrapper_text": ""
+          },
+          {
+            "label": "把 203.0.113.10:24125 的流量计入套餐",
+            "wrapper_text": ""
+          },
+          {
+            "label": "停用 203.0.113.10:24125",
+            "wrapper_text": ""
+          }
+        ],
+        "row_texts": [
+          "203.0.113.10:24123\n香港-01\n\t\n10.0.0.8:443\n\tTCP + UDP\t\n\t\n\t",
+          "203.0.113.10:24124\n香港-01\n\t\ndb.internal.example.com:5432\n\tTCP\t\n\t\n\t",
+          "203.0.113.10:24125\n东京-02\n\t\n192.168.10.20:8080\n\tTCP\t\n\t\n\t"
+        ]
+      }
+    },
+    "390-dark": {
+      "overflow": {
+        "inner": 390,
+        "document": 390,
+        "body": 390,
+        "overflow": false
+      },
+      "screenshot": "web/screenshots/me-forwards-packages-2col/forwards-390-dark.png",
+      "cards": {
+        "count": 3,
+        "fields": [
+          "203.0.113.10:24123\n香港-01\n目标\n10.0.0.8:443\n协议\nTCP + UDP\n计费\n启用",
+          "203.0.113.10:24124\n香港-01\n目标\ndb.internal.example.com:5432\n协议\nTCP\n计费\n启用",
+          "203.0.113.10:24125\n东京-02\n目标\n192.168.10.20:8080\n协议\nTCP\n计费\n启用"
+        ],
+        "switches": [
+          {
+            "label": "停止把 203.0.113.10:24123 的流量计入套餐",
+            "wrapper_text": ""
+          },
+          {
+            "label": "停用 203.0.113.10:24123",
+            "wrapper_text": ""
+          },
+          {
+            "label": "把 203.0.113.10:24124 的流量计入套餐",
+            "wrapper_text": ""
+          },
+          {
+            "label": "启用 203.0.113.10:24124",
+            "wrapper_text": ""
+          },
+          {
+            "label": "把 203.0.113.10:24125 的流量计入套餐",
+            "wrapper_text": ""
+          },
+          {
+            "label": "停用 203.0.113.10:24125",
+            "wrapper_text": ""
+          }
+        ]
+      }
+    },
+    "1440-light": {
+      "overflow": {
+        "inner": 1440,
+        "document": 1440,
+        "body": 1440,
+        "overflow": false
+      },
+      "screenshot": "web/screenshots/me-forwards-packages-2col/forwards-1440-light.png",
+      "table": {
+        "headers": [
+          {
+            "text": "入口",
+            "align": "left",
+            "x": 280,
+            "w": 371.5
+          },
+          {
+            "text": "目标",
+            "align": "left",
+            "x": 651.5,
+            "w": 353.8
+          },
+          {
+            "text": "协议",
+            "align": "left",
+            "x": 1005.3,
+            "w": 150.6
+          },
+          {
+            "text": "计费",
+            "align": "center",
+            "x": 1155.9,
+            "w": 79.8
+          },
+          {
+            "text": "启用",
+            "align": "center",
+            "x": 1235.7,
+            "w": 79.8
+          },
+          {
+            "text": "操作",
+            "align": "right",
+            "x": 1315.4,
+            "w": 84.6
+          }
+        ],
+        "rows": 3,
+        "first_row": [
+          {
+            "x": 280,
+            "w": 371.5,
+            "align": "left"
+          },
+          {
+            "x": 651.5,
+            "w": 353.8,
+            "align": "left"
+          },
+          {
+            "x": 1005.3,
+            "w": 150.6,
+            "align": "left"
+          },
+          {
+            "x": 1155.9,
+            "w": 79.8,
+            "align": "center"
+          },
+          {
+            "x": 1235.7,
+            "w": 79.8,
+            "align": "center"
+          },
+          {
+            "x": 1315.4,
+            "w": 84.6,
+            "align": "right"
+          }
+        ],
+        "switches": [
+          {
+            "label": "停止把 203.0.113.10:24123 的流量计入套餐",
+            "wrapper_text": ""
+          },
+          {
+            "label": "停用 203.0.113.10:24123",
+            "wrapper_text": ""
+          },
+          {
+            "label": "把 203.0.113.10:24124 的流量计入套餐",
+            "wrapper_text": ""
+          },
+          {
+            "label": "启用 203.0.113.10:24124",
+            "wrapper_text": ""
+          },
+          {
+            "label": "把 203.0.113.10:24125 的流量计入套餐",
+            "wrapper_text": ""
+          },
+          {
+            "label": "停用 203.0.113.10:24125",
+            "wrapper_text": ""
+          }
+        ],
+        "row_texts": [
+          "203.0.113.10:24123\n香港-01\n\t\n10.0.0.8:443\n\tTCP + UDP\t\n\t\n\t",
+          "203.0.113.10:24124\n香港-01\n\t\ndb.internal.example.com:5432\n\tTCP\t\n\t\n\t",
+          "203.0.113.10:24125\n东京-02\n\t\n192.168.10.20:8080\n\tTCP\t\n\t\n\t"
+        ]
+      }
+    },
+    "390-light": {
+      "overflow": {
+        "inner": 390,
+        "document": 390,
+        "body": 390,
+        "overflow": false
+      },
+      "screenshot": "web/screenshots/me-forwards-packages-2col/forwards-390-light.png",
+      "cards": {
+        "count": 3,
+        "fields": [
+          "203.0.113.10:24123\n香港-01\n目标\n10.0.0.8:443\n协议\nTCP + UDP\n计费\n启用",
+          "203.0.113.10:24124\n香港-01\n目标\ndb.internal.example.com:5432\n协议\nTCP\n计费\n启用",
+          "203.0.113.10:24125\n东京-02\n目标\n192.168.10.20:8080\n协议\nTCP\n计费\n启用"
+        ],
+        "switches": [
+          {
+            "label": "停止把 203.0.113.10:24123 的流量计入套餐",
+            "wrapper_text": ""
+          },
+          {
+            "label": "停用 203.0.113.10:24123",
+            "wrapper_text": ""
+          },
+          {
+            "label": "把 203.0.113.10:24124 的流量计入套餐",
+            "wrapper_text": ""
+          },
+          {
+            "label": "启用 203.0.113.10:24124",
+            "wrapper_text": ""
+          },
+          {
+            "label": "把 203.0.113.10:24125 的流量计入套餐",
+            "wrapper_text": ""
+          },
+          {
+            "label": "停用 203.0.113.10:24125",
+            "wrapper_text": ""
+          }
+        ]
+      }
+    }
+  },
+  "packages": {
+    "1440-dark": {
+      "columns": 2,
+      "children": [
+        {
+          "x": 264,
+          "y": 207.4,
+          "w": 568,
+          "h": 405.5,
+          "right": 832,
+          "bottom": 612.9
+        },
+        {
+          "x": 848,
+          "y": 207.4,
+          "w": 568,
+          "h": 405.5,
+          "right": 1416,
+          "bottom": 612.9
+        }
+      ],
+      "progressbars": 2,
+      "timeline_rows": 4,
+      "restored_text": 2,
+      "recovered_duplicate": false,
+      "removed_reason": true,
+      "history_visible": true,
+      "history_text": "历史套餐\n1 张\n试用 · 10G\n已过期\n\n到期 2026-11-27\n\n9.8 GB / 10 GB",
+      "current_text": "已开通套餐\n2 张\n轻量 · 50G\n正常\n用量\n24.7 GB / 50 GB\n到期 2026-12-22\n重置 每月 1 日\n团队 · 1T\n已用尽\n节点倍率 ×1.5\n用量\n1 TB / 1 TB\n到期 2026-12-08\n重置 每月 1 日",
+      "history_rect": {
+        "x": 264,
+        "y": 501.7,
+        "w": 568,
+        "h": 111.3,
+        "right": 832,
+        "bottom": 612.9
+      },
+      "current_rect": {
+        "x": 264,
+        "y": 207.4,
+        "w": 568,
+        "h": 278.3,
+        "right": 832,
+        "bottom": 485.7
+      },
+      "timeline_rect": {
+        "x": 864,
+        "y": 258.3,
+        "w": 536,
+        "h": 209.6,
+        "right": 1400,
+        "bottom": 467.8
+      },
+      "timeline_text": "断流\n额度用尽\n\n服务器：香港-01\n\n1 小时前\n断流\n套餐过期 · 套餐停用\n\n服务器：东京-02\n\n2 小时前\n恢复\n\n服务器：香港-01\n\n1 天前\n恢复\n套餐过期\n\n服务器：东京-02\n\n2 天前",
+      "text": "跳到主内容\nPierWave\n\n资源\n\n概览\n服务器\n节点\n\n账号\n\n用户\n订阅\n套餐\n\n转发\n\n转发链\n链模板\n\n系统\n\n日志\n设置\nPierWave v0.19.3\n版本更新\nPierWave\n我的\n套餐\n探针\nA\nadmin\n套餐\nK\n\nkenji\n\n正常\n概览\n我的订阅\n我的转发\n套餐\n已开通套餐\n2 张\n轻量 · 50G\n正常\n用量\n24.7 GB / 50 GB\n到期 2026-12-22\n重置 每月 1 日\n团队 · 1T\n已用尽\n节点倍率 ×1.5\n用量\n1 TB / 1 TB\n到期 2026-12-08\n重置 每月 1 日\n历史套餐\n1 张\n试用 · 10G\n已过期\n\n到期 2026-11-27\n\n9.8 GB / 10 GB\n最近事件\n断流\n额度用尽\n\n服务器：香港-01\n\n1 小时前\n断流\n套餐过期 · 套餐停用\n\n服务器：东京-02\n\n2 小时前\n恢复\n\n服务器：香港-01\n\n1 天前\n恢复\n套餐过期\n\n服务器：东京-02\n\n2 天前",
+      "overflow": {
+        "inner": 1440,
+        "document": 1440,
+        "body": 1440,
+        "overflow": false
+      },
+      "screenshot": "web/screenshots/me-forwards-packages-2col/packages-1440-dark.png"
+    },
+    "390-dark": {
+      "columns": 1,
+      "children": [
+        {
+          "x": 24,
+          "y": 207.4,
+          "w": 342,
+          "h": 405.5,
+          "right": 366,
+          "bottom": 612.9
+        },
+        {
+          "x": 24,
+          "y": 628.9,
+          "w": 342,
+          "h": 276.5,
+          "right": 366,
+          "bottom": 905.4
+        }
+      ],
+      "progressbars": 2,
+      "timeline_rows": 4,
+      "restored_text": 2,
+      "recovered_duplicate": false,
+      "removed_reason": true,
+      "history_visible": true,
+      "history_text": "历史套餐\n1 张\n试用 · 10G\n已过期\n\n到期 2026-11-27\n\n9.8 GB / 10 GB",
+      "current_text": "已开通套餐\n2 张\n轻量 · 50G\n正常\n用量\n24.7 GB / 50 GB\n到期 2026-12-22\n重置 每月 1 日\n团队 · 1T\n已用尽\n节点倍率 ×1.5\n用量\n1 TB / 1 TB\n到期 2026-12-08\n重置 每月 1 日",
+      "history_rect": {
+        "x": 24,
+        "y": 501.7,
+        "w": 342,
+        "h": 111.3,
+        "right": 366,
+        "bottom": 612.9
+      },
+      "current_rect": {
+        "x": 24,
+        "y": 207.4,
+        "w": 342,
+        "h": 278.3,
+        "right": 366,
+        "bottom": 485.7
+      },
+      "timeline_rect": {
+        "x": 40,
+        "y": 679.8,
+        "w": 310,
+        "h": 209.6,
+        "right": 350,
+        "bottom": 889.4
+      },
+      "timeline_text": "断流\n额度用尽\n\n服务器：香港-01\n\n1 小时前\n断流\n套餐过期 · 套餐停用\n\n服务器：东京-02\n\n2 小时前\n恢复\n\n服务器：香港-01\n\n1 天前\n恢复\n套餐过期\n\n服务器：东京-02\n\n2 天前",
+      "text": "跳到主内容\n套餐\n探针\nA\n套餐\nK\n\nkenji\n\n正常\n概览\n我的订阅\n我的转发\n套餐\n已开通套餐\n2 张\n轻量 · 50G\n正常\n用量\n24.7 GB / 50 GB\n到期 2026-12-22\n重置 每月 1 日\n团队 · 1T\n已用尽\n节点倍率 ×1.5\n用量\n1 TB / 1 TB\n到期 2026-12-08\n重置 每月 1 日\n历史套餐\n1 张\n试用 · 10G\n已过期\n\n到期 2026-11-27\n\n9.8 GB / 10 GB\n最近事件\n断流\n额度用尽\n\n服务器：香港-01\n\n1 小时前\n断流\n套餐过期 · 套餐停用\n\n服务器：东京-02\n\n2 小时前\n恢复\n\n服务器：香港-01\n\n1 天前\n恢复\n套餐过期\n\n服务器：东京-02\n\n2 天前",
+      "overflow": {
+        "inner": 390,
+        "document": 390,
+        "body": 390,
+        "overflow": false
+      },
+      "screenshot": "web/screenshots/me-forwards-packages-2col/packages-390-dark.png"
+    },
+    "1440-light": {
+      "columns": 2,
+      "children": [
+        {
+          "x": 264,
+          "y": 207.4,
+          "w": 568,
+          "h": 405.5,
+          "right": 832,
+          "bottom": 612.9
+        },
+        {
+          "x": 848,
+          "y": 207.4,
+          "w": 568,
+          "h": 405.5,
+          "right": 1416,
+          "bottom": 612.9
+        }
+      ],
+      "progressbars": 2,
+      "timeline_rows": 4,
+      "restored_text": 2,
+      "recovered_duplicate": false,
+      "removed_reason": true,
+      "history_visible": true,
+      "history_text": "历史套餐\n1 张\n试用 · 10G\n已过期\n\n到期 2026-11-27\n\n9.8 GB / 10 GB",
+      "current_text": "已开通套餐\n2 张\n轻量 · 50G\n正常\n用量\n24.7 GB / 50 GB\n到期 2026-12-22\n重置 每月 1 日\n团队 · 1T\n已用尽\n节点倍率 ×1.5\n用量\n1 TB / 1 TB\n到期 2026-12-08\n重置 每月 1 日",
+      "history_rect": {
+        "x": 264,
+        "y": 501.7,
+        "w": 568,
+        "h": 111.3,
+        "right": 832,
+        "bottom": 612.9
+      },
+      "current_rect": {
+        "x": 264,
+        "y": 207.4,
+        "w": 568,
+        "h": 278.3,
+        "right": 832,
+        "bottom": 485.7
+      },
+      "timeline_rect": {
+        "x": 864,
+        "y": 258.3,
+        "w": 536,
+        "h": 209.6,
+        "right": 1400,
+        "bottom": 467.8
+      },
+      "timeline_text": "断流\n额度用尽\n\n服务器：香港-01\n\n1 小时前\n断流\n套餐过期 · 套餐停用\n\n服务器：东京-02\n\n2 小时前\n恢复\n\n服务器：香港-01\n\n1 天前\n恢复\n套餐过期\n\n服务器：东京-02\n\n2 天前",
+      "text": "跳到主内容\nPierWave\n\n资源\n\n概览\n服务器\n节点\n\n账号\n\n用户\n订阅\n套餐\n\n转发\n\n转发链\n链模板\n\n系统\n\n日志\n设置\nPierWave v0.19.3\n版本更新\nPierWave\n我的\n套餐\n探针\nA\nadmin\n套餐\nK\n\nkenji\n\n正常\n概览\n我的订阅\n我的转发\n套餐\n已开通套餐\n2 张\n轻量 · 50G\n正常\n用量\n24.7 GB / 50 GB\n到期 2026-12-22\n重置 每月 1 日\n团队 · 1T\n已用尽\n节点倍率 ×1.5\n用量\n1 TB / 1 TB\n到期 2026-12-08\n重置 每月 1 日\n历史套餐\n1 张\n试用 · 10G\n已过期\n\n到期 2026-11-27\n\n9.8 GB / 10 GB\n最近事件\n断流\n额度用尽\n\n服务器：香港-01\n\n1 小时前\n断流\n套餐过期 · 套餐停用\n\n服务器：东京-02\n\n2 小时前\n恢复\n\n服务器：香港-01\n\n1 天前\n恢复\n套餐过期\n\n服务器：东京-02\n\n2 天前",
+      "overflow": {
+        "inner": 1440,
+        "document": 1440,
+        "body": 1440,
+        "overflow": false
+      },
+      "screenshot": "web/screenshots/me-forwards-packages-2col/packages-1440-light.png"
+    },
+    "390-light": {
+      "columns": 1,
+      "children": [
+        {
+          "x": 24,
+          "y": 207.4,
+          "w": 342,
+          "h": 405.5,
+          "right": 366,
+          "bottom": 612.9
+        },
+        {
+          "x": 24,
+          "y": 628.9,
+          "w": 342,
+          "h": 276.5,
+          "right": 366,
+          "bottom": 905.4
+        }
+      ],
+      "progressbars": 2,
+      "timeline_rows": 4,
+      "restored_text": 2,
+      "recovered_duplicate": false,
+      "removed_reason": true,
+      "history_visible": true,
+      "history_text": "历史套餐\n1 张\n试用 · 10G\n已过期\n\n到期 2026-11-27\n\n9.8 GB / 10 GB",
+      "current_text": "已开通套餐\n2 张\n轻量 · 50G\n正常\n用量\n24.7 GB / 50 GB\n到期 2026-12-22\n重置 每月 1 日\n团队 · 1T\n已用尽\n节点倍率 ×1.5\n用量\n1 TB / 1 TB\n到期 2026-12-08\n重置 每月 1 日",
+      "history_rect": {
+        "x": 24,
+        "y": 501.7,
+        "w": 342,
+        "h": 111.3,
+        "right": 366,
+        "bottom": 612.9
+      },
+      "current_rect": {
+        "x": 24,
+        "y": 207.4,
+        "w": 342,
+        "h": 278.3,
+        "right": 366,
+        "bottom": 485.7
+      },
+      "timeline_rect": {
+        "x": 40,
+        "y": 679.8,
+        "w": 310,
+        "h": 209.6,
+        "right": 350,
+        "bottom": 889.4
+      },
+      "timeline_text": "断流\n额度用尽\n\n服务器：香港-01\n\n1 小时前\n断流\n套餐过期 · 套餐停用\n\n服务器：东京-02\n\n2 小时前\n恢复\n\n服务器：香港-01\n\n1 天前\n恢复\n套餐过期\n\n服务器：东京-02\n\n2 天前",
+      "text": "跳到主内容\n套餐\n探针\nA\n套餐\nK\n\nkenji\n\n正常\n概览\n我的订阅\n我的转发\n套餐\n已开通套餐\n2 张\n轻量 · 50G\n正常\n用量\n24.7 GB / 50 GB\n到期 2026-12-22\n重置 每月 1 日\n团队 · 1T\n已用尽\n节点倍率 ×1.5\n用量\n1 TB / 1 TB\n到期 2026-12-08\n重置 每月 1 日\n历史套餐\n1 张\n试用 · 10G\n已过期\n\n到期 2026-11-27\n\n9.8 GB / 10 GB\n最近事件\n断流\n额度用尽\n\n服务器：香港-01\n\n1 小时前\n断流\n套餐过期 · 套餐停用\n\n服务器：东京-02\n\n2 小时前\n恢复\n\n服务器：香港-01\n\n1 天前\n恢复\n套餐过期\n\n服务器：东京-02\n\n2 天前",
+      "overflow": {
+        "inner": 390,
+        "document": 390,
+        "body": 390,
+        "overflow": false
+      },
+      "screenshot": "web/screenshots/me-forwards-packages-2col/packages-390-light.png"
+    }
+  },
+  "empty": {
+    "noPackages": {
+      "text": "套餐\nK\n\nkenji\n\n未绑定套餐\n概览\n我的订阅\n我的转发\n套餐\n\n还没有套餐\n\n请联系管理员开通套餐，开通后额度与订阅会自动显示在这里。",
+      "one_column": true,
+      "screenshot": "web/screenshots/me-forwards-packages-2col/packages-empty-1440-light.png"
+    },
+    "noEvents": {
+      "text": "套餐\nK\n\nkenji\n\n正常\n概览\n我的订阅\n我的转发\n套餐\n已开通套餐\n2 张\n轻量 · 50G\n正常\n用量\n24.7 GB / 50 GB\n到期 2026-12-22\n重置 每月 1 日\n团队 · 1T\n已用尽\n节点倍率 ×1.5\n用量\n1 TB / 1 TB\n到期 2026-12-08\n重置 每月 1 日\n历史套餐\n1 张\n试用 · 10G\n已过期\n\n到期 2026-11-27\n\n9.8 GB / 10 GB\n最近事件\n\n暂无事件\n\n一切正常时这里不会出现记录；断流或恢复后会自动显示。",
+      "empty": true,
+      "screenshot": "web/screenshots/me-forwards-packages-2col/packages-no-events-390-dark.png"
+    }
+  },
+  "english": {
+    "forwards": {
+      "overflow": {
+        "inner": 390,
+        "document": 390,
+        "body": 390,
+        "overflow": false
+      },
+      "screenshot": "web/screenshots/me-forwards-packages-2col/forwards-390-en-light.png"
+    },
+    "packages": {
+      "overflow": {
+        "inner": 1440,
+        "document": 1440,
+        "body": 1440,
+        "overflow": false
+      },
+      "columns": 2,
+      "history": true,
+      "noDuplicate": true,
+      "text": "Packages\nK\n\nkenji\n\nActive\nOverview\nSubscription\nForwards\nPackages\nActive packages\n2 packages\n轻量 · 50G\nActive\nUsage\n24.7 GB / 50 GB\nExpires 2026-12-22\nReset Day 1 each month\n团队 · 1T\nExhausted\nNode ratio ×1.5\nUsage\n1 TB / 1 TB\nExpires 2026-12-08\nReset Day 1 each month\nPackage history\n1 package\n试用 · 10",
+      "screenshot": "web/screenshots/me-forwards-packages-2col/packages-1440-en-light.png"
+    }
+  },
+  "ok": true
+}

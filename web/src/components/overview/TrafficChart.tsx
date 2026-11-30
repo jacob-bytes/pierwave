@@ -48,9 +48,19 @@ function formatDayTick(value: string): string {
  * 累计只保留一个 chip：显示窗口内最后一天的累计值。不再画累计线，也就
  * 不需要第二根 Y 轴；逐日累计在 tooltip 里给。
  */
-export function TrafficLegend({ days }: { days?: readonly TrafficDay[] }) {
+export function TrafficLegend({
+  days,
+  showCumulative = true,
+}: {
+  days?: readonly TrafficDay[];
+  /**
+   * 卡片头部已经单独给出「近 7 天 X」时置 false：图例里的累计 chip 是同一
+   * 个窗口总量的第二种说法，不再重复展示。
+   */
+  showCumulative?: boolean;
+}) {
   const cumulative =
-    days && days.length > 1
+    showCumulative && days && days.length > 1
       ? cumulativeSeries(days)[days.length - 1]?.cumulative
       : undefined;
 

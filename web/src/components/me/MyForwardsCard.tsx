@@ -8,7 +8,12 @@ import {
   Trash2Icon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { EmptyState, ListError, ProtocolBadge } from "@/components/common";
+import {
+  EmptyState,
+  ListError,
+  MobileDataCard,
+  ProtocolBadge,
+} from "@/components/common";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -33,6 +38,15 @@ import {
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import type {
   MeForward,
   MeForwardQuota,
@@ -44,6 +58,11 @@ import { copyText } from "@/lib/clipboard";
 import { errorText, isNotFound } from "@/lib/errors";
 import { formatForwardTarget } from "@/lib/forwards";
 import {
+  FORWARD_COLUMNS,
+  forwardCellClass,
+  forwardHeadClass,
+} from "@/lib/meForwardsTable";
+import {
   createGate,
   entryLabel,
   forwardServersReason,
@@ -54,6 +73,8 @@ import {
   useMyForwards,
   useUpdateMyForward,
 } from "@/lib/queries";
+import { useIsDesktop } from "@/lib/useIsDesktop";
+import { cn } from "@/lib/utils";
 import { t, useI18n } from "@/i18n";
 import { MyForwardFormDialog } from "@/components/me/MyForwardFormDialog";
 
@@ -154,7 +175,127 @@ function QuotaBadge({
   );
 }
 
-function ForwardRow({
+/**
+ * 「计费」开关：只保留控件本身，状态由 `aria-checked` 与位置表达；
+ * 表头 / 卡片字段标签已经说明这一列是什么，旁边不再重复文字。
+ */
+function BillingSwitch({ forward }: { forward: MeForward }) {
+  const { t } = useI18n();
+  const update = useUpdateMyForward();
+  const address = entryLabel(forward);
+  const countTraffic = Boolean(forward.count_traffic);
+
+  return (
+    <Switch
+      size="sm"
+      className="after:-inset-x-3.5 after:-inset-y-3.5"
+      checked={countTraffic}
+      disabled={update.isPending}
+      title={t("me.forwards.countTrafficHint")}
+      aria-label={t(
+        countTraffic
+          ? "me.forwards.countTrafficOffAria"
+          : "me.forwards.countTrafficOnAria",
+        { address },
+      )}
+      onCheckedChange={(checked) => {
+        update.mutate(
+          { id: forward.id, count_traffic: checked },
+          {
+            onSuccess: () => {
+              toast.success(
+                checked
+                  ? t("me.forwards.countTrafficOnToast", { address })
+                  : t("me.forwards.countTrafficOffToast", { address }),
+              );
+            },
+            onError: (error) => {
+              toast.error(
+                errorText(error, t("me.forwards.countTrafficError")),
+              );
+            },
+          },
+        );
+      }}
+    />
+  );
+}
+
+/** 「启用」开关：同上，只留开关，状态有 `aria-checked`。 */
+function EnabledSwitch({ forward }: { forward: MeForward }) {
+  const { t } = useI18n();
+  const update = useUpdateMyForward();
+  const address = entryLabel(forward);
+  const enabled = Boolean(forward.enabled);
+
+  return (
+    <Switch
+      size="sm"
+      className="after:-inset-x-3.5 after:-inset-y-3.5"
+      checked={enabled}
+      disabled={update.isPending}
+      aria-label={t("me.forwards.toggleAria", {
+        action: enabled
+          ? t("me.forwards.disableAction")
+          : t("me.forwards.enableAction"),
+        address,
+      })}
+      onCheckedChange={(checked) => {
+        update.mutate(
+          { id: forward.id, enabled: checked },
+          {
+            onSuccess: () => {
+              toast.success(
+                checked
+                  ? t("me.forwards.enabledToast", { address })
+                  : t("me.forwards.disabledToast", { address }),
+              );
+            },
+            onError: (error) => {
+              toast.error(errorText(error, t("me.forwards.toggleError")));
+            },
+          },
+        );
+      }}
+    />
+  );
+}
+
+/** 入口地址 + 复制：桌面表格与窄屏卡片共用同一段地址文案。 */
+function EntryAddress({
+  forward,
+  className,
+}: {
+  forward: MeForward;
+  className?: string;
+}) {
+  const { t } = useI18n();
+  const address = entryLabel(forward);
+
+  return (
+    <div className={cn("flex min-w-0 items-center gap-1.5", className)}>
+      <code
+        className="min-w-0 truncate rounded-md bg-muted px-2 py-1 font-mono text-xs tabular-nums text-foreground/90"
+        title={address}
+      >
+        {address}
+      </code>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        className="shrink-0"
+        aria-label={t("me.forwards.copyAria", { address })}
+        title={t("common.copy")}
+        disabled={address === "—"}
+        onClick={() => void copyEntryAddress(address)}
+      >
+        <CopyIcon className="size-3.5" />
+      </Button>
+    </div>
+  );
+}
+
+function DeleteForwardButton({
   forward,
   onDelete,
 }: {
@@ -162,132 +303,118 @@ function ForwardRow({
   onDelete: () => void;
 }) {
   const { t } = useI18n();
-  const update = useUpdateMyForward();
   const address = entryLabel(forward);
-  const enabled = Boolean(forward.enabled);
-  const countTraffic = Boolean(forward.count_traffic);
+  return (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      aria-label={t("me.forwards.removeAria", { address })}
+      title={t("common.delete")}
+      onClick={onDelete}
+    >
+      <Trash2Icon className="size-3.5 text-muted-foreground" />
+    </Button>
+  );
+}
+
+/**
+ * 桌面行：入口 / 目标 / 协议 / 计费 / 启用 / 操作。
+ *
+ * 五列都是单行内容，行高保持 40px 基线；入口的服务器名收进同一行的
+ * 次要文本，不再换行撑高表格。
+ */
+function ForwardRow({
+  forward,
+  onDelete,
+}: {
+  forward: MeForward;
+  onDelete: () => void;
+}) {
   const target = formatForwardTarget(forward.target_host, forward.target_port);
 
   return (
-    <li className="flex flex-col gap-2.5 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
-      <div className="min-w-0 space-y-1">
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-          <code
-            className="max-w-full truncate rounded-md bg-muted px-2 py-1 font-mono text-xs text-foreground/90"
-            title={address}
+    <TableRow>
+      <TableCell className={cn("px-4", forwardCellClass("entry"))}>
+        <div className="flex min-w-0 items-center gap-1.5">
+          <EntryAddress forward={forward} />
+          <span
+            className="min-w-0 truncate text-xs font-normal text-muted-foreground"
+            title={forward.server_name || "—"}
           >
-            {address}
-          </code>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t("me.forwards.copyAria", { address })}
-            title={t("common.copy")}
-            disabled={address === "—"}
-            onClick={() => void copyEntryAddress(address)}
-          >
-            <CopyIcon className="size-3.5" />
-          </Button>
-          <ProtocolBadge protocol={forward.protocol} />
-        </div>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-          <span>
-            {t("me.forwards.target")}{" "}
-            <span className="font-mono text-foreground/80" title={target}>
-              {target}
-            </span>
+            {forward.server_name || "—"}
           </span>
-          <span className="truncate">{forward.server_name || "—"}</span>
         </div>
-      </div>
-
-      <div className="flex shrink-0 items-center gap-2">
-        <Switch
-          size="sm"
-          className="after:-inset-x-3.5 after:-inset-y-3.5"
-          checked={enabled}
-          disabled={update.isPending}
-          aria-label={t("me.forwards.toggleAria", {
-            action: enabled
-              ? t("me.forwards.disableAction")
-              : t("me.forwards.enableAction"),
-            address,
-          })}
-          onCheckedChange={(checked) => {
-            update.mutate(
-              { id: forward.id, enabled: checked },
-              {
-                onSuccess: () => {
-                  toast.success(
-                    checked
-                      ? t("me.forwards.enabledToast", { address })
-                      : t("me.forwards.disabledToast", { address }),
-                  );
-                },
-                onError: (error) => {
-                  toast.error(
-                    errorText(error, t("me.forwards.toggleError")),
-                  );
-                },
-              },
-            );
-          }}
-        />
-        <span className="w-8 text-xs text-muted-foreground">
-          {enabled ? t("common.enabled") : t("common.disabled")}
+      </TableCell>
+      <TableCell
+        className={cn("px-4 text-muted-foreground", forwardCellClass("target"))}
+      >
+        <span className="block truncate" title={target}>
+          {target}
         </span>
-        <div
-          className="flex items-center gap-1.5"
-          title={t("me.forwards.countTrafficHint")}
-        >
-          <Switch
-            size="sm"
-            className="after:-inset-x-3.5 after:-inset-y-3.5"
-            checked={countTraffic}
-            disabled={update.isPending}
-            aria-label={t(
-              countTraffic
-                ? "me.forwards.countTrafficOffAria"
-                : "me.forwards.countTrafficOnAria",
-              { address },
-            )}
-            onCheckedChange={(checked) => {
-              update.mutate(
-                { id: forward.id, count_traffic: checked },
-                {
-                  onSuccess: () => {
-                    toast.success(
-                      checked
-                        ? t("me.forwards.countTrafficOnToast", { address })
-                        : t("me.forwards.countTrafficOffToast", { address }),
-                    );
-                  },
-                  onError: (error) => {
-                    toast.error(
-                      errorText(error, t("me.forwards.countTrafficError")),
-                    );
-                  },
-                },
-              );
-            }}
-          />
-          <span className="whitespace-nowrap text-xs text-muted-foreground">
-            {countTraffic
-              ? t("me.forwards.countTrafficOn")
-              : t("me.forwards.countTrafficOff")}
-          </span>
+      </TableCell>
+      <TableCell className={cn("px-4", forwardCellClass("protocol"))}>
+        <ProtocolBadge protocol={forward.protocol} />
+      </TableCell>
+      <TableCell className={cn("px-4", forwardCellClass("billing"))}>
+        <div className="flex justify-center">
+          <BillingSwitch forward={forward} />
         </div>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t("me.forwards.removeAria", { address })}
-          title={t("common.delete")}
-          onClick={onDelete}
-        >
-          <Trash2Icon className="size-3.5 text-muted-foreground" />
-        </Button>
-      </div>
-    </li>
+      </TableCell>
+      <TableCell className={cn("px-4", forwardCellClass("enabled"))}>
+        <div className="flex justify-center">
+          <EnabledSwitch forward={forward} />
+        </div>
+      </TableCell>
+      <TableCell className={cn("px-4", forwardCellClass("actions"))}>
+        <div className="flex justify-end">
+          <DeleteForwardButton forward={forward} onDelete={onDelete} />
+        </div>
+      </TableCell>
+    </TableRow>
+  );
+}
+
+/**
+ * 窄屏卡片：入口为标题（含复制），服务器为副标题，字段带明确标签。
+ * 开关仍是同一个控件，只靠标签区分「计费 / 启用」。
+ */
+function ForwardCard({
+  forward,
+  onDelete,
+}: {
+  forward: MeForward;
+  onDelete: () => void;
+}) {
+  const { t } = useI18n();
+  const target = formatForwardTarget(forward.target_host, forward.target_port);
+
+  return (
+    <MobileDataCard
+      title={<EntryAddress forward={forward} />}
+      subtitle={forward.server_name || "—"}
+      subtitleMono={false}
+      actions={
+        <DeleteForwardButton forward={forward} onDelete={onDelete} />
+      }
+      fields={[
+        {
+          label: t("me.forwards.columns.target"),
+          value: <span className="font-mono tabular-nums">{target}</span>,
+        },
+        {
+          label: t("me.forwards.columns.protocol"),
+          value: <ProtocolBadge protocol={forward.protocol} />,
+        },
+        {
+          label: t("me.forwards.columns.billing"),
+          value: <BillingSwitch forward={forward} />,
+        },
+        {
+          label: t("me.forwards.columns.enabled"),
+          value: <EnabledSwitch forward={forward} />,
+        },
+      ]}
+    />
   );
 }
 
@@ -302,6 +429,7 @@ function ForwardRow({
  */
 export function MyForwardsCard({ summary }: { summary: MeSummary }) {
   useI18n();
+  const isDesktop = useIsDesktop();
   const forwards = useMyForwards();
   const remove = useDeleteMyForward();
   const [formOpen, setFormOpen] = useState(false);
@@ -442,15 +570,47 @@ export function MyForwardsCard({ summary }: { summary: MeSummary }) {
                 </Alert>
               )
             ) : null}
-            <ul className="divide-y divide-border">
-              {items.map((forward) => (
-                <ForwardRow
-                  key={forward.id}
-                  forward={forward}
-                  onDelete={() => setDeleteTarget(forward)}
-                />
-              ))}
-            </ul>
+            {isDesktop ? (
+              <Table className="min-w-[760px]">
+                <TableCaption className="sr-only">
+                  {t("me.forwards.tableCaption")}
+                </TableCaption>
+                <TableHeader className="bg-muted/30">
+                  <TableRow>
+                    {FORWARD_COLUMNS.map((column) => (
+                      <TableHead
+                        key={column.key}
+                        className={cn(
+                          "h-9 px-4 text-xs font-[550] tracking-wide text-muted-foreground",
+                          forwardHeadClass(column.key),
+                        )}
+                      >
+                        {t(column.labelKey)}
+                      </TableHead>
+                    ))}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {items.map((forward) => (
+                    <ForwardRow
+                      key={forward.id}
+                      forward={forward}
+                      onDelete={() => setDeleteTarget(forward)}
+                    />
+                  ))}
+                </TableBody>
+              </Table>
+            ) : (
+              <div className="space-y-3">
+                {items.map((forward) => (
+                  <ForwardCard
+                    key={forward.id}
+                    forward={forward}
+                    onDelete={() => setDeleteTarget(forward)}
+                  />
+                ))}
+              </div>
+            )}
           </div>
         )}
       </CardContent>

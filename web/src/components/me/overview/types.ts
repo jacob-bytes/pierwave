@@ -1,4 +1,8 @@
-import type { MePackageSummary, MeUsage } from "@/lib/api";
+import type {
+  MePackageSummary,
+  MeUsage,
+  TrafficDay,
+} from "@/lib/api";
 import type { OverviewTone } from "@/lib/meOverview";
 
 /**
@@ -11,9 +15,6 @@ export interface OverviewCardProps {
   plan: MePackageSummary | null;
   usage: MeUsage;
   overQuota: boolean;
-  /** 已用比例（0..100）；不限量时为 null。 */
-  usedPercent: number | null;
-  remainingTone: OverviewTone;
   expiryTone: OverviewTone;
   /** 今日计费流量；拿不到时为 null，右侧整项不渲染。 */
   todayBytes: number | null;
@@ -24,8 +25,6 @@ export interface OverviewCardProps {
    * undefined = 旧后端 / 匹配不到实例，整项隐藏。
    */
   resetDay: number | null | undefined;
-  /** 卡片右下角的次要账号信息。 */
-  username: string;
-  /** 打开「修改密码」对话框；入口只保留在这个次要位置。 */
-  onChangePassword: () => void;
+  /** `/me/traffic?days=7` 的逐日序列；null / 空 = 没采样，画空态柱。 */
+  trafficDays: readonly TrafficDay[] | null;
 }

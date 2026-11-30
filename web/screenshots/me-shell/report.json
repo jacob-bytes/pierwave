@@ -1,0 +1,3265 @@
+{
+  "base": "http://127.0.0.1:62749",
+  "dist": "web/dist",
+  "generatedAt": "2026-11-30T14:24:04.247Z",
+  "screenshots": [
+    "overview-1440-dark.png",
+    "sidebar-1440-dark-collapsed.png",
+    "header-1440-dark.png",
+    "plan-card-1440-dark.png",
+    "traffic-card-1440-dark.png",
+    "mini-bars-1440-dark.png",
+    "overview-1440-light.png",
+    "sidebar-1440-light-collapsed.png",
+    "header-1440-light.png",
+    "plan-card-1440-light.png",
+    "traffic-card-1440-light.png",
+    "mini-bars-1440-light.png",
+    "overview-390-dark.png",
+    "header-390-dark.png",
+    "plan-card-390-dark.png",
+    "traffic-card-390-dark.png",
+    "mini-bars-390-dark.png",
+    "overview-390-light.png",
+    "header-390-light.png",
+    "plan-card-390-light.png",
+    "traffic-card-390-light.png",
+    "mini-bars-390-light.png",
+    "expanded-overview-1440-dark.png",
+    "sidebar-1440-dark-expanded.png",
+    "expanded-header-1440-dark.png",
+    "expanded-plan-card-1440-dark.png",
+    "expanded-traffic-card-1440-dark.png",
+    "expanded-mini-bars-1440-dark.png",
+    "admin-overview-1440-dark.png",
+    "sidebar-1440-dark-admin.png",
+    "admin-header-1440-dark.png",
+    "admin-plan-card-1440-dark.png",
+    "admin-traffic-card-1440-dark.png",
+    "admin-mini-bars-1440-dark.png",
+    "tabs-before-1440-dark.png",
+    "tabs-after-1440-dark.png",
+    "drawer-390-dark.png",
+    "empty-plan-card-1440-dark.png",
+    "empty-mini-bars-1440-dark.png"
+  ],
+  "checks": [
+    {
+      "name": "1440/dark: 非管理员在 /me 默认折叠（56px）",
+      "ok": true,
+      "detail": "56"
+    },
+    {
+      "name": "1440/dark: 内容宽度 ≤1200px（实测 1200px）",
+      "ok": true,
+      "detail": "1200"
+    },
+    {
+      "name": "1440/dark: 1200px 内容区水平居中（左右 68 / 68px）",
+      "ok": true,
+      "detail": "{\"left\":68,\"right\":68,\"width\":1200}"
+    },
+    {
+      "name": "1440/dark: 文档 / 内容区没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384}"
+    },
+    {
+      "name": "1440/dark: 页面只有一个 h1 且 sr-only（概览）",
+      "ok": true,
+      "detail": "{\"count\":1,\"className\":\"sr-only\",\"text\":\"概览\",\"box\":{\"left\":147,\"top\":79,\"right\":148,\"bottom\":80,\"width\":1,\"height\":1}}"
+    },
+    {
+      "name": "1440/dark: 页面级刷新按钮已移除（顶栏保留 1 个）",
+      "ok": true,
+      "detail": "{\"main\":0,\"topbar\":1}"
+    },
+    {
+      "name": "1440/dark: 不再出现「这里只显示你自己的数据」",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "1440/dark: 页头含头像 / 用户名 / 状态",
+      "ok": true,
+      "detail": "{\"left\":148,\"top\":80,\"right\":1348,\"bottom\":120,\"width\":1200,\"height\":40}"
+    },
+    {
+      "name": "1440/dark: 套餐卡三格（已用 / 今日 / 7 天日均）",
+      "ok": true,
+      "detail": "[\"已用\",\"今日用量\",\"近 7 天日均\"]"
+    },
+    {
+      "name": "1440/dark: 三格之间是 2 条 1px 竖分隔线",
+      "ok": true,
+      "detail": "[[0,1],[0,1],[0,0]]"
+    },
+    {
+      "name": "1440/dark: 7 天日均后有一排 7 根迷你柱",
+      "ok": true,
+      "detail": "7"
+    },
+    {
+      "name": "1440/dark: 柱子高度按日用量变化（非全 0）",
+      "ok": true,
+      "detail": "[[9.46875,4],[16.25,4],[2,4],[21.671875,4],[28,4],[5.859375,4],[15.34375,4]]"
+    },
+    {
+      "name": "1440/dark: 流量卡只出现一处「近 7 天」",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "1440/dark: 图例不再重复累计总量",
+      "ok": true,
+      "detail": "近 7 天21.4 GB下行上行11/2411/2511/2611/2711/2811/2911/3002 GB4 GB6 GB8 GB"
+    },
+    {
+      "name": "1440/dark: 总量 22px 且 tabular-nums",
+      "ok": true,
+      "detail": "{\"text\":\"近 7 天21.4 GB\",\"title\":\"按 UTC+8 自然日统计。\",\"fontSize\":\"22px\",\"fontVariantNumeric\":\"tabular-nums\"}"
+    },
+    {
+      "name": "1440/dark: 口径说明在 title tooltip 且包含 UTC+8",
+      "ok": true,
+      "detail": "按 UTC+8 自然日统计。"
+    },
+    {
+      "name": "1440/dark: 下划线贴底、高 2px、与当前标签同宽",
+      "ok": true,
+      "detail": "{\"indicator\":{\"left\":0,\"width\":52,\"height\":2},\"active\":{\"left\":0,\"width\":52}}"
+    },
+    {
+      "name": "1440/dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "1440/light: 非管理员在 /me 默认折叠（56px）",
+      "ok": true,
+      "detail": "56"
+    },
+    {
+      "name": "1440/light: 内容宽度 ≤1200px（实测 1200px）",
+      "ok": true,
+      "detail": "1200"
+    },
+    {
+      "name": "1440/light: 1200px 内容区水平居中（左右 68 / 68px）",
+      "ok": true,
+      "detail": "{\"left\":68,\"right\":68,\"width\":1200}"
+    },
+    {
+      "name": "1440/light: 文档 / 内容区没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384}"
+    },
+    {
+      "name": "1440/light: 页面只有一个 h1 且 sr-only（概览）",
+      "ok": true,
+      "detail": "{\"count\":1,\"className\":\"sr-only\",\"text\":\"概览\",\"box\":{\"left\":147,\"top\":79,\"right\":148,\"bottom\":80,\"width\":1,\"height\":1}}"
+    },
+    {
+      "name": "1440/light: 页面级刷新按钮已移除（顶栏保留 1 个）",
+      "ok": true,
+      "detail": "{\"main\":0,\"topbar\":1}"
+    },
+    {
+      "name": "1440/light: 不再出现「这里只显示你自己的数据」",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "1440/light: 页头含头像 / 用户名 / 状态",
+      "ok": true,
+      "detail": "{\"left\":148,\"top\":80,\"right\":1348,\"bottom\":120,\"width\":1200,\"height\":40}"
+    },
+    {
+      "name": "1440/light: 套餐卡三格（已用 / 今日 / 7 天日均）",
+      "ok": true,
+      "detail": "[\"已用\",\"今日用量\",\"近 7 天日均\"]"
+    },
+    {
+      "name": "1440/light: 三格之间是 2 条 1px 竖分隔线",
+      "ok": true,
+      "detail": "[[0,1],[0,1],[0,0]]"
+    },
+    {
+      "name": "1440/light: 7 天日均后有一排 7 根迷你柱",
+      "ok": true,
+      "detail": "7"
+    },
+    {
+      "name": "1440/light: 柱子高度按日用量变化（非全 0）",
+      "ok": true,
+      "detail": "[[9.46875,4],[16.25,4],[2,4],[21.671875,4],[28,4],[5.859375,4],[15.34375,4]]"
+    },
+    {
+      "name": "1440/light: 流量卡只出现一处「近 7 天」",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "1440/light: 图例不再重复累计总量",
+      "ok": true,
+      "detail": "近 7 天21.4 GB下行上行11/2411/2511/2611/2711/2811/2911/3002 GB4 GB6 GB8 GB"
+    },
+    {
+      "name": "1440/light: 总量 22px 且 tabular-nums",
+      "ok": true,
+      "detail": "{\"text\":\"近 7 天21.4 GB\",\"title\":\"按 UTC+8 自然日统计。\",\"fontSize\":\"22px\",\"fontVariantNumeric\":\"tabular-nums\"}"
+    },
+    {
+      "name": "1440/light: 口径说明在 title tooltip 且包含 UTC+8",
+      "ok": true,
+      "detail": "按 UTC+8 自然日统计。"
+    },
+    {
+      "name": "1440/light: 下划线贴底、高 2px、与当前标签同宽",
+      "ok": true,
+      "detail": "{\"indicator\":{\"left\":0,\"width\":52,\"height\":2},\"active\":{\"left\":0,\"width\":52}}"
+    },
+    {
+      "name": "1440/light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "390/dark: 390 桌面侧栏隐藏",
+      "ok": true,
+      "detail": "{\"display\":\"none\",\"width\":0}"
+    },
+    {
+      "name": "390/dark: 内容宽度 ≤1200px（实测 342px）",
+      "ok": true,
+      "detail": "342"
+    },
+    {
+      "name": "390/dark: 文档 / 内容区没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390}"
+    },
+    {
+      "name": "390/dark: 页面只有一个 h1 且 sr-only（概览）",
+      "ok": true,
+      "detail": "{\"count\":1,\"className\":\"sr-only\",\"text\":\"概览\",\"box\":{\"left\":23,\"top\":79,\"right\":24,\"bottom\":80,\"width\":1,\"height\":1}}"
+    },
+    {
+      "name": "390/dark: 页面级刷新按钮已移除（顶栏保留 1 个）",
+      "ok": true,
+      "detail": "{\"main\":0,\"topbar\":1}"
+    },
+    {
+      "name": "390/dark: 不再出现「这里只显示你自己的数据」",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "390/dark: 页头含头像 / 用户名 / 状态",
+      "ok": true,
+      "detail": "{\"left\":24,\"top\":80,\"right\":366,\"bottom\":120,\"width\":342,\"height\":40}"
+    },
+    {
+      "name": "390/dark: 套餐卡三格（已用 / 今日 / 7 天日均）",
+      "ok": true,
+      "detail": "[\"已用\",\"今日用量\",\"近 7 天日均\"]"
+    },
+    {
+      "name": "390/dark: 三格之间是 2 条 1px 竖分隔线",
+      "ok": true,
+      "detail": "[[0,1],[0,1],[0,0]]"
+    },
+    {
+      "name": "390/dark: 7 天日均后有一排 7 根迷你柱",
+      "ok": true,
+      "detail": "7"
+    },
+    {
+      "name": "390/dark: 柱子高度按日用量变化（非全 0）",
+      "ok": true,
+      "detail": "[[9.46875,4],[16.25,4],[2,4],[21.671875,4],[28,4],[5.859375,4],[15.34375,4]]"
+    },
+    {
+      "name": "390/dark: 流量卡只出现一处「近 7 天」",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "390/dark: 图例不再重复累计总量",
+      "ok": true,
+      "detail": "近 7 天21.4 GB下行上行11/2411/2511/2611/2711/2811/2911/3002 GB4 GB6 GB8 GB"
+    },
+    {
+      "name": "390/dark: 总量 22px 且 tabular-nums",
+      "ok": true,
+      "detail": "{\"text\":\"近 7 天21.4 GB\",\"title\":\"按 UTC+8 自然日统计。\",\"fontSize\":\"22px\",\"fontVariantNumeric\":\"tabular-nums\"}"
+    },
+    {
+      "name": "390/dark: 口径说明在 title tooltip 且包含 UTC+8",
+      "ok": true,
+      "detail": "按 UTC+8 自然日统计。"
+    },
+    {
+      "name": "390/dark: 下划线贴底、高 2px、与当前标签同宽",
+      "ok": true,
+      "detail": "{\"indicator\":{\"left\":0,\"width\":52,\"height\":2},\"active\":{\"left\":0,\"width\":52}}"
+    },
+    {
+      "name": "390/dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "390/light: 390 桌面侧栏隐藏",
+      "ok": true,
+      "detail": "{\"display\":\"none\",\"width\":0}"
+    },
+    {
+      "name": "390/light: 内容宽度 ≤1200px（实测 342px）",
+      "ok": true,
+      "detail": "342"
+    },
+    {
+      "name": "390/light: 文档 / 内容区没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390}"
+    },
+    {
+      "name": "390/light: 页面只有一个 h1 且 sr-only（概览）",
+      "ok": true,
+      "detail": "{\"count\":1,\"className\":\"sr-only\",\"text\":\"概览\",\"box\":{\"left\":23,\"top\":79,\"right\":24,\"bottom\":80,\"width\":1,\"height\":1}}"
+    },
+    {
+      "name": "390/light: 页面级刷新按钮已移除（顶栏保留 1 个）",
+      "ok": true,
+      "detail": "{\"main\":0,\"topbar\":1}"
+    },
+    {
+      "name": "390/light: 不再出现「这里只显示你自己的数据」",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "390/light: 页头含头像 / 用户名 / 状态",
+      "ok": true,
+      "detail": "{\"left\":24,\"top\":80,\"right\":366,\"bottom\":120,\"width\":342,\"height\":40}"
+    },
+    {
+      "name": "390/light: 套餐卡三格（已用 / 今日 / 7 天日均）",
+      "ok": true,
+      "detail": "[\"已用\",\"今日用量\",\"近 7 天日均\"]"
+    },
+    {
+      "name": "390/light: 三格之间是 2 条 1px 竖分隔线",
+      "ok": true,
+      "detail": "[[0,1],[0,1],[0,0]]"
+    },
+    {
+      "name": "390/light: 7 天日均后有一排 7 根迷你柱",
+      "ok": true,
+      "detail": "7"
+    },
+    {
+      "name": "390/light: 柱子高度按日用量变化（非全 0）",
+      "ok": true,
+      "detail": "[[9.46875,4],[16.25,4],[2,4],[21.671875,4],[28,4],[5.859375,4],[15.34375,4]]"
+    },
+    {
+      "name": "390/light: 流量卡只出现一处「近 7 天」",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "390/light: 图例不再重复累计总量",
+      "ok": true,
+      "detail": "近 7 天21.4 GB下行上行11/2411/2511/2611/2711/2811/2911/3002 GB4 GB6 GB8 GB"
+    },
+    {
+      "name": "390/light: 总量 22px 且 tabular-nums",
+      "ok": true,
+      "detail": "{\"text\":\"近 7 天21.4 GB\",\"title\":\"按 UTC+8 自然日统计。\",\"fontSize\":\"22px\",\"fontVariantNumeric\":\"tabular-nums\"}"
+    },
+    {
+      "name": "390/light: 口径说明在 title tooltip 且包含 UTC+8",
+      "ok": true,
+      "detail": "按 UTC+8 自然日统计。"
+    },
+    {
+      "name": "390/light: 下划线贴底、高 2px、与当前标签同宽",
+      "ok": true,
+      "detail": "{\"indicator\":{\"left\":0,\"width\":52,\"height\":2},\"active\":{\"left\":0,\"width\":52}}"
+    },
+    {
+      "name": "390/light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "1440/dark/expanded: localStorage 里的展开选择生效（240px）",
+      "ok": true,
+      "detail": "240"
+    },
+    {
+      "name": "1440/dark/expanded: 内容宽度 ≤1200px（实测 1152px）",
+      "ok": true,
+      "detail": "1152"
+    },
+    {
+      "name": "1440/dark/expanded: 文档 / 内容区没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":1440,\"mainScrollWidth\":1200,\"mainClientWidth\":1200}"
+    },
+    {
+      "name": "1440/dark/expanded: 页面只有一个 h1 且 sr-only（概览）",
+      "ok": true,
+      "detail": "{\"count\":1,\"className\":\"sr-only\",\"text\":\"概览\",\"box\":{\"left\":263,\"top\":79,\"right\":264,\"bottom\":80,\"width\":1,\"height\":1}}"
+    },
+    {
+      "name": "1440/dark/expanded: 页面级刷新按钮已移除（顶栏保留 1 个）",
+      "ok": true,
+      "detail": "{\"main\":0,\"topbar\":1}"
+    },
+    {
+      "name": "1440/dark/expanded: 不再出现「这里只显示你自己的数据」",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "1440/dark/expanded: 页头含头像 / 用户名 / 状态",
+      "ok": true,
+      "detail": "{\"left\":264,\"top\":80,\"right\":1416,\"bottom\":120,\"width\":1152,\"height\":40}"
+    },
+    {
+      "name": "1440/dark/expanded: 套餐卡三格（已用 / 今日 / 7 天日均）",
+      "ok": true,
+      "detail": "[\"已用\",\"今日用量\",\"近 7 天日均\"]"
+    },
+    {
+      "name": "1440/dark/expanded: 三格之间是 2 条 1px 竖分隔线",
+      "ok": true,
+      "detail": "[[0,1],[0,1],[0,0]]"
+    },
+    {
+      "name": "1440/dark/expanded: 7 天日均后有一排 7 根迷你柱",
+      "ok": true,
+      "detail": "7"
+    },
+    {
+      "name": "1440/dark/expanded: 柱子高度按日用量变化（非全 0）",
+      "ok": true,
+      "detail": "[[9.46875,4],[16.25,4],[2,4],[21.671875,4],[28,4],[5.859375,4],[15.34375,4]]"
+    },
+    {
+      "name": "1440/dark/expanded: 流量卡只出现一处「近 7 天」",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "1440/dark/expanded: 图例不再重复累计总量",
+      "ok": true,
+      "detail": "近 7 天21.4 GB下行上行11/2411/2511/2611/2711/2811/2911/3002 GB4 GB6 GB8 GB"
+    },
+    {
+      "name": "1440/dark/expanded: 总量 22px 且 tabular-nums",
+      "ok": true,
+      "detail": "{\"text\":\"近 7 天21.4 GB\",\"title\":\"按 UTC+8 自然日统计。\",\"fontSize\":\"22px\",\"fontVariantNumeric\":\"tabular-nums\"}"
+    },
+    {
+      "name": "1440/dark/expanded: 口径说明在 title tooltip 且包含 UTC+8",
+      "ok": true,
+      "detail": "按 UTC+8 自然日统计。"
+    },
+    {
+      "name": "1440/dark/expanded: 下划线贴底、高 2px、与当前标签同宽",
+      "ok": true,
+      "detail": "{\"indicator\":{\"left\":0,\"width\":52,\"height\":2},\"active\":{\"left\":0,\"width\":52}}"
+    },
+    {
+      "name": "1440/dark/expanded: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "1440/dark/admin: 管理员侧栏保持展开（240px）",
+      "ok": true,
+      "detail": "240"
+    },
+    {
+      "name": "1440/dark/admin: 内容宽度 ≤1200px（实测 1152px）",
+      "ok": true,
+      "detail": "1152"
+    },
+    {
+      "name": "1440/dark/admin: 文档 / 内容区没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":1440,\"mainScrollWidth\":1200,\"mainClientWidth\":1200}"
+    },
+    {
+      "name": "1440/dark/admin: 页面只有一个 h1 且 sr-only（概览）",
+      "ok": true,
+      "detail": "{\"count\":1,\"className\":\"sr-only\",\"text\":\"概览\",\"box\":{\"left\":263,\"top\":79,\"right\":264,\"bottom\":80,\"width\":1,\"height\":1}}"
+    },
+    {
+      "name": "1440/dark/admin: 页面级刷新按钮已移除（顶栏保留 1 个）",
+      "ok": true,
+      "detail": "{\"main\":0,\"topbar\":1}"
+    },
+    {
+      "name": "1440/dark/admin: 不再出现「这里只显示你自己的数据」",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "1440/dark/admin: 页头含头像 / 用户名 / 状态",
+      "ok": true,
+      "detail": "{\"left\":264,\"top\":80,\"right\":1416,\"bottom\":120,\"width\":1152,\"height\":40}"
+    },
+    {
+      "name": "1440/dark/admin: 套餐卡三格（已用 / 今日 / 7 天日均）",
+      "ok": true,
+      "detail": "[\"已用\",\"今日用量\",\"近 7 天日均\"]"
+    },
+    {
+      "name": "1440/dark/admin: 三格之间是 2 条 1px 竖分隔线",
+      "ok": true,
+      "detail": "[[0,1],[0,1],[0,0]]"
+    },
+    {
+      "name": "1440/dark/admin: 7 天日均后有一排 7 根迷你柱",
+      "ok": true,
+      "detail": "7"
+    },
+    {
+      "name": "1440/dark/admin: 柱子高度按日用量变化（非全 0）",
+      "ok": true,
+      "detail": "[[9.46875,4],[16.25,4],[2,4],[21.671875,4],[28,4],[5.859375,4],[15.34375,4]]"
+    },
+    {
+      "name": "1440/dark/admin: 流量卡只出现一处「近 7 天」",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "1440/dark/admin: 图例不再重复累计总量",
+      "ok": true,
+      "detail": "近 7 天21.4 GB下行上行11/2411/2511/2611/2711/2811/2911/3002 GB4 GB6 GB8 GB"
+    },
+    {
+      "name": "1440/dark/admin: 总量 22px 且 tabular-nums",
+      "ok": true,
+      "detail": "{\"text\":\"近 7 天21.4 GB\",\"title\":\"按 UTC+8 自然日统计。\",\"fontSize\":\"22px\",\"fontVariantNumeric\":\"tabular-nums\"}"
+    },
+    {
+      "name": "1440/dark/admin: 口径说明在 title tooltip 且包含 UTC+8",
+      "ok": true,
+      "detail": "按 UTC+8 自然日统计。"
+    },
+    {
+      "name": "1440/dark/admin: 下划线贴底、高 2px、与当前标签同宽",
+      "ok": true,
+      "detail": "{\"indicator\":{\"left\":0,\"width\":52,\"height\":2},\"active\":{\"left\":0,\"width\":52}}"
+    },
+    {
+      "name": "1440/dark/admin: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "1440/dark/persistence: 首次进入默认折叠",
+      "ok": true,
+      "detail": "56"
+    },
+    {
+      "name": "1440/dark/persistence: 手动展开后侧栏 240px",
+      "ok": true,
+      "detail": "240"
+    },
+    {
+      "name": "1440/dark/persistence: 手动展开写入 localStorage=expanded",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440/dark/persistence: 刷新后仍是展开（按用户选择）",
+      "ok": true,
+      "detail": "240"
+    },
+    {
+      "name": "1440/dark/persistence: 手动折叠写入 localStorage=collapsed",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440/dark/persistence: 刷新后仍是折叠",
+      "ok": true,
+      "detail": "56"
+    },
+    {
+      "name": "1440/dark/persistence: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "1440/dark/tabs: 切换标签后下划线滑动（0 → 56px）",
+      "ok": true,
+      "detail": "{\"before\":{\"left\":0,\"width\":52,\"height\":2},\"after\":{\"left\":56,\"width\":80,\"height\":2},\"active\":{\"left\":56,\"width\":80},\"url\":\"/me/subscription\"}"
+    },
+    {
+      "name": "1440/dark/tabs: 路由仍是真实 URL（/me/subscription）",
+      "ok": true,
+      "detail": "/me/subscription"
+    },
+    {
+      "name": "1440/dark/tabs: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "390/dark/drawer: 抽屉仍按展开态渲染（75% 视口宽）",
+      "ok": true,
+      "detail": "{\"width\":292.5,\"text\":\"PierWave\\nPierWave\\n\\n自助\\n\\n我的\\n\\nPierWave v0.19.3\\n\\n关闭\"}"
+    },
+    {
+      "name": "390/dark/drawer: 抽屉里有完整导航文案",
+      "ok": true,
+      "detail": "PierWave\nPierWave\n\n自助\n\n我的\n\nPierWave v0.19.3\n\n关闭"
+    },
+    {
+      "name": "390/dark/drawer: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "1440/dark/empty-traffic: 无采样时日均显示 —",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440/dark/empty-traffic: 无采样时 7 根空态柱高度都 ≤2.5px",
+      "ok": true,
+      "detail": "[2,2,2,2,2,2,2]"
+    },
+    {
+      "name": "1440/dark/empty-traffic: 总量显示 — 且 tooltip 仍说明口径 + 暂无采样",
+      "ok": true,
+      "detail": "{\"text\":\"近 7 天—\",\"title\":\"按 UTC+8 自然日统计。 · 暂无采样\",\"fontSize\":\"22px\",\"fontVariantNumeric\":\"tabular-nums\"}"
+    },
+    {
+      "name": "1440/dark/empty-traffic: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    }
+  ],
+  "metrics": {
+    "1440/dark": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1384,
+      "mainClientWidth": 1384,
+      "aside": {
+        "left": 0,
+        "top": 0,
+        "right": 56,
+        "bottom": 1000,
+        "width": 56,
+        "height": 1000
+      },
+      "asideDisplay": "flex",
+      "asideWidth": 56,
+      "frame": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 1068.109375,
+        "width": 1200,
+        "height": 988.109375
+      },
+      "main": {
+        "left": 56,
+        "top": 56,
+        "right": 1440,
+        "bottom": 1000,
+        "width": 1384,
+        "height": 944
+      },
+      "mainPadding": {
+        "left": 24,
+        "right": 24
+      },
+      "contentGapLeft": 68,
+      "contentGapRight": 68,
+      "nav": {
+        "left": 148,
+        "top": 144,
+        "right": 1348,
+        "bottom": 183.390625,
+        "width": 1200,
+        "height": 39.390625
+      },
+      "indicator": {
+        "left": 148,
+        "top": 181.390625,
+        "right": 200,
+        "bottom": 183.390625,
+        "width": 52,
+        "height": 2
+      },
+      "activeTab": {
+        "left": 148,
+        "top": 144,
+        "right": 200,
+        "bottom": 182.390625,
+        "width": 52,
+        "height": 38.390625
+      },
+      "indicatorOffset": {
+        "left": 0,
+        "width": 52,
+        "height": 2
+      },
+      "activeOffset": {
+        "left": 0,
+        "width": 52
+      },
+      "plan": {
+        "left": 148,
+        "top": 207.390625,
+        "right": 1348,
+        "bottom": 467.375,
+        "width": 1200,
+        "height": 259.984375
+      },
+      "stats": [
+        {
+          "left": 164,
+          "top": 369.375,
+          "right": 553.328125,
+          "bottom": 451.375,
+          "width": 389.328125,
+          "height": 82,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 1,
+          "label": "已用"
+        },
+        {
+          "left": 553.328125,
+          "top": 369.375,
+          "right": 942.65625,
+          "bottom": 451.375,
+          "width": 389.328125,
+          "height": 82,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 1,
+          "label": "今日用量"
+        },
+        {
+          "left": 942.65625,
+          "top": 369.375,
+          "right": 1332,
+          "bottom": 451.375,
+          "width": 389.34375,
+          "height": 82,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "label": "近 7 天日均"
+        }
+      ],
+      "bars": [
+        {
+          "left": 958.65625,
+          "top": 441.90625,
+          "right": 962.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 9.46875
+        },
+        {
+          "left": 966.65625,
+          "top": 435.125,
+          "right": 970.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 16.25
+        },
+        {
+          "left": 974.65625,
+          "top": 449.375,
+          "right": 978.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 2
+        },
+        {
+          "left": 982.65625,
+          "top": 429.703125,
+          "right": 986.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 21.671875
+        },
+        {
+          "left": 990.65625,
+          "top": 423.375,
+          "right": 994.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 28
+        },
+        {
+          "left": 998.65625,
+          "top": 445.515625,
+          "right": 1002.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 5.859375
+        },
+        {
+          "left": 1006.65625,
+          "top": 436.03125,
+          "right": 1010.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 15.34375
+        }
+      ],
+      "total": {
+        "text": "近 7 天21.4 GB",
+        "title": "按 UTC+8 自然日统计。",
+        "fontSize": "22px",
+        "fontVariantNumeric": "tabular-nums"
+      },
+      "header": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 120,
+        "width": 1200,
+        "height": 40
+      },
+      "h1": {
+        "count": 1,
+        "className": "sr-only",
+        "text": "概览",
+        "box": {
+          "left": 147,
+          "top": 79,
+          "right": 148,
+          "bottom": 80,
+          "width": 1,
+          "height": 1
+        }
+      },
+      "mainRefreshButtons": 0,
+      "topbarRefreshButtons": 1,
+      "ownDataText": false,
+      "trafficVisibleText": "近 7 天21.4 GB下行上行11/2411/2511/2611/2711/2811/2911/3002 GB4 GB6 GB8 GB",
+      "near7VisibleText": 1,
+      "url": "/me"
+    },
+    "1440/light": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1384,
+      "mainClientWidth": 1384,
+      "aside": {
+        "left": 0,
+        "top": 0,
+        "right": 56,
+        "bottom": 1000,
+        "width": 56,
+        "height": 1000
+      },
+      "asideDisplay": "flex",
+      "asideWidth": 56,
+      "frame": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 1068.109375,
+        "width": 1200,
+        "height": 988.109375
+      },
+      "main": {
+        "left": 56,
+        "top": 56,
+        "right": 1440,
+        "bottom": 1000,
+        "width": 1384,
+        "height": 944
+      },
+      "mainPadding": {
+        "left": 24,
+        "right": 24
+      },
+      "contentGapLeft": 68,
+      "contentGapRight": 68,
+      "nav": {
+        "left": 148,
+        "top": 144,
+        "right": 1348,
+        "bottom": 183.390625,
+        "width": 1200,
+        "height": 39.390625
+      },
+      "indicator": {
+        "left": 148,
+        "top": 181.390625,
+        "right": 200,
+        "bottom": 183.390625,
+        "width": 52,
+        "height": 2
+      },
+      "activeTab": {
+        "left": 148,
+        "top": 144,
+        "right": 200,
+        "bottom": 182.390625,
+        "width": 52,
+        "height": 38.390625
+      },
+      "indicatorOffset": {
+        "left": 0,
+        "width": 52,
+        "height": 2
+      },
+      "activeOffset": {
+        "left": 0,
+        "width": 52
+      },
+      "plan": {
+        "left": 148,
+        "top": 207.390625,
+        "right": 1348,
+        "bottom": 467.375,
+        "width": 1200,
+        "height": 259.984375
+      },
+      "stats": [
+        {
+          "left": 164,
+          "top": 369.375,
+          "right": 553.328125,
+          "bottom": 451.375,
+          "width": 389.328125,
+          "height": 82,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 1,
+          "label": "已用"
+        },
+        {
+          "left": 553.328125,
+          "top": 369.375,
+          "right": 942.65625,
+          "bottom": 451.375,
+          "width": 389.328125,
+          "height": 82,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 1,
+          "label": "今日用量"
+        },
+        {
+          "left": 942.65625,
+          "top": 369.375,
+          "right": 1332,
+          "bottom": 451.375,
+          "width": 389.34375,
+          "height": 82,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "label": "近 7 天日均"
+        }
+      ],
+      "bars": [
+        {
+          "left": 958.65625,
+          "top": 441.90625,
+          "right": 962.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 9.46875
+        },
+        {
+          "left": 966.65625,
+          "top": 435.125,
+          "right": 970.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 16.25
+        },
+        {
+          "left": 974.65625,
+          "top": 449.375,
+          "right": 978.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 2
+        },
+        {
+          "left": 982.65625,
+          "top": 429.703125,
+          "right": 986.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 21.671875
+        },
+        {
+          "left": 990.65625,
+          "top": 423.375,
+          "right": 994.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 28
+        },
+        {
+          "left": 998.65625,
+          "top": 445.515625,
+          "right": 1002.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 5.859375
+        },
+        {
+          "left": 1006.65625,
+          "top": 436.03125,
+          "right": 1010.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 15.34375
+        }
+      ],
+      "total": {
+        "text": "近 7 天21.4 GB",
+        "title": "按 UTC+8 自然日统计。",
+        "fontSize": "22px",
+        "fontVariantNumeric": "tabular-nums"
+      },
+      "header": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 120,
+        "width": 1200,
+        "height": 40
+      },
+      "h1": {
+        "count": 1,
+        "className": "sr-only",
+        "text": "概览",
+        "box": {
+          "left": 147,
+          "top": 79,
+          "right": 148,
+          "bottom": 80,
+          "width": 1,
+          "height": 1
+        }
+      },
+      "mainRefreshButtons": 0,
+      "topbarRefreshButtons": 1,
+      "ownDataText": false,
+      "trafficVisibleText": "近 7 天21.4 GB下行上行11/2411/2511/2611/2711/2811/2911/3002 GB4 GB6 GB8 GB",
+      "near7VisibleText": 1,
+      "url": "/me"
+    },
+    "390/dark": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "aside": {
+        "left": 0,
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "width": 0,
+        "height": 0
+      },
+      "asideDisplay": "none",
+      "asideWidth": 0,
+      "frame": {
+        "left": 24,
+        "top": 80,
+        "right": 366,
+        "bottom": 1208.109375,
+        "width": 342,
+        "height": 1128.109375
+      },
+      "main": {
+        "left": 0,
+        "top": 56,
+        "right": 390,
+        "bottom": 844,
+        "width": 390,
+        "height": 788
+      },
+      "mainPadding": {
+        "left": 24,
+        "right": 24
+      },
+      "contentGapLeft": 0,
+      "contentGapRight": 0,
+      "nav": {
+        "left": 24,
+        "top": 144,
+        "right": 366,
+        "bottom": 183.390625,
+        "width": 342,
+        "height": 39.390625
+      },
+      "indicator": {
+        "left": 24,
+        "top": 181.390625,
+        "right": 76,
+        "bottom": 183.390625,
+        "width": 52,
+        "height": 2
+      },
+      "activeTab": {
+        "left": 24,
+        "top": 144,
+        "right": 76,
+        "bottom": 182.390625,
+        "width": 52,
+        "height": 38.390625
+      },
+      "indicatorOffset": {
+        "left": 0,
+        "width": 52,
+        "height": 2
+      },
+      "activeOffset": {
+        "left": 0,
+        "width": 52
+      },
+      "plan": {
+        "left": 24,
+        "top": 207.390625,
+        "right": 366,
+        "bottom": 467.375,
+        "width": 342,
+        "height": 259.984375
+      },
+      "stats": [
+        {
+          "left": 40,
+          "top": 369.375,
+          "right": 143.328125,
+          "bottom": 451.375,
+          "width": 103.328125,
+          "height": 82,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 1,
+          "label": "已用"
+        },
+        {
+          "left": 143.328125,
+          "top": 369.375,
+          "right": 246.65625,
+          "bottom": 451.375,
+          "width": 103.328125,
+          "height": 82,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 1,
+          "label": "今日用量"
+        },
+        {
+          "left": 246.65625,
+          "top": 369.375,
+          "right": 350,
+          "bottom": 451.375,
+          "width": 103.34375,
+          "height": 82,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "label": "近 7 天日均"
+        }
+      ],
+      "bars": [
+        {
+          "left": 258.65625,
+          "top": 441.90625,
+          "right": 262.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 9.46875
+        },
+        {
+          "left": 266.65625,
+          "top": 435.125,
+          "right": 270.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 16.25
+        },
+        {
+          "left": 274.65625,
+          "top": 449.375,
+          "right": 278.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 2
+        },
+        {
+          "left": 282.65625,
+          "top": 429.703125,
+          "right": 286.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 21.671875
+        },
+        {
+          "left": 290.65625,
+          "top": 423.375,
+          "right": 294.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 28
+        },
+        {
+          "left": 298.65625,
+          "top": 445.515625,
+          "right": 302.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 5.859375
+        },
+        {
+          "left": 306.65625,
+          "top": 436.03125,
+          "right": 310.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 15.34375
+        }
+      ],
+      "total": {
+        "text": "近 7 天21.4 GB",
+        "title": "按 UTC+8 自然日统计。",
+        "fontSize": "22px",
+        "fontVariantNumeric": "tabular-nums"
+      },
+      "header": {
+        "left": 24,
+        "top": 80,
+        "right": 366,
+        "bottom": 120,
+        "width": 342,
+        "height": 40
+      },
+      "h1": {
+        "count": 1,
+        "className": "sr-only",
+        "text": "概览",
+        "box": {
+          "left": 23,
+          "top": 79,
+          "right": 24,
+          "bottom": 80,
+          "width": 1,
+          "height": 1
+        }
+      },
+      "mainRefreshButtons": 0,
+      "topbarRefreshButtons": 1,
+      "ownDataText": false,
+      "trafficVisibleText": "近 7 天21.4 GB下行上行11/2411/2511/2611/2711/2811/2911/3002 GB4 GB6 GB8 GB",
+      "near7VisibleText": 1,
+      "url": "/me"
+    },
+    "390/light": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "aside": {
+        "left": 0,
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "width": 0,
+        "height": 0
+      },
+      "asideDisplay": "none",
+      "asideWidth": 0,
+      "frame": {
+        "left": 24,
+        "top": 80,
+        "right": 366,
+        "bottom": 1208.109375,
+        "width": 342,
+        "height": 1128.109375
+      },
+      "main": {
+        "left": 0,
+        "top": 56,
+        "right": 390,
+        "bottom": 844,
+        "width": 390,
+        "height": 788
+      },
+      "mainPadding": {
+        "left": 24,
+        "right": 24
+      },
+      "contentGapLeft": 0,
+      "contentGapRight": 0,
+      "nav": {
+        "left": 24,
+        "top": 144,
+        "right": 366,
+        "bottom": 183.390625,
+        "width": 342,
+        "height": 39.390625
+      },
+      "indicator": {
+        "left": 24,
+        "top": 181.390625,
+        "right": 76,
+        "bottom": 183.390625,
+        "width": 52,
+        "height": 2
+      },
+      "activeTab": {
+        "left": 24,
+        "top": 144,
+        "right": 76,
+        "bottom": 182.390625,
+        "width": 52,
+        "height": 38.390625
+      },
+      "indicatorOffset": {
+        "left": 0,
+        "width": 52,
+        "height": 2
+      },
+      "activeOffset": {
+        "left": 0,
+        "width": 52
+      },
+      "plan": {
+        "left": 24,
+        "top": 207.390625,
+        "right": 366,
+        "bottom": 467.375,
+        "width": 342,
+        "height": 259.984375
+      },
+      "stats": [
+        {
+          "left": 40,
+          "top": 369.375,
+          "right": 143.328125,
+          "bottom": 451.375,
+          "width": 103.328125,
+          "height": 82,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 1,
+          "label": "已用"
+        },
+        {
+          "left": 143.328125,
+          "top": 369.375,
+          "right": 246.65625,
+          "bottom": 451.375,
+          "width": 103.328125,
+          "height": 82,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 1,
+          "label": "今日用量"
+        },
+        {
+          "left": 246.65625,
+          "top": 369.375,
+          "right": 350,
+          "bottom": 451.375,
+          "width": 103.34375,
+          "height": 82,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "label": "近 7 天日均"
+        }
+      ],
+      "bars": [
+        {
+          "left": 258.65625,
+          "top": 441.90625,
+          "right": 262.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 9.46875
+        },
+        {
+          "left": 266.65625,
+          "top": 435.125,
+          "right": 270.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 16.25
+        },
+        {
+          "left": 274.65625,
+          "top": 449.375,
+          "right": 278.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 2
+        },
+        {
+          "left": 282.65625,
+          "top": 429.703125,
+          "right": 286.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 21.671875
+        },
+        {
+          "left": 290.65625,
+          "top": 423.375,
+          "right": 294.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 28
+        },
+        {
+          "left": 298.65625,
+          "top": 445.515625,
+          "right": 302.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 5.859375
+        },
+        {
+          "left": 306.65625,
+          "top": 436.03125,
+          "right": 310.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 15.34375
+        }
+      ],
+      "total": {
+        "text": "近 7 天21.4 GB",
+        "title": "按 UTC+8 自然日统计。",
+        "fontSize": "22px",
+        "fontVariantNumeric": "tabular-nums"
+      },
+      "header": {
+        "left": 24,
+        "top": 80,
+        "right": 366,
+        "bottom": 120,
+        "width": 342,
+        "height": 40
+      },
+      "h1": {
+        "count": 1,
+        "className": "sr-only",
+        "text": "概览",
+        "box": {
+          "left": 23,
+          "top": 79,
+          "right": 24,
+          "bottom": 80,
+          "width": 1,
+          "height": 1
+        }
+      },
+      "mainRefreshButtons": 0,
+      "topbarRefreshButtons": 1,
+      "ownDataText": false,
+      "trafficVisibleText": "近 7 天21.4 GB下行上行11/2411/2511/2611/2711/2811/2911/3002 GB4 GB6 GB8 GB",
+      "near7VisibleText": 1,
+      "url": "/me"
+    },
+    "1440/dark/expanded": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1200,
+      "mainClientWidth": 1200,
+      "aside": {
+        "left": 0,
+        "top": 0,
+        "right": 240,
+        "bottom": 1000,
+        "width": 240,
+        "height": 1000
+      },
+      "asideDisplay": "flex",
+      "asideWidth": 240,
+      "frame": {
+        "left": 264,
+        "top": 80,
+        "right": 1416,
+        "bottom": 1068.109375,
+        "width": 1152,
+        "height": 988.109375
+      },
+      "main": {
+        "left": 240,
+        "top": 56,
+        "right": 1440,
+        "bottom": 1000,
+        "width": 1200,
+        "height": 944
+      },
+      "mainPadding": {
+        "left": 24,
+        "right": 24
+      },
+      "contentGapLeft": 0,
+      "contentGapRight": 0,
+      "nav": {
+        "left": 264,
+        "top": 144,
+        "right": 1416,
+        "bottom": 183.390625,
+        "width": 1152,
+        "height": 39.390625
+      },
+      "indicator": {
+        "left": 264,
+        "top": 181.390625,
+        "right": 316,
+        "bottom": 183.390625,
+        "width": 52,
+        "height": 2
+      },
+      "activeTab": {
+        "left": 264,
+        "top": 144,
+        "right": 316,
+        "bottom": 182.390625,
+        "width": 52,
+        "height": 38.390625
+      },
+      "indicatorOffset": {
+        "left": 0,
+        "width": 52,
+        "height": 2
+      },
+      "activeOffset": {
+        "left": 0,
+        "width": 52
+      },
+      "plan": {
+        "left": 264,
+        "top": 207.390625,
+        "right": 1416,
+        "bottom": 467.375,
+        "width": 1152,
+        "height": 259.984375
+      },
+      "stats": [
+        {
+          "left": 280,
+          "top": 369.375,
+          "right": 653.328125,
+          "bottom": 451.375,
+          "width": 373.328125,
+          "height": 82,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 1,
+          "label": "已用"
+        },
+        {
+          "left": 653.328125,
+          "top": 369.375,
+          "right": 1026.65625,
+          "bottom": 451.375,
+          "width": 373.328125,
+          "height": 82,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 1,
+          "label": "今日用量"
+        },
+        {
+          "left": 1026.65625,
+          "top": 369.375,
+          "right": 1400,
+          "bottom": 451.375,
+          "width": 373.34375,
+          "height": 82,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "label": "近 7 天日均"
+        }
+      ],
+      "bars": [
+        {
+          "left": 1042.65625,
+          "top": 441.90625,
+          "right": 1046.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 9.46875
+        },
+        {
+          "left": 1050.65625,
+          "top": 435.125,
+          "right": 1054.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 16.25
+        },
+        {
+          "left": 1058.65625,
+          "top": 449.375,
+          "right": 1062.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 2
+        },
+        {
+          "left": 1066.65625,
+          "top": 429.703125,
+          "right": 1070.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 21.671875
+        },
+        {
+          "left": 1074.65625,
+          "top": 423.375,
+          "right": 1078.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 28
+        },
+        {
+          "left": 1082.65625,
+          "top": 445.515625,
+          "right": 1086.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 5.859375
+        },
+        {
+          "left": 1090.65625,
+          "top": 436.03125,
+          "right": 1094.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 15.34375
+        }
+      ],
+      "total": {
+        "text": "近 7 天21.4 GB",
+        "title": "按 UTC+8 自然日统计。",
+        "fontSize": "22px",
+        "fontVariantNumeric": "tabular-nums"
+      },
+      "header": {
+        "left": 264,
+        "top": 80,
+        "right": 1416,
+        "bottom": 120,
+        "width": 1152,
+        "height": 40
+      },
+      "h1": {
+        "count": 1,
+        "className": "sr-only",
+        "text": "概览",
+        "box": {
+          "left": 263,
+          "top": 79,
+          "right": 264,
+          "bottom": 80,
+          "width": 1,
+          "height": 1
+        }
+      },
+      "mainRefreshButtons": 0,
+      "topbarRefreshButtons": 1,
+      "ownDataText": false,
+      "trafficVisibleText": "近 7 天21.4 GB下行上行11/2411/2511/2611/2711/2811/2911/3002 GB4 GB6 GB8 GB",
+      "near7VisibleText": 1,
+      "url": "/me"
+    },
+    "1440/dark/admin": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1200,
+      "mainClientWidth": 1200,
+      "aside": {
+        "left": 0,
+        "top": 0,
+        "right": 240,
+        "bottom": 1000,
+        "width": 240,
+        "height": 1000
+      },
+      "asideDisplay": "flex",
+      "asideWidth": 240,
+      "frame": {
+        "left": 264,
+        "top": 80,
+        "right": 1416,
+        "bottom": 1068.109375,
+        "width": 1152,
+        "height": 988.109375
+      },
+      "main": {
+        "left": 240,
+        "top": 56,
+        "right": 1440,
+        "bottom": 1000,
+        "width": 1200,
+        "height": 944
+      },
+      "mainPadding": {
+        "left": 24,
+        "right": 24
+      },
+      "contentGapLeft": 0,
+      "contentGapRight": 0,
+      "nav": {
+        "left": 264,
+        "top": 144,
+        "right": 1416,
+        "bottom": 183.390625,
+        "width": 1152,
+        "height": 39.390625
+      },
+      "indicator": {
+        "left": 264,
+        "top": 181.390625,
+        "right": 316,
+        "bottom": 183.390625,
+        "width": 52,
+        "height": 2
+      },
+      "activeTab": {
+        "left": 264,
+        "top": 144,
+        "right": 316,
+        "bottom": 182.390625,
+        "width": 52,
+        "height": 38.390625
+      },
+      "indicatorOffset": {
+        "left": 0,
+        "width": 52,
+        "height": 2
+      },
+      "activeOffset": {
+        "left": 0,
+        "width": 52
+      },
+      "plan": {
+        "left": 264,
+        "top": 207.390625,
+        "right": 1416,
+        "bottom": 467.375,
+        "width": 1152,
+        "height": 259.984375
+      },
+      "stats": [
+        {
+          "left": 280,
+          "top": 369.375,
+          "right": 653.328125,
+          "bottom": 451.375,
+          "width": 373.328125,
+          "height": 82,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 1,
+          "label": "已用"
+        },
+        {
+          "left": 653.328125,
+          "top": 369.375,
+          "right": 1026.65625,
+          "bottom": 451.375,
+          "width": 373.328125,
+          "height": 82,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 1,
+          "label": "今日用量"
+        },
+        {
+          "left": 1026.65625,
+          "top": 369.375,
+          "right": 1400,
+          "bottom": 451.375,
+          "width": 373.34375,
+          "height": 82,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "label": "近 7 天日均"
+        }
+      ],
+      "bars": [
+        {
+          "left": 1042.65625,
+          "top": 441.90625,
+          "right": 1046.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 9.46875
+        },
+        {
+          "left": 1050.65625,
+          "top": 435.125,
+          "right": 1054.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 16.25
+        },
+        {
+          "left": 1058.65625,
+          "top": 449.375,
+          "right": 1062.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 2
+        },
+        {
+          "left": 1066.65625,
+          "top": 429.703125,
+          "right": 1070.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 21.671875
+        },
+        {
+          "left": 1074.65625,
+          "top": 423.375,
+          "right": 1078.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 28
+        },
+        {
+          "left": 1082.65625,
+          "top": 445.515625,
+          "right": 1086.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 5.859375
+        },
+        {
+          "left": 1090.65625,
+          "top": 436.03125,
+          "right": 1094.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 15.34375
+        }
+      ],
+      "total": {
+        "text": "近 7 天21.4 GB",
+        "title": "按 UTC+8 自然日统计。",
+        "fontSize": "22px",
+        "fontVariantNumeric": "tabular-nums"
+      },
+      "header": {
+        "left": 264,
+        "top": 80,
+        "right": 1416,
+        "bottom": 120,
+        "width": 1152,
+        "height": 40
+      },
+      "h1": {
+        "count": 1,
+        "className": "sr-only",
+        "text": "概览",
+        "box": {
+          "left": 263,
+          "top": 79,
+          "right": 264,
+          "bottom": 80,
+          "width": 1,
+          "height": 1
+        }
+      },
+      "mainRefreshButtons": 0,
+      "topbarRefreshButtons": 1,
+      "ownDataText": false,
+      "trafficVisibleText": "近 7 天21.4 GB下行上行11/2411/2511/2611/2711/2811/2911/3002 GB4 GB6 GB8 GB",
+      "near7VisibleText": 1,
+      "url": "/me"
+    },
+    "1440/dark/persistence-default": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1384,
+      "mainClientWidth": 1384,
+      "aside": {
+        "left": 0,
+        "top": 0,
+        "right": 56,
+        "bottom": 1000,
+        "width": 56,
+        "height": 1000
+      },
+      "asideDisplay": "flex",
+      "asideWidth": 56,
+      "frame": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 1068.109375,
+        "width": 1200,
+        "height": 988.109375
+      },
+      "main": {
+        "left": 56,
+        "top": 56,
+        "right": 1440,
+        "bottom": 1000,
+        "width": 1384,
+        "height": 944
+      },
+      "mainPadding": {
+        "left": 24,
+        "right": 24
+      },
+      "contentGapLeft": 68,
+      "contentGapRight": 68,
+      "nav": {
+        "left": 148,
+        "top": 144,
+        "right": 1348,
+        "bottom": 183.390625,
+        "width": 1200,
+        "height": 39.390625
+      },
+      "indicator": {
+        "left": 148,
+        "top": 181.390625,
+        "right": 200,
+        "bottom": 183.390625,
+        "width": 52,
+        "height": 2
+      },
+      "activeTab": {
+        "left": 148,
+        "top": 144,
+        "right": 200,
+        "bottom": 182.390625,
+        "width": 52,
+        "height": 38.390625
+      },
+      "indicatorOffset": {
+        "left": 0,
+        "width": 52,
+        "height": 2
+      },
+      "activeOffset": {
+        "left": 0,
+        "width": 52
+      },
+      "plan": {
+        "left": 148,
+        "top": 207.390625,
+        "right": 1348,
+        "bottom": 467.375,
+        "width": 1200,
+        "height": 259.984375
+      },
+      "stats": [
+        {
+          "left": 164,
+          "top": 369.375,
+          "right": 553.328125,
+          "bottom": 451.375,
+          "width": 389.328125,
+          "height": 82,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 1,
+          "label": "已用"
+        },
+        {
+          "left": 553.328125,
+          "top": 369.375,
+          "right": 942.65625,
+          "bottom": 451.375,
+          "width": 389.328125,
+          "height": 82,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 1,
+          "label": "今日用量"
+        },
+        {
+          "left": 942.65625,
+          "top": 369.375,
+          "right": 1332,
+          "bottom": 451.375,
+          "width": 389.34375,
+          "height": 82,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "label": "近 7 天日均"
+        }
+      ],
+      "bars": [
+        {
+          "left": 958.65625,
+          "top": 441.90625,
+          "right": 962.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 9.46875
+        },
+        {
+          "left": 966.65625,
+          "top": 435.125,
+          "right": 970.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 16.25
+        },
+        {
+          "left": 974.65625,
+          "top": 449.375,
+          "right": 978.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 2
+        },
+        {
+          "left": 982.65625,
+          "top": 429.703125,
+          "right": 986.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 21.671875
+        },
+        {
+          "left": 990.65625,
+          "top": 423.375,
+          "right": 994.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 28
+        },
+        {
+          "left": 998.65625,
+          "top": 445.515625,
+          "right": 1002.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 5.859375
+        },
+        {
+          "left": 1006.65625,
+          "top": 436.03125,
+          "right": 1010.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 15.34375
+        }
+      ],
+      "total": {
+        "text": "近 7 天21.4 GB",
+        "title": "按 UTC+8 自然日统计。",
+        "fontSize": "22px",
+        "fontVariantNumeric": "tabular-nums"
+      },
+      "header": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 120,
+        "width": 1200,
+        "height": 40
+      },
+      "h1": {
+        "count": 1,
+        "className": "sr-only",
+        "text": "概览",
+        "box": {
+          "left": 147,
+          "top": 79,
+          "right": 148,
+          "bottom": 80,
+          "width": 1,
+          "height": 1
+        }
+      },
+      "mainRefreshButtons": 0,
+      "topbarRefreshButtons": 1,
+      "ownDataText": false,
+      "trafficVisibleText": "近 7 天21.4 GB下行上行11/2411/2511/2611/2711/2811/2911/3002 GB4 GB6 GB8 GB",
+      "near7VisibleText": 1,
+      "url": "/me"
+    },
+    "1440/dark/persistence-expanded": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1200,
+      "mainClientWidth": 1200,
+      "aside": {
+        "left": 0,
+        "top": 0,
+        "right": 240,
+        "bottom": 1000,
+        "width": 240,
+        "height": 1000
+      },
+      "asideDisplay": "flex",
+      "asideWidth": 240,
+      "frame": {
+        "left": 264,
+        "top": 80,
+        "right": 1416,
+        "bottom": 1068.109375,
+        "width": 1152,
+        "height": 988.109375
+      },
+      "main": {
+        "left": 240,
+        "top": 56,
+        "right": 1440,
+        "bottom": 1000,
+        "width": 1200,
+        "height": 944
+      },
+      "mainPadding": {
+        "left": 24,
+        "right": 24
+      },
+      "contentGapLeft": 0,
+      "contentGapRight": 0,
+      "nav": {
+        "left": 264,
+        "top": 144,
+        "right": 1416,
+        "bottom": 183.390625,
+        "width": 1152,
+        "height": 39.390625
+      },
+      "indicator": {
+        "left": 264,
+        "top": 181.390625,
+        "right": 316,
+        "bottom": 183.390625,
+        "width": 52,
+        "height": 2
+      },
+      "activeTab": {
+        "left": 264,
+        "top": 144,
+        "right": 316,
+        "bottom": 182.390625,
+        "width": 52,
+        "height": 38.390625
+      },
+      "indicatorOffset": {
+        "left": 0,
+        "width": 52,
+        "height": 2
+      },
+      "activeOffset": {
+        "left": 0,
+        "width": 52
+      },
+      "plan": {
+        "left": 264,
+        "top": 207.390625,
+        "right": 1416,
+        "bottom": 467.375,
+        "width": 1152,
+        "height": 259.984375
+      },
+      "stats": [
+        {
+          "left": 280,
+          "top": 369.375,
+          "right": 653.328125,
+          "bottom": 451.375,
+          "width": 373.328125,
+          "height": 82,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 1,
+          "label": "已用"
+        },
+        {
+          "left": 653.328125,
+          "top": 369.375,
+          "right": 1026.65625,
+          "bottom": 451.375,
+          "width": 373.328125,
+          "height": 82,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 1,
+          "label": "今日用量"
+        },
+        {
+          "left": 1026.65625,
+          "top": 369.375,
+          "right": 1400,
+          "bottom": 451.375,
+          "width": 373.34375,
+          "height": 82,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "label": "近 7 天日均"
+        }
+      ],
+      "bars": [
+        {
+          "left": 1042.65625,
+          "top": 441.90625,
+          "right": 1046.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 9.46875
+        },
+        {
+          "left": 1050.65625,
+          "top": 435.125,
+          "right": 1054.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 16.25
+        },
+        {
+          "left": 1058.65625,
+          "top": 449.375,
+          "right": 1062.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 2
+        },
+        {
+          "left": 1066.65625,
+          "top": 429.703125,
+          "right": 1070.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 21.671875
+        },
+        {
+          "left": 1074.65625,
+          "top": 423.375,
+          "right": 1078.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 28
+        },
+        {
+          "left": 1082.65625,
+          "top": 445.515625,
+          "right": 1086.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 5.859375
+        },
+        {
+          "left": 1090.65625,
+          "top": 436.03125,
+          "right": 1094.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 15.34375
+        }
+      ],
+      "total": {
+        "text": "近 7 天21.4 GB",
+        "title": "按 UTC+8 自然日统计。",
+        "fontSize": "22px",
+        "fontVariantNumeric": "tabular-nums"
+      },
+      "header": {
+        "left": 264,
+        "top": 80,
+        "right": 1416,
+        "bottom": 120,
+        "width": 1152,
+        "height": 40
+      },
+      "h1": {
+        "count": 1,
+        "className": "sr-only",
+        "text": "概览",
+        "box": {
+          "left": 263,
+          "top": 79,
+          "right": 264,
+          "bottom": 80,
+          "width": 1,
+          "height": 1
+        }
+      },
+      "mainRefreshButtons": 0,
+      "topbarRefreshButtons": 1,
+      "ownDataText": false,
+      "trafficVisibleText": "近 7 天21.4 GB下行上行11/2411/2511/2611/2711/2811/2911/3002 GB4 GB6 GB8 GB",
+      "near7VisibleText": 1,
+      "url": "/me"
+    },
+    "1440/dark/persistence-reloaded-expanded": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1200,
+      "mainClientWidth": 1200,
+      "aside": {
+        "left": 0,
+        "top": 0,
+        "right": 240,
+        "bottom": 1000,
+        "width": 240,
+        "height": 1000
+      },
+      "asideDisplay": "flex",
+      "asideWidth": 240,
+      "frame": {
+        "left": 264,
+        "top": 80,
+        "right": 1416,
+        "bottom": 1068.109375,
+        "width": 1152,
+        "height": 988.109375
+      },
+      "main": {
+        "left": 240,
+        "top": 56,
+        "right": 1440,
+        "bottom": 1000,
+        "width": 1200,
+        "height": 944
+      },
+      "mainPadding": {
+        "left": 24,
+        "right": 24
+      },
+      "contentGapLeft": 0,
+      "contentGapRight": 0,
+      "nav": {
+        "left": 264,
+        "top": 144,
+        "right": 1416,
+        "bottom": 183.390625,
+        "width": 1152,
+        "height": 39.390625
+      },
+      "indicator": {
+        "left": 264,
+        "top": 181.390625,
+        "right": 316,
+        "bottom": 183.390625,
+        "width": 52,
+        "height": 2
+      },
+      "activeTab": {
+        "left": 264,
+        "top": 144,
+        "right": 316,
+        "bottom": 182.390625,
+        "width": 52,
+        "height": 38.390625
+      },
+      "indicatorOffset": {
+        "left": 0,
+        "width": 52,
+        "height": 2
+      },
+      "activeOffset": {
+        "left": 0,
+        "width": 52
+      },
+      "plan": {
+        "left": 264,
+        "top": 207.390625,
+        "right": 1416,
+        "bottom": 467.375,
+        "width": 1152,
+        "height": 259.984375
+      },
+      "stats": [
+        {
+          "left": 280,
+          "top": 369.375,
+          "right": 653.328125,
+          "bottom": 451.375,
+          "width": 373.328125,
+          "height": 82,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 1,
+          "label": "已用"
+        },
+        {
+          "left": 653.328125,
+          "top": 369.375,
+          "right": 1026.65625,
+          "bottom": 451.375,
+          "width": 373.328125,
+          "height": 82,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 1,
+          "label": "今日用量"
+        },
+        {
+          "left": 1026.65625,
+          "top": 369.375,
+          "right": 1400,
+          "bottom": 451.375,
+          "width": 373.34375,
+          "height": 82,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "label": "近 7 天日均"
+        }
+      ],
+      "bars": [
+        {
+          "left": 1042.65625,
+          "top": 441.90625,
+          "right": 1046.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 9.46875
+        },
+        {
+          "left": 1050.65625,
+          "top": 435.125,
+          "right": 1054.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 16.25
+        },
+        {
+          "left": 1058.65625,
+          "top": 449.375,
+          "right": 1062.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 2
+        },
+        {
+          "left": 1066.65625,
+          "top": 429.703125,
+          "right": 1070.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 21.671875
+        },
+        {
+          "left": 1074.65625,
+          "top": 423.375,
+          "right": 1078.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 28
+        },
+        {
+          "left": 1082.65625,
+          "top": 445.515625,
+          "right": 1086.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 5.859375
+        },
+        {
+          "left": 1090.65625,
+          "top": 436.03125,
+          "right": 1094.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 15.34375
+        }
+      ],
+      "total": {
+        "text": "近 7 天21.4 GB",
+        "title": "按 UTC+8 自然日统计。",
+        "fontSize": "22px",
+        "fontVariantNumeric": "tabular-nums"
+      },
+      "header": {
+        "left": 264,
+        "top": 80,
+        "right": 1416,
+        "bottom": 120,
+        "width": 1152,
+        "height": 40
+      },
+      "h1": {
+        "count": 1,
+        "className": "sr-only",
+        "text": "概览",
+        "box": {
+          "left": 263,
+          "top": 79,
+          "right": 264,
+          "bottom": 80,
+          "width": 1,
+          "height": 1
+        }
+      },
+      "mainRefreshButtons": 0,
+      "topbarRefreshButtons": 1,
+      "ownDataText": false,
+      "trafficVisibleText": "近 7 天21.4 GB下行上行11/2411/2511/2611/2711/2811/2911/3002 GB4 GB6 GB8 GB",
+      "near7VisibleText": 1,
+      "url": "/me"
+    },
+    "1440/dark/persistence-reloaded-collapsed": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1384,
+      "mainClientWidth": 1384,
+      "aside": {
+        "left": 0,
+        "top": 0,
+        "right": 56,
+        "bottom": 1000,
+        "width": 56,
+        "height": 1000
+      },
+      "asideDisplay": "flex",
+      "asideWidth": 56,
+      "frame": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 1068.109375,
+        "width": 1200,
+        "height": 988.109375
+      },
+      "main": {
+        "left": 56,
+        "top": 56,
+        "right": 1440,
+        "bottom": 1000,
+        "width": 1384,
+        "height": 944
+      },
+      "mainPadding": {
+        "left": 24,
+        "right": 24
+      },
+      "contentGapLeft": 68,
+      "contentGapRight": 68,
+      "nav": {
+        "left": 148,
+        "top": 144,
+        "right": 1348,
+        "bottom": 183.390625,
+        "width": 1200,
+        "height": 39.390625
+      },
+      "indicator": {
+        "left": 148,
+        "top": 181.390625,
+        "right": 200,
+        "bottom": 183.390625,
+        "width": 52,
+        "height": 2
+      },
+      "activeTab": {
+        "left": 148,
+        "top": 144,
+        "right": 200,
+        "bottom": 182.390625,
+        "width": 52,
+        "height": 38.390625
+      },
+      "indicatorOffset": {
+        "left": 0,
+        "width": 52,
+        "height": 2
+      },
+      "activeOffset": {
+        "left": 0,
+        "width": 52
+      },
+      "plan": {
+        "left": 148,
+        "top": 207.390625,
+        "right": 1348,
+        "bottom": 467.375,
+        "width": 1200,
+        "height": 259.984375
+      },
+      "stats": [
+        {
+          "left": 164,
+          "top": 369.375,
+          "right": 553.328125,
+          "bottom": 451.375,
+          "width": 389.328125,
+          "height": 82,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 1,
+          "label": "已用"
+        },
+        {
+          "left": 553.328125,
+          "top": 369.375,
+          "right": 942.65625,
+          "bottom": 451.375,
+          "width": 389.328125,
+          "height": 82,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 1,
+          "label": "今日用量"
+        },
+        {
+          "left": 942.65625,
+          "top": 369.375,
+          "right": 1332,
+          "bottom": 451.375,
+          "width": 389.34375,
+          "height": 82,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "label": "近 7 天日均"
+        }
+      ],
+      "bars": [
+        {
+          "left": 958.65625,
+          "top": 441.90625,
+          "right": 962.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 9.46875
+        },
+        {
+          "left": 966.65625,
+          "top": 435.125,
+          "right": 970.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 16.25
+        },
+        {
+          "left": 974.65625,
+          "top": 449.375,
+          "right": 978.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 2
+        },
+        {
+          "left": 982.65625,
+          "top": 429.703125,
+          "right": 986.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 21.671875
+        },
+        {
+          "left": 990.65625,
+          "top": 423.375,
+          "right": 994.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 28
+        },
+        {
+          "left": 998.65625,
+          "top": 445.515625,
+          "right": 1002.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 5.859375
+        },
+        {
+          "left": 1006.65625,
+          "top": 436.03125,
+          "right": 1010.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 15.34375
+        }
+      ],
+      "total": {
+        "text": "近 7 天21.4 GB",
+        "title": "按 UTC+8 自然日统计。",
+        "fontSize": "22px",
+        "fontVariantNumeric": "tabular-nums"
+      },
+      "header": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 120,
+        "width": 1200,
+        "height": 40
+      },
+      "h1": {
+        "count": 1,
+        "className": "sr-only",
+        "text": "概览",
+        "box": {
+          "left": 147,
+          "top": 79,
+          "right": 148,
+          "bottom": 80,
+          "width": 1,
+          "height": 1
+        }
+      },
+      "mainRefreshButtons": 0,
+      "topbarRefreshButtons": 1,
+      "ownDataText": false,
+      "trafficVisibleText": "近 7 天21.4 GB下行上行11/2411/2511/2611/2711/2811/2911/3002 GB4 GB6 GB8 GB",
+      "near7VisibleText": 1,
+      "url": "/me"
+    },
+    "1440/dark/tabs-before": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1384,
+      "mainClientWidth": 1384,
+      "aside": {
+        "left": 0,
+        "top": 0,
+        "right": 56,
+        "bottom": 1000,
+        "width": 56,
+        "height": 1000
+      },
+      "asideDisplay": "flex",
+      "asideWidth": 56,
+      "frame": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 1068.109375,
+        "width": 1200,
+        "height": 988.109375
+      },
+      "main": {
+        "left": 56,
+        "top": 56,
+        "right": 1440,
+        "bottom": 1000,
+        "width": 1384,
+        "height": 944
+      },
+      "mainPadding": {
+        "left": 24,
+        "right": 24
+      },
+      "contentGapLeft": 68,
+      "contentGapRight": 68,
+      "nav": {
+        "left": 148,
+        "top": 144,
+        "right": 1348,
+        "bottom": 183.390625,
+        "width": 1200,
+        "height": 39.390625
+      },
+      "indicator": {
+        "left": 148,
+        "top": 181.390625,
+        "right": 200,
+        "bottom": 183.390625,
+        "width": 52,
+        "height": 2
+      },
+      "activeTab": {
+        "left": 148,
+        "top": 144,
+        "right": 200,
+        "bottom": 182.390625,
+        "width": 52,
+        "height": 38.390625
+      },
+      "indicatorOffset": {
+        "left": 0,
+        "width": 52,
+        "height": 2
+      },
+      "activeOffset": {
+        "left": 0,
+        "width": 52
+      },
+      "plan": {
+        "left": 148,
+        "top": 207.390625,
+        "right": 1348,
+        "bottom": 467.375,
+        "width": 1200,
+        "height": 259.984375
+      },
+      "stats": [
+        {
+          "left": 164,
+          "top": 369.375,
+          "right": 553.328125,
+          "bottom": 451.375,
+          "width": 389.328125,
+          "height": 82,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 1,
+          "label": "已用"
+        },
+        {
+          "left": 553.328125,
+          "top": 369.375,
+          "right": 942.65625,
+          "bottom": 451.375,
+          "width": 389.328125,
+          "height": 82,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 1,
+          "label": "今日用量"
+        },
+        {
+          "left": 942.65625,
+          "top": 369.375,
+          "right": 1332,
+          "bottom": 451.375,
+          "width": 389.34375,
+          "height": 82,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "label": "近 7 天日均"
+        }
+      ],
+      "bars": [
+        {
+          "left": 958.65625,
+          "top": 441.90625,
+          "right": 962.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 9.46875
+        },
+        {
+          "left": 966.65625,
+          "top": 435.125,
+          "right": 970.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 16.25
+        },
+        {
+          "left": 974.65625,
+          "top": 449.375,
+          "right": 978.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 2
+        },
+        {
+          "left": 982.65625,
+          "top": 429.703125,
+          "right": 986.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 21.671875
+        },
+        {
+          "left": 990.65625,
+          "top": 423.375,
+          "right": 994.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 28
+        },
+        {
+          "left": 998.65625,
+          "top": 445.515625,
+          "right": 1002.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 5.859375
+        },
+        {
+          "left": 1006.65625,
+          "top": 436.03125,
+          "right": 1010.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 15.34375
+        }
+      ],
+      "total": {
+        "text": "近 7 天21.4 GB",
+        "title": "按 UTC+8 自然日统计。",
+        "fontSize": "22px",
+        "fontVariantNumeric": "tabular-nums"
+      },
+      "header": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 120,
+        "width": 1200,
+        "height": 40
+      },
+      "h1": {
+        "count": 1,
+        "className": "sr-only",
+        "text": "概览",
+        "box": {
+          "left": 147,
+          "top": 79,
+          "right": 148,
+          "bottom": 80,
+          "width": 1,
+          "height": 1
+        }
+      },
+      "mainRefreshButtons": 0,
+      "topbarRefreshButtons": 1,
+      "ownDataText": false,
+      "trafficVisibleText": "近 7 天21.4 GB下行上行11/2411/2511/2611/2711/2811/2911/3002 GB4 GB6 GB8 GB",
+      "near7VisibleText": 1,
+      "url": "/me"
+    },
+    "1440/dark/tabs-after": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1384,
+      "mainClientWidth": 1384,
+      "aside": {
+        "left": 0,
+        "top": 0,
+        "right": 56,
+        "bottom": 1000,
+        "width": 56,
+        "height": 1000
+      },
+      "asideDisplay": "flex",
+      "asideWidth": 56,
+      "frame": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 746.140625,
+        "width": 1200,
+        "height": 666.140625
+      },
+      "main": {
+        "left": 56,
+        "top": 56,
+        "right": 1440,
+        "bottom": 1000,
+        "width": 1384,
+        "height": 944
+      },
+      "mainPadding": {
+        "left": 24,
+        "right": 24
+      },
+      "contentGapLeft": 68,
+      "contentGapRight": 68,
+      "nav": {
+        "left": 148,
+        "top": 144,
+        "right": 1348,
+        "bottom": 183.390625,
+        "width": 1200,
+        "height": 39.390625
+      },
+      "indicator": {
+        "left": 204,
+        "top": 181.390625,
+        "right": 284,
+        "bottom": 183.390625,
+        "width": 80,
+        "height": 2
+      },
+      "activeTab": {
+        "left": 204,
+        "top": 144,
+        "right": 284,
+        "bottom": 182.390625,
+        "width": 80,
+        "height": 38.390625
+      },
+      "indicatorOffset": {
+        "left": 56,
+        "width": 80,
+        "height": 2
+      },
+      "activeOffset": {
+        "left": 56,
+        "width": 80
+      },
+      "plan": null,
+      "stats": [],
+      "bars": [],
+      "total": {
+        "text": null,
+        "title": null,
+        "fontSize": null,
+        "fontVariantNumeric": null
+      },
+      "header": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 120,
+        "width": 1200,
+        "height": 40
+      },
+      "h1": {
+        "count": 1,
+        "className": "sr-only",
+        "text": "我的订阅",
+        "box": {
+          "left": 147,
+          "top": 79,
+          "right": 148,
+          "bottom": 80,
+          "width": 1,
+          "height": 1
+        }
+      },
+      "mainRefreshButtons": 0,
+      "topbarRefreshButtons": 1,
+      "ownDataText": false,
+      "trafficVisibleText": "",
+      "near7VisibleText": 0,
+      "url": "/me/subscription"
+    },
+    "390/dark/drawer": {
+      "width": 292.5,
+      "text": "PierWave\nPierWave\n\n自助\n\n我的\n\nPierWave v0.19.3\n\n关闭"
+    },
+    "1440/dark/empty-traffic": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1384,
+      "mainClientWidth": 1384,
+      "aside": {
+        "left": 0,
+        "top": 0,
+        "right": 56,
+        "bottom": 1000,
+        "width": 56,
+        "height": 1000
+      },
+      "asideDisplay": "flex",
+      "asideWidth": 56,
+      "frame": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 1096.109375,
+        "width": 1200,
+        "height": 1016.109375
+      },
+      "main": {
+        "left": 56,
+        "top": 56,
+        "right": 1440,
+        "bottom": 1000,
+        "width": 1384,
+        "height": 944
+      },
+      "mainPadding": {
+        "left": 24,
+        "right": 24
+      },
+      "contentGapLeft": 68,
+      "contentGapRight": 68,
+      "nav": {
+        "left": 148,
+        "top": 144,
+        "right": 1348,
+        "bottom": 183.390625,
+        "width": 1200,
+        "height": 39.390625
+      },
+      "indicator": {
+        "left": 148,
+        "top": 181.390625,
+        "right": 200,
+        "bottom": 183.390625,
+        "width": 52,
+        "height": 2
+      },
+      "activeTab": {
+        "left": 148,
+        "top": 144,
+        "right": 200,
+        "bottom": 182.390625,
+        "width": 52,
+        "height": 38.390625
+      },
+      "indicatorOffset": {
+        "left": 0,
+        "width": 52,
+        "height": 2
+      },
+      "activeOffset": {
+        "left": 0,
+        "width": 52
+      },
+      "plan": {
+        "left": 148,
+        "top": 207.390625,
+        "right": 1348,
+        "bottom": 467.375,
+        "width": 1200,
+        "height": 259.984375
+      },
+      "stats": [
+        {
+          "left": 164,
+          "top": 369.375,
+          "right": 553.328125,
+          "bottom": 451.375,
+          "width": 389.328125,
+          "height": 82,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 1,
+          "label": "已用"
+        },
+        {
+          "left": 553.328125,
+          "top": 369.375,
+          "right": 942.65625,
+          "bottom": 451.375,
+          "width": 389.328125,
+          "height": 82,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 1,
+          "label": "今日用量"
+        },
+        {
+          "left": 942.65625,
+          "top": 369.375,
+          "right": 1332,
+          "bottom": 451.375,
+          "width": 389.34375,
+          "height": 82,
+          "borderLeftWidth": 0,
+          "borderRightWidth": 0,
+          "label": "近 7 天日均"
+        }
+      ],
+      "bars": [
+        {
+          "left": 958.65625,
+          "top": 449.375,
+          "right": 962.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 2
+        },
+        {
+          "left": 966.65625,
+          "top": 449.375,
+          "right": 970.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 2
+        },
+        {
+          "left": 974.65625,
+          "top": 449.375,
+          "right": 978.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 2
+        },
+        {
+          "left": 982.65625,
+          "top": 449.375,
+          "right": 986.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 2
+        },
+        {
+          "left": 990.65625,
+          "top": 449.375,
+          "right": 994.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 2
+        },
+        {
+          "left": 998.65625,
+          "top": 449.375,
+          "right": 1002.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 2
+        },
+        {
+          "left": 1006.65625,
+          "top": 449.375,
+          "right": 1010.65625,
+          "bottom": 451.375,
+          "width": 4,
+          "height": 2
+        }
+      ],
+      "total": {
+        "text": "近 7 天—",
+        "title": "按 UTC+8 自然日统计。 · 暂无采样",
+        "fontSize": "22px",
+        "fontVariantNumeric": "tabular-nums"
+      },
+      "header": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 120,
+        "width": 1200,
+        "height": 40
+      },
+      "h1": {
+        "count": 1,
+        "className": "sr-only",
+        "text": "概览",
+        "box": {
+          "left": 147,
+          "top": 79,
+          "right": 148,
+          "bottom": 80,
+          "width": 1,
+          "height": 1
+        }
+      },
+      "mainRefreshButtons": 0,
+      "topbarRefreshButtons": 1,
+      "ownDataText": false,
+      "trafficVisibleText": "近 7 天—下行上行暂无采样近 7 天没有采样到流量；产生流量后会自动出现趋势。",
+      "near7VisibleText": 2,
+      "url": "/me"
+    }
+  }
+}

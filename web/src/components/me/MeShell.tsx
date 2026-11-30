@@ -1,22 +1,16 @@
 import { Suspense, useEffect, useRef } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
-import { useIsFetching, useQueryClient } from "@tanstack/react-query";
-import { RefreshCwIcon } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
 import { ListError, ScrollFade } from "@/components/common";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { SlidingIndicator } from "@/components/ui/sliding-indicator";
 import { MeStatusBadge, StatusAlerts } from "@/components/me/MeStatus";
 import { meErrorText } from "@/lib/meError";
-import {
-  activeSection,
-  meSections,
-  sectionTitleKey,
-} from "@/lib/meSections";
+import { activeSection, meSections } from "@/lib/meSections";
 import { isSecretDecryptError } from "@/lib/settingsSecrets";
 import type { MeShellContext } from "@/lib/meShell";
-import { queryKeys, useMeSummary } from "@/lib/queries";
+import { useMeSummary } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n";
 
@@ -48,9 +42,20 @@ function MeTabs() {
     <ScrollFade>
       <nav
         ref={navRef}
+        data-slot="me-tabs"
         aria-label={t("me.tabs.ariaLabel")}
-        className="flex w-max min-w-full items-center gap-1 border-b border-border"
+        className="relative flex w-max min-w-full items-center gap-1 border-b border-border"
       >
+        {/*
+          下划线由 SlidingIndicator 统一画：切换标签时只有一条 2px 线滑动，
+          链接本身不再各自画 border。管理端 Tabs 也用同一个组件。
+        */}
+        <SlidingIndicator
+          containerRef={navRef}
+          activeSelector='a[aria-selected="true"]'
+          placement="underline"
+          className="rounded-none bg-primary"
+        />
         {meSections().map((section) => {
           const isActive = active?.id === section.id;
           return (
@@ -59,12 +64,13 @@ function MeTabs() {
               ref={isActive ? activeRef : undefined}
               to={section.path}
               aria-current={isActive ? "page" : undefined}
+              aria-selected={isActive}
               className={cn(
-                "relative -mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-sm transition-colors duration-150",
+                "relative shrink-0 whitespace-nowrap px-3 py-2 text-sm transition-colors duration-150",
                 "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                 isActive
-                  ? "border-primary font-medium text-primary"
-                  : "border-transparent text-muted-foreground hover:text-foreground",
+                  ? "font-medium text-primary"
+                  : "text-muted-foreground hover:text-foreground",
               )}
             >
               {t(section.labelKey)}
@@ -142,28 +148,39 @@ export default function MeShell() {
   const { t } = useI18n();
   const { pathname } = useLocation();
   const summary = useMeSummary();
-  const queryClient = useQueryClient();
-  const fetching = useIsFetching({ queryKey: queryKeys.me }) > 0;
   const section = activeSection(pathname);
-  const titleKey = section ? sectionTitleKey(section.id) : "me.pages.overview.title";
+  // `sr-only` 的 h1 用当前标签名：页头视觉上只留头像 / 用户名 / 状态，
+  // 读屏用户仍能从每页唯一的顶级标题知道自己在哪一节。
+  const heading = t(section?.labelKey ?? "me.tabs.overview");
 
-  if (summary.isPending) return <MeSkeleton />;
+  if (summary.isPending) {
+    // 加载态也保留页面唯一的 h1：标签名不依赖 summary 是否已返回。
+    return (
+      <>
+        <h1 className="sr-only">{heading}</h1>
+        <MeSkeleton />
+      </>
+    );
+  }
 
   if (summary.isError) {
     // 503 的秘密故障不是网络问题：给出「谁能修、代价是什么」的可读提示，
     // 而不是让用户对着通用错误文案反复重试。
     const secretBroken = isSecretDecryptError(summary.error);
     return (
-      <MeError
-        title={secretBroken ? t("me.secretError.title") : t("me.loadFailed")}
-        message={
-          secretBroken
-            ? t("me.secretError.description")
-            : meErrorText(summary.error, t("me.loadError"))
-        }
-        retrying={summary.isFetching}
-        onRetry={() => void summary.refetch()}
-      />
+      <>
+        <h1 className="sr-only">{heading}</h1>
+        <MeError
+          title={secretBroken ? t("me.secretError.title") : t("me.loadFailed")}
+          message={
+            secretBroken
+              ? t("me.secretError.description")
+              : meErrorText(summary.error, t("me.loadError"))
+          }
+          retrying={summary.isFetching}
+          onRetry={() => void summary.refetch()}
+        />
+      </>
     );
   }
 
@@ -172,46 +189,27 @@ export default function MeShell() {
   const data = summary.data;
   const initial = data.user.username.slice(0, 1).toUpperCase();
 
-  function refreshAll() {
-    // `["me"]` 前缀覆盖 summary / traffic / events / forwards，四个分页都刷新。
-    void queryClient.refetchQueries({ queryKey: queryKeys.me });
-  }
-
   return (
     <div className="animate-in space-y-6 fade-in-0 slide-in-from-bottom-1 duration-150">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <Avatar size="lg">
-            <AvatarFallback className="bg-primary/15 font-medium text-primary">
-              {initial}
-            </AvatarFallback>
-          </Avatar>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl leading-tight font-semibold tracking-tight">
-                {t(titleKey)}
-              </h1>
-              <MeStatusBadge status={data.usage.status} />
-            </div>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {data.user.username}
-              {data.user.email ? ` · ${data.user.email}` : ""} ·{" "}
-              {t("me.onlyOwnData")}
-            </p>
-          </div>
+      <h1 className="sr-only">{heading}</h1>
+
+      {/*
+        页头只回答「我是谁、账户什么状态」：头像 + 用户名 + 状态徽章。
+        当前标签名由上面的 h1 承担（视觉上不重复），刷新动作在顶栏。
+      */}
+      <div
+        data-slot="me-profile-header"
+        className="flex min-w-0 items-center gap-3"
+      >
+        <Avatar size="lg">
+          <AvatarFallback className="bg-primary/15 font-medium text-primary">
+            {initial}
+          </AvatarFallback>
+        </Avatar>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <p className="truncate text-sm font-medium">{data.user.username}</p>
+          <MeStatusBadge status={data.usage.status} />
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          className="ml-auto shrink-0"
-          onClick={refreshAll}
-          disabled={fetching}
-        >
-          <RefreshCwIcon
-            className={cn("size-3.5", fetching && "animate-spin")}
-          />
-          {t("common.refresh")}
-        </Button>
       </div>
 
       <StatusAlerts summary={data} />

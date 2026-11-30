@@ -1,30 +1,26 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { ListError } from "@/components/common";
 import { meErrorText } from "@/lib/meError";
 import { useMeShellSummary } from "@/lib/meShell";
 import { LoginDevicesCard } from "@/components/me/LoginDevicesCard";
-import { ChangePasswordDialog } from "@/components/settings/ChangePasswordDialog";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { MeTraffic } from "@/lib/api";
-import { formatBytes, usagePercent } from "@/lib/format";
+import { formatBytes } from "@/lib/format";
 import {
   dailyAverage,
   daysTone,
   hasTrafficSamples,
   planResetDay,
-  trafficTone,
   trafficWindowTotal,
 } from "@/lib/meOverview";
 import { useMeTraffic } from "@/lib/queries";
-import { cn } from "@/lib/utils";
 import type { OverviewCardProps } from "@/components/me/overview/types";
 import OverviewCardA from "@/components/me/overview/OverviewCardA";
 import { useI18n } from "@/i18n";
@@ -43,36 +39,33 @@ function TrafficCard({ traffic }: { traffic: UseQueryResult<MeTraffic> }) {
   const { t } = useI18n();
   // 查询成功但整窗没有采样时总量是 null（显示 —），不能把「没数据」画成 0 B。
   const total = trafficWindowTotal(traffic.data?.days);
+  const hasSamples = hasTrafficSamples(traffic.data?.days);
 
   return (
-    <Card className="gap-4">
+    <Card data-slot="me-traffic-card" className="gap-4">
       {/*
-        窄屏下标题与图例并排会把标题挤成一字一行（<md 时标题列只有约 37px）：
-        单列时把图例/总量放到标题下方，>=md 再恢复左标题右动作的两列。
+        总量只出现一次：标题行就是「近 7 天 12 GB」。口径说明收进 title
+        tooltip，不再占一行副标题；图例也不再重复累计 chip。
       */}
       <CardHeader className="gap-2 md:grid-cols-[1fr_auto]">
-        <div className="min-w-0">
-          <CardTitle className="text-sm font-medium">
-            {t("me.traffic.title")}
-          </CardTitle>
-          <CardDescription className="text-xs">
-            {t("me.traffic.desc")}
-          </CardDescription>
-        </div>
+        <CardTitle
+          data-slot="me-traffic-total"
+          className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[22px] leading-none font-semibold tracking-tight tabular-nums"
+          title={
+            hasSamples
+              ? t("me.traffic.desc")
+              : `${t("me.traffic.desc")} · ${t("me.noSamples")}`
+          }
+        >
+          <span className="text-sm font-normal text-muted-foreground">
+            {t("me.traffic.window")}
+          </span>
+          <span>{total === null ? "—" : formatBytes(total)}</span>
+        </CardTitle>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 md:justify-end">
           <Suspense fallback={null}>
-            <TrafficLegend days={traffic.data?.days} />
+            <TrafficLegend days={traffic.data?.days} showCumulative={false} />
           </Suspense>
-          <span
-            className={cn(
-              "inline-flex items-center rounded-full border border-border px-2 py-0.5 font-mono type-micro font-normal text-muted-foreground tabular-nums",
-            )}
-            title={total === null ? t("me.noSamples") : undefined}
-          >
-            {total === null
-              ? "—"
-              : t("me.traffic.total", { value: formatBytes(total) })}
-          </span>
         </div>
       </CardHeader>
       <CardContent>
@@ -98,34 +91,24 @@ function TrafficCard({ traffic }: { traffic: UseQueryResult<MeTraffic> }) {
 }
 
 /**
- * 概览：只展示数据卡片（环形指标 + 流量趋势），不放任何快捷操作。
- * 复制订阅 / 转发入口分别在各自的标签页；这里只保留次要的账号与改密入口。
+ * 概览：只展示数据卡片（套餐指标 + 流量趋势），不放任何快捷操作。
+ * 改密入口在顶栏账号菜单；这里不再重复。
  */
 export default function MeOverviewPage() {
   useI18n();
   const summary = useMeShellSummary();
   const traffic = useMeTraffic(TRAFFIC_DAYS);
-  const [passwordOpen, setPasswordOpen] = useState(false);
 
   const { package: plan, usage } = summary;
   const limit = plan?.traffic_limit ?? null;
   const unlimited = limit === null || limit <= 0;
   const overQuota = !unlimited && usage.used_bytes >= limit;
-  const usedPercent = unlimited
-    ? null
-    : usagePercent(usage.used_bytes, limit);
-  const remainingTone = trafficTone(usage.remaining_bytes, limit);
   const expiryTone = daysTone(usage.days_left);
 
-  const cardProps: Omit<
-    OverviewCardProps,
-    "username" | "onChangePassword"
-  > = {
+  const cardProps: OverviewCardProps = {
     plan,
     usage,
     overQuota,
-    usedPercent,
-    remainingTone,
     expiryTone,
     /*
      * 未知与 0 的区分（U3）：只有 7 天窗口真的有采样时，今日 / 日均 / 总量
@@ -143,25 +126,18 @@ export default function MeOverviewPage() {
     // 顶层 `package` 不带实例 id / reset_day；从同一份 `packages` 明细里找
     // 名称 + 到期时间匹配的那张，避免在多套餐用户上显示错的重置日。
     resetDay: planResetDay(plan, summary.packages),
+    // 迷你柱直接用 `/me/traffic?days=7` 的逐日序列；无采样时卡片画空态柱。
+    trafficDays: traffic.data?.days ?? null,
   };
 
   return (
     <div className="space-y-4">
-      <OverviewCardA
-        {...cardProps}
-        username={summary.user.username}
-        onChangePassword={() => setPasswordOpen(true)}
-      />
+      <OverviewCardA {...cardProps} />
 
       <TrafficCard traffic={traffic} />
 
       {/* 登录设备独占整宽：不再和另一张卡并排，避免一高一矮的底边错位。 */}
       <LoginDevicesCard />
-
-      <ChangePasswordDialog
-        open={passwordOpen}
-        onOpenChange={setPasswordOpen}
-      />
     </div>
   );
 }

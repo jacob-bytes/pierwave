@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import {
   HistoryIcon,
@@ -6,6 +6,7 @@ import {
   ShieldCheckIcon,
   TriangleAlertIcon,
 } from "lucide-react";
+import { UsageBar } from "@/components/UsageBar";
 import { meErrorText } from "@/lib/meError";
 import { useMeShellSummary } from "@/lib/meShell";
 import { MeStatusBadge } from "@/components/me/MeStatus";
@@ -21,6 +22,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import type { EnforcementEvent, UserPackageView } from "@/lib/api";
 import { formatBytes } from "@/lib/format";
+import { eventReasonLabels } from "@/lib/meEvents";
 import { useMeEvents } from "@/lib/queries";
 import {
   formatAbsoluteTime,
@@ -32,69 +34,123 @@ import { useI18n, t } from "@/i18n";
 
 const EVENTS_LIMIT = 20;
 
+function PackageQuota({ instance }: { instance: UserPackageView }) {
+  return instance.quota_bytes === null
+    ? t("me.packagesPage.unlimited")
+    : formatBytes(instance.quota_bytes, { zeroAsUnlimited: true });
+}
+
+/** 当前套餐：名称 / 状态 / 用量进度条 / 到期与重置。 */
 function PackageRow({ instance }: { instance: UserPackageView }) {
   useI18n();
-  const quota =
-    instance.quota_bytes === null
-      ? t("me.packagesPage.unlimited")
-      : formatBytes(instance.quota_bytes, { zeroAsUnlimited: true });
 
   return (
-    <li className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-start sm:justify-between">
-      <div className="min-w-0 space-y-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="truncate text-sm font-medium">
-            {instance.package_name}
+    <li className="space-y-2.5 py-3 first:pt-0 last:pb-0">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="truncate text-sm font-medium">
+          {instance.package_name}
+        </span>
+        <MeStatusBadge status={instance.status} />
+        {instance.node_ratio !== 1 ? (
+          <Badge
+            variant="secondary"
+            className="w-fit shrink-0 font-mono type-micro font-normal text-muted-foreground"
+          >
+            {t("me.package.ratio", { ratio: instance.node_ratio })}
+          </Badge>
+        ) : null}
+      </div>
+      <UsageBar
+        usedBytes={instance.used_bytes}
+        quotaBytes={instance.quota_bytes}
+        zeroAsUnlimited
+        label={t("me.packagesPage.usage")}
+      />
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+        <span>
+          {t("me.package.expires")}{" "}
+          <span className="text-foreground/80">
+            {instance.expires_at
+              ? formatDate(instance.expires_at)
+              : t("common.longTermValid")}
           </span>
-          <MeStatusBadge status={instance.status} />
-        </div>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-          <span>
+        </span>
+        <span>
+          {t("me.package.reset")}{" "}
+          <span className="text-foreground/80">
+            {instance.reset_day === null
+              ? t("me.package.noReset")
+              : t("me.package.resetMonthly", { day: instance.reset_day })}
+          </span>
+        </span>
+      </div>
+    </li>
+  );
+}
+
+/**
+ * 历史套餐：过期实例收进左栏下方的时间线，保留到期日与已用 / 额度；
+ * 不再单独占一张大卡，也不与当前套餐抢进度条的位置。
+ */
+function HistoryRow({
+  instance,
+  last,
+}: {
+  instance: UserPackageView;
+  last: boolean;
+}) {
+  useI18n();
+
+  return (
+    <li className="relative pb-3 pl-4 last:pb-0">
+      <span
+        aria-hidden="true"
+        className="absolute left-0 top-1.5 size-1.5 rounded-full bg-muted-foreground/40"
+      />
+      {last ? null : (
+        <span
+          aria-hidden="true"
+          className="absolute bottom-0 left-[2.5px] top-4 w-px bg-border"
+        />
+      )}
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="truncate text-sm font-medium">
+              {instance.package_name}
+            </span>
+            <MeStatusBadge status={instance.status} />
+          </div>
+          <p className="mt-0.5 text-xs text-muted-foreground">
             {t("me.package.expires")}{" "}
             <span className="text-foreground/80">
               {instance.expires_at
                 ? formatDate(instance.expires_at)
                 : t("common.longTermValid")}
             </span>
-          </span>
-          <span>
-            {t("me.overview.used")}{" "}
-            <span className="font-mono text-foreground/80">
-              {formatBytes(instance.used_bytes)} / {quota}
-            </span>
-          </span>
-          <span>
-            {t("me.package.reset")}{" "}
-            <span className="text-foreground/80">
-              {instance.reset_day === null
-                ? t("me.package.noReset")
-                : t("me.package.resetMonthly", { day: instance.reset_day })}
-            </span>
-          </span>
+          </p>
         </div>
+        <span className="shrink-0 font-mono text-[13px] tabular-nums text-muted-foreground">
+          {formatBytes(instance.used_bytes)} / <PackageQuota instance={instance} />
+        </span>
       </div>
-      {instance.node_ratio !== 1 ? (
-        <Badge
-          variant="secondary"
-          className="w-fit shrink-0 font-mono type-micro font-normal text-muted-foreground"
-        >
-          {t("me.package.ratio", { ratio: instance.node_ratio })}
-        </Badge>
-      ) : null}
     </li>
   );
 }
 
+/** 左栏的套餐分组卡：标题 + 数量徽章 + 行。 */
 function PackageListCard({
   titleKey,
   count,
   instances,
   empty,
+  row,
 }: {
   titleKey: string;
   count: number;
   instances: UserPackageView[];
   empty: ReactNode;
+  row: (instance: UserPackageView, last: boolean) => ReactNode;
 }) {
   useI18n();
   return (
@@ -121,8 +177,10 @@ function PackageListCard({
           empty
         ) : (
           <ul className="divide-y divide-border">
-            {instances.map((instance) => (
-              <PackageRow key={instance.id} instance={instance} />
+            {instances.map((instance, index) => (
+              <Fragment key={instance.id}>
+                {row(instance, index === instances.length - 1)}
+              </Fragment>
             ))}
           </ul>
         )}
@@ -131,32 +189,30 @@ function PackageListCard({
   );
 }
 
-const eventReasonKeys: Record<string, string> = {
-  exhausted: "me.events.reason.exhausted",
-  expired: "me.events.reason.expired",
-  disabled: "me.events.reason.disabled",
-  inactive: "me.events.reason.inactive",
-  recovered: "me.events.reason.recovered",
-};
-
-/** 后端 `reason` 是逗号分隔的机器码；按当前语言翻译，未知码原样展示。 */
-function eventReasonLabel(reason: string): string {
-  const labels = reason
-    .split(",")
-    .map((code) => code.trim())
-    .filter(Boolean)
-    .map((code) => (eventReasonKeys[code] ? t(eventReasonKeys[code]) : code));
-  return labels.join(" · ");
-}
-
-function EventRow({ event }: { event: EnforcementEvent }) {
+/** 事件时间线：一条竖线串起断流 / 恢复，时间倒序。 */
+function EventRow({
+  event,
+  last,
+}: {
+  event: EnforcementEvent;
+  last: boolean;
+}) {
   useI18n();
   const removed = event.kind === "removed";
+  // 「恢复」事件的 recovered 码不再重复成第二个标签。
+  const reasons = eventReasonLabels(event.reason, event.kind, t);
+
   return (
-    <li className="flex items-start gap-3 py-2.5 first:pt-0 last:pb-0">
+    <li className="relative flex items-start gap-3 pb-4 last:pb-0">
+      {last ? null : (
+        <span
+          aria-hidden="true"
+          className="absolute bottom-0 left-3.5 top-8 w-px bg-border"
+        />
+      )}
       <div
         className={cn(
-          "mt-0.5 grid size-7 shrink-0 place-items-center rounded-full",
+          "relative z-10 mt-0.5 grid size-7 shrink-0 place-items-center rounded-full ring-4 ring-card",
           removed
             ? "bg-destructive/10 text-destructive"
             : "bg-primary/10 text-primary",
@@ -173,19 +229,21 @@ function EventRow({ event }: { event: EnforcementEvent }) {
           <span className="text-sm font-medium">
             {t(removed ? "me.events.kind.removed" : "me.events.kind.restored")}
           </span>
-          <Badge
-            variant="outline"
-            className="border-transparent bg-muted type-micro font-normal text-muted-foreground"
-          >
-            {eventReasonLabel(event.reason)}
-          </Badge>
+          {reasons.length > 0 ? (
+            <Badge
+              variant="outline"
+              className="border-transparent bg-muted type-micro font-normal text-muted-foreground"
+            >
+              {reasons.join(" · ")}
+            </Badge>
+          ) : null}
         </div>
-        <p className="mt-0.5 text-xs text-muted-foreground">
+        <p className="mt-0.5 truncate text-xs text-muted-foreground">
           {t("me.events.server", { name: event.server_name || "—" })}
         </p>
       </div>
       <time
-        className="shrink-0 text-xs text-muted-foreground"
+        className="shrink-0 whitespace-nowrap text-xs text-muted-foreground"
         dateTime={new Date(event.created_at * 1_000).toISOString()}
         title={formatAbsoluteTime(event.created_at)}
       >
@@ -223,12 +281,16 @@ function EventsCard({
             retrying={events.isFetching}
             onRetry={() => void events.refetch()}
           />
-        ) : events.data && events.data.length > 0 ? (
-          <ul className="divide-y divide-border">
-            {events.data.map((event) => (
-              <EventRow key={event.id} event={event} />
+        ) : (events.data?.length ?? 0) > 0 ? (
+          <ol data-slot="event-timeline">
+            {(events.data ?? []).map((event, index, list) => (
+              <EventRow
+                key={event.id}
+                event={event}
+                last={index === list.length - 1}
+              />
             ))}
-          </ul>
+          </ol>
         ) : (
           <EmptyState
             icon={HistoryIcon}
@@ -242,8 +304,8 @@ function EventsCard({
 }
 
 /**
- * 套餐：当前已开通的实例、每张卡的到期时间与历史实例；
- * 断流/恢复事件也归在这里，避免从「我的」拆页后丢失既有记录。
+ * 套餐：左栏当前实例（用量进度条 / 到期 / 历史），右栏断流恢复事件。
+ * 两栏在 `lg` 起并排，390 单列堆叠；从未开通套餐时仍只留一张页面级空态。
  */
 export default function MePackagesPage() {
   useI18n();
@@ -258,63 +320,76 @@ export default function MePackagesPage() {
   const events = useMeEvents(hasInstances ? EVENTS_LIMIT : 0);
 
   return (
-    <div className="space-y-4">
-      {hasInstances ? (
-        <>
-          <PackageListCard
-            titleKey="me.packagesPage.current"
-            count={current.length}
-            instances={current}
-            empty={
+    <div
+      data-slot="me-packages-grid"
+      className={cn("grid gap-4", hasInstances && "lg:grid-cols-2")}
+    >
+      <div className="min-w-0 space-y-4">
+        {hasInstances ? (
+          <>
+            <PackageListCard
+              titleKey="me.packagesPage.current"
+              count={current.length}
+              instances={current}
+              empty={
+                <EmptyState
+                  icon={PackageIcon}
+                  title={t("me.packagesPage.currentEmpty")}
+                  description={t("me.packagesPage.currentEmptyDesc")}
+                />
+              }
+              row={(instance) => <PackageRow instance={instance} />}
+            />
+            {/*
+             * 历史区永远保留，但空的时候只给一行提示：
+             * 「暂无历史套餐」不值得占用一张卡片的高度。
+             */}
+            {history.length > 0 ? (
+              <PackageListCard
+                titleKey="me.packagesPage.history"
+                count={history.length}
+                instances={history}
+                empty={null}
+                row={(instance, last) => (
+                  <HistoryRow instance={instance} last={last} />
+                )}
+              />
+            ) : (
+              <Card className="gap-0 py-2.5">
+                <CardContent className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                  <HistoryIcon
+                    className="size-3.5 shrink-0 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                  <span className="font-medium">
+                    {t("me.packagesPage.history")}
+                  </span>
+                  <span className="text-muted-foreground">
+                    {t("me.packagesPage.historyEmptyLine")}
+                  </span>
+                </CardContent>
+              </Card>
+            )}
+          </>
+        ) : (
+          // 从未开通过套餐：只留一张页面级空态（含联系管理员指引），
+          // 历史与事件区都不渲染，避免连续空卡占掉半屏。
+          <Card>
+            <CardContent>
               <EmptyState
                 icon={PackageIcon}
-                title={t("me.packagesPage.currentEmpty")}
-                description={t("me.packagesPage.currentEmptyDesc")}
+                title={t("me.emptyPackages")}
+                description={t("me.emptyPackagesDesc")}
               />
-            }
-          />
-          {/*
-           * 历史区永远保留，但空的时候只给一行提示：
-           * 「暂无历史套餐」不值得占用一张卡片的高度。
-           */}
-          {history.length > 0 ? (
-            <PackageListCard
-              titleKey="me.packagesPage.history"
-              count={history.length}
-              instances={history}
-              empty={null}
-            />
-          ) : (
-            <Card className="gap-0 py-2.5">
-              <CardContent className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-                <HistoryIcon
-                  className="size-3.5 shrink-0 text-muted-foreground"
-                  aria-hidden="true"
-                />
-                <span className="font-medium">
-                  {t("me.packagesPage.history")}
-                </span>
-                <span className="text-muted-foreground">
-                  {t("me.packagesPage.historyEmptyLine")}
-                </span>
-              </CardContent>
-            </Card>
-          )}
+            </CardContent>
+          </Card>
+        )}
+      </div>
+      {hasInstances ? (
+        <div className="min-w-0">
           <EventsCard events={events} />
-        </>
-      ) : (
-        // 从未开通过套餐：只留一张页面级空态（含联系管理员指引），
-        // 历史与事件区都不渲染，避免连续空卡占掉半屏。
-        <Card>
-          <CardContent>
-            <EmptyState
-              icon={PackageIcon}
-              title={t("me.emptyPackages")}
-              description={t("me.emptyPackagesDesc")}
-            />
-          </CardContent>
-        </Card>
-      )}
+        </div>
+      ) : null}
     </div>
   );
 }

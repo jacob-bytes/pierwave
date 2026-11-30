@@ -1,0 +1,131 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import zh from "../i18n/zh-CN.ts";
+import en from "../i18n/en.ts";
+
+function read(relative) {
+  return readFileSync(
+    fileURLToPath(new URL(`../${relative}`, import.meta.url)),
+    "utf8",
+  );
+}
+
+function hasKey(dict, key) {
+  return key
+    .split(".")
+    .reduce((node, part) => (node == null ? undefined : node[part]), dict);
+}
+
+// ---------------------------------------------------------------------------
+// 9：我的转发桌面表格 + 390 卡片
+// ---------------------------------------------------------------------------
+test("forwards render a desktop table with the five required headers", () => {
+  const source = read("components/me/MyForwardsCard.tsx");
+  assert.match(source, /import \{ useIsDesktop \} from "@\/lib\/useIsDesktop"/);
+  assert.match(source, /<TableHeader/);
+  assert.match(source, /FORWARD_COLUMNS\.map/);
+  assert.match(source, /forwardHeadClass\(column\.key\)/);
+  assert.match(source, /forwardCellClass\(/);
+  // 表头与单元格都从同一份列定义取文字与对齐。
+  for (const key of [
+    "me.forwards.columns.entry",
+    "me.forwards.columns.target",
+    "me.forwards.columns.protocol",
+    "me.forwards.columns.billing",
+    "me.forwards.columns.enabled",
+  ]) {
+    assert.match(
+      read("lib/meForwardsTable.ts"),
+      new RegExp(key.replaceAll(".", "\\.")),
+      `column definition must use ${key}`,
+    );
+  }
+});
+
+test("forwards switches keep only the control (aria-label, no duplicated text)", () => {
+  const source = read("components/me/MyForwardsCard.tsx");
+  // 开关旁不再重复「启用 / 停用 / 计费中 / 不计费」。
+  assert.equal(source.includes('t("common.enabled")'), false);
+  assert.equal(source.includes('t("common.disabled")'), false);
+  assert.equal(source.includes('t("me.forwards.countTrafficOn")'), false);
+  assert.equal(source.includes('t("me.forwards.countTrafficOff")'), false);
+  // 状态仍对读屏可见，且触控热区保持 40px。
+  assert.match(source, /me\.forwards\.toggleAria/);
+  assert.match(source, /me\.forwards\.countTrafficOnAria/);
+  assert.match(source, /me\.forwards\.countTrafficOffAria/);
+  assert.equal(
+    (source.match(/after:-inset-x-3\.5 after:-inset-y-3\.5/g) ?? []).length,
+    2,
+  );
+});
+
+test("forwards keep a labelled card view below md", () => {
+  const source = read("components/me/MyForwardsCard.tsx");
+  assert.match(source, /isDesktop \?/);
+  assert.match(source, /<MobileDataCard/);
+  // 卡片字段用与表头一致的列名，标签明确。
+  for (const key of [
+    "me.forwards.columns.target",
+    "me.forwards.columns.protocol",
+    "me.forwards.columns.billing",
+    "me.forwards.columns.enabled",
+  ]) {
+    assert.ok(
+      source.includes(`t("${key}")`),
+      `mobile card must label ${key}`,
+    );
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 12：套餐两栏 + 事件时间线
+// ---------------------------------------------------------------------------
+test("packages page stacks cards and events in two columns on desktop", () => {
+  const source = read("pages/me/Packages.tsx");
+  assert.match(source, /lg:grid-cols-/);
+  assert.match(source, /min-w-0/);
+  // 左栏套餐 + 历史，右栏事件。
+  assert.match(source, /<UsageBar/);
+  assert.match(source, /me\.packagesPage\.usage/);
+  assert.match(source, /history\.length > 0 \? \(/);
+  assert.match(source, /<EventsCard events=\{events\} \/>/);
+});
+
+test("event rows express the state once and keep a timeline", () => {
+  const source = read("pages/me/Packages.tsx");
+  // 恢复事件不再同时出现「恢复」和「已恢复」。
+  assert.match(source, /eventReasonLabels\(event\.reason, event\.kind, t\)/);
+  assert.equal(source.includes("eventReasonLabel("), false);
+  // 时间线：统一容器 + 竖线，事件行按时间倒序排列。
+  assert.match(source, /data-slot="event-timeline"/);
+  assert.match(source, /bg-border/);
+});
+
+test("packages page keeps both empty states", () => {
+  const source = read("pages/me/Packages.tsx");
+  assert.match(source, /me\.emptyPackages/);
+  assert.match(source, /me\.events\.empty/);
+  assert.match(source, /me\.events\.emptyDesc/);
+});
+
+// ---------------------------------------------------------------------------
+// i18n：新增键必须中英成对
+// ---------------------------------------------------------------------------
+test("new table and usage keys exist in both dictionaries", () => {
+  const keys = [
+    "me.forwards.columns.entry",
+    "me.forwards.columns.target",
+    "me.forwards.columns.protocol",
+    "me.forwards.columns.billing",
+    "me.forwards.columns.enabled",
+    "me.forwards.columns.actions",
+    "me.forwards.tableCaption",
+    "me.packagesPage.usage",
+  ];
+  for (const key of keys) {
+    assert.ok(hasKey(zh, key), `zh-CN missing ${key}`);
+    assert.ok(hasKey(en, key), `en missing ${key}`);
+  }
+});
