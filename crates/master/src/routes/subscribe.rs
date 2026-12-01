@@ -1140,6 +1140,31 @@ mod tests {
         );
     }
 
+    /// 写拉取日志失败不能影响订阅本身：旁路表异常时仍然返回 200。
+    #[tokio::test]
+    async fn log_write_failure_still_returns_the_subscription() {
+        let (app, state, short_code) = setup().await;
+        // 让写路径必然失败：删掉旁路日志表（等价于手工误删 / 恢复时缺表）。
+        sqlx::query("DROP TABLE subscription_fetches")
+            .execute(&state.db.pool)
+            .await
+            .unwrap();
+
+        let (status, _headers, body) = get_from(
+            &app,
+            &format!("/api/v1/sub/{short_code}"),
+            Some("clash-verge/1.7.7"),
+            Some("203.0.113.42"),
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "日志写入失败不能把订阅 200 变 500：{body}"
+        );
+        assert!(!body.is_empty(), "订阅内容必须正常返回");
+    }
+
     /// 客户端类别由 UA 决定；`target` 记录真正渲染的导出器。
     #[tokio::test]
     async fn fetch_log_classifies_clients_and_records_the_real_target() {

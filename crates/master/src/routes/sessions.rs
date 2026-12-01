@@ -241,7 +241,7 @@ pub async fn recent_logins(
 
 #[derive(Deserialize)]
 pub struct LoginHistoryQuery {
-    /// 返回条数；缺省 50，非法值 400，越界夹到 1..=100。
+    /// 返回条数；缺省 50，非整数或不在 1..=100 内一律 400。
     pub limit: Option<String>,
 }
 
@@ -264,8 +264,14 @@ pub async fn login_history(
                 format!("limit 必须是 1-{MAX_HISTORY_LIMIT} 的整数"),
             )
         })?,
+    };
+    if !(1..=MAX_HISTORY_LIMIT).contains(&limit) {
+        return Err(AppError::coded(
+            "query.limit_out_of_range",
+            Some(json!({ "min": 1, "max": MAX_HISTORY_LIMIT })),
+            format!("limit 必须在 1-{MAX_HISTORY_LIMIT} 之间"),
+        ));
     }
-    .clamp(1, MAX_HISTORY_LIMIT);
 
     let rows = repo::login_events::list_for_user(&state.db.pool, &user.0.id, limit).await?;
     let items: Vec<Value> = rows
@@ -1001,27 +1007,42 @@ mod tests {
             "不能返回别人的登录历史：{body}"
         );
 
-        // 越界值夹到 1..=100；非法值 400；未登录 401。
-        let (status, _, body) = send(
-            &app,
-            Method::GET,
-            "/api/v1/me/login-history?limit=0",
-            Some(&alice_cookie),
-            None,
-        )
-        .await;
-        assert_eq!(status, StatusCode::OK, "{body}");
-        assert_eq!(body["items"].as_array().unwrap().len(), 1);
-
-        let (status, _, body) = send(
-            &app,
-            Method::GET,
-            "/api/v1/me/login-history?limit=abc",
-            Some(&alice_cookie),
-            None,
-        )
-        .await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        // 非整数与越界值一律 400（不再静默 clamp）；1 与 100 正常；未登录 401。
+        for (raw, code) in [
+            ("0", "query.limit_out_of_range"),
+            ("-1", "query.limit_out_of_range"),
+            ("101", "query.limit_out_of_range"),
+            ("abc", "query.limit_invalid"),
+        ] {
+            let (status, _, body) = send(
+                &app,
+                Method::GET,
+                &format!("/api/v1/me/login-history?limit={raw}"),
+                Some(&alice_cookie),
+                None,
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "limit={raw}：{body}");
+            assert_eq!(body["code"], code, "limit={raw} 的 code");
+            assert_eq!(
+                body["params"],
+                json!({ "min": 1, "max": 100 }),
+                "limit={raw} 的错误数据必须带 min/max"
+            );
+        }
+        for raw in ["1", "100"] {
+            let (status, _, body) = send(
+                &app,
+                Method::GET,
+                &format!("/api/v1/me/login-history?limit={raw}"),
+                Some(&alice_cookie),
+                None,
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "limit={raw}：{body}");
+            let expected = 3.min(raw.parse::<usize>().unwrap());
+            assert_eq!(body["items"].as_array().unwrap().len(), expected);
+        }
 
         let (status, _, body) =
             send(&app, Method::GET, "/api/v1/me/login-history", None, None).await;

@@ -28,8 +28,8 @@ be used for the size limit.
 | `auth.too_many_attempts` | 尝试过于频繁，请 {minutes} 分钟后再试 | minutes |
 | `common.resource_not_found` | 资源不存在 | — |
 | `common.enum_invalid` | 不支持的{field}：{value} | field, value |
-| `query.limit_invalid` | limit 必须是整数 | — |
-| `query.limit_out_of_range` | limit 必须在 1-{max} 之间 | max |
+| `query.limit_invalid` | limit 必须是整数 | max（部分接口同时给 min） |
+| `query.limit_out_of_range` | limit 必须在 1-{max} 之间 | min, max |
 | `query.cursor_invalid` | before 游标无效 | — |
 | `event.cleanup_days_invalid` | 清理天数必须在 {min}-{max} 天之间，或选择全部 | max, min |
 | `request.no_update_fields` | 至少需要提供一个可更新字段 | — |

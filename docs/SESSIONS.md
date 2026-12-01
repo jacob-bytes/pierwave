@@ -121,9 +121,11 @@ warning and never blocks sign-in.
 }
 ```
 
-`limit` 缺省 50，非整数返回 400，越界夹到 `1..=100`；没有记录时返回
-`{"items": []}`。与 `/api/v1/me/logins` 并存：后者是审计表里的「最近 5 条成功
-登录」，前者是迁移 0071 起可配置条数的完整明细（含浏览器 / 系统 / 新 IP 标记）。
+`limit` 缺省 50；非整数或不在 `1..=100` 内一律返回 **400**（不再静默 clamp，
+错误码 `query.limit_invalid` / `query.limit_out_of_range`，params 带 `min` /
+`max`）；没有记录时返回 `{"items": []}`。与 `/api/v1/me/logins` 并存：后者是审计
+表里的「最近 5 条成功登录」，前者是迁移 0071 起可配置条数的完整明细（含浏览器 /
+系统 / 新 IP 标记）。
 
 ## 4. 审计 / Audit
 
@@ -253,11 +255,12 @@ can see their own last five successful sign-ins via `/api/v1/me/logins`.
 Migration 0071 adds `login_events`; every successful sign-in appends one row and
 each user keeps the latest 200. `GET /api/v1/me/login-history?limit=50` returns
 `{ "items": [{ "id", "at", "ip", "user_agent", "browser", "os", "is_new_ip" }] }`
-for the session user only, newest first. `limit` defaults to 50, non-integers
-return 400, out-of-range values are clamped to `1..=100`. The older
-`/api/v1/me/logins` endpoint still returns the last five successful sign-ins from
-the audit log; the new endpoint returns the full history with browser/OS and the
-new-IP flag parsed server-side.
+for the session user only, newest first. `limit` defaults to 50; non-integers and
+values outside `1..=100` return 400 (no silent clamping) with
+`query.limit_invalid` / `query.limit_out_of_range` and `min` / `max` params. The
+older `/api/v1/me/logins` endpoint still returns the last five successful
+sign-ins from the audit log; the new endpoint returns the full history with
+browser/OS and the new-IP flag parsed server-side.
 
 `login_failed` fires once when the same username reaches `login_max_attempts`
 (default 5) consecutive failures within 10 minutes, then respects the channel

@@ -859,10 +859,11 @@ publicKey = base64url_no_pad( X25519(privateKey_bytes, basepoint) )
 - `?target=singbox|surge` 目前静默回落成 clash，等于把 YAML 塞给 sing-box 用户 → 改成 400 + 支持列表。
 - 节点名跨服务器重名已在端点做 `(2)` 后缀，要求**按 server_id 排序生成**，保证每次订阅顺序稳定，否则客户端每次刷新都重命名节点。
 
-## 8. 订阅拉取日志（迁移 0070）/ Subscription fetch log (migration 0070)
+## 8. 订阅拉取日志（迁移 0070 / 0072）/ Subscription fetch log (migrations 0070 / 0072)
 
 订阅入口过去是「拉完就走」：管理员无法回答某个用户最近一次拉取是什么时候、
-从哪个 IP、用的什么客户端。迁移 0070 只追加一张日志表：
+从哪个 IP、用的什么客户端。迁移 0070 只追加一张日志表，迁移 0072 再追加
+`is_new_client` 列，把「是否首次使用该客户端」固化到写入时：
 
 ```sql
 CREATE TABLE subscription_fetches (
@@ -873,10 +874,14 @@ CREATE TABLE subscription_fetches (
     user_agent TEXT,
     client     TEXT NOT NULL,   -- clash / singbox / v2rayn / shadowrocket / browser / other
     target     TEXT NOT NULL,   -- 本次真正渲染的导出器 id
-    fetched_at INTEGER NOT NULL
+    fetched_at INTEGER NOT NULL,
+    is_new_client INTEGER NOT NULL DEFAULT 0  -- 迁移 0072：写入时定值
 );
 CREATE INDEX idx_subscription_fetches_user_time
     ON subscription_fetches(user_id, fetched_at DESC);
+-- 迁移 0072：按 (user_id, client, ip) 查找最近一条，供 60 秒去重使用。
+CREATE INDEX idx_subscription_fetches_user_client_ip_time
+    ON subscription_fetches(user_id, client, ip, fetched_at DESC);
 ```
 
 写入规则：
@@ -887,7 +892,15 @@ CREATE INDEX idx_subscription_fetches_user_time
   stash）、`singbox`、`v2rayn`（含 v2rayNG）、`shadowrocket`、`browser`、
   `other`；`target` 是 `?target=` 或 UA 嗅探后真正使用的导出器 id，两者独立；
 - IP 走与登录相同的 XFF 信任规则与 IPv4-mapped 规范化，存完整地址；
-- 每用户保留最近 **200** 条，写入路径上裁剪；
+- 同一 `(user_id, client, ip)` 在 **60 秒（含）** 内再次拉取时，只更新最近一行的
+  `fetched_at` / `target` / `user_agent`，**不新增行**；第 61 秒起新增一行。
+  不同 IP、不同 client 仍各记一条；因此 `last_fetched_at` 反映最近一次真实拉取，
+  列表也不会被分钟级轮询灌满；
+- `is_new_client` 在插入时按「该 client 在该用户此前是否出现过」定值并落库，
+  去重更新路径不改写它（该 client 必然已经出现过）；历史行的首次标记由 0072
+  按 `(fetched_at, rowid)` 的首行回填；
+- 每用户保留最近 **200** 条，写入路径上裁剪；裁剪不会让剩余行的徽章重新变成
+  「首次」——列表直接读列，不再按当前历史反推；
 - 写日志失败只 `tracing::warn!`，不影响订阅响应本身。
 
 用户端接口：
@@ -914,33 +927,48 @@ GET /api/v1/me/subscription/fetches?limit=50
 
 - 只返回会话用户自己的记录，按 `fetched_at` 倒序；`last_fetched_at` 是全量历史里
   最近一次（不只是这一页），没有记录时为 `null`；
-- `limit` 缺省 50，非整数 400，越界夹到 `1..=100`；
-- `is_new_client`：该 `client` 在该用户更早的历史里从未出现过。按完整历史计算，
-  所以翻页不会把老客户端误标成首次；历史被裁剪到 200 条后，某类客户端可能重新
-  变成「首次」，这是保留期内的局部视角。
+- `limit` 缺省 50；非整数或不在 `1..=100` 内一律 **400**（不再静默 clamp），
+  错误码为 `query.limit_invalid` / `query.limit_out_of_range`，params 带
+  `min` / `max`；
+- `is_new_client`：该 `client` 在该用户历史里是否首次出现。写入时定值，同一
+  client 只有最早写入的那条为 `true`；保留期 200 条裁剪后徽章不漂移。若这次
+  拉取命中了 60 秒去重窗口，行上的 `fetched_at` 会更新为最近时间，但徽章仍
+  代表该 client 的首次出现。
 
 首次出现某个客户端时，复用现有 Telegram / Webhook 通道发一条
 `subscription_new_client` 告警（`alert_events` 白名单，默认开启，迁移 0070 会给
 已保存的非空列表追加该事件；显式空列表保持为空）。
 
-> English: migration 0070 adds an append-only `subscription_fetches` table. A row
-> is written **only after the subscription renders successfully**; 404 (unknown
-> or disabled short code) and unsupported/rendering failures are never logged.
-> `client` is the UA-derived class (`clash` including mihomo/stash, `singbox`,
-> `v2rayn` including v2rayNG, `shadowrocket`, `browser`, `other`) while `target`
-> is the exporter id that actually rendered; the two are independent. The client
-> IP follows the same XFF trust rules and IPv4-mapped normalization as sign-in
-> and is stored unabridged. Each user keeps the latest 200 rows, pruned on write;
-> a failed log write only logs a warning and never affects the response.
+> English: migration 0070 adds an append-only `subscription_fetches` table and
+> migration 0072 adds its `is_new_client` column so the "first time this client
+> was seen" flag is fixed at write time. A row is written **only after the
+> subscription renders successfully**; 404 (unknown or disabled short code) and
+> unsupported/rendering failures are never logged. `client` is the UA-derived
+> class (`clash` including mihomo/stash, `singbox`, `v2rayn` including v2rayNG,
+> `shadowrocket`, `browser`, `other`) while `target` is the exporter id that
+> actually rendered; the two are independent. The client IP follows the same XFF
+> trust rules and IPv4-mapped normalization as sign-in and is stored unabridged.
+> A repeat fetch from the same `(user_id, client, ip)` within **60 seconds
+> (inclusive)** updates the most recent row's `fetched_at` / `target` /
+> `user_agent` instead of inserting; the 61st second inserts a new row.
+> Different IPs or clients still get their own row, so `last_fetched_at` reflects
+> the latest real fetch and the list cannot be flooded by minute-level polling.
+> `is_new_client` is fixed on insert from whether that client was seen before (a
+> deduplicated update never rewrites it), and migration 0072 backfills the first
+> `(fetched_at, rowid)` row per client. Each user keeps the latest 200 rows,
+> pruned on write; pruning no longer makes the remaining badges flip back to
+> "new" because the list reads the stored column. A failed log write only logs a
+> warning and never affects the response.
 >
 > `GET /api/v1/me/subscription/fetches?limit=50` returns only the session user's
 > own rows, newest first, with `last_fetched_at` being the overall latest fetch
-> (`null` when empty). `limit` defaults to 50, non-integers return 400 and
-> out-of-range values are clamped to `1..=100`. `is_new_client` is true when that
-> client has no earlier row for the user, computed against the full history so
-> paging cannot mislabel an old client; after pruning, a client can legitimately
-> appear "new" again within the 200-row window. The first occurrence of a client
-> reuses the existing Telegram/Webhook channels through the
-> `subscription_new_client` alert event (an `alert_events` entry, on by default;
-> migration 0070 appends it to a non-empty stored list, while an explicitly empty
-> list stays empty).
+> (`null` when empty). `limit` defaults to 50; non-integers and values outside
+> `1..=100` return 400 (no silent clamping) with `query.limit_invalid` /
+> `query.limit_out_of_range` and `min` / `max` params. `is_new_client` is true
+> only on the first stored row for that client and no longer changes after
+> pruning; a row updated inside the 60-second dedupe window carries the latest
+> fetch time but keeps the badge of that client's first appearance. The first
+> occurrence of a client reuses the existing Telegram/Webhook channels through
+> the `subscription_new_client` alert event (an `alert_events` entry, on by
+> default; migration 0070 appends it to a non-empty stored list, while an
+> explicitly empty list stays empty).

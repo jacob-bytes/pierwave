@@ -79,11 +79,15 @@ pub struct LoginEvent {
     pub created_at: i64,
 }
 
-/// 一次成功的订阅拉取（迁移 0070）。
+/// 一次成功的订阅拉取（迁移 0070 / 0072）。
 ///
-/// `is_new_client` 不是表里的列：查询时按「该 client 在该用户更早的记录里是否
-/// 出现过」计算，因此同一个 client 只有最早的一条为 `true`。裁剪掉更早的历史
-/// 后，某类客户端可能重新变成「首次」，这是保留期内的局部视角，无法避免。
+/// `is_new_client` 自迁移 0072 起是表里的列：写入时由
+/// [`crate::repo::subscription_fetches::record`] 按「该 client 是否已出现过」
+/// 定值，列表直接读取。因此裁剪掉更早的历史后，徽章不会漂移——同一个 client
+/// 的首次记录即使被裁掉，剩下的记录也仍然保持写入时的 `false`。
+///
+/// 同一 `(user_id, client, ip)` 在 60 秒内的重复拉取只更新已有行（`fetched_at`
+/// / `target` / `user_agent`），不新增行；`is_new_client` 保持该行写入时的值。
 #[derive(Debug, Clone, FromRow)]
 pub struct SubscriptionFetch {
     pub id: String,

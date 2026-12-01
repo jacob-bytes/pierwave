@@ -1547,7 +1547,7 @@ pub mod login_events {
     }
 }
 
-/// 成功渲染的订阅拉取记录（迁移 0070）。
+/// 成功渲染的订阅拉取记录（迁移 0070 / 0072）。
 ///
 /// 只记「谁、什么时候、用什么客户端、拉到哪种格式」；404 / 禁用 / 渲染失败
 /// 都不写。每用户保留最近 [`MAX_PER_USER`] 条。
@@ -1556,6 +1556,13 @@ pub mod subscription_fetches {
 
     /// 每用户保留的最近条数。
     pub const MAX_PER_USER: i64 = 200;
+
+    /// 同一 `(user_id, client, ip)` 的重复拉取窗口：窗口内只更新已有行。
+    ///
+    /// 订阅客户端会按分钟级轮询；如果每次轮询都插一行，列表很快被同一客户端的
+    /// 重复记录灌满，`last_fetched_at` 也失去意义。60 秒是评审确定的窗口
+    /// （含边界：第 60 秒仍算重复，第 61 秒起新增一行）。
+    const DEDUPE_WINDOW_SECS: i64 = 60;
 
     /// 一条待写入的拉取记录；字段语义见 [`SubscriptionFetch`]。
     pub struct NewSubscriptionFetch<'a> {
@@ -1568,11 +1575,16 @@ pub mod subscription_fetches {
         pub fetched_at: i64,
     }
 
-    /// 写一条拉取记录并裁剪旧记录。
+    /// 写一条拉取记录；同一 `(user_id, client, ip)` 在 [`DEDUPE_WINDOW_SECS`]
+    /// 内重复拉取时改为更新已有行（`fetched_at` / `target` / `user_agent`）。
     ///
     /// 返回 `true` 表示该 `client` 在这个用户更早的历史里从未出现过——调用方
-    /// 据此发一次「新客户端拉订阅」告警。判定与插入在同一个 `BEGIN IMMEDIATE`
-    /// 事务里，两个并发请求不会同时把同一客户端判成首次。
+    /// 据此发一次「新客户端拉订阅」告警。判定结果在插入时写进
+    /// `is_new_client` 列，列表直接读列，裁剪历史不会让徽章漂移。去重更新路径
+    /// 恒返回 `false`（该 client 必然已经出现过），也不改写该列的写入时定值。
+    ///
+    /// 判定、插入 / 更新与裁剪在同一个 `BEGIN IMMEDIATE` 事务里完成：两个并发
+    /// 请求不会同时把同一客户端判成首次，也不会因为都判定「窗口内」而各插一行。
     ///
     /// 写入失败由调用方降级成日志：订阅本身已经渲染成功，不能因为日志表异常
     /// 让用户拿不到配置。
@@ -1590,10 +1602,43 @@ pub mod subscription_fetches {
         .bind(input.client)
         .fetch_one(tx.conn())
         .await?;
+        // 同一 (user, client, ip) 的最近一条：窗口内直接更新，不新增行。
+        // `ip IS ?` 是 SQLite 的 NULL 安全比较，未知 IP 的重复拉取同样去重。
+        let previous: Option<(String, i64)> = sqlx::query_as(
+            "SELECT id, fetched_at FROM subscription_fetches
+             WHERE user_id = ? AND client = ? AND ip IS ?
+             ORDER BY fetched_at DESC, rowid DESC
+             LIMIT 1",
+        )
+        .bind(input.user_id)
+        .bind(input.client)
+        .bind(input.ip)
+        .fetch_optional(tx.conn())
+        .await?;
+        if let Some((id, last_fetched_at)) = previous {
+            if input.fetched_at.saturating_sub(last_fetched_at) <= DEDUPE_WINDOW_SECS {
+                sqlx::query(
+                    "UPDATE subscription_fetches
+                     SET fetched_at = ?, target = ?, user_agent = ?
+                     WHERE id = ?",
+                )
+                .bind(input.fetched_at)
+                .bind(input.target)
+                .bind(input.user_agent)
+                .bind(&id)
+                .execute(tx.conn())
+                .await?;
+                prune(tx.conn(), input.user_id).await?;
+                tx.commit().await?;
+                return Ok(false);
+            }
+        }
+        let is_new_client = seen == 0;
         sqlx::query(
             "INSERT INTO subscription_fetches
-                 (id, user_id, short_code, ip, user_agent, client, target, fetched_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                 (id, user_id, short_code, ip, user_agent, client, target, fetched_at,
+                  is_new_client)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(Uuid::now_v7().to_string())
         .bind(input.user_id)
@@ -1603,11 +1648,12 @@ pub mod subscription_fetches {
         .bind(input.client)
         .bind(input.target)
         .bind(input.fetched_at)
+        .bind(is_new_client)
         .execute(tx.conn())
         .await?;
         prune(tx.conn(), input.user_id).await?;
         tx.commit().await?;
-        Ok(seen == 0)
+        Ok(is_new_client)
     }
 
     /// 只保留该用户最近 [`MAX_PER_USER`] 条；单用户行数很小，NOT IN 子查询足够。
@@ -1632,8 +1678,8 @@ pub mod subscription_fetches {
 
     /// 某用户的拉取记录，最新在前；`limit` 由调用方夹在 1..=[`MAX_PER_USER`]。
     ///
-    /// `is_new_client` 按「同一用户、同一 client 是否存在更早的行」逐条计算：
-    /// 同一秒内的多行用 `rowid` 决定先后，结果稳定。
+    /// `is_new_client` 直接读迁移 0072 写入时定值的列，不再按当前历史反推：
+    /// 首次记录被裁剪后，剩余记录的徽章不会重新变成「首次」。
     pub async fn list_for_user(
         pool: &SqlitePool,
         user_id: &str,
@@ -1641,18 +1687,11 @@ pub mod subscription_fetches {
     ) -> anyhow::Result<Vec<SubscriptionFetch>> {
         let limit = limit.clamp(1, MAX_PER_USER);
         Ok(sqlx::query_as::<_, SubscriptionFetch>(
-            "SELECT f.id, f.user_id, f.short_code, f.ip, f.user_agent, f.client,
-                    f.target, f.fetched_at,
-                    NOT EXISTS(
-                        SELECT 1 FROM subscription_fetches p
-                        WHERE p.user_id = f.user_id
-                          AND p.client = f.client
-                          AND (p.fetched_at < f.fetched_at
-                               OR (p.fetched_at = f.fetched_at AND p.rowid < f.rowid))
-                    ) AS is_new_client
-             FROM subscription_fetches f
-             WHERE f.user_id = ?
-             ORDER BY f.fetched_at DESC, f.rowid DESC
+            "SELECT id, user_id, short_code, ip, user_agent, client,
+                    target, fetched_at, is_new_client
+             FROM subscription_fetches
+             WHERE user_id = ?
+             ORDER BY fetched_at DESC, rowid DESC
              LIMIT ?",
         )
         .bind(user_id)
@@ -1708,11 +1747,13 @@ pub mod subscription_fetches {
             (pool, alice.id, bob.id)
         }
 
-        async fn add(
+        async fn record_with(
             pool: &SqlitePool,
             user_id: &str,
             client: &str,
             target: &str,
+            ip: Option<&str>,
+            user_agent: Option<&str>,
             at: i64,
         ) -> bool {
             record(
@@ -1720,8 +1761,8 @@ pub mod subscription_fetches {
                 NewSubscriptionFetch {
                     user_id,
                     short_code: "code-1",
-                    ip: Some("203.0.113.7"),
-                    user_agent: Some("clash-verge/1.7"),
+                    ip,
+                    user_agent,
                     client,
                     target,
                     fetched_at: at,
@@ -1731,52 +1772,207 @@ pub mod subscription_fetches {
             .unwrap()
         }
 
+        async fn add(
+            pool: &SqlitePool,
+            user_id: &str,
+            client: &str,
+            target: &str,
+            at: i64,
+        ) -> bool {
+            record_with(
+                pool,
+                user_id,
+                client,
+                target,
+                Some("203.0.113.7"),
+                Some("clash-verge/1.7"),
+                at,
+            )
+            .await
+        }
+
         #[tokio::test]
         async fn first_client_is_new_and_repeats_are_not() {
             let (pool, alice, _bob) = setup().await;
             assert!(add(&pool, &alice, "clash", "clash", 100).await);
-            assert!(!add(&pool, &alice, "clash", "clash", 101).await);
-            assert!(add(&pool, &alice, "singbox", "singbox", 102).await);
-            assert!(!add(&pool, &alice, "singbox", "clash", 103).await);
+            assert!(!add(&pool, &alice, "clash", "clash", 1_000).await);
+            assert!(add(&pool, &alice, "singbox", "singbox", 1_001).await);
 
             let items = list_for_user(&pool, &alice, 10).await.unwrap();
-            assert_eq!(items.len(), 4);
+            assert_eq!(items.len(), 3);
             let flags: Vec<bool> = items.iter().map(|item| item.is_new_client).collect();
             assert_eq!(
                 flags,
-                vec![false, true, false, true],
-                "最新在前：103 重复、102 首次、101 重复、100 首次"
+                vec![true, false, true],
+                "最新在前：1001 singbox 首次、1000 clash 重复、100 clash 首次"
             );
-            assert_eq!(items[0].target, "clash");
+            assert_eq!(items[0].target, "singbox");
             assert_eq!(items[0].short_code, "code-1");
             assert_eq!(items[0].ip.as_deref(), Some("203.0.113.7"));
         }
 
+        /// 60 秒（含）内的重复拉取只更新已有行：不新增、不重置首次徽章。
         #[tokio::test]
-        async fn same_timestamp_still_marks_the_first_row_only() {
+        async fn repeat_fetch_within_60_seconds_updates_the_same_row() {
             let (pool, alice, _bob) = setup().await;
-            assert!(add(&pool, &alice, "clash", "clash", 500).await);
-            assert!(!add(&pool, &alice, "clash", "clash", 500).await);
-
-            let items = list_for_user(&pool, &alice, 10).await.unwrap();
-            assert_eq!(items.len(), 2);
             assert!(
-                !items[0].is_new_client,
-                "同一秒内 rowid 更大的那条（最新）不是首次"
+                record_with(
+                    &pool,
+                    &alice,
+                    "clash",
+                    "clash",
+                    Some("203.0.113.7"),
+                    Some("clash-verge/1.7"),
+                    1_000,
+                )
+                .await
             );
-            assert!(items[1].is_new_client, "rowid 更小的才是首次");
+            assert!(
+                !record_with(
+                    &pool,
+                    &alice,
+                    "clash",
+                    "singbox",
+                    Some("203.0.113.7"),
+                    Some("mihomo/1.19"),
+                    1_060,
+                )
+                .await,
+                "窗口内的重复拉取恒为 false"
+            );
+
+            assert_eq!(count(&pool, &alice).await.unwrap(), 1);
+            let items = list_for_user(&pool, &alice, 10).await.unwrap();
+            assert_eq!(items.len(), 1);
+            assert_eq!(items[0].fetched_at, 1_060, "fetched_at 更新为最近一次");
+            assert_eq!(items[0].target, "singbox", "target 跟随最近一次渲染");
+            assert_eq!(items[0].user_agent.as_deref(), Some("mihomo/1.19"));
+            assert!(
+                items[0].is_new_client,
+                "更新路径不改写入时定值：这一行仍是该 client 的首次"
+            );
         }
 
+        /// 第 61 秒起新增一行；旧行徽章保持首次，新行徽章为 false。
         #[tokio::test]
-        async fn keeps_only_the_latest_200_rows_per_user() {
+        async fn repeat_fetch_after_the_window_inserts_a_new_row() {
+            let (pool, alice, _bob) = setup().await;
+            assert!(add(&pool, &alice, "clash", "clash", 1_000).await);
+            assert!(!add(&pool, &alice, "clash", "clash", 1_061).await);
+
+            assert_eq!(count(&pool, &alice).await.unwrap(), 2);
+            let items = list_for_user(&pool, &alice, 10).await.unwrap();
+            assert_eq!(items.len(), 2);
+            assert_eq!(items[0].fetched_at, 1_061);
+            assert!(!items[0].is_new_client, "第二次出现的 clash 不是首次");
+            assert!(items[1].is_new_client, "首次那条保持为首次");
+        }
+
+        /// 不同 IP 各记一条（但同一 client 只有第一条是首次）。
+        #[tokio::test]
+        async fn different_ip_is_not_deduplicated() {
+            let (pool, alice, _bob) = setup().await;
+            assert!(
+                record_with(
+                    &pool,
+                    &alice,
+                    "clash",
+                    "clash",
+                    Some("203.0.113.7"),
+                    Some("clash-verge/1.7"),
+                    1_000,
+                )
+                .await
+            );
+            assert!(
+                !record_with(
+                    &pool,
+                    &alice,
+                    "clash",
+                    "clash",
+                    Some("198.51.100.9"),
+                    Some("clash-verge/1.7"),
+                    1_001,
+                )
+                .await
+            );
+
+            assert_eq!(count(&pool, &alice).await.unwrap(), 2);
+            let items = list_for_user(&pool, &alice, 10).await.unwrap();
+            assert_eq!(items[0].ip.as_deref(), Some("198.51.100.9"));
+            assert!(!items[0].is_new_client);
+            assert_eq!(items[1].ip.as_deref(), Some("203.0.113.7"));
+            assert!(items[1].is_new_client);
+        }
+
+        /// 不同 client 各记一条，且各自的第一条都是首次。
+        #[tokio::test]
+        async fn different_client_is_not_deduplicated() {
+            let (pool, alice, _bob) = setup().await;
+            assert!(add(&pool, &alice, "clash", "clash", 1_000).await);
+            assert!(add(&pool, &alice, "singbox", "singbox", 1_001).await);
+
+            assert_eq!(count(&pool, &alice).await.unwrap(), 2);
+            let items = list_for_user(&pool, &alice, 10).await.unwrap();
+            let flags: Vec<bool> = items.iter().map(|item| item.is_new_client).collect();
+            assert_eq!(flags, vec![true, true]);
+        }
+
+        /// 未知 IP（NULL）也按 `(user, client, ip)` 去重，不会因为 NULL 比较漏掉。
+        #[tokio::test]
+        async fn unknown_ip_is_deduplicated_too() {
+            let (pool, alice, _bob) = setup().await;
+            assert!(record_with(&pool, &alice, "other", "clash", None, None, 1_000).await);
+            assert!(
+                !record_with(&pool, &alice, "other", "clash", None, None, 1_010).await,
+                "NULL IP 的重复拉取仍应更新同一行"
+            );
+            assert_eq!(count(&pool, &alice).await.unwrap(), 1);
+        }
+
+        /// 裁剪后徽章不漂移：首次那条（is_new_client = 1）被裁掉后，剩下同
+        /// client 的行仍然是写入时的 false，不会重新变成「首次」。
+        #[tokio::test]
+        async fn pruned_first_row_does_not_flip_remaining_badges() {
             let (pool, alice, _bob) = setup().await;
             for index in 0..205_i64 {
-                add(&pool, &alice, "clash", "clash", index).await;
+                // 间隔 61 秒，避开 60 秒去重窗口，确保每次都是一行。
+                add(&pool, &alice, "clash", "clash", index * 61).await;
             }
             assert_eq!(count(&pool, &alice).await.unwrap(), MAX_PER_USER);
             let items = list_for_user(&pool, &alice, MAX_PER_USER).await.unwrap();
-            assert_eq!(items.first().unwrap().fetched_at, 204);
-            assert_eq!(items.last().unwrap().fetched_at, 5, "最早的 5 条被裁掉");
+            assert_eq!(items.first().unwrap().fetched_at, 204 * 61);
+            assert_eq!(
+                items.last().unwrap().fetched_at,
+                5 * 61,
+                "最早的 5 条被裁掉"
+            );
+            assert!(
+                items.iter().all(|item| !item.is_new_client),
+                "首次那条已被裁剪，剩余行必须保持 false，不能重新变成首次"
+            );
+        }
+
+        /// 并发两次写入只能产生一条首次记录（两个连接同时开始事务）。
+        #[tokio::test]
+        async fn concurrent_records_mark_only_one_first_fetch() {
+            let (pool, alice, _bob) = setup().await;
+            let (first, second) = tokio::join!(
+                add(&pool, &alice, "clash", "clash", 1_000),
+                add(&pool, &alice, "clash", "clash", 1_000),
+            );
+            assert!(
+                first ^ second,
+                "并发写入必须恰好一个拿到首次：{first} / {second}"
+            );
+            assert_eq!(
+                count(&pool, &alice).await.unwrap(),
+                1,
+                "窗口内的并发重复拉取只能有一行"
+            );
+            let items = list_for_user(&pool, &alice, 10).await.unwrap();
+            assert_eq!(items.len(), 1);
+            assert!(items[0].is_new_client);
         }
 
         #[tokio::test]

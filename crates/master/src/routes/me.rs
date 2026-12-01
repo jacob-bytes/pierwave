@@ -288,14 +288,14 @@ pub async fn events(
 
 #[derive(Deserialize)]
 pub struct FetchesQuery {
-    /// 返回条数；缺省 50，非法值 400，越界夹到 1..=100。
+    /// 返回条数；缺省 50，非整数或不在 1..=100 内一律 400。
     pub limit: Option<String>,
 }
 
 /// `GET /api/v1/me/subscription/fetches`：自己的订阅拉取记录，最新在前。
 ///
-/// 只按会话用户过滤；`is_new_client` 由仓储按完整历史计算（而不是只看这一页），
-/// 所以翻到第 2 页也不会把老客户端误标成「首次」。
+/// 只按会话用户过滤；`is_new_client` 由仓储在写入时定值并落库（迁移 0072），
+/// 所以翻页、裁剪都不会把老客户端误标成「首次」。
 pub async fn subscription_fetches(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -310,8 +310,14 @@ pub async fn subscription_fetches(
                 format!("limit 必须是 1-{MAX_FETCHES_LIMIT} 的整数"),
             )
         })?,
+    };
+    if !(1..=MAX_FETCHES_LIMIT).contains(&limit) {
+        return Err(AppError::coded(
+            "query.limit_out_of_range",
+            Some(json!({ "min": 1, "max": MAX_FETCHES_LIMIT })),
+            format!("limit 必须在 1-{MAX_FETCHES_LIMIT} 之间"),
+        ));
     }
-    .clamp(1, MAX_FETCHES_LIMIT);
 
     let rows = repo::subscription_fetches::list_for_user(&state.db.pool, &user.0.id, limit).await?;
     // 列表按 fetched_at 倒序，第一条就是全量历史里最近的一次拉取（不只是这一页）。
@@ -1722,15 +1728,16 @@ mod tests {
     }
 
     /// `GET /api/v1/me/subscription/fetches`：只返回本人记录，`is_new_client`
-    /// 按完整历史计算，`last_fetched_at` 是全量最近一次而不是本页最近一次。
+    /// 取写入时定值（迁移 0072），`last_fetched_at` 是全量最近一次而不是本页最近一次。
     #[tokio::test]
     async fn subscription_fetches_are_scoped_and_report_new_clients() {
         let (app, state, cookie, alice_id) = setup().await;
         let (bob_id, _bob_cookie) = make_user(&state, "bob", "user").await;
+        // 间隔 100 秒，避开 60 秒去重窗口，三次都是独立行。
         for (user_id, ip, client, target, at) in [
             (&alice_id, "203.0.113.7", "clash", "clash", 100_i64),
-            (&alice_id, "203.0.113.7", "singbox", "singbox", 101),
-            (&alice_id, "203.0.113.7", "clash", "clash", 102),
+            (&alice_id, "203.0.113.7", "singbox", "singbox", 200),
+            (&alice_id, "203.0.113.7", "clash", "clash", 300),
             (&bob_id, "192.0.2.99", "browser", "uri", 999),
         ] {
             repo::subscription_fetches::record(
@@ -1757,14 +1764,14 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(
-            body["last_fetched_at"], 102,
+            body["last_fetched_at"], 300,
             "最近拉取时间必须是本人全量历史的最新值"
         );
         let items = body["items"].as_array().unwrap();
         assert_eq!(items.len(), 2);
         assert_eq!(items[0]["client"], "clash");
         assert_eq!(items[0]["target"], "clash");
-        assert_eq!(items[0]["fetched_at"], 102);
+        assert_eq!(items[0]["fetched_at"], 300);
         assert_eq!(items[0]["ip"], "203.0.113.7");
         assert_eq!(items[0]["is_new_client"], false, "clash 在此之前已经出现过");
         assert_eq!(items[1]["client"], "singbox");
@@ -1776,14 +1783,65 @@ mod tests {
 
         let (status, body) = get(&app, None, "/api/v1/me/subscription/fetches").await;
         assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+    }
 
-        let (status, body) = get(
-            &app,
-            Some(&cookie),
-            "/api/v1/me/subscription/fetches?limit=abc",
-        )
-        .await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    /// `limit` 边界：非整数与越界值一律 400（不再静默 clamp），1 与 100 正常。
+    #[tokio::test]
+    async fn subscription_fetches_limit_is_validated() {
+        let (app, state, cookie, alice_id) = setup().await;
+        for index in 0..3_i64 {
+            repo::subscription_fetches::record(
+                &state.db.pool,
+                repo::subscription_fetches::NewSubscriptionFetch {
+                    user_id: &alice_id,
+                    short_code: "code-1",
+                    ip: Some("203.0.113.7"),
+                    user_agent: Some("ua/1.0"),
+                    client: "clash",
+                    target: "clash",
+                    fetched_at: 100 + index * 100,
+                },
+            )
+            .await
+            .unwrap();
+        }
+
+        for (raw, code) in [
+            ("0", "query.limit_out_of_range"),
+            ("-1", "query.limit_out_of_range"),
+            ("101", "query.limit_out_of_range"),
+            ("abc", "query.limit_invalid"),
+        ] {
+            let (status, body) = get(
+                &app,
+                Some(&cookie),
+                &format!("/api/v1/me/subscription/fetches?limit={raw}"),
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "limit={raw}：{body}");
+            assert_eq!(body["code"], code, "limit={raw} 的 code");
+            assert_eq!(
+                body["params"],
+                json!({ "min": 1, "max": 100 }),
+                "limit={raw} 的错误数据必须带 min/max"
+            );
+        }
+        for raw in ["1", "100"] {
+            let (status, body) = get(
+                &app,
+                Some(&cookie),
+                &format!("/api/v1/me/subscription/fetches?limit={raw}"),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "limit={raw}：{body}");
+            let expected = 3.min(raw.parse::<usize>().unwrap());
+            assert_eq!(body["items"].as_array().unwrap().len(), expected);
+        }
+
+        // 缺省仍是 50 条上限（数据只有 3 条，验证默认路径可读）。
+        let (status, body) = get(&app, Some(&cookie), "/api/v1/me/subscription/fetches").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["items"].as_array().unwrap().len(), 3);
     }
 
     /// 没有任何拉取记录时返回 `last_fetched_at: null` 与空列表，而不是报错。
