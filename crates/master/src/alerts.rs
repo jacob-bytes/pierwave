@@ -44,10 +44,12 @@ pub enum AlertKind {
     LoginFailed,
     /// 某用户第一次从某个 IP 登录成功。
     LoginNewIp,
+    /// 某用户第一次用某个客户端拉取订阅。
+    SubscriptionNewClient,
 }
 
 impl AlertKind {
-    pub const ALL: [AlertKind; 8] = [
+    pub const ALL: [AlertKind; 9] = [
         AlertKind::ServerOffline,
         AlertKind::UserExhausted,
         AlertKind::ChainDegraded,
@@ -56,6 +58,7 @@ impl AlertKind {
         AlertKind::UpdateAvailable,
         AlertKind::LoginFailed,
         AlertKind::LoginNewIp,
+        AlertKind::SubscriptionNewClient,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -68,6 +71,7 @@ impl AlertKind {
             AlertKind::UpdateAvailable => "update_available",
             AlertKind::LoginFailed => "login_failed",
             AlertKind::LoginNewIp => "login_new_ip",
+            AlertKind::SubscriptionNewClient => "subscription_new_client",
         }
     }
 
@@ -1078,16 +1082,16 @@ mod tests {
     }
 
     #[test]
-    fn login_events_are_last_and_round_trip() {
+    fn events_keep_a_stable_append_only_order() {
         assert_eq!(
             AlertKind::ALL.last().copied(),
-            Some(AlertKind::LoginNewIp),
+            Some(AlertKind::SubscriptionNewClient),
             "序列化顺序必须与前端 ALERT_EVENTS 一致（新事件排最后）"
         );
         let all = format_alert_events(&AlertKind::ALL);
         assert_eq!(
             all,
-            "server_offline,user_exhausted,chain_degraded,upgrade_failed,backup_failed,update_available,login_failed,login_new_ip"
+            "server_offline,user_exhausted,chain_degraded,upgrade_failed,backup_failed,update_available,login_failed,login_new_ip,subscription_new_client"
         );
         assert_eq!(parse_alert_events(&all).unwrap(), AlertKind::ALL.to_vec());
     }
@@ -1102,6 +1106,17 @@ mod tests {
             AlertKind::from_name("login_new_ip"),
             Some(AlertKind::LoginNewIp)
         );
+        assert_eq!(
+            AlertKind::from_name("subscription_new_client"),
+            Some(AlertKind::SubscriptionNewClient)
+        );
+        let mut settings = Settings::default();
+        assert!(
+            event_enabled(&settings, AlertKind::SubscriptionNewClient),
+            "新客户端拉订阅默认开启"
+        );
+        settings.alert_events = "server_offline".to_string();
+        assert!(!event_enabled(&settings, AlertKind::SubscriptionNewClient));
     }
 
     #[test]

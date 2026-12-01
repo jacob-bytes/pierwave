@@ -17,7 +17,9 @@ use pierwave_domain::models::{aggregate_quota, NodeWithServer, Package, User};
 use pierwave_domain::repo;
 use pierwave_domain::subscribe::{self, SubContext, SubNode, TrafficInfo};
 use pierwave_domain::subscription_template;
+use pierwave_domain::user_agent as ua;
 
+use super::auth::ClientIp;
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
 
@@ -34,6 +36,7 @@ pub async fn get(
     Path(short_code): Path<String>,
     Query(query): Query<SubscribeQuery>,
     headers: HeaderMap,
+    ip: ClientIp,
 ) -> AppResult<Response> {
     // 不存在与禁用共用 404，避免枚举订阅短码。
     let Some(user) = repo::users::find_by_short_code(&state.db.pool, &short_code).await? else {
@@ -103,6 +106,55 @@ pub async fn get(
             )
         })?;
     let body = exporter.render(&ctx)?;
+
+    // 只有真正渲染成功才记一条：404（短码不存在 / 禁用）、400（不支持的格式）
+    // 与渲染失败都不算一次有效的订阅拉取。写日志失败只降级成 warn——用户已经
+    // 该拿到配置了，不能因为旁路表异常把 200 变 500。
+    let client = ua::Client::classify(user_agent);
+    let target = exporter.id();
+    let ip_text = ip.0.map(|addr| addr.to_ip_string());
+    let stored_agent = ua::normalize(user_agent);
+    match repo::subscription_fetches::record(
+        &state.db.pool,
+        repo::subscription_fetches::NewSubscriptionFetch {
+            user_id: &user.id,
+            short_code: &short_code,
+            ip: ip_text.as_deref(),
+            user_agent: stored_agent.as_deref(),
+            client: client.as_str(),
+            target,
+            fetched_at: repo::now(),
+        },
+    )
+    .await
+    {
+        Ok(true) => {
+            let ip = ip_text.as_deref().unwrap_or("unknown");
+            crate::alerts::notify(
+                &state,
+                crate::alerts::AlertKind::SubscriptionNewClient,
+                &user.id,
+                "新客户端拉取订阅 / New client fetched the subscription",
+                &format!(
+                    "用户 {} 首次使用客户端 {} 拉取订阅（IP：{ip}）/ \
+                     User {} fetched the subscription with a new client {} (IP: {ip})",
+                    user.username,
+                    client.as_str(),
+                    user.username,
+                    client.as_str()
+                ),
+            )
+            .await;
+        }
+        Ok(false) => {}
+        Err(error) => {
+            tracing::warn!(
+                user = %user.id,
+                error = %error,
+                "写订阅拉取日志失败（已忽略，不影响订阅）"
+            );
+        }
+    }
 
     let mut response = body.into_response();
     let response_headers = response.headers_mut();
@@ -492,9 +544,22 @@ mod tests {
         uri: &str,
         user_agent: Option<&str>,
     ) -> (StatusCode, HeaderMap, String) {
+        get_from(app, uri, user_agent, None).await
+    }
+
+    /// 带 `X-Forwarded-For` 的请求：测试日志里的客户端 IP。
+    async fn get_from(
+        app: &Router,
+        uri: &str,
+        user_agent: Option<&str>,
+        forwarded_for: Option<&str>,
+    ) -> (StatusCode, HeaderMap, String) {
         let mut builder = Request::builder().method(Method::GET).uri(uri);
         if let Some(user_agent) = user_agent {
             builder = builder.header(header::USER_AGENT, user_agent);
+        }
+        if let Some(forwarded_for) = forwarded_for {
+            builder = builder.header("x-forwarded-for", forwarded_for);
         }
         let response = app
             .clone()
@@ -997,6 +1062,156 @@ mod tests {
 
         let (status, _headers, _body) = get(&app, &format!("/api/v1/sub/{short_code}"), None).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+
+    /// 成功渲染才记一条拉取日志；404（不存在 / 禁用）一条都不写。
+    #[tokio::test]
+    async fn successful_fetch_is_logged_with_client_target_and_ip() {
+        let (app, state, short_code) = setup().await;
+        let user = repo::users::find_by_short_code(&state.db.pool, &short_code)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            repo::subscription_fetches::count(&state.db.pool, &user.id)
+                .await
+                .unwrap(),
+            0
+        );
+
+        // 不存在的短码：404，且不落库。
+        let (status, _, _) = get_from(
+            &app,
+            "/api/v1/sub/does-not-exist",
+            Some("clash-verge/1.7.7"),
+            Some("203.0.113.41"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(
+            repo::subscription_fetches::count(&state.db.pool, &user.id)
+                .await
+                .unwrap(),
+            0,
+            "404 不能记拉取"
+        );
+
+        // 成功：UA 嗅探到 clash，记录客户端类别、导出器 id 与规范化 IP。
+        let (status, _, body) = get_from(
+            &app,
+            &format!("/api/v1/sub/{short_code}"),
+            Some("clash-verge/1.7.7"),
+            Some("::ffff:203.0.113.42"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let items = repo::subscription_fetches::list_for_user(&state.db.pool, &user.id, 10)
+            .await
+            .unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].short_code, short_code);
+        assert_eq!(items[0].ip.as_deref(), Some("203.0.113.42"));
+        assert_eq!(items[0].client, "clash");
+        assert_eq!(items[0].target, "clash");
+        assert_eq!(items[0].user_agent.as_deref(), Some("clash-verge/1.7.7"));
+        assert!(items[0].is_new_client, "第一次出现的客户端");
+        assert!(items[0].fetched_at > 0);
+
+        // 禁用用户：仍然 404，不追加记录。
+        repo::users::update(
+            &state.db.pool,
+            &user.id,
+            repo::users::UpdateUser {
+                status: Some("disabled".into()),
+                quota_bytes: Patch::Missing,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let (status, _, _) = get(&app, &format!("/api/v1/sub/{short_code}"), None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(
+            repo::subscription_fetches::count(&state.db.pool, &user.id)
+                .await
+                .unwrap(),
+            1,
+            "禁用后的 404 不能记拉取"
+        );
+    }
+
+    /// 客户端类别由 UA 决定；`target` 记录真正渲染的导出器。
+    #[tokio::test]
+    async fn fetch_log_classifies_clients_and_records_the_real_target() {
+        let (app, state, short_code) = setup().await;
+        let user = repo::users::find_by_short_code(&state.db.pool, &short_code)
+            .await
+            .unwrap()
+            .unwrap();
+
+        let cases = [
+            (
+                "Mozilla/5.0 (Macintosh) Chrome/122.0 Safari/537.36",
+                "browser",
+                "clash",
+            ),
+            ("sing-box 1.9.0", "singbox", "singbox"),
+            ("v2rayN/6.42", "v2rayn", "v2ray"),
+            (
+                "Shadowrocket/2.2.0 CFNetwork",
+                "shadowrocket",
+                "shadowrocket",
+            ),
+            ("curl/8.5.0", "other", "clash"),
+        ];
+        for (ua, client, target) in cases {
+            let (status, _, body) = get(&app, &format!("/api/v1/sub/{short_code}"), Some(ua)).await;
+            assert_eq!(status, StatusCode::OK, "UA {ua}: {body}");
+            let items = repo::subscription_fetches::list_for_user(&state.db.pool, &user.id, 1)
+                .await
+                .unwrap();
+            assert_eq!(items[0].user_agent.as_deref(), Some(ua));
+            assert_eq!(items[0].client, client, "UA {ua}");
+            assert_eq!(items[0].target, target, "UA {ua}");
+        }
+
+        // 显式 target 优先于 UA：格式与 client 类别各自独立。
+        let (status, _, body) = get(
+            &app,
+            &format!("/api/v1/sub/{short_code}?target=singbox"),
+            Some("curl/8.5.0"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let items = repo::subscription_fetches::list_for_user(&state.db.pool, &user.id, 1)
+            .await
+            .unwrap();
+        assert_eq!(items[0].target, "singbox");
+        assert_eq!(items[0].client, "other");
+    }
+
+    /// 不支持的格式在渲染前就 400，不能留下「拉取成功」的假记录。
+    #[tokio::test]
+    async fn unsupported_target_is_not_recorded() {
+        let (app, state, short_code) = setup().await;
+        let user = repo::users::find_by_short_code(&state.db.pool, &short_code)
+            .await
+            .unwrap()
+            .unwrap();
+
+        let (status, _, _) = get(
+            &app,
+            &format!("/api/v1/sub/{short_code}?target=nope"),
+            Some("clash-verge/1.7.7"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(
+            repo::subscription_fetches::count(&state.db.pool, &user.id)
+                .await
+                .unwrap(),
+            0
+        );
     }
 
     /// 禁用节点不能出现在订阅里；重新启用后必须立刻出现。

@@ -10,7 +10,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use pierwave_domain::models::{SessionUser, User};
-use pierwave_domain::{password, repo};
+use pierwave_domain::{password, repo, user_agent as ua};
 
 use crate::auth::{clear_cookie, session_cookie, CurrentUser, SESSION_COOKIE};
 use crate::error::{AppError, AppResult};
@@ -394,6 +394,30 @@ pub async fn login(
         .await;
     }
 
+    // 每次成功登录写一条明细（含 UA 解析结果与新 IP 标记）。登录历史是旁路：
+    // 写失败只记日志，绝不把「已成功的登录」变成 500。
+    let parsed_ua = ua::parse(agent.as_deref());
+    if let Err(error) = repo::login_events::record(
+        &state.db.pool,
+        repo::login_events::NewLoginEvent {
+            user_id: &user.id,
+            ip: ip_value.as_deref(),
+            user_agent: agent.as_deref(),
+            browser: parsed_ua.browser,
+            os: parsed_ua.os,
+            is_new_ip: new_ip,
+            created_at: repo::now(),
+        },
+    )
+    .await
+    {
+        tracing::warn!(
+            user = %user.id,
+            error = %error,
+            "写登录历史失败（已忽略，不影响登录）"
+        );
+    }
+
     let body = json!({
         "user": SessionUser {
             id: user.id.clone(),
@@ -483,6 +507,40 @@ mod tests {
         forwarded_for: &str,
     ) -> (StatusCode, HeaderMap, Value) {
         login_with_proto(app, username, password, forwarded_for, None).await
+    }
+
+    /// 带自定义 User-Agent 的登录：验证登录历史里的浏览器 / 系统解析。
+    async fn login_with_user_agent(
+        app: &Router,
+        username: &str,
+        password: &str,
+        forwarded_for: &str,
+        user_agent: &str,
+    ) -> (StatusCode, Value) {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/api/v1/auth/login")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header("x-forwarded-for", forwarded_for)
+                    .header(header::USER_AGENT, user_agent)
+                    .body(Body::from(
+                        json!({"username": username, "password": password}).to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let status = response.status();
+        let bytes = axum::body::to_bytes(response.into_body(), 1024 * 1024)
+            .await
+            .unwrap();
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
     }
 
     async fn login_with_proto(
@@ -944,6 +1002,86 @@ mod tests {
             logins[0].ip.as_deref(),
             Some("203.0.113.82"),
             "登录审计里的 IP 必须与设备记录一致"
+        );
+    }
+
+    /// 每次成功登录写一条 `login_events`：IP、UA、解析后的浏览器/系统与
+    /// 「是否首次从该 IP 登录」都必须与 `login_ips` 的判定一致。
+    #[tokio::test]
+    async fn login_writes_history_with_parsed_ua_and_new_ip_flag() {
+        let (app, state) = setup().await;
+        let user = repo::users::find_by_username(&state.db.pool, "admin")
+            .await
+            .unwrap()
+            .unwrap();
+
+        // 第一次：Windows Chrome，新 IP。
+        let (status, body) = login_with_user_agent(
+            &app,
+            "admin",
+            "devpass",
+            "203.0.113.90",
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 \
+             (KHTML, like Gecko) Chrome/122.0 Safari/537.36",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+
+        // 第二次：同一 IP、iPhone Safari → 不是新 IP。
+        let (status, body) = login_with_user_agent(
+            &app,
+            "admin",
+            "devpass",
+            "203.0.113.90",
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) \
+             AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+
+        // 第三次：换 IP、curl → 新 IP。
+        let (status, body) =
+            login_with_user_agent(&app, "admin", "devpass", "198.51.100.5", "curl/8.5.0").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+
+        let history = repo::login_events::list_for_user(&state.db.pool, &user.id, 10)
+            .await
+            .unwrap();
+        assert_eq!(history.len(), 3, "每次成功登录一条，失败不写");
+        assert_eq!(history[0].ip.as_deref(), Some("198.51.100.5"));
+        assert_eq!(history[0].browser, "curl");
+        assert_eq!(history[0].os, "other");
+        assert!(history[0].is_new_ip);
+        assert_eq!(history[1].ip.as_deref(), Some("203.0.113.90"));
+        assert_eq!(history[1].browser, "Safari");
+        assert_eq!(history[1].os, "iOS");
+        assert!(!history[1].is_new_ip, "同一 IP 第二次登录不是新 IP");
+        assert_eq!(history[2].browser, "Chrome");
+        assert_eq!(history[2].os, "Windows");
+        assert!(history[2].is_new_ip);
+        assert!(history[2]
+            .user_agent
+            .as_deref()
+            .unwrap()
+            .contains("Chrome/122.0"));
+    }
+
+    /// 登录失败不写登录历史；只有成功路径落库。
+    #[tokio::test]
+    async fn failed_login_does_not_write_history() {
+        let (app, state) = setup().await;
+        let user = repo::users::find_by_username(&state.db.pool, "admin")
+            .await
+            .unwrap()
+            .unwrap();
+
+        let (status, _, body) = login(&app, "admin", "wrong-password", "203.0.113.91").await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+        assert_eq!(
+            repo::login_events::count(&state.db.pool, &user.id)
+                .await
+                .unwrap(),
+            0
         );
     }
 

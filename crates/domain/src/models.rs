@@ -61,6 +61,44 @@ pub struct LoginRecord {
     pub created_at: i64,
 }
 
+/// 一次成功登录的明细（迁移 0071）；用户端登录历史直接按它组装响应。
+///
+/// `is_new_ip` 是 `login_ips::record` 的返回值（该用户第一次从这个 IP 登录），
+/// 不根据历史行反推：保留期只有 200 条，反推会在裁剪后误判。
+#[derive(Debug, Clone, FromRow)]
+pub struct LoginEvent {
+    pub id: String,
+    pub user_id: String,
+    pub ip: Option<String>,
+    pub user_agent: Option<String>,
+    /// `Chrome` / `Safari` / `Firefox` / `Edge` / `curl` / `other`。
+    pub browser: String,
+    /// `macOS` / `Windows` / `Linux` / `iOS` / `Android` / `other`。
+    pub os: String,
+    pub is_new_ip: bool,
+    pub created_at: i64,
+}
+
+/// 一次成功的订阅拉取（迁移 0070）。
+///
+/// `is_new_client` 不是表里的列：查询时按「该 client 在该用户更早的记录里是否
+/// 出现过」计算，因此同一个 client 只有最早的一条为 `true`。裁剪掉更早的历史
+/// 后，某类客户端可能重新变成「首次」，这是保留期内的局部视角，无法避免。
+#[derive(Debug, Clone, FromRow)]
+pub struct SubscriptionFetch {
+    pub id: String,
+    pub user_id: String,
+    pub short_code: String,
+    pub ip: Option<String>,
+    pub user_agent: Option<String>,
+    /// `clash` / `singbox` / `v2rayn` / `shadowrocket` / `browser` / `other`。
+    pub client: String,
+    /// 本次真正渲染的导出器 id（与 `?target=` / UA 嗅探结果一致）。
+    pub target: String,
+    pub fetched_at: i64,
+    pub is_new_client: bool,
+}
+
 /// 作用域化 API Token（迁移 0054）。
 ///
 /// 明文只在创建时返回一次；这里只有哈希，序列化时也会被跳过，

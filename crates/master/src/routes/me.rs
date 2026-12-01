@@ -22,6 +22,10 @@ use crate::state::AppState;
 const DEFAULT_EVENTS_LIMIT: i64 = 20;
 const MAX_EVENTS_LIMIT: i64 = 200;
 
+/// 订阅拉取记录的默认 / 最大返回条数（`GET /api/v1/me/subscription/fetches`）。
+const DEFAULT_FETCHES_LIMIT: i64 = 50;
+const MAX_FETCHES_LIMIT: i64 = 100;
+
 /// 主套餐：优先取仍可用（active）的最新一张；没有可用的就退到最新一张，
 /// 让「已过期 / 已用尽 / 已停用」仍然能在概览卡上如实显示，而不是变成空。
 fn primary_package(packages: &[UserPackageView], now: i64) -> Option<&UserPackageView> {
@@ -280,6 +284,55 @@ pub async fn events(
 
     let items = repo::enforcement::list_events_for_user(&state.db.pool, &user.0.id, limit).await?;
     Ok(Json(json!({ "items": items })))
+}
+
+#[derive(Deserialize)]
+pub struct FetchesQuery {
+    /// 返回条数；缺省 50，非法值 400，越界夹到 1..=100。
+    pub limit: Option<String>,
+}
+
+/// `GET /api/v1/me/subscription/fetches`：自己的订阅拉取记录，最新在前。
+///
+/// 只按会话用户过滤；`is_new_client` 由仓储按完整历史计算（而不是只看这一页），
+/// 所以翻到第 2 页也不会把老客户端误标成「首次」。
+pub async fn subscription_fetches(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Query(query): Query<FetchesQuery>,
+) -> AppResult<Json<Value>> {
+    let limit = match query.limit.as_deref() {
+        None => DEFAULT_FETCHES_LIMIT,
+        Some(raw) => raw.trim().parse::<i64>().map_err(|_| {
+            AppError::coded(
+                "query.limit_invalid",
+                Some(json!({ "min": 1, "max": MAX_FETCHES_LIMIT })),
+                format!("limit 必须是 1-{MAX_FETCHES_LIMIT} 的整数"),
+            )
+        })?,
+    }
+    .clamp(1, MAX_FETCHES_LIMIT);
+
+    let rows = repo::subscription_fetches::list_for_user(&state.db.pool, &user.0.id, limit).await?;
+    // 列表按 fetched_at 倒序，第一条就是全量历史里最近的一次拉取（不只是这一页）。
+    let last_fetched_at = rows.first().map(|row| row.fetched_at);
+    let items: Vec<Value> = rows
+        .into_iter()
+        .map(|row| {
+            json!({
+                "id": row.id,
+                "fetched_at": row.fetched_at,
+                "ip": row.ip,
+                "client": row.client,
+                "target": row.target,
+                "is_new_client": row.is_new_client,
+            })
+        })
+        .collect();
+    Ok(Json(json!({
+        "last_fetched_at": last_fetched_at,
+        "items": items,
+    })))
 }
 
 /// 重置自己的订阅短码：旧链接立即失效，返回新 URL。
@@ -1614,6 +1667,7 @@ mod tests {
             "/api/v1/me/summary",
             "/api/v1/me/traffic",
             "/api/v1/me/events",
+            "/api/v1/me/subscription/fetches",
         ] {
             let (status, _) = get(&app, None, uri).await;
             assert_eq!(status, StatusCode::UNAUTHORIZED, "{uri}");
@@ -1665,6 +1719,81 @@ mod tests {
 
         let (status, body) = get(&app, Some(&cookie), "/api/v1/me/events?limit=abc").await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    }
+
+    /// `GET /api/v1/me/subscription/fetches`：只返回本人记录，`is_new_client`
+    /// 按完整历史计算，`last_fetched_at` 是全量最近一次而不是本页最近一次。
+    #[tokio::test]
+    async fn subscription_fetches_are_scoped_and_report_new_clients() {
+        let (app, state, cookie, alice_id) = setup().await;
+        let (bob_id, _bob_cookie) = make_user(&state, "bob", "user").await;
+        for (user_id, ip, client, target, at) in [
+            (&alice_id, "203.0.113.7", "clash", "clash", 100_i64),
+            (&alice_id, "203.0.113.7", "singbox", "singbox", 101),
+            (&alice_id, "203.0.113.7", "clash", "clash", 102),
+            (&bob_id, "192.0.2.99", "browser", "uri", 999),
+        ] {
+            repo::subscription_fetches::record(
+                &state.db.pool,
+                repo::subscription_fetches::NewSubscriptionFetch {
+                    user_id,
+                    short_code: "code-1",
+                    ip: Some(ip),
+                    user_agent: Some("ua/1.0"),
+                    client,
+                    target,
+                    fetched_at: at,
+                },
+            )
+            .await
+            .unwrap();
+        }
+
+        let (status, body) = get(
+            &app,
+            Some(&cookie),
+            "/api/v1/me/subscription/fetches?limit=2",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(
+            body["last_fetched_at"], 102,
+            "最近拉取时间必须是本人全量历史的最新值"
+        );
+        let items = body["items"].as_array().unwrap();
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0]["client"], "clash");
+        assert_eq!(items[0]["target"], "clash");
+        assert_eq!(items[0]["fetched_at"], 102);
+        assert_eq!(items[0]["ip"], "203.0.113.7");
+        assert_eq!(items[0]["is_new_client"], false, "clash 在此之前已经出现过");
+        assert_eq!(items[1]["client"], "singbox");
+        assert_eq!(items[1]["is_new_client"], true, "singbox 是首次出现");
+        assert!(
+            !body.to_string().contains("192.0.2.99"),
+            "不能返回别人的拉取记录：{body}"
+        );
+
+        let (status, body) = get(&app, None, "/api/v1/me/subscription/fetches").await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+
+        let (status, body) = get(
+            &app,
+            Some(&cookie),
+            "/api/v1/me/subscription/fetches?limit=abc",
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    }
+
+    /// 没有任何拉取记录时返回 `last_fetched_at: null` 与空列表，而不是报错。
+    #[tokio::test]
+    async fn subscription_fetches_empty_history_is_null() {
+        let (app, _state, cookie, _alice_id) = setup().await;
+        let (status, body) = get(&app, Some(&cookie), "/api/v1/me/subscription/fetches").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(body["last_fetched_at"].is_null());
+        assert_eq!(body["items"].as_array().unwrap().len(), 0);
     }
 
     /// 用户侧转发对账：永远按会话用户过滤，不返回 `user_name`。

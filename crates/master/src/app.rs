@@ -252,6 +252,10 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/v1/me/logins", get(routes::sessions::recent_logins))
         .route(
+            "/api/v1/me/login-history",
+            get(routes::sessions::login_history),
+        )
+        .route(
             "/api/v1/servers",
             get(routes::servers::list).post(routes::servers::create),
         )
@@ -481,6 +485,10 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/v1/me/subscription/reset",
             post(routes::me::reset_subscription),
+        )
+        .route(
+            "/api/v1/me/subscription/fetches",
+            get(routes::me::subscription_fetches),
         )
         .route("/api/v1/me/password", post(routes::me::change_password))
         .route(

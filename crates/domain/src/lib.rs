@@ -38,6 +38,7 @@ pub mod telemetry;
 pub mod time;
 pub mod tunnel_security;
 pub mod updates;
+pub mod user_agent;
 pub mod xray;
 
 use anyhow::Context;

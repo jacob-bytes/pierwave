@@ -25,6 +25,10 @@ use crate::state::AppState;
 /// 用户端「最近登录」条数：产品要求固定 5 条。
 const RECENT_LOGINS: i64 = 5;
 
+/// 登录历史（迁移 0071）的默认 / 最大返回条数。
+const DEFAULT_HISTORY_LIMIT: i64 = 50;
+const MAX_HISTORY_LIMIT: i64 = 100;
+
 #[derive(Deserialize)]
 pub struct OthersQuery {
     /// `1` / `true` / `yes` 表示「退出其它设备」；缺省或其它值返回 400，
@@ -232,6 +236,52 @@ pub async fn recent_logins(
     user: CurrentUser,
 ) -> AppResult<Json<Value>> {
     let items = repo::audit::recent_logins(&state.db.pool, &user.0.id, RECENT_LOGINS).await?;
+    Ok(Json(json!({ "items": items })))
+}
+
+#[derive(Deserialize)]
+pub struct LoginHistoryQuery {
+    /// 返回条数；缺省 50，非法值 400，越界夹到 1..=100。
+    pub limit: Option<String>,
+}
+
+/// `GET /api/v1/me/login-history`：自己的登录明细，最新在前。
+///
+/// 数据来自迁移 0071 的 `login_events`：每次成功登录一条，含 IP、原始 UA、
+/// 解析后的浏览器 / 系统，以及「是否首次从这个 IP 登录」。只按会话用户过滤，
+/// 没有任何可指向别人的参数。
+pub async fn login_history(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Query(query): Query<LoginHistoryQuery>,
+) -> AppResult<Json<Value>> {
+    let limit = match query.limit.as_deref() {
+        None => DEFAULT_HISTORY_LIMIT,
+        Some(raw) => raw.trim().parse::<i64>().map_err(|_| {
+            AppError::coded(
+                "query.limit_invalid",
+                Some(json!({ "min": 1, "max": MAX_HISTORY_LIMIT })),
+                format!("limit 必须是 1-{MAX_HISTORY_LIMIT} 的整数"),
+            )
+        })?,
+    }
+    .clamp(1, MAX_HISTORY_LIMIT);
+
+    let rows = repo::login_events::list_for_user(&state.db.pool, &user.0.id, limit).await?;
+    let items: Vec<Value> = rows
+        .into_iter()
+        .map(|row| {
+            json!({
+                "id": row.id,
+                "at": row.created_at,
+                "ip": row.ip,
+                "user_agent": row.user_agent,
+                "browser": row.browser,
+                "os": row.os,
+                "is_new_ip": row.is_new_ip,
+            })
+        })
+        .collect();
     Ok(Json(json!({ "items": items })))
 }
 
@@ -881,6 +931,101 @@ mod tests {
         .await;
         assert_eq!(body["items"].as_array().unwrap().len(), 1);
         assert_eq!(body["items"][0]["ip"], "198.51.100.1");
+    }
+
+    /// `GET /api/v1/me/login-history`：本人明细、最新在前、字段形状固定。
+    #[tokio::test]
+    async fn login_history_is_scoped_and_returns_parsed_fields() {
+        let (app, state) = setup().await;
+        let alice = make_user(&state, "alice", "user").await;
+        let bob = make_user(&state, "bob", "user").await;
+        let (_, alice_cookie) = make_session(&state, &alice.id, None, None).await;
+
+        for (ip, browser, os, new_ip, at) in [
+            ("203.0.113.1", "Chrome", "Windows", true, 100_i64),
+            ("203.0.113.1", "Chrome", "Windows", false, 101),
+            ("198.51.100.7", "Safari", "iOS", true, 102),
+        ] {
+            repo::login_events::record(
+                &state.db.pool,
+                repo::login_events::NewLoginEvent {
+                    user_id: &alice.id,
+                    ip: Some(ip),
+                    user_agent: Some("Mozilla/5.0 test"),
+                    browser,
+                    os,
+                    is_new_ip: new_ip,
+                    created_at: at,
+                },
+            )
+            .await
+            .unwrap();
+        }
+        repo::login_events::record(
+            &state.db.pool,
+            repo::login_events::NewLoginEvent {
+                user_id: &bob.id,
+                ip: Some("192.0.2.99"),
+                user_agent: None,
+                browser: "Firefox",
+                os: "Linux",
+                is_new_ip: true,
+                created_at: 999,
+            },
+        )
+        .await
+        .unwrap();
+
+        let (status, _, body) = send(
+            &app,
+            Method::GET,
+            "/api/v1/me/login-history?limit=2",
+            Some(&alice_cookie),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let items = body["items"].as_array().unwrap();
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0]["at"], 102);
+        assert_eq!(items[0]["ip"], "198.51.100.7");
+        assert_eq!(items[0]["browser"], "Safari");
+        assert_eq!(items[0]["os"], "iOS");
+        assert_eq!(items[0]["is_new_ip"], true);
+        assert_eq!(items[1]["at"], 101);
+        assert_eq!(items[1]["is_new_ip"], false);
+        assert!(items[0]["user_agent"].is_string());
+        assert!(items[0]["id"].is_string());
+        assert!(
+            !body.to_string().contains("192.0.2.99"),
+            "不能返回别人的登录历史：{body}"
+        );
+
+        // 越界值夹到 1..=100；非法值 400；未登录 401。
+        let (status, _, body) = send(
+            &app,
+            Method::GET,
+            "/api/v1/me/login-history?limit=0",
+            Some(&alice_cookie),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["items"].as_array().unwrap().len(), 1);
+
+        let (status, _, body) = send(
+            &app,
+            Method::GET,
+            "/api/v1/me/login-history?limit=abc",
+            Some(&alice_cookie),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+
+        let (status, _, body) =
+            send(&app, Method::GET, "/api/v1/me/login-history", None, None).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
     }
 
     // ------------------------------------------------------------------

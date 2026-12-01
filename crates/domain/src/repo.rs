@@ -1304,6 +1304,494 @@ pub mod login_ips {
     }
 }
 
+/// 成功登录的明细历史（迁移 0071）；与 `login_ips` / `sessions` 各司其职。
+///
+/// 写入失败只应由调用方记日志并忽略：登录历史是旁路，不能反过来阻断登录。
+pub mod login_events {
+    use super::*;
+
+    /// 每用户保留的最近条数。
+    pub const MAX_PER_USER: i64 = 200;
+
+    /// 一条待写入的登录明细；字段语义见 [`LoginEvent`]。
+    pub struct NewLoginEvent<'a> {
+        pub user_id: &'a str,
+        pub ip: Option<&'a str>,
+        pub user_agent: Option<&'a str>,
+        pub browser: &'a str,
+        pub os: &'a str,
+        /// 由调用方从 [`super::login_ips::record`] 的返回值传入，不做二次推断。
+        pub is_new_ip: bool,
+        pub created_at: i64,
+    }
+
+    /// 写一条登录明细并裁剪旧记录；返回新行的 id。
+    ///
+    /// `is_new_ip` 由调用方从 [`super::login_ips::record`] 的返回值传入，
+    /// 这里不做二次推断——裁剪后历史里可能已经找不到首次出现的那条。
+    pub async fn record(pool: &SqlitePool, input: NewLoginEvent<'_>) -> anyhow::Result<String> {
+        let id = Uuid::now_v7().to_string();
+        let mut tx = WriteTx::begin(pool).await?;
+        sqlx::query(
+            "INSERT INTO login_events
+                 (id, user_id, ip, user_agent, browser, os, is_new_ip, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(&id)
+        .bind(input.user_id)
+        .bind(input.ip)
+        .bind(input.user_agent)
+        .bind(input.browser)
+        .bind(input.os)
+        .bind(input.is_new_ip)
+        .bind(input.created_at)
+        .execute(tx.conn())
+        .await?;
+        prune(tx.conn(), input.user_id).await?;
+        tx.commit().await?;
+        Ok(id)
+    }
+
+    /// 只保留该用户最近 [`MAX_PER_USER`] 条；单用户行数很小，NOT IN 子查询足够。
+    async fn prune(conn: &mut sqlx::SqliteConnection, user_id: &str) -> anyhow::Result<u64> {
+        let res = sqlx::query(
+            "DELETE FROM login_events
+             WHERE user_id = ?
+               AND rowid NOT IN (
+                   SELECT rowid FROM login_events
+                   WHERE user_id = ?
+                   ORDER BY created_at DESC, rowid DESC
+                   LIMIT ?
+               )",
+        )
+        .bind(user_id)
+        .bind(user_id)
+        .bind(MAX_PER_USER)
+        .execute(conn)
+        .await?;
+        Ok(res.rows_affected())
+    }
+
+    /// 某用户的登录明细，最新在前；`limit` 由调用方夹在 1..=[`MAX_PER_USER`]。
+    pub async fn list_for_user(
+        pool: &SqlitePool,
+        user_id: &str,
+        limit: i64,
+    ) -> anyhow::Result<Vec<LoginEvent>> {
+        let limit = limit.clamp(1, MAX_PER_USER);
+        Ok(sqlx::query_as::<_, LoginEvent>(
+            "SELECT id, user_id, ip, user_agent, browser, os, is_new_ip, created_at
+             FROM login_events
+             WHERE user_id = ?
+             ORDER BY created_at DESC, rowid DESC
+             LIMIT ?",
+        )
+        .bind(user_id)
+        .bind(limit)
+        .fetch_all(pool)
+        .await?)
+    }
+
+    /// 行数（裁剪测试用）。
+    pub async fn count(pool: &SqlitePool, user_id: &str) -> anyhow::Result<i64> {
+        Ok(
+            sqlx::query_scalar("SELECT COUNT(*) FROM login_events WHERE user_id = ?")
+                .bind(user_id)
+                .fetch_one(pool)
+                .await?,
+        )
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        async fn setup() -> (SqlitePool, String, String) {
+            let db = crate::Db::connect("sqlite::memory:").await.unwrap();
+            db.migrate().await.unwrap();
+            let pool = db.pool;
+            let alice = crate::repo::users::create(
+                &pool,
+                crate::repo::users::NewUser {
+                    username: "alice".into(),
+                    password: "password123".into(),
+                    role: "user".into(),
+                    quota_bytes: None,
+                    rule_template_id: None,
+                    subscription_template_id: None,
+                },
+            )
+            .await
+            .unwrap();
+            let bob = crate::repo::users::create(
+                &pool,
+                crate::repo::users::NewUser {
+                    username: "bob".into(),
+                    password: "password123".into(),
+                    role: "user".into(),
+                    quota_bytes: None,
+                    rule_template_id: None,
+                    subscription_template_id: None,
+                },
+            )
+            .await
+            .unwrap();
+            (pool, alice.id, bob.id)
+        }
+
+        #[tokio::test]
+        async fn records_fields_and_keeps_newest_first() {
+            let (pool, alice, _bob) = setup().await;
+            record(
+                &pool,
+                NewLoginEvent {
+                    user_id: &alice,
+                    ip: Some("203.0.113.7"),
+                    user_agent: Some("Mozilla/5.0 Chrome/122.0"),
+                    browser: "Chrome",
+                    os: "macOS",
+                    is_new_ip: false,
+                    created_at: 100,
+                },
+            )
+            .await
+            .unwrap();
+            record(
+                &pool,
+                NewLoginEvent {
+                    user_id: &alice,
+                    ip: Some("198.51.100.9"),
+                    user_agent: Some("curl/8.5.0"),
+                    browser: "curl",
+                    os: "other",
+                    is_new_ip: true,
+                    created_at: 101,
+                },
+            )
+            .await
+            .unwrap();
+
+            let items = list_for_user(&pool, &alice, 10).await.unwrap();
+            assert_eq!(items.len(), 2);
+            assert_eq!(items[0].created_at, 101, "最新在前");
+            assert_eq!(items[0].ip.as_deref(), Some("198.51.100.9"));
+            assert_eq!(items[0].browser, "curl");
+            assert_eq!(items[0].os, "other");
+            assert!(items[0].is_new_ip);
+            assert_eq!(items[1].browser, "Chrome");
+            assert!(!items[1].is_new_ip);
+        }
+
+        #[tokio::test]
+        async fn keeps_only_the_latest_200_rows_per_user() {
+            let (pool, alice, _bob) = setup().await;
+            for index in 0..205_i64 {
+                record(
+                    &pool,
+                    NewLoginEvent {
+                        user_id: &alice,
+                        ip: None,
+                        user_agent: None,
+                        browser: "other",
+                        os: "other",
+                        is_new_ip: false,
+                        created_at: index,
+                    },
+                )
+                .await
+                .unwrap();
+            }
+            assert_eq!(count(&pool, &alice).await.unwrap(), MAX_PER_USER);
+            let items = list_for_user(&pool, &alice, MAX_PER_USER).await.unwrap();
+            assert_eq!(items.first().unwrap().created_at, 204);
+            assert_eq!(items.last().unwrap().created_at, 5, "最早的 5 条被裁掉");
+        }
+
+        #[tokio::test]
+        async fn list_is_scoped_to_one_user() {
+            let (pool, alice, bob) = setup().await;
+            record(
+                &pool,
+                NewLoginEvent {
+                    user_id: &alice,
+                    ip: None,
+                    user_agent: None,
+                    browser: "Chrome",
+                    os: "macOS",
+                    is_new_ip: false,
+                    created_at: 1,
+                },
+            )
+            .await
+            .unwrap();
+            record(
+                &pool,
+                NewLoginEvent {
+                    user_id: &bob,
+                    ip: None,
+                    user_agent: None,
+                    browser: "Safari",
+                    os: "iOS",
+                    is_new_ip: true,
+                    created_at: 2,
+                },
+            )
+            .await
+            .unwrap();
+
+            let items = list_for_user(&pool, &alice, 10).await.unwrap();
+            assert_eq!(items.len(), 1);
+            assert_eq!(items[0].user_id, alice, "不能返回别人的记录");
+            assert_eq!(items[0].browser, "Chrome");
+        }
+    }
+}
+
+/// 成功渲染的订阅拉取记录（迁移 0070）。
+///
+/// 只记「谁、什么时候、用什么客户端、拉到哪种格式」；404 / 禁用 / 渲染失败
+/// 都不写。每用户保留最近 [`MAX_PER_USER`] 条。
+pub mod subscription_fetches {
+    use super::*;
+
+    /// 每用户保留的最近条数。
+    pub const MAX_PER_USER: i64 = 200;
+
+    /// 一条待写入的拉取记录；字段语义见 [`SubscriptionFetch`]。
+    pub struct NewSubscriptionFetch<'a> {
+        pub user_id: &'a str,
+        pub short_code: &'a str,
+        pub ip: Option<&'a str>,
+        pub user_agent: Option<&'a str>,
+        pub client: &'a str,
+        pub target: &'a str,
+        pub fetched_at: i64,
+    }
+
+    /// 写一条拉取记录并裁剪旧记录。
+    ///
+    /// 返回 `true` 表示该 `client` 在这个用户更早的历史里从未出现过——调用方
+    /// 据此发一次「新客户端拉订阅」告警。判定与插入在同一个 `BEGIN IMMEDIATE`
+    /// 事务里，两个并发请求不会同时把同一客户端判成首次。
+    ///
+    /// 写入失败由调用方降级成日志：订阅本身已经渲染成功，不能因为日志表异常
+    /// 让用户拿不到配置。
+    pub async fn record(
+        pool: &SqlitePool,
+        input: NewSubscriptionFetch<'_>,
+    ) -> anyhow::Result<bool> {
+        let mut tx = WriteTx::begin(pool).await?;
+        let seen: i64 = sqlx::query_scalar(
+            "SELECT EXISTS(
+                 SELECT 1 FROM subscription_fetches WHERE user_id = ? AND client = ?
+             )",
+        )
+        .bind(input.user_id)
+        .bind(input.client)
+        .fetch_one(tx.conn())
+        .await?;
+        sqlx::query(
+            "INSERT INTO subscription_fetches
+                 (id, user_id, short_code, ip, user_agent, client, target, fetched_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(Uuid::now_v7().to_string())
+        .bind(input.user_id)
+        .bind(input.short_code)
+        .bind(input.ip)
+        .bind(input.user_agent)
+        .bind(input.client)
+        .bind(input.target)
+        .bind(input.fetched_at)
+        .execute(tx.conn())
+        .await?;
+        prune(tx.conn(), input.user_id).await?;
+        tx.commit().await?;
+        Ok(seen == 0)
+    }
+
+    /// 只保留该用户最近 [`MAX_PER_USER`] 条；单用户行数很小，NOT IN 子查询足够。
+    async fn prune(conn: &mut sqlx::SqliteConnection, user_id: &str) -> anyhow::Result<u64> {
+        let res = sqlx::query(
+            "DELETE FROM subscription_fetches
+             WHERE user_id = ?
+               AND rowid NOT IN (
+                   SELECT rowid FROM subscription_fetches
+                   WHERE user_id = ?
+                   ORDER BY fetched_at DESC, rowid DESC
+                   LIMIT ?
+               )",
+        )
+        .bind(user_id)
+        .bind(user_id)
+        .bind(MAX_PER_USER)
+        .execute(conn)
+        .await?;
+        Ok(res.rows_affected())
+    }
+
+    /// 某用户的拉取记录，最新在前；`limit` 由调用方夹在 1..=[`MAX_PER_USER`]。
+    ///
+    /// `is_new_client` 按「同一用户、同一 client 是否存在更早的行」逐条计算：
+    /// 同一秒内的多行用 `rowid` 决定先后，结果稳定。
+    pub async fn list_for_user(
+        pool: &SqlitePool,
+        user_id: &str,
+        limit: i64,
+    ) -> anyhow::Result<Vec<SubscriptionFetch>> {
+        let limit = limit.clamp(1, MAX_PER_USER);
+        Ok(sqlx::query_as::<_, SubscriptionFetch>(
+            "SELECT f.id, f.user_id, f.short_code, f.ip, f.user_agent, f.client,
+                    f.target, f.fetched_at,
+                    NOT EXISTS(
+                        SELECT 1 FROM subscription_fetches p
+                        WHERE p.user_id = f.user_id
+                          AND p.client = f.client
+                          AND (p.fetched_at < f.fetched_at
+                               OR (p.fetched_at = f.fetched_at AND p.rowid < f.rowid))
+                    ) AS is_new_client
+             FROM subscription_fetches f
+             WHERE f.user_id = ?
+             ORDER BY f.fetched_at DESC, f.rowid DESC
+             LIMIT ?",
+        )
+        .bind(user_id)
+        .bind(limit)
+        .fetch_all(pool)
+        .await?)
+    }
+
+    /// 行数（裁剪测试用）。
+    pub async fn count(pool: &SqlitePool, user_id: &str) -> anyhow::Result<i64> {
+        Ok(
+            sqlx::query_scalar("SELECT COUNT(*) FROM subscription_fetches WHERE user_id = ?")
+                .bind(user_id)
+                .fetch_one(pool)
+                .await?,
+        )
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        async fn setup() -> (SqlitePool, String, String) {
+            let db = crate::Db::connect("sqlite::memory:").await.unwrap();
+            db.migrate().await.unwrap();
+            let pool = db.pool;
+            let alice = crate::repo::users::create(
+                &pool,
+                crate::repo::users::NewUser {
+                    username: "alice".into(),
+                    password: "password123".into(),
+                    role: "user".into(),
+                    quota_bytes: None,
+                    rule_template_id: None,
+                    subscription_template_id: None,
+                },
+            )
+            .await
+            .unwrap();
+            let bob = crate::repo::users::create(
+                &pool,
+                crate::repo::users::NewUser {
+                    username: "bob".into(),
+                    password: "password123".into(),
+                    role: "user".into(),
+                    quota_bytes: None,
+                    rule_template_id: None,
+                    subscription_template_id: None,
+                },
+            )
+            .await
+            .unwrap();
+            (pool, alice.id, bob.id)
+        }
+
+        async fn add(
+            pool: &SqlitePool,
+            user_id: &str,
+            client: &str,
+            target: &str,
+            at: i64,
+        ) -> bool {
+            record(
+                pool,
+                NewSubscriptionFetch {
+                    user_id,
+                    short_code: "code-1",
+                    ip: Some("203.0.113.7"),
+                    user_agent: Some("clash-verge/1.7"),
+                    client,
+                    target,
+                    fetched_at: at,
+                },
+            )
+            .await
+            .unwrap()
+        }
+
+        #[tokio::test]
+        async fn first_client_is_new_and_repeats_are_not() {
+            let (pool, alice, _bob) = setup().await;
+            assert!(add(&pool, &alice, "clash", "clash", 100).await);
+            assert!(!add(&pool, &alice, "clash", "clash", 101).await);
+            assert!(add(&pool, &alice, "singbox", "singbox", 102).await);
+            assert!(!add(&pool, &alice, "singbox", "clash", 103).await);
+
+            let items = list_for_user(&pool, &alice, 10).await.unwrap();
+            assert_eq!(items.len(), 4);
+            let flags: Vec<bool> = items.iter().map(|item| item.is_new_client).collect();
+            assert_eq!(
+                flags,
+                vec![false, true, false, true],
+                "最新在前：103 重复、102 首次、101 重复、100 首次"
+            );
+            assert_eq!(items[0].target, "clash");
+            assert_eq!(items[0].short_code, "code-1");
+            assert_eq!(items[0].ip.as_deref(), Some("203.0.113.7"));
+        }
+
+        #[tokio::test]
+        async fn same_timestamp_still_marks_the_first_row_only() {
+            let (pool, alice, _bob) = setup().await;
+            assert!(add(&pool, &alice, "clash", "clash", 500).await);
+            assert!(!add(&pool, &alice, "clash", "clash", 500).await);
+
+            let items = list_for_user(&pool, &alice, 10).await.unwrap();
+            assert_eq!(items.len(), 2);
+            assert!(
+                !items[0].is_new_client,
+                "同一秒内 rowid 更大的那条（最新）不是首次"
+            );
+            assert!(items[1].is_new_client, "rowid 更小的才是首次");
+        }
+
+        #[tokio::test]
+        async fn keeps_only_the_latest_200_rows_per_user() {
+            let (pool, alice, _bob) = setup().await;
+            for index in 0..205_i64 {
+                add(&pool, &alice, "clash", "clash", index).await;
+            }
+            assert_eq!(count(&pool, &alice).await.unwrap(), MAX_PER_USER);
+            let items = list_for_user(&pool, &alice, MAX_PER_USER).await.unwrap();
+            assert_eq!(items.first().unwrap().fetched_at, 204);
+            assert_eq!(items.last().unwrap().fetched_at, 5, "最早的 5 条被裁掉");
+        }
+
+        #[tokio::test]
+        async fn list_is_scoped_to_one_user() {
+            let (pool, alice, bob) = setup().await;
+            add(&pool, &alice, "clash", "clash", 1).await;
+            add(&pool, &bob, "browser", "uri", 2).await;
+
+            let items = list_for_user(&pool, &alice, 10).await.unwrap();
+            assert_eq!(items.len(), 1);
+            assert_eq!(items[0].user_id, alice, "不能返回别人的记录");
+        }
+    }
+}
+
 /// 作用域化 API Token（迁移 0054）。
 ///
 /// 与 Agent token / 会话 token 一致：库里只存 SHA-256 哈希，明文只在创建时

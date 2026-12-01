@@ -1,7 +1,8 @@
 # 登录设备与登录审计 / Sign-in devices and login audit
 
-本文档说明「登录设备（会话）」与「登录审计 / 异常提醒」两份能力，对应迁移
-`0057_sessions_login_audit.sql`。中文在前，English follows.
+本文档说明「登录设备（会话）」与「登录审计 / 异常提醒 / 登录历史」三份能力，
+对应迁移 `0057_sessions_login_audit.sql` 与 `0071_login_events.sql`。中文在前，
+English follows.
 
 ## 1. 数据模型 / Data model
 
@@ -32,6 +33,42 @@ WHERE key = 'alert_events' AND trim(value) <> ''
 `login_ips` 记录「某用户成功登录过的 IP」，用于 `login_new_ip` 去重；老会话的
 `ip` 为 `NULL`，列表显示「IP 未知」。
 
+### 1.1 登录历史明细（迁移 0071）/ Sign-in history (migration 0071)
+
+迁移 0071 再追加一张明细表，登录成功时写一条：
+
+```sql
+CREATE TABLE login_events (
+    id         TEXT PRIMARY KEY,
+    user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    ip         TEXT,
+    user_agent TEXT,
+    browser    TEXT NOT NULL,
+    os         TEXT NOT NULL,
+    is_new_ip  INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+);
+CREATE INDEX idx_login_events_user_time
+    ON login_events(user_id, created_at DESC);
+```
+
+- `is_new_ip` 直接取 `login_ips::record` 的返回值（该用户第一次从这个 IP 登录），
+  不从历史行反推：保留期只有 200 条，裁剪后反推会误判；
+- `browser` / `os` 由后端 `pierwave_domain::user_agent` 解析（Chrome / Safari /
+  Firefox / Edge / curl / other，macOS / Windows / Linux / iOS / Android / other），
+  不引入 ua-parser 一类重依赖；解析失败一律 `other`；
+- 每用户只保留最近 **200** 条，写入路径上裁剪，不需要后台任务；
+- 写日志失败只 `tracing::warn!`，**不阻断登录**。
+
+English: migration 0071 adds `login_events`, one row per successful sign-in.
+`is_new_ip` is copied from `login_ips::record` instead of being re-derived from
+history (the 200-row retention would make re-derivation wrong after pruning).
+`browser` / `os` are parsed by `pierwave_domain::user_agent` (Chrome / Safari /
+Firefox / Edge / curl / other and macOS / Windows / Linux / iOS / Android / other)
+with no heavy UA-parser dependency; unknown values fall back to `other`. Each
+user keeps the latest 200 rows, pruned on write. A failed write only logs a
+warning and never blocks sign-in.
+
 **迁移兼容 / Migration compatibility**：已有非空 `alert_events` 会追加两个新事件
 （默认开启）；显式保存过空列表的实例保持为空（管理员明确关闭了全部告警）；
 从未保存过事件列表的实例直接读取新的默认值，不需要写库。
@@ -55,6 +92,7 @@ WHERE key = 'alert_events' AND trim(value) <> ''
 | DELETE | `/api/v1/sessions/{id}` | 登录用户 | 踢自己的；别人的 id 返回 **404** |
 | DELETE | `/api/v1/sessions?others=1` | 登录用户 | 保留当前，踢掉其它全部；缺参数 400 |
 | GET | `/api/v1/me/logins` | 登录用户 | 自己最近 5 条**成功**登录（IP/UA/时间） |
+| GET | `/api/v1/me/login-history` | 登录用户 | 自己的登录明细（`limit=1..=100`，默认 50） |
 | GET | `/api/v1/users/{id}/sessions` | 管理员 | 查看某用户的会话 |
 | DELETE | `/api/v1/users/{id}/sessions/{session_id}` | 管理员 | 踢掉某用户的一条会话 |
 
@@ -62,7 +100,30 @@ WHERE key = 'alert_events' AND trim(value) <> ''
 不一致时返回 404，避免拿「用户 A 的页面」删除任意 session id。
 
 设备摘要（浏览器 / 系统）由前端 `web/src/lib/sessions.ts` 解析；解析失败显示
-截断后的原始 UA，空 UA 显示「未知设备」。
+截断后的原始 UA，空 UA 显示「未知设备」。登录历史接口不同：`browser` / `os`
+由后端解析好直接返回，前端只负责展示。
+
+`GET /api/v1/me/login-history?limit=50` 的响应（只含会话用户自己的记录，最新在前）：
+
+```json
+{
+  "items": [
+    {
+      "id": "0190f0c2-7f7a-7b3c-9d1e-2a4b6c8d0e1f",
+      "at": 1700000000,
+      "ip": "203.0.113.7",
+      "user_agent": "Mozilla/5.0 ... Chrome/122.0 Safari/537.36",
+      "browser": "Chrome",
+      "os": "macOS",
+      "is_new_ip": true
+    }
+  ]
+}
+```
+
+`limit` 缺省 50，非整数返回 400，越界夹到 `1..=100`；没有记录时返回
+`{"items": []}`。与 `/api/v1/me/logins` 并存：后者是审计表里的「最近 5 条成功
+登录」，前者是迁移 0071 起可配置条数的完整明细（含浏览器 / 系统 / 新 IP 标记）。
 
 ## 4. 审计 / Audit
 
@@ -94,8 +155,9 @@ WHERE key = 'alert_events' AND trim(value) <> ''
   保证同一 `(user, ip)` 只发一次。首次登录也算「从未见过的 IP」，因此会告警。
   IP 为 `unknown` 时不告警也不落库。
 
-两类告警与现有 6 类事件共用同一套 Telegram / Webhook 投递、`alert_events`
-白名单与冷却；关闭渠道或取消勾选后不会发送。
+两类告警与其它告警事件（含订阅侧的 `subscription_new_client`）共用同一套
+Telegram / Webhook 投递、`alert_events` 白名单与冷却；关闭渠道或取消勾选后
+不会发送。
 
 ## 6. 截图 / Screenshots
 
@@ -187,6 +249,15 @@ Audit actions: `auth.login`, `auth.login_failed`, `auth.logout`,
 and a reason (`bad_password`, `unknown_user`, `rate_limited`, `disabled`) but
 never the password. The audit API and panel remain admin-only; regular users
 can see their own last five successful sign-ins via `/api/v1/me/logins`.
+
+Migration 0071 adds `login_events`; every successful sign-in appends one row and
+each user keeps the latest 200. `GET /api/v1/me/login-history?limit=50` returns
+`{ "items": [{ "id", "at", "ip", "user_agent", "browser", "os", "is_new_ip" }] }`
+for the session user only, newest first. `limit` defaults to 50, non-integers
+return 400, out-of-range values are clamped to `1..=100`. The older
+`/api/v1/me/logins` endpoint still returns the last five successful sign-ins from
+the audit log; the new endpoint returns the full history with browser/OS and the
+new-IP flag parsed server-side.
 
 `login_failed` fires once when the same username reaches `login_max_attempts`
 (default 5) consecutive failures within 10 minutes, then respects the channel

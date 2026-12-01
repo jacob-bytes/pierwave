@@ -858,3 +858,89 @@ publicKey = base64url_no_pad( X25519(privateKey_bytes, basepoint) )
 
 - `?target=singbox|surge` 目前静默回落成 clash，等于把 YAML 塞给 sing-box 用户 → 改成 400 + 支持列表。
 - 节点名跨服务器重名已在端点做 `(2)` 后缀，要求**按 server_id 排序生成**，保证每次订阅顺序稳定，否则客户端每次刷新都重命名节点。
+
+## 8. 订阅拉取日志（迁移 0070）/ Subscription fetch log (migration 0070)
+
+订阅入口过去是「拉完就走」：管理员无法回答某个用户最近一次拉取是什么时候、
+从哪个 IP、用的什么客户端。迁移 0070 只追加一张日志表：
+
+```sql
+CREATE TABLE subscription_fetches (
+    id         TEXT PRIMARY KEY,
+    user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    short_code TEXT NOT NULL,
+    ip         TEXT,
+    user_agent TEXT,
+    client     TEXT NOT NULL,   -- clash / singbox / v2rayn / shadowrocket / browser / other
+    target     TEXT NOT NULL,   -- 本次真正渲染的导出器 id
+    fetched_at INTEGER NOT NULL
+);
+CREATE INDEX idx_subscription_fetches_user_time
+    ON subscription_fetches(user_id, fetched_at DESC);
+```
+
+写入规则：
+
+- **只有成功渲染才写一条**；短码不存在 / 禁用（404）、`?target=` 不支持或渲染
+  失败（400/500）一律不记，避免把失败尝试伪装成「最近一次拉取」；
+- `client` 由 UA 归类（`pierwave_domain::user_agent`）：`clash`（含 mihomo /
+  stash）、`singbox`、`v2rayn`（含 v2rayNG）、`shadowrocket`、`browser`、
+  `other`；`target` 是 `?target=` 或 UA 嗅探后真正使用的导出器 id，两者独立；
+- IP 走与登录相同的 XFF 信任规则与 IPv4-mapped 规范化，存完整地址；
+- 每用户保留最近 **200** 条，写入路径上裁剪；
+- 写日志失败只 `tracing::warn!`，不影响订阅响应本身。
+
+用户端接口：
+
+```
+GET /api/v1/me/subscription/fetches?limit=50
+```
+
+```json
+{
+  "last_fetched_at": 1700000000,
+  "items": [
+    {
+      "id": "0190f0c2-7f7a-7b3c-9d1e-2a4b6c8d0e1f",
+      "fetched_at": 1700000000,
+      "ip": "1.2.3.4",
+      "client": "clash",
+      "target": "clash",
+      "is_new_client": true
+    }
+  ]
+}
+```
+
+- 只返回会话用户自己的记录，按 `fetched_at` 倒序；`last_fetched_at` 是全量历史里
+  最近一次（不只是这一页），没有记录时为 `null`；
+- `limit` 缺省 50，非整数 400，越界夹到 `1..=100`；
+- `is_new_client`：该 `client` 在该用户更早的历史里从未出现过。按完整历史计算，
+  所以翻页不会把老客户端误标成首次；历史被裁剪到 200 条后，某类客户端可能重新
+  变成「首次」，这是保留期内的局部视角。
+
+首次出现某个客户端时，复用现有 Telegram / Webhook 通道发一条
+`subscription_new_client` 告警（`alert_events` 白名单，默认开启，迁移 0070 会给
+已保存的非空列表追加该事件；显式空列表保持为空）。
+
+> English: migration 0070 adds an append-only `subscription_fetches` table. A row
+> is written **only after the subscription renders successfully**; 404 (unknown
+> or disabled short code) and unsupported/rendering failures are never logged.
+> `client` is the UA-derived class (`clash` including mihomo/stash, `singbox`,
+> `v2rayn` including v2rayNG, `shadowrocket`, `browser`, `other`) while `target`
+> is the exporter id that actually rendered; the two are independent. The client
+> IP follows the same XFF trust rules and IPv4-mapped normalization as sign-in
+> and is stored unabridged. Each user keeps the latest 200 rows, pruned on write;
+> a failed log write only logs a warning and never affects the response.
+>
+> `GET /api/v1/me/subscription/fetches?limit=50` returns only the session user's
+> own rows, newest first, with `last_fetched_at` being the overall latest fetch
+> (`null` when empty). `limit` defaults to 50, non-integers return 400 and
+> out-of-range values are clamped to `1..=100`. `is_new_client` is true when that
+> client has no earlier row for the user, computed against the full history so
+> paging cannot mislabel an old client; after pruning, a client can legitimately
+> appear "new" again within the 200-row window. The first occurrence of a client
+> reuses the existing Telegram/Webhook channels through the
+> `subscription_new_client` alert event (an `alert_events` entry, on by default;
+> migration 0070 appends it to a non-empty stored list, while an explicitly empty
+> list stays empty).
