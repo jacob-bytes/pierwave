@@ -45,8 +45,18 @@ export function MeStatusBadge({ status }: { status: MeStatus }) {
  * 账户级 / 套餐级告警。四个分页共用：断流原因不能只在概览出现。
  *
  * 账户总额度是总闸：命中时全站停用，只留这一条，不再叠单卡提示。
+ *
+ * `suppressPackageStatus` 只由概览传入：概览在套餐卡上方有自己的
+ * 续费提醒（带「查看套餐」CTA，见 `MeRenewalNotice`），同一条状态
+ * 不再在标签栏上方重复一遍。其它分页仍保留这里的兜底告警。
  */
-export function StatusAlerts({ summary }: { summary: MeSummary }) {
+export function StatusAlerts({
+  summary,
+  suppressPackageStatus = false,
+}: {
+  summary: MeSummary;
+  suppressPackageStatus?: boolean;
+}) {
   const { usage, user } = summary;
 
   if (user.quota_exceeded) {
@@ -65,6 +75,13 @@ export function StatusAlerts({ summary }: { summary: MeSummary }) {
   }
 
   if (usage.status === "active" || usage.status === "none") return null;
+
+  if (
+    suppressPackageStatus &&
+    (usage.status === "expired" || usage.status === "exhausted")
+  ) {
+    return null;
+  }
 
   if (usage.status === "exhausted") {
     return (

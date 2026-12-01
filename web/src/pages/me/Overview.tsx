@@ -3,6 +3,7 @@ import { ListError } from "@/components/common";
 import { meErrorText } from "@/lib/meError";
 import { useMeShellSummary } from "@/lib/meShell";
 import { LoginDevicesCard } from "@/components/me/LoginDevicesCard";
+import { MeRenewalNotice } from "@/components/me/MeRenewalNotice";
 import { MeResourcesCard } from "@/components/me/MeResourcesCard";
 import {
   MeTrafficBars,
@@ -114,6 +115,17 @@ export default function MeOverviewPage() {
 
   return (
     <div className="space-y-4">
+      {/*
+        续费 / 到期提醒放在套餐卡上方：它是概览里最需要先看到的状态，
+        关闭 24 小时后重新出现；没有命中条件时组件不渲染、不占空间。
+      */}
+      <MeRenewalNotice
+        daysLeft={usage.days_left}
+        remainingBytes={usage.remaining_bytes}
+        usedBytes={usage.used_bytes}
+        limitBytes={limit}
+      />
+
       <OverviewCardA {...cardProps} />
 
       {/*

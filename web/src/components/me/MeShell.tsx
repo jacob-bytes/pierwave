@@ -193,7 +193,11 @@ export default function MeShell() {
         这一层从标签开始，页面顶部到标签的视觉间距保持 24px。
       */}
       <div className="space-y-6">
-        <StatusAlerts summary={data} />
+        <StatusAlerts
+          summary={data}
+          // 概览有自己的续费提醒（套餐卡上方），不再重复同一条状态。
+          suppressPackageStatus={section?.id === "overview"}
+        />
 
         <MeTabs />
 

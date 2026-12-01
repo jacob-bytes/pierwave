@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { LogOutIcon, MonitorSmartphoneIcon } from "lucide-react";
+import { Loader2Icon, LogOutIcon, MonitorSmartphoneIcon } from "lucide-react";
 import { EmptyState, ListError } from "@/components/common";
 import {
   AlertDialog,
@@ -34,6 +34,11 @@ interface SessionListProps {
   onRetry: () => void;
   onRevoke: (session: LoginSession) => Promise<void> | void;
   revokingId?: string | null;
+  /**
+   * 用户端保护当前设备：当前会话行不显示退出按钮。
+   * 管理员对话框保持原行为（管理员可能正在看自己的会话）。
+   */
+  protectCurrent?: boolean;
   emptyTitle?: string;
   emptyDesc?: string;
   className?: string;
@@ -53,6 +58,7 @@ export function SessionList({
   onRetry,
   onRevoke,
   revokingId,
+  protectCurrent = false,
   emptyTitle,
   emptyDesc,
   className,
@@ -101,9 +107,16 @@ export function SessionList({
       <ul className="divide-y divide-border rounded-xl border">
         {rows.map((session) => {
           const revoking = revokingId === session.id;
+          const device = deviceSummary(session.user_agent);
+          const ip = ipLabel(session.ip);
+          // 用户端：当前设备只能看，不能从这里退出；
+          // 管理员端仍保留「退出当前设备」，但会跳登录页。
+          const showRevoke = !(session.current && protectCurrent);
           return (
             <li
               key={session.id}
+              data-slot="login-session-row"
+              data-current={session.current ? "true" : undefined}
               className="flex flex-wrap items-start justify-between gap-3 px-3 py-3"
             >
               <div className="flex min-w-0 items-start gap-3">
@@ -112,11 +125,10 @@ export function SessionList({
                 </div>
                 <div className="min-w-0 space-y-0.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="truncate text-sm font-medium">
-                      {deviceSummary(session.user_agent)}
-                    </p>
+                    <p className="truncate text-sm font-medium">{device}</p>
                     {session.current ? (
                       <Badge
+                        data-slot="login-session-current"
                         variant="outline"
                         className="border-primary/20 bg-primary/10 font-normal text-primary"
                       >
@@ -136,22 +148,44 @@ export function SessionList({
                       time: formatLastSeen(session),
                     })}
                   </p>
-                  <p className="truncate font-mono type-micro text-muted-foreground">
-                    {ipLabel(session.ip)}
+                  <p
+                    data-slot="login-session-ip"
+                    className="truncate font-mono type-micro text-muted-foreground"
+                    title={ip === "—" ? t("sessions.unknownIp") : undefined}
+                  >
+                    {ip}
                   </p>
                 </div>
               </div>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={revoking}
-                onClick={() => setTarget({ session })}
-              >
-                <LogOutIcon className="icon-sm" aria-hidden="true" />
-                {session.current
-                  ? t("sessions.kickCurrent")
-                  : t("sessions.kick")}
-              </Button>
+              {showRevoke ? (
+                <Button
+                  data-slot="session-revoke"
+                  variant="outline"
+                  size="sm"
+                  className="shrink-0 whitespace-nowrap"
+                  disabled={revoking}
+                  aria-label={
+                    session.current
+                      ? t("sessions.kickCurrent")
+                      : t("sessions.kickAria", { device })
+                  }
+                  onClick={() => setTarget({ session })}
+                >
+                  {revoking ? (
+                    <Loader2Icon
+                      className="icon-sm animate-spin"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <LogOutIcon className="icon-sm" aria-hidden="true" />
+                  )}
+                  {revoking
+                    ? t("sessions.kicking")
+                    : session.current
+                      ? t("sessions.kickCurrent")
+                      : t("sessions.kick")}
+                </Button>
+              ) : null}
             </li>
           );
         })}
@@ -184,8 +218,10 @@ export function SessionList({
               {t("common.cancel")}
             </AlertDialogCancel>
             <AlertDialogAction
+              data-slot="session-revoke-confirm"
               variant="destructive"
               disabled={confirming}
+              aria-busy={confirming}
               onClick={(event) => {
                 event.preventDefault();
                 if (!target) return;
@@ -199,7 +235,10 @@ export function SessionList({
                 })();
               }}
             >
-              {t("sessions.kickConfirm")}
+              {confirming ? (
+                <Loader2Icon className="icon-sm animate-spin" aria-hidden="true" />
+              ) : null}
+              {confirming ? t("sessions.kicking") : t("sessions.kickConfirm")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -1,0 +1,3221 @@
+{
+  "base": "http://127.0.0.1:63000",
+  "dist": "web/dist",
+  "generatedAt": "2026-12-01T12:47:40.497Z",
+  "screenshots": [
+    "notice-expired-1440-dark.png",
+    "notice-expired-1440-dark-crop.png",
+    "notice-exhausted-1440-dark.png",
+    "notice-exhausted-1440-dark-crop.png",
+    "notice-expiring-1440-dark.png",
+    "notice-expiring-1440-dark-crop.png",
+    "notice-usage-1440-dark.png",
+    "notice-usage-1440-dark-crop.png",
+    "notice-expired-1440-light.png",
+    "notice-expired-1440-light-crop.png",
+    "notice-exhausted-1440-light.png",
+    "notice-exhausted-1440-light-crop.png",
+    "notice-expiring-1440-light.png",
+    "notice-expiring-1440-light-crop.png",
+    "notice-usage-1440-light.png",
+    "notice-usage-1440-light-crop.png",
+    "notice-expired-390-dark.png",
+    "notice-expired-390-dark-crop.png",
+    "notice-exhausted-390-dark.png",
+    "notice-exhausted-390-dark-crop.png",
+    "notice-expiring-390-dark.png",
+    "notice-expiring-390-dark-crop.png",
+    "notice-usage-390-dark.png",
+    "notice-usage-390-dark-crop.png",
+    "notice-expired-390-light.png",
+    "notice-expired-390-light-crop.png",
+    "notice-exhausted-390-light.png",
+    "notice-exhausted-390-light-crop.png",
+    "notice-expiring-390-light.png",
+    "notice-expiring-390-light-crop.png",
+    "notice-usage-390-light.png",
+    "notice-usage-390-light-crop.png",
+    "dismissed-1440-dark.png",
+    "reappeared-1440-dark.png",
+    "reappeared-1440-dark-crop.png",
+    "dismissed-390-dark.png",
+    "reappeared-390-dark.png"
+  ],
+  "checks": [
+    {
+      "name": "expired-1440-dark: 命中 expired，优先级场景只渲染一条",
+      "ok": true,
+      "detail": "{\"count\":1,\"kind\":\"expired\",\"tone\":\"destructive\",\"role\":\"status\",\"ariaLive\":\"polite\",\"ariaAtomic\":\"true\",\"text\":\"套餐已过期，转发与订阅可能已停止\",\"box\":{\"left\":148,\"top\":143.390625,\"right\":1348,\"bottom\":191.390625,\"width\":1200,\"height\":48},\"color\":\"oklch(0.62 0.2 25)\",\"background\":\"oklab(0.62 0.181262 0.0845237 / 0.1)\",\"borderColor\":\"oklab(0.62 0.181262 0.0845237 / 0.25)\"}"
+    },
+    {
+      "name": "expired-1440-dark: 文案与数值精确（套餐已过期，转发与订阅可能已停止）",
+      "ok": true,
+      "detail": "套餐已过期，转发与订阅可能已停止"
+    },
+    {
+      "name": "expired-1440-dark: 色调为 destructive",
+      "ok": true,
+      "detail": "destructive"
+    },
+    {
+      "name": "expired-1440-dark: 概览不再重复壳层的套餐告警",
+      "ok": true,
+      "detail": "{\"count\":0,\"text\":null}"
+    },
+    {
+      "name": "expired-1440-dark: role=status + aria-live=polite",
+      "ok": true,
+      "detail": "{\"role\":\"status\",\"ariaLive\":\"polite\",\"ariaAtomic\":\"true\"}"
+    },
+    {
+      "name": "expired-1440-dark: CTA 文案「查看套餐」且 href=/me/packages",
+      "ok": true,
+      "detail": "{\"count\":1,\"text\":\"查看套餐\",\"href\":\"/me/packages\",\"box\":{\"left\":1229.796875,\"top\":153.390625,\"right\":1303,\"bottom\":181.390625,\"width\":73.203125,\"height\":28}}"
+    },
+    {
+      "name": "expired-1440-dark: 关闭按钮有中文 aria-label",
+      "ok": true,
+      "detail": "{\"count\":1,\"ariaLabel\":\"关闭提醒\",\"title\":\"关闭提醒\",\"box\":{\"left\":1311,\"top\":155.390625,\"right\":1335,\"bottom\":179.390625,\"width\":24,\"height\":24}}"
+    },
+    {
+      "name": "expired-1440-dark: 提醒位于套餐卡上方且不横向溢出",
+      "ok": true,
+      "detail": "{\"notice\":{\"left\":148,\"top\":143.390625,\"right\":1348,\"bottom\":191.390625,\"width\":1200,\"height\":48},\"plan\":{\"left\":148,\"top\":207.390625,\"right\":1348,\"bottom\":426.765625,\"width\":1200,\"height\":219.375},\"tabs\":{\"left\":148,\"top\":80,\"right\":1348,\"bottom\":119.390625,\"width\":1200,\"height\":39.390625},\"scrollWidth\":1440,\"viewport\":{\"width\":1440,\"height\":1000}}"
+    },
+    {
+      "name": "expired-1440-dark: 稳定后无 layout shift（CLS 0.0000）",
+      "ok": true,
+      "detail": "{\"value\":0,\"entries\":[]}"
+    },
+    {
+      "name": "expired-1440-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "exhausted-1440-dark: 命中 exhausted，优先级场景只渲染一条",
+      "ok": true,
+      "detail": "{\"count\":1,\"kind\":\"exhausted\",\"tone\":\"destructive\",\"role\":\"status\",\"ariaLive\":\"polite\",\"ariaAtomic\":\"true\",\"text\":\"套餐流量已用尽\",\"box\":{\"left\":148,\"top\":143.390625,\"right\":1348,\"bottom\":191.390625,\"width\":1200,\"height\":48},\"color\":\"oklch(0.62 0.2 25)\",\"background\":\"oklab(0.62 0.181262 0.0845237 / 0.1)\",\"borderColor\":\"oklab(0.62 0.181262 0.0845237 / 0.25)\"}"
+    },
+    {
+      "name": "exhausted-1440-dark: 文案与数值精确（套餐流量已用尽）",
+      "ok": true,
+      "detail": "套餐流量已用尽"
+    },
+    {
+      "name": "exhausted-1440-dark: 色调为 destructive",
+      "ok": true,
+      "detail": "destructive"
+    },
+    {
+      "name": "exhausted-1440-dark: 概览不再重复壳层的套餐告警",
+      "ok": true,
+      "detail": "{\"count\":0,\"text\":null}"
+    },
+    {
+      "name": "exhausted-1440-dark: role=status + aria-live=polite",
+      "ok": true,
+      "detail": "{\"role\":\"status\",\"ariaLive\":\"polite\",\"ariaAtomic\":\"true\"}"
+    },
+    {
+      "name": "exhausted-1440-dark: CTA 文案「查看套餐」且 href=/me/packages",
+      "ok": true,
+      "detail": "{\"count\":1,\"text\":\"查看套餐\",\"href\":\"/me/packages\",\"box\":{\"left\":1229.796875,\"top\":153.390625,\"right\":1303,\"bottom\":181.390625,\"width\":73.203125,\"height\":28}}"
+    },
+    {
+      "name": "exhausted-1440-dark: 关闭按钮有中文 aria-label",
+      "ok": true,
+      "detail": "{\"count\":1,\"ariaLabel\":\"关闭提醒\",\"title\":\"关闭提醒\",\"box\":{\"left\":1311,\"top\":155.390625,\"right\":1335,\"bottom\":179.390625,\"width\":24,\"height\":24}}"
+    },
+    {
+      "name": "exhausted-1440-dark: 提醒位于套餐卡上方且不横向溢出",
+      "ok": true,
+      "detail": "{\"notice\":{\"left\":148,\"top\":143.390625,\"right\":1348,\"bottom\":191.390625,\"width\":1200,\"height\":48},\"plan\":{\"left\":148,\"top\":207.390625,\"right\":1348,\"bottom\":474.765625,\"width\":1200,\"height\":267.375},\"tabs\":{\"left\":148,\"top\":80,\"right\":1348,\"bottom\":119.390625,\"width\":1200,\"height\":39.390625},\"scrollWidth\":1440,\"viewport\":{\"width\":1440,\"height\":1000}}"
+    },
+    {
+      "name": "exhausted-1440-dark: 稳定后无 layout shift（CLS 0.0000）",
+      "ok": true,
+      "detail": "{\"value\":0,\"entries\":[]}"
+    },
+    {
+      "name": "exhausted-1440-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "expiring-1440-dark: 命中 expiring，优先级场景只渲染一条",
+      "ok": true,
+      "detail": "{\"count\":1,\"kind\":\"expiring\",\"tone\":\"warning\",\"role\":\"status\",\"ariaLive\":\"polite\",\"ariaAtomic\":\"true\",\"text\":\"套餐将在 3 天后到期\",\"box\":{\"left\":148,\"top\":143.390625,\"right\":1348,\"bottom\":191.390625,\"width\":1200,\"height\":48},\"color\":\"oklch(0.82 0.16 80)\",\"background\":\"oklab(0.82 0.0277837 0.157569 / 0.1)\",\"borderColor\":\"oklab(0.82 0.0277837 0.157569 / 0.25)\"}"
+    },
+    {
+      "name": "expiring-1440-dark: 文案与数值精确（套餐将在 3 天后到期）",
+      "ok": true,
+      "detail": "套餐将在 3 天后到期"
+    },
+    {
+      "name": "expiring-1440-dark: 色调为 warning",
+      "ok": true,
+      "detail": "warning"
+    },
+    {
+      "name": "expiring-1440-dark: 概览不再重复壳层的套餐告警",
+      "ok": true,
+      "detail": "{\"count\":0,\"text\":null}"
+    },
+    {
+      "name": "expiring-1440-dark: role=status + aria-live=polite",
+      "ok": true,
+      "detail": "{\"role\":\"status\",\"ariaLive\":\"polite\",\"ariaAtomic\":\"true\"}"
+    },
+    {
+      "name": "expiring-1440-dark: CTA 文案「查看套餐」且 href=/me/packages",
+      "ok": true,
+      "detail": "{\"count\":1,\"text\":\"查看套餐\",\"href\":\"/me/packages\",\"box\":{\"left\":1229.796875,\"top\":153.390625,\"right\":1303,\"bottom\":181.390625,\"width\":73.203125,\"height\":28}}"
+    },
+    {
+      "name": "expiring-1440-dark: 关闭按钮有中文 aria-label",
+      "ok": true,
+      "detail": "{\"count\":1,\"ariaLabel\":\"关闭提醒\",\"title\":\"关闭提醒\",\"box\":{\"left\":1311,\"top\":155.390625,\"right\":1335,\"bottom\":179.390625,\"width\":24,\"height\":24}}"
+    },
+    {
+      "name": "expiring-1440-dark: 提醒位于套餐卡上方且不横向溢出",
+      "ok": true,
+      "detail": "{\"notice\":{\"left\":148,\"top\":143.390625,\"right\":1348,\"bottom\":191.390625,\"width\":1200,\"height\":48},\"plan\":{\"left\":148,\"top\":207.390625,\"right\":1348,\"bottom\":426.765625,\"width\":1200,\"height\":219.375},\"tabs\":{\"left\":148,\"top\":80,\"right\":1348,\"bottom\":119.390625,\"width\":1200,\"height\":39.390625},\"scrollWidth\":1440,\"viewport\":{\"width\":1440,\"height\":1000}}"
+    },
+    {
+      "name": "expiring-1440-dark: 稳定后无 layout shift（CLS 0.0000）",
+      "ok": true,
+      "detail": "{\"value\":0,\"entries\":[]}"
+    },
+    {
+      "name": "expiring-1440-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "usage-1440-dark: 命中 usage，优先级场景只渲染一条",
+      "ok": true,
+      "detail": "{\"count\":1,\"kind\":\"usage\",\"tone\":\"warning\",\"role\":\"status\",\"ariaLive\":\"polite\",\"ariaAtomic\":\"true\",\"text\":\"本月流量已用 90%\",\"box\":{\"left\":148,\"top\":143.390625,\"right\":1348,\"bottom\":191.390625,\"width\":1200,\"height\":48},\"color\":\"oklch(0.82 0.16 80)\",\"background\":\"oklab(0.82 0.0277837 0.157569 / 0.1)\",\"borderColor\":\"oklab(0.82 0.0277837 0.157569 / 0.25)\"}"
+    },
+    {
+      "name": "usage-1440-dark: 文案与数值精确（本月流量已用 90%）",
+      "ok": true,
+      "detail": "本月流量已用 90%"
+    },
+    {
+      "name": "usage-1440-dark: 色调为 warning",
+      "ok": true,
+      "detail": "warning"
+    },
+    {
+      "name": "usage-1440-dark: 概览不再重复壳层的套餐告警",
+      "ok": true,
+      "detail": "{\"count\":0,\"text\":null}"
+    },
+    {
+      "name": "usage-1440-dark: role=status + aria-live=polite",
+      "ok": true,
+      "detail": "{\"role\":\"status\",\"ariaLive\":\"polite\",\"ariaAtomic\":\"true\"}"
+    },
+    {
+      "name": "usage-1440-dark: CTA 文案「查看套餐」且 href=/me/packages",
+      "ok": true,
+      "detail": "{\"count\":1,\"text\":\"查看套餐\",\"href\":\"/me/packages\",\"box\":{\"left\":1229.796875,\"top\":153.390625,\"right\":1303,\"bottom\":181.390625,\"width\":73.203125,\"height\":28}}"
+    },
+    {
+      "name": "usage-1440-dark: 关闭按钮有中文 aria-label",
+      "ok": true,
+      "detail": "{\"count\":1,\"ariaLabel\":\"关闭提醒\",\"title\":\"关闭提醒\",\"box\":{\"left\":1311,\"top\":155.390625,\"right\":1335,\"bottom\":179.390625,\"width\":24,\"height\":24}}"
+    },
+    {
+      "name": "usage-1440-dark: 提醒位于套餐卡上方且不横向溢出",
+      "ok": true,
+      "detail": "{\"notice\":{\"left\":148,\"top\":143.390625,\"right\":1348,\"bottom\":191.390625,\"width\":1200,\"height\":48},\"plan\":{\"left\":148,\"top\":207.390625,\"right\":1348,\"bottom\":426.765625,\"width\":1200,\"height\":219.375},\"tabs\":{\"left\":148,\"top\":80,\"right\":1348,\"bottom\":119.390625,\"width\":1200,\"height\":39.390625},\"scrollWidth\":1440,\"viewport\":{\"width\":1440,\"height\":1000}}"
+    },
+    {
+      "name": "usage-1440-dark: 稳定后无 layout shift（CLS 0.0000）",
+      "ok": true,
+      "detail": "{\"value\":0,\"entries\":[]}"
+    },
+    {
+      "name": "usage-1440-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "expired-1440-light: 命中 expired，优先级场景只渲染一条",
+      "ok": true,
+      "detail": "{\"count\":1,\"kind\":\"expired\",\"tone\":\"destructive\",\"role\":\"status\",\"ariaLive\":\"polite\",\"ariaAtomic\":\"true\",\"text\":\"套餐已过期，转发与订阅可能已停止\",\"box\":{\"left\":148,\"top\":143.390625,\"right\":1348,\"bottom\":191.390625,\"width\":1200,\"height\":48},\"color\":\"oklch(0.57 0.208 25.3)\",\"background\":\"oklab(0.57 0.188049 0.0888904 / 0.1)\",\"borderColor\":\"oklab(0.57 0.188049 0.0888904 / 0.25)\"}"
+    },
+    {
+      "name": "expired-1440-light: 文案与数值精确（套餐已过期，转发与订阅可能已停止）",
+      "ok": true,
+      "detail": "套餐已过期，转发与订阅可能已停止"
+    },
+    {
+      "name": "expired-1440-light: 色调为 destructive",
+      "ok": true,
+      "detail": "destructive"
+    },
+    {
+      "name": "expired-1440-light: 概览不再重复壳层的套餐告警",
+      "ok": true,
+      "detail": "{\"count\":0,\"text\":null}"
+    },
+    {
+      "name": "expired-1440-light: role=status + aria-live=polite",
+      "ok": true,
+      "detail": "{\"role\":\"status\",\"ariaLive\":\"polite\",\"ariaAtomic\":\"true\"}"
+    },
+    {
+      "name": "expired-1440-light: CTA 文案「查看套餐」且 href=/me/packages",
+      "ok": true,
+      "detail": "{\"count\":1,\"text\":\"查看套餐\",\"href\":\"/me/packages\",\"box\":{\"left\":1229.796875,\"top\":153.390625,\"right\":1303,\"bottom\":181.390625,\"width\":73.203125,\"height\":28}}"
+    },
+    {
+      "name": "expired-1440-light: 关闭按钮有中文 aria-label",
+      "ok": true,
+      "detail": "{\"count\":1,\"ariaLabel\":\"关闭提醒\",\"title\":\"关闭提醒\",\"box\":{\"left\":1311,\"top\":155.390625,\"right\":1335,\"bottom\":179.390625,\"width\":24,\"height\":24}}"
+    },
+    {
+      "name": "expired-1440-light: 提醒位于套餐卡上方且不横向溢出",
+      "ok": true,
+      "detail": "{\"notice\":{\"left\":148,\"top\":143.390625,\"right\":1348,\"bottom\":191.390625,\"width\":1200,\"height\":48},\"plan\":{\"left\":148,\"top\":207.390625,\"right\":1348,\"bottom\":426.765625,\"width\":1200,\"height\":219.375},\"tabs\":{\"left\":148,\"top\":80,\"right\":1348,\"bottom\":119.390625,\"width\":1200,\"height\":39.390625},\"scrollWidth\":1440,\"viewport\":{\"width\":1440,\"height\":1000}}"
+    },
+    {
+      "name": "expired-1440-light: 稳定后无 layout shift（CLS 0.0000）",
+      "ok": true,
+      "detail": "{\"value\":0,\"entries\":[]}"
+    },
+    {
+      "name": "expired-1440-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "exhausted-1440-light: 命中 exhausted，优先级场景只渲染一条",
+      "ok": true,
+      "detail": "{\"count\":1,\"kind\":\"exhausted\",\"tone\":\"destructive\",\"role\":\"status\",\"ariaLive\":\"polite\",\"ariaAtomic\":\"true\",\"text\":\"套餐流量已用尽\",\"box\":{\"left\":148,\"top\":143.390625,\"right\":1348,\"bottom\":191.390625,\"width\":1200,\"height\":48},\"color\":\"oklch(0.57 0.208 25.3)\",\"background\":\"oklab(0.57 0.188049 0.0888904 / 0.1)\",\"borderColor\":\"oklab(0.57 0.188049 0.0888904 / 0.25)\"}"
+    },
+    {
+      "name": "exhausted-1440-light: 文案与数值精确（套餐流量已用尽）",
+      "ok": true,
+      "detail": "套餐流量已用尽"
+    },
+    {
+      "name": "exhausted-1440-light: 色调为 destructive",
+      "ok": true,
+      "detail": "destructive"
+    },
+    {
+      "name": "exhausted-1440-light: 概览不再重复壳层的套餐告警",
+      "ok": true,
+      "detail": "{\"count\":0,\"text\":null}"
+    },
+    {
+      "name": "exhausted-1440-light: role=status + aria-live=polite",
+      "ok": true,
+      "detail": "{\"role\":\"status\",\"ariaLive\":\"polite\",\"ariaAtomic\":\"true\"}"
+    },
+    {
+      "name": "exhausted-1440-light: CTA 文案「查看套餐」且 href=/me/packages",
+      "ok": true,
+      "detail": "{\"count\":1,\"text\":\"查看套餐\",\"href\":\"/me/packages\",\"box\":{\"left\":1229.796875,\"top\":153.390625,\"right\":1303,\"bottom\":181.390625,\"width\":73.203125,\"height\":28}}"
+    },
+    {
+      "name": "exhausted-1440-light: 关闭按钮有中文 aria-label",
+      "ok": true,
+      "detail": "{\"count\":1,\"ariaLabel\":\"关闭提醒\",\"title\":\"关闭提醒\",\"box\":{\"left\":1311,\"top\":155.390625,\"right\":1335,\"bottom\":179.390625,\"width\":24,\"height\":24}}"
+    },
+    {
+      "name": "exhausted-1440-light: 提醒位于套餐卡上方且不横向溢出",
+      "ok": true,
+      "detail": "{\"notice\":{\"left\":148,\"top\":143.390625,\"right\":1348,\"bottom\":191.390625,\"width\":1200,\"height\":48},\"plan\":{\"left\":148,\"top\":207.390625,\"right\":1348,\"bottom\":474.765625,\"width\":1200,\"height\":267.375},\"tabs\":{\"left\":148,\"top\":80,\"right\":1348,\"bottom\":119.390625,\"width\":1200,\"height\":39.390625},\"scrollWidth\":1440,\"viewport\":{\"width\":1440,\"height\":1000}}"
+    },
+    {
+      "name": "exhausted-1440-light: 稳定后无 layout shift（CLS 0.0000）",
+      "ok": true,
+      "detail": "{\"value\":0,\"entries\":[]}"
+    },
+    {
+      "name": "exhausted-1440-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "expiring-1440-light: 命中 expiring，优先级场景只渲染一条",
+      "ok": true,
+      "detail": "{\"count\":1,\"kind\":\"expiring\",\"tone\":\"warning\",\"role\":\"status\",\"ariaLive\":\"polite\",\"ariaAtomic\":\"true\",\"text\":\"套餐将在 3 天后到期\",\"box\":{\"left\":148,\"top\":143.390625,\"right\":1348,\"bottom\":191.390625,\"width\":1200,\"height\":48},\"color\":\"oklch(0.53 0.146 49)\",\"background\":\"oklab(0.53 0.0957846 0.110188 / 0.1)\",\"borderColor\":\"oklab(0.53 0.0957846 0.110188 / 0.25)\"}"
+    },
+    {
+      "name": "expiring-1440-light: 文案与数值精确（套餐将在 3 天后到期）",
+      "ok": true,
+      "detail": "套餐将在 3 天后到期"
+    },
+    {
+      "name": "expiring-1440-light: 色调为 warning",
+      "ok": true,
+      "detail": "warning"
+    },
+    {
+      "name": "expiring-1440-light: 概览不再重复壳层的套餐告警",
+      "ok": true,
+      "detail": "{\"count\":0,\"text\":null}"
+    },
+    {
+      "name": "expiring-1440-light: role=status + aria-live=polite",
+      "ok": true,
+      "detail": "{\"role\":\"status\",\"ariaLive\":\"polite\",\"ariaAtomic\":\"true\"}"
+    },
+    {
+      "name": "expiring-1440-light: CTA 文案「查看套餐」且 href=/me/packages",
+      "ok": true,
+      "detail": "{\"count\":1,\"text\":\"查看套餐\",\"href\":\"/me/packages\",\"box\":{\"left\":1229.796875,\"top\":153.390625,\"right\":1303,\"bottom\":181.390625,\"width\":73.203125,\"height\":28}}"
+    },
+    {
+      "name": "expiring-1440-light: 关闭按钮有中文 aria-label",
+      "ok": true,
+      "detail": "{\"count\":1,\"ariaLabel\":\"关闭提醒\",\"title\":\"关闭提醒\",\"box\":{\"left\":1311,\"top\":155.390625,\"right\":1335,\"bottom\":179.390625,\"width\":24,\"height\":24}}"
+    },
+    {
+      "name": "expiring-1440-light: 提醒位于套餐卡上方且不横向溢出",
+      "ok": true,
+      "detail": "{\"notice\":{\"left\":148,\"top\":143.390625,\"right\":1348,\"bottom\":191.390625,\"width\":1200,\"height\":48},\"plan\":{\"left\":148,\"top\":207.390625,\"right\":1348,\"bottom\":426.765625,\"width\":1200,\"height\":219.375},\"tabs\":{\"left\":148,\"top\":80,\"right\":1348,\"bottom\":119.390625,\"width\":1200,\"height\":39.390625},\"scrollWidth\":1440,\"viewport\":{\"width\":1440,\"height\":1000}}"
+    },
+    {
+      "name": "expiring-1440-light: 稳定后无 layout shift（CLS 0.0000）",
+      "ok": true,
+      "detail": "{\"value\":0,\"entries\":[]}"
+    },
+    {
+      "name": "expiring-1440-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "usage-1440-light: 命中 usage，优先级场景只渲染一条",
+      "ok": true,
+      "detail": "{\"count\":1,\"kind\":\"usage\",\"tone\":\"warning\",\"role\":\"status\",\"ariaLive\":\"polite\",\"ariaAtomic\":\"true\",\"text\":\"本月流量已用 90%\",\"box\":{\"left\":148,\"top\":143.390625,\"right\":1348,\"bottom\":191.390625,\"width\":1200,\"height\":48},\"color\":\"oklch(0.53 0.146 49)\",\"background\":\"oklab(0.53 0.0957846 0.110188 / 0.1)\",\"borderColor\":\"oklab(0.53 0.0957846 0.110188 / 0.25)\"}"
+    },
+    {
+      "name": "usage-1440-light: 文案与数值精确（本月流量已用 90%）",
+      "ok": true,
+      "detail": "本月流量已用 90%"
+    },
+    {
+      "name": "usage-1440-light: 色调为 warning",
+      "ok": true,
+      "detail": "warning"
+    },
+    {
+      "name": "usage-1440-light: 概览不再重复壳层的套餐告警",
+      "ok": true,
+      "detail": "{\"count\":0,\"text\":null}"
+    },
+    {
+      "name": "usage-1440-light: role=status + aria-live=polite",
+      "ok": true,
+      "detail": "{\"role\":\"status\",\"ariaLive\":\"polite\",\"ariaAtomic\":\"true\"}"
+    },
+    {
+      "name": "usage-1440-light: CTA 文案「查看套餐」且 href=/me/packages",
+      "ok": true,
+      "detail": "{\"count\":1,\"text\":\"查看套餐\",\"href\":\"/me/packages\",\"box\":{\"left\":1229.796875,\"top\":153.390625,\"right\":1303,\"bottom\":181.390625,\"width\":73.203125,\"height\":28}}"
+    },
+    {
+      "name": "usage-1440-light: 关闭按钮有中文 aria-label",
+      "ok": true,
+      "detail": "{\"count\":1,\"ariaLabel\":\"关闭提醒\",\"title\":\"关闭提醒\",\"box\":{\"left\":1311,\"top\":155.390625,\"right\":1335,\"bottom\":179.390625,\"width\":24,\"height\":24}}"
+    },
+    {
+      "name": "usage-1440-light: 提醒位于套餐卡上方且不横向溢出",
+      "ok": true,
+      "detail": "{\"notice\":{\"left\":148,\"top\":143.390625,\"right\":1348,\"bottom\":191.390625,\"width\":1200,\"height\":48},\"plan\":{\"left\":148,\"top\":207.390625,\"right\":1348,\"bottom\":426.765625,\"width\":1200,\"height\":219.375},\"tabs\":{\"left\":148,\"top\":80,\"right\":1348,\"bottom\":119.390625,\"width\":1200,\"height\":39.390625},\"scrollWidth\":1440,\"viewport\":{\"width\":1440,\"height\":1000}}"
+    },
+    {
+      "name": "usage-1440-light: 稳定后无 layout shift（CLS 0.0000）",
+      "ok": true,
+      "detail": "{\"value\":0,\"entries\":[]}"
+    },
+    {
+      "name": "usage-1440-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "expired-390-dark: 命中 expired，优先级场景只渲染一条",
+      "ok": true,
+      "detail": "{\"count\":1,\"kind\":\"expired\",\"tone\":\"destructive\",\"role\":\"status\",\"ariaLive\":\"polite\",\"ariaAtomic\":\"true\",\"text\":\"套餐已过期，转发与订阅可能已停止\",\"box\":{\"left\":24,\"top\":143.390625,\"right\":366,\"bottom\":201.390625,\"width\":342,\"height\":58},\"color\":\"oklch(0.62 0.2 25)\",\"background\":\"oklab(0.62 0.181262 0.0845237 / 0.1)\",\"borderColor\":\"oklab(0.62 0.181262 0.0845237 / 0.25)\"}"
+    },
+    {
+      "name": "expired-390-dark: 文案与数值精确（套餐已过期，转发与订阅可能已停止）",
+      "ok": true,
+      "detail": "套餐已过期，转发与订阅可能已停止"
+    },
+    {
+      "name": "expired-390-dark: 色调为 destructive",
+      "ok": true,
+      "detail": "destructive"
+    },
+    {
+      "name": "expired-390-dark: 概览不再重复壳层的套餐告警",
+      "ok": true,
+      "detail": "{\"count\":0,\"text\":null}"
+    },
+    {
+      "name": "expired-390-dark: role=status + aria-live=polite",
+      "ok": true,
+      "detail": "{\"role\":\"status\",\"ariaLive\":\"polite\",\"ariaAtomic\":\"true\"}"
+    },
+    {
+      "name": "expired-390-dark: CTA 文案「查看套餐」且 href=/me/packages",
+      "ok": true,
+      "detail": "{\"count\":1,\"text\":\"查看套餐\",\"href\":\"/me/packages\",\"box\":{\"left\":231.796875,\"top\":152.390625,\"right\":305,\"bottom\":192.390625,\"width\":73.203125,\"height\":40}}"
+    },
+    {
+      "name": "expired-390-dark: 关闭按钮有中文 aria-label",
+      "ok": true,
+      "detail": "{\"count\":1,\"ariaLabel\":\"关闭提醒\",\"title\":\"关闭提醒\",\"box\":{\"left\":313,\"top\":152.390625,\"right\":353,\"bottom\":192.390625,\"width\":40,\"height\":40}}"
+    },
+    {
+      "name": "expired-390-dark: 提醒位于套餐卡上方且不横向溢出",
+      "ok": true,
+      "detail": "{\"notice\":{\"left\":24,\"top\":143.390625,\"right\":366,\"bottom\":201.390625,\"width\":342,\"height\":58},\"plan\":{\"left\":24,\"top\":217.390625,\"right\":366,\"bottom\":551.765625,\"width\":342,\"height\":334.375},\"tabs\":{\"left\":24,\"top\":80,\"right\":366,\"bottom\":119.390625,\"width\":342,\"height\":39.390625},\"scrollWidth\":390,\"viewport\":{\"width\":390,\"height\":844}}"
+    },
+    {
+      "name": "expired-390-dark: 稳定后无 layout shift（CLS 0.0000）",
+      "ok": true,
+      "detail": "{\"value\":0,\"entries\":[]}"
+    },
+    {
+      "name": "expired-390-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "exhausted-390-dark: 命中 exhausted，优先级场景只渲染一条",
+      "ok": true,
+      "detail": "{\"count\":1,\"kind\":\"exhausted\",\"tone\":\"destructive\",\"role\":\"status\",\"ariaLive\":\"polite\",\"ariaAtomic\":\"true\",\"text\":\"套餐流量已用尽\",\"box\":{\"left\":24,\"top\":143.390625,\"right\":366,\"bottom\":201.390625,\"width\":342,\"height\":58},\"color\":\"oklch(0.62 0.2 25)\",\"background\":\"oklab(0.62 0.181262 0.0845237 / 0.1)\",\"borderColor\":\"oklab(0.62 0.181262 0.0845237 / 0.25)\"}"
+    },
+    {
+      "name": "exhausted-390-dark: 文案与数值精确（套餐流量已用尽）",
+      "ok": true,
+      "detail": "套餐流量已用尽"
+    },
+    {
+      "name": "exhausted-390-dark: 色调为 destructive",
+      "ok": true,
+      "detail": "destructive"
+    },
+    {
+      "name": "exhausted-390-dark: 概览不再重复壳层的套餐告警",
+      "ok": true,
+      "detail": "{\"count\":0,\"text\":null}"
+    },
+    {
+      "name": "exhausted-390-dark: role=status + aria-live=polite",
+      "ok": true,
+      "detail": "{\"role\":\"status\",\"ariaLive\":\"polite\",\"ariaAtomic\":\"true\"}"
+    },
+    {
+      "name": "exhausted-390-dark: CTA 文案「查看套餐」且 href=/me/packages",
+      "ok": true,
+      "detail": "{\"count\":1,\"text\":\"查看套餐\",\"href\":\"/me/packages\",\"box\":{\"left\":231.796875,\"top\":152.390625,\"right\":305,\"bottom\":192.390625,\"width\":73.203125,\"height\":40}}"
+    },
+    {
+      "name": "exhausted-390-dark: 关闭按钮有中文 aria-label",
+      "ok": true,
+      "detail": "{\"count\":1,\"ariaLabel\":\"关闭提醒\",\"title\":\"关闭提醒\",\"box\":{\"left\":313,\"top\":152.390625,\"right\":353,\"bottom\":192.390625,\"width\":40,\"height\":40}}"
+    },
+    {
+      "name": "exhausted-390-dark: 提醒位于套餐卡上方且不横向溢出",
+      "ok": true,
+      "detail": "{\"notice\":{\"left\":24,\"top\":143.390625,\"right\":366,\"bottom\":201.390625,\"width\":342,\"height\":58},\"plan\":{\"left\":24,\"top\":217.390625,\"right\":366,\"bottom\":599.765625,\"width\":342,\"height\":382.375},\"tabs\":{\"left\":24,\"top\":80,\"right\":366,\"bottom\":119.390625,\"width\":342,\"height\":39.390625},\"scrollWidth\":390,\"viewport\":{\"width\":390,\"height\":844}}"
+    },
+    {
+      "name": "exhausted-390-dark: 稳定后无 layout shift（CLS 0.0000）",
+      "ok": true,
+      "detail": "{\"value\":0,\"entries\":[]}"
+    },
+    {
+      "name": "exhausted-390-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "expiring-390-dark: 命中 expiring，优先级场景只渲染一条",
+      "ok": true,
+      "detail": "{\"count\":1,\"kind\":\"expiring\",\"tone\":\"warning\",\"role\":\"status\",\"ariaLive\":\"polite\",\"ariaAtomic\":\"true\",\"text\":\"套餐将在 3 天后到期\",\"box\":{\"left\":24,\"top\":143.390625,\"right\":366,\"bottom\":201.390625,\"width\":342,\"height\":58},\"color\":\"oklch(0.82 0.16 80)\",\"background\":\"oklab(0.82 0.0277837 0.157569 / 0.1)\",\"borderColor\":\"oklab(0.82 0.0277837 0.157569 / 0.25)\"}"
+    },
+    {
+      "name": "expiring-390-dark: 文案与数值精确（套餐将在 3 天后到期）",
+      "ok": true,
+      "detail": "套餐将在 3 天后到期"
+    },
+    {
+      "name": "expiring-390-dark: 色调为 warning",
+      "ok": true,
+      "detail": "warning"
+    },
+    {
+      "name": "expiring-390-dark: 概览不再重复壳层的套餐告警",
+      "ok": true,
+      "detail": "{\"count\":0,\"text\":null}"
+    },
+    {
+      "name": "expiring-390-dark: role=status + aria-live=polite",
+      "ok": true,
+      "detail": "{\"role\":\"status\",\"ariaLive\":\"polite\",\"ariaAtomic\":\"true\"}"
+    },
+    {
+      "name": "expiring-390-dark: CTA 文案「查看套餐」且 href=/me/packages",
+      "ok": true,
+      "detail": "{\"count\":1,\"text\":\"查看套餐\",\"href\":\"/me/packages\",\"box\":{\"left\":231.796875,\"top\":152.390625,\"right\":305,\"bottom\":192.390625,\"width\":73.203125,\"height\":40}}"
+    },
+    {
+      "name": "expiring-390-dark: 关闭按钮有中文 aria-label",
+      "ok": true,
+      "detail": "{\"count\":1,\"ariaLabel\":\"关闭提醒\",\"title\":\"关闭提醒\",\"box\":{\"left\":313,\"top\":152.390625,\"right\":353,\"bottom\":192.390625,\"width\":40,\"height\":40}}"
+    },
+    {
+      "name": "expiring-390-dark: 提醒位于套餐卡上方且不横向溢出",
+      "ok": true,
+      "detail": "{\"notice\":{\"left\":24,\"top\":143.390625,\"right\":366,\"bottom\":201.390625,\"width\":342,\"height\":58},\"plan\":{\"left\":24,\"top\":217.390625,\"right\":366,\"bottom\":551.765625,\"width\":342,\"height\":334.375},\"tabs\":{\"left\":24,\"top\":80,\"right\":366,\"bottom\":119.390625,\"width\":342,\"height\":39.390625},\"scrollWidth\":390,\"viewport\":{\"width\":390,\"height\":844}}"
+    },
+    {
+      "name": "expiring-390-dark: 稳定后无 layout shift（CLS 0.0000）",
+      "ok": true,
+      "detail": "{\"value\":0,\"entries\":[]}"
+    },
+    {
+      "name": "expiring-390-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "usage-390-dark: 命中 usage，优先级场景只渲染一条",
+      "ok": true,
+      "detail": "{\"count\":1,\"kind\":\"usage\",\"tone\":\"warning\",\"role\":\"status\",\"ariaLive\":\"polite\",\"ariaAtomic\":\"true\",\"text\":\"本月流量已用 90%\",\"box\":{\"left\":24,\"top\":143.390625,\"right\":366,\"bottom\":201.390625,\"width\":342,\"height\":58},\"color\":\"oklch(0.82 0.16 80)\",\"background\":\"oklab(0.82 0.0277837 0.157569 / 0.1)\",\"borderColor\":\"oklab(0.82 0.0277837 0.157569 / 0.25)\"}"
+    },
+    {
+      "name": "usage-390-dark: 文案与数值精确（本月流量已用 90%）",
+      "ok": true,
+      "detail": "本月流量已用 90%"
+    },
+    {
+      "name": "usage-390-dark: 色调为 warning",
+      "ok": true,
+      "detail": "warning"
+    },
+    {
+      "name": "usage-390-dark: 概览不再重复壳层的套餐告警",
+      "ok": true,
+      "detail": "{\"count\":0,\"text\":null}"
+    },
+    {
+      "name": "usage-390-dark: role=status + aria-live=polite",
+      "ok": true,
+      "detail": "{\"role\":\"status\",\"ariaLive\":\"polite\",\"ariaAtomic\":\"true\"}"
+    },
+    {
+      "name": "usage-390-dark: CTA 文案「查看套餐」且 href=/me/packages",
+      "ok": true,
+      "detail": "{\"count\":1,\"text\":\"查看套餐\",\"href\":\"/me/packages\",\"box\":{\"left\":231.796875,\"top\":152.390625,\"right\":305,\"bottom\":192.390625,\"width\":73.203125,\"height\":40}}"
+    },
+    {
+      "name": "usage-390-dark: 关闭按钮有中文 aria-label",
+      "ok": true,
+      "detail": "{\"count\":1,\"ariaLabel\":\"关闭提醒\",\"title\":\"关闭提醒\",\"box\":{\"left\":313,\"top\":152.390625,\"right\":353,\"bottom\":192.390625,\"width\":40,\"height\":40}}"
+    },
+    {
+      "name": "usage-390-dark: 提醒位于套餐卡上方且不横向溢出",
+      "ok": true,
+      "detail": "{\"notice\":{\"left\":24,\"top\":143.390625,\"right\":366,\"bottom\":201.390625,\"width\":342,\"height\":58},\"plan\":{\"left\":24,\"top\":217.390625,\"right\":366,\"bottom\":551.765625,\"width\":342,\"height\":334.375},\"tabs\":{\"left\":24,\"top\":80,\"right\":366,\"bottom\":119.390625,\"width\":342,\"height\":39.390625},\"scrollWidth\":390,\"viewport\":{\"width\":390,\"height\":844}}"
+    },
+    {
+      "name": "usage-390-dark: 稳定后无 layout shift（CLS 0.0000）",
+      "ok": true,
+      "detail": "{\"value\":0,\"entries\":[]}"
+    },
+    {
+      "name": "usage-390-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "expired-390-light: 命中 expired，优先级场景只渲染一条",
+      "ok": true,
+      "detail": "{\"count\":1,\"kind\":\"expired\",\"tone\":\"destructive\",\"role\":\"status\",\"ariaLive\":\"polite\",\"ariaAtomic\":\"true\",\"text\":\"套餐已过期，转发与订阅可能已停止\",\"box\":{\"left\":24,\"top\":143.390625,\"right\":366,\"bottom\":201.390625,\"width\":342,\"height\":58},\"color\":\"oklch(0.57 0.208 25.3)\",\"background\":\"oklab(0.57 0.188049 0.0888904 / 0.1)\",\"borderColor\":\"oklab(0.57 0.188049 0.0888904 / 0.25)\"}"
+    },
+    {
+      "name": "expired-390-light: 文案与数值精确（套餐已过期，转发与订阅可能已停止）",
+      "ok": true,
+      "detail": "套餐已过期，转发与订阅可能已停止"
+    },
+    {
+      "name": "expired-390-light: 色调为 destructive",
+      "ok": true,
+      "detail": "destructive"
+    },
+    {
+      "name": "expired-390-light: 概览不再重复壳层的套餐告警",
+      "ok": true,
+      "detail": "{\"count\":0,\"text\":null}"
+    },
+    {
+      "name": "expired-390-light: role=status + aria-live=polite",
+      "ok": true,
+      "detail": "{\"role\":\"status\",\"ariaLive\":\"polite\",\"ariaAtomic\":\"true\"}"
+    },
+    {
+      "name": "expired-390-light: CTA 文案「查看套餐」且 href=/me/packages",
+      "ok": true,
+      "detail": "{\"count\":1,\"text\":\"查看套餐\",\"href\":\"/me/packages\",\"box\":{\"left\":231.796875,\"top\":152.390625,\"right\":305,\"bottom\":192.390625,\"width\":73.203125,\"height\":40}}"
+    },
+    {
+      "name": "expired-390-light: 关闭按钮有中文 aria-label",
+      "ok": true,
+      "detail": "{\"count\":1,\"ariaLabel\":\"关闭提醒\",\"title\":\"关闭提醒\",\"box\":{\"left\":313,\"top\":152.390625,\"right\":353,\"bottom\":192.390625,\"width\":40,\"height\":40}}"
+    },
+    {
+      "name": "expired-390-light: 提醒位于套餐卡上方且不横向溢出",
+      "ok": true,
+      "detail": "{\"notice\":{\"left\":24,\"top\":143.390625,\"right\":366,\"bottom\":201.390625,\"width\":342,\"height\":58},\"plan\":{\"left\":24,\"top\":217.390625,\"right\":366,\"bottom\":551.765625,\"width\":342,\"height\":334.375},\"tabs\":{\"left\":24,\"top\":80,\"right\":366,\"bottom\":119.390625,\"width\":342,\"height\":39.390625},\"scrollWidth\":390,\"viewport\":{\"width\":390,\"height\":844}}"
+    },
+    {
+      "name": "expired-390-light: 稳定后无 layout shift（CLS 0.0000）",
+      "ok": true,
+      "detail": "{\"value\":0,\"entries\":[]}"
+    },
+    {
+      "name": "expired-390-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "exhausted-390-light: 命中 exhausted，优先级场景只渲染一条",
+      "ok": true,
+      "detail": "{\"count\":1,\"kind\":\"exhausted\",\"tone\":\"destructive\",\"role\":\"status\",\"ariaLive\":\"polite\",\"ariaAtomic\":\"true\",\"text\":\"套餐流量已用尽\",\"box\":{\"left\":24,\"top\":143.390625,\"right\":366,\"bottom\":201.390625,\"width\":342,\"height\":58},\"color\":\"oklch(0.57 0.208 25.3)\",\"background\":\"oklab(0.57 0.188049 0.0888904 / 0.1)\",\"borderColor\":\"oklab(0.57 0.188049 0.0888904 / 0.25)\"}"
+    },
+    {
+      "name": "exhausted-390-light: 文案与数值精确（套餐流量已用尽）",
+      "ok": true,
+      "detail": "套餐流量已用尽"
+    },
+    {
+      "name": "exhausted-390-light: 色调为 destructive",
+      "ok": true,
+      "detail": "destructive"
+    },
+    {
+      "name": "exhausted-390-light: 概览不再重复壳层的套餐告警",
+      "ok": true,
+      "detail": "{\"count\":0,\"text\":null}"
+    },
+    {
+      "name": "exhausted-390-light: role=status + aria-live=polite",
+      "ok": true,
+      "detail": "{\"role\":\"status\",\"ariaLive\":\"polite\",\"ariaAtomic\":\"true\"}"
+    },
+    {
+      "name": "exhausted-390-light: CTA 文案「查看套餐」且 href=/me/packages",
+      "ok": true,
+      "detail": "{\"count\":1,\"text\":\"查看套餐\",\"href\":\"/me/packages\",\"box\":{\"left\":231.796875,\"top\":152.390625,\"right\":305,\"bottom\":192.390625,\"width\":73.203125,\"height\":40}}"
+    },
+    {
+      "name": "exhausted-390-light: 关闭按钮有中文 aria-label",
+      "ok": true,
+      "detail": "{\"count\":1,\"ariaLabel\":\"关闭提醒\",\"title\":\"关闭提醒\",\"box\":{\"left\":313,\"top\":152.390625,\"right\":353,\"bottom\":192.390625,\"width\":40,\"height\":40}}"
+    },
+    {
+      "name": "exhausted-390-light: 提醒位于套餐卡上方且不横向溢出",
+      "ok": true,
+      "detail": "{\"notice\":{\"left\":24,\"top\":143.390625,\"right\":366,\"bottom\":201.390625,\"width\":342,\"height\":58},\"plan\":{\"left\":24,\"top\":217.390625,\"right\":366,\"bottom\":599.765625,\"width\":342,\"height\":382.375},\"tabs\":{\"left\":24,\"top\":80,\"right\":366,\"bottom\":119.390625,\"width\":342,\"height\":39.390625},\"scrollWidth\":390,\"viewport\":{\"width\":390,\"height\":844}}"
+    },
+    {
+      "name": "exhausted-390-light: 稳定后无 layout shift（CLS 0.0000）",
+      "ok": true,
+      "detail": "{\"value\":0,\"entries\":[]}"
+    },
+    {
+      "name": "exhausted-390-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "expiring-390-light: 命中 expiring，优先级场景只渲染一条",
+      "ok": true,
+      "detail": "{\"count\":1,\"kind\":\"expiring\",\"tone\":\"warning\",\"role\":\"status\",\"ariaLive\":\"polite\",\"ariaAtomic\":\"true\",\"text\":\"套餐将在 3 天后到期\",\"box\":{\"left\":24,\"top\":143.390625,\"right\":366,\"bottom\":201.390625,\"width\":342,\"height\":58},\"color\":\"oklch(0.53 0.146 49)\",\"background\":\"oklab(0.53 0.0957846 0.110188 / 0.1)\",\"borderColor\":\"oklab(0.53 0.0957846 0.110188 / 0.25)\"}"
+    },
+    {
+      "name": "expiring-390-light: 文案与数值精确（套餐将在 3 天后到期）",
+      "ok": true,
+      "detail": "套餐将在 3 天后到期"
+    },
+    {
+      "name": "expiring-390-light: 色调为 warning",
+      "ok": true,
+      "detail": "warning"
+    },
+    {
+      "name": "expiring-390-light: 概览不再重复壳层的套餐告警",
+      "ok": true,
+      "detail": "{\"count\":0,\"text\":null}"
+    },
+    {
+      "name": "expiring-390-light: role=status + aria-live=polite",
+      "ok": true,
+      "detail": "{\"role\":\"status\",\"ariaLive\":\"polite\",\"ariaAtomic\":\"true\"}"
+    },
+    {
+      "name": "expiring-390-light: CTA 文案「查看套餐」且 href=/me/packages",
+      "ok": true,
+      "detail": "{\"count\":1,\"text\":\"查看套餐\",\"href\":\"/me/packages\",\"box\":{\"left\":231.796875,\"top\":152.390625,\"right\":305,\"bottom\":192.390625,\"width\":73.203125,\"height\":40}}"
+    },
+    {
+      "name": "expiring-390-light: 关闭按钮有中文 aria-label",
+      "ok": true,
+      "detail": "{\"count\":1,\"ariaLabel\":\"关闭提醒\",\"title\":\"关闭提醒\",\"box\":{\"left\":313,\"top\":152.390625,\"right\":353,\"bottom\":192.390625,\"width\":40,\"height\":40}}"
+    },
+    {
+      "name": "expiring-390-light: 提醒位于套餐卡上方且不横向溢出",
+      "ok": true,
+      "detail": "{\"notice\":{\"left\":24,\"top\":143.390625,\"right\":366,\"bottom\":201.390625,\"width\":342,\"height\":58},\"plan\":{\"left\":24,\"top\":217.390625,\"right\":366,\"bottom\":551.765625,\"width\":342,\"height\":334.375},\"tabs\":{\"left\":24,\"top\":80,\"right\":366,\"bottom\":119.390625,\"width\":342,\"height\":39.390625},\"scrollWidth\":390,\"viewport\":{\"width\":390,\"height\":844}}"
+    },
+    {
+      "name": "expiring-390-light: 稳定后无 layout shift（CLS 0.0000）",
+      "ok": true,
+      "detail": "{\"value\":0,\"entries\":[]}"
+    },
+    {
+      "name": "expiring-390-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "usage-390-light: 命中 usage，优先级场景只渲染一条",
+      "ok": true,
+      "detail": "{\"count\":1,\"kind\":\"usage\",\"tone\":\"warning\",\"role\":\"status\",\"ariaLive\":\"polite\",\"ariaAtomic\":\"true\",\"text\":\"本月流量已用 90%\",\"box\":{\"left\":24,\"top\":143.390625,\"right\":366,\"bottom\":201.390625,\"width\":342,\"height\":58},\"color\":\"oklch(0.53 0.146 49)\",\"background\":\"oklab(0.53 0.0957846 0.110188 / 0.1)\",\"borderColor\":\"oklab(0.53 0.0957846 0.110188 / 0.25)\"}"
+    },
+    {
+      "name": "usage-390-light: 文案与数值精确（本月流量已用 90%）",
+      "ok": true,
+      "detail": "本月流量已用 90%"
+    },
+    {
+      "name": "usage-390-light: 色调为 warning",
+      "ok": true,
+      "detail": "warning"
+    },
+    {
+      "name": "usage-390-light: 概览不再重复壳层的套餐告警",
+      "ok": true,
+      "detail": "{\"count\":0,\"text\":null}"
+    },
+    {
+      "name": "usage-390-light: role=status + aria-live=polite",
+      "ok": true,
+      "detail": "{\"role\":\"status\",\"ariaLive\":\"polite\",\"ariaAtomic\":\"true\"}"
+    },
+    {
+      "name": "usage-390-light: CTA 文案「查看套餐」且 href=/me/packages",
+      "ok": true,
+      "detail": "{\"count\":1,\"text\":\"查看套餐\",\"href\":\"/me/packages\",\"box\":{\"left\":231.796875,\"top\":152.390625,\"right\":305,\"bottom\":192.390625,\"width\":73.203125,\"height\":40}}"
+    },
+    {
+      "name": "usage-390-light: 关闭按钮有中文 aria-label",
+      "ok": true,
+      "detail": "{\"count\":1,\"ariaLabel\":\"关闭提醒\",\"title\":\"关闭提醒\",\"box\":{\"left\":313,\"top\":152.390625,\"right\":353,\"bottom\":192.390625,\"width\":40,\"height\":40}}"
+    },
+    {
+      "name": "usage-390-light: 提醒位于套餐卡上方且不横向溢出",
+      "ok": true,
+      "detail": "{\"notice\":{\"left\":24,\"top\":143.390625,\"right\":366,\"bottom\":201.390625,\"width\":342,\"height\":58},\"plan\":{\"left\":24,\"top\":217.390625,\"right\":366,\"bottom\":551.765625,\"width\":342,\"height\":334.375},\"tabs\":{\"left\":24,\"top\":80,\"right\":366,\"bottom\":119.390625,\"width\":342,\"height\":39.390625},\"scrollWidth\":390,\"viewport\":{\"width\":390,\"height\":844}}"
+    },
+    {
+      "name": "usage-390-light: 稳定后无 layout shift（CLS 0.0000）",
+      "ok": true,
+      "detail": "{\"value\":0,\"entries\":[]}"
+    },
+    {
+      "name": "usage-390-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "占位高度稳定 1440-dark: 四种提醒高度一致（48.0 / 48.0 / 48.0 / 48.0px）",
+      "ok": true,
+      "detail": "[48,48,48,48]"
+    },
+    {
+      "name": "占位高度稳定 1440-light: 四种提醒高度一致（48.0 / 48.0 / 48.0 / 48.0px）",
+      "ok": true,
+      "detail": "[48,48,48,48]"
+    },
+    {
+      "name": "占位高度稳定 390-dark: 四种提醒高度一致（58.0 / 58.0 / 58.0 / 58.0px）",
+      "ok": true,
+      "detail": "[58,58,58,58]"
+    },
+    {
+      "name": "占位高度稳定 390-light: 四种提醒高度一致（58.0 / 58.0 / 58.0 / 58.0px）",
+      "ok": true,
+      "detail": "[58,58,58,58]"
+    },
+    {
+      "name": "priority-all: 取最高优先级 expired",
+      "ok": true,
+      "detail": "{\"count\":1,\"kind\":\"expired\",\"tone\":\"destructive\",\"role\":\"status\",\"ariaLive\":\"polite\",\"ariaAtomic\":\"true\",\"text\":\"套餐已过期，转发与订阅可能已停止\",\"box\":{\"left\":148,\"top\":143.390625,\"right\":1348,\"bottom\":191.390625,\"width\":1200,\"height\":48},\"color\":\"oklch(0.62 0.2 25)\",\"background\":\"oklab(0.62 0.181262 0.0845237 / 0.1)\",\"borderColor\":\"oklab(0.62 0.181262 0.0845237 / 0.25)\"}"
+    },
+    {
+      "name": "priority-all: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "priority-exhaustedNotExpired: 取最高优先级 exhausted",
+      "ok": true,
+      "detail": "{\"count\":1,\"kind\":\"exhausted\",\"tone\":\"destructive\",\"role\":\"status\",\"ariaLive\":\"polite\",\"ariaAtomic\":\"true\",\"text\":\"套餐流量已用尽\",\"box\":{\"left\":148,\"top\":143.390625,\"right\":1348,\"bottom\":191.390625,\"width\":1200,\"height\":48},\"color\":\"oklch(0.62 0.2 25)\",\"background\":\"oklab(0.62 0.181262 0.0845237 / 0.1)\",\"borderColor\":\"oklab(0.62 0.181262 0.0845237 / 0.25)\"}"
+    },
+    {
+      "name": "priority-exhaustedNotExpired: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "priority-expiringNotUsage: 取最高优先级 expiring",
+      "ok": true,
+      "detail": "{\"count\":1,\"kind\":\"expiring\",\"tone\":\"warning\",\"role\":\"status\",\"ariaLive\":\"polite\",\"ariaAtomic\":\"true\",\"text\":\"套餐将在 3 天后到期\",\"box\":{\"left\":148,\"top\":143.390625,\"right\":1348,\"bottom\":191.390625,\"width\":1200,\"height\":48},\"color\":\"oklch(0.82 0.16 80)\",\"background\":\"oklab(0.82 0.0277837 0.157569 / 0.1)\",\"borderColor\":\"oklab(0.82 0.0277837 0.157569 / 0.25)\"}"
+    },
+    {
+      "name": "priority-expiringNotUsage: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "priority-healthy: 不渲染、不占空间（无 notice 节点）",
+      "ok": true,
+      "detail": "{\"notice\":0,\"tabsBottom\":119.390625,\"planTop\":143.390625}"
+    },
+    {
+      "name": "priority-healthy: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "priority-belowThreshold: 不渲染、不占空间（无 notice 节点）",
+      "ok": true,
+      "detail": "{\"notice\":0,\"tabsBottom\":119.390625,\"planTop\":143.390625}"
+    },
+    {
+      "name": "priority-belowThreshold: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "dismiss-1440-dark: 关闭前提醒可见",
+      "ok": true,
+      "detail": "{\"count\":1,\"kind\":\"expiring\",\"tone\":\"warning\",\"role\":\"status\",\"ariaLive\":\"polite\",\"ariaAtomic\":\"true\",\"text\":\"套餐将在 3 天后到期\",\"box\":{\"left\":148,\"top\":143.390625,\"right\":1348,\"bottom\":191.390625,\"width\":1200,\"height\":48},\"color\":\"oklch(0.82 0.16 80)\",\"background\":\"oklab(0.82 0.0277837 0.157569 / 0.1)\",\"borderColor\":\"oklab(0.82 0.0277837 0.157569 / 0.25)\"}"
+    },
+    {
+      "name": "dismiss-1440-dark-before: 稳定后无 layout shift（CLS 0.0000）",
+      "ok": true,
+      "detail": "{\"value\":0,\"entries\":[]}"
+    },
+    {
+      "name": "dismiss-1440-dark: 关闭后提醒移除且套餐卡上移",
+      "ok": true,
+      "detail": "{\"before\":{\"left\":148,\"top\":207.390625,\"right\":1348,\"bottom\":426.765625,\"width\":1200,\"height\":219.375},\"after\":{\"left\":148,\"top\":143.390625,\"right\":1348,\"bottom\":362.765625,\"width\":1200,\"height\":219.375}}"
+    },
+    {
+      "name": "dismiss-1440-dark: localStorage 记录 kind=expiring 与关闭时间",
+      "ok": true,
+      "detail": "{\"kind\":\"expiring\",\"at\":1796129315024}"
+    },
+    {
+      "name": "dismiss-1440-dark-after-click: 稳定后无 layout shift（CLS 0.0000）",
+      "ok": true,
+      "detail": "{\"value\":0,\"entries\":[]}"
+    },
+    {
+      "name": "dismiss-1440-dark: 关闭动作不计入 CLS",
+      "ok": true,
+      "detail": "{\"value\":0,\"entries\":[]}"
+    },
+    {
+      "name": "dismiss-1440-dark: 24 小时内刷新仍隐藏",
+      "ok": true,
+      "detail": "{\"count\":0,\"kind\":null,\"tone\":null,\"role\":null,\"ariaLive\":null,\"ariaAtomic\":null,\"text\":null,\"box\":null,\"color\":null,\"background\":null,\"borderColor\":null}"
+    },
+    {
+      "name": "dismiss-1440-dark: 超过 24 小时后重新出现，文案仍带 3 天",
+      "ok": true,
+      "detail": "{\"count\":1,\"kind\":\"expiring\",\"tone\":\"warning\",\"role\":\"status\",\"ariaLive\":\"polite\",\"ariaAtomic\":\"true\",\"text\":\"套餐将在 3 天后到期\",\"box\":{\"left\":148,\"top\":143.390625,\"right\":1348,\"bottom\":191.390625,\"width\":1200,\"height\":48},\"color\":\"oklch(0.82 0.16 80)\",\"background\":\"oklab(0.82 0.0277837 0.157569 / 0.1)\",\"borderColor\":\"oklab(0.82 0.0277837 0.157569 / 0.25)\"}"
+    },
+    {
+      "name": "dismiss-1440-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "dismiss-390-dark: 关闭后提醒移除",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "dismiss-390-dark: 24 小时后重新出现",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "dismiss-390-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "escalation: 已关闭的 expiring 不吞掉 expired",
+      "ok": true,
+      "detail": "{\"count\":1,\"kind\":\"expired\",\"tone\":\"destructive\",\"role\":\"status\",\"ariaLive\":\"polite\",\"ariaAtomic\":\"true\",\"text\":\"套餐已过期，转发与订阅可能已停止\",\"box\":{\"left\":148,\"top\":143.390625,\"right\":1348,\"bottom\":191.390625,\"width\":1200,\"height\":48},\"color\":\"oklch(0.62 0.2 25)\",\"background\":\"oklab(0.62 0.181262 0.0845237 / 0.1)\",\"borderColor\":\"oklab(0.62 0.181262 0.0845237 / 0.25)\"}"
+    },
+    {
+      "name": "escalation: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "shell-alert-other-pages: 概览只有一条续费提醒，没有重复的壳层告警",
+      "ok": true,
+      "detail": "{\"notice\":{\"count\":1,\"kind\":\"expired\",\"tone\":\"destructive\",\"role\":\"status\",\"ariaLive\":\"polite\",\"ariaAtomic\":\"true\",\"text\":\"套餐已过期，转发与订阅可能已停止\",\"box\":{\"left\":148,\"top\":143.390625,\"right\":1348,\"bottom\":191.390625,\"width\":1200,\"height\":48},\"color\":\"oklch(0.62 0.2 25)\",\"background\":\"oklab(0.62 0.181262 0.0845237 / 0.1)\",\"borderColor\":\"oklab(0.62 0.181262 0.0845237 / 0.25)\"},\"shellAlerts\":{\"count\":0,\"text\":null}}"
+    },
+    {
+      "name": "shell-alert-other-pages: 套餐页仍保留「节点暂时不可用」告警",
+      "ok": true,
+      "detail": "{\"count\":1,\"text\":\"套餐已过期节点暂时不可用；请联系管理员续费或调整套餐。\"}"
+    },
+    {
+      "name": "shell-alert-other-pages: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "cta-nav: 点击 CTA 跳到 /me/packages",
+      "ok": true,
+      "detail": "/me/packages"
+    },
+    {
+      "name": "cta-nav: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    }
+  ],
+  "metrics": {
+    "expired-1440-dark": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "notice": {
+        "count": 1,
+        "kind": "expired",
+        "tone": "destructive",
+        "role": "status",
+        "ariaLive": "polite",
+        "ariaAtomic": "true",
+        "text": "套餐已过期，转发与订阅可能已停止",
+        "box": {
+          "left": 148,
+          "top": 143.390625,
+          "right": 1348,
+          "bottom": 191.390625,
+          "width": 1200,
+          "height": 48
+        },
+        "color": "oklch(0.62 0.2 25)",
+        "background": "oklab(0.62 0.181262 0.0845237 / 0.1)",
+        "borderColor": "oklab(0.62 0.181262 0.0845237 / 0.25)"
+      },
+      "cta": {
+        "count": 1,
+        "text": "查看套餐",
+        "href": "/me/packages",
+        "box": {
+          "left": 1229.796875,
+          "top": 153.390625,
+          "right": 1303,
+          "bottom": 181.390625,
+          "width": 73.203125,
+          "height": 28
+        }
+      },
+      "close": {
+        "count": 1,
+        "ariaLabel": "关闭提醒",
+        "title": "关闭提醒",
+        "box": {
+          "left": 1311,
+          "top": 155.390625,
+          "right": 1335,
+          "bottom": 179.390625,
+          "width": 24,
+          "height": 24
+        }
+      },
+      "tabs": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 119.390625,
+        "width": 1200,
+        "height": 39.390625
+      },
+      "plan": {
+        "left": 148,
+        "top": 207.390625,
+        "right": 1348,
+        "bottom": 426.765625,
+        "width": 1200,
+        "height": 219.375
+      },
+      "shellAlerts": {
+        "count": 0,
+        "text": null
+      },
+      "stored": null,
+      "cls": {
+        "value": 0.0003978246618200232,
+        "entries": [
+          {
+            "value": 0.000006817476249035494,
+            "startTime": 128.30000019073486,
+            "sources": [
+              "#text"
+            ]
+          },
+          {
+            "value": 0.0003910071855709877,
+            "startTime": 751.6000001430511,
+            "sources": [
+              "DIV",
+              "me-traffic-actions"
+            ]
+          }
+        ]
+      },
+      "url": "/me"
+    },
+    "expired-1440-dark-cls": {
+      "value": 0,
+      "entries": []
+    },
+    "exhausted-1440-dark": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "notice": {
+        "count": 1,
+        "kind": "exhausted",
+        "tone": "destructive",
+        "role": "status",
+        "ariaLive": "polite",
+        "ariaAtomic": "true",
+        "text": "套餐流量已用尽",
+        "box": {
+          "left": 148,
+          "top": 143.390625,
+          "right": 1348,
+          "bottom": 191.390625,
+          "width": 1200,
+          "height": 48
+        },
+        "color": "oklch(0.62 0.2 25)",
+        "background": "oklab(0.62 0.181262 0.0845237 / 0.1)",
+        "borderColor": "oklab(0.62 0.181262 0.0845237 / 0.25)"
+      },
+      "cta": {
+        "count": 1,
+        "text": "查看套餐",
+        "href": "/me/packages",
+        "box": {
+          "left": 1229.796875,
+          "top": 153.390625,
+          "right": 1303,
+          "bottom": 181.390625,
+          "width": 73.203125,
+          "height": 28
+        }
+      },
+      "close": {
+        "count": 1,
+        "ariaLabel": "关闭提醒",
+        "title": "关闭提醒",
+        "box": {
+          "left": 1311,
+          "top": 155.390625,
+          "right": 1335,
+          "bottom": 179.390625,
+          "width": 24,
+          "height": 24
+        }
+      },
+      "tabs": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 119.390625,
+        "width": 1200,
+        "height": 39.390625
+      },
+      "plan": {
+        "left": 148,
+        "top": 207.390625,
+        "right": 1348,
+        "bottom": 474.765625,
+        "width": 1200,
+        "height": 267.375
+      },
+      "shellAlerts": {
+        "count": 0,
+        "text": null
+      },
+      "stored": null,
+      "cls": {
+        "value": 0.0003978246618200232,
+        "entries": [
+          {
+            "value": 0.000006817476249035494,
+            "startTime": 85.20000004768372,
+            "sources": [
+              "#text"
+            ]
+          },
+          {
+            "value": 0.0003910071855709877,
+            "startTime": 704.9000000953674,
+            "sources": [
+              "DIV",
+              "me-traffic-actions"
+            ]
+          }
+        ]
+      },
+      "url": "/me"
+    },
+    "exhausted-1440-dark-cls": {
+      "value": 0,
+      "entries": []
+    },
+    "expiring-1440-dark": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "notice": {
+        "count": 1,
+        "kind": "expiring",
+        "tone": "warning",
+        "role": "status",
+        "ariaLive": "polite",
+        "ariaAtomic": "true",
+        "text": "套餐将在 3 天后到期",
+        "box": {
+          "left": 148,
+          "top": 143.390625,
+          "right": 1348,
+          "bottom": 191.390625,
+          "width": 1200,
+          "height": 48
+        },
+        "color": "oklch(0.82 0.16 80)",
+        "background": "oklab(0.82 0.0277837 0.157569 / 0.1)",
+        "borderColor": "oklab(0.82 0.0277837 0.157569 / 0.25)"
+      },
+      "cta": {
+        "count": 1,
+        "text": "查看套餐",
+        "href": "/me/packages",
+        "box": {
+          "left": 1229.796875,
+          "top": 153.390625,
+          "right": 1303,
+          "bottom": 181.390625,
+          "width": 73.203125,
+          "height": 28
+        }
+      },
+      "close": {
+        "count": 1,
+        "ariaLabel": "关闭提醒",
+        "title": "关闭提醒",
+        "box": {
+          "left": 1311,
+          "top": 155.390625,
+          "right": 1335,
+          "bottom": 179.390625,
+          "width": 24,
+          "height": 24
+        }
+      },
+      "tabs": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 119.390625,
+        "width": 1200,
+        "height": 39.390625
+      },
+      "plan": {
+        "left": 148,
+        "top": 207.390625,
+        "right": 1348,
+        "bottom": 426.765625,
+        "width": 1200,
+        "height": 219.375
+      },
+      "shellAlerts": {
+        "count": 0,
+        "text": null
+      },
+      "stored": null,
+      "cls": {
+        "value": 0.000006817476249035494,
+        "entries": [
+          {
+            "value": 0.000006817476249035494,
+            "startTime": 101.09999990463257,
+            "sources": [
+              "#text"
+            ]
+          }
+        ]
+      },
+      "url": "/me"
+    },
+    "expiring-1440-dark-cls": {
+      "value": 0,
+      "entries": []
+    },
+    "usage-1440-dark": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "notice": {
+        "count": 1,
+        "kind": "usage",
+        "tone": "warning",
+        "role": "status",
+        "ariaLive": "polite",
+        "ariaAtomic": "true",
+        "text": "本月流量已用 90%",
+        "box": {
+          "left": 148,
+          "top": 143.390625,
+          "right": 1348,
+          "bottom": 191.390625,
+          "width": 1200,
+          "height": 48
+        },
+        "color": "oklch(0.82 0.16 80)",
+        "background": "oklab(0.82 0.0277837 0.157569 / 0.1)",
+        "borderColor": "oklab(0.82 0.0277837 0.157569 / 0.25)"
+      },
+      "cta": {
+        "count": 1,
+        "text": "查看套餐",
+        "href": "/me/packages",
+        "box": {
+          "left": 1229.796875,
+          "top": 153.390625,
+          "right": 1303,
+          "bottom": 181.390625,
+          "width": 73.203125,
+          "height": 28
+        }
+      },
+      "close": {
+        "count": 1,
+        "ariaLabel": "关闭提醒",
+        "title": "关闭提醒",
+        "box": {
+          "left": 1311,
+          "top": 155.390625,
+          "right": 1335,
+          "bottom": 179.390625,
+          "width": 24,
+          "height": 24
+        }
+      },
+      "tabs": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 119.390625,
+        "width": 1200,
+        "height": 39.390625
+      },
+      "plan": {
+        "left": 148,
+        "top": 207.390625,
+        "right": 1348,
+        "bottom": 426.765625,
+        "width": 1200,
+        "height": 219.375
+      },
+      "shellAlerts": {
+        "count": 0,
+        "text": null
+      },
+      "stored": null,
+      "cls": {
+        "value": 0.00010548284083236882,
+        "entries": [
+          {
+            "value": 0.000006817476249035494,
+            "startTime": 92.5,
+            "sources": [
+              "#text"
+            ]
+          },
+          {
+            "value": 0.00009866536458333334,
+            "startTime": 711.9000000953674,
+            "sources": [
+              "me-traffic-actions"
+            ]
+          }
+        ]
+      },
+      "url": "/me"
+    },
+    "usage-1440-dark-cls": {
+      "value": 0,
+      "entries": []
+    },
+    "expired-1440-light": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "notice": {
+        "count": 1,
+        "kind": "expired",
+        "tone": "destructive",
+        "role": "status",
+        "ariaLive": "polite",
+        "ariaAtomic": "true",
+        "text": "套餐已过期，转发与订阅可能已停止",
+        "box": {
+          "left": 148,
+          "top": 143.390625,
+          "right": 1348,
+          "bottom": 191.390625,
+          "width": 1200,
+          "height": 48
+        },
+        "color": "oklch(0.57 0.208 25.3)",
+        "background": "oklab(0.57 0.188049 0.0888904 / 0.1)",
+        "borderColor": "oklab(0.57 0.188049 0.0888904 / 0.25)"
+      },
+      "cta": {
+        "count": 1,
+        "text": "查看套餐",
+        "href": "/me/packages",
+        "box": {
+          "left": 1229.796875,
+          "top": 153.390625,
+          "right": 1303,
+          "bottom": 181.390625,
+          "width": 73.203125,
+          "height": 28
+        }
+      },
+      "close": {
+        "count": 1,
+        "ariaLabel": "关闭提醒",
+        "title": "关闭提醒",
+        "box": {
+          "left": 1311,
+          "top": 155.390625,
+          "right": 1335,
+          "bottom": 179.390625,
+          "width": 24,
+          "height": 24
+        }
+      },
+      "tabs": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 119.390625,
+        "width": 1200,
+        "height": 39.390625
+      },
+      "plan": {
+        "left": 148,
+        "top": 207.390625,
+        "right": 1348,
+        "bottom": 426.765625,
+        "width": 1200,
+        "height": 219.375
+      },
+      "shellAlerts": {
+        "count": 0,
+        "text": null
+      },
+      "stored": null,
+      "cls": {
+        "value": 0.0003978246618200232,
+        "entries": [
+          {
+            "value": 0.000006817476249035494,
+            "startTime": 87.10000014305115,
+            "sources": [
+              "#text"
+            ]
+          },
+          {
+            "value": 0.0003910071855709877,
+            "startTime": 710,
+            "sources": [
+              "DIV",
+              "me-traffic-actions"
+            ]
+          }
+        ]
+      },
+      "url": "/me"
+    },
+    "expired-1440-light-cls": {
+      "value": 0,
+      "entries": []
+    },
+    "exhausted-1440-light": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "notice": {
+        "count": 1,
+        "kind": "exhausted",
+        "tone": "destructive",
+        "role": "status",
+        "ariaLive": "polite",
+        "ariaAtomic": "true",
+        "text": "套餐流量已用尽",
+        "box": {
+          "left": 148,
+          "top": 143.390625,
+          "right": 1348,
+          "bottom": 191.390625,
+          "width": 1200,
+          "height": 48
+        },
+        "color": "oklch(0.57 0.208 25.3)",
+        "background": "oklab(0.57 0.188049 0.0888904 / 0.1)",
+        "borderColor": "oklab(0.57 0.188049 0.0888904 / 0.25)"
+      },
+      "cta": {
+        "count": 1,
+        "text": "查看套餐",
+        "href": "/me/packages",
+        "box": {
+          "left": 1229.796875,
+          "top": 153.390625,
+          "right": 1303,
+          "bottom": 181.390625,
+          "width": 73.203125,
+          "height": 28
+        }
+      },
+      "close": {
+        "count": 1,
+        "ariaLabel": "关闭提醒",
+        "title": "关闭提醒",
+        "box": {
+          "left": 1311,
+          "top": 155.390625,
+          "right": 1335,
+          "bottom": 179.390625,
+          "width": 24,
+          "height": 24
+        }
+      },
+      "tabs": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 119.390625,
+        "width": 1200,
+        "height": 39.390625
+      },
+      "plan": {
+        "left": 148,
+        "top": 207.390625,
+        "right": 1348,
+        "bottom": 474.765625,
+        "width": 1200,
+        "height": 267.375
+      },
+      "shellAlerts": {
+        "count": 0,
+        "text": null
+      },
+      "stored": null,
+      "cls": {
+        "value": 0.000006817476249035494,
+        "entries": [
+          {
+            "value": 0.000006817476249035494,
+            "startTime": 100.79999995231628,
+            "sources": [
+              "#text"
+            ]
+          }
+        ]
+      },
+      "url": "/me"
+    },
+    "exhausted-1440-light-cls": {
+      "value": 0,
+      "entries": []
+    },
+    "expiring-1440-light": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "notice": {
+        "count": 1,
+        "kind": "expiring",
+        "tone": "warning",
+        "role": "status",
+        "ariaLive": "polite",
+        "ariaAtomic": "true",
+        "text": "套餐将在 3 天后到期",
+        "box": {
+          "left": 148,
+          "top": 143.390625,
+          "right": 1348,
+          "bottom": 191.390625,
+          "width": 1200,
+          "height": 48
+        },
+        "color": "oklch(0.53 0.146 49)",
+        "background": "oklab(0.53 0.0957846 0.110188 / 0.1)",
+        "borderColor": "oklab(0.53 0.0957846 0.110188 / 0.25)"
+      },
+      "cta": {
+        "count": 1,
+        "text": "查看套餐",
+        "href": "/me/packages",
+        "box": {
+          "left": 1229.796875,
+          "top": 153.390625,
+          "right": 1303,
+          "bottom": 181.390625,
+          "width": 73.203125,
+          "height": 28
+        }
+      },
+      "close": {
+        "count": 1,
+        "ariaLabel": "关闭提醒",
+        "title": "关闭提醒",
+        "box": {
+          "left": 1311,
+          "top": 155.390625,
+          "right": 1335,
+          "bottom": 179.390625,
+          "width": 24,
+          "height": 24
+        }
+      },
+      "tabs": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 119.390625,
+        "width": 1200,
+        "height": 39.390625
+      },
+      "plan": {
+        "left": 148,
+        "top": 207.390625,
+        "right": 1348,
+        "bottom": 426.765625,
+        "width": 1200,
+        "height": 219.375
+      },
+      "shellAlerts": {
+        "count": 0,
+        "text": null
+      },
+      "stored": null,
+      "cls": {
+        "value": 0.000006817476249035494,
+        "entries": [
+          {
+            "value": 0.000006817476249035494,
+            "startTime": 86.09999990463257,
+            "sources": [
+              "#text"
+            ]
+          }
+        ]
+      },
+      "url": "/me"
+    },
+    "expiring-1440-light-cls": {
+      "value": 0,
+      "entries": []
+    },
+    "usage-1440-light": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "notice": {
+        "count": 1,
+        "kind": "usage",
+        "tone": "warning",
+        "role": "status",
+        "ariaLive": "polite",
+        "ariaAtomic": "true",
+        "text": "本月流量已用 90%",
+        "box": {
+          "left": 148,
+          "top": 143.390625,
+          "right": 1348,
+          "bottom": 191.390625,
+          "width": 1200,
+          "height": 48
+        },
+        "color": "oklch(0.53 0.146 49)",
+        "background": "oklab(0.53 0.0957846 0.110188 / 0.1)",
+        "borderColor": "oklab(0.53 0.0957846 0.110188 / 0.25)"
+      },
+      "cta": {
+        "count": 1,
+        "text": "查看套餐",
+        "href": "/me/packages",
+        "box": {
+          "left": 1229.796875,
+          "top": 153.390625,
+          "right": 1303,
+          "bottom": 181.390625,
+          "width": 73.203125,
+          "height": 28
+        }
+      },
+      "close": {
+        "count": 1,
+        "ariaLabel": "关闭提醒",
+        "title": "关闭提醒",
+        "box": {
+          "left": 1311,
+          "top": 155.390625,
+          "right": 1335,
+          "bottom": 179.390625,
+          "width": 24,
+          "height": 24
+        }
+      },
+      "tabs": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 119.390625,
+        "width": 1200,
+        "height": 39.390625
+      },
+      "plan": {
+        "left": 148,
+        "top": 207.390625,
+        "right": 1348,
+        "bottom": 426.765625,
+        "width": 1200,
+        "height": 219.375
+      },
+      "shellAlerts": {
+        "count": 0,
+        "text": null
+      },
+      "stored": null,
+      "cls": {
+        "value": 0.0003978246618200232,
+        "entries": [
+          {
+            "value": 0.000006817476249035494,
+            "startTime": 77.80000019073486,
+            "sources": [
+              "#text"
+            ]
+          },
+          {
+            "value": 0.0003910071855709877,
+            "startTime": 701.1000001430511,
+            "sources": [
+              "DIV",
+              "me-traffic-actions"
+            ]
+          }
+        ]
+      },
+      "url": "/me"
+    },
+    "usage-1440-light-cls": {
+      "value": 0,
+      "entries": []
+    },
+    "expired-390-dark": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "notice": {
+        "count": 1,
+        "kind": "expired",
+        "tone": "destructive",
+        "role": "status",
+        "ariaLive": "polite",
+        "ariaAtomic": "true",
+        "text": "套餐已过期，转发与订阅可能已停止",
+        "box": {
+          "left": 24,
+          "top": 143.390625,
+          "right": 366,
+          "bottom": 201.390625,
+          "width": 342,
+          "height": 58
+        },
+        "color": "oklch(0.62 0.2 25)",
+        "background": "oklab(0.62 0.181262 0.0845237 / 0.1)",
+        "borderColor": "oklab(0.62 0.181262 0.0845237 / 0.25)"
+      },
+      "cta": {
+        "count": 1,
+        "text": "查看套餐",
+        "href": "/me/packages",
+        "box": {
+          "left": 231.796875,
+          "top": 152.390625,
+          "right": 305,
+          "bottom": 192.390625,
+          "width": 73.203125,
+          "height": 40
+        }
+      },
+      "close": {
+        "count": 1,
+        "ariaLabel": "关闭提醒",
+        "title": "关闭提醒",
+        "box": {
+          "left": 313,
+          "top": 152.390625,
+          "right": 353,
+          "bottom": 192.390625,
+          "width": 40,
+          "height": 40
+        }
+      },
+      "tabs": {
+        "left": 24,
+        "top": 80,
+        "right": 366,
+        "bottom": 119.390625,
+        "width": 342,
+        "height": 39.390625
+      },
+      "plan": {
+        "left": 24,
+        "top": 217.390625,
+        "right": 366,
+        "bottom": 551.765625,
+        "width": 342,
+        "height": 334.375
+      },
+      "shellAlerts": {
+        "count": 0,
+        "text": null
+      },
+      "stored": null,
+      "cls": {
+        "value": 0,
+        "entries": []
+      },
+      "url": "/me"
+    },
+    "expired-390-dark-cls": {
+      "value": 0,
+      "entries": []
+    },
+    "exhausted-390-dark": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "notice": {
+        "count": 1,
+        "kind": "exhausted",
+        "tone": "destructive",
+        "role": "status",
+        "ariaLive": "polite",
+        "ariaAtomic": "true",
+        "text": "套餐流量已用尽",
+        "box": {
+          "left": 24,
+          "top": 143.390625,
+          "right": 366,
+          "bottom": 201.390625,
+          "width": 342,
+          "height": 58
+        },
+        "color": "oklch(0.62 0.2 25)",
+        "background": "oklab(0.62 0.181262 0.0845237 / 0.1)",
+        "borderColor": "oklab(0.62 0.181262 0.0845237 / 0.25)"
+      },
+      "cta": {
+        "count": 1,
+        "text": "查看套餐",
+        "href": "/me/packages",
+        "box": {
+          "left": 231.796875,
+          "top": 152.390625,
+          "right": 305,
+          "bottom": 192.390625,
+          "width": 73.203125,
+          "height": 40
+        }
+      },
+      "close": {
+        "count": 1,
+        "ariaLabel": "关闭提醒",
+        "title": "关闭提醒",
+        "box": {
+          "left": 313,
+          "top": 152.390625,
+          "right": 353,
+          "bottom": 192.390625,
+          "width": 40,
+          "height": 40
+        }
+      },
+      "tabs": {
+        "left": 24,
+        "top": 80,
+        "right": 366,
+        "bottom": 119.390625,
+        "width": 342,
+        "height": 39.390625
+      },
+      "plan": {
+        "left": 24,
+        "top": 217.390625,
+        "right": 366,
+        "bottom": 599.765625,
+        "width": 342,
+        "height": 382.375
+      },
+      "shellAlerts": {
+        "count": 0,
+        "text": null
+      },
+      "stored": null,
+      "cls": {
+        "value": 0.0007364448151520545,
+        "entries": [
+          {
+            "value": 0.0007364448151520545,
+            "startTime": 718,
+            "sources": [
+              "me-traffic-actions"
+            ]
+          }
+        ]
+      },
+      "url": "/me"
+    },
+    "exhausted-390-dark-cls": {
+      "value": 0,
+      "entries": []
+    },
+    "expiring-390-dark": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "notice": {
+        "count": 1,
+        "kind": "expiring",
+        "tone": "warning",
+        "role": "status",
+        "ariaLive": "polite",
+        "ariaAtomic": "true",
+        "text": "套餐将在 3 天后到期",
+        "box": {
+          "left": 24,
+          "top": 143.390625,
+          "right": 366,
+          "bottom": 201.390625,
+          "width": 342,
+          "height": 58
+        },
+        "color": "oklch(0.82 0.16 80)",
+        "background": "oklab(0.82 0.0277837 0.157569 / 0.1)",
+        "borderColor": "oklab(0.82 0.0277837 0.157569 / 0.25)"
+      },
+      "cta": {
+        "count": 1,
+        "text": "查看套餐",
+        "href": "/me/packages",
+        "box": {
+          "left": 231.796875,
+          "top": 152.390625,
+          "right": 305,
+          "bottom": 192.390625,
+          "width": 73.203125,
+          "height": 40
+        }
+      },
+      "close": {
+        "count": 1,
+        "ariaLabel": "关闭提醒",
+        "title": "关闭提醒",
+        "box": {
+          "left": 313,
+          "top": 152.390625,
+          "right": 353,
+          "bottom": 192.390625,
+          "width": 40,
+          "height": 40
+        }
+      },
+      "tabs": {
+        "left": 24,
+        "top": 80,
+        "right": 366,
+        "bottom": 119.390625,
+        "width": 342,
+        "height": 39.390625
+      },
+      "plan": {
+        "left": 24,
+        "top": 217.390625,
+        "right": 366,
+        "bottom": 551.765625,
+        "width": 342,
+        "height": 334.375
+      },
+      "shellAlerts": {
+        "count": 0,
+        "text": null
+      },
+      "stored": null,
+      "cls": {
+        "value": 0,
+        "entries": []
+      },
+      "url": "/me"
+    },
+    "expiring-390-dark-cls": {
+      "value": 0,
+      "entries": []
+    },
+    "usage-390-dark": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "notice": {
+        "count": 1,
+        "kind": "usage",
+        "tone": "warning",
+        "role": "status",
+        "ariaLive": "polite",
+        "ariaAtomic": "true",
+        "text": "本月流量已用 90%",
+        "box": {
+          "left": 24,
+          "top": 143.390625,
+          "right": 366,
+          "bottom": 201.390625,
+          "width": 342,
+          "height": 58
+        },
+        "color": "oklch(0.82 0.16 80)",
+        "background": "oklab(0.82 0.0277837 0.157569 / 0.1)",
+        "borderColor": "oklab(0.82 0.0277837 0.157569 / 0.25)"
+      },
+      "cta": {
+        "count": 1,
+        "text": "查看套餐",
+        "href": "/me/packages",
+        "box": {
+          "left": 231.796875,
+          "top": 152.390625,
+          "right": 305,
+          "bottom": 192.390625,
+          "width": 73.203125,
+          "height": 40
+        }
+      },
+      "close": {
+        "count": 1,
+        "ariaLabel": "关闭提醒",
+        "title": "关闭提醒",
+        "box": {
+          "left": 313,
+          "top": 152.390625,
+          "right": 353,
+          "bottom": 192.390625,
+          "width": 40,
+          "height": 40
+        }
+      },
+      "tabs": {
+        "left": 24,
+        "top": 80,
+        "right": 366,
+        "bottom": 119.390625,
+        "width": 342,
+        "height": 39.390625
+      },
+      "plan": {
+        "left": 24,
+        "top": 217.390625,
+        "right": 366,
+        "bottom": 551.765625,
+        "width": 342,
+        "height": 334.375
+      },
+      "shellAlerts": {
+        "count": 0,
+        "text": null
+      },
+      "stored": null,
+      "cls": {
+        "value": 0,
+        "entries": []
+      },
+      "url": "/me"
+    },
+    "usage-390-dark-cls": {
+      "value": 0,
+      "entries": []
+    },
+    "expired-390-light": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "notice": {
+        "count": 1,
+        "kind": "expired",
+        "tone": "destructive",
+        "role": "status",
+        "ariaLive": "polite",
+        "ariaAtomic": "true",
+        "text": "套餐已过期，转发与订阅可能已停止",
+        "box": {
+          "left": 24,
+          "top": 143.390625,
+          "right": 366,
+          "bottom": 201.390625,
+          "width": 342,
+          "height": 58
+        },
+        "color": "oklch(0.57 0.208 25.3)",
+        "background": "oklab(0.57 0.188049 0.0888904 / 0.1)",
+        "borderColor": "oklab(0.57 0.188049 0.0888904 / 0.25)"
+      },
+      "cta": {
+        "count": 1,
+        "text": "查看套餐",
+        "href": "/me/packages",
+        "box": {
+          "left": 231.796875,
+          "top": 152.390625,
+          "right": 305,
+          "bottom": 192.390625,
+          "width": 73.203125,
+          "height": 40
+        }
+      },
+      "close": {
+        "count": 1,
+        "ariaLabel": "关闭提醒",
+        "title": "关闭提醒",
+        "box": {
+          "left": 313,
+          "top": 152.390625,
+          "right": 353,
+          "bottom": 192.390625,
+          "width": 40,
+          "height": 40
+        }
+      },
+      "tabs": {
+        "left": 24,
+        "top": 80,
+        "right": 366,
+        "bottom": 119.390625,
+        "width": 342,
+        "height": 39.390625
+      },
+      "plan": {
+        "left": 24,
+        "top": 217.390625,
+        "right": 366,
+        "bottom": 551.765625,
+        "width": 342,
+        "height": 334.375
+      },
+      "shellAlerts": {
+        "count": 0,
+        "text": null
+      },
+      "stored": null,
+      "cls": {
+        "value": 0.0007364448151520545,
+        "entries": [
+          {
+            "value": 0.0007364448151520545,
+            "startTime": 703.4000000953674,
+            "sources": [
+              "me-traffic-actions"
+            ]
+          }
+        ]
+      },
+      "url": "/me"
+    },
+    "expired-390-light-cls": {
+      "value": 0,
+      "entries": []
+    },
+    "exhausted-390-light": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "notice": {
+        "count": 1,
+        "kind": "exhausted",
+        "tone": "destructive",
+        "role": "status",
+        "ariaLive": "polite",
+        "ariaAtomic": "true",
+        "text": "套餐流量已用尽",
+        "box": {
+          "left": 24,
+          "top": 143.390625,
+          "right": 366,
+          "bottom": 201.390625,
+          "width": 342,
+          "height": 58
+        },
+        "color": "oklch(0.57 0.208 25.3)",
+        "background": "oklab(0.57 0.188049 0.0888904 / 0.1)",
+        "borderColor": "oklab(0.57 0.188049 0.0888904 / 0.25)"
+      },
+      "cta": {
+        "count": 1,
+        "text": "查看套餐",
+        "href": "/me/packages",
+        "box": {
+          "left": 231.796875,
+          "top": 152.390625,
+          "right": 305,
+          "bottom": 192.390625,
+          "width": 73.203125,
+          "height": 40
+        }
+      },
+      "close": {
+        "count": 1,
+        "ariaLabel": "关闭提醒",
+        "title": "关闭提醒",
+        "box": {
+          "left": 313,
+          "top": 152.390625,
+          "right": 353,
+          "bottom": 192.390625,
+          "width": 40,
+          "height": 40
+        }
+      },
+      "tabs": {
+        "left": 24,
+        "top": 80,
+        "right": 366,
+        "bottom": 119.390625,
+        "width": 342,
+        "height": 39.390625
+      },
+      "plan": {
+        "left": 24,
+        "top": 217.390625,
+        "right": 366,
+        "bottom": 599.765625,
+        "width": 342,
+        "height": 382.375
+      },
+      "shellAlerts": {
+        "count": 0,
+        "text": null
+      },
+      "stored": null,
+      "cls": {
+        "value": 0,
+        "entries": []
+      },
+      "url": "/me"
+    },
+    "exhausted-390-light-cls": {
+      "value": 0,
+      "entries": []
+    },
+    "expiring-390-light": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "notice": {
+        "count": 1,
+        "kind": "expiring",
+        "tone": "warning",
+        "role": "status",
+        "ariaLive": "polite",
+        "ariaAtomic": "true",
+        "text": "套餐将在 3 天后到期",
+        "box": {
+          "left": 24,
+          "top": 143.390625,
+          "right": 366,
+          "bottom": 201.390625,
+          "width": 342,
+          "height": 58
+        },
+        "color": "oklch(0.53 0.146 49)",
+        "background": "oklab(0.53 0.0957846 0.110188 / 0.1)",
+        "borderColor": "oklab(0.53 0.0957846 0.110188 / 0.25)"
+      },
+      "cta": {
+        "count": 1,
+        "text": "查看套餐",
+        "href": "/me/packages",
+        "box": {
+          "left": 231.796875,
+          "top": 152.390625,
+          "right": 305,
+          "bottom": 192.390625,
+          "width": 73.203125,
+          "height": 40
+        }
+      },
+      "close": {
+        "count": 1,
+        "ariaLabel": "关闭提醒",
+        "title": "关闭提醒",
+        "box": {
+          "left": 313,
+          "top": 152.390625,
+          "right": 353,
+          "bottom": 192.390625,
+          "width": 40,
+          "height": 40
+        }
+      },
+      "tabs": {
+        "left": 24,
+        "top": 80,
+        "right": 366,
+        "bottom": 119.390625,
+        "width": 342,
+        "height": 39.390625
+      },
+      "plan": {
+        "left": 24,
+        "top": 217.390625,
+        "right": 366,
+        "bottom": 551.765625,
+        "width": 342,
+        "height": 334.375
+      },
+      "shellAlerts": {
+        "count": 0,
+        "text": null
+      },
+      "stored": null,
+      "cls": {
+        "value": 0.0007364448151520545,
+        "entries": [
+          {
+            "value": 0.0007364448151520545,
+            "startTime": 699.5,
+            "sources": [
+              "me-traffic-actions"
+            ]
+          }
+        ]
+      },
+      "url": "/me"
+    },
+    "expiring-390-light-cls": {
+      "value": 0,
+      "entries": []
+    },
+    "usage-390-light": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "notice": {
+        "count": 1,
+        "kind": "usage",
+        "tone": "warning",
+        "role": "status",
+        "ariaLive": "polite",
+        "ariaAtomic": "true",
+        "text": "本月流量已用 90%",
+        "box": {
+          "left": 24,
+          "top": 143.390625,
+          "right": 366,
+          "bottom": 201.390625,
+          "width": 342,
+          "height": 58
+        },
+        "color": "oklch(0.53 0.146 49)",
+        "background": "oklab(0.53 0.0957846 0.110188 / 0.1)",
+        "borderColor": "oklab(0.53 0.0957846 0.110188 / 0.25)"
+      },
+      "cta": {
+        "count": 1,
+        "text": "查看套餐",
+        "href": "/me/packages",
+        "box": {
+          "left": 231.796875,
+          "top": 152.390625,
+          "right": 305,
+          "bottom": 192.390625,
+          "width": 73.203125,
+          "height": 40
+        }
+      },
+      "close": {
+        "count": 1,
+        "ariaLabel": "关闭提醒",
+        "title": "关闭提醒",
+        "box": {
+          "left": 313,
+          "top": 152.390625,
+          "right": 353,
+          "bottom": 192.390625,
+          "width": 40,
+          "height": 40
+        }
+      },
+      "tabs": {
+        "left": 24,
+        "top": 80,
+        "right": 366,
+        "bottom": 119.390625,
+        "width": 342,
+        "height": 39.390625
+      },
+      "plan": {
+        "left": 24,
+        "top": 217.390625,
+        "right": 366,
+        "bottom": 551.765625,
+        "width": 342,
+        "height": 334.375
+      },
+      "shellAlerts": {
+        "count": 0,
+        "text": null
+      },
+      "stored": null,
+      "cls": {
+        "value": 0.0007364448151520545,
+        "entries": [
+          {
+            "value": 0.0007364448151520545,
+            "startTime": 705,
+            "sources": [
+              "me-traffic-actions"
+            ]
+          }
+        ]
+      },
+      "url": "/me"
+    },
+    "usage-390-light-cls": {
+      "value": 0,
+      "entries": []
+    },
+    "priority-all": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "notice": {
+        "count": 1,
+        "kind": "expired",
+        "tone": "destructive",
+        "role": "status",
+        "ariaLive": "polite",
+        "ariaAtomic": "true",
+        "text": "套餐已过期，转发与订阅可能已停止",
+        "box": {
+          "left": 148,
+          "top": 143.390625,
+          "right": 1348,
+          "bottom": 191.390625,
+          "width": 1200,
+          "height": 48
+        },
+        "color": "oklch(0.62 0.2 25)",
+        "background": "oklab(0.62 0.181262 0.0845237 / 0.1)",
+        "borderColor": "oklab(0.62 0.181262 0.0845237 / 0.25)"
+      },
+      "cta": {
+        "count": 1,
+        "text": "查看套餐",
+        "href": "/me/packages",
+        "box": {
+          "left": 1229.796875,
+          "top": 153.390625,
+          "right": 1303,
+          "bottom": 181.390625,
+          "width": 73.203125,
+          "height": 28
+        }
+      },
+      "close": {
+        "count": 1,
+        "ariaLabel": "关闭提醒",
+        "title": "关闭提醒",
+        "box": {
+          "left": 1311,
+          "top": 155.390625,
+          "right": 1335,
+          "bottom": 179.390625,
+          "width": 24,
+          "height": 24
+        }
+      },
+      "tabs": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 119.390625,
+        "width": 1200,
+        "height": 39.390625
+      },
+      "plan": {
+        "left": 148,
+        "top": 207.390625,
+        "right": 1348,
+        "bottom": 474.765625,
+        "width": 1200,
+        "height": 267.375
+      },
+      "shellAlerts": {
+        "count": 0,
+        "text": null
+      },
+      "stored": null,
+      "cls": {
+        "value": 0.000006817476249035494,
+        "entries": [
+          {
+            "value": 0.000006817476249035494,
+            "startTime": 90.90000009536743,
+            "sources": [
+              "#text"
+            ]
+          }
+        ]
+      },
+      "url": "/me"
+    },
+    "priority-exhaustedNotExpired": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "notice": {
+        "count": 1,
+        "kind": "exhausted",
+        "tone": "destructive",
+        "role": "status",
+        "ariaLive": "polite",
+        "ariaAtomic": "true",
+        "text": "套餐流量已用尽",
+        "box": {
+          "left": 148,
+          "top": 143.390625,
+          "right": 1348,
+          "bottom": 191.390625,
+          "width": 1200,
+          "height": 48
+        },
+        "color": "oklch(0.62 0.2 25)",
+        "background": "oklab(0.62 0.181262 0.0845237 / 0.1)",
+        "borderColor": "oklab(0.62 0.181262 0.0845237 / 0.25)"
+      },
+      "cta": {
+        "count": 1,
+        "text": "查看套餐",
+        "href": "/me/packages",
+        "box": {
+          "left": 1229.796875,
+          "top": 153.390625,
+          "right": 1303,
+          "bottom": 181.390625,
+          "width": 73.203125,
+          "height": 28
+        }
+      },
+      "close": {
+        "count": 1,
+        "ariaLabel": "关闭提醒",
+        "title": "关闭提醒",
+        "box": {
+          "left": 1311,
+          "top": 155.390625,
+          "right": 1335,
+          "bottom": 179.390625,
+          "width": 24,
+          "height": 24
+        }
+      },
+      "tabs": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 119.390625,
+        "width": 1200,
+        "height": 39.390625
+      },
+      "plan": {
+        "left": 148,
+        "top": 207.390625,
+        "right": 1348,
+        "bottom": 474.765625,
+        "width": 1200,
+        "height": 267.375
+      },
+      "shellAlerts": {
+        "count": 0,
+        "text": null
+      },
+      "stored": null,
+      "cls": {
+        "value": 0.0003978246618200232,
+        "entries": [
+          {
+            "value": 0.000006817476249035494,
+            "startTime": 95.79999995231628,
+            "sources": [
+              "#text"
+            ]
+          },
+          {
+            "value": 0.0003910071855709877,
+            "startTime": 701,
+            "sources": [
+              "DIV",
+              "me-traffic-actions"
+            ]
+          }
+        ]
+      },
+      "url": "/me"
+    },
+    "priority-expiringNotUsage": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "notice": {
+        "count": 1,
+        "kind": "expiring",
+        "tone": "warning",
+        "role": "status",
+        "ariaLive": "polite",
+        "ariaAtomic": "true",
+        "text": "套餐将在 3 天后到期",
+        "box": {
+          "left": 148,
+          "top": 143.390625,
+          "right": 1348,
+          "bottom": 191.390625,
+          "width": 1200,
+          "height": 48
+        },
+        "color": "oklch(0.82 0.16 80)",
+        "background": "oklab(0.82 0.0277837 0.157569 / 0.1)",
+        "borderColor": "oklab(0.82 0.0277837 0.157569 / 0.25)"
+      },
+      "cta": {
+        "count": 1,
+        "text": "查看套餐",
+        "href": "/me/packages",
+        "box": {
+          "left": 1229.796875,
+          "top": 153.390625,
+          "right": 1303,
+          "bottom": 181.390625,
+          "width": 73.203125,
+          "height": 28
+        }
+      },
+      "close": {
+        "count": 1,
+        "ariaLabel": "关闭提醒",
+        "title": "关闭提醒",
+        "box": {
+          "left": 1311,
+          "top": 155.390625,
+          "right": 1335,
+          "bottom": 179.390625,
+          "width": 24,
+          "height": 24
+        }
+      },
+      "tabs": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 119.390625,
+        "width": 1200,
+        "height": 39.390625
+      },
+      "plan": {
+        "left": 148,
+        "top": 207.390625,
+        "right": 1348,
+        "bottom": 426.765625,
+        "width": 1200,
+        "height": 219.375
+      },
+      "shellAlerts": {
+        "count": 0,
+        "text": null
+      },
+      "stored": null,
+      "cls": {
+        "value": 0.00019014719268422068,
+        "entries": [
+          {
+            "value": 0.000006817476249035494,
+            "startTime": 94.5,
+            "sources": [
+              "#text"
+            ]
+          },
+          {
+            "value": 0.00008466435185185185,
+            "startTime": 696.5,
+            "sources": [
+              "DIV"
+            ]
+          },
+          {
+            "value": 0.00009866536458333334,
+            "startTime": 714.4000000953674,
+            "sources": [
+              "me-traffic-actions"
+            ]
+          }
+        ]
+      },
+      "url": "/me"
+    },
+    "priority-healthy": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "notice": {
+        "count": 0,
+        "kind": null,
+        "tone": null,
+        "role": null,
+        "ariaLive": null,
+        "ariaAtomic": null,
+        "text": null,
+        "box": null,
+        "color": null,
+        "background": null,
+        "borderColor": null
+      },
+      "cta": {
+        "count": 0,
+        "text": null,
+        "href": null,
+        "box": null
+      },
+      "close": {
+        "count": 0,
+        "ariaLabel": null,
+        "title": null,
+        "box": null
+      },
+      "tabs": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 119.390625,
+        "width": 1200,
+        "height": 39.390625
+      },
+      "plan": {
+        "left": 148,
+        "top": 143.390625,
+        "right": 1348,
+        "bottom": 362.765625,
+        "width": 1200,
+        "height": 219.375
+      },
+      "shellAlerts": {
+        "count": 0,
+        "text": null
+      },
+      "stored": null,
+      "cls": {
+        "value": 0.000006817476249035494,
+        "entries": [
+          {
+            "value": 0.000006817476249035494,
+            "startTime": 93.5,
+            "sources": [
+              "#text"
+            ]
+          }
+        ]
+      },
+      "url": "/me"
+    },
+    "priority-belowThreshold": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "notice": {
+        "count": 0,
+        "kind": null,
+        "tone": null,
+        "role": null,
+        "ariaLive": null,
+        "ariaAtomic": null,
+        "text": null,
+        "box": null,
+        "color": null,
+        "background": null,
+        "borderColor": null
+      },
+      "cta": {
+        "count": 0,
+        "text": null,
+        "href": null,
+        "box": null
+      },
+      "close": {
+        "count": 0,
+        "ariaLabel": null,
+        "title": null,
+        "box": null
+      },
+      "tabs": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 119.390625,
+        "width": 1200,
+        "height": 39.390625
+      },
+      "plan": {
+        "left": 148,
+        "top": 143.390625,
+        "right": 1348,
+        "bottom": 362.765625,
+        "width": 1200,
+        "height": 219.375
+      },
+      "shellAlerts": {
+        "count": 0,
+        "text": null
+      },
+      "stored": null,
+      "cls": {
+        "value": 0.000006817476249035494,
+        "entries": [
+          {
+            "value": 0.000006817476249035494,
+            "startTime": 92,
+            "sources": [
+              "#text"
+            ]
+          }
+        ]
+      },
+      "url": "/me"
+    },
+    "dismiss-1440-dark-before-cls": {
+      "value": 0,
+      "entries": []
+    },
+    "dismiss-1440-dark-closed": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "notice": {
+        "count": 0,
+        "kind": null,
+        "tone": null,
+        "role": null,
+        "ariaLive": null,
+        "ariaAtomic": null,
+        "text": null,
+        "box": null,
+        "color": null,
+        "background": null,
+        "borderColor": null
+      },
+      "cta": {
+        "count": 0,
+        "text": null,
+        "href": null,
+        "box": null
+      },
+      "close": {
+        "count": 0,
+        "ariaLabel": null,
+        "title": null,
+        "box": null
+      },
+      "tabs": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 119.390625,
+        "width": 1200,
+        "height": 39.390625
+      },
+      "plan": {
+        "left": 148,
+        "top": 143.390625,
+        "right": 1348,
+        "bottom": 362.765625,
+        "width": 1200,
+        "height": 219.375
+      },
+      "shellAlerts": {
+        "count": 0,
+        "text": null
+      },
+      "stored": "{\"kind\":\"expiring\",\"at\":1796129315024}",
+      "cls": {
+        "value": 0,
+        "entries": []
+      },
+      "url": "/me"
+    },
+    "dismiss-1440-dark-after-click-cls": {
+      "value": 0,
+      "entries": []
+    },
+    "dismiss-1440-dark-reloaded": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "notice": {
+        "count": 0,
+        "kind": null,
+        "tone": null,
+        "role": null,
+        "ariaLive": null,
+        "ariaAtomic": null,
+        "text": null,
+        "box": null,
+        "color": null,
+        "background": null,
+        "borderColor": null
+      },
+      "cta": {
+        "count": 0,
+        "text": null,
+        "href": null,
+        "box": null
+      },
+      "close": {
+        "count": 0,
+        "ariaLabel": null,
+        "title": null,
+        "box": null
+      },
+      "tabs": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 119.390625,
+        "width": 1200,
+        "height": 39.390625
+      },
+      "plan": {
+        "left": 148,
+        "top": 143.390625,
+        "right": 1348,
+        "bottom": 362.765625,
+        "width": 1200,
+        "height": 219.375
+      },
+      "shellAlerts": {
+        "count": 0,
+        "text": null
+      },
+      "stored": "{\"kind\":\"expiring\",\"at\":1796129315024}",
+      "cls": {
+        "value": 0.0003978246618200232,
+        "entries": [
+          {
+            "value": 0.000006817476249035494,
+            "startTime": 60.299999952316284,
+            "sources": [
+              "#text"
+            ]
+          },
+          {
+            "value": 0.0003910071855709877,
+            "startTime": 664.5999999046326,
+            "sources": [
+              "DIV",
+              "me-traffic-actions"
+            ]
+          }
+        ]
+      },
+      "url": "/me"
+    },
+    "dismiss-1440-dark-reappeared": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "notice": {
+        "count": 1,
+        "kind": "expiring",
+        "tone": "warning",
+        "role": "status",
+        "ariaLive": "polite",
+        "ariaAtomic": "true",
+        "text": "套餐将在 3 天后到期",
+        "box": {
+          "left": 148,
+          "top": 143.390625,
+          "right": 1348,
+          "bottom": 191.390625,
+          "width": 1200,
+          "height": 48
+        },
+        "color": "oklch(0.82 0.16 80)",
+        "background": "oklab(0.82 0.0277837 0.157569 / 0.1)",
+        "borderColor": "oklab(0.82 0.0277837 0.157569 / 0.25)"
+      },
+      "cta": {
+        "count": 1,
+        "text": "查看套餐",
+        "href": "/me/packages",
+        "box": {
+          "left": 1229.796875,
+          "top": 153.390625,
+          "right": 1303,
+          "bottom": 181.390625,
+          "width": 73.203125,
+          "height": 28
+        }
+      },
+      "close": {
+        "count": 1,
+        "ariaLabel": "关闭提醒",
+        "title": "关闭提醒",
+        "box": {
+          "left": 1311,
+          "top": 155.390625,
+          "right": 1335,
+          "bottom": 179.390625,
+          "width": 24,
+          "height": 24
+        }
+      },
+      "tabs": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 119.390625,
+        "width": 1200,
+        "height": 39.390625
+      },
+      "plan": {
+        "left": 148,
+        "top": 207.390625,
+        "right": 1348,
+        "bottom": 426.765625,
+        "width": 1200,
+        "height": 219.375
+      },
+      "shellAlerts": {
+        "count": 0,
+        "text": null
+      },
+      "stored": "{\"kind\":\"expiring\",\"at\":1796039317732}",
+      "cls": {
+        "value": 0.0003978246618200232,
+        "entries": [
+          {
+            "value": 0.000006817476249035494,
+            "startTime": 64.5,
+            "sources": [
+              "#text"
+            ]
+          },
+          {
+            "value": 0.0003910071855709877,
+            "startTime": 668,
+            "sources": [
+              "DIV",
+              "me-traffic-actions"
+            ]
+          }
+        ]
+      },
+      "url": "/me"
+    },
+    "escalation": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "notice": {
+        "count": 1,
+        "kind": "expired",
+        "tone": "destructive",
+        "role": "status",
+        "ariaLive": "polite",
+        "ariaAtomic": "true",
+        "text": "套餐已过期，转发与订阅可能已停止",
+        "box": {
+          "left": 148,
+          "top": 143.390625,
+          "right": 1348,
+          "bottom": 191.390625,
+          "width": 1200,
+          "height": 48
+        },
+        "color": "oklch(0.62 0.2 25)",
+        "background": "oklab(0.62 0.181262 0.0845237 / 0.1)",
+        "borderColor": "oklab(0.62 0.181262 0.0845237 / 0.25)"
+      },
+      "cta": {
+        "count": 1,
+        "text": "查看套餐",
+        "href": "/me/packages",
+        "box": {
+          "left": 1229.796875,
+          "top": 153.390625,
+          "right": 1303,
+          "bottom": 181.390625,
+          "width": 73.203125,
+          "height": 28
+        }
+      },
+      "close": {
+        "count": 1,
+        "ariaLabel": "关闭提醒",
+        "title": "关闭提醒",
+        "box": {
+          "left": 1311,
+          "top": 155.390625,
+          "right": 1335,
+          "bottom": 179.390625,
+          "width": 24,
+          "height": 24
+        }
+      },
+      "tabs": {
+        "left": 148,
+        "top": 80,
+        "right": 1348,
+        "bottom": 119.390625,
+        "width": 1200,
+        "height": 39.390625
+      },
+      "plan": {
+        "left": 148,
+        "top": 207.390625,
+        "right": 1348,
+        "bottom": 426.765625,
+        "width": 1200,
+        "height": 219.375
+      },
+      "shellAlerts": {
+        "count": 0,
+        "text": null
+      },
+      "stored": "{\"kind\":\"expiring\",\"at\":1796125723159}",
+      "cls": {
+        "value": 0.0003978246618200232,
+        "entries": [
+          {
+            "value": 0.000006817476249035494,
+            "startTime": 104.09999990463257,
+            "sources": [
+              "#text"
+            ]
+          },
+          {
+            "value": 0.0003910071855709877,
+            "startTime": 724.0999999046326,
+            "sources": [
+              "DIV",
+              "me-traffic-actions"
+            ]
+          }
+        ]
+      },
+      "url": "/me"
+    }
+  }
+}

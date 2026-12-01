@@ -1,0 +1,1099 @@
+{
+  "base": "http://127.0.0.1:62487",
+  "dist": "web/dist",
+  "generatedAt": "2026-12-01T12:46:12.872Z",
+  "screenshots": [
+    "subscription-1440-dark.png",
+    "nodes-1440-dark.png",
+    "subscription-1440-light.png",
+    "nodes-1440-light.png",
+    "subscription-390-dark.png",
+    "nodes-390-dark.png",
+    "subscription-390-light.png",
+    "nodes-390-light.png",
+    "clients-1440-dark.png",
+    "deeplink-1440-dark.png",
+    "qr-dialog-1440-dark.png",
+    "qr-download-shadowrocket.png",
+    "nodes-search-1440-dark.png",
+    "nodes-filter-1440-dark.png",
+    "nodes-empty-1440-dark.png",
+    "nodes-search-390-dark.png",
+    "clients-390-dark.png"
+  ],
+  "checks": [
+    {
+      "name": "1440/dark: 页面无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":1440}"
+    },
+    {
+      "name": "1440/dark: 节点卡内容不溢出",
+      "ok": true,
+      "detail": "{\"left\":148,\"top\":399.28125,\"right\":1348,\"bottom\":731.859375,\"width\":1200,\"height\":332.578125,\"scrollWidth\":1200,\"clientWidth\":1200}"
+    },
+    {
+      "name": "1440/dark: 磁贴全部落在卡片内",
+      "ok": true,
+      "detail": "{\"grid\":{\"left\":164,\"top\":553.359375,\"right\":1332,\"bottom\":715.859375,\"width\":1168,\"height\":162.5,\"scrollWidth\":1168,\"clientWidth\":1168,\"columns\":\"384px 384px 384px\"},\"card\":{\"left\":148,\"top\":399.28125,\"right\":1348,\"bottom\":731.859375,\"width\":1200,\"height\":332.578125,\"scrollWidth\":1200,\"clientWidth\":1200}}"
+    },
+    {
+      "name": "1440/dark: 默认按名称排序，6 个节点",
+      "ok": true,
+      "detail": "[\"Hong Kong 01\",\"Hong Kong 02\",\"Long node name that wraps onto a second line and must not push the server row outside the tile - this extra suffix forces a third line to be clamped\",\"Osaka 01\",\"Singapore 01\",\"Tokyo 02\"]"
+    },
+    {
+      "name": "1440/dark: 协议 chips = 全部 + 4 个协议，带数量",
+      "ok": true,
+      "detail": "[\"全部 6\",\"hysteria2 1\",\"trojan 1\",\"vless 2\",\"vmess 2\"]"
+    },
+    {
+      "name": "1440/dark: 未筛选时显示总数",
+      "ok": true,
+      "detail": "共 6 个节点"
+    },
+    {
+      "name": "1440/dark: 宽屏筛选 chips 保持单行",
+      "ok": true,
+      "detail": "[517]"
+    },
+    {
+      "name": "1440/dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "1440/light: 页面无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":1440}"
+    },
+    {
+      "name": "1440/light: 节点卡内容不溢出",
+      "ok": true,
+      "detail": "{\"left\":148,\"top\":399.28125,\"right\":1348,\"bottom\":731.859375,\"width\":1200,\"height\":332.578125,\"scrollWidth\":1200,\"clientWidth\":1200}"
+    },
+    {
+      "name": "1440/light: 磁贴全部落在卡片内",
+      "ok": true,
+      "detail": "{\"grid\":{\"left\":164,\"top\":553.359375,\"right\":1332,\"bottom\":715.859375,\"width\":1168,\"height\":162.5,\"scrollWidth\":1168,\"clientWidth\":1168,\"columns\":\"384px 384px 384px\"},\"card\":{\"left\":148,\"top\":399.28125,\"right\":1348,\"bottom\":731.859375,\"width\":1200,\"height\":332.578125,\"scrollWidth\":1200,\"clientWidth\":1200}}"
+    },
+    {
+      "name": "1440/light: 默认按名称排序，6 个节点",
+      "ok": true,
+      "detail": "[\"Hong Kong 01\",\"Hong Kong 02\",\"Long node name that wraps onto a second line and must not push the server row outside the tile - this extra suffix forces a third line to be clamped\",\"Osaka 01\",\"Singapore 01\",\"Tokyo 02\"]"
+    },
+    {
+      "name": "1440/light: 协议 chips = 全部 + 4 个协议，带数量",
+      "ok": true,
+      "detail": "[\"全部 6\",\"hysteria2 1\",\"trojan 1\",\"vless 2\",\"vmess 2\"]"
+    },
+    {
+      "name": "1440/light: 未筛选时显示总数",
+      "ok": true,
+      "detail": "共 6 个节点"
+    },
+    {
+      "name": "1440/light: 宽屏筛选 chips 保持单行",
+      "ok": true,
+      "detail": "[517]"
+    },
+    {
+      "name": "1440/light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "390/dark: 页面无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":390}"
+    },
+    {
+      "name": "390/dark: 节点卡内容不溢出",
+      "ok": true,
+      "detail": "{\"left\":24,\"top\":525.28125,\"right\":366,\"bottom\":1259.859375,\"width\":342,\"height\":734.578125,\"scrollWidth\":342,\"clientWidth\":342}"
+    },
+    {
+      "name": "390/dark: 磁贴全部落在卡片内",
+      "ok": true,
+      "detail": "{\"grid\":{\"left\":40,\"top\":777.359375,\"right\":350,\"bottom\":1243.859375,\"width\":310,\"height\":466.5,\"scrollWidth\":310,\"clientWidth\":310,\"columns\":\"310px\"},\"card\":{\"left\":24,\"top\":525.28125,\"right\":366,\"bottom\":1259.859375,\"width\":342,\"height\":734.578125,\"scrollWidth\":342,\"clientWidth\":342}}"
+    },
+    {
+      "name": "390/dark: 默认按名称排序，6 个节点",
+      "ok": true,
+      "detail": "[\"Hong Kong 01\",\"Hong Kong 02\",\"Long node name that wraps onto a second line and must not push the server row outside the tile - this extra suffix forces a third line to be clamped\",\"Osaka 01\",\"Singapore 01\",\"Tokyo 02\"]"
+    },
+    {
+      "name": "390/dark: 协议 chips = 全部 + 4 个协议，带数量",
+      "ok": true,
+      "detail": "[\"全部 6\",\"hysteria2 1\",\"trojan 1\",\"vless 2\",\"vmess 2\"]"
+    },
+    {
+      "name": "390/dark: 未筛选时显示总数",
+      "ok": true,
+      "detail": "共 6 个节点"
+    },
+    {
+      "name": "390/dark: 筛选 chips 在 390 下换行（2 行）",
+      "ok": true,
+      "detail": "[679,725]"
+    },
+    {
+      "name": "390/dark: 搜索/排序控件不超出卡片右边界",
+      "ok": true,
+      "detail": "{\"left\":24,\"top\":525.28125,\"right\":366,\"bottom\":1259.859375,\"width\":342,\"height\":734.578125,\"scrollWidth\":342,\"clientWidth\":342}"
+    },
+    {
+      "name": "390/dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "390/light: 页面无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":390}"
+    },
+    {
+      "name": "390/light: 节点卡内容不溢出",
+      "ok": true,
+      "detail": "{\"left\":24,\"top\":525.28125,\"right\":366,\"bottom\":1259.859375,\"width\":342,\"height\":734.578125,\"scrollWidth\":342,\"clientWidth\":342}"
+    },
+    {
+      "name": "390/light: 磁贴全部落在卡片内",
+      "ok": true,
+      "detail": "{\"grid\":{\"left\":40,\"top\":777.359375,\"right\":350,\"bottom\":1243.859375,\"width\":310,\"height\":466.5,\"scrollWidth\":310,\"clientWidth\":310,\"columns\":\"310px\"},\"card\":{\"left\":24,\"top\":525.28125,\"right\":366,\"bottom\":1259.859375,\"width\":342,\"height\":734.578125,\"scrollWidth\":342,\"clientWidth\":342}}"
+    },
+    {
+      "name": "390/light: 默认按名称排序，6 个节点",
+      "ok": true,
+      "detail": "[\"Hong Kong 01\",\"Hong Kong 02\",\"Long node name that wraps onto a second line and must not push the server row outside the tile - this extra suffix forces a third line to be clamped\",\"Osaka 01\",\"Singapore 01\",\"Tokyo 02\"]"
+    },
+    {
+      "name": "390/light: 协议 chips = 全部 + 4 个协议，带数量",
+      "ok": true,
+      "detail": "[\"全部 6\",\"hysteria2 1\",\"trojan 1\",\"vless 2\",\"vmess 2\"]"
+    },
+    {
+      "name": "390/light: 未筛选时显示总数",
+      "ok": true,
+      "detail": "共 6 个节点"
+    },
+    {
+      "name": "390/light: 筛选 chips 在 390 下换行（2 行）",
+      "ok": true,
+      "detail": "[679,725]"
+    },
+    {
+      "name": "390/light: 搜索/排序控件不超出卡片右边界",
+      "ok": true,
+      "detail": "{\"left\":24,\"top\":525.28125,\"right\":366,\"bottom\":1259.859375,\"width\":342,\"height\":734.578125,\"scrollWidth\":342,\"clientWidth\":342}"
+    },
+    {
+      "name": "390/light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "1440/dark/import: 默认选中 Clash Verge，链接不带 target",
+      "ok": true,
+      "detail": "http://127.0.0.1:62487/api/v1/sub/d3adbeef01"
+    },
+    {
+      "name": "1440/dark/import: clash deep link 整段编码地址",
+      "ok": true,
+      "detail": "clash://install-config?url=http%3A%2F%2F127.0.0.1%3A62487%2Fapi%2Fv1%2Fsub%2Fd3adbeef01"
+    },
+    {
+      "name": "1440/dark/import: deep link 旁说明「需要先安装客户端」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440/dark/import: Shadowrocket → target=shadowrocket",
+      "ok": true,
+      "detail": "http://127.0.0.1:62487/api/v1/sub/d3adbeef01?target=shadowrocket"
+    },
+    {
+      "name": "1440/dark/import: shadowrocket deep link 是 base64 原始地址",
+      "ok": true,
+      "detail": "shadowrocket://add/sub://aHR0cDovLzEyNy4wLjAuMTo2MjQ4Ny9hcGkvdjEvc3ViL2QzYWRiZWVmMDE/dGFyZ2V0PXNoYWRvd3JvY2tldA== → http://127.0.0.1:62487/api/v1/sub/d3adbeef01?target=shadowrocket"
+    },
+    {
+      "name": "1440/dark/import: Shadowrocket chip 呈选中态",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440/dark/import: sing-box → target=singbox",
+      "ok": true,
+      "detail": "http://127.0.0.1:62487/api/v1/sub/d3adbeef01?target=singbox"
+    },
+    {
+      "name": "1440/dark/import: sing-box deep link 可还原地址",
+      "ok": true,
+      "detail": "sing-box://import-remote-profile?url=http%3A%2F%2F127.0.0.1%3A62487%2Fapi%2Fv1%2Fsub%2Fd3adbeef01%3Ftarget%3Dsingbox → http://127.0.0.1:62487/api/v1/sub/d3adbeef01?target=singbox"
+    },
+    {
+      "name": "1440/dark/import: v2rayN → target=v2ray",
+      "ok": true,
+      "detail": "http://127.0.0.1:62487/api/v1/sub/d3adbeef01?target=v2ray"
+    },
+    {
+      "name": "1440/dark/import: v2ray 无 deep link 时不显示按钮与提示",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440/dark/import: 二维码对话框内容不横向溢出",
+      "ok": true,
+      "detail": "{\"left\":528,\"right\":912,\"width\":384,\"scrollWidth\":384,\"clientWidth\":384,\"footer\":{\"left\":528,\"right\":912,\"width\":384},\"code\":{\"left\":544,\"right\":896,\"width\":352}}"
+    },
+    {
+      "name": "1440/dark/import: 二维码下载触发 Playwright download 事件",
+      "ok": true,
+      "detail": "subscription-kenji-shadowrocket.png"
+    },
+    {
+      "name": "1440/dark/import: 下载文件可正常生成",
+      "ok": true,
+      "detail": "null"
+    },
+    {
+      "name": "1440/dark/import: 下载的是非空 PNG（20222 字节）",
+      "ok": true,
+      "detail": "20222"
+    },
+    {
+      "name": "1440/dark/import: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "1440/dark/nodes: 搜索节点名命中 2 个",
+      "ok": true,
+      "detail": "[\"Hong Kong 01\",\"Hong Kong 02\"]"
+    },
+    {
+      "name": "1440/dark/nodes: 筛选后计数为「显示 2 / 6」",
+      "ok": true,
+      "detail": "显示 2 / 6 个节点"
+    },
+    {
+      "name": "1440/dark/nodes: 搜索服务器名 + vless 筛选剩 1 个",
+      "ok": true,
+      "detail": "[\"Hong Kong 02\"]"
+    },
+    {
+      "name": "1440/dark/nodes: 组合筛选计数为「显示 1 / 6」",
+      "ok": true,
+      "detail": "显示 1 / 6 个节点"
+    },
+    {
+      "name": "1440/dark/nodes: vless chip 呈选中态且带数量 2",
+      "ok": true,
+      "detail": "{\"protocol\":\"vless\",\"text\":\"vless 2\",\"pressed\":\"true\",\"left\":376.484375,\"top\":517.359375,\"right\":434.109375,\"bottom\":541.359375,\"width\":57.625,\"height\":24}"
+    },
+    {
+      "name": "1440/dark/nodes: 按协议排序后协议分组有序",
+      "ok": true,
+      "detail": "[[\"Long node name that wraps onto a second line and must not push the server row outside the tile - this extra suffix forces a third line to be clamped\",\"hysteria2\"],[\"Singapore 01\",\"trojan\"],[\"Hong Kong 02\",\"vless\"],[\"Osaka 01\",\"vless\"],[\"Hong Kong 01\",\"vmess\"],[\"Tokyo 02\",\"vmess\"]]"
+    },
+    {
+      "name": "1440/dark/nodes: 协议组内按名称排序",
+      "ok": true,
+      "detail": "[\"Long node name that wraps onto a second line and must not push the server row outside the tile - this extra suffix forces a third line to be clamped\",\"Singapore 01\",\"Hong Kong 02\",\"Osaka 01\",\"Hong Kong 01\",\"Tokyo 02\"]"
+    },
+    {
+      "name": "1440/dark/nodes: 空结果显示「没有匹配的节点」与清除按钮",
+      "ok": true,
+      "detail": "没有匹配的节点清除筛选"
+    },
+    {
+      "name": "1440/dark/nodes: 空结果时计数为「显示 0 / 6」",
+      "ok": true,
+      "detail": "显示 0 / 6 个节点"
+    },
+    {
+      "name": "1440/dark/nodes: 清除筛选后恢复全部节点与总数",
+      "ok": true,
+      "detail": "{\"count\":\"共 6 个节点\",\"chips\":[[\"all\",\"true\"],[\"hysteria2\",\"false\"],[\"trojan\",\"false\"],[\"vless\",\"false\"],[\"vmess\",\"false\"]]}"
+    },
+    {
+      "name": "1440/dark/nodes: 节点名两行截断（line-clamp-2）",
+      "ok": true,
+      "detail": "{\"lineClamp\":\"2\",\"overflow\":\"hidden\",\"lineHeight\":19.25,\"height\":38.5,\"tileHeight\":86.5}"
+    },
+    {
+      "name": "1440/dark/nodes: 磁贴 hover 有视觉反馈且可聚焦",
+      "ok": true,
+      "detail": "{\"beforeHover\":{\"background\":\"oklab(0.225 0.0012941 -0.00482963 / 0.2)\",\"border\":\"oklch(1 0 0 / 0.08)\",\"tabIndex\":\"0\",\"className\":\"group min-w-0 rounded-lg border border-border bg-muted/20 p-3 transition-colors duration-150 hover:border-primary/30 hover:bg-muted/40 focus-visible:border-primary/40 focus-visible:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring\"},\"afterHover\":{\"background\":\"oklab(0.225 0.0012941 -0.00482963 / 0.4)\",\"border\":\"oklab(0.662 -0.0168454 -0.178206 / 0.3)\",\"tabIndex\":\"0\",\"className\":\"group min-w-0 rounded-lg border border-border bg-muted/20 p-3 transition-colors duration-150 hover:border-primary/30 hover:bg-muted/40 focus-visible:border-primary/40 focus-visible:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring\"}}"
+    },
+    {
+      "name": "1440/dark/nodes: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "390/dark/filters: 搜索后筛选 chips 仍换行（2 行）",
+      "ok": true,
+      "detail": "[679,725]"
+    },
+    {
+      "name": "390/dark/filters: 搜索后无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"card\":{\"left\":24,\"top\":525.28125,\"right\":366,\"bottom\":937.359375,\"width\":342,\"height\":412.078125,\"scrollWidth\":342,\"clientWidth\":342}}"
+    },
+    {
+      "name": "390/dark/filters: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    }
+  ],
+  "metrics": {
+    "1440/dark/layout": {
+      "viewport": 1440,
+      "documentScrollWidth": 1440,
+      "card": {
+        "left": 148,
+        "top": 399.28125,
+        "right": 1348,
+        "bottom": 731.859375,
+        "width": 1200,
+        "height": 332.578125,
+        "scrollWidth": 1200,
+        "clientWidth": 1200
+      },
+      "grid": {
+        "left": 164,
+        "top": 553.359375,
+        "right": 1332,
+        "bottom": 715.859375,
+        "width": 1168,
+        "height": 162.5,
+        "scrollWidth": 1168,
+        "clientWidth": 1168,
+        "columns": "384px 384px 384px"
+      },
+      "chips": [
+        {
+          "protocol": "all",
+          "text": "全部 6",
+          "pressed": "true",
+          "left": 164,
+          "top": 517.359375,
+          "right": 217.203125,
+          "bottom": 541.359375,
+          "width": 53.203125,
+          "height": 24
+        },
+        {
+          "protocol": "hysteria2",
+          "text": "hysteria2 1",
+          "pressed": "false",
+          "left": 223.203125,
+          "top": 517.359375,
+          "right": 303.15625,
+          "bottom": 541.359375,
+          "width": 79.953125,
+          "height": 24
+        },
+        {
+          "protocol": "trojan",
+          "text": "trojan 1",
+          "pressed": "false",
+          "left": 309.15625,
+          "top": 517.359375,
+          "right": 370.484375,
+          "bottom": 541.359375,
+          "width": 61.328125,
+          "height": 24
+        },
+        {
+          "protocol": "vless",
+          "text": "vless 2",
+          "pressed": "false",
+          "left": 376.484375,
+          "top": 517.359375,
+          "right": 434.109375,
+          "bottom": 541.359375,
+          "width": 57.625,
+          "height": 24
+        },
+        {
+          "protocol": "vmess",
+          "text": "vmess 2",
+          "pressed": "false",
+          "left": 440.109375,
+          "top": 517.359375,
+          "right": 504.8125,
+          "bottom": 541.359375,
+          "width": 64.703125,
+          "height": 24
+        }
+      ],
+      "countText": "共 6 个节点",
+      "emptyText": null
+    },
+    "1440/light/layout": {
+      "viewport": 1440,
+      "documentScrollWidth": 1440,
+      "card": {
+        "left": 148,
+        "top": 399.28125,
+        "right": 1348,
+        "bottom": 731.859375,
+        "width": 1200,
+        "height": 332.578125,
+        "scrollWidth": 1200,
+        "clientWidth": 1200
+      },
+      "grid": {
+        "left": 164,
+        "top": 553.359375,
+        "right": 1332,
+        "bottom": 715.859375,
+        "width": 1168,
+        "height": 162.5,
+        "scrollWidth": 1168,
+        "clientWidth": 1168,
+        "columns": "384px 384px 384px"
+      },
+      "chips": [
+        {
+          "protocol": "all",
+          "text": "全部 6",
+          "pressed": "true",
+          "left": 164,
+          "top": 517.359375,
+          "right": 217.203125,
+          "bottom": 541.359375,
+          "width": 53.203125,
+          "height": 24
+        },
+        {
+          "protocol": "hysteria2",
+          "text": "hysteria2 1",
+          "pressed": "false",
+          "left": 223.203125,
+          "top": 517.359375,
+          "right": 303.15625,
+          "bottom": 541.359375,
+          "width": 79.953125,
+          "height": 24
+        },
+        {
+          "protocol": "trojan",
+          "text": "trojan 1",
+          "pressed": "false",
+          "left": 309.15625,
+          "top": 517.359375,
+          "right": 370.484375,
+          "bottom": 541.359375,
+          "width": 61.328125,
+          "height": 24
+        },
+        {
+          "protocol": "vless",
+          "text": "vless 2",
+          "pressed": "false",
+          "left": 376.484375,
+          "top": 517.359375,
+          "right": 434.109375,
+          "bottom": 541.359375,
+          "width": 57.625,
+          "height": 24
+        },
+        {
+          "protocol": "vmess",
+          "text": "vmess 2",
+          "pressed": "false",
+          "left": 440.109375,
+          "top": 517.359375,
+          "right": 504.8125,
+          "bottom": 541.359375,
+          "width": 64.703125,
+          "height": 24
+        }
+      ],
+      "countText": "共 6 个节点",
+      "emptyText": null
+    },
+    "390/dark/layout": {
+      "viewport": 390,
+      "documentScrollWidth": 390,
+      "card": {
+        "left": 24,
+        "top": 525.28125,
+        "right": 366,
+        "bottom": 1259.859375,
+        "width": 342,
+        "height": 734.578125,
+        "scrollWidth": 342,
+        "clientWidth": 342
+      },
+      "grid": {
+        "left": 40,
+        "top": 777.359375,
+        "right": 350,
+        "bottom": 1243.859375,
+        "width": 310,
+        "height": 466.5,
+        "scrollWidth": 310,
+        "clientWidth": 310,
+        "columns": "310px"
+      },
+      "chips": [
+        {
+          "protocol": "all",
+          "text": "全部 6",
+          "pressed": "true",
+          "left": 40,
+          "top": 679.359375,
+          "right": 93.203125,
+          "bottom": 719.359375,
+          "width": 53.203125,
+          "height": 40
+        },
+        {
+          "protocol": "hysteria2",
+          "text": "hysteria2 1",
+          "pressed": "false",
+          "left": 99.203125,
+          "top": 679.359375,
+          "right": 179.15625,
+          "bottom": 719.359375,
+          "width": 79.953125,
+          "height": 40
+        },
+        {
+          "protocol": "trojan",
+          "text": "trojan 1",
+          "pressed": "false",
+          "left": 185.15625,
+          "top": 679.359375,
+          "right": 246.484375,
+          "bottom": 719.359375,
+          "width": 61.328125,
+          "height": 40
+        },
+        {
+          "protocol": "vless",
+          "text": "vless 2",
+          "pressed": "false",
+          "left": 252.484375,
+          "top": 679.359375,
+          "right": 310.109375,
+          "bottom": 719.359375,
+          "width": 57.625,
+          "height": 40
+        },
+        {
+          "protocol": "vmess",
+          "text": "vmess 2",
+          "pressed": "false",
+          "left": 40,
+          "top": 725.359375,
+          "right": 104.703125,
+          "bottom": 765.359375,
+          "width": 64.703125,
+          "height": 40
+        }
+      ],
+      "countText": "共 6 个节点",
+      "emptyText": null
+    },
+    "390/light/layout": {
+      "viewport": 390,
+      "documentScrollWidth": 390,
+      "card": {
+        "left": 24,
+        "top": 525.28125,
+        "right": 366,
+        "bottom": 1259.859375,
+        "width": 342,
+        "height": 734.578125,
+        "scrollWidth": 342,
+        "clientWidth": 342
+      },
+      "grid": {
+        "left": 40,
+        "top": 777.359375,
+        "right": 350,
+        "bottom": 1243.859375,
+        "width": 310,
+        "height": 466.5,
+        "scrollWidth": 310,
+        "clientWidth": 310,
+        "columns": "310px"
+      },
+      "chips": [
+        {
+          "protocol": "all",
+          "text": "全部 6",
+          "pressed": "true",
+          "left": 40,
+          "top": 679.359375,
+          "right": 93.203125,
+          "bottom": 719.359375,
+          "width": 53.203125,
+          "height": 40
+        },
+        {
+          "protocol": "hysteria2",
+          "text": "hysteria2 1",
+          "pressed": "false",
+          "left": 99.203125,
+          "top": 679.359375,
+          "right": 179.15625,
+          "bottom": 719.359375,
+          "width": 79.953125,
+          "height": 40
+        },
+        {
+          "protocol": "trojan",
+          "text": "trojan 1",
+          "pressed": "false",
+          "left": 185.15625,
+          "top": 679.359375,
+          "right": 246.484375,
+          "bottom": 719.359375,
+          "width": 61.328125,
+          "height": 40
+        },
+        {
+          "protocol": "vless",
+          "text": "vless 2",
+          "pressed": "false",
+          "left": 252.484375,
+          "top": 679.359375,
+          "right": 310.109375,
+          "bottom": 719.359375,
+          "width": 57.625,
+          "height": 40
+        },
+        {
+          "protocol": "vmess",
+          "text": "vmess 2",
+          "pressed": "false",
+          "left": 40,
+          "top": 725.359375,
+          "right": 104.703125,
+          "bottom": 765.359375,
+          "width": 64.703125,
+          "height": 40
+        }
+      ],
+      "countText": "共 6 个节点",
+      "emptyText": null
+    },
+    "1440/dark/nodes/search-name": {
+      "viewport": 1440,
+      "documentScrollWidth": 1440,
+      "card": {
+        "left": 148,
+        "top": 399.28125,
+        "right": 1348,
+        "bottom": 637.359375,
+        "width": 1200,
+        "height": 238.078125,
+        "scrollWidth": 1200,
+        "clientWidth": 1200
+      },
+      "grid": {
+        "left": 164,
+        "top": 553.359375,
+        "right": 1332,
+        "bottom": 621.359375,
+        "width": 1168,
+        "height": 68,
+        "scrollWidth": 1168,
+        "clientWidth": 1168,
+        "columns": "384px 384px 384px"
+      },
+      "chips": [
+        {
+          "protocol": "all",
+          "text": "全部 6",
+          "pressed": "true",
+          "left": 164,
+          "top": 517.359375,
+          "right": 217.203125,
+          "bottom": 541.359375,
+          "width": 53.203125,
+          "height": 24
+        },
+        {
+          "protocol": "hysteria2",
+          "text": "hysteria2 1",
+          "pressed": "false",
+          "left": 223.203125,
+          "top": 517.359375,
+          "right": 303.15625,
+          "bottom": 541.359375,
+          "width": 79.953125,
+          "height": 24
+        },
+        {
+          "protocol": "trojan",
+          "text": "trojan 1",
+          "pressed": "false",
+          "left": 309.15625,
+          "top": 517.359375,
+          "right": 370.484375,
+          "bottom": 541.359375,
+          "width": 61.328125,
+          "height": 24
+        },
+        {
+          "protocol": "vless",
+          "text": "vless 2",
+          "pressed": "false",
+          "left": 376.484375,
+          "top": 517.359375,
+          "right": 434.109375,
+          "bottom": 541.359375,
+          "width": 57.625,
+          "height": 24
+        },
+        {
+          "protocol": "vmess",
+          "text": "vmess 2",
+          "pressed": "false",
+          "left": 440.109375,
+          "top": 517.359375,
+          "right": 504.8125,
+          "bottom": 541.359375,
+          "width": 64.703125,
+          "height": 24
+        }
+      ],
+      "countText": "显示 2 / 6 个节点",
+      "emptyText": null
+    },
+    "1440/dark/nodes/search-server+protocol": {
+      "viewport": 1440,
+      "documentScrollWidth": 1440,
+      "card": {
+        "left": 148,
+        "top": 399.28125,
+        "right": 1348,
+        "bottom": 637.359375,
+        "width": 1200,
+        "height": 238.078125,
+        "scrollWidth": 1200,
+        "clientWidth": 1200
+      },
+      "grid": {
+        "left": 164,
+        "top": 553.359375,
+        "right": 1332,
+        "bottom": 621.359375,
+        "width": 1168,
+        "height": 68,
+        "scrollWidth": 1168,
+        "clientWidth": 1168,
+        "columns": "384px 384px 384px"
+      },
+      "chips": [
+        {
+          "protocol": "all",
+          "text": "全部 6",
+          "pressed": "false",
+          "left": 164,
+          "top": 517.359375,
+          "right": 217.203125,
+          "bottom": 541.359375,
+          "width": 53.203125,
+          "height": 24
+        },
+        {
+          "protocol": "hysteria2",
+          "text": "hysteria2 1",
+          "pressed": "false",
+          "left": 223.203125,
+          "top": 517.359375,
+          "right": 303.15625,
+          "bottom": 541.359375,
+          "width": 79.953125,
+          "height": 24
+        },
+        {
+          "protocol": "trojan",
+          "text": "trojan 1",
+          "pressed": "false",
+          "left": 309.15625,
+          "top": 517.359375,
+          "right": 370.484375,
+          "bottom": 541.359375,
+          "width": 61.328125,
+          "height": 24
+        },
+        {
+          "protocol": "vless",
+          "text": "vless 2",
+          "pressed": "true",
+          "left": 376.484375,
+          "top": 517.359375,
+          "right": 434.109375,
+          "bottom": 541.359375,
+          "width": 57.625,
+          "height": 24
+        },
+        {
+          "protocol": "vmess",
+          "text": "vmess 2",
+          "pressed": "false",
+          "left": 440.109375,
+          "top": 517.359375,
+          "right": 504.8125,
+          "bottom": 541.359375,
+          "width": 64.703125,
+          "height": 24
+        }
+      ],
+      "countText": "显示 1 / 6 个节点",
+      "emptyText": null
+    },
+    "1440/dark/nodes/sort-protocol": {
+      "viewport": 1440,
+      "documentScrollWidth": 1440,
+      "card": {
+        "left": 148,
+        "top": 399.28125,
+        "right": 1348,
+        "bottom": 731.859375,
+        "width": 1200,
+        "height": 332.578125,
+        "scrollWidth": 1200,
+        "clientWidth": 1200
+      },
+      "grid": {
+        "left": 164,
+        "top": 553.359375,
+        "right": 1332,
+        "bottom": 715.859375,
+        "width": 1168,
+        "height": 162.5,
+        "scrollWidth": 1168,
+        "clientWidth": 1168,
+        "columns": "384px 384px 384px"
+      },
+      "chips": [
+        {
+          "protocol": "all",
+          "text": "全部 6",
+          "pressed": "true",
+          "left": 164,
+          "top": 517.359375,
+          "right": 217.203125,
+          "bottom": 541.359375,
+          "width": 53.203125,
+          "height": 24
+        },
+        {
+          "protocol": "hysteria2",
+          "text": "hysteria2 1",
+          "pressed": "false",
+          "left": 223.203125,
+          "top": 517.359375,
+          "right": 303.15625,
+          "bottom": 541.359375,
+          "width": 79.953125,
+          "height": 24
+        },
+        {
+          "protocol": "trojan",
+          "text": "trojan 1",
+          "pressed": "false",
+          "left": 309.15625,
+          "top": 517.359375,
+          "right": 370.484375,
+          "bottom": 541.359375,
+          "width": 61.328125,
+          "height": 24
+        },
+        {
+          "protocol": "vless",
+          "text": "vless 2",
+          "pressed": "false",
+          "left": 376.484375,
+          "top": 517.359375,
+          "right": 434.109375,
+          "bottom": 541.359375,
+          "width": 57.625,
+          "height": 24
+        },
+        {
+          "protocol": "vmess",
+          "text": "vmess 2",
+          "pressed": "false",
+          "left": 440.109375,
+          "top": 517.359375,
+          "right": 504.8125,
+          "bottom": 541.359375,
+          "width": 64.703125,
+          "height": 24
+        }
+      ],
+      "countText": "共 6 个节点",
+      "emptyText": null
+    },
+    "1440/dark/nodes/empty": {
+      "viewport": 1440,
+      "documentScrollWidth": 1440,
+      "card": {
+        "left": 148,
+        "top": 399.28125,
+        "right": 1348,
+        "bottom": 751.75,
+        "width": 1200,
+        "height": 352.46875,
+        "scrollWidth": 1200,
+        "clientWidth": 1200
+      },
+      "grid": null,
+      "chips": [
+        {
+          "protocol": "all",
+          "text": "全部 6",
+          "pressed": "true",
+          "left": 164,
+          "top": 517.359375,
+          "right": 217.203125,
+          "bottom": 541.359375,
+          "width": 53.203125,
+          "height": 24
+        },
+        {
+          "protocol": "hysteria2",
+          "text": "hysteria2 1",
+          "pressed": "false",
+          "left": 223.203125,
+          "top": 517.359375,
+          "right": 303.15625,
+          "bottom": 541.359375,
+          "width": 79.953125,
+          "height": 24
+        },
+        {
+          "protocol": "trojan",
+          "text": "trojan 1",
+          "pressed": "false",
+          "left": 309.15625,
+          "top": 517.359375,
+          "right": 370.484375,
+          "bottom": 541.359375,
+          "width": 61.328125,
+          "height": 24
+        },
+        {
+          "protocol": "vless",
+          "text": "vless 2",
+          "pressed": "false",
+          "left": 376.484375,
+          "top": 517.359375,
+          "right": 434.109375,
+          "bottom": 541.359375,
+          "width": 57.625,
+          "height": 24
+        },
+        {
+          "protocol": "vmess",
+          "text": "vmess 2",
+          "pressed": "false",
+          "left": 440.109375,
+          "top": 517.359375,
+          "right": 504.8125,
+          "bottom": 541.359375,
+          "width": 64.703125,
+          "height": 24
+        }
+      ],
+      "countText": "显示 0 / 6 个节点",
+      "emptyText": "没有匹配的节点清除筛选"
+    },
+    "390/dark/filters": {
+      "viewport": 390,
+      "documentScrollWidth": 390,
+      "card": {
+        "left": 24,
+        "top": 525.28125,
+        "right": 366,
+        "bottom": 937.359375,
+        "width": 342,
+        "height": 412.078125,
+        "scrollWidth": 342,
+        "clientWidth": 342
+      },
+      "grid": {
+        "left": 40,
+        "top": 777.359375,
+        "right": 350,
+        "bottom": 921.359375,
+        "width": 310,
+        "height": 144,
+        "scrollWidth": 310,
+        "clientWidth": 310,
+        "columns": "310px"
+      },
+      "chips": [
+        {
+          "protocol": "all",
+          "text": "全部 6",
+          "pressed": "true",
+          "left": 40,
+          "top": 679.359375,
+          "right": 93.203125,
+          "bottom": 719.359375,
+          "width": 53.203125,
+          "height": 40
+        },
+        {
+          "protocol": "hysteria2",
+          "text": "hysteria2 1",
+          "pressed": "false",
+          "left": 99.203125,
+          "top": 679.359375,
+          "right": 179.15625,
+          "bottom": 719.359375,
+          "width": 79.953125,
+          "height": 40
+        },
+        {
+          "protocol": "trojan",
+          "text": "trojan 1",
+          "pressed": "false",
+          "left": 185.15625,
+          "top": 679.359375,
+          "right": 246.484375,
+          "bottom": 719.359375,
+          "width": 61.328125,
+          "height": 40
+        },
+        {
+          "protocol": "vless",
+          "text": "vless 2",
+          "pressed": "false",
+          "left": 252.484375,
+          "top": 679.359375,
+          "right": 310.109375,
+          "bottom": 719.359375,
+          "width": 57.625,
+          "height": 40
+        },
+        {
+          "protocol": "vmess",
+          "text": "vmess 2",
+          "pressed": "false",
+          "left": 40,
+          "top": 725.359375,
+          "right": 104.703125,
+          "bottom": 765.359375,
+          "width": 64.703125,
+          "height": 40
+        }
+      ],
+      "countText": "显示 2 / 6 个节点",
+      "emptyText": null
+    }
+  }
+}

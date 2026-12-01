@@ -138,8 +138,31 @@ export function sessionCountText(count: number): string {
     : t("sessions.countMany", { n: count });
 }
 
-/** IP 为空时显示占位文案。 */
+/** 当前会话之外还有几条会话；用来决定「退出其他设备」是否可用。 */
+export function otherSessionCount(sessions: readonly SessionLike[]): number {
+  return sessions.filter((session) => !session.current).length;
+}
+
+/** 是否还有别的设备在线（当前设备不计入）。 */
+export function hasOtherSessions(sessions: readonly SessionLike[]): boolean {
+  return otherSessionCount(sessions) > 0;
+}
+
+/**
+ * 「退出其他设备」确认框的后果文案：必须把即将退出的会话数量写进去。
+ * 中文没有单复数变化，但英文 1 条要单独用 `One` 键，避免 "1 sessions"。
+ */
+export function othersKickDescription(count: number): string {
+  return count === 1
+    ? t("sessions.kickOthersDescOne")
+    : t("sessions.kickOthersDesc", { n: count });
+}
+
+/**
+ * IP 为空时显示占位符 `—`，不显示空串或 0。
+ * 读屏软件通过调用方挂的 `title`（`sessions.unknownIp`）得到完整说明。
+ */
 export function ipLabel(ip: string | null | undefined): string {
   const value = (ip ?? "").trim();
-  return value || t("sessions.unknownIp");
+  return value || "—";
 }

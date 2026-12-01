@@ -2,10 +2,13 @@ import { useState } from "react";
 import { toast } from "sonner";
 import {
   CopyIcon,
+  ExternalLinkIcon,
   InfoIcon,
   Link2Icon,
   QrCodeIcon,
   RotateCcwIcon,
+  SearchIcon,
+  SearchXIcon,
   ServerIcon,
 } from "lucide-react";
 import {
@@ -29,6 +32,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -42,8 +46,24 @@ import { SubscriptionQrDialog } from "@/components/subscriptions/SubscriptionQrD
 import type { MeSummary } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { errorText } from "@/lib/errors";
+import { cn } from "@/lib/utils";
 import { absoluteSubscriptionUrl } from "@/lib/meSubscription";
+import {
+  DEFAULT_ME_NODE_FILTER,
+  ME_NODE_SORTS,
+  clearMeNodeFilters,
+  filterMeNodes,
+  hasMeNodeFilters,
+  nodeProtocolFacets,
+  type MeNodeFilterState,
+  type MeNodeSort,
+} from "@/lib/meNodeFilter";
 import { useResetSubscription } from "@/lib/queries";
+import {
+  SUBSCRIPTION_CLIENTS,
+  buildSubscriptionDeepLink,
+  subscriptionDeepLinkKind,
+} from "@/lib/subscriptionClients";
 import {
   DEFAULT_SUBSCRIPTION_FORMAT,
   SUBSCRIPTION_FORMAT_DESCRIPTIONS,
@@ -53,6 +73,37 @@ import {
 } from "@/lib/subscriptionFormats";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/time";
 import { useI18n, t } from "@/i18n";
+
+/** 一款客户端一张 chip；点击只切换订阅格式，不额外发请求。 */
+function ClientChip({
+  id,
+  active,
+  onClick,
+}: {
+  id: (typeof SUBSCRIPTION_CLIENTS)[number]["id"];
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <Button
+      type="button"
+      size="xs"
+      variant="outline"
+      aria-pressed={active}
+      data-slot="me-subscription-client"
+      data-client={id}
+      className={cn(
+        "rounded-full font-normal",
+        active
+          ? "border-primary/40 bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary"
+          : "text-muted-foreground",
+      )}
+      onClick={onClick}
+    >
+      {t(`me.subscription.clients.${id}`)}
+    </Button>
+  );
+}
 
 function SubscriptionCard({
   summary,
@@ -68,6 +119,10 @@ function SubscriptionCard({
   const [qrOpen, setQrOpen] = useState(false);
   const baseUrl = absoluteSubscriptionUrl(summary);
   const url = withSubscriptionFormat(baseUrl, format);
+  const deepLinkKind = subscriptionDeepLinkKind(format);
+  const deepLink = deepLinkKind
+    ? buildSubscriptionDeepLink(url, format)
+    : null;
 
   async function handleCopy() {
     if (await copyText(url)) {
@@ -159,6 +214,45 @@ function SubscriptionCard({
           </div>
         </div>
 
+        <div data-slot="me-subscription-import" className="space-y-2">
+          <div
+            data-slot="me-subscription-clients"
+            className="flex flex-wrap items-center gap-1.5"
+          >
+            <span className="me-1 shrink-0 text-xs text-muted-foreground">
+              {t("me.subscription.clientsLabel")}
+            </span>
+            {SUBSCRIPTION_CLIENTS.map((client) => (
+              <ClientChip
+                key={client.id}
+                id={client.id}
+                active={format === client.format}
+                onClick={() => setFormat(client.format)}
+              />
+            ))}
+          </div>
+          {deepLink && deepLinkKind ? (
+            <div
+              data-slot="me-subscription-open"
+              className="flex flex-wrap items-center gap-x-2 gap-y-1"
+            >
+              <Button asChild variant="outline" size="sm">
+                <a
+                  href={deepLink}
+                  data-slot="me-subscription-deeplink"
+                  data-deep-link-kind={deepLinkKind}
+                >
+                  <ExternalLinkIcon className="size-3.5" />
+                  {t(`me.subscription.openIn.${deepLinkKind}`)}
+                </a>
+              </Button>
+              <span className="text-xs text-muted-foreground">
+                {t("me.subscription.installFirst")}
+              </span>
+            </div>
+          ) : null}
+        </div>
+
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
           <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
             <InfoIcon className="mt-0.5 size-3.5 shrink-0" />
@@ -177,14 +271,54 @@ function SubscriptionCard({
           onOpenChange={setQrOpen}
           username={summary.user.username}
           url={url}
+          format={format}
         />
       ) : null}
     </Card>
   );
 }
 
+function ProtocolChip({
+  label,
+  value,
+  count,
+  active,
+  onSelect,
+}: {
+  label: string;
+  value: string | null;
+  count: number;
+  active: boolean;
+  onSelect: (value: string | null) => void;
+}) {
+  return (
+    <Button
+      type="button"
+      size="xs"
+      variant="outline"
+      aria-pressed={active}
+      data-slot="me-nodes-protocol"
+      data-protocol={value ?? "all"}
+      className={cn(
+        "gap-1 rounded-full px-2 font-normal",
+        active
+          ? "border-primary/40 bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary"
+          : "text-muted-foreground",
+      )}
+      onClick={() => onSelect(value)}
+    >
+      {label}
+      {" "}
+      <span className="tabular-nums opacity-70">{count}</span>
+    </Button>
+  );
+}
+
 function NodesCard({ summary }: { summary: MeSummary }) {
   useI18n();
+  const [filter, setFilter] = useState<MeNodeFilterState>(
+    DEFAULT_ME_NODE_FILTER,
+  );
   // 三种「0 节点」的前提不同，文案必须跟着变：
   // - 断流/过期/停用：恢复后才有；
   // - 没有套餐：开通后才有；
@@ -201,6 +335,19 @@ function NodesCard({ summary }: { summary: MeSummary }) {
       ? Math.floor(summary.nodes_unavailable)
       : 0;
 
+  const nodes = summary.nodes;
+  const facets = nodeProtocolFacets(nodes);
+  const filteredNodes = filterMeNodes(nodes, filter);
+  const filtering = hasMeNodeFilters(filter);
+
+  function updateFilter(patch: Partial<MeNodeFilterState>) {
+    setFilter((current) => ({ ...current, ...patch }));
+  }
+
+  function clearFilters() {
+    setFilter((current) => clearMeNodeFilters(current));
+  }
+
   return (
     <Card data-slot="me-nodes-card" className="gap-4">
       <CardHeader>
@@ -213,15 +360,16 @@ function NodesCard({ summary }: { summary: MeSummary }) {
         </CardDescription>
         <CardAction>
           <Badge
+            data-slot="me-nodes-count"
             variant="secondary"
             className="type-micro font-normal text-muted-foreground tabular-nums"
           >
-            {summary.nodes.length}
+            {nodes.length}
           </Badge>
         </CardAction>
       </CardHeader>
       <CardContent>
-        {summary.nodes.length === 0 ? (
+        {nodes.length === 0 ? (
           <EmptyState
             icon={ServerIcon}
             title={
@@ -240,37 +388,149 @@ function NodesCard({ summary }: { summary: MeSummary }) {
             }
           />
         ) : (
-          <ul
-            data-slot="me-nodes-grid"
-            className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3"
-          >
-            {summary.nodes.map((node) => (
-              <li
-                key={node.id}
-                data-slot="me-node-tile"
-                className="min-w-0 rounded-lg border border-border bg-muted/20 p-3"
+          <div className="space-y-3">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <div className="relative min-w-0 flex-1">
+                <SearchIcon
+                  aria-hidden="true"
+                  className="pointer-events-none absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+                />
+                <Input
+                  data-slot="me-nodes-search"
+                  type="search"
+                  value={filter.query}
+                  onChange={(event) => updateFilter({ query: event.target.value })}
+                  placeholder={t("me.nodes.searchPlaceholder")}
+                  aria-label={t("me.nodes.searchAria")}
+                  className="h-8 ps-8 text-xs"
+                />
+              </div>
+              <Select
+                value={filter.sort}
+                onValueChange={(value) =>
+                  updateFilter({ sort: value as MeNodeSort })
+                }
               >
-                <div className="flex items-start justify-between gap-2">
-                  <span
-                    className="min-w-0 truncate text-sm font-medium"
-                    title={node.name}
-                  >
-                    {node.name}
-                  </span>
-                  <Badge
+                <SelectTrigger
+                  size="sm"
+                  data-slot="me-nodes-sort"
+                  aria-label={t("me.nodes.sortAria")}
+                  className="h-8 w-full text-xs sm:w-[112px]"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent align="end">
+                  {ME_NODE_SORTS.map((option) => (
+                    <SelectItem
+                      key={option}
+                      value={option}
+                      className="text-xs"
+                    >
+                      {t(
+                        option === "name"
+                          ? "me.nodes.sortName"
+                          : "me.nodes.sortProtocol",
+                      )}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div
+              role="group"
+              aria-label={t("me.nodes.filterAria")}
+              className="flex flex-wrap items-center gap-1.5"
+            >
+              <ProtocolChip
+                label={t("me.nodes.filterAll")}
+                value={null}
+                count={nodes.length}
+                active={filter.protocol === null}
+                onSelect={(value) => updateFilter({ protocol: value })}
+              />
+              {facets.map((facet) => (
+                <ProtocolChip
+                  key={facet.protocol}
+                  label={facet.protocol}
+                  value={facet.protocol}
+                  count={facet.count}
+                  active={filter.protocol === facet.protocol}
+                  onSelect={(value) => updateFilter({ protocol: value })}
+                />
+              ))}
+              <span
+                data-slot="me-nodes-filter-count"
+                aria-live="polite"
+                className="ms-auto ps-1 text-xs text-muted-foreground tabular-nums"
+              >
+                {filtering
+                  ? t("me.nodes.filterCount", {
+                      shown: filteredNodes.length,
+                      total: nodes.length,
+                    })
+                  : t(
+                      nodes.length === 1
+                        ? "me.nodes.countOne"
+                        : "me.nodes.count",
+                      { total: nodes.length },
+                    )}
+              </span>
+            </div>
+
+            {filteredNodes.length === 0 ? (
+              <EmptyState
+                size="sm"
+                icon={SearchXIcon}
+                title={t("me.nodes.noMatch")}
+                action={
+                  <Button
+                    data-slot="me-nodes-clear"
                     variant="outline"
-                    className="shrink-0 border-transparent bg-primary/10 type-micro font-normal text-primary"
+                    size="sm"
+                    onClick={clearFilters}
                   >
-                    {node.protocol}
-                  </Badge>
-                </div>
-                <span className="mt-1.5 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-                  <ServerIcon className="size-3.5 shrink-0" />
-                  <span className="truncate">{node.server_name || "—"}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
+                    {t("me.nodes.clearFilters")}
+                  </Button>
+                }
+              />
+            ) : (
+              <ul
+                data-slot="me-nodes-grid"
+                className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3"
+              >
+                {filteredNodes.map((node) => (
+                  <li
+                    key={node.id}
+                    data-slot="me-node-tile"
+                    tabIndex={0}
+                    className="group min-w-0 rounded-lg border border-border bg-muted/20 p-3 transition-colors duration-150 hover:border-primary/30 hover:bg-muted/40 focus-visible:border-primary/40 focus-visible:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span
+                        className="line-clamp-2 min-w-0 break-words text-sm font-medium leading-snug"
+                        title={node.name}
+                      >
+                        {node.name}
+                      </span>
+                      <Badge
+                        variant="outline"
+                        className="shrink-0 border-transparent bg-primary/10 type-micro font-normal text-primary"
+                      >
+                        {node.protocol}
+                      </Badge>
+                    </div>
+                    <span className="mt-1.5 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                      <ServerIcon className="size-3.5 shrink-0" />
+                      <span className="truncate">
+                        {node.server_name || "—"}
+                      </span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         )}
         {unavailableCount > 0 ? (
           <p className="mt-3 text-xs text-muted-foreground">
@@ -349,7 +609,7 @@ function ResetSubscriptionDialog({
   );
 }
 
-/** 我的订阅：订阅链接（格式 / 复制 / 二维码 / 重置）+ 节点数 + 最近更新。 */
+/** 我的订阅：订阅链接（格式 / 客户端 / 复制 / 二维码 / 重置）+ 节点搜索与筛选。 */
 export default function MeSubscriptionPage() {
   useI18n();
   const summary = useMeShellSummary();

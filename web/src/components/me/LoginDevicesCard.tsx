@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { LogOutIcon } from "lucide-react";
+import { InfoIcon, Loader2Icon, LogOutIcon } from "lucide-react";
 import { toast } from "sonner";
 import { SessionList } from "@/components/sessions/SessionList";
 import {
@@ -27,6 +27,11 @@ import {
   useRevokeSession,
   useSessions,
 } from "@/lib/queries";
+import {
+  hasOtherSessions,
+  otherSessionCount,
+  othersKickDescription,
+} from "@/lib/sessions";
 import { t, useI18n } from "@/i18n";
 
 /** 把当前会话踢掉后立即跳登录页：Cookie 已由后端清除。 */
@@ -40,6 +45,9 @@ function leaveToLogin() {
  *
  * 「退出其他设备」属于卡片级动作，放在 CardHeader 里与标题同一行；
  * 不再落到列表上方，避免 1440 下出现「左上标题 + 右下按钮」的错位。
+ *
+ * 当前设备行只展示、不提供退出入口；只有当前会话时按钮置灰，
+ * 并在列表下方说明原因（「只有当前设备在登录」）。
  */
 export function LoginDevicesCard() {
   useI18n();
@@ -48,7 +56,10 @@ export function LoginDevicesCard() {
   const revokeOthers = useRevokeOtherSessions();
   const [confirmOthers, setConfirmOthers] = useState(false);
   const rows = sessions.data ?? [];
-  const hasOthers = rows.some((session) => !session.current);
+  const othersCount = otherSessionCount(rows);
+  const hasOthers = hasOtherSessions(rows);
+  const onlyCurrent =
+    !sessions.isPending && !sessions.isError && rows.length > 0 && !hasOthers;
 
   async function handleRevoke(session: LoginSession) {
     try {
@@ -65,6 +76,7 @@ export function LoginDevicesCard() {
   }
 
   async function handleRevokeOthers() {
+    if (!hasOthers) return;
     try {
       const result = await revokeOthers.mutateAsync();
       toast.success(t("sessions.kickedOthers", { n: result.revoked }));
@@ -81,21 +93,27 @@ export function LoginDevicesCard() {
         <CardTitle className="flex min-w-0 items-center self-stretch truncate text-sm font-medium">
           {t("sessions.title")}
         </CardTitle>
-        {hasOthers ? (
-          <Button
-            data-slot="me-revoke-others"
-            variant="outline"
-            size="sm"
-            className="shrink-0 whitespace-nowrap"
-            disabled={revokeOthers.isPending}
-            onClick={() => setConfirmOthers(true)}
-          >
+        <Button
+          data-slot="me-revoke-others"
+          variant="outline"
+          size="sm"
+          className="shrink-0 whitespace-nowrap"
+          disabled={!hasOthers || revokeOthers.isPending}
+          title={hasOthers ? undefined : t("sessions.onlyCurrent")}
+          aria-describedby={onlyCurrent ? "me-only-current" : undefined}
+          onClick={() => setConfirmOthers(true)}
+        >
+          {revokeOthers.isPending ? (
+            <Loader2Icon className="size-3.5 animate-spin" aria-hidden="true" />
+          ) : (
             <LogOutIcon className="size-3.5" aria-hidden="true" />
-            {t("sessions.kickOthers")}
-          </Button>
-        ) : null}
+          )}
+          {revokeOthers.isPending
+            ? t("sessions.kicking")
+            : t("sessions.kickOthers")}
+        </Button>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-3">
         <SessionList
           sessions={rows}
           pending={sessions.isPending}
@@ -108,7 +126,19 @@ export function LoginDevicesCard() {
           onRetry={() => void sessions.refetch()}
           onRevoke={handleRevoke}
           revokingId={revoke.isPending ? revoke.variables : null}
+          protectCurrent
         />
+
+        {onlyCurrent ? (
+          <p
+            id="me-only-current"
+            data-slot="me-only-current"
+            className="flex items-center gap-1.5 rounded-lg bg-muted/40 px-3 py-2 text-xs text-muted-foreground"
+          >
+            <InfoIcon className="size-3.5 shrink-0" aria-hidden="true" />
+            {t("sessions.onlyCurrent")}
+          </p>
+        ) : null}
       </CardContent>
 
       <AlertDialog
@@ -125,7 +155,7 @@ export function LoginDevicesCard() {
             </AlertDialogMedia>
             <AlertDialogTitle>{t("sessions.kickOthersTitle")}</AlertDialogTitle>
             <AlertDialogDescription>
-              {t("sessions.kickOthersDesc")}
+              {othersKickDescription(othersCount)}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -133,14 +163,21 @@ export function LoginDevicesCard() {
               {t("common.cancel")}
             </AlertDialogCancel>
             <AlertDialogAction
+              data-slot="me-revoke-others-confirm"
               variant="destructive"
               disabled={revokeOthers.isPending}
+              aria-busy={revokeOthers.isPending}
               onClick={(event) => {
                 event.preventDefault();
                 void handleRevokeOthers();
               }}
             >
-              {t("sessions.kickOthersConfirm")}
+              {revokeOthers.isPending ? (
+                <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />
+              ) : null}
+              {revokeOthers.isPending
+                ? t("sessions.kicking")
+                : t("sessions.kickOthersConfirm")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

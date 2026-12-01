@@ -1,0 +1,154 @@
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { TriangleAlertIcon, XIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  RENEWAL_NOTICE_STORAGE_KEY,
+  RENEWAL_NOTICE_TTL_MS,
+  dismissalActive,
+  parseRenewalDismissal,
+  renewalNotice,
+  type RenewalDismissal,
+  type RenewalNotice,
+} from "@/lib/meRenewalNotice";
+import { cn } from "@/lib/utils";
+import { useI18n, type TFunction } from "@/i18n";
+
+/** 读取关闭记录；隐私模式 / 存储被禁用时当作没关闭过。 */
+function readDismissal(): RenewalDismissal | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return parseRenewalDismissal(
+      window.localStorage.getItem(RENEWAL_NOTICE_STORAGE_KEY),
+    );
+  } catch {
+    return null;
+  }
+}
+
+/** 写入关闭记录；写不进去也不能让按钮看起来没反应，内存状态仍会隐藏。 */
+function persistDismissal(record: RenewalDismissal): void {
+  try {
+    window.localStorage.setItem(
+      RENEWAL_NOTICE_STORAGE_KEY,
+      JSON.stringify(record),
+    );
+  } catch {
+    // ignore storage access errors
+  }
+}
+
+/** 关闭时间；放在组件外，避免在渲染函数里直接调用 `Date.now()`。 */
+function closeNow(): number {
+  return Date.now();
+}
+
+function messageFor(t: TFunction, notice: RenewalNotice): string {
+  switch (notice.kind) {
+    case "expired":
+      return t("me.renewal.expired");
+    case "exhausted":
+      return t("me.renewal.exhausted");
+    case "expiring":
+      return notice.daysLeft === 1
+        ? t("me.renewal.expiringSoonOne")
+        : t("me.renewal.expiringSoon", { days: notice.daysLeft });
+    case "usage":
+      return t("me.renewal.usageHigh", { percent: notice.percent });
+  }
+}
+
+/**
+ * 概览顶部（套餐卡上方）的续费提醒。
+ *
+ * 只负责展示与关闭；优先级判断在 `lib/meRenewalNotice.ts`。
+ * - 渲染时才有高度，没有提醒 / 已关闭时不占空间；
+ * - `role="status"` + `aria-live="polite"`，读屏会在提醒出现时播报；
+ * - 关闭记录带 `kind`，24 小时内隐藏同一种提醒，条件升级会重新出现。
+ */
+export function MeRenewalNotice(props: {
+  daysLeft: number | null | undefined;
+  remainingBytes: number | null | undefined;
+  usedBytes: number | null | undefined;
+  limitBytes: number | null | undefined;
+}) {
+  const { t } = useI18n();
+  const notice = renewalNotice(props);
+  const [dismissal, setDismissal] = useState<RenewalDismissal | null>(
+    readDismissal,
+  );
+  const [now, setNow] = useState(() => Date.now());
+
+  const dismissed = notice
+    ? dismissalActive(dismissal, notice.kind, now)
+    : false;
+  const kind = notice?.kind;
+
+  // 页面一直开着时，24 小时到点自动恢复；不要求用户刷新。
+  useEffect(() => {
+    if (!dismissal || dismissed || !kind || dismissal.kind !== kind) return;
+
+    const remaining = dismissal.at + RENEWAL_NOTICE_TTL_MS - Date.now();
+    if (remaining <= 0) return;
+
+    const timer = window.setTimeout(
+      () => setNow(Date.now()),
+      remaining + 60,
+    );
+    return () => window.clearTimeout(timer);
+  }, [dismissal, dismissed, kind]);
+
+  if (!notice || dismissed) return null;
+
+  const close = () => {
+    const record = { kind: notice.kind, at: closeNow() };
+    persistDismissal(record);
+    setDismissal(record);
+    // `now` 可能停在挂载时刻；不推进的话 age 会是负数，判断仍算「未关闭」。
+    setNow(record.at);
+  };
+
+  return (
+    <div
+      data-slot="me-renewal-notice"
+      data-kind={notice.kind}
+      data-tone={notice.tone}
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+      className={cn(
+        // 固定最小高度：四种提醒在 390 下都至少两行高，避免切换条件时
+        // 卡片位置上下跳；没有提醒时整个节点不渲染，不占空间。
+        "flex min-h-12 max-sm:min-h-14 items-center gap-2 rounded-lg border px-3 py-2 text-sm",
+        notice.tone === "destructive"
+          ? "border-destructive/25 bg-destructive/10 text-destructive"
+          : "border-warning/25 bg-warning/10 text-warning",
+      )}
+    >
+      <TriangleAlertIcon aria-hidden="true" className="size-4 shrink-0" />
+      <p
+        data-slot="me-renewal-message"
+        className="min-w-0 flex-1 text-pretty leading-5"
+      >
+        {messageFor(t, notice)}
+      </p>
+      <Button asChild size="sm" variant="secondary" className="shrink-0">
+        <Link to="/me/packages" data-renewal-cta="true">
+          {t("me.renewal.viewPackages")}
+        </Link>
+      </Button>
+      <Button
+        type="button"
+        size="icon-xs"
+        variant="ghost"
+        data-slot="me-renewal-dismiss"
+        aria-label={t("me.renewal.dismiss")}
+        title={t("me.renewal.dismiss")}
+        onClick={close}
+        className="shrink-0 opacity-70 hover:opacity-100"
+      >
+        <XIcon aria-hidden="true" />
+      </Button>
+    </div>
+  );
+}
