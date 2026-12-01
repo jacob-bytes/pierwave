@@ -9,6 +9,7 @@ import {
 import { BrowserRouter } from "react-router-dom";
 import App from "./App";
 import { Toaster } from "@/components/ui/sonner";
+import { ApiError } from "@/lib/api";
 import { isUnauthorized } from "@/lib/queries";
 import { loginUrlFor } from "@/lib/auth";
 import { initTheme } from "@/lib/theme";
@@ -22,9 +23,14 @@ initTheme();
 /**
  * 会话过期统一回登录页：所有 query / mutation 的 401 都走这里，
  * 避免每个页面各写一遍。登录页自身的 401（密码错误）不重定向。
+ *
+ * 例外：改密码时后端用 401 + `auth.wrong_password` 表示「当前密码错误」，
+ * 它不说明会话失效。这种 401 必须留在对话框里显示后端错误，否则用户只是
+ * 输错一次旧密码就被踢回登录页，错误也被吞掉。
  */
 function handleAuthError(error: unknown) {
   if (!isUnauthorized(error)) return;
+  if (error instanceof ApiError && error.code === "auth.wrong_password") return;
   const { pathname, search, hash } = window.location;
   if (pathname === "/login") return;
   window.location.replace(loginUrlFor(pathname, search, hash));

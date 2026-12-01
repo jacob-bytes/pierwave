@@ -1,0 +1,1968 @@
+{
+  "base": "http://127.0.0.1:58855",
+  "dist": "web/dist",
+  "generatedAt": "2026-12-01T14:25:43.598Z",
+  "screenshots": [
+    "card-1440-dark.png",
+    "dialog-1440-dark.png",
+    "validation-min-1440-dark.png",
+    "validation-mismatch-1440-dark.png",
+    "validation-same-1440-dark.png",
+    "success-1440-dark.png",
+    "failure-1440-dark.png",
+    "card-1440-light.png",
+    "dialog-1440-light.png",
+    "validation-min-1440-light.png",
+    "validation-mismatch-1440-light.png",
+    "validation-same-1440-light.png",
+    "success-1440-light.png",
+    "failure-1440-light.png",
+    "card-390-dark.png",
+    "dialog-390-dark.png",
+    "validation-min-390-dark.png",
+    "validation-mismatch-390-dark.png",
+    "validation-same-390-dark.png",
+    "success-390-dark.png",
+    "failure-390-dark.png",
+    "card-390-light.png",
+    "dialog-390-light.png",
+    "reveal-390-light.png",
+    "validation-min-390-light.png",
+    "validation-mismatch-390-light.png",
+    "validation-same-390-light.png",
+    "success-390-light.png",
+    "failure-390-light.png",
+    "card-en-390-light.png",
+    "dialog-en-390-light.png",
+    "reveal-en-390-light.png",
+    "validation-min-en-390-light.png",
+    "validation-mismatch-en-390-light.png",
+    "validation-same-en-390-light.png",
+    "success-en-390-light.png",
+    "failure-en-390-light.png"
+  ],
+  "checks": [
+    {
+      "name": "zh-CN 1440x1000 dark: theme applied",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"innerHeight\":1000,\"scrollWidth\":1440,\"bodyScrollWidth\":1440,\"theme\":\"dark\",\"dark\":true}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: card is below the login-devices card",
+      "ok": true,
+      "detail": "{\"card\":{\"x\":148,\"y\":970.921875,\"width\":1200,\"height\":108},\"login\":{\"x\":148,\"y\":710.765625,\"width\":1200,\"height\":244.15625}}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: card title",
+      "ok": true,
+      "detail": "账户安全 修改密码 修改后其他设备会退出登录，需要重新登录；当前设备保持登录。"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: card action",
+      "ok": true,
+      "detail": "账户安全 修改密码 修改后其他设备会退出登录，需要重新登录；当前设备保持登录。"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: card states the consequence",
+      "ok": true,
+      "detail": "账户安全 修改密码 修改后其他设备会退出登录，需要重新登录；当前设备保持登录。"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: no username inside the card",
+      "ok": true,
+      "detail": "账户安全 修改密码 修改后其他设备会退出登录，需要重新登录；当前设备保持登录。"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: card fits the viewport",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":970.921875,\"width\":1200,\"height\":108}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: no horizontal overflow (card state)",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"innerHeight\":1000,\"scrollWidth\":1440,\"bodyScrollWidth\":1440,\"theme\":\"dark\",\"dark\":true}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: dialog opens with the title",
+      "ok": true,
+      "detail": "修改密码 修改成功后，除当前设备外的其它登录会话会立即下线；当前会话保持有效。 当前密码 * 新密码 * 至少 8 位，且不能与当前密码相同 确认新密码 * 取消 确认修改"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: three labelled password fields",
+      "ok": true,
+      "detail": "修改密码 修改成功后，除当前设备外的其它登录会话会立即下线；当前会话保持有效。 当前密码 * 新密码 * 至少 8 位，且不能与当前密码相同 确认新密码 * 取消 确认修改"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: old field exists and is masked",
+      "ok": true,
+      "detail": "{\"found\":true,\"type\":\"password\",\"autoComplete\":\"current-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"当前密码*\"}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: old field label",
+      "ok": true,
+      "detail": "当前密码*"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: old field is required for AT",
+      "ok": true,
+      "detail": "true"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: next field exists and is masked",
+      "ok": true,
+      "detail": "{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"change-password-new-hint\",\"description\":\"至少 8 位，且不能与当前密码相同\",\"label\":\"新密码*\"}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: next field label",
+      "ok": true,
+      "detail": "新密码*"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: next field is required for AT",
+      "ok": true,
+      "detail": "true"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: confirm field exists and is masked",
+      "ok": true,
+      "detail": "{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"确认新密码*\"}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: confirm field label",
+      "ok": true,
+      "detail": "确认新密码*"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: confirm field is required for AT",
+      "ok": true,
+      "detail": "true"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: autocomplete hints",
+      "ok": true,
+      "detail": "{\"old\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"current-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"当前密码*\"},\"next\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"change-password-new-hint\",\"description\":\"至少 8 位，且不能与当前密码相同\",\"label\":\"新密码*\"},\"confirm\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"确认新密码*\"}}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: dialog fits the viewport",
+      "ok": true,
+      "detail": "{\"x\":528,\"y\":286.7734375,\"width\":384,\"height\":426.453125}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: reveal turns the field into text",
+      "ok": true,
+      "detail": "{\"type\":\"text\",\"label\":\"隐藏密码\",\"pressed\":\"true\"}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: short password rejected",
+      "ok": true,
+      "detail": "{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"true\",\"required\":\"true\",\"describedBy\":\"change-password-new-error\",\"description\":\"新密码至少 8 位\",\"label\":\"新密码*\"}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: min error is wired with aria-describedby + aria-invalid",
+      "ok": true,
+      "detail": "{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"true\",\"required\":\"true\",\"describedBy\":\"change-password-new-error\",\"description\":\"新密码至少 8 位\",\"label\":\"新密码*\"}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: min error does not flag the other fields",
+      "ok": true,
+      "detail": "{\"old\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"current-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"当前密码*\"},\"next\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"true\",\"required\":\"true\",\"describedBy\":\"change-password-new-error\",\"description\":\"新密码至少 8 位\",\"label\":\"新密码*\"},\"confirm\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"确认新密码*\"}}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: invalid form sends no request",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: confirmation mismatch rejected",
+      "ok": true,
+      "detail": "{\"next\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"change-password-new-hint\",\"description\":\"至少 8 位，且不能与当前密码相同\",\"label\":\"新密码*\"},\"confirm\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"true\",\"required\":\"true\",\"describedBy\":\"change-password-confirm-error\",\"description\":\"两次输入的新密码不一致\",\"label\":\"确认新密码*\"}}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: mismatch clears the min error",
+      "ok": true,
+      "detail": "{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"change-password-new-hint\",\"description\":\"至少 8 位，且不能与当前密码相同\",\"label\":\"新密码*\"}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: still no request on mismatch",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: new == old rejected",
+      "ok": true,
+      "detail": "{\"next\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"true\",\"required\":\"true\",\"describedBy\":\"change-password-new-error\",\"description\":\"新密码不能与当前密码相同\",\"label\":\"新密码*\"},\"confirm\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"确认新密码*\"}}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: same-as-old clears the mismatch error",
+      "ok": true,
+      "detail": "{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"确认新密码*\"}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: still no request on same-as-old",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: submit payload is exactly old + new",
+      "ok": true,
+      "detail": "{\"method\":\"POST\",\"body\":{\"old_password\":\"old-password-123\",\"new_password\":\"new-password-123\"}}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: success toast names the other-device sign-out",
+      "ok": true,
+      "detail": "密码已修改，其它设备已下线 当前设备的会话仍然有效，无需重新登录。"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: success toast explains the current device stays signed in",
+      "ok": true,
+      "detail": "密码已修改，其它设备已下线 当前设备的会话仍然有效，无需重新登录。"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: dialog closes after success",
+      "ok": true,
+      "detail": "dialog still open"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: no horizontal overflow (success)",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"innerHeight\":1000,\"scrollWidth\":1440,\"bodyScrollWidth\":1440,\"theme\":\"dark\",\"dark\":true}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: failure toast shows the backend reason",
+      "ok": true,
+      "detail": "旧密码错误"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: failure stays inline in the dialog",
+      "ok": true,
+      "detail": "修改密码 修改成功后，除当前设备外的其它登录会话会立即下线；当前会话保持有效。 当前密码 * 新密码 * 至少 8 位，且不能与当前密码相同 确认新密码 * 操作失败 旧密码错误 取消 确认修改"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: dialog stays open after failure",
+      "ok": true,
+      "detail": "dialog closed"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: wrong password does not redirect to /login",
+      "ok": true,
+      "detail": "http://127.0.0.1:58855/me"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: failure payload is the attempted change",
+      "ok": true,
+      "detail": "[{\"method\":\"POST\",\"body\":{\"old_password\":\"wrong-password-123\",\"new_password\":\"new-password-123\"}}]"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: no horizontal overflow (failure)",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"innerHeight\":1000,\"scrollWidth\":1440,\"bodyScrollWidth\":1440,\"theme\":\"dark\",\"dark\":true}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark: no unexpected console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: theme applied",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"innerHeight\":1000,\"scrollWidth\":1440,\"bodyScrollWidth\":1440,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: card is below the login-devices card",
+      "ok": true,
+      "detail": "{\"card\":{\"x\":148,\"y\":970.921875,\"width\":1200,\"height\":108},\"login\":{\"x\":148,\"y\":710.765625,\"width\":1200,\"height\":244.15625}}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: card title",
+      "ok": true,
+      "detail": "账户安全 修改密码 修改后其他设备会退出登录，需要重新登录；当前设备保持登录。"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: card action",
+      "ok": true,
+      "detail": "账户安全 修改密码 修改后其他设备会退出登录，需要重新登录；当前设备保持登录。"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: card states the consequence",
+      "ok": true,
+      "detail": "账户安全 修改密码 修改后其他设备会退出登录，需要重新登录；当前设备保持登录。"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: no username inside the card",
+      "ok": true,
+      "detail": "账户安全 修改密码 修改后其他设备会退出登录，需要重新登录；当前设备保持登录。"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: card fits the viewport",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":970.921875,\"width\":1200,\"height\":108}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: no horizontal overflow (card state)",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"innerHeight\":1000,\"scrollWidth\":1440,\"bodyScrollWidth\":1440,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: dialog opens with the title",
+      "ok": true,
+      "detail": "修改密码 修改成功后，除当前设备外的其它登录会话会立即下线；当前会话保持有效。 当前密码 * 新密码 * 至少 8 位，且不能与当前密码相同 确认新密码 * 取消 确认修改"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: three labelled password fields",
+      "ok": true,
+      "detail": "修改密码 修改成功后，除当前设备外的其它登录会话会立即下线；当前会话保持有效。 当前密码 * 新密码 * 至少 8 位，且不能与当前密码相同 确认新密码 * 取消 确认修改"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: old field exists and is masked",
+      "ok": true,
+      "detail": "{\"found\":true,\"type\":\"password\",\"autoComplete\":\"current-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"当前密码*\"}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: old field label",
+      "ok": true,
+      "detail": "当前密码*"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: old field is required for AT",
+      "ok": true,
+      "detail": "true"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: next field exists and is masked",
+      "ok": true,
+      "detail": "{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"change-password-new-hint\",\"description\":\"至少 8 位，且不能与当前密码相同\",\"label\":\"新密码*\"}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: next field label",
+      "ok": true,
+      "detail": "新密码*"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: next field is required for AT",
+      "ok": true,
+      "detail": "true"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: confirm field exists and is masked",
+      "ok": true,
+      "detail": "{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"确认新密码*\"}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: confirm field label",
+      "ok": true,
+      "detail": "确认新密码*"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: confirm field is required for AT",
+      "ok": true,
+      "detail": "true"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: autocomplete hints",
+      "ok": true,
+      "detail": "{\"old\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"current-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"当前密码*\"},\"next\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"change-password-new-hint\",\"description\":\"至少 8 位，且不能与当前密码相同\",\"label\":\"新密码*\"},\"confirm\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"确认新密码*\"}}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: dialog fits the viewport",
+      "ok": true,
+      "detail": "{\"x\":528,\"y\":286.7734375,\"width\":384,\"height\":426.453125}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: reveal turns the field into text",
+      "ok": true,
+      "detail": "{\"type\":\"text\",\"label\":\"隐藏密码\",\"pressed\":\"true\"}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: short password rejected",
+      "ok": true,
+      "detail": "{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"true\",\"required\":\"true\",\"describedBy\":\"change-password-new-error\",\"description\":\"新密码至少 8 位\",\"label\":\"新密码*\"}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: min error is wired with aria-describedby + aria-invalid",
+      "ok": true,
+      "detail": "{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"true\",\"required\":\"true\",\"describedBy\":\"change-password-new-error\",\"description\":\"新密码至少 8 位\",\"label\":\"新密码*\"}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: min error does not flag the other fields",
+      "ok": true,
+      "detail": "{\"old\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"current-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"当前密码*\"},\"next\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"true\",\"required\":\"true\",\"describedBy\":\"change-password-new-error\",\"description\":\"新密码至少 8 位\",\"label\":\"新密码*\"},\"confirm\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"确认新密码*\"}}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: invalid form sends no request",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: confirmation mismatch rejected",
+      "ok": true,
+      "detail": "{\"next\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"change-password-new-hint\",\"description\":\"至少 8 位，且不能与当前密码相同\",\"label\":\"新密码*\"},\"confirm\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"true\",\"required\":\"true\",\"describedBy\":\"change-password-confirm-error\",\"description\":\"两次输入的新密码不一致\",\"label\":\"确认新密码*\"}}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: mismatch clears the min error",
+      "ok": true,
+      "detail": "{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"change-password-new-hint\",\"description\":\"至少 8 位，且不能与当前密码相同\",\"label\":\"新密码*\"}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: still no request on mismatch",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: new == old rejected",
+      "ok": true,
+      "detail": "{\"next\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"true\",\"required\":\"true\",\"describedBy\":\"change-password-new-error\",\"description\":\"新密码不能与当前密码相同\",\"label\":\"新密码*\"},\"confirm\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"确认新密码*\"}}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: same-as-old clears the mismatch error",
+      "ok": true,
+      "detail": "{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"确认新密码*\"}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: still no request on same-as-old",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: submit payload is exactly old + new",
+      "ok": true,
+      "detail": "{\"method\":\"POST\",\"body\":{\"old_password\":\"old-password-123\",\"new_password\":\"new-password-123\"}}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: success toast names the other-device sign-out",
+      "ok": true,
+      "detail": "密码已修改，其它设备已下线 当前设备的会话仍然有效，无需重新登录。"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: success toast explains the current device stays signed in",
+      "ok": true,
+      "detail": "密码已修改，其它设备已下线 当前设备的会话仍然有效，无需重新登录。"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: dialog closes after success",
+      "ok": true,
+      "detail": "dialog still open"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: no horizontal overflow (success)",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"innerHeight\":1000,\"scrollWidth\":1440,\"bodyScrollWidth\":1440,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: failure toast shows the backend reason",
+      "ok": true,
+      "detail": "旧密码错误"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: failure stays inline in the dialog",
+      "ok": true,
+      "detail": "修改密码 修改成功后，除当前设备外的其它登录会话会立即下线；当前会话保持有效。 当前密码 * 新密码 * 至少 8 位，且不能与当前密码相同 确认新密码 * 操作失败 旧密码错误 取消 确认修改"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: dialog stays open after failure",
+      "ok": true,
+      "detail": "dialog closed"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: wrong password does not redirect to /login",
+      "ok": true,
+      "detail": "http://127.0.0.1:58855/me"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: failure payload is the attempted change",
+      "ok": true,
+      "detail": "[{\"method\":\"POST\",\"body\":{\"old_password\":\"wrong-password-123\",\"new_password\":\"new-password-123\"}}]"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: no horizontal overflow (failure)",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"innerHeight\":1000,\"scrollWidth\":1440,\"bodyScrollWidth\":1440,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 1440x1000 light: no unexpected console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 390x844 dark: theme applied",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"bodyScrollWidth\":390,\"theme\":\"dark\",\"dark\":true}"
+    },
+    {
+      "name": "zh-CN 390x844 dark: card is below the login-devices card",
+      "ok": true,
+      "detail": "{\"card\":{\"x\":24,\"y\":1381.09375,\"width\":342,\"height\":136},\"login\":{\"x\":24,\"y\":1056.9375,\"width\":342,\"height\":308.15625}}"
+    },
+    {
+      "name": "zh-CN 390x844 dark: card title",
+      "ok": true,
+      "detail": "账户安全 修改密码 修改后其他设备会退出登录，需要重新登录；当前设备保持登录。"
+    },
+    {
+      "name": "zh-CN 390x844 dark: card action",
+      "ok": true,
+      "detail": "账户安全 修改密码 修改后其他设备会退出登录，需要重新登录；当前设备保持登录。"
+    },
+    {
+      "name": "zh-CN 390x844 dark: card states the consequence",
+      "ok": true,
+      "detail": "账户安全 修改密码 修改后其他设备会退出登录，需要重新登录；当前设备保持登录。"
+    },
+    {
+      "name": "zh-CN 390x844 dark: no username inside the card",
+      "ok": true,
+      "detail": "账户安全 修改密码 修改后其他设备会退出登录，需要重新登录；当前设备保持登录。"
+    },
+    {
+      "name": "zh-CN 390x844 dark: card fits the viewport",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":1381.09375,\"width\":342,\"height\":136}"
+    },
+    {
+      "name": "zh-CN 390x844 dark: no horizontal overflow (card state)",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"bodyScrollWidth\":390,\"theme\":\"dark\",\"dark\":true}"
+    },
+    {
+      "name": "zh-CN 390x844 dark: dialog opens with the title",
+      "ok": true,
+      "detail": "修改密码 修改成功后，除当前设备外的其它登录会话会立即下线；当前会话保持有效。 当前密码 * 新密码 * 至少 8 位，且不能与当前密码相同 确认新密码 * 取消 确认修改"
+    },
+    {
+      "name": "zh-CN 390x844 dark: three labelled password fields",
+      "ok": true,
+      "detail": "修改密码 修改成功后，除当前设备外的其它登录会话会立即下线；当前会话保持有效。 当前密码 * 新密码 * 至少 8 位，且不能与当前密码相同 确认新密码 * 取消 确认修改"
+    },
+    {
+      "name": "zh-CN 390x844 dark: old field exists and is masked",
+      "ok": true,
+      "detail": "{\"found\":true,\"type\":\"password\",\"autoComplete\":\"current-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"当前密码*\"}"
+    },
+    {
+      "name": "zh-CN 390x844 dark: old field label",
+      "ok": true,
+      "detail": "当前密码*"
+    },
+    {
+      "name": "zh-CN 390x844 dark: old field is required for AT",
+      "ok": true,
+      "detail": "true"
+    },
+    {
+      "name": "zh-CN 390x844 dark: next field exists and is masked",
+      "ok": true,
+      "detail": "{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"change-password-new-hint\",\"description\":\"至少 8 位，且不能与当前密码相同\",\"label\":\"新密码*\"}"
+    },
+    {
+      "name": "zh-CN 390x844 dark: next field label",
+      "ok": true,
+      "detail": "新密码*"
+    },
+    {
+      "name": "zh-CN 390x844 dark: next field is required for AT",
+      "ok": true,
+      "detail": "true"
+    },
+    {
+      "name": "zh-CN 390x844 dark: confirm field exists and is masked",
+      "ok": true,
+      "detail": "{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"确认新密码*\"}"
+    },
+    {
+      "name": "zh-CN 390x844 dark: confirm field label",
+      "ok": true,
+      "detail": "确认新密码*"
+    },
+    {
+      "name": "zh-CN 390x844 dark: confirm field is required for AT",
+      "ok": true,
+      "detail": "true"
+    },
+    {
+      "name": "zh-CN 390x844 dark: autocomplete hints",
+      "ok": true,
+      "detail": "{\"old\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"current-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"当前密码*\"},\"next\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"change-password-new-hint\",\"description\":\"至少 8 位，且不能与当前密码相同\",\"label\":\"新密码*\"},\"confirm\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"确认新密码*\"}}"
+    },
+    {
+      "name": "zh-CN 390x844 dark: dialog fits the viewport",
+      "ok": true,
+      "detail": "{\"x\":16,\"y\":180.7734375,\"width\":358,\"height\":482.453125}"
+    },
+    {
+      "name": "zh-CN 390x844 dark: reveal turns the field into text",
+      "ok": true,
+      "detail": "{\"type\":\"text\",\"label\":\"隐藏密码\",\"pressed\":\"true\"}"
+    },
+    {
+      "name": "zh-CN 390x844 dark: short password rejected",
+      "ok": true,
+      "detail": "{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"true\",\"required\":\"true\",\"describedBy\":\"change-password-new-error\",\"description\":\"新密码至少 8 位\",\"label\":\"新密码*\"}"
+    },
+    {
+      "name": "zh-CN 390x844 dark: min error is wired with aria-describedby + aria-invalid",
+      "ok": true,
+      "detail": "{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"true\",\"required\":\"true\",\"describedBy\":\"change-password-new-error\",\"description\":\"新密码至少 8 位\",\"label\":\"新密码*\"}"
+    },
+    {
+      "name": "zh-CN 390x844 dark: min error does not flag the other fields",
+      "ok": true,
+      "detail": "{\"old\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"current-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"当前密码*\"},\"next\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"true\",\"required\":\"true\",\"describedBy\":\"change-password-new-error\",\"description\":\"新密码至少 8 位\",\"label\":\"新密码*\"},\"confirm\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"确认新密码*\"}}"
+    },
+    {
+      "name": "zh-CN 390x844 dark: invalid form sends no request",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "zh-CN 390x844 dark: confirmation mismatch rejected",
+      "ok": true,
+      "detail": "{\"next\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"change-password-new-hint\",\"description\":\"至少 8 位，且不能与当前密码相同\",\"label\":\"新密码*\"},\"confirm\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"true\",\"required\":\"true\",\"describedBy\":\"change-password-confirm-error\",\"description\":\"两次输入的新密码不一致\",\"label\":\"确认新密码*\"}}"
+    },
+    {
+      "name": "zh-CN 390x844 dark: mismatch clears the min error",
+      "ok": true,
+      "detail": "{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"change-password-new-hint\",\"description\":\"至少 8 位，且不能与当前密码相同\",\"label\":\"新密码*\"}"
+    },
+    {
+      "name": "zh-CN 390x844 dark: still no request on mismatch",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "zh-CN 390x844 dark: new == old rejected",
+      "ok": true,
+      "detail": "{\"next\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"true\",\"required\":\"true\",\"describedBy\":\"change-password-new-error\",\"description\":\"新密码不能与当前密码相同\",\"label\":\"新密码*\"},\"confirm\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"确认新密码*\"}}"
+    },
+    {
+      "name": "zh-CN 390x844 dark: same-as-old clears the mismatch error",
+      "ok": true,
+      "detail": "{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"确认新密码*\"}"
+    },
+    {
+      "name": "zh-CN 390x844 dark: still no request on same-as-old",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "zh-CN 390x844 dark: submit payload is exactly old + new",
+      "ok": true,
+      "detail": "{\"method\":\"POST\",\"body\":{\"old_password\":\"old-password-123\",\"new_password\":\"new-password-123\"}}"
+    },
+    {
+      "name": "zh-CN 390x844 dark: success toast names the other-device sign-out",
+      "ok": true,
+      "detail": "密码已修改，其它设备已下线 当前设备的会话仍然有效，无需重新登录。"
+    },
+    {
+      "name": "zh-CN 390x844 dark: success toast explains the current device stays signed in",
+      "ok": true,
+      "detail": "密码已修改，其它设备已下线 当前设备的会话仍然有效，无需重新登录。"
+    },
+    {
+      "name": "zh-CN 390x844 dark: dialog closes after success",
+      "ok": true,
+      "detail": "dialog still open"
+    },
+    {
+      "name": "zh-CN 390x844 dark: no horizontal overflow (success)",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"bodyScrollWidth\":390,\"theme\":\"dark\",\"dark\":true}"
+    },
+    {
+      "name": "zh-CN 390x844 dark: failure toast shows the backend reason",
+      "ok": true,
+      "detail": "旧密码错误"
+    },
+    {
+      "name": "zh-CN 390x844 dark: failure stays inline in the dialog",
+      "ok": true,
+      "detail": "修改密码 修改成功后，除当前设备外的其它登录会话会立即下线；当前会话保持有效。 当前密码 * 新密码 * 至少 8 位，且不能与当前密码相同 确认新密码 * 操作失败 旧密码错误 取消 确认修改"
+    },
+    {
+      "name": "zh-CN 390x844 dark: dialog stays open after failure",
+      "ok": true,
+      "detail": "dialog closed"
+    },
+    {
+      "name": "zh-CN 390x844 dark: wrong password does not redirect to /login",
+      "ok": true,
+      "detail": "http://127.0.0.1:58855/me"
+    },
+    {
+      "name": "zh-CN 390x844 dark: failure payload is the attempted change",
+      "ok": true,
+      "detail": "[{\"method\":\"POST\",\"body\":{\"old_password\":\"wrong-password-123\",\"new_password\":\"new-password-123\"}}]"
+    },
+    {
+      "name": "zh-CN 390x844 dark: no horizontal overflow (failure)",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"bodyScrollWidth\":390,\"theme\":\"dark\",\"dark\":true}"
+    },
+    {
+      "name": "zh-CN 390x844 dark: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 390x844 dark: no unexpected console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 390x844 light: theme applied",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"bodyScrollWidth\":390,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 390x844 light: card is below the login-devices card",
+      "ok": true,
+      "detail": "{\"card\":{\"x\":24,\"y\":1381.09375,\"width\":342,\"height\":136},\"login\":{\"x\":24,\"y\":1056.9375,\"width\":342,\"height\":308.15625}}"
+    },
+    {
+      "name": "zh-CN 390x844 light: card title",
+      "ok": true,
+      "detail": "账户安全 修改密码 修改后其他设备会退出登录，需要重新登录；当前设备保持登录。"
+    },
+    {
+      "name": "zh-CN 390x844 light: card action",
+      "ok": true,
+      "detail": "账户安全 修改密码 修改后其他设备会退出登录，需要重新登录；当前设备保持登录。"
+    },
+    {
+      "name": "zh-CN 390x844 light: card states the consequence",
+      "ok": true,
+      "detail": "账户安全 修改密码 修改后其他设备会退出登录，需要重新登录；当前设备保持登录。"
+    },
+    {
+      "name": "zh-CN 390x844 light: no username inside the card",
+      "ok": true,
+      "detail": "账户安全 修改密码 修改后其他设备会退出登录，需要重新登录；当前设备保持登录。"
+    },
+    {
+      "name": "zh-CN 390x844 light: card fits the viewport",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":1381.09375,\"width\":342,\"height\":136}"
+    },
+    {
+      "name": "zh-CN 390x844 light: no horizontal overflow (card state)",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"bodyScrollWidth\":390,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 390x844 light: dialog opens with the title",
+      "ok": true,
+      "detail": "修改密码 修改成功后，除当前设备外的其它登录会话会立即下线；当前会话保持有效。 当前密码 * 新密码 * 至少 8 位，且不能与当前密码相同 确认新密码 * 取消 确认修改"
+    },
+    {
+      "name": "zh-CN 390x844 light: three labelled password fields",
+      "ok": true,
+      "detail": "修改密码 修改成功后，除当前设备外的其它登录会话会立即下线；当前会话保持有效。 当前密码 * 新密码 * 至少 8 位，且不能与当前密码相同 确认新密码 * 取消 确认修改"
+    },
+    {
+      "name": "zh-CN 390x844 light: old field exists and is masked",
+      "ok": true,
+      "detail": "{\"found\":true,\"type\":\"password\",\"autoComplete\":\"current-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"当前密码*\"}"
+    },
+    {
+      "name": "zh-CN 390x844 light: old field label",
+      "ok": true,
+      "detail": "当前密码*"
+    },
+    {
+      "name": "zh-CN 390x844 light: old field is required for AT",
+      "ok": true,
+      "detail": "true"
+    },
+    {
+      "name": "zh-CN 390x844 light: next field exists and is masked",
+      "ok": true,
+      "detail": "{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"change-password-new-hint\",\"description\":\"至少 8 位，且不能与当前密码相同\",\"label\":\"新密码*\"}"
+    },
+    {
+      "name": "zh-CN 390x844 light: next field label",
+      "ok": true,
+      "detail": "新密码*"
+    },
+    {
+      "name": "zh-CN 390x844 light: next field is required for AT",
+      "ok": true,
+      "detail": "true"
+    },
+    {
+      "name": "zh-CN 390x844 light: confirm field exists and is masked",
+      "ok": true,
+      "detail": "{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"确认新密码*\"}"
+    },
+    {
+      "name": "zh-CN 390x844 light: confirm field label",
+      "ok": true,
+      "detail": "确认新密码*"
+    },
+    {
+      "name": "zh-CN 390x844 light: confirm field is required for AT",
+      "ok": true,
+      "detail": "true"
+    },
+    {
+      "name": "zh-CN 390x844 light: autocomplete hints",
+      "ok": true,
+      "detail": "{\"old\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"current-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"当前密码*\"},\"next\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"change-password-new-hint\",\"description\":\"至少 8 位，且不能与当前密码相同\",\"label\":\"新密码*\"},\"confirm\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"确认新密码*\"}}"
+    },
+    {
+      "name": "zh-CN 390x844 light: dialog fits the viewport",
+      "ok": true,
+      "detail": "{\"x\":16,\"y\":180.7734375,\"width\":358,\"height\":482.453125}"
+    },
+    {
+      "name": "zh-CN 390x844 light: reveal turns the field into text",
+      "ok": true,
+      "detail": "{\"type\":\"text\",\"label\":\"隐藏密码\",\"pressed\":\"true\"}"
+    },
+    {
+      "name": "zh-CN 390x844 light: short password rejected",
+      "ok": true,
+      "detail": "{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"true\",\"required\":\"true\",\"describedBy\":\"change-password-new-error\",\"description\":\"新密码至少 8 位\",\"label\":\"新密码*\"}"
+    },
+    {
+      "name": "zh-CN 390x844 light: min error is wired with aria-describedby + aria-invalid",
+      "ok": true,
+      "detail": "{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"true\",\"required\":\"true\",\"describedBy\":\"change-password-new-error\",\"description\":\"新密码至少 8 位\",\"label\":\"新密码*\"}"
+    },
+    {
+      "name": "zh-CN 390x844 light: min error does not flag the other fields",
+      "ok": true,
+      "detail": "{\"old\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"current-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"当前密码*\"},\"next\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"true\",\"required\":\"true\",\"describedBy\":\"change-password-new-error\",\"description\":\"新密码至少 8 位\",\"label\":\"新密码*\"},\"confirm\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"确认新密码*\"}}"
+    },
+    {
+      "name": "zh-CN 390x844 light: invalid form sends no request",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "zh-CN 390x844 light: confirmation mismatch rejected",
+      "ok": true,
+      "detail": "{\"next\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"change-password-new-hint\",\"description\":\"至少 8 位，且不能与当前密码相同\",\"label\":\"新密码*\"},\"confirm\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"true\",\"required\":\"true\",\"describedBy\":\"change-password-confirm-error\",\"description\":\"两次输入的新密码不一致\",\"label\":\"确认新密码*\"}}"
+    },
+    {
+      "name": "zh-CN 390x844 light: mismatch clears the min error",
+      "ok": true,
+      "detail": "{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"change-password-new-hint\",\"description\":\"至少 8 位，且不能与当前密码相同\",\"label\":\"新密码*\"}"
+    },
+    {
+      "name": "zh-CN 390x844 light: still no request on mismatch",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "zh-CN 390x844 light: new == old rejected",
+      "ok": true,
+      "detail": "{\"next\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"true\",\"required\":\"true\",\"describedBy\":\"change-password-new-error\",\"description\":\"新密码不能与当前密码相同\",\"label\":\"新密码*\"},\"confirm\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"确认新密码*\"}}"
+    },
+    {
+      "name": "zh-CN 390x844 light: same-as-old clears the mismatch error",
+      "ok": true,
+      "detail": "{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"确认新密码*\"}"
+    },
+    {
+      "name": "zh-CN 390x844 light: still no request on same-as-old",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "zh-CN 390x844 light: submit payload is exactly old + new",
+      "ok": true,
+      "detail": "{\"method\":\"POST\",\"body\":{\"old_password\":\"old-password-123\",\"new_password\":\"new-password-123\"}}"
+    },
+    {
+      "name": "zh-CN 390x844 light: success toast names the other-device sign-out",
+      "ok": true,
+      "detail": "密码已修改，其它设备已下线 当前设备的会话仍然有效，无需重新登录。"
+    },
+    {
+      "name": "zh-CN 390x844 light: success toast explains the current device stays signed in",
+      "ok": true,
+      "detail": "密码已修改，其它设备已下线 当前设备的会话仍然有效，无需重新登录。"
+    },
+    {
+      "name": "zh-CN 390x844 light: dialog closes after success",
+      "ok": true,
+      "detail": "dialog still open"
+    },
+    {
+      "name": "zh-CN 390x844 light: no horizontal overflow (success)",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"bodyScrollWidth\":390,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 390x844 light: failure toast shows the backend reason",
+      "ok": true,
+      "detail": "旧密码错误"
+    },
+    {
+      "name": "zh-CN 390x844 light: failure stays inline in the dialog",
+      "ok": true,
+      "detail": "修改密码 修改成功后，除当前设备外的其它登录会话会立即下线；当前会话保持有效。 当前密码 * 新密码 * 至少 8 位，且不能与当前密码相同 确认新密码 * 操作失败 旧密码错误 取消 确认修改"
+    },
+    {
+      "name": "zh-CN 390x844 light: dialog stays open after failure",
+      "ok": true,
+      "detail": "dialog closed"
+    },
+    {
+      "name": "zh-CN 390x844 light: wrong password does not redirect to /login",
+      "ok": true,
+      "detail": "http://127.0.0.1:58855/me"
+    },
+    {
+      "name": "zh-CN 390x844 light: failure payload is the attempted change",
+      "ok": true,
+      "detail": "[{\"method\":\"POST\",\"body\":{\"old_password\":\"wrong-password-123\",\"new_password\":\"new-password-123\"}}]"
+    },
+    {
+      "name": "zh-CN 390x844 light: no horizontal overflow (failure)",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"bodyScrollWidth\":390,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 390x844 light: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 390x844 light: no unexpected console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "en 390x844 light: theme applied",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"bodyScrollWidth\":390,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "en 390x844 light: card is below the login-devices card",
+      "ok": true,
+      "detail": "{\"card\":{\"x\":24,\"y\":1459.984375,\"width\":342,\"height\":136},\"login\":{\"x\":24,\"y\":1103.828125,\"width\":342,\"height\":340.15625}}"
+    },
+    {
+      "name": "en 390x844 light: card title",
+      "ok": true,
+      "detail": "Account security Change password After a change, other devices are signed out and must sign in again; this device stays signed in."
+    },
+    {
+      "name": "en 390x844 light: card action",
+      "ok": true,
+      "detail": "Account security Change password After a change, other devices are signed out and must sign in again; this device stays signed in."
+    },
+    {
+      "name": "en 390x844 light: card states the consequence",
+      "ok": true,
+      "detail": "Account security Change password After a change, other devices are signed out and must sign in again; this device stays signed in."
+    },
+    {
+      "name": "en 390x844 light: no username inside the card",
+      "ok": true,
+      "detail": "Account security Change password After a change, other devices are signed out and must sign in again; this device stays signed in."
+    },
+    {
+      "name": "en 390x844 light: card fits the viewport",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":1459.984375,\"width\":342,\"height\":136}"
+    },
+    {
+      "name": "en 390x844 light: no horizontal overflow (card state)",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"bodyScrollWidth\":390,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "en 390x844 light: dialog opens with the title",
+      "ok": true,
+      "detail": "Change password After a successful change, all other sessions are signed out immediately; the current session stays valid. Current password * New password * At least 8 characters and different from the current password Confirm new password * Cancel Confirm change"
+    },
+    {
+      "name": "en 390x844 light: three labelled password fields",
+      "ok": true,
+      "detail": "Change password After a successful change, all other sessions are signed out immediately; the current session stays valid. Current password * New password * At least 8 characters and different from the current password Confirm new password * Cancel Confirm change"
+    },
+    {
+      "name": "en 390x844 light: old field exists and is masked",
+      "ok": true,
+      "detail": "{\"found\":true,\"type\":\"password\",\"autoComplete\":\"current-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"Current password*\"}"
+    },
+    {
+      "name": "en 390x844 light: old field label",
+      "ok": true,
+      "detail": "Current password*"
+    },
+    {
+      "name": "en 390x844 light: old field is required for AT",
+      "ok": true,
+      "detail": "true"
+    },
+    {
+      "name": "en 390x844 light: next field exists and is masked",
+      "ok": true,
+      "detail": "{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"change-password-new-hint\",\"description\":\"At least 8 characters and different from the current password\",\"label\":\"New password*\"}"
+    },
+    {
+      "name": "en 390x844 light: next field label",
+      "ok": true,
+      "detail": "New password*"
+    },
+    {
+      "name": "en 390x844 light: next field is required for AT",
+      "ok": true,
+      "detail": "true"
+    },
+    {
+      "name": "en 390x844 light: confirm field exists and is masked",
+      "ok": true,
+      "detail": "{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"Confirm new password*\"}"
+    },
+    {
+      "name": "en 390x844 light: confirm field label",
+      "ok": true,
+      "detail": "Confirm new password*"
+    },
+    {
+      "name": "en 390x844 light: confirm field is required for AT",
+      "ok": true,
+      "detail": "true"
+    },
+    {
+      "name": "en 390x844 light: autocomplete hints",
+      "ok": true,
+      "detail": "{\"old\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"current-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"Current password*\"},\"next\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"change-password-new-hint\",\"description\":\"At least 8 characters and different from the current password\",\"label\":\"New password*\"},\"confirm\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"Confirm new password*\"}}"
+    },
+    {
+      "name": "en 390x844 light: dialog fits the viewport",
+      "ok": true,
+      "detail": "{\"x\":16,\"y\":161.578125,\"width\":358,\"height\":520.84375}"
+    },
+    {
+      "name": "en 390x844 light: reveal turns the field into text",
+      "ok": true,
+      "detail": "{\"type\":\"text\",\"label\":\"Hide password\",\"pressed\":\"true\"}"
+    },
+    {
+      "name": "en 390x844 light: short password rejected",
+      "ok": true,
+      "detail": "{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"true\",\"required\":\"true\",\"describedBy\":\"change-password-new-error\",\"description\":\"New password must be at least 8 characters\",\"label\":\"New password*\"}"
+    },
+    {
+      "name": "en 390x844 light: min error is wired with aria-describedby + aria-invalid",
+      "ok": true,
+      "detail": "{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"true\",\"required\":\"true\",\"describedBy\":\"change-password-new-error\",\"description\":\"New password must be at least 8 characters\",\"label\":\"New password*\"}"
+    },
+    {
+      "name": "en 390x844 light: min error does not flag the other fields",
+      "ok": true,
+      "detail": "{\"old\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"current-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"Current password*\"},\"next\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"true\",\"required\":\"true\",\"describedBy\":\"change-password-new-error\",\"description\":\"New password must be at least 8 characters\",\"label\":\"New password*\"},\"confirm\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"Confirm new password*\"}}"
+    },
+    {
+      "name": "en 390x844 light: invalid form sends no request",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "en 390x844 light: confirmation mismatch rejected",
+      "ok": true,
+      "detail": "{\"next\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"change-password-new-hint\",\"description\":\"At least 8 characters and different from the current password\",\"label\":\"New password*\"},\"confirm\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"true\",\"required\":\"true\",\"describedBy\":\"change-password-confirm-error\",\"description\":\"The two new passwords do not match\",\"label\":\"Confirm new password*\"}}"
+    },
+    {
+      "name": "en 390x844 light: mismatch clears the min error",
+      "ok": true,
+      "detail": "{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"change-password-new-hint\",\"description\":\"At least 8 characters and different from the current password\",\"label\":\"New password*\"}"
+    },
+    {
+      "name": "en 390x844 light: still no request on mismatch",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "en 390x844 light: new == old rejected",
+      "ok": true,
+      "detail": "{\"next\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"true\",\"required\":\"true\",\"describedBy\":\"change-password-new-error\",\"description\":\"The new password must differ from the current password\",\"label\":\"New password*\"},\"confirm\":{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"Confirm new password*\"}}"
+    },
+    {
+      "name": "en 390x844 light: same-as-old clears the mismatch error",
+      "ok": true,
+      "detail": "{\"found\":true,\"type\":\"password\",\"autoComplete\":\"new-password\",\"invalid\":\"false\",\"required\":\"true\",\"describedBy\":\"\",\"description\":null,\"label\":\"Confirm new password*\"}"
+    },
+    {
+      "name": "en 390x844 light: still no request on same-as-old",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "en 390x844 light: submit payload is exactly old + new",
+      "ok": true,
+      "detail": "{\"method\":\"POST\",\"body\":{\"old_password\":\"old-password-123\",\"new_password\":\"new-password-123\"}}"
+    },
+    {
+      "name": "en 390x844 light: success toast names the other-device sign-out",
+      "ok": true,
+      "detail": "Password changed; other devices signed out The current device stays signed in; no need to sign in again."
+    },
+    {
+      "name": "en 390x844 light: success toast explains the current device stays signed in",
+      "ok": true,
+      "detail": "Password changed; other devices signed out The current device stays signed in; no need to sign in again."
+    },
+    {
+      "name": "en 390x844 light: dialog closes after success",
+      "ok": true,
+      "detail": "dialog still open"
+    },
+    {
+      "name": "en 390x844 light: no horizontal overflow (success)",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"bodyScrollWidth\":390,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "en 390x844 light: failure toast shows the backend reason",
+      "ok": true,
+      "detail": "Current password is incorrect"
+    },
+    {
+      "name": "en 390x844 light: failure stays inline in the dialog",
+      "ok": true,
+      "detail": "Change password After a successful change, all other sessions are signed out immediately; the current session stays valid. Current password * New password * At least 8 characters and different from the current password Confirm new password * Operation failed Current password is incorrect Cancel Confirm change"
+    },
+    {
+      "name": "en 390x844 light: dialog stays open after failure",
+      "ok": true,
+      "detail": "dialog closed"
+    },
+    {
+      "name": "en 390x844 light: wrong password does not redirect to /login",
+      "ok": true,
+      "detail": "http://127.0.0.1:58855/me"
+    },
+    {
+      "name": "en 390x844 light: failure payload is the attempted change",
+      "ok": true,
+      "detail": "[{\"method\":\"POST\",\"body\":{\"old_password\":\"wrong-password-123\",\"new_password\":\"new-password-123\"}}]"
+    },
+    {
+      "name": "en 390x844 light: no horizontal overflow (failure)",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"bodyScrollWidth\":390,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "en 390x844 light: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "en 390x844 light: no unexpected console errors",
+      "ok": true,
+      "detail": "none"
+    }
+  ],
+  "metrics": {
+    "zh-CN-1440-dark": {
+      "size": {
+        "innerWidth": 1440,
+        "innerHeight": 1000,
+        "scrollWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "theme": "dark",
+        "dark": true
+      },
+      "card": {
+        "x": 148,
+        "y": 970.921875,
+        "width": 1200,
+        "height": 108
+      },
+      "loginCard": {
+        "x": 148,
+        "y": 710.765625,
+        "width": 1200,
+        "height": 244.15625
+      },
+      "cardText": "账户安全 修改密码 修改后其他设备会退出登录，需要重新登录；当前设备保持登录。",
+      "dialogText": "修改密码 修改成功后，除当前设备外的其它登录会话会立即下线；当前会话保持有效。 当前密码 * 新密码 * 至少 8 位，且不能与当前密码相同 确认新密码 * 取消 确认修改",
+      "initialFields": {
+        "old": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "current-password",
+          "invalid": "false",
+          "required": "true",
+          "describedBy": "",
+          "description": null,
+          "label": "当前密码*"
+        },
+        "next": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "false",
+          "required": "true",
+          "describedBy": "change-password-new-hint",
+          "description": "至少 8 位，且不能与当前密码相同",
+          "label": "新密码*"
+        },
+        "confirm": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "false",
+          "required": "true",
+          "describedBy": "",
+          "description": null,
+          "label": "确认新密码*"
+        }
+      },
+      "revealed": {
+        "type": "text",
+        "label": "隐藏密码",
+        "pressed": "true"
+      },
+      "minFields": {
+        "old": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "current-password",
+          "invalid": "false",
+          "required": "true",
+          "describedBy": "",
+          "description": null,
+          "label": "当前密码*"
+        },
+        "next": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "true",
+          "required": "true",
+          "describedBy": "change-password-new-error",
+          "description": "新密码至少 8 位",
+          "label": "新密码*"
+        },
+        "confirm": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "false",
+          "required": "true",
+          "describedBy": "",
+          "description": null,
+          "label": "确认新密码*"
+        }
+      },
+      "mismatchFields": {
+        "next": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "false",
+          "required": "true",
+          "describedBy": "change-password-new-hint",
+          "description": "至少 8 位，且不能与当前密码相同",
+          "label": "新密码*"
+        },
+        "confirm": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "true",
+          "required": "true",
+          "describedBy": "change-password-confirm-error",
+          "description": "两次输入的新密码不一致",
+          "label": "确认新密码*"
+        }
+      },
+      "sameFields": {
+        "next": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "true",
+          "required": "true",
+          "describedBy": "change-password-new-error",
+          "description": "新密码不能与当前密码相同",
+          "label": "新密码*"
+        },
+        "confirm": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "false",
+          "required": "true",
+          "describedBy": "",
+          "description": null,
+          "label": "确认新密码*"
+        }
+      },
+      "successToast": "密码已修改，其它设备已下线 当前设备的会话仍然有效，无需重新登录。",
+      "successRequests": [
+        {
+          "method": "POST",
+          "body": {
+            "old_password": "old-password-123",
+            "new_password": "new-password-123"
+          }
+        }
+      ],
+      "failureToast": "旧密码错误",
+      "failureDialogText": "修改密码 修改成功后，除当前设备外的其它登录会话会立即下线；当前会话保持有效。 当前密码 * 新密码 * 至少 8 位，且不能与当前密码相同 确认新密码 * 操作失败 旧密码错误 取消 确认修改",
+      "failurePath": "/me",
+      "failureRequests": [
+        {
+          "method": "POST",
+          "body": {
+            "old_password": "wrong-password-123",
+            "new_password": "new-password-123"
+          }
+        }
+      ]
+    },
+    "zh-CN-1440-light": {
+      "size": {
+        "innerWidth": 1440,
+        "innerHeight": 1000,
+        "scrollWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "theme": "light",
+        "dark": false
+      },
+      "card": {
+        "x": 148,
+        "y": 970.921875,
+        "width": 1200,
+        "height": 108
+      },
+      "loginCard": {
+        "x": 148,
+        "y": 710.765625,
+        "width": 1200,
+        "height": 244.15625
+      },
+      "cardText": "账户安全 修改密码 修改后其他设备会退出登录，需要重新登录；当前设备保持登录。",
+      "dialogText": "修改密码 修改成功后，除当前设备外的其它登录会话会立即下线；当前会话保持有效。 当前密码 * 新密码 * 至少 8 位，且不能与当前密码相同 确认新密码 * 取消 确认修改",
+      "initialFields": {
+        "old": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "current-password",
+          "invalid": "false",
+          "required": "true",
+          "describedBy": "",
+          "description": null,
+          "label": "当前密码*"
+        },
+        "next": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "false",
+          "required": "true",
+          "describedBy": "change-password-new-hint",
+          "description": "至少 8 位，且不能与当前密码相同",
+          "label": "新密码*"
+        },
+        "confirm": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "false",
+          "required": "true",
+          "describedBy": "",
+          "description": null,
+          "label": "确认新密码*"
+        }
+      },
+      "revealed": {
+        "type": "text",
+        "label": "隐藏密码",
+        "pressed": "true"
+      },
+      "minFields": {
+        "old": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "current-password",
+          "invalid": "false",
+          "required": "true",
+          "describedBy": "",
+          "description": null,
+          "label": "当前密码*"
+        },
+        "next": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "true",
+          "required": "true",
+          "describedBy": "change-password-new-error",
+          "description": "新密码至少 8 位",
+          "label": "新密码*"
+        },
+        "confirm": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "false",
+          "required": "true",
+          "describedBy": "",
+          "description": null,
+          "label": "确认新密码*"
+        }
+      },
+      "mismatchFields": {
+        "next": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "false",
+          "required": "true",
+          "describedBy": "change-password-new-hint",
+          "description": "至少 8 位，且不能与当前密码相同",
+          "label": "新密码*"
+        },
+        "confirm": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "true",
+          "required": "true",
+          "describedBy": "change-password-confirm-error",
+          "description": "两次输入的新密码不一致",
+          "label": "确认新密码*"
+        }
+      },
+      "sameFields": {
+        "next": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "true",
+          "required": "true",
+          "describedBy": "change-password-new-error",
+          "description": "新密码不能与当前密码相同",
+          "label": "新密码*"
+        },
+        "confirm": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "false",
+          "required": "true",
+          "describedBy": "",
+          "description": null,
+          "label": "确认新密码*"
+        }
+      },
+      "successToast": "密码已修改，其它设备已下线 当前设备的会话仍然有效，无需重新登录。",
+      "successRequests": [
+        {
+          "method": "POST",
+          "body": {
+            "old_password": "old-password-123",
+            "new_password": "new-password-123"
+          }
+        }
+      ],
+      "failureToast": "旧密码错误",
+      "failureDialogText": "修改密码 修改成功后，除当前设备外的其它登录会话会立即下线；当前会话保持有效。 当前密码 * 新密码 * 至少 8 位，且不能与当前密码相同 确认新密码 * 操作失败 旧密码错误 取消 确认修改",
+      "failurePath": "/me",
+      "failureRequests": [
+        {
+          "method": "POST",
+          "body": {
+            "old_password": "wrong-password-123",
+            "new_password": "new-password-123"
+          }
+        }
+      ]
+    },
+    "zh-CN-390-dark": {
+      "size": {
+        "innerWidth": 390,
+        "innerHeight": 844,
+        "scrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "theme": "dark",
+        "dark": true
+      },
+      "card": {
+        "x": 24,
+        "y": 1381.09375,
+        "width": 342,
+        "height": 136
+      },
+      "loginCard": {
+        "x": 24,
+        "y": 1056.9375,
+        "width": 342,
+        "height": 308.15625
+      },
+      "cardText": "账户安全 修改密码 修改后其他设备会退出登录，需要重新登录；当前设备保持登录。",
+      "dialogText": "修改密码 修改成功后，除当前设备外的其它登录会话会立即下线；当前会话保持有效。 当前密码 * 新密码 * 至少 8 位，且不能与当前密码相同 确认新密码 * 取消 确认修改",
+      "initialFields": {
+        "old": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "current-password",
+          "invalid": "false",
+          "required": "true",
+          "describedBy": "",
+          "description": null,
+          "label": "当前密码*"
+        },
+        "next": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "false",
+          "required": "true",
+          "describedBy": "change-password-new-hint",
+          "description": "至少 8 位，且不能与当前密码相同",
+          "label": "新密码*"
+        },
+        "confirm": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "false",
+          "required": "true",
+          "describedBy": "",
+          "description": null,
+          "label": "确认新密码*"
+        }
+      },
+      "revealed": {
+        "type": "text",
+        "label": "隐藏密码",
+        "pressed": "true"
+      },
+      "minFields": {
+        "old": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "current-password",
+          "invalid": "false",
+          "required": "true",
+          "describedBy": "",
+          "description": null,
+          "label": "当前密码*"
+        },
+        "next": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "true",
+          "required": "true",
+          "describedBy": "change-password-new-error",
+          "description": "新密码至少 8 位",
+          "label": "新密码*"
+        },
+        "confirm": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "false",
+          "required": "true",
+          "describedBy": "",
+          "description": null,
+          "label": "确认新密码*"
+        }
+      },
+      "mismatchFields": {
+        "next": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "false",
+          "required": "true",
+          "describedBy": "change-password-new-hint",
+          "description": "至少 8 位，且不能与当前密码相同",
+          "label": "新密码*"
+        },
+        "confirm": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "true",
+          "required": "true",
+          "describedBy": "change-password-confirm-error",
+          "description": "两次输入的新密码不一致",
+          "label": "确认新密码*"
+        }
+      },
+      "sameFields": {
+        "next": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "true",
+          "required": "true",
+          "describedBy": "change-password-new-error",
+          "description": "新密码不能与当前密码相同",
+          "label": "新密码*"
+        },
+        "confirm": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "false",
+          "required": "true",
+          "describedBy": "",
+          "description": null,
+          "label": "确认新密码*"
+        }
+      },
+      "successToast": "密码已修改，其它设备已下线 当前设备的会话仍然有效，无需重新登录。",
+      "successRequests": [
+        {
+          "method": "POST",
+          "body": {
+            "old_password": "old-password-123",
+            "new_password": "new-password-123"
+          }
+        }
+      ],
+      "failureToast": "旧密码错误",
+      "failureDialogText": "修改密码 修改成功后，除当前设备外的其它登录会话会立即下线；当前会话保持有效。 当前密码 * 新密码 * 至少 8 位，且不能与当前密码相同 确认新密码 * 操作失败 旧密码错误 取消 确认修改",
+      "failurePath": "/me",
+      "failureRequests": [
+        {
+          "method": "POST",
+          "body": {
+            "old_password": "wrong-password-123",
+            "new_password": "new-password-123"
+          }
+        }
+      ]
+    },
+    "zh-CN-390-light": {
+      "size": {
+        "innerWidth": 390,
+        "innerHeight": 844,
+        "scrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "theme": "light",
+        "dark": false
+      },
+      "card": {
+        "x": 24,
+        "y": 1381.09375,
+        "width": 342,
+        "height": 136
+      },
+      "loginCard": {
+        "x": 24,
+        "y": 1056.9375,
+        "width": 342,
+        "height": 308.15625
+      },
+      "cardText": "账户安全 修改密码 修改后其他设备会退出登录，需要重新登录；当前设备保持登录。",
+      "dialogText": "修改密码 修改成功后，除当前设备外的其它登录会话会立即下线；当前会话保持有效。 当前密码 * 新密码 * 至少 8 位，且不能与当前密码相同 确认新密码 * 取消 确认修改",
+      "initialFields": {
+        "old": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "current-password",
+          "invalid": "false",
+          "required": "true",
+          "describedBy": "",
+          "description": null,
+          "label": "当前密码*"
+        },
+        "next": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "false",
+          "required": "true",
+          "describedBy": "change-password-new-hint",
+          "description": "至少 8 位，且不能与当前密码相同",
+          "label": "新密码*"
+        },
+        "confirm": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "false",
+          "required": "true",
+          "describedBy": "",
+          "description": null,
+          "label": "确认新密码*"
+        }
+      },
+      "revealed": {
+        "type": "text",
+        "label": "隐藏密码",
+        "pressed": "true"
+      },
+      "minFields": {
+        "old": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "current-password",
+          "invalid": "false",
+          "required": "true",
+          "describedBy": "",
+          "description": null,
+          "label": "当前密码*"
+        },
+        "next": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "true",
+          "required": "true",
+          "describedBy": "change-password-new-error",
+          "description": "新密码至少 8 位",
+          "label": "新密码*"
+        },
+        "confirm": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "false",
+          "required": "true",
+          "describedBy": "",
+          "description": null,
+          "label": "确认新密码*"
+        }
+      },
+      "mismatchFields": {
+        "next": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "false",
+          "required": "true",
+          "describedBy": "change-password-new-hint",
+          "description": "至少 8 位，且不能与当前密码相同",
+          "label": "新密码*"
+        },
+        "confirm": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "true",
+          "required": "true",
+          "describedBy": "change-password-confirm-error",
+          "description": "两次输入的新密码不一致",
+          "label": "确认新密码*"
+        }
+      },
+      "sameFields": {
+        "next": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "true",
+          "required": "true",
+          "describedBy": "change-password-new-error",
+          "description": "新密码不能与当前密码相同",
+          "label": "新密码*"
+        },
+        "confirm": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "false",
+          "required": "true",
+          "describedBy": "",
+          "description": null,
+          "label": "确认新密码*"
+        }
+      },
+      "successToast": "密码已修改，其它设备已下线 当前设备的会话仍然有效，无需重新登录。",
+      "successRequests": [
+        {
+          "method": "POST",
+          "body": {
+            "old_password": "old-password-123",
+            "new_password": "new-password-123"
+          }
+        }
+      ],
+      "failureToast": "旧密码错误",
+      "failureDialogText": "修改密码 修改成功后，除当前设备外的其它登录会话会立即下线；当前会话保持有效。 当前密码 * 新密码 * 至少 8 位，且不能与当前密码相同 确认新密码 * 操作失败 旧密码错误 取消 确认修改",
+      "failurePath": "/me",
+      "failureRequests": [
+        {
+          "method": "POST",
+          "body": {
+            "old_password": "wrong-password-123",
+            "new_password": "new-password-123"
+          }
+        }
+      ]
+    },
+    "en-390-light": {
+      "size": {
+        "innerWidth": 390,
+        "innerHeight": 844,
+        "scrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "theme": "light",
+        "dark": false
+      },
+      "card": {
+        "x": 24,
+        "y": 1459.984375,
+        "width": 342,
+        "height": 136
+      },
+      "loginCard": {
+        "x": 24,
+        "y": 1103.828125,
+        "width": 342,
+        "height": 340.15625
+      },
+      "cardText": "Account security Change password After a change, other devices are signed out and must sign in again; this device stays signed in.",
+      "dialogText": "Change password After a successful change, all other sessions are signed out immediately; the current session stays valid. Current password * New password * At least 8 characters and different from the current password Confirm new password * Cancel Confirm change",
+      "initialFields": {
+        "old": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "current-password",
+          "invalid": "false",
+          "required": "true",
+          "describedBy": "",
+          "description": null,
+          "label": "Current password*"
+        },
+        "next": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "false",
+          "required": "true",
+          "describedBy": "change-password-new-hint",
+          "description": "At least 8 characters and different from the current password",
+          "label": "New password*"
+        },
+        "confirm": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "false",
+          "required": "true",
+          "describedBy": "",
+          "description": null,
+          "label": "Confirm new password*"
+        }
+      },
+      "revealed": {
+        "type": "text",
+        "label": "Hide password",
+        "pressed": "true"
+      },
+      "minFields": {
+        "old": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "current-password",
+          "invalid": "false",
+          "required": "true",
+          "describedBy": "",
+          "description": null,
+          "label": "Current password*"
+        },
+        "next": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "true",
+          "required": "true",
+          "describedBy": "change-password-new-error",
+          "description": "New password must be at least 8 characters",
+          "label": "New password*"
+        },
+        "confirm": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "false",
+          "required": "true",
+          "describedBy": "",
+          "description": null,
+          "label": "Confirm new password*"
+        }
+      },
+      "mismatchFields": {
+        "next": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "false",
+          "required": "true",
+          "describedBy": "change-password-new-hint",
+          "description": "At least 8 characters and different from the current password",
+          "label": "New password*"
+        },
+        "confirm": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "true",
+          "required": "true",
+          "describedBy": "change-password-confirm-error",
+          "description": "The two new passwords do not match",
+          "label": "Confirm new password*"
+        }
+      },
+      "sameFields": {
+        "next": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "true",
+          "required": "true",
+          "describedBy": "change-password-new-error",
+          "description": "The new password must differ from the current password",
+          "label": "New password*"
+        },
+        "confirm": {
+          "found": true,
+          "type": "password",
+          "autoComplete": "new-password",
+          "invalid": "false",
+          "required": "true",
+          "describedBy": "",
+          "description": null,
+          "label": "Confirm new password*"
+        }
+      },
+      "successToast": "Password changed; other devices signed out The current device stays signed in; no need to sign in again.",
+      "successRequests": [
+        {
+          "method": "POST",
+          "body": {
+            "old_password": "old-password-123",
+            "new_password": "new-password-123"
+          }
+        }
+      ],
+      "failureToast": "Current password is incorrect",
+      "failureDialogText": "Change password After a successful change, all other sessions are signed out immediately; the current session stays valid. Current password * New password * At least 8 characters and different from the current password Confirm new password * Operation failed Current password is incorrect Cancel Confirm change",
+      "failurePath": "/me",
+      "failureRequests": [
+        {
+          "method": "POST",
+          "body": {
+            "old_password": "wrong-password-123",
+            "new_password": "new-password-123"
+          }
+        }
+      ]
+    }
+  }
+}

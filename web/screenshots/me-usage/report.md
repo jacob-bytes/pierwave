@@ -1,0 +1,222 @@
+# 用量页验收报告 / Usage page verification
+
+- 生成时间：2026-12-01T14:24:11.968Z
+- dist：web/dist
+- 断言：197 项，失败 0 项
+
+## 截图 / Screenshots
+
+- usage-tooltip-1440-dark.png
+- usage-1440-dark.png
+- usage-trend-1440-dark.png
+- usage-top-1440-dark.png
+- usage-table-1440-dark.png
+- usage-kpi-1440-dark.png
+- usage-1440-light.png
+- usage-390-dark.png
+- usage-390-light.png
+- usage-loading-1440-light.png
+- usage-390-en-light.png
+- usage-empty-1440-dark.png
+- usage-empty-390-light.png
+- usage-error-1440-dark.png
+
+## 断言 / Checks
+
+- PASS 1440-dark: KPI 总量 data-bytes 与 fixture 一致 — 81454054767 / 81454054767
+- PASS 1440-dark: KPI 总量文案 75.9 GB — 近 30 天总量75.9GB
+- PASS 1440-dark: KPI 日均 data-bytes 与总量 / 30 一致 — 2715135158.9 / 2715135158.9
+- PASS 1440-dark: KPI 日均文案 2.53 GB — 日均2.53GB
+- PASS 1440-dark: KPI 峰值日 = 2026-11-19 — 2026-11-19 / 10522669875
+- PASS 1440-dark: 峰值日显示日期与数值 — 峰值日9.8GB11/19
+- PASS 1440-dark: 正常态导出可用
+- PASS 1440-dark: 趋势图 30 根柱 — 30
+- PASS 1440-dark: x 轴 6 个日期刻度 — 6
+- PASS 1440-dark: y 轴 3 档 — 3
+- PASS 1440-dark: 3 条网格线 — 3
+- PASS 1440-dark: y 轴刻度落在 0 / 5 / 10 GB — 0,5 GB,10 GB
+- PASS 1440-dark: x 轴首尾日期 — 11/2,11/8,11/14,11/19,11/25,12/1
+- PASS 1440-dark: 首根柱来自 fixture 第一天 — {"date":"2026-11-02","total":880468296}
+- PASS 1440-dark: tooltip 含日期 / 下行 / 上行 / 合计 — 2026-11-19 下行 8.6 GB 上行 1.2 GB 合计 9.8 GB
+- PASS 1440-dark: Top 列表 5 条 — 5
+- PASS 1440-dark: Top 按用量降序 — 8589934592,5368709120,3435973837,1932735283,966367642
+- PASS 1440-dark: Top 第一行 = 香港入口 — 香港入口8 GB41%
+- PASS 1440-dark: Top 不含第 6 条 — fwd-hk,fwd-jp,fwd-sg,fwd-us,fwd-de
+- PASS 1440-dark: 已删除转发显示占位名 — 香港入口8 GB41% | 日本 "B", 入口5 GB26% | 新加坡入口3.2 GB17% | 美西入口（洛杉矶）— 备用线路1.8 GB9.3% | 已删除922 MB4.7%
+- PASS 1440-dark: Top 占比按全部转发用量计算 — [["fwd-hk",41.5],["fwd-jp",25.9],["fwd-sg",16.6],["fwd-us",9.3],["fwd-de",4.7]]
+- PASS 1440-dark: 占比条宽度 = 百分比 — 41.4508%,25.9067%,16.5803%,9.32642%,4.66321%
+- PASS 1440-dark: 表头 4 列且 scope=col — 日期,下行,上行,合计
+- PASS 1440-dark: 明细表最近 7 天 — 7 / 2026-12-01
+- PASS 1440-dark: 明细表日期倒序 — 2026-12-01,2026-11-30,2026-11-29,2026-11-28,2026-11-27,2026-11-26,2026-11-25
+- PASS 1440-dark: 明细表每行有 scope=row — true,true,true,true,true,true,true
+- PASS 1440-dark: 最新一行数值与 fixture 一致 — 12/1 | 1.05 GB | 215 MB | 1.26 GB
+- PASS 1440-dark: CSV 文件名含日期 — pierwave-usage-2026-12-01.csv
+- PASS 1440-dark: CSV download 可读取 — /var/folders/2b/6jycn89j19s4wn_3g27vyjrc0000gn/T/playwright-artifacts-aprtiH/be4246ef-63a3-49bd-8171-ea5e317e8414
+- PASS 1440-dark: CSV 带 UTF-8 BOM — 0xfeff
+- PASS 1440-dark: CSV 每日段标题与表头 — 每日用量 / 日期,下行 (B),上行 (B),合计 (B)
+- PASS 1440-dark: CSV 每日段 30 行 — 30
+- PASS 1440-dark: CSV 首日原始字节 — 2026-11-02,751619277,128849019,880468296
+- PASS 1440-dark: CSV 末日原始字节 — 2026-12-01,1127428915,225485783,1352914698
+- PASS 1440-dark: CSV 含按转发段 — 转发,用量 (B),占比
+- PASS 1440-dark: CSV 按转发 6 行 — 6
+- PASS 1440-dark: CSV 第一行按用量降序且占比正确 — 香港入口,8589934592,41%
+- PASS 1440-dark: CSV 引号 / 逗号名称被转义 — "日本 ""B"", 入口",5368709120,26%
+- PASS 1440-dark: CSV 已删除转发用占位名 — 已删除,966367642,4.7%
+- PASS 1440-dark: 正常态无 pageerror / console error
+- PASS 1440-dark: 标签顺序含「用量」且位于订阅与转发之间 — 概览|我的订阅|用量|我的转发|套餐
+- PASS 1440-dark: 当前标签 aria-current=page — {"text":"用量","href":"/me/usage","current":"page"}
+- PASS 1440-light: KPI 总量 data-bytes 与 fixture 一致 — 81454054767 / 81454054767
+- PASS 1440-light: KPI 总量文案 75.9 GB — 近 30 天总量75.9GB
+- PASS 1440-light: KPI 日均 data-bytes 与总量 / 30 一致 — 2715135158.9 / 2715135158.9
+- PASS 1440-light: KPI 日均文案 2.53 GB — 日均2.53GB
+- PASS 1440-light: KPI 峰值日 = 2026-11-19 — 2026-11-19 / 10522669875
+- PASS 1440-light: 峰值日显示日期与数值 — 峰值日9.8GB11/19
+- PASS 1440-light: 正常态导出可用
+- PASS 1440-light: 趋势图 30 根柱 — 30
+- PASS 1440-light: x 轴 6 个日期刻度 — 6
+- PASS 1440-light: y 轴 3 档 — 3
+- PASS 1440-light: 3 条网格线 — 3
+- PASS 1440-light: y 轴刻度落在 0 / 5 / 10 GB — 0,5 GB,10 GB
+- PASS 1440-light: x 轴首尾日期 — 11/2,11/8,11/14,11/19,11/25,12/1
+- PASS 1440-light: 首根柱来自 fixture 第一天 — {"date":"2026-11-02","total":880468296}
+- PASS 1440-light: tooltip 含日期 / 下行 / 上行 / 合计 — 2026-11-19 下行 8.6 GB 上行 1.2 GB 合计 9.8 GB
+- PASS 1440-light: Top 列表 5 条 — 5
+- PASS 1440-light: Top 按用量降序 — 8589934592,5368709120,3435973837,1932735283,966367642
+- PASS 1440-light: Top 第一行 = 香港入口 — 香港入口8 GB41%
+- PASS 1440-light: Top 不含第 6 条 — fwd-hk,fwd-jp,fwd-sg,fwd-us,fwd-de
+- PASS 1440-light: 已删除转发显示占位名 — 香港入口8 GB41% | 日本 "B", 入口5 GB26% | 新加坡入口3.2 GB17% | 美西入口（洛杉矶）— 备用线路1.8 GB9.3% | 已删除922 MB4.7%
+- PASS 1440-light: Top 占比按全部转发用量计算 — [["fwd-hk",41.5],["fwd-jp",25.9],["fwd-sg",16.6],["fwd-us",9.3],["fwd-de",4.7]]
+- PASS 1440-light: 占比条宽度 = 百分比 — 41.4508%,25.9067%,16.5803%,9.32642%,4.66321%
+- PASS 1440-light: 表头 4 列且 scope=col — 日期,下行,上行,合计
+- PASS 1440-light: 明细表最近 7 天 — 7 / 2026-12-01
+- PASS 1440-light: 明细表日期倒序 — 2026-12-01,2026-11-30,2026-11-29,2026-11-28,2026-11-27,2026-11-26,2026-11-25
+- PASS 1440-light: 明细表每行有 scope=row — true,true,true,true,true,true,true
+- PASS 1440-light: 最新一行数值与 fixture 一致 — 12/1 | 1.05 GB | 215 MB | 1.26 GB
+- PASS 1440-light: CSV 文件名含日期 — pierwave-usage-2026-12-01.csv
+- PASS 1440-light: CSV download 可读取 — /var/folders/2b/6jycn89j19s4wn_3g27vyjrc0000gn/T/playwright-artifacts-aprtiH/5b72091b-5835-446a-8f09-019960b5f198
+- PASS 1440-light: CSV 带 UTF-8 BOM — 0xfeff
+- PASS 1440-light: CSV 每日段标题与表头 — 每日用量 / 日期,下行 (B),上行 (B),合计 (B)
+- PASS 1440-light: CSV 每日段 30 行 — 30
+- PASS 1440-light: CSV 首日原始字节 — 2026-11-02,751619277,128849019,880468296
+- PASS 1440-light: CSV 末日原始字节 — 2026-12-01,1127428915,225485783,1352914698
+- PASS 1440-light: CSV 含按转发段 — 转发,用量 (B),占比
+- PASS 1440-light: CSV 按转发 6 行 — 6
+- PASS 1440-light: CSV 第一行按用量降序且占比正确 — 香港入口,8589934592,41%
+- PASS 1440-light: CSV 引号 / 逗号名称被转义 — "日本 ""B"", 入口",5368709120,26%
+- PASS 1440-light: CSV 已删除转发用占位名 — 已删除,966367642,4.7%
+- PASS 1440-light: 正常态无 pageerror / console error
+- PASS 1440-light: 标签顺序含「用量」且位于订阅与转发之间 — 概览|我的订阅|用量|我的转发|套餐
+- PASS 1440-light: 当前标签 aria-current=page — {"text":"用量","href":"/me/usage","current":"page"}
+- PASS 390-dark: KPI 总量 data-bytes 与 fixture 一致 — 81454054767 / 81454054767
+- PASS 390-dark: KPI 总量文案 75.9 GB — 近 30 天总量75.9GB
+- PASS 390-dark: KPI 日均 data-bytes 与总量 / 30 一致 — 2715135158.9 / 2715135158.9
+- PASS 390-dark: KPI 日均文案 2.53 GB — 日均2.53GB
+- PASS 390-dark: KPI 峰值日 = 2026-11-19 — 2026-11-19 / 10522669875
+- PASS 390-dark: 峰值日显示日期与数值 — 峰值日9.8GB11/19
+- PASS 390-dark: 正常态导出可用
+- PASS 390-dark: 趋势图 30 根柱 — 30
+- PASS 390-dark: x 轴 6 个日期刻度 — 6
+- PASS 390-dark: y 轴 3 档 — 3
+- PASS 390-dark: 3 条网格线 — 3
+- PASS 390-dark: y 轴刻度落在 0 / 5 / 10 GB — 0,5 GB,10 GB
+- PASS 390-dark: x 轴首尾日期 — 11/2,11/8,11/14,11/19,11/25,12/1
+- PASS 390-dark: 首根柱来自 fixture 第一天 — {"date":"2026-11-02","total":880468296}
+- PASS 390-dark: tooltip 含日期 / 下行 / 上行 / 合计 — 2026-11-19 下行 8.6 GB 上行 1.2 GB 合计 9.8 GB
+- PASS 390-dark: Top 列表 5 条 — 5
+- PASS 390-dark: Top 按用量降序 — 8589934592,5368709120,3435973837,1932735283,966367642
+- PASS 390-dark: Top 第一行 = 香港入口 — 香港入口8 GB41%
+- PASS 390-dark: Top 不含第 6 条 — fwd-hk,fwd-jp,fwd-sg,fwd-us,fwd-de
+- PASS 390-dark: 已删除转发显示占位名 — 香港入口8 GB41% | 日本 "B", 入口5 GB26% | 新加坡入口3.2 GB17% | 美西入口（洛杉矶）— 备用线路1.8 GB9.3% | 已删除922 MB4.7%
+- PASS 390-dark: Top 占比按全部转发用量计算 — [["fwd-hk",41.5],["fwd-jp",25.9],["fwd-sg",16.6],["fwd-us",9.3],["fwd-de",4.7]]
+- PASS 390-dark: 占比条宽度 = 百分比 — 41.4508%,25.9067%,16.5803%,9.32642%,4.66321%
+- PASS 390-dark: 表头 4 列且 scope=col — 日期,下行,上行,合计
+- PASS 390-dark: 明细表最近 7 天 — 7 / 2026-12-01
+- PASS 390-dark: 明细表日期倒序 — 2026-12-01,2026-11-30,2026-11-29,2026-11-28,2026-11-27,2026-11-26,2026-11-25
+- PASS 390-dark: 明细表每行有 scope=row — true,true,true,true,true,true,true
+- PASS 390-dark: 最新一行数值与 fixture 一致 — 12/1 | 1.05 GB | 215 MB | 1.26 GB
+- PASS 390-dark: 390 页面无横向溢出 — {"documentOverflow":0,"mainOverflow":0,"tableOverflow":0,"wide":0}
+- PASS 390-dark: 390 明细表不横向溢出 — 0
+- PASS 390-dark: 390 卡片都在视口内 — 0
+- PASS 390-dark: CSV 文件名含日期 — pierwave-usage-2026-12-01.csv
+- PASS 390-dark: CSV download 可读取 — /var/folders/2b/6jycn89j19s4wn_3g27vyjrc0000gn/T/playwright-artifacts-aprtiH/55563e48-5bf3-44ca-a55f-4a435b4af5ad
+- PASS 390-dark: CSV 带 UTF-8 BOM — 0xfeff
+- PASS 390-dark: CSV 每日段标题与表头 — 每日用量 / 日期,下行 (B),上行 (B),合计 (B)
+- PASS 390-dark: CSV 每日段 30 行 — 30
+- PASS 390-dark: CSV 首日原始字节 — 2026-11-02,751619277,128849019,880468296
+- PASS 390-dark: CSV 末日原始字节 — 2026-12-01,1127428915,225485783,1352914698
+- PASS 390-dark: CSV 含按转发段 — 转发,用量 (B),占比
+- PASS 390-dark: CSV 按转发 6 行 — 6
+- PASS 390-dark: CSV 第一行按用量降序且占比正确 — 香港入口,8589934592,41%
+- PASS 390-dark: CSV 引号 / 逗号名称被转义 — "日本 ""B"", 入口",5368709120,26%
+- PASS 390-dark: CSV 已删除转发用占位名 — 已删除,966367642,4.7%
+- PASS 390-dark: 正常态无 pageerror / console error
+- PASS 390-dark: 标签顺序含「用量」且位于订阅与转发之间 — 概览|我的订阅|用量|我的转发|套餐
+- PASS 390-dark: 当前标签 aria-current=page — {"text":"用量","href":"/me/usage","current":"page"}
+- PASS 390-light: KPI 总量 data-bytes 与 fixture 一致 — 81454054767 / 81454054767
+- PASS 390-light: KPI 总量文案 75.9 GB — 近 30 天总量75.9GB
+- PASS 390-light: KPI 日均 data-bytes 与总量 / 30 一致 — 2715135158.9 / 2715135158.9
+- PASS 390-light: KPI 日均文案 2.53 GB — 日均2.53GB
+- PASS 390-light: KPI 峰值日 = 2026-11-19 — 2026-11-19 / 10522669875
+- PASS 390-light: 峰值日显示日期与数值 — 峰值日9.8GB11/19
+- PASS 390-light: 正常态导出可用
+- PASS 390-light: 趋势图 30 根柱 — 30
+- PASS 390-light: x 轴 6 个日期刻度 — 6
+- PASS 390-light: y 轴 3 档 — 3
+- PASS 390-light: 3 条网格线 — 3
+- PASS 390-light: y 轴刻度落在 0 / 5 / 10 GB — 0,5 GB,10 GB
+- PASS 390-light: x 轴首尾日期 — 11/2,11/8,11/14,11/19,11/25,12/1
+- PASS 390-light: 首根柱来自 fixture 第一天 — {"date":"2026-11-02","total":880468296}
+- PASS 390-light: tooltip 含日期 / 下行 / 上行 / 合计 — 2026-11-19 下行 8.6 GB 上行 1.2 GB 合计 9.8 GB
+- PASS 390-light: Top 列表 5 条 — 5
+- PASS 390-light: Top 按用量降序 — 8589934592,5368709120,3435973837,1932735283,966367642
+- PASS 390-light: Top 第一行 = 香港入口 — 香港入口8 GB41%
+- PASS 390-light: Top 不含第 6 条 — fwd-hk,fwd-jp,fwd-sg,fwd-us,fwd-de
+- PASS 390-light: 已删除转发显示占位名 — 香港入口8 GB41% | 日本 "B", 入口5 GB26% | 新加坡入口3.2 GB17% | 美西入口（洛杉矶）— 备用线路1.8 GB9.3% | 已删除922 MB4.7%
+- PASS 390-light: Top 占比按全部转发用量计算 — [["fwd-hk",41.5],["fwd-jp",25.9],["fwd-sg",16.6],["fwd-us",9.3],["fwd-de",4.7]]
+- PASS 390-light: 占比条宽度 = 百分比 — 41.4508%,25.9067%,16.5803%,9.32642%,4.66321%
+- PASS 390-light: 表头 4 列且 scope=col — 日期,下行,上行,合计
+- PASS 390-light: 明细表最近 7 天 — 7 / 2026-12-01
+- PASS 390-light: 明细表日期倒序 — 2026-12-01,2026-11-30,2026-11-29,2026-11-28,2026-11-27,2026-11-26,2026-11-25
+- PASS 390-light: 明细表每行有 scope=row — true,true,true,true,true,true,true
+- PASS 390-light: 最新一行数值与 fixture 一致 — 12/1 | 1.05 GB | 215 MB | 1.26 GB
+- PASS 390-light: 390 页面无横向溢出 — {"documentOverflow":0,"mainOverflow":0,"tableOverflow":0,"wide":0}
+- PASS 390-light: 390 明细表不横向溢出 — 0
+- PASS 390-light: 390 卡片都在视口内 — 0
+- PASS 390-light: CSV 文件名含日期 — pierwave-usage-2026-12-01.csv
+- PASS 390-light: CSV download 可读取 — /var/folders/2b/6jycn89j19s4wn_3g27vyjrc0000gn/T/playwright-artifacts-aprtiH/8c198245-a1dc-4ce8-b733-9486220fbcc2
+- PASS 390-light: CSV 带 UTF-8 BOM — 0xfeff
+- PASS 390-light: CSV 每日段标题与表头 — 每日用量 / 日期,下行 (B),上行 (B),合计 (B)
+- PASS 390-light: CSV 每日段 30 行 — 30
+- PASS 390-light: CSV 首日原始字节 — 2026-11-02,751619277,128849019,880468296
+- PASS 390-light: CSV 末日原始字节 — 2026-12-01,1127428915,225485783,1352914698
+- PASS 390-light: CSV 含按转发段 — 转发,用量 (B),占比
+- PASS 390-light: CSV 按转发 6 行 — 6
+- PASS 390-light: CSV 第一行按用量降序且占比正确 — 香港入口,8589934592,41%
+- PASS 390-light: CSV 引号 / 逗号名称被转义 — "日本 ""B"", 入口",5368709120,26%
+- PASS 390-light: CSV 已删除转发用占位名 — 已删除,966367642,4.7%
+- PASS 390-light: 正常态无 pageerror / console error
+- PASS 390-light: 标签顺序含「用量」且位于订阅与转发之间 — 概览|我的订阅|用量|我的转发|套餐
+- PASS 390-light: 当前标签 aria-current=page — {"text":"用量","href":"/me/usage","current":"page"}
+- PASS loading: 骨架屏可见
+- PASS loading: 导出按钮禁用
+- PASS loading: 数据返回后进入正常态
+- PASS en-390: 标签为英文且含 Usage — Overview|Subscription|Usage|Forwards|Packages
+- PASS en-390: KPI 文案为英文 — 30-day total75.9GB
+- PASS en-390: 明细表标题为英文 — Last 7 days
+- PASS en-390: 英文下无横向溢出 — {"tabs":["Overview","Subscription","Usage","Forwards","Packages"],"total":"30-day total75.9GB","tableTitle":"Last 7 days","docOverflow":0,"mainOverflow":0}
+- PASS en-390: 无 pageerror / console error
+- PASS empty-1440-dark: 空态可见
+- PASS empty-1440-dark: 空态文案 — 近 30 天没有用量
+- PASS empty-1440-dark: 不画柱子
+- PASS empty-1440-dark: 空数据导出禁用
+- PASS empty-390-light: 空态可见
+- PASS empty-390-light: 空态文案 — 近 30 天没有用量
+- PASS empty-390-light: 不画柱子
+- PASS empty-390-light: 空数据导出禁用
+- PASS error: 错误态可见
+- PASS error: 标题为「用量加载失败」 — 用量加载失败
+- PASS error: 重试按钮可用
+- PASS error: 重试后恢复正常态
+- PASS error: traffic 请求次数 2 → 3（含一次自动重试） — 3
+- PASS error: forward-traffic 请求次数 1 → 2 — 2
+- PASS error: 恢复后导出可用
