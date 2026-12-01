@@ -151,12 +151,12 @@ export function MyForwardFormDialog({
                 onClick={() => void copyEntry(entryLabel(created))}
                 disabled={entryLabel(created) === "—"}
               >
-                <CopyIcon className="size-3.5" />
+                <CopyIcon className="size-3.5" aria-hidden="true" />
                 {t("common.copy")}
               </Button>
             </div>
             <div className="flex items-start gap-2 rounded-lg border border-primary/25 bg-primary/5 p-3">
-              <CheckIcon className="mt-0.5 size-4 shrink-0 text-primary" />
+              <CheckIcon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
               <p className="text-xs leading-relaxed text-muted-foreground">
                 {t("me.forwards.portAuto")}
               </p>
@@ -172,7 +172,7 @@ export function MyForwardFormDialog({
             <form id="my-forward-form" className="space-y-4" onSubmit={onSubmit}>
               {servers.length === 0 ? (
                 <Alert>
-                  <InfoIcon />
+                  <InfoIcon aria-hidden="true" />
                   <AlertTitle>{t("me.forwards.serverEmptyTitle")}</AlertTitle>
                   <AlertDescription>
                     {t("me.forwards.serverEmptyDesc")}
@@ -195,7 +195,28 @@ export function MyForwardFormDialog({
                         onValueChange={field.onChange}
                         disabled={pending}
                       >
-                        <SelectTrigger id="my-forward-server" className="w-full">
+                        {/*
+                          FormField 的 ARIA 注入只能落到第一个真实 DOM 控件；
+                          这里包的是 Radix Select，必须显式把错误 / 必填关联写到
+                          trigger 上，读屏重新聚焦时才会念出具体错误。
+                        */}
+                        <SelectTrigger
+                          id="my-forward-server"
+                          className="w-full"
+                          // 把 ref / blur 交给 RHF：校验失败时它会聚焦第一个错误字段，
+                          // 没有 ref 时焦点会留在提交按钮上。
+                          ref={(node) => field.ref(node)}
+                          onBlur={field.onBlur}
+                          aria-required="true"
+                          aria-invalid={Boolean(
+                            form.formState.errors.server_id,
+                          )}
+                          aria-describedby={
+                            form.formState.errors.server_id
+                              ? "my-forward-server-error"
+                              : "my-forward-server-hint"
+                          }
+                        >
                           {/*
                             显式给 SelectValue 子节点：Radix 就不会把选中项
                             的整段内容 portal 回触发器，触发器保持「只有名称」。
@@ -331,7 +352,7 @@ export function MyForwardFormDialog({
               </FormField>
 
               <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <InfoIcon className="size-3.5 shrink-0" />
+                <InfoIcon className="size-3.5 shrink-0" aria-hidden="true" />
                 {t("me.forwards.portAuto")}
               </p>
 
@@ -352,7 +373,7 @@ export function MyForwardFormDialog({
                 form="my-forward-form"
                 disabled={pending || servers.length === 0}
               >
-                {pending ? <Loader2Icon className="animate-spin" /> : null}
+                {pending ? <Loader2Icon className="animate-spin" aria-hidden="true" /> : null}
                 {pending
                   ? t("me.forwards.submitting")
                   : t("me.forwards.submit")}

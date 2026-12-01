@@ -61,13 +61,10 @@ export function StatusAlerts({
 
   if (user.quota_exceeded) {
     return (
-      <Alert
-        variant="destructive"
-        className="border-destructive/25 bg-destructive/10"
-      >
-        <TriangleAlertIcon />
+      <Alert className="border-destructive/25 bg-destructive/5 text-destructive">
+        <TriangleAlertIcon aria-hidden="true" />
         <AlertTitle>{t("me.alerts.quotaExceededTitle")}</AlertTitle>
-        <AlertDescription className="text-destructive/90">
+        <AlertDescription className="text-destructive">
           {t("me.alerts.quotaExceededDesc")}
         </AlertDescription>
       </Alert>
@@ -85,13 +82,10 @@ export function StatusAlerts({
 
   if (usage.status === "exhausted") {
     return (
-      <Alert
-        variant="destructive"
-        className="border-destructive/25 bg-destructive/10"
-      >
-        <TriangleAlertIcon />
+      <Alert className="border-destructive/25 bg-destructive/5 text-destructive">
+        <TriangleAlertIcon aria-hidden="true" />
         <AlertTitle>{t("me.alerts.exhaustedTitle")}</AlertTitle>
-        <AlertDescription className="text-destructive/90">
+        <AlertDescription className="text-destructive">
           {t("me.alerts.exhaustedDesc")}
         </AlertDescription>
       </Alert>
@@ -101,9 +95,9 @@ export function StatusAlerts({
   if (usage.status === "expired") {
     return (
       <Alert className="border-warning/25 bg-warning/10 text-warning">
-        <CalendarClockIcon />
+        <CalendarClockIcon aria-hidden="true" />
         <AlertTitle>{t("me.alerts.expiredTitle")}</AlertTitle>
-        <AlertDescription className="text-warning/90">
+        <AlertDescription className="text-warning">
           {t("me.alerts.expiredDesc")}
         </AlertDescription>
       </Alert>
@@ -112,7 +106,7 @@ export function StatusAlerts({
 
   return (
     <Alert className="border-border bg-muted/40">
-      <ShieldCheckIcon />
+      <ShieldCheckIcon aria-hidden="true" />
       <AlertTitle>{t("me.alerts.disabledTitle")}</AlertTitle>
       <AlertDescription>{t("me.alerts.disabledDesc")}</AlertDescription>
     </Alert>

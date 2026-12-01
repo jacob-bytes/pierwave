@@ -51,7 +51,7 @@ function MeTabs() {
         */}
         <SlidingIndicator
           containerRef={navRef}
-          activeSelector='a[aria-selected="true"]'
+          activeSelector='a[aria-current="page"]'
           placement="underline"
           className="rounded-none bg-primary"
         />
@@ -63,9 +63,9 @@ function MeTabs() {
               ref={isActive ? activeRef : undefined}
               to={section.path}
               aria-current={isActive ? "page" : undefined}
-              aria-selected={isActive}
               className={cn(
-                "relative shrink-0 whitespace-nowrap px-3 py-2 text-sm transition-colors duration-150",
+                // 390 触控：40px 高（py-2.5 + 14px 行高），键盘焦点环可见。
+                "relative flex min-h-10 shrink-0 items-center whitespace-nowrap px-3 py-2.5 text-sm transition-colors duration-150",
                 "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                 isActive
                   ? "font-medium text-primary"

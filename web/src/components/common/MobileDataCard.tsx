@@ -83,7 +83,7 @@ export function MobileDataCard({
                 value={titleCopyValue}
                 label={titleCopyValue}
                 iconOnly
-                className="shrink-0 max-sm:min-h-7 max-sm:min-w-7"
+                className="shrink-0"
               />
             ) : null}
           </div>
@@ -103,7 +103,7 @@ export function MobileDataCard({
                   value={subtitleCopyValue}
                   label={subtitleCopyValue}
                   iconOnly
-                  className="shrink-0 max-sm:min-h-7 max-sm:min-w-7"
+                  className="shrink-0"
                 />
               ) : null}
             </div>

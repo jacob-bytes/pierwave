@@ -121,7 +121,7 @@ export function MeRenewalNotice(props: {
         // 卡片位置上下跳；没有提醒时整个节点不渲染，不占空间。
         "flex min-h-12 max-sm:min-h-14 items-center gap-2 rounded-lg border px-3 py-2 text-sm",
         notice.tone === "destructive"
-          ? "border-destructive/25 bg-destructive/10 text-destructive"
+          ? "border-destructive/25 bg-destructive/5 text-destructive"
           : "border-warning/25 bg-warning/10 text-warning",
       )}
     >

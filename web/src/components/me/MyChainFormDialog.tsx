@@ -60,6 +60,11 @@ export function MyChainFormDialog({
   const [entryPort, setEntryPort] = useState("");
   const [targetHost, setTargetHost] = useState("");
   const [targetPort, setTargetPort] = useState("");
+  // 每个字段自己的错误：FormField 会把 id / aria-invalid / aria-describedby
+  // 关联到控件；只留一条全局错误时，读屏回到字段听不到原因。
+  const [fieldErrors, setFieldErrors] = useState<
+    Partial<Record<"template" | "entryPort" | "targetHost" | "targetPort", string>>
+  >({});
   const [error, setError] = useState<string | null>(null);
 
   const template = templates.find((item) => item.id === templateId);
@@ -73,27 +78,46 @@ export function MyChainFormDialog({
   const portRange = templateEntryPortRange(template);
   const portHint = entryPortRangeLabel(portRange);
 
+  /** 校验后把焦点送到第一个错误字段：键盘用户不用自己猜哪里错了。 */
+  function focusFirstInvalid(
+    errors: Partial<Record<"template" | "entryPort" | "targetHost" | "targetPort", string>>,
+  ) {
+    const id = errors.template
+      ? "my-chain-template"
+      : errors.entryPort
+        ? "my-chain-entry-port"
+        : errors.targetHost
+          ? "my-chain-target-host"
+          : "my-chain-target-port";
+    window.requestAnimationFrame(() => {
+      document.getElementById(id)?.focus();
+    });
+  }
+
   function submit() {
+    const nextErrors: Partial<
+      Record<"template" | "entryPort" | "targetHost" | "targetPort", string>
+    > = {};
     if (!template) {
-      setError(t("me.chains.form.templateRequired"));
-      return;
+      nextErrors.template = t("me.chains.form.templateRequired");
     }
     const portError = entryPortInputError(entryPort);
-    if (portError) {
-      setError(portError);
-      return;
-    }
+    if (portError) nextErrors.entryPort = portError;
     const host = targetHost.trim();
-    if (!host) {
-      setError(t("me.chains.form.targetRequired"));
-      return;
-    }
+    if (!host) nextErrors.targetHost = t("me.chains.form.targetRequired");
     const port = Number(targetPort);
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
-      setError(t("me.chains.form.portRange"));
+      nextErrors.targetPort = t("me.chains.form.portRange");
+    }
+    setFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) {
+      setError(null);
+      focusFirstInvalid(nextErrors);
       return;
     }
     setError(null);
+    // 只有全部校验通过才会走到这里；显式守卫让类型收窄，也防未来新增字段漏检。
+    if (!template) return;
     const requestedPort = entryPortPayload(entryPort);
     create.mutate(
       {
@@ -162,16 +186,29 @@ export function MyChainFormDialog({
           <FormField
             label={t("me.chains.form.template")}
             htmlFor="my-chain-template"
+            required
+            error={fieldErrors.template}
             className="min-w-0"
           >
             <Select
               value={templateId}
-              onValueChange={setTemplateId}
+              onValueChange={(value) => {
+                setTemplateId(value);
+                setFieldErrors((current) => ({
+                  ...current,
+                  template: undefined,
+                }));
+              }}
               disabled={create.isPending}
             >
               <SelectTrigger
                 id="my-chain-template"
                 className="w-full min-w-0"
+                aria-required="true"
+                aria-invalid={Boolean(fieldErrors.template)}
+                aria-describedby={
+                  fieldErrors.template ? "my-chain-template-error" : undefined
+                }
               >
                 <SelectValue
                   placeholder={t("me.chains.form.templatePlaceholder")}
@@ -245,6 +282,7 @@ export function MyChainFormDialog({
             label={t("me.chains.form.entryPort")}
             htmlFor="my-chain-entry-port"
             hint={portHint ?? undefined}
+            error={fieldErrors.entryPort}
             className="min-w-0"
           >
             <Input
@@ -255,7 +293,10 @@ export function MyChainFormDialog({
               autoComplete="off"
               disabled={create.isPending}
               placeholder={t("me.chains.form.entryPortPlaceholder")}
-              onChange={(event) => setEntryPort(event.target.value)}
+              onChange={(event) => {
+                setEntryPort(event.target.value);
+                setFieldErrors((current) => ({ ...current, entryPort: undefined }));
+              }}
             />
           </FormField>
 
@@ -264,6 +305,7 @@ export function MyChainFormDialog({
               label={t("me.chains.form.targetHost")}
               htmlFor="my-chain-target-host"
               required
+              error={fieldErrors.targetHost}
               className="min-w-0"
             >
               <Input
@@ -272,13 +314,20 @@ export function MyChainFormDialog({
                 autoComplete="off"
                 disabled={create.isPending}
                 placeholder={t("me.chains.form.targetHostPlaceholder")}
-                onChange={(event) => setTargetHost(event.target.value)}
+                onChange={(event) => {
+                  setTargetHost(event.target.value);
+                  setFieldErrors((current) => ({
+                    ...current,
+                    targetHost: undefined,
+                  }));
+                }}
               />
             </FormField>
             <FormField
               label={t("me.chains.form.targetPort")}
               htmlFor="my-chain-target-port"
               required
+              error={fieldErrors.targetPort}
               className="min-w-0"
             >
               <Input
@@ -288,7 +337,13 @@ export function MyChainFormDialog({
                 autoComplete="off"
                 disabled={create.isPending}
                 placeholder="443"
-                onChange={(event) => setTargetPort(event.target.value)}
+                onChange={(event) => {
+                  setTargetPort(event.target.value);
+                  setFieldErrors((current) => ({
+                    ...current,
+                    targetPort: undefined,
+                  }));
+                }}
               />
             </FormField>
           </div>
@@ -296,7 +351,7 @@ export function MyChainFormDialog({
           {error ? (
             <p
               role="alert"
-              className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs break-words text-destructive"
+              className="rounded-md border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs break-words text-destructive"
             >
               {error}
             </p>
@@ -314,7 +369,7 @@ export function MyChainFormDialog({
             {t("common.cancel")}
           </Button>
           <Button type="submit" form="my-chain-form" disabled={create.isPending}>
-            {create.isPending ? <Loader2Icon className="animate-spin" /> : null}
+            {create.isPending ? <Loader2Icon className="animate-spin" aria-hidden="true" /> : null}
             {create.isPending
               ? t("common.saving")
               : t("me.chains.form.submit")}

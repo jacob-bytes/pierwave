@@ -191,6 +191,7 @@ function TableHead({
   className,
   sticky,
   stickyShadow,
+  scope = "col",
   children,
   ...props
 }: React.ComponentProps<"th"> & {
@@ -202,6 +203,7 @@ function TableHead({
     <th
       data-slot="table-head"
       data-sticky={sticky}
+      scope={scope}
       className={cn(
         "h-10 px-2 text-left align-middle font-[550] whitespace-nowrap text-foreground [&:has([role=checkbox])]:pr-0",
         sticky && stickyClasses[sticky],

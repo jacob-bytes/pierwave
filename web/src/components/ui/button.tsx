@@ -8,7 +8,7 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/80",
+        default: "bg-primary text-primary-foreground hover:bg-primary/90",
         outline:
           "border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
         secondary:
@@ -17,6 +17,14 @@ const buttonVariants = cva(
           "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50",
         destructive:
           "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
+        /*
+         * 破坏性主操作（确认删除 / 踢出 / 重置）：实心红底 + `text-background`。
+         * 实测对比度：深色 4.93:1、亮色 4.67:1；原来的 `destructive/10` 浅底
+         * 只有 4.35 / 4.26:1，12–14px 文本不达标。hover 不加底色（会把对比度
+         * 拉到 4.4 以下），改用一圈同色 ring 表示可点。
+         */
+        "destructive-solid":
+          "bg-destructive text-background hover:ring-2 hover:ring-destructive/40 focus-visible:border-destructive/40 focus-visible:ring-destructive/20",
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {

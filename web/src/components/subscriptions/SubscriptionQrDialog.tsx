@@ -132,12 +132,12 @@ export function SubscriptionQrDialog({
               variant="outline"
               onClick={handleDownload}
             >
-              <DownloadIcon className="size-3.5" />
+              <DownloadIcon className="size-3.5" aria-hidden="true" />
               {t("me.subscription.qrDownload")}
             </Button>
           ) : null}
           <Button variant="outline" onClick={() => void handleCopy()}>
-            <CopyIcon className="size-3.5" />
+            <CopyIcon className="size-3.5" aria-hidden="true" />
             {t("subscriptions.qr.copyLink")}
           </Button>
         </DialogFooter>

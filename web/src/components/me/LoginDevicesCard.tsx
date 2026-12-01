@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/card";
 import type { LoginSession } from "@/lib/api";
 import { errorText } from "@/lib/errors";
+import { useFocusReturn } from "@/lib/focusReturn";
 import {
   useRevokeOtherSessions,
   useRevokeSession,
@@ -55,6 +56,7 @@ export function LoginDevicesCard() {
   const revoke = useRevokeSession();
   const revokeOthers = useRevokeOtherSessions();
   const [confirmOthers, setConfirmOthers] = useState(false);
+  const focusReturn = useFocusReturn<HTMLButtonElement>();
   const rows = sessions.data ?? [];
   const othersCount = otherSessionCount(rows);
   const hasOthers = hasOtherSessions(rows);
@@ -84,6 +86,7 @@ export function LoginDevicesCard() {
       toast.error(errorText(error, t("sessions.kickFailed")));
     } finally {
       setConfirmOthers(false);
+      focusReturn.restore();
     }
   }
 
@@ -101,7 +104,10 @@ export function LoginDevicesCard() {
           disabled={!hasOthers || revokeOthers.isPending}
           title={hasOthers ? undefined : t("sessions.onlyCurrent")}
           aria-describedby={onlyCurrent ? "me-only-current" : undefined}
-          onClick={() => setConfirmOthers(true)}
+          onClick={(event) => {
+            focusReturn.rememberFromEvent(event);
+            setConfirmOthers(true);
+          }}
         >
           {revokeOthers.isPending ? (
             <Loader2Icon className="size-3.5 animate-spin" aria-hidden="true" />
@@ -127,6 +133,7 @@ export function LoginDevicesCard() {
           onRevoke={handleRevoke}
           revokingId={revoke.isPending ? revoke.variables : null}
           protectCurrent
+          emptySize="default"
         />
 
         {onlyCurrent ? (
@@ -146,6 +153,7 @@ export function LoginDevicesCard() {
         onOpenChange={(open) => {
           if (!open && revokeOthers.isPending) return;
           setConfirmOthers(open);
+          if (!open) focusReturn.restore();
         }}
       >
         <AlertDialogContent>
@@ -164,7 +172,7 @@ export function LoginDevicesCard() {
             </AlertDialogCancel>
             <AlertDialogAction
               data-slot="me-revoke-others-confirm"
-              variant="destructive"
+              variant="destructive-solid"
               disabled={revokeOthers.isPending}
               aria-busy={revokeOthers.isPending}
               onClick={(event) => {

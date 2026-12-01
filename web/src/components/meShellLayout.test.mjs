@@ -94,11 +94,12 @@ test("me tabs reuse the sliding underline while keeping routes", () => {
   const shell = read("components/me/MeShell.tsx");
   assert.match(shell, /import \{ SlidingIndicator \}/);
   assert.match(shell, /<SlidingIndicator/);
-  assert.match(shell, /activeSelector='a\[aria-selected="true"\]'/);
+  assert.match(shell, /activeSelector='a\[aria-current="page"\]'/);
   assert.match(shell, /placement="underline"/);
   assert.match(shell, /bg-primary/);
   assert.match(shell, /to=\{section\.path\}/);
-  assert.match(shell, /aria-selected=\{isActive\}/);
+  // 导航链接只保留 aria-current；aria-selected 对 role=link 无效。
+  assert.doesNotMatch(shell, /aria-selected=/);
   assert.match(shell, /aria-current=\{isActive \? "page" : undefined\}/);
   // 选中线不再由每个链接自己的 border-b-2 画。
   assert.doesNotMatch(shell, /border-b-2/);

@@ -113,6 +113,10 @@ test("the forward dialog does not overflow either", () => {
   assert.match(source, /<DialogContent className="sm:max-w-md"/);
   assert.doesNotMatch(source, /<DialogContent[^>]*\bw-fit\b/);
   // 服务器名可能很长：触发器 w-full、选项名称可截断。
-  assert.match(source, /id="my-forward-server" className="w-full"/);
+  assert.match(
+    source,
+    /id="my-forward-server"[\s\S]{0,400}?className="w-full"/,
+    "server trigger must stay w-full after adding ARIA attributes",
+  );
   assert.match(source, /<span className="min-w-0 flex-1 truncate">/);
 });

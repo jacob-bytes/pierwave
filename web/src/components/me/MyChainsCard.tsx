@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   BracesIcon,
@@ -38,6 +38,7 @@ import type { MeChain, MeChainQuota } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { errorText, isNotFound } from "@/lib/errors";
 import { chainEntryLabel, chainPath } from "@/lib/myChains";
+import { useFocusReturn } from "@/lib/focusReturn";
 import { createGate, type CreateBlocker } from "@/lib/myForwards";
 import { useDeleteMyChain, useMyChains, useMyChainTemplates } from "@/lib/queries";
 import { t, useI18n } from "@/i18n";
@@ -126,8 +127,8 @@ function ChainRow({
   onDelete,
 }: {
   chain: MeChain;
-  onEdit: () => void;
-  onDelete: () => void;
+  onEdit: (trigger: HTMLButtonElement) => void;
+  onDelete: (trigger: HTMLButtonElement) => void;
 }) {
   const { t } = useI18n();
   const address = chainEntryLabel(chain);
@@ -151,7 +152,7 @@ function ChainRow({
             disabled={address === "—"}
             onClick={() => void copyAddress(address)}
           >
-            <CopyIcon className="size-3.5" />
+            <CopyIcon className="size-3.5" aria-hidden="true" />
           </Button>
           {chain.template_name ? (
             <Badge variant="outline" className="font-normal text-muted-foreground">
@@ -186,18 +187,18 @@ function ChainRow({
           size="icon-sm"
           aria-label={t("me.chains.editAria", { address })}
           title={t("common.edit")}
-          onClick={onEdit}
+          onClick={(event) => onEdit(event.currentTarget)}
         >
-          <PencilIcon className="size-3.5 text-muted-foreground" />
+          <PencilIcon className="size-3.5 text-muted-foreground" aria-hidden="true" />
         </Button>
         <Button
           variant="ghost"
           size="icon-sm"
           aria-label={t("me.chains.removeAria", { address })}
           title={t("common.delete")}
-          onClick={onDelete}
+          onClick={(event) => onDelete(event.currentTarget)}
         >
-          <Trash2Icon className="size-3.5 text-muted-foreground" />
+          <Trash2Icon className="size-3.5 text-muted-foreground" aria-hidden="true" />
         </Button>
       </div>
     </li>
@@ -218,6 +219,8 @@ export function MyChainsCard() {
   const [formOpen, setFormOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<MeChain | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<MeChain | null>(null);
+  const focusReturn = useFocusReturn<HTMLButtonElement>();
+  const createButtonRef = useRef<HTMLButtonElement>(null);
 
   const data = chains.data;
   const items = data?.items ?? [];
@@ -242,7 +245,7 @@ export function MyChainsCard() {
     <Card className="gap-4">
       <CardHeader className="card-header-stack">
         <CardTitle className="flex items-center gap-2 text-sm font-medium">
-          <WaypointsIcon className="size-4 text-muted-foreground" />
+          <WaypointsIcon className="size-4 text-muted-foreground" aria-hidden="true" />
           {t("me.chains.title")}
         </CardTitle>
         <CardDescription className="text-xs">
@@ -261,16 +264,20 @@ export function MyChainsCard() {
             <Skeleton className="h-8 w-24" />
           ) : gate.blocker === "unsupported" ? null : (
             <Button
+              ref={createButtonRef}
               size="sm"
               variant="outline"
-              onClick={() => setFormOpen(true)}
+              onClick={(event) => {
+                focusReturn.rememberFromEvent(event);
+                setFormOpen(true);
+              }}
               disabled={!creatable}
               aria-describedby={
                 gate.creatable ? undefined : CREATE_REASON_ID
               }
               title={gate.creatable ? undefined : (reasonText ?? undefined)}
             >
-              <PlusIcon className="size-3.5" />
+              <PlusIcon className="size-3.5" aria-hidden="true" />
               {t("me.chains.add")}
             </Button>
           )}
@@ -302,7 +309,6 @@ export function MyChainsCard() {
             <div id={CREATE_REASON_ID}>
               <EmptyState
                 icon={BracesIcon}
-                tone="muted"
                 title={t(reason.title)}
                 description={t(reason.desc)}
               />
@@ -310,16 +316,18 @@ export function MyChainsCard() {
           ) : (
             <EmptyState
               icon={BracesIcon}
-              tone="primary"
               title={t("me.chains.emptyTitle")}
               action={
                 creatable ? (
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => setFormOpen(true)}
+                    onClick={(event) => {
+                      focusReturn.rememberFromEvent(event);
+                      setFormOpen(true);
+                    }}
                   >
-                    <PlusIcon className="size-3.5" />
+                    <PlusIcon className="size-3.5" aria-hidden="true" />
                     {t("me.chains.add")}
                   </Button>
                 ) : undefined
@@ -334,15 +342,15 @@ export function MyChainsCard() {
                   id={CREATE_REASON_ID}
                   className="border-warning/25 bg-warning/10 text-warning"
                 >
-                  <TriangleAlertIcon />
+                  <TriangleAlertIcon aria-hidden="true" />
                   <AlertTitle>{t(reason.title)}</AlertTitle>
-                  <AlertDescription className="text-warning/90">
+                  <AlertDescription className="text-warning">
                     {t(reason.desc)}
                   </AlertDescription>
                 </Alert>
               ) : (
                 <Alert id={CREATE_REASON_ID}>
-                  <InfoIcon />
+                  <InfoIcon aria-hidden="true" />
                   <AlertTitle>{t(reason.title)}</AlertTitle>
                   <AlertDescription>{t(reason.desc)}</AlertDescription>
                 </Alert>
@@ -353,8 +361,14 @@ export function MyChainsCard() {
                 <ChainRow
                   key={chain.id}
                   chain={chain}
-                  onEdit={() => setEditTarget(chain)}
-                  onDelete={() => setDeleteTarget(chain)}
+                  onEdit={(trigger) => {
+                    focusReturn.remember(trigger);
+                    setEditTarget(chain);
+                  }}
+                  onDelete={(trigger) => {
+                    focusReturn.remember(trigger);
+                    setDeleteTarget(chain);
+                  }}
                 />
               ))}
             </ul>
@@ -368,7 +382,10 @@ export function MyChainsCard() {
           open
           chain={editTarget}
           onOpenChange={(next) => {
-            if (!next) setEditTarget(null);
+            if (!next) {
+              setEditTarget(null);
+              focusReturn.restore(createButtonRef.current);
+            }
           }}
         />
       ) : null}
@@ -376,7 +393,10 @@ export function MyChainsCard() {
       {formOpen ? (
         <MyChainFormDialog
           open
-          onOpenChange={setFormOpen}
+          onOpenChange={(next) => {
+            setFormOpen(next);
+            if (!next) focusReturn.restore(createButtonRef.current);
+          }}
           templates={availableTemplates}
         />
       ) : null}
@@ -386,13 +406,16 @@ export function MyChainsCard() {
           open
           onOpenChange={(next) => {
             if (!next && remove.isPending) return;
-            if (!next) setDeleteTarget(null);
+            if (!next) {
+              setDeleteTarget(null);
+              focusReturn.restore(createButtonRef.current);
+            }
           }}
         >
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogMedia className="bg-destructive/10 text-destructive">
-                <Trash2Icon className="size-5" />
+                <Trash2Icon className="size-5" aria-hidden="true" />
               </AlertDialogMedia>
               <AlertDialogTitle>{t("me.chains.deleteTitle")}</AlertDialogTitle>
               <AlertDialogDescription>
@@ -407,7 +430,7 @@ export function MyChainsCard() {
                 {t("common.cancel")}
               </AlertDialogCancel>
               <AlertDialogAction
-                variant="destructive"
+                variant="destructive-solid"
                 disabled={remove.isPending}
                 onClick={(event) => {
                   event.preventDefault();
@@ -415,6 +438,7 @@ export function MyChainsCard() {
                     onSuccess: () => {
                       toast.success(t("me.chains.deleted"));
                       setDeleteTarget(null);
+                      focusReturn.restore(createButtonRef.current);
                     },
                     onError: (error) => {
                       toast.error(

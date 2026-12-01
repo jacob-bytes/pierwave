@@ -355,7 +355,7 @@ async function measure(page) {
     const frameRect = frame?.getBoundingClientRect() ?? null;
     const nav = document.querySelector('[data-slot="me-tabs"]');
     const indicator = nav?.querySelector('[data-slot="sliding-indicator"]');
-    const active = nav?.querySelector('a[aria-selected="true"]');
+    const active = nav?.querySelector('a[aria-current="page"]');
     const navRect = nav?.getBoundingClientRect() ?? null;
     const indicatorRect = indicator?.getBoundingClientRect() ?? null;
     const activeRect = active?.getBoundingClientRect() ?? null;

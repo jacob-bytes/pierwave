@@ -30,7 +30,6 @@ import { errorText } from "@/lib/errors";
 import {
   CHAIN_NAME_MAX_CHARS,
   chainDisableConfirm,
-  chainEditError,
   chainEditSuccess,
   chainEnableHint,
   editableChainFields,
@@ -57,13 +56,42 @@ export function MyChainEditDialog({
   useI18n();
   const update = useUpdateMyChain();
   const [fields, setFields] = useState(() => editableChainFields(chain));
+  const [fieldErrors, setFieldErrors] = useState<
+    Partial<Record<"name" | "targetHost" | "targetPort", string>>
+  >({});
   const [error, setError] = useState<string | null>(null);
   const [confirmDisable, setConfirmDisable] = useState(false);
 
   function submit(force = false) {
-    const validationError = chainEditError(fields);
-    if (validationError) {
-      setError(validationError);
+    // 与 `chainEditError` 同一套规则，但按字段拆开：FormField 才能把错误
+    // 通过 aria-describedby / aria-invalid 关联到对应输入框。
+    const nextErrors: Partial<
+      Record<"name" | "targetHost" | "targetPort", string>
+    > = {};
+    if (!fields.name.trim()) {
+      nextErrors.name = t("me.chains.form.nameRequired");
+    }
+    const host = fields.targetHost.trim();
+    if (fields.enabled && !host) {
+      nextErrors.targetHost = t("me.chains.form.targetRequired");
+    }
+    if (host || fields.enabled) {
+      const port = Number(fields.targetPort);
+      if (!Number.isInteger(port) || port < 1 || port > 65535) {
+        nextErrors.targetPort = t("me.chains.form.portRange");
+      }
+    }
+    setFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) {
+      setError(null);
+      const id = nextErrors.name
+        ? "my-chain-edit-name"
+        : nextErrors.targetHost
+          ? "my-chain-edit-target-host"
+          : "my-chain-edit-target-port";
+      window.requestAnimationFrame(() => {
+        document.getElementById(id)?.focus();
+      });
       return;
     }
     const plan = planChainEdit(chain, fields);
@@ -120,6 +148,7 @@ export function MyChainEditDialog({
             label={t("me.chains.form.name")}
             htmlFor="my-chain-edit-name"
             required
+            error={fieldErrors.name}
           >
             <Input
               id="my-chain-edit-name"
@@ -127,9 +156,13 @@ export function MyChainEditDialog({
               autoComplete="off"
               maxLength={CHAIN_NAME_MAX_CHARS}
               disabled={update.isPending}
-              onChange={(event) =>
-                setFields((current) => ({ ...current, name: event.target.value }))
-              }
+              onChange={(event) => {
+                setFields((current) => ({
+                  ...current,
+                  name: event.target.value,
+                }));
+                setFieldErrors((current) => ({ ...current, name: undefined }));
+              }}
             />
           </FormField>
 
@@ -137,6 +170,7 @@ export function MyChainEditDialog({
             <FormField
               label={t("me.chains.form.targetHost")}
               htmlFor="my-chain-edit-target-host"
+              error={fieldErrors.targetHost}
             >
               <Input
                 id="my-chain-edit-target-host"
@@ -144,17 +178,22 @@ export function MyChainEditDialog({
                 autoComplete="off"
                 disabled={update.isPending}
                 placeholder={t("me.chains.form.targetHostPlaceholder")}
-                onChange={(event) =>
+                onChange={(event) => {
                   setFields((current) => ({
                     ...current,
                     targetHost: event.target.value,
-                  }))
-                }
+                  }));
+                  setFieldErrors((current) => ({
+                    ...current,
+                    targetHost: undefined,
+                  }));
+                }}
               />
             </FormField>
             <FormField
               label={t("me.chains.form.targetPort")}
               htmlFor="my-chain-edit-target-port"
+              error={fieldErrors.targetPort}
             >
               <Input
                 id="my-chain-edit-target-port"
@@ -163,12 +202,16 @@ export function MyChainEditDialog({
                 autoComplete="off"
                 disabled={update.isPending}
                 placeholder="443"
-                onChange={(event) =>
+                onChange={(event) => {
                   setFields((current) => ({
                     ...current,
                     targetPort: event.target.value,
-                  }))
-                }
+                  }));
+                  setFieldErrors((current) => ({
+                    ...current,
+                    targetPort: undefined,
+                  }));
+                }}
               />
             </FormField>
           </div>
@@ -186,6 +229,7 @@ export function MyChainEditDialog({
             </div>
             <Switch
               id="my-chain-edit-enabled"
+              className="after:-inset-y-3"
               checked={fields.enabled}
               disabled={update.isPending}
               aria-label={t("common.enabled")}
@@ -198,7 +242,7 @@ export function MyChainEditDialog({
           {error ? (
             <p
               role="alert"
-              className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+              className="rounded-md border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs text-destructive"
             >
               {error}
             </p>
@@ -219,7 +263,7 @@ export function MyChainEditDialog({
             form="my-chain-edit-form"
             disabled={update.isPending}
           >
-            {update.isPending ? <Loader2Icon className="animate-spin" /> : null}
+            {update.isPending ? <Loader2Icon className="animate-spin" aria-hidden="true" /> : null}
             {update.isPending ? t("common.saving") : t("me.chains.editSubmit")}
           </Button>
         </DialogFooter>
@@ -235,7 +279,7 @@ export function MyChainEditDialog({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogMedia className="bg-warning/10 text-warning">
-              <TriangleAlertIcon className="size-5" />
+              <TriangleAlertIcon className="size-5" aria-hidden="true" />
             </AlertDialogMedia>
             <AlertDialogTitle>{confirm.title}</AlertDialogTitle>
             <AlertDialogDescription>
@@ -247,7 +291,7 @@ export function MyChainEditDialog({
               {t("common.cancel")}
             </AlertDialogCancel>
             <AlertDialogAction
-              variant="destructive"
+              variant="destructive-solid"
               disabled={update.isPending}
               onClick={(event) => {
                 event.preventDefault();

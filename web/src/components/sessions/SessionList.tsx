@@ -41,6 +41,8 @@ interface SessionListProps {
   protectCurrent?: boolean;
   emptyTitle?: string;
   emptyDesc?: string;
+  /** 空态尺寸：用户端概览默认页面级（default），管理端弹窗可用 sm。 */
+  emptySize?: "default" | "sm";
   className?: string;
 }
 
@@ -61,6 +63,7 @@ export function SessionList({
   protectCurrent = false,
   emptyTitle,
   emptyDesc,
+  emptySize = "sm",
   className,
 }: SessionListProps) {
   useI18n();
@@ -94,7 +97,7 @@ export function SessionList({
         icon={MonitorSmartphoneIcon}
         title={emptyTitle ?? t("sessions.empty")}
         description={emptyDesc ?? t("sessions.emptyDesc")}
-        size="sm"
+        size={emptySize}
         className={className}
       />
     );

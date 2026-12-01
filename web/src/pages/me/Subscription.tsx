@@ -58,6 +58,7 @@ import {
   type MeNodeFilterState,
   type MeNodeSort,
 } from "@/lib/meNodeFilter";
+import { useFocusReturn } from "@/lib/focusReturn";
 import { useResetSubscription } from "@/lib/queries";
 import {
   SUBSCRIPTION_CLIENTS,
@@ -110,9 +111,10 @@ function SubscriptionCard({
   onReset,
 }: {
   summary: MeSummary;
-  onReset: () => void;
+  onReset: (trigger: HTMLButtonElement) => void;
 }) {
   useI18n();
+  const qrFocus = useFocusReturn<HTMLButtonElement>();
   const [format, setFormat] = useState<SubscriptionFormat>(
     DEFAULT_SUBSCRIPTION_FORMAT,
   );
@@ -136,7 +138,7 @@ function SubscriptionCard({
     <Card data-slot="me-subscription-card" className="gap-4">
       <CardHeader className="flex flex-row items-center justify-between gap-2">
         <CardTitle className="flex min-w-0 items-center gap-2 text-sm font-medium">
-          <Link2Icon className="size-4 shrink-0 text-muted-foreground" />
+          <Link2Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           <span className="truncate">{t("me.subscription.title")}</span>
         </CardTitle>
         <p
@@ -198,16 +200,19 @@ function SubscriptionCard({
                 size="sm"
                 onClick={() => void handleCopy()}
               >
-                <CopyIcon className="size-3.5" />
+                <CopyIcon className="size-3.5" aria-hidden="true" />
                 {t("me.subscription.copy")}
               </Button>
               <Button
                 data-slot="me-subscription-qr"
                 variant="outline"
                 size="sm"
-                onClick={() => setQrOpen(true)}
+                onClick={(event) => {
+                  qrFocus.rememberFromEvent(event);
+                  setQrOpen(true);
+                }}
               >
-                <QrCodeIcon className="size-3.5" />
+                <QrCodeIcon className="size-3.5" aria-hidden="true" />
                 {t("me.subscription.qr")}
               </Button>
             </div>
@@ -217,9 +222,14 @@ function SubscriptionCard({
         <div data-slot="me-subscription-import" className="space-y-2">
           <div
             data-slot="me-subscription-clients"
+            role="group"
+            aria-labelledby="me-subscription-clients-label"
             className="flex flex-wrap items-center gap-1.5"
           >
-            <span className="me-1 shrink-0 text-xs text-muted-foreground">
+            <span
+              id="me-subscription-clients-label"
+              className="me-1 shrink-0 text-xs text-muted-foreground"
+            >
               {t("me.subscription.clientsLabel")}
             </span>
             {SUBSCRIPTION_CLIENTS.map((client) => (
@@ -242,7 +252,7 @@ function SubscriptionCard({
                   data-slot="me-subscription-deeplink"
                   data-deep-link-kind={deepLinkKind}
                 >
-                  <ExternalLinkIcon className="size-3.5" />
+                  <ExternalLinkIcon className="size-3.5" aria-hidden="true" />
                   {t(`me.subscription.openIn.${deepLinkKind}`)}
                 </a>
               </Button>
@@ -255,11 +265,15 @@ function SubscriptionCard({
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
           <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
-            <InfoIcon className="mt-0.5 size-3.5 shrink-0" />
+            <InfoIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
             {t("me.subscription.hint")}
           </p>
-          <Button variant="outline" size="sm" onClick={onReset}>
-            <RotateCcwIcon className="size-3.5" />
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={(event) => onReset(event.currentTarget)}
+          >
+            <RotateCcwIcon className="size-3.5" aria-hidden="true" />
             {t("me.subscription.reset")}
           </Button>
         </div>
@@ -268,7 +282,10 @@ function SubscriptionCard({
       {qrOpen ? (
         <SubscriptionQrDialog
           open={qrOpen}
-          onOpenChange={setQrOpen}
+          onOpenChange={(next) => {
+            setQrOpen(next);
+            if (!next) qrFocus.restore();
+          }}
           username={summary.user.username}
           url={url}
           format={format}
@@ -309,7 +326,7 @@ function ProtocolChip({
     >
       {label}
       {" "}
-      <span className="tabular-nums opacity-70">{count}</span>
+      <span className="tabular-nums">{count}</span>
     </Button>
   );
 }
@@ -352,7 +369,7 @@ function NodesCard({ summary }: { summary: MeSummary }) {
     <Card data-slot="me-nodes-card" className="gap-4">
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-sm font-medium">
-          <ServerIcon className="size-4 text-muted-foreground" />
+          <ServerIcon className="size-4 text-muted-foreground" aria-hidden="true" />
           {t("me.nodes.title")}
         </CardTitle>
         <CardDescription className="text-xs">
@@ -402,7 +419,7 @@ function NodesCard({ summary }: { summary: MeSummary }) {
                   onChange={(event) => updateFilter({ query: event.target.value })}
                   placeholder={t("me.nodes.searchPlaceholder")}
                   aria-label={t("me.nodes.searchAria")}
-                  className="h-8 ps-8 text-xs"
+                  className="h-8 ps-8 text-xs max-sm:h-10"
                 />
               </div>
               <Select
@@ -415,7 +432,7 @@ function NodesCard({ summary }: { summary: MeSummary }) {
                   size="sm"
                   data-slot="me-nodes-sort"
                   aria-label={t("me.nodes.sortAria")}
-                  className="h-8 w-full text-xs sm:w-[112px]"
+                  className="h-8 w-full text-xs max-sm:h-10! sm:w-[112px]"
                 >
                   <SelectValue />
                 </SelectTrigger>
@@ -480,7 +497,6 @@ function NodesCard({ summary }: { summary: MeSummary }) {
 
             {filteredNodes.length === 0 ? (
               <EmptyState
-                size="sm"
                 icon={SearchXIcon}
                 title={t("me.nodes.noMatch")}
                 action={
@@ -521,7 +537,7 @@ function NodesCard({ summary }: { summary: MeSummary }) {
                       </Badge>
                     </div>
                     <span className="mt-1.5 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-                      <ServerIcon className="size-3.5 shrink-0" />
+                      <ServerIcon className="size-3.5 shrink-0" aria-hidden="true" />
                       <span className="truncate">
                         {node.server_name || "—"}
                       </span>
@@ -570,7 +586,7 @@ function ResetSubscriptionDialog({
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogMedia className="bg-warning/10 text-warning">
-            <RotateCcwIcon className="size-5" />
+            <RotateCcwIcon className="size-5" aria-hidden="true" />
           </AlertDialogMedia>
           <AlertDialogTitle>
             {t("me.subscription.resetTitle")}
@@ -584,7 +600,7 @@ function ResetSubscriptionDialog({
             {t("common.cancel")}
           </AlertDialogCancel>
           <AlertDialogAction
-            variant="destructive"
+            variant="destructive-solid"
             disabled={reset.isPending}
             onClick={(event) => {
               event.preventDefault();
@@ -614,14 +630,24 @@ export default function MeSubscriptionPage() {
   useI18n();
   const summary = useMeShellSummary();
   const [resetOpen, setResetOpen] = useState(false);
+  const resetFocus = useFocusReturn<HTMLButtonElement>();
 
   return (
     <div className="space-y-4">
-      <SubscriptionCard summary={summary} onReset={() => setResetOpen(true)} />
+      <SubscriptionCard
+        summary={summary}
+        onReset={(trigger) => {
+          resetFocus.remember(trigger);
+          setResetOpen(true);
+        }}
+      />
       <NodesCard summary={summary} />
       <ResetSubscriptionDialog
         open={resetOpen}
-        onOpenChange={setResetOpen}
+        onOpenChange={(next) => {
+          setResetOpen(next);
+          if (!next) resetFocus.restore();
+        }}
         username={summary.user.username}
       />
     </div>

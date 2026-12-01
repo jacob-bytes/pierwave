@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   ArrowRightLeftIcon,
@@ -67,6 +67,7 @@ import {
   forwardServersReason,
   type CreateBlocker,
 } from "@/lib/myForwards";
+import { useFocusReturn } from "@/lib/focusReturn";
 import {
   useDeleteMyForward,
   useMyForwards,
@@ -271,7 +272,7 @@ function EntryAddress({
         disabled={address === "—"}
         onClick={() => void copyEntryAddress(address)}
       >
-        <CopyIcon className="size-3.5" />
+        <CopyIcon className="size-3.5" aria-hidden="true" />
       </Button>
     </div>
   );
@@ -282,7 +283,7 @@ function DeleteForwardButton({
   onDelete,
 }: {
   forward: MeForward;
-  onDelete: () => void;
+  onDelete: (trigger: HTMLButtonElement) => void;
 }) {
   const { t } = useI18n();
   const address = entryLabel(forward);
@@ -292,9 +293,9 @@ function DeleteForwardButton({
       size="icon-sm"
       aria-label={t("me.forwards.removeAria", { address })}
       title={t("common.delete")}
-      onClick={onDelete}
+      onClick={(event) => onDelete(event.currentTarget)}
     >
-      <Trash2Icon className="size-3.5 text-muted-foreground" />
+      <Trash2Icon className="size-3.5 text-muted-foreground" aria-hidden="true" />
     </Button>
   );
 }
@@ -310,7 +311,7 @@ function ForwardRow({
   onDelete,
 }: {
   forward: MeForward;
-  onDelete: () => void;
+  onDelete: (trigger: HTMLButtonElement) => void;
 }) {
   const target = formatForwardTarget(forward.target_host, forward.target_port);
 
@@ -365,7 +366,7 @@ function ForwardCard({
   onDelete,
 }: {
   forward: MeForward;
-  onDelete: () => void;
+  onDelete: (trigger: HTMLButtonElement) => void;
 }) {
   const { t } = useI18n();
   const target = formatForwardTarget(forward.target_host, forward.target_port);
@@ -416,6 +417,8 @@ export function MyForwardsCard({ summary }: { summary: MeSummary }) {
   const remove = useDeleteMyForward();
   const [formOpen, setFormOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<MeForward | null>(null);
+  const focusReturn = useFocusReturn<HTMLButtonElement>();
+  const createButtonRef = useRef<HTMLButtonElement>(null);
 
   const data = forwards.data;
   const items = data?.items ?? [];
@@ -446,7 +449,7 @@ export function MyForwardsCard({ summary }: { summary: MeSummary }) {
     <Card data-slot="me-forwards-card" className="gap-4">
       <CardHeader className="card-header-stack">
         <CardTitle className="flex items-center gap-2 text-sm font-medium">
-          <ArrowRightLeftIcon className="size-4 text-muted-foreground" />
+          <ArrowRightLeftIcon className="size-4 text-muted-foreground" aria-hidden="true" />
           {t("me.forwards.title")}
         </CardTitle>
         <CardDescription className="text-xs">
@@ -465,16 +468,20 @@ export function MyForwardsCard({ summary }: { summary: MeSummary }) {
             <Skeleton className="h-8 w-24" />
           ) : gate.blocker === "unsupported" ? null : (
             <Button
+              ref={createButtonRef}
               size="sm"
               variant="outline"
-              onClick={() => setFormOpen(true)}
+              onClick={(event) => {
+                focusReturn.rememberFromEvent(event);
+                setFormOpen(true);
+              }}
               disabled={!gate.creatable}
               aria-describedby={
                 gate.creatable ? undefined : CREATE_REASON_ID
               }
               title={gate.creatable ? undefined : (reasonText ?? undefined)}
             >
-              <PlusIcon className="size-3.5" />
+              <PlusIcon className="size-3.5" aria-hidden="true" />
               {t("me.forwards.add")}
             </Button>
           )}
@@ -507,7 +514,6 @@ export function MyForwardsCard({ summary }: { summary: MeSummary }) {
             <div id={CREATE_REASON_ID}>
               <EmptyState
                 icon={ArrowRightLeftIcon}
-                tone="muted"
                 title={t(reason.title)}
                 description={t(reason.desc)}
               />
@@ -515,15 +521,17 @@ export function MyForwardsCard({ summary }: { summary: MeSummary }) {
           ) : (
             <EmptyState
               icon={ArrowRightLeftIcon}
-              tone="primary"
               title={t("me.forwards.emptyTitle")}
               action={
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => setFormOpen(true)}
+                  onClick={(event) => {
+                    focusReturn.rememberFromEvent(event);
+                    setFormOpen(true);
+                  }}
                 >
-                  <PlusIcon className="size-3.5" />
+                  <PlusIcon className="size-3.5" aria-hidden="true" />
                   {t("me.forwards.add")}
                 </Button>
               }
@@ -537,15 +545,15 @@ export function MyForwardsCard({ summary }: { summary: MeSummary }) {
                   id={CREATE_REASON_ID}
                   className="border-warning/25 bg-warning/10 text-warning"
                 >
-                  <TriangleAlertIcon />
+                  <TriangleAlertIcon aria-hidden="true" />
                   <AlertTitle>{t(reason.title)}</AlertTitle>
-                  <AlertDescription className="text-warning/90">
+                  <AlertDescription className="text-warning">
                     {t(reason.desc)}
                   </AlertDescription>
                 </Alert>
               ) : (
                 <Alert id={CREATE_REASON_ID}>
-                  <InfoIcon />
+                  <InfoIcon aria-hidden="true" />
                   <AlertTitle>{t(reason.title)}</AlertTitle>
                   <AlertDescription>{t(reason.desc)}</AlertDescription>
                 </Alert>
@@ -576,7 +584,10 @@ export function MyForwardsCard({ summary }: { summary: MeSummary }) {
                     <ForwardRow
                       key={forward.id}
                       forward={forward}
-                      onDelete={() => setDeleteTarget(forward)}
+                      onDelete={(trigger) => {
+                        focusReturn.remember(trigger);
+                        setDeleteTarget(forward);
+                      }}
                     />
                   ))}
                 </TableBody>
@@ -587,7 +598,10 @@ export function MyForwardsCard({ summary }: { summary: MeSummary }) {
                   <ForwardCard
                     key={forward.id}
                     forward={forward}
-                    onDelete={() => setDeleteTarget(forward)}
+                    onDelete={(trigger) => {
+                      focusReturn.remember(trigger);
+                      setDeleteTarget(forward);
+                    }}
                   />
                 ))}
               </div>
@@ -599,7 +613,10 @@ export function MyForwardsCard({ summary }: { summary: MeSummary }) {
       {formOpen ? (
         <MyForwardFormDialog
           open
-          onOpenChange={setFormOpen}
+          onOpenChange={(next) => {
+            setFormOpen(next);
+            if (!next) focusReturn.restore(createButtonRef.current);
+          }}
           servers={servers}
         />
       ) : null}
@@ -609,13 +626,16 @@ export function MyForwardsCard({ summary }: { summary: MeSummary }) {
           open
           onOpenChange={(next) => {
             if (!next && remove.isPending) return;
-            if (!next) setDeleteTarget(null);
+            if (!next) {
+              setDeleteTarget(null);
+              focusReturn.restore(createButtonRef.current);
+            }
           }}
         >
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogMedia className="bg-destructive/10 text-destructive">
-                <Trash2Icon className="size-5" />
+                <Trash2Icon className="size-5" aria-hidden="true" />
               </AlertDialogMedia>
               <AlertDialogTitle>
                 {t("me.forwards.deleteTitle")}
@@ -632,7 +652,7 @@ export function MyForwardsCard({ summary }: { summary: MeSummary }) {
                 {t("common.cancel")}
               </AlertDialogCancel>
               <AlertDialogAction
-                variant="destructive"
+                variant="destructive-solid"
                 disabled={remove.isPending}
                 onClick={(event) => {
                   event.preventDefault();
@@ -640,6 +660,7 @@ export function MyForwardsCard({ summary }: { summary: MeSummary }) {
                     onSuccess: () => {
                       toast.success(t("me.forwards.deleted"));
                       setDeleteTarget(null);
+                      focusReturn.restore(createButtonRef.current);
                     },
                     onError: (error) => {
                       toast.error(

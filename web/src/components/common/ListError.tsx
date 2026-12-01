@@ -16,8 +16,10 @@ export type ListErrorProps = {
  * 列表错误态（不依赖表格结构）。
  * 桌面表格行内与移动端卡片列表共用，避免两套错误文案/重试按钮。
  *
- * 所有列表页的错误态都必须走这里：`role="alert"`、固定的 `py` / 图标尺寸 /
- * `max-w`，「重试」按钮不可省略。表格里用 `ListErrorRow` 包一层行结构。
+ * 尺寸与 `EmptyState` 对齐：图标 28px、标题 14px、说明 13px、上下 32px；
+ * 唯一的动作是「重试」。所有列表页的错误态都必须走这里：`role="alert"`、
+ * 固定的 `py` / 图标尺寸 / `max-w`，「重试」按钮不可省略。
+ * 表格里用 `ListErrorRow` 包一层行结构。
  */
 export function ListError({
   title,
@@ -31,19 +33,38 @@ export function ListError({
       data-slot="list-error"
       role="alert"
       className={cn(
-        "mx-auto flex w-full max-w-md flex-col items-center gap-3 px-4 py-12 text-center",
+        "mx-auto flex w-full max-w-md flex-col items-center gap-2.5 px-4 py-8 text-center",
         className,
       )}
     >
-      <div className="grid size-10 place-items-center rounded-full bg-destructive/10 text-destructive">
-        <TriangleAlertIcon className="size-5" aria-hidden="true" />
-      </div>
+      <TriangleAlertIcon
+        data-slot="list-error-icon"
+        className="size-7 shrink-0 text-destructive"
+        aria-hidden="true"
+      />
       <div>
-        <p className="text-sm font-medium">{title}</p>
-        <p className="mt-1 text-[13px] text-muted-foreground">{message}</p>
+        <p data-slot="list-error-title" className="text-sm font-medium">
+          {title}
+        </p>
+        <p
+          data-slot="list-error-message"
+          className="mt-1 text-[13px] leading-relaxed text-muted-foreground"
+        >
+          {message}
+        </p>
       </div>
-      <Button variant="outline" size="sm" onClick={onRetry} disabled={retrying}>
-        <RefreshCwIcon className={cn("size-3.5", retrying && "animate-spin")} />
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={onRetry}
+        disabled={retrying}
+        aria-busy={retrying}
+      >
+        <RefreshCwIcon
+          className={cn("size-3.5", retrying && "animate-spin")}
+          aria-hidden="true"
+        />
         {t("common.retry")}
       </Button>
     </div>

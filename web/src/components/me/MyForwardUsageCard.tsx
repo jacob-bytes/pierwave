@@ -35,7 +35,7 @@ export function MyForwardUsageCard() {
     <Card className="gap-4">
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-sm font-medium">
-          <ChartColumnIcon className="size-4 text-muted-foreground" />
+          <ChartColumnIcon className="size-4 text-muted-foreground" aria-hidden="true" />
           {t("forwardUsage.meTitle")}
         </CardTitle>
       </CardHeader>
@@ -56,7 +56,6 @@ export function MyForwardUsageCard() {
           />
         ) : empty ? (
           <EmptyState
-            size="sm"
             icon={ArrowRightLeftIcon}
             title={t("forwardUsage.meEmptyTitle")}
             description={t("forwardUsage.meEmptyDesc")}

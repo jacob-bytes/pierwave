@@ -62,7 +62,11 @@ export function CopyButton({
       aria-label={label ? `${text} ${label}` : text}
       className={cn("text-muted-foreground", className)}
     >
-      {copied ? <CheckIcon className="text-primary" /> : <CopyIcon />}
+      {copied ? (
+        <CheckIcon className="text-primary" aria-hidden="true" />
+      ) : (
+        <CopyIcon aria-hidden="true" />
+      )}
       {iconOnly ? null : copied ? t("common.copied") : text}
     </Button>
   );

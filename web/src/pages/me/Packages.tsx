@@ -163,7 +163,7 @@ function PackageListCard({
     <Card className="gap-4">
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-sm font-medium">
-          <PackageIcon className="size-4 text-muted-foreground" />
+          <PackageIcon className="size-4 text-muted-foreground" aria-hidden="true" />
           {t(titleKey)}
         </CardTitle>
         <CardAction>
@@ -225,9 +225,9 @@ function EventRow({
         )}
       >
         {removed ? (
-          <TriangleAlertIcon className="size-3.5" />
+          <TriangleAlertIcon className="size-3.5" aria-hidden="true" />
         ) : (
-          <ShieldCheckIcon className="size-3.5" />
+          <ShieldCheckIcon className="size-3.5" aria-hidden="true" />
         )}
       </div>
       <div className="min-w-0 flex-1">
@@ -272,7 +272,7 @@ function EventsCard({
     <Card className="flex h-full flex-col gap-4 lg:absolute lg:inset-0">
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-sm font-medium">
-          <HistoryIcon className="size-4 text-muted-foreground" />
+          <HistoryIcon className="size-4 text-muted-foreground" aria-hidden="true" />
           {t("me.events.title")}
         </CardTitle>
         {!events.isPending && !events.isError && count > 0 ? (

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { TriangleAlertIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -35,15 +36,29 @@ function ResourceError({
   onRetry: () => void;
 }) {
   const { t } = useI18n();
+  // 资源卡里三块并排，不能塞一个整块 ListError；但语义与操作必须一致：
+  // role="alert" + 一句可读原因（视觉截断，读屏完整）+ 唯一的「重试」按钮。
   return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-      <span title={title}>{t("me.resources.loadFailed")}</span>
+    <div
+      role="alert"
+      data-slot="me-resource-error"
+      className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground"
+    >
+      <TriangleAlertIcon
+        className="size-3.5 shrink-0 text-destructive"
+        aria-hidden="true"
+      />
+      <span className="min-w-0 flex-1 truncate" title={title}>
+        {t("me.resources.loadFailed")}
+      </span>
+      <span className="sr-only">{title}</span>
       <Button
         type="button"
         variant="link"
         size="sm"
         className="h-auto p-0 text-xs"
         disabled={retrying}
+        aria-busy={retrying}
         onClick={onRetry}
       >
         {t("common.retry")}
@@ -157,7 +172,7 @@ export function MeResourcesCard() {
 
   const templateItems: ChainTemplate[] = templates.data?.items ?? [];
   const templatePreview = previewNames(templateItems);
-  const templateQuota = templates.data?.quota.limit ?? null;
+  const templateQuota = templates.data?.quota?.limit ?? null;
 
   const separator = t("common.listSeparator");
 

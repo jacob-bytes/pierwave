@@ -75,7 +75,10 @@ test("MeShell drops the page-level refresh and wraps tabs in ScrollFade", () => 
   // 标签下划线由 SlidingIndicator 画，路由仍是 Link。
   assert.match(source, /<SlidingIndicator/);
   assert.match(source, /placement="underline"/);
-  assert.match(source, /aria-selected=\{isActive\}/);
+  // 路由链接用 aria-current 表达当前页；aria-selected 只属于 tab 角色，
+  // 挂在 <a> 上会被读屏忽略。下划线改为跟随 aria-current。
+  assert.match(source, /aria-current=\{isActive \? "page" : undefined\}/);
+  assert.match(source, /activeSelector='a\[aria-current="page"\]'/);
   assert.match(source, /to=\{section\.path\}/);
 });
 
