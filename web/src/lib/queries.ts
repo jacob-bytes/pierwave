@@ -56,6 +56,7 @@ import {
   type MeForward,
   type MeForwardsResponse,
   type MeForwardUsage,
+  type LoginHistoryResponse,
   type LoginSession,
   type MeSummary,
   type MeTraffic,
@@ -81,6 +82,7 @@ import {
   type RuleTemplate,
   type SubscriptionTemplate,
   type SubscriptionTemplatePreview,
+  type SubscriptionFetchesResponse,
   type ResetServerTokenResponse,
   type ResetSubscriptionResponse,
   type ResetSubscriptionSecretResponse,
@@ -113,6 +115,10 @@ import {
   type UserView,
 } from "@/lib/api";
 import type { UpdatesResponse } from "@/lib/updates";
+import {
+  LOGIN_HISTORY_LIMIT,
+  SUBSCRIPTION_FETCHES_LIMIT,
+} from "@/lib/meActivity";
 import { compareRoutingRules } from "@/lib/outbounds";
 import { hasPendingAgentUpgrade } from "@/lib/agentUpgrade";
 import { shouldPollAgentBatch } from "@/lib/agentUpgradeBatch";
@@ -149,6 +155,11 @@ export const queryKeys = {
   /** 用户自己的转发日表（近 N 天，只读）。 */
   meForwardUsage: (days: number) => ["me", "forward-traffic", days] as const,
   meEvents: (limit: number) => ["me", "events", limit] as const,
+  /** 订阅拉取记录（订阅动态卡）。 */
+  meSubscriptionFetches: (limit: number) =>
+    ["me", "subscription-fetches", limit] as const,
+  /** 登录明细（概览的登录记录卡）。 */
+  meLoginHistory: (limit: number) => ["me", "login-history", limit] as const,
   /** 登录设备：用户自己的会话列表。 */
   sessions: ["sessions"] as const,
   /** 管理员查看某用户的会话。 */
@@ -687,6 +698,28 @@ export function useMeEvents(limit: number) {
     queryKey: queryKeys.meEvents(limit),
     queryFn: async () => (await api.me.events(limit)).items,
     enabled: limit > 0,
+    staleTime: 30_000,
+    retry: false,
+  });
+}
+
+/** 自己最近的订阅拉取记录；`last_fetched_at` 与 `items` 一起返回。 */
+export function useSubscriptionFetches(
+  limit = SUBSCRIPTION_FETCHES_LIMIT,
+) {
+  return useQuery<SubscriptionFetchesResponse>({
+    queryKey: queryKeys.meSubscriptionFetches(limit),
+    queryFn: () => api.me.subscriptionFetches(limit),
+    staleTime: 30_000,
+    retry: false,
+  });
+}
+
+/** 自己的登录明细；后端按会话用户过滤，最新在前。 */
+export function useLoginHistory(limit = LOGIN_HISTORY_LIMIT) {
+  return useQuery<LoginHistoryResponse>({
+    queryKey: queryKeys.meLoginHistory(limit),
+    queryFn: () => api.me.loginHistory(limit),
     staleTime: 30_000,
     retry: false,
   });

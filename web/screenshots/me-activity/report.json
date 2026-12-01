@@ -1,0 +1,2864 @@
+{
+  "base": "http://127.0.0.1:51430",
+  "dist": "web/dist",
+  "generatedAt": "2026-12-01T15:31:13.470Z",
+  "screenshots": [
+    "activity-1440-dark.png",
+    "activity-bottom-1440-dark.png",
+    "login-history-1440-dark.png",
+    "login-history-bottom-1440-dark.png",
+    "activity-1440-light.png",
+    "activity-bottom-1440-light.png",
+    "login-history-1440-light.png",
+    "login-history-bottom-1440-light.png",
+    "activity-390-dark.png",
+    "activity-bottom-390-dark.png",
+    "login-history-390-dark.png",
+    "login-history-bottom-390-dark.png",
+    "activity-390-light.png",
+    "activity-bottom-390-light.png",
+    "login-history-390-light.png",
+    "login-history-bottom-390-light.png",
+    "activity-en-390-light.png",
+    "activity-bottom-en-390-light.png",
+    "login-history-en-390-light.png",
+    "login-history-bottom-en-390-light.png",
+    "activity-empty-1440-light.png",
+    "activity-empty-390-dark.png",
+    "activity-error-1440-light.png",
+    "activity-error-390-light.png",
+    "history-empty-1440-light.png",
+    "history-empty-390-dark.png",
+    "history-error-1440-light.png",
+    "history-error-390-light.png"
+  ],
+  "checks": [
+    {
+      "name": "zh-CN 1440x1000 dark (activity many): theme applied",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"innerHeight\":1000,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"theme\":\"dark\",\"dark\":true}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (activity many): card title",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (activity many): fetch endpoint called once with limit=50",
+      "ok": true,
+      "detail": "[\"/api/v1/me/subscription/fetches?limit=50\"]"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (activity many): 8 fetch rows",
+      "ok": true,
+      "detail": "8"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (activity many): header shows the last fetch time",
+      "ok": true,
+      "detail": "订阅动态 最近拉取 1 分钟前"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (activity many): last fetch title is absolute time",
+      "ok": true,
+      "detail": "2026-12-01 23:29:43"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (activity many): every row time is relative (+ absolute title)",
+      "ok": true,
+      "detail": "[{\"text\":\"1 分钟前\",\"title\":\"2026-12-01 23:29:43\",\"dateTime\":\"2026-12-01T15:29:43.000Z\"},{\"text\":\"35 分钟前\",\"title\":\"2026-12-01 22:56:13\",\"dateTime\":\"2026-12-01T14:56:13.000Z\"},{\"text\":\"2 小时前\",\"title\":\"2026-12-01 21:31:13\",\"dateTime\":\"2026-12-01T13:31:13.000Z\"},{\"text\":\"5 小时前\",\"title\":\"2026-12-01 18:31:13\",\"dateTime\":\"2026-12-01T10:31:13.000Z\"},{\"text\":\"9 小时前\",\"title\":\"2026-12-01 14:31:13\",\"dateTime\":\"2026-12-01T06:31:13.000Z\"},{\"text\":\"1 天前\",\"title\":\"2026-11-30 21:31:13\",\"dateTime\":\"2026-11-30T13:31:13.000Z\"},{\"text\":\"3 天前\",\"title\":\"2026-11-28 23:31:13\",\"dateTime\":\"2026-11-28T15:31:13.000Z\"},{\"text\":\"9 天前\",\"title\":\"2026-11-22 23:31:13\",\"dateTime\":\"2026-11-22T15:31:13.000Z\"}]"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (activity many): \"new client\" badge appears exactly once",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (activity many): new-client badge copy",
+      "ok": true,
+      "detail": "新客户端"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (activity many): new-client badge explains itself in title",
+      "ok": true,
+      "detail": "第一次从这个客户端拉取"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (activity many): the numeric 1 is not treated as a new client",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (activity many): list is capped at 320px",
+      "ok": true,
+      "detail": "{\"rectHeight\":320,\"maxHeight\":\"320px\"}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (activity many): max-height resolves to 320px",
+      "ok": true,
+      "detail": "320px"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (activity many): content overflows the cap",
+      "ok": true,
+      "detail": "{\"scrollHeight\":493,\"clientHeight\":318}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (activity many): overflow-y is auto",
+      "ok": true,
+      "detail": "auto"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (activity many): thin scrollbar",
+      "ok": true,
+      "detail": "thin"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (activity many): list is keyboard focusable",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (activity many): header is outside the scroll container",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (activity many): card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":403.28125,\"width\":1200,\"height\":386.890625}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (activity many): no horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"innerHeight\":1000,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"theme\":\"dark\",\"dark\":true}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (activity many): middle scroll is real",
+      "ok": true,
+      "detail": "88"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (activity many): header stays put while scrolling",
+      "ok": true,
+      "detail": "{\"before\":{\"x\":148,\"y\":419.28125,\"width\":1200,\"height\":18.890625},\"after\":{\"x\":148,\"y\":419.28125,\"width\":1200,\"height\":18.890625}}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (activity many): reached the bottom",
+      "ok": true,
+      "detail": "{\"scrollTop\":175,\"scrollHeight\":493,\"clientHeight\":318,\"rectHeight\":320,\"rectTop\":454.171875,\"rectBottom\":774.171875,\"maxHeight\":\"320px\",\"overflowY\":\"auto\",\"scrollbarWidth\":\"thin\",\"tabIndex\":\"0\",\"rows\":8,\"lastText\":\"浏览器 198.51.100.99 9 天前\",\"lastRect\":{\"top\":708.484375,\"bottom\":768.671875}}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (activity many): last row is fully visible",
+      "ok": true,
+      "detail": "{\"last\":{\"top\":708.484375,\"bottom\":768.671875},\"list\":{\"top\":454.171875,\"bottom\":774.171875}}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (activity many): no horizontal overflow after scrolling",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (activity many): no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (activity many): no unexpected console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (history many): theme applied",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"innerHeight\":1000,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"theme\":\"dark\",\"dark\":true}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (history many): card title",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (history many): history endpoint called once with limit=50",
+      "ok": true,
+      "detail": "[\"/api/v1/me/login-history?limit=50\"]"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (history many): the latest 10 rows are rendered",
+      "ok": true,
+      "detail": "10"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (history many): every row time is relative (+ absolute title)",
+      "ok": true,
+      "detail": "[{\"text\":\"8 分钟前\",\"title\":\"2026-12-01 23:23:13\",\"dateTime\":\"2026-12-01T15:23:13.000Z\"},{\"text\":\"2 小时前\",\"title\":\"2026-12-01 21:31:13\",\"dateTime\":\"2026-12-01T13:31:13.000Z\"},{\"text\":\"6 小时前\",\"title\":\"2026-12-01 17:31:13\",\"dateTime\":\"2026-12-01T09:31:13.000Z\"},{\"text\":\"12 小时前\",\"title\":\"2026-12-01 11:31:13\",\"dateTime\":\"2026-12-01T03:31:13.000Z\"},{\"text\":\"20 小时前\",\"title\":\"2026-12-01 03:31:13\",\"dateTime\":\"2026-11-30T19:31:13.000Z\"},{\"text\":\"1 天前\",\"title\":\"2026-11-30 17:31:13\",\"dateTime\":\"2026-11-30T09:31:13.000Z\"},{\"text\":\"2 天前\",\"title\":\"2026-11-29 23:31:13\",\"dateTime\":\"2026-11-29T15:31:13.000Z\"},{\"text\":\"4 天前\",\"title\":\"2026-11-27 23:31:13\",\"dateTime\":\"2026-11-27T15:31:13.000Z\"},{\"text\":\"6 天前\",\"title\":\"2026-11-25 23:31:13\",\"dateTime\":\"2026-11-25T15:31:13.000Z\"},{\"text\":\"8 天前\",\"title\":\"2026-11-23 23:31:13\",\"dateTime\":\"2026-11-23T15:31:13.000Z\"}]"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (history many): \"new IP\" badge appears exactly once",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (history many): new-IP badge copy",
+      "ok": true,
+      "detail": "新 IP"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (history many): new-IP badge explains itself in title",
+      "ok": true,
+      "detail": "第一次从这个 IP 登录"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (history many): the numeric 1 is not treated as a new IP",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (history many): missing browser/os render an em dash",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (history many): list is capped at 400px",
+      "ok": true,
+      "detail": "{\"rectHeight\":400,\"maxHeight\":\"400px\"}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (history many): max-height resolves to 400px",
+      "ok": true,
+      "detail": "400px"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (history many): content overflows the cap",
+      "ok": true,
+      "detail": "{\"scrollHeight\":679,\"clientHeight\":398}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (history many): overflow-y is auto",
+      "ok": true,
+      "detail": "auto"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (history many): thin scrollbar",
+      "ok": true,
+      "detail": "thin"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (history many): list is keyboard focusable",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (history many): header is outside the scroll container",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (history many): card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":532.921875,\"width\":1200,\"height\":466.890625}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (history many): no horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"innerHeight\":1000,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"theme\":\"dark\",\"dark\":true}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (history many): middle scroll is real",
+      "ok": true,
+      "detail": "141"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (history many): header stays put while scrolling",
+      "ok": true,
+      "detail": "{\"before\":{\"x\":148,\"y\":548.921875,\"width\":1200,\"height\":18.890625},\"after\":{\"x\":148,\"y\":548.921875,\"width\":1200,\"height\":18.890625}}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (history many): reached the bottom",
+      "ok": true,
+      "detail": "{\"scrollTop\":281,\"scrollHeight\":679,\"clientHeight\":398,\"rectHeight\":400,\"rectTop\":583.8125,\"rectBottom\":983.8125,\"maxHeight\":\"400px\",\"overflowY\":\"auto\",\"scrollbarWidth\":\"thin\",\"tabIndex\":\"0\",\"rows\":10,\"lastText\":\"Chrome · macOS 203.0.113.24 8 天前\",\"lastRect\":{\"top\":912.015625,\"bottom\":978.59375}}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (history many): last row is fully visible",
+      "ok": true,
+      "detail": "{\"last\":{\"top\":912.015625,\"bottom\":978.59375},\"list\":{\"top\":583.8125,\"bottom\":983.8125}}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (history many): no horizontal overflow after scrolling",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (history many): no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (history many): no unexpected console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity many): theme applied",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"innerHeight\":1000,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity many): card title",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity many): fetch endpoint called once with limit=50",
+      "ok": true,
+      "detail": "[\"/api/v1/me/subscription/fetches?limit=50\"]"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity many): 8 fetch rows",
+      "ok": true,
+      "detail": "8"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity many): header shows the last fetch time",
+      "ok": true,
+      "detail": "订阅动态 最近拉取 1 分钟前"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity many): last fetch title is absolute time",
+      "ok": true,
+      "detail": "2026-12-01 23:29:43"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity many): every row time is relative (+ absolute title)",
+      "ok": true,
+      "detail": "[{\"text\":\"1 分钟前\",\"title\":\"2026-12-01 23:29:43\",\"dateTime\":\"2026-12-01T15:29:43.000Z\"},{\"text\":\"35 分钟前\",\"title\":\"2026-12-01 22:56:13\",\"dateTime\":\"2026-12-01T14:56:13.000Z\"},{\"text\":\"2 小时前\",\"title\":\"2026-12-01 21:31:13\",\"dateTime\":\"2026-12-01T13:31:13.000Z\"},{\"text\":\"5 小时前\",\"title\":\"2026-12-01 18:31:13\",\"dateTime\":\"2026-12-01T10:31:13.000Z\"},{\"text\":\"9 小时前\",\"title\":\"2026-12-01 14:31:13\",\"dateTime\":\"2026-12-01T06:31:13.000Z\"},{\"text\":\"1 天前\",\"title\":\"2026-11-30 21:31:13\",\"dateTime\":\"2026-11-30T13:31:13.000Z\"},{\"text\":\"3 天前\",\"title\":\"2026-11-28 23:31:13\",\"dateTime\":\"2026-11-28T15:31:13.000Z\"},{\"text\":\"9 天前\",\"title\":\"2026-11-22 23:31:13\",\"dateTime\":\"2026-11-22T15:31:13.000Z\"}]"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity many): \"new client\" badge appears exactly once",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity many): new-client badge copy",
+      "ok": true,
+      "detail": "新客户端"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity many): new-client badge explains itself in title",
+      "ok": true,
+      "detail": "第一次从这个客户端拉取"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity many): the numeric 1 is not treated as a new client",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity many): list is capped at 320px",
+      "ok": true,
+      "detail": "{\"rectHeight\":320,\"maxHeight\":\"320px\"}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity many): max-height resolves to 320px",
+      "ok": true,
+      "detail": "320px"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity many): content overflows the cap",
+      "ok": true,
+      "detail": "{\"scrollHeight\":493,\"clientHeight\":318}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity many): overflow-y is auto",
+      "ok": true,
+      "detail": "auto"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity many): thin scrollbar",
+      "ok": true,
+      "detail": "thin"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity many): list is keyboard focusable",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity many): header is outside the scroll container",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity many): card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":403.28125,\"width\":1200,\"height\":386.890625}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity many): no horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"innerHeight\":1000,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity many): middle scroll is real",
+      "ok": true,
+      "detail": "88"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity many): header stays put while scrolling",
+      "ok": true,
+      "detail": "{\"before\":{\"x\":148,\"y\":419.28125,\"width\":1200,\"height\":18.890625},\"after\":{\"x\":148,\"y\":419.28125,\"width\":1200,\"height\":18.890625}}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity many): reached the bottom",
+      "ok": true,
+      "detail": "{\"scrollTop\":175,\"scrollHeight\":493,\"clientHeight\":318,\"rectHeight\":320,\"rectTop\":454.171875,\"rectBottom\":774.171875,\"maxHeight\":\"320px\",\"overflowY\":\"auto\",\"scrollbarWidth\":\"thin\",\"tabIndex\":\"0\",\"rows\":8,\"lastText\":\"浏览器 198.51.100.99 9 天前\",\"lastRect\":{\"top\":708.484375,\"bottom\":768.671875}}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity many): last row is fully visible",
+      "ok": true,
+      "detail": "{\"last\":{\"top\":708.484375,\"bottom\":768.671875},\"list\":{\"top\":454.171875,\"bottom\":774.171875}}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity many): no horizontal overflow after scrolling",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity many): no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity many): no unexpected console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history many): theme applied",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"innerHeight\":1000,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history many): card title",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history many): history endpoint called once with limit=50",
+      "ok": true,
+      "detail": "[\"/api/v1/me/login-history?limit=50\"]"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history many): the latest 10 rows are rendered",
+      "ok": true,
+      "detail": "10"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history many): every row time is relative (+ absolute title)",
+      "ok": true,
+      "detail": "[{\"text\":\"8 分钟前\",\"title\":\"2026-12-01 23:23:13\",\"dateTime\":\"2026-12-01T15:23:13.000Z\"},{\"text\":\"2 小时前\",\"title\":\"2026-12-01 21:31:13\",\"dateTime\":\"2026-12-01T13:31:13.000Z\"},{\"text\":\"6 小时前\",\"title\":\"2026-12-01 17:31:13\",\"dateTime\":\"2026-12-01T09:31:13.000Z\"},{\"text\":\"12 小时前\",\"title\":\"2026-12-01 11:31:13\",\"dateTime\":\"2026-12-01T03:31:13.000Z\"},{\"text\":\"20 小时前\",\"title\":\"2026-12-01 03:31:13\",\"dateTime\":\"2026-11-30T19:31:13.000Z\"},{\"text\":\"1 天前\",\"title\":\"2026-11-30 17:31:13\",\"dateTime\":\"2026-11-30T09:31:13.000Z\"},{\"text\":\"2 天前\",\"title\":\"2026-11-29 23:31:13\",\"dateTime\":\"2026-11-29T15:31:13.000Z\"},{\"text\":\"4 天前\",\"title\":\"2026-11-27 23:31:13\",\"dateTime\":\"2026-11-27T15:31:13.000Z\"},{\"text\":\"6 天前\",\"title\":\"2026-11-25 23:31:13\",\"dateTime\":\"2026-11-25T15:31:13.000Z\"},{\"text\":\"8 天前\",\"title\":\"2026-11-23 23:31:13\",\"dateTime\":\"2026-11-23T15:31:13.000Z\"}]"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history many): \"new IP\" badge appears exactly once",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history many): new-IP badge copy",
+      "ok": true,
+      "detail": "新 IP"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history many): new-IP badge explains itself in title",
+      "ok": true,
+      "detail": "第一次从这个 IP 登录"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history many): the numeric 1 is not treated as a new IP",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history many): missing browser/os render an em dash",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history many): list is capped at 400px",
+      "ok": true,
+      "detail": "{\"rectHeight\":400,\"maxHeight\":\"400px\"}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history many): max-height resolves to 400px",
+      "ok": true,
+      "detail": "400px"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history many): content overflows the cap",
+      "ok": true,
+      "detail": "{\"scrollHeight\":679,\"clientHeight\":398}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history many): overflow-y is auto",
+      "ok": true,
+      "detail": "auto"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history many): thin scrollbar",
+      "ok": true,
+      "detail": "thin"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history many): list is keyboard focusable",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history many): header is outside the scroll container",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history many): card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":532.921875,\"width\":1200,\"height\":466.890625}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history many): no horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"innerHeight\":1000,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history many): middle scroll is real",
+      "ok": true,
+      "detail": "141"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history many): header stays put while scrolling",
+      "ok": true,
+      "detail": "{\"before\":{\"x\":148,\"y\":548.921875,\"width\":1200,\"height\":18.890625},\"after\":{\"x\":148,\"y\":548.921875,\"width\":1200,\"height\":18.890625}}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history many): reached the bottom",
+      "ok": true,
+      "detail": "{\"scrollTop\":281,\"scrollHeight\":679,\"clientHeight\":398,\"rectHeight\":400,\"rectTop\":583.8125,\"rectBottom\":983.8125,\"maxHeight\":\"400px\",\"overflowY\":\"auto\",\"scrollbarWidth\":\"thin\",\"tabIndex\":\"0\",\"rows\":10,\"lastText\":\"Chrome · macOS 203.0.113.24 8 天前\",\"lastRect\":{\"top\":912.015625,\"bottom\":978.59375}}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history many): last row is fully visible",
+      "ok": true,
+      "detail": "{\"last\":{\"top\":912.015625,\"bottom\":978.59375},\"list\":{\"top\":583.8125,\"bottom\":983.8125}}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history many): no horizontal overflow after scrolling",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history many): no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history many): no unexpected console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 390x844 dark (activity many): theme applied",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"theme\":\"dark\",\"dark\":true}"
+    },
+    {
+      "name": "zh-CN 390x844 dark (activity many): card title",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 390x844 dark (activity many): fetch endpoint called once with limit=50",
+      "ok": true,
+      "detail": "[\"/api/v1/me/subscription/fetches?limit=50\"]"
+    },
+    {
+      "name": "zh-CN 390x844 dark (activity many): 8 fetch rows",
+      "ok": true,
+      "detail": "8"
+    },
+    {
+      "name": "zh-CN 390x844 dark (activity many): header shows the last fetch time",
+      "ok": true,
+      "detail": "订阅动态 最近拉取 1 分钟前"
+    },
+    {
+      "name": "zh-CN 390x844 dark (activity many): last fetch title is absolute time",
+      "ok": true,
+      "detail": "2026-12-01 23:29:43"
+    },
+    {
+      "name": "zh-CN 390x844 dark (activity many): every row time is relative (+ absolute title)",
+      "ok": true,
+      "detail": "[{\"text\":\"1 分钟前\",\"title\":\"2026-12-01 23:29:43\",\"dateTime\":\"2026-12-01T15:29:43.000Z\"},{\"text\":\"35 分钟前\",\"title\":\"2026-12-01 22:56:13\",\"dateTime\":\"2026-12-01T14:56:13.000Z\"},{\"text\":\"2 小时前\",\"title\":\"2026-12-01 21:31:13\",\"dateTime\":\"2026-12-01T13:31:13.000Z\"},{\"text\":\"5 小时前\",\"title\":\"2026-12-01 18:31:13\",\"dateTime\":\"2026-12-01T10:31:13.000Z\"},{\"text\":\"9 小时前\",\"title\":\"2026-12-01 14:31:13\",\"dateTime\":\"2026-12-01T06:31:13.000Z\"},{\"text\":\"1 天前\",\"title\":\"2026-11-30 21:31:13\",\"dateTime\":\"2026-11-30T13:31:13.000Z\"},{\"text\":\"3 天前\",\"title\":\"2026-11-28 23:31:13\",\"dateTime\":\"2026-11-28T15:31:13.000Z\"},{\"text\":\"9 天前\",\"title\":\"2026-11-22 23:31:13\",\"dateTime\":\"2026-11-22T15:31:13.000Z\"}]"
+    },
+    {
+      "name": "zh-CN 390x844 dark (activity many): \"new client\" badge appears exactly once",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "zh-CN 390x844 dark (activity many): new-client badge copy",
+      "ok": true,
+      "detail": "新客户端"
+    },
+    {
+      "name": "zh-CN 390x844 dark (activity many): new-client badge explains itself in title",
+      "ok": true,
+      "detail": "第一次从这个客户端拉取"
+    },
+    {
+      "name": "zh-CN 390x844 dark (activity many): the numeric 1 is not treated as a new client",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "zh-CN 390x844 dark (activity many): list is capped at 320px",
+      "ok": true,
+      "detail": "{\"rectHeight\":320,\"maxHeight\":\"320px\"}"
+    },
+    {
+      "name": "zh-CN 390x844 dark (activity many): max-height resolves to 320px",
+      "ok": true,
+      "detail": "320px"
+    },
+    {
+      "name": "zh-CN 390x844 dark (activity many): content overflows the cap",
+      "ok": true,
+      "detail": "{\"scrollHeight\":493,\"clientHeight\":318}"
+    },
+    {
+      "name": "zh-CN 390x844 dark (activity many): overflow-y is auto",
+      "ok": true,
+      "detail": "auto"
+    },
+    {
+      "name": "zh-CN 390x844 dark (activity many): thin scrollbar",
+      "ok": true,
+      "detail": "thin"
+    },
+    {
+      "name": "zh-CN 390x844 dark (activity many): list is keyboard focusable",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "zh-CN 390x844 dark (activity many): header is outside the scroll container",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 390x844 dark (activity many): card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":400.890625,\"width\":342,\"height\":386.890625}"
+    },
+    {
+      "name": "zh-CN 390x844 dark (activity many): no horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"theme\":\"dark\",\"dark\":true}"
+    },
+    {
+      "name": "zh-CN 390x844 dark (activity many): middle scroll is real",
+      "ok": true,
+      "detail": "88"
+    },
+    {
+      "name": "zh-CN 390x844 dark (activity many): header stays put while scrolling",
+      "ok": true,
+      "detail": "{\"before\":{\"x\":24,\"y\":416.890625,\"width\":342,\"height\":18.890625},\"after\":{\"x\":24,\"y\":416.890625,\"width\":342,\"height\":18.890625}}"
+    },
+    {
+      "name": "zh-CN 390x844 dark (activity many): reached the bottom",
+      "ok": true,
+      "detail": "{\"scrollTop\":175,\"scrollHeight\":493,\"clientHeight\":318,\"rectHeight\":320,\"rectTop\":451.78125,\"rectBottom\":771.78125,\"maxHeight\":\"320px\",\"overflowY\":\"auto\",\"scrollbarWidth\":\"thin\",\"tabIndex\":\"0\",\"rows\":8,\"lastText\":\"浏览器 198.51.100.99 9 天前\",\"lastRect\":{\"top\":706.09375,\"bottom\":766.28125}}"
+    },
+    {
+      "name": "zh-CN 390x844 dark (activity many): last row is fully visible",
+      "ok": true,
+      "detail": "{\"last\":{\"top\":706.09375,\"bottom\":766.28125},\"list\":{\"top\":451.78125,\"bottom\":771.78125}}"
+    },
+    {
+      "name": "zh-CN 390x844 dark (activity many): no horizontal overflow after scrolling",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 390x844 dark (activity many): no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 390x844 dark (activity many): no unexpected console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 390x844 dark (history many): theme applied",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"theme\":\"dark\",\"dark\":true}"
+    },
+    {
+      "name": "zh-CN 390x844 dark (history many): card title",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 390x844 dark (history many): history endpoint called once with limit=50",
+      "ok": true,
+      "detail": "[\"/api/v1/me/login-history?limit=50\"]"
+    },
+    {
+      "name": "zh-CN 390x844 dark (history many): the latest 10 rows are rendered",
+      "ok": true,
+      "detail": "10"
+    },
+    {
+      "name": "zh-CN 390x844 dark (history many): every row time is relative (+ absolute title)",
+      "ok": true,
+      "detail": "[{\"text\":\"8 分钟前\",\"title\":\"2026-12-01 23:23:13\",\"dateTime\":\"2026-12-01T15:23:13.000Z\"},{\"text\":\"2 小时前\",\"title\":\"2026-12-01 21:31:13\",\"dateTime\":\"2026-12-01T13:31:13.000Z\"},{\"text\":\"6 小时前\",\"title\":\"2026-12-01 17:31:13\",\"dateTime\":\"2026-12-01T09:31:13.000Z\"},{\"text\":\"12 小时前\",\"title\":\"2026-12-01 11:31:13\",\"dateTime\":\"2026-12-01T03:31:13.000Z\"},{\"text\":\"20 小时前\",\"title\":\"2026-12-01 03:31:13\",\"dateTime\":\"2026-11-30T19:31:13.000Z\"},{\"text\":\"1 天前\",\"title\":\"2026-11-30 17:31:13\",\"dateTime\":\"2026-11-30T09:31:13.000Z\"},{\"text\":\"2 天前\",\"title\":\"2026-11-29 23:31:13\",\"dateTime\":\"2026-11-29T15:31:13.000Z\"},{\"text\":\"4 天前\",\"title\":\"2026-11-27 23:31:13\",\"dateTime\":\"2026-11-27T15:31:13.000Z\"},{\"text\":\"6 天前\",\"title\":\"2026-11-25 23:31:13\",\"dateTime\":\"2026-11-25T15:31:13.000Z\"},{\"text\":\"8 天前\",\"title\":\"2026-11-23 23:31:13\",\"dateTime\":\"2026-11-23T15:31:13.000Z\"}]"
+    },
+    {
+      "name": "zh-CN 390x844 dark (history many): \"new IP\" badge appears exactly once",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "zh-CN 390x844 dark (history many): new-IP badge copy",
+      "ok": true,
+      "detail": "新 IP"
+    },
+    {
+      "name": "zh-CN 390x844 dark (history many): new-IP badge explains itself in title",
+      "ok": true,
+      "detail": "第一次从这个 IP 登录"
+    },
+    {
+      "name": "zh-CN 390x844 dark (history many): the numeric 1 is not treated as a new IP",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "zh-CN 390x844 dark (history many): missing browser/os render an em dash",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 390x844 dark (history many): list is capped at 360px",
+      "ok": true,
+      "detail": "{\"rectHeight\":360,\"maxHeight\":\"360px\"}"
+    },
+    {
+      "name": "zh-CN 390x844 dark (history many): max-height resolves to 360px",
+      "ok": true,
+      "detail": "360px"
+    },
+    {
+      "name": "zh-CN 390x844 dark (history many): content overflows the cap",
+      "ok": true,
+      "detail": "{\"scrollHeight\":679,\"clientHeight\":358}"
+    },
+    {
+      "name": "zh-CN 390x844 dark (history many): overflow-y is auto",
+      "ok": true,
+      "detail": "auto"
+    },
+    {
+      "name": "zh-CN 390x844 dark (history many): thin scrollbar",
+      "ok": true,
+      "detail": "thin"
+    },
+    {
+      "name": "zh-CN 390x844 dark (history many): list is keyboard focusable",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "zh-CN 390x844 dark (history many): header is outside the scroll container",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 390x844 dark (history many): card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":337.59375,\"width\":342,\"height\":426.890625}"
+    },
+    {
+      "name": "zh-CN 390x844 dark (history many): no horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"theme\":\"dark\",\"dark\":true}"
+    },
+    {
+      "name": "zh-CN 390x844 dark (history many): middle scroll is real",
+      "ok": true,
+      "detail": "161"
+    },
+    {
+      "name": "zh-CN 390x844 dark (history many): header stays put while scrolling",
+      "ok": true,
+      "detail": "{\"before\":{\"x\":24,\"y\":353.59375,\"width\":342,\"height\":18.890625},\"after\":{\"x\":24,\"y\":353.59375,\"width\":342,\"height\":18.890625}}"
+    },
+    {
+      "name": "zh-CN 390x844 dark (history many): reached the bottom",
+      "ok": true,
+      "detail": "{\"scrollTop\":321,\"scrollHeight\":679,\"clientHeight\":358,\"rectHeight\":360,\"rectTop\":388.484375,\"rectBottom\":748.484375,\"maxHeight\":\"360px\",\"overflowY\":\"auto\",\"scrollbarWidth\":\"thin\",\"tabIndex\":\"0\",\"rows\":10,\"lastText\":\"Chrome · macOS 203.0.113.24 8 天前\",\"lastRect\":{\"top\":676.6875,\"bottom\":743.265625}}"
+    },
+    {
+      "name": "zh-CN 390x844 dark (history many): last row is fully visible",
+      "ok": true,
+      "detail": "{\"last\":{\"top\":676.6875,\"bottom\":743.265625},\"list\":{\"top\":388.484375,\"bottom\":748.484375}}"
+    },
+    {
+      "name": "zh-CN 390x844 dark (history many): no horizontal overflow after scrolling",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 390x844 dark (history many): no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 390x844 dark (history many): no unexpected console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 390x844 light (activity many): theme applied",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 390x844 light (activity many): card title",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 390x844 light (activity many): fetch endpoint called once with limit=50",
+      "ok": true,
+      "detail": "[\"/api/v1/me/subscription/fetches?limit=50\"]"
+    },
+    {
+      "name": "zh-CN 390x844 light (activity many): 8 fetch rows",
+      "ok": true,
+      "detail": "8"
+    },
+    {
+      "name": "zh-CN 390x844 light (activity many): header shows the last fetch time",
+      "ok": true,
+      "detail": "订阅动态 最近拉取 1 分钟前"
+    },
+    {
+      "name": "zh-CN 390x844 light (activity many): last fetch title is absolute time",
+      "ok": true,
+      "detail": "2026-12-01 23:29:43"
+    },
+    {
+      "name": "zh-CN 390x844 light (activity many): every row time is relative (+ absolute title)",
+      "ok": true,
+      "detail": "[{\"text\":\"1 分钟前\",\"title\":\"2026-12-01 23:29:43\",\"dateTime\":\"2026-12-01T15:29:43.000Z\"},{\"text\":\"35 分钟前\",\"title\":\"2026-12-01 22:56:13\",\"dateTime\":\"2026-12-01T14:56:13.000Z\"},{\"text\":\"2 小时前\",\"title\":\"2026-12-01 21:31:13\",\"dateTime\":\"2026-12-01T13:31:13.000Z\"},{\"text\":\"5 小时前\",\"title\":\"2026-12-01 18:31:13\",\"dateTime\":\"2026-12-01T10:31:13.000Z\"},{\"text\":\"9 小时前\",\"title\":\"2026-12-01 14:31:13\",\"dateTime\":\"2026-12-01T06:31:13.000Z\"},{\"text\":\"1 天前\",\"title\":\"2026-11-30 21:31:13\",\"dateTime\":\"2026-11-30T13:31:13.000Z\"},{\"text\":\"3 天前\",\"title\":\"2026-11-28 23:31:13\",\"dateTime\":\"2026-11-28T15:31:13.000Z\"},{\"text\":\"9 天前\",\"title\":\"2026-11-22 23:31:13\",\"dateTime\":\"2026-11-22T15:31:13.000Z\"}]"
+    },
+    {
+      "name": "zh-CN 390x844 light (activity many): \"new client\" badge appears exactly once",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "zh-CN 390x844 light (activity many): new-client badge copy",
+      "ok": true,
+      "detail": "新客户端"
+    },
+    {
+      "name": "zh-CN 390x844 light (activity many): new-client badge explains itself in title",
+      "ok": true,
+      "detail": "第一次从这个客户端拉取"
+    },
+    {
+      "name": "zh-CN 390x844 light (activity many): the numeric 1 is not treated as a new client",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "zh-CN 390x844 light (activity many): list is capped at 320px",
+      "ok": true,
+      "detail": "{\"rectHeight\":320,\"maxHeight\":\"320px\"}"
+    },
+    {
+      "name": "zh-CN 390x844 light (activity many): max-height resolves to 320px",
+      "ok": true,
+      "detail": "320px"
+    },
+    {
+      "name": "zh-CN 390x844 light (activity many): content overflows the cap",
+      "ok": true,
+      "detail": "{\"scrollHeight\":493,\"clientHeight\":318}"
+    },
+    {
+      "name": "zh-CN 390x844 light (activity many): overflow-y is auto",
+      "ok": true,
+      "detail": "auto"
+    },
+    {
+      "name": "zh-CN 390x844 light (activity many): thin scrollbar",
+      "ok": true,
+      "detail": "thin"
+    },
+    {
+      "name": "zh-CN 390x844 light (activity many): list is keyboard focusable",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "zh-CN 390x844 light (activity many): header is outside the scroll container",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 390x844 light (activity many): card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":400.890625,\"width\":342,\"height\":386.890625}"
+    },
+    {
+      "name": "zh-CN 390x844 light (activity many): no horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 390x844 light (activity many): middle scroll is real",
+      "ok": true,
+      "detail": "88"
+    },
+    {
+      "name": "zh-CN 390x844 light (activity many): header stays put while scrolling",
+      "ok": true,
+      "detail": "{\"before\":{\"x\":24,\"y\":416.890625,\"width\":342,\"height\":18.890625},\"after\":{\"x\":24,\"y\":416.890625,\"width\":342,\"height\":18.890625}}"
+    },
+    {
+      "name": "zh-CN 390x844 light (activity many): reached the bottom",
+      "ok": true,
+      "detail": "{\"scrollTop\":175,\"scrollHeight\":493,\"clientHeight\":318,\"rectHeight\":320,\"rectTop\":451.78125,\"rectBottom\":771.78125,\"maxHeight\":\"320px\",\"overflowY\":\"auto\",\"scrollbarWidth\":\"thin\",\"tabIndex\":\"0\",\"rows\":8,\"lastText\":\"浏览器 198.51.100.99 9 天前\",\"lastRect\":{\"top\":706.09375,\"bottom\":766.28125}}"
+    },
+    {
+      "name": "zh-CN 390x844 light (activity many): last row is fully visible",
+      "ok": true,
+      "detail": "{\"last\":{\"top\":706.09375,\"bottom\":766.28125},\"list\":{\"top\":451.78125,\"bottom\":771.78125}}"
+    },
+    {
+      "name": "zh-CN 390x844 light (activity many): no horizontal overflow after scrolling",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 390x844 light (activity many): no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 390x844 light (activity many): no unexpected console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 390x844 light (history many): theme applied",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 390x844 light (history many): card title",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 390x844 light (history many): history endpoint called once with limit=50",
+      "ok": true,
+      "detail": "[\"/api/v1/me/login-history?limit=50\"]"
+    },
+    {
+      "name": "zh-CN 390x844 light (history many): the latest 10 rows are rendered",
+      "ok": true,
+      "detail": "10"
+    },
+    {
+      "name": "zh-CN 390x844 light (history many): every row time is relative (+ absolute title)",
+      "ok": true,
+      "detail": "[{\"text\":\"8 分钟前\",\"title\":\"2026-12-01 23:23:13\",\"dateTime\":\"2026-12-01T15:23:13.000Z\"},{\"text\":\"2 小时前\",\"title\":\"2026-12-01 21:31:13\",\"dateTime\":\"2026-12-01T13:31:13.000Z\"},{\"text\":\"6 小时前\",\"title\":\"2026-12-01 17:31:13\",\"dateTime\":\"2026-12-01T09:31:13.000Z\"},{\"text\":\"12 小时前\",\"title\":\"2026-12-01 11:31:13\",\"dateTime\":\"2026-12-01T03:31:13.000Z\"},{\"text\":\"20 小时前\",\"title\":\"2026-12-01 03:31:13\",\"dateTime\":\"2026-11-30T19:31:13.000Z\"},{\"text\":\"1 天前\",\"title\":\"2026-11-30 17:31:13\",\"dateTime\":\"2026-11-30T09:31:13.000Z\"},{\"text\":\"2 天前\",\"title\":\"2026-11-29 23:31:13\",\"dateTime\":\"2026-11-29T15:31:13.000Z\"},{\"text\":\"4 天前\",\"title\":\"2026-11-27 23:31:13\",\"dateTime\":\"2026-11-27T15:31:13.000Z\"},{\"text\":\"6 天前\",\"title\":\"2026-11-25 23:31:13\",\"dateTime\":\"2026-11-25T15:31:13.000Z\"},{\"text\":\"8 天前\",\"title\":\"2026-11-23 23:31:13\",\"dateTime\":\"2026-11-23T15:31:13.000Z\"}]"
+    },
+    {
+      "name": "zh-CN 390x844 light (history many): \"new IP\" badge appears exactly once",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "zh-CN 390x844 light (history many): new-IP badge copy",
+      "ok": true,
+      "detail": "新 IP"
+    },
+    {
+      "name": "zh-CN 390x844 light (history many): new-IP badge explains itself in title",
+      "ok": true,
+      "detail": "第一次从这个 IP 登录"
+    },
+    {
+      "name": "zh-CN 390x844 light (history many): the numeric 1 is not treated as a new IP",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "zh-CN 390x844 light (history many): missing browser/os render an em dash",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 390x844 light (history many): list is capped at 360px",
+      "ok": true,
+      "detail": "{\"rectHeight\":360,\"maxHeight\":\"360px\"}"
+    },
+    {
+      "name": "zh-CN 390x844 light (history many): max-height resolves to 360px",
+      "ok": true,
+      "detail": "360px"
+    },
+    {
+      "name": "zh-CN 390x844 light (history many): content overflows the cap",
+      "ok": true,
+      "detail": "{\"scrollHeight\":679,\"clientHeight\":358}"
+    },
+    {
+      "name": "zh-CN 390x844 light (history many): overflow-y is auto",
+      "ok": true,
+      "detail": "auto"
+    },
+    {
+      "name": "zh-CN 390x844 light (history many): thin scrollbar",
+      "ok": true,
+      "detail": "thin"
+    },
+    {
+      "name": "zh-CN 390x844 light (history many): list is keyboard focusable",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "zh-CN 390x844 light (history many): header is outside the scroll container",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 390x844 light (history many): card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":337.59375,\"width\":342,\"height\":426.890625}"
+    },
+    {
+      "name": "zh-CN 390x844 light (history many): no horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 390x844 light (history many): middle scroll is real",
+      "ok": true,
+      "detail": "161"
+    },
+    {
+      "name": "zh-CN 390x844 light (history many): header stays put while scrolling",
+      "ok": true,
+      "detail": "{\"before\":{\"x\":24,\"y\":353.59375,\"width\":342,\"height\":18.890625},\"after\":{\"x\":24,\"y\":353.59375,\"width\":342,\"height\":18.890625}}"
+    },
+    {
+      "name": "zh-CN 390x844 light (history many): reached the bottom",
+      "ok": true,
+      "detail": "{\"scrollTop\":321,\"scrollHeight\":679,\"clientHeight\":358,\"rectHeight\":360,\"rectTop\":388.484375,\"rectBottom\":748.484375,\"maxHeight\":\"360px\",\"overflowY\":\"auto\",\"scrollbarWidth\":\"thin\",\"tabIndex\":\"0\",\"rows\":10,\"lastText\":\"Chrome · macOS 203.0.113.24 8 天前\",\"lastRect\":{\"top\":676.6875,\"bottom\":743.265625}}"
+    },
+    {
+      "name": "zh-CN 390x844 light (history many): last row is fully visible",
+      "ok": true,
+      "detail": "{\"last\":{\"top\":676.6875,\"bottom\":743.265625},\"list\":{\"top\":388.484375,\"bottom\":748.484375}}"
+    },
+    {
+      "name": "zh-CN 390x844 light (history many): no horizontal overflow after scrolling",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 390x844 light (history many): no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 390x844 light (history many): no unexpected console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "en 390x844 light (activity many): theme applied",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "en 390x844 light (activity many): card title",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "en 390x844 light (activity many): fetch endpoint called once with limit=50",
+      "ok": true,
+      "detail": "[\"/api/v1/me/subscription/fetches?limit=50\"]"
+    },
+    {
+      "name": "en 390x844 light (activity many): 8 fetch rows",
+      "ok": true,
+      "detail": "8"
+    },
+    {
+      "name": "en 390x844 light (activity many): header shows the last fetch time",
+      "ok": true,
+      "detail": "Subscription activity Last fetch 1 minute ago"
+    },
+    {
+      "name": "en 390x844 light (activity many): last fetch title is absolute time",
+      "ok": true,
+      "detail": "2026-12-01 23:29:43"
+    },
+    {
+      "name": "en 390x844 light (activity many): every row time is relative (+ absolute title)",
+      "ok": true,
+      "detail": "[{\"text\":\"1 minute ago\",\"title\":\"2026-12-01 23:29:43\",\"dateTime\":\"2026-12-01T15:29:43.000Z\"},{\"text\":\"35 minutes ago\",\"title\":\"2026-12-01 22:56:13\",\"dateTime\":\"2026-12-01T14:56:13.000Z\"},{\"text\":\"2 hours ago\",\"title\":\"2026-12-01 21:31:13\",\"dateTime\":\"2026-12-01T13:31:13.000Z\"},{\"text\":\"5 hours ago\",\"title\":\"2026-12-01 18:31:13\",\"dateTime\":\"2026-12-01T10:31:13.000Z\"},{\"text\":\"9 hours ago\",\"title\":\"2026-12-01 14:31:13\",\"dateTime\":\"2026-12-01T06:31:13.000Z\"},{\"text\":\"1 day ago\",\"title\":\"2026-11-30 21:31:13\",\"dateTime\":\"2026-11-30T13:31:13.000Z\"},{\"text\":\"3 days ago\",\"title\":\"2026-11-28 23:31:13\",\"dateTime\":\"2026-11-28T15:31:13.000Z\"},{\"text\":\"9 days ago\",\"title\":\"2026-11-22 23:31:13\",\"dateTime\":\"2026-11-22T15:31:13.000Z\"}]"
+    },
+    {
+      "name": "en 390x844 light (activity many): \"new client\" badge appears exactly once",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "en 390x844 light (activity many): new-client badge copy",
+      "ok": true,
+      "detail": "New client"
+    },
+    {
+      "name": "en 390x844 light (activity many): new-client badge explains itself in title",
+      "ok": true,
+      "detail": "First fetch from this client"
+    },
+    {
+      "name": "en 390x844 light (activity many): the numeric 1 is not treated as a new client",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "en 390x844 light (activity many): list is capped at 320px",
+      "ok": true,
+      "detail": "{\"rectHeight\":320,\"maxHeight\":\"320px\"}"
+    },
+    {
+      "name": "en 390x844 light (activity many): max-height resolves to 320px",
+      "ok": true,
+      "detail": "320px"
+    },
+    {
+      "name": "en 390x844 light (activity many): content overflows the cap",
+      "ok": true,
+      "detail": "{\"scrollHeight\":493,\"clientHeight\":318}"
+    },
+    {
+      "name": "en 390x844 light (activity many): overflow-y is auto",
+      "ok": true,
+      "detail": "auto"
+    },
+    {
+      "name": "en 390x844 light (activity many): thin scrollbar",
+      "ok": true,
+      "detail": "thin"
+    },
+    {
+      "name": "en 390x844 light (activity many): list is keyboard focusable",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "en 390x844 light (activity many): header is outside the scroll container",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "en 390x844 light (activity many): card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":400.890625,\"width\":342,\"height\":386.890625}"
+    },
+    {
+      "name": "en 390x844 light (activity many): no horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "en 390x844 light (activity many): middle scroll is real",
+      "ok": true,
+      "detail": "88"
+    },
+    {
+      "name": "en 390x844 light (activity many): header stays put while scrolling",
+      "ok": true,
+      "detail": "{\"before\":{\"x\":24,\"y\":416.890625,\"width\":342,\"height\":18.890625},\"after\":{\"x\":24,\"y\":416.890625,\"width\":342,\"height\":18.890625}}"
+    },
+    {
+      "name": "en 390x844 light (activity many): reached the bottom",
+      "ok": true,
+      "detail": "{\"scrollTop\":175,\"scrollHeight\":493,\"clientHeight\":318,\"rectHeight\":320,\"rectTop\":451.78125,\"rectBottom\":771.78125,\"maxHeight\":\"320px\",\"overflowY\":\"auto\",\"scrollbarWidth\":\"thin\",\"tabIndex\":\"0\",\"rows\":8,\"lastText\":\"Browser 198.51.100.99 9 days ago\",\"lastRect\":{\"top\":706.09375,\"bottom\":766.28125}}"
+    },
+    {
+      "name": "en 390x844 light (activity many): last row is fully visible",
+      "ok": true,
+      "detail": "{\"last\":{\"top\":706.09375,\"bottom\":766.28125},\"list\":{\"top\":451.78125,\"bottom\":771.78125}}"
+    },
+    {
+      "name": "en 390x844 light (activity many): no horizontal overflow after scrolling",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "en 390x844 light (activity many): no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "en 390x844 light (activity many): no unexpected console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "en 390x844 light (history many): theme applied",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "en 390x844 light (history many): card title",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "en 390x844 light (history many): history endpoint called once with limit=50",
+      "ok": true,
+      "detail": "[\"/api/v1/me/login-history?limit=50\"]"
+    },
+    {
+      "name": "en 390x844 light (history many): the latest 10 rows are rendered",
+      "ok": true,
+      "detail": "10"
+    },
+    {
+      "name": "en 390x844 light (history many): every row time is relative (+ absolute title)",
+      "ok": true,
+      "detail": "[{\"text\":\"8 minutes ago\",\"title\":\"2026-12-01 23:23:13\",\"dateTime\":\"2026-12-01T15:23:13.000Z\"},{\"text\":\"2 hours ago\",\"title\":\"2026-12-01 21:31:13\",\"dateTime\":\"2026-12-01T13:31:13.000Z\"},{\"text\":\"6 hours ago\",\"title\":\"2026-12-01 17:31:13\",\"dateTime\":\"2026-12-01T09:31:13.000Z\"},{\"text\":\"12 hours ago\",\"title\":\"2026-12-01 11:31:13\",\"dateTime\":\"2026-12-01T03:31:13.000Z\"},{\"text\":\"20 hours ago\",\"title\":\"2026-12-01 03:31:13\",\"dateTime\":\"2026-11-30T19:31:13.000Z\"},{\"text\":\"1 day ago\",\"title\":\"2026-11-30 17:31:13\",\"dateTime\":\"2026-11-30T09:31:13.000Z\"},{\"text\":\"2 days ago\",\"title\":\"2026-11-29 23:31:13\",\"dateTime\":\"2026-11-29T15:31:13.000Z\"},{\"text\":\"4 days ago\",\"title\":\"2026-11-27 23:31:13\",\"dateTime\":\"2026-11-27T15:31:13.000Z\"},{\"text\":\"6 days ago\",\"title\":\"2026-11-25 23:31:13\",\"dateTime\":\"2026-11-25T15:31:13.000Z\"},{\"text\":\"8 days ago\",\"title\":\"2026-11-23 23:31:13\",\"dateTime\":\"2026-11-23T15:31:13.000Z\"}]"
+    },
+    {
+      "name": "en 390x844 light (history many): \"new IP\" badge appears exactly once",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "en 390x844 light (history many): new-IP badge copy",
+      "ok": true,
+      "detail": "New IP"
+    },
+    {
+      "name": "en 390x844 light (history many): new-IP badge explains itself in title",
+      "ok": true,
+      "detail": "First sign-in from this IP"
+    },
+    {
+      "name": "en 390x844 light (history many): the numeric 1 is not treated as a new IP",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "en 390x844 light (history many): missing browser/os render an em dash",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "en 390x844 light (history many): list is capped at 360px",
+      "ok": true,
+      "detail": "{\"rectHeight\":360,\"maxHeight\":\"360px\"}"
+    },
+    {
+      "name": "en 390x844 light (history many): max-height resolves to 360px",
+      "ok": true,
+      "detail": "360px"
+    },
+    {
+      "name": "en 390x844 light (history many): content overflows the cap",
+      "ok": true,
+      "detail": "{\"scrollHeight\":679,\"clientHeight\":358}"
+    },
+    {
+      "name": "en 390x844 light (history many): overflow-y is auto",
+      "ok": true,
+      "detail": "auto"
+    },
+    {
+      "name": "en 390x844 light (history many): thin scrollbar",
+      "ok": true,
+      "detail": "thin"
+    },
+    {
+      "name": "en 390x844 light (history many): list is keyboard focusable",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "en 390x844 light (history many): header is outside the scroll container",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "en 390x844 light (history many): card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":337.59375,\"width\":342,\"height\":426.890625}"
+    },
+    {
+      "name": "en 390x844 light (history many): no horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "en 390x844 light (history many): middle scroll is real",
+      "ok": true,
+      "detail": "161"
+    },
+    {
+      "name": "en 390x844 light (history many): header stays put while scrolling",
+      "ok": true,
+      "detail": "{\"before\":{\"x\":24,\"y\":353.59375,\"width\":342,\"height\":18.890625},\"after\":{\"x\":24,\"y\":353.59375,\"width\":342,\"height\":18.890625}}"
+    },
+    {
+      "name": "en 390x844 light (history many): reached the bottom",
+      "ok": true,
+      "detail": "{\"scrollTop\":321,\"scrollHeight\":679,\"clientHeight\":358,\"rectHeight\":360,\"rectTop\":388.484375,\"rectBottom\":748.484375,\"maxHeight\":\"360px\",\"overflowY\":\"auto\",\"scrollbarWidth\":\"thin\",\"tabIndex\":\"0\",\"rows\":10,\"lastText\":\"Chrome · macOS 203.0.113.24 8 days ago\",\"lastRect\":{\"top\":676.6875,\"bottom\":743.265625}}"
+    },
+    {
+      "name": "en 390x844 light (history many): last row is fully visible",
+      "ok": true,
+      "detail": "{\"last\":{\"top\":676.6875,\"bottom\":743.265625},\"list\":{\"top\":388.484375,\"bottom\":748.484375}}"
+    },
+    {
+      "name": "en 390x844 light (history many): no horizontal overflow after scrolling",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "en 390x844 light (history many): no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "en 390x844 light (history many): no unexpected console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity empty): theme applied",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"innerHeight\":1000,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity empty): no scroll container outside the data state",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity empty): card keeps its natural height",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":403.28125,\"width\":1200,\"height\":191.28125}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity empty): card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":403.28125,\"width\":1200,\"height\":191.28125}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity empty): no horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"innerHeight\":1000,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity empty): empty-state copy",
+      "ok": true,
+      "detail": "还没有拉取记录"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity empty): empty state is not clipped",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity empty): no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity empty): no unexpected console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 390x844 dark (activity empty): theme applied",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"theme\":\"dark\",\"dark\":true}"
+    },
+    {
+      "name": "zh-CN 390x844 dark (activity empty): no scroll container outside the data state",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "zh-CN 390x844 dark (activity empty): card keeps its natural height",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":461.890625,\"width\":342,\"height\":191.28125}"
+    },
+    {
+      "name": "zh-CN 390x844 dark (activity empty): card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":461.890625,\"width\":342,\"height\":191.28125}"
+    },
+    {
+      "name": "zh-CN 390x844 dark (activity empty): no horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"theme\":\"dark\",\"dark\":true}"
+    },
+    {
+      "name": "zh-CN 390x844 dark (activity empty): empty-state copy",
+      "ok": true,
+      "detail": "还没有拉取记录"
+    },
+    {
+      "name": "zh-CN 390x844 dark (activity empty): empty state is not clipped",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 390x844 dark (activity empty): no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 390x844 dark (activity empty): no unexpected console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity error): theme applied",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"innerHeight\":1000,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity error): no scroll container outside the data state",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity error): card keeps its natural height",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":403.28125,\"width\":1200,\"height\":256.03125}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity error): card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":403.28125,\"width\":1200,\"height\":256.03125}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity error): no horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"innerHeight\":1000,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity error): error title",
+      "ok": true,
+      "detail": "订阅动态加载失败 无法连接数据库，请稍后重试 重试"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity error): error message surfaces the backend reason",
+      "ok": true,
+      "detail": "订阅动态加载失败 无法连接数据库，请稍后重试 重试"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity error): retry action is available",
+      "ok": true,
+      "detail": "订阅动态加载失败 无法连接数据库，请稍后重试 重试"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity error): error state is not clipped",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity error): no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (activity error): no unexpected console errors",
+      "ok": true,
+      "detail": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+    },
+    {
+      "name": "zh-CN 390x844 light (activity error): theme applied",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 390x844 light (activity error): no scroll container outside the data state",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "zh-CN 390x844 light (activity error): card keeps its natural height",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":461.890625,\"width\":342,\"height\":268.03125}"
+    },
+    {
+      "name": "zh-CN 390x844 light (activity error): card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":461.890625,\"width\":342,\"height\":268.03125}"
+    },
+    {
+      "name": "zh-CN 390x844 light (activity error): no horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 390x844 light (activity error): error title",
+      "ok": true,
+      "detail": "订阅动态加载失败 无法连接数据库，请稍后重试 重试"
+    },
+    {
+      "name": "zh-CN 390x844 light (activity error): error message surfaces the backend reason",
+      "ok": true,
+      "detail": "订阅动态加载失败 无法连接数据库，请稍后重试 重试"
+    },
+    {
+      "name": "zh-CN 390x844 light (activity error): retry action is available",
+      "ok": true,
+      "detail": "订阅动态加载失败 无法连接数据库，请稍后重试 重试"
+    },
+    {
+      "name": "zh-CN 390x844 light (activity error): error state is not clipped",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 390x844 light (activity error): no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 390x844 light (activity error): no unexpected console errors",
+      "ok": true,
+      "detail": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history empty): theme applied",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"innerHeight\":1000,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history empty): no scroll container outside the data state",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history empty): card keeps its natural height",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":808.921875,\"width\":1200,\"height\":191.28125}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history empty): card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":808.921875,\"width\":1200,\"height\":191.28125}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history empty): no horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"innerHeight\":1000,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history empty): empty-state copy",
+      "ok": true,
+      "detail": "暂无登录记录"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history empty): empty state is not clipped",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history empty): no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history empty): no unexpected console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 390x844 dark (history empty): theme applied",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"theme\":\"dark\",\"dark\":true}"
+    },
+    {
+      "name": "zh-CN 390x844 dark (history empty): no scroll container outside the data state",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "zh-CN 390x844 dark (history empty): card keeps its natural height",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":572.59375,\"width\":342,\"height\":191.28125}"
+    },
+    {
+      "name": "zh-CN 390x844 dark (history empty): card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":572.59375,\"width\":342,\"height\":191.28125}"
+    },
+    {
+      "name": "zh-CN 390x844 dark (history empty): no horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"theme\":\"dark\",\"dark\":true}"
+    },
+    {
+      "name": "zh-CN 390x844 dark (history empty): empty-state copy",
+      "ok": true,
+      "detail": "暂无登录记录"
+    },
+    {
+      "name": "zh-CN 390x844 dark (history empty): empty state is not clipped",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 390x844 dark (history empty): no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 390x844 dark (history empty): no unexpected console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history error): theme applied",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"innerHeight\":1000,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history error): no scroll container outside the data state",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history error): card keeps its natural height",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":743.921875,\"width\":1200,\"height\":256.03125}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history error): card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":743.921875,\"width\":1200,\"height\":256.03125}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history error): no horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"innerHeight\":1000,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history error): error title",
+      "ok": true,
+      "detail": "登录记录加载失败 无法连接数据库，请稍后重试 重试"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history error): error message surfaces the backend reason",
+      "ok": true,
+      "detail": "登录记录加载失败 无法连接数据库，请稍后重试 重试"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history error): retry action is available",
+      "ok": true,
+      "detail": "登录记录加载失败 无法连接数据库，请稍后重试 重试"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history error): error state is not clipped",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history error): no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (history error): no unexpected console errors",
+      "ok": true,
+      "detail": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+    },
+    {
+      "name": "zh-CN 390x844 light (history error): theme applied",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 390x844 light (history error): no scroll container outside the data state",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "zh-CN 390x844 light (history error): card keeps its natural height",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":495.59375,\"width\":342,\"height\":268.03125}"
+    },
+    {
+      "name": "zh-CN 390x844 light (history error): card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":495.59375,\"width\":342,\"height\":268.03125}"
+    },
+    {
+      "name": "zh-CN 390x844 light (history error): no horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 390x844 light (history error): error title",
+      "ok": true,
+      "detail": "登录记录加载失败 无法连接数据库，请稍后重试 重试"
+    },
+    {
+      "name": "zh-CN 390x844 light (history error): error message surfaces the backend reason",
+      "ok": true,
+      "detail": "登录记录加载失败 无法连接数据库，请稍后重试 重试"
+    },
+    {
+      "name": "zh-CN 390x844 light (history error): retry action is available",
+      "ok": true,
+      "detail": "登录记录加载失败 无法连接数据库，请稍后重试 重试"
+    },
+    {
+      "name": "zh-CN 390x844 light (history error): error state is not clipped",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 390x844 light (history error): no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 390x844 light (history error): no unexpected console errors",
+      "ok": true,
+      "detail": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+    }
+  ],
+  "metrics": {
+    "activity-zh-CN-1440-dark": {
+      "size": {
+        "innerWidth": 1440,
+        "innerHeight": 1000,
+        "scrollWidth": 1440,
+        "mainScrollWidth": 1384,
+        "mainClientWidth": 1384,
+        "theme": "dark",
+        "dark": true
+      },
+      "card": {
+        "x": 148,
+        "y": 403.28125,
+        "width": 1200,
+        "height": 386.890625
+      },
+      "header": {
+        "x": 148,
+        "y": 419.28125,
+        "width": 1200,
+        "height": 18.890625
+      },
+      "list": {
+        "scrollTop": 0,
+        "scrollHeight": 493,
+        "clientHeight": 318,
+        "rectHeight": 320,
+        "rectTop": 454.171875,
+        "rectBottom": 774.171875,
+        "maxHeight": "320px",
+        "overflowY": "auto",
+        "scrollbarWidth": "thin",
+        "tabIndex": "0",
+        "rows": 8,
+        "lastText": "浏览器 198.51.100.99 9 天前",
+        "lastRect": {
+          "top": 883.484375,
+          "bottom": 943.671875
+        }
+      },
+      "times": [
+        {
+          "text": "1 分钟前",
+          "title": "2026-12-01 23:29:43",
+          "dateTime": "2026-12-01T15:29:43.000Z"
+        },
+        {
+          "text": "35 分钟前",
+          "title": "2026-12-01 22:56:13",
+          "dateTime": "2026-12-01T14:56:13.000Z"
+        },
+        {
+          "text": "2 小时前",
+          "title": "2026-12-01 21:31:13",
+          "dateTime": "2026-12-01T13:31:13.000Z"
+        },
+        {
+          "text": "5 小时前",
+          "title": "2026-12-01 18:31:13",
+          "dateTime": "2026-12-01T10:31:13.000Z"
+        },
+        {
+          "text": "9 小时前",
+          "title": "2026-12-01 14:31:13",
+          "dateTime": "2026-12-01T06:31:13.000Z"
+        },
+        {
+          "text": "1 天前",
+          "title": "2026-11-30 21:31:13",
+          "dateTime": "2026-11-30T13:31:13.000Z"
+        },
+        {
+          "text": "3 天前",
+          "title": "2026-11-28 23:31:13",
+          "dateTime": "2026-11-28T15:31:13.000Z"
+        },
+        {
+          "text": "9 天前",
+          "title": "2026-11-22 23:31:13",
+          "dateTime": "2026-11-22T15:31:13.000Z"
+        }
+      ],
+      "lastFetch": {
+        "text": "订阅动态 最近拉取 1 分钟前",
+        "title": "2026-12-01 23:29:43"
+      }
+    },
+    "history-zh-CN-1440-dark": {
+      "size": {
+        "innerWidth": 1440,
+        "innerHeight": 1000,
+        "scrollWidth": 1440,
+        "mainScrollWidth": 1384,
+        "mainClientWidth": 1384,
+        "theme": "dark",
+        "dark": true
+      },
+      "card": {
+        "x": 148,
+        "y": 532.921875,
+        "width": 1200,
+        "height": 466.890625
+      },
+      "header": {
+        "x": 148,
+        "y": 548.921875,
+        "width": 1200,
+        "height": 18.890625
+      },
+      "list": {
+        "scrollTop": 0,
+        "scrollHeight": 679,
+        "clientHeight": 398,
+        "rectHeight": 400,
+        "rectTop": 583.8125,
+        "rectBottom": 983.8125,
+        "maxHeight": "400px",
+        "overflowY": "auto",
+        "scrollbarWidth": "thin",
+        "tabIndex": "0",
+        "rows": 10,
+        "lastText": "Chrome · macOS 203.0.113.24 8 天前",
+        "lastRect": {
+          "top": 1193.015625,
+          "bottom": 1259.59375
+        }
+      },
+      "times": [
+        {
+          "text": "8 分钟前",
+          "title": "2026-12-01 23:23:13",
+          "dateTime": "2026-12-01T15:23:13.000Z"
+        },
+        {
+          "text": "2 小时前",
+          "title": "2026-12-01 21:31:13",
+          "dateTime": "2026-12-01T13:31:13.000Z"
+        },
+        {
+          "text": "6 小时前",
+          "title": "2026-12-01 17:31:13",
+          "dateTime": "2026-12-01T09:31:13.000Z"
+        },
+        {
+          "text": "12 小时前",
+          "title": "2026-12-01 11:31:13",
+          "dateTime": "2026-12-01T03:31:13.000Z"
+        },
+        {
+          "text": "20 小时前",
+          "title": "2026-12-01 03:31:13",
+          "dateTime": "2026-11-30T19:31:13.000Z"
+        },
+        {
+          "text": "1 天前",
+          "title": "2026-11-30 17:31:13",
+          "dateTime": "2026-11-30T09:31:13.000Z"
+        },
+        {
+          "text": "2 天前",
+          "title": "2026-11-29 23:31:13",
+          "dateTime": "2026-11-29T15:31:13.000Z"
+        },
+        {
+          "text": "4 天前",
+          "title": "2026-11-27 23:31:13",
+          "dateTime": "2026-11-27T15:31:13.000Z"
+        },
+        {
+          "text": "6 天前",
+          "title": "2026-11-25 23:31:13",
+          "dateTime": "2026-11-25T15:31:13.000Z"
+        },
+        {
+          "text": "8 天前",
+          "title": "2026-11-23 23:31:13",
+          "dateTime": "2026-11-23T15:31:13.000Z"
+        }
+      ]
+    },
+    "activity-zh-CN-1440-light": {
+      "size": {
+        "innerWidth": 1440,
+        "innerHeight": 1000,
+        "scrollWidth": 1440,
+        "mainScrollWidth": 1384,
+        "mainClientWidth": 1384,
+        "theme": "light",
+        "dark": false
+      },
+      "card": {
+        "x": 148,
+        "y": 403.28125,
+        "width": 1200,
+        "height": 386.890625
+      },
+      "header": {
+        "x": 148,
+        "y": 419.28125,
+        "width": 1200,
+        "height": 18.890625
+      },
+      "list": {
+        "scrollTop": 0,
+        "scrollHeight": 493,
+        "clientHeight": 318,
+        "rectHeight": 320,
+        "rectTop": 454.171875,
+        "rectBottom": 774.171875,
+        "maxHeight": "320px",
+        "overflowY": "auto",
+        "scrollbarWidth": "thin",
+        "tabIndex": "0",
+        "rows": 8,
+        "lastText": "浏览器 198.51.100.99 9 天前",
+        "lastRect": {
+          "top": 883.484375,
+          "bottom": 943.671875
+        }
+      },
+      "times": [
+        {
+          "text": "1 分钟前",
+          "title": "2026-12-01 23:29:43",
+          "dateTime": "2026-12-01T15:29:43.000Z"
+        },
+        {
+          "text": "35 分钟前",
+          "title": "2026-12-01 22:56:13",
+          "dateTime": "2026-12-01T14:56:13.000Z"
+        },
+        {
+          "text": "2 小时前",
+          "title": "2026-12-01 21:31:13",
+          "dateTime": "2026-12-01T13:31:13.000Z"
+        },
+        {
+          "text": "5 小时前",
+          "title": "2026-12-01 18:31:13",
+          "dateTime": "2026-12-01T10:31:13.000Z"
+        },
+        {
+          "text": "9 小时前",
+          "title": "2026-12-01 14:31:13",
+          "dateTime": "2026-12-01T06:31:13.000Z"
+        },
+        {
+          "text": "1 天前",
+          "title": "2026-11-30 21:31:13",
+          "dateTime": "2026-11-30T13:31:13.000Z"
+        },
+        {
+          "text": "3 天前",
+          "title": "2026-11-28 23:31:13",
+          "dateTime": "2026-11-28T15:31:13.000Z"
+        },
+        {
+          "text": "9 天前",
+          "title": "2026-11-22 23:31:13",
+          "dateTime": "2026-11-22T15:31:13.000Z"
+        }
+      ],
+      "lastFetch": {
+        "text": "订阅动态 最近拉取 1 分钟前",
+        "title": "2026-12-01 23:29:43"
+      }
+    },
+    "history-zh-CN-1440-light": {
+      "size": {
+        "innerWidth": 1440,
+        "innerHeight": 1000,
+        "scrollWidth": 1440,
+        "mainScrollWidth": 1384,
+        "mainClientWidth": 1384,
+        "theme": "light",
+        "dark": false
+      },
+      "card": {
+        "x": 148,
+        "y": 532.921875,
+        "width": 1200,
+        "height": 466.890625
+      },
+      "header": {
+        "x": 148,
+        "y": 548.921875,
+        "width": 1200,
+        "height": 18.890625
+      },
+      "list": {
+        "scrollTop": 0,
+        "scrollHeight": 679,
+        "clientHeight": 398,
+        "rectHeight": 400,
+        "rectTop": 583.8125,
+        "rectBottom": 983.8125,
+        "maxHeight": "400px",
+        "overflowY": "auto",
+        "scrollbarWidth": "thin",
+        "tabIndex": "0",
+        "rows": 10,
+        "lastText": "Chrome · macOS 203.0.113.24 8 天前",
+        "lastRect": {
+          "top": 1193.015625,
+          "bottom": 1259.59375
+        }
+      },
+      "times": [
+        {
+          "text": "8 分钟前",
+          "title": "2026-12-01 23:23:13",
+          "dateTime": "2026-12-01T15:23:13.000Z"
+        },
+        {
+          "text": "2 小时前",
+          "title": "2026-12-01 21:31:13",
+          "dateTime": "2026-12-01T13:31:13.000Z"
+        },
+        {
+          "text": "6 小时前",
+          "title": "2026-12-01 17:31:13",
+          "dateTime": "2026-12-01T09:31:13.000Z"
+        },
+        {
+          "text": "12 小时前",
+          "title": "2026-12-01 11:31:13",
+          "dateTime": "2026-12-01T03:31:13.000Z"
+        },
+        {
+          "text": "20 小时前",
+          "title": "2026-12-01 03:31:13",
+          "dateTime": "2026-11-30T19:31:13.000Z"
+        },
+        {
+          "text": "1 天前",
+          "title": "2026-11-30 17:31:13",
+          "dateTime": "2026-11-30T09:31:13.000Z"
+        },
+        {
+          "text": "2 天前",
+          "title": "2026-11-29 23:31:13",
+          "dateTime": "2026-11-29T15:31:13.000Z"
+        },
+        {
+          "text": "4 天前",
+          "title": "2026-11-27 23:31:13",
+          "dateTime": "2026-11-27T15:31:13.000Z"
+        },
+        {
+          "text": "6 天前",
+          "title": "2026-11-25 23:31:13",
+          "dateTime": "2026-11-25T15:31:13.000Z"
+        },
+        {
+          "text": "8 天前",
+          "title": "2026-11-23 23:31:13",
+          "dateTime": "2026-11-23T15:31:13.000Z"
+        }
+      ]
+    },
+    "activity-zh-CN-390-dark": {
+      "size": {
+        "innerWidth": 390,
+        "innerHeight": 844,
+        "scrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390,
+        "theme": "dark",
+        "dark": true
+      },
+      "card": {
+        "x": 24,
+        "y": 400.890625,
+        "width": 342,
+        "height": 386.890625
+      },
+      "header": {
+        "x": 24,
+        "y": 416.890625,
+        "width": 342,
+        "height": 18.890625
+      },
+      "list": {
+        "scrollTop": 0,
+        "scrollHeight": 493,
+        "clientHeight": 318,
+        "rectHeight": 320,
+        "rectTop": 451.78125,
+        "rectBottom": 771.78125,
+        "maxHeight": "320px",
+        "overflowY": "auto",
+        "scrollbarWidth": "thin",
+        "tabIndex": "0",
+        "rows": 8,
+        "lastText": "浏览器 198.51.100.99 9 天前",
+        "lastRect": {
+          "top": 881.09375,
+          "bottom": 941.28125
+        }
+      },
+      "times": [
+        {
+          "text": "1 分钟前",
+          "title": "2026-12-01 23:29:43",
+          "dateTime": "2026-12-01T15:29:43.000Z"
+        },
+        {
+          "text": "35 分钟前",
+          "title": "2026-12-01 22:56:13",
+          "dateTime": "2026-12-01T14:56:13.000Z"
+        },
+        {
+          "text": "2 小时前",
+          "title": "2026-12-01 21:31:13",
+          "dateTime": "2026-12-01T13:31:13.000Z"
+        },
+        {
+          "text": "5 小时前",
+          "title": "2026-12-01 18:31:13",
+          "dateTime": "2026-12-01T10:31:13.000Z"
+        },
+        {
+          "text": "9 小时前",
+          "title": "2026-12-01 14:31:13",
+          "dateTime": "2026-12-01T06:31:13.000Z"
+        },
+        {
+          "text": "1 天前",
+          "title": "2026-11-30 21:31:13",
+          "dateTime": "2026-11-30T13:31:13.000Z"
+        },
+        {
+          "text": "3 天前",
+          "title": "2026-11-28 23:31:13",
+          "dateTime": "2026-11-28T15:31:13.000Z"
+        },
+        {
+          "text": "9 天前",
+          "title": "2026-11-22 23:31:13",
+          "dateTime": "2026-11-22T15:31:13.000Z"
+        }
+      ],
+      "lastFetch": {
+        "text": "订阅动态 最近拉取 1 分钟前",
+        "title": "2026-12-01 23:29:43"
+      }
+    },
+    "history-zh-CN-390-dark": {
+      "size": {
+        "innerWidth": 390,
+        "innerHeight": 844,
+        "scrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390,
+        "theme": "dark",
+        "dark": true
+      },
+      "card": {
+        "x": 24,
+        "y": 337.59375,
+        "width": 342,
+        "height": 426.890625
+      },
+      "header": {
+        "x": 24,
+        "y": 353.59375,
+        "width": 342,
+        "height": 18.890625
+      },
+      "list": {
+        "scrollTop": 0,
+        "scrollHeight": 679,
+        "clientHeight": 358,
+        "rectHeight": 360,
+        "rectTop": 388.484375,
+        "rectBottom": 748.484375,
+        "maxHeight": "360px",
+        "overflowY": "auto",
+        "scrollbarWidth": "thin",
+        "tabIndex": "0",
+        "rows": 10,
+        "lastText": "Chrome · macOS 203.0.113.24 8 天前",
+        "lastRect": {
+          "top": 997.6875,
+          "bottom": 1064.265625
+        }
+      },
+      "times": [
+        {
+          "text": "8 分钟前",
+          "title": "2026-12-01 23:23:13",
+          "dateTime": "2026-12-01T15:23:13.000Z"
+        },
+        {
+          "text": "2 小时前",
+          "title": "2026-12-01 21:31:13",
+          "dateTime": "2026-12-01T13:31:13.000Z"
+        },
+        {
+          "text": "6 小时前",
+          "title": "2026-12-01 17:31:13",
+          "dateTime": "2026-12-01T09:31:13.000Z"
+        },
+        {
+          "text": "12 小时前",
+          "title": "2026-12-01 11:31:13",
+          "dateTime": "2026-12-01T03:31:13.000Z"
+        },
+        {
+          "text": "20 小时前",
+          "title": "2026-12-01 03:31:13",
+          "dateTime": "2026-11-30T19:31:13.000Z"
+        },
+        {
+          "text": "1 天前",
+          "title": "2026-11-30 17:31:13",
+          "dateTime": "2026-11-30T09:31:13.000Z"
+        },
+        {
+          "text": "2 天前",
+          "title": "2026-11-29 23:31:13",
+          "dateTime": "2026-11-29T15:31:13.000Z"
+        },
+        {
+          "text": "4 天前",
+          "title": "2026-11-27 23:31:13",
+          "dateTime": "2026-11-27T15:31:13.000Z"
+        },
+        {
+          "text": "6 天前",
+          "title": "2026-11-25 23:31:13",
+          "dateTime": "2026-11-25T15:31:13.000Z"
+        },
+        {
+          "text": "8 天前",
+          "title": "2026-11-23 23:31:13",
+          "dateTime": "2026-11-23T15:31:13.000Z"
+        }
+      ]
+    },
+    "activity-zh-CN-390-light": {
+      "size": {
+        "innerWidth": 390,
+        "innerHeight": 844,
+        "scrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390,
+        "theme": "light",
+        "dark": false
+      },
+      "card": {
+        "x": 24,
+        "y": 400.890625,
+        "width": 342,
+        "height": 386.890625
+      },
+      "header": {
+        "x": 24,
+        "y": 416.890625,
+        "width": 342,
+        "height": 18.890625
+      },
+      "list": {
+        "scrollTop": 0,
+        "scrollHeight": 493,
+        "clientHeight": 318,
+        "rectHeight": 320,
+        "rectTop": 451.78125,
+        "rectBottom": 771.78125,
+        "maxHeight": "320px",
+        "overflowY": "auto",
+        "scrollbarWidth": "thin",
+        "tabIndex": "0",
+        "rows": 8,
+        "lastText": "浏览器 198.51.100.99 9 天前",
+        "lastRect": {
+          "top": 881.09375,
+          "bottom": 941.28125
+        }
+      },
+      "times": [
+        {
+          "text": "1 分钟前",
+          "title": "2026-12-01 23:29:43",
+          "dateTime": "2026-12-01T15:29:43.000Z"
+        },
+        {
+          "text": "35 分钟前",
+          "title": "2026-12-01 22:56:13",
+          "dateTime": "2026-12-01T14:56:13.000Z"
+        },
+        {
+          "text": "2 小时前",
+          "title": "2026-12-01 21:31:13",
+          "dateTime": "2026-12-01T13:31:13.000Z"
+        },
+        {
+          "text": "5 小时前",
+          "title": "2026-12-01 18:31:13",
+          "dateTime": "2026-12-01T10:31:13.000Z"
+        },
+        {
+          "text": "9 小时前",
+          "title": "2026-12-01 14:31:13",
+          "dateTime": "2026-12-01T06:31:13.000Z"
+        },
+        {
+          "text": "1 天前",
+          "title": "2026-11-30 21:31:13",
+          "dateTime": "2026-11-30T13:31:13.000Z"
+        },
+        {
+          "text": "3 天前",
+          "title": "2026-11-28 23:31:13",
+          "dateTime": "2026-11-28T15:31:13.000Z"
+        },
+        {
+          "text": "9 天前",
+          "title": "2026-11-22 23:31:13",
+          "dateTime": "2026-11-22T15:31:13.000Z"
+        }
+      ],
+      "lastFetch": {
+        "text": "订阅动态 最近拉取 1 分钟前",
+        "title": "2026-12-01 23:29:43"
+      }
+    },
+    "history-zh-CN-390-light": {
+      "size": {
+        "innerWidth": 390,
+        "innerHeight": 844,
+        "scrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390,
+        "theme": "light",
+        "dark": false
+      },
+      "card": {
+        "x": 24,
+        "y": 337.59375,
+        "width": 342,
+        "height": 426.890625
+      },
+      "header": {
+        "x": 24,
+        "y": 353.59375,
+        "width": 342,
+        "height": 18.890625
+      },
+      "list": {
+        "scrollTop": 0,
+        "scrollHeight": 679,
+        "clientHeight": 358,
+        "rectHeight": 360,
+        "rectTop": 388.484375,
+        "rectBottom": 748.484375,
+        "maxHeight": "360px",
+        "overflowY": "auto",
+        "scrollbarWidth": "thin",
+        "tabIndex": "0",
+        "rows": 10,
+        "lastText": "Chrome · macOS 203.0.113.24 8 天前",
+        "lastRect": {
+          "top": 997.6875,
+          "bottom": 1064.265625
+        }
+      },
+      "times": [
+        {
+          "text": "8 分钟前",
+          "title": "2026-12-01 23:23:13",
+          "dateTime": "2026-12-01T15:23:13.000Z"
+        },
+        {
+          "text": "2 小时前",
+          "title": "2026-12-01 21:31:13",
+          "dateTime": "2026-12-01T13:31:13.000Z"
+        },
+        {
+          "text": "6 小时前",
+          "title": "2026-12-01 17:31:13",
+          "dateTime": "2026-12-01T09:31:13.000Z"
+        },
+        {
+          "text": "12 小时前",
+          "title": "2026-12-01 11:31:13",
+          "dateTime": "2026-12-01T03:31:13.000Z"
+        },
+        {
+          "text": "20 小时前",
+          "title": "2026-12-01 03:31:13",
+          "dateTime": "2026-11-30T19:31:13.000Z"
+        },
+        {
+          "text": "1 天前",
+          "title": "2026-11-30 17:31:13",
+          "dateTime": "2026-11-30T09:31:13.000Z"
+        },
+        {
+          "text": "2 天前",
+          "title": "2026-11-29 23:31:13",
+          "dateTime": "2026-11-29T15:31:13.000Z"
+        },
+        {
+          "text": "4 天前",
+          "title": "2026-11-27 23:31:13",
+          "dateTime": "2026-11-27T15:31:13.000Z"
+        },
+        {
+          "text": "6 天前",
+          "title": "2026-11-25 23:31:13",
+          "dateTime": "2026-11-25T15:31:13.000Z"
+        },
+        {
+          "text": "8 天前",
+          "title": "2026-11-23 23:31:13",
+          "dateTime": "2026-11-23T15:31:13.000Z"
+        }
+      ]
+    },
+    "activity-en-390-light": {
+      "size": {
+        "innerWidth": 390,
+        "innerHeight": 844,
+        "scrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390,
+        "theme": "light",
+        "dark": false
+      },
+      "card": {
+        "x": 24,
+        "y": 400.890625,
+        "width": 342,
+        "height": 386.890625
+      },
+      "header": {
+        "x": 24,
+        "y": 416.890625,
+        "width": 342,
+        "height": 18.890625
+      },
+      "list": {
+        "scrollTop": 0,
+        "scrollHeight": 493,
+        "clientHeight": 318,
+        "rectHeight": 320,
+        "rectTop": 451.78125,
+        "rectBottom": 771.78125,
+        "maxHeight": "320px",
+        "overflowY": "auto",
+        "scrollbarWidth": "thin",
+        "tabIndex": "0",
+        "rows": 8,
+        "lastText": "Browser 198.51.100.99 9 days ago",
+        "lastRect": {
+          "top": 881.09375,
+          "bottom": 941.28125
+        }
+      },
+      "times": [
+        {
+          "text": "1 minute ago",
+          "title": "2026-12-01 23:29:43",
+          "dateTime": "2026-12-01T15:29:43.000Z"
+        },
+        {
+          "text": "35 minutes ago",
+          "title": "2026-12-01 22:56:13",
+          "dateTime": "2026-12-01T14:56:13.000Z"
+        },
+        {
+          "text": "2 hours ago",
+          "title": "2026-12-01 21:31:13",
+          "dateTime": "2026-12-01T13:31:13.000Z"
+        },
+        {
+          "text": "5 hours ago",
+          "title": "2026-12-01 18:31:13",
+          "dateTime": "2026-12-01T10:31:13.000Z"
+        },
+        {
+          "text": "9 hours ago",
+          "title": "2026-12-01 14:31:13",
+          "dateTime": "2026-12-01T06:31:13.000Z"
+        },
+        {
+          "text": "1 day ago",
+          "title": "2026-11-30 21:31:13",
+          "dateTime": "2026-11-30T13:31:13.000Z"
+        },
+        {
+          "text": "3 days ago",
+          "title": "2026-11-28 23:31:13",
+          "dateTime": "2026-11-28T15:31:13.000Z"
+        },
+        {
+          "text": "9 days ago",
+          "title": "2026-11-22 23:31:13",
+          "dateTime": "2026-11-22T15:31:13.000Z"
+        }
+      ],
+      "lastFetch": {
+        "text": "Subscription activity Last fetch 1 minute ago",
+        "title": "2026-12-01 23:29:43"
+      }
+    },
+    "history-en-390-light": {
+      "size": {
+        "innerWidth": 390,
+        "innerHeight": 844,
+        "scrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390,
+        "theme": "light",
+        "dark": false
+      },
+      "card": {
+        "x": 24,
+        "y": 337.59375,
+        "width": 342,
+        "height": 426.890625
+      },
+      "header": {
+        "x": 24,
+        "y": 353.59375,
+        "width": 342,
+        "height": 18.890625
+      },
+      "list": {
+        "scrollTop": 0,
+        "scrollHeight": 679,
+        "clientHeight": 358,
+        "rectHeight": 360,
+        "rectTop": 388.484375,
+        "rectBottom": 748.484375,
+        "maxHeight": "360px",
+        "overflowY": "auto",
+        "scrollbarWidth": "thin",
+        "tabIndex": "0",
+        "rows": 10,
+        "lastText": "Chrome · macOS 203.0.113.24 8 days ago",
+        "lastRect": {
+          "top": 997.6875,
+          "bottom": 1064.265625
+        }
+      },
+      "times": [
+        {
+          "text": "8 minutes ago",
+          "title": "2026-12-01 23:23:13",
+          "dateTime": "2026-12-01T15:23:13.000Z"
+        },
+        {
+          "text": "2 hours ago",
+          "title": "2026-12-01 21:31:13",
+          "dateTime": "2026-12-01T13:31:13.000Z"
+        },
+        {
+          "text": "6 hours ago",
+          "title": "2026-12-01 17:31:13",
+          "dateTime": "2026-12-01T09:31:13.000Z"
+        },
+        {
+          "text": "12 hours ago",
+          "title": "2026-12-01 11:31:13",
+          "dateTime": "2026-12-01T03:31:13.000Z"
+        },
+        {
+          "text": "20 hours ago",
+          "title": "2026-12-01 03:31:13",
+          "dateTime": "2026-11-30T19:31:13.000Z"
+        },
+        {
+          "text": "1 day ago",
+          "title": "2026-11-30 17:31:13",
+          "dateTime": "2026-11-30T09:31:13.000Z"
+        },
+        {
+          "text": "2 days ago",
+          "title": "2026-11-29 23:31:13",
+          "dateTime": "2026-11-29T15:31:13.000Z"
+        },
+        {
+          "text": "4 days ago",
+          "title": "2026-11-27 23:31:13",
+          "dateTime": "2026-11-27T15:31:13.000Z"
+        },
+        {
+          "text": "6 days ago",
+          "title": "2026-11-25 23:31:13",
+          "dateTime": "2026-11-25T15:31:13.000Z"
+        },
+        {
+          "text": "8 days ago",
+          "title": "2026-11-23 23:31:13",
+          "dateTime": "2026-11-23T15:31:13.000Z"
+        }
+      ]
+    },
+    "activity-empty-zh-CN-1440-light": {
+      "size": {
+        "innerWidth": 1440,
+        "innerHeight": 1000,
+        "scrollWidth": 1440,
+        "mainScrollWidth": 1384,
+        "mainClientWidth": 1384,
+        "theme": "light",
+        "dark": false
+      },
+      "card": {
+        "x": 148,
+        "y": 403.28125,
+        "width": 1200,
+        "height": 191.28125
+      },
+      "scrollCount": 0,
+      "calls": {
+        "fetches": [
+          "/api/v1/me/subscription/fetches?limit=50"
+        ],
+        "history": []
+      },
+      "emptyText": "还没有拉取记录"
+    },
+    "activity-empty-zh-CN-390-dark": {
+      "size": {
+        "innerWidth": 390,
+        "innerHeight": 844,
+        "scrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390,
+        "theme": "dark",
+        "dark": true
+      },
+      "card": {
+        "x": 24,
+        "y": 461.890625,
+        "width": 342,
+        "height": 191.28125
+      },
+      "scrollCount": 0,
+      "calls": {
+        "fetches": [
+          "/api/v1/me/subscription/fetches?limit=50"
+        ],
+        "history": []
+      },
+      "emptyText": "还没有拉取记录"
+    },
+    "activity-error-zh-CN-1440-light": {
+      "size": {
+        "innerWidth": 1440,
+        "innerHeight": 1000,
+        "scrollWidth": 1440,
+        "mainScrollWidth": 1384,
+        "mainClientWidth": 1384,
+        "theme": "light",
+        "dark": false
+      },
+      "card": {
+        "x": 148,
+        "y": 403.28125,
+        "width": 1200,
+        "height": 256.03125
+      },
+      "scrollCount": 0,
+      "calls": {
+        "fetches": [
+          "/api/v1/me/subscription/fetches?limit=50"
+        ],
+        "history": []
+      },
+      "errorText": "订阅动态加载失败 无法连接数据库，请稍后重试 重试"
+    },
+    "activity-error-zh-CN-390-light": {
+      "size": {
+        "innerWidth": 390,
+        "innerHeight": 844,
+        "scrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390,
+        "theme": "light",
+        "dark": false
+      },
+      "card": {
+        "x": 24,
+        "y": 461.890625,
+        "width": 342,
+        "height": 268.03125
+      },
+      "scrollCount": 0,
+      "calls": {
+        "fetches": [
+          "/api/v1/me/subscription/fetches?limit=50"
+        ],
+        "history": []
+      },
+      "errorText": "订阅动态加载失败 无法连接数据库，请稍后重试 重试"
+    },
+    "history-empty-zh-CN-1440-light": {
+      "size": {
+        "innerWidth": 1440,
+        "innerHeight": 1000,
+        "scrollWidth": 1440,
+        "mainScrollWidth": 1384,
+        "mainClientWidth": 1384,
+        "theme": "light",
+        "dark": false
+      },
+      "card": {
+        "x": 148,
+        "y": 808.921875,
+        "width": 1200,
+        "height": 191.28125
+      },
+      "scrollCount": 0,
+      "calls": {
+        "fetches": [],
+        "history": [
+          "/api/v1/me/login-history?limit=50"
+        ]
+      },
+      "emptyText": "暂无登录记录"
+    },
+    "history-empty-zh-CN-390-dark": {
+      "size": {
+        "innerWidth": 390,
+        "innerHeight": 844,
+        "scrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390,
+        "theme": "dark",
+        "dark": true
+      },
+      "card": {
+        "x": 24,
+        "y": 572.59375,
+        "width": 342,
+        "height": 191.28125
+      },
+      "scrollCount": 0,
+      "calls": {
+        "fetches": [],
+        "history": [
+          "/api/v1/me/login-history?limit=50"
+        ]
+      },
+      "emptyText": "暂无登录记录"
+    },
+    "history-error-zh-CN-1440-light": {
+      "size": {
+        "innerWidth": 1440,
+        "innerHeight": 1000,
+        "scrollWidth": 1440,
+        "mainScrollWidth": 1384,
+        "mainClientWidth": 1384,
+        "theme": "light",
+        "dark": false
+      },
+      "card": {
+        "x": 148,
+        "y": 743.921875,
+        "width": 1200,
+        "height": 256.03125
+      },
+      "scrollCount": 0,
+      "calls": {
+        "fetches": [],
+        "history": [
+          "/api/v1/me/login-history?limit=50"
+        ]
+      },
+      "errorText": "登录记录加载失败 无法连接数据库，请稍后重试 重试"
+    },
+    "history-error-zh-CN-390-light": {
+      "size": {
+        "innerWidth": 390,
+        "innerHeight": 844,
+        "scrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390,
+        "theme": "light",
+        "dark": false
+      },
+      "card": {
+        "x": 24,
+        "y": 495.59375,
+        "width": 342,
+        "height": 268.03125
+      },
+      "scrollCount": 0,
+      "calls": {
+        "fetches": [],
+        "history": [
+          "/api/v1/me/login-history?limit=50"
+        ]
+      },
+      "errorText": "登录记录加载失败 无法连接数据库，请稍后重试 重试"
+    }
+  }
+}

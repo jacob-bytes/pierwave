@@ -244,6 +244,55 @@ export interface RevokeOtherSessionsResponse {
   revoked: number;
 }
 
+/**
+ * 一次成功的订阅拉取（`GET /api/v1/me/subscription/fetches`）。
+ *
+ * `client` 是后端白名单值（clash / singbox / v2rayn / shadowrocket /
+ * browser / other）；`is_new_client` 由后端按该用户完整历史计算，前端只
+ * 在严格 `true` 时显示「新客户端」，不做本地推断。
+ */
+export interface SubscriptionFetch {
+  id: string;
+  /** 拉取时间（Unix 秒）。 */
+  fetched_at: number;
+  ip: string | null;
+  /** 客户端类型；未知值由展示层回落到 other 文案。 */
+  client: string;
+  /** 本次实际渲染的导出器 id。 */
+  target: string;
+  is_new_client: boolean;
+}
+
+/** `GET /api/v1/me/subscription/fetches?limit=50`。 */
+export interface SubscriptionFetchesResponse {
+  /** 全量历史里最近一次拉取（不只是本页第一条）；从未拉取为 null。 */
+  last_fetched_at: number | null;
+  /** 最新在前。 */
+  items: SubscriptionFetch[];
+}
+
+/**
+ * 一次成功登录的明细（`GET /api/v1/me/login-history`）。
+ *
+ * `browser` / `os` 是后端解析结果，解析不出时可能是 null；`is_new_ip`
+ * 表示该用户第一次从这个 IP 登录，同样严格只在 `true` 时显示标记。
+ */
+export interface LoginHistoryEntry {
+  id: string;
+  /** 登录时间（Unix 秒）。 */
+  at: number;
+  ip: string | null;
+  user_agent: string | null;
+  browser: string | null;
+  os: string | null;
+  is_new_ip: boolean;
+}
+
+/** `GET /api/v1/me/login-history?limit=50`，最新在前。 */
+export interface LoginHistoryResponse {
+  items: LoginHistoryEntry[];
+}
+
 export interface Health {
   status: string;
   version: string;
@@ -3103,6 +3152,16 @@ export const api = {
       events: (limit: number) =>
         request<{ items: EnforcementEvent[] }>(
           `/api/v1/me/events?limit=${encodeURIComponent(String(limit))}`,
+        ),
+      /** 自己的订阅拉取记录；limit 由后端夹在 1..=100。 */
+      subscriptionFetches: (limit = 50) =>
+        request<SubscriptionFetchesResponse>(
+          `/api/v1/me/subscription/fetches?limit=${encodeURIComponent(String(limit))}`,
+        ),
+      /** 自己的登录明细；limit 由后端夹在 1..=100。 */
+      loginHistory: (limit = 50) =>
+        request<LoginHistoryResponse>(
+          `/api/v1/me/login-history?limit=${encodeURIComponent(String(limit))}`,
         ),
       resetSubscription: () =>
         request<ResetSubscriptionResponse>("/api/v1/me/subscription/reset", {

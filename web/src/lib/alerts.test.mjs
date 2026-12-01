@@ -35,6 +35,7 @@ test("defaults match the alert design", () => {
     "update_available",
     "login_failed",
     "login_new_ip",
+    "subscription_new_client",
   ]);
   assert.deepEqual(ALERT_EVENTS, [
     "server_offline",
@@ -45,22 +46,27 @@ test("defaults match the alert design", () => {
     "update_available",
     "login_failed",
     "login_new_ip",
+    "subscription_new_client",
   ]);
 });
 
-test("the event list has exactly eight entries and the login events default on", () => {
-  assert.equal(ALERT_EVENTS.length, 8);
-  assert.equal(new Set(ALERT_EVENTS).size, 8, "事件不能重复");
+test("the event list has exactly nine entries and the login events default on", () => {
+  assert.equal(ALERT_EVENTS.length, 9);
+  assert.equal(new Set(ALERT_EVENTS).size, 9, "事件不能重复");
   assert.equal(
     DEFAULT_ALERT_EVENTS.includes("backup_failed"),
     true,
     "异地备份失败默认开启",
   );
-  assert.equal(ALERT_EVENTS[ALERT_EVENTS.length - 1], "login_new_ip");
+  assert.equal(
+    ALERT_EVENTS[ALERT_EVENTS.length - 1],
+    "subscription_new_client",
+  );
   assert.equal(ALERT_EVENTS.includes("update_available"), true);
   assert.equal(DEFAULT_ALERT_EVENTS.includes("update_available"), true);
   assert.equal(DEFAULT_ALERT_EVENTS.includes("login_failed"), true);
   assert.equal(DEFAULT_ALERT_EVENTS.includes("login_new_ip"), true);
+  assert.equal(DEFAULT_ALERT_EVENTS.includes("subscription_new_client"), true);
   // 迁移后的旧数据（四事件）不会把新事件悄悄打开。
   assert.equal(
     parseAlertEvents(
@@ -72,6 +78,13 @@ test("the event list has exactly eight entries and the login events default on",
     parseAlertEvents(
       "server_offline,user_exhausted,chain_degraded,upgrade_failed",
     ).includes("login_failed"),
+    false,
+  );
+  // 订阅链接外泄是新增事件，旧的非空列表也不会被悄悄打开。
+  assert.equal(
+    parseAlertEvents(
+      "server_offline,user_exhausted,chain_degraded,upgrade_failed",
+    ).includes("subscription_new_client"),
     false,
   );
 });

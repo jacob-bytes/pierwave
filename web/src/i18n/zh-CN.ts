@@ -2817,6 +2817,9 @@ const zhCN = {
           "同一用户名在 10 分钟内连续失败达到登录限流阈值时；默认开启。",
         login_new_ip: "新 IP 登录",
         login_new_ipDesc: "某用户第一次从新 IP 登录成功时；默认开启。",
+        subscription_new_client: "新客户端拉取订阅",
+        subscription_new_clientDesc:
+          "某用户第一次用新的客户端类型拉取订阅时；默认开启。",
       },
       cooldown: "去抖秒数",
       cooldownHint:
@@ -4027,6 +4030,31 @@ const zhCN = {
       resetAction: "确认重置",
       resetSuccess: "{username} 的订阅链接已重置，旧链接已失效",
       resetError: "重置失败，请稍后重试",
+      activity: {
+        title: "订阅动态",
+        lastFetched: "最近拉取 {time}",
+        empty: "还没有拉取记录",
+        loadFailed: "订阅动态加载失败",
+        loadError: "无法加载订阅拉取记录，请稍后重试",
+        newClient: "新客户端",
+        newClientTitle: "第一次从这个客户端拉取",
+        clients: {
+          clash: "Clash",
+          singbox: "sing-box",
+          v2rayn: "v2rayN",
+          shadowrocket: "Shadowrocket",
+          browser: "浏览器",
+          other: "其他客户端",
+        },
+      },
+    },
+    loginHistory: {
+      title: "登录记录",
+      empty: "暂无登录记录",
+      loadFailed: "登录记录加载失败",
+      loadError: "无法加载登录记录，请稍后重试",
+      newIp: "新 IP",
+      newIpTitle: "第一次从这个 IP 登录",
     },
     package: {
       expires: "到期",

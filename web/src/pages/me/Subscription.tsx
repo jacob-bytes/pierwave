@@ -43,6 +43,7 @@ import {
 import { useMeShellSummary } from "@/lib/meShell";
 import { EmptyState } from "@/components/common";
 import { SubscriptionQrDialog } from "@/components/subscriptions/SubscriptionQrDialog";
+import { SubscriptionActivityCard } from "@/components/me/SubscriptionActivityCard";
 import type { MeSummary } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { errorText } from "@/lib/errors";
@@ -641,6 +642,7 @@ export default function MeSubscriptionPage() {
           setResetOpen(true);
         }}
       />
+      <SubscriptionActivityCard />
       <NodesCard summary={summary} />
       <ResetSubscriptionDialog
         open={resetOpen}

@@ -2948,6 +2948,9 @@ const en = {
         login_new_ip: "New IP sign-in",
         login_new_ipDesc:
           "When a user signs in successfully from an IP for the first time; on by default.",
+        subscription_new_client: "New client fetched subscription",
+        subscription_new_clientDesc:
+          "When a user fetches the subscription with a new client type for the first time; on by default.",
       },
       cooldown: "Cooldown (seconds)",
       cooldownHint:
@@ -4243,6 +4246,32 @@ const en = {
       resetAction: "Reset link",
       resetSuccess: "{username}'s subscription link was reset; the old link is invalid",
       resetError: "Could not reset the link. Please try again.",
+      activity: {
+        title: "Subscription activity",
+        lastFetched: "Last fetch {time}",
+        empty: "No fetch records yet",
+        loadFailed: "Could not load subscription activity",
+        loadError:
+          "Could not load the subscription fetch history. Please try again.",
+        newClient: "New client",
+        newClientTitle: "First fetch from this client",
+        clients: {
+          clash: "Clash",
+          singbox: "sing-box",
+          v2rayn: "v2rayN",
+          shadowrocket: "Shadowrocket",
+          browser: "Browser",
+          other: "Other client",
+        },
+      },
+    },
+    loginHistory: {
+      title: "Sign-in history",
+      empty: "No sign-in history yet",
+      loadFailed: "Could not load sign-in history",
+      loadError: "Could not load the sign-in history. Please try again.",
+      newIp: "New IP",
+      newIpTitle: "First sign-in from this IP",
     },
     package: {
       expires: "Expires",

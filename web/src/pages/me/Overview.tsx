@@ -3,6 +3,7 @@ import { ListError } from "@/components/common";
 import { meErrorText } from "@/lib/meError";
 import { useMeShellSummary } from "@/lib/meShell";
 import { LoginDevicesCard } from "@/components/me/LoginDevicesCard";
+import { LoginHistoryCard } from "@/components/me/LoginHistoryCard";
 import { MeRenewalNotice } from "@/components/me/MeRenewalNotice";
 import { MeResourcesCard } from "@/components/me/MeResourcesCard";
 import {
@@ -173,6 +174,9 @@ export default function MeOverviewPage() {
 
       {/* 登录设备独占整宽：不再和另一张卡并排，避免一高一矮的底边错位。 */}
       <LoginDevicesCard />
+
+      {/* 登录记录紧跟登录设备卡：同样是本人数据，只读、按时间倒序。 */}
+      <LoginHistoryCard />
     </div>
   );
 }
