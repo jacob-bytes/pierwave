@@ -1,8 +1,6 @@
-import en from "../i18n/en.ts";
+import { getMessages } from "../i18n/dictionaries.ts";
 import { getLocale } from "../i18n/locale.ts";
 import type { Locale } from "../i18n/locale.ts";
-import zh from "../i18n/zh-CN.ts";
-import type { Messages } from "../i18n/zh-CN.ts";
 import { ApiError } from "./apiError.ts";
 
 /**
@@ -10,14 +8,12 @@ import { ApiError } from "./apiError.ts";
  * 直接按完整 code 取值，不能走 `t()` 的逐段查找——那样会把 code 里的点
  * 当成嵌套层级。`hasOwn` + `typeof` 才是真的探测，不能拿 `t()` 的返回值
  * 去和键名比较（缺失时它本来就返回键名）。
+ *
+ * 词典统一走 `getMessages()`：英文 chunk 未下载时返回中文，与 `t()` 的
+ * 回落顺序一致，不会把键名或空串渲染给用户。
  */
-const dictionaries: Record<Locale, Messages> = {
-  "zh-CN": zh,
-  en,
-};
-
 function errorDictionary(locale: Locale): Record<string, unknown> {
-  return dictionaries[locale].errors as unknown as Record<string, unknown>;
+  return getMessages(locale).errors as unknown as Record<string, unknown>;
 }
 
 function lookupError(locale: Locale, code: string): string | undefined {
@@ -47,7 +43,7 @@ function translatedError(locale: Locale, code: string): string | undefined {
  * 用当前语言的可读键名，未知键名原样回落。
  */
 function secretKeyLabel(locale: Locale, key: string): string {
-  const labels = dictionaries[locale].secretKeys as Record<string, string>;
+  const labels = getMessages(locale).secretKeys as Record<string, string>;
   return labels[key] ?? key;
 }
 

@@ -1,0 +1,914 @@
+{
+  "base": "http://127.0.0.1:56514",
+  "dist": "web/dist",
+  "generatedAt": "2026-12-01T14:04:37.923Z",
+  "chunks": {
+    "i18n-B4gIyRj4.js": {
+      "raw": 201608,
+      "gzip": 63936
+    },
+    "i18n-en-AA6yVNnK.js": {
+      "raw": 194441,
+      "gzip": 54334
+    }
+  },
+  "checks": [
+    {
+      "name": "中文首访不请求英文 chunk",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "中文首访只请求一个 i18n chunk（中文）",
+      "ok": true,
+      "detail": "i18n-B4gIyRj4.js"
+    },
+    {
+      "name": "html lang = zh-CN",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "中文文案渲染正常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "切换语言后英文 chunk 才加载",
+      "ok": true,
+      "detail": "[\"i18n-en-AA6yVNnK.js\"]"
+    },
+    {
+      "name": "切换后 html lang = en",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "切换后页面文案立即变英文",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "切回中文不产生额外 chunk 请求",
+      "ok": true,
+      "detail": "40 → 40"
+    },
+    {
+      "name": "再次切到英文使用缓存，不重复请求",
+      "ok": true,
+      "detail": "1 → 1"
+    },
+    {
+      "name": "无未捕获脚本错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "英文首访加载期间是空占位（无中文）",
+      "ok": true,
+      "detail": "\"\""
+    },
+    {
+      "name": "英文首访在首帧前请求英文 chunk",
+      "ok": true,
+      "detail": "[\"i18n-en-AA6yVNnK.js\"]"
+    },
+    {
+      "name": "英文首访全程无中文闪烁",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "英文首访 html lang = en",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "英文首访渲染英文文案",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "英文首访无未捕获脚本错误",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "requests": {
+    "zhFirstVisit": [
+      {
+        "url": "http://127.0.0.1:56514/assets/index-NAZCJN7d.js",
+        "at": 1796133878151
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/i18n-B4gIyRj4.js",
+        "at": 1796133878152
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/chainTemplateInsight-7hsVY8ef.js",
+        "at": 1796133878152
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/chainTls-D0Uzl1GT.js",
+        "at": 1796133878152
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/dist-wxbqfqV1.js",
+        "at": 1796133878152
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/queries-BUkYOvW-.js",
+        "at": 1796133878152
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/dist-p0nsJMAr.js",
+        "at": 1796133878152
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/es2015-CrxYWLZD.js",
+        "at": 1796133878152
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/dist-CmbR18kU.js",
+        "at": 1796133878152
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/zod-DZYcUckd.js",
+        "at": 1796133878152
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/Overview-BkM5bRRC.js",
+        "at": 1796133878229
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/activity-D79TNJT1.js",
+        "at": 1796133878230
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/plus-C4r8phBd.js",
+        "at": 1796133878230
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/waypoints-CtLhDNlD.js",
+        "at": 1796133878230
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/tabs-Cao52u2G.js",
+        "at": 1796133878230
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/circle-question-mark-BIyROo37.js",
+        "at": 1796133878230
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/tooltip-Ytg5hu9j.js",
+        "at": 1796133878231
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/dist-DC4T1sQe.js",
+        "at": 1796133878231
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/funnel-BYL9Y-a1.js",
+        "at": 1796133878231
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/search-GjrCZG9P.js",
+        "at": 1796133878231
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/checkbox-DnZXSFJ1.js",
+        "at": 1796133878231
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/popover-DqmQGnK0.js",
+        "at": 1796133878231
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/chainTrendSeries-Yjn6nRtH.js",
+        "at": 1796133878231
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/format-Cm5YQMCw.js",
+        "at": 1796133878231
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/bytes-BwnBQ3GE.js",
+        "at": 1796133878231
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/trafficDelta-CIjFpHt-.js",
+        "at": 1796133878231
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/ServerHealthView-Bar44KAK.js",
+        "at": 1796133878552
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/server-off-CB-nvUwb.js",
+        "at": 1796133878552
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/LineChart-D1AzQ3Oo.js",
+        "at": 1796133878552
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/useChartEnterAnimation-B3sUMQ-2.js",
+        "at": 1796133878552
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/usePrefersReducedMotion-twOSptz6.js",
+        "at": 1796133878552
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/CartesianChart-BfrY4DMy.js",
+        "at": 1796133878552
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/chartAxis-sQXgT16G.js",
+        "at": 1796133878554
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/ChartGrid-D0JIj-wI.js",
+        "at": 1796133878554
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/ChartTooltipShell-Db2ZlTG3.js",
+        "at": 1796133878555
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/CartesianScaleHelper-CGaIYID0.js",
+        "at": 1796133878555
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/country-Bm-sRX2z.js",
+        "at": 1796133878555
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/worldMapPaths-BBh3UL3h.js",
+        "at": 1796133878555
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/useIsDesktop-DoB2hDKw.js",
+        "at": 1796133878555
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/i18n-en-AA6yVNnK.js",
+        "at": 1796133880308
+      }
+    ],
+    "zhFirstScreen": [
+      {
+        "url": "http://127.0.0.1:56514/assets/index-NAZCJN7d.js",
+        "at": 1796133878151
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/i18n-B4gIyRj4.js",
+        "at": 1796133878152
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/chainTemplateInsight-7hsVY8ef.js",
+        "at": 1796133878152
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/chainTls-D0Uzl1GT.js",
+        "at": 1796133878152
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/dist-wxbqfqV1.js",
+        "at": 1796133878152
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/queries-BUkYOvW-.js",
+        "at": 1796133878152
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/dist-p0nsJMAr.js",
+        "at": 1796133878152
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/es2015-CrxYWLZD.js",
+        "at": 1796133878152
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/dist-CmbR18kU.js",
+        "at": 1796133878152
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/zod-DZYcUckd.js",
+        "at": 1796133878152
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/Overview-BkM5bRRC.js",
+        "at": 1796133878229
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/activity-D79TNJT1.js",
+        "at": 1796133878230
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/plus-C4r8phBd.js",
+        "at": 1796133878230
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/waypoints-CtLhDNlD.js",
+        "at": 1796133878230
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/tabs-Cao52u2G.js",
+        "at": 1796133878230
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/circle-question-mark-BIyROo37.js",
+        "at": 1796133878230
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/tooltip-Ytg5hu9j.js",
+        "at": 1796133878231
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/dist-DC4T1sQe.js",
+        "at": 1796133878231
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/funnel-BYL9Y-a1.js",
+        "at": 1796133878231
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/search-GjrCZG9P.js",
+        "at": 1796133878231
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/checkbox-DnZXSFJ1.js",
+        "at": 1796133878231
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/popover-DqmQGnK0.js",
+        "at": 1796133878231
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/chainTrendSeries-Yjn6nRtH.js",
+        "at": 1796133878231
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/format-Cm5YQMCw.js",
+        "at": 1796133878231
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/bytes-BwnBQ3GE.js",
+        "at": 1796133878231
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/trafficDelta-CIjFpHt-.js",
+        "at": 1796133878231
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/ServerHealthView-Bar44KAK.js",
+        "at": 1796133878552
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/server-off-CB-nvUwb.js",
+        "at": 1796133878552
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/LineChart-D1AzQ3Oo.js",
+        "at": 1796133878552
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/useChartEnterAnimation-B3sUMQ-2.js",
+        "at": 1796133878552
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/usePrefersReducedMotion-twOSptz6.js",
+        "at": 1796133878552
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/CartesianChart-BfrY4DMy.js",
+        "at": 1796133878552
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/chartAxis-sQXgT16G.js",
+        "at": 1796133878554
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/ChartGrid-D0JIj-wI.js",
+        "at": 1796133878554
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/ChartTooltipShell-Db2ZlTG3.js",
+        "at": 1796133878555
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/CartesianScaleHelper-CGaIYID0.js",
+        "at": 1796133878555
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/country-Bm-sRX2z.js",
+        "at": 1796133878555
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/worldMapPaths-BBh3UL3h.js",
+        "at": 1796133878555
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/useIsDesktop-DoB2hDKw.js",
+        "at": 1796133878555
+      }
+    ],
+    "zhSwitch": {
+      "clickedAt": 1796133879549,
+      "requests": [
+        {
+          "url": "http://127.0.0.1:56514/assets/index-NAZCJN7d.js",
+          "at": 1796133878151
+        },
+        {
+          "url": "http://127.0.0.1:56514/assets/i18n-B4gIyRj4.js",
+          "at": 1796133878152
+        },
+        {
+          "url": "http://127.0.0.1:56514/assets/chainTemplateInsight-7hsVY8ef.js",
+          "at": 1796133878152
+        },
+        {
+          "url": "http://127.0.0.1:56514/assets/chainTls-D0Uzl1GT.js",
+          "at": 1796133878152
+        },
+        {
+          "url": "http://127.0.0.1:56514/assets/dist-wxbqfqV1.js",
+          "at": 1796133878152
+        },
+        {
+          "url": "http://127.0.0.1:56514/assets/queries-BUkYOvW-.js",
+          "at": 1796133878152
+        },
+        {
+          "url": "http://127.0.0.1:56514/assets/dist-p0nsJMAr.js",
+          "at": 1796133878152
+        },
+        {
+          "url": "http://127.0.0.1:56514/assets/es2015-CrxYWLZD.js",
+          "at": 1796133878152
+        },
+        {
+          "url": "http://127.0.0.1:56514/assets/dist-CmbR18kU.js",
+          "at": 1796133878152
+        },
+        {
+          "url": "http://127.0.0.1:56514/assets/zod-DZYcUckd.js",
+          "at": 1796133878152
+        },
+        {
+          "url": "http://127.0.0.1:56514/assets/Overview-BkM5bRRC.js",
+          "at": 1796133878229
+        },
+        {
+          "url": "http://127.0.0.1:56514/assets/activity-D79TNJT1.js",
+          "at": 1796133878230
+        },
+        {
+          "url": "http://127.0.0.1:56514/assets/plus-C4r8phBd.js",
+          "at": 1796133878230
+        },
+        {
+          "url": "http://127.0.0.1:56514/assets/waypoints-CtLhDNlD.js",
+          "at": 1796133878230
+        },
+        {
+          "url": "http://127.0.0.1:56514/assets/tabs-Cao52u2G.js",
+          "at": 1796133878230
+        },
+        {
+          "url": "http://127.0.0.1:56514/assets/circle-question-mark-BIyROo37.js",
+          "at": 1796133878230
+        },
+        {
+          "url": "http://127.0.0.1:56514/assets/tooltip-Ytg5hu9j.js",
+          "at": 1796133878231
+        },
+        {
+          "url": "http://127.0.0.1:56514/assets/dist-DC4T1sQe.js",
+          "at": 1796133878231
+        },
+        {
+          "url": "http://127.0.0.1:56514/assets/funnel-BYL9Y-a1.js",
+          "at": 1796133878231
+        },
+        {
+          "url": "http://127.0.0.1:56514/assets/search-GjrCZG9P.js",
+          "at": 1796133878231
+        },
+        {
+          "url": "http://127.0.0.1:56514/assets/checkbox-DnZXSFJ1.js",
+          "at": 1796133878231
+        },
+        {
+          "url": "http://127.0.0.1:56514/assets/popover-DqmQGnK0.js",
+          "at": 1796133878231
+        },
+        {
+          "url": "http://127.0.0.1:56514/assets/chainTrendSeries-Yjn6nRtH.js",
+          "at": 1796133878231
+        },
+        {
+          "url": "http://127.0.0.1:56514/assets/format-Cm5YQMCw.js",
+          "at": 1796133878231
+        },
+        {
+          "url": "http://127.0.0.1:56514/assets/bytes-BwnBQ3GE.js",
+          "at": 1796133878231
+        },
+        {
+          "url": "http://127.0.0.1:56514/assets/trafficDelta-CIjFpHt-.js",
+          "at": 1796133878231
+        },
+        {
+          "url": "http://127.0.0.1:56514/assets/ServerHealthView-Bar44KAK.js",
+          "at": 1796133878552
+        },
+        {
+          "url": "http://127.0.0.1:56514/assets/server-off-CB-nvUwb.js",
+          "at": 1796133878552
+        },
+        {
+          "url": "http://127.0.0.1:56514/assets/LineChart-D1AzQ3Oo.js",
+          "at": 1796133878552
+        },
+        {
+          "url": "http://127.0.0.1:56514/assets/useChartEnterAnimation-B3sUMQ-2.js",
+          "at": 1796133878552
+        },
+        {
+          "url": "http://127.0.0.1:56514/assets/usePrefersReducedMotion-twOSptz6.js",
+          "at": 1796133878552
+        },
+        {
+          "url": "http://127.0.0.1:56514/assets/CartesianChart-BfrY4DMy.js",
+          "at": 1796133878552
+        },
+        {
+          "url": "http://127.0.0.1:56514/assets/chartAxis-sQXgT16G.js",
+          "at": 1796133878554
+        },
+        {
+          "url": "http://127.0.0.1:56514/assets/ChartGrid-D0JIj-wI.js",
+          "at": 1796133878554
+        },
+        {
+          "url": "http://127.0.0.1:56514/assets/ChartTooltipShell-Db2ZlTG3.js",
+          "at": 1796133878555
+        },
+        {
+          "url": "http://127.0.0.1:56514/assets/CartesianScaleHelper-CGaIYID0.js",
+          "at": 1796133878555
+        },
+        {
+          "url": "http://127.0.0.1:56514/assets/country-Bm-sRX2z.js",
+          "at": 1796133878555
+        },
+        {
+          "url": "http://127.0.0.1:56514/assets/worldMapPaths-BBh3UL3h.js",
+          "at": 1796133878555
+        },
+        {
+          "url": "http://127.0.0.1:56514/assets/useIsDesktop-DoB2hDKw.js",
+          "at": 1796133878555
+        },
+        {
+          "url": "http://127.0.0.1:56514/assets/i18n-en-AA6yVNnK.js",
+          "at": 1796133880308
+        }
+      ]
+    },
+    "enFirstVisit": [
+      {
+        "url": "http://127.0.0.1:56514/assets/index-NAZCJN7d.js",
+        "at": 1796133882851
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/i18n-B4gIyRj4.js",
+        "at": 1796133882852
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/chainTemplateInsight-7hsVY8ef.js",
+        "at": 1796133882853
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/chainTls-D0Uzl1GT.js",
+        "at": 1796133882853
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/dist-wxbqfqV1.js",
+        "at": 1796133882853
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/queries-BUkYOvW-.js",
+        "at": 1796133882853
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/dist-p0nsJMAr.js",
+        "at": 1796133882853
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/es2015-CrxYWLZD.js",
+        "at": 1796133882853
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/dist-CmbR18kU.js",
+        "at": 1796133882853
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/zod-DZYcUckd.js",
+        "at": 1796133882853
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/i18n-en-AA6yVNnK.js",
+        "at": 1796133882880
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/Overview-BkM5bRRC.js",
+        "at": 1796133883645
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/activity-D79TNJT1.js",
+        "at": 1796133883645
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/plus-C4r8phBd.js",
+        "at": 1796133883645
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/waypoints-CtLhDNlD.js",
+        "at": 1796133883645
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/tabs-Cao52u2G.js",
+        "at": 1796133883645
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/circle-question-mark-BIyROo37.js",
+        "at": 1796133883645
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/tooltip-Ytg5hu9j.js",
+        "at": 1796133883648
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/dist-DC4T1sQe.js",
+        "at": 1796133883648
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/funnel-BYL9Y-a1.js",
+        "at": 1796133883648
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/search-GjrCZG9P.js",
+        "at": 1796133883648
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/checkbox-DnZXSFJ1.js",
+        "at": 1796133883648
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/popover-DqmQGnK0.js",
+        "at": 1796133883648
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/chainTrendSeries-Yjn6nRtH.js",
+        "at": 1796133883648
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/format-Cm5YQMCw.js",
+        "at": 1796133883648
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/bytes-BwnBQ3GE.js",
+        "at": 1796133883648
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/trafficDelta-CIjFpHt-.js",
+        "at": 1796133883648
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/ServerHealthView-Bar44KAK.js",
+        "at": 1796133883967
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/server-off-CB-nvUwb.js",
+        "at": 1796133883967
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/LineChart-D1AzQ3Oo.js",
+        "at": 1796133883968
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/useChartEnterAnimation-B3sUMQ-2.js",
+        "at": 1796133883968
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/usePrefersReducedMotion-twOSptz6.js",
+        "at": 1796133883968
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/CartesianChart-BfrY4DMy.js",
+        "at": 1796133883968
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/chartAxis-sQXgT16G.js",
+        "at": 1796133883968
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/ChartGrid-D0JIj-wI.js",
+        "at": 1796133883968
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/ChartTooltipShell-Db2ZlTG3.js",
+        "at": 1796133883968
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/CartesianScaleHelper-CGaIYID0.js",
+        "at": 1796133883968
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/country-Bm-sRX2z.js",
+        "at": 1796133883968
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/worldMapPaths-BBh3UL3h.js",
+        "at": 1796133883968
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/useIsDesktop-DoB2hDKw.js",
+        "at": 1796133883968
+      }
+    ],
+    "enFirstScreen": [
+      {
+        "url": "http://127.0.0.1:56514/assets/index-NAZCJN7d.js",
+        "at": 1796133882851
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/i18n-B4gIyRj4.js",
+        "at": 1796133882852
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/chainTemplateInsight-7hsVY8ef.js",
+        "at": 1796133882853
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/chainTls-D0Uzl1GT.js",
+        "at": 1796133882853
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/dist-wxbqfqV1.js",
+        "at": 1796133882853
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/queries-BUkYOvW-.js",
+        "at": 1796133882853
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/dist-p0nsJMAr.js",
+        "at": 1796133882853
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/es2015-CrxYWLZD.js",
+        "at": 1796133882853
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/dist-CmbR18kU.js",
+        "at": 1796133882853
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/zod-DZYcUckd.js",
+        "at": 1796133882853
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/i18n-en-AA6yVNnK.js",
+        "at": 1796133882880
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/Overview-BkM5bRRC.js",
+        "at": 1796133883645
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/activity-D79TNJT1.js",
+        "at": 1796133883645
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/plus-C4r8phBd.js",
+        "at": 1796133883645
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/waypoints-CtLhDNlD.js",
+        "at": 1796133883645
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/tabs-Cao52u2G.js",
+        "at": 1796133883645
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/circle-question-mark-BIyROo37.js",
+        "at": 1796133883645
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/tooltip-Ytg5hu9j.js",
+        "at": 1796133883648
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/dist-DC4T1sQe.js",
+        "at": 1796133883648
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/funnel-BYL9Y-a1.js",
+        "at": 1796133883648
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/search-GjrCZG9P.js",
+        "at": 1796133883648
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/checkbox-DnZXSFJ1.js",
+        "at": 1796133883648
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/popover-DqmQGnK0.js",
+        "at": 1796133883648
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/chainTrendSeries-Yjn6nRtH.js",
+        "at": 1796133883648
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/format-Cm5YQMCw.js",
+        "at": 1796133883648
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/bytes-BwnBQ3GE.js",
+        "at": 1796133883648
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/trafficDelta-CIjFpHt-.js",
+        "at": 1796133883648
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/ServerHealthView-Bar44KAK.js",
+        "at": 1796133883967
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/server-off-CB-nvUwb.js",
+        "at": 1796133883967
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/LineChart-D1AzQ3Oo.js",
+        "at": 1796133883968
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/useChartEnterAnimation-B3sUMQ-2.js",
+        "at": 1796133883968
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/usePrefersReducedMotion-twOSptz6.js",
+        "at": 1796133883968
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/CartesianChart-BfrY4DMy.js",
+        "at": 1796133883968
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/chartAxis-sQXgT16G.js",
+        "at": 1796133883968
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/ChartGrid-D0JIj-wI.js",
+        "at": 1796133883968
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/ChartTooltipShell-Db2ZlTG3.js",
+        "at": 1796133883968
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/CartesianScaleHelper-CGaIYID0.js",
+        "at": 1796133883968
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/country-Bm-sRX2z.js",
+        "at": 1796133883968
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/worldMapPaths-BBh3UL3h.js",
+        "at": 1796133883968
+      },
+      {
+        "url": "http://127.0.0.1:56514/assets/useIsDesktop-DoB2hDKw.js",
+        "at": 1796133883968
+      }
+    ]
+  },
+  "screenshots": [
+    "home-zh.png",
+    "home-en.png",
+    "home-en-loading.png",
+    "home-en-first-visit.png"
+  ]
+}
