@@ -140,15 +140,20 @@ export function MyChainFormDialog({
         onOpenChange(next);
       }}
     >
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
+      {/*
+        640px 固定宽度：模板路径 / 状态小字要放得下，但不能再被内容撑开。
+        `overflow-hidden` + 每一行 `min-w-0` 是一对：grid 子项的自动最小尺寸
+        默认是 auto，单行不换行的长路径会把轨道顶宽，页脚按钮跟着溢到弹窗外。
+      */}
+      <DialogContent className="sm:max-w-[640px] overflow-hidden">
+        <DialogHeader className="min-w-0">
           <DialogTitle>{t("me.chains.form.title")}</DialogTitle>
           <DialogDescription>{t("me.chains.form.desc")}</DialogDescription>
         </DialogHeader>
 
         <form
           id="my-chain-form"
-          className="space-y-4"
+          className="min-w-0 space-y-4"
           onSubmit={(event) => {
             event.preventDefault();
             submit();
@@ -157,13 +162,17 @@ export function MyChainFormDialog({
           <FormField
             label={t("me.chains.form.template")}
             htmlFor="my-chain-template"
+            className="min-w-0"
           >
             <Select
               value={templateId}
               onValueChange={setTemplateId}
               disabled={create.isPending}
             >
-              <SelectTrigger id="my-chain-template" className="w-full">
+              <SelectTrigger
+                id="my-chain-template"
+                className="w-full min-w-0"
+              >
                 <SelectValue
                   placeholder={t("me.chains.form.templatePlaceholder")}
                 >
@@ -210,11 +219,20 @@ export function MyChainFormDialog({
               </SelectContent>
             </Select>
             {template ? (
-              <div className="mt-2 space-y-1 text-xs text-muted-foreground">
-                <p className="truncate font-mono" title={templatePath(template)}>
+              <div className="mt-2 min-w-0 space-y-1 text-xs text-muted-foreground">
+                {/*
+                  路径最多两行：`truncate`（nowrap）会把整条路径的 min-content
+                  抬成一行宽度，直接把弹窗撑破；`break-words` 让长名字也能断行。
+                  完整路径仍在 `title` 里（悬停可看）。
+                */}
+                <p
+                  data-slot="chain-path"
+                  className="line-clamp-2 break-words font-mono"
+                  title={templatePath(template)}
+                >
                   {templatePath(template)}
                 </p>
-                <p>
+                <p className="break-words">
                   {t("me.chains.form.entryServer", { server: entryServer })}
                   {" · "}
                   {hopCountLabel(hops)}
@@ -227,6 +245,7 @@ export function MyChainFormDialog({
             label={t("me.chains.form.entryPort")}
             htmlFor="my-chain-entry-port"
             hint={portHint ?? undefined}
+            className="min-w-0"
           >
             <Input
               id="my-chain-entry-port"
@@ -240,11 +259,12 @@ export function MyChainFormDialog({
             />
           </FormField>
 
-          <div className="grid gap-4 sm:grid-cols-[1fr_7rem]">
+          <div className="grid min-w-0 gap-4 sm:grid-cols-[1fr_7rem]">
             <FormField
               label={t("me.chains.form.targetHost")}
               htmlFor="my-chain-target-host"
               required
+              className="min-w-0"
             >
               <Input
                 id="my-chain-target-host"
@@ -259,6 +279,7 @@ export function MyChainFormDialog({
               label={t("me.chains.form.targetPort")}
               htmlFor="my-chain-target-port"
               required
+              className="min-w-0"
             >
               <Input
                 id="my-chain-target-port"
@@ -275,14 +296,15 @@ export function MyChainFormDialog({
           {error ? (
             <p
               role="alert"
-              className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+              className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs break-words text-destructive"
             >
               {error}
             </p>
           ) : null}
         </form>
 
-        <DialogFooter>
+        {/* 按钮永远留在弹窗内：页脚也是 grid 子项，`min-w-0` 才能让它跟着弹窗收。 */}
+        <DialogFooter className="min-w-0">
           <Button
             type="button"
             variant="outline"
