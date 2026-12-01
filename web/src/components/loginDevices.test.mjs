@@ -14,6 +14,7 @@ const card = read("components/me/LoginDevicesCard.tsx");
 const list = read("components/sessions/SessionList.tsx");
 const queries = read("lib/queries.ts");
 const helpers = read("lib/sessions.ts");
+const css = read("index.css");
 
 test("the member card protects the current session", () => {
   // 卡片把保护开关交给共享列表；管理员对话框不受影响（默认 false）。
@@ -86,4 +87,54 @@ test("rows keep device, sign-in time, activity and IP without overflowing", () =
   assert.match(list, /whitespace-nowrap/);
   // 未知 IP 用占位符而不是 0 / 空串。
   assert.match(list, /title=\{ip === "—" \? t\("sessions\.unknownIp"\) : undefined\}/);
+});
+
+test("a long device list scrolls inside a capped height, with the header outside", () => {
+  // 列表限高：390 -> 320px，sm 及以上（含 1440）-> 360px；只有超长时才滚动。
+  assert.match(list, /scrollable\?: boolean/);
+  assert.match(
+    list,
+    /max-h-\[320px\] overflow-y-auto overscroll-y-contain pb-2 sm:max-h-\[360px\]/,
+  );
+  // 滚动区可被键盘聚焦（方向键 / PageDown 可滚），焦点环走 index.css 的统一规则。
+  assert.match(
+    list,
+    /data-slot=\{scrollable \? "session-list-scroll" : undefined\}/,
+  );
+  assert.match(list, /tabIndex=\{scrollable \? 0 : undefined\}/);
+  // 细滚动条复用既有 8px 样式，不出现第二种滚动条。
+  assert.match(
+    css,
+    /\[data-slot="session-list-scroll"\] \{\s*scrollbar-width: thin;/s,
+  );
+  assert.match(
+    css,
+    /\[data-slot="session-list-scroll"\]::-webkit-scrollbar \{\s*width: 8px;/s,
+  );
+  // 用户端卡片启用限高滚动；管理端对话框不传，保持原样。
+  assert.match(card, /scrollable/);
+  // 卡头（标题 + 退出其他设备）在 SessionList 之前，不在滚动容器里。
+  const header = card.indexOf("<CardHeader");
+  const sessionList = card.indexOf("<SessionList");
+  assert.ok(header > -1 && header < sessionList, "header must precede the list");
+  assert.equal(
+    (card.match(/<SessionList/g) ?? []).length,
+    1,
+    "only one list mount per card",
+  );
+});
+
+test("loading / empty / error keep natural height, outside the scroll cap", () => {
+  // 三种非正常态都在限高渲染之前提前返回，不会被 360px 的框裁切。
+  const pending = list.indexOf("if (pending)");
+  const error = list.indexOf("if (error)");
+  const empty = list.indexOf("if (rows.length === 0)");
+  const scroll = list.indexOf(
+    'data-slot={scrollable ? "session-list-scroll" : undefined}',
+  );
+  assert.ok(pending > -1 && error > pending && empty > error);
+  assert.ok(scroll > empty, "scroll container only exists in the data branch");
+  // 高度约束 / 滚动条只写一次，且只挂在数据态的滚动容器上。
+  assert.equal((list.match(/max-h-\[320px\]/g) ?? []).length, 1);
+  assert.equal((list.match(/overflow-y-auto/g) ?? []).length, 1);
 });

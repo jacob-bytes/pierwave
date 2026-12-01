@@ -4285,11 +4285,7 @@ const zhCN = {
         error: "创建转发链失败，请稍后重试",
       },
     },
-    accountSecurityTitle: "账户安全",
-    accountSecurityDesc:
-      "修改后其他设备会退出登录，需要重新登录；当前设备保持登录。",
     currentAccount: "当前账号",
-    changePassword: "修改密码",
     secretError: {
       title: "订阅暂时不可用",
       description:

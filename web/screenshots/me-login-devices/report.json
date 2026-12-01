@@ -1,0 +1,1830 @@
+{
+  "base": "http://127.0.0.1:49875",
+  "dist": "web/dist",
+  "generatedAt": "2026-12-01T15:12:16.999Z",
+  "screenshots": [
+    "devices-1440-dark.png",
+    "devices-scroll-1440-dark.png",
+    "devices-bottom-1440-dark.png",
+    "devices-1440-light.png",
+    "devices-scroll-1440-light.png",
+    "devices-bottom-1440-light.png",
+    "menu-1440-light.png",
+    "entry-dialog-1440-light.png",
+    "devices-390-dark.png",
+    "devices-scroll-390-dark.png",
+    "devices-bottom-390-dark.png",
+    "devices-390-light.png",
+    "devices-scroll-390-light.png",
+    "devices-bottom-390-light.png",
+    "devices-en-390-light.png",
+    "devices-scroll-en-390-light.png",
+    "devices-bottom-en-390-light.png",
+    "devices-few-1440-light.png",
+    "devices-few-390-light.png",
+    "empty-1440-light.png",
+    "empty-390-dark.png",
+    "error-1440-light.png",
+    "error-390-light.png"
+  ],
+  "checks": [
+    {
+      "name": "zh-CN 1440x1000 dark (many): theme applied",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"innerHeight\":1000,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"theme\":\"dark\",\"dark\":true}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (many): card title",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (many): card header carries \"sign out others\"",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (many): 9 device rows",
+      "ok": true,
+      "detail": "9"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (many): list is scrollable (content overflows the cap)",
+      "ok": true,
+      "detail": "{\"scrollHeight\":759,\"clientHeight\":358}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (many): list height is capped at 360px",
+      "ok": true,
+      "detail": "{\"rectHeight\":360,\"maxHeight\":\"360px\",\"cap\":360}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (many): max-height resolves to 360px",
+      "ok": true,
+      "detail": "360px"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (many): vertical scroll is on-demand (auto)",
+      "ok": true,
+      "detail": "auto"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (many): thin scrollbar",
+      "ok": true,
+      "detail": "thin"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (many): scroll container is keyboard focusable",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (many): header is outside the scroll container",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (many): the current device keeps the protection (no revoke on its row)",
+      "ok": true,
+      "detail": "8"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (many): card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":563.765625,\"width\":1200,\"height\":436}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (many): no horizontal overflow (card state)",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"innerHeight\":1000,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"theme\":\"dark\",\"dark\":true}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (many): Tab focus reaches the list",
+      "ok": true,
+      "detail": "list not focused"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (many): PageDown scrolls the focused list",
+      "ok": true,
+      "detail": "318"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (many): middle scroll is real",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (many): header does not move while the list scrolls",
+      "ok": true,
+      "detail": "{\"before\":{\"x\":148,\"y\":579.765625,\"width\":1200,\"height\":28},\"after\":{\"x\":148,\"y\":579.765625,\"width\":1200,\"height\":28}}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (many): reached the very bottom",
+      "ok": true,
+      "detail": "{\"scrollTop\":401,\"clientHeight\":358,\"scrollHeight\":759}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (many): header stays put at the bottom",
+      "ok": true,
+      "detail": "{\"before\":{\"x\":148,\"y\":579.765625,\"width\":1200,\"height\":28},\"after\":{\"x\":148,\"y\":579.765625,\"width\":1200,\"height\":28}}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (many): last row is the oldest device",
+      "ok": true,
+      "detail": "Chrome 120 · macOS 登录于 1 个月前 · 最后活跃 1 天前 198.51.100.99 退出"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (many): last row is fully visible, not clipped",
+      "ok": true,
+      "detail": "{\"last\":{\"top\":892.390625,\"bottom\":974.96875},\"list\":{\"top\":623.765625,\"bottom\":983.765625}}"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (many): last row keeps its bottom padding (pb-2)",
+      "ok": true,
+      "detail": "8.796875"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (many): no horizontal overflow after scrolling",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (many): no account-security card on the overview",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (many): no in-card change-password trigger",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (many): overview copy no longer mentions account security",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (many): exactly one change-password entry in the account menu",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (many): only one change-password label on the whole page",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (many): the single entry opens exactly one dialog",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (many): the dialog is the change-password dialog",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (many): no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 1440x1000 dark (many): no unexpected console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (many): theme applied",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"innerHeight\":1000,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (many): card title",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 1440x1000 light (many): card header carries \"sign out others\"",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 1440x1000 light (many): 9 device rows",
+      "ok": true,
+      "detail": "9"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (many): list is scrollable (content overflows the cap)",
+      "ok": true,
+      "detail": "{\"scrollHeight\":759,\"clientHeight\":358}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (many): list height is capped at 360px",
+      "ok": true,
+      "detail": "{\"rectHeight\":360,\"maxHeight\":\"360px\",\"cap\":360}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (many): max-height resolves to 360px",
+      "ok": true,
+      "detail": "360px"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (many): vertical scroll is on-demand (auto)",
+      "ok": true,
+      "detail": "auto"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (many): thin scrollbar",
+      "ok": true,
+      "detail": "thin"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (many): scroll container is keyboard focusable",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (many): header is outside the scroll container",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 1440x1000 light (many): the current device keeps the protection (no revoke on its row)",
+      "ok": true,
+      "detail": "8"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (many): card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":563.765625,\"width\":1200,\"height\":436}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (many): no horizontal overflow (card state)",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"innerHeight\":1000,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (many): Tab focus reaches the list",
+      "ok": true,
+      "detail": "list not focused"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (many): PageDown scrolls the focused list",
+      "ok": true,
+      "detail": "318"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (many): middle scroll is real",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (many): header does not move while the list scrolls",
+      "ok": true,
+      "detail": "{\"before\":{\"x\":148,\"y\":579.765625,\"width\":1200,\"height\":28},\"after\":{\"x\":148,\"y\":579.765625,\"width\":1200,\"height\":28}}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (many): reached the very bottom",
+      "ok": true,
+      "detail": "{\"scrollTop\":401,\"clientHeight\":358,\"scrollHeight\":759}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (many): header stays put at the bottom",
+      "ok": true,
+      "detail": "{\"before\":{\"x\":148,\"y\":579.765625,\"width\":1200,\"height\":28},\"after\":{\"x\":148,\"y\":579.765625,\"width\":1200,\"height\":28}}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (many): last row is the oldest device",
+      "ok": true,
+      "detail": "Chrome 120 · macOS 登录于 1 个月前 · 最后活跃 1 天前 198.51.100.99 退出"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (many): last row is fully visible, not clipped",
+      "ok": true,
+      "detail": "{\"last\":{\"top\":892.390625,\"bottom\":974.96875},\"list\":{\"top\":623.765625,\"bottom\":983.765625}}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (many): last row keeps its bottom padding (pb-2)",
+      "ok": true,
+      "detail": "8.796875"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (many): no horizontal overflow after scrolling",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 1440x1000 light (many): no account-security card on the overview",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 1440x1000 light (many): no in-card change-password trigger",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 1440x1000 light (many): overview copy no longer mentions account security",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 1440x1000 light (many): exactly one change-password entry in the account menu",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (many): only one change-password label on the whole page",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (many): the single entry opens exactly one dialog",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (many): the dialog is the change-password dialog",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 1440x1000 light (many): no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (many): no unexpected console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 390x844 dark (many): theme applied",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"theme\":\"dark\",\"dark\":true}"
+    },
+    {
+      "name": "zh-CN 390x844 dark (many): card title",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 390x844 dark (many): card header carries \"sign out others\"",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 390x844 dark (many): 9 device rows",
+      "ok": true,
+      "detail": "9"
+    },
+    {
+      "name": "zh-CN 390x844 dark (many): list is scrollable (content overflows the cap)",
+      "ok": true,
+      "detail": "{\"scrollHeight\":1175,\"clientHeight\":318}"
+    },
+    {
+      "name": "zh-CN 390x844 dark (many): list height is capped at 320px",
+      "ok": true,
+      "detail": "{\"rectHeight\":320,\"maxHeight\":\"320px\",\"cap\":320}"
+    },
+    {
+      "name": "zh-CN 390x844 dark (many): max-height resolves to 320px",
+      "ok": true,
+      "detail": "320px"
+    },
+    {
+      "name": "zh-CN 390x844 dark (many): vertical scroll is on-demand (auto)",
+      "ok": true,
+      "detail": "auto"
+    },
+    {
+      "name": "zh-CN 390x844 dark (many): thin scrollbar",
+      "ok": true,
+      "detail": "thin"
+    },
+    {
+      "name": "zh-CN 390x844 dark (many): scroll container is keyboard focusable",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "zh-CN 390x844 dark (many): header is outside the scroll container",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 390x844 dark (many): the current device keeps the protection (no revoke on its row)",
+      "ok": true,
+      "detail": "8"
+    },
+    {
+      "name": "zh-CN 390x844 dark (many): card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":356.4375,\"width\":342,\"height\":408}"
+    },
+    {
+      "name": "zh-CN 390x844 dark (many): no horizontal overflow (card state)",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"theme\":\"dark\",\"dark\":true}"
+    },
+    {
+      "name": "zh-CN 390x844 dark (many): Tab focus reaches the list",
+      "ok": true,
+      "detail": "list not focused"
+    },
+    {
+      "name": "zh-CN 390x844 dark (many): PageDown scrolls the focused list",
+      "ok": true,
+      "detail": "278"
+    },
+    {
+      "name": "zh-CN 390x844 dark (many): middle scroll is real",
+      "ok": true,
+      "detail": "429"
+    },
+    {
+      "name": "zh-CN 390x844 dark (many): header does not move while the list scrolls",
+      "ok": true,
+      "detail": "{\"before\":{\"x\":24,\"y\":372.4375,\"width\":342,\"height\":40},\"after\":{\"x\":24,\"y\":372.4375,\"width\":342,\"height\":40}}"
+    },
+    {
+      "name": "zh-CN 390x844 dark (many): reached the very bottom",
+      "ok": true,
+      "detail": "{\"scrollTop\":857,\"clientHeight\":318,\"scrollHeight\":1175}"
+    },
+    {
+      "name": "zh-CN 390x844 dark (many): header stays put at the bottom",
+      "ok": true,
+      "detail": "{\"before\":{\"x\":24,\"y\":372.4375,\"width\":342,\"height\":40},\"after\":{\"x\":24,\"y\":372.4375,\"width\":342,\"height\":40}}"
+    },
+    {
+      "name": "zh-CN 390x844 dark (many): last row is the oldest device",
+      "ok": true,
+      "detail": "Chrome 120 · macOS 登录于 1 个月前 · 最后活跃 1 天前 198.51.100.99 退出"
+    },
+    {
+      "name": "zh-CN 390x844 dark (many): last row is fully visible, not clipped",
+      "ok": true,
+      "detail": "{\"last\":{\"top\":605.0625,\"bottom\":739.640625},\"list\":{\"top\":428.4375,\"bottom\":748.4375}}"
+    },
+    {
+      "name": "zh-CN 390x844 dark (many): last row keeps its bottom padding (pb-2)",
+      "ok": true,
+      "detail": "8.796875"
+    },
+    {
+      "name": "zh-CN 390x844 dark (many): no horizontal overflow after scrolling",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 390x844 dark (many): no account-security card on the overview",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 390x844 dark (many): no in-card change-password trigger",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 390x844 dark (many): overview copy no longer mentions account security",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 390x844 dark (many): exactly one change-password entry in the account menu",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "zh-CN 390x844 dark (many): only one change-password label on the whole page",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "zh-CN 390x844 dark (many): the single entry opens exactly one dialog",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "zh-CN 390x844 dark (many): the dialog is the change-password dialog",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 390x844 dark (many): no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 390x844 dark (many): no unexpected console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 390x844 light (many): theme applied",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 390x844 light (many): card title",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 390x844 light (many): card header carries \"sign out others\"",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 390x844 light (many): 9 device rows",
+      "ok": true,
+      "detail": "9"
+    },
+    {
+      "name": "zh-CN 390x844 light (many): list is scrollable (content overflows the cap)",
+      "ok": true,
+      "detail": "{\"scrollHeight\":1175,\"clientHeight\":318}"
+    },
+    {
+      "name": "zh-CN 390x844 light (many): list height is capped at 320px",
+      "ok": true,
+      "detail": "{\"rectHeight\":320,\"maxHeight\":\"320px\",\"cap\":320}"
+    },
+    {
+      "name": "zh-CN 390x844 light (many): max-height resolves to 320px",
+      "ok": true,
+      "detail": "320px"
+    },
+    {
+      "name": "zh-CN 390x844 light (many): vertical scroll is on-demand (auto)",
+      "ok": true,
+      "detail": "auto"
+    },
+    {
+      "name": "zh-CN 390x844 light (many): thin scrollbar",
+      "ok": true,
+      "detail": "thin"
+    },
+    {
+      "name": "zh-CN 390x844 light (many): scroll container is keyboard focusable",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "zh-CN 390x844 light (many): header is outside the scroll container",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 390x844 light (many): the current device keeps the protection (no revoke on its row)",
+      "ok": true,
+      "detail": "8"
+    },
+    {
+      "name": "zh-CN 390x844 light (many): card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":356.4375,\"width\":342,\"height\":408}"
+    },
+    {
+      "name": "zh-CN 390x844 light (many): no horizontal overflow (card state)",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 390x844 light (many): Tab focus reaches the list",
+      "ok": true,
+      "detail": "list not focused"
+    },
+    {
+      "name": "zh-CN 390x844 light (many): PageDown scrolls the focused list",
+      "ok": true,
+      "detail": "278"
+    },
+    {
+      "name": "zh-CN 390x844 light (many): middle scroll is real",
+      "ok": true,
+      "detail": "429"
+    },
+    {
+      "name": "zh-CN 390x844 light (many): header does not move while the list scrolls",
+      "ok": true,
+      "detail": "{\"before\":{\"x\":24,\"y\":372.4375,\"width\":342,\"height\":40},\"after\":{\"x\":24,\"y\":372.4375,\"width\":342,\"height\":40}}"
+    },
+    {
+      "name": "zh-CN 390x844 light (many): reached the very bottom",
+      "ok": true,
+      "detail": "{\"scrollTop\":857,\"clientHeight\":318,\"scrollHeight\":1175}"
+    },
+    {
+      "name": "zh-CN 390x844 light (many): header stays put at the bottom",
+      "ok": true,
+      "detail": "{\"before\":{\"x\":24,\"y\":372.4375,\"width\":342,\"height\":40},\"after\":{\"x\":24,\"y\":372.4375,\"width\":342,\"height\":40}}"
+    },
+    {
+      "name": "zh-CN 390x844 light (many): last row is the oldest device",
+      "ok": true,
+      "detail": "Chrome 120 · macOS 登录于 1 个月前 · 最后活跃 1 天前 198.51.100.99 退出"
+    },
+    {
+      "name": "zh-CN 390x844 light (many): last row is fully visible, not clipped",
+      "ok": true,
+      "detail": "{\"last\":{\"top\":605.0625,\"bottom\":739.640625},\"list\":{\"top\":428.4375,\"bottom\":748.4375}}"
+    },
+    {
+      "name": "zh-CN 390x844 light (many): last row keeps its bottom padding (pb-2)",
+      "ok": true,
+      "detail": "8.796875"
+    },
+    {
+      "name": "zh-CN 390x844 light (many): no horizontal overflow after scrolling",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 390x844 light (many): no account-security card on the overview",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 390x844 light (many): no in-card change-password trigger",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 390x844 light (many): overview copy no longer mentions account security",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 390x844 light (many): exactly one change-password entry in the account menu",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "zh-CN 390x844 light (many): only one change-password label on the whole page",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "zh-CN 390x844 light (many): the single entry opens exactly one dialog",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "zh-CN 390x844 light (many): the dialog is the change-password dialog",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "zh-CN 390x844 light (many): no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 390x844 light (many): no unexpected console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "en 390x844 light (many): theme applied",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "en 390x844 light (many): card title",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "en 390x844 light (many): card header carries \"sign out others\"",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "en 390x844 light (many): 9 device rows",
+      "ok": true,
+      "detail": "9"
+    },
+    {
+      "name": "en 390x844 light (many): list is scrollable (content overflows the cap)",
+      "ok": true,
+      "detail": "{\"scrollHeight\":1319,\"clientHeight\":318}"
+    },
+    {
+      "name": "en 390x844 light (many): list height is capped at 320px",
+      "ok": true,
+      "detail": "{\"rectHeight\":320,\"maxHeight\":\"320px\",\"cap\":320}"
+    },
+    {
+      "name": "en 390x844 light (many): max-height resolves to 320px",
+      "ok": true,
+      "detail": "320px"
+    },
+    {
+      "name": "en 390x844 light (many): vertical scroll is on-demand (auto)",
+      "ok": true,
+      "detail": "auto"
+    },
+    {
+      "name": "en 390x844 light (many): thin scrollbar",
+      "ok": true,
+      "detail": "thin"
+    },
+    {
+      "name": "en 390x844 light (many): scroll container is keyboard focusable",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "en 390x844 light (many): header is outside the scroll container",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "en 390x844 light (many): the current device keeps the protection (no revoke on its row)",
+      "ok": true,
+      "detail": "8"
+    },
+    {
+      "name": "en 390x844 light (many): card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":356.4375,\"width\":342,\"height\":408}"
+    },
+    {
+      "name": "en 390x844 light (many): no horizontal overflow (card state)",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "en 390x844 light (many): Tab focus reaches the list",
+      "ok": true,
+      "detail": "list not focused"
+    },
+    {
+      "name": "en 390x844 light (many): PageDown scrolls the focused list",
+      "ok": true,
+      "detail": "278"
+    },
+    {
+      "name": "en 390x844 light (many): middle scroll is real",
+      "ok": true,
+      "detail": "501"
+    },
+    {
+      "name": "en 390x844 light (many): header does not move while the list scrolls",
+      "ok": true,
+      "detail": "{\"before\":{\"x\":24,\"y\":372.4375,\"width\":342,\"height\":40},\"after\":{\"x\":24,\"y\":372.4375,\"width\":342,\"height\":40}}"
+    },
+    {
+      "name": "en 390x844 light (many): reached the very bottom",
+      "ok": true,
+      "detail": "{\"scrollTop\":1001,\"clientHeight\":318,\"scrollHeight\":1319}"
+    },
+    {
+      "name": "en 390x844 light (many): header stays put at the bottom",
+      "ok": true,
+      "detail": "{\"before\":{\"x\":24,\"y\":372.4375,\"width\":342,\"height\":40},\"after\":{\"x\":24,\"y\":372.4375,\"width\":342,\"height\":40}}"
+    },
+    {
+      "name": "en 390x844 light (many): last row is the oldest device",
+      "ok": true,
+      "detail": "Chrome 120 · macOS Signed in 1 month ago · Last active 1 day ago 198.51.100.99 Sign out"
+    },
+    {
+      "name": "en 390x844 light (many): last row is fully visible, not clipped",
+      "ok": true,
+      "detail": "{\"last\":{\"top\":589.0625,\"bottom\":739.640625},\"list\":{\"top\":428.4375,\"bottom\":748.4375}}"
+    },
+    {
+      "name": "en 390x844 light (many): last row keeps its bottom padding (pb-2)",
+      "ok": true,
+      "detail": "8.796875"
+    },
+    {
+      "name": "en 390x844 light (many): no horizontal overflow after scrolling",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "en 390x844 light (many): no account-security card on the overview",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "en 390x844 light (many): no in-card change-password trigger",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "en 390x844 light (many): overview copy no longer mentions account security",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "en 390x844 light (many): exactly one change-password entry in the account menu",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "en 390x844 light (many): only one change-password label on the whole page",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "en 390x844 light (many): the single entry opens exactly one dialog",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "en 390x844 light (many): the dialog is the change-password dialog",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "en 390x844 light (many): no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "en 390x844 light (many): no unexpected console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (few): theme applied",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"innerHeight\":1000,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (few): capped scroll container exists for data rows",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (few): card keeps its natural height (not 320/360 capped)",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":716.765625,\"width\":1200,\"height\":252.15625}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (few): card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":716.765625,\"width\":1200,\"height\":252.15625}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (few): no horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"innerHeight\":1000,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (few): two rows are rendered",
+      "ok": true,
+      "detail": "2"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (few): no scrollbar when the content fits",
+      "ok": true,
+      "detail": "{\"scrollHeight\":174,\"clientHeight\":174}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (few): the cap is still in effect for future growth",
+      "ok": true,
+      "detail": "{\"maxHeight\":\"360px\",\"rectHeight\":176.15625,\"cap\":360}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (few): no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (few): no unexpected console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 390x844 light (few): theme applied",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 390x844 light (few): capped scroll container exists for data rows",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "zh-CN 390x844 light (few): card keeps its natural height (not 320/360 capped)",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":447.4375,\"width\":342,\"height\":316.15625}"
+    },
+    {
+      "name": "zh-CN 390x844 light (few): card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":447.4375,\"width\":342,\"height\":316.15625}"
+    },
+    {
+      "name": "zh-CN 390x844 light (few): no horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 390x844 light (few): two rows are rendered",
+      "ok": true,
+      "detail": "2"
+    },
+    {
+      "name": "zh-CN 390x844 light (few): no scrollbar when the content fits",
+      "ok": true,
+      "detail": "{\"scrollHeight\":226,\"clientHeight\":226}"
+    },
+    {
+      "name": "zh-CN 390x844 light (few): the cap is still in effect for future growth",
+      "ok": true,
+      "detail": "{\"maxHeight\":\"320px\",\"rectHeight\":228.15625,\"cap\":320}"
+    },
+    {
+      "name": "zh-CN 390x844 light (few): no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 390x844 light (few): no unexpected console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (empty): theme applied",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"innerHeight\":1000,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (empty): no capped scroll container",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (empty): card keeps its natural height (not 320/360 capped)",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":716.765625,\"width\":1200,\"height\":227.140625}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (empty): card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":716.765625,\"width\":1200,\"height\":227.140625}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (empty): no horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"innerHeight\":1000,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (empty): empty state copy",
+      "ok": true,
+      "detail": "没有登录设备 当前没有可管理的登录会话。"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (empty): empty state is not clipped",
+      "ok": true,
+      "detail": "{\"x\":164,\"y\":776.765625,\"width\":1168,\"height\":151.140625}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (empty): no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (empty): no unexpected console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 390x844 dark (empty): theme applied",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"theme\":\"dark\",\"dark\":true}"
+    },
+    {
+      "name": "zh-CN 390x844 dark (empty): no capped scroll container",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "zh-CN 390x844 dark (empty): card keeps its natural height (not 320/360 capped)",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":524.4375,\"width\":342,\"height\":239.140625}"
+    },
+    {
+      "name": "zh-CN 390x844 dark (empty): card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":524.4375,\"width\":342,\"height\":239.140625}"
+    },
+    {
+      "name": "zh-CN 390x844 dark (empty): no horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"theme\":\"dark\",\"dark\":true}"
+    },
+    {
+      "name": "zh-CN 390x844 dark (empty): empty state copy",
+      "ok": true,
+      "detail": "没有登录设备 当前没有可管理的登录会话。"
+    },
+    {
+      "name": "zh-CN 390x844 dark (empty): empty state is not clipped",
+      "ok": true,
+      "detail": "{\"x\":40,\"y\":596.4375,\"width\":310,\"height\":151.140625}"
+    },
+    {
+      "name": "zh-CN 390x844 dark (empty): no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 390x844 dark (empty): no unexpected console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (error): theme applied",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"innerHeight\":1000,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (error): no capped scroll container",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (error): card keeps its natural height (not 320/360 capped)",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":716.765625,\"width\":1200,\"height\":265.140625}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (error): card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":716.765625,\"width\":1200,\"height\":265.140625}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (error): no horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"innerHeight\":1000,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (error): error title",
+      "ok": true,
+      "detail": "设备列表加载失败 无法连接数据库，请稍后重试 重试"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (error): error message surfaces the backend reason",
+      "ok": true,
+      "detail": "设备列表加载失败 无法连接数据库，请稍后重试 重试"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (error): retry action is available",
+      "ok": true,
+      "detail": "设备列表加载失败 无法连接数据库，请稍后重试 重试"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (error): error state is not clipped",
+      "ok": true,
+      "detail": "{\"x\":524,\"y\":776.765625,\"width\":448,\"height\":189.140625}"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (error): no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 1440x1000 light (error): no unexpected console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 390x844 light (error): theme applied",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 390x844 light (error): no capped scroll container",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "zh-CN 390x844 light (error): card keeps its natural height (not 320/360 capped)",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":474.4375,\"width\":342,\"height\":289.140625}"
+    },
+    {
+      "name": "zh-CN 390x844 light (error): card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":474.4375,\"width\":342,\"height\":289.140625}"
+    },
+    {
+      "name": "zh-CN 390x844 light (error): no horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"innerHeight\":844,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "zh-CN 390x844 light (error): error title",
+      "ok": true,
+      "detail": "设备列表加载失败 无法连接数据库，请稍后重试 重试"
+    },
+    {
+      "name": "zh-CN 390x844 light (error): error message surfaces the backend reason",
+      "ok": true,
+      "detail": "设备列表加载失败 无法连接数据库，请稍后重试 重试"
+    },
+    {
+      "name": "zh-CN 390x844 light (error): retry action is available",
+      "ok": true,
+      "detail": "设备列表加载失败 无法连接数据库，请稍后重试 重试"
+    },
+    {
+      "name": "zh-CN 390x844 light (error): error state is not clipped",
+      "ok": true,
+      "detail": "{\"x\":40,\"y\":546.4375,\"width\":310,\"height\":201.140625}"
+    },
+    {
+      "name": "zh-CN 390x844 light (error): no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "zh-CN 390x844 light (error): no unexpected console errors",
+      "ok": true,
+      "detail": "none"
+    }
+  ],
+  "metrics": {
+    "many-zh-CN-1440-dark": {
+      "size": {
+        "innerWidth": 1440,
+        "innerHeight": 1000,
+        "scrollWidth": 1440,
+        "mainScrollWidth": 1384,
+        "mainClientWidth": 1384,
+        "theme": "dark",
+        "dark": true
+      },
+      "card": {
+        "x": 148,
+        "y": 563.765625,
+        "width": 1200,
+        "height": 436
+      },
+      "header": {
+        "x": 148,
+        "y": 579.765625,
+        "width": 1200,
+        "height": 28
+      },
+      "initial": {
+        "scrollTop": 0,
+        "scrollHeight": 759,
+        "clientHeight": 358,
+        "offsetHeight": 360,
+        "rectHeight": 360,
+        "rectTop": 623.765625,
+        "rectBottom": 983.765625,
+        "maxHeight": "360px",
+        "overflowY": "auto",
+        "scrollbarWidth": "thin",
+        "scrollbarGutter": 2,
+        "webkitScrollbarWidth": "8px",
+        "tabIndex": "0",
+        "rows": 9,
+        "lastText": "Chrome 120 · macOS 登录于 1 个月前 · 最后活跃 1 天前 198.51.100.99 退出",
+        "lastRect": {
+          "top": 1293.390625,
+          "bottom": 1375.96875
+        },
+        "gapToBottom": -392.203125
+      },
+      "keyboardScrollTop": 318,
+      "mid": {
+        "scrollTop": 201,
+        "scrollHeight": 759,
+        "clientHeight": 358,
+        "offsetHeight": 360,
+        "rectHeight": 360,
+        "rectTop": 623.765625,
+        "rectBottom": 983.765625,
+        "maxHeight": "360px",
+        "overflowY": "auto",
+        "scrollbarWidth": "thin",
+        "scrollbarGutter": 2,
+        "webkitScrollbarWidth": "8px",
+        "tabIndex": "0",
+        "rows": 9,
+        "lastText": "Chrome 120 · macOS 登录于 1 个月前 · 最后活跃 1 天前 198.51.100.99 退出",
+        "lastRect": {
+          "top": 1092.390625,
+          "bottom": 1174.96875
+        },
+        "gapToBottom": -191.203125
+      },
+      "headerAtMid": {
+        "x": 148,
+        "y": 579.765625,
+        "width": 1200,
+        "height": 28
+      },
+      "bottom": {
+        "scrollTop": 401,
+        "scrollHeight": 759,
+        "clientHeight": 358,
+        "offsetHeight": 360,
+        "rectHeight": 360,
+        "rectTop": 623.765625,
+        "rectBottom": 983.765625,
+        "maxHeight": "360px",
+        "overflowY": "auto",
+        "scrollbarWidth": "thin",
+        "scrollbarGutter": 2,
+        "webkitScrollbarWidth": "8px",
+        "tabIndex": "0",
+        "rows": 9,
+        "lastText": "Chrome 120 · macOS 登录于 1 个月前 · 最后活跃 1 天前 198.51.100.99 退出",
+        "lastRect": {
+          "top": 892.390625,
+          "bottom": 974.96875
+        },
+        "gapToBottom": 8.796875
+      },
+      "headerAtBottom": {
+        "x": 148,
+        "y": 579.765625,
+        "width": 1200,
+        "height": 28
+      },
+      "changePasswordEntries": 1
+    },
+    "many-zh-CN-1440-light": {
+      "size": {
+        "innerWidth": 1440,
+        "innerHeight": 1000,
+        "scrollWidth": 1440,
+        "mainScrollWidth": 1384,
+        "mainClientWidth": 1384,
+        "theme": "light",
+        "dark": false
+      },
+      "card": {
+        "x": 148,
+        "y": 563.765625,
+        "width": 1200,
+        "height": 436
+      },
+      "header": {
+        "x": 148,
+        "y": 579.765625,
+        "width": 1200,
+        "height": 28
+      },
+      "initial": {
+        "scrollTop": 0,
+        "scrollHeight": 759,
+        "clientHeight": 358,
+        "offsetHeight": 360,
+        "rectHeight": 360,
+        "rectTop": 623.765625,
+        "rectBottom": 983.765625,
+        "maxHeight": "360px",
+        "overflowY": "auto",
+        "scrollbarWidth": "thin",
+        "scrollbarGutter": 2,
+        "webkitScrollbarWidth": "8px",
+        "tabIndex": "0",
+        "rows": 9,
+        "lastText": "Chrome 120 · macOS 登录于 1 个月前 · 最后活跃 1 天前 198.51.100.99 退出",
+        "lastRect": {
+          "top": 1293.390625,
+          "bottom": 1375.96875
+        },
+        "gapToBottom": -392.203125
+      },
+      "keyboardScrollTop": 318,
+      "mid": {
+        "scrollTop": 201,
+        "scrollHeight": 759,
+        "clientHeight": 358,
+        "offsetHeight": 360,
+        "rectHeight": 360,
+        "rectTop": 623.765625,
+        "rectBottom": 983.765625,
+        "maxHeight": "360px",
+        "overflowY": "auto",
+        "scrollbarWidth": "thin",
+        "scrollbarGutter": 2,
+        "webkitScrollbarWidth": "8px",
+        "tabIndex": "0",
+        "rows": 9,
+        "lastText": "Chrome 120 · macOS 登录于 1 个月前 · 最后活跃 1 天前 198.51.100.99 退出",
+        "lastRect": {
+          "top": 1092.390625,
+          "bottom": 1174.96875
+        },
+        "gapToBottom": -191.203125
+      },
+      "headerAtMid": {
+        "x": 148,
+        "y": 579.765625,
+        "width": 1200,
+        "height": 28
+      },
+      "bottom": {
+        "scrollTop": 401,
+        "scrollHeight": 759,
+        "clientHeight": 358,
+        "offsetHeight": 360,
+        "rectHeight": 360,
+        "rectTop": 623.765625,
+        "rectBottom": 983.765625,
+        "maxHeight": "360px",
+        "overflowY": "auto",
+        "scrollbarWidth": "thin",
+        "scrollbarGutter": 2,
+        "webkitScrollbarWidth": "8px",
+        "tabIndex": "0",
+        "rows": 9,
+        "lastText": "Chrome 120 · macOS 登录于 1 个月前 · 最后活跃 1 天前 198.51.100.99 退出",
+        "lastRect": {
+          "top": 892.390625,
+          "bottom": 974.96875
+        },
+        "gapToBottom": 8.796875
+      },
+      "headerAtBottom": {
+        "x": 148,
+        "y": 579.765625,
+        "width": 1200,
+        "height": 28
+      },
+      "changePasswordEntries": 1
+    },
+    "many-zh-CN-390-dark": {
+      "size": {
+        "innerWidth": 390,
+        "innerHeight": 844,
+        "scrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390,
+        "theme": "dark",
+        "dark": true
+      },
+      "card": {
+        "x": 24,
+        "y": 356.4375,
+        "width": 342,
+        "height": 408
+      },
+      "header": {
+        "x": 24,
+        "y": 372.4375,
+        "width": 342,
+        "height": 40
+      },
+      "initial": {
+        "scrollTop": 0,
+        "scrollHeight": 1175,
+        "clientHeight": 318,
+        "offsetHeight": 320,
+        "rectHeight": 320,
+        "rectTop": 428.4375,
+        "rectBottom": 748.4375,
+        "maxHeight": "320px",
+        "overflowY": "auto",
+        "scrollbarWidth": "thin",
+        "scrollbarGutter": 2,
+        "webkitScrollbarWidth": "8px",
+        "tabIndex": "0",
+        "rows": 9,
+        "lastText": "Chrome 120 · macOS 登录于 1 个月前 · 最后活跃 1 天前 198.51.100.99 退出",
+        "lastRect": {
+          "top": 1462.0625,
+          "bottom": 1596.640625
+        },
+        "gapToBottom": -848.203125
+      },
+      "keyboardScrollTop": 278,
+      "mid": {
+        "scrollTop": 429,
+        "scrollHeight": 1175,
+        "clientHeight": 318,
+        "offsetHeight": 320,
+        "rectHeight": 320,
+        "rectTop": 428.4375,
+        "rectBottom": 748.4375,
+        "maxHeight": "320px",
+        "overflowY": "auto",
+        "scrollbarWidth": "thin",
+        "scrollbarGutter": 2,
+        "webkitScrollbarWidth": "8px",
+        "tabIndex": "0",
+        "rows": 9,
+        "lastText": "Chrome 120 · macOS 登录于 1 个月前 · 最后活跃 1 天前 198.51.100.99 退出",
+        "lastRect": {
+          "top": 1033.0625,
+          "bottom": 1167.640625
+        },
+        "gapToBottom": -419.203125
+      },
+      "headerAtMid": {
+        "x": 24,
+        "y": 372.4375,
+        "width": 342,
+        "height": 40
+      },
+      "bottom": {
+        "scrollTop": 857,
+        "scrollHeight": 1175,
+        "clientHeight": 318,
+        "offsetHeight": 320,
+        "rectHeight": 320,
+        "rectTop": 428.4375,
+        "rectBottom": 748.4375,
+        "maxHeight": "320px",
+        "overflowY": "auto",
+        "scrollbarWidth": "thin",
+        "scrollbarGutter": 2,
+        "webkitScrollbarWidth": "8px",
+        "tabIndex": "0",
+        "rows": 9,
+        "lastText": "Chrome 120 · macOS 登录于 1 个月前 · 最后活跃 1 天前 198.51.100.99 退出",
+        "lastRect": {
+          "top": 605.0625,
+          "bottom": 739.640625
+        },
+        "gapToBottom": 8.796875
+      },
+      "headerAtBottom": {
+        "x": 24,
+        "y": 372.4375,
+        "width": 342,
+        "height": 40
+      },
+      "changePasswordEntries": 1
+    },
+    "many-zh-CN-390-light": {
+      "size": {
+        "innerWidth": 390,
+        "innerHeight": 844,
+        "scrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390,
+        "theme": "light",
+        "dark": false
+      },
+      "card": {
+        "x": 24,
+        "y": 356.4375,
+        "width": 342,
+        "height": 408
+      },
+      "header": {
+        "x": 24,
+        "y": 372.4375,
+        "width": 342,
+        "height": 40
+      },
+      "initial": {
+        "scrollTop": 0,
+        "scrollHeight": 1175,
+        "clientHeight": 318,
+        "offsetHeight": 320,
+        "rectHeight": 320,
+        "rectTop": 428.4375,
+        "rectBottom": 748.4375,
+        "maxHeight": "320px",
+        "overflowY": "auto",
+        "scrollbarWidth": "thin",
+        "scrollbarGutter": 2,
+        "webkitScrollbarWidth": "8px",
+        "tabIndex": "0",
+        "rows": 9,
+        "lastText": "Chrome 120 · macOS 登录于 1 个月前 · 最后活跃 1 天前 198.51.100.99 退出",
+        "lastRect": {
+          "top": 1462.0625,
+          "bottom": 1596.640625
+        },
+        "gapToBottom": -848.203125
+      },
+      "keyboardScrollTop": 278,
+      "mid": {
+        "scrollTop": 429,
+        "scrollHeight": 1175,
+        "clientHeight": 318,
+        "offsetHeight": 320,
+        "rectHeight": 320,
+        "rectTop": 428.4375,
+        "rectBottom": 748.4375,
+        "maxHeight": "320px",
+        "overflowY": "auto",
+        "scrollbarWidth": "thin",
+        "scrollbarGutter": 2,
+        "webkitScrollbarWidth": "8px",
+        "tabIndex": "0",
+        "rows": 9,
+        "lastText": "Chrome 120 · macOS 登录于 1 个月前 · 最后活跃 1 天前 198.51.100.99 退出",
+        "lastRect": {
+          "top": 1033.0625,
+          "bottom": 1167.640625
+        },
+        "gapToBottom": -419.203125
+      },
+      "headerAtMid": {
+        "x": 24,
+        "y": 372.4375,
+        "width": 342,
+        "height": 40
+      },
+      "bottom": {
+        "scrollTop": 857,
+        "scrollHeight": 1175,
+        "clientHeight": 318,
+        "offsetHeight": 320,
+        "rectHeight": 320,
+        "rectTop": 428.4375,
+        "rectBottom": 748.4375,
+        "maxHeight": "320px",
+        "overflowY": "auto",
+        "scrollbarWidth": "thin",
+        "scrollbarGutter": 2,
+        "webkitScrollbarWidth": "8px",
+        "tabIndex": "0",
+        "rows": 9,
+        "lastText": "Chrome 120 · macOS 登录于 1 个月前 · 最后活跃 1 天前 198.51.100.99 退出",
+        "lastRect": {
+          "top": 605.0625,
+          "bottom": 739.640625
+        },
+        "gapToBottom": 8.796875
+      },
+      "headerAtBottom": {
+        "x": 24,
+        "y": 372.4375,
+        "width": 342,
+        "height": 40
+      },
+      "changePasswordEntries": 1
+    },
+    "many-en-390-light": {
+      "size": {
+        "innerWidth": 390,
+        "innerHeight": 844,
+        "scrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390,
+        "theme": "light",
+        "dark": false
+      },
+      "card": {
+        "x": 24,
+        "y": 356.4375,
+        "width": 342,
+        "height": 408
+      },
+      "header": {
+        "x": 24,
+        "y": 372.4375,
+        "width": 342,
+        "height": 40
+      },
+      "initial": {
+        "scrollTop": 0,
+        "scrollHeight": 1319,
+        "clientHeight": 318,
+        "offsetHeight": 320,
+        "rectHeight": 320,
+        "rectTop": 428.4375,
+        "rectBottom": 748.4375,
+        "maxHeight": "320px",
+        "overflowY": "auto",
+        "scrollbarWidth": "thin",
+        "scrollbarGutter": 2,
+        "webkitScrollbarWidth": "8px",
+        "tabIndex": "0",
+        "rows": 9,
+        "lastText": "Chrome 120 · macOS Signed in 1 month ago · Last active 1 day ago 198.51.100.99 Sign out",
+        "lastRect": {
+          "top": 1590.0625,
+          "bottom": 1740.640625
+        },
+        "gapToBottom": -992.203125
+      },
+      "keyboardScrollTop": 278,
+      "mid": {
+        "scrollTop": 501,
+        "scrollHeight": 1319,
+        "clientHeight": 318,
+        "offsetHeight": 320,
+        "rectHeight": 320,
+        "rectTop": 428.4375,
+        "rectBottom": 748.4375,
+        "maxHeight": "320px",
+        "overflowY": "auto",
+        "scrollbarWidth": "thin",
+        "scrollbarGutter": 2,
+        "webkitScrollbarWidth": "8px",
+        "tabIndex": "0",
+        "rows": 9,
+        "lastText": "Chrome 120 · macOS Signed in 1 month ago · Last active 1 day ago 198.51.100.99 Sign out",
+        "lastRect": {
+          "top": 1089.0625,
+          "bottom": 1239.640625
+        },
+        "gapToBottom": -491.203125
+      },
+      "headerAtMid": {
+        "x": 24,
+        "y": 372.4375,
+        "width": 342,
+        "height": 40
+      },
+      "bottom": {
+        "scrollTop": 1001,
+        "scrollHeight": 1319,
+        "clientHeight": 318,
+        "offsetHeight": 320,
+        "rectHeight": 320,
+        "rectTop": 428.4375,
+        "rectBottom": 748.4375,
+        "maxHeight": "320px",
+        "overflowY": "auto",
+        "scrollbarWidth": "thin",
+        "scrollbarGutter": 2,
+        "webkitScrollbarWidth": "8px",
+        "tabIndex": "0",
+        "rows": 9,
+        "lastText": "Chrome 120 · macOS Signed in 1 month ago · Last active 1 day ago 198.51.100.99 Sign out",
+        "lastRect": {
+          "top": 589.0625,
+          "bottom": 739.640625
+        },
+        "gapToBottom": 8.796875
+      },
+      "headerAtBottom": {
+        "x": 24,
+        "y": 372.4375,
+        "width": 342,
+        "height": 40
+      },
+      "changePasswordEntries": 1
+    },
+    "few-zh-CN-1440-light": {
+      "size": {
+        "innerWidth": 1440,
+        "innerHeight": 1000,
+        "scrollWidth": 1440,
+        "mainScrollWidth": 1384,
+        "mainClientWidth": 1384,
+        "theme": "light",
+        "dark": false
+      },
+      "card": {
+        "x": 148,
+        "y": 716.765625,
+        "width": 1200,
+        "height": 252.15625
+      },
+      "listCount": 1,
+      "few": {
+        "scrollTop": 0,
+        "scrollHeight": 174,
+        "clientHeight": 174,
+        "offsetHeight": 176,
+        "rectHeight": 176.15625,
+        "rectTop": 776.765625,
+        "rectBottom": 952.921875,
+        "maxHeight": "360px",
+        "overflowY": "auto",
+        "scrollbarWidth": "thin",
+        "scrollbarGutter": 2,
+        "webkitScrollbarWidth": "8px",
+        "tabIndex": "0",
+        "rows": 2,
+        "lastText": "Chrome 131 · Windows 登录于 2 天前 · 最后活跃 35 分钟前 198.51.100.7 退出",
+        "lastRect": {
+          "top": 861.34375,
+          "bottom": 943.921875
+        },
+        "gapToBottom": 9
+      }
+    },
+    "few-zh-CN-390-light": {
+      "size": {
+        "innerWidth": 390,
+        "innerHeight": 844,
+        "scrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390,
+        "theme": "light",
+        "dark": false
+      },
+      "card": {
+        "x": 24,
+        "y": 447.4375,
+        "width": 342,
+        "height": 316.15625
+      },
+      "listCount": 1,
+      "few": {
+        "scrollTop": 0,
+        "scrollHeight": 226,
+        "clientHeight": 226,
+        "offsetHeight": 228,
+        "rectHeight": 228.15625,
+        "rectTop": 519.4375,
+        "rectBottom": 747.59375,
+        "maxHeight": "320px",
+        "overflowY": "auto",
+        "scrollbarWidth": "thin",
+        "scrollbarGutter": 2,
+        "webkitScrollbarWidth": "8px",
+        "tabIndex": "0",
+        "rows": 2,
+        "lastText": "Chrome 131 · Windows 登录于 2 天前 · 最后活跃 35 分钟前 198.51.100.7 退出",
+        "lastRect": {
+          "top": 604.015625,
+          "bottom": 738.59375
+        },
+        "gapToBottom": 9
+      }
+    },
+    "empty-zh-CN-1440-light": {
+      "size": {
+        "innerWidth": 1440,
+        "innerHeight": 1000,
+        "scrollWidth": 1440,
+        "mainScrollWidth": 1384,
+        "mainClientWidth": 1384,
+        "theme": "light",
+        "dark": false
+      },
+      "card": {
+        "x": 148,
+        "y": 716.765625,
+        "width": 1200,
+        "height": 227.140625
+      },
+      "listCount": 0,
+      "emptyText": "没有登录设备 当前没有可管理的登录会话。"
+    },
+    "empty-zh-CN-390-dark": {
+      "size": {
+        "innerWidth": 390,
+        "innerHeight": 844,
+        "scrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390,
+        "theme": "dark",
+        "dark": true
+      },
+      "card": {
+        "x": 24,
+        "y": 524.4375,
+        "width": 342,
+        "height": 239.140625
+      },
+      "listCount": 0,
+      "emptyText": "没有登录设备 当前没有可管理的登录会话。"
+    },
+    "error-zh-CN-1440-light": {
+      "size": {
+        "innerWidth": 1440,
+        "innerHeight": 1000,
+        "scrollWidth": 1440,
+        "mainScrollWidth": 1384,
+        "mainClientWidth": 1384,
+        "theme": "light",
+        "dark": false
+      },
+      "card": {
+        "x": 148,
+        "y": 716.765625,
+        "width": 1200,
+        "height": 265.140625
+      },
+      "listCount": 0,
+      "errorText": "设备列表加载失败 无法连接数据库，请稍后重试 重试"
+    },
+    "error-zh-CN-390-light": {
+      "size": {
+        "innerWidth": 390,
+        "innerHeight": 844,
+        "scrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390,
+        "theme": "light",
+        "dark": false
+      },
+      "card": {
+        "x": 24,
+        "y": 474.4375,
+        "width": 342,
+        "height": 289.140625
+      },
+      "listCount": 0,
+      "errorText": "设备列表加载失败 无法连接数据库，请稍后重试 重试"
+    }
+  }
+}

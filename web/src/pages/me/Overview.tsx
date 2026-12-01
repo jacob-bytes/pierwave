@@ -2,7 +2,6 @@ import { useState } from "react";
 import { ListError } from "@/components/common";
 import { meErrorText } from "@/lib/meError";
 import { useMeShellSummary } from "@/lib/meShell";
-import { AccountSecurityCard } from "@/components/me/AccountSecurityCard";
 import { LoginDevicesCard } from "@/components/me/LoginDevicesCard";
 import { MeRenewalNotice } from "@/components/me/MeRenewalNotice";
 import { MeResourcesCard } from "@/components/me/MeResourcesCard";
@@ -104,11 +103,9 @@ function TrafficCard() {
 }
 
 /**
- * 概览：套餐指标 + 流量趋势 + 资源概览 + 登录设备 + 账户安全。
+ * 概览：套餐指标 + 流量趋势 + 资源概览 + 登录设备。
  *
- * 改密入口现在有两处：顶栏账号菜单（快捷）与「登录设备」卡下方的
- * 「账户安全」卡（常驻、可发现）。两处打开的是同一个 `ChangePasswordDialog`，
- * 校验、错误与 toast 只有一份实现。
+ * 改密入口只在顶栏账号菜单（AppShell 里唯一挂载），概览不再重复放一张卡。
  */
 export default function MeOverviewPage() {
   useI18n();
@@ -176,13 +173,6 @@ export default function MeOverviewPage() {
 
       {/* 登录设备独占整宽：不再和另一张卡并排，避免一高一矮的底边错位。 */}
       <LoginDevicesCard />
-
-      {/*
-        账户安全只放改密一个动作，独立成卡而不是塞进「登录设备」：
-        设备卡的头已经有「退出其他设备」，两个语义不同的动作并排会互相稀释；
-        独立卡也让这块在以后加 2FA / 第三方登录时不用再挪位置。
-      */}
-      <AccountSecurityCard />
     </div>
   );
 }

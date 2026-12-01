@@ -46,6 +46,7 @@ function leaveToLogin() {
  *
  * 「退出其他设备」属于卡片级动作，放在 CardHeader 里与标题同一行；
  * 不再落到列表上方，避免 1440 下出现「左上标题 + 右下按钮」的错位。
+ * 设备多时只有列表限高滚动（`scrollable`），卡头始终在滚动区外可见。
  *
  * 当前设备行只展示、不提供退出入口；只有当前会话时按钮置灰，
  * 并在列表下方说明原因（「只有当前设备在登录」）。
@@ -134,6 +135,7 @@ export function LoginDevicesCard() {
           revokingId={revoke.isPending ? revoke.variables : null}
           protectCurrent
           emptySize="default"
+          scrollable
         />
 
         {onlyCurrent ? (

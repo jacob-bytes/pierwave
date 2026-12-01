@@ -4510,11 +4510,7 @@ const en = {
         error: "Could not create the forward chain. Please try again.",
       },
     },
-    accountSecurityTitle: "Account security",
-    accountSecurityDesc:
-      "After a change, other devices are signed out and must sign in again; this device stays signed in.",
     currentAccount: "Current account",
-    changePassword: "Change password",
     secretError: {
       title: "Subscription temporarily unavailable",
       description:

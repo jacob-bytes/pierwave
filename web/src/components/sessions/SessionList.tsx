@@ -43,6 +43,11 @@ interface SessionListProps {
   emptyDesc?: string;
   /** 空态尺寸：用户端概览默认页面级（default），管理端弹窗可用 sm。 */
   emptySize?: "default" | "sm";
+  /**
+   * 只在「有数据」时把列表限高并卡内滚动（用户端概览用）。
+   * 空态 / 错误态 / 加载态保持自然高度，不会被裁进 360px 的框里。
+   */
+  scrollable?: boolean;
   className?: string;
 }
 
@@ -64,6 +69,7 @@ export function SessionList({
   emptyTitle,
   emptyDesc,
   emptySize = "sm",
+  scrollable = false,
   className,
 }: SessionListProps) {
   useI18n();
@@ -107,7 +113,21 @@ export function SessionList({
 
   return (
     <div className={cn("space-y-2", className)}>
-      <ul className="divide-y divide-border rounded-xl border">
+      {/*
+        设备多时只滚列表本身（卡头在滚动区外）。`max-h` 到内容才触发滚动条；
+        底部 `pb-2` 是滚到底时最后一行与容器下沿的呼吸位，避免被圆角 / 边框切边。
+        `tabIndex=0` 让滚动区可被键盘聚焦（Safari 不会自动给滚动容器 Tab 停靠点），
+        聚焦后方向键 / PageDown 可滚动；焦点环由 index.css 的统一规则提供。
+      */}
+      <ul
+        data-slot={scrollable ? "session-list-scroll" : undefined}
+        tabIndex={scrollable ? 0 : undefined}
+        className={cn(
+          "divide-y divide-border rounded-xl border",
+          scrollable &&
+            "max-h-[320px] overflow-y-auto overscroll-y-contain pb-2 sm:max-h-[360px]",
+        )}
+      >
         {rows.map((session) => {
           const revoking = revokingId === session.id;
           const device = deviceSummary(session.user_agent);
