@@ -166,13 +166,15 @@ test("plan-card animations respect prefers-reduced-motion", () => {
   assert.match(css, /stroke-dashoffset: var\(--ring-offset\);/);
 });
 
-test("overview traffic card matches the demo: title + legend + total chip", () => {
+test("overview traffic card matches the demo: title + legend + 7/30 switch + total chip", () => {
   const overview = read("pages/me/Overview.tsx");
-  // 卡片头照 demo：标题在左，图例 + 「近 7 天 X」chip 在右。
+  // 卡片头：标题在左，图例 + 范围切换 + 「近 7 / 30 天 X」chip 在右。
   assert.match(overview, /t\("me\.traffic\.title"\)/);
   assert.match(overview, /<MeTrafficLegend \/>/);
-  assert.match(overview, /<MeTrafficTotalChip total=\{total\} \/>/);
-  assert.match(overview, /trafficBarTotal\(traffic\.data\?\.days\)/);
+  assert.match(overview, /<MeTrafficRangeSwitch value=\{range\} onChange=\{setRange\} \/>/);
+  assert.match(overview, /<MeTrafficTotalChip total=\{total\} range=\{range\} \/>/);
+  assert.match(overview, /trafficBarTotal\(meTrafficSlots\(traffic\.data\?\.days, range\)\)/);
+  assert.match(overview, /<MeTrafficBars days=\{traffic\.data\?\.days \?\? \[\]\} range=\{range\} \/>/);
   // 概览不再复用管理端的 recharts 流量图 / 图例。
   assert.doesNotMatch(overview, /components\/overview\/TrafficChart/);
   assert.doesNotMatch(overview, /<TrafficChart/);
@@ -200,16 +202,27 @@ test("overview passes the 7-day series to the package card", () => {
 
 test("new me i18n keys exist in both dictionaries and dead keys are gone", () => {
   for (const dict of [zh, en]) {
-    assert.equal(typeof hasKey(dict, "me.traffic.window"), "string");
+    assert.equal(typeof hasKey(dict, "me.traffic.range7"), "string");
+    assert.equal(typeof hasKey(dict, "me.traffic.range30"), "string");
+    assert.equal(typeof hasKey(dict, "me.traffic.rangeAria"), "string");
     assert.equal(typeof hasKey(dict, "me.traffic.title"), "string");
     assert.equal(typeof hasKey(dict, "me.traffic.total"), "string");
     assert.equal(typeof hasKey(dict, "me.traffic.chipTitle"), "string");
     assert.equal(hasKey(dict, "me.onlyOwnData"), undefined);
+    // 独立用量页删除后，这些键不能再留在词典里。
+    assert.equal(hasKey(dict, ["me", "tabs", "usage"].join(".")), undefined);
+    assert.equal(
+      hasKey(dict, ["me", "pages", "usage", "title"].join(".")),
+      undefined,
+    );
+    assert.equal(hasKey(dict, ["me", "usage"].join(".")), undefined);
   }
-  assert.equal(hasKey(zh, "me.traffic.window"), "近 7 天");
-  assert.match(hasKey(en, "me.traffic.window"), /last 7 days/i);
-  assert.equal(hasKey(zh, "me.traffic.title"), "近 7 天用量");
-  assert.match(hasKey(en, "me.traffic.title"), /last 7 days usage/i);
+  assert.equal(hasKey(zh, "me.traffic.range7"), "近 7 天");
+  assert.match(hasKey(en, "me.traffic.range7"), /last 7 days/i);
+  assert.equal(hasKey(zh, "me.traffic.range30"), "近 30 天");
+  assert.match(hasKey(en, "me.traffic.range30"), /last 30 days/i);
+  assert.equal(hasKey(zh, "me.traffic.title"), "流量用量");
+  assert.match(hasKey(en, "me.traffic.title"), /traffic usage/i);
   assert.equal(hasKey(zh, "me.traffic.total"), "合计");
   assert.match(hasKey(en, "me.traffic.total"), /total/i);
   assert.equal(hasKey(zh, "me.traffic.chipTitle"), "按 UTC+8 自然日统计");

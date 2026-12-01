@@ -1,0 +1,1870 @@
+{
+  "base": "http://127.0.0.1:62544",
+  "dist": "web/dist",
+  "generatedAt": "2026-12-01T14:51:04.065Z",
+  "screenshots": [
+    "traffic-7d-1440-dark.png",
+    "overview-7d-1440-dark.png",
+    "traffic-30d-tooltip-1440-dark.png",
+    "traffic-30d-1440-dark.png",
+    "overview-30d-1440-dark.png",
+    "traffic-7d-390-dark.png",
+    "traffic-30d-390-dark.png",
+    "traffic-7d-1440-light.png",
+    "traffic-30d-1440-light.png",
+    "traffic-7d-390-light.png",
+    "traffic-30d-390-light.png"
+  ],
+  "checks": [
+    {
+      "name": "1440/dark: 默认只请求 7 天且只发一次（套餐卡与流量卡共用缓存）",
+      "ok": true,
+      "detail": "[{\"days\":7,\"url\":\"/api/v1/me/traffic?days=7\"}]"
+    },
+    {
+      "name": "1440/dark: 7 天 = 7 根柱 / 7 个日期刻度",
+      "ok": true,
+      "detail": "{\"bars\":{\"count\":7,\"dataBars\":\"7\",\"scrollWidth\":468,\"clientWidth\":468,\"first\":{\"left\":208,\"top\":448.765625,\"right\":274.84375,\"bottom\":660.765625,\"width\":66.84375,\"height\":212},\"last\":{\"left\":609.140625,\"top\":448.765625,\"right\":675.984375,\"bottom\":660.765625,\"width\":66.84375,\"height\":212}},\"ticks\":{\"count\":7,\"texts\":[\"11/25\",\"11/26\",\"11/27\",\"11/28\",\"11/29\",\"11/30\",\"12/1\"],\"first\":{\"left\":225.578125,\"top\":664.765625,\"right\":257.265625,\"bottom\":682.359375,\"width\":31.6875,\"height\":17.59375},\"last\":{\"left\":630.015625,\"top\":664.765625,\"right\":655.109375,\"bottom\":682.359375,\"width\":25.09375,\"height\":17.59375}}}"
+    },
+    {
+      "name": "1440/dark: chip 是「近 7 天」且总量 = 7 天下行 + 上行",
+      "ok": true,
+      "detail": "{\"chip\":{\"text\":\"近 7 天21.8GB\",\"range\":\"7\"},\"expected\":\"21.8 GB\"}"
+    },
+    {
+      "name": "1440/dark: 7 天 x 轴日期逐日显示",
+      "ok": true,
+      "detail": "[\"11/25\",\"11/26\",\"11/27\",\"11/28\",\"11/29\",\"11/30\",\"12/1\"]"
+    },
+    {
+      "name": "1440/dark/7d: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":{\"width\":1440,\"height\":1000},\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"cardScrollWidth\":592,\"cardClientWidth\":592,\"barsScrollWidth\":468,\"barsClientWidth\":468}"
+    },
+    {
+      "name": "1440/dark/7d: 7 / 30 切换控件两枚按钮同一行、不换行",
+      "ok": true,
+      "detail": "{\"options\":[{\"range\":\"7\",\"text\":\"近 7 天\",\"pressed\":\"true\",\"left\":475.6875,\"top\":401.765625,\"right\":533.890625,\"bottom\":429.765625,\"width\":58.203125,\"height\":28},{\"range\":\"30\",\"text\":\"近 30 天\",\"pressed\":\"false\",\"left\":535.890625,\"top\":401.765625,\"right\":603.296875,\"bottom\":429.765625,\"width\":67.40625,\"height\":28}],\"rows\":[402],\"box\":{\"left\":472.6875,\"top\":398.765625,\"right\":606.296875,\"bottom\":432.765625,\"width\":133.609375,\"height\":34},\"scrollWidth\":132,\"clientWidth\":132}"
+    },
+    {
+      "name": "1440/dark/7d: 7 天时切换按钮「近 7 天」为选中态",
+      "ok": true,
+      "detail": "[{\"range\":\"7\",\"text\":\"近 7 天\",\"pressed\":\"true\",\"left\":475.6875,\"top\":401.765625,\"right\":533.890625,\"bottom\":429.765625,\"width\":58.203125,\"height\":28},{\"range\":\"30\",\"text\":\"近 30 天\",\"pressed\":\"false\",\"left\":535.890625,\"top\":401.765625,\"right\":603.296875,\"bottom\":429.765625,\"width\":67.40625,\"height\":28}]"
+    },
+    {
+      "name": "1440/dark: 切到 30 天触发一次 days=30 请求",
+      "ok": true,
+      "detail": "[{\"days\":7,\"url\":\"/api/v1/me/traffic?days=7\"},{\"days\":30,\"url\":\"/api/v1/me/traffic?days=30\"}]"
+    },
+    {
+      "name": "1440/dark: 30 天 = 30 根柱 / 6 个日期刻度",
+      "ok": true,
+      "detail": "{\"bars\":{\"count\":30,\"dataBars\":\"30\",\"scrollWidth\":468,\"clientWidth\":468,\"first\":{\"left\":208,\"top\":448.765625,\"right\":223.59375,\"bottom\":660.765625,\"width\":15.59375,\"height\":212},\"last\":{\"left\":660.390625,\"top\":448.765625,\"right\":676,\"bottom\":660.765625,\"width\":15.609375,\"height\":212}},\"ticks\":{\"count\":6,\"texts\":[\"11/2\",\"11/8\",\"11/14\",\"11/19\",\"11/25\",\"12/1\"],\"first\":{\"left\":203.25,\"top\":664.765625,\"right\":228.34375,\"bottom\":682.359375,\"width\":25.09375,\"height\":17.59375},\"last\":{\"left\":655.640625,\"top\":664.765625,\"right\":680.734375,\"bottom\":682.359375,\"width\":25.09375,\"height\":17.59375}}}"
+    },
+    {
+      "name": "1440/dark: 30 天 x 轴保留首尾共 6 个刻度",
+      "ok": true,
+      "detail": "{\"actual\":[\"11/2\",\"11/8\",\"11/14\",\"11/19\",\"11/25\",\"12/1\"],\"expected\":[\"11/2\",\"11/8\",\"11/14\",\"11/19\",\"11/25\",\"12/1\"]}"
+    },
+    {
+      "name": "1440/dark: chip 是「近 30 天」且总量 = 30 天下行 + 上行",
+      "ok": true,
+      "detail": "{\"chip\":{\"text\":\"近 30 天87GB\",\"range\":\"30\"},\"expected\":\"87 GB\"}"
+    },
+    {
+      "name": "1440/dark: 30 根柱比 7 根更细（柱槽宽度随范围缩小）",
+      "ok": true,
+      "detail": "{\"width7\":66.84375,\"width30\":15.59375}"
+    },
+    {
+      "name": "1440/dark/30d: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":{\"width\":1440,\"height\":1000},\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"cardScrollWidth\":592,\"cardClientWidth\":592,\"barsScrollWidth\":468,\"barsClientWidth\":468}"
+    },
+    {
+      "name": "1440/dark/30d: 7 / 30 切换控件两枚按钮同一行、不换行",
+      "ok": true,
+      "detail": "{\"options\":[{\"range\":\"7\",\"text\":\"近 7 天\",\"pressed\":\"false\",\"left\":477.171875,\"top\":401.765625,\"right\":535.375,\"bottom\":429.765625,\"width\":58.203125,\"height\":28},{\"range\":\"30\",\"text\":\"近 30 天\",\"pressed\":\"true\",\"left\":537.375,\"top\":401.765625,\"right\":604.78125,\"bottom\":429.765625,\"width\":67.40625,\"height\":28}],\"rows\":[402],\"box\":{\"left\":474.171875,\"top\":398.765625,\"right\":607.78125,\"bottom\":432.765625,\"width\":133.609375,\"height\":34},\"scrollWidth\":132,\"clientWidth\":132}"
+    },
+    {
+      "name": "1440/dark/30d: 30 天时切换按钮「近 30 天」为选中态",
+      "ok": true,
+      "detail": "[{\"range\":\"7\",\"text\":\"近 7 天\",\"pressed\":\"false\",\"left\":477.171875,\"top\":401.765625,\"right\":535.375,\"bottom\":429.765625,\"width\":58.203125,\"height\":28},{\"range\":\"30\",\"text\":\"近 30 天\",\"pressed\":\"true\",\"left\":537.375,\"top\":401.765625,\"right\":604.78125,\"bottom\":429.765625,\"width\":67.40625,\"height\":28}]"
+    },
+    {
+      "name": "1440/dark: 30 天 tooltip 保留日期 / 下行 / 上行 / 合计",
+      "ok": true,
+      "detail": "{\"tooltip\":{\"text\":\"12/1下行3.3 GB上行512 MB合计3.8 GB累计87 GB\",\"box\":{\"left\":540,\"top\":456.765625,\"right\":716,\"bottom\":606.421875,\"width\":176,\"height\":149.65625}},\"lastDay\":{\"date\":\"2026-12-01\",\"weighted\":4080218931.2,\"downlink\":3543348019.2,\"uplink\":536870912}}"
+    },
+    {
+      "name": "1440/dark: 切回 7 天命中缓存，不再重复请求 days=7",
+      "ok": true,
+      "detail": "{\"requests\":[{\"days\":7,\"url\":\"/api/v1/me/traffic?days=7\"},{\"days\":30,\"url\":\"/api/v1/me/traffic?days=30\"}],\"bars\":{\"count\":7,\"dataBars\":\"7\",\"scrollWidth\":468,\"clientWidth\":468,\"first\":{\"left\":208,\"top\":448.765625,\"right\":274.84375,\"bottom\":660.765625,\"width\":66.84375,\"height\":212},\"last\":{\"left\":609.140625,\"top\":448.765625,\"right\":675.984375,\"bottom\":660.765625,\"width\":66.84375,\"height\":212}},\"chip\":{\"text\":\"近 7 天21.8GB\",\"range\":\"7\"}}"
+    },
+    {
+      "name": "1440/dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "390/dark: 默认只请求 7 天且只发一次（套餐卡与流量卡共用缓存）",
+      "ok": true,
+      "detail": "[{\"days\":7,\"url\":\"/api/v1/me/traffic?days=7\"}]"
+    },
+    {
+      "name": "390/dark: 7 天 = 7 根柱 / 7 个日期刻度",
+      "ok": true,
+      "detail": "{\"bars\":{\"count\":7,\"dataBars\":\"7\",\"scrollWidth\":234,\"clientWidth\":234,\"first\":{\"left\":76,\"top\":559.265625,\"right\":109.421875,\"bottom\":771.265625,\"width\":33.421875,\"height\":212},\"last\":{\"left\":276.5625,\"top\":559.265625,\"right\":309.984375,\"bottom\":771.265625,\"width\":33.421875,\"height\":212}},\"ticks\":{\"count\":7,\"texts\":[\"11/25\",\"11/26\",\"11/27\",\"11/28\",\"11/29\",\"11/30\",\"12/1\"],\"first\":{\"left\":77.546875,\"top\":775.265625,\"right\":107.859375,\"bottom\":792.859375,\"width\":30.3125,\"height\":17.59375},\"last\":{\"left\":281.2890625,\"top\":775.265625,\"right\":305.2734375,\"bottom\":792.859375,\"width\":23.984375,\"height\":17.59375}}}"
+    },
+    {
+      "name": "390/dark: chip 是「近 7 天」且总量 = 7 天下行 + 上行",
+      "ok": true,
+      "detail": "{\"chip\":{\"text\":\"近 7 天21.8GB\",\"range\":\"7\"},\"expected\":\"21.8 GB\"}"
+    },
+    {
+      "name": "390/dark: 7 天 x 轴日期逐日显示",
+      "ok": true,
+      "detail": "[\"11/25\",\"11/26\",\"11/27\",\"11/28\",\"11/29\",\"11/30\",\"12/1\"]"
+    },
+    {
+      "name": "390/dark/7d: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":{\"width\":390,\"height\":844},\"mainScrollWidth\":390,\"mainClientWidth\":390,\"cardScrollWidth\":342,\"cardClientWidth\":342,\"barsScrollWidth\":234,\"barsClientWidth\":234}"
+    },
+    {
+      "name": "390/dark/7d: 7 / 30 切换控件两枚按钮同一行、不换行",
+      "ok": true,
+      "detail": "{\"options\":[{\"range\":\"7\",\"text\":\"近 7 天\",\"pressed\":\"true\",\"left\":101.6875,\"top\":500.265625,\"right\":159.890625,\"bottom\":540.265625,\"width\":58.203125,\"height\":40},{\"range\":\"30\",\"text\":\"近 30 天\",\"pressed\":\"false\",\"left\":161.890625,\"top\":500.265625,\"right\":229.296875,\"bottom\":540.265625,\"width\":67.40625,\"height\":40}],\"rows\":[500],\"box\":{\"left\":98.6875,\"top\":497.265625,\"right\":232.296875,\"bottom\":543.265625,\"width\":133.609375,\"height\":46},\"scrollWidth\":132,\"clientWidth\":132}"
+    },
+    {
+      "name": "390/dark/7d: 7 天时切换按钮「近 7 天」为选中态",
+      "ok": true,
+      "detail": "[{\"range\":\"7\",\"text\":\"近 7 天\",\"pressed\":\"true\",\"left\":101.6875,\"top\":500.265625,\"right\":159.890625,\"bottom\":540.265625,\"width\":58.203125,\"height\":40},{\"range\":\"30\",\"text\":\"近 30 天\",\"pressed\":\"false\",\"left\":161.890625,\"top\":500.265625,\"right\":229.296875,\"bottom\":540.265625,\"width\":67.40625,\"height\":40}]"
+    },
+    {
+      "name": "390/dark: 切到 30 天触发一次 days=30 请求",
+      "ok": true,
+      "detail": "[{\"days\":7,\"url\":\"/api/v1/me/traffic?days=7\"},{\"days\":30,\"url\":\"/api/v1/me/traffic?days=30\"}]"
+    },
+    {
+      "name": "390/dark: 30 天 = 30 根柱 / 6 个日期刻度",
+      "ok": true,
+      "detail": "{\"bars\":{\"count\":30,\"dataBars\":\"30\",\"scrollWidth\":234,\"clientWidth\":234,\"first\":{\"left\":76,\"top\":536.265625,\"right\":83.796875,\"bottom\":748.265625,\"width\":7.796875,\"height\":212},\"last\":{\"left\":302.1875,\"top\":536.265625,\"right\":310,\"bottom\":748.265625,\"width\":7.8125,\"height\":212}},\"ticks\":{\"count\":6,\"texts\":[\"11/2\",\"11/8\",\"11/14\",\"11/19\",\"11/25\",\"12/1\"],\"first\":{\"left\":67.8984375,\"top\":752.265625,\"right\":91.8828125,\"bottom\":769.859375,\"width\":23.984375,\"height\":17.59375},\"last\":{\"left\":294.1015625,\"top\":752.265625,\"right\":318.0859375,\"bottom\":769.859375,\"width\":23.984375,\"height\":17.59375}}}"
+    },
+    {
+      "name": "390/dark: 30 天 x 轴保留首尾共 6 个刻度",
+      "ok": true,
+      "detail": "{\"actual\":[\"11/2\",\"11/8\",\"11/14\",\"11/19\",\"11/25\",\"12/1\"],\"expected\":[\"11/2\",\"11/8\",\"11/14\",\"11/19\",\"11/25\",\"12/1\"]}"
+    },
+    {
+      "name": "390/dark: chip 是「近 30 天」且总量 = 30 天下行 + 上行",
+      "ok": true,
+      "detail": "{\"chip\":{\"text\":\"近 30 天87GB\",\"range\":\"30\"},\"expected\":\"87 GB\"}"
+    },
+    {
+      "name": "390/dark: 30 根柱比 7 根更细（柱槽宽度随范围缩小）",
+      "ok": true,
+      "detail": "{\"width7\":33.421875,\"width30\":7.796875}"
+    },
+    {
+      "name": "390/dark/30d: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":{\"width\":390,\"height\":844},\"mainScrollWidth\":390,\"mainClientWidth\":390,\"cardScrollWidth\":342,\"cardClientWidth\":342,\"barsScrollWidth\":234,\"barsClientWidth\":234}"
+    },
+    {
+      "name": "390/dark/30d: 7 / 30 切换控件两枚按钮同一行、不换行",
+      "ok": true,
+      "detail": "{\"options\":[{\"range\":\"7\",\"text\":\"近 7 天\",\"pressed\":\"false\",\"left\":103.171875,\"top\":477.265625,\"right\":161.375,\"bottom\":517.265625,\"width\":58.203125,\"height\":40},{\"range\":\"30\",\"text\":\"近 30 天\",\"pressed\":\"true\",\"left\":163.375,\"top\":477.265625,\"right\":230.78125,\"bottom\":517.265625,\"width\":67.40625,\"height\":40}],\"rows\":[477],\"box\":{\"left\":100.171875,\"top\":474.265625,\"right\":233.78125,\"bottom\":520.265625,\"width\":133.609375,\"height\":46},\"scrollWidth\":132,\"clientWidth\":132}"
+    },
+    {
+      "name": "390/dark/30d: 30 天时切换按钮「近 30 天」为选中态",
+      "ok": true,
+      "detail": "[{\"range\":\"7\",\"text\":\"近 7 天\",\"pressed\":\"false\",\"left\":103.171875,\"top\":477.265625,\"right\":161.375,\"bottom\":517.265625,\"width\":58.203125,\"height\":40},{\"range\":\"30\",\"text\":\"近 30 天\",\"pressed\":\"true\",\"left\":163.375,\"top\":477.265625,\"right\":230.78125,\"bottom\":517.265625,\"width\":67.40625,\"height\":40}]"
+    },
+    {
+      "name": "390/dark: 30 天 tooltip 保留日期 / 下行 / 上行 / 合计",
+      "ok": true,
+      "detail": "{\"tooltip\":{\"text\":\"12/1下行3.3 GB上行512 MB合计3.8 GB累计87 GB\",\"box\":{\"left\":166,\"top\":544.265625,\"right\":342,\"bottom\":693.921875,\"width\":176,\"height\":149.65625}},\"lastDay\":{\"date\":\"2026-12-01\",\"weighted\":4080218931.2,\"downlink\":3543348019.2,\"uplink\":536870912}}"
+    },
+    {
+      "name": "390/dark: 切回 7 天命中缓存，不再重复请求 days=7",
+      "ok": true,
+      "detail": "{\"requests\":[{\"days\":7,\"url\":\"/api/v1/me/traffic?days=7\"},{\"days\":30,\"url\":\"/api/v1/me/traffic?days=30\"}],\"bars\":{\"count\":7,\"dataBars\":\"7\",\"scrollWidth\":234,\"clientWidth\":234,\"first\":{\"left\":76,\"top\":536.265625,\"right\":109.421875,\"bottom\":748.265625,\"width\":33.421875,\"height\":212},\"last\":{\"left\":276.5625,\"top\":536.265625,\"right\":309.984375,\"bottom\":748.265625,\"width\":33.421875,\"height\":212}},\"chip\":{\"text\":\"近 7 天21.8GB\",\"range\":\"7\"}}"
+    },
+    {
+      "name": "390/dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "1440/light: 默认只请求 7 天且只发一次（套餐卡与流量卡共用缓存）",
+      "ok": true,
+      "detail": "[{\"days\":7,\"url\":\"/api/v1/me/traffic?days=7\"}]"
+    },
+    {
+      "name": "1440/light: 7 天 = 7 根柱 / 7 个日期刻度",
+      "ok": true,
+      "detail": "{\"bars\":{\"count\":7,\"dataBars\":\"7\",\"scrollWidth\":468,\"clientWidth\":468,\"first\":{\"left\":208,\"top\":448.765625,\"right\":274.84375,\"bottom\":660.765625,\"width\":66.84375,\"height\":212},\"last\":{\"left\":609.140625,\"top\":448.765625,\"right\":675.984375,\"bottom\":660.765625,\"width\":66.84375,\"height\":212}},\"ticks\":{\"count\":7,\"texts\":[\"11/25\",\"11/26\",\"11/27\",\"11/28\",\"11/29\",\"11/30\",\"12/1\"],\"first\":{\"left\":225.578125,\"top\":664.765625,\"right\":257.265625,\"bottom\":682.359375,\"width\":31.6875,\"height\":17.59375},\"last\":{\"left\":630.015625,\"top\":664.765625,\"right\":655.109375,\"bottom\":682.359375,\"width\":25.09375,\"height\":17.59375}}}"
+    },
+    {
+      "name": "1440/light: chip 是「近 7 天」且总量 = 7 天下行 + 上行",
+      "ok": true,
+      "detail": "{\"chip\":{\"text\":\"近 7 天21.8GB\",\"range\":\"7\"},\"expected\":\"21.8 GB\"}"
+    },
+    {
+      "name": "1440/light: 7 天 x 轴日期逐日显示",
+      "ok": true,
+      "detail": "[\"11/25\",\"11/26\",\"11/27\",\"11/28\",\"11/29\",\"11/30\",\"12/1\"]"
+    },
+    {
+      "name": "1440/light/7d: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":{\"width\":1440,\"height\":1000},\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"cardScrollWidth\":592,\"cardClientWidth\":592,\"barsScrollWidth\":468,\"barsClientWidth\":468}"
+    },
+    {
+      "name": "1440/light/7d: 7 / 30 切换控件两枚按钮同一行、不换行",
+      "ok": true,
+      "detail": "{\"options\":[{\"range\":\"7\",\"text\":\"近 7 天\",\"pressed\":\"true\",\"left\":475.6875,\"top\":401.765625,\"right\":533.890625,\"bottom\":429.765625,\"width\":58.203125,\"height\":28},{\"range\":\"30\",\"text\":\"近 30 天\",\"pressed\":\"false\",\"left\":535.890625,\"top\":401.765625,\"right\":603.296875,\"bottom\":429.765625,\"width\":67.40625,\"height\":28}],\"rows\":[402],\"box\":{\"left\":472.6875,\"top\":398.765625,\"right\":606.296875,\"bottom\":432.765625,\"width\":133.609375,\"height\":34},\"scrollWidth\":132,\"clientWidth\":132}"
+    },
+    {
+      "name": "1440/light/7d: 7 天时切换按钮「近 7 天」为选中态",
+      "ok": true,
+      "detail": "[{\"range\":\"7\",\"text\":\"近 7 天\",\"pressed\":\"true\",\"left\":475.6875,\"top\":401.765625,\"right\":533.890625,\"bottom\":429.765625,\"width\":58.203125,\"height\":28},{\"range\":\"30\",\"text\":\"近 30 天\",\"pressed\":\"false\",\"left\":535.890625,\"top\":401.765625,\"right\":603.296875,\"bottom\":429.765625,\"width\":67.40625,\"height\":28}]"
+    },
+    {
+      "name": "1440/light: 切到 30 天触发一次 days=30 请求",
+      "ok": true,
+      "detail": "[{\"days\":7,\"url\":\"/api/v1/me/traffic?days=7\"},{\"days\":30,\"url\":\"/api/v1/me/traffic?days=30\"}]"
+    },
+    {
+      "name": "1440/light: 30 天 = 30 根柱 / 6 个日期刻度",
+      "ok": true,
+      "detail": "{\"bars\":{\"count\":30,\"dataBars\":\"30\",\"scrollWidth\":468,\"clientWidth\":468,\"first\":{\"left\":208,\"top\":448.765625,\"right\":223.59375,\"bottom\":660.765625,\"width\":15.59375,\"height\":212},\"last\":{\"left\":660.390625,\"top\":448.765625,\"right\":676,\"bottom\":660.765625,\"width\":15.609375,\"height\":212}},\"ticks\":{\"count\":6,\"texts\":[\"11/2\",\"11/8\",\"11/14\",\"11/19\",\"11/25\",\"12/1\"],\"first\":{\"left\":203.25,\"top\":664.765625,\"right\":228.34375,\"bottom\":682.359375,\"width\":25.09375,\"height\":17.59375},\"last\":{\"left\":655.640625,\"top\":664.765625,\"right\":680.734375,\"bottom\":682.359375,\"width\":25.09375,\"height\":17.59375}}}"
+    },
+    {
+      "name": "1440/light: 30 天 x 轴保留首尾共 6 个刻度",
+      "ok": true,
+      "detail": "{\"actual\":[\"11/2\",\"11/8\",\"11/14\",\"11/19\",\"11/25\",\"12/1\"],\"expected\":[\"11/2\",\"11/8\",\"11/14\",\"11/19\",\"11/25\",\"12/1\"]}"
+    },
+    {
+      "name": "1440/light: chip 是「近 30 天」且总量 = 30 天下行 + 上行",
+      "ok": true,
+      "detail": "{\"chip\":{\"text\":\"近 30 天87GB\",\"range\":\"30\"},\"expected\":\"87 GB\"}"
+    },
+    {
+      "name": "1440/light: 30 根柱比 7 根更细（柱槽宽度随范围缩小）",
+      "ok": true,
+      "detail": "{\"width7\":66.84375,\"width30\":15.59375}"
+    },
+    {
+      "name": "1440/light/30d: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":{\"width\":1440,\"height\":1000},\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"cardScrollWidth\":592,\"cardClientWidth\":592,\"barsScrollWidth\":468,\"barsClientWidth\":468}"
+    },
+    {
+      "name": "1440/light/30d: 7 / 30 切换控件两枚按钮同一行、不换行",
+      "ok": true,
+      "detail": "{\"options\":[{\"range\":\"7\",\"text\":\"近 7 天\",\"pressed\":\"false\",\"left\":477.171875,\"top\":401.765625,\"right\":535.375,\"bottom\":429.765625,\"width\":58.203125,\"height\":28},{\"range\":\"30\",\"text\":\"近 30 天\",\"pressed\":\"true\",\"left\":537.375,\"top\":401.765625,\"right\":604.78125,\"bottom\":429.765625,\"width\":67.40625,\"height\":28}],\"rows\":[402],\"box\":{\"left\":474.171875,\"top\":398.765625,\"right\":607.78125,\"bottom\":432.765625,\"width\":133.609375,\"height\":34},\"scrollWidth\":132,\"clientWidth\":132}"
+    },
+    {
+      "name": "1440/light/30d: 30 天时切换按钮「近 30 天」为选中态",
+      "ok": true,
+      "detail": "[{\"range\":\"7\",\"text\":\"近 7 天\",\"pressed\":\"false\",\"left\":477.171875,\"top\":401.765625,\"right\":535.375,\"bottom\":429.765625,\"width\":58.203125,\"height\":28},{\"range\":\"30\",\"text\":\"近 30 天\",\"pressed\":\"true\",\"left\":537.375,\"top\":401.765625,\"right\":604.78125,\"bottom\":429.765625,\"width\":67.40625,\"height\":28}]"
+    },
+    {
+      "name": "1440/light: 30 天 tooltip 保留日期 / 下行 / 上行 / 合计",
+      "ok": true,
+      "detail": "{\"tooltip\":{\"text\":\"12/1下行3.3 GB上行512 MB合计3.8 GB累计87 GB\",\"box\":{\"left\":540,\"top\":456.765625,\"right\":716,\"bottom\":606.421875,\"width\":176,\"height\":149.65625}},\"lastDay\":{\"date\":\"2026-12-01\",\"weighted\":4080218931.2,\"downlink\":3543348019.2,\"uplink\":536870912}}"
+    },
+    {
+      "name": "1440/light: 切回 7 天命中缓存，不再重复请求 days=7",
+      "ok": true,
+      "detail": "{\"requests\":[{\"days\":7,\"url\":\"/api/v1/me/traffic?days=7\"},{\"days\":30,\"url\":\"/api/v1/me/traffic?days=30\"}],\"bars\":{\"count\":7,\"dataBars\":\"7\",\"scrollWidth\":468,\"clientWidth\":468,\"first\":{\"left\":208,\"top\":448.765625,\"right\":274.84375,\"bottom\":660.765625,\"width\":66.84375,\"height\":212},\"last\":{\"left\":609.140625,\"top\":448.765625,\"right\":675.984375,\"bottom\":660.765625,\"width\":66.84375,\"height\":212}},\"chip\":{\"text\":\"近 7 天21.8GB\",\"range\":\"7\"}}"
+    },
+    {
+      "name": "1440/light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "390/light: 默认只请求 7 天且只发一次（套餐卡与流量卡共用缓存）",
+      "ok": true,
+      "detail": "[{\"days\":7,\"url\":\"/api/v1/me/traffic?days=7\"}]"
+    },
+    {
+      "name": "390/light: 7 天 = 7 根柱 / 7 个日期刻度",
+      "ok": true,
+      "detail": "{\"bars\":{\"count\":7,\"dataBars\":\"7\",\"scrollWidth\":234,\"clientWidth\":234,\"first\":{\"left\":76,\"top\":559.265625,\"right\":109.421875,\"bottom\":771.265625,\"width\":33.421875,\"height\":212},\"last\":{\"left\":276.5625,\"top\":559.265625,\"right\":309.984375,\"bottom\":771.265625,\"width\":33.421875,\"height\":212}},\"ticks\":{\"count\":7,\"texts\":[\"11/25\",\"11/26\",\"11/27\",\"11/28\",\"11/29\",\"11/30\",\"12/1\"],\"first\":{\"left\":77.546875,\"top\":775.265625,\"right\":107.859375,\"bottom\":792.859375,\"width\":30.3125,\"height\":17.59375},\"last\":{\"left\":281.2890625,\"top\":775.265625,\"right\":305.2734375,\"bottom\":792.859375,\"width\":23.984375,\"height\":17.59375}}}"
+    },
+    {
+      "name": "390/light: chip 是「近 7 天」且总量 = 7 天下行 + 上行",
+      "ok": true,
+      "detail": "{\"chip\":{\"text\":\"近 7 天21.8GB\",\"range\":\"7\"},\"expected\":\"21.8 GB\"}"
+    },
+    {
+      "name": "390/light: 7 天 x 轴日期逐日显示",
+      "ok": true,
+      "detail": "[\"11/25\",\"11/26\",\"11/27\",\"11/28\",\"11/29\",\"11/30\",\"12/1\"]"
+    },
+    {
+      "name": "390/light/7d: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":{\"width\":390,\"height\":844},\"mainScrollWidth\":390,\"mainClientWidth\":390,\"cardScrollWidth\":342,\"cardClientWidth\":342,\"barsScrollWidth\":234,\"barsClientWidth\":234}"
+    },
+    {
+      "name": "390/light/7d: 7 / 30 切换控件两枚按钮同一行、不换行",
+      "ok": true,
+      "detail": "{\"options\":[{\"range\":\"7\",\"text\":\"近 7 天\",\"pressed\":\"true\",\"left\":101.6875,\"top\":500.265625,\"right\":159.890625,\"bottom\":540.265625,\"width\":58.203125,\"height\":40},{\"range\":\"30\",\"text\":\"近 30 天\",\"pressed\":\"false\",\"left\":161.890625,\"top\":500.265625,\"right\":229.296875,\"bottom\":540.265625,\"width\":67.40625,\"height\":40}],\"rows\":[500],\"box\":{\"left\":98.6875,\"top\":497.265625,\"right\":232.296875,\"bottom\":543.265625,\"width\":133.609375,\"height\":46},\"scrollWidth\":132,\"clientWidth\":132}"
+    },
+    {
+      "name": "390/light/7d: 7 天时切换按钮「近 7 天」为选中态",
+      "ok": true,
+      "detail": "[{\"range\":\"7\",\"text\":\"近 7 天\",\"pressed\":\"true\",\"left\":101.6875,\"top\":500.265625,\"right\":159.890625,\"bottom\":540.265625,\"width\":58.203125,\"height\":40},{\"range\":\"30\",\"text\":\"近 30 天\",\"pressed\":\"false\",\"left\":161.890625,\"top\":500.265625,\"right\":229.296875,\"bottom\":540.265625,\"width\":67.40625,\"height\":40}]"
+    },
+    {
+      "name": "390/light: 切到 30 天触发一次 days=30 请求",
+      "ok": true,
+      "detail": "[{\"days\":7,\"url\":\"/api/v1/me/traffic?days=7\"},{\"days\":30,\"url\":\"/api/v1/me/traffic?days=30\"}]"
+    },
+    {
+      "name": "390/light: 30 天 = 30 根柱 / 6 个日期刻度",
+      "ok": true,
+      "detail": "{\"bars\":{\"count\":30,\"dataBars\":\"30\",\"scrollWidth\":234,\"clientWidth\":234,\"first\":{\"left\":76,\"top\":536.265625,\"right\":83.796875,\"bottom\":748.265625,\"width\":7.796875,\"height\":212},\"last\":{\"left\":302.1875,\"top\":536.265625,\"right\":310,\"bottom\":748.265625,\"width\":7.8125,\"height\":212}},\"ticks\":{\"count\":6,\"texts\":[\"11/2\",\"11/8\",\"11/14\",\"11/19\",\"11/25\",\"12/1\"],\"first\":{\"left\":67.8984375,\"top\":752.265625,\"right\":91.8828125,\"bottom\":769.859375,\"width\":23.984375,\"height\":17.59375},\"last\":{\"left\":294.1015625,\"top\":752.265625,\"right\":318.0859375,\"bottom\":769.859375,\"width\":23.984375,\"height\":17.59375}}}"
+    },
+    {
+      "name": "390/light: 30 天 x 轴保留首尾共 6 个刻度",
+      "ok": true,
+      "detail": "{\"actual\":[\"11/2\",\"11/8\",\"11/14\",\"11/19\",\"11/25\",\"12/1\"],\"expected\":[\"11/2\",\"11/8\",\"11/14\",\"11/19\",\"11/25\",\"12/1\"]}"
+    },
+    {
+      "name": "390/light: chip 是「近 30 天」且总量 = 30 天下行 + 上行",
+      "ok": true,
+      "detail": "{\"chip\":{\"text\":\"近 30 天87GB\",\"range\":\"30\"},\"expected\":\"87 GB\"}"
+    },
+    {
+      "name": "390/light: 30 根柱比 7 根更细（柱槽宽度随范围缩小）",
+      "ok": true,
+      "detail": "{\"width7\":33.421875,\"width30\":7.796875}"
+    },
+    {
+      "name": "390/light/30d: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":{\"width\":390,\"height\":844},\"mainScrollWidth\":390,\"mainClientWidth\":390,\"cardScrollWidth\":342,\"cardClientWidth\":342,\"barsScrollWidth\":234,\"barsClientWidth\":234}"
+    },
+    {
+      "name": "390/light/30d: 7 / 30 切换控件两枚按钮同一行、不换行",
+      "ok": true,
+      "detail": "{\"options\":[{\"range\":\"7\",\"text\":\"近 7 天\",\"pressed\":\"false\",\"left\":103.171875,\"top\":477.265625,\"right\":161.375,\"bottom\":517.265625,\"width\":58.203125,\"height\":40},{\"range\":\"30\",\"text\":\"近 30 天\",\"pressed\":\"true\",\"left\":163.375,\"top\":477.265625,\"right\":230.78125,\"bottom\":517.265625,\"width\":67.40625,\"height\":40}],\"rows\":[477],\"box\":{\"left\":100.171875,\"top\":474.265625,\"right\":233.78125,\"bottom\":520.265625,\"width\":133.609375,\"height\":46},\"scrollWidth\":132,\"clientWidth\":132}"
+    },
+    {
+      "name": "390/light/30d: 30 天时切换按钮「近 30 天」为选中态",
+      "ok": true,
+      "detail": "[{\"range\":\"7\",\"text\":\"近 7 天\",\"pressed\":\"false\",\"left\":103.171875,\"top\":477.265625,\"right\":161.375,\"bottom\":517.265625,\"width\":58.203125,\"height\":40},{\"range\":\"30\",\"text\":\"近 30 天\",\"pressed\":\"true\",\"left\":163.375,\"top\":477.265625,\"right\":230.78125,\"bottom\":517.265625,\"width\":67.40625,\"height\":40}]"
+    },
+    {
+      "name": "390/light: 30 天 tooltip 保留日期 / 下行 / 上行 / 合计",
+      "ok": true,
+      "detail": "{\"tooltip\":{\"text\":\"12/1下行3.3 GB上行512 MB合计3.8 GB累计87 GB\",\"box\":{\"left\":166,\"top\":544.265625,\"right\":342,\"bottom\":693.921875,\"width\":176,\"height\":149.65625}},\"lastDay\":{\"date\":\"2026-12-01\",\"weighted\":4080218931.2,\"downlink\":3543348019.2,\"uplink\":536870912}}"
+    },
+    {
+      "name": "390/light: 切回 7 天命中缓存，不再重复请求 days=7",
+      "ok": true,
+      "detail": "{\"requests\":[{\"days\":7,\"url\":\"/api/v1/me/traffic?days=7\"},{\"days\":30,\"url\":\"/api/v1/me/traffic?days=30\"}],\"bars\":{\"count\":7,\"dataBars\":\"7\",\"scrollWidth\":234,\"clientWidth\":234,\"first\":{\"left\":76,\"top\":536.265625,\"right\":109.421875,\"bottom\":748.265625,\"width\":33.421875,\"height\":212},\"last\":{\"left\":276.5625,\"top\":536.265625,\"right\":309.984375,\"bottom\":748.265625,\"width\":33.421875,\"height\":212}},\"chip\":{\"text\":\"近 7 天21.8GB\",\"range\":\"7\"}}"
+    },
+    {
+      "name": "390/light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    }
+  ],
+  "metrics": {
+    "1440/dark/7d": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1384,
+      "mainClientWidth": 1384,
+      "card": {
+        "left": 148,
+        "top": 382.765625,
+        "right": 740,
+        "bottom": 700.765625,
+        "width": 592,
+        "height": 318
+      },
+      "cardScrollWidth": 592,
+      "cardClientWidth": 592,
+      "bars": {
+        "count": 7,
+        "dataBars": "7",
+        "scrollWidth": 468,
+        "clientWidth": 468,
+        "first": {
+          "left": 208,
+          "top": 448.765625,
+          "right": 274.84375,
+          "bottom": 660.765625,
+          "width": 66.84375,
+          "height": 212
+        },
+        "last": {
+          "left": 609.140625,
+          "top": 448.765625,
+          "right": 675.984375,
+          "bottom": 660.765625,
+          "width": 66.84375,
+          "height": 212
+        }
+      },
+      "range": {
+        "box": {
+          "left": 472.6875,
+          "top": 398.765625,
+          "right": 606.296875,
+          "bottom": 432.765625,
+          "width": 133.609375,
+          "height": 34
+        },
+        "scrollWidth": 132,
+        "clientWidth": 132,
+        "options": [
+          {
+            "range": "7",
+            "text": "近 7 天",
+            "pressed": "true",
+            "left": 475.6875,
+            "top": 401.765625,
+            "right": 533.890625,
+            "bottom": 429.765625,
+            "width": 58.203125,
+            "height": 28
+          },
+          {
+            "range": "30",
+            "text": "近 30 天",
+            "pressed": "false",
+            "left": 535.890625,
+            "top": 401.765625,
+            "right": 603.296875,
+            "bottom": 429.765625,
+            "width": 67.40625,
+            "height": 28
+          }
+        ],
+        "rows": [
+          402
+        ]
+      },
+      "chip": {
+        "text": "近 7 天21.8GB",
+        "range": "7"
+      },
+      "ticks": {
+        "count": 7,
+        "texts": [
+          "11/25",
+          "11/26",
+          "11/27",
+          "11/28",
+          "11/29",
+          "11/30",
+          "12/1"
+        ],
+        "first": {
+          "left": 225.578125,
+          "top": 664.765625,
+          "right": 257.265625,
+          "bottom": 682.359375,
+          "width": 31.6875,
+          "height": 17.59375
+        },
+        "last": {
+          "left": 630.015625,
+          "top": 664.765625,
+          "right": 655.109375,
+          "bottom": 682.359375,
+          "width": 25.09375,
+          "height": 17.59375
+        }
+      },
+      "chart": {
+        "left": 164,
+        "top": 448.765625,
+        "right": 724,
+        "bottom": 684.765625,
+        "width": 560,
+        "height": 236
+      },
+      "tooltip": null
+    },
+    "1440/dark/30d": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1384,
+      "mainClientWidth": 1384,
+      "card": {
+        "left": 148,
+        "top": 382.765625,
+        "right": 740,
+        "bottom": 700.765625,
+        "width": 592,
+        "height": 318
+      },
+      "cardScrollWidth": 592,
+      "cardClientWidth": 592,
+      "bars": {
+        "count": 30,
+        "dataBars": "30",
+        "scrollWidth": 468,
+        "clientWidth": 468,
+        "first": {
+          "left": 208,
+          "top": 448.765625,
+          "right": 223.59375,
+          "bottom": 660.765625,
+          "width": 15.59375,
+          "height": 212
+        },
+        "last": {
+          "left": 660.390625,
+          "top": 448.765625,
+          "right": 676,
+          "bottom": 660.765625,
+          "width": 15.609375,
+          "height": 212
+        }
+      },
+      "range": {
+        "box": {
+          "left": 474.171875,
+          "top": 398.765625,
+          "right": 607.78125,
+          "bottom": 432.765625,
+          "width": 133.609375,
+          "height": 34
+        },
+        "scrollWidth": 132,
+        "clientWidth": 132,
+        "options": [
+          {
+            "range": "7",
+            "text": "近 7 天",
+            "pressed": "false",
+            "left": 477.171875,
+            "top": 401.765625,
+            "right": 535.375,
+            "bottom": 429.765625,
+            "width": 58.203125,
+            "height": 28
+          },
+          {
+            "range": "30",
+            "text": "近 30 天",
+            "pressed": "true",
+            "left": 537.375,
+            "top": 401.765625,
+            "right": 604.78125,
+            "bottom": 429.765625,
+            "width": 67.40625,
+            "height": 28
+          }
+        ],
+        "rows": [
+          402
+        ]
+      },
+      "chip": {
+        "text": "近 30 天87GB",
+        "range": "30"
+      },
+      "ticks": {
+        "count": 6,
+        "texts": [
+          "11/2",
+          "11/8",
+          "11/14",
+          "11/19",
+          "11/25",
+          "12/1"
+        ],
+        "first": {
+          "left": 203.25,
+          "top": 664.765625,
+          "right": 228.34375,
+          "bottom": 682.359375,
+          "width": 25.09375,
+          "height": 17.59375
+        },
+        "last": {
+          "left": 655.640625,
+          "top": 664.765625,
+          "right": 680.734375,
+          "bottom": 682.359375,
+          "width": 25.09375,
+          "height": 17.59375
+        }
+      },
+      "chart": {
+        "left": 164,
+        "top": 448.765625,
+        "right": 724,
+        "bottom": 684.765625,
+        "width": 560,
+        "height": 236
+      },
+      "tooltip": {
+        "text": "12/1下行3.3 GB上行512 MB合计3.8 GB累计87 GB",
+        "box": {
+          "left": 540,
+          "top": 456.765625,
+          "right": 716,
+          "bottom": 606.421875,
+          "width": 176,
+          "height": 149.65625
+        }
+      }
+    },
+    "1440/dark/7d-back": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1384,
+      "mainClientWidth": 1384,
+      "card": {
+        "left": 148,
+        "top": 382.765625,
+        "right": 740,
+        "bottom": 700.765625,
+        "width": 592,
+        "height": 318
+      },
+      "cardScrollWidth": 592,
+      "cardClientWidth": 592,
+      "bars": {
+        "count": 7,
+        "dataBars": "7",
+        "scrollWidth": 468,
+        "clientWidth": 468,
+        "first": {
+          "left": 208,
+          "top": 448.765625,
+          "right": 274.84375,
+          "bottom": 660.765625,
+          "width": 66.84375,
+          "height": 212
+        },
+        "last": {
+          "left": 609.140625,
+          "top": 448.765625,
+          "right": 675.984375,
+          "bottom": 660.765625,
+          "width": 66.84375,
+          "height": 212
+        }
+      },
+      "range": {
+        "box": {
+          "left": 472.6875,
+          "top": 398.765625,
+          "right": 606.296875,
+          "bottom": 432.765625,
+          "width": 133.609375,
+          "height": 34
+        },
+        "scrollWidth": 132,
+        "clientWidth": 132,
+        "options": [
+          {
+            "range": "7",
+            "text": "近 7 天",
+            "pressed": "true",
+            "left": 475.6875,
+            "top": 401.765625,
+            "right": 533.890625,
+            "bottom": 429.765625,
+            "width": 58.203125,
+            "height": 28
+          },
+          {
+            "range": "30",
+            "text": "近 30 天",
+            "pressed": "false",
+            "left": 535.890625,
+            "top": 401.765625,
+            "right": 603.296875,
+            "bottom": 429.765625,
+            "width": 67.40625,
+            "height": 28
+          }
+        ],
+        "rows": [
+          402
+        ]
+      },
+      "chip": {
+        "text": "近 7 天21.8GB",
+        "range": "7"
+      },
+      "ticks": {
+        "count": 7,
+        "texts": [
+          "11/25",
+          "11/26",
+          "11/27",
+          "11/28",
+          "11/29",
+          "11/30",
+          "12/1"
+        ],
+        "first": {
+          "left": 225.578125,
+          "top": 664.765625,
+          "right": 257.265625,
+          "bottom": 682.359375,
+          "width": 31.6875,
+          "height": 17.59375
+        },
+        "last": {
+          "left": 630.015625,
+          "top": 664.765625,
+          "right": 655.109375,
+          "bottom": 682.359375,
+          "width": 25.09375,
+          "height": 17.59375
+        }
+      },
+      "chart": {
+        "left": 164,
+        "top": 448.765625,
+        "right": 724,
+        "bottom": 684.765625,
+        "width": 560,
+        "height": 236
+      },
+      "tooltip": null
+    },
+    "390/dark/7d": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "card": {
+        "left": 24,
+        "top": 430.375,
+        "right": 366,
+        "bottom": 811.265625,
+        "width": 342,
+        "height": 380.890625
+      },
+      "cardScrollWidth": 342,
+      "cardClientWidth": 342,
+      "bars": {
+        "count": 7,
+        "dataBars": "7",
+        "scrollWidth": 234,
+        "clientWidth": 234,
+        "first": {
+          "left": 76,
+          "top": 559.265625,
+          "right": 109.421875,
+          "bottom": 771.265625,
+          "width": 33.421875,
+          "height": 212
+        },
+        "last": {
+          "left": 276.5625,
+          "top": 559.265625,
+          "right": 309.984375,
+          "bottom": 771.265625,
+          "width": 33.421875,
+          "height": 212
+        }
+      },
+      "range": {
+        "box": {
+          "left": 98.6875,
+          "top": 497.265625,
+          "right": 232.296875,
+          "bottom": 543.265625,
+          "width": 133.609375,
+          "height": 46
+        },
+        "scrollWidth": 132,
+        "clientWidth": 132,
+        "options": [
+          {
+            "range": "7",
+            "text": "近 7 天",
+            "pressed": "true",
+            "left": 101.6875,
+            "top": 500.265625,
+            "right": 159.890625,
+            "bottom": 540.265625,
+            "width": 58.203125,
+            "height": 40
+          },
+          {
+            "range": "30",
+            "text": "近 30 天",
+            "pressed": "false",
+            "left": 161.890625,
+            "top": 500.265625,
+            "right": 229.296875,
+            "bottom": 540.265625,
+            "width": 67.40625,
+            "height": 40
+          }
+        ],
+        "rows": [
+          500
+        ]
+      },
+      "chip": {
+        "text": "近 7 天21.8GB",
+        "range": "7"
+      },
+      "ticks": {
+        "count": 7,
+        "texts": [
+          "11/25",
+          "11/26",
+          "11/27",
+          "11/28",
+          "11/29",
+          "11/30",
+          "12/1"
+        ],
+        "first": {
+          "left": 77.546875,
+          "top": 775.265625,
+          "right": 107.859375,
+          "bottom": 792.859375,
+          "width": 30.3125,
+          "height": 17.59375
+        },
+        "last": {
+          "left": 281.2890625,
+          "top": 775.265625,
+          "right": 305.2734375,
+          "bottom": 792.859375,
+          "width": 23.984375,
+          "height": 17.59375
+        }
+      },
+      "chart": {
+        "left": 40,
+        "top": 559.265625,
+        "right": 350,
+        "bottom": 795.265625,
+        "width": 310,
+        "height": 236
+      },
+      "tooltip": null
+    },
+    "390/dark/30d": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "card": {
+        "left": 24,
+        "top": 407.375,
+        "right": 366,
+        "bottom": 788.265625,
+        "width": 342,
+        "height": 380.890625
+      },
+      "cardScrollWidth": 342,
+      "cardClientWidth": 342,
+      "bars": {
+        "count": 30,
+        "dataBars": "30",
+        "scrollWidth": 234,
+        "clientWidth": 234,
+        "first": {
+          "left": 76,
+          "top": 536.265625,
+          "right": 83.796875,
+          "bottom": 748.265625,
+          "width": 7.796875,
+          "height": 212
+        },
+        "last": {
+          "left": 302.1875,
+          "top": 536.265625,
+          "right": 310,
+          "bottom": 748.265625,
+          "width": 7.8125,
+          "height": 212
+        }
+      },
+      "range": {
+        "box": {
+          "left": 100.171875,
+          "top": 474.265625,
+          "right": 233.78125,
+          "bottom": 520.265625,
+          "width": 133.609375,
+          "height": 46
+        },
+        "scrollWidth": 132,
+        "clientWidth": 132,
+        "options": [
+          {
+            "range": "7",
+            "text": "近 7 天",
+            "pressed": "false",
+            "left": 103.171875,
+            "top": 477.265625,
+            "right": 161.375,
+            "bottom": 517.265625,
+            "width": 58.203125,
+            "height": 40
+          },
+          {
+            "range": "30",
+            "text": "近 30 天",
+            "pressed": "true",
+            "left": 163.375,
+            "top": 477.265625,
+            "right": 230.78125,
+            "bottom": 517.265625,
+            "width": 67.40625,
+            "height": 40
+          }
+        ],
+        "rows": [
+          477
+        ]
+      },
+      "chip": {
+        "text": "近 30 天87GB",
+        "range": "30"
+      },
+      "ticks": {
+        "count": 6,
+        "texts": [
+          "11/2",
+          "11/8",
+          "11/14",
+          "11/19",
+          "11/25",
+          "12/1"
+        ],
+        "first": {
+          "left": 67.8984375,
+          "top": 752.265625,
+          "right": 91.8828125,
+          "bottom": 769.859375,
+          "width": 23.984375,
+          "height": 17.59375
+        },
+        "last": {
+          "left": 294.1015625,
+          "top": 752.265625,
+          "right": 318.0859375,
+          "bottom": 769.859375,
+          "width": 23.984375,
+          "height": 17.59375
+        }
+      },
+      "chart": {
+        "left": 40,
+        "top": 536.265625,
+        "right": 350,
+        "bottom": 772.265625,
+        "width": 310,
+        "height": 236
+      },
+      "tooltip": {
+        "text": "12/1下行3.3 GB上行512 MB合计3.8 GB累计87 GB",
+        "box": {
+          "left": 166,
+          "top": 544.265625,
+          "right": 342,
+          "bottom": 693.921875,
+          "width": 176,
+          "height": 149.65625
+        }
+      }
+    },
+    "390/dark/7d-back": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "card": {
+        "left": 24,
+        "top": 407.375,
+        "right": 366,
+        "bottom": 788.265625,
+        "width": 342,
+        "height": 380.890625
+      },
+      "cardScrollWidth": 342,
+      "cardClientWidth": 342,
+      "bars": {
+        "count": 7,
+        "dataBars": "7",
+        "scrollWidth": 234,
+        "clientWidth": 234,
+        "first": {
+          "left": 76,
+          "top": 536.265625,
+          "right": 109.421875,
+          "bottom": 748.265625,
+          "width": 33.421875,
+          "height": 212
+        },
+        "last": {
+          "left": 276.5625,
+          "top": 536.265625,
+          "right": 309.984375,
+          "bottom": 748.265625,
+          "width": 33.421875,
+          "height": 212
+        }
+      },
+      "range": {
+        "box": {
+          "left": 98.6875,
+          "top": 474.265625,
+          "right": 232.296875,
+          "bottom": 520.265625,
+          "width": 133.609375,
+          "height": 46
+        },
+        "scrollWidth": 132,
+        "clientWidth": 132,
+        "options": [
+          {
+            "range": "7",
+            "text": "近 7 天",
+            "pressed": "true",
+            "left": 101.6875,
+            "top": 477.265625,
+            "right": 159.890625,
+            "bottom": 517.265625,
+            "width": 58.203125,
+            "height": 40
+          },
+          {
+            "range": "30",
+            "text": "近 30 天",
+            "pressed": "false",
+            "left": 161.890625,
+            "top": 477.265625,
+            "right": 229.296875,
+            "bottom": 517.265625,
+            "width": 67.40625,
+            "height": 40
+          }
+        ],
+        "rows": [
+          477
+        ]
+      },
+      "chip": {
+        "text": "近 7 天21.8GB",
+        "range": "7"
+      },
+      "ticks": {
+        "count": 7,
+        "texts": [
+          "11/25",
+          "11/26",
+          "11/27",
+          "11/28",
+          "11/29",
+          "11/30",
+          "12/1"
+        ],
+        "first": {
+          "left": 77.546875,
+          "top": 752.265625,
+          "right": 107.859375,
+          "bottom": 769.859375,
+          "width": 30.3125,
+          "height": 17.59375
+        },
+        "last": {
+          "left": 281.2890625,
+          "top": 752.265625,
+          "right": 305.2734375,
+          "bottom": 769.859375,
+          "width": 23.984375,
+          "height": 17.59375
+        }
+      },
+      "chart": {
+        "left": 40,
+        "top": 536.265625,
+        "right": 350,
+        "bottom": 772.265625,
+        "width": 310,
+        "height": 236
+      },
+      "tooltip": null
+    },
+    "1440/light/7d": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1384,
+      "mainClientWidth": 1384,
+      "card": {
+        "left": 148,
+        "top": 382.765625,
+        "right": 740,
+        "bottom": 700.765625,
+        "width": 592,
+        "height": 318
+      },
+      "cardScrollWidth": 592,
+      "cardClientWidth": 592,
+      "bars": {
+        "count": 7,
+        "dataBars": "7",
+        "scrollWidth": 468,
+        "clientWidth": 468,
+        "first": {
+          "left": 208,
+          "top": 448.765625,
+          "right": 274.84375,
+          "bottom": 660.765625,
+          "width": 66.84375,
+          "height": 212
+        },
+        "last": {
+          "left": 609.140625,
+          "top": 448.765625,
+          "right": 675.984375,
+          "bottom": 660.765625,
+          "width": 66.84375,
+          "height": 212
+        }
+      },
+      "range": {
+        "box": {
+          "left": 472.6875,
+          "top": 398.765625,
+          "right": 606.296875,
+          "bottom": 432.765625,
+          "width": 133.609375,
+          "height": 34
+        },
+        "scrollWidth": 132,
+        "clientWidth": 132,
+        "options": [
+          {
+            "range": "7",
+            "text": "近 7 天",
+            "pressed": "true",
+            "left": 475.6875,
+            "top": 401.765625,
+            "right": 533.890625,
+            "bottom": 429.765625,
+            "width": 58.203125,
+            "height": 28
+          },
+          {
+            "range": "30",
+            "text": "近 30 天",
+            "pressed": "false",
+            "left": 535.890625,
+            "top": 401.765625,
+            "right": 603.296875,
+            "bottom": 429.765625,
+            "width": 67.40625,
+            "height": 28
+          }
+        ],
+        "rows": [
+          402
+        ]
+      },
+      "chip": {
+        "text": "近 7 天21.8GB",
+        "range": "7"
+      },
+      "ticks": {
+        "count": 7,
+        "texts": [
+          "11/25",
+          "11/26",
+          "11/27",
+          "11/28",
+          "11/29",
+          "11/30",
+          "12/1"
+        ],
+        "first": {
+          "left": 225.578125,
+          "top": 664.765625,
+          "right": 257.265625,
+          "bottom": 682.359375,
+          "width": 31.6875,
+          "height": 17.59375
+        },
+        "last": {
+          "left": 630.015625,
+          "top": 664.765625,
+          "right": 655.109375,
+          "bottom": 682.359375,
+          "width": 25.09375,
+          "height": 17.59375
+        }
+      },
+      "chart": {
+        "left": 164,
+        "top": 448.765625,
+        "right": 724,
+        "bottom": 684.765625,
+        "width": 560,
+        "height": 236
+      },
+      "tooltip": null
+    },
+    "1440/light/30d": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1384,
+      "mainClientWidth": 1384,
+      "card": {
+        "left": 148,
+        "top": 382.765625,
+        "right": 740,
+        "bottom": 700.765625,
+        "width": 592,
+        "height": 318
+      },
+      "cardScrollWidth": 592,
+      "cardClientWidth": 592,
+      "bars": {
+        "count": 30,
+        "dataBars": "30",
+        "scrollWidth": 468,
+        "clientWidth": 468,
+        "first": {
+          "left": 208,
+          "top": 448.765625,
+          "right": 223.59375,
+          "bottom": 660.765625,
+          "width": 15.59375,
+          "height": 212
+        },
+        "last": {
+          "left": 660.390625,
+          "top": 448.765625,
+          "right": 676,
+          "bottom": 660.765625,
+          "width": 15.609375,
+          "height": 212
+        }
+      },
+      "range": {
+        "box": {
+          "left": 474.171875,
+          "top": 398.765625,
+          "right": 607.78125,
+          "bottom": 432.765625,
+          "width": 133.609375,
+          "height": 34
+        },
+        "scrollWidth": 132,
+        "clientWidth": 132,
+        "options": [
+          {
+            "range": "7",
+            "text": "近 7 天",
+            "pressed": "false",
+            "left": 477.171875,
+            "top": 401.765625,
+            "right": 535.375,
+            "bottom": 429.765625,
+            "width": 58.203125,
+            "height": 28
+          },
+          {
+            "range": "30",
+            "text": "近 30 天",
+            "pressed": "true",
+            "left": 537.375,
+            "top": 401.765625,
+            "right": 604.78125,
+            "bottom": 429.765625,
+            "width": 67.40625,
+            "height": 28
+          }
+        ],
+        "rows": [
+          402
+        ]
+      },
+      "chip": {
+        "text": "近 30 天87GB",
+        "range": "30"
+      },
+      "ticks": {
+        "count": 6,
+        "texts": [
+          "11/2",
+          "11/8",
+          "11/14",
+          "11/19",
+          "11/25",
+          "12/1"
+        ],
+        "first": {
+          "left": 203.25,
+          "top": 664.765625,
+          "right": 228.34375,
+          "bottom": 682.359375,
+          "width": 25.09375,
+          "height": 17.59375
+        },
+        "last": {
+          "left": 655.640625,
+          "top": 664.765625,
+          "right": 680.734375,
+          "bottom": 682.359375,
+          "width": 25.09375,
+          "height": 17.59375
+        }
+      },
+      "chart": {
+        "left": 164,
+        "top": 448.765625,
+        "right": 724,
+        "bottom": 684.765625,
+        "width": 560,
+        "height": 236
+      },
+      "tooltip": {
+        "text": "12/1下行3.3 GB上行512 MB合计3.8 GB累计87 GB",
+        "box": {
+          "left": 540,
+          "top": 456.765625,
+          "right": 716,
+          "bottom": 606.421875,
+          "width": 176,
+          "height": 149.65625
+        }
+      }
+    },
+    "1440/light/7d-back": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1384,
+      "mainClientWidth": 1384,
+      "card": {
+        "left": 148,
+        "top": 382.765625,
+        "right": 740,
+        "bottom": 700.765625,
+        "width": 592,
+        "height": 318
+      },
+      "cardScrollWidth": 592,
+      "cardClientWidth": 592,
+      "bars": {
+        "count": 7,
+        "dataBars": "7",
+        "scrollWidth": 468,
+        "clientWidth": 468,
+        "first": {
+          "left": 208,
+          "top": 448.765625,
+          "right": 274.84375,
+          "bottom": 660.765625,
+          "width": 66.84375,
+          "height": 212
+        },
+        "last": {
+          "left": 609.140625,
+          "top": 448.765625,
+          "right": 675.984375,
+          "bottom": 660.765625,
+          "width": 66.84375,
+          "height": 212
+        }
+      },
+      "range": {
+        "box": {
+          "left": 472.6875,
+          "top": 398.765625,
+          "right": 606.296875,
+          "bottom": 432.765625,
+          "width": 133.609375,
+          "height": 34
+        },
+        "scrollWidth": 132,
+        "clientWidth": 132,
+        "options": [
+          {
+            "range": "7",
+            "text": "近 7 天",
+            "pressed": "true",
+            "left": 475.6875,
+            "top": 401.765625,
+            "right": 533.890625,
+            "bottom": 429.765625,
+            "width": 58.203125,
+            "height": 28
+          },
+          {
+            "range": "30",
+            "text": "近 30 天",
+            "pressed": "false",
+            "left": 535.890625,
+            "top": 401.765625,
+            "right": 603.296875,
+            "bottom": 429.765625,
+            "width": 67.40625,
+            "height": 28
+          }
+        ],
+        "rows": [
+          402
+        ]
+      },
+      "chip": {
+        "text": "近 7 天21.8GB",
+        "range": "7"
+      },
+      "ticks": {
+        "count": 7,
+        "texts": [
+          "11/25",
+          "11/26",
+          "11/27",
+          "11/28",
+          "11/29",
+          "11/30",
+          "12/1"
+        ],
+        "first": {
+          "left": 225.578125,
+          "top": 664.765625,
+          "right": 257.265625,
+          "bottom": 682.359375,
+          "width": 31.6875,
+          "height": 17.59375
+        },
+        "last": {
+          "left": 630.015625,
+          "top": 664.765625,
+          "right": 655.109375,
+          "bottom": 682.359375,
+          "width": 25.09375,
+          "height": 17.59375
+        }
+      },
+      "chart": {
+        "left": 164,
+        "top": 448.765625,
+        "right": 724,
+        "bottom": 684.765625,
+        "width": 560,
+        "height": 236
+      },
+      "tooltip": null
+    },
+    "390/light/7d": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "card": {
+        "left": 24,
+        "top": 430.375,
+        "right": 366,
+        "bottom": 811.265625,
+        "width": 342,
+        "height": 380.890625
+      },
+      "cardScrollWidth": 342,
+      "cardClientWidth": 342,
+      "bars": {
+        "count": 7,
+        "dataBars": "7",
+        "scrollWidth": 234,
+        "clientWidth": 234,
+        "first": {
+          "left": 76,
+          "top": 559.265625,
+          "right": 109.421875,
+          "bottom": 771.265625,
+          "width": 33.421875,
+          "height": 212
+        },
+        "last": {
+          "left": 276.5625,
+          "top": 559.265625,
+          "right": 309.984375,
+          "bottom": 771.265625,
+          "width": 33.421875,
+          "height": 212
+        }
+      },
+      "range": {
+        "box": {
+          "left": 98.6875,
+          "top": 497.265625,
+          "right": 232.296875,
+          "bottom": 543.265625,
+          "width": 133.609375,
+          "height": 46
+        },
+        "scrollWidth": 132,
+        "clientWidth": 132,
+        "options": [
+          {
+            "range": "7",
+            "text": "近 7 天",
+            "pressed": "true",
+            "left": 101.6875,
+            "top": 500.265625,
+            "right": 159.890625,
+            "bottom": 540.265625,
+            "width": 58.203125,
+            "height": 40
+          },
+          {
+            "range": "30",
+            "text": "近 30 天",
+            "pressed": "false",
+            "left": 161.890625,
+            "top": 500.265625,
+            "right": 229.296875,
+            "bottom": 540.265625,
+            "width": 67.40625,
+            "height": 40
+          }
+        ],
+        "rows": [
+          500
+        ]
+      },
+      "chip": {
+        "text": "近 7 天21.8GB",
+        "range": "7"
+      },
+      "ticks": {
+        "count": 7,
+        "texts": [
+          "11/25",
+          "11/26",
+          "11/27",
+          "11/28",
+          "11/29",
+          "11/30",
+          "12/1"
+        ],
+        "first": {
+          "left": 77.546875,
+          "top": 775.265625,
+          "right": 107.859375,
+          "bottom": 792.859375,
+          "width": 30.3125,
+          "height": 17.59375
+        },
+        "last": {
+          "left": 281.2890625,
+          "top": 775.265625,
+          "right": 305.2734375,
+          "bottom": 792.859375,
+          "width": 23.984375,
+          "height": 17.59375
+        }
+      },
+      "chart": {
+        "left": 40,
+        "top": 559.265625,
+        "right": 350,
+        "bottom": 795.265625,
+        "width": 310,
+        "height": 236
+      },
+      "tooltip": null
+    },
+    "390/light/30d": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "card": {
+        "left": 24,
+        "top": 407.375,
+        "right": 366,
+        "bottom": 788.265625,
+        "width": 342,
+        "height": 380.890625
+      },
+      "cardScrollWidth": 342,
+      "cardClientWidth": 342,
+      "bars": {
+        "count": 30,
+        "dataBars": "30",
+        "scrollWidth": 234,
+        "clientWidth": 234,
+        "first": {
+          "left": 76,
+          "top": 536.265625,
+          "right": 83.796875,
+          "bottom": 748.265625,
+          "width": 7.796875,
+          "height": 212
+        },
+        "last": {
+          "left": 302.1875,
+          "top": 536.265625,
+          "right": 310,
+          "bottom": 748.265625,
+          "width": 7.8125,
+          "height": 212
+        }
+      },
+      "range": {
+        "box": {
+          "left": 100.171875,
+          "top": 474.265625,
+          "right": 233.78125,
+          "bottom": 520.265625,
+          "width": 133.609375,
+          "height": 46
+        },
+        "scrollWidth": 132,
+        "clientWidth": 132,
+        "options": [
+          {
+            "range": "7",
+            "text": "近 7 天",
+            "pressed": "false",
+            "left": 103.171875,
+            "top": 477.265625,
+            "right": 161.375,
+            "bottom": 517.265625,
+            "width": 58.203125,
+            "height": 40
+          },
+          {
+            "range": "30",
+            "text": "近 30 天",
+            "pressed": "true",
+            "left": 163.375,
+            "top": 477.265625,
+            "right": 230.78125,
+            "bottom": 517.265625,
+            "width": 67.40625,
+            "height": 40
+          }
+        ],
+        "rows": [
+          477
+        ]
+      },
+      "chip": {
+        "text": "近 30 天87GB",
+        "range": "30"
+      },
+      "ticks": {
+        "count": 6,
+        "texts": [
+          "11/2",
+          "11/8",
+          "11/14",
+          "11/19",
+          "11/25",
+          "12/1"
+        ],
+        "first": {
+          "left": 67.8984375,
+          "top": 752.265625,
+          "right": 91.8828125,
+          "bottom": 769.859375,
+          "width": 23.984375,
+          "height": 17.59375
+        },
+        "last": {
+          "left": 294.1015625,
+          "top": 752.265625,
+          "right": 318.0859375,
+          "bottom": 769.859375,
+          "width": 23.984375,
+          "height": 17.59375
+        }
+      },
+      "chart": {
+        "left": 40,
+        "top": 536.265625,
+        "right": 350,
+        "bottom": 772.265625,
+        "width": 310,
+        "height": 236
+      },
+      "tooltip": {
+        "text": "12/1下行3.3 GB上行512 MB合计3.8 GB累计87 GB",
+        "box": {
+          "left": 166,
+          "top": 544.265625,
+          "right": 342,
+          "bottom": 693.921875,
+          "width": 176,
+          "height": 149.65625
+        }
+      }
+    },
+    "390/light/7d-back": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "card": {
+        "left": 24,
+        "top": 407.375,
+        "right": 366,
+        "bottom": 788.265625,
+        "width": 342,
+        "height": 380.890625
+      },
+      "cardScrollWidth": 342,
+      "cardClientWidth": 342,
+      "bars": {
+        "count": 7,
+        "dataBars": "7",
+        "scrollWidth": 234,
+        "clientWidth": 234,
+        "first": {
+          "left": 76,
+          "top": 536.265625,
+          "right": 109.421875,
+          "bottom": 748.265625,
+          "width": 33.421875,
+          "height": 212
+        },
+        "last": {
+          "left": 276.5625,
+          "top": 536.265625,
+          "right": 309.984375,
+          "bottom": 748.265625,
+          "width": 33.421875,
+          "height": 212
+        }
+      },
+      "range": {
+        "box": {
+          "left": 98.6875,
+          "top": 474.265625,
+          "right": 232.296875,
+          "bottom": 520.265625,
+          "width": 133.609375,
+          "height": 46
+        },
+        "scrollWidth": 132,
+        "clientWidth": 132,
+        "options": [
+          {
+            "range": "7",
+            "text": "近 7 天",
+            "pressed": "true",
+            "left": 101.6875,
+            "top": 477.265625,
+            "right": 159.890625,
+            "bottom": 517.265625,
+            "width": 58.203125,
+            "height": 40
+          },
+          {
+            "range": "30",
+            "text": "近 30 天",
+            "pressed": "false",
+            "left": 161.890625,
+            "top": 477.265625,
+            "right": 229.296875,
+            "bottom": 517.265625,
+            "width": 67.40625,
+            "height": 40
+          }
+        ],
+        "rows": [
+          477
+        ]
+      },
+      "chip": {
+        "text": "近 7 天21.8GB",
+        "range": "7"
+      },
+      "ticks": {
+        "count": 7,
+        "texts": [
+          "11/25",
+          "11/26",
+          "11/27",
+          "11/28",
+          "11/29",
+          "11/30",
+          "12/1"
+        ],
+        "first": {
+          "left": 77.546875,
+          "top": 752.265625,
+          "right": 107.859375,
+          "bottom": 769.859375,
+          "width": 30.3125,
+          "height": 17.59375
+        },
+        "last": {
+          "left": 281.2890625,
+          "top": 752.265625,
+          "right": 305.2734375,
+          "bottom": 769.859375,
+          "width": 23.984375,
+          "height": 17.59375
+        }
+      },
+      "chart": {
+        "left": 40,
+        "top": 536.265625,
+        "right": 350,
+        "bottom": 772.265625,
+        "width": 310,
+        "height": 236
+      },
+      "tooltip": null
+    }
+  }
+}

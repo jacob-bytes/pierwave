@@ -32,6 +32,7 @@ const PORTAL_SURFACES = [
   "components/me/MyForwardUsageCard.tsx",
   "components/me/MeResourcesCard.tsx",
   "components/me/MeShell.tsx",
+  "components/me/MeBottomNav.tsx",
   "components/me/MeStatus.tsx",
   "components/me/MeRenewalNotice.tsx",
   "components/me/LoginDevicesCard.tsx",

@@ -28,7 +28,7 @@ test("overview puts traffic and resources in one two-column row at lg", () => {
   assert.ok(end > start, "login devices must stay below the pair");
   const pair = overview.slice(start, end);
   assert.match(pair, /grid items-stretch gap-4 lg:grid-cols-2/);
-  assert.match(pair, /<TrafficCard traffic=\{traffic\} \/>/);
+  assert.match(pair, /<TrafficCard \/>/);
   assert.match(pair, /<MeResourcesCard \/>/);
   // 390 单列：lg 以下不设列数，两张卡按文档流堆叠。
   assert.equal(pair.includes("grid-cols-1"), false);

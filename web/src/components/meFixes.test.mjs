@@ -69,7 +69,7 @@ test("MeShell drops the page-level refresh and wraps tabs in ScrollFade", () => 
   const source = read("components/me/MeShell.tsx");
   // 刷新只在顶栏保留一份，页头不再重复按钮。
   assert.doesNotMatch(source, /RefreshCwIcon|common\.refresh|refreshAll/);
-  assert.match(source, /<ScrollFade>/);
+  assert.match(source, /<ScrollFade className="max-md:hidden">/);
   assert.match(source, /<\/ScrollFade>/);
   assert.match(source, /import \{ ListError, ScrollFade \}/);
   // 标签下划线由 SlidingIndicator 画，路由仍是 Link。
@@ -89,7 +89,10 @@ test("/me overview gates today, daily average and total on real samples", () => 
   const source = read("pages/me/Overview.tsx");
   assert.match(source, /hasTrafficSamples\(traffic\.data\?\.days\)/);
   // 柱图和 chip 同口径；整窗无采样时 trafficBarTotal 返回 null，界面显示 —。
-  assert.match(source, /trafficBarTotal\(traffic\.data\?\.days\)/);
+  assert.match(
+    source,
+    /trafficBarTotal\(meTrafficSlots\(traffic\.data\?\.days, range\)\)/,
+  );
   const bars = read("components/me/MeTrafficBars.tsx");
   assert.match(bars, /total === null \? "—" : formatBytes\(total\)/);
   assert.match(bars, /ME_TRAFFIC_EMPTY_HEIGHT/);

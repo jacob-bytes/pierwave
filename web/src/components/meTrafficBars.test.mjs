@@ -14,14 +14,36 @@ const BARS = read("components/me/MeTrafficBars.tsx");
 const OVERVIEW = read("pages/me/Overview.tsx");
 const CSS = read("index.css");
 
-test("7-day usage uses a demo-shaped stacked bar, not the admin recharts chart", () => {
-  assert.match(OVERVIEW, /<MeTrafficBars days=\{traffic\.data\?\.days \?\? \[\]\} \/>/);
+test("traffic card uses a demo-shaped stacked bar, not the admin recharts chart", () => {
+  assert.match(OVERVIEW, /<MeTrafficBars days=\{traffic\.data\?\.days \?\? \[\]\} range=\{range\} \/>/);
   assert.doesNotMatch(OVERVIEW, /components\/overview\/TrafficChart/);
   assert.doesNotMatch(BARS, /recharts|ResponsiveContainer|<Bar\b/);
-  // 7 个固定槽位，空态也画满 7 根。
-  assert.match(BARS, /ME_TRAFFIC_BARS/);
-  assert.match(BARS, /Array\.from\(\{ length: ME_TRAFFIC_BARS \}/);
+  // 槽位数由范围决定：7 天 7 根、30 天 30 根，空态也画满。
+  assert.match(BARS, /meTrafficSlots\(days, range\)/);
+  assert.match(BARS, /repeat\(\$\{slots\.length\}, minmax\(0, 1fr\)\)/);
   assert.match(BARS, /data-slot="me-traffic-bar"/);
+});
+
+test("7 / 30 day switch lives in the card header and never wraps", () => {
+  assert.match(OVERVIEW, /<MeTrafficRangeSwitch value=\{range\} onChange=\{setRange\} \/>/);
+  // 默认 7 天；两档来自同一份常量。
+  assert.match(OVERVIEW, /useState<MeTrafficRange>\(7\)/);
+  assert.match(BARS, /ME_TRAFFIC_RANGES\.map/);
+  assert.match(BARS, /aria-pressed=\{range === value\}/);
+  // 390 下「近 30 天」不能被拆行，整组不能被挤扁。
+  assert.match(BARS, /whitespace-nowrap/);
+  assert.match(BARS, /shrink-0 items-center gap-0\.5/);
+});
+
+test("30 bars stay narrow and the x axis keeps about 6 date ticks", () => {
+  assert.match(BARS, /trafficXAxisTickIndices\(slots\.length\)/);
+  assert.match(BARS, /data-slot="me-traffic-x-axis"/);
+  assert.match(BARS, /data-ticks=\{tickIndices\.length\}/);
+  // 标签绝对定位在柱中心，不再用 1/7 或 1/30 的小格子截断文字。
+  assert.match(BARS, /left: `\$\{\(\(index \+ 0\.5\) \/ slots\.length\) \* 100\}%`/);
+  assert.match(BARS, /-translate-x-1\/2 whitespace-nowrap/);
+  // 30 根柱的入场延迟压缩，不会让最后一根等一秒多。
+  assert.match(BARS, /trafficBarDelayMs\(slots\.length, index\)/);
 });
 
 test("bars: downlink and uplink are solid primary fills, no diagonal pattern", () => {
@@ -41,7 +63,7 @@ test("bars: downlink and uplink are solid primary fills, no diagonal pattern", (
 });
 
 test("cumulative line: overlay, warning color, 3-tick right axis, tooltip row", () => {
-  assert.match(BARS, /trafficCumulativePoints\(slots\)/);
+  assert.match(BARS, /trafficCumulativePoints\(slots, range\)/);
   assert.match(
     BARS,
     /trafficCumulativePath\(cumulativePoints, \{\s*fromOrigin: true,?\s*\}\)/,
@@ -69,15 +91,16 @@ test("y axis has 4 ticks / 4 dashed gridlines including the 0 baseline", () => {
   assert.match(BARS, /border-dashed/);
   assert.match(BARS, /data-slot="me-traffic-ytick"/);
   assert.match(BARS, /formatMeTrafficTick\(tick, axis\.max\)/);
-  assert.match(BARS, /formatTrafficDayLabel\(day\.date\)/);
+  assert.match(BARS, /formatTrafficDayLabel\(slots\[index\]\.date\)/);
   // 柱顶 4px 圆角（demo）。
   assert.match(BARS, /rounded-t-\[4px\]/);
 });
 
 test("chip and tooltip carry the required demo copy", () => {
   assert.match(BARS, /data-slot="me-traffic-total-chip"/);
+  assert.match(BARS, /data-range=\{range\}/);
   assert.match(BARS, /title=\{t\("me\.traffic\.chipTitle"\)\}/);
-  assert.match(BARS, /t\("me\.traffic\.window"\)/);
+  assert.match(BARS, /t\(range === 30 \? "me\.traffic\.range30" : "me\.traffic\.range7"\)/);
   assert.match(BARS, /\{total === null \? "—" : formatBytes\(total\)\}/);
   assert.match(BARS, /data-slot="me-traffic-tooltip"/);
   assert.match(BARS, /t\("trafficChart\.downlink"\)/);
@@ -104,7 +127,7 @@ test("bars grow 420ms with ease-out-soft; reduced motion turns it off", () => {
     /@media \(prefers-reduced-motion: reduce\) \{\s*\.me-traffic-bar \{\s*animation: none;/s,
   );
   assert.match(BARS, /className="me-traffic-bar /);
-  assert.match(BARS, /animationDelay: `\$\{index \* 40\}ms`/);
+  assert.match(BARS, /trafficBarDelayMs\(slots\.length, index\)/);
 });
 
 test("mouse tooltip is clamped inside the chart so it cannot overflow", () => {

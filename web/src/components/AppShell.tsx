@@ -59,6 +59,7 @@ import {
 import { useDocumentTitle, useI18n } from "@/i18n";
 import type { SessionUser } from "@/lib/api";
 import { resolveLogsTab } from "@/lib/logsTabs";
+import { ME_BOTTOM_NAV_SCROLL_PADDING_CLASS } from "@/lib/meBottomNav";
 import { activeSection, sectionTitleKey } from "@/lib/meSections";
 import {
   DEFAULT_SETTINGS_TAB,
@@ -730,7 +731,15 @@ export default function AppShell({ user }: { user: SessionUser }) {
         <main
           id="main-content"
           tabIndex={-1}
-          className="relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain p-6"
+          className={cn(
+            "relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain p-6",
+            /*
+              `/me` 在 390 有一条固定底部导航：滚动锚点（键盘 Tab 进最后一张卡、
+              `scrollIntoView`）也要让出同样高度，否则元素会被停在导航条底下。
+              内容本身还有一层底部留白（MeShell），两者用同一份高度。
+            */
+            isMePath(pathname) && ME_BOTTOM_NAV_SCROLL_PADDING_CLASS,
+          )}
         >
           {/*
             用户端内容区限宽 1200px 并居中，宽屏下不再把卡片拉成整行；

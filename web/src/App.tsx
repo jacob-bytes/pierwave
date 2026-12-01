@@ -45,7 +45,6 @@ const NodesIndexPage = lazy(() => import("@/pages/NodesIndex"));
 const MeShell = lazy(() => import("@/components/me/MeShell"));
 const MeOverviewPage = lazy(() => import("@/pages/me/Overview"));
 const MeSubscriptionPage = lazy(() => import("@/pages/me/Subscription"));
-const MeUsagePage = lazy(() => import("@/pages/me/Usage"));
 const MeForwardsPage = lazy(() => import("@/pages/me/Forwards"));
 const MePackagesPage = lazy(() => import("@/pages/me/Packages"));
 
@@ -231,7 +230,6 @@ function AuthenticatedApp() {
             <Route path="me" element={<MeShell />}>
               <Route index element={<MeOverviewPage />} />
               <Route path="subscription" element={<MeSubscriptionPage />} />
-              <Route path="usage" element={<MeUsagePage />} />
               <Route path="forwards" element={<MeForwardsPage />} />
               <Route path="packages" element={<MePackagesPage />} />
             </Route>
@@ -244,7 +242,6 @@ function AuthenticatedApp() {
             <Route path="me" element={<MeShell />}>
               <Route index element={<MeOverviewPage />} />
               <Route path="subscription" element={<MeSubscriptionPage />} />
-              <Route path="usage" element={<MeUsagePage />} />
               <Route path="forwards" element={<MeForwardsPage />} />
               <Route path="packages" element={<MePackagesPage />} />
             </Route>

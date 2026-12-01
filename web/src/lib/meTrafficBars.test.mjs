@@ -4,16 +4,21 @@ import {
   DEFAULT_TRAFFIC_AXIS_MAX,
   ME_TRAFFIC_BARS,
   ME_TRAFFIC_EMPTY_HEIGHT,
+  ME_TRAFFIC_RANGES,
+  ME_TRAFFIC_X_TICK_LIMIT,
   formatMeTrafficTick,
   formatTrafficCumulativeTick,
   formatTrafficDayLabel,
   meTrafficAxis,
+  meTrafficSlots,
+  trafficBarDelayMs,
   trafficBarPercent,
   trafficBarTotal,
   trafficCumulativeAxisTicks,
   trafficCumulativePath,
   trafficCumulativePoints,
   trafficDayTotal,
+  trafficXAxisTickIndices,
 } from "./meTrafficBars.ts";
 
 const GB = 1024 ** 3;
@@ -61,6 +66,76 @@ test("meTrafficAxis: 无数据 / 脏数据回落到 0/2/4/6 GB 参考轴", () =>
       ["0", "2 GB", "4 GB", "6 GB"],
     );
   }
+});
+
+test("meTrafficSlots: 7 天窗口 7 个槽位，30 天窗口 30 个槽位", () => {
+  const days = Array.from({ length: 30 }, (_, index) => ({
+    date: `2026-11-${String(index + 1).padStart(2, "0")}`,
+    downlink: index,
+    uplink: 0,
+  }));
+
+  const seven = meTrafficSlots(days, 7);
+  assert.equal(seven.length, 7);
+  // 最近的一天固定在最右；30 天数据切 7 天只保留最后 7 天。
+  assert.equal(seven.at(-1)?.date, "2026-11-30");
+  assert.equal(seven[0]?.date, "2026-11-24");
+
+  const thirty = meTrafficSlots(days, 30);
+  assert.equal(thirty.length, 30);
+  assert.equal(thirty[0]?.date, "2026-11-01");
+  assert.equal(thirty.at(-1)?.date, "2026-11-30");
+
+  // 数据不足时左侧补 null（靠右对齐），不伪造早期的柱。
+  const short = meTrafficSlots(days.slice(-3), 7);
+  assert.equal(short.length, 7);
+  assert.deepEqual(short.slice(0, 4), [null, null, null, null]);
+  assert.equal(short[4]?.date, "2026-11-28");
+  // 空 / 脏输入仍是固定槽位，不会返回 NaN 长度的数组。
+  assert.equal(meTrafficSlots(null, 7).length, 7);
+  assert.equal(meTrafficSlots(undefined, 30).length, 30);
+  assert.equal(meTrafficSlots([], 0).length, ME_TRAFFIC_BARS);
+});
+
+test("trafficXAxisTickIndices: 7 天全显示，30 天均匀压到 6 个", () => {
+  assert.deepEqual(ME_TRAFFIC_RANGES, [7, 30]);
+  assert.equal(ME_TRAFFIC_X_TICK_LIMIT, 6);
+
+  // 7 天及以内：每个日期都留，刻度数 = 柱数。
+  assert.deepEqual(trafficXAxisTickIndices(7), [0, 1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(trafficXAxisTickIndices(5), [0, 1, 2, 3, 4]);
+
+  // 30 天：首尾都在、严格递增、正好 6 个，避免 30 个日期挤成黑边。
+  const ticks = trafficXAxisTickIndices(30);
+  assert.equal(ticks.length, 6);
+  assert.equal(ticks[0], 0);
+  assert.equal(ticks.at(-1), 29);
+  for (let index = 1; index < ticks.length; index += 1) {
+    assert.ok(ticks[index] > ticks[index - 1], `ticks not increasing: ${ticks}`);
+  }
+
+  assert.deepEqual(trafficXAxisTickIndices(0), []);
+  assert.deepEqual(trafficXAxisTickIndices(Number.NaN), []);
+});
+
+test("trafficBarDelayMs: 30 根柱压缩入场节奏，整组仍在 360ms 内", () => {
+  assert.equal(trafficBarDelayMs(7, 0), 0);
+  assert.equal(trafficBarDelayMs(7, 6), 240);
+  assert.equal(trafficBarDelayMs(30, 0), 0);
+  assert.equal(trafficBarDelayMs(30, 29), 348);
+  assert.equal(trafficBarDelayMs(30, -1), 0);
+});
+
+test("trafficCumulativePoints: 30 天窗口按 30 个槽位排布 x 坐标", () => {
+  const slots = Array.from({ length: 30 }, () => ({
+    downlink: GB,
+    uplink: 0,
+  }));
+  const points = trafficCumulativePoints(slots, 30);
+  assert.equal(points.length, 30);
+  assert.equal(points[0].x, (0.5 / 30) * 100);
+  assert.ok(Math.abs(points.at(-1).x - (29.5 / 30) * 100) < 1e-9);
+  assert.equal(points.at(-1).cumulative, 30 * GB);
 });
 
 test("trafficDayTotal 只累加有限的正数上下行", () => {

@@ -500,8 +500,21 @@ async function newPage({ width, height = 1000, theme, scenario = {} }) {
 async function goto(page, route) {
   await page.goto(`${BASE}${route}`, { waitUntil: "networkidle" });
   try {
-    await page.waitForSelector(
-      '[data-slot="me-tabs"], [data-slot="list-error"]',
+    await page.waitForFunction(
+      () => {
+        const visible = (selector) => {
+          const element = document.querySelector(selector);
+          if (!element) return false;
+          const rect = element.getBoundingClientRect();
+          return rect.width > 0 && rect.height > 0;
+        };
+        return (
+          visible('[data-slot="me-bottom-nav"]') ||
+          visible('[data-slot="me-tabs"]') ||
+          visible('[data-slot="list-error"]')
+        );
+      },
+      null,
       { timeout: 15_000 },
     );
   } catch (error) {
@@ -1046,8 +1059,16 @@ for (const width of [1440, 390]) {
                 "",
               );
             } else if (pageCase.id === "subscription") {
+              // 重试后壳层恢复的信号是「顶部标签回到 DOM」；<md 它整条隐藏，
+              // 不能用可见性判断（底部导航在错误态就已经可见了）。
               await page
-                .waitForSelector('[data-slot="me-tabs"]', { timeout: 10_000 })
+                .waitForFunction(
+                  () =>
+                    document.querySelectorAll('[data-slot="me-tabs"]').length ===
+                    1,
+                  null,
+                  { timeout: 10_000 },
+                )
                 .catch(() => {});
               check(
                 `${label}: 重试后个人中心恢复`,

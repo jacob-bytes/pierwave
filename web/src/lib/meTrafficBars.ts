@@ -1,8 +1,10 @@
 /**
- * 自助概览「近 7 天用量」柱状图的纯逻辑。
+ * 自助概览「流量用量」柱状图的纯逻辑。
  *
- * 这里只做字节换算 / 坐标轴取整 / 日期标签，不依赖 React 与 i18n，
- * 便于 `node --test` 直接覆盖；组件只负责 DOM 与交互。
+ * 卡片支持 7 / 30 天两档范围：7 天保持 demo 形状（7 根柱、每根都带日期），
+ * 30 天把柱宽压细、x 轴只保留约 6 个日期刻度。这里只做字节换算 / 坐标轴
+ * 取整 / 日期标签 / 范围裁剪，不依赖 React 与 i18n，便于 `node --test`
+ * 直接覆盖；组件只负责 DOM 与交互。
  */
 import { formatByteValue } from "./bytes.ts";
 import { niceStep } from "./chartAxis.ts";
@@ -17,8 +19,67 @@ const BYTES_PER_UNIT = [1, 1024, 1024 ** 2, 1024 ** 3, 1024 ** 4] as const;
 /** 固定 7 个自然日槽位（与 `/me/traffic?days=7` 对齐）。 */
 export const ME_TRAFFIC_BARS = 7;
 
+/** 概览流量卡可选的两档范围；默认 7 天。 */
+export const ME_TRAFFIC_RANGES = [7, 30] as const;
+export type MeTrafficRange = (typeof ME_TRAFFIC_RANGES)[number];
+
+/** 超过 7 天的窗口 x 轴最多保留 6 个日期刻度（首尾都在），避免拥挤。 */
+export const ME_TRAFFIC_X_TICK_LIMIT = 6;
+
 /** 无数据时每根空柱的高度（px）。 */
 export const ME_TRAFFIC_EMPTY_HEIGHT = 2;
+
+/**
+ * 把接口返回的逐日序列裁成 `range` 个槽位：只取最近 `range` 天（最近一天在
+ * 最右），不足时左侧补 `null`，不伪造缺失日的柱高。30 天范围因此一定有 30
+ * 个槽位、30 根柱；7 天范围即使后端多返回了几天也只画 7 根。
+ */
+export function meTrafficSlots<T>(
+  days: readonly T[] | null | undefined,
+  range: number,
+): (T | null)[] {
+  const columns =
+    Number.isFinite(range) && range > 0 ? Math.floor(range) : ME_TRAFFIC_BARS;
+  const samples = (days ?? []).slice(-columns);
+  const offset = columns - samples.length;
+  return Array.from({ length: columns }, (_, index) =>
+    index >= offset ? (samples[index - offset] ?? null) : null,
+  );
+}
+
+/**
+ * x 轴日期刻度的槽位下标：7 天及以内全部显示；更长的窗口均匀抽取
+ * `limit` 个（含首尾），30 天窗口得到 6 个，日期不会挤成一条黑边。
+ */
+export function trafficXAxisTickIndices(
+  count: number,
+  limit: number = ME_TRAFFIC_X_TICK_LIMIT,
+): number[] {
+  if (!Number.isFinite(count) || count <= 0) return [];
+  const total = Math.floor(count);
+  const wanted =
+    Number.isFinite(limit) && limit > 0
+      ? Math.floor(limit)
+      : ME_TRAFFIC_X_TICK_LIMIT;
+  if (total <= ME_TRAFFIC_BARS || wanted >= total) {
+    return Array.from({ length: total }, (_, index) => index);
+  }
+  if (wanted === 1) return [0];
+  // 首尾必选，中间按等距取整；去重防止极短窗口出现重复下标。
+  const indices = Array.from({ length: wanted }, (_, index) =>
+    Math.round((index * (total - 1)) / (wanted - 1)),
+  );
+  return [...new Set(indices)];
+}
+
+/**
+ * 柱子的入场延迟：7 天沿用 40ms 的逐根节奏；30 根压缩到 12ms，
+ * 整组仍在 360ms 内长完，不让人盯着最后一根等一秒。
+ */
+export function trafficBarDelayMs(range: number, index: number): number {
+  const step = range > ME_TRAFFIC_BARS ? 12 : 40;
+  return Math.max(0, index) * step;
+}
 
 /** 没有采样时的参考轴：0 / 2 / 4 / 6 GB，与 demo 一致。 */
 export const DEFAULT_TRAFFIC_AXIS_MAX = 6 * BYTES_PER_GB;
@@ -57,22 +118,29 @@ export function trafficDayTotal(
   return trafficBarParts(day).total;
 }
 
+/** 柱状图只关心上下行两段；`weighted`（计费量）不参与画柱。 */
+type TrafficBarDay = Pick<TrafficSampleDay, "downlink" | "uplink">;
+
 /** 柱状图自己的「有采样」判定：只看上下行，不看计费量 `weighted`。 */
 export function hasTrafficBarSamples(
-  days: readonly (Pick<TrafficSampleDay, "downlink" | "uplink">)[] | null | undefined,
+  days: readonly (TrafficBarDay | null | undefined)[] | null | undefined,
 ): boolean {
   if (!days?.length) return false;
   return days.some((day) => trafficDayTotal(day) > 0);
 }
 
 /**
- * 近 7 天柱状图顶部的总量：逐日「下行 + 上行」求和。
+ * 当前窗口柱状图顶部的总量：逐日「下行 + 上行」求和。
  *
  * 与堆叠柱本身同一口径（不是 `weighted` 计费量），否则 chip 上的数字
  * 会和柱子对不上。整窗没有任何采样时返回 `null`，界面显示 `—` 而不是 0。
+ * 槽位里允许 `null`（窗口不足 `range` 天时左侧补的空槽），按 0 计入。
  */
 export function trafficBarTotal(
-  days: readonly (Pick<TrafficSampleDay, "downlink" | "uplink" | "weighted">)[] | null | undefined,
+  days:
+    | readonly (Pick<TrafficSampleDay, "downlink" | "uplink" | "weighted"> | null)[]
+    | null
+    | undefined,
 ): number | null {
   if (!hasTrafficBarSamples(days)) return null;
   let total = 0;
@@ -82,24 +150,24 @@ export function trafficBarTotal(
   return total;
 }
 
-/** 累计曲线上的一个采样点；坐标是绘图区百分比（0–100），与柱共用 7 个槽位。 */
+/** 累计曲线上的一个采样点；坐标是绘图区百分比（0–100），与柱共用同一组槽位。 */
 export interface TrafficCumulativePoint {
-  /** 槽位下标（0 = 7 天窗口的第一天）。 */
+  /** 槽位下标（0 = 当前窗口的第一天）。 */
   index: number;
   /** 从窗口第一天到这一天的 `downlink + uplink` 前缀和。 */
   cumulative: number;
-  /** 绘图区横向百分比；落在柱子的中心（第 i 根柱 = (i + 0.5) / 7）。 */
+  /** 绘图区横向百分比；落在柱子的中心（第 i 根柱 = (i + 0.5) / 柱数）。 */
   x: number;
   /** 绘图区纵向百分比：0 在顶部（累计 = 总量），100 在基线（累计 = 0）。 */
   y: number;
 }
 
 /**
- * 逐日累计点：按 `downlink + uplink` 从 0 累加到 7 天总量。
+ * 逐日累计点：按 `downlink + uplink` 从 0 累加到当前窗口总量。
  *
- * 缺失的日期（`null`）按 0 处理，累计值保持不变；坐标仍按 7 个槽位排布，
- * 因此曲线和柱子始终对齐。整窗都没有采样时所有点都在基线（y = 100），
- * 组件据此不画线（总量为 0 时没有累计趋势可言）。
+ * 缺失的日期（`null`）按 0 处理，累计值保持不变；坐标按传入的柱数排布，
+ * 因此曲线和柱子始终对齐（7 天窗口 7 根、30 天窗口 30 根）。
+ * 整窗都没有采样时所有点都在基线（y = 100），组件据此不画线。
  */
 export function trafficCumulativePoints(
   slots: readonly (Pick<TrafficSampleDay, "downlink" | "uplink"> | null | undefined)[],
@@ -200,7 +268,7 @@ export function trafficCumulativePath(
   return path;
 }
 
-/** 累计轴固定 3 个刻度：0 / 中点 / 7 天总量；没有总量时不画轴。 */
+/** 累计轴固定 3 个刻度：0 / 中点 / 窗口总量；没有总量时不画轴。 */
 export function trafficCumulativeAxisTicks(total: number): number[] {
   if (!Number.isFinite(total) || total <= 0) return [];
   return [0, total / 2, total];

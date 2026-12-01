@@ -538,6 +538,7 @@ async function shotLocator(locator, file) {
  *
  * 这两块分属 AppShell 与 MeShell，没有共同祖先可以 `locator.screenshot`，
  * 所以按两块的矩形取一段 clip：从顶栏顶部到标签栏底部留 8px。
+ * <md 顶部标签整条隐藏（390 由底部导航接管），此时只拍到顶栏底部。
  */
 async function shotTopArea(page, file) {
   await page.evaluate(() => window.scrollTo(0, 0));
@@ -548,11 +549,13 @@ async function shotTopArea(page, file) {
     const headerRect = pageHeader.getBoundingClientRect();
     const tabsRect = tabs.getBoundingClientRect();
     const top = Math.max(0, headerRect.top);
+    const anchorBottom =
+      tabsRect.height > 0 ? tabsRect.bottom : headerRect.bottom;
     return {
       x: 0,
       y: top,
       width: window.innerWidth,
-      height: Math.ceil(tabsRect.bottom + 8 - top),
+      height: Math.ceil(anchorBottom + 8 - top),
     };
   });
   if (!clip) throw new Error(`top area is missing: ${file}`);
@@ -752,19 +755,41 @@ async function runViewport({ width, height, theme, role = "user", empty = false,
       String(metrics.total.chipTitle),
     );
 
-    // 6) 标签下划线位置 = 当前选中项。
-    check(
-      `${label}: 下划线贴底、高 2px、与当前标签同宽`,
-      Math.abs(metrics.indicatorOffset.height - 2) <= 0.5 &&
-        Math.abs(
-          metrics.indicatorOffset.width - metrics.activeOffset.width,
-        ) <= 1 &&
-        Math.abs(metrics.indicatorOffset.left - metrics.activeOffset.left) <= 1,
-      JSON.stringify({
-        indicator: metrics.indicatorOffset,
-        active: metrics.activeOffset,
-      }),
-    );
+    // 6) md 起：标签下划线位置 = 当前选中项。
+    //    <md：顶部标签隐藏，由底部导航承担（同一屏只有一个高亮）。
+    if (width >= 768) {
+      check(
+        `${label}: 下划线贴底、高 2px、与当前标签同宽`,
+        Math.abs(metrics.indicatorOffset.height - 2) <= 0.5 &&
+          Math.abs(
+            metrics.indicatorOffset.width - metrics.activeOffset.width,
+          ) <= 1 &&
+          Math.abs(
+            metrics.indicatorOffset.left - metrics.activeOffset.left,
+          ) <= 1,
+        JSON.stringify({
+          indicator: metrics.indicatorOffset,
+          active: metrics.activeOffset,
+        }),
+      );
+    } else {
+      check(
+        `${label}: 390 顶部标签隐藏、由底部导航接管`,
+        metrics.nav !== null &&
+          metrics.nav.width === 0 &&
+          (metrics.indicatorOffset.width ?? 0) === 0 &&
+          (await page.evaluate(
+            () =>
+              document.querySelectorAll(
+                '[data-slot="me-bottom-nav"] a[aria-current="page"]',
+              ).length,
+          )) === 1,
+        JSON.stringify({
+          tabs: metrics.nav,
+          indicator: metrics.indicatorOffset,
+        }),
+      );
+    }
 
     // 截图。展开 / 管理员场景单独命名，避免覆盖默认折叠场景的整页截图。
     const variant =

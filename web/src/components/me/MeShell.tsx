@@ -1,11 +1,13 @@
-import { Suspense, useEffect, useRef } from "react";
+import { Suspense, useEffect, useRef, type ReactNode } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { ListError, ScrollFade } from "@/components/common";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SlidingIndicator } from "@/components/ui/sliding-indicator";
+import { MeBottomNav } from "@/components/me/MeBottomNav";
 import { StatusAlerts } from "@/components/me/MeStatus";
 import { meErrorText } from "@/lib/meError";
+import { ME_BOTTOM_NAV_PADDING_CLASS } from "@/lib/meBottomNav";
 import { activeSection, meSections } from "@/lib/meSections";
 import { isSecretDecryptError } from "@/lib/settingsSecrets";
 import type { MeShellContext } from "@/lib/meShell";
@@ -38,7 +40,13 @@ function MeTabs() {
   }, [pathname]);
 
   return (
-    <ScrollFade>
+    /*
+     * 390 交给固定底部导航：顶部标签在 <md 整条隐藏，避免同一页出现两条
+     * 高亮同一条目的导航（双高亮）。`md:` 起（≥768px）底部导航消失、
+     * 这条标签接管，断点是同一个 768。滚动定位逻辑仍挂在 nav 上，
+     * 只是隐藏时它量不到宽度，会直接跳过。
+     */
+    <ScrollFade className="max-md:hidden">
       <nav
         ref={navRef}
         data-slot="me-tabs"
@@ -148,21 +156,25 @@ export default function MeShell() {
   // 读屏用户仍能从每页唯一的顶级标题知道自己在哪一节。
   const heading = t(section?.labelKey ?? "me.tabs.overview");
 
+  /*
+   * 三条分支（加载 / 错误 / 正常）都要挂同一条底部导航：切页失败时导航
+   * 仍然可用，不能让 390 用户卡在错误页里。`body` 只负责内容本身。
+   */
+  let body: ReactNode = null;
+
   if (summary.isPending) {
     // 加载态也保留页面唯一的 h1：标签名不依赖 summary 是否已返回。
-    return (
+    body = (
       <>
         <h1 className="sr-only">{heading}</h1>
         <MeSkeleton />
       </>
     );
-  }
-
-  if (summary.isError) {
+  } else if (summary.isError) {
     // 503 的秘密故障不是网络问题：给出「谁能修、代价是什么」的可读提示，
     // 而不是让用户对着通用错误文案反复重试。
     const secretBroken = isSecretDecryptError(summary.error);
-    return (
+    body = (
       <>
         <h1 className="sr-only">{heading}</h1>
         <MeError
@@ -177,34 +189,47 @@ export default function MeShell() {
         />
       </>
     );
+  } else if (summary.data) {
+    const data = summary.data;
+    body = (
+      <div className="animate-in fade-in-0 slide-in-from-bottom-1 duration-150">
+        <h1 className="sr-only">{heading}</h1>
+
+        {/*
+          h1 放在间距容器外：`sr-only` 的 h1 虽然不占位，仍会触发 space-y
+          sibling 规则，给标签多加 24px 上边距。内容区内边距已经是 24px，
+          这一层从标签开始，页面顶部到标签的视觉间距保持 24px。
+        */}
+        <div className="space-y-6">
+          <StatusAlerts
+            summary={data}
+            // 概览有自己的续费提醒（套餐卡上方），不再重复同一条状态。
+            suppressPackageStatus={section?.id === "overview"}
+          />
+
+          <MeTabs />
+
+          <Suspense fallback={<MeSectionSkeleton />}>
+            <Outlet context={{ summary: data } satisfies MeShellContext} />
+          </Suspense>
+        </div>
+      </div>
+    );
   }
 
-  if (!summary.data) return null;
-
-  const data = summary.data;
-
   return (
-    <div className="animate-in fade-in-0 slide-in-from-bottom-1 duration-150">
-      <h1 className="sr-only">{heading}</h1>
-
+    <>
       {/*
-        h1 放在间距容器外：`sr-only` 的 h1 虽然不占位，仍会触发 space-y
-        sibling 规则，给标签多加 24px 上边距。内容区内边距已经是 24px，
-        这一层从标签开始，页面顶部到标签的视觉间距保持 24px。
+        导航放在内容之前：它是 `fixed` 的，视觉上仍在底部，但键盘用户从页头
+        按 Tab 先到导航（不必先穿过整页内容），读屏的 landmark 顺序也更自然。
+        内容区底部留白给固定导航让位：`main` 只有 24px 内边距，390 下导航条
+        贴底 56px（+ 安全区），不留这一层就会盖住最后一张卡。桌面端
+        `md:pb-0` 归零，1440 的布局与之前完全一致。
       */}
-      <div className="space-y-6">
-        <StatusAlerts
-          summary={data}
-          // 概览有自己的续费提醒（套餐卡上方），不再重复同一条状态。
-          suppressPackageStatus={section?.id === "overview"}
-        />
-
-        <MeTabs />
-
-        <Suspense fallback={<MeSectionSkeleton />}>
-          <Outlet context={{ summary: data } satisfies MeShellContext} />
-        </Suspense>
+      <MeBottomNav />
+      <div data-slot="me-bottom-inset" className={ME_BOTTOM_NAV_PADDING_CLASS}>
+        {body}
       </div>
-    </div>
+    </>
   );
 }

@@ -304,7 +304,23 @@ const PAGES = [
 ];
 
 async function settle(page) {
-  await page.waitForSelector('[data-slot="me-tabs"]', { timeout: 10_000 });
+  // <md 顶部标签整条隐藏（390 由底部导航接管），可见的导航元素随之不同。
+  await page.waitForFunction(
+    () => {
+      const visible = (selector) => {
+        const element = document.querySelector(selector);
+        if (!element) return false;
+        const rect = element.getBoundingClientRect();
+        return rect.width > 0 && rect.height > 0;
+      };
+      return (
+        visible('[data-slot="me-bottom-nav"]') ||
+        visible('[data-slot="me-tabs"]')
+      );
+    },
+    null,
+    { timeout: 10000 },
+  );
   // 页面内容（`Outlet` 的根节点）是 tabs 的下一个兄弟节点；等到它出来再量间距。
   await page.waitForFunction(
     () => {
@@ -414,11 +430,23 @@ async function measure(page) {
         display: breadcrumb === null ? null : getComputedStyle(breadcrumb).display,
         box: box(breadcrumb),
       },
+      bottomNav: {
+        found: document.querySelector('[data-slot="me-bottom-nav"]') !== null,
+        display:
+          document.querySelector('[data-slot="me-bottom-nav"]') === null
+            ? null
+            : getComputedStyle(
+                document.querySelector('[data-slot="me-bottom-nav"]'),
+              ).display,
+      },
       gaps: {
         topToTabs:
           tabsRect && mainRect ? tabsRect.top - mainRect.top : null,
         tabsToCard:
           contentRect && tabsRect ? contentRect.top - tabsRect.bottom : null,
+        // <md 没有那条标签行：内容直接跟在告警 / 内容区顶部后面。
+        topToContent:
+          contentRect && mainRect ? contentRect.top - mainRect.top : null,
       },
       url: window.location.pathname,
     };
@@ -490,21 +518,45 @@ async function runScenario({ width, height, theme, pageInfo }) {
       JSON.stringify(metrics.h1),
     );
 
-    // 3) 间距：顶部 → tabs = 内容区 p-6（24px）；tabs → 首卡 = space-y-6（24px）。
-    check(
-      `${label}: 顶部到 tabs 为 24px（16–24 区间）`,
-      metrics.gaps.topToTabs !== null &&
-        metrics.gaps.topToTabs >= 16 &&
-        metrics.gaps.topToTabs <= 24.5,
-      String(metrics.gaps.topToTabs),
-    );
-    check(
-      `${label}: tabs 到首卡为 24px（16–24 区间）`,
-      metrics.gaps.tabsToCard !== null &&
-        metrics.gaps.tabsToCard >= 16 &&
-        metrics.gaps.tabsToCard <= 24.5,
-      String(metrics.gaps.tabsToCard),
-    );
+    // 3) 间距：md 起顶部 → tabs = 内容区 p-6（24px）、tabs → 首卡 =
+    //    space-y-6（24px）；<md 没有标签行，由底部导航接管，内容直接
+    //    跟在内容区顶部后（同样是 24px，不留空洞）。
+    if (width >= 768) {
+      check(
+        `${label}: 顶部到 tabs 为 24px（16–24 区间）`,
+        metrics.gaps.topToTabs !== null &&
+          metrics.gaps.topToTabs >= 16 &&
+          metrics.gaps.topToTabs <= 24.5,
+        String(metrics.gaps.topToTabs),
+      );
+      check(
+        `${label}: tabs 到首卡为 24px（16–24 区间）`,
+        metrics.gaps.tabsToCard !== null &&
+          metrics.gaps.tabsToCard >= 16 &&
+          metrics.gaps.tabsToCard <= 24.5,
+        String(metrics.gaps.tabsToCard),
+      );
+    } else {
+      check(
+        `${label}: 390 顶部标签隐藏（底部导航接管，不双高亮）`,
+        metrics.tabs !== null &&
+          metrics.tabs.width === 0 &&
+          metrics.tabs.height === 0 &&
+          metrics.bottomNav.found === true &&
+          metrics.bottomNav.display !== "none",
+        JSON.stringify({
+          tabs: metrics.tabs,
+          bottomNav: metrics.bottomNav,
+        }),
+      );
+      check(
+        `${label}: 390 内容区顶部到首卡仍是 24px（16–24 区间）`,
+        metrics.gaps.topToContent !== null &&
+          metrics.gaps.topToContent >= 16 &&
+          metrics.gaps.topToContent <= 24.5,
+        String(metrics.gaps.topToContent),
+      );
+    }
 
     // 4) 概览的状态徽章仍在套餐卡内（不再在页头重复）。
     if (pageInfo.id === "overview") {

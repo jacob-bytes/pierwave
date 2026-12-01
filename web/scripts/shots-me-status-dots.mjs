@@ -512,7 +512,22 @@ for (const { width, height, theme } of CASES) {
   const { context, page, errors } = await newPage({ width, height, theme });
 
   await page.goto(`${BASE}/me/forwards`, { waitUntil: "domcontentloaded" });
-  await page.waitForSelector('[data-slot="me-tabs"]', { timeout: 10_000 });
+  await page.waitForFunction(
+    () => {
+      const visible = (selector) => {
+        const element = document.querySelector(selector);
+        if (!element) return false;
+        const rect = element.getBoundingClientRect();
+        return rect.width > 0 && rect.height > 0;
+      };
+      return (
+        visible('[data-slot="me-bottom-nav"]') ||
+        visible('[data-slot="me-tabs"]')
+      );
+    },
+    null,
+    { timeout: 10000 },
+  );
 
   // 新建转发
   await openDropdown(page, {

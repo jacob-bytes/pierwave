@@ -7,21 +7,26 @@ import {
   ChartTooltipShell,
 } from "@/components/overview/ChartTooltipShell";
 import { MeNumber } from "@/components/me/MeNumber";
+import { Button } from "@/components/ui/button";
 import type { TrafficDay } from "@/lib/api";
 import { formatBytes } from "@/lib/format";
 import {
-  ME_TRAFFIC_BARS,
   ME_TRAFFIC_EMPTY_HEIGHT,
+  ME_TRAFFIC_RANGES,
   formatMeTrafficTick,
   formatTrafficCumulativeTick,
   formatTrafficDayLabel,
   meTrafficAxis,
+  meTrafficSlots,
+  trafficBarDelayMs,
   trafficBarParts,
   trafficBarPercent,
   trafficCumulativeAxisTicks,
   trafficCumulativePath,
   trafficCumulativePoints,
   trafficDayTotal,
+  trafficXAxisTickIndices,
+  type MeTrafficRange,
 } from "@/lib/meTrafficBars";
 import { useI18n } from "@/i18n";
 
@@ -67,24 +72,75 @@ export function MeTrafficLegend() {
   );
 }
 
-/** 右上角总量 chip；无采样显示 `—`，不能把「不知道」写成 0。 */
-export function MeTrafficTotalChip({ total }: { total: number | null }) {
+/**
+ * 右上角总量 chip；无采样显示 `—`，不能把「不知道」写成 0。
+ * 前面的范围文案跟着 7 / 30 天切换走（近 7 天 / 近 30 天）。
+ */
+export function MeTrafficTotalChip({
+  total,
+  range,
+}: {
+  total: number | null;
+  range: MeTrafficRange;
+}) {
   const { t } = useI18n();
   return (
     <span
       data-slot="me-traffic-total-chip"
+      data-range={range}
       title={t("me.traffic.chipTitle")}
-      className="inline-flex min-h-7 items-center gap-1.5 rounded-full border border-border px-2.5 text-xs text-muted-foreground"
+      className="inline-flex min-h-7 items-center gap-1.5 whitespace-nowrap rounded-full border border-border px-2.5 text-xs text-muted-foreground"
     >
-      {t("me.traffic.window")}
+      {t(range === 30 ? "me.traffic.range30" : "me.traffic.range7")}
       <MeNumber
         slot="me-traffic-total"
         text={total === null ? "—" : formatBytes(total)}
-        // chip 是注脚级信息，不能沿用卡片主数值的 22px；13px 才和「近 7 天」同层。
+        // chip 是注脚级信息，不能沿用卡片主数值的 22px；13px 才和范围文案同层。
         valueClassName="text-[13px] leading-none"
         unitClassName="text-[11px] leading-none"
       />
     </span>
+  );
+}
+
+/**
+ * 卡头的 7 天 / 30 天 segmented 控件。
+ *
+ * 两个按钮共用一条外框，选中项用 `secondary` 底；`whitespace-nowrap` 保证
+ * 390 下「近 30 天」不会被拆成两行，`shrink-0` 让整组先换行到下一行，
+ * 而不是被图例 / chip 挤扁。
+ */
+export function MeTrafficRangeSwitch({
+  value,
+  onChange,
+}: {
+  value: MeTrafficRange;
+  onChange: (range: MeTrafficRange) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <div
+      data-slot="me-traffic-range"
+      role="group"
+      aria-label={t("me.traffic.rangeAria")}
+      className="flex shrink-0 items-center gap-0.5 rounded-md border border-border p-0.5"
+    >
+      {ME_TRAFFIC_RANGES.map((range) => (
+        <Button
+          key={range}
+          type="button"
+          size="sm"
+          variant={range === value ? "secondary" : "ghost"}
+          aria-pressed={range === value}
+          data-slot="me-traffic-range-option"
+          data-range={range}
+          onClick={() => onChange(range)}
+          className="h-7 whitespace-nowrap px-2.5 text-xs"
+        >
+          {t(range === 30 ? "me.traffic.range30" : "me.traffic.range7")}
+        </Button>
+      ))}
+    </div>
   );
 }
 
@@ -93,39 +149,41 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 /**
- * 近 7 天用量：7 根堆叠柱（下行实色 / 上行同色浅填充）+ 累计曲线。
+ * 流量用量柱图：`range` 决定 7 根还是 30 根堆叠柱（下行实色 / 上行同色浅填充）
+ * + 累计曲线。
  *
- * - y 轴固定 4 个标签 + 4 条虚线网格（含 0 基线），步长随日峰值自适应；
- * - 柱高按「下行 + 上行」占轴顶的比例，420ms 从底部生长；
- * - 累计曲线按天累加 `down + up`，从 0 到 7 天总量；右轴 3 个刻度
+ * - y 轴固定 4 个标签 + 4 条虚线网格（含 0 基线），步长随窗口日峰值自适应；
+ * - 柱高按「下行 + 上行」占轴顶的比例，宽屏 420ms 从底部生长；30 根时
+ *   单根更窄、入场延迟压缩，整组仍在 360ms 内长完；
+ * - 累计曲线按当前范围累计 `down + up`，从 0 到窗口总量；右轴 3 个刻度
  *   （0 / 中点 / 总量），用 `--warning` 与蓝色柱子区分；空数据不画；
  * - 悬停某天给 tooltip（日期 / 下行 / 上行 / 合计 / 当天累计）；
- * - 整窗没有采样时画 7 根 2px 空柱，chip 显示 `—`；
+ * - 7 天窗口每个日期都有 x 轴刻度；30 天只保留 6 个（首尾必选），避免拥挤；
+ * - 整窗没有采样时画满 `range` 根 2px 空柱，chip 显示 `—`；
  * - 读屏用户从 sr-only 逐日表取数，不依赖鼠标 tooltip。
  */
 export function MeTrafficBars({
   days,
+  range,
 }: {
   days: readonly TrafficDay[] | null | undefined;
+  range: MeTrafficRange;
 }) {
   const { t } = useI18n();
   const chartRef = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<HoverState | null>(null);
 
-  // 空态（整窗全 0）也要保留日期标签：后端返回的逐日序列照常排进 7 个槽位，
-  // 只是每根柱只剩 2px 的基线；chip 的 — 由上层用 trafficBarTotal 决定。
-  const samples = (days ?? []).slice(-ME_TRAFFIC_BARS);
-  // 不足 7 天时靠右对齐（最近的日期在最右），不伪造缺失日的柱高。
-  const offset = ME_TRAFFIC_BARS - samples.length;
-  const slots = Array.from({ length: ME_TRAFFIC_BARS }, (_, index) =>
-    index >= offset ? (samples[index - offset] ?? null) : null,
-  );
+  // 30 天窗口固定 30 个槽位；空态（整窗全 0）也保留日期标签，只是每根柱
+  // 只剩 2px 的基线；chip 的 — 由上层用 trafficBarTotal 决定。
+  const slots = meTrafficSlots(days, range);
+  const tickIndices = trafficXAxisTickIndices(slots.length);
   const dataMax = slots.reduce(
     (max, day) => Math.max(max, day ? trafficDayTotal(day) : 0),
     0,
   );
   const axis = meTrafficAxis(dataMax);
-  const cumulativePoints = trafficCumulativePoints(slots);
+  // 累计线跨整个范围：30 天时仍是 30 个点、30 根柱的中心。
+  const cumulativePoints = trafficCumulativePoints(slots, range);
   const cumulativeTotal = cumulativePoints.at(-1)?.cumulative ?? 0;
   const cumulativeTicks = trafficCumulativeAxisTicks(cumulativeTotal);
   const cumulativePath = trafficCumulativePath(cumulativePoints, {
@@ -177,7 +235,12 @@ export function MeTrafficBars({
 
           <div
             data-slot="me-traffic-bars"
-            className="absolute inset-0 grid grid-cols-7 items-end"
+            data-bars={slots.length}
+            className="absolute inset-0 grid items-end"
+            // 列数跟范围走：7 / 30 根等分；minmax(0,1fr) 防止 30 根把容器撑宽。
+            style={{
+              gridTemplateColumns: `repeat(${slots.length}, minmax(0, 1fr))`,
+            }}
           >
             {slots.map((day, index) => {
               const parts = trafficBarParts(day);
@@ -212,7 +275,7 @@ export function MeTrafficBars({
                       style={{
                         height: `${trafficBarPercent(dayTotal, axis.max)}%`,
                         minHeight: `${ME_TRAFFIC_EMPTY_HEIGHT}px`,
-                        animationDelay: `${index * 40}ms`,
+                        animationDelay: `${trafficBarDelayMs(slots.length, index)}ms`,
                       }}
                     >
                       <span
@@ -235,8 +298,8 @@ export function MeTrafficBars({
           </div>
 
           {/*
-            累计曲线叠在柱子上方：x 仍是 7 个柱中心，y 从基线（累计 0）升到
-            轴顶（7 天总量）。总量为 0 时没有趋势，曲线、圆点和右轴都不渲染。
+            累计曲线叠在柱子上方：x 仍是当前范围的柱中心，y 从基线（累计 0）
+            升到轴顶（窗口总量）。总量为 0 时没有趋势，曲线、圆点和右轴都不渲染。
           */}
           {cumulativeTotal > 0 ? (
             <>
@@ -314,10 +377,24 @@ export function MeTrafficBars({
           </div>
         ) : null}
 
-        <div className="absolute right-10 bottom-0 left-9 grid grid-cols-7 text-center text-[11px] tracking-tight text-muted-foreground tabular-nums sm:right-12 sm:left-11 sm:tracking-normal">
-          {slots.map((day, index) => (
-            <span key={day?.date ?? `x-empty-${index}`} className="truncate">
-              {day ? formatTrafficDayLabel(day.date) : ""}
+        {/*
+          x 轴日期只渲染 tickIndices：7 天全显示；30 天压到 6 个（首尾都在）。
+          标签绝对定位在柱中心，宽度不跟 1/30 的小格子走，因此不会被截断，
+          也不会把容器撑宽。
+        */}
+        <div
+          data-slot="me-traffic-x-axis"
+          data-ticks={tickIndices.length}
+          className="absolute right-10 bottom-0 left-9 h-6 text-[11px] tracking-tight text-muted-foreground tabular-nums sm:right-12 sm:left-11 sm:tracking-normal"
+        >
+          {tickIndices.map((index) => (
+            <span
+              key={slots[index]?.date ?? `x-empty-${index}`}
+              data-slot="me-traffic-xtick"
+              className="absolute top-1 -translate-x-1/2 whitespace-nowrap"
+              style={{ left: `${((index + 0.5) / slots.length) * 100}%` }}
+            >
+              {slots[index] ? formatTrafficDayLabel(slots[index].date) : ""}
             </span>
           ))}
         </div>

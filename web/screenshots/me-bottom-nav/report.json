@@ -1,0 +1,3996 @@
+{
+  "base": "http://127.0.0.1:64088",
+  "dist": "web/dist",
+  "generatedAt": "2026-12-01T14:56:39.262Z",
+  "breakpoint": 768,
+  "rowHeight": 56,
+  "screenshots": [
+    "overview-390-dark.png",
+    "overview-390-dark-bottom.png",
+    "nav-focus-390-dark.png",
+    "nav-overview-390-dark.png",
+    "subscription-390-dark.png",
+    "subscription-390-dark-bottom.png",
+    "nav-focus-390-dark.png",
+    "nav-subscription-390-dark.png",
+    "forwards-390-dark.png",
+    "forwards-390-dark-bottom.png",
+    "nav-focus-390-dark.png",
+    "nav-forwards-390-dark.png",
+    "packages-390-dark.png",
+    "packages-390-dark-bottom.png",
+    "nav-focus-390-dark.png",
+    "nav-packages-390-dark.png",
+    "overview-390-light.png",
+    "subscription-390-light.png",
+    "forwards-390-light.png",
+    "packages-390-light.png",
+    "safe-area-390-dark.png",
+    "desktop-768-dark.png",
+    "desktop-1440-dark.png",
+    "desktop-768-light.png",
+    "desktop-1440-light.png",
+    "dialog-390-dark.png",
+    "dialog-390-light.png"
+  ],
+  "checks": [
+    {
+      "name": "overview-390-dark: 只有一条底部导航",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "overview-390-dark: 底部导航固定贴底（position=fixed, bottom=844）",
+      "ok": true,
+      "detail": "{\"position\":\"fixed\",\"box\":{\"left\":0,\"top\":787,\"right\":390,\"bottom\":844,\"width\":390,\"height\":57}}"
+    },
+    {
+      "name": "overview-390-dark: 底部导航左右拉满（宽 390）",
+      "ok": true,
+      "detail": "390"
+    },
+    {
+      "name": "overview-390-dark: 4 个入口等分，每项 97.5px",
+      "ok": true,
+      "detail": "[97.5,97.5,97.5,97.5]"
+    },
+    {
+      "name": "overview-390-dark: 导航列数 = 入口数（4）",
+      "ok": true,
+      "detail": "[\"97.5px\",\"97.5px\",\"97.5px\",\"97.5px\"]"
+    },
+    {
+      "name": "overview-390-dark: 每项高 56px（≥44px 触控下限）",
+      "ok": true,
+      "detail": "[56,56,56,56]"
+    },
+    {
+      "name": "overview-390-dark: 恰好一个 aria-current=\"page\"，指向 /me",
+      "ok": true,
+      "detail": "[[\"概览\",\"/me\"]]"
+    },
+    {
+      "name": "overview-390-dark: 其余四项不带 aria-current",
+      "ok": true,
+      "detail": "[\"page\",null,null,null]"
+    },
+    {
+      "name": "overview-390-dark: 激活项用 token primary 文字 + 10% primary 底",
+      "ok": true,
+      "detail": "{\"color\":\"oklch(0.662 0.179 264.6)\",\"token\":\"oklch(66.2% .179 264.6)\",\"pill\":{\"background\":\"oklab(0.662 -0.0168454 -0.178206 / 0.1)\",\"width\":48,\"height\":28}}"
+    },
+    {
+      "name": "overview-390-dark: 未激活项用 token muted-foreground 且没有底色",
+      "ok": true,
+      "detail": "[[\"oklch(0.7 0.015 285)\",\"rgba(0, 0, 0, 0)\"],[\"oklch(0.7 0.015 285)\",\"rgba(0, 0, 0, 0)\"],[\"oklch(0.7 0.015 285)\",\"rgba(0, 0, 0, 0)\"]]"
+    },
+    {
+      "name": "overview-390-dark: 图标 20px 且 aria-hidden（有文字标签）",
+      "ok": true,
+      "detail": "[{\"ariaHidden\":\"true\",\"width\":20,\"height\":20,\"display\":\"block\"},{\"ariaHidden\":\"true\",\"width\":20,\"height\":20,\"display\":\"block\"},{\"ariaHidden\":\"true\",\"width\":20,\"height\":20,\"display\":\"block\"},{\"ariaHidden\":\"true\",\"width\":20,\"height\":20,\"display\":\"block\"}]"
+    },
+    {
+      "name": "overview-390-dark: 标签 11px（全站字号下限）",
+      "ok": true,
+      "detail": "[\"11px\",\"11px\",\"11px\",\"11px\"]"
+    },
+    {
+      "name": "overview-390-dark: 导航带安全区内边距（默认 env=0 → 0px）",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "overview-390-dark: 内容区底部留白 56px",
+      "ok": true,
+      "detail": "56px"
+    },
+    {
+      "name": "overview-390-dark: 滚动容器 scroll-padding-bottom 同为 56px",
+      "ok": true,
+      "detail": "56px"
+    },
+    {
+      "name": "overview-390-dark: 文档 / 内容区 / 导航都没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"nav\":390}"
+    },
+    {
+      "name": "overview-390-dark: 底部导航 z-40（低于 Dialog 的 z-50）",
+      "ok": true,
+      "detail": "40"
+    },
+    {
+      "name": "overview-390-dark: 导航有独立 landmark 名称",
+      "ok": true,
+      "detail": "个人中心底部导航"
+    },
+    {
+      "name": "overview-390-dark: 键盘从页面顶部先到导航（内容区第一个可聚焦元素在导航内）",
+      "ok": true,
+      "detail": "{\"slot\":\"me-bottom-nav\",\"inBottomNav\":true}"
+    },
+    {
+      "name": "overview-390-dark: 滚到底后最后一张卡与导航条留 23.0px",
+      "ok": true,
+      "detail": "{\"scrollTop\":733,\"maxScroll\":733,\"contentBottom\":764.015625,\"navTop\":787,\"clearance\":22.984375,\"tabsTopBefore\":0,\"tabsTopAfter\":0,\"navBoxAfter\":{\"top\":787,\"bottom\":844,\"height\":57}}"
+    },
+    {
+      "name": "overview-390-dark: 顶部标签在 390 隐藏（DOM 仍在，视觉高度 0）",
+      "ok": true,
+      "detail": "{\"box\":{\"left\":0,\"top\":0,\"right\":0,\"bottom\":0,\"width\":0,\"height\":0},\"display\":\"flex\",\"position\":\"relative\",\"errors\":null}"
+    },
+    {
+      "name": "overview-390-dark: 同一屏只有一个可见的 aria-current（在底部导航里）",
+      "ok": true,
+      "detail": "[{\"path\":\"/me\",\"inBottomNav\":true}]"
+    },
+    {
+      "name": "overview-390-dark: 滚到底后底部导航仍在原位（844）",
+      "ok": true,
+      "detail": "{\"top\":787,\"bottom\":844,\"height\":57}"
+    },
+    {
+      "name": "overview-390-dark: Tab 能走到导航，焦点环 2px 且向内偏移（-2px）",
+      "ok": true,
+      "detail": "{\"inNav\":true,\"outlineWidth\":\"2px\",\"outlineStyle\":\"solid\",\"outlineOffset\":\"-2px\"}"
+    },
+    {
+      "name": "overview-390-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "subscription-390-dark: 只有一条底部导航",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "subscription-390-dark: 底部导航固定贴底（position=fixed, bottom=844）",
+      "ok": true,
+      "detail": "{\"position\":\"fixed\",\"box\":{\"left\":0,\"top\":787,\"right\":390,\"bottom\":844,\"width\":390,\"height\":57}}"
+    },
+    {
+      "name": "subscription-390-dark: 底部导航左右拉满（宽 390）",
+      "ok": true,
+      "detail": "390"
+    },
+    {
+      "name": "subscription-390-dark: 4 个入口等分，每项 97.5px",
+      "ok": true,
+      "detail": "[97.5,97.5,97.5,97.5]"
+    },
+    {
+      "name": "subscription-390-dark: 导航列数 = 入口数（4）",
+      "ok": true,
+      "detail": "[\"97.5px\",\"97.5px\",\"97.5px\",\"97.5px\"]"
+    },
+    {
+      "name": "subscription-390-dark: 每项高 56px（≥44px 触控下限）",
+      "ok": true,
+      "detail": "[56,56,56,56]"
+    },
+    {
+      "name": "subscription-390-dark: 恰好一个 aria-current=\"page\"，指向 /me/subscription",
+      "ok": true,
+      "detail": "[[\"我的订阅\",\"/me/subscription\"]]"
+    },
+    {
+      "name": "subscription-390-dark: 其余四项不带 aria-current",
+      "ok": true,
+      "detail": "[null,\"page\",null,null]"
+    },
+    {
+      "name": "subscription-390-dark: 激活项用 token primary 文字 + 10% primary 底",
+      "ok": true,
+      "detail": "{\"color\":\"oklch(0.662 0.179 264.6)\",\"token\":\"oklch(66.2% .179 264.6)\",\"pill\":{\"background\":\"oklab(0.662 -0.0168454 -0.178206 / 0.1)\",\"width\":48,\"height\":28}}"
+    },
+    {
+      "name": "subscription-390-dark: 未激活项用 token muted-foreground 且没有底色",
+      "ok": true,
+      "detail": "[[\"oklch(0.7 0.015 285)\",\"rgba(0, 0, 0, 0)\"],[\"oklch(0.7 0.015 285)\",\"rgba(0, 0, 0, 0)\"],[\"oklch(0.7 0.015 285)\",\"rgba(0, 0, 0, 0)\"]]"
+    },
+    {
+      "name": "subscription-390-dark: 图标 20px 且 aria-hidden（有文字标签）",
+      "ok": true,
+      "detail": "[{\"ariaHidden\":\"true\",\"width\":20,\"height\":20,\"display\":\"block\"},{\"ariaHidden\":\"true\",\"width\":20,\"height\":20,\"display\":\"block\"},{\"ariaHidden\":\"true\",\"width\":20,\"height\":20,\"display\":\"block\"},{\"ariaHidden\":\"true\",\"width\":20,\"height\":20,\"display\":\"block\"}]"
+    },
+    {
+      "name": "subscription-390-dark: 标签 11px（全站字号下限）",
+      "ok": true,
+      "detail": "[\"11px\",\"11px\",\"11px\",\"11px\"]"
+    },
+    {
+      "name": "subscription-390-dark: 导航带安全区内边距（默认 env=0 → 0px）",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "subscription-390-dark: 内容区底部留白 56px",
+      "ok": true,
+      "detail": "56px"
+    },
+    {
+      "name": "subscription-390-dark: 滚动容器 scroll-padding-bottom 同为 56px",
+      "ok": true,
+      "detail": "56px"
+    },
+    {
+      "name": "subscription-390-dark: 文档 / 内容区 / 导航都没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"nav\":390}"
+    },
+    {
+      "name": "subscription-390-dark: 底部导航 z-40（低于 Dialog 的 z-50）",
+      "ok": true,
+      "detail": "40"
+    },
+    {
+      "name": "subscription-390-dark: 导航有独立 landmark 名称",
+      "ok": true,
+      "detail": "个人中心底部导航"
+    },
+    {
+      "name": "subscription-390-dark: 键盘从页面顶部先到导航（内容区第一个可聚焦元素在导航内）",
+      "ok": true,
+      "detail": "{\"slot\":\"me-bottom-nav\",\"inBottomNav\":true}"
+    },
+    {
+      "name": "subscription-390-dark: 滚到底后最后一张卡与导航条留 23.0px",
+      "ok": true,
+      "detail": "{\"scrollTop\":182,\"maxScroll\":182,\"contentBottom\":763.96875,\"navTop\":787,\"clearance\":23.03125,\"tabsTopBefore\":0,\"tabsTopAfter\":0,\"navBoxAfter\":{\"top\":787,\"bottom\":844,\"height\":57}}"
+    },
+    {
+      "name": "subscription-390-dark: 顶部标签在 390 隐藏（DOM 仍在，视觉高度 0）",
+      "ok": true,
+      "detail": "{\"box\":{\"left\":0,\"top\":0,\"right\":0,\"bottom\":0,\"width\":0,\"height\":0},\"display\":\"flex\",\"position\":\"relative\",\"errors\":null}"
+    },
+    {
+      "name": "subscription-390-dark: 同一屏只有一个可见的 aria-current（在底部导航里）",
+      "ok": true,
+      "detail": "[{\"path\":\"/me/subscription\",\"inBottomNav\":true}]"
+    },
+    {
+      "name": "subscription-390-dark: 滚到底后底部导航仍在原位（844）",
+      "ok": true,
+      "detail": "{\"top\":787,\"bottom\":844,\"height\":57}"
+    },
+    {
+      "name": "subscription-390-dark: Tab 能走到导航，焦点环 2px 且向内偏移（-2px）",
+      "ok": true,
+      "detail": "{\"inNav\":true,\"outlineWidth\":\"2px\",\"outlineStyle\":\"solid\",\"outlineOffset\":\"-2px\"}"
+    },
+    {
+      "name": "subscription-390-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "forwards-390-dark: 只有一条底部导航",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "forwards-390-dark: 底部导航固定贴底（position=fixed, bottom=844）",
+      "ok": true,
+      "detail": "{\"position\":\"fixed\",\"box\":{\"left\":0,\"top\":787,\"right\":390,\"bottom\":844,\"width\":390,\"height\":57}}"
+    },
+    {
+      "name": "forwards-390-dark: 底部导航左右拉满（宽 390）",
+      "ok": true,
+      "detail": "390"
+    },
+    {
+      "name": "forwards-390-dark: 4 个入口等分，每项 97.5px",
+      "ok": true,
+      "detail": "[97.5,97.5,97.5,97.5]"
+    },
+    {
+      "name": "forwards-390-dark: 导航列数 = 入口数（4）",
+      "ok": true,
+      "detail": "[\"97.5px\",\"97.5px\",\"97.5px\",\"97.5px\"]"
+    },
+    {
+      "name": "forwards-390-dark: 每项高 56px（≥44px 触控下限）",
+      "ok": true,
+      "detail": "[56,56,56,56]"
+    },
+    {
+      "name": "forwards-390-dark: 恰好一个 aria-current=\"page\"，指向 /me/forwards",
+      "ok": true,
+      "detail": "[[\"我的转发\",\"/me/forwards\"]]"
+    },
+    {
+      "name": "forwards-390-dark: 其余四项不带 aria-current",
+      "ok": true,
+      "detail": "[null,null,\"page\",null]"
+    },
+    {
+      "name": "forwards-390-dark: 激活项用 token primary 文字 + 10% primary 底",
+      "ok": true,
+      "detail": "{\"color\":\"oklch(0.662 0.179 264.6)\",\"token\":\"oklch(66.2% .179 264.6)\",\"pill\":{\"background\":\"oklab(0.662 -0.0168454 -0.178206 / 0.1)\",\"width\":48,\"height\":28}}"
+    },
+    {
+      "name": "forwards-390-dark: 未激活项用 token muted-foreground 且没有底色",
+      "ok": true,
+      "detail": "[[\"oklch(0.7 0.015 285)\",\"rgba(0, 0, 0, 0)\"],[\"oklch(0.7 0.015 285)\",\"rgba(0, 0, 0, 0)\"],[\"oklch(0.7 0.015 285)\",\"rgba(0, 0, 0, 0)\"]]"
+    },
+    {
+      "name": "forwards-390-dark: 图标 20px 且 aria-hidden（有文字标签）",
+      "ok": true,
+      "detail": "[{\"ariaHidden\":\"true\",\"width\":20,\"height\":20,\"display\":\"block\"},{\"ariaHidden\":\"true\",\"width\":20,\"height\":20,\"display\":\"block\"},{\"ariaHidden\":\"true\",\"width\":20,\"height\":20,\"display\":\"block\"},{\"ariaHidden\":\"true\",\"width\":20,\"height\":20,\"display\":\"block\"}]"
+    },
+    {
+      "name": "forwards-390-dark: 标签 11px（全站字号下限）",
+      "ok": true,
+      "detail": "[\"11px\",\"11px\",\"11px\",\"11px\"]"
+    },
+    {
+      "name": "forwards-390-dark: 导航带安全区内边距（默认 env=0 → 0px）",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "forwards-390-dark: 内容区底部留白 56px",
+      "ok": true,
+      "detail": "56px"
+    },
+    {
+      "name": "forwards-390-dark: 滚动容器 scroll-padding-bottom 同为 56px",
+      "ok": true,
+      "detail": "56px"
+    },
+    {
+      "name": "forwards-390-dark: 文档 / 内容区 / 导航都没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"nav\":390}"
+    },
+    {
+      "name": "forwards-390-dark: 底部导航 z-40（低于 Dialog 的 z-50）",
+      "ok": true,
+      "detail": "40"
+    },
+    {
+      "name": "forwards-390-dark: 导航有独立 landmark 名称",
+      "ok": true,
+      "detail": "个人中心底部导航"
+    },
+    {
+      "name": "forwards-390-dark: 键盘从页面顶部先到导航（内容区第一个可聚焦元素在导航内）",
+      "ok": true,
+      "detail": "{\"slot\":\"me-bottom-nav\",\"inBottomNav\":true}"
+    },
+    {
+      "name": "forwards-390-dark: 滚到底后最后一张卡与导航条留 23.4px",
+      "ok": true,
+      "detail": "{\"scrollTop\":199,\"maxScroll\":199,\"contentBottom\":763.59375,\"navTop\":787,\"clearance\":23.40625,\"tabsTopBefore\":0,\"tabsTopAfter\":0,\"navBoxAfter\":{\"top\":787,\"bottom\":844,\"height\":57}}"
+    },
+    {
+      "name": "forwards-390-dark: 顶部标签在 390 隐藏（DOM 仍在，视觉高度 0）",
+      "ok": true,
+      "detail": "{\"box\":{\"left\":0,\"top\":0,\"right\":0,\"bottom\":0,\"width\":0,\"height\":0},\"display\":\"flex\",\"position\":\"relative\",\"errors\":null}"
+    },
+    {
+      "name": "forwards-390-dark: 同一屏只有一个可见的 aria-current（在底部导航里）",
+      "ok": true,
+      "detail": "[{\"path\":\"/me/forwards\",\"inBottomNav\":true}]"
+    },
+    {
+      "name": "forwards-390-dark: 滚到底后底部导航仍在原位（844）",
+      "ok": true,
+      "detail": "{\"top\":787,\"bottom\":844,\"height\":57}"
+    },
+    {
+      "name": "forwards-390-dark: Tab 能走到导航，焦点环 2px 且向内偏移（-2px）",
+      "ok": true,
+      "detail": "{\"inNav\":true,\"outlineWidth\":\"2px\",\"outlineStyle\":\"solid\",\"outlineOffset\":\"-2px\"}"
+    },
+    {
+      "name": "forwards-390-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "packages-390-dark: 只有一条底部导航",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "packages-390-dark: 底部导航固定贴底（position=fixed, bottom=844）",
+      "ok": true,
+      "detail": "{\"position\":\"fixed\",\"box\":{\"left\":0,\"top\":787,\"right\":390,\"bottom\":844,\"width\":390,\"height\":57}}"
+    },
+    {
+      "name": "packages-390-dark: 底部导航左右拉满（宽 390）",
+      "ok": true,
+      "detail": "390"
+    },
+    {
+      "name": "packages-390-dark: 4 个入口等分，每项 97.5px",
+      "ok": true,
+      "detail": "[97.5,97.5,97.5,97.5]"
+    },
+    {
+      "name": "packages-390-dark: 导航列数 = 入口数（4）",
+      "ok": true,
+      "detail": "[\"97.5px\",\"97.5px\",\"97.5px\",\"97.5px\"]"
+    },
+    {
+      "name": "packages-390-dark: 每项高 56px（≥44px 触控下限）",
+      "ok": true,
+      "detail": "[56,56,56,56]"
+    },
+    {
+      "name": "packages-390-dark: 恰好一个 aria-current=\"page\"，指向 /me/packages",
+      "ok": true,
+      "detail": "[[\"套餐\",\"/me/packages\"]]"
+    },
+    {
+      "name": "packages-390-dark: 其余四项不带 aria-current",
+      "ok": true,
+      "detail": "[null,null,null,\"page\"]"
+    },
+    {
+      "name": "packages-390-dark: 激活项用 token primary 文字 + 10% primary 底",
+      "ok": true,
+      "detail": "{\"color\":\"oklch(0.662 0.179 264.6)\",\"token\":\"oklch(66.2% .179 264.6)\",\"pill\":{\"background\":\"oklab(0.662 -0.0168454 -0.178206 / 0.1)\",\"width\":48,\"height\":28}}"
+    },
+    {
+      "name": "packages-390-dark: 未激活项用 token muted-foreground 且没有底色",
+      "ok": true,
+      "detail": "[[\"oklch(0.7 0.015 285)\",\"rgba(0, 0, 0, 0)\"],[\"oklch(0.7 0.015 285)\",\"rgba(0, 0, 0, 0)\"],[\"oklch(0.7 0.015 285)\",\"rgba(0, 0, 0, 0)\"]]"
+    },
+    {
+      "name": "packages-390-dark: 图标 20px 且 aria-hidden（有文字标签）",
+      "ok": true,
+      "detail": "[{\"ariaHidden\":\"true\",\"width\":20,\"height\":20,\"display\":\"block\"},{\"ariaHidden\":\"true\",\"width\":20,\"height\":20,\"display\":\"block\"},{\"ariaHidden\":\"true\",\"width\":20,\"height\":20,\"display\":\"block\"},{\"ariaHidden\":\"true\",\"width\":20,\"height\":20,\"display\":\"block\"}]"
+    },
+    {
+      "name": "packages-390-dark: 标签 11px（全站字号下限）",
+      "ok": true,
+      "detail": "[\"11px\",\"11px\",\"11px\",\"11px\"]"
+    },
+    {
+      "name": "packages-390-dark: 导航带安全区内边距（默认 env=0 → 0px）",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "packages-390-dark: 内容区底部留白 56px",
+      "ok": true,
+      "detail": "56px"
+    },
+    {
+      "name": "packages-390-dark: 滚动容器 scroll-padding-bottom 同为 56px",
+      "ok": true,
+      "detail": "56px"
+    },
+    {
+      "name": "packages-390-dark: 文档 / 内容区 / 导航都没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"nav\":390}"
+    },
+    {
+      "name": "packages-390-dark: 底部导航 z-40（低于 Dialog 的 z-50）",
+      "ok": true,
+      "detail": "40"
+    },
+    {
+      "name": "packages-390-dark: 导航有独立 landmark 名称",
+      "ok": true,
+      "detail": "个人中心底部导航"
+    },
+    {
+      "name": "packages-390-dark: 键盘从页面顶部先到导航（内容区第一个可聚焦元素在导航内）",
+      "ok": true,
+      "detail": "{\"slot\":\"me-bottom-nav\",\"inBottomNav\":true}"
+    },
+    {
+      "name": "packages-390-dark: 滚到底后最后一张卡与导航条留 363.4px",
+      "ok": true,
+      "detail": "{\"scrollTop\":0,\"maxScroll\":0,\"contentBottom\":423.5625,\"navTop\":787,\"clearance\":363.4375,\"tabsTopBefore\":0,\"tabsTopAfter\":0,\"navBoxAfter\":{\"top\":787,\"bottom\":844,\"height\":57}}"
+    },
+    {
+      "name": "packages-390-dark: 顶部标签在 390 隐藏（DOM 仍在，视觉高度 0）",
+      "ok": true,
+      "detail": "{\"box\":{\"left\":0,\"top\":0,\"right\":0,\"bottom\":0,\"width\":0,\"height\":0},\"display\":\"flex\",\"position\":\"relative\",\"errors\":null}"
+    },
+    {
+      "name": "packages-390-dark: 同一屏只有一个可见的 aria-current（在底部导航里）",
+      "ok": true,
+      "detail": "[{\"path\":\"/me/packages\",\"inBottomNav\":true}]"
+    },
+    {
+      "name": "packages-390-dark: 滚到底后底部导航仍在原位（844）",
+      "ok": true,
+      "detail": "{\"top\":787,\"bottom\":844,\"height\":57}"
+    },
+    {
+      "name": "packages-390-dark: Tab 能走到导航，焦点环 2px 且向内偏移（-2px）",
+      "ok": true,
+      "detail": "{\"inNav\":true,\"outlineWidth\":\"2px\",\"outlineStyle\":\"solid\",\"outlineOffset\":\"-2px\"}"
+    },
+    {
+      "name": "packages-390-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "overview-390-light: 只有一条底部导航",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "overview-390-light: 底部导航固定贴底（position=fixed, bottom=844）",
+      "ok": true,
+      "detail": "{\"position\":\"fixed\",\"box\":{\"left\":0,\"top\":787,\"right\":390,\"bottom\":844,\"width\":390,\"height\":57}}"
+    },
+    {
+      "name": "overview-390-light: 底部导航左右拉满（宽 390）",
+      "ok": true,
+      "detail": "390"
+    },
+    {
+      "name": "overview-390-light: 4 个入口等分，每项 97.5px",
+      "ok": true,
+      "detail": "[97.5,97.5,97.5,97.5]"
+    },
+    {
+      "name": "overview-390-light: 导航列数 = 入口数（4）",
+      "ok": true,
+      "detail": "[\"97.5px\",\"97.5px\",\"97.5px\",\"97.5px\"]"
+    },
+    {
+      "name": "overview-390-light: 每项高 56px（≥44px 触控下限）",
+      "ok": true,
+      "detail": "[56,56,56,56]"
+    },
+    {
+      "name": "overview-390-light: 恰好一个 aria-current=\"page\"，指向 /me",
+      "ok": true,
+      "detail": "[[\"概览\",\"/me\"]]"
+    },
+    {
+      "name": "overview-390-light: 其余四项不带 aria-current",
+      "ok": true,
+      "detail": "[\"page\",null,null,null]"
+    },
+    {
+      "name": "overview-390-light: 激活项用 token primary 文字 + 10% primary 底",
+      "ok": true,
+      "detail": "{\"color\":\"oklch(0.424 0.199 265.638)\",\"token\":\"oklch(42.4% .199 265.638)\",\"pill\":{\"background\":\"oklab(0.424 -0.0151355 -0.198424 / 0.1)\",\"width\":48,\"height\":28}}"
+    },
+    {
+      "name": "overview-390-light: 未激活项用 token muted-foreground 且没有底色",
+      "ok": true,
+      "detail": "[[\"oklch(0.52 0.035 265.1)\",\"rgba(0, 0, 0, 0)\"],[\"oklch(0.52 0.035 265.1)\",\"rgba(0, 0, 0, 0)\"],[\"oklch(0.52 0.035 265.1)\",\"rgba(0, 0, 0, 0)\"]]"
+    },
+    {
+      "name": "overview-390-light: 图标 20px 且 aria-hidden（有文字标签）",
+      "ok": true,
+      "detail": "[{\"ariaHidden\":\"true\",\"width\":20,\"height\":20,\"display\":\"block\"},{\"ariaHidden\":\"true\",\"width\":20,\"height\":20,\"display\":\"block\"},{\"ariaHidden\":\"true\",\"width\":20,\"height\":20,\"display\":\"block\"},{\"ariaHidden\":\"true\",\"width\":20,\"height\":20,\"display\":\"block\"}]"
+    },
+    {
+      "name": "overview-390-light: 标签 11px（全站字号下限）",
+      "ok": true,
+      "detail": "[\"11px\",\"11px\",\"11px\",\"11px\"]"
+    },
+    {
+      "name": "overview-390-light: 导航带安全区内边距（默认 env=0 → 0px）",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "overview-390-light: 内容区底部留白 56px",
+      "ok": true,
+      "detail": "56px"
+    },
+    {
+      "name": "overview-390-light: 滚动容器 scroll-padding-bottom 同为 56px",
+      "ok": true,
+      "detail": "56px"
+    },
+    {
+      "name": "overview-390-light: 文档 / 内容区 / 导航都没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"nav\":390}"
+    },
+    {
+      "name": "overview-390-light: 底部导航 z-40（低于 Dialog 的 z-50）",
+      "ok": true,
+      "detail": "40"
+    },
+    {
+      "name": "overview-390-light: 导航有独立 landmark 名称",
+      "ok": true,
+      "detail": "个人中心底部导航"
+    },
+    {
+      "name": "overview-390-light: 键盘从页面顶部先到导航（内容区第一个可聚焦元素在导航内）",
+      "ok": true,
+      "detail": "{\"slot\":\"me-bottom-nav\",\"inBottomNav\":true}"
+    },
+    {
+      "name": "overview-390-light: 滚到底后最后一张卡与导航条留 23.0px",
+      "ok": true,
+      "detail": "{\"scrollTop\":733,\"maxScroll\":733,\"contentBottom\":764.015625,\"navTop\":787,\"clearance\":22.984375,\"tabsTopBefore\":0,\"tabsTopAfter\":0,\"navBoxAfter\":{\"top\":787,\"bottom\":844,\"height\":57}}"
+    },
+    {
+      "name": "overview-390-light: 顶部标签在 390 隐藏（DOM 仍在，视觉高度 0）",
+      "ok": true,
+      "detail": "{\"box\":{\"left\":0,\"top\":0,\"right\":0,\"bottom\":0,\"width\":0,\"height\":0},\"display\":\"flex\",\"position\":\"relative\",\"errors\":null}"
+    },
+    {
+      "name": "overview-390-light: 同一屏只有一个可见的 aria-current（在底部导航里）",
+      "ok": true,
+      "detail": "[{\"path\":\"/me\",\"inBottomNav\":true}]"
+    },
+    {
+      "name": "overview-390-light: 滚到底后底部导航仍在原位（844）",
+      "ok": true,
+      "detail": "{\"top\":787,\"bottom\":844,\"height\":57}"
+    },
+    {
+      "name": "overview-390-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "subscription-390-light: 只有一条底部导航",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "subscription-390-light: 底部导航固定贴底（position=fixed, bottom=844）",
+      "ok": true,
+      "detail": "{\"position\":\"fixed\",\"box\":{\"left\":0,\"top\":787,\"right\":390,\"bottom\":844,\"width\":390,\"height\":57}}"
+    },
+    {
+      "name": "subscription-390-light: 底部导航左右拉满（宽 390）",
+      "ok": true,
+      "detail": "390"
+    },
+    {
+      "name": "subscription-390-light: 4 个入口等分，每项 97.5px",
+      "ok": true,
+      "detail": "[97.5,97.5,97.5,97.5]"
+    },
+    {
+      "name": "subscription-390-light: 导航列数 = 入口数（4）",
+      "ok": true,
+      "detail": "[\"97.5px\",\"97.5px\",\"97.5px\",\"97.5px\"]"
+    },
+    {
+      "name": "subscription-390-light: 每项高 56px（≥44px 触控下限）",
+      "ok": true,
+      "detail": "[56,56,56,56]"
+    },
+    {
+      "name": "subscription-390-light: 恰好一个 aria-current=\"page\"，指向 /me/subscription",
+      "ok": true,
+      "detail": "[[\"我的订阅\",\"/me/subscription\"]]"
+    },
+    {
+      "name": "subscription-390-light: 其余四项不带 aria-current",
+      "ok": true,
+      "detail": "[null,\"page\",null,null]"
+    },
+    {
+      "name": "subscription-390-light: 激活项用 token primary 文字 + 10% primary 底",
+      "ok": true,
+      "detail": "{\"color\":\"oklch(0.424 0.199 265.638)\",\"token\":\"oklch(42.4% .199 265.638)\",\"pill\":{\"background\":\"oklab(0.424 -0.0151355 -0.198424 / 0.1)\",\"width\":48,\"height\":28}}"
+    },
+    {
+      "name": "subscription-390-light: 未激活项用 token muted-foreground 且没有底色",
+      "ok": true,
+      "detail": "[[\"oklch(0.52 0.035 265.1)\",\"rgba(0, 0, 0, 0)\"],[\"oklch(0.52 0.035 265.1)\",\"rgba(0, 0, 0, 0)\"],[\"oklch(0.52 0.035 265.1)\",\"rgba(0, 0, 0, 0)\"]]"
+    },
+    {
+      "name": "subscription-390-light: 图标 20px 且 aria-hidden（有文字标签）",
+      "ok": true,
+      "detail": "[{\"ariaHidden\":\"true\",\"width\":20,\"height\":20,\"display\":\"block\"},{\"ariaHidden\":\"true\",\"width\":20,\"height\":20,\"display\":\"block\"},{\"ariaHidden\":\"true\",\"width\":20,\"height\":20,\"display\":\"block\"},{\"ariaHidden\":\"true\",\"width\":20,\"height\":20,\"display\":\"block\"}]"
+    },
+    {
+      "name": "subscription-390-light: 标签 11px（全站字号下限）",
+      "ok": true,
+      "detail": "[\"11px\",\"11px\",\"11px\",\"11px\"]"
+    },
+    {
+      "name": "subscription-390-light: 导航带安全区内边距（默认 env=0 → 0px）",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "subscription-390-light: 内容区底部留白 56px",
+      "ok": true,
+      "detail": "56px"
+    },
+    {
+      "name": "subscription-390-light: 滚动容器 scroll-padding-bottom 同为 56px",
+      "ok": true,
+      "detail": "56px"
+    },
+    {
+      "name": "subscription-390-light: 文档 / 内容区 / 导航都没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"nav\":390}"
+    },
+    {
+      "name": "subscription-390-light: 底部导航 z-40（低于 Dialog 的 z-50）",
+      "ok": true,
+      "detail": "40"
+    },
+    {
+      "name": "subscription-390-light: 导航有独立 landmark 名称",
+      "ok": true,
+      "detail": "个人中心底部导航"
+    },
+    {
+      "name": "subscription-390-light: 键盘从页面顶部先到导航（内容区第一个可聚焦元素在导航内）",
+      "ok": true,
+      "detail": "{\"slot\":\"me-bottom-nav\",\"inBottomNav\":true}"
+    },
+    {
+      "name": "subscription-390-light: 滚到底后最后一张卡与导航条留 23.0px",
+      "ok": true,
+      "detail": "{\"scrollTop\":182,\"maxScroll\":182,\"contentBottom\":763.96875,\"navTop\":787,\"clearance\":23.03125,\"tabsTopBefore\":0,\"tabsTopAfter\":0,\"navBoxAfter\":{\"top\":787,\"bottom\":844,\"height\":57}}"
+    },
+    {
+      "name": "subscription-390-light: 顶部标签在 390 隐藏（DOM 仍在，视觉高度 0）",
+      "ok": true,
+      "detail": "{\"box\":{\"left\":0,\"top\":0,\"right\":0,\"bottom\":0,\"width\":0,\"height\":0},\"display\":\"flex\",\"position\":\"relative\",\"errors\":null}"
+    },
+    {
+      "name": "subscription-390-light: 同一屏只有一个可见的 aria-current（在底部导航里）",
+      "ok": true,
+      "detail": "[{\"path\":\"/me/subscription\",\"inBottomNav\":true}]"
+    },
+    {
+      "name": "subscription-390-light: 滚到底后底部导航仍在原位（844）",
+      "ok": true,
+      "detail": "{\"top\":787,\"bottom\":844,\"height\":57}"
+    },
+    {
+      "name": "subscription-390-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "forwards-390-light: 只有一条底部导航",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "forwards-390-light: 底部导航固定贴底（position=fixed, bottom=844）",
+      "ok": true,
+      "detail": "{\"position\":\"fixed\",\"box\":{\"left\":0,\"top\":787,\"right\":390,\"bottom\":844,\"width\":390,\"height\":57}}"
+    },
+    {
+      "name": "forwards-390-light: 底部导航左右拉满（宽 390）",
+      "ok": true,
+      "detail": "390"
+    },
+    {
+      "name": "forwards-390-light: 4 个入口等分，每项 97.5px",
+      "ok": true,
+      "detail": "[97.5,97.5,97.5,97.5]"
+    },
+    {
+      "name": "forwards-390-light: 导航列数 = 入口数（4）",
+      "ok": true,
+      "detail": "[\"97.5px\",\"97.5px\",\"97.5px\",\"97.5px\"]"
+    },
+    {
+      "name": "forwards-390-light: 每项高 56px（≥44px 触控下限）",
+      "ok": true,
+      "detail": "[56,56,56,56]"
+    },
+    {
+      "name": "forwards-390-light: 恰好一个 aria-current=\"page\"，指向 /me/forwards",
+      "ok": true,
+      "detail": "[[\"我的转发\",\"/me/forwards\"]]"
+    },
+    {
+      "name": "forwards-390-light: 其余四项不带 aria-current",
+      "ok": true,
+      "detail": "[null,null,\"page\",null]"
+    },
+    {
+      "name": "forwards-390-light: 激活项用 token primary 文字 + 10% primary 底",
+      "ok": true,
+      "detail": "{\"color\":\"oklch(0.424 0.199 265.638)\",\"token\":\"oklch(42.4% .199 265.638)\",\"pill\":{\"background\":\"oklab(0.424 -0.0151355 -0.198424 / 0.1)\",\"width\":48,\"height\":28}}"
+    },
+    {
+      "name": "forwards-390-light: 未激活项用 token muted-foreground 且没有底色",
+      "ok": true,
+      "detail": "[[\"oklch(0.52 0.035 265.1)\",\"rgba(0, 0, 0, 0)\"],[\"oklch(0.52 0.035 265.1)\",\"rgba(0, 0, 0, 0)\"],[\"oklch(0.52 0.035 265.1)\",\"rgba(0, 0, 0, 0)\"]]"
+    },
+    {
+      "name": "forwards-390-light: 图标 20px 且 aria-hidden（有文字标签）",
+      "ok": true,
+      "detail": "[{\"ariaHidden\":\"true\",\"width\":20,\"height\":20,\"display\":\"block\"},{\"ariaHidden\":\"true\",\"width\":20,\"height\":20,\"display\":\"block\"},{\"ariaHidden\":\"true\",\"width\":20,\"height\":20,\"display\":\"block\"},{\"ariaHidden\":\"true\",\"width\":20,\"height\":20,\"display\":\"block\"}]"
+    },
+    {
+      "name": "forwards-390-light: 标签 11px（全站字号下限）",
+      "ok": true,
+      "detail": "[\"11px\",\"11px\",\"11px\",\"11px\"]"
+    },
+    {
+      "name": "forwards-390-light: 导航带安全区内边距（默认 env=0 → 0px）",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "forwards-390-light: 内容区底部留白 56px",
+      "ok": true,
+      "detail": "56px"
+    },
+    {
+      "name": "forwards-390-light: 滚动容器 scroll-padding-bottom 同为 56px",
+      "ok": true,
+      "detail": "56px"
+    },
+    {
+      "name": "forwards-390-light: 文档 / 内容区 / 导航都没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"nav\":390}"
+    },
+    {
+      "name": "forwards-390-light: 底部导航 z-40（低于 Dialog 的 z-50）",
+      "ok": true,
+      "detail": "40"
+    },
+    {
+      "name": "forwards-390-light: 导航有独立 landmark 名称",
+      "ok": true,
+      "detail": "个人中心底部导航"
+    },
+    {
+      "name": "forwards-390-light: 键盘从页面顶部先到导航（内容区第一个可聚焦元素在导航内）",
+      "ok": true,
+      "detail": "{\"slot\":\"me-bottom-nav\",\"inBottomNav\":true}"
+    },
+    {
+      "name": "forwards-390-light: 滚到底后最后一张卡与导航条留 23.4px",
+      "ok": true,
+      "detail": "{\"scrollTop\":199,\"maxScroll\":199,\"contentBottom\":763.59375,\"navTop\":787,\"clearance\":23.40625,\"tabsTopBefore\":0,\"tabsTopAfter\":0,\"navBoxAfter\":{\"top\":787,\"bottom\":844,\"height\":57}}"
+    },
+    {
+      "name": "forwards-390-light: 顶部标签在 390 隐藏（DOM 仍在，视觉高度 0）",
+      "ok": true,
+      "detail": "{\"box\":{\"left\":0,\"top\":0,\"right\":0,\"bottom\":0,\"width\":0,\"height\":0},\"display\":\"flex\",\"position\":\"relative\",\"errors\":null}"
+    },
+    {
+      "name": "forwards-390-light: 同一屏只有一个可见的 aria-current（在底部导航里）",
+      "ok": true,
+      "detail": "[{\"path\":\"/me/forwards\",\"inBottomNav\":true}]"
+    },
+    {
+      "name": "forwards-390-light: 滚到底后底部导航仍在原位（844）",
+      "ok": true,
+      "detail": "{\"top\":787,\"bottom\":844,\"height\":57}"
+    },
+    {
+      "name": "forwards-390-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "packages-390-light: 只有一条底部导航",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "packages-390-light: 底部导航固定贴底（position=fixed, bottom=844）",
+      "ok": true,
+      "detail": "{\"position\":\"fixed\",\"box\":{\"left\":0,\"top\":787,\"right\":390,\"bottom\":844,\"width\":390,\"height\":57}}"
+    },
+    {
+      "name": "packages-390-light: 底部导航左右拉满（宽 390）",
+      "ok": true,
+      "detail": "390"
+    },
+    {
+      "name": "packages-390-light: 4 个入口等分，每项 97.5px",
+      "ok": true,
+      "detail": "[97.5,97.5,97.5,97.5]"
+    },
+    {
+      "name": "packages-390-light: 导航列数 = 入口数（4）",
+      "ok": true,
+      "detail": "[\"97.5px\",\"97.5px\",\"97.5px\",\"97.5px\"]"
+    },
+    {
+      "name": "packages-390-light: 每项高 56px（≥44px 触控下限）",
+      "ok": true,
+      "detail": "[56,56,56,56]"
+    },
+    {
+      "name": "packages-390-light: 恰好一个 aria-current=\"page\"，指向 /me/packages",
+      "ok": true,
+      "detail": "[[\"套餐\",\"/me/packages\"]]"
+    },
+    {
+      "name": "packages-390-light: 其余四项不带 aria-current",
+      "ok": true,
+      "detail": "[null,null,null,\"page\"]"
+    },
+    {
+      "name": "packages-390-light: 激活项用 token primary 文字 + 10% primary 底",
+      "ok": true,
+      "detail": "{\"color\":\"oklch(0.424 0.199 265.638)\",\"token\":\"oklch(42.4% .199 265.638)\",\"pill\":{\"background\":\"oklab(0.424 -0.0151355 -0.198424 / 0.1)\",\"width\":48,\"height\":28}}"
+    },
+    {
+      "name": "packages-390-light: 未激活项用 token muted-foreground 且没有底色",
+      "ok": true,
+      "detail": "[[\"oklch(0.52 0.035 265.1)\",\"rgba(0, 0, 0, 0)\"],[\"oklch(0.52 0.035 265.1)\",\"rgba(0, 0, 0, 0)\"],[\"oklch(0.52 0.035 265.1)\",\"rgba(0, 0, 0, 0)\"]]"
+    },
+    {
+      "name": "packages-390-light: 图标 20px 且 aria-hidden（有文字标签）",
+      "ok": true,
+      "detail": "[{\"ariaHidden\":\"true\",\"width\":20,\"height\":20,\"display\":\"block\"},{\"ariaHidden\":\"true\",\"width\":20,\"height\":20,\"display\":\"block\"},{\"ariaHidden\":\"true\",\"width\":20,\"height\":20,\"display\":\"block\"},{\"ariaHidden\":\"true\",\"width\":20,\"height\":20,\"display\":\"block\"}]"
+    },
+    {
+      "name": "packages-390-light: 标签 11px（全站字号下限）",
+      "ok": true,
+      "detail": "[\"11px\",\"11px\",\"11px\",\"11px\"]"
+    },
+    {
+      "name": "packages-390-light: 导航带安全区内边距（默认 env=0 → 0px）",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "packages-390-light: 内容区底部留白 56px",
+      "ok": true,
+      "detail": "56px"
+    },
+    {
+      "name": "packages-390-light: 滚动容器 scroll-padding-bottom 同为 56px",
+      "ok": true,
+      "detail": "56px"
+    },
+    {
+      "name": "packages-390-light: 文档 / 内容区 / 导航都没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"nav\":390}"
+    },
+    {
+      "name": "packages-390-light: 底部导航 z-40（低于 Dialog 的 z-50）",
+      "ok": true,
+      "detail": "40"
+    },
+    {
+      "name": "packages-390-light: 导航有独立 landmark 名称",
+      "ok": true,
+      "detail": "个人中心底部导航"
+    },
+    {
+      "name": "packages-390-light: 键盘从页面顶部先到导航（内容区第一个可聚焦元素在导航内）",
+      "ok": true,
+      "detail": "{\"slot\":\"me-bottom-nav\",\"inBottomNav\":true}"
+    },
+    {
+      "name": "packages-390-light: 滚到底后最后一张卡与导航条留 363.4px",
+      "ok": true,
+      "detail": "{\"scrollTop\":0,\"maxScroll\":0,\"contentBottom\":423.5625,\"navTop\":787,\"clearance\":363.4375,\"tabsTopBefore\":0,\"tabsTopAfter\":0,\"navBoxAfter\":{\"top\":787,\"bottom\":844,\"height\":57}}"
+    },
+    {
+      "name": "packages-390-light: 顶部标签在 390 隐藏（DOM 仍在，视觉高度 0）",
+      "ok": true,
+      "detail": "{\"box\":{\"left\":0,\"top\":0,\"right\":0,\"bottom\":0,\"width\":0,\"height\":0},\"display\":\"flex\",\"position\":\"relative\",\"errors\":null}"
+    },
+    {
+      "name": "packages-390-light: 同一屏只有一个可见的 aria-current（在底部导航里）",
+      "ok": true,
+      "detail": "[{\"path\":\"/me/packages\",\"inBottomNav\":true}]"
+    },
+    {
+      "name": "packages-390-light: 滚到底后底部导航仍在原位（844）",
+      "ok": true,
+      "detail": "{\"top\":787,\"bottom\":844,\"height\":57}"
+    },
+    {
+      "name": "packages-390-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "safe-area-390-dark: 导航 padding-bottom = 34px（安全区生效）",
+      "ok": true,
+      "detail": "{\"supported\":true,\"padding\":\"34px\"}"
+    },
+    {
+      "name": "safe-area-390-dark: 内容留白 = 56 + 34 = 90px",
+      "ok": true,
+      "detail": "90px"
+    },
+    {
+      "name": "safe-area-390-dark: scroll-padding-bottom 同步 90px",
+      "ok": true,
+      "detail": "90px"
+    },
+    {
+      "name": "safe-area-390-dark: 安全区下最后一张卡仍不被遮（留 23.0px）",
+      "ok": true,
+      "detail": "{\"scrollTop\":767,\"maxScroll\":767,\"contentBottom\":730.015625,\"navTop\":753,\"clearance\":22.984375,\"tabsTopBefore\":0,\"tabsTopAfter\":0,\"navBoxAfter\":{\"top\":753,\"bottom\":844,\"height\":91}}"
+    },
+    {
+      "name": "safe-area-390-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "desktop-768-dark: 底部导航 768px 下不显示（display=none）",
+      "ok": true,
+      "detail": "{\"display\":\"none\",\"box\":{\"left\":0,\"top\":0,\"right\":0,\"bottom\":0,\"width\":0,\"height\":0}}"
+    },
+    {
+      "name": "desktop-768-dark: 顶部标签在 768px 可见（唯一导航）",
+      "ok": true,
+      "detail": "{\"box\":{\"left\":80,\"top\":80,\"right\":744,\"bottom\":123.390625,\"width\":664,\"height\":43.390625},\"display\":\"flex\",\"position\":\"relative\",\"errors\":null}"
+    },
+    {
+      "name": "desktop-768-dark: 内容区没有底部留白（md:pb-0）",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "desktop-768-dark: 滚动容器没有 scroll-padding-bottom",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "desktop-768-dark: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":768,\"mainScrollWidth\":712,\"mainClientWidth\":712}"
+    },
+    {
+      "name": "desktop-768-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "desktop-1440-dark: 底部导航 1440px 下不显示（display=none）",
+      "ok": true,
+      "detail": "{\"display\":\"none\",\"box\":{\"left\":0,\"top\":0,\"right\":0,\"bottom\":0,\"width\":0,\"height\":0}}"
+    },
+    {
+      "name": "desktop-1440-dark: 顶部标签在 1440px 可见（唯一导航）",
+      "ok": true,
+      "detail": "{\"box\":{\"left\":148,\"top\":80,\"right\":1348,\"bottom\":123.390625,\"width\":1200,\"height\":43.390625},\"display\":\"flex\",\"position\":\"relative\",\"errors\":null}"
+    },
+    {
+      "name": "desktop-1440-dark: 内容区没有底部留白（md:pb-0）",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "desktop-1440-dark: 滚动容器没有 scroll-padding-bottom",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "desktop-1440-dark: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384}"
+    },
+    {
+      "name": "desktop-1440-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "desktop-768-light: 底部导航 768px 下不显示（display=none）",
+      "ok": true,
+      "detail": "{\"display\":\"none\",\"box\":{\"left\":0,\"top\":0,\"right\":0,\"bottom\":0,\"width\":0,\"height\":0}}"
+    },
+    {
+      "name": "desktop-768-light: 顶部标签在 768px 可见（唯一导航）",
+      "ok": true,
+      "detail": "{\"box\":{\"left\":80,\"top\":80,\"right\":744,\"bottom\":123.390625,\"width\":664,\"height\":43.390625},\"display\":\"flex\",\"position\":\"relative\",\"errors\":null}"
+    },
+    {
+      "name": "desktop-768-light: 内容区没有底部留白（md:pb-0）",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "desktop-768-light: 滚动容器没有 scroll-padding-bottom",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "desktop-768-light: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":768,\"mainScrollWidth\":712,\"mainClientWidth\":712}"
+    },
+    {
+      "name": "desktop-768-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "desktop-1440-light: 底部导航 1440px 下不显示（display=none）",
+      "ok": true,
+      "detail": "{\"display\":\"none\",\"box\":{\"left\":0,\"top\":0,\"right\":0,\"bottom\":0,\"width\":0,\"height\":0}}"
+    },
+    {
+      "name": "desktop-1440-light: 顶部标签在 1440px 可见（唯一导航）",
+      "ok": true,
+      "detail": "{\"box\":{\"left\":148,\"top\":80,\"right\":1348,\"bottom\":123.390625,\"width\":1200,\"height\":43.390625},\"display\":\"flex\",\"position\":\"relative\",\"errors\":null}"
+    },
+    {
+      "name": "desktop-1440-light: 内容区没有底部留白（md:pb-0）",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "desktop-1440-light: 滚动容器没有 scroll-padding-bottom",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "desktop-1440-light: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384}"
+    },
+    {
+      "name": "desktop-1440-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "dialog-390-dark: 弹窗 z-50 高于底部导航 z-40",
+      "ok": true,
+      "detail": "{\"dialog\":\"50\",\"nav\":\"40\"}"
+    },
+    {
+      "name": "dialog-390-dark: 遮罩盖住导航（点导航位置命中遮罩，不触发跳转）",
+      "ok": true,
+      "detail": "{\"hit\":{\"slot\":\"dialog-overlay\",\"isNav\":false,\"isDialog\":false},\"overlay\":{\"exists\":true,\"zIndex\":\"50\",\"pointerEvents\":\"auto\"}}"
+    },
+    {
+      "name": "dialog-390-dark: 弹窗卡片不与底部导航重叠",
+      "ok": true,
+      "detail": "{\"dialogBottom\":692.5859375,\"navTop\":787}"
+    },
+    {
+      "name": "dialog-390-dark: 弹窗打开时导航停在原位（未被推走/压缩）",
+      "ok": true,
+      "detail": "{\"before\":{\"top\":787,\"bottom\":844,\"height\":57},\"after\":{\"left\":0,\"top\":787,\"right\":390,\"bottom\":844,\"width\":390,\"height\":57}}"
+    },
+    {
+      "name": "dialog-390-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "dialog-390-light: 弹窗 z-50 高于底部导航 z-40",
+      "ok": true,
+      "detail": "{\"dialog\":\"50\",\"nav\":\"40\"}"
+    },
+    {
+      "name": "dialog-390-light: 遮罩盖住导航（点导航位置命中遮罩，不触发跳转）",
+      "ok": true,
+      "detail": "{\"hit\":{\"slot\":\"dialog-overlay\",\"isNav\":false,\"isDialog\":false},\"overlay\":{\"exists\":true,\"zIndex\":\"50\",\"pointerEvents\":\"auto\"}}"
+    },
+    {
+      "name": "dialog-390-light: 弹窗卡片不与底部导航重叠",
+      "ok": true,
+      "detail": "{\"dialogBottom\":692.5859375,\"navTop\":787}"
+    },
+    {
+      "name": "dialog-390-light: 弹窗打开时导航停在原位（未被推走/压缩）",
+      "ok": true,
+      "detail": "{\"before\":{\"top\":787,\"bottom\":844,\"height\":57},\"after\":{\"left\":0,\"top\":787,\"right\":390,\"bottom\":844,\"width\":390,\"height\":57}}"
+    },
+    {
+      "name": "dialog-390-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    }
+  ],
+  "metrics": {
+    "overview-390-dark": {
+      "tokens": {
+        "primary": "oklch(66.2% .179 264.6)",
+        "mutedForeground": "oklch(70% .015 285)"
+      },
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "nav": {
+        "box": {
+          "left": 0,
+          "top": 787,
+          "right": 390,
+          "bottom": 844,
+          "width": 390,
+          "height": 57
+        },
+        "display": "block",
+        "position": "fixed",
+        "zIndex": "40",
+        "paddingBottom": "0px",
+        "backgroundColor": "oklab(0.145 0.00103528 -0.0038637 / 0.95)",
+        "borderTopWidth": "1px",
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "label": "个人中心底部导航"
+      },
+      "navCount": 1,
+      "grid": {
+        "box": {
+          "left": 0,
+          "top": 788,
+          "right": 390,
+          "bottom": 844,
+          "width": 390,
+          "height": 56
+        },
+        "gridTemplateColumns": "97.5px 97.5px 97.5px 97.5px"
+      },
+      "firstFocusable": {
+        "slot": "me-bottom-nav",
+        "inBottomNav": true
+      },
+      "visibleCurrent": [
+        {
+          "path": "/me",
+          "inBottomNav": true
+        }
+      ],
+      "items": [
+        {
+          "text": "概览",
+          "path": "/me",
+          "ariaCurrent": "page",
+          "box": {
+            "left": 0,
+            "top": 788,
+            "right": 97.5,
+            "bottom": 844,
+            "width": 97.5,
+            "height": 56
+          },
+          "color": "oklch(0.662 0.179 264.6)",
+          "fontWeight": "500",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 20,
+            "height": 20,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "oklab(0.662 -0.0168454 -0.178206 / 0.1)",
+            "width": 48,
+            "height": 28
+          }
+        },
+        {
+          "text": "我的订阅",
+          "path": "/me/subscription",
+          "ariaCurrent": null,
+          "box": {
+            "left": 97.5,
+            "top": 788,
+            "right": 195,
+            "bottom": 844,
+            "width": 97.5,
+            "height": 56
+          },
+          "color": "oklch(0.7 0.015 285)",
+          "fontWeight": "400",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 20,
+            "height": 20,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "rgba(0, 0, 0, 0)",
+            "width": 48,
+            "height": 28
+          }
+        },
+        {
+          "text": "我的转发",
+          "path": "/me/forwards",
+          "ariaCurrent": null,
+          "box": {
+            "left": 195,
+            "top": 788,
+            "right": 292.5,
+            "bottom": 844,
+            "width": 97.5,
+            "height": 56
+          },
+          "color": "oklch(0.7 0.015 285)",
+          "fontWeight": "400",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 20,
+            "height": 20,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "rgba(0, 0, 0, 0)",
+            "width": 48,
+            "height": 28
+          }
+        },
+        {
+          "text": "套餐",
+          "path": "/me/packages",
+          "ariaCurrent": null,
+          "box": {
+            "left": 292.5,
+            "top": 788,
+            "right": 390,
+            "bottom": 844,
+            "width": 97.5,
+            "height": 56
+          },
+          "color": "oklch(0.7 0.015 285)",
+          "fontWeight": "400",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 20,
+            "height": 20,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "rgba(0, 0, 0, 0)",
+            "width": 48,
+            "height": 28
+          }
+        }
+      ],
+      "topTabs": {
+        "box": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        },
+        "display": "flex",
+        "position": "relative",
+        "errors": null
+      },
+      "topTabsCount": 1,
+      "content": {
+        "frame": {
+          "left": 24,
+          "top": 80,
+          "right": 366,
+          "bottom": 1553.015625,
+          "width": 342,
+          "height": 1473.015625
+        },
+        "insetPaddingBottom": "56px",
+        "mainScrollPaddingBottom": "56px",
+        "mainScrollTop": 0,
+        "mainScrollHeight": 1521,
+        "mainClientHeight": 788
+      },
+      "overflow": {
+        "documentScrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390
+      }
+    },
+    "overview-390-dark/scrolled": {
+      "scrollTop": 733,
+      "maxScroll": 733,
+      "contentBottom": 764.015625,
+      "navTop": 787,
+      "clearance": 22.984375,
+      "tabsTopBefore": 0,
+      "tabsTopAfter": 0,
+      "navBoxAfter": {
+        "top": 787,
+        "bottom": 844,
+        "height": 57
+      }
+    },
+    "subscription-390-dark": {
+      "tokens": {
+        "primary": "oklch(66.2% .179 264.6)",
+        "mutedForeground": "oklch(70% .015 285)"
+      },
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "nav": {
+        "box": {
+          "left": 0,
+          "top": 787,
+          "right": 390,
+          "bottom": 844,
+          "width": 390,
+          "height": 57
+        },
+        "display": "block",
+        "position": "fixed",
+        "zIndex": "40",
+        "paddingBottom": "0px",
+        "backgroundColor": "oklab(0.145 0.00103528 -0.0038637 / 0.95)",
+        "borderTopWidth": "1px",
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "label": "个人中心底部导航"
+      },
+      "navCount": 1,
+      "grid": {
+        "box": {
+          "left": 0,
+          "top": 788,
+          "right": 390,
+          "bottom": 844,
+          "width": 390,
+          "height": 56
+        },
+        "gridTemplateColumns": "97.5px 97.5px 97.5px 97.5px"
+      },
+      "firstFocusable": {
+        "slot": "me-bottom-nav",
+        "inBottomNav": true
+      },
+      "visibleCurrent": [
+        {
+          "path": "/me/subscription",
+          "inBottomNav": true
+        }
+      ],
+      "items": [
+        {
+          "text": "概览",
+          "path": "/me",
+          "ariaCurrent": null,
+          "box": {
+            "left": 0,
+            "top": 788,
+            "right": 97.5,
+            "bottom": 844,
+            "width": 97.5,
+            "height": 56
+          },
+          "color": "oklch(0.7 0.015 285)",
+          "fontWeight": "400",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 20,
+            "height": 20,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "rgba(0, 0, 0, 0)",
+            "width": 48,
+            "height": 28
+          }
+        },
+        {
+          "text": "我的订阅",
+          "path": "/me/subscription",
+          "ariaCurrent": "page",
+          "box": {
+            "left": 97.5,
+            "top": 788,
+            "right": 195,
+            "bottom": 844,
+            "width": 97.5,
+            "height": 56
+          },
+          "color": "oklch(0.662 0.179 264.6)",
+          "fontWeight": "500",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 20,
+            "height": 20,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "oklab(0.662 -0.0168454 -0.178206 / 0.1)",
+            "width": 48,
+            "height": 28
+          }
+        },
+        {
+          "text": "我的转发",
+          "path": "/me/forwards",
+          "ariaCurrent": null,
+          "box": {
+            "left": 195,
+            "top": 788,
+            "right": 292.5,
+            "bottom": 844,
+            "width": 97.5,
+            "height": 56
+          },
+          "color": "oklch(0.7 0.015 285)",
+          "fontWeight": "400",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 20,
+            "height": 20,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "rgba(0, 0, 0, 0)",
+            "width": 48,
+            "height": 28
+          }
+        },
+        {
+          "text": "套餐",
+          "path": "/me/packages",
+          "ariaCurrent": null,
+          "box": {
+            "left": 292.5,
+            "top": 788,
+            "right": 390,
+            "bottom": 844,
+            "width": 97.5,
+            "height": 56
+          },
+          "color": "oklch(0.7 0.015 285)",
+          "fontWeight": "400",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 20,
+            "height": 20,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "rgba(0, 0, 0, 0)",
+            "width": 48,
+            "height": 28
+          }
+        }
+      ],
+      "topTabs": {
+        "box": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        },
+        "display": "flex",
+        "position": "relative",
+        "errors": null
+      },
+      "topTabsCount": 1,
+      "content": {
+        "frame": {
+          "left": 24,
+          "top": 80,
+          "right": 366,
+          "bottom": 1001.96875,
+          "width": 342,
+          "height": 921.96875
+        },
+        "insetPaddingBottom": "56px",
+        "mainScrollPaddingBottom": "56px",
+        "mainScrollTop": 0,
+        "mainScrollHeight": 970,
+        "mainClientHeight": 788
+      },
+      "overflow": {
+        "documentScrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390
+      }
+    },
+    "subscription-390-dark/scrolled": {
+      "scrollTop": 182,
+      "maxScroll": 182,
+      "contentBottom": 763.96875,
+      "navTop": 787,
+      "clearance": 23.03125,
+      "tabsTopBefore": 0,
+      "tabsTopAfter": 0,
+      "navBoxAfter": {
+        "top": 787,
+        "bottom": 844,
+        "height": 57
+      }
+    },
+    "forwards-390-dark": {
+      "tokens": {
+        "primary": "oklch(66.2% .179 264.6)",
+        "mutedForeground": "oklch(70% .015 285)"
+      },
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "nav": {
+        "box": {
+          "left": 0,
+          "top": 787,
+          "right": 390,
+          "bottom": 844,
+          "width": 390,
+          "height": 57
+        },
+        "display": "block",
+        "position": "fixed",
+        "zIndex": "40",
+        "paddingBottom": "0px",
+        "backgroundColor": "oklab(0.145 0.00103528 -0.0038637 / 0.95)",
+        "borderTopWidth": "1px",
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "label": "个人中心底部导航"
+      },
+      "navCount": 1,
+      "grid": {
+        "box": {
+          "left": 0,
+          "top": 788,
+          "right": 390,
+          "bottom": 844,
+          "width": 390,
+          "height": 56
+        },
+        "gridTemplateColumns": "97.5px 97.5px 97.5px 97.5px"
+      },
+      "firstFocusable": {
+        "slot": "me-bottom-nav",
+        "inBottomNav": true
+      },
+      "visibleCurrent": [
+        {
+          "path": "/me/forwards",
+          "inBottomNav": true
+        }
+      ],
+      "items": [
+        {
+          "text": "概览",
+          "path": "/me",
+          "ariaCurrent": null,
+          "box": {
+            "left": 0,
+            "top": 788,
+            "right": 97.5,
+            "bottom": 844,
+            "width": 97.5,
+            "height": 56
+          },
+          "color": "oklch(0.7 0.015 285)",
+          "fontWeight": "400",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 20,
+            "height": 20,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "rgba(0, 0, 0, 0)",
+            "width": 48,
+            "height": 28
+          }
+        },
+        {
+          "text": "我的订阅",
+          "path": "/me/subscription",
+          "ariaCurrent": null,
+          "box": {
+            "left": 97.5,
+            "top": 788,
+            "right": 195,
+            "bottom": 844,
+            "width": 97.5,
+            "height": 56
+          },
+          "color": "oklch(0.7 0.015 285)",
+          "fontWeight": "400",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 20,
+            "height": 20,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "rgba(0, 0, 0, 0)",
+            "width": 48,
+            "height": 28
+          }
+        },
+        {
+          "text": "我的转发",
+          "path": "/me/forwards",
+          "ariaCurrent": "page",
+          "box": {
+            "left": 195,
+            "top": 788,
+            "right": 292.5,
+            "bottom": 844,
+            "width": 97.5,
+            "height": 56
+          },
+          "color": "oklch(0.662 0.179 264.6)",
+          "fontWeight": "500",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 20,
+            "height": 20,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "oklab(0.662 -0.0168454 -0.178206 / 0.1)",
+            "width": 48,
+            "height": 28
+          }
+        },
+        {
+          "text": "套餐",
+          "path": "/me/packages",
+          "ariaCurrent": null,
+          "box": {
+            "left": 292.5,
+            "top": 788,
+            "right": 390,
+            "bottom": 844,
+            "width": 97.5,
+            "height": 56
+          },
+          "color": "oklch(0.7 0.015 285)",
+          "fontWeight": "400",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 20,
+            "height": 20,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "rgba(0, 0, 0, 0)",
+            "width": 48,
+            "height": 28
+          }
+        }
+      ],
+      "topTabs": {
+        "box": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        },
+        "display": "flex",
+        "position": "relative",
+        "errors": null
+      },
+      "topTabsCount": 1,
+      "content": {
+        "frame": {
+          "left": 24,
+          "top": 80,
+          "right": 366,
+          "bottom": 1018.59375,
+          "width": 342,
+          "height": 938.59375
+        },
+        "insetPaddingBottom": "56px",
+        "mainScrollPaddingBottom": "56px",
+        "mainScrollTop": 0,
+        "mainScrollHeight": 987,
+        "mainClientHeight": 788
+      },
+      "overflow": {
+        "documentScrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390
+      }
+    },
+    "forwards-390-dark/scrolled": {
+      "scrollTop": 199,
+      "maxScroll": 199,
+      "contentBottom": 763.59375,
+      "navTop": 787,
+      "clearance": 23.40625,
+      "tabsTopBefore": 0,
+      "tabsTopAfter": 0,
+      "navBoxAfter": {
+        "top": 787,
+        "bottom": 844,
+        "height": 57
+      }
+    },
+    "packages-390-dark": {
+      "tokens": {
+        "primary": "oklch(66.2% .179 264.6)",
+        "mutedForeground": "oklch(70% .015 285)"
+      },
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "nav": {
+        "box": {
+          "left": 0,
+          "top": 787,
+          "right": 390,
+          "bottom": 844,
+          "width": 390,
+          "height": 57
+        },
+        "display": "block",
+        "position": "fixed",
+        "zIndex": "40",
+        "paddingBottom": "0px",
+        "backgroundColor": "oklab(0.145 0.00103528 -0.0038637 / 0.95)",
+        "borderTopWidth": "1px",
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "label": "个人中心底部导航"
+      },
+      "navCount": 1,
+      "grid": {
+        "box": {
+          "left": 0,
+          "top": 788,
+          "right": 390,
+          "bottom": 844,
+          "width": 390,
+          "height": 56
+        },
+        "gridTemplateColumns": "97.5px 97.5px 97.5px 97.5px"
+      },
+      "firstFocusable": {
+        "slot": "me-bottom-nav",
+        "inBottomNav": true
+      },
+      "visibleCurrent": [
+        {
+          "path": "/me/packages",
+          "inBottomNav": true
+        }
+      ],
+      "items": [
+        {
+          "text": "概览",
+          "path": "/me",
+          "ariaCurrent": null,
+          "box": {
+            "left": 0,
+            "top": 788,
+            "right": 97.5,
+            "bottom": 844,
+            "width": 97.5,
+            "height": 56
+          },
+          "color": "oklch(0.7 0.015 285)",
+          "fontWeight": "400",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 20,
+            "height": 20,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "rgba(0, 0, 0, 0)",
+            "width": 48,
+            "height": 28
+          }
+        },
+        {
+          "text": "我的订阅",
+          "path": "/me/subscription",
+          "ariaCurrent": null,
+          "box": {
+            "left": 97.5,
+            "top": 788,
+            "right": 195,
+            "bottom": 844,
+            "width": 97.5,
+            "height": 56
+          },
+          "color": "oklch(0.7 0.015 285)",
+          "fontWeight": "400",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 20,
+            "height": 20,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "rgba(0, 0, 0, 0)",
+            "width": 48,
+            "height": 28
+          }
+        },
+        {
+          "text": "我的转发",
+          "path": "/me/forwards",
+          "ariaCurrent": null,
+          "box": {
+            "left": 195,
+            "top": 788,
+            "right": 292.5,
+            "bottom": 844,
+            "width": 97.5,
+            "height": 56
+          },
+          "color": "oklch(0.7 0.015 285)",
+          "fontWeight": "400",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 20,
+            "height": 20,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "rgba(0, 0, 0, 0)",
+            "width": 48,
+            "height": 28
+          }
+        },
+        {
+          "text": "套餐",
+          "path": "/me/packages",
+          "ariaCurrent": "page",
+          "box": {
+            "left": 292.5,
+            "top": 788,
+            "right": 390,
+            "bottom": 844,
+            "width": 97.5,
+            "height": 56
+          },
+          "color": "oklch(0.662 0.179 264.6)",
+          "fontWeight": "500",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 20,
+            "height": 20,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "oklab(0.662 -0.0168454 -0.178206 / 0.1)",
+            "width": 48,
+            "height": 28
+          }
+        }
+      ],
+      "topTabs": {
+        "box": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        },
+        "display": "flex",
+        "position": "relative",
+        "errors": null
+      },
+      "topTabsCount": 1,
+      "content": {
+        "frame": {
+          "left": 24,
+          "top": 80,
+          "right": 366,
+          "bottom": 479.5625,
+          "width": 342,
+          "height": 399.5625
+        },
+        "insetPaddingBottom": "56px",
+        "mainScrollPaddingBottom": "56px",
+        "mainScrollTop": 0,
+        "mainScrollHeight": 788,
+        "mainClientHeight": 788
+      },
+      "overflow": {
+        "documentScrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390
+      }
+    },
+    "packages-390-dark/scrolled": {
+      "scrollTop": 0,
+      "maxScroll": 0,
+      "contentBottom": 423.5625,
+      "navTop": 787,
+      "clearance": 363.4375,
+      "tabsTopBefore": 0,
+      "tabsTopAfter": 0,
+      "navBoxAfter": {
+        "top": 787,
+        "bottom": 844,
+        "height": 57
+      }
+    },
+    "overview-390-light": {
+      "tokens": {
+        "primary": "oklch(42.4% .199 265.638)",
+        "mutedForeground": "oklch(52% .035 265.1)"
+      },
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "nav": {
+        "box": {
+          "left": 0,
+          "top": 787,
+          "right": 390,
+          "bottom": 844,
+          "width": 390,
+          "height": 57
+        },
+        "display": "block",
+        "position": "fixed",
+        "zIndex": "40",
+        "paddingBottom": "0px",
+        "backgroundColor": "oklab(0.979 -0.000287537 -0.00298619 / 0.95)",
+        "borderTopWidth": "1px",
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "label": "个人中心底部导航"
+      },
+      "navCount": 1,
+      "grid": {
+        "box": {
+          "left": 0,
+          "top": 788,
+          "right": 390,
+          "bottom": 844,
+          "width": 390,
+          "height": 56
+        },
+        "gridTemplateColumns": "97.5px 97.5px 97.5px 97.5px"
+      },
+      "firstFocusable": {
+        "slot": "me-bottom-nav",
+        "inBottomNav": true
+      },
+      "visibleCurrent": [
+        {
+          "path": "/me",
+          "inBottomNav": true
+        }
+      ],
+      "items": [
+        {
+          "text": "概览",
+          "path": "/me",
+          "ariaCurrent": "page",
+          "box": {
+            "left": 0,
+            "top": 788,
+            "right": 97.5,
+            "bottom": 844,
+            "width": 97.5,
+            "height": 56
+          },
+          "color": "oklch(0.424 0.199 265.638)",
+          "fontWeight": "500",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 20,
+            "height": 20,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "oklab(0.424 -0.0151355 -0.198424 / 0.1)",
+            "width": 48,
+            "height": 28
+          }
+        },
+        {
+          "text": "我的订阅",
+          "path": "/me/subscription",
+          "ariaCurrent": null,
+          "box": {
+            "left": 97.5,
+            "top": 788,
+            "right": 195,
+            "bottom": 844,
+            "width": 97.5,
+            "height": 56
+          },
+          "color": "oklch(0.52 0.035 265.1)",
+          "fontWeight": "400",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 20,
+            "height": 20,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "rgba(0, 0, 0, 0)",
+            "width": 48,
+            "height": 28
+          }
+        },
+        {
+          "text": "我的转发",
+          "path": "/me/forwards",
+          "ariaCurrent": null,
+          "box": {
+            "left": 195,
+            "top": 788,
+            "right": 292.5,
+            "bottom": 844,
+            "width": 97.5,
+            "height": 56
+          },
+          "color": "oklch(0.52 0.035 265.1)",
+          "fontWeight": "400",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 20,
+            "height": 20,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "rgba(0, 0, 0, 0)",
+            "width": 48,
+            "height": 28
+          }
+        },
+        {
+          "text": "套餐",
+          "path": "/me/packages",
+          "ariaCurrent": null,
+          "box": {
+            "left": 292.5,
+            "top": 788,
+            "right": 390,
+            "bottom": 844,
+            "width": 97.5,
+            "height": 56
+          },
+          "color": "oklch(0.52 0.035 265.1)",
+          "fontWeight": "400",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 20,
+            "height": 20,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "rgba(0, 0, 0, 0)",
+            "width": 48,
+            "height": 28
+          }
+        }
+      ],
+      "topTabs": {
+        "box": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        },
+        "display": "flex",
+        "position": "relative",
+        "errors": null
+      },
+      "topTabsCount": 1,
+      "content": {
+        "frame": {
+          "left": 24,
+          "top": 80,
+          "right": 366,
+          "bottom": 1553.015625,
+          "width": 342,
+          "height": 1473.015625
+        },
+        "insetPaddingBottom": "56px",
+        "mainScrollPaddingBottom": "56px",
+        "mainScrollTop": 0,
+        "mainScrollHeight": 1521,
+        "mainClientHeight": 788
+      },
+      "overflow": {
+        "documentScrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390
+      }
+    },
+    "overview-390-light/scrolled": {
+      "scrollTop": 733,
+      "maxScroll": 733,
+      "contentBottom": 764.015625,
+      "navTop": 787,
+      "clearance": 22.984375,
+      "tabsTopBefore": 0,
+      "tabsTopAfter": 0,
+      "navBoxAfter": {
+        "top": 787,
+        "bottom": 844,
+        "height": 57
+      }
+    },
+    "subscription-390-light": {
+      "tokens": {
+        "primary": "oklch(42.4% .199 265.638)",
+        "mutedForeground": "oklch(52% .035 265.1)"
+      },
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "nav": {
+        "box": {
+          "left": 0,
+          "top": 787,
+          "right": 390,
+          "bottom": 844,
+          "width": 390,
+          "height": 57
+        },
+        "display": "block",
+        "position": "fixed",
+        "zIndex": "40",
+        "paddingBottom": "0px",
+        "backgroundColor": "oklab(0.979 -0.000287537 -0.00298619 / 0.95)",
+        "borderTopWidth": "1px",
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "label": "个人中心底部导航"
+      },
+      "navCount": 1,
+      "grid": {
+        "box": {
+          "left": 0,
+          "top": 788,
+          "right": 390,
+          "bottom": 844,
+          "width": 390,
+          "height": 56
+        },
+        "gridTemplateColumns": "97.5px 97.5px 97.5px 97.5px"
+      },
+      "firstFocusable": {
+        "slot": "me-bottom-nav",
+        "inBottomNav": true
+      },
+      "visibleCurrent": [
+        {
+          "path": "/me/subscription",
+          "inBottomNav": true
+        }
+      ],
+      "items": [
+        {
+          "text": "概览",
+          "path": "/me",
+          "ariaCurrent": null,
+          "box": {
+            "left": 0,
+            "top": 788,
+            "right": 97.5,
+            "bottom": 844,
+            "width": 97.5,
+            "height": 56
+          },
+          "color": "oklch(0.52 0.035 265.1)",
+          "fontWeight": "400",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 20,
+            "height": 20,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "rgba(0, 0, 0, 0)",
+            "width": 48,
+            "height": 28
+          }
+        },
+        {
+          "text": "我的订阅",
+          "path": "/me/subscription",
+          "ariaCurrent": "page",
+          "box": {
+            "left": 97.5,
+            "top": 788,
+            "right": 195,
+            "bottom": 844,
+            "width": 97.5,
+            "height": 56
+          },
+          "color": "oklch(0.424 0.199 265.638)",
+          "fontWeight": "500",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 20,
+            "height": 20,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "oklab(0.424 -0.0151355 -0.198424 / 0.1)",
+            "width": 48,
+            "height": 28
+          }
+        },
+        {
+          "text": "我的转发",
+          "path": "/me/forwards",
+          "ariaCurrent": null,
+          "box": {
+            "left": 195,
+            "top": 788,
+            "right": 292.5,
+            "bottom": 844,
+            "width": 97.5,
+            "height": 56
+          },
+          "color": "oklch(0.52 0.035 265.1)",
+          "fontWeight": "400",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 20,
+            "height": 20,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "rgba(0, 0, 0, 0)",
+            "width": 48,
+            "height": 28
+          }
+        },
+        {
+          "text": "套餐",
+          "path": "/me/packages",
+          "ariaCurrent": null,
+          "box": {
+            "left": 292.5,
+            "top": 788,
+            "right": 390,
+            "bottom": 844,
+            "width": 97.5,
+            "height": 56
+          },
+          "color": "oklch(0.52 0.035 265.1)",
+          "fontWeight": "400",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 20,
+            "height": 20,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "rgba(0, 0, 0, 0)",
+            "width": 48,
+            "height": 28
+          }
+        }
+      ],
+      "topTabs": {
+        "box": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        },
+        "display": "flex",
+        "position": "relative",
+        "errors": null
+      },
+      "topTabsCount": 1,
+      "content": {
+        "frame": {
+          "left": 24,
+          "top": 80,
+          "right": 366,
+          "bottom": 1001.96875,
+          "width": 342,
+          "height": 921.96875
+        },
+        "insetPaddingBottom": "56px",
+        "mainScrollPaddingBottom": "56px",
+        "mainScrollTop": 0,
+        "mainScrollHeight": 970,
+        "mainClientHeight": 788
+      },
+      "overflow": {
+        "documentScrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390
+      }
+    },
+    "subscription-390-light/scrolled": {
+      "scrollTop": 182,
+      "maxScroll": 182,
+      "contentBottom": 763.96875,
+      "navTop": 787,
+      "clearance": 23.03125,
+      "tabsTopBefore": 0,
+      "tabsTopAfter": 0,
+      "navBoxAfter": {
+        "top": 787,
+        "bottom": 844,
+        "height": 57
+      }
+    },
+    "forwards-390-light": {
+      "tokens": {
+        "primary": "oklch(42.4% .199 265.638)",
+        "mutedForeground": "oklch(52% .035 265.1)"
+      },
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "nav": {
+        "box": {
+          "left": 0,
+          "top": 787,
+          "right": 390,
+          "bottom": 844,
+          "width": 390,
+          "height": 57
+        },
+        "display": "block",
+        "position": "fixed",
+        "zIndex": "40",
+        "paddingBottom": "0px",
+        "backgroundColor": "oklab(0.979 -0.000287537 -0.00298619 / 0.95)",
+        "borderTopWidth": "1px",
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "label": "个人中心底部导航"
+      },
+      "navCount": 1,
+      "grid": {
+        "box": {
+          "left": 0,
+          "top": 788,
+          "right": 390,
+          "bottom": 844,
+          "width": 390,
+          "height": 56
+        },
+        "gridTemplateColumns": "97.5px 97.5px 97.5px 97.5px"
+      },
+      "firstFocusable": {
+        "slot": "me-bottom-nav",
+        "inBottomNav": true
+      },
+      "visibleCurrent": [
+        {
+          "path": "/me/forwards",
+          "inBottomNav": true
+        }
+      ],
+      "items": [
+        {
+          "text": "概览",
+          "path": "/me",
+          "ariaCurrent": null,
+          "box": {
+            "left": 0,
+            "top": 788,
+            "right": 97.5,
+            "bottom": 844,
+            "width": 97.5,
+            "height": 56
+          },
+          "color": "oklch(0.52 0.035 265.1)",
+          "fontWeight": "400",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 20,
+            "height": 20,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "rgba(0, 0, 0, 0)",
+            "width": 48,
+            "height": 28
+          }
+        },
+        {
+          "text": "我的订阅",
+          "path": "/me/subscription",
+          "ariaCurrent": null,
+          "box": {
+            "left": 97.5,
+            "top": 788,
+            "right": 195,
+            "bottom": 844,
+            "width": 97.5,
+            "height": 56
+          },
+          "color": "oklch(0.52 0.035 265.1)",
+          "fontWeight": "400",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 20,
+            "height": 20,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "rgba(0, 0, 0, 0)",
+            "width": 48,
+            "height": 28
+          }
+        },
+        {
+          "text": "我的转发",
+          "path": "/me/forwards",
+          "ariaCurrent": "page",
+          "box": {
+            "left": 195,
+            "top": 788,
+            "right": 292.5,
+            "bottom": 844,
+            "width": 97.5,
+            "height": 56
+          },
+          "color": "oklch(0.424 0.199 265.638)",
+          "fontWeight": "500",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 20,
+            "height": 20,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "oklab(0.424 -0.0151355 -0.198424 / 0.1)",
+            "width": 48,
+            "height": 28
+          }
+        },
+        {
+          "text": "套餐",
+          "path": "/me/packages",
+          "ariaCurrent": null,
+          "box": {
+            "left": 292.5,
+            "top": 788,
+            "right": 390,
+            "bottom": 844,
+            "width": 97.5,
+            "height": 56
+          },
+          "color": "oklch(0.52 0.035 265.1)",
+          "fontWeight": "400",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 20,
+            "height": 20,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "rgba(0, 0, 0, 0)",
+            "width": 48,
+            "height": 28
+          }
+        }
+      ],
+      "topTabs": {
+        "box": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        },
+        "display": "flex",
+        "position": "relative",
+        "errors": null
+      },
+      "topTabsCount": 1,
+      "content": {
+        "frame": {
+          "left": 24,
+          "top": 80,
+          "right": 366,
+          "bottom": 1018.59375,
+          "width": 342,
+          "height": 938.59375
+        },
+        "insetPaddingBottom": "56px",
+        "mainScrollPaddingBottom": "56px",
+        "mainScrollTop": 0,
+        "mainScrollHeight": 987,
+        "mainClientHeight": 788
+      },
+      "overflow": {
+        "documentScrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390
+      }
+    },
+    "forwards-390-light/scrolled": {
+      "scrollTop": 199,
+      "maxScroll": 199,
+      "contentBottom": 763.59375,
+      "navTop": 787,
+      "clearance": 23.40625,
+      "tabsTopBefore": 0,
+      "tabsTopAfter": 0,
+      "navBoxAfter": {
+        "top": 787,
+        "bottom": 844,
+        "height": 57
+      }
+    },
+    "packages-390-light": {
+      "tokens": {
+        "primary": "oklch(42.4% .199 265.638)",
+        "mutedForeground": "oklch(52% .035 265.1)"
+      },
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "nav": {
+        "box": {
+          "left": 0,
+          "top": 787,
+          "right": 390,
+          "bottom": 844,
+          "width": 390,
+          "height": 57
+        },
+        "display": "block",
+        "position": "fixed",
+        "zIndex": "40",
+        "paddingBottom": "0px",
+        "backgroundColor": "oklab(0.979 -0.000287537 -0.00298619 / 0.95)",
+        "borderTopWidth": "1px",
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "label": "个人中心底部导航"
+      },
+      "navCount": 1,
+      "grid": {
+        "box": {
+          "left": 0,
+          "top": 788,
+          "right": 390,
+          "bottom": 844,
+          "width": 390,
+          "height": 56
+        },
+        "gridTemplateColumns": "97.5px 97.5px 97.5px 97.5px"
+      },
+      "firstFocusable": {
+        "slot": "me-bottom-nav",
+        "inBottomNav": true
+      },
+      "visibleCurrent": [
+        {
+          "path": "/me/packages",
+          "inBottomNav": true
+        }
+      ],
+      "items": [
+        {
+          "text": "概览",
+          "path": "/me",
+          "ariaCurrent": null,
+          "box": {
+            "left": 0,
+            "top": 788,
+            "right": 97.5,
+            "bottom": 844,
+            "width": 97.5,
+            "height": 56
+          },
+          "color": "oklch(0.52 0.035 265.1)",
+          "fontWeight": "400",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 20,
+            "height": 20,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "rgba(0, 0, 0, 0)",
+            "width": 48,
+            "height": 28
+          }
+        },
+        {
+          "text": "我的订阅",
+          "path": "/me/subscription",
+          "ariaCurrent": null,
+          "box": {
+            "left": 97.5,
+            "top": 788,
+            "right": 195,
+            "bottom": 844,
+            "width": 97.5,
+            "height": 56
+          },
+          "color": "oklch(0.52 0.035 265.1)",
+          "fontWeight": "400",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 20,
+            "height": 20,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "rgba(0, 0, 0, 0)",
+            "width": 48,
+            "height": 28
+          }
+        },
+        {
+          "text": "我的转发",
+          "path": "/me/forwards",
+          "ariaCurrent": null,
+          "box": {
+            "left": 195,
+            "top": 788,
+            "right": 292.5,
+            "bottom": 844,
+            "width": 97.5,
+            "height": 56
+          },
+          "color": "oklch(0.52 0.035 265.1)",
+          "fontWeight": "400",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 20,
+            "height": 20,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "rgba(0, 0, 0, 0)",
+            "width": 48,
+            "height": 28
+          }
+        },
+        {
+          "text": "套餐",
+          "path": "/me/packages",
+          "ariaCurrent": "page",
+          "box": {
+            "left": 292.5,
+            "top": 788,
+            "right": 390,
+            "bottom": 844,
+            "width": 97.5,
+            "height": 56
+          },
+          "color": "oklch(0.424 0.199 265.638)",
+          "fontWeight": "500",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 20,
+            "height": 20,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "oklab(0.424 -0.0151355 -0.198424 / 0.1)",
+            "width": 48,
+            "height": 28
+          }
+        }
+      ],
+      "topTabs": {
+        "box": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        },
+        "display": "flex",
+        "position": "relative",
+        "errors": null
+      },
+      "topTabsCount": 1,
+      "content": {
+        "frame": {
+          "left": 24,
+          "top": 80,
+          "right": 366,
+          "bottom": 479.5625,
+          "width": 342,
+          "height": 399.5625
+        },
+        "insetPaddingBottom": "56px",
+        "mainScrollPaddingBottom": "56px",
+        "mainScrollTop": 0,
+        "mainScrollHeight": 788,
+        "mainClientHeight": 788
+      },
+      "overflow": {
+        "documentScrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390
+      }
+    },
+    "packages-390-light/scrolled": {
+      "scrollTop": 0,
+      "maxScroll": 0,
+      "contentBottom": 423.5625,
+      "navTop": 787,
+      "clearance": 363.4375,
+      "tabsTopBefore": 0,
+      "tabsTopAfter": 0,
+      "navBoxAfter": {
+        "top": 787,
+        "bottom": 844,
+        "height": 57
+      }
+    },
+    "safe-area-390-dark": {
+      "tokens": {
+        "primary": "oklch(66.2% .179 264.6)",
+        "mutedForeground": "oklch(70% .015 285)"
+      },
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "nav": {
+        "box": {
+          "left": 0,
+          "top": 753,
+          "right": 390,
+          "bottom": 844,
+          "width": 390,
+          "height": 91
+        },
+        "display": "block",
+        "position": "fixed",
+        "zIndex": "40",
+        "paddingBottom": "34px",
+        "backgroundColor": "oklab(0.145 0.00103528 -0.0038637 / 0.95)",
+        "borderTopWidth": "1px",
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "label": "个人中心底部导航"
+      },
+      "navCount": 1,
+      "grid": {
+        "box": {
+          "left": 0,
+          "top": 754,
+          "right": 390,
+          "bottom": 810,
+          "width": 390,
+          "height": 56
+        },
+        "gridTemplateColumns": "97.5px 97.5px 97.5px 97.5px"
+      },
+      "firstFocusable": {
+        "slot": "me-bottom-nav",
+        "inBottomNav": true
+      },
+      "visibleCurrent": [
+        {
+          "path": "/me",
+          "inBottomNav": true
+        }
+      ],
+      "items": [
+        {
+          "text": "概览",
+          "path": "/me",
+          "ariaCurrent": "page",
+          "box": {
+            "left": 0,
+            "top": 754,
+            "right": 97.5,
+            "bottom": 810,
+            "width": 97.5,
+            "height": 56
+          },
+          "color": "oklch(0.662 0.179 264.6)",
+          "fontWeight": "500",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 20,
+            "height": 20,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "oklab(0.662 -0.0168454 -0.178206 / 0.1)",
+            "width": 48,
+            "height": 28
+          }
+        },
+        {
+          "text": "我的订阅",
+          "path": "/me/subscription",
+          "ariaCurrent": null,
+          "box": {
+            "left": 97.5,
+            "top": 754,
+            "right": 195,
+            "bottom": 810,
+            "width": 97.5,
+            "height": 56
+          },
+          "color": "oklch(0.7 0.015 285)",
+          "fontWeight": "400",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 20,
+            "height": 20,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "rgba(0, 0, 0, 0)",
+            "width": 48,
+            "height": 28
+          }
+        },
+        {
+          "text": "我的转发",
+          "path": "/me/forwards",
+          "ariaCurrent": null,
+          "box": {
+            "left": 195,
+            "top": 754,
+            "right": 292.5,
+            "bottom": 810,
+            "width": 97.5,
+            "height": 56
+          },
+          "color": "oklch(0.7 0.015 285)",
+          "fontWeight": "400",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 20,
+            "height": 20,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "rgba(0, 0, 0, 0)",
+            "width": 48,
+            "height": 28
+          }
+        },
+        {
+          "text": "套餐",
+          "path": "/me/packages",
+          "ariaCurrent": null,
+          "box": {
+            "left": 292.5,
+            "top": 754,
+            "right": 390,
+            "bottom": 810,
+            "width": 97.5,
+            "height": 56
+          },
+          "color": "oklch(0.7 0.015 285)",
+          "fontWeight": "400",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 20,
+            "height": 20,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "rgba(0, 0, 0, 0)",
+            "width": 48,
+            "height": 28
+          }
+        }
+      ],
+      "topTabs": {
+        "box": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        },
+        "display": "flex",
+        "position": "relative",
+        "errors": null
+      },
+      "topTabsCount": 1,
+      "content": {
+        "frame": {
+          "left": 24,
+          "top": 80,
+          "right": 366,
+          "bottom": 1587.015625,
+          "width": 342,
+          "height": 1507.015625
+        },
+        "insetPaddingBottom": "90px",
+        "mainScrollPaddingBottom": "90px",
+        "mainScrollTop": 0,
+        "mainScrollHeight": 1555,
+        "mainClientHeight": 788
+      },
+      "overflow": {
+        "documentScrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390
+      },
+      "expectedInset": 90,
+      "safeAreaApplied": true
+    },
+    "safe-area-390-dark/scrolled": {
+      "scrollTop": 767,
+      "maxScroll": 767,
+      "contentBottom": 730.015625,
+      "navTop": 753,
+      "clearance": 22.984375,
+      "tabsTopBefore": 0,
+      "tabsTopAfter": 0,
+      "navBoxAfter": {
+        "top": 753,
+        "bottom": 844,
+        "height": 91
+      }
+    },
+    "desktop-768-dark": {
+      "tokens": {
+        "primary": "oklch(66.2% .179 264.6)",
+        "mutedForeground": "oklch(70% .015 285)"
+      },
+      "viewport": {
+        "width": 768,
+        "height": 1024
+      },
+      "nav": {
+        "box": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        },
+        "display": "none",
+        "position": "fixed",
+        "zIndex": "40",
+        "paddingBottom": "0px",
+        "backgroundColor": "oklab(0.145 0.00103528 -0.0038637 / 0.95)",
+        "borderTopWidth": "1px",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "label": "个人中心底部导航"
+      },
+      "navCount": 1,
+      "grid": {
+        "box": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        },
+        "gridTemplateColumns": "repeat(4, minmax(0px, 1fr))"
+      },
+      "firstFocusable": {
+        "slot": "me-tabs",
+        "inBottomNav": false
+      },
+      "visibleCurrent": [
+        {
+          "path": "/me",
+          "inBottomNav": false
+        },
+        {
+          "path": null,
+          "inBottomNav": false
+        },
+        {
+          "path": "/me",
+          "inBottomNav": false
+        }
+      ],
+      "items": [
+        {
+          "text": "概览",
+          "path": "/me",
+          "ariaCurrent": "page",
+          "box": {
+            "left": 0,
+            "top": 0,
+            "right": 0,
+            "bottom": 0,
+            "width": 0,
+            "height": 0
+          },
+          "color": "oklch(0.662 0.179 264.6)",
+          "fontWeight": "500",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 0,
+            "height": 0,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "oklab(0.662 -0.0168454 -0.178206 / 0.1)",
+            "width": 0,
+            "height": 0
+          }
+        },
+        {
+          "text": "我的订阅",
+          "path": "/me/subscription",
+          "ariaCurrent": null,
+          "box": {
+            "left": 0,
+            "top": 0,
+            "right": 0,
+            "bottom": 0,
+            "width": 0,
+            "height": 0
+          },
+          "color": "oklch(0.7 0.015 285)",
+          "fontWeight": "400",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 0,
+            "height": 0,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "rgba(0, 0, 0, 0)",
+            "width": 0,
+            "height": 0
+          }
+        },
+        {
+          "text": "我的转发",
+          "path": "/me/forwards",
+          "ariaCurrent": null,
+          "box": {
+            "left": 0,
+            "top": 0,
+            "right": 0,
+            "bottom": 0,
+            "width": 0,
+            "height": 0
+          },
+          "color": "oklch(0.7 0.015 285)",
+          "fontWeight": "400",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 0,
+            "height": 0,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "rgba(0, 0, 0, 0)",
+            "width": 0,
+            "height": 0
+          }
+        },
+        {
+          "text": "套餐",
+          "path": "/me/packages",
+          "ariaCurrent": null,
+          "box": {
+            "left": 0,
+            "top": 0,
+            "right": 0,
+            "bottom": 0,
+            "width": 0,
+            "height": 0
+          },
+          "color": "oklch(0.7 0.015 285)",
+          "fontWeight": "400",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 0,
+            "height": 0,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "rgba(0, 0, 0, 0)",
+            "width": 0,
+            "height": 0
+          }
+        }
+      ],
+      "topTabs": {
+        "box": {
+          "left": 80,
+          "top": 80,
+          "right": 744,
+          "bottom": 123.390625,
+          "width": 664,
+          "height": 43.390625
+        },
+        "display": "flex",
+        "position": "relative",
+        "errors": null
+      },
+      "topTabsCount": 1,
+      "content": {
+        "frame": {
+          "left": 80,
+          "top": 80,
+          "right": 744,
+          "bottom": 1346.515625,
+          "width": 664,
+          "height": 1266.515625
+        },
+        "insetPaddingBottom": "0px",
+        "mainScrollPaddingBottom": "0px",
+        "mainScrollTop": 0,
+        "mainScrollHeight": 1315,
+        "mainClientHeight": 968
+      },
+      "overflow": {
+        "documentScrollWidth": 768,
+        "mainScrollWidth": 712,
+        "mainClientWidth": 712
+      }
+    },
+    "desktop-1440-dark": {
+      "tokens": {
+        "primary": "oklch(66.2% .179 264.6)",
+        "mutedForeground": "oklch(70% .015 285)"
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "nav": {
+        "box": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        },
+        "display": "none",
+        "position": "fixed",
+        "zIndex": "40",
+        "paddingBottom": "0px",
+        "backgroundColor": "oklab(0.145 0.00103528 -0.0038637 / 0.95)",
+        "borderTopWidth": "1px",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "label": "个人中心底部导航"
+      },
+      "navCount": 1,
+      "grid": {
+        "box": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        },
+        "gridTemplateColumns": "repeat(4, minmax(0px, 1fr))"
+      },
+      "firstFocusable": {
+        "slot": "me-tabs",
+        "inBottomNav": false
+      },
+      "visibleCurrent": [
+        {
+          "path": "/me",
+          "inBottomNav": false
+        },
+        {
+          "path": null,
+          "inBottomNav": false
+        },
+        {
+          "path": "/me",
+          "inBottomNav": false
+        }
+      ],
+      "items": [
+        {
+          "text": "概览",
+          "path": "/me",
+          "ariaCurrent": "page",
+          "box": {
+            "left": 0,
+            "top": 0,
+            "right": 0,
+            "bottom": 0,
+            "width": 0,
+            "height": 0
+          },
+          "color": "oklch(0.662 0.179 264.6)",
+          "fontWeight": "500",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 0,
+            "height": 0,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "oklab(0.662 -0.0168454 -0.178206 / 0.1)",
+            "width": 0,
+            "height": 0
+          }
+        },
+        {
+          "text": "我的订阅",
+          "path": "/me/subscription",
+          "ariaCurrent": null,
+          "box": {
+            "left": 0,
+            "top": 0,
+            "right": 0,
+            "bottom": 0,
+            "width": 0,
+            "height": 0
+          },
+          "color": "oklch(0.7 0.015 285)",
+          "fontWeight": "400",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 0,
+            "height": 0,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "rgba(0, 0, 0, 0)",
+            "width": 0,
+            "height": 0
+          }
+        },
+        {
+          "text": "我的转发",
+          "path": "/me/forwards",
+          "ariaCurrent": null,
+          "box": {
+            "left": 0,
+            "top": 0,
+            "right": 0,
+            "bottom": 0,
+            "width": 0,
+            "height": 0
+          },
+          "color": "oklch(0.7 0.015 285)",
+          "fontWeight": "400",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 0,
+            "height": 0,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "rgba(0, 0, 0, 0)",
+            "width": 0,
+            "height": 0
+          }
+        },
+        {
+          "text": "套餐",
+          "path": "/me/packages",
+          "ariaCurrent": null,
+          "box": {
+            "left": 0,
+            "top": 0,
+            "right": 0,
+            "bottom": 0,
+            "width": 0,
+            "height": 0
+          },
+          "color": "oklch(0.7 0.015 285)",
+          "fontWeight": "400",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 0,
+            "height": 0,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "rgba(0, 0, 0, 0)",
+            "width": 0,
+            "height": 0
+          }
+        }
+      ],
+      "topTabs": {
+        "box": {
+          "left": 148,
+          "top": 80,
+          "right": 1348,
+          "bottom": 123.390625,
+          "width": 1200,
+          "height": 43.390625
+        },
+        "display": "flex",
+        "position": "relative",
+        "errors": null
+      },
+      "topTabsCount": 1,
+      "content": {
+        "frame": {
+          "left": 148,
+          "top": 80,
+          "right": 1348,
+          "bottom": 1045.34375,
+          "width": 1200,
+          "height": 965.34375
+        },
+        "insetPaddingBottom": "0px",
+        "mainScrollPaddingBottom": "0px",
+        "mainScrollTop": 0,
+        "mainScrollHeight": 1013,
+        "mainClientHeight": 944
+      },
+      "overflow": {
+        "documentScrollWidth": 1440,
+        "mainScrollWidth": 1384,
+        "mainClientWidth": 1384
+      }
+    },
+    "desktop-768-light": {
+      "tokens": {
+        "primary": "oklch(42.4% .199 265.638)",
+        "mutedForeground": "oklch(52% .035 265.1)"
+      },
+      "viewport": {
+        "width": 768,
+        "height": 1024
+      },
+      "nav": {
+        "box": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        },
+        "display": "none",
+        "position": "fixed",
+        "zIndex": "40",
+        "paddingBottom": "0px",
+        "backgroundColor": "oklab(0.979 -0.000287537 -0.00298619 / 0.95)",
+        "borderTopWidth": "1px",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "label": "个人中心底部导航"
+      },
+      "navCount": 1,
+      "grid": {
+        "box": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        },
+        "gridTemplateColumns": "repeat(4, minmax(0px, 1fr))"
+      },
+      "firstFocusable": {
+        "slot": "me-tabs",
+        "inBottomNav": false
+      },
+      "visibleCurrent": [
+        {
+          "path": "/me",
+          "inBottomNav": false
+        },
+        {
+          "path": null,
+          "inBottomNav": false
+        },
+        {
+          "path": "/me",
+          "inBottomNav": false
+        }
+      ],
+      "items": [
+        {
+          "text": "概览",
+          "path": "/me",
+          "ariaCurrent": "page",
+          "box": {
+            "left": 0,
+            "top": 0,
+            "right": 0,
+            "bottom": 0,
+            "width": 0,
+            "height": 0
+          },
+          "color": "oklch(0.424 0.199 265.638)",
+          "fontWeight": "500",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 0,
+            "height": 0,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "oklab(0.424 -0.0151355 -0.198424 / 0.1)",
+            "width": 0,
+            "height": 0
+          }
+        },
+        {
+          "text": "我的订阅",
+          "path": "/me/subscription",
+          "ariaCurrent": null,
+          "box": {
+            "left": 0,
+            "top": 0,
+            "right": 0,
+            "bottom": 0,
+            "width": 0,
+            "height": 0
+          },
+          "color": "oklch(0.52 0.035 265.1)",
+          "fontWeight": "400",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 0,
+            "height": 0,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "rgba(0, 0, 0, 0)",
+            "width": 0,
+            "height": 0
+          }
+        },
+        {
+          "text": "我的转发",
+          "path": "/me/forwards",
+          "ariaCurrent": null,
+          "box": {
+            "left": 0,
+            "top": 0,
+            "right": 0,
+            "bottom": 0,
+            "width": 0,
+            "height": 0
+          },
+          "color": "oklch(0.52 0.035 265.1)",
+          "fontWeight": "400",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 0,
+            "height": 0,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "rgba(0, 0, 0, 0)",
+            "width": 0,
+            "height": 0
+          }
+        },
+        {
+          "text": "套餐",
+          "path": "/me/packages",
+          "ariaCurrent": null,
+          "box": {
+            "left": 0,
+            "top": 0,
+            "right": 0,
+            "bottom": 0,
+            "width": 0,
+            "height": 0
+          },
+          "color": "oklch(0.52 0.035 265.1)",
+          "fontWeight": "400",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 0,
+            "height": 0,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "rgba(0, 0, 0, 0)",
+            "width": 0,
+            "height": 0
+          }
+        }
+      ],
+      "topTabs": {
+        "box": {
+          "left": 80,
+          "top": 80,
+          "right": 744,
+          "bottom": 123.390625,
+          "width": 664,
+          "height": 43.390625
+        },
+        "display": "flex",
+        "position": "relative",
+        "errors": null
+      },
+      "topTabsCount": 1,
+      "content": {
+        "frame": {
+          "left": 80,
+          "top": 80,
+          "right": 744,
+          "bottom": 1346.515625,
+          "width": 664,
+          "height": 1266.515625
+        },
+        "insetPaddingBottom": "0px",
+        "mainScrollPaddingBottom": "0px",
+        "mainScrollTop": 0,
+        "mainScrollHeight": 1315,
+        "mainClientHeight": 968
+      },
+      "overflow": {
+        "documentScrollWidth": 768,
+        "mainScrollWidth": 712,
+        "mainClientWidth": 712
+      }
+    },
+    "desktop-1440-light": {
+      "tokens": {
+        "primary": "oklch(42.4% .199 265.638)",
+        "mutedForeground": "oklch(52% .035 265.1)"
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "nav": {
+        "box": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        },
+        "display": "none",
+        "position": "fixed",
+        "zIndex": "40",
+        "paddingBottom": "0px",
+        "backgroundColor": "oklab(0.979 -0.000287537 -0.00298619 / 0.95)",
+        "borderTopWidth": "1px",
+        "scrollWidth": 0,
+        "clientWidth": 0,
+        "label": "个人中心底部导航"
+      },
+      "navCount": 1,
+      "grid": {
+        "box": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0,
+          "width": 0,
+          "height": 0
+        },
+        "gridTemplateColumns": "repeat(4, minmax(0px, 1fr))"
+      },
+      "firstFocusable": {
+        "slot": "me-tabs",
+        "inBottomNav": false
+      },
+      "visibleCurrent": [
+        {
+          "path": "/me",
+          "inBottomNav": false
+        },
+        {
+          "path": null,
+          "inBottomNav": false
+        },
+        {
+          "path": "/me",
+          "inBottomNav": false
+        }
+      ],
+      "items": [
+        {
+          "text": "概览",
+          "path": "/me",
+          "ariaCurrent": "page",
+          "box": {
+            "left": 0,
+            "top": 0,
+            "right": 0,
+            "bottom": 0,
+            "width": 0,
+            "height": 0
+          },
+          "color": "oklch(0.424 0.199 265.638)",
+          "fontWeight": "500",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 0,
+            "height": 0,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "oklab(0.424 -0.0151355 -0.198424 / 0.1)",
+            "width": 0,
+            "height": 0
+          }
+        },
+        {
+          "text": "我的订阅",
+          "path": "/me/subscription",
+          "ariaCurrent": null,
+          "box": {
+            "left": 0,
+            "top": 0,
+            "right": 0,
+            "bottom": 0,
+            "width": 0,
+            "height": 0
+          },
+          "color": "oklch(0.52 0.035 265.1)",
+          "fontWeight": "400",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 0,
+            "height": 0,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "rgba(0, 0, 0, 0)",
+            "width": 0,
+            "height": 0
+          }
+        },
+        {
+          "text": "我的转发",
+          "path": "/me/forwards",
+          "ariaCurrent": null,
+          "box": {
+            "left": 0,
+            "top": 0,
+            "right": 0,
+            "bottom": 0,
+            "width": 0,
+            "height": 0
+          },
+          "color": "oklch(0.52 0.035 265.1)",
+          "fontWeight": "400",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 0,
+            "height": 0,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "rgba(0, 0, 0, 0)",
+            "width": 0,
+            "height": 0
+          }
+        },
+        {
+          "text": "套餐",
+          "path": "/me/packages",
+          "ariaCurrent": null,
+          "box": {
+            "left": 0,
+            "top": 0,
+            "right": 0,
+            "bottom": 0,
+            "width": 0,
+            "height": 0
+          },
+          "color": "oklch(0.52 0.035 265.1)",
+          "fontWeight": "400",
+          "icon": {
+            "ariaHidden": "true",
+            "width": 0,
+            "height": 0,
+            "display": "block"
+          },
+          "labelFontSize": "11px",
+          "pill": {
+            "background": "rgba(0, 0, 0, 0)",
+            "width": 0,
+            "height": 0
+          }
+        }
+      ],
+      "topTabs": {
+        "box": {
+          "left": 148,
+          "top": 80,
+          "right": 1348,
+          "bottom": 123.390625,
+          "width": 1200,
+          "height": 43.390625
+        },
+        "display": "flex",
+        "position": "relative",
+        "errors": null
+      },
+      "topTabsCount": 1,
+      "content": {
+        "frame": {
+          "left": 148,
+          "top": 80,
+          "right": 1348,
+          "bottom": 1045.34375,
+          "width": 1200,
+          "height": 965.34375
+        },
+        "insetPaddingBottom": "0px",
+        "mainScrollPaddingBottom": "0px",
+        "mainScrollTop": 0,
+        "mainScrollHeight": 1013,
+        "mainClientHeight": 944
+      },
+      "overflow": {
+        "documentScrollWidth": 1440,
+        "mainScrollWidth": 1384,
+        "mainClientWidth": 1384
+      }
+    },
+    "dialog-390-dark": {
+      "nav": {
+        "box": {
+          "left": 0,
+          "top": 787,
+          "right": 390,
+          "bottom": 844,
+          "width": 390,
+          "height": 57
+        },
+        "zIndex": "40",
+        "pointerEvents": "none"
+      },
+      "dialog": {
+        "box": {
+          "left": 16,
+          "top": 151.4140625,
+          "right": 374,
+          "bottom": 692.5859375,
+          "width": 358,
+          "height": 541.171875
+        },
+        "zIndex": "50"
+      },
+      "overlay": {
+        "exists": true,
+        "zIndex": "50",
+        "pointerEvents": "auto"
+      },
+      "hit": {
+        "slot": "dialog-overlay",
+        "isNav": false,
+        "isDialog": false
+      },
+      "bodyPointerEvents": "none",
+      "navBefore": {
+        "top": 787,
+        "bottom": 844,
+        "height": 57
+      }
+    },
+    "dialog-390-light": {
+      "nav": {
+        "box": {
+          "left": 0,
+          "top": 787,
+          "right": 390,
+          "bottom": 844,
+          "width": 390,
+          "height": 57
+        },
+        "zIndex": "40",
+        "pointerEvents": "none"
+      },
+      "dialog": {
+        "box": {
+          "left": 16,
+          "top": 151.4140625,
+          "right": 374,
+          "bottom": 692.5859375,
+          "width": 358,
+          "height": 541.171875
+        },
+        "zIndex": "50"
+      },
+      "overlay": {
+        "exists": true,
+        "zIndex": "50",
+        "pointerEvents": "auto"
+      },
+      "hit": {
+        "slot": "dialog-overlay",
+        "isNav": false,
+        "isDialog": false
+      },
+      "bodyPointerEvents": "none",
+      "navBefore": {
+        "top": 787,
+        "bottom": 844,
+        "height": 57
+      }
+    }
+  },
+  "safeArea": {
+    "supported": true,
+    "bottomPx": 34
+  }
+}
