@@ -35,7 +35,7 @@ const PORTAL_SURFACES = [
   "components/me/MeBottomNav.tsx",
   "components/me/MeStatus.tsx",
   "components/me/MeRenewalNotice.tsx",
-  "components/me/LoginDevicesCard.tsx",
+  "components/me/LoginCard.tsx",
   "components/me/MyForwardFormDialog.tsx",
   "components/me/MyChainFormDialog.tsx",
   "components/me/MyChainEditDialog.tsx",
@@ -218,7 +218,7 @@ test("dialogs stay modal (Radix focus trap / Esc / focus restore)", () => {
     "pages/me/Subscription.tsx",
     "components/me/MyForwardsCard.tsx",
     "components/me/MyChainsCard.tsx",
-    "components/me/LoginDevicesCard.tsx",
+    "components/me/LoginCard.tsx",
   ]) {
     const source = read(file);
     assert.doesNotMatch(source, /modal=\{false\}/, `${file}: non-modal dialog`);
@@ -436,7 +436,7 @@ test("solid destructive variant exists for confirm actions", () => {
     "components/me/MyForwardsCard.tsx",
     "components/me/MyChainsCard.tsx",
     "components/me/MyChainEditDialog.tsx",
-    "components/me/LoginDevicesCard.tsx",
+    "components/me/LoginCard.tsx",
   ];
   for (const file of portalDialogs) {
     assert.match(
@@ -453,7 +453,7 @@ test("portal dialogs explicitly return focus to their trigger", () => {
   const files = [
     "components/me/MyForwardsCard.tsx",
     "components/me/MyChainsCard.tsx",
-    "components/me/LoginDevicesCard.tsx",
+    "components/me/LoginCard.tsx",
     "pages/me/Subscription.tsx",
   ];
   for (const file of files) {

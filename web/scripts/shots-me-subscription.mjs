@@ -117,6 +117,8 @@ const NODES = [
     tag: "tokyo",
     protocol: "vmess",
     server_name: "jp-1",
+    address: "tokyo.example.com",
+    port: 443,
   },
   {
     id: "n2",
@@ -124,6 +126,9 @@ const NODES = [
     tag: "osaka",
     protocol: "vless",
     server_name: "jp-2",
+    // 历史脏数据：地址空 / 端口 0，磁贴必须显示「—」。
+    address: "",
+    port: 0,
   },
   {
     id: "n3",
@@ -131,6 +136,8 @@ const NODES = [
     tag: "hk",
     protocol: "vmess",
     server_name: "hk-1",
+    address: "hk1.example.com",
+    port: 443,
   },
   {
     id: "n4",
@@ -138,6 +145,8 @@ const NODES = [
     tag: "sg",
     protocol: "trojan",
     server_name: "sg-1",
+    address: "sg.example.com",
+    port: 8443,
   },
   {
     id: "n5",
@@ -145,6 +154,8 @@ const NODES = [
     tag: "hk",
     protocol: "vless",
     server_name: "hk-2",
+    address: "hk2.example.com",
+    port: 443,
   },
   {
     id: "n6",
@@ -152,6 +163,9 @@ const NODES = [
     tag: "long",
     protocol: "hysteria2",
     server_name: "long-server-name.example.internal",
+    address:
+      "a-very-long-host-name-for-overflow-testing.subdomain.example.internal",
+    port: 65000,
   },
 ];
 
@@ -339,13 +353,28 @@ function readDeepLink(page) {
 
 async function readTokens(page) {
   return page.evaluate(() =>
-    [...document.querySelectorAll('[data-slot="me-node-tile"]')].map((tile) => ({
-      name: tile.querySelector("span[title]")?.textContent?.trim() ?? "",
-      protocol:
-        tile.querySelector('[data-slot="badge"]')?.textContent?.trim() ?? "",
-      height: tile.getBoundingClientRect().height,
-      width: tile.getBoundingClientRect().width,
-    })),
+    [...document.querySelectorAll('[data-slot="me-node-tile"]')].map((tile) => {
+      const endpoint = tile.querySelector('[data-slot="me-node-endpoint"]');
+      const endpointStyle = endpoint ? getComputedStyle(endpoint) : null;
+      return {
+        name: tile.querySelector("span[title]")?.textContent?.trim() ?? "",
+        protocol:
+          tile.querySelector('[data-slot="badge"]')?.textContent?.trim() ?? "",
+        endpoint: endpoint?.textContent?.trim() ?? null,
+        endpointTitle: endpoint?.getAttribute("title") ?? null,
+        endpointNowrap: endpointStyle?.whiteSpace ?? null,
+        endpointOverflow: endpointStyle?.textOverflow ?? null,
+        endpointTruncated: endpoint
+          ? endpoint.scrollWidth > endpoint.clientWidth + 1
+          : null,
+        endpointRight: endpoint
+          ? Math.round(endpoint.getBoundingClientRect().right)
+          : null,
+        tileRight: Math.round(tile.getBoundingClientRect().right),
+        height: tile.getBoundingClientRect().height,
+        width: tile.getBoundingClientRect().width,
+      };
+    }),
   );
 }
 
@@ -471,6 +500,43 @@ async function runViewport({ width, height, theme }) {
       `${label}: 未筛选时显示总数`,
       view.countText === "共 6 个节点",
       String(view.countText),
+    );
+
+    // 磁贴连接端点：正常节点是等宽 address:port，脏数据显示「—」。
+    const tokens = await readTokens(page);
+    const byName = Object.fromEntries(tokens.map((node) => [node.name, node]));
+    check(
+      `${label}: 磁贴显示 address:port`,
+      byName["Tokyo 02"]?.endpoint === "tokyo.example.com:443" &&
+        byName["Hong Kong 01"]?.endpoint === "hk1.example.com:443" &&
+        byName["Singapore 01"]?.endpoint === "sg.example.com:8443",
+      JSON.stringify(tokens.map((node) => [node.name, node.endpoint])),
+    );
+    check(
+      `${label}: 地址缺失 / 端口非法显示「—」`,
+      byName["Osaka 01"]?.endpoint === "—" &&
+        byName["Osaka 01"]?.endpointTitle === "—",
+      JSON.stringify(byName["Osaka 01"]),
+    );
+    check(
+      `${label}: 端点单行截断且 title 保留完整值`,
+      byName[
+        "Long node name that wraps onto a second line and must not push the server row outside the tile - this extra suffix forces a third line to be clamped"
+      ]?.endpointNowrap === "nowrap" &&
+        byName[
+          "Long node name that wraps onto a second line and must not push the server row outside the tile - this extra suffix forces a third line to be clamped"
+        ]?.endpointOverflow === "ellipsis" &&
+        byName[
+          "Long node name that wraps onto a second line and must not push the server row outside the tile - this extra suffix forces a third line to be clamped"
+        ]?.endpointTitle ===
+          "a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000" &&
+        tokens.every(
+          (node) =>
+            node.endpointRight === null || node.endpointRight <= node.tileRight + 1,
+        ),
+      JSON.stringify(
+        tokens.map((node) => [node.endpoint, node.endpointTitle, node.endpointTruncated]),
+      ),
     );
 
     // 390：筛选区必须换行；1440：单行排布。
@@ -732,6 +798,20 @@ async function runNodeFlow() {
     await shotLocator(
       page.locator('[data-slot="me-nodes-card"]'),
       "nodes-search-1440-dark.png",
+    );
+
+    // 搜索：按连接地址（大小写不敏感）。
+    await search.fill("HK1.EXAMPLE.COM");
+    await waitForTiles(page, 1);
+    check(
+      `${label}: 搜索服务器地址命中 1 个`,
+      (await readTokens(page)).map((node) => node.name).join("|") ===
+        "Hong Kong 01",
+      JSON.stringify((await readTokens(page)).map((node) => node.name)),
+    );
+    await shotLocator(
+      page.locator('[data-slot="me-nodes-card"]'),
+      "nodes-search-address-1440-dark.png",
     );
 
     // 搜索：按服务器名（大小写不敏感）+ 协议 chip 组合。

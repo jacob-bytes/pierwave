@@ -1,7 +1,7 @@
 {
-  "base": "http://127.0.0.1:56418",
+  "base": "http://127.0.0.1:54816",
   "dist": "web/dist",
-  "generatedAt": "2026-12-01T11:55:04.439Z",
+  "generatedAt": "2026-12-02T15:13:18.913Z",
   "expected": {
     "longPath": "香港-01 / 香港-02 / 香港-03 / 香港-04 → 东京-01 → 首尔-02 → 新加坡-03 → 曼谷-04 → 洛杉矶-05 → 法兰克福-06 → 大阪-01"
   },
@@ -96,12 +96,12 @@
     {
       "name": "chain 1440-light: 按钮「取消」在弹窗内",
       "ok": true,
-      "detail": "{\"button\":{\"label\":\"取消\",\"left\":874,\"right\":924,\"top\":680.83,\"bottom\":712.83,\"width\":50},\"right\":1040,\"bottom\":728.83}"
+      "detail": "{\"button\":{\"label\":\"取消\",\"left\":874,\"right\":924,\"top\":718.27,\"bottom\":750.27,\"width\":50},\"right\":1040,\"bottom\":766.27}"
     },
     {
       "name": "chain 1440-light: 按钮「创建转发链」在弹窗内",
       "ok": true,
-      "detail": "{\"button\":{\"label\":\"创建转发链\",\"left\":932,\"right\":1024,\"top\":680.83,\"bottom\":712.83,\"width\":92},\"right\":1040,\"bottom\":728.83}"
+      "detail": "{\"button\":{\"label\":\"创建转发链\",\"left\":932,\"right\":1024,\"top\":718.27,\"bottom\":750.27,\"width\":92},\"right\":1040,\"bottom\":766.27}"
     },
     {
       "name": "chain 1440-light: 1440 页脚右对齐",
@@ -136,7 +136,7 @@
     {
       "name": "chain 1440-light: 下拉展开宽度合理",
       "ok": true,
-      "detail": "{\"left\":421,\"right\":1024,\"top\":383.05,\"bottom\":474.22,\"width\":603,\"scrollWidth\":603,\"clientWidth\":603}"
+      "detail": "{\"left\":421,\"right\":1024,\"top\":345.61,\"bottom\":436.78,\"width\":603,\"scrollWidth\":603,\"clientWidth\":603}"
     },
     {
       "name": "chain 1440-light: 下拉无横向溢出",
@@ -231,12 +231,12 @@
     {
       "name": "chain-short 1440-light: 按钮「取消」在弹窗内",
       "ok": true,
-      "detail": "{\"button\":{\"label\":\"取消\",\"left\":874,\"right\":924,\"top\":672.83,\"bottom\":704.83,\"width\":50},\"right\":1040,\"bottom\":720.83}"
+      "detail": "{\"button\":{\"label\":\"取消\",\"left\":874,\"right\":924,\"top\":710.27,\"bottom\":742.27,\"width\":50},\"right\":1040,\"bottom\":758.27}"
     },
     {
       "name": "chain-short 1440-light: 按钮「创建转发链」在弹窗内",
       "ok": true,
-      "detail": "{\"button\":{\"label\":\"创建转发链\",\"left\":932,\"right\":1024,\"top\":672.83,\"bottom\":704.83,\"width\":92},\"right\":1040,\"bottom\":720.83}"
+      "detail": "{\"button\":{\"label\":\"创建转发链\",\"left\":932,\"right\":1024,\"top\":710.27,\"bottom\":742.27,\"width\":92},\"right\":1040,\"bottom\":758.27}"
     },
     {
       "name": "chain-short 1440-light: 1440 页脚右对齐",
@@ -316,12 +316,12 @@
     {
       "name": "forward 1440-light: 按钮「取消」在弹窗内",
       "ok": true,
-      "detail": "{\"button\":{\"label\":\"取消\",\"left\":792,\"right\":842,\"top\":693.27,\"bottom\":725.27,\"width\":50},\"right\":944,\"bottom\":741.27}"
+      "detail": "{\"button\":{\"label\":\"取消\",\"left\":792,\"right\":842,\"top\":730.72,\"bottom\":762.72,\"width\":50},\"right\":944,\"bottom\":778.72}"
     },
     {
       "name": "forward 1440-light: 按钮「创建转发」在弹窗内",
       "ok": true,
-      "detail": "{\"button\":{\"label\":\"创建转发\",\"left\":850,\"right\":928,\"top\":693.27,\"bottom\":725.27,\"width\":78},\"right\":944,\"bottom\":741.27}"
+      "detail": "{\"button\":{\"label\":\"创建转发\",\"left\":850,\"right\":928,\"top\":730.72,\"bottom\":762.72,\"width\":78},\"right\":944,\"bottom\":778.72}"
     },
     {
       "name": "forward 1440-light: 1440 页脚右对齐",
@@ -356,7 +356,7 @@
     {
       "name": "forward 1440-light: 下拉展开宽度合理",
       "ok": true,
-      "detail": "{\"left\":517,\"right\":928,\"top\":340.22,\"bottom\":431.39,\"width\":411,\"scrollWidth\":411,\"clientWidth\":411}"
+      "detail": "{\"left\":517,\"right\":928,\"top\":302.77,\"bottom\":393.94,\"width\":411,\"scrollWidth\":411,\"clientWidth\":411}"
     },
     {
       "name": "forward 1440-light: 下拉无横向溢出",
@@ -476,12 +476,12 @@
     {
       "name": "chain 1440-dark: 按钮「取消」在弹窗内",
       "ok": true,
-      "detail": "{\"button\":{\"label\":\"取消\",\"left\":874,\"right\":924,\"top\":680.83,\"bottom\":712.83,\"width\":50},\"right\":1040,\"bottom\":728.83}"
+      "detail": "{\"button\":{\"label\":\"取消\",\"left\":874,\"right\":924,\"top\":718.27,\"bottom\":750.27,\"width\":50},\"right\":1040,\"bottom\":766.27}"
     },
     {
       "name": "chain 1440-dark: 按钮「创建转发链」在弹窗内",
       "ok": true,
-      "detail": "{\"button\":{\"label\":\"创建转发链\",\"left\":932,\"right\":1024,\"top\":680.83,\"bottom\":712.83,\"width\":92},\"right\":1040,\"bottom\":728.83}"
+      "detail": "{\"button\":{\"label\":\"创建转发链\",\"left\":932,\"right\":1024,\"top\":718.27,\"bottom\":750.27,\"width\":92},\"right\":1040,\"bottom\":766.27}"
     },
     {
       "name": "chain 1440-dark: 1440 页脚右对齐",
@@ -516,7 +516,7 @@
     {
       "name": "chain 1440-dark: 下拉展开宽度合理",
       "ok": true,
-      "detail": "{\"left\":421,\"right\":1024,\"top\":383.05,\"bottom\":474.22,\"width\":603,\"scrollWidth\":603,\"clientWidth\":603}"
+      "detail": "{\"left\":421,\"right\":1024,\"top\":345.61,\"bottom\":436.78,\"width\":603,\"scrollWidth\":603,\"clientWidth\":603}"
     },
     {
       "name": "chain 1440-dark: 下拉无横向溢出",
@@ -611,12 +611,12 @@
     {
       "name": "chain-short 1440-dark: 按钮「取消」在弹窗内",
       "ok": true,
-      "detail": "{\"button\":{\"label\":\"取消\",\"left\":874,\"right\":924,\"top\":672.83,\"bottom\":704.83,\"width\":50},\"right\":1040,\"bottom\":720.83}"
+      "detail": "{\"button\":{\"label\":\"取消\",\"left\":874,\"right\":924,\"top\":710.27,\"bottom\":742.27,\"width\":50},\"right\":1040,\"bottom\":758.27}"
     },
     {
       "name": "chain-short 1440-dark: 按钮「创建转发链」在弹窗内",
       "ok": true,
-      "detail": "{\"button\":{\"label\":\"创建转发链\",\"left\":932,\"right\":1024,\"top\":672.83,\"bottom\":704.83,\"width\":92},\"right\":1040,\"bottom\":720.83}"
+      "detail": "{\"button\":{\"label\":\"创建转发链\",\"left\":932,\"right\":1024,\"top\":710.27,\"bottom\":742.27,\"width\":92},\"right\":1040,\"bottom\":758.27}"
     },
     {
       "name": "chain-short 1440-dark: 1440 页脚右对齐",
@@ -696,12 +696,12 @@
     {
       "name": "forward 1440-dark: 按钮「取消」在弹窗内",
       "ok": true,
-      "detail": "{\"button\":{\"label\":\"取消\",\"left\":792,\"right\":842,\"top\":693.27,\"bottom\":725.27,\"width\":50},\"right\":944,\"bottom\":741.27}"
+      "detail": "{\"button\":{\"label\":\"取消\",\"left\":792,\"right\":842,\"top\":730.72,\"bottom\":762.72,\"width\":50},\"right\":944,\"bottom\":778.72}"
     },
     {
       "name": "forward 1440-dark: 按钮「创建转发」在弹窗内",
       "ok": true,
-      "detail": "{\"button\":{\"label\":\"创建转发\",\"left\":850,\"right\":928,\"top\":693.27,\"bottom\":725.27,\"width\":78},\"right\":944,\"bottom\":741.27}"
+      "detail": "{\"button\":{\"label\":\"创建转发\",\"left\":850,\"right\":928,\"top\":730.72,\"bottom\":762.72,\"width\":78},\"right\":944,\"bottom\":778.72}"
     },
     {
       "name": "forward 1440-dark: 1440 页脚右对齐",
@@ -736,7 +736,7 @@
     {
       "name": "forward 1440-dark: 下拉展开宽度合理",
       "ok": true,
-      "detail": "{\"left\":517,\"right\":928,\"top\":340.22,\"bottom\":431.39,\"width\":411,\"scrollWidth\":411,\"clientWidth\":411}"
+      "detail": "{\"left\":517,\"right\":928,\"top\":302.77,\"bottom\":393.94,\"width\":411,\"scrollWidth\":411,\"clientWidth\":411}"
     },
     {
       "name": "forward 1440-dark: 下拉无横向溢出",
@@ -856,12 +856,12 @@
     {
       "name": "chain 390-light: 按钮「取消」在弹窗内",
       "ok": true,
-      "detail": "{\"button\":{\"label\":\"取消\",\"left\":32,\"right\":358,\"top\":660.27,\"bottom\":700.27,\"width\":326},\"right\":374,\"bottom\":716.27}"
+      "detail": "{\"button\":{\"label\":\"取消\",\"left\":32,\"right\":358,\"top\":697.72,\"bottom\":737.72,\"width\":326},\"right\":374,\"bottom\":753.72}"
     },
     {
       "name": "chain 390-light: 按钮「创建转发链」在弹窗内",
       "ok": true,
-      "detail": "{\"button\":{\"label\":\"创建转发链\",\"left\":32,\"right\":358,\"top\":612.27,\"bottom\":652.27,\"width\":326},\"right\":374,\"bottom\":716.27}"
+      "detail": "{\"button\":{\"label\":\"创建转发链\",\"left\":32,\"right\":358,\"top\":649.72,\"bottom\":689.72,\"width\":326},\"right\":374,\"bottom\":753.72}"
     },
     {
       "name": "chain 390-light: 下拉触发器在弹窗内",
@@ -886,7 +886,7 @@
     {
       "name": "chain 390-light: 下拉展开宽度合理",
       "ok": true,
-      "detail": "{\"left\":22,\"right\":380,\"top\":239.61,\"bottom\":330.78,\"width\":358,\"scrollWidth\":358,\"clientWidth\":358}"
+      "detail": "{\"left\":22,\"right\":380,\"top\":202.16,\"bottom\":293.33,\"width\":358,\"scrollWidth\":358,\"clientWidth\":358}"
     },
     {
       "name": "chain 390-light: 下拉无横向溢出",
@@ -986,12 +986,12 @@
     {
       "name": "chain-short 390-light: 按钮「取消」在弹窗内",
       "ok": true,
-      "detail": "{\"button\":{\"label\":\"取消\",\"left\":32,\"right\":358,\"top\":652.27,\"bottom\":692.27,\"width\":326},\"right\":374,\"bottom\":708.27}"
+      "detail": "{\"button\":{\"label\":\"取消\",\"left\":32,\"right\":358,\"top\":689.72,\"bottom\":729.72,\"width\":326},\"right\":374,\"bottom\":745.72}"
     },
     {
       "name": "chain-short 390-light: 按钮「创建转发链」在弹窗内",
       "ok": true,
-      "detail": "{\"button\":{\"label\":\"创建转发链\",\"left\":32,\"right\":358,\"top\":604.27,\"bottom\":644.27,\"width\":326},\"right\":374,\"bottom\":708.27}"
+      "detail": "{\"button\":{\"label\":\"创建转发链\",\"left\":32,\"right\":358,\"top\":641.72,\"bottom\":681.72,\"width\":326},\"right\":374,\"bottom\":745.72}"
     },
     {
       "name": "chain-short 390-light: 下拉触发器在弹窗内",
@@ -1061,12 +1061,12 @@
     {
       "name": "forward 390-light: 按钮「取消」在弹窗内",
       "ok": true,
-      "detail": "{\"button\":{\"label\":\"取消\",\"left\":32,\"right\":358,\"top\":635.27,\"bottom\":675.27,\"width\":326},\"right\":374,\"bottom\":691.27}"
+      "detail": "{\"button\":{\"label\":\"取消\",\"left\":32,\"right\":358,\"top\":672.72,\"bottom\":712.72,\"width\":326},\"right\":374,\"bottom\":728.72}"
     },
     {
       "name": "forward 390-light: 按钮「创建转发」在弹窗内",
       "ok": true,
-      "detail": "{\"button\":{\"label\":\"创建转发\",\"left\":32,\"right\":358,\"top\":587.27,\"bottom\":627.27,\"width\":326},\"right\":374,\"bottom\":691.27}"
+      "detail": "{\"button\":{\"label\":\"创建转发\",\"left\":32,\"right\":358,\"top\":624.72,\"bottom\":664.72,\"width\":326},\"right\":374,\"bottom\":728.72}"
     },
     {
       "name": "forward 390-light: 下拉触发器在弹窗内",
@@ -1091,7 +1091,7 @@
     {
       "name": "forward 390-light: 下拉展开宽度合理",
       "ok": true,
-      "detail": "{\"left\":37,\"right\":358,\"top\":234.22,\"bottom\":325.39,\"width\":321,\"scrollWidth\":321,\"clientWidth\":321}"
+      "detail": "{\"left\":37,\"right\":358,\"top\":196.77,\"bottom\":287.94,\"width\":321,\"scrollWidth\":321,\"clientWidth\":321}"
     },
     {
       "name": "forward 390-light: 下拉无横向溢出",
@@ -1211,12 +1211,12 @@
     {
       "name": "chain 390-dark: 按钮「取消」在弹窗内",
       "ok": true,
-      "detail": "{\"button\":{\"label\":\"取消\",\"left\":32,\"right\":358,\"top\":660.27,\"bottom\":700.27,\"width\":326},\"right\":374,\"bottom\":716.27}"
+      "detail": "{\"button\":{\"label\":\"取消\",\"left\":32,\"right\":358,\"top\":697.72,\"bottom\":737.72,\"width\":326},\"right\":374,\"bottom\":753.72}"
     },
     {
       "name": "chain 390-dark: 按钮「创建转发链」在弹窗内",
       "ok": true,
-      "detail": "{\"button\":{\"label\":\"创建转发链\",\"left\":32,\"right\":358,\"top\":612.27,\"bottom\":652.27,\"width\":326},\"right\":374,\"bottom\":716.27}"
+      "detail": "{\"button\":{\"label\":\"创建转发链\",\"left\":32,\"right\":358,\"top\":649.72,\"bottom\":689.72,\"width\":326},\"right\":374,\"bottom\":753.72}"
     },
     {
       "name": "chain 390-dark: 下拉触发器在弹窗内",
@@ -1241,7 +1241,7 @@
     {
       "name": "chain 390-dark: 下拉展开宽度合理",
       "ok": true,
-      "detail": "{\"left\":22,\"right\":380,\"top\":239.61,\"bottom\":330.78,\"width\":358,\"scrollWidth\":358,\"clientWidth\":358}"
+      "detail": "{\"left\":22,\"right\":380,\"top\":202.16,\"bottom\":293.33,\"width\":358,\"scrollWidth\":358,\"clientWidth\":358}"
     },
     {
       "name": "chain 390-dark: 下拉无横向溢出",
@@ -1341,12 +1341,12 @@
     {
       "name": "chain-short 390-dark: 按钮「取消」在弹窗内",
       "ok": true,
-      "detail": "{\"button\":{\"label\":\"取消\",\"left\":32,\"right\":358,\"top\":652.27,\"bottom\":692.27,\"width\":326},\"right\":374,\"bottom\":708.27}"
+      "detail": "{\"button\":{\"label\":\"取消\",\"left\":32,\"right\":358,\"top\":689.72,\"bottom\":729.72,\"width\":326},\"right\":374,\"bottom\":745.72}"
     },
     {
       "name": "chain-short 390-dark: 按钮「创建转发链」在弹窗内",
       "ok": true,
-      "detail": "{\"button\":{\"label\":\"创建转发链\",\"left\":32,\"right\":358,\"top\":604.27,\"bottom\":644.27,\"width\":326},\"right\":374,\"bottom\":708.27}"
+      "detail": "{\"button\":{\"label\":\"创建转发链\",\"left\":32,\"right\":358,\"top\":641.72,\"bottom\":681.72,\"width\":326},\"right\":374,\"bottom\":745.72}"
     },
     {
       "name": "chain-short 390-dark: 下拉触发器在弹窗内",
@@ -1416,12 +1416,12 @@
     {
       "name": "forward 390-dark: 按钮「取消」在弹窗内",
       "ok": true,
-      "detail": "{\"button\":{\"label\":\"取消\",\"left\":32,\"right\":358,\"top\":635.27,\"bottom\":675.27,\"width\":326},\"right\":374,\"bottom\":691.27}"
+      "detail": "{\"button\":{\"label\":\"取消\",\"left\":32,\"right\":358,\"top\":672.72,\"bottom\":712.72,\"width\":326},\"right\":374,\"bottom\":728.72}"
     },
     {
       "name": "forward 390-dark: 按钮「创建转发」在弹窗内",
       "ok": true,
-      "detail": "{\"button\":{\"label\":\"创建转发\",\"left\":32,\"right\":358,\"top\":587.27,\"bottom\":627.27,\"width\":326},\"right\":374,\"bottom\":691.27}"
+      "detail": "{\"button\":{\"label\":\"创建转发\",\"left\":32,\"right\":358,\"top\":624.72,\"bottom\":664.72,\"width\":326},\"right\":374,\"bottom\":728.72}"
     },
     {
       "name": "forward 390-dark: 下拉触发器在弹窗内",
@@ -1446,7 +1446,7 @@
     {
       "name": "forward 390-dark: 下拉展开宽度合理",
       "ok": true,
-      "detail": "{\"left\":37,\"right\":358,\"top\":234.22,\"bottom\":325.39,\"width\":321,\"scrollWidth\":321,\"clientWidth\":321}"
+      "detail": "{\"left\":37,\"right\":358,\"top\":196.77,\"bottom\":287.94,\"width\":321,\"scrollWidth\":321,\"clientWidth\":321}"
     },
     {
       "name": "forward 390-dark: 下拉无横向溢出",
@@ -1510,10 +1510,10 @@
       "dialog": {
         "left": 400,
         "right": 1040,
-        "top": 271.17,
-        "bottom": 728.83,
+        "top": 233.73,
+        "bottom": 766.27,
         "width": 640,
-        "height": 457.66,
+        "height": 532.55,
         "scrollWidth": 640,
         "clientWidth": 640,
         "overflow": "hidden",
@@ -1550,16 +1550,16 @@
             "label": "取消",
             "left": 874,
             "right": 924,
-            "top": 680.83,
-            "bottom": 712.83,
+            "top": 718.27,
+            "bottom": 750.27,
             "width": 50
           },
           {
             "label": "创建转发链",
             "left": 932,
             "right": 1024,
-            "top": 680.83,
-            "bottom": 712.83,
+            "top": 718.27,
+            "bottom": 750.27,
             "width": 92
           }
         ]
@@ -1583,8 +1583,8 @@
       "content": {
         "left": 421,
         "right": 1024,
-        "top": 383.05,
-        "bottom": 474.22,
+        "top": 345.61,
+        "bottom": 436.78,
         "width": 603,
         "scrollWidth": 603,
         "clientWidth": 603
@@ -1653,10 +1653,10 @@
       "dialog": {
         "left": 400,
         "right": 1040,
-        "top": 279.17,
-        "bottom": 720.83,
+        "top": 241.73,
+        "bottom": 758.27,
         "width": 640,
-        "height": 441.66,
+        "height": 516.55,
         "scrollWidth": 640,
         "clientWidth": 640,
         "overflow": "hidden",
@@ -1693,16 +1693,16 @@
             "label": "取消",
             "left": 874,
             "right": 924,
-            "top": 672.83,
-            "bottom": 704.83,
+            "top": 710.27,
+            "bottom": 742.27,
             "width": 50
           },
           {
             "label": "创建转发链",
             "left": 932,
             "right": 1024,
-            "top": 672.83,
-            "bottom": 704.83,
+            "top": 710.27,
+            "bottom": 742.27,
             "width": 92
           }
         ]
@@ -1727,10 +1727,10 @@
       "dialog": {
         "left": 496,
         "right": 944,
-        "top": 258.73,
-        "bottom": 741.27,
+        "top": 221.28,
+        "bottom": 778.72,
         "width": 448,
-        "height": 482.55,
+        "height": 557.44,
         "scrollWidth": 448,
         "clientWidth": 448,
         "overflow": "visible",
@@ -1757,16 +1757,16 @@
             "label": "取消",
             "left": 792,
             "right": 842,
-            "top": 693.27,
-            "bottom": 725.27,
+            "top": 730.72,
+            "bottom": 762.72,
             "width": 50
           },
           {
             "label": "创建转发",
             "left": 850,
             "right": 928,
-            "top": 693.27,
-            "bottom": 725.27,
+            "top": 730.72,
+            "bottom": 762.72,
             "width": 78
           }
         ]
@@ -1790,8 +1790,8 @@
       "content": {
         "left": 517,
         "right": 928,
-        "top": 340.22,
-        "bottom": 431.39,
+        "top": 302.77,
+        "bottom": 393.94,
         "width": 411,
         "scrollWidth": 411,
         "clientWidth": 411
@@ -1860,10 +1860,10 @@
       "dialog": {
         "left": 400,
         "right": 1040,
-        "top": 271.17,
-        "bottom": 728.83,
+        "top": 233.73,
+        "bottom": 766.27,
         "width": 640,
-        "height": 457.66,
+        "height": 532.55,
         "scrollWidth": 640,
         "clientWidth": 640,
         "overflow": "hidden",
@@ -1900,16 +1900,16 @@
             "label": "取消",
             "left": 874,
             "right": 924,
-            "top": 680.83,
-            "bottom": 712.83,
+            "top": 718.27,
+            "bottom": 750.27,
             "width": 50
           },
           {
             "label": "创建转发链",
             "left": 932,
             "right": 1024,
-            "top": 680.83,
-            "bottom": 712.83,
+            "top": 718.27,
+            "bottom": 750.27,
             "width": 92
           }
         ]
@@ -1933,8 +1933,8 @@
       "content": {
         "left": 421,
         "right": 1024,
-        "top": 383.05,
-        "bottom": 474.22,
+        "top": 345.61,
+        "bottom": 436.78,
         "width": 603,
         "scrollWidth": 603,
         "clientWidth": 603
@@ -2003,10 +2003,10 @@
       "dialog": {
         "left": 400,
         "right": 1040,
-        "top": 279.17,
-        "bottom": 720.83,
+        "top": 241.73,
+        "bottom": 758.27,
         "width": 640,
-        "height": 441.66,
+        "height": 516.55,
         "scrollWidth": 640,
         "clientWidth": 640,
         "overflow": "hidden",
@@ -2043,16 +2043,16 @@
             "label": "取消",
             "left": 874,
             "right": 924,
-            "top": 672.83,
-            "bottom": 704.83,
+            "top": 710.27,
+            "bottom": 742.27,
             "width": 50
           },
           {
             "label": "创建转发链",
             "left": 932,
             "right": 1024,
-            "top": 672.83,
-            "bottom": 704.83,
+            "top": 710.27,
+            "bottom": 742.27,
             "width": 92
           }
         ]
@@ -2077,10 +2077,10 @@
       "dialog": {
         "left": 496,
         "right": 944,
-        "top": 258.73,
-        "bottom": 741.27,
+        "top": 221.28,
+        "bottom": 778.72,
         "width": 448,
-        "height": 482.55,
+        "height": 557.44,
         "scrollWidth": 448,
         "clientWidth": 448,
         "overflow": "visible",
@@ -2107,16 +2107,16 @@
             "label": "取消",
             "left": 792,
             "right": 842,
-            "top": 693.27,
-            "bottom": 725.27,
+            "top": 730.72,
+            "bottom": 762.72,
             "width": 50
           },
           {
             "label": "创建转发",
             "left": 850,
             "right": 928,
-            "top": 693.27,
-            "bottom": 725.27,
+            "top": 730.72,
+            "bottom": 762.72,
             "width": 78
           }
         ]
@@ -2140,8 +2140,8 @@
       "content": {
         "left": 517,
         "right": 928,
-        "top": 340.22,
-        "bottom": 431.39,
+        "top": 302.77,
+        "bottom": 393.94,
         "width": 411,
         "scrollWidth": 411,
         "clientWidth": 411
@@ -2210,10 +2210,10 @@
       "dialog": {
         "left": 16,
         "right": 374,
-        "top": 127.73,
-        "bottom": 716.27,
+        "top": 90.28,
+        "bottom": 753.72,
         "width": 358,
-        "height": 588.55,
+        "height": 663.44,
         "scrollWidth": 358,
         "clientWidth": 358,
         "overflow": "hidden",
@@ -2250,16 +2250,16 @@
             "label": "取消",
             "left": 32,
             "right": 358,
-            "top": 660.27,
-            "bottom": 700.27,
+            "top": 697.72,
+            "bottom": 737.72,
             "width": 326
           },
           {
             "label": "创建转发链",
             "left": 32,
             "right": 358,
-            "top": 612.27,
-            "bottom": 652.27,
+            "top": 649.72,
+            "bottom": 689.72,
             "width": 326
           }
         ]
@@ -2283,8 +2283,8 @@
       "content": {
         "left": 22,
         "right": 380,
-        "top": 239.61,
-        "bottom": 330.78,
+        "top": 202.16,
+        "bottom": 293.33,
         "width": 358,
         "scrollWidth": 358,
         "clientWidth": 358
@@ -2353,10 +2353,10 @@
       "dialog": {
         "left": 16,
         "right": 374,
-        "top": 135.73,
-        "bottom": 708.27,
+        "top": 98.28,
+        "bottom": 745.72,
         "width": 358,
-        "height": 572.55,
+        "height": 647.44,
         "scrollWidth": 358,
         "clientWidth": 358,
         "overflow": "hidden",
@@ -2393,16 +2393,16 @@
             "label": "取消",
             "left": 32,
             "right": 358,
-            "top": 652.27,
-            "bottom": 692.27,
+            "top": 689.72,
+            "bottom": 729.72,
             "width": 326
           },
           {
             "label": "创建转发链",
             "left": 32,
             "right": 358,
-            "top": 604.27,
-            "bottom": 644.27,
+            "top": 641.72,
+            "bottom": 681.72,
             "width": 326
           }
         ]
@@ -2427,10 +2427,10 @@
       "dialog": {
         "left": 16,
         "right": 374,
-        "top": 152.73,
-        "bottom": 691.27,
+        "top": 115.28,
+        "bottom": 728.72,
         "width": 358,
-        "height": 538.55,
+        "height": 613.44,
         "scrollWidth": 358,
         "clientWidth": 358,
         "overflow": "visible",
@@ -2457,16 +2457,16 @@
             "label": "取消",
             "left": 32,
             "right": 358,
-            "top": 635.27,
-            "bottom": 675.27,
+            "top": 672.72,
+            "bottom": 712.72,
             "width": 326
           },
           {
             "label": "创建转发",
             "left": 32,
             "right": 358,
-            "top": 587.27,
-            "bottom": 627.27,
+            "top": 624.72,
+            "bottom": 664.72,
             "width": 326
           }
         ]
@@ -2490,8 +2490,8 @@
       "content": {
         "left": 37,
         "right": 358,
-        "top": 234.22,
-        "bottom": 325.39,
+        "top": 196.77,
+        "bottom": 287.94,
         "width": 321,
         "scrollWidth": 321,
         "clientWidth": 321
@@ -2560,10 +2560,10 @@
       "dialog": {
         "left": 16,
         "right": 374,
-        "top": 127.73,
-        "bottom": 716.27,
+        "top": 90.28,
+        "bottom": 753.72,
         "width": 358,
-        "height": 588.55,
+        "height": 663.44,
         "scrollWidth": 358,
         "clientWidth": 358,
         "overflow": "hidden",
@@ -2600,16 +2600,16 @@
             "label": "取消",
             "left": 32,
             "right": 358,
-            "top": 660.27,
-            "bottom": 700.27,
+            "top": 697.72,
+            "bottom": 737.72,
             "width": 326
           },
           {
             "label": "创建转发链",
             "left": 32,
             "right": 358,
-            "top": 612.27,
-            "bottom": 652.27,
+            "top": 649.72,
+            "bottom": 689.72,
             "width": 326
           }
         ]
@@ -2633,8 +2633,8 @@
       "content": {
         "left": 22,
         "right": 380,
-        "top": 239.61,
-        "bottom": 330.78,
+        "top": 202.16,
+        "bottom": 293.33,
         "width": 358,
         "scrollWidth": 358,
         "clientWidth": 358
@@ -2703,10 +2703,10 @@
       "dialog": {
         "left": 16,
         "right": 374,
-        "top": 135.73,
-        "bottom": 708.27,
+        "top": 98.28,
+        "bottom": 745.72,
         "width": 358,
-        "height": 572.55,
+        "height": 647.44,
         "scrollWidth": 358,
         "clientWidth": 358,
         "overflow": "hidden",
@@ -2743,16 +2743,16 @@
             "label": "取消",
             "left": 32,
             "right": 358,
-            "top": 652.27,
-            "bottom": 692.27,
+            "top": 689.72,
+            "bottom": 729.72,
             "width": 326
           },
           {
             "label": "创建转发链",
             "left": 32,
             "right": 358,
-            "top": 604.27,
-            "bottom": 644.27,
+            "top": 641.72,
+            "bottom": 681.72,
             "width": 326
           }
         ]
@@ -2777,10 +2777,10 @@
       "dialog": {
         "left": 16,
         "right": 374,
-        "top": 152.73,
-        "bottom": 691.27,
+        "top": 115.28,
+        "bottom": 728.72,
         "width": 358,
-        "height": 538.55,
+        "height": 613.44,
         "scrollWidth": 358,
         "clientWidth": 358,
         "overflow": "visible",
@@ -2807,16 +2807,16 @@
             "label": "取消",
             "left": 32,
             "right": 358,
-            "top": 635.27,
-            "bottom": 675.27,
+            "top": 672.72,
+            "bottom": 712.72,
             "width": 326
           },
           {
             "label": "创建转发",
             "left": 32,
             "right": 358,
-            "top": 587.27,
-            "bottom": 627.27,
+            "top": 624.72,
+            "bottom": 664.72,
             "width": 326
           }
         ]
@@ -2840,8 +2840,8 @@
       "content": {
         "left": 37,
         "right": 358,
-        "top": 234.22,
-        "bottom": 325.39,
+        "top": 196.77,
+        "bottom": 287.94,
         "width": 321,
         "scrollWidth": 321,
         "clientWidth": 321

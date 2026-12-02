@@ -2,8 +2,7 @@ import { useState } from "react";
 import { ListError } from "@/components/common";
 import { meErrorText } from "@/lib/meError";
 import { useMeShellSummary } from "@/lib/meShell";
-import { LoginDevicesCard } from "@/components/me/LoginDevicesCard";
-import { LoginHistoryCard } from "@/components/me/LoginHistoryCard";
+import { LoginCard } from "@/components/me/LoginCard";
 import { MeRenewalNotice } from "@/components/me/MeRenewalNotice";
 import { MeResourcesCard } from "@/components/me/MeResourcesCard";
 import {
@@ -104,7 +103,7 @@ function TrafficCard() {
 }
 
 /**
- * 概览：套餐指标 + 流量趋势 + 资源概览 + 登录设备。
+ * 概览：套餐指标 + 流量趋势 + 资源概览 + 登录。
  *
  * 改密入口只在顶栏账号菜单（AppShell 里唯一挂载），概览不再重复放一张卡。
  */
@@ -172,11 +171,11 @@ export default function MeOverviewPage() {
         <MeResourcesCard />
       </div>
 
-      {/* 登录设备独占整宽：不再和另一张卡并排，避免一高一矮的底边错位。 */}
-      <LoginDevicesCard />
-
-      {/* 登录记录紧跟登录设备卡：同样是本人数据，只读、按时间倒序。 */}
-      <LoginHistoryCard />
+      {/*
+        当前设备与最近登录合并为一张「登录」卡，独占整宽：设备、记录各自
+        限高滚动，卡整体不超过 ~560px，页面不再被两张重叠的卡拉长。
+      */}
+      <LoginCard />
     </div>
   );
 }

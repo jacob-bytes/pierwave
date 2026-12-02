@@ -11,22 +11,23 @@ function read(relative) {
 }
 
 const activityCard = read("components/me/SubscriptionActivityCard.tsx");
-const historyCard = read("components/me/LoginHistoryCard.tsx");
+const loginCard = read("components/me/LoginCard.tsx");
+const historyCard = loginCard;
 const subscriptionPage = read("pages/me/Subscription.tsx");
 const overviewPage = read("pages/me/Overview.tsx");
 const api = read("lib/api.ts");
 const queries = read("lib/queries.ts");
 const css = read("index.css");
 
-test("both cards are mounted directly below their existing cards", () => {
+test("activity stays below the subscription card; login data uses one merged card", () => {
   const subscription = subscriptionPage.indexOf("<SubscriptionCard");
   const activity = subscriptionPage.indexOf("<SubscriptionActivityCard");
   const nodes = subscriptionPage.indexOf("<NodesCard");
   assert.ok(subscription > -1 && subscription < activity && activity < nodes);
 
-  const devices = overviewPage.indexOf("<LoginDevicesCard");
-  const history = overviewPage.indexOf("<LoginHistoryCard");
-  assert.ok(devices > -1 && devices < history);
+  // 设备与记录合并成一张卡，概览不再分别挂两个组件。
+  assert.equal((overviewPage.match(/<LoginCard \/>/g) ?? []).length, 1);
+  assert.doesNotMatch(overviewPage, /LoginDevicesCard|LoginHistoryCard/);
 });
 
 test("the API client calls the documented endpoints with the 50-row limit", () => {
@@ -85,9 +86,10 @@ test("long lists scroll inside a capped height with the header outside", () => {
     activityCard,
     /data-slot="me-subscription-activity-scroll"[\s\S]*?className="max-h-\[320px\] divide-y divide-border overflow-y-auto overscroll-y-contain rounded-xl border pb-1"/,
   );
+  assert.match(loginCard, /HISTORY_SCROLL_HEIGHT = "max-h-\[170px\] sm:max-h-\[190px\]"/);
   assert.match(
-    historyCard,
-    /max-h-\[360px\] divide-y divide-border overflow-y-auto overscroll-y-contain rounded-xl border pb-1 sm:max-h-\[400px\]/,
+    loginCard,
+    /\$\{HISTORY_SCROLL_HEIGHT\} divide-y divide-border overflow-y-auto overscroll-y-contain rounded-xl border pb-1/,
   );
   // 滚动容器可键盘聚焦；卡头在 <ul> 之前，不在滚动区内。
   assert.match(activityCard, /data-slot="me-subscription-activity-scroll"[\s\S]*?tabIndex=\{0\}/);
@@ -95,7 +97,7 @@ test("long lists scroll inside a capped height with the header outside", () => {
   const activityHeader = activityCard.indexOf("<CardHeader");
   const activityList = activityCard.indexOf('data-slot="me-subscription-activity-scroll"');
   assert.ok(activityHeader > -1 && activityHeader < activityList);
-  const historyHeader = historyCard.indexOf("<CardHeader");
+  const historyHeader = historyCard.indexOf('data-slot="me-login-history-heading"');
   const historyList = historyCard.indexOf('data-slot="me-login-history-scroll"');
   assert.ok(historyHeader > -1 && historyHeader < historyList);
   // 细滚动条复用统一样式。

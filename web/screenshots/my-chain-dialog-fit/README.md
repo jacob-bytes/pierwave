@@ -38,5 +38,5 @@ light and dark.
 - Footer buttons stay inside the dialog and are right aligned at 1440;
 - No horizontal page overflow.
 
-Generated: 2026-12-01T11:55:04.439Z
+Generated: 2026-12-02T15:13:18.913Z
 Checks: 294/294 passed

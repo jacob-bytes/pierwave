@@ -128,12 +128,12 @@ const EMPTY_7D = TRAFFIC_7D.map((day) => ({
 
 // 协议分布：vless 3 / trojan 2 / vmess 1 —— 用来核对 chips 与接口一致。
 const NODES = [
-  { id: "n-1", name: "香港 01", tag: "hk-01", protocol: "vless", server_name: "香港" },
-  { id: "n-2", name: "香港 02", tag: "hk-02", protocol: "vless", server_name: "香港" },
-  { id: "n-3", name: "东京 01", tag: "jp-01", protocol: "vless", server_name: "东京" },
-  { id: "n-4", name: "东京 02", tag: "jp-02", protocol: "trojan", server_name: "东京" },
-  { id: "n-5", name: "新加坡 01", tag: "sg-01", protocol: "trojan", server_name: "新加坡" },
-  { id: "n-6", name: "洛杉矶 01", tag: "us-01", protocol: "vmess", server_name: "洛杉矶" },
+  { id: "n-1", name: "香港 01", tag: "hk-01", protocol: "vless", server_name: "香港", address: "hk1.example.com", port: 443 },
+  { id: "n-2", name: "香港 02", tag: "hk-02", protocol: "vless", server_name: "香港", address: "hk2.example.com", port: 443 },
+  { id: "n-3", name: "东京 01", tag: "jp-01", protocol: "vless", server_name: "东京", address: "jp1.example.com", port: 8443 },
+  { id: "n-4", name: "东京 02", tag: "jp-02", protocol: "trojan", server_name: "东京", address: "jp2.example.com", port: 443 },
+  { id: "n-5", name: "新加坡 01", tag: "sg-01", protocol: "trojan", server_name: "新加坡", address: "sg.example.com", port: 443 },
+  { id: "n-6", name: "洛杉矶 01", tag: "us-01", protocol: "vmess", server_name: "洛杉矶", address: "la.example.com", port: 443 },
 ];
 
 const FORWARD_SERVERS = [
@@ -388,7 +388,7 @@ async function measure(page) {
     const pair = document.querySelector('[data-slot="me-overview-pair"]');
     const traffic = document.querySelector('[data-slot="me-traffic-card"]');
     const resources = document.querySelector('[data-slot="me-resources-card"]');
-    const login = document.querySelector('[data-slot="me-login-devices-card"]');
+    const login = document.querySelector('[data-slot="me-login-card"]');
     const blocks = [...document.querySelectorAll('[data-slot="me-resource-block"]')];
 
     const visibleText = (root) => {

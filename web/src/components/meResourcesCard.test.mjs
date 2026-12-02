@@ -24,7 +24,7 @@ const overview = read("pages/me/Overview.tsx");
 test("overview puts traffic and resources in one two-column row at lg", () => {
   const start = overview.indexOf('data-slot="me-overview-pair"');
   assert.ok(start > -1, "overview needs a me-overview-pair wrapper");
-  const end = overview.indexOf("<LoginDevicesCard />", start);
+  const end = overview.indexOf("<LoginCard />", start);
   assert.ok(end > start, "login devices must stay below the pair");
   const pair = overview.slice(start, end);
   assert.match(pair, /grid items-stretch gap-4 lg:grid-cols-2/);

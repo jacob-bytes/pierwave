@@ -3878,7 +3878,6 @@ const zhCN = {
     },
   },
   sessions: {
-    title: "登录设备",
     current: "当前设备",
     signedInAt: "登录于 {time}",
     lastSeen: "最后活跃 {time}",
@@ -4048,8 +4047,12 @@ const zhCN = {
         },
       },
     },
+    loginCard: {
+      title: "登录设备与记录",
+      devices: "已登录设备",
+      recentLogins: "最近登录",
+    },
     loginHistory: {
-      title: "登录记录",
       empty: "暂无登录记录",
       loadFailed: "登录记录加载失败",
       loadError: "无法加载登录记录，请稍后重试",
@@ -4103,9 +4106,9 @@ const zhCN = {
     },
     nodes: {
       title: "我的节点",
-      desc: "不显示服务器地址。",
-      searchPlaceholder: "搜索节点或服务器",
-      searchAria: "搜索节点名或服务器名",
+      desc: "只显示你自己的节点地址与端口。",
+      searchPlaceholder: "搜索节点、服务器或地址",
+      searchAria: "搜索节点名、服务器名或地址",
       filterAll: "全部",
       filterAria: "按协议筛选节点",
       sortAria: "节点排序方式",
@@ -4124,6 +4127,13 @@ const zhCN = {
       unavailableCountOne: "另有 {n} 个节点暂无法生成配置",
       unavailable: "节点暂不可用",
       unavailableDesc: "当前套餐已过期、用尽或停用；恢复后节点会自动出现，请联系管理员处理。",
+    },
+    nodeTarget: {
+      label: "从我的节点选择",
+      aria: "从我的节点选择目标",
+      manual: "手动填写",
+      addressMissing: "地址缺失",
+      portInvalid: "端口无效",
     },
     events: {
       title: "最近事件",

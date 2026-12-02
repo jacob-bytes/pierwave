@@ -618,6 +618,7 @@ export function MyForwardsCard({ summary }: { summary: MeSummary }) {
             if (!next) focusReturn.restore(createButtonRef.current);
           }}
           servers={servers}
+          nodes={summary.nodes}
         />
       ) : null}
 

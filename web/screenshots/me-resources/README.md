@@ -37,5 +37,5 @@ match the mocked API; no online/offline state is shown; empty states are
 "— / No nodes available", "Not authorized" and "Not bound"; no scenario
 overflows horizontally or logs a console error.
 
-Generated: 2026-11-30T16:45:03.463Z
+Generated: 2026-12-02T15:16:52.403Z
 Checks: 98/98 passed

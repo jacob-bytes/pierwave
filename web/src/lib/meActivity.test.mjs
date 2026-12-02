@@ -114,11 +114,16 @@ test("every client label exists in both locales", () => {
   }
 });
 
-test("login-history copy exists in both locales", () => {
+test("login-history copy exists in both locales (merged card titles included)", () => {
   for (const dictionary of [zh, en]) {
-    for (const key of ["title", "empty", "loadFailed", "newIp"]) {
+    for (const key of ["empty", "loadFailed", "newIp"]) {
       assert.equal(typeof dictionary.me.loginHistory[key], "string", key);
     }
+    // 标题与小标题已随合并卡迁到 loginCard 命名空间，不能留下死键。
+    for (const key of ["title", "devices", "recentLogins"]) {
+      assert.equal(typeof dictionary.me.loginCard[key], "string", key);
+    }
+    assert.equal(dictionary.me.loginHistory.title, undefined);
     assert.match(dictionary.me.loginHistory.newIpTitle, /\S/);
     assert.match(dictionary.me.subscription.activity.newClientTitle, /\S/);
   }

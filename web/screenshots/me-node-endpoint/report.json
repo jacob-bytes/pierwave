@@ -1,0 +1,882 @@
+{
+  "base": "http://127.0.0.1:54731",
+  "dist": "web/dist",
+  "generatedAt": "2026-12-02T15:12:33.648Z",
+  "screenshots": [
+    "tiles-1440-dark.png",
+    "nodes-1440-dark.png",
+    "tiles-1440-light.png",
+    "nodes-1440-light.png",
+    "tiles-390-dark.png",
+    "nodes-390-dark.png",
+    "tiles-390-light.png",
+    "nodes-390-light.png",
+    "forward-picker-open-1440-dark.png",
+    "forward-picker-selected-1440-dark.png",
+    "forward-picker-manual-after-edit-1440-dark.png",
+    "forward-picker-disabled-390-dark.png",
+    "forward-picker-selected-390-dark.png",
+    "chain-picker-open-390-dark.png",
+    "chain-picker-selected-390-dark.png"
+  ],
+  "checks": [
+    {
+      "name": "tiles 1440/dark: 磁贴显示 address:port",
+      "ok": true,
+      "detail": "[[\"Hong Kong 01\",\"hk.example.com:443\"],[\"Long host name that must truncate inside the picker\",\"a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000\"],[\"Osaka 04 · bad port\",\"—\"],[\"Singapore 02\",\"sg.example.com:8443\"],[\"Tokyo 03 · no address\",\"—\"]]"
+    },
+    {
+      "name": "tiles 1440/dark: 地址缺失 / 端口非法显示「—」",
+      "ok": true,
+      "detail": "[\"Osaka 04 · bad port\",\"Tokyo 03 · no address\"]"
+    },
+    {
+      "name": "tiles 1440/dark: 长地址单行省略、title 完整",
+      "ok": true,
+      "detail": "{\"name\":\"Long host name that must truncate inside the picker\",\"endpoint\":\"a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000\",\"title\":\"a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000\",\"whiteSpace\":\"nowrap\",\"textOverflow\":\"ellipsis\",\"overflow\":\"hidden\",\"truncated\":true,\"endpointRight\":927,\"tileRight\":940,\"tileHeight\":107}"
+    },
+    {
+      "name": "tiles 1440/dark: 端点不越出磁贴",
+      "ok": true,
+      "detail": "[[535,548],[927,940],[1319,1332],[535,548],[927,940]]"
+    },
+    {
+      "name": "tiles 1440/dark: 页面无横向溢出",
+      "ok": true,
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"card\":{\"left\":148,\"right\":1348,\"width\":1200,\"scrollWidth\":1200,\"clientWidth\":1200},\"grid\":{\"left\":164,\"right\":1332,\"width\":1168}}"
+    },
+    {
+      "name": "tiles 1440/dark: 节点卡内容不溢出",
+      "ok": true,
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"card\":{\"left\":148,\"right\":1348,\"width\":1200,\"scrollWidth\":1200,\"clientWidth\":1200},\"grid\":{\"left\":164,\"right\":1332,\"width\":1168}}"
+    },
+    {
+      "name": "tiles 1440/dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "tiles 1440/light: 磁贴显示 address:port",
+      "ok": true,
+      "detail": "[[\"Hong Kong 01\",\"hk.example.com:443\"],[\"Long host name that must truncate inside the picker\",\"a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000\"],[\"Osaka 04 · bad port\",\"—\"],[\"Singapore 02\",\"sg.example.com:8443\"],[\"Tokyo 03 · no address\",\"—\"]]"
+    },
+    {
+      "name": "tiles 1440/light: 地址缺失 / 端口非法显示「—」",
+      "ok": true,
+      "detail": "[\"Osaka 04 · bad port\",\"Tokyo 03 · no address\"]"
+    },
+    {
+      "name": "tiles 1440/light: 长地址单行省略、title 完整",
+      "ok": true,
+      "detail": "{\"name\":\"Long host name that must truncate inside the picker\",\"endpoint\":\"a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000\",\"title\":\"a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000\",\"whiteSpace\":\"nowrap\",\"textOverflow\":\"ellipsis\",\"overflow\":\"hidden\",\"truncated\":true,\"endpointRight\":927,\"tileRight\":940,\"tileHeight\":107}"
+    },
+    {
+      "name": "tiles 1440/light: 端点不越出磁贴",
+      "ok": true,
+      "detail": "[[535,548],[927,940],[1319,1332],[535,548],[927,940]]"
+    },
+    {
+      "name": "tiles 1440/light: 页面无横向溢出",
+      "ok": true,
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"card\":{\"left\":148,\"right\":1348,\"width\":1200,\"scrollWidth\":1200,\"clientWidth\":1200},\"grid\":{\"left\":164,\"right\":1332,\"width\":1168}}"
+    },
+    {
+      "name": "tiles 1440/light: 节点卡内容不溢出",
+      "ok": true,
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"card\":{\"left\":148,\"right\":1348,\"width\":1200,\"scrollWidth\":1200,\"clientWidth\":1200},\"grid\":{\"left\":164,\"right\":1332,\"width\":1168}}"
+    },
+    {
+      "name": "tiles 1440/light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "tiles 390/dark: 磁贴显示 address:port",
+      "ok": true,
+      "detail": "[[\"Hong Kong 01\",\"hk.example.com:443\"],[\"Long host name that must truncate inside the picker\",\"a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000\"],[\"Osaka 04 · bad port\",\"—\"],[\"Singapore 02\",\"sg.example.com:8443\"],[\"Tokyo 03 · no address\",\"—\"]]"
+    },
+    {
+      "name": "tiles 390/dark: 地址缺失 / 端口非法显示「—」",
+      "ok": true,
+      "detail": "[\"Osaka 04 · bad port\",\"Tokyo 03 · no address\"]"
+    },
+    {
+      "name": "tiles 390/dark: 长地址单行省略、title 完整",
+      "ok": true,
+      "detail": "{\"name\":\"Long host name that must truncate inside the picker\",\"endpoint\":\"a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000\",\"title\":\"a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000\",\"whiteSpace\":\"nowrap\",\"textOverflow\":\"ellipsis\",\"overflow\":\"hidden\",\"truncated\":true,\"endpointRight\":337,\"tileRight\":350,\"tileHeight\":107}"
+    },
+    {
+      "name": "tiles 390/dark: 端点不越出磁贴",
+      "ok": true,
+      "detail": "[[337,350],[337,350],[337,350],[337,350],[337,350]]"
+    },
+    {
+      "name": "tiles 390/dark: 页面无横向溢出",
+      "ok": true,
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"card\":{\"left\":24,\"right\":366,\"width\":342,\"scrollWidth\":342,\"clientWidth\":342},\"grid\":{\"left\":40,\"right\":350,\"width\":310}}"
+    },
+    {
+      "name": "tiles 390/dark: 节点卡内容不溢出",
+      "ok": true,
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"card\":{\"left\":24,\"right\":366,\"width\":342,\"scrollWidth\":342,\"clientWidth\":342},\"grid\":{\"left\":40,\"right\":350,\"width\":310}}"
+    },
+    {
+      "name": "tiles 390/dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "tiles 390/light: 磁贴显示 address:port",
+      "ok": true,
+      "detail": "[[\"Hong Kong 01\",\"hk.example.com:443\"],[\"Long host name that must truncate inside the picker\",\"a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000\"],[\"Osaka 04 · bad port\",\"—\"],[\"Singapore 02\",\"sg.example.com:8443\"],[\"Tokyo 03 · no address\",\"—\"]]"
+    },
+    {
+      "name": "tiles 390/light: 地址缺失 / 端口非法显示「—」",
+      "ok": true,
+      "detail": "[\"Osaka 04 · bad port\",\"Tokyo 03 · no address\"]"
+    },
+    {
+      "name": "tiles 390/light: 长地址单行省略、title 完整",
+      "ok": true,
+      "detail": "{\"name\":\"Long host name that must truncate inside the picker\",\"endpoint\":\"a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000\",\"title\":\"a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000\",\"whiteSpace\":\"nowrap\",\"textOverflow\":\"ellipsis\",\"overflow\":\"hidden\",\"truncated\":true,\"endpointRight\":337,\"tileRight\":350,\"tileHeight\":107}"
+    },
+    {
+      "name": "tiles 390/light: 端点不越出磁贴",
+      "ok": true,
+      "detail": "[[337,350],[337,350],[337,350],[337,350],[337,350]]"
+    },
+    {
+      "name": "tiles 390/light: 页面无横向溢出",
+      "ok": true,
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"card\":{\"left\":24,\"right\":366,\"width\":342,\"scrollWidth\":342,\"clientWidth\":342},\"grid\":{\"left\":40,\"right\":350,\"width\":310}}"
+    },
+    {
+      "name": "tiles 390/light: 节点卡内容不溢出",
+      "ok": true,
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"card\":{\"left\":24,\"right\":366,\"width\":342,\"scrollWidth\":342,\"clientWidth\":342},\"grid\":{\"left\":40,\"right\":350,\"width\":310}}"
+    },
+    {
+      "name": "tiles 390/light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "forward picker 1440/dark: 选择器默认显示「手动填写」",
+      "ok": true,
+      "detail": "手动填写"
+    },
+    {
+      "name": "forward picker 1440/dark: 选择器位于目标地址 / 端口上方",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "forward picker 1440/dark: 下拉含「手动填写」与全部节点",
+      "ok": true,
+      "detail": "[\"手动填写\",\"Hong Kong 01hk.example.com:443\",\"Singapore 02sg.example.com:8443\",\"Long host name that must truncate inside the pickera-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000\",\"Tokyo 03 · no address—地址缺失\",\"Osaka 04 · bad port—端口无效\"]"
+    },
+    {
+      "name": "forward picker 1440/dark: 选项展示 address:port",
+      "ok": true,
+      "detail": "[null,\"hk.example.com:443\",\"sg.example.com:8443\",\"a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000\",\"—\",\"—\"]"
+    },
+    {
+      "name": "forward picker 1440/dark: 地址缺失的节点禁用并注明原因",
+      "ok": true,
+      "detail": "{\"text\":\"Tokyo 03 · no address—地址缺失\",\"endpoint\":\"—\",\"reason\":\"地址缺失\",\"disabled\":true,\"left\":512,\"right\":928,\"scrollWidth\":416,\"clientWidth\":416}"
+    },
+    {
+      "name": "forward picker 1440/dark: 端口非法的节点禁用并注明原因",
+      "ok": true,
+      "detail": "{\"text\":\"Osaka 04 · bad port—端口无效\",\"endpoint\":\"—\",\"reason\":\"端口无效\",\"disabled\":true,\"left\":512,\"right\":928,\"scrollWidth\":416,\"clientWidth\":416}"
+    },
+    {
+      "name": "forward picker 1440/dark: 下拉不超出视口",
+      "ok": true,
+      "detail": "{\"viewport\":1440,\"content\":{\"left\":512,\"right\":928,\"width\":416,\"scrollWidth\":416,\"clientWidth\":416},\"options\":[{\"text\":\"手动填写\",\"endpoint\":null,\"reason\":null,\"disabled\":false,\"left\":512,\"right\":928,\"scrollWidth\":416,\"clientWidth\":416},{\"text\":\"Hong Kong 01hk.example.com:443\",\"endpoint\":\"hk.example.com:443\",\"reason\":null,\"disabled\":false,\"left\":512,\"right\":928,\"scrollWidth\":416,\"clientWidth\":416},{\"text\":\"Singapore 02sg.example.com:8443\",\"endpoint\":\"sg.example.com:8443\",\"reason\":null,\"disabled\":false,\"left\":512,\"right\":928,\"scrollWidth\":416,\"clientWidth\":416},{\"text\":\"Long host name that must truncate inside the pickera-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000\",\"endpoint\":\"a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000\",\"reason\":null,\"disabled\":false,\"left\":512,\"right\":928,\"scrollWidth\":416,\"clientWidth\":416},{\"text\":\"Tokyo 03 · no address—地址缺失\",\"endpoint\":\"—\",\"reason\":\"地址缺失\",\"disabled\":true,\"left\":512,\"right\":928,\"scrollWidth\":416,\"clientWidth\":416},{\"text\":\"Osaka 04 · bad port—端口无效\",\"endpoint\":\"—\",\"reason\":\"端口无效\",\"disabled\":true,\"left\":512,\"right\":928,\"scrollWidth\":416,\"clientWidth\":416}]}"
+    },
+    {
+      "name": "forward picker 1440/dark: 选中节点回填 target_host / target_port",
+      "ok": true,
+      "detail": "{\"host\":\"hk.example.com\",\"port\":\"443\"}"
+    },
+    {
+      "name": "forward picker 1440/dark: 选中后触发器显示节点名",
+      "ok": true,
+      "detail": "Hong Kong 01"
+    },
+    {
+      "name": "forward picker 1440/dark: 选中后仍可手改目标地址",
+      "ok": true,
+      "detail": "{\"host\":\"manual.example.com\",\"port\":\"443\"}"
+    },
+    {
+      "name": "forward picker 1440/dark: 手改后选择器显示「手动填写」",
+      "ok": true,
+      "detail": "手动填写"
+    },
+    {
+      "name": "forward picker 1440/dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "pickers 390/dark: 390 下拉不超出视口",
+      "ok": true,
+      "detail": "{\"left\":32,\"right\":358,\"width\":326,\"scrollWidth\":326,\"clientWidth\":326}"
+    },
+    {
+      "name": "pickers 390/dark: 390 禁用原因可见",
+      "ok": true,
+      "detail": "[[null,false],[null,false],[null,false],[null,false],[\"地址缺失\",true],[\"端口无效\",true]]"
+    },
+    {
+      "name": "pickers 390/dark: 390 转发选中后回填",
+      "ok": true,
+      "detail": "{\"host\":\"sg.example.com\",\"port\":\"8443\"}"
+    },
+    {
+      "name": "pickers 390/dark: 390 转发弹窗无横向溢出",
+      "ok": true,
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"dialog\":{\"left\":16,\"right\":374,\"width\":358,\"scrollWidth\":358,\"clientWidth\":358},\"trigger\":{\"left\":32,\"right\":358,\"width\":326,\"scrollWidth\":324,\"clientWidth\":324,\"text\":\"Singapore 02\"},\"offenders\":[]}"
+    },
+    {
+      "name": "pickers 390/dark: 390 转发链下拉不超出视口",
+      "ok": true,
+      "detail": "{\"left\":32,\"right\":358,\"width\":326,\"scrollWidth\":326,\"clientWidth\":326}"
+    },
+    {
+      "name": "pickers 390/dark: 390 转发链选中后回填",
+      "ok": true,
+      "detail": "{\"host\":\"hk.example.com\",\"port\":\"443\"}"
+    },
+    {
+      "name": "pickers 390/dark: 390 转发链弹窗无横向溢出",
+      "ok": true,
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"dialog\":{\"left\":16,\"right\":374,\"width\":358,\"scrollWidth\":358,\"clientWidth\":358},\"trigger\":{\"left\":32,\"right\":358,\"width\":326,\"scrollWidth\":324,\"clientWidth\":324,\"text\":\"Hong Kong 01\"},\"offenders\":[]}"
+    },
+    {
+      "name": "pickers 390/dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    }
+  ],
+  "metrics": {
+    "tiles 1440/dark": {
+      "tiles": [
+        {
+          "name": "Hong Kong 01",
+          "endpoint": "hk.example.com:443",
+          "title": "hk.example.com:443",
+          "whiteSpace": "nowrap",
+          "textOverflow": "ellipsis",
+          "overflow": "hidden",
+          "truncated": false,
+          "endpointRight": 535,
+          "tileRight": 548,
+          "tileHeight": 107
+        },
+        {
+          "name": "Long host name that must truncate inside the picker",
+          "endpoint": "a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000",
+          "title": "a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000",
+          "whiteSpace": "nowrap",
+          "textOverflow": "ellipsis",
+          "overflow": "hidden",
+          "truncated": true,
+          "endpointRight": 927,
+          "tileRight": 940,
+          "tileHeight": 107
+        },
+        {
+          "name": "Osaka 04 · bad port",
+          "endpoint": "—",
+          "title": "—",
+          "whiteSpace": "nowrap",
+          "textOverflow": "ellipsis",
+          "overflow": "hidden",
+          "truncated": false,
+          "endpointRight": 1319,
+          "tileRight": 1332,
+          "tileHeight": 107
+        },
+        {
+          "name": "Singapore 02",
+          "endpoint": "sg.example.com:8443",
+          "title": "sg.example.com:8443",
+          "whiteSpace": "nowrap",
+          "textOverflow": "ellipsis",
+          "overflow": "hidden",
+          "truncated": false,
+          "endpointRight": 535,
+          "tileRight": 548,
+          "tileHeight": 88
+        },
+        {
+          "name": "Tokyo 03 · no address",
+          "endpoint": "—",
+          "title": "—",
+          "whiteSpace": "nowrap",
+          "textOverflow": "ellipsis",
+          "overflow": "hidden",
+          "truncated": false,
+          "endpointRight": 927,
+          "tileRight": 940,
+          "tileHeight": 88
+        }
+      ],
+      "layout": {
+        "viewport": 1440,
+        "documentScrollWidth": 1440,
+        "card": {
+          "left": 148,
+          "right": 1348,
+          "width": 1200,
+          "scrollWidth": 1200,
+          "clientWidth": 1200
+        },
+        "grid": {
+          "left": 164,
+          "right": 1332,
+          "width": 1168
+        }
+      }
+    },
+    "tiles 1440/light": {
+      "tiles": [
+        {
+          "name": "Hong Kong 01",
+          "endpoint": "hk.example.com:443",
+          "title": "hk.example.com:443",
+          "whiteSpace": "nowrap",
+          "textOverflow": "ellipsis",
+          "overflow": "hidden",
+          "truncated": false,
+          "endpointRight": 535,
+          "tileRight": 548,
+          "tileHeight": 107
+        },
+        {
+          "name": "Long host name that must truncate inside the picker",
+          "endpoint": "a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000",
+          "title": "a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000",
+          "whiteSpace": "nowrap",
+          "textOverflow": "ellipsis",
+          "overflow": "hidden",
+          "truncated": true,
+          "endpointRight": 927,
+          "tileRight": 940,
+          "tileHeight": 107
+        },
+        {
+          "name": "Osaka 04 · bad port",
+          "endpoint": "—",
+          "title": "—",
+          "whiteSpace": "nowrap",
+          "textOverflow": "ellipsis",
+          "overflow": "hidden",
+          "truncated": false,
+          "endpointRight": 1319,
+          "tileRight": 1332,
+          "tileHeight": 107
+        },
+        {
+          "name": "Singapore 02",
+          "endpoint": "sg.example.com:8443",
+          "title": "sg.example.com:8443",
+          "whiteSpace": "nowrap",
+          "textOverflow": "ellipsis",
+          "overflow": "hidden",
+          "truncated": false,
+          "endpointRight": 535,
+          "tileRight": 548,
+          "tileHeight": 88
+        },
+        {
+          "name": "Tokyo 03 · no address",
+          "endpoint": "—",
+          "title": "—",
+          "whiteSpace": "nowrap",
+          "textOverflow": "ellipsis",
+          "overflow": "hidden",
+          "truncated": false,
+          "endpointRight": 927,
+          "tileRight": 940,
+          "tileHeight": 88
+        }
+      ],
+      "layout": {
+        "viewport": 1440,
+        "documentScrollWidth": 1440,
+        "card": {
+          "left": 148,
+          "right": 1348,
+          "width": 1200,
+          "scrollWidth": 1200,
+          "clientWidth": 1200
+        },
+        "grid": {
+          "left": 164,
+          "right": 1332,
+          "width": 1168
+        }
+      }
+    },
+    "tiles 390/dark": {
+      "tiles": [
+        {
+          "name": "Hong Kong 01",
+          "endpoint": "hk.example.com:443",
+          "title": "hk.example.com:443",
+          "whiteSpace": "nowrap",
+          "textOverflow": "ellipsis",
+          "overflow": "hidden",
+          "truncated": false,
+          "endpointRight": 337,
+          "tileRight": 350,
+          "tileHeight": 88
+        },
+        {
+          "name": "Long host name that must truncate inside the picker",
+          "endpoint": "a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000",
+          "title": "a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000",
+          "whiteSpace": "nowrap",
+          "textOverflow": "ellipsis",
+          "overflow": "hidden",
+          "truncated": true,
+          "endpointRight": 337,
+          "tileRight": 350,
+          "tileHeight": 107
+        },
+        {
+          "name": "Osaka 04 · bad port",
+          "endpoint": "—",
+          "title": "—",
+          "whiteSpace": "nowrap",
+          "textOverflow": "ellipsis",
+          "overflow": "hidden",
+          "truncated": false,
+          "endpointRight": 337,
+          "tileRight": 350,
+          "tileHeight": 88
+        },
+        {
+          "name": "Singapore 02",
+          "endpoint": "sg.example.com:8443",
+          "title": "sg.example.com:8443",
+          "whiteSpace": "nowrap",
+          "textOverflow": "ellipsis",
+          "overflow": "hidden",
+          "truncated": false,
+          "endpointRight": 337,
+          "tileRight": 350,
+          "tileHeight": 88
+        },
+        {
+          "name": "Tokyo 03 · no address",
+          "endpoint": "—",
+          "title": "—",
+          "whiteSpace": "nowrap",
+          "textOverflow": "ellipsis",
+          "overflow": "hidden",
+          "truncated": false,
+          "endpointRight": 337,
+          "tileRight": 350,
+          "tileHeight": 88
+        }
+      ],
+      "layout": {
+        "viewport": 390,
+        "documentScrollWidth": 390,
+        "card": {
+          "left": 24,
+          "right": 366,
+          "width": 342,
+          "scrollWidth": 342,
+          "clientWidth": 342
+        },
+        "grid": {
+          "left": 40,
+          "right": 350,
+          "width": 310
+        }
+      }
+    },
+    "tiles 390/light": {
+      "tiles": [
+        {
+          "name": "Hong Kong 01",
+          "endpoint": "hk.example.com:443",
+          "title": "hk.example.com:443",
+          "whiteSpace": "nowrap",
+          "textOverflow": "ellipsis",
+          "overflow": "hidden",
+          "truncated": false,
+          "endpointRight": 337,
+          "tileRight": 350,
+          "tileHeight": 88
+        },
+        {
+          "name": "Long host name that must truncate inside the picker",
+          "endpoint": "a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000",
+          "title": "a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000",
+          "whiteSpace": "nowrap",
+          "textOverflow": "ellipsis",
+          "overflow": "hidden",
+          "truncated": true,
+          "endpointRight": 337,
+          "tileRight": 350,
+          "tileHeight": 107
+        },
+        {
+          "name": "Osaka 04 · bad port",
+          "endpoint": "—",
+          "title": "—",
+          "whiteSpace": "nowrap",
+          "textOverflow": "ellipsis",
+          "overflow": "hidden",
+          "truncated": false,
+          "endpointRight": 337,
+          "tileRight": 350,
+          "tileHeight": 88
+        },
+        {
+          "name": "Singapore 02",
+          "endpoint": "sg.example.com:8443",
+          "title": "sg.example.com:8443",
+          "whiteSpace": "nowrap",
+          "textOverflow": "ellipsis",
+          "overflow": "hidden",
+          "truncated": false,
+          "endpointRight": 337,
+          "tileRight": 350,
+          "tileHeight": 88
+        },
+        {
+          "name": "Tokyo 03 · no address",
+          "endpoint": "—",
+          "title": "—",
+          "whiteSpace": "nowrap",
+          "textOverflow": "ellipsis",
+          "overflow": "hidden",
+          "truncated": false,
+          "endpointRight": 337,
+          "tileRight": 350,
+          "tileHeight": 88
+        }
+      ],
+      "layout": {
+        "viewport": 390,
+        "documentScrollWidth": 390,
+        "card": {
+          "left": 24,
+          "right": 366,
+          "width": 342,
+          "scrollWidth": 342,
+          "clientWidth": 342
+        },
+        "grid": {
+          "left": 40,
+          "right": 350,
+          "width": 310
+        }
+      }
+    },
+    "forward picker 1440/dark/closed": {
+      "viewport": 1440,
+      "documentScrollWidth": 1440,
+      "dialog": {
+        "left": 496,
+        "right": 944,
+        "width": 448,
+        "scrollWidth": 448,
+        "clientWidth": 448
+      },
+      "trigger": {
+        "left": 512,
+        "right": 928,
+        "width": 416,
+        "scrollWidth": 414,
+        "clientWidth": 414,
+        "text": "手动填写"
+      },
+      "offenders": []
+    },
+    "forward picker 1440/dark/open": {
+      "viewport": 1440,
+      "content": {
+        "left": 512,
+        "right": 928,
+        "width": 416,
+        "scrollWidth": 416,
+        "clientWidth": 416
+      },
+      "options": [
+        {
+          "text": "手动填写",
+          "endpoint": null,
+          "reason": null,
+          "disabled": false,
+          "left": 512,
+          "right": 928,
+          "scrollWidth": 416,
+          "clientWidth": 416
+        },
+        {
+          "text": "Hong Kong 01hk.example.com:443",
+          "endpoint": "hk.example.com:443",
+          "reason": null,
+          "disabled": false,
+          "left": 512,
+          "right": 928,
+          "scrollWidth": 416,
+          "clientWidth": 416
+        },
+        {
+          "text": "Singapore 02sg.example.com:8443",
+          "endpoint": "sg.example.com:8443",
+          "reason": null,
+          "disabled": false,
+          "left": 512,
+          "right": 928,
+          "scrollWidth": 416,
+          "clientWidth": 416
+        },
+        {
+          "text": "Long host name that must truncate inside the pickera-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000",
+          "endpoint": "a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000",
+          "reason": null,
+          "disabled": false,
+          "left": 512,
+          "right": 928,
+          "scrollWidth": 416,
+          "clientWidth": 416
+        },
+        {
+          "text": "Tokyo 03 · no address—地址缺失",
+          "endpoint": "—",
+          "reason": "地址缺失",
+          "disabled": true,
+          "left": 512,
+          "right": 928,
+          "scrollWidth": 416,
+          "clientWidth": 416
+        },
+        {
+          "text": "Osaka 04 · bad port—端口无效",
+          "endpoint": "—",
+          "reason": "端口无效",
+          "disabled": true,
+          "left": 512,
+          "right": 928,
+          "scrollWidth": 416,
+          "clientWidth": 416
+        }
+      ]
+    },
+    "pickers 390/dark/forward-open": {
+      "viewport": 390,
+      "content": {
+        "left": 32,
+        "right": 358,
+        "width": 326,
+        "scrollWidth": 326,
+        "clientWidth": 326
+      },
+      "options": [
+        {
+          "text": "手动填写",
+          "endpoint": null,
+          "reason": null,
+          "disabled": false,
+          "left": 32,
+          "right": 358,
+          "scrollWidth": 326,
+          "clientWidth": 326
+        },
+        {
+          "text": "Hong Kong 01hk.example.com:443",
+          "endpoint": "hk.example.com:443",
+          "reason": null,
+          "disabled": false,
+          "left": 32,
+          "right": 358,
+          "scrollWidth": 326,
+          "clientWidth": 326
+        },
+        {
+          "text": "Singapore 02sg.example.com:8443",
+          "endpoint": "sg.example.com:8443",
+          "reason": null,
+          "disabled": false,
+          "left": 32,
+          "right": 358,
+          "scrollWidth": 326,
+          "clientWidth": 326
+        },
+        {
+          "text": "Long host name that must truncate inside the pickera-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000",
+          "endpoint": "a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000",
+          "reason": null,
+          "disabled": false,
+          "left": 32,
+          "right": 358,
+          "scrollWidth": 326,
+          "clientWidth": 326
+        },
+        {
+          "text": "Tokyo 03 · no address—地址缺失",
+          "endpoint": "—",
+          "reason": "地址缺失",
+          "disabled": true,
+          "left": 32,
+          "right": 358,
+          "scrollWidth": 326,
+          "clientWidth": 326
+        },
+        {
+          "text": "Osaka 04 · bad port—端口无效",
+          "endpoint": "—",
+          "reason": "端口无效",
+          "disabled": true,
+          "left": 32,
+          "right": 358,
+          "scrollWidth": 326,
+          "clientWidth": 326
+        }
+      ]
+    },
+    "pickers 390/dark/forward-selected": {
+      "viewport": 390,
+      "documentScrollWidth": 390,
+      "dialog": {
+        "left": 16,
+        "right": 374,
+        "width": 358,
+        "scrollWidth": 358,
+        "clientWidth": 358
+      },
+      "trigger": {
+        "left": 32,
+        "right": 358,
+        "width": 326,
+        "scrollWidth": 324,
+        "clientWidth": 324,
+        "text": "Singapore 02"
+      },
+      "offenders": []
+    },
+    "pickers 390/dark/chain-closed": {
+      "viewport": 390,
+      "documentScrollWidth": 390,
+      "dialog": {
+        "left": 16,
+        "right": 374,
+        "width": 358,
+        "scrollWidth": 358,
+        "clientWidth": 358
+      },
+      "trigger": {
+        "left": 32,
+        "right": 358,
+        "width": 326,
+        "scrollWidth": 324,
+        "clientWidth": 324,
+        "text": "手动填写"
+      },
+      "offenders": []
+    },
+    "pickers 390/dark/chain-open": {
+      "viewport": 390,
+      "content": {
+        "left": 32,
+        "right": 358,
+        "width": 326,
+        "scrollWidth": 326,
+        "clientWidth": 326
+      },
+      "options": [
+        {
+          "text": "手动填写",
+          "endpoint": null,
+          "reason": null,
+          "disabled": false,
+          "left": 32,
+          "right": 358,
+          "scrollWidth": 326,
+          "clientWidth": 326
+        },
+        {
+          "text": "Hong Kong 01hk.example.com:443",
+          "endpoint": "hk.example.com:443",
+          "reason": null,
+          "disabled": false,
+          "left": 32,
+          "right": 358,
+          "scrollWidth": 326,
+          "clientWidth": 326
+        },
+        {
+          "text": "Singapore 02sg.example.com:8443",
+          "endpoint": "sg.example.com:8443",
+          "reason": null,
+          "disabled": false,
+          "left": 32,
+          "right": 358,
+          "scrollWidth": 326,
+          "clientWidth": 326
+        },
+        {
+          "text": "Long host name that must truncate inside the pickera-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000",
+          "endpoint": "a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000",
+          "reason": null,
+          "disabled": false,
+          "left": 32,
+          "right": 358,
+          "scrollWidth": 326,
+          "clientWidth": 326
+        },
+        {
+          "text": "Tokyo 03 · no address—地址缺失",
+          "endpoint": "—",
+          "reason": "地址缺失",
+          "disabled": true,
+          "left": 32,
+          "right": 358,
+          "scrollWidth": 326,
+          "clientWidth": 326
+        },
+        {
+          "text": "Osaka 04 · bad port—端口无效",
+          "endpoint": "—",
+          "reason": "端口无效",
+          "disabled": true,
+          "left": 32,
+          "right": 358,
+          "scrollWidth": 326,
+          "clientWidth": 326
+        }
+      ]
+    },
+    "pickers 390/dark/chain-selected": {
+      "viewport": 390,
+      "documentScrollWidth": 390,
+      "dialog": {
+        "left": 16,
+        "right": 374,
+        "width": 358,
+        "scrollWidth": 358,
+        "clientWidth": 358
+      },
+      "trigger": {
+        "left": 32,
+        "right": 358,
+        "width": 326,
+        "scrollWidth": 324,
+        "clientWidth": 324,
+        "text": "Hong Kong 01"
+      },
+      "offenders": []
+    }
+  }
+}

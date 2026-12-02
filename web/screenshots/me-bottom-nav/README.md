@@ -60,4 +60,4 @@ order (`fixed` only moves it visually), so Tab from the page header reaches the
 navigation before the page content, the `<nav aria-label>` landmark is named,
 and the focus ring is 2px drawn inside the item.
 
-Generated: 2026-12-01T14:56:39.262Z
+Generated: 2026-12-02T15:16:23.863Z

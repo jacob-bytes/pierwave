@@ -1,7 +1,7 @@
 {
-  "base": "http://127.0.0.1:61307",
+  "base": "http://127.0.0.1:55257",
   "dist": "web/dist",
-  "generatedAt": "2026-11-30T16:45:03.463Z",
+  "generatedAt": "2026-12-02T15:16:52.403Z",
   "screenshots": [
     "overview-1440-dark.png",
     "pair-1440-dark.png",
@@ -33,7 +33,7 @@
     {
       "name": "1440/dark: 两张卡都存在",
       "ok": true,
-      "detail": "{\"traffic\":{\"left\":148,\"top\":378.765625,\"right\":740,\"bottom\":690.765625,\"width\":592,\"height\":312},\"resources\":{\"left\":756,\"top\":378.765625,\"right\":1348,\"bottom\":690.765625,\"width\":592,\"height\":312}}"
+      "detail": "{\"traffic\":{\"left\":148,\"top\":382.765625,\"right\":740,\"bottom\":700.765625,\"width\":592,\"height\":318},\"resources\":{\"left\":756,\"top\":382.765625,\"right\":1348,\"bottom\":700.765625,\"width\":592,\"height\":318}}"
     },
     {
       "name": "1440/dark: 没有横向溢出",
@@ -43,7 +43,7 @@
     {
       "name": "1440/dark: 两张卡同一行且底边差 ≤1px",
       "ok": true,
-      "detail": "{\"trafficTop\":378.765625,\"trafficBottom\":690.765625,\"resourcesTop\":378.765625,\"resourcesBottom\":690.765625}"
+      "detail": "{\"trafficTop\":382.765625,\"trafficBottom\":700.765625,\"resourcesTop\":382.765625,\"resourcesBottom\":700.765625}"
     },
     {
       "name": "1440/dark: 左卡宽度约占一半（±5%，实测 49.3%）",
@@ -58,12 +58,12 @@
     {
       "name": "1440/dark: 登录设备整宽在两张卡下方",
       "ok": true,
-      "detail": "{\"login\":{\"left\":148,\"top\":706.765625,\"right\":1348,\"bottom\":936.84375,\"width\":1200,\"height\":230.078125},\"pair\":{\"left\":148,\"top\":378.765625,\"right\":1348,\"bottom\":690.765625,\"width\":1200,\"height\":312}}"
+      "detail": "{\"login\":{\"left\":148,\"top\":716.765625,\"right\":1348,\"bottom\":1113,\"width\":1200,\"height\":396.234375},\"pair\":{\"left\":148,\"top\":382.765625,\"right\":1348,\"bottom\":700.765625,\"width\":1200,\"height\":318}}"
     },
     {
       "name": "1440/dark: 三块资源齐全（节点 / 服务器 / 模板）",
       "ok": true,
-      "detail": "[{\"resource\":\"nodes\",\"left\":772,\"top\":438.765625,\"right\":1332,\"bottom\":511.5625,\"width\":560,\"height\":72.796875},{\"resource\":\"forwards\",\"left\":772,\"top\":511.5625,\"right\":1332,\"bottom\":596.375,\"width\":560,\"height\":84.8125},{\"resource\":\"templates\",\"left\":772,\"top\":596.375,\"right\":1332,\"bottom\":674.765625,\"width\":560,\"height\":78.390625}]"
+      "detail": "[{\"resource\":\"nodes\",\"left\":772,\"top\":442.765625,\"right\":1332,\"bottom\":518.5625,\"width\":560,\"height\":75.796875},{\"resource\":\"forwards\",\"left\":772,\"top\":518.5625,\"right\":1332,\"bottom\":606.375,\"width\":560,\"height\":87.8125},{\"resource\":\"templates\",\"left\":772,\"top\":606.375,\"right\":1332,\"bottom\":684.765625,\"width\":560,\"height\":78.390625}]"
     },
     {
       "name": "1440/dark: 节点数与接口一致（6 台）",
@@ -103,7 +103,7 @@
     {
       "name": "390/dark: 两张卡都存在",
       "ok": true,
-      "detail": "{\"traffic\":{\"left\":24,\"top\":493.765625,\"right\":366,\"bottom\":805.765625,\"width\":342,\"height\":312},\"resources\":{\"left\":24,\"top\":821.765625,\"right\":366,\"bottom\":1109.125,\"width\":342,\"height\":287.359375}}"
+      "detail": "{\"traffic\":{\"left\":24,\"top\":430.375,\"right\":366,\"bottom\":811.265625,\"width\":342,\"height\":380.890625},\"resources\":{\"left\":24,\"top\":827.265625,\"right\":366,\"bottom\":1114.625,\"width\":342,\"height\":287.359375}}"
     },
     {
       "name": "390/dark: 没有横向溢出",
@@ -113,7 +113,7 @@
     {
       "name": "390/dark: 单列堆叠，资源卡在流量卡下方",
       "ok": true,
-      "detail": "{\"trafficBottom\":805.765625,\"resourcesTop\":821.765625,\"trafficLeft\":24,\"resourcesLeft\":24}"
+      "detail": "{\"trafficBottom\":811.265625,\"resourcesTop\":827.265625,\"trafficLeft\":24,\"resourcesLeft\":24}"
     },
     {
       "name": "390/dark: 资源卡与流量卡等宽（同列）",
@@ -123,12 +123,12 @@
     {
       "name": "390/dark: 登录设备整宽在两张卡下方",
       "ok": true,
-      "detail": "{\"login\":{\"left\":24,\"top\":1125.125,\"right\":366,\"bottom\":1355.203125,\"width\":342,\"height\":230.078125},\"pair\":{\"left\":24,\"top\":493.765625,\"right\":366,\"bottom\":1109.125,\"width\":342,\"height\":615.359375}}"
+      "detail": "{\"login\":{\"left\":24,\"top\":1130.625,\"right\":366,\"bottom\":1538.859375,\"width\":342,\"height\":408.234375},\"pair\":{\"left\":24,\"top\":430.375,\"right\":366,\"bottom\":1114.625,\"width\":342,\"height\":684.25}}"
     },
     {
       "name": "390/dark: 三块资源齐全（节点 / 服务器 / 模板）",
       "ok": true,
-      "detail": "[{\"resource\":\"nodes\",\"left\":40,\"top\":881.765625,\"right\":350,\"bottom\":943.15625,\"width\":310,\"height\":61.390625},{\"resource\":\"forwards\",\"left\":40,\"top\":943.15625,\"right\":350,\"bottom\":1014.734375,\"width\":310,\"height\":71.578125},{\"resource\":\"templates\",\"left\":40,\"top\":1014.734375,\"right\":350,\"bottom\":1093.125,\"width\":310,\"height\":78.390625}]"
+      "detail": "[{\"resource\":\"nodes\",\"left\":40,\"top\":887.265625,\"right\":350,\"bottom\":948.65625,\"width\":310,\"height\":61.390625},{\"resource\":\"forwards\",\"left\":40,\"top\":948.65625,\"right\":350,\"bottom\":1020.234375,\"width\":310,\"height\":71.578125},{\"resource\":\"templates\",\"left\":40,\"top\":1020.234375,\"right\":350,\"bottom\":1098.625,\"width\":310,\"height\":78.390625}]"
     },
     {
       "name": "390/dark: 节点数与接口一致（6 台）",
@@ -168,7 +168,7 @@
     {
       "name": "1440/dark/empty: 两张卡都存在",
       "ok": true,
-      "detail": "{\"traffic\":{\"left\":148,\"top\":378.765625,\"right\":740,\"bottom\":690.765625,\"width\":592,\"height\":312},\"resources\":{\"left\":756,\"top\":378.765625,\"right\":1348,\"bottom\":690.765625,\"width\":592,\"height\":312}}"
+      "detail": "{\"traffic\":{\"left\":148,\"top\":382.765625,\"right\":740,\"bottom\":700.765625,\"width\":592,\"height\":318},\"resources\":{\"left\":756,\"top\":382.765625,\"right\":1348,\"bottom\":700.765625,\"width\":592,\"height\":318}}"
     },
     {
       "name": "1440/dark/empty: 没有横向溢出",
@@ -178,7 +178,7 @@
     {
       "name": "1440/dark/empty: 两张卡同一行且底边差 ≤1px",
       "ok": true,
-      "detail": "{\"trafficTop\":378.765625,\"trafficBottom\":690.765625,\"resourcesTop\":378.765625,\"resourcesBottom\":690.765625}"
+      "detail": "{\"trafficTop\":382.765625,\"trafficBottom\":700.765625,\"resourcesTop\":382.765625,\"resourcesBottom\":700.765625}"
     },
     {
       "name": "1440/dark/empty: 左卡宽度约占一半（±5%，实测 49.3%）",
@@ -193,12 +193,12 @@
     {
       "name": "1440/dark/empty: 登录设备整宽在两张卡下方",
       "ok": true,
-      "detail": "{\"login\":{\"left\":148,\"top\":706.765625,\"right\":1348,\"bottom\":936.84375,\"width\":1200,\"height\":230.078125},\"pair\":{\"left\":148,\"top\":378.765625,\"right\":1348,\"bottom\":690.765625,\"width\":1200,\"height\":312}}"
+      "detail": "{\"login\":{\"left\":148,\"top\":716.765625,\"right\":1348,\"bottom\":1113,\"width\":1200,\"height\":396.234375},\"pair\":{\"left\":148,\"top\":382.765625,\"right\":1348,\"bottom\":700.765625,\"width\":1200,\"height\":318}}"
     },
     {
       "name": "1440/dark/empty: 三块资源齐全（节点 / 服务器 / 模板）",
       "ok": true,
-      "detail": "[{\"resource\":\"nodes\",\"left\":772,\"top\":438.765625,\"right\":1332,\"bottom\":513.765625,\"width\":560,\"height\":75},{\"resource\":\"forwards\",\"left\":772,\"top\":513.765625,\"right\":1332,\"bottom\":600.765625,\"width\":560,\"height\":87},{\"resource\":\"templates\",\"left\":772,\"top\":600.765625,\"right\":1332,\"bottom\":674.765625,\"width\":560,\"height\":74}]"
+      "detail": "[{\"resource\":\"nodes\",\"left\":772,\"top\":442.765625,\"right\":1332,\"bottom\":519.765625,\"width\":560,\"height\":77},{\"resource\":\"forwards\",\"left\":772,\"top\":519.765625,\"right\":1332,\"bottom\":608.765625,\"width\":560,\"height\":89},{\"resource\":\"templates\",\"left\":772,\"top\":608.765625,\"right\":1332,\"bottom\":684.765625,\"width\":560,\"height\":76}]"
     },
     {
       "name": "1440/dark/empty: 无节点显示 — 与「暂无可用节点」",
@@ -223,7 +223,7 @@
     {
       "name": "390/dark/empty: 两张卡都存在",
       "ok": true,
-      "detail": "{\"traffic\":{\"left\":24,\"top\":493.765625,\"right\":366,\"bottom\":805.765625,\"width\":342,\"height\":312},\"resources\":{\"left\":24,\"top\":821.765625,\"right\":366,\"bottom\":1036.9375,\"width\":342,\"height\":215.171875}}"
+      "detail": "{\"traffic\":{\"left\":24,\"top\":430.375,\"right\":366,\"bottom\":811.265625,\"width\":342,\"height\":380.890625},\"resources\":{\"left\":24,\"top\":827.265625,\"right\":366,\"bottom\":1042.4375,\"width\":342,\"height\":215.171875}}"
     },
     {
       "name": "390/dark/empty: 没有横向溢出",
@@ -233,7 +233,7 @@
     {
       "name": "390/dark/empty: 单列堆叠，资源卡在流量卡下方",
       "ok": true,
-      "detail": "{\"trafficBottom\":805.765625,\"resourcesTop\":821.765625,\"trafficLeft\":24,\"resourcesLeft\":24}"
+      "detail": "{\"trafficBottom\":811.265625,\"resourcesTop\":827.265625,\"trafficLeft\":24,\"resourcesLeft\":24}"
     },
     {
       "name": "390/dark/empty: 资源卡与流量卡等宽（同列）",
@@ -243,12 +243,12 @@
     {
       "name": "390/dark/empty: 登录设备整宽在两张卡下方",
       "ok": true,
-      "detail": "{\"login\":{\"left\":24,\"top\":1052.9375,\"right\":366,\"bottom\":1283.015625,\"width\":342,\"height\":230.078125},\"pair\":{\"left\":24,\"top\":493.765625,\"right\":366,\"bottom\":1036.9375,\"width\":342,\"height\":543.171875}}"
+      "detail": "{\"login\":{\"left\":24,\"top\":1058.4375,\"right\":366,\"bottom\":1466.671875,\"width\":342,\"height\":408.234375},\"pair\":{\"left\":24,\"top\":430.375,\"right\":366,\"bottom\":1042.4375,\"width\":342,\"height\":612.0625}}"
     },
     {
       "name": "390/dark/empty: 三块资源齐全（节点 / 服务器 / 模板）",
       "ok": true,
-      "detail": "[{\"resource\":\"nodes\",\"left\":40,\"top\":881.765625,\"right\":350,\"bottom\":939.15625,\"width\":310,\"height\":57.390625},{\"resource\":\"forwards\",\"left\":40,\"top\":939.15625,\"right\":350,\"bottom\":986.546875,\"width\":310,\"height\":47.390625},{\"resource\":\"templates\",\"left\":40,\"top\":986.546875,\"right\":350,\"bottom\":1020.9375,\"width\":310,\"height\":34.390625}]"
+      "detail": "[{\"resource\":\"nodes\",\"left\":40,\"top\":887.265625,\"right\":350,\"bottom\":944.65625,\"width\":310,\"height\":57.390625},{\"resource\":\"forwards\",\"left\":40,\"top\":944.65625,\"right\":350,\"bottom\":992.046875,\"width\":310,\"height\":47.390625},{\"resource\":\"templates\",\"left\":40,\"top\":992.046875,\"right\":350,\"bottom\":1026.4375,\"width\":310,\"height\":34.390625}]"
     },
     {
       "name": "390/dark/empty: 无节点显示 — 与「暂无可用节点」",
@@ -273,7 +273,7 @@
     {
       "name": "1440/light: 两张卡都存在",
       "ok": true,
-      "detail": "{\"traffic\":{\"left\":148,\"top\":378.765625,\"right\":740,\"bottom\":690.765625,\"width\":592,\"height\":312},\"resources\":{\"left\":756,\"top\":378.765625,\"right\":1348,\"bottom\":690.765625,\"width\":592,\"height\":312}}"
+      "detail": "{\"traffic\":{\"left\":148,\"top\":382.765625,\"right\":740,\"bottom\":700.765625,\"width\":592,\"height\":318},\"resources\":{\"left\":756,\"top\":382.765625,\"right\":1348,\"bottom\":700.765625,\"width\":592,\"height\":318}}"
     },
     {
       "name": "1440/light: 没有横向溢出",
@@ -283,7 +283,7 @@
     {
       "name": "1440/light: 两张卡同一行且底边差 ≤1px",
       "ok": true,
-      "detail": "{\"trafficTop\":378.765625,\"trafficBottom\":690.765625,\"resourcesTop\":378.765625,\"resourcesBottom\":690.765625}"
+      "detail": "{\"trafficTop\":382.765625,\"trafficBottom\":700.765625,\"resourcesTop\":382.765625,\"resourcesBottom\":700.765625}"
     },
     {
       "name": "1440/light: 左卡宽度约占一半（±5%，实测 49.3%）",
@@ -298,12 +298,12 @@
     {
       "name": "1440/light: 登录设备整宽在两张卡下方",
       "ok": true,
-      "detail": "{\"login\":{\"left\":148,\"top\":706.765625,\"right\":1348,\"bottom\":936.84375,\"width\":1200,\"height\":230.078125},\"pair\":{\"left\":148,\"top\":378.765625,\"right\":1348,\"bottom\":690.765625,\"width\":1200,\"height\":312}}"
+      "detail": "{\"login\":{\"left\":148,\"top\":716.765625,\"right\":1348,\"bottom\":1113,\"width\":1200,\"height\":396.234375},\"pair\":{\"left\":148,\"top\":382.765625,\"right\":1348,\"bottom\":700.765625,\"width\":1200,\"height\":318}}"
     },
     {
       "name": "1440/light: 三块资源齐全（节点 / 服务器 / 模板）",
       "ok": true,
-      "detail": "[{\"resource\":\"nodes\",\"left\":772,\"top\":438.765625,\"right\":1332,\"bottom\":511.5625,\"width\":560,\"height\":72.796875},{\"resource\":\"forwards\",\"left\":772,\"top\":511.5625,\"right\":1332,\"bottom\":596.375,\"width\":560,\"height\":84.8125},{\"resource\":\"templates\",\"left\":772,\"top\":596.375,\"right\":1332,\"bottom\":674.765625,\"width\":560,\"height\":78.390625}]"
+      "detail": "[{\"resource\":\"nodes\",\"left\":772,\"top\":442.765625,\"right\":1332,\"bottom\":518.5625,\"width\":560,\"height\":75.796875},{\"resource\":\"forwards\",\"left\":772,\"top\":518.5625,\"right\":1332,\"bottom\":606.375,\"width\":560,\"height\":87.8125},{\"resource\":\"templates\",\"left\":772,\"top\":606.375,\"right\":1332,\"bottom\":684.765625,\"width\":560,\"height\":78.390625}]"
     },
     {
       "name": "1440/light: 节点数与接口一致（6 台）",
@@ -343,7 +343,7 @@
     {
       "name": "390/light: 两张卡都存在",
       "ok": true,
-      "detail": "{\"traffic\":{\"left\":24,\"top\":493.765625,\"right\":366,\"bottom\":805.765625,\"width\":342,\"height\":312},\"resources\":{\"left\":24,\"top\":821.765625,\"right\":366,\"bottom\":1109.125,\"width\":342,\"height\":287.359375}}"
+      "detail": "{\"traffic\":{\"left\":24,\"top\":430.375,\"right\":366,\"bottom\":811.265625,\"width\":342,\"height\":380.890625},\"resources\":{\"left\":24,\"top\":827.265625,\"right\":366,\"bottom\":1114.625,\"width\":342,\"height\":287.359375}}"
     },
     {
       "name": "390/light: 没有横向溢出",
@@ -353,7 +353,7 @@
     {
       "name": "390/light: 单列堆叠，资源卡在流量卡下方",
       "ok": true,
-      "detail": "{\"trafficBottom\":805.765625,\"resourcesTop\":821.765625,\"trafficLeft\":24,\"resourcesLeft\":24}"
+      "detail": "{\"trafficBottom\":811.265625,\"resourcesTop\":827.265625,\"trafficLeft\":24,\"resourcesLeft\":24}"
     },
     {
       "name": "390/light: 资源卡与流量卡等宽（同列）",
@@ -363,12 +363,12 @@
     {
       "name": "390/light: 登录设备整宽在两张卡下方",
       "ok": true,
-      "detail": "{\"login\":{\"left\":24,\"top\":1125.125,\"right\":366,\"bottom\":1355.203125,\"width\":342,\"height\":230.078125},\"pair\":{\"left\":24,\"top\":493.765625,\"right\":366,\"bottom\":1109.125,\"width\":342,\"height\":615.359375}}"
+      "detail": "{\"login\":{\"left\":24,\"top\":1130.625,\"right\":366,\"bottom\":1538.859375,\"width\":342,\"height\":408.234375},\"pair\":{\"left\":24,\"top\":430.375,\"right\":366,\"bottom\":1114.625,\"width\":342,\"height\":684.25}}"
     },
     {
       "name": "390/light: 三块资源齐全（节点 / 服务器 / 模板）",
       "ok": true,
-      "detail": "[{\"resource\":\"nodes\",\"left\":40,\"top\":881.765625,\"right\":350,\"bottom\":943.15625,\"width\":310,\"height\":61.390625},{\"resource\":\"forwards\",\"left\":40,\"top\":943.15625,\"right\":350,\"bottom\":1014.734375,\"width\":310,\"height\":71.578125},{\"resource\":\"templates\",\"left\":40,\"top\":1014.734375,\"right\":350,\"bottom\":1093.125,\"width\":310,\"height\":78.390625}]"
+      "detail": "[{\"resource\":\"nodes\",\"left\":40,\"top\":887.265625,\"right\":350,\"bottom\":948.65625,\"width\":310,\"height\":61.390625},{\"resource\":\"forwards\",\"left\":40,\"top\":948.65625,\"right\":350,\"bottom\":1020.234375,\"width\":310,\"height\":71.578125},{\"resource\":\"templates\",\"left\":40,\"top\":1020.234375,\"right\":350,\"bottom\":1098.625,\"width\":310,\"height\":78.390625}]"
     },
     {
       "name": "390/light: 节点数与接口一致（6 台）",
@@ -408,7 +408,7 @@
     {
       "name": "1440/light/empty: 两张卡都存在",
       "ok": true,
-      "detail": "{\"traffic\":{\"left\":148,\"top\":378.765625,\"right\":740,\"bottom\":690.765625,\"width\":592,\"height\":312},\"resources\":{\"left\":756,\"top\":378.765625,\"right\":1348,\"bottom\":690.765625,\"width\":592,\"height\":312}}"
+      "detail": "{\"traffic\":{\"left\":148,\"top\":382.765625,\"right\":740,\"bottom\":700.765625,\"width\":592,\"height\":318},\"resources\":{\"left\":756,\"top\":382.765625,\"right\":1348,\"bottom\":700.765625,\"width\":592,\"height\":318}}"
     },
     {
       "name": "1440/light/empty: 没有横向溢出",
@@ -418,7 +418,7 @@
     {
       "name": "1440/light/empty: 两张卡同一行且底边差 ≤1px",
       "ok": true,
-      "detail": "{\"trafficTop\":378.765625,\"trafficBottom\":690.765625,\"resourcesTop\":378.765625,\"resourcesBottom\":690.765625}"
+      "detail": "{\"trafficTop\":382.765625,\"trafficBottom\":700.765625,\"resourcesTop\":382.765625,\"resourcesBottom\":700.765625}"
     },
     {
       "name": "1440/light/empty: 左卡宽度约占一半（±5%，实测 49.3%）",
@@ -433,12 +433,12 @@
     {
       "name": "1440/light/empty: 登录设备整宽在两张卡下方",
       "ok": true,
-      "detail": "{\"login\":{\"left\":148,\"top\":706.765625,\"right\":1348,\"bottom\":936.84375,\"width\":1200,\"height\":230.078125},\"pair\":{\"left\":148,\"top\":378.765625,\"right\":1348,\"bottom\":690.765625,\"width\":1200,\"height\":312}}"
+      "detail": "{\"login\":{\"left\":148,\"top\":716.765625,\"right\":1348,\"bottom\":1113,\"width\":1200,\"height\":396.234375},\"pair\":{\"left\":148,\"top\":382.765625,\"right\":1348,\"bottom\":700.765625,\"width\":1200,\"height\":318}}"
     },
     {
       "name": "1440/light/empty: 三块资源齐全（节点 / 服务器 / 模板）",
       "ok": true,
-      "detail": "[{\"resource\":\"nodes\",\"left\":772,\"top\":438.765625,\"right\":1332,\"bottom\":513.765625,\"width\":560,\"height\":75},{\"resource\":\"forwards\",\"left\":772,\"top\":513.765625,\"right\":1332,\"bottom\":600.765625,\"width\":560,\"height\":87},{\"resource\":\"templates\",\"left\":772,\"top\":600.765625,\"right\":1332,\"bottom\":674.765625,\"width\":560,\"height\":74}]"
+      "detail": "[{\"resource\":\"nodes\",\"left\":772,\"top\":442.765625,\"right\":1332,\"bottom\":519.765625,\"width\":560,\"height\":77},{\"resource\":\"forwards\",\"left\":772,\"top\":519.765625,\"right\":1332,\"bottom\":608.765625,\"width\":560,\"height\":89},{\"resource\":\"templates\",\"left\":772,\"top\":608.765625,\"right\":1332,\"bottom\":684.765625,\"width\":560,\"height\":76}]"
     },
     {
       "name": "1440/light/empty: 无节点显示 — 与「暂无可用节点」",
@@ -463,7 +463,7 @@
     {
       "name": "390/light/empty: 两张卡都存在",
       "ok": true,
-      "detail": "{\"traffic\":{\"left\":24,\"top\":493.765625,\"right\":366,\"bottom\":805.765625,\"width\":342,\"height\":312},\"resources\":{\"left\":24,\"top\":821.765625,\"right\":366,\"bottom\":1036.9375,\"width\":342,\"height\":215.171875}}"
+      "detail": "{\"traffic\":{\"left\":24,\"top\":430.375,\"right\":366,\"bottom\":811.265625,\"width\":342,\"height\":380.890625},\"resources\":{\"left\":24,\"top\":827.265625,\"right\":366,\"bottom\":1042.4375,\"width\":342,\"height\":215.171875}}"
     },
     {
       "name": "390/light/empty: 没有横向溢出",
@@ -473,7 +473,7 @@
     {
       "name": "390/light/empty: 单列堆叠，资源卡在流量卡下方",
       "ok": true,
-      "detail": "{\"trafficBottom\":805.765625,\"resourcesTop\":821.765625,\"trafficLeft\":24,\"resourcesLeft\":24}"
+      "detail": "{\"trafficBottom\":811.265625,\"resourcesTop\":827.265625,\"trafficLeft\":24,\"resourcesLeft\":24}"
     },
     {
       "name": "390/light/empty: 资源卡与流量卡等宽（同列）",
@@ -483,12 +483,12 @@
     {
       "name": "390/light/empty: 登录设备整宽在两张卡下方",
       "ok": true,
-      "detail": "{\"login\":{\"left\":24,\"top\":1052.9375,\"right\":366,\"bottom\":1283.015625,\"width\":342,\"height\":230.078125},\"pair\":{\"left\":24,\"top\":493.765625,\"right\":366,\"bottom\":1036.9375,\"width\":342,\"height\":543.171875}}"
+      "detail": "{\"login\":{\"left\":24,\"top\":1058.4375,\"right\":366,\"bottom\":1466.671875,\"width\":342,\"height\":408.234375},\"pair\":{\"left\":24,\"top\":430.375,\"right\":366,\"bottom\":1042.4375,\"width\":342,\"height\":612.0625}}"
     },
     {
       "name": "390/light/empty: 三块资源齐全（节点 / 服务器 / 模板）",
       "ok": true,
-      "detail": "[{\"resource\":\"nodes\",\"left\":40,\"top\":881.765625,\"right\":350,\"bottom\":939.15625,\"width\":310,\"height\":57.390625},{\"resource\":\"forwards\",\"left\":40,\"top\":939.15625,\"right\":350,\"bottom\":986.546875,\"width\":310,\"height\":47.390625},{\"resource\":\"templates\",\"left\":40,\"top\":986.546875,\"right\":350,\"bottom\":1020.9375,\"width\":310,\"height\":34.390625}]"
+      "detail": "[{\"resource\":\"nodes\",\"left\":40,\"top\":887.265625,\"right\":350,\"bottom\":944.65625,\"width\":310,\"height\":57.390625},{\"resource\":\"forwards\",\"left\":40,\"top\":944.65625,\"right\":350,\"bottom\":992.046875,\"width\":310,\"height\":47.390625},{\"resource\":\"templates\",\"left\":40,\"top\":992.046875,\"right\":350,\"bottom\":1026.4375,\"width\":310,\"height\":34.390625}]"
     },
     {
       "name": "390/light/empty: 无节点显示 — 与「暂无可用节点」",
@@ -532,62 +532,62 @@
       "mainClientWidth": 1384,
       "pair": {
         "left": 148,
-        "top": 378.765625,
+        "top": 382.765625,
         "right": 1348,
-        "bottom": 690.765625,
+        "bottom": 700.765625,
         "width": 1200,
-        "height": 312
+        "height": 318
       },
       "traffic": {
         "left": 148,
-        "top": 378.765625,
+        "top": 382.765625,
         "right": 740,
-        "bottom": 690.765625,
+        "bottom": 700.765625,
         "width": 592,
-        "height": 312
+        "height": 318
       },
       "resources": {
         "left": 756,
-        "top": 378.765625,
+        "top": 382.765625,
         "right": 1348,
-        "bottom": 690.765625,
+        "bottom": 700.765625,
         "width": 592,
-        "height": 312
+        "height": 318
       },
       "login": {
         "left": 148,
-        "top": 706.765625,
+        "top": 716.765625,
         "right": 1348,
-        "bottom": 936.84375,
+        "bottom": 1113,
         "width": 1200,
-        "height": 230.078125
+        "height": 396.234375
       },
       "pairColumns": "592px 592px",
       "blocks": [
         {
           "resource": "nodes",
           "left": 772,
-          "top": 438.765625,
+          "top": 442.765625,
           "right": 1332,
-          "bottom": 511.5625,
+          "bottom": 518.5625,
           "width": 560,
-          "height": 72.796875
+          "height": 75.796875
         },
         {
           "resource": "forwards",
           "left": 772,
-          "top": 511.5625,
+          "top": 518.5625,
           "right": 1332,
-          "bottom": 596.375,
+          "bottom": 606.375,
           "width": 560,
-          "height": 84.8125
+          "height": 87.8125
         },
         {
           "resource": "templates",
           "left": 772,
-          "top": 596.375,
+          "top": 606.375,
           "right": 1332,
-          "bottom": 674.765625,
+          "bottom": 684.765625,
           "width": 560,
           "height": 78.390625
         }
@@ -631,62 +631,62 @@
       "mainClientWidth": 390,
       "pair": {
         "left": 24,
-        "top": 493.765625,
+        "top": 430.375,
         "right": 366,
-        "bottom": 1109.125,
+        "bottom": 1114.625,
         "width": 342,
-        "height": 615.359375
+        "height": 684.25
       },
       "traffic": {
         "left": 24,
-        "top": 493.765625,
+        "top": 430.375,
         "right": 366,
-        "bottom": 805.765625,
+        "bottom": 811.265625,
         "width": 342,
-        "height": 312
+        "height": 380.890625
       },
       "resources": {
         "left": 24,
-        "top": 821.765625,
+        "top": 827.265625,
         "right": 366,
-        "bottom": 1109.125,
+        "bottom": 1114.625,
         "width": 342,
         "height": 287.359375
       },
       "login": {
         "left": 24,
-        "top": 1125.125,
+        "top": 1130.625,
         "right": 366,
-        "bottom": 1355.203125,
+        "bottom": 1538.859375,
         "width": 342,
-        "height": 230.078125
+        "height": 408.234375
       },
       "pairColumns": "342px",
       "blocks": [
         {
           "resource": "nodes",
           "left": 40,
-          "top": 881.765625,
+          "top": 887.265625,
           "right": 350,
-          "bottom": 943.15625,
+          "bottom": 948.65625,
           "width": 310,
           "height": 61.390625
         },
         {
           "resource": "forwards",
           "left": 40,
-          "top": 943.15625,
+          "top": 948.65625,
           "right": 350,
-          "bottom": 1014.734375,
+          "bottom": 1020.234375,
           "width": 310,
           "height": 71.578125
         },
         {
           "resource": "templates",
           "left": 40,
-          "top": 1014.734375,
+          "top": 1020.234375,
           "right": 350,
-          "bottom": 1093.125,
+          "bottom": 1098.625,
           "width": 310,
           "height": 78.390625
         }
@@ -730,64 +730,64 @@
       "mainClientWidth": 1384,
       "pair": {
         "left": 148,
-        "top": 378.765625,
+        "top": 382.765625,
         "right": 1348,
-        "bottom": 690.765625,
+        "bottom": 700.765625,
         "width": 1200,
-        "height": 312
+        "height": 318
       },
       "traffic": {
         "left": 148,
-        "top": 378.765625,
+        "top": 382.765625,
         "right": 740,
-        "bottom": 690.765625,
+        "bottom": 700.765625,
         "width": 592,
-        "height": 312
+        "height": 318
       },
       "resources": {
         "left": 756,
-        "top": 378.765625,
+        "top": 382.765625,
         "right": 1348,
-        "bottom": 690.765625,
+        "bottom": 700.765625,
         "width": 592,
-        "height": 312
+        "height": 318
       },
       "login": {
         "left": 148,
-        "top": 706.765625,
+        "top": 716.765625,
         "right": 1348,
-        "bottom": 936.84375,
+        "bottom": 1113,
         "width": 1200,
-        "height": 230.078125
+        "height": 396.234375
       },
       "pairColumns": "592px 592px",
       "blocks": [
         {
           "resource": "nodes",
           "left": 772,
-          "top": 438.765625,
+          "top": 442.765625,
           "right": 1332,
-          "bottom": 513.765625,
+          "bottom": 519.765625,
           "width": 560,
-          "height": 75
+          "height": 77
         },
         {
           "resource": "forwards",
           "left": 772,
-          "top": 513.765625,
+          "top": 519.765625,
           "right": 1332,
-          "bottom": 600.765625,
+          "bottom": 608.765625,
           "width": 560,
-          "height": 87
+          "height": 89
         },
         {
           "resource": "templates",
           "left": 772,
-          "top": 600.765625,
+          "top": 608.765625,
           "right": 1332,
-          "bottom": 674.765625,
+          "bottom": 684.765625,
           "width": 560,
-          "height": 74
+          "height": 76
         }
       ],
       "text": {
@@ -813,62 +813,62 @@
       "mainClientWidth": 390,
       "pair": {
         "left": 24,
-        "top": 493.765625,
+        "top": 430.375,
         "right": 366,
-        "bottom": 1036.9375,
+        "bottom": 1042.4375,
         "width": 342,
-        "height": 543.171875
+        "height": 612.0625
       },
       "traffic": {
         "left": 24,
-        "top": 493.765625,
+        "top": 430.375,
         "right": 366,
-        "bottom": 805.765625,
+        "bottom": 811.265625,
         "width": 342,
-        "height": 312
+        "height": 380.890625
       },
       "resources": {
         "left": 24,
-        "top": 821.765625,
+        "top": 827.265625,
         "right": 366,
-        "bottom": 1036.9375,
+        "bottom": 1042.4375,
         "width": 342,
         "height": 215.171875
       },
       "login": {
         "left": 24,
-        "top": 1052.9375,
+        "top": 1058.4375,
         "right": 366,
-        "bottom": 1283.015625,
+        "bottom": 1466.671875,
         "width": 342,
-        "height": 230.078125
+        "height": 408.234375
       },
       "pairColumns": "342px",
       "blocks": [
         {
           "resource": "nodes",
           "left": 40,
-          "top": 881.765625,
+          "top": 887.265625,
           "right": 350,
-          "bottom": 939.15625,
+          "bottom": 944.65625,
           "width": 310,
           "height": 57.390625
         },
         {
           "resource": "forwards",
           "left": 40,
-          "top": 939.15625,
+          "top": 944.65625,
           "right": 350,
-          "bottom": 986.546875,
+          "bottom": 992.046875,
           "width": 310,
           "height": 47.390625
         },
         {
           "resource": "templates",
           "left": 40,
-          "top": 986.546875,
+          "top": 992.046875,
           "right": 350,
-          "bottom": 1020.9375,
+          "bottom": 1026.4375,
           "width": 310,
           "height": 34.390625
         }
@@ -896,62 +896,62 @@
       "mainClientWidth": 1384,
       "pair": {
         "left": 148,
-        "top": 378.765625,
+        "top": 382.765625,
         "right": 1348,
-        "bottom": 690.765625,
+        "bottom": 700.765625,
         "width": 1200,
-        "height": 312
+        "height": 318
       },
       "traffic": {
         "left": 148,
-        "top": 378.765625,
+        "top": 382.765625,
         "right": 740,
-        "bottom": 690.765625,
+        "bottom": 700.765625,
         "width": 592,
-        "height": 312
+        "height": 318
       },
       "resources": {
         "left": 756,
-        "top": 378.765625,
+        "top": 382.765625,
         "right": 1348,
-        "bottom": 690.765625,
+        "bottom": 700.765625,
         "width": 592,
-        "height": 312
+        "height": 318
       },
       "login": {
         "left": 148,
-        "top": 706.765625,
+        "top": 716.765625,
         "right": 1348,
-        "bottom": 936.84375,
+        "bottom": 1113,
         "width": 1200,
-        "height": 230.078125
+        "height": 396.234375
       },
       "pairColumns": "592px 592px",
       "blocks": [
         {
           "resource": "nodes",
           "left": 772,
-          "top": 438.765625,
+          "top": 442.765625,
           "right": 1332,
-          "bottom": 511.5625,
+          "bottom": 518.5625,
           "width": 560,
-          "height": 72.796875
+          "height": 75.796875
         },
         {
           "resource": "forwards",
           "left": 772,
-          "top": 511.5625,
+          "top": 518.5625,
           "right": 1332,
-          "bottom": 596.375,
+          "bottom": 606.375,
           "width": 560,
-          "height": 84.8125
+          "height": 87.8125
         },
         {
           "resource": "templates",
           "left": 772,
-          "top": 596.375,
+          "top": 606.375,
           "right": 1332,
-          "bottom": 674.765625,
+          "bottom": 684.765625,
           "width": 560,
           "height": 78.390625
         }
@@ -995,62 +995,62 @@
       "mainClientWidth": 390,
       "pair": {
         "left": 24,
-        "top": 493.765625,
+        "top": 430.375,
         "right": 366,
-        "bottom": 1109.125,
+        "bottom": 1114.625,
         "width": 342,
-        "height": 615.359375
+        "height": 684.25
       },
       "traffic": {
         "left": 24,
-        "top": 493.765625,
+        "top": 430.375,
         "right": 366,
-        "bottom": 805.765625,
+        "bottom": 811.265625,
         "width": 342,
-        "height": 312
+        "height": 380.890625
       },
       "resources": {
         "left": 24,
-        "top": 821.765625,
+        "top": 827.265625,
         "right": 366,
-        "bottom": 1109.125,
+        "bottom": 1114.625,
         "width": 342,
         "height": 287.359375
       },
       "login": {
         "left": 24,
-        "top": 1125.125,
+        "top": 1130.625,
         "right": 366,
-        "bottom": 1355.203125,
+        "bottom": 1538.859375,
         "width": 342,
-        "height": 230.078125
+        "height": 408.234375
       },
       "pairColumns": "342px",
       "blocks": [
         {
           "resource": "nodes",
           "left": 40,
-          "top": 881.765625,
+          "top": 887.265625,
           "right": 350,
-          "bottom": 943.15625,
+          "bottom": 948.65625,
           "width": 310,
           "height": 61.390625
         },
         {
           "resource": "forwards",
           "left": 40,
-          "top": 943.15625,
+          "top": 948.65625,
           "right": 350,
-          "bottom": 1014.734375,
+          "bottom": 1020.234375,
           "width": 310,
           "height": 71.578125
         },
         {
           "resource": "templates",
           "left": 40,
-          "top": 1014.734375,
+          "top": 1020.234375,
           "right": 350,
-          "bottom": 1093.125,
+          "bottom": 1098.625,
           "width": 310,
           "height": 78.390625
         }
@@ -1094,64 +1094,64 @@
       "mainClientWidth": 1384,
       "pair": {
         "left": 148,
-        "top": 378.765625,
+        "top": 382.765625,
         "right": 1348,
-        "bottom": 690.765625,
+        "bottom": 700.765625,
         "width": 1200,
-        "height": 312
+        "height": 318
       },
       "traffic": {
         "left": 148,
-        "top": 378.765625,
+        "top": 382.765625,
         "right": 740,
-        "bottom": 690.765625,
+        "bottom": 700.765625,
         "width": 592,
-        "height": 312
+        "height": 318
       },
       "resources": {
         "left": 756,
-        "top": 378.765625,
+        "top": 382.765625,
         "right": 1348,
-        "bottom": 690.765625,
+        "bottom": 700.765625,
         "width": 592,
-        "height": 312
+        "height": 318
       },
       "login": {
         "left": 148,
-        "top": 706.765625,
+        "top": 716.765625,
         "right": 1348,
-        "bottom": 936.84375,
+        "bottom": 1113,
         "width": 1200,
-        "height": 230.078125
+        "height": 396.234375
       },
       "pairColumns": "592px 592px",
       "blocks": [
         {
           "resource": "nodes",
           "left": 772,
-          "top": 438.765625,
+          "top": 442.765625,
           "right": 1332,
-          "bottom": 513.765625,
+          "bottom": 519.765625,
           "width": 560,
-          "height": 75
+          "height": 77
         },
         {
           "resource": "forwards",
           "left": 772,
-          "top": 513.765625,
+          "top": 519.765625,
           "right": 1332,
-          "bottom": 600.765625,
+          "bottom": 608.765625,
           "width": 560,
-          "height": 87
+          "height": 89
         },
         {
           "resource": "templates",
           "left": 772,
-          "top": 600.765625,
+          "top": 608.765625,
           "right": 1332,
-          "bottom": 674.765625,
+          "bottom": 684.765625,
           "width": 560,
-          "height": 74
+          "height": 76
         }
       ],
       "text": {
@@ -1177,62 +1177,62 @@
       "mainClientWidth": 390,
       "pair": {
         "left": 24,
-        "top": 493.765625,
+        "top": 430.375,
         "right": 366,
-        "bottom": 1036.9375,
+        "bottom": 1042.4375,
         "width": 342,
-        "height": 543.171875
+        "height": 612.0625
       },
       "traffic": {
         "left": 24,
-        "top": 493.765625,
+        "top": 430.375,
         "right": 366,
-        "bottom": 805.765625,
+        "bottom": 811.265625,
         "width": 342,
-        "height": 312
+        "height": 380.890625
       },
       "resources": {
         "left": 24,
-        "top": 821.765625,
+        "top": 827.265625,
         "right": 366,
-        "bottom": 1036.9375,
+        "bottom": 1042.4375,
         "width": 342,
         "height": 215.171875
       },
       "login": {
         "left": 24,
-        "top": 1052.9375,
+        "top": 1058.4375,
         "right": 366,
-        "bottom": 1283.015625,
+        "bottom": 1466.671875,
         "width": 342,
-        "height": 230.078125
+        "height": 408.234375
       },
       "pairColumns": "342px",
       "blocks": [
         {
           "resource": "nodes",
           "left": 40,
-          "top": 881.765625,
+          "top": 887.265625,
           "right": 350,
-          "bottom": 939.15625,
+          "bottom": 944.65625,
           "width": 310,
           "height": 57.390625
         },
         {
           "resource": "forwards",
           "left": 40,
-          "top": 939.15625,
+          "top": 944.65625,
           "right": 350,
-          "bottom": 986.546875,
+          "bottom": 992.046875,
           "width": 310,
           "height": 47.390625
         },
         {
           "resource": "templates",
           "left": 40,
-          "top": 986.546875,
+          "top": 992.046875,
           "right": 350,
-          "bottom": 1020.9375,
+          "bottom": 1026.4375,
           "width": 310,
           "height": 34.390625
         }
@@ -1260,62 +1260,62 @@
       "mainClientWidth": 1384,
       "pair": {
         "left": 148,
-        "top": 378.765625,
+        "top": 382.765625,
         "right": 1348,
-        "bottom": 690.765625,
+        "bottom": 700.765625,
         "width": 1200,
-        "height": 312
+        "height": 318
       },
       "traffic": {
         "left": 148,
-        "top": 378.765625,
+        "top": 382.765625,
         "right": 740,
-        "bottom": 690.765625,
+        "bottom": 700.765625,
         "width": 592,
-        "height": 312
+        "height": 318
       },
       "resources": {
         "left": 756,
-        "top": 378.765625,
+        "top": 382.765625,
         "right": 1348,
-        "bottom": 690.765625,
+        "bottom": 700.765625,
         "width": 592,
-        "height": 312
+        "height": 318
       },
       "login": {
         "left": 148,
-        "top": 706.765625,
+        "top": 716.765625,
         "right": 1348,
-        "bottom": 936.84375,
+        "bottom": 1113,
         "width": 1200,
-        "height": 230.078125
+        "height": 396.234375
       },
       "pairColumns": "592px 592px",
       "blocks": [
         {
           "resource": "nodes",
           "left": 772,
-          "top": 438.765625,
+          "top": 442.765625,
           "right": 1332,
-          "bottom": 511.5625,
+          "bottom": 518.5625,
           "width": 560,
-          "height": 72.796875
+          "height": 75.796875
         },
         {
           "resource": "forwards",
           "left": 772,
-          "top": 511.5625,
+          "top": 518.5625,
           "right": 1332,
-          "bottom": 596.375,
+          "bottom": 606.375,
           "width": 560,
-          "height": 84.8125
+          "height": 87.8125
         },
         {
           "resource": "templates",
           "left": 772,
-          "top": 596.375,
+          "top": 606.375,
           "right": 1332,
-          "bottom": 674.765625,
+          "bottom": 684.765625,
           "width": 560,
           "height": 78.390625
         }

@@ -17,7 +17,7 @@ export default function MeForwardsPage() {
     <div className="space-y-4">
       <MyForwardsCard summary={summary} />
       <MyForwardUsageCard />
-      <MyChainsCard />
+      <MyChainsCard nodes={summary.nodes} />
     </div>
   );
 }

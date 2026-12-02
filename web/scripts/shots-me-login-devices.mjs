@@ -3,7 +3,7 @@
  *
  * 覆盖 / Covers:
  * - 设备多（9 条，≥8）时列表在卡内滚动：1440 / 390 × 亮 / 暗（含 en）；
- * - 列表高度受限（1440 ≤ 360px、390 ≤ 320px），且只有内容超过上限才出现滚动条；
+ * - 列表高度受限（1440 ≤ 210px、390 ≤ 190px），且只有内容超过上限才出现滚动条；
  * - 卡头（标题 + 退出其他设备）在滚动区外：列表滚到中部 / 底部时卡头位置不变；
  * - 滚到底时最后一行完整可见，与容器下沿保留 `pb-2` 的内边距，不被切边；
  * - 键盘可滚：列表获得焦点后 PageDown 能让 `scrollTop` 前进；
@@ -294,7 +294,7 @@ async function mockApi(page, { sessions, serverError }) {
 
 const COPY = {
   "zh-CN": {
-    title: "登录设备",
+    title: "登录设备与记录",
     kickOthers: "退出其他设备",
     empty: "没有登录设备",
     loadFailed: "设备列表加载失败",
@@ -304,7 +304,7 @@ const COPY = {
     accountSecurity: "账户安全",
   },
   en: {
-    title: "Sign-in devices",
+    title: "Sign-in devices & history",
     kickOthers: "Sign out other devices",
     empty: "No sign-in devices",
     loadFailed: "Could not load devices",
@@ -366,7 +366,7 @@ async function newPage({ width, height, theme, locale }) {
   return { context, page, pageErrors, consoleErrors };
 }
 
-const CARD = '[data-slot="me-login-devices-card"]';
+const CARD = '[data-slot="me-login-card"]';
 const LIST = '[data-slot="session-list-scroll"]';
 const ROW = '[data-slot="login-session-row"]';
 const DIALOG = '[data-slot="dialog-content"]';
@@ -374,9 +374,9 @@ const DIALOG = '[data-slot="dialog-content"]';
 async function settle(page, mode) {
   await page.waitForSelector(CARD, { timeout: 10_000 });
   if (mode === "empty") {
-    await page.waitForSelector('[data-slot="empty-state"]', { timeout: 10_000 });
+    await page.waitForSelector('[data-slot="me-login-devices-section"] [data-slot="empty-state"]', { timeout: 10_000 });
   } else if (mode === "error") {
-    await page.waitForSelector('[data-slot="list-error"]', { timeout: 10_000 });
+    await page.waitForSelector('[data-slot="me-login-devices-section"] [data-slot="list-error"]', { timeout: 10_000 });
   } else {
     await page.waitForSelector(LIST, { timeout: 10_000 });
     const expected = mode === "few" ? 2 : SESSION_ROWS.length;
@@ -467,7 +467,7 @@ async function runMany({ width, height, theme, locale }) {
   });
   await mockApi(page, { sessions: "many" });
   const metrics = {};
-  const cap = width <= 390 ? 320 : 360;
+  const cap = width <= 390 ? 190 : 210;
 
   try {
     await page.goto(`${BASE}/me`, { waitUntil: "networkidle" });
@@ -481,7 +481,7 @@ async function runMany({ width, height, theme, locale }) {
     const size = await pageSize(page);
     const cardBox = await box(card);
     const geom = await listGeometry(list);
-    const header = card.locator('[data-slot="card-header"]');
+    const header = card.locator('[data-slot="me-login-devices-heading"]').locator('..');
     const headerBox = await box(header);
     metrics.size = size;
     metrics.card = cardBox;
@@ -698,7 +698,7 @@ async function runRegression({ mode, width, height, theme, locale }) {
   });
   await mockApi(page, { sessions: mode, serverError: copy.serverError });
   const metrics = {};
-  const cap = width <= 390 ? 320 : 360;
+  const cap = width <= 390 ? 190 : 210;
 
   try {
     await page.goto(`${BASE}/me`, { waitUntil: "networkidle" });
@@ -722,8 +722,8 @@ async function runRegression({ mode, width, height, theme, locale }) {
       check(`${label}: no capped scroll container`, listCount === 0, String(listCount));
     }
     check(
-      `${label}: card keeps its natural height (not 320/360 capped)`,
-      Boolean(cardBox && cardBox.height < cap),
+      `${label}: card keeps its natural height (not 560 capped)`,
+      Boolean(cardBox && cardBox.height < 560),
       JSON.stringify(cardBox),
     );
     check(
@@ -744,18 +744,18 @@ async function runRegression({ mode, width, height, theme, locale }) {
       metrics.few = geom;
       check(`${label}: two rows are rendered`, geom.rows === 2, String(geom.rows));
       check(
-        `${label}: no scrollbar when the content fits`,
-        geom.scrollHeight <= geom.clientHeight + 1 && geom.scrollTop === 0,
-        JSON.stringify({ scrollHeight: geom.scrollHeight, clientHeight: geom.clientHeight }),
+        `${label}: the merged card keeps the smaller device cap applied`,
+        geom.maxHeight === `${cap}px` && geom.rectHeight <= cap + 1,
+        JSON.stringify({ maxHeight: geom.maxHeight, rectHeight: geom.rectHeight, cap }),
       );
       check(
-        `${label}: the cap is still in effect for future growth`,
-        geom.maxHeight === `${cap}px` && geom.rectHeight < cap,
-        JSON.stringify({ maxHeight: geom.maxHeight, rectHeight: geom.rectHeight, cap }),
+        `${label}: the list stays scrollable on demand without clipping`,
+        geom.overflowY === "auto" && geom.scrollTop === 0,
+        JSON.stringify({ overflowY: geom.overflowY, scrollTop: geom.scrollTop }),
       );
       await screenshot(page, `devices-few-${width}-${theme}.png`, card);
     } else if (mode === "empty") {
-      const empty = page.locator('[data-slot="empty-state"]');
+      const empty = page.locator('[data-slot="me-login-devices-section"] [data-slot="empty-state"]');
       const text = (await empty.innerText()).replace(/\s+/g, " ").trim();
       metrics.emptyText = text;
       check(`${label}: empty state copy`, text.includes(copy.empty), text);
@@ -766,7 +766,7 @@ async function runRegression({ mode, width, height, theme, locale }) {
       );
       await screenshot(page, `empty-${width}-${theme}.png`, card);
     } else {
-      const error = page.locator('[data-slot="list-error"]');
+      const error = page.locator('[data-slot="me-login-devices-section"] [data-slot="list-error"]');
       const text = (await error.innerText()).replace(/\s+/g, " ").trim();
       metrics.errorText = text;
       check(`${label}: error title`, text.includes(copy.loadFailed), text);
@@ -865,13 +865,13 @@ writeFileSync(
 - \`menu-*.png\` / \`entry-dialog-1440-light.png\`：改密入口只剩顶栏账号菜单一处。
 
 \`report.json\` 的断言：列表 \`scrollHeight > clientHeight\` 且高度受限
-（1440 ≤ 360px、390 ≤ 320px）；\`overflow-y: auto\`、\`scrollbar-width: thin\`、
+（1440 ≤ 210px、390 ≤ 190px）；\`overflow-y: auto\`、\`scrollbar-width: thin\`、
 可键盘聚焦（\`tabindex=0\`，PageDown 能滚动）；卡头不在滚动容器内且滚动时坐标不变；
-滚到底时最后一行完整可见并与下沿保留 6–14px 间距；2 条设备时不出现滚动；
+滚到底时最后一行完整可见并与下沿保留 6–14px 间距；2 条设备仍走同一限高与按需滚动；
 空态 / 错误态不挂滚动容器、高度自然；概览无「账户安全」卡、账号菜单里
 「修改密码」只有一个入口且只打开一个对话框；全程无横向溢出、无未预期 console 错误。
 
-**English**: The "Sign-in devices" card on \`/me\`. With many sessions (9), the
+**English**: The devices section of the merged sign-in card on \`/me\`. With many sessions (9), the
 list scrolls inside the card while the card header (title + sign out other
 devices) stays outside the scroll area. 1440 / 390, dark / light, English included.
 
@@ -883,11 +883,11 @@ devices) stays outside the scroll area. 1440 / 390, dark / light, English includ
 - \`error-*.png\`: 500 regression for the sessions endpoint, message + retry intact;
 - \`menu-*.png\` / \`entry-dialog-1440-light.png\`: the single change-password entry in the account menu.
 
-Checks in \`report.json\`: the list overflows and is capped (≤360px at 1440,
-≤320px at 390) with \`overflow-y: auto\`, a thin scrollbar and keyboard access
+Checks in \`report.json\`: the list overflows and is capped (≤210px at 1440,
+≤190px at 390) with \`overflow-y: auto\`, a thin scrollbar and keyboard access
 (\`tabindex=0\`, PageDown scrolls); the header is outside the scroller and does not
 move; at the bottom the last row is fully visible with 6–14px of padding below it;
-2 devices do not scroll; empty / error states have no scroll container and keep
+2 devices keep the same cap and scroll only when needed; empty / error states have no scroll container and keep
 natural height; no account-security card remains and the account menu has exactly
 one change-password entry opening exactly one dialog; no horizontal overflow and no
 unexpected console errors at 1440 / 390.

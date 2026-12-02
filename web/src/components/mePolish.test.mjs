@@ -25,7 +25,7 @@ const ME_FILES = [
   "pages/me/Packages.tsx",
   "components/me/overview/OverviewCardA.tsx",
   "components/me/MeNumber.tsx",
-  "components/me/LoginDevicesCard.tsx",
+  "components/me/LoginCard.tsx",
   "components/me/MeTrafficBars.tsx",
   "components/me/MyForwardsCard.tsx",
   "components/me/MyForwardUsageCard.tsx",
@@ -153,21 +153,18 @@ test("nodes are a responsive tile grid: 390 one column, sm 2, lg 3", () => {
 });
 
 // ---------------------------------------------------------------------------
-// 登录设备卡头：标题左、退出其他设备右，同一行
+// 登录卡：设备区块的小标题左、退出其他设备右，同一行
 // ---------------------------------------------------------------------------
-test("login-devices action lives in the card header beside the title", () => {
-  const source = read("components/me/LoginDevicesCard.tsx");
-  assert.match(
-    source,
-    /<CardHeader className="flex flex-row items-center justify-between gap-3">/,
-  );
+test("login action sits beside its section heading, outside the device list", () => {
+  const source = read("components/me/LoginCard.tsx");
+  // 合并卡里「退出其他设备」属于设备区块：小标题左、动作右，同一行。
+  assert.match(source, /data-slot="me-login-devices-heading"/);
   assert.match(source, /data-slot="me-revoke-others"/);
   assert.match(source, /shrink-0 whitespace-nowrap/);
-  // 动作在 CardHeader 内、SessionList 之前，不再落进列表上方。
-  const header = source.indexOf("<CardHeader");
+  const heading = source.indexOf('data-slot="me-login-devices-heading"');
   const button = source.indexOf('data-slot="me-revoke-others"');
   const list = source.indexOf("<SessionList");
-  assert.ok(header >= 0 && button > header && button < list);
+  assert.ok(heading >= 0 && button > heading && button < list);
   // SessionList 不再自己渲染「退出其他设备」。
   const sessions = read("components/sessions/SessionList.tsx");
   assert.equal(sessions.includes("kickOthers"), false);
@@ -219,7 +216,11 @@ test("pure feature introductions are removed from both dictionaries", () => {
 
 test("fact boundaries stay, in both languages", () => {
   const kept = [
-    ["me.nodes.desc", "不显示服务器地址。", "Server addresses are not shown."],
+    [
+      "me.nodes.desc",
+      "只显示你自己的节点地址与端口。",
+      "Only your own node addresses and ports are shown.",
+    ],
     [
       "me.subscription.hint",
       "修改套餐请联系管理员。",

@@ -49,6 +49,7 @@ import { copyText } from "@/lib/clipboard";
 import { errorText } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import { absoluteSubscriptionUrl } from "@/lib/meSubscription";
+import { nodeTargetEndpoint } from "@/lib/meNodeTarget";
 import {
   DEFAULT_ME_NODE_FILTER,
   ME_NODE_SORTS,
@@ -542,6 +543,18 @@ function NodesCard({ summary }: { summary: MeSummary }) {
                       <span className="truncate">
                         {node.server_name || "—"}
                       </span>
+                    </span>
+                    {/*
+                      订阅里实际使用的连接端点。单行 + truncate 保证长地址不会撑破
+                      磁贴；完整值始终在 title 里。地址缺失 / 端口非法时显示「—」，
+                      不回退到服务器名或内网地址。
+                    */}
+                    <span
+                      data-slot="me-node-endpoint"
+                      className="mt-1 block min-w-0 truncate font-mono text-xs tabular-nums text-muted-foreground"
+                      title={nodeTargetEndpoint(node)}
+                    >
+                      {nodeTargetEndpoint(node)}
                     </span>
                   </li>
                 ))}

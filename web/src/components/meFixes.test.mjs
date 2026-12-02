@@ -218,15 +218,20 @@ test("repeated own-data claims and chain-template wording are cleaned up", () =>
   assert.equal(hasKey(en, "me.subscription.desc"), undefined);
   assert.equal(hasKey(zh, "me.traffic.desc"), undefined);
   assert.equal(hasKey(en, "me.traffic.desc"), undefined);
-  assert.equal(hasKey(zh, "me.nodes.desc").includes("你自己的"), false);
+  // 节点磁贴现在展示连接端点，事实边界改成「只显示你自己的节点地址与端口」；
+  // 这句是必要的语义边界（不是重复的页面导语），所以保留。
+  assert.match(hasKey(zh, "me.nodes.desc"), /你自己的节点地址与端口/);
   // 链空态统一叫「转发链模板」；纯功能导语已删。
   assert.match(hasKey(zh, "me.chains.noTemplateTitle"), /转发链模板/);
   assert.equal(hasKey(zh, "me.chains.emptyDesc"), undefined);
   assert.equal(hasKey(en, "me.chains.emptyDesc"), undefined);
   assert.match(hasKey(en, "me.chains.noTemplateTitle"), /forward chain templates/i);
   // 只有事实边界保留，且不再附带「这里会自动更新」之类的功能说明。
-  assert.equal(hasKey(zh, "me.nodes.desc"), "不显示服务器地址。");
-  assert.equal(hasKey(en, "me.nodes.desc"), "Server addresses are not shown.");
+  assert.equal(hasKey(zh, "me.nodes.desc"), "只显示你自己的节点地址与端口。");
+  assert.equal(
+    hasKey(en, "me.nodes.desc"),
+    "Only your own node addresses and ports are shown.",
+  );
   assert.equal(hasKey(zh, "me.subscription.hint"), "修改套餐请联系管理员。");
   assert.equal(hasKey(en, "me.subscription.hint"), "Contact an administrator to change packages.");
   assert.equal(hasKey(zh, "me.subscription.formatHint"), undefined);

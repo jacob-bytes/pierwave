@@ -34,7 +34,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { MeChain, MeChainQuota } from "@/lib/api";
+import type { MeChain, MeChainQuota, MeNode } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { errorText, isNotFound } from "@/lib/errors";
 import { chainEntryLabel, chainPath } from "@/lib/myChains";
@@ -211,7 +211,7 @@ function ChainRow({
  * 配额状态机与自助转发完全一致（`createGate`）：套餐不再支持新建时保留
  * 存量列表、只禁用新建；有配额但没有模板时在卡片内联说明原因。
  */
-export function MyChainsCard() {
+export function MyChainsCard({ nodes }: { nodes: MeNode[] }) {
   useI18n();
   const chains = useMyChains();
   const templates = useMyChainTemplates();
@@ -398,6 +398,7 @@ export function MyChainsCard() {
             if (!next) focusReturn.restore(createButtonRef.current);
           }}
           templates={availableTemplates}
+          nodes={nodes}
         />
       ) : null}
 

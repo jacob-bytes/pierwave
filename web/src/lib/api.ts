@@ -2690,13 +2690,23 @@ export interface MeUsage {
   status: UserPackageStatus | "none";
 }
 
-/** 「我的节点」列表项：**只给名字，不含服务器地址/端口/配置**。 */
+/**
+ * 「我的节点」列表项：当前会话用户授权范围内的节点。
+ *
+ * `address` / `port` 是订阅导出器实际写进配置的连接端点（含 NAT 的对外端口），
+ * 因此与用户导入订阅后看到的地址一致；不含 token / 配置。
+ * 历史脏数据保持 `""` / `0`，前端按「—」展示，绝不编造。
+ */
 export interface MeNode {
   id: string;
   name: string;
   tag: string;
   protocol: string;
   server_name: string;
+  /** 连接地址；空串 = 后端没有可公开的地址（不是服务器名、内网地址或 SNI）。 */
+  address: string;
+  /** 连接端口；0 / 非法 = 无法给出可连接端点。 */
+  port: number;
 }
 
 export interface MeSubscription {

@@ -42,5 +42,5 @@ name / protocol sorting, filtered counts (`Showing 2 of 6`), the "No matching
 nodes" empty state and one-click clear all pass. No horizontal overflow at
 1440 / 390 in either theme; the filter chips wrap at 390.
 
-Generated: 2026-12-01T12:46:12.872Z
-Checks: 65/65 passed
+Generated: 2026-12-02T15:12:58.230Z
+Checks: 78/78 passed

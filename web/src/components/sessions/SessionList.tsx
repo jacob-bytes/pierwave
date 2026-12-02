@@ -45,9 +45,16 @@ interface SessionListProps {
   emptySize?: "default" | "sm";
   /**
    * 只在「有数据」时把列表限高并卡内滚动（用户端概览用）。
-   * 空态 / 错误态 / 加载态保持自然高度，不会被裁进 360px 的框里。
+   * 空态 / 错误态 / 加载态保持自然高度，不会被裁进限高框里。
    */
   scrollable?: boolean;
+  /**
+   * 数据态的限高 class；默认 320 / 360px。概览把登录设备与记录合并到
+   * 一张卡后，给设备区单独收一档，避免整张卡超过 ~560px。
+   */
+  scrollClassName?: string;
+  /** 滚动列表的可访问名称；读屏需要知道滚的是设备还是记录。 */
+  listLabel?: string;
   className?: string;
 }
 
@@ -70,6 +77,8 @@ export function SessionList({
   emptyDesc,
   emptySize = "sm",
   scrollable = false,
+  scrollClassName,
+  listLabel,
   className,
 }: SessionListProps) {
   useI18n();
@@ -122,10 +131,13 @@ export function SessionList({
       <ul
         data-slot={scrollable ? "session-list-scroll" : undefined}
         tabIndex={scrollable ? 0 : undefined}
+        aria-label={listLabel}
         className={cn(
           "divide-y divide-border rounded-xl border",
           scrollable &&
-            "max-h-[320px] overflow-y-auto overscroll-y-contain pb-2 sm:max-h-[360px]",
+            "overflow-y-auto overscroll-y-contain pb-2",
+          scrollable &&
+            (scrollClassName ?? "max-h-[320px] sm:max-h-[360px]"),
         )}
       >
         {rows.map((session) => {

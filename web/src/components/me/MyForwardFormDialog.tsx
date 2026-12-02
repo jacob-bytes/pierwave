@@ -24,10 +24,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { StatusDot } from "@/components/me/StatusDot";
-import type { MeForward, MeForwardServer } from "@/lib/api";
+import { MeNodeTargetPicker } from "@/components/me/MeNodeTargetPicker";
+import type { MeForward, MeForwardServer, MeNode } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { errorText } from "@/lib/errors";
 import { entryLabel } from "@/lib/myForwards";
+import { nodeTargetValues } from "@/lib/meNodeTarget";
 import { useCreateMyForward } from "@/lib/queries";
 import { forwardServerStatus } from "@/lib/serverStatusDot";
 import {
@@ -43,6 +45,8 @@ interface MyForwardFormDialogProps {
   onOpenChange: (open: boolean) => void;
   /** 当前套餐允许的服务器；空数组时表单不可提交。 */
   servers: MeForwardServer[];
+  /** 当前套餐内的节点；「从我的节点选择」用它回填目标。 */
+  nodes: MeNode[];
 }
 
 /**
@@ -55,6 +59,7 @@ export function MyForwardFormDialog({
   open,
   onOpenChange,
   servers,
+  nodes,
 }: MyForwardFormDialogProps) {
   const { t } = useI18n();
   const createForward = useCreateMyForward();
@@ -87,6 +92,27 @@ export function MyForwardFormDialog({
   const selectedProtocol = useWatch({ control: form.control, name: "protocol" });
   const targetHost = useWatch({ control: form.control, name: "target_host" });
   const targetPort = useWatch({ control: form.control, name: "target_port" });
+
+  /**
+   * 选中节点后只写目标字段；选择器显示值由这两个字段反推，
+   * 所以用户随后手改任意一个，选择器会自己回到「手动填写」，不需要回写状态。
+   */
+  function pickTargetNode(node: MeNode | null) {
+    if (!node) return;
+    const values = nodeTargetValues(node);
+    if (!values) return;
+    const shouldValidate = form.formState.isSubmitted;
+    form.setValue("target_host", values.host, {
+      shouldDirty: true,
+      shouldTouch: true,
+      shouldValidate,
+    });
+    form.setValue("target_port", values.port, {
+      shouldDirty: true,
+      shouldTouch: true,
+      shouldValidate,
+    });
+  }
 
   const onSubmit = form.handleSubmit(async (values) => {
     form.clearErrors("root");
@@ -260,6 +286,15 @@ export function MyForwardFormDialog({
                   />
                 </FormField>
               )}
+
+              <MeNodeTargetPicker
+                id="my-forward-target-node"
+                nodes={nodes}
+                host={targetHost}
+                port={targetPort}
+                onPick={pickTargetNode}
+                disabled={pending}
+              />
 
               <FormField
                 label={t("me.forwards.targetHost")}

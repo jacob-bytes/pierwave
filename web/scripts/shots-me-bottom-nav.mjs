@@ -135,9 +135,9 @@ const FORWARD_SERVERS = [
 ];
 
 const NODES = [
-  { id: "n1", name: "Tokyo 02", tag: "tokyo", protocol: "vmess", server_name: "jp-1" },
-  { id: "n2", name: "Osaka 01", tag: "osaka", protocol: "vless", server_name: "jp-2" },
-  { id: "n3", name: "Hong Kong 01", tag: "hk", protocol: "trojan", server_name: "hk-1" },
+  { id: "n1", name: "Tokyo 02", tag: "tokyo", protocol: "vmess", server_name: "jp-1", address: "tokyo.example.com", port: 443 },
+  { id: "n2", name: "Osaka 01", tag: "osaka", protocol: "vless", server_name: "jp-2", address: "osaka.example.com", port: 8443 },
+  { id: "n3", name: "Hong Kong 01", tag: "hk", protocol: "trojan", server_name: "hk-1", address: "hk.example.com", port: 443 },
 ];
 
 const TEMPLATE = {

@@ -9,11 +9,12 @@ import {
 } from "./meNodeFilter.ts";
 
 const NODES = [
-  { id: "n1", name: "Tokyo 02", protocol: "vmess", server_name: "jp-1" },
-  { id: "n2", name: "Osaka 01", protocol: "vless", server_name: "jp-2" },
-  { id: "n3", name: "Hong Kong 01", protocol: "vmess", server_name: "hk-1" },
-  { id: "n4", name: "Singapore 01", protocol: "trojan", server_name: "sg-1" },
-  { id: "n5", name: "Hong Kong 02", protocol: "vless", server_name: "hk-2" },
+  { id: "n1", name: "Tokyo 02", protocol: "vmess", server_name: "jp-1", address: "jp1.example.com", port: 443 },
+  { id: "n2", name: "Osaka 01", protocol: "vless", server_name: "jp-2", address: "jp2.example.com", port: 8443 },
+  { id: "n3", name: "Hong Kong 01", protocol: "vmess", server_name: "hk-1", address: "hk.example.com", port: 443 },
+  { id: "n4", name: "Singapore 01", protocol: "trojan", server_name: "sg-1", address: "sg.example.com", port: 443 },
+  // 地址缺失 / 端口非法的历史数据：仍列出，但不参与地址搜索。
+  { id: "n5", name: "Hong Kong 02", protocol: "vless", server_name: "hk-2", address: "", port: 0 },
 ];
 
 function names(nodes) {
@@ -59,7 +60,7 @@ test("protocol sort groups by protocol then orders names inside the group", () =
   ]);
 });
 
-test("search matches node name and server name, case-insensitively", () => {
+test("search matches node name, server name, address and address:port", () => {
   assert.deepEqual(
     names(filterMeNodes(NODES, { ...DEFAULT_ME_NODE_FILTER, query: "hong" })),
     ["Hong Kong 01", "Hong Kong 02"],
@@ -67,6 +68,38 @@ test("search matches node name and server name, case-insensitively", () => {
   assert.deepEqual(
     names(filterMeNodes(NODES, { ...DEFAULT_ME_NODE_FILTER, query: "HK-" })),
     ["Hong Kong 01", "Hong Kong 02"],
+  );
+  // 地址与拼好的端点也命中：用户从客户端复制地址回来能直接搜到。
+  assert.deepEqual(
+    names(
+      filterMeNodes(NODES, {
+        ...DEFAULT_ME_NODE_FILTER,
+        query: "HK.EXAMPLE.COM",
+      }),
+    ),
+    ["Hong Kong 01"],
+  );
+  assert.deepEqual(
+    names(
+      filterMeNodes(NODES, {
+        ...DEFAULT_ME_NODE_FILTER,
+        query: "jp2.example.com:8443",
+      }),
+    ),
+    ["Osaka 01"],
+  );
+  // 端口数字会作为端点的一部分命中。
+  assert.deepEqual(
+    names(filterMeNodes(NODES, { ...DEFAULT_ME_NODE_FILTER, query: "8443" })),
+    ["Osaka 01"],
+  );
+  // 地址为空的节点不会被 host 搜索误命中。
+  assert.deepEqual(
+    filterMeNodes(NODES, {
+      ...DEFAULT_ME_NODE_FILTER,
+      query: "hk.example.com",
+    }).map((node) => node.id),
+    ["n3"],
   );
   // 前后空格不应影响匹配。
   assert.deepEqual(

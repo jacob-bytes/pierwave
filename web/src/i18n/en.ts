@@ -4085,7 +4085,6 @@ const en = {
     },
   },
   sessions: {
-    title: "Sign-in devices",
     current: "This device",
     signedInAt: "Signed in {time}",
     lastSeen: "Last active {time}",
@@ -4265,8 +4264,12 @@ const en = {
         },
       },
     },
+    loginCard: {
+      title: "Sign-in devices & history",
+      devices: "Signed-in devices",
+      recentLogins: "Recent sign-ins",
+    },
     loginHistory: {
-      title: "Sign-in history",
       empty: "No sign-in history yet",
       loadFailed: "Could not load sign-in history",
       loadError: "Could not load the sign-in history. Please try again.",
@@ -4320,9 +4323,9 @@ const en = {
     },
     nodes: {
       title: "My nodes",
-      desc: "Server addresses are not shown.",
-      searchPlaceholder: "Search nodes or servers",
-      searchAria: "Search by node or server name",
+      desc: "Only your own node addresses and ports are shown.",
+      searchPlaceholder: "Search nodes, servers or addresses",
+      searchAria: "Search by node name, server name or address",
       filterAll: "All",
       filterAria: "Filter nodes by protocol",
       sortAria: "Sort nodes",
@@ -4342,6 +4345,13 @@ const en = {
       unavailable: "Nodes unavailable",
       unavailableDesc:
         "Your package is expired, exhausted or disabled. Nodes reappear once it is restored; contact an administrator.",
+    },
+    nodeTarget: {
+      label: "Pick from my nodes",
+      aria: "Pick a target from my nodes",
+      manual: "Enter manually",
+      addressMissing: "No address",
+      portInvalid: "Invalid port",
     },
     events: {
       title: "Recent events",

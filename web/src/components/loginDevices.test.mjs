@@ -10,7 +10,7 @@ function read(relative) {
   );
 }
 
-const card = read("components/me/LoginDevicesCard.tsx");
+const card = read("components/me/LoginCard.tsx");
 const list = read("components/sessions/SessionList.tsx");
 const queries = read("lib/queries.ts");
 const helpers = read("lib/sessions.ts");
@@ -57,7 +57,7 @@ test("revoking shows a spinner, disables actions, and never swallows errors", ()
   assert.match(list, /Loader2Icon/);
   assert.match(list, /animate-spin/);
   assert.match(list, /sessions\.kicking/);
-  // 卡片头的「退出其他设备」同样有 loading 文案。
+  // 设备区小标题旁的「退出其他设备」同样有 loading 文案。
   assert.match(card, /Loader2Icon/);
   assert.match(card, /sessions\.kicking/);
   // 成功 toast + 失效查询；失败 toast 用 errorText，不是空 catch。
@@ -89,19 +89,21 @@ test("rows keep device, sign-in time, activity and IP without overflowing", () =
   assert.match(list, /title=\{ip === "—" \? t\("sessions\.unknownIp"\) : undefined\}/);
 });
 
-test("a long device list scrolls inside a capped height, with the header outside", () => {
-  // 列表限高：390 -> 320px，sm 及以上（含 1440）-> 360px；只有超长时才滚动。
+test("a long device list scrolls inside a capped height, with the section heading outside", () => {
+  // 共享列表有默认限高；合并卡给设备区单独收一档（390 -> 190，sm+ -> 210）。
   assert.match(list, /scrollable\?: boolean/);
-  assert.match(
-    list,
-    /max-h-\[320px\] overflow-y-auto overscroll-y-contain pb-2 sm:max-h-\[360px\]/,
-  );
-  // 滚动区可被键盘聚焦（方向键 / PageDown 可滚），焦点环走 index.css 的统一规则。
+  assert.match(list, /scrollClassName\?: string/);
+  assert.match(list, /max-h-\[320px\] sm:max-h-\[360px\]/);
+  assert.match(card, /DEVICES_SCROLL_HEIGHT = "max-h-\[190px\] sm:max-h-\[210px\]"/);
+  assert.match(card, /scrollClassName=\{DEVICES_SCROLL_HEIGHT\}/);
+  // 滚动区可被键盘聚焦（方向键 / PageDown 可滚），且有可访问名称。
   assert.match(
     list,
     /data-slot=\{scrollable \? "session-list-scroll" : undefined\}/,
   );
   assert.match(list, /tabIndex=\{scrollable \? 0 : undefined\}/);
+  assert.match(list, /aria-label=\{listLabel\}/);
+  assert.match(card, /listLabel=\{t\("me\.loginCard\.devices"\)\}/);
   // 细滚动条复用既有 8px 样式，不出现第二种滚动条。
   assert.match(
     css,
@@ -111,12 +113,10 @@ test("a long device list scrolls inside a capped height, with the header outside
     css,
     /\[data-slot="session-list-scroll"\]::-webkit-scrollbar \{\s*width: 8px;/s,
   );
-  // 用户端卡片启用限高滚动；管理端对话框不传，保持原样。
-  assert.match(card, /scrollable/);
-  // 卡头（标题 + 退出其他设备）在 SessionList 之前，不在滚动容器里。
-  const header = card.indexOf("<CardHeader");
+  // 设备区小标题（含「退出其他设备」）在 SessionList 之前，不在滚动容器里。
+  const heading = card.indexOf('data-slot="me-login-devices-heading"');
   const sessionList = card.indexOf("<SessionList");
-  assert.ok(header > -1 && header < sessionList, "header must precede the list");
+  assert.ok(heading > -1 && heading < sessionList, "heading must precede the list");
   assert.equal(
     (card.match(/<SessionList/g) ?? []).length,
     1,
@@ -125,7 +125,7 @@ test("a long device list scrolls inside a capped height, with the header outside
 });
 
 test("loading / empty / error keep natural height, outside the scroll cap", () => {
-  // 三种非正常态都在限高渲染之前提前返回，不会被 360px 的框裁切。
+  // 三种非正常态都在限高渲染之前提前返回，不会被限高框裁切。
   const pending = list.indexOf("if (pending)");
   const error = list.indexOf("if (error)");
   const empty = list.indexOf("if (rows.length === 0)");

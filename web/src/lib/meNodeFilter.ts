@@ -1,8 +1,8 @@
 /**
  * 「我的节点」磁贴的本地搜索 / 协议筛选 / 排序。
  *
- * 后端只返回当前套餐内的节点名、协议与服务器名；这一层全部在前端完成，
- * 不额外发请求。抽成纯函数是为了让 `node --test` 直接覆盖计数、排序与
+ * 后端只返回当前套餐内的节点名、协议、服务器名与连接端点；这一层全部在前端
+ * 完成，不额外发请求。抽成纯函数是为了让 `node --test` 直接覆盖计数、排序与
  * 空结果，不用起浏览器。
  */
 
@@ -12,6 +12,13 @@ export interface FilterableMeNode {
   name: string;
   protocol: string;
   server_name: string;
+  /**
+   * 磁贴上的连接地址 / 端口。搜索也匹配它们：用户常常先在客户端看到
+   * `hk.example.com` 或 `hk.example.com:443`，回到这里应当能直接搜到。
+   * 旧后端可能不返回，因此可选。
+   */
+  address?: string;
+  port?: number;
 }
 
 export type MeNodeSort = "name" | "protocol";
@@ -45,16 +52,29 @@ function compareText(a: string, b: string): number {
   return collator.compare(a, b);
 }
 
-/** 节点名或服务器名包含关键词即命中；关键词前后空格忽略。 */
+/**
+ * 节点名、服务器名、连接地址或 `address:port` 包含关键词即命中；前后空格忽略。
+ *
+ * 地址也参与搜索是因为磁贴现在把地址显示出来：用户从客户端 / 文档里拿到
+ * 一个主机名时，最自然的动作是粘贴进搜索框，而不是先记住它属于哪个节点名。
+ * 匹配串只有地址本身和拼好的 `address:port`；不额外把端口当独立关键词，
+ * 但输入 `443` 仍会作为端点的一部分命中。
+ */
 export function nodeMatchesQuery(
-  node: Pick<FilterableMeNode, "name" | "server_name">,
+  node: Pick<FilterableMeNode, "name" | "server_name"> &
+    Partial<Pick<FilterableMeNode, "address" | "port">>,
   query: string,
 ): boolean {
   const needle = query.trim().toLowerCase();
   if (!needle) return true;
+  const address = (node.address ?? "").trim().toLowerCase();
+  const endpoint =
+    address && node.port != null ? `${address}:${node.port}` : address;
   return (
     node.name.toLowerCase().includes(needle) ||
-    node.server_name.toLowerCase().includes(needle)
+    node.server_name.toLowerCase().includes(needle) ||
+    address.includes(needle) ||
+    endpoint.includes(needle)
   );
 }
 
@@ -84,10 +104,12 @@ export function nodeProtocolFacets(
  * 排序：`name` 按节点名；`protocol` 先按协议、组内再按节点名。
  * `id` 作为最后一级 tiebreak，保证同名节点的顺序稳定。
  */
-export function filterMeNodes(
-  nodes: readonly FilterableMeNode[],
+export function filterMeNodes<
+  T extends FilterableMeNode,
+>(
+  nodes: readonly T[],
   state: MeNodeFilterState,
-): FilterableMeNode[] {
+): T[] {
   const protocol = state.protocol;
   const result = nodes.filter((node) => {
     if (protocol !== null && node.protocol.trim() !== protocol) return false;

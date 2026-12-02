@@ -1,7 +1,7 @@
 {
-  "base": "http://127.0.0.1:64088",
+  "base": "http://127.0.0.1:55164",
   "dist": "web/dist",
-  "generatedAt": "2026-12-01T14:56:39.262Z",
+  "generatedAt": "2026-12-02T15:16:23.863Z",
   "breakpoint": 768,
   "rowHeight": 56,
   "screenshots": [
@@ -130,9 +130,9 @@
       "detail": "{\"slot\":\"me-bottom-nav\",\"inBottomNav\":true}"
     },
     {
-      "name": "overview-390-dark: 滚到底后最后一张卡与导航条留 23.0px",
+      "name": "overview-390-dark: 滚到底后最后一张卡与导航条留 23.3px",
       "ok": true,
-      "detail": "{\"scrollTop\":733,\"maxScroll\":733,\"contentBottom\":764.015625,\"navTop\":787,\"clearance\":22.984375,\"tabsTopBefore\":0,\"tabsTopAfter\":0,\"navBoxAfter\":{\"top\":787,\"bottom\":844,\"height\":57}}"
+      "detail": "{\"scrollTop\":772,\"maxScroll\":772,\"contentBottom\":763.703125,\"navTop\":787,\"clearance\":23.296875,\"tabsTopBefore\":0,\"tabsTopAfter\":0,\"navBoxAfter\":{\"top\":787,\"bottom\":844,\"height\":57}}"
     },
     {
       "name": "overview-390-dark: 顶部标签在 390 隐藏（DOM 仍在，视觉高度 0）",
@@ -255,9 +255,9 @@
       "detail": "{\"slot\":\"me-bottom-nav\",\"inBottomNav\":true}"
     },
     {
-      "name": "subscription-390-dark: 滚到底后最后一张卡与导航条留 23.0px",
+      "name": "subscription-390-dark: 滚到底后最后一张卡与导航条留 22.8px",
       "ok": true,
-      "detail": "{\"scrollTop\":182,\"maxScroll\":182,\"contentBottom\":763.96875,\"navTop\":787,\"clearance\":23.03125,\"tabsTopBefore\":0,\"tabsTopAfter\":0,\"navBoxAfter\":{\"top\":787,\"bottom\":844,\"height\":57}}"
+      "detail": "{\"scrollTop\":449,\"maxScroll\":449,\"contentBottom\":764.25,\"navTop\":787,\"clearance\":22.75,\"tabsTopBefore\":0,\"tabsTopAfter\":0,\"navBoxAfter\":{\"top\":787,\"bottom\":844,\"height\":57}}"
     },
     {
       "name": "subscription-390-dark: 顶部标签在 390 隐藏（DOM 仍在，视觉高度 0）",
@@ -630,9 +630,9 @@
       "detail": "{\"slot\":\"me-bottom-nav\",\"inBottomNav\":true}"
     },
     {
-      "name": "overview-390-light: 滚到底后最后一张卡与导航条留 23.0px",
+      "name": "overview-390-light: 滚到底后最后一张卡与导航条留 23.3px",
       "ok": true,
-      "detail": "{\"scrollTop\":733,\"maxScroll\":733,\"contentBottom\":764.015625,\"navTop\":787,\"clearance\":22.984375,\"tabsTopBefore\":0,\"tabsTopAfter\":0,\"navBoxAfter\":{\"top\":787,\"bottom\":844,\"height\":57}}"
+      "detail": "{\"scrollTop\":772,\"maxScroll\":772,\"contentBottom\":763.703125,\"navTop\":787,\"clearance\":23.296875,\"tabsTopBefore\":0,\"tabsTopAfter\":0,\"navBoxAfter\":{\"top\":787,\"bottom\":844,\"height\":57}}"
     },
     {
       "name": "overview-390-light: 顶部标签在 390 隐藏（DOM 仍在，视觉高度 0）",
@@ -750,9 +750,9 @@
       "detail": "{\"slot\":\"me-bottom-nav\",\"inBottomNav\":true}"
     },
     {
-      "name": "subscription-390-light: 滚到底后最后一张卡与导航条留 23.0px",
+      "name": "subscription-390-light: 滚到底后最后一张卡与导航条留 22.8px",
       "ok": true,
-      "detail": "{\"scrollTop\":182,\"maxScroll\":182,\"contentBottom\":763.96875,\"navTop\":787,\"clearance\":23.03125,\"tabsTopBefore\":0,\"tabsTopAfter\":0,\"navBoxAfter\":{\"top\":787,\"bottom\":844,\"height\":57}}"
+      "detail": "{\"scrollTop\":449,\"maxScroll\":449,\"contentBottom\":764.25,\"navTop\":787,\"clearance\":22.75,\"tabsTopBefore\":0,\"tabsTopAfter\":0,\"navBoxAfter\":{\"top\":787,\"bottom\":844,\"height\":57}}"
     },
     {
       "name": "subscription-390-light: 顶部标签在 390 隐藏（DOM 仍在，视觉高度 0）",
@@ -1030,9 +1030,9 @@
       "detail": "90px"
     },
     {
-      "name": "safe-area-390-dark: 安全区下最后一张卡仍不被遮（留 23.0px）",
+      "name": "safe-area-390-dark: 安全区下最后一张卡仍不被遮（留 23.3px）",
       "ok": true,
-      "detail": "{\"scrollTop\":767,\"maxScroll\":767,\"contentBottom\":730.015625,\"navTop\":753,\"clearance\":22.984375,\"tabsTopBefore\":0,\"tabsTopAfter\":0,\"navBoxAfter\":{\"top\":753,\"bottom\":844,\"height\":91}}"
+      "detail": "{\"scrollTop\":806,\"maxScroll\":806,\"contentBottom\":729.703125,\"navTop\":753,\"clearance\":23.296875,\"tabsTopBefore\":0,\"tabsTopAfter\":0,\"navBoxAfter\":{\"top\":753,\"bottom\":844,\"height\":91}}"
     },
     {
       "name": "safe-area-390-dark: 无 console / page 错误",
@@ -1390,14 +1390,14 @@
           "left": 24,
           "top": 80,
           "right": 366,
-          "bottom": 1553.015625,
+          "bottom": 1591.703125,
           "width": 342,
-          "height": 1473.015625
+          "height": 1511.703125
         },
         "insetPaddingBottom": "56px",
         "mainScrollPaddingBottom": "56px",
         "mainScrollTop": 0,
-        "mainScrollHeight": 1521,
+        "mainScrollHeight": 1560,
         "mainClientHeight": 788
       },
       "overflow": {
@@ -1407,11 +1407,11 @@
       }
     },
     "overview-390-dark/scrolled": {
-      "scrollTop": 733,
-      "maxScroll": 733,
-      "contentBottom": 764.015625,
+      "scrollTop": 772,
+      "maxScroll": 772,
+      "contentBottom": 763.703125,
       "navTop": 787,
-      "clearance": 22.984375,
+      "clearance": 23.296875,
       "tabsTopBefore": 0,
       "tabsTopAfter": 0,
       "navBoxAfter": {
@@ -1599,14 +1599,14 @@
           "left": 24,
           "top": 80,
           "right": 366,
-          "bottom": 1001.96875,
+          "bottom": 1269.25,
           "width": 342,
-          "height": 921.96875
+          "height": 1189.25
         },
         "insetPaddingBottom": "56px",
         "mainScrollPaddingBottom": "56px",
         "mainScrollTop": 0,
-        "mainScrollHeight": 970,
+        "mainScrollHeight": 1237,
         "mainClientHeight": 788
       },
       "overflow": {
@@ -1616,11 +1616,11 @@
       }
     },
     "subscription-390-dark/scrolled": {
-      "scrollTop": 182,
-      "maxScroll": 182,
-      "contentBottom": 763.96875,
+      "scrollTop": 449,
+      "maxScroll": 449,
+      "contentBottom": 764.25,
       "navTop": 787,
-      "clearance": 23.03125,
+      "clearance": 22.75,
       "tabsTopBefore": 0,
       "tabsTopAfter": 0,
       "navBoxAfter": {
@@ -2226,14 +2226,14 @@
           "left": 24,
           "top": 80,
           "right": 366,
-          "bottom": 1553.015625,
+          "bottom": 1591.703125,
           "width": 342,
-          "height": 1473.015625
+          "height": 1511.703125
         },
         "insetPaddingBottom": "56px",
         "mainScrollPaddingBottom": "56px",
         "mainScrollTop": 0,
-        "mainScrollHeight": 1521,
+        "mainScrollHeight": 1560,
         "mainClientHeight": 788
       },
       "overflow": {
@@ -2243,11 +2243,11 @@
       }
     },
     "overview-390-light/scrolled": {
-      "scrollTop": 733,
-      "maxScroll": 733,
-      "contentBottom": 764.015625,
+      "scrollTop": 772,
+      "maxScroll": 772,
+      "contentBottom": 763.703125,
       "navTop": 787,
-      "clearance": 22.984375,
+      "clearance": 23.296875,
       "tabsTopBefore": 0,
       "tabsTopAfter": 0,
       "navBoxAfter": {
@@ -2435,14 +2435,14 @@
           "left": 24,
           "top": 80,
           "right": 366,
-          "bottom": 1001.96875,
+          "bottom": 1269.25,
           "width": 342,
-          "height": 921.96875
+          "height": 1189.25
         },
         "insetPaddingBottom": "56px",
         "mainScrollPaddingBottom": "56px",
         "mainScrollTop": 0,
-        "mainScrollHeight": 970,
+        "mainScrollHeight": 1237,
         "mainClientHeight": 788
       },
       "overflow": {
@@ -2452,11 +2452,11 @@
       }
     },
     "subscription-390-light/scrolled": {
-      "scrollTop": 182,
-      "maxScroll": 182,
-      "contentBottom": 763.96875,
+      "scrollTop": 449,
+      "maxScroll": 449,
+      "contentBottom": 764.25,
       "navTop": 787,
-      "clearance": 23.03125,
+      "clearance": 22.75,
       "tabsTopBefore": 0,
       "tabsTopAfter": 0,
       "navBoxAfter": {
@@ -3062,14 +3062,14 @@
           "left": 24,
           "top": 80,
           "right": 366,
-          "bottom": 1587.015625,
+          "bottom": 1625.703125,
           "width": 342,
-          "height": 1507.015625
+          "height": 1545.703125
         },
         "insetPaddingBottom": "90px",
         "mainScrollPaddingBottom": "90px",
         "mainScrollTop": 0,
-        "mainScrollHeight": 1555,
+        "mainScrollHeight": 1594,
         "mainClientHeight": 788
       },
       "overflow": {
@@ -3081,11 +3081,11 @@
       "safeAreaApplied": true
     },
     "safe-area-390-dark/scrolled": {
-      "scrollTop": 767,
-      "maxScroll": 767,
-      "contentBottom": 730.015625,
+      "scrollTop": 806,
+      "maxScroll": 806,
+      "contentBottom": 729.703125,
       "navTop": 753,
-      "clearance": 22.984375,
+      "clearance": 23.296875,
       "tabsTopBefore": 0,
       "tabsTopAfter": 0,
       "navBoxAfter": {
@@ -3281,14 +3281,14 @@
           "left": 80,
           "top": 80,
           "right": 744,
-          "bottom": 1346.515625,
+          "bottom": 1413.203125,
           "width": 664,
-          "height": 1266.515625
+          "height": 1333.203125
         },
         "insetPaddingBottom": "0px",
         "mainScrollPaddingBottom": "0px",
         "mainScrollTop": 0,
-        "mainScrollHeight": 1315,
+        "mainScrollHeight": 1381,
         "mainClientHeight": 968
       },
       "overflow": {
@@ -3484,14 +3484,14 @@
           "left": 148,
           "top": 80,
           "right": 1348,
-          "bottom": 1045.34375,
+          "bottom": 1112.03125,
           "width": 1200,
-          "height": 965.34375
+          "height": 1032.03125
         },
         "insetPaddingBottom": "0px",
         "mainScrollPaddingBottom": "0px",
         "mainScrollTop": 0,
-        "mainScrollHeight": 1013,
+        "mainScrollHeight": 1080,
         "mainClientHeight": 944
       },
       "overflow": {
@@ -3687,14 +3687,14 @@
           "left": 80,
           "top": 80,
           "right": 744,
-          "bottom": 1346.515625,
+          "bottom": 1413.203125,
           "width": 664,
-          "height": 1266.515625
+          "height": 1333.203125
         },
         "insetPaddingBottom": "0px",
         "mainScrollPaddingBottom": "0px",
         "mainScrollTop": 0,
-        "mainScrollHeight": 1315,
+        "mainScrollHeight": 1381,
         "mainClientHeight": 968
       },
       "overflow": {
@@ -3890,14 +3890,14 @@
           "left": 148,
           "top": 80,
           "right": 1348,
-          "bottom": 1045.34375,
+          "bottom": 1112.03125,
           "width": 1200,
-          "height": 965.34375
+          "height": 1032.03125
         },
         "insetPaddingBottom": "0px",
         "mainScrollPaddingBottom": "0px",
         "mainScrollTop": 0,
-        "mainScrollHeight": 1013,
+        "mainScrollHeight": 1080,
         "mainClientHeight": 944
       },
       "overflow": {

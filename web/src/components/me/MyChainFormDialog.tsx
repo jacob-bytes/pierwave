@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Loader2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { FormField } from "@/components/FormField";
+import { MeNodeTargetPicker } from "@/components/me/MeNodeTargetPicker";
 import { StatusDot } from "@/components/me/StatusDot";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,8 +21,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { ChainTemplate } from "@/lib/api";
+import type { ChainTemplate, MeNode } from "@/lib/api";
 import { errorText } from "@/lib/errors";
+import { nodeTargetValues } from "@/lib/meNodeTarget";
 import { chainTemplateStatus } from "@/lib/serverStatusDot";
 import {
   chainActualEntryPort,
@@ -49,10 +51,13 @@ export function MyChainFormDialog({
   open,
   onOpenChange,
   templates,
+  nodes,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   templates: ChainTemplate[];
+  /** 当前套餐内的节点；「从我的节点选择」用它回填目标。 */
+  nodes: MeNode[];
 }) {
   useI18n();
   const create = useCreateMyChain();
@@ -77,6 +82,20 @@ export function MyChainFormDialog({
   const hops = templateHopCount(template);
   const portRange = templateEntryPortRange(template);
   const portHint = entryPortRangeLabel(portRange);
+
+  /** 选中节点后只写目标字段；选择器显示值由这两个字段反推，手改即回「手动填写」。 */
+  function pickTargetNode(node: MeNode | null) {
+    if (!node) return;
+    const values = nodeTargetValues(node);
+    if (!values) return;
+    setTargetHost(values.host);
+    setTargetPort(values.port);
+    setFieldErrors((current) => ({
+      ...current,
+      targetHost: undefined,
+      targetPort: undefined,
+    }));
+  }
 
   /** 校验后把焦点送到第一个错误字段：键盘用户不用自己猜哪里错了。 */
   function focusFirstInvalid(
@@ -299,6 +318,15 @@ export function MyChainFormDialog({
               }}
             />
           </FormField>
+
+          <MeNodeTargetPicker
+            id="my-chain-target-node"
+            nodes={nodes}
+            host={targetHost}
+            port={targetPort}
+            onPick={pickTargetNode}
+            disabled={create.isPending}
+          />
 
           <div className="grid min-w-0 gap-4 sm:grid-cols-[1fr_7rem]">
             <FormField

@@ -328,7 +328,7 @@ const COPY = {
     activityTitle: "订阅动态",
     activityEmpty: "还没有拉取记录",
     activityError: "订阅动态加载失败",
-    historyTitle: "登录记录",
+    historyTitle: "登录设备与记录",
     historyEmpty: "暂无登录记录",
     historyError: "登录记录加载失败",
     newClient: "新客户端",
@@ -343,7 +343,7 @@ const COPY = {
     activityTitle: "Subscription activity",
     activityEmpty: "No fetch records yet",
     activityError: "Could not load subscription activity",
-    historyTitle: "Sign-in history",
+    historyTitle: "Sign-in devices & history",
     historyEmpty: "No sign-in history yet",
     historyError: "Could not load sign-in history",
     newClient: "New client",
@@ -410,7 +410,7 @@ async function newPage({ width, height, theme, locale }) {
 const ACTIVITY_CARD = '[data-slot="me-subscription-activity-card"]';
 const ACTIVITY_LIST = '[data-slot="me-subscription-activity-scroll"]';
 const ACTIVITY_ROW = '[data-slot="me-subscription-fetch-row"]';
-const HISTORY_CARD = '[data-slot="me-login-history-card"]';
+const HISTORY_CARD = '[data-slot="me-login-card"]';
 const HISTORY_LIST = '[data-slot="me-login-history-scroll"]';
 const HISTORY_ROW = '[data-slot="me-login-history-row"]';
 
@@ -619,7 +619,7 @@ async function runHistory({ width, height, theme, locale }) {
   });
   const calls = await mockApi(page, { activity: "many", history: "many" });
   const metrics = {};
-  const cap = width <= 390 ? 360 : 400;
+  const cap = width <= 390 ? 170 : 190;
 
   try {
     await page.goto(`${BASE}/me`, { waitUntil: "networkidle" });
@@ -639,7 +639,7 @@ async function runHistory({ width, height, theme, locale }) {
     const size = await pageSize(page);
     const cardBox = await card.boundingBox();
     const geom = await listGeometry(list);
-    const header = card.locator('[data-slot="card-header"]');
+    const header = card.locator('[data-slot="me-login-history-heading"]');
     const headerBox = await header.boundingBox();
     const times = await rowTimes(page, "me-login-history-time");
     metrics.size = size;
@@ -746,7 +746,7 @@ async function runState({ cardKind, mode, width, height, theme, locale }) {
 
     check(`${label}: theme applied`, size.dark === (theme === "dark"), JSON.stringify(size));
     check(`${label}: no scroll container outside the data state`, scrollCount === 0, String(scrollCount));
-    check(`${label}: card keeps its natural height`, Boolean(cardBox && cardBox.height < (isActivity ? 320 : 400)), JSON.stringify(cardBox));
+    check(`${label}: card keeps its natural height`, Boolean(cardBox && cardBox.height < (isActivity ? 320 : 560)), JSON.stringify(cardBox));
     check(`${label}: card fits the viewport horizontally`, Boolean(cardBox && cardBox.x >= 0 && cardBox.x + cardBox.width <= width + 1), JSON.stringify(cardBox));
     check(`${label}: no horizontal overflow`, size.scrollWidth <= size.innerWidth + 1 && (size.mainScrollWidth ?? 0) <= (size.mainClientWidth ?? 0) + 1, JSON.stringify(size));
 
@@ -842,7 +842,7 @@ writeFileSync(
   `# 订阅动态 / 登录记录：验收截图 / Subscription activity & sign-in history
 
 **中文**：\`/me/subscription\` 的「订阅动态」卡与 \`/me\` 概览的「登录记录」卡。
-有记录时订阅动态 8 条（首屏约 5 行，卡内限高滚动），登录记录展示最近 10 条；
+有记录时订阅动态 8 条（首屏约 5 行，卡内限高滚动），登录卡下半区展示最近 10 条；
 1440 / 390、亮 / 暗，含 390 英文、空态、错误态。
 
 - \`activity-*.png\`：订阅动态 8 条记录、新客户端标记、卡头最近拉取时间；
@@ -855,13 +855,13 @@ writeFileSync(
 \`report.json\` 的断言：两个新接口带 \`limit=50\` 且各调用一次；所有行内时间
 相对显示、\`title\` 为 \`YYYY-MM-DD HH:mm:ss\`（UTC+8）、\`<time datetime>\` 为 ISO；
 「新客户端 / 新 IP」只在布尔 \`true\` 时出现，数字 \`1\` 不点亮；浏览器 / OS 缺失
-显示 \`—\`；列表限高（订阅动态 320px、登录记录 390px 下 360px / 1440px 下 400px）、
+显示 \`—\`；列表限高（订阅动态 320px、登录记录在合并卡内 390px 下 170px / 1440px 下 190px）、
 \`overflow-y: auto\`、细滚动条、可键盘聚焦，卡头在滚动区外且滚动时不动；
 空态 / 错误态不挂滚动容器、保持自然高度且错误态有唯一重试按钮；
 1440 / 390 全程无横向溢出、无未预期 console 错误。
 
 **English**: The "Subscription activity" card on \`/me/subscription\` and the
-"Sign-in history" card on \`/me\`. Activity shows 8 records (about 5 visible rows,
+sign-in history section inside the merged sign-in card on \`/me\`. Activity shows 8 records (about 5 visible rows,
 capped scrolling); history shows the latest 10 rows. 1440 / 390, dark / light,
 plus English at 390, empty and error states.
 
@@ -876,7 +876,7 @@ Checks in \`report.json\`: both endpoints are called once with \`limit=50\`; eve
 shows a relative time with an absolute \`title\` and ISO \`<time datetime>\`; the
 new-client / new-IP badges only appear for boolean \`true\` (numeric \`1\` does not
 qualify); missing browser / OS render \`—\`; lists are capped (320px for activity,
-360px / 400px for history), use \`overflow-y: auto\` with a thin scrollbar and
+170px / 190px for history inside the merged card), use \`overflow-y: auto\` with a thin scrollbar and
 keyboard focus, and the header stays outside and immobile; empty / error states have
 no scroll container, keep natural height, and the error state has exactly one retry
 button; no horizontal overflow and no unexpected console errors at 1440 / 390.
