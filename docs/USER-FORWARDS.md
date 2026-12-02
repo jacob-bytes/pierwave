@@ -20,6 +20,9 @@
 - 用户只能看 / 停用 / 删除自己的转发；管理员用原有
   `/api/v1/servers/{id}/forwards` 接口管理全部规则。
 - 越权访问别人的规则返回 404 `me.forward_not_found`（不返回 403，避免枚举 id）。
+- 用户端只显示当前会话本人可用的资源地址：转发列表的 `entry_address`，以及
+  `/me/summary.nodes[]` 的 `address` / `port`（与订阅生成同一口径）。不会出现
+  其它服务器、未授权节点或节点配置；空地址 / 非法端口显示 `—`。
 
 - The quota is the **maximum** `forward_limit` among active packages (no stacking;
   no package = 0).
@@ -38,6 +41,10 @@
   `/api/v1/servers/{id}/forwards` for every rule.
 - Touching someone else's rule returns 404 `me.forward_not_found` (not 403, to avoid
   id enumeration).
+- User-facing responses only expose resources the session user may use: the forward
+  list's `entry_address` and `address` / `port` in `/me/summary.nodes[]` (the same
+  values as subscription generation). Other servers, unauthorized nodes and node
+  configs are never returned; empty addresses / invalid ports render as `—`.
 
 ## 服务器下拉 / Server picker
 

@@ -264,6 +264,9 @@ GET /api/v1/me/summary -> {
   "user":     { "id", "username", "role", "short_code", "used_bytes", "quota_bytes" },
   "packages": [ UserPackageView ],           // 与管理员视图同结构
   "traffic":  { "today_bytes": 123, "month_bytes": 456 },
+  "nodes":    [ { "id", "name", "tag", "protocol", "server_name",
+                  "address", "port" } ],     // 仅本人授权且可渲染的节点
+  "nodes_unavailable": 0,                   // 范围内但无法渲染的节点数（只计数）
   "subscription_url": "/api/v1/sub/{short_code}"
 }
 
@@ -274,6 +277,21 @@ GET /api/v1/me/traffic?days=7 -> { "days": [ TrafficDay ] }   // 只统计该用
 - 未登录 401；管理员调用也返回自己的数据（不特殊处理）。
 - 断流中的用户仍返回 200 与真实状态（`packages[].status` 为 `exhausted`/`expired`），不返回 403。
 - 前端据此区分三种提示：**正常 / 已用尽 (exhausted) / 已过期 (expired)**，并给「续费联系管理员」的引导文案，不要只显示「无节点」。
+- **节点地址与端口**：`nodes[]` 只列当前会话用户有权限、且订阅能真实渲染的节点；
+  `address` / `port` 与订阅生成同一口径——`servers.address` 去首尾空白后原样
+  （填域名就是域名，填 IP 就是 IP），端口合法 `public_port` 优先、否则用监听端口。
+  不返回其它服务器、未授权节点、节点配置或服务器 token。
+  旧数据地址为空时 `address: ""`、端口非法时 `port: 0`，不编造，前端显示 `—`。
+  详见 [SUBSCRIBE.md](SUBSCRIBE.md#42-节点地址与端口--node-address-and-port)。
+
+**EN.** `/me/summary` also returns `nodes[]` with the connectable `address` and
+`port` of the nodes the session user is authorized to use and that actually render
+in the subscription. Both values use the same source as subscription generation:
+`servers.address` trimmed (a configured domain stays a domain, an IP stays an IP),
+and a valid `public_port` wins over the listening port. Other servers,
+unauthorized nodes, node configs and server tokens are never returned. Legacy
+missing values are `address: ""` / `port: 0` (rendered as `—`), never fabricated.
+See [SUBSCRIBE.md](SUBSCRIBE.md#42-节点地址与端口--node-address-and-port).
 
 ## P0-2：用户级总额度（本轮落地）
 

@@ -124,6 +124,44 @@ count in the new `nodes_unavailable` field. So
 `nodes.len() + nodes_unavailable` is the number of enabled nodes in scope, and
 `nodes.len()` equals the number of lines rendered by `?target=uri`.
 
+### 4.2 节点地址与端口 / Node address and port
+
+`/me/summary` 的 `nodes[]` 每项在 `id` / `name` / `tag` / `protocol` /
+`server_name` 之外，还返回当前用户**实际可连接**的 `address` 与 `port`：
+
+- `address` 取订阅导出器使用的同一个连接主机：`servers.address` 去首尾空白后
+  原样返回。填域名就是域名，填 IP 就是 IP，**不做反查、不做替换**；
+- `port` 取订阅导出器使用的同一个端口：合法的 `public_port`（> 0）优先，否则
+  用节点监听端口 `port`。NAT 机器上两者不同，页面必须显示用户真正能连的端口；
+- 两个值直接来自订阅模型 `SubNode` 的 `server` / `effective_port()`，与
+  `?target=uri` 等所有导出器逐行一致，不会出现「订阅里一个地址、页面另一个地址」；
+- **隐私边界**：只返回当前会话用户本人、且在其生效套餐范围内可渲染的节点；不返回
+  其它服务器、未授权节点、节点配置或服务器 token。`nodes_unavailable` 只给数量；
+- **旧数据兜底**：地址为空时返回 `address: ""`，端口非法时返回 `port: 0`，绝不
+  编造，也不回退到内网地址 / SNI；前端对空值显示 `—`。按 §4.1 的过滤规则，这类
+  节点本来就进不了 `nodes[]`（只计入 `nodes_unavailable`），此兜底是防御性约定。
+
+**EN.** Every `nodes[]` item in `/me/summary` also carries the connectable
+`address` and `port`:
+
+- `address` is the same host the subscription exporters use: `servers.address`
+  trimmed, returned verbatim. A domain stays a domain, an IP stays an IP — no
+  reverse lookup and no substitution;
+- `port` is the same port the exporters use: a valid `public_port` (> 0) wins,
+  otherwise the node's listening `port`. On NAT hosts these differ, so the page
+  must show the port users can actually reach;
+- both values come straight from the subscription model (`SubNode::server` and
+  `SubNode::effective_port()`), so they match `?target=uri` and every other
+  exporter line by line;
+- **privacy boundary**: only the session user's own renderable nodes inside their
+  active package scope are returned. Other servers, unauthorized nodes, node
+  configs and server tokens are never exposed; `nodes_unavailable` is a count only;
+- **legacy fallback**: an empty address renders as `address: ""`, an invalid port
+  as `port: 0`; nothing is fabricated and neither the internal address nor the SNI
+  is used as a substitute. The frontend shows `—` for those values. Under §4.1
+  such nodes are already excluded from `nodes[]` (counted only in
+  `nodes_unavailable`), so this is a defensive contract.
+
 ## 5. 本轮先做两个渲染器
 
 | id | 目标 | 说明 |

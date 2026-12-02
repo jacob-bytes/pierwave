@@ -12,6 +12,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use pierwave_domain::models::UserPackageView;
+use pierwave_domain::subscribe::SubNode;
 use pierwave_domain::{password, repo};
 
 use crate::auth::{CurrentUser, SESSION_COOKIE};
@@ -46,6 +47,21 @@ fn days_left(expires_at: Option<i64>, now: i64) -> Option<i64> {
             (seconds + 86_399) / 86_400
         }
     })
+}
+
+/// 「我的节点」展示的连接端点。
+///
+/// 直接取订阅模型 [`SubNode`]：`server` 与 [`SubNode::effective_port`] 就是
+/// 导出器写进订阅的值，因此页面与订阅不可能出现两套地址。
+/// 历史脏数据（地址为空 / 端口 0）只返回空串与 0，不拿服务器名、内网地址
+/// 或 SNI 凑数——前端按「—」展示。
+fn node_endpoint(node: &SubNode) -> (String, u16) {
+    let address = node.server.trim();
+    let port = node.effective_port();
+    if address.is_empty() || port == 0 {
+        return (String::new(), 0);
+    }
+    (address.to_string(), port)
 }
 
 /// 用户自助摘要。
@@ -104,16 +120,23 @@ pub async fn summary(
         .map(|server| (server.id.clone(), server.name.clone()))
         .collect();
     let nodes: Vec<Value> = rendered
-        .sources
+        .nodes
         .iter()
-        // 只给名字，不给服务器地址 / 端口 / 配置。
-        .map(|row| {
+        // `nodes` 与 `sources` 同序一一对应；地址 / 端口取订阅模型，
+        // 与导出器写进订阅的值完全是同一份（含 public_port 规则）。
+        .zip(rendered.sources.iter())
+        .map(|(node, row)| {
+            let (address, port) = node_endpoint(node);
             json!({
                 "id": row.node.id,
                 "name": row.node.name,
                 "tag": row.node.tag,
                 "protocol": row.node.protocol,
                 "server_name": server_names.get(&row.node.server_id).cloned().unwrap_or_default(),
+                // 仅当前会话用户授权范围内节点的真实地址 / 端口；
+                // 空值保持 "" / 0，不编造、不回退到内网地址或 SNI。
+                "address": address,
+                "port": port,
             })
         })
         .collect();
@@ -424,6 +447,10 @@ mod tests {
     use pierwave_domain::time;
     use pierwave_domain::Db;
 
+    use std::collections::BTreeMap;
+
+    use pierwave_domain::subscribe::SubNode;
+
     async fn setup() -> (Router, AppState, String, String) {
         let db = Db::connect("sqlite::memory:").await.unwrap();
         db.migrate().await.unwrap();
@@ -639,6 +666,7 @@ mod tests {
     };
 
     const SERVER_ADDRESS: &str = "203.0.113.77";
+    const OTHER_SERVER_ADDRESS: &str = "198.51.100.66";
 
     /// 建一个用户 + 会话 Cookie。
     async fn make_user(state: &AppState, username: &str, role: &str) -> (String, String) {
@@ -663,10 +691,19 @@ mod tests {
 
     /// 建一台服务器 + 一个节点，返回 (server_id, node_id)。
     async fn make_server_node(state: &AppState, server_name: &str, tag: &str) -> (String, String) {
-        let (server, _token) =
-            servers::create(&state.db.pool, server_name, SERVER_ADDRESS, "external")
-                .await
-                .unwrap();
+        make_server_node_at(state, server_name, tag, SERVER_ADDRESS).await
+    }
+
+    /// 同 [`make_server_node`]，但显式指定服务器地址（用于区分「自己的」和「别人的」）。
+    async fn make_server_node_at(
+        state: &AppState,
+        server_name: &str,
+        tag: &str,
+        address: &str,
+    ) -> (String, String) {
+        let (server, _token) = servers::create(&state.db.pool, server_name, address, "external")
+            .await
+            .unwrap();
         let node = node_repo::create(
             &state.db.pool,
             &server.id,
@@ -703,6 +740,20 @@ mod tests {
         port: i64,
         config: Value,
     ) -> String {
+        make_custom_node_with_public_port(state, server_id, name, protocol, port, None, config)
+            .await
+    }
+
+    /// 同 [`make_custom_node`]，用于 NAT 场景的显式对外端口。
+    async fn make_custom_node_with_public_port(
+        state: &AppState,
+        server_id: &str,
+        name: &str,
+        protocol: &str,
+        port: i64,
+        public_port: Option<i64>,
+        config: Value,
+    ) -> String {
         node_repo::create(
             &state.db.pool,
             server_id,
@@ -713,7 +764,7 @@ mod tests {
                 transport: "tcp".into(),
                 security: "none".into(),
                 port,
-                public_port: None,
+                public_port,
                 config_json: config.to_string(),
                 enabled: true,
                 cert_id: None,
@@ -808,8 +859,19 @@ mod tests {
         let (alice_id, alice_cookie) = make_user(&state, "alice", "user").await;
         let (bob_id, _bob_cookie) = make_user(&state, "bob", "user").await;
 
-        let (_server_a, node_a) = make_server_node(&state, "hk-a", "alice-node").await;
-        let (_server_b, node_b) = make_server_node(&state, "hk-b", "bob-node").await;
+        let (server_a, node_a) = make_server_node(&state, "hk-a", "alice-node").await;
+        let (_server_b, node_b) =
+            make_server_node_at(&state, "hk-b", "bob-node", OTHER_SERVER_ADDRESS).await;
+        // 同一台已授权服务器上、但不在 A 套餐范围内的节点：也不能出现。
+        let unassigned = make_custom_node(
+            &state,
+            &server_a,
+            "alice-unassigned",
+            "vless",
+            8443,
+            json!({"settings": {"clients": [], "decryption": "none"}}),
+        )
+        .await;
 
         give_package(
             &state,
@@ -859,15 +921,29 @@ mod tests {
         assert_eq!(body["usage"]["remaining_bytes"], 889);
         assert_eq!(body["usage"]["status"], "active");
 
-        // 节点是 A 的套餐范围，不含 B 的节点；响应里也不允许出现服务器真实地址。
+        // 节点只来自 A 的套餐范围：返回 A 自己可用的真实地址 / 端口，
+        // 但绝不能出现 B 的节点或 B 的服务器地址。
         let nodes = body["nodes"].as_array().unwrap();
         assert_eq!(nodes.len(), 1, "{body}");
         assert_eq!(nodes[0]["id"], node_a);
         assert_eq!(nodes[0]["server_name"], "hk-a");
-        assert!(nodes[0].get("address").is_none(), "节点不暴露真实地址");
+        assert_eq!(
+            nodes[0]["address"], SERVER_ADDRESS,
+            "自己的节点必须返回真实地址：{body}"
+        );
+        assert_eq!(nodes[0]["port"], 443, "端口必须与订阅一致：{body}");
+        let serialized = body.to_string();
         assert!(
-            !body.to_string().contains(SERVER_ADDRESS),
-            "summary 里不能出现服务器地址：{body}"
+            !serialized.contains(OTHER_SERVER_ADDRESS),
+            "summary 里不能出现 B 的服务器地址：{body}"
+        );
+        assert!(
+            !serialized.contains(&node_b),
+            "summary 里不能出现 B 的节点：{body}"
+        );
+        assert!(
+            !serialized.contains(&unassigned) && !serialized.contains("alice-unassigned"),
+            "同一服务器上未授权的节点也不能出现：{body}"
         );
 
         assert!(body["subscription"]["url"]
@@ -1204,6 +1280,18 @@ mod tests {
             .map(|node| node["name"].as_str().unwrap())
             .collect();
         assert_eq!(summary_names, vec!["好-VLESS", "好-Trojan"]);
+        // 可渲染节点必须同时带真实地址与端口；空地址节点根本没进 `nodes`。
+        assert_eq!(nodes[0]["address"], "203.0.113.90");
+        assert_eq!(nodes[0]["port"], 443);
+        assert_eq!(nodes[1]["address"], "203.0.113.90");
+        assert_eq!(nodes[1]["port"], 8443);
+        assert!(
+            nodes.iter().all(
+                |node| !node["address"].as_str().unwrap_or_default().is_empty()
+                    && node["port"].as_u64().unwrap_or(0) > 0
+            ),
+            "nodes[] 不允许编造地址/端口：{body}"
+        );
         for bad in ["坏-REALITY", "坏-SS", "未上报-VLESS"] {
             assert!(
                 !body.to_string().contains(bad),
@@ -1239,6 +1327,172 @@ mod tests {
             !rendered.contains("@:"),
             "空地址节点不能出现在订阅：{rendered}"
         );
+    }
+
+    /// 从 URI 订阅里取每行的 `host:port`，用来和 `summary.nodes[]` 对账。
+    fn uri_endpoints(rendered: &str) -> Vec<String> {
+        rendered
+            .lines()
+            .filter(|line| !line.trim().is_empty())
+            .map(|line| {
+                let (_, host_port) = line
+                    .split_once('@')
+                    .unwrap_or_else(|| panic!("URI 行缺少 @：{line}"));
+                host_port.split(['?', '#']).next().unwrap().to_string()
+            })
+            .collect()
+    }
+
+    fn sample_sub_node() -> SubNode {
+        SubNode {
+            name: "n".into(),
+            protocol: "vless".into(),
+            server: "edge.example.com".into(),
+            port: 443,
+            public_port: None,
+            transport: "tcp".into(),
+            security: "none".into(),
+            tags: Vec::new(),
+            region: None,
+            params: BTreeMap::new(),
+        }
+    }
+
+    /// 历史脏数据防御：地址为空 / 端口为 0 时只返回空串与 0，不拿服务器名、
+    /// 内网地址或 SNI 凑数。正常节点的端口走 `public_port` 优先。
+    #[test]
+    fn node_endpoint_never_fabricates_address_or_port() {
+        let mut blank = sample_sub_node();
+        blank.server = "   ".into();
+        assert_eq!(node_endpoint(&blank), (String::new(), 0));
+
+        let mut zero_port = sample_sub_node();
+        zero_port.port = 0;
+        assert_eq!(node_endpoint(&zero_port), (String::new(), 0));
+
+        let mut nat = sample_sub_node();
+        nat.server = "  edge.example.com  ".into();
+        nat.public_port = Some(9443);
+        assert_eq!(
+            node_endpoint(&nat),
+            ("edge.example.com".to_string(), 9443),
+            "地址按订阅规则 trim，端口 public_port 优先"
+        );
+    }
+
+    /// 「我的节点」的 address / port 必须与订阅逐行一致：
+    /// 域名原样（trim 后）、IP 原样、NAT 用 public_port、脏 public_port 回落到监听端口。
+    #[tokio::test]
+    async fn summary_node_endpoints_match_the_subscription() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist");
+        let (alice_id, alice_cookie) = make_user(&state, "alice", "user").await;
+
+        // 历史数据允许服务器地址带首尾空白；订阅会 trim，summary 必须同口径。
+        let (domain_server, _) =
+            servers::create(&state.db.pool, "edge", "  edge.example.com  ", "external")
+                .await
+                .unwrap();
+        let (ip_server, _) = servers::create(&state.db.pool, "ip", "198.51.100.9", "external")
+            .await
+            .unwrap();
+
+        make_custom_node(
+            &state,
+            &domain_server.id,
+            "domain-443",
+            "vless",
+            443,
+            json!({"settings": {"clients": [], "decryption": "none"}}),
+        )
+        .await;
+        // NAT：Agent 监听 8443，用户实际连 9443。
+        make_custom_node_with_public_port(
+            &state,
+            &ip_server.id,
+            "nat-9443",
+            "vless",
+            8443,
+            Some(9443),
+            json!({"settings": {"clients": [], "decryption": "none"}}),
+        )
+        .await;
+        // 脏 public_port（0）必须回落到监听端口，订阅也是这么渲染的。
+        make_custom_node_with_public_port(
+            &state,
+            &ip_server.id,
+            "legacy-public-port",
+            "vless",
+            8444,
+            Some(0),
+            json!({"settings": {"clients": [], "decryption": "none"}}),
+        )
+        .await;
+
+        give_package(&state, &alice_id, "全部节点", Some(100_000), None, None).await;
+        let app = crate::app::router(state.clone());
+
+        let (status, body) = get(&app, Some(&alice_cookie), "/api/v1/me/summary").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let nodes = body["nodes"].as_array().unwrap();
+        assert_eq!(nodes.len(), 3, "{body}");
+
+        let endpoint = |name: &str| -> (String, u64) {
+            let node = nodes
+                .iter()
+                .find(|node| node["name"] == name)
+                .unwrap_or_else(|| panic!("summary 缺少节点 {name}：{body}"));
+            (
+                node["address"].as_str().unwrap().to_string(),
+                node["port"].as_u64().unwrap(),
+            )
+        };
+        assert_eq!(
+            endpoint("domain-443"),
+            ("edge.example.com".to_string(), 443),
+            "优先使用服务器域名地址（trim 后）"
+        );
+        assert_eq!(
+            endpoint("nat-9443"),
+            ("198.51.100.9".to_string(), 9443),
+            "NAT 节点必须用 public_port"
+        );
+        assert_eq!(
+            endpoint("legacy-public-port"),
+            ("198.51.100.9".to_string(), 8444),
+            "脏 public_port 回落到监听端口"
+        );
+
+        // 与真实订阅逐行对账：顺序、地址、端口三者都必须相同。
+        let short_code = body["user"]["short_code"].as_str().unwrap().to_string();
+        let (status, _, rendered) = sub_get(&app, &short_code, Some("uri")).await;
+        assert_eq!(status, StatusCode::OK, "{rendered}");
+        let expected: Vec<String> = nodes
+            .iter()
+            .map(|node| {
+                format!(
+                    "{}:{}",
+                    node["address"].as_str().unwrap(),
+                    node["port"].as_u64().unwrap()
+                )
+            })
+            .collect();
+        assert_eq!(
+            uri_endpoints(&rendered),
+            expected,
+            "summary.nodes 与订阅必须同一 server/port：{rendered}"
+        );
+        for endpoint in [
+            "@edge.example.com:443",
+            "@198.51.100.9:9443",
+            "@198.51.100.9:8444",
+        ] {
+            assert!(
+                rendered.contains(endpoint),
+                "{endpoint} 不在订阅里：{rendered}"
+            );
+        }
     }
 
     /// 历史数据允许「forward_limit > 0 但白名单为空」：summary 必须给出可解释的
