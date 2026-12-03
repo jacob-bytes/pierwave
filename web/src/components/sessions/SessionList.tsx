@@ -34,35 +34,17 @@ interface SessionListProps {
   onRetry: () => void;
   onRevoke: (session: LoginSession) => Promise<void> | void;
   revokingId?: string | null;
-  /**
-   * 用户端保护当前设备：当前会话行不显示退出按钮。
-   * 管理员对话框保持原行为（管理员可能正在看自己的会话）。
-   */
-  protectCurrent?: boolean;
   emptyTitle?: string;
   emptyDesc?: string;
-  /** 空态尺寸：用户端概览默认页面级（default），管理端弹窗可用 sm。 */
-  emptySize?: "default" | "sm";
-  /**
-   * 只在「有数据」时把列表限高并卡内滚动（用户端概览用）。
-   * 空态 / 错误态 / 加载态保持自然高度，不会被裁进限高框里。
-   */
-  scrollable?: boolean;
-  /**
-   * 数据态的限高 class；默认 320 / 360px。概览把登录设备与记录合并到
-   * 一张卡后，给设备区单独收一档，避免整张卡超过 ~560px。
-   */
-  scrollClassName?: string;
-  /** 滚动列表的可访问名称；读屏需要知道滚的是设备还是记录。 */
-  listLabel?: string;
   className?: string;
 }
 
 type ConfirmTarget = { session: LoginSession } | null;
 
 /**
- * 会话列表 + 踢出确认。用户端卡片与管理员对话框共用：
+ * 管理员弹窗里的会话列表 + 踢出确认：
  * 列表四态、当前设备标记、破坏性操作确认都在这里保持一致。
+ * 用户端概览改用 `me/LoginActivityList`（会话 + 历史合成一份时间线）。
  */
 export function SessionList({
   sessions,
@@ -72,13 +54,8 @@ export function SessionList({
   onRetry,
   onRevoke,
   revokingId,
-  protectCurrent = false,
   emptyTitle,
   emptyDesc,
-  emptySize = "sm",
-  scrollable = false,
-  scrollClassName,
-  listLabel,
   className,
 }: SessionListProps) {
   useI18n();
@@ -112,7 +89,7 @@ export function SessionList({
         icon={MonitorSmartphoneIcon}
         title={emptyTitle ?? t("sessions.empty")}
         description={emptyDesc ?? t("sessions.emptyDesc")}
-        size={emptySize}
+        size="sm"
         className={className}
       />
     );
@@ -122,31 +99,11 @@ export function SessionList({
 
   return (
     <div className={cn("space-y-2", className)}>
-      {/*
-        设备多时只滚列表本身（卡头在滚动区外）。`max-h` 到内容才触发滚动条；
-        底部 `pb-2` 是滚到底时最后一行与容器下沿的呼吸位，避免被圆角 / 边框切边。
-        `tabIndex=0` 让滚动区可被键盘聚焦（Safari 不会自动给滚动容器 Tab 停靠点），
-        聚焦后方向键 / PageDown 可滚动；焦点环由 index.css 的统一规则提供。
-      */}
-      <ul
-        data-slot={scrollable ? "session-list-scroll" : undefined}
-        tabIndex={scrollable ? 0 : undefined}
-        aria-label={listLabel}
-        className={cn(
-          "divide-y divide-border rounded-xl border",
-          scrollable &&
-            "overflow-y-auto overscroll-y-contain pb-2",
-          scrollable &&
-            (scrollClassName ?? "max-h-[320px] sm:max-h-[360px]"),
-        )}
-      >
+      <ul className="divide-y divide-border rounded-xl border">
         {rows.map((session) => {
           const revoking = revokingId === session.id;
           const device = deviceSummary(session.user_agent);
           const ip = ipLabel(session.ip);
-          // 用户端：当前设备只能看，不能从这里退出；
-          // 管理员端仍保留「退出当前设备」，但会跳登录页。
-          const showRevoke = !(session.current && protectCurrent);
           return (
             <li
               key={session.id}
@@ -192,35 +149,33 @@ export function SessionList({
                   </p>
                 </div>
               </div>
-              {showRevoke ? (
-                <Button
-                  data-slot="session-revoke"
-                  variant="outline"
-                  size="sm"
-                  className="shrink-0 whitespace-nowrap"
-                  disabled={revoking}
-                  aria-label={
-                    session.current
-                      ? t("sessions.kickCurrent")
-                      : t("sessions.kickAria", { device })
-                  }
-                  onClick={() => setTarget({ session })}
-                >
-                  {revoking ? (
-                    <Loader2Icon
-                      className="icon-sm animate-spin"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <LogOutIcon className="icon-sm" aria-hidden="true" />
-                  )}
-                  {revoking
-                    ? t("sessions.kicking")
-                    : session.current
-                      ? t("sessions.kickCurrent")
-                      : t("sessions.kick")}
-                </Button>
-              ) : null}
+              <Button
+                data-slot="session-revoke"
+                variant="outline"
+                size="sm"
+                className="shrink-0 whitespace-nowrap"
+                disabled={revoking}
+                aria-label={
+                  session.current
+                    ? t("sessions.kickCurrent")
+                    : t("sessions.kickAria", { device })
+                }
+                onClick={() => setTarget({ session })}
+              >
+                {revoking ? (
+                  <Loader2Icon
+                    className="icon-sm animate-spin"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <LogOutIcon className="icon-sm" aria-hidden="true" />
+                )}
+                {revoking
+                  ? t("sessions.kicking")
+                  : session.current
+                    ? t("sessions.kickCurrent")
+                    : t("sessions.kick")}
+              </Button>
             </li>
           );
         })}

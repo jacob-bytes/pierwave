@@ -149,6 +149,7 @@ test("empty states and the two new alert events exist in both locales", () => {
     assert.equal(typeof pick(dictionary, SESSIONS_EMPTY_KEY), "string");
     for (const key of [
       "sessions.onlyCurrent",
+      "sessions.lastSeenShort",
       "sessions.kickDesc",
       "sessions.kickAria",
       "sessions.kicking",

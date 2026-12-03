@@ -3881,6 +3881,7 @@ const zhCN = {
     current: "当前设备",
     signedInAt: "登录于 {time}",
     lastSeen: "最后活跃 {time}",
+    lastSeenShort: "活跃 {time}",
     unknownIp: "IP 未知",
     unknownDevice: "未知设备",
     countOne: "1 个设备",
@@ -4048,13 +4049,11 @@ const zhCN = {
       },
     },
     loginCard: {
-      title: "登录设备与记录",
-      devices: "已登录设备",
-      recentLogins: "最近登录",
+      title: "登录活动",
+      historyUnavailable: "登录历史暂不可用",
     },
     loginHistory: {
       empty: "暂无登录记录",
-      loadFailed: "登录记录加载失败",
       loadError: "无法加载登录记录，请稍后重试",
       newIp: "新 IP",
       newIpTitle: "第一次从这个 IP 登录",

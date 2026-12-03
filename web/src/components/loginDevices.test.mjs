@@ -11,21 +11,16 @@ function read(relative) {
 }
 
 const card = read("components/me/LoginCard.tsx");
-const list = read("components/sessions/SessionList.tsx");
+const list = read("components/me/LoginActivityList.tsx");
+const adminList = read("components/sessions/SessionList.tsx");
 const queries = read("lib/queries.ts");
 const helpers = read("lib/sessions.ts");
 const css = read("index.css");
 
 test("the member card protects the current session", () => {
-  // 卡片把保护开关交给共享列表；管理员对话框不受影响（默认 false）。
-  assert.match(card, /protectCurrent/);
-  assert.match(list, /protectCurrent\?: boolean/);
-  assert.match(
-    list,
-    /session\.current && protectCurrent/,
-    "current row must be excluded from the revoke action",
-  );
-  // 当前设备仍要显示徽章。
+  // 当前设备行只展示、不渲染退出按钮；管理端共享列表的行为不变。
+  assert.match(list, /\{session\.current \? null : \(/);
+  assert.match(list, /data-current=\{session\.current \? "true" : undefined\}/);
   assert.match(list, /sessions\.current/);
 });
 
@@ -57,7 +52,7 @@ test("revoking shows a spinner, disables actions, and never swallows errors", ()
   assert.match(list, /Loader2Icon/);
   assert.match(list, /animate-spin/);
   assert.match(list, /sessions\.kicking/);
-  // 设备区小标题旁的「退出其他设备」同样有 loading 文案。
+  // 卡头「退出其他设备」同样有 loading 文案。
   assert.match(card, /Loader2Icon/);
   assert.match(card, /sessions\.kicking/);
   // 成功 toast + 失效查询；失败 toast 用 errorText，不是空 catch。
@@ -80,8 +75,18 @@ test("rows keep device, sign-in time, activity and IP without overflowing", () =
   assert.match(list, /sessions\.signedInAt/);
   assert.match(list, /sessions\.lastSeen/);
   assert.match(list, /ipLabel\(session\.ip\)/);
-  // 390 单列：允许换行、文本可截断，不会把卡片撑破。
-  assert.match(list, /flex flex-wrap items-start justify-between gap-3/);
+  // 390 两行、sm+ 单行：设备列可截断，动作列不换行。
+  assert.match(list, /grid grid-cols-\[minmax\(0,1fr\)_auto\]/);
+  assert.match(
+    list,
+    /sm:grid-cols-\[minmax\(0,1fr\)_7\.5rem_9rem_8\.5rem_auto\]/,
+  );
+  // 历史行复用同一套列宽，IP / 时间 / 徽章不会在两种行之间跳动。
+  assert.equal(
+    (list.match(/sm:grid-cols-\[minmax\(0,1fr\)_7\.5rem_9rem_8\.5rem_auto\]/g) ?? []).length,
+    2,
+  );
+  assert.match(list, /col-span-2 row-start-2/);
   assert.match(list, /min-w-0/);
   assert.match(list, /truncate/);
   assert.match(list, /whitespace-nowrap/);
@@ -89,52 +94,51 @@ test("rows keep device, sign-in time, activity and IP without overflowing", () =
   assert.match(list, /title=\{ip === "—" \? t\("sessions\.unknownIp"\) : undefined\}/);
 });
 
-test("a long device list scrolls inside a capped height, with the section heading outside", () => {
-  // 共享列表有默认限高；合并卡给设备区单独收一档（390 -> 190，sm+ -> 210）。
-  assert.match(list, /scrollable\?: boolean/);
-  assert.match(list, /scrollClassName\?: string/);
-  assert.match(list, /max-h-\[320px\] sm:max-h-\[360px\]/);
-  assert.match(card, /DEVICES_SCROLL_HEIGHT = "max-h-\[190px\] sm:max-h-\[210px\]"/);
-  assert.match(card, /scrollClassName=\{DEVICES_SCROLL_HEIGHT\}/);
-  // 滚动区可被键盘聚焦（方向键 / PageDown 可滚），且有可访问名称。
+test("the single activity list scrolls inside a capped height, no section heading", () => {
+  // 一个列表承载设备与历史，390 -> 420，sm+ -> 460。
   assert.match(
     list,
-    /data-slot=\{scrollable \? "session-list-scroll" : undefined\}/,
+    /max-h-\[360px\] divide-y divide-border overflow-y-auto overscroll-y-contain rounded-xl border pb-1 sm:max-h-\[400px\]/,
   );
-  assert.match(list, /tabIndex=\{scrollable \? 0 : undefined\}/);
-  assert.match(list, /aria-label=\{listLabel\}/);
-  assert.match(card, /listLabel=\{t\("me\.loginCard\.devices"\)\}/);
+  // 滚动区可被键盘聚焦（方向键 / PageDown 可滚），且有可访问名称。
+  assert.match(list, /data-slot="me-login-activity-list"/);
+  assert.match(list, /tabIndex=\{0\}/);
+  assert.match(list, /aria-label=\{label\}/);
+  assert.match(card, /label=\{t\("me\.loginCard\.title"\)\}/);
   // 细滚动条复用既有 8px 样式，不出现第二种滚动条。
   assert.match(
     css,
-    /\[data-slot="session-list-scroll"\] \{\s*scrollbar-width: thin;/s,
+    /\[data-slot="me-login-activity-list"\] \{\s*scrollbar-width: thin;/s,
   );
   assert.match(
     css,
-    /\[data-slot="session-list-scroll"\]::-webkit-scrollbar \{\s*width: 8px;/s,
+    /\[data-slot="me-login-activity-list"\]::-webkit-scrollbar \{\s*width: 8px;/s,
   );
-  // 设备区小标题（含「退出其他设备」）在 SessionList 之前，不在滚动容器里。
-  const heading = card.indexOf('data-slot="me-login-devices-heading"');
-  const sessionList = card.indexOf("<SessionList");
-  assert.ok(heading > -1 && heading < sessionList, "heading must precede the list");
+  // 卡标题（含「退出其他设备」）在列表之前，不在滚动容器里。
+  const header = card.indexOf("<CardHeader");
+  const listMount = card.indexOf("<LoginActivityList");
+  assert.ok(header > -1 && header < listMount, "header must precede the list");
   assert.equal(
-    (card.match(/<SessionList/g) ?? []).length,
+    (card.match(/<LoginActivityList/g) ?? []).length,
     1,
     "only one list mount per card",
   );
+  assert.equal(
+    (card.match(/<ul\b/g) ?? []).length,
+    0,
+    "the card itself must not render another list",
+  );
 });
 
-test("loading / empty / error keep natural height, outside the scroll cap", () => {
-  // 三种非正常态都在限高渲染之前提前返回，不会被限高框裁切。
-  const pending = list.indexOf("if (pending)");
-  const error = list.indexOf("if (error)");
-  const empty = list.indexOf("if (rows.length === 0)");
-  const scroll = list.indexOf(
-    'data-slot={scrollable ? "session-list-scroll" : undefined}',
-  );
+test("loading / empty / error all settle before the merged list mounts", () => {
+  // 三种非正常态都在列表渲染之前提前返回，不会被限高框裁切。
+  const pending = card.indexOf("sessions.isPending ?");
+  const error = card.indexOf("sessions.isError ?");
+  const empty = card.indexOf("items.length === 0 ?");
+  const merged = card.indexOf("<LoginActivityList");
   assert.ok(pending > -1 && error > pending && empty > error);
-  assert.ok(scroll > empty, "scroll container only exists in the data branch");
-  // 高度约束 / 滚动条只写一次，且只挂在数据态的滚动容器上。
-  assert.equal((list.match(/max-h-\[320px\]/g) ?? []).length, 1);
-  assert.equal((list.match(/overflow-y-auto/g) ?? []).length, 1);
+  assert.ok(merged > empty, "the list only exists in the data branch");
+  // 空态只有一条，历史失败时仍保留会话行，不出现整卡错误。
+  assert.equal((card.match(/<EmptyState/g) ?? []).length, 1);
+  assert.match(card, /me\.loginHistory\.empty/);
 });

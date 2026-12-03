@@ -5,7 +5,6 @@ import zh from "../i18n/zh-CN.ts";
 import { setCurrentLocale } from "../i18n/locale.ts";
 import {
   LOGIN_HISTORY_LIMIT,
-  LOGIN_HISTORY_VISIBLE_ROWS,
   SUBSCRIPTION_ACTIVITY_VISIBLE_ROWS,
   SUBSCRIPTION_FETCHES_LIMIT,
   SUBSCRIPTION_FETCH_CLIENTS,
@@ -22,7 +21,6 @@ test("fetch limits and visible row counts match the UI contract", () => {
   assert.equal(SUBSCRIPTION_FETCHES_LIMIT, 50);
   assert.equal(LOGIN_HISTORY_LIMIT, 50);
   assert.equal(SUBSCRIPTION_ACTIVITY_VISIBLE_ROWS, 5);
-  assert.equal(LOGIN_HISTORY_VISIBLE_ROWS, 10);
 });
 
 test("client whitelist covers the backend values in order", () => {
@@ -114,16 +112,19 @@ test("every client label exists in both locales", () => {
   }
 });
 
-test("login-history copy exists in both locales (merged card titles included)", () => {
+test("login-activity copy exists in both locales (single-list titles included)", () => {
   for (const dictionary of [zh, en]) {
-    for (const key of ["empty", "loadFailed", "newIp"]) {
+    for (const key of ["empty", "newIp", "loadError"]) {
       assert.equal(typeof dictionary.me.loginHistory[key], "string", key);
     }
-    // 标题与小标题已随合并卡迁到 loginCard 命名空间，不能留下死键。
-    for (const key of ["title", "devices", "recentLogins"]) {
+    // 合并成一份时间线后只剩卡标题与历史失败提示；两个小标题是死键。
+    for (const key of ["title", "historyUnavailable"]) {
       assert.equal(typeof dictionary.me.loginCard[key], "string", key);
     }
     assert.equal(dictionary.me.loginHistory.title, undefined);
+    assert.equal(dictionary.me.loginHistory.loadFailed, undefined);
+    assert.equal(dictionary.me.loginCard.devices, undefined);
+    assert.equal(dictionary.me.loginCard.recentLogins, undefined);
     assert.match(dictionary.me.loginHistory.newIpTitle, /\S/);
     assert.match(dictionary.me.subscription.activity.newClientTitle, /\S/);
   }

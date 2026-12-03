@@ -27,9 +27,6 @@ export const LOGIN_HISTORY_LIMIT = 50;
  */
 export const SUBSCRIPTION_ACTIVITY_VISIBLE_ROWS = 5;
 
-/** 登录记录卡展示的最近条数，更早的记录由后端保留、页面不再展示。 */
-export const LOGIN_HISTORY_VISIBLE_ROWS = 10;
-
 /** 后端 `client` 的白名单，顺序即 UI 回退顺序。 */
 export const SUBSCRIPTION_FETCH_CLIENTS = [
   "clash",

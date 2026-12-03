@@ -12,7 +12,7 @@ function read(relative) {
 
 const activityCard = read("components/me/SubscriptionActivityCard.tsx");
 const loginCard = read("components/me/LoginCard.tsx");
-const historyCard = loginCard;
+const activityList = read("components/me/LoginActivityList.tsx");
 const subscriptionPage = read("pages/me/Subscription.tsx");
 const overviewPage = read("pages/me/Overview.tsx");
 const api = read("lib/api.ts");
@@ -54,16 +54,16 @@ test("new-client and new-IP badges only render behind the strict true guards", (
   );
   assert.match(activityCard, /data-slot="me-subscription-fetch-new-client"/);
   assert.match(activityCard, /title=\{t\("me\.subscription\.activity\.newClientTitle"\)\}/);
-  assert.match(historyCard, /\{isNewIp\(row\.is_new_ip\) \? \(/);
-  assert.match(historyCard, /data-slot="me-login-history-new-ip"/);
-  assert.match(historyCard, /title=\{t\("me\.loginHistory\.newIpTitle"\)\}/);
+  assert.match(activityList, /\{isNewIp\(entry\.is_new_ip\) \? \(/);
+  assert.match(activityList, /data-slot="me-login-history-new-ip"/);
+  assert.match(activityList, /title=\{t\("me\.loginHistory\.newIpTitle"\)\}/);
   // 标记行本身也带 data 属性，截图脚本可直接断言行数。
   assert.match(activityCard, /data-new-client=\{isNewClient\(item\.is_new_client\) \? "true" : undefined\}/);
-  assert.match(historyCard, /data-new-ip=\{isNewIp\(row\.is_new_ip\) \? "true" : undefined\}/);
+  assert.match(activityList, /data-new-ip=\{isNewIp\(entry\.is_new_ip\) \? "true" : undefined\}/);
 });
 
 test("times are relative in the row and absolute in title", () => {
-  for (const source of [activityCard, historyCard]) {
+  for (const source of [activityCard, activityList]) {
     assert.match(source, /activityTime\(/);
     assert.match(source, /title=\{time\.absolute\}/);
     assert.match(source, /\{time\.relative\}/);
@@ -75,10 +75,10 @@ test("times are relative in the row and absolute in title", () => {
 });
 
 test("missing browser / os and IP render an em dash", () => {
-  assert.match(historyCard, /loginDeviceLabel\(row\.browser, row\.os\)/);
-  assert.match(historyCard, /textOrDash\(row\.ip\)/);
+  assert.match(activityList, /loginDeviceLabel\(entry\.browser, entry\.os\)/);
+  assert.match(activityList, /textOrDash\(entry\.ip\)/);
   assert.match(activityCard, /textOrDash\(item\.ip\)/);
-  assert.match(historyCard, /t\("sessions\.unknownIp"\)/);
+  assert.match(activityList, /t\("sessions\.unknownIp"\)/);
 });
 
 test("long lists scroll inside a capped height with the header outside", () => {
@@ -86,35 +86,31 @@ test("long lists scroll inside a capped height with the header outside", () => {
     activityCard,
     /data-slot="me-subscription-activity-scroll"[\s\S]*?className="max-h-\[320px\] divide-y divide-border overflow-y-auto overscroll-y-contain rounded-xl border pb-1"/,
   );
-  assert.match(loginCard, /HISTORY_SCROLL_HEIGHT = "max-h-\[170px\] sm:max-h-\[190px\]"/);
   assert.match(
-    loginCard,
-    /\$\{HISTORY_SCROLL_HEIGHT\} divide-y divide-border overflow-y-auto overscroll-y-contain rounded-xl border pb-1/,
+    activityList,
+    /data-slot="me-login-activity-list"[\s\S]*?max-h-\[360px\][\s\S]*?overflow-y-auto/,
   );
   // 滚动容器可键盘聚焦；卡头在 <ul> 之前，不在滚动区内。
   assert.match(activityCard, /data-slot="me-subscription-activity-scroll"[\s\S]*?tabIndex=\{0\}/);
-  assert.match(historyCard, /data-slot="me-login-history-scroll"[\s\S]*?tabIndex=\{0\}/);
+  assert.match(activityList, /data-slot="me-login-activity-list"[\s\S]*?tabIndex=\{0\}/);
   const activityHeader = activityCard.indexOf("<CardHeader");
-  const activityList = activityCard.indexOf('data-slot="me-subscription-activity-scroll"');
-  assert.ok(activityHeader > -1 && activityHeader < activityList);
-  const historyHeader = historyCard.indexOf('data-slot="me-login-history-heading"');
-  const historyList = historyCard.indexOf('data-slot="me-login-history-scroll"');
-  assert.ok(historyHeader > -1 && historyHeader < historyList);
+  const activityListIndex = activityCard.indexOf('data-slot="me-subscription-activity-scroll"');
+  assert.ok(activityHeader > -1 && activityHeader < activityListIndex);
+  const loginHeader = loginCard.indexOf("<CardHeader");
+  const loginList = loginCard.indexOf("<LoginActivityList");
+  assert.ok(loginHeader > -1 && loginHeader < loginList);
   // 细滚动条复用统一样式。
-  assert.match(css, /\[data-slot="me-subscription-activity-scroll"\],\s*\[data-slot="me-login-history-scroll"\] \{\s*scrollbar-width: thin;/s);
+  assert.match(css, /\[data-slot="me-subscription-activity-scroll"\],\s*\[data-slot="me-login-activity-list"\] \{\s*scrollbar-width: thin;/s);
 });
 
-test("the login list keeps the latest ten rows and the activity list keeps five visible", () => {
-  assert.match(
-    historyCard,
-    /\.slice\(\s*0,\s*LOGIN_HISTORY_VISIBLE_ROWS,?\s*\)/,
-  );
+test("the login timeline keeps twelve rows and the activity list keeps five visible", () => {
+  assert.match(loginCard, /mergeLoginActivity\(/);
+  assert.match(activityList, /data-visible-rows=\{String\(LOGIN_ACTIVITY_LIMIT\)\}/);
   assert.match(activityCard, /data-visible-rows="5"/);
-  assert.match(historyCard, /data-visible-rows=\{String\(LOGIN_HISTORY_VISIBLE_ROWS\)\}/);
 });
 
 test("loading, empty and error states are all present with retry", () => {
-  for (const source of [activityCard, historyCard]) {
+  for (const source of [activityCard, loginCard]) {
     assert.match(source, /isPending/);
     assert.match(source, /isError/);
     assert.match(source, /EmptyState/);
@@ -123,14 +119,18 @@ test("loading, empty and error states are all present with retry", () => {
     assert.match(source, /meErrorText\(/);
   }
   assert.match(activityCard, /me\.subscription\.activity\.empty/);
-  assert.match(historyCard, /me\.loginHistory\.empty/);
+  assert.match(loginCard, /me\.loginHistory\.empty/);
 });
 
-test("390px rows wrap or truncate instead of overflowing", () => {
-  for (const source of [activityCard, historyCard]) {
-    assert.match(source, /flex flex-wrap items-start justify-between/);
+test("390px rows use two compact lines, sm+ rows use one", () => {
+  assert.match(activityCard, /flex flex-wrap items-start justify-between/);
+  assert.match(activityList, /grid grid-cols-\[minmax\(0,1fr\)_auto\]/);
+  assert.match(activityList, /sm:grid-cols-\[/);
+  assert.match(activityList, /col-span-2 row-start-2/);
+  assert.match(activityList, /sm:hidden/);
+  for (const source of [activityCard, activityList]) {
     assert.match(source, /min-w-0/);
     assert.match(source, /truncate/);
-    assert.match(source, /shrink-0/);
   }
+  assert.match(activityList, /whitespace-nowrap/);
 });

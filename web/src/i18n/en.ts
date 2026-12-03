@@ -4088,6 +4088,7 @@ const en = {
     current: "This device",
     signedInAt: "Signed in {time}",
     lastSeen: "Last active {time}",
+    lastSeenShort: "Active {time}",
     unknownIp: "IP unknown",
     unknownDevice: "Unknown device",
     countOne: "1 device",
@@ -4265,13 +4266,11 @@ const en = {
       },
     },
     loginCard: {
-      title: "Sign-in devices & history",
-      devices: "Signed-in devices",
-      recentLogins: "Recent sign-ins",
+      title: "Sign-in activity",
+      historyUnavailable: "Sign-in history is unavailable",
     },
     loginHistory: {
       empty: "No sign-in history yet",
-      loadFailed: "Could not load sign-in history",
       loadError: "Could not load the sign-in history. Please try again.",
       newIp: "New IP",
       newIpTitle: "First sign-in from this IP",

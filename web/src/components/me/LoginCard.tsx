@@ -1,8 +1,14 @@
 import { useState } from "react";
-import { InfoIcon, Loader2Icon, LogInIcon, LogOutIcon } from "lucide-react";
+import {
+  InfoIcon,
+  Loader2Icon,
+  LogInIcon,
+  LogOutIcon,
+  MonitorSmartphoneIcon,
+} from "lucide-react";
 import { toast } from "sonner";
 import { EmptyState, ListError } from "@/components/common";
-import { SessionList } from "@/components/sessions/SessionList";
+import { LoginActivityList } from "@/components/me/LoginActivityList";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -14,7 +20,6 @@ import {
   AlertDialogMedia,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -26,13 +31,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { LoginSession } from "@/lib/api";
 import { errorText } from "@/lib/errors";
 import { useFocusReturn } from "@/lib/focusReturn";
-import {
-  LOGIN_HISTORY_VISIBLE_ROWS,
-  activityTime,
-  isNewIp,
-  loginDeviceLabel,
-  textOrDash,
-} from "@/lib/meActivity";
+import { mergeLoginActivity } from "@/lib/loginActivity";
 import { meErrorText } from "@/lib/meError";
 import {
   useLoginHistory,
@@ -47,26 +46,22 @@ import {
 } from "@/lib/sessions";
 import { t, useI18n } from "@/i18n";
 
-/**
- * 两个区块的限高：卡整体控制在 ~550px 内，超出的行各自在区块内滚动。
- * 桌面略高，390 收一档，避免整页被登录信息拉长后又把单行挤窄。
- */
-const DEVICES_SCROLL_HEIGHT = "max-h-[190px] sm:max-h-[210px]";
-const HISTORY_SCROLL_HEIGHT = "max-h-[170px] sm:max-h-[190px]";
-
 /** 把当前会话踢掉后立即跳登录页：Cookie 已由后端清除。 */
 function leaveToLogin() {
   window.location.assign("/login");
 }
 
 /**
- * 用户端「登录」卡：当前设备（会话）+ 最近登录记录合并为一张卡。
+ * 用户端「登录活动」卡：活跃会话与历史登录合成一份时间线。
  *
- * 两个区块各自一条查询、各自四态：会话失败只影响设备区，历史失败只影响
- * 记录区，互不拖垮；设备操作（单个退出 / 退出其他设备）始终可用。
+ * 会话行代表还在线上的设备（当前设备徽章、单条退出），历史行代表已经结束
+ * 的登录；与活跃会话 UA + IP 完全相同的历史行不再重复出现。列表按时间倒序，
+ * 当前设备固定第一，最多 12 行并在卡内滚动。
  *
- * 设备多 / 记录多时只滚各自的列表，卡头与两个小标题始终在滚动区外；
- * 列表可键盘聚焦（`tabIndex=0`），聚焦后方向键 / PageDown 可滚动。
+ * 状态隔离：
+ * - 会话失败 → 整卡错误 + 重试（没有设备信息时不展示半份时间线）；
+ * - 历史失败 → 会话行照常展示，列表底部一行小字 + 重试，不抛整卡错误；
+ * - 两者都无数据 → 单条空态。
  */
 export function LoginCard() {
   useI18n();
@@ -82,10 +77,7 @@ export function LoginCard() {
   const hasOthers = hasOtherSessions(rows);
   const onlyCurrent =
     !sessions.isPending && !sessions.isError && rows.length > 0 && !hasOthers;
-  const historyRows = (history.data?.items ?? []).slice(
-    0,
-    LOGIN_HISTORY_VISIBLE_ROWS,
-  );
+  const items = mergeLoginActivity(rows, history.data?.items ?? []);
 
   async function handleRevoke(session: LoginSession) {
     try {
@@ -116,186 +108,110 @@ export function LoginCard() {
 
   return (
     <Card data-slot="me-login-card" className="gap-0 py-0">
-      <CardHeader className="px-4 pb-2 pt-4">
-        <CardTitle className="text-sm font-medium">
-          {t("me.loginCard.title")}
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 pb-3 pt-4">
+        <CardTitle className="flex min-w-0 items-center gap-2 text-sm font-medium">
+          <LogInIcon
+            className="size-4 shrink-0 text-muted-foreground"
+            aria-hidden="true"
+          />
+          <span className="truncate">{t("me.loginCard.title")}</span>
         </CardTitle>
+        <Button
+          data-slot="me-revoke-others"
+          variant="outline"
+          size="sm"
+          className="shrink-0 whitespace-nowrap"
+          disabled={!hasOthers || revokeOthers.isPending}
+          title={hasOthers ? undefined : t("sessions.onlyCurrent")}
+          aria-describedby={onlyCurrent ? "me-only-current" : undefined}
+          onClick={(event) => {
+            focusReturn.rememberFromEvent(event);
+            setConfirmOthers(true);
+          }}
+        >
+          {revokeOthers.isPending ? (
+            <Loader2Icon className="size-3.5 animate-spin" aria-hidden="true" />
+          ) : (
+            <LogOutIcon className="size-3.5" aria-hidden="true" />
+          )}
+          {revokeOthers.isPending
+            ? t("sessions.kicking")
+            : t("sessions.kickOthers")}
+        </Button>
       </CardHeader>
       <CardContent className="px-4 pb-4">
-        {/* 上半：当前已登录设备；动作跟在区块小标题右侧。 */}
-        <section
-          data-slot="me-login-devices-section"
-          aria-labelledby="me-login-devices-heading"
-          className="space-y-2"
-        >
-          <div className="flex min-h-7 items-center justify-between gap-3">
-            <h3
-              id="me-login-devices-heading"
-              data-slot="me-login-devices-heading"
-              className="min-w-0 truncate text-xs font-medium text-muted-foreground"
-            >
-              {t("me.loginCard.devices")}
-            </h3>
-            <Button
-              data-slot="me-revoke-others"
-              variant="outline"
-              size="sm"
-              className="shrink-0 whitespace-nowrap"
-              disabled={!hasOthers || revokeOthers.isPending}
-              title={hasOthers ? undefined : t("sessions.onlyCurrent")}
-              aria-describedby={onlyCurrent ? "me-only-current" : undefined}
-              onClick={(event) => {
-                focusReturn.rememberFromEvent(event);
-                setConfirmOthers(true);
-              }}
-            >
-              {revokeOthers.isPending ? (
-                <Loader2Icon
-                  className="size-3.5 animate-spin"
-                  aria-hidden="true"
-                />
-              ) : (
-                <LogOutIcon className="size-3.5" aria-hidden="true" />
-              )}
-              {revokeOthers.isPending
-                ? t("sessions.kicking")
-                : t("sessions.kickOthers")}
-            </Button>
+        {sessions.isPending ? (
+          <div className="space-y-2" aria-busy="true">
+            {[0, 1, 2].map((index) => (
+              <Skeleton key={index} className="h-16 w-full rounded-xl" />
+            ))}
           </div>
-          <SessionList
-            sessions={rows}
-            pending={sessions.isPending}
-            error={sessions.isError ? sessions.error : null}
-            errorText={
-              sessions.isError
-                ? errorText(sessions.error, t("sessions.loadError"))
-                : undefined
-            }
+        ) : sessions.isError ? (
+          <ListError
+            title={t("sessions.loadFailed")}
+            message={errorText(sessions.error, t("sessions.loadError"))}
+            retrying={sessions.isFetching}
             onRetry={() => void sessions.refetch()}
-            onRevoke={handleRevoke}
-            revokingId={revoke.isPending ? revoke.variables : null}
-            protectCurrent
-            emptySize="sm"
-            scrollable
-            scrollClassName={DEVICES_SCROLL_HEIGHT}
-            listLabel={t("me.loginCard.devices")}
           />
+        ) : (
+          <div className="space-y-2">
+            {items.length === 0 ? (
+              <EmptyState
+                icon={MonitorSmartphoneIcon}
+                title={t("me.loginHistory.empty")}
+                size="sm"
+              />
+            ) : (
+              <LoginActivityList
+                items={items}
+                label={t("me.loginCard.title")}
+                onRevoke={handleRevoke}
+                revokingId={revoke.isPending ? revoke.variables : null}
+              />
+            )}
 
-          {onlyCurrent ? (
-            <p
-              id="me-only-current"
-              data-slot="me-only-current"
-              className="flex items-center gap-1.5 rounded-lg bg-muted/40 px-3 py-2 text-xs text-muted-foreground"
-            >
-              <InfoIcon className="size-3.5 shrink-0" aria-hidden="true" />
-              {t("sessions.onlyCurrent")}
-            </p>
-          ) : null}
-        </section>
+            {onlyCurrent ? (
+              <p
+                id="me-only-current"
+                data-slot="me-only-current"
+                className="flex items-center gap-1.5 rounded-lg bg-muted/40 px-3 py-2 text-xs text-muted-foreground"
+              >
+                <InfoIcon className="size-3.5 shrink-0" aria-hidden="true" />
+                {t("sessions.onlyCurrent")}
+              </p>
+            ) : null}
 
-        <div
-          data-slot="me-login-divider"
-          role="separator"
-          aria-orientation="horizontal"
-          className="my-3 h-px bg-border"
-        />
-
-        {/* 下半：最近 10 条登录记录；历史查询失败不进入上面的设备区。 */}
-        <section
-          data-slot="me-login-history-section"
-          aria-labelledby="me-login-history-heading"
-          className="space-y-2"
-        >
-          <div className="flex min-h-7 items-center justify-between gap-3">
-            <h3
-              id="me-login-history-heading"
-              data-slot="me-login-history-heading"
-              className="flex min-w-0 items-center gap-1.5 truncate text-xs font-medium text-muted-foreground"
-            >
-              <LogInIcon className="size-3.5 shrink-0" aria-hidden="true" />
-              {t("me.loginCard.recentLogins")}
-            </h3>
+            {history.isError ? (
+              <div
+                data-slot="me-login-history-unavailable"
+                title={meErrorText(history.error, t("me.loginHistory.loadError"))}
+                className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 text-xs text-muted-foreground"
+              >
+                <InfoIcon className="size-3.5 shrink-0" aria-hidden="true" />
+                <span className="min-w-0">
+                  {t("me.loginCard.historyUnavailable")}
+                </span>
+                <Button
+                  data-slot="me-login-history-retry"
+                  variant="link"
+                  size="sm"
+                  className="h-auto shrink-0 px-0 text-xs"
+                  disabled={history.isFetching}
+                  aria-busy={history.isFetching}
+                  onClick={() => void history.refetch()}
+                >
+                  {history.isFetching ? (
+                    <Loader2Icon
+                      className="size-3 animate-spin"
+                      aria-hidden="true"
+                    />
+                  ) : null}
+                  {t("common.retry")}
+                </Button>
+              </div>
+            ) : null}
           </div>
-          {history.isPending ? (
-            <div className="space-y-2" aria-busy="true">
-              {[0, 1, 2].map((index) => (
-                <Skeleton key={index} className="h-12 w-full rounded-lg" />
-              ))}
-            </div>
-          ) : history.isError ? (
-            <ListError
-              title={t("me.loginHistory.loadFailed")}
-              message={meErrorText(
-                history.error,
-                t("me.loginHistory.loadError"),
-              )}
-              retrying={history.isFetching}
-              onRetry={() => void history.refetch()}
-              className="py-6"
-            />
-          ) : historyRows.length === 0 ? (
-            <EmptyState
-              icon={LogInIcon}
-              title={t("me.loginHistory.empty")}
-            />
-          ) : (
-            <ul
-              data-slot="me-login-history-scroll"
-              data-visible-rows={String(LOGIN_HISTORY_VISIBLE_ROWS)}
-              tabIndex={0}
-              aria-label={t("me.loginCard.recentLogins")}
-              className={`${HISTORY_SCROLL_HEIGHT} divide-y divide-border overflow-y-auto overscroll-y-contain rounded-xl border pb-1`}
-            >
-              {historyRows.map((row) => {
-                const time = activityTime(row.at);
-                return (
-                  <li
-                    key={row.id}
-                    data-slot="me-login-history-row"
-                    data-new-ip={isNewIp(row.is_new_ip) ? "true" : undefined}
-                    className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 px-3 py-3"
-                  >
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                        <span
-                          className="min-w-0 break-words text-sm font-medium"
-                          title={row.user_agent ?? undefined}
-                        >
-                          {loginDeviceLabel(row.browser, row.os)}
-                        </span>
-                        {isNewIp(row.is_new_ip) ? (
-                          <Badge
-                            data-slot="me-login-history-new-ip"
-                            variant="outline"
-                            title={t("me.loginHistory.newIpTitle")}
-                            className="h-5 border-warning/30 bg-warning/10 font-normal text-warning"
-                          >
-                            {t("me.loginHistory.newIp")}
-                          </Badge>
-                        ) : null}
-                      </div>
-                      <p
-                        data-slot="me-login-history-ip"
-                        className="truncate font-mono type-micro text-muted-foreground"
-                        title={row.ip ?? t("sessions.unknownIp")}
-                      >
-                        {textOrDash(row.ip)}
-                      </p>
-                    </div>
-                    <time
-                      data-slot="me-login-history-time"
-                      dateTime={new Date(row.at * 1000).toISOString()}
-                      title={time.absolute}
-                      className="shrink-0 text-xs text-muted-foreground tabular-nums"
-                    >
-                      {time.relative}
-                    </time>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
+        )}
       </CardContent>
 
       <AlertDialog

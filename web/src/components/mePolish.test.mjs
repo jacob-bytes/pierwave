@@ -153,22 +153,23 @@ test("nodes are a responsive tile grid: 390 one column, sm 2, lg 3", () => {
 });
 
 // ---------------------------------------------------------------------------
-// 登录卡：设备区块的小标题左、退出其他设备右，同一行
+// 登录卡：卡标题左、退出其他设备右，同一行；列表里没有第二个标题
 // ---------------------------------------------------------------------------
-test("login action sits beside its section heading, outside the device list", () => {
+test("login action sits beside the card title, outside the activity list", () => {
   const source = read("components/me/LoginCard.tsx");
-  // 合并卡里「退出其他设备」属于设备区块：小标题左、动作右，同一行。
-  assert.match(source, /data-slot="me-login-devices-heading"/);
+  // 合并成一份时间线后只剩卡标题：标题左、动作右，同一行。
+  assert.match(source, /data-slot="me-login-card"/);
+  assert.match(source, /t\("me\.loginCard\.title"\)/);
   assert.match(source, /data-slot="me-revoke-others"/);
   assert.match(source, /shrink-0 whitespace-nowrap/);
-  const heading = source.indexOf('data-slot="me-login-devices-heading"');
+  const title = source.indexOf('t("me.loginCard.title")');
   const button = source.indexOf('data-slot="me-revoke-others"');
-  const list = source.indexOf("<SessionList");
-  assert.ok(heading >= 0 && button > heading && button < list);
-  // SessionList 不再自己渲染「退出其他设备」。
-  const sessions = read("components/sessions/SessionList.tsx");
-  assert.equal(sessions.includes("kickOthers"), false);
-  assert.equal(sessions.includes("onRevokeOthers"), false);
+  const list = source.indexOf("<LoginActivityList");
+  assert.ok(title >= 0 && button > title && button < list);
+  // 列表不再自己渲染「退出其他设备」。
+  const listSource = read("components/me/LoginActivityList.tsx");
+  assert.equal(listSource.includes("kickOthers"), false);
+  assert.equal(listSource.includes("onRevokeOthers"), false);
 });
 
 // ---------------------------------------------------------------------------
