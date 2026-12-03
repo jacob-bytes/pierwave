@@ -910,6 +910,8 @@ async function runNodeFlow() {
     );
 
     // 长名称两行截断：line-clamp-2 + overflow hidden，磁贴高度不随文本增长。
+    // 上限从 110 调到 150：磁贴新增了 24px 的节点状态行（在线/离线 + 延迟 +
+    // 24h 可用率），截断行为本身不变。
     const longTile = await page.evaluate(() => {
       const tile = [...document.querySelectorAll('[data-slot="me-node-tile"]')]
         .find((item) => (item.textContent ?? "").includes("Long node name"));
@@ -929,7 +931,7 @@ async function runNodeFlow() {
       longTile?.lineClamp === "2" &&
         longTile.overflow === "hidden" &&
         longTile.height <= longTile.lineHeight * 2 + 1 &&
-        longTile.tileHeight <= 110,
+        longTile.tileHeight <= 150,
       JSON.stringify(longTile),
     );
 

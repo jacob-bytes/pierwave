@@ -1,0 +1,2048 @@
+{
+  "base": "http://127.0.0.1:50684",
+  "dist": "web/dist",
+  "generatedAt": "2026-12-03T13:49:29.318Z",
+  "screenshots": [
+    "plan-limited-1440-dark.png",
+    "plan-unlimited-null-1440-dark.png",
+    "plan-unlimited-zero-1440-dark.png",
+    "overview-1440-dark.png",
+    "node-usage-1440-dark.png",
+    "subscription-1440-dark.png",
+    "nodes-status-1440-dark.png",
+    "plan-limited-390-dark.png",
+    "plan-unlimited-null-390-dark.png",
+    "plan-unlimited-zero-390-dark.png",
+    "overview-390-dark.png",
+    "node-usage-390-dark.png",
+    "subscription-390-dark.png",
+    "nodes-status-390-dark.png",
+    "plan-limited-1440-light.png",
+    "plan-unlimited-null-1440-light.png",
+    "plan-unlimited-zero-1440-light.png",
+    "overview-1440-light.png",
+    "node-usage-1440-light.png",
+    "subscription-1440-light.png",
+    "nodes-status-1440-light.png",
+    "plan-limited-390-light.png",
+    "plan-unlimited-null-390-light.png",
+    "plan-unlimited-zero-390-light.png",
+    "overview-390-light.png",
+    "node-usage-390-light.png",
+    "subscription-390-light.png",
+    "nodes-status-390-light.png",
+    "en-overview-390-dark.png",
+    "en-nodes-390-dark.png"
+  ],
+  "checks": [
+    {
+      "name": "limited-1440-dark: 限速文案 = 限速 2 Mbps",
+      "ok": true,
+      "detail": "限速 2 Mbps"
+    },
+    {
+      "name": "limited-1440-dark: data-limited 正确",
+      "ok": true,
+      "detail": "true"
+    },
+    {
+      "name": "limited-1440-dark: 套餐卡无横向溢出",
+      "ok": true,
+      "detail": "{\"top\":147.390625,\"bottom\":390.765625,\"left\":148,\"right\":1348,\"width\":1200,\"height\":243.375,\"scrollWidth\":1200,\"clientWidth\":1200}"
+    },
+    {
+      "name": "limited-1440-dark: 页面无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":1440}"
+    },
+    {
+      "name": "limited-1440-dark: 限速脚注在统计区下方（不挤到期行）",
+      "ok": true,
+      "detail": "{\"expiry\":{\"top\":198.984375,\"bottom\":226.375,\"left\":340,\"right\":1324,\"width\":984,\"height\":27.390625},\"stats\":{\"top\":242.375,\"bottom\":342.765625,\"left\":340,\"right\":1324,\"width\":984,\"height\":100.390625},\"speed\":{\"top\":350.765625,\"bottom\":366.765625,\"left\":340,\"right\":1324,\"width\":984,\"height\":16}}"
+    },
+    {
+      "name": "limited-1440-dark: 到期行仍在卡内",
+      "ok": true,
+      "detail": "{\"card\":{\"top\":147.390625,\"bottom\":390.765625,\"left\":148,\"right\":1348,\"width\":1200,\"height\":243.375,\"scrollWidth\":1200,\"clientWidth\":1200},\"expiry\":{\"top\":198.984375,\"bottom\":226.375,\"left\":340,\"right\":1324,\"width\":984,\"height\":27.390625}}"
+    },
+    {
+      "name": "plan-limited-1440-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "unlimited-null-1440-dark: 限速文案 = 不限速",
+      "ok": true,
+      "detail": "不限速"
+    },
+    {
+      "name": "unlimited-null-1440-dark: data-limited 正确",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "unlimited-null-1440-dark: 套餐卡无横向溢出",
+      "ok": true,
+      "detail": "{\"top\":147.390625,\"bottom\":390.765625,\"left\":148,\"right\":1348,\"width\":1200,\"height\":243.375,\"scrollWidth\":1200,\"clientWidth\":1200}"
+    },
+    {
+      "name": "unlimited-null-1440-dark: 页面无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":1440}"
+    },
+    {
+      "name": "unlimited-null-1440-dark: 限速脚注在统计区下方（不挤到期行）",
+      "ok": true,
+      "detail": "{\"expiry\":{\"top\":198.984375,\"bottom\":226.375,\"left\":340,\"right\":1324,\"width\":984,\"height\":27.390625},\"stats\":{\"top\":242.375,\"bottom\":342.765625,\"left\":340,\"right\":1324,\"width\":984,\"height\":100.390625},\"speed\":{\"top\":350.765625,\"bottom\":366.765625,\"left\":340,\"right\":1324,\"width\":984,\"height\":16}}"
+    },
+    {
+      "name": "unlimited-null-1440-dark: 到期行仍在卡内",
+      "ok": true,
+      "detail": "{\"card\":{\"top\":147.390625,\"bottom\":390.765625,\"left\":148,\"right\":1348,\"width\":1200,\"height\":243.375,\"scrollWidth\":1200,\"clientWidth\":1200},\"expiry\":{\"top\":198.984375,\"bottom\":226.375,\"left\":340,\"right\":1324,\"width\":984,\"height\":27.390625}}"
+    },
+    {
+      "name": "plan-unlimited-null-1440-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "unlimited-zero-1440-dark: 限速文案 = 不限速",
+      "ok": true,
+      "detail": "不限速"
+    },
+    {
+      "name": "unlimited-zero-1440-dark: data-limited 正确",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "unlimited-zero-1440-dark: 套餐卡无横向溢出",
+      "ok": true,
+      "detail": "{\"top\":147.390625,\"bottom\":390.765625,\"left\":148,\"right\":1348,\"width\":1200,\"height\":243.375,\"scrollWidth\":1200,\"clientWidth\":1200}"
+    },
+    {
+      "name": "unlimited-zero-1440-dark: 页面无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":1440}"
+    },
+    {
+      "name": "unlimited-zero-1440-dark: 限速脚注在统计区下方（不挤到期行）",
+      "ok": true,
+      "detail": "{\"expiry\":{\"top\":198.984375,\"bottom\":226.375,\"left\":340,\"right\":1324,\"width\":984,\"height\":27.390625},\"stats\":{\"top\":242.375,\"bottom\":342.765625,\"left\":340,\"right\":1324,\"width\":984,\"height\":100.390625},\"speed\":{\"top\":350.765625,\"bottom\":366.765625,\"left\":340,\"right\":1324,\"width\":984,\"height\":16}}"
+    },
+    {
+      "name": "unlimited-zero-1440-dark: 到期行仍在卡内",
+      "ok": true,
+      "detail": "{\"card\":{\"top\":147.390625,\"bottom\":390.765625,\"left\":148,\"right\":1348,\"width\":1200,\"height\":243.375,\"scrollWidth\":1200,\"clientWidth\":1200},\"expiry\":{\"top\":198.984375,\"bottom\":226.375,\"left\":340,\"right\":1324,\"width\":984,\"height\":27.390625}}"
+    },
+    {
+      "name": "plan-unlimited-zero-1440-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "overview-1440-dark: 节点用量卡标题",
+      "ok": true,
+      "detail": "{\"title\":\"近 7 天节点用量\",\"top\":\"Top 5\"}"
+    },
+    {
+      "name": "overview-1440-dark: Top 5（第 6 行不出现）",
+      "ok": true,
+      "detail": "[\"香港 01\",\"已删除\",\"新加坡 01\",\"洛杉矶 01\",\"香港 02\"]"
+    },
+    {
+      "name": "overview-1440-dark: 名称顺序与用量降序一致",
+      "ok": true,
+      "detail": "[\"香港 01\",\"已删除\",\"新加坡 01\",\"洛杉矶 01\",\"香港 02\"]"
+    },
+    {
+      "name": "overview-1440-dark: 已删除行有标记",
+      "ok": true,
+      "detail": "{\"name\":\"已删除\",\"text\":\"已删除12.1 GB · 26%\",\"deleted\":\"true\",\"percent\":\"26\",\"ariaLabel\":\"已删除，近 7 天用量 12.1 GB，占 26%\",\"width\":\"26%\",\"rowRight\":621.59375,\"barRight\":621.59375}"
+    },
+    {
+      "name": "overview-1440-dark: 占比条宽度 = share",
+      "ok": true,
+      "detail": "[[\"40\",\"40%\",\"香港 0118.4 GB · 40%\"],[\"26\",\"26%\",\"已删除12.1 GB · 26%\"],[\"19\",\"19%\",\"新加坡 018.6 GB · 19%\"],[\"9\",\"9%\",\"洛杉矶 014.2 GB · 9%\"],[\"4\",\"4%\",\"香港 022 GB · 4%\"]]"
+    },
+    {
+      "name": "overview-1440-dark: 占比条不超出卡片",
+      "ok": true,
+      "detail": "{\"card\":{\"left\":148,\"right\":1348,\"width\":1200,\"height\":101.59375,\"scrollWidth\":1200,\"clientWidth\":1200},\"rows\":[384.796875,621.59375,858.390625,1095.1875,1332]}"
+    },
+    {
+      "name": "overview-1440-dark: 页面无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":1440}"
+    },
+    {
+      "name": "overview-1440-dark: 用量卡高度保持紧凑（102px）",
+      "ok": true,
+      "detail": "{\"left\":148,\"right\":1348,\"width\":1200,\"height\":101.59375,\"scrollWidth\":1200,\"clientWidth\":1200}"
+    },
+    {
+      "name": "overview-1440-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "nodes-1440-dark: 汇总 = 在线 4 / 6 · 平均延迟 66 ms",
+      "ok": true,
+      "detail": "{\"summary\":\"在线 4 / 6 · 平均延迟 66 ms\",\"online\":\"4\",\"total\":\"6\"}"
+    },
+    {
+      "name": "nodes-1440-dark: 每枚磁贴都有状态行（6/6）",
+      "ok": true,
+      "detail": "[\"离线\",\"在线\",\"离线\",\"在线\",\"在线\",\"在线\"]"
+    },
+    {
+      "name": "nodes-1440-dark: 在线 / 离线 / 无数据三种状态行正确",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "nodes-1440-dark: 状态点颜色沿用 success / destructive 且不只靠颜色",
+      "ok": true,
+      "detail": "[{\"tone\":\"offline\",\"label\":\"离线\"},{\"tone\":\"online\",\"label\":\"在线\"},{\"tone\":\"offline\",\"label\":\"离线\"},{\"tone\":\"online\",\"label\":\"在线\"},{\"tone\":\"online\",\"label\":\"在线\"},{\"tone\":\"online\",\"label\":\"在线\"}]"
+    },
+    {
+      "name": "nodes-1440-dark: 节点卡不横向溢出",
+      "ok": true,
+      "detail": "{\"card\":{\"left\":148,\"right\":1348,\"width\":1200,\"height\":451.265625,\"scrollWidth\":1200,\"clientWidth\":1200},\"tiles\":[548,940,1332,548,940,1332]}"
+    },
+    {
+      "name": "nodes-1440-dark: 页面无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":1440}"
+    },
+    {
+      "name": "nodes-1440-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "limited-390-dark: 限速文案 = 限速 2 Mbps",
+      "ok": true,
+      "detail": "限速 2 Mbps"
+    },
+    {
+      "name": "limited-390-dark: data-limited 正确",
+      "ok": true,
+      "detail": "true"
+    },
+    {
+      "name": "limited-390-dark: 套餐卡无横向溢出",
+      "ok": true,
+      "detail": "{\"top\":80,\"bottom\":438.375,\"left\":24,\"right\":366,\"width\":342,\"height\":358.375,\"scrollWidth\":342,\"clientWidth\":342}"
+    },
+    {
+      "name": "limited-390-dark: 页面无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":390}"
+    },
+    {
+      "name": "limited-390-dark: 限速脚注在统计区下方（不挤到期行）",
+      "ok": true,
+      "detail": "{\"expiry\":{\"top\":249.59375,\"bottom\":276.984375,\"left\":38,\"right\":352,\"width\":314,\"height\":27.390625},\"stats\":{\"top\":284.984375,\"bottom\":400.375,\"left\":38,\"right\":352,\"width\":314,\"height\":115.390625},\"speed\":{\"top\":408.375,\"bottom\":424.375,\"left\":38,\"right\":352,\"width\":314,\"height\":16}}"
+    },
+    {
+      "name": "limited-390-dark: 到期行仍在卡内",
+      "ok": true,
+      "detail": "{\"card\":{\"top\":80,\"bottom\":438.375,\"left\":24,\"right\":366,\"width\":342,\"height\":358.375,\"scrollWidth\":342,\"clientWidth\":342},\"expiry\":{\"top\":249.59375,\"bottom\":276.984375,\"left\":38,\"right\":352,\"width\":314,\"height\":27.390625}}"
+    },
+    {
+      "name": "plan-limited-390-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "unlimited-null-390-dark: 限速文案 = 不限速",
+      "ok": true,
+      "detail": "不限速"
+    },
+    {
+      "name": "unlimited-null-390-dark: data-limited 正确",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "unlimited-null-390-dark: 套餐卡无横向溢出",
+      "ok": true,
+      "detail": "{\"top\":80,\"bottom\":438.375,\"left\":24,\"right\":366,\"width\":342,\"height\":358.375,\"scrollWidth\":342,\"clientWidth\":342}"
+    },
+    {
+      "name": "unlimited-null-390-dark: 页面无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":390}"
+    },
+    {
+      "name": "unlimited-null-390-dark: 限速脚注在统计区下方（不挤到期行）",
+      "ok": true,
+      "detail": "{\"expiry\":{\"top\":249.59375,\"bottom\":276.984375,\"left\":38,\"right\":352,\"width\":314,\"height\":27.390625},\"stats\":{\"top\":284.984375,\"bottom\":400.375,\"left\":38,\"right\":352,\"width\":314,\"height\":115.390625},\"speed\":{\"top\":408.375,\"bottom\":424.375,\"left\":38,\"right\":352,\"width\":314,\"height\":16}}"
+    },
+    {
+      "name": "unlimited-null-390-dark: 到期行仍在卡内",
+      "ok": true,
+      "detail": "{\"card\":{\"top\":80,\"bottom\":438.375,\"left\":24,\"right\":366,\"width\":342,\"height\":358.375,\"scrollWidth\":342,\"clientWidth\":342},\"expiry\":{\"top\":249.59375,\"bottom\":276.984375,\"left\":38,\"right\":352,\"width\":314,\"height\":27.390625}}"
+    },
+    {
+      "name": "plan-unlimited-null-390-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "unlimited-zero-390-dark: 限速文案 = 不限速",
+      "ok": true,
+      "detail": "不限速"
+    },
+    {
+      "name": "unlimited-zero-390-dark: data-limited 正确",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "unlimited-zero-390-dark: 套餐卡无横向溢出",
+      "ok": true,
+      "detail": "{\"top\":80,\"bottom\":438.375,\"left\":24,\"right\":366,\"width\":342,\"height\":358.375,\"scrollWidth\":342,\"clientWidth\":342}"
+    },
+    {
+      "name": "unlimited-zero-390-dark: 页面无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":390}"
+    },
+    {
+      "name": "unlimited-zero-390-dark: 限速脚注在统计区下方（不挤到期行）",
+      "ok": true,
+      "detail": "{\"expiry\":{\"top\":249.59375,\"bottom\":276.984375,\"left\":38,\"right\":352,\"width\":314,\"height\":27.390625},\"stats\":{\"top\":284.984375,\"bottom\":400.375,\"left\":38,\"right\":352,\"width\":314,\"height\":115.390625},\"speed\":{\"top\":408.375,\"bottom\":424.375,\"left\":38,\"right\":352,\"width\":314,\"height\":16}}"
+    },
+    {
+      "name": "unlimited-zero-390-dark: 到期行仍在卡内",
+      "ok": true,
+      "detail": "{\"card\":{\"top\":80,\"bottom\":438.375,\"left\":24,\"right\":366,\"width\":342,\"height\":358.375,\"scrollWidth\":342,\"clientWidth\":342},\"expiry\":{\"top\":249.59375,\"bottom\":276.984375,\"left\":38,\"right\":352,\"width\":314,\"height\":27.390625}}"
+    },
+    {
+      "name": "plan-unlimited-zero-390-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "overview-390-dark: 节点用量卡标题",
+      "ok": true,
+      "detail": "{\"title\":\"近 7 天节点用量\",\"top\":\"Top 5\"}"
+    },
+    {
+      "name": "overview-390-dark: Top 5（第 6 行不出现）",
+      "ok": true,
+      "detail": "[\"香港 01\",\"已删除\",\"新加坡 01\",\"洛杉矶 01\",\"香港 02\"]"
+    },
+    {
+      "name": "overview-390-dark: 名称顺序与用量降序一致",
+      "ok": true,
+      "detail": "[\"香港 01\",\"已删除\",\"新加坡 01\",\"洛杉矶 01\",\"香港 02\"]"
+    },
+    {
+      "name": "overview-390-dark: 已删除行有标记",
+      "ok": true,
+      "detail": "{\"name\":\"已删除\",\"text\":\"已删除12.1 GB · 26%\",\"deleted\":\"true\",\"percent\":\"26\",\"ariaLabel\":\"已删除，近 7 天用量 12.1 GB，占 26%\",\"width\":\"26%\",\"rowRight\":350,\"barRight\":350}"
+    },
+    {
+      "name": "overview-390-dark: 占比条宽度 = share",
+      "ok": true,
+      "detail": "[[\"40\",\"40%\",\"香港 0118.4 GB · 40%\"],[\"26\",\"26%\",\"已删除12.1 GB · 26%\"],[\"19\",\"19%\",\"新加坡 018.6 GB · 19%\"],[\"9\",\"9%\",\"洛杉矶 014.2 GB · 9%\"],[\"4\",\"4%\",\"香港 022 GB · 4%\"]]"
+    },
+    {
+      "name": "overview-390-dark: 占比条不超出卡片",
+      "ok": true,
+      "detail": "{\"card\":{\"left\":24,\"right\":366,\"width\":342,\"height\":267.96875,\"scrollWidth\":342,\"clientWidth\":342},\"rows\":[350,350,350,350,350]}"
+    },
+    {
+      "name": "overview-390-dark: 页面无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":390}"
+    },
+    {
+      "name": "overview-390-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "nodes-390-dark: 汇总 = 在线 4 / 6 · 平均延迟 66 ms",
+      "ok": true,
+      "detail": "{\"summary\":\"在线 4 / 6 · 平均延迟 66 ms\",\"online\":\"4\",\"total\":\"6\"}"
+    },
+    {
+      "name": "nodes-390-dark: 每枚磁贴都有状态行（6/6）",
+      "ok": true,
+      "detail": "[\"离线\",\"在线\",\"离线\",\"在线\",\"在线\",\"在线\"]"
+    },
+    {
+      "name": "nodes-390-dark: 在线 / 离线 / 无数据三种状态行正确",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "nodes-390-dark: 状态点颜色沿用 success / destructive 且不只靠颜色",
+      "ok": true,
+      "detail": "[{\"tone\":\"offline\",\"label\":\"离线\"},{\"tone\":\"online\",\"label\":\"在线\"},{\"tone\":\"offline\",\"label\":\"离线\"},{\"tone\":\"online\",\"label\":\"在线\"},{\"tone\":\"online\",\"label\":\"在线\"},{\"tone\":\"online\",\"label\":\"在线\"}]"
+    },
+    {
+      "name": "nodes-390-dark: 节点卡不横向溢出",
+      "ok": true,
+      "detail": "{\"card\":{\"left\":24,\"right\":366,\"width\":342,\"height\":1067.640625,\"scrollWidth\":342,\"clientWidth\":342},\"tiles\":[350,350,350,350,350,350]}"
+    },
+    {
+      "name": "nodes-390-dark: 页面无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":390}"
+    },
+    {
+      "name": "nodes-390-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "limited-1440-light: 限速文案 = 限速 2 Mbps",
+      "ok": true,
+      "detail": "限速 2 Mbps"
+    },
+    {
+      "name": "limited-1440-light: data-limited 正确",
+      "ok": true,
+      "detail": "true"
+    },
+    {
+      "name": "limited-1440-light: 套餐卡无横向溢出",
+      "ok": true,
+      "detail": "{\"top\":147.390625,\"bottom\":390.765625,\"left\":148,\"right\":1348,\"width\":1200,\"height\":243.375,\"scrollWidth\":1200,\"clientWidth\":1200}"
+    },
+    {
+      "name": "limited-1440-light: 页面无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":1440}"
+    },
+    {
+      "name": "limited-1440-light: 限速脚注在统计区下方（不挤到期行）",
+      "ok": true,
+      "detail": "{\"expiry\":{\"top\":198.984375,\"bottom\":226.375,\"left\":340,\"right\":1324,\"width\":984,\"height\":27.390625},\"stats\":{\"top\":242.375,\"bottom\":342.765625,\"left\":340,\"right\":1324,\"width\":984,\"height\":100.390625},\"speed\":{\"top\":350.765625,\"bottom\":366.765625,\"left\":340,\"right\":1324,\"width\":984,\"height\":16}}"
+    },
+    {
+      "name": "limited-1440-light: 到期行仍在卡内",
+      "ok": true,
+      "detail": "{\"card\":{\"top\":147.390625,\"bottom\":390.765625,\"left\":148,\"right\":1348,\"width\":1200,\"height\":243.375,\"scrollWidth\":1200,\"clientWidth\":1200},\"expiry\":{\"top\":198.984375,\"bottom\":226.375,\"left\":340,\"right\":1324,\"width\":984,\"height\":27.390625}}"
+    },
+    {
+      "name": "plan-limited-1440-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "unlimited-null-1440-light: 限速文案 = 不限速",
+      "ok": true,
+      "detail": "不限速"
+    },
+    {
+      "name": "unlimited-null-1440-light: data-limited 正确",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "unlimited-null-1440-light: 套餐卡无横向溢出",
+      "ok": true,
+      "detail": "{\"top\":147.390625,\"bottom\":390.765625,\"left\":148,\"right\":1348,\"width\":1200,\"height\":243.375,\"scrollWidth\":1200,\"clientWidth\":1200}"
+    },
+    {
+      "name": "unlimited-null-1440-light: 页面无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":1440}"
+    },
+    {
+      "name": "unlimited-null-1440-light: 限速脚注在统计区下方（不挤到期行）",
+      "ok": true,
+      "detail": "{\"expiry\":{\"top\":198.984375,\"bottom\":226.375,\"left\":340,\"right\":1324,\"width\":984,\"height\":27.390625},\"stats\":{\"top\":242.375,\"bottom\":342.765625,\"left\":340,\"right\":1324,\"width\":984,\"height\":100.390625},\"speed\":{\"top\":350.765625,\"bottom\":366.765625,\"left\":340,\"right\":1324,\"width\":984,\"height\":16}}"
+    },
+    {
+      "name": "unlimited-null-1440-light: 到期行仍在卡内",
+      "ok": true,
+      "detail": "{\"card\":{\"top\":147.390625,\"bottom\":390.765625,\"left\":148,\"right\":1348,\"width\":1200,\"height\":243.375,\"scrollWidth\":1200,\"clientWidth\":1200},\"expiry\":{\"top\":198.984375,\"bottom\":226.375,\"left\":340,\"right\":1324,\"width\":984,\"height\":27.390625}}"
+    },
+    {
+      "name": "plan-unlimited-null-1440-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "unlimited-zero-1440-light: 限速文案 = 不限速",
+      "ok": true,
+      "detail": "不限速"
+    },
+    {
+      "name": "unlimited-zero-1440-light: data-limited 正确",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "unlimited-zero-1440-light: 套餐卡无横向溢出",
+      "ok": true,
+      "detail": "{\"top\":147.390625,\"bottom\":390.765625,\"left\":148,\"right\":1348,\"width\":1200,\"height\":243.375,\"scrollWidth\":1200,\"clientWidth\":1200}"
+    },
+    {
+      "name": "unlimited-zero-1440-light: 页面无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":1440}"
+    },
+    {
+      "name": "unlimited-zero-1440-light: 限速脚注在统计区下方（不挤到期行）",
+      "ok": true,
+      "detail": "{\"expiry\":{\"top\":198.984375,\"bottom\":226.375,\"left\":340,\"right\":1324,\"width\":984,\"height\":27.390625},\"stats\":{\"top\":242.375,\"bottom\":342.765625,\"left\":340,\"right\":1324,\"width\":984,\"height\":100.390625},\"speed\":{\"top\":350.765625,\"bottom\":366.765625,\"left\":340,\"right\":1324,\"width\":984,\"height\":16}}"
+    },
+    {
+      "name": "unlimited-zero-1440-light: 到期行仍在卡内",
+      "ok": true,
+      "detail": "{\"card\":{\"top\":147.390625,\"bottom\":390.765625,\"left\":148,\"right\":1348,\"width\":1200,\"height\":243.375,\"scrollWidth\":1200,\"clientWidth\":1200},\"expiry\":{\"top\":198.984375,\"bottom\":226.375,\"left\":340,\"right\":1324,\"width\":984,\"height\":27.390625}}"
+    },
+    {
+      "name": "plan-unlimited-zero-1440-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "overview-1440-light: 节点用量卡标题",
+      "ok": true,
+      "detail": "{\"title\":\"近 7 天节点用量\",\"top\":\"Top 5\"}"
+    },
+    {
+      "name": "overview-1440-light: Top 5（第 6 行不出现）",
+      "ok": true,
+      "detail": "[\"香港 01\",\"已删除\",\"新加坡 01\",\"洛杉矶 01\",\"香港 02\"]"
+    },
+    {
+      "name": "overview-1440-light: 名称顺序与用量降序一致",
+      "ok": true,
+      "detail": "[\"香港 01\",\"已删除\",\"新加坡 01\",\"洛杉矶 01\",\"香港 02\"]"
+    },
+    {
+      "name": "overview-1440-light: 已删除行有标记",
+      "ok": true,
+      "detail": "{\"name\":\"已删除\",\"text\":\"已删除12.1 GB · 26%\",\"deleted\":\"true\",\"percent\":\"26\",\"ariaLabel\":\"已删除，近 7 天用量 12.1 GB，占 26%\",\"width\":\"26%\",\"rowRight\":621.59375,\"barRight\":621.59375}"
+    },
+    {
+      "name": "overview-1440-light: 占比条宽度 = share",
+      "ok": true,
+      "detail": "[[\"40\",\"40%\",\"香港 0118.4 GB · 40%\"],[\"26\",\"26%\",\"已删除12.1 GB · 26%\"],[\"19\",\"19%\",\"新加坡 018.6 GB · 19%\"],[\"9\",\"9%\",\"洛杉矶 014.2 GB · 9%\"],[\"4\",\"4%\",\"香港 022 GB · 4%\"]]"
+    },
+    {
+      "name": "overview-1440-light: 占比条不超出卡片",
+      "ok": true,
+      "detail": "{\"card\":{\"left\":148,\"right\":1348,\"width\":1200,\"height\":101.59375,\"scrollWidth\":1200,\"clientWidth\":1200},\"rows\":[384.796875,621.59375,858.390625,1095.1875,1332]}"
+    },
+    {
+      "name": "overview-1440-light: 页面无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":1440}"
+    },
+    {
+      "name": "overview-1440-light: 用量卡高度保持紧凑（102px）",
+      "ok": true,
+      "detail": "{\"left\":148,\"right\":1348,\"width\":1200,\"height\":101.59375,\"scrollWidth\":1200,\"clientWidth\":1200}"
+    },
+    {
+      "name": "overview-1440-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "nodes-1440-light: 汇总 = 在线 4 / 6 · 平均延迟 66 ms",
+      "ok": true,
+      "detail": "{\"summary\":\"在线 4 / 6 · 平均延迟 66 ms\",\"online\":\"4\",\"total\":\"6\"}"
+    },
+    {
+      "name": "nodes-1440-light: 每枚磁贴都有状态行（6/6）",
+      "ok": true,
+      "detail": "[\"离线\",\"在线\",\"离线\",\"在线\",\"在线\",\"在线\"]"
+    },
+    {
+      "name": "nodes-1440-light: 在线 / 离线 / 无数据三种状态行正确",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "nodes-1440-light: 状态点颜色沿用 success / destructive 且不只靠颜色",
+      "ok": true,
+      "detail": "[{\"tone\":\"offline\",\"label\":\"离线\"},{\"tone\":\"online\",\"label\":\"在线\"},{\"tone\":\"offline\",\"label\":\"离线\"},{\"tone\":\"online\",\"label\":\"在线\"},{\"tone\":\"online\",\"label\":\"在线\"},{\"tone\":\"online\",\"label\":\"在线\"}]"
+    },
+    {
+      "name": "nodes-1440-light: 节点卡不横向溢出",
+      "ok": true,
+      "detail": "{\"card\":{\"left\":148,\"right\":1348,\"width\":1200,\"height\":451.265625,\"scrollWidth\":1200,\"clientWidth\":1200},\"tiles\":[548,940,1332,548,940,1332]}"
+    },
+    {
+      "name": "nodes-1440-light: 页面无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":1440}"
+    },
+    {
+      "name": "nodes-1440-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "limited-390-light: 限速文案 = 限速 2 Mbps",
+      "ok": true,
+      "detail": "限速 2 Mbps"
+    },
+    {
+      "name": "limited-390-light: data-limited 正确",
+      "ok": true,
+      "detail": "true"
+    },
+    {
+      "name": "limited-390-light: 套餐卡无横向溢出",
+      "ok": true,
+      "detail": "{\"top\":80,\"bottom\":438.375,\"left\":24,\"right\":366,\"width\":342,\"height\":358.375,\"scrollWidth\":342,\"clientWidth\":342}"
+    },
+    {
+      "name": "limited-390-light: 页面无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":390}"
+    },
+    {
+      "name": "limited-390-light: 限速脚注在统计区下方（不挤到期行）",
+      "ok": true,
+      "detail": "{\"expiry\":{\"top\":249.59375,\"bottom\":276.984375,\"left\":38,\"right\":352,\"width\":314,\"height\":27.390625},\"stats\":{\"top\":284.984375,\"bottom\":400.375,\"left\":38,\"right\":352,\"width\":314,\"height\":115.390625},\"speed\":{\"top\":408.375,\"bottom\":424.375,\"left\":38,\"right\":352,\"width\":314,\"height\":16}}"
+    },
+    {
+      "name": "limited-390-light: 到期行仍在卡内",
+      "ok": true,
+      "detail": "{\"card\":{\"top\":80,\"bottom\":438.375,\"left\":24,\"right\":366,\"width\":342,\"height\":358.375,\"scrollWidth\":342,\"clientWidth\":342},\"expiry\":{\"top\":249.59375,\"bottom\":276.984375,\"left\":38,\"right\":352,\"width\":314,\"height\":27.390625}}"
+    },
+    {
+      "name": "plan-limited-390-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "unlimited-null-390-light: 限速文案 = 不限速",
+      "ok": true,
+      "detail": "不限速"
+    },
+    {
+      "name": "unlimited-null-390-light: data-limited 正确",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "unlimited-null-390-light: 套餐卡无横向溢出",
+      "ok": true,
+      "detail": "{\"top\":80,\"bottom\":438.375,\"left\":24,\"right\":366,\"width\":342,\"height\":358.375,\"scrollWidth\":342,\"clientWidth\":342}"
+    },
+    {
+      "name": "unlimited-null-390-light: 页面无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":390}"
+    },
+    {
+      "name": "unlimited-null-390-light: 限速脚注在统计区下方（不挤到期行）",
+      "ok": true,
+      "detail": "{\"expiry\":{\"top\":249.59375,\"bottom\":276.984375,\"left\":38,\"right\":352,\"width\":314,\"height\":27.390625},\"stats\":{\"top\":284.984375,\"bottom\":400.375,\"left\":38,\"right\":352,\"width\":314,\"height\":115.390625},\"speed\":{\"top\":408.375,\"bottom\":424.375,\"left\":38,\"right\":352,\"width\":314,\"height\":16}}"
+    },
+    {
+      "name": "unlimited-null-390-light: 到期行仍在卡内",
+      "ok": true,
+      "detail": "{\"card\":{\"top\":80,\"bottom\":438.375,\"left\":24,\"right\":366,\"width\":342,\"height\":358.375,\"scrollWidth\":342,\"clientWidth\":342},\"expiry\":{\"top\":249.59375,\"bottom\":276.984375,\"left\":38,\"right\":352,\"width\":314,\"height\":27.390625}}"
+    },
+    {
+      "name": "plan-unlimited-null-390-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "unlimited-zero-390-light: 限速文案 = 不限速",
+      "ok": true,
+      "detail": "不限速"
+    },
+    {
+      "name": "unlimited-zero-390-light: data-limited 正确",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "unlimited-zero-390-light: 套餐卡无横向溢出",
+      "ok": true,
+      "detail": "{\"top\":80,\"bottom\":438.375,\"left\":24,\"right\":366,\"width\":342,\"height\":358.375,\"scrollWidth\":342,\"clientWidth\":342}"
+    },
+    {
+      "name": "unlimited-zero-390-light: 页面无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":390}"
+    },
+    {
+      "name": "unlimited-zero-390-light: 限速脚注在统计区下方（不挤到期行）",
+      "ok": true,
+      "detail": "{\"expiry\":{\"top\":249.59375,\"bottom\":276.984375,\"left\":38,\"right\":352,\"width\":314,\"height\":27.390625},\"stats\":{\"top\":284.984375,\"bottom\":400.375,\"left\":38,\"right\":352,\"width\":314,\"height\":115.390625},\"speed\":{\"top\":408.375,\"bottom\":424.375,\"left\":38,\"right\":352,\"width\":314,\"height\":16}}"
+    },
+    {
+      "name": "unlimited-zero-390-light: 到期行仍在卡内",
+      "ok": true,
+      "detail": "{\"card\":{\"top\":80,\"bottom\":438.375,\"left\":24,\"right\":366,\"width\":342,\"height\":358.375,\"scrollWidth\":342,\"clientWidth\":342},\"expiry\":{\"top\":249.59375,\"bottom\":276.984375,\"left\":38,\"right\":352,\"width\":314,\"height\":27.390625}}"
+    },
+    {
+      "name": "plan-unlimited-zero-390-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "overview-390-light: 节点用量卡标题",
+      "ok": true,
+      "detail": "{\"title\":\"近 7 天节点用量\",\"top\":\"Top 5\"}"
+    },
+    {
+      "name": "overview-390-light: Top 5（第 6 行不出现）",
+      "ok": true,
+      "detail": "[\"香港 01\",\"已删除\",\"新加坡 01\",\"洛杉矶 01\",\"香港 02\"]"
+    },
+    {
+      "name": "overview-390-light: 名称顺序与用量降序一致",
+      "ok": true,
+      "detail": "[\"香港 01\",\"已删除\",\"新加坡 01\",\"洛杉矶 01\",\"香港 02\"]"
+    },
+    {
+      "name": "overview-390-light: 已删除行有标记",
+      "ok": true,
+      "detail": "{\"name\":\"已删除\",\"text\":\"已删除12.1 GB · 26%\",\"deleted\":\"true\",\"percent\":\"26\",\"ariaLabel\":\"已删除，近 7 天用量 12.1 GB，占 26%\",\"width\":\"26%\",\"rowRight\":350,\"barRight\":350}"
+    },
+    {
+      "name": "overview-390-light: 占比条宽度 = share",
+      "ok": true,
+      "detail": "[[\"40\",\"40%\",\"香港 0118.4 GB · 40%\"],[\"26\",\"26%\",\"已删除12.1 GB · 26%\"],[\"19\",\"19%\",\"新加坡 018.6 GB · 19%\"],[\"9\",\"9%\",\"洛杉矶 014.2 GB · 9%\"],[\"4\",\"4%\",\"香港 022 GB · 4%\"]]"
+    },
+    {
+      "name": "overview-390-light: 占比条不超出卡片",
+      "ok": true,
+      "detail": "{\"card\":{\"left\":24,\"right\":366,\"width\":342,\"height\":267.96875,\"scrollWidth\":342,\"clientWidth\":342},\"rows\":[350,350,350,350,350]}"
+    },
+    {
+      "name": "overview-390-light: 页面无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":390}"
+    },
+    {
+      "name": "overview-390-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "nodes-390-light: 汇总 = 在线 4 / 6 · 平均延迟 66 ms",
+      "ok": true,
+      "detail": "{\"summary\":\"在线 4 / 6 · 平均延迟 66 ms\",\"online\":\"4\",\"total\":\"6\"}"
+    },
+    {
+      "name": "nodes-390-light: 每枚磁贴都有状态行（6/6）",
+      "ok": true,
+      "detail": "[\"离线\",\"在线\",\"离线\",\"在线\",\"在线\",\"在线\"]"
+    },
+    {
+      "name": "nodes-390-light: 在线 / 离线 / 无数据三种状态行正确",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "nodes-390-light: 状态点颜色沿用 success / destructive 且不只靠颜色",
+      "ok": true,
+      "detail": "[{\"tone\":\"offline\",\"label\":\"离线\"},{\"tone\":\"online\",\"label\":\"在线\"},{\"tone\":\"offline\",\"label\":\"离线\"},{\"tone\":\"online\",\"label\":\"在线\"},{\"tone\":\"online\",\"label\":\"在线\"},{\"tone\":\"online\",\"label\":\"在线\"}]"
+    },
+    {
+      "name": "nodes-390-light: 节点卡不横向溢出",
+      "ok": true,
+      "detail": "{\"card\":{\"left\":24,\"right\":366,\"width\":342,\"height\":1067.640625,\"scrollWidth\":342,\"clientWidth\":342},\"tiles\":[350,350,350,350,350,350]}"
+    },
+    {
+      "name": "nodes-390-light: 页面无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":390}"
+    },
+    {
+      "name": "nodes-390-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "en-overview-390-dark: 英文界面无横向溢出",
+      "ok": true,
+      "detail": "{\"width\":390,\"scrollWidth\":390,\"speed\":\"Speed limit 2 Mbps\",\"summary\":null,\"usageTitle\":\"Node usage · last 7 days\"}"
+    },
+    {
+      "name": "en-overview-390-dark: 英文限速文案",
+      "ok": true,
+      "detail": "Speed limit 2 Mbps"
+    },
+    {
+      "name": "en-overview-390-dark: 英文用量卡标题",
+      "ok": true,
+      "detail": "Node usage · last 7 days"
+    },
+    {
+      "name": "en-overview-390-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "en-nodes-390-dark: 英文界面无横向溢出",
+      "ok": true,
+      "detail": "{\"width\":390,\"scrollWidth\":390,\"speed\":null,\"summary\":\"Online 4 / 6 · avg latency 66 ms\",\"usageTitle\":null}"
+    },
+    {
+      "name": "en-nodes-390-dark: 英文状态汇总",
+      "ok": true,
+      "detail": "Online 4 / 6 · avg latency 66 ms"
+    },
+    {
+      "name": "en-nodes-390-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    }
+  ],
+  "metrics": {
+    "plan/limited-1440-dark": {
+      "viewport": 1440,
+      "documentScrollWidth": 1440,
+      "card": {
+        "top": 147.390625,
+        "bottom": 390.765625,
+        "left": 148,
+        "right": 1348,
+        "width": 1200,
+        "height": 243.375,
+        "scrollWidth": 1200,
+        "clientWidth": 1200
+      },
+      "expiry": {
+        "top": 198.984375,
+        "bottom": 226.375,
+        "left": 340,
+        "right": 1324,
+        "width": 984,
+        "height": 27.390625
+      },
+      "stats": {
+        "top": 242.375,
+        "bottom": 342.765625,
+        "left": 340,
+        "right": 1324,
+        "width": 984,
+        "height": 100.390625
+      },
+      "speed": {
+        "top": 350.765625,
+        "bottom": 366.765625,
+        "left": 340,
+        "right": 1324,
+        "width": 984,
+        "height": 16
+      },
+      "speedText": "限速 2 Mbps",
+      "speedLimited": "true",
+      "speedTitle": "按 Xray bufferSize 换算的近似限速，实际带宽可能略有偏差",
+      "expiryText": "26天后到期2026-12-29 · 每月 12 日重置"
+    },
+    "plan/unlimited-null-1440-dark": {
+      "viewport": 1440,
+      "documentScrollWidth": 1440,
+      "card": {
+        "top": 147.390625,
+        "bottom": 390.765625,
+        "left": 148,
+        "right": 1348,
+        "width": 1200,
+        "height": 243.375,
+        "scrollWidth": 1200,
+        "clientWidth": 1200
+      },
+      "expiry": {
+        "top": 198.984375,
+        "bottom": 226.375,
+        "left": 340,
+        "right": 1324,
+        "width": 984,
+        "height": 27.390625
+      },
+      "stats": {
+        "top": 242.375,
+        "bottom": 342.765625,
+        "left": 340,
+        "right": 1324,
+        "width": 984,
+        "height": 100.390625
+      },
+      "speed": {
+        "top": 350.765625,
+        "bottom": 366.765625,
+        "left": 340,
+        "right": 1324,
+        "width": 984,
+        "height": 16
+      },
+      "speedText": "不限速",
+      "speedLimited": "false",
+      "speedTitle": "按 Xray bufferSize 换算的近似限速，实际带宽可能略有偏差",
+      "expiryText": "26天后到期2026-12-29 · 每月 12 日重置"
+    },
+    "plan/unlimited-zero-1440-dark": {
+      "viewport": 1440,
+      "documentScrollWidth": 1440,
+      "card": {
+        "top": 147.390625,
+        "bottom": 390.765625,
+        "left": 148,
+        "right": 1348,
+        "width": 1200,
+        "height": 243.375,
+        "scrollWidth": 1200,
+        "clientWidth": 1200
+      },
+      "expiry": {
+        "top": 198.984375,
+        "bottom": 226.375,
+        "left": 340,
+        "right": 1324,
+        "width": 984,
+        "height": 27.390625
+      },
+      "stats": {
+        "top": 242.375,
+        "bottom": 342.765625,
+        "left": 340,
+        "right": 1324,
+        "width": 984,
+        "height": 100.390625
+      },
+      "speed": {
+        "top": 350.765625,
+        "bottom": 366.765625,
+        "left": 340,
+        "right": 1324,
+        "width": 984,
+        "height": 16
+      },
+      "speedText": "不限速",
+      "speedLimited": "false",
+      "speedTitle": "按 Xray bufferSize 换算的近似限速，实际带宽可能略有偏差",
+      "expiryText": "26天后到期2026-12-29 · 每月 12 日重置"
+    },
+    "usage/overview-1440-dark": {
+      "viewport": 1440,
+      "documentScrollWidth": 1440,
+      "card": {
+        "left": 148,
+        "right": 1348,
+        "width": 1200,
+        "height": 101.59375,
+        "scrollWidth": 1200,
+        "clientWidth": 1200
+      },
+      "title": "近 7 天节点用量",
+      "top": "Top 5",
+      "rows": [
+        {
+          "name": "香港 01",
+          "text": "香港 0118.4 GB · 40%",
+          "deleted": "false",
+          "percent": "40",
+          "ariaLabel": "香港 01，近 7 天用量 18.4 GB，占 40%",
+          "width": "40%",
+          "rowRight": 384.796875,
+          "barRight": 384.796875
+        },
+        {
+          "name": "已删除",
+          "text": "已删除12.1 GB · 26%",
+          "deleted": "true",
+          "percent": "26",
+          "ariaLabel": "已删除，近 7 天用量 12.1 GB，占 26%",
+          "width": "26%",
+          "rowRight": 621.59375,
+          "barRight": 621.59375
+        },
+        {
+          "name": "新加坡 01",
+          "text": "新加坡 018.6 GB · 19%",
+          "deleted": "false",
+          "percent": "19",
+          "ariaLabel": "新加坡 01，近 7 天用量 8.6 GB，占 19%",
+          "width": "19%",
+          "rowRight": 858.390625,
+          "barRight": 858.390625
+        },
+        {
+          "name": "洛杉矶 01",
+          "text": "洛杉矶 014.2 GB · 9%",
+          "deleted": "false",
+          "percent": "9",
+          "ariaLabel": "洛杉矶 01，近 7 天用量 4.2 GB，占 9%",
+          "width": "9%",
+          "rowRight": 1095.1875,
+          "barRight": 1095.1875
+        },
+        {
+          "name": "香港 02",
+          "text": "香港 022 GB · 4%",
+          "deleted": "false",
+          "percent": "4",
+          "ariaLabel": "香港 02，近 7 天用量 2 GB，占 4%",
+          "width": "4%",
+          "rowRight": 1332,
+          "barRight": 1332
+        }
+      ]
+    },
+    "nodes/nodes-1440-dark": {
+      "viewport": 1440,
+      "documentScrollWidth": 1440,
+      "card": {
+        "left": 148,
+        "right": 1348,
+        "width": 1200,
+        "height": 451.265625,
+        "scrollWidth": 1200,
+        "clientWidth": 1200
+      },
+      "summary": "在线 4 / 6 · 平均延迟 66 ms",
+      "summaryOnline": "4",
+      "summaryTotal": "6",
+      "dots": [
+        {
+          "tone": "offline",
+          "label": "离线"
+        },
+        {
+          "tone": "online",
+          "label": "在线"
+        },
+        {
+          "tone": "offline",
+          "label": "离线"
+        },
+        {
+          "tone": "online",
+          "label": "在线"
+        },
+        {
+          "tone": "online",
+          "label": "在线"
+        },
+        {
+          "tone": "online",
+          "label": "在线"
+        }
+      ],
+      "tiles": [
+        {
+          "name": "东京 01",
+          "status": "离线",
+          "latency": "118 ms",
+          "uptime": "92.4%",
+          "tone": "offline",
+          "hasData": "true",
+          "left": 164,
+          "right": 548,
+          "width": 384,
+          "height": 122.59375
+        },
+        {
+          "name": "新加坡 01",
+          "status": "在线",
+          "latency": "55 ms",
+          "uptime": "99.9%",
+          "tone": "online",
+          "hasData": "true",
+          "left": 556,
+          "right": 940,
+          "width": 384,
+          "height": 122.59375
+        },
+        {
+          "name": "法兰克福 01",
+          "status": "离线",
+          "latency": "—",
+          "uptime": "—",
+          "tone": "offline",
+          "hasData": "false",
+          "left": 948,
+          "right": 1332,
+          "width": 384,
+          "height": 122.59375
+        },
+        {
+          "name": "洛杉矶 01",
+          "status": "在线",
+          "latency": "—",
+          "uptime": "—",
+          "tone": "online",
+          "hasData": "false",
+          "left": 164,
+          "right": 548,
+          "width": 384,
+          "height": 122.59375
+        },
+        {
+          "name": "香港 01",
+          "status": "在线",
+          "latency": "42 ms",
+          "uptime": "99.6%",
+          "tone": "online",
+          "hasData": "true",
+          "left": 556,
+          "right": 940,
+          "width": 384,
+          "height": 122.59375
+        },
+        {
+          "name": "香港 02",
+          "status": "在线",
+          "latency": "48 ms",
+          "uptime": "100%",
+          "tone": "online",
+          "hasData": "true",
+          "left": 948,
+          "right": 1332,
+          "width": 384,
+          "height": 122.59375
+        }
+      ]
+    },
+    "plan/limited-390-dark": {
+      "viewport": 390,
+      "documentScrollWidth": 390,
+      "card": {
+        "top": 80,
+        "bottom": 438.375,
+        "left": 24,
+        "right": 366,
+        "width": 342,
+        "height": 358.375,
+        "scrollWidth": 342,
+        "clientWidth": 342
+      },
+      "expiry": {
+        "top": 249.59375,
+        "bottom": 276.984375,
+        "left": 38,
+        "right": 352,
+        "width": 314,
+        "height": 27.390625
+      },
+      "stats": {
+        "top": 284.984375,
+        "bottom": 400.375,
+        "left": 38,
+        "right": 352,
+        "width": 314,
+        "height": 115.390625
+      },
+      "speed": {
+        "top": 408.375,
+        "bottom": 424.375,
+        "left": 38,
+        "right": 352,
+        "width": 314,
+        "height": 16
+      },
+      "speedText": "限速 2 Mbps",
+      "speedLimited": "true",
+      "speedTitle": "按 Xray bufferSize 换算的近似限速，实际带宽可能略有偏差",
+      "expiryText": "26天后到期2026-12-29 · 每月 12 日重置"
+    },
+    "plan/unlimited-null-390-dark": {
+      "viewport": 390,
+      "documentScrollWidth": 390,
+      "card": {
+        "top": 80,
+        "bottom": 438.375,
+        "left": 24,
+        "right": 366,
+        "width": 342,
+        "height": 358.375,
+        "scrollWidth": 342,
+        "clientWidth": 342
+      },
+      "expiry": {
+        "top": 249.59375,
+        "bottom": 276.984375,
+        "left": 38,
+        "right": 352,
+        "width": 314,
+        "height": 27.390625
+      },
+      "stats": {
+        "top": 284.984375,
+        "bottom": 400.375,
+        "left": 38,
+        "right": 352,
+        "width": 314,
+        "height": 115.390625
+      },
+      "speed": {
+        "top": 408.375,
+        "bottom": 424.375,
+        "left": 38,
+        "right": 352,
+        "width": 314,
+        "height": 16
+      },
+      "speedText": "不限速",
+      "speedLimited": "false",
+      "speedTitle": "按 Xray bufferSize 换算的近似限速，实际带宽可能略有偏差",
+      "expiryText": "26天后到期2026-12-29 · 每月 12 日重置"
+    },
+    "plan/unlimited-zero-390-dark": {
+      "viewport": 390,
+      "documentScrollWidth": 390,
+      "card": {
+        "top": 80,
+        "bottom": 438.375,
+        "left": 24,
+        "right": 366,
+        "width": 342,
+        "height": 358.375,
+        "scrollWidth": 342,
+        "clientWidth": 342
+      },
+      "expiry": {
+        "top": 249.59375,
+        "bottom": 276.984375,
+        "left": 38,
+        "right": 352,
+        "width": 314,
+        "height": 27.390625
+      },
+      "stats": {
+        "top": 284.984375,
+        "bottom": 400.375,
+        "left": 38,
+        "right": 352,
+        "width": 314,
+        "height": 115.390625
+      },
+      "speed": {
+        "top": 408.375,
+        "bottom": 424.375,
+        "left": 38,
+        "right": 352,
+        "width": 314,
+        "height": 16
+      },
+      "speedText": "不限速",
+      "speedLimited": "false",
+      "speedTitle": "按 Xray bufferSize 换算的近似限速，实际带宽可能略有偏差",
+      "expiryText": "26天后到期2026-12-29 · 每月 12 日重置"
+    },
+    "usage/overview-390-dark": {
+      "viewport": 390,
+      "documentScrollWidth": 390,
+      "card": {
+        "left": 24,
+        "right": 366,
+        "width": 342,
+        "height": 267.96875,
+        "scrollWidth": 342,
+        "clientWidth": 342
+      },
+      "title": "近 7 天节点用量",
+      "top": "Top 5",
+      "rows": [
+        {
+          "name": "香港 01",
+          "text": "香港 0118.4 GB · 40%",
+          "deleted": "false",
+          "percent": "40",
+          "ariaLabel": "香港 01，近 7 天用量 18.4 GB，占 40%",
+          "width": "40%",
+          "rowRight": 350,
+          "barRight": 350
+        },
+        {
+          "name": "已删除",
+          "text": "已删除12.1 GB · 26%",
+          "deleted": "true",
+          "percent": "26",
+          "ariaLabel": "已删除，近 7 天用量 12.1 GB，占 26%",
+          "width": "26%",
+          "rowRight": 350,
+          "barRight": 350
+        },
+        {
+          "name": "新加坡 01",
+          "text": "新加坡 018.6 GB · 19%",
+          "deleted": "false",
+          "percent": "19",
+          "ariaLabel": "新加坡 01，近 7 天用量 8.6 GB，占 19%",
+          "width": "19%",
+          "rowRight": 350,
+          "barRight": 350
+        },
+        {
+          "name": "洛杉矶 01",
+          "text": "洛杉矶 014.2 GB · 9%",
+          "deleted": "false",
+          "percent": "9",
+          "ariaLabel": "洛杉矶 01，近 7 天用量 4.2 GB，占 9%",
+          "width": "9%",
+          "rowRight": 350,
+          "barRight": 350
+        },
+        {
+          "name": "香港 02",
+          "text": "香港 022 GB · 4%",
+          "deleted": "false",
+          "percent": "4",
+          "ariaLabel": "香港 02，近 7 天用量 2 GB，占 4%",
+          "width": "4%",
+          "rowRight": 350,
+          "barRight": 350
+        }
+      ]
+    },
+    "nodes/nodes-390-dark": {
+      "viewport": 390,
+      "documentScrollWidth": 390,
+      "card": {
+        "left": 24,
+        "right": 366,
+        "width": 342,
+        "height": 1067.640625,
+        "scrollWidth": 342,
+        "clientWidth": 342
+      },
+      "summary": "在线 4 / 6 · 平均延迟 66 ms",
+      "summaryOnline": "4",
+      "summaryTotal": "6",
+      "dots": [
+        {
+          "tone": "offline",
+          "label": "离线"
+        },
+        {
+          "tone": "online",
+          "label": "在线"
+        },
+        {
+          "tone": "offline",
+          "label": "离线"
+        },
+        {
+          "tone": "online",
+          "label": "在线"
+        },
+        {
+          "tone": "online",
+          "label": "在线"
+        },
+        {
+          "tone": "online",
+          "label": "在线"
+        }
+      ],
+      "tiles": [
+        {
+          "name": "东京 01",
+          "status": "离线",
+          "latency": "118 ms",
+          "uptime": "92.4%",
+          "tone": "offline",
+          "hasData": "true",
+          "left": 40,
+          "right": 350,
+          "width": 310,
+          "height": 122.59375
+        },
+        {
+          "name": "新加坡 01",
+          "status": "在线",
+          "latency": "55 ms",
+          "uptime": "99.9%",
+          "tone": "online",
+          "hasData": "true",
+          "left": 40,
+          "right": 350,
+          "width": 310,
+          "height": 122.59375
+        },
+        {
+          "name": "法兰克福 01",
+          "status": "离线",
+          "latency": "—",
+          "uptime": "—",
+          "tone": "offline",
+          "hasData": "false",
+          "left": 40,
+          "right": 350,
+          "width": 310,
+          "height": 122.59375
+        },
+        {
+          "name": "洛杉矶 01",
+          "status": "在线",
+          "latency": "—",
+          "uptime": "—",
+          "tone": "online",
+          "hasData": "false",
+          "left": 40,
+          "right": 350,
+          "width": 310,
+          "height": 122.59375
+        },
+        {
+          "name": "香港 01",
+          "status": "在线",
+          "latency": "42 ms",
+          "uptime": "99.6%",
+          "tone": "online",
+          "hasData": "true",
+          "left": 40,
+          "right": 350,
+          "width": 310,
+          "height": 122.59375
+        },
+        {
+          "name": "香港 02",
+          "status": "在线",
+          "latency": "48 ms",
+          "uptime": "100%",
+          "tone": "online",
+          "hasData": "true",
+          "left": 40,
+          "right": 350,
+          "width": 310,
+          "height": 122.59375
+        }
+      ]
+    },
+    "plan/limited-1440-light": {
+      "viewport": 1440,
+      "documentScrollWidth": 1440,
+      "card": {
+        "top": 147.390625,
+        "bottom": 390.765625,
+        "left": 148,
+        "right": 1348,
+        "width": 1200,
+        "height": 243.375,
+        "scrollWidth": 1200,
+        "clientWidth": 1200
+      },
+      "expiry": {
+        "top": 198.984375,
+        "bottom": 226.375,
+        "left": 340,
+        "right": 1324,
+        "width": 984,
+        "height": 27.390625
+      },
+      "stats": {
+        "top": 242.375,
+        "bottom": 342.765625,
+        "left": 340,
+        "right": 1324,
+        "width": 984,
+        "height": 100.390625
+      },
+      "speed": {
+        "top": 350.765625,
+        "bottom": 366.765625,
+        "left": 340,
+        "right": 1324,
+        "width": 984,
+        "height": 16
+      },
+      "speedText": "限速 2 Mbps",
+      "speedLimited": "true",
+      "speedTitle": "按 Xray bufferSize 换算的近似限速，实际带宽可能略有偏差",
+      "expiryText": "26天后到期2026-12-29 · 每月 12 日重置"
+    },
+    "plan/unlimited-null-1440-light": {
+      "viewport": 1440,
+      "documentScrollWidth": 1440,
+      "card": {
+        "top": 147.390625,
+        "bottom": 390.765625,
+        "left": 148,
+        "right": 1348,
+        "width": 1200,
+        "height": 243.375,
+        "scrollWidth": 1200,
+        "clientWidth": 1200
+      },
+      "expiry": {
+        "top": 198.984375,
+        "bottom": 226.375,
+        "left": 340,
+        "right": 1324,
+        "width": 984,
+        "height": 27.390625
+      },
+      "stats": {
+        "top": 242.375,
+        "bottom": 342.765625,
+        "left": 340,
+        "right": 1324,
+        "width": 984,
+        "height": 100.390625
+      },
+      "speed": {
+        "top": 350.765625,
+        "bottom": 366.765625,
+        "left": 340,
+        "right": 1324,
+        "width": 984,
+        "height": 16
+      },
+      "speedText": "不限速",
+      "speedLimited": "false",
+      "speedTitle": "按 Xray bufferSize 换算的近似限速，实际带宽可能略有偏差",
+      "expiryText": "26天后到期2026-12-29 · 每月 12 日重置"
+    },
+    "plan/unlimited-zero-1440-light": {
+      "viewport": 1440,
+      "documentScrollWidth": 1440,
+      "card": {
+        "top": 147.390625,
+        "bottom": 390.765625,
+        "left": 148,
+        "right": 1348,
+        "width": 1200,
+        "height": 243.375,
+        "scrollWidth": 1200,
+        "clientWidth": 1200
+      },
+      "expiry": {
+        "top": 198.984375,
+        "bottom": 226.375,
+        "left": 340,
+        "right": 1324,
+        "width": 984,
+        "height": 27.390625
+      },
+      "stats": {
+        "top": 242.375,
+        "bottom": 342.765625,
+        "left": 340,
+        "right": 1324,
+        "width": 984,
+        "height": 100.390625
+      },
+      "speed": {
+        "top": 350.765625,
+        "bottom": 366.765625,
+        "left": 340,
+        "right": 1324,
+        "width": 984,
+        "height": 16
+      },
+      "speedText": "不限速",
+      "speedLimited": "false",
+      "speedTitle": "按 Xray bufferSize 换算的近似限速，实际带宽可能略有偏差",
+      "expiryText": "26天后到期2026-12-29 · 每月 12 日重置"
+    },
+    "usage/overview-1440-light": {
+      "viewport": 1440,
+      "documentScrollWidth": 1440,
+      "card": {
+        "left": 148,
+        "right": 1348,
+        "width": 1200,
+        "height": 101.59375,
+        "scrollWidth": 1200,
+        "clientWidth": 1200
+      },
+      "title": "近 7 天节点用量",
+      "top": "Top 5",
+      "rows": [
+        {
+          "name": "香港 01",
+          "text": "香港 0118.4 GB · 40%",
+          "deleted": "false",
+          "percent": "40",
+          "ariaLabel": "香港 01，近 7 天用量 18.4 GB，占 40%",
+          "width": "40%",
+          "rowRight": 384.796875,
+          "barRight": 384.796875
+        },
+        {
+          "name": "已删除",
+          "text": "已删除12.1 GB · 26%",
+          "deleted": "true",
+          "percent": "26",
+          "ariaLabel": "已删除，近 7 天用量 12.1 GB，占 26%",
+          "width": "26%",
+          "rowRight": 621.59375,
+          "barRight": 621.59375
+        },
+        {
+          "name": "新加坡 01",
+          "text": "新加坡 018.6 GB · 19%",
+          "deleted": "false",
+          "percent": "19",
+          "ariaLabel": "新加坡 01，近 7 天用量 8.6 GB，占 19%",
+          "width": "19%",
+          "rowRight": 858.390625,
+          "barRight": 858.390625
+        },
+        {
+          "name": "洛杉矶 01",
+          "text": "洛杉矶 014.2 GB · 9%",
+          "deleted": "false",
+          "percent": "9",
+          "ariaLabel": "洛杉矶 01，近 7 天用量 4.2 GB，占 9%",
+          "width": "9%",
+          "rowRight": 1095.1875,
+          "barRight": 1095.1875
+        },
+        {
+          "name": "香港 02",
+          "text": "香港 022 GB · 4%",
+          "deleted": "false",
+          "percent": "4",
+          "ariaLabel": "香港 02，近 7 天用量 2 GB，占 4%",
+          "width": "4%",
+          "rowRight": 1332,
+          "barRight": 1332
+        }
+      ]
+    },
+    "nodes/nodes-1440-light": {
+      "viewport": 1440,
+      "documentScrollWidth": 1440,
+      "card": {
+        "left": 148,
+        "right": 1348,
+        "width": 1200,
+        "height": 451.265625,
+        "scrollWidth": 1200,
+        "clientWidth": 1200
+      },
+      "summary": "在线 4 / 6 · 平均延迟 66 ms",
+      "summaryOnline": "4",
+      "summaryTotal": "6",
+      "dots": [
+        {
+          "tone": "offline",
+          "label": "离线"
+        },
+        {
+          "tone": "online",
+          "label": "在线"
+        },
+        {
+          "tone": "offline",
+          "label": "离线"
+        },
+        {
+          "tone": "online",
+          "label": "在线"
+        },
+        {
+          "tone": "online",
+          "label": "在线"
+        },
+        {
+          "tone": "online",
+          "label": "在线"
+        }
+      ],
+      "tiles": [
+        {
+          "name": "东京 01",
+          "status": "离线",
+          "latency": "118 ms",
+          "uptime": "92.4%",
+          "tone": "offline",
+          "hasData": "true",
+          "left": 164,
+          "right": 548,
+          "width": 384,
+          "height": 122.59375
+        },
+        {
+          "name": "新加坡 01",
+          "status": "在线",
+          "latency": "55 ms",
+          "uptime": "99.9%",
+          "tone": "online",
+          "hasData": "true",
+          "left": 556,
+          "right": 940,
+          "width": 384,
+          "height": 122.59375
+        },
+        {
+          "name": "法兰克福 01",
+          "status": "离线",
+          "latency": "—",
+          "uptime": "—",
+          "tone": "offline",
+          "hasData": "false",
+          "left": 948,
+          "right": 1332,
+          "width": 384,
+          "height": 122.59375
+        },
+        {
+          "name": "洛杉矶 01",
+          "status": "在线",
+          "latency": "—",
+          "uptime": "—",
+          "tone": "online",
+          "hasData": "false",
+          "left": 164,
+          "right": 548,
+          "width": 384,
+          "height": 122.59375
+        },
+        {
+          "name": "香港 01",
+          "status": "在线",
+          "latency": "42 ms",
+          "uptime": "99.6%",
+          "tone": "online",
+          "hasData": "true",
+          "left": 556,
+          "right": 940,
+          "width": 384,
+          "height": 122.59375
+        },
+        {
+          "name": "香港 02",
+          "status": "在线",
+          "latency": "48 ms",
+          "uptime": "100%",
+          "tone": "online",
+          "hasData": "true",
+          "left": 948,
+          "right": 1332,
+          "width": 384,
+          "height": 122.59375
+        }
+      ]
+    },
+    "plan/limited-390-light": {
+      "viewport": 390,
+      "documentScrollWidth": 390,
+      "card": {
+        "top": 80,
+        "bottom": 438.375,
+        "left": 24,
+        "right": 366,
+        "width": 342,
+        "height": 358.375,
+        "scrollWidth": 342,
+        "clientWidth": 342
+      },
+      "expiry": {
+        "top": 249.59375,
+        "bottom": 276.984375,
+        "left": 38,
+        "right": 352,
+        "width": 314,
+        "height": 27.390625
+      },
+      "stats": {
+        "top": 284.984375,
+        "bottom": 400.375,
+        "left": 38,
+        "right": 352,
+        "width": 314,
+        "height": 115.390625
+      },
+      "speed": {
+        "top": 408.375,
+        "bottom": 424.375,
+        "left": 38,
+        "right": 352,
+        "width": 314,
+        "height": 16
+      },
+      "speedText": "限速 2 Mbps",
+      "speedLimited": "true",
+      "speedTitle": "按 Xray bufferSize 换算的近似限速，实际带宽可能略有偏差",
+      "expiryText": "26天后到期2026-12-29 · 每月 12 日重置"
+    },
+    "plan/unlimited-null-390-light": {
+      "viewport": 390,
+      "documentScrollWidth": 390,
+      "card": {
+        "top": 80,
+        "bottom": 438.375,
+        "left": 24,
+        "right": 366,
+        "width": 342,
+        "height": 358.375,
+        "scrollWidth": 342,
+        "clientWidth": 342
+      },
+      "expiry": {
+        "top": 249.59375,
+        "bottom": 276.984375,
+        "left": 38,
+        "right": 352,
+        "width": 314,
+        "height": 27.390625
+      },
+      "stats": {
+        "top": 284.984375,
+        "bottom": 400.375,
+        "left": 38,
+        "right": 352,
+        "width": 314,
+        "height": 115.390625
+      },
+      "speed": {
+        "top": 408.375,
+        "bottom": 424.375,
+        "left": 38,
+        "right": 352,
+        "width": 314,
+        "height": 16
+      },
+      "speedText": "不限速",
+      "speedLimited": "false",
+      "speedTitle": "按 Xray bufferSize 换算的近似限速，实际带宽可能略有偏差",
+      "expiryText": "26天后到期2026-12-29 · 每月 12 日重置"
+    },
+    "plan/unlimited-zero-390-light": {
+      "viewport": 390,
+      "documentScrollWidth": 390,
+      "card": {
+        "top": 80,
+        "bottom": 438.375,
+        "left": 24,
+        "right": 366,
+        "width": 342,
+        "height": 358.375,
+        "scrollWidth": 342,
+        "clientWidth": 342
+      },
+      "expiry": {
+        "top": 249.59375,
+        "bottom": 276.984375,
+        "left": 38,
+        "right": 352,
+        "width": 314,
+        "height": 27.390625
+      },
+      "stats": {
+        "top": 284.984375,
+        "bottom": 400.375,
+        "left": 38,
+        "right": 352,
+        "width": 314,
+        "height": 115.390625
+      },
+      "speed": {
+        "top": 408.375,
+        "bottom": 424.375,
+        "left": 38,
+        "right": 352,
+        "width": 314,
+        "height": 16
+      },
+      "speedText": "不限速",
+      "speedLimited": "false",
+      "speedTitle": "按 Xray bufferSize 换算的近似限速，实际带宽可能略有偏差",
+      "expiryText": "26天后到期2026-12-29 · 每月 12 日重置"
+    },
+    "usage/overview-390-light": {
+      "viewport": 390,
+      "documentScrollWidth": 390,
+      "card": {
+        "left": 24,
+        "right": 366,
+        "width": 342,
+        "height": 267.96875,
+        "scrollWidth": 342,
+        "clientWidth": 342
+      },
+      "title": "近 7 天节点用量",
+      "top": "Top 5",
+      "rows": [
+        {
+          "name": "香港 01",
+          "text": "香港 0118.4 GB · 40%",
+          "deleted": "false",
+          "percent": "40",
+          "ariaLabel": "香港 01，近 7 天用量 18.4 GB，占 40%",
+          "width": "40%",
+          "rowRight": 350,
+          "barRight": 350
+        },
+        {
+          "name": "已删除",
+          "text": "已删除12.1 GB · 26%",
+          "deleted": "true",
+          "percent": "26",
+          "ariaLabel": "已删除，近 7 天用量 12.1 GB，占 26%",
+          "width": "26%",
+          "rowRight": 350,
+          "barRight": 350
+        },
+        {
+          "name": "新加坡 01",
+          "text": "新加坡 018.6 GB · 19%",
+          "deleted": "false",
+          "percent": "19",
+          "ariaLabel": "新加坡 01，近 7 天用量 8.6 GB，占 19%",
+          "width": "19%",
+          "rowRight": 350,
+          "barRight": 350
+        },
+        {
+          "name": "洛杉矶 01",
+          "text": "洛杉矶 014.2 GB · 9%",
+          "deleted": "false",
+          "percent": "9",
+          "ariaLabel": "洛杉矶 01，近 7 天用量 4.2 GB，占 9%",
+          "width": "9%",
+          "rowRight": 350,
+          "barRight": 350
+        },
+        {
+          "name": "香港 02",
+          "text": "香港 022 GB · 4%",
+          "deleted": "false",
+          "percent": "4",
+          "ariaLabel": "香港 02，近 7 天用量 2 GB，占 4%",
+          "width": "4%",
+          "rowRight": 350,
+          "barRight": 350
+        }
+      ]
+    },
+    "nodes/nodes-390-light": {
+      "viewport": 390,
+      "documentScrollWidth": 390,
+      "card": {
+        "left": 24,
+        "right": 366,
+        "width": 342,
+        "height": 1067.640625,
+        "scrollWidth": 342,
+        "clientWidth": 342
+      },
+      "summary": "在线 4 / 6 · 平均延迟 66 ms",
+      "summaryOnline": "4",
+      "summaryTotal": "6",
+      "dots": [
+        {
+          "tone": "offline",
+          "label": "离线"
+        },
+        {
+          "tone": "online",
+          "label": "在线"
+        },
+        {
+          "tone": "offline",
+          "label": "离线"
+        },
+        {
+          "tone": "online",
+          "label": "在线"
+        },
+        {
+          "tone": "online",
+          "label": "在线"
+        },
+        {
+          "tone": "online",
+          "label": "在线"
+        }
+      ],
+      "tiles": [
+        {
+          "name": "东京 01",
+          "status": "离线",
+          "latency": "118 ms",
+          "uptime": "92.4%",
+          "tone": "offline",
+          "hasData": "true",
+          "left": 40,
+          "right": 350,
+          "width": 310,
+          "height": 122.59375
+        },
+        {
+          "name": "新加坡 01",
+          "status": "在线",
+          "latency": "55 ms",
+          "uptime": "99.9%",
+          "tone": "online",
+          "hasData": "true",
+          "left": 40,
+          "right": 350,
+          "width": 310,
+          "height": 122.59375
+        },
+        {
+          "name": "法兰克福 01",
+          "status": "离线",
+          "latency": "—",
+          "uptime": "—",
+          "tone": "offline",
+          "hasData": "false",
+          "left": 40,
+          "right": 350,
+          "width": 310,
+          "height": 122.59375
+        },
+        {
+          "name": "洛杉矶 01",
+          "status": "在线",
+          "latency": "—",
+          "uptime": "—",
+          "tone": "online",
+          "hasData": "false",
+          "left": 40,
+          "right": 350,
+          "width": 310,
+          "height": 122.59375
+        },
+        {
+          "name": "香港 01",
+          "status": "在线",
+          "latency": "42 ms",
+          "uptime": "99.6%",
+          "tone": "online",
+          "hasData": "true",
+          "left": 40,
+          "right": 350,
+          "width": 310,
+          "height": 122.59375
+        },
+        {
+          "name": "香港 02",
+          "status": "在线",
+          "latency": "48 ms",
+          "uptime": "100%",
+          "tone": "online",
+          "hasData": "true",
+          "left": 40,
+          "right": 350,
+          "width": 310,
+          "height": 122.59375
+        }
+      ]
+    },
+    "en-overview-390-dark": {
+      "width": 390,
+      "scrollWidth": 390,
+      "speed": "Speed limit 2 Mbps",
+      "summary": null,
+      "usageTitle": "Node usage · last 7 days"
+    },
+    "en-nodes-390-dark": {
+      "width": 390,
+      "scrollWidth": 390,
+      "speed": null,
+      "summary": "Online 4 / 6 · avg latency 66 ms",
+      "usageTitle": null
+    }
+  }
+}

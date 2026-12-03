@@ -1,43 +1,132 @@
+import { useRef, useState } from "react";
+import type { MouseEvent as ReactMouseEvent } from "react";
 import { ArrowRightLeftIcon, ChartColumnIcon } from "lucide-react";
 import { EmptyState, ListError } from "@/components/common";
 import { MeNumber } from "@/components/me/MeNumber";
-import { Skeleton } from "@/components/ui/skeleton";
+import {
+  ChartTooltipHeading,
+  ChartTooltipRow,
+  ChartTooltipShell,
+} from "@/components/overview/ChartTooltipShell";
 import {
   Card,
+  CardAction,
   CardContent,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { errorText } from "@/lib/errors";
 import { formatBytes } from "@/lib/format";
 import {
   forwardUsageName,
-  isUsageEmpty,
   sortUsageRows,
-  sumUsageDays,
 } from "@/lib/forwardUsage";
+import {
+  ME_FORWARD_CHAIN_DAYS,
+  forwardChainChart,
+  forwardChainDayLabel,
+  forwardChainDayPositions,
+  forwardChainSeries,
+  isForwardChainEmpty,
+} from "@/lib/meForwardChainUsage";
 import { useMyForwardUsage } from "@/lib/queries";
+import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n";
 
-/** 「我的转发」下方的小块只读用量：固定近 7 天，不给窗口切换。 */
-const ME_USAGE_DAYS = 7;
+/** 折线、圆点与日期标签共用的 viewBox（0..100 的百分比坐标系）。 */
+const CHART_UNITS = 100;
+/** 汇总数字：18px 等宽；单位 11px muted（MeNumber 默认 22px 对两段并排太大）。 */
+const SUMMARY_VALUE_CLASS = "text-[18px] leading-none";
+const SUMMARY_UNIT_CLASS = "text-[11px] leading-none";
+/** tooltip 固定宽度与估算高度：用于把它夹在卡片内，避免溢出。 */
+const TOOLTIP_WIDTH = 184;
+const TOOLTIP_HEIGHT = 120;
+const TOOLTIP_GAP = 8;
 
+interface HoverState {
+  index: number;
+  left: number;
+  top: number;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), Math.max(min, max));
+}
+
+function seriesSwatch(series: "forward" | "chain") {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "h-0.5 w-4 shrink-0 rounded-full",
+        series === "forward" ? "bg-primary" : "bg-warning",
+      )}
+    />
+  );
+}
+
+/**
+ * 「我的转发」下方的小块只读用量：固定近 7 天，不给窗口切换。
+ *
+ * 卡头两段汇总与两条折线都走 `weighted`（计费口径），与套餐费用一致；
+ * 明细表仍只列普通转发——链入口没有 `by_chain`，不伪造逐链明细。
+ */
 export function MyForwardUsageCard() {
   const { t } = useI18n();
-  const usage = useMyForwardUsage(ME_USAGE_DAYS);
+  const usage = useMyForwardUsage(ME_FORWARD_CHAIN_DAYS);
   const data = usage.data;
   const deletedLabel = t("forwardUsage.deleted");
   const rows = sortUsageRows(data?.by_forward);
-  const totals = data ? sumUsageDays(data.days) : { bytes: 0, weighted: 0 };
-  const empty = data ? isUsageEmpty(data.totals, data.by_forward) : false;
+  const series = forwardChainSeries(data?.days);
+  const empty = data ? isForwardChainEmpty(series, data.by_forward) : false;
+  // 空态 / 有效点不足 2 个时返回 null：一条线都不画，也不补假的平线。
+  const chart = forwardChainChart(
+    series,
+    data?.by_forward,
+    CHART_UNITS,
+    CHART_UNITS,
+  );
+  const positions = forwardChainDayPositions(series.dates.length);
+  const [hover, setHover] = useState<HoverState | null>(null);
+  const chartRef = useRef<HTMLDivElement>(null);
+
+  function showTooltip(event: ReactMouseEvent<HTMLDivElement>) {
+    const box = chartRef.current?.getBoundingClientRect();
+    if (!box || positions.length < 2) return;
+    const ratio = (event.clientX - box.left) / Math.max(1, box.width);
+    const index = clamp(
+      Math.round(ratio * (positions.length - 1)),
+      0,
+      positions.length - 1,
+    );
+    setHover({
+      index,
+      left: clamp(
+        event.clientX - box.left + 12,
+        TOOLTIP_GAP,
+        box.width - TOOLTIP_WIDTH - TOOLTIP_GAP,
+      ),
+      top: clamp(
+        event.clientY - box.top - TOOLTIP_HEIGHT - 12,
+        TOOLTIP_GAP,
+        box.height - TOOLTIP_HEIGHT - TOOLTIP_GAP,
+      ),
+    });
+  }
 
   return (
-    <Card className="gap-4">
+    <Card className="gap-4" data-slot="me-forward-usage-card">
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-sm font-medium">
           <ChartColumnIcon className="size-4 text-muted-foreground" aria-hidden="true" />
           {t("forwardUsage.meTitle")}
         </CardTitle>
+        {data && !empty ? (
+          <CardAction className="text-[11px] text-muted-foreground">
+            {t("forwardUsage.chartBilled")}
+          </CardAction>
+        ) : null}
       </CardHeader>
 
       <CardContent aria-busy={usage.isPending}>
@@ -61,53 +150,241 @@ export function MyForwardUsageCard() {
             description={t("forwardUsage.meEmptyDesc")}
           />
         ) : (
-          <div className="space-y-3">
-            <dl className="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-xs">
+          <div className="space-y-3" data-slot="me-forward-usage-body">
+            {/*
+              卡头汇总：转发 / 转发链各一段，数值等宽、单位小字；
+              口径说明放在卡头右上角（见 CardAction），不和数据抢一行。
+            */}
+            <dl
+              data-slot="me-forward-usage-summary"
+              className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs"
+            >
               <div className="flex items-baseline gap-1.5">
                 <dt className="text-muted-foreground">
-                  {t("forwardUsage.raw")}
+                  {t("forwardUsage.forwardLabel")}
                 </dt>
-                <dd>
-                  <MeNumber text={formatBytes(totals.bytes)} />
+                <dd className="flex items-baseline gap-1.5">
+                  <MeNumber
+                    slot="me-forward-usage-forward"
+                    text={formatBytes(series.totals.forward)}
+                    valueClassName={SUMMARY_VALUE_CLASS}
+                    unitClassName={SUMMARY_UNIT_CLASS}
+                  />
+                  <span aria-hidden="true" className="text-muted-foreground/60">
+                    ·
+                  </span>
                 </dd>
               </div>
               <div className="flex items-baseline gap-1.5">
                 <dt className="text-muted-foreground">
-                  {t("forwardUsage.billed")}
+                  {t("forwardUsage.chainLabel")}
                 </dt>
                 <dd>
-                  <MeNumber text={formatBytes(totals.weighted)} />
+                  <MeNumber
+                    slot="me-forward-usage-chain"
+                    text={formatBytes(series.totals.chain)}
+                    valueClassName={SUMMARY_VALUE_CLASS}
+                    unitClassName={SUMMARY_UNIT_CLASS}
+                  />
                 </dd>
               </div>
             </dl>
 
-            <div className="grid grid-cols-[minmax(0,1fr)_4.5rem_4.5rem] items-baseline gap-2 text-[11px] text-muted-foreground">
-              <span />
-              <span className="text-right">{t("forwardUsage.raw")}</span>
-              <span className="text-right">{t("forwardUsage.billed")}</span>
-            </div>
-
-            <ul className="divide-y divide-border">
-              {rows.map((row) => (
-                <li
-                  key={row.forward_id}
-                  className="grid grid-cols-[minmax(0,1fr)_4.5rem_4.5rem] items-baseline gap-2 py-2 text-xs first:pt-0 last:pb-0"
+            {chart ? (
+              <div data-slot="me-forward-usage-chart-block">
+                <div
+                  data-slot="me-forward-usage-legend"
+                  className="mb-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground"
                 >
-                  <span
-                    className="min-w-0 truncate text-foreground/90"
-                    title={forwardUsageName(row, deletedLabel)}
+                  <span className="inline-flex items-center gap-1.5">
+                    {seriesSwatch("forward")}
+                    {t("forwardUsage.forwardLabel")}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    {seriesSwatch("chain")}
+                    {t("forwardUsage.chainLabel")}
+                  </span>
+                </div>
+
+                <div
+                  ref={chartRef}
+                  data-slot="me-forward-usage-chart"
+                  className="relative h-[176px]"
+                >
+                  <div
+                    data-slot="me-forward-usage-plot"
+                    role="img"
+                    aria-label={t("forwardUsage.chartAria")}
+                    className="absolute inset-x-0 top-2 bottom-7"
+                    onMouseMove={showTooltip}
+                    onMouseLeave={() => setHover(null)}
                   >
-                    {forwardUsageName(row, deletedLabel)}
-                  </span>
-                  <span className="text-right tabular-nums">
-                    {formatBytes(row.bytes)}
-                  </span>
-                  <span className="text-right tabular-nums text-muted-foreground">
-                    {formatBytes(row.weighted)}
-                  </span>
-                </li>
-              ))}
-            </ul>
+                    {/*
+                      百分比坐标系：viewBox 0 0 100 100 + preserveAspectRatio=none，
+                      线宽用 non-scaling-stroke 保住 2px，不随卡片宽度变粗。
+                    */}
+                    <svg
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 size-full overflow-visible"
+                      viewBox={`0 0 ${CHART_UNITS} ${CHART_UNITS}`}
+                      preserveAspectRatio="none"
+                    >
+                      <path
+                        data-slot="me-forward-usage-line-forward"
+                        d={chart.forward}
+                        fill="none"
+                        stroke="var(--primary)"
+                        strokeWidth={2}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        vectorEffect="non-scaling-stroke"
+                      />
+                      <path
+                        data-slot="me-forward-usage-line-chain"
+                        d={chart.chain}
+                        fill="none"
+                        stroke="var(--warning)"
+                        strokeWidth={2}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        vectorEffect="non-scaling-stroke"
+                      />
+                    </svg>
+
+                    {hover ? (
+                      <>
+                        {(["forward", "chain"] as const).map((key) => {
+                          const point = chart.points[hover.index]?.[key];
+                          if (!point) return null;
+                          return (
+                            <span
+                              key={key}
+                              data-slot={`me-forward-usage-dot-${key}`}
+                              aria-hidden="true"
+                              className={cn(
+                                "pointer-events-none absolute size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-card",
+                                key === "forward" ? "bg-primary" : "bg-warning",
+                              )}
+                              style={{
+                                left: `${point.x}%`,
+                                top: `${point.y}%`,
+                              }}
+                            />
+                          );
+                        })}
+                      </>
+                    ) : null}
+                  </div>
+
+                  {/* x 轴：7 个业务日，首尾标签吸在绘图区边缘，不越界。 */}
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-x-0 bottom-0 h-6 text-[11px] tracking-tight text-muted-foreground tabular-nums"
+                  >
+                    {series.dates.map((day, index) => (
+                      <span
+                        key={`${day}-${index}`}
+                        data-slot="me-forward-usage-day"
+                        className={cn(
+                          "absolute top-1 whitespace-nowrap",
+                          index === 0
+                            ? ""
+                            : index === series.dates.length - 1
+                              ? "-translate-x-full"
+                              : "-translate-x-1/2",
+                        )}
+                        style={{ left: `${positions[index] ?? 0}%` }}
+                      >
+                        {forwardChainDayLabel(day)}
+                      </span>
+                    ))}
+                  </div>
+
+                  {hover ? (
+                    <ChartTooltipShell
+                      data-slot="me-forward-usage-tooltip"
+                      role="tooltip"
+                      className="pointer-events-none absolute z-10 w-[184px] max-w-none p-2.5"
+                      style={{ left: hover.left, top: hover.top }}
+                    >
+                      <ChartTooltipHeading>
+                        {series.dates[hover.index] || "—"}
+                      </ChartTooltipHeading>
+                      <div className="flex flex-col gap-1">
+                        <ChartTooltipRow
+                          label={t("forwardUsage.forwardLabel")}
+                          value={formatBytes(series.forward[hover.index])}
+                          marker={seriesSwatch("forward")}
+                        />
+                        <ChartTooltipRow
+                          label={t("forwardUsage.chainLabel")}
+                          value={formatBytes(series.chain[hover.index])}
+                          marker={seriesSwatch("chain")}
+                        />
+                      </div>
+                    </ChartTooltipShell>
+                  ) : null}
+                </div>
+
+                {/* 读屏从逐日表取数，不依赖鼠标悬停的 tooltip。 */}
+                <div className="sr-only">
+                  <table data-slot="me-forward-usage-data-table">
+                    <caption>{t("forwardUsage.chartAria")}</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">{t("forwardUsage.day")}</th>
+                        <th scope="col">{t("forwardUsage.forwardLabel")}</th>
+                        <th scope="col">{t("forwardUsage.chainLabel")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {series.dates.map((day, index) => (
+                        <tr key={`${day}-${index}`}>
+                          <th scope="row">{forwardChainDayLabel(day)}</th>
+                          <td>{formatBytes(series.forward[index])}</td>
+                          <td>{formatBytes(series.chain[index])}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : null}
+
+            {rows.length > 0 ? (
+              <div className="space-y-1.5" data-slot="me-forward-usage-by-forward">
+                <p className="text-[11px] text-muted-foreground">
+                  {t("forwardUsage.byForwardTitle")}
+                </p>
+                <div className="grid grid-cols-[minmax(0,1fr)_4.5rem_4.5rem] items-baseline gap-2 text-[11px] text-muted-foreground">
+                  <span />
+                  <span className="text-right">{t("forwardUsage.raw")}</span>
+                  <span className="text-right">{t("forwardUsage.billed")}</span>
+                </div>
+
+                <ul className="divide-y divide-border">
+                  {rows.map((row) => (
+                    <li
+                      key={row.forward_id}
+                      className="grid grid-cols-[minmax(0,1fr)_4.5rem_4.5rem] items-baseline gap-2 py-2 text-xs first:pt-0 last:pb-0"
+                    >
+                      <span
+                        className="min-w-0 truncate text-foreground/90"
+                        title={forwardUsageName(row, deletedLabel)}
+                      >
+                        {forwardUsageName(row, deletedLabel)}
+                      </span>
+                      <span className="text-right tabular-nums">
+                        {formatBytes(row.bytes)}
+                      </span>
+                      <span className="text-right tabular-nums text-muted-foreground">
+                        {formatBytes(row.weighted)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
           </div>
         )}
       </CardContent>

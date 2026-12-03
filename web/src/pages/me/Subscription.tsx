@@ -44,11 +44,16 @@ import { useMeShellSummary } from "@/lib/meShell";
 import { EmptyState } from "@/components/common";
 import { SubscriptionQrDialog } from "@/components/subscriptions/SubscriptionQrDialog";
 import { SubscriptionActivityCard } from "@/components/me/SubscriptionActivityCard";
+import {
+  NodeStatusRow,
+  NodeStatusSummary,
+} from "@/components/me/MeNodeStatus";
 import type { MeSummary } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { errorText } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import { absoluteSubscriptionUrl } from "@/lib/meSubscription";
+import { nodeStatusById } from "@/lib/meNodeInsights";
 import { nodeTargetEndpoint } from "@/lib/meNodeTarget";
 import {
   DEFAULT_ME_NODE_FILTER,
@@ -61,7 +66,7 @@ import {
   type MeNodeSort,
 } from "@/lib/meNodeFilter";
 import { useFocusReturn } from "@/lib/focusReturn";
-import { useResetSubscription } from "@/lib/queries";
+import { useMeNodeStatus, useResetSubscription } from "@/lib/queries";
 import {
   SUBSCRIPTION_CLIENTS,
   buildSubscriptionDeepLink,
@@ -358,6 +363,10 @@ function NodesCard({ summary }: { summary: MeSummary }) {
   const facets = nodeProtocolFacets(nodes);
   const filteredNodes = filterMeNodes(nodes, filter);
   const filtering = hasMeNodeFilters(filter);
+  // 状态与磁贴按 node_id 对齐；旧后端没有该接口时列表为空，磁贴统一显示 —。
+  const nodeStatus = useMeNodeStatus();
+  const statusItems = nodeStatus.data?.items ?? [];
+  const statusById = nodeStatusById(statusItems);
 
   function updateFilter(patch: Partial<MeNodeFilterState>) {
     setFilter((current) => ({ ...current, ...patch }));
@@ -408,6 +417,13 @@ function NodesCard({ summary }: { summary: MeSummary }) {
           />
         ) : (
           <div className="space-y-3">
+            {/*
+              汇总放磁贴上方：在线 / 总数与平均延迟是整卡的事实，
+              不随搜索 / 协议筛选变化；没有状态数据时整行不渲染。
+            */}
+            {statusItems.length > 0 ? (
+              <NodeStatusSummary items={statusItems} />
+            ) : null}
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <div className="relative min-w-0 flex-1">
                 <SearchIcon
@@ -556,6 +572,7 @@ function NodesCard({ summary }: { summary: MeSummary }) {
                     >
                       {nodeTargetEndpoint(node)}
                     </span>
+                    <NodeStatusRow status={statusById.get(node.id)} />
                   </li>
                 ))}
               </ul>

@@ -1,0 +1,27 @@
+# 会员端限速 / 节点状态 / 按节点用量
+
+**中文**：`/me` 与 `/me/subscription` 的验收截图（1440 / 390 × 暗 / 亮）。
+
+- `plan-limited-*`：主套餐限速 2048 kbps →「限速 2 Mbps」；
+- `plan-unlimited-null-*` / `plan-unlimited-zero-*`：`speed_limit_kbps` 为
+  null / 0 →「不限速」；
+- `nodes-status-*`：6 枚磁贴分别覆盖在线 / 离线 / 无数据（延迟与 24h 可用率
+  显示 `—`），卡头汇总「在线 4 / 6 · 平均延迟 66 ms」；
+- `node-usage-*`：近 7 天 Top 5，名称 + 用量 + 占比条，已删除节点标「已删除」；
+- `overview-*` / `subscription-*`：整页（含 390 单列）；
+- `en-overview-390-dark.png` / `en-nodes-390-dark.png`：英文 390 冒烟，
+  验证换语言后仍无横向溢出。
+
+断言（`report.json`）：限速三态文案与 `data-limited`；限速脚注在统计区
+之后、不进入到期行（390 不挤压日期 / 重置日）；节点状态 6 枚磁贴的文案、
+`data-tone`、`data-has-data` 与状态点 aria-label；Top 5 数量、顺序、已删除
+标记与占比条宽度；所有场景无横向溢出、无 console 错误。共 153 项检查，
+结果见 `report.json`。
+
+**English**: Acceptance screenshots for the member speed-limit, per-node
+status and per-node usage surfaces at 1440 / 390 in dark and light themes.
+Checks cover the three speed-limit states, the status row on every tile
+(online / offline / no data with `—`), the header summary, the Top 5 usage
+strip with its share bars and "Deleted" marker, and the absence of horizontal
+overflow or console errors. The two `en-*-390-dark.png` shots repeat the 390
+smoke in English. 153 checks in total; see `report.json` for results.

@@ -58,6 +58,8 @@ import {
   type MeForwardUsage,
   type LoginHistoryResponse,
   type LoginSession,
+  type MeNodeStatusResponse,
+  type MeNodeUsage,
   type MeSummary,
   type MeTraffic,
   type Node,
@@ -152,6 +154,10 @@ export const queryKeys = {
   me: ["me"] as const,
   meSummary: ["me", "summary"] as const,
   meTraffic: (days: number) => ["me", "traffic", days] as const,
+  /** 按节点用量（近 N 天）；窗口天数进 key。 */
+  meNodeUsage: (days: number) => ["me", "node-usage", days] as const,
+  /** 按节点的服务器状态；与节点列表同源，单独缓存。 */
+  meNodeStatus: ["me", "node-status"] as const,
   /** 用户自己的转发日表（近 N 天，只读）。 */
   meForwardUsage: (days: number) => ["me", "forward-traffic", days] as const,
   meEvents: (limit: number) => ["me", "events", limit] as const,
@@ -677,6 +683,44 @@ export function useMeTraffic(days: number) {
     enabled: days > 0,
     placeholderData: keepPreviousData,
     staleTime: 60_000,
+  });
+}
+
+/**
+ * 按节点用量（`GET /api/v1/me/node-usage?days=7`）。
+ *
+ * 旧后端没有该接口时 404 转成 `null`（查询成功），页面据此整张卡片不渲染，
+ * 而不是给概览塞一个无意义的重试错误。其它错误照常报错。
+ */
+export function useMeNodeUsage(days = 7) {
+  return useQuery<MeNodeUsage | null>({
+    queryKey: queryKeys.meNodeUsage(days),
+    queryFn: async () => {
+      try {
+        return await api.me.nodeUsage(days);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return null;
+        throw error;
+      }
+    },
+    enabled: days > 0,
+    retry: false,
+    staleTime: 60_000,
+  });
+}
+
+/**
+ * 按节点的服务器状态（`GET /api/v1/me/node-status`）。
+ *
+ * 与摘要同一套可渲染节点。旧后端 404 / 网络失败时不重试，节点磁贴的
+ * 状态行统一显示 `—`，不会把整张节点卡拉进错误态。
+ */
+export function useMeNodeStatus() {
+  return useQuery<MeNodeStatusResponse>({
+    queryKey: queryKeys.meNodeStatus,
+    queryFn: api.me.nodeStatus,
+    retry: false,
+    staleTime: 30_000,
   });
 }
 

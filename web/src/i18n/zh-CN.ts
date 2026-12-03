@@ -3322,7 +3322,7 @@ const zhCN = {
   },
   forwardUsage: {
     title: "转发用量",
-    meTitle: "近 7 天转发用量",
+    meTitle: "近 7 天用量",
     windowAria: "统计时间窗",
     windowDays: "{n} 天",
     day: "日期",
@@ -3334,12 +3334,18 @@ const zhCN = {
     allUsers: "全部用户",
     emptyTitle: "近 {days} 天没有转发用量",
     emptyDesc: "开启计费的自助转发产生流量后，这里会按天汇总。",
-    meEmptyTitle: "近 7 天没有转发用量",
-    meEmptyDesc: "开启计费的自助转发产生流量后即可看到用量。",
+    meEmptyTitle: "近 7 天没有转发或转发链用量",
+    meEmptyDesc: "端口转发或转发链产生流量后即可看到用量。",
     filteredEmpty: "该用户没有转发用量",
     loadFailed: "转发用量加载失败",
     loadError: "无法加载转发用量，请检查网络后重试",
     deleted: "已删除",
+    /** 两条日序列的图例 / 汇总 / tooltip 标签。 */
+    forwardLabel: "转发",
+    chainLabel: "转发链",
+    /** 两条线与卡头汇总都按计费口径（weighted）展示。 */
+    chartBilled: "计费口径",
+    chartAria: "近 7 天转发与转发链每日计费用量",
   },
   chains: {
     title: "转发链",
@@ -3997,6 +4003,11 @@ const zhCN = {
       windowTotal: "7 天共 {total}",
       ringAria: "剩余流量 {remaining}，共 {total}",
       ringAriaUnlimited: "剩余流量 {remaining}",
+      /** 主套餐限速档位；`speedLimit` 的 value 形如「2 Mbps」/「1.5 Gbps」。 */
+      speedLimit: "限速 {value}",
+      /** `speed_limit_kbps` 为 null / 0 时显示。 */
+      speedUnlimited: "不限速",
+      speedLimitHint: "按 Xray bufferSize 换算的近似限速，实际带宽可能略有偏差",
     },
     subscription: {
       title: "我的订阅",
@@ -4126,6 +4137,29 @@ const zhCN = {
       unavailableCountOne: "另有 {n} 个节点暂无法生成配置",
       unavailable: "节点暂不可用",
       unavailableDesc: "当前套餐已过期、用尽或停用；恢复后节点会自动出现，请联系管理员处理。",
+      /** 磁贴状态行：状态点 + 在线/离线 + 延迟 + 24h 可用率。 */
+      status: {
+        online: "在线",
+        offline: "离线",
+        unknown: "状态未知",
+        /** 延迟值缺失（含 has_data=false）时传「无数据」。 */
+        latency: "延迟 {value}",
+        /** 24h 可用率缺失时传「无数据」。 */
+        uptime: "24 小时可用率 {value}",
+        noData: "无数据",
+        /** 节点卡顶部汇总；latency 形如「55 ms」或「—」。 */
+        summary: "在线 {online} / {total} · 平均延迟 {latency}",
+      },
+    },
+    nodeUsage: {
+      title: "近 7 天节点用量",
+      top: "Top {n}",
+      empty: "近 7 天暂无节点用量",
+      loadFailed: "节点用量加载失败",
+      loadError: "无法加载节点用量，请稍后重试",
+      deleted: "已删除",
+      /** 占比条的读屏文案；percent 是整数百分比。 */
+      shareAria: "{name}，近 7 天用量 {bytes}，占 {percent}%",
     },
     nodeTarget: {
       label: "从我的节点选择",

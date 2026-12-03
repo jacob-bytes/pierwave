@@ -3497,7 +3497,7 @@ const en = {
   },
   forwardUsage: {
     title: "Forward usage",
-    meTitle: "Forward usage · last 7 days",
+    meTitle: "Usage · last 7 days",
     windowAria: "Time window",
     windowDays: "{n} days",
     day: "Date",
@@ -3510,13 +3510,20 @@ const en = {
     emptyTitle: "No forward usage in the last {days} days",
     emptyDesc:
       "Once a metered self-service forward moves traffic, its daily totals appear here.",
-    meEmptyTitle: "No forward usage in the last 7 days",
+    meEmptyTitle: "No forward or chain usage in the last 7 days",
     meEmptyDesc:
-      "Enable billing on a self-service forward to see its usage.",
+      "Once a port forward or forward chain moves traffic, its usage appears here.",
     filteredEmpty: "This user has no forward usage",
     loadFailed: "Could not load forward usage",
     loadError: "Could not load forward usage. Check your network and try again.",
     deleted: "Deleted",
+    /** Labels for the two daily series (legend / summary / tooltip). */
+    forwardLabel: "Forwards",
+    chainLabel: "Chains",
+    /** Both lines and the header summary use the billed (weighted) figure. */
+    chartBilled: "Billed",
+    chartAria:
+      "Daily billed usage for port forwards and forward chains over the last 7 days",
   },
   chains: {
     title: "Forward chains",
@@ -4212,6 +4219,12 @@ const en = {
       windowTotal: "{total} over 7 days",
       ringAria: "Traffic remaining {remaining} of {total}",
       ringAriaUnlimited: "Traffic remaining: {remaining}",
+      /** value is like "2 Mbps" / "1.5 Gbps". */
+      speedLimit: "Speed limit {value}",
+      /** Shown when speed_limit_kbps is null or 0. */
+      speedUnlimited: "No speed limit",
+      speedLimitHint:
+        "Approximate limit derived from the Xray bufferSize; actual bandwidth may differ slightly.",
     },
     subscription: {
       title: "My subscription",
@@ -4344,6 +4357,24 @@ const en = {
       unavailable: "Nodes unavailable",
       unavailableDesc:
         "Your package is expired, exhausted or disabled. Nodes reappear once it is restored; contact an administrator.",
+      status: {
+        online: "Online",
+        offline: "Offline",
+        unknown: "Status unknown",
+        latency: "Latency {value}",
+        uptime: "24h uptime {value}",
+        noData: "No data",
+        summary: "Online {online} / {total} · avg latency {latency}",
+      },
+    },
+    nodeUsage: {
+      title: "Node usage · last 7 days",
+      top: "Top {n}",
+      empty: "No node usage in the last 7 days",
+      loadFailed: "Node usage failed to load",
+      loadError: "Could not load node usage. Please try again later.",
+      deleted: "Deleted",
+      shareAria: "{name}, {bytes} used in the last 7 days, {percent}% of total",
     },
     nodeTarget: {
       label: "Pick from my nodes",

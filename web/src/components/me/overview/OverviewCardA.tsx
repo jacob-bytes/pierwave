@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { PackageIcon, TriangleAlertIcon } from "lucide-react";
+import { GaugeIcon, PackageIcon, TriangleAlertIcon } from "lucide-react";
 import { EmptyState } from "@/components/common";
 import { MeNumber } from "@/components/me/MeNumber";
 import { MeStatusBadge } from "@/components/me/MeStatus";
@@ -16,6 +16,7 @@ import {
   trafficWindowTotal,
 } from "@/lib/meOverview";
 import { formatDate } from "@/lib/time";
+import { formatSpeedLimit } from "@/lib/meNodeInsights";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n";
 import type { OverviewCardProps } from "./types";
@@ -204,6 +205,8 @@ export default function OverviewCardA({
   const totalLabel = unlimited
     ? t("me.overview.unlimited")
     : formatBytes(limit ?? 0);
+  // null / 0 / 脏值都表示不限速；正数折成「2 Mbps」/「1.5 Gbps」。
+  const speedLimit = formatSpeedLimit(plan.speed_limit_kbps);
 
   const remainingPct = remainingPercent(usage.remaining_bytes, limit);
   const averageRatio = todayOverAverage(todayBytes, dailyAverageBytes);
@@ -362,6 +365,24 @@ export default function OverviewCardA({
               </p>
             </div>
           </div>
+
+          {/*
+            限速只是套餐的附加事实，放在统计区之后的脚注行：390 下自己换行，
+            不挤进到期行（到期天数 + 日期 + 重置日已经在 flex-wrap 里）。
+          */}
+          <p
+            data-slot="me-plan-speed"
+            data-limited={speedLimit === null ? "false" : "true"}
+            title={t("me.overview.speedLimitHint")}
+            className="mt-2 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground tabular-nums"
+          >
+            <GaugeIcon className="size-3.5 shrink-0" aria-hidden="true" />
+            <span className="min-w-0">
+              {speedLimit === null
+                ? t("me.overview.speedUnlimited")
+                : t("me.overview.speedLimit", { value: speedLimit })}
+            </span>
+          </p>
         </div>
       </div>
 

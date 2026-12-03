@@ -2651,9 +2651,26 @@ export interface MeForwardUsageRow {
   weighted: number;
 }
 
+/**
+ * 用户端日行：比管理员接口多链入口两列（迁移 0073）。
+ *
+ * `days[].bytes` / `weighted` 仍只含普通转发；`chain_*` 是同日链入口的原始 /
+ * 计费字节。旧后端不返回时按 0 处理，普通转发线不受影响。
+ */
+export interface MeForwardUsageDay extends ForwardUsageDay {
+  chain_bytes?: number;
+  chain_weighted?: number;
+}
+
 export interface MeForwardUsage {
+  /** 仅普通转发；链入口口径单独在 `chain_totals`。 */
   totals: ForwardUsageTotals;
-  days: ForwardUsageDay[];
+  /**
+   * 转发链入口合计（迁移 0073 起返回）。旧后端没有该字段，按 0 处理；
+   * 卡片汇总直接由 `days` 求和，确保数字与两条线永远一致。
+   */
+  chain_totals?: ForwardUsageTotals;
+  days: MeForwardUsageDay[];
   by_forward: MeForwardUsageRow[];
 }
 
@@ -2678,6 +2695,12 @@ export interface MePackageSummary {
   traffic_limit: number | null;
   /** Unix 秒；null = 永不过期。 */
   expires_at: number | null;
+  /**
+   * 主套餐限速档位（kbps）。`null` / `0` 都表示不限，正数是近似档位；
+   * 旧后端不返回该字段，展示层按「不限速」处理。它是 Xray `bufferSize`
+   * 换算出的近似限速，不是精确带宽。
+   */
+  speed_limit_kbps?: number | null;
 }
 
 /** 已用 / 剩余 / 剩余天数 / 状态，全部由后端算好。 */
@@ -2707,6 +2730,53 @@ export interface MeNode {
   address: string;
   /** 连接端口；0 / 非法 = 无法给出可连接端点。 */
   port: number;
+}
+
+/**
+ * 按节点用量的一项（`GET /api/v1/me/node-usage?days=7`）。
+ *
+ * `bytes` 是 `SUM(weighted)`，与 `/me/summary` 的已用流量、配额判定同口径；
+ * `share` 的分母是本次返回的全部节点用量之和（0..1）。节点被删除后历史行
+ * 仍保留：`node_deleted = true`、`node_id = null`、`node_name` 为「已删除」。
+ */
+export interface MeNodeUsageItem {
+  node_id: string | null;
+  node_name: string;
+  server_name: string;
+  bytes: number;
+  /** 0..1；总量为 0 时后端一律返回 0。 */
+  share: number;
+  node_deleted: boolean;
+}
+
+/** `GET /api/v1/me/node-usage?days=7`；items 按 bytes 降序。 */
+export interface MeNodeUsage {
+  days: number;
+  items: MeNodeUsageItem[];
+}
+
+/**
+ * 单个节点的服务器状态（`GET /api/v1/me/node-status`）。
+ *
+ * `online` 只认 `servers.status`；`latency_ms` / `uptime_24h` 来自 24h 采样
+ * 聚合。`has_data = false` 表示窗口内没有任何采样，此时两个指标都是 `null`，
+ * 展示层显示 `—`，绝不补 0。`uptime_24h` 已是百分比（0..100，一位小数）。
+ */
+export interface MeNodeStatusItem {
+  node_id: string;
+  node_name: string;
+  server_name: string;
+  online: boolean;
+  latency_ms: number | null;
+  uptime_24h: number | null;
+  /** Unix 秒；从未连接过为 null。 */
+  last_seen_at: number | null;
+  has_data: boolean;
+}
+
+/** `GET /api/v1/me/node-status`；与 `/me/summary.nodes` 同源。 */
+export interface MeNodeStatusResponse {
+  items: MeNodeStatusItem[];
 }
 
 export interface MeSubscription {
@@ -3153,6 +3223,14 @@ export const api = {
         request<MeTraffic>(
           `/api/v1/me/traffic?days=${encodeURIComponent(String(days))}`,
         ),
+      /** 当前用户近 N 天按节点的加权用量；days 由后端夹在 1..=30。 */
+      nodeUsage: (days: number) =>
+        request<MeNodeUsage>(
+          `/api/v1/me/node-usage?days=${encodeURIComponent(String(days))}`,
+        ),
+      /** 当前用户可渲染节点的服务器在线状态与 24h 指标。 */
+      nodeStatus: () =>
+        request<MeNodeStatusResponse>("/api/v1/me/node-status"),
       /** 自己的转发日表；不含 user_name，也不接受任何身份参数。 */
       forwardTraffic: (days: number) =>
         request<MeForwardUsage>(

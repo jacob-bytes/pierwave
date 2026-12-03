@@ -1,0 +1,2299 @@
+{
+  "base": "http://127.0.0.1:51247",
+  "dist": "web/dist",
+  "generatedAt": "2026-12-03T13:55:21.521Z",
+  "fixtures": {
+    "forwardTotal": 1545601024,
+    "chainTotal": 343932928,
+    "usageRequest": {
+      "path": "/api/v1/me/forward-traffic",
+      "days": "7"
+    }
+  },
+  "screenshots": [
+    "usage-1440-dark.png",
+    "tooltip-1440-dark.png",
+    "tooltip-only-1440-dark.png",
+    "card-usage-1440-dark.png",
+    "chain-only-1440-dark.png",
+    "card-chain-only-1440-dark.png",
+    "empty-1440-dark.png",
+    "card-empty-1440-dark.png",
+    "usage-1440-light.png",
+    "tooltip-1440-light.png",
+    "tooltip-only-1440-light.png",
+    "card-usage-1440-light.png",
+    "chain-only-1440-light.png",
+    "card-chain-only-1440-light.png",
+    "empty-1440-light.png",
+    "card-empty-1440-light.png",
+    "usage-390-dark.png",
+    "tooltip-390-dark.png",
+    "tooltip-only-390-dark.png",
+    "card-usage-390-dark.png",
+    "chain-only-390-dark.png",
+    "card-chain-only-390-dark.png",
+    "empty-390-dark.png",
+    "card-empty-390-dark.png",
+    "usage-390-light.png",
+    "tooltip-390-light.png",
+    "tooltip-only-390-light.png",
+    "card-usage-390-light.png",
+    "chain-only-390-light.png",
+    "card-chain-only-390-light.png",
+    "empty-390-light.png",
+    "card-empty-390-light.png",
+    "usage-390-light-en.png",
+    "card-usage-390-light-en.png"
+  ],
+  "checks": [
+    {
+      "name": "usage-1440-dark: 请求 /api/v1/me/forward-traffic?days=7",
+      "ok": true,
+      "detail": "{\"path\":\"/api/v1/me/forward-traffic\",\"days\":\"7\"}"
+    },
+    {
+      "name": "usage-1440-dark: 无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":{\"width\":1440,\"height\":1000},\"mainScrollWidth\":1384,\"mainClientWidth\":1384}"
+    },
+    {
+      "name": "usage-1440-dark: 标题 = 近 7 天用量",
+      "ok": true,
+      "detail": "近 7 天用量"
+    },
+    {
+      "name": "usage-1440-dark: 卡头两段汇总 = 转发 1.44 GB · 转发链 328 MB（= 0.32 GB）",
+      "ok": true,
+      "detail": "{\"exists\":true,\"text\":\"转发 1.44 GB · 转发链 328 MB\",\"forwardValue\":\"1.44\",\"forwardUnit\":\"GB\",\"chainValue\":\"328\",\"chainUnit\":\"MB\"}"
+    },
+    {
+      "name": "usage-1440-dark: 两条 path 都画出来，且颜色不同（primary / warning）",
+      "ok": true,
+      "detail": "{\"forward\":\"oklch(0.662 0.179 264.6)\",\"chain\":\"oklch(0.82 0.16 80)\"}"
+    },
+    {
+      "name": "usage-1440-dark: 图例列出转发 / 转发链，样本与线同色",
+      "ok": true,
+      "detail": "{\"exists\":true,\"text\":\"转发 转发链\",\"swatches\":[\"oklch(0.662 0.179 264.6)\",\"oklch(0.82 0.16 80)\"]}"
+    },
+    {
+      "name": "usage-1440-dark: x 轴 7 个日期，首尾吸附在卡片内",
+      "ok": true,
+      "detail": "[\"11/24\",\"11/25\",\"11/26\",\"11/27\",\"11/28\",\"11/29\",\"11/30\"]"
+    },
+    {
+      "name": "usage-1440-dark: 明细表只列普通转发（3 行）",
+      "ok": true,
+      "detail": "{\"exists\":true,\"rows\":3}"
+    },
+    {
+      "name": "usage-1440-dark: tooltip = 日期 + 转发 256 MB + 转发链 48 MB",
+      "ok": true,
+      "detail": "2026-11-28 转发 256 MB 转发链 48 MB"
+    },
+    {
+      "name": "usage-1440-dark: tooltip 完整落在视口内",
+      "ok": true,
+      "detail": "{\"x\":954,\"y\":533.453125,\"width\":184,\"height\":88.65625}"
+    },
+    {
+      "name": "usage-1440-dark: 悬停点两条线各一个",
+      "ok": true,
+      "detail": "2"
+    },
+    {
+      "name": "usage-1440-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "chain-only-1440-dark: 请求 /api/v1/me/forward-traffic?days=7",
+      "ok": true,
+      "detail": "{\"path\":\"/api/v1/me/forward-traffic\",\"days\":\"7\"}"
+    },
+    {
+      "name": "chain-only-1440-dark: 无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":{\"width\":1440,\"height\":1000},\"mainScrollWidth\":1384,\"mainClientWidth\":1384}"
+    },
+    {
+      "name": "chain-only-1440-dark: 链-only 仍画两条 path",
+      "ok": true,
+      "detail": "{\"forward\":true,\"chain\":true}"
+    },
+    {
+      "name": "chain-only-1440-dark: 普通转发线贴底为 0（所有 y 相同且 = 99）",
+      "ok": true,
+      "detail": "[99,99,99,99,99,99,99]"
+    },
+    {
+      "name": "chain-only-1440-dark: 链线仍有起伏",
+      "ok": true,
+      "detail": "[50,25.5,37.75,1,25.5,1,50]"
+    },
+    {
+      "name": "chain-only-1440-dark: 汇总 = 转发 0 B · 转发链 328 MB",
+      "ok": true,
+      "detail": "{\"exists\":true,\"text\":\"转发 0 B · 转发链 328 MB\",\"forwardValue\":\"0\",\"forwardUnit\":\"B\",\"chainValue\":\"328\",\"chainUnit\":\"MB\"}"
+    },
+    {
+      "name": "chain-only-1440-dark: 没有逐转发明细时不渲染表格，也不显示空态",
+      "ok": true,
+      "detail": "{\"byForward\":{\"exists\":false,\"rows\":0},\"empty\":{\"exists\":false,\"title\":null}}"
+    },
+    {
+      "name": "chain-only-1440-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "empty-1440-dark: 请求 /api/v1/me/forward-traffic?days=7",
+      "ok": true,
+      "detail": "{\"path\":\"/api/v1/me/forward-traffic\",\"days\":\"7\"}"
+    },
+    {
+      "name": "empty-1440-dark: 无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":{\"width\":1440,\"height\":1000},\"mainScrollWidth\":1384,\"mainClientWidth\":1384}"
+    },
+    {
+      "name": "empty-1440-dark: 空数据两条线都不画",
+      "ok": true,
+      "detail": "{\"forward\":false,\"chain\":false,\"chartBlock\":false}"
+    },
+    {
+      "name": "empty-1440-dark: 显示空态标题",
+      "ok": true,
+      "detail": "{\"exists\":true,\"title\":\"近 7 天没有转发或转发链用量\"}"
+    },
+    {
+      "name": "empty-1440-dark: 空态不显示汇总 / 图例 / 明细表",
+      "ok": true,
+      "detail": "{\"summary\":false,\"legend\":false,\"byForward\":false}"
+    },
+    {
+      "name": "empty-1440-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "usage-1440-light: 请求 /api/v1/me/forward-traffic?days=7",
+      "ok": true,
+      "detail": "{\"path\":\"/api/v1/me/forward-traffic\",\"days\":\"7\"}"
+    },
+    {
+      "name": "usage-1440-light: 无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":{\"width\":1440,\"height\":1000},\"mainScrollWidth\":1384,\"mainClientWidth\":1384}"
+    },
+    {
+      "name": "usage-1440-light: 标题 = 近 7 天用量",
+      "ok": true,
+      "detail": "近 7 天用量"
+    },
+    {
+      "name": "usage-1440-light: 卡头两段汇总 = 转发 1.44 GB · 转发链 328 MB（= 0.32 GB）",
+      "ok": true,
+      "detail": "{\"exists\":true,\"text\":\"转发 1.44 GB · 转发链 328 MB\",\"forwardValue\":\"1.44\",\"forwardUnit\":\"GB\",\"chainValue\":\"328\",\"chainUnit\":\"MB\"}"
+    },
+    {
+      "name": "usage-1440-light: 两条 path 都画出来，且颜色不同（primary / warning）",
+      "ok": true,
+      "detail": "{\"forward\":\"oklch(0.424 0.199 265.638)\",\"chain\":\"oklch(0.53 0.146 49)\"}"
+    },
+    {
+      "name": "usage-1440-light: 图例列出转发 / 转发链，样本与线同色",
+      "ok": true,
+      "detail": "{\"exists\":true,\"text\":\"转发 转发链\",\"swatches\":[\"oklch(0.424 0.199 265.638)\",\"oklch(0.53 0.146 49)\"]}"
+    },
+    {
+      "name": "usage-1440-light: x 轴 7 个日期，首尾吸附在卡片内",
+      "ok": true,
+      "detail": "[\"11/24\",\"11/25\",\"11/26\",\"11/27\",\"11/28\",\"11/29\",\"11/30\"]"
+    },
+    {
+      "name": "usage-1440-light: 明细表只列普通转发（3 行）",
+      "ok": true,
+      "detail": "{\"exists\":true,\"rows\":3}"
+    },
+    {
+      "name": "usage-1440-light: tooltip = 日期 + 转发 256 MB + 转发链 48 MB",
+      "ok": true,
+      "detail": "2026-11-28 转发 256 MB 转发链 48 MB"
+    },
+    {
+      "name": "usage-1440-light: tooltip 完整落在视口内",
+      "ok": true,
+      "detail": "{\"x\":954,\"y\":533.453125,\"width\":184,\"height\":88.65625}"
+    },
+    {
+      "name": "usage-1440-light: 悬停点两条线各一个",
+      "ok": true,
+      "detail": "2"
+    },
+    {
+      "name": "usage-1440-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "chain-only-1440-light: 请求 /api/v1/me/forward-traffic?days=7",
+      "ok": true,
+      "detail": "{\"path\":\"/api/v1/me/forward-traffic\",\"days\":\"7\"}"
+    },
+    {
+      "name": "chain-only-1440-light: 无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":{\"width\":1440,\"height\":1000},\"mainScrollWidth\":1384,\"mainClientWidth\":1384}"
+    },
+    {
+      "name": "chain-only-1440-light: 链-only 仍画两条 path",
+      "ok": true,
+      "detail": "{\"forward\":true,\"chain\":true}"
+    },
+    {
+      "name": "chain-only-1440-light: 普通转发线贴底为 0（所有 y 相同且 = 99）",
+      "ok": true,
+      "detail": "[99,99,99,99,99,99,99]"
+    },
+    {
+      "name": "chain-only-1440-light: 链线仍有起伏",
+      "ok": true,
+      "detail": "[50,25.5,37.75,1,25.5,1,50]"
+    },
+    {
+      "name": "chain-only-1440-light: 汇总 = 转发 0 B · 转发链 328 MB",
+      "ok": true,
+      "detail": "{\"exists\":true,\"text\":\"转发 0 B · 转发链 328 MB\",\"forwardValue\":\"0\",\"forwardUnit\":\"B\",\"chainValue\":\"328\",\"chainUnit\":\"MB\"}"
+    },
+    {
+      "name": "chain-only-1440-light: 没有逐转发明细时不渲染表格，也不显示空态",
+      "ok": true,
+      "detail": "{\"byForward\":{\"exists\":false,\"rows\":0},\"empty\":{\"exists\":false,\"title\":null}}"
+    },
+    {
+      "name": "chain-only-1440-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "empty-1440-light: 请求 /api/v1/me/forward-traffic?days=7",
+      "ok": true,
+      "detail": "{\"path\":\"/api/v1/me/forward-traffic\",\"days\":\"7\"}"
+    },
+    {
+      "name": "empty-1440-light: 无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":1440,\"viewport\":{\"width\":1440,\"height\":1000},\"mainScrollWidth\":1384,\"mainClientWidth\":1384}"
+    },
+    {
+      "name": "empty-1440-light: 空数据两条线都不画",
+      "ok": true,
+      "detail": "{\"forward\":false,\"chain\":false,\"chartBlock\":false}"
+    },
+    {
+      "name": "empty-1440-light: 显示空态标题",
+      "ok": true,
+      "detail": "{\"exists\":true,\"title\":\"近 7 天没有转发或转发链用量\"}"
+    },
+    {
+      "name": "empty-1440-light: 空态不显示汇总 / 图例 / 明细表",
+      "ok": true,
+      "detail": "{\"summary\":false,\"legend\":false,\"byForward\":false}"
+    },
+    {
+      "name": "empty-1440-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "usage-390-dark: 请求 /api/v1/me/forward-traffic?days=7",
+      "ok": true,
+      "detail": "{\"path\":\"/api/v1/me/forward-traffic\",\"days\":\"7\"}"
+    },
+    {
+      "name": "usage-390-dark: 无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":{\"width\":390,\"height\":844},\"mainScrollWidth\":390,\"mainClientWidth\":390}"
+    },
+    {
+      "name": "usage-390-dark: 标题 = 近 7 天用量",
+      "ok": true,
+      "detail": "近 7 天用量"
+    },
+    {
+      "name": "usage-390-dark: 卡头两段汇总 = 转发 1.44 GB · 转发链 328 MB（= 0.32 GB）",
+      "ok": true,
+      "detail": "{\"exists\":true,\"text\":\"转发 1.44 GB · 转发链 328 MB\",\"forwardValue\":\"1.44\",\"forwardUnit\":\"GB\",\"chainValue\":\"328\",\"chainUnit\":\"MB\"}"
+    },
+    {
+      "name": "usage-390-dark: 两条 path 都画出来，且颜色不同（primary / warning）",
+      "ok": true,
+      "detail": "{\"forward\":\"oklch(0.662 0.179 264.6)\",\"chain\":\"oklch(0.82 0.16 80)\"}"
+    },
+    {
+      "name": "usage-390-dark: 图例列出转发 / 转发链，样本与线同色",
+      "ok": true,
+      "detail": "{\"exists\":true,\"text\":\"转发 转发链\",\"swatches\":[\"oklch(0.662 0.179 264.6)\",\"oklch(0.82 0.16 80)\"]}"
+    },
+    {
+      "name": "usage-390-dark: x 轴 7 个日期，首尾吸附在卡片内",
+      "ok": true,
+      "detail": "[\"11/24\",\"11/25\",\"11/26\",\"11/27\",\"11/28\",\"11/29\",\"11/30\"]"
+    },
+    {
+      "name": "usage-390-dark: 明细表只列普通转发（3 行）",
+      "ok": true,
+      "detail": "{\"exists\":true,\"rows\":3}"
+    },
+    {
+      "name": "usage-390-dark: tooltip = 日期 + 转发 256 MB + 转发链 48 MB",
+      "ok": true,
+      "detail": "2026-11-28 转发 256 MB 转发链 48 MB"
+    },
+    {
+      "name": "usage-390-dark: tooltip 完整落在视口内",
+      "ok": true,
+      "detail": "{\"x\":158,\"y\":318.515625,\"width\":184,\"height\":88.65625}"
+    },
+    {
+      "name": "usage-390-dark: 悬停点两条线各一个",
+      "ok": true,
+      "detail": "2"
+    },
+    {
+      "name": "usage-390-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "chain-only-390-dark: 请求 /api/v1/me/forward-traffic?days=7",
+      "ok": true,
+      "detail": "{\"path\":\"/api/v1/me/forward-traffic\",\"days\":\"7\"}"
+    },
+    {
+      "name": "chain-only-390-dark: 无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":{\"width\":390,\"height\":844},\"mainScrollWidth\":390,\"mainClientWidth\":390}"
+    },
+    {
+      "name": "chain-only-390-dark: 链-only 仍画两条 path",
+      "ok": true,
+      "detail": "{\"forward\":true,\"chain\":true}"
+    },
+    {
+      "name": "chain-only-390-dark: 普通转发线贴底为 0（所有 y 相同且 = 99）",
+      "ok": true,
+      "detail": "[99,99,99,99,99,99,99]"
+    },
+    {
+      "name": "chain-only-390-dark: 链线仍有起伏",
+      "ok": true,
+      "detail": "[50,25.5,37.75,1,25.5,1,50]"
+    },
+    {
+      "name": "chain-only-390-dark: 汇总 = 转发 0 B · 转发链 328 MB",
+      "ok": true,
+      "detail": "{\"exists\":true,\"text\":\"转发 0 B · 转发链 328 MB\",\"forwardValue\":\"0\",\"forwardUnit\":\"B\",\"chainValue\":\"328\",\"chainUnit\":\"MB\"}"
+    },
+    {
+      "name": "chain-only-390-dark: 没有逐转发明细时不渲染表格，也不显示空态",
+      "ok": true,
+      "detail": "{\"byForward\":{\"exists\":false,\"rows\":0},\"empty\":{\"exists\":false,\"title\":null}}"
+    },
+    {
+      "name": "chain-only-390-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "empty-390-dark: 请求 /api/v1/me/forward-traffic?days=7",
+      "ok": true,
+      "detail": "{\"path\":\"/api/v1/me/forward-traffic\",\"days\":\"7\"}"
+    },
+    {
+      "name": "empty-390-dark: 无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":{\"width\":390,\"height\":844},\"mainScrollWidth\":390,\"mainClientWidth\":390}"
+    },
+    {
+      "name": "empty-390-dark: 空数据两条线都不画",
+      "ok": true,
+      "detail": "{\"forward\":false,\"chain\":false,\"chartBlock\":false}"
+    },
+    {
+      "name": "empty-390-dark: 显示空态标题",
+      "ok": true,
+      "detail": "{\"exists\":true,\"title\":\"近 7 天没有转发或转发链用量\"}"
+    },
+    {
+      "name": "empty-390-dark: 空态不显示汇总 / 图例 / 明细表",
+      "ok": true,
+      "detail": "{\"summary\":false,\"legend\":false,\"byForward\":false}"
+    },
+    {
+      "name": "empty-390-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "usage-390-light: 请求 /api/v1/me/forward-traffic?days=7",
+      "ok": true,
+      "detail": "{\"path\":\"/api/v1/me/forward-traffic\",\"days\":\"7\"}"
+    },
+    {
+      "name": "usage-390-light: 无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":{\"width\":390,\"height\":844},\"mainScrollWidth\":390,\"mainClientWidth\":390}"
+    },
+    {
+      "name": "usage-390-light: 标题 = 近 7 天用量",
+      "ok": true,
+      "detail": "近 7 天用量"
+    },
+    {
+      "name": "usage-390-light: 卡头两段汇总 = 转发 1.44 GB · 转发链 328 MB（= 0.32 GB）",
+      "ok": true,
+      "detail": "{\"exists\":true,\"text\":\"转发 1.44 GB · 转发链 328 MB\",\"forwardValue\":\"1.44\",\"forwardUnit\":\"GB\",\"chainValue\":\"328\",\"chainUnit\":\"MB\"}"
+    },
+    {
+      "name": "usage-390-light: 两条 path 都画出来，且颜色不同（primary / warning）",
+      "ok": true,
+      "detail": "{\"forward\":\"oklch(0.424 0.199 265.638)\",\"chain\":\"oklch(0.53 0.146 49)\"}"
+    },
+    {
+      "name": "usage-390-light: 图例列出转发 / 转发链，样本与线同色",
+      "ok": true,
+      "detail": "{\"exists\":true,\"text\":\"转发 转发链\",\"swatches\":[\"oklch(0.424 0.199 265.638)\",\"oklch(0.53 0.146 49)\"]}"
+    },
+    {
+      "name": "usage-390-light: x 轴 7 个日期，首尾吸附在卡片内",
+      "ok": true,
+      "detail": "[\"11/24\",\"11/25\",\"11/26\",\"11/27\",\"11/28\",\"11/29\",\"11/30\"]"
+    },
+    {
+      "name": "usage-390-light: 明细表只列普通转发（3 行）",
+      "ok": true,
+      "detail": "{\"exists\":true,\"rows\":3}"
+    },
+    {
+      "name": "usage-390-light: tooltip = 日期 + 转发 256 MB + 转发链 48 MB",
+      "ok": true,
+      "detail": "2026-11-28 转发 256 MB 转发链 48 MB"
+    },
+    {
+      "name": "usage-390-light: tooltip 完整落在视口内",
+      "ok": true,
+      "detail": "{\"x\":158,\"y\":318.515625,\"width\":184,\"height\":88.65625}"
+    },
+    {
+      "name": "usage-390-light: 悬停点两条线各一个",
+      "ok": true,
+      "detail": "2"
+    },
+    {
+      "name": "usage-390-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "chain-only-390-light: 请求 /api/v1/me/forward-traffic?days=7",
+      "ok": true,
+      "detail": "{\"path\":\"/api/v1/me/forward-traffic\",\"days\":\"7\"}"
+    },
+    {
+      "name": "chain-only-390-light: 无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":{\"width\":390,\"height\":844},\"mainScrollWidth\":390,\"mainClientWidth\":390}"
+    },
+    {
+      "name": "chain-only-390-light: 链-only 仍画两条 path",
+      "ok": true,
+      "detail": "{\"forward\":true,\"chain\":true}"
+    },
+    {
+      "name": "chain-only-390-light: 普通转发线贴底为 0（所有 y 相同且 = 99）",
+      "ok": true,
+      "detail": "[99,99,99,99,99,99,99]"
+    },
+    {
+      "name": "chain-only-390-light: 链线仍有起伏",
+      "ok": true,
+      "detail": "[50,25.5,37.75,1,25.5,1,50]"
+    },
+    {
+      "name": "chain-only-390-light: 汇总 = 转发 0 B · 转发链 328 MB",
+      "ok": true,
+      "detail": "{\"exists\":true,\"text\":\"转发 0 B · 转发链 328 MB\",\"forwardValue\":\"0\",\"forwardUnit\":\"B\",\"chainValue\":\"328\",\"chainUnit\":\"MB\"}"
+    },
+    {
+      "name": "chain-only-390-light: 没有逐转发明细时不渲染表格，也不显示空态",
+      "ok": true,
+      "detail": "{\"byForward\":{\"exists\":false,\"rows\":0},\"empty\":{\"exists\":false,\"title\":null}}"
+    },
+    {
+      "name": "chain-only-390-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "empty-390-light: 请求 /api/v1/me/forward-traffic?days=7",
+      "ok": true,
+      "detail": "{\"path\":\"/api/v1/me/forward-traffic\",\"days\":\"7\"}"
+    },
+    {
+      "name": "empty-390-light: 无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":{\"width\":390,\"height\":844},\"mainScrollWidth\":390,\"mainClientWidth\":390}"
+    },
+    {
+      "name": "empty-390-light: 空数据两条线都不画",
+      "ok": true,
+      "detail": "{\"forward\":false,\"chain\":false,\"chartBlock\":false}"
+    },
+    {
+      "name": "empty-390-light: 显示空态标题",
+      "ok": true,
+      "detail": "{\"exists\":true,\"title\":\"近 7 天没有转发或转发链用量\"}"
+    },
+    {
+      "name": "empty-390-light: 空态不显示汇总 / 图例 / 明细表",
+      "ok": true,
+      "detail": "{\"summary\":false,\"legend\":false,\"byForward\":false}"
+    },
+    {
+      "name": "empty-390-light: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "usage-390-light-en: 请求 /api/v1/me/forward-traffic?days=7",
+      "ok": true,
+      "detail": "{\"path\":\"/api/v1/me/forward-traffic\",\"days\":\"7\"}"
+    },
+    {
+      "name": "usage-390-light-en: 无横向溢出",
+      "ok": true,
+      "detail": "{\"documentScrollWidth\":390,\"viewport\":{\"width\":390,\"height\":844},\"mainScrollWidth\":390,\"mainClientWidth\":390}"
+    },
+    {
+      "name": "usage-390-light-en: 标题 = Usage · last 7 days",
+      "ok": true,
+      "detail": "Usage · last 7 days"
+    },
+    {
+      "name": "usage-390-light-en: 卡头两段汇总 = 转发 1.44 GB · 转发链 328 MB（= 0.32 GB）",
+      "ok": true,
+      "detail": "{\"exists\":true,\"text\":\"Forwards 1.44 GB · Chains 328 MB\",\"forwardValue\":\"1.44\",\"forwardUnit\":\"GB\",\"chainValue\":\"328\",\"chainUnit\":\"MB\"}"
+    },
+    {
+      "name": "usage-390-light-en: 两条 path 都画出来，且颜色不同（primary / warning）",
+      "ok": true,
+      "detail": "{\"forward\":\"oklch(0.424 0.199 265.638)\",\"chain\":\"oklch(0.53 0.146 49)\"}"
+    },
+    {
+      "name": "usage-390-light-en: 图例列出转发 / 转发链，样本与线同色",
+      "ok": true,
+      "detail": "{\"exists\":true,\"text\":\"Forwards Chains\",\"swatches\":[\"oklch(0.424 0.199 265.638)\",\"oklch(0.53 0.146 49)\"]}"
+    },
+    {
+      "name": "usage-390-light-en: x 轴 7 个日期，首尾吸附在卡片内",
+      "ok": true,
+      "detail": "[\"11/24\",\"11/25\",\"11/26\",\"11/27\",\"11/28\",\"11/29\",\"11/30\"]"
+    },
+    {
+      "name": "usage-390-light-en: 明细表只列普通转发（3 行）",
+      "ok": true,
+      "detail": "{\"exists\":true,\"rows\":3}"
+    },
+    {
+      "name": "usage-390-light-en: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
+    }
+  ],
+  "metrics": {
+    "usage-1440-dark": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1384,
+      "mainClientWidth": 1384,
+      "card": {
+        "left": 148,
+        "top": 415.96875,
+        "right": 1348,
+        "bottom": 858.640625,
+        "width": 1200,
+        "height": 442.671875
+      },
+      "plot": {
+        "left": 164,
+        "top": 533.453125,
+        "right": 1332,
+        "bottom": 673.453125,
+        "width": 1168,
+        "height": 140
+      },
+      "cardText": "近 7 天用量 计费口径 转发 1.44 GB · 转发链 328 MB 转发 转发链 11/24 11/25 11/26 11/27 11/28 11/29 11/30 近 7 天转发与转发链每日计费用量 日期 转发 转发链 11/24 192 MB 32 MB 11/25 224 MB 48 MB 11/26 256 MB 40 MB 11/27 192 MB 64 MB 11/28 256 MB 48 MB 11/29 224 MB 64 MB 11/30 130 MB 32 MB 按转发 原始 计费 香港-01 · 8443 368 MB 736 MB 东京-01 · 9443 246 MB 492 MB 新加坡-03 · 10443 123 MB 246 MB",
+      "title": "近 7 天用量",
+      "summary": {
+        "exists": true,
+        "text": "转发 1.44 GB · 转发链 328 MB",
+        "forwardValue": "1.44",
+        "forwardUnit": "GB",
+        "chainValue": "328",
+        "chainUnit": "MB"
+      },
+      "legend": {
+        "exists": true,
+        "text": "转发 转发链",
+        "swatches": [
+          "oklch(0.662 0.179 264.6)",
+          "oklch(0.82 0.16 80)"
+        ]
+      },
+      "forwardPath": {
+        "exists": true,
+        "length": 88,
+        "d": "M0.00 25.50 L16.67 13.25 L33.33 1.00 L50.00 25.50 L66.67 1.00 L83.33 13.25 L100.00 49.23",
+        "stroke": "oklch(0.662 0.179 264.6)",
+        "yValues": [
+          25.5,
+          13.25,
+          1,
+          25.5,
+          1,
+          13.25,
+          49.23
+        ]
+      },
+      "chainPath": {
+        "exists": true,
+        "length": 90,
+        "d": "M0.00 86.75 L16.67 80.63 L33.33 83.69 L50.00 74.50 L66.67 80.63 L83.33 74.50 L100.00 86.75",
+        "stroke": "oklch(0.82 0.16 80)",
+        "yValues": [
+          86.75,
+          80.63,
+          83.69,
+          74.5,
+          80.63,
+          74.5,
+          86.75
+        ]
+      },
+      "dayLabels": [
+        {
+          "text": "11/24",
+          "rect": {
+            "left": 164,
+            "top": 681.453125,
+            "right": 194.3125,
+            "bottom": 699.046875,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/25",
+          "rect": {
+            "left": 343.5,
+            "top": 681.453125,
+            "right": 373.8125,
+            "bottom": 699.046875,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/26",
+          "rect": {
+            "left": 538.171875,
+            "top": 681.453125,
+            "right": 568.484375,
+            "bottom": 699.046875,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/27",
+          "rect": {
+            "left": 732.84375,
+            "top": 681.453125,
+            "right": 763.15625,
+            "bottom": 699.046875,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/28",
+          "rect": {
+            "left": 927.5,
+            "top": 681.453125,
+            "right": 957.8125,
+            "bottom": 699.046875,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/29",
+          "rect": {
+            "left": 1122.171875,
+            "top": 681.453125,
+            "right": 1152.484375,
+            "bottom": 699.046875,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/30",
+          "rect": {
+            "left": 1301.6875,
+            "top": 681.453125,
+            "right": 1332,
+            "bottom": 699.046875,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        }
+      ],
+      "emptyState": {
+        "exists": false,
+        "title": null
+      },
+      "byForward": {
+        "exists": true,
+        "rows": 3
+      },
+      "chartBlock": true
+    },
+    "usage-1440-dark-tooltip": "2026-11-28 转发 256 MB 转发链 48 MB",
+    "chain-only-1440-dark": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1384,
+      "mainClientWidth": 1384,
+      "card": {
+        "left": 148,
+        "top": 415.96875,
+        "right": 1348,
+        "bottom": 717.453125,
+        "width": 1200,
+        "height": 301.484375
+      },
+      "plot": {
+        "left": 164,
+        "top": 533.453125,
+        "right": 1332,
+        "bottom": 673.453125,
+        "width": 1168,
+        "height": 140
+      },
+      "cardText": "近 7 天用量 计费口径 转发 0 B · 转发链 328 MB 转发 转发链 11/24 11/25 11/26 11/27 11/28 11/29 11/30 近 7 天转发与转发链每日计费用量 日期 转发 转发链 11/24 0 B 32 MB 11/25 0 B 48 MB 11/26 0 B 40 MB 11/27 0 B 64 MB 11/28 0 B 48 MB 11/29 0 B 64 MB 11/30 0 B 32 MB",
+      "title": "近 7 天用量",
+      "summary": {
+        "exists": true,
+        "text": "转发 0 B · 转发链 328 MB",
+        "forwardValue": "0",
+        "forwardUnit": "B",
+        "chainValue": "328",
+        "chainUnit": "MB"
+      },
+      "legend": {
+        "exists": true,
+        "text": "转发 转发链",
+        "swatches": [
+          "oklch(0.662 0.179 264.6)",
+          "oklch(0.82 0.16 80)"
+        ]
+      },
+      "forwardPath": {
+        "exists": true,
+        "length": 90,
+        "d": "M0.00 99.00 L16.67 99.00 L33.33 99.00 L50.00 99.00 L66.67 99.00 L83.33 99.00 L100.00 99.00",
+        "stroke": "oklch(0.662 0.179 264.6)",
+        "yValues": [
+          99,
+          99,
+          99,
+          99,
+          99,
+          99,
+          99
+        ]
+      },
+      "chainPath": {
+        "exists": true,
+        "length": 88,
+        "d": "M0.00 50.00 L16.67 25.50 L33.33 37.75 L50.00 1.00 L66.67 25.50 L83.33 1.00 L100.00 50.00",
+        "stroke": "oklch(0.82 0.16 80)",
+        "yValues": [
+          50,
+          25.5,
+          37.75,
+          1,
+          25.5,
+          1,
+          50
+        ]
+      },
+      "dayLabels": [
+        {
+          "text": "11/24",
+          "rect": {
+            "left": 164,
+            "top": 681.453125,
+            "right": 194.3125,
+            "bottom": 699.046875,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/25",
+          "rect": {
+            "left": 343.5,
+            "top": 681.453125,
+            "right": 373.8125,
+            "bottom": 699.046875,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/26",
+          "rect": {
+            "left": 538.171875,
+            "top": 681.453125,
+            "right": 568.484375,
+            "bottom": 699.046875,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/27",
+          "rect": {
+            "left": 732.84375,
+            "top": 681.453125,
+            "right": 763.15625,
+            "bottom": 699.046875,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/28",
+          "rect": {
+            "left": 927.5,
+            "top": 681.453125,
+            "right": 957.8125,
+            "bottom": 699.046875,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/29",
+          "rect": {
+            "left": 1122.171875,
+            "top": 681.453125,
+            "right": 1152.484375,
+            "bottom": 699.046875,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/30",
+          "rect": {
+            "left": 1301.6875,
+            "top": 681.453125,
+            "right": 1332,
+            "bottom": 699.046875,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        }
+      ],
+      "emptyState": {
+        "exists": false,
+        "title": null
+      },
+      "byForward": {
+        "exists": false,
+        "rows": 0
+      },
+      "chartBlock": true
+    },
+    "empty-1440-dark": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1384,
+      "mainClientWidth": 1384,
+      "card": {
+        "left": 148,
+        "top": 415.96875,
+        "right": 1348,
+        "bottom": 634,
+        "width": 1200,
+        "height": 218.03125
+      },
+      "plot": null,
+      "cardText": "近 7 天用量 近 7 天没有转发或转发链用量 端口转发或转发链产生流量后即可看到用量。",
+      "title": "近 7 天用量",
+      "summary": {
+        "exists": false,
+        "text": "",
+        "forwardValue": null,
+        "forwardUnit": null,
+        "chainValue": null,
+        "chainUnit": null
+      },
+      "legend": {
+        "exists": false,
+        "text": "",
+        "swatches": []
+      },
+      "forwardPath": {
+        "exists": false,
+        "length": 0,
+        "d": "",
+        "stroke": null,
+        "yValues": []
+      },
+      "chainPath": {
+        "exists": false,
+        "length": 0,
+        "d": "",
+        "stroke": null,
+        "yValues": []
+      },
+      "dayLabels": [],
+      "emptyState": {
+        "exists": true,
+        "title": "近 7 天没有转发或转发链用量"
+      },
+      "byForward": {
+        "exists": false,
+        "rows": 0
+      },
+      "chartBlock": false
+    },
+    "usage-1440-light": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1384,
+      "mainClientWidth": 1384,
+      "card": {
+        "left": 148,
+        "top": 415.96875,
+        "right": 1348,
+        "bottom": 858.640625,
+        "width": 1200,
+        "height": 442.671875
+      },
+      "plot": {
+        "left": 164,
+        "top": 533.453125,
+        "right": 1332,
+        "bottom": 673.453125,
+        "width": 1168,
+        "height": 140
+      },
+      "cardText": "近 7 天用量 计费口径 转发 1.44 GB · 转发链 328 MB 转发 转发链 11/24 11/25 11/26 11/27 11/28 11/29 11/30 近 7 天转发与转发链每日计费用量 日期 转发 转发链 11/24 192 MB 32 MB 11/25 224 MB 48 MB 11/26 256 MB 40 MB 11/27 192 MB 64 MB 11/28 256 MB 48 MB 11/29 224 MB 64 MB 11/30 130 MB 32 MB 按转发 原始 计费 香港-01 · 8443 368 MB 736 MB 东京-01 · 9443 246 MB 492 MB 新加坡-03 · 10443 123 MB 246 MB",
+      "title": "近 7 天用量",
+      "summary": {
+        "exists": true,
+        "text": "转发 1.44 GB · 转发链 328 MB",
+        "forwardValue": "1.44",
+        "forwardUnit": "GB",
+        "chainValue": "328",
+        "chainUnit": "MB"
+      },
+      "legend": {
+        "exists": true,
+        "text": "转发 转发链",
+        "swatches": [
+          "oklch(0.424 0.199 265.638)",
+          "oklch(0.53 0.146 49)"
+        ]
+      },
+      "forwardPath": {
+        "exists": true,
+        "length": 88,
+        "d": "M0.00 25.50 L16.67 13.25 L33.33 1.00 L50.00 25.50 L66.67 1.00 L83.33 13.25 L100.00 49.23",
+        "stroke": "oklch(0.424 0.199 265.638)",
+        "yValues": [
+          25.5,
+          13.25,
+          1,
+          25.5,
+          1,
+          13.25,
+          49.23
+        ]
+      },
+      "chainPath": {
+        "exists": true,
+        "length": 90,
+        "d": "M0.00 86.75 L16.67 80.63 L33.33 83.69 L50.00 74.50 L66.67 80.63 L83.33 74.50 L100.00 86.75",
+        "stroke": "oklch(0.53 0.146 49)",
+        "yValues": [
+          86.75,
+          80.63,
+          83.69,
+          74.5,
+          80.63,
+          74.5,
+          86.75
+        ]
+      },
+      "dayLabels": [
+        {
+          "text": "11/24",
+          "rect": {
+            "left": 164,
+            "top": 681.453125,
+            "right": 194.3125,
+            "bottom": 699.046875,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/25",
+          "rect": {
+            "left": 343.5,
+            "top": 681.453125,
+            "right": 373.8125,
+            "bottom": 699.046875,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/26",
+          "rect": {
+            "left": 538.171875,
+            "top": 681.453125,
+            "right": 568.484375,
+            "bottom": 699.046875,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/27",
+          "rect": {
+            "left": 732.84375,
+            "top": 681.453125,
+            "right": 763.15625,
+            "bottom": 699.046875,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/28",
+          "rect": {
+            "left": 927.5,
+            "top": 681.453125,
+            "right": 957.8125,
+            "bottom": 699.046875,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/29",
+          "rect": {
+            "left": 1122.171875,
+            "top": 681.453125,
+            "right": 1152.484375,
+            "bottom": 699.046875,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/30",
+          "rect": {
+            "left": 1301.6875,
+            "top": 681.453125,
+            "right": 1332,
+            "bottom": 699.046875,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        }
+      ],
+      "emptyState": {
+        "exists": false,
+        "title": null
+      },
+      "byForward": {
+        "exists": true,
+        "rows": 3
+      },
+      "chartBlock": true
+    },
+    "usage-1440-light-tooltip": "2026-11-28 转发 256 MB 转发链 48 MB",
+    "chain-only-1440-light": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1384,
+      "mainClientWidth": 1384,
+      "card": {
+        "left": 148,
+        "top": 415.96875,
+        "right": 1348,
+        "bottom": 717.453125,
+        "width": 1200,
+        "height": 301.484375
+      },
+      "plot": {
+        "left": 164,
+        "top": 533.453125,
+        "right": 1332,
+        "bottom": 673.453125,
+        "width": 1168,
+        "height": 140
+      },
+      "cardText": "近 7 天用量 计费口径 转发 0 B · 转发链 328 MB 转发 转发链 11/24 11/25 11/26 11/27 11/28 11/29 11/30 近 7 天转发与转发链每日计费用量 日期 转发 转发链 11/24 0 B 32 MB 11/25 0 B 48 MB 11/26 0 B 40 MB 11/27 0 B 64 MB 11/28 0 B 48 MB 11/29 0 B 64 MB 11/30 0 B 32 MB",
+      "title": "近 7 天用量",
+      "summary": {
+        "exists": true,
+        "text": "转发 0 B · 转发链 328 MB",
+        "forwardValue": "0",
+        "forwardUnit": "B",
+        "chainValue": "328",
+        "chainUnit": "MB"
+      },
+      "legend": {
+        "exists": true,
+        "text": "转发 转发链",
+        "swatches": [
+          "oklch(0.424 0.199 265.638)",
+          "oklch(0.53 0.146 49)"
+        ]
+      },
+      "forwardPath": {
+        "exists": true,
+        "length": 90,
+        "d": "M0.00 99.00 L16.67 99.00 L33.33 99.00 L50.00 99.00 L66.67 99.00 L83.33 99.00 L100.00 99.00",
+        "stroke": "oklch(0.424 0.199 265.638)",
+        "yValues": [
+          99,
+          99,
+          99,
+          99,
+          99,
+          99,
+          99
+        ]
+      },
+      "chainPath": {
+        "exists": true,
+        "length": 88,
+        "d": "M0.00 50.00 L16.67 25.50 L33.33 37.75 L50.00 1.00 L66.67 25.50 L83.33 1.00 L100.00 50.00",
+        "stroke": "oklch(0.53 0.146 49)",
+        "yValues": [
+          50,
+          25.5,
+          37.75,
+          1,
+          25.5,
+          1,
+          50
+        ]
+      },
+      "dayLabels": [
+        {
+          "text": "11/24",
+          "rect": {
+            "left": 164,
+            "top": 681.453125,
+            "right": 194.3125,
+            "bottom": 699.046875,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/25",
+          "rect": {
+            "left": 343.5,
+            "top": 681.453125,
+            "right": 373.8125,
+            "bottom": 699.046875,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/26",
+          "rect": {
+            "left": 538.171875,
+            "top": 681.453125,
+            "right": 568.484375,
+            "bottom": 699.046875,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/27",
+          "rect": {
+            "left": 732.84375,
+            "top": 681.453125,
+            "right": 763.15625,
+            "bottom": 699.046875,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/28",
+          "rect": {
+            "left": 927.5,
+            "top": 681.453125,
+            "right": 957.8125,
+            "bottom": 699.046875,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/29",
+          "rect": {
+            "left": 1122.171875,
+            "top": 681.453125,
+            "right": 1152.484375,
+            "bottom": 699.046875,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/30",
+          "rect": {
+            "left": 1301.6875,
+            "top": 681.453125,
+            "right": 1332,
+            "bottom": 699.046875,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        }
+      ],
+      "emptyState": {
+        "exists": false,
+        "title": null
+      },
+      "byForward": {
+        "exists": false,
+        "rows": 0
+      },
+      "chartBlock": true
+    },
+    "empty-1440-light": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1384,
+      "mainClientWidth": 1384,
+      "card": {
+        "left": 148,
+        "top": 415.96875,
+        "right": 1348,
+        "bottom": 634,
+        "width": 1200,
+        "height": 218.03125
+      },
+      "plot": null,
+      "cardText": "近 7 天用量 近 7 天没有转发或转发链用量 端口转发或转发链产生流量后即可看到用量。",
+      "title": "近 7 天用量",
+      "summary": {
+        "exists": false,
+        "text": "",
+        "forwardValue": null,
+        "forwardUnit": null,
+        "chainValue": null,
+        "chainUnit": null
+      },
+      "legend": {
+        "exists": false,
+        "text": "",
+        "swatches": []
+      },
+      "forwardPath": {
+        "exists": false,
+        "length": 0,
+        "d": "",
+        "stroke": null,
+        "yValues": []
+      },
+      "chainPath": {
+        "exists": false,
+        "length": 0,
+        "d": "",
+        "stroke": null,
+        "yValues": []
+      },
+      "dayLabels": [],
+      "emptyState": {
+        "exists": true,
+        "title": "近 7 天没有转发或转发链用量"
+      },
+      "byForward": {
+        "exists": false,
+        "rows": 0
+      },
+      "chartBlock": false
+    },
+    "usage-390-dark": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "card": {
+        "left": 24,
+        "top": 201.03125,
+        "right": 366,
+        "bottom": 643.703125,
+        "width": 342,
+        "height": 442.671875
+      },
+      "plot": {
+        "left": 40,
+        "top": 318.515625,
+        "right": 350,
+        "bottom": 458.515625,
+        "width": 310,
+        "height": 140
+      },
+      "cardText": "近 7 天用量 计费口径 转发 1.44 GB · 转发链 328 MB 转发 转发链 11/24 11/25 11/26 11/27 11/28 11/29 11/30 近 7 天转发与转发链每日计费用量 日期 转发 转发链 11/24 192 MB 32 MB 11/25 224 MB 48 MB 11/26 256 MB 40 MB 11/27 192 MB 64 MB 11/28 256 MB 48 MB 11/29 224 MB 64 MB 11/30 130 MB 32 MB 按转发 原始 计费 香港-01 · 8443 368 MB 736 MB 东京-01 · 9443 246 MB 492 MB 新加坡-03 · 10443 123 MB 246 MB",
+      "title": "近 7 天用量",
+      "summary": {
+        "exists": true,
+        "text": "转发 1.44 GB · 转发链 328 MB",
+        "forwardValue": "1.44",
+        "forwardUnit": "GB",
+        "chainValue": "328",
+        "chainUnit": "MB"
+      },
+      "legend": {
+        "exists": true,
+        "text": "转发 转发链",
+        "swatches": [
+          "oklch(0.662 0.179 264.6)",
+          "oklch(0.82 0.16 80)"
+        ]
+      },
+      "forwardPath": {
+        "exists": true,
+        "length": 88,
+        "d": "M0.00 25.50 L16.67 13.25 L33.33 1.00 L50.00 25.50 L66.67 1.00 L83.33 13.25 L100.00 49.23",
+        "stroke": "oklch(0.662 0.179 264.6)",
+        "yValues": [
+          25.5,
+          13.25,
+          1,
+          25.5,
+          1,
+          13.25,
+          49.23
+        ]
+      },
+      "chainPath": {
+        "exists": true,
+        "length": 90,
+        "d": "M0.00 86.75 L16.67 80.63 L33.33 83.69 L50.00 74.50 L66.67 80.63 L83.33 74.50 L100.00 86.75",
+        "stroke": "oklch(0.82 0.16 80)",
+        "yValues": [
+          86.75,
+          80.63,
+          83.69,
+          74.5,
+          80.63,
+          74.5,
+          86.75
+        ]
+      },
+      "dayLabels": [
+        {
+          "text": "11/24",
+          "rect": {
+            "left": 40,
+            "top": 466.515625,
+            "right": 70.3125,
+            "bottom": 484.109375,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/25",
+          "rect": {
+            "left": 76.5,
+            "top": 466.515625,
+            "right": 106.8125,
+            "bottom": 484.109375,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/26",
+          "rect": {
+            "left": 128.171875,
+            "top": 466.515625,
+            "right": 158.484375,
+            "bottom": 484.109375,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/27",
+          "rect": {
+            "left": 179.84375,
+            "top": 466.515625,
+            "right": 210.15625,
+            "bottom": 484.109375,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/28",
+          "rect": {
+            "left": 231.5,
+            "top": 466.515625,
+            "right": 261.8125,
+            "bottom": 484.109375,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/29",
+          "rect": {
+            "left": 283.171875,
+            "top": 466.515625,
+            "right": 313.484375,
+            "bottom": 484.109375,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/30",
+          "rect": {
+            "left": 319.6875,
+            "top": 466.515625,
+            "right": 350,
+            "bottom": 484.109375,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        }
+      ],
+      "emptyState": {
+        "exists": false,
+        "title": null
+      },
+      "byForward": {
+        "exists": true,
+        "rows": 3
+      },
+      "chartBlock": true
+    },
+    "usage-390-dark-tooltip": "2026-11-28 转发 256 MB 转发链 48 MB",
+    "chain-only-390-dark": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "card": {
+        "left": 24,
+        "top": 271.03125,
+        "right": 366,
+        "bottom": 572.515625,
+        "width": 342,
+        "height": 301.484375
+      },
+      "plot": {
+        "left": 40,
+        "top": 388.515625,
+        "right": 350,
+        "bottom": 528.515625,
+        "width": 310,
+        "height": 140
+      },
+      "cardText": "近 7 天用量 计费口径 转发 0 B · 转发链 328 MB 转发 转发链 11/24 11/25 11/26 11/27 11/28 11/29 11/30 近 7 天转发与转发链每日计费用量 日期 转发 转发链 11/24 0 B 32 MB 11/25 0 B 48 MB 11/26 0 B 40 MB 11/27 0 B 64 MB 11/28 0 B 48 MB 11/29 0 B 64 MB 11/30 0 B 32 MB",
+      "title": "近 7 天用量",
+      "summary": {
+        "exists": true,
+        "text": "转发 0 B · 转发链 328 MB",
+        "forwardValue": "0",
+        "forwardUnit": "B",
+        "chainValue": "328",
+        "chainUnit": "MB"
+      },
+      "legend": {
+        "exists": true,
+        "text": "转发 转发链",
+        "swatches": [
+          "oklch(0.662 0.179 264.6)",
+          "oklch(0.82 0.16 80)"
+        ]
+      },
+      "forwardPath": {
+        "exists": true,
+        "length": 90,
+        "d": "M0.00 99.00 L16.67 99.00 L33.33 99.00 L50.00 99.00 L66.67 99.00 L83.33 99.00 L100.00 99.00",
+        "stroke": "oklch(0.662 0.179 264.6)",
+        "yValues": [
+          99,
+          99,
+          99,
+          99,
+          99,
+          99,
+          99
+        ]
+      },
+      "chainPath": {
+        "exists": true,
+        "length": 88,
+        "d": "M0.00 50.00 L16.67 25.50 L33.33 37.75 L50.00 1.00 L66.67 25.50 L83.33 1.00 L100.00 50.00",
+        "stroke": "oklch(0.82 0.16 80)",
+        "yValues": [
+          50,
+          25.5,
+          37.75,
+          1,
+          25.5,
+          1,
+          50
+        ]
+      },
+      "dayLabels": [
+        {
+          "text": "11/24",
+          "rect": {
+            "left": 40,
+            "top": 536.515625,
+            "right": 70.3125,
+            "bottom": 554.109375,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/25",
+          "rect": {
+            "left": 76.5,
+            "top": 536.515625,
+            "right": 106.8125,
+            "bottom": 554.109375,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/26",
+          "rect": {
+            "left": 128.171875,
+            "top": 536.515625,
+            "right": 158.484375,
+            "bottom": 554.109375,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/27",
+          "rect": {
+            "left": 179.84375,
+            "top": 536.515625,
+            "right": 210.15625,
+            "bottom": 554.109375,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/28",
+          "rect": {
+            "left": 231.5,
+            "top": 536.515625,
+            "right": 261.8125,
+            "bottom": 554.109375,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/29",
+          "rect": {
+            "left": 283.171875,
+            "top": 536.515625,
+            "right": 313.484375,
+            "bottom": 554.109375,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/30",
+          "rect": {
+            "left": 319.6875,
+            "top": 536.515625,
+            "right": 350,
+            "bottom": 554.109375,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        }
+      ],
+      "emptyState": {
+        "exists": false,
+        "title": null
+      },
+      "byForward": {
+        "exists": false,
+        "rows": 0
+      },
+      "chartBlock": true
+    },
+    "empty-390-dark": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "card": {
+        "left": 24,
+        "top": 313.03125,
+        "right": 366,
+        "bottom": 531.0625,
+        "width": 342,
+        "height": 218.03125
+      },
+      "plot": null,
+      "cardText": "近 7 天用量 近 7 天没有转发或转发链用量 端口转发或转发链产生流量后即可看到用量。",
+      "title": "近 7 天用量",
+      "summary": {
+        "exists": false,
+        "text": "",
+        "forwardValue": null,
+        "forwardUnit": null,
+        "chainValue": null,
+        "chainUnit": null
+      },
+      "legend": {
+        "exists": false,
+        "text": "",
+        "swatches": []
+      },
+      "forwardPath": {
+        "exists": false,
+        "length": 0,
+        "d": "",
+        "stroke": null,
+        "yValues": []
+      },
+      "chainPath": {
+        "exists": false,
+        "length": 0,
+        "d": "",
+        "stroke": null,
+        "yValues": []
+      },
+      "dayLabels": [],
+      "emptyState": {
+        "exists": true,
+        "title": "近 7 天没有转发或转发链用量"
+      },
+      "byForward": {
+        "exists": false,
+        "rows": 0
+      },
+      "chartBlock": false
+    },
+    "usage-390-light": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "card": {
+        "left": 24,
+        "top": 201.03125,
+        "right": 366,
+        "bottom": 643.703125,
+        "width": 342,
+        "height": 442.671875
+      },
+      "plot": {
+        "left": 40,
+        "top": 318.515625,
+        "right": 350,
+        "bottom": 458.515625,
+        "width": 310,
+        "height": 140
+      },
+      "cardText": "近 7 天用量 计费口径 转发 1.44 GB · 转发链 328 MB 转发 转发链 11/24 11/25 11/26 11/27 11/28 11/29 11/30 近 7 天转发与转发链每日计费用量 日期 转发 转发链 11/24 192 MB 32 MB 11/25 224 MB 48 MB 11/26 256 MB 40 MB 11/27 192 MB 64 MB 11/28 256 MB 48 MB 11/29 224 MB 64 MB 11/30 130 MB 32 MB 按转发 原始 计费 香港-01 · 8443 368 MB 736 MB 东京-01 · 9443 246 MB 492 MB 新加坡-03 · 10443 123 MB 246 MB",
+      "title": "近 7 天用量",
+      "summary": {
+        "exists": true,
+        "text": "转发 1.44 GB · 转发链 328 MB",
+        "forwardValue": "1.44",
+        "forwardUnit": "GB",
+        "chainValue": "328",
+        "chainUnit": "MB"
+      },
+      "legend": {
+        "exists": true,
+        "text": "转发 转发链",
+        "swatches": [
+          "oklch(0.424 0.199 265.638)",
+          "oklch(0.53 0.146 49)"
+        ]
+      },
+      "forwardPath": {
+        "exists": true,
+        "length": 88,
+        "d": "M0.00 25.50 L16.67 13.25 L33.33 1.00 L50.00 25.50 L66.67 1.00 L83.33 13.25 L100.00 49.23",
+        "stroke": "oklch(0.424 0.199 265.638)",
+        "yValues": [
+          25.5,
+          13.25,
+          1,
+          25.5,
+          1,
+          13.25,
+          49.23
+        ]
+      },
+      "chainPath": {
+        "exists": true,
+        "length": 90,
+        "d": "M0.00 86.75 L16.67 80.63 L33.33 83.69 L50.00 74.50 L66.67 80.63 L83.33 74.50 L100.00 86.75",
+        "stroke": "oklch(0.53 0.146 49)",
+        "yValues": [
+          86.75,
+          80.63,
+          83.69,
+          74.5,
+          80.63,
+          74.5,
+          86.75
+        ]
+      },
+      "dayLabels": [
+        {
+          "text": "11/24",
+          "rect": {
+            "left": 40,
+            "top": 466.515625,
+            "right": 70.3125,
+            "bottom": 484.109375,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/25",
+          "rect": {
+            "left": 76.5,
+            "top": 466.515625,
+            "right": 106.8125,
+            "bottom": 484.109375,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/26",
+          "rect": {
+            "left": 128.171875,
+            "top": 466.515625,
+            "right": 158.484375,
+            "bottom": 484.109375,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/27",
+          "rect": {
+            "left": 179.84375,
+            "top": 466.515625,
+            "right": 210.15625,
+            "bottom": 484.109375,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/28",
+          "rect": {
+            "left": 231.5,
+            "top": 466.515625,
+            "right": 261.8125,
+            "bottom": 484.109375,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/29",
+          "rect": {
+            "left": 283.171875,
+            "top": 466.515625,
+            "right": 313.484375,
+            "bottom": 484.109375,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/30",
+          "rect": {
+            "left": 319.6875,
+            "top": 466.515625,
+            "right": 350,
+            "bottom": 484.109375,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        }
+      ],
+      "emptyState": {
+        "exists": false,
+        "title": null
+      },
+      "byForward": {
+        "exists": true,
+        "rows": 3
+      },
+      "chartBlock": true
+    },
+    "usage-390-light-tooltip": "2026-11-28 转发 256 MB 转发链 48 MB",
+    "chain-only-390-light": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "card": {
+        "left": 24,
+        "top": 271.03125,
+        "right": 366,
+        "bottom": 572.515625,
+        "width": 342,
+        "height": 301.484375
+      },
+      "plot": {
+        "left": 40,
+        "top": 388.515625,
+        "right": 350,
+        "bottom": 528.515625,
+        "width": 310,
+        "height": 140
+      },
+      "cardText": "近 7 天用量 计费口径 转发 0 B · 转发链 328 MB 转发 转发链 11/24 11/25 11/26 11/27 11/28 11/29 11/30 近 7 天转发与转发链每日计费用量 日期 转发 转发链 11/24 0 B 32 MB 11/25 0 B 48 MB 11/26 0 B 40 MB 11/27 0 B 64 MB 11/28 0 B 48 MB 11/29 0 B 64 MB 11/30 0 B 32 MB",
+      "title": "近 7 天用量",
+      "summary": {
+        "exists": true,
+        "text": "转发 0 B · 转发链 328 MB",
+        "forwardValue": "0",
+        "forwardUnit": "B",
+        "chainValue": "328",
+        "chainUnit": "MB"
+      },
+      "legend": {
+        "exists": true,
+        "text": "转发 转发链",
+        "swatches": [
+          "oklch(0.424 0.199 265.638)",
+          "oklch(0.53 0.146 49)"
+        ]
+      },
+      "forwardPath": {
+        "exists": true,
+        "length": 90,
+        "d": "M0.00 99.00 L16.67 99.00 L33.33 99.00 L50.00 99.00 L66.67 99.00 L83.33 99.00 L100.00 99.00",
+        "stroke": "oklch(0.424 0.199 265.638)",
+        "yValues": [
+          99,
+          99,
+          99,
+          99,
+          99,
+          99,
+          99
+        ]
+      },
+      "chainPath": {
+        "exists": true,
+        "length": 88,
+        "d": "M0.00 50.00 L16.67 25.50 L33.33 37.75 L50.00 1.00 L66.67 25.50 L83.33 1.00 L100.00 50.00",
+        "stroke": "oklch(0.53 0.146 49)",
+        "yValues": [
+          50,
+          25.5,
+          37.75,
+          1,
+          25.5,
+          1,
+          50
+        ]
+      },
+      "dayLabels": [
+        {
+          "text": "11/24",
+          "rect": {
+            "left": 40,
+            "top": 536.515625,
+            "right": 70.3125,
+            "bottom": 554.109375,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/25",
+          "rect": {
+            "left": 76.5,
+            "top": 536.515625,
+            "right": 106.8125,
+            "bottom": 554.109375,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/26",
+          "rect": {
+            "left": 128.171875,
+            "top": 536.515625,
+            "right": 158.484375,
+            "bottom": 554.109375,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/27",
+          "rect": {
+            "left": 179.84375,
+            "top": 536.515625,
+            "right": 210.15625,
+            "bottom": 554.109375,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/28",
+          "rect": {
+            "left": 231.5,
+            "top": 536.515625,
+            "right": 261.8125,
+            "bottom": 554.109375,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/29",
+          "rect": {
+            "left": 283.171875,
+            "top": 536.515625,
+            "right": 313.484375,
+            "bottom": 554.109375,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/30",
+          "rect": {
+            "left": 319.6875,
+            "top": 536.515625,
+            "right": 350,
+            "bottom": 554.109375,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        }
+      ],
+      "emptyState": {
+        "exists": false,
+        "title": null
+      },
+      "byForward": {
+        "exists": false,
+        "rows": 0
+      },
+      "chartBlock": true
+    },
+    "empty-390-light": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "card": {
+        "left": 24,
+        "top": 313.03125,
+        "right": 366,
+        "bottom": 531.0625,
+        "width": 342,
+        "height": 218.03125
+      },
+      "plot": null,
+      "cardText": "近 7 天用量 近 7 天没有转发或转发链用量 端口转发或转发链产生流量后即可看到用量。",
+      "title": "近 7 天用量",
+      "summary": {
+        "exists": false,
+        "text": "",
+        "forwardValue": null,
+        "forwardUnit": null,
+        "chainValue": null,
+        "chainUnit": null
+      },
+      "legend": {
+        "exists": false,
+        "text": "",
+        "swatches": []
+      },
+      "forwardPath": {
+        "exists": false,
+        "length": 0,
+        "d": "",
+        "stroke": null,
+        "yValues": []
+      },
+      "chainPath": {
+        "exists": false,
+        "length": 0,
+        "d": "",
+        "stroke": null,
+        "yValues": []
+      },
+      "dayLabels": [],
+      "emptyState": {
+        "exists": true,
+        "title": "近 7 天没有转发或转发链用量"
+      },
+      "byForward": {
+        "exists": false,
+        "rows": 0
+      },
+      "chartBlock": false
+    },
+    "usage-390-light-en": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "card": {
+        "left": 24,
+        "top": 200.21875,
+        "right": 366,
+        "bottom": 642.890625,
+        "width": 342,
+        "height": 442.671875
+      },
+      "plot": {
+        "left": 40,
+        "top": 317.703125,
+        "right": 350,
+        "bottom": 457.703125,
+        "width": 310,
+        "height": 140
+      },
+      "cardText": "Usage · last 7 days Billed Forwards 1.44 GB · Chains 328 MB Forwards Chains 11/24 11/25 11/26 11/27 11/28 11/29 11/30 Daily billed usage for port forwards and forward chains over the last 7 days Date Forwards Chains 11/24 192 MB 32 MB 11/25 224 MB 48 MB 11/26 256 MB 40 MB 11/27 192 MB 64 MB 11/28 256 MB 48 MB 11/29 224 MB 64 MB 11/30 130 MB 32 MB By forward Raw Billed 香港-01 · 8443 368 MB 736 MB 东京-01 · 9443 246 MB 492 MB 新加坡-03 · 10443 123 MB 246 MB",
+      "title": "Usage · last 7 days",
+      "summary": {
+        "exists": true,
+        "text": "Forwards 1.44 GB · Chains 328 MB",
+        "forwardValue": "1.44",
+        "forwardUnit": "GB",
+        "chainValue": "328",
+        "chainUnit": "MB"
+      },
+      "legend": {
+        "exists": true,
+        "text": "Forwards Chains",
+        "swatches": [
+          "oklch(0.424 0.199 265.638)",
+          "oklch(0.53 0.146 49)"
+        ]
+      },
+      "forwardPath": {
+        "exists": true,
+        "length": 88,
+        "d": "M0.00 25.50 L16.67 13.25 L33.33 1.00 L50.00 25.50 L66.67 1.00 L83.33 13.25 L100.00 49.23",
+        "stroke": "oklch(0.424 0.199 265.638)",
+        "yValues": [
+          25.5,
+          13.25,
+          1,
+          25.5,
+          1,
+          13.25,
+          49.23
+        ]
+      },
+      "chainPath": {
+        "exists": true,
+        "length": 90,
+        "d": "M0.00 86.75 L16.67 80.63 L33.33 83.69 L50.00 74.50 L66.67 80.63 L83.33 74.50 L100.00 86.75",
+        "stroke": "oklch(0.53 0.146 49)",
+        "yValues": [
+          86.75,
+          80.63,
+          83.69,
+          74.5,
+          80.63,
+          74.5,
+          86.75
+        ]
+      },
+      "dayLabels": [
+        {
+          "text": "11/24",
+          "rect": {
+            "left": 40,
+            "top": 465.703125,
+            "right": 70.3125,
+            "bottom": 483.296875,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/25",
+          "rect": {
+            "left": 76.5,
+            "top": 465.703125,
+            "right": 106.8125,
+            "bottom": 483.296875,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/26",
+          "rect": {
+            "left": 128.171875,
+            "top": 465.703125,
+            "right": 158.484375,
+            "bottom": 483.296875,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/27",
+          "rect": {
+            "left": 179.84375,
+            "top": 465.703125,
+            "right": 210.15625,
+            "bottom": 483.296875,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/28",
+          "rect": {
+            "left": 231.5,
+            "top": 465.703125,
+            "right": 261.8125,
+            "bottom": 483.296875,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/29",
+          "rect": {
+            "left": 283.171875,
+            "top": 465.703125,
+            "right": 313.484375,
+            "bottom": 483.296875,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        },
+        {
+          "text": "11/30",
+          "rect": {
+            "left": 319.6875,
+            "top": 465.703125,
+            "right": 350,
+            "bottom": 483.296875,
+            "width": 30.3125,
+            "height": 17.59375
+          }
+        }
+      ],
+      "emptyState": {
+        "exists": false,
+        "title": null
+      },
+      "byForward": {
+        "exists": true,
+        "rows": 3
+      },
+      "chartBlock": true
+    }
+  }
+}

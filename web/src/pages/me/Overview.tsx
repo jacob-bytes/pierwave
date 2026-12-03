@@ -5,6 +5,7 @@ import { useMeShellSummary } from "@/lib/meShell";
 import { LoginCard } from "@/components/me/LoginCard";
 import { MeRenewalNotice } from "@/components/me/MeRenewalNotice";
 import { MeResourcesCard } from "@/components/me/MeResourcesCard";
+import { MeNodeUsageCard } from "@/components/me/MeNodeUsageCard";
 import {
   MeTrafficBars,
   MeTrafficLegend,
@@ -170,6 +171,12 @@ export default function MeOverviewPage() {
         <TrafficCard />
         <MeResourcesCard />
       </div>
+
+      {/*
+        按节点用量是一张短横卡：5 列（390 单列）Top 5，放在两栏行紧下方。
+        不塞进「资源概览」卡内，避免把与流量卡同高的两栏行撑长。
+      */}
+      <MeNodeUsageCard />
 
       {/*
         当前设备与最近登录合并为一张「登录」卡，独占整宽：设备、记录各自

@@ -577,6 +577,9 @@ async function inspectStates(page) {
       const style = getComputedStyle(element);
       return {
         text: element.textContent.replace(/\s+/g, " ").trim(),
+        // default = 独立卡片空态；sm = 紧凑卡内嵌空态（登录设备 / 节点用量），
+        // 后者不参与「四页主空态一致」的比较，但仍逐项校验几何。
+        size: element.getAttribute("data-size"),
         icon: box(icon),
         titleSize: px(title, "fontSize"),
         descriptionSize: px(description, "fontSize"),
@@ -1001,6 +1004,9 @@ for (const width of [1440, 390]) {
           if (kind === "empty") {
             assertEmptyGeometry(`${label}`, states.empty);
             for (const entry of states.empty) {
+              // 紧凑卡（登录设备、节点用量）的内嵌空态用 sm；主空态仍要求
+              // 四页完全一致，不能因为内嵌卡把两种尺寸混进同一个集合。
+              if (entry.size === "sm") continue;
               emptySignatures.push({
                 label,
                 icon: entry.icon?.width,
