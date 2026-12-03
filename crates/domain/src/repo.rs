@@ -3768,6 +3768,57 @@ pub mod traffic {
         Ok(())
     }
 
+    /// 当前用户在一个窗口内按节点聚合的用量（`traffic_node_daily`）。
+    ///
+    /// * 只按 `user_id` 过滤，**没有任何可指向他人的入口**；
+    /// * `bytes` 取 `weighted` 之和：与 `/me/summary` 的已用流量、配额判定同口径，
+    ///   是「按套餐方向 × 节点倍率加权后的字节」，不是原始上下行之和；
+    /// * 用 `LEFT JOIN nodes`：节点删除后历史行仍保留，此时 `node_id` 为 `None`，
+    ///   调用方按「已删除」展示；节点仍在时由调用方再按当前授权范围过滤；
+    /// * 按 `bytes` 降序，同值按 `server_id` / `node_tag` 升序保证稳定输出。
+    #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+    pub struct NodeUsageRow {
+        pub server_id: String,
+        pub node_tag: String,
+        /// 节点仍存在时的 id；节点已删除时为 `None`。
+        pub node_id: Option<String>,
+        /// 节点仍存在时的展示名；节点已删除时为 `None`。
+        pub node_name: Option<String>,
+        /// 服务器名；服务器也被删除时为 `None`。
+        pub server_name: Option<String>,
+        /// 窗口内按套餐口径加权的字节数。
+        pub bytes: i64,
+    }
+
+    pub async fn node_usage_for_user(
+        pool: &SqlitePool,
+        user_id: &str,
+        now: i64,
+        days: i64,
+    ) -> anyhow::Result<Vec<NodeUsageRow>> {
+        let days = days.clamp(1, 30);
+        let (start_date, end_date) = super::stats::day_window(now, days);
+        Ok(sqlx::query_as::<_, NodeUsageRow>(
+            "SELECT t.server_id AS server_id,
+                    t.node_tag AS node_tag,
+                    n.id AS node_id,
+                    n.name AS node_name,
+                    s.name AS server_name,
+                    COALESCE(SUM(t.weighted), 0) AS bytes
+             FROM traffic_node_daily t
+             LEFT JOIN nodes n ON n.server_id = t.server_id AND n.tag = t.node_tag
+             LEFT JOIN servers s ON s.id = t.server_id
+             WHERE t.user_id = ? AND t.day >= ? AND t.day <= ?
+             GROUP BY t.server_id, t.node_tag, n.id, n.name, s.name
+             ORDER BY bytes DESC, t.server_id ASC, t.node_tag ASC",
+        )
+        .bind(user_id)
+        .bind(&start_date)
+        .bind(&end_date)
+        .fetch_all(pool)
+        .await?)
+    }
+
     pub async fn find_node_daily(
         pool: &SqlitePool,
         day: &str,
@@ -5929,6 +5980,18 @@ pub mod forward_traffic {
         pub weighted: i64,
         /// 读取或写入失败、被跳过的规则数；单条失败不影响其它规则。
         pub failed: usize,
+        /// 本轮实际检查过的**链入口成员**数（含增量为 0、被 CAS 跳过的）。
+        ///
+        /// 与 `rules` 分开计数：普通转发与链入口是两条独立的采样线，
+        /// 调度日志与测试需要分别看清。
+        pub chain_entries: usize,
+        /// 本轮认领的链入口**原始**字节总数（上行 + 下行，未加权）。
+        /// 对账口径，与 `chain_traffic_daily.bytes` 的增量一致。
+        pub chain_bytes: i64,
+        /// 本轮链入口按套餐口径换算后**计入配额**的字节总数。
+        pub chain_weighted: i64,
+        /// 链入口采样中读取/写入失败、被跳过的人数（个成员）。
+        pub chain_failed: usize,
     }
 
     /// 首次采样（`last_sampled_at = 0`，或时间戳不可用）时假设的窗口长度，
@@ -6039,6 +6102,14 @@ pub mod forward_traffic {
 
     /// 跑一轮采样；单条规则的失败只记日志并计入 `failed`，不中断整轮。
     ///
+    /// **同一轮同时处理普通转发与转发链入口**：链入口在 Agent 侧是合成
+    /// forward 规则，但归属的是链而不是 `forwards` 行，所以由
+    /// [`super::chain_traffic`] 单独采样；两条线互不覆盖，但共用同一套
+    /// 窗口/分摊/套餐口径。
+    ///
+    /// 链采样顶层失败（例如候选查询失败）不会回滚已经提交的普通转发采样，
+    /// 只把它记进 `chain_failed` 并打 error：让下一轮继续，而不是整轮失败。
+    ///
     /// `now` 是业务日、采样窗口终点与 `users.updated_at` 的唯一来源
     /// （测试可注入历史时间）。
     pub async fn run_round(pool: &SqlitePool, now: i64) -> anyhow::Result<SampleReport> {
@@ -6061,7 +6132,98 @@ pub mod forward_traffic {
                 }
             }
         }
+
+        match super::chain_traffic::run_round(pool, now).await {
+            Ok(chains) => {
+                report.chain_entries = chains.entries;
+                report.chain_bytes = chains.bytes;
+                report.chain_weighted = chains.weighted;
+                report.chain_failed = chains.failed;
+            }
+            Err(error) => {
+                report.chain_failed += 1;
+                tracing::error!(
+                    error = %error,
+                    "转发链入口流量采样失败，本轮已跳过链入口"
+                );
+            }
+        }
         Ok(report)
+    }
+
+    /// 读用户当前生效的套餐实例（按 `created_at` 瀑布顺序）。
+    ///
+    /// 采样路径（普通转发 / 链入口）共用：两边的计费口径必须完全一致，
+    /// 不允许任何一条采样线自己复制一份 SQL。
+    pub(super) async fn billable_instances(
+        conn: &mut sqlx::SqliteConnection,
+        user_id: &str,
+    ) -> anyhow::Result<Vec<metering::BillableInstance>> {
+        #[derive(sqlx::FromRow)]
+        struct BillableRow {
+            id: String,
+            used_bytes: i64,
+            quota_bytes: Option<i64>,
+            direction: String,
+            node_ratio: f64,
+        }
+
+        let rows = sqlx::query_as::<_, BillableRow>(
+            "SELECT up.id, up.used_bytes,
+                    COALESCE(up.quota_override, p.quota_bytes) AS quota_bytes,
+                    up.direction, up.node_ratio
+             FROM user_packages up
+             JOIN packages p ON p.id = up.package_id
+             WHERE up.user_id = ? AND up.status = 'active'
+             ORDER BY up.created_at ASC, up.rowid ASC",
+        )
+        .bind(user_id)
+        .fetch_all(conn)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| metering::BillableInstance {
+                id: row.id,
+                used_bytes: row.used_bytes,
+                quota_bytes: row.quota_bytes,
+                direction: row.direction,
+                node_ratio: row.node_ratio,
+            })
+            .collect())
+    }
+
+    /// 把一笔**已加权**的用量累加到用户总量与生效套餐实例上。
+    ///
+    /// 普通转发与链入口共用同一实现；没有实例或 `weighted <= 0` 时什么都不做
+    /// （日表仍由调用方写入）。调用方必须已经在本事务内读到了 `instances`，
+    /// 瀑布顺序与 Xray 路径一致。
+    pub(super) async fn credit_weighted_usage(
+        conn: &mut sqlx::SqliteConnection,
+        user_id: &str,
+        weighted: i64,
+        instances: &[metering::BillableInstance],
+        now: i64,
+    ) -> anyhow::Result<()> {
+        if weighted <= 0 || instances.is_empty() {
+            return Ok(());
+        }
+        sqlx::query("UPDATE users SET used_bytes = used_bytes + ?, updated_at = ? WHERE id = ?")
+            .bind(weighted)
+            .bind(now)
+            .bind(user_id)
+            .execute(&mut *conn)
+            .await?;
+
+        let allocations = metering::waterfall(u64::try_from(weighted).unwrap_or(0), instances);
+        for (instance_id, amount) in &allocations {
+            let amount = i64::try_from(*amount).unwrap_or(i64::MAX);
+            sqlx::query("UPDATE user_packages SET used_bytes = used_bytes + ? WHERE id = ?")
+                .bind(amount)
+                .bind(instance_id)
+                .execute(&mut *conn)
+                .await?;
+        }
+        Ok(())
     }
 
     /// 单条规则：一个写事务里完成「认领增量 → 按套餐口径换算 →
@@ -6164,37 +6326,7 @@ pub mod forward_traffic {
         // 套餐实例：按 created_at 顺序瀑布分配，与 Xray 流量完全一致。
         // 口径也必须一致：先 `billing_terms` 取方向/倍率，再交给**同一个**
         // `metering::weighted_bytes` 换算；这里不复制换算逻辑。
-        #[derive(sqlx::FromRow)]
-        struct BillableRow {
-            id: String,
-            used_bytes: i64,
-            quota_bytes: Option<i64>,
-            direction: String,
-            node_ratio: f64,
-        }
-
-        let rows = sqlx::query_as::<_, BillableRow>(
-            "SELECT up.id, up.used_bytes,
-                    COALESCE(up.quota_override, p.quota_bytes) AS quota_bytes,
-                    up.direction, up.node_ratio
-             FROM user_packages up
-             JOIN packages p ON p.id = up.package_id
-             WHERE up.user_id = ? AND up.status = 'active'
-             ORDER BY up.created_at ASC, up.rowid ASC",
-        )
-        .bind(&candidate.user_id)
-        .fetch_all(&mut *conn)
-        .await?;
-        let instances: Vec<metering::BillableInstance> = rows
-            .into_iter()
-            .map(|row| metering::BillableInstance {
-                id: row.id,
-                used_bytes: row.used_bytes,
-                quota_bytes: row.quota_bytes,
-                direction: row.direction,
-                node_ratio: row.node_ratio,
-            })
-            .collect();
+        let instances = billable_instances(&mut *conn, &candidate.user_id).await?;
 
         let (direction, node_ratio) = metering::billing_terms(&instances);
         let weighted = metering::weighted_bytes(
@@ -6275,38 +6407,21 @@ pub mod forward_traffic {
 
         // 账户总用量与 Xray 同口径：累加**加权后**的字节。每日重置扣减时
         // 不会出现「套餐扣了、用户总量没加」的不一致。
-        if weighted > 0 {
-            sqlx::query(
-                "UPDATE users SET used_bytes = used_bytes + ?, updated_at = ? WHERE id = ?",
-            )
-            .bind(weighted)
-            .bind(now)
-            .bind(&candidate.user_id)
-            .execute(&mut *conn)
-            .await?;
-
-            let allocations = metering::waterfall(u64::try_from(weighted).unwrap_or(0), &instances);
-            for (instance_id, amount) in &allocations {
-                let amount = i64::try_from(*amount).unwrap_or(i64::MAX);
-                sqlx::query("UPDATE user_packages SET used_bytes = used_bytes + ? WHERE id = ?")
-                    .bind(amount)
-                    .bind(instance_id)
-                    .execute(&mut *conn)
-                    .await?;
-            }
-        }
+        credit_weighted_usage(&mut *conn, &candidate.user_id, weighted, &instances, now).await?;
 
         Ok((delta, weighted))
     }
 
     /// 一次增量按 UTC+8 自然日分摊后的一天。
+    ///
+    /// 链入口采样复用同一套窗口/分摊逻辑，因此对兄弟模块可见。
     #[derive(Debug, Clone, PartialEq, Eq)]
-    struct DayIncrement {
-        day: String,
-        /// 原始字节（`forward_traffic_daily.bytes` 的增量）。
-        bytes: i64,
-        /// 加权字节（`forward_traffic_daily.weighted` 的增量）。
-        weighted: i64,
+    pub(super) struct DayIncrement {
+        pub(super) day: String,
+        /// 原始字节（日表 `bytes` 的增量）。
+        pub(super) bytes: i64,
+        /// 加权字节（日表 `weighted` 的增量）。
+        pub(super) weighted: i64,
     }
 
     /// 解析采样窗口，返回 `(start, end, 是否按首次采样处理, 是否被兜底裁剪)`。
@@ -6316,7 +6431,7 @@ pub mod forward_traffic {
     ///   `[now - 采样周期, now)`，绝不让窗口变成 0 或负数；
     /// * 超过 [`MAX_WINDOW_DAYS`] 的窗口裁剪到最近这么多天：只影响「摊到哪
     ///   几天」，认领的增量总量不变。
-    fn sampling_window(last_sampled_at: i64, now: i64) -> (i64, i64, bool, bool) {
+    pub(super) fn sampling_window(last_sampled_at: i64, now: i64) -> (i64, i64, bool, bool) {
         if last_sampled_at <= 0 || last_sampled_at >= now {
             return (now - SAMPLE_PERIOD_SECS, now, true, false);
         }
@@ -6402,7 +6517,12 @@ pub mod forward_traffic {
     /// `bytes` 与 `weighted` 用**同一组**秒数权重分别切分：两个总量各自严格
     /// 等于认领值（日表各天之和 == 采样增量），且逐天比例一致。加权值不逐天
     /// 重新乘倍率，避免每天各舍入一次后总和与配额累加值对不上。
-    fn split_across_days(start: i64, end: i64, bytes: i64, weighted: i64) -> Vec<DayIncrement> {
+    pub(super) fn split_across_days(
+        start: i64,
+        end: i64,
+        bytes: i64,
+        weighted: i64,
+    ) -> Vec<DayIncrement> {
         let weights = window_day_weights(start, end);
         if weights.is_empty() {
             return vec![DayIncrement {
@@ -7843,6 +7963,1350 @@ pub mod forward_traffic {
 ///
 /// 只存**成功**的探测（`ok = true` 且 `latency_ms` 非空）；失败/未探测不落
 /// 样本，历史里因此不会出现「0ms」这种把不可达伪装成极快的脏点。
+/// 转发链入口流量采样（迁移 0073）。
+///
+/// 链在 Agent 侧被推导成**合成的 forward 规则**（`chain-<id>-<seq>[-<server>]`），
+/// 只出现在 `forward_status` 里，没有 `forwards` 行，因此 [`super::forward_traffic`]
+/// 的候选查询永远看不到它们。本模块把链入口的累计计数器转成
+/// `chain_traffic_daily`，并复用普通转发的窗口/分摊/套餐口径：
+///
+/// * **只采样入口组**（`chain_groups.seq = MIN(seq)`，即第 1 跳）。客户端流量
+///   从入口进入链，后续跳转发的是同一份流量的再转发；把每一跳都记一遍会把
+///   一段流量按跳数重复计费。入口组有多台成员服务器时逐台累加，它们各自
+///   承担一部分入口流量（多入口 / 多路径），不是重复。
+/// * **基线按入口成员存**（`chain_traffic_baseline(chain_id, server_id)`）：
+///   每台 Agent 有独立计数器，聚合基线会在成员增删 / 计数器归零时跳变。
+/// * **归属用户**：`chains` 没有 `count_traffic` 字段，语义定为「链归属用户
+///   即计费对象」——`owner_user_id IS NOT NULL AND enabled = 1` 的链全部计入
+///   所属用户；管理员链（owner = NULL）没有可归属的套餐，与管理员转发一样
+///   不采样。要停止计量就停用链（Agent 会移除规则、`forward_status` 随之消失），
+///   与普通转发的 `enabled` 语义一致。
+/// * **旧数据不回归**：基线表初始为空，第一次看到某成员时只把基线对齐到
+///   当前累计值、不补记；升级前的链流量不会被回填。
+///
+/// 并发安全与普通转发相同：每个成员的「认领增量 + 日表 upsert + 用户/套餐
+/// 累加」在一个 `BEGIN IMMEDIATE` 事务里完成，基线用旧值做 CAS；两条采样线
+/// 写不同的日表，互不覆盖。
+pub mod chain_traffic {
+    use std::collections::HashMap;
+
+    use super::forward_traffic::{
+        billable_instances, credit_weighted_usage, sampling_window, split_across_days,
+        LONG_WINDOW_SECS, MAX_WINDOW_DAYS,
+    };
+    use super::forwards::PENDING_TRAFFIC_BASELINE;
+    use super::*;
+
+    use crate::metering;
+
+    /// 一轮链入口采样的结果。
+    #[derive(Debug, Default, Clone, PartialEq, Eq)]
+    pub struct SampleReport {
+        /// 本轮实际检查过的入口成员数（含增量为 0、被 CAS 跳过的）。
+        pub entries: usize,
+        /// 本轮认领的**原始**字节总数（上行 + 下行，未加权）。
+        pub bytes: i64,
+        /// 本轮按套餐口径换算后**计入配额**的字节总数。
+        pub weighted: i64,
+        /// 读取/写入失败、被跳过的入口成员数；单个失败不影响其它成员。
+        pub failed: usize,
+    }
+
+    /// 一个待采样的链入口成员：基线（按成员存）与心跳当前计数。
+    #[derive(Debug, Clone)]
+    struct Candidate {
+        chain_id: String,
+        user_id: String,
+        server_id: String,
+        /// 与 Agent 下发一致的合成 forward id。
+        forward_id: String,
+        /// 基线行是否已存在；第一次看到该入口成员时为 `false`。
+        baseline_present: bool,
+        last_in: i64,
+        last_out: i64,
+        /// 上一次成功认领增量时的 Unix 秒；0 = 从未采样。
+        last_sampled_at: i64,
+        current_in: Option<i64>,
+        current_out: Option<i64>,
+        /// 采样时服务器是否在线；离线时「待对齐」标记必须保持。
+        server_online: bool,
+    }
+
+    /// 列出所有「已启用、有归属用户、入口组有计数器」的链入口成员。
+    ///
+    /// 入口组取 `MIN(seq)`（正常就是 0）；只 JOIN 该组的成员，因此
+    /// 中转 / 出口跳的状态行不会被候选查询带进来。
+    async fn candidates(pool: &SqlitePool) -> anyhow::Result<Vec<Candidate>> {
+        #[derive(sqlx::FromRow)]
+        struct EntryRow {
+            chain_id: String,
+            user_id: String,
+            entry_seq: i64,
+            server_id: String,
+            member_count: i64,
+            server_online: bool,
+            baseline_present: bool,
+            last_traffic_in: i64,
+            last_traffic_out: i64,
+            last_sampled_at: i64,
+        }
+
+        let entries = sqlx::query_as::<_, EntryRow>(
+            "SELECT c.id AS chain_id,
+                    c.owner_user_id AS user_id,
+                    g.seq AS entry_seq,
+                    m.server_id AS server_id,
+                    (SELECT COUNT(*) FROM chain_group_members cm
+                      WHERE cm.group_id = g.id) AS member_count,
+                    s.status = 'online' AS server_online,
+                    b.chain_id IS NOT NULL AS baseline_present,
+                    COALESCE(b.last_traffic_in, 0) AS last_traffic_in,
+                    COALESCE(b.last_traffic_out, 0) AS last_traffic_out,
+                    COALESCE(b.last_sampled_at, 0) AS last_sampled_at
+             FROM chains c
+             JOIN chain_groups g
+               ON g.chain_id = c.id
+              AND g.seq = (SELECT MIN(g2.seq) FROM chain_groups g2
+                            WHERE g2.chain_id = c.id)
+             JOIN chain_group_members m ON m.group_id = g.id
+             JOIN servers s ON s.id = m.server_id
+             LEFT JOIN chain_traffic_baseline b
+               ON b.chain_id = c.id AND b.server_id = m.server_id
+             WHERE c.enabled = 1 AND c.owner_user_id IS NOT NULL
+             ORDER BY c.id ASC, m.server_id ASC",
+        )
+        .fetch_all(pool)
+        .await?;
+        if entries.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        #[derive(sqlx::FromRow)]
+        struct StatusRow {
+            server_id: String,
+            forward_id: String,
+            traffic_in: Option<i64>,
+            traffic_out: Option<i64>,
+        }
+
+        // 计数只有 native 引擎才有；realm / nftables 上报 NULL，自然不在候选里。
+        let statuses = sqlx::query_as::<_, StatusRow>(
+            "SELECT server_id, forward_id, traffic_in, traffic_out
+             FROM forward_status
+             WHERE traffic_in IS NOT NULL OR traffic_out IS NOT NULL",
+        )
+        .fetch_all(pool)
+        .await?;
+        let mut by_key: HashMap<(String, String), (Option<i64>, Option<i64>)> = statuses
+            .into_iter()
+            .map(|row| {
+                (
+                    (row.server_id, row.forward_id),
+                    (row.traffic_in, row.traffic_out),
+                )
+            })
+            .collect();
+
+        Ok(entries
+            .into_iter()
+            .filter_map(|row| {
+                let member_count = usize::try_from(row.member_count.max(0)).unwrap_or(usize::MAX);
+                let forward_id = crate::chains::forward_id(
+                    &row.chain_id,
+                    row.entry_seq,
+                    &row.server_id,
+                    member_count,
+                );
+                // 与转发列表同口径：优先认当前合成 id，再退回旧格式（单成员组
+                // 两者相同；多成员组只可能来自更早的主控）。
+                let legacy = crate::chains::legacy_forward_id(&row.chain_id, row.entry_seq);
+                let status = by_key
+                    .remove(&(row.server_id.clone(), forward_id.clone()))
+                    .or_else(|| by_key.remove(&(row.server_id.clone(), legacy)))?;
+                Some(Candidate {
+                    chain_id: row.chain_id,
+                    user_id: row.user_id,
+                    server_id: row.server_id,
+                    forward_id,
+                    baseline_present: row.baseline_present,
+                    last_in: row.last_traffic_in,
+                    last_out: row.last_traffic_out,
+                    last_sampled_at: row.last_sampled_at,
+                    current_in: status.0,
+                    current_out: status.1,
+                    server_online: row.server_online,
+                })
+            })
+            .collect())
+    }
+
+    /// 跑一轮链入口采样；单个成员的失败只记日志并计入 `failed`。
+    pub async fn run_round(pool: &SqlitePool, now: i64) -> anyhow::Result<SampleReport> {
+        let mut report = SampleReport::default();
+        for candidate in candidates(pool).await? {
+            match sample_one(pool, &candidate, now).await {
+                Ok((bytes, weighted)) => {
+                    report.entries += 1;
+                    report.bytes = report.bytes.saturating_add(bytes);
+                    report.weighted = report.weighted.saturating_add(weighted);
+                }
+                Err(error) => {
+                    report.failed += 1;
+                    tracing::warn!(
+                        chain_id = %candidate.chain_id,
+                        server_id = %candidate.server_id,
+                        forward_id = %candidate.forward_id,
+                        error = %error,
+                        "转发链入口流量采样失败，已跳过该成员"
+                    );
+                }
+            }
+        }
+        Ok(report)
+    }
+
+    /// 单成员：一个写事务里完成「对齐/认领基线 → 换算 → 按天分摊 →
+    /// 链日表 upsert → 用户/套餐累加」。
+    async fn sample_one(
+        pool: &SqlitePool,
+        candidate: &Candidate,
+        now: i64,
+    ) -> anyhow::Result<(i64, i64)> {
+        let mut conn = pool.acquire().await?;
+        sqlx::query("BEGIN IMMEDIATE").execute(&mut *conn).await?;
+        let result = sample_in(&mut conn, candidate, now).await;
+        match result {
+            Ok(sample) => {
+                if let Err(error) = sqlx::query("COMMIT").execute(&mut *conn).await {
+                    let _ = sqlx::query("ROLLBACK").execute(&mut *conn).await;
+                    return Err(error.into());
+                }
+                Ok(sample)
+            }
+            Err(error) => {
+                let _ = sqlx::query("ROLLBACK").execute(&mut *conn).await;
+                Err(error)
+            }
+        }
+    }
+
+    async fn sample_in(
+        conn: &mut sqlx::SqliteConnection,
+        candidate: &Candidate,
+        now: i64,
+    ) -> anyhow::Result<(i64, i64)> {
+        // 第一次看到这个入口成员：只对齐基线，不补记。
+        //
+        // * 服务器在线：基线 = 当前累计计数，窗口从本轮开始；
+        // * 服务器离线：旧心跳不可信，写「待对齐」哨兵，等重连后的第一轮
+        //   再对齐——与普通转发开启计费时的离线规则一致。
+        if !candidate.baseline_present {
+            let (last_in, last_out) = if candidate.server_online {
+                (
+                    candidate.current_in.unwrap_or(0).max(0),
+                    candidate.current_out.unwrap_or(0).max(0),
+                )
+            } else {
+                (PENDING_TRAFFIC_BASELINE, PENDING_TRAFFIC_BASELINE)
+            };
+            // `INSERT OR IGNORE` 同时兜住并发：另一轮已经建好基线时，
+            // 这一轮不认领增量，避免同一段流量被两轮各自从 0 开始算。
+            let inserted = sqlx::query(
+                "INSERT OR IGNORE INTO chain_traffic_baseline
+                    (chain_id, server_id, last_traffic_in, last_traffic_out, last_sampled_at)
+                 VALUES (?, ?, ?, ?, ?)",
+            )
+            .bind(&candidate.chain_id)
+            .bind(&candidate.server_id)
+            .bind(last_in)
+            .bind(last_out)
+            .bind(now)
+            .execute(&mut *conn)
+            .await?;
+            if inserted.rows_affected() > 0 {
+                tracing::debug!(
+                    chain_id = %candidate.chain_id,
+                    server_id = %candidate.server_id,
+                    online = candidate.server_online,
+                    "链入口首次采样：只对齐基线，不补记历史流量"
+                );
+            }
+            return Ok((0, 0));
+        }
+
+        let pending_in = candidate.last_in == PENDING_TRAFFIC_BASELINE;
+        let pending_out = candidate.last_out == PENDING_TRAFFIC_BASELINE;
+        if (pending_in || pending_out) && !candidate.server_online {
+            return Ok((0, 0));
+        }
+
+        let current_in = candidate.current_in.map(|value| value.max(0));
+        let current_out = candidate.current_out.map(|value| value.max(0));
+        let last_in = current_in.unwrap_or(candidate.last_in);
+        let last_out = current_out.unwrap_or(candidate.last_out);
+        if last_in == candidate.last_in && last_out == candidate.last_out {
+            // 计数器没动：不推进窗口起点，离线/空闲期间窗口保持打开。
+            return Ok((0, 0));
+        }
+
+        // 条件更新（CAS）：旧基线必须还是我们读到的值，否则另一轮已经认领。
+        let updated = sqlx::query(
+            "UPDATE chain_traffic_baseline
+                SET last_traffic_in = ?, last_traffic_out = ?, last_sampled_at = ?
+              WHERE chain_id = ? AND server_id = ?
+                AND last_traffic_in = ? AND last_traffic_out = ? AND last_sampled_at = ?",
+        )
+        .bind(last_in)
+        .bind(last_out)
+        .bind(now)
+        .bind(&candidate.chain_id)
+        .bind(&candidate.server_id)
+        .bind(candidate.last_in)
+        .bind(candidate.last_out)
+        .bind(candidate.last_sampled_at)
+        .execute(&mut *conn)
+        .await?;
+        if updated.rows_affected() == 0 {
+            return Ok((0, 0));
+        }
+
+        let delta_in = if pending_in {
+            0
+        } else {
+            current_in
+                .map(|current| crate::forwards::traffic_delta(candidate.last_in, current))
+                .unwrap_or(0)
+        };
+        let delta_out = if pending_out {
+            0
+        } else {
+            current_out
+                .map(|current| crate::forwards::traffic_delta(candidate.last_out, current))
+                .unwrap_or(0)
+        };
+        let delta = delta_in.saturating_add(delta_out);
+        if delta <= 0 {
+            return Ok((0, 0));
+        }
+
+        // 套餐实例与普通转发共用同一份查询；口径完全一致。
+        let instances = billable_instances(&mut *conn, &candidate.user_id).await?;
+        let (direction, node_ratio) = metering::billing_terms(&instances);
+        let weighted = metering::weighted_bytes(
+            u64::try_from(delta_in).unwrap_or(0),
+            u64::try_from(delta_out).unwrap_or(0),
+            direction,
+            node_ratio,
+        );
+        let weighted = i64::try_from(weighted).unwrap_or(i64::MAX);
+
+        // 采样窗口与跨天分摊复用普通转发的实现，保证两条线同口径。
+        let (window_start, window_end, first_sample, clamped) =
+            sampling_window(candidate.last_sampled_at, now);
+        let window_secs = window_end - window_start;
+        if first_sample {
+            tracing::debug!(
+                chain_id = %candidate.chain_id,
+                server_id = %candidate.server_id,
+                window_secs = window_secs,
+                "转发链入口首次采样：窗口按一个采样周期估算"
+            );
+        }
+        if clamped {
+            tracing::warn!(
+                chain_id = %candidate.chain_id,
+                server_id = %candidate.server_id,
+                window_start = window_start,
+                window_days = MAX_WINDOW_DAYS,
+                "转发链入口采样窗口超过兜底上限，已裁剪到最近 {} 天（总量不变）",
+                MAX_WINDOW_DAYS
+            );
+        }
+        if window_secs > LONG_WINDOW_SECS {
+            tracing::warn!(
+                chain_id = %candidate.chain_id,
+                user_id = %candidate.user_id,
+                window_start = window_start,
+                window_end = window_end,
+                window_days = window_secs / crate::time::SECONDS_PER_DAY,
+                "转发链入口采样窗口超过 7 天：按均匀速率估算分摊到每天，不是真实时间归因"
+            );
+        }
+
+        let shares = split_across_days(window_start, window_end, delta, weighted);
+        if shares.len() > 1 {
+            tracing::debug!(
+                chain_id = %candidate.chain_id,
+                server_id = %candidate.server_id,
+                days = shares.len(),
+                "转发链入口增量跨天，已按秒数比例分摊"
+            );
+        }
+
+        for share in &shares {
+            upsert_daily(
+                conn,
+                &share.day,
+                &candidate.chain_id,
+                &candidate.user_id,
+                share.bytes,
+                share.weighted,
+            )
+            .await?;
+        }
+
+        if instances.is_empty() {
+            tracing::debug!(
+                user_id = %candidate.user_id,
+                chain_id = %candidate.chain_id,
+                "用户没有生效套餐，链入口流量只记日表"
+            );
+            return Ok((delta, weighted));
+        }
+
+        credit_weighted_usage(&mut *conn, &candidate.user_id, weighted, &instances, now).await?;
+        Ok((delta, weighted))
+    }
+
+    /// 某天某条链累计的**原始**入口字节（上下行之和，未加权）；对账用。
+    pub async fn daily_bytes(pool: &SqlitePool, day: &str, chain_id: &str) -> anyhow::Result<i64> {
+        Ok(sqlx::query_scalar(
+            "SELECT bytes FROM chain_traffic_daily WHERE day = ? AND chain_id = ?",
+        )
+        .bind(day)
+        .bind(chain_id)
+        .fetch_optional(pool)
+        .await?
+        .unwrap_or(0))
+    }
+
+    /// 某天某条链累计的**加权**入口字节；配额口径。
+    pub async fn daily_weighted(
+        pool: &SqlitePool,
+        day: &str,
+        chain_id: &str,
+    ) -> anyhow::Result<i64> {
+        Ok(sqlx::query_scalar(
+            "SELECT weighted FROM chain_traffic_daily WHERE day = ? AND chain_id = ?",
+        )
+        .bind(day)
+        .bind(chain_id)
+        .fetch_optional(pool)
+        .await?
+        .unwrap_or(0))
+    }
+
+    /// 某用户某天的**原始**链入口字节合计；用户侧对账用。
+    pub async fn daily_bytes_for_user(
+        pool: &SqlitePool,
+        day: &str,
+        user_id: &str,
+    ) -> anyhow::Result<i64> {
+        Ok(sqlx::query_scalar(
+            "SELECT COALESCE(SUM(bytes), 0) FROM chain_traffic_daily
+             WHERE day = ? AND user_id = ?",
+        )
+        .bind(day)
+        .bind(user_id)
+        .fetch_one(pool)
+        .await?)
+    }
+
+    /// 某用户某天的**加权**链入口字节合计；与配额累加口径一致。
+    pub async fn daily_weighted_for_user(
+        pool: &SqlitePool,
+        day: &str,
+        user_id: &str,
+    ) -> anyhow::Result<i64> {
+        Ok(sqlx::query_scalar(
+            "SELECT COALESCE(SUM(weighted), 0) FROM chain_traffic_daily
+             WHERE day = ? AND user_id = ?",
+        )
+        .bind(day)
+        .bind(user_id)
+        .fetch_one(pool)
+        .await?)
+    }
+
+    /// 直接 upsert 一天的一行（测试 / 运维脚本用；采样路径复用同一段 SQL）。
+    pub async fn accumulate_daily(
+        pool: &SqlitePool,
+        day: &str,
+        chain_id: &str,
+        user_id: &str,
+        bytes: i64,
+        weighted: i64,
+    ) -> anyhow::Result<()> {
+        let mut conn = pool.acquire().await?;
+        upsert_daily(&mut conn, day, chain_id, user_id, bytes, weighted).await
+    }
+
+    async fn upsert_daily(
+        conn: &mut sqlx::SqliteConnection,
+        day: &str,
+        chain_id: &str,
+        user_id: &str,
+        bytes: i64,
+        weighted: i64,
+    ) -> anyhow::Result<()> {
+        sqlx::query(
+            "INSERT INTO chain_traffic_daily (day, chain_id, user_id, bytes, weighted)
+             VALUES (?, ?, ?, ?, ?)
+             ON CONFLICT(day, chain_id) DO UPDATE SET
+                bytes = chain_traffic_daily.bytes + excluded.bytes,
+                weighted = chain_traffic_daily.weighted + excluded.weighted",
+        )
+        .bind(day)
+        .bind(chain_id)
+        .bind(user_id)
+        .bind(bytes)
+        .bind(weighted)
+        .execute(conn)
+        .await?;
+        Ok(())
+    }
+
+    /// 链入口对账视图：窗口合计 + 每日明细。
+    ///
+    /// * 窗口是 UTC+8 自然日的闭区间 `[today-(days-1), today]`，`days` 夹到 1..=90；
+    /// * `days` 缺失的日期补 0（升序），前端可以直接画两条线；
+    /// * `user_id` 为空 / `None` 表示不限制（管理员视角预留）；用户端永远传会话用户。
+    pub async fn summary(
+        pool: &SqlitePool,
+        now: i64,
+        days: i64,
+        user_id: Option<&str>,
+    ) -> anyhow::Result<ChainTrafficSummary> {
+        let days = days.clamp(1, 90);
+        let (start, end) = super::stats::day_window(now, days);
+        let user_id = user_id.filter(|value| !value.is_empty());
+
+        let mut total_sql = String::from(
+            "SELECT COALESCE(SUM(bytes), 0), COALESCE(SUM(weighted), 0)
+             FROM chain_traffic_daily
+             WHERE day >= ? AND day <= ?",
+        );
+        if user_id.is_some() {
+            total_sql.push_str(" AND user_id = ?");
+        }
+        let mut total_query = sqlx::query_as::<_, (i64, i64)>(&total_sql)
+            .bind(&start)
+            .bind(&end);
+        if let Some(value) = user_id {
+            total_query = total_query.bind(value);
+        }
+        let (total_bytes, total_weighted) = total_query.fetch_one(pool).await?;
+
+        #[derive(sqlx::FromRow)]
+        struct DayRow {
+            day: String,
+            bytes: i64,
+            weighted: i64,
+        }
+
+        let mut day_sql = String::from(
+            "SELECT day, COALESCE(SUM(bytes), 0) AS bytes,
+                    COALESCE(SUM(weighted), 0) AS weighted
+             FROM chain_traffic_daily
+             WHERE day >= ? AND day <= ?",
+        );
+        if user_id.is_some() {
+            day_sql.push_str(" AND user_id = ?");
+        }
+        day_sql.push_str(" GROUP BY day ORDER BY day ASC");
+        let mut day_query = sqlx::query_as::<_, DayRow>(&day_sql)
+            .bind(&start)
+            .bind(&end);
+        if let Some(value) = user_id {
+            day_query = day_query.bind(value);
+        }
+        let day_rows = day_query.fetch_all(pool).await?;
+        let by_day: HashMap<String, (i64, i64)> = day_rows
+            .into_iter()
+            .map(|row| (row.day, (row.bytes, row.weighted)))
+            .collect();
+
+        let today = crate::time::business_day(now);
+        let first = today - (days - 1);
+        let mut filled = Vec::with_capacity(days as usize);
+        for offset in 0..days {
+            let date = crate::time::business_date(crate::time::business_day_start(first + offset));
+            let (bytes, weighted) = by_day.get(&date).copied().unwrap_or((0, 0));
+            filled.push(ChainTrafficDay {
+                day: date,
+                bytes,
+                weighted,
+            });
+        }
+
+        Ok(ChainTrafficSummary {
+            totals: ChainTrafficTotals {
+                bytes: total_bytes,
+                weighted: total_weighted,
+            },
+            days: filled,
+        })
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        async fn setup() -> SqlitePool {
+            let db = crate::Db::connect("sqlite::memory:").await.unwrap();
+            db.migrate().await.unwrap();
+            db.pool
+        }
+
+        /// 生产调度器入口：同一轮同时采样普通转发与链入口，返回合并报告。
+        async fn round(pool: &SqlitePool, now: i64) -> super::super::forward_traffic::SampleReport {
+            super::super::forward_traffic::run_round(pool, now)
+                .await
+                .unwrap()
+        }
+
+        async fn create_server(pool: &SqlitePool, name: &str) -> String {
+            super::super::servers::create(pool, name, "1.2.3.4", "external")
+                .await
+                .unwrap()
+                .0
+                .id
+        }
+
+        async fn create_user(pool: &SqlitePool, username: &str) -> String {
+            super::super::users::create(
+                pool,
+                super::super::users::NewUser {
+                    username: username.into(),
+                    password: "password123".into(),
+                    role: "user".into(),
+                    quota_bytes: None,
+                    rule_template_id: None,
+                    subscription_template_id: None,
+                },
+            )
+            .await
+            .unwrap()
+            .id
+        }
+
+        async fn bind_package(
+            pool: &SqlitePool,
+            user_id: &str,
+            direction: &str,
+            node_ratio: f64,
+        ) -> String {
+            let package = super::super::packages::create(
+                pool,
+                super::super::packages::NewPackage {
+                    name: "链计费卡".into(),
+                    quota_bytes: Some(10_000),
+                    period_days: None,
+                    direction: direction.into(),
+                    node_ratio,
+                    rule_template_id: None,
+                    subscription_template_id: None,
+                    speed_limit_kbps: None,
+                    node_ids: None,
+                },
+            )
+            .await
+            .unwrap();
+            super::super::user_packages::create(
+                pool,
+                user_id,
+                super::super::user_packages::NewUserPackage {
+                    package_id: package.id.clone(),
+                    quota_override: None,
+                    expires_at: None,
+                    reset_day: None,
+                },
+                &package,
+            )
+            .await
+            .unwrap()
+            .id
+        }
+
+        /// 建一条链；`groups[seq]` 是该跳的成员服务器 id。
+        async fn create_chain(
+            pool: &SqlitePool,
+            name: &str,
+            owner: Option<&str>,
+            groups: &[&[&str]],
+            port_base: i64,
+        ) -> String {
+            let input = super::super::chains::NewChain {
+                name: name.into(),
+                target_host: "1.1.1.1".into(),
+                target_port: 443,
+                enabled: true,
+                engine: "native".into(),
+                protocol: "tcp".into(),
+                proxy_protocol: false,
+                transport: "none".into(),
+                tunnel_security: "tls".into(),
+                groups: groups
+                    .iter()
+                    .enumerate()
+                    .map(|(seq, members)| super::super::chains::NewChainGroup {
+                        name: None,
+                        strategy: "round_robin".into(),
+                        cert_id: None,
+                        public_port: None,
+                        use_internal_address: false,
+                        members: members
+                            .iter()
+                            .enumerate()
+                            .map(|(priority, server_id)| {
+                                super::super::chains::NewChainGroupMember {
+                                    server_id: (*server_id).into(),
+                                    listen_port: port_base + seq as i64 * 10 + priority as i64,
+                                    priority: priority as i64,
+                                    weight: 1,
+                                }
+                            })
+                            .collect(),
+                    })
+                    .collect(),
+            };
+            match owner {
+                Some(owner) => {
+                    super::super::chains::create_owned(pool, input, "tpl-test", owner, 100)
+                        .await
+                        .unwrap()
+                }
+                None => super::super::chains::create(pool, input).await.unwrap(),
+            }
+            .chain
+            .id
+        }
+
+        async fn create_owned_forward(
+            pool: &SqlitePool,
+            server_id: &str,
+            owner: &str,
+            listen_port: i64,
+        ) -> String {
+            super::super::forwards::create_owned(
+                pool,
+                server_id,
+                super::super::forwards::NewForward {
+                    name: format!("fwd-{listen_port}"),
+                    listen_port,
+                    target_host: "10.0.0.8".into(),
+                    target_port: 443,
+                    enabled: true,
+                    count_traffic: true,
+                    engine: "native".into(),
+                    protocol: "tcp".into(),
+                    proxy_protocol: false,
+                },
+                owner,
+                10,
+            )
+            .await
+            .unwrap()
+            .id
+        }
+
+        fn entry_forward_id(chain_id: &str, seq: i64, server_id: &str, members: usize) -> String {
+            crate::chains::forward_id(chain_id, seq, server_id, members)
+        }
+
+        async fn save_counters(
+            pool: &SqlitePool,
+            server_id: &str,
+            forward_id: &str,
+            traffic_in: u64,
+            traffic_out: u64,
+        ) {
+            super::super::forwards::save_status(
+                pool,
+                server_id,
+                &[super::super::forwards::NewForwardStatus {
+                    forward_id: forward_id.into(),
+                    listening: true,
+                    error: String::new(),
+                    target_ok: Some(true),
+                    target_error: None,
+                    targets: Vec::new(),
+                    traffic_in: Some(traffic_in),
+                    traffic_out: Some(traffic_out),
+                    probe_attempts: None,
+                    probe_failures: None,
+                }],
+            )
+            .await
+            .unwrap();
+        }
+
+        async fn baseline(
+            pool: &SqlitePool,
+            chain_id: &str,
+            server_id: &str,
+        ) -> Option<(i64, i64, i64)> {
+            sqlx::query_as(
+                "SELECT last_traffic_in, last_traffic_out, last_sampled_at
+                   FROM chain_traffic_baseline
+                  WHERE chain_id = ? AND server_id = ?",
+            )
+            .bind(chain_id)
+            .bind(server_id)
+            .fetch_optional(pool)
+            .await
+            .unwrap()
+        }
+
+        async fn set_baseline(
+            pool: &SqlitePool,
+            chain_id: &str,
+            server_id: &str,
+            last_in: i64,
+            last_out: i64,
+            last_sampled_at: i64,
+        ) {
+            let res = sqlx::query(
+                "UPDATE chain_traffic_baseline
+                    SET last_traffic_in = ?, last_traffic_out = ?, last_sampled_at = ?
+                  WHERE chain_id = ? AND server_id = ?",
+            )
+            .bind(last_in)
+            .bind(last_out)
+            .bind(last_sampled_at)
+            .bind(chain_id)
+            .bind(server_id)
+            .execute(pool)
+            .await
+            .unwrap();
+            assert_eq!(res.rows_affected(), 1, "基线行必须已由首轮采样创建");
+        }
+
+        async fn package_used(pool: &SqlitePool, instance_id: &str) -> i64 {
+            super::super::user_packages::find_view_by_id(pool, instance_id)
+                .await
+                .unwrap()
+                .unwrap()
+                .used_bytes
+        }
+
+        async fn user_used(pool: &SqlitePool, user_id: &str) -> i64 {
+            super::super::users::find_by_id(pool, user_id)
+                .await
+                .unwrap()
+                .used_bytes
+        }
+
+        fn at(rfc3339: &str) -> i64 {
+            chrono::DateTime::parse_from_rfc3339(rfc3339)
+                .unwrap()
+                .timestamp()
+        }
+
+        /// 入口 0 → 基线对齐 → 增量落链日表；中转跳的计数器一个字节都不算。
+        #[tokio::test]
+        async fn entry_traffic_is_sampled_and_hops_are_not_double_counted() {
+            let pool = setup().await;
+            let entry = create_server(&pool, "entry").await;
+            let hop = create_server(&pool, "hop").await;
+            super::super::servers::mark_online(&pool, &entry)
+                .await
+                .unwrap();
+            super::super::servers::mark_online(&pool, &hop)
+                .await
+                .unwrap();
+            let user = create_user(&pool, "alice").await;
+            let package = bind_package(&pool, &user, "both", 2.0).await;
+            let chain = create_chain(
+                &pool,
+                "two-hop",
+                Some(&user),
+                &[&[entry.as_str()], &[hop.as_str()]],
+                21_000,
+            )
+            .await;
+
+            let entry_id = entry_forward_id(&chain, 0, &entry, 1);
+            let hop_id = entry_forward_id(&chain, 1, &hop, 1);
+            // 入口已经是 5000：旧的（升级前 / 首轮之前的）累计值不能被补记。
+            save_counters(&pool, &entry, &entry_id, 5_000, 0).await;
+            // 中转跳的累计值很大，但它不是入口，绝不能被计入。
+            save_counters(&pool, &hop, &hop_id, 999_999, 999_999).await;
+
+            let now = at("2026-11-15T09:00:00+08:00");
+            let first = round(&pool, now).await;
+            assert_eq!(first.chain_entries, 1, "只有入口成员进候选");
+            assert_eq!(first.chain_bytes, 0, "首轮只对齐，不补记");
+            assert_eq!(
+                baseline(&pool, &chain, &entry).await,
+                Some((5_000, 0, now)),
+                "首次采样把基线对齐到当前计数"
+            );
+
+            save_counters(&pool, &entry, &entry_id, 6_000, 400).await;
+            let report = round(&pool, now + 60).await;
+            assert_eq!(report.bytes, 0, "普通转发线不能被链流量污染");
+            assert_eq!(report.chain_entries, 1);
+            assert_eq!(report.chain_bytes, 1_400, "只算入口增量 1000 + 400");
+            assert_eq!(report.chain_weighted, 2_800, "1400 × 2.0");
+
+            let day = crate::time::business_date(now + 60);
+            assert_eq!(daily_bytes(&pool, &day, &chain).await.unwrap(), 1_400);
+            assert_eq!(daily_weighted(&pool, &day, &chain).await.unwrap(), 2_800);
+            assert_eq!(
+                daily_bytes_for_user(&pool, &day, &user).await.unwrap(),
+                1_400
+            );
+            assert_eq!(
+                daily_weighted_for_user(&pool, &day, &user).await.unwrap(),
+                2_800
+            );
+            assert_eq!(package_used(&pool, &package).await, 2_800);
+            assert_eq!(user_used(&pool, &user).await, 2_800);
+
+            // 再跑一轮：没有新流量，日表与套餐都不再增长。
+            let idle = round(&pool, now + 120).await;
+            assert_eq!(idle.chain_bytes, 0);
+            assert_eq!(daily_bytes(&pool, &day, &chain).await.unwrap(), 1_400);
+            assert_eq!(package_used(&pool, &package).await, 2_800);
+        }
+
+        /// 同一用户的普通转发与链入口在一轮里各记各的，合计正好是两者之和。
+        #[tokio::test]
+        async fn forwards_and_chain_entries_stay_separate_but_add_up_for_the_same_user() {
+            let pool = setup().await;
+            let server = create_server(&pool, "shared").await;
+            super::super::servers::mark_online(&pool, &server)
+                .await
+                .unwrap();
+            let user = create_user(&pool, "alice").await;
+            let package = bind_package(&pool, &user, "both", 1.0).await;
+            let forward = create_owned_forward(&pool, &server, &user, 29_000).await;
+            let chain = create_chain(
+                &pool,
+                "same-user",
+                Some(&user),
+                &[&[server.as_str()]],
+                29_100,
+            )
+            .await;
+            let chain_id = entry_forward_id(&chain, 0, &server, 1);
+
+            // 同一台服务器的一次心跳会同时上报普通转发与链入口；`save_status`
+            // 整体覆盖该服务器的状态，因此必须放在同一次调用里。
+            let status =
+                |forward_id: String, traffic_in: u64| super::super::forwards::NewForwardStatus {
+                    forward_id,
+                    listening: true,
+                    error: String::new(),
+                    target_ok: Some(true),
+                    target_error: None,
+                    targets: Vec::new(),
+                    traffic_in: Some(traffic_in),
+                    traffic_out: Some(0),
+                    probe_attempts: None,
+                    probe_failures: None,
+                };
+            super::super::forwards::save_status(
+                &pool,
+                &server,
+                &[
+                    status(crate::forwards::desired_id(&forward), 0),
+                    status(chain_id.clone(), 0),
+                ],
+            )
+            .await
+            .unwrap();
+
+            let now = at("2026-11-15T15:00:00+08:00");
+            let first = round(&pool, now).await;
+            assert_eq!((first.rules, first.chain_entries), (1, 1));
+            assert_eq!((first.bytes, first.chain_bytes), (0, 0));
+
+            super::super::forwards::save_status(
+                &pool,
+                &server,
+                &[
+                    status(crate::forwards::desired_id(&forward), 300),
+                    status(chain_id.clone(), 100),
+                ],
+            )
+            .await
+            .unwrap();
+            let report = round(&pool, now + 60).await;
+            assert_eq!(report.bytes, 300, "普通转发只算 forward 的增量");
+            assert_eq!(report.chain_bytes, 100, "链入口只算链的增量");
+            assert_eq!(report.weighted, 300);
+            assert_eq!(report.chain_weighted, 100);
+
+            let day = crate::time::business_date(now + 60);
+            assert_eq!(
+                super::super::forward_traffic::daily_bytes(&pool, &day, &forward)
+                    .await
+                    .unwrap(),
+                300
+            );
+            assert_eq!(daily_bytes(&pool, &day, &chain).await.unwrap(), 100);
+            // 两类流量最终都汇总到同一用户/套餐：300 + 100 = 400。
+            assert_eq!(package_used(&pool, &package).await, 400);
+            assert_eq!(user_used(&pool, &user).await, 400);
+        }
+
+        /// 多入口成员：每台各自计数，逐台认领后按链聚合；同一天只有一行。
+        #[tokio::test]
+        async fn multiple_entry_members_are_summed_into_one_chain_row() {
+            let pool = setup().await;
+            let a = create_server(&pool, "entry-a").await;
+            let b = create_server(&pool, "entry-b").await;
+            let exit = create_server(&pool, "exit").await;
+            for server in [&a, &b, &exit] {
+                super::super::servers::mark_online(&pool, server)
+                    .await
+                    .unwrap();
+            }
+            let user = create_user(&pool, "alice").await;
+            let package = bind_package(&pool, &user, "both", 1.0).await;
+            let chain = create_chain(
+                &pool,
+                "multi-entry",
+                Some(&user),
+                &[&[a.as_str(), b.as_str()], &[exit.as_str()]],
+                22_000,
+            )
+            .await;
+
+            // 入口组两家成员，合成 id 必须带 server 后缀。
+            let a_id = entry_forward_id(&chain, 0, &a, 2);
+            let b_id = entry_forward_id(&chain, 0, &b, 2);
+            assert_ne!(a_id, b_id, "多入口成员不能共用一个 forward id");
+            save_counters(&pool, &a, &a_id, 0, 0).await;
+            save_counters(&pool, &b, &b_id, 0, 0).await;
+
+            let now = at("2026-11-15T10:00:00+08:00");
+            assert_eq!(round(&pool, now).await.chain_entries, 2);
+
+            save_counters(&pool, &a, &a_id, 1_000, 0).await;
+            save_counters(&pool, &b, &b_id, 500, 0).await;
+            let report = round(&pool, now + 60).await;
+            assert_eq!(report.chain_entries, 2);
+            assert_eq!(report.chain_bytes, 1_500, "两台入口增量相加，不重复");
+
+            let day = crate::time::business_date(now + 60);
+            assert_eq!(daily_bytes(&pool, &day, &chain).await.unwrap(), 1_500);
+            let rows: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM chain_traffic_daily WHERE day = ? AND chain_id = ?",
+            )
+            .bind(&day)
+            .bind(&chain)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(rows, 1, "一条链同一天只能有一行");
+            assert_eq!(package_used(&pool, &package).await, 1_500);
+        }
+
+        /// 跨 UTC+8 零点/离线多天：复用转发的秒数分摊，余数补最后一天。
+        #[tokio::test]
+        async fn entry_increment_splits_across_business_days() {
+            let pool = setup().await;
+            let entry = create_server(&pool, "entry").await;
+            super::super::servers::mark_online(&pool, &entry)
+                .await
+                .unwrap();
+            let user = create_user(&pool, "alice").await;
+            let package = bind_package(&pool, &user, "both", 2.0).await;
+            let chain = create_chain(
+                &pool,
+                "multi-day",
+                Some(&user),
+                &[&[entry.as_str()]],
+                23_000,
+            )
+            .await;
+            let entry_id = entry_forward_id(&chain, 0, &entry, 1);
+
+            save_counters(&pool, &entry, &entry_id, 0, 0).await;
+            let align = at("2026-11-14T12:00:00+08:00");
+            assert_eq!(round(&pool, align).await.chain_entries, 1);
+
+            set_baseline(&pool, &chain, &entry, 0, 0, align).await;
+            save_counters(&pool, &entry, &entry_id, 1_003, 0).await;
+            let now = at("2026-11-17T12:00:00+08:00");
+            let report = round(&pool, now).await;
+            assert_eq!(report.chain_bytes, 1_003);
+            assert_eq!(report.chain_weighted, 2_006);
+
+            let expected = [
+                ("2026-11-14", 167_i64, 334_i64),
+                ("2026-11-15", 334, 669),
+                ("2026-11-16", 334, 669),
+                ("2026-11-17", 168, 334),
+            ];
+            let mut bytes_sum = 0;
+            let mut weighted_sum = 0;
+            for (day, bytes, weighted) in expected {
+                assert_eq!(daily_bytes(&pool, day, &chain).await.unwrap(), bytes);
+                assert_eq!(daily_weighted(&pool, day, &chain).await.unwrap(), weighted);
+                bytes_sum += bytes;
+                weighted_sum += weighted;
+            }
+            assert_eq!(bytes_sum, 1_003, "四天之和必须等于原增量");
+            assert_eq!(weighted_sum, 2_006);
+            assert_eq!(package_used(&pool, &package).await, 2_006);
+            assert_eq!(
+                baseline(&pool, &chain, &entry).await.map(|row| row.2),
+                Some(now)
+            );
+        }
+
+        /// 停用 / 删除 / 管理员链都不产生新流量；删除时基线随外键清理。
+        #[tokio::test]
+        async fn disabled_deleted_and_admin_chains_are_not_counted() {
+            let pool = setup().await;
+            let entry = create_server(&pool, "entry").await;
+            super::super::servers::mark_online(&pool, &entry)
+                .await
+                .unwrap();
+            let user = create_user(&pool, "alice").await;
+            let _package = bind_package(&pool, &user, "both", 1.0).await;
+            let chain =
+                create_chain(&pool, "toggle", Some(&user), &[&[entry.as_str()]], 24_000).await;
+            let entry_id = entry_forward_id(&chain, 0, &entry, 1);
+
+            save_counters(&pool, &entry, &entry_id, 0, 0).await;
+            let now = at("2026-11-15T11:00:00+08:00");
+            assert_eq!(round(&pool, now).await.chain_entries, 1);
+            save_counters(&pool, &entry, &entry_id, 100, 0).await;
+            assert_eq!(round(&pool, now + 60).await.chain_bytes, 100);
+
+            // 停用：整条链退出候选，计数器再怎么涨都不记。
+            super::super::chains::update(
+                &pool,
+                &chain,
+                super::super::chains::UpdateChain {
+                    enabled: Some(false),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap()
+            .unwrap();
+            save_counters(&pool, &entry, &entry_id, 9_000, 0).await;
+            assert_eq!(round(&pool, now + 120).await.chain_entries, 0);
+            let day = crate::time::business_date(now + 60);
+            assert_eq!(daily_bytes(&pool, &day, &chain).await.unwrap(), 100);
+            assert_eq!(
+                baseline(&pool, &chain, &entry).await,
+                None,
+                "停用后基线必须清掉，重启用才能重新对齐"
+            );
+
+            // 重新启用：计数器从 0 重来；首轮只对齐，不能把停用期间的 9000 补记。
+            super::super::chains::update(
+                &pool,
+                &chain,
+                super::super::chains::UpdateChain {
+                    enabled: Some(true),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap()
+            .unwrap();
+            save_counters(&pool, &entry, &entry_id, 0, 0).await;
+            let resumed = round(&pool, now + 180).await;
+            assert_eq!(resumed.chain_entries, 1);
+            assert_eq!(resumed.chain_bytes, 0, "重启用首轮只对齐");
+            save_counters(&pool, &entry, &entry_id, 200, 0).await;
+            assert_eq!(round(&pool, now + 240).await.chain_bytes, 200);
+            let resumed_day = crate::time::business_date(now + 240);
+            assert_eq!(
+                daily_bytes(&pool, &resumed_day, &chain).await.unwrap(),
+                300,
+                "停用期间不记，重启用后只记新增"
+            );
+
+            // 删除：历史日表保留，基线随 chains 外键级联清掉。
+            assert!(super::super::chains::delete(&pool, &chain).await.unwrap());
+            assert_eq!(
+                baseline(&pool, &chain, &entry).await,
+                None,
+                "链删除后基线不能残留"
+            );
+            assert_eq!(round(&pool, now + 300).await.chain_entries, 0);
+            assert_eq!(daily_bytes(&pool, &resumed_day, &chain).await.unwrap(), 300);
+
+            // 管理员链（owner = NULL）没有可归属用户，不采样。
+            let admin_chain =
+                create_chain(&pool, "admin", None, &[&[entry.as_str()]], 25_000).await;
+            let admin_id = entry_forward_id(&admin_chain, 0, &entry, 1);
+            save_counters(&pool, &entry, &admin_id, 5_000, 5_000).await;
+            let report = round(&pool, now + 360).await;
+            assert_eq!(report.chain_entries, 0);
+            assert_eq!(
+                daily_bytes(&pool, &crate::time::business_date(now + 360), &admin_chain)
+                    .await
+                    .unwrap(),
+                0
+            );
+        }
+
+        /// 离线：首轮写「待对齐」，重连后第一轮只对齐，不补记离线期间的增量。
+        #[tokio::test]
+        async fn offline_entry_waits_for_fresh_counters() {
+            let pool = setup().await;
+            let entry = create_server(&pool, "entry").await;
+            let user = create_user(&pool, "alice").await;
+            let package = bind_package(&pool, &user, "both", 1.0).await;
+            let chain =
+                create_chain(&pool, "offline", Some(&user), &[&[entry.as_str()]], 26_000).await;
+            let entry_id = entry_forward_id(&chain, 0, &entry, 1);
+
+            // 离线前最后一次心跳是 1000。
+            super::super::servers::mark_online(&pool, &entry)
+                .await
+                .unwrap();
+            save_counters(&pool, &entry, &entry_id, 1_000, 0).await;
+            super::super::servers::mark_offline(&pool, &entry)
+                .await
+                .unwrap();
+
+            let now = at("2026-11-15T12:00:00+08:00");
+            let report = round(&pool, now).await;
+            assert_eq!(report.chain_entries, 1, "有计数器就进候选，但要等对齐");
+            assert_eq!(report.chain_bytes, 0);
+            assert_eq!(
+                baseline(&pool, &chain, &entry).await,
+                Some((PENDING_TRAFFIC_BASELINE, PENDING_TRAFFIC_BASELINE, now)),
+                "离线首轮必须写待对齐哨兵"
+            );
+            assert_eq!(round(&pool, now + 60).await.chain_bytes, 0);
+
+            // 重连：累计已经到 9000。第一轮只对齐。
+            super::super::servers::mark_online(&pool, &entry)
+                .await
+                .unwrap();
+            save_counters(&pool, &entry, &entry_id, 9_000, 0).await;
+            assert_eq!(round(&pool, now + 120).await.chain_bytes, 0);
+            assert_eq!(
+                baseline(&pool, &chain, &entry).await,
+                Some((9_000, 0, now + 120))
+            );
+            assert_eq!(package_used(&pool, &package).await, 0);
+
+            // 之后的新增量照常计费。
+            save_counters(&pool, &entry, &entry_id, 13_000, 0).await;
+            assert_eq!(round(&pool, now + 180).await.chain_bytes, 4_000);
+            assert_eq!(package_used(&pool, &package).await, 4_000);
+        }
+
+        /// 并发两轮只能认领同一份入口增量一次。
+        #[tokio::test]
+        async fn concurrent_rounds_claim_each_entry_increment_once() {
+            let pool = setup().await;
+            let entry = create_server(&pool, "entry").await;
+            super::super::servers::mark_online(&pool, &entry)
+                .await
+                .unwrap();
+            let user = create_user(&pool, "alice").await;
+            let package = bind_package(&pool, &user, "both", 1.0).await;
+            let chain =
+                create_chain(&pool, "race", Some(&user), &[&[entry.as_str()]], 27_000).await;
+            let entry_id = entry_forward_id(&chain, 0, &entry, 1);
+
+            save_counters(&pool, &entry, &entry_id, 0, 0).await;
+            let now = at("2026-11-15T13:00:00+08:00");
+            round(&pool, now).await;
+            save_counters(&pool, &entry, &entry_id, 1_000, 0).await;
+
+            let (first, second) = tokio::join!(round(&pool, now + 60), round(&pool, now + 60));
+            assert_eq!(
+                first.chain_bytes + second.chain_bytes,
+                1_000,
+                "同一份增量只能被一个事务认领：{first:?} / {second:?}"
+            );
+            let day = crate::time::business_date(now + 60);
+            assert_eq!(daily_bytes(&pool, &day, &chain).await.unwrap(), 1_000);
+            assert_eq!(package_used(&pool, &package).await, 1_000);
+        }
+
+        /// 计数器归零：delta = current，不是负数。
+        #[tokio::test]
+        async fn counter_reset_counts_current_instead_of_a_negative_delta() {
+            let pool = setup().await;
+            let entry = create_server(&pool, "entry").await;
+            super::super::servers::mark_online(&pool, &entry)
+                .await
+                .unwrap();
+            let user = create_user(&pool, "alice").await;
+            let _package = bind_package(&pool, &user, "both", 1.0).await;
+            let chain =
+                create_chain(&pool, "reset", Some(&user), &[&[entry.as_str()]], 28_000).await;
+            let entry_id = entry_forward_id(&chain, 0, &entry, 1);
+
+            let now = at("2026-11-15T14:00:00+08:00");
+            save_counters(&pool, &entry, &entry_id, 0, 0).await;
+            round(&pool, now).await;
+            save_counters(&pool, &entry, &entry_id, 250, 0).await;
+            assert_eq!(round(&pool, now + 60).await.chain_bytes, 250);
+            // Agent 重启：累计从 0 开始，此刻读到 30。
+            save_counters(&pool, &entry, &entry_id, 30, 0).await;
+            assert_eq!(round(&pool, now + 120).await.chain_bytes, 30);
+            let day = crate::time::business_date(now + 120);
+            assert_eq!(daily_bytes(&pool, &day, &chain).await.unwrap(), 280);
+            assert_eq!(
+                baseline(&pool, &chain, &entry).await.map(|row| row.0),
+                Some(30)
+            );
+        }
+
+        /// 汇总按用户隔离、按天补零、窗口外不计。
+        #[tokio::test]
+        async fn summary_filters_window_and_user_with_zero_fill() {
+            let pool = setup().await;
+            let alice = create_user(&pool, "alice").await;
+            let bob = create_user(&pool, "bob").await;
+            accumulate_daily(&pool, "2026-11-15", "chain-a", &alice, 100, 120)
+                .await
+                .unwrap();
+            accumulate_daily(&pool, "2026-11-14", "chain-a", &alice, 50, 60)
+                .await
+                .unwrap();
+            accumulate_daily(&pool, "2026-11-15", "chain-b", &bob, 7, 8)
+                .await
+                .unwrap();
+            accumulate_daily(&pool, "2026-11-10", "chain-a", &alice, 999, 999)
+                .await
+                .unwrap();
+
+            let now = at("2026-11-15T12:00:00+08:00");
+            let scoped = summary(&pool, now, 3, Some(&alice)).await.unwrap();
+            assert_eq!(scoped.totals.bytes, 150);
+            assert_eq!(scoped.totals.weighted, 180);
+            assert_eq!(
+                scoped
+                    .days
+                    .iter()
+                    .map(|row| row.day.as_str())
+                    .collect::<Vec<_>>(),
+                ["2026-11-13", "2026-11-14", "2026-11-15"]
+            );
+            assert_eq!((scoped.days[0].bytes, scoped.days[0].weighted), (0, 0));
+            assert_eq!((scoped.days[1].bytes, scoped.days[1].weighted), (50, 60));
+            assert_eq!((scoped.days[2].bytes, scoped.days[2].weighted), (100, 120));
+
+            let all = summary(&pool, now, 3, None).await.unwrap();
+            assert_eq!(all.totals.bytes, 157, "不传用户 = 管理员视角");
+            assert_eq!(all.totals.weighted, 188);
+            let empty = summary(&pool, now, 3, Some("")).await.unwrap();
+            assert_eq!(empty.totals.bytes, 157, "空串等同不限制");
+
+            let bob_only = summary(&pool, now, 3, Some(&bob)).await.unwrap();
+            assert_eq!(bob_only.totals.bytes, 7);
+        }
+    }
+}
+
 pub mod latency {
     use super::*;
 
@@ -8872,6 +10336,16 @@ pub mod chains {
         .await?;
         if res.rows_affected() == 0 {
             return Ok(false);
+        }
+
+        // 停用或重建拓扑后，Agent 会移除/重建监听、计数器从 0 重来；旧基线
+        // 不能再用来求增量。删掉基线，让下一轮重新对齐，避免把停用期间的
+        // 累计值（或新拓扑的初始值）误记成用户流量。
+        if input.enabled == Some(false) || input.groups.is_some() {
+            sqlx::query("DELETE FROM chain_traffic_baseline WHERE chain_id = ?")
+                .bind(id)
+                .execute(&mut *conn)
+                .await?;
         }
 
         if let Some(groups) = input.groups {
@@ -10071,7 +11545,7 @@ pub mod user_packages {
          COALESCE(up.quota_override, p.quota_bytes) AS quota_bytes,
          up.used_bytes, up.expires_at, up.reset_day,
          up.status AS raw_status,
-         up.direction, up.node_ratio";
+         up.direction, up.node_ratio, p.speed_limit_kbps";
 
     pub async fn find_view_by_id(
         pool: &SqlitePool,
@@ -11179,6 +12653,33 @@ pub mod server_samples {
         )
         .bind(now - 86_400)
         .bind(now - RETENTION_SECS)
+        .bind(now)
+        .fetch_all(pool)
+        .await?)
+    }
+
+    /// 24h 窗口内每台服务器的采样数与在线采样延迟，供「我的节点状态」用。
+    ///
+    /// 一次 `GROUP BY server_id` 查完，不按服务器循环；没有采样的服务器不会
+    /// 出现在结果里（调用方据此给 `has_data = false`，而不是编造 0% / 0ms）。
+    /// 延迟只取**在线采样**的 `AVG(latency_ms)`：离线样本带的是掉线前最后一帧，
+    /// 算进去会给出一个已经过期的 RTT；`AVG` 自动跳过 NULL，因此旧 Agent /
+    /// 探测失败不会被混成 0。`CAST(ROUND(...))` 与公开页的毫秒取整一致。
+    pub async fn uptime_metrics(
+        pool: &SqlitePool,
+        now: i64,
+    ) -> anyhow::Result<Vec<ServerUptimeMetrics>> {
+        Ok(sqlx::query_as::<_, ServerUptimeMetrics>(
+            "SELECT server_id,
+                    COUNT(*) AS samples,
+                    SUM(online) AS online_samples,
+                    CAST(ROUND(AVG(CASE WHEN online = 1 THEN latency_ms END)) AS INTEGER)
+                        AS latency_ms
+             FROM server_samples
+             WHERE ts >= ? AND ts <= ?
+             GROUP BY server_id",
+        )
+        .bind(now - 86_400)
         .bind(now)
         .fetch_all(pool)
         .await?)

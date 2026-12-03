@@ -1072,6 +1072,11 @@ pub struct UserPackageView {
     pub status: String,
     pub direction: String,
     pub node_ratio: f64,
+    /// 套餐限速档位（kbps），来自所引用套餐模板的 `packages.speed_limit_kbps`。
+    ///
+    /// `None` / `0` 都表示不限；它是 Xray `bufferSize` 换算出的近似限速，
+    /// 不是精确带宽。多个实例并存时由调用方按「主套餐」口径取用。
+    pub speed_limit_kbps: Option<i64>,
 }
 
 /// 计算套餐实例状态所需的最小事实；视图与订阅授权共用同一套口径。
@@ -1370,6 +1375,22 @@ pub struct ServerUptime {
     pub uptime_7d: Option<f64>,
 }
 
+/// 一台服务器 24h 的采样汇总：在线占比 + 在线采样延迟。
+///
+/// 只有窗口内**至少有一条采样**的服务器才会出现在结果里；没有采样就没有
+/// 这一行，调用方据此区分「没有数据」与「可用率为 0」。`latency_ms` 为
+/// `None` 表示有采样但没有一次有效延迟（旧 Agent / 探测失败），不能写成 0。
+#[derive(Debug, Clone, PartialEq, Eq, FromRow)]
+pub struct ServerUptimeMetrics {
+    pub server_id: String,
+    /// 24h 窗口内的采样行数；有这一行就必然 >= 1。
+    pub samples: i64,
+    /// 窗口内 `online = 1` 的采样行数（0..=samples）。
+    pub online_samples: i64,
+    /// 在线采样的平均 RTT（毫秒，四舍五入）；没有有效延迟时为 `None`。
+    pub latency_ms: Option<i64>,
+}
+
 /// 一台服务器某个小时桶内的平均在线比例。
 #[derive(Debug, Clone, FromRow)]
 pub struct ServerHourlyBucket {
@@ -1594,6 +1615,32 @@ pub struct ForwardTrafficSummary {
     pub by_forward: Vec<ForwardTrafficRow>,
 }
 
+/// 转发链入口对流窗口的合计（迁移 0073）。
+///
+/// 口径与 [`ForwardTrafficTotals`] 相同，但来源是 `chain_traffic_daily`：
+/// `bytes` 是链入口的原始上下行之和，`weighted` 是按套餐口径换算后的值。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct ChainTrafficTotals {
+    pub bytes: i64,
+    pub weighted: i64,
+}
+
+/// 转发链入口对流的一天；`day` 是 UTC+8 自然日，缺数据的天由仓储补 0。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct ChainTrafficDay {
+    pub day: String,
+    pub bytes: i64,
+    pub weighted: i64,
+}
+
+/// `repo::chain_traffic::summary` 的完整结果。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct ChainTrafficSummary {
+    pub totals: ChainTrafficTotals,
+    /// 窗口内每天一行（升序、缺失日补 0）。
+    pub days: Vec<ChainTrafficDay>,
+}
+
 /// 一条断流事件：某用户被从某台服务器的下发配置中移除，或重新加回。
 ///
 /// `kind` 是 `removed` / `restored`；`message` 是落库时定稿的中文说明，前端直接
@@ -1664,6 +1711,7 @@ mod view_tests {
             status: status.into(),
             direction: "both".into(),
             node_ratio: 1.0,
+            speed_limit_kbps: None,
         }
     }
 

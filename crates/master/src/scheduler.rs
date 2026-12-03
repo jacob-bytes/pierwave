@@ -450,24 +450,35 @@ pub fn spawn_server_samples(state: AppState) -> tokio::task::JoinHandle<()> {
 
 /// 执行一轮转发流量采样：把 Agent 心跳的累计计数器差值计入日表与用户套餐。
 ///
-/// 这里只负责触发与日志；差值/重置/并发规则全在
-/// [`pierwave_domain::repo::forward_traffic`] 里，调度器不参与业务判断。
+/// 同一轮里 [`repo::forward_traffic::run_round`] 也会处理**转发链入口**：
+/// 链在 Agent 侧是合成 forward 规则，归属链而不是 `forwards` 行。这里只负责
+/// 触发与日志；差值/重置/并发规则全在领域层，调度器不参与业务判断。
 pub async fn run_forward_traffic_round(
     state: &AppState,
 ) -> anyhow::Result<repo::forward_traffic::SampleReport> {
     let report = repo::forward_traffic::run_round(&state.db.pool, time::now()).await?;
-    if report.bytes > 0 || report.weighted > 0 {
+    if report.bytes > 0
+        || report.weighted > 0
+        || report.chain_bytes > 0
+        || report.chain_weighted > 0
+    {
         tracing::info!(
             rules = report.rules,
             bytes = report.bytes,
             weighted = report.weighted,
             failed = report.failed,
-            "转发流量采样完成"
+            chain_entries = report.chain_entries,
+            chain_bytes = report.chain_bytes,
+            chain_weighted = report.chain_weighted,
+            chain_failed = report.chain_failed,
+            "转发流量采样完成（含链入口）"
         );
     } else {
         tracing::debug!(
             rules = report.rules,
             failed = report.failed,
+            chain_entries = report.chain_entries,
+            chain_failed = report.chain_failed,
             "转发流量采样：本轮没有新增流量"
         );
     }

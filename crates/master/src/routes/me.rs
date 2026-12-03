@@ -84,6 +84,9 @@ pub async fn summary(
             "name": item.package_name,
             "traffic_limit": item.quota_bytes,
             "expires_at": item.expires_at,
+            // 与 `packages.speed_limit_kbps` 同源；`0` / `null` 都表示不限。
+            // 这是 Xray bufferSize 换算出的近似限速，不是精确带宽。
+            "speed_limit_kbps": item.speed_limit_kbps,
         })
     });
 
@@ -234,19 +237,31 @@ pub struct ForwardTrafficDaysQuery {
     pub days: Option<String>,
 }
 
-/// `GET /api/v1/me/forward-traffic`：当前会话用户的转发日表（只读）。
+/// `GET /api/v1/me/forward-traffic`：当前会话用户的转发 + 链入口日表（只读）。
 ///
 /// 与管理员接口同一份仓储实现，但**不接受任何身份参数**：`user_id` 永远取自
 /// 会话，响应里也不含 `user_name`（用户看自己，不需要再回显一次名字）。
+///
+/// 迁移 0073 起响应同时带链入口用量，**旧字段一个不变**（`totals` / `days[].day`
+/// / `days[].bytes` / `days[].weighted` / `by_forward`），新增：
+///
+/// * `days[].chain_bytes` / `days[].chain_weighted`：同一天的链入口原始/加权字节；
+/// * `chain_totals`：窗口内链入口合计。
+///
+/// 选择扩展现有接口而不是新开 `/me/chain-traffic`：两类流量共享同一个
+/// `days` 窗口与补零规则，一次请求就能画出「转发 vs 链」两条线，也避免前端
+/// 为同一张图发两个请求、各自处理窗口边界。`totals` 仍只代表普通转发，
+/// 链的口径单独放在 `chain_totals`，跨类型相加由调用方决定。
 pub async fn forward_traffic(
     State(state): State<AppState>,
     user: CurrentUser,
     Query(query): Query<ForwardTrafficDaysQuery>,
 ) -> AppResult<Json<Value>> {
     let days = super::forwards::parse_forward_traffic_days(query.days.as_deref())?;
+    let now = repo::now();
     let report = repo::forward_traffic::summary(
         &state.db.pool,
-        repo::now(),
+        now,
         days,
         repo::forward_traffic::SummaryFilter {
             user_id: Some(&user.0.id),
@@ -254,6 +269,33 @@ pub async fn forward_traffic(
         },
     )
     .await?;
+    let chain = repo::chain_traffic::summary(&state.db.pool, now, days, Some(&user.0.id)).await?;
+
+    // 两条线的日窗口完全相同（同一天数、同一套补零），按 `day` 合并；
+    // 缺失的 chain 日期视为 0，而不是跳过——前端拿到的数组长度恒为 days。
+    let chain_by_day: std::collections::HashMap<&str, (i64, i64)> = chain
+        .days
+        .iter()
+        .map(|row| (row.day.as_str(), (row.bytes, row.weighted)))
+        .collect();
+    let days: Vec<Value> = report
+        .days
+        .into_iter()
+        .map(|row| {
+            let (chain_bytes, chain_weighted) = chain_by_day
+                .get(row.day.as_str())
+                .copied()
+                .unwrap_or((0, 0));
+            json!({
+                "day": row.day,
+                "bytes": row.bytes,
+                "weighted": row.weighted,
+                "chain_bytes": chain_bytes,
+                "chain_weighted": chain_weighted,
+            })
+        })
+        .collect();
+
     let by_forward: Vec<Value> = report
         .by_forward
         .into_iter()
@@ -270,9 +312,153 @@ pub async fn forward_traffic(
         .collect();
     Ok(Json(json!({
         "totals": report.totals,
-        "days": report.days,
+        "chain_totals": chain.totals,
+        "days": days,
         "by_forward": by_forward,
     })))
+}
+
+/// 按节点用量默认 / 最大窗口（`GET /api/v1/me/node-usage`）。
+const DEFAULT_NODE_USAGE_DAYS: i64 = 7;
+const MAX_NODE_USAGE_DAYS: i64 = 30;
+
+#[derive(Deserialize)]
+pub struct NodeUsageQuery {
+    /// 缺省 7；非整数或不在 1..=30 内一律 400。
+    pub days: Option<String>,
+}
+
+fn parse_node_usage_days(raw: Option<&str>) -> AppResult<i64> {
+    let Some(raw) = raw else {
+        return Ok(DEFAULT_NODE_USAGE_DAYS);
+    };
+    let days = raw.trim().parse::<i64>().map_err(|_| {
+        AppError::coded(
+            "node_usage.days_invalid",
+            Some(json!({ "min": 1, "max": MAX_NODE_USAGE_DAYS })),
+            format!("days 必须是 1-{MAX_NODE_USAGE_DAYS} 的整数"),
+        )
+    })?;
+    if !(1..=MAX_NODE_USAGE_DAYS).contains(&days) {
+        return Err(AppError::coded(
+            "node_usage.days_invalid",
+            Some(json!({ "min": 1, "max": MAX_NODE_USAGE_DAYS })),
+            format!("days 必须在 1-{MAX_NODE_USAGE_DAYS} 之间"),
+        ));
+    }
+    Ok(days)
+}
+
+/// `GET /api/v1/me/node-usage?days=7`：当前用户近 N 天按节点的加权用量。
+///
+/// * 数据只来自 `traffic_node_daily` 且 `user_id = 当前会话用户`，没有
+///   `user_id` 参数，也不接受任何身份参数；
+/// * 只保留仍然属于当前套餐/授权范围的节点；节点被删除后历史行仍在，
+///   这类行用 `node_deleted = true` + `node_name = "已删除"` 回显；
+/// * `share` 的分母是本次返回的全部节点用量之和（0..1）；总量为 0 时一律 0。
+pub async fn node_usage(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Query(query): Query<NodeUsageQuery>,
+) -> AppResult<Json<Value>> {
+    let days = parse_node_usage_days(query.days.as_deref())?;
+    let allowed =
+        repo::authorization::eligible_node_ids_for_user(&state.db.pool, &user.0.id).await?;
+    let rows =
+        repo::traffic::node_usage_for_user(&state.db.pool, &user.0.id, repo::now(), days).await?;
+
+    let mut total_bytes: i64 = 0;
+    let mut scoped = Vec::with_capacity(rows.len());
+    for row in rows {
+        match row.node_id.as_deref() {
+            // 节点仍在，但已经不在当前套餐/授权范围：不返回。
+            Some(node_id) if !allowed.contains(node_id) => continue,
+            // 节点已删除：没有 `nodes` 行可判定当前范围，保留历史用量并标注。
+            None | Some(_) => {
+                total_bytes = total_bytes.saturating_add(row.bytes);
+                scoped.push(row);
+            }
+        }
+    }
+
+    let items: Vec<Value> = scoped
+        .into_iter()
+        .map(|row| {
+            let node_deleted = row.node_id.is_none();
+            let share = if total_bytes > 0 {
+                (row.bytes as f64 / total_bytes as f64).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            json!({
+                "node_id": row.node_id,
+                "node_name": row.node_name.unwrap_or_else(|| "已删除".to_string()),
+                "server_name": row.server_name.unwrap_or_default(),
+                "bytes": row.bytes,
+                "share": share,
+                "node_deleted": node_deleted,
+            })
+        })
+        .collect();
+
+    Ok(Json(json!({ "days": days, "items": items })))
+}
+
+/// `GET /api/v1/me/node-status`：当前用户可渲染节点的服务器在线状态与 24h 指标。
+///
+/// 节点 → 服务器映射与 `/me/summary.nodes` 同源（`subscription_nodes_report`），
+/// 因此节点授权/渲染过滤只有一份实现。`online` 只认 `servers.status = online`；
+/// `latency_ms` / `uptime_24h` 来自 `server_samples` 的 24h 聚合，没有采样时
+/// `has_data = false` 且两个指标都是 `null`，绝不补 0。
+pub async fn node_status(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> AppResult<Json<Value>> {
+    let now = repo::now();
+    let secret = super::settings::subscription_secret(&state).await?;
+    let rendered =
+        super::subscribe::subscription_nodes_report(&state.db.pool, &user.0.id, &secret).await?;
+    let servers = repo::servers::list(&state.db.pool).await?;
+    let server_by_id: std::collections::HashMap<&str, &pierwave_domain::models::Server> = servers
+        .iter()
+        .map(|server| (server.id.as_str(), server))
+        .collect();
+    let metrics = repo::server_samples::uptime_metrics(&state.db.pool, now).await?;
+    let metrics_by_server: std::collections::HashMap<
+        &str,
+        &pierwave_domain::models::ServerUptimeMetrics,
+    > = metrics
+        .iter()
+        .map(|row| (row.server_id.as_str(), row))
+        .collect();
+
+    let items: Vec<Value> = rendered
+        .nodes
+        .iter()
+        .zip(rendered.sources.iter())
+        .map(|(_node, row)| {
+            let server = server_by_id.get(row.node.server_id.as_str());
+            let metric = metrics_by_server.get(row.node.server_id.as_str());
+            // 可用率按采样行数算，避免把「有数据但采样少」的服务器平均成
+            // 一个漂亮数字；没有采样的服务器保持 null。
+            let uptime_24h = metric.filter(|metric| metric.samples > 0).map(|metric| {
+                let percent = metric.online_samples as f64 / metric.samples as f64 * 100.0;
+                (percent * 10.0).round() / 10.0
+            });
+            json!({
+                "node_id": row.node.id,
+                "node_name": row.node.name,
+                "server_name": server.map(|server| server.name.clone()).unwrap_or_default(),
+                "online": server.is_some_and(|server| server.status == "online"),
+                "latency_ms": metric.and_then(|metric| metric.latency_ms),
+                "uptime_24h": uptime_24h,
+                "last_seen_at": server.and_then(|server| server.last_seen_at),
+                "has_data": metric.is_some(),
+            })
+        })
+        .collect();
+
+    Ok(Json(json!({ "items": items })))
 }
 
 #[derive(Deserialize)]
@@ -787,6 +973,28 @@ mod tests {
         expires_at: Option<i64>,
         node_ids: Option<Vec<String>>,
     ) -> pierwave_domain::models::UserPackageView {
+        give_package_with_speed(
+            state,
+            user_id,
+            name,
+            quota_bytes,
+            expires_at,
+            node_ids,
+            None,
+        )
+        .await
+    }
+
+    /// 同 [`give_package`]，额外指定套餐模板的近似限速档位。
+    async fn give_package_with_speed(
+        state: &AppState,
+        user_id: &str,
+        name: &str,
+        quota_bytes: Option<i64>,
+        expires_at: Option<i64>,
+        node_ids: Option<Vec<String>>,
+        speed_limit_kbps: Option<i64>,
+    ) -> pierwave_domain::models::UserPackageView {
         let package = packages::create(
             &state.db.pool,
             packages::NewPackage {
@@ -795,7 +1003,7 @@ mod tests {
                 period_days: None,
                 direction: "both".into(),
                 node_ratio: 1.0,
-                speed_limit_kbps: None,
+                speed_limit_kbps,
                 rule_template_id: None,
                 subscription_template_id: None,
                 node_ids,
@@ -816,6 +1024,34 @@ mod tests {
         )
         .await
         .unwrap()
+    }
+
+    /// 给节点日账本追加一段用量；`weighted` 是 `/me` 口径的加权字节。
+    ///
+    /// 原始上下行不参与会员端用量展示（与 `/me/traffic` 的 `today_bytes`
+    /// 同口径），所以这里固定写 0，避免测试把两个口径混在一起。
+    async fn seed_node_daily(
+        state: &AppState,
+        day: &str,
+        server_id: &str,
+        node_tag: &str,
+        user_id: &str,
+        weighted: u64,
+    ) {
+        repo::traffic::accumulate_node_daily(
+            &state.db.pool,
+            day,
+            server_id,
+            repo::traffic::NodeTrafficDelta {
+                node_tag,
+                user_id,
+                uplink: 0,
+                downlink: 0,
+                weighted,
+            },
+        )
+        .await
+        .unwrap();
     }
 
     async fn record_event(state: &AppState, kind: &str, user_id: &str, username: &str) {
@@ -2201,6 +2437,479 @@ mod tests {
         assert_eq!(body["code"], "forward_usage.days_invalid");
 
         let (status, _) = get(&app, None, "/api/v1/me/forward-traffic").await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+
+    /// 双线用量：旧字段不变，新增的 `chain_*` 只统计链入口、且按会话用户隔离。
+    #[tokio::test]
+    async fn forward_traffic_reports_chain_totals_without_changing_old_fields() {
+        let (app, state, cookie, alice_id) = setup().await;
+        let (bob_id, _bob_cookie) = make_user(&state, "bob", "user").await;
+
+        let now = repo::now();
+        let today = time::business_date(now);
+        let yesterday = time::business_date(now - 86_400);
+        let outside = time::business_date(now - 4 * 86_400);
+
+        repo::forward_traffic::accumulate_daily(
+            &state.db.pool,
+            &today,
+            "fwd-alice",
+            &alice_id,
+            100,
+            120,
+        )
+        .await
+        .unwrap();
+        // 链入口：alice 今天 + 昨天；bob 今天（不能被 alice 看到）；窗口外不进来。
+        repo::chain_traffic::accumulate_daily(
+            &state.db.pool,
+            &today,
+            "chain-alice",
+            &alice_id,
+            30,
+            36,
+        )
+        .await
+        .unwrap();
+        repo::chain_traffic::accumulate_daily(
+            &state.db.pool,
+            &yesterday,
+            "chain-alice",
+            &alice_id,
+            10,
+            12,
+        )
+        .await
+        .unwrap();
+        repo::chain_traffic::accumulate_daily(&state.db.pool, &today, "chain-bob", &bob_id, 7, 8)
+            .await
+            .unwrap();
+        repo::chain_traffic::accumulate_daily(
+            &state.db.pool,
+            &outside,
+            "chain-alice",
+            &alice_id,
+            999,
+            999,
+        )
+        .await
+        .unwrap();
+
+        let (status, body) = get(&app, Some(&cookie), "/api/v1/me/forward-traffic?days=3").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        // 旧字段回归：totals / days / by_forward 的语义与形状都不变。
+        assert_eq!(body["totals"]["bytes"], 100);
+        assert_eq!(body["totals"]["weighted"], 120);
+        assert_eq!(body["by_forward"].as_array().unwrap().len(), 1);
+        assert_eq!(body["by_forward"][0]["forward_id"], "fwd-alice");
+        let days = body["days"].as_array().unwrap();
+        assert_eq!(days.len(), 3);
+        assert_eq!(days[2]["day"], today);
+        assert_eq!(days[2]["bytes"], 100);
+        assert_eq!(days[2]["weighted"], 120);
+        // 新字段：链入口只按会话用户过滤，窗口外的 999 不出现。
+        assert_eq!(body["chain_totals"]["bytes"], 40);
+        assert_eq!(body["chain_totals"]["weighted"], 48);
+        assert_eq!(days[0]["chain_bytes"], 0);
+        assert_eq!(days[0]["chain_weighted"], 0);
+        assert_eq!(days[1]["chain_bytes"], 10);
+        assert_eq!(days[1]["chain_weighted"], 12);
+        assert_eq!(days[2]["chain_bytes"], 30);
+        assert_eq!(days[2]["chain_weighted"], 36);
+
+        // days=1 边界：日期数组与链窗口同步收缩到只剩今天。
+        let (status, body) = get(&app, Some(&cookie), "/api/v1/me/forward-traffic?days=1").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["days"].as_array().unwrap().len(), 1);
+        assert_eq!(body["days"][0]["chain_bytes"], 30);
+        assert_eq!(body["chain_totals"]["bytes"], 30);
+        assert_eq!(body["chain_totals"]["weighted"], 36);
+    }
+
+    // ------------------------------------------------------------------
+    // 会员端新接口：套餐限速 / 按节点用量 / 节点状态。
+    // ------------------------------------------------------------------
+
+    /// 套餐限速只跟主套餐（最近一张生效卡）走：null / 0 / 正数三种语义原样返回，
+    /// 别人的套餐不能因为这次新增字段而泄漏。
+    #[tokio::test]
+    async fn summary_package_reports_the_primary_speed_limit() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist");
+        let (alice_id, alice_cookie) = make_user(&state, "alice", "user").await;
+        let (bob_id, _bob_cookie) = make_user(&state, "bob", "user").await;
+        let app = crate::app::router(state.clone());
+
+        give_package_with_speed(&state, &alice_id, "不限卡", Some(1_000), None, None, None).await;
+        let (status, body) = get(&app, Some(&alice_cookie), "/api/v1/me/summary").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(
+            body["package"]["speed_limit_kbps"].is_null(),
+            "没有限速档位时必须是 null，而不是 0：{body}"
+        );
+
+        give_package_with_speed(
+            &state,
+            &alice_id,
+            "显式不限卡",
+            Some(1_000),
+            None,
+            None,
+            Some(0),
+        )
+        .await;
+        let (status, body) = get(&app, Some(&alice_cookie), "/api/v1/me/summary").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(
+            body["package"]["speed_limit_kbps"], 0,
+            "0 = 显式不限，必须原样保留：{body}"
+        );
+
+        give_package_with_speed(
+            &state,
+            &alice_id,
+            "限速卡",
+            Some(1_000),
+            None,
+            None,
+            Some(2_048),
+        )
+        .await;
+        give_package_with_speed(
+            &state,
+            &bob_id,
+            "Bob 卡",
+            Some(1_000),
+            None,
+            None,
+            Some(9_999),
+        )
+        .await;
+        let (status, body) = get(&app, Some(&alice_cookie), "/api/v1/me/summary").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["package"]["name"], "限速卡");
+        assert_eq!(body["package"]["speed_limit_kbps"], 2_048);
+        assert!(
+            !body.to_string().contains("Bob 卡") && !body.to_string().contains("9999"),
+            "别人的套餐不能出现在我的 summary：{body}"
+        );
+    }
+
+    /// 按节点用量：加权聚合、按 bytes 降序、share 归一化、窗口边界与越权参数。
+    #[tokio::test]
+    async fn node_usage_aggregates_only_the_session_users_nodes() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist");
+        let (alice_id, alice_cookie) = make_user(&state, "alice", "user").await;
+        let (bob_id, _bob_cookie) = make_user(&state, "bob", "user").await;
+        let app = crate::app::router(state.clone());
+
+        let (server_a, node_a1) = make_server_node(&state, "hk-a", "hk-01").await;
+        let node_a2 = make_custom_node(
+            &state,
+            &server_a,
+            "jp-02",
+            "vless",
+            8443,
+            json!({"settings": {"clients": [], "decryption": "none"}}),
+        )
+        .await;
+        // 同一台服务器上、但不在 alice 套餐范围内的节点：不能被用量接口带出来。
+        let node_extra = make_custom_node(
+            &state,
+            &server_a,
+            "extra-03",
+            "vless",
+            9443,
+            json!({"settings": {"clients": [], "decryption": "none"}}),
+        )
+        .await;
+        let (_server_b, node_b) =
+            make_server_node_at(&state, "hk-b", "bob-01", OTHER_SERVER_ADDRESS).await;
+
+        give_package(
+            &state,
+            &alice_id,
+            "Alice 卡",
+            Some(100_000),
+            None,
+            Some(vec![node_a1.clone(), node_a2.clone()]),
+        )
+        .await;
+        give_package(
+            &state,
+            &bob_id,
+            "Bob 卡",
+            Some(100_000),
+            None,
+            Some(vec![node_b.clone()]),
+        )
+        .await;
+
+        let now = repo::now();
+        let today = time::business_date(now);
+        let yesterday = time::business_date(now - 86_400);
+        // 上行/下行故意与 weighted 不同，证明接口用的是加权口径。
+        seed_node_daily(&state, &today, &server_a, "hk-01", &alice_id, 100).await;
+        seed_node_daily(&state, &yesterday, &server_a, "hk-01", &alice_id, 100).await;
+        seed_node_daily(&state, &today, &server_a, "jp-02", &alice_id, 300).await;
+        // 不在授权范围内的节点，以及别的用户：都不能出现在响应里。
+        seed_node_daily(&state, &today, &server_a, "extra-03", &alice_id, 500).await;
+        seed_node_daily(&state, &today, &server_a, "bob-01", &bob_id, 999).await;
+
+        let (status, body) = get(
+            &app,
+            Some(&alice_cookie),
+            &format!("/api/v1/me/node-usage?days=2&user_id={bob_id}"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["days"], 2);
+        let items = body["items"].as_array().unwrap();
+        assert_eq!(items.len(), 2, "只返回自己的两个授权节点：{body}");
+        assert_eq!(items[0]["node_id"], node_a2);
+        assert_eq!(items[0]["bytes"], 300);
+        assert_eq!(items[1]["node_id"], node_a1);
+        assert_eq!(items[1]["bytes"], 200, "同节点跨天必须累加");
+        assert_eq!(items[0]["share"], 0.6);
+        assert_eq!(items[1]["share"], 0.4);
+        let share_sum: f64 = items
+            .iter()
+            .map(|item| item["share"].as_f64().unwrap())
+            .sum();
+        assert!((share_sum - 1.0).abs() < 1e-9, "share 之和必须为 1");
+        assert_eq!(items[0]["node_deleted"], false);
+        let text = body.to_string();
+        assert!(!text.contains(&node_extra), "未授权节点不能出现：{body}");
+        assert!(!text.contains(&node_b), "别人的节点不能出现：{body}");
+        assert!(!text.contains("999"), "别人的用量不能出现：{body}");
+        assert!(!text.contains("extra-03"), "{body}");
+
+        // 1 天窗口只统计今天；昨天那 100 不能带进来。
+        let (status, body) = get(&app, Some(&alice_cookie), "/api/v1/me/node-usage?days=1").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let items = body["items"].as_array().unwrap();
+        assert_eq!(items.len(), 2, "{body}");
+        assert_eq!(items[0]["bytes"], 300);
+        assert_eq!(items[1]["bytes"], 100);
+        assert_eq!(items[0]["share"], 0.75);
+        assert_eq!(items[1]["share"], 0.25);
+
+        // 默认 7 天；30 天是合法上界，31 已在下面按非法值覆盖。
+        let (status, body) = get(&app, Some(&alice_cookie), "/api/v1/me/node-usage").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["days"], 7, "缺省窗口必须是 7 天：{body}");
+        let (status, body) = get(&app, Some(&alice_cookie), "/api/v1/me/node-usage?days=30").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["days"], 30);
+
+        for bad in ["0", "31", "-1", "abc"] {
+            let (status, body) = get(
+                &app,
+                Some(&alice_cookie),
+                &format!("/api/v1/me/node-usage?days={bad}"),
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "days={bad}: {body}");
+            assert_eq!(body["code"], "node_usage.days_invalid");
+        }
+
+        let (status, _) = get(&app, None, "/api/v1/me/node-usage").await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+
+    /// 删除节点后历史用量仍能看到，但必须明确标注「已删除」而不是伪装成现役节点。
+    #[tokio::test]
+    async fn node_usage_marks_deleted_nodes_without_leaking_names() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist");
+        let (alice_id, alice_cookie) = make_user(&state, "alice", "user").await;
+        let app = crate::app::router(state.clone());
+
+        let (server, node) = make_server_node(&state, "hk-a", "gone-01").await;
+        give_package(
+            &state,
+            &alice_id,
+            "Alice 卡",
+            Some(100_000),
+            None,
+            Some(vec![node.clone()]),
+        )
+        .await;
+
+        let today = time::business_date(repo::now());
+        seed_node_daily(&state, &today, &server, "gone-01", &alice_id, 400).await;
+        assert!(node_repo::delete(&state.db.pool, &node).await.unwrap());
+
+        let (status, body) = get(&app, Some(&alice_cookie), "/api/v1/me/node-usage").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let items = body["items"].as_array().unwrap();
+        assert_eq!(items.len(), 1, "删除节点不能把历史行一起抹掉：{body}");
+        assert_eq!(items[0]["node_deleted"], true);
+        assert!(items[0]["node_id"].is_null(), "已删除节点没有 id：{body}");
+        assert_eq!(items[0]["node_name"], "已删除");
+        assert_eq!(items[0]["server_name"], "hk-a");
+        assert_eq!(items[0]["bytes"], 400);
+        assert_eq!(items[0]["share"], 1.0);
+    }
+
+    /// 窗口内只有 0 字节时：仍然可以返回节点，但 share 必须是 0 而不是 NaN。
+    #[tokio::test]
+    async fn node_usage_zero_total_has_zero_share() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist");
+        let (alice_id, alice_cookie) = make_user(&state, "alice", "user").await;
+        let app = crate::app::router(state.clone());
+
+        let (server, node) = make_server_node(&state, "hk-a", "zero-01").await;
+        give_package(
+            &state,
+            &alice_id,
+            "Alice 卡",
+            Some(100_000),
+            None,
+            Some(vec![node.clone()]),
+        )
+        .await;
+        let today = time::business_date(repo::now());
+        seed_node_daily(&state, &today, &server, "zero-01", &alice_id, 0).await;
+
+        let (status, body) = get(&app, Some(&alice_cookie), "/api/v1/me/node-usage").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let items = body["items"].as_array().unwrap();
+        assert_eq!(items.len(), 1, "{body}");
+        assert_eq!(items[0]["node_id"], node);
+        assert_eq!(items[0]["bytes"], 0);
+        assert_eq!(items[0]["share"], 0.0, "总量为 0 时 share 必须为 0：{body}");
+    }
+
+    /// 节点状态：online 只认服务器状态；24h 指标来自采样；没数据必须是 null。
+    #[tokio::test]
+    async fn node_status_reports_server_state_and_marks_missing_samples() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist");
+        let (alice_id, alice_cookie) = make_user(&state, "alice", "user").await;
+        let (bob_id, _bob_cookie) = make_user(&state, "bob", "user").await;
+
+        let (server_a, node_a) = make_server_node(&state, "hk-a", "a").await;
+        let (server_b, node_b) =
+            make_server_node_at(&state, "jp-b", "b", OTHER_SERVER_ADDRESS).await;
+        let (_server_bob, node_bob) = make_server_node_at(&state, "us-c", "bob", "192.0.2.9").await;
+
+        let now = repo::now();
+        servers::update_health(
+            &state.db.pool,
+            &server_a,
+            "1.0.0",
+            &servers::HealthSnapshot {
+                latency_ms: Some(40),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        servers::update_health(
+            &state.db.pool,
+            &server_b,
+            "1.0.0",
+            &servers::HealthSnapshot {
+                latency_ms: Some(50),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        repo::server_samples::record_round(&state.db.pool, now - 300)
+            .await
+            .unwrap();
+
+        servers::mark_offline(&state.db.pool, &server_a)
+            .await
+            .unwrap();
+        servers::update_health(
+            &state.db.pool,
+            &server_b,
+            "1.0.0",
+            &servers::HealthSnapshot {
+                latency_ms: Some(60),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        repo::server_samples::record_round(&state.db.pool, now)
+            .await
+            .unwrap();
+
+        // 采样写完之后才建：这台服务器从没有过采样，用来验证 has_data = false。
+        let (_server_c, node_c) = make_server_node(&state, "sg-c", "c").await;
+
+        give_package(
+            &state,
+            &alice_id,
+            "Alice 卡",
+            Some(100_000),
+            None,
+            Some(vec![node_a.clone(), node_b.clone(), node_c.clone()]),
+        )
+        .await;
+        give_package(
+            &state,
+            &bob_id,
+            "Bob 卡",
+            Some(100_000),
+            None,
+            Some(vec![node_bob.clone()]),
+        )
+        .await;
+
+        let app = crate::app::router(state.clone());
+        let (status, body) = get(
+            &app,
+            Some(&alice_cookie),
+            &format!("/api/v1/me/node-status?user_id={bob_id}"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let items = body["items"].as_array().unwrap();
+        assert_eq!(items.len(), 3, "只返回自己的节点：{body}");
+        let by_id: BTreeMap<&str, &Value> = items
+            .iter()
+            .map(|item| (item["node_id"].as_str().unwrap(), item))
+            .collect();
+
+        let a = by_id[node_a.as_str()];
+        assert_eq!(a["online"], false);
+        assert_eq!(a["latency_ms"], 40, "只取在线采样的平均延迟：{a}");
+        assert_eq!(a["uptime_24h"], 50.0);
+        assert_eq!(a["has_data"], true);
+        assert!(a["last_seen_at"].is_number(), "{a}");
+
+        let b = by_id[node_b.as_str()];
+        assert_eq!(b["online"], true);
+        assert_eq!(b["latency_ms"], 55, "两轮在线采样平均：{b}");
+        assert_eq!(b["uptime_24h"], 100.0);
+        assert_eq!(b["has_data"], true);
+
+        let c = by_id[node_c.as_str()];
+        assert_eq!(c["online"], false);
+        assert!(c["latency_ms"].is_null(), "没有采样必须是 null：{c}");
+        assert!(c["uptime_24h"].is_null(), "没有采样必须是 null：{c}");
+        assert!(c["last_seen_at"].is_null(), "{c}");
+        assert_eq!(c["has_data"], false);
+
+        assert!(
+            !body.to_string().contains(&node_bob) && !body.to_string().contains("us-c"),
+            "别人的节点不能出现：{body}"
+        );
+
+        let (status, _) = get(&app, None, "/api/v1/me/node-status").await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
     }
 }

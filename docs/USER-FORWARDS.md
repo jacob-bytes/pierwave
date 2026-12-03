@@ -236,6 +236,14 @@ Every **60 seconds** the master samples rules that satisfy all of:
 `forward_traffic_daily` is stored separately from `traffic_daily`: the existing
 Xray accounting is untouched, but both feed into `user_packages.used_bytes`, so
 quota checks stay unchanged.
+转发链（用户自己的链）的入口流量按同一口径计入链归属用户，另存
+`chain_traffic_daily`：只记第 1 跳、按入口成员分别采样，不按跳数重复计费。
+详见 [METERING.md](METERING.md) 第 8 节。
+
+Chain entry traffic is metered to the chain owner with the same terms and lives
+in `chain_traffic_daily`: only the first hop is sampled, per entry member, so a
+multi-hop chain is never billed once per hop. See section 8 of
+[METERING.md](METERING.md).
 
 ## 审计 / Audit
 

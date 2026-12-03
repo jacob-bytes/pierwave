@@ -477,6 +477,8 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/subscriptions", get(routes::subscriptions::list))
         .route("/api/v1/me/summary", get(routes::me::summary))
         .route("/api/v1/me/traffic", get(routes::me::traffic))
+        .route("/api/v1/me/node-usage", get(routes::me::node_usage))
+        .route("/api/v1/me/node-status", get(routes::me::node_status))
         .route(
             "/api/v1/me/forward-traffic",
             get(routes::me::forward_traffic),

@@ -290,6 +290,20 @@ async fn forward_traffic_user_filter_uses_the_existing_user_index() {
     .await;
 }
 
+/// 迁移 0073：链入口日表的用户窗口查询必须走 `(user_id, day)` 索引。
+#[tokio::test]
+async fn chain_traffic_user_filter_uses_the_new_user_index() {
+    let pool = setup().await;
+    assert_uses_index(
+        &pool,
+        "SELECT COALESCE(SUM(bytes), 0)
+         FROM chain_traffic_daily
+         WHERE day >= '2026-01-01' AND day <= '2026-01-31' AND user_id = 'u1'",
+        "idx_chain_traffic_daily_user",
+    )
+    .await;
+}
+
 #[tokio::test]
 async fn legacy_combos_are_already_covered_by_the_primary_keys() {
     let pool = setup().await;

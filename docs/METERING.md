@@ -256,6 +256,12 @@ so this deliberately under-counts that interval (0) instead of over-counting
 `name` / `user_name` 回落为「已删除」，并带 `forward_deleted` / `user_deleted`
 标记，前端按当前语言显示。接口没有任何写路径，也不触发采样。
 
+迁移 0073 起，`GET /api/v1/me/forward-traffic` 的旧字段**一个不变**，另外在
+同一份响应里带上链入口（见第 8 节）：`days[]` 增加 `chain_bytes` /
+`chain_weighted`，顶层增加 `chain_totals`。两类流量的 `days` 窗口与补零规则
+相同，因此一次请求就能画「转发 vs 链」两条线；`totals` 仍只代表普通转发，
+链的合计单独放 `chain_totals`，是否相加由调用方决定。
+
 English: the daily table now has read paths. Both endpoints are read-only and
 share `repo::forward_traffic::summary`. `days` must be 1–90 (default 7);
 anything else is a 400 (`forward_usage.days_invalid`). The `days` array is
@@ -266,3 +272,85 @@ backend placeholder 「已删除」 and `forward_deleted` / `user_deleted` let t
 render “Deleted” in English. The admin endpoint accepts optional `user_id` /
 `forward_id` filters; the user endpoint always scopes to the session user and
 omits `user_name`.
+
+Since migration 0073 the `/api/v1/me/forward-traffic` response keeps every old
+field unchanged and adds chain entry usage (see section 8) in the same payload:
+`days[].chain_bytes` / `days[].chain_weighted` and a top-level `chain_totals`.
+Both series share the same `days` window and zero-fill rules, so the UI can draw
+the “forward vs chain” lines from one request; `totals` still means pure
+forwards and chain totals live in `chain_totals`, leaving the combined view to
+the caller.
+
+## 8. 转发链入口（迁移 0073）
+
+转发链在 Agent 侧由主控推导成**合成的 forward 规则**
+`chain-<chain_id>-<seq>[-<server_id>]`；它们只存在于 `forward_status`，没有
+`forwards` 行，所以第 6 节的采样器永远看不到。0073 起同一轮采样额外处理链
+入口，写入独立的 `chain_traffic_daily`：
+
+- **只记入口跳**（`chain_groups.seq = MIN(seq)`，即第 1 跳）。客户端流量从
+  入口进入链，后续跳转发的是同一份流量的再转发；逐跳都记会按跳数重复计费。
+- **入口组多成员逐台累加**。每台成员服务器有独立计数器，各自承担一部分入口
+  流量；相加就是整条链的入口流量，不会因为多入口而重复。
+- **基线按入口成员存**在 `chain_traffic_baseline(chain_id, server_id)`，而不是
+  `chains` 上的三列。入口组可有多台成员，聚合基线会在成员增删 / 计数器归零时
+  跳变，把剩余成员的累计值整段误记。语义与 `forwards.last_traffic_in/out` +
+  `last_sampled_at` 完全等价。
+- **归属用户**：`chains` 没有 `count_traffic` 字段，口径定为「链归属用户即
+  计费对象」——`enabled = 1 AND owner_user_id IS NOT NULL` 的链全部计入
+  `chains.owner_user_id`；管理员链（owner = NULL）没有可归属的套餐，和
+  管理员转发一样不采样。停止计量就停用链：Agent 会移除规则，
+  `forward_status` 随之消失；重新启用后按新计数继续。
+- 日表 `chain_traffic_daily(day, chain_id, user_id, bytes, weighted)`：
+  `bytes` 是原始上下行之和（对账），`weighted` 是方向 × 倍率后的计费值
+  （配额）。两条采样线写不同的日表，**互不覆盖**，最终都汇总到
+  `users.used_bytes` / `user_packages.used_bytes`。
+- 增量、套餐口径、瀑布分配、采样窗口、跨天分摊、CAS 与事务边界全部复用普通
+  转发的实现（`billable_instances` / `credit_weighted_usage` /
+  `sampling_window` / `split_across_days`），不复制第二套换算逻辑。
+- 同一轮里普通转发与链入口各自独立：一条链的失败只记 `chain_failed` 并跳过，
+  不影响普通转发；反之亦然。
+- **旧数据不回归**：基线表初始为空，第一次看到某个入口成员时只把基线对齐到
+  当前累计值、不补记升级前的链流量；升级后第一轮最多丢失一个采样周期的入口
+  增量（与 0051 的首次采样同口径）。
+
+English: a relay chain is delivered to Agents as synthetic forward rules
+(`chain-<chain_id>-<seq>[-<server_id>]`) that only exist in `forward_status`
+and have no `forwards` row, so the sampler from section 6 never sees them.
+Since migration 0073 the same round also samples chain entries into a separate
+`chain_traffic_daily` table:
+
+- only the **entry hop** is sampled (`chain_groups.seq = MIN(seq)`, the first
+  hop). Client traffic enters the chain there; later hops re-forward the same
+  bytes, so counting every hop would multiply the bill by hop count;
+- every member of the entry group is summed separately. Each member server has
+  its own counter and carries part of the entry traffic; summing them covers the
+  whole chain without duplication;
+- the baseline lives in `chain_traffic_baseline(chain_id, server_id)` instead of
+  three columns on `chains`. An entry group may have several members, and one
+  aggregate baseline would jump when a member is added/removed or a counter
+  resets, mis-attributing the remaining members' whole counters. It is the exact
+  per-member equivalent of `forwards.last_traffic_in/out` + `last_sampled_at`;
+- ownership: `chains` has no `count_traffic` flag, so the rule is “the chain's
+  owner is the billed user”: every chain with `enabled = 1 AND
+  owner_user_id IS NOT NULL` is counted toward `chains.owner_user_id`.
+  Administrator chains (owner = NULL) have no package to charge, exactly like
+  administrator forwards. Disable the chain to stop metering: the Agent removes
+  the rule and its `forward_status` row disappears; re-enabling starts from the
+  fresh counters;
+- `chain_traffic_daily(day, chain_id, user_id, bytes, weighted)` mirrors the
+  forward table: `bytes` is the raw uplink+downlink sum (reconciliation) and
+  `weighted` is the billed value (quota). The two samplers write different daily
+  tables and never overwrite each other; both roll up into `users.used_bytes` /
+  `user_packages.used_bytes`;
+- deltas, billing terms, waterfall allocation, the sampling window, multi-day
+  splitting, CAS and transaction boundaries all reuse the forward
+  implementation (`billable_instances` / `credit_weighted_usage` /
+  `sampling_window` / `split_across_days`); there is no second copy of the
+  conversion logic;
+- forwards and chain entries are independent within a round: a chain failure
+  only increments `chain_failed` and is skipped, and vice versa;
+- **no historical back-fill**: the baseline table starts empty, and the first
+  sighting of an entry member only aligns to the current counters. The first
+  round after the upgrade can lose at most one sampling period of entry traffic,
+  matching the first-sample semantics of migration 0051.
