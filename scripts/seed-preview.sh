@@ -941,6 +941,34 @@ CROSS JOIN days
 WHERE days.n BETWEEN seed.start_n AND seed.end_n;
 
 -- ------------------------------------------------------------
+-- 转发链入口流量（用户端「双线用量图」的链线）
+-- ------------------------------------------------------------
+-- 链入口的流量由采样器按 (chain_id, server_id) 基线写入；预览库里没有
+-- 运行中的 Agent，因此这里补 7 天合成数据，只给 mei 的两条链，量级与
+-- 普通转发区分开。按固定 chain_id 幂等覆盖，不碰真实采样行。
+DELETE FROM chain_traffic_daily WHERE chain_id IN (
+  'c0ffee00-0006-4000-8000-000000000712',
+  'c0ffee00-0006-4000-8000-000000000713'
+);
+WITH seed(chain_id, base_bytes, base_weighted, start_n, end_n) AS (VALUES
+  ('c0ffee00-0006-4000-8000-000000000712', 94371840, 188743680, 0, 6),
+  ('c0ffee00-0006-4000-8000-000000000713', 41943040, 83886080, 2, 6)
+),
+days(n) AS (
+  SELECT 0 UNION ALL SELECT n + 1 FROM days WHERE n < 6
+)
+INSERT INTO chain_traffic_daily (day, chain_id, user_id, bytes, weighted)
+SELECT
+  date('now', '+8 hours', '-' || days.n || ' days'),
+  seed.chain_id,
+  'c0ffee00-0002-4000-8000-000000000202',
+  CAST(seed.base_bytes * (100 - days.n * 6) / 100 AS INTEGER),
+  CAST(seed.base_weighted * (100 - days.n * 6) / 100 AS INTEGER)
+FROM seed
+CROSS JOIN days
+WHERE days.n BETWEEN seed.start_n AND seed.end_n;
+
+-- ------------------------------------------------------------
 -- 转发链模板（概览 → 链路时延 → 模板洞察的预览数据）
 -- ------------------------------------------------------------
 -- 10 个模板：覆盖 1–5 跳与四种策略（前 5 个是既有模板，706–708 是深链，
