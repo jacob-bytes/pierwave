@@ -102,17 +102,27 @@ test("plan card renders all three speed-limit states from one formatter", () => 
   assert.match(card, /<GaugeIcon[^>]*aria-hidden="true"/);
 });
 
-test("speed limit is a wrapped footnote after the stats, not inside the expiry row", () => {
+test("speed limit joins the remaining-% footnote in the first stat cell", () => {
   const expiry = card.indexOf('data-slot="me-plan-expiry"');
   const stats = card.indexOf('data-slot="me-plan-stats"');
+  const foot = card.indexOf('data-slot="me-plan-stat-foot"');
+  const remaining = card.indexOf('data-slot="me-plan-remaining"');
   const speed = card.indexOf('data-slot="me-plan-speed"');
-  assert.ok(expiry > -1 && stats > expiry && speed > stats);
+  // 限速在统计区第一格的 foot 里，紧跟在「剩余 X%」之后，不再单独占行。
+  assert.ok(expiry > -1 && stats > expiry && foot > stats);
+  assert.ok(remaining > foot && speed > remaining);
+  assert.equal((card.match(/data-slot="me-plan-speed"/g) ?? []).length, 1);
   // 到期行自己换行，限速不参与这一行，390 不会把日期 / 重置日挤掉。
   const expiryBlock = card.slice(expiry, stats);
   assert.match(expiryBlock, /flex-wrap items-baseline/);
   assert.equal(expiryBlock.includes("speed_limit_kbps"), false);
-  const speedBlock = card.slice(speed, speed + 700);
-  assert.match(speedBlock, /flex min-w-0 flex-wrap items-center/);
+  // foot 是同一行的 flex-wrap：390 放不下时限速在同一格内换到第二行，
+  // 不会掉到统计区下面成为孤零零的独立块。
+  const footBlock = card.slice(foot, speed + 900);
+  assert.match(footBlock, /flex min-h-\[18px\][^"]*flex-wrap items-start/);
+  assert.match(footBlock, /data-slot="me-plan-remaining"/);
+  assert.match(footBlock, /data-slot="me-plan-speed"/);
+  assert.match(footBlock, /inline-flex min-w-0 items-center gap-1/);
 });
 
 /* ------------------------------------------------------------------ */
@@ -243,4 +253,6 @@ test("every new node-insight key exists in both dictionaries", () => {
   assert.equal(hasKey(zh, "me.nodes.status.offline"), "离线");
   assert.equal(hasKey(zh, "me.nodes.status.noData"), "无数据");
   assert.equal(hasKey(zh, "me.overview.speedUnlimited"), "不限速");
+  // 英文与「remaining %」并排时是紧凑的「Unlimited」。
+  assert.equal(hasKey(en, "me.overview.speedUnlimited"), "Unlimited");
 });

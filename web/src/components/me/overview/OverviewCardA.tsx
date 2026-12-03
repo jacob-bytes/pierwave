@@ -134,7 +134,7 @@ function TrafficBars({ days }: { days: readonly TrafficDay[] | null }) {
     <div
       data-slot="me-traffic-mini-bars"
       aria-hidden="true"
-      className="flex h-7 w-[92px] shrink-0 items-end gap-[3px]"
+      className="flex h-7 w-[92px] max-w-full shrink-0 items-end gap-[3px]"
     >
       {Array.from({ length: BAR_SLOTS }, (_, index) => {
         const day = index >= offset ? samples[index - offset] : null;
@@ -173,7 +173,9 @@ function TrafficBars({ days }: { days: readonly TrafficDay[] | null }) {
  *
  * 按 demo 还原：左侧 136px 剩余流量环；右侧标题行（套餐名 + 状态徽章）、
  * 到期行（天数大字 + 日期 + 重置日）、三格指标（已用 / 今日 / 7 天日均）
- * + 每格脚注，第三格挂 7 天迷你柱（末根高亮）。
+ * + 每格脚注，第三格挂 7 天迷你柱（末根高亮）。三格共用一套
+ * label / value / foot 行轨道（subgrid），脚注自然落在同一条基线上；
+ * 第一格脚注把「剩余 X%」和限速并成一行，不再单独占一行。
  */
 export default function OverviewCardA({
   plan,
@@ -263,13 +265,19 @@ export default function OverviewCardA({
             ) : null}
           </div>
 
+          {/*
+            三格统计共用 label / value / foot 三条行轨道（subgrid）：格子里的
+            数值长短、迷你柱高度都不会把脚注推上推下，三处脚注落在同一条
+            基线上。第一格脚注 = 「剩余 X%」+「限速」，两者同一行；窄屏放
+            不下时限速在格内换行，不会掉到整卡底部成为孤零零的第二行。
+          */}
           <div
             data-slot="me-plan-stats"
-            className="mt-2 grid grid-cols-2 border-t border-border sm:mt-4 sm:grid-cols-3"
+            className="mt-2 grid grid-cols-3 grid-rows-[auto_auto_auto] border-t border-border sm:mt-4"
           >
             <div
               data-slot="me-plan-stat"
-              className="min-w-0 pt-2 pr-3 sm:pt-3.5 sm:pr-5"
+              className="row-span-3 grid min-w-0 grid-rows-subgrid pt-2 pr-3 sm:pt-3.5 sm:pr-5"
             >
               <p
                 data-slot="me-plan-stat-label"
@@ -288,19 +296,45 @@ export default function OverviewCardA({
               </p>
               <p
                 data-slot="me-plan-stat-foot"
-                className="mt-2.5 hidden min-h-7 items-end text-xs text-muted-foreground sm:flex"
+                className="mt-1.5 flex min-h-[18px] min-w-0 flex-wrap items-start gap-x-2 gap-y-0.5 text-xs leading-[18px] text-muted-foreground tabular-nums"
               >
-                {remainingPct === null
-                  ? null
-                  : t("me.overview.remainingFootnote", {
+                {remainingPct === null ? null : (
+                  <span
+                    data-slot="me-plan-remaining"
+                    className="whitespace-nowrap"
+                  >
+                    {t("me.overview.remainingFootnote", {
                       percent: remainingPct,
                     })}
+                  </span>
+                )}
+                {remainingPct === null ? null : (
+                  <span
+                    aria-hidden="true"
+                    className="hidden text-muted-foreground/60 sm:inline"
+                  >
+                    ·
+                  </span>
+                )}
+                <span
+                  data-slot="me-plan-speed"
+                  data-limited={speedLimit === null ? "false" : "true"}
+                  title={t("me.overview.speedLimitHint")}
+                  className="inline-flex min-w-0 items-center gap-1"
+                >
+                  <GaugeIcon className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span className="min-w-0">
+                    {speedLimit === null
+                      ? t("me.overview.speedUnlimited")
+                      : t("me.overview.speedLimit", { value: speedLimit })}
+                  </span>
+                </span>
               </p>
             </div>
 
             <div
               data-slot="me-plan-stat"
-              className="min-w-0 border-l border-border px-3 pt-2 sm:px-5 sm:pt-3.5"
+              className="row-span-3 grid min-w-0 grid-rows-subgrid border-l border-border px-3 pt-2 sm:px-5 sm:pt-3.5"
             >
               <p
                 data-slot="me-plan-stat-label"
@@ -317,7 +351,7 @@ export default function OverviewCardA({
               </p>
               <p
                 data-slot="me-plan-stat-foot"
-                className="mt-2.5 hidden min-h-7 items-end text-xs text-muted-foreground sm:flex"
+                className="mt-1.5 flex min-h-[18px] min-w-0 flex-wrap items-start gap-x-2 gap-y-0.5 text-xs leading-[18px] text-muted-foreground tabular-nums"
               >
                 {averageRatio === null
                   ? null
@@ -327,7 +361,7 @@ export default function OverviewCardA({
 
             <div
               data-slot="me-plan-stat"
-              className="col-span-2 min-w-0 border-t border-border pt-2 sm:col-span-1 sm:border-t-0 sm:border-l sm:pt-3.5 sm:pl-5"
+              className="row-span-3 grid min-w-0 grid-rows-subgrid border-l border-border pt-2 pl-3 sm:pt-3.5 sm:pl-5"
             >
               <p
                 data-slot="me-plan-stat-label"
@@ -335,7 +369,7 @@ export default function OverviewCardA({
               >
                 {t("me.overview.dailyAverage")}
               </p>
-              <div className="mt-1.5 flex items-end justify-between gap-3">
+              <div className="mt-1.5 flex min-w-0 flex-col items-start gap-1 sm:flex-row sm:items-end sm:justify-between sm:gap-3">
                 <p
                   data-slot="me-plan-stat-value"
                   className="min-w-0 whitespace-nowrap"
@@ -355,7 +389,7 @@ export default function OverviewCardA({
               </div>
               <p
                 data-slot="me-plan-stat-foot"
-                className="mt-2 hidden items-end text-xs text-muted-foreground sm:flex"
+                className="mt-1.5 flex min-h-[18px] min-w-0 flex-wrap items-start gap-x-2 gap-y-0.5 text-xs leading-[18px] text-muted-foreground tabular-nums"
               >
                 {windowTotal === null
                   ? null
@@ -365,24 +399,6 @@ export default function OverviewCardA({
               </p>
             </div>
           </div>
-
-          {/*
-            限速只是套餐的附加事实，放在统计区之后的脚注行：390 下自己换行，
-            不挤进到期行（到期天数 + 日期 + 重置日已经在 flex-wrap 里）。
-          */}
-          <p
-            data-slot="me-plan-speed"
-            data-limited={speedLimit === null ? "false" : "true"}
-            title={t("me.overview.speedLimitHint")}
-            className="mt-2 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground tabular-nums"
-          >
-            <GaugeIcon className="size-3.5 shrink-0" aria-hidden="true" />
-            <span className="min-w-0">
-              {speedLimit === null
-                ? t("me.overview.speedUnlimited")
-                : t("me.overview.speedLimit", { value: speedLimit })}
-            </span>
-          </p>
         </div>
       </div>
 

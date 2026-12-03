@@ -4221,8 +4221,8 @@ const en = {
       ringAriaUnlimited: "Traffic remaining: {remaining}",
       /** value is like "2 Mbps" / "1.5 Gbps". */
       speedLimit: "Speed limit {value}",
-      /** Shown when speed_limit_kbps is null or 0. */
-      speedUnlimited: "No speed limit",
+      /** Shown when speed_limit_kbps is null or 0; joins the remaining % on one line. */
+      speedUnlimited: "Unlimited",
       speedLimitHint:
         "Approximate limit derived from the Xray bufferSize; actual bandwidth may differ slightly.",
     },

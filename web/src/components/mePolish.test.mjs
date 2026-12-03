@@ -98,23 +98,24 @@ test("member pages no longer use text-[14px]; numeric badges drop mono", () => {
 });
 
 // ---------------------------------------------------------------------------
-// 8：390 套餐卡两列，第三格跨两列；1440 仍三列
+// 8：套餐卡三格同构（label / value / foot 一条基线），390 与 1440 一致
 // ---------------------------------------------------------------------------
-test("plan stats switch to a 2-column grid below sm and keep 3 columns at sm+", () => {
+test("plan stats share one 3-column label/value/foot grid at every width", () => {
   const card = read("components/me/overview/OverviewCardA.tsx");
-  assert.match(card, /grid grid-cols-2 border-t border-border sm:mt-4 sm:grid-cols-3/);
-  assert.match(card, /col-span-2[^"]*sm:col-span-1/);
-  // 环 / 标题 / 到期行仍是整宽行，不进入两列栅格。
+  assert.match(card, /grid grid-cols-3 grid-rows-\[auto_auto_auto\] border-t border-border sm:mt-4/);
+  // 三格各自 span 三条行轨道：脚注不再被数值 / 迷你柱推上推下。
+  assert.equal((card.match(/row-span-3 grid[^"]*grid-rows-subgrid/g) ?? []).length, 3);
+  // 环 / 标题 / 到期行仍是整宽行，不进入三列栅格。
   assert.match(card, /grid grid-cols-1 items-center gap-2\.5 sm:grid-cols-\[auto_minmax\(0,1fr\)\]/);
   // 390 收紧内边距与环尺寸；桌面恢复 demo 的 24px / 136px。
   assert.match(card, /className="p-3.5 sm:p-6"/);
   assert.match(card, /size-\[120px\][^"]*sm:size-\[136px\]/);
-  // 脚注在 390 隐藏，桌面恢复。
+  // 脚注在 390 也显示：第一格要承载限速，隐藏会丢掉三态语义。
   assert.equal(
-    (card.match(/hidden min-h-7 items-end text-xs text-muted-foreground sm:flex/g) ?? [])
-      .length,
-    2,
+    (card.match(/data-slot="me-plan-stat-foot"/g) ?? []).length,
+    3,
   );
+  assert.equal(card.includes("hidden min-h-7 items-end"), false);
 });
 
 // ---------------------------------------------------------------------------

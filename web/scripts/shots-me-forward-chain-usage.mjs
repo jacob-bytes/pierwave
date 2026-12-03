@@ -3,9 +3,12 @@
 // 覆盖：
 // - 卡头两段汇总：转发 / 转发链，等宽数字 + 小字单位；
 // - 双线折线图：普通转发 primary、转发链 warning，7 个日期 x 轴；
+// - 左侧 y 轴：3–4 档（含 0）、按两条线最大值取整（MB / GB / TB）、
+//   极淡虚线网格、11px muted 右对齐；390 下绘图区 ≥ 200px；
 // - 悬停 tooltip：日期 + 两条线的值；
-// - 只有链有数据：普通转发线贴底为 0，仍画两条 path；
-// - 空数据：两条线都不画，只显示空态；
+// - 只有链有数据 / 只有转发有数据：另一条线贴底为 0，仍画两条 path；
+// - 全 0（有明细）：只留 0 一档刻度、0 条网格，图不折叠成空态；
+// - 空数据：两条线都不画，只留 0 一档刻度与空态；
 // - 明细表只列普通转发；
 // - 1440 / 390 × 亮 / 暗（含 390 英文），全程无横向溢出、无 console 错误。
 //
@@ -124,6 +127,9 @@ const CHAIN_MB = [32, 48, 40, 64, 48, 64, 32];
 
 const FORWARD_TOTAL = FORWARD_MB.reduce((sum, value) => sum + value, 0) * MB;
 const CHAIN_TOTAL = CHAIN_MB.reduce((sum, value) => sum + value, 0) * MB;
+/** 两条线的最大日用量（MB）：y 轴取整与折线峰值都以它为准。 */
+const FORWARD_PEAK_MB = Math.max(...FORWARD_MB);
+const CHAIN_PEAK_MB = Math.max(...CHAIN_MB);
 
 const FORWARD_ROWS = [
   {
@@ -150,8 +156,10 @@ const FORWARD_ROWS = [
 ];
 
 function usageDay(index, mode) {
-  const forward = mode === "chain-only" || mode === "empty" ? 0 : FORWARD_MB[index];
-  const chain = mode === "empty" ? 0 : CHAIN_MB[index];
+  const zero = mode === "empty" || mode === "zero";
+  const forward = zero || mode === "chain-only" ? 0 : FORWARD_MB[index];
+  const chain =
+    zero || mode === "forward-only" ? 0 : CHAIN_MB[index];
   return {
     day: DAYS[index],
     // 原始字节始终约为计费值的一半（倍率 2），与现有卡片的 raw/billed 一致。
@@ -168,12 +176,18 @@ function usageResponse(mode) {
   const forwardWeighted = days.reduce((sum, day) => sum + day.weighted, 0);
   const chainBytes = days.reduce((sum, day) => sum + day.chain_bytes, 0);
   const chainWeighted = days.reduce((sum, day) => sum + day.chain_weighted, 0);
+  const rows =
+    mode === "chain-only" || mode === "empty"
+      ? []
+      : mode === "zero"
+        ? FORWARD_ROWS.map((row) => ({ ...row, bytes: 0, weighted: 0 }))
+        : FORWARD_ROWS;
   return {
     totals: { bytes: forwardBytes, weighted: forwardWeighted },
     chain_totals: { bytes: chainBytes, weighted: chainWeighted },
     days,
     // 链没有 by_chain：明细表只有普通转发；链-only / 空态下明细为空。
-    by_forward: mode === "chain-only" || mode === "empty" ? [] : FORWARD_ROWS,
+    by_forward: rows,
   };
 }
 
@@ -485,6 +499,15 @@ async function cardMetrics(page) {
 
     const card = document.querySelector('[data-slot="me-forward-usage-card"]');
     const plot = document.querySelector('[data-slot="me-forward-usage-plot"]');
+    const yAxis = document.querySelector(
+      '[data-slot="me-forward-usage-y-axis"]',
+    );
+    const yTicks = [
+      ...document.querySelectorAll('[data-slot="me-forward-usage-y-tick"]'),
+    ];
+    const grids = [
+      ...document.querySelectorAll('[data-slot="me-forward-usage-grid"]'),
+    ];
     const forwardPath = document.querySelector(
       '[data-slot="me-forward-usage-line-forward"]',
     );
@@ -510,6 +533,24 @@ async function cardMetrics(page) {
       title:
         card?.querySelector('[data-slot="card-title"]')?.textContent?.trim() ??
         null,
+      axis: {
+        exists: Boolean(yAxis),
+        rect: rect(yAxis),
+        max: yAxis ? Number(yAxis.getAttribute("data-axis-max")) : null,
+        ticks: yTicks.map((element) => ({
+          text: element.textContent?.trim() ?? "",
+          rect: rect(element),
+          fontSize: getComputedStyle(element).fontSize,
+          color: getComputedStyle(element).color,
+          textAlign: getComputedStyle(element).textAlign,
+        })),
+        gridCount: grids.length,
+        grids: grids.map((element) => ({
+          rect: rect(element),
+          borderTopStyle: getComputedStyle(element).borderTopStyle,
+          opacity: getComputedStyle(element).opacity,
+        })),
+      },
       summary: {
         exists: Boolean(
           document.querySelector('[data-slot="me-forward-usage-summary"]'),
@@ -544,6 +585,7 @@ async function cardMetrics(page) {
       dayLabels: days.map((element) => ({
         text: element.textContent,
         rect: rect(element),
+        color: getComputedStyle(element).color,
       })),
       emptyState: {
         exists: Boolean(card?.querySelector('[data-slot="empty-state"]')),
@@ -607,6 +649,117 @@ async function run({ width, height, theme, locale = "zh-CN", mode = "both", hove
       }),
     );
 
+    const axis = metrics.axis;
+    const tickTexts = axis.ticks.map((tick) => tick.text);
+    const hasPlot = mode !== "empty";
+    const tickCenter = (tick) => tick.rect.top + tick.rect.height / 2;
+    const formatAxis = () =>
+      JSON.stringify({
+        max: axis.max,
+        ticks: tickTexts,
+        grids: axis.gridCount,
+        plot: metrics.plot,
+        labels: axis.ticks.map((tick) => tick.rect),
+      });
+
+    check(
+      `${label}: y 轴刻度 11px muted、右对齐`,
+      axis.exists &&
+        axis.ticks.length >= 1 &&
+        axis.ticks.every(
+          (tick) => tick.fontSize === "11px" && tick.textAlign === "right",
+        ),
+      JSON.stringify(
+        axis.ticks.map((tick) => ({
+          text: tick.text,
+          fontSize: tick.fontSize,
+          textAlign: tick.textAlign,
+          color: tick.color,
+        })),
+      ),
+    );
+
+    if (hasPlot) {
+      // 数据态：3–4 档（含 0）；全 0 时只留 0 一档。网格每档一条、0 档不画。
+      const singleZeroTick = mode === "zero";
+      check(
+        `${label}: y 轴${singleZeroTick ? "只有 0 一档" : " 3–4 档且含 0"}`,
+        tickTexts[0] === "0" &&
+          (singleZeroTick
+            ? tickTexts.length === 1
+            : axis.ticks.length >= 3 && axis.ticks.length <= 4),
+        formatAxis(),
+      );
+      check(
+        `${label}: 绘图区最小宽度 ≥ 200px（390 下不被标签挤压）`,
+        metrics.plot !== null && metrics.plot.width >= 200,
+        JSON.stringify(metrics.plot),
+      );
+      check(
+        `${label}: 刻度标签右对齐在 48px 槽内，不压到绘图区`,
+        metrics.plot !== null &&
+          axis.ticks.every(
+            (tick) =>
+              tick.rect.right <= metrics.plot.left + 0.5 &&
+              (metrics.card === null || tick.rect.left >= metrics.card.left),
+          ),
+        JSON.stringify({
+          plot: metrics.plot,
+          labels: axis.ticks.map((tick) => ({
+            text: tick.text,
+            left: tick.rect.left,
+            right: tick.rect.right,
+          })),
+        }),
+      );
+      check(
+        `${label}: 0 刻度落在绘图区底部`,
+        Math.abs(tickCenter(axis.ticks[0]) - metrics.plot.bottom) <= 1.5,
+        JSON.stringify({
+          zero: axis.ticks[0]?.rect,
+          plotBottom: metrics.plot.bottom,
+        }),
+      );
+      check(
+        `${label}: 网格数 = 刻度数 - 1，且为极淡虚线`,
+        axis.gridCount === axis.ticks.length - 1 &&
+          axis.grids.every(
+            (grid) =>
+              grid.borderTopStyle === "dashed" &&
+              Number(grid.opacity) === 0.6,
+          ),
+        JSON.stringify({
+          grids: axis.grids,
+          ticks: tickTexts,
+        }),
+      );
+      check(
+        `${label}: 网格与对应刻度同高`,
+        axis.grids.length === axis.ticks.length - 1 &&
+          axis.grids.every(
+            (grid, index) =>
+              Math.abs(grid.rect.top - tickCenter(axis.ticks[index + 1])) <=
+              1.5,
+          ),
+        formatAxis(),
+      );
+      check(
+        `${label}: x 轴 7 个日期互不重叠`,
+        metrics.dayLabels.length === 7 &&
+          metrics.dayLabels.every(
+            (day, index) =>
+              index === 0 || day.rect.left >= metrics.dayLabels[index - 1].rect.right - 0.5,
+          ),
+        JSON.stringify(
+          metrics.dayLabels.map((day) => ({
+            text: day.text,
+            left: day.rect.left,
+            right: day.rect.right,
+          })),
+        ),
+      );
+    }
+
     if (mode === "both") {
       const english = locale === "en";
       const expectedForward = { value: "1.44", unit: "GB" };
@@ -665,6 +818,24 @@ async function run({ width, height, theme, locale = "zh-CN", mode = "both", hove
         `${label}: 明细表只列普通转发（3 行）`,
         metrics.byForward.exists && metrics.byForward.rows === 3,
         JSON.stringify(metrics.byForward),
+      );
+      check(
+        `${label}: y 轴按 256 MB 峰值取整为 0 / 100 / 200 / 300 MB`,
+        tickTexts.join("|") === "0|100 MB|200 MB|300 MB" &&
+          axis.max >= FORWARD_PEAK_MB * MB,
+        formatAxis(),
+      );
+      // 折线与刻度共用 [0, 300 MB]：256 MB 的峰值落在 99 - 256/300 * 98。
+      const forwardPeakY = Math.min(...metrics.forwardPath.yValues);
+      const expectedForwardPeakY = 99 - (FORWARD_PEAK_MB / 300) * 98;
+      check(
+        `${label}: 转发峰值与 300 MB 顶档匹配（不贴顶）`,
+        Math.abs(forwardPeakY - expectedForwardPeakY) <= 0.1,
+        JSON.stringify({
+          forwardPeakY,
+          expectedForwardPeakY,
+          topTick: tickTexts.at(-1),
+        }),
       );
 
       if (hover && !english) {
@@ -740,6 +911,23 @@ async function run({ width, height, theme, locale = "zh-CN", mode = "both", hove
         JSON.stringify(chainY),
       );
       check(
+        `${label}: y 轴按 64 MB 链峰值取整为 0 / 25 / 50 / 75 MB`,
+        tickTexts.join("|") === "0|25 MB|50 MB|75 MB" &&
+          axis.max >= CHAIN_PEAK_MB * MB,
+        formatAxis(),
+      );
+      const chainPeakY = Math.min(...chainY);
+      const expectedChainPeakY = 99 - (CHAIN_PEAK_MB / 75) * 98;
+      check(
+        `${label}: 链峰值与 75 MB 顶档匹配`,
+        Math.abs(chainPeakY - expectedChainPeakY) <= 0.1,
+        JSON.stringify({
+          chainPeakY,
+          expectedChainPeakY,
+          topTick: tickTexts.at(-1),
+        }),
+      );
+      check(
         `${label}: 汇总 = 转发 0 B · 转发链 328 MB`,
         metrics.summary.forwardValue === "0" &&
           metrics.summary.forwardUnit === "B" &&
@@ -757,6 +945,89 @@ async function run({ width, height, theme, locale = "zh-CN", mode = "both", hove
       );
     }
 
+    if (mode === "forward-only") {
+      const forwardY = metrics.forwardPath.yValues;
+      const chainY = metrics.chainPath.yValues;
+      check(
+        `${label}: 转发-only：链线贴底为 0，转发线正常起伏`,
+        metrics.forwardPath.exists &&
+          metrics.chainPath.exists &&
+          new Set(forwardY).size > 1 &&
+          chainY.length === 7 &&
+          new Set(chainY).size === 1 &&
+          Math.abs(chainY[0] - 99) < 0.01,
+        JSON.stringify({ forward: forwardY, chain: chainY }),
+      );
+      check(
+        `${label}: 汇总 = 转发 1.44 GB · 转发链 0 B`,
+        metrics.summary.forwardValue === "1.44" &&
+          metrics.summary.forwardUnit === "GB" &&
+          metrics.summary.chainValue === "0" &&
+          metrics.summary.chainUnit === "B",
+        JSON.stringify(metrics.summary),
+      );
+      check(
+        `${label}: y 轴仍按转发 256 MB 取整为 0 / 100 / 200 / 300 MB`,
+        tickTexts.join("|") === "0|100 MB|200 MB|300 MB" &&
+          axis.max >= FORWARD_PEAK_MB * MB,
+        formatAxis(),
+      );
+      check(
+        `${label}: 明细表仍列 3 行普通转发`,
+        metrics.byForward.exists && metrics.byForward.rows === 3,
+        JSON.stringify(metrics.byForward),
+      );
+    }
+
+    if (mode === "zero") {
+      const forwardY = metrics.forwardPath.yValues;
+      const chainY = metrics.chainPath.yValues;
+      check(
+        `${label}: 全 0（有明细）：两条线都贴底，图仍在`,
+        metrics.chartBlock &&
+          metrics.emptyState.exists === false &&
+          metrics.forwardPath.exists &&
+          metrics.chainPath.exists &&
+          Math.abs(forwardY[0] - 99) < 0.01 &&
+          new Set(forwardY).size === 1 &&
+          Math.abs(chainY[0] - 99) < 0.01 &&
+          new Set(chainY).size === 1,
+        JSON.stringify({
+          forward: forwardY,
+          chain: chainY,
+          chartBlock: metrics.chartBlock,
+          empty: metrics.emptyState.exists,
+        }),
+      );
+      check(
+        `${label}: 全 0 时 y 轴只有 0 一档，0 条网格`,
+        tickTexts.length === 1 &&
+          tickTexts[0] === "0" &&
+          axis.max === 0 &&
+          axis.gridCount === 0,
+        formatAxis(),
+      );
+      check(
+        `${label}: 全 0 时 0 刻度仍落在绘图区底部`,
+        Math.abs(tickCenter(axis.ticks[0]) - metrics.plot.bottom) <= 1.5,
+        JSON.stringify({
+          zero: axis.ticks[0]?.rect,
+          plotBottom: metrics.plot.bottom,
+        }),
+      );
+      check(
+        `${label}: 汇总 = 转发 0 B · 转发链 0 B，明细仍列 3 行`,
+        metrics.summary.forwardValue === "0" &&
+          metrics.summary.chainValue === "0" &&
+          metrics.byForward.exists &&
+          metrics.byForward.rows === 3,
+        JSON.stringify({
+          summary: metrics.summary,
+          byForward: metrics.byForward,
+        }),
+      );
+    }
+
     if (mode === "empty") {
       check(
         `${label}: 空数据两条线都不画`,
@@ -767,6 +1038,28 @@ async function run({ width, height, theme, locale = "zh-CN", mode = "both", hove
           forward: metrics.forwardPath.exists,
           chain: metrics.chainPath.exists,
           chartBlock: metrics.chartBlock,
+        }),
+      );
+      check(
+        `${label}: 空态仍显示 0 一档刻度，不画网格`,
+        axis.exists &&
+          tickTexts.length === 1 &&
+          tickTexts[0] === "0" &&
+          axis.max === 0 &&
+          axis.gridCount === 0 &&
+          metrics.plot === null,
+        formatAxis(),
+      );
+      check(
+        `${label}: 0 刻度落在卡片内、不越界`,
+        axis.ticks[0] !== undefined &&
+          metrics.card !== null &&
+          axis.ticks[0].rect.left >= metrics.card.left - 1 &&
+          axis.ticks[0].rect.right <= metrics.card.right + 1 &&
+          axis.ticks[0].rect.bottom <= metrics.card.bottom + 1,
+        JSON.stringify({
+          tick: axis.ticks[0]?.rect,
+          card: metrics.card,
         }),
       );
       check(
@@ -811,7 +1104,9 @@ try {
     const height = width === 390 ? 844 : 1000;
     for (const theme of ["dark", "light"]) {
       await run({ width, height, theme, mode: "both" });
+      await run({ width, height, theme, mode: "forward-only", hover: false });
       await run({ width, height, theme, mode: "chain-only", hover: false });
+      await run({ width, height, theme, mode: "zero", hover: false });
       await run({ width, height, theme, mode: "empty", hover: false });
     }
   }
@@ -843,27 +1138,40 @@ writeFileSync(
 
 **中文**：\`/me/forwards\` 的「近 7 天用量」卡。卡头两段汇总（转发 / 转发链）与
 双线折线图都使用 \`weighted\`（计费口径）：普通转发 \`--primary\`、转发链
-\`--warning\`；x 轴 7 个业务日，悬停 tooltip 同时给出两条线的值。明细表仍只列
-普通转发——链没有 \`by_chain\`，不伪造逐链明细。
+\`--warning\`；左侧 y 轴按两条线的最大日用量取 3–4 档（含 0，1024 进位），
+每档一条极淡虚线网格，0 档是基线不画；x 轴 7 个业务日，悬停 tooltip 同时给出
+两条线的值。明细表仍只列普通转发——链没有 \`by_chain\`，不伪造逐链明细。
 
-- \`usage-{1440,390}-{dark,light}.png\`：滚动到用量卡的页面截图（保留上下文）；
-  \`card-usage-*.png\`：卡片近景；
+- \`usage-{1440,390}-{dark,light}.png\`：有数据（转发峰值 256 MB），y 轴 0 / 100 /
+  200 / 300 MB；页面截图保留上下文，\`card-usage-*.png\` 为卡片近景；
 - \`tooltip-*.png\` / \`tooltip-only-*.png\`：悬停 2026-11-28，tooltip 显示
   转发 256 MB · 转发链 48 MB；
-- \`chain-only-*.png\`：只有链有数据——普通转发线贴底为 0，链线正常起伏；
-- \`empty-*.png\`：空数据两条线都不画，只留空态；
+- \`forward-only-*.png\`：链为 0——转发线正常起伏，链线贴底为 0，y 轴仍按
+  转发峰值取 0 / 100 / 200 / 300 MB；
+- \`chain-only-*.png\`：只有链有数据——普通转发线贴底为 0，y 轴按链峰值取
+  0 / 25 / 50 / 75 MB；
+- \`zero-*.png\`：两条线都为 0 但仍有明细——只留 0 一档刻度、0 条网格，
+  两条线都贴底，不折叠成空态；
+- \`empty-*.png\`：空数据两条线都不画，左下角保留 0 一档刻度 + 空态；
 - \`usage-390-light-en.png\` / \`card-usage-390-light-en.png\`：390 英文。
 
 **English**: The "Usage · last 7 days" card on \`/me/forwards\`. The two header
 figures (forwards / chains) and both lines use the billed (\`weighted\`) figure:
-forwards in \`--primary\`, chains in \`--warning\`. Seven business-day x labels and
-a hover tooltip list both values. The detail table still lists port forwards
-only — chains have no \`by_chain\` breakdown and none is invented.
+forwards in \`--primary\`, chains in \`--warning\`. The left y-axis has 3–4 ticks
+(including zero, 1024-based units) derived from the largest daily value of
+either line, one very faint dashed grid per non-zero tick, and 7 business-day x
+labels; a hover tooltip lists both values. The detail table still lists port
+forwards only — chains have no \`by_chain\` breakdown and none is invented.
 
 Readings: forward 1.44 GB, chain 328 MB (0.32 GB, auto-scaled by the shared
-byte formatter). Checks in \`report.json\`: two paths, distinct primary/warning
-strokes, legend, 7 date labels, header figures, tooltip date + two values,
-chain-only flat zero forward line, empty state with no paths, no horizontal
+byte formatter); with data the y-axis reads 0 / 100 / 200 / 300 MB, chain-only
+0 / 25 / 50 / 75 MB. Checks in \`report.json\`: 3–4 ticks with zero, top tick
+covering the line peak and the peak drawn at its true height, grid count =
+ticks - 1 (none when both lines are zero), 11px muted right-aligned labels in a
+fixed 48px gutter (longer ticks borrow card padding; the plot stays ≥ 200px at
+390), two paths, distinct
+primary/warning strokes, legend, 7 date labels, header figures, tooltip date +
+two values, flat zero lines, empty state with only the zero tick, no horizontal
 overflow at 1440 / 390, and no console errors.
 
 Generated: ${report.generatedAt}

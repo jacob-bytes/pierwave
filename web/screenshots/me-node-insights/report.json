@@ -1,7 +1,7 @@
 {
-  "base": "http://127.0.0.1:50684",
+  "base": "http://127.0.0.1:53727",
   "dist": "web/dist",
-  "generatedAt": "2026-12-03T13:49:29.318Z",
+  "generatedAt": "2026-12-03T14:14:28.637Z",
   "screenshots": [
     "plan-limited-1440-dark.png",
     "plan-unlimited-null-1440-dark.png",
@@ -32,7 +32,8 @@
     "subscription-390-light.png",
     "nodes-status-390-light.png",
     "en-overview-390-dark.png",
-    "en-nodes-390-dark.png"
+    "en-nodes-390-dark.png",
+    "en-overview-390-dark-unlimited.png"
   ],
   "checks": [
     {
@@ -48,7 +49,7 @@
     {
       "name": "limited-1440-dark: 套餐卡无横向溢出",
       "ok": true,
-      "detail": "{\"top\":147.390625,\"bottom\":390.765625,\"left\":148,\"right\":1348,\"width\":1200,\"height\":243.375,\"scrollWidth\":1200,\"clientWidth\":1200}"
+      "detail": "{\"top\":147.390625,\"bottom\":355.375,\"left\":148,\"right\":1348,\"width\":1200,\"height\":207.984375,\"scrollWidth\":1200,\"clientWidth\":1200}"
     },
     {
       "name": "limited-1440-dark: 页面无横向溢出",
@@ -56,14 +57,39 @@
       "detail": "{\"documentScrollWidth\":1440,\"viewport\":1440}"
     },
     {
-      "name": "limited-1440-dark: 限速脚注在统计区下方（不挤到期行）",
+      "name": "limited-1440-dark: 三处脚注同一行（top 差 ≤1px）",
       "ok": true,
-      "detail": "{\"expiry\":{\"top\":198.984375,\"bottom\":226.375,\"left\":340,\"right\":1324,\"width\":984,\"height\":27.390625},\"stats\":{\"top\":242.375,\"bottom\":342.765625,\"left\":340,\"right\":1324,\"width\":984,\"height\":100.390625},\"speed\":{\"top\":350.765625,\"bottom\":366.765625,\"left\":340,\"right\":1324,\"width\":984,\"height\":16}}"
+      "detail": "[313.375,313.375,313.375]"
+    },
+    {
+      "name": "limited-1440-dark: 没有独立限速块（speed 在 stats 内）",
+      "ok": true,
+      "detail": "{\"stats\":{\"top\":242.375,\"bottom\":331.375,\"left\":340,\"right\":1324,\"width\":984,\"height\":89},\"speed\":{\"top\":313.375,\"bottom\":331.375,\"left\":409.453125,\"right\":495.21875,\"width\":85.765625,\"height\":18}}"
+    },
+    {
+      "name": "limited-1440-dark: 限速落在第一格脚注里",
+      "ok": true,
+      "detail": "{\"foot\":{\"top\":313.375,\"bottom\":331.375,\"left\":340,\"right\":648,\"width\":308,\"height\":18,\"text\":\"剩余 51%·限速 2 Mbps\"},\"speed\":{\"top\":313.375,\"bottom\":331.375,\"left\":409.453125,\"right\":495.21875,\"width\":85.765625,\"height\":18}}"
+    },
+    {
+      "name": "limited-1440-dark: 剩余 % 与限速同一行",
+      "ok": true,
+      "detail": "{\"remaining\":{\"top\":313.375,\"bottom\":331.375,\"left\":340,\"right\":391.03125,\"width\":51.03125,\"height\":18},\"speed\":{\"top\":313.375,\"bottom\":331.375,\"left\":409.453125,\"right\":495.21875,\"width\":85.765625,\"height\":18},\"foot\":{\"top\":313.375,\"bottom\":331.375,\"left\":340,\"right\":648,\"width\":308,\"height\":18,\"text\":\"剩余 51%·限速 2 Mbps\"}}"
+    },
+    {
+      "name": "limited-1440-dark: 脚注文案 = 剩余 + 限速",
+      "ok": true,
+      "detail": "剩余 51%·限速 2 Mbps"
+    },
+    {
+      "name": "limited-1440-dark: 卡高不增加（≤ 244px）",
+      "ok": true,
+      "detail": "207.984375"
     },
     {
       "name": "limited-1440-dark: 到期行仍在卡内",
       "ok": true,
-      "detail": "{\"card\":{\"top\":147.390625,\"bottom\":390.765625,\"left\":148,\"right\":1348,\"width\":1200,\"height\":243.375,\"scrollWidth\":1200,\"clientWidth\":1200},\"expiry\":{\"top\":198.984375,\"bottom\":226.375,\"left\":340,\"right\":1324,\"width\":984,\"height\":27.390625}}"
+      "detail": "{\"card\":{\"top\":147.390625,\"bottom\":355.375,\"left\":148,\"right\":1348,\"width\":1200,\"height\":207.984375,\"scrollWidth\":1200,\"clientWidth\":1200},\"expiry\":{\"top\":198.984375,\"bottom\":226.375,\"left\":340,\"right\":1324,\"width\":984,\"height\":27.390625}}"
     },
     {
       "name": "plan-limited-1440-dark: 无 console / page 错误",
@@ -83,7 +109,7 @@
     {
       "name": "unlimited-null-1440-dark: 套餐卡无横向溢出",
       "ok": true,
-      "detail": "{\"top\":147.390625,\"bottom\":390.765625,\"left\":148,\"right\":1348,\"width\":1200,\"height\":243.375,\"scrollWidth\":1200,\"clientWidth\":1200}"
+      "detail": "{\"top\":147.390625,\"bottom\":355.375,\"left\":148,\"right\":1348,\"width\":1200,\"height\":207.984375,\"scrollWidth\":1200,\"clientWidth\":1200}"
     },
     {
       "name": "unlimited-null-1440-dark: 页面无横向溢出",
@@ -91,14 +117,39 @@
       "detail": "{\"documentScrollWidth\":1440,\"viewport\":1440}"
     },
     {
-      "name": "unlimited-null-1440-dark: 限速脚注在统计区下方（不挤到期行）",
+      "name": "unlimited-null-1440-dark: 三处脚注同一行（top 差 ≤1px）",
       "ok": true,
-      "detail": "{\"expiry\":{\"top\":198.984375,\"bottom\":226.375,\"left\":340,\"right\":1324,\"width\":984,\"height\":27.390625},\"stats\":{\"top\":242.375,\"bottom\":342.765625,\"left\":340,\"right\":1324,\"width\":984,\"height\":100.390625},\"speed\":{\"top\":350.765625,\"bottom\":366.765625,\"left\":340,\"right\":1324,\"width\":984,\"height\":16}}"
+      "detail": "[313.375,313.375,313.375]"
+    },
+    {
+      "name": "unlimited-null-1440-dark: 没有独立限速块（speed 在 stats 内）",
+      "ok": true,
+      "detail": "{\"stats\":{\"top\":242.375,\"bottom\":331.375,\"left\":340,\"right\":1324,\"width\":984,\"height\":89},\"speed\":{\"top\":313.375,\"bottom\":331.375,\"left\":409.453125,\"right\":463.453125,\"width\":54,\"height\":18}}"
+    },
+    {
+      "name": "unlimited-null-1440-dark: 限速落在第一格脚注里",
+      "ok": true,
+      "detail": "{\"foot\":{\"top\":313.375,\"bottom\":331.375,\"left\":340,\"right\":648,\"width\":308,\"height\":18,\"text\":\"剩余 51%·不限速\"},\"speed\":{\"top\":313.375,\"bottom\":331.375,\"left\":409.453125,\"right\":463.453125,\"width\":54,\"height\":18}}"
+    },
+    {
+      "name": "unlimited-null-1440-dark: 剩余 % 与限速同一行",
+      "ok": true,
+      "detail": "{\"remaining\":{\"top\":313.375,\"bottom\":331.375,\"left\":340,\"right\":391.03125,\"width\":51.03125,\"height\":18},\"speed\":{\"top\":313.375,\"bottom\":331.375,\"left\":409.453125,\"right\":463.453125,\"width\":54,\"height\":18},\"foot\":{\"top\":313.375,\"bottom\":331.375,\"left\":340,\"right\":648,\"width\":308,\"height\":18,\"text\":\"剩余 51%·不限速\"}}"
+    },
+    {
+      "name": "unlimited-null-1440-dark: 脚注文案 = 剩余 + 限速",
+      "ok": true,
+      "detail": "剩余 51%·不限速"
+    },
+    {
+      "name": "unlimited-null-1440-dark: 卡高不增加（≤ 244px）",
+      "ok": true,
+      "detail": "207.984375"
     },
     {
       "name": "unlimited-null-1440-dark: 到期行仍在卡内",
       "ok": true,
-      "detail": "{\"card\":{\"top\":147.390625,\"bottom\":390.765625,\"left\":148,\"right\":1348,\"width\":1200,\"height\":243.375,\"scrollWidth\":1200,\"clientWidth\":1200},\"expiry\":{\"top\":198.984375,\"bottom\":226.375,\"left\":340,\"right\":1324,\"width\":984,\"height\":27.390625}}"
+      "detail": "{\"card\":{\"top\":147.390625,\"bottom\":355.375,\"left\":148,\"right\":1348,\"width\":1200,\"height\":207.984375,\"scrollWidth\":1200,\"clientWidth\":1200},\"expiry\":{\"top\":198.984375,\"bottom\":226.375,\"left\":340,\"right\":1324,\"width\":984,\"height\":27.390625}}"
     },
     {
       "name": "plan-unlimited-null-1440-dark: 无 console / page 错误",
@@ -118,7 +169,7 @@
     {
       "name": "unlimited-zero-1440-dark: 套餐卡无横向溢出",
       "ok": true,
-      "detail": "{\"top\":147.390625,\"bottom\":390.765625,\"left\":148,\"right\":1348,\"width\":1200,\"height\":243.375,\"scrollWidth\":1200,\"clientWidth\":1200}"
+      "detail": "{\"top\":147.390625,\"bottom\":355.375,\"left\":148,\"right\":1348,\"width\":1200,\"height\":207.984375,\"scrollWidth\":1200,\"clientWidth\":1200}"
     },
     {
       "name": "unlimited-zero-1440-dark: 页面无横向溢出",
@@ -126,14 +177,39 @@
       "detail": "{\"documentScrollWidth\":1440,\"viewport\":1440}"
     },
     {
-      "name": "unlimited-zero-1440-dark: 限速脚注在统计区下方（不挤到期行）",
+      "name": "unlimited-zero-1440-dark: 三处脚注同一行（top 差 ≤1px）",
       "ok": true,
-      "detail": "{\"expiry\":{\"top\":198.984375,\"bottom\":226.375,\"left\":340,\"right\":1324,\"width\":984,\"height\":27.390625},\"stats\":{\"top\":242.375,\"bottom\":342.765625,\"left\":340,\"right\":1324,\"width\":984,\"height\":100.390625},\"speed\":{\"top\":350.765625,\"bottom\":366.765625,\"left\":340,\"right\":1324,\"width\":984,\"height\":16}}"
+      "detail": "[313.375,313.375,313.375]"
+    },
+    {
+      "name": "unlimited-zero-1440-dark: 没有独立限速块（speed 在 stats 内）",
+      "ok": true,
+      "detail": "{\"stats\":{\"top\":242.375,\"bottom\":331.375,\"left\":340,\"right\":1324,\"width\":984,\"height\":89},\"speed\":{\"top\":313.375,\"bottom\":331.375,\"left\":409.453125,\"right\":463.453125,\"width\":54,\"height\":18}}"
+    },
+    {
+      "name": "unlimited-zero-1440-dark: 限速落在第一格脚注里",
+      "ok": true,
+      "detail": "{\"foot\":{\"top\":313.375,\"bottom\":331.375,\"left\":340,\"right\":648,\"width\":308,\"height\":18,\"text\":\"剩余 51%·不限速\"},\"speed\":{\"top\":313.375,\"bottom\":331.375,\"left\":409.453125,\"right\":463.453125,\"width\":54,\"height\":18}}"
+    },
+    {
+      "name": "unlimited-zero-1440-dark: 剩余 % 与限速同一行",
+      "ok": true,
+      "detail": "{\"remaining\":{\"top\":313.375,\"bottom\":331.375,\"left\":340,\"right\":391.03125,\"width\":51.03125,\"height\":18},\"speed\":{\"top\":313.375,\"bottom\":331.375,\"left\":409.453125,\"right\":463.453125,\"width\":54,\"height\":18},\"foot\":{\"top\":313.375,\"bottom\":331.375,\"left\":340,\"right\":648,\"width\":308,\"height\":18,\"text\":\"剩余 51%·不限速\"}}"
+    },
+    {
+      "name": "unlimited-zero-1440-dark: 脚注文案 = 剩余 + 限速",
+      "ok": true,
+      "detail": "剩余 51%·不限速"
+    },
+    {
+      "name": "unlimited-zero-1440-dark: 卡高不增加（≤ 244px）",
+      "ok": true,
+      "detail": "207.984375"
     },
     {
       "name": "unlimited-zero-1440-dark: 到期行仍在卡内",
       "ok": true,
-      "detail": "{\"card\":{\"top\":147.390625,\"bottom\":390.765625,\"left\":148,\"right\":1348,\"width\":1200,\"height\":243.375,\"scrollWidth\":1200,\"clientWidth\":1200},\"expiry\":{\"top\":198.984375,\"bottom\":226.375,\"left\":340,\"right\":1324,\"width\":984,\"height\":27.390625}}"
+      "detail": "{\"card\":{\"top\":147.390625,\"bottom\":355.375,\"left\":148,\"right\":1348,\"width\":1200,\"height\":207.984375,\"scrollWidth\":1200,\"clientWidth\":1200},\"expiry\":{\"top\":198.984375,\"bottom\":226.375,\"left\":340,\"right\":1324,\"width\":984,\"height\":27.390625}}"
     },
     {
       "name": "plan-unlimited-zero-1440-dark: 无 console / page 错误",
@@ -233,7 +309,7 @@
     {
       "name": "limited-390-dark: 套餐卡无横向溢出",
       "ok": true,
-      "detail": "{\"top\":80,\"bottom\":438.375,\"left\":24,\"right\":366,\"width\":342,\"height\":358.375,\"scrollWidth\":342,\"clientWidth\":342}"
+      "detail": "{\"top\":80,\"bottom\":431.375,\"left\":24,\"right\":366,\"width\":342,\"height\":351.375,\"scrollWidth\":342,\"clientWidth\":342}"
     },
     {
       "name": "limited-390-dark: 页面无横向溢出",
@@ -241,14 +317,39 @@
       "detail": "{\"documentScrollWidth\":390,\"viewport\":390}"
     },
     {
-      "name": "limited-390-dark: 限速脚注在统计区下方（不挤到期行）",
+      "name": "limited-390-dark: 三处脚注同一行（top 差 ≤1px）",
       "ok": true,
-      "detail": "{\"expiry\":{\"top\":249.59375,\"bottom\":276.984375,\"left\":38,\"right\":352,\"width\":314,\"height\":27.390625},\"stats\":{\"top\":284.984375,\"bottom\":400.375,\"left\":38,\"right\":352,\"width\":314,\"height\":115.390625},\"speed\":{\"top\":408.375,\"bottom\":424.375,\"left\":38,\"right\":352,\"width\":314,\"height\":16}}"
+      "detail": "[379.375,379.375,379.375]"
+    },
+    {
+      "name": "limited-390-dark: 没有独立限速块（speed 在 stats 内）",
+      "ok": true,
+      "detail": "{\"stats\":{\"top\":284.984375,\"bottom\":417.375,\"left\":38,\"right\":352,\"width\":314,\"height\":132.390625},\"speed\":{\"top\":399.375,\"bottom\":417.375,\"left\":38,\"right\":123.765625,\"width\":85.765625,\"height\":18}}"
+    },
+    {
+      "name": "limited-390-dark: 限速落在第一格脚注里",
+      "ok": true,
+      "detail": "{\"foot\":{\"top\":379.375,\"bottom\":417.375,\"left\":38,\"right\":130.65625,\"width\":92.65625,\"height\":38,\"text\":\"剩余 51%·限速 2 Mbps\"},\"speed\":{\"top\":399.375,\"bottom\":417.375,\"left\":38,\"right\":123.765625,\"width\":85.765625,\"height\":18}}"
+    },
+    {
+      "name": "limited-390-dark: 剩余 % 与限速同一行（窄屏可格内换行）",
+      "ok": true,
+      "detail": "{\"remaining\":{\"top\":379.375,\"bottom\":397.375,\"left\":38,\"right\":89.03125,\"width\":51.03125,\"height\":18},\"speed\":{\"top\":399.375,\"bottom\":417.375,\"left\":38,\"right\":123.765625,\"width\":85.765625,\"height\":18},\"foot\":{\"top\":379.375,\"bottom\":417.375,\"left\":38,\"right\":130.65625,\"width\":92.65625,\"height\":38,\"text\":\"剩余 51%·限速 2 Mbps\"}}"
+    },
+    {
+      "name": "limited-390-dark: 脚注文案 = 剩余 + 限速",
+      "ok": true,
+      "detail": "剩余 51%·限速 2 Mbps"
+    },
+    {
+      "name": "limited-390-dark: 卡高不增加（≤ 359px）",
+      "ok": true,
+      "detail": "351.375"
     },
     {
       "name": "limited-390-dark: 到期行仍在卡内",
       "ok": true,
-      "detail": "{\"card\":{\"top\":80,\"bottom\":438.375,\"left\":24,\"right\":366,\"width\":342,\"height\":358.375,\"scrollWidth\":342,\"clientWidth\":342},\"expiry\":{\"top\":249.59375,\"bottom\":276.984375,\"left\":38,\"right\":352,\"width\":314,\"height\":27.390625}}"
+      "detail": "{\"card\":{\"top\":80,\"bottom\":431.375,\"left\":24,\"right\":366,\"width\":342,\"height\":351.375,\"scrollWidth\":342,\"clientWidth\":342},\"expiry\":{\"top\":249.59375,\"bottom\":276.984375,\"left\":38,\"right\":352,\"width\":314,\"height\":27.390625}}"
     },
     {
       "name": "plan-limited-390-dark: 无 console / page 错误",
@@ -268,7 +369,7 @@
     {
       "name": "unlimited-null-390-dark: 套餐卡无横向溢出",
       "ok": true,
-      "detail": "{\"top\":80,\"bottom\":438.375,\"left\":24,\"right\":366,\"width\":342,\"height\":358.375,\"scrollWidth\":342,\"clientWidth\":342}"
+      "detail": "{\"top\":80,\"bottom\":431.375,\"left\":24,\"right\":366,\"width\":342,\"height\":351.375,\"scrollWidth\":342,\"clientWidth\":342}"
     },
     {
       "name": "unlimited-null-390-dark: 页面无横向溢出",
@@ -276,14 +377,39 @@
       "detail": "{\"documentScrollWidth\":390,\"viewport\":390}"
     },
     {
-      "name": "unlimited-null-390-dark: 限速脚注在统计区下方（不挤到期行）",
+      "name": "unlimited-null-390-dark: 三处脚注同一行（top 差 ≤1px）",
       "ok": true,
-      "detail": "{\"expiry\":{\"top\":249.59375,\"bottom\":276.984375,\"left\":38,\"right\":352,\"width\":314,\"height\":27.390625},\"stats\":{\"top\":284.984375,\"bottom\":400.375,\"left\":38,\"right\":352,\"width\":314,\"height\":115.390625},\"speed\":{\"top\":408.375,\"bottom\":424.375,\"left\":38,\"right\":352,\"width\":314,\"height\":16}}"
+      "detail": "[379.375,379.375,379.375]"
+    },
+    {
+      "name": "unlimited-null-390-dark: 没有独立限速块（speed 在 stats 内）",
+      "ok": true,
+      "detail": "{\"stats\":{\"top\":284.984375,\"bottom\":417.375,\"left\":38,\"right\":352,\"width\":314,\"height\":132.390625},\"speed\":{\"top\":399.375,\"bottom\":417.375,\"left\":38,\"right\":92,\"width\":54,\"height\":18}}"
+    },
+    {
+      "name": "unlimited-null-390-dark: 限速落在第一格脚注里",
+      "ok": true,
+      "detail": "{\"foot\":{\"top\":379.375,\"bottom\":417.375,\"left\":38,\"right\":130.65625,\"width\":92.65625,\"height\":38,\"text\":\"剩余 51%·不限速\"},\"speed\":{\"top\":399.375,\"bottom\":417.375,\"left\":38,\"right\":92,\"width\":54,\"height\":18}}"
+    },
+    {
+      "name": "unlimited-null-390-dark: 剩余 % 与限速同一行（窄屏可格内换行）",
+      "ok": true,
+      "detail": "{\"remaining\":{\"top\":379.375,\"bottom\":397.375,\"left\":38,\"right\":89.03125,\"width\":51.03125,\"height\":18},\"speed\":{\"top\":399.375,\"bottom\":417.375,\"left\":38,\"right\":92,\"width\":54,\"height\":18},\"foot\":{\"top\":379.375,\"bottom\":417.375,\"left\":38,\"right\":130.65625,\"width\":92.65625,\"height\":38,\"text\":\"剩余 51%·不限速\"}}"
+    },
+    {
+      "name": "unlimited-null-390-dark: 脚注文案 = 剩余 + 限速",
+      "ok": true,
+      "detail": "剩余 51%·不限速"
+    },
+    {
+      "name": "unlimited-null-390-dark: 卡高不增加（≤ 359px）",
+      "ok": true,
+      "detail": "351.375"
     },
     {
       "name": "unlimited-null-390-dark: 到期行仍在卡内",
       "ok": true,
-      "detail": "{\"card\":{\"top\":80,\"bottom\":438.375,\"left\":24,\"right\":366,\"width\":342,\"height\":358.375,\"scrollWidth\":342,\"clientWidth\":342},\"expiry\":{\"top\":249.59375,\"bottom\":276.984375,\"left\":38,\"right\":352,\"width\":314,\"height\":27.390625}}"
+      "detail": "{\"card\":{\"top\":80,\"bottom\":431.375,\"left\":24,\"right\":366,\"width\":342,\"height\":351.375,\"scrollWidth\":342,\"clientWidth\":342},\"expiry\":{\"top\":249.59375,\"bottom\":276.984375,\"left\":38,\"right\":352,\"width\":314,\"height\":27.390625}}"
     },
     {
       "name": "plan-unlimited-null-390-dark: 无 console / page 错误",
@@ -303,7 +429,7 @@
     {
       "name": "unlimited-zero-390-dark: 套餐卡无横向溢出",
       "ok": true,
-      "detail": "{\"top\":80,\"bottom\":438.375,\"left\":24,\"right\":366,\"width\":342,\"height\":358.375,\"scrollWidth\":342,\"clientWidth\":342}"
+      "detail": "{\"top\":80,\"bottom\":431.375,\"left\":24,\"right\":366,\"width\":342,\"height\":351.375,\"scrollWidth\":342,\"clientWidth\":342}"
     },
     {
       "name": "unlimited-zero-390-dark: 页面无横向溢出",
@@ -311,14 +437,39 @@
       "detail": "{\"documentScrollWidth\":390,\"viewport\":390}"
     },
     {
-      "name": "unlimited-zero-390-dark: 限速脚注在统计区下方（不挤到期行）",
+      "name": "unlimited-zero-390-dark: 三处脚注同一行（top 差 ≤1px）",
       "ok": true,
-      "detail": "{\"expiry\":{\"top\":249.59375,\"bottom\":276.984375,\"left\":38,\"right\":352,\"width\":314,\"height\":27.390625},\"stats\":{\"top\":284.984375,\"bottom\":400.375,\"left\":38,\"right\":352,\"width\":314,\"height\":115.390625},\"speed\":{\"top\":408.375,\"bottom\":424.375,\"left\":38,\"right\":352,\"width\":314,\"height\":16}}"
+      "detail": "[379.375,379.375,379.375]"
+    },
+    {
+      "name": "unlimited-zero-390-dark: 没有独立限速块（speed 在 stats 内）",
+      "ok": true,
+      "detail": "{\"stats\":{\"top\":284.984375,\"bottom\":417.375,\"left\":38,\"right\":352,\"width\":314,\"height\":132.390625},\"speed\":{\"top\":399.375,\"bottom\":417.375,\"left\":38,\"right\":92,\"width\":54,\"height\":18}}"
+    },
+    {
+      "name": "unlimited-zero-390-dark: 限速落在第一格脚注里",
+      "ok": true,
+      "detail": "{\"foot\":{\"top\":379.375,\"bottom\":417.375,\"left\":38,\"right\":130.65625,\"width\":92.65625,\"height\":38,\"text\":\"剩余 51%·不限速\"},\"speed\":{\"top\":399.375,\"bottom\":417.375,\"left\":38,\"right\":92,\"width\":54,\"height\":18}}"
+    },
+    {
+      "name": "unlimited-zero-390-dark: 剩余 % 与限速同一行（窄屏可格内换行）",
+      "ok": true,
+      "detail": "{\"remaining\":{\"top\":379.375,\"bottom\":397.375,\"left\":38,\"right\":89.03125,\"width\":51.03125,\"height\":18},\"speed\":{\"top\":399.375,\"bottom\":417.375,\"left\":38,\"right\":92,\"width\":54,\"height\":18},\"foot\":{\"top\":379.375,\"bottom\":417.375,\"left\":38,\"right\":130.65625,\"width\":92.65625,\"height\":38,\"text\":\"剩余 51%·不限速\"}}"
+    },
+    {
+      "name": "unlimited-zero-390-dark: 脚注文案 = 剩余 + 限速",
+      "ok": true,
+      "detail": "剩余 51%·不限速"
+    },
+    {
+      "name": "unlimited-zero-390-dark: 卡高不增加（≤ 359px）",
+      "ok": true,
+      "detail": "351.375"
     },
     {
       "name": "unlimited-zero-390-dark: 到期行仍在卡内",
       "ok": true,
-      "detail": "{\"card\":{\"top\":80,\"bottom\":438.375,\"left\":24,\"right\":366,\"width\":342,\"height\":358.375,\"scrollWidth\":342,\"clientWidth\":342},\"expiry\":{\"top\":249.59375,\"bottom\":276.984375,\"left\":38,\"right\":352,\"width\":314,\"height\":27.390625}}"
+      "detail": "{\"card\":{\"top\":80,\"bottom\":431.375,\"left\":24,\"right\":366,\"width\":342,\"height\":351.375,\"scrollWidth\":342,\"clientWidth\":342},\"expiry\":{\"top\":249.59375,\"bottom\":276.984375,\"left\":38,\"right\":352,\"width\":314,\"height\":27.390625}}"
     },
     {
       "name": "plan-unlimited-zero-390-dark: 无 console / page 错误",
@@ -413,7 +564,7 @@
     {
       "name": "limited-1440-light: 套餐卡无横向溢出",
       "ok": true,
-      "detail": "{\"top\":147.390625,\"bottom\":390.765625,\"left\":148,\"right\":1348,\"width\":1200,\"height\":243.375,\"scrollWidth\":1200,\"clientWidth\":1200}"
+      "detail": "{\"top\":147.390625,\"bottom\":355.375,\"left\":148,\"right\":1348,\"width\":1200,\"height\":207.984375,\"scrollWidth\":1200,\"clientWidth\":1200}"
     },
     {
       "name": "limited-1440-light: 页面无横向溢出",
@@ -421,14 +572,39 @@
       "detail": "{\"documentScrollWidth\":1440,\"viewport\":1440}"
     },
     {
-      "name": "limited-1440-light: 限速脚注在统计区下方（不挤到期行）",
+      "name": "limited-1440-light: 三处脚注同一行（top 差 ≤1px）",
       "ok": true,
-      "detail": "{\"expiry\":{\"top\":198.984375,\"bottom\":226.375,\"left\":340,\"right\":1324,\"width\":984,\"height\":27.390625},\"stats\":{\"top\":242.375,\"bottom\":342.765625,\"left\":340,\"right\":1324,\"width\":984,\"height\":100.390625},\"speed\":{\"top\":350.765625,\"bottom\":366.765625,\"left\":340,\"right\":1324,\"width\":984,\"height\":16}}"
+      "detail": "[313.375,313.375,313.375]"
+    },
+    {
+      "name": "limited-1440-light: 没有独立限速块（speed 在 stats 内）",
+      "ok": true,
+      "detail": "{\"stats\":{\"top\":242.375,\"bottom\":331.375,\"left\":340,\"right\":1324,\"width\":984,\"height\":89},\"speed\":{\"top\":313.375,\"bottom\":331.375,\"left\":409.453125,\"right\":495.21875,\"width\":85.765625,\"height\":18}}"
+    },
+    {
+      "name": "limited-1440-light: 限速落在第一格脚注里",
+      "ok": true,
+      "detail": "{\"foot\":{\"top\":313.375,\"bottom\":331.375,\"left\":340,\"right\":648,\"width\":308,\"height\":18,\"text\":\"剩余 51%·限速 2 Mbps\"},\"speed\":{\"top\":313.375,\"bottom\":331.375,\"left\":409.453125,\"right\":495.21875,\"width\":85.765625,\"height\":18}}"
+    },
+    {
+      "name": "limited-1440-light: 剩余 % 与限速同一行",
+      "ok": true,
+      "detail": "{\"remaining\":{\"top\":313.375,\"bottom\":331.375,\"left\":340,\"right\":391.03125,\"width\":51.03125,\"height\":18},\"speed\":{\"top\":313.375,\"bottom\":331.375,\"left\":409.453125,\"right\":495.21875,\"width\":85.765625,\"height\":18},\"foot\":{\"top\":313.375,\"bottom\":331.375,\"left\":340,\"right\":648,\"width\":308,\"height\":18,\"text\":\"剩余 51%·限速 2 Mbps\"}}"
+    },
+    {
+      "name": "limited-1440-light: 脚注文案 = 剩余 + 限速",
+      "ok": true,
+      "detail": "剩余 51%·限速 2 Mbps"
+    },
+    {
+      "name": "limited-1440-light: 卡高不增加（≤ 244px）",
+      "ok": true,
+      "detail": "207.984375"
     },
     {
       "name": "limited-1440-light: 到期行仍在卡内",
       "ok": true,
-      "detail": "{\"card\":{\"top\":147.390625,\"bottom\":390.765625,\"left\":148,\"right\":1348,\"width\":1200,\"height\":243.375,\"scrollWidth\":1200,\"clientWidth\":1200},\"expiry\":{\"top\":198.984375,\"bottom\":226.375,\"left\":340,\"right\":1324,\"width\":984,\"height\":27.390625}}"
+      "detail": "{\"card\":{\"top\":147.390625,\"bottom\":355.375,\"left\":148,\"right\":1348,\"width\":1200,\"height\":207.984375,\"scrollWidth\":1200,\"clientWidth\":1200},\"expiry\":{\"top\":198.984375,\"bottom\":226.375,\"left\":340,\"right\":1324,\"width\":984,\"height\":27.390625}}"
     },
     {
       "name": "plan-limited-1440-light: 无 console / page 错误",
@@ -448,7 +624,7 @@
     {
       "name": "unlimited-null-1440-light: 套餐卡无横向溢出",
       "ok": true,
-      "detail": "{\"top\":147.390625,\"bottom\":390.765625,\"left\":148,\"right\":1348,\"width\":1200,\"height\":243.375,\"scrollWidth\":1200,\"clientWidth\":1200}"
+      "detail": "{\"top\":147.390625,\"bottom\":355.375,\"left\":148,\"right\":1348,\"width\":1200,\"height\":207.984375,\"scrollWidth\":1200,\"clientWidth\":1200}"
     },
     {
       "name": "unlimited-null-1440-light: 页面无横向溢出",
@@ -456,14 +632,39 @@
       "detail": "{\"documentScrollWidth\":1440,\"viewport\":1440}"
     },
     {
-      "name": "unlimited-null-1440-light: 限速脚注在统计区下方（不挤到期行）",
+      "name": "unlimited-null-1440-light: 三处脚注同一行（top 差 ≤1px）",
       "ok": true,
-      "detail": "{\"expiry\":{\"top\":198.984375,\"bottom\":226.375,\"left\":340,\"right\":1324,\"width\":984,\"height\":27.390625},\"stats\":{\"top\":242.375,\"bottom\":342.765625,\"left\":340,\"right\":1324,\"width\":984,\"height\":100.390625},\"speed\":{\"top\":350.765625,\"bottom\":366.765625,\"left\":340,\"right\":1324,\"width\":984,\"height\":16}}"
+      "detail": "[313.375,313.375,313.375]"
+    },
+    {
+      "name": "unlimited-null-1440-light: 没有独立限速块（speed 在 stats 内）",
+      "ok": true,
+      "detail": "{\"stats\":{\"top\":242.375,\"bottom\":331.375,\"left\":340,\"right\":1324,\"width\":984,\"height\":89},\"speed\":{\"top\":313.375,\"bottom\":331.375,\"left\":409.453125,\"right\":463.453125,\"width\":54,\"height\":18}}"
+    },
+    {
+      "name": "unlimited-null-1440-light: 限速落在第一格脚注里",
+      "ok": true,
+      "detail": "{\"foot\":{\"top\":313.375,\"bottom\":331.375,\"left\":340,\"right\":648,\"width\":308,\"height\":18,\"text\":\"剩余 51%·不限速\"},\"speed\":{\"top\":313.375,\"bottom\":331.375,\"left\":409.453125,\"right\":463.453125,\"width\":54,\"height\":18}}"
+    },
+    {
+      "name": "unlimited-null-1440-light: 剩余 % 与限速同一行",
+      "ok": true,
+      "detail": "{\"remaining\":{\"top\":313.375,\"bottom\":331.375,\"left\":340,\"right\":391.03125,\"width\":51.03125,\"height\":18},\"speed\":{\"top\":313.375,\"bottom\":331.375,\"left\":409.453125,\"right\":463.453125,\"width\":54,\"height\":18},\"foot\":{\"top\":313.375,\"bottom\":331.375,\"left\":340,\"right\":648,\"width\":308,\"height\":18,\"text\":\"剩余 51%·不限速\"}}"
+    },
+    {
+      "name": "unlimited-null-1440-light: 脚注文案 = 剩余 + 限速",
+      "ok": true,
+      "detail": "剩余 51%·不限速"
+    },
+    {
+      "name": "unlimited-null-1440-light: 卡高不增加（≤ 244px）",
+      "ok": true,
+      "detail": "207.984375"
     },
     {
       "name": "unlimited-null-1440-light: 到期行仍在卡内",
       "ok": true,
-      "detail": "{\"card\":{\"top\":147.390625,\"bottom\":390.765625,\"left\":148,\"right\":1348,\"width\":1200,\"height\":243.375,\"scrollWidth\":1200,\"clientWidth\":1200},\"expiry\":{\"top\":198.984375,\"bottom\":226.375,\"left\":340,\"right\":1324,\"width\":984,\"height\":27.390625}}"
+      "detail": "{\"card\":{\"top\":147.390625,\"bottom\":355.375,\"left\":148,\"right\":1348,\"width\":1200,\"height\":207.984375,\"scrollWidth\":1200,\"clientWidth\":1200},\"expiry\":{\"top\":198.984375,\"bottom\":226.375,\"left\":340,\"right\":1324,\"width\":984,\"height\":27.390625}}"
     },
     {
       "name": "plan-unlimited-null-1440-light: 无 console / page 错误",
@@ -483,7 +684,7 @@
     {
       "name": "unlimited-zero-1440-light: 套餐卡无横向溢出",
       "ok": true,
-      "detail": "{\"top\":147.390625,\"bottom\":390.765625,\"left\":148,\"right\":1348,\"width\":1200,\"height\":243.375,\"scrollWidth\":1200,\"clientWidth\":1200}"
+      "detail": "{\"top\":147.390625,\"bottom\":355.375,\"left\":148,\"right\":1348,\"width\":1200,\"height\":207.984375,\"scrollWidth\":1200,\"clientWidth\":1200}"
     },
     {
       "name": "unlimited-zero-1440-light: 页面无横向溢出",
@@ -491,14 +692,39 @@
       "detail": "{\"documentScrollWidth\":1440,\"viewport\":1440}"
     },
     {
-      "name": "unlimited-zero-1440-light: 限速脚注在统计区下方（不挤到期行）",
+      "name": "unlimited-zero-1440-light: 三处脚注同一行（top 差 ≤1px）",
       "ok": true,
-      "detail": "{\"expiry\":{\"top\":198.984375,\"bottom\":226.375,\"left\":340,\"right\":1324,\"width\":984,\"height\":27.390625},\"stats\":{\"top\":242.375,\"bottom\":342.765625,\"left\":340,\"right\":1324,\"width\":984,\"height\":100.390625},\"speed\":{\"top\":350.765625,\"bottom\":366.765625,\"left\":340,\"right\":1324,\"width\":984,\"height\":16}}"
+      "detail": "[313.375,313.375,313.375]"
+    },
+    {
+      "name": "unlimited-zero-1440-light: 没有独立限速块（speed 在 stats 内）",
+      "ok": true,
+      "detail": "{\"stats\":{\"top\":242.375,\"bottom\":331.375,\"left\":340,\"right\":1324,\"width\":984,\"height\":89},\"speed\":{\"top\":313.375,\"bottom\":331.375,\"left\":409.453125,\"right\":463.453125,\"width\":54,\"height\":18}}"
+    },
+    {
+      "name": "unlimited-zero-1440-light: 限速落在第一格脚注里",
+      "ok": true,
+      "detail": "{\"foot\":{\"top\":313.375,\"bottom\":331.375,\"left\":340,\"right\":648,\"width\":308,\"height\":18,\"text\":\"剩余 51%·不限速\"},\"speed\":{\"top\":313.375,\"bottom\":331.375,\"left\":409.453125,\"right\":463.453125,\"width\":54,\"height\":18}}"
+    },
+    {
+      "name": "unlimited-zero-1440-light: 剩余 % 与限速同一行",
+      "ok": true,
+      "detail": "{\"remaining\":{\"top\":313.375,\"bottom\":331.375,\"left\":340,\"right\":391.03125,\"width\":51.03125,\"height\":18},\"speed\":{\"top\":313.375,\"bottom\":331.375,\"left\":409.453125,\"right\":463.453125,\"width\":54,\"height\":18},\"foot\":{\"top\":313.375,\"bottom\":331.375,\"left\":340,\"right\":648,\"width\":308,\"height\":18,\"text\":\"剩余 51%·不限速\"}}"
+    },
+    {
+      "name": "unlimited-zero-1440-light: 脚注文案 = 剩余 + 限速",
+      "ok": true,
+      "detail": "剩余 51%·不限速"
+    },
+    {
+      "name": "unlimited-zero-1440-light: 卡高不增加（≤ 244px）",
+      "ok": true,
+      "detail": "207.984375"
     },
     {
       "name": "unlimited-zero-1440-light: 到期行仍在卡内",
       "ok": true,
-      "detail": "{\"card\":{\"top\":147.390625,\"bottom\":390.765625,\"left\":148,\"right\":1348,\"width\":1200,\"height\":243.375,\"scrollWidth\":1200,\"clientWidth\":1200},\"expiry\":{\"top\":198.984375,\"bottom\":226.375,\"left\":340,\"right\":1324,\"width\":984,\"height\":27.390625}}"
+      "detail": "{\"card\":{\"top\":147.390625,\"bottom\":355.375,\"left\":148,\"right\":1348,\"width\":1200,\"height\":207.984375,\"scrollWidth\":1200,\"clientWidth\":1200},\"expiry\":{\"top\":198.984375,\"bottom\":226.375,\"left\":340,\"right\":1324,\"width\":984,\"height\":27.390625}}"
     },
     {
       "name": "plan-unlimited-zero-1440-light: 无 console / page 错误",
@@ -598,7 +824,7 @@
     {
       "name": "limited-390-light: 套餐卡无横向溢出",
       "ok": true,
-      "detail": "{\"top\":80,\"bottom\":438.375,\"left\":24,\"right\":366,\"width\":342,\"height\":358.375,\"scrollWidth\":342,\"clientWidth\":342}"
+      "detail": "{\"top\":80,\"bottom\":431.375,\"left\":24,\"right\":366,\"width\":342,\"height\":351.375,\"scrollWidth\":342,\"clientWidth\":342}"
     },
     {
       "name": "limited-390-light: 页面无横向溢出",
@@ -606,14 +832,39 @@
       "detail": "{\"documentScrollWidth\":390,\"viewport\":390}"
     },
     {
-      "name": "limited-390-light: 限速脚注在统计区下方（不挤到期行）",
+      "name": "limited-390-light: 三处脚注同一行（top 差 ≤1px）",
       "ok": true,
-      "detail": "{\"expiry\":{\"top\":249.59375,\"bottom\":276.984375,\"left\":38,\"right\":352,\"width\":314,\"height\":27.390625},\"stats\":{\"top\":284.984375,\"bottom\":400.375,\"left\":38,\"right\":352,\"width\":314,\"height\":115.390625},\"speed\":{\"top\":408.375,\"bottom\":424.375,\"left\":38,\"right\":352,\"width\":314,\"height\":16}}"
+      "detail": "[379.375,379.375,379.375]"
+    },
+    {
+      "name": "limited-390-light: 没有独立限速块（speed 在 stats 内）",
+      "ok": true,
+      "detail": "{\"stats\":{\"top\":284.984375,\"bottom\":417.375,\"left\":38,\"right\":352,\"width\":314,\"height\":132.390625},\"speed\":{\"top\":399.375,\"bottom\":417.375,\"left\":38,\"right\":123.765625,\"width\":85.765625,\"height\":18}}"
+    },
+    {
+      "name": "limited-390-light: 限速落在第一格脚注里",
+      "ok": true,
+      "detail": "{\"foot\":{\"top\":379.375,\"bottom\":417.375,\"left\":38,\"right\":130.65625,\"width\":92.65625,\"height\":38,\"text\":\"剩余 51%·限速 2 Mbps\"},\"speed\":{\"top\":399.375,\"bottom\":417.375,\"left\":38,\"right\":123.765625,\"width\":85.765625,\"height\":18}}"
+    },
+    {
+      "name": "limited-390-light: 剩余 % 与限速同一行（窄屏可格内换行）",
+      "ok": true,
+      "detail": "{\"remaining\":{\"top\":379.375,\"bottom\":397.375,\"left\":38,\"right\":89.03125,\"width\":51.03125,\"height\":18},\"speed\":{\"top\":399.375,\"bottom\":417.375,\"left\":38,\"right\":123.765625,\"width\":85.765625,\"height\":18},\"foot\":{\"top\":379.375,\"bottom\":417.375,\"left\":38,\"right\":130.65625,\"width\":92.65625,\"height\":38,\"text\":\"剩余 51%·限速 2 Mbps\"}}"
+    },
+    {
+      "name": "limited-390-light: 脚注文案 = 剩余 + 限速",
+      "ok": true,
+      "detail": "剩余 51%·限速 2 Mbps"
+    },
+    {
+      "name": "limited-390-light: 卡高不增加（≤ 359px）",
+      "ok": true,
+      "detail": "351.375"
     },
     {
       "name": "limited-390-light: 到期行仍在卡内",
       "ok": true,
-      "detail": "{\"card\":{\"top\":80,\"bottom\":438.375,\"left\":24,\"right\":366,\"width\":342,\"height\":358.375,\"scrollWidth\":342,\"clientWidth\":342},\"expiry\":{\"top\":249.59375,\"bottom\":276.984375,\"left\":38,\"right\":352,\"width\":314,\"height\":27.390625}}"
+      "detail": "{\"card\":{\"top\":80,\"bottom\":431.375,\"left\":24,\"right\":366,\"width\":342,\"height\":351.375,\"scrollWidth\":342,\"clientWidth\":342},\"expiry\":{\"top\":249.59375,\"bottom\":276.984375,\"left\":38,\"right\":352,\"width\":314,\"height\":27.390625}}"
     },
     {
       "name": "plan-limited-390-light: 无 console / page 错误",
@@ -633,7 +884,7 @@
     {
       "name": "unlimited-null-390-light: 套餐卡无横向溢出",
       "ok": true,
-      "detail": "{\"top\":80,\"bottom\":438.375,\"left\":24,\"right\":366,\"width\":342,\"height\":358.375,\"scrollWidth\":342,\"clientWidth\":342}"
+      "detail": "{\"top\":80,\"bottom\":431.375,\"left\":24,\"right\":366,\"width\":342,\"height\":351.375,\"scrollWidth\":342,\"clientWidth\":342}"
     },
     {
       "name": "unlimited-null-390-light: 页面无横向溢出",
@@ -641,14 +892,39 @@
       "detail": "{\"documentScrollWidth\":390,\"viewport\":390}"
     },
     {
-      "name": "unlimited-null-390-light: 限速脚注在统计区下方（不挤到期行）",
+      "name": "unlimited-null-390-light: 三处脚注同一行（top 差 ≤1px）",
       "ok": true,
-      "detail": "{\"expiry\":{\"top\":249.59375,\"bottom\":276.984375,\"left\":38,\"right\":352,\"width\":314,\"height\":27.390625},\"stats\":{\"top\":284.984375,\"bottom\":400.375,\"left\":38,\"right\":352,\"width\":314,\"height\":115.390625},\"speed\":{\"top\":408.375,\"bottom\":424.375,\"left\":38,\"right\":352,\"width\":314,\"height\":16}}"
+      "detail": "[379.375,379.375,379.375]"
+    },
+    {
+      "name": "unlimited-null-390-light: 没有独立限速块（speed 在 stats 内）",
+      "ok": true,
+      "detail": "{\"stats\":{\"top\":284.984375,\"bottom\":417.375,\"left\":38,\"right\":352,\"width\":314,\"height\":132.390625},\"speed\":{\"top\":399.375,\"bottom\":417.375,\"left\":38,\"right\":92,\"width\":54,\"height\":18}}"
+    },
+    {
+      "name": "unlimited-null-390-light: 限速落在第一格脚注里",
+      "ok": true,
+      "detail": "{\"foot\":{\"top\":379.375,\"bottom\":417.375,\"left\":38,\"right\":130.65625,\"width\":92.65625,\"height\":38,\"text\":\"剩余 51%·不限速\"},\"speed\":{\"top\":399.375,\"bottom\":417.375,\"left\":38,\"right\":92,\"width\":54,\"height\":18}}"
+    },
+    {
+      "name": "unlimited-null-390-light: 剩余 % 与限速同一行（窄屏可格内换行）",
+      "ok": true,
+      "detail": "{\"remaining\":{\"top\":379.375,\"bottom\":397.375,\"left\":38,\"right\":89.03125,\"width\":51.03125,\"height\":18},\"speed\":{\"top\":399.375,\"bottom\":417.375,\"left\":38,\"right\":92,\"width\":54,\"height\":18},\"foot\":{\"top\":379.375,\"bottom\":417.375,\"left\":38,\"right\":130.65625,\"width\":92.65625,\"height\":38,\"text\":\"剩余 51%·不限速\"}}"
+    },
+    {
+      "name": "unlimited-null-390-light: 脚注文案 = 剩余 + 限速",
+      "ok": true,
+      "detail": "剩余 51%·不限速"
+    },
+    {
+      "name": "unlimited-null-390-light: 卡高不增加（≤ 359px）",
+      "ok": true,
+      "detail": "351.375"
     },
     {
       "name": "unlimited-null-390-light: 到期行仍在卡内",
       "ok": true,
-      "detail": "{\"card\":{\"top\":80,\"bottom\":438.375,\"left\":24,\"right\":366,\"width\":342,\"height\":358.375,\"scrollWidth\":342,\"clientWidth\":342},\"expiry\":{\"top\":249.59375,\"bottom\":276.984375,\"left\":38,\"right\":352,\"width\":314,\"height\":27.390625}}"
+      "detail": "{\"card\":{\"top\":80,\"bottom\":431.375,\"left\":24,\"right\":366,\"width\":342,\"height\":351.375,\"scrollWidth\":342,\"clientWidth\":342},\"expiry\":{\"top\":249.59375,\"bottom\":276.984375,\"left\":38,\"right\":352,\"width\":314,\"height\":27.390625}}"
     },
     {
       "name": "plan-unlimited-null-390-light: 无 console / page 错误",
@@ -668,7 +944,7 @@
     {
       "name": "unlimited-zero-390-light: 套餐卡无横向溢出",
       "ok": true,
-      "detail": "{\"top\":80,\"bottom\":438.375,\"left\":24,\"right\":366,\"width\":342,\"height\":358.375,\"scrollWidth\":342,\"clientWidth\":342}"
+      "detail": "{\"top\":80,\"bottom\":431.375,\"left\":24,\"right\":366,\"width\":342,\"height\":351.375,\"scrollWidth\":342,\"clientWidth\":342}"
     },
     {
       "name": "unlimited-zero-390-light: 页面无横向溢出",
@@ -676,14 +952,39 @@
       "detail": "{\"documentScrollWidth\":390,\"viewport\":390}"
     },
     {
-      "name": "unlimited-zero-390-light: 限速脚注在统计区下方（不挤到期行）",
+      "name": "unlimited-zero-390-light: 三处脚注同一行（top 差 ≤1px）",
       "ok": true,
-      "detail": "{\"expiry\":{\"top\":249.59375,\"bottom\":276.984375,\"left\":38,\"right\":352,\"width\":314,\"height\":27.390625},\"stats\":{\"top\":284.984375,\"bottom\":400.375,\"left\":38,\"right\":352,\"width\":314,\"height\":115.390625},\"speed\":{\"top\":408.375,\"bottom\":424.375,\"left\":38,\"right\":352,\"width\":314,\"height\":16}}"
+      "detail": "[379.375,379.375,379.375]"
+    },
+    {
+      "name": "unlimited-zero-390-light: 没有独立限速块（speed 在 stats 内）",
+      "ok": true,
+      "detail": "{\"stats\":{\"top\":284.984375,\"bottom\":417.375,\"left\":38,\"right\":352,\"width\":314,\"height\":132.390625},\"speed\":{\"top\":399.375,\"bottom\":417.375,\"left\":38,\"right\":92,\"width\":54,\"height\":18}}"
+    },
+    {
+      "name": "unlimited-zero-390-light: 限速落在第一格脚注里",
+      "ok": true,
+      "detail": "{\"foot\":{\"top\":379.375,\"bottom\":417.375,\"left\":38,\"right\":130.65625,\"width\":92.65625,\"height\":38,\"text\":\"剩余 51%·不限速\"},\"speed\":{\"top\":399.375,\"bottom\":417.375,\"left\":38,\"right\":92,\"width\":54,\"height\":18}}"
+    },
+    {
+      "name": "unlimited-zero-390-light: 剩余 % 与限速同一行（窄屏可格内换行）",
+      "ok": true,
+      "detail": "{\"remaining\":{\"top\":379.375,\"bottom\":397.375,\"left\":38,\"right\":89.03125,\"width\":51.03125,\"height\":18},\"speed\":{\"top\":399.375,\"bottom\":417.375,\"left\":38,\"right\":92,\"width\":54,\"height\":18},\"foot\":{\"top\":379.375,\"bottom\":417.375,\"left\":38,\"right\":130.65625,\"width\":92.65625,\"height\":38,\"text\":\"剩余 51%·不限速\"}}"
+    },
+    {
+      "name": "unlimited-zero-390-light: 脚注文案 = 剩余 + 限速",
+      "ok": true,
+      "detail": "剩余 51%·不限速"
+    },
+    {
+      "name": "unlimited-zero-390-light: 卡高不增加（≤ 359px）",
+      "ok": true,
+      "detail": "351.375"
     },
     {
       "name": "unlimited-zero-390-light: 到期行仍在卡内",
       "ok": true,
-      "detail": "{\"card\":{\"top\":80,\"bottom\":438.375,\"left\":24,\"right\":366,\"width\":342,\"height\":358.375,\"scrollWidth\":342,\"clientWidth\":342},\"expiry\":{\"top\":249.59375,\"bottom\":276.984375,\"left\":38,\"right\":352,\"width\":314,\"height\":27.390625}}"
+      "detail": "{\"card\":{\"top\":80,\"bottom\":431.375,\"left\":24,\"right\":366,\"width\":342,\"height\":351.375,\"scrollWidth\":342,\"clientWidth\":342},\"expiry\":{\"top\":249.59375,\"bottom\":276.984375,\"left\":38,\"right\":352,\"width\":314,\"height\":27.390625}}"
     },
     {
       "name": "plan-unlimited-zero-390-light: 无 console / page 错误",
@@ -799,6 +1100,26 @@
       "name": "en-nodes-390-dark: 无 console / page 错误",
       "ok": true,
       "detail": "none"
+    },
+    {
+      "name": "en-overview-390-dark-unlimited: 英文界面无横向溢出",
+      "ok": true,
+      "detail": "{\"width\":390,\"scrollWidth\":390,\"footText\":\"51% left·Unlimited\",\"speedText\":\"Unlimited\"}"
+    },
+    {
+      "name": "en-overview-390-dark-unlimited: 英文脚注 = 51% left · Unlimited",
+      "ok": true,
+      "detail": "51% left·Unlimited"
+    },
+    {
+      "name": "en-overview-390-dark-unlimited: 英文不限速语义",
+      "ok": true,
+      "detail": "Unlimited"
+    },
+    {
+      "name": "en-overview-390-dark-unlimited: 无 console / page 错误",
+      "ok": true,
+      "detail": "none"
     }
   ],
   "metrics": {
@@ -807,11 +1128,11 @@
       "documentScrollWidth": 1440,
       "card": {
         "top": 147.390625,
-        "bottom": 390.765625,
+        "bottom": 355.375,
         "left": 148,
         "right": 1348,
         "width": 1200,
-        "height": 243.375,
+        "height": 207.984375,
         "scrollWidth": 1200,
         "clientWidth": 1200
       },
@@ -825,23 +1146,62 @@
       },
       "stats": {
         "top": 242.375,
-        "bottom": 342.765625,
+        "bottom": 331.375,
         "left": 340,
         "right": 1324,
         "width": 984,
-        "height": 100.390625
+        "height": 89
       },
+      "feet": [
+        {
+          "top": 313.375,
+          "bottom": 331.375,
+          "left": 340,
+          "right": 648,
+          "width": 308,
+          "height": 18,
+          "text": "剩余 51%·限速 2 Mbps"
+        },
+        {
+          "top": 313.375,
+          "bottom": 331.375,
+          "left": 689,
+          "right": 976,
+          "width": 287,
+          "height": 18,
+          "text": "约为日均的 1.1 倍"
+        },
+        {
+          "top": 313.375,
+          "bottom": 331.375,
+          "left": 1017,
+          "right": 1324,
+          "width": 307,
+          "height": 18,
+          "text": "7 天共 21.4 GB"
+        }
+      ],
       "speed": {
-        "top": 350.765625,
-        "bottom": 366.765625,
-        "left": 340,
-        "right": 1324,
-        "width": 984,
-        "height": 16
+        "top": 313.375,
+        "bottom": 331.375,
+        "left": 409.453125,
+        "right": 495.21875,
+        "width": 85.765625,
+        "height": 18
       },
       "speedText": "限速 2 Mbps",
       "speedLimited": "true",
       "speedTitle": "按 Xray bufferSize 换算的近似限速，实际带宽可能略有偏差",
+      "remaining": {
+        "top": 313.375,
+        "bottom": 331.375,
+        "left": 340,
+        "right": 391.03125,
+        "width": 51.03125,
+        "height": 18
+      },
+      "remainingText": "剩余 51%",
+      "firstFootText": "剩余 51%·限速 2 Mbps",
       "expiryText": "26天后到期2026-12-29 · 每月 12 日重置"
     },
     "plan/unlimited-null-1440-dark": {
@@ -849,11 +1209,11 @@
       "documentScrollWidth": 1440,
       "card": {
         "top": 147.390625,
-        "bottom": 390.765625,
+        "bottom": 355.375,
         "left": 148,
         "right": 1348,
         "width": 1200,
-        "height": 243.375,
+        "height": 207.984375,
         "scrollWidth": 1200,
         "clientWidth": 1200
       },
@@ -867,23 +1227,62 @@
       },
       "stats": {
         "top": 242.375,
-        "bottom": 342.765625,
+        "bottom": 331.375,
         "left": 340,
         "right": 1324,
         "width": 984,
-        "height": 100.390625
+        "height": 89
       },
+      "feet": [
+        {
+          "top": 313.375,
+          "bottom": 331.375,
+          "left": 340,
+          "right": 648,
+          "width": 308,
+          "height": 18,
+          "text": "剩余 51%·不限速"
+        },
+        {
+          "top": 313.375,
+          "bottom": 331.375,
+          "left": 689,
+          "right": 976,
+          "width": 287,
+          "height": 18,
+          "text": "约为日均的 1.1 倍"
+        },
+        {
+          "top": 313.375,
+          "bottom": 331.375,
+          "left": 1017,
+          "right": 1324,
+          "width": 307,
+          "height": 18,
+          "text": "7 天共 21.4 GB"
+        }
+      ],
       "speed": {
-        "top": 350.765625,
-        "bottom": 366.765625,
-        "left": 340,
-        "right": 1324,
-        "width": 984,
-        "height": 16
+        "top": 313.375,
+        "bottom": 331.375,
+        "left": 409.453125,
+        "right": 463.453125,
+        "width": 54,
+        "height": 18
       },
       "speedText": "不限速",
       "speedLimited": "false",
       "speedTitle": "按 Xray bufferSize 换算的近似限速，实际带宽可能略有偏差",
+      "remaining": {
+        "top": 313.375,
+        "bottom": 331.375,
+        "left": 340,
+        "right": 391.03125,
+        "width": 51.03125,
+        "height": 18
+      },
+      "remainingText": "剩余 51%",
+      "firstFootText": "剩余 51%·不限速",
       "expiryText": "26天后到期2026-12-29 · 每月 12 日重置"
     },
     "plan/unlimited-zero-1440-dark": {
@@ -891,11 +1290,11 @@
       "documentScrollWidth": 1440,
       "card": {
         "top": 147.390625,
-        "bottom": 390.765625,
+        "bottom": 355.375,
         "left": 148,
         "right": 1348,
         "width": 1200,
-        "height": 243.375,
+        "height": 207.984375,
         "scrollWidth": 1200,
         "clientWidth": 1200
       },
@@ -909,23 +1308,62 @@
       },
       "stats": {
         "top": 242.375,
-        "bottom": 342.765625,
+        "bottom": 331.375,
         "left": 340,
         "right": 1324,
         "width": 984,
-        "height": 100.390625
+        "height": 89
       },
+      "feet": [
+        {
+          "top": 313.375,
+          "bottom": 331.375,
+          "left": 340,
+          "right": 648,
+          "width": 308,
+          "height": 18,
+          "text": "剩余 51%·不限速"
+        },
+        {
+          "top": 313.375,
+          "bottom": 331.375,
+          "left": 689,
+          "right": 976,
+          "width": 287,
+          "height": 18,
+          "text": "约为日均的 1.1 倍"
+        },
+        {
+          "top": 313.375,
+          "bottom": 331.375,
+          "left": 1017,
+          "right": 1324,
+          "width": 307,
+          "height": 18,
+          "text": "7 天共 21.4 GB"
+        }
+      ],
       "speed": {
-        "top": 350.765625,
-        "bottom": 366.765625,
-        "left": 340,
-        "right": 1324,
-        "width": 984,
-        "height": 16
+        "top": 313.375,
+        "bottom": 331.375,
+        "left": 409.453125,
+        "right": 463.453125,
+        "width": 54,
+        "height": 18
       },
       "speedText": "不限速",
       "speedLimited": "false",
       "speedTitle": "按 Xray bufferSize 换算的近似限速，实际带宽可能略有偏差",
+      "remaining": {
+        "top": 313.375,
+        "bottom": 331.375,
+        "left": 340,
+        "right": 391.03125,
+        "width": 51.03125,
+        "height": 18
+      },
+      "remainingText": "剩余 51%",
+      "firstFootText": "剩余 51%·不限速",
       "expiryText": "26天后到期2026-12-29 · 每月 12 日重置"
     },
     "usage/overview-1440-dark": {
@@ -1114,11 +1552,11 @@
       "documentScrollWidth": 390,
       "card": {
         "top": 80,
-        "bottom": 438.375,
+        "bottom": 431.375,
         "left": 24,
         "right": 366,
         "width": 342,
-        "height": 358.375,
+        "height": 351.375,
         "scrollWidth": 342,
         "clientWidth": 342
       },
@@ -1132,23 +1570,62 @@
       },
       "stats": {
         "top": 284.984375,
-        "bottom": 400.375,
+        "bottom": 417.375,
         "left": 38,
         "right": 352,
         "width": 314,
-        "height": 115.390625
+        "height": 132.390625
       },
+      "feet": [
+        {
+          "top": 379.375,
+          "bottom": 417.375,
+          "left": 38,
+          "right": 130.65625,
+          "width": 92.65625,
+          "height": 38,
+          "text": "剩余 51%·限速 2 Mbps"
+        },
+        {
+          "top": 379.375,
+          "bottom": 417.375,
+          "left": 155.65625,
+          "right": 235.328125,
+          "width": 79.671875,
+          "height": 38,
+          "text": "约为日均的 1.1 倍"
+        },
+        {
+          "top": 379.375,
+          "bottom": 417.375,
+          "left": 260.328125,
+          "right": 351.984375,
+          "width": 91.65625,
+          "height": 38,
+          "text": "7 天共 21.4 GB"
+        }
+      ],
       "speed": {
-        "top": 408.375,
-        "bottom": 424.375,
+        "top": 399.375,
+        "bottom": 417.375,
         "left": 38,
-        "right": 352,
-        "width": 314,
-        "height": 16
+        "right": 123.765625,
+        "width": 85.765625,
+        "height": 18
       },
       "speedText": "限速 2 Mbps",
       "speedLimited": "true",
       "speedTitle": "按 Xray bufferSize 换算的近似限速，实际带宽可能略有偏差",
+      "remaining": {
+        "top": 379.375,
+        "bottom": 397.375,
+        "left": 38,
+        "right": 89.03125,
+        "width": 51.03125,
+        "height": 18
+      },
+      "remainingText": "剩余 51%",
+      "firstFootText": "剩余 51%·限速 2 Mbps",
       "expiryText": "26天后到期2026-12-29 · 每月 12 日重置"
     },
     "plan/unlimited-null-390-dark": {
@@ -1156,11 +1633,11 @@
       "documentScrollWidth": 390,
       "card": {
         "top": 80,
-        "bottom": 438.375,
+        "bottom": 431.375,
         "left": 24,
         "right": 366,
         "width": 342,
-        "height": 358.375,
+        "height": 351.375,
         "scrollWidth": 342,
         "clientWidth": 342
       },
@@ -1174,23 +1651,62 @@
       },
       "stats": {
         "top": 284.984375,
-        "bottom": 400.375,
+        "bottom": 417.375,
         "left": 38,
         "right": 352,
         "width": 314,
-        "height": 115.390625
+        "height": 132.390625
       },
+      "feet": [
+        {
+          "top": 379.375,
+          "bottom": 417.375,
+          "left": 38,
+          "right": 130.65625,
+          "width": 92.65625,
+          "height": 38,
+          "text": "剩余 51%·不限速"
+        },
+        {
+          "top": 379.375,
+          "bottom": 417.375,
+          "left": 155.65625,
+          "right": 235.328125,
+          "width": 79.671875,
+          "height": 38,
+          "text": "约为日均的 1.1 倍"
+        },
+        {
+          "top": 379.375,
+          "bottom": 417.375,
+          "left": 260.328125,
+          "right": 351.984375,
+          "width": 91.65625,
+          "height": 38,
+          "text": "7 天共 21.4 GB"
+        }
+      ],
       "speed": {
-        "top": 408.375,
-        "bottom": 424.375,
+        "top": 399.375,
+        "bottom": 417.375,
         "left": 38,
-        "right": 352,
-        "width": 314,
-        "height": 16
+        "right": 92,
+        "width": 54,
+        "height": 18
       },
       "speedText": "不限速",
       "speedLimited": "false",
       "speedTitle": "按 Xray bufferSize 换算的近似限速，实际带宽可能略有偏差",
+      "remaining": {
+        "top": 379.375,
+        "bottom": 397.375,
+        "left": 38,
+        "right": 89.03125,
+        "width": 51.03125,
+        "height": 18
+      },
+      "remainingText": "剩余 51%",
+      "firstFootText": "剩余 51%·不限速",
       "expiryText": "26天后到期2026-12-29 · 每月 12 日重置"
     },
     "plan/unlimited-zero-390-dark": {
@@ -1198,11 +1714,11 @@
       "documentScrollWidth": 390,
       "card": {
         "top": 80,
-        "bottom": 438.375,
+        "bottom": 431.375,
         "left": 24,
         "right": 366,
         "width": 342,
-        "height": 358.375,
+        "height": 351.375,
         "scrollWidth": 342,
         "clientWidth": 342
       },
@@ -1216,23 +1732,62 @@
       },
       "stats": {
         "top": 284.984375,
-        "bottom": 400.375,
+        "bottom": 417.375,
         "left": 38,
         "right": 352,
         "width": 314,
-        "height": 115.390625
+        "height": 132.390625
       },
+      "feet": [
+        {
+          "top": 379.375,
+          "bottom": 417.375,
+          "left": 38,
+          "right": 130.65625,
+          "width": 92.65625,
+          "height": 38,
+          "text": "剩余 51%·不限速"
+        },
+        {
+          "top": 379.375,
+          "bottom": 417.375,
+          "left": 155.65625,
+          "right": 235.328125,
+          "width": 79.671875,
+          "height": 38,
+          "text": "约为日均的 1.1 倍"
+        },
+        {
+          "top": 379.375,
+          "bottom": 417.375,
+          "left": 260.328125,
+          "right": 351.984375,
+          "width": 91.65625,
+          "height": 38,
+          "text": "7 天共 21.4 GB"
+        }
+      ],
       "speed": {
-        "top": 408.375,
-        "bottom": 424.375,
+        "top": 399.375,
+        "bottom": 417.375,
         "left": 38,
-        "right": 352,
-        "width": 314,
-        "height": 16
+        "right": 92,
+        "width": 54,
+        "height": 18
       },
       "speedText": "不限速",
       "speedLimited": "false",
       "speedTitle": "按 Xray bufferSize 换算的近似限速，实际带宽可能略有偏差",
+      "remaining": {
+        "top": 379.375,
+        "bottom": 397.375,
+        "left": 38,
+        "right": 89.03125,
+        "width": 51.03125,
+        "height": 18
+      },
+      "remainingText": "剩余 51%",
+      "firstFootText": "剩余 51%·不限速",
       "expiryText": "26天后到期2026-12-29 · 每月 12 日重置"
     },
     "usage/overview-390-dark": {
@@ -1421,11 +1976,11 @@
       "documentScrollWidth": 1440,
       "card": {
         "top": 147.390625,
-        "bottom": 390.765625,
+        "bottom": 355.375,
         "left": 148,
         "right": 1348,
         "width": 1200,
-        "height": 243.375,
+        "height": 207.984375,
         "scrollWidth": 1200,
         "clientWidth": 1200
       },
@@ -1439,23 +1994,62 @@
       },
       "stats": {
         "top": 242.375,
-        "bottom": 342.765625,
+        "bottom": 331.375,
         "left": 340,
         "right": 1324,
         "width": 984,
-        "height": 100.390625
+        "height": 89
       },
+      "feet": [
+        {
+          "top": 313.375,
+          "bottom": 331.375,
+          "left": 340,
+          "right": 648,
+          "width": 308,
+          "height": 18,
+          "text": "剩余 51%·限速 2 Mbps"
+        },
+        {
+          "top": 313.375,
+          "bottom": 331.375,
+          "left": 689,
+          "right": 976,
+          "width": 287,
+          "height": 18,
+          "text": "约为日均的 1.1 倍"
+        },
+        {
+          "top": 313.375,
+          "bottom": 331.375,
+          "left": 1017,
+          "right": 1324,
+          "width": 307,
+          "height": 18,
+          "text": "7 天共 21.4 GB"
+        }
+      ],
       "speed": {
-        "top": 350.765625,
-        "bottom": 366.765625,
-        "left": 340,
-        "right": 1324,
-        "width": 984,
-        "height": 16
+        "top": 313.375,
+        "bottom": 331.375,
+        "left": 409.453125,
+        "right": 495.21875,
+        "width": 85.765625,
+        "height": 18
       },
       "speedText": "限速 2 Mbps",
       "speedLimited": "true",
       "speedTitle": "按 Xray bufferSize 换算的近似限速，实际带宽可能略有偏差",
+      "remaining": {
+        "top": 313.375,
+        "bottom": 331.375,
+        "left": 340,
+        "right": 391.03125,
+        "width": 51.03125,
+        "height": 18
+      },
+      "remainingText": "剩余 51%",
+      "firstFootText": "剩余 51%·限速 2 Mbps",
       "expiryText": "26天后到期2026-12-29 · 每月 12 日重置"
     },
     "plan/unlimited-null-1440-light": {
@@ -1463,11 +2057,11 @@
       "documentScrollWidth": 1440,
       "card": {
         "top": 147.390625,
-        "bottom": 390.765625,
+        "bottom": 355.375,
         "left": 148,
         "right": 1348,
         "width": 1200,
-        "height": 243.375,
+        "height": 207.984375,
         "scrollWidth": 1200,
         "clientWidth": 1200
       },
@@ -1481,23 +2075,62 @@
       },
       "stats": {
         "top": 242.375,
-        "bottom": 342.765625,
+        "bottom": 331.375,
         "left": 340,
         "right": 1324,
         "width": 984,
-        "height": 100.390625
+        "height": 89
       },
+      "feet": [
+        {
+          "top": 313.375,
+          "bottom": 331.375,
+          "left": 340,
+          "right": 648,
+          "width": 308,
+          "height": 18,
+          "text": "剩余 51%·不限速"
+        },
+        {
+          "top": 313.375,
+          "bottom": 331.375,
+          "left": 689,
+          "right": 976,
+          "width": 287,
+          "height": 18,
+          "text": "约为日均的 1.1 倍"
+        },
+        {
+          "top": 313.375,
+          "bottom": 331.375,
+          "left": 1017,
+          "right": 1324,
+          "width": 307,
+          "height": 18,
+          "text": "7 天共 21.4 GB"
+        }
+      ],
       "speed": {
-        "top": 350.765625,
-        "bottom": 366.765625,
-        "left": 340,
-        "right": 1324,
-        "width": 984,
-        "height": 16
+        "top": 313.375,
+        "bottom": 331.375,
+        "left": 409.453125,
+        "right": 463.453125,
+        "width": 54,
+        "height": 18
       },
       "speedText": "不限速",
       "speedLimited": "false",
       "speedTitle": "按 Xray bufferSize 换算的近似限速，实际带宽可能略有偏差",
+      "remaining": {
+        "top": 313.375,
+        "bottom": 331.375,
+        "left": 340,
+        "right": 391.03125,
+        "width": 51.03125,
+        "height": 18
+      },
+      "remainingText": "剩余 51%",
+      "firstFootText": "剩余 51%·不限速",
       "expiryText": "26天后到期2026-12-29 · 每月 12 日重置"
     },
     "plan/unlimited-zero-1440-light": {
@@ -1505,11 +2138,11 @@
       "documentScrollWidth": 1440,
       "card": {
         "top": 147.390625,
-        "bottom": 390.765625,
+        "bottom": 355.375,
         "left": 148,
         "right": 1348,
         "width": 1200,
-        "height": 243.375,
+        "height": 207.984375,
         "scrollWidth": 1200,
         "clientWidth": 1200
       },
@@ -1523,23 +2156,62 @@
       },
       "stats": {
         "top": 242.375,
-        "bottom": 342.765625,
+        "bottom": 331.375,
         "left": 340,
         "right": 1324,
         "width": 984,
-        "height": 100.390625
+        "height": 89
       },
+      "feet": [
+        {
+          "top": 313.375,
+          "bottom": 331.375,
+          "left": 340,
+          "right": 648,
+          "width": 308,
+          "height": 18,
+          "text": "剩余 51%·不限速"
+        },
+        {
+          "top": 313.375,
+          "bottom": 331.375,
+          "left": 689,
+          "right": 976,
+          "width": 287,
+          "height": 18,
+          "text": "约为日均的 1.1 倍"
+        },
+        {
+          "top": 313.375,
+          "bottom": 331.375,
+          "left": 1017,
+          "right": 1324,
+          "width": 307,
+          "height": 18,
+          "text": "7 天共 21.4 GB"
+        }
+      ],
       "speed": {
-        "top": 350.765625,
-        "bottom": 366.765625,
-        "left": 340,
-        "right": 1324,
-        "width": 984,
-        "height": 16
+        "top": 313.375,
+        "bottom": 331.375,
+        "left": 409.453125,
+        "right": 463.453125,
+        "width": 54,
+        "height": 18
       },
       "speedText": "不限速",
       "speedLimited": "false",
       "speedTitle": "按 Xray bufferSize 换算的近似限速，实际带宽可能略有偏差",
+      "remaining": {
+        "top": 313.375,
+        "bottom": 331.375,
+        "left": 340,
+        "right": 391.03125,
+        "width": 51.03125,
+        "height": 18
+      },
+      "remainingText": "剩余 51%",
+      "firstFootText": "剩余 51%·不限速",
       "expiryText": "26天后到期2026-12-29 · 每月 12 日重置"
     },
     "usage/overview-1440-light": {
@@ -1728,11 +2400,11 @@
       "documentScrollWidth": 390,
       "card": {
         "top": 80,
-        "bottom": 438.375,
+        "bottom": 431.375,
         "left": 24,
         "right": 366,
         "width": 342,
-        "height": 358.375,
+        "height": 351.375,
         "scrollWidth": 342,
         "clientWidth": 342
       },
@@ -1746,23 +2418,62 @@
       },
       "stats": {
         "top": 284.984375,
-        "bottom": 400.375,
+        "bottom": 417.375,
         "left": 38,
         "right": 352,
         "width": 314,
-        "height": 115.390625
+        "height": 132.390625
       },
+      "feet": [
+        {
+          "top": 379.375,
+          "bottom": 417.375,
+          "left": 38,
+          "right": 130.65625,
+          "width": 92.65625,
+          "height": 38,
+          "text": "剩余 51%·限速 2 Mbps"
+        },
+        {
+          "top": 379.375,
+          "bottom": 417.375,
+          "left": 155.65625,
+          "right": 235.328125,
+          "width": 79.671875,
+          "height": 38,
+          "text": "约为日均的 1.1 倍"
+        },
+        {
+          "top": 379.375,
+          "bottom": 417.375,
+          "left": 260.328125,
+          "right": 351.984375,
+          "width": 91.65625,
+          "height": 38,
+          "text": "7 天共 21.4 GB"
+        }
+      ],
       "speed": {
-        "top": 408.375,
-        "bottom": 424.375,
+        "top": 399.375,
+        "bottom": 417.375,
         "left": 38,
-        "right": 352,
-        "width": 314,
-        "height": 16
+        "right": 123.765625,
+        "width": 85.765625,
+        "height": 18
       },
       "speedText": "限速 2 Mbps",
       "speedLimited": "true",
       "speedTitle": "按 Xray bufferSize 换算的近似限速，实际带宽可能略有偏差",
+      "remaining": {
+        "top": 379.375,
+        "bottom": 397.375,
+        "left": 38,
+        "right": 89.03125,
+        "width": 51.03125,
+        "height": 18
+      },
+      "remainingText": "剩余 51%",
+      "firstFootText": "剩余 51%·限速 2 Mbps",
       "expiryText": "26天后到期2026-12-29 · 每月 12 日重置"
     },
     "plan/unlimited-null-390-light": {
@@ -1770,11 +2481,11 @@
       "documentScrollWidth": 390,
       "card": {
         "top": 80,
-        "bottom": 438.375,
+        "bottom": 431.375,
         "left": 24,
         "right": 366,
         "width": 342,
-        "height": 358.375,
+        "height": 351.375,
         "scrollWidth": 342,
         "clientWidth": 342
       },
@@ -1788,23 +2499,62 @@
       },
       "stats": {
         "top": 284.984375,
-        "bottom": 400.375,
+        "bottom": 417.375,
         "left": 38,
         "right": 352,
         "width": 314,
-        "height": 115.390625
+        "height": 132.390625
       },
+      "feet": [
+        {
+          "top": 379.375,
+          "bottom": 417.375,
+          "left": 38,
+          "right": 130.65625,
+          "width": 92.65625,
+          "height": 38,
+          "text": "剩余 51%·不限速"
+        },
+        {
+          "top": 379.375,
+          "bottom": 417.375,
+          "left": 155.65625,
+          "right": 235.328125,
+          "width": 79.671875,
+          "height": 38,
+          "text": "约为日均的 1.1 倍"
+        },
+        {
+          "top": 379.375,
+          "bottom": 417.375,
+          "left": 260.328125,
+          "right": 351.984375,
+          "width": 91.65625,
+          "height": 38,
+          "text": "7 天共 21.4 GB"
+        }
+      ],
       "speed": {
-        "top": 408.375,
-        "bottom": 424.375,
+        "top": 399.375,
+        "bottom": 417.375,
         "left": 38,
-        "right": 352,
-        "width": 314,
-        "height": 16
+        "right": 92,
+        "width": 54,
+        "height": 18
       },
       "speedText": "不限速",
       "speedLimited": "false",
       "speedTitle": "按 Xray bufferSize 换算的近似限速，实际带宽可能略有偏差",
+      "remaining": {
+        "top": 379.375,
+        "bottom": 397.375,
+        "left": 38,
+        "right": 89.03125,
+        "width": 51.03125,
+        "height": 18
+      },
+      "remainingText": "剩余 51%",
+      "firstFootText": "剩余 51%·不限速",
       "expiryText": "26天后到期2026-12-29 · 每月 12 日重置"
     },
     "plan/unlimited-zero-390-light": {
@@ -1812,11 +2562,11 @@
       "documentScrollWidth": 390,
       "card": {
         "top": 80,
-        "bottom": 438.375,
+        "bottom": 431.375,
         "left": 24,
         "right": 366,
         "width": 342,
-        "height": 358.375,
+        "height": 351.375,
         "scrollWidth": 342,
         "clientWidth": 342
       },
@@ -1830,23 +2580,62 @@
       },
       "stats": {
         "top": 284.984375,
-        "bottom": 400.375,
+        "bottom": 417.375,
         "left": 38,
         "right": 352,
         "width": 314,
-        "height": 115.390625
+        "height": 132.390625
       },
+      "feet": [
+        {
+          "top": 379.375,
+          "bottom": 417.375,
+          "left": 38,
+          "right": 130.65625,
+          "width": 92.65625,
+          "height": 38,
+          "text": "剩余 51%·不限速"
+        },
+        {
+          "top": 379.375,
+          "bottom": 417.375,
+          "left": 155.65625,
+          "right": 235.328125,
+          "width": 79.671875,
+          "height": 38,
+          "text": "约为日均的 1.1 倍"
+        },
+        {
+          "top": 379.375,
+          "bottom": 417.375,
+          "left": 260.328125,
+          "right": 351.984375,
+          "width": 91.65625,
+          "height": 38,
+          "text": "7 天共 21.4 GB"
+        }
+      ],
       "speed": {
-        "top": 408.375,
-        "bottom": 424.375,
+        "top": 399.375,
+        "bottom": 417.375,
         "left": 38,
-        "right": 352,
-        "width": 314,
-        "height": 16
+        "right": 92,
+        "width": 54,
+        "height": 18
       },
       "speedText": "不限速",
       "speedLimited": "false",
       "speedTitle": "按 Xray bufferSize 换算的近似限速，实际带宽可能略有偏差",
+      "remaining": {
+        "top": 379.375,
+        "bottom": 397.375,
+        "left": 38,
+        "right": 89.03125,
+        "width": 51.03125,
+        "height": 18
+      },
+      "remainingText": "剩余 51%",
+      "firstFootText": "剩余 51%·不限速",
       "expiryText": "26天后到期2026-12-29 · 每月 12 日重置"
     },
     "usage/overview-390-light": {
@@ -2043,6 +2832,12 @@
       "speed": null,
       "summary": "Online 4 / 6 · avg latency 66 ms",
       "usageTitle": null
+    },
+    "en-overview-390-dark-unlimited": {
+      "width": 390,
+      "scrollWidth": 390,
+      "footText": "51% left·Unlimited",
+      "speedText": "Unlimited"
     }
   }
 }

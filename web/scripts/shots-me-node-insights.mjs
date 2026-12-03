@@ -404,6 +404,10 @@ async function measurePlan(page) {
     const expiry = document.querySelector('[data-slot="me-plan-expiry"]');
     const stats = document.querySelector('[data-slot="me-plan-stats"]');
     const speed = document.querySelector('[data-slot="me-plan-speed"]');
+    const remaining = document.querySelector('[data-slot="me-plan-remaining"]');
+    const feet = [
+      ...document.querySelectorAll('[data-slot="me-plan-stat-foot"]'),
+    ];
     const box = (element) => {
       if (!element) return null;
       const rect = element.getBoundingClientRect();
@@ -424,10 +428,18 @@ async function measurePlan(page) {
         : null,
       expiry: box(expiry),
       stats: box(stats),
+      feet: feet.map((foot) => ({
+        ...box(foot),
+        text: foot.textContent?.replace(/\s+/g, " ").trim() ?? null,
+      })),
       speed: box(speed),
       speedText: speed?.textContent?.replace(/\s+/g, " ").trim() ?? null,
       speedLimited: speed?.getAttribute("data-limited") ?? null,
       speedTitle: speed?.getAttribute("title") ?? null,
+      remaining: box(remaining),
+      remainingText:
+        remaining?.textContent?.replace(/\s+/g, " ").trim() ?? null,
+      firstFootText: feet[0]?.textContent?.replace(/\s+/g, " ").trim() ?? null,
       expiryText: expiry?.textContent?.replace(/\s+/g, " ").trim() ?? null,
     };
   });
@@ -566,15 +578,62 @@ async function runSpeed({ width, height, theme, speed, label }) {
       plan.documentScrollWidth <= plan.viewport + 1,
       JSON.stringify({ documentScrollWidth: plan.documentScrollWidth, viewport: plan.viewport }),
     );
-    // 限速是统计区之后的脚注，不进入到期行：390 下不会挤压日期 / 重置日。
+    // 三处脚注（剩余 / 日均倍数 / 7 天累计）共用同一条行轨道：top 差 ≤1px。
+    const footTops = (plan.feet ?? []).map((foot) => foot.top);
     check(
-      `${tag}: 限速脚注在统计区下方（不挤到期行）`,
-      plan.expiry !== null &&
-        plan.stats !== null &&
+      `${tag}: 三处脚注同一行（top 差 ≤1px）`,
+      footTops.length === 3 &&
+        Math.max(...footTops) - Math.min(...footTops) <= 1,
+      JSON.stringify(footTops),
+    );
+    // 限速已并进第一格脚注：不再是统计区之后的独立块。
+    check(
+      `${tag}: 没有独立限速块（speed 在 stats 内）`,
+      plan.stats !== null &&
         plan.speed !== null &&
         plan.speed.top >= plan.stats.top - 1 &&
-        plan.speed.top >= plan.expiry.bottom - 1,
-      JSON.stringify({ expiry: plan.expiry, stats: plan.stats, speed: plan.speed }),
+        plan.speed.bottom <= plan.stats.bottom + 1,
+      JSON.stringify({ stats: plan.stats, speed: plan.speed }),
+    );
+    check(
+      `${tag}: 限速落在第一格脚注里`,
+      plan.feet?.[0] !== undefined &&
+        plan.speed !== null &&
+        plan.speed.top >= plan.feet[0].top - 1 &&
+        plan.speed.bottom <= plan.feet[0].bottom + 1,
+      JSON.stringify({ foot: plan.feet?.[0] ?? null, speed: plan.speed }),
+    );
+    // 1440 一行放得下：剩余 % 与限速首行 top 一致；390 允许限速在格内换到
+    // 第二行，但仍必须留在同一格 foot 内。
+    const sameLine =
+      plan.remaining !== null &&
+      plan.speed !== null &&
+      Math.abs(plan.remaining.top - plan.speed.top) <= 1;
+    check(
+      `${tag}: 剩余 % 与限速同一行${width < 640 ? "（窄屏可格内换行）" : ""}`,
+      width < 640 ? sameLine || plan.speed.top >= (plan.feet?.[0]?.top ?? 0) : sameLine,
+      JSON.stringify({
+        remaining: plan.remaining,
+        speed: plan.speed,
+        foot: plan.feet?.[0] ?? null,
+      }),
+    );
+    // 1440 保留间隔点；390 列窄，点隐藏、靠 8px gap 分隔（需求允许）。
+    const compactFoot = plan.firstFootText?.replace(/[·\s]/g, "");
+    const spacedFoot = plan.firstFootText?.replaceAll("·", " · ");
+    check(
+      `${tag}: 脚注文案 = 剩余 + 限速`,
+      width >= 640
+        ? spacedFoot === `剩余 51% · ${expected}`
+        : compactFoot === `剩余51%${expected.replace(/\s+/g, "")}`,
+      String(plan.firstFootText),
+    );
+    // 卡片比旧版（1440 = 243.4px / 390 = 358.4px）更矮：限速块不再单独占行。
+    const heightCeiling = width >= 640 ? 244 : 359;
+    check(
+      `${tag}: 卡高不增加（≤ ${heightCeiling}px）`,
+      plan.card !== null && plan.card.height <= heightCeiling,
+      String(plan.card?.height ?? null),
     );
     check(
       `${tag}: 到期行仍在卡内`,
@@ -826,6 +885,59 @@ async function runEnglishSmoke() {
       await context.close();
     }
   }
+
+  // 英文不限速：脚注读作「51% left · Unlimited」，与中文同一行结构。
+  const tag = "en-overview-390-dark-unlimited";
+  const { context, page, errors } = await newPage({
+    width: 390,
+    height: 844,
+    theme: "dark",
+    speed: null,
+    locale: "en",
+  });
+  try {
+    await page.goto(`${BASE}/me`, { waitUntil: "networkidle" });
+    await page.waitForSelector('[data-slot="me-plan-card"]', { timeout: 10_000 });
+    await page.waitForTimeout(400);
+    const view = await page.evaluate(() => ({
+      width: window.innerWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+      footText:
+        document
+          .querySelector('[data-slot="me-plan-stat-foot"]')
+          ?.textContent?.replace(/\s+/g, " ")
+          .trim() ?? null,
+      speedText:
+        document
+          .querySelector('[data-slot="me-plan-speed"]')
+          ?.textContent?.replace(/\s+/g, " ")
+          .trim() ?? null,
+    }));
+    report.metrics[tag] = view;
+    check(
+      `${tag}: 英文界面无横向溢出`,
+      view.scrollWidth <= view.width + 1,
+      JSON.stringify(view),
+    );
+    check(
+      `${tag}: 英文脚注 = 51% left · Unlimited`,
+      view.footText?.replaceAll("·", " · ") === "51% left · Unlimited",
+      String(view.footText),
+    );
+    check(
+      `${tag}: 英文不限速语义`,
+      view.speedText === "Unlimited",
+      String(view.speedText),
+    );
+    check(`${tag}: 无 console / page 错误`, errors.length === 0, errors.join(" | ") || "none");
+    await withTallViewport(page, async () => {
+      await shot(page, `${tag}.png`, true);
+    });
+  } catch (error) {
+    check(`${tag}: 场景执行`, false, String(error?.stack ?? error));
+  } finally {
+    await context.close();
+  }
 }
 
 try {
@@ -877,29 +989,36 @@ writeFileSync(
 
 **中文**：\`/me\` 与 \`/me/subscription\` 的验收截图（1440 / 390 × 暗 / 亮）。
 
-- \`plan-limited-*\`：主套餐限速 2048 kbps →「限速 2 Mbps」；
+- \`plan-limited-*\`：主套餐限速 2048 kbps，第一格脚注
+  「剩余 51% · 限速 2 Mbps」；
 - \`plan-unlimited-null-*\` / \`plan-unlimited-zero-*\`：\`speed_limit_kbps\` 为
-  null / 0 →「不限速」；
+  null / 0，第一格脚注「剩余 51% · 不限速」；
 - \`nodes-status-*\`：6 枚磁贴分别覆盖在线 / 离线 / 无数据（延迟与 24h 可用率
   显示 \`—\`），卡头汇总「在线 4 / 6 · 平均延迟 66 ms」；
 - \`node-usage-*\`：近 7 天 Top 5，名称 + 用量 + 占比条，已删除节点标「已删除」；
 - \`overview-*\` / \`subscription-*\`：整页（含 390 单列）；
-- \`en-overview-390-dark.png\` / \`en-nodes-390-dark.png\`：英文 390 冒烟，
-  验证换语言后仍无横向溢出。
+- \`en-overview-390-dark.png\` / \`en-overview-390-dark-unlimited.png\` /
+  \`en-nodes-390-dark.png\`：英文 390 冒烟，\`Unlimited\` 与
+  \`Speed limit 2 Mbps\` 两种状态都验。
 
-断言（\`report.json\`）：限速三态文案与 \`data-limited\`；限速脚注在统计区
-之后、不进入到期行（390 不挤压日期 / 重置日）；节点状态 6 枚磁贴的文案、
-\`data-tone\`、\`data-has-data\` 与状态点 aria-label；Top 5 数量、顺序、已删除
-标记与占比条宽度；所有场景无横向溢出、无 console 错误。共 153 项检查，
-结果见 \`report.json\`。
+断言（\`report.json\`）：限速三态文案与 \`data-limited\`；三处脚注
+（剩余 % / 日均倍数 / 7 天累计）共用同一条行轨道、top 差 ≤1px；限速在其
+第一格脚注内（\`me-plan-stat-foot\`），不再是统计区后的独立块；到期行仍
+在卡内且 390 不被挤压；卡高不超过旧版（1440 ≤244px、390 ≤359px）；节点
+状态 6 枚磁贴的文案、\`data-tone\`、\`data-has-data\` 与状态点 aria-label；
+Top 5 数量、顺序、已删除标记与占比条宽度；所有场景无横向溢出、无 console
+错误。共 ${report.checks.length} 项检查，结果见 \`report.json\`。
 
 **English**: Acceptance screenshots for the member speed-limit, per-node
 status and per-node usage surfaces at 1440 / 390 in dark and light themes.
-Checks cover the three speed-limit states, the status row on every tile
-(online / offline / no data with \`—\`), the header summary, the Top 5 usage
-strip with its share bars and "Deleted" marker, and the absence of horizontal
-overflow or console errors. The two \`en-*-390-dark.png\` shots repeat the 390
-smoke in English. 153 checks in total; see \`report.json\` for results.
+The first stat footnote now reads "51% left · Speed limit 2 Mbps" (or
+"51% left · Unlimited"); all three footnotes share one subgrid row track.
+Checks cover the three speed-limit states, the aligned footnotes, the status
+row on every tile (online / offline / no data with \`—\`), the header summary,
+the Top 5 usage strip with its share bars and "Deleted" marker, card height
+not increasing, and the absence of horizontal overflow or console errors.
+The three \`en-*-390-dark*.png\` shots repeat the 390 smoke in English.
+${report.checks.length} checks in total; see \`report.json\` for results.
 `,
 );
 

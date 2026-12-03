@@ -11,6 +11,7 @@
  *
  * 不依赖 React / DOM / i18n，`node --test` 可以直接 import。
  */
+import { byteAxisScale, formatByteAxisTick } from "./chartAxis.ts";
 import {
   multiSparkGeometry,
   type MultiSparkSeriesGeometry,
@@ -117,6 +118,54 @@ export interface ForwardChainPoint {
   y: number;
 }
 
+/** 左侧 y 轴：3–4 档刻度（含 0），刻度值按 1024 进位取整。 */
+export interface ForwardChainAxis {
+  /** 顶档刻度值（字节）；两条线都为 0 时为 0，只剩一档 0。 */
+  max: number;
+  /** 从 0 到 max 的刻度值，必然含 0。 */
+  ticks: number[];
+  /** 与 `ticks` 一一对应的标签：0 → `0`，其余沿用 `formatBytes` 口径。 */
+  labels: string[];
+}
+
+/**
+ * 双线共用的 y 轴：按两条线里的最大日用量取整到 3–4 档。
+ *
+ * 峰值 ≤ 0（空态 / 两条线都是 0）时只返回一档 `0`，调用方据此不画网格
+ * ——没有数据时铺一排虚线只会制造噪声。
+ */
+export function forwardChainAxis(dataMax: number): ForwardChainAxis {
+  const peak = Number.isFinite(dataMax) && dataMax > 0 ? dataMax : 0;
+  if (peak <= 0) return { max: 0, ticks: [0], labels: ["0"] };
+
+  const scale = byteAxisScale(peak, 3);
+  let ticks = scale.ticks;
+  if (ticks.length < 3) {
+    // 上界恰好是 1 个 1024 单位（1 KB / 1 MB / 1 GB / 1 TB）时，
+    // byteAxisScale 只给 0 与上界两档；拆一半补到 3 档。
+    const top = ticks[ticks.length - 1] ?? 0;
+    if (top >= 2) ticks = [0, top / 2, top];
+  }
+
+  const top = ticks[ticks.length - 1] ?? 0;
+  return {
+    max: top,
+    ticks,
+    labels: ticks.map(formatByteAxisTick),
+  };
+}
+
+/** 两条线的最大日用量；空序列按 0。 */
+function forwardChainPeak(series: ForwardChainSeries): number {
+  let peak = 0;
+  for (const line of [series.forward, series.chain]) {
+    for (const value of line) {
+      if (value > peak) peak = value;
+    }
+  }
+  return peak;
+}
+
 export interface ForwardChainChart {
   /** 普通转发折线（`d`）；空态时整个 chart 为 null。 */
   forward: string;
@@ -124,6 +173,8 @@ export interface ForwardChainChart {
   chain: string;
   /** 每个日期的两个坐标（viewBox 单位），悬停圆点用。 */
   points: { forward: ForwardChainPoint | null; chain: ForwardChainPoint | null }[];
+  /** 与折线共用同一纵轴的刻度，避免「线画到顶、顶档却不是线最大值」。 */
+  axis: ForwardChainAxis;
 }
 
 function pointsOf(
@@ -137,6 +188,9 @@ function pointsOf(
 /**
  * 双线折线几何：复用概览的 `multiSparkGeometry`（零基线、7 个点全画）。
  *
+ * 纵轴不再是「各自归一化到数据最大值」，而是与 [`forwardChainAxis`] 共用
+ * `[0, axis.max]`：峰值落在对应的刻度高度上，读数才和刻度对得上。
+ *
  * 返回 `null` 的条件：窗口内没有用量（空态）、有效点不足 2 个、或任一条线
  * 画不出 path。此时调用方不画线，绝不补一条假平线。
  *
@@ -148,13 +202,16 @@ export function forwardChainChart(
   rows: readonly unknown[] | null | undefined,
   width = 100,
   height = 100,
+  axis: ForwardChainAxis = forwardChainAxis(forwardChainPeak(series)),
 ): ForwardChainChart | null {
   if (isForwardChainEmpty(series, rows)) return null;
   const geometry = multiSparkGeometry(
     [{ values: series.forward }, { values: series.chain }],
     width,
     height,
-    { zeroBased: true },
+    axis.max > 0
+      ? { zeroBased: true, domain: [0, axis.max] as const }
+      : { zeroBased: true },
   );
   if (!geometry) return null;
   const [forwardLine, chainLine] = geometry.series;
@@ -166,5 +223,6 @@ export function forwardChainChart(
       forward: pointsOf(forwardLine, index),
       chain: pointsOf(chainLine, index),
     })),
+    axis,
   };
 }

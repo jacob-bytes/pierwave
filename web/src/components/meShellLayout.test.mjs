@@ -128,20 +128,27 @@ test("overview plan card follows the demo: ring, expiry row, stats and footnotes
   assert.match(card, /expiryMeta\.join\(" · "\)/);
   // 三格指标（上边框 + 竖分隔线）：已用 / 今日 / 7 天日均。
   assert.equal((card.match(/data-slot="me-plan-stat"/g) ?? []).length, 3);
-  // 390 两列（第三格横跨两列），≥sm 三列。
-  assert.match(card, /grid grid-cols-2 border-t border-border sm:mt-4 sm:grid-cols-3/);
-  assert.match(card, /col-span-2[^"]*sm:col-span-1/);
-  assert.equal((card.match(/border-l border-border/g) ?? []).length, 1);
-  assert.match(card, /sm:border-l/);
+  // 三格共用一个 3 列 × label/value/foot 的行轨道网格：subgrid 让三处
+  // 脚注无论数值/迷你柱多高都落在同一条基线上（1440 与 390 同构）。
+  assert.match(card, /grid grid-cols-3 grid-rows-\[auto_auto_auto\] border-t border-border sm:mt-4/);
+  assert.equal((card.match(/row-span-3 grid[^"]*grid-rows-subgrid/g) ?? []).length, 3);
+  assert.equal((card.match(/border-l border-border/g) ?? []).length, 2);
   assert.match(card, /me\.overview\.used/);
   assert.match(card, /me\.overview\.todayUsage/);
   assert.match(card, /me\.overview\.dailyAverage/);
-  // 每格脚注：桌面显示；390 隐藏以压缩高度（数据仍在 title / 其他视图）。
-  assert.match(card, /data-slot="me-plan-stat-foot"/);
-  assert.match(card, /data-slot="me-plan-stat-foot"[\s\S]*?hidden[^"]*sm:flex/);
+  // 每格脚注固定在 18px 高的行里、顶部对齐；不再按断点隐藏。
+  assert.equal((card.match(/data-slot="me-plan-stat-foot"/g) ?? []).length, 3);
+  assert.match(card, /data-slot="me-plan-stat-foot"[\s\S]*?min-h-\[18px\][^"]*items-start/);
   assert.match(card, /me\.overview\.remainingFootnote/);
   assert.match(card, /me\.overview\.vsAverage/);
   assert.match(card, /me\.overview\.windowTotal/);
+  // 限速与「剩余 X%」并进第一格脚注，同一行由 gap 分隔。
+  const foot = card.indexOf('data-slot="me-plan-stat-foot"');
+  const remaining = card.indexOf('data-slot="me-plan-remaining"');
+  const speed = card.indexOf('data-slot="me-plan-speed"');
+  assert.ok(foot > -1 && remaining > foot && speed > remaining);
+  assert.equal((card.match(/data-slot="me-plan-speed"/g) ?? []).length, 1);
+  assert.match(card, /remainingPct === null \? null : \(/);
   // 迷你柱：7 根，末根 primary、其余 primary 55%，无数据 2px 空柱。
   assert.match(card, /BAR_SLOTS = 7/);
   assert.match(card, /BAR_HEIGHT = 28/);

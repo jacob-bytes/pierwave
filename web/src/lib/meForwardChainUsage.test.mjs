@@ -2,14 +2,19 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   ME_FORWARD_CHAIN_DAYS,
+  forwardChainAxis,
   forwardChainChart,
   forwardChainDayLabel,
   forwardChainDayPositions,
   forwardChainSeries,
   isForwardChainEmpty,
 } from "./meForwardChainUsage.ts";
+import { formatByteAxisTick } from "./chartAxis.ts";
 
+const KB = 1024;
 const MB = 1024 * 1024;
+const GB = 1024 * MB;
+const TB = 1024 * GB;
 
 const day = (overrides = {}) => ({
   day: "2026-11-24",
@@ -214,4 +219,136 @@ test("尺寸非法时不画线", () => {
   const series = forwardChainSeries(FILLED_DAYS);
   assert.equal(forwardChainChart(series, [], 0, 100), null);
   assert.equal(forwardChainChart(series, [], 100, -1), null);
+});
+
+/* ------------------------------------------------------------------ */
+/* y 轴                                                               */
+/* ------------------------------------------------------------------ */
+
+test("y 轴按两条线的最大值取 3–4 档，含 0，落在 MB / GB / TB 上", () => {
+  const cases = [
+    [256 * MB, ["0", "100 MB", "200 MB", "300 MB"]],
+    [64 * MB, ["0", "25 MB", "50 MB", "75 MB"]],
+    [46.6 * GB, ["0", "20 GB", "40 GB", "60 GB"]],
+    [3.2 * TB, ["0", "2 TB", "4 TB"]],
+  ];
+  for (const [peak, labels] of cases) {
+    const axis = forwardChainAxis(peak);
+    assert.deepEqual(axis.labels, labels);
+    assert.equal(axis.ticks[0], 0, "0 刻度必须在");
+    assert.equal(axis.ticks.length, labels.length);
+    assert.ok(axis.max >= peak, `顶档 ${axis.max} 必须覆盖 ${peak}`);
+    assert.equal(axis.max, axis.ticks.at(-1));
+    for (let index = 1; index < axis.ticks.length; index += 1) {
+      assert.ok(axis.ticks[index] > axis.ticks[index - 1], "刻度严格递增");
+    }
+  }
+});
+
+test("y 轴任意峰值都给 3–4 档（1 B 除外只剩两档）", () => {
+  const peaks = [
+    2,
+    1 * KB,
+    1023 * KB,
+    1 * MB,
+    1.5 * MB,
+    7.3 * MB,
+    1 * GB,
+    1.5 * GB,
+    999 * GB,
+    1 * TB,
+    7.7 * TB,
+  ];
+  for (const peak of peaks) {
+    const axis = forwardChainAxis(peak);
+    assert.ok(
+      axis.ticks.length >= 3 && axis.ticks.length <= 4,
+      `${peak}: ${axis.ticks.length} 档`,
+    );
+    assert.equal(axis.ticks[0], 0);
+    assert.ok(axis.max >= peak, `${peak}: max ${axis.max}`);
+  }
+});
+
+test("y 轴标签沿用 formatBytes 口径：0 无单位，其余 1024 进位", () => {
+  for (const peak of [256 * MB, 46.6 * GB, 3.2 * TB]) {
+    const axis = forwardChainAxis(peak);
+    assert.equal(axis.labels[0], "0");
+    axis.ticks.forEach((tick, index) => {
+      assert.equal(axis.labels[index], formatByteAxisTick(tick));
+    });
+  }
+  assert.deepEqual(forwardChainAxis(1 * GB).labels, ["0", "512 MB", "1 GB"]);
+});
+
+test("峰值恰好是 1 个 1024 单位时补到 3 档，不出现重复标签", () => {
+  assert.deepEqual(forwardChainAxis(1 * MB).labels, ["0", "512 KB", "1 MB"]);
+  assert.deepEqual(forwardChainAxis(1 * KB).labels, ["0", "512 B", "1 KB"]);
+  // 1 B 无法再拆半步：保留 0 与 1 B 两档，不造重复标签。
+  assert.deepEqual(forwardChainAxis(1).labels, ["0", "1 B"]);
+});
+
+test("两条线都为 0 / 脏值：只有 0 一档", () => {
+  for (const value of [
+    0,
+    -1,
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+    null,
+    undefined,
+  ]) {
+    const axis = forwardChainAxis(value);
+    assert.deepEqual(axis.ticks, [0], String(value));
+    assert.deepEqual(axis.labels, ["0"]);
+    assert.equal(axis.max, 0);
+  }
+});
+
+test("折线纵轴与 y 轴共用上界：峰值落在 256/300 的高度，不贴顶", () => {
+  const series = forwardChainSeries(FILLED_DAYS);
+  const chart = forwardChainChart(series, [], 100, 100);
+  assert.ok(chart);
+  assert.deepEqual(chart.axis.labels, ["0", "100 MB", "200 MB", "300 MB"]);
+  const peak = Math.min(...pathYValues(chart.forward));
+  // 99 - (256/300) * 98 = 15.37
+  assert.ok(Math.abs(peak - 15.37) < 0.05, `peak ${peak}`);
+  assert.ok(peak > 5, "顶档 300 MB 时 256 MB 不能画到顶");
+});
+
+test("两条线都为 0 但还有明细：贴底平线 + 0 一档轴，图不折叠成空态", () => {
+  const series = forwardChainSeries(
+    FILLED_DAYS.map((row) => ({
+      ...row,
+      weighted: 0,
+      bytes: 0,
+      chain_weighted: 0,
+      chain_bytes: 0,
+    })),
+  );
+  const chart = forwardChainChart(series, [{ forward_id: "fwd-a" }], 100, 100);
+  assert.ok(chart);
+  assert.deepEqual(chart.axis.ticks, [0]);
+  assert.deepEqual(chart.axis.labels, ["0"]);
+  for (const path of [chart.forward, chart.chain]) {
+    const values = pathYValues(path);
+    assert.equal(values.length, 7);
+    assert.equal(new Set(values).size, 1);
+    assert.equal(values[0], 99);
+  }
+});
+
+test("显式传入 y 轴时按该上界缩放（0 基线不变）", () => {
+  const axis = { max: 1 * GB, ticks: [0, 1 * GB], labels: ["0", "1 GB"] };
+  const chart = forwardChainChart(
+    forwardChainSeries(FILLED_DAYS),
+    [],
+    100,
+    100,
+    axis,
+  );
+  assert.ok(chart);
+  assert.equal(chart.axis, axis);
+  const peak = Math.min(...pathYValues(chart.forward));
+  // 99 - (256/1024) * 98 = 74.5
+  assert.ok(Math.abs(peak - 74.5) < 0.05, `peak ${peak}`);
 });

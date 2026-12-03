@@ -163,3 +163,63 @@ test("标题不再声称只统计转发用量", () => {
   assert.equal(enTitle.includes("Forward usage"), false);
   assert.equal(source.includes("近 7 天转发用量"), false);
 });
+
+test("y 轴：图表轴线与刻度标签 11px muted、右对齐，槽宽固定 48px", () => {
+  assert.match(source, /data-slot="me-forward-usage-y-axis"/);
+  assert.match(source, /data-slot="me-forward-usage-y-tick"/);
+  // 刻度由纯逻辑模块算出（3–4 档、含 0），组件不再自己取整。
+  assert.match(source, /forwardChainAxis/);
+  assert.match(source, /chart\.axis/);
+  assert.match(source, /data-axis-max=\{axis\.max\}/);
+  assert.match(
+    source,
+    /text-\[11px\] leading-none text-muted-foreground tabular-nums/,
+  );
+  assert.match(source, /text-right/);
+  assert.match(source, /right-1\.5/);
+  assert.match(source, /whitespace-nowrap/);
+  // 固定槽宽 + 绘图区左移同样距离：390 下标签不挤压绘图区。
+  assert.match(source, /const Y_AXIS_WIDTH_CLASS = "w-12"/);
+  assert.match(source, /className="absolute bottom-7 left-12 right-0 top-2"/);
+  assert.match(
+    source,
+    /className="absolute bottom-0 left-12 right-0 h-6 text-\[11px\]/,
+  );
+});
+
+test("网格：每档非 0 刻度一条极淡虚线；两条线都为 0 时不画网格", () => {
+  assert.match(source, /data-slot="me-forward-usage-grid"/);
+  assert.match(source, /chart\.axis\.ticks/);
+  assert.match(source, /filter\(\(tick\) => tick > 0\)/);
+  assert.match(
+    source,
+    /border-t border-dashed border-border opacity-60/,
+  );
+  assert.match(source, /1 - tick \/ chart\.axis\.max/);
+  // 网格只在有数据时渲染：空态分支没有 grid / path。
+  const emptyBranch = source.slice(
+    source.indexOf('data-slot="me-forward-usage-empty"'),
+    source.indexOf("me-forward-usage-summary"),
+  );
+  assert.ok(emptyBranch.length > 0, "empty branch must exist");
+  assert.doesNotMatch(emptyBranch, /me-forward-usage-grid/);
+  assert.doesNotMatch(emptyBranch, /<path/);
+});
+
+test("空态：保留 EmptyState，左下角只补 0 一档刻度", () => {
+  assert.match(source, /data-slot="me-forward-usage-empty"/);
+  assert.match(source, /<ChartYAxis axis=\{emptyAxis\} inset="inset-y-0" \/>/);
+  assert.match(source, /const emptyAxis = forwardChainAxis\(0\)/);
+  // 空态文案和行为不变。
+  assert.match(source, /title=\{t\("forwardUsage\.meEmptyTitle"\)\}/);
+  assert.match(source, /description=\{t\("forwardUsage\.meEmptyDesc"\)\}/);
+});
+
+test("390 下 x 轴日期收紧字距、首尾各外让 6px，避免标签挤在一起", () => {
+  assert.match(source, /max-sm:tracking-tighter/);
+  assert.match(source, /max-sm:top-2/);
+  assert.match(source, /max-sm:-translate-x-1\.5/);
+  assert.match(source, /max-sm:-translate-x-\[calc\(100%-0\.375rem\)\]/);
+  // 外让后仍在卡片留白内：只移动 6px，且没有把绘图区撑破。
+  assert.match(source, /left-12 right-0 h-6/);
+});

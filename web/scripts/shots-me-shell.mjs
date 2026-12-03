@@ -684,7 +684,7 @@ async function runViewport({ width, height, theme, role = "user", empty = false,
       String(metrics.ownDataText),
     );
 
-    // 4) 套餐卡：三格（窄屏 2 列）、1px 分隔线；7 天柱存在。
+    // 4) 套餐卡：三格（1440 / 390 都是 3 列）、1px 分隔线；7 天柱存在。
     const [first, second, third] = metrics.stats;
     check(
       `${label}: 套餐卡三格（已用 / 今日 / 7 天日均）`,
@@ -694,21 +694,17 @@ async function runViewport({ width, height, theme, role = "user", empty = false,
         /7 天日均/.test(third?.label ?? ""),
       JSON.stringify(metrics.stats.map((item) => item.label)),
     );
-    // 宽屏三列：第二、三格各一条 border-left；窄屏两列：第三格整行
-    // 落在下一行，用 border-top 分隔。
+    // 三列同构：第二、三格各一条 border-left，三格顶边与脚注行都对齐
+    // （label / value / foot 共用 subgrid 行轨道）。
     check(
-      `${label}: 三格之间用 1px 分隔线（宽屏竖线 / 窄屏 1 竖 1 横）`,
+      `${label}: 三格之间用 1px 分隔线且同一行`,
       metrics.stats.length === 3 &&
         first.borderLeftWidth === 0 &&
         second.borderLeftWidth === 1 &&
+        third.borderLeftWidth === 1 &&
         Math.abs(second.left - first.right) <= 1 &&
-        (width >= 640
-          ? third.borderLeftWidth === 1 &&
-            Math.abs(third.left - second.right) <= 1
-          : third.borderLeftWidth === 0 &&
-            third.borderTopWidth === 1 &&
-            Math.abs(third.left - first.left) <= 1 &&
-            third.top >= second.bottom - 1),
+        Math.abs(third.left - second.right) <= 1 &&
+        Math.abs(third.top - first.top) <= 1,
       JSON.stringify(
         metrics.stats.map((item) => [
           item.borderLeftWidth,

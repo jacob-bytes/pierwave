@@ -24,11 +24,13 @@ import {
 } from "@/lib/forwardUsage";
 import {
   ME_FORWARD_CHAIN_DAYS,
+  forwardChainAxis,
   forwardChainChart,
   forwardChainDayLabel,
   forwardChainDayPositions,
   forwardChainSeries,
   isForwardChainEmpty,
+  type ForwardChainAxis,
 } from "@/lib/meForwardChainUsage";
 import { useMyForwardUsage } from "@/lib/queries";
 import { cn } from "@/lib/utils";
@@ -43,6 +45,12 @@ const SUMMARY_UNIT_CLASS = "text-[11px] leading-none";
 const TOOLTIP_WIDTH = 184;
 const TOOLTIP_HEIGHT = 120;
 const TOOLTIP_GAP = 8;
+/**
+ * 左侧 y 轴槽宽（48px，右侧留 6px 与绘图区隔开）：11px 的「100 MB」
+ * 「300 MB」右对齐放得下（更长的「1000 MB」向卡片留白借几 px）；
+ * 390 下绘图区仍有 262px ≥ 200px，不被刻度标签挤压。
+ */
+const Y_AXIS_WIDTH_CLASS = "w-12";
 
 interface HoverState {
   index: number;
@@ -63,6 +71,46 @@ function seriesSwatch(series: "forward" | "chain") {
         series === "forward" ? "bg-primary" : "bg-warning",
       )}
     />
+  );
+}
+
+/**
+ * 左侧 y 轴：固定槽宽、标签右对齐，刻度按 `axis.max` 的百分比定位。
+ *
+ * 只有 `axis.max > 0` 时才有网格（见调用方）；全 0 时这里只留一档 `0`。
+ * 读屏数值走下方逐日表，轴线本身 `aria-hidden`。
+ */
+function ChartYAxis({
+  axis,
+  inset,
+}: {
+  axis: ForwardChainAxis;
+  /** 绘图区没有时（空态）用 `inset-y-0`，0 档落在左下角。 */
+  inset: string;
+}) {
+  return (
+    <div
+      data-slot="me-forward-usage-y-axis"
+      data-axis-max={axis.max}
+      aria-hidden="true"
+      className={cn(
+        "pointer-events-none absolute left-0 text-[11px] leading-none text-muted-foreground tabular-nums",
+        Y_AXIS_WIDTH_CLASS,
+        inset,
+      )}
+    >
+      {axis.ticks.map((tick, index) => (
+        <span
+          key={`${tick}-${index}`}
+          data-slot="me-forward-usage-y-tick"
+          data-tick-value={tick}
+          className="absolute right-1.5 -translate-y-1/2 whitespace-nowrap text-right"
+          style={{ top: `${axis.max > 0 ? (1 - tick / axis.max) * 100 : 100}%` }}
+        >
+          {axis.labels[index] ?? "0"}
+        </span>
+      ))}
+    </div>
   );
 }
 
@@ -88,13 +136,17 @@ export function MyForwardUsageCard() {
     CHART_UNITS,
   );
   const positions = forwardChainDayPositions(series.dates.length);
+  /** 空态只有 0 一档刻度；数据态的刻度跟 chart.axis 一起回传。 */
+  const emptyAxis = forwardChainAxis(0);
   const [hover, setHover] = useState<HoverState | null>(null);
   const chartRef = useRef<HTMLDivElement>(null);
+  const plotRef = useRef<HTMLDivElement>(null);
 
   function showTooltip(event: ReactMouseEvent<HTMLDivElement>) {
     const box = chartRef.current?.getBoundingClientRect();
-    if (!box || positions.length < 2) return;
-    const ratio = (event.clientX - box.left) / Math.max(1, box.width);
+    const plot = plotRef.current?.getBoundingClientRect();
+    if (!box || !plot || positions.length < 2) return;
+    const ratio = (event.clientX - plot.left) / Math.max(1, plot.width);
     const index = clamp(
       Math.round(ratio * (positions.length - 1)),
       0,
@@ -144,11 +196,18 @@ export function MyForwardUsageCard() {
             onRetry={() => void usage.refetch()}
           />
         ) : empty ? (
-          <EmptyState
-            icon={ArrowRightLeftIcon}
-            title={t("forwardUsage.meEmptyTitle")}
-            description={t("forwardUsage.meEmptyDesc")}
-          />
+          /*
+            全空：两条线都不画，保留空态；左下角只留一档 0 刻度并明确不画
+            网格——没有数据时铺一排虚线只会制造噪声。
+          */
+          <div data-slot="me-forward-usage-empty" className="relative">
+            <ChartYAxis axis={emptyAxis} inset="inset-y-0" />
+            <EmptyState
+              icon={ArrowRightLeftIcon}
+              title={t("forwardUsage.meEmptyTitle")}
+              description={t("forwardUsage.meEmptyDesc")}
+            />
+          </div>
         ) : (
           <div className="space-y-3" data-slot="me-forward-usage-body">
             {/*
@@ -211,14 +270,36 @@ export function MyForwardUsageCard() {
                   data-slot="me-forward-usage-chart"
                   className="relative h-[176px]"
                 >
+                  {/* y 轴：与绘图区同高，刻度值来自 chart.axis（含 0）。 */}
+                  <ChartYAxis axis={chart.axis} inset="top-2 bottom-7" />
+
                   <div
+                    ref={plotRef}
                     data-slot="me-forward-usage-plot"
                     role="img"
                     aria-label={t("forwardUsage.chartAria")}
-                    className="absolute inset-x-0 top-2 bottom-7"
+                    className="absolute bottom-7 left-12 right-0 top-2"
                     onMouseMove={showTooltip}
                     onMouseLeave={() => setHover(null)}
                   >
+                    {/*
+                      网格：每档刻度一条，0 档是基线不画；全 0 时
+                      `axis.ticks` 只有 [0]，这里自然一条都不输出。
+                    */}
+                    {chart.axis.ticks
+                      .filter((tick) => tick > 0)
+                      .map((tick) => (
+                        <span
+                          key={tick}
+                          data-slot="me-forward-usage-grid"
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-x-0 border-t border-dashed border-border opacity-60"
+                          style={{
+                            top: `${(1 - tick / chart.axis.max) * 100}%`,
+                          }}
+                        />
+                      ))}
+
                     {/*
                       百分比坐标系：viewBox 0 0 100 100 + preserveAspectRatio=none，
                       线宽用 non-scaling-stroke 保住 2px，不随卡片宽度变粗。
@@ -276,21 +357,25 @@ export function MyForwardUsageCard() {
                     ) : null}
                   </div>
 
-                  {/* x 轴：7 个业务日，首尾标签吸在绘图区边缘，不越界。 */}
+                  {/*
+                    x 轴：7 个业务日，与绘图区左缘对齐；首尾标签吸边不越界。
+                    390 下绘图区只有 ~262px，首尾标签各向外让 6px（仍在卡片
+                    留白内）并收紧字距，避免 「11/24」「11/25」贴在一起。
+                  */}
                   <div
                     aria-hidden="true"
-                    className="absolute inset-x-0 bottom-0 h-6 text-[11px] tracking-tight text-muted-foreground tabular-nums"
+                    className="absolute bottom-0 left-12 right-0 h-6 text-[11px] text-muted-foreground tabular-nums max-sm:tracking-tighter"
                   >
                     {series.dates.map((day, index) => (
                       <span
                         key={`${day}-${index}`}
                         data-slot="me-forward-usage-day"
                         className={cn(
-                          "absolute top-1 whitespace-nowrap",
+                          "absolute top-1 whitespace-nowrap max-sm:top-2",
                           index === 0
-                            ? ""
+                            ? "max-sm:-translate-x-1.5"
                             : index === series.dates.length - 1
-                              ? "-translate-x-full"
+                              ? "-translate-x-full max-sm:-translate-x-[calc(100%-0.375rem)]"
                               : "-translate-x-1/2",
                         )}
                         style={{ left: `${positions[index] ?? 0}%` }}
