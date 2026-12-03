@@ -25,7 +25,7 @@ const ME_FILES = [
   "pages/me/Packages.tsx",
   "components/me/overview/OverviewCardA.tsx",
   "components/me/MeNumber.tsx",
-  "components/me/LoginCard.tsx",
+  "components/me/AccountActivityCard.tsx",
   "components/me/MeTrafficBars.tsx",
   "components/me/MyForwardsCard.tsx",
   "components/me/MyForwardUsageCard.tsx",
@@ -156,19 +156,19 @@ test("nodes are a responsive tile grid: 390 one column, sm 2, lg 3", () => {
 // ---------------------------------------------------------------------------
 // 登录卡：卡标题左、退出其他设备右，同一行；列表里没有第二个标题
 // ---------------------------------------------------------------------------
-test("login action sits beside the card title, outside the activity list", () => {
-  const source = read("components/me/LoginCard.tsx");
+test("protect action sits beside the card title, outside the activity list", () => {
+  const source = read("components/me/AccountActivityCard.tsx");
   // 合并成一份时间线后只剩卡标题：标题左、动作右，同一行。
-  assert.match(source, /data-slot="me-login-card"/);
-  assert.match(source, /t\("me\.loginCard\.title"\)/);
-  assert.match(source, /data-slot="me-revoke-others"/);
+  assert.match(source, /data-slot="me-account-activity-card"/);
+  assert.match(source, /t\("me\.accountActivity\.title"\)/);
+  assert.match(source, /data-slot="me-one-click-protect"/);
   assert.match(source, /shrink-0 whitespace-nowrap/);
-  const title = source.indexOf('t("me.loginCard.title")');
-  const button = source.indexOf('data-slot="me-revoke-others"');
-  const list = source.indexOf("<LoginActivityList");
+  const title = source.indexOf('t("me.accountActivity.title")');
+  const button = source.indexOf('data-slot="me-one-click-protect"');
+  const list = source.indexOf("<AccountActivityList");
   assert.ok(title >= 0 && button > title && button < list);
   // 列表不再自己渲染「退出其他设备」。
-  const listSource = read("components/me/LoginActivityList.tsx");
+  const listSource = read("components/me/AccountActivityList.tsx");
   assert.equal(listSource.includes("kickOthers"), false);
   assert.equal(listSource.includes("onRevokeOthers"), false);
 });

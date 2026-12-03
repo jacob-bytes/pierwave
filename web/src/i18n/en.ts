@@ -4260,12 +4260,6 @@ const en = {
       resetSuccess: "{username}'s subscription link was reset; the old link is invalid",
       resetError: "Could not reset the link. Please try again.",
       activity: {
-        title: "Subscription activity",
-        lastFetched: "Last fetch {time}",
-        empty: "No fetch records yet",
-        loadFailed: "Could not load subscription activity",
-        loadError:
-          "Could not load the subscription fetch history. Please try again.",
         newClient: "New client",
         newClientTitle: "First fetch from this client",
         clients: {
@@ -4278,15 +4272,52 @@ const en = {
         },
       },
     },
-    loginCard: {
-      title: "Sign-in activity",
-      historyUnavailable: "Sign-in history is unavailable",
+    accountActivity: {
+      title: "Account activity",
+      empty: "No account activity yet",
+      loadFailed: "Could not load account activity",
+      loadError: "Could not load account activity. Check your network and try again.",
+      partial: "Some records are unavailable",
+      fetch: "Subscription fetch",
+      protect: {
+        action: "One-click protect",
+        title: "Turn on one-click protection?",
+        desc: "All other devices are signed out; the subscription link is reset; this device stays signed in. The old link must be imported again.",
+        confirm: "Protect account",
+        pending: "Protecting…",
+        success: "Protection is on: {n} other devices signed out and the subscription link was reset",
+        successOne: "Protection is on: 1 other device signed out and the subscription link was reset",
+        successNone: "Protection is on: the subscription link was reset and this device stayed signed in",
+        failed: "Could not turn on protection. Please try again.",
+        stepFailed: "Unknown error",
+        revokeFailed:
+          "Could not sign out the other devices: {error}. The subscription link was not reset.",
+        resetFailed:
+          "The other devices were signed out, but the subscription link could not be reset: {error}. Try “Reset link” again.",
+      },
     },
     loginHistory: {
       empty: "No sign-in history yet",
       loadError: "Could not load the sign-in history. Please try again.",
       newIp: "New IP",
       newIpTitle: "First sign-in from this IP",
+      newDevice: "New device",
+      newDeviceTitle: "First sign-in from this device",
+    },
+    securityAlert: {
+      title: "Your subscription may be used by someone else",
+      detailFetches: "Last 24 h: {fetches} fetches",
+      detailIps: "Up to {ips} IPs within {window}",
+      dismiss: "Dismiss warning",
+      reasons: {
+        multipleIps: "Fetched from multiple IPs",
+        crawlerUa: "Crawler user agent",
+      },
+      window: {
+        minutes: "{n} min",
+        hours: "{n} h",
+        days: "{n} days",
+      },
     },
     package: {
       expires: "Expires",

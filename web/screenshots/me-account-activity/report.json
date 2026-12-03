@@ -1,0 +1,1629 @@
+{
+  "base": "http://127.0.0.1:56100",
+  "dist": "web/dist",
+  "generatedAt": "2026-12-03T14:44:57.281Z",
+  "screenshots": [
+    "activity-mixed-1440-dark.png",
+    "activity-mixed-bottom-1440-dark.png",
+    "activity-mixed-1440-light.png",
+    "activity-mixed-390-dark.png",
+    "activity-mixed-390-light.png",
+    "activity-mixed-390-light-en.png",
+    "activity-empty-1440-light.png",
+    "activity-empty-390-dark.png",
+    "activity-error-1440-light.png",
+    "activity-error-390-light.png",
+    "protect-confirm-success-1440-light.png",
+    "protect-success-1440-light.png",
+    "protect-success-card-1440-light.png",
+    "protect-confirm-success-390-dark.png",
+    "protect-success-390-dark.png",
+    "protect-success-card-390-dark.png",
+    "protect-confirm-revoke-fail-1440-light.png",
+    "protect-revoke-fail-1440-light.png",
+    "protect-confirm-reset-fail-390-light.png",
+    "protect-reset-fail-390-light.png",
+    "alert-1440-light.png",
+    "alert-reset-confirm-1440-light.png",
+    "alert-390-dark.png",
+    "alert-reset-confirm-390-dark.png"
+  ],
+  "checks": [
+    {
+      "name": "mixed zh-CN 1440x1000 dark: page title is account activity",
+      "ok": true,
+      "detail": "账户动态"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 dark: list max-height is 420px",
+      "ok": true,
+      "detail": "420px"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 dark: list scrolls inside the card",
+      "ok": true,
+      "detail": "{\"scrollHeight\":1245,\"clientHeight\":418,\"scrollWidth\":1166,\"clientWidth\":1166,\"maxHeight\":\"420px\",\"overflowY\":\"auto\",\"tabIndex\":\"0\",\"rows\":20,\"rect\":{\"top\":1076.5625,\"bottom\":1496.5625,\"height\":420}}"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 dark: list is keyboard focusable",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 dark: list has no horizontal overflow",
+      "ok": true,
+      "detail": "{\"scrollHeight\":1245,\"clientHeight\":418,\"scrollWidth\":1166,\"clientWidth\":1166,\"maxHeight\":\"420px\",\"overflowY\":\"auto\",\"tabIndex\":\"0\",\"rows\":20,\"rect\":{\"top\":1076.5625,\"bottom\":1496.5625,\"height\":420}}"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 dark: exactly 20 merged rows",
+      "ok": true,
+      "detail": "20"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 dark: all three categories present (login / fetch / event)",
+      "ok": true,
+      "detail": "session,login,fetch,event"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 dark: rows are reverse chronological",
+      "ok": true,
+      "detail": "1796309077,1796308557,1796307297,1796306397,1796305497,1796305497,1796301897,1796301897,1796298297,1796298297,1796294697,1796291097,1796287497,1796283897,1796280297,1796276697,1796273097,1796273097,1796265897,1796258697"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 dark: deduped history never repeats the active mobile session",
+      "ok": true,
+      "detail": "hist-dup"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 dark: current session row is present",
+      "ok": true,
+      "detail": "ses-current"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 dark: new-device / new-IP / new-client markers each appear once",
+      "ok": true,
+      "detail": "{\"device\":1,\"ip\":1,\"client\":1}"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 dark: numeric 1 does not light up markers",
+      "ok": true,
+      "detail": "numeric flags"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 dark: marker text 新设备",
+      "ok": true,
+      "detail": "新设备"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 dark: marker text 新 IP",
+      "ok": true,
+      "detail": "新 IP"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 dark: marker text 新客户端",
+      "ok": true,
+      "detail": "新客户端"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 dark: subscription fetch rows are read-only",
+      "ok": true,
+      "detail": "fetch action"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 dark: event rows are read-only",
+      "ok": true,
+      "detail": "event action"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 dark: relative time + absolute title + ISO datetime",
+      "ok": true,
+      "detail": "[{\"kind\":\"session\",\"at\":1796309077,\"entry\":null,\"fetch\":null,\"event\":null,\"session\":\"ses-current\",\"current\":\"true\",\"newIp\":null,\"newDevice\":null,\"newClient\":null,\"text\":\"Safari 17 · macOS 当前设备 刚刚 203.0.113.24 · 登录于 6 小时前\",\"timeText\":\"刚刚\",\"timeTitle\":\"2026-12-03 22:44:37\",\"dateTime\":\"2026-12-03T14:44:37.000Z\"},{\"kind\":\"session\",\"at\":1796308557,\"entry\":null,\"fetch\":null,\"event\":null,\"session\":\"ses-mobile\",\"current\":null,\"newIp\":null,\"newDevice\":null,\"newClient\":null,\"text\":\"Safari 17 · iOS 9 分钟前 退出 198.51.100.23 · 登录于 5 小时前\",\"timeText\":\"9 分钟前\",\"timeTitle\":\"2026-12-03 22:35:57\",\"dateTime\":\"2026-12-03T14:35:57.000Z\"}]"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 dark: title copy",
+      "ok": true,
+      "detail": "账户动态"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 dark: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"theme\":\"dark\",\"dark\":true}"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 dark: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":900.171875,\"width\":1200,\"height\":612.390625}"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 dark: current device has no sign-out action",
+      "ok": true,
+      "detail": "current action"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 dark: other devices keep the inline sign-out action",
+      "ok": true,
+      "detail": "other action"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 dark: alert bar visible for suspected fixture",
+      "ok": true,
+      "detail": "alert"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 dark: alert title",
+      "ok": true,
+      "detail": "你的订阅可能在被别人使用 多个 IP 拉取 爬虫类客户端 近 24 小时：37 次拉取 最多 4 个 IP 集中在 10 分钟内 重置链接"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 dark: alert reasons include multi-IP and crawler UA",
+      "ok": true,
+      "detail": "你的订阅可能在被别人使用 多个 IP 拉取 爬虫类客户端 近 24 小时：37 次拉取 最多 4 个 IP 集中在 10 分钟内 重置链接"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 dark: alert counts match the fixture",
+      "ok": true,
+      "detail": "你的订阅可能在被别人使用 多个 IP 拉取 爬虫类客户端 近 24 小时：37 次拉取 最多 4 个 IP 集中在 10 分钟内 重置链接"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 dark: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 dark: no console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 light: page title is account activity",
+      "ok": true,
+      "detail": "账户动态"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 light: list max-height is 420px",
+      "ok": true,
+      "detail": "420px"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 light: list scrolls inside the card",
+      "ok": true,
+      "detail": "{\"scrollHeight\":1245,\"clientHeight\":418,\"scrollWidth\":1166,\"clientWidth\":1166,\"maxHeight\":\"420px\",\"overflowY\":\"auto\",\"tabIndex\":\"0\",\"rows\":20,\"rect\":{\"top\":1076.5625,\"bottom\":1496.5625,\"height\":420}}"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 light: list is keyboard focusable",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 light: list has no horizontal overflow",
+      "ok": true,
+      "detail": "{\"scrollHeight\":1245,\"clientHeight\":418,\"scrollWidth\":1166,\"clientWidth\":1166,\"maxHeight\":\"420px\",\"overflowY\":\"auto\",\"tabIndex\":\"0\",\"rows\":20,\"rect\":{\"top\":1076.5625,\"bottom\":1496.5625,\"height\":420}}"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 light: exactly 20 merged rows",
+      "ok": true,
+      "detail": "20"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 light: all three categories present (login / fetch / event)",
+      "ok": true,
+      "detail": "session,login,fetch,event"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 light: rows are reverse chronological",
+      "ok": true,
+      "detail": "1796309077,1796308557,1796307297,1796306397,1796305497,1796305497,1796301897,1796301897,1796298297,1796298297,1796294697,1796291097,1796287497,1796283897,1796280297,1796276697,1796273097,1796273097,1796265897,1796258697"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 light: deduped history never repeats the active mobile session",
+      "ok": true,
+      "detail": "hist-dup"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 light: current session row is present",
+      "ok": true,
+      "detail": "ses-current"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 light: new-device / new-IP / new-client markers each appear once",
+      "ok": true,
+      "detail": "{\"device\":1,\"ip\":1,\"client\":1}"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 light: numeric 1 does not light up markers",
+      "ok": true,
+      "detail": "numeric flags"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 light: marker text 新设备",
+      "ok": true,
+      "detail": "新设备"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 light: marker text 新 IP",
+      "ok": true,
+      "detail": "新 IP"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 light: marker text 新客户端",
+      "ok": true,
+      "detail": "新客户端"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 light: subscription fetch rows are read-only",
+      "ok": true,
+      "detail": "fetch action"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 light: event rows are read-only",
+      "ok": true,
+      "detail": "event action"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 light: relative time + absolute title + ISO datetime",
+      "ok": true,
+      "detail": "[{\"kind\":\"session\",\"at\":1796309077,\"entry\":null,\"fetch\":null,\"event\":null,\"session\":\"ses-current\",\"current\":\"true\",\"newIp\":null,\"newDevice\":null,\"newClient\":null,\"text\":\"Safari 17 · macOS 当前设备 刚刚 203.0.113.24 · 登录于 6 小时前\",\"timeText\":\"刚刚\",\"timeTitle\":\"2026-12-03 22:44:37\",\"dateTime\":\"2026-12-03T14:44:37.000Z\"},{\"kind\":\"session\",\"at\":1796308557,\"entry\":null,\"fetch\":null,\"event\":null,\"session\":\"ses-mobile\",\"current\":null,\"newIp\":null,\"newDevice\":null,\"newClient\":null,\"text\":\"Safari 17 · iOS 9 分钟前 退出 198.51.100.23 · 登录于 5 小时前\",\"timeText\":\"9 分钟前\",\"timeTitle\":\"2026-12-03 22:35:57\",\"dateTime\":\"2026-12-03T14:35:57.000Z\"}]"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 light: title copy",
+      "ok": true,
+      "detail": "账户动态"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 light: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 light: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":900.171875,\"width\":1200,\"height\":612.390625}"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 light: current device has no sign-out action",
+      "ok": true,
+      "detail": "current action"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 light: other devices keep the inline sign-out action",
+      "ok": true,
+      "detail": "other action"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 light: alert bar visible for suspected fixture",
+      "ok": true,
+      "detail": "alert"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 light: alert title",
+      "ok": true,
+      "detail": "你的订阅可能在被别人使用 多个 IP 拉取 爬虫类客户端 近 24 小时：37 次拉取 最多 4 个 IP 集中在 10 分钟内 重置链接"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 light: alert reasons include multi-IP and crawler UA",
+      "ok": true,
+      "detail": "你的订阅可能在被别人使用 多个 IP 拉取 爬虫类客户端 近 24 小时：37 次拉取 最多 4 个 IP 集中在 10 分钟内 重置链接"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 light: alert counts match the fixture",
+      "ok": true,
+      "detail": "你的订阅可能在被别人使用 多个 IP 拉取 爬虫类客户端 近 24 小时：37 次拉取 最多 4 个 IP 集中在 10 分钟内 重置链接"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 light: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "mixed zh-CN 1440x1000 light: no console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "mixed zh-CN 390x844 dark: page title is account activity",
+      "ok": true,
+      "detail": "账户动态"
+    },
+    {
+      "name": "mixed zh-CN 390x844 dark: list max-height is 420px",
+      "ok": true,
+      "detail": "420px"
+    },
+    {
+      "name": "mixed zh-CN 390x844 dark: list scrolls inside the card",
+      "ok": true,
+      "detail": "{\"scrollHeight\":1336,\"clientHeight\":418,\"scrollWidth\":308,\"clientWidth\":308,\"maxHeight\":\"420px\",\"overflowY\":\"auto\",\"tabIndex\":\"0\",\"rows\":20,\"rect\":{\"top\":1506.625,\"bottom\":1926.625,\"height\":420}}"
+    },
+    {
+      "name": "mixed zh-CN 390x844 dark: list is keyboard focusable",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "mixed zh-CN 390x844 dark: list has no horizontal overflow",
+      "ok": true,
+      "detail": "{\"scrollHeight\":1336,\"clientHeight\":418,\"scrollWidth\":308,\"clientWidth\":308,\"maxHeight\":\"420px\",\"overflowY\":\"auto\",\"tabIndex\":\"0\",\"rows\":20,\"rect\":{\"top\":1506.625,\"bottom\":1926.625,\"height\":420}}"
+    },
+    {
+      "name": "mixed zh-CN 390x844 dark: exactly 20 merged rows",
+      "ok": true,
+      "detail": "20"
+    },
+    {
+      "name": "mixed zh-CN 390x844 dark: all three categories present (login / fetch / event)",
+      "ok": true,
+      "detail": "session,login,fetch,event"
+    },
+    {
+      "name": "mixed zh-CN 390x844 dark: rows are reverse chronological",
+      "ok": true,
+      "detail": "1796309077,1796308557,1796307297,1796306397,1796305497,1796305497,1796301897,1796301897,1796298297,1796298297,1796294697,1796291097,1796287497,1796283897,1796280297,1796276697,1796273097,1796273097,1796265897,1796258697"
+    },
+    {
+      "name": "mixed zh-CN 390x844 dark: deduped history never repeats the active mobile session",
+      "ok": true,
+      "detail": "hist-dup"
+    },
+    {
+      "name": "mixed zh-CN 390x844 dark: current session row is present",
+      "ok": true,
+      "detail": "ses-current"
+    },
+    {
+      "name": "mixed zh-CN 390x844 dark: new-device / new-IP / new-client markers each appear once",
+      "ok": true,
+      "detail": "{\"device\":1,\"ip\":1,\"client\":1}"
+    },
+    {
+      "name": "mixed zh-CN 390x844 dark: numeric 1 does not light up markers",
+      "ok": true,
+      "detail": "numeric flags"
+    },
+    {
+      "name": "mixed zh-CN 390x844 dark: marker text 新设备",
+      "ok": true,
+      "detail": "新设备"
+    },
+    {
+      "name": "mixed zh-CN 390x844 dark: marker text 新 IP",
+      "ok": true,
+      "detail": "新 IP"
+    },
+    {
+      "name": "mixed zh-CN 390x844 dark: marker text 新客户端",
+      "ok": true,
+      "detail": "新客户端"
+    },
+    {
+      "name": "mixed zh-CN 390x844 dark: subscription fetch rows are read-only",
+      "ok": true,
+      "detail": "fetch action"
+    },
+    {
+      "name": "mixed zh-CN 390x844 dark: event rows are read-only",
+      "ok": true,
+      "detail": "event action"
+    },
+    {
+      "name": "mixed zh-CN 390x844 dark: relative time + absolute title + ISO datetime",
+      "ok": true,
+      "detail": "[{\"kind\":\"session\",\"at\":1796309077,\"entry\":null,\"fetch\":null,\"event\":null,\"session\":\"ses-current\",\"current\":\"true\",\"newIp\":null,\"newDevice\":null,\"newClient\":null,\"text\":\"Safari 17 · macOS 当前设备 刚刚 203.0.113.24 · 登录于 6 小时前\",\"timeText\":\"刚刚\",\"timeTitle\":\"2026-12-03 22:44:37\",\"dateTime\":\"2026-12-03T14:44:37.000Z\"},{\"kind\":\"session\",\"at\":1796308557,\"entry\":null,\"fetch\":null,\"event\":null,\"session\":\"ses-mobile\",\"current\":null,\"newIp\":null,\"newDevice\":null,\"newClient\":null,\"text\":\"Safari 17 · iOS 9 分钟前 退出 198.51.100.23 · 登录于 5 小时前\",\"timeText\":\"9 分钟前\",\"timeTitle\":\"2026-12-03 22:35:57\",\"dateTime\":\"2026-12-03T14:35:57.000Z\"}]"
+    },
+    {
+      "name": "mixed zh-CN 390x844 dark: title copy",
+      "ok": true,
+      "detail": "账户动态"
+    },
+    {
+      "name": "mixed zh-CN 390x844 dark: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"theme\":\"dark\",\"dark\":true}"
+    },
+    {
+      "name": "mixed zh-CN 390x844 dark: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":1270.234375,\"width\":342,\"height\":672.390625}"
+    },
+    {
+      "name": "mixed zh-CN 390x844 dark: current device has no sign-out action",
+      "ok": true,
+      "detail": "current action"
+    },
+    {
+      "name": "mixed zh-CN 390x844 dark: other devices keep the inline sign-out action",
+      "ok": true,
+      "detail": "other action"
+    },
+    {
+      "name": "mixed zh-CN 390x844 dark: alert bar visible for suspected fixture",
+      "ok": true,
+      "detail": "alert"
+    },
+    {
+      "name": "mixed zh-CN 390x844 dark: alert title",
+      "ok": true,
+      "detail": "你的订阅可能在被别人使用 多个 IP 拉取 爬虫类客户端 近 24 小时：37 次拉取 最多 4 个 IP 集中在 10 分钟内 重置链接"
+    },
+    {
+      "name": "mixed zh-CN 390x844 dark: alert reasons include multi-IP and crawler UA",
+      "ok": true,
+      "detail": "你的订阅可能在被别人使用 多个 IP 拉取 爬虫类客户端 近 24 小时：37 次拉取 最多 4 个 IP 集中在 10 分钟内 重置链接"
+    },
+    {
+      "name": "mixed zh-CN 390x844 dark: alert counts match the fixture",
+      "ok": true,
+      "detail": "你的订阅可能在被别人使用 多个 IP 拉取 爬虫类客户端 近 24 小时：37 次拉取 最多 4 个 IP 集中在 10 分钟内 重置链接"
+    },
+    {
+      "name": "mixed zh-CN 390x844 dark: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "mixed zh-CN 390x844 dark: no console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "mixed zh-CN 390x844 light: page title is account activity",
+      "ok": true,
+      "detail": "账户动态"
+    },
+    {
+      "name": "mixed zh-CN 390x844 light: list max-height is 420px",
+      "ok": true,
+      "detail": "420px"
+    },
+    {
+      "name": "mixed zh-CN 390x844 light: list scrolls inside the card",
+      "ok": true,
+      "detail": "{\"scrollHeight\":1336,\"clientHeight\":418,\"scrollWidth\":308,\"clientWidth\":308,\"maxHeight\":\"420px\",\"overflowY\":\"auto\",\"tabIndex\":\"0\",\"rows\":20,\"rect\":{\"top\":1506.625,\"bottom\":1926.625,\"height\":420}}"
+    },
+    {
+      "name": "mixed zh-CN 390x844 light: list is keyboard focusable",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "mixed zh-CN 390x844 light: list has no horizontal overflow",
+      "ok": true,
+      "detail": "{\"scrollHeight\":1336,\"clientHeight\":418,\"scrollWidth\":308,\"clientWidth\":308,\"maxHeight\":\"420px\",\"overflowY\":\"auto\",\"tabIndex\":\"0\",\"rows\":20,\"rect\":{\"top\":1506.625,\"bottom\":1926.625,\"height\":420}}"
+    },
+    {
+      "name": "mixed zh-CN 390x844 light: exactly 20 merged rows",
+      "ok": true,
+      "detail": "20"
+    },
+    {
+      "name": "mixed zh-CN 390x844 light: all three categories present (login / fetch / event)",
+      "ok": true,
+      "detail": "session,login,fetch,event"
+    },
+    {
+      "name": "mixed zh-CN 390x844 light: rows are reverse chronological",
+      "ok": true,
+      "detail": "1796309077,1796308557,1796307297,1796306397,1796305497,1796305497,1796301897,1796301897,1796298297,1796298297,1796294697,1796291097,1796287497,1796283897,1796280297,1796276697,1796273097,1796273097,1796265897,1796258697"
+    },
+    {
+      "name": "mixed zh-CN 390x844 light: deduped history never repeats the active mobile session",
+      "ok": true,
+      "detail": "hist-dup"
+    },
+    {
+      "name": "mixed zh-CN 390x844 light: current session row is present",
+      "ok": true,
+      "detail": "ses-current"
+    },
+    {
+      "name": "mixed zh-CN 390x844 light: new-device / new-IP / new-client markers each appear once",
+      "ok": true,
+      "detail": "{\"device\":1,\"ip\":1,\"client\":1}"
+    },
+    {
+      "name": "mixed zh-CN 390x844 light: numeric 1 does not light up markers",
+      "ok": true,
+      "detail": "numeric flags"
+    },
+    {
+      "name": "mixed zh-CN 390x844 light: marker text 新设备",
+      "ok": true,
+      "detail": "新设备"
+    },
+    {
+      "name": "mixed zh-CN 390x844 light: marker text 新 IP",
+      "ok": true,
+      "detail": "新 IP"
+    },
+    {
+      "name": "mixed zh-CN 390x844 light: marker text 新客户端",
+      "ok": true,
+      "detail": "新客户端"
+    },
+    {
+      "name": "mixed zh-CN 390x844 light: subscription fetch rows are read-only",
+      "ok": true,
+      "detail": "fetch action"
+    },
+    {
+      "name": "mixed zh-CN 390x844 light: event rows are read-only",
+      "ok": true,
+      "detail": "event action"
+    },
+    {
+      "name": "mixed zh-CN 390x844 light: relative time + absolute title + ISO datetime",
+      "ok": true,
+      "detail": "[{\"kind\":\"session\",\"at\":1796309077,\"entry\":null,\"fetch\":null,\"event\":null,\"session\":\"ses-current\",\"current\":\"true\",\"newIp\":null,\"newDevice\":null,\"newClient\":null,\"text\":\"Safari 17 · macOS 当前设备 刚刚 203.0.113.24 · 登录于 6 小时前\",\"timeText\":\"刚刚\",\"timeTitle\":\"2026-12-03 22:44:37\",\"dateTime\":\"2026-12-03T14:44:37.000Z\"},{\"kind\":\"session\",\"at\":1796308557,\"entry\":null,\"fetch\":null,\"event\":null,\"session\":\"ses-mobile\",\"current\":null,\"newIp\":null,\"newDevice\":null,\"newClient\":null,\"text\":\"Safari 17 · iOS 9 分钟前 退出 198.51.100.23 · 登录于 5 小时前\",\"timeText\":\"9 分钟前\",\"timeTitle\":\"2026-12-03 22:35:57\",\"dateTime\":\"2026-12-03T14:35:57.000Z\"}]"
+    },
+    {
+      "name": "mixed zh-CN 390x844 light: title copy",
+      "ok": true,
+      "detail": "账户动态"
+    },
+    {
+      "name": "mixed zh-CN 390x844 light: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "mixed zh-CN 390x844 light: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":1270.234375,\"width\":342,\"height\":672.390625}"
+    },
+    {
+      "name": "mixed zh-CN 390x844 light: current device has no sign-out action",
+      "ok": true,
+      "detail": "current action"
+    },
+    {
+      "name": "mixed zh-CN 390x844 light: other devices keep the inline sign-out action",
+      "ok": true,
+      "detail": "other action"
+    },
+    {
+      "name": "mixed zh-CN 390x844 light: alert bar visible for suspected fixture",
+      "ok": true,
+      "detail": "alert"
+    },
+    {
+      "name": "mixed zh-CN 390x844 light: alert title",
+      "ok": true,
+      "detail": "你的订阅可能在被别人使用 多个 IP 拉取 爬虫类客户端 近 24 小时：37 次拉取 最多 4 个 IP 集中在 10 分钟内 重置链接"
+    },
+    {
+      "name": "mixed zh-CN 390x844 light: alert reasons include multi-IP and crawler UA",
+      "ok": true,
+      "detail": "你的订阅可能在被别人使用 多个 IP 拉取 爬虫类客户端 近 24 小时：37 次拉取 最多 4 个 IP 集中在 10 分钟内 重置链接"
+    },
+    {
+      "name": "mixed zh-CN 390x844 light: alert counts match the fixture",
+      "ok": true,
+      "detail": "你的订阅可能在被别人使用 多个 IP 拉取 爬虫类客户端 近 24 小时：37 次拉取 最多 4 个 IP 集中在 10 分钟内 重置链接"
+    },
+    {
+      "name": "mixed zh-CN 390x844 light: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "mixed zh-CN 390x844 light: no console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "mixed en 390x844 light: page title is account activity",
+      "ok": true,
+      "detail": "Account activity"
+    },
+    {
+      "name": "mixed en 390x844 light: list max-height is 420px",
+      "ok": true,
+      "detail": "420px"
+    },
+    {
+      "name": "mixed en 390x844 light: list scrolls inside the card",
+      "ok": true,
+      "detail": "{\"scrollHeight\":1510,\"clientHeight\":418,\"scrollWidth\":308,\"clientWidth\":308,\"maxHeight\":\"420px\",\"overflowY\":\"auto\",\"tabIndex\":\"0\",\"rows\":20,\"rect\":{\"top\":1627.015625,\"bottom\":2047.015625,\"height\":420}}"
+    },
+    {
+      "name": "mixed en 390x844 light: list is keyboard focusable",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "mixed en 390x844 light: list has no horizontal overflow",
+      "ok": true,
+      "detail": "{\"scrollHeight\":1510,\"clientHeight\":418,\"scrollWidth\":308,\"clientWidth\":308,\"maxHeight\":\"420px\",\"overflowY\":\"auto\",\"tabIndex\":\"0\",\"rows\":20,\"rect\":{\"top\":1627.015625,\"bottom\":2047.015625,\"height\":420}}"
+    },
+    {
+      "name": "mixed en 390x844 light: exactly 20 merged rows",
+      "ok": true,
+      "detail": "20"
+    },
+    {
+      "name": "mixed en 390x844 light: all three categories present (login / fetch / event)",
+      "ok": true,
+      "detail": "session,login,fetch,event"
+    },
+    {
+      "name": "mixed en 390x844 light: rows are reverse chronological",
+      "ok": true,
+      "detail": "1796309077,1796308557,1796307297,1796306397,1796305497,1796305497,1796301897,1796301897,1796298297,1796298297,1796294697,1796291097,1796287497,1796283897,1796280297,1796276697,1796273097,1796273097,1796265897,1796258697"
+    },
+    {
+      "name": "mixed en 390x844 light: deduped history never repeats the active mobile session",
+      "ok": true,
+      "detail": "hist-dup"
+    },
+    {
+      "name": "mixed en 390x844 light: current session row is present",
+      "ok": true,
+      "detail": "ses-current"
+    },
+    {
+      "name": "mixed en 390x844 light: new-device / new-IP / new-client markers each appear once",
+      "ok": true,
+      "detail": "{\"device\":1,\"ip\":1,\"client\":1}"
+    },
+    {
+      "name": "mixed en 390x844 light: numeric 1 does not light up markers",
+      "ok": true,
+      "detail": "numeric flags"
+    },
+    {
+      "name": "mixed en 390x844 light: marker text New device",
+      "ok": true,
+      "detail": "New device"
+    },
+    {
+      "name": "mixed en 390x844 light: marker text New IP",
+      "ok": true,
+      "detail": "New IP"
+    },
+    {
+      "name": "mixed en 390x844 light: marker text New client",
+      "ok": true,
+      "detail": "New client"
+    },
+    {
+      "name": "mixed en 390x844 light: subscription fetch rows are read-only",
+      "ok": true,
+      "detail": "fetch action"
+    },
+    {
+      "name": "mixed en 390x844 light: event rows are read-only",
+      "ok": true,
+      "detail": "event action"
+    },
+    {
+      "name": "mixed en 390x844 light: relative time + absolute title + ISO datetime",
+      "ok": true,
+      "detail": "[{\"kind\":\"session\",\"at\":1796309077,\"entry\":null,\"fetch\":null,\"event\":null,\"session\":\"ses-current\",\"current\":\"true\",\"newIp\":null,\"newDevice\":null,\"newClient\":null,\"text\":\"Safari 17 · macOS This device Just now 203.0.113.24 · Signed in 6 hours ago\",\"timeText\":\"Just now\",\"timeTitle\":\"2026-12-03 22:44:37\",\"dateTime\":\"2026-12-03T14:44:37.000Z\"},{\"kind\":\"session\",\"at\":1796308557,\"entry\":null,\"fetch\":null,\"event\":null,\"session\":\"ses-mobile\",\"current\":null,\"newIp\":null,\"newDevice\":null,\"newClient\":null,\"text\":\"Safari 17 · iOS 9 minutes ago Sign out 198.51.100.23 · Signed in 5 hours ago\",\"timeText\":\"9 minutes ago\",\"timeTitle\":\"2026-12-03 22:35:57\",\"dateTime\":\"2026-12-03T14:35:57.000Z\"}]"
+    },
+    {
+      "name": "mixed en 390x844 light: title copy",
+      "ok": true,
+      "detail": "Account activity"
+    },
+    {
+      "name": "mixed en 390x844 light: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "mixed en 390x844 light: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":1342.234375,\"width\":342,\"height\":720.78125}"
+    },
+    {
+      "name": "mixed en 390x844 light: current device has no sign-out action",
+      "ok": true,
+      "detail": "current action"
+    },
+    {
+      "name": "mixed en 390x844 light: other devices keep the inline sign-out action",
+      "ok": true,
+      "detail": "other action"
+    },
+    {
+      "name": "mixed en 390x844 light: alert bar visible for suspected fixture",
+      "ok": true,
+      "detail": "alert"
+    },
+    {
+      "name": "mixed en 390x844 light: alert title",
+      "ok": true,
+      "detail": "Your subscription may be used by someone else Fetched from multiple IPs Crawler user agent Last 24 h: 37 fetches Up to 4 IPs within 10 min Reset link"
+    },
+    {
+      "name": "mixed en 390x844 light: alert reasons include multi-IP and crawler UA",
+      "ok": true,
+      "detail": "Your subscription may be used by someone else Fetched from multiple IPs Crawler user agent Last 24 h: 37 fetches Up to 4 IPs within 10 min Reset link"
+    },
+    {
+      "name": "mixed en 390x844 light: alert counts match the fixture",
+      "ok": true,
+      "detail": "Your subscription may be used by someone else Fetched from multiple IPs Crawler user agent Last 24 h: 37 fetches Up to 4 IPs within 10 min Reset link"
+    },
+    {
+      "name": "mixed en 390x844 light: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "mixed en 390x844 light: no console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "state empty zh-CN 1440x1000 light: no scroll container outside the data state",
+      "ok": true,
+      "detail": "list"
+    },
+    {
+      "name": "state empty zh-CN 1440x1000 light: empty copy",
+      "ok": true,
+      "detail": "账户动态 一键防护 还没有账户动态"
+    },
+    {
+      "name": "state empty zh-CN 1440x1000 light: empty state is not clipped",
+      "ok": true,
+      "detail": "clip"
+    },
+    {
+      "name": "state empty zh-CN 1440x1000 light: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "state empty zh-CN 1440x1000 light: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":900.171875,\"width\":1200,\"height\":196.390625}"
+    },
+    {
+      "name": "state empty zh-CN 1440x1000 light: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "state empty zh-CN 1440x1000 light: no unexpected console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "state empty zh-CN 390x844 dark: no scroll container outside the data state",
+      "ok": true,
+      "detail": "list"
+    },
+    {
+      "name": "state empty zh-CN 390x844 dark: empty copy",
+      "ok": true,
+      "detail": "账户动态 一键防护 还没有账户动态"
+    },
+    {
+      "name": "state empty zh-CN 390x844 dark: empty state is not clipped",
+      "ok": true,
+      "detail": "clip"
+    },
+    {
+      "name": "state empty zh-CN 390x844 dark: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"theme\":\"dark\",\"dark\":true}"
+    },
+    {
+      "name": "state empty zh-CN 390x844 dark: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":1270.234375,\"width\":342,\"height\":208.390625}"
+    },
+    {
+      "name": "state empty zh-CN 390x844 dark: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "state empty zh-CN 390x844 dark: no unexpected console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "state error zh-CN 1440x1000 light: no scroll container outside the data state",
+      "ok": true,
+      "detail": "list"
+    },
+    {
+      "name": "state error zh-CN 1440x1000 light: error title",
+      "ok": true,
+      "detail": "账户动态 一键防护 账户动态加载失败 无法连接数据库，请稍后重试 重试"
+    },
+    {
+      "name": "state error zh-CN 1440x1000 light: error surfaces backend reason",
+      "ok": true,
+      "detail": "账户动态 一键防护 账户动态加载失败 无法连接数据库，请稍后重试 重试"
+    },
+    {
+      "name": "state error zh-CN 1440x1000 light: retry action is available",
+      "ok": true,
+      "detail": "retry"
+    },
+    {
+      "name": "state error zh-CN 1440x1000 light: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "state error zh-CN 1440x1000 light: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":900.171875,\"width\":1200,\"height\":261.140625}"
+    },
+    {
+      "name": "state error zh-CN 1440x1000 light: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "state error zh-CN 1440x1000 light: no unexpected console errors",
+      "ok": true,
+      "detail": "Failed to load resource: the server responded with a status of 500 (Internal Server Error) | Failed to load resource: the server responded with a status of 500 (Internal Server Error) | Failed to load resource: the server responded with a status of 500 (Internal Server Error) | Failed to load resource: the server responded with a status of 500 (Internal Server Error) | Failed to load resource: the server responded with a status of 500 (Internal Server Error) | Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+    },
+    {
+      "name": "state error zh-CN 390x844 light: no scroll container outside the data state",
+      "ok": true,
+      "detail": "list"
+    },
+    {
+      "name": "state error zh-CN 390x844 light: error title",
+      "ok": true,
+      "detail": "账户动态 一键防护 账户动态加载失败 无法连接数据库，请稍后重试 重试"
+    },
+    {
+      "name": "state error zh-CN 390x844 light: error surfaces backend reason",
+      "ok": true,
+      "detail": "账户动态 一键防护 账户动态加载失败 无法连接数据库，请稍后重试 重试"
+    },
+    {
+      "name": "state error zh-CN 390x844 light: retry action is available",
+      "ok": true,
+      "detail": "retry"
+    },
+    {
+      "name": "state error zh-CN 390x844 light: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "state error zh-CN 390x844 light: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":1270.234375,\"width\":342,\"height\":285.140625}"
+    },
+    {
+      "name": "state error zh-CN 390x844 light: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "state error zh-CN 390x844 light: no unexpected console errors",
+      "ok": true,
+      "detail": "Failed to load resource: the server responded with a status of 500 (Internal Server Error) | Failed to load resource: the server responded with a status of 500 (Internal Server Error) | Failed to load resource: the server responded with a status of 500 (Internal Server Error) | Failed to load resource: the server responded with a status of 500 (Internal Server Error) | Failed to load resource: the server responded with a status of 500 (Internal Server Error) | Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+    },
+    {
+      "name": "protect success zh-CN 1440x1000 light: confirm title",
+      "ok": true,
+      "detail": "一键防护？ 所有其他设备下线，订阅链接重置；当前设备保持登录，旧链接需要重新导入。 取消 确认防护"
+    },
+    {
+      "name": "protect success zh-CN 1440x1000 light: confirm copy names both consequences",
+      "ok": true,
+      "detail": "一键防护？ 所有其他设备下线，订阅链接重置；当前设备保持登录，旧链接需要重新导入。 取消 确认防护"
+    },
+    {
+      "name": "protect success zh-CN 1440x1000 light: confirm copy keeps the current device signed in",
+      "ok": true,
+      "detail": "一键防护？ 所有其他设备下线，订阅链接重置；当前设备保持登录，旧链接需要重新导入。 取消 确认防护"
+    },
+    {
+      "name": "protect success zh-CN 1440x1000 light: confirm action is visible",
+      "ok": true,
+      "detail": "一键防护？ 所有其他设备下线，订阅链接重置；当前设备保持登录，旧链接需要重新导入。 取消 确认防护"
+    },
+    {
+      "name": "protect success zh-CN 1440x1000 light: confirm height >= 40 at 390",
+      "ok": true,
+      "detail": "32"
+    },
+    {
+      "name": "protect success zh-CN 1440x1000 light: success toast",
+      "ok": true,
+      "detail": "已开启防护：2 台其他设备已下线，订阅链接已重置"
+    },
+    {
+      "name": "protect success zh-CN 1440x1000 light: revoke runs before reset",
+      "ok": true,
+      "detail": "revoke,reset"
+    },
+    {
+      "name": "protect success zh-CN 1440x1000 light: sessions refreshed after success",
+      "ok": true,
+      "detail": "2"
+    },
+    {
+      "name": "protect success zh-CN 1440x1000 light: summary refreshed after success",
+      "ok": true,
+      "detail": "2"
+    },
+    {
+      "name": "protect success zh-CN 1440x1000 light: subscription URL is the new one",
+      "ok": true,
+      "detail": "{\"resetCount\":1,\"url\":\"http://127.0.0.1:56100/api/v1/sub/reset-1\"}"
+    },
+    {
+      "name": "protect success zh-CN 1440x1000 light: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "protect success zh-CN 1440x1000 light: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":468.171875,\"width\":1200,\"height\":532}"
+    },
+    {
+      "name": "protect success zh-CN 1440x1000 light: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "protect success zh-CN 1440x1000 light: no unexpected console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "protect success zh-CN 390x844 dark: protect trigger height >= 40 at 390",
+      "ok": true,
+      "detail": "40"
+    },
+    {
+      "name": "protect success zh-CN 390x844 dark: confirm title",
+      "ok": true,
+      "detail": "一键防护？ 所有其他设备下线，订阅链接重置；当前设备保持登录，旧链接需要重新导入。 取消 确认防护"
+    },
+    {
+      "name": "protect success zh-CN 390x844 dark: confirm copy names both consequences",
+      "ok": true,
+      "detail": "一键防护？ 所有其他设备下线，订阅链接重置；当前设备保持登录，旧链接需要重新导入。 取消 确认防护"
+    },
+    {
+      "name": "protect success zh-CN 390x844 dark: confirm copy keeps the current device signed in",
+      "ok": true,
+      "detail": "一键防护？ 所有其他设备下线，订阅链接重置；当前设备保持登录，旧链接需要重新导入。 取消 确认防护"
+    },
+    {
+      "name": "protect success zh-CN 390x844 dark: confirm action is visible",
+      "ok": true,
+      "detail": "一键防护？ 所有其他设备下线，订阅链接重置；当前设备保持登录，旧链接需要重新导入。 取消 确认防护"
+    },
+    {
+      "name": "protect success zh-CN 390x844 dark: confirm height >= 40 at 390",
+      "ok": true,
+      "detail": "40"
+    },
+    {
+      "name": "protect success zh-CN 390x844 dark: focus moves into the confirm dialog",
+      "ok": true,
+      "detail": "focus"
+    },
+    {
+      "name": "protect success zh-CN 390x844 dark: Escape returns focus to the trigger",
+      "ok": true,
+      "detail": "focus return"
+    },
+    {
+      "name": "protect success zh-CN 390x844 dark: success toast",
+      "ok": true,
+      "detail": "已开启防护：2 台其他设备已下线，订阅链接已重置"
+    },
+    {
+      "name": "protect success zh-CN 390x844 dark: revoke runs before reset",
+      "ok": true,
+      "detail": "revoke,reset"
+    },
+    {
+      "name": "protect success zh-CN 390x844 dark: sessions refreshed after success",
+      "ok": true,
+      "detail": "2"
+    },
+    {
+      "name": "protect success zh-CN 390x844 dark: summary refreshed after success",
+      "ok": true,
+      "detail": "2"
+    },
+    {
+      "name": "protect success zh-CN 390x844 dark: subscription URL is the new one",
+      "ok": true,
+      "detail": "{\"resetCount\":1,\"url\":\"http://127.0.0.1:56100/api/v1/sub/reset-1\"}"
+    },
+    {
+      "name": "protect success zh-CN 390x844 dark: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"theme\":\"dark\",\"dark\":true}"
+    },
+    {
+      "name": "protect success zh-CN 390x844 dark: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":244.234375,\"width\":342,\"height\":544}"
+    },
+    {
+      "name": "protect success zh-CN 390x844 dark: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "protect success zh-CN 390x844 dark: no unexpected console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "protect revoke-fail zh-CN 1440x1000 light: confirm title",
+      "ok": true,
+      "detail": "一键防护？ 所有其他设备下线，订阅链接重置；当前设备保持登录，旧链接需要重新导入。 取消 确认防护"
+    },
+    {
+      "name": "protect revoke-fail zh-CN 1440x1000 light: confirm copy names both consequences",
+      "ok": true,
+      "detail": "一键防护？ 所有其他设备下线，订阅链接重置；当前设备保持登录，旧链接需要重新导入。 取消 确认防护"
+    },
+    {
+      "name": "protect revoke-fail zh-CN 1440x1000 light: confirm copy keeps the current device signed in",
+      "ok": true,
+      "detail": "一键防护？ 所有其他设备下线，订阅链接重置；当前设备保持登录，旧链接需要重新导入。 取消 确认防护"
+    },
+    {
+      "name": "protect revoke-fail zh-CN 1440x1000 light: confirm action is visible",
+      "ok": true,
+      "detail": "一键防护？ 所有其他设备下线，订阅链接重置；当前设备保持登录，旧链接需要重新导入。 取消 确认防护"
+    },
+    {
+      "name": "protect revoke-fail zh-CN 1440x1000 light: confirm height >= 40 at 390",
+      "ok": true,
+      "detail": "32"
+    },
+    {
+      "name": "protect revoke-fail zh-CN 1440x1000 light: revoke failure is explicit",
+      "ok": true,
+      "detail": "一键防护？ 所有其他设备下线，订阅链接重置；当前设备保持登录，旧链接需要重新导入。 退出其他设备失败：无法断开其他会话；订阅链接未重置。 取消 确认防护"
+    },
+    {
+      "name": "protect revoke-fail zh-CN 1440x1000 light: revoke failure says the link was not reset",
+      "ok": true,
+      "detail": "一键防护？ 所有其他设备下线，订阅链接重置；当前设备保持登录，旧链接需要重新导入。 退出其他设备失败：无法断开其他会话；订阅链接未重置。 取消 确认防护"
+    },
+    {
+      "name": "protect revoke-fail zh-CN 1440x1000 light: reset was not called after revoke failure",
+      "ok": true,
+      "detail": "revoke"
+    },
+    {
+      "name": "protect revoke-fail zh-CN 1440x1000 light: dialog stays open on failure",
+      "ok": true,
+      "detail": "open"
+    },
+    {
+      "name": "protect revoke-fail zh-CN 1440x1000 light: revoke failure toast",
+      "ok": true,
+      "detail": "退出其他设备失败：无法断开其他会话；订阅链接未重置。"
+    },
+    {
+      "name": "protect revoke-fail zh-CN 1440x1000 light: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "protect revoke-fail zh-CN 1440x1000 light: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":900.171875,\"width\":1200,\"height\":612.390625}"
+    },
+    {
+      "name": "protect revoke-fail zh-CN 1440x1000 light: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "protect revoke-fail zh-CN 1440x1000 light: no unexpected console errors",
+      "ok": true,
+      "detail": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+    },
+    {
+      "name": "protect reset-fail zh-CN 390x844 light: protect trigger height >= 40 at 390",
+      "ok": true,
+      "detail": "40"
+    },
+    {
+      "name": "protect reset-fail zh-CN 390x844 light: confirm title",
+      "ok": true,
+      "detail": "一键防护？ 所有其他设备下线，订阅链接重置；当前设备保持登录，旧链接需要重新导入。 取消 确认防护"
+    },
+    {
+      "name": "protect reset-fail zh-CN 390x844 light: confirm copy names both consequences",
+      "ok": true,
+      "detail": "一键防护？ 所有其他设备下线，订阅链接重置；当前设备保持登录，旧链接需要重新导入。 取消 确认防护"
+    },
+    {
+      "name": "protect reset-fail zh-CN 390x844 light: confirm copy keeps the current device signed in",
+      "ok": true,
+      "detail": "一键防护？ 所有其他设备下线，订阅链接重置；当前设备保持登录，旧链接需要重新导入。 取消 确认防护"
+    },
+    {
+      "name": "protect reset-fail zh-CN 390x844 light: confirm action is visible",
+      "ok": true,
+      "detail": "一键防护？ 所有其他设备下线，订阅链接重置；当前设备保持登录，旧链接需要重新导入。 取消 确认防护"
+    },
+    {
+      "name": "protect reset-fail zh-CN 390x844 light: confirm height >= 40 at 390",
+      "ok": true,
+      "detail": "40"
+    },
+    {
+      "name": "protect reset-fail zh-CN 390x844 light: reset failure is explicit",
+      "ok": true,
+      "detail": "一键防护？ 所有其他设备下线，订阅链接重置；当前设备保持登录，旧链接需要重新导入。 其他设备已下线，但订阅链接重置失败：订阅密钥写入失败。请重试「重置链接」。 取消 确认防护"
+    },
+    {
+      "name": "protect reset-fail zh-CN 390x844 light: both steps ran",
+      "ok": true,
+      "detail": "revoke,reset"
+    },
+    {
+      "name": "protect reset-fail zh-CN 390x844 light: revocation refresh runs after partial failure",
+      "ok": true,
+      "detail": "2"
+    },
+    {
+      "name": "protect reset-fail zh-CN 390x844 light: dialog stays open on failure",
+      "ok": true,
+      "detail": "open"
+    },
+    {
+      "name": "protect reset-fail zh-CN 390x844 light: reset failure toast",
+      "ok": true,
+      "detail": "其他设备已下线，但订阅链接重置失败：订阅密钥写入失败。请重试「重置链接」。"
+    },
+    {
+      "name": "protect reset-fail zh-CN 390x844 light: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"theme\":\"light\",\"dark\":false}"
+    },
+    {
+      "name": "protect reset-fail zh-CN 390x844 light: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":386.234375,\"width\":342,\"height\":712.390625}"
+    },
+    {
+      "name": "protect reset-fail zh-CN 390x844 light: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "protect reset-fail zh-CN 390x844 light: no unexpected console errors",
+      "ok": true,
+      "detail": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+    },
+    {
+      "name": "alert dismiss zh-CN 1440x1000 light: warning copy",
+      "ok": true,
+      "detail": "你的订阅可能在被别人使用 多个 IP 拉取 爬虫类客户端 近 24 小时：37 次拉取 最多 4 个 IP 集中在 10 分钟内 重置链接"
+    },
+    {
+      "name": "alert dismiss zh-CN 1440x1000 light: reasons",
+      "ok": true,
+      "detail": "你的订阅可能在被别人使用 多个 IP 拉取 爬虫类客户端 近 24 小时：37 次拉取 最多 4 个 IP 集中在 10 分钟内 重置链接"
+    },
+    {
+      "name": "alert dismiss zh-CN 1440x1000 light: counts",
+      "ok": true,
+      "detail": "你的订阅可能在被别人使用 多个 IP 拉取 爬虫类客户端 近 24 小时：37 次拉取 最多 4 个 IP 集中在 10 分钟内 重置链接"
+    },
+    {
+      "name": "alert dismiss zh-CN 1440x1000 light: warning does not block or open a dialog",
+      "ok": true,
+      "detail": "dialog"
+    },
+    {
+      "name": "alert dismiss zh-CN 1440x1000 light: dismiss hides the bar",
+      "ok": true,
+      "detail": "closed"
+    },
+    {
+      "name": "alert dismiss zh-CN 1440x1000 light: dismissal is session-scoped (survives reload)",
+      "ok": true,
+      "detail": "after reload"
+    },
+    {
+      "name": "alert dismiss zh-CN 1440x1000 light: quick reset opens the reset confirmation",
+      "ok": true,
+      "detail": "重置订阅链接？ 旧链接会立即失效，已导入旧链接的设备需要重新导入新链接才能继续同步。 取消 确认重置"
+    },
+    {
+      "name": "alert dismiss zh-CN 1440x1000 light: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "alert dismiss zh-CN 1440x1000 light: no console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "alert dismiss zh-CN 390x844 dark: warning copy",
+      "ok": true,
+      "detail": "你的订阅可能在被别人使用 多个 IP 拉取 爬虫类客户端 近 24 小时：37 次拉取 最多 4 个 IP 集中在 10 分钟内 重置链接"
+    },
+    {
+      "name": "alert dismiss zh-CN 390x844 dark: reasons",
+      "ok": true,
+      "detail": "你的订阅可能在被别人使用 多个 IP 拉取 爬虫类客户端 近 24 小时：37 次拉取 最多 4 个 IP 集中在 10 分钟内 重置链接"
+    },
+    {
+      "name": "alert dismiss zh-CN 390x844 dark: counts",
+      "ok": true,
+      "detail": "你的订阅可能在被别人使用 多个 IP 拉取 爬虫类客户端 近 24 小时：37 次拉取 最多 4 个 IP 集中在 10 分钟内 重置链接"
+    },
+    {
+      "name": "alert dismiss zh-CN 390x844 dark: warning does not block or open a dialog",
+      "ok": true,
+      "detail": "dialog"
+    },
+    {
+      "name": "alert dismiss zh-CN 390x844 dark: me-subscription-alert-reset height >= 40 at 390",
+      "ok": true,
+      "detail": "40"
+    },
+    {
+      "name": "alert dismiss zh-CN 390x844 dark: me-subscription-alert-dismiss height >= 40 at 390",
+      "ok": true,
+      "detail": "40"
+    },
+    {
+      "name": "alert dismiss zh-CN 390x844 dark: dismiss hides the bar",
+      "ok": true,
+      "detail": "closed"
+    },
+    {
+      "name": "alert dismiss zh-CN 390x844 dark: dismissal is session-scoped (survives reload)",
+      "ok": true,
+      "detail": "after reload"
+    },
+    {
+      "name": "alert dismiss zh-CN 390x844 dark: quick reset opens the reset confirmation",
+      "ok": true,
+      "detail": "重置订阅链接？ 旧链接会立即失效，已导入旧链接的设备需要重新导入新链接才能继续同步。 取消 确认重置"
+    },
+    {
+      "name": "alert dismiss zh-CN 390x844 dark: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "alert dismiss zh-CN 390x844 dark: no console errors",
+      "ok": true,
+      "detail": "none"
+    }
+  ],
+  "metrics": {
+    "mixed-zh-CN-1440-dark": {
+      "rows": 20,
+      "geo": {
+        "scrollHeight": 1245,
+        "clientHeight": 418,
+        "scrollWidth": 1166,
+        "clientWidth": 1166,
+        "maxHeight": "420px",
+        "overflowY": "auto",
+        "tabIndex": "0",
+        "rows": 20,
+        "rect": {
+          "top": 1076.5625,
+          "bottom": 1496.5625,
+          "height": 420
+        }
+      },
+      "size": {
+        "innerWidth": 1440,
+        "scrollWidth": 1440,
+        "mainScrollWidth": 1384,
+        "mainClientWidth": 1384,
+        "theme": "dark",
+        "dark": true
+      },
+      "cardBox": {
+        "x": 148,
+        "y": 900.171875,
+        "width": 1200,
+        "height": 612.390625
+      }
+    },
+    "mixed-zh-CN-1440-light": {
+      "rows": 20,
+      "geo": {
+        "scrollHeight": 1245,
+        "clientHeight": 418,
+        "scrollWidth": 1166,
+        "clientWidth": 1166,
+        "maxHeight": "420px",
+        "overflowY": "auto",
+        "tabIndex": "0",
+        "rows": 20,
+        "rect": {
+          "top": 1076.5625,
+          "bottom": 1496.5625,
+          "height": 420
+        }
+      },
+      "size": {
+        "innerWidth": 1440,
+        "scrollWidth": 1440,
+        "mainScrollWidth": 1384,
+        "mainClientWidth": 1384,
+        "theme": "light",
+        "dark": false
+      },
+      "cardBox": {
+        "x": 148,
+        "y": 900.171875,
+        "width": 1200,
+        "height": 612.390625
+      }
+    },
+    "mixed-zh-CN-390-dark": {
+      "rows": 20,
+      "geo": {
+        "scrollHeight": 1336,
+        "clientHeight": 418,
+        "scrollWidth": 308,
+        "clientWidth": 308,
+        "maxHeight": "420px",
+        "overflowY": "auto",
+        "tabIndex": "0",
+        "rows": 20,
+        "rect": {
+          "top": 1506.625,
+          "bottom": 1926.625,
+          "height": 420
+        }
+      },
+      "size": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390,
+        "theme": "dark",
+        "dark": true
+      },
+      "cardBox": {
+        "x": 24,
+        "y": 1270.234375,
+        "width": 342,
+        "height": 672.390625
+      }
+    },
+    "mixed-zh-CN-390-light": {
+      "rows": 20,
+      "geo": {
+        "scrollHeight": 1336,
+        "clientHeight": 418,
+        "scrollWidth": 308,
+        "clientWidth": 308,
+        "maxHeight": "420px",
+        "overflowY": "auto",
+        "tabIndex": "0",
+        "rows": 20,
+        "rect": {
+          "top": 1506.625,
+          "bottom": 1926.625,
+          "height": 420
+        }
+      },
+      "size": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390,
+        "theme": "light",
+        "dark": false
+      },
+      "cardBox": {
+        "x": 24,
+        "y": 1270.234375,
+        "width": 342,
+        "height": 672.390625
+      }
+    },
+    "mixed-en-390-light": {
+      "rows": 20,
+      "geo": {
+        "scrollHeight": 1510,
+        "clientHeight": 418,
+        "scrollWidth": 308,
+        "clientWidth": 308,
+        "maxHeight": "420px",
+        "overflowY": "auto",
+        "tabIndex": "0",
+        "rows": 20,
+        "rect": {
+          "top": 1627.015625,
+          "bottom": 2047.015625,
+          "height": 420
+        }
+      },
+      "size": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390,
+        "theme": "light",
+        "dark": false
+      },
+      "cardBox": {
+        "x": 24,
+        "y": 1342.234375,
+        "width": 342,
+        "height": 720.78125
+      }
+    },
+    "empty-zh-CN-1440-light": {
+      "text": "账户动态 一键防护 还没有账户动态",
+      "size": {
+        "innerWidth": 1440,
+        "scrollWidth": 1440,
+        "mainScrollWidth": 1384,
+        "mainClientWidth": 1384,
+        "theme": "light",
+        "dark": false
+      },
+      "cardBox": {
+        "x": 148,
+        "y": 900.171875,
+        "width": 1200,
+        "height": 196.390625
+      }
+    },
+    "empty-zh-CN-390-dark": {
+      "text": "账户动态 一键防护 还没有账户动态",
+      "size": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390,
+        "theme": "dark",
+        "dark": true
+      },
+      "cardBox": {
+        "x": 24,
+        "y": 1270.234375,
+        "width": 342,
+        "height": 208.390625
+      }
+    },
+    "error-zh-CN-1440-light": {
+      "text": "账户动态 一键防护 账户动态加载失败 无法连接数据库，请稍后重试 重试",
+      "size": {
+        "innerWidth": 1440,
+        "scrollWidth": 1440,
+        "mainScrollWidth": 1384,
+        "mainClientWidth": 1384,
+        "theme": "light",
+        "dark": false
+      },
+      "cardBox": {
+        "x": 148,
+        "y": 900.171875,
+        "width": 1200,
+        "height": 261.140625
+      }
+    },
+    "error-zh-CN-390-light": {
+      "text": "账户动态 一键防护 账户动态加载失败 无法连接数据库，请稍后重试 重试",
+      "size": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390,
+        "theme": "light",
+        "dark": false
+      },
+      "cardBox": {
+        "x": 24,
+        "y": 1270.234375,
+        "width": 342,
+        "height": 285.140625
+      }
+    },
+    "protect-success-zh-CN-1440-light": {
+      "calls": [
+        "revoke",
+        "reset"
+      ],
+      "getSessions": 2,
+      "getSummary": 2,
+      "resetCount": 1,
+      "size": {
+        "innerWidth": 1440,
+        "scrollWidth": 1440,
+        "mainScrollWidth": 1384,
+        "mainClientWidth": 1384,
+        "theme": "light",
+        "dark": false
+      },
+      "cardBox": {
+        "x": 148,
+        "y": 468.171875,
+        "width": 1200,
+        "height": 532
+      }
+    },
+    "protect-success-zh-CN-390-dark": {
+      "calls": [
+        "revoke",
+        "reset"
+      ],
+      "getSessions": 2,
+      "getSummary": 2,
+      "resetCount": 1,
+      "size": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390,
+        "theme": "dark",
+        "dark": true
+      },
+      "cardBox": {
+        "x": 24,
+        "y": 244.234375,
+        "width": 342,
+        "height": 544
+      }
+    },
+    "protect-revoke-fail-zh-CN-1440-light": {
+      "calls": [
+        "revoke"
+      ],
+      "getSessions": 2,
+      "getSummary": 1,
+      "resetCount": 0,
+      "size": {
+        "innerWidth": 1440,
+        "scrollWidth": 1440,
+        "mainScrollWidth": 1384,
+        "mainClientWidth": 1384,
+        "theme": "light",
+        "dark": false
+      },
+      "cardBox": {
+        "x": 148,
+        "y": 900.171875,
+        "width": 1200,
+        "height": 612.390625
+      }
+    },
+    "protect-reset-fail-zh-CN-390-light": {
+      "calls": [
+        "revoke",
+        "reset"
+      ],
+      "getSessions": 2,
+      "getSummary": 1,
+      "resetCount": 0,
+      "size": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390,
+        "theme": "light",
+        "dark": false
+      },
+      "cardBox": {
+        "x": 24,
+        "y": 386.234375,
+        "width": 342,
+        "height": 712.390625
+      }
+    }
+  }
+}

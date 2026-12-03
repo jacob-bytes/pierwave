@@ -11,17 +11,6 @@ import {
   SearchXIcon,
   ServerIcon,
 } from "lucide-react";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogMedia,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -43,14 +32,13 @@ import {
 import { useMeShellSummary } from "@/lib/meShell";
 import { EmptyState } from "@/components/common";
 import { SubscriptionQrDialog } from "@/components/subscriptions/SubscriptionQrDialog";
-import { SubscriptionActivityCard } from "@/components/me/SubscriptionActivityCard";
+import { ResetSubscriptionDialog } from "@/components/me/ResetSubscriptionDialog";
 import {
   NodeStatusRow,
   NodeStatusSummary,
 } from "@/components/me/MeNodeStatus";
 import type { MeSummary } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
-import { errorText } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import { absoluteSubscriptionUrl } from "@/lib/meSubscription";
 import { nodeStatusById } from "@/lib/meNodeInsights";
@@ -66,7 +54,7 @@ import {
   type MeNodeSort,
 } from "@/lib/meNodeFilter";
 import { useFocusReturn } from "@/lib/focusReturn";
-import { useMeNodeStatus, useResetSubscription } from "@/lib/queries";
+import { useMeNodeStatus } from "@/lib/queries";
 import {
   SUBSCRIPTION_CLIENTS,
   buildSubscriptionDeepLink,
@@ -594,68 +582,6 @@ function NodesCard({ summary }: { summary: MeSummary }) {
   );
 }
 
-function ResetSubscriptionDialog({
-  open,
-  onOpenChange,
-  username,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  username: string;
-}) {
-  useI18n();
-  const reset = useResetSubscription();
-
-  return (
-    <AlertDialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next && reset.isPending) return;
-        onOpenChange(next);
-      }}
-    >
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogMedia className="bg-warning/10 text-warning">
-            <RotateCcwIcon className="size-5" aria-hidden="true" />
-          </AlertDialogMedia>
-          <AlertDialogTitle>
-            {t("me.subscription.resetTitle")}
-          </AlertDialogTitle>
-          <AlertDialogDescription>
-            {t("me.subscription.resetDesc")}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={reset.isPending}>
-            {t("common.cancel")}
-          </AlertDialogCancel>
-          <AlertDialogAction
-            variant="destructive-solid"
-            disabled={reset.isPending}
-            onClick={(event) => {
-              event.preventDefault();
-              reset.mutate(undefined, {
-                onSuccess: () => {
-                  toast.success(t("me.subscription.resetSuccess", { username }));
-                  onOpenChange(false);
-                },
-                onError: (error) => {
-                  toast.error(
-                    errorText(error, t("me.subscription.resetError")),
-                  );
-                },
-              });
-            }}
-          >
-            {t("me.subscription.resetAction")}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  );
-}
-
 /** 我的订阅：订阅链接（格式 / 客户端 / 复制 / 二维码 / 重置）+ 节点搜索与筛选。 */
 export default function MeSubscriptionPage() {
   useI18n();
@@ -672,7 +598,6 @@ export default function MeSubscriptionPage() {
           setResetOpen(true);
         }}
       />
-      <SubscriptionActivityCard />
       <NodesCard summary={summary} />
       <ResetSubscriptionDialog
         open={resetOpen}

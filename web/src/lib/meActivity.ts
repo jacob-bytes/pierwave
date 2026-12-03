@@ -1,11 +1,11 @@
 /**
- * 用户端「订阅动态」与「登录记录」两张卡的纯逻辑（不依赖 React）。
+ * 用户端账户动态（登录 / 订阅拉取 / 断流恢复）的纯逻辑（不依赖 React）。
  *
- * 后端只给原始值：客户端类型、浏览器 / 系统解析结果、Unix 秒与两个布尔
- * 标记。这里集中处理：
+ * 后端只给原始值：客户端类型、浏览器 / 系统解析结果、Unix 秒与布尔标记。
+ * 这里集中处理：
  * - 客户端白名单与 i18n 键（未知值回落到 `other`，不把后端字面量塞进 UI）；
- * - 「新客户端 / 新 IP」严格只认 `true`（`1`、`"true"` 都不算，避免旧数据
- *   或错误序列化把标记点亮）；
+ * - 「新设备 / 新客户端 / 新 IP」严格只认 `true`（`1`、`"true"` 都不算，
+ *   避免旧数据或错误序列化把标记点亮）；
  * - 缺失字段统一显示 `—`，时间同时给出相对文案与绝对时间（absolute 用于
  *   `title`，绝不把 19 位时间戳直接摊在行内）。
  *
@@ -19,13 +19,6 @@ export const SUBSCRIPTION_FETCHES_LIMIT = 50;
 
 /** 登录记录默认 / 上限条数，与 `GET /api/v1/me/login-history` 一致。 */
 export const LOGIN_HISTORY_LIMIT = 50;
-
-/**
- * 订阅动态卡「首屏可读」的条数：列表限高到约 5 行，更多记录在卡内滚动。
- *
- * 这个值不参与后端筛选（仍一次拉 50 条），只描述视觉上的默认可见行数。
- */
-export const SUBSCRIPTION_ACTIVITY_VISIBLE_ROWS = 5;
 
 /** 后端 `client` 的白名单，顺序即 UI 回退顺序。 */
 export const SUBSCRIPTION_FETCH_CLIENTS = [
@@ -89,6 +82,16 @@ export function isNewClient(value: unknown): value is true {
 
 /** 「新 IP」标记只认布尔 `true`。 */
 export function isNewIp(value: unknown): value is true {
+  return value === true;
+}
+
+/**
+ * 「新设备」标记只认布尔 `true`。
+ *
+ * 后端目前只提供 `is_new_ip` / `is_new_client`；若后续给登录记录补上
+ * `is_new_device`，这里保证旧数据或错误序列化（`1` / `"true"`）不会点亮徽章。
+ */
+export function isNewDevice(value: unknown): value is true {
   return value === true;
 }
 

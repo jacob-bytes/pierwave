@@ -35,7 +35,10 @@ const PORTAL_SURFACES = [
   "components/me/MeBottomNav.tsx",
   "components/me/MeStatus.tsx",
   "components/me/MeRenewalNotice.tsx",
-  "components/me/LoginCard.tsx",
+  "components/me/AccountActivityCard.tsx",
+  "components/me/AccountActivityList.tsx",
+  "components/me/SubscriptionAlertBar.tsx",
+  "components/me/ResetSubscriptionDialog.tsx",
   "components/me/MyForwardFormDialog.tsx",
   "components/me/MyChainFormDialog.tsx",
   "components/me/MyChainEditDialog.tsx",
@@ -218,7 +221,7 @@ test("dialogs stay modal (Radix focus trap / Esc / focus restore)", () => {
     "pages/me/Subscription.tsx",
     "components/me/MyForwardsCard.tsx",
     "components/me/MyChainsCard.tsx",
-    "components/me/LoginCard.tsx",
+    "components/me/AccountActivityCard.tsx",
   ]) {
     const source = read(file);
     assert.doesNotMatch(source, /modal=\{false\}/, `${file}: non-modal dialog`);
@@ -432,11 +435,11 @@ test("solid destructive variant exists for confirm actions", () => {
   assert.match(button, /"destructive-solid":/);
   assert.match(button, /bg-destructive text-background/);
   const portalDialogs = [
-    "pages/me/Subscription.tsx",
+    "components/me/ResetSubscriptionDialog.tsx",
     "components/me/MyForwardsCard.tsx",
     "components/me/MyChainsCard.tsx",
     "components/me/MyChainEditDialog.tsx",
-    "components/me/LoginCard.tsx",
+    "components/me/AccountActivityCard.tsx",
   ];
   for (const file of portalDialogs) {
     assert.match(
@@ -453,7 +456,7 @@ test("portal dialogs explicitly return focus to their trigger", () => {
   const files = [
     "components/me/MyForwardsCard.tsx",
     "components/me/MyChainsCard.tsx",
-    "components/me/LoginCard.tsx",
+    "components/me/AccountActivityCard.tsx",
     "pages/me/Subscription.tsx",
   ];
   for (const file of files) {

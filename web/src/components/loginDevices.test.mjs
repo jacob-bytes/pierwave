@@ -10,135 +10,120 @@ function read(relative) {
   );
 }
 
-const card = read("components/me/LoginCard.tsx");
-const list = read("components/me/LoginActivityList.tsx");
+const card = read("components/me/AccountActivityCard.tsx");
+const list = read("components/me/AccountActivityList.tsx");
 const adminList = read("components/sessions/SessionList.tsx");
 const queries = read("lib/queries.ts");
-const helpers = read("lib/sessions.ts");
-const css = read("index.css");
+const protect = read("lib/oneClickProtect.ts");
 
-test("the member card protects the current session", () => {
+test("the member timeline protects the current session", () => {
   // 当前设备行只展示、不渲染退出按钮；管理端共享列表的行为不变。
   assert.match(list, /\{session\.current \? null : \(/);
   assert.match(list, /data-current=\{session\.current \? "true" : undefined\}/);
   assert.match(list, /sessions\.current/);
+  assert.match(adminList, /SessionList/);
 });
 
-test("exit-others is disabled (not hidden) when the current session is alone", () => {
-  assert.match(card, /const hasOthers = hasOtherSessions\(rows\)/);
-  assert.match(
-    card,
-    /data-slot="me-revoke-others"[\s\S]*?disabled=\{!hasOthers \|\| revokeOthers\.isPending\}/,
-  );
-  // 原因既挂 title 也在卡片里可见，键盘/读屏都能拿到。
-  assert.match(card, /title=\{hasOthers \? undefined : t\("sessions\.onlyCurrent"\)\}/);
-  assert.match(card, /data-slot="me-only-current"/);
-  assert.match(card, /sessions\.onlyCurrent/);
+test("one-click protect is the only destructive header action", () => {
+  assert.match(card, /data-slot="me-one-click-protect"/);
+  assert.doesNotMatch(card, /data-slot="me-revoke-others"/);
+  // 文案左、动作右，动作在列表之前且不在滚动容器里。
+  const title = card.indexOf('t("me.accountActivity.title")');
+  const button = card.indexOf('data-slot="me-one-click-protect"');
+  const listMount = card.indexOf("<AccountActivityList");
+  const header = card.indexOf("<CardHeader");
+  assert.ok(header > -1 && title > header && button > title && button < listMount);
 });
 
-test("both destructive confirmations state the consequence before acting", () => {
-  // 单个退出：对话框文案写清「立即失效」。
-  assert.match(list, /t\("sessions\.kickDesc"\)/);
-  // 退出其他：文案带数量，由纯函数按 1 / N 选单复数。
-  assert.match(card, /othersKickDescription\(othersCount\)/);
-  assert.match(helpers, /sessions\.kickOthersDescOne/);
-  assert.match(helpers, /sessions\.kickOthersDesc/);
+test("the confirm dialog states both consequences and keeps this device signed in", () => {
+  assert.match(card, /t\("me\.accountActivity\.protect\.title"\)/);
+  assert.match(card, /t\("me\.accountActivity\.protect\.desc"\)/);
+  assert.match(card, /t\("me\.accountActivity\.protect\.confirm"\)/);
   assert.match(card, /AlertDialogDescription/);
   assert.match(card, /AlertDialogAction/);
+  // 二次确认是实心破坏性动作；取消与确认都禁用 loading。
+  assert.match(card, /variant="destructive-solid"/);
+  assert.match(card, /disabled=\{protect\.isPending\}/);
 });
 
-test("revoking shows a spinner, disables actions, and never swallows errors", () => {
-  // 列表行按钮与确认按钮都有 loading 态。
-  assert.match(list, /Loader2Icon/);
-  assert.match(list, /animate-spin/);
-  assert.match(list, /sessions\.kicking/);
-  // 卡头「退出其他设备」同样有 loading 文案。
-  assert.match(card, /Loader2Icon/);
-  assert.match(card, /sessions\.kicking/);
-  // 成功 toast + 失效查询；失败 toast 用 errorText，不是空 catch。
-  assert.match(card, /toast\.success\(t\("sessions\.kickedOthers"/);
-  assert.match(card, /toast\.error\(errorText\(error, t\("sessions\.kickFailed"\)\)\)/);
-  assert.match(list, /onRevoke/);
-  assert.match(queries, /useRevokeSession/);
-  assert.match(queries, /useRevokeOtherSessions/);
-  assert.match(queries, /invalidateQueries\(\{ queryKey: queryKeys\.sessions \}\)/);
-  // 刷新必须完成后再让 mutation 结束，避免 toast 时列表还是旧数据。
+test("protect runs revoke others before reset and never hides a failed step", () => {
+  assert.match(queries, /export function useOneClickProtect\(/);
+  assert.match(queries, /runOneClickProtect\(\{/);
+  assert.match(queries, /revokeOthers: \(\) => api\.sessions\.revokeOthers\(\)/);
+  assert.match(queries, /resetSubscription: \(\) => api\.me\.resetSubscription\(\)/);
+  // 顺序写在纯函数里：先 revoke，再 reset。
+  assert.match(protect, /await deps\.revokeOthers\(\)/);
+  assert.match(protect, /await deps\.resetSubscription\(\)/);
+  assert.ok(
+    protect.indexOf("deps.revokeOthers") < protect.indexOf("deps.resetSubscription"),
+  );
+  assert.match(protect, /new OneClickProtectError\("revoke"/);
+  assert.match(protect, /new OneClickProtectError\("reset"/);
+
+  // UI 区分「踢人失败」与「踢人成功但重置失败」，并给出重试提示。
+  assert.match(card, /error instanceof OneClickProtectError/);
+  assert.match(card, /protect\.revokeFailed/);
+  assert.match(card, /protect\.resetFailed/);
+  assert.match(card, /role="alert"/);
+  assert.match(card, /data-slot="me-one-click-protect-error"/);
+  assert.match(card, /toast\.error\(message\)/);
+  assert.match(card, /toast\.success\(message\)/);
+});
+
+test("protect and reset refresh sessions, summary and the alert", () => {
   assert.match(
     queries,
-    /mutationFn: \(id\) => api\.sessions\.revoke\(id\),[\s\S]*?onSuccess: async \(\) => \{\s*await queryClient\.invalidateQueries/,
+    /onSuccess: \(\) => \{\s*void queryClient\.invalidateQueries\(\{ queryKey: queryKeys\.sessions \}\)/s,
+  );
+  assert.match(
+    queries,
+    /onSuccess: \(\) => \{\s*void queryClient\.invalidateQueries\(\{ queryKey: queryKeys\.me \}\)/s,
+  );
+  assert.match(queries, /queryKeys\.meSubscriptionAlert/);
+  // 第二步失败时第一步已经生效：错误路径刷新会话列表。
+  assert.match(
+    queries,
+    /onError: \(\) => \{\s*\/\/ revoke[\s\S]*?invalidateQueries\(\{ queryKey: queryKeys\.sessions \}\)/,
   );
 });
 
-test("rows keep device, sign-in time, activity and IP without overflowing", () => {
-  // 设备摘要 + 登录时间 + 最后活跃 + IP 都在同一行组里。
+test("single-session revoke keeps a confirmation and never swallows errors", () => {
+  assert.match(list, /t\("sessions\.kickDesc"\)/);
+  assert.match(list, /t\("sessions\.kickConfirm"\)/);
+  assert.match(list, /variant="destructive-solid"/);
+  assert.match(list, /Loader2Icon/);
+  assert.match(list, /sessions\.kicking/);
+  assert.match(list, /sessions\.kickAria/);
+  assert.match(card, /toast\.success\(t\("sessions\.kicked"/);
+  assert.match(card, /toast\.error\(errorText\(error, t\("sessions\.kickFailed"\)\)\)/);
+  assert.match(queries, /export function useRevokeSession/);
+});
+
+test("rows keep device, times and IP without overflowing at 390", () => {
+  // 设备摘要 + 登录时间 + 最近活跃 + IP 都在同一行组里。
   assert.match(list, /deviceSummary\(session\.user_agent\)/);
   assert.match(list, /sessions\.signedInAt/);
-  assert.match(list, /sessions\.lastSeen/);
+  assert.match(list, /lastSeenAt\(session\)/);
   assert.match(list, /ipLabel\(session\.ip\)/);
-  // 390 两行、sm+ 单行：设备列可截断，动作列不换行。
-  assert.match(list, /grid grid-cols-\[minmax\(0,1fr\)_auto\]/);
-  assert.match(
-    list,
-    /sm:grid-cols-\[minmax\(0,1fr\)_7\.5rem_9rem_8\.5rem_auto\]/,
-  );
-  // 历史行复用同一套列宽，IP / 时间 / 徽章不会在两种行之间跳动。
-  assert.equal(
-    (list.match(/sm:grid-cols-\[minmax\(0,1fr\)_7\.5rem_9rem_8\.5rem_auto\]/g) ?? []).length,
-    2,
-  );
-  assert.match(list, /col-span-2 row-start-2/);
-  assert.match(list, /min-w-0/);
-  assert.match(list, /truncate/);
-  assert.match(list, /whitespace-nowrap/);
-  // 未知 IP 用占位符而不是 0 / 空串。
+  assert.match(list, /activityTime\(/);
+  assert.match(list, /data-slot="me-account-activity-time"/);
+  // 390 允许换行；名称 / IP / 服务器可截断，时间与动作不换行。
+  for (const token of ["flex flex-wrap", "min-w-0", "truncate", "whitespace-nowrap"]) {
+    assert.ok(list.includes(token), `missing ${token}`);
+  }
   assert.match(list, /title=\{ip === "—" \? t\("sessions\.unknownIp"\) : undefined\}/);
 });
 
-test("the single activity list scrolls inside a capped height, no section heading", () => {
-  // 一个列表承载设备与历史，390 -> 420，sm+ -> 460。
+test("the single activity list scrolls inside a capped height", () => {
   assert.match(
     list,
-    /max-h-\[360px\] divide-y divide-border overflow-y-auto overscroll-y-contain rounded-xl border pb-1 sm:max-h-\[400px\]/,
+    /max-h-\[420px\] divide-y divide-border overflow-y-auto overscroll-y-contain rounded-xl border pb-1/,
   );
-  // 滚动区可被键盘聚焦（方向键 / PageDown 可滚），且有可访问名称。
-  assert.match(list, /data-slot="me-login-activity-list"/);
+  assert.match(list, /data-slot="me-account-activity-list"/);
   assert.match(list, /tabIndex=\{0\}/);
   assert.match(list, /aria-label=\{label\}/);
-  assert.match(card, /label=\{t\("me\.loginCard\.title"\)\}/);
-  // 细滚动条复用既有 8px 样式，不出现第二种滚动条。
-  assert.match(
-    css,
-    /\[data-slot="me-login-activity-list"\] \{\s*scrollbar-width: thin;/s,
-  );
-  assert.match(
-    css,
-    /\[data-slot="me-login-activity-list"\]::-webkit-scrollbar \{\s*width: 8px;/s,
-  );
-  // 卡标题（含「退出其他设备」）在列表之前，不在滚动容器里。
+  assert.match(card, /label=\{t\("me\.accountActivity\.title"\)\}/);
   const header = card.indexOf("<CardHeader");
-  const listMount = card.indexOf("<LoginActivityList");
+  const listMount = card.indexOf("<AccountActivityList");
   assert.ok(header > -1 && header < listMount, "header must precede the list");
-  assert.equal(
-    (card.match(/<LoginActivityList/g) ?? []).length,
-    1,
-    "only one list mount per card",
-  );
-  assert.equal(
-    (card.match(/<ul\b/g) ?? []).length,
-    0,
-    "the card itself must not render another list",
-  );
-});
-
-test("loading / empty / error all settle before the merged list mounts", () => {
-  // 三种非正常态都在列表渲染之前提前返回，不会被限高框裁切。
-  const pending = card.indexOf("sessions.isPending ?");
-  const error = card.indexOf("sessions.isError ?");
-  const empty = card.indexOf("items.length === 0 ?");
-  const merged = card.indexOf("<LoginActivityList");
-  assert.ok(pending > -1 && error > pending && empty > error);
-  assert.ok(merged > empty, "the list only exists in the data branch");
-  // 空态只有一条，历史失败时仍保留会话行，不出现整卡错误。
-  assert.equal((card.match(/<EmptyState/g) ?? []).length, 1);
-  assert.match(card, /me\.loginHistory\.empty/);
 });

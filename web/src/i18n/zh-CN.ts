@@ -4042,11 +4042,6 @@ const zhCN = {
       resetSuccess: "{username} 的订阅链接已重置，旧链接已失效",
       resetError: "重置失败，请稍后重试",
       activity: {
-        title: "订阅动态",
-        lastFetched: "最近拉取 {time}",
-        empty: "还没有拉取记录",
-        loadFailed: "订阅动态加载失败",
-        loadError: "无法加载订阅拉取记录，请稍后重试",
         newClient: "新客户端",
         newClientTitle: "第一次从这个客户端拉取",
         clients: {
@@ -4059,15 +4054,51 @@ const zhCN = {
         },
       },
     },
-    loginCard: {
-      title: "登录活动",
-      historyUnavailable: "登录历史暂不可用",
+    accountActivity: {
+      title: "账户动态",
+      empty: "还没有账户动态",
+      loadFailed: "账户动态加载失败",
+      loadError: "无法加载账户动态，请检查网络后重试",
+      partial: "部分记录暂不可用",
+      fetch: "订阅拉取",
+      protect: {
+        action: "一键防护",
+        title: "一键防护？",
+        desc: "所有其他设备下线，订阅链接重置；当前设备保持登录，旧链接需要重新导入。",
+        confirm: "确认防护",
+        pending: "防护中…",
+        success: "已开启防护：{n} 台其他设备已下线，订阅链接已重置",
+        successOne: "已开启防护：1 台其他设备已下线，订阅链接已重置",
+        successNone: "已开启防护：订阅链接已重置，当前设备保持登录",
+        failed: "防护失败，请稍后重试",
+        stepFailed: "未知错误",
+        revokeFailed: "退出其他设备失败：{error}；订阅链接未重置。",
+        resetFailed:
+          "其他设备已下线，但订阅链接重置失败：{error}。请重试「重置链接」。",
+      },
     },
     loginHistory: {
       empty: "暂无登录记录",
       loadError: "无法加载登录记录，请稍后重试",
       newIp: "新 IP",
       newIpTitle: "第一次从这个 IP 登录",
+      newDevice: "新设备",
+      newDeviceTitle: "第一次在这台设备上登录",
+    },
+    securityAlert: {
+      title: "你的订阅可能在被别人使用",
+      detailFetches: "近 24 小时：{fetches} 次拉取",
+      detailIps: "最多 {ips} 个 IP 集中在 {window}内",
+      dismiss: "关闭预警",
+      reasons: {
+        multipleIps: "多个 IP 拉取",
+        crawlerUa: "爬虫类客户端",
+      },
+      window: {
+        minutes: "{n} 分钟",
+        hours: "{n} 小时",
+        days: "{n} 天",
+      },
     },
     package: {
       expires: "到期",

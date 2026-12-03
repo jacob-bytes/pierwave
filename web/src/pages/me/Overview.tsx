@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ListError } from "@/components/common";
 import { meErrorText } from "@/lib/meError";
 import { useMeShellSummary } from "@/lib/meShell";
-import { LoginCard } from "@/components/me/LoginCard";
+import { AccountActivityCard } from "@/components/me/AccountActivityCard";
 import { MeRenewalNotice } from "@/components/me/MeRenewalNotice";
 import { MeResourcesCard } from "@/components/me/MeResourcesCard";
 import { MeNodeUsageCard } from "@/components/me/MeNodeUsageCard";
@@ -104,7 +104,7 @@ function TrafficCard() {
 }
 
 /**
- * 概览：套餐指标 + 流量趋势 + 资源概览 + 登录。
+ * 概览：套餐指标 + 流量趋势 + 资源概览 + 账户动态。
  *
  * 改密入口只在顶栏账号菜单（AppShell 里唯一挂载），概览不再重复放一张卡。
  */
@@ -162,7 +162,7 @@ export default function MeOverviewPage() {
 
       {/*
         宽屏第一行两列：左流量卡（7 / 30 天切换）占一半，右「资源概览」同高、
-        底边对齐；390 自动堆叠成单列。「登录设备」保持整宽放在这一行下方。
+        底边对齐；390 自动堆叠成单列。「账户动态」保持整宽放在这一行下方。
       */}
       <div
         data-slot="me-overview-pair"
@@ -179,10 +179,10 @@ export default function MeOverviewPage() {
       <MeNodeUsageCard />
 
       {/*
-        当前设备与最近登录合并为一张「登录」卡，独占整宽：设备、记录各自
-        限高滚动，卡整体不超过 ~560px，页面不再被两张重叠的卡拉长。
+        登录、订阅拉取、断流 / 恢复合并成一张「账户动态」卡，独占整宽；
+        最近 20 条在卡内滚动，页面不再被多张重叠的活动卡拉长。
       */}
-      <LoginCard />
+      <AccountActivityCard username={summary.user.username} />
     </div>
   );
 }

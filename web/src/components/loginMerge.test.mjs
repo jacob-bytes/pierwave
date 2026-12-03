@@ -31,18 +31,22 @@ function flatten(object, prefix = "", out = {}) {
 }
 
 const overview = read("pages/me/Overview.tsx");
-const card = read("components/me/LoginCard.tsx");
-const activityList = read("components/me/LoginActivityList.tsx");
-const activityLogic = read("lib/loginActivity.ts");
+const card = read("components/me/AccountActivityCard.tsx");
+const activityList = read("components/me/AccountActivityList.tsx");
+const activityLogic = read("lib/accountActivity.ts");
 
-test("overview mounts exactly one merged login card", () => {
+test("overview mounts exactly one account-activity card", () => {
   assert.equal(
-    (overview.match(/<LoginCard\s*\/>/g) ?? []).length,
+    (overview.match(/<AccountActivityCard\b/g) ?? []).length,
     1,
-    "overview must mount one LoginCard",
+    "overview must mount one AccountActivityCard",
   );
-  assert.doesNotMatch(overview, /<LoginDevicesCard|<LoginHistoryCard/);
-  for (const legacy of ["LoginDevicesCard", "LoginHistoryCard"]) {
+  assert.doesNotMatch(overview, /<LoginCard|<LoginDevicesCard|<LoginHistoryCard/);
+  for (const legacy of [
+    "LoginCard",
+    "LoginActivityList",
+    "SubscriptionActivityCard",
+  ]) {
     assert.equal(
       existsSync(
         fileURLToPath(
@@ -55,74 +59,71 @@ test("overview mounts exactly one merged login card", () => {
   }
 });
 
-test("the card contains one list and no section headings or divider", () => {
+test("the card contains one merged list and no section headings or divider", () => {
   // `<Card\b` 只匹配根 Card，不会命中 CardHeader / CardContent / CardTitle。
   assert.equal((card.match(/<Card\b/g) ?? []).length, 1);
-  assert.match(card, /data-slot="me-login-card"/);
+  assert.match(card, /data-slot="me-account-activity-card"/);
   assert.equal(
-    (card.match(/<LoginActivityList/g) ?? []).length,
+    (card.match(/<AccountActivityList/g) ?? []).length,
     1,
     "only one merged list mount per card",
   );
-  // 旧的上下两段：两个小标题、两条 section、一条分隔线都不再存在。
-  assert.equal((card.match(/<section\b/g) ?? []).length, 0);
-  assert.doesNotMatch(
-    card,
-    /me-login-devices-section|me-login-history-section|me-login-devices-heading|me-login-history-heading|me-login-divider/,
-  );
-  // 卡标题只来自 i18n；两个小标题的键被删除。
-  assert.match(card, /t\("me\.loginCard\.title"\)/);
-  assert.doesNotMatch(card, /me\.loginCard\.(devices|recentLogins)/);
+  assert.equal((card.match(/<ul\b/g) ?? []).length, 0, "the card itself must not render a list");
   assert.doesNotMatch(card, /<h3\b/);
+  assert.doesNotMatch(card, /me-subscription-activity-card/);
 
-  // 列表组件本身只有一个 <ul>。
+  // 列表组件本身只有一个 <ul>，四类行共用。
   assert.equal((activityList.match(/<ul\b/g) ?? []).length, 1);
-  assert.match(activityList, /data-slot="me-login-activity-list"/);
-  assert.match(activityList, /data-slot="me-login-activity-row"/);
+  assert.match(activityList, /data-slot="me-account-activity-list"/);
+  assert.match(activityList, /data-slot="me-account-activity-row"/);
 });
 
-test("one time line merges sessions and history through the pure helper", () => {
-  assert.match(card, /mergeLoginActivity\(rows, history\.data\?\.items \?\? \[\]\)/);
-  assert.match(activityLogic, /LOGIN_ACTIVITY_LIMIT = 12/);
-  assert.match(activityLogic, /dedupeLoginHistory/);
-  // 会话行在前，历史行不单独成区。
+test("one time line merges logins, fetches and enforcement events", () => {
+  assert.match(card, /mergeAccountActivity\(\{/);
+  assert.match(card, /sessions: sessionRows/);
+  assert.match(card, /history: history\.data\?\.items \?\? \[\]/);
+  assert.match(card, /fetches: fetches\.data\?\.items \?\? \[\]/);
+  assert.match(card, /events: events\.data \?\? \[\]/);
+  assert.match(activityLogic, /ACCOUNT_ACTIVITY_LIMIT = 20/);
+  assert.match(activityLogic, /dedupe|mergeLoginActivity/);
   assert.match(activityList, /item\.kind === "session"/);
+  assert.match(activityList, /item\.kind === "login"/);
+  assert.match(activityList, /item\.kind === "fetch"/);
   assert.match(activityList, /data-kind="session"/);
-  assert.match(activityList, /data-kind="history"/);
+  assert.match(activityList, /data-kind="login"/);
+  assert.match(activityList, /data-kind="fetch"/);
+  assert.match(activityList, /data-kind="event"/);
 });
 
-test("states are isolated: sessions own the card, history owns a one-line footer", () => {
+test("states are isolated: all pending, all failed, partial, empty and normal", () => {
   assert.match(card, /const sessions = useSessions\(\)/);
-  assert.match(card, /const history = useLoginHistory\(\)/);
-  assert.match(card, /sessions\.isPending \?/);
-  assert.match(card, /sessions\.isError \?/);
-  assert.match(card, /onRetry=\{\(\) => void sessions\.refetch\(\)\}/);
-  assert.match(card, /me\.loginCard\.historyUnavailable/);
-  assert.match(card, /data-slot="me-login-history-unavailable"/);
-  assert.match(card, /data-slot="me-login-history-retry"/);
-  assert.match(card, /onClick=\{\(\) => void history\.refetch\(\)\}/);
-  // 历史失败不进整卡 ListError：只有会话错误分支渲染 ListError。
-  const sessionError = card.indexOf("sessions.isError ?");
+  assert.match(card, /const history = useLoginHistory\(/);
+  assert.match(card, /const fetches = useSubscriptionFetches\(/);
+  assert.match(card, /const events = useMeEvents\(/);
+  assert.match(card, /const loading = queries\.every\(\(query\) => query\.isPending\)/);
+  assert.match(card, /queries\.every\(\(query\) => query\.isError\)/);
+  assert.match(card, /data-slot="me-account-activity-partial"/);
+  assert.match(card, /onRetry=\{retryFailed\}/);
+  assert.match(card, /me\.accountActivity\.empty/);
+  // 部分失败不进整卡 ListError，只给底部提示。
   const listError = card.indexOf("<ListError");
-  const historyFooter = card.indexOf('data-slot="me-login-history-unavailable"');
-  assert.ok(sessionError > -1 && listError > sessionError);
-  assert.ok(historyFooter > listError);
-  // 空态只有一条，不再每个区块各一条。
+  const partial = card.indexOf('data-slot="me-account-activity-partial"');
+  assert.ok(listError > -1 && partial > listError);
+  // 空态只有一条。
   assert.equal((card.match(/<EmptyState/g) ?? []).length, 1);
 });
 
 test("the single list is height-capped and keyboard focusable", () => {
   assert.match(
     activityList,
-    /max-h-\[360px\][\s\S]*?overflow-y-auto[\s\S]*?sm:max-h-\[400px\]/,
+    /max-h-\[420px\][\s\S]*?overflow-y-auto/,
   );
   assert.match(activityList, /tabIndex=\{0\}/);
   assert.match(activityList, /aria-label=\{label\}/);
-  assert.match(card, /label=\{t\("me\.loginCard\.title"\)\}/);
-  assert.match(activityList, /data-visible-rows=\{String\(LOGIN_ACTIVITY_LIMIT\)\}/);
+  assert.match(activityList, /data-visible-rows=\{String\(ACCOUNT_ACTIVITY_LIMIT\)\}/);
 });
 
-test("login-card i18n exists in both languages without duplicated copy", () => {
+test("account-activity i18n exists in both languages without duplicated copy", () => {
   const zhFlat = flatten(zh);
   const enFlat = flatten(en);
   assert.deepEqual(
@@ -136,26 +137,36 @@ test("login-card i18n exists in both languages without duplicated copy", () => {
     ["en", en],
   ]) {
     for (const key of [
-      "me.loginCard.title",
-      "me.loginCard.historyUnavailable",
-      "me.loginHistory.empty",
-      "me.loginHistory.newIp",
-      "me.loginHistory.newIpTitle",
+      "me.accountActivity.title",
+      "me.accountActivity.empty",
+      "me.accountActivity.loadFailed",
+      "me.accountActivity.loadError",
+      "me.accountActivity.partial",
+      "me.accountActivity.fetch",
+      "me.accountActivity.protect.action",
+      "me.accountActivity.protect.title",
+      "me.accountActivity.protect.desc",
+      "me.accountActivity.protect.confirm",
+      "me.loginHistory.newDevice",
+      "me.loginHistory.newDeviceTitle",
+      "me.securityAlert.title",
+      "me.securityAlert.detailFetches",
+      "me.securityAlert.detailIps",
+      "me.securityAlert.dismiss",
+      "me.securityAlert.reasons.multipleIps",
+      "me.securityAlert.reasons.crawlerUa",
     ]) {
       assert.equal(typeof hasKey(dict, key), "string", `${name} missing ${key}`);
       assert.ok(hasKey(dict, key).trim().length > 0, `${name} has empty ${key}`);
     }
-    // 被合并掉的两个小标题不能留下死键。
-    assert.equal(hasKey(dict, "me.loginCard.devices"), undefined);
-    assert.equal(hasKey(dict, "me.loginCard.recentLogins"), undefined);
-    assert.equal(hasKey(dict, "me.loginHistory.loadFailed"), undefined);
+    // 被合并掉的登录卡标题不能再留死键。
+    assert.equal(hasKey(dict, "me.loginCard.title"), undefined);
+    assert.equal(hasKey(dict, "me.loginCard.historyUnavailable"), undefined);
     // 标题与「当前设备」徽章不是同一句文案。
     assert.notEqual(
-      hasKey(dict, "me.loginCard.title"),
+      hasKey(dict, "me.accountActivity.title"),
       hasKey(dict, "sessions.current"),
       `${name} repeats copy`,
     );
-    assert.equal(hasKey(dict, "sessions.title"), undefined, `${name}: dead sessions.title`);
-    assert.equal(hasKey(dict, "sessions.history"), undefined, `${name}: dead sessions.history`);
   }
 });

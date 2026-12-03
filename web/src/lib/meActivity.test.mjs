@@ -5,11 +5,11 @@ import zh from "../i18n/zh-CN.ts";
 import { setCurrentLocale } from "../i18n/locale.ts";
 import {
   LOGIN_HISTORY_LIMIT,
-  SUBSCRIPTION_ACTIVITY_VISIBLE_ROWS,
   SUBSCRIPTION_FETCHES_LIMIT,
   SUBSCRIPTION_FETCH_CLIENTS,
   activityTime,
   isNewClient,
+  isNewDevice,
   isNewIp,
   isSubscriptionFetchClient,
   loginDeviceLabel,
@@ -17,10 +17,9 @@ import {
   textOrDash,
 } from "./meActivity.ts";
 
-test("fetch limits and visible row counts match the UI contract", () => {
+test("fetch limits match the UI contract", () => {
   assert.equal(SUBSCRIPTION_FETCHES_LIMIT, 50);
   assert.equal(LOGIN_HISTORY_LIMIT, 50);
-  assert.equal(SUBSCRIPTION_ACTIVITY_VISIBLE_ROWS, 5);
 });
 
 test("client whitelist covers the backend values in order", () => {
@@ -68,12 +67,14 @@ test("textOrDash only replaces empty values", () => {
   assert.equal(textOrDash(undefined), "—");
 });
 
-test("new-client / new-IP flags require the boolean true", () => {
+test("new-client / new-IP / new-device flags require the boolean true", () => {
   assert.equal(isNewClient(true), true);
   assert.equal(isNewIp(true), true);
+  assert.equal(isNewDevice(true), true);
   for (const value of [false, 1, 0, "true", "1", null, undefined, {}]) {
     assert.equal(isNewClient(value), false, String(value));
     assert.equal(isNewIp(value), false, String(value));
+    assert.equal(isNewDevice(value), false, String(value));
   }
 });
 
@@ -102,7 +103,7 @@ test("every client label exists in both locales", () => {
         client,
       );
     }
-    for (const key of ["title", "empty", "loadFailed", "newClient"]) {
+    for (const key of ["newClient", "newClientTitle"]) {
       assert.equal(
         typeof dictionary.me.subscription.activity[key],
         "string",
@@ -112,20 +113,26 @@ test("every client label exists in both locales", () => {
   }
 });
 
-test("login-activity copy exists in both locales (single-list titles included)", () => {
+test("account-activity copy exists in both locales", () => {
   for (const dictionary of [zh, en]) {
-    for (const key of ["empty", "newIp", "loadError"]) {
+    for (const key of [
+      "empty",
+      "newIp",
+      "newIpTitle",
+      "newDevice",
+      "newDeviceTitle",
+      "loadError",
+    ]) {
       assert.equal(typeof dictionary.me.loginHistory[key], "string", key);
     }
-    // 合并成一份时间线后只剩卡标题与历史失败提示；两个小标题是死键。
-    for (const key of ["title", "historyUnavailable"]) {
-      assert.equal(typeof dictionary.me.loginCard[key], "string", key);
+    for (const key of ["title", "empty", "loadFailed", "partial", "fetch"]) {
+      assert.equal(typeof dictionary.me.accountActivity[key], "string", key);
     }
+    assert.equal(dictionary.me.loginCard, undefined);
     assert.equal(dictionary.me.loginHistory.title, undefined);
     assert.equal(dictionary.me.loginHistory.loadFailed, undefined);
-    assert.equal(dictionary.me.loginCard.devices, undefined);
-    assert.equal(dictionary.me.loginCard.recentLogins, undefined);
     assert.match(dictionary.me.loginHistory.newIpTitle, /\S/);
+    assert.match(dictionary.me.loginHistory.newDeviceTitle, /\S/);
     assert.match(dictionary.me.subscription.activity.newClientTitle, /\S/);
   }
 });

@@ -214,7 +214,7 @@ test("usage card is a short 5-up strip, never a second long card", () => {
 test("overview places the usage strip right below the two-column pair", () => {
   const pairStart = overview.indexOf('data-slot="me-overview-pair"');
   const usage = overview.indexOf("<MeNodeUsageCard />");
-  const login = overview.indexOf("<LoginCard />");
+  const login = overview.indexOf("<AccountActivityCard");
   assert.ok(pairStart > -1 && usage > pairStart && login > usage);
   // 既有两栏行仍是唯一的 lg:grid-cols-2。
   assert.equal((overview.match(/lg:grid-cols-2/g) ?? []).length, 1);

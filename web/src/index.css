@@ -751,33 +751,28 @@ html[data-input="pointer"] :focus-visible {
   background: color-mix(in oklch, var(--muted-foreground) 60%, transparent);
 }
 
-/* 订阅动态 / 登录活动与登录设备共用同一套细滚动条，不引入第二种样式。 */
-[data-slot="me-subscription-activity-scroll"],
-[data-slot="me-login-activity-list"] {
+/* 账户动态列表使用全站统一的细滚动条，不引入第二种样式。 */
+[data-slot="me-account-activity-list"] {
   scrollbar-width: thin;
   scrollbar-color: color-mix(in oklch, var(--muted-foreground) 40%, transparent)
     transparent;
 }
 
-[data-slot="me-subscription-activity-scroll"]::-webkit-scrollbar,
-[data-slot="me-login-activity-list"]::-webkit-scrollbar {
+[data-slot="me-account-activity-list"]::-webkit-scrollbar {
   width: 8px;
   height: 0;
 }
 
-[data-slot="me-subscription-activity-scroll"]::-webkit-scrollbar-track,
-[data-slot="me-login-activity-list"]::-webkit-scrollbar-track {
+[data-slot="me-account-activity-list"]::-webkit-scrollbar-track {
   background: transparent;
 }
 
-[data-slot="me-subscription-activity-scroll"]::-webkit-scrollbar-thumb,
-[data-slot="me-login-activity-list"]::-webkit-scrollbar-thumb {
+[data-slot="me-account-activity-list"]::-webkit-scrollbar-thumb {
   border-radius: 999px;
   background: color-mix(in oklch, var(--muted-foreground) 40%, transparent);
 }
 
-[data-slot="me-subscription-activity-scroll"]::-webkit-scrollbar-thumb:hover,
-[data-slot="me-login-activity-list"]::-webkit-scrollbar-thumb:hover {
+[data-slot="me-account-activity-list"]::-webkit-scrollbar-thumb:hover {
   background: color-mix(in oklch, var(--muted-foreground) 60%, transparent);
 }
 

@@ -93,7 +93,7 @@ test("the duplicate account-security card is fully removed", () => {
   }
   // 概览只剩登录设备一张卡，不再引用任何账户安全卡。
   assert.doesNotMatch(overview, /AccountSecurityCard|accountSecurity/);
-  assert.match(overview, /<LoginCard \/>/);
+  assert.match(overview, /<AccountActivityCard username=\{summary\.user\.username\} \/>/);
 });
 
 test("security-card copy is removed from both dictionaries", () => {

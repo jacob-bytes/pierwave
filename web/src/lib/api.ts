@@ -286,11 +286,38 @@ export interface LoginHistoryEntry {
   browser: string | null;
   os: string | null;
   is_new_ip: boolean;
+  /**
+   * 「第一次在这台设备上登录」；后端尚未提供该字段时保持 undefined。
+   * 与 `is_new_ip` 一样只认严格 `true`，前端不做本地推断。
+   */
+  is_new_device?: boolean;
 }
 
 /** `GET /api/v1/me/login-history?limit=50`，最新在前。 */
 export interface LoginHistoryResponse {
   items: LoginHistoryEntry[];
+}
+
+/**
+ * `GET /api/v1/me/security/subscription-alert`：订阅泄露预警。
+ *
+ * 后端只给判定与计数，文案全部由前端 i18n 负责。`suspected` 为严格
+ * `true` 才展示预警条；`reasons` 是原因码（如 `multiple_ips` /
+ * `crawler_ua`），未知码原样展示。
+ */
+export interface SubscriptionAlert {
+  suspected: boolean;
+  /** `warning` / `info`；当前两种原因都是 warning，旧后端可能缺失。 */
+  level?: "info" | "warning";
+  reasons: string[];
+  /** 多 IP 判定的滑动窗口（秒），后端当前为 600（10 分钟）。 */
+  window_seconds: number;
+  /** 该窗口内的最大不同 IP 数（同一 IP 只算一次，NULL 不计）。 */
+  distinct_ips: number;
+  /** 近 24 小时的拉取行数（与上面的 10 分钟窗口不是同一口径）。 */
+  fetch_count: number;
+  /** 近 24 小时最近一次拉取（Unix 秒）；从未拉取为 null。 */
+  last_fetched_at: number | null;
 }
 
 export interface Health {
@@ -3251,6 +3278,9 @@ export const api = {
         request<LoginHistoryResponse>(
           `/api/v1/me/login-history?limit=${encodeURIComponent(String(limit))}`,
         ),
+      /** 订阅泄露预警：只读判定与计数，不拦截任何操作。 */
+      subscriptionAlert: () =>
+        request<SubscriptionAlert>("/api/v1/me/security/subscription-alert"),
       resetSubscription: () =>
         request<ResetSubscriptionResponse>("/api/v1/me/subscription/reset", {
           method: "POST",

@@ -85,6 +85,7 @@ import {
   type SubscriptionTemplate,
   type SubscriptionTemplatePreview,
   type SubscriptionFetchesResponse,
+  type SubscriptionAlert,
   type ResetServerTokenResponse,
   type ResetSubscriptionResponse,
   type ResetSubscriptionSecretResponse,
@@ -143,6 +144,10 @@ import {
   type ChainTemplateListSnapshot,
 } from "@/lib/chainTemplateInsight";
 import { isServerHealthUnsupported } from "@/lib/serverHealth";
+import {
+  runOneClickProtect,
+  type OneClickProtectResult,
+} from "@/lib/oneClickProtect";
 
 /** P4：有升级在途时，服务器列表与升级历史的轮询间隔。 */
 const AGENT_UPGRADE_POLL_MS = 15_000;
@@ -166,6 +171,8 @@ export const queryKeys = {
     ["me", "subscription-fetches", limit] as const,
   /** 登录明细（概览的登录记录卡）。 */
   meLoginHistory: (limit: number) => ["me", "login-history", limit] as const,
+  /** 订阅泄露预警；与拉取记录分开缓存，重置链接后单独失效。 */
+  meSubscriptionAlert: ["me", "security", "subscription-alert"] as const,
   /** 登录设备：用户自己的会话列表。 */
   sessions: ["sessions"] as const,
   /** 管理员查看某用户的会话。 */
@@ -769,6 +776,49 @@ export function useLoginHistory(limit = LOGIN_HISTORY_LIMIT) {
   });
 }
 
+/**
+ * 订阅泄露预警（`GET /api/v1/me/security/subscription-alert`）。
+ *
+ * 预警是增强信息：旧后端没有该接口时 404，直接当「无预警」处理，
+ * 不重试、不阻塞账户动态卡。只有 `suspected === true` 时才渲染提示条。
+ */
+export function useSubscriptionAlert() {
+  return useQuery<SubscriptionAlert>({
+    queryKey: queryKeys.meSubscriptionAlert,
+    queryFn: api.me.subscriptionAlert,
+    retry: false,
+    staleTime: 30_000,
+  });
+}
+
+/**
+ * 一键防护：先退出其他设备，再重置订阅链接。
+ *
+ * 两步必须按顺序串行（`runOneClickProtect`）；第二步失败时第一步已经生效，
+ * 所以错误路径也要刷新会话列表，不能只报错不改 UI。
+ */
+export function useOneClickProtect() {
+  const queryClient = useQueryClient();
+  return useMutation<OneClickProtectResult, Error, void>({
+    mutationFn: () =>
+      runOneClickProtect({
+        revokeOthers: () => api.sessions.revokeOthers(),
+        resetSubscription: () => api.me.resetSubscription(),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.me });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.meSubscriptionAlert,
+      });
+    },
+    onError: () => {
+      // revoke 可能已经成功、reset 才失败：会话列表必须重新拉一次。
+      void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
+    },
+  });
+}
+
 /** 登录设备（会话）列表；踢设备后只失效这一份数据。 */
 export function useSessions() {
   return useQuery<LoginSession[]>({
@@ -835,6 +885,10 @@ export function useResetSubscription() {
     mutationFn: () => api.me.resetSubscription(),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.me });
+      // 重置后泄露预警的统计已经过期；重新拉一次，必要时收起警示条。
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.meSubscriptionAlert,
+      });
     },
   });
 }
