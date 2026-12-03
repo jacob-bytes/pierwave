@@ -492,6 +492,11 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/me/subscription/fetches",
             get(routes::me::subscription_fetches),
         )
+        // 订阅泄露启发式：只读提醒，绝不拦截订阅拉取。
+        .route(
+            "/api/v1/me/security/subscription-alert",
+            get(routes::me::subscription_alert),
+        )
         .route("/api/v1/me/password", post(routes::me::change_password))
         .route(
             "/api/v1/me/forwards",

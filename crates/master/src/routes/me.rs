@@ -13,6 +13,7 @@ use serde_json::{json, Value};
 
 use pierwave_domain::models::UserPackageView;
 use pierwave_domain::subscribe::SubNode;
+use pierwave_domain::subscription_alert::{evaluate, FetchEvent, LOOKBACK_SECS};
 use pierwave_domain::{password, repo};
 
 use crate::auth::{CurrentUser, SESSION_COOKIE};
@@ -547,6 +548,42 @@ pub async fn subscription_fetches(
     Ok(Json(json!({
         "last_fetched_at": last_fetched_at,
         "items": items,
+    })))
+}
+
+/// `GET /api/v1/me/security/subscription-alert`：订阅链接泄露启发式。
+///
+/// 只读、**只提醒不拦截**：不改订阅响应，也不触发限流或封禁。固定统计最近
+/// 24 小时（[`LOOKBACK_SECS`]），窗口与阈值见
+/// [`pierwave_domain::subscription_alert`]。
+///
+/// `datacenter_ip` 暂不可用：仓库没有 GeoIP / ASN 数据源，不用私有地址或
+/// 机房网段猜测硬编码；因此 `reasons` 永远不会返回该值（见 `docs/SUBSCRIBE.md`
+/// 第 9 节的响应字段说明）。
+pub async fn subscription_alert(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> AppResult<Json<Value>> {
+    let now = repo::now();
+    let since = now.saturating_sub(LOOKBACK_SECS);
+    let rows = repo::subscription_fetches::list_since(&state.db.pool, &user.0.id, since).await?;
+    let events: Vec<FetchEvent<'_>> = rows
+        .iter()
+        .map(|row| FetchEvent {
+            fetched_at: row.fetched_at,
+            ip: row.ip.as_deref(),
+            user_agent: row.user_agent.as_deref(),
+        })
+        .collect();
+    let alert = evaluate(now, &events);
+    Ok(Json(json!({
+        "suspected": alert.suspected,
+        "level": alert.level.as_str(),
+        "reasons": alert.reasons.iter().map(|reason| reason.as_str()).collect::<Vec<_>>(),
+        "window_seconds": alert.window_seconds,
+        "distinct_ips": alert.distinct_ips,
+        "fetch_count": alert.fetch_count,
+        "last_fetched_at": alert.last_fetched_at,
     })))
 }
 
@@ -2164,6 +2201,7 @@ mod tests {
             "/api/v1/me/traffic",
             "/api/v1/me/events",
             "/api/v1/me/subscription/fetches",
+            "/api/v1/me/security/subscription-alert",
         ] {
             let (status, _) = get(&app, None, uri).await;
             assert_eq!(status, StatusCode::UNAUTHORIZED, "{uri}");
@@ -2342,6 +2380,322 @@ mod tests {
         assert_eq!(status, StatusCode::OK, "{body}");
         assert!(body["last_fetched_at"].is_null());
         assert_eq!(body["items"].as_array().unwrap().len(), 0);
+    }
+
+    const BROWSER_UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) \
+                              AppleWebKit/537.36 Chrome/122.0 Safari/537.36";
+
+    async fn record_fetch(
+        state: &AppState,
+        user_id: &str,
+        at: i64,
+        ip: Option<&str>,
+        user_agent: Option<&str>,
+    ) {
+        repo::subscription_fetches::record(
+            &state.db.pool,
+            repo::subscription_fetches::NewSubscriptionFetch {
+                user_id,
+                short_code: "code-1",
+                ip,
+                user_agent,
+                client: "browser",
+                target: "uri",
+                fetched_at: at,
+            },
+        )
+        .await
+        .unwrap();
+    }
+
+    /// 同一 10 分钟窗口内 3 个不同 IP → `multiple_ips`；只提醒，级别 warning。
+    #[tokio::test]
+    async fn subscription_alert_flags_three_ips_in_one_window() {
+        let (app, state, cookie, alice_id) = setup().await;
+        let now = repo::now();
+        for (index, ip) in ["203.0.113.1", "203.0.113.2", "203.0.113.3"]
+            .iter()
+            .enumerate()
+        {
+            record_fetch(
+                &state,
+                &alice_id,
+                now - 300 + index as i64 * 10,
+                Some(ip),
+                Some(BROWSER_UA),
+            )
+            .await;
+        }
+
+        let (status, body) = get(
+            &app,
+            Some(&cookie),
+            "/api/v1/me/security/subscription-alert",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["suspected"], true);
+        assert_eq!(body["level"], "warning");
+        assert_eq!(body["reasons"], json!(["multiple_ips"]));
+        assert_eq!(body["window_seconds"], 600);
+        assert_eq!(body["distinct_ips"], 3);
+        assert_eq!(body["fetch_count"], 3);
+        assert_eq!(body["last_fetched_at"], now - 280);
+    }
+
+    /// 2 个不同 IP 不触发；`distinct_ips` 如实返回 2。
+    #[tokio::test]
+    async fn subscription_alert_does_not_flag_two_ips() {
+        let (app, state, cookie, alice_id) = setup().await;
+        let now = repo::now();
+        record_fetch(
+            &state,
+            &alice_id,
+            now - 200,
+            Some("203.0.113.1"),
+            Some(BROWSER_UA),
+        )
+        .await;
+        record_fetch(
+            &state,
+            &alice_id,
+            now - 100,
+            Some("203.0.113.2"),
+            Some(BROWSER_UA),
+        )
+        .await;
+
+        let (status, body) = get(
+            &app,
+            Some(&cookie),
+            "/api/v1/me/security/subscription-alert",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["suspected"], false);
+        assert_eq!(body["level"], "info");
+        assert_eq!(body["reasons"], json!([]));
+        assert_eq!(body["distinct_ips"], 2);
+        assert_eq!(body["fetch_count"], 2);
+    }
+
+    /// 脚本 / 爬虫 UA（curl、python-requests）触发 `crawler_ua`；普通浏览器不触发。
+    #[tokio::test]
+    async fn subscription_alert_flags_automation_user_agents() {
+        for (ua, expected) in [("curl/8.5.0", true), ("python-requests/2.31.0", true)] {
+            let (app, state, cookie, alice_id) = setup().await;
+            let now = repo::now();
+            record_fetch(&state, &alice_id, now - 100, Some("203.0.113.9"), Some(ua)).await;
+
+            let (status, body) = get(
+                &app,
+                Some(&cookie),
+                "/api/v1/me/security/subscription-alert",
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            assert_eq!(body["suspected"], expected, "UA={ua}：{body}");
+            assert_eq!(body["reasons"], json!(["crawler_ua"]), "UA={ua}");
+        }
+
+        let (app, state, cookie, alice_id) = setup().await;
+        let now = repo::now();
+        record_fetch(
+            &state,
+            &alice_id,
+            now - 100,
+            Some("203.0.113.10"),
+            Some(BROWSER_UA),
+        )
+        .await;
+        let (status, body) = get(
+            &app,
+            Some(&cookie),
+            "/api/v1/me/security/subscription-alert",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["suspected"], false, "普通浏览器不应触发：{body}");
+        assert_eq!(body["reasons"], json!([]));
+    }
+
+    /// 3 个 IP 但不在同一个 10 分钟窗口内 → 不触发。
+    #[tokio::test]
+    async fn subscription_alert_ignores_ips_outside_the_window() {
+        let (app, state, cookie, alice_id) = setup().await;
+        let now = repo::now();
+        for (index, offset) in [1500_i64, 800, 100].iter().enumerate() {
+            record_fetch(
+                &state,
+                &alice_id,
+                now - offset,
+                Some(["203.0.113.1", "203.0.113.2", "203.0.113.3"][index]),
+                Some(BROWSER_UA),
+            )
+            .await;
+        }
+
+        let (status, body) = get(
+            &app,
+            Some(&cookie),
+            "/api/v1/me/security/subscription-alert",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["suspected"], false, "{body}");
+        assert_eq!(body["reasons"], json!([]));
+        assert_eq!(body["distinct_ips"], 1, "任何窗口都只含一个 IP");
+        assert_eq!(body["fetch_count"], 3);
+    }
+
+    /// 多个原因合并且去重；`datacenter_ip` 不会出现（暂不可用）。
+    #[tokio::test]
+    async fn subscription_alert_merges_reasons_without_duplicates() {
+        let (app, state, cookie, alice_id) = setup().await;
+        let now = repo::now();
+        for (index, ip) in ["203.0.113.1", "203.0.113.2", "203.0.113.3"]
+            .iter()
+            .enumerate()
+        {
+            record_fetch(
+                &state,
+                &alice_id,
+                now - 300 + index as i64 * 10,
+                Some(ip),
+                Some(BROWSER_UA),
+            )
+            .await;
+        }
+        record_fetch(
+            &state,
+            &alice_id,
+            now - 50,
+            Some("203.0.113.4"),
+            Some("curl/8.5.0"),
+        )
+        .await;
+
+        let (status, body) = get(
+            &app,
+            Some(&cookie),
+            "/api/v1/me/security/subscription-alert",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["reasons"], json!(["multiple_ips", "crawler_ua"]));
+        assert_eq!(body["level"], "warning");
+        assert_eq!(body["distinct_ips"], 4, "爬虫那次拉取也落在同一窗口内");
+        assert_eq!(body["fetch_count"], 4);
+        assert!(
+            !body["reasons"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|reason| reason == "datacenter_ip"),
+            "datacenter_ip 暂不可用，不能凭空返回：{body}"
+        );
+    }
+
+    /// 只看当前用户：别人的 3 个 IP 不能把本人标记成泄露。
+    #[tokio::test]
+    async fn subscription_alert_is_scoped_to_the_session_user() {
+        let (app, state, cookie, alice_id) = setup().await;
+        let (bob_id, bob_cookie) = make_user(&state, "bob", "user").await;
+        let now = repo::now();
+        for (index, ip) in ["198.51.100.1", "198.51.100.2", "198.51.100.3"]
+            .iter()
+            .enumerate()
+        {
+            record_fetch(
+                &state,
+                &bob_id,
+                now - 300 + index as i64 * 10,
+                Some(ip),
+                Some(BROWSER_UA),
+            )
+            .await;
+        }
+        record_fetch(
+            &state,
+            &alice_id,
+            now - 100,
+            Some("203.0.113.1"),
+            Some(BROWSER_UA),
+        )
+        .await;
+
+        let (status, body) = get(
+            &app,
+            Some(&cookie),
+            "/api/v1/me/security/subscription-alert",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["suspected"], false, "不能把 bob 的记录算到 alice 头上");
+        assert_eq!(body["fetch_count"], 1);
+        assert_eq!(body["distinct_ips"], 1);
+
+        let (status, body) = get(
+            &app,
+            Some(&bob_cookie),
+            "/api/v1/me/security/subscription-alert",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["suspected"], true);
+        assert_eq!(body["reasons"], json!(["multiple_ips"]));
+    }
+
+    /// 无记录时的完整响应形状。
+    #[tokio::test]
+    async fn subscription_alert_empty_history_is_neutral() {
+        let (app, _state, cookie, _alice_id) = setup().await;
+        let (status, body) = get(
+            &app,
+            Some(&cookie),
+            "/api/v1/me/security/subscription-alert",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(
+            body,
+            json!({
+                "suspected": false,
+                "level": "info",
+                "reasons": [],
+                "window_seconds": 600,
+                "distinct_ips": 0,
+                "fetch_count": 0,
+                "last_fetched_at": null,
+            })
+        );
+    }
+
+    /// 固定最近 24h：更早的爬虫 UA 与 IP 都不计入。
+    #[tokio::test]
+    async fn subscription_alert_ignores_fetches_older_than_24h() {
+        let (app, state, cookie, alice_id) = setup().await;
+        let now = repo::now();
+        record_fetch(
+            &state,
+            &alice_id,
+            now - LOOKBACK_SECS - 1,
+            Some("203.0.113.1"),
+            Some("curl/8.5.0"),
+        )
+        .await;
+
+        let (status, body) = get(
+            &app,
+            Some(&cookie),
+            "/api/v1/me/security/subscription-alert",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["suspected"], false, "24h 之前的数据必须截断");
+        assert_eq!(body["fetch_count"], 0);
+        assert_eq!(body["distinct_ips"], 0);
+        assert!(body["last_fetched_at"].is_null());
     }
 
     /// 用户侧转发对账：永远按会话用户过滤，不返回 `user_name`。

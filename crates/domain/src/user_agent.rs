@@ -1,17 +1,19 @@
 //! 轻量 User-Agent 归类 / Lightweight User-Agent classification.
 //!
-//! 不引入 `ua-parser` 这类重依赖：这里只需要回答两个问题——
+//! 不引入 `ua-parser` 这类重依赖：这里只需要回答三个问题——
 //!
 //! 1. 拉订阅的是哪类客户端：`clash` / `singbox` / `v2rayn` / `shadowrocket` /
 //!    `browser` / `other`；
 //! 2. 登录设备是什么浏览器 / 系统：`Chrome` / `Safari` / `Firefox` / `Edge` /
-//!    `curl` / `other`，`macOS` / `Windows` / `Linux` / `iOS` / `Android` / `other`。
+//!    `curl` / `other`，`macOS` / `Windows` / `Linux` / `iOS` / `Android` / `other`；
+//! 3. 这个 UA 是不是脚本 / 爬虫（[`is_automation`]），供订阅泄露启发式使用。
 //!
 //! 归类结果只用于展示与告警文案，**不参与鉴权、计费或任何安全判断**，
 //! 所以规则刻意保持简单、可测：宁可按「other」兜底，也不写脆弱的黑魔法。
 //!
 //! English: dependency-free UA classification for subscription fetch logs and
-//! sign-in history. The result is display/alert metadata only; it never feeds
+//! sign-in history, plus an [`is_automation`] check used by the subscription
+//! leak heuristic. The result is display/alert metadata only; it never feeds
 //! authentication, billing or any security decision.
 
 /// UA 存库上限：够区分设备，又不给日志表塞一整段离谱的请求头。
@@ -150,6 +152,105 @@ pub fn normalize(user_agent: Option<&str>) -> Option<String> {
     Some(raw.chars().take(MAX_USER_AGENT_CHARS).collect())
 }
 
+/// 脚本 / 爬虫 / 自动化工具常用的 UA 片段（小写）。
+///
+/// 只覆盖「明显不是订阅客户端」的常见工具：命令行下载器、HTTP 库、
+/// 无头浏览器、采集框架与主流搜索引擎 bot。判定刻意保守——订阅客户端
+/// （clash / mihomo / sing-box / v2rayN / Shadowrocket）与普通浏览器一律不算，
+/// 避免把正常用户报成泄露。
+const AUTOMATION_TOKENS: &[&str] = &[
+    "curl/",
+    "wget/",
+    "httpie/",
+    "python-requests",
+    "python-urllib",
+    "python/",
+    "aiohttp/",
+    "httpx/",
+    "libwww-perl",
+    "go-http-client",
+    "okhttp/",
+    "java/",
+    "apache-httpclient",
+    "node-fetch",
+    "axios/",
+    "undici/",
+    "powershell",
+    "winhttp",
+    "postmanruntime",
+    "insomnia/",
+    "phantomjs",
+    "puppeteer",
+    "playwright",
+    "selenium",
+    "scrapy",
+    "mechanize",
+    "masscan",
+    "nmap",
+    "headless",
+    "spider",
+    "crawl",
+    "slurp",
+];
+
+/// 已知搜索引擎 / 社交平台的 bot 名称（小写）。
+///
+/// 单独列出而不是用裸 `bot` 子串：CUBOT 等安卓手机品牌名里也含 `bot`，
+/// 子串匹配会把正常手机用户误判成爬虫。
+const BOT_TOKENS: &[&str] = &[
+    "googlebot",
+    "bingbot",
+    "baiduspider",
+    "yandexbot",
+    "duckduckbot",
+    "facebookexternalhit",
+    "twitterbot",
+    "applebot",
+    "ahrefsbot",
+    "semrushbot",
+    "mj12bot",
+    "dotbot",
+    "petalbot",
+    "bytespider",
+    "gptbot",
+    "claudebot",
+    "ccbot",
+    "perplexitybot",
+    "amazonbot",
+    "ia_archiver",
+    "exabot",
+    "sogou",
+    "yisou",
+];
+
+/// UA 是否来自脚本 / 爬虫 / 自动化工具。
+///
+/// 用于订阅泄露启发式的 `crawler_ua` 原因，**只提醒、不拦截**：命中不代表
+/// 链接一定泄露，也不能作为封禁依据（订阅客户端与 VPN 的 UA 同样可能被伪造）。
+/// `None` / 空串 / 仅空白一律返回 `false`。
+pub fn is_automation(user_agent: Option<&str>) -> bool {
+    let Some(raw) = user_agent else {
+        return false;
+    };
+    let ua = raw.trim().to_ascii_lowercase();
+    if ua.is_empty() {
+        return false;
+    }
+    if ua == "curl" || ua == "wget" {
+        return true;
+    }
+    if AUTOMATION_TOKENS.iter().any(|token| ua.contains(token)) {
+        return true;
+    }
+    // 裸 `bot` 子串误伤太多（CUBOT 手机、Rebot 等），只认「bot 作为独立
+    // 产品名」的形态：`SomeBot/1.0`、`SomeBot`、`bot/1.0`、`bot`。
+    ua == "bot"
+        || ua.starts_with("bot/")
+        || ua.contains("bot/")
+        || ua.ends_with("bot")
+        || BOT_TOKENS.iter().any(|token| ua.contains(token))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -244,6 +345,56 @@ mod tests {
         assert_eq!(parse(Some(linux)).os, "Linux");
         assert_eq!(parse(Some("curl/8.5.0")).os, "other");
         assert_eq!(parse(None), UaInfo::OTHER);
+    }
+
+    #[test]
+    fn automation_user_agents_are_detected() {
+        for ua in [
+            "curl/8.5.0",
+            "curl",
+            "Wget/1.21.4",
+            "python-requests/2.31.0",
+            "Python-urllib/3.11",
+            "aiohttp/3.9.1",
+            "okhttp/4.12.0",
+            "Go-http-client/2.0",
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 \
+             (KHTML, like Gecko) HeadlessChrome/122.0.0.0 Safari/537.36",
+            "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+            "SomeBot/1.0",
+            "Scrapy/2.11.0 (+https://scrapy.org)",
+            "facebookexternalhit/1.1",
+        ] {
+            assert!(is_automation(Some(ua)), "应判定为自动化：{ua}");
+        }
+    }
+
+    #[test]
+    fn browsers_and_subscription_clients_are_not_automation() {
+        for ua in [
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 \
+             (KHTML, like Gecko) Chrome/122.0 Safari/537.36",
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) \
+             AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 \
+             Safari/604.1",
+            "clash-verge/v1.7.7",
+            "mihomo/1.18.0",
+            "sing-box 1.9.0",
+            "v2rayN/6.42",
+            "Shadowrocket/1.0 CFNetwork/1494",
+            // CUBOT 是安卓手机品牌，裸 `bot` 子串不能命中。
+            "Mozilla/5.0 (Linux; Android 9; CUBOT X19) AppleWebKit/537.36 \
+             (KHTML, like Gecko) Chrome/122.0 Mobile Safari/537.36",
+        ] {
+            assert!(!is_automation(Some(ua)), "不应判定为自动化：{ua}");
+        }
+    }
+
+    #[test]
+    fn empty_user_agent_is_not_automation() {
+        assert!(!is_automation(None));
+        assert!(!is_automation(Some("")));
+        assert!(!is_automation(Some("   ")));
     }
 
     #[test]

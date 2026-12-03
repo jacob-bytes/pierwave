@@ -1010,3 +1010,103 @@ GET /api/v1/me/subscription/fetches?limit=50
 > the `subscription_new_client` alert event (an `alert_events` entry, on by
 > default; migration 0070 appends it to a non-empty stored list, while an
 > explicitly empty list stays empty).
+
+## 9. 订阅泄露启发式 / Subscription leak heuristic
+
+第 8 节的 `subscription_fetches` 只回答「谁在什么时候拉过」。这一节在它上面做一层
+**只读、只提醒**的判断：同一条订阅链接是不是被多人共用、或被脚本/爬虫抓取。
+
+接口：
+
+```
+GET /api/v1/me/security/subscription-alert
+```
+
+```json
+{
+  "suspected": true,
+  "level": "warning",
+  "reasons": ["multiple_ips", "crawler_ua"],
+  "window_seconds": 600,
+  "distinct_ips": 4,
+  "fetch_count": 12,
+  "last_fetched_at": 1700000000
+}
+```
+
+### 9.1 判断规则
+
+所有规则都只看**当前会话用户自己**、**最近 24 小时**的 `subscription_fetches`
+行；`limit` 不适用，没有分页参数。
+
+- `multiple_ips`：同一个 **10 分钟**窗口内出现 **3 个及以上不同 IP**（`NULL` /
+  空白 IP 不计，同一个 IP 重复拉取只算 1 个）。窗口以每条记录为左端点滑动，
+  首尾相差 **600 秒（含）** 仍算同一窗口，601 秒起出窗口。
+- `crawler_ua`：最近 24h 内出现 `pierwave_domain::user_agent::is_automation`
+  判定的脚本/爬虫 UA（curl、wget、python-requests、okhttp、无头浏览器、
+  Googlebot 等主流 bot）。单次拉取必然落在某个 10 分钟窗口内，所以这一条实际
+  等价于「24h 内出现过自动化 UA」。
+- `datacenter_ip`：**暂不可用、未实现**。本仓库没有 GeoIP / ASN 数据源，也不
+  允许用「私有地址 / 机房网段猜测」硬编码来凑一个原因；`reasons` 永远不会
+  返回 `datacenter_ip`。等引入真实的 ASN 库（例如离线 MMDB + 定期更新）后再加，
+  届时只新增 reason 值，不改现有字段。
+
+`reasons` 按 `multiple_ips` → `crawler_ua` 的固定顺序输出并去重；每个原因当前
+都是 `warning`。`suspected = reasons 非空`；`level` 在任一原因为 `warning` 时是
+`warning`，否则是 `info`（目前即「无原因」）。
+
+### 9.2 响应字段
+
+| 字段 | 类型 | 口径 |
+|---|---|---|
+| `suspected` | bool | `reasons` 是否非空 |
+| `level` | string | `warning`（任一 warning 原因）/ `info`（无原因） |
+| `reasons` | string[] | `multiple_ips`、`crawler_ua`，固定顺序、已去重 |
+| `window_seconds` | int | 固定 `600`，方便前端展示「10 分钟窗口」 |
+| `distinct_ips` | int | 24h 内**任意单个 10 分钟窗口**里的最大不同 IP 数（不是 24h 总 IP 数） |
+| `fetch_count` | int | 24h 内的拉取**行数**（受 60 秒去重影响，不是请求次数） |
+| `last_fetched_at` | int \| null | 24h 内最近一次拉取时间；无记录为 `null` |
+| `datacenter_ip` | — | **未实现 / unavailable**：无 GeoIP/ASN 数据源，不返回该原因 |
+
+无记录时返回
+`{"suspected":false,"level":"info","reasons":[],"window_seconds":600,"distinct_ips":0,"fetch_count":0,"last_fetched_at":null}`。
+
+### 9.3 已知局限
+
+- 每用户只保留最近 **200** 行（第 8 节），24h 分析实际只看到这 200 行；高频
+  拉取的用户可能提前丢失窗口外的旧行。
+- NAT / 公司出口 / 机场共用 IP 会把多人折叠成 1 个 IP，可能漏报；反过来，用户
+  自己切 VPN、移动网络切换可能被误报成 `multiple_ips`。
+- UA 可伪造，`crawler_ua` 只说明「请求自称是脚本」，不能证明一定泄露。
+- `distinct_ips` 取窗口最大值，不表示 24h 内一共只有这么多 IP。
+
+**这个接口不参与鉴权、限流、封禁或订阅响应**：命中只用于提醒，订阅照常返回。
+
+> English: this section adds a read-only, advisory heuristic on top of the fetch
+> log. `GET /api/v1/me/security/subscription-alert` looks only at the session
+> user's rows from the last 24 hours (no `limit`, no pagination). It flags
+> `multiple_ips` when any sliding 10-minute window (boundary-inclusive: 600s
+> apart still counts, 601s does not) contains at least 3 distinct non-NULL IPs,
+> and `crawler_ua` when any fetch in the 24h lookback has a UA classified by
+> `pierwave_domain::user_agent::is_automation` (curl, wget, python-requests,
+> okhttp, headless browsers, major search bots). Because a single fetch always
+> falls inside some 10-minute window, the latter is effectively "an automation
+> UA appeared within 24h". `reasons` is ordered and deduplicated
+> (`multiple_ips` first), `suspected` is true when `reasons` is non-empty, and
+> `level` is `warning` if any reason is warning (currently both are) else
+> `info`. `distinct_ips` is the maximum distinct IP count in any single 10-minute
+> window, not the 24h total; `fetch_count` counts stored rows (already deduped
+> per 60s window), not requests; `last_fetched_at` is the latest fetch in the
+> lookback or `null`. An empty history returns all-zero counters, an empty
+> `reasons`, `level: "info"` and `last_fetched_at: null`.
+>
+> **`datacenter_ip` is NOT implemented and currently unavailable**: the repository
+> has no GeoIP/ASN data source, and hardcoding guesses from private ranges or
+> known IDC blocks is explicitly avoided. `reasons` will never contain
+> `datacenter_ip` until a real ASN database is integrated. Known limitations:
+> only the latest 200 rows per user are retained, so a very chatty user may lose
+> older rows before the 24h window expires; NAT/shared egress can hide multiple
+> IPs, while VPN or mobile-network switching can produce a false positive;
+> `crawler_ua` only reflects a self-declared UA and cannot prove a leak. This
+> endpoint never feeds authentication, rate limiting, bans, or the subscription
+> response itself — it only advises.

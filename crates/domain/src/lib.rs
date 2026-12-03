@@ -33,6 +33,7 @@ pub mod reset;
 pub mod routing;
 pub mod secret_box;
 pub mod subscribe;
+pub mod subscription_alert;
 pub mod subscription_template;
 pub mod telemetry;
 pub mod time;

@@ -1700,6 +1700,30 @@ pub mod subscription_fetches {
         .await?)
     }
 
+    /// 某用户在 `since`（含）之后的拉取记录，按时间正序。
+    ///
+    /// 供订阅泄露启发式在最近 24 小时内做窗口聚合。行数本身已被
+    /// [`MAX_PER_USER`] 限制，这里再兜一层 `LIMIT`，避免异常数据把响应撑大。
+    pub async fn list_since(
+        pool: &SqlitePool,
+        user_id: &str,
+        since: i64,
+    ) -> anyhow::Result<Vec<SubscriptionFetch>> {
+        Ok(sqlx::query_as::<_, SubscriptionFetch>(
+            "SELECT id, user_id, short_code, ip, user_agent, client,
+                    target, fetched_at, is_new_client
+             FROM subscription_fetches
+             WHERE user_id = ? AND fetched_at >= ?
+             ORDER BY fetched_at ASC, rowid ASC
+             LIMIT ?",
+        )
+        .bind(user_id)
+        .bind(since)
+        .bind(MAX_PER_USER)
+        .fetch_all(pool)
+        .await?)
+    }
+
     /// 行数（裁剪测试用）。
     pub async fn count(pool: &SqlitePool, user_id: &str) -> anyhow::Result<i64> {
         Ok(
@@ -1973,6 +1997,24 @@ pub mod subscription_fetches {
             let items = list_for_user(&pool, &alice, 10).await.unwrap();
             assert_eq!(items.len(), 1);
             assert!(items[0].is_new_client);
+        }
+
+        /// 24h 启发式用的正序查询：只取 `since`（含）之后、只看本人。
+        #[tokio::test]
+        async fn list_since_is_ordered_scoped_and_inclusive() {
+            let (pool, alice, bob) = setup().await;
+            add(&pool, &alice, "clash", "clash", 1_000).await;
+            add(&pool, &alice, "clash", "clash", 2_000).await;
+            add(&pool, &alice, "clash", "clash", 3_000).await;
+            add(&pool, &bob, "browser", "uri", 3_000).await;
+
+            let items = list_since(&pool, &alice, 2_000).await.unwrap();
+            let times: Vec<i64> = items.iter().map(|item| item.fetched_at).collect();
+            assert_eq!(times, vec![2_000, 3_000], "since 含边界且按时间正序");
+            assert!(
+                items.iter().all(|item| item.user_id == alice),
+                "不能返回别人的拉取记录"
+            );
         }
 
         #[tokio::test]
