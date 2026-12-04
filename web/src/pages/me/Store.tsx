@@ -11,7 +11,6 @@ import {
   SkeletonCard,
 } from "@/components/common";
 import { ContactAdminText } from "@/components/me/ContactAdminLink";
-import { useMeShellSummary } from "@/lib/meShell";
 import { StorePackageCard } from "@/components/me/store/StorePackageCard";
 import { StorePurchaseDialog } from "@/components/me/store/StorePurchaseDialog";
 import { StoreRedeemDialog } from "@/components/me/store/StoreRedeemDialog";
@@ -37,7 +36,11 @@ import {
   orderPackageName,
   visibleStorePackages,
 } from "@/lib/store";
-import { useMeStore, useMeStoreOrders } from "@/lib/queries";
+import {
+  useMeStore,
+  useMeStoreOrders,
+  useMeSummary,
+} from "@/lib/queries";
 import { formatAbsoluteTime, formatDate } from "@/lib/time";
 import { useI18n } from "@/i18n";
 
@@ -270,15 +273,18 @@ function StoreOrdersCard({
 }
 
 /**
- * 用户端商店 `/me/store`。
+ * 用户端商店 `/store`。
  *
  * 数据来源分两块：`GET /api/v1/me/store` 提供可购买套餐与待处理订单，
- * 壳层 summary 提供当前套餐的用量（避免再开一个新接口专门读用量）。
+ * `useMeSummary` 提供当前套餐的用量（与 `/me` 共用同一份查询缓存）。
  * 商店接口未上线（404）时显示「商店暂未开放」，而不是错误态。
+ *
+ * 商店是顶层路由，不套 `MeShell`：容器宽度 / 内边距 / 唯一的 sr-only h1
+ * 都由这一页自己提供，AppShell 不再叠加 p-6（见 AppShell 的 storePage 分支）。
  */
 export default function MeStorePage() {
   const { t } = useI18n();
-  const summary = useMeShellSummary();
+  const summary = useMeSummary();
   const store = useMeStore();
   const orders = useMeStoreOrders();
   const [purchaseTarget, setPurchaseTarget] = useState<StorePackage | null>(
@@ -290,7 +296,7 @@ export default function MeStorePage() {
   // 后端已过滤；这里再挡一次显式未上架，并按 store_sort 排序。
   const packages = visibleStorePackages(data?.packages ?? []);
   const currentIds = data?.current_package_ids ?? [];
-  const current = activeInstances(summary.packages ?? []);
+  const current = activeInstances(summary.data?.packages ?? []);
 
   const storeOpen = packages.length > 0;
   const orderList = orders.data ?? [];
@@ -298,89 +304,98 @@ export default function MeStorePage() {
   const showOrders = storeOpen || orderList.length > 0;
 
   return (
-    <div data-slot="me-store" className="animate-in fade-in-0 space-y-4 duration-150">
-      <CurrentPackageBar instances={current} />
+    <div
+      data-slot="store-page"
+      className="mx-auto w-full max-w-[1200px] px-4 py-6"
+    >
+      <h1 className="sr-only">{t("nav.store")}</h1>
+      <div
+        data-slot="me-store"
+        className="animate-in fade-in-0 space-y-4 duration-150"
+      >
+        <CurrentPackageBar instances={current} />
 
-      {store.isPending ? (
-        <div className={GRID_CLASS}>
-          {[0, 1, 2].map((index) => (
-            <SkeletonCard key={index} lines={5} />
-          ))}
-        </div>
-      ) : store.isError ? (
-        <Card>
-          <CardContent>
-            <ListError
-              title={t("me.store.loadFailed")}
-              message={meErrorText(store.error, t("me.store.loadError"))}
-              retrying={store.isFetching}
-              onRetry={() => void store.refetch()}
-            />
-          </CardContent>
-        </Card>
-      ) : storeOpen ? (
-        <div data-slot="me-store-grid" className={GRID_CLASS}>
-          {packages.map((item) => (
-            <StorePackageCard
-              key={item.id}
-              item={item}
-              current={isCurrentPackage(currentIds, item.id)}
-              pendingOrder={hasPendingOrder(data?.pending_orders, item.id)}
-              onBuy={() => setPurchaseTarget(item)}
-            />
-          ))}
-        </div>
-      ) : (
-        <Card data-slot="me-store-empty">
-          <CardContent>
-            <EmptyState
-              icon={ShoppingBagIcon}
-              title={t("me.store.empty.title")}
-              description={t("me.store.empty.desc")}
-            />
-          </CardContent>
-        </Card>
-      )}
+        {store.isPending ? (
+          <div className={GRID_CLASS}>
+            {[0, 1, 2].map((index) => (
+              <SkeletonCard key={index} lines={5} />
+            ))}
+          </div>
+        ) : store.isError ? (
+          <Card>
+            <CardContent>
+              <ListError
+                title={t("me.store.loadFailed")}
+                message={meErrorText(store.error, t("me.store.loadError"))}
+                retrying={store.isFetching}
+                onRetry={() => void store.refetch()}
+              />
+            </CardContent>
+          </Card>
+        ) : storeOpen ? (
+          <div data-slot="me-store-grid" className={GRID_CLASS}>
+            {packages.map((item) => (
+              <StorePackageCard
+                key={item.id}
+                item={item}
+                current={isCurrentPackage(currentIds, item.id)}
+                pendingOrder={hasPendingOrder(data?.pending_orders, item.id)}
+                onBuy={() => setPurchaseTarget(item)}
+              />
+            ))}
+          </div>
+        ) : (
+          <Card data-slot="me-store-empty">
+            <CardContent>
+              <EmptyState
+                icon={ShoppingBagIcon}
+                title={t("me.store.empty.title")}
+                description={t("me.store.empty.desc")}
+              />
+            </CardContent>
+          </Card>
+        )}
 
-      {/* 兑换与上架无关：商店没开放时也允许用管理员发的码兑换。 */}
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setRedeemOpen(true)}
-        >
-          <TicketIcon className="size-3.5" aria-hidden="true" />
-          {t("me.store.redeem.action")}
-        </Button>
+        {/* 兑换与上架无关：商店没开放时也允许用管理员发的码兑换。 */}
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setRedeemOpen(true)}
+          >
+            <TicketIcon className="size-3.5" aria-hidden="true" />
+            {t("me.store.redeem.action")}
+          </Button>
+        </div>
+
+        {showOrders ? (
+          <StoreOrdersCard
+            orders={orderList}
+            loading={orders.isPending}
+            error={orders.isError ? orders.error : null}
+            retrying={orders.isFetching}
+            onRetry={() => void orders.refetch()}
+          />
+        ) : null}
+
+        {purchaseTarget ? (
+          <StorePurchaseDialog
+            key={purchaseTarget.id}
+            packageItem={purchaseTarget}
+            onOpenChange={(open) => {
+              if (!open) setPurchaseTarget(null);
+            }}
+          />
+        ) : null}
+
+        {redeemOpen ? (
+          <StoreRedeemDialog
+            onOpenChange={(open) => {
+              if (!open) setRedeemOpen(false);
+            }}
+          />
+        ) : null}
       </div>
-
-      {showOrders ? (
-        <StoreOrdersCard
-          orders={orderList}
-          loading={orders.isPending}
-          error={orders.isError ? orders.error : null}
-          retrying={orders.isFetching}
-          onRetry={() => void orders.refetch()}
-        />
-      ) : null}
-
-      {purchaseTarget ? (
-        <StorePurchaseDialog
-          key={purchaseTarget.id}
-          packageItem={purchaseTarget}
-          onOpenChange={(open) => {
-            if (!open) setPurchaseTarget(null);
-          }}
-        />
-      ) : null}
-
-      {redeemOpen ? (
-        <StoreRedeemDialog
-          onOpenChange={(open) => {
-            if (!open) setRedeemOpen(false);
-          }}
-        />
-      ) : null}
     </div>
   );
 }

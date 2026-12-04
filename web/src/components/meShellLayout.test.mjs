@@ -35,13 +35,14 @@ test("AppShell defaults non-admins to the collapsed sidebar on /me/*", () => {
   assert.match(shell, /collapsed=\{false\}/);
 });
 
-test("user content is capped at 1200px and centred only on /me", () => {
+test("user content is capped at 1200px and centred on /me", () => {
   const shell = read("components/AppShell.tsx");
   assert.match(shell, /isMePath\(pathname\)/);
   assert.match(shell, /mx-auto max-w-\[1200px\]/);
   assert.match(shell, /"w-full"/);
-  // 390 的页面内边距不变。
-  assert.match(shell, /overflow-y-auto overscroll-y-contain p-6/);
+  // 商店页自己的门户容器负责宽度与内边距，其它页面仍是 p-6。
+  assert.match(shell, /overflow-y-auto overscroll-y-contain/);
+  assert.match(shell, /storePage \? "p-0" : "p-6"/);
 });
 
 test("MeShell drops the duplicate identity row and keeps the sr-only h1", () => {

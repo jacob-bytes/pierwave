@@ -31,6 +31,7 @@ import {
   ScrollTextIcon,
   ServerIcon,
   SettingsIcon,
+  ShoppingBagIcon,
   SunIcon,
   SunMoonIcon,
   TerminalIcon,
@@ -146,8 +147,8 @@ const systemNav: NavItem[] = [
 ];
 
 /**
- * 普通用户侧栏只有「我的」一个入口：订阅、节点、流量、事件都在这一页里，
- * 不再拆二级导航（导流到同一页面的锚点没有信息量）。
+ * 普通用户侧栏「自助」组：账号数据在「我的」，加购在「商店」。
+ * 商店是顶层路由，不挂在 `/me` 标签下；管理端侧栏不加入口，但路由保留。
  */
 const userNav: NavItem[] = [
   {
@@ -156,6 +157,13 @@ const userNav: NavItem[] = [
     icon: UserRoundIcon,
     end: true,
     activeWhen: (pathname) => pathname === "/me" || pathname.startsWith("/me/"),
+  },
+  {
+    to: "/store",
+    labelKey: "nav.store",
+    icon: ShoppingBagIcon,
+    activeWhen: (pathname) =>
+      pathname === "/store" || pathname.startsWith("/store/"),
   },
 ];
 
@@ -421,9 +429,14 @@ export default function AppShell({ user }: { user: SessionUser }) {
   // `/me` 下的四个分页共用「我的」入口；面包屑的第二级显示具体分页。
   // 管理员侧栏不加入口，但 `/me/*` 仍然可访问，不能因此回落到「概览」。
   const meSection = activeSection(pathname);
+  // `/store` 是普通用户侧栏入口，但管理员也能直接访问：管理员没有这个
+  // 导航项，面包屑与标题仍要显示「商店」而不是回落到「概览」。
+  const storePage = pathname === "/store" || pathname.startsWith("/store/");
   const current = meSection
     ? { to: "/me", labelKey: "nav.me", icon: UserRoundIcon }
-    : (allNav.find((item) => isItemActive(item, pathname)) ?? allNav[0]);
+    : storePage
+      ? { to: "/store", labelKey: "nav.store", icon: ShoppingBagIcon }
+      : (allNav.find((item) => isItemActive(item, pathname)) ?? allNav[0]);
   const pageLabel = current ? t(current.labelKey) : t("app.defaultPage");
   // `/logs` 的 tab 决定面包屑第二级：日志 › 系统事件 / 操作审计。
   const logsTab =
@@ -735,11 +748,17 @@ export default function AppShell({ user }: { user: SessionUser }) {
           id="main-content"
           tabIndex={-1}
           className={cn(
-            "relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain p-6",
+            "relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain",
+            /*
+              商店页自带门户容器（`max-w-[1200px] px-4 py-6`）：这里不再加
+              一层 p-6，否则宽屏下可用宽度被吃掉 48px，窄屏也会出现双倍留白。
+            */
+            storePage ? "p-0" : "p-6",
             /*
               `/me` 在 390 有一条固定底部导航：滚动锚点（键盘 Tab 进最后一张卡、
               `scrollIntoView`）也要让出同样高度，否则元素会被停在导航条底下。
               内容本身还有一层底部留白（MeShell），两者用同一份高度。
+              商店没有底部导航，不套这一层。
             */
             isMePath(pathname) && ME_BOTTOM_NAV_SCROLL_PADDING_CLASS,
           )}

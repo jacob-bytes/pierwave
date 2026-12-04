@@ -175,6 +175,7 @@ const en = {
     certificates: "Certificates",
     settings: "Settings",
     me: "My account",
+    store: "Store",
     groups: {
       console: "Resources",
       account: "Account",
@@ -4264,7 +4265,6 @@ const en = {
       subscription: "Subscription",
       forwards: "Forwards",
       packages: "Packages",
-      store: "Store",
     },
     bottomNav: {
       ariaLabel: "Account center bottom navigation",
@@ -4274,7 +4274,6 @@ const en = {
       subscription: { title: "Subscription" },
       forwards: { title: "Forwards" },
       packages: { title: "Packages" },
-      store: { title: "Store" },
     },
     store: {
       loadFailed: "Store failed to load",

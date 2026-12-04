@@ -9,7 +9,7 @@ import { ME_SECTION_IDS } from "../lib/meSections.ts";
 /**
  * 390 门户底部导航的源码级契约（项目只装了 node:test，没有 DOM 运行时）。
  *
- * 运行时读数（5 项实测宽度、激活态、安全区、内容不被遮、768/1440 不显示、
+ * 运行时读数（四项实测宽度、激活态、安全区、内容不被遮、768/1440 不显示、
  * 弹窗层级）由 `web/scripts/shots-me-bottom-nav.mjs` 复验。
  */
 
@@ -147,8 +147,9 @@ test("the bar pads the iOS safe area and the content reserves the same height", 
     APP_SHELL,
     /isMePath\(pathname\) && ME_BOTTOM_NAV_SCROLL_PADDING_CLASS/,
   );
-  // 回归：内容区自身的 24px 内边距与滚动行为不动。
-  assert.match(APP_SHELL, /overflow-y-auto overscroll-y-contain p-6/);
+  // 回归：内容区滚动行为不动；商店页自带门户内边距，其余页面仍是 24px。
+  assert.match(APP_SHELL, /overflow-y-auto overscroll-y-contain/);
+  assert.match(APP_SHELL, /storePage \? "p-0" : "p-6"/);
 });
 
 /* ------------------------------------------------------------------------- */

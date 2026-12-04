@@ -168,6 +168,7 @@ const zhCN = {
     certificates: "证书",
     settings: "设置",
     me: "我的",
+    store: "商店",
     groups: {
       console: "资源",
       account: "账号",
@@ -4045,7 +4046,6 @@ const zhCN = {
       subscription: "我的订阅",
       forwards: "我的转发",
       packages: "套餐",
-      store: "商店",
     },
     bottomNav: {
       // 与顶部标签是两个 landmark：读屏用户需要能区分「底部导航」。
@@ -4056,7 +4056,6 @@ const zhCN = {
       subscription: { title: "我的订阅" },
       forwards: { title: "我的转发" },
       packages: { title: "套餐" },
-      store: { title: "商店" },
     },
     store: {
       loadFailed: "商店加载失败",

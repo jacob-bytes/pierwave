@@ -7,14 +7,13 @@
  *   /me/subscription   我的订阅
  *   /me/forwards       我的转发
  *   /me/packages       套餐
- *   /me/store          商店
+ *
+ * 商店是顶层 `/store`（普通用户侧栏「自助」组），不再属于「我的」标签：
+ * 顶部标签与 390 底部导航都只保留上面这四项，避免把「加购」混进
+ * 「查看自己已有数据」的分页。旧书签 `/me/store` 由路由表重定向。
  *
  * 「用量」不再是独立页：原 30 天趋势 / Top 5 随独立页一起下线，概览的
  * 流量卡用 7 / 30 天切换承担日常查看。
- *
- * 商店排在「套餐」之后：先看自己已有哪些套餐，再决定是否加购；同时
- * 既有四项（概览 / 订阅 / 转发 / 套餐）在 390 底部导航里的相对顺序不变，
- * 不为了新入口打乱已验收的位置。
  *
  * 为什么不用前缀匹配：`/me` 是后四个路径的前缀，前缀匹配会把
  * `/me/subscription` 误判成概览。这里按完整路径精确比对（只忽略末尾 `/`）。
@@ -25,7 +24,6 @@ export const ME_SECTION_IDS = [
   "subscription",
   "forwards",
   "packages",
-  "store",
 ] as const;
 
 export type MeSectionId = (typeof ME_SECTION_IDS)[number];
@@ -68,15 +66,9 @@ const SECTIONS: readonly MeSection[] = Object.freeze([
     labelKey: "me.tabs.packages",
     titleKey: "me.pages.packages.title",
   },
-  {
-    id: "store",
-    path: "/me/store",
-    labelKey: "me.tabs.store",
-    titleKey: "me.pages.store.title",
-  },
 ]);
 
-/** 五个入口的唯一来源；返回值冻结，调用方不要就地修改。 */
+/** 四个入口的唯一来源；返回值冻结，调用方不要就地修改。 */
 export function meSections(): readonly MeSection[] {
   return SECTIONS;
 }

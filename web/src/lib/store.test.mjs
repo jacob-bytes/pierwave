@@ -334,8 +334,7 @@ test("redeem code input is trimmed but keeps its case", () => {
 test("every store UI key exists in both dictionaries", () => {
   const keys = [
     "nav.orders",
-    "me.tabs.store",
-    "me.pages.store.title",
+    "nav.store",
     "me.store.current",
     "me.store.perDays",
     "me.store.longTerm",

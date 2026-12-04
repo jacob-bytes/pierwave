@@ -1,12 +1,16 @@
 // 商店 / 订单 / 兑换码的验收脚本（静态构建 + API mock）。
 //
 // 覆盖：
-// - 用户端 /me/store：有 / 无当前套餐、空商店、购买确认、订单付款说明、
-//   兑换成功 / 失败；390 与 1440、亮暗主题。
+// - 用户端 /store（顶层页，不套 MeShell）：有 / 无当前套餐、空商店、购买确认、
+//   订单付款说明、兑换成功 / 失败；390 与 1440、亮暗主题。
+// - 导航：/me 顶部标签只剩四项（无商店）；1440 侧栏「自助」组有「我的 / 商店」；
+//   390 商店从侧栏抽屉进入（底部导航仍只有四个门户页）。
+// - 旧书签 /me/store 重定向到 /store。
 // - 管理端：套餐列表的「已上架 / 未上架」列、套餐表单商店区块（含空价格
 //   阻止提交）、订单页三态与状态筛选、兑换码生成 / 未使用码。
-// - 读数：网格列数（1440 = 3 / 390 = 1）、卡片顺序 = store_sort、当前套餐
-//   徽章唯一、待处理 CTA 禁用、价格格式、无横向溢出、无内部字段泄漏。
+// - 读数：门户容器宽度（1440 = 1200）、网格列数（1440 = 3 / 390 = 1）、
+//   卡片顺序 = store_sort、当前套餐徽章唯一、待处理 CTA 禁用、价格格式、
+//   无横向溢出、无内部字段泄漏。
 //
 // 前置：`cd web && npm run build`（脚本自己起静态服务器，不需要主控 / 数据库）。
 // 用法：`node web/scripts/shots-me-store.mjs`
@@ -570,19 +574,9 @@ async function settleStore(page) {
   await page.waitForTimeout(300);
 }
 
-async function gotoStore(page, width) {
-  await page.goto(`${BASE}/me/store`, { waitUntil: "networkidle" });
+async function gotoStore(page) {
+  await page.goto(`${BASE}/store`, { waitUntil: "networkidle" });
   await settleStore(page);
-  if (width >= 768) {
-    await page.waitForSelector('[data-slot="me-tabs"] a[aria-current="page"]', {
-      timeout: 5_000,
-    });
-  } else {
-    await page.waitForSelector(
-      '[data-slot="me-bottom-nav"] a[aria-current="page"]',
-      { timeout: 5_000 },
-    );
-  }
 }
 
 async function measureStore(page) {
@@ -603,12 +597,12 @@ async function measureStore(page) {
     const cards = [...document.querySelectorAll('[data-slot="me-store-card"]')];
     const text = (element) =>
       element?.textContent?.replace(/\s+/g, " ").trim() ?? "";
-    const activeTab = document.querySelector(
-      '[data-slot="me-tabs"] a[aria-current="page"]',
-    );
-    const bottomActive = document.querySelector(
-      '[data-slot="me-bottom-nav"] a[aria-current="page"]',
-    );
+    const storePage = document.querySelector('[data-slot="store-page"]');
+    const aside = document.querySelector("aside");
+    const asideStyle = aside ? getComputedStyle(aside) : null;
+    const activeSidebar = aside?.querySelector('a[aria-current="page"]');
+    const h1 = document.querySelector("main h1");
+    const breadcrumb = document.querySelector('header nav[aria-label="面包屑"]');
     const internalFieldNames = ["node_ratio", "store_visible", "price_cents", "direction"];
     const mainText = main?.innerText ?? "";
     return {
@@ -616,6 +610,27 @@ async function measureStore(page) {
       documentScrollWidth: document.documentElement.scrollWidth,
       mainScrollWidth: main?.scrollWidth ?? null,
       mainClientWidth: main?.clientWidth ?? null,
+      storePage: box(storePage),
+      storePageMaxWidth: storePage
+        ? getComputedStyle(storePage).maxWidth
+        : null,
+      h1: {
+        count: document.querySelectorAll("main h1").length,
+        text: text(h1),
+        srOnly: h1?.classList.contains("sr-only") ?? false,
+      },
+      breadcrumb: text(breadcrumb),
+      documentTitle: document.title,
+      hasTabs: Boolean(document.querySelector('[data-slot="me-tabs"]')),
+      hasBottomNav: Boolean(
+        document.querySelector('[data-slot="me-bottom-nav"]'),
+      ),
+      aside: {
+        display: asideStyle?.display ?? null,
+        width: aside?.getBoundingClientRect().width ?? null,
+        text: aside?.innerText?.replace(/\s+/g, " ").trim() ?? null,
+        active: text(activeSidebar),
+      },
       cards: cards.map((card) => {
         const note = card.querySelector('[data-slot="me-store-note"]');
         const buy = card.querySelector('[data-slot="me-store-buy"]');
@@ -639,8 +654,6 @@ async function measureStore(page) {
       }),
       currentBar: box(document.querySelector('[data-slot="me-store-current"]')),
       empty: Boolean(document.querySelector('[data-slot="me-store-empty"]')),
-      tabActive: text(activeTab),
-      bottomActive: text(bottomActive),
       orders: [...document.querySelectorAll('[data-slot="me-store-orders"] li')].map(
         (row) => text(row),
       ),
@@ -740,14 +753,59 @@ function assertStorePage(label, metrics, width) {
       cards: metrics.cards.map((card) => [card.scrollWidth, card.clientWidth]),
     }),
   );
+  // 商店是顶层页：门户容器由页面自己提供，1440 下实测正好 1200px。
+  const expectedPageWidth = width >= 1200 ? 1200 : metrics.viewport.width;
   check(
-    `${label}: 导航里有「商店」且处于激活态`,
-    (width >= 768 ? metrics.tabActive : metrics.bottomActive) === "商店",
+    `${label}: 门户容器宽度 ${expectedPageWidth}px（实测 ${metrics.storePage?.width}px）`,
+    metrics.storePage !== null &&
+      Math.abs(metrics.storePage.width - expectedPageWidth) <= 1 &&
+      metrics.storePageMaxWidth === "1200px",
     JSON.stringify({
-      tabActive: metrics.tabActive,
-      bottomActive: metrics.bottomActive,
+      width: metrics.storePage?.width,
+      maxWidth: metrics.storePageMaxWidth,
+      expectedPageWidth,
     }),
   );
+  check(
+    `${label}: 页面唯一的 h1 是 sr-only 的「商店」`,
+    metrics.h1.count === 1 &&
+      metrics.h1.text === "商店" &&
+      metrics.h1.srOnly === true,
+    JSON.stringify(metrics.h1),
+  );
+  check(
+    `${label}: 商店页不渲染「我的」顶部标签（标签里没有商店）`,
+    metrics.hasTabs === false,
+    String(metrics.hasTabs),
+  );
+  if (width >= 768) {
+    check(
+      `${label}: 侧栏「自助」组有「我的 / 商店」`,
+      metrics.aside.display !== "none" &&
+        (metrics.aside.text ?? "").includes("我的") &&
+        (metrics.aside.text ?? "").includes("商店"),
+      JSON.stringify(metrics.aside),
+    );
+    check(
+      `${label}: 侧栏的「商店」处于激活态`,
+      metrics.aside.active === "商店",
+      String(metrics.aside.active),
+    );
+    check(
+      `${label}: 面包屑与文档标题显示「商店」`,
+      metrics.breadcrumb.includes("商店") && metrics.documentTitle.includes("商店"),
+      JSON.stringify({
+        breadcrumb: metrics.breadcrumb,
+        title: metrics.documentTitle,
+      }),
+    );
+  } else {
+    check(
+      `${label}: 390 商店页没有底部导航（底部仍只有四个门户页）`,
+      metrics.hasBottomNav === false,
+      String(metrics.hasBottomNav),
+    );
+  }
   check(
     `${label}: 不出现内部字段名`,
     metrics.internalFieldLeak.length === 0,
@@ -781,11 +839,18 @@ async function runStoreViewport({ width, height, theme }) {
   const label = `store-${width}/${theme}`;
   const { context, page, errors } = await newPage({ width, height, theme });
   try {
-    await gotoStore(page, width);
+    await gotoStore(page);
     const metrics = await measureStore(page);
     report.metrics[label] = metrics;
     assertStorePage(label, metrics, width);
     await shotPage(page, `store-${width}-${theme}.png`);
+    if (width === 1440) {
+      // 侧栏截图：自助组里的「我的 / 商店」及商店的选中态。
+      await shotLocator(
+        page.locator("aside"),
+        `store-sidebar-1440-${theme}.png`,
+      );
+    }
 
     // 购买确认（点第一张可购买卡）：金额 / 周期 / 并存说明。
     await page
@@ -809,6 +874,11 @@ async function runStoreViewport({ width, height, theme }) {
     await page.getByRole("button", { name: "付款说明" }).click();
     const note = page.locator('[data-slot="me-store-payment-note"]');
     await note.waitFor({ state: "visible" });
+    // 顶层商店没有 MeShell 的公告栏，公开联系方式在这里才首次请求；
+    // 等链接渲染完再断言，避免把「正在加载」误判成配置缺失。
+    await note
+      .locator('[data-slot="contact-admin-link"]')
+      .waitFor({ state: "visible", timeout: 5_000 });
     const noteText = (await note.innerText()).replace(/\s+/g, " ");
     check(
       `${label}: 付款说明含订单号 / 联系管理员入口 / 人工开通边界`,
@@ -857,7 +927,7 @@ async function runStoreBreakpoint() {
     theme: "dark",
   });
   try {
-    await gotoStore(page, 768);
+    await gotoStore(page);
     const metrics = await measureStore(page);
     const lefts = new Set(metrics.cards.map((card) => Math.round(card.box.left)));
     report.metrics[label] = {
@@ -905,7 +975,7 @@ async function runStoreState({
     emptyOrders,
   });
   try {
-    await gotoStore(page, width);
+    await gotoStore(page);
     const metrics = await measureStore(page);
     report.metrics[label] = {
       cards: metrics.cards.length,
@@ -914,7 +984,8 @@ async function runStoreState({
       internalFieldLeak: metrics.internalFieldLeak,
       documentScrollWidth: metrics.documentScrollWidth,
       viewport: metrics.viewport,
-      tabActive: metrics.tabActive,
+      storePageWidth: metrics.storePage?.width ?? null,
+      h1: metrics.h1,
     };
 
     if (emptyStore) {
@@ -954,7 +1025,7 @@ async function runRedeemError() {
   const label = "redeem-error/1440";
   const { context, page, errors } = await newPage({ redeem: "error" });
   try {
-    await gotoStore(page, 1440);
+    await gotoStore(page);
     await page.getByRole("button", { name: "我有兑换码" }).click();
     const dialog = page.locator('[role="dialog"]');
     await dialog.waitFor({ state: "visible" });
@@ -1294,12 +1365,11 @@ async function runStoreEnglish() {
       locale: "en",
     });
     try {
-      await gotoStore(page, width);
+      await gotoStore(page);
       const metrics = await measureStore(page);
       report.metrics[label] = {
         cards: metrics.cards.length,
-        tabActive: metrics.tabActive,
-        bottomActive: metrics.bottomActive,
+        asideActive: metrics.aside.active,
         documentScrollWidth: metrics.documentScrollWidth,
         viewport: metrics.viewport,
         internalFieldLeak: metrics.internalFieldLeak,
@@ -1319,6 +1389,13 @@ async function runStoreEnglish() {
         metrics.cards.every((card) => /^¥\d+(\.\d{2})?$/.test(card.price)),
         JSON.stringify(metrics.cards.map((card) => card.price)),
       );
+      if (width === 1440) {
+        check(
+          `${label}: 英文侧栏「Store」处于激活态`,
+          metrics.aside.active === "Store",
+          String(metrics.aside.active),
+        );
+      }
       check(
         `${label}: 英文不影响列数与横向溢出`,
         new Set(metrics.cards.map((card) => Math.round(card.box.left))).size ===
@@ -1342,6 +1419,193 @@ async function runStoreEnglish() {
     } finally {
       await context.close();
     }
+  }
+}
+
+/** `/me` 顶部标签 / 390 底部导航都不再包含商店。 */
+async function runMeNavigationWithoutStore() {
+  for (const width of [1440, 390]) {
+    const label = `me-nav-${width}/dark`;
+    const { context, page, errors } = await newPage({
+      width,
+      height: width === 1440 ? 1000 : 844,
+      theme: "dark",
+    });
+    try {
+      await page.goto(`${BASE}/me`, { waitUntil: "networkidle" });
+      await page.waitForSelector("main h1", { timeout: 10_000 });
+      await page.waitForTimeout(300);
+      const nav = await page.evaluate((viewportWidth) => {
+        const tabs = document.querySelector('[data-slot="me-tabs"]');
+        const bottom = document.querySelector('[data-slot="me-bottom-nav"]');
+        const scoped = viewportWidth >= 768 ? tabs : bottom;
+        const aside = document.querySelector("aside");
+        return {
+          labels: scoped
+            ? [...scoped.querySelectorAll("a")].map((link) =>
+                link.textContent.replace(/\s+/g, " ").trim(),
+              )
+            : [],
+          tabsLabels: tabs
+            ? [...tabs.querySelectorAll("a")].map((link) =>
+                link.textContent.replace(/\s+/g, " ").trim(),
+              )
+            : [],
+          asideText: aside?.innerText?.replace(/\s+/g, " ").trim() ?? "",
+        };
+      }, width);
+      report.metrics[label] = nav;
+      const expected = ["概览", "我的订阅", "我的转发", "套餐"];
+      check(
+        `${label}: 顶部标签 / 底部导航只有 4 个门户页（${nav.labels.join(" / ")}）`,
+        JSON.stringify(nav.labels) === JSON.stringify(expected),
+        JSON.stringify(nav.labels),
+      );
+      check(
+        `${label}: 导航里没有「商店」`,
+        !nav.labels.includes("商店"),
+        JSON.stringify(nav.labels),
+      );
+      if (width === 1440) {
+        check(
+          `${label}: 侧栏仍有「我的 / 商店」两个入口`,
+          nav.asideText.includes("我的") && nav.asideText.includes("商店"),
+          nav.asideText,
+        );
+      }
+      check(
+        `${label}: 没有 console / page 错误`,
+        errors.length === 0,
+        errors.join("\n"),
+      );
+    } finally {
+      await context.close();
+    }
+  }
+}
+
+/** 旧书签 /me/store 在浏览器端重定向到 /store。 */
+async function runLegacyStoreRedirect() {
+  const label = "legacy-/me/store";
+  const { context, page, errors } = await newPage({ width: 1440, theme: "dark" });
+  try {
+    await page.goto(`${BASE}/me/store`, { waitUntil: "networkidle" });
+    await page.waitForSelector('[data-slot="store-page"]', { timeout: 10_000 });
+    await page.waitForTimeout(300);
+    const state = await page.evaluate(() => ({
+      pathname: window.location.pathname,
+      h1: document.querySelector("main h1")?.textContent?.trim() ?? null,
+    }));
+    report.metrics[label] = state;
+    check(
+      `${label}: 导航到 /store（实际 ${state.pathname}）`,
+      state.pathname === "/store",
+      state.pathname,
+    );
+    check(
+      `${label}: 重定向后渲染商店页`,
+      state.h1 === "商店",
+      String(state.h1),
+    );
+    check(`${label}: 没有 console / page 错误`, errors.length === 0, errors.join("\n"));
+  } finally {
+    await context.close();
+  }
+}
+
+/** 管理员：侧栏没有商店入口，但 /store 路由与面包屑仍可用。 */
+async function runAdminStoreRoute() {
+  const label = "admin-store/1440";
+  const { context, page, errors } = await newPage({
+    role: "admin",
+    width: 1440,
+    theme: "dark",
+  });
+  try {
+    await page.goto(`${BASE}/store`, { waitUntil: "networkidle" });
+    await page.waitForSelector('[data-slot="store-page"]', { timeout: 10_000 });
+    await page.waitForTimeout(300);
+    const metrics = await measureStore(page);
+    report.metrics[label] = metrics;
+    check(
+      `${label}: 管理员直接访问 /store 仍渲染商店页`,
+      metrics.h1.text === "商店" && metrics.storePage !== null,
+      JSON.stringify(metrics.h1),
+    );
+    check(
+      `${label}: 管理员侧栏没有「商店」入口`,
+      !(metrics.aside.text ?? "").includes("商店"),
+      metrics.aside.text,
+    );
+    check(
+      `${label}: 管理员面包屑与文档标题仍显示「商店」`,
+      metrics.breadcrumb.includes("商店") && metrics.documentTitle.includes("商店"),
+      JSON.stringify({
+        breadcrumb: metrics.breadcrumb,
+        title: metrics.documentTitle,
+      }),
+    );
+    await shotPage(page, "store-admin-1440-dark.png");
+
+    await page.goto(`${BASE}/me/store`, { waitUntil: "networkidle" });
+    await page.waitForSelector('[data-slot="store-page"]', { timeout: 10_000 });
+    await page.waitForTimeout(200);
+    const pathname = await page.evaluate(() => window.location.pathname);
+    check(
+      `${label}: 管理员访问旧 /me/store 也重定向到 /store`,
+      pathname === "/store",
+      pathname,
+    );
+    check(`${label}: 没有 console / page 错误`, errors.length === 0, errors.join("\n"));
+  } finally {
+    await context.close();
+  }
+}
+
+/** 390 通过侧栏抽屉进入商店（底部导航不增加第 5 项）。 */
+async function runStoreDrawer() {
+  const label = "390/dark/store-drawer";
+  const { context, page, errors } = await newPage({
+    width: 390,
+    height: 844,
+    theme: "dark",
+  });
+  try {
+    await gotoStore(page);
+    await page.getByRole("button", { name: "打开导航" }).click();
+    await page.waitForSelector('[role="dialog"]', { timeout: 3_000 });
+    await page.waitForTimeout(350);
+    const drawer = await page.evaluate(() => {
+      const dialog = document.querySelector('[role="dialog"]');
+      const links = [...(dialog?.querySelectorAll("a") ?? [])].map((link) => ({
+        href: link.getAttribute("href"),
+        text: link.textContent.replace(/\s+/g, " ").trim(),
+        active: link.getAttribute("aria-current") === "page",
+      }));
+      return {
+        width: dialog?.getBoundingClientRect().width ?? null,
+        text: dialog?.innerText?.replace(/\s+/g, " ").trim() ?? "",
+        links,
+      };
+    });
+    report.metrics[label] = drawer;
+    check(
+      `${label}: 抽屉里有「我的 / 商店」`,
+      drawer.text.includes("我的") && drawer.text.includes("商店"),
+      drawer.text,
+    );
+    check(
+      `${label}: 抽屉里的「商店」指向 /store 且处于激活态`,
+      drawer.links.some(
+        (link) =>
+          link.href === "/store" && link.text === "商店" && link.active === true,
+      ),
+      JSON.stringify(drawer.links),
+    );
+    await shotPage(page, "store-drawer-390-dark.png");
+    check(`${label}: 没有 console / page 错误`, errors.length === 0, errors.join("\n"));
+  } finally {
+    await context.close();
   }
 }
 
@@ -1392,6 +1656,10 @@ try {
   }
   await runStoreBreakpoint();
   await runStoreEnglish();
+  await runMeNavigationWithoutStore();
+  await runLegacyStoreRedirect();
+  await runStoreDrawer();
+  await runAdminStoreRoute();
   await runRedeemError();
   await runAdminPackages();
   await runAdminOrders({ width: 1440, theme: "dark" });

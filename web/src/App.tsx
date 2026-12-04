@@ -235,8 +235,14 @@ function AuthenticatedApp() {
               <Route path="subscription" element={<MeSubscriptionPage />} />
               <Route path="forwards" element={<MeForwardsPage />} />
               <Route path="packages" element={<MePackagesPage />} />
-              <Route path="store" element={<MeStorePage />} />
             </Route>
+            {/* 商店是顶层页：旧书签 `/me/store` 直接跳到 `/store`。 */}
+            <Route
+              path="me/store"
+              element={<Navigate to="/store" replace />}
+            />
+            {/* 管理员侧栏不加入口，但路由保留，直接访问仍可用。 */}
+            <Route path="store" element={<MeStorePage />} />
             {/* 未知路径不再静默回首页：告诉用户走错了，并给出三个出口。 */}
             <Route path="*" element={<NotFoundPage homePath="/" />} />
           </Route>
@@ -248,8 +254,13 @@ function AuthenticatedApp() {
               <Route path="subscription" element={<MeSubscriptionPage />} />
               <Route path="forwards" element={<MeForwardsPage />} />
               <Route path="packages" element={<MePackagesPage />} />
-              <Route path="store" element={<MeStorePage />} />
             </Route>
+            {/* 旧书签 `/me/store` 已移到顶层 `/store`。 */}
+            <Route
+              path="me/store"
+              element={<Navigate to="/store" replace />}
+            />
+            <Route path="store" element={<MeStorePage />} />
             <Route index element={<Navigate to="/me" replace />} />
             <Route path="*" element={<NotFoundPage homePath="/me" />} />
           </Route>

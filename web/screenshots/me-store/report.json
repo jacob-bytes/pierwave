@@ -1,9 +1,10 @@
 {
-  "base": "http://127.0.0.1:59851",
+  "base": "http://127.0.0.1:61215",
   "dist": "web/dist",
-  "generatedAt": "2026-12-04T16:37:17.829Z",
+  "generatedAt": "2026-12-04T16:55:24.441Z",
   "screenshots": [
     "store-1440-dark.png",
+    "store-sidebar-1440-dark.png",
     "purchase-dialog-1440-dark.png",
     "order-note-1440-dark.png",
     "redeem-success-1440-dark.png",
@@ -12,6 +13,7 @@
     "order-note-390-dark.png",
     "redeem-success-390-dark.png",
     "store-1440-light.png",
+    "store-sidebar-1440-light.png",
     "purchase-dialog-1440-light.png",
     "order-note-1440-light.png",
     "redeem-success-1440-light.png",
@@ -28,6 +30,8 @@
     "store-768-dark.png",
     "store-1440-en-dark.png",
     "store-390-en-dark.png",
+    "store-drawer-390-dark.png",
+    "store-admin-1440-dark.png",
     "redeem-error-1440-dark.png",
     "admin-packages-1440-dark.png",
     "admin-package-store-form-1440-dark.png",
@@ -56,12 +60,12 @@
     {
       "name": "store-1440/dark: 网格 3 列（实测 3）",
       "ok": true,
-      "detail": "[148,553,959]"
+      "detail": "[256,651,1045]"
     },
     {
-      "name": "store-1440/dark: 同列卡片等宽（389.3 / 389.3 / 389.3）",
+      "name": "store-1440/dark: 同列卡片等宽（378.7 / 378.7 / 378.7）",
       "ok": true,
-      "detail": "[389.328125,389.328125,389.34375]"
+      "detail": "[378.65625,378.671875,378.65625]"
     },
     {
       "name": "store-1440/dark: 当前套餐徽章只在 pkg-lite 上出现一次",
@@ -91,12 +95,37 @@
     {
       "name": "store-1440/dark: 页面 / 内容区 / 卡片均无横向溢出",
       "ok": true,
-      "detail": "{\"doc\":1440,\"viewport\":1440,\"main\":[1384,1384],\"cards\":[[389,389],[389,389],[389,389]]}"
+      "detail": "{\"doc\":1440,\"viewport\":1440,\"main\":[1200,1200],\"cards\":[[379,379],[379,379],[379,379]]}"
     },
     {
-      "name": "store-1440/dark: 导航里有「商店」且处于激活态",
+      "name": "store-1440/dark: 门户容器宽度 1200px（实测 1200px）",
       "ok": true,
-      "detail": "{\"tabActive\":\"商店\",\"bottomActive\":\"商店\"}"
+      "detail": "{\"width\":1200,\"maxWidth\":\"1200px\",\"expectedPageWidth\":1200}"
+    },
+    {
+      "name": "store-1440/dark: 页面唯一的 h1 是 sr-only 的「商店」",
+      "ok": true,
+      "detail": "{\"count\":1,\"text\":\"商店\",\"srOnly\":true}"
+    },
+    {
+      "name": "store-1440/dark: 商店页不渲染「我的」顶部标签（标签里没有商店）",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "store-1440/dark: 侧栏「自助」组有「我的 / 商店」",
+      "ok": true,
+      "detail": "{\"display\":\"flex\",\"width\":240,\"text\":\"PierWave 自助 我的 商店 PierWave v0.19.6\",\"active\":\"商店\"}"
+    },
+    {
+      "name": "store-1440/dark: 侧栏的「商店」处于激活态",
+      "ok": true,
+      "detail": "商店"
+    },
+    {
+      "name": "store-1440/dark: 面包屑与文档标题显示「商店」",
+      "ok": true,
+      "detail": "{\"breadcrumb\":\"PierWave商店\",\"title\":\"商店 · PierWave\"}"
     },
     {
       "name": "store-1440/dark: 不出现内部字段名",
@@ -156,12 +185,12 @@
     {
       "name": "store-390/dark: 网格 1 列（实测 1）",
       "ok": true,
-      "detail": "[24]"
+      "detail": "[16]"
     },
     {
-      "name": "store-390/dark: 同列卡片等宽（342.0 / 342.0 / 342.0）",
+      "name": "store-390/dark: 同列卡片等宽（358.0 / 358.0 / 358.0）",
       "ok": true,
-      "detail": "[342,342,342]"
+      "detail": "[358,358,358]"
     },
     {
       "name": "store-390/dark: 当前套餐徽章只在 pkg-lite 上出现一次",
@@ -191,12 +220,27 @@
     {
       "name": "store-390/dark: 页面 / 内容区 / 卡片均无横向溢出",
       "ok": true,
-      "detail": "{\"doc\":390,\"viewport\":390,\"main\":[390,390],\"cards\":[[342,342],[342,342],[342,342]]}"
+      "detail": "{\"doc\":390,\"viewport\":390,\"main\":[390,390],\"cards\":[[358,358],[358,358],[358,358]]}"
     },
     {
-      "name": "store-390/dark: 导航里有「商店」且处于激活态",
+      "name": "store-390/dark: 门户容器宽度 390px（实测 390px）",
       "ok": true,
-      "detail": "{\"tabActive\":\"商店\",\"bottomActive\":\"商店\"}"
+      "detail": "{\"width\":390,\"maxWidth\":\"1200px\",\"expectedPageWidth\":390}"
+    },
+    {
+      "name": "store-390/dark: 页面唯一的 h1 是 sr-only 的「商店」",
+      "ok": true,
+      "detail": "{\"count\":1,\"text\":\"商店\",\"srOnly\":true}"
+    },
+    {
+      "name": "store-390/dark: 商店页不渲染「我的」顶部标签（标签里没有商店）",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "store-390/dark: 390 商店页没有底部导航（底部仍只有四个门户页）",
+      "ok": true,
+      "detail": "false"
     },
     {
       "name": "store-390/dark: 不出现内部字段名",
@@ -256,12 +300,12 @@
     {
       "name": "store-1440/light: 网格 3 列（实测 3）",
       "ok": true,
-      "detail": "[148,553,959]"
+      "detail": "[256,651,1045]"
     },
     {
-      "name": "store-1440/light: 同列卡片等宽（389.3 / 389.3 / 389.3）",
+      "name": "store-1440/light: 同列卡片等宽（378.7 / 378.7 / 378.7）",
       "ok": true,
-      "detail": "[389.328125,389.328125,389.34375]"
+      "detail": "[378.65625,378.671875,378.65625]"
     },
     {
       "name": "store-1440/light: 当前套餐徽章只在 pkg-lite 上出现一次",
@@ -291,12 +335,37 @@
     {
       "name": "store-1440/light: 页面 / 内容区 / 卡片均无横向溢出",
       "ok": true,
-      "detail": "{\"doc\":1440,\"viewport\":1440,\"main\":[1384,1384],\"cards\":[[389,389],[389,389],[389,389]]}"
+      "detail": "{\"doc\":1440,\"viewport\":1440,\"main\":[1200,1200],\"cards\":[[379,379],[379,379],[379,379]]}"
     },
     {
-      "name": "store-1440/light: 导航里有「商店」且处于激活态",
+      "name": "store-1440/light: 门户容器宽度 1200px（实测 1200px）",
       "ok": true,
-      "detail": "{\"tabActive\":\"商店\",\"bottomActive\":\"商店\"}"
+      "detail": "{\"width\":1200,\"maxWidth\":\"1200px\",\"expectedPageWidth\":1200}"
+    },
+    {
+      "name": "store-1440/light: 页面唯一的 h1 是 sr-only 的「商店」",
+      "ok": true,
+      "detail": "{\"count\":1,\"text\":\"商店\",\"srOnly\":true}"
+    },
+    {
+      "name": "store-1440/light: 商店页不渲染「我的」顶部标签（标签里没有商店）",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "store-1440/light: 侧栏「自助」组有「我的 / 商店」",
+      "ok": true,
+      "detail": "{\"display\":\"flex\",\"width\":240,\"text\":\"PierWave 自助 我的 商店 PierWave v0.19.6\",\"active\":\"商店\"}"
+    },
+    {
+      "name": "store-1440/light: 侧栏的「商店」处于激活态",
+      "ok": true,
+      "detail": "商店"
+    },
+    {
+      "name": "store-1440/light: 面包屑与文档标题显示「商店」",
+      "ok": true,
+      "detail": "{\"breadcrumb\":\"PierWave商店\",\"title\":\"商店 · PierWave\"}"
     },
     {
       "name": "store-1440/light: 不出现内部字段名",
@@ -356,12 +425,12 @@
     {
       "name": "store-390/light: 网格 1 列（实测 1）",
       "ok": true,
-      "detail": "[24]"
+      "detail": "[16]"
     },
     {
-      "name": "store-390/light: 同列卡片等宽（342.0 / 342.0 / 342.0）",
+      "name": "store-390/light: 同列卡片等宽（358.0 / 358.0 / 358.0）",
       "ok": true,
-      "detail": "[342,342,342]"
+      "detail": "[358,358,358]"
     },
     {
       "name": "store-390/light: 当前套餐徽章只在 pkg-lite 上出现一次",
@@ -391,12 +460,27 @@
     {
       "name": "store-390/light: 页面 / 内容区 / 卡片均无横向溢出",
       "ok": true,
-      "detail": "{\"doc\":390,\"viewport\":390,\"main\":[390,390],\"cards\":[[342,342],[342,342],[342,342]]}"
+      "detail": "{\"doc\":390,\"viewport\":390,\"main\":[390,390],\"cards\":[[358,358],[358,358],[358,358]]}"
     },
     {
-      "name": "store-390/light: 导航里有「商店」且处于激活态",
+      "name": "store-390/light: 门户容器宽度 390px（实测 390px）",
       "ok": true,
-      "detail": "{\"tabActive\":\"商店\",\"bottomActive\":\"商店\"}"
+      "detail": "{\"width\":390,\"maxWidth\":\"1200px\",\"expectedPageWidth\":390}"
+    },
+    {
+      "name": "store-390/light: 页面唯一的 h1 是 sr-only 的「商店」",
+      "ok": true,
+      "detail": "{\"count\":1,\"text\":\"商店\",\"srOnly\":true}"
+    },
+    {
+      "name": "store-390/light: 商店页不渲染「我的」顶部标签（标签里没有商店）",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "store-390/light: 390 商店页没有底部导航（底部仍只有四个门户页）",
+      "ok": true,
+      "detail": "false"
     },
     {
       "name": "store-390/light: 不出现内部字段名",
@@ -476,7 +560,7 @@
     {
       "name": "store-empty-1440-dark.png: 空商店显示「商店暂未开放」",
       "ok": true,
-      "detail": "{\"viewport\":{\"width\":1440,\"height\":1000},\"documentScrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"cards\":[],\"currentBar\":null,\"empty\":true,\"tabActive\":\"商店\",\"bottomActive\":\"商店\",\"orders\":[],\"internalFieldLeak\":[],\"rawKeyLeak\":false}"
+      "detail": "{\"viewport\":{\"width\":1440,\"height\":1000},\"documentScrollWidth\":1440,\"mainScrollWidth\":1200,\"mainClientWidth\":1200,\"storePage\":{\"left\":240,\"top\":56,\"right\":1440,\"bottom\":331.140625,\"width\":1200,\"height\":275.140625},\"storePageMaxWidth\":\"1200px\",\"h1\":{\"count\":1,\"text\":\"商店\",\"srOnly\":true},\"breadcrumb\":\"PierWave商店\",\"documentTitle\":\"商店 · PierWave\",\"hasTabs\":false,\"hasBottomNav\":false,\"aside\":{\"display\":\"flex\",\"width\":240,\"text\":\"PierWave 自助 我的 商店 PierWave v0.19.6\",\"active\":\"商店\"},\"cards\":[],\"currentBar\":null,\"empty\":true,\"orders\":[],\"internalFieldLeak\":[],\"rawKeyLeak\":false}"
     },
     {
       "name": "store-empty-1440-dark.png: 无生效套餐时不显示当前套餐条 / 徽章",
@@ -496,7 +580,7 @@
     {
       "name": "store-empty-1440-light.png: 空商店显示「商店暂未开放」",
       "ok": true,
-      "detail": "{\"viewport\":{\"width\":1440,\"height\":1000},\"documentScrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"cards\":[],\"currentBar\":null,\"empty\":true,\"tabActive\":\"商店\",\"bottomActive\":\"商店\",\"orders\":[],\"internalFieldLeak\":[],\"rawKeyLeak\":false}"
+      "detail": "{\"viewport\":{\"width\":1440,\"height\":1000},\"documentScrollWidth\":1440,\"mainScrollWidth\":1200,\"mainClientWidth\":1200,\"storePage\":{\"left\":240,\"top\":56,\"right\":1440,\"bottom\":331.140625,\"width\":1200,\"height\":275.140625},\"storePageMaxWidth\":\"1200px\",\"h1\":{\"count\":1,\"text\":\"商店\",\"srOnly\":true},\"breadcrumb\":\"PierWave商店\",\"documentTitle\":\"商店 · PierWave\",\"hasTabs\":false,\"hasBottomNav\":false,\"aside\":{\"display\":\"flex\",\"width\":240,\"text\":\"PierWave 自助 我的 商店 PierWave v0.19.6\",\"active\":\"商店\"},\"cards\":[],\"currentBar\":null,\"empty\":true,\"orders\":[],\"internalFieldLeak\":[],\"rawKeyLeak\":false}"
     },
     {
       "name": "store-empty-1440-light.png: 无生效套餐时不显示当前套餐条 / 徽章",
@@ -516,7 +600,7 @@
     {
       "name": "store-empty-390-dark.png: 空商店显示「商店暂未开放」",
       "ok": true,
-      "detail": "{\"viewport\":{\"width\":390,\"height\":844},\"documentScrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"cards\":[],\"currentBar\":null,\"empty\":true,\"tabActive\":\"商店\",\"bottomActive\":\"商店\",\"orders\":[],\"internalFieldLeak\":[],\"rawKeyLeak\":false}"
+      "detail": "{\"viewport\":{\"width\":390,\"height\":844},\"documentScrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"storePage\":{\"left\":0,\"top\":56,\"right\":390,\"bottom\":343.140625,\"width\":390,\"height\":287.140625},\"storePageMaxWidth\":\"1200px\",\"h1\":{\"count\":1,\"text\":\"商店\",\"srOnly\":true},\"breadcrumb\":\"PierWave商店\",\"documentTitle\":\"商店 · PierWave\",\"hasTabs\":false,\"hasBottomNav\":false,\"aside\":{\"display\":\"none\",\"width\":0,\"text\":\"PierWave自助我的商店PierWave v0.19.6\",\"active\":\"商店\"},\"cards\":[],\"currentBar\":null,\"empty\":true,\"orders\":[],\"internalFieldLeak\":[],\"rawKeyLeak\":false}"
     },
     {
       "name": "store-empty-390-dark.png: 无生效套餐时不显示当前套餐条 / 徽章",
@@ -536,7 +620,7 @@
     {
       "name": "store-empty-390-light.png: 空商店显示「商店暂未开放」",
       "ok": true,
-      "detail": "{\"viewport\":{\"width\":390,\"height\":844},\"documentScrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"cards\":[],\"currentBar\":null,\"empty\":true,\"tabActive\":\"商店\",\"bottomActive\":\"商店\",\"orders\":[],\"internalFieldLeak\":[],\"rawKeyLeak\":false}"
+      "detail": "{\"viewport\":{\"width\":390,\"height\":844},\"documentScrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"storePage\":{\"left\":0,\"top\":56,\"right\":390,\"bottom\":343.140625,\"width\":390,\"height\":287.140625},\"storePageMaxWidth\":\"1200px\",\"h1\":{\"count\":1,\"text\":\"商店\",\"srOnly\":true},\"breadcrumb\":\"PierWave商店\",\"documentTitle\":\"商店 · PierWave\",\"hasTabs\":false,\"hasBottomNav\":false,\"aside\":{\"display\":\"none\",\"width\":0,\"text\":\"PierWave自助我的商店PierWave v0.19.6\",\"active\":\"商店\"},\"cards\":[],\"currentBar\":null,\"empty\":true,\"orders\":[],\"internalFieldLeak\":[],\"rawKeyLeak\":false}"
     },
     {
       "name": "store-empty-390-light.png: 无生效套餐时不显示当前套餐条 / 徽章",
@@ -556,7 +640,7 @@
     {
       "name": "store-768/dark: sm 断点 2 列（实测 2）",
       "ok": true,
-      "detail": "[80,420]"
+      "detail": "[256,512]"
     },
     {
       "name": "store-768/dark: 无横向溢出",
@@ -571,12 +655,17 @@
     {
       "name": "store-1440/en: 英文文案齐全（Store / Buy / Pending / Current package）",
       "ok": true,
-      "detail": "Store Overview Subscription Forwards Packages Store Lite 50G 26 days left Used 24.7 GB / 50 GB Yearly 1T ¥990 / 365 days Traffic 1 TB Speed limit Unlimited Forwarding 20 forwards · 10 chains Cheaper for the long run; no speed limit. Buy Pro 200G ¥99.50 / 30 days Traffic 200 GB Speed limit 300 Mbps Forwarding 10 forwards · 3 chains Pending Lite 50G Current package ¥29 / 30 days Traffic 50 GB Speed "
+      "detail": "Store Lite 50G 26 days left Used 24.7 GB / 50 GB Yearly 1T ¥990 / 365 days Traffic 1 TB Speed limit Unlimited Can create 20 forwards · 10 chains Cheaper for the long run; no speed limit. Buy Pro 200G ¥99.50 / 30 days Traffic 200 GB Speed limit 300 Mbps Can create 10 forwards · 3 chains Pending Lite 50G Current package ¥29 / 30 days Traffic 50 GB Speed limit 100 Mbps Can create 3 forwards · 1 chain"
     },
     {
       "name": "store-1440/en: 英文价格仍是 ¥ + 整数 / 两位小数",
       "ok": true,
       "detail": "[\"¥990\",\"¥99.50\",\"¥29\"]"
+    },
+    {
+      "name": "store-1440/en: 英文侧栏「Store」处于激活态",
+      "ok": true,
+      "detail": "Store"
     },
     {
       "name": "store-1440/en: 英文不影响列数与横向溢出",
@@ -596,7 +685,7 @@
     {
       "name": "store-390/en: 英文文案齐全（Store / Buy / Pending / Current package）",
       "ok": true,
-      "detail": "Overview Subscription Forwards Packages Store Store Lite 50G 26 days left Used 24.7 GB / 50 GB Yearly 1T ¥990 / 365 days Traffic 1 TB Speed limit Unlimited Forwarding 20 forwards · 10 chains Cheaper for the long run; no speed limit. Buy Pro 200G ¥99.50 / 30 days Traffic 200 GB Speed limit 300 Mbps Forwarding 10 forwards · 3 chains Pending Lite 50G Current package ¥29 / 30 days Traffic 50 GB Speed "
+      "detail": "Store Lite 50G 26 days left Used 24.7 GB / 50 GB Yearly 1T ¥990 / 365 days Traffic 1 TB Speed limit Unlimited Can create 20 forwards · 10 chains Cheaper for the long run; no speed limit. Buy Pro 200G ¥99.50 / 30 days Traffic 200 GB Speed limit 300 Mbps Can create 10 forwards · 3 chains Pending Lite 50G Current package ¥29 / 30 days Traffic 50 GB Speed limit 100 Mbps Can create 3 forwards · 1 chain"
     },
     {
       "name": "store-390/en: 英文价格仍是 ¥ + 整数 / 两位小数",
@@ -615,6 +704,96 @@
     },
     {
       "name": "store-390/en: 没有 console / page 错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "me-nav-1440/dark: 顶部标签 / 底部导航只有 4 个门户页（概览 / 我的订阅 / 我的转发 / 套餐）",
+      "ok": true,
+      "detail": "[\"概览\",\"我的订阅\",\"我的转发\",\"套餐\"]"
+    },
+    {
+      "name": "me-nav-1440/dark: 导航里没有「商店」",
+      "ok": true,
+      "detail": "[\"概览\",\"我的订阅\",\"我的转发\",\"套餐\"]"
+    },
+    {
+      "name": "me-nav-1440/dark: 侧栏仍有「我的 / 商店」两个入口",
+      "ok": true,
+      "detail": "我的 商店 v0.19.6"
+    },
+    {
+      "name": "me-nav-1440/dark: 没有 console / page 错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "me-nav-390/dark: 顶部标签 / 底部导航只有 4 个门户页（概览 / 我的订阅 / 我的转发 / 套餐）",
+      "ok": true,
+      "detail": "[\"概览\",\"我的订阅\",\"我的转发\",\"套餐\"]"
+    },
+    {
+      "name": "me-nav-390/dark: 导航里没有「商店」",
+      "ok": true,
+      "detail": "[\"概览\",\"我的订阅\",\"我的转发\",\"套餐\"]"
+    },
+    {
+      "name": "me-nav-390/dark: 没有 console / page 错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "legacy-/me/store: 导航到 /store（实际 /store）",
+      "ok": true,
+      "detail": "/store"
+    },
+    {
+      "name": "legacy-/me/store: 重定向后渲染商店页",
+      "ok": true,
+      "detail": "商店"
+    },
+    {
+      "name": "legacy-/me/store: 没有 console / page 错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390/dark/store-drawer: 抽屉里有「我的 / 商店」",
+      "ok": true,
+      "detail": "PierWave PierWave 自助 我的 商店 PierWave v0.19.6 关闭"
+    },
+    {
+      "name": "390/dark/store-drawer: 抽屉里的「商店」指向 /store 且处于激活态",
+      "ok": true,
+      "detail": "[{\"href\":\"/me\",\"text\":\"PierWave\",\"active\":false},{\"href\":\"/me\",\"text\":\"我的\",\"active\":false},{\"href\":\"/store\",\"text\":\"商店\",\"active\":true}]"
+    },
+    {
+      "name": "390/dark/store-drawer: 没有 console / page 错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "admin-store/1440: 管理员直接访问 /store 仍渲染商店页",
+      "ok": true,
+      "detail": "{\"count\":1,\"text\":\"商店\",\"srOnly\":true}"
+    },
+    {
+      "name": "admin-store/1440: 管理员侧栏没有「商店」入口",
+      "ok": true,
+      "detail": "PierWave 资源 概览 服务器 节点 账号 用户 订阅 套餐 订单 转发 转发链 链模板 系统 日志 设置 PierWave v0.19.6 版本更新"
+    },
+    {
+      "name": "admin-store/1440: 管理员面包屑与文档标题仍显示「商店」",
+      "ok": true,
+      "detail": "{\"breadcrumb\":\"PierWave商店\",\"title\":\"商店 · PierWave\"}"
+    },
+    {
+      "name": "admin-store/1440: 管理员访问旧 /me/store 也重定向到 /store",
+      "ok": true,
+      "detail": "/store"
+    },
+    {
+      "name": "admin-store/1440: 没有 console / page 错误",
       "ok": true,
       "detail": ""
     },
@@ -716,7 +895,7 @@
     {
       "name": "admin-orders-1440/dark: 筛选通过 ?status=paid 请求",
       "ok": true,
-      "detail": "[{\"method\":\"GET\",\"path\":\"/api/v1/orders\",\"url\":\"http://127.0.0.1:59851/api/v1/orders\"},{\"method\":\"GET\",\"path\":\"/api/v1/orders\",\"url\":\"http://127.0.0.1:59851/api/v1/orders?status=paid\"}]"
+      "detail": "[{\"method\":\"GET\",\"path\":\"/api/v1/orders\",\"url\":\"http://127.0.0.1:61215/api/v1/orders\"},{\"method\":\"GET\",\"path\":\"/api/v1/orders\",\"url\":\"http://127.0.0.1:61215/api/v1/orders?status=paid\"}]"
     },
     {
       "name": "admin-orders-1440/dark: 标记已支付二次确认写清「只记录收款，不开通套餐」",
@@ -766,7 +945,7 @@
     {
       "name": "admin-orders-1440/light: 筛选通过 ?status=paid 请求",
       "ok": true,
-      "detail": "[{\"method\":\"GET\",\"path\":\"/api/v1/orders\",\"url\":\"http://127.0.0.1:59851/api/v1/orders\"},{\"method\":\"GET\",\"path\":\"/api/v1/orders\",\"url\":\"http://127.0.0.1:59851/api/v1/orders?status=paid\"}]"
+      "detail": "[{\"method\":\"GET\",\"path\":\"/api/v1/orders\",\"url\":\"http://127.0.0.1:61215/api/v1/orders\"},{\"method\":\"GET\",\"path\":\"/api/v1/orders\",\"url\":\"http://127.0.0.1:61215/api/v1/orders?status=paid\"}]"
     },
     {
       "name": "admin-orders-1440/light: 标记已支付二次确认写清「只记录收款，不开通套餐」",
@@ -831,17 +1010,41 @@
         "height": 1000
       },
       "documentScrollWidth": 1440,
-      "mainScrollWidth": 1384,
-      "mainClientWidth": 1384,
+      "mainScrollWidth": 1200,
+      "mainClientWidth": 1200,
+      "storePage": {
+        "left": 240,
+        "top": 56,
+        "right": 1440,
+        "bottom": 821.40625,
+        "width": 1200,
+        "height": 765.40625
+      },
+      "storePageMaxWidth": "1200px",
+      "h1": {
+        "count": 1,
+        "text": "商店",
+        "srOnly": true
+      },
+      "breadcrumb": "PierWave商店",
+      "documentTitle": "商店 · PierWave",
+      "hasTabs": false,
+      "hasBottomNav": false,
+      "aside": {
+        "display": "flex",
+        "width": 240,
+        "text": "PierWave 自助 我的 商店 PierWave v0.19.6",
+        "active": "商店"
+      },
       "cards": [
         {
           "id": "pkg-year",
           "box": {
-            "left": 148,
-            "top": 209.78125,
-            "right": 537.328125,
-            "bottom": 487.34375,
-            "width": 389.328125,
+            "left": 256,
+            "top": 142.390625,
+            "right": 634.65625,
+            "bottom": 419.953125,
+            "width": 378.65625,
             "height": 277.5625
           },
           "name": "年付 1T",
@@ -853,17 +1056,17 @@
             "disabled": false,
             "text": "购买"
           },
-          "scrollWidth": 389,
-          "clientWidth": 389
+          "scrollWidth": 379,
+          "clientWidth": 379
         },
         {
           "id": "pkg-pro",
           "box": {
-            "left": 553.328125,
-            "top": 209.78125,
-            "right": 942.65625,
-            "bottom": 487.34375,
-            "width": 389.328125,
+            "left": 650.65625,
+            "top": 142.390625,
+            "right": 1029.328125,
+            "bottom": 419.953125,
+            "width": 378.671875,
             "height": 277.5625
           },
           "name": "进阶 200G",
@@ -875,17 +1078,17 @@
             "disabled": true,
             "text": "待处理"
           },
-          "scrollWidth": 389,
-          "clientWidth": 389
+          "scrollWidth": 379,
+          "clientWidth": 379
         },
         {
           "id": "pkg-lite",
           "box": {
-            "left": 958.65625,
-            "top": 209.78125,
-            "right": 1348,
-            "bottom": 487.34375,
-            "width": 389.34375,
+            "left": 1045.328125,
+            "top": 142.390625,
+            "right": 1423.984375,
+            "bottom": 419.953125,
+            "width": 378.65625,
             "height": 277.5625
           },
           "name": "轻量 50G",
@@ -897,21 +1100,19 @@
             "disabled": false,
             "text": "购买"
           },
-          "scrollWidth": 389,
-          "clientWidth": 389
+          "scrollWidth": 379,
+          "clientWidth": 379
         }
       ],
       "currentBar": {
-        "left": 148,
-        "top": 147.390625,
-        "right": 1348,
-        "bottom": 193.78125,
-        "width": 1200,
+        "left": 256,
+        "top": 80,
+        "right": 1424,
+        "bottom": 126.390625,
+        "width": 1168,
         "height": 46.390625
       },
       "empty": false,
-      "tabActive": "商店",
-      "bottomActive": "商店",
       "orders": [
         "进阶 200G待支付¥99.502026-12-04付款说明",
         "轻量 50G已支付¥292026-12-03",
@@ -929,15 +1130,39 @@
       "documentScrollWidth": 390,
       "mainScrollWidth": 390,
       "mainClientWidth": 390,
+      "storePage": {
+        "left": 0,
+        "top": 56,
+        "right": 390,
+        "bottom": 1462.921875,
+        "width": 390,
+        "height": 1406.921875
+      },
+      "storePageMaxWidth": "1200px",
+      "h1": {
+        "count": 1,
+        "text": "商店",
+        "srOnly": true
+      },
+      "breadcrumb": "PierWave商店",
+      "documentTitle": "商店 · PierWave",
+      "hasTabs": false,
+      "hasBottomNav": false,
+      "aside": {
+        "display": "none",
+        "width": 0,
+        "text": "PierWave自助我的商店PierWave v0.19.6",
+        "active": "商店"
+      },
       "cards": [
         {
           "id": "pkg-year",
           "box": {
-            "left": 24,
+            "left": 16,
             "top": 170.78125,
-            "right": 366,
+            "right": 374,
             "bottom": 456.34375,
-            "width": 342,
+            "width": 358,
             "height": 285.5625
           },
           "name": "年付 1T",
@@ -949,17 +1174,17 @@
             "disabled": false,
             "text": "购买"
           },
-          "scrollWidth": 342,
-          "clientWidth": 342
+          "scrollWidth": 358,
+          "clientWidth": 358
         },
         {
           "id": "pkg-pro",
           "box": {
-            "left": 24,
+            "left": 16,
             "top": 472.34375,
-            "right": 366,
+            "right": 374,
             "bottom": 725.90625,
-            "width": 342,
+            "width": 358,
             "height": 253.5625
           },
           "name": "进阶 200G",
@@ -971,17 +1196,17 @@
             "disabled": true,
             "text": "待处理"
           },
-          "scrollWidth": 342,
-          "clientWidth": 342
+          "scrollWidth": 358,
+          "clientWidth": 358
         },
         {
           "id": "pkg-lite",
           "box": {
-            "left": 24,
+            "left": 16,
             "top": 741.90625,
-            "right": 366,
+            "right": 374,
             "bottom": 1027.46875,
-            "width": 342,
+            "width": 358,
             "height": 285.5625
           },
           "name": "轻量 50G",
@@ -993,21 +1218,19 @@
             "disabled": false,
             "text": "购买"
           },
-          "scrollWidth": 342,
-          "clientWidth": 342
+          "scrollWidth": 358,
+          "clientWidth": 358
         }
       ],
       "currentBar": {
-        "left": 24,
+        "left": 16,
         "top": 80,
-        "right": 366,
+        "right": 374,
         "bottom": 154.78125,
-        "width": 342,
+        "width": 358,
         "height": 74.78125
       },
       "empty": false,
-      "tabActive": "商店",
-      "bottomActive": "商店",
       "orders": [
         "进阶 200G待支付¥99.502026-12-04付款说明",
         "轻量 50G已支付¥292026-12-03",
@@ -1023,17 +1246,41 @@
         "height": 1000
       },
       "documentScrollWidth": 1440,
-      "mainScrollWidth": 1384,
-      "mainClientWidth": 1384,
+      "mainScrollWidth": 1200,
+      "mainClientWidth": 1200,
+      "storePage": {
+        "left": 240,
+        "top": 56,
+        "right": 1440,
+        "bottom": 821.40625,
+        "width": 1200,
+        "height": 765.40625
+      },
+      "storePageMaxWidth": "1200px",
+      "h1": {
+        "count": 1,
+        "text": "商店",
+        "srOnly": true
+      },
+      "breadcrumb": "PierWave商店",
+      "documentTitle": "商店 · PierWave",
+      "hasTabs": false,
+      "hasBottomNav": false,
+      "aside": {
+        "display": "flex",
+        "width": 240,
+        "text": "PierWave 自助 我的 商店 PierWave v0.19.6",
+        "active": "商店"
+      },
       "cards": [
         {
           "id": "pkg-year",
           "box": {
-            "left": 148,
-            "top": 209.78125,
-            "right": 537.328125,
-            "bottom": 487.34375,
-            "width": 389.328125,
+            "left": 256,
+            "top": 142.390625,
+            "right": 634.65625,
+            "bottom": 419.953125,
+            "width": 378.65625,
             "height": 277.5625
           },
           "name": "年付 1T",
@@ -1045,17 +1292,17 @@
             "disabled": false,
             "text": "购买"
           },
-          "scrollWidth": 389,
-          "clientWidth": 389
+          "scrollWidth": 379,
+          "clientWidth": 379
         },
         {
           "id": "pkg-pro",
           "box": {
-            "left": 553.328125,
-            "top": 209.78125,
-            "right": 942.65625,
-            "bottom": 487.34375,
-            "width": 389.328125,
+            "left": 650.65625,
+            "top": 142.390625,
+            "right": 1029.328125,
+            "bottom": 419.953125,
+            "width": 378.671875,
             "height": 277.5625
           },
           "name": "进阶 200G",
@@ -1067,17 +1314,17 @@
             "disabled": true,
             "text": "待处理"
           },
-          "scrollWidth": 389,
-          "clientWidth": 389
+          "scrollWidth": 379,
+          "clientWidth": 379
         },
         {
           "id": "pkg-lite",
           "box": {
-            "left": 958.65625,
-            "top": 209.78125,
-            "right": 1348,
-            "bottom": 487.34375,
-            "width": 389.34375,
+            "left": 1045.328125,
+            "top": 142.390625,
+            "right": 1423.984375,
+            "bottom": 419.953125,
+            "width": 378.65625,
             "height": 277.5625
           },
           "name": "轻量 50G",
@@ -1089,21 +1336,19 @@
             "disabled": false,
             "text": "购买"
           },
-          "scrollWidth": 389,
-          "clientWidth": 389
+          "scrollWidth": 379,
+          "clientWidth": 379
         }
       ],
       "currentBar": {
-        "left": 148,
-        "top": 147.390625,
-        "right": 1348,
-        "bottom": 193.78125,
-        "width": 1200,
+        "left": 256,
+        "top": 80,
+        "right": 1424,
+        "bottom": 126.390625,
+        "width": 1168,
         "height": 46.390625
       },
       "empty": false,
-      "tabActive": "商店",
-      "bottomActive": "商店",
       "orders": [
         "进阶 200G待支付¥99.502026-12-04付款说明",
         "轻量 50G已支付¥292026-12-03",
@@ -1121,15 +1366,39 @@
       "documentScrollWidth": 390,
       "mainScrollWidth": 390,
       "mainClientWidth": 390,
+      "storePage": {
+        "left": 0,
+        "top": 56,
+        "right": 390,
+        "bottom": 1462.921875,
+        "width": 390,
+        "height": 1406.921875
+      },
+      "storePageMaxWidth": "1200px",
+      "h1": {
+        "count": 1,
+        "text": "商店",
+        "srOnly": true
+      },
+      "breadcrumb": "PierWave商店",
+      "documentTitle": "商店 · PierWave",
+      "hasTabs": false,
+      "hasBottomNav": false,
+      "aside": {
+        "display": "none",
+        "width": 0,
+        "text": "PierWave自助我的商店PierWave v0.19.6",
+        "active": "商店"
+      },
       "cards": [
         {
           "id": "pkg-year",
           "box": {
-            "left": 24,
+            "left": 16,
             "top": 170.78125,
-            "right": 366,
+            "right": 374,
             "bottom": 456.34375,
-            "width": 342,
+            "width": 358,
             "height": 285.5625
           },
           "name": "年付 1T",
@@ -1141,17 +1410,17 @@
             "disabled": false,
             "text": "购买"
           },
-          "scrollWidth": 342,
-          "clientWidth": 342
+          "scrollWidth": 358,
+          "clientWidth": 358
         },
         {
           "id": "pkg-pro",
           "box": {
-            "left": 24,
+            "left": 16,
             "top": 472.34375,
-            "right": 366,
+            "right": 374,
             "bottom": 725.90625,
-            "width": 342,
+            "width": 358,
             "height": 253.5625
           },
           "name": "进阶 200G",
@@ -1163,17 +1432,17 @@
             "disabled": true,
             "text": "待处理"
           },
-          "scrollWidth": 342,
-          "clientWidth": 342
+          "scrollWidth": 358,
+          "clientWidth": 358
         },
         {
           "id": "pkg-lite",
           "box": {
-            "left": 24,
+            "left": 16,
             "top": 741.90625,
-            "right": 366,
+            "right": 374,
             "bottom": 1027.46875,
-            "width": 342,
+            "width": 358,
             "height": 285.5625
           },
           "name": "轻量 50G",
@@ -1185,21 +1454,19 @@
             "disabled": false,
             "text": "购买"
           },
-          "scrollWidth": 342,
-          "clientWidth": 342
+          "scrollWidth": 358,
+          "clientWidth": 358
         }
       ],
       "currentBar": {
-        "left": 24,
+        "left": 16,
         "top": 80,
-        "right": 366,
+        "right": 374,
         "bottom": 154.78125,
-        "width": 342,
+        "width": 358,
         "height": 74.78125
       },
       "empty": false,
-      "tabActive": "商店",
-      "bottomActive": "商店",
       "orders": [
         "进阶 200G待支付¥99.502026-12-04付款说明",
         "轻量 50G已支付¥292026-12-03",
@@ -1219,7 +1486,12 @@
         "width": 1440,
         "height": 1000
       },
-      "tabActive": "商店"
+      "storePageWidth": 1200,
+      "h1": {
+        "count": 1,
+        "text": "商店",
+        "srOnly": true
+      }
     },
     "store-no-current-390-dark.png": {
       "cards": 3,
@@ -1231,7 +1503,12 @@
         "width": 390,
         "height": 844
       },
-      "tabActive": "商店"
+      "storePageWidth": 390,
+      "h1": {
+        "count": 1,
+        "text": "商店",
+        "srOnly": true
+      }
     },
     "store-empty-1440-dark.png": {
       "cards": 0,
@@ -1243,7 +1520,12 @@
         "width": 1440,
         "height": 1000
       },
-      "tabActive": "商店"
+      "storePageWidth": 1200,
+      "h1": {
+        "count": 1,
+        "text": "商店",
+        "srOnly": true
+      }
     },
     "store-empty-1440-light.png": {
       "cards": 0,
@@ -1255,7 +1537,12 @@
         "width": 1440,
         "height": 1000
       },
-      "tabActive": "商店"
+      "storePageWidth": 1200,
+      "h1": {
+        "count": 1,
+        "text": "商店",
+        "srOnly": true
+      }
     },
     "store-empty-390-dark.png": {
       "cards": 0,
@@ -1267,7 +1554,12 @@
         "width": 390,
         "height": 844
       },
-      "tabActive": "商店"
+      "storePageWidth": 390,
+      "h1": {
+        "count": 1,
+        "text": "商店",
+        "srOnly": true
+      }
     },
     "store-empty-390-light.png": {
       "cards": 0,
@@ -1279,14 +1571,19 @@
         "width": 390,
         "height": 844
       },
-      "tabActive": "商店"
+      "storePageWidth": 390,
+      "h1": {
+        "count": 1,
+        "text": "商店",
+        "srOnly": true
+      }
     },
     "store-768/dark": {
       "columns": 2,
       "cardWidths": [
-        324,
-        324,
-        324
+        240,
+        240,
+        240
       ],
       "documentScrollWidth": 768,
       "viewport": {
@@ -1296,8 +1593,7 @@
     },
     "store-1440/en": {
       "cards": 3,
-      "tabActive": "Store",
-      "bottomActive": "Store",
+      "asideActive": "Store",
       "documentScrollWidth": 1440,
       "viewport": {
         "width": 1440,
@@ -1307,17 +1603,189 @@
     },
     "store-390/en": {
       "cards": 3,
-      "tabActive": "Store",
-      "bottomActive": "Store",
+      "asideActive": "Store",
       "documentScrollWidth": 390,
       "viewport": {
         "width": 390,
         "height": 844
       },
       "internalFieldLeak": []
+    },
+    "me-nav-1440/dark": {
+      "labels": [
+        "概览",
+        "我的订阅",
+        "我的转发",
+        "套餐"
+      ],
+      "tabsLabels": [
+        "概览",
+        "我的订阅",
+        "我的转发",
+        "套餐"
+      ],
+      "asideText": "我的 商店 v0.19.6"
+    },
+    "me-nav-390/dark": {
+      "labels": [
+        "概览",
+        "我的订阅",
+        "我的转发",
+        "套餐"
+      ],
+      "tabsLabels": [
+        "概览",
+        "我的订阅",
+        "我的转发",
+        "套餐"
+      ],
+      "asideText": "我的商店v0.19.6"
+    },
+    "legacy-/me/store": {
+      "pathname": "/store",
+      "h1": "商店"
+    },
+    "390/dark/store-drawer": {
+      "width": 292.5,
+      "text": "PierWave PierWave 自助 我的 商店 PierWave v0.19.6 关闭",
+      "links": [
+        {
+          "href": "/me",
+          "text": "PierWave",
+          "active": false
+        },
+        {
+          "href": "/me",
+          "text": "我的",
+          "active": false
+        },
+        {
+          "href": "/store",
+          "text": "商店",
+          "active": true
+        }
+      ]
+    },
+    "admin-store/1440": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1200,
+      "mainClientWidth": 1200,
+      "storePage": {
+        "left": 240,
+        "top": 56,
+        "right": 1440,
+        "bottom": 821.40625,
+        "width": 1200,
+        "height": 765.40625
+      },
+      "storePageMaxWidth": "1200px",
+      "h1": {
+        "count": 1,
+        "text": "商店",
+        "srOnly": true
+      },
+      "breadcrumb": "PierWave商店",
+      "documentTitle": "商店 · PierWave",
+      "hasTabs": false,
+      "hasBottomNav": false,
+      "aside": {
+        "display": "flex",
+        "width": 240,
+        "text": "PierWave 资源 概览 服务器 节点 账号 用户 订阅 套餐 订单 转发 转发链 链模板 系统 日志 设置 PierWave v0.19.6 版本更新",
+        "active": ""
+      },
+      "cards": [
+        {
+          "id": "pkg-year",
+          "box": {
+            "left": 256,
+            "top": 142.390625,
+            "right": 634.65625,
+            "bottom": 419.953125,
+            "width": 378.65625,
+            "height": 277.5625
+          },
+          "name": "年付 1T",
+          "price": "¥990",
+          "noteText": "长期使用更划算；不限速。",
+          "noteHeight": 16,
+          "currentBadges": 0,
+          "buy": {
+            "disabled": false,
+            "text": "购买"
+          },
+          "scrollWidth": 379,
+          "clientWidth": 379
+        },
+        {
+          "id": "pkg-pro",
+          "box": {
+            "left": 650.65625,
+            "top": 142.390625,
+            "right": 1029.328125,
+            "bottom": 419.953125,
+            "width": 378.671875,
+            "height": 277.5625
+          },
+          "name": "进阶 200G",
+          "price": "¥99.50",
+          "noteText": null,
+          "noteHeight": null,
+          "currentBadges": 0,
+          "buy": {
+            "disabled": true,
+            "text": "待处理"
+          },
+          "scrollWidth": 379,
+          "clientWidth": 379
+        },
+        {
+          "id": "pkg-lite",
+          "box": {
+            "left": 1045.328125,
+            "top": 142.390625,
+            "right": 1423.984375,
+            "bottom": 419.953125,
+            "width": 378.65625,
+            "height": 277.5625
+          },
+          "name": "轻量 50G",
+          "price": "¥29",
+          "noteText": "适合轻度使用，三台设备以内。",
+          "noteHeight": 16,
+          "currentBadges": 1,
+          "buy": {
+            "disabled": false,
+            "text": "购买"
+          },
+          "scrollWidth": 379,
+          "clientWidth": 379
+        }
+      ],
+      "currentBar": {
+        "left": 256,
+        "top": 80,
+        "right": 1424,
+        "bottom": 126.390625,
+        "width": 1168,
+        "height": 46.390625
+      },
+      "empty": false,
+      "orders": [
+        "进阶 200G待支付¥99.502026-12-04付款说明",
+        "轻量 50G已支付¥292026-12-03",
+        "年付 1T已开通¥9902026-11-26",
+        "进阶 200G已取消¥99.502026-11-23"
+      ],
+      "internalFieldLeak": [],
+      "rawKeyLeak": false
     }
   },
-  "durationMs": 39692,
+  "durationMs": 44206,
   "failed": 0,
-  "passed": 156
+  "passed": 191
 }

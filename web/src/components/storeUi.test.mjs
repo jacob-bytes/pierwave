@@ -42,10 +42,11 @@ const BOTTOM_NAV = read("components/me/MeBottomNav.tsx");
 /* 路由 / 导航                                                               */
 /* ------------------------------------------------------------------------- */
 
-test("store section sits right after packages and is reachable from both role trees", () => {
+test("store is a top-level route reachable from both role trees", () => {
+  // 「我的」只剩四个已验收入口，商店不再混在标签 / 底部导航里。
   assert.deepEqual(
     [...ME_SECTION_IDS],
-    ["overview", "subscription", "forwards", "packages", "store"],
+    ["overview", "subscription", "forwards", "packages"],
   );
   // 管理员与普通用户都能进商店（管理员看的是自己的数据）。
   assert.equal((APP.match(/import\("@\/pages\/me\/Store"\)/g) ?? []).length, 1);
@@ -54,15 +55,57 @@ test("store section sits right after packages and is reachable from both role tr
       .length,
     2,
   );
+  // 旧书签 /me/store 在两个角色树里都要重定向到顶层 /store。
+  assert.equal((APP.match(/path="me\/store"/g) ?? []).length, 2);
+  assert.equal(
+    (APP.match(/<Navigate to="\/store" replace \/>/g) ?? []).length,
+    2,
+  );
   // 管理端订单路由只挂在管理员树里。
   assert.match(APP, /const OrdersPage = lazy\(\(\) => import\("@\/pages\/Orders"\)\)/);
   assert.match(APP, /<Route path="orders" element=\{<OrdersPage \/>\} \/>/);
-  // 侧栏订单入口紧挨套餐；390 底部导航有商店图标。
+  // 侧栏订单入口紧挨套餐。
   assert.match(
     APP_SHELL,
     /\{ to: "\/packages", labelKey: "nav\.packages", icon: PackageIcon \},\n\s*\/\/[^\n]*\n\s*\{ to: "\/orders", labelKey: "nav\.orders", icon: ReceiptTextIcon \}/,
   );
-  assert.match(BOTTOM_NAV, /store: ShoppingBagIcon/);
+});
+
+test("normal-user sidebar gets 商店, admin sidebar stays without the entry", () => {
+  const userBlock = APP_SHELL.slice(
+    APP_SHELL.indexOf("const userNav"),
+    APP_SHELL.indexOf("const adminNavGroups"),
+  );
+  assert.match(userBlock, /to: "\/store"/);
+  assert.match(userBlock, /labelKey: "nav\.store"/);
+  assert.match(userBlock, /icon: ShoppingBagIcon/);
+  assert.match(userBlock, /pathname === "\/store" \|\| pathname\.startsWith\("\/store\/"\)/);
+  // 管理端侧栏不加入口：路由仍然保留，直接访问可用。
+  const adminBlock = APP_SHELL.slice(
+    APP_SHELL.indexOf("const adminNavGroups"),
+    APP_SHELL.indexOf("const userNavGroups"),
+  );
+  assert.doesNotMatch(adminBlock, /\/store/);
+  // 390 底部导航只保留四个门户页，商店从侧栏抽屉进入。
+  assert.doesNotMatch(BOTTOM_NAV, /store|ShoppingBagIcon/);
+});
+
+test("store page owns a portal container and a single sr-only heading", () => {
+  assert.match(STORE_PAGE, /data-slot="store-page"/);
+  assert.match(
+    STORE_PAGE,
+    /className="mx-auto w-full max-w-\[1200px\] px-4 py-6"/,
+  );
+  assert.match(
+    STORE_PAGE,
+    /<h1 className="sr-only">\{t\("nav\.store"\)\}<\/h1>/,
+  );
+  // 顶层路由没有 MeShell 的 Outlet context：自己取 summary。
+  assert.match(STORE_PAGE, /useMeSummary\(\)/);
+  assert.doesNotMatch(STORE_PAGE, /useMeShellSummary/);
+  // 顶层路由自己的面包屑：管理员没有侧栏入口也必须显示「商店」。
+  assert.match(APP_SHELL, /pathname === "\/store" \|\| pathname\.startsWith\("\/store\/"\)/);
+  assert.match(APP_SHELL, /storePage[\s\S]*labelKey: "nav\.store"/);
 });
 
 /* ------------------------------------------------------------------------- */

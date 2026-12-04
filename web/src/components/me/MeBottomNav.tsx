@@ -5,7 +5,6 @@ import {
   LayoutDashboardIcon,
   Link2Icon,
   PackageIcon,
-  ShoppingBagIcon,
   type LucideIcon,
 } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
@@ -19,7 +18,7 @@ import { cn } from "@/lib/utils";
  *
  * 键用 `string` 而不是 `MeSectionId`：入口本身完全由 `meSections()` 决定，
  * 增删 section 时这里不必先改类型就不会漏渲染；没登记的入口回落到中性图标，
- * 五个 / 四个都只是 `meSections()` 的当前快照。
+ * 当前四项只是 `meSections()` 的快照。商店已移到左侧菜单，不占底部项。
  */
 const SECTION_ICONS: Partial<Record<string, LucideIcon>> = {
   overview: LayoutDashboardIcon,
@@ -27,7 +26,6 @@ const SECTION_ICONS: Partial<Record<string, LucideIcon>> = {
   usage: ChartColumnIcon,
   forwards: ArrowLeftRightIcon,
   packages: PackageIcon,
-  store: ShoppingBagIcon,
 };
 
 /** 未登记图标的入口用它兜底：中性、不与任何状态色冲突。 */
