@@ -1,0 +1,1334 @@
+//! 自助商店：用户端下单 / 兑换，管理端订单 / 兑换码。
+//!
+//! 所有用户端点只依赖 [`CurrentUser`]，**没有** `user_id` 路径参数或查询参数，
+//! 越权在路由层就不存在可指向别人的入口。管理端端点统一 `require_admin`。
+//!
+//! 契约与错误码见 `docs/STORE.md`。
+
+use axum::extract::{Path, Query, State};
+use axum::Json;
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+use pierwave_domain::models::Order;
+use pierwave_domain::repo;
+use pierwave_domain::repo::store as store_repo;
+
+use crate::auth::CurrentUser;
+use crate::error::{AppError, AppResult};
+use crate::state::AppState;
+
+/// 订单备注上限（字符）：只是给管理员看的短备注，不做自由文本存储。
+pub(crate) const MAX_STORE_NOTE_CHARS: usize = 500;
+
+/// 币种只允许 CNY。字段本身不开放：请求里可以不带，带 `CNY` 也接受，
+/// 其它任何值一律 400，避免客户端以为能下 USD 单。
+pub(crate) fn validate_currency(currency: Option<&str>) -> AppResult<()> {
+    let Some(currency) = currency.map(str::trim).filter(|value| !value.is_empty()) else {
+        return Ok(());
+    };
+    if currency.eq_ignore_ascii_case("CNY") {
+        return Ok(());
+    }
+    Err(AppError::coded(
+        "store.currency_unsupported",
+        Some(json!({ "currency": currency })),
+        format!("仅支持人民币（CNY），不支持 {currency} / only CNY is supported"),
+    ))
+}
+
+fn validate_order_status(raw: &str) -> AppResult<String> {
+    let status = raw.trim().to_ascii_lowercase();
+    if store_repo::ORDER_STATUSES.contains(&status.as_str()) {
+        Ok(status)
+    } else {
+        Err(AppError::coded(
+            "order.status_invalid",
+            Some(json!({ "status": status, "allowed": store_repo::ORDER_STATUSES })),
+            format!(
+                "不支持的订单状态：{status}（可选：{}）",
+                store_repo::ORDER_STATUSES.join(" / ")
+            ),
+        ))
+    }
+}
+
+/// 商店备注：去首尾空白、空串归一成 `None`、限制长度。
+pub(crate) fn normalize_store_note(note: Option<String>) -> AppResult<Option<String>> {
+    let Some(note) = note else {
+        return Ok(None);
+    };
+    let note = note.trim();
+    if note.is_empty() {
+        return Ok(None);
+    }
+    if note.chars().count() > MAX_STORE_NOTE_CHARS {
+        return Err(AppError::coded(
+            "store.note_too_long",
+            Some(json!({ "max": MAX_STORE_NOTE_CHARS })),
+            format!("备注不能超过 {MAX_STORE_NOTE_CHARS} 个字符"),
+        ));
+    }
+    Ok(Some(note.to_string()))
+}
+
+fn order_conflict(order: &Order, required: &'static str) -> AppError {
+    AppError::conflict(
+        "order.status_conflict",
+        Some(json!({
+            "order_id": order.id,
+            "current_status": order.status,
+            "required_status": required,
+        })),
+        format!(
+            "订单当前状态为 {}，不允许该操作（需要 {}）",
+            order.status, required
+        ),
+    )
+}
+
+/// 管理端：`GET /api/v1/orders?status=`（按 created_at 倒序）。
+#[derive(Deserialize)]
+pub struct OrdersQuery {
+    pub status: Option<String>,
+}
+
+pub async fn list_orders(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Query(query): Query<OrdersQuery>,
+) -> AppResult<Json<Value>> {
+    user.require_admin()?;
+    let status = match query.status.as_deref() {
+        Some(status) => Some(validate_order_status(status)?),
+        None => None,
+    };
+    let items = store_repo::list_orders(&state.db.pool, status.as_deref()).await?;
+    Ok(Json(json!({ "items": items })))
+}
+
+/// 管理端：`POST /api/v1/orders/{id}/mark-paid`（pending → paid）。
+pub async fn mark_paid(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<String>,
+) -> AppResult<Json<Value>> {
+    user.require_admin()?;
+    match store_repo::mark_paid(&state.db.pool, &id, repo::now()).await? {
+        store_repo::MarkPaidOutcome::Paid(order) => {
+            crate::audit::record(
+                &state,
+                &user.0,
+                "order.mark_paid",
+                &order.id,
+                json!({
+                    "user_id": &order.user_id,
+                    "package_id": &order.package_id,
+                    "amount_cents": order.amount_cents,
+                }),
+            )
+            .await;
+            Ok(Json(json!({ "order": order })))
+        }
+        store_repo::MarkPaidOutcome::NotFound => Err(AppError::not_found(
+            "order.not_found",
+            Some(json!({ "id": id })),
+            "订单不存在 / Order not found",
+        )),
+        store_repo::MarkPaidOutcome::Conflict(order) => Err(order_conflict(&order, "pending")),
+    }
+}
+
+/// 管理端：`POST /api/v1/orders/{id}/fulfill`（paid → fulfilled）。
+///
+/// 幂等：已 fulfilled 时直接返回既有套餐实例，`already_fulfilled=true`，
+/// 不会新开卡。未 paid 返回 409。
+pub async fn fulfill(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<String>,
+) -> AppResult<Json<Value>> {
+    user.require_admin()?;
+    match store_repo::fulfill_order(&state.db.pool, &id, repo::now()).await? {
+        store_repo::FulfillOutcome::Fulfilled {
+            order,
+            package_instance_id,
+        } => {
+            // 新开卡可能让用户从「不可用」变「可用」，与人工绑卡一样标记下发。
+            if let Err(error) =
+                crate::enforcement::mark_user_servers_dirty(&state, &order.user_id).await
+            {
+                tracing::error!(%id, error = %error, "订单开通后标记期望态失败");
+            }
+            let instance =
+                repo::user_packages::find_view_by_id(&state.db.pool, &package_instance_id).await?;
+            crate::audit::record(
+                &state,
+                &user.0,
+                "order.fulfill",
+                &order.id,
+                json!({
+                    "user_id": &order.user_id,
+                    "package_id": &order.package_id,
+                    "package_instance_id": &package_instance_id,
+                    "already_fulfilled": false,
+                }),
+            )
+            .await;
+            Ok(Json(json!({
+                "order": order,
+                "package_instance": instance,
+                "already_fulfilled": false,
+            })))
+        }
+        store_repo::FulfillOutcome::AlreadyFulfilled {
+            order,
+            package_instance_id,
+        } => {
+            let instance =
+                repo::user_packages::find_view_by_id(&state.db.pool, &package_instance_id).await?;
+            Ok(Json(json!({
+                "order": order,
+                "package_instance": instance,
+                "already_fulfilled": true,
+            })))
+        }
+        store_repo::FulfillOutcome::NotFound => Err(AppError::not_found(
+            "order.not_found",
+            Some(json!({ "id": id })),
+            "订单不存在 / Order not found",
+        )),
+        store_repo::FulfillOutcome::Conflict(order) => Err(order_conflict(&order, "paid")),
+        store_repo::FulfillOutcome::MissingPackage(order) => Err(AppError::conflict(
+            "order.package_unavailable",
+            Some(json!({ "order_id": order.id, "package_id": order.package_id })),
+            "订单引用的套餐已不存在，无法开通 / The package referenced by this order no longer exists",
+        )),
+    }
+}
+
+/// 管理端：`POST /api/v1/redeem-codes`。
+#[derive(Deserialize)]
+pub struct CreateRedeemCodes {
+    pub package_id: String,
+    pub count: i64,
+    #[serde(default)]
+    pub expires_at: Option<i64>,
+}
+
+pub async fn create_redeem_codes(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Json(req): Json<CreateRedeemCodes>,
+) -> AppResult<Json<Value>> {
+    user.require_admin()?;
+    if !(1..=100).contains(&req.count) {
+        return Err(AppError::coded(
+            "redeem_code.count_invalid",
+            Some(json!({ "min": 1, "max": 100 })),
+            "单次生成数量必须在 1-100 之间",
+        ));
+    }
+    let package_id = req.package_id.trim().to_string();
+    let package = repo::packages::find_by_id(&state.db.pool, &package_id)
+        .await?
+        .ok_or_else(|| {
+            AppError::not_found(
+                "package.not_found",
+                Some(json!({ "id": package_id })),
+                "套餐不存在",
+            )
+        })?;
+
+    let now = repo::now();
+    if let Some(expires_at) = req.expires_at {
+        if expires_at <= now {
+            return Err(AppError::coded(
+                "redeem_code.expires_at_invalid",
+                Some(json!({ "expires_at": expires_at, "now": now })),
+                "兑换码有效期必须晚于当前时间",
+            ));
+        }
+    }
+
+    let codes = store_repo::create_redeem_codes(
+        &state.db.pool,
+        &package.id,
+        &user.0.id,
+        req.count,
+        req.expires_at,
+        now,
+    )
+    .await?;
+    // 审计只记数量与套餐，不落明文码——明文只在本次响应里出现一次。
+    crate::audit::record(
+        &state,
+        &user.0,
+        "redeem_code.create",
+        &package.id,
+        json!({
+            "package_id": &package.id,
+            "package_name": &package.name,
+            "count": codes.len(),
+            "expires_at": req.expires_at,
+        }),
+    )
+    .await;
+
+    Ok(Json(json!({
+        "codes": codes,
+        "count": codes.len(),
+        "package_id": package.id,
+        "expires_at": req.expires_at,
+    })))
+}
+
+/// 管理端：`GET /api/v1/redeem-codes?package_id=&unused=`。
+#[derive(Deserialize)]
+pub struct RedeemCodesQuery {
+    pub package_id: Option<String>,
+    /// `true` = 只看未用；`false` = 只看已用；缺省 = 全部。
+    pub unused: Option<bool>,
+}
+
+pub async fn list_redeem_codes(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Query(query): Query<RedeemCodesQuery>,
+) -> AppResult<Json<Value>> {
+    user.require_admin()?;
+    let package_id = query
+        .package_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let items = store_repo::list_redeem_codes(&state.db.pool, package_id, query.unused).await?;
+    Ok(Json(json!({ "items": items })))
+}
+
+/// 用户端：`GET /api/v1/me/store`。
+///
+/// 只返回 `store_visible = 1 AND price_cents > 0` 的套餐，按
+/// `store_sort DESC, price_cents ASC`。
+pub async fn me_store(State(state): State<AppState>, user: CurrentUser) -> AppResult<Json<Value>> {
+    let now = repo::now();
+    let rows = repo::packages::list_store(&state.db.pool).await?;
+    let packages: Vec<Value> = rows
+        .iter()
+        .map(|package| {
+            json!({
+                "id": &package.id,
+                "name": &package.name,
+                "price_cents": package.price_cents,
+                "currency": "CNY",
+                "period_days": package.period_days,
+                "quota_bytes": package.quota_bytes,
+                "speed_limit_kbps": package.speed_limit_kbps,
+                "forward_limit": package.forward_limit,
+                "chain_limit": package.chain_limit,
+                "store_note": &package.store_note,
+            })
+        })
+        .collect();
+    let current_package_ids =
+        store_repo::current_package_ids(&state.db.pool, &user.0.id, now).await?;
+    let pending_orders =
+        store_repo::list_pending_orders_by_user(&state.db.pool, &user.0.id).await?;
+    Ok(Json(json!({
+        "packages": packages,
+        "current_package_ids": current_package_ids,
+        "pending_orders": pending_orders,
+    })))
+}
+
+/// 用户端：`POST /api/v1/me/store/orders`。
+#[derive(Deserialize)]
+pub struct CreateStoreOrder {
+    pub package_id: String,
+    #[serde(default)]
+    pub note: Option<String>,
+    #[serde(default)]
+    pub currency: Option<String>,
+}
+
+pub async fn me_create_order(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Json(req): Json<CreateStoreOrder>,
+) -> AppResult<Json<Value>> {
+    validate_currency(req.currency.as_deref())?;
+    let note = normalize_store_note(req.note)?;
+    let package_id = req.package_id.trim().to_string();
+    let package = repo::packages::find_by_id(&state.db.pool, &package_id)
+        .await?
+        .filter(|package| package.store_visible)
+        .filter(|package| package.price_cents.is_some_and(|price| price > 0));
+    let Some(package) = package else {
+        return Err(AppError::not_found(
+            "store.package_unavailable",
+            Some(json!({ "package_id": package_id })),
+            "该套餐未上架或已下架 / This package is not available in the store",
+        ));
+    };
+    let Some(amount_cents) = package.price_cents else {
+        unreachable!("price_cents 已在上面的 filter 中保证为正");
+    };
+
+    match store_repo::create_pending_order(
+        &state.db.pool,
+        &user.0.id,
+        &package.id,
+        &package.name,
+        amount_cents,
+        note.as_deref(),
+    )
+    .await?
+    {
+        store_repo::CreateOrderOutcome::Created(order) => Ok(Json(json!({ "order": order }))),
+        store_repo::CreateOrderOutcome::Duplicate(order) => {
+            let params = json!({ "order_id": &order.id, "order": &order });
+            Err(AppError::conflict(
+                "store.duplicate_pending",
+                Some(params),
+                "你已有该套餐的待支付订单 / You already have a pending order for this package",
+            ))
+        }
+    }
+}
+
+/// 用户端：`GET /api/v1/me/store/orders`（自己的全部订单）。
+pub async fn me_orders(State(state): State<AppState>, user: CurrentUser) -> AppResult<Json<Value>> {
+    let items = store_repo::list_orders_by_user(&state.db.pool, &user.0.id).await?;
+    Ok(Json(json!({ "items": items })))
+}
+
+/// 用户端：`POST /api/v1/me/store/redeem`。
+#[derive(Deserialize)]
+pub struct RedeemRequest {
+    pub code: String,
+    #[serde(default)]
+    pub currency: Option<String>,
+}
+
+pub async fn me_redeem(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Json(req): Json<RedeemRequest>,
+) -> AppResult<Json<Value>> {
+    validate_currency(req.currency.as_deref())?;
+    match store_repo::redeem(&state.db.pool, &user.0.id, &req.code, repo::now()).await? {
+        store_repo::RedeemOutcome::Redeemed(redeemed) => {
+            if let Err(error) =
+                crate::enforcement::mark_user_servers_dirty(&state, &user.0.id).await
+            {
+                tracing::error!(error = %error, "兑换码开通后标记期望态失败");
+            }
+            Ok(Json(json!({
+                "package_instance_id": redeemed.package_instance_id,
+                "package_name": redeemed.package_name,
+                "expires_at": redeemed.expires_at,
+                "period_days": redeemed.period_days,
+                "stacked": redeemed.stacked,
+            })))
+        }
+        store_repo::RedeemOutcome::Invalid(reason) => {
+            // 只在服务端日志区分不存在 / 已用 / 过期 / 套餐已删；响应统一，
+            // 且不记录明文码，避免日志本身成为撞码字典。
+            tracing::info!(
+                user_id = %user.0.id,
+                reason,
+                "兑换码兑换失败"
+            );
+            Err(AppError::coded(
+                "store.redeem_invalid",
+                None,
+                "兑换码无效或不可用 / Invalid or unavailable redeem code",
+            ))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use axum::body::Body;
+    use axum::http::{header, Method, Request, StatusCode};
+    use axum::Router;
+    use serde_json::{json, Value};
+    use tower::ServiceExt;
+
+    use pierwave_domain::models::Package;
+    use pierwave_domain::repo::packages::{self, NewPackage, StoreUpdate};
+    use pierwave_domain::repo::user_packages;
+    use pierwave_domain::Db;
+
+    struct Ctx {
+        app: Router,
+        state: AppState,
+        admin_cookie: String,
+        alice_cookie: String,
+        bob_cookie: String,
+        alice_id: String,
+        bob_id: String,
+    }
+
+    async fn make_user(state: &AppState, username: &str, role: &str) -> (String, String) {
+        let user = repo::users::create(
+            &state.db.pool,
+            repo::users::NewUser {
+                username: username.into(),
+                password: "password123".into(),
+                role: role.into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap();
+        let (token, _) = repo::sessions::create(&state.db.pool, &user.id, 3600, None)
+            .await
+            .unwrap();
+        (user.id, format!("{}={token}", crate::auth::SESSION_COOKIE))
+    }
+
+    async fn setup() -> Ctx {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist");
+        let app = crate::app::router(state.clone());
+        let (_admin_id, admin_cookie) = make_user(&state, "admin", "admin").await;
+        let (alice_id, alice_cookie) = make_user(&state, "alice", "user").await;
+        let (bob_id, bob_cookie) = make_user(&state, "bob", "user").await;
+        Ctx {
+            app,
+            state,
+            admin_cookie,
+            alice_cookie,
+            bob_cookie,
+            alice_id,
+            bob_id,
+        }
+    }
+
+    async fn make_package(
+        state: &AppState,
+        name: &str,
+        period_days: Option<i64>,
+        price_cents: Option<i64>,
+        store_sort: i64,
+        store_visible: bool,
+        store_note: Option<&str>,
+    ) -> Package {
+        let package = packages::create(
+            &state.db.pool,
+            NewPackage {
+                name: name.into(),
+                quota_bytes: Some(10_000),
+                period_days,
+                direction: "both".into(),
+                node_ratio: 1.0,
+                speed_limit_kbps: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+                node_ids: None,
+            },
+        )
+        .await
+        .unwrap();
+        packages::set_store(
+            &state.db.pool,
+            &package.id,
+            StoreUpdate {
+                store_visible,
+                price_cents,
+                store_sort,
+                store_note: store_note.map(str::to_string),
+            },
+        )
+        .await
+        .unwrap()
+        .unwrap()
+    }
+
+    async fn bind_package(state: &AppState, user_id: &str, package_id: &str) -> String {
+        let package = packages::find_by_id(&state.db.pool, package_id)
+            .await
+            .unwrap()
+            .unwrap();
+        user_packages::create(
+            &state.db.pool,
+            user_id,
+            user_packages::NewUserPackage {
+                package_id: package.id.clone(),
+                quota_override: None,
+                expires_at: None,
+                reset_day: None,
+            },
+            &package,
+        )
+        .await
+        .unwrap()
+        .id
+    }
+
+    async fn request(
+        app: &Router,
+        cookie: Option<&str>,
+        method: Method,
+        uri: &str,
+        body: Option<Value>,
+    ) -> (StatusCode, Value) {
+        let mut builder = Request::builder().method(method).uri(uri);
+        if let Some(cookie) = cookie {
+            builder = builder.header(header::COOKIE, cookie);
+        }
+        let body = match body {
+            Some(body) => {
+                builder = builder.header(header::CONTENT_TYPE, "application/json");
+                Body::from(body.to_string())
+            }
+            None => Body::empty(),
+        };
+        let response = app
+            .clone()
+            .oneshot(builder.body(body).unwrap())
+            .await
+            .unwrap();
+        let status = response.status();
+        let bytes = axum::body::to_bytes(response.into_body(), 1024 * 1024)
+            .await
+            .unwrap();
+        let value = if bytes.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&bytes).unwrap()
+        };
+        (status, value)
+    }
+
+    async fn generate_codes(ctx: &Ctx, package_id: &str, count: i64) -> Vec<String> {
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            "/api/v1/redeem-codes",
+            Some(json!({ "package_id": package_id, "count": count })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "生成兑换码失败：{body}");
+        body["codes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|code| code.as_str().unwrap().to_string())
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn store_listing_filters_and_sorts_and_exposes_current_state() {
+        let ctx = setup().await;
+        let a = make_package(
+            &ctx.state,
+            "A",
+            Some(30),
+            Some(1000),
+            0,
+            true,
+            Some("note-a"),
+        )
+        .await;
+        let b = make_package(&ctx.state, "B", Some(30), Some(500), 0, true, None).await;
+        let c = make_package(&ctx.state, "C", Some(30), Some(800), 10, true, None).await;
+        let hidden = make_package(&ctx.state, "隐藏", Some(30), Some(100), 99, false, None).await;
+        // 直接绕过接口层制造「标为可见但价格 0」的脏数据，列表必须继续过滤。
+        let zero = make_package(&ctx.state, "零价", Some(30), Some(1), 100, true, None).await;
+        packages::set_store(
+            &ctx.state.db.pool,
+            &zero.id,
+            StoreUpdate {
+                store_visible: true,
+                price_cents: Some(0),
+                store_sort: 100,
+                store_note: None,
+            },
+        )
+        .await
+        .unwrap();
+
+        bind_package(&ctx.state, &ctx.alice_id, &a.id).await;
+
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/orders",
+            Some(json!({ "package_id": b.id })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::GET,
+            "/api/v1/me/store",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let ids: Vec<&str> = body["packages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item["id"].as_str().unwrap())
+            .collect();
+        // store_sort DESC, price ASC: C(10) > B(500) > A(1000)。
+        assert_eq!(ids, vec![c.id.as_str(), b.id.as_str(), a.id.as_str()]);
+        assert!(!ids.contains(&hidden.id.as_str()));
+        assert!(!ids.contains(&zero.id.as_str()));
+
+        let first = &body["packages"][0];
+        assert_eq!(first["name"], "C");
+        assert_eq!(first["price_cents"], 800);
+        assert_eq!(first["currency"], "CNY");
+        assert_eq!(first["period_days"], 30);
+        assert_eq!(first["quota_bytes"], 10_000);
+        assert!(first["speed_limit_kbps"].is_null());
+        assert_eq!(first["forward_limit"], 0);
+        assert_eq!(first["chain_limit"], 0);
+        assert!(first["store_note"].is_null());
+
+        assert_eq!(body["current_package_ids"], json!([a.id.clone()]));
+        assert_eq!(body["pending_orders"].as_array().unwrap().len(), 1);
+        assert_eq!(body["pending_orders"][0]["package_id"], b.id);
+        assert_eq!(body["pending_orders"][0]["status"], "pending");
+    }
+
+    #[tokio::test]
+    async fn create_order_snapshots_server_price_and_rejects_duplicate() {
+        let ctx = setup().await;
+        let package =
+            make_package(&ctx.state, "标准套餐", Some(30), Some(1500), 0, true, None).await;
+        let hidden =
+            make_package(&ctx.state, "下架套餐", Some(30), Some(900), 0, false, None).await;
+
+        // 客户端传 amount_cents=1 也不会生效：金额只认服务端套餐价格。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/orders",
+            Some(json!({
+                "package_id": package.id,
+                "note": "  请尽快处理  ",
+                "amount_cents": 1,
+                "currency": "CNY",
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let order = &body["order"];
+        assert_eq!(order["package_name_snapshot"], "标准套餐");
+        assert_eq!(order["amount_cents"], 1500);
+        assert_eq!(order["currency"], "CNY");
+        assert_eq!(order["status"], "pending");
+        assert_eq!(order["provider"], "manual");
+        assert_eq!(order["note"], "请尽快处理");
+        assert!(order["paid_at"].is_null());
+        assert!(order["fulfilled_at"].is_null());
+        assert!(order["assigned_package_instance_id"].is_null());
+        let order_id = order["id"].as_str().unwrap().to_string();
+
+        // 重复 pending：409 并把已有订单带回。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/orders",
+            Some(json!({ "package_id": package.id })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(body["code"], "store.duplicate_pending");
+        assert_eq!(body["params"]["order"]["id"], order_id);
+
+        // 下架 / 不存在 / 非 CNY 都不允许下单。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/orders",
+            Some(json!({ "package_id": hidden.id })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(body["code"], "store.package_unavailable");
+
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/orders",
+            Some(json!({ "package_id": "missing" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(body["code"], "store.package_unavailable");
+
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/orders",
+            Some(json!({ "package_id": package.id, "currency": "USD" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["code"], "store.currency_unsupported");
+
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/orders",
+            Some(json!({ "package_id": package.id, "note": "x".repeat(501) })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["code"], "store.note_too_long");
+    }
+
+    #[tokio::test]
+    async fn order_transitions_are_strict_and_fulfill_is_idempotent() {
+        let ctx = setup().await;
+        let package = make_package(&ctx.state, "月付", Some(30), Some(1000), 0, true, None).await;
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/orders",
+            Some(json!({ "package_id": package.id })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let order_id = body["order"]["id"].as_str().unwrap().to_string();
+
+        // pending 不能直接 fulfill。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            &format!("/api/v1/orders/{order_id}/fulfill"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["code"], "order.status_conflict");
+        assert_eq!(body["params"]["required_status"], "paid");
+
+        // pending → paid。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            &format!("/api/v1/orders/{order_id}/mark-paid"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["order"]["status"], "paid");
+        assert!(!body["order"]["paid_at"].is_null());
+
+        // 重复 mark-paid 不是幂等：严格迁移只允许 pending → paid。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            &format!("/api/v1/orders/{order_id}/mark-paid"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(body["code"], "order.status_conflict");
+
+        // 管理端按状态筛选；非法状态 400。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::GET,
+            "/api/v1/orders?status=paid",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["id"] == order_id));
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::GET,
+            "/api/v1/orders?status=unknown",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["code"], "order.status_invalid");
+
+        // paid → fulfilled：创建实例并写入 assigned id。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            &format!("/api/v1/orders/{order_id}/fulfill"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["order"]["status"], "fulfilled");
+        assert_eq!(body["already_fulfilled"], false);
+        let instance_id = body["order"]["assigned_package_instance_id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        assert_eq!(body["package_instance"]["id"], instance_id);
+        assert_eq!(body["package_instance"]["package_id"], package.id);
+        assert_eq!(body["package_instance"]["status"], "active");
+        assert!(!body["package_instance"]["expires_at"].is_null());
+        assert!(!body["order"]["fulfilled_at"].is_null());
+
+        let views = user_packages::list_views_by_user(&ctx.state.db.pool, &ctx.alice_id)
+            .await
+            .unwrap();
+        assert_eq!(views.len(), 1);
+
+        // 重复 fulfill 幂等：同一个实例，不会开出第二张卡。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            &format!("/api/v1/orders/{order_id}/fulfill"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["already_fulfilled"], true);
+        assert_eq!(body["package_instance"]["id"], instance_id);
+        let views = user_packages::list_views_by_user(&ctx.state.db.pool, &ctx.alice_id)
+            .await
+            .unwrap();
+        assert_eq!(views.len(), 1, "幂等 fulfill 不得创建第二个实例");
+
+        // fulfilled 之后不能再 mark-paid。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            &format!("/api/v1/orders/{order_id}/mark-paid"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(body["code"], "order.status_conflict");
+
+        // 不存在的订单。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            "/api/v1/orders/missing/fulfill",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(body["code"], "order.not_found");
+    }
+
+    #[tokio::test]
+    async fn redeem_codes_generate_once_and_are_case_insensitive() {
+        let ctx = setup().await;
+        let package = make_package(&ctx.state, "周卡", Some(7), Some(700), 0, true, None).await;
+        let codes = generate_codes(&ctx, &package.id, 3).await;
+        assert_eq!(codes.len(), 3);
+        let mut unique = std::collections::HashSet::new();
+        for code in &codes {
+            assert!(
+                (16..=24).contains(&code.len()),
+                "兑换码长度必须在 16-24：{code}"
+            );
+            assert_eq!(*code, code.to_ascii_uppercase());
+            assert!(code
+                .bytes()
+                .all(|byte| byte.is_ascii_uppercase() || (b'2'..=b'7').contains(&byte)));
+            assert!(unique.insert(code.clone()), "兑换码不能重复：{code}");
+        }
+
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::GET,
+            &format!("/api/v1/redeem-codes?package_id={}&unused=true", package.id),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["items"].as_array().unwrap().len(), 3);
+
+        let messy = format!("  {}  ", codes[0].to_ascii_lowercase());
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/redeem",
+            Some(json!({ "code": messy })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["package_name"], "周卡");
+        assert_eq!(body["period_days"], 7);
+        assert!(!body["expires_at"].is_null());
+        assert_eq!(body["stacked"], false);
+        let instance_id = body["package_instance_id"].as_str().unwrap();
+
+        // 同一码第二次无效。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/redeem",
+            Some(json!({ "code": codes[0] })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["code"], "store.redeem_invalid");
+
+        // used 过滤器：未用 2，已用 1，且已用行能拿到码本身（管理员可见）。
+        let (_, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::GET,
+            &format!("/api/v1/redeem-codes?package_id={}&unused=true", package.id),
+            None,
+        )
+        .await;
+        assert_eq!(body["items"].as_array().unwrap().len(), 2);
+        let (_, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::GET,
+            &format!(
+                "/api/v1/redeem-codes?package_id={}&unused=false",
+                package.id
+            ),
+            None,
+        )
+        .await;
+        assert_eq!(body["items"].as_array().unwrap().len(), 1);
+        assert_eq!(body["items"][0]["code"], codes[0]);
+        assert_eq!(body["items"][0]["used_by"], ctx.alice_id);
+        assert!(!body["items"][0]["used_at"].is_null());
+
+        // 兑换产生一条 provider=redeem / amount=0 / fulfilled 的订单。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::GET,
+            "/api/v1/me/store/orders",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let orders = body["items"].as_array().unwrap();
+        assert_eq!(orders.len(), 1);
+        assert_eq!(orders[0]["provider"], "redeem");
+        assert_eq!(orders[0]["status"], "fulfilled");
+        assert_eq!(orders[0]["amount_cents"], 0);
+        assert_eq!(orders[0]["assigned_package_instance_id"], instance_id);
+
+        let views = user_packages::list_views_by_user(&ctx.state.db.pool, &ctx.alice_id)
+            .await
+            .unwrap();
+        assert_eq!(views.len(), 1);
+        assert_eq!(views[0].status, "active");
+    }
+
+    #[tokio::test]
+    async fn redeem_invalid_cases_share_one_error() {
+        let ctx = setup().await;
+        let package = make_package(&ctx.state, "周卡", Some(7), Some(700), 0, true, None).await;
+        let now = repo::now();
+        let expired = repo::store::create_redeem_codes(
+            &ctx.state.db.pool,
+            &package.id,
+            &ctx.alice_id,
+            1,
+            Some(now - 1),
+            now,
+        )
+        .await
+        .unwrap()
+        .remove(0);
+        let unknown = pierwave_domain::redeem_code::generate();
+        let malformed = "not-a-code".to_string();
+
+        let mut messages = Vec::new();
+        for code in [expired, unknown, malformed] {
+            let (status, body) = request(
+                &ctx.app,
+                Some(&ctx.alice_cookie),
+                Method::POST,
+                "/api/v1/me/store/redeem",
+                Some(json!({ "code": code })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+            assert_eq!(body["code"], "store.redeem_invalid");
+            messages.push(body["error"].as_str().unwrap().to_string());
+        }
+        assert_eq!(messages[0], messages[1], "不存在与已过期必须返回同一条文案");
+        assert_eq!(messages[1], messages[2], "格式非法也不能暴露差异");
+
+        let views = user_packages::list_views_by_user(&ctx.state.db.pool, &ctx.alice_id)
+            .await
+            .unwrap();
+        assert!(views.is_empty(), "失败兑换不能开卡");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn redeem_code_can_only_be_used_once_under_concurrency() {
+        let ctx = setup().await;
+        let package = make_package(&ctx.state, "并发卡", Some(30), Some(1000), 0, true, None).await;
+        let code = generate_codes(&ctx, &package.id, 1).await.remove(0);
+
+        let mut handles = Vec::new();
+        for _ in 0..8 {
+            let app = ctx.app.clone();
+            let cookie = ctx.alice_cookie.clone();
+            let code = code.clone();
+            handles.push(tokio::spawn(async move {
+                request(
+                    &app,
+                    Some(&cookie),
+                    Method::POST,
+                    "/api/v1/me/store/redeem",
+                    Some(json!({ "code": code })),
+                )
+                .await
+            }));
+        }
+        let mut ok = 0;
+        let mut invalid = 0;
+        for handle in handles {
+            let (status, body) = handle.await.unwrap();
+            match status {
+                StatusCode::OK => ok += 1,
+                StatusCode::BAD_REQUEST => {
+                    assert_eq!(body["code"], "store.redeem_invalid");
+                    invalid += 1;
+                }
+                other => panic!("并发兑换出现意外状态 {other}: {body}"),
+            }
+        }
+        assert_eq!(ok, 1, "同一兑换码只能成功一次");
+        assert_eq!(invalid, 7);
+
+        let views = user_packages::list_views_by_user(&ctx.state.db.pool, &ctx.alice_id)
+            .await
+            .unwrap();
+        assert_eq!(views.len(), 1, "并发兑换也只能开一张卡");
+    }
+
+    #[tokio::test]
+    async fn redeeming_while_having_an_active_package_stacks() {
+        let ctx = setup().await;
+        let first = make_package(&ctx.state, "现有套餐", Some(30), Some(1000), 0, true, None).await;
+        let second = make_package(&ctx.state, "新套餐", Some(15), Some(500), 0, true, None).await;
+        bind_package(&ctx.state, &ctx.alice_id, &first.id).await;
+        let code = generate_codes(&ctx, &second.id, 1).await.remove(0);
+
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/redeem",
+            Some(json!({ "code": code })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["stacked"], true);
+        assert_eq!(body["period_days"], 15);
+
+        let views = user_packages::list_views_by_user(&ctx.state.db.pool, &ctx.alice_id)
+            .await
+            .unwrap();
+        assert_eq!(views.len(), 2, "新套餐必须与既有实例并存");
+        let package_ids: std::collections::HashSet<_> =
+            views.iter().map(|view| view.package_id.as_str()).collect();
+        assert!(package_ids.contains(first.id.as_str()));
+        assert!(package_ids.contains(second.id.as_str()));
+
+        let (_, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::GET,
+            "/api/v1/me/store",
+            None,
+        )
+        .await;
+        let current: Vec<&str> = body["current_package_ids"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|id| id.as_str().unwrap())
+            .collect();
+        assert!(current.contains(&first.id.as_str()));
+        assert!(current.contains(&second.id.as_str()));
+    }
+
+    #[tokio::test]
+    async fn store_endpoints_are_scoped_to_the_session_user() {
+        let ctx = setup().await;
+        let package =
+            make_package(&ctx.state, "共享套餐", Some(30), Some(1000), 0, true, None).await;
+
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/orders",
+            Some(json!({ "package_id": package.id })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let alice_order_id = body["order"]["id"].as_str().unwrap().to_string();
+
+        // Alice 只能看到自己的订单。
+        let (_, body) = request(
+            &ctx.app,
+            Some(&ctx.bob_cookie),
+            Method::GET,
+            "/api/v1/me/store/orders",
+            None,
+        )
+        .await;
+        assert!(body["items"].as_array().unwrap().is_empty());
+
+        // 另一个用户对同一套餐下单不算 duplicate。
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.bob_cookie),
+            Method::POST,
+            "/api/v1/me/store/orders",
+            Some(json!({ "package_id": package.id })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let bob_order_id = body["order"]["id"].as_str().unwrap();
+        assert_ne!(bob_order_id, alice_order_id);
+
+        let (_, body) = request(
+            &ctx.app,
+            Some(&ctx.bob_cookie),
+            Method::GET,
+            "/api/v1/me/store/orders",
+            None,
+        )
+        .await;
+        let bob_orders = body["items"].as_array().unwrap();
+        assert_eq!(bob_orders.len(), 1);
+        assert_eq!(bob_orders[0]["id"], bob_order_id);
+        assert_eq!(bob_orders[0]["user_id"], ctx.bob_id);
+
+        // 兑换码也是 per-user：Alice 用掉后 Bob 不能再用。
+        let code = generate_codes(&ctx, &package.id, 1).await.remove(0);
+        let (status, _) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/me/store/redeem",
+            Some(json!({ "code": code })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.bob_cookie),
+            Method::POST,
+            "/api/v1/me/store/redeem",
+            Some(json!({ "code": code })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["code"], "store.redeem_invalid");
+
+        // 管理端接口普通用户不可访问。
+        let (status, _) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::GET,
+            "/api/v1/orders",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+
+    #[tokio::test]
+    async fn redeem_code_generation_validates_input() {
+        let ctx = setup().await;
+        let package = make_package(&ctx.state, "套餐", Some(30), Some(100), 0, true, None).await;
+
+        for count in [0, 101] {
+            let (status, body) = request(
+                &ctx.app,
+                Some(&ctx.admin_cookie),
+                Method::POST,
+                "/api/v1/redeem-codes",
+                Some(json!({ "package_id": package.id, "count": count })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST);
+            assert_eq!(body["code"], "redeem_code.count_invalid");
+        }
+
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            "/api/v1/redeem-codes",
+            Some(json!({
+                "package_id": package.id,
+                "count": 1,
+                "expires_at": repo::now() - 1,
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["code"], "redeem_code.expires_at_invalid");
+
+        let (status, body) = request(
+            &ctx.app,
+            Some(&ctx.admin_cookie),
+            Method::POST,
+            "/api/v1/redeem-codes",
+            Some(json!({ "package_id": "missing", "count": 1 })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(body["code"], "package.not_found");
+
+        let (status, _) = request(
+            &ctx.app,
+            Some(&ctx.alice_cookie),
+            Method::POST,
+            "/api/v1/redeem-codes",
+            Some(json!({ "package_id": package.id, "count": 1 })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+}

@@ -27,6 +27,7 @@ pub mod password;
 pub mod port_policy;
 pub mod protocol;
 pub mod reality;
+pub mod redeem_code;
 pub mod remote_backup;
 pub mod repo;
 pub mod reset;

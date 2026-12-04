@@ -397,6 +397,21 @@ pub fn router(state: AppState) -> Router {
             patch(routes::packages::update).delete(routes::packages::delete),
         )
         .route(
+            "/api/v1/packages/{id}/store",
+            patch(routes::packages::update_store),
+        )
+        // 自助商店：订单状态机与兑换码（迁移 0076）。
+        .route("/api/v1/orders", get(routes::store::list_orders))
+        .route(
+            "/api/v1/orders/{id}/mark-paid",
+            post(routes::store::mark_paid),
+        )
+        .route("/api/v1/orders/{id}/fulfill", post(routes::store::fulfill))
+        .route(
+            "/api/v1/redeem-codes",
+            get(routes::store::list_redeem_codes).post(routes::store::create_redeem_codes),
+        )
+        .route(
             "/api/v1/rule-templates",
             get(routes::rule_templates::list).post(routes::rule_templates::create),
         )
@@ -500,6 +515,12 @@ pub fn router(state: AppState) -> Router {
             get(routes::me::subscription_alert),
         )
         .route("/api/v1/me/password", post(routes::me::change_password))
+        .route("/api/v1/me/store", get(routes::store::me_store))
+        .route(
+            "/api/v1/me/store/orders",
+            get(routes::store::me_orders).post(routes::store::me_create_order),
+        )
+        .route("/api/v1/me/store/redeem", post(routes::store::me_redeem))
         .route(
             "/api/v1/me/forwards",
             get(routes::forwards::me_list).post(routes::forwards::me_create),

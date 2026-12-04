@@ -11734,6 +11734,7 @@ pub mod packages {
             "SELECT p.id, p.name, p.quota_bytes, p.period_days, p.direction, p.node_ratio,
                     p.speed_limit_kbps, p.rule_template_id, p.subscription_template_id,
                     p.forward_limit, p.chain_limit,
+                    p.store_visible, p.price_cents, p.store_sort, p.store_note,
                     p.created_at, COUNT(up.id) AS user_count
              FROM packages p
              LEFT JOIN user_packages up ON up.package_id = p.id
@@ -11852,6 +11853,64 @@ pub mod packages {
         find_by_id(pool, id).await
     }
 
+    /// 商店上架字段的完整替换（迁移 0076）。
+    ///
+    /// 单独成一个更新入口而不是塞进 [`UpdatePackage`]：上架状态与价格是一组
+    /// 必须同时成立的字段，接口层也把 PATCH 设计成一次提交四个值。
+    #[derive(Debug, Clone)]
+    pub struct StoreUpdate {
+        pub store_visible: bool,
+        pub price_cents: Option<i64>,
+        pub store_sort: i64,
+        pub store_note: Option<String>,
+    }
+
+    /// 覆写商店字段；返回 `None` = 套餐不存在。
+    ///
+    /// 价格 > 0 与币种（恒 CNY）由接口层校验；这里不再重复业务判断，避免
+    /// 维护两份规则。SQL 的 CHECK 只兜住币种/状态这类结构性不变量。
+    pub async fn set_store(
+        pool: &SqlitePool,
+        id: &str,
+        input: StoreUpdate,
+    ) -> anyhow::Result<Option<Package>> {
+        let res = sqlx::query(
+            "UPDATE packages SET
+                store_visible = ?,
+                price_cents = ?,
+                store_sort = ?,
+                store_note = ?
+             WHERE id = ?",
+        )
+        .bind(input.store_visible)
+        .bind(input.price_cents)
+        .bind(input.store_sort)
+        .bind(input.store_note)
+        .bind(id)
+        .execute(pool)
+        .await?;
+        if res.rows_affected() == 0 {
+            return Ok(None);
+        }
+        find_by_id(pool, id).await
+    }
+
+    /// 用户商店列表：只返回已上架且价格为正的套餐。
+    ///
+    /// 排序契约：`store_sort DESC, price_cents ASC`；同排序同价格时再用
+    /// `created_at DESC, rowid DESC` 兜底，保证分页/快照结果稳定。
+    pub async fn list_store(pool: &SqlitePool) -> anyhow::Result<Vec<StorePackage>> {
+        Ok(sqlx::query_as::<_, StorePackage>(
+            "SELECT id, name, price_cents, period_days, quota_bytes,
+                    speed_limit_kbps, forward_limit, chain_limit, store_note
+             FROM packages
+             WHERE store_visible = 1 AND price_cents IS NOT NULL AND price_cents > 0
+             ORDER BY store_sort DESC, price_cents ASC, created_at DESC, rowid DESC",
+        )
+        .fetch_all(pool)
+        .await?)
+    }
+
     /// 仍被多少张套餐实例引用；删除前用它给出业务错误而不是外键报错。
     pub async fn count_references(pool: &SqlitePool, id: &str) -> anyhow::Result<i64> {
         Ok(
@@ -11902,26 +11961,53 @@ pub mod user_packages {
         package: &Package,
     ) -> anyhow::Result<UserPackageView> {
         let id = Uuid::new_v4().to_string();
+        let mut conn = pool.acquire().await?;
+        insert_instance(
+            &mut conn,
+            &id,
+            user_id,
+            &input,
+            &package.direction,
+            package.node_ratio,
+        )
+        .await?;
+        drop(conn);
+        find_view_by_id(pool, &id)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("套餐实例创建后读取失败"))
+    }
+
+    /// 在给定连接/事务上插入一张套餐实例。
+    ///
+    /// 抽出来是为了让「兑换码兑换」「订单 fulfill」能在自己的 `BEGIN IMMEDIATE`
+    /// 事务里复用同一段 INSERT：实例创建、订单状态、兑换码标记必须原子提交。
+    /// 调用方负责生成 id、计算 `expires_at` 并保证套餐存在。
+    pub(crate) async fn insert_instance(
+        conn: &mut sqlx::SqliteConnection,
+        id: &str,
+        user_id: &str,
+        input: &NewUserPackage,
+        direction: &str,
+        node_ratio: f64,
+    ) -> anyhow::Result<()> {
         sqlx::query(
             "INSERT INTO user_packages
                 (id, user_id, package_id, quota_override, used_bytes, direction, node_ratio,
                  expires_at, reset_day, status, created_at)
              VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, 'active', ?)",
         )
-        .bind(&id)
+        .bind(id)
         .bind(user_id)
         .bind(&input.package_id)
         .bind(input.quota_override)
-        .bind(&package.direction)
-        .bind(package.node_ratio)
+        .bind(direction)
+        .bind(node_ratio)
         .bind(input.expires_at)
         .bind(input.reset_day)
         .bind(now())
-        .execute(pool)
+        .execute(conn)
         .await?;
-        find_view_by_id(pool, &id)
-            .await?
-            .ok_or_else(|| anyhow::anyhow!("套餐实例创建后读取失败"))
+        Ok(())
     }
 
     /// 视图查询的公共列：原样带出 `quota_override`，同时给出生效额度与原始状态。
@@ -12363,6 +12449,517 @@ pub mod user_packages {
             .execute(pool)
             .await?;
         Ok(res.rows_affected() > 0)
+    }
+}
+
+/// 自助商店：订单与兑换码（迁移 0076，契约见 `docs/STORE.md`）。
+///
+/// 状态机严格为 `pending -> paid -> fulfilled`；`mark_paid` 只接受 pending，
+/// `fulfill` 只接受 paid，但 fulfilled 重复调用会**幂等**返回既有实例。
+///
+/// 并发不变量全部靠 `BEGIN IMMEDIATE` + 条件 UPDATE 实现：
+///
+/// * 同一用户同一套餐最多一条 pending（另有部分唯一索引兜底）；
+/// * 兑换码 `UPDATE ... WHERE used_at IS NULL` 保证一个码只成功一次；
+/// * fulfill 的实例创建、订单状态与 `assigned_package_instance_id` 同一事务提交，
+///   重复调用不会开出第二张卡。
+pub mod store {
+    use super::*;
+
+    pub const ORDER_STATUSES: [&str; 4] = ["pending", "paid", "fulfilled", "cancelled"];
+
+    /// 下单结果：`Duplicate` 时把已有 pending 订单带回给接口层，用于 409 响应。
+    #[derive(Debug)]
+    pub enum CreateOrderOutcome {
+        Created(Order),
+        Duplicate(Order),
+    }
+
+    #[derive(Debug)]
+    pub enum MarkPaidOutcome {
+        Paid(Order),
+        NotFound,
+        /// 订单存在但当前状态不是 pending。
+        Conflict(Order),
+    }
+
+    #[derive(Debug)]
+    pub enum FulfillOutcome {
+        Fulfilled {
+            order: Order,
+            package_instance_id: String,
+        },
+        /// 已 fulfilled：直接复用 `assigned_package_instance_id`。
+        AlreadyFulfilled {
+            order: Order,
+            package_instance_id: String,
+        },
+        NotFound,
+        /// 订单不是 paid（pending / cancelled），或者 fulfilled 却缺实例 id。
+        Conflict(Order),
+        /// 订单引用的套餐已被删除，无法开通。
+        MissingPackage(Order),
+    }
+
+    /// 兑换结果。`Invalid` 的 reason 只用于服务端日志，响应一律同一个错误码，
+    /// 避免把「不存在 / 已用 / 过期」暴露给枚举者。
+    #[derive(Debug)]
+    pub enum RedeemOutcome {
+        Redeemed(Redeemed),
+        Invalid(&'static str),
+    }
+
+    #[derive(Debug, Clone)]
+    pub struct Redeemed {
+        pub package_instance_id: String,
+        pub package_name: String,
+        pub expires_at: Option<i64>,
+        pub period_days: Option<i64>,
+        /// 用户兑换前已有可用套餐 → 新实例与旧的并存（用量按瀑布扣减）。
+        pub stacked: bool,
+    }
+
+    pub async fn find_order(pool: &SqlitePool, id: &str) -> anyhow::Result<Option<Order>> {
+        Ok(
+            sqlx::query_as::<_, Order>("SELECT * FROM orders WHERE id = ?")
+                .bind(id)
+                .fetch_optional(pool)
+                .await?,
+        )
+    }
+
+    /// 管理端订单列表；`status = None` 返回全部。
+    pub async fn list_orders(
+        pool: &SqlitePool,
+        status: Option<&str>,
+    ) -> anyhow::Result<Vec<Order>> {
+        match status {
+            Some(status) => Ok(sqlx::query_as::<_, Order>(
+                "SELECT * FROM orders WHERE status = ?
+                 ORDER BY created_at DESC, rowid DESC",
+            )
+            .bind(status)
+            .fetch_all(pool)
+            .await?),
+            None => Ok(sqlx::query_as::<_, Order>(
+                "SELECT * FROM orders ORDER BY created_at DESC, rowid DESC",
+            )
+            .fetch_all(pool)
+            .await?),
+        }
+    }
+
+    /// 用户自己的全部订单（含 pending / fulfilled / cancelled），倒序。
+    pub async fn list_orders_by_user(
+        pool: &SqlitePool,
+        user_id: &str,
+    ) -> anyhow::Result<Vec<Order>> {
+        Ok(sqlx::query_as::<_, Order>(
+            "SELECT * FROM orders WHERE user_id = ?
+             ORDER BY created_at DESC, rowid DESC",
+        )
+        .bind(user_id)
+        .fetch_all(pool)
+        .await?)
+    }
+
+    pub async fn list_pending_orders_by_user(
+        pool: &SqlitePool,
+        user_id: &str,
+    ) -> anyhow::Result<Vec<Order>> {
+        Ok(sqlx::query_as::<_, Order>(
+            "SELECT * FROM orders WHERE user_id = ? AND status = 'pending'
+             ORDER BY created_at DESC, rowid DESC",
+        )
+        .bind(user_id)
+        .fetch_all(pool)
+        .await?)
+    }
+
+    /// 用户「当前持有」的套餐模板 id：原始状态 active 且未过期。
+    ///
+    /// 已用尽（quota exhausted）的实例仍算持有，因此这里不按用量过滤；是否
+    /// 可用由套餐视图的 `status` 另行计算。结果去重并升序，便于前端做集合比较。
+    pub async fn current_package_ids(
+        pool: &SqlitePool,
+        user_id: &str,
+        now: i64,
+    ) -> anyhow::Result<Vec<String>> {
+        Ok(sqlx::query_scalar(
+            "SELECT DISTINCT package_id FROM user_packages
+             WHERE user_id = ? AND status = 'active'
+               AND (expires_at IS NULL OR expires_at > ?)
+             ORDER BY package_id ASC",
+        )
+        .bind(user_id)
+        .bind(now)
+        .fetch_all(pool)
+        .await?)
+    }
+
+    /// 创建 pending 订单；同一用户同一套餐已经 pending 时返回 `Duplicate`。
+    ///
+    /// 价格与套餐名由调用方从服务端数据读出后传入，客户端无法指定金额。
+    /// 事务内先查后插，另外迁移里的部分唯一索引做最后一道保险。
+    pub async fn create_pending_order(
+        pool: &SqlitePool,
+        user_id: &str,
+        package_id: &str,
+        package_name_snapshot: &str,
+        amount_cents: i64,
+        note: Option<&str>,
+    ) -> anyhow::Result<CreateOrderOutcome> {
+        anyhow::ensure!(amount_cents > 0, "订单金额必须为正");
+        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+        if let Some(existing) = sqlx::query_as::<_, Order>(
+            "SELECT * FROM orders
+             WHERE user_id = ? AND package_id = ? AND status = 'pending'
+             ORDER BY created_at DESC, rowid DESC LIMIT 1",
+        )
+        .bind(user_id)
+        .bind(package_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        {
+            return Ok(CreateOrderOutcome::Duplicate(existing));
+        }
+
+        let id = Uuid::new_v4().to_string();
+        sqlx::query(
+            "INSERT INTO orders
+                (id, user_id, package_id, package_name_snapshot, amount_cents, currency,
+                 status, note, provider, created_at)
+             VALUES (?, ?, ?, ?, ?, 'CNY', 'pending', ?, 'manual', ?)",
+        )
+        .bind(&id)
+        .bind(user_id)
+        .bind(package_id)
+        .bind(package_name_snapshot)
+        .bind(amount_cents)
+        .bind(note)
+        .bind(now())
+        .execute(&mut *tx)
+        .await?;
+
+        let order = sqlx::query_as::<_, Order>("SELECT * FROM orders WHERE id = ?")
+            .bind(&id)
+            .fetch_one(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(CreateOrderOutcome::Created(order))
+    }
+
+    /// pending → paid。不是 pending（含已 paid）一律返回 `Conflict`。
+    pub async fn mark_paid(
+        pool: &SqlitePool,
+        id: &str,
+        at: i64,
+    ) -> anyhow::Result<MarkPaidOutcome> {
+        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+        let Some(order) = sqlx::query_as::<_, Order>("SELECT * FROM orders WHERE id = ?")
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?
+        else {
+            return Ok(MarkPaidOutcome::NotFound);
+        };
+        if order.status != "pending" {
+            return Ok(MarkPaidOutcome::Conflict(order));
+        }
+        sqlx::query(
+            "UPDATE orders SET status = 'paid', paid_at = ? WHERE id = ? AND status = 'pending'",
+        )
+        .bind(at)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+        let updated = sqlx::query_as::<_, Order>("SELECT * FROM orders WHERE id = ?")
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(MarkPaidOutcome::Paid(updated))
+    }
+
+    /// paid → fulfilled：创建套餐实例并写入 `assigned_package_instance_id`。
+    ///
+    /// 已 fulfilled 的订单直接返回既有实例（幂等）；pending / cancelled 返回
+    /// `Conflict`。整个操作在一个 `BEGIN IMMEDIATE` 事务里完成，因此重复调用
+    /// 或并发调用都不会开出第二张卡。
+    pub async fn fulfill_order(
+        pool: &SqlitePool,
+        id: &str,
+        at: i64,
+    ) -> anyhow::Result<FulfillOutcome> {
+        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+        let Some(order) = sqlx::query_as::<_, Order>("SELECT * FROM orders WHERE id = ?")
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?
+        else {
+            return Ok(FulfillOutcome::NotFound);
+        };
+        match order.status.as_str() {
+            "fulfilled" => {
+                return match order.assigned_package_instance_id.clone() {
+                    Some(package_instance_id) => Ok(FulfillOutcome::AlreadyFulfilled {
+                        order,
+                        package_instance_id,
+                    }),
+                    // 理论上不会出现；宁可报冲突也不要再开一张卡。
+                    None => Ok(FulfillOutcome::Conflict(order)),
+                };
+            }
+            "paid" => {}
+            _ => return Ok(FulfillOutcome::Conflict(order)),
+        }
+
+        let package = sqlx::query_as::<_, (Option<i64>, String, f64)>(
+            "SELECT period_days, direction, node_ratio FROM packages WHERE id = ?",
+        )
+        .bind(&order.package_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some((period_days, direction, node_ratio)) = package else {
+            return Ok(FulfillOutcome::MissingPackage(order));
+        };
+
+        let package_instance_id = Uuid::new_v4().to_string();
+        let expires_at = period_days.map(|days| crate::time::end_of_business_day_after(at, days));
+        user_packages::insert_instance(
+            &mut tx,
+            &package_instance_id,
+            &order.user_id,
+            &user_packages::NewUserPackage {
+                package_id: order.package_id.clone(),
+                quota_override: None,
+                expires_at,
+                reset_day: None,
+            },
+            &direction,
+            node_ratio,
+        )
+        .await?;
+
+        let updated = sqlx::query(
+            "UPDATE orders
+             SET status = 'fulfilled', fulfilled_at = ?, assigned_package_instance_id = ?
+             WHERE id = ? AND status = 'paid'",
+        )
+        .bind(at)
+        .bind(&package_instance_id)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+        if updated.rows_affected() != 1 {
+            anyhow::bail!("订单 fulfill 状态更新失败：{id}");
+        }
+        let order = sqlx::query_as::<_, Order>("SELECT * FROM orders WHERE id = ?")
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(FulfillOutcome::Fulfilled {
+            order,
+            package_instance_id,
+        })
+    }
+
+    /// 批量生成兑换码，返回明文（唯一一次返回明文的机会）。
+    ///
+    /// `INSERT OR IGNORE` + 重试处理极小概率的随机碰撞；整批同一事务提交，
+    /// 失败不会留下半批码。
+    pub async fn create_redeem_codes(
+        pool: &SqlitePool,
+        package_id: &str,
+        created_by: &str,
+        count: i64,
+        expires_at: Option<i64>,
+        at: i64,
+    ) -> anyhow::Result<Vec<String>> {
+        anyhow::ensure!((1..=100).contains(&count), "兑换码数量必须在 1-100 之间");
+        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut codes = Vec::with_capacity(count as usize);
+        for _ in 0..count {
+            let mut inserted = false;
+            for _ in 0..16 {
+                let code = crate::redeem_code::generate();
+                let result = sqlx::query(
+                    "INSERT OR IGNORE INTO redeem_codes
+                        (code, package_id, created_by, created_at, expires_at)
+                     VALUES (?, ?, ?, ?, ?)",
+                )
+                .bind(&code)
+                .bind(package_id)
+                .bind(created_by)
+                .bind(at)
+                .bind(expires_at)
+                .execute(&mut *tx)
+                .await?;
+                if result.rows_affected() == 1 {
+                    codes.push(code);
+                    inserted = true;
+                    break;
+                }
+            }
+            if !inserted {
+                anyhow::bail!("兑换码生成失败：随机码连续碰撞");
+            }
+        }
+        tx.commit().await?;
+        Ok(codes)
+    }
+
+    /// 管理端兑换码列表；`unused` 三态：`None` = 全部，`Some(true)` = 未用，
+    /// `Some(false)` = 已用。按创建时间倒序。
+    pub async fn list_redeem_codes(
+        pool: &SqlitePool,
+        package_id: Option<&str>,
+        unused: Option<bool>,
+    ) -> anyhow::Result<Vec<RedeemCode>> {
+        let mut sql = String::from("SELECT * FROM redeem_codes WHERE 1 = 1");
+        if package_id.is_some() {
+            sql.push_str(" AND package_id = ?");
+        }
+        match unused {
+            Some(true) => sql.push_str(" AND used_at IS NULL"),
+            Some(false) => sql.push_str(" AND used_at IS NOT NULL"),
+            None => {}
+        }
+        sql.push_str(" ORDER BY created_at DESC, rowid DESC");
+
+        let mut query = sqlx::query_as::<_, RedeemCode>(&sql);
+        if let Some(package_id) = package_id {
+            query = query.bind(package_id);
+        }
+        Ok(query.fetch_all(pool).await?)
+    }
+
+    /// 兑换：校验码、创建套餐实例、标记已用、写一条 provider=redeem 的订单，
+    /// 全部在同一事务里提交。
+    ///
+    /// 任何校验失败都返回同一个 `Invalid`（接口层映射成 `store.redeem_invalid`），
+    /// reason 只写日志，防止通过错误差异枚举「哪些码存在 / 已用 / 过期」。
+    pub async fn redeem(
+        pool: &SqlitePool,
+        user_id: &str,
+        raw_code: &str,
+        at: i64,
+    ) -> anyhow::Result<RedeemOutcome> {
+        let Some(code) = crate::redeem_code::normalize(raw_code) else {
+            return Ok(RedeemOutcome::Invalid("malformed"));
+        };
+
+        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+        let Some(row) =
+            sqlx::query_as::<_, RedeemCode>("SELECT * FROM redeem_codes WHERE code = ?")
+                .bind(&code)
+                .fetch_optional(&mut *tx)
+                .await?
+        else {
+            return Ok(RedeemOutcome::Invalid("not_found"));
+        };
+        if row.used_at.is_some() {
+            return Ok(RedeemOutcome::Invalid("used"));
+        }
+        if row.expires_at.is_some_and(|expires_at| expires_at <= at) {
+            return Ok(RedeemOutcome::Invalid("expired"));
+        }
+
+        let package = sqlx::query_as::<_, (String, Option<i64>, String, f64)>(
+            "SELECT name, period_days, direction, node_ratio FROM packages WHERE id = ?",
+        )
+        .bind(&row.package_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some((package_name, period_days, direction, node_ratio)) = package else {
+            return Ok(RedeemOutcome::Invalid("package_missing"));
+        };
+
+        // 兑换前是否已有可用套餐：只看「active 且未过期且未用尽」，与订阅
+        // 授权口径一致。有则返回 stacked=true，前端提示用量瀑布扣减。
+        let existing = sqlx::query_as::<_, (Option<i64>, Option<i64>, i64)>(
+            "SELECT up.expires_at,
+                    COALESCE(up.quota_override, p.quota_bytes) AS quota_bytes,
+                    up.used_bytes
+             FROM user_packages up
+             JOIN packages p ON p.id = up.package_id
+             WHERE up.user_id = ? AND up.status = 'active'",
+        )
+        .bind(user_id)
+        .fetch_all(&mut *tx)
+        .await?;
+        let stacked = existing
+            .iter()
+            .any(|(expires_at, quota_bytes, used_bytes)| {
+                crate::models::package_status_at(
+                    "active",
+                    *expires_at,
+                    *quota_bytes,
+                    *used_bytes,
+                    at,
+                ) == "active"
+            });
+
+        let package_instance_id = Uuid::new_v4().to_string();
+        let expires_at = period_days.map(|days| crate::time::end_of_business_day_after(at, days));
+        user_packages::insert_instance(
+            &mut tx,
+            &package_instance_id,
+            user_id,
+            &user_packages::NewUserPackage {
+                package_id: row.package_id.clone(),
+                quota_override: None,
+                expires_at,
+                reset_day: None,
+            },
+            &direction,
+            node_ratio,
+        )
+        .await?;
+
+        let marked = sqlx::query(
+            "UPDATE redeem_codes SET used_by = ?, used_at = ?
+             WHERE code = ? AND used_at IS NULL",
+        )
+        .bind(user_id)
+        .bind(at)
+        .bind(&code)
+        .execute(&mut *tx)
+        .await?;
+        if marked.rows_affected() != 1 {
+            // BEGIN IMMEDIATE 下不应发生；保留兜底并回滚，绝不重复开卡。
+            return Ok(RedeemOutcome::Invalid("used"));
+        }
+
+        // provider=redeem 的开通记录：金额 0（兑换码视为预付），状态直接
+        // fulfilled；不参与用户端 pending_orders，但管理端订单列表可见。
+        sqlx::query(
+            "INSERT INTO orders
+                (id, user_id, package_id, package_name_snapshot, amount_cents, currency,
+                 status, note, provider, created_at, paid_at, fulfilled_at,
+                 assigned_package_instance_id)
+             VALUES (?, ?, ?, ?, 0, 'CNY', 'fulfilled', NULL, 'redeem', ?, ?, ?, ?)",
+        )
+        .bind(Uuid::new_v4().to_string())
+        .bind(user_id)
+        .bind(&row.package_id)
+        .bind(&package_name)
+        .bind(at)
+        .bind(at)
+        .bind(at)
+        .bind(&package_instance_id)
+        .execute(&mut *tx)
+        .await?;
+
+        tx.commit().await?;
+        Ok(RedeemOutcome::Redeemed(Redeemed {
+            package_instance_id,
+            package_name,
+            expires_at,
+            period_days,
+            stacked,
+        }))
     }
 }
 

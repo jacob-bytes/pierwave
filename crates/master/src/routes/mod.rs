@@ -28,6 +28,7 @@ pub mod sessions;
 pub mod settings;
 pub mod site;
 pub mod stats;
+pub mod store;
 pub mod subscribe;
 pub mod subscription_templates;
 pub mod subscriptions;

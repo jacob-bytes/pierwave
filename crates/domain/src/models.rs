@@ -1030,6 +1030,14 @@ pub struct Package {
     /// 「不允许任何模板」。
     #[sqlx(skip)]
     pub chain_template_ids: Vec<String>,
+    /// 是否在用户自助商店展示（迁移 0076）。默认 0，历史套餐升级后不会自动上架。
+    pub store_visible: bool,
+    /// 商店价格（人民币整数分）。`None` = 未定价；上架时接口层要求 > 0。
+    pub price_cents: Option<i64>,
+    /// 商店排序值：越大越靠前；相同值再按价格升序。
+    pub store_sort: i64,
+    /// 商店展示的补充说明；`None` = 不展示。
+    pub store_note: Option<String>,
 }
 
 #[derive(Debug, Clone, FromRow, Serialize)]
@@ -1045,6 +1053,61 @@ pub struct UserPackage {
     pub reset_day: Option<i64>,
     pub status: String,
     pub created_at: i64,
+}
+
+/// 商店里的套餐展示行（迁移 0076）。
+///
+/// 只包含用户端需要的字段；节点范围/模板绑定等管理端信息不出现在商店接口里。
+/// `price_cents` 在 SQL 里过滤了 NULL / <= 0，因此这里用非空 `i64`。
+#[derive(Debug, Clone, FromRow)]
+pub struct StorePackage {
+    pub id: String,
+    pub name: String,
+    pub price_cents: i64,
+    pub period_days: Option<i64>,
+    pub quota_bytes: Option<i64>,
+    pub speed_limit_kbps: Option<i64>,
+    pub forward_limit: i64,
+    pub chain_limit: i64,
+    pub store_note: Option<String>,
+}
+
+/// 订单（迁移 0076）。
+///
+/// `package_name_snapshot` 与 `amount_cents` 在下单时冻结；`currency` 恒为
+/// `CNY`（迁移里的 CHECK 约束 + 接口层校验）。状态迁移严格为
+/// `pending -> paid -> fulfilled`，`cancelled` 是本版本预留的终态。
+#[derive(Debug, Clone, FromRow, Serialize)]
+pub struct Order {
+    pub id: String,
+    pub user_id: String,
+    pub package_id: String,
+    pub package_name_snapshot: String,
+    pub amount_cents: i64,
+    pub currency: String,
+    pub status: String,
+    pub note: Option<String>,
+    /// `manual` = 用户自助下单；`redeem` = 兑换码开通记录。
+    pub provider: String,
+    pub created_at: i64,
+    pub paid_at: Option<i64>,
+    pub fulfilled_at: Option<i64>,
+    pub assigned_package_instance_id: Option<String>,
+}
+
+/// 兑换码（迁移 0076）。
+///
+/// `code` 是大写 base32；接口层生成时返回一次明文，之后只用于兑换和管理端
+/// 查询。`used_at` 为空表示未使用，`used_by` 与它同时写入。
+#[derive(Debug, Clone, FromRow, Serialize)]
+pub struct RedeemCode {
+    pub code: String,
+    pub package_id: String,
+    pub created_by: String,
+    pub created_at: i64,
+    pub expires_at: Option<i64>,
+    pub used_by: Option<String>,
+    pub used_at: Option<i64>,
 }
 
 /// 套餐实例视图：join 套餐模板带出名称与「生效额度」。

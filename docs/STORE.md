@@ -1,0 +1,356 @@
+# 自助商店 / Self-service Store
+
+套餐自助购买与兑换码开通。数据模型见迁移
+[`0076_store.sql`](../crates/domain/migrations/0076_store.sql)，本文是接口与业务规则的唯一契约。
+
+Self-service package purchase and redeem-code activation. The schema lives in migration
+[`0076_store.sql`](../crates/domain/migrations/0076_store.sql); this document is the
+contract for the APIs and business rules.
+
+- 版本 / Version: 迁移 0076（只追加）/ migration 0076 (append-only)
+- 币种 / Currency: 仅人民币 `CNY` / CNY only
+- 金额 / Amounts: 一律整数分，全部由服务端计算 / integer cents, always computed server-side
+
+---
+
+## 1. 数据模型 / Data model
+
+### 1.1 `packages`（追加 4 列 / 4 appended columns）
+
+| 列 / Column | 类型 / Type | 说明 / Meaning |
+|---|---|---|
+| `store_visible` | `INTEGER NOT NULL DEFAULT 0` | 是否在商店展示；历史套餐默认不可见 / listed in store; existing packages default to hidden |
+| `price_cents` | `INTEGER NULL` | 人民币整数分；`NULL` = 未定价 / CNY cents; `NULL` = unpriced |
+| `store_sort` | `INTEGER NOT NULL DEFAULT 0` | 排序值，越大越靠前 / sort weight, higher first |
+| `store_note` | `TEXT NULL` | 展示给用户的补充说明 / optional note shown to users |
+
+上架（`store_visible = 1`）必须同时满足 `price_cents > 0`。下架时允许清空价格。
+
+Listing (`store_visible = 1`) requires `price_cents > 0`. A hidden package may have no price.
+
+### 1.2 `orders`
+
+| 列 / Column | 说明 / Meaning |
+|---|---|
+| `id` | UUID 主键 / primary key |
+| `user_id` | 下单用户，`ON DELETE CASCADE` / buyer, cascades with the user |
+| `package_id` | 套餐 id；**不建外键**，套餐删除后订单仍保留 / package id; no FK so history survives package deletion |
+| `package_name_snapshot` | 下单时的套餐名快照 / package name frozen at creation |
+| `amount_cents` | 下单时的价格快照（整数分）；兑换码订单为 0 / frozen price in cents; 0 for redeem orders |
+| `currency` | 恒为 `CNY`（CHECK 约束）/ always `CNY` (CHECK constraint) |
+| `status` | `pending` \| `paid` \| `fulfilled` \| `cancelled` |
+| `note` | 用户备注（≤ 500 字符）/ user note (max 500 chars) |
+| `provider` | `manual`（自助下单）\| `redeem`（兑换码开通记录）/ manual order or redeem record |
+| `created_at` / `paid_at` / `fulfilled_at` | Unix 秒 / Unix seconds |
+| `assigned_package_instance_id` | fulfill 生成的套餐实例 id；幂等凭据 / instance created by fulfill; idempotency key |
+
+同一用户对同一套餐最多只有一条 `status = 'pending'` 的订单，由部分唯一索引兜底：
+
+A partial unique index enforces at most one pending order per user/package:
+
+```sql
+CREATE UNIQUE INDEX idx_orders_pending_unique
+    ON orders(user_id, package_id)
+    WHERE status = 'pending';
+```
+
+### 1.3 `redeem_codes`
+
+| 列 / Column | 说明 / Meaning |
+|---|---|
+| `code` | 主键；大写 base32（`A-Z2-7`），16–24 位 / primary key; uppercase base32, 16–24 chars |
+| `package_id` | 可兑换的套餐；不建外键 / package to redeem; no FK |
+| `created_by` | 生成该码的管理员 / admin who generated it |
+| `created_at` | 生成时间 / created time |
+| `expires_at` | `NULL` = 永不过期 / never expires |
+| `used_by` / `used_at` | 同时为空表示未用 / both NULL until redeemed |
+
+索引 / index：`(package_id, used_at)`。
+
+生成规则：15 字节系统随机数 → 24 个大写 base32 字符；够 120 bit 熵，且落在
+16–24 位约束内。数据库额外用 CHECK 约束保证「大写 + 长度」。
+
+Generation: 15 random bytes → 24 uppercase base32 characters (120 bits of entropy,
+inside the 16–24 char contract). CHECK constraints enforce uppercase and length.
+
+---
+
+## 2. 管理端 API / Admin API
+
+除特别说明外均要求管理员会话。请求/响应均为 JSON。
+
+Unless stated otherwise these endpoints require an admin session. Bodies and responses
+are JSON.
+
+### 2.1 `PATCH /api/v1/packages/{id}/store`
+
+整组替换上架字段（不做部分更新）。请求体 / Full replacement body:
+
+```json
+{
+  "store_visible": true,
+  "price_cents": 1999,
+  "store_sort": 10,
+  "store_note": "限时优惠"
+}
+```
+
+规则 / Rules:
+
+- `store_visible = true` 时 `price_cents` 必须存在且 `> 0`，否则 `400 store.price_invalid`；
+  / when listing, `price_cents` is required and must be `> 0`.
+- 显式 `price_cents <= 0` 一律拒绝（即使隐藏）/ explicit non-positive price is always rejected.
+- 缺省 `price_cents` / `store_note` 等价于 `null`；缺省 `store_sort` 等价于 `0`。
+  / omitted price/note mean `null`; omitted sort means `0`.
+- 请求可带 `currency`，但只接受缺省或 `CNY`；其它值 `400 store.currency_unsupported`。
+  / `currency` may be omitted or be `CNY`; anything else is rejected.
+- `store_note` 去首尾空白，空串归一成 `null`，超 500 字符 `400 store.note_too_long`。
+- 返回 `{ "package": { ...含 store_visible/price_cents/store_sort/store_note... } }`。
+- 套餐不存在 → `404 package.not_found`。
+
+### 2.2 `GET /api/v1/orders?status=`
+
+返回 `{ "items": [Order...] }`，按 `created_at DESC`（同秒用 rowid 倒序兜底）。
+
+- `status` 缺省 = 全部；取值 `pending|paid|fulfilled|cancelled`。
+- 非法状态 → `400 order.status_invalid`。
+
+Returns `{ "items": [Order...] }`, newest first. `status` is optional; invalid values
+return `400 order.status_invalid`.
+
+### 2.3 `POST /api/v1/orders/{id}/mark-paid`
+
+严格 `pending → paid`，写入 `paid_at`，返回 `{ "order": Order }`。
+
+- 订单不存在 → `404 order.not_found`。
+- 不是 `pending`（包括已经 `paid`）→ `409 order.status_conflict`。
+- 本接口**不幂等**；重复调用返回 409。只有 fulfill 是幂等的。
+
+Strict `pending → paid`. Not idempotent: a second call returns 409. Only fulfill is
+idempotent.
+
+### 2.4 `POST /api/v1/orders/{id}/fulfill`
+
+严格 `paid → fulfilled`：
+
+1. 在一个 `BEGIN IMMEDIATE` 事务里读订单；
+2. 通过现有 `user_packages::create` 的同一段 INSERT 开通套餐实例；
+3. 写入 `assigned_package_instance_id` 与 `fulfilled_at`，订单转 `fulfilled`；
+4. 提交后标记该用户的服务器期望态为脏（与人工绑卡一致）。
+
+返回 / Response:
+
+```json
+{
+  "order": { "...": "..." },
+  "package_instance": { "...": "..." },
+  "already_fulfilled": false
+}
+```
+
+- 已 `fulfilled`：**幂等**，直接返回既有实例，`already_fulfilled = true`，不会新开卡。
+  / already fulfilled: returns the same instance with `already_fulfilled = true`.
+- `pending` / `cancelled` → `409 order.status_conflict`。
+- 订单不存在 → `404 order.not_found`。
+- 套餐已被删除 → `409 order.package_unavailable`（订单仍保留为历史凭证）。
+
+到期时间与人工绑卡一致：`period_days` 按 UTC+8 自然日算到当日 23:59:59；
+`period_days = null` 表示永久。
+
+Expiry follows manual binding: `period_days` ends at 23:59:59 UTC+8 on the computed
+day; `null` means never expires.
+
+### 2.5 `POST /api/v1/redeem-codes`
+
+```json
+{ "package_id": "…", "count": 10, "expires_at": 1799999999 }
+```
+
+- `count` 必须在 `1..=100`，否则 `400 redeem_code.count_invalid`。
+- `expires_at` 缺省 = 永不过期；必须晚于当前时间，否则
+  `400 redeem_code.expires_at_invalid`。
+- 套餐不存在 → `404 package.not_found`。
+- 返回明文码，**仅此一次**：
+
+```json
+{
+  "codes": ["ABCDEFGHIJKLMNOPQRSTUVWX", "…"],
+  "count": 10,
+  "package_id": "…",
+  "expires_at": 1799999999
+}
+```
+
+明文码不会写进审计或日志；审计只记录套餐、数量与有效期。
+
+Plaintext codes are returned only in this response and never written to audit logs.
+
+### 2.6 `GET /api/v1/redeem-codes?package_id=&unused=`
+
+返回 `{ "items": [RedeemCode...] }`，按 `created_at DESC`（同秒用 rowid 倒序兜底）。
+
+- `package_id` 缺省 = 全部套餐。
+- `unused=true` = 只看未用；`unused=false` = 只看已用；缺省 = 全部。
+- 管理员可以看到码本身与 `used_by` / `used_at`；该接口仅管理员可用。
+
+---
+
+## 3. 用户端 API / User API
+
+以下端点只认当前会话用户，**没有** `user_id` 路径或查询参数，无法指向别人。
+所有响应只包含本人的数据。
+
+These endpoints use only the session user. There is no `user_id` parameter, so there is
+no way to address another user.
+
+### 3.1 `GET /api/v1/me/store`
+
+```json
+{
+  "packages": [
+    {
+      "id": "…",
+      "name": "月付",
+      "price_cents": 1999,
+      "currency": "CNY",
+      "period_days": 30,
+      "quota_bytes": 107374182400,
+      "speed_limit_kbps": null,
+      "forward_limit": 0,
+      "chain_limit": 0,
+      "store_note": "限时优惠"
+    }
+  ],
+  "current_package_ids": ["…"],
+  "pending_orders": [{ "id": "…", "status": "pending", "...": "..." }]
+}
+```
+
+- `packages` 只含 `store_visible = 1 AND price_cents > 0`，按
+  `store_sort DESC, price_cents ASC` 排序。
+- `current_package_ids`：当前持有（原始状态 active 且未过期）的套餐模板 id，去重。
+  已用尽但未过期的实例仍算持有；是否可用看套餐实例的 `status`。
+- `pending_orders`：本人 `pending` 订单，按创建时间倒序。
+
+### 3.2 `POST /api/v1/me/store/orders`
+
+```json
+{ "package_id": "…", "note": "请尽快" }
+```
+
+- 下架 / 不存在 / 未定价 / 价格 ≤ 0 → `404 store.package_unavailable`。
+- 同一用户同一套餐已有 `pending` → `409 store.duplicate_pending`，
+  已有订单放在响应的 `params.order` 里（`params.order_id` 也有）。
+- 客户端传入的金额、套餐名一律忽略；`amount_cents` 与
+  `package_name_snapshot` 均取服务端当前套餐。
+- `note` 去首尾空白，空串归一成 `null`，超 500 字符 `400 store.note_too_long`。
+- 可选 `currency`：缺省或 `CNY`；其它值 `400 store.currency_unsupported`。
+- 成功返回 `{ "order": Order }`，状态 `pending`，`provider = "manual"`。
+
+### 3.3 `GET /api/v1/me/store/orders`
+
+返回 `{ "items": [Order...] }`：本人全部订单（含 pending / paid / fulfilled），
+按 `created_at DESC`（同秒用 rowid 倒序兜底）。兑换码开通记录也在其中（`provider = "redeem"`，金额 0）。
+
+### 3.4 `POST /api/v1/me/store/redeem`
+
+```json
+{ "code": "abcd efgh ijkl mnop qrst uvwx" }
+```
+
+- 归一化：去掉**所有空白**（含全角空格）→ 转 ASCII 大写。大小写与空格不影响结果。
+- 无效一律 `400 store.redeem_invalid`，**不区分**不存在 / 已用 / 过期 / 套餐已删，
+  防止枚举；服务端日志按 reason 区分：`malformed | not_found | used | expired |
+  package_missing`（日志不记录明文码）。
+- 事务内依次校验：未用、未过期、套餐仍存在 → 创建套餐实例（立即生效）→
+  `UPDATE redeem_codes SET used_by, used_at WHERE used_at IS NULL` → 写一条
+  `provider = "redeem"`、`amount_cents = 0`、`status = "fulfilled"` 的订单。
+- `BEGIN IMMEDIATE` + 条件 UPDATE 保证同一码并发只成功一次；失败方收到
+  同一个 `store.redeem_invalid`。
+- 用户已有生效套餐时仍允许兑换，响应 `stacked = true`；前端应提示
+  「多套餐并存、用量按瀑布扣减」。否则 `stacked = false`。
+- 成功响应：
+
+```json
+{
+  "package_instance_id": "…",
+  "package_name": "月付",
+  "expires_at": 1799999999,
+  "period_days": 30,
+  "stacked": false
+}
+```
+
+可选 `currency` 字段同下单接口：只接受缺省或 `CNY`。
+
+---
+
+## 4. 关键不变量 / Invariants
+
+1. **币种**：订单与商店价格只支持 CNY；数据库 `orders.currency` 有
+   `CHECK (currency = 'CNY')`，接口层拒绝其它币种。
+2. **金额服务端计算**：下单价格取 `packages.price_cents`，客户端字段被忽略。
+3. **状态严格迁移**：`pending → paid → fulfilled`；`cancelled` 为预留终态。
+   `mark-paid` 不接受非 pending，`fulfill` 不接受非 paid。
+4. **fulfill 幂等**：`assigned_package_instance_id` 是唯一凭据，重复调用返回同一实例。
+5. **兑换码单次使用**：并发下只有一个事务能把 `used_at` 从 NULL 改成时间戳。
+6. **用户隔离**：所有 `/me/*` 端点只使用 `CurrentUser`，没有可指向别人的参数。
+7. **套餐并存**：兑换/开通不检查用户是否已有套餐；新实例与旧实例并存，
+   订阅与用量逻辑沿用现有多实例口径。
+8. **订单快照**：套餐改名 / 改价不影响历史订单。
+9. **套餐删除**：订单与兑换码不对 `packages` 建外键；删除后兑换码判无效、
+   待履约订单返回 `order.package_unavailable`，历史记录保留。
+
+---
+
+## 5. 错误码 / Error codes
+
+| HTTP | `code` | 含义 / Meaning |
+|---|---|---|
+| 400 | `store.price_invalid` | 上架必须设置正价格 / a listed package needs a positive price |
+| 400 | `store.currency_unsupported` | 只支持 CNY / currency must be CNY |
+| 400 | `store.note_too_long` | 备注超过 500 字符 / note exceeds 500 chars |
+| 400 | `store.redeem_invalid` | 兑换码无效或不可用（不区分原因）/ invalid or unavailable code |
+| 404 | `store.package_unavailable` | 套餐下架 / 不存在 / 未定价 / package not available |
+| 409 | `store.duplicate_pending` | 已有同套餐 pending 订单 / pending order already exists |
+| 404 | `order.not_found` | 订单不存在 / order not found |
+| 400 | `order.status_invalid` | 非法状态筛选值 / invalid status filter |
+| 409 | `order.status_conflict` | 当前状态不允许该迁移 / status transition not allowed |
+| 409 | `order.package_unavailable` | 履约时套餐已删除 / package deleted before fulfillment |
+| 400 | `redeem_code.count_invalid` | 数量不在 1–100 / count out of range |
+| 400 | `redeem_code.expires_at_invalid` | 有效期不晚于当前时间 / expiry not in the future |
+| 404 | `package.not_found` | 套餐不存在（沿用既有码）/ package not found |
+
+错误响应形状（沿用全站约定 / standard envelope）：
+
+```json
+{
+  "error": "人类可读的兜底文案",
+  "code": "store.duplicate_pending",
+  "params": { "order_id": "…", "order": { "...": "..." } }
+}
+```
+
+---
+
+## 6. 测试覆盖 / Test coverage
+
+- 上架价格校验 / listing price validation：`routes::packages::tests::store_fields_require_positive_price_and_are_exposed`
+- 排序与过滤 / sorting and filtering：`routes::store::tests::store_listing_filters_and_sorts_and_exposes_current_state`
+- 下单快照、重复 pending、金额防篡改 / server-side snapshot and duplicate pending：
+  `routes::store::tests::create_order_snapshots_server_price_and_rejects_duplicate`
+- 状态严格迁移、fulfill 幂等与 409 / strict transitions and idempotent fulfill：
+  `routes::store::tests::order_transitions_are_strict_and_fulfill_is_idempotent`
+- 兑换码生成、大小写/空白归一化、单次使用、列表过滤 / generation, normalization,
+  single use, filters：`routes::store::tests::redeem_codes_generate_once_and_are_case_insensitive`
+- 过期 / 不存在 / 格式非法返回同一错误 / one indistinguishable error：
+  `routes::store::tests::redeem_invalid_cases_share_one_error`
+- 并发兑换只成功一次 / concurrent redemption：
+  `routes::store::tests::redeem_code_can_only_be_used_once_under_concurrency`
+- 既有套餐并存与 `stacked` / stacking with an active package：
+  `routes::store::tests::redeeming_while_having_an_active_package_stacks`
+- 跨用户隔离 / cross-user isolation：
+  `routes::store::tests::store_endpoints_are_scoped_to_the_session_user`
+- 生成参数校验与权限 / generation validation and permissions：
+  `routes::store::tests::redeem_code_generation_validates_input`
+- 码格式纯逻辑 / code format unit tests：`pierwave_domain::redeem_code::tests::*`

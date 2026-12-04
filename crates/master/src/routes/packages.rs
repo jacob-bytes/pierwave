@@ -807,6 +807,91 @@ pub async fn update(
     Ok(Json(json!({ "package": package })))
 }
 
+/// 商店上架字段（迁移 0076）：一次提交四个值，不做部分更新。
+///
+/// 币种不开放：请求里不带 `currency`，或带 `CNY` 都可；其它值 400。
+#[derive(Deserialize)]
+pub struct UpdateStore {
+    pub store_visible: bool,
+    #[serde(default)]
+    pub price_cents: Option<i64>,
+    #[serde(default)]
+    pub store_sort: i64,
+    #[serde(default)]
+    pub store_note: Option<String>,
+    #[serde(default)]
+    pub currency: Option<String>,
+}
+
+/// `PATCH /api/v1/packages/{id}/store`。
+pub async fn update_store(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<String>,
+    Json(req): Json<UpdateStore>,
+) -> AppResult<Json<Value>> {
+    user.require_admin()?;
+    super::store::validate_currency(req.currency.as_deref())?;
+    // 上架必须有正价格；隐藏状态允许清空价格（未定价草稿）。显式写 0 /
+    // 负数同样拒绝，避免「标了价但等于免费」的歧义。
+    if req.store_visible && req.price_cents.is_none() {
+        return Err(AppError::coded(
+            "store.price_invalid",
+            Some(json!({ "reason": "required" })),
+            "上架套餐必须设置大于 0 的价格 / A listed package requires a positive price",
+        ));
+    }
+    if req.price_cents.is_some_and(|price| price <= 0) {
+        return Err(AppError::coded(
+            "store.price_invalid",
+            Some(json!({ "reason": "positive" })),
+            "价格必须是大于 0 的整数分 / The price must be a positive amount in cents",
+        ));
+    }
+    let note = super::store::normalize_store_note(req.store_note)?;
+    let before = repo::packages::find_by_id(&state.db.pool, &id).await?;
+    let package = repo::packages::set_store(
+        &state.db.pool,
+        &id,
+        repo::packages::StoreUpdate {
+            store_visible: req.store_visible,
+            price_cents: req.price_cents,
+            store_sort: req.store_sort,
+            store_note: note,
+        },
+    )
+    .await?
+    .ok_or_else(|| AppError::not_found("package.not_found", None, "资源不存在"))?;
+
+    crate::audit::record(
+        &state,
+        &user.0,
+        "package.store_update",
+        &id,
+        json!({
+            "store_visible": {
+                "from": before.as_ref().map(|package| package.store_visible),
+                "to": package.store_visible,
+            },
+            "price_cents": {
+                "from": before.as_ref().and_then(|package| package.price_cents),
+                "to": package.price_cents,
+            },
+            "store_sort": {
+                "from": before.as_ref().map(|package| package.store_sort),
+                "to": package.store_sort,
+            },
+            "store_note": {
+                "from": before.as_ref().and_then(|package| package.store_note.clone()),
+                "to": &package.store_note,
+            },
+        }),
+    )
+    .await;
+
+    Ok(Json(json!({ "package": package })))
+}
+
 pub async fn delete(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -1751,5 +1836,136 @@ mod tests {
         .unwrap();
         assert_eq!(none.node_scope, "custom");
         assert_eq!(none.node_count, 0);
+    }
+
+    #[tokio::test]
+    async fn store_fields_require_positive_price_and_are_exposed() {
+        let (app, _state, cookie, _server_id, _nodes) = setup().await;
+        let id = create_package(
+            &app,
+            &cookie,
+            json!({"name": "商店套餐", "quota_bytes": 10_000, "period_days": 30}),
+        )
+        .await;
+        let uri = format!("/api/v1/packages/{id}/store");
+
+        // 上架但没定价 → 400。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &uri,
+            Some(json!({
+                "store_visible": true,
+                "price_cents": null,
+                "store_sort": 0,
+                "store_note": null,
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["code"], "store.price_invalid");
+
+        // 显式 0 / 负数价格 → 400（即使隐藏）。
+        for price in [0, -1] {
+            let (status, body) = request(
+                &app,
+                Some(&cookie),
+                Method::PATCH,
+                &uri,
+                Some(json!({
+                    "store_visible": false,
+                    "price_cents": price,
+                    "store_sort": 0,
+                    "store_note": null,
+                })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST);
+            assert_eq!(body["code"], "store.price_invalid");
+        }
+
+        // 非 CNY 拒绝。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &uri,
+            Some(json!({
+                "store_visible": true,
+                "price_cents": 1999,
+                "store_sort": 5,
+                "store_note": null,
+                "currency": "USD",
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["code"], "store.currency_unsupported");
+
+        // 成功上架：返回更新后的 package（含新字段），备注去首尾空白。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &uri,
+            Some(json!({
+                "store_visible": true,
+                "price_cents": 1999,
+                "store_sort": 5,
+                "store_note": "  限时  ",
+                "currency": "CNY",
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["package"]["store_visible"], true);
+        assert_eq!(body["package"]["price_cents"], 1999);
+        assert_eq!(body["package"]["store_sort"], 5);
+        assert_eq!(body["package"]["store_note"], "限时");
+
+        // 列表接口同样带出新字段。
+        let (status, body) =
+            request(&app, Some(&cookie), Method::GET, "/api/v1/packages", None).await;
+        assert_eq!(status, StatusCode::OK);
+        let item = package_item(&body, &id);
+        assert_eq!(item["store_visible"], true);
+        assert_eq!(item["price_cents"], 1999);
+        assert_eq!(item["store_sort"], 5);
+
+        // 下架允许清空价格。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            &uri,
+            Some(json!({
+                "store_visible": false,
+                "price_cents": null,
+                "store_sort": 0,
+                "store_note": null,
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["package"]["store_visible"], false);
+        assert!(body["package"]["price_cents"].is_null());
+
+        // 套餐不存在。
+        let (status, body) = request(
+            &app,
+            Some(&cookie),
+            Method::PATCH,
+            "/api/v1/packages/missing/store",
+            Some(json!({
+                "store_visible": false,
+                "price_cents": null,
+                "store_sort": 0,
+                "store_note": null,
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(body["code"], "package.not_found");
     }
 }
