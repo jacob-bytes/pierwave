@@ -1,0 +1,1998 @@
+{
+  "base": "http://127.0.0.1:52468",
+  "dist": "web/dist",
+  "generatedAt": "2026-12-04T21:01:44.621Z",
+  "screenshots": [
+    "settings-user-bot-1440-light.png",
+    "me-telegram-unbound-1440-light.png",
+    "me-telegram-bound-1440-light.png",
+    "me-telegram-switches-1440-light.png",
+    "settings-user-bot-1440-dark.png",
+    "me-telegram-unbound-1440-dark.png",
+    "me-telegram-bound-1440-dark.png",
+    "me-telegram-switches-1440-dark.png",
+    "settings-user-bot-390-light.png",
+    "me-telegram-unbound-390-light.png",
+    "me-telegram-bound-390-light.png",
+    "me-telegram-switches-390-light.png",
+    "settings-user-bot-390-dark.png",
+    "me-telegram-unbound-390-dark.png",
+    "me-telegram-bound-390-dark.png",
+    "me-telegram-switches-390-dark.png",
+    "settings-user-bot-390-light-en.png",
+    "settings-user-bot-1440-light-unconfigured.png",
+    "settings-user-bot-error-1440-dark.png",
+    "me-telegram-bind-dialog-1440-dark.png",
+    "me-telegram-bind-dialog-390-light.png",
+    "me-telegram-bind-dialog-390-dark-en.png",
+    "me-telegram-bound-after-confirm-1440-light.png",
+    "me-telegram-bound-after-confirm-390-dark.png",
+    "me-telegram-unavailable-1440-light.png",
+    "me-telegram-unavailable-390-dark.png",
+    "me-telegram-bind-error-1440-light.png",
+    "me-telegram-bound-1440-light-chat-mask.png",
+    "me-telegram-switches-1440-light-chat-mask.png",
+    "me-telegram-bound-390-dark-en-chat-mask.png",
+    "me-telegram-switches-390-dark-en-chat-mask.png",
+    "me-telegram-pref-rollback-1440-light.png",
+    "me-telegram-unbind-confirm-1440-light.png",
+    "me-telegram-unbound-after-1440-light.png",
+    "me-telegram-unbind-confirm-390-dark.png",
+    "me-telegram-unbound-after-390-dark.png"
+  ],
+  "checks": [
+    {
+      "name": "settings zh-CN 1440x1000 light: block title",
+      "ok": true,
+      "detail": "用户通知 Bot 独立于管理员告警 Bot；未启用时用户端显示「通知未开放」。 Bot Token 已配置；留空保持不变 Bot 用户名 不带 @；留空则自动获取。 启用用户通知 总开关；关闭后已绑定用户也收不到消息。"
+    },
+    {
+      "name": "settings zh-CN 1440x1000 light: separation from the admin alert bot is stated",
+      "ok": true,
+      "detail": "用户通知 Bot 独立于管理员告警 Bot；未启用时用户端显示「通知未开放」。 Bot Token 已配置；留空保持不变 Bot 用户名 不带 @；留空则自动获取。 启用用户通知 总开关；关闭后已绑定用户也收不到消息。"
+    },
+    {
+      "name": "settings zh-CN 1440x1000 light: disabled members see the unavailable wording in the description",
+      "ok": true,
+      "detail": "用户通知 Bot 独立于管理员告警 Bot；未启用时用户端显示「通知未开放」。 Bot Token 已配置；留空保持不变 Bot 用户名 不带 @；留空则自动获取。 启用用户通知 总开关；关闭后已绑定用户也收不到消息。"
+    },
+    {
+      "name": "settings zh-CN 1440x1000 light: token field is a password input",
+      "ok": true,
+      "detail": "password"
+    },
+    {
+      "name": "settings zh-CN 1440x1000 light: saved token is never echoed",
+      "ok": true,
+      "detail": "\"\""
+    },
+    {
+      "name": "settings zh-CN 1440x1000 light: configured status",
+      "ok": true,
+      "detail": "用户通知 Bot 独立于管理员告警 Bot；未启用时用户端显示「通知未开放」。 Bot Token 已配置；留空保持不变 Bot 用户名 不带 @；留空则自动获取。 启用用户通知 总开关；关闭后已绑定用户也收不到消息。"
+    },
+    {
+      "name": "settings zh-CN 1440x1000 light: saved placeholder",
+      "ok": true,
+      "detail": "已保存，留空保持不变"
+    },
+    {
+      "name": "settings zh-CN 1440x1000 light: username is shown",
+      "ok": true,
+      "detail": "PierWaveUserBot"
+    },
+    {
+      "name": "settings zh-CN 1440x1000 light: switch is on",
+      "ok": true,
+      "detail": "true"
+    },
+    {
+      "name": "settings zh-CN 1440x1000 light: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"scrollWidth\":1440,\"mainScrollWidth\":1200,\"mainClientWidth\":1200,\"dark\":false}"
+    },
+    {
+      "name": "settings zh-CN 1440x1000 light: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":264,\"y\":1354.328125,\"width\":1152,\"height\":259.359375}"
+    },
+    {
+      "name": "settings zh-CN 1440x1000 light: card width is usable at this viewport",
+      "ok": true,
+      "detail": "{\"x\":264,\"y\":1354.328125,\"width\":1152,\"height\":259.359375}"
+    },
+    {
+      "name": "settings zh-CN 1440x1000 light: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "settings zh-CN 1440x1000 light: no console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "unbound zh-CN 1440x1000 light: card title",
+      "ok": true,
+      "detail": "通知 通过 Telegram 接收续费与安全提醒 连接 Telegram"
+    },
+    {
+      "name": "unbound zh-CN 1440x1000 light: unbound description",
+      "ok": true,
+      "detail": "通知 通过 Telegram 接收续费与安全提醒 连接 Telegram"
+    },
+    {
+      "name": "unbound zh-CN 1440x1000 light: connect action",
+      "ok": true,
+      "detail": "通知 通过 Telegram 接收续费与安全提醒 连接 Telegram"
+    },
+    {
+      "name": "unbound zh-CN 1440x1000 light: no switches before binding",
+      "ok": true,
+      "detail": "prefs"
+    },
+    {
+      "name": "unbound zh-CN 1440x1000 light: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"dark\":false}"
+    },
+    {
+      "name": "unbound zh-CN 1440x1000 light: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":1112.5625,\"width\":1200,\"height\":94.890625}"
+    },
+    {
+      "name": "unbound zh-CN 1440x1000 light: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "unbound zh-CN 1440x1000 light: no console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "bound zh-CN 1440x1000 light: identity falls back to the masked chat",
+      "ok": true,
+      "detail": "通知 @kenji_wave 已连接 解绑 续费提醒 新 IP 登录 断流 / 恢复 订阅泄露"
+    },
+    {
+      "name": "bound zh-CN 1440x1000 light: connected state",
+      "ok": true,
+      "detail": "通知 @kenji_wave 已连接 解绑 续费提醒 新 IP 登录 断流 / 恢复 订阅泄露"
+    },
+    {
+      "name": "bound zh-CN 1440x1000 light: status dot is visible",
+      "ok": true,
+      "detail": "dot"
+    },
+    {
+      "name": "bound zh-CN 1440x1000 light: exactly four switches",
+      "ok": true,
+      "detail": "[{\"kind\":\"renewal\",\"checked\":\"true\",\"aria\":\"true\",\"text\":\"续费提醒\"},{\"kind\":\"login_new_ip\",\"checked\":\"true\",\"aria\":\"true\",\"text\":\"新 IP 登录\"},{\"kind\":\"enforcement\",\"checked\":\"true\",\"aria\":\"true\",\"text\":\"断流 / 恢复\"},{\"kind\":\"leak\",\"checked\":\"false\",\"aria\":\"false\",\"text\":\"订阅泄露\"}]"
+    },
+    {
+      "name": "bound zh-CN 1440x1000 light: switch kinds are the contract order",
+      "ok": true,
+      "detail": "renewal,login_new_ip,enforcement,leak"
+    },
+    {
+      "name": "bound zh-CN 1440x1000 light: renewal label",
+      "ok": true,
+      "detail": "续费提醒"
+    },
+    {
+      "name": "bound zh-CN 1440x1000 light: renewal state matches the fixture",
+      "ok": true,
+      "detail": "{\"kind\":\"renewal\",\"checked\":\"true\",\"aria\":\"true\",\"text\":\"续费提醒\"}"
+    },
+    {
+      "name": "bound zh-CN 1440x1000 light: login_new_ip label",
+      "ok": true,
+      "detail": "新 IP 登录"
+    },
+    {
+      "name": "bound zh-CN 1440x1000 light: login_new_ip state matches the fixture",
+      "ok": true,
+      "detail": "{\"kind\":\"login_new_ip\",\"checked\":\"true\",\"aria\":\"true\",\"text\":\"新 IP 登录\"}"
+    },
+    {
+      "name": "bound zh-CN 1440x1000 light: enforcement label",
+      "ok": true,
+      "detail": "断流 / 恢复"
+    },
+    {
+      "name": "bound zh-CN 1440x1000 light: enforcement state matches the fixture",
+      "ok": true,
+      "detail": "{\"kind\":\"enforcement\",\"checked\":\"true\",\"aria\":\"true\",\"text\":\"断流 / 恢复\"}"
+    },
+    {
+      "name": "bound zh-CN 1440x1000 light: leak label",
+      "ok": true,
+      "detail": "订阅泄露"
+    },
+    {
+      "name": "bound zh-CN 1440x1000 light: leak state matches the fixture",
+      "ok": true,
+      "detail": "{\"kind\":\"leak\",\"checked\":\"false\",\"aria\":\"false\",\"text\":\"订阅泄露\"}"
+    },
+    {
+      "name": "bound zh-CN 1440x1000 light: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"dark\":false}"
+    },
+    {
+      "name": "bound zh-CN 1440x1000 light: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":1112.5625,\"width\":1200,\"height\":199.671875}"
+    },
+    {
+      "name": "bound zh-CN 1440x1000 light: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "bound zh-CN 1440x1000 light: no console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "settings zh-CN 1440x1000 dark: block title",
+      "ok": true,
+      "detail": "用户通知 Bot 独立于管理员告警 Bot；未启用时用户端显示「通知未开放」。 Bot Token 已配置；留空保持不变 Bot 用户名 不带 @；留空则自动获取。 启用用户通知 总开关；关闭后已绑定用户也收不到消息。"
+    },
+    {
+      "name": "settings zh-CN 1440x1000 dark: separation from the admin alert bot is stated",
+      "ok": true,
+      "detail": "用户通知 Bot 独立于管理员告警 Bot；未启用时用户端显示「通知未开放」。 Bot Token 已配置；留空保持不变 Bot 用户名 不带 @；留空则自动获取。 启用用户通知 总开关；关闭后已绑定用户也收不到消息。"
+    },
+    {
+      "name": "settings zh-CN 1440x1000 dark: disabled members see the unavailable wording in the description",
+      "ok": true,
+      "detail": "用户通知 Bot 独立于管理员告警 Bot；未启用时用户端显示「通知未开放」。 Bot Token 已配置；留空保持不变 Bot 用户名 不带 @；留空则自动获取。 启用用户通知 总开关；关闭后已绑定用户也收不到消息。"
+    },
+    {
+      "name": "settings zh-CN 1440x1000 dark: token field is a password input",
+      "ok": true,
+      "detail": "password"
+    },
+    {
+      "name": "settings zh-CN 1440x1000 dark: saved token is never echoed",
+      "ok": true,
+      "detail": "\"\""
+    },
+    {
+      "name": "settings zh-CN 1440x1000 dark: configured status",
+      "ok": true,
+      "detail": "用户通知 Bot 独立于管理员告警 Bot；未启用时用户端显示「通知未开放」。 Bot Token 已配置；留空保持不变 Bot 用户名 不带 @；留空则自动获取。 启用用户通知 总开关；关闭后已绑定用户也收不到消息。"
+    },
+    {
+      "name": "settings zh-CN 1440x1000 dark: saved placeholder",
+      "ok": true,
+      "detail": "已保存，留空保持不变"
+    },
+    {
+      "name": "settings zh-CN 1440x1000 dark: username is shown",
+      "ok": true,
+      "detail": "PierWaveUserBot"
+    },
+    {
+      "name": "settings zh-CN 1440x1000 dark: switch is on",
+      "ok": true,
+      "detail": "true"
+    },
+    {
+      "name": "settings zh-CN 1440x1000 dark: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"scrollWidth\":1440,\"mainScrollWidth\":1200,\"mainClientWidth\":1200,\"dark\":true}"
+    },
+    {
+      "name": "settings zh-CN 1440x1000 dark: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":264,\"y\":1354.328125,\"width\":1152,\"height\":259.359375}"
+    },
+    {
+      "name": "settings zh-CN 1440x1000 dark: card width is usable at this viewport",
+      "ok": true,
+      "detail": "{\"x\":264,\"y\":1354.328125,\"width\":1152,\"height\":259.359375}"
+    },
+    {
+      "name": "settings zh-CN 1440x1000 dark: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "settings zh-CN 1440x1000 dark: no console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "unbound zh-CN 1440x1000 dark: card title",
+      "ok": true,
+      "detail": "通知 通过 Telegram 接收续费与安全提醒 连接 Telegram"
+    },
+    {
+      "name": "unbound zh-CN 1440x1000 dark: unbound description",
+      "ok": true,
+      "detail": "通知 通过 Telegram 接收续费与安全提醒 连接 Telegram"
+    },
+    {
+      "name": "unbound zh-CN 1440x1000 dark: connect action",
+      "ok": true,
+      "detail": "通知 通过 Telegram 接收续费与安全提醒 连接 Telegram"
+    },
+    {
+      "name": "unbound zh-CN 1440x1000 dark: no switches before binding",
+      "ok": true,
+      "detail": "prefs"
+    },
+    {
+      "name": "unbound zh-CN 1440x1000 dark: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"dark\":true}"
+    },
+    {
+      "name": "unbound zh-CN 1440x1000 dark: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":1112.5625,\"width\":1200,\"height\":94.890625}"
+    },
+    {
+      "name": "unbound zh-CN 1440x1000 dark: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "unbound zh-CN 1440x1000 dark: no console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "bound zh-CN 1440x1000 dark: identity falls back to the masked chat",
+      "ok": true,
+      "detail": "通知 @kenji_wave 已连接 解绑 续费提醒 新 IP 登录 断流 / 恢复 订阅泄露"
+    },
+    {
+      "name": "bound zh-CN 1440x1000 dark: connected state",
+      "ok": true,
+      "detail": "通知 @kenji_wave 已连接 解绑 续费提醒 新 IP 登录 断流 / 恢复 订阅泄露"
+    },
+    {
+      "name": "bound zh-CN 1440x1000 dark: status dot is visible",
+      "ok": true,
+      "detail": "dot"
+    },
+    {
+      "name": "bound zh-CN 1440x1000 dark: exactly four switches",
+      "ok": true,
+      "detail": "[{\"kind\":\"renewal\",\"checked\":\"true\",\"aria\":\"true\",\"text\":\"续费提醒\"},{\"kind\":\"login_new_ip\",\"checked\":\"true\",\"aria\":\"true\",\"text\":\"新 IP 登录\"},{\"kind\":\"enforcement\",\"checked\":\"true\",\"aria\":\"true\",\"text\":\"断流 / 恢复\"},{\"kind\":\"leak\",\"checked\":\"false\",\"aria\":\"false\",\"text\":\"订阅泄露\"}]"
+    },
+    {
+      "name": "bound zh-CN 1440x1000 dark: switch kinds are the contract order",
+      "ok": true,
+      "detail": "renewal,login_new_ip,enforcement,leak"
+    },
+    {
+      "name": "bound zh-CN 1440x1000 dark: renewal label",
+      "ok": true,
+      "detail": "续费提醒"
+    },
+    {
+      "name": "bound zh-CN 1440x1000 dark: renewal state matches the fixture",
+      "ok": true,
+      "detail": "{\"kind\":\"renewal\",\"checked\":\"true\",\"aria\":\"true\",\"text\":\"续费提醒\"}"
+    },
+    {
+      "name": "bound zh-CN 1440x1000 dark: login_new_ip label",
+      "ok": true,
+      "detail": "新 IP 登录"
+    },
+    {
+      "name": "bound zh-CN 1440x1000 dark: login_new_ip state matches the fixture",
+      "ok": true,
+      "detail": "{\"kind\":\"login_new_ip\",\"checked\":\"true\",\"aria\":\"true\",\"text\":\"新 IP 登录\"}"
+    },
+    {
+      "name": "bound zh-CN 1440x1000 dark: enforcement label",
+      "ok": true,
+      "detail": "断流 / 恢复"
+    },
+    {
+      "name": "bound zh-CN 1440x1000 dark: enforcement state matches the fixture",
+      "ok": true,
+      "detail": "{\"kind\":\"enforcement\",\"checked\":\"true\",\"aria\":\"true\",\"text\":\"断流 / 恢复\"}"
+    },
+    {
+      "name": "bound zh-CN 1440x1000 dark: leak label",
+      "ok": true,
+      "detail": "订阅泄露"
+    },
+    {
+      "name": "bound zh-CN 1440x1000 dark: leak state matches the fixture",
+      "ok": true,
+      "detail": "{\"kind\":\"leak\",\"checked\":\"false\",\"aria\":\"false\",\"text\":\"订阅泄露\"}"
+    },
+    {
+      "name": "bound zh-CN 1440x1000 dark: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"dark\":true}"
+    },
+    {
+      "name": "bound zh-CN 1440x1000 dark: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":1112.5625,\"width\":1200,\"height\":199.671875}"
+    },
+    {
+      "name": "bound zh-CN 1440x1000 dark: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "bound zh-CN 1440x1000 dark: no console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "settings zh-CN 390x844 light: block title",
+      "ok": true,
+      "detail": "用户通知 Bot 独立于管理员告警 Bot；未启用时用户端显示「通知未开放」。 Bot Token 已配置；留空保持不变 Bot 用户名 不带 @；留空则自动获取。 启用用户通知 总开关；关闭后已绑定用户也收不到消息。"
+    },
+    {
+      "name": "settings zh-CN 390x844 light: separation from the admin alert bot is stated",
+      "ok": true,
+      "detail": "用户通知 Bot 独立于管理员告警 Bot；未启用时用户端显示「通知未开放」。 Bot Token 已配置；留空保持不变 Bot 用户名 不带 @；留空则自动获取。 启用用户通知 总开关；关闭后已绑定用户也收不到消息。"
+    },
+    {
+      "name": "settings zh-CN 390x844 light: disabled members see the unavailable wording in the description",
+      "ok": true,
+      "detail": "用户通知 Bot 独立于管理员告警 Bot；未启用时用户端显示「通知未开放」。 Bot Token 已配置；留空保持不变 Bot 用户名 不带 @；留空则自动获取。 启用用户通知 总开关；关闭后已绑定用户也收不到消息。"
+    },
+    {
+      "name": "settings zh-CN 390x844 light: token field is a password input",
+      "ok": true,
+      "detail": "password"
+    },
+    {
+      "name": "settings zh-CN 390x844 light: saved token is never echoed",
+      "ok": true,
+      "detail": "\"\""
+    },
+    {
+      "name": "settings zh-CN 390x844 light: configured status",
+      "ok": true,
+      "detail": "用户通知 Bot 独立于管理员告警 Bot；未启用时用户端显示「通知未开放」。 Bot Token 已配置；留空保持不变 Bot 用户名 不带 @；留空则自动获取。 启用用户通知 总开关；关闭后已绑定用户也收不到消息。"
+    },
+    {
+      "name": "settings zh-CN 390x844 light: saved placeholder",
+      "ok": true,
+      "detail": "已保存，留空保持不变"
+    },
+    {
+      "name": "settings zh-CN 390x844 light: username is shown",
+      "ok": true,
+      "detail": "PierWaveUserBot"
+    },
+    {
+      "name": "settings zh-CN 390x844 light: switch is on",
+      "ok": true,
+      "detail": "true"
+    },
+    {
+      "name": "settings zh-CN 390x844 light: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"dark\":false}"
+    },
+    {
+      "name": "settings zh-CN 390x844 light: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":1958.734375,\"width\":342,\"height\":381.4375}"
+    },
+    {
+      "name": "settings zh-CN 390x844 light: card width is usable at this viewport",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":1958.734375,\"width\":342,\"height\":381.4375}"
+    },
+    {
+      "name": "settings zh-CN 390x844 light: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "settings zh-CN 390x844 light: no console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "unbound zh-CN 390x844 light: card title",
+      "ok": true,
+      "detail": "通知 通过 Telegram 接收续费与安全提醒 连接 Telegram"
+    },
+    {
+      "name": "unbound zh-CN 390x844 light: unbound description",
+      "ok": true,
+      "detail": "通知 通过 Telegram 接收续费与安全提醒 连接 Telegram"
+    },
+    {
+      "name": "unbound zh-CN 390x844 light: connect action",
+      "ok": true,
+      "detail": "通知 通过 Telegram 接收续费与安全提醒 连接 Telegram"
+    },
+    {
+      "name": "unbound zh-CN 390x844 light: no switches before binding",
+      "ok": true,
+      "detail": "prefs"
+    },
+    {
+      "name": "unbound zh-CN 390x844 light: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"dark\":false}"
+    },
+    {
+      "name": "unbound zh-CN 390x844 light: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":1494.625,\"width\":342,\"height\":137.28125}"
+    },
+    {
+      "name": "unbound zh-CN 390x844 light: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "unbound zh-CN 390x844 light: no console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "bound zh-CN 390x844 light: identity falls back to the masked chat",
+      "ok": true,
+      "detail": "通知 @kenji_wave 已连接 解绑 续费提醒 新 IP 登录 断流 / 恢复 订阅泄露"
+    },
+    {
+      "name": "bound zh-CN 390x844 light: connected state",
+      "ok": true,
+      "detail": "通知 @kenji_wave 已连接 解绑 续费提醒 新 IP 登录 断流 / 恢复 订阅泄露"
+    },
+    {
+      "name": "bound zh-CN 390x844 light: status dot is visible",
+      "ok": true,
+      "detail": "dot"
+    },
+    {
+      "name": "bound zh-CN 390x844 light: exactly four switches",
+      "ok": true,
+      "detail": "[{\"kind\":\"renewal\",\"checked\":\"true\",\"aria\":\"true\",\"text\":\"续费提醒\"},{\"kind\":\"login_new_ip\",\"checked\":\"true\",\"aria\":\"true\",\"text\":\"新 IP 登录\"},{\"kind\":\"enforcement\",\"checked\":\"true\",\"aria\":\"true\",\"text\":\"断流 / 恢复\"},{\"kind\":\"leak\",\"checked\":\"false\",\"aria\":\"false\",\"text\":\"订阅泄露\"}]"
+    },
+    {
+      "name": "bound zh-CN 390x844 light: switch kinds are the contract order",
+      "ok": true,
+      "detail": "renewal,login_new_ip,enforcement,leak"
+    },
+    {
+      "name": "bound zh-CN 390x844 light: renewal label",
+      "ok": true,
+      "detail": "续费提醒"
+    },
+    {
+      "name": "bound zh-CN 390x844 light: renewal state matches the fixture",
+      "ok": true,
+      "detail": "{\"kind\":\"renewal\",\"checked\":\"true\",\"aria\":\"true\",\"text\":\"续费提醒\"}"
+    },
+    {
+      "name": "bound zh-CN 390x844 light: login_new_ip label",
+      "ok": true,
+      "detail": "新 IP 登录"
+    },
+    {
+      "name": "bound zh-CN 390x844 light: login_new_ip state matches the fixture",
+      "ok": true,
+      "detail": "{\"kind\":\"login_new_ip\",\"checked\":\"true\",\"aria\":\"true\",\"text\":\"新 IP 登录\"}"
+    },
+    {
+      "name": "bound zh-CN 390x844 light: enforcement label",
+      "ok": true,
+      "detail": "断流 / 恢复"
+    },
+    {
+      "name": "bound zh-CN 390x844 light: enforcement state matches the fixture",
+      "ok": true,
+      "detail": "{\"kind\":\"enforcement\",\"checked\":\"true\",\"aria\":\"true\",\"text\":\"断流 / 恢复\"}"
+    },
+    {
+      "name": "bound zh-CN 390x844 light: leak label",
+      "ok": true,
+      "detail": "订阅泄露"
+    },
+    {
+      "name": "bound zh-CN 390x844 light: leak state matches the fixture",
+      "ok": true,
+      "detail": "{\"kind\":\"leak\",\"checked\":\"false\",\"aria\":\"false\",\"text\":\"订阅泄露\"}"
+    },
+    {
+      "name": "bound zh-CN 390x844 light: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"dark\":false}"
+    },
+    {
+      "name": "bound zh-CN 390x844 light: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":1494.625,\"width\":342,\"height\":316.453125}"
+    },
+    {
+      "name": "bound zh-CN 390x844 light: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "bound zh-CN 390x844 light: no console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "settings zh-CN 390x844 dark: block title",
+      "ok": true,
+      "detail": "用户通知 Bot 独立于管理员告警 Bot；未启用时用户端显示「通知未开放」。 Bot Token 已配置；留空保持不变 Bot 用户名 不带 @；留空则自动获取。 启用用户通知 总开关；关闭后已绑定用户也收不到消息。"
+    },
+    {
+      "name": "settings zh-CN 390x844 dark: separation from the admin alert bot is stated",
+      "ok": true,
+      "detail": "用户通知 Bot 独立于管理员告警 Bot；未启用时用户端显示「通知未开放」。 Bot Token 已配置；留空保持不变 Bot 用户名 不带 @；留空则自动获取。 启用用户通知 总开关；关闭后已绑定用户也收不到消息。"
+    },
+    {
+      "name": "settings zh-CN 390x844 dark: disabled members see the unavailable wording in the description",
+      "ok": true,
+      "detail": "用户通知 Bot 独立于管理员告警 Bot；未启用时用户端显示「通知未开放」。 Bot Token 已配置；留空保持不变 Bot 用户名 不带 @；留空则自动获取。 启用用户通知 总开关；关闭后已绑定用户也收不到消息。"
+    },
+    {
+      "name": "settings zh-CN 390x844 dark: token field is a password input",
+      "ok": true,
+      "detail": "password"
+    },
+    {
+      "name": "settings zh-CN 390x844 dark: saved token is never echoed",
+      "ok": true,
+      "detail": "\"\""
+    },
+    {
+      "name": "settings zh-CN 390x844 dark: configured status",
+      "ok": true,
+      "detail": "用户通知 Bot 独立于管理员告警 Bot；未启用时用户端显示「通知未开放」。 Bot Token 已配置；留空保持不变 Bot 用户名 不带 @；留空则自动获取。 启用用户通知 总开关；关闭后已绑定用户也收不到消息。"
+    },
+    {
+      "name": "settings zh-CN 390x844 dark: saved placeholder",
+      "ok": true,
+      "detail": "已保存，留空保持不变"
+    },
+    {
+      "name": "settings zh-CN 390x844 dark: username is shown",
+      "ok": true,
+      "detail": "PierWaveUserBot"
+    },
+    {
+      "name": "settings zh-CN 390x844 dark: switch is on",
+      "ok": true,
+      "detail": "true"
+    },
+    {
+      "name": "settings zh-CN 390x844 dark: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"dark\":true}"
+    },
+    {
+      "name": "settings zh-CN 390x844 dark: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":1958.734375,\"width\":342,\"height\":381.4375}"
+    },
+    {
+      "name": "settings zh-CN 390x844 dark: card width is usable at this viewport",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":1958.734375,\"width\":342,\"height\":381.4375}"
+    },
+    {
+      "name": "settings zh-CN 390x844 dark: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "settings zh-CN 390x844 dark: no console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "unbound zh-CN 390x844 dark: card title",
+      "ok": true,
+      "detail": "通知 通过 Telegram 接收续费与安全提醒 连接 Telegram"
+    },
+    {
+      "name": "unbound zh-CN 390x844 dark: unbound description",
+      "ok": true,
+      "detail": "通知 通过 Telegram 接收续费与安全提醒 连接 Telegram"
+    },
+    {
+      "name": "unbound zh-CN 390x844 dark: connect action",
+      "ok": true,
+      "detail": "通知 通过 Telegram 接收续费与安全提醒 连接 Telegram"
+    },
+    {
+      "name": "unbound zh-CN 390x844 dark: no switches before binding",
+      "ok": true,
+      "detail": "prefs"
+    },
+    {
+      "name": "unbound zh-CN 390x844 dark: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"dark\":true}"
+    },
+    {
+      "name": "unbound zh-CN 390x844 dark: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":1494.625,\"width\":342,\"height\":137.28125}"
+    },
+    {
+      "name": "unbound zh-CN 390x844 dark: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "unbound zh-CN 390x844 dark: no console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "bound zh-CN 390x844 dark: identity falls back to the masked chat",
+      "ok": true,
+      "detail": "通知 @kenji_wave 已连接 解绑 续费提醒 新 IP 登录 断流 / 恢复 订阅泄露"
+    },
+    {
+      "name": "bound zh-CN 390x844 dark: connected state",
+      "ok": true,
+      "detail": "通知 @kenji_wave 已连接 解绑 续费提醒 新 IP 登录 断流 / 恢复 订阅泄露"
+    },
+    {
+      "name": "bound zh-CN 390x844 dark: status dot is visible",
+      "ok": true,
+      "detail": "dot"
+    },
+    {
+      "name": "bound zh-CN 390x844 dark: exactly four switches",
+      "ok": true,
+      "detail": "[{\"kind\":\"renewal\",\"checked\":\"true\",\"aria\":\"true\",\"text\":\"续费提醒\"},{\"kind\":\"login_new_ip\",\"checked\":\"true\",\"aria\":\"true\",\"text\":\"新 IP 登录\"},{\"kind\":\"enforcement\",\"checked\":\"true\",\"aria\":\"true\",\"text\":\"断流 / 恢复\"},{\"kind\":\"leak\",\"checked\":\"false\",\"aria\":\"false\",\"text\":\"订阅泄露\"}]"
+    },
+    {
+      "name": "bound zh-CN 390x844 dark: switch kinds are the contract order",
+      "ok": true,
+      "detail": "renewal,login_new_ip,enforcement,leak"
+    },
+    {
+      "name": "bound zh-CN 390x844 dark: renewal label",
+      "ok": true,
+      "detail": "续费提醒"
+    },
+    {
+      "name": "bound zh-CN 390x844 dark: renewal state matches the fixture",
+      "ok": true,
+      "detail": "{\"kind\":\"renewal\",\"checked\":\"true\",\"aria\":\"true\",\"text\":\"续费提醒\"}"
+    },
+    {
+      "name": "bound zh-CN 390x844 dark: login_new_ip label",
+      "ok": true,
+      "detail": "新 IP 登录"
+    },
+    {
+      "name": "bound zh-CN 390x844 dark: login_new_ip state matches the fixture",
+      "ok": true,
+      "detail": "{\"kind\":\"login_new_ip\",\"checked\":\"true\",\"aria\":\"true\",\"text\":\"新 IP 登录\"}"
+    },
+    {
+      "name": "bound zh-CN 390x844 dark: enforcement label",
+      "ok": true,
+      "detail": "断流 / 恢复"
+    },
+    {
+      "name": "bound zh-CN 390x844 dark: enforcement state matches the fixture",
+      "ok": true,
+      "detail": "{\"kind\":\"enforcement\",\"checked\":\"true\",\"aria\":\"true\",\"text\":\"断流 / 恢复\"}"
+    },
+    {
+      "name": "bound zh-CN 390x844 dark: leak label",
+      "ok": true,
+      "detail": "订阅泄露"
+    },
+    {
+      "name": "bound zh-CN 390x844 dark: leak state matches the fixture",
+      "ok": true,
+      "detail": "{\"kind\":\"leak\",\"checked\":\"false\",\"aria\":\"false\",\"text\":\"订阅泄露\"}"
+    },
+    {
+      "name": "bound zh-CN 390x844 dark: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"dark\":true}"
+    },
+    {
+      "name": "bound zh-CN 390x844 dark: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":1494.625,\"width\":342,\"height\":316.453125}"
+    },
+    {
+      "name": "bound zh-CN 390x844 dark: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "bound zh-CN 390x844 dark: no console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "settings en 390x844 light: block title",
+      "ok": true,
+      "detail": "Member bot Separate from the admin alert bot; while disabled, members see “Notifications unavailable”. Bot token Configured; leave empty to keep it Bot username Without @; leave empty to fetch it automatically. Enable member notifications Master switch; bound members receive nothing while it is off."
+    },
+    {
+      "name": "settings en 390x844 light: separation from the admin alert bot is stated",
+      "ok": true,
+      "detail": "Member bot Separate from the admin alert bot; while disabled, members see “Notifications unavailable”. Bot token Configured; leave empty to keep it Bot username Without @; leave empty to fetch it automatically. Enable member notifications Master switch; bound members receive nothing while it is off."
+    },
+    {
+      "name": "settings en 390x844 light: disabled members see the unavailable wording in the description",
+      "ok": true,
+      "detail": "Member bot Separate from the admin alert bot; while disabled, members see “Notifications unavailable”. Bot token Configured; leave empty to keep it Bot username Without @; leave empty to fetch it automatically. Enable member notifications Master switch; bound members receive nothing while it is off."
+    },
+    {
+      "name": "settings en 390x844 light: token field is a password input",
+      "ok": true,
+      "detail": "password"
+    },
+    {
+      "name": "settings en 390x844 light: saved token is never echoed",
+      "ok": true,
+      "detail": "\"\""
+    },
+    {
+      "name": "settings en 390x844 light: configured status",
+      "ok": true,
+      "detail": "Member bot Separate from the admin alert bot; while disabled, members see “Notifications unavailable”. Bot token Configured; leave empty to keep it Bot username Without @; leave empty to fetch it automatically. Enable member notifications Master switch; bound members receive nothing while it is off."
+    },
+    {
+      "name": "settings en 390x844 light: saved placeholder",
+      "ok": true,
+      "detail": "Saved; leave empty to keep it"
+    },
+    {
+      "name": "settings en 390x844 light: username is shown",
+      "ok": true,
+      "detail": "PierWaveUserBot"
+    },
+    {
+      "name": "settings en 390x844 light: switch is on",
+      "ok": true,
+      "detail": "true"
+    },
+    {
+      "name": "settings en 390x844 light: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"dark\":false}"
+    },
+    {
+      "name": "settings en 390x844 light: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":2096.3125,\"width\":342,\"height\":397.4375}"
+    },
+    {
+      "name": "settings en 390x844 light: card width is usable at this viewport",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":2096.3125,\"width\":342,\"height\":397.4375}"
+    },
+    {
+      "name": "settings en 390x844 light: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "settings en 390x844 light: no console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "settings zh-CN 1440x1000 light unconfigured: block title",
+      "ok": true,
+      "detail": "用户通知 Bot 独立于管理员告警 Bot；未启用时用户端显示「通知未开放」。 Bot Token 未配置 Bot 用户名 不带 @；留空则自动获取。 启用用户通知 总开关；关闭后已绑定用户也收不到消息。"
+    },
+    {
+      "name": "settings zh-CN 1440x1000 light unconfigured: separation from the admin alert bot is stated",
+      "ok": true,
+      "detail": "用户通知 Bot 独立于管理员告警 Bot；未启用时用户端显示「通知未开放」。 Bot Token 未配置 Bot 用户名 不带 @；留空则自动获取。 启用用户通知 总开关；关闭后已绑定用户也收不到消息。"
+    },
+    {
+      "name": "settings zh-CN 1440x1000 light unconfigured: disabled members see the unavailable wording in the description",
+      "ok": true,
+      "detail": "用户通知 Bot 独立于管理员告警 Bot；未启用时用户端显示「通知未开放」。 Bot Token 未配置 Bot 用户名 不带 @；留空则自动获取。 启用用户通知 总开关；关闭后已绑定用户也收不到消息。"
+    },
+    {
+      "name": "settings zh-CN 1440x1000 light unconfigured: token field is a password input",
+      "ok": true,
+      "detail": "password"
+    },
+    {
+      "name": "settings zh-CN 1440x1000 light unconfigured: saved token is never echoed",
+      "ok": true,
+      "detail": "\"\""
+    },
+    {
+      "name": "settings zh-CN 1440x1000 light unconfigured: unconfigured status",
+      "ok": true,
+      "detail": "用户通知 Bot 独立于管理员告警 Bot；未启用时用户端显示「通知未开放」。 Bot Token 未配置 Bot 用户名 不带 @；留空则自动获取。 启用用户通知 总开关；关闭后已绑定用户也收不到消息。"
+    },
+    {
+      "name": "settings zh-CN 1440x1000 light unconfigured: unconfigured placeholder is the input example",
+      "ok": true,
+      "detail": "123456789:AA..."
+    },
+    {
+      "name": "settings zh-CN 1440x1000 light unconfigured: username is empty",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "settings zh-CN 1440x1000 light unconfigured: switch is off",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "settings zh-CN 1440x1000 light unconfigured: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"scrollWidth\":1440,\"mainScrollWidth\":1200,\"mainClientWidth\":1200,\"dark\":false}"
+    },
+    {
+      "name": "settings zh-CN 1440x1000 light unconfigured: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":264,\"y\":1354.328125,\"width\":1152,\"height\":259.359375}"
+    },
+    {
+      "name": "settings zh-CN 1440x1000 light unconfigured: card width is usable at this viewport",
+      "ok": true,
+      "detail": "{\"x\":264,\"y\":1354.328125,\"width\":1152,\"height\":259.359375}"
+    },
+    {
+      "name": "settings zh-CN 1440x1000 light unconfigured: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "settings zh-CN 1440x1000 light unconfigured: no console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "settings save zh-CN 1440x1000 light: save went through the existing alerts form",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "settings save zh-CN 1440x1000 light: blank token is omitted (keeps the saved secret)",
+      "ok": true,
+      "detail": "{\"telegram_bot_token\":\"\",\"telegram_chat_id\":\"-1001234567890\",\"alert_events\":\"server_offline,login_new_ip\",\"alert_cooldown_secs\":600,\"user_bot_username\":\"PierWaveMemberBot\",\"user_bot_enabled\":false}"
+    },
+    {
+      "name": "settings save zh-CN 1440x1000 light: username is normalized without @",
+      "ok": true,
+      "detail": "\"PierWaveMemberBot\""
+    },
+    {
+      "name": "settings save zh-CN 1440x1000 light: enabled switch is submitted",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "settings save zh-CN 1440x1000 light: other alert keys stay in the same payload",
+      "ok": true,
+      "detail": "{\"telegram_bot_token\":\"\",\"telegram_chat_id\":\"-1001234567890\",\"alert_events\":\"server_offline,login_new_ip\",\"alert_cooldown_secs\":600,\"user_bot_username\":\"PierWaveMemberBot\",\"user_bot_enabled\":false}"
+    },
+    {
+      "name": "settings save zh-CN 1440x1000 light: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"scrollWidth\":1440,\"mainScrollWidth\":1200,\"mainClientWidth\":1200,\"dark\":false}"
+    },
+    {
+      "name": "settings save zh-CN 1440x1000 light: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":264,\"y\":660.328125,\"width\":1152,\"height\":259.359375}"
+    },
+    {
+      "name": "settings save zh-CN 1440x1000 light: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "settings save zh-CN 1440x1000 light: no console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "settings error zh-CN 1440x1000 dark: backend code is visible",
+      "ok": true,
+      "detail": "用户通知 Bot 独立于管理员告警 Bot；未启用时用户端显示「通知未开放」。 Bot Token 已配置；留空保持不变 Bot 用户名 用户名需为 5–32 位字母、数字或下划线（可带 @） (settings.user_bot_username_invalid) 启用用户通知 总开关；关闭后已绑定用户也收不到消息。"
+    },
+    {
+      "name": "settings error zh-CN 1440x1000 dark: backend saves were attempted",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "settings error zh-CN 1440x1000 dark: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"scrollWidth\":1440,\"mainScrollWidth\":1200,\"mainClientWidth\":1200,\"dark\":true}"
+    },
+    {
+      "name": "settings error zh-CN 1440x1000 dark: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":264,\"y\":660.328125,\"width\":1152,\"height\":259.359375}"
+    },
+    {
+      "name": "settings error zh-CN 1440x1000 dark: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "settings error zh-CN 1440x1000 dark: no unexpected console errors",
+      "ok": true,
+      "detail": "Failed to load resource: the server responded with a status of 400 (Bad Request)"
+    },
+    {
+      "name": "bind dialog shot zh-CN 1440x1000 dark: dialog is usable at 390",
+      "ok": true,
+      "detail": "{\"x\":496,\"y\":331.3125,\"width\":448,\"height\":337.375}"
+    },
+    {
+      "name": "bind dialog shot zh-CN 1440x1000 dark: dialog fits the viewport",
+      "ok": true,
+      "detail": "{\"x\":496,\"y\":331.3125,\"width\":448,\"height\":337.375}"
+    },
+    {
+      "name": "bind dialog shot zh-CN 1440x1000 dark: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"dark\":true}"
+    },
+    {
+      "name": "bind dialog shot zh-CN 1440x1000 dark: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":881.5625,\"width\":1200,\"height\":94.890625}"
+    },
+    {
+      "name": "bind dialog shot zh-CN 1440x1000 dark: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "bind dialog shot zh-CN 1440x1000 dark: no console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "bind dialog shot zh-CN 390x844 light: dialog is usable at 390",
+      "ok": true,
+      "detail": "{\"x\":16,\"y\":181.3125,\"width\":358,\"height\":481.375}"
+    },
+    {
+      "name": "bind dialog shot zh-CN 390x844 light: dialog fits the viewport",
+      "ok": true,
+      "detail": "{\"x\":16,\"y\":181.3125,\"width\":358,\"height\":481.375}"
+    },
+    {
+      "name": "bind dialog shot zh-CN 390x844 light: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"dark\":false}"
+    },
+    {
+      "name": "bind dialog shot zh-CN 390x844 light: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":626.625,\"width\":342,\"height\":137.28125}"
+    },
+    {
+      "name": "bind dialog shot zh-CN 390x844 light: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "bind dialog shot zh-CN 390x844 light: no console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "bind dialog shot en 390x844 dark: dialog is usable at 390",
+      "ok": true,
+      "detail": "{\"x\":16,\"y\":170.1171875,\"width\":358,\"height\":503.765625}"
+    },
+    {
+      "name": "bind dialog shot en 390x844 dark: dialog fits the viewport",
+      "ok": true,
+      "detail": "{\"x\":16,\"y\":170.1171875,\"width\":358,\"height\":503.765625}"
+    },
+    {
+      "name": "bind dialog shot en 390x844 dark: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"dark\":true}"
+    },
+    {
+      "name": "bind dialog shot en 390x844 dark: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":626.625,\"width\":342,\"height\":137.28125}"
+    },
+    {
+      "name": "bind dialog shot en 390x844 dark: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "bind dialog shot en 390x844 dark: no console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "bind dialog zh-CN 1440x1000 light: bind request carries the UI locale",
+      "ok": true,
+      "detail": "[{\"locale\":\"zh-CN\"}]"
+    },
+    {
+      "name": "bind dialog zh-CN 1440x1000 light: dialog title",
+      "ok": true,
+      "detail": "连接 Telegram 点「打开 Telegram」后机器人会自动完成连接；绑定码 10 分钟内有效，只能使用一次。 绑定码 a1b2c3 d4e5f6 071829 3a4b5c 6d7e8f 90 有效至 05:11 打开 Telegram 复制 关闭 我已连接"
+    },
+    {
+      "name": "bind dialog zh-CN 1440x1000 light: ten-minute validity is stated",
+      "ok": true,
+      "detail": "连接 Telegram 点「打开 Telegram」后机器人会自动完成连接；绑定码 10 分钟内有效，只能使用一次。 绑定码 a1b2c3 d4e5f6 071829 3a4b5c 6d7e8f 90 有效至 05:11 打开 Telegram 复制 关闭 我已连接"
+    },
+    {
+      "name": "bind dialog zh-CN 1440x1000 light: full code is visible (grouped for reading)",
+      "ok": true,
+      "detail": "a1b2c3\nd4e5f6\n071829\n3a4b5c\n6d7e8f\n90"
+    },
+    {
+      "name": "bind dialog zh-CN 1440x1000 light: deep link target",
+      "ok": true,
+      "detail": "https://t.me/PierWaveUserBot?start=a1b2c3d4e5f60718293a4b5c6d7e8f90"
+    },
+    {
+      "name": "bind dialog zh-CN 1440x1000 light: deep link opens a new window",
+      "ok": true,
+      "detail": "_blank / noopener noreferrer"
+    },
+    {
+      "name": "bind dialog zh-CN 1440x1000 light: copy action exists",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "bind dialog zh-CN 1440x1000 light: copied value is the raw code",
+      "ok": true,
+      "detail": "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+    },
+    {
+      "name": "bind dialog zh-CN 1440x1000 light: confirm refreshes the binding",
+      "ok": true,
+      "detail": "2"
+    },
+    {
+      "name": "bind dialog zh-CN 1440x1000 light: dialog closes after a successful refresh",
+      "ok": true,
+      "detail": "dialog"
+    },
+    {
+      "name": "bind dialog zh-CN 1440x1000 light: card switches to the bound state",
+      "ok": true,
+      "detail": "通知 @kenji_wave 已连接 解绑 续费提醒 新 IP 登录 断流 / 恢复 订阅泄露"
+    },
+    {
+      "name": "bind dialog zh-CN 1440x1000 light: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"dark\":false}"
+    },
+    {
+      "name": "bind dialog zh-CN 1440x1000 light: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":881.5625,\"width\":1200,\"height\":199.671875}"
+    },
+    {
+      "name": "bind dialog zh-CN 1440x1000 light: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "bind dialog zh-CN 1440x1000 light: no console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "bind dialog zh-CN 390x844 dark: bind request carries the UI locale",
+      "ok": true,
+      "detail": "[{\"locale\":\"zh-CN\"}]"
+    },
+    {
+      "name": "bind dialog zh-CN 390x844 dark: dialog title",
+      "ok": true,
+      "detail": "连接 Telegram 点「打开 Telegram」后机器人会自动完成连接；绑定码 10 分钟内有效，只能使用一次。 绑定码 a1b2c3 d4e5f6 071829 3a4b5c 6d7e8f 90 有效至 05:11 打开 Telegram 复制 关闭 我已连接"
+    },
+    {
+      "name": "bind dialog zh-CN 390x844 dark: ten-minute validity is stated",
+      "ok": true,
+      "detail": "连接 Telegram 点「打开 Telegram」后机器人会自动完成连接；绑定码 10 分钟内有效，只能使用一次。 绑定码 a1b2c3 d4e5f6 071829 3a4b5c 6d7e8f 90 有效至 05:11 打开 Telegram 复制 关闭 我已连接"
+    },
+    {
+      "name": "bind dialog zh-CN 390x844 dark: full code is visible (grouped for reading)",
+      "ok": true,
+      "detail": "a1b2c3\nd4e5f6\n071829\n3a4b5c\n6d7e8f\n90"
+    },
+    {
+      "name": "bind dialog zh-CN 390x844 dark: deep link target",
+      "ok": true,
+      "detail": "https://t.me/PierWaveUserBot?start=a1b2c3d4e5f60718293a4b5c6d7e8f90"
+    },
+    {
+      "name": "bind dialog zh-CN 390x844 dark: deep link opens a new window",
+      "ok": true,
+      "detail": "_blank / noopener noreferrer"
+    },
+    {
+      "name": "bind dialog zh-CN 390x844 dark: copy action exists",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "bind dialog zh-CN 390x844 dark: copied value is the raw code",
+      "ok": true,
+      "detail": "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+    },
+    {
+      "name": "bind dialog zh-CN 390x844 dark: focus moves into the dialog",
+      "ok": true,
+      "detail": "focus"
+    },
+    {
+      "name": "bind dialog zh-CN 390x844 dark: Escape returns focus to the connect button",
+      "ok": true,
+      "detail": "focus return"
+    },
+    {
+      "name": "bind dialog zh-CN 390x844 dark: confirm refreshes the binding",
+      "ok": true,
+      "detail": "2"
+    },
+    {
+      "name": "bind dialog zh-CN 390x844 dark: dialog closes after a successful refresh",
+      "ok": true,
+      "detail": "dialog"
+    },
+    {
+      "name": "bind dialog zh-CN 390x844 dark: card switches to the bound state",
+      "ok": true,
+      "detail": "通知 @kenji_wave 已连接 解绑 续费提醒 新 IP 登录 断流 / 恢复 订阅泄露"
+    },
+    {
+      "name": "bind dialog zh-CN 390x844 dark: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"dark\":true}"
+    },
+    {
+      "name": "bind dialog zh-CN 390x844 dark: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":626.625,\"width\":342,\"height\":316.453125}"
+    },
+    {
+      "name": "bind dialog zh-CN 390x844 dark: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "bind dialog zh-CN 390x844 dark: no console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "503 zh-CN 1440x1000 light: unavailable wording",
+      "ok": true,
+      "detail": "通知暂未开放·管理员还没有启用 Telegram 通知，稍后再试。"
+    },
+    {
+      "name": "503 zh-CN 1440x1000 light: no broken deep link dialog",
+      "ok": true,
+      "detail": "dialog"
+    },
+    {
+      "name": "503 zh-CN 1440x1000 light: 503 was requested",
+      "ok": true,
+      "detail": "[{\"locale\":\"zh-CN\"}]"
+    },
+    {
+      "name": "503 zh-CN 1440x1000 light: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"dark\":false}"
+    },
+    {
+      "name": "503 zh-CN 1440x1000 light: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":881.5625,\"width\":1200,\"height\":140.890625}"
+    },
+    {
+      "name": "503 zh-CN 1440x1000 light: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "503 zh-CN 1440x1000 light: no unexpected console errors",
+      "ok": true,
+      "detail": "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+    },
+    {
+      "name": "503 zh-CN 390x844 dark: unavailable wording",
+      "ok": true,
+      "detail": "通知暂未开放·管理员还没有启用 Telegram 通知，稍后再试。"
+    },
+    {
+      "name": "503 zh-CN 390x844 dark: no broken deep link dialog",
+      "ok": true,
+      "detail": "dialog"
+    },
+    {
+      "name": "503 zh-CN 390x844 dark: 503 was requested",
+      "ok": true,
+      "detail": "[{\"locale\":\"zh-CN\"}]"
+    },
+    {
+      "name": "503 zh-CN 390x844 dark: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"dark\":true}"
+    },
+    {
+      "name": "503 zh-CN 390x844 dark: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":626.625,\"width\":342,\"height\":199.28125}"
+    },
+    {
+      "name": "503 zh-CN 390x844 dark: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "503 zh-CN 390x844 dark: no unexpected console errors",
+      "ok": true,
+      "detail": "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+    },
+    {
+      "name": "bind error zh-CN 1440x1000 light: failure is shown inline",
+      "ok": true,
+      "detail": "请求失败 (500)"
+    },
+    {
+      "name": "bind error zh-CN 1440x1000 light: no dialog for a failed request",
+      "ok": true,
+      "detail": "dialog"
+    },
+    {
+      "name": "bind error zh-CN 1440x1000 light: failure toast",
+      "ok": true,
+      "detail": "请求失败 (500)"
+    },
+    {
+      "name": "bind error zh-CN 1440x1000 light: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"dark\":false}"
+    },
+    {
+      "name": "bind error zh-CN 1440x1000 light: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":881.5625,\"width\":1200,\"height\":140.890625}"
+    },
+    {
+      "name": "bind error zh-CN 1440x1000 light: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "bind error zh-CN 1440x1000 light: no unexpected console errors",
+      "ok": true,
+      "detail": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+    },
+    {
+      "name": "bound chat-mask zh-CN 1440x1000 light: identity falls back to the masked chat",
+      "ok": true,
+      "detail": "通知 -10***90 已连接 解绑 续费提醒 新 IP 登录 断流 / 恢复 订阅泄露"
+    },
+    {
+      "name": "bound chat-mask zh-CN 1440x1000 light: connected state",
+      "ok": true,
+      "detail": "通知 -10***90 已连接 解绑 续费提醒 新 IP 登录 断流 / 恢复 订阅泄露"
+    },
+    {
+      "name": "bound chat-mask zh-CN 1440x1000 light: status dot is visible",
+      "ok": true,
+      "detail": "dot"
+    },
+    {
+      "name": "bound chat-mask zh-CN 1440x1000 light: exactly four switches",
+      "ok": true,
+      "detail": "[{\"kind\":\"renewal\",\"checked\":\"true\",\"aria\":\"true\",\"text\":\"续费提醒\"},{\"kind\":\"login_new_ip\",\"checked\":\"true\",\"aria\":\"true\",\"text\":\"新 IP 登录\"},{\"kind\":\"enforcement\",\"checked\":\"true\",\"aria\":\"true\",\"text\":\"断流 / 恢复\"},{\"kind\":\"leak\",\"checked\":\"false\",\"aria\":\"false\",\"text\":\"订阅泄露\"}]"
+    },
+    {
+      "name": "bound chat-mask zh-CN 1440x1000 light: switch kinds are the contract order",
+      "ok": true,
+      "detail": "renewal,login_new_ip,enforcement,leak"
+    },
+    {
+      "name": "bound chat-mask zh-CN 1440x1000 light: renewal label",
+      "ok": true,
+      "detail": "续费提醒"
+    },
+    {
+      "name": "bound chat-mask zh-CN 1440x1000 light: renewal state matches the fixture",
+      "ok": true,
+      "detail": "{\"kind\":\"renewal\",\"checked\":\"true\",\"aria\":\"true\",\"text\":\"续费提醒\"}"
+    },
+    {
+      "name": "bound chat-mask zh-CN 1440x1000 light: login_new_ip label",
+      "ok": true,
+      "detail": "新 IP 登录"
+    },
+    {
+      "name": "bound chat-mask zh-CN 1440x1000 light: login_new_ip state matches the fixture",
+      "ok": true,
+      "detail": "{\"kind\":\"login_new_ip\",\"checked\":\"true\",\"aria\":\"true\",\"text\":\"新 IP 登录\"}"
+    },
+    {
+      "name": "bound chat-mask zh-CN 1440x1000 light: enforcement label",
+      "ok": true,
+      "detail": "断流 / 恢复"
+    },
+    {
+      "name": "bound chat-mask zh-CN 1440x1000 light: enforcement state matches the fixture",
+      "ok": true,
+      "detail": "{\"kind\":\"enforcement\",\"checked\":\"true\",\"aria\":\"true\",\"text\":\"断流 / 恢复\"}"
+    },
+    {
+      "name": "bound chat-mask zh-CN 1440x1000 light: leak label",
+      "ok": true,
+      "detail": "订阅泄露"
+    },
+    {
+      "name": "bound chat-mask zh-CN 1440x1000 light: leak state matches the fixture",
+      "ok": true,
+      "detail": "{\"kind\":\"leak\",\"checked\":\"false\",\"aria\":\"false\",\"text\":\"订阅泄露\"}"
+    },
+    {
+      "name": "bound chat-mask zh-CN 1440x1000 light: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"dark\":false}"
+    },
+    {
+      "name": "bound chat-mask zh-CN 1440x1000 light: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":1112.5625,\"width\":1200,\"height\":199.671875}"
+    },
+    {
+      "name": "bound chat-mask zh-CN 1440x1000 light: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "bound chat-mask zh-CN 1440x1000 light: no console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "bound chat-mask en 390x844 dark: identity falls back to the masked chat",
+      "ok": true,
+      "detail": "Notifications -10***90 Connected Unbind Renewal reminders New IP sign-in Cut-off / restore Subscription leak"
+    },
+    {
+      "name": "bound chat-mask en 390x844 dark: connected state",
+      "ok": true,
+      "detail": "Notifications -10***90 Connected Unbind Renewal reminders New IP sign-in Cut-off / restore Subscription leak"
+    },
+    {
+      "name": "bound chat-mask en 390x844 dark: status dot is visible",
+      "ok": true,
+      "detail": "dot"
+    },
+    {
+      "name": "bound chat-mask en 390x844 dark: exactly four switches",
+      "ok": true,
+      "detail": "[{\"kind\":\"renewal\",\"checked\":\"true\",\"aria\":\"true\",\"text\":\"Renewal reminders\"},{\"kind\":\"login_new_ip\",\"checked\":\"true\",\"aria\":\"true\",\"text\":\"New IP sign-in\"},{\"kind\":\"enforcement\",\"checked\":\"true\",\"aria\":\"true\",\"text\":\"Cut-off / restore\"},{\"kind\":\"leak\",\"checked\":\"false\",\"aria\":\"false\",\"text\":\"Subscription leak\"}]"
+    },
+    {
+      "name": "bound chat-mask en 390x844 dark: switch kinds are the contract order",
+      "ok": true,
+      "detail": "renewal,login_new_ip,enforcement,leak"
+    },
+    {
+      "name": "bound chat-mask en 390x844 dark: renewal label",
+      "ok": true,
+      "detail": "Renewal reminders"
+    },
+    {
+      "name": "bound chat-mask en 390x844 dark: renewal state matches the fixture",
+      "ok": true,
+      "detail": "{\"kind\":\"renewal\",\"checked\":\"true\",\"aria\":\"true\",\"text\":\"Renewal reminders\"}"
+    },
+    {
+      "name": "bound chat-mask en 390x844 dark: login_new_ip label",
+      "ok": true,
+      "detail": "New IP sign-in"
+    },
+    {
+      "name": "bound chat-mask en 390x844 dark: login_new_ip state matches the fixture",
+      "ok": true,
+      "detail": "{\"kind\":\"login_new_ip\",\"checked\":\"true\",\"aria\":\"true\",\"text\":\"New IP sign-in\"}"
+    },
+    {
+      "name": "bound chat-mask en 390x844 dark: enforcement label",
+      "ok": true,
+      "detail": "Cut-off / restore"
+    },
+    {
+      "name": "bound chat-mask en 390x844 dark: enforcement state matches the fixture",
+      "ok": true,
+      "detail": "{\"kind\":\"enforcement\",\"checked\":\"true\",\"aria\":\"true\",\"text\":\"Cut-off / restore\"}"
+    },
+    {
+      "name": "bound chat-mask en 390x844 dark: leak label",
+      "ok": true,
+      "detail": "Subscription leak"
+    },
+    {
+      "name": "bound chat-mask en 390x844 dark: leak state matches the fixture",
+      "ok": true,
+      "detail": "{\"kind\":\"leak\",\"checked\":\"false\",\"aria\":\"false\",\"text\":\"Subscription leak\"}"
+    },
+    {
+      "name": "bound chat-mask en 390x844 dark: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"dark\":true}"
+    },
+    {
+      "name": "bound chat-mask en 390x844 dark: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":1494.625,\"width\":342,\"height\":316.453125}"
+    },
+    {
+      "name": "bound chat-mask en 390x844 dark: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "bound chat-mask en 390x844 dark: no console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "pref toggle zh-CN 1440x1000 light: one PATCH per toggle",
+      "ok": true,
+      "detail": "[{\"kind\":\"leak\",\"enabled\":true}]"
+    },
+    {
+      "name": "pref toggle zh-CN 1440x1000 light: PATCH payload carries kind + enabled",
+      "ok": true,
+      "detail": "{\"kind\":\"leak\",\"enabled\":true}"
+    },
+    {
+      "name": "pref toggle zh-CN 1440x1000 light: switch is now on",
+      "ok": true,
+      "detail": "true"
+    },
+    {
+      "name": "pref toggle zh-CN 1440x1000 light: server state is updated",
+      "ok": true,
+      "detail": "{\"renewal\":true,\"login_new_ip\":true,\"enforcement\":true,\"leak\":true}"
+    },
+    {
+      "name": "pref toggle zh-CN 1440x1000 light: toggling back sends enabled=false",
+      "ok": true,
+      "detail": "[{\"kind\":\"leak\",\"enabled\":true},{\"kind\":\"leak\",\"enabled\":false}]"
+    },
+    {
+      "name": "pref toggle zh-CN 1440x1000 light: switch is off again",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "pref toggle zh-CN 1440x1000 light: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"dark\":false}"
+    },
+    {
+      "name": "pref toggle zh-CN 1440x1000 light: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":776.5625,\"width\":1200,\"height\":199.671875}"
+    },
+    {
+      "name": "pref toggle zh-CN 1440x1000 light: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "pref toggle zh-CN 1440x1000 light: no console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "pref rollback zh-CN 1440x1000 light: starts on",
+      "ok": true,
+      "detail": "true"
+    },
+    {
+      "name": "pref rollback zh-CN 1440x1000 light: failure was requested",
+      "ok": true,
+      "detail": "[{\"kind\":\"renewal\",\"enabled\":false}]"
+    },
+    {
+      "name": "pref rollback zh-CN 1440x1000 light: server value is unchanged",
+      "ok": true,
+      "detail": "{\"renewal\":true,\"login_new_ip\":true,\"enforcement\":true,\"leak\":false}"
+    },
+    {
+      "name": "pref rollback zh-CN 1440x1000 light: switch rolled back to on",
+      "ok": true,
+      "detail": "true"
+    },
+    {
+      "name": "pref rollback zh-CN 1440x1000 light: rollback toast",
+      "ok": true,
+      "detail": "通知开关保存失败，已恢复原状态"
+    },
+    {
+      "name": "pref rollback zh-CN 1440x1000 light: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"dark\":false}"
+    },
+    {
+      "name": "pref rollback zh-CN 1440x1000 light: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":776.5625,\"width\":1200,\"height\":199.671875}"
+    },
+    {
+      "name": "pref rollback zh-CN 1440x1000 light: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "pref rollback zh-CN 1440x1000 light: no unexpected console errors",
+      "ok": true,
+      "detail": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+    },
+    {
+      "name": "unbind zh-CN 1440x1000 light: confirmation title",
+      "ok": true,
+      "detail": "解绑 Telegram？ 解绑后不再接收续费与安全提醒；需要时可以重新连接。 取消 确认解绑"
+    },
+    {
+      "name": "unbind zh-CN 1440x1000 light: confirmation names the consequence",
+      "ok": true,
+      "detail": "解绑 Telegram？ 解绑后不再接收续费与安全提醒；需要时可以重新连接。 取消 确认解绑"
+    },
+    {
+      "name": "unbind zh-CN 1440x1000 light: DELETE was called",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "unbind zh-CN 1440x1000 light: card returns to unbound",
+      "ok": true,
+      "detail": "unbound"
+    },
+    {
+      "name": "unbind zh-CN 1440x1000 light: switches are gone",
+      "ok": true,
+      "detail": "prefs"
+    },
+    {
+      "name": "unbind zh-CN 1440x1000 light: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"scrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"dark\":false}"
+    },
+    {
+      "name": "unbind zh-CN 1440x1000 light: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":148,\"y\":881.5625,\"width\":1200,\"height\":94.890625}"
+    },
+    {
+      "name": "unbind zh-CN 1440x1000 light: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "unbind zh-CN 1440x1000 light: no unexpected console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "unbind zh-CN 390x844 dark: confirmation title",
+      "ok": true,
+      "detail": "解绑 Telegram？ 解绑后不再接收续费与安全提醒；需要时可以重新连接。 取消 确认解绑"
+    },
+    {
+      "name": "unbind zh-CN 390x844 dark: confirmation names the consequence",
+      "ok": true,
+      "detail": "解绑 Telegram？ 解绑后不再接收续费与安全提醒；需要时可以重新连接。 取消 确认解绑"
+    },
+    {
+      "name": "unbind zh-CN 390x844 dark: DELETE was called",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "unbind zh-CN 390x844 dark: card returns to unbound",
+      "ok": true,
+      "detail": "unbound"
+    },
+    {
+      "name": "unbind zh-CN 390x844 dark: switches are gone",
+      "ok": true,
+      "detail": "prefs"
+    },
+    {
+      "name": "unbind zh-CN 390x844 dark: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"dark\":true}"
+    },
+    {
+      "name": "unbind zh-CN 390x844 dark: card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":626.625,\"width\":342,\"height\":137.28125}"
+    },
+    {
+      "name": "unbind zh-CN 390x844 dark: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "unbind zh-CN 390x844 dark: no unexpected console errors",
+      "ok": true,
+      "detail": "none"
+    }
+  ],
+  "metrics": {
+    "settings-configured-zh-CN-1440-light": {
+      "text": "用户通知 Bot 独立于管理员告警 Bot；未启用时用户端显示「通知未开放」。 Bot Token 已配置；留空保持不变 Bot 用户名 不带 @；留空则自动获取。 启用用户通知 总开关；关闭后已绑定用户也收不到消息。",
+      "size": {
+        "innerWidth": 1440,
+        "scrollWidth": 1440,
+        "mainScrollWidth": 1200,
+        "mainClientWidth": 1200,
+        "dark": false
+      },
+      "box": {
+        "x": 264,
+        "y": 1354.328125,
+        "width": 1152,
+        "height": 259.359375
+      },
+      "configured": true
+    },
+    "unbound-zh-CN-1440-light": {
+      "text": "通知 通过 Telegram 接收续费与安全提醒 连接 Telegram",
+      "size": {
+        "innerWidth": 1440,
+        "scrollWidth": 1440,
+        "mainScrollWidth": 1384,
+        "mainClientWidth": 1384,
+        "dark": false
+      },
+      "box": {
+        "x": 148,
+        "y": 1112.5625,
+        "width": 1200,
+        "height": 94.890625
+      }
+    },
+    "bound-zh-CN-1440-light": {
+      "text": "通知 -10***90 已连接 解绑 续费提醒 新 IP 登录 断流 / 恢复 订阅泄露",
+      "size": {
+        "innerWidth": 1440,
+        "scrollWidth": 1440,
+        "mainScrollWidth": 1384,
+        "mainClientWidth": 1384,
+        "dark": false
+      },
+      "box": {
+        "x": 148,
+        "y": 1112.5625,
+        "width": 1200,
+        "height": 199.671875
+      }
+    },
+    "settings-configured-zh-CN-1440-dark": {
+      "text": "用户通知 Bot 独立于管理员告警 Bot；未启用时用户端显示「通知未开放」。 Bot Token 已配置；留空保持不变 Bot 用户名 不带 @；留空则自动获取。 启用用户通知 总开关；关闭后已绑定用户也收不到消息。",
+      "size": {
+        "innerWidth": 1440,
+        "scrollWidth": 1440,
+        "mainScrollWidth": 1200,
+        "mainClientWidth": 1200,
+        "dark": true
+      },
+      "box": {
+        "x": 264,
+        "y": 1354.328125,
+        "width": 1152,
+        "height": 259.359375
+      },
+      "configured": true
+    },
+    "unbound-zh-CN-1440-dark": {
+      "text": "通知 通过 Telegram 接收续费与安全提醒 连接 Telegram",
+      "size": {
+        "innerWidth": 1440,
+        "scrollWidth": 1440,
+        "mainScrollWidth": 1384,
+        "mainClientWidth": 1384,
+        "dark": true
+      },
+      "box": {
+        "x": 148,
+        "y": 1112.5625,
+        "width": 1200,
+        "height": 94.890625
+      }
+    },
+    "bound-zh-CN-1440-dark": {
+      "text": "通知 @kenji_wave 已连接 解绑 续费提醒 新 IP 登录 断流 / 恢复 订阅泄露",
+      "size": {
+        "innerWidth": 1440,
+        "scrollWidth": 1440,
+        "mainScrollWidth": 1384,
+        "mainClientWidth": 1384,
+        "dark": true
+      },
+      "box": {
+        "x": 148,
+        "y": 1112.5625,
+        "width": 1200,
+        "height": 199.671875
+      }
+    },
+    "settings-configured-zh-CN-390-light": {
+      "text": "用户通知 Bot 独立于管理员告警 Bot；未启用时用户端显示「通知未开放」。 Bot Token 已配置；留空保持不变 Bot 用户名 不带 @；留空则自动获取。 启用用户通知 总开关；关闭后已绑定用户也收不到消息。",
+      "size": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390,
+        "dark": false
+      },
+      "box": {
+        "x": 24,
+        "y": 1958.734375,
+        "width": 342,
+        "height": 381.4375
+      },
+      "configured": true
+    },
+    "unbound-zh-CN-390-light": {
+      "text": "通知 通过 Telegram 接收续费与安全提醒 连接 Telegram",
+      "size": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390,
+        "dark": false
+      },
+      "box": {
+        "x": 24,
+        "y": 1494.625,
+        "width": 342,
+        "height": 137.28125
+      }
+    },
+    "bound-zh-CN-390-light": {
+      "text": "通知 @kenji_wave 已连接 解绑 续费提醒 新 IP 登录 断流 / 恢复 订阅泄露",
+      "size": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390,
+        "dark": false
+      },
+      "box": {
+        "x": 24,
+        "y": 1494.625,
+        "width": 342,
+        "height": 316.453125
+      }
+    },
+    "settings-configured-zh-CN-390-dark": {
+      "text": "用户通知 Bot 独立于管理员告警 Bot；未启用时用户端显示「通知未开放」。 Bot Token 已配置；留空保持不变 Bot 用户名 不带 @；留空则自动获取。 启用用户通知 总开关；关闭后已绑定用户也收不到消息。",
+      "size": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390,
+        "dark": true
+      },
+      "box": {
+        "x": 24,
+        "y": 1958.734375,
+        "width": 342,
+        "height": 381.4375
+      },
+      "configured": true
+    },
+    "unbound-zh-CN-390-dark": {
+      "text": "通知 通过 Telegram 接收续费与安全提醒 连接 Telegram",
+      "size": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390,
+        "dark": true
+      },
+      "box": {
+        "x": 24,
+        "y": 1494.625,
+        "width": 342,
+        "height": 137.28125
+      }
+    },
+    "bound-zh-CN-390-dark": {
+      "text": "通知 @kenji_wave 已连接 解绑 续费提醒 新 IP 登录 断流 / 恢复 订阅泄露",
+      "size": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390,
+        "dark": true
+      },
+      "box": {
+        "x": 24,
+        "y": 1494.625,
+        "width": 342,
+        "height": 316.453125
+      }
+    },
+    "settings-configured-en-390-light": {
+      "text": "Member bot Separate from the admin alert bot; while disabled, members see “Notifications unavailable”. Bot token Configured; leave empty to keep it Bot username Without @; leave empty to fetch it automatically. Enable member notifications Master switch; bound members receive nothing while it is off.",
+      "size": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390,
+        "dark": false
+      },
+      "box": {
+        "x": 24,
+        "y": 2096.3125,
+        "width": 342,
+        "height": 397.4375
+      },
+      "configured": true
+    },
+    "settings-unconfigured-zh-CN-1440-light": {
+      "text": "用户通知 Bot 独立于管理员告警 Bot；未启用时用户端显示「通知未开放」。 Bot Token 未配置 Bot 用户名 不带 @；留空则自动获取。 启用用户通知 总开关；关闭后已绑定用户也收不到消息。",
+      "size": {
+        "innerWidth": 1440,
+        "scrollWidth": 1440,
+        "mainScrollWidth": 1200,
+        "mainClientWidth": 1200,
+        "dark": false
+      },
+      "box": {
+        "x": 264,
+        "y": 1354.328125,
+        "width": 1152,
+        "height": 259.359375
+      },
+      "configured": false
+    },
+    "bound-en-390-dark": {
+      "text": "Notifications -10***90 Connected Unbind Renewal reminders New IP sign-in Cut-off / restore Subscription leak",
+      "size": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390,
+        "dark": true
+      },
+      "box": {
+        "x": 24,
+        "y": 1494.625,
+        "width": 342,
+        "height": 316.453125
+      }
+    }
+  }
+}

@@ -6,6 +6,7 @@ import { AccountActivityCard } from "@/components/me/AccountActivityCard";
 import { MeRenewalNotice } from "@/components/me/MeRenewalNotice";
 import { MeResourcesCard } from "@/components/me/MeResourcesCard";
 import { MeNodeUsageCard } from "@/components/me/MeNodeUsageCard";
+import { TelegramNotificationsCard } from "@/components/me/TelegramNotificationsCard";
 import {
   MeTrafficBars,
   MeTrafficLegend,
@@ -183,6 +184,9 @@ export default function MeOverviewPage() {
         最近 20 条在卡内滚动，页面不再被多张重叠的活动卡拉长。
       */}
       <AccountActivityCard username={summary.user.username} />
+
+      {/* 通知 Bot 排在账户动态之后：先看发生了什么，再决定怎么接收提醒。 */}
+      <TelegramNotificationsCard />
     </div>
   );
 }

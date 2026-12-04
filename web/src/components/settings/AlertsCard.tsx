@@ -26,6 +26,7 @@ import {
   SettingsFormShell,
   SettingsSaveBar,
 } from "@/components/settings/SettingsSaveBar";
+import { UserBotSection } from "@/components/settings/UserBotSection";
 import {
   Alert,
   AlertDescription,
@@ -70,6 +71,11 @@ import {
   alertsSettingsSchema,
   type AlertsFormValues,
 } from "@/lib/alertsSchema";
+import {
+  userBotErrorInfo,
+  userBotSettingsSupported,
+  withBackendCode,
+} from "@/lib/userBot";
 import { cn } from "@/lib/utils";
 import { t, useI18n } from "@/i18n";
 
@@ -135,6 +141,9 @@ function toAlertFormValues(items: Settings): AlertsFormValues {
       items.alert_cooldown_secs == null
         ? String(DEFAULT_ALERT_COOLDOWN_SECS)
         : String(items.alert_cooldown_secs),
+    user_bot_token: items.user_bot_token ?? "",
+    user_bot_username: items.user_bot_username ?? "",
+    user_bot_enabled: items.user_bot_enabled === true,
   };
 }
 
@@ -145,6 +154,7 @@ function channelConfig(items: Settings): AlertChannelConfig {
     telegramChatId: items.telegram_chat_id,
     webhookUrl: items.webhook_url,
     webhookHasUrl: items.webhook_has_url === true,
+    userBotTokenSaved: items.user_bot_has_token === true,
   };
 }
 
@@ -256,6 +266,8 @@ function AlertsForm({ initial }: { initial: Settings }) {
   });
   const savedHasChannel = hasConfiguredAlertChannel(savedConfig);
   const savedHasWebhook = webhookFieldState(savedConfig) === "saved";
+  const userBotSupported = userBotSettingsSupported(initial);
+  const savedHasUserBotToken = savedConfig.userBotTokenSaved === true;
   const dirty = form.formState.isDirty;
 
   const toggleEvent = (event: AlertEvent, checked: boolean) => {
@@ -270,7 +282,7 @@ function AlertsForm({ initial }: { initial: Settings }) {
     form.clearErrors("root");
     try {
       const items = await updateSettings.mutateAsync(
-        buildAlertSettingsPatch(values),
+        buildAlertSettingsPatch(values, { userBotSupported }),
       );
       // PATCH 返回的 items 是权威值：回填表单并清掉脏标记。
       form.reset(toAlertFormValues(items));
@@ -280,6 +292,29 @@ function AlertsForm({ initial }: { initial: Settings }) {
       setTestError(null);
       toast.success(t("settings.alerts.saved"));
     } catch (error) {
+      /*
+       * 后端把两个 Bot 的 Token 校验共用同一个 code；只有当用户 Bot 也填了
+       * 新 Token 时才把错误指回用户 Bot 输入框，避免冤枉管理员告警 Bot。
+       */
+      const userBotError = userBotErrorInfo(error);
+      const userBotTokenInput = values.user_bot_token.trim();
+      if (
+        userBotError &&
+        (userBotError.code !== "settings.telegram_bot_token_invalid" ||
+          userBotTokenInput !== "")
+      ) {
+        const message = withBackendCode(
+          t(userBotError.messageKey),
+          userBotError.code,
+        );
+        if (userBotError.field) {
+          form.setError(userBotError.field, { message });
+        } else {
+          form.setError("root", { message });
+        }
+        toast.error(message);
+        return;
+      }
       const message = alertsSettingsErrorText(
         error,
         t("settings.alerts.saveError"),
@@ -692,6 +727,14 @@ function AlertsForm({ initial }: { initial: Settings }) {
           </div>
         ) : null}
       </SettingsGroup>
+
+      {/* P14.5：用户通知 Bot 与管理员告警 Bot 分开配置，共用同一条保存栏。 */}
+      <UserBotSection
+        form={form}
+        savedHasToken={savedHasUserBotToken}
+        supported={userBotSupported}
+        saving={updateSettings.isPending}
+      />
 
         <FormRootError message={form.formState.errors.root?.message} />
       </form>

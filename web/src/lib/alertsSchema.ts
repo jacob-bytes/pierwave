@@ -8,6 +8,10 @@ import {
   isHttpUrl,
 } from "@/lib/alerts";
 import { requiredIntField } from "@/lib/schemas";
+import {
+  USER_BOT_TOKEN_MAX,
+  isValidUserBotUsername,
+} from "@/lib/userBot";
 
 /**
  * P13：告警通知卡片的表单校验。
@@ -48,6 +52,26 @@ export function alertsSettingsSchema(t: TFunction) {
       ALERT_COOLDOWN_MAX,
       t("settings.alerts.validation.cooldown"),
     ),
+    /*
+     * P14.5：用户通知 Bot。Token 留空 = 保持已保存值（后端不回显明文）；
+     * 用户名空串合法（= 后端 getMe 自动获取），非空按 Telegram 规则校验。
+     */
+    user_bot_token: z
+      .string()
+      .trim()
+      .max(USER_BOT_TOKEN_MAX, t("settings.userBot.validation.token"))
+      .refine(
+        (value) => !hasWhitespaceOrControl(value),
+        t("settings.userBot.validation.token"),
+      ),
+    user_bot_username: z
+      .string()
+      .trim()
+      .refine(
+        (value) => isValidUserBotUsername(value),
+        t("settings.userBot.validation.username"),
+      ),
+    user_bot_enabled: z.boolean(),
   });
 }
 

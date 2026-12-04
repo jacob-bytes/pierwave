@@ -64,6 +64,7 @@ import {
   type MeNodeUsage,
   type MeStoreResponse,
   type MeSummary,
+  type MeTelegram,
   type MeTraffic,
   type Node,
   type NodeListQuery,
@@ -106,6 +107,9 @@ import {
   type Subscription,
   type TcpingResult,
   type StoreOrder,
+  type TelegramBindCode,
+  type TelegramPrefKind,
+  type TelegramPrefsResponse,
   type TrafficStats,
   type UpdateChainInput,
   type UpdateChainTemplateInput,
@@ -145,6 +149,7 @@ import {
   CHAIN_HEALTH_POLL_MS,
   isChainHealthUnsupported,
 } from "@/lib/chainHealth";
+import { nextTelegramPrefs } from "@/lib/telegramBot";
 import {
   isChainTemplateInsightUnsupported,
   normalizeChainTemplateDetail,
@@ -182,6 +187,8 @@ export const queryKeys = {
   meLoginHistory: (limit: number) => ["me", "login-history", limit] as const,
   /** 订阅泄露预警；与拉取记录分开缓存，重置链接后单独失效。 */
   meSubscriptionAlert: ["me", "security", "subscription-alert"] as const,
+  /** 用户通知 Bot：绑定状态 + 四类偏好。 */
+  meTelegram: ["me", "telegram"] as const,
   /** 登录设备：用户自己的会话列表。 */
   sessions: ["sessions"] as const,
   /** 管理员查看某用户的会话。 */
@@ -824,6 +831,84 @@ export function useSubscriptionAlert() {
     queryFn: api.me.subscriptionAlert,
     retry: false,
     staleTime: 30_000,
+  });
+}
+
+/**
+ * 用户通知 Bot：绑定状态 + 四类开关。
+ *
+ * 404 表示旧后端还没有这组接口，卡片直接不渲染，不当作错误展示。
+ */
+export function useMeTelegram() {
+  return useQuery<MeTelegram>({
+    queryKey: queryKeys.meTelegram,
+    queryFn: api.me.telegram.get,
+    retry: false,
+    staleTime: 30_000,
+  });
+}
+
+/** 生成 10 分钟、单次使用的绑定码；locale 决定 Bot 回执语言。 */
+export function useTelegramBindCode() {
+  return useMutation<TelegramBindCode, Error, { locale: string }>({
+    mutationFn: ({ locale }) => api.me.telegram.bindCode(locale),
+  });
+}
+
+/** 解绑：成功后刷新绑定卡，页面回到「连接 Telegram」状态。 */
+export function useUnbindTelegram() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: api.me.telegram.unbind,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.meTelegram });
+    },
+  });
+}
+
+interface TelegramPrefsContext {
+  previous?: MeTelegram;
+}
+
+/**
+ * 切换一类通知。
+ *
+ * 乐观更新缓存让开关立刻响应；失败时用 `onMutate` 的快照回滚，并用 toast
+ * 告诉用户「已恢复原状态」。后端返回的 prefs 是权威值，成功后覆盖缓存。
+ */
+export function useUpdateTelegramPrefs() {
+  const queryClient = useQueryClient();
+  return useMutation<
+    TelegramPrefsResponse,
+    Error,
+    { kind: TelegramPrefKind; enabled: boolean },
+    TelegramPrefsContext
+  >({
+    mutationFn: ({ kind, enabled }) =>
+      api.me.telegram.updatePrefs(kind, enabled),
+    onMutate: async ({ kind, enabled }) => {
+      await queryClient.cancelQueries({ queryKey: queryKeys.meTelegram });
+      const previous = queryClient.getQueryData<MeTelegram>(
+        queryKeys.meTelegram,
+      );
+      if (previous) {
+        queryClient.setQueryData<MeTelegram>(queryKeys.meTelegram, {
+          ...previous,
+          prefs: nextTelegramPrefs(previous.prefs, kind, enabled),
+        });
+      }
+      return { previous };
+    },
+    onError: (_error, _variables, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(queryKeys.meTelegram, context.previous);
+      }
+    },
+    onSuccess: (payload) => {
+      queryClient.setQueryData<MeTelegram>(queryKeys.meTelegram, (current) =>
+        current ? { ...current, prefs: payload.prefs } : current,
+      );
+    },
   });
 }
 

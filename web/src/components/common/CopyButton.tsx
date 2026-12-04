@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { ComponentProps } from "react";
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -20,6 +21,7 @@ export function CopyButton({
   label,
   className,
   iconOnly = false,
+  variant = "ghost",
 }: {
   /** 要复制到剪贴板的完整文本。 */
   value: string;
@@ -28,6 +30,8 @@ export function CopyButton({
   className?: string;
   /** 窄屏行内空间不足时只要图标；aria-label 仍带完整对象名。 */
   iconOnly?: boolean;
+  /** 默认 ghost；放在对话框主按钮旁时可换成 outline。 */
+  variant?: ComponentProps<typeof Button>["variant"];
 }) {
   const { t } = useI18n();
   const [copied, setCopied] = useState(false);
@@ -56,7 +60,7 @@ export function CopyButton({
   return (
     <Button
       type="button"
-      variant="ghost"
+      variant={variant}
       size={iconOnly ? "icon-xs" : "xs"}
       onClick={() => void handleCopy()}
       aria-label={label ? `${text} ${label}` : text}

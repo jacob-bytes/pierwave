@@ -69,6 +69,8 @@ export interface AlertChannelConfig {
    */
   webhookUrl?: string | null;
   webhookHasUrl?: boolean;
+  /** 用户通知 Bot 的 Token 是否已保存（`user_bot_has_token`）。 */
+  userBotTokenSaved?: boolean;
 }
 
 /** 已保存的 Token 与「表单里刚输入的新 Token」都算已配置。 */
@@ -206,6 +208,10 @@ export interface AlertSettingsPatch {
   webhook_url?: string | null;
   alert_events: string;
   alert_cooldown_secs: number;
+  /** 用户通知 Bot 的三个键；只有后端已经返回这些键时才提交。 */
+  user_bot_token?: string;
+  user_bot_username?: string;
+  user_bot_enabled?: boolean;
 }
 
 export interface AlertSettingsFormValues {
@@ -214,10 +220,19 @@ export interface AlertSettingsFormValues {
   webhook_url: string;
   alert_events: readonly string[];
   alert_cooldown_secs: number | string;
+  user_bot_token: string;
+  user_bot_username: string;
+  user_bot_enabled: boolean;
+}
+
+/** 旧后端不返回用户 Bot 键时不能提交，否则整单 PATCH 会被 unknown_key 拒绝。 */
+export interface BuildAlertSettingsOptions {
+  userBotSupported?: boolean;
 }
 
 export function buildAlertSettingsPatch(
   values: AlertSettingsFormValues,
+  options: BuildAlertSettingsOptions = {},
 ): AlertSettingsPatch {
   const payload: AlertSettingsPatch = {
     telegram_bot_token: values.telegram_bot_token,
@@ -228,6 +243,13 @@ export function buildAlertSettingsPatch(
   const webhookUrl = values.webhook_url.trim();
   // 留空 = 保持现有地址；字段缺席而不是空串，语义与后端契约完全一致。
   if (webhookUrl !== "") payload.webhook_url = webhookUrl;
+  if (options.userBotSupported === true) {
+    // Token 留空 = 保持不变（与管理员 Token / Webhook 相同的三态约定）。
+    const userBotToken = values.user_bot_token.trim();
+    if (userBotToken !== "") payload.user_bot_token = userBotToken;
+    payload.user_bot_username = values.user_bot_username.trim().replace(/^@/, "");
+    payload.user_bot_enabled = values.user_bot_enabled === true;
+  }
   return payload;
 }
 

@@ -320,6 +320,50 @@ export interface SubscriptionAlert {
   last_fetched_at: number | null;
 }
 
+/**
+ * P14.5：用户通知 Bot 的四类偏好，与后端 `NotificationKind` 一一对应。
+ * 后端没有偏好行时使用默认值：renewal / login_new_ip / enforcement 开，leak 关。
+ */
+export type TelegramPrefKind =
+  | "renewal"
+  | "login_new_ip"
+  | "enforcement"
+  | "leak";
+
+export type TelegramPrefs = Record<TelegramPrefKind, boolean>;
+
+/** `GET /api/v1/me/telegram`：只返回会话用户自己的绑定，chat id 永远打码。 */
+export interface MeTelegram {
+  bound: boolean;
+  /** Bot 里设置的 Telegram 用户名；没有时为 null。 */
+  username: string | null;
+  /** 打码后的 chat id（形如 `-10***90`）；未绑定时为 null。 */
+  chat_masked: string | null;
+  prefs: TelegramPrefs;
+}
+
+/** `POST /api/v1/me/telegram/bind-code`：10 分钟、单次使用的绑定码。 */
+export interface TelegramBindCode {
+  code: string;
+  deep_link: string;
+  /** Unix 秒。 */
+  expires_at: number;
+}
+
+/** `PATCH /api/v1/me/telegram/prefs`：返回该用户最新的四类偏好。 */
+export interface TelegramPrefsResponse {
+  ok?: boolean;
+  prefs: TelegramPrefs;
+}
+
+/** `DELETE /api/v1/me/telegram`：解绑当前用户的 chat。 */
+export interface TelegramUnbindResponse {
+  ok?: boolean;
+  bound?: boolean;
+  /** 本次是否真的删掉了一条绑定（幂等解绑时为 0）。 */
+  removed?: number;
+}
+
 export interface Health {
   status: string;
   version: string;
@@ -3205,6 +3249,17 @@ export interface Settings {
   telegram_bot_token?: string | null;
   telegram_bot_has_token?: boolean | null;
   telegram_chat_id?: string | null;
+  /**
+   * P14.5：面向用户的独立通知 Bot，与上面的管理员告警 Bot 互不影响。
+   * `user_bot_token` 后端永远返回空串（不回显明文）；是否已保存看
+   * `user_bot_has_token`，PATCH 时留空 = 保持不变。
+   */
+  user_bot_token?: string | null;
+  user_bot_has_token?: boolean | null;
+  /** 不带 `@`；空 = 由后端调用 getMe 并缓存。 */
+  user_bot_username?: string | null;
+  /** 长轮询与 outbox 投递的总开关，默认 false。 */
+  user_bot_enabled?: boolean | null;
   /** 只接受 http(s) 绝对地址；空 = 不启用 Webhook。 */
   webhook_url?: string | null;
   /**
@@ -3483,6 +3538,25 @@ export const api = {
       /** 订阅泄露预警：只读判定与计数，不拦截任何操作。 */
       subscriptionAlert: () =>
         request<SubscriptionAlert>("/api/v1/me/security/subscription-alert"),
+      /** 用户通知 Bot：绑定状态 + 四类开关；只认会话用户，没有 user_id 参数。 */
+      telegram: {
+        get: () => request<MeTelegram>("/api/v1/me/telegram"),
+        /** 503 = 管理员没有配置 / 暂时不可用 Bot；调用方显示「通知暂未开放」。 */
+        bindCode: (locale: string) =>
+          request<TelegramBindCode>("/api/v1/me/telegram/bind-code", {
+            method: "POST",
+            body: JSON.stringify({ locale }),
+          }),
+        unbind: () =>
+          request<TelegramUnbindResponse>("/api/v1/me/telegram", {
+            method: "DELETE",
+          }),
+        updatePrefs: (kind: TelegramPrefKind, enabled: boolean) =>
+          request<TelegramPrefsResponse>("/api/v1/me/telegram/prefs", {
+            method: "PATCH",
+            body: JSON.stringify({ kind, enabled }),
+          }),
+      },
       resetSubscription: () =>
         request<ResetSubscriptionResponse>("/api/v1/me/subscription/reset", {
           method: "POST",
