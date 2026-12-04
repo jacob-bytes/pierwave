@@ -14,6 +14,7 @@ import {
   nodeUsageName,
   nodeUsageOutOfScope,
   nodeUsageSharePercent,
+  nodeUsageState,
   topNodeUsage,
 } from "./meNodeInsights.ts";
 
@@ -272,16 +273,38 @@ test("nodeUsageOutOfScope only trusts a strict false", () => {
   assert.equal(nodeUsageOutOfScope({ in_scope: 0 }), false);
 });
 
+test("nodeUsageState gives deleted priority over out-of-scope", () => {
+  // 正常 / 仅失效 / 仅删除。
+  assert.equal(nodeUsageState(usage("hk-01", 42, 0.6)), "active");
+  assert.equal(
+    nodeUsageState({ ...usage("hk-01", 42, 0.6), in_scope: true }),
+    "active",
+  );
+  assert.equal(
+    nodeUsageState({ ...usage("hk-01", 42, 0.6), in_scope: false }),
+    "out",
+  );
+  assert.equal(nodeUsageState(usage("jp-01", 8, 0.2, true)), "deleted");
+  // 两者同时为真只保留「已删除」这一种状态（徽章不叠加）。
+  const both = { ...usage("jp-01", 8, 0.2, true), in_scope: false };
+  assert.equal(nodeUsageState(both), "deleted");
+  // 脏值不误判：in_scope 只有严格 false 才算失效。
+  assert.equal(nodeUsageState({ ...usage("a", 1, 0.5), in_scope: "false" }), "active");
+  assert.equal(nodeUsageState({ ...usage("a", 1, 0.5), in_scope: 0 }), "active");
+});
+
 test("in_scope=false keeps historical bytes, share and name", () => {
   const item = { ...usage("hk-01", 42, 0.6), in_scope: false };
   assert.equal(nodeUsageOutOfScope(item), true);
+  assert.equal(nodeUsageState(item), "out");
   // 失效只加徽章，不影响历史用量 / 占比 / 名称。
   assert.equal(nodeUsageBytes(item), 42);
   assert.equal(nodeUsageSharePercent(item, 100), 60);
   assert.equal(nodeUsageName(item, "已删除"), "hk-01");
-  // 与 node_deleted 同时出现时两个标记互不覆盖。
+  // 与 node_deleted 同时出现时只显示「已删除」；历史用量照常。
   const both = { ...usage("jp-01", 8, 0.2, true), in_scope: false };
   assert.equal(nodeUsageOutOfScope(both), true);
+  assert.equal(nodeUsageState(both), "deleted");
   assert.equal(nodeUsageName(both, "已删除"), "已删除");
   assert.equal(nodeUsageBytes(both), 8);
 });

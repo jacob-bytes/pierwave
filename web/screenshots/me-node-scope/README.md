@@ -10,15 +10,17 @@
   「不限速」，不出现「主套餐」；
 - `node-usage-*`：5 行覆盖 in_scope = true / false、node_deleted = true /
   false、两者同时、旧后端缺字段；失效行显示低调「已失效」徽章，用量与
-  占比照常；已删除行名称仍为「已删除」；两者同时出现时各出现一次；
+  占比照常；已删除行名称仍为「已删除」，两者同时为真时只显示「已删除」
+  （删除优先），每行最多一个状态标记；
 - `node-usage-en-390-dark.png`：英文 `Out of scope` / `Deleted`；
 - `overview-*`：整页。
 
 断言（`report.json`）：限速文案与 title、不限速保持原样、`data-limited`；
-每行的 `data-scope` / `data-deleted` / 名称 / 徽章 / 用量与占比；
-徽章 11px 且取 `--muted-foreground`；已删除 + 失效文案不重复；缺字段不显示
-徽章；页面 / 卡片 / 行 / 徽章均无横向溢出、无 console 错误。共
-66 项检查，失败 0 项。
+每行的 `data-scope` / `data-deleted` / `data-status` / 名称 / 徽章 /
+用量与占比；徽章 11px 且取 `--muted-foreground`；每行徽章数量 ≤ 1；
+已删除 + 失效同时出现时只保留「已删除」；缺字段不显示徽章；页面 / 卡片 /
+行 / 徽章均无横向溢出、无 console 错误。共
+70 项检查，失败 0 项。
 
 **English**: Acceptance screenshots for the member overview at 1440 / 390 in
 dark and light themes. The speed footnote reads "51% left · Primary plan limit
@@ -26,6 +28,7 @@ dark and light themes. The speed footnote reads "51% left · Primary plan limit
 tier among all active packages; "Unlimited" is unchanged. The node-usage strip
 covers in_scope true / false, deleted rows, both flags together, and a legacy
 row without the field: out-of-scope rows get a muted 11px "Out of scope" badge
-while still showing bytes and share, and a row with both flags shows each
-label exactly once. No horizontal overflow or console errors in any scenario.
-66 checks in total, 0 failed.
+while still showing bytes and share. When both flags are true only "Deleted"
+is shown (deleted wins), so every row carries at most one status marker and at
+most one badge. No horizontal overflow or console errors in any scenario.
+70 checks in total, 0 failed.

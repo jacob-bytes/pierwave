@@ -7,7 +7,7 @@
 // - 节点用量行：
 //   * in_scope = false → 低调「已失效」徽章，用量 / 占比照常展示；
 //   * node_deleted = true → 名称「已删除」；
-//   * 两者同时出现 → 「已删除」+「已失效」各出现一次，文案不重复；
+//   * 两者同时出现 → 只显示「已删除」（删除优先），一行最多一个状态标记；
 //   * 旧后端缺 in_scope → 不显示徽章（向后兼容）；
 // - 英文 390 冒烟：Primary plan limit / Out of scope / Deleted；
 // - 所有场景无横向溢出（页面 / 卡片 / 行 / 徽章），无 console 错误。
@@ -128,7 +128,8 @@ const NODES = [
 
 /**
  * 5 行覆盖全部组合（顺序 = bytes 降序）：
- * 1 覆盖中；2 仅失效；3 已删除 + 失效；4 仅已删除；5 旧后端缺 in_scope。
+ * 1 覆盖中；2 仅失效；3 已删除 + 失效（删除优先）；4 仅已删除；
+ * 5 旧后端缺 in_scope。
  */
 const NODE_USAGE = {
   days: 7,
@@ -430,8 +431,12 @@ async function measure(page) {
             metric: text(metric),
             text: rowText,
             scope: row.getAttribute("data-scope"),
+            status: row.getAttribute("data-status"),
             deleted: row.getAttribute("data-deleted"),
             badge: text(badge),
+            badgeCount: row.querySelectorAll(
+              '[data-slot="me-node-usage-scope"]',
+            ).length,
             badgeTitle: badge?.getAttribute("title") ?? null,
             badgeFontSize: badgeStyle?.fontSize ?? null,
             badgeColor: badgeStyle?.color ?? null,
@@ -450,12 +455,12 @@ async function measure(page) {
 }
 
 const EXPECTED_ROWS = [
-  // [name, scope, deleted, badge, metric]
-  ["香港 01", "in", "false", null, "18.4 GB · 40%"],
-  ["东京 01", "out", "false", "已失效", "12.1 GB · 26%"],
-  ["已删除", "out", "true", "已失效", "8.6 GB · 19%"],
-  ["已删除", "in", "true", null, "4.2 GB · 9%"],
-  ["新加坡 01", "in", "false", null, "2.6 GB · 6%"],
+  // [name, scope, deleted, status, badge, metric]
+  ["香港 01", "in", "false", "active", null, "18.4 GB · 40%"],
+  ["东京 01", "out", "false", "out", "已失效", "12.1 GB · 26%"],
+  ["已删除", "out", "true", "deleted", null, "8.6 GB · 19%"],
+  ["已删除", "in", "true", "deleted", null, "4.2 GB · 9%"],
+  ["新加坡 01", "in", "false", "active", null, "2.6 GB · 6%"],
 ];
 
 const SPEED_TITLE_ZH = "节点实际限速取所有可用套餐中最严格的一档";
@@ -504,13 +509,15 @@ async function runView({ width, height, theme }) {
       JSON.stringify(usage.rows.map((row) => row.name)),
     );
     check(
-      `${tag}: 名称 / 作用域 / 已删除 / 徽章 / 用量占比`,
+      `${tag}: 名称 / 作用域 / 已删除 / 状态 / 徽章 / 用量占比`,
       usage.rows.every((row, index) => {
-        const [name, scope, deleted, badge, metric] = EXPECTED_ROWS[index];
+        const [name, scope, deleted, status, badge, metric] =
+          EXPECTED_ROWS[index];
         return (
           row.name === name &&
           row.scope === scope &&
           row.deleted === deleted &&
+          row.status === status &&
           row.badge === badge &&
           row.metric === metric
         );
@@ -528,24 +535,54 @@ async function runView({ width, height, theme }) {
       JSON.stringify(usage.rows.slice(1, 3)),
     );
     check(
-      `${tag}: 已删除 + 失效同时出现时文案不重复`,
-      usage.rows[2]?.deletedCount === 1 &&
-        usage.rows[2]?.outOfScopeCount === 1 &&
-        usage.rows[1]?.deletedCount === 0 &&
+      `${tag}: 两者同时为真时只显示「已删除」（删除优先）`,
+      usage.rows[2]?.status === "deleted" &&
+        usage.rows[2]?.name === "已删除" &&
+        usage.rows[2]?.badge === null &&
+        usage.rows[2]?.deletedCount === 1 &&
+        usage.rows[2]?.outOfScopeCount === 0 &&
+        usage.rows[1]?.status === "out" &&
+        usage.rows[1]?.badge === "已失效" &&
         usage.rows[1]?.outOfScopeCount === 1 &&
-        usage.rows[3]?.deletedCount === 1 &&
-        usage.rows[3]?.outOfScopeCount === 0,
+        usage.rows[3]?.status === "deleted" &&
+        usage.rows[3]?.badge === null &&
+        usage.rows[3]?.deletedCount === 1,
       JSON.stringify(
         usage.rows.map((row) => ({
           name: row.name,
+          status: row.status,
+          badge: row.badge,
           deleted: row.deletedCount,
           out: row.outOfScopeCount,
         })),
       ),
     );
     check(
+      `${tag}: 每行状态标记 / 徽章数量 ≤ 1`,
+      usage.rows.every(
+        (row) =>
+          row.badgeCount <= 1 &&
+          row.deletedCount + row.outOfScopeCount <= 1,
+      ) &&
+        usage.rows.every(
+          (row) => row.status !== "active" || row.badge === null,
+        ) &&
+        usage.badgeCount === 1,
+      JSON.stringify({
+        totalBadges: usage.badgeCount,
+        rows: usage.rows.map((row) => ({
+          name: row.name,
+          status: row.status,
+          badgeCount: row.badgeCount,
+          markers: row.deletedCount + row.outOfScopeCount,
+        })),
+      }),
+    );
+    check(
       `${tag}: 旧后端缺 in_scope 的行不显示徽章`,
-      usage.rows[4]?.badge === null && usage.badgeCount === 2,
+      usage.rows[4]?.status === "active" &&
+        usage.rows[4]?.badge === null &&
+        usage.badgeCount === 1,
       JSON.stringify({ row: usage.rows[4], badgeCount: usage.badgeCount }),
     );
     check(
@@ -683,11 +720,16 @@ async function runEnglish() {
       String(view.plan.speedTitle),
     );
     check(
-      `${tag}: 英文徽章 = Out of scope / 删除 = Deleted`,
+      `${tag}: 英文徽章 = Out of scope / 删除 = Deleted（只一个）`,
       view.usage.rows[1]?.badge === "Out of scope" &&
+        view.usage.rows[1]?.status === "out" &&
         view.usage.rows[2]?.name === "Deleted" &&
-        view.usage.rows[2]?.badge === "Out of scope",
-      JSON.stringify(view.usage.rows.map((row) => [row.name, row.badge])),
+        view.usage.rows[2]?.status === "deleted" &&
+        view.usage.rows[2]?.badge === null &&
+        view.usage.badgeCount === 1,
+      JSON.stringify(
+        view.usage.rows.map((row) => [row.name, row.status, row.badge]),
+      ),
     );
     check(
       `${tag}: 英文界面无横向溢出`,
@@ -756,14 +798,16 @@ writeFileSync(
   「不限速」，不出现「主套餐」；
 - \`node-usage-*\`：5 行覆盖 in_scope = true / false、node_deleted = true /
   false、两者同时、旧后端缺字段；失效行显示低调「已失效」徽章，用量与
-  占比照常；已删除行名称仍为「已删除」；两者同时出现时各出现一次；
+  占比照常；已删除行名称仍为「已删除」，两者同时为真时只显示「已删除」
+  （删除优先），每行最多一个状态标记；
 - \`node-usage-en-390-dark.png\`：英文 \`Out of scope\` / \`Deleted\`；
 - \`overview-*\`：整页。
 
 断言（\`report.json\`）：限速文案与 title、不限速保持原样、\`data-limited\`；
-每行的 \`data-scope\` / \`data-deleted\` / 名称 / 徽章 / 用量与占比；
-徽章 11px 且取 \`--muted-foreground\`；已删除 + 失效文案不重复；缺字段不显示
-徽章；页面 / 卡片 / 行 / 徽章均无横向溢出、无 console 错误。共
+每行的 \`data-scope\` / \`data-deleted\` / \`data-status\` / 名称 / 徽章 /
+用量与占比；徽章 11px 且取 \`--muted-foreground\`；每行徽章数量 ≤ 1；
+已删除 + 失效同时出现时只保留「已删除」；缺字段不显示徽章；页面 / 卡片 /
+行 / 徽章均无横向溢出、无 console 错误。共
 ${report.checks.length} 项检查，失败 ${failures.length} 项。
 
 **English**: Acceptance screenshots for the member overview at 1440 / 390 in
@@ -772,8 +816,9 @@ dark and light themes. The speed footnote reads "51% left · Primary plan limit
 tier among all active packages; "Unlimited" is unchanged. The node-usage strip
 covers in_scope true / false, deleted rows, both flags together, and a legacy
 row without the field: out-of-scope rows get a muted 11px "Out of scope" badge
-while still showing bytes and share, and a row with both flags shows each
-label exactly once. No horizontal overflow or console errors in any scenario.
+while still showing bytes and share. When both flags are true only "Deleted"
+is shown (deleted wins), so every row carries at most one status marker and at
+most one badge. No horizontal overflow or console errors in any scenario.
 ${report.checks.length} checks in total, ${failures.length} failed.
 `,
 );

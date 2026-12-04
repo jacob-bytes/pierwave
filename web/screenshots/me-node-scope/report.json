@@ -1,7 +1,7 @@
 {
-  "base": "http://127.0.0.1:65475",
+  "base": "http://127.0.0.1:53272",
   "dist": "web/dist",
-  "generatedAt": "2026-12-04T14:20:49.293Z",
+  "generatedAt": "2026-12-04T21:08:54.227Z",
   "screenshots": [
     "overview-1440-dark.png",
     "plan-limit-1440-dark.png",
@@ -46,24 +46,29 @@
       "detail": "[\"香港 01\",\"东京 01\",\"已删除\",\"已删除\",\"新加坡 01\"]"
     },
     {
-      "name": "1440-dark: 名称 / 作用域 / 已删除 / 徽章 / 用量占比",
+      "name": "1440-dark: 名称 / 作用域 / 已删除 / 状态 / 徽章 / 用量占比",
       "ok": true,
-      "detail": "[{\"name\":\"香港 01\",\"metric\":\"18.4 GB · 40%\",\"text\":\"香港 0118.4 GB · 40%\",\"scope\":\"in\",\"deleted\":\"false\",\"badge\":null,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":0,\"outOfScopeCount\":0,\"percent\":\"40\",\"width\":\"40%\",\"rowRight\":384.796875,\"badgeRight\":null},{\"name\":\"东京 01\",\"metric\":\"12.1 GB · 26%\",\"text\":\"东京 01已失效12.1 GB · 26%\",\"scope\":\"out\",\"deleted\":\"false\",\"badge\":\"已失效\",\"badgeTitle\":\"当前套餐已不再覆盖该节点，历史用量仍保留\",\"badgeFontSize\":\"11px\",\"badgeColor\":\"oklch(0.7 0.015 285)\",\"badgeBorderRadius\":\"4px\",\"deletedCount\":0,\"outOfScopeCount\":1,\"percent\":\"26\",\"width\":\"26%\",\"rowRight\":621.59375,\"badgeRight\":489.25},{\"name\":\"已删除\",\"metric\":\"8.6 GB · 19%\",\"text\":\"已删除已失效8.6 GB · 19%\",\"scope\":\"out\",\"deleted\":\"true\",\"badge\":\"已失效\",\"badgeTitle\":\"当前套餐已不再覆盖该节点，历史用量仍保留\",\"badgeFontSize\":\"11px\",\"badgeColor\":\"oklch(0.7 0.015 285)\",\"badgeBorderRadius\":\"4px\",\"deletedCount\":1,\"outOfScopeCount\":1,\"percent\":\"19\",\"width\":\"19%\",\"rowRight\":858.390625,\"badgeRight\":722.59375},{\"name\":\"已删除\",\"metric\":\"4.2 GB · 9%\",\"text\":\"已删除4.2 GB · 9%\",\"scope\":\"in\",\"deleted\":\"true\",\"badge\":null,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":1,\"outOfScopeCount\":0,\"percent\":\"9\",\"width\":\"9%\",\"rowRight\":1095.1875,\"badgeRight\":null},{\"name\":\"新加坡 01\",\"metric\":\"2.6 GB · 6%\",\"text\":\"新加坡 012.6 GB · 6%\",\"scope\":\"in\",\"deleted\":\"false\",\"badge\":null,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":0,\"outOfScopeCount\":0,\"percent\":\"6\",\"width\":\"6%\",\"rowRight\":1332,\"badgeRight\":null}]"
+      "detail": "[{\"name\":\"香港 01\",\"metric\":\"18.4 GB · 40%\",\"text\":\"香港 0118.4 GB · 40%\",\"scope\":\"in\",\"status\":\"active\",\"deleted\":\"false\",\"badge\":null,\"badgeCount\":0,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":0,\"outOfScopeCount\":0,\"percent\":\"40\",\"width\":\"40%\",\"rowRight\":384.796875,\"badgeRight\":null},{\"name\":\"东京 01\",\"metric\":\"12.1 GB · 26%\",\"text\":\"东京 01已失效12.1 GB · 26%\",\"scope\":\"out\",\"status\":\"out\",\"deleted\":\"false\",\"badge\":\"已失效\",\"badgeCount\":1,\"badgeTitle\":\"当前套餐已不再覆盖该节点，历史用量仍保留\",\"badgeFontSize\":\"11px\",\"badgeColor\":\"oklch(0.7 0.015 285)\",\"badgeBorderRadius\":\"4px\",\"deletedCount\":0,\"outOfScopeCount\":1,\"percent\":\"26\",\"width\":\"26%\",\"rowRight\":621.59375,\"badgeRight\":489.25},{\"name\":\"已删除\",\"metric\":\"8.6 GB · 19%\",\"text\":\"已删除8.6 GB · 19%\",\"scope\":\"out\",\"status\":\"deleted\",\"deleted\":\"true\",\"badge\":null,\"badgeCount\":0,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":1,\"outOfScopeCount\":0,\"percent\":\"19\",\"width\":\"19%\",\"rowRight\":858.390625,\"badgeRight\":null},{\"name\":\"已删除\",\"metric\":\"4.2 GB · 9%\",\"text\":\"已删除4.2 GB · 9%\",\"scope\":\"in\",\"status\":\"deleted\",\"deleted\":\"true\",\"badge\":null,\"badgeCount\":0,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":1,\"outOfScopeCount\":0,\"percent\":\"9\",\"width\":\"9%\",\"rowRight\":1095.1875,\"badgeRight\":null},{\"name\":\"新加坡 01\",\"metric\":\"2.6 GB · 6%\",\"text\":\"新加坡 012.6 GB · 6%\",\"scope\":\"in\",\"status\":\"active\",\"deleted\":\"false\",\"badge\":null,\"badgeCount\":0,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":0,\"outOfScopeCount\":0,\"percent\":\"6\",\"width\":\"6%\",\"rowRight\":1332,\"badgeRight\":null}]"
     },
     {
       "name": "1440-dark: 失效行仍显示用量与占比",
       "ok": true,
-      "detail": "[{\"name\":\"东京 01\",\"metric\":\"12.1 GB · 26%\",\"text\":\"东京 01已失效12.1 GB · 26%\",\"scope\":\"out\",\"deleted\":\"false\",\"badge\":\"已失效\",\"badgeTitle\":\"当前套餐已不再覆盖该节点，历史用量仍保留\",\"badgeFontSize\":\"11px\",\"badgeColor\":\"oklch(0.7 0.015 285)\",\"badgeBorderRadius\":\"4px\",\"deletedCount\":0,\"outOfScopeCount\":1,\"percent\":\"26\",\"width\":\"26%\",\"rowRight\":621.59375,\"badgeRight\":489.25},{\"name\":\"已删除\",\"metric\":\"8.6 GB · 19%\",\"text\":\"已删除已失效8.6 GB · 19%\",\"scope\":\"out\",\"deleted\":\"true\",\"badge\":\"已失效\",\"badgeTitle\":\"当前套餐已不再覆盖该节点，历史用量仍保留\",\"badgeFontSize\":\"11px\",\"badgeColor\":\"oklch(0.7 0.015 285)\",\"badgeBorderRadius\":\"4px\",\"deletedCount\":1,\"outOfScopeCount\":1,\"percent\":\"19\",\"width\":\"19%\",\"rowRight\":858.390625,\"badgeRight\":722.59375}]"
+      "detail": "[{\"name\":\"东京 01\",\"metric\":\"12.1 GB · 26%\",\"text\":\"东京 01已失效12.1 GB · 26%\",\"scope\":\"out\",\"status\":\"out\",\"deleted\":\"false\",\"badge\":\"已失效\",\"badgeCount\":1,\"badgeTitle\":\"当前套餐已不再覆盖该节点，历史用量仍保留\",\"badgeFontSize\":\"11px\",\"badgeColor\":\"oklch(0.7 0.015 285)\",\"badgeBorderRadius\":\"4px\",\"deletedCount\":0,\"outOfScopeCount\":1,\"percent\":\"26\",\"width\":\"26%\",\"rowRight\":621.59375,\"badgeRight\":489.25},{\"name\":\"已删除\",\"metric\":\"8.6 GB · 19%\",\"text\":\"已删除8.6 GB · 19%\",\"scope\":\"out\",\"status\":\"deleted\",\"deleted\":\"true\",\"badge\":null,\"badgeCount\":0,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":1,\"outOfScopeCount\":0,\"percent\":\"19\",\"width\":\"19%\",\"rowRight\":858.390625,\"badgeRight\":null}]"
     },
     {
-      "name": "1440-dark: 已删除 + 失效同时出现时文案不重复",
+      "name": "1440-dark: 两者同时为真时只显示「已删除」（删除优先）",
       "ok": true,
-      "detail": "[{\"name\":\"香港 01\",\"deleted\":0,\"out\":0},{\"name\":\"东京 01\",\"deleted\":0,\"out\":1},{\"name\":\"已删除\",\"deleted\":1,\"out\":1},{\"name\":\"已删除\",\"deleted\":1,\"out\":0},{\"name\":\"新加坡 01\",\"deleted\":0,\"out\":0}]"
+      "detail": "[{\"name\":\"香港 01\",\"status\":\"active\",\"badge\":null,\"deleted\":0,\"out\":0},{\"name\":\"东京 01\",\"status\":\"out\",\"badge\":\"已失效\",\"deleted\":0,\"out\":1},{\"name\":\"已删除\",\"status\":\"deleted\",\"badge\":null,\"deleted\":1,\"out\":0},{\"name\":\"已删除\",\"status\":\"deleted\",\"badge\":null,\"deleted\":1,\"out\":0},{\"name\":\"新加坡 01\",\"status\":\"active\",\"badge\":null,\"deleted\":0,\"out\":0}]"
+    },
+    {
+      "name": "1440-dark: 每行状态标记 / 徽章数量 ≤ 1",
+      "ok": true,
+      "detail": "{\"totalBadges\":1,\"rows\":[{\"name\":\"香港 01\",\"status\":\"active\",\"badgeCount\":0,\"markers\":0},{\"name\":\"东京 01\",\"status\":\"out\",\"badgeCount\":1,\"markers\":1},{\"name\":\"已删除\",\"status\":\"deleted\",\"badgeCount\":0,\"markers\":1},{\"name\":\"已删除\",\"status\":\"deleted\",\"badgeCount\":0,\"markers\":1},{\"name\":\"新加坡 01\",\"status\":\"active\",\"badgeCount\":0,\"markers\":0}]}"
     },
     {
       "name": "1440-dark: 旧后端缺 in_scope 的行不显示徽章",
       "ok": true,
-      "detail": "{\"row\":{\"name\":\"新加坡 01\",\"metric\":\"2.6 GB · 6%\",\"text\":\"新加坡 012.6 GB · 6%\",\"scope\":\"in\",\"deleted\":\"false\",\"badge\":null,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":0,\"outOfScopeCount\":0,\"percent\":\"6\",\"width\":\"6%\",\"rowRight\":1332,\"badgeRight\":null},\"badgeCount\":2}"
+      "detail": "{\"row\":{\"name\":\"新加坡 01\",\"metric\":\"2.6 GB · 6%\",\"text\":\"新加坡 012.6 GB · 6%\",\"scope\":\"in\",\"status\":\"active\",\"deleted\":\"false\",\"badge\":null,\"badgeCount\":0,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":0,\"outOfScopeCount\":0,\"percent\":\"6\",\"width\":\"6%\",\"rowRight\":1332,\"badgeRight\":null},\"badgeCount\":1}"
     },
     {
       "name": "1440-dark: 徽章低调（11px / muted）",
@@ -78,7 +83,7 @@
     {
       "name": "1440-dark: 用量卡 / 行 / 徽章不超出卡片",
       "ok": true,
-      "detail": "{\"card\":{\"left\":148,\"right\":1348,\"width\":1200,\"height\":102.59375,\"scrollWidth\":1200,\"clientWidth\":1200},\"rows\":[[384.796875,null],[621.59375,489.25],[858.390625,722.59375],[1095.1875,null],[1332,null]]}"
+      "detail": "{\"card\":{\"left\":148,\"right\":1348,\"width\":1200,\"height\":102.59375,\"scrollWidth\":1200,\"clientWidth\":1200},\"rows\":[[384.796875,null],[621.59375,489.25],[858.390625,null],[1095.1875,null],[1332,null]]}"
     },
     {
       "name": "1440-dark: 套餐卡不横向溢出",
@@ -116,24 +121,29 @@
       "detail": "[\"香港 01\",\"东京 01\",\"已删除\",\"已删除\",\"新加坡 01\"]"
     },
     {
-      "name": "390-dark: 名称 / 作用域 / 已删除 / 徽章 / 用量占比",
+      "name": "390-dark: 名称 / 作用域 / 已删除 / 状态 / 徽章 / 用量占比",
       "ok": true,
-      "detail": "[{\"name\":\"香港 01\",\"metric\":\"18.4 GB · 40%\",\"text\":\"香港 0118.4 GB · 40%\",\"scope\":\"in\",\"deleted\":\"false\",\"badge\":null,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":0,\"outOfScopeCount\":0,\"percent\":\"40\",\"width\":\"40%\",\"rowRight\":350,\"badgeRight\":null},{\"name\":\"东京 01\",\"metric\":\"12.1 GB · 26%\",\"text\":\"东京 01已失效12.1 GB · 26%\",\"scope\":\"out\",\"deleted\":\"false\",\"badge\":\"已失效\",\"badgeTitle\":\"当前套餐已不再覆盖该节点，历史用量仍保留\",\"badgeFontSize\":\"11px\",\"badgeColor\":\"oklch(0.7 0.015 285)\",\"badgeBorderRadius\":\"4px\",\"deletedCount\":0,\"outOfScopeCount\":1,\"percent\":\"26\",\"width\":\"26%\",\"rowRight\":350,\"badgeRight\":128.453125},{\"name\":\"已删除\",\"metric\":\"8.6 GB · 19%\",\"text\":\"已删除已失效8.6 GB · 19%\",\"scope\":\"out\",\"deleted\":\"true\",\"badge\":\"已失效\",\"badgeTitle\":\"当前套餐已不再覆盖该节点，历史用量仍保留\",\"badgeFontSize\":\"11px\",\"badgeColor\":\"oklch(0.7 0.015 285)\",\"badgeBorderRadius\":\"4px\",\"deletedCount\":1,\"outOfScopeCount\":1,\"percent\":\"19\",\"width\":\"19%\",\"rowRight\":350,\"badgeRight\":125},{\"name\":\"已删除\",\"metric\":\"4.2 GB · 9%\",\"text\":\"已删除4.2 GB · 9%\",\"scope\":\"in\",\"deleted\":\"true\",\"badge\":null,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":1,\"outOfScopeCount\":0,\"percent\":\"9\",\"width\":\"9%\",\"rowRight\":350,\"badgeRight\":null},{\"name\":\"新加坡 01\",\"metric\":\"2.6 GB · 6%\",\"text\":\"新加坡 012.6 GB · 6%\",\"scope\":\"in\",\"deleted\":\"false\",\"badge\":null,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":0,\"outOfScopeCount\":0,\"percent\":\"6\",\"width\":\"6%\",\"rowRight\":350,\"badgeRight\":null}]"
+      "detail": "[{\"name\":\"香港 01\",\"metric\":\"18.4 GB · 40%\",\"text\":\"香港 0118.4 GB · 40%\",\"scope\":\"in\",\"status\":\"active\",\"deleted\":\"false\",\"badge\":null,\"badgeCount\":0,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":0,\"outOfScopeCount\":0,\"percent\":\"40\",\"width\":\"40%\",\"rowRight\":350,\"badgeRight\":null},{\"name\":\"东京 01\",\"metric\":\"12.1 GB · 26%\",\"text\":\"东京 01已失效12.1 GB · 26%\",\"scope\":\"out\",\"status\":\"out\",\"deleted\":\"false\",\"badge\":\"已失效\",\"badgeCount\":1,\"badgeTitle\":\"当前套餐已不再覆盖该节点，历史用量仍保留\",\"badgeFontSize\":\"11px\",\"badgeColor\":\"oklch(0.7 0.015 285)\",\"badgeBorderRadius\":\"4px\",\"deletedCount\":0,\"outOfScopeCount\":1,\"percent\":\"26\",\"width\":\"26%\",\"rowRight\":350,\"badgeRight\":128.453125},{\"name\":\"已删除\",\"metric\":\"8.6 GB · 19%\",\"text\":\"已删除8.6 GB · 19%\",\"scope\":\"out\",\"status\":\"deleted\",\"deleted\":\"true\",\"badge\":null,\"badgeCount\":0,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":1,\"outOfScopeCount\":0,\"percent\":\"19\",\"width\":\"19%\",\"rowRight\":350,\"badgeRight\":null},{\"name\":\"已删除\",\"metric\":\"4.2 GB · 9%\",\"text\":\"已删除4.2 GB · 9%\",\"scope\":\"in\",\"status\":\"deleted\",\"deleted\":\"true\",\"badge\":null,\"badgeCount\":0,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":1,\"outOfScopeCount\":0,\"percent\":\"9\",\"width\":\"9%\",\"rowRight\":350,\"badgeRight\":null},{\"name\":\"新加坡 01\",\"metric\":\"2.6 GB · 6%\",\"text\":\"新加坡 012.6 GB · 6%\",\"scope\":\"in\",\"status\":\"active\",\"deleted\":\"false\",\"badge\":null,\"badgeCount\":0,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":0,\"outOfScopeCount\":0,\"percent\":\"6\",\"width\":\"6%\",\"rowRight\":350,\"badgeRight\":null}]"
     },
     {
       "name": "390-dark: 失效行仍显示用量与占比",
       "ok": true,
-      "detail": "[{\"name\":\"东京 01\",\"metric\":\"12.1 GB · 26%\",\"text\":\"东京 01已失效12.1 GB · 26%\",\"scope\":\"out\",\"deleted\":\"false\",\"badge\":\"已失效\",\"badgeTitle\":\"当前套餐已不再覆盖该节点，历史用量仍保留\",\"badgeFontSize\":\"11px\",\"badgeColor\":\"oklch(0.7 0.015 285)\",\"badgeBorderRadius\":\"4px\",\"deletedCount\":0,\"outOfScopeCount\":1,\"percent\":\"26\",\"width\":\"26%\",\"rowRight\":350,\"badgeRight\":128.453125},{\"name\":\"已删除\",\"metric\":\"8.6 GB · 19%\",\"text\":\"已删除已失效8.6 GB · 19%\",\"scope\":\"out\",\"deleted\":\"true\",\"badge\":\"已失效\",\"badgeTitle\":\"当前套餐已不再覆盖该节点，历史用量仍保留\",\"badgeFontSize\":\"11px\",\"badgeColor\":\"oklch(0.7 0.015 285)\",\"badgeBorderRadius\":\"4px\",\"deletedCount\":1,\"outOfScopeCount\":1,\"percent\":\"19\",\"width\":\"19%\",\"rowRight\":350,\"badgeRight\":125}]"
+      "detail": "[{\"name\":\"东京 01\",\"metric\":\"12.1 GB · 26%\",\"text\":\"东京 01已失效12.1 GB · 26%\",\"scope\":\"out\",\"status\":\"out\",\"deleted\":\"false\",\"badge\":\"已失效\",\"badgeCount\":1,\"badgeTitle\":\"当前套餐已不再覆盖该节点，历史用量仍保留\",\"badgeFontSize\":\"11px\",\"badgeColor\":\"oklch(0.7 0.015 285)\",\"badgeBorderRadius\":\"4px\",\"deletedCount\":0,\"outOfScopeCount\":1,\"percent\":\"26\",\"width\":\"26%\",\"rowRight\":350,\"badgeRight\":128.453125},{\"name\":\"已删除\",\"metric\":\"8.6 GB · 19%\",\"text\":\"已删除8.6 GB · 19%\",\"scope\":\"out\",\"status\":\"deleted\",\"deleted\":\"true\",\"badge\":null,\"badgeCount\":0,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":1,\"outOfScopeCount\":0,\"percent\":\"19\",\"width\":\"19%\",\"rowRight\":350,\"badgeRight\":null}]"
     },
     {
-      "name": "390-dark: 已删除 + 失效同时出现时文案不重复",
+      "name": "390-dark: 两者同时为真时只显示「已删除」（删除优先）",
       "ok": true,
-      "detail": "[{\"name\":\"香港 01\",\"deleted\":0,\"out\":0},{\"name\":\"东京 01\",\"deleted\":0,\"out\":1},{\"name\":\"已删除\",\"deleted\":1,\"out\":1},{\"name\":\"已删除\",\"deleted\":1,\"out\":0},{\"name\":\"新加坡 01\",\"deleted\":0,\"out\":0}]"
+      "detail": "[{\"name\":\"香港 01\",\"status\":\"active\",\"badge\":null,\"deleted\":0,\"out\":0},{\"name\":\"东京 01\",\"status\":\"out\",\"badge\":\"已失效\",\"deleted\":0,\"out\":1},{\"name\":\"已删除\",\"status\":\"deleted\",\"badge\":null,\"deleted\":1,\"out\":0},{\"name\":\"已删除\",\"status\":\"deleted\",\"badge\":null,\"deleted\":1,\"out\":0},{\"name\":\"新加坡 01\",\"status\":\"active\",\"badge\":null,\"deleted\":0,\"out\":0}]"
+    },
+    {
+      "name": "390-dark: 每行状态标记 / 徽章数量 ≤ 1",
+      "ok": true,
+      "detail": "{\"totalBadges\":1,\"rows\":[{\"name\":\"香港 01\",\"status\":\"active\",\"badgeCount\":0,\"markers\":0},{\"name\":\"东京 01\",\"status\":\"out\",\"badgeCount\":1,\"markers\":1},{\"name\":\"已删除\",\"status\":\"deleted\",\"badgeCount\":0,\"markers\":1},{\"name\":\"已删除\",\"status\":\"deleted\",\"badgeCount\":0,\"markers\":1},{\"name\":\"新加坡 01\",\"status\":\"active\",\"badgeCount\":0,\"markers\":0}]}"
     },
     {
       "name": "390-dark: 旧后端缺 in_scope 的行不显示徽章",
       "ok": true,
-      "detail": "{\"row\":{\"name\":\"新加坡 01\",\"metric\":\"2.6 GB · 6%\",\"text\":\"新加坡 012.6 GB · 6%\",\"scope\":\"in\",\"deleted\":\"false\",\"badge\":null,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":0,\"outOfScopeCount\":0,\"percent\":\"6\",\"width\":\"6%\",\"rowRight\":350,\"badgeRight\":null},\"badgeCount\":2}"
+      "detail": "{\"row\":{\"name\":\"新加坡 01\",\"metric\":\"2.6 GB · 6%\",\"text\":\"新加坡 012.6 GB · 6%\",\"scope\":\"in\",\"status\":\"active\",\"deleted\":\"false\",\"badge\":null,\"badgeCount\":0,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":0,\"outOfScopeCount\":0,\"percent\":\"6\",\"width\":\"6%\",\"rowRight\":350,\"badgeRight\":null},\"badgeCount\":1}"
     },
     {
       "name": "390-dark: 徽章低调（11px / muted）",
@@ -148,7 +158,7 @@
     {
       "name": "390-dark: 用量卡 / 行 / 徽章不超出卡片",
       "ok": true,
-      "detail": "{\"card\":{\"left\":24,\"right\":366,\"width\":342,\"height\":269.96875,\"scrollWidth\":342,\"clientWidth\":342},\"rows\":[[350,null],[350,128.453125],[350,125],[350,null],[350,null]]}"
+      "detail": "{\"card\":{\"left\":24,\"right\":366,\"width\":342,\"height\":268.96875,\"scrollWidth\":342,\"clientWidth\":342},\"rows\":[[350,null],[350,128.453125],[350,null],[350,null],[350,null]]}"
     },
     {
       "name": "390-dark: 套餐卡不横向溢出",
@@ -186,24 +196,29 @@
       "detail": "[\"香港 01\",\"东京 01\",\"已删除\",\"已删除\",\"新加坡 01\"]"
     },
     {
-      "name": "1440-light: 名称 / 作用域 / 已删除 / 徽章 / 用量占比",
+      "name": "1440-light: 名称 / 作用域 / 已删除 / 状态 / 徽章 / 用量占比",
       "ok": true,
-      "detail": "[{\"name\":\"香港 01\",\"metric\":\"18.4 GB · 40%\",\"text\":\"香港 0118.4 GB · 40%\",\"scope\":\"in\",\"deleted\":\"false\",\"badge\":null,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":0,\"outOfScopeCount\":0,\"percent\":\"40\",\"width\":\"40%\",\"rowRight\":384.796875,\"badgeRight\":null},{\"name\":\"东京 01\",\"metric\":\"12.1 GB · 26%\",\"text\":\"东京 01已失效12.1 GB · 26%\",\"scope\":\"out\",\"deleted\":\"false\",\"badge\":\"已失效\",\"badgeTitle\":\"当前套餐已不再覆盖该节点，历史用量仍保留\",\"badgeFontSize\":\"11px\",\"badgeColor\":\"oklch(0.52 0.035 265.1)\",\"badgeBorderRadius\":\"4px\",\"deletedCount\":0,\"outOfScopeCount\":1,\"percent\":\"26\",\"width\":\"26%\",\"rowRight\":621.59375,\"badgeRight\":489.25},{\"name\":\"已删除\",\"metric\":\"8.6 GB · 19%\",\"text\":\"已删除已失效8.6 GB · 19%\",\"scope\":\"out\",\"deleted\":\"true\",\"badge\":\"已失效\",\"badgeTitle\":\"当前套餐已不再覆盖该节点，历史用量仍保留\",\"badgeFontSize\":\"11px\",\"badgeColor\":\"oklch(0.52 0.035 265.1)\",\"badgeBorderRadius\":\"4px\",\"deletedCount\":1,\"outOfScopeCount\":1,\"percent\":\"19\",\"width\":\"19%\",\"rowRight\":858.390625,\"badgeRight\":722.59375},{\"name\":\"已删除\",\"metric\":\"4.2 GB · 9%\",\"text\":\"已删除4.2 GB · 9%\",\"scope\":\"in\",\"deleted\":\"true\",\"badge\":null,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":1,\"outOfScopeCount\":0,\"percent\":\"9\",\"width\":\"9%\",\"rowRight\":1095.1875,\"badgeRight\":null},{\"name\":\"新加坡 01\",\"metric\":\"2.6 GB · 6%\",\"text\":\"新加坡 012.6 GB · 6%\",\"scope\":\"in\",\"deleted\":\"false\",\"badge\":null,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":0,\"outOfScopeCount\":0,\"percent\":\"6\",\"width\":\"6%\",\"rowRight\":1332,\"badgeRight\":null}]"
+      "detail": "[{\"name\":\"香港 01\",\"metric\":\"18.4 GB · 40%\",\"text\":\"香港 0118.4 GB · 40%\",\"scope\":\"in\",\"status\":\"active\",\"deleted\":\"false\",\"badge\":null,\"badgeCount\":0,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":0,\"outOfScopeCount\":0,\"percent\":\"40\",\"width\":\"40%\",\"rowRight\":384.796875,\"badgeRight\":null},{\"name\":\"东京 01\",\"metric\":\"12.1 GB · 26%\",\"text\":\"东京 01已失效12.1 GB · 26%\",\"scope\":\"out\",\"status\":\"out\",\"deleted\":\"false\",\"badge\":\"已失效\",\"badgeCount\":1,\"badgeTitle\":\"当前套餐已不再覆盖该节点，历史用量仍保留\",\"badgeFontSize\":\"11px\",\"badgeColor\":\"oklch(0.52 0.035 265.1)\",\"badgeBorderRadius\":\"4px\",\"deletedCount\":0,\"outOfScopeCount\":1,\"percent\":\"26\",\"width\":\"26%\",\"rowRight\":621.59375,\"badgeRight\":489.25},{\"name\":\"已删除\",\"metric\":\"8.6 GB · 19%\",\"text\":\"已删除8.6 GB · 19%\",\"scope\":\"out\",\"status\":\"deleted\",\"deleted\":\"true\",\"badge\":null,\"badgeCount\":0,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":1,\"outOfScopeCount\":0,\"percent\":\"19\",\"width\":\"19%\",\"rowRight\":858.390625,\"badgeRight\":null},{\"name\":\"已删除\",\"metric\":\"4.2 GB · 9%\",\"text\":\"已删除4.2 GB · 9%\",\"scope\":\"in\",\"status\":\"deleted\",\"deleted\":\"true\",\"badge\":null,\"badgeCount\":0,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":1,\"outOfScopeCount\":0,\"percent\":\"9\",\"width\":\"9%\",\"rowRight\":1095.1875,\"badgeRight\":null},{\"name\":\"新加坡 01\",\"metric\":\"2.6 GB · 6%\",\"text\":\"新加坡 012.6 GB · 6%\",\"scope\":\"in\",\"status\":\"active\",\"deleted\":\"false\",\"badge\":null,\"badgeCount\":0,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":0,\"outOfScopeCount\":0,\"percent\":\"6\",\"width\":\"6%\",\"rowRight\":1332,\"badgeRight\":null}]"
     },
     {
       "name": "1440-light: 失效行仍显示用量与占比",
       "ok": true,
-      "detail": "[{\"name\":\"东京 01\",\"metric\":\"12.1 GB · 26%\",\"text\":\"东京 01已失效12.1 GB · 26%\",\"scope\":\"out\",\"deleted\":\"false\",\"badge\":\"已失效\",\"badgeTitle\":\"当前套餐已不再覆盖该节点，历史用量仍保留\",\"badgeFontSize\":\"11px\",\"badgeColor\":\"oklch(0.52 0.035 265.1)\",\"badgeBorderRadius\":\"4px\",\"deletedCount\":0,\"outOfScopeCount\":1,\"percent\":\"26\",\"width\":\"26%\",\"rowRight\":621.59375,\"badgeRight\":489.25},{\"name\":\"已删除\",\"metric\":\"8.6 GB · 19%\",\"text\":\"已删除已失效8.6 GB · 19%\",\"scope\":\"out\",\"deleted\":\"true\",\"badge\":\"已失效\",\"badgeTitle\":\"当前套餐已不再覆盖该节点，历史用量仍保留\",\"badgeFontSize\":\"11px\",\"badgeColor\":\"oklch(0.52 0.035 265.1)\",\"badgeBorderRadius\":\"4px\",\"deletedCount\":1,\"outOfScopeCount\":1,\"percent\":\"19\",\"width\":\"19%\",\"rowRight\":858.390625,\"badgeRight\":722.59375}]"
+      "detail": "[{\"name\":\"东京 01\",\"metric\":\"12.1 GB · 26%\",\"text\":\"东京 01已失效12.1 GB · 26%\",\"scope\":\"out\",\"status\":\"out\",\"deleted\":\"false\",\"badge\":\"已失效\",\"badgeCount\":1,\"badgeTitle\":\"当前套餐已不再覆盖该节点，历史用量仍保留\",\"badgeFontSize\":\"11px\",\"badgeColor\":\"oklch(0.52 0.035 265.1)\",\"badgeBorderRadius\":\"4px\",\"deletedCount\":0,\"outOfScopeCount\":1,\"percent\":\"26\",\"width\":\"26%\",\"rowRight\":621.59375,\"badgeRight\":489.25},{\"name\":\"已删除\",\"metric\":\"8.6 GB · 19%\",\"text\":\"已删除8.6 GB · 19%\",\"scope\":\"out\",\"status\":\"deleted\",\"deleted\":\"true\",\"badge\":null,\"badgeCount\":0,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":1,\"outOfScopeCount\":0,\"percent\":\"19\",\"width\":\"19%\",\"rowRight\":858.390625,\"badgeRight\":null}]"
     },
     {
-      "name": "1440-light: 已删除 + 失效同时出现时文案不重复",
+      "name": "1440-light: 两者同时为真时只显示「已删除」（删除优先）",
       "ok": true,
-      "detail": "[{\"name\":\"香港 01\",\"deleted\":0,\"out\":0},{\"name\":\"东京 01\",\"deleted\":0,\"out\":1},{\"name\":\"已删除\",\"deleted\":1,\"out\":1},{\"name\":\"已删除\",\"deleted\":1,\"out\":0},{\"name\":\"新加坡 01\",\"deleted\":0,\"out\":0}]"
+      "detail": "[{\"name\":\"香港 01\",\"status\":\"active\",\"badge\":null,\"deleted\":0,\"out\":0},{\"name\":\"东京 01\",\"status\":\"out\",\"badge\":\"已失效\",\"deleted\":0,\"out\":1},{\"name\":\"已删除\",\"status\":\"deleted\",\"badge\":null,\"deleted\":1,\"out\":0},{\"name\":\"已删除\",\"status\":\"deleted\",\"badge\":null,\"deleted\":1,\"out\":0},{\"name\":\"新加坡 01\",\"status\":\"active\",\"badge\":null,\"deleted\":0,\"out\":0}]"
+    },
+    {
+      "name": "1440-light: 每行状态标记 / 徽章数量 ≤ 1",
+      "ok": true,
+      "detail": "{\"totalBadges\":1,\"rows\":[{\"name\":\"香港 01\",\"status\":\"active\",\"badgeCount\":0,\"markers\":0},{\"name\":\"东京 01\",\"status\":\"out\",\"badgeCount\":1,\"markers\":1},{\"name\":\"已删除\",\"status\":\"deleted\",\"badgeCount\":0,\"markers\":1},{\"name\":\"已删除\",\"status\":\"deleted\",\"badgeCount\":0,\"markers\":1},{\"name\":\"新加坡 01\",\"status\":\"active\",\"badgeCount\":0,\"markers\":0}]}"
     },
     {
       "name": "1440-light: 旧后端缺 in_scope 的行不显示徽章",
       "ok": true,
-      "detail": "{\"row\":{\"name\":\"新加坡 01\",\"metric\":\"2.6 GB · 6%\",\"text\":\"新加坡 012.6 GB · 6%\",\"scope\":\"in\",\"deleted\":\"false\",\"badge\":null,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":0,\"outOfScopeCount\":0,\"percent\":\"6\",\"width\":\"6%\",\"rowRight\":1332,\"badgeRight\":null},\"badgeCount\":2}"
+      "detail": "{\"row\":{\"name\":\"新加坡 01\",\"metric\":\"2.6 GB · 6%\",\"text\":\"新加坡 012.6 GB · 6%\",\"scope\":\"in\",\"status\":\"active\",\"deleted\":\"false\",\"badge\":null,\"badgeCount\":0,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":0,\"outOfScopeCount\":0,\"percent\":\"6\",\"width\":\"6%\",\"rowRight\":1332,\"badgeRight\":null},\"badgeCount\":1}"
     },
     {
       "name": "1440-light: 徽章低调（11px / muted）",
@@ -218,7 +233,7 @@
     {
       "name": "1440-light: 用量卡 / 行 / 徽章不超出卡片",
       "ok": true,
-      "detail": "{\"card\":{\"left\":148,\"right\":1348,\"width\":1200,\"height\":102.59375,\"scrollWidth\":1200,\"clientWidth\":1200},\"rows\":[[384.796875,null],[621.59375,489.25],[858.390625,722.59375],[1095.1875,null],[1332,null]]}"
+      "detail": "{\"card\":{\"left\":148,\"right\":1348,\"width\":1200,\"height\":102.59375,\"scrollWidth\":1200,\"clientWidth\":1200},\"rows\":[[384.796875,null],[621.59375,489.25],[858.390625,null],[1095.1875,null],[1332,null]]}"
     },
     {
       "name": "1440-light: 套餐卡不横向溢出",
@@ -256,24 +271,29 @@
       "detail": "[\"香港 01\",\"东京 01\",\"已删除\",\"已删除\",\"新加坡 01\"]"
     },
     {
-      "name": "390-light: 名称 / 作用域 / 已删除 / 徽章 / 用量占比",
+      "name": "390-light: 名称 / 作用域 / 已删除 / 状态 / 徽章 / 用量占比",
       "ok": true,
-      "detail": "[{\"name\":\"香港 01\",\"metric\":\"18.4 GB · 40%\",\"text\":\"香港 0118.4 GB · 40%\",\"scope\":\"in\",\"deleted\":\"false\",\"badge\":null,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":0,\"outOfScopeCount\":0,\"percent\":\"40\",\"width\":\"40%\",\"rowRight\":350,\"badgeRight\":null},{\"name\":\"东京 01\",\"metric\":\"12.1 GB · 26%\",\"text\":\"东京 01已失效12.1 GB · 26%\",\"scope\":\"out\",\"deleted\":\"false\",\"badge\":\"已失效\",\"badgeTitle\":\"当前套餐已不再覆盖该节点，历史用量仍保留\",\"badgeFontSize\":\"11px\",\"badgeColor\":\"oklch(0.52 0.035 265.1)\",\"badgeBorderRadius\":\"4px\",\"deletedCount\":0,\"outOfScopeCount\":1,\"percent\":\"26\",\"width\":\"26%\",\"rowRight\":350,\"badgeRight\":128.453125},{\"name\":\"已删除\",\"metric\":\"8.6 GB · 19%\",\"text\":\"已删除已失效8.6 GB · 19%\",\"scope\":\"out\",\"deleted\":\"true\",\"badge\":\"已失效\",\"badgeTitle\":\"当前套餐已不再覆盖该节点，历史用量仍保留\",\"badgeFontSize\":\"11px\",\"badgeColor\":\"oklch(0.52 0.035 265.1)\",\"badgeBorderRadius\":\"4px\",\"deletedCount\":1,\"outOfScopeCount\":1,\"percent\":\"19\",\"width\":\"19%\",\"rowRight\":350,\"badgeRight\":125},{\"name\":\"已删除\",\"metric\":\"4.2 GB · 9%\",\"text\":\"已删除4.2 GB · 9%\",\"scope\":\"in\",\"deleted\":\"true\",\"badge\":null,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":1,\"outOfScopeCount\":0,\"percent\":\"9\",\"width\":\"9%\",\"rowRight\":350,\"badgeRight\":null},{\"name\":\"新加坡 01\",\"metric\":\"2.6 GB · 6%\",\"text\":\"新加坡 012.6 GB · 6%\",\"scope\":\"in\",\"deleted\":\"false\",\"badge\":null,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":0,\"outOfScopeCount\":0,\"percent\":\"6\",\"width\":\"6%\",\"rowRight\":350,\"badgeRight\":null}]"
+      "detail": "[{\"name\":\"香港 01\",\"metric\":\"18.4 GB · 40%\",\"text\":\"香港 0118.4 GB · 40%\",\"scope\":\"in\",\"status\":\"active\",\"deleted\":\"false\",\"badge\":null,\"badgeCount\":0,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":0,\"outOfScopeCount\":0,\"percent\":\"40\",\"width\":\"40%\",\"rowRight\":350,\"badgeRight\":null},{\"name\":\"东京 01\",\"metric\":\"12.1 GB · 26%\",\"text\":\"东京 01已失效12.1 GB · 26%\",\"scope\":\"out\",\"status\":\"out\",\"deleted\":\"false\",\"badge\":\"已失效\",\"badgeCount\":1,\"badgeTitle\":\"当前套餐已不再覆盖该节点，历史用量仍保留\",\"badgeFontSize\":\"11px\",\"badgeColor\":\"oklch(0.52 0.035 265.1)\",\"badgeBorderRadius\":\"4px\",\"deletedCount\":0,\"outOfScopeCount\":1,\"percent\":\"26\",\"width\":\"26%\",\"rowRight\":350,\"badgeRight\":128.453125},{\"name\":\"已删除\",\"metric\":\"8.6 GB · 19%\",\"text\":\"已删除8.6 GB · 19%\",\"scope\":\"out\",\"status\":\"deleted\",\"deleted\":\"true\",\"badge\":null,\"badgeCount\":0,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":1,\"outOfScopeCount\":0,\"percent\":\"19\",\"width\":\"19%\",\"rowRight\":350,\"badgeRight\":null},{\"name\":\"已删除\",\"metric\":\"4.2 GB · 9%\",\"text\":\"已删除4.2 GB · 9%\",\"scope\":\"in\",\"status\":\"deleted\",\"deleted\":\"true\",\"badge\":null,\"badgeCount\":0,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":1,\"outOfScopeCount\":0,\"percent\":\"9\",\"width\":\"9%\",\"rowRight\":350,\"badgeRight\":null},{\"name\":\"新加坡 01\",\"metric\":\"2.6 GB · 6%\",\"text\":\"新加坡 012.6 GB · 6%\",\"scope\":\"in\",\"status\":\"active\",\"deleted\":\"false\",\"badge\":null,\"badgeCount\":0,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":0,\"outOfScopeCount\":0,\"percent\":\"6\",\"width\":\"6%\",\"rowRight\":350,\"badgeRight\":null}]"
     },
     {
       "name": "390-light: 失效行仍显示用量与占比",
       "ok": true,
-      "detail": "[{\"name\":\"东京 01\",\"metric\":\"12.1 GB · 26%\",\"text\":\"东京 01已失效12.1 GB · 26%\",\"scope\":\"out\",\"deleted\":\"false\",\"badge\":\"已失效\",\"badgeTitle\":\"当前套餐已不再覆盖该节点，历史用量仍保留\",\"badgeFontSize\":\"11px\",\"badgeColor\":\"oklch(0.52 0.035 265.1)\",\"badgeBorderRadius\":\"4px\",\"deletedCount\":0,\"outOfScopeCount\":1,\"percent\":\"26\",\"width\":\"26%\",\"rowRight\":350,\"badgeRight\":128.453125},{\"name\":\"已删除\",\"metric\":\"8.6 GB · 19%\",\"text\":\"已删除已失效8.6 GB · 19%\",\"scope\":\"out\",\"deleted\":\"true\",\"badge\":\"已失效\",\"badgeTitle\":\"当前套餐已不再覆盖该节点，历史用量仍保留\",\"badgeFontSize\":\"11px\",\"badgeColor\":\"oklch(0.52 0.035 265.1)\",\"badgeBorderRadius\":\"4px\",\"deletedCount\":1,\"outOfScopeCount\":1,\"percent\":\"19\",\"width\":\"19%\",\"rowRight\":350,\"badgeRight\":125}]"
+      "detail": "[{\"name\":\"东京 01\",\"metric\":\"12.1 GB · 26%\",\"text\":\"东京 01已失效12.1 GB · 26%\",\"scope\":\"out\",\"status\":\"out\",\"deleted\":\"false\",\"badge\":\"已失效\",\"badgeCount\":1,\"badgeTitle\":\"当前套餐已不再覆盖该节点，历史用量仍保留\",\"badgeFontSize\":\"11px\",\"badgeColor\":\"oklch(0.52 0.035 265.1)\",\"badgeBorderRadius\":\"4px\",\"deletedCount\":0,\"outOfScopeCount\":1,\"percent\":\"26\",\"width\":\"26%\",\"rowRight\":350,\"badgeRight\":128.453125},{\"name\":\"已删除\",\"metric\":\"8.6 GB · 19%\",\"text\":\"已删除8.6 GB · 19%\",\"scope\":\"out\",\"status\":\"deleted\",\"deleted\":\"true\",\"badge\":null,\"badgeCount\":0,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":1,\"outOfScopeCount\":0,\"percent\":\"19\",\"width\":\"19%\",\"rowRight\":350,\"badgeRight\":null}]"
     },
     {
-      "name": "390-light: 已删除 + 失效同时出现时文案不重复",
+      "name": "390-light: 两者同时为真时只显示「已删除」（删除优先）",
       "ok": true,
-      "detail": "[{\"name\":\"香港 01\",\"deleted\":0,\"out\":0},{\"name\":\"东京 01\",\"deleted\":0,\"out\":1},{\"name\":\"已删除\",\"deleted\":1,\"out\":1},{\"name\":\"已删除\",\"deleted\":1,\"out\":0},{\"name\":\"新加坡 01\",\"deleted\":0,\"out\":0}]"
+      "detail": "[{\"name\":\"香港 01\",\"status\":\"active\",\"badge\":null,\"deleted\":0,\"out\":0},{\"name\":\"东京 01\",\"status\":\"out\",\"badge\":\"已失效\",\"deleted\":0,\"out\":1},{\"name\":\"已删除\",\"status\":\"deleted\",\"badge\":null,\"deleted\":1,\"out\":0},{\"name\":\"已删除\",\"status\":\"deleted\",\"badge\":null,\"deleted\":1,\"out\":0},{\"name\":\"新加坡 01\",\"status\":\"active\",\"badge\":null,\"deleted\":0,\"out\":0}]"
+    },
+    {
+      "name": "390-light: 每行状态标记 / 徽章数量 ≤ 1",
+      "ok": true,
+      "detail": "{\"totalBadges\":1,\"rows\":[{\"name\":\"香港 01\",\"status\":\"active\",\"badgeCount\":0,\"markers\":0},{\"name\":\"东京 01\",\"status\":\"out\",\"badgeCount\":1,\"markers\":1},{\"name\":\"已删除\",\"status\":\"deleted\",\"badgeCount\":0,\"markers\":1},{\"name\":\"已删除\",\"status\":\"deleted\",\"badgeCount\":0,\"markers\":1},{\"name\":\"新加坡 01\",\"status\":\"active\",\"badgeCount\":0,\"markers\":0}]}"
     },
     {
       "name": "390-light: 旧后端缺 in_scope 的行不显示徽章",
       "ok": true,
-      "detail": "{\"row\":{\"name\":\"新加坡 01\",\"metric\":\"2.6 GB · 6%\",\"text\":\"新加坡 012.6 GB · 6%\",\"scope\":\"in\",\"deleted\":\"false\",\"badge\":null,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":0,\"outOfScopeCount\":0,\"percent\":\"6\",\"width\":\"6%\",\"rowRight\":350,\"badgeRight\":null},\"badgeCount\":2}"
+      "detail": "{\"row\":{\"name\":\"新加坡 01\",\"metric\":\"2.6 GB · 6%\",\"text\":\"新加坡 012.6 GB · 6%\",\"scope\":\"in\",\"status\":\"active\",\"deleted\":\"false\",\"badge\":null,\"badgeCount\":0,\"badgeTitle\":null,\"badgeFontSize\":null,\"badgeColor\":null,\"badgeBorderRadius\":null,\"deletedCount\":0,\"outOfScopeCount\":0,\"percent\":\"6\",\"width\":\"6%\",\"rowRight\":350,\"badgeRight\":null},\"badgeCount\":1}"
     },
     {
       "name": "390-light: 徽章低调（11px / muted）",
@@ -288,7 +308,7 @@
     {
       "name": "390-light: 用量卡 / 行 / 徽章不超出卡片",
       "ok": true,
-      "detail": "{\"card\":{\"left\":24,\"right\":366,\"width\":342,\"height\":269.96875,\"scrollWidth\":342,\"clientWidth\":342},\"rows\":[[350,null],[350,128.453125],[350,125],[350,null],[350,null]]}"
+      "detail": "{\"card\":{\"left\":24,\"right\":366,\"width\":342,\"height\":268.96875,\"scrollWidth\":342,\"clientWidth\":342},\"rows\":[[350,null],[350,128.453125],[350,null],[350,null],[350,null]]}"
     },
     {
       "name": "390-light: 套餐卡不横向溢出",
@@ -336,9 +356,9 @@
       "detail": "A node's actual speed limit is the strictest tier among all active packages."
     },
     {
-      "name": "en-390-dark: 英文徽章 = Out of scope / 删除 = Deleted",
+      "name": "en-390-dark: 英文徽章 = Out of scope / 删除 = Deleted（只一个）",
       "ok": true,
-      "detail": "[[\"香港 01\",null],[\"东京 01\",\"Out of scope\"],[\"Deleted\",\"Out of scope\"],[\"Deleted\",null],[\"新加坡 01\",null]]"
+      "detail": "[[\"香港 01\",\"active\",null],[\"东京 01\",\"out\",\"Out of scope\"],[\"Deleted\",\"deleted\",null],[\"Deleted\",\"deleted\",null],[\"新加坡 01\",\"active\",null]]"
     },
     {
       "name": "en-390-dark: 英文界面无横向溢出",
@@ -378,7 +398,7 @@
           "scrollWidth": 1200,
           "clientWidth": 1200
         },
-        "badgeCount": 2,
+        "badgeCount": 1,
         "mutedForeground": "oklch(0.7 0.015 285)",
         "rows": [
           {
@@ -386,8 +406,10 @@
             "metric": "18.4 GB · 40%",
             "text": "香港 0118.4 GB · 40%",
             "scope": "in",
+            "status": "active",
             "deleted": "false",
             "badge": null,
+            "badgeCount": 0,
             "badgeTitle": null,
             "badgeFontSize": null,
             "badgeColor": null,
@@ -404,8 +426,10 @@
             "metric": "12.1 GB · 26%",
             "text": "东京 01已失效12.1 GB · 26%",
             "scope": "out",
+            "status": "out",
             "deleted": "false",
             "badge": "已失效",
+            "badgeCount": 1,
             "badgeTitle": "当前套餐已不再覆盖该节点，历史用量仍保留",
             "badgeFontSize": "11px",
             "badgeColor": "oklch(0.7 0.015 285)",
@@ -420,28 +444,32 @@
           {
             "name": "已删除",
             "metric": "8.6 GB · 19%",
-            "text": "已删除已失效8.6 GB · 19%",
+            "text": "已删除8.6 GB · 19%",
             "scope": "out",
+            "status": "deleted",
             "deleted": "true",
-            "badge": "已失效",
-            "badgeTitle": "当前套餐已不再覆盖该节点，历史用量仍保留",
-            "badgeFontSize": "11px",
-            "badgeColor": "oklch(0.7 0.015 285)",
-            "badgeBorderRadius": "4px",
+            "badge": null,
+            "badgeCount": 0,
+            "badgeTitle": null,
+            "badgeFontSize": null,
+            "badgeColor": null,
+            "badgeBorderRadius": null,
             "deletedCount": 1,
-            "outOfScopeCount": 1,
+            "outOfScopeCount": 0,
             "percent": "19",
             "width": "19%",
             "rowRight": 858.390625,
-            "badgeRight": 722.59375
+            "badgeRight": null
           },
           {
             "name": "已删除",
             "metric": "4.2 GB · 9%",
             "text": "已删除4.2 GB · 9%",
             "scope": "in",
+            "status": "deleted",
             "deleted": "true",
             "badge": null,
+            "badgeCount": 0,
             "badgeTitle": null,
             "badgeFontSize": null,
             "badgeColor": null,
@@ -458,8 +486,10 @@
             "metric": "2.6 GB · 6%",
             "text": "新加坡 012.6 GB · 6%",
             "scope": "in",
+            "status": "active",
             "deleted": "false",
             "badge": null,
+            "badgeCount": 0,
             "badgeTitle": null,
             "badgeFontSize": null,
             "badgeColor": null,
@@ -496,11 +526,11 @@
           "left": 24,
           "right": 366,
           "width": 342,
-          "height": 269.96875,
+          "height": 268.96875,
           "scrollWidth": 342,
           "clientWidth": 342
         },
-        "badgeCount": 2,
+        "badgeCount": 1,
         "mutedForeground": "oklch(0.7 0.015 285)",
         "rows": [
           {
@@ -508,8 +538,10 @@
             "metric": "18.4 GB · 40%",
             "text": "香港 0118.4 GB · 40%",
             "scope": "in",
+            "status": "active",
             "deleted": "false",
             "badge": null,
+            "badgeCount": 0,
             "badgeTitle": null,
             "badgeFontSize": null,
             "badgeColor": null,
@@ -526,8 +558,10 @@
             "metric": "12.1 GB · 26%",
             "text": "东京 01已失效12.1 GB · 26%",
             "scope": "out",
+            "status": "out",
             "deleted": "false",
             "badge": "已失效",
+            "badgeCount": 1,
             "badgeTitle": "当前套餐已不再覆盖该节点，历史用量仍保留",
             "badgeFontSize": "11px",
             "badgeColor": "oklch(0.7 0.015 285)",
@@ -542,28 +576,32 @@
           {
             "name": "已删除",
             "metric": "8.6 GB · 19%",
-            "text": "已删除已失效8.6 GB · 19%",
+            "text": "已删除8.6 GB · 19%",
             "scope": "out",
+            "status": "deleted",
             "deleted": "true",
-            "badge": "已失效",
-            "badgeTitle": "当前套餐已不再覆盖该节点，历史用量仍保留",
-            "badgeFontSize": "11px",
-            "badgeColor": "oklch(0.7 0.015 285)",
-            "badgeBorderRadius": "4px",
+            "badge": null,
+            "badgeCount": 0,
+            "badgeTitle": null,
+            "badgeFontSize": null,
+            "badgeColor": null,
+            "badgeBorderRadius": null,
             "deletedCount": 1,
-            "outOfScopeCount": 1,
+            "outOfScopeCount": 0,
             "percent": "19",
             "width": "19%",
             "rowRight": 350,
-            "badgeRight": 125
+            "badgeRight": null
           },
           {
             "name": "已删除",
             "metric": "4.2 GB · 9%",
             "text": "已删除4.2 GB · 9%",
             "scope": "in",
+            "status": "deleted",
             "deleted": "true",
             "badge": null,
+            "badgeCount": 0,
             "badgeTitle": null,
             "badgeFontSize": null,
             "badgeColor": null,
@@ -580,8 +618,10 @@
             "metric": "2.6 GB · 6%",
             "text": "新加坡 012.6 GB · 6%",
             "scope": "in",
+            "status": "active",
             "deleted": "false",
             "badge": null,
+            "badgeCount": 0,
             "badgeTitle": null,
             "badgeFontSize": null,
             "badgeColor": null,
@@ -622,7 +662,7 @@
           "scrollWidth": 1200,
           "clientWidth": 1200
         },
-        "badgeCount": 2,
+        "badgeCount": 1,
         "mutedForeground": "oklch(0.52 0.035 265.1)",
         "rows": [
           {
@@ -630,8 +670,10 @@
             "metric": "18.4 GB · 40%",
             "text": "香港 0118.4 GB · 40%",
             "scope": "in",
+            "status": "active",
             "deleted": "false",
             "badge": null,
+            "badgeCount": 0,
             "badgeTitle": null,
             "badgeFontSize": null,
             "badgeColor": null,
@@ -648,8 +690,10 @@
             "metric": "12.1 GB · 26%",
             "text": "东京 01已失效12.1 GB · 26%",
             "scope": "out",
+            "status": "out",
             "deleted": "false",
             "badge": "已失效",
+            "badgeCount": 1,
             "badgeTitle": "当前套餐已不再覆盖该节点，历史用量仍保留",
             "badgeFontSize": "11px",
             "badgeColor": "oklch(0.52 0.035 265.1)",
@@ -664,28 +708,32 @@
           {
             "name": "已删除",
             "metric": "8.6 GB · 19%",
-            "text": "已删除已失效8.6 GB · 19%",
+            "text": "已删除8.6 GB · 19%",
             "scope": "out",
+            "status": "deleted",
             "deleted": "true",
-            "badge": "已失效",
-            "badgeTitle": "当前套餐已不再覆盖该节点，历史用量仍保留",
-            "badgeFontSize": "11px",
-            "badgeColor": "oklch(0.52 0.035 265.1)",
-            "badgeBorderRadius": "4px",
+            "badge": null,
+            "badgeCount": 0,
+            "badgeTitle": null,
+            "badgeFontSize": null,
+            "badgeColor": null,
+            "badgeBorderRadius": null,
             "deletedCount": 1,
-            "outOfScopeCount": 1,
+            "outOfScopeCount": 0,
             "percent": "19",
             "width": "19%",
             "rowRight": 858.390625,
-            "badgeRight": 722.59375
+            "badgeRight": null
           },
           {
             "name": "已删除",
             "metric": "4.2 GB · 9%",
             "text": "已删除4.2 GB · 9%",
             "scope": "in",
+            "status": "deleted",
             "deleted": "true",
             "badge": null,
+            "badgeCount": 0,
             "badgeTitle": null,
             "badgeFontSize": null,
             "badgeColor": null,
@@ -702,8 +750,10 @@
             "metric": "2.6 GB · 6%",
             "text": "新加坡 012.6 GB · 6%",
             "scope": "in",
+            "status": "active",
             "deleted": "false",
             "badge": null,
+            "badgeCount": 0,
             "badgeTitle": null,
             "badgeFontSize": null,
             "badgeColor": null,
@@ -740,11 +790,11 @@
           "left": 24,
           "right": 366,
           "width": 342,
-          "height": 269.96875,
+          "height": 268.96875,
           "scrollWidth": 342,
           "clientWidth": 342
         },
-        "badgeCount": 2,
+        "badgeCount": 1,
         "mutedForeground": "oklch(0.52 0.035 265.1)",
         "rows": [
           {
@@ -752,8 +802,10 @@
             "metric": "18.4 GB · 40%",
             "text": "香港 0118.4 GB · 40%",
             "scope": "in",
+            "status": "active",
             "deleted": "false",
             "badge": null,
+            "badgeCount": 0,
             "badgeTitle": null,
             "badgeFontSize": null,
             "badgeColor": null,
@@ -770,8 +822,10 @@
             "metric": "12.1 GB · 26%",
             "text": "东京 01已失效12.1 GB · 26%",
             "scope": "out",
+            "status": "out",
             "deleted": "false",
             "badge": "已失效",
+            "badgeCount": 1,
             "badgeTitle": "当前套餐已不再覆盖该节点，历史用量仍保留",
             "badgeFontSize": "11px",
             "badgeColor": "oklch(0.52 0.035 265.1)",
@@ -786,28 +840,32 @@
           {
             "name": "已删除",
             "metric": "8.6 GB · 19%",
-            "text": "已删除已失效8.6 GB · 19%",
+            "text": "已删除8.6 GB · 19%",
             "scope": "out",
+            "status": "deleted",
             "deleted": "true",
-            "badge": "已失效",
-            "badgeTitle": "当前套餐已不再覆盖该节点，历史用量仍保留",
-            "badgeFontSize": "11px",
-            "badgeColor": "oklch(0.52 0.035 265.1)",
-            "badgeBorderRadius": "4px",
+            "badge": null,
+            "badgeCount": 0,
+            "badgeTitle": null,
+            "badgeFontSize": null,
+            "badgeColor": null,
+            "badgeBorderRadius": null,
             "deletedCount": 1,
-            "outOfScopeCount": 1,
+            "outOfScopeCount": 0,
             "percent": "19",
             "width": "19%",
             "rowRight": 350,
-            "badgeRight": 125
+            "badgeRight": null
           },
           {
             "name": "已删除",
             "metric": "4.2 GB · 9%",
             "text": "已删除4.2 GB · 9%",
             "scope": "in",
+            "status": "deleted",
             "deleted": "true",
             "badge": null,
+            "badgeCount": 0,
             "badgeTitle": null,
             "badgeFontSize": null,
             "badgeColor": null,
@@ -824,8 +882,10 @@
             "metric": "2.6 GB · 6%",
             "text": "新加坡 012.6 GB · 6%",
             "scope": "in",
+            "status": "active",
             "deleted": "false",
             "badge": null,
+            "badgeCount": 0,
             "badgeTitle": null,
             "badgeFontSize": null,
             "badgeColor": null,
@@ -876,11 +936,11 @@
           "left": 24,
           "right": 366,
           "width": 342,
-          "height": 269.96875,
+          "height": 268.96875,
           "scrollWidth": 342,
           "clientWidth": 342
         },
-        "badgeCount": 2,
+        "badgeCount": 1,
         "mutedForeground": "oklch(0.7 0.015 285)",
         "rows": [
           {
@@ -888,8 +948,10 @@
             "metric": "18.4 GB · 40%",
             "text": "香港 0118.4 GB · 40%",
             "scope": "in",
+            "status": "active",
             "deleted": "false",
             "badge": null,
+            "badgeCount": 0,
             "badgeTitle": null,
             "badgeFontSize": null,
             "badgeColor": null,
@@ -906,8 +968,10 @@
             "metric": "12.1 GB · 26%",
             "text": "东京 01Out of scope12.1 GB · 26%",
             "scope": "out",
+            "status": "out",
             "deleted": "false",
             "badge": "Out of scope",
+            "badgeCount": 1,
             "badgeTitle": "The current plan no longer covers this node; historical usage is still shown.",
             "badgeFontSize": "11px",
             "badgeColor": "oklch(0.7 0.015 285)",
@@ -922,28 +986,32 @@
           {
             "name": "Deleted",
             "metric": "8.6 GB · 19%",
-            "text": "DeletedOut of scope8.6 GB · 19%",
+            "text": "Deleted8.6 GB · 19%",
             "scope": "out",
+            "status": "deleted",
             "deleted": "true",
-            "badge": "Out of scope",
-            "badgeTitle": "The current plan no longer covers this node; historical usage is still shown.",
-            "badgeFontSize": "11px",
-            "badgeColor": "oklch(0.7 0.015 285)",
-            "badgeBorderRadius": "4px",
+            "badge": null,
+            "badgeCount": 0,
+            "badgeTitle": null,
+            "badgeFontSize": null,
+            "badgeColor": null,
+            "badgeBorderRadius": null,
             "deletedCount": 0,
             "outOfScopeCount": 0,
             "percent": "19",
             "width": "19%",
             "rowRight": 350,
-            "badgeRight": 163.53125
+            "badgeRight": null
           },
           {
             "name": "Deleted",
             "metric": "4.2 GB · 9%",
             "text": "Deleted4.2 GB · 9%",
             "scope": "in",
+            "status": "deleted",
             "deleted": "true",
             "badge": null,
+            "badgeCount": 0,
             "badgeTitle": null,
             "badgeFontSize": null,
             "badgeColor": null,
@@ -960,8 +1028,10 @@
             "metric": "2.6 GB · 6%",
             "text": "新加坡 012.6 GB · 6%",
             "scope": "in",
+            "status": "active",
             "deleted": "false",
             "badge": null,
+            "badgeCount": 0,
             "badgeTitle": null,
             "badgeFontSize": null,
             "badgeColor": null,

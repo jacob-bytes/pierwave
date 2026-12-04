@@ -241,3 +241,21 @@ export function nodeUsageOutOfScope(
 ): boolean {
   return item.in_scope === false;
 }
+
+/** 一行的展示状态；删除优先于失效，保证一行最多一个状态标记。 */
+export type NodeUsageState = "active" | "out" | "deleted";
+
+/**
+ * 把 `node_deleted` / `in_scope` 折成一个状态。
+ *
+ * 后端对被删除的节点同时给 `node_deleted = true` 与 `in_scope = false`，
+ * 两者语义重复。这里固定「已删除」优先：只有节点还在、但当前套餐不再覆盖
+ * 时才显示「已失效」。
+ */
+export function nodeUsageState(
+  item: Pick<MeNodeUsageItem, "node_deleted" | "in_scope">,
+): NodeUsageState {
+  if (item.node_deleted === true) return "deleted";
+  if (item.in_scope === false) return "out";
+  return "active";
+}

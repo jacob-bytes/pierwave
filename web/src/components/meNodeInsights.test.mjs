@@ -197,6 +197,19 @@ test("usage card takes the top five and labels deleted nodes", () => {
   assert.match(usageCard, /data-slot="me-node-usage-row"/);
 });
 
+test("usage card renders at most one status marker, deleted wins", () => {
+  assert.match(usageCard, /nodeUsageState\(item\)/);
+  assert.match(usageCard, /const state = nodeUsageState\(item\)/);
+  assert.match(usageCard, /data-status=\{state\}/);
+  // 徽章只由「失效」这一种状态触发；已删除行不再叠一个「已失效」。
+  assert.match(usageCard, /\{state === "out" \? \(/);
+  assert.equal(usageCard.includes("{outOfScope ? ("), false);
+  assert.equal(
+    (usageCard.match(/data-slot="me-node-usage-scope"/g) ?? []).length,
+    1,
+  );
+});
+
 test("usage card badges out-of-scope rows without hiding their usage", () => {
   assert.match(usageCard, /nodeUsageOutOfScope/);
   assert.match(usageCard, /const outOfScope = nodeUsageOutOfScope\(item\)/);
