@@ -2698,6 +2698,48 @@ mod tests {
         assert!(body["last_fetched_at"].is_null());
     }
 
+    /// 未来时间戳（时钟跳变 / 脏数据）不属于「最近 24h」：不能触发告警，
+    /// 也不能把 `last_fetched_at` 顶到未来。
+    #[tokio::test]
+    async fn subscription_alert_ignores_future_timestamps() {
+        let (app, state, cookie, alice_id) = setup().await;
+        let now = repo::now();
+        record_fetch(
+            &state,
+            &alice_id,
+            now - 100,
+            Some("203.0.113.1"),
+            Some(BROWSER_UA),
+        )
+        .await;
+        for (index, ip) in ["198.51.100.1", "198.51.100.2", "198.51.100.3"]
+            .iter()
+            .enumerate()
+        {
+            record_fetch(
+                &state,
+                &alice_id,
+                now + 3_600 + index as i64 * 10,
+                Some(ip),
+                Some(if index == 0 { "curl/8.5.0" } else { BROWSER_UA }),
+            )
+            .await;
+        }
+
+        let (status, body) = get(
+            &app,
+            Some(&cookie),
+            "/api/v1/me/security/subscription-alert",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["suspected"], false, "未来行不能触发原因：{body}");
+        assert_eq!(body["reasons"], json!([]));
+        assert_eq!(body["fetch_count"], 1, "只统计 now 之前的行：{body}");
+        assert_eq!(body["distinct_ips"], 1);
+        assert_eq!(body["last_fetched_at"], now - 100);
+    }
+
     /// 用户侧转发对账：永远按会话用户过滤，不返回 `user_name`。
     #[tokio::test]
     async fn forward_traffic_is_scoped_to_the_session_user() {
@@ -3265,5 +3307,102 @@ mod tests {
 
         let (status, _) = get(&app, None, "/api/v1/me/node-status").await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+
+    /// `has_data` 只表示「窗口内有没有采样」，不表示「在线」：
+    /// 全部离线采样的服务器必须给出 `uptime_24h = 0.0` + `latency_ms = null`，
+    /// 而不是把 0% 伪装成 null（无数据）或把延迟编成 0。
+    #[tokio::test]
+    async fn node_status_separates_all_offline_samples_from_missing_data() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist");
+        let (alice_id, alice_cookie) = make_user(&state, "alice", "user").await;
+
+        // 一直离线：每轮都写 online=0 的采样。
+        let (offline_server, offline_node) = make_server_node(&state, "offline", "off").await;
+        // 两轮在线 + 一轮离线：可用率 2/3 = 66.7%。
+        let (ratio_server, ratio_node) = make_server_node(&state, "ratio", "ratio").await;
+        servers::mark_offline(&state.db.pool, &offline_server)
+            .await
+            .unwrap();
+        servers::update_health(
+            &state.db.pool,
+            &ratio_server,
+            "1.0.0",
+            &servers::HealthSnapshot {
+                latency_ms: Some(40),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+
+        let base = repo::server_samples::align_ts(repo::now());
+        repo::server_samples::record_round(&state.db.pool, base - 600)
+            .await
+            .unwrap();
+        repo::server_samples::record_round(&state.db.pool, base - 300)
+            .await
+            .unwrap();
+        servers::mark_offline(&state.db.pool, &ratio_server)
+            .await
+            .unwrap();
+        repo::server_samples::record_round(&state.db.pool, base)
+            .await
+            .unwrap();
+
+        // 采样之后才上线的新服务器：`online = true`，但 24h 内没有任何采样。
+        let (fresh_server, fresh_node) = make_server_node(&state, "fresh", "fresh").await;
+        servers::mark_online(&state.db.pool, &fresh_server)
+            .await
+            .unwrap();
+
+        give_package(
+            &state,
+            &alice_id,
+            "Alice 卡",
+            Some(100_000),
+            None,
+            Some(vec![
+                offline_node.clone(),
+                ratio_node.clone(),
+                fresh_node.clone(),
+            ]),
+        )
+        .await;
+
+        let app = crate::app::router(state.clone());
+        let (status, body) = get(&app, Some(&alice_cookie), "/api/v1/me/node-status").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let items = body["items"].as_array().unwrap();
+        let by_id: BTreeMap<&str, &Value> = items
+            .iter()
+            .map(|item| (item["node_id"].as_str().unwrap(), item))
+            .collect();
+
+        let off = by_id[offline_node.as_str()];
+        assert_eq!(off["online"], false);
+        assert_eq!(off["has_data"], true, "有采样就不能说没数据：{off}");
+        assert_eq!(off["uptime_24h"], 0.0, "全离线必须是 0%，不是 null：{off}");
+        assert!(
+            off["latency_ms"].is_null(),
+            "没有在线采样必须是 null：{off}"
+        );
+        assert!(off["last_seen_at"].is_null(), "从未连接过：{off}");
+
+        let ratio = by_id[ratio_node.as_str()];
+        assert_eq!(ratio["online"], false);
+        assert_eq!(ratio["has_data"], true);
+        assert_eq!(ratio["uptime_24h"], 66.7, "2/3 保留一位小数：{ratio}");
+        assert_eq!(ratio["latency_ms"], 40, "只平均在线采样：{ratio}");
+        assert!(ratio["last_seen_at"].is_number(), "{ratio}");
+
+        let fresh = by_id[fresh_node.as_str()];
+        assert_eq!(fresh["online"], true);
+        assert_eq!(fresh["has_data"], false, "没有采样：{fresh}");
+        assert!(fresh["latency_ms"].is_null(), "没有采样不能写 0：{fresh}");
+        assert!(fresh["uptime_24h"].is_null(), "没有采样不能写 0%：{fresh}");
+        assert!(fresh["last_seen_at"].is_number(), "{fresh}");
     }
 }

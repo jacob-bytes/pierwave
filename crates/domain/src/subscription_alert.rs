@@ -96,11 +96,15 @@ pub struct SubscriptionAlert {
 }
 
 /// 计算告警视图。`now` 用于截断最近 24 小时（含边界）。
+///
+/// 时间戳晚于 `now` 的行来自时钟跳变 / 脏数据，不属于「最近 24 小时」，
+/// 一律忽略：否则未来的一次拉取会被当成最近记录，`last_fetched_at` 也会
+/// 给出一个还没发生的时间。
 pub fn evaluate(now: i64, events: &[FetchEvent<'_>]) -> SubscriptionAlert {
     let since = now.saturating_sub(LOOKBACK_SECS);
     let recent: Vec<&FetchEvent<'_>> = events
         .iter()
-        .filter(|event| event.fetched_at >= since)
+        .filter(|event| event.fetched_at >= since && event.fetched_at <= now)
         .collect();
 
     // 同一窗口内按 IP 去重；NULL / 空白 IP 不参与 `multiple_ips`。
@@ -236,8 +240,26 @@ mod tests {
     }
 
     #[test]
+    fn blank_ips_are_not_distinct() {
+        let events = [
+            event(NOW - 300, Some("203.0.113.1"), browser_ua()),
+            event(NOW - 200, Some("   "), browser_ua()),
+            event(NOW - 100, Some(""), browser_ua()),
+        ];
+        let alert = evaluate(NOW, &events);
+        assert!(!alert.suspected, "空白 IP 不能凑数");
+        assert_eq!(alert.distinct_ips, 1);
+        assert_eq!(alert.fetch_count, 3, "空白 IP 的拉取仍然是一行");
+    }
+
+    #[test]
     fn crawler_user_agent_triggers_crawler_ua() {
-        for ua in ["curl/8.5.0", "python-requests/2.31.0", "okhttp/4.12.0"] {
+        for ua in [
+            "curl/8.5.0",
+            "python-requests/2.31.0",
+            "okhttp/4.12.0",
+            "  CURL/8.5.0  ",
+        ] {
             let alert = evaluate(NOW, &[event(NOW - 100, Some("203.0.113.1"), Some(ua))]);
             assert!(alert.suspected, "UA 应触发：{ua}");
             assert_eq!(alert.level, Level::Warning);
@@ -352,5 +374,37 @@ mod tests {
         assert_eq!(alert.fetch_count, 0);
         assert_eq!(alert.last_fetched_at, None);
         assert_eq!(alert.distinct_ips, 0);
+    }
+
+    /// 时间戳晚于 `now` 的行（时钟跳变 / 脏数据）不属于最近 24 小时，
+    /// 不能触发原因，也不能污染 `last_fetched_at` / `fetch_count`。
+    #[test]
+    fn events_in_the_future_are_outside_the_window() {
+        let events = [
+            event(NOW + 600, Some("203.0.113.1"), browser_ua()),
+            event(NOW + 601, Some("203.0.113.2"), browser_ua()),
+            event(NOW + 602, Some("203.0.113.3"), Some("curl/8.5.0")),
+        ];
+        let alert = evaluate(NOW, &events);
+        assert!(!alert.suspected, "未来行不能触发任何原因");
+        assert_eq!(alert.fetch_count, 0);
+        assert_eq!(alert.distinct_ips, 0);
+        assert_eq!(alert.last_fetched_at, None);
+
+        // 一条合法历史 + 一条未来：未来那只不能把 24h 内的记录顶掉。
+        let events = [
+            event(NOW - 100, Some("198.51.100.1"), browser_ua()),
+            event(NOW + 60, Some("198.51.100.2"), Some("curl/8.5.0")),
+        ];
+        let alert = evaluate(NOW, &events);
+        assert!(!alert.suspected);
+        assert_eq!(alert.fetch_count, 1);
+        assert_eq!(alert.distinct_ips, 1);
+        assert_eq!(alert.last_fetched_at, Some(NOW - 100));
+
+        // `now` 本身仍含在窗口内：只有严格晚于 `now` 才排除。
+        let alert = evaluate(NOW, &[event(NOW, Some("203.0.113.9"), Some("curl/8.5.0"))]);
+        assert_eq!(alert.fetch_count, 1);
+        assert_eq!(alert.last_fetched_at, Some(NOW));
     }
 }

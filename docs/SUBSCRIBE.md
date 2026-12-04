@@ -1078,6 +1078,10 @@ GET /api/v1/me/security/subscription-alert
 - NAT / 公司出口 / 机场共用 IP 会把多人折叠成 1 个 IP，可能漏报；反过来，用户
   自己切 VPN、移动网络切换可能被误报成 `multiple_ips`。
 - UA 可伪造，`crawler_ua` 只说明「请求自称是脚本」，不能证明一定泄露。
+- `crawler_ua` 单独命中就会把级别定为 `warning`：`okhttp/`、`go-http-client`、
+  `java/`、`axios/` 等是通用 HTTP 库的默认 UA，不是爬虫专属；用户偶尔用
+  `curl` 拉一次也会命中。这是刻意的保守告警（宁可多提醒），但属于已知假阳性，
+  产品上若不能接受，应把这些「库默认 UA」降级为 `info` 或要求第二个原因。
 - `distinct_ips` 取窗口最大值，不表示 24h 内一共只有这么多 IP。
 
 **这个接口不参与鉴权、限流、封禁或订阅响应**：命中只用于提醒，订阅照常返回。
@@ -1107,6 +1111,11 @@ GET /api/v1/me/security/subscription-alert
 > only the latest 200 rows per user are retained, so a very chatty user may lose
 > older rows before the 24h window expires; NAT/shared egress can hide multiple
 > IPs, while VPN or mobile-network switching can produce a false positive;
-> `crawler_ua` only reflects a self-declared UA and cannot prove a leak. This
+> `crawler_ua` only reflects a self-declared UA and cannot prove a leak. A single
+> library UA is also enough to set `level: warning`: `okhttp/`,
+> `go-http-client`, `java/`, `axios/` etc. are default UAs of generic HTTP
+> libraries, not crawler-only, and a one-off `curl` fetch also hits. That is a
+> deliberately conservative alert and a known false positive; if that is not
+> acceptable, downgrade library UAs to `info` or require a second reason. This
 > endpoint never feeds authentication, rate limiting, bans, or the subscription
 > response itself — it only advises.

@@ -352,6 +352,7 @@ mod tests {
         for ua in [
             "curl/8.5.0",
             "curl",
+            "  CURL/8.5.0  ",
             "Wget/1.21.4",
             "python-requests/2.31.0",
             "Python-urllib/3.11",

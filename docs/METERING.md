@@ -311,8 +311,10 @@ the caller.
 - 同一轮里普通转发与链入口各自独立：一条链的失败只记 `chain_failed` 并跳过，
   不影响普通转发；反之亦然。
 - **旧数据不回归**：基线表初始为空，第一次看到某个入口成员时只把基线对齐到
-  当前累计值、不补记升级前的链流量；升级后第一轮最多丢失一个采样周期的入口
-  增量（与 0051 的首次采样同口径）。
+  当前累计值、不补记升级前已经积累的链流量。注意这与 0051 不同：普通转发在
+  升级前就有 `last_traffic_in/out` 基线，所以只丢失时间归因精度；链入口在
+  0073 之前没有任何基线，首轮对齐会把 Agent 自启动以来的累计值整段放弃，
+  弃记量可能远大于一个采样周期。
 
 English: a relay chain is delivered to Agents as synthetic forward rules
 (`chain-<chain_id>-<seq>[-<server_id>]`) that only exist in `forward_status`
@@ -351,6 +353,9 @@ Since migration 0073 the same round also samples chain entries into a separate
 - forwards and chain entries are independent within a round: a chain failure
   only increments `chain_failed` and is skipped, and vice versa;
 - **no historical back-fill**: the baseline table starts empty, and the first
-  sighting of an entry member only aligns to the current counters. The first
-  round after the upgrade can lose at most one sampling period of entry traffic,
-  matching the first-sample semantics of migration 0051.
+  sighting of an entry member only aligns to the current counters, so chain
+  traffic accumulated before the upgrade is never billed. This differs from
+  0051: plain forwards already had a `last_traffic_in/out` baseline before the
+  upgrade, so only time attribution was approximate; chains had no baseline at
+  all before 0073, and the first alignment drops the Agent's whole accumulated
+  counter, which can be far more than one sampling period.

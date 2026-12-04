@@ -81,6 +81,9 @@
 - `uptime_24h` 是 24h 窗口内 `online_samples / samples × 100`，保留一位小数；
 - `has_data = false` 表示该服务器 24h 内没有任何采样，此时 `latency_ms` /
   `uptime_24h` 都是 `null`；`online` / `last_seen_at` 仍来自 `servers` 当前行；
+- `online` 是**此刻**的服务器状态，`latency_ms` / `uptime_24h` 是**过去 24h**
+  的历史聚合：服务器刚掉线时仍可能看到 `online: false` + 一个不错的延迟或
+  可用率。前端不要把这两组值读成「当前可用」，以 `online` 为准。
 - `last_seen_at` 为 Unix 秒；从未连接过是 `null`。
 
 ### 数据来源
@@ -121,3 +124,10 @@ and `uptime_24h` are computed from the last 24h of `server_samples`
 (average online latency rounded to whole milliseconds; online sample ratio as
 a percentage with one decimal). `has_data: false` means the server has no
 samples in the window, and both metrics stay `null` instead of 0.
+
+`online` is the **current** server state while `latency_ms` / `uptime_24h` are
+**past 24h** aggregates: right after a server goes down you can still see
+`online: false` next to a healthy-looking latency or uptime. Clients must treat
+`online` as the availability signal, not infer it from those two metrics.
+`last_seen_at` is Unix seconds and is `null` for a server that has never
+connected.

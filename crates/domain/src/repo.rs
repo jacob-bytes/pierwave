@@ -1704,24 +1704,28 @@ pub mod subscription_fetches {
     ///
     /// 供订阅泄露启发式在最近 24 小时内做窗口聚合。行数本身已被
     /// [`MAX_PER_USER`] 限制，这里再兜一层 `LIMIT`，避免异常数据把响应撑大。
+    /// 兜底时必须保留**最近**的这么多行：先按时间倒序取上限，再翻转成正序，
+    /// 否则异常数据会让启发式只看到最旧的一段、漏掉最新的爬虫 / 多 IP 记录。
     pub async fn list_since(
         pool: &SqlitePool,
         user_id: &str,
         since: i64,
     ) -> anyhow::Result<Vec<SubscriptionFetch>> {
-        Ok(sqlx::query_as::<_, SubscriptionFetch>(
+        let mut rows = sqlx::query_as::<_, SubscriptionFetch>(
             "SELECT id, user_id, short_code, ip, user_agent, client,
                     target, fetched_at, is_new_client
              FROM subscription_fetches
              WHERE user_id = ? AND fetched_at >= ?
-             ORDER BY fetched_at ASC, rowid ASC
+             ORDER BY fetched_at DESC, rowid DESC
              LIMIT ?",
         )
         .bind(user_id)
         .bind(since)
         .bind(MAX_PER_USER)
         .fetch_all(pool)
-        .await?)
+        .await?;
+        rows.reverse();
+        Ok(rows)
     }
 
     /// 行数（裁剪测试用）。
@@ -2014,6 +2018,46 @@ pub mod subscription_fetches {
             assert!(
                 items.iter().all(|item| item.user_id == alice),
                 "不能返回别人的拉取记录"
+            );
+        }
+
+        /// 异常数据超过每用户上限时，兜底 LIMIT 必须保留**最近**的行；
+        /// 只保留最早的 200 行会让启发式漏掉刚发生的爬虫 / 多 IP 拉取。
+        #[tokio::test]
+        async fn list_since_keeps_the_newest_rows_when_history_exceeds_the_cap() {
+            let (pool, alice, _bob) = setup().await;
+            for index in 0..(MAX_PER_USER + 5) {
+                sqlx::query(
+                    "INSERT INTO subscription_fetches
+                        (id, user_id, short_code, ip, user_agent, client, target,
+                         fetched_at, is_new_client)
+                     VALUES (?, ?, 'code-1', NULL, NULL, 'clash', 'clash', ?, 0)",
+                )
+                .bind(format!("row-{index}"))
+                .bind(&alice)
+                .bind(1_000 + index)
+                .execute(&pool)
+                .await
+                .unwrap();
+            }
+
+            let items = list_since(&pool, &alice, 0).await.unwrap();
+            assert_eq!(items.len() as i64, MAX_PER_USER);
+            assert_eq!(
+                items.first().unwrap().fetched_at,
+                1_000 + 5,
+                "最早的 5 行应被上限挤掉"
+            );
+            assert_eq!(
+                items.last().unwrap().fetched_at,
+                1_000 + MAX_PER_USER + 4,
+                "最新一行必须保留"
+            );
+            assert!(
+                items
+                    .windows(2)
+                    .all(|pair| pair[0].fetched_at <= pair[1].fetched_at),
+                "结果仍须按时间正序"
             );
         }
 
@@ -8001,10 +8045,6 @@ pub mod forward_traffic {
     }
 }
 
-/// 链路延迟历史样本（迁移 0036）。
-///
-/// 只存**成功**的探测（`ok = true` 且 `latency_ms` 非空）；失败/未探测不落
-/// 样本，历史里因此不会出现「0ms」这种把不可达伪装成极快的脏点。
 /// 转发链入口流量采样（迁移 0073）。
 ///
 /// 链在 Agent 侧被推导成**合成的 forward 规则**（`chain-<id>-<seq>[-<server>]`），
@@ -9346,9 +9386,161 @@ pub mod chain_traffic {
             let bob_only = summary(&pool, now, 3, Some(&bob)).await.unwrap();
             assert_eq!(bob_only.totals.bytes, 7);
         }
+
+        /// 多成员入口 + 旧格式合成 id：候选查询必须先认新 id，再退回
+        /// `chain-<id>-<seq>`，否则升级窗口内整条链的入口流量都会漏采。
+        #[tokio::test]
+        async fn legacy_forward_id_for_multi_member_entries_is_matched() {
+            let pool = setup().await;
+            let a = create_server(&pool, "entry-a").await;
+            let b = create_server(&pool, "entry-b").await;
+            let exit = create_server(&pool, "exit").await;
+            for server in [&a, &b, &exit] {
+                super::super::servers::mark_online(&pool, server)
+                    .await
+                    .unwrap();
+            }
+            let user = create_user(&pool, "alice").await;
+            let package = bind_package(&pool, &user, "both", 1.0).await;
+            let chain = create_chain(
+                &pool,
+                "legacy-entry",
+                Some(&user),
+                &[&[a.as_str(), b.as_str()], &[exit.as_str()]],
+                31_000,
+            )
+            .await;
+
+            // 旧主控/旧 Agent 的合成 id 只有 `chain-<id>-<seq>`，不带服务器后缀。
+            let legacy = crate::chains::legacy_forward_id(&chain, 0);
+            save_counters(&pool, &a, &legacy, 0, 0).await;
+            save_counters(&pool, &b, &legacy, 0, 0).await;
+
+            let now = at("2026-11-15T09:30:00+08:00");
+            assert_eq!(round(&pool, now).await.chain_entries, 2);
+
+            save_counters(&pool, &a, &legacy, 400, 0).await;
+            save_counters(&pool, &b, &legacy, 600, 100).await;
+            let report = round(&pool, now + 60).await;
+            assert_eq!(report.chain_bytes, 1_100, "两个旧格式入口成员都要认");
+            assert_eq!(report.chain_weighted, 1_100);
+            let day = crate::time::business_date(now + 60);
+            assert_eq!(daily_bytes(&pool, &day, &chain).await.unwrap(), 1_100);
+            assert_eq!(package_used(&pool, &package).await, 1_100);
+        }
+
+        /// 链入口与普通转发共用套餐口径：方向（只算上行）+ 倍率都生效。
+        #[tokio::test]
+        async fn chain_entry_uses_the_package_direction_and_ratio() {
+            let pool = setup().await;
+            let entry = create_server(&pool, "entry").await;
+            super::super::servers::mark_online(&pool, &entry)
+                .await
+                .unwrap();
+            let user = create_user(&pool, "alice").await;
+            let package = bind_package(&pool, &user, "upload", 2.0).await;
+            let chain = create_chain(
+                &pool,
+                "upload-only",
+                Some(&user),
+                &[&[entry.as_str()]],
+                32_500,
+            )
+            .await;
+            let entry_id = entry_forward_id(&chain, 0, &entry, 1);
+
+            let now = at("2026-11-15T10:30:00+08:00");
+            save_counters(&pool, &entry, &entry_id, 0, 0).await;
+            round(&pool, now).await;
+            save_counters(&pool, &entry, &entry_id, 1_000, 500).await;
+            let report = round(&pool, now + 60).await;
+            assert_eq!(report.chain_bytes, 1_500, "原始口径仍是上下行之和");
+            assert_eq!(report.chain_weighted, 2_000, "只算上行 1000 × 2.0");
+            let day = crate::time::business_date(now + 60);
+            assert_eq!(daily_weighted(&pool, &day, &chain).await.unwrap(), 2_000);
+            assert_eq!(package_used(&pool, &package).await, 2_000);
+            assert_eq!(user_used(&pool, &user).await, 2_000);
+        }
+
+        /// 重建入口拓扑会清掉基线（计数器从 0 重来），首轮只对齐、不补记。
+        #[tokio::test]
+        async fn rebuilding_the_entry_group_resets_the_baseline_without_backfill() {
+            let pool = setup().await;
+            let old_entry = create_server(&pool, "old-entry").await;
+            let new_entry = create_server(&pool, "new-entry").await;
+            let exit = create_server(&pool, "exit").await;
+            for server in [&old_entry, &new_entry, &exit] {
+                super::super::servers::mark_online(&pool, server)
+                    .await
+                    .unwrap();
+            }
+            let user = create_user(&pool, "alice").await;
+            let package = bind_package(&pool, &user, "both", 1.0).await;
+            let chain = create_chain(
+                &pool,
+                "rebuild",
+                Some(&user),
+                &[&[old_entry.as_str()], &[exit.as_str()]],
+                33_000,
+            )
+            .await;
+            let old_id = entry_forward_id(&chain, 0, &old_entry, 1);
+
+            let now = at("2026-11-15T11:30:00+08:00");
+            save_counters(&pool, &old_entry, &old_id, 0, 0).await;
+            round(&pool, now).await;
+            save_counters(&pool, &old_entry, &old_id, 1_000, 0).await;
+            assert_eq!(round(&pool, now + 60).await.chain_bytes, 1_000);
+
+            // 把入口成员从 old-entry 换成 new-entry：Agent 会重建监听、计数器归零。
+            let group = |server_id: &str, port: i64| super::super::chains::NewChainGroup {
+                name: None,
+                strategy: "round_robin".into(),
+                cert_id: None,
+                public_port: None,
+                use_internal_address: false,
+                members: vec![super::super::chains::NewChainGroupMember {
+                    server_id: server_id.into(),
+                    listen_port: port,
+                    priority: 0,
+                    weight: 1,
+                }],
+            };
+            super::super::chains::update(
+                &pool,
+                &chain,
+                super::super::chains::UpdateChain {
+                    groups: Some(vec![group(&new_entry, 33_100), group(&exit, 33_110)]),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap()
+            .unwrap();
+            assert_eq!(
+                baseline(&pool, &chain, &old_entry).await,
+                None,
+                "重建拓扑后旧基线必须清掉"
+            );
+
+            let new_id = entry_forward_id(&chain, 0, &new_entry, 1);
+            save_counters(&pool, &new_entry, &new_id, 0, 0).await;
+            let resumed = round(&pool, now + 120).await;
+            assert_eq!(resumed.chain_entries, 1);
+            assert_eq!(resumed.chain_bytes, 0, "新拓扑首轮只对齐，不补记");
+            save_counters(&pool, &new_entry, &new_id, 500, 0).await;
+            assert_eq!(round(&pool, now + 180).await.chain_bytes, 500);
+            let day = crate::time::business_date(now + 180);
+            assert_eq!(daily_bytes(&pool, &day, &chain).await.unwrap(), 1_500);
+            assert_eq!(package_used(&pool, &package).await, 1_500);
+        }
     }
 }
 
+/// 链路延迟历史样本（迁移 0036）。
+///
+/// 只存**成功**的探测（`ok = true` 且 `latency_ms` 非空）；失败/未探测不落
+/// 样本，历史里因此不会出现「0ms」这种把不可达伪装成极快的脏点。
 pub mod latency {
     use super::*;
 
