@@ -10,10 +10,12 @@ use axum::Json;
 use axum_extra::extract::cookie::CookieJar;
 use serde::Deserialize;
 use serde_json::{json, Value};
+use sqlx::SqlitePool;
 
 use pierwave_domain::models::UserPackageView;
 use pierwave_domain::subscribe::SubNode;
 use pierwave_domain::subscription_alert::{evaluate, FetchEvent, LOOKBACK_SECS};
+use pierwave_domain::user_telegram::{self as user_telegram_rules, NotificationKind};
 use pierwave_domain::{password, repo};
 
 use crate::auth::{CurrentUser, SESSION_COOKIE};
@@ -583,6 +585,22 @@ pub async fn subscription_alert(
         })
         .collect();
     let alert = evaluate(now, &events);
+    // 泄露预警默认关闭：只有用户已绑定并显式开启 leak 时才会真正入队。
+    // 入队失败不影响本接口（通知是旁路）；同一自然日由 dedupe_key 去重。
+    if alert.level.as_str() == "warning" {
+        let business_date = pierwave_domain::time::business_date(now);
+        crate::user_telegram::enqueue(
+            &state,
+            &user.0.id,
+            NotificationKind::Leak,
+            user_telegram_rules::leak_dedupe_key(&user.0.id, &business_date),
+            json!({
+                "distinct_ips": alert.distinct_ips,
+                "reasons": alert.reasons.iter().map(|reason| reason.as_str()).collect::<Vec<_>>(),
+            }),
+        )
+        .await;
+    }
     Ok(Json(json!({
         "suspected": alert.suspected,
         "level": alert.level.as_str(),
@@ -665,6 +683,177 @@ pub async fn change_password(
     Ok(Json(json!({ "ok": true })))
 }
 
+/// 当前用户的通知偏好（所有 kind，未落行的用默认值）。
+async fn preferences_json(
+    pool: &SqlitePool,
+    user_id: &str,
+) -> AppResult<serde_json::Map<String, Value>> {
+    let rows = repo::user_telegram::pref_rows(pool, user_id).await?;
+    let mut prefs = serde_json::Map::new();
+    for kind in NotificationKind::ALL {
+        let enabled = rows
+            .iter()
+            .find(|(saved_kind, _)| saved_kind == kind.as_str())
+            .map(|(_, enabled)| *enabled)
+            .unwrap_or_else(|| kind.default_enabled());
+        prefs.insert(kind.as_str().to_string(), json!(enabled));
+    }
+    Ok(prefs)
+}
+
+/// `GET /api/v1/me/telegram`：绑定状态 + 打码后的 chat + 通知偏好。
+///
+/// 永远只读会话用户自己的绑定；`chat_id` 明文只用于内部投递，这里只返回
+/// `chat_masked`，管理员接口也没有读取他人 chat 的入口。
+pub async fn telegram_get(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> AppResult<Json<Value>> {
+    let binding = repo::user_telegram::binding(&state.db.pool, &user.0.id).await?;
+    let prefs = preferences_json(&state.db.pool, &user.0.id).await?;
+    Ok(Json(json!({
+        "bound": binding.is_some(),
+        "username": binding.as_ref().and_then(|binding| binding.username.clone()),
+        "chat_masked": binding
+            .as_ref()
+            .map(|binding| user_telegram_rules::mask_chat_id(&binding.chat_id)),
+        "prefs": prefs,
+    })))
+}
+
+/// 把 PATCH 里的 `locale` 规范化成受支持的值；不传 = `None`（由 Telegram 语言决定）。
+fn parse_bind_locale(body: &Value) -> AppResult<Option<&'static str>> {
+    let Some(value) = body.get("locale") else {
+        return Ok(None);
+    };
+    if value.is_null() {
+        return Ok(None);
+    }
+    let raw = value.as_str().ok_or_else(|| {
+        AppError::coded(
+            "me.telegram_locale_invalid",
+            None,
+            "locale 必须是字符串 / locale must be a string",
+        )
+    })?;
+    let lower = raw.trim().to_ascii_lowercase();
+    if lower.is_empty() {
+        return Ok(None);
+    }
+    if lower == "zh" || lower == "zh-cn" || lower.starts_with("zh-") {
+        return Ok(Some("zh-CN"));
+    }
+    if lower == "en" || lower.starts_with("en-") {
+        return Ok(Some("en"));
+    }
+    Err(AppError::coded(
+        "me.telegram_locale_invalid",
+        Some(json!({ "supported": ["zh-CN", "en"] })),
+        "locale 只支持 zh-CN 或 en / locale must be zh-CN or en",
+    ))
+}
+
+/// `POST /api/v1/me/telegram/bind-code`：生成 10 分钟、单次使用的绑定码与深链。
+///
+/// 深链需要 bot 用户名；没有缓存时调用 `getMe` 并写回设置。Bot 未配置或不可达
+/// 时返回 503，绝不返回一个打不开的链接。
+pub async fn telegram_bind_code(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Json(body): Json<Value>,
+) -> AppResult<Json<Value>> {
+    let locale = parse_bind_locale(&body)?;
+    let settings = crate::routes::settings::load(&state.db).await;
+    if settings.user_bot_token.is_empty() {
+        return Err(AppError::service_unavailable(
+            "me.telegram_bot_unavailable",
+            None,
+            "管理员尚未配置用户 Telegram Bot / the user Telegram bot is not configured",
+        ));
+    }
+    let username = if settings.user_bot_username.is_empty() {
+        crate::user_telegram::cache_bot_username(&state, &settings.user_bot_token)
+            .await
+            .ok_or_else(|| {
+                AppError::service_unavailable(
+                    "me.telegram_bot_unavailable",
+                    None,
+                    "用户 Telegram Bot 暂不可用，请稍后再试 / the user Telegram bot is \
+                     temporarily unavailable, please try again later",
+                )
+            })?
+    } else {
+        settings.user_bot_username
+    };
+
+    let code = user_telegram_rules::generate_bind_code();
+    let now = repo::now();
+    let expires_at = now.saturating_add(user_telegram_rules::BIND_CODE_TTL_SECS);
+    repo::user_telegram::create_bind_code(
+        &state.db.pool,
+        &code,
+        &user.0.id,
+        locale,
+        now,
+        expires_at,
+    )
+    .await?;
+
+    Ok(Json(json!({
+        "code": code,
+        "deep_link": user_telegram_rules::bind_deep_link(&username, &code),
+        "expires_at": expires_at,
+    })))
+}
+
+/// `DELETE /api/v1/me/telegram`：解绑当前用户的 chat。
+pub async fn telegram_unbind(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> AppResult<Json<Value>> {
+    let removed = repo::user_telegram::unbind(&state.db.pool, &user.0.id).await?;
+    Ok(Json(
+        json!({ "ok": true, "bound": false, "removed": removed }),
+    ))
+}
+
+/// `PATCH /api/v1/me/telegram/prefs`：只改会话用户自己的一个 kind。
+pub async fn telegram_update_prefs(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Json(body): Json<Value>,
+) -> AppResult<Json<Value>> {
+    let kind = body
+        .get("kind")
+        .and_then(Value::as_str)
+        .and_then(NotificationKind::from_name)
+        .ok_or_else(|| {
+            AppError::coded(
+                "me.telegram_kind_invalid",
+                Some(json!({
+                    "supported": NotificationKind::ALL
+                        .iter()
+                        .map(|kind| kind.as_str())
+                        .collect::<Vec<_>>()
+                })),
+                "未知的通知类型 / unknown notification kind",
+            )
+        })?;
+    let enabled = body
+        .get("enabled")
+        .and_then(Value::as_bool)
+        .ok_or_else(|| {
+            AppError::coded(
+                "me.telegram_enabled_invalid",
+                None,
+                "enabled 必须是布尔值 / enabled must be a boolean",
+            )
+        })?;
+    repo::user_telegram::set_pref(&state.db.pool, &user.0.id, kind.as_str(), enabled).await?;
+    let prefs = preferences_json(&state.db.pool, &user.0.id).await?;
+    Ok(Json(json!({ "ok": true, "prefs": prefs })))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -737,17 +926,34 @@ mod tests {
         uri: &str,
         body: Value,
     ) -> (StatusCode, Value) {
+        request_with(app, cookie, Method::POST, uri, Some(body)).await
+    }
+
+    /// PATCH / DELETE 等需要请求体的辅助函数。
+    async fn request_with(
+        app: &Router,
+        cookie: Option<&str>,
+        method: Method,
+        uri: &str,
+        body: Option<Value>,
+    ) -> (StatusCode, Value) {
         let mut builder = Request::builder()
-            .method(Method::POST)
+            .method(method)
             .uri(uri)
-            .header(header::HOST, "panel.example.com")
-            .header("content-type", "application/json");
+            .header(header::HOST, "panel.example.com");
         if let Some(cookie) = cookie {
             builder = builder.header("cookie", cookie);
         }
+        let body = match body {
+            Some(body) => {
+                builder = builder.header("content-type", "application/json");
+                Body::from(body.to_string())
+            }
+            None => Body::empty(),
+        };
         let response = app
             .clone()
-            .oneshot(builder.body(Body::from(body.to_string())).unwrap())
+            .oneshot(builder.body(body).unwrap())
             .await
             .unwrap();
         let status = response.status();
@@ -2209,11 +2415,26 @@ mod tests {
             "/api/v1/me/events",
             "/api/v1/me/subscription/fetches",
             "/api/v1/me/security/subscription-alert",
+            "/api/v1/me/telegram",
         ] {
             let (status, _) = get(&app, None, uri).await;
             assert_eq!(status, StatusCode::UNAUTHORIZED, "{uri}");
         }
         let (status, _) = post(&app, None, "/api/v1/me/subscription/reset", json!({})).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        let (status, _) = post(&app, None, "/api/v1/me/telegram/bind-code", json!({})).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        let (status, _) = request_with(
+            &app,
+            None,
+            Method::PATCH,
+            "/api/v1/me/telegram/prefs",
+            Some(json!({"kind": "renewal", "enabled": true})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        let (status, _) =
+            request_with(&app, None, Method::DELETE, "/api/v1/me/telegram", None).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
     }
 
@@ -3679,5 +3900,263 @@ mod tests {
         assert!(fresh["latency_ms"].is_null(), "没有采样不能写 0：{fresh}");
         assert!(fresh["uptime_24h"].is_null(), "没有采样不能写 0%：{fresh}");
         assert!(fresh["last_seen_at"].is_number(), "{fresh}");
+    }
+
+    /// Telegram 状态只返回会话用户自己的绑定，且 chat id 必须打码。
+    #[tokio::test]
+    async fn telegram_status_is_scoped_and_masks_the_chat_id() {
+        let (app, state, alice_cookie, alice_id) = setup().await;
+        let (_bob_id, bob_cookie) = make_user(&state, "bob", "user").await;
+        repo::user_telegram::bind(
+            &state.db.pool,
+            &alice_id,
+            "-1001234567890",
+            Some("alice_tg"),
+            "zh-CN",
+            repo::now(),
+        )
+        .await
+        .unwrap();
+
+        let (status, body) = get(&app, Some(&alice_cookie), "/api/v1/me/telegram").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["bound"], true);
+        assert_eq!(body["username"], "alice_tg");
+        assert_eq!(body["chat_masked"], "-10***90");
+        assert_eq!(body["prefs"]["renewal"], true);
+        assert_eq!(body["prefs"]["login_new_ip"], true);
+        assert_eq!(body["prefs"]["enforcement"], true);
+        assert_eq!(body["prefs"]["leak"], false, "泄露预警默认关闭");
+        assert!(
+            !body.to_string().contains("-1001234567890"),
+            "接口不能回显 chat id 明文：{body}"
+        );
+
+        let (status, body) = get(&app, Some(&bob_cookie), "/api/v1/me/telegram").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["bound"], false, "不能看到别人的绑定");
+        assert!(body["username"].is_null());
+        assert!(body["chat_masked"].is_null());
+
+        let (status, body) = request_with(
+            &app,
+            Some(&alice_cookie),
+            Method::DELETE,
+            "/api/v1/me/telegram",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["bound"], false);
+        assert!(repo::user_telegram::binding(&state.db.pool, &alice_id)
+            .await
+            .unwrap()
+            .is_none());
+    }
+
+    /// 绑定码需要已配置的 bot；返回 10 分钟深链，且只能被消费一次。
+    #[tokio::test]
+    async fn telegram_bind_code_requires_a_bot_and_is_single_use() {
+        let (app, state, cookie, alice_id) = setup().await;
+
+        let (status, body) = post(
+            &app,
+            Some(&cookie),
+            "/api/v1/me/telegram/bind-code",
+            json!({}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
+
+        for (key, value) in [
+            (
+                crate::routes::settings::USER_BOT_TOKEN_KEY,
+                "123456:USER-BOT",
+            ),
+            (
+                crate::routes::settings::USER_BOT_USERNAME_KEY,
+                "PierWaveUserBot",
+            ),
+            (crate::routes::settings::USER_BOT_ENABLED_KEY, "1"),
+        ] {
+            repo::settings::set(&state.db.pool, key, value)
+                .await
+                .unwrap();
+        }
+
+        let (status, body) = post(
+            &app,
+            Some(&cookie),
+            "/api/v1/me/telegram/bind-code",
+            json!({"locale": "en"}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let code = body["code"].as_str().unwrap().to_string();
+        assert_eq!(code.len(), 32, "{body}");
+        let deep_link = body["deep_link"].as_str().unwrap();
+        assert_eq!(
+            deep_link,
+            format!("https://t.me/PierWaveUserBot?start={code}")
+        );
+        let expires_at = body["expires_at"].as_i64().unwrap();
+        assert!(
+            (expires_at - repo::now() - 600).abs() <= 5,
+            "绑定码必须是 10 分钟：{body}"
+        );
+
+        let consumed = repo::user_telegram::consume_bind_code(&state.db.pool, &code, repo::now())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(consumed.user_id, alice_id);
+        assert_eq!(consumed.locale.as_deref(), Some("en"));
+        assert!(
+            repo::user_telegram::consume_bind_code(&state.db.pool, &code, repo::now())
+                .await
+                .unwrap()
+                .is_none(),
+            "绑定码只能消费一次"
+        );
+
+        let (status, _) = post(
+            &app,
+            Some(&cookie),
+            "/api/v1/me/telegram/bind-code",
+            json!({"locale": "fr"}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "不支持的语言必须 400");
+    }
+
+    /// 偏好只改自己的；kind / enabled 都要严格校验。
+    #[tokio::test]
+    async fn telegram_prefs_are_scoped_and_validated() {
+        let (app, state, alice_cookie, _alice_id) = setup().await;
+        let (_bob_id, bob_cookie) = make_user(&state, "bob", "user").await;
+
+        let (status, body) = request_with(
+            &app,
+            Some(&alice_cookie),
+            Method::PATCH,
+            "/api/v1/me/telegram/prefs",
+            Some(json!({"kind": "leak", "enabled": true})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["prefs"]["leak"], true);
+
+        let (_, body) = get(&app, Some(&alice_cookie), "/api/v1/me/telegram").await;
+        assert_eq!(body["prefs"]["leak"], true);
+        let (_, body) = get(&app, Some(&bob_cookie), "/api/v1/me/telegram").await;
+        assert_eq!(body["prefs"]["leak"], false, "别人的偏好不能被改");
+
+        for payload in [
+            json!({"kind": "nope", "enabled": true}),
+            json!({"kind": "renewal", "enabled": "yes"}),
+            json!({"enabled": true}),
+        ] {
+            let (status, body) = request_with(
+                &app,
+                Some(&alice_cookie),
+                Method::PATCH,
+                "/api/v1/me/telegram/prefs",
+                Some(payload.clone()),
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{payload}: {body}");
+        }
+    }
+
+    /// 泄露预警：绑定用户按天入队一次；偏好关闭时由 outbox 跳过发送。
+    #[tokio::test]
+    async fn subscription_alert_enqueues_one_daily_leak_row_and_respects_prefs() {
+        let (app, state, alice_cookie, alice_id) = setup().await;
+        let (bob_id, bob_cookie) = make_user(&state, "bob", "user").await;
+        for (user_id, chat) in [(&alice_id, "chat-alice"), (&bob_id, "chat-bob")] {
+            repo::user_telegram::bind(&state.db.pool, user_id, chat, None, "zh-CN", repo::now())
+                .await
+                .unwrap();
+        }
+        // 只开启 alice 的 leak 偏好。
+        repo::user_telegram::set_pref(&state.db.pool, &alice_id, "leak", true)
+            .await
+            .unwrap();
+
+        let now = repo::now();
+        for (index, ip) in ["203.0.113.1", "203.0.113.2", "203.0.113.3"]
+            .iter()
+            .enumerate()
+        {
+            record_fetch(
+                &state,
+                &alice_id,
+                now - 300 + index as i64 * 10,
+                Some(ip),
+                Some(BROWSER_UA),
+            )
+            .await;
+            record_fetch(
+                &state,
+                &bob_id,
+                now - 300 + index as i64 * 10,
+                Some(ip),
+                Some(BROWSER_UA),
+            )
+            .await;
+        }
+
+        let (status, body) = get(
+            &app,
+            Some(&alice_cookie),
+            "/api/v1/me/security/subscription-alert",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["level"], "warning");
+        let rows = repo::user_telegram::list_outbox(&state.db.pool, &alice_id, 10)
+            .await
+            .unwrap();
+        assert_eq!(rows.len(), 1, "开启后应入队一条");
+        assert_eq!(rows[0].kind, "leak");
+        assert!(!rows[0].payload_json.contains("203.0.113.1"));
+
+        // 同一天再次访问（该接口是 GET，可能被前端多次轮询）不能重复入队。
+        let (status, _) = get(
+            &app,
+            Some(&alice_cookie),
+            "/api/v1/me/security/subscription-alert",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            repo::user_telegram::list_outbox(&state.db.pool, &alice_id, 10)
+                .await
+                .unwrap()
+                .len(),
+            1,
+            "同一自然日只能提醒一次"
+        );
+
+        // bob 未开启（默认关闭）：事件仍入队去重，但偏好关闭，outbox 发送时会跳过。
+        let (status, body) = get(
+            &app,
+            Some(&bob_cookie),
+            "/api/v1/me/security/subscription-alert",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["level"], "warning");
+        let bob_rows = repo::user_telegram::list_outbox(&state.db.pool, &bob_id, 10)
+            .await
+            .unwrap();
+        assert_eq!(bob_rows.len(), 1);
+        assert_eq!(bob_rows[0].kind, "leak");
+        assert!(
+            !repo::user_telegram::pref_enabled(&state.db.pool, &bob_id, "leak", false)
+                .await
+                .unwrap(),
+            "bob 的 leak 偏好默认关闭"
+        );
     }
 }

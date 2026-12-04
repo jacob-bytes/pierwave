@@ -1151,6 +1151,54 @@ with a `truncated` notice. Delivery uses a `curl` subprocess and the bot token t
 through `--config -` on stdin, never in argv. A supervisor task re-reads settings every
 30 seconds and stops/restarts polling when the feature is disabled or reconfigured.
 
+## P14.5：用户 Telegram Bot（续费提醒 + 安全通知）
+
+与 P14 的管理员 Bot 完全分离：只服务用户自己的 chat，不提供管理命令。
+详细契约见 `docs/USER-TELEGRAM.md`。
+
+### 迁移（只追加）
+
+`0077_user_telegram.sql`：`user_telegram_bindings`、`telegram_bind_codes`、
+`notification_outbox`（`dedupe_key` 唯一）、`user_notification_prefs`。
+
+### 设置项（沿用现有白名单）
+
+| key | 默认 | 说明 |
+|---|---|---|
+| `user_bot_token` | 空 | secret，加密落库；GET 只返回 `user_bot_has_token`，留空保存 = 保持不变 |
+| `user_bot_username` | 空 | 不带 `@`；空时 worker 调 `getMe` 并缓存，用于拼深链 |
+| `user_bot_enabled` | `false` | 长轮询与 outbox 投递总开关 |
+
+### 接口
+
+```
+GET    /api/v1/me/telegram              -> { bound, username, chat_masked, prefs }
+POST   /api/v1/me/telegram/bind-code    { locale? } -> { code, deep_link, expires_at }
+DELETE /api/v1/me/telegram              -> { ok, bound:false, removed }
+PATCH  /api/v1/me/telegram/prefs        { kind, enabled } -> { ok, prefs }
+```
+
+### 后台任务与事件
+
+- poll worker：`enabled && token` 时 `getUpdates` 长轮询，只处理 `/start <code>`
+  与 `/stop`，其它消息忽略；code 10 分钟、单次、128 bit 随机。
+- outbox worker：每 15 秒取 pending，成功 `sent`；失败 `attempts+1` + 指数退避
+  （30s 起，最多 5 次）；400/403 解绑并 `failed`。
+- 入队：每日续费扫描（7/3/1 天桶）、新 IP 登录、断流/恢复、泄露预警（默认关闭）。
+- 消息按 binding.locale 输出中文或英文；不含订阅 URL、密码、完整 IP。
+
+English: migration 0077 adds user bindings, single-use 10-minute bind codes, a
+deduped notification outbox and per-kind preferences. New settings
+`user_bot_token` (secret), `user_bot_username` (getMe cache) and
+`user_bot_enabled` (default off). Four `/api/v1/me/telegram*` endpoints let the
+signed-in user bind, unbind and toggle notifications; chat ids are always
+masked. A poll worker handles only `/start <code>` and `/stop`, while the
+outbox worker retries with exponential backoff (maximum 5 attempts) and unbinds
+on Telegram 400/403. Events are enqueued by the daily 7/3/1-day renewal scan,
+new-IP logins, enforcement events and warning-level subscription-leak views
+(leak off by default). Messages are localized and never contain subscription
+URLs, passwords or full IPs.
+
 ## P15：转发引擎（native / realm / 自研隧道）
 
 ### 结论先说

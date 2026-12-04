@@ -72,13 +72,15 @@ pub const DEFAULT_SECRET_KEY_FILE: &str = "data/secret.key";
 /// 落盘时需要加密的设置项。
 ///
 /// * `telegram_bot_token` / `backup_webdav_password`：管理员填写的凭据；
+/// * `user_bot_token`：面向用户的独立 Bot Token（与管理员告警 Bot 分开）；
 /// * `webhook_url`：Webhook 地址的路径里经常直接带 token；
 /// * `hmac_secret_v1`：订阅凭据派生用的内部 master secret（不可从设置页修改）。
-pub const SECRET_SETTING_KEYS: [&str; 4] = [
+pub const SECRET_SETTING_KEYS: [&str; 5] = [
     "telegram_bot_token",
     "backup_webdav_password",
     "webhook_url",
     "hmac_secret_v1",
+    "user_bot_token",
 ];
 
 /// 32 字节主密钥。
@@ -863,6 +865,7 @@ mod tests {
             ("backup_webdav_password", "p@ss word"),
             ("webhook_url", "https://example.test/hook/secret"),
             ("hmac_secret_v1", "aabbccdd"),
+            ("user_bot_token", "654321:USER-BOT"),
         ] {
             repo::settings::set(&db.pool, name, value).await.unwrap();
         }
@@ -870,12 +873,13 @@ mod tests {
         let changed = encrypt_existing_settings(&db.pool, db.secret_key())
             .await
             .unwrap();
-        assert_eq!(changed.len(), 4, "四个秘密项都应被加密：{changed:?}");
+        assert_eq!(changed.len(), 5, "五个秘密项都应被加密：{changed:?}");
         for (name, expected) in [
             ("telegram_bot_token", "123456:ABC-def"),
             ("backup_webdav_password", "p@ss word"),
             ("webhook_url", "https://example.test/hook/secret"),
             ("hmac_secret_v1", "aabbccdd"),
+            ("user_bot_token", "654321:USER-BOT"),
         ] {
             let raw = repo::settings::get(&db.pool, name).await.unwrap().unwrap();
             assert!(is_encrypted_setting(&raw), "{name} 应存密文：{raw}");

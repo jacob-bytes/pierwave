@@ -1032,6 +1032,8 @@ pub struct AppState {
     pub fx: crate::fx::FxService,
     /// 告警去抖状态 + 投递器；未配置渠道时所有通知都是 no-op。
     pub alerts: Alerts,
+    /// 面向用户的独立 Telegram Bot 投递器；测试注入记录型实现，绝不联网。
+    pub user_bot_transport: Arc<dyn crate::user_telegram::UserBotTransport>,
     /// 版本更新检测：版本源（默认 GitHub Releases）+ 最近一次结果缓存。
     pub updates: UpdateService,
     /// 节点 TCPing 的每节点并发/频控状态；结果只在内存里，不落库。
@@ -1074,6 +1076,7 @@ impl AppState {
             chain_template_insight: ChainTemplateInsightCache::default(),
             fx: crate::fx::FxService::default(),
             alerts: Alerts::default(),
+            user_bot_transport: Arc::new(crate::user_telegram::CurlTransport::default()),
             updates: UpdateService::default(),
             tcping: TcpingRegistry::default(),
             remote_backup: RemoteBackupRuntime::default(),

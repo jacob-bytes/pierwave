@@ -6,7 +6,9 @@
 
 use std::time::Duration;
 
+use pierwave_domain::user_telegram::{self as user_telegram_rules, NotificationKind};
 use pierwave_domain::{repo, reset, time};
+use serde_json::json;
 
 use crate::enforcement;
 use crate::state::AppState;
@@ -51,10 +53,63 @@ pub async fn run_reset_round(state: &AppState) -> anyhow::Result<reset::ResetRep
     Ok(report)
 }
 
-/// 执行一轮过期会话清理，返回删除条数。
+/// 续费提醒扫描间隔：每日一轮。
 ///
-/// 会话过期后 `user_for_token` 已经不会认它，这里只是把死行清出库，
-/// 避免 `sessions` 表随登录次数无限增长。
+/// 阈值判定用「剩余天数 → 7/3/1 桶」，outbox 唯一键保证同一实例同一桶只入队
+/// 一次；即使某天主控没运行，下一次扫描仍会落在较大的桶里，不会彻底漏发。
+pub const USER_RENEWAL_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// 扫描 7 天内到期的套餐实例，按阈值入队续费提醒；返回新入队条数。
+pub async fn run_user_renewal_scan(state: &AppState, now: i64) -> anyhow::Result<usize> {
+    let until = now.saturating_add(7 * time::SECONDS_PER_DAY);
+    let instances = repo::user_packages::list_expiring(&state.db.pool, now, until).await?;
+    let mut enqueued = 0;
+    for instance in instances {
+        let days = user_telegram_rules::days_left(instance.expires_at, now);
+        let Some(threshold) = user_telegram_rules::renewal_threshold(days) else {
+            continue;
+        };
+        let payload = json!({
+            "package_name": instance.package_name,
+            "days_left": days,
+            "expires_on": time::business_date(instance.expires_at),
+        });
+        if crate::user_telegram::enqueue(
+            state,
+            &instance.user_id,
+            NotificationKind::Renewal,
+            user_telegram_rules::renewal_dedupe_key(
+                &instance.user_id,
+                &instance.instance_id,
+                threshold,
+            ),
+            payload,
+        )
+        .await
+        {
+            enqueued += 1;
+        }
+    }
+    if enqueued > 0 {
+        tracing::info!(enqueued, "续费提醒已入队");
+    }
+    Ok(enqueued)
+}
+
+/// 启动每日续费扫描；启动后立刻先跑一轮。
+pub fn spawn_user_renewal(state: AppState) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut ticker = tokio::time::interval(USER_RENEWAL_INTERVAL);
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            ticker.tick().await;
+            if let Err(error) = run_user_renewal_scan(&state, time::now()).await {
+                tracing::error!(error = %error, "续费提醒扫描失败");
+            }
+        }
+    })
+}
+
 /// 升级超时巡检间隔：一分钟一次足够，不影响正常升级。
 const UPGRADE_SWEEP_INTERVAL: Duration = Duration::from_secs(60);
 /// 超过这个时间仍未确认的升级判失败（心跳默认 1 分钟一次，15 分钟足够完成一次升级 + 稳定窗口）。
@@ -810,6 +865,102 @@ mod tests {
                 .unwrap();
         }
         AppState::new(db, "web/dist")
+    }
+
+    #[tokio::test]
+    async fn renewal_scan_hits_7_3_1_day_buckets_exactly_once() {
+        use pierwave_domain::models::Package;
+
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist");
+        let user = repo::users::create(
+            &state.db.pool,
+            repo::users::NewUser {
+                username: "alice".into(),
+                password: "password123".into(),
+                role: "user".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap();
+        repo::user_telegram::bind(&state.db.pool, &user.id, "chat-1", None, "zh-CN", 1)
+            .await
+            .unwrap();
+        let package: Package = repo::packages::create(
+            &state.db.pool,
+            repo::packages::NewPackage {
+                name: "月卡".into(),
+                quota_bytes: None,
+                period_days: Some(30),
+                direction: "both".into(),
+                node_ratio: 1.0,
+                speed_limit_kbps: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+                node_ids: None,
+            },
+        )
+        .await
+        .unwrap();
+
+        let now = 1_000_000_000_i64;
+        for days in [7_i64, 3, 2, 1] {
+            repo::user_packages::create(
+                &state.db.pool,
+                &user.id,
+                repo::user_packages::NewUserPackage {
+                    package_id: package.id.clone(),
+                    quota_override: None,
+                    expires_at: Some(now + days * time::SECONDS_PER_DAY),
+                    reset_day: None,
+                },
+                &package,
+            )
+            .await
+            .unwrap();
+        }
+        // 8 天后到期：不在 7 天窗口内。
+        repo::user_packages::create(
+            &state.db.pool,
+            &user.id,
+            repo::user_packages::NewUserPackage {
+                package_id: package.id.clone(),
+                quota_override: None,
+                expires_at: Some(now + 8 * time::SECONDS_PER_DAY),
+                reset_day: None,
+            },
+            &package,
+        )
+        .await
+        .unwrap();
+
+        // 7 天 → bucket 7，3 天 → 3，2 天 → 3（同一阈值只对该实例发一次），
+        // 1 天 → 1。
+        assert_eq!(run_user_renewal_scan(&state, now).await.unwrap(), 4);
+        let rows = repo::user_telegram::list_outbox(&state.db.pool, &user.id, 20)
+            .await
+            .unwrap();
+        assert_eq!(rows.len(), 4, "{rows:?}");
+        assert!(rows.iter().all(|row| row.kind == "renewal"));
+        let keys: Vec<&str> = rows.iter().map(|row| row.dedupe_key.as_str()).collect();
+        assert!(keys.iter().any(|key| key.ends_with(":7")), "{keys:?}");
+        assert!(keys.iter().any(|key| key.ends_with(":3")), "{keys:?}");
+        assert!(keys.iter().any(|key| key.ends_with(":1")), "{keys:?}");
+        assert!(rows.iter().all(|row| !row.payload_json.contains("http")));
+
+        // 再跑一轮：同一实例同一阈值不会重复入队。
+        assert_eq!(run_user_renewal_scan(&state, now).await.unwrap(), 0);
+        assert_eq!(
+            repo::user_telegram::list_outbox(&state.db.pool, &user.id, 20)
+                .await
+                .unwrap()
+                .len(),
+            4
+        );
     }
 
     #[tokio::test]

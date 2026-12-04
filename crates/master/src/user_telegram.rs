@@ -1,0 +1,1612 @@
+//! 面向用户的独立 Telegram Bot：绑定 / 解绑 + 通知 outbox 投递。
+//!
+//! 与管理员 Bot（`crate::telegram_bot`）完全分离：这里不读任何管理数据，只处理
+//! 用户自己的 chat。两条后台任务：
+//!
+//! * **poll worker**：`user_bot_enabled && user_bot_token` 时启动，长轮询
+//!   `getUpdates`；只认 `/start <code>` 与 `/stop`，其它消息一律忽略。
+//! * **outbox worker**：每 15 秒取一批到期的 `notification_outbox` 行，用
+//!   `sendMessage` 投递；成功 `sent`，失败 `attempts+1` 并指数退避，最多 5 次；
+//!   Telegram 明确返回 400/403（chat 不存在 / 被拉黑）时解绑并判 `failed`。
+//!
+//! 安全约定：
+//! * bot token 只出现在 stdin 的 curl config 里，不进 argv / 日志；错误里的 token
+//!   会被替换成 `<redacted>`；
+//! * 正文不含订阅 URL、密码或完整 IP（`pierwave_domain::user_telegram::mask_ip`）；
+//! * 绑定码单次、10 分钟、32 位随机十六进制；消费是原子的 `DELETE ... RETURNING`；
+//! * 用户 API 只操作会话用户自己的绑定；管理端只看到 `chat_masked`。
+//!
+//! English: user-facing Telegram bot, fully separate from the admin bot. A poll
+//! worker long-polls `getUpdates` and only handles `/start <code>` and `/stop`;
+//! an outbox worker delivers queued notifications every 15 seconds with
+//! exponential retries (maximum 5 attempts). Telegram 400/403 responses unbind
+//! the chat and mark the row failed. The token lives only in the curl config
+//! passed on stdin (never argv or logs), and messages never contain subscription
+//! URLs, passwords or full IPs.
+
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde::Deserialize;
+use serde_json::{json, Value};
+use tokio::io::AsyncWriteExt;
+use tokio::process::Command as TokioCommand;
+use tokio::task::JoinHandle;
+
+use pierwave_domain::models::EnforcementEvent;
+use pierwave_domain::user_telegram::{self as rules, Locale, NotificationKind};
+use pierwave_domain::{repo, time};
+
+use crate::alerts::escape_curl_config;
+use crate::routes::settings;
+use crate::state::AppState;
+
+/// `getUpdates` 长轮询等待秒数（与管理员 Bot 一致）。
+pub const POLL_TIMEOUT_SECS: u64 = 30;
+
+/// supervisor 读取设置的间隔。
+pub const CONFIG_REFRESH: Duration = Duration::from_secs(30);
+
+/// outbox 扫描间隔。
+pub const OUTBOX_TICK: Duration = Duration::from_secs(15);
+
+/// 失败最多重试的次数（含第一次发送）。
+pub const MAX_ATTEMPTS: i64 = 5;
+
+/// 第一次失败后的等待秒数；之后每次翻倍。
+pub const BASE_BACKOFF_SECS: i64 = 30;
+
+/// 退避上限，避免长时间离线后等到天荒地老。
+pub const MAX_BACKOFF_SECS: i64 = 3_600;
+
+/// 单轮最多处理的 outbox 行数。
+pub const OUTBOX_BATCH: i64 = 50;
+
+pub type BotFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, BotError>> + Send + 'a>>;
+
+/// 一次 Telegram 调用的失败。`gone` 表示 chat 不存在 / 被拉黑（400/403）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BotError {
+    pub gone: bool,
+    pub detail: String,
+}
+
+impl BotError {
+    pub fn retryable(detail: impl Into<String>) -> Self {
+        Self {
+            gone: false,
+            detail: detail.into(),
+        }
+    }
+
+    pub fn gone(detail: impl Into<String>) -> Self {
+        Self {
+            gone: true,
+            detail: detail.into(),
+        }
+    }
+}
+
+impl std::fmt::Display for BotError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.detail)
+    }
+}
+
+/// 一条更新里我们关心的部分；没有 text 的更新也会返回（只推进 offset）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IncomingMessage {
+    pub chat_id: String,
+    pub username: Option<String>,
+    pub language_code: Option<String>,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IncomingUpdate {
+    pub update_id: i64,
+    pub message: Option<IncomingMessage>,
+}
+
+/// `getMe` 的结果；只保留用户名。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BotIdentity {
+    pub username: String,
+}
+
+/// 投递抽象：生产是 curl，测试注入脚本化更新 / 记录型发送（绝不联网）。
+pub trait UserBotTransport: Send + Sync {
+    fn get_updates<'a>(
+        &'a self,
+        token: &'a str,
+        offset: i64,
+        timeout_secs: u64,
+    ) -> BotFuture<'a, Vec<IncomingUpdate>>;
+
+    fn send_message<'a>(
+        &'a self,
+        token: &'a str,
+        chat_id: &'a str,
+        text: &'a str,
+    ) -> BotFuture<'a, ()>;
+
+    fn get_me<'a>(&'a self, token: &'a str) -> BotFuture<'a, BotIdentity>;
+}
+
+/// 生产投递器：全部走系统 `curl`，token 只在 stdin 的 config 里。
+#[derive(Debug, Clone)]
+pub struct CurlTransport {
+    program: String,
+}
+
+impl Default for CurlTransport {
+    fn default() -> Self {
+        Self {
+            program: "curl".into(),
+        }
+    }
+}
+
+pub fn get_me_url(token: &str) -> String {
+    format!("https://api.telegram.org/bot{token}/getMe")
+}
+
+/// `getMe` 的 curl config；没有正文，token 仍只出现在这里。
+pub fn build_get_me_config(token: &str) -> String {
+    format!("url = \"{}\"\n", escape_curl_config(&get_me_url(token)))
+}
+
+/// curl 失败里是否带 400/403。token 已先打码，避免误判。
+pub fn http_status_is_gone(detail: &str) -> bool {
+    [
+        " 400",
+        " 403",
+        "error: 400",
+        "error: 403",
+        "\"error_code\":400",
+        "\"error_code\":403",
+    ]
+    .iter()
+    .any(|needle| detail.contains(needle))
+}
+
+async fn run_curl(program: &str, token: &str, config: String) -> Result<Vec<u8>, BotError> {
+    let mut child = TokioCommand::new(program)
+        .args(crate::telegram_bot::CURL_ARGS)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        // supervisor 停止 / 重启长轮询时会 abort 任务；顺手杀掉 curl，避免孤儿进程
+        // 继续占着 30 秒长轮询。
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(|error| BotError::retryable(format!("无法执行 `{program}`：{error}")))?;
+
+    let write_result = match child.stdin.take() {
+        Some(mut stdin) => {
+            let written = stdin.write_all(config.as_bytes()).await;
+            drop(stdin);
+            written
+        }
+        None => Ok(()),
+    };
+    if let Err(error) = write_result {
+        let _ = child.kill().await;
+        return Err(BotError::retryable(format!(
+            "向 curl 写入配置失败：{error}"
+        )));
+    }
+
+    let output = child
+        .wait_with_output()
+        .await
+        .map_err(|error| BotError::retryable(format!("等待 curl 退出失败：{error}")))?;
+    if output.status.success() {
+        return Ok(output.stdout);
+    }
+    let detail = String::from_utf8_lossy(&output.stderr);
+    // token 在 URL 里，curl 的 stderr 可能原样回显：先打码再进错误 / 日志。
+    let detail = detail.trim().replace(token, "<redacted>");
+    let detail: String = detail.chars().take(300).collect();
+    let detail = if detail.is_empty() {
+        format!("curl 退出码 {:?}", output.status.code())
+    } else {
+        format!("curl 退出码 {:?}：{detail}", output.status.code())
+    };
+    if http_status_is_gone(&detail) {
+        Err(BotError::gone(detail))
+    } else {
+        Err(BotError::retryable(detail))
+    }
+}
+
+impl UserBotTransport for CurlTransport {
+    fn get_updates<'a>(
+        &'a self,
+        token: &'a str,
+        offset: i64,
+        timeout_secs: u64,
+    ) -> BotFuture<'a, Vec<IncomingUpdate>> {
+        Box::pin(async move {
+            let config = crate::telegram_bot::build_get_updates_config(token, offset, timeout_secs);
+            let bytes = run_curl(&self.program, token, config).await?;
+            parse_updates_response(&bytes)
+        })
+    }
+
+    fn send_message<'a>(
+        &'a self,
+        token: &'a str,
+        chat_id: &'a str,
+        text: &'a str,
+    ) -> BotFuture<'a, ()> {
+        Box::pin(async move {
+            let config = crate::telegram_bot::build_send_message_config(token, chat_id, text);
+            let bytes = run_curl(&self.program, token, config).await?;
+            parse_send_response(&bytes)
+        })
+    }
+
+    fn get_me<'a>(&'a self, token: &'a str) -> BotFuture<'a, BotIdentity> {
+        Box::pin(async move {
+            let config = build_get_me_config(token);
+            let bytes = run_curl(&self.program, token, config).await?;
+            parse_me_response(&bytes)
+        })
+    }
+}
+
+#[derive(Deserialize)]
+struct ApiEnvelope<T> {
+    ok: bool,
+    #[serde(default)]
+    result: Option<T>,
+    #[serde(default)]
+    description: Option<String>,
+    #[serde(default)]
+    error_code: Option<i64>,
+}
+
+#[derive(Deserialize)]
+struct RawUpdate {
+    update_id: i64,
+    #[serde(default)]
+    message: Option<RawMessage>,
+}
+
+#[derive(Deserialize)]
+struct RawMessage {
+    chat: RawChat,
+    #[serde(default)]
+    from: Option<RawFrom>,
+    #[serde(default)]
+    text: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RawChat {
+    id: Value,
+    #[serde(default)]
+    username: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RawFrom {
+    #[serde(default)]
+    username: Option<String>,
+    #[serde(default)]
+    language_code: Option<String>,
+}
+
+#[derive(Deserialize, Default)]
+struct RawMe {
+    username: Option<String>,
+}
+
+fn chat_id_string(value: &Value) -> Option<String> {
+    match value {
+        Value::Number(number) => Some(number.to_string()),
+        Value::String(text) if !text.is_empty() => Some(text.clone()),
+        _ => None,
+    }
+}
+
+fn envelope_error<T>(envelope: &ApiEnvelope<T>) -> Option<BotError> {
+    if envelope.ok {
+        return None;
+    }
+    let description = envelope
+        .description
+        .clone()
+        .unwrap_or_else(|| "Telegram API 返回 ok=false".to_string());
+    let gone = matches!(envelope.error_code, Some(400) | Some(403));
+    Some(if gone {
+        BotError::gone(description)
+    } else {
+        BotError::retryable(description)
+    })
+}
+
+/// 解析 `getUpdates` 响应；非文本更新返回 `message: None`，调用方仍需推进 offset。
+pub fn parse_updates_response(bytes: &[u8]) -> Result<Vec<IncomingUpdate>, BotError> {
+    let envelope: ApiEnvelope<Vec<RawUpdate>> = serde_json::from_slice(bytes)
+        .map_err(|error| BotError::retryable(format!("解析 getUpdates 响应失败：{error}")))?;
+    if let Some(error) = envelope_error(&envelope) {
+        return Err(error);
+    }
+    Ok(envelope
+        .result
+        .unwrap_or_default()
+        .into_iter()
+        .map(|update| IncomingUpdate {
+            update_id: update.update_id,
+            message: update.message.and_then(|message| {
+                let chat_id = chat_id_string(&message.chat.id)?;
+                let text = message.text?;
+                let username = message
+                    .from
+                    .as_ref()
+                    .and_then(|from| from.username.clone())
+                    .or(message.chat.username);
+                let language_code = message.from.and_then(|from| from.language_code);
+                Some(IncomingMessage {
+                    chat_id,
+                    username,
+                    language_code,
+                    text,
+                })
+            }),
+        })
+        .collect())
+}
+
+fn parse_send_response(bytes: &[u8]) -> Result<(), BotError> {
+    let envelope: ApiEnvelope<Value> = serde_json::from_slice(bytes)
+        .map_err(|error| BotError::retryable(format!("解析 sendMessage 响应失败：{error}")))?;
+    match envelope_error(&envelope) {
+        Some(error) => Err(error),
+        None => Ok(()),
+    }
+}
+
+fn parse_me_response(bytes: &[u8]) -> Result<BotIdentity, BotError> {
+    let envelope: ApiEnvelope<RawMe> = serde_json::from_slice(bytes)
+        .map_err(|error| BotError::retryable(format!("解析 getMe 响应失败：{error}")))?;
+    if let Some(error) = envelope_error(&envelope) {
+        return Err(error);
+    }
+    let username = envelope
+        .result
+        .and_then(|me| me.username)
+        .map(|name| name.trim().to_string())
+        .filter(|name| !name.is_empty())
+        .ok_or_else(|| BotError::retryable("getMe 没有返回 username"))?;
+    Ok(BotIdentity { username })
+}
+
+/// 一轮长轮询所需的配置；`PartialEq` 用来判断设置是否真的变了。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BotConfig {
+    pub token: String,
+}
+
+/// 从设置表推导应运行的 Bot 配置；`None` = 当前不应有长轮询任务。
+async fn desired_config(state: &AppState) -> Option<BotConfig> {
+    let settings = match settings::load_for_background(&state.db).await {
+        Ok(settings) => settings,
+        Err(error) if error.has(settings::USER_BOT_TOKEN_KEY) => {
+            tracing::error!(
+                keys = ?error.keys,
+                "用户 Bot Token 无法解密，停止长轮询"
+            );
+            return None;
+        }
+        Err(error) => {
+            tracing::warn!(
+                keys = ?error.keys,
+                "其它秘密无法解密，但用户 Bot Token 可读；Bot 继续运行"
+            );
+            settings::load(&state.db).await
+        }
+    };
+    if !settings.user_bot_enabled || settings.user_bot_token.is_empty() {
+        return None;
+    }
+    Some(BotConfig {
+        token: settings.user_bot_token,
+    })
+}
+
+/// 解析并缓存 `getMe` 返回的 bot 用户名；已有缓存时直接返回，不联网。
+///
+/// 供 supervisor（启动时补齐缓存）与 `bind-code` 接口（拼深链）共用。
+pub async fn cache_bot_username(state: &AppState, token: &str) -> Option<String> {
+    if let Ok(Some(raw)) =
+        repo::settings::get(&state.db.pool, settings::USER_BOT_USERNAME_KEY).await
+    {
+        if let Ok(name) = settings::normalize_user_bot_username(&raw) {
+            if !name.is_empty() {
+                return Some(name);
+            }
+        }
+    }
+    if token.is_empty() {
+        return None;
+    }
+    let identity = match tokio::time::timeout(
+        Duration::from_secs(10),
+        state.user_bot_transport.get_me(token),
+    )
+    .await
+    {
+        Ok(Ok(identity)) => identity,
+        Ok(Err(error)) => {
+            tracing::warn!(error = %error, "用户 Bot getMe 失败，暂不缓存用户名");
+            return None;
+        }
+        Err(_) => {
+            tracing::warn!("用户 Bot getMe 超时，暂不缓存用户名");
+            return None;
+        }
+    };
+    let name = match settings::normalize_user_bot_username(&identity.username) {
+        Ok(name) if !name.is_empty() => name,
+        _ => {
+            tracing::warn!("用户 Bot getMe 返回了非法用户名，忽略");
+            return None;
+        }
+    };
+    if let Err(error) =
+        repo::settings::set(&state.db.pool, settings::USER_BOT_USERNAME_KEY, &name).await
+    {
+        tracing::warn!(error = %error, "缓存用户 Bot 用户名失败");
+    }
+    Some(name)
+}
+
+struct RunningBot {
+    config: BotConfig,
+    handle: JoinHandle<()>,
+}
+
+impl RunningBot {
+    async fn stop(mut self) {
+        self.handle.abort();
+        let _ = (&mut self.handle).await;
+    }
+}
+
+impl Drop for RunningBot {
+    fn drop(&mut self) {
+        // supervisor 自己被 abort 时也要带走长轮询任务。
+        self.handle.abort();
+    }
+}
+
+/// 主控启动时调用：起 poll supervisor 与 outbox worker 两条后台任务。
+pub fn spawn(state: AppState) -> JoinHandle<()> {
+    tokio::spawn(outbox_loop(state.clone(), OUTBOX_TICK));
+    spawn_bot(state, CONFIG_REFRESH)
+}
+
+/// 只起 poll supervisor；outbox 由 [`spawn`] 单独起。测试用更短的 refresh。
+pub(crate) fn spawn_bot(state: AppState, refresh: Duration) -> JoinHandle<()> {
+    tokio::spawn(async move {
+        let offset = Arc::new(AtomicI64::new(0));
+        let mut running: Option<RunningBot> = None;
+        loop {
+            let desired = desired_config(&state).await;
+            if let Some(config) = &desired {
+                // 用户名只用于拼深链；失败不影响长轮询，下一轮再试。
+                cache_bot_username(&state, &config.token).await;
+            }
+            let changed = match (&running, &desired) {
+                (None, None) => false,
+                (Some(_), None) | (None, Some(_)) => true,
+                (Some(running), Some(desired)) => running.config != *desired,
+            };
+            if changed {
+                if let Some(running) = running.take() {
+                    running.stop().await;
+                }
+                if let Some(config) = desired {
+                    let handle =
+                        tokio::spawn(poll_loop(state.clone(), config.clone(), offset.clone()));
+                    running = Some(RunningBot { config, handle });
+                }
+            }
+            tokio::time::sleep(refresh).await;
+        }
+    })
+}
+
+async fn poll_loop(state: AppState, config: BotConfig, offset: Arc<AtomicI64>) {
+    loop {
+        let current = offset.load(Ordering::Relaxed);
+        match state
+            .user_bot_transport
+            .get_updates(&config.token, current, POLL_TIMEOUT_SECS)
+            .await
+        {
+            Ok(updates) => {
+                for update in updates {
+                    // 先推进 offset 再处理：处理失败也不会重复拉同一条更新。
+                    offset.store(update.update_id.saturating_add(1), Ordering::Relaxed);
+                    let Some(message) = update.message else {
+                        continue;
+                    };
+                    let Some(reply) = dispatch(&state, &message).await else {
+                        // 其它消息忽略：不读库、不回复。
+                        continue;
+                    };
+                    if let Err(error) = state
+                        .user_bot_transport
+                        .send_message(&config.token, &message.chat_id, &reply)
+                        .await
+                    {
+                        tracing::warn!(error = %error, "用户 Bot sendMessage 失败");
+                    }
+                }
+            }
+            Err(error) => {
+                tracing::warn!(error = %error, "用户 Bot getUpdates 失败");
+                // token 错误 / 网络中断时不要打爆 Telegram API。
+                tokio::time::sleep(Duration::from_secs(5)).await;
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Command {
+    Start(Option<String>),
+    Stop,
+}
+
+/// 解析命令：大小写不敏感，支持群聊里的 `/start@botname`。
+///
+/// 只认 `/start` 与 `/stop`；其它文本返回 `None`（静默忽略）。
+fn parse_command(text: &str) -> Option<Command> {
+    let mut parts = text.split_whitespace();
+    let raw = parts.next()?;
+    let name = raw
+        .split_once('@')
+        .map(|(name, _)| name)
+        .unwrap_or(raw)
+        .to_ascii_lowercase();
+    match name.as_str() {
+        "/start" => Some(Command::Start(
+            parts
+                .next()
+                .map(str::trim)
+                .filter(|code| !code.is_empty())
+                .map(str::to_string),
+        )),
+        "/stop" => Some(Command::Stop),
+        _ => None,
+    }
+}
+
+/// 处理一条用户消息；返回 `None` 表示忽略（不回复）。
+///
+/// 只有绑定/解绑会读写数据库，且永远只操作消息里的 chat。
+pub async fn dispatch(state: &AppState, message: &IncomingMessage) -> Option<String> {
+    let fallback_locale = Locale::from_tag(message.language_code.as_deref());
+    match parse_command(&message.text)? {
+        Command::Start(code) => {
+            let Some(code) = code else {
+                return Some(rules::render_bind_hint(fallback_locale));
+            };
+            let now = time::now();
+            let consumed =
+                match repo::user_telegram::consume_bind_code(&state.db.pool, &code, now).await {
+                    Ok(consumed) => consumed,
+                    Err(error) => {
+                        tracing::warn!(error = %error, "消费 Telegram 绑定码失败");
+                        return Some(rules::render_bind_invalid(fallback_locale));
+                    }
+                };
+            let Some(consumed) = consumed else {
+                return Some(rules::render_bind_invalid(fallback_locale));
+            };
+            // 面板显式指定的语言优先；否则用 Telegram 用户的语言，最后回落中文。
+            let locale = Locale::from_tag(
+                consumed
+                    .locale
+                    .as_deref()
+                    .or(message.language_code.as_deref()),
+            );
+            if let Err(error) = repo::user_telegram::bind(
+                &state.db.pool,
+                &consumed.user_id,
+                &message.chat_id,
+                message.username.as_deref(),
+                locale.as_str(),
+                now,
+            )
+            .await
+            {
+                tracing::warn!(error = %error, "绑定 Telegram chat 失败");
+                return Some(rules::render_bind_invalid(fallback_locale));
+            }
+            Some(rules::render_bind_success(locale))
+        }
+        Command::Stop => {
+            let locale = match repo::user_telegram::binding_by_chat(
+                &state.db.pool,
+                &message.chat_id,
+            )
+            .await
+            {
+                Ok(Some(binding)) => Locale::from_tag(Some(&binding.locale)),
+                Ok(None) => fallback_locale,
+                Err(error) => {
+                    tracing::warn!(error = %error, "查询 Telegram 绑定失败");
+                    fallback_locale
+                }
+            };
+            match repo::user_telegram::unbind_by_chat(&state.db.pool, &message.chat_id).await {
+                Ok(Some(_)) => Some(rules::render_stopped(locale)),
+                Ok(None) => Some(rules::render_not_bound(locale)),
+                Err(error) => {
+                    tracing::warn!(error = %error, "解绑 Telegram chat 失败");
+                    Some(rules::render_not_bound(locale))
+                }
+            }
+        }
+    }
+}
+
+/// 入队一条用户通知；未绑定 / 偏好关闭 / 重复 dedupe 都返回 `false`。
+///
+/// 写库失败只 warn：通知是旁路，绝不能反过来让登录 / 断流 / 续费扫描失败。
+pub async fn enqueue(
+    state: &AppState,
+    user_id: &str,
+    kind: NotificationKind,
+    dedupe_key: String,
+    payload: Value,
+) -> bool {
+    match repo::user_telegram::enqueue_for_bound_user(
+        &state.db.pool,
+        user_id,
+        kind.as_str(),
+        &dedupe_key,
+        &payload.to_string(),
+        time::now(),
+    )
+    .await
+    {
+        Ok(inserted) => inserted,
+        Err(error) => {
+            tracing::warn!(
+                user_id,
+                kind = kind.as_str(),
+                error = %error,
+                "用户通知入队失败（已忽略）"
+            );
+            false
+        }
+    }
+}
+
+/// 断流 / 恢复事件入队；正文包含服务器名与原因码。
+pub async fn enqueue_enforcement(state: &AppState, event: &EnforcementEvent) {
+    let payload = json!({
+        "event_kind": event.kind,
+        "server_name": event.server_name,
+        "reason": event.reason,
+    });
+    enqueue(
+        state,
+        &event.user_id,
+        NotificationKind::Enforcement,
+        rules::enforcement_dedupe_key(&event.id),
+        payload,
+    )
+    .await;
+}
+
+/// 首次失败后等待的秒数：`30, 60, 120, 240, ...`，上限 1 小时。
+pub fn backoff_secs(attempts_after_failure: i64) -> i64 {
+    if attempts_after_failure <= 1 {
+        return BASE_BACKOFF_SECS;
+    }
+    let shift = u32::try_from(attempts_after_failure - 1)
+        .unwrap_or(u32::MAX)
+        .min(16);
+    BASE_BACKOFF_SECS
+        .saturating_mul(1_i64 << shift)
+        .min(MAX_BACKOFF_SECS)
+}
+
+/// 一轮 outbox 投递的统计。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct OutboxReport {
+    pub sent: usize,
+    pub failed: usize,
+    pub retried: usize,
+}
+
+/// 处理一轮到期的 outbox 行；`now` 由调用方给，测试可精确控制退避时间。
+///
+/// 未启用 / 没有 token 时什么都不做（行保持 pending，等配置好后继续发）。
+pub async fn run_outbox_round(state: &AppState, now: i64) -> OutboxReport {
+    let settings = match settings::load_for_background(&state.db).await {
+        Ok(settings) => settings,
+        Err(error) if error.has(settings::USER_BOT_TOKEN_KEY) => {
+            tracing::error!(
+                keys = ?error.keys,
+                "用户 Bot Token 无法解密，暂停 outbox 投递"
+            );
+            return OutboxReport::default();
+        }
+        Err(error) => {
+            tracing::warn!(
+                keys = ?error.keys,
+                "其它秘密无法解密，但用户 Bot Token 可读；outbox 继续运行"
+            );
+            settings::load(&state.db).await
+        }
+    };
+    if !settings.user_bot_enabled || settings.user_bot_token.is_empty() {
+        return OutboxReport::default();
+    }
+
+    let mut report = OutboxReport::default();
+    let rows = match repo::user_telegram::list_due(&state.db.pool, now, OUTBOX_BATCH).await {
+        Ok(rows) => rows,
+        Err(error) => {
+            tracing::warn!(error = %error, "读取通知 outbox 失败");
+            return report;
+        }
+    };
+
+    for row in rows {
+        let Some(kind) = NotificationKind::from_name(&row.kind) else {
+            tracing::warn!(kind = %row.kind, id = %row.id, "未知的通知类型，标记失败");
+            if let Err(error) =
+                repo::user_telegram::mark_failed(&state.db.pool, &row.id, row.attempts).await
+            {
+                tracing::warn!(error = %error, "标记 outbox 失败时出错");
+            }
+            report.failed += 1;
+            continue;
+        };
+        let binding = match repo::user_telegram::binding(&state.db.pool, &row.user_id).await {
+            Ok(Some(binding)) => binding,
+            Ok(None) => {
+                // 入队后解绑了：没有投递目标，直接判失败，避免永久 pending。
+                tracing::warn!(id = %row.id, user_id = %row.user_id, "通知目标已解绑，标记失败");
+                if let Err(error) =
+                    repo::user_telegram::mark_failed(&state.db.pool, &row.id, row.attempts).await
+                {
+                    tracing::warn!(error = %error, "标记 outbox 失败时出错");
+                }
+                report.failed += 1;
+                continue;
+            }
+            Err(error) => {
+                tracing::warn!(error = %error, "读取通知绑定失败");
+                report.retried += 1;
+                continue;
+            }
+        };
+        let enabled = match repo::user_telegram::pref_enabled(
+            &state.db.pool,
+            &row.user_id,
+            kind.as_str(),
+            kind.default_enabled(),
+        )
+        .await
+        {
+            Ok(enabled) => enabled,
+            Err(error) => {
+                tracing::warn!(error = %error, "读取通知偏好失败，按默认值处理");
+                kind.default_enabled()
+            }
+        };
+        if !enabled {
+            // 用户已关闭：不发送，但也算处理完，不能留在 pending 里反复扫。
+            if let Err(error) = repo::user_telegram::mark_sent(&state.db.pool, &row.id, now).await {
+                tracing::warn!(error = %error, "跳过 outbox 行时出错");
+            }
+            report.sent += 1;
+            continue;
+        }
+        let payload: Value = match serde_json::from_str(&row.payload_json) {
+            Ok(payload) => payload,
+            Err(error) => {
+                tracing::warn!(id = %row.id, error = %error, "通知 payload 不是合法 JSON，标记失败");
+                if let Err(error) =
+                    repo::user_telegram::mark_failed(&state.db.pool, &row.id, row.attempts).await
+                {
+                    tracing::warn!(error = %error, "标记 outbox 失败时出错");
+                }
+                report.failed += 1;
+                continue;
+            }
+        };
+        let locale = Locale::from_tag(Some(&binding.locale));
+        let text = rules::render_notification(kind, locale, &payload);
+        if text.is_empty() {
+            if let Err(error) =
+                repo::user_telegram::mark_failed(&state.db.pool, &row.id, row.attempts).await
+            {
+                tracing::warn!(error = %error, "标记 outbox 失败时出错");
+            }
+            report.failed += 1;
+            continue;
+        }
+
+        match state
+            .user_bot_transport
+            .send_message(&settings.user_bot_token, &binding.chat_id, &text)
+            .await
+        {
+            Ok(()) => {
+                if let Err(error) =
+                    repo::user_telegram::mark_sent(&state.db.pool, &row.id, now).await
+                {
+                    tracing::warn!(error = %error, "标记 outbox 已发送时出错");
+                }
+                report.sent += 1;
+            }
+            Err(error) => {
+                let attempts = row.attempts.saturating_add(1);
+                if error.gone {
+                    tracing::warn!(
+                        id = %row.id,
+                        user_id = %row.user_id,
+                        error = %error,
+                        "Telegram 判定 chat 不存在，解绑并标记失败"
+                    );
+                    if let Err(error) =
+                        repo::user_telegram::unbind(&state.db.pool, &row.user_id).await
+                    {
+                        tracing::warn!(error = %error, "解绑失效 chat 失败");
+                    }
+                    if let Err(error) =
+                        repo::user_telegram::mark_failed(&state.db.pool, &row.id, attempts).await
+                    {
+                        tracing::warn!(error = %error, "标记 outbox 失败时出错");
+                    }
+                    report.failed += 1;
+                } else if attempts >= MAX_ATTEMPTS {
+                    tracing::warn!(
+                        id = %row.id,
+                        attempts,
+                        error = %error,
+                        "通知重试次数用尽，标记失败"
+                    );
+                    if let Err(error) =
+                        repo::user_telegram::mark_failed(&state.db.pool, &row.id, attempts).await
+                    {
+                        tracing::warn!(error = %error, "标记 outbox 失败时出错");
+                    }
+                    report.failed += 1;
+                } else {
+                    let next = now.saturating_add(backoff_secs(attempts));
+                    tracing::warn!(
+                        id = %row.id,
+                        attempts,
+                        next_attempt_at = next,
+                        error = %error,
+                        "通知发送失败，稍后重试"
+                    );
+                    if let Err(error) =
+                        repo::user_telegram::mark_retry(&state.db.pool, &row.id, attempts, next)
+                            .await
+                    {
+                        tracing::warn!(error = %error, "写入 outbox 重试时间失败");
+                    }
+                    report.retried += 1;
+                }
+            }
+        }
+    }
+    report
+}
+
+async fn outbox_loop(state: AppState, tick: Duration) {
+    let mut ticker = tokio::time::interval(tick);
+    ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        ticker.tick().await;
+        let report = run_outbox_round(&state, time::now()).await;
+        if report != OutboxReport::default() {
+            tracing::debug!(
+                sent = report.sent,
+                failed = report.failed,
+                retried = report.retried,
+                "用户通知 outbox 一轮完成"
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use std::collections::VecDeque;
+    use std::sync::atomic::AtomicUsize;
+    use std::sync::Mutex;
+
+    use pierwave_domain::models::Package;
+    use pierwave_domain::Db;
+
+    use pierwave_domain::repo::{
+        packages as packages_repo, user_packages as user_packages_repo, users as users_repo,
+    };
+
+    const TOKEN: &str = "123456:USER-BOT";
+    const CHAT: &str = "-1001234567890";
+
+    #[derive(Default)]
+    struct FakeTransport {
+        queued: Mutex<VecDeque<Vec<IncomingUpdate>>>,
+        sent: Mutex<Vec<(String, String)>>,
+        failures: Mutex<VecDeque<BotError>>,
+        identity: Mutex<Option<String>>,
+        polls: AtomicUsize,
+    }
+
+    impl FakeTransport {
+        fn push(&self, updates: Vec<IncomingUpdate>) {
+            self.queued
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .push_back(updates);
+        }
+
+        fn fail_next(&self, error: BotError) {
+            self.failures
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .push_back(error);
+        }
+
+        fn sent(&self) -> Vec<(String, String)> {
+            self.sent
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .clone()
+        }
+
+        fn polls(&self) -> usize {
+            self.polls.load(Ordering::Relaxed)
+        }
+    }
+
+    impl UserBotTransport for FakeTransport {
+        fn get_updates<'a>(
+            &'a self,
+            _token: &'a str,
+            _offset: i64,
+            _timeout_secs: u64,
+        ) -> BotFuture<'a, Vec<IncomingUpdate>> {
+            Box::pin(async move {
+                self.polls.fetch_add(1, Ordering::Relaxed);
+                let next = self
+                    .queued
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .pop_front();
+                match next {
+                    Some(updates) => Ok(updates),
+                    None => {
+                        tokio::time::sleep(Duration::from_millis(5)).await;
+                        Ok(Vec::new())
+                    }
+                }
+            })
+        }
+
+        fn send_message<'a>(
+            &'a self,
+            _token: &'a str,
+            chat_id: &'a str,
+            text: &'a str,
+        ) -> BotFuture<'a, ()> {
+            Box::pin(async move {
+                let failure = self
+                    .failures
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .pop_front();
+                if let Some(error) = failure {
+                    return Err(error);
+                }
+                self.sent
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .push((chat_id.to_string(), text.to_string()));
+                Ok(())
+            })
+        }
+
+        fn get_me<'a>(&'a self, _token: &'a str) -> BotFuture<'a, BotIdentity> {
+            Box::pin(async move {
+                self.identity
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .clone()
+                    .map(|username| BotIdentity { username })
+                    .ok_or_else(|| BotError::retryable("模拟 getMe 失败"))
+            })
+        }
+    }
+
+    async fn setup() -> (AppState, Arc<FakeTransport>, String) {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let mut state = AppState::new(db, "web/dist");
+        let transport = Arc::new(FakeTransport::default());
+        state.user_bot_transport = transport.clone();
+        let user = users_repo::create(
+            &state.db.pool,
+            users_repo::NewUser {
+                username: "alice".into(),
+                password: "password123".into(),
+                role: "user".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap();
+        (state, transport, user.id)
+    }
+
+    async fn configure_bot(state: &AppState) {
+        repo::settings::set(&state.db.pool, settings::USER_BOT_TOKEN_KEY, TOKEN)
+            .await
+            .unwrap();
+        repo::settings::set(&state.db.pool, settings::USER_BOT_ENABLED_KEY, "1")
+            .await
+            .unwrap();
+    }
+
+    fn message(chat: &str, text: &str, language: Option<&str>) -> IncomingMessage {
+        IncomingMessage {
+            chat_id: chat.into(),
+            username: Some("alice".into()),
+            language_code: language.map(str::to_string),
+            text: text.into(),
+        }
+    }
+
+    async fn enqueue_renewal(state: &AppState, user_id: &str, dedupe: &str) {
+        repo::user_telegram::enqueue_for_bound_user(
+            &state.db.pool,
+            user_id,
+            "renewal",
+            dedupe,
+            &json!({"package_name": "月卡", "days_left": 3, "expires_on": "2026-12-08"})
+                .to_string(),
+            100,
+        )
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn start_consumes_the_code_once_and_binds_the_chat() {
+        let (state, transport, user_id) = setup().await;
+        let code = "code-1";
+        repo::user_telegram::create_bind_code(
+            &state.db.pool,
+            code,
+            &user_id,
+            Some("en"),
+            time::now(),
+            time::now() + 600,
+        )
+        .await
+        .unwrap();
+
+        let reply = dispatch(&state, &message(CHAT, "/start code-1", Some("zh-hans")))
+            .await
+            .expect("合法 code 必须回复");
+        assert!(reply.contains("Bound successfully"), "{reply}");
+        let binding = repo::user_telegram::binding(&state.db.pool, &user_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(binding.chat_id, CHAT);
+        assert_eq!(binding.locale, "en", "面板指定的语言优先");
+        assert_eq!(binding.username.as_deref(), Some("alice"));
+
+        let again = dispatch(&state, &message(CHAT, "/start code-1", Some("en")))
+            .await
+            .unwrap();
+        assert!(again.contains("invalid or expired"), "{again}");
+        assert_eq!(
+            transport.sent().len(),
+            0,
+            "dispatch 本身不发送，由 poll loop 发送"
+        );
+    }
+
+    #[tokio::test]
+    async fn start_without_code_and_unknown_messages_behave_differently() {
+        let (state, _transport, _user_id) = setup().await;
+        let hint = dispatch(&state, &message(CHAT, "/start", Some("en")))
+            .await
+            .unwrap();
+        assert!(hint.contains("/start <code>"), "{hint}");
+
+        assert!(
+            dispatch(&state, &message(CHAT, "hello", None))
+                .await
+                .is_none(),
+            "其它消息必须忽略"
+        );
+        assert!(
+            dispatch(&state, &message(CHAT, "/help", None))
+                .await
+                .is_none(),
+            "用户 Bot 不提供管理员命令"
+        );
+    }
+
+    #[tokio::test]
+    async fn stop_unbinds_only_the_message_chat() {
+        let (state, _transport, user_id) = setup().await;
+        repo::user_telegram::bind(&state.db.pool, &user_id, CHAT, Some("alice"), "zh-CN", 10)
+            .await
+            .unwrap();
+        let reply = dispatch(&state, &message(CHAT, "/stop", None))
+            .await
+            .unwrap();
+        assert!(reply.contains("已停止"), "{reply}");
+        assert!(repo::user_telegram::binding(&state.db.pool, &user_id)
+            .await
+            .unwrap()
+            .is_none());
+
+        // 再发一次 /stop：不再访问任何用户数据，只回「未绑定」。
+        let again = dispatch(&state, &message(CHAT, "/stop", None))
+            .await
+            .unwrap();
+        assert!(again.contains("未绑定"), "{again}");
+    }
+
+    #[tokio::test]
+    async fn poll_worker_dispatches_a_fake_update_without_network() {
+        let (state, transport, user_id) = setup().await;
+        configure_bot(&state).await;
+        let code = "poll-code";
+        repo::user_telegram::create_bind_code(
+            &state.db.pool,
+            code,
+            &user_id,
+            None,
+            time::now(),
+            time::now() + 600,
+        )
+        .await
+        .unwrap();
+        transport.push(vec![IncomingUpdate {
+            update_id: 7,
+            message: Some(message(CHAT, "/start poll-code", Some("en-US"))),
+        }]);
+
+        let handle = spawn_bot(state.clone(), Duration::from_millis(10));
+        for _ in 0..300 {
+            if !transport.sent().is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        handle.abort();
+        let sent = transport.sent();
+        assert_eq!(sent.len(), 1, "{sent:?}");
+        assert_eq!(sent[0].0, CHAT);
+        assert!(sent[0].1.contains("Bound successfully"), "{sent:?}");
+        let binding = repo::user_telegram::binding(&state.db.pool, &user_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(binding.locale, "en");
+        assert!(transport.polls() >= 1);
+    }
+
+    #[tokio::test]
+    async fn disabled_or_missing_token_does_not_start_polling() {
+        let (state, _transport, _user_id) = setup().await;
+        assert!(desired_config(&state).await.is_none());
+        repo::settings::set(&state.db.pool, settings::USER_BOT_ENABLED_KEY, "1")
+            .await
+            .unwrap();
+        assert!(desired_config(&state).await.is_none(), "缺 token 不应启动");
+        configure_bot(&state).await;
+        assert_eq!(desired_config(&state).await.unwrap().token, TOKEN);
+    }
+
+    #[tokio::test]
+    async fn get_me_username_is_cached_for_deep_links() {
+        let (state, transport, _user_id) = setup().await;
+        *transport
+            .identity
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some("@PierWaveUserBot".into());
+        let name = cache_bot_username(&state, TOKEN).await.unwrap();
+        assert_eq!(name, "PierWaveUserBot");
+        assert_eq!(
+            repo::settings::get(&state.db.pool, settings::USER_BOT_USERNAME_KEY)
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("PierWaveUserBot")
+        );
+        // 第二次走缓存，不再调 getMe。
+        let again = cache_bot_username(&state, TOKEN).await.unwrap();
+        assert_eq!(again, "PierWaveUserBot");
+    }
+
+    #[tokio::test]
+    async fn outbox_sends_a_localized_message_and_marks_it_sent() {
+        let (state, transport, user_id) = setup().await;
+        configure_bot(&state).await;
+        repo::user_telegram::bind(&state.db.pool, &user_id, CHAT, None, "zh-CN", 1)
+            .await
+            .unwrap();
+        enqueue_renewal(&state, &user_id, "d1").await;
+
+        let report = run_outbox_round(&state, 100).await;
+        assert_eq!(
+            report,
+            OutboxReport {
+                sent: 1,
+                failed: 0,
+                retried: 0
+            }
+        );
+        let sent = transport.sent();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].0, CHAT);
+        assert!(sent[0].1.contains("月卡"), "{}", sent[0].1);
+        assert!(sent[0].1.contains("3 天"), "{}", sent[0].1);
+        let rows = repo::user_telegram::list_outbox(&state.db.pool, &user_id, 10)
+            .await
+            .unwrap();
+        assert_eq!(rows[0].status, "sent");
+        assert_eq!(rows[0].sent_at, Some(100));
+    }
+
+    #[tokio::test]
+    async fn outbox_retries_with_exponential_backoff_then_fails_after_five_attempts() {
+        let (state, transport, user_id) = setup().await;
+        configure_bot(&state).await;
+        repo::user_telegram::bind(&state.db.pool, &user_id, CHAT, None, "zh-CN", 1)
+            .await
+            .unwrap();
+        enqueue_renewal(&state, &user_id, "d1").await;
+        for _ in 0..MAX_ATTEMPTS {
+            transport.fail_next(BotError::retryable("network down"));
+        }
+
+        let mut now = 100;
+        let report = run_outbox_round(&state, now).await;
+        assert_eq!(report.retried, 1);
+        let row = repo::user_telegram::list_outbox(&state.db.pool, &user_id, 10)
+            .await
+            .unwrap()
+            .remove(0);
+        assert_eq!(row.status, "pending");
+        assert_eq!(row.attempts, 1);
+        assert_eq!(row.next_attempt_at, now + 30);
+
+        // 未到 next_attempt_at：不取、不发送。
+        assert_eq!(
+            run_outbox_round(&state, now + 29).await,
+            OutboxReport::default()
+        );
+        now = row.next_attempt_at;
+        run_outbox_round(&state, now).await;
+        let mut row = repo::user_telegram::list_outbox(&state.db.pool, &user_id, 10)
+            .await
+            .unwrap()
+            .remove(0);
+        assert_eq!(row.attempts, 2);
+        assert_eq!(row.next_attempt_at, now + 60);
+
+        for expected_attempt in 3..=MAX_ATTEMPTS {
+            now = row.next_attempt_at;
+            run_outbox_round(&state, now).await;
+            row = repo::user_telegram::list_outbox(&state.db.pool, &user_id, 10)
+                .await
+                .unwrap()
+                .remove(0);
+            assert_eq!(row.attempts, expected_attempt);
+            if expected_attempt == MAX_ATTEMPTS {
+                assert_eq!(row.status, "failed");
+            } else {
+                assert_eq!(row.status, "pending");
+            }
+        }
+        assert_eq!(transport.sent().len(), 0);
+    }
+
+    #[tokio::test]
+    async fn chat_gone_unbinds_and_marks_failed() {
+        let (state, transport, user_id) = setup().await;
+        configure_bot(&state).await;
+        repo::user_telegram::bind(&state.db.pool, &user_id, CHAT, None, "zh-CN", 1)
+            .await
+            .unwrap();
+        enqueue_renewal(&state, &user_id, "d1").await;
+        transport.fail_next(BotError::gone("Forbidden: bot was blocked by the user"));
+
+        let report = run_outbox_round(&state, 100).await;
+        assert_eq!(report.failed, 1);
+        assert!(repo::user_telegram::binding(&state.db.pool, &user_id)
+            .await
+            .unwrap()
+            .is_none());
+        let row = repo::user_telegram::list_outbox(&state.db.pool, &user_id, 10)
+            .await
+            .unwrap()
+            .remove(0);
+        assert_eq!(row.status, "failed");
+        assert_eq!(row.attempts, 1);
+        assert_eq!(run_outbox_round(&state, 200).await.sent, 0, "不应再投递");
+    }
+
+    #[tokio::test]
+    async fn preference_off_enqueues_but_never_sends() {
+        let (state, transport, user_id) = setup().await;
+        configure_bot(&state).await;
+        repo::user_telegram::bind(&state.db.pool, &user_id, CHAT, None, "zh-CN", 1)
+            .await
+            .unwrap();
+        // leak 默认关闭：事件仍会入队（按天去重），但 outbox 不会真的发送。
+        assert!(
+            enqueue(
+                &state,
+                &user_id,
+                NotificationKind::Leak,
+                "leak:d1".into(),
+                json!({"distinct_ips": 3}),
+            )
+            .await
+        );
+        let report = run_outbox_round(&state, time::now()).await;
+        assert_eq!(report.sent, 1);
+        assert!(transport.sent().is_empty(), "偏好关闭时不能发消息");
+        let rows = repo::user_telegram::list_outbox(&state.db.pool, &user_id, 10)
+            .await
+            .unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].status, "sent", "跳过也必须离开 pending");
+
+        // 开启后新的 dedupe 事件正常发送。
+        repo::user_telegram::set_pref(&state.db.pool, &user_id, "leak", true)
+            .await
+            .unwrap();
+        assert!(
+            enqueue(
+                &state,
+                &user_id,
+                NotificationKind::Leak,
+                "leak:d2".into(),
+                json!({"distinct_ips": 3}),
+            )
+            .await
+        );
+        assert_eq!(run_outbox_round(&state, time::now()).await.sent, 1);
+        assert_eq!(transport.sent().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn enforcement_event_payload_contains_server_and_reason() {
+        let (state, _transport, user_id) = setup().await;
+        repo::user_telegram::bind(&state.db.pool, &user_id, CHAT, None, "zh-CN", 1)
+            .await
+            .unwrap();
+        let event = EnforcementEvent {
+            id: "event-1".into(),
+            kind: "removed".into(),
+            user_id: user_id.clone(),
+            username: "alice".into(),
+            server_id: "server-1".into(),
+            server_name: "hk-1".into(),
+            reason: "expired".into(),
+            message: "removed".into(),
+            created_at: 100,
+        };
+        enqueue_enforcement(&state, &event).await;
+        let rows = repo::user_telegram::list_outbox(&state.db.pool, &user_id, 10)
+            .await
+            .unwrap();
+        assert_eq!(rows.len(), 1);
+        let payload: Value = serde_json::from_str(&rows[0].payload_json).unwrap();
+        assert_eq!(payload["server_name"], "hk-1");
+        assert_eq!(payload["reason"], "expired");
+        assert_eq!(payload["event_kind"], "removed");
+
+        // 同一事件重复入队不会产生第二条。
+        enqueue_enforcement(&state, &event).await;
+        assert_eq!(
+            repo::user_telegram::list_outbox(&state.db.pool, &user_id, 10)
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
+    }
+
+    /// 续费提醒的端到端入队：绑定用户 + 3 天后到期的实例 → 一条 renewal。
+    #[tokio::test]
+    async fn renewal_event_payload_has_package_days_and_no_url() {
+        let (state, _transport, user_id) = setup().await;
+        repo::user_telegram::bind(&state.db.pool, &user_id, CHAT, None, "en", 1)
+            .await
+            .unwrap();
+        let package: Package = packages_repo::create(
+            &state.db.pool,
+            packages_repo::NewPackage {
+                name: "Monthly".into(),
+                quota_bytes: None,
+                period_days: Some(30),
+                direction: "both".into(),
+                node_ratio: 1.0,
+                speed_limit_kbps: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+                node_ids: None,
+            },
+        )
+        .await
+        .unwrap();
+        let expires_at = time::now() + 3 * 24 * 3600;
+        user_packages_repo::create(
+            &state.db.pool,
+            &user_id,
+            user_packages_repo::NewUserPackage {
+                package_id: package.id.clone(),
+                quota_override: None,
+                expires_at: Some(expires_at),
+                reset_day: None,
+            },
+            &package,
+        )
+        .await
+        .unwrap();
+        let expiring = repo::user_packages::list_expiring(
+            &state.db.pool,
+            time::now(),
+            time::now() + 7 * 24 * 3600,
+        )
+        .await
+        .unwrap();
+        assert_eq!(expiring.len(), 1);
+        let days = rules::days_left(expiring[0].expires_at, time::now());
+        assert_eq!(days, 3);
+        let threshold = rules::renewal_threshold(days).unwrap();
+        assert_eq!(threshold, 3);
+        assert!(
+            enqueue(
+                &state,
+                &user_id,
+                NotificationKind::Renewal,
+                rules::renewal_dedupe_key(&user_id, &expiring[0].instance_id, threshold),
+                json!({
+                    "package_name": expiring[0].package_name,
+                    "days_left": days,
+                    "expires_on": time::business_date(expiring[0].expires_at),
+                }),
+            )
+            .await
+        );
+        let rows = repo::user_telegram::list_outbox(&state.db.pool, &user_id, 10)
+            .await
+            .unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].kind, "renewal");
+        assert!(rows[0].payload_json.contains("Monthly"));
+        assert!(!rows[0].payload_json.contains("http"));
+    }
+
+    #[test]
+    fn backoff_is_exponential_and_capped() {
+        assert_eq!(backoff_secs(1), 30);
+        assert_eq!(backoff_secs(2), 60);
+        assert_eq!(backoff_secs(3), 120);
+        assert_eq!(backoff_secs(4), 240);
+        assert_eq!(backoff_secs(5), 480);
+        assert_eq!(backoff_secs(16), MAX_BACKOFF_SECS);
+        assert_eq!(backoff_secs(100), MAX_BACKOFF_SECS);
+    }
+
+    #[test]
+    fn token_stays_out_of_argv_and_is_only_in_stdin_configs() {
+        let updates = crate::telegram_bot::build_get_updates_config(TOKEN, 7, POLL_TIMEOUT_SECS);
+        assert!(updates.contains(TOKEN));
+        let send = crate::telegram_bot::build_send_message_config(TOKEN, CHAT, "hi");
+        assert!(send.contains(TOKEN));
+        let me = build_get_me_config(TOKEN);
+        assert!(me.contains(TOKEN));
+        assert!(
+            !crate::telegram_bot::CURL_ARGS
+                .iter()
+                .any(|arg| arg.contains(TOKEN)),
+            "token 不能出现在 argv"
+        );
+    }
+
+    #[test]
+    fn updates_response_parses_username_language_and_non_text_updates() {
+        let raw = br#"{
+            "ok": true,
+            "result": [
+                {"update_id": 10, "message": {
+                    "chat": {"id": -100123, "username": "channel"},
+                    "from": {"username": "alice", "language_code": "en-US"},
+                    "text": "/start abc"
+                }},
+                {"update_id": 11, "message": {"chat": {"id": 42}}},
+                {"update_id": 12}
+            ]
+        }"#;
+        let updates = parse_updates_response(raw).unwrap();
+        assert_eq!(updates.len(), 3);
+        assert_eq!(
+            updates[0].message,
+            Some(IncomingMessage {
+                chat_id: "-100123".into(),
+                username: Some("alice".into()),
+                language_code: Some("en-US".into()),
+                text: "/start abc".into(),
+            })
+        );
+        assert!(updates[1].message.is_none());
+        assert!(updates[2].message.is_none());
+
+        let forbidden = br#"{"ok": false, "error_code": 403, "description": "Forbidden: bot was blocked by the user"}"#;
+        let error = parse_updates_response(forbidden).unwrap_err();
+        assert!(error.gone);
+
+        let failed = br#"{"ok": false, "description": "Unauthorized"}"#;
+        assert!(!parse_updates_response(failed).unwrap_err().gone);
+    }
+
+    #[test]
+    fn get_me_response_requires_a_username() {
+        let ok = br#"{"ok": true, "result": {"id": 1, "username": "PierWaveUserBot"}}"#;
+        assert_eq!(
+            parse_me_response(ok).unwrap(),
+            BotIdentity {
+                username: "PierWaveUserBot".into()
+            }
+        );
+        let missing = br#"{"ok": true, "result": {"id": 1}}"#;
+        assert!(parse_me_response(missing).is_err());
+        let rejected = br#"{"ok": false, "error_code": 401, "description": "Unauthorized"}"#;
+        let error = parse_me_response(rejected).unwrap_err();
+        assert!(!error.gone, "401 是 token 问题，不应解绑 chat");
+    }
+
+    #[test]
+    fn command_parsing_only_recognises_start_and_stop() {
+        assert_eq!(
+            parse_command("/start abc"),
+            Some(Command::Start(Some("abc".into())))
+        );
+        assert_eq!(parse_command("/start"), Some(Command::Start(None)));
+        assert_eq!(
+            parse_command("/START@PierWaveBot abc"),
+            Some(Command::Start(Some("abc".into())))
+        );
+        assert_eq!(parse_command("/stop"), Some(Command::Stop));
+        assert_eq!(parse_command("/help"), None);
+        assert_eq!(parse_command("hello"), None);
+        assert_eq!(parse_command(""), None);
+    }
+}

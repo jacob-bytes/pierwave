@@ -515,6 +515,19 @@ pub fn router(state: AppState) -> Router {
             get(routes::me::subscription_alert),
         )
         .route("/api/v1/me/password", post(routes::me::change_password))
+        // 用户自己的 Telegram 通知：查看绑定 / 生成一次性绑定码 / 解绑 / 偏好。
+        .route(
+            "/api/v1/me/telegram",
+            get(routes::me::telegram_get).delete(routes::me::telegram_unbind),
+        )
+        .route(
+            "/api/v1/me/telegram/bind-code",
+            post(routes::me::telegram_bind_code),
+        )
+        .route(
+            "/api/v1/me/telegram/prefs",
+            patch(routes::me::telegram_update_prefs),
+        )
         .route("/api/v1/me/store", get(routes::store::me_store))
         .route(
             "/api/v1/me/store/orders",

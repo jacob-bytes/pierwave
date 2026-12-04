@@ -12450,6 +12450,45 @@ pub mod user_packages {
             .await?;
         Ok(res.rows_affected() > 0)
     }
+
+    /// 一个即将到期的套餐实例（续费提醒扫描用）。
+    #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+    pub struct ExpiringInstance {
+        pub instance_id: String,
+        pub user_id: String,
+        pub package_id: String,
+        pub package_name: String,
+        pub expires_at: i64,
+    }
+
+    /// 扫描 `(now, until]` 内到期、且用户与实例都启用的套餐实例。
+    ///
+    /// 只做「候选」：7/3/1 天阈值与去重由调用方（领域层纯函数 + outbox 唯一键）
+    /// 决定。`expires_at > now` 排除已过期实例——过期后再提醒没有意义，而且
+    /// 断流事件已经覆盖了「已不可用」。没有 `expires_at` 的实例永不到期，不参与。
+    pub async fn list_expiring(
+        pool: &SqlitePool,
+        now: i64,
+        until: i64,
+    ) -> anyhow::Result<Vec<ExpiringInstance>> {
+        Ok(sqlx::query_as::<_, ExpiringInstance>(
+            "SELECT up.id AS instance_id, up.user_id, up.package_id,
+                    p.name AS package_name, up.expires_at
+             FROM user_packages up
+             JOIN packages p ON p.id = up.package_id
+             JOIN users u ON u.id = up.user_id
+             WHERE up.status = 'active'
+               AND u.status = 'active'
+               AND up.expires_at IS NOT NULL
+               AND up.expires_at > ?
+               AND up.expires_at <= ?
+             ORDER BY up.expires_at ASC, up.id ASC",
+        )
+        .bind(now)
+        .bind(until)
+        .fetch_all(pool)
+        .await?)
+    }
 }
 
 /// 自助商店：订单与兑换码（迁移 0076，契约见 `docs/STORE.md`）。
@@ -17817,6 +17856,565 @@ pub mod updates {
                 ],
                 "空版本不计入；台数降序后按版本号数字段降序"
             );
+        }
+    }
+}
+/// 面向用户的 Telegram 绑定、一次性绑定码、通知 outbox 与偏好。
+///
+/// 所有 SQL 都留在这里；master 只负责 HTTP / bot 长轮询 / 重试节奏。
+/// 绑定表 `user_id` 是主键、`chat_id` 唯一：重复绑定覆盖旧 chat，同一个 chat
+/// 被换绑时旧账号的绑定行会被删掉（由 [`bind`] 在一个写事务里完成）。
+pub mod user_telegram {
+    use super::*;
+
+    /// 一条用户绑定。`chat_id` 只允许在 bot worker / 用户自己的 API 里使用，
+    /// 管理端接口不得回显明文（用 [`crate::user_telegram::mask_chat_id`]）。
+    #[derive(Debug, Clone, sqlx::FromRow, PartialEq, Eq)]
+    pub struct Binding {
+        pub user_id: String,
+        pub chat_id: String,
+        pub username: Option<String>,
+        pub locale: String,
+        pub bound_at: i64,
+    }
+
+    /// 一次绑定码消费的结果：归属用户 + 面板请求时指定的语言（NULL = 自动）。
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct ConsumedCode {
+        pub user_id: String,
+        pub locale: Option<String>,
+    }
+
+    /// 一条待发送通知。
+    #[derive(Debug, Clone, sqlx::FromRow, PartialEq, Eq)]
+    pub struct OutboxRow {
+        pub id: String,
+        pub user_id: String,
+        pub kind: String,
+        pub payload_json: String,
+        pub dedupe_key: String,
+        pub status: String,
+        pub attempts: i64,
+        pub next_attempt_at: i64,
+        pub created_at: i64,
+        pub sent_at: Option<i64>,
+    }
+
+    /// 写入一次性绑定码。顺带清掉所有已过期 code，避免表随请求次数增长。
+    pub async fn create_bind_code(
+        pool: &SqlitePool,
+        code: &str,
+        user_id: &str,
+        locale: Option<&str>,
+        created_at: i64,
+        expires_at: i64,
+    ) -> anyhow::Result<()> {
+        let mut tx = WriteTx::begin(pool).await?;
+        sqlx::query("DELETE FROM telegram_bind_codes WHERE expires_at <= ?")
+            .bind(created_at)
+            .execute(tx.conn())
+            .await?;
+        sqlx::query(
+            "INSERT INTO telegram_bind_codes (code, user_id, locale, created_at, expires_at)
+             VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(code)
+        .bind(user_id)
+        .bind(locale)
+        .bind(created_at)
+        .bind(expires_at)
+        .execute(tx.conn())
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// 消费绑定码：删除并返回归属用户；不存在 / 已过期 / 已用过都返回 `None`。
+    ///
+    /// `DELETE ... RETURNING` 是单条原子语句，两个请求同时提交同一 code 时
+    /// 最多一个能拿到行。
+    pub async fn consume_bind_code(
+        pool: &SqlitePool,
+        code: &str,
+        now: i64,
+    ) -> anyhow::Result<Option<ConsumedCode>> {
+        let row = sqlx::query_as::<_, (String, Option<String>)>(
+            "DELETE FROM telegram_bind_codes
+             WHERE code = ? AND expires_at > ?
+             RETURNING user_id, locale",
+        )
+        .bind(code)
+        .bind(now)
+        .fetch_optional(pool)
+        .await?;
+        Ok(row.map(|(user_id, locale)| ConsumedCode { user_id, locale }))
+    }
+
+    /// 绑定 chat；同一用户重复绑定会覆盖旧 chat，同一个 chat 被换绑时旧账号失效。
+    pub async fn bind(
+        pool: &SqlitePool,
+        user_id: &str,
+        chat_id: &str,
+        username: Option<&str>,
+        locale: &str,
+        at: i64,
+    ) -> anyhow::Result<()> {
+        let mut tx = WriteTx::begin(pool).await?;
+        sqlx::query("DELETE FROM user_telegram_bindings WHERE chat_id = ? AND user_id <> ?")
+            .bind(chat_id)
+            .bind(user_id)
+            .execute(tx.conn())
+            .await?;
+        sqlx::query(
+            "INSERT INTO user_telegram_bindings (user_id, chat_id, username, locale, bound_at)
+             VALUES (?, ?, ?, ?, ?)
+             ON CONFLICT(user_id) DO UPDATE SET
+                 chat_id = excluded.chat_id,
+                 username = excluded.username,
+                 locale = excluded.locale,
+                 bound_at = excluded.bound_at",
+        )
+        .bind(user_id)
+        .bind(chat_id)
+        .bind(username)
+        .bind(locale)
+        .bind(at)
+        .execute(tx.conn())
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    pub async fn unbind(pool: &SqlitePool, user_id: &str) -> anyhow::Result<bool> {
+        let result = sqlx::query("DELETE FROM user_telegram_bindings WHERE user_id = ?")
+            .bind(user_id)
+            .execute(pool)
+            .await?;
+        Ok(result.rows_affected() == 1)
+    }
+
+    /// 按 chat 解绑（`/stop`）；返回被解绑的用户 id。
+    pub async fn unbind_by_chat(
+        pool: &SqlitePool,
+        chat_id: &str,
+    ) -> anyhow::Result<Option<String>> {
+        let row = sqlx::query_as::<_, (String,)>(
+            "DELETE FROM user_telegram_bindings WHERE chat_id = ? RETURNING user_id",
+        )
+        .bind(chat_id)
+        .fetch_optional(pool)
+        .await?;
+        Ok(row.map(|(user_id,)| user_id))
+    }
+
+    pub async fn binding(pool: &SqlitePool, user_id: &str) -> anyhow::Result<Option<Binding>> {
+        Ok(sqlx::query_as::<_, Binding>(
+            "SELECT user_id, chat_id, username, locale, bound_at
+             FROM user_telegram_bindings WHERE user_id = ?",
+        )
+        .bind(user_id)
+        .fetch_optional(pool)
+        .await?)
+    }
+
+    pub async fn binding_by_chat(
+        pool: &SqlitePool,
+        chat_id: &str,
+    ) -> anyhow::Result<Option<Binding>> {
+        Ok(sqlx::query_as::<_, Binding>(
+            "SELECT user_id, chat_id, username, locale, bound_at
+             FROM user_telegram_bindings WHERE chat_id = ?",
+        )
+        .bind(chat_id)
+        .fetch_optional(pool)
+        .await?)
+    }
+
+    /// 该用户显式保存过的偏好（只含落过行的 kind）。
+    pub async fn pref_rows(
+        pool: &SqlitePool,
+        user_id: &str,
+    ) -> anyhow::Result<Vec<(String, bool)>> {
+        let rows = sqlx::query_as::<_, (String, i64)>(
+            "SELECT kind, enabled FROM user_notification_prefs WHERE user_id = ? ORDER BY kind",
+        )
+        .bind(user_id)
+        .fetch_all(pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(kind, enabled)| (kind, enabled != 0))
+            .collect())
+    }
+
+    /// 单个 kind 的生效开关：没有落行时用 `default_enabled`。
+    pub async fn pref_enabled(
+        pool: &SqlitePool,
+        user_id: &str,
+        kind: &str,
+        default_enabled: bool,
+    ) -> anyhow::Result<bool> {
+        let value: Option<i64> = sqlx::query_scalar(
+            "SELECT enabled FROM user_notification_prefs WHERE user_id = ? AND kind = ?",
+        )
+        .bind(user_id)
+        .bind(kind)
+        .fetch_optional(pool)
+        .await?;
+        Ok(value.map(|enabled| enabled != 0).unwrap_or(default_enabled))
+    }
+
+    pub async fn set_pref(
+        pool: &SqlitePool,
+        user_id: &str,
+        kind: &str,
+        enabled: bool,
+    ) -> anyhow::Result<()> {
+        sqlx::query(
+            "INSERT INTO user_notification_prefs (user_id, kind, enabled)
+             VALUES (?, ?, ?)
+             ON CONFLICT(user_id, kind) DO UPDATE SET enabled = excluded.enabled",
+        )
+        .bind(user_id)
+        .bind(kind)
+        .bind(i64::from(enabled))
+        .execute(pool)
+        .await?;
+        Ok(())
+    }
+
+    /// 入队一条通知；返回是否真的插入了新行。
+    ///
+    /// 前置条件：
+    /// * 用户已绑定 chat——未绑定就没有投递目标，不占用 outbox；
+    /// * `dedupe_key` 未出现过（唯一索引 + `INSERT OR IGNORE`）。
+    ///
+    /// **偏好不在这里判断**：泄露预警这类默认关闭的事件也需要先入队，由 outbox
+    /// worker 在发送时读取偏好；关闭时置 `sent`（不发送），避免用户开启后补发
+    /// 陈旧的「可能泄露」提醒。发送失败不影响调用方：这里只写库。
+    pub async fn enqueue_for_bound_user(
+        pool: &SqlitePool,
+        user_id: &str,
+        kind: &str,
+        dedupe_key: &str,
+        payload_json: &str,
+        at: i64,
+    ) -> anyhow::Result<bool> {
+        let id = Uuid::now_v7().to_string();
+        let result = sqlx::query(
+            "INSERT OR IGNORE INTO notification_outbox
+                 (id, user_id, kind, payload_json, dedupe_key, status, attempts,
+                  next_attempt_at, created_at, sent_at)
+             SELECT ?, ?, ?, ?, ?, 'pending', 0, ?, ?, NULL
+             WHERE EXISTS (SELECT 1 FROM user_telegram_bindings WHERE user_id = ?)",
+        )
+        .bind(&id)
+        .bind(user_id)
+        .bind(kind)
+        .bind(payload_json)
+        .bind(dedupe_key)
+        .bind(at)
+        .bind(at)
+        .bind(user_id)
+        .execute(pool)
+        .await?;
+        Ok(result.rows_affected() == 1)
+    }
+
+    /// 到期待发送的行（按到期时间、插入顺序）。
+    pub async fn list_due(
+        pool: &SqlitePool,
+        now: i64,
+        limit: i64,
+    ) -> anyhow::Result<Vec<OutboxRow>> {
+        Ok(sqlx::query_as::<_, OutboxRow>(
+            "SELECT id, user_id, kind, payload_json, dedupe_key, status, attempts,
+                    next_attempt_at, created_at, sent_at
+             FROM notification_outbox
+             WHERE status = 'pending' AND next_attempt_at <= ?
+             ORDER BY next_attempt_at ASC, rowid ASC
+             LIMIT ?",
+        )
+        .bind(now)
+        .bind(limit.clamp(1, 200))
+        .fetch_all(pool)
+        .await?)
+    }
+
+    /// 用户自己的 outbox 行（运维/测试观察用；管理端不暴露 chat 明文）。
+    pub async fn list_outbox(
+        pool: &SqlitePool,
+        user_id: &str,
+        limit: i64,
+    ) -> anyhow::Result<Vec<OutboxRow>> {
+        Ok(sqlx::query_as::<_, OutboxRow>(
+            "SELECT id, user_id, kind, payload_json, dedupe_key, status, attempts,
+                    next_attempt_at, created_at, sent_at
+             FROM notification_outbox
+             WHERE user_id = ?
+             ORDER BY created_at DESC, rowid DESC
+             LIMIT ?",
+        )
+        .bind(user_id)
+        .bind(limit.clamp(1, 200))
+        .fetch_all(pool)
+        .await?)
+    }
+
+    pub async fn mark_sent(pool: &SqlitePool, id: &str, at: i64) -> anyhow::Result<()> {
+        sqlx::query(
+            "UPDATE notification_outbox
+             SET status = 'sent', sent_at = ?, next_attempt_at = 0
+             WHERE id = ?",
+        )
+        .bind(at)
+        .bind(id)
+        .execute(pool)
+        .await?;
+        Ok(())
+    }
+
+    /// 失败后继续等待：`attempts` 已是本次失败后的次数，`next_attempt_at` 由调用方算。
+    pub async fn mark_retry(
+        pool: &SqlitePool,
+        id: &str,
+        attempts: i64,
+        next_attempt_at: i64,
+    ) -> anyhow::Result<()> {
+        sqlx::query(
+            "UPDATE notification_outbox
+             SET attempts = ?, next_attempt_at = ?
+             WHERE id = ? AND status = 'pending'",
+        )
+        .bind(attempts)
+        .bind(next_attempt_at)
+        .bind(id)
+        .execute(pool)
+        .await?;
+        Ok(())
+    }
+
+    pub async fn mark_failed(pool: &SqlitePool, id: &str, attempts: i64) -> anyhow::Result<()> {
+        sqlx::query(
+            "UPDATE notification_outbox
+             SET status = 'failed', attempts = ?
+             WHERE id = ?",
+        )
+        .bind(attempts)
+        .bind(id)
+        .execute(pool)
+        .await?;
+        Ok(())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use crate::Db;
+
+        async fn setup() -> (SqlitePool, String, String) {
+            let db = Db::connect("sqlite::memory:").await.unwrap();
+            db.migrate().await.unwrap();
+            let alice = super::super::users::create(
+                &db.pool,
+                super::super::users::NewUser {
+                    username: "alice".into(),
+                    password: "password123".into(),
+                    role: "user".into(),
+                    quota_bytes: None,
+                    rule_template_id: None,
+                    subscription_template_id: None,
+                },
+            )
+            .await
+            .unwrap();
+            let bob = super::super::users::create(
+                &db.pool,
+                super::super::users::NewUser {
+                    username: "bob".into(),
+                    password: "password123".into(),
+                    role: "user".into(),
+                    quota_bytes: None,
+                    rule_template_id: None,
+                    subscription_template_id: None,
+                },
+            )
+            .await
+            .unwrap();
+            (db.pool, alice.id, bob.id)
+        }
+
+        #[tokio::test]
+        async fn bind_codes_are_single_use_and_expire() {
+            let (pool, alice, _bob) = setup().await;
+            create_bind_code(&pool, "code-1", &alice, Some("en"), 1_000, 1_600)
+                .await
+                .unwrap();
+
+            let consumed = consume_bind_code(&pool, "code-1", 1_001).await.unwrap();
+            assert_eq!(
+                consumed,
+                Some(ConsumedCode {
+                    user_id: alice.clone(),
+                    locale: Some("en".into())
+                })
+            );
+            assert_eq!(
+                consume_bind_code(&pool, "code-1", 1_002).await.unwrap(),
+                None,
+                "同一个 code 第二次必须无效"
+            );
+
+            create_bind_code(&pool, "code-2", &alice, None, 2_000, 2_100)
+                .await
+                .unwrap();
+            assert_eq!(
+                consume_bind_code(&pool, "code-2", 2_100).await.unwrap(),
+                None,
+                "expires_at == now 视为过期"
+            );
+            assert_eq!(
+                consume_bind_code(&pool, "missing", 2_050).await.unwrap(),
+                None
+            );
+        }
+
+        #[tokio::test]
+        async fn create_code_cleans_expired_rows() {
+            let (pool, alice, _bob) = setup().await;
+            create_bind_code(&pool, "old", &alice, None, 100, 200)
+                .await
+                .unwrap();
+            create_bind_code(&pool, "new", &alice, None, 300, 900)
+                .await
+                .unwrap();
+            let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM telegram_bind_codes")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+            assert_eq!(count, 1, "过期 code 应被清掉");
+        }
+
+        #[tokio::test]
+        async fn binding_overwrites_the_users_old_chat_and_transfers_a_shared_chat() {
+            let (pool, alice, bob) = setup().await;
+            bind(&pool, &alice, "chat-a", Some("alice"), "zh-CN", 10)
+                .await
+                .unwrap();
+            bind(&pool, &alice, "chat-b", Some("alice2"), "en", 20)
+                .await
+                .unwrap();
+            let bound = binding(&pool, &alice).await.unwrap().unwrap();
+            assert_eq!(bound.chat_id, "chat-b");
+            assert_eq!(bound.username.as_deref(), Some("alice2"));
+            assert_eq!(bound.locale, "en");
+
+            // bob 用 alice 刚才的 chat 绑定：旧行被删，一个 chat 只属于一个账号。
+            bind(&pool, &bob, "chat-b", Some("bob"), "zh-CN", 30)
+                .await
+                .unwrap();
+            assert!(binding(&pool, &alice).await.unwrap().is_none());
+            assert_eq!(
+                binding(&pool, &bob).await.unwrap().unwrap().chat_id,
+                "chat-b"
+            );
+
+            assert!(unbind_by_chat(&pool, "chat-b").await.unwrap().is_some());
+            assert!(binding_by_chat(&pool, "chat-b").await.unwrap().is_none());
+            assert!(!unbind(&pool, &bob).await.unwrap(), "已经解绑过了");
+        }
+
+        #[tokio::test]
+        async fn enqueue_needs_a_binding_and_a_fresh_dedupe_key() {
+            let (pool, alice, _bob) = setup().await;
+            let at = 1_000;
+            assert!(
+                !enqueue_for_bound_user(&pool, &alice, "renewal", "d1", "{}", at)
+                    .await
+                    .unwrap(),
+                "没绑定 chat 时不应入队"
+            );
+
+            bind(&pool, &alice, "chat-a", None, "zh-CN", at)
+                .await
+                .unwrap();
+            assert!(
+                enqueue_for_bound_user(&pool, &alice, "renewal", "d1", "{}", at)
+                    .await
+                    .unwrap()
+            );
+            assert!(
+                !enqueue_for_bound_user(&pool, &alice, "renewal", "d1", "{}", at)
+                    .await
+                    .unwrap(),
+                "同一 dedupe_key 只能入队一次"
+            );
+
+            // leak 默认关闭也先入队；偏好只决定 outbox 是否真的发送。
+            assert!(
+                enqueue_for_bound_user(&pool, &alice, "leak", "d2", "{}", at)
+                    .await
+                    .unwrap()
+            );
+            assert!(!pref_enabled(&pool, &alice, "leak", false).await.unwrap());
+            assert!(
+                !enqueue_for_bound_user(&pool, &alice, "leak", "d2", "{}", at)
+                    .await
+                    .unwrap(),
+                "dedupe 与偏好无关"
+            );
+            set_pref(&pool, &alice, "leak", true).await.unwrap();
+            assert!(pref_enabled(&pool, &alice, "leak", false).await.unwrap());
+            assert_eq!(
+                pref_rows(&pool, &alice).await.unwrap(),
+                vec![("leak".to_string(), true)]
+            );
+        }
+
+        #[tokio::test]
+        async fn outbox_respects_next_attempt_and_records_final_states() {
+            let (pool, alice, _bob) = setup().await;
+            bind(&pool, &alice, "chat-a", None, "zh-CN", 100)
+                .await
+                .unwrap();
+            enqueue_for_bound_user(&pool, &alice, "renewal", "d1", "{}", 100)
+                .await
+                .unwrap();
+
+            assert!(list_due(&pool, 99, 10).await.unwrap().is_empty());
+            let due = list_due(&pool, 100, 10).await.unwrap();
+            assert_eq!(due.len(), 1);
+            let row = &due[0];
+            assert_eq!(row.status, "pending");
+            assert_eq!(row.attempts, 0);
+
+            mark_retry(&pool, &row.id, 1, 130).await.unwrap();
+            assert!(list_due(&pool, 110, 10).await.unwrap().is_empty());
+            let due = list_due(&pool, 130, 10).await.unwrap();
+            assert_eq!(due[0].attempts, 1);
+
+            mark_failed(&pool, &row.id, 5).await.unwrap();
+            assert!(list_due(&pool, 10_000, 10).await.unwrap().is_empty());
+            let rows = list_outbox(&pool, &alice, 10).await.unwrap();
+            assert_eq!(rows[0].status, "failed");
+            assert_eq!(rows[0].attempts, 5);
+        }
+
+        #[tokio::test]
+        async fn sent_rows_are_not_due_again() {
+            let (pool, alice, _bob) = setup().await;
+            bind(&pool, &alice, "chat-a", None, "zh-CN", 100)
+                .await
+                .unwrap();
+            enqueue_for_bound_user(&pool, &alice, "renewal", "d1", "{}", 100)
+                .await
+                .unwrap();
+            let row = list_due(&pool, 100, 10).await.unwrap().remove(0);
+            mark_sent(&pool, &row.id, 200).await.unwrap();
+            assert!(list_due(&pool, 10_000, 10).await.unwrap().is_empty());
+            let rows = list_outbox(&pool, &alice, 10).await.unwrap();
+            assert_eq!(rows[0].status, "sent");
+            assert_eq!(rows[0].sent_at, Some(200));
         }
     }
 }

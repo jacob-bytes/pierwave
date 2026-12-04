@@ -728,7 +728,7 @@ async fn write_event(
     reason: &str,
     message: &str,
 ) -> anyhow::Result<()> {
-    repo::enforcement::insert_event(
+    let event = repo::enforcement::insert_event(
         &state.db.pool,
         repo::enforcement::NewEvent {
             kind,
@@ -741,6 +741,8 @@ async fn write_event(
         },
     )
     .await?;
+    // 面向用户的断流 / 恢复通知：未绑定或未开启时是 no-op，失败只 warn。
+    crate::user_telegram::enqueue_enforcement(state, &event).await;
     tracing::info!(
         kind,
         user = %username,

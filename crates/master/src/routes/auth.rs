@@ -10,6 +10,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use pierwave_domain::models::{SessionUser, User};
+use pierwave_domain::user_telegram::{self as user_telegram_rules, NotificationKind};
 use pierwave_domain::{password, repo, user_agent as ua};
 
 use crate::auth::{clear_cookie, session_cookie, CurrentUser, SESSION_COOKIE};
@@ -397,7 +398,7 @@ pub async fn login(
     // 每次成功登录写一条明细（含 UA 解析结果与新 IP 标记）。登录历史是旁路：
     // 写失败只记日志，绝不把「已成功的登录」变成 500。
     let parsed_ua = ua::parse(agent.as_deref());
-    if let Err(error) = repo::login_events::record(
+    let login_event_id = match repo::login_events::record(
         &state.db.pool,
         repo::login_events::NewLoginEvent {
             user_id: &user.id,
@@ -411,11 +412,35 @@ pub async fn login(
     )
     .await
     {
-        tracing::warn!(
-            user = %user.id,
-            error = %error,
-            "写登录历史失败（已忽略，不影响登录）"
-        );
+        Ok(id) => Some(id),
+        Err(error) => {
+            tracing::warn!(
+                user = %user.id,
+                error = %error,
+                "写登录历史失败（已忽略，不影响登录）"
+            );
+            None
+        }
+    };
+
+    // 面向用户的新 IP 通知：只有绑定 / 开启偏好后才真正入队；写库失败只 warn。
+    // payload 里只存打码后的 IP，避免完整地址进入 outbox。
+    if new_ip {
+        if let Some(event_id) = login_event_id.as_deref() {
+            let ip = ip_value.as_deref().unwrap_or("unknown");
+            crate::user_telegram::enqueue(
+                &state,
+                &user.id,
+                NotificationKind::LoginNewIp,
+                user_telegram_rules::login_dedupe_key(event_id),
+                json!({
+                    "ip": user_telegram_rules::mask_ip(ip),
+                    "browser": parsed_ua.browser,
+                    "os": parsed_ua.os,
+                }),
+            )
+            .await;
+        }
     }
 
     let body = json!({
@@ -1139,6 +1164,87 @@ mod tests {
             "bench_client_ip_cached_lookup: {rounds} lookups in {:?} => {:.1} ns/lookup",
             elapsed,
             elapsed.as_nanos() as f64 / rounds as f64
+        );
+    }
+
+    /// 新 IP 登录：已绑定用户入队一条用户通知，payload 只含打码 IP。
+    #[tokio::test]
+    async fn new_ip_login_enqueues_a_masked_user_notification() {
+        let (app, state) = setup().await;
+        let alice = repo::users::create(
+            &state.db.pool,
+            repo::users::NewUser {
+                username: "alice".into(),
+                password: "password123".into(),
+                role: "user".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap();
+        let bob = repo::users::create(
+            &state.db.pool,
+            repo::users::NewUser {
+                username: "bob".into(),
+                password: "password123".into(),
+                role: "user".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap();
+        repo::user_telegram::bind(&state.db.pool, &alice.id, "chat-alice", None, "zh-CN", 1)
+            .await
+            .unwrap();
+
+        let ua = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 \
+                  (KHTML, like Gecko) Chrome/122.0 Safari/537.36";
+        let (status, body) =
+            login_with_user_agent(&app, "alice", "password123", "203.0.113.42", ua).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+
+        let rows = repo::user_telegram::list_outbox(&state.db.pool, &alice.id, 10)
+            .await
+            .unwrap();
+        assert_eq!(rows.len(), 1, "首次从该 IP 登录应入队一条");
+        assert_eq!(rows[0].kind, "login_new_ip");
+        assert!(
+            rows[0].payload_json.contains("203.0.113.*"),
+            "{}",
+            rows[0].payload_json
+        );
+        assert!(
+            !rows[0].payload_json.contains("203.0.113.42"),
+            "payload 不能存完整 IP：{}",
+            rows[0].payload_json
+        );
+        assert!(rows[0].dedupe_key.starts_with("login:"));
+
+        // 同一个 IP 第二次登录不是「新 IP」，不会再入队。
+        let (status, _) =
+            login_with_user_agent(&app, "alice", "password123", "203.0.113.42", ua).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            repo::user_telegram::list_outbox(&state.db.pool, &alice.id, 10)
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
+
+        // 未绑定用户登录成功，但没有任何通知目标。
+        let (status, _) =
+            login_with_user_agent(&app, "bob", "password123", "198.51.100.9", ua).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(
+            repo::user_telegram::list_outbox(&state.db.pool, &bob.id, 10)
+                .await
+                .unwrap()
+                .is_empty()
         );
     }
 }

@@ -71,6 +71,8 @@ pub const MAX_BACKUP_WEBDAV_PASSWORD_CHARS: usize = remote_backup::MAX_PASSWORD_
 
 pub const MAX_TELEGRAM_TOKEN_CHARS: usize = 256;
 pub const MAX_TELEGRAM_CHAT_ID_CHARS: usize = 128;
+/// 用户 Bot 的用户名：Telegram bot 用户名长度上限 32，去掉 `@` 后存。
+pub const MAX_USER_BOT_USERNAME_CHARS: usize = 32;
 /// 管理员 Bot 最多授权 10 个 chat id（群 + 个人合计）。
 pub const MAX_TELEGRAM_ADMIN_CHAT_IDS: usize = 10;
 /// 管理员 chat id 列表的存储上限（逗号分隔的原始串）。
@@ -91,6 +93,12 @@ pub const TELEGRAM_BOT_TOKEN_KEY: &str = "telegram_bot_token";
 pub const TELEGRAM_CHAT_ID_KEY: &str = "telegram_chat_id";
 pub const TELEGRAM_ADMIN_CHAT_IDS_KEY: &str = "telegram_admin_chat_ids";
 pub const TELEGRAM_BOT_ENABLED_KEY: &str = "telegram_bot_enabled";
+/// 面向用户的独立 Bot Token（与管理员告警 / 命令 Bot 分开，secret）。
+pub const USER_BOT_TOKEN_KEY: &str = "user_bot_token";
+/// 用户 Bot 的 `@username`（不带 `@`）；空 = 由 worker 调用 getMe 后缓存。
+pub const USER_BOT_USERNAME_KEY: &str = "user_bot_username";
+/// 用户 Bot 总开关；默认关闭。
+pub const USER_BOT_ENABLED_KEY: &str = "user_bot_enabled";
 pub const WEBHOOK_URL_KEY: &str = "webhook_url";
 pub const ALERT_EVENTS_KEY: &str = "alert_events";
 pub const ALERT_COOLDOWN_SECS_KEY: &str = "alert_cooldown_secs";
@@ -161,6 +169,16 @@ pub struct Settings {
     /// 必须同时满足 `enabled = true`、token 非空、管理员列表非空才会真正拉起
     /// 长轮询任务；三个条件缺一个都按「未启用」处理。
     pub telegram_bot_enabled: bool,
+    /// 面向用户的独立 Bot Token。**只在本进程内使用，绝不出现在 `as_json()` /
+    /// 日志里**；空 = 未配置。
+    pub user_bot_token: String,
+    /// 用户 Bot 的 `@username`（不带 `@`）；空 = 尚未通过 getMe 缓存。
+    ///
+    /// 只用于拼 Telegram 深链；不是凭据。管理员可以读写，用户 API 只通过
+    /// `bind-code` 的 `deep_link` 间接使用它。
+    pub user_bot_username: String,
+    /// 用户 Bot 长轮询 / outbox 发送总开关；默认关闭。
+    pub user_bot_enabled: bool,
     /// 空 = 不启用 Webhook。
     pub webhook_url: String,
     /// 逗号分隔的事件名；规范化后存储（去重、固定顺序）。
@@ -241,6 +259,9 @@ impl Default for Settings {
             telegram_chat_id: String::new(),
             telegram_admin_chat_ids: String::new(),
             telegram_bot_enabled: false,
+            user_bot_token: String::new(),
+            user_bot_username: String::new(),
+            user_bot_enabled: false,
             webhook_url: String::new(),
             alert_events: DEFAULT_ALERT_EVENTS.to_string(),
             alert_cooldown_secs: DEFAULT_ALERT_COOLDOWN_SECS,
@@ -284,12 +305,16 @@ impl fmt::Debug for Settings {
             .field("public_billing_visible", &self.public_billing_visible)
             .field("agent_base_url", &self.agent_base_url)
             .field("subscription_base_url", &self.subscription_base_url)
-            // 四个秘密/授权字段：Token、WebDAV 密码、Webhook 地址（常带 token）、
-            // 管理员 chat id 列表（授权名单）。
+            // 秘密/授权字段：两个 Bot Token、WebDAV 密码、Webhook 地址（常带
+            // token）、管理员 chat id 列表（授权名单）。
             .field("telegram_bot_token", &REDACTED)
             .field("telegram_chat_id", &self.telegram_chat_id)
             .field("telegram_admin_chat_ids", &REDACTED)
             .field("telegram_bot_enabled", &self.telegram_bot_enabled)
+            // 用户 Bot Token 与管理员 Token 同为凭据；用户名不是秘密。
+            .field("user_bot_token", &REDACTED)
+            .field("user_bot_username", &self.user_bot_username)
+            .field("user_bot_enabled", &self.user_bot_enabled)
             .field("webhook_url", &REDACTED)
             .field("alert_events", &self.alert_events)
             .field("alert_cooldown_secs", &self.alert_cooldown_secs)
@@ -346,6 +371,11 @@ impl Settings {
             "telegram_chat_id": self.telegram_chat_id,
             "telegram_admin_chat_ids": self.telegram_admin_chat_ids,
             "telegram_bot_enabled": self.telegram_bot_enabled,
+            // 用户 Bot Token 与管理员 Token 同语义：永不回显，只告诉前端「已保存」。
+            "user_bot_token": "",
+            "user_bot_has_token": !self.user_bot_token.is_empty(),
+            "user_bot_username": self.user_bot_username,
+            "user_bot_enabled": self.user_bot_enabled,
             // Webhook 地址常把 token 直接放在 path/query 里，和 Token/密码一样
             // 永远不回显；只告诉前端「已保存」，留空保存表示保持不变。
             "webhook_url": "",
@@ -480,6 +510,8 @@ pub fn restore_diff(before: &Settings, after: &Settings) -> Vec<Value> {
     value_change!("telegram_chat_id", telegram_chat_id);
     value_change!("telegram_admin_chat_ids", telegram_admin_chat_ids);
     value_change!("telegram_bot_enabled", telegram_bot_enabled);
+    value_change!("user_bot_username", user_bot_username);
+    value_change!("user_bot_enabled", user_bot_enabled);
     value_change!("alert_events", alert_events);
     value_change!("alert_cooldown_secs", alert_cooldown_secs);
     value_change!("update_check_enabled", update_check_enabled);
@@ -501,6 +533,7 @@ pub fn restore_diff(before: &Settings, after: &Settings) -> Vec<Value> {
     value_change!("announcement_updated_at", announcement_updated_at);
 
     secret_change!("telegram_bot_token", telegram_bot_token);
+    secret_change!("user_bot_token", user_bot_token);
     secret_change!("backup_webdav_password", backup_webdav_password);
     secret_change!("webhook_url", webhook_url);
 
@@ -602,6 +635,15 @@ async fn load_inner(pool: &SqlitePool, master: &SecretKey) -> Settings {
         })
         .await;
     secret_error = secret_error.or(error);
+    let (user_bot_token, error, user_bot_token_broken) = read_secret_text(
+        pool,
+        master,
+        USER_BOT_TOKEN_KEY,
+        "",
+        normalize_telegram_token,
+    )
+    .await;
+    secret_error = secret_error.or(error);
     // 内部 hmac_secret_v1 不返回给前端，但必须参与健康检查：否则它单独坏掉时
     // 设置页显示健康，而订阅 / 用户摘要 / 期望态全部 500。
     let (hmac_broken, error) =
@@ -613,6 +655,7 @@ async fn load_inner(pool: &SqlitePool, master: &SecretKey) -> Settings {
         (webhook_broken, WEBHOOK_URL_KEY),
         (password_broken, BACKUP_WEBDAV_PASSWORD_KEY),
         (hmac_broken, credentials::MASTER_SECRET_KEY),
+        (user_bot_token_broken, USER_BOT_TOKEN_KEY),
     ] {
         if broken {
             secret_broken_keys.push(key);
@@ -693,6 +736,10 @@ async fn load_inner(pool: &SqlitePool, master: &SecretKey) -> Settings {
         )
         .await,
         telegram_bot_enabled: read_bool(pool, TELEGRAM_BOT_ENABLED_KEY, false).await,
+        user_bot_token,
+        user_bot_username: read_text(pool, USER_BOT_USERNAME_KEY, "", normalize_user_bot_username)
+            .await,
+        user_bot_enabled: read_bool(pool, USER_BOT_ENABLED_KEY, false).await,
         webhook_url,
         alert_events: read_text(
             pool,
@@ -1117,6 +1164,29 @@ pub async fn update(
                     "0".to_string()
                 },
             )),
+            // 用户 Bot Token：与管理员 Token 同语义，留空 = 保持不变。
+            USER_BOT_TOKEN_KEY => {
+                if let Some(token) = validate_optional_telegram_token(value)? {
+                    updates.push((USER_BOT_TOKEN_KEY, token));
+                }
+            }
+            USER_BOT_USERNAME_KEY => updates.push((
+                USER_BOT_USERNAME_KEY,
+                validate_nullable_text(
+                    "用户 Bot 用户名",
+                    value,
+                    "settings.user_bot_username_invalid",
+                    normalize_user_bot_username,
+                )?,
+            )),
+            USER_BOT_ENABLED_KEY => updates.push((
+                USER_BOT_ENABLED_KEY,
+                if validate_bool("用户 Telegram Bot 开关", value)? {
+                    "1".to_string()
+                } else {
+                    "0".to_string()
+                },
+            )),
             WEBHOOK_URL_KEY => {
                 // GET 不再回显 webhook_url：留空保存必须保持原值，否则设置页
                 // 每次保存都会把已配置的告警渠道清掉。显式 null 才表示清空。
@@ -1376,6 +1446,24 @@ pub async fn update(
         ));
     }
 
+    // 用户 Bot 与管理员 Bot 同一套逃生路径：Token 解不开时不能「静默开启」。
+    let enables_user_bot = updates
+        .iter()
+        .any(|(key, value)| *key == USER_BOT_ENABLED_KEY && value == "1");
+    let provides_user_bot_token = updates.iter().any(|(key, _)| *key == USER_BOT_TOKEN_KEY);
+    if enables_user_bot
+        && !provides_user_bot_token
+        && broken_secret_keys.contains(&USER_BOT_TOKEN_KEY)
+    {
+        return Err(AppError::coded(
+            "settings.secret_overwrite",
+            Some(json!({ "keys": [USER_BOT_TOKEN_KEY] })),
+            "已保存的用户 Bot Token 无法用当前主密钥解密；请重新填写 Token，或先关闭用户 Bot / \
+             The saved user bot token cannot be decrypted with the current master key; re-enter \
+             it, or turn the user bot off first",
+        ));
+    }
+
     // 审计只记「改了哪些键」；值里可能有面板名等业务信息，一律不落 detail。
     let changed_keys: Vec<&str> = updates.iter().map(|(key, _)| *key).collect();
 
@@ -1527,6 +1615,30 @@ fn validate_optional_telegram_token(value: &Value) -> AppResult<Option<String>> 
     normalize_telegram_token(raw)
         .map(Some)
         .map_err(|message| AppError::coded("settings.telegram_bot_token_invalid", None, message))
+}
+
+/// 用户 Bot 的用户名：允许 `@name` 或 `name`，统一存不带 `@` 的形式。
+///
+/// 空串合法（= 尚未 getMe，缓存前不拼深链）。只允许 ASCII 字母、数字与下划线，
+/// 长度 5–32，与 Telegram 用户名规则一致。
+pub fn normalize_user_bot_username(raw: &str) -> Result<String, String> {
+    let value = raw.trim();
+    if value.is_empty() {
+        return Ok(String::new());
+    }
+    let name = value.strip_prefix('@').unwrap_or(value);
+    let valid = (5..=MAX_USER_BOT_USERNAME_CHARS).contains(&name.chars().count())
+        && name
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || character == '_');
+    if !valid {
+        return Err(format!(
+            "用户 Bot 用户名必须是 5-{MAX_USER_BOT_USERNAME_CHARS} 位字母、数字或下划线 / \
+             User bot username must be 5-{MAX_USER_BOT_USERNAME_CHARS} letters, digits or \
+             underscores"
+        ));
+    }
+    Ok(name.to_string())
 }
 
 fn normalize_telegram_chat_id(raw: &str) -> Result<String, String> {
@@ -3042,6 +3154,85 @@ mod tests {
         assert_eq!(load(&state.db).await.telegram_bot_token, "654321:NEW-token");
     }
 
+    /// 用户 Bot 的三个设置项：Token 永不回显、用户名规范化、开关默认关闭。
+    #[tokio::test]
+    async fn user_bot_settings_are_masked_and_default_off() {
+        let (app, state, admin, _bob) = setup().await;
+
+        let (status, _, body) =
+            request(&app, Some(&admin), Method::GET, "/api/v1/settings", None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["items"]["user_bot_enabled"], false, "默认关闭");
+        assert_eq!(body["items"]["user_bot_token"], "");
+        assert_eq!(body["items"]["user_bot_has_token"], false);
+        assert_eq!(body["items"]["user_bot_username"], "");
+
+        let secret = "987654:USER-BOT-TOKEN";
+        let (status, _, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            "/api/v1/settings",
+            Some(json!({
+                "user_bot_token": secret,
+                "user_bot_username": "@PierWaveUserBot",
+                "user_bot_enabled": true,
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["items"]["user_bot_token"], "");
+        assert_eq!(body["items"]["user_bot_has_token"], true);
+        assert_eq!(body["items"]["user_bot_username"], "PierWaveUserBot");
+        assert_eq!(body["items"]["user_bot_enabled"], true);
+        assert!(
+            !body.to_string().contains(secret),
+            "响应体不能出现用户 Bot Token：{body}"
+        );
+
+        let loaded = load(&state.db).await;
+        assert_eq!(loaded.user_bot_token, secret);
+        assert_eq!(loaded.user_bot_username, "PierWaveUserBot");
+        assert!(loaded.user_bot_enabled);
+        assert!(
+            pierwave_domain::secret_box::is_encrypted_setting(
+                &repo::settings::get(&state.db.pool, USER_BOT_TOKEN_KEY)
+                    .await
+                    .unwrap()
+                    .unwrap()
+            ),
+            "用户 Bot Token 必须加密落库"
+        );
+
+        // 留空 = 保持 Token；非法用户名 / 非布尔开关必须 400。
+        let (status, _, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            "/api/v1/settings",
+            Some(json!({"user_bot_token": ""})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(load(&state.db).await.user_bot_token, secret);
+
+        for payload in [
+            json!({"user_bot_username": "bad name"}),
+            json!({"user_bot_username": "@ab"}),
+            json!({"user_bot_enabled": "yes"}),
+        ] {
+            let (status, _, body) = request(
+                &app,
+                Some(&admin),
+                Method::PATCH,
+                "/api/v1/settings",
+                Some(payload.clone()),
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{payload}: {body}");
+        }
+    }
+
     /// 异地备份：URL、间隔、保留份数、用户名/密码的校验与「开启前置条件」。
     #[tokio::test]
     async fn backup_webdav_settings_validate_inputs_and_enable_preconditions() {
@@ -3668,18 +3859,20 @@ mod tests {
             telegram_admin_chat_ids: "-100999".into(),
             webhook_url: "https://hooks.test/canary".into(),
             backup_webdav_password: "PASSWORD-CANARY".into(),
+            user_bot_token: "654321:USER-BOT-CANARY".into(),
             ..Settings::default()
         };
         let debug = format!("{settings:?}");
         for secret in [
             "123456:TOKEN-CANARY",
             "PASSWORD-CANARY",
+            "USER-BOT-CANARY",
             "canary",
             "-100999",
         ] {
             assert!(!debug.contains(secret), "Debug 泄露了 {secret}: {debug}");
         }
-        assert_eq!(debug.matches("<redacted>").count(), 4, "{debug}");
+        assert_eq!(debug.matches("<redacted>").count(), 5, "{debug}");
     }
 
     /// T1：`settings.update` 的审计 detail 只记「改了哪些键」。

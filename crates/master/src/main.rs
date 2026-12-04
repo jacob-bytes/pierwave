@@ -1,3 +1,7 @@
+// 设置页的 `json!` 字段较多（用户 Bot 新增三项后达到宏递归上限）；
+// 只放宽本 crate 的宏递归深度，不影响运行时行为。
+#![recursion_limit = "256"]
+
 mod alerts;
 mod api_token;
 mod app;
@@ -19,6 +23,7 @@ mod telegram_bot;
 mod throttle;
 mod tunnel_cert;
 mod updates;
+mod user_telegram;
 mod webdav;
 #[cfg(test)]
 mod webdav_fake;
@@ -244,6 +249,11 @@ async fn main() -> anyhow::Result<()> {
     // 管理员 Telegram Bot：默认关闭；每 30 秒读一次设置，启停/改配置自动生效。
     // 所有失败都只 warn，启动阶段不因 Bot 配置问题失败。
     let _telegram_bot = telegram_bot::spawn(state.clone());
+    // 面向用户的独立 Telegram Bot：默认关闭；开启后长轮询 /start、/stop，
+    // outbox worker 每 15 秒投递续费与安全通知。所有失败都只 warn。
+    let _user_telegram = user_telegram::spawn(state.clone());
+    // 每日续费扫描：按 7/3/1 天阈值入队，outbox 唯一键保证同一阈值只发一次。
+    let _renewal_scan = scheduler::spawn_user_renewal(state.clone());
     let app = app::router(state);
     let listener = tokio::net::TcpListener::bind(addr).await?;
     tracing::info!("listening on http://{addr}, web dir = {web_dir}");
