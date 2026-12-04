@@ -187,6 +187,12 @@ be used for the size limit.
 | `settings.base_url_userinfo_invalid` | 对外地址不能包含用户名或密码 | — |
 | `settings.base_url_port_invalid` | 端口必须是 1-65535 的整数 | — |
 | `settings.base_url_too_long` | 对外地址最多 512 个字符 | — |
+| `settings.contact_telegram_invalid` | Telegram 联系方式必须是 `@name`（5–32 位字母、数字、下划线）或 `https://t.me/name` | — |
+| `settings.contact_email_invalid` | 邮箱格式不合法（最多 254 字符） | — |
+| `settings.contact_url_invalid` | 联系方式链接必须以 `https://` 开头、主机/端口合法且最多 500 字符 | — |
+| `settings.contact_note_invalid` | 联系备注最多 120 个字符 | — |
+| `settings.announcement_invalid` | 公告最多 2000 个字符 | — |
+| `settings.announcement_level_invalid` | 公告等级只能是 `info` 或 `warning` | — |
 | `forward.self_loop` | 目标指向本机同一端口 {port}，会形成自连回环 | port |
 | `forward.engine_invalid` | 转发引擎「{engine}」无效，只支持 native / realm / nftables | allowed, engine |
 | `forward.nftables_unavailable` | 服务器「{server_name}」没有可用的 nftables（需要安装 nft 并以 root 运行） | available, server_id, server_name |

@@ -26,6 +26,7 @@ pub mod rule_templates;
 pub mod servers;
 pub mod sessions;
 pub mod settings;
+pub mod site;
 pub mod stats;
 pub mod subscribe;
 pub mod subscription_templates;

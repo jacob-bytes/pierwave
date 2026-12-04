@@ -380,6 +380,10 @@ POST  /api/v1/me/password { old_password, new_password } -> { ok: true }
 - `agent_base_url` / `subscription_base_url`：空 = 按请求头（`X-Forwarded-Proto` + `Host`）推导；
   订阅为空时回退到 `agent_base_url`；非空只接受 `http(s)://host[:port]`，不能带路径、查询或片段。
   所有对外链接（安装/升级/订阅/二维码）统一走 `routes::public_url`，保存后立即生效。
+- 对外联系方式与公告：`contact_telegram` / `contact_email` / `contact_url` / `contact_note`
+  / `announcement` / `announcement_level`，以及服务端维护的 `announcement_updated_at`。
+  无需登录的 `GET /api/v1/public/site` 只返回联系方式与公告；字段、校验与公告时间戳
+  语义见 [SITE-CONTACT.md](SITE-CONTACT.md)。
 - 改密码后**吊销该用户的其它会话**（保留当前这条），避免旧设备一直在线。
 - 断流总开关仍由环境变量 `PIERWAVE_ENFORCE` 控制，本轮不做运行时可切（会牵扯 Enforcer 生命周期）。
 

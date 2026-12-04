@@ -109,6 +109,28 @@ pub const DEFAULT_BACKUP_ENCRYPT: bool = true;
 /// 自动汇率缓存键；值是一段 JSON（形状见 [`pierwave_domain::fx::FxRates`]）。
 pub const FX_RATES_KEY: &str = pierwave_domain::fx::FX_RATES_KEY;
 
+/// 公开站点信息（联系方式 + 公告）的键；随其它设置一起落 `settings` 表。
+pub const CONTACT_TELEGRAM_KEY: &str = "contact_telegram";
+pub const CONTACT_EMAIL_KEY: &str = "contact_email";
+pub const CONTACT_URL_KEY: &str = "contact_url";
+pub const CONTACT_NOTE_KEY: &str = "contact_note";
+pub const ANNOUNCEMENT_KEY: &str = "announcement";
+pub const ANNOUNCEMENT_LEVEL_KEY: &str = "announcement_level";
+/// 公告正文的更新时间（Unix 秒）：只在内容变化时由服务端写入，PATCH 不接受。
+pub const ANNOUNCEMENT_UPDATED_AT_KEY: &str = "announcement_updated_at";
+
+/// Telegram 用户名长度范围（不含 `@`）。
+pub const MIN_TELEGRAM_USERNAME_CHARS: usize = 5;
+pub const MAX_TELEGRAM_USERNAME_CHARS: usize = 32;
+pub const MAX_CONTACT_EMAIL_CHARS: usize = 254;
+pub const MAX_CONTACT_URL_CHARS: usize = 500;
+/// 联系备注最多 120 个字符。
+pub const MAX_CONTACT_NOTE_CHARS: usize = 120;
+/// 公告正文最多 2000 个字符。
+pub const MAX_ANNOUNCEMENT_CHARS: usize = 2000;
+/// 公告等级默认值；公开端点只允许 `info` / `warning`。
+pub const DEFAULT_ANNOUNCEMENT_LEVEL: &str = "info";
+
 /// 设置页的白名单键；新增键必须同时改这里和 `docs/PLAN.md`。
 #[derive(Clone, PartialEq, Eq)]
 pub struct Settings {
@@ -176,6 +198,23 @@ pub struct Settings {
     /// 当前汇率缓存的抓取/覆盖时间（Unix 秒）；0 = 从未抓到过。
     /// 只读：由 `fx_rates.fetched_at` 派生，PATCH 不接受该键。
     pub fx_rates_updated_at: i64,
+    /// 对外 Telegram 联系方式，统一存 `@name`；空 = 未填写。
+    pub contact_telegram: String,
+    /// 对外邮箱；空 = 未填写。
+    pub contact_email: String,
+    /// 对外链接（必须是 `https://`）；空 = 未填写。
+    pub contact_url: String,
+    /// 联系方式旁的补充说明（≤120 字符）；空 = 未填写。
+    pub contact_note: String,
+    /// 公告正文（≤2000 字符）；空 = 没有公告（公开端点返回 `null`）。
+    pub announcement: String,
+    /// 公告等级：`info` / `warning`；默认 `info`。
+    pub announcement_level: String,
+    /// 公告正文最近一次变化的时间（Unix 秒）；0 = 从未写过公告。
+    ///
+    /// 服务端维护：只有 [`ANNOUNCEMENT_KEY`] 的值变化时才更新，内容没变
+    /// （例如只改等级或重复保存同一段文字）保持原值。PATCH 不接受该键。
+    pub announcement_updated_at: i64,
     /// 只在本进程内使用：秘密设置解密失败时的可读原因（不含密钥/密文）。
     /// 不下发给前端（`as_json` 不包含）；GET /settings 把它转成 `secret_errors`
     /// 标记，后台任务则转成 [`SecretError`]。
@@ -217,6 +256,13 @@ impl Default for Settings {
             backup_encrypt: DEFAULT_BACKUP_ENCRYPT,
             fx_rates: String::new(),
             fx_rates_updated_at: 0,
+            contact_telegram: String::new(),
+            contact_email: String::new(),
+            contact_url: String::new(),
+            contact_note: String::new(),
+            announcement: String::new(),
+            announcement_level: DEFAULT_ANNOUNCEMENT_LEVEL.to_string(),
+            announcement_updated_at: 0,
             secret_error: None,
             secret_broken_keys: Vec::new(),
         }
@@ -265,6 +311,13 @@ impl fmt::Debug for Settings {
             .field("backup_encrypt", &self.backup_encrypt)
             .field("fx_rates", &self.fx_rates)
             .field("fx_rates_updated_at", &self.fx_rates_updated_at)
+            .field("contact_telegram", &self.contact_telegram)
+            .field("contact_email", &self.contact_email)
+            .field("contact_url", &self.contact_url)
+            .field("contact_note", &self.contact_note)
+            .field("announcement", &self.announcement)
+            .field("announcement_level", &self.announcement_level)
+            .field("announcement_updated_at", &self.announcement_updated_at)
             .field("secret_error", &self.secret_error)
             .field("secret_broken_keys", &self.secret_broken_keys)
             .finish()
@@ -316,8 +369,52 @@ impl Settings {
             // `fx_rates_updated_at` 是只读派生值（= fx_rates.fetched_at）。
             "fx_rates": self.fx_rates,
             "fx_rates_updated_at": self.fx_rates_updated_at,
+            // 公开站点信息（联系方式 + 公告）：设置页回显当前生效值，
+            // `announcement_updated_at` 是服务端维护的只读时间戳。
+            "contact_telegram": self.contact_telegram,
+            "contact_email": self.contact_email,
+            "contact_url": self.contact_url,
+            "contact_note": self.contact_note,
+            "announcement": self.announcement,
+            "announcement_level": self.announcement_level,
+            "announcement_updated_at": self.announcement_updated_at,
         })
     }
+}
+
+/// 公开站点信息：**只**包含联系方式和公告，不碰任何秘密或 token。
+///
+/// 公开端点 `GET /api/v1/public/site` 走 [`load_site`] 而不是 [`load`]：
+/// 后者会读取并解密全部设置（含 Telegram Token / WebDAV 密码），公开请求
+/// 不该为这些字段付出代价，也不该有机会把它们带进响应。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SiteInfo {
+    pub contact_telegram: String,
+    pub contact_email: String,
+    pub contact_url: String,
+    pub contact_note: String,
+    pub announcement: String,
+    pub announcement_level: String,
+    pub announcement_updated_at: i64,
+}
+
+impl Default for SiteInfo {
+    fn default() -> Self {
+        Self {
+            contact_telegram: String::new(),
+            contact_email: String::new(),
+            contact_url: String::new(),
+            contact_note: String::new(),
+            announcement: String::new(),
+            announcement_level: DEFAULT_ANNOUNCEMENT_LEVEL.to_string(),
+            announcement_updated_at: 0,
+        }
+    }
+}
+
+/// 读取公开站点信息；任何单个键异常都只影响它自己（回落到默认值）。
+pub async fn load_site(db: &Db) -> SiteInfo {
+    read_site_info(&db.pool).await
 }
 
 /// 读取当前生效设置；任何单个键异常都只影响它自己。
@@ -395,6 +492,13 @@ pub fn restore_diff(before: &Settings, after: &Settings) -> Vec<Value> {
     value_change!("backup_webdav_keep", backup_webdav_keep);
     value_change!("backup_encrypt", backup_encrypt);
     value_change!("fx_rates", fx_rates);
+    value_change!("contact_telegram", contact_telegram);
+    value_change!("contact_email", contact_email);
+    value_change!("contact_url", contact_url);
+    value_change!("contact_note", contact_note);
+    value_change!("announcement", announcement);
+    value_change!("announcement_level", announcement_level);
+    value_change!("announcement_updated_at", announcement_updated_at);
 
     secret_change!("telegram_bot_token", telegram_bot_token);
     secret_change!("backup_webdav_password", backup_webdav_password);
@@ -518,6 +622,7 @@ async fn load_inner(pool: &SqlitePool, master: &SecretKey) -> Settings {
     // 汇率缓存不是秘密，但必须校验形状：手工改库/旧版本残留的坏 JSON 不能
     // 让设置页 500，按「未配置」处理并告警即可。
     let (fx_rates, fx_rates_updated_at) = read_fx_rates(pool).await;
+    let site = read_site_info(pool).await;
 
     Settings {
         panel_name: read_panel_name(pool).await,
@@ -661,6 +766,13 @@ async fn load_inner(pool: &SqlitePool, master: &SecretKey) -> Settings {
         backup_encrypt: read_bool(pool, BACKUP_ENCRYPT_KEY, defaults.backup_encrypt).await,
         fx_rates,
         fx_rates_updated_at,
+        contact_telegram: site.contact_telegram,
+        contact_email: site.contact_email,
+        contact_url: site.contact_url,
+        contact_note: site.contact_note,
+        announcement: site.announcement,
+        announcement_level: site.announcement_level,
+        announcement_updated_at: site.announcement_updated_at,
         secret_error,
         secret_broken_keys,
     }
@@ -723,6 +835,37 @@ async fn read_text(
             tracing::warn!(key, error = %error, "读取设置失败，使用默认值");
             default.to_string()
         }
+    }
+}
+
+/// 读取公开站点信息：七个键各读一次，坏值回落默认值。
+///
+/// 与 [`read_text`] 共用同一套规范化函数，保证「设置页看到的」与
+/// 「公开端点返回的」口径一致。这里**不读取任何秘密键**。
+async fn read_site_info(pool: &SqlitePool) -> SiteInfo {
+    let defaults = SiteInfo::default();
+    SiteInfo {
+        contact_telegram: read_text(pool, CONTACT_TELEGRAM_KEY, "", normalize_contact_telegram)
+            .await,
+        contact_email: read_text(pool, CONTACT_EMAIL_KEY, "", normalize_contact_email).await,
+        contact_url: read_text(pool, CONTACT_URL_KEY, "", normalize_contact_url).await,
+        contact_note: read_text(pool, CONTACT_NOTE_KEY, "", normalize_contact_note).await,
+        announcement: read_text(pool, ANNOUNCEMENT_KEY, "", normalize_announcement).await,
+        announcement_level: read_text(
+            pool,
+            ANNOUNCEMENT_LEVEL_KEY,
+            DEFAULT_ANNOUNCEMENT_LEVEL,
+            normalize_announcement_level,
+        )
+        .await,
+        announcement_updated_at: read_int(
+            pool,
+            ANNOUNCEMENT_UPDATED_AT_KEY,
+            0,
+            i64::MAX,
+            defaults.announcement_updated_at,
+        )
+        .await,
     }
 }
 
@@ -1087,6 +1230,60 @@ pub async fn update(
                 .to_string(),
             )),
             FX_RATES_KEY => updates.push((FX_RATES_KEY, validate_fx_rates(value)?)),
+            CONTACT_TELEGRAM_KEY => updates.push((
+                CONTACT_TELEGRAM_KEY,
+                validate_nullable_text(
+                    "Telegram 联系方式",
+                    value,
+                    "settings.contact_telegram_invalid",
+                    normalize_contact_telegram,
+                )?,
+            )),
+            CONTACT_EMAIL_KEY => updates.push((
+                CONTACT_EMAIL_KEY,
+                validate_nullable_text(
+                    "联系邮箱",
+                    value,
+                    "settings.contact_email_invalid",
+                    normalize_contact_email,
+                )?,
+            )),
+            CONTACT_URL_KEY => updates.push((
+                CONTACT_URL_KEY,
+                validate_nullable_text(
+                    "联系方式链接",
+                    value,
+                    "settings.contact_url_invalid",
+                    normalize_contact_url,
+                )?,
+            )),
+            CONTACT_NOTE_KEY => updates.push((
+                CONTACT_NOTE_KEY,
+                validate_nullable_text(
+                    "联系备注",
+                    value,
+                    "settings.contact_note_invalid",
+                    normalize_contact_note,
+                )?,
+            )),
+            ANNOUNCEMENT_KEY => updates.push((
+                ANNOUNCEMENT_KEY,
+                validate_nullable_text(
+                    "公告内容",
+                    value,
+                    "settings.announcement_invalid",
+                    normalize_announcement,
+                )?,
+            )),
+            ANNOUNCEMENT_LEVEL_KEY => updates.push((
+                ANNOUNCEMENT_LEVEL_KEY,
+                validate_nullable_text(
+                    "公告等级",
+                    value,
+                    "settings.announcement_level_invalid",
+                    normalize_announcement_level,
+                )?,
+            )),
             other => {
                 return Err(AppError::coded(
                     "settings.unknown_key",
@@ -1095,6 +1292,24 @@ pub async fn update(
                 ));
             }
         }
+    }
+
+    // 公告正文变化时才写 `announcement_updated_at`：重复保存同一段文字、
+    // 或只改 `announcement_level` 都保持原时间戳。时间戳只由服务端写，
+    // 不接受 PATCH 直接赋值（`announcement_updated_at` 仍是未知键）。
+    let announcement_changed = updates
+        .iter()
+        .any(|(key, value)| *key == ANNOUNCEMENT_KEY && value != &existing.announcement);
+    if announcement_changed {
+        // 同一秒内连续改两次时，仍保证时间戳严格递增：客户端可以按
+        // `updated_at` 判断「是否有新公告」，不会把第二次修改看成旧值。
+        let now = pierwave_domain::time::now();
+        let updated_at = if existing.announcement_updated_at >= now {
+            existing.announcement_updated_at.saturating_add(1)
+        } else {
+            now
+        };
+        updates.push((ANNOUNCEMENT_UPDATED_AT_KEY, updated_at.to_string()));
     }
 
     // 部分更新也要保证「开启时有地址与密码」：用写库前的有效值检查。
@@ -1251,6 +1466,30 @@ fn validate_text(
     let raw = value
         .as_str()
         .ok_or_else(|| AppError::coded(code, None, format!("{label}必须是字符串")))?;
+    normalize(raw).map_err(|message| AppError::coded(code, None, message))
+}
+
+/// 可空文本：`null` 与空串都表示「清空」，统一落库为空串。
+///
+/// 公开联系方式与公告都允许为空：设置页可以发送 `""` 或 `null` 清空，
+/// 两种写法等价，避免前端为「清空」到底该发什么而分叉。
+fn validate_nullable_text(
+    label: &str,
+    value: &Value,
+    code: &'static str,
+    normalize: fn(&str) -> Result<String, String>,
+) -> AppResult<String> {
+    if value.is_null() {
+        // `null` 等价于空串，仍要走规范化：公告等级的空值会回落到 `info`。
+        return normalize("").map_err(|message| AppError::coded(code, None, message));
+    }
+    let raw = value.as_str().ok_or_else(|| {
+        AppError::coded(
+            code,
+            None,
+            format!("{label}必须是字符串或 null / {label} must be a string or null"),
+        )
+    })?;
     normalize(raw).map_err(|message| AppError::coded(code, None, message))
 }
 
@@ -1414,6 +1653,227 @@ fn validate_optional_webhook_url(value: &Value) -> AppResult<Option<Option<Strin
     normalize_webhook_url(raw)
         .map(|url| Some(Some(url)))
         .map_err(|message| AppError::coded("settings.webhook_url_invalid", None, message))
+}
+
+/// Telegram 联系方式：`@name` 或 `https://t.me/name`，统一存 `@name`。
+///
+/// 用户名规则与 Telegram 一致：5–32 位，只允许 ASCII 字母、数字与下划线。
+/// 空串合法（= 未填写）；不支持 `http://`、`t.me/name`（缺 scheme）等写法，
+/// 避免公开页渲染出不可点击或错协议的链接。
+pub fn normalize_contact_telegram(raw: &str) -> Result<String, String> {
+    let value = raw.trim();
+    if value.is_empty() {
+        return Ok(String::new());
+    }
+    let name = if let Some(name) = value.strip_prefix('@') {
+        name
+    } else if let Some(name) = value.strip_prefix("https://t.me/") {
+        // 允许末尾一个 `/`（`https://t.me/name/` 是常见复制结果）。
+        name.strip_suffix('/').unwrap_or(name)
+    } else {
+        return Err(
+            "Telegram 联系方式必须形如 @name 或 https://t.me/name / Telegram contact must be @name or https://t.me/name"
+                .to_string(),
+        );
+    };
+    let valid_name = (MIN_TELEGRAM_USERNAME_CHARS..=MAX_TELEGRAM_USERNAME_CHARS)
+        .contains(&name.chars().count())
+        && name
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || character == '_');
+    if !valid_name {
+        return Err(format!(
+            "Telegram 用户名必须是 {MIN_TELEGRAM_USERNAME_CHARS}-{MAX_TELEGRAM_USERNAME_CHARS} 位字母、数字或下划线 / Telegram username must be {MIN_TELEGRAM_USERNAME_CHARS}-{MAX_TELEGRAM_USERNAME_CHARS} letters, digits or underscores"
+        ));
+    }
+    Ok(format!("@{name}"))
+}
+
+/// 邮箱：基础格式校验（单一 `@`、合法本地部分与域名标签），最多 254 字符。
+pub fn normalize_contact_email(raw: &str) -> Result<String, String> {
+    let value = raw.trim();
+    if value.is_empty() {
+        return Ok(String::new());
+    }
+    if value.chars().count() > MAX_CONTACT_EMAIL_CHARS {
+        return Err(format!(
+            "邮箱最多 {MAX_CONTACT_EMAIL_CHARS} 个字符 / Email must be at most {MAX_CONTACT_EMAIL_CHARS} characters"
+        ));
+    }
+    if value
+        .chars()
+        .any(|character| character.is_whitespace() || character.is_control())
+    {
+        return Err(
+            "邮箱不能包含空白或控制字符 / Email must not contain whitespace or control characters"
+                .to_string(),
+        );
+    }
+    let Some((local, domain)) = value.split_once('@') else {
+        return Err("邮箱必须包含且只包含一个 @ / Email must contain exactly one @".to_string());
+    };
+    if local.is_empty() || domain.is_empty() || domain.contains('@') {
+        return Err("邮箱必须包含且只包含一个 @ / Email must contain exactly one @".to_string());
+    }
+    if local.starts_with('.')
+        || local.ends_with('.')
+        || local.contains("..")
+        || !local
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || "._%+-".contains(character))
+    {
+        return Err(
+            "邮箱的 @ 前部分不合法 / The part before @ in the email is invalid".to_string(),
+        );
+    }
+    let mut labels = 0usize;
+    for label in domain.split('.') {
+        labels += 1;
+        if label.is_empty()
+            || label.len() > 63
+            || label.starts_with('-')
+            || label.ends_with('-')
+            || !label
+                .chars()
+                .all(|character| character.is_ascii_alphanumeric() || character == '-')
+        {
+            return Err("邮箱域名不合法 / The email domain is invalid".to_string());
+        }
+    }
+    if labels < 2 {
+        return Err("邮箱域名必须包含至少一个点 / The email domain must contain a dot".to_string());
+    }
+    Ok(value.to_string())
+}
+
+/// 对外链接：必须 `https://` 开头、主机与端口合法、最多 500 字符。
+///
+/// 允许路径、查询与片段（联系方式常指向群组/文档），但不接受空白、控制字符
+/// 与 `user:pass@` 凭据。空串合法（= 未填写）。
+pub fn normalize_contact_url(raw: &str) -> Result<String, String> {
+    let value = raw.trim();
+    if value.is_empty() {
+        return Ok(String::new());
+    }
+    if value.chars().count() > MAX_CONTACT_URL_CHARS {
+        return Err(format!(
+            "联系方式链接最多 {MAX_CONTACT_URL_CHARS} 个字符 / Contact URL must be at most {MAX_CONTACT_URL_CHARS} characters"
+        ));
+    }
+    if value
+        .chars()
+        .any(|character| character.is_whitespace() || character.is_control())
+    {
+        return Err("联系方式链接不能包含空白或控制字符 / Contact URL must not contain whitespace or control characters".to_string());
+    }
+    let Some(rest) = value.strip_prefix("https://") else {
+        return Err(
+            "联系方式链接必须以 https:// 开头 / Contact URL must start with https://".to_string(),
+        );
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if authority.is_empty() {
+        return Err("联系方式链接缺少主机名 / Contact URL is missing a host".to_string());
+    }
+    if authority.contains('@') {
+        return Err(
+            "联系方式链接不能包含用户名或密码 / Contact URL must not include a username or password"
+                .to_string(),
+        );
+    }
+
+    let (host, port) = if let Some(inner) = authority.strip_prefix('[') {
+        // IPv6：[::1] 或 [::1]:8443。
+        let Some((host, tail)) = inner.split_once(']') else {
+            return Err(
+                "联系方式链接的 IPv6 地址不合法 / Contact URL has an invalid IPv6 host".to_string(),
+            );
+        };
+        if host.parse::<std::net::Ipv6Addr>().is_err() {
+            return Err(
+                "联系方式链接的 IPv6 地址不合法 / Contact URL has an invalid IPv6 host".to_string(),
+            );
+        }
+        let port = if tail.is_empty() {
+            None
+        } else if let Some(port) = tail.strip_prefix(':') {
+            Some(port)
+        } else {
+            return Err(
+                "联系方式链接的主机部分不合法 / Contact URL has an invalid host".to_string(),
+            );
+        };
+        (host.to_string(), port)
+    } else if let Some((host, port)) = authority.rsplit_once(':') {
+        if host.contains(':') || host.is_empty() {
+            return Err(
+                "联系方式链接的主机部分不合法 / Contact URL has an invalid host".to_string(),
+            );
+        }
+        (host.to_string(), Some(port))
+    } else {
+        (authority.to_string(), None)
+    };
+
+    if host.is_empty() {
+        return Err("联系方式链接缺少主机名 / Contact URL is missing a host".to_string());
+    }
+    if !host
+        .chars()
+        .all(|character| character.is_alphanumeric() || matches!(character, '-' | '.' | ':'))
+    {
+        return Err("联系方式链接的主机部分不合法 / Contact URL has an invalid host".to_string());
+    }
+    if host.starts_with('.') || host.ends_with('.') || host.contains("..") {
+        return Err("联系方式链接的主机部分不合法 / Contact URL has an invalid host".to_string());
+    }
+    if let Some(port) = port {
+        let parsed = port
+            .parse::<u32>()
+            .ok()
+            .filter(|port| (1..=65535).contains(port));
+        if parsed.is_none() {
+            return Err(
+                "联系方式链接的端口必须是 1-65535 的整数 / Contact URL port must be an integer from 1 to 65535"
+                    .to_string(),
+            );
+        }
+    }
+    Ok(value.to_string())
+}
+
+/// 联系备注：trim 后最多 120 个字符；空串 = 未填写。
+pub fn normalize_contact_note(raw: &str) -> Result<String, String> {
+    let value = raw.trim();
+    if value.chars().count() > MAX_CONTACT_NOTE_CHARS {
+        return Err(format!(
+            "联系备注最多 {MAX_CONTACT_NOTE_CHARS} 个字符 / Contact note must be at most {MAX_CONTACT_NOTE_CHARS} characters"
+        ));
+    }
+    Ok(value.to_string())
+}
+
+/// 公告正文：trim 后最多 2000 个字符；空串 = 没有公告。
+pub fn normalize_announcement(raw: &str) -> Result<String, String> {
+    let value = raw.trim();
+    if value.chars().count() > MAX_ANNOUNCEMENT_CHARS {
+        return Err(format!(
+            "公告最多 {MAX_ANNOUNCEMENT_CHARS} 个字符 / Announcement must be at most {MAX_ANNOUNCEMENT_CHARS} characters"
+        ));
+    }
+    Ok(value.to_string())
+}
+
+/// 公告等级：只允许 `info` / `warning`；空值按默认 `info` 处理。
+pub fn normalize_announcement_level(raw: &str) -> Result<String, String> {
+    match raw.trim() {
+        "" | "info" => Ok("info".to_string()),
+        "warning" => Ok("warning".to_string()),
+        _ => Err(
+            "公告等级只能是 info 或 warning / Announcement level must be info or warning"
+                .to_string(),
+        ),
+    }
 }
 
 fn normalize_alert_events(raw: &str) -> Result<String, String> {
@@ -3440,5 +3900,323 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::FORBIDDEN, "body: {body}");
+    }
+
+    /// 公开站点字段的默认值：联系方式为空串、等级 info、时间戳 0。
+    #[tokio::test]
+    async fn contact_and_announcement_defaults_are_exposed_on_get() {
+        let (app, _state, admin, _bob) = setup().await;
+        let (status, _, body) =
+            request(&app, Some(&admin), Method::GET, "/api/v1/settings", None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        for key in [
+            "contact_telegram",
+            "contact_email",
+            "contact_url",
+            "contact_note",
+            "announcement",
+        ] {
+            assert_eq!(body["items"][key], "", "{key} 默认必须是空串：{body}");
+        }
+        assert_eq!(body["items"]["announcement_level"], "info");
+        assert_eq!(body["items"]["announcement_updated_at"], 0);
+    }
+
+    /// 合法值规范化 + 非法值返回可翻译 code；非法项不能半截写库。
+    #[tokio::test]
+    async fn contact_and_announcement_values_are_validated_and_normalized() {
+        let (app, _state, admin, _bob) = setup().await;
+
+        // Telegram：@name 与 https://t.me/name 统一存 @name。
+        for (input, expected) in [
+            ("@pierwave_contact", "@pierwave_contact"),
+            ("https://t.me/pierwave_contact", "@pierwave_contact"),
+            ("  https://t.me/abc_123/  ", "@abc_123"),
+        ] {
+            let (status, _, body) = request(
+                &app,
+                Some(&admin),
+                Method::PATCH,
+                "/api/v1/settings",
+                Some(json!({ "contact_telegram": input })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{input}: {body}");
+            assert_eq!(body["items"]["contact_telegram"], expected, "{input}");
+        }
+
+        // 合法 email / url / note / announcement / level。
+        let (status, _, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            "/api/v1/settings",
+            Some(json!({
+                "contact_email": "ops@example.com",
+                "contact_url": "https://example.com/contact?lang=zh#top",
+                "contact_note": "工作日在线",
+                "announcement": "  维护通知  ",
+                "announcement_level": "warning"
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["items"]["contact_email"], "ops@example.com");
+        assert_eq!(
+            body["items"]["contact_url"],
+            "https://example.com/contact?lang=zh#top"
+        );
+        assert_eq!(body["items"]["contact_note"], "工作日在线");
+        assert_eq!(body["items"]["announcement"], "维护通知", "公告应 trim");
+        assert_eq!(body["items"]["announcement_level"], "warning");
+
+        let long_email = format!("{}@example.com", "a".repeat(250));
+        let long_url = format!("https://example.com/{}", "a".repeat(500));
+        let cases = [
+            // Telegram 非法：太短 / 太长 / 非法字符 / 错 scheme / 缺 scheme / 类型。
+            ("contact_telegram", json!("@abc")),
+            (
+                "contact_telegram",
+                json!("@abcdefghijklmnopqrstuvwxyz1234567"),
+            ),
+            ("contact_telegram", json!("@bad-name")),
+            ("contact_telegram", json!("http://t.me/valid_name")),
+            ("contact_telegram", json!("t.me/valid_name")),
+            ("contact_telegram", json!("abc def")),
+            ("contact_telegram", json!(123)),
+            // Email 非法：缺 @ / 缺域名点 / 双 @ / 非法字符 / 超长 / 类型。
+            ("contact_email", json!("not-an-email")),
+            ("contact_email", json!("a@localhost")),
+            ("contact_email", json!("a@@example.com")),
+            ("contact_email", json!("a b@example.com")),
+            ("contact_email", json!("a@exa_mple.com")),
+            ("contact_email", json!(long_email)),
+            ("contact_email", json!(42)),
+            // URL 非法：http / 缺主机 / 空白 / 非数字端口 / 凭据 / 超长 / 类型。
+            ("contact_url", json!("http://example.com")),
+            ("contact_url", json!("https://")),
+            ("contact_url", json!("https://exa mple.com")),
+            ("contact_url", json!("https://example.com:0")),
+            ("contact_url", json!("https://example.com:70000")),
+            ("contact_url", json!("https://user:pass@example.com")),
+            ("contact_url", json!(long_url)),
+            ("contact_url", json!(true)),
+            // 备注与公告超长 / 类型。
+            ("contact_note", json!("x".repeat(121))),
+            ("contact_note", json!(1)),
+            ("announcement", json!("x".repeat(2001))),
+            ("announcement", json!(false)),
+            // 等级只允许 info / warning。
+            ("announcement_level", json!("critical")),
+            ("announcement_level", json!(1)),
+        ];
+
+        for (key, value) in cases {
+            let (status, _, body) = request(
+                &app,
+                Some(&admin),
+                Method::PATCH,
+                "/api/v1/settings",
+                Some(json!({ key: value })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{key}: {body}");
+            let code = body["code"].as_str().unwrap_or_default();
+            assert_eq!(
+                code,
+                format!("settings.{key}_invalid"),
+                "{key} 必须有稳定错误码：{body}"
+            );
+            let message = body["error"].as_str().unwrap_or_default();
+            assert!(
+                message.contains(" / "),
+                "{key} 的错误信息必须中英双语：{body}"
+            );
+        }
+
+        // 全量校验：非法项不能把同一请求里的合法项半截落库。
+        let (status, _, _) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            "/api/v1/settings",
+            Some(json!({
+                "contact_email": "should-not-save@example.com",
+                "contact_telegram": "nope"
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let (_, _, body) = request(&app, Some(&admin), Method::GET, "/api/v1/settings", None).await;
+        assert_eq!(body["items"]["contact_email"], "ops@example.com");
+
+        // null 与空串都表示清空。
+        let (status, _, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            "/api/v1/settings",
+            Some(json!({
+                "contact_email": null,
+                "contact_url": "",
+                "contact_note": "   ",
+                "announcement": null,
+                "announcement_level": ""
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["items"]["contact_email"], "");
+        assert_eq!(body["items"]["contact_url"], "");
+        assert_eq!(body["items"]["contact_note"], "");
+        assert_eq!(body["items"]["announcement"], "");
+        assert_eq!(body["items"]["announcement_level"], "info", "空等级回默认");
+    }
+
+    /// 公告时间戳只在正文变化时更新；同值保存、只改等级都不动它。
+    #[tokio::test]
+    async fn announcement_updated_at_changes_only_when_text_changes() {
+        let (app, state, admin, _bob) = setup().await;
+
+        let (status, _, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            "/api/v1/settings",
+            Some(json!({"announcement": "第一版公告"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let first = body["items"]["announcement_updated_at"].as_i64().unwrap();
+        assert!(first > 0, "首次写入公告必须写上时间戳：{body}");
+
+        // 人为把时间戳改成 111，用来精确判断「同值保存没有重写」。
+        repo::settings::set(&state.db.pool, ANNOUNCEMENT_UPDATED_AT_KEY, "111")
+            .await
+            .unwrap();
+
+        // 完全相同的正文（含首尾空白）→ 时间戳保持 111。
+        let (status, _, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            "/api/v1/settings",
+            Some(json!({"announcement": "  第一版公告  "})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(
+            body["items"]["announcement_updated_at"], 111,
+            "内容没变不能更新时间戳：{body}"
+        );
+
+        // 只改等级 → 正文没变，时间戳仍保持 111。
+        let (status, _, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            "/api/v1/settings",
+            Some(json!({"announcement_level": "warning"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(
+            body["items"]["announcement_updated_at"], 111,
+            "只改等级不能更新时间戳：{body}"
+        );
+
+        // 正文变化 → 时间戳用服务端当前时间覆盖 111。
+        let (status, _, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            "/api/v1/settings",
+            Some(json!({"announcement": "第二版公告"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let second = body["items"]["announcement_updated_at"].as_i64().unwrap();
+        assert!(second > 111, "内容变化必须更新时间戳：{body}");
+        assert_eq!(
+            repo::settings::get(&state.db.pool, ANNOUNCEMENT_UPDATED_AT_KEY)
+                .await
+                .unwrap()
+                .unwrap(),
+            second.to_string()
+        );
+
+        // 清空公告也是内容变化，时间戳更新；公开端点会返回 null。
+        let (status, _, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            "/api/v1/settings",
+            Some(json!({"announcement": ""})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["items"]["announcement"], "");
+        assert!(
+            body["items"]["announcement_updated_at"].as_i64().unwrap() >= second,
+            "清空公告同样算内容变化：{body}"
+        );
+
+        // 时间戳是服务端只读字段，不能直接 PATCH。
+        let (status, _, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            "/api/v1/settings",
+            Some(json!({"announcement_updated_at": 1})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["code"], "settings.unknown_key");
+    }
+
+    /// 纯函数边界：Telegram / email / URL 的规范化与拒绝路径。
+    #[test]
+    fn contact_normalizers_cover_boundaries() {
+        assert_eq!(
+            normalize_contact_telegram("@abcde").unwrap(),
+            "@abcde",
+            "5 位是下界"
+        );
+        assert!(normalize_contact_telegram("@abcd").is_err(), "4 位必须拒绝");
+        let max = format!("@{}", "a".repeat(MAX_TELEGRAM_USERNAME_CHARS));
+        assert_eq!(normalize_contact_telegram(&max).unwrap(), max);
+        let too_long = format!("@{}", "a".repeat(MAX_TELEGRAM_USERNAME_CHARS + 1));
+        assert!(normalize_contact_telegram(&too_long).is_err());
+        assert_eq!(normalize_contact_telegram("").unwrap(), "");
+
+        assert_eq!(
+            normalize_contact_email("a.b+c@example.co.uk").unwrap(),
+            "a.b+c@example.co.uk"
+        );
+        assert!(normalize_contact_email("@example.com").is_err());
+        assert!(normalize_contact_email("a@-example.com").is_err());
+        assert!(normalize_contact_email("a@example..com").is_err());
+
+        assert_eq!(
+            normalize_contact_url("https://example.com/a/b?c=d#e").unwrap(),
+            "https://example.com/a/b?c=d#e"
+        );
+        assert_eq!(
+            normalize_contact_url("https://[::1]:8443/x").unwrap(),
+            "https://[::1]:8443/x"
+        );
+        assert!(normalize_contact_url("https://example.com:abc").is_err());
+        assert!(normalize_contact_url("HTTPS://example.com").is_err());
+        assert_eq!(normalize_contact_url("").unwrap(), "");
+
+        assert_eq!(
+            normalize_announcement("  多行\n公告  ").unwrap(),
+            "多行\n公告"
+        );
+        assert_eq!(
+            normalize_contact_note(&"字".repeat(MAX_CONTACT_NOTE_CHARS)).unwrap(),
+            "字".repeat(MAX_CONTACT_NOTE_CHARS)
+        );
+        assert!(normalize_contact_note(&"字".repeat(MAX_CONTACT_NOTE_CHARS + 1)).is_err());
     }
 }
