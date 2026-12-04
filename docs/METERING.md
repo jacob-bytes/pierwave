@@ -50,10 +50,32 @@ email 格式 `{user_id}@{node_tag}`，按**最后一个 `@`** 切分（UUID 里�
 - 节点倍率：绑卡时快照在 `user_packages.node_ratio`，**之后改套餐模板不回溯**。
 - 落库：
   - `traffic_daily(day, server_id, subject, uplink, downlink, weighted)` 累加原始值 + 加权值；
+  - `traffic_node_daily(day, server_id, node_tag, node_id, user_id, ...)` 存节点切片。
+    Agent 只报 `node_tag`，写库时按 `(server_id, node_tag)` 解析当前 `nodes.id`
+    写进 `node_id`（迁移 0075）；解析不到写 NULL。已有非空 `node_id` 优先保留，
+    避免同一天内同 tag 重建把旧历史改挂到新节点。聚合按 `node_id` 优先、
+    NULL 回退 `(server_id, node_tag)`；
   - `users.used_bytes` 累加计费值；
   - 实例层：**瀑布分配** —— 按 `created_at` 顺序，先填满第一个未用尽的 active 实例，再填下一个。
     多卡拼车的用户在「哪张卡先扣」上不需要公平，只需要确定性。
 - 幂等：`(server_id, boot_id, seq)` 已有一张 `traffic_reports` 表，重复上报直接丢。
+
+节点切片的历史身份：迁移 0075 之前只按 `(server_id, node_tag)` 定位，节点删除后
+同 tag 重建会让旧流量 JOIN 到新节点。`node_id` 记录的是**上报发生时**的节点 id，
+所以升级后删除/重建不会改写历史。升级回填按现有节点匹配；升级前就已被删除重建的
+节点无法恢复旧 id，这是已知且不可逆的。日表主键仍是
+`(day, server_id, node_tag, user_id)`，因此同一天内删除又重建同 tag 时，新流量会
+并入旧节点那一行。
+
+English: the node ledger stores the current `nodes.id` resolved from
+`(server_id, node_tag)` at write time (migration 0075; NULL when unresolvable).
+An existing non-null `node_id` wins on a daily-row conflict, so a same-day
+delete/recreate with the same tag cannot rewrite old history to the new node;
+aggregation prefers `node_id` and falls back to `(server_id, node_tag)` for NULL
+rows. The upgrade backfill matches current nodes, so a node that was already
+deleted and recreated before 0075 is irreversibly attributed to the new id. The
+primary key is unchanged, so same-day new traffic still merges into the old
+node's row; rows on other days stay separate.
 
 ## 4. 每日重置
 

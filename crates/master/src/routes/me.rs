@@ -85,11 +85,17 @@ pub async fn summary(
             "name": item.package_name,
             "traffic_limit": item.quota_bytes,
             "expires_at": item.expires_at,
-            // 与 `packages.speed_limit_kbps` 同源；`0` / `null` 都表示不限。
+            // 主套餐档位：只取主套餐实例引用模板的 `packages.speed_limit_kbps`，
+            // 不做跨套餐/跨节点收敛；`0` / `null` 都表示不限。
             // 这是 Xray bufferSize 换算出的近似限速，不是精确带宽。
             "speed_limit_kbps": item.speed_limit_kbps,
         })
     });
+    // 实际生效的最严档位：遍历当前用户所有可用节点（含多卡覆盖），取最小正数。
+    // 与上面主套餐档位口径不同：`package.speed_limit_kbps` 只看主套餐模板，
+    // 这里看授权结果；`null` = 当前没有可用节点，或所有可用节点都不限速。
+    let effective_speed_limit_kbps =
+        repo::authorization::strictest_speed_limit_for_user(&state.db.pool, &user.0.id).await?;
 
     // 账户总用量与订阅头 / 日重置同口径：`users.used_bytes`。
     // `traffic_limit` 的 0 / null 都表示不限；0 是实例级「显式不限」。
@@ -178,6 +184,8 @@ pub async fn summary(
             "quota_exceeded": user.0.quota_bytes.is_some_and(|quota| used_bytes >= quota),
         },
         "package": package,
+        // 当前授权节点中最严的限速档位（kbps）；`null` = 无可用节点或全部不限。
+        "effective_speed_limit_kbps": effective_speed_limit_kbps,
         "usage": {
             "used_bytes": used_bytes,
             "remaining_bytes": remaining_bytes,
@@ -354,9 +362,12 @@ fn parse_node_usage_days(raw: Option<&str>) -> AppResult<i64> {
 ///
 /// * 数据只来自 `traffic_node_daily` 且 `user_id = 当前会话用户`，没有
 ///   `user_id` 参数，也不接受任何身份参数；
-/// * 只保留仍然属于当前套餐/授权范围的节点；节点被删除后历史行仍在，
-///   这类行用 `node_deleted = true` + `node_name = "已删除"` 回显；
-/// * `share` 的分母是本次返回的全部节点用量之和（0..1）；总量为 0 时一律 0。
+/// * 返回窗口内**所有**有历史用量的节点行，不再被当前授权范围过滤；
+///   仍在当前套餐/授权范围的标记 `in_scope = true`，因过期 / 用尽 / 停用 /
+///   移出套餐而当前不可用的标记 `in_scope = false`，历史照常展示；
+/// * 节点被删除后历史行仍在，这类行用 `node_deleted = true` +
+///   `node_name = "已删除"` 回显（此时 `in_scope` 也必然是 false）；
+/// * `share` 的分母是本次返回的**全部**节点用量之和（0..1）；总量为 0 时一律 0。
 pub async fn node_usage(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -368,24 +379,19 @@ pub async fn node_usage(
     let rows =
         repo::traffic::node_usage_for_user(&state.db.pool, &user.0.id, repo::now(), days).await?;
 
-    let mut total_bytes: i64 = 0;
-    let mut scoped = Vec::with_capacity(rows.len());
-    for row in rows {
-        match row.node_id.as_deref() {
-            // 节点仍在，但已经不在当前套餐/授权范围：不返回。
-            Some(node_id) if !allowed.contains(node_id) => continue,
-            // 节点已删除：没有 `nodes` 行可判定当前范围，保留历史用量并标注。
-            None | Some(_) => {
-                total_bytes = total_bytes.saturating_add(row.bytes);
-                scoped.push(row);
-            }
-        }
-    }
-
-    let items: Vec<Value> = scoped
+    // 分母包含所有历史行（含当前不可用 / 已删除的节点），与「返回的全部行」一致。
+    let total_bytes = rows
+        .iter()
+        .fold(0i64, |total, row| total.saturating_add(row.bytes));
+    let items: Vec<Value> = rows
         .into_iter()
         .map(|row| {
             let node_deleted = row.node_id.is_none();
+            // 只有仍存在、且仍在当前套餐授权范围内的节点才算 in_scope。
+            let in_scope = row
+                .node_id
+                .as_deref()
+                .is_some_and(|node_id| allowed.contains(node_id));
             let share = if total_bytes > 0 {
                 (row.bytes as f64 / total_bytes as f64).clamp(0.0, 1.0)
             } else {
@@ -397,6 +403,7 @@ pub async fn node_usage(
                 "server_name": row.server_name.unwrap_or_default(),
                 "bytes": row.bytes,
                 "share": share,
+                "in_scope": in_scope,
                 "node_deleted": node_deleted,
             })
         })
@@ -3086,9 +3093,76 @@ mod tests {
         );
     }
 
-    /// 按节点用量：加权聚合、按 bytes 降序、share 归一化、窗口边界与越权参数。
+    /// `effective_speed_limit_kbps` 取当前授权节点中最严的一档：它与主套餐
+    /// 档位分开，过期卡 / 套餐没覆盖到的节点都不参与。
     #[tokio::test]
-    async fn node_usage_aggregates_only_the_session_users_nodes() {
+    async fn summary_reports_the_strictest_effective_speed_limit() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist");
+        let (alice_id, alice_cookie) = make_user(&state, "alice", "user").await;
+        let app = crate::app::router(state.clone());
+
+        let (server, fast_node) = make_server_node(&state, "hk-a", "fast-01").await;
+        let slow_node = make_custom_node(
+            &state,
+            &server,
+            "slow-01",
+            "vless",
+            8443,
+            json!({"settings": {"clients": [], "decryption": "none"}}),
+        )
+        .await;
+
+        // 先建慢卡（2048，覆盖 slow）；再建快卡（4096，覆盖 fast）成为主套餐。
+        give_package_with_speed(
+            &state,
+            &alice_id,
+            "慢卡",
+            Some(100_000),
+            None,
+            Some(vec![slow_node]),
+            Some(2_048),
+        )
+        .await;
+        give_package_with_speed(
+            &state,
+            &alice_id,
+            "快卡",
+            Some(100_000),
+            None,
+            Some(vec![fast_node.clone()]),
+            Some(4_096),
+        )
+        .await;
+        // 已过期的最严卡（100）不能参与实际档位计算。
+        give_package_with_speed(
+            &state,
+            &alice_id,
+            "过期卡",
+            Some(100_000),
+            Some(1),
+            Some(vec![fast_node]),
+            Some(100),
+        )
+        .await;
+
+        let (status, body) = get(&app, Some(&alice_cookie), "/api/v1/me/summary").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["package"]["name"], "快卡");
+        assert_eq!(body["package"]["speed_limit_kbps"], 4_096);
+        assert_eq!(
+            body["effective_speed_limit_kbps"], 2_048,
+            "实际档位取所有可用节点里最小正数：{body}"
+        );
+    }
+
+    /// 按节点用量：加权聚合、按 bytes 降序、share 归一化、窗口边界与越权参数。
+    ///
+    /// 授权范围外的节点**仍返回历史行**，只是 `in_scope = false`；share 分母
+    /// 是全部返回行。别的用户的数据仍然不能出现。
+    #[tokio::test]
+    async fn node_usage_keeps_history_and_marks_scope() {
         let db = Db::connect("sqlite::memory:").await.unwrap();
         db.migrate().await.unwrap();
         let state = AppState::new(db, "web/dist");
@@ -3106,7 +3180,8 @@ mod tests {
             json!({"settings": {"clients": [], "decryption": "none"}}),
         )
         .await;
-        // 同一台服务器上、但不在 alice 套餐范围内的节点：不能被用量接口带出来。
+        // 同一台服务器上、但不在 alice 套餐范围内的节点：历史用量仍返回，
+        // 只把 in_scope 标成 false。
         let node_extra = make_custom_node(
             &state,
             &server_a,
@@ -3158,13 +3233,21 @@ mod tests {
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(body["days"], 2);
         let items = body["items"].as_array().unwrap();
-        assert_eq!(items.len(), 2, "只返回自己的两个授权节点：{body}");
-        assert_eq!(items[0]["node_id"], node_a2);
-        assert_eq!(items[0]["bytes"], 300);
-        assert_eq!(items[1]["node_id"], node_a1);
-        assert_eq!(items[1]["bytes"], 200, "同节点跨天必须累加");
-        assert_eq!(items[0]["share"], 0.6);
-        assert_eq!(items[1]["share"], 0.4);
+        assert_eq!(items.len(), 3, "授权范围外的历史行也要返回：{body}");
+        // 500 > 300 > 200；share 分母是全部返回行（1000）。
+        assert_eq!(items[0]["node_id"], node_extra);
+        assert_eq!(items[0]["bytes"], 500);
+        assert_eq!(items[0]["share"], 0.5);
+        assert_eq!(items[0]["in_scope"], false, "不在套餐内的节点：{body}");
+        assert_eq!(items[0]["node_deleted"], false);
+        assert_eq!(items[1]["node_id"], node_a2);
+        assert_eq!(items[1]["bytes"], 300);
+        assert_eq!(items[1]["share"], 0.3);
+        assert_eq!(items[1]["in_scope"], true);
+        assert_eq!(items[2]["node_id"], node_a1);
+        assert_eq!(items[2]["bytes"], 200, "同节点跨天必须累加");
+        assert_eq!(items[2]["share"], 0.2);
+        assert_eq!(items[2]["in_scope"], true);
         let share_sum: f64 = items
             .iter()
             .map(|item| item["share"].as_f64().unwrap())
@@ -3172,20 +3255,24 @@ mod tests {
         assert!((share_sum - 1.0).abs() < 1e-9, "share 之和必须为 1");
         assert_eq!(items[0]["node_deleted"], false);
         let text = body.to_string();
-        assert!(!text.contains(&node_extra), "未授权节点不能出现：{body}");
         assert!(!text.contains(&node_b), "别人的节点不能出现：{body}");
         assert!(!text.contains("999"), "别人的用量不能出现：{body}");
-        assert!(!text.contains("extra-03"), "{body}");
+        assert!(
+            text.contains("extra-03"),
+            "自己的历史节点名可以出现：{body}"
+        );
 
         // 1 天窗口只统计今天；昨天那 100 不能带进来。
         let (status, body) = get(&app, Some(&alice_cookie), "/api/v1/me/node-usage?days=1").await;
         assert_eq!(status, StatusCode::OK, "{body}");
         let items = body["items"].as_array().unwrap();
-        assert_eq!(items.len(), 2, "{body}");
-        assert_eq!(items[0]["bytes"], 300);
-        assert_eq!(items[1]["bytes"], 100);
-        assert_eq!(items[0]["share"], 0.75);
-        assert_eq!(items[1]["share"], 0.25);
+        assert_eq!(items.len(), 3, "{body}");
+        assert_eq!(items[0]["bytes"], 500);
+        assert_eq!(items[1]["bytes"], 300);
+        assert_eq!(items[2]["bytes"], 100);
+        assert!((items[0]["share"].as_f64().unwrap() - 500.0 / 900.0).abs() < 1e-9);
+        assert!((items[1]["share"].as_f64().unwrap() - 300.0 / 900.0).abs() < 1e-9);
+        assert!((items[2]["share"].as_f64().unwrap() - 100.0 / 900.0).abs() < 1e-9);
 
         // 默认 7 天；30 天是合法上界，31 已在下面按非法值覆盖。
         let (status, body) = get(&app, Some(&alice_cookie), "/api/v1/me/node-usage").await;
@@ -3239,10 +3326,105 @@ mod tests {
         let items = body["items"].as_array().unwrap();
         assert_eq!(items.len(), 1, "删除节点不能把历史行一起抹掉：{body}");
         assert_eq!(items[0]["node_deleted"], true);
+        assert_eq!(
+            items[0]["in_scope"], false,
+            "已删除节点不可能在授权范围：{body}"
+        );
         assert!(items[0]["node_id"].is_null(), "已删除节点没有 id：{body}");
         assert_eq!(items[0]["node_name"], "已删除");
         assert_eq!(items[0]["server_name"], "hk-a");
         assert_eq!(items[0]["bytes"], 400);
+        assert_eq!(items[0]["share"], 1.0);
+    }
+
+    /// 同 server、同 tag 的节点删除后重建：旧节点的历史和新节点的流量必须分开。
+    ///
+    /// 迁移 0075 让日账本按写入时的 `node_id` 聚合；旧行在 JOIN 不到 `nodes`
+    /// 时显示为已删除，绝不会因为新节点用了同一个 tag 就被合并或挂过去。
+    #[tokio::test]
+    async fn node_usage_keeps_old_history_separate_after_same_tag_rebuild() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist");
+        let (alice_id, alice_cookie) = make_user(&state, "alice", "user").await;
+        let app = crate::app::router(state.clone());
+
+        let (server, old_node) = make_server_node(&state, "hk-a", "reuse-01").await;
+        // 套餐覆盖全部节点，重建后的新节点也自动在范围内。
+        give_package(&state, &alice_id, "Alice 卡", Some(100_000), None, None).await;
+
+        let now = repo::now();
+        let today = time::business_date(now);
+        let yesterday = time::business_date(now - 86_400);
+        seed_node_daily(&state, &yesterday, &server, "reuse-01", &alice_id, 200).await;
+
+        assert!(node_repo::delete(&state.db.pool, &old_node).await.unwrap());
+        let new_node = make_custom_node(
+            &state,
+            &server,
+            "reuse-01",
+            "vless",
+            8443,
+            json!({"settings": {"clients": [], "decryption": "none"}}),
+        )
+        .await;
+        seed_node_daily(&state, &today, &server, "reuse-01", &alice_id, 300).await;
+
+        let (status, body) = get(&app, Some(&alice_cookie), "/api/v1/me/node-usage?days=2").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let items = body["items"].as_array().unwrap();
+        assert_eq!(items.len(), 2, "新旧节点不能合并成一行：{body}");
+        assert_eq!(items[0]["node_id"], new_node);
+        assert_eq!(items[0]["bytes"], 300);
+        assert_eq!(items[0]["node_deleted"], false);
+        assert_eq!(items[0]["in_scope"], true);
+        assert!(items[1]["node_id"].is_null(), "旧节点已删除：{body}");
+        assert_eq!(items[1]["bytes"], 200, "旧历史必须留在旧行：{body}");
+        assert_eq!(items[1]["node_deleted"], true);
+        assert_eq!(items[1]["in_scope"], false);
+        assert_eq!(items[1]["node_name"], "已删除");
+    }
+
+    /// `node_id` 为 NULL 的行回退按 `(server_id, node_tag)` 聚合，节点不存在时
+    /// 仍保留历史，绝不因为后来出现同 tag 节点就重新挂过去。
+    #[tokio::test]
+    async fn node_usage_falls_back_to_tag_and_survives_missing_nodes() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist");
+        let (alice_id, alice_cookie) = make_user(&state, "alice", "user").await;
+        let app = crate::app::router(state.clone());
+
+        // 只有服务器、没有节点：写入时的 node_id 解析结果是 NULL。
+        let (server, _token) = servers::create(&state.db.pool, "hk-a", SERVER_ADDRESS, "external")
+            .await
+            .unwrap();
+        give_package(&state, &alice_id, "Alice 卡", Some(100_000), None, None).await;
+        let now = repo::now();
+        let today = time::business_date(now);
+        let yesterday = time::business_date(now - 86_400);
+        seed_node_daily(&state, &today, &server.id, "ghost-01", &alice_id, 100).await;
+        seed_node_daily(&state, &yesterday, &server.id, "ghost-01", &alice_id, 50).await;
+
+        // 插回来的同 tag 节点不能把这两行历史接管。
+        let _recreated = make_custom_node(
+            &state,
+            &server.id,
+            "ghost-01",
+            "vless",
+            8443,
+            json!({"settings": {"clients": [], "decryption": "none"}}),
+        )
+        .await;
+
+        let (status, body) = get(&app, Some(&alice_cookie), "/api/v1/me/node-usage?days=2").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let items = body["items"].as_array().unwrap();
+        assert_eq!(items.len(), 1, "NULL node_id 按 (server, tag) 合并：{body}");
+        assert!(items[0]["node_id"].is_null(), "{body}");
+        assert_eq!(items[0]["bytes"], 150, "两天历史必须都保留：{body}");
+        assert_eq!(items[0]["node_deleted"], true);
+        assert_eq!(items[0]["in_scope"], false);
         assert_eq!(items[0]["share"], 1.0);
     }
 

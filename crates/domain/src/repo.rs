@@ -3954,24 +3954,40 @@ pub mod traffic {
     /// 按 (day, server_id, node_tag, user_id) 累加节点维度切片。
     ///
     /// `user_id = ''` 的行仍计入节点总量，但不进用户明细。
+    ///
+    /// 写入时按 `(server_id, node_tag)` 解析**当前** `nodes.id` 存进 `node_id`；
+    /// 节点已删除（或 tag 不存在）时写 NULL。这样历史行带的是上报发生时的节点
+    /// 身份，而不是查询时的 JOIN 结果。
+    ///
+    /// 同一日行再次累加时，已有的非空 `node_id` 优先保留：同一天内节点删除后
+    /// 用同 tag 重建，旧历史不能被改写挂到新节点。代价是这一天的新流量会并入
+    /// 旧节点那一行；跨天的新流量各自成行。主键仍不含 `node_id`，见迁移 0075。
     pub async fn accumulate_node_daily(
         pool: &SqlitePool,
         day: &str,
         server_id: &str,
         delta: NodeTrafficDelta<'_>,
     ) -> anyhow::Result<()> {
+        let node_id: Option<String> =
+            sqlx::query_scalar("SELECT id FROM nodes WHERE server_id = ? AND tag = ? LIMIT 1")
+                .bind(server_id)
+                .bind(delta.node_tag)
+                .fetch_optional(pool)
+                .await?;
         sqlx::query(
             "INSERT INTO traffic_node_daily
-                (day, server_id, node_tag, user_id, uplink, downlink, weighted)
-             VALUES (?, ?, ?, ?, ?, ?, ?)
+                (day, server_id, node_tag, node_id, user_id, uplink, downlink, weighted)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT(day, server_id, node_tag, user_id) DO UPDATE SET
                 uplink = uplink + excluded.uplink,
                 downlink = downlink + excluded.downlink,
-                weighted = weighted + excluded.weighted",
+                weighted = weighted + excluded.weighted,
+                node_id = COALESCE(traffic_node_daily.node_id, excluded.node_id)",
         )
         .bind(day)
         .bind(server_id)
         .bind(delta.node_tag)
+        .bind(node_id)
         .bind(delta.user_id)
         .bind(saturating_i64(delta.uplink))
         .bind(saturating_i64(delta.downlink))
@@ -3986,14 +4002,17 @@ pub mod traffic {
     /// * 只按 `user_id` 过滤，**没有任何可指向他人的入口**；
     /// * `bytes` 取 `weighted` 之和：与 `/me/summary` 的已用流量、配额判定同口径，
     ///   是「按套餐方向 × 节点倍率加权后的字节」，不是原始上下行之和；
+    /// * 分组优先用写入时解析的稳定 `traffic_node_daily.node_id`（迁移 0075）；
+    ///   `node_id` 为 NULL 的历史行回退按 `(server_id, node_tag)` 分组。这样
+    ///   同 tag 重建的新节点不会和旧节点的历史行合并；
     /// * 用 `LEFT JOIN nodes`：节点删除后历史行仍保留，此时 `node_id` 为 `None`，
-    ///   调用方按「已删除」展示；节点仍在时由调用方再按当前授权范围过滤；
+    ///   调用方按「已删除」展示；节点仍在时由调用方标记是否仍在当前授权范围；
     /// * 按 `bytes` 降序，同值按 `server_id` / `node_tag` 升序保证稳定输出。
     #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
     pub struct NodeUsageRow {
         pub server_id: String,
         pub node_tag: String,
-        /// 节点仍存在时的 id；节点已删除时为 `None`。
+        /// `nodes` 里仍然存在时的 id；节点已删除或历史行没有 node_id 时为 `None`。
         pub node_id: Option<String>,
         /// 节点仍存在时的展示名；节点已删除时为 `None`。
         pub node_name: Option<String>,
@@ -4012,18 +4031,23 @@ pub mod traffic {
         let days = days.clamp(1, 30);
         let (start_date, end_date) = super::stats::day_window(now, days);
         Ok(sqlx::query_as::<_, NodeUsageRow>(
-            "SELECT t.server_id AS server_id,
-                    t.node_tag AS node_tag,
+            "SELECT MIN(t.server_id) AS server_id,
+                    MIN(t.node_tag) AS node_tag,
                     n.id AS node_id,
                     n.name AS node_name,
                     s.name AS server_name,
                     COALESCE(SUM(t.weighted), 0) AS bytes
              FROM traffic_node_daily t
-             LEFT JOIN nodes n ON n.server_id = t.server_id AND n.tag = t.node_tag
+             LEFT JOIN nodes n ON t.node_id IS NOT NULL AND n.id = t.node_id
              LEFT JOIN servers s ON s.id = t.server_id
              WHERE t.user_id = ? AND t.day >= ? AND t.day <= ?
-             GROUP BY t.server_id, t.node_tag, n.id, n.name, s.name
-             ORDER BY bytes DESC, t.server_id ASC, t.node_tag ASC",
+             GROUP BY CASE
+                          WHEN t.node_id IS NULL OR t.node_id = ''
+                              THEN 'p:' || t.server_id || char(31) || t.node_tag
+                          ELSE 'n:' || t.node_id
+                      END,
+                      n.id, n.name, s.name
+             ORDER BY bytes DESC, MIN(t.server_id) ASC, MIN(t.node_tag) ASC",
         )
         .bind(user_id)
         .bind(&start_date)
@@ -12490,6 +12514,31 @@ pub mod authorization {
             }
         }
         Ok(node_ids)
+    }
+
+    /// 当前用户在所有授权节点上**实际生效的最严档位**（kbps）。
+    ///
+    /// 同一节点多张卡覆盖时 [`eligible_pairs_for_user`] 已经取最小正数；这里再
+    /// 跨节点取一次最小正数，回答「这个账号最坏情况会被限到多少」。`None` 表示
+    /// 所有当前可用节点都不限速，或者用户此刻没有任何可用节点——两种情况都
+    /// 没有正数档位，调用方只能按「不限 / 无」展示，不能编造 0。
+    ///
+    /// 口径与 `/me/summary` 的 `package.speed_limit_kbps` 不同：后者只看主套餐
+    /// 模板自身的档位，本函数看授权结果（含全部可用套餐与节点范围）。
+    pub async fn strictest_speed_limit_for_user(
+        pool: &SqlitePool,
+        user_id: &str,
+    ) -> anyhow::Result<Option<i64>> {
+        let mut strictest: Option<i64> = None;
+        for server_id in super::servers::list_ids_with_enabled_nodes(pool).await? {
+            for pair in eligible_pairs_for_user(pool, &server_id, user_id).await? {
+                let Some(limit) = pair.speed_limit_kbps else {
+                    continue;
+                };
+                strictest = Some(strictest.map_or(limit, |current: i64| current.min(limit)));
+            }
+        }
+        Ok(strictest)
     }
 
     /// 单个用户是否有任何可用套餐实例（不涉及节点范围）。

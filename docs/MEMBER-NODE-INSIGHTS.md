@@ -2,27 +2,40 @@
 
 ## 中文
 
-会员端三个只读数据点：主套餐限速档位、按节点用量、按节点的服务器状态。
+会员端三个只读数据点：套餐限速档位、按节点用量、按节点的服务器状态。
 三个接口都只认 **Cookie 会话用户**，没有 `user_id` / `:id` 之类的身份入口；
 另带 `user_id` 查询参数会被忽略，不会越权。
 
-### 1. `GET /api/v1/me/summary` 的 `package.speed_limit_kbps`
+### 1. `GET /api/v1/me/summary` 的限速档位
 
-`package` 现在同时返回：
+`package` 对象里的 `speed_limit_kbps` 是**主套餐档位**：只取主套餐实例所引用
+套餐模板的 `packages.speed_limit_kbps`，不做跨套餐/跨节点收敛。
 
 ```json
 {
-  "name": "月卡 100G",
-  "traffic_limit": 107374182400,
-  "expires_at": 1735660800,
-  "speed_limit_kbps": 2048
+  "package": {
+    "name": "月卡 100G",
+    "traffic_limit": 107374182400,
+    "expires_at": 1735660800,
+    "speed_limit_kbps": 2048
+  },
+  "effective_speed_limit_kbps": 1024
 }
 ```
 
-- 值来自主套餐实例所引用套餐模板的 `packages.speed_limit_kbps`；
-- `null` = 继承为不限（历史行），`0` = 显式不限，正数 = 限速档位（kbps）；
-- 多张卡时 `package` 与限速取**同一张主套餐**（最近一张仍可用的实例）；
-- 这是 Xray `bufferSize` 换算出的**近似限速**，不是精确带宽。
+- `package.speed_limit_kbps`：`null` = 主套餐没有配置（继承为不限），`0` =
+  显式不限，正数 = 该模板的限速档位（kbps）。多张卡时与 `package` 取**同一张
+  主套餐**（最近一张仍可用的实例）。这是 Xray `bufferSize` 换算出的**近似
+  限速**，不是精确带宽。
+- `effective_speed_limit_kbps`（summary 顶层）：当前用户**所有可用节点**上
+  实际生效的最严档位。它遍历当前有效的套餐实例与节点授权范围，同一节点被多张
+  卡覆盖时先取最小正数，再跨节点取最小正数；已过期 / 已用尽 / 已停用的卡以及
+  不在授权范围内的节点都不参与。
+  - `null` = 当前没有可用节点，或所有可用节点都不限速——两种情况都没有正数
+    档位，客户端按「不限 / 无」展示，不要补 0；
+  - 它是**最坏情况**的账号级口径：如果不同节点由不同卡覆盖，某个节点的实际
+    档位可能比这个值更宽松；
+  - 这个字段是新增的，不改变 `package.speed_limit_kbps` 的既有语义。
 
 ### 2. `GET /api/v1/me/node-usage?days=7`
 
@@ -36,6 +49,7 @@
       "server_name": "香港节点",
       "bytes": 123,
       "share": 0.42,
+      "in_scope": true,
       "node_deleted": false
     }
   ]
@@ -45,14 +59,39 @@
 - `days` 默认 7，范围 1..=30；非整数或越界返回 `400`，错误码
   `node_usage.days_invalid`；
 - 数据来自 `traffic_node_daily`，条件为 `user_id = 当前用户` 与
-  `day ∈ [今天-(days-1), 今天]`（UTC+8 自然日），按 `(server_id, node_tag)`
-  聚合；
+  `day ∈ [今天-(days-1), 今天]`（UTC+8 自然日）。窗口内**所有有历史用量的
+  节点行都会返回**，不再被当前授权范围过滤；
 - `bytes` 是 `SUM(weighted)`：与 `/me/summary` 的已用流量、配额判定同一口径
   （按套餐方向 × 节点倍率加权后的字节），不是原始上下行之和；
-- 只返回当前套餐/授权范围内仍然可见的节点。节点被删除后历史行保留：这类
-  行 `node_deleted = true`、`node_name = "已删除"`、`node_id = null`；
-- `share = bytes / 本次返回的全部节点 bytes`，范围 0..1；总量为 0 时全部为 0；
+- `in_scope` 回答「这个节点现在还在不在我的授权范围」：
+  - `true`：节点仍存在、仍启用，且被当前可用的套餐实例覆盖；
+  - `false`：节点因套餐过期 / 用尽 / 停用 / 移出套餐范围而当前不可用，或节点
+    本身已删除。历史用量仍然展示，方便看清「以前用在哪」；
+- `node_deleted` 语义保持不变：`true` 表示该节点在 `nodes` 里已经不存在。
+  这类行 `node_id = null`、`node_name = "已删除"`、`in_scope = false`；
+  仅仅是「当前不在套餐内」的节点仍然是 `node_deleted = false`，`node_id` 与
+  真实节点名照常返回；
+- `share = bytes / 本次返回的全部节点 bytes`，范围 0..1；分母包含当前不可用
+  或已删除的历史行；总量为 0 时全部为 0；
 - 按 `bytes` 降序，同值按 `server_id`、`node_tag` 升序，输出稳定。
+
+#### 稳定节点身份（迁移 0075）
+
+`traffic_node_daily` 从迁移 0075 起多一列 `node_id`：
+
+- Agent 上报的 email 只有 `{user_id}@{node_tag}`。主控累加时按
+  `(server_id, node_tag)` 解析**当前** `nodes.id` 写入 `node_id`；解析不到
+  （节点已删除）写 `NULL`；
+- `/me/node-usage` 的聚合优先按这个 `node_id` 分组；`node_id` 为 `NULL` 的
+  历史行回退按 `(server_id, node_tag)` 分组。因此删除节点后用同一个 tag 重建，
+  旧流量仍属于旧节点，不会因为 tag 相同被合并到新节点；
+- 升级时的回填按现有 `(server_id, node_tag)` 匹配 `nodes`。如果某个节点在升级
+  之前就已被删除并重建，它更早的流量会被归到**新**节点 id 上——删除时没有
+  保留旧 id，这是已知且不可逆的；迁移之后发生的行为才是准确的；
+- **同一天**的限制：`traffic_node_daily` 的主键仍是
+  `(day, server_id, node_tag, user_id)`。如果同一天内删除节点又用同 tag 重建，
+  新流量会和旧节点那一行合并（已有非空 `node_id` 优先保留，以保护旧历史）。
+  跨天的新流量各自成行，不受影响。
 
 ### 3. `GET /api/v1/me/node-status`
 
@@ -91,41 +130,87 @@
 | 字段 | 来源 |
 |---|---|
 | `package.speed_limit_kbps` | `packages.speed_limit_kbps`（经主套餐实例） |
+| `effective_speed_limit_kbps` | 当前用户全部授权节点的最严 `packages.speed_limit_kbps` |
 | `items[].bytes` | `traffic_node_daily.weighted` |
-| `items[].share` | 本次返回节点 `bytes` 之和 |
+| `items[].in_scope` | 节点当前是否仍被可用套餐覆盖（`eligible_node_ids_for_user`） |
+| `items[].share` | 本次返回节点 `bytes` 之和（含历史行） |
+| `items[].node_id` / `node_deleted` | `traffic_node_daily.node_id` JOIN `nodes` |
 | `online` / `last_seen_at` | `servers.status` / `servers.last_seen_at` |
 | `latency_ms` / `uptime_24h` / `has_data` | `server_samples` 24h 聚合 |
 
 ### English
 
-Three read-only member data points: the primary package's approximate speed
-limit, per-node usage, and per-node server status. All three are scoped to the
-Cookie session user; there is no `user_id` / `:id` input, and a stray
-`user_id` query parameter is ignored rather than honored.
+Three read-only member data points: package speed limits, per-node usage, and
+per-node server status. All three are scoped to the Cookie session user; there
+is no `user_id` / `:id` input, and a stray `user_id` query parameter is ignored
+rather than honored.
 
-`GET /api/v1/me/summary` now includes `package.speed_limit_kbps` from the
-primary package instance's `packages.speed_limit_kbps`. `null` means unlimited
-(legacy row), `0` means explicitly unlimited, and a positive value is the kbps
-tier. It follows the same "primary package" choice as `package` itself. This is
-an Xray `bufferSize` approximation, not an exact bandwidth cap.
+#### Speed limits in `GET /api/v1/me/summary`
 
-`GET /api/v1/me/node-usage?days=7` accepts `days` in 1..=30 (default 7) and
-aggregates `traffic_node_daily` for the session user by `(server_id, node_tag)`
-over the UTC+8 day window. `bytes` is `SUM(weighted)`, matching the quota
-usage reported by `/me/summary`; `share` is `bytes / total bytes` in 0..1 and
-is 0 when the total is 0. Only nodes still in the user's current package scope
-are returned. Deleted nodes keep their historical rows and are marked with
-`node_deleted: true`, `node_name: "已删除"`, and `node_id: null`. Items are
-sorted by `bytes` descending.
+`package.speed_limit_kbps` is the **primary package tier**: it comes from the
+primary package instance's `packages.speed_limit_kbps` and is not narrowed
+across packages or nodes. `null` means the template has no value (legacy
+unlimited), `0` means explicitly unlimited, and a positive value is the kbps
+tier. It is an Xray `bufferSize` approximation, not an exact bandwidth cap.
 
-`GET /api/v1/me/node-status` uses the same renderable-node source as
-`/me/summary.nodes`. `online` comes only from `servers.status`. `latency_ms`
-and `uptime_24h` are computed from the last 24h of `server_samples`
-(average online latency rounded to whole milliseconds; online sample ratio as
-a percentage with one decimal). `has_data: false` means the server has no
-samples in the window, and both metrics stay `null` instead of 0.
+`effective_speed_limit_kbps` is a new top-level field: the strictest tier that
+actually applies across all currently available nodes. It walks usable package
+instances and node scopes, takes the smallest positive limit per node, then the
+smallest across nodes; expired / exhausted / disabled packages and unauthorized
+nodes do not participate. `null` means there is no currently available node, or
+every available node is unlimited—either way there is no positive tier, so
+clients must not render it as 0. This is a worst-case account-level figure: when
+different nodes are covered by different cards, a particular node can be less
+restricted. The existing `package.speed_limit_kbps` semantics are unchanged.
 
-`online` is the **current** server state while `latency_ms` / `uptime_24h` are
+#### `GET /api/v1/me/node-usage?days=7`
+
+`days` is 1..=30 (default 7); non-integers or out-of-range values return `400`
+with `node_usage.days_invalid`. Rows come from `traffic_node_daily` for the
+session user over the UTC+8 day window. **Every node row with historical usage
+in the window is returned**, no longer filtered by the current authorization
+scope. `bytes` is `SUM(weighted)`, matching `/me/summary` usage and quota
+accounting.
+
+`in_scope` answers whether the node is currently authorized: `true` when the
+node still exists, is enabled, and is covered by a currently usable package
+instance; `false` when it is currently unavailable because a package expired or
+was exhausted/disabled, the node was removed from scope, or the node itself was
+deleted. Historical usage is still shown so the user can see where traffic went.
+`node_deleted` keeps its old meaning: `true` means the row is gone from `nodes`
+(and then `node_id` is `null`, `node_name` is `"已删除"`, and `in_scope` is
+`false`). A node that merely fell out of scope is still `node_deleted: false`
+with its real id and name. `share` is `bytes / total bytes of every returned
+row` in 0..1, including out-of-scope and deleted history, and is 0 when the
+total is 0. Items are sorted by `bytes` descending.
+
+#### Stable node identity (migration 0075)
+
+`traffic_node_daily` gained a nullable `node_id` column. Agent reports only carry
+`{user_id}@{node_tag}`; while accumulating, the master resolves the **current**
+`nodes.id` from `(server_id, node_tag)` and stores it, or NULL when it cannot be
+resolved. `/me/node-usage` groups by this `node_id` first and falls back to
+`(server_id, node_tag)` for NULL rows, so deleting a node and recreating the same
+tag keeps old traffic attached to the old node instead of merging it into the
+new one.
+
+The one-shot upgrade backfill matches the current `nodes` rows. If a node was
+already deleted and recreated before the upgrade, its older traffic is
+irreversibly attributed to the new id—deletion never preserved the old id. The
+table primary key is still `(day, server_id, node_tag, user_id)`: a same-day
+delete/recreate with the same tag merges that day's new traffic into the old
+node's row (a non-null `node_id` is preserved to protect history), while rows on
+other days stay separate.
+
+#### `GET /api/v1/me/node-status`
+
+`node-status` uses the same renderable-node source as `/me/summary.nodes`, so
+authorization and rendering filters have one implementation. `online` comes only
+from `servers.status`. `latency_ms` and `uptime_24h` are computed from the last
+24h of `server_samples` (average online latency rounded to whole milliseconds;
+online sample ratio as a percentage with one decimal). `has_data: false` means
+the server has no samples in the window, and both metrics stay `null` instead of
+0. `online` is the **current** server state while `latency_ms` / `uptime_24h` are
 **past 24h** aggregates: right after a server goes down you can still see
 `online: false` next to a healthy-looking latency or uptime. Clients must treat
 `online` as the availability signal, not infer it from those two metrics.
