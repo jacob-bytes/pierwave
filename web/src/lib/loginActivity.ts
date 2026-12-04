@@ -22,12 +22,6 @@
 import type { LoginHistoryEntry, LoginSession } from "./api.ts";
 import { lastSeenAt } from "./sessions.ts";
 
-/**
- * 合并列表最多展示 12 行；更多记录仍由后端保留，页面只显示最近的一段。
- * 列表本身再限高滚动，12 行不是「一屏塞满」的意思。
- */
-export const LOGIN_ACTIVITY_LIMIT = 12;
-
 export type LoginActivityItem =
   | {
       kind: "session";
@@ -124,7 +118,7 @@ export function dedupeLoginHistory(
 export function mergeLoginActivity(
   sessions: readonly LoginSession[],
   history: readonly LoginHistoryEntry[],
-  limit = LOGIN_ACTIVITY_LIMIT,
+  limit: number,
 ): LoginActivityItem[] {
   const items: Array<LoginActivityItem & { current: boolean }> = [
     ...sessions.map((session) => ({

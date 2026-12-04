@@ -161,6 +161,9 @@ test("tile status row shows dot + text + latency + uptime, not colour only", () 
   assert.match(status, /t\("me\.nodes\.status\.offline"\)/);
   assert.match(status, /formatLatency\(view\.latencyMs\)/);
   assert.match(status, /formatUptime\(view\.uptimePercent\)/);
+  // 可见值固定带 24h 限定，避免被读成「当前延迟 / 当前可用率」。
+  assert.match(status, /t\("me\.nodes\.status\.latencyValue", \{/);
+  assert.match(status, /t\("me\.nodes\.status\.uptimeValue", \{/);
   assert.match(status, /t\("me\.nodes\.status\.noData"\)/);
   // 无数据 / 未知状态显示 —，且读屏文案明确说「无数据」。
   assert.match(status, /: "—"/);
@@ -234,6 +237,8 @@ test("every new node-insight key exists in both dictionaries", () => {
     "me.nodes.status.unknown",
     "me.nodes.status.latency",
     "me.nodes.status.uptime",
+    "me.nodes.status.latencyValue",
+    "me.nodes.status.uptimeValue",
     "me.nodes.status.noData",
     "me.nodes.status.summary",
     "me.nodeUsage.title",
@@ -252,6 +257,9 @@ test("every new node-insight key exists in both dictionaries", () => {
   assert.equal(hasKey(zh, "me.nodes.status.online"), "在线");
   assert.equal(hasKey(zh, "me.nodes.status.offline"), "离线");
   assert.equal(hasKey(zh, "me.nodes.status.noData"), "无数据");
+  assert.equal(hasKey(zh, "me.nodes.status.latencyValue"), "24h 平均 {value}");
+  assert.equal(hasKey(zh, "me.nodes.status.uptimeValue"), "24h {value}");
+  assert.match(hasKey(zh, "me.nodes.status.summary"), /在线节点 24h 平均/);
   assert.equal(hasKey(zh, "me.overview.speedUnlimited"), "不限速");
   // 英文与「remaining %」并排时是紧凑的「Unlimited」。
   assert.equal(hasKey(en, "me.overview.speedUnlimited"), "Unlimited");

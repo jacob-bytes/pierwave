@@ -99,6 +99,13 @@ test("new-client / new-IP / new-device flags require the boolean true", () => {
   }
 });
 
+test("is_new_device shows the badge only for true / false / missing", () => {
+  // 真实后端契约：首次 UA 为 true，之后的登录为 false，旧后端可能没有该字段。
+  assert.equal(isNewDevice(true), true);
+  assert.equal(isNewDevice(false), false);
+  assert.equal(isNewDevice(undefined), false);
+});
+
 test("relative and absolute timestamps share one source value", () => {
   // node 的 navigator.language 通常是 en-US；相对时间断言固定用中文词典。
   setCurrentLocale("zh-CN");

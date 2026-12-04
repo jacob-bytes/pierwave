@@ -1,7 +1,7 @@
 {
-  "base": "http://127.0.0.1:56100",
+  "base": "http://127.0.0.1:64080",
   "dist": "web/dist",
-  "generatedAt": "2026-12-03T14:44:57.281Z",
+  "generatedAt": "2026-12-04T14:05:35.872Z",
   "screenshots": [
     "activity-mixed-1440-dark.png",
     "activity-mixed-bottom-1440-dark.png",
@@ -67,7 +67,7 @@
     {
       "name": "mixed zh-CN 1440x1000 dark: rows are reverse chronological",
       "ok": true,
-      "detail": "1796309077,1796308557,1796307297,1796306397,1796305497,1796305497,1796301897,1796301897,1796298297,1796298297,1796294697,1796291097,1796287497,1796283897,1796280297,1796276697,1796273097,1796273097,1796265897,1796258697"
+      "detail": "1796393115,1796392595,1796391335,1796390435,1796389535,1796389535,1796385935,1796385935,1796382335,1796382335,1796378735,1796375135,1796371535,1796367935,1796364335,1796360735,1796357135,1796357135,1796349935,1796342735"
     },
     {
       "name": "mixed zh-CN 1440x1000 dark: deduped history never repeats the active mobile session",
@@ -117,7 +117,7 @@
     {
       "name": "mixed zh-CN 1440x1000 dark: relative time + absolute title + ISO datetime",
       "ok": true,
-      "detail": "[{\"kind\":\"session\",\"at\":1796309077,\"entry\":null,\"fetch\":null,\"event\":null,\"session\":\"ses-current\",\"current\":\"true\",\"newIp\":null,\"newDevice\":null,\"newClient\":null,\"text\":\"Safari 17 · macOS 当前设备 刚刚 203.0.113.24 · 登录于 6 小时前\",\"timeText\":\"刚刚\",\"timeTitle\":\"2026-12-03 22:44:37\",\"dateTime\":\"2026-12-03T14:44:37.000Z\"},{\"kind\":\"session\",\"at\":1796308557,\"entry\":null,\"fetch\":null,\"event\":null,\"session\":\"ses-mobile\",\"current\":null,\"newIp\":null,\"newDevice\":null,\"newClient\":null,\"text\":\"Safari 17 · iOS 9 分钟前 退出 198.51.100.23 · 登录于 5 小时前\",\"timeText\":\"9 分钟前\",\"timeTitle\":\"2026-12-03 22:35:57\",\"dateTime\":\"2026-12-03T14:35:57.000Z\"}]"
+      "detail": "[{\"kind\":\"session\",\"at\":1796393115,\"entry\":null,\"fetch\":null,\"event\":null,\"session\":\"ses-current\",\"current\":\"true\",\"newIp\":null,\"newDevice\":null,\"newClient\":null,\"text\":\"Safari 17 · macOS 当前设备 刚刚 203.0.113.24 · 登录于 6 小时前\",\"timeText\":\"刚刚\",\"timeTitle\":\"2026-12-04 22:05:15\",\"dateTime\":\"2026-12-04T14:05:15.000Z\"},{\"kind\":\"session\",\"at\":1796392595,\"entry\":null,\"fetch\":null,\"event\":null,\"session\":\"ses-mobile\",\"current\":null,\"newIp\":null,\"newDevice\":null,\"newClient\":null,\"text\":\"Safari 17 · iOS 9 分钟前 退出 198.51.100.23 · 登录于 5 小时前\",\"timeText\":\"9 分钟前\",\"timeTitle\":\"2026-12-04 21:56:35\",\"dateTime\":\"2026-12-04T13:56:35.000Z\"}]"
     },
     {
       "name": "mixed zh-CN 1440x1000 dark: title copy",
@@ -212,7 +212,7 @@
     {
       "name": "mixed zh-CN 1440x1000 light: rows are reverse chronological",
       "ok": true,
-      "detail": "1796309077,1796308557,1796307297,1796306397,1796305497,1796305497,1796301897,1796301897,1796298297,1796298297,1796294697,1796291097,1796287497,1796283897,1796280297,1796276697,1796273097,1796273097,1796265897,1796258697"
+      "detail": "1796393115,1796392595,1796391335,1796390435,1796389535,1796389535,1796385935,1796385935,1796382335,1796382335,1796378735,1796375135,1796371535,1796367935,1796364335,1796360735,1796357135,1796357135,1796349935,1796342735"
     },
     {
       "name": "mixed zh-CN 1440x1000 light: deduped history never repeats the active mobile session",
@@ -262,7 +262,7 @@
     {
       "name": "mixed zh-CN 1440x1000 light: relative time + absolute title + ISO datetime",
       "ok": true,
-      "detail": "[{\"kind\":\"session\",\"at\":1796309077,\"entry\":null,\"fetch\":null,\"event\":null,\"session\":\"ses-current\",\"current\":\"true\",\"newIp\":null,\"newDevice\":null,\"newClient\":null,\"text\":\"Safari 17 · macOS 当前设备 刚刚 203.0.113.24 · 登录于 6 小时前\",\"timeText\":\"刚刚\",\"timeTitle\":\"2026-12-03 22:44:37\",\"dateTime\":\"2026-12-03T14:44:37.000Z\"},{\"kind\":\"session\",\"at\":1796308557,\"entry\":null,\"fetch\":null,\"event\":null,\"session\":\"ses-mobile\",\"current\":null,\"newIp\":null,\"newDevice\":null,\"newClient\":null,\"text\":\"Safari 17 · iOS 9 分钟前 退出 198.51.100.23 · 登录于 5 小时前\",\"timeText\":\"9 分钟前\",\"timeTitle\":\"2026-12-03 22:35:57\",\"dateTime\":\"2026-12-03T14:35:57.000Z\"}]"
+      "detail": "[{\"kind\":\"session\",\"at\":1796393115,\"entry\":null,\"fetch\":null,\"event\":null,\"session\":\"ses-current\",\"current\":\"true\",\"newIp\":null,\"newDevice\":null,\"newClient\":null,\"text\":\"Safari 17 · macOS 当前设备 刚刚 203.0.113.24 · 登录于 6 小时前\",\"timeText\":\"刚刚\",\"timeTitle\":\"2026-12-04 22:05:15\",\"dateTime\":\"2026-12-04T14:05:15.000Z\"},{\"kind\":\"session\",\"at\":1796392595,\"entry\":null,\"fetch\":null,\"event\":null,\"session\":\"ses-mobile\",\"current\":null,\"newIp\":null,\"newDevice\":null,\"newClient\":null,\"text\":\"Safari 17 · iOS 9 分钟前 退出 198.51.100.23 · 登录于 5 小时前\",\"timeText\":\"9 分钟前\",\"timeTitle\":\"2026-12-04 21:56:35\",\"dateTime\":\"2026-12-04T13:56:35.000Z\"}]"
     },
     {
       "name": "mixed zh-CN 1440x1000 light: title copy",
@@ -357,7 +357,7 @@
     {
       "name": "mixed zh-CN 390x844 dark: rows are reverse chronological",
       "ok": true,
-      "detail": "1796309077,1796308557,1796307297,1796306397,1796305497,1796305497,1796301897,1796301897,1796298297,1796298297,1796294697,1796291097,1796287497,1796283897,1796280297,1796276697,1796273097,1796273097,1796265897,1796258697"
+      "detail": "1796393115,1796392595,1796391335,1796390435,1796389535,1796389535,1796385935,1796385935,1796382335,1796382335,1796378735,1796375135,1796371535,1796367935,1796364335,1796360735,1796357135,1796357135,1796349935,1796342735"
     },
     {
       "name": "mixed zh-CN 390x844 dark: deduped history never repeats the active mobile session",
@@ -407,7 +407,7 @@
     {
       "name": "mixed zh-CN 390x844 dark: relative time + absolute title + ISO datetime",
       "ok": true,
-      "detail": "[{\"kind\":\"session\",\"at\":1796309077,\"entry\":null,\"fetch\":null,\"event\":null,\"session\":\"ses-current\",\"current\":\"true\",\"newIp\":null,\"newDevice\":null,\"newClient\":null,\"text\":\"Safari 17 · macOS 当前设备 刚刚 203.0.113.24 · 登录于 6 小时前\",\"timeText\":\"刚刚\",\"timeTitle\":\"2026-12-03 22:44:37\",\"dateTime\":\"2026-12-03T14:44:37.000Z\"},{\"kind\":\"session\",\"at\":1796308557,\"entry\":null,\"fetch\":null,\"event\":null,\"session\":\"ses-mobile\",\"current\":null,\"newIp\":null,\"newDevice\":null,\"newClient\":null,\"text\":\"Safari 17 · iOS 9 分钟前 退出 198.51.100.23 · 登录于 5 小时前\",\"timeText\":\"9 分钟前\",\"timeTitle\":\"2026-12-03 22:35:57\",\"dateTime\":\"2026-12-03T14:35:57.000Z\"}]"
+      "detail": "[{\"kind\":\"session\",\"at\":1796393115,\"entry\":null,\"fetch\":null,\"event\":null,\"session\":\"ses-current\",\"current\":\"true\",\"newIp\":null,\"newDevice\":null,\"newClient\":null,\"text\":\"Safari 17 · macOS 当前设备 刚刚 203.0.113.24 · 登录于 6 小时前\",\"timeText\":\"刚刚\",\"timeTitle\":\"2026-12-04 22:05:15\",\"dateTime\":\"2026-12-04T14:05:15.000Z\"},{\"kind\":\"session\",\"at\":1796392595,\"entry\":null,\"fetch\":null,\"event\":null,\"session\":\"ses-mobile\",\"current\":null,\"newIp\":null,\"newDevice\":null,\"newClient\":null,\"text\":\"Safari 17 · iOS 9 分钟前 退出 198.51.100.23 · 登录于 5 小时前\",\"timeText\":\"9 分钟前\",\"timeTitle\":\"2026-12-04 21:56:35\",\"dateTime\":\"2026-12-04T13:56:35.000Z\"}]"
     },
     {
       "name": "mixed zh-CN 390x844 dark: title copy",
@@ -502,7 +502,7 @@
     {
       "name": "mixed zh-CN 390x844 light: rows are reverse chronological",
       "ok": true,
-      "detail": "1796309077,1796308557,1796307297,1796306397,1796305497,1796305497,1796301897,1796301897,1796298297,1796298297,1796294697,1796291097,1796287497,1796283897,1796280297,1796276697,1796273097,1796273097,1796265897,1796258697"
+      "detail": "1796393115,1796392595,1796391335,1796390435,1796389535,1796389535,1796385935,1796385935,1796382335,1796382335,1796378735,1796375135,1796371535,1796367935,1796364335,1796360735,1796357135,1796357135,1796349935,1796342735"
     },
     {
       "name": "mixed zh-CN 390x844 light: deduped history never repeats the active mobile session",
@@ -552,7 +552,7 @@
     {
       "name": "mixed zh-CN 390x844 light: relative time + absolute title + ISO datetime",
       "ok": true,
-      "detail": "[{\"kind\":\"session\",\"at\":1796309077,\"entry\":null,\"fetch\":null,\"event\":null,\"session\":\"ses-current\",\"current\":\"true\",\"newIp\":null,\"newDevice\":null,\"newClient\":null,\"text\":\"Safari 17 · macOS 当前设备 刚刚 203.0.113.24 · 登录于 6 小时前\",\"timeText\":\"刚刚\",\"timeTitle\":\"2026-12-03 22:44:37\",\"dateTime\":\"2026-12-03T14:44:37.000Z\"},{\"kind\":\"session\",\"at\":1796308557,\"entry\":null,\"fetch\":null,\"event\":null,\"session\":\"ses-mobile\",\"current\":null,\"newIp\":null,\"newDevice\":null,\"newClient\":null,\"text\":\"Safari 17 · iOS 9 分钟前 退出 198.51.100.23 · 登录于 5 小时前\",\"timeText\":\"9 分钟前\",\"timeTitle\":\"2026-12-03 22:35:57\",\"dateTime\":\"2026-12-03T14:35:57.000Z\"}]"
+      "detail": "[{\"kind\":\"session\",\"at\":1796393115,\"entry\":null,\"fetch\":null,\"event\":null,\"session\":\"ses-current\",\"current\":\"true\",\"newIp\":null,\"newDevice\":null,\"newClient\":null,\"text\":\"Safari 17 · macOS 当前设备 刚刚 203.0.113.24 · 登录于 6 小时前\",\"timeText\":\"刚刚\",\"timeTitle\":\"2026-12-04 22:05:15\",\"dateTime\":\"2026-12-04T14:05:15.000Z\"},{\"kind\":\"session\",\"at\":1796392595,\"entry\":null,\"fetch\":null,\"event\":null,\"session\":\"ses-mobile\",\"current\":null,\"newIp\":null,\"newDevice\":null,\"newClient\":null,\"text\":\"Safari 17 · iOS 9 分钟前 退出 198.51.100.23 · 登录于 5 小时前\",\"timeText\":\"9 分钟前\",\"timeTitle\":\"2026-12-04 21:56:35\",\"dateTime\":\"2026-12-04T13:56:35.000Z\"}]"
     },
     {
       "name": "mixed zh-CN 390x844 light: title copy",
@@ -647,7 +647,7 @@
     {
       "name": "mixed en 390x844 light: rows are reverse chronological",
       "ok": true,
-      "detail": "1796309077,1796308557,1796307297,1796306397,1796305497,1796305497,1796301897,1796301897,1796298297,1796298297,1796294697,1796291097,1796287497,1796283897,1796280297,1796276697,1796273097,1796273097,1796265897,1796258697"
+      "detail": "1796393115,1796392595,1796391335,1796390435,1796389535,1796389535,1796385935,1796385935,1796382335,1796382335,1796378735,1796375135,1796371535,1796367935,1796364335,1796360735,1796357135,1796357135,1796349935,1796342735"
     },
     {
       "name": "mixed en 390x844 light: deduped history never repeats the active mobile session",
@@ -697,7 +697,7 @@
     {
       "name": "mixed en 390x844 light: relative time + absolute title + ISO datetime",
       "ok": true,
-      "detail": "[{\"kind\":\"session\",\"at\":1796309077,\"entry\":null,\"fetch\":null,\"event\":null,\"session\":\"ses-current\",\"current\":\"true\",\"newIp\":null,\"newDevice\":null,\"newClient\":null,\"text\":\"Safari 17 · macOS This device Just now 203.0.113.24 · Signed in 6 hours ago\",\"timeText\":\"Just now\",\"timeTitle\":\"2026-12-03 22:44:37\",\"dateTime\":\"2026-12-03T14:44:37.000Z\"},{\"kind\":\"session\",\"at\":1796308557,\"entry\":null,\"fetch\":null,\"event\":null,\"session\":\"ses-mobile\",\"current\":null,\"newIp\":null,\"newDevice\":null,\"newClient\":null,\"text\":\"Safari 17 · iOS 9 minutes ago Sign out 198.51.100.23 · Signed in 5 hours ago\",\"timeText\":\"9 minutes ago\",\"timeTitle\":\"2026-12-03 22:35:57\",\"dateTime\":\"2026-12-03T14:35:57.000Z\"}]"
+      "detail": "[{\"kind\":\"session\",\"at\":1796393115,\"entry\":null,\"fetch\":null,\"event\":null,\"session\":\"ses-current\",\"current\":\"true\",\"newIp\":null,\"newDevice\":null,\"newClient\":null,\"text\":\"Safari 17 · macOS This device Just now 203.0.113.24 · Signed in 6 hours ago\",\"timeText\":\"Just now\",\"timeTitle\":\"2026-12-04 22:05:15\",\"dateTime\":\"2026-12-04T14:05:15.000Z\"},{\"kind\":\"session\",\"at\":1796392595,\"entry\":null,\"fetch\":null,\"event\":null,\"session\":\"ses-mobile\",\"current\":null,\"newIp\":null,\"newDevice\":null,\"newClient\":null,\"text\":\"Safari 17 · iOS 9 minutes ago Sign out 198.51.100.23 · Signed in 5 hours ago\",\"timeText\":\"9 minutes ago\",\"timeTitle\":\"2026-12-04 21:56:35\",\"dateTime\":\"2026-12-04T13:56:35.000Z\"}]"
     },
     {
       "name": "mixed en 390x844 light: title copy",
@@ -952,7 +952,7 @@
     {
       "name": "protect success zh-CN 1440x1000 light: subscription URL is the new one",
       "ok": true,
-      "detail": "{\"resetCount\":1,\"url\":\"http://127.0.0.1:56100/api/v1/sub/reset-1\"}"
+      "detail": "{\"resetCount\":1,\"url\":\"http://127.0.0.1:64080/api/v1/sub/reset-1\"}"
     },
     {
       "name": "protect success zh-CN 1440x1000 light: no page horizontal overflow",
@@ -1037,7 +1037,7 @@
     {
       "name": "protect success zh-CN 390x844 dark: subscription URL is the new one",
       "ok": true,
-      "detail": "{\"resetCount\":1,\"url\":\"http://127.0.0.1:56100/api/v1/sub/reset-1\"}"
+      "detail": "{\"resetCount\":1,\"url\":\"http://127.0.0.1:64080/api/v1/sub/reset-1\"}"
     },
     {
       "name": "protect success zh-CN 390x844 dark: no page horizontal overflow",

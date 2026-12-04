@@ -14,9 +14,7 @@ import {
   ipLabel,
   lastSeenAt,
   otherSessionCount,
-  othersKickDescription,
   parseUserAgent,
-  sessionCountText,
   sortSessions,
   truncateUserAgent,
 } from "./sessions.ts";
@@ -111,15 +109,13 @@ test("sortSessions puts the current session first and newest activity next", () 
   );
 });
 
-test("ip and count copy handle empty and singular values", () => {
+test("ip placeholder handles empty values", () => {
   assert.equal(ipLabel("203.0.113.1"), "203.0.113.1");
   // 未知 IP 用占位符，不能显示 0 / 空字符串。
   assert.equal(ipLabel(""), "—");
   assert.equal(ipLabel("   "), "—");
   assert.equal(ipLabel(null), "—");
   assert.equal(ipLabel(undefined), "—");
-  assert.equal(sessionCountText(1), "1 个设备");
-  assert.equal(sessionCountText(2), "2 个设备");
 });
 
 test("other-session helpers count only non-current sessions", () => {
@@ -134,13 +130,6 @@ test("other-session helpers count only non-current sessions", () => {
   assert.equal(hasOtherSessions([current, other("a")]), true);
 });
 
-test("the exit-others confirmation always states how many sessions end", () => {
-  assert.match(othersKickDescription(1), /1/);
-  assert.match(othersKickDescription(1), /会话/);
-  assert.match(othersKickDescription(3), /3/);
-  assert.match(othersKickDescription(3), /会话/);
-});
-
 test("empty states and the two new alert events exist in both locales", () => {
   const pick = (dictionary, path) =>
     path.split(".").reduce((node, part) => node?.[part], dictionary);
@@ -149,7 +138,6 @@ test("empty states and the two new alert events exist in both locales", () => {
     assert.equal(typeof pick(dictionary, SESSIONS_EMPTY_KEY), "string");
     for (const key of [
       "sessions.onlyCurrent",
-      "sessions.lastSeenShort",
       "sessions.kickDesc",
       "sessions.kickAria",
       "sessions.kicking",

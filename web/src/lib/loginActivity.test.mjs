@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  LOGIN_ACTIVITY_LIMIT,
   LOGIN_DEVICE_MATCH_TOLERANCE_SECONDS,
   dedupeLoginHistory,
   mergeLoginActivity,
@@ -55,7 +54,7 @@ test("history entries matching an active session by exact UA and IP are dropped"
   );
   // 两条会话的 last_seen_at 都是现在，排在历史前面；历史按时间倒序。
   assert.deepEqual(
-    mergeLoginActivity(sessions, history).map((item) =>
+    mergeLoginActivity(sessions, history, 12).map((item) =>
       item.kind === "session" ? `s:${item.session.id}` : `h:${item.entry.id}`,
     ),
     ["s:s1", "s:s2", "h:h-ip", "h:h-ua"],
@@ -86,7 +85,7 @@ test("current device stays first, the rest sort by latest activity / sign-in tim
   ];
 
   assert.deepEqual(
-    mergeLoginActivity(sessions, history).map((item) =>
+    mergeLoginActivity(sessions, history, 12).map((item) =>
       item.kind === "session" ? item.session.id : item.entry.id,
     ),
     ["current", "h-new", "active", "old", "h-old"],
@@ -99,7 +98,7 @@ test("a session without last_seen_at falls back to created_at", () => {
     session("seen", { seen: 600 }),
   ];
   assert.deepEqual(
-    mergeLoginActivity(sessions, []).map((item) =>
+    mergeLoginActivity(sessions, [], 12).map((item) =>
       item.kind === "session" ? item.session.id : item.entry.id,
     ),
     ["no-seen", "seen"],
@@ -110,7 +109,7 @@ test("ties put a session before a history row of the same timestamp", () => {
   const sessions = [session("s", { seen: 100, ua: "ua-s", ip: "1.1.1.1" })];
   const history = [entry("h", { at: 100, ua: "ua-h", ip: "2.2.2.2" })];
   assert.deepEqual(
-    mergeLoginActivity(sessions, history).map((item) =>
+    mergeLoginActivity(sessions, history, 12).map((item) =>
       item.kind === "session" ? item.session.id : item.entry.id,
     ),
     ["s", "h"],
@@ -135,10 +134,9 @@ test("the merged list is capped at twelve rows and never mutates its inputs", ()
   );
   const sessionsBefore = JSON.stringify(sessions);
   const historyBefore = JSON.stringify(history);
-  const merged = mergeLoginActivity(sessions, history);
+  const merged = mergeLoginActivity(sessions, history, 12);
 
-  assert.equal(LOGIN_ACTIVITY_LIMIT, 12);
-  assert.equal(merged.length, LOGIN_ACTIVITY_LIMIT);
+  assert.equal(merged.length, 12);
   assert.equal(merged[0].kind, "session");
   assert.equal(merged[0].session.current, true);
   assert.equal(JSON.stringify(sessions), sessionsBefore);

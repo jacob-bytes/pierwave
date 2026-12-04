@@ -3,7 +3,8 @@
 // 覆盖：
 // - 套餐限速三态：限速 2 Mbps / 不限速（null）/ 不限速（0）；
 // - 订阅页每枚节点磁贴的状态行：在线 / 离线 / 无数据（延迟与可用率都是 —），
-//   以及卡头汇总「在线 4 / 6 · 平均延迟 66 ms」；
+//   可见值固定带 24h 限定；卡头汇总「在线 4 / 6 · 在线节点 24h 平均 48 ms」
+//   只统计在线且有采样的节点（离线节点的 118 ms 不计入）；
 // - 概览「近 7 天节点用量」Top 5：名称 + 用量 + 占比条 + 「已删除」；
 // - 1440 / 390 × 亮 / 暗，所有场景无横向溢出、无 console 错误；
 // - 390 下套餐卡到期行不被限速脚注挤压（脚注在统计区之后、自己换行）。
@@ -531,13 +532,13 @@ async function measureUsage(page) {
 }
 
 const EXPECTED_NODE_STATUS = [
-  ["香港 01", "在线", "42 ms", "99.6%", "online", "true"],
-  ["东京 01", "离线", "118 ms", "92.4%", "offline", "true"],
-  ["新加坡 01", "在线", "55 ms", "99.9%", "online", "true"],
+  ["香港 01", "在线", "24h 平均 42 ms", "24h 99.6%", "online", "true"],
+  ["东京 01", "离线", "24h 平均 118 ms", "24h 92.4%", "offline", "true"],
+  ["新加坡 01", "在线", "24h 平均 55 ms", "24h 99.9%", "online", "true"],
   // 无数据：状态仍来自 servers（在线），延迟 / 可用率都是 —。
   ["洛杉矶 01", "在线", "—", "—", "online", "false"],
   ["法兰克福 01", "离线", "—", "—", "offline", "false"],
-  ["香港 02", "在线", "48 ms", "100%", "online", "true"],
+  ["香港 02", "在线", "24h 平均 48 ms", "24h 100%", "online", "true"],
 ];
 
 const EXPECTED_USAGE = [
@@ -744,11 +745,18 @@ async function runSubscription({ width, height, theme }) {
     report.metrics[`nodes/${tag}`] = nodes;
 
     check(
-      `${tag}: 汇总 = 在线 4 / 6 · 平均延迟 66 ms`,
-      nodes.summary === "在线 4 / 6 · 平均延迟 66 ms" &&
+      `${tag}: 汇总 = 在线 4 / 6 · 在线节点 24h 平均 48 ms`,
+      nodes.summary === "在线 4 / 6 · 在线节点 24h 平均 48 ms" &&
         nodes.summaryOnline === "4" &&
         nodes.summaryTotal === "6",
       JSON.stringify({ summary: nodes.summary, online: nodes.summaryOnline, total: nodes.summaryTotal }),
+    );
+    // 离线节点 n-2 的 118 ms 与无采样的 n-4 / n-5 都不能参与：
+    // 在线且有采样的只有 42 / 55 / 48 → 48 ms（不是 66 / 53）。
+    check(
+      `${tag}: 平均值只含在线且有采样的节点`,
+      !nodes.summary.includes("66") && !nodes.summary.includes("53"),
+      String(nodes.summary),
     );
     check(
       `${tag}: 每枚磁贴都有状态行（6/6）`,
@@ -871,7 +879,7 @@ async function runEnglishSmoke() {
       } else {
         check(
           `${tag}: 英文状态汇总`,
-          view.summary === "Online 4 / 6 · avg latency 66 ms",
+          view.summary === "Online 4 / 6 · online nodes 24h avg 48 ms",
           String(view.summary),
         );
       }
@@ -994,7 +1002,8 @@ writeFileSync(
 - \`plan-unlimited-null-*\` / \`plan-unlimited-zero-*\`：\`speed_limit_kbps\` 为
   null / 0，第一格脚注「剩余 51% · 不限速」；
 - \`nodes-status-*\`：6 枚磁贴分别覆盖在线 / 离线 / 无数据（延迟与 24h 可用率
-  显示 \`—\`），卡头汇总「在线 4 / 6 · 平均延迟 66 ms」；
+  显示 \`—\`），可见延迟 / 可用率带 \`24h\` 限定；卡头汇总
+  「在线 4 / 6 · 在线节点 24h 平均 48 ms」；
 - \`node-usage-*\`：近 7 天 Top 5，名称 + 用量 + 占比条，已删除节点标「已删除」；
 - \`overview-*\` / \`subscription-*\`：整页（含 390 单列）；
 - \`en-overview-390-dark.png\` / \`en-overview-390-dark-unlimited.png\` /
@@ -1014,7 +1023,8 @@ status and per-node usage surfaces at 1440 / 390 in dark and light themes.
 The first stat footnote now reads "51% left · Speed limit 2 Mbps" (or
 "51% left · Unlimited"); all three footnotes share one subgrid row track.
 Checks cover the three speed-limit states, the aligned footnotes, the status
-row on every tile (online / offline / no data with \`—\`), the header summary,
+row on every tile (online / offline / no data with \`—\`, values carrying a
+24h qualifier), the header summary (48 ms, online sampled nodes only),
 the Top 5 usage strip with its share bars and "Deleted" marker, card height
 not increasing, and the absence of horizontal overflow or console errors.
 The three \`en-*-390-dark*.png\` shots repeat the 390 smoke in English.

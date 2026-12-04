@@ -166,7 +166,9 @@ function historyEntry(id, at, overrides = {}) {
     user_agent: "Mozilla/5.0 (X11; Linux x86_64) Firefox/133.0",
     browser: "Firefox",
     os: "Linux",
+    // 真实契约（后端已提供）：/me/login-history 每条记录都带 is_new_device。
     is_new_ip: false,
+    is_new_device: false,
     ...overrides,
   };
 }

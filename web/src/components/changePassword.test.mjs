@@ -36,8 +36,7 @@ function hasKey(dict, key) {
  * 现在只保留顶栏账号菜单（管理员与普通用户都能用），概览不再挂载对话框。
  *
  * 组件级渲染断言需要 DOM 运行时（项目只装了 node:test），这里对源文件做
- * 契约检查；真正的渲染 / 滚动 / 无障碍关联在
- * `web/scripts/shots-me-login-devices.mjs` 里用 Playwright 跑。
+ * 契约检查；仓库目前没有覆盖改密对话框的常驻 Playwright 脚本。
  */
 
 const dialog = read("components/settings/ChangePasswordDialog.tsx");

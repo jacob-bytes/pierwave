@@ -1,7 +1,7 @@
 {
-  "base": "http://127.0.0.1:54731",
+  "base": "http://127.0.0.1:64033",
   "dist": "web/dist",
-  "generatedAt": "2026-12-02T15:12:33.648Z",
+  "generatedAt": "2026-12-04T14:05:15.771Z",
   "screenshots": [
     "tiles-1440-dark.png",
     "nodes-1440-dark.png",
@@ -13,9 +13,11 @@
     "nodes-390-light.png",
     "forward-picker-open-1440-dark.png",
     "forward-picker-selected-1440-dark.png",
+    "forward-picker-manual-cleared-1440-dark.png",
     "forward-picker-manual-after-edit-1440-dark.png",
     "forward-picker-disabled-390-dark.png",
     "forward-picker-selected-390-dark.png",
+    "forward-picker-manual-cleared-390-dark.png",
     "chain-picker-open-390-dark.png",
     "chain-picker-selected-390-dark.png"
   ],
@@ -33,7 +35,7 @@
     {
       "name": "tiles 1440/dark: 长地址单行省略、title 完整",
       "ok": true,
-      "detail": "{\"name\":\"Long host name that must truncate inside the picker\",\"endpoint\":\"a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000\",\"title\":\"a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000\",\"whiteSpace\":\"nowrap\",\"textOverflow\":\"ellipsis\",\"overflow\":\"hidden\",\"truncated\":true,\"endpointRight\":927,\"tileRight\":940,\"tileHeight\":107}"
+      "detail": "{\"name\":\"Long host name that must truncate inside the picker\",\"endpoint\":\"a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000\",\"title\":\"a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000\",\"whiteSpace\":\"nowrap\",\"textOverflow\":\"ellipsis\",\"overflow\":\"hidden\",\"truncated\":true,\"endpointRight\":927,\"tileRight\":940,\"tileHeight\":141}"
     },
     {
       "name": "tiles 1440/dark: 端点不越出磁贴",
@@ -68,7 +70,7 @@
     {
       "name": "tiles 1440/light: 长地址单行省略、title 完整",
       "ok": true,
-      "detail": "{\"name\":\"Long host name that must truncate inside the picker\",\"endpoint\":\"a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000\",\"title\":\"a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000\",\"whiteSpace\":\"nowrap\",\"textOverflow\":\"ellipsis\",\"overflow\":\"hidden\",\"truncated\":true,\"endpointRight\":927,\"tileRight\":940,\"tileHeight\":107}"
+      "detail": "{\"name\":\"Long host name that must truncate inside the picker\",\"endpoint\":\"a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000\",\"title\":\"a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000\",\"whiteSpace\":\"nowrap\",\"textOverflow\":\"ellipsis\",\"overflow\":\"hidden\",\"truncated\":true,\"endpointRight\":927,\"tileRight\":940,\"tileHeight\":141}"
     },
     {
       "name": "tiles 1440/light: 端点不越出磁贴",
@@ -103,7 +105,7 @@
     {
       "name": "tiles 390/dark: 长地址单行省略、title 完整",
       "ok": true,
-      "detail": "{\"name\":\"Long host name that must truncate inside the picker\",\"endpoint\":\"a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000\",\"title\":\"a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000\",\"whiteSpace\":\"nowrap\",\"textOverflow\":\"ellipsis\",\"overflow\":\"hidden\",\"truncated\":true,\"endpointRight\":337,\"tileRight\":350,\"tileHeight\":107}"
+      "detail": "{\"name\":\"Long host name that must truncate inside the picker\",\"endpoint\":\"a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000\",\"title\":\"a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000\",\"whiteSpace\":\"nowrap\",\"textOverflow\":\"ellipsis\",\"overflow\":\"hidden\",\"truncated\":true,\"endpointRight\":337,\"tileRight\":350,\"tileHeight\":141}"
     },
     {
       "name": "tiles 390/dark: 端点不越出磁贴",
@@ -138,7 +140,7 @@
     {
       "name": "tiles 390/light: 长地址单行省略、title 完整",
       "ok": true,
-      "detail": "{\"name\":\"Long host name that must truncate inside the picker\",\"endpoint\":\"a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000\",\"title\":\"a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000\",\"whiteSpace\":\"nowrap\",\"textOverflow\":\"ellipsis\",\"overflow\":\"hidden\",\"truncated\":true,\"endpointRight\":337,\"tileRight\":350,\"tileHeight\":107}"
+      "detail": "{\"name\":\"Long host name that must truncate inside the picker\",\"endpoint\":\"a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000\",\"title\":\"a-very-long-host-name-for-overflow-testing.subdomain.example.internal:65000\",\"whiteSpace\":\"nowrap\",\"textOverflow\":\"ellipsis\",\"overflow\":\"hidden\",\"truncated\":true,\"endpointRight\":337,\"tileRight\":350,\"tileHeight\":141}"
     },
     {
       "name": "tiles 390/light: 端点不越出磁贴",
@@ -206,6 +208,21 @@
       "detail": "Hong Kong 01"
     },
     {
+      "name": "forward picker 1440/dark: 手动填写清空目标地址 / 端口",
+      "ok": true,
+      "detail": "{\"host\":\"\",\"port\":\"\"}"
+    },
+    {
+      "name": "forward picker 1440/dark: 手动填写后选择器不弹回节点",
+      "ok": true,
+      "detail": "手动填写"
+    },
+    {
+      "name": "forward picker 1440/dark: 重新选中节点后再次回填",
+      "ok": true,
+      "detail": "{\"host\":\"hk.example.com\",\"port\":\"443\"}"
+    },
+    {
       "name": "forward picker 1440/dark: 选中后仍可手改目标地址",
       "ok": true,
       "detail": "{\"host\":\"manual.example.com\",\"port\":\"443\"}"
@@ -241,6 +258,16 @@
       "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"dialog\":{\"left\":16,\"right\":374,\"width\":358,\"scrollWidth\":358,\"clientWidth\":358},\"trigger\":{\"left\":32,\"right\":358,\"width\":326,\"scrollWidth\":324,\"clientWidth\":324,\"text\":\"Singapore 02\"},\"offenders\":[]}"
     },
     {
+      "name": "pickers 390/dark: 390 手动填写清空目标地址 / 端口",
+      "ok": true,
+      "detail": "{\"host\":\"\",\"port\":\"\"}"
+    },
+    {
+      "name": "pickers 390/dark: 390 手动填写后选择器不弹回节点",
+      "ok": true,
+      "detail": "手动填写"
+    },
+    {
       "name": "pickers 390/dark: 390 转发链下拉不超出视口",
       "ok": true,
       "detail": "{\"left\":32,\"right\":358,\"width\":326,\"scrollWidth\":326,\"clientWidth\":326}"
@@ -274,7 +301,7 @@
           "truncated": false,
           "endpointRight": 535,
           "tileRight": 548,
-          "tileHeight": 107
+          "tileHeight": 141
         },
         {
           "name": "Long host name that must truncate inside the picker",
@@ -286,7 +313,7 @@
           "truncated": true,
           "endpointRight": 927,
           "tileRight": 940,
-          "tileHeight": 107
+          "tileHeight": 141
         },
         {
           "name": "Osaka 04 · bad port",
@@ -298,7 +325,7 @@
           "truncated": false,
           "endpointRight": 1319,
           "tileRight": 1332,
-          "tileHeight": 107
+          "tileHeight": 141
         },
         {
           "name": "Singapore 02",
@@ -310,7 +337,7 @@
           "truncated": false,
           "endpointRight": 535,
           "tileRight": 548,
-          "tileHeight": 88
+          "tileHeight": 123
         },
         {
           "name": "Tokyo 03 · no address",
@@ -322,7 +349,7 @@
           "truncated": false,
           "endpointRight": 927,
           "tileRight": 940,
-          "tileHeight": 88
+          "tileHeight": 123
         }
       ],
       "layout": {
@@ -354,7 +381,7 @@
           "truncated": false,
           "endpointRight": 535,
           "tileRight": 548,
-          "tileHeight": 107
+          "tileHeight": 141
         },
         {
           "name": "Long host name that must truncate inside the picker",
@@ -366,7 +393,7 @@
           "truncated": true,
           "endpointRight": 927,
           "tileRight": 940,
-          "tileHeight": 107
+          "tileHeight": 141
         },
         {
           "name": "Osaka 04 · bad port",
@@ -378,7 +405,7 @@
           "truncated": false,
           "endpointRight": 1319,
           "tileRight": 1332,
-          "tileHeight": 107
+          "tileHeight": 141
         },
         {
           "name": "Singapore 02",
@@ -390,7 +417,7 @@
           "truncated": false,
           "endpointRight": 535,
           "tileRight": 548,
-          "tileHeight": 88
+          "tileHeight": 123
         },
         {
           "name": "Tokyo 03 · no address",
@@ -402,7 +429,7 @@
           "truncated": false,
           "endpointRight": 927,
           "tileRight": 940,
-          "tileHeight": 88
+          "tileHeight": 123
         }
       ],
       "layout": {
@@ -434,7 +461,7 @@
           "truncated": false,
           "endpointRight": 337,
           "tileRight": 350,
-          "tileHeight": 88
+          "tileHeight": 123
         },
         {
           "name": "Long host name that must truncate inside the picker",
@@ -446,7 +473,7 @@
           "truncated": true,
           "endpointRight": 337,
           "tileRight": 350,
-          "tileHeight": 107
+          "tileHeight": 141
         },
         {
           "name": "Osaka 04 · bad port",
@@ -458,7 +485,7 @@
           "truncated": false,
           "endpointRight": 337,
           "tileRight": 350,
-          "tileHeight": 88
+          "tileHeight": 123
         },
         {
           "name": "Singapore 02",
@@ -470,7 +497,7 @@
           "truncated": false,
           "endpointRight": 337,
           "tileRight": 350,
-          "tileHeight": 88
+          "tileHeight": 123
         },
         {
           "name": "Tokyo 03 · no address",
@@ -482,7 +509,7 @@
           "truncated": false,
           "endpointRight": 337,
           "tileRight": 350,
-          "tileHeight": 88
+          "tileHeight": 123
         }
       ],
       "layout": {
@@ -514,7 +541,7 @@
           "truncated": false,
           "endpointRight": 337,
           "tileRight": 350,
-          "tileHeight": 88
+          "tileHeight": 123
         },
         {
           "name": "Long host name that must truncate inside the picker",
@@ -526,7 +553,7 @@
           "truncated": true,
           "endpointRight": 337,
           "tileRight": 350,
-          "tileHeight": 107
+          "tileHeight": 141
         },
         {
           "name": "Osaka 04 · bad port",
@@ -538,7 +565,7 @@
           "truncated": false,
           "endpointRight": 337,
           "tileRight": 350,
-          "tileHeight": 88
+          "tileHeight": 123
         },
         {
           "name": "Singapore 02",
@@ -550,7 +577,7 @@
           "truncated": false,
           "endpointRight": 337,
           "tileRight": 350,
-          "tileHeight": 88
+          "tileHeight": 123
         },
         {
           "name": "Tokyo 03 · no address",
@@ -562,7 +589,7 @@
           "truncated": false,
           "endpointRight": 337,
           "tileRight": 350,
-          "tileHeight": 88
+          "tileHeight": 123
         }
       ],
       "layout": {

@@ -78,7 +78,6 @@ import {
   type PublicStatus,
   type PublicStatusDetail,
   type PublicStatusServerChoice,
-  type RevokeOtherSessionsResponse,
   type RevokeSessionResponse,
   type RoutingRule,
   type RuleTemplate,
@@ -835,17 +834,6 @@ export function useRevokeSession() {
     mutationFn: (id) => api.sessions.revoke(id),
     // 等列表真正刷新完再结束 mutation：成功 toast 出现时，
     // 被退出的设备已经从列表里消失，不会闪回旧数据。
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
-    },
-  });
-}
-
-/** 退出其他设备：保留当前会话。 */
-export function useRevokeOtherSessions() {
-  const queryClient = useQueryClient();
-  return useMutation<RevokeOtherSessionsResponse, Error, void>({
-    mutationFn: () => api.sessions.revokeOthers(),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
     },

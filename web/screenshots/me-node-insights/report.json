@@ -1,7 +1,7 @@
 {
-  "base": "http://127.0.0.1:53727",
+  "base": "http://127.0.0.1:63887",
   "dist": "web/dist",
-  "generatedAt": "2026-12-03T14:14:28.637Z",
+  "generatedAt": "2026-12-04T14:04:27.841Z",
   "screenshots": [
     "plan-limited-1440-dark.png",
     "plan-unlimited-null-1440-dark.png",
@@ -262,9 +262,14 @@
       "detail": "none"
     },
     {
-      "name": "nodes-1440-dark: 汇总 = 在线 4 / 6 · 平均延迟 66 ms",
+      "name": "nodes-1440-dark: 汇总 = 在线 4 / 6 · 在线节点 24h 平均 48 ms",
       "ok": true,
-      "detail": "{\"summary\":\"在线 4 / 6 · 平均延迟 66 ms\",\"online\":\"4\",\"total\":\"6\"}"
+      "detail": "{\"summary\":\"在线 4 / 6 · 在线节点 24h 平均 48 ms\",\"online\":\"4\",\"total\":\"6\"}"
+    },
+    {
+      "name": "nodes-1440-dark: 平均值只含在线且有采样的节点",
+      "ok": true,
+      "detail": "在线 4 / 6 · 在线节点 24h 平均 48 ms"
     },
     {
       "name": "nodes-1440-dark: 每枚磁贴都有状态行（6/6）",
@@ -517,9 +522,14 @@
       "detail": "none"
     },
     {
-      "name": "nodes-390-dark: 汇总 = 在线 4 / 6 · 平均延迟 66 ms",
+      "name": "nodes-390-dark: 汇总 = 在线 4 / 6 · 在线节点 24h 平均 48 ms",
       "ok": true,
-      "detail": "{\"summary\":\"在线 4 / 6 · 平均延迟 66 ms\",\"online\":\"4\",\"total\":\"6\"}"
+      "detail": "{\"summary\":\"在线 4 / 6 · 在线节点 24h 平均 48 ms\",\"online\":\"4\",\"total\":\"6\"}"
+    },
+    {
+      "name": "nodes-390-dark: 平均值只含在线且有采样的节点",
+      "ok": true,
+      "detail": "在线 4 / 6 · 在线节点 24h 平均 48 ms"
     },
     {
       "name": "nodes-390-dark: 每枚磁贴都有状态行（6/6）",
@@ -777,9 +787,14 @@
       "detail": "none"
     },
     {
-      "name": "nodes-1440-light: 汇总 = 在线 4 / 6 · 平均延迟 66 ms",
+      "name": "nodes-1440-light: 汇总 = 在线 4 / 6 · 在线节点 24h 平均 48 ms",
       "ok": true,
-      "detail": "{\"summary\":\"在线 4 / 6 · 平均延迟 66 ms\",\"online\":\"4\",\"total\":\"6\"}"
+      "detail": "{\"summary\":\"在线 4 / 6 · 在线节点 24h 平均 48 ms\",\"online\":\"4\",\"total\":\"6\"}"
+    },
+    {
+      "name": "nodes-1440-light: 平均值只含在线且有采样的节点",
+      "ok": true,
+      "detail": "在线 4 / 6 · 在线节点 24h 平均 48 ms"
     },
     {
       "name": "nodes-1440-light: 每枚磁贴都有状态行（6/6）",
@@ -1032,9 +1047,14 @@
       "detail": "none"
     },
     {
-      "name": "nodes-390-light: 汇总 = 在线 4 / 6 · 平均延迟 66 ms",
+      "name": "nodes-390-light: 汇总 = 在线 4 / 6 · 在线节点 24h 平均 48 ms",
       "ok": true,
-      "detail": "{\"summary\":\"在线 4 / 6 · 平均延迟 66 ms\",\"online\":\"4\",\"total\":\"6\"}"
+      "detail": "{\"summary\":\"在线 4 / 6 · 在线节点 24h 平均 48 ms\",\"online\":\"4\",\"total\":\"6\"}"
+    },
+    {
+      "name": "nodes-390-light: 平均值只含在线且有采样的节点",
+      "ok": true,
+      "detail": "在线 4 / 6 · 在线节点 24h 平均 48 ms"
     },
     {
       "name": "nodes-390-light: 每枚磁贴都有状态行（6/6）",
@@ -1089,12 +1109,12 @@
     {
       "name": "en-nodes-390-dark: 英文界面无横向溢出",
       "ok": true,
-      "detail": "{\"width\":390,\"scrollWidth\":390,\"speed\":null,\"summary\":\"Online 4 / 6 · avg latency 66 ms\",\"usageTitle\":null}"
+      "detail": "{\"width\":390,\"scrollWidth\":390,\"speed\":null,\"summary\":\"Online 4 / 6 · online nodes 24h avg 48 ms\",\"usageTitle\":null}"
     },
     {
       "name": "en-nodes-390-dark: 英文状态汇总",
       "ok": true,
-      "detail": "Online 4 / 6 · avg latency 66 ms"
+      "detail": "Online 4 / 6 · online nodes 24h avg 48 ms"
     },
     {
       "name": "en-nodes-390-dark: 无 console / page 错误",
@@ -1202,7 +1222,7 @@
       },
       "remainingText": "剩余 51%",
       "firstFootText": "剩余 51%·限速 2 Mbps",
-      "expiryText": "26天后到期2026-12-29 · 每月 12 日重置"
+      "expiryText": "26天后到期2026-12-30 · 每月 12 日重置"
     },
     "plan/unlimited-null-1440-dark": {
       "viewport": 1440,
@@ -1283,7 +1303,7 @@
       },
       "remainingText": "剩余 51%",
       "firstFootText": "剩余 51%·不限速",
-      "expiryText": "26天后到期2026-12-29 · 每月 12 日重置"
+      "expiryText": "26天后到期2026-12-30 · 每月 12 日重置"
     },
     "plan/unlimited-zero-1440-dark": {
       "viewport": 1440,
@@ -1364,7 +1384,7 @@
       },
       "remainingText": "剩余 51%",
       "firstFootText": "剩余 51%·不限速",
-      "expiryText": "26天后到期2026-12-29 · 每月 12 日重置"
+      "expiryText": "26天后到期2026-12-30 · 每月 12 日重置"
     },
     "usage/overview-1440-dark": {
       "viewport": 1440,
@@ -1443,7 +1463,7 @@
         "scrollWidth": 1200,
         "clientWidth": 1200
       },
-      "summary": "在线 4 / 6 · 平均延迟 66 ms",
+      "summary": "在线 4 / 6 · 在线节点 24h 平均 48 ms",
       "summaryOnline": "4",
       "summaryTotal": "6",
       "dots": [
@@ -1476,8 +1496,8 @@
         {
           "name": "东京 01",
           "status": "离线",
-          "latency": "118 ms",
-          "uptime": "92.4%",
+          "latency": "24h 平均 118 ms",
+          "uptime": "24h 92.4%",
           "tone": "offline",
           "hasData": "true",
           "left": 164,
@@ -1488,8 +1508,8 @@
         {
           "name": "新加坡 01",
           "status": "在线",
-          "latency": "55 ms",
-          "uptime": "99.9%",
+          "latency": "24h 平均 55 ms",
+          "uptime": "24h 99.9%",
           "tone": "online",
           "hasData": "true",
           "left": 556,
@@ -1524,8 +1544,8 @@
         {
           "name": "香港 01",
           "status": "在线",
-          "latency": "42 ms",
-          "uptime": "99.6%",
+          "latency": "24h 平均 42 ms",
+          "uptime": "24h 99.6%",
           "tone": "online",
           "hasData": "true",
           "left": 556,
@@ -1536,8 +1556,8 @@
         {
           "name": "香港 02",
           "status": "在线",
-          "latency": "48 ms",
-          "uptime": "100%",
+          "latency": "24h 平均 48 ms",
+          "uptime": "24h 100%",
           "tone": "online",
           "hasData": "true",
           "left": 948,
@@ -1626,7 +1646,7 @@
       },
       "remainingText": "剩余 51%",
       "firstFootText": "剩余 51%·限速 2 Mbps",
-      "expiryText": "26天后到期2026-12-29 · 每月 12 日重置"
+      "expiryText": "26天后到期2026-12-30 · 每月 12 日重置"
     },
     "plan/unlimited-null-390-dark": {
       "viewport": 390,
@@ -1707,7 +1727,7 @@
       },
       "remainingText": "剩余 51%",
       "firstFootText": "剩余 51%·不限速",
-      "expiryText": "26天后到期2026-12-29 · 每月 12 日重置"
+      "expiryText": "26天后到期2026-12-30 · 每月 12 日重置"
     },
     "plan/unlimited-zero-390-dark": {
       "viewport": 390,
@@ -1788,7 +1808,7 @@
       },
       "remainingText": "剩余 51%",
       "firstFootText": "剩余 51%·不限速",
-      "expiryText": "26天后到期2026-12-29 · 每月 12 日重置"
+      "expiryText": "26天后到期2026-12-30 · 每月 12 日重置"
     },
     "usage/overview-390-dark": {
       "viewport": 390,
@@ -1867,7 +1887,7 @@
         "scrollWidth": 342,
         "clientWidth": 342
       },
-      "summary": "在线 4 / 6 · 平均延迟 66 ms",
+      "summary": "在线 4 / 6 · 在线节点 24h 平均 48 ms",
       "summaryOnline": "4",
       "summaryTotal": "6",
       "dots": [
@@ -1900,8 +1920,8 @@
         {
           "name": "东京 01",
           "status": "离线",
-          "latency": "118 ms",
-          "uptime": "92.4%",
+          "latency": "24h 平均 118 ms",
+          "uptime": "24h 92.4%",
           "tone": "offline",
           "hasData": "true",
           "left": 40,
@@ -1912,8 +1932,8 @@
         {
           "name": "新加坡 01",
           "status": "在线",
-          "latency": "55 ms",
-          "uptime": "99.9%",
+          "latency": "24h 平均 55 ms",
+          "uptime": "24h 99.9%",
           "tone": "online",
           "hasData": "true",
           "left": 40,
@@ -1948,8 +1968,8 @@
         {
           "name": "香港 01",
           "status": "在线",
-          "latency": "42 ms",
-          "uptime": "99.6%",
+          "latency": "24h 平均 42 ms",
+          "uptime": "24h 99.6%",
           "tone": "online",
           "hasData": "true",
           "left": 40,
@@ -1960,8 +1980,8 @@
         {
           "name": "香港 02",
           "status": "在线",
-          "latency": "48 ms",
-          "uptime": "100%",
+          "latency": "24h 平均 48 ms",
+          "uptime": "24h 100%",
           "tone": "online",
           "hasData": "true",
           "left": 40,
@@ -2050,7 +2070,7 @@
       },
       "remainingText": "剩余 51%",
       "firstFootText": "剩余 51%·限速 2 Mbps",
-      "expiryText": "26天后到期2026-12-29 · 每月 12 日重置"
+      "expiryText": "26天后到期2026-12-30 · 每月 12 日重置"
     },
     "plan/unlimited-null-1440-light": {
       "viewport": 1440,
@@ -2131,7 +2151,7 @@
       },
       "remainingText": "剩余 51%",
       "firstFootText": "剩余 51%·不限速",
-      "expiryText": "26天后到期2026-12-29 · 每月 12 日重置"
+      "expiryText": "26天后到期2026-12-30 · 每月 12 日重置"
     },
     "plan/unlimited-zero-1440-light": {
       "viewport": 1440,
@@ -2212,7 +2232,7 @@
       },
       "remainingText": "剩余 51%",
       "firstFootText": "剩余 51%·不限速",
-      "expiryText": "26天后到期2026-12-29 · 每月 12 日重置"
+      "expiryText": "26天后到期2026-12-30 · 每月 12 日重置"
     },
     "usage/overview-1440-light": {
       "viewport": 1440,
@@ -2291,7 +2311,7 @@
         "scrollWidth": 1200,
         "clientWidth": 1200
       },
-      "summary": "在线 4 / 6 · 平均延迟 66 ms",
+      "summary": "在线 4 / 6 · 在线节点 24h 平均 48 ms",
       "summaryOnline": "4",
       "summaryTotal": "6",
       "dots": [
@@ -2324,8 +2344,8 @@
         {
           "name": "东京 01",
           "status": "离线",
-          "latency": "118 ms",
-          "uptime": "92.4%",
+          "latency": "24h 平均 118 ms",
+          "uptime": "24h 92.4%",
           "tone": "offline",
           "hasData": "true",
           "left": 164,
@@ -2336,8 +2356,8 @@
         {
           "name": "新加坡 01",
           "status": "在线",
-          "latency": "55 ms",
-          "uptime": "99.9%",
+          "latency": "24h 平均 55 ms",
+          "uptime": "24h 99.9%",
           "tone": "online",
           "hasData": "true",
           "left": 556,
@@ -2372,8 +2392,8 @@
         {
           "name": "香港 01",
           "status": "在线",
-          "latency": "42 ms",
-          "uptime": "99.6%",
+          "latency": "24h 平均 42 ms",
+          "uptime": "24h 99.6%",
           "tone": "online",
           "hasData": "true",
           "left": 556,
@@ -2384,8 +2404,8 @@
         {
           "name": "香港 02",
           "status": "在线",
-          "latency": "48 ms",
-          "uptime": "100%",
+          "latency": "24h 平均 48 ms",
+          "uptime": "24h 100%",
           "tone": "online",
           "hasData": "true",
           "left": 948,
@@ -2474,7 +2494,7 @@
       },
       "remainingText": "剩余 51%",
       "firstFootText": "剩余 51%·限速 2 Mbps",
-      "expiryText": "26天后到期2026-12-29 · 每月 12 日重置"
+      "expiryText": "26天后到期2026-12-30 · 每月 12 日重置"
     },
     "plan/unlimited-null-390-light": {
       "viewport": 390,
@@ -2555,7 +2575,7 @@
       },
       "remainingText": "剩余 51%",
       "firstFootText": "剩余 51%·不限速",
-      "expiryText": "26天后到期2026-12-29 · 每月 12 日重置"
+      "expiryText": "26天后到期2026-12-30 · 每月 12 日重置"
     },
     "plan/unlimited-zero-390-light": {
       "viewport": 390,
@@ -2636,7 +2656,7 @@
       },
       "remainingText": "剩余 51%",
       "firstFootText": "剩余 51%·不限速",
-      "expiryText": "26天后到期2026-12-29 · 每月 12 日重置"
+      "expiryText": "26天后到期2026-12-30 · 每月 12 日重置"
     },
     "usage/overview-390-light": {
       "viewport": 390,
@@ -2715,7 +2735,7 @@
         "scrollWidth": 342,
         "clientWidth": 342
       },
-      "summary": "在线 4 / 6 · 平均延迟 66 ms",
+      "summary": "在线 4 / 6 · 在线节点 24h 平均 48 ms",
       "summaryOnline": "4",
       "summaryTotal": "6",
       "dots": [
@@ -2748,8 +2768,8 @@
         {
           "name": "东京 01",
           "status": "离线",
-          "latency": "118 ms",
-          "uptime": "92.4%",
+          "latency": "24h 平均 118 ms",
+          "uptime": "24h 92.4%",
           "tone": "offline",
           "hasData": "true",
           "left": 40,
@@ -2760,8 +2780,8 @@
         {
           "name": "新加坡 01",
           "status": "在线",
-          "latency": "55 ms",
-          "uptime": "99.9%",
+          "latency": "24h 平均 55 ms",
+          "uptime": "24h 99.9%",
           "tone": "online",
           "hasData": "true",
           "left": 40,
@@ -2796,8 +2816,8 @@
         {
           "name": "香港 01",
           "status": "在线",
-          "latency": "42 ms",
-          "uptime": "99.6%",
+          "latency": "24h 平均 42 ms",
+          "uptime": "24h 99.6%",
           "tone": "online",
           "hasData": "true",
           "left": 40,
@@ -2808,8 +2828,8 @@
         {
           "name": "香港 02",
           "status": "在线",
-          "latency": "48 ms",
-          "uptime": "100%",
+          "latency": "24h 平均 48 ms",
+          "uptime": "24h 100%",
           "tone": "online",
           "hasData": "true",
           "left": 40,
@@ -2830,7 +2850,7 @@
       "width": 390,
       "scrollWidth": 390,
       "speed": null,
-      "summary": "Online 4 / 6 · avg latency 66 ms",
+      "summary": "Online 4 / 6 · online nodes 24h avg 48 ms",
       "usageTitle": null
     },
     "en-overview-390-dark-unlimited": {

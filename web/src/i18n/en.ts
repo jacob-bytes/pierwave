@@ -4095,11 +4095,8 @@ const en = {
     current: "This device",
     signedInAt: "Signed in {time}",
     lastSeen: "Last active {time}",
-    lastSeenShort: "Active {time}",
     unknownIp: "IP unknown",
     unknownDevice: "Unknown device",
-    countOne: "1 device",
-    countMany: "{n} devices",
     kick: "Sign out",
     kickCurrent: "Sign out",
     kickAria: "Sign out the session on {device}",
@@ -4392,10 +4389,15 @@ const en = {
         online: "Online",
         offline: "Offline",
         unknown: "Status unknown",
-        latency: "Latency {value}",
+        latency: "24h average latency {value}",
         uptime: "24h uptime {value}",
+        /** Visible tile value; `value` is like "42 ms". */
+        latencyValue: "24h avg {value}",
+        /** Visible tile value; `value` is like "99.6%". */
+        uptimeValue: "24h {value}",
         noData: "No data",
-        summary: "Online {online} / {total} · avg latency {latency}",
+        /** Only online nodes with 24h samples contribute to the average. */
+        summary: "Online {online} / {total} · online nodes 24h avg {latency}",
       },
     },
     nodeUsage: {

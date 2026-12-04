@@ -9,10 +9,12 @@ import {
 } from "@/lib/meNodeInsights";
 
 /**
- * 节点卡顶部的状态汇总：`在线 8 / 12 · 平均延迟 55 ms`。
+ * 节点卡顶部的状态汇总：`在线 8 / 12 · 在线节点 24h 平均 55 ms`。
  *
  * 只统计 `/me/node-status` 返回的节点；没有数据时调用方不渲染这一行
- * （而不是写「在线 — / 12」）。文案本身已说明状态，颜色只是补充。
+ * （而不是写「在线 — / 12」）。平均延迟只取在线且有 24h 采样的节点，
+ * 标签写明 `在线节点 24h 平均`，与磁贴的「当前在线 / 离线」区分开。
+ * 文案本身已说明状态，颜色只是补充。
  */
 export function NodeStatusSummary({
   items,
@@ -45,8 +47,10 @@ export function NodeStatusSummary({
  *
  * - 状态点颜色沿用 success / destructive / muted（见 `STATUS_TONE_META`），
  *   同时始终给出可见文字与 `aria-label`，不是颜色唯一编码；
+ * - 延迟 / 可用率是 **24 小时窗口**的指标，行内固定带 `24h` 前缀
+ *   （`24h 平均 42 ms` / `24h 99.6%`），避免被读成「当前延迟」；
  * - 延迟 / 可用率缺失（含 `has_data = false`）显示 `—`，读屏拿到的
- *   是「延迟 无数据」，不是把一个破折号念成数字；
+ *   是「24 小时平均延迟 无数据」，不是把一个破折号念成数字；
  * - `status` 缺失（旧后端 404 / 节点不在状态列表）时整行 `—`。
  */
 export function NodeStatusRow({
@@ -68,14 +72,25 @@ export function NodeStatusRow({
       : view.statusKey === "offline"
         ? t("me.nodes.status.offline")
         : t("me.nodes.status.unknown");
-  const latencyText = formatLatency(view.latencyMs);
-  const uptimeText = formatUptime(view.uptimePercent);
+  const latencyText =
+    view.latencyMs === null
+      ? "—"
+      : t("me.nodes.status.latencyValue", {
+          value: formatLatency(view.latencyMs),
+        });
+  const uptimeText =
+    view.uptimePercent === null
+      ? "—"
+      : t("me.nodes.status.uptimeValue", {
+          value: formatUptime(view.uptimePercent),
+        });
   const noData = t("me.nodes.status.noData");
   const latencyAria = t("me.nodes.status.latency", {
-    value: view.latencyMs === null ? noData : latencyText,
+    value: view.latencyMs === null ? noData : formatLatency(view.latencyMs),
   });
   const uptimeAria = t("me.nodes.status.uptime", {
-    value: view.uptimePercent === null ? noData : uptimeText,
+    value:
+      view.uptimePercent === null ? noData : formatUptime(view.uptimePercent),
   });
 
   return (

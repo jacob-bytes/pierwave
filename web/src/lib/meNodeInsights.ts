@@ -126,15 +126,16 @@ export function formatUptime(value: unknown): string {
 export interface NodeStatusSummary {
   total: number;
   online: number;
-  /** 有延迟数据的节点平均值，四舍五入到整毫秒；一个都没有时 `null`。 */
+  /** 在线且有延迟采样的节点平均值，四舍五入到整毫秒；一个都没有时 `null`。 */
   averageLatencyMs: number | null;
 }
 
 /**
- * 页首 / 磁贴顶部的汇总：`在线 8 / 12 · 平均延迟 55 ms`。
+ * 页首 / 磁贴顶部的汇总：`在线 8 / 12 · 在线节点 24h 平均 55 ms`。
  *
- * 平均延迟只统计**有数据**的节点；`has_data = false` 或 `latency_ms = null`
- * 不参与平均，也不按 0 计入，避免把「没有采样」算成一个漂亮的低延迟。
+ * 平均延迟只统计**在线且有 24h 采样**的节点：离线节点即使 24h 窗口里有
+ * 历史采样也不计入（需求口径），`has_data = false` 或 `latency_ms = null`
+ * 同样不参与，也不按 0 计入，避免把「没有采样」算成一个漂亮的低延迟。
  */
 export function nodeStatusSummary(
   items: readonly MeNodeStatusItem[],
@@ -145,7 +146,7 @@ export function nodeStatusSummary(
   for (const item of items) {
     if (item.online === true) online += 1;
     const view = nodeStatusView(item);
-    if (view.latencyMs !== null) {
+    if (item.online === true && view.latencyMs !== null) {
       latencySum += view.latencyMs;
       latencyCount += 1;
     }

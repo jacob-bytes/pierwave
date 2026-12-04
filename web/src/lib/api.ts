@@ -287,8 +287,8 @@ export interface LoginHistoryEntry {
   os: string | null;
   is_new_ip: boolean;
   /**
-   * 「第一次在这台设备上登录」；后端尚未提供该字段时保持 undefined。
-   * 与 `is_new_ip` 一样只认严格 `true`，前端不做本地推断。
+   * 首次在这台设备（User-Agent）上登录时为 `true`。
+   * 后端已提供该字段；旧后端缺失时按 `undefined` 处理，前端只认严格 `true`。
    */
   is_new_device?: boolean;
 }

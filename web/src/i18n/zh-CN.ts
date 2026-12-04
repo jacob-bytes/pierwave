@@ -3887,11 +3887,8 @@ const zhCN = {
     current: "当前设备",
     signedInAt: "登录于 {time}",
     lastSeen: "最后活跃 {time}",
-    lastSeenShort: "活跃 {time}",
     unknownIp: "IP 未知",
     unknownDevice: "未知设备",
-    countOne: "1 个设备",
-    countMany: "{n} 个设备",
     kick: "退出",
     kickCurrent: "退出登录",
     kickAria: "退出 {device} 的登录",
@@ -4168,18 +4165,22 @@ const zhCN = {
       unavailableCountOne: "另有 {n} 个节点暂无法生成配置",
       unavailable: "节点暂不可用",
       unavailableDesc: "当前套餐已过期、用尽或停用；恢复后节点会自动出现，请联系管理员处理。",
-      /** 磁贴状态行：状态点 + 在线/离线 + 延迟 + 24h 可用率。 */
+      /** 磁贴状态行：状态点 + 在线/离线 + 24h 平均延迟 + 24h 可用率。 */
       status: {
         online: "在线",
         offline: "离线",
         unknown: "状态未知",
-        /** 延迟值缺失（含 has_data=false）时传「无数据」。 */
-        latency: "延迟 {value}",
+        /** 读屏文案；可见值固定带 24h 前缀。 */
+        latency: "24 小时平均延迟 {value}",
         /** 24h 可用率缺失时传「无数据」。 */
         uptime: "24 小时可用率 {value}",
+        /** 磁贴上的可见延迟；value 形如「42 ms」，缺失时调用方直接渲染「—」。 */
+        latencyValue: "24h 平均 {value}",
+        /** 磁贴上的可见可用率；value 形如「99.6%」。 */
+        uptimeValue: "24h {value}",
         noData: "无数据",
-        /** 节点卡顶部汇总；latency 形如「55 ms」或「—」。 */
-        summary: "在线 {online} / {total} · 平均延迟 {latency}",
+        /** 节点卡顶部汇总；latency 形如「48 ms」或「—」，只含在线且有采样的节点。 */
+        summary: "在线 {online} / {total} · 在线节点 24h 平均 {latency}",
       },
     },
     nodeUsage: {

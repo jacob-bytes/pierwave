@@ -39,7 +39,7 @@ test("the picker derives its value from the typed target fields", () => {
   assert.match(source, /const value = nodeTargetValue\(nodes, host, port\)/);
   assert.match(source, /value=\{value\}/);
   assert.match(source, /onValueChange=\{\(next\) =>/);
-  // 手动填写 = 清空选择，不碰输入框；输入框也不会反向 setState。
+  // 手动填写 = 通知调用方清空目标字段；输入框不会反向 setState。
   assert.match(source, /if \(next === MANUAL_TARGET_VALUE\) \{\s*onPick\(null\);\s*return;/);
   assert.doesNotMatch(source, /useState/);
   assert.doesNotMatch(source, /selectedNodeId/);
@@ -76,7 +76,7 @@ test("the picker trigger does not overflow a 390 dialog", () => {
 test("selecting a node fills the target and manual edits then show 手动填写", () => {
   const forward = read(FORWARD);
   assert.match(forward, /function pickTargetNode\(node: MeNode \| null\)/);
-  assert.match(forward, /const values = nodeTargetValues\(node\)/);
+  assert.match(forward, /const values = node \? nodeTargetValues\(node\) : \{ host: "", port: "" \}/);
   assert.match(forward, /form\.setValue\("target_host", values\.host/);
   assert.match(forward, /form\.setValue\("target_port", values\.port/);
   // 手填的 onChange 只写字段本身；选择器由 nodeTargetValue 反推，
@@ -86,10 +86,26 @@ test("selecting a node fills the target and manual edits then show 手动填写"
 
   const chain = read(CHAIN);
   assert.match(chain, /function pickTargetNode\(node: MeNode \| null\)/);
+  assert.match(chain, /const values = node \? nodeTargetValues\(node\) : \{ host: "", port: "" \}/);
   assert.match(chain, /setTargetHost\(values\.host\)/);
   assert.match(chain, /setTargetPort\(values\.port\)/);
   assert.match(chain, /onChange=\{\(event\) => \{\s*setTargetHost\(event\.target\.value\)/);
   assert.match(chain, /setTargetPort\(event\.target\.value\)/);
+});
+
+test("choosing 手动填写 clears both target fields so the picker cannot snap back", () => {
+  // 回归：当前值恰好等于某节点的地址 / 端口时，只 return 会让 nodeTargetValue
+  // 立刻反推出该节点，「手动填写」看起来完全没生效。两个对话框都必须清空。
+  for (const path of [FORWARD, CHAIN]) {
+    const dialog = read(path);
+    assert.match(
+      dialog,
+      /const values = node \? nodeTargetValues\(node\) : \{ host: "", port: "" \}/,
+      path,
+    );
+    assert.match(dialog, /values\.host/, path);
+    assert.match(dialog, /values\.port/, path);
+  }
 });
 
 test("both dialogs get nodes from the /me summary, not a second request", () => {

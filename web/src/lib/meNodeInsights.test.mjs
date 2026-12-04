@@ -150,7 +150,7 @@ test("latency / uptime formatting keeps — instead of 0", () => {
   assert.equal(formatUptime(Number.NaN), "—");
 });
 
-test("nodeStatusSummary counts online nodes and averages only known latency", () => {
+test("nodeStatusSummary counts online nodes and averages only online sampled latency", () => {
   const items = [
     online("n-1", 40),
     online("n-2", 50),
@@ -163,9 +163,9 @@ test("nodeStatusSummary counts online nodes and averages only known latency", ()
   // n-1 / n-2 / n-3 / n-5 在线（n-5 只是没有采样，online 仍来自 servers）；
   // n-4 显式离线。
   assert.equal(summary.online, 4);
-  // 40 / 50 / 70 参与平均（离线节点只要有 24h 采样也计入）；
-  // has_data=false 的 90 不能参与，否则「没有采样」会被算成低延迟。
-  assert.equal(summary.averageLatencyMs, 53);
+  // 只算在线且有 24h 采样的 40 / 50：离线 n-4 的 70 与没有采样的 90
+  // 都不能参与，否则「当前离线」或「没有采样」会被算进 24h 均值。
+  assert.equal(summary.averageLatencyMs, 45);
 });
 
 test("nodeStatusSummary returns null average when nothing has data", () => {

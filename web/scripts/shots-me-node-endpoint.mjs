@@ -5,7 +5,8 @@
 //   长地址单行省略、title 保留完整值，不撑破磁贴；
 // - 1440 / 390、亮 / 暗：磁贴截图、页面与卡片无横向溢出；
 // - 新建转发：选择器打开 → 选项带端点、脏数据禁用并注明原因 → 选中后回填
-//   目标地址 / 端口 → 手改地址后选择器回到「手动填写」；
+//   目标地址 / 端口 → 选「手动填写」清空字段且不弹回节点 → 手改地址后选择器
+//   回到「手动填写」；
 // - 新建转发链：同一选择器在 390 弹窗内同样回填、不溢出；
 // - 无 console / page 错误。
 //
@@ -726,6 +727,35 @@ async function runForwardPicker() {
     );
     await shotPage(page, "forward-picker-selected-1440-dark.png");
 
+    // 选「手动填写」：目标字段必须清空，否则当前值仍等于香港节点，反推会
+    // 立刻把选择器弹回「Hong Kong 01」，手动填写看起来没生效。
+    await page.locator("#my-forward-target-node").click();
+    await page.getByRole("option", { name: "手动填写" }).click();
+    await page.waitForTimeout(250);
+    fields = await readTargetFields(page, "my-forward");
+    check(
+      `${label}: 手动填写清空目标地址 / 端口`,
+      fields.host === "" && fields.port === "",
+      JSON.stringify(fields),
+    );
+    check(
+      `${label}: 手动填写后选择器不弹回节点`,
+      (await readTriggerText(page, "my-forward-target-node")) === "手动填写",
+      await readTriggerText(page, "my-forward-target-node"),
+    );
+    await shotPage(page, "forward-picker-manual-cleared-1440-dark.png");
+
+    // 重新选中节点，继续验证「手改字段 → 回到手动填写」的既有路径。
+    await page.locator("#my-forward-target-node").click();
+    await page.getByRole("option", { name: /Hong Kong 01/ }).click();
+    await page.waitForTimeout(250);
+    fields = await readTargetFields(page, "my-forward");
+    check(
+      `${label}: 重新选中节点后再次回填`,
+      fields.host === "hk.example.com" && fields.port === "443",
+      JSON.stringify(fields),
+    );
+
     // 手改地址：仍可编辑，且选择器自动回到「手动填写」。
     await page.locator("#my-forward-target-host").fill("manual.example.com");
     await page.waitForTimeout(200);
@@ -807,6 +837,23 @@ async function runMobilePickers() {
       JSON.stringify(forwardDialog),
     );
     await shotPage(page, "forward-picker-selected-390-dark.png");
+
+    // 390 同样验证「手动填写」清空且不弹回节点。
+    await page.locator("#my-forward-target-node").click();
+    await page.getByRole("option", { name: "手动填写" }).click();
+    await page.waitForTimeout(250);
+    const clearedFields = await readTargetFields(page, "my-forward");
+    check(
+      `${label}: 390 手动填写清空目标地址 / 端口`,
+      clearedFields.host === "" && clearedFields.port === "",
+      JSON.stringify(clearedFields),
+    );
+    check(
+      `${label}: 390 手动填写后选择器不弹回节点`,
+      (await readTriggerText(page, "my-forward-target-node")) === "手动填写",
+      await readTriggerText(page, "my-forward-target-node"),
+    );
+    await shotPage(page, "forward-picker-manual-cleared-390-dark.png");
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => !document.querySelector('[role="dialog"]'));
 
@@ -894,10 +941,11 @@ writeFileSync(
 - \`tiles-{1440,390}-{dark,light}.png\`：整页（含订阅卡 + 节点磁贴）；
 - \`nodes-{1440,390}-{dark,light}.png\`：节点磁贴特写；
 - \`forward-picker-open-1440-dark.png\`：新建转发 → 选择器展开（含禁用项与原因）；
-- \`forward-picker-selected-1440-dark.png\`：选中节点后回填目标地址 / 端口；
+- \`forward-picker-selected-{1440,390}-dark.png\`：选中节点后回填目标地址 / 端口；
+- \`forward-picker-manual-cleared-{1440,390}-dark.png\`：选中「手动填写」后目标字段
+  清空，选择器保持「手动填写」而不是弹回刚选中的节点；
 - \`forward-picker-manual-after-edit-1440-dark.png\`：手改地址后选择器回到「手动填写」；
 - \`forward-picker-disabled-390-dark.png\`：390 下选择器展开，禁用项原因仍可见；
-- \`forward-picker-selected-390-dark.png\`：390 下选中后回填且不溢出；
 - \`chain-picker-open-390-dark.png\` / \`chain-picker-selected-390-dark.png\`：
   新建转发链的同一选择器。
 
@@ -905,6 +953,7 @@ writeFileSync(
 地址为空或端口非法显示 \`—\`；长地址单行省略、\`title\` 保留完整端点且不越出磁贴；
 1440 / 390、亮 / 暗均无横向溢出。选择器可留空手填；选中节点回填
 \`target_host\` / \`target_port\` 后仍可手改，手改后选择器自动显示「手动填写」；
+选择「手动填写」会清空目标字段，选择器不会因反推又弹回刚才的节点；
 地址缺失 / 端口非法的节点禁用并分别注明「地址缺失」「端口无效」；
 390 下选择器、输入框与弹窗均无横向溢出。
 
@@ -915,12 +964,14 @@ writeFileSync(
 - \`nodes-{1440,390}-{dark,light}.png\`: node tiles close-up;
 - \`forward-picker-open-1440-dark.png\`: new-forward picker open, including
   disabled options and their reasons;
-- \`forward-picker-selected-1440-dark.png\`: target host / port filled from a node;
+- \`forward-picker-selected-{1440,390}-dark.png\`: target host / port filled from
+  a node;
+- \`forward-picker-manual-cleared-{1440,390}-dark.png\`: choosing "Enter manually"
+  clears both fields and the picker does not snap back to the node;
 - \`forward-picker-manual-after-edit-1440-dark.png\`: hand-editing returns the
   picker to "Enter manually";
 - \`forward-picker-disabled-390-dark.png\`: picker open at 390 with disabled
   reasons still visible;
-- \`forward-picker-selected-390-dark.png\`: filled at 390 without overflow;
 - \`chain-picker-open-390-dark.png\` / \`chain-picker-selected-390-dark.png\`:
   the same picker in the new-chain dialog.
 
@@ -930,8 +981,9 @@ addresses truncate to one line with the full endpoint in \`title\` and never
 cross the tile edge; no horizontal overflow at 1440 / 390 in either theme. The
 picker may be left unset for manual entry; picking a node fills
 \`target_host\` / \`target_port\`, the fields remain editable, and manual editing
-returns the picker to "Enter manually". Nodes with a missing address or invalid
-port are disabled with a visible reason. At 390 the picker, inputs and dialogs
+returns the picker to "Enter manually". Choosing "Enter manually" clears both
+fields, so the derived value cannot snap back to the node just picked. Nodes
+with a missing address or invalid port are disabled with a visible reason. At 390 the picker, inputs and dialogs
 have no horizontal overflow.
 
 Generated: ${report.generatedAt}

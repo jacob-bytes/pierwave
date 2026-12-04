@@ -83,10 +83,14 @@ export function MyChainFormDialog({
   const portRange = templateEntryPortRange(template);
   const portHint = entryPortRangeLabel(portRange);
 
-  /** 选中节点后只写目标字段；选择器显示值由这两个字段反推，手改即回「手动填写」。 */
+  /**
+   * 选中节点后写目标字段；选「手动填写」时清空这两个字段。
+   *
+   * 选择器显示值由字段反推：只对 `null` return 的话，当前值恰好等于某个
+   * 节点地址 / 端口时会立刻弹回该节点，「手动填写」看起来没有反应。
+   */
   function pickTargetNode(node: MeNode | null) {
-    if (!node) return;
-    const values = nodeTargetValues(node);
+    const values = node ? nodeTargetValues(node) : { host: "", port: "" };
     if (!values) return;
     setTargetHost(values.host);
     setTargetPort(values.port);
