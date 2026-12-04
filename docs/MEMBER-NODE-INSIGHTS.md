@@ -67,10 +67,13 @@
   - `true`：节点仍存在、仍启用，且被当前可用的套餐实例覆盖；
   - `false`：节点因套餐过期 / 用尽 / 停用 / 移出套餐范围而当前不可用，或节点
     本身已删除。历史用量仍然展示，方便看清「以前用在哪」；
-- `node_deleted` 语义保持不变：`true` 表示该节点在 `nodes` 里已经不存在。
-  这类行 `node_id = null`、`node_name = "已删除"`、`in_scope = false`；
-  仅仅是「当前不在套餐内」的节点仍然是 `node_deleted = false`，`node_id` 与
-  真实节点名照常返回；
+- `node_deleted`：`true` 只在节点确实找不到时出现——`traffic_node_daily.node_id`
+  非空但 `nodes` 里没有这个 id，或者 `node_id` 为空且按 `(server_id, node_tag)`
+  也查不到节点。这类行 `node_id = null`、`node_name = "已删除"`、`in_scope = false`；
+- 历史行没有 `node_id`（迁移 0075 之前的行、seed 数据、写入时节点还不存在）时，
+  聚合会先按 `(server_id, node_tag)` 回退查当前 `nodes`，**查得到就用真实节点
+  id / 名字 / 授权状态返回**，不会被误判成已删除。仅仅是「当前不在套餐内」的
+  节点仍然是 `node_deleted = false`，`node_id` 与真实节点名照常返回；
 - `share = bytes / 本次返回的全部节点 bytes`，范围 0..1；分母包含当前不可用
   或已删除的历史行；总量为 0 时全部为 0；
 - 按 `bytes` 降序，同值按 `server_id`、`node_tag` 升序，输出稳定。
@@ -82,9 +85,13 @@
 - Agent 上报的 email 只有 `{user_id}@{node_tag}`。主控累加时按
   `(server_id, node_tag)` 解析**当前** `nodes.id` 写入 `node_id`；解析不到
   （节点已删除）写 `NULL`；
-- `/me/node-usage` 的聚合优先按这个 `node_id` 分组；`node_id` 为 `NULL` 的
-  历史行回退按 `(server_id, node_tag)` 分组。因此删除节点后用同一个 tag 重建，
-  旧流量仍属于旧节点，不会因为 tag 相同被合并到新节点；
+- `/me/node-usage` 先算每行的**有效节点身份**：`node_id` 非空时用它；为空时按
+  `(server_id, node_tag)` 回退查当前 `nodes.id`。分组按有效身份做，所以同一
+  节点的新旧行（有 id / 无 id）会合并成一行，不会一条显示节点名、一条显示
+  「已删除」；
+- 有非空 `node_id` 的行**不会**回退按 tag 解析：删除节点后用同一个 tag 重建时，
+  旧节点的历史仍属于旧节点（id 查不到即已删除），不会因为 tag 相同被挂到新
+  节点。只有本来就没有 `node_id`、无法归因的行才走 tag 回退；
 - 升级时的回填按现有 `(server_id, node_tag)` 匹配 `nodes`。如果某个节点在升级
   之前就已被删除并重建，它更早的流量会被归到**新**节点 id 上——删除时没有
   保留旧 id，这是已知且不可逆的；迁移之后发生的行为才是准确的；
@@ -134,7 +141,7 @@
 | `items[].bytes` | `traffic_node_daily.weighted` |
 | `items[].in_scope` | 节点当前是否仍被可用套餐覆盖（`eligible_node_ids_for_user`） |
 | `items[].share` | 本次返回节点 `bytes` 之和（含历史行） |
-| `items[].node_id` / `node_deleted` | `traffic_node_daily.node_id` JOIN `nodes` |
+| `items[].node_id` / `node_deleted` | `traffic_node_daily.node_id`；为空时按 `(server_id, node_tag)` 回退 JOIN `nodes` |
 | `online` / `last_seen_at` | `servers.status` / `servers.last_seen_at` |
 | `latency_ms` / `uptime_24h` / `has_data` | `server_samples` 24h 聚合 |
 
@@ -177,22 +184,34 @@ node still exists, is enabled, and is covered by a currently usable package
 instance; `false` when it is currently unavailable because a package expired or
 was exhausted/disabled, the node was removed from scope, or the node itself was
 deleted. Historical usage is still shown so the user can see where traffic went.
-`node_deleted` keeps its old meaning: `true` means the row is gone from `nodes`
-(and then `node_id` is `null`, `node_name` is `"已删除"`, and `in_scope` is
-`false`). A node that merely fell out of scope is still `node_deleted: false`
-with its real id and name. `share` is `bytes / total bytes of every returned
-row` in 0..1, including out-of-scope and deleted history, and is 0 when the
-total is 0. Items are sorted by `bytes` descending.
+`node_deleted` is `true` only when the node genuinely cannot be found: the row
+has a non-empty `node_id` that is missing from `nodes`, or the row has no
+`node_id` and `(server_id, node_tag)` also matches no node. Such rows have
+`node_id: null`, `node_name: "已删除"`, and `in_scope: false`. When historical
+rows have no `node_id` (pre-0075 rows, seed data, or writes made before the node
+existed), aggregation falls back to `(server_id, node_tag)` and, if a current
+node matches, returns that node's real id, name, and authorization state instead
+of marking it deleted. A node that merely fell out of scope is still
+`node_deleted: false` with its real id and name. `share` is `bytes / total bytes
+of every returned row` in 0..1, including out-of-scope and deleted history, and
+is 0 when the total is 0. Items are sorted by `bytes` descending.
 
 #### Stable node identity (migration 0075)
 
 `traffic_node_daily` gained a nullable `node_id` column. Agent reports only carry
 `{user_id}@{node_tag}`; while accumulating, the master resolves the **current**
 `nodes.id` from `(server_id, node_tag)` and stores it, or NULL when it cannot be
-resolved. `/me/node-usage` groups by this `node_id` first and falls back to
-`(server_id, node_tag)` for NULL rows, so deleting a node and recreating the same
-tag keeps old traffic attached to the old node instead of merging it into the
-new one.
+resolved. `/me/node-usage` first computes each row's effective node identity:
+it uses a non-empty `node_id`, and for NULL rows it falls back to the current
+`nodes.id` matching `(server_id, node_tag)`. Grouping is by this effective
+identity, so old and new rows of the same node (with or without an id) merge
+into one row instead of showing one named row plus one `"已删除"` row.
+
+Rows with a non-empty `node_id` never fall back to the tag: when a node is
+deleted and recreated with the same tag, the old node's history stays with the
+old node (and is marked deleted because its id no longer exists) instead of
+being attached to the new one. Only rows that never had a `node_id` and cannot
+be attributed use the tag fallback.
 
 The one-shot upgrade backfill matches the current `nodes` rows. If a node was
 already deleted and recreated before the upgrade, its older traffic is

@@ -53,8 +53,10 @@ email 格式 `{user_id}@{node_tag}`，按**最后一个 `@`** 切分（UUID 里�
   - `traffic_node_daily(day, server_id, node_tag, node_id, user_id, ...)` 存节点切片。
     Agent 只报 `node_tag`，写库时按 `(server_id, node_tag)` 解析当前 `nodes.id`
     写进 `node_id`（迁移 0075）；解析不到写 NULL。已有非空 `node_id` 优先保留，
-    避免同一天内同 tag 重建把旧历史改挂到新节点。聚合按 `node_id` 优先、
-    NULL 回退 `(server_id, node_tag)`；
+    避免同一天内同 tag 重建把旧历史改挂到新节点。聚合时 `node_id` 非空就用它；
+    为空（迁移前 / seed / 写入时节点还不存在）则回退按 `(server_id, node_tag)`
+    查当前节点，查得到就以该节点 id 分组，因此同一节点有 id / 无 id 的行会合并；
+    只有查不到时才按孤儿行展示；
   - `users.used_bytes` 累加计费值；
   - 实例层：**瀑布分配** —— 按 `created_at` 顺序，先填满第一个未用尽的 active 实例，再填下一个。
     多卡拼车的用户在「哪张卡先扣」上不需要公平，只需要确定性。
@@ -70,12 +72,15 @@ email 格式 `{user_id}@{node_tag}`，按**最后一个 `@`** 切分（UUID 里�
 English: the node ledger stores the current `nodes.id` resolved from
 `(server_id, node_tag)` at write time (migration 0075; NULL when unresolvable).
 An existing non-null `node_id` wins on a daily-row conflict, so a same-day
-delete/recreate with the same tag cannot rewrite old history to the new node;
-aggregation prefers `node_id` and falls back to `(server_id, node_tag)` for NULL
-rows. The upgrade backfill matches current nodes, so a node that was already
-deleted and recreated before 0075 is irreversibly attributed to the new id. The
-primary key is unchanged, so same-day new traffic still merges into the old
-node's row; rows on other days stay separate.
+delete/recreate with the same tag cannot rewrite old history to the new node.
+Aggregation uses a non-empty `node_id`; for NULL rows (pre-0075 data, seed data,
+or writes made before the node existed) it falls back to the current node
+matching `(server_id, node_tag)` and groups by that id, so rows of the same node
+with and without an id merge; only an unresolvable row stays orphaned. The
+upgrade backfill matches current nodes, so a node that was already deleted and
+recreated before 0075 is irreversibly attributed to the new id. The primary key
+is unchanged, so same-day new traffic still merges into the old node's row; rows
+on other days stay separate.
 
 ## 4. 每日重置
 

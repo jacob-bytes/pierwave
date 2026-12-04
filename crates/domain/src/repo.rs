@@ -4002,9 +4002,13 @@ pub mod traffic {
     /// * 只按 `user_id` 过滤，**没有任何可指向他人的入口**；
     /// * `bytes` 取 `weighted` 之和：与 `/me/summary` 的已用流量、配额判定同口径，
     ///   是「按套餐方向 × 节点倍率加权后的字节」，不是原始上下行之和；
-    /// * 分组优先用写入时解析的稳定 `traffic_node_daily.node_id`（迁移 0075）；
-    ///   `node_id` 为 NULL 的历史行回退按 `(server_id, node_tag)` 分组。这样
-    ///   同 tag 重建的新节点不会和旧节点的历史行合并；
+    /// * 节点的有效身份优先用写入时解析的稳定 `traffic_node_daily.node_id`
+    ///   （迁移 0075）。`node_id` 为 NULL / 空串的行（迁移前数据、seed 数据、
+    ///   写入时节点还不存在）**回退按 `(server_id, node_tag)` 查当前 `nodes`**；
+    ///   查得到就把该行的有效身份解析成这个节点 id。分组按「有效节点 id」做，
+    ///   因此同一节点的新旧行（有 id / 无 id）会合并成一行；
+    /// * 有非空 `node_id` 的行**不**回退按 tag 解析：同 tag 删除重建后，旧节点
+    ///   的历史仍然属于旧节点，不会被挂到新节点上；这也是迁移 0075 的本意；
     /// * 用 `LEFT JOIN nodes`：节点删除后历史行仍保留，此时 `node_id` 为 `None`，
     ///   调用方按「已删除」展示；节点仍在时由调用方标记是否仍在当前授权范围；
     /// * 按 `bytes` 降序，同值按 `server_id` / `node_tag` 升序保证稳定输出。
@@ -4012,7 +4016,7 @@ pub mod traffic {
     pub struct NodeUsageRow {
         pub server_id: String,
         pub node_tag: String,
-        /// `nodes` 里仍然存在时的 id；节点已删除或历史行没有 node_id 时为 `None`。
+        /// 解析后的有效节点 id（NULL 行按 tag 回退解析）；节点确实不存在时为 `None`。
         pub node_id: Option<String>,
         /// 节点仍存在时的展示名；节点已删除时为 `None`。
         pub node_name: Option<String>,
@@ -4031,23 +4035,36 @@ pub mod traffic {
         let days = days.clamp(1, 30);
         let (start_date, end_date) = super::stats::day_window(now, days);
         Ok(sqlx::query_as::<_, NodeUsageRow>(
-            "SELECT MIN(t.server_id) AS server_id,
-                    MIN(t.node_tag) AS node_tag,
+            "WITH candidate AS (
+                 SELECT t.server_id AS server_id,
+                        t.node_tag AS node_tag,
+                        t.weighted AS weighted,
+                        COALESCE(
+                            NULLIF(t.node_id, ''),
+                            (SELECT n2.id
+                             FROM nodes n2
+                             WHERE n2.server_id = t.server_id AND n2.tag = t.node_tag
+                             LIMIT 1)
+                        ) AS resolved_node_id
+                 FROM traffic_node_daily t
+                 WHERE t.user_id = ? AND t.day >= ? AND t.day <= ?
+             )
+             SELECT MIN(c.server_id) AS server_id,
+                    MIN(c.node_tag) AS node_tag,
                     n.id AS node_id,
                     n.name AS node_name,
                     s.name AS server_name,
-                    COALESCE(SUM(t.weighted), 0) AS bytes
-             FROM traffic_node_daily t
-             LEFT JOIN nodes n ON t.node_id IS NOT NULL AND n.id = t.node_id
-             LEFT JOIN servers s ON s.id = t.server_id
-             WHERE t.user_id = ? AND t.day >= ? AND t.day <= ?
+                    COALESCE(SUM(c.weighted), 0) AS bytes
+             FROM candidate c
+             LEFT JOIN nodes n ON n.id = c.resolved_node_id
+             LEFT JOIN servers s ON s.id = c.server_id
              GROUP BY CASE
-                          WHEN t.node_id IS NULL OR t.node_id = ''
-                              THEN 'p:' || t.server_id || char(31) || t.node_tag
-                          ELSE 'n:' || t.node_id
+                          WHEN c.resolved_node_id IS NULL
+                              THEN 'p:' || c.server_id || char(31) || c.node_tag
+                          ELSE 'n:' || c.resolved_node_id
                       END,
                       n.id, n.name, s.name
-             ORDER BY bytes DESC, MIN(t.server_id) ASC, MIN(t.node_tag) ASC",
+             ORDER BY bytes DESC, MIN(c.server_id) ASC, MIN(c.node_tag) ASC",
         )
         .bind(user_id)
         .bind(&start_date)

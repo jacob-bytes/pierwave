@@ -199,10 +199,55 @@ async fn accumulate_resolves_current_node_and_keeps_rebuilt_history_separate() {
     let rows = repo::traffic::node_usage_for_user(&db.pool, "user-1", now, 7)
         .await
         .unwrap();
-    // 旧节点已删（100）、删除后无身份行 50、新节点 300：三行各自独立。
-    assert_eq!(rows.len(), 3, "同 tag 重建不能把三行合并：{rows:?}");
+    // 旧节点行带非空 node_id，仍独立且判为已删除（100）；删除后写入的 NULL 行
+    // 在查询时按 (server_id, node_tag) 解析到重建后的新节点，和新节点当天的
+    // 300 合并成一行（350）。这是 NULL 无法归因时接受的代价。
+    assert_eq!(
+        rows.len(),
+        2,
+        "带 id 的旧历史必须独立，NULL 行并入同 tag 节点：{rows:?}"
+    );
     assert_eq!(rows[0].node_id.as_deref(), Some(new.id.as_str()));
-    assert_eq!(rows[0].bytes, 300);
+    assert_eq!(
+        rows[0].bytes, 350,
+        "NULL 行按 tag 解析后与现役行合并：{rows:?}"
+    );
+    assert!(rows[1].node_id.is_none(), "旧节点已删除：{rows:?}");
+    assert_eq!(rows[1].bytes, 100);
     let total: i64 = rows.iter().map(|row| row.bytes).sum();
     assert_eq!(total, 450);
+}
+
+/// seed / 迁移前形态：`traffic_node_daily` 行没有 `node_id`，但 `nodes` 里
+/// 有同 `(server_id, node_tag)` 的节点。聚合必须按 tag 解析到现有节点，
+/// 返回真实 id / 名字，而不是 `node_deleted`。
+#[tokio::test]
+async fn seed_rows_without_node_id_resolve_by_server_tag() {
+    let db = Db::connect("sqlite::memory:").await.unwrap();
+    db.migrate().await.unwrap();
+    insert_server_and_node(&db, "node-seed", "seed-01").await;
+    let now = repo::now();
+    let today = time::business_date(now);
+    let yesterday = time::business_date(now - 86_400);
+    // 直接按迁移前的列清单写入：node_id 留空，模拟 seed 数据。
+    sqlx::query(
+        "INSERT INTO traffic_node_daily
+            (day, server_id, node_tag, user_id, uplink, downlink, weighted)
+         VALUES (?, 'srv-1', 'seed-01', 'user-1', 0, 0, 120),
+                (?, 'srv-1', 'seed-01', 'user-1', 0, 0, 80)",
+    )
+    .bind(&yesterday)
+    .bind(&today)
+    .execute(&db.pool)
+    .await
+    .unwrap();
+
+    let rows = repo::traffic::node_usage_for_user(&db.pool, "user-1", now, 7)
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 1, "无 node_id 的同节点行必须合并：{rows:?}");
+    assert_eq!(rows[0].node_id.as_deref(), Some("node-seed"));
+    assert_eq!(rows[0].node_name.as_deref(), Some("seed-01"));
+    assert_eq!(rows[0].server_name.as_deref(), Some("hk-a"));
+    assert_eq!(rows[0].bytes, 200);
 }

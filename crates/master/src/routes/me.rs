@@ -368,7 +368,9 @@ fn parse_node_usage_days(raw: Option<&str>) -> AppResult<i64> {
 ///   仍在当前套餐/授权范围的标记 `in_scope = true`，因过期 / 用尽 / 停用 /
 ///   移出套餐而当前不可用的标记 `in_scope = false`，历史照常展示；
 /// * 节点被删除后历史行仍在，这类行用 `node_deleted = true` +
-///   `node_name = "已删除"` 回显（此时 `in_scope` 也必然是 false）；
+///   `node_name = "已删除"` 回显（此时 `in_scope` 也必然是 false）。历史行
+///   没有 `node_id`（迁移前数据 / seed 数据）时，repo 会按
+///   `(server_id, node_tag)` 回退解析到当前节点，解析得到就不算已删除；
 /// * `share` 的分母是本次返回的**全部**节点用量之和（0..1）；总量为 0 时一律 0。
 pub async fn node_usage(
     State(state): State<AppState>,
@@ -388,6 +390,8 @@ pub async fn node_usage(
     let items: Vec<Value> = rows
         .into_iter()
         .map(|row| {
+            // repo 已把 NULL node_id 按 (server_id, node_tag) 回退解析；仍然为
+            // None 说明节点确实不存在（id 查不到或 tag 也查不到）。
             let node_deleted = row.node_id.is_none();
             // 只有仍存在、且仍在当前套餐授权范围内的节点才算 in_scope。
             let in_scope = row
@@ -3477,7 +3481,10 @@ mod tests {
         assert_eq!(items[0]["node_deleted"], false);
         let text = body.to_string();
         assert!(!text.contains(&node_b), "别人的节点不能出现：{body}");
-        assert!(!text.contains("999"), "别人的用量不能出现：{body}");
+        assert!(
+            items.iter().all(|item| item["bytes"] != 999),
+            "别人的用量不能出现：{body}"
+        );
         assert!(
             text.contains("extra-03"),
             "自己的历史节点名可以出现：{body}"
@@ -3606,10 +3613,11 @@ mod tests {
         assert_eq!(items[1]["node_name"], "已删除");
     }
 
-    /// `node_id` 为 NULL 的行回退按 `(server_id, node_tag)` 聚合，节点不存在时
-    /// 仍保留历史，绝不因为后来出现同 tag 节点就重新挂过去。
+    /// `node_id` 为 NULL 的历史行（迁移前数据、seed 数据、写入时节点还不存在）
+    /// 回退按 `(server_id, node_tag)` 解析当前节点：解析得到就不是已删除，
+    /// 节点名 / 服务器名 / `in_scope` 都按这个当前节点返回。
     #[tokio::test]
-    async fn node_usage_falls_back_to_tag_and_survives_missing_nodes() {
+    async fn node_usage_resolves_null_node_id_rows_by_server_tag() {
         let db = Db::connect("sqlite::memory:").await.unwrap();
         db.migrate().await.unwrap();
         let state = AppState::new(db, "web/dist");
@@ -3624,14 +3632,14 @@ mod tests {
         let now = repo::now();
         let today = time::business_date(now);
         let yesterday = time::business_date(now - 86_400);
-        seed_node_daily(&state, &today, &server.id, "ghost-01", &alice_id, 100).await;
-        seed_node_daily(&state, &yesterday, &server.id, "ghost-01", &alice_id, 50).await;
+        seed_node_daily(&state, &today, &server.id, "late-01", &alice_id, 100).await;
+        seed_node_daily(&state, &yesterday, &server.id, "late-01", &alice_id, 50).await;
 
-        // 插回来的同 tag 节点不能把这两行历史接管。
-        let _recreated = make_custom_node(
+        // 节点在历史行之后才出现（seed 数据也是这种形态）：必须按 tag 解析回来。
+        let node = make_custom_node(
             &state,
             &server.id,
-            "ghost-01",
+            "late-01",
             "vless",
             8443,
             json!({"settings": {"clients": [], "decryption": "none"}}),
@@ -3642,11 +3650,59 @@ mod tests {
         assert_eq!(status, StatusCode::OK, "{body}");
         let items = body["items"].as_array().unwrap();
         assert_eq!(items.len(), 1, "NULL node_id 按 (server, tag) 合并：{body}");
-        assert!(items[0]["node_id"].is_null(), "{body}");
+        assert_eq!(items[0]["node_id"], node, "必须解析到现有节点：{body}");
+        assert_eq!(items[0]["node_name"], "late-01");
+        assert_eq!(items[0]["server_name"], "hk-a");
         assert_eq!(items[0]["bytes"], 150, "两天历史必须都保留：{body}");
-        assert_eq!(items[0]["node_deleted"], true);
-        assert_eq!(items[0]["in_scope"], false);
         assert_eq!(items[0]["share"], 1.0);
+        assert_eq!(
+            items[0]["node_deleted"], false,
+            "节点存在时不能判已删除：{body}"
+        );
+        assert_eq!(items[0]["in_scope"], true);
+    }
+
+    /// 同一节点一半行有 `node_id`、一半为 NULL：按解析后的节点身份合并成一行，
+    /// 而不是拆成「现役」和「已删除」两条。
+    #[tokio::test]
+    async fn node_usage_merges_rows_with_and_without_node_id() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist");
+        let (alice_id, alice_cookie) = make_user(&state, "alice", "user").await;
+        let app = crate::app::router(state.clone());
+
+        // 只有服务器、没有节点时写入昨天：node_id 落 NULL。
+        let (server, _token) = servers::create(&state.db.pool, "hk-a", SERVER_ADDRESS, "external")
+            .await
+            .unwrap();
+        give_package(&state, &alice_id, "Alice 卡", Some(100_000), None, None).await;
+        let now = repo::now();
+        let today = time::business_date(now);
+        let yesterday = time::business_date(now - 86_400);
+        seed_node_daily(&state, &yesterday, &server.id, "merge-01", &alice_id, 100).await;
+        // 节点出现后写入今天：node_id 是新节点 id。
+        let new_node = make_custom_node(
+            &state,
+            &server.id,
+            "merge-01",
+            "vless",
+            8443,
+            json!({"settings": {"clients": [], "decryption": "none"}}),
+        )
+        .await;
+        seed_node_daily(&state, &today, &server.id, "merge-01", &alice_id, 200).await;
+
+        let (status, body) = get(&app, Some(&alice_cookie), "/api/v1/me/node-usage?days=2").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let items = body["items"].as_array().unwrap();
+        assert_eq!(items.len(), 1, "同一节点有 id / 无 id 的行必须合并：{body}");
+        assert_eq!(items[0]["node_id"], new_node);
+        assert_eq!(items[0]["node_name"], "merge-01");
+        assert_eq!(items[0]["bytes"], 300, "两行用量必须累加：{body}");
+        assert_eq!(items[0]["share"], 1.0);
+        assert_eq!(items[0]["node_deleted"], false);
+        assert_eq!(items[0]["in_scope"], true);
     }
 
     /// 窗口内只有 0 字节时：仍然可以返回节点，但 share 必须是 0 而不是 NaN。
