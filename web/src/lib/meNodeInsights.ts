@@ -229,3 +229,15 @@ export function nodeUsageName(
   const name = item.node_name?.trim();
   return name ? name : "—";
 }
+
+/**
+ * 该节点是否已不在当前套餐覆盖范围内。
+ *
+ * 只认严格 `false`：字段缺失（旧后端）或 `true` 都表示仍然覆盖。这个标记
+ * 只影响徽章，不改变历史用量与占比的展示。
+ */
+export function nodeUsageOutOfScope(
+  item: Pick<MeNodeUsageItem, "in_scope">,
+): boolean {
+  return item.in_scope === false;
+}

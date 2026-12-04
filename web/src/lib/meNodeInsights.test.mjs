@@ -12,6 +12,7 @@ import {
   nodeStatusView,
   nodeUsageBytes,
   nodeUsageName,
+  nodeUsageOutOfScope,
   nodeUsageSharePercent,
   topNodeUsage,
 } from "./meNodeInsights.ts";
@@ -258,6 +259,31 @@ test("nodeUsageName localizes deleted rows and never renders empty names", () =>
     nodeUsageName({ node_deleted: false, node_name: "   " }, "Deleted"),
     "—",
   );
+});
+
+test("nodeUsageOutOfScope only trusts a strict false", () => {
+  // 旧后端没有该字段 → 覆盖中；true → 覆盖中。
+  assert.equal(nodeUsageOutOfScope({}), false);
+  assert.equal(nodeUsageOutOfScope({ in_scope: undefined }), false);
+  assert.equal(nodeUsageOutOfScope({ in_scope: true }), false);
+  assert.equal(nodeUsageOutOfScope({ in_scope: false }), true);
+  // 脏值不误判成失效。
+  assert.equal(nodeUsageOutOfScope({ in_scope: "false" }), false);
+  assert.equal(nodeUsageOutOfScope({ in_scope: 0 }), false);
+});
+
+test("in_scope=false keeps historical bytes, share and name", () => {
+  const item = { ...usage("hk-01", 42, 0.6), in_scope: false };
+  assert.equal(nodeUsageOutOfScope(item), true);
+  // 失效只加徽章，不影响历史用量 / 占比 / 名称。
+  assert.equal(nodeUsageBytes(item), 42);
+  assert.equal(nodeUsageSharePercent(item, 100), 60);
+  assert.equal(nodeUsageName(item, "已删除"), "hk-01");
+  // 与 node_deleted 同时出现时两个标记互不覆盖。
+  const both = { ...usage("jp-01", 8, 0.2, true), in_scope: false };
+  assert.equal(nodeUsageOutOfScope(both), true);
+  assert.equal(nodeUsageName(both, "已删除"), "已删除");
+  assert.equal(nodeUsageBytes(both), 8);
 });
 
 /** 一条最小可用的状态记录；`latency` 为 null 表示没有有效延迟。 */

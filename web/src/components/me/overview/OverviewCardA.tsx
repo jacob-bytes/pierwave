@@ -324,9 +324,16 @@ export default function OverviewCardA({
                 >
                   <GaugeIcon className="size-3.5 shrink-0" aria-hidden="true" />
                   <span className="min-w-0">
-                    {speedLimit === null
-                      ? t("me.overview.speedUnlimited")
-                      : t("me.overview.speedLimit", { value: speedLimit })}
+                    {speedLimit === null ? (
+                      t("me.overview.speedUnlimited")
+                    ) : (
+                      <>
+                        <span className="whitespace-nowrap">
+                          {t("me.overview.speedLimitLabel")}
+                        </span>{" "}
+                        <span className="whitespace-nowrap">{speedLimit}</span>
+                      </>
+                    )}
                   </span>
                 </span>
               </p>

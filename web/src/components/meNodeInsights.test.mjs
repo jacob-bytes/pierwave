@@ -51,6 +51,7 @@ test("node usage contract maps days + per-node rows", () => {
     "bytes: number",
     "share: number",
     "node_deleted: boolean",
+    "in_scope?: boolean",
     "days: number",
     "items: MeNodeUsageItem[]",
   ]) {
@@ -95,7 +96,12 @@ test("plan card renders all three speed-limit states from one formatter", () => 
   assert.match(card, /const speedLimit = formatSpeedLimit\(plan\.speed_limit_kbps\)/);
   assert.match(card, /speedLimit === null/);
   assert.match(card, /t\("me\.overview\.speedUnlimited"\)/);
-  assert.match(card, /t\("me\.overview\.speedLimit", \{ value: speedLimit \}\)/);
+  assert.match(card, /t\("me\.overview\.speedLimitLabel"\)/);
+  // 标签与数值各自 nowrap：390 只在两者之间换行，不会拆开「limit 2 Mbps」。
+  assert.match(
+    card,
+    /<span className="whitespace-nowrap">\s*\{t\("me\.overview\.speedLimitLabel"\)\}\s*<\/span>\{" "\}\s*<span className="whitespace-nowrap">\{speedLimit\}<\/span>/,
+  );
   assert.match(card, /data-slot="me-plan-speed"/);
   assert.match(card, /data-limited=\{speedLimit === null \? "false" : "true"\}/);
   assert.match(card, /title=\{t\("me\.overview\.speedLimitHint"\)\}/);
@@ -191,6 +197,24 @@ test("usage card takes the top five and labels deleted nodes", () => {
   assert.match(usageCard, /data-slot="me-node-usage-row"/);
 });
 
+test("usage card badges out-of-scope rows without hiding their usage", () => {
+  assert.match(usageCard, /nodeUsageOutOfScope/);
+  assert.match(usageCard, /const outOfScope = nodeUsageOutOfScope\(item\)/);
+  assert.match(usageCard, /data-scope=\{outOfScope \? "out" : "in"\}/);
+  assert.match(usageCard, /data-slot="me-node-usage-scope"/);
+  assert.match(usageCard, /t\("me\.nodeUsage\.outOfScope"\)/);
+  assert.match(usageCard, /title=\{t\("me\.nodeUsage\.outOfScopeHint"\)\}/);
+  // 徽章是 muted 小标，不抢用量 / 占比的注意力；且不随长名字压缩。
+  assert.match(usageCard, /shrink-0 rounded-\[4px\] border border-border\/70/);
+  assert.match(usageCard, /text-\[11px\].*text-muted-foreground/);
+  // 用量与占比仍走原来的 bytesText / percentLabel，不受 in_scope 影响。
+  assert.match(usageCard, /\{bytesText\} · \{percentLabel\}%/);
+  assert.match(usageCard, /nodeUsageSharePercent\(item, totalBytes\)/);
+  // 名字可截断、徽章与读数不换行，390 不横向溢出。
+  assert.match(usageCard, /flex min-w-0 flex-1 items-center gap-1\.5/);
+  assert.match(usageCard, /min-w-0 truncate text-xs/);
+});
+
 test("usage card draws a bounded share bar per node", () => {
   assert.match(usageCard, /nodeUsageSharePercent\(item, totalBytes\)/);
   assert.match(usageCard, /role="progressbar"/);
@@ -229,7 +253,7 @@ test("overview places the usage strip right below the two-column pair", () => {
 
 test("every new node-insight key exists in both dictionaries", () => {
   const keys = [
-    "me.overview.speedLimit",
+    "me.overview.speedLimitLabel",
     "me.overview.speedUnlimited",
     "me.overview.speedLimitHint",
     "me.nodes.status.online",
@@ -247,6 +271,8 @@ test("every new node-insight key exists in both dictionaries", () => {
     "me.nodeUsage.loadFailed",
     "me.nodeUsage.loadError",
     "me.nodeUsage.deleted",
+    "me.nodeUsage.outOfScope",
+    "me.nodeUsage.outOfScopeHint",
     "me.nodeUsage.shareAria",
   ];
   for (const key of keys) {
@@ -263,4 +289,11 @@ test("every new node-insight key exists in both dictionaries", () => {
   assert.equal(hasKey(zh, "me.overview.speedUnlimited"), "不限速");
   // 英文与「remaining %」并排时是紧凑的「Unlimited」。
   assert.equal(hasKey(en, "me.overview.speedUnlimited"), "Unlimited");
+  // 限速说的是「主套餐」，title 解释节点实际取所有可用套餐里最严格的一档。
+  assert.equal(hasKey(zh, "me.overview.speedLimitLabel"), "主套餐限速");
+  assert.equal(hasKey(en, "me.overview.speedLimitLabel"), "Primary plan limit");
+  assert.match(hasKey(zh, "me.overview.speedLimitHint"), /最严格的一档/);
+  assert.match(hasKey(en, "me.overview.speedLimitHint"), /strictest tier/);
+  assert.equal(hasKey(zh, "me.nodeUsage.outOfScope"), "已失效");
+  assert.equal(hasKey(en, "me.nodeUsage.outOfScope"), "Out of scope");
 });

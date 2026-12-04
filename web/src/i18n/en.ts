@@ -4216,12 +4216,16 @@ const en = {
       windowTotal: "{total} over 7 days",
       ringAria: "Traffic remaining {remaining} of {total}",
       ringAriaUnlimited: "Traffic remaining: {remaining}",
-      /** value is like "2 Mbps" / "1.5 Gbps". */
-      speedLimit: "Speed limit {value}",
+      /**
+       * Label for the primary package's limit; the value is rendered separately
+       * with `whitespace-nowrap`, so 390 breaks between label and value only.
+       * The node's effective cap is the strictest of all active packages.
+       */
+      speedLimitLabel: "Primary plan limit",
       /** Shown when speed_limit_kbps is null or 0; joins the remaining % on one line. */
       speedUnlimited: "Unlimited",
       speedLimitHint:
-        "Approximate limit derived from the Xray bufferSize; actual bandwidth may differ slightly.",
+        "A node's actual speed limit is the strictest tier among all active packages.",
     },
     subscription: {
       title: "My subscription",
@@ -4407,6 +4411,9 @@ const en = {
       loadFailed: "Node usage failed to load",
       loadError: "Could not load node usage. Please try again later.",
       deleted: "Deleted",
+      outOfScope: "Out of scope",
+      outOfScopeHint:
+        "The current plan no longer covers this node; historical usage is still shown.",
       shareAria: "{name}, {bytes} used in the last 7 days, {percent}% of total",
     },
     nodeTarget: {

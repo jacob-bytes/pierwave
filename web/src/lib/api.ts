@@ -2765,6 +2765,8 @@ export interface MeNode {
  * `bytes` 是 `SUM(weighted)`，与 `/me/summary` 的已用流量、配额判定同口径；
  * `share` 的分母是本次返回的全部节点用量之和（0..1）。节点被删除后历史行
  * 仍保留：`node_deleted = true`、`node_id = null`、`node_name` 为「已删除」。
+ * `in_scope = false` 表示节点已不在当前套餐的覆盖范围内，但历史用量仍返回；
+ * 字段缺失（旧后端）按覆盖中处理。
  */
 export interface MeNodeUsageItem {
   node_id: string | null;
@@ -2774,6 +2776,8 @@ export interface MeNodeUsageItem {
   /** 0..1；总量为 0 时后端一律返回 0。 */
   share: number;
   node_deleted: boolean;
+  /** false = 当前套餐不再覆盖该节点（历史行仍展示）；缺失 / true = 覆盖中。 */
+  in_scope?: boolean;
 }
 
 /** `GET /api/v1/me/node-usage?days=7`；items 按 bytes 降序。 */

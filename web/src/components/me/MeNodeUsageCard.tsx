@@ -13,6 +13,7 @@ import {
   NODE_USAGE_TOP,
   nodeUsageBytes,
   nodeUsageName,
+  nodeUsageOutOfScope,
   nodeUsageSharePercent,
   topNodeUsage,
 } from "@/lib/meNodeInsights";
@@ -29,6 +30,8 @@ const NODE_USAGE_DAYS = 7;
  * 资源卡与流量卡同高、底边对齐，再加一块 Top 5 会把两栏行撑高、让流量图
  * 下方留出大片空白；这里用横向 5 列（390 单列）的短卡，保持「一小条」
  * 而不是又一张长卡。后端 `node_deleted = true` 的历史行显示「已删除」。
+ * `in_scope = false` 的行（当前套餐不再覆盖）显示一个低调的「已失效」徽章，
+ * 历史用量与占比照常展示；两个标记可以同时出现，各说各的、不重复。
  */
 export function MeNodeUsageCard() {
   const { t } = useI18n();
@@ -95,6 +98,7 @@ export function MeNodeUsageCard() {
               const percent = nodeUsageSharePercent(item, totalBytes);
               const percentLabel = Math.round(percent);
               const name = nodeUsageName(item, t("me.nodeUsage.deleted"));
+              const outOfScope = nodeUsageOutOfScope(item);
               const shareLabel = t("me.nodeUsage.shareAria", {
                 name,
                 bytes: bytesText,
@@ -106,16 +110,32 @@ export function MeNodeUsageCard() {
                   key={`${item.node_id ?? "deleted"}-${index}`}
                   data-slot="me-node-usage-row"
                   data-deleted={item.node_deleted ? "true" : "false"}
+                  data-scope={outOfScope ? "out" : "in"}
                   className="min-w-0"
                 >
                   <div className="flex min-w-0 items-baseline justify-between gap-2">
-                    <span
-                      className="min-w-0 truncate text-xs text-foreground/90"
-                      title={name}
-                    >
-                      {name}
+                    <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                      <span
+                        data-slot="me-node-usage-name"
+                        className="min-w-0 truncate text-xs text-foreground/90"
+                        title={name}
+                      >
+                        {name}
+                      </span>
+                      {outOfScope ? (
+                        <span
+                          data-slot="me-node-usage-scope"
+                          title={t("me.nodeUsage.outOfScopeHint")}
+                          className="shrink-0 rounded-[4px] border border-border/70 px-1 py-px text-[11px] leading-[14px] font-normal text-muted-foreground"
+                        >
+                          {t("me.nodeUsage.outOfScope")}
+                        </span>
+                      ) : null}
                     </span>
-                    <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
+                    <span
+                      data-slot="me-node-usage-metric"
+                      className="shrink-0 text-[11px] text-muted-foreground tabular-nums"
+                    >
                       {bytesText} · {percentLabel}%
                     </span>
                   </div>

@@ -4000,11 +4000,15 @@ const zhCN = {
       windowTotal: "7 天共 {total}",
       ringAria: "剩余流量 {remaining}，共 {total}",
       ringAriaUnlimited: "剩余流量 {remaining}",
-      /** 主套餐限速档位；`speedLimit` 的 value 形如「2 Mbps」/「1.5 Gbps」。 */
-      speedLimit: "限速 {value}",
-      /** `speed_limit_kbps` 为 null / 0 时显示。 */
+      /**
+       * 主套餐限速档位标签；值形如「2 Mbps」/「1.5 Gbps」，单独渲染并
+       * `whitespace-nowrap`，390 只在标签与值之间换行，不会把「Mbps」拆走。
+       * 节点实际生效的是所有可用套餐里最严格的一档，主套餐只是其中一张。
+       */
+      speedLimitLabel: "主套餐限速",
+      /** `speed_limit_kbps` 为 null / 0 时显示；「不限速」本身不变。 */
       speedUnlimited: "不限速",
-      speedLimitHint: "按 Xray bufferSize 换算的近似限速，实际带宽可能略有偏差",
+      speedLimitHint: "节点实际限速取所有可用套餐中最严格的一档",
     },
     subscription: {
       title: "我的订阅",
@@ -4190,6 +4194,9 @@ const zhCN = {
       loadFailed: "节点用量加载失败",
       loadError: "无法加载节点用量，请稍后重试",
       deleted: "已删除",
+      /** 当前套餐已不再覆盖、但历史行仍保留的节点。 */
+      outOfScope: "已失效",
+      outOfScopeHint: "当前套餐已不再覆盖该节点，历史用量仍保留",
       /** 占比条的读屏文案；percent 是整数百分比。 */
       shareAria: "{name}，近 7 天用量 {bytes}，占 {percent}%",
     },
