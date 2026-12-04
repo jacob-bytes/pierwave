@@ -4301,7 +4301,7 @@ const en = {
       facts: {
         traffic: "Traffic",
         speed: "Speed limit",
-        forward: "Forwarding",
+        forward: "Can create",
         unlimited: "Unlimited",
         speedUnlimited: "Unlimited",
         forwardChain: "{forward} forwards · {chain} chains",

@@ -4082,7 +4082,7 @@ const zhCN = {
       facts: {
         traffic: "流量额度",
         speed: "限速",
-        forward: "转发",
+        forward: "可创建",
         unlimited: "不限",
         speedUnlimited: "不限速",
         forwardChain: "{forward} 条转发 · {chain} 条转发链",
