@@ -36,6 +36,7 @@ import {
   isValidContactUrlInput,
   isValidTelegramInput,
 } from "@/lib/publicSite";
+import { isValidPriceYuanInput } from "@/lib/store";
 import { splitList } from "@/lib/subscriptionTemplates";
 import { isValidPublicPortInput } from "@/lib/publicPort";
 import {
@@ -333,6 +334,26 @@ export function packageFormSchema(t: TFunction) {
       }, t("validation.chainLimitRange")),
       /** 允许自助使用的链模板；空数组 = 一个都不允许。 */
       chain_template_ids: z.array(z.string()),
+      /** 商店：是否上架。 */
+      store_visible: z.boolean(),
+      /** 商店售价（元文本）；空串 = 未定价，上架时必须填写。 */
+      store_price_yuan: z
+        .string()
+        .refine(
+          (value) => isValidPriceYuanInput(value),
+          t("packages.store.priceRange"),
+        ),
+      /** 商店排序（数字文本）；空串 = 0，越大越靠前。 */
+      store_sort: z.string().refine((value) => {
+        const trimmed = value.trim();
+        if (!trimmed) return true;
+        if (!/^\d+$/.test(trimmed)) return false;
+        return Number.isSafeInteger(Number(trimmed));
+      }, t("packages.store.sortRange")),
+      /** 商店卖点；空串 = 不显示。 */
+      store_note: z
+        .string()
+        .max(500, t("packages.store.noteRange")),
     })
     .superRefine((values, ctx) => {
       // 「一个都不给」用空数组表达，是合法状态；只有「指定」才要求至少一个。
@@ -341,6 +362,14 @@ export function packageFormSchema(t: TFunction) {
           code: "custom",
           path: ["node_ids"],
           message: t("validation.selectNode"),
+        });
+      }
+      // 上架必须有价格：没有价格就提交，用户会在商店里看到一张买不了的卡。
+      if (values.store_visible && !values.store_price_yuan.trim()) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["store_price_yuan"],
+          message: t("packages.store.priceRequired"),
         });
       }
     });

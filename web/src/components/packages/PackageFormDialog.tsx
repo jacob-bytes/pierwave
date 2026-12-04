@@ -15,6 +15,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import {
   Select,
   SelectContent,
@@ -25,7 +26,11 @@ import {
 import { ChainTemplateMultiSelectField } from "@/components/chains/ChainTemplateMultiSelectField";
 import { PackageNodeScopeField } from "@/components/packages/PackageNodeScopeField";
 import { ServerMultiSelectField } from "@/components/servers/ServerMultiSelectField";
-import type { CreatePackageInput, Package } from "@/lib/api";
+import type {
+  CreatePackageInput,
+  Package,
+  UpdatePackageStoreInput,
+} from "@/lib/api";
 import { errorText } from "@/lib/errors";
 import { bytesToGbInput, parseGbInput } from "@/lib/format";
 import { ruleTemplateInputValue } from "@/lib/ruleBindings";
@@ -36,6 +41,7 @@ import {
   useRuleTemplates,
   useSubscriptionTemplates,
   useUpdatePackage,
+  useUpdatePackageStore,
 } from "@/lib/queries";
 import { ruleTemplateErrorText } from "@/lib/ruleTemplates";
 import {
@@ -44,6 +50,10 @@ import {
   type PackageNodeScope,
 } from "@/lib/schemas";
 import { kbpsToMbpsInput, mbpsInputToKbps } from "@/lib/speed";
+import {
+  centsToPriceYuanInput,
+  priceYuanToCents,
+} from "@/lib/store";
 import { t, useI18n } from "@/i18n";
 
 interface PackageFormDialogProps {
@@ -64,6 +74,19 @@ function packageNodeScope(item: Package): PackageNodeScope {
   return item.node_ids.length > 0 ? "selected" : "none";
 }
 
+/** 商店字段是否与载入时一致：没改就不发第二次 PATCH（旧后端会 404）。 */
+function sameStoreInput(
+  a: UpdatePackageStoreInput,
+  b: UpdatePackageStoreInput,
+): boolean {
+  return (
+    a.store_visible === b.store_visible &&
+    a.price_cents === b.price_cents &&
+    a.store_sort === b.store_sort &&
+    (a.store_note ?? "") === (b.store_note ?? "")
+  );
+}
+
 export function PackageFormDialog({
   open,
   onOpenChange,
@@ -72,6 +95,7 @@ export function PackageFormDialog({
   const { t: translate } = useI18n();
   const createPackage = useCreatePackage();
   const updatePackage = useUpdatePackage();
+  const updatePackageStore = useUpdatePackageStore();
   const ruleTemplates = useRuleTemplates();
   const templates = ruleTemplates.data ?? [];
   const ruleTemplateError =
@@ -88,9 +112,18 @@ export function PackageFormDialog({
         )
       : null;
   const editing = Boolean(packageItem);
+  // 载入时的商店值：只有真的改动过才调用商店端点。
+  const originalStore: UpdatePackageStoreInput | null = packageItem
+    ? {
+        store_visible: packageItem.store_visible === true,
+        price_cents: packageItem.price_cents ?? null,
+        store_sort: packageItem.store_sort ?? 0,
+        store_note: packageItem.store_note ?? null,
+      }
+    : null;
   const pending = editing
-    ? updatePackage.isPending
-    : createPackage.isPending;
+    ? updatePackage.isPending || updatePackageStore.isPending
+    : createPackage.isPending || updatePackageStore.isPending;
 
   const schema = useMemo(() => packageFormSchema(translate), [translate]);
   const form = useForm<PackageFormValues>({
@@ -113,6 +146,10 @@ export function PackageFormDialog({
           forward_server_ids: packageItem.forward_server_ids ?? [],
           chain_limit: String(packageItem.chain_limit ?? 0),
           chain_template_ids: packageItem.chain_template_ids ?? [],
+          store_visible: packageItem.store_visible === true,
+          store_price_yuan: centsToPriceYuanInput(packageItem.price_cents),
+          store_sort: String(packageItem.store_sort ?? 0),
+          store_note: packageItem.store_note ?? "",
         }
       : {
           name: "",
@@ -129,6 +166,10 @@ export function PackageFormDialog({
           forward_server_ids: [],
           chain_limit: "0",
           chain_template_ids: [],
+          store_visible: false,
+          store_price_yuan: "",
+          store_sort: "0",
+          store_note: "",
         },
   });
 
@@ -181,25 +222,72 @@ export function PackageFormDialog({
       ...scopeFields,
     };
 
+    const storeInput: UpdatePackageStoreInput = {
+      store_visible: values.store_visible,
+      price_cents: priceYuanToCents(values.store_price_yuan),
+      store_sort: values.store_sort.trim() ? Number(values.store_sort) : 0,
+      store_note: values.store_note.trim() ? values.store_note.trim() : null,
+    };
+
+    let saved: Package;
     try {
       if (packageItem) {
-        await updatePackage.mutateAsync({
+        saved = await updatePackage.mutateAsync({
           id: packageItem.id,
           input:
             values.node_scope === "all"
               ? { ...input, node_ids: null }
               : input,
         });
-        toast.success(t("packages.form.updated"));
       } else {
-        await createPackage.mutateAsync(input);
-        toast.success(t("packages.form.created", { name: values.name }));
+        saved = await createPackage.mutateAsync(input);
       }
-      onOpenChange(false);
     } catch (error) {
       const message = errorText(error, t("packages.form.error"));
       form.setError("root", { message });
       toast.error(message);
+      return;
+    }
+
+    /*
+     * 商店字段走独立端点。两种失败要分开处理：
+     * - 套餐本身已保存成功，不能再把表单留成「保存失败」让人重复创建；
+     * - 但商店信息没落库也不能假装成功，所以给一条明确的 warning。
+     * 未改动商店字段时不发这个请求：旧后端没有该端点，编辑额度不该报错。
+     */
+    const storeChanged = originalStore
+      ? !sameStoreInput(originalStore, storeInput)
+      : storeInput.store_visible ||
+        storeInput.price_cents !== null ||
+        storeInput.store_sort !== 0 ||
+        storeInput.store_note !== null;
+    let storeFailed = false;
+    if (storeChanged) {
+      try {
+        await updatePackageStore.mutateAsync({ id: saved.id, input: storeInput });
+      } catch {
+        storeFailed = true;
+      }
+    }
+
+    // 商店保存失败时只说一条 warning（套餐本身已保存），不叠一条成功 toast。
+    if (storeFailed) {
+      toast.warning(t("packages.store.saveFailed"));
+    } else {
+      toast.success(
+        packageItem
+          ? t("packages.form.updated")
+          : t("packages.form.created", { name: values.name }),
+      );
+    }
+    onOpenChange(false);
+  }, (errors) => {
+    // 商店区块在表单最底部：价格校验失败时把字段滚进视野，
+    // 避免用户点了保存却看不到「为什么没提交」。
+    if (errors.store_price_yuan) {
+      document
+        .getElementById("package-store-price")
+        ?.scrollIntoView({ block: "center" });
     }
   });
 
@@ -516,6 +604,89 @@ export function PackageFormDialog({
                     disabled={pending}
                   />
                 )}
+              />
+            </FormField>
+          </div>
+
+          <div
+            data-slot="package-store-section"
+            className="space-y-4 border-t border-border pt-4"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0 space-y-0.5">
+                <p className="text-sm font-medium">
+                  {t("packages.store.formSection")}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {t("packages.store.formHint")}
+                </p>
+              </div>
+              <Controller
+                control={form.control}
+                name="store_visible"
+                render={({ field }) => (
+                  <Switch
+                    id="package-store-visible"
+                    checked={field.value}
+                    onCheckedChange={field.onChange}
+                    disabled={pending}
+                    aria-label={t("packages.store.visibleLabel")}
+                  />
+                )}
+              />
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField
+                label={t("packages.store.price")}
+                htmlFor="package-store-price"
+                required={form.watch("store_visible")}
+                error={form.formState.errors.store_price_yuan?.message}
+              >
+                <Input
+                  id="package-store-price"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  placeholder={t("packages.store.pricePlaceholder")}
+                  disabled={pending}
+                  aria-invalid={Boolean(
+                    form.formState.errors.store_price_yuan,
+                  )}
+                  className="font-mono tabular-nums"
+                  {...form.register("store_price_yuan")}
+                />
+              </FormField>
+
+              <FormField
+                label={t("packages.store.sort")}
+                htmlFor="package-store-sort"
+                hint={t("packages.store.sortHint")}
+                error={form.formState.errors.store_sort?.message}
+              >
+                <Input
+                  id="package-store-sort"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  disabled={pending}
+                  aria-invalid={Boolean(form.formState.errors.store_sort)}
+                  className="font-mono tabular-nums"
+                  {...form.register("store_sort")}
+                />
+              </FormField>
+            </div>
+
+            <FormField
+              label={t("packages.store.note")}
+              htmlFor="package-store-note"
+              error={form.formState.errors.store_note?.message}
+            >
+              <Input
+                id="package-store-note"
+                autoComplete="off"
+                placeholder={t("packages.store.notePlaceholder")}
+                disabled={pending}
+                aria-invalid={Boolean(form.formState.errors.store_note)}
+                {...form.register("store_note")}
               />
             </FormField>
           </div>

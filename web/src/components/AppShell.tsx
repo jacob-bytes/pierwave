@@ -26,6 +26,7 @@ import {
   PackageIcon,
   PanelLeftCloseIcon,
   PanelLeftOpenIcon,
+  ReceiptTextIcon,
   RefreshCwIcon,
   ScrollTextIcon,
   ServerIcon,
@@ -118,6 +119,8 @@ const accountNav: NavItem[] = [
   { to: "/users", labelKey: "nav.users", icon: UsersIcon },
   { to: "/subscriptions", labelKey: "nav.subscriptions", icon: Link2Icon },
   { to: "/packages", labelKey: "nav.packages", icon: PackageIcon },
+  // 商店订单与套餐同属「谁买了什么」：放在账号组里、紧挨着套餐。
+  { to: "/orders", labelKey: "nav.orders", icon: ReceiptTextIcon },
 ];
 
 /**

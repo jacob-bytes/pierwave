@@ -1954,6 +1954,161 @@ export interface Package {
    * 旧版后端不会返回该字段，统一按空数组兜底。
    */
   chain_template_ids?: string[];
+  /**
+   * 是否在用户商店上架。旧版后端 / 未接入商店的套餐不返回该字段，
+   * 展示层按「未上架」处理（不误判成上架）。
+   */
+  store_visible?: boolean | null;
+  /** 商店售价（分）；`null` / 缺失 = 未定价，不能上架。 */
+  price_cents?: number | null;
+  /** 商店排序，数字越小越靠前；缺失按 0 处理。 */
+  store_sort?: number | null;
+  /** 商店卖点（一句话）；`null` = 不显示。 */
+  store_note?: string | null;
+}
+
+/**
+ * 管理端商店上架字段：独立端点 `PATCH /api/v1/packages/{id}/store`。
+ *
+ * 和套餐基础字段分开提交：改价格 / 排序 / 卖点时不会顺带改额度、周期等
+ * 会影响已生效用户的内容。
+ */
+export interface UpdatePackageStoreInput {
+  store_visible: boolean;
+  price_cents: number | null;
+  store_sort: number;
+  store_note: string | null;
+}
+
+/** 订单状态四态：与后端 `orders.status` 一致。 */
+export type OrderStatusKind = "pending" | "paid" | "fulfilled" | "cancelled";
+
+/**
+ * 管理端订单行。
+ *
+ * 后端可能把用户 / 套餐扁平返回，也可能嵌入对象；两种形状都接住，
+ * 展示统一走 `lib/store.ts` 的取值函数，旧字段缺失不白屏。
+ */
+export interface Order {
+  id: string;
+  user_id?: string | null;
+  username?: string | null;
+  user?: { id?: string | null; username?: string | null } | null;
+  package_id?: string | null;
+  package_name?: string | null;
+  /** 下单时的套餐名快照（后端 `Order` 的真实字段）。 */
+  package_name_snapshot?: string | null;
+  package?: { id?: string | null; name?: string | null } | null;
+  amount_cents?: number | null;
+  currency?: string | null;
+  /** `manual` = 用户下单；`redeem` = 兑换码开通记录。 */
+  provider?: string | null;
+  /** 兼容只返回 `price_cents` 的旧形状；新端点用 `amount_cents`。 */
+  price_cents?: number | null;
+  status: OrderStatusKind | string;
+  note?: string | null;
+  created_at?: number | null;
+  paid_at?: number | null;
+  fulfilled_at?: number | null;
+}
+
+/** `GET /api/v1/orders?status=`；`status` 省略 = 全部。 */
+export interface OrderListQuery {
+  status?: OrderStatusKind | "";
+}
+
+/** 兑换码（明文只在管理端列表与生成响应里出现）。 */
+export interface RedeemCode {
+  id?: string;
+  code: string;
+  package_id?: string | null;
+  expires_at?: number | null;
+  used_at?: number | null;
+  created_at?: number | null;
+}
+
+export interface CreateRedeemCodesInput {
+  package_id: string;
+  /** 1–100，后端再次校验。 */
+  count: number;
+  /** Unix 秒；省略 = 长期有效。 */
+  expires_at?: number | null;
+}
+
+/**
+ * `POST /api/v1/redeem-codes` 的响应。
+ *
+ * 后端只返回一次明文码：`{ codes: string[], count, package_id, expires_at }`。
+ * 旧形状 `{ items: RedeemCode[] }` 也兼容，统一在 `api.createRedeemCodes`
+ * 里归一成 `RedeemCode[]`，调用方不必区分。
+ */
+export interface CreateRedeemCodesResponse {
+  codes?: string[];
+  items?: RedeemCode[];
+  count?: number;
+  package_id?: string;
+  expires_at?: number | null;
+}
+
+/** 用户商店里的套餐（`GET /api/v1/me/store` 的 `packages[]`）。 */
+export interface StorePackage {
+  id: string;
+  name: string;
+  /** 售价（分）；后端保证已上架套餐有价格。 */
+  price_cents: number;
+  currency?: string | null;
+  period_days: number | null;
+  quota_bytes: number | null;
+  speed_limit_kbps?: number | null;
+  forward_limit?: number | null;
+  chain_limit?: number | null;
+  store_note?: string | null;
+  /** 下面两个字段只用于前端二次过滤 / 排序，旧后端可能不返回。 */
+  store_visible?: boolean | null;
+  store_sort?: number | null;
+}
+
+/** 用户自己的商店订单。 */
+export interface StoreOrder {
+  id: string;
+  package_id: string;
+  package_name?: string | null;
+  /** 后端订单的套餐名快照；展示时优先于 `package_name`。 */
+  package_name_snapshot?: string | null;
+  amount_cents?: number | null;
+  price_cents?: number | null;
+  status: OrderStatusKind | string;
+  note?: string | null;
+  created_at?: number | null;
+  paid_at?: number | null;
+  fulfilled_at?: number | null;
+}
+
+/** `GET /api/v1/me/store`。旧后端没有该端点时按「商店暂未开放」兜底。 */
+export interface MeStoreResponse {
+  packages: StorePackage[];
+  /** 当前生效套餐的模板 id（用于「当前套餐」徽章）。 */
+  current_package_ids: string[];
+  /**
+   * 待处理订单；契约未规定是订单对象还是 id 数组，展示层两种都接
+   * （见 `lib/store.ts::pendingPackageIds`）。
+   */
+  pending_orders?: (StoreOrder | string)[] | null;
+}
+
+export interface CreateStoreOrderInput {
+  package_id: string;
+  note?: string;
+}
+
+/** `POST /api/v1/me/store/redeem` 的响应。 */
+export interface RedeemResult {
+  package_instance_id: string;
+  package_name: string;
+  expires_at: number | null;
+  period_days: number | null;
+  /** `true` = 与现有套餐并存（不是替换）。 */
+  stacked: boolean;
 }
 
 /**
@@ -3384,6 +3539,25 @@ export const api = {
       /** 当前套餐允许使用的链模板（含服务器名与配额快照）。 */
       chainTemplates: () =>
         request<MeChainTemplatesResponse>("/api/v1/me/chain-templates"),
+      /**
+       * 用户商店：已上架套餐、当前套餐 id、待处理订单。
+       * 后端未就绪时 404，页面按「商店暂未开放」兜底（见 `useMeStore`）。
+       */
+      store: {
+        list: () => request<MeStoreResponse>("/api/v1/me/store"),
+        createOrder: (input: CreateStoreOrderInput) =>
+          request<{ order: StoreOrder }>("/api/v1/me/store/orders", {
+            method: "POST",
+            body: JSON.stringify(input),
+          }),
+        orders: () =>
+          request<{ items: StoreOrder[] }>("/api/v1/me/store/orders"),
+        redeem: (code: string) =>
+          request<RedeemResult>("/api/v1/me/store/redeem", {
+            method: "POST",
+            body: JSON.stringify({ code }),
+          }),
+      },
     },
   ),
   login: (username: string, password: string) =>
@@ -3919,6 +4093,65 @@ export const api = {
     request<{ ok: true }>(`/api/v1/packages/${encodeURIComponent(id)}`, {
       method: "DELETE",
     }),
+  /**
+   * 商店上架字段。后端未就绪时会是 404，调用方自行兜底提示。
+   */
+  updatePackageStore: (id: string, input: UpdatePackageStoreInput) =>
+    request<{ package: Package }>(
+      `/api/v1/packages/${encodeURIComponent(id)}/store`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(input),
+      },
+    ),
+  /** 管理端订单列表；`status` 为空 = 全部。 */
+  orders: (query: OrderListQuery = {}) => {
+    const params = new URLSearchParams();
+    if (query.status) params.set("status", query.status);
+    const suffix = params.toString();
+    return request<{ items: Order[] }>(
+      `/api/v1/orders${suffix ? `?${suffix}` : ""}`,
+    );
+  },
+  markOrderPaid: (id: string) =>
+    request<{ order: Order }>(
+      `/api/v1/orders/${encodeURIComponent(id)}/mark-paid`,
+      { method: "POST", body: JSON.stringify({}) },
+    ),
+  fulfillOrder: (id: string) =>
+    request<{ order: Order }>(
+      `/api/v1/orders/${encodeURIComponent(id)}/fulfill`,
+      { method: "POST", body: JSON.stringify({}) },
+    ),
+  createRedeemCodes: async (input: CreateRedeemCodesInput) => {
+    const response = await request<CreateRedeemCodesResponse>(
+      "/api/v1/redeem-codes",
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+    );
+    // 后端返回 `codes: string[]`；兼容可能带 items 的旧形状。
+    const items: RedeemCode[] =
+      response.items ??
+      (response.codes ?? []).map((code) => ({
+        code,
+        package_id: response.package_id ?? input.package_id,
+        expires_at: response.expires_at ?? input.expires_at ?? null,
+      }));
+    return { items };
+  },
+  /**
+   * 兑换码列表。`unused` 省略 = 全部；`true` = 只看未用；`false` = 只看已用
+   * （与后端契约一致，不要把 `false` 当成「省略」）。
+   */
+  redeemCodes: (packageId: string, unused?: boolean) => {
+    const params = new URLSearchParams({ package_id: packageId });
+    if (unused !== undefined) params.set("unused", String(unused));
+    return request<{ items: RedeemCode[] }>(
+      `/api/v1/redeem-codes?${params.toString()}`,
+    );
+  },
 
   userPackages: (userId: string) =>
     request<{ items: UserPackageView[] }>(

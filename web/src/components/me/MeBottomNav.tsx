@@ -5,6 +5,7 @@ import {
   LayoutDashboardIcon,
   Link2Icon,
   PackageIcon,
+  ShoppingBagIcon,
   type LucideIcon,
 } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
@@ -26,6 +27,7 @@ const SECTION_ICONS: Partial<Record<string, LucideIcon>> = {
   usage: ChartColumnIcon,
   forwards: ArrowLeftRightIcon,
   packages: PackageIcon,
+  store: ShoppingBagIcon,
 };
 
 /** 未登记图标的入口用它兜底：中性、不与任何状态色冲突。 */

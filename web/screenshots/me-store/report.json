@@ -1,0 +1,1323 @@
+{
+  "base": "http://127.0.0.1:59851",
+  "dist": "web/dist",
+  "generatedAt": "2026-12-04T16:37:17.829Z",
+  "screenshots": [
+    "store-1440-dark.png",
+    "purchase-dialog-1440-dark.png",
+    "order-note-1440-dark.png",
+    "redeem-success-1440-dark.png",
+    "store-390-dark.png",
+    "purchase-dialog-390-dark.png",
+    "order-note-390-dark.png",
+    "redeem-success-390-dark.png",
+    "store-1440-light.png",
+    "purchase-dialog-1440-light.png",
+    "order-note-1440-light.png",
+    "redeem-success-1440-light.png",
+    "store-390-light.png",
+    "purchase-dialog-390-light.png",
+    "order-note-390-light.png",
+    "redeem-success-390-light.png",
+    "store-no-current-1440-dark.png",
+    "store-no-current-390-dark.png",
+    "store-empty-1440-dark.png",
+    "store-empty-1440-light.png",
+    "store-empty-390-dark.png",
+    "store-empty-390-light.png",
+    "store-768-dark.png",
+    "store-1440-en-dark.png",
+    "store-390-en-dark.png",
+    "redeem-error-1440-dark.png",
+    "admin-packages-1440-dark.png",
+    "admin-package-store-form-1440-dark.png",
+    "admin-package-store-section-1440-dark.png",
+    "admin-package-store-error-1440-dark.png",
+    "admin-redeem-codes-generated-1440-dark.png",
+    "admin-redeem-codes-unused-1440-dark.png",
+    "admin-orders-1440-dark.png",
+    "admin-order-mark-paid-confirm-1440-dark.png",
+    "admin-orders-1440-light.png",
+    "admin-order-mark-paid-confirm-1440-light.png",
+    "admin-orders-390-dark.png",
+    "admin-orders-empty-1440-dark.png"
+  ],
+  "checks": [
+    {
+      "name": "store-1440/dark: 上架过滤后只剩 3 张卡（未上架被挡）",
+      "ok": true,
+      "detail": "[\"pkg-year\",\"pkg-pro\",\"pkg-lite\"]"
+    },
+    {
+      "name": "store-1440/dark: 卡片按 store_sort 降序（pkg-year → pkg-pro → pkg-lite）",
+      "ok": true,
+      "detail": "[\"pkg-year\",\"pkg-pro\",\"pkg-lite\"]"
+    },
+    {
+      "name": "store-1440/dark: 网格 3 列（实测 3）",
+      "ok": true,
+      "detail": "[148,553,959]"
+    },
+    {
+      "name": "store-1440/dark: 同列卡片等宽（389.3 / 389.3 / 389.3）",
+      "ok": true,
+      "detail": "[389.328125,389.328125,389.34375]"
+    },
+    {
+      "name": "store-1440/dark: 当前套餐徽章只在 pkg-lite 上出现一次",
+      "ok": true,
+      "detail": "[[\"pkg-year\",0],[\"pkg-pro\",0],[\"pkg-lite\",1]]"
+    },
+    {
+      "name": "store-1440/dark: 待处理套餐 CTA 禁用并显示「待处理」",
+      "ok": true,
+      "detail": "[[\"pkg-year\",{\"disabled\":false,\"text\":\"购买\"}],[\"pkg-pro\",{\"disabled\":true,\"text\":\"待处理\"}],[\"pkg-lite\",{\"disabled\":false,\"text\":\"购买\"}]]"
+    },
+    {
+      "name": "store-1440/dark: 其余套餐 CTA 可购买",
+      "ok": true,
+      "detail": "[[\"pkg-year\",{\"disabled\":false,\"text\":\"购买\"}],[\"pkg-pro\",{\"disabled\":true,\"text\":\"待处理\"}],[\"pkg-lite\",{\"disabled\":false,\"text\":\"购买\"}]]"
+    },
+    {
+      "name": "store-1440/dark: 价格格式为 ¥ + 整数 / 两位小数（¥990 / ¥99.50 / ¥29）",
+      "ok": true,
+      "detail": "[\"¥990\",\"¥99.50\",\"¥29\"]"
+    },
+    {
+      "name": "store-1440/dark: 卖点最多一行（高度 ≤ 20px）",
+      "ok": true,
+      "detail": "[[\"pkg-year\",16],[\"pkg-pro\",null],[\"pkg-lite\",16]]"
+    },
+    {
+      "name": "store-1440/dark: 页面 / 内容区 / 卡片均无横向溢出",
+      "ok": true,
+      "detail": "{\"doc\":1440,\"viewport\":1440,\"main\":[1384,1384],\"cards\":[[389,389],[389,389],[389,389]]}"
+    },
+    {
+      "name": "store-1440/dark: 导航里有「商店」且处于激活态",
+      "ok": true,
+      "detail": "{\"tabActive\":\"商店\",\"bottomActive\":\"商店\"}"
+    },
+    {
+      "name": "store-1440/dark: 不出现内部字段名",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "store-1440/dark: 不出现原始 i18n 键名",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "store-1440/dark: 当前套餐条显示名称 / 剩余天数 / 已用额度",
+      "ok": true,
+      "detail": "[object Object]"
+    },
+    {
+      "name": "store-1440/dark: 我的订单四种状态齐全",
+      "ok": true,
+      "detail": "进阶 200G待支付¥99.502026-12-04付款说明 轻量 50G已支付¥292026-12-03 年付 1T已开通¥9902026-11-26 进阶 200G已取消¥99.502026-11-23"
+    },
+    {
+      "name": "store-1440/dark: 购买确认写明金额 / 周期 / 并存规则",
+      "ok": true,
+      "detail": "确认购买 提交订单后等待管理员确认收款。 套餐 轻量 50G 金额 ¥29 周期 30 天 备注（可选） 新套餐与现有套餐并存，用量优先计入较早开通的套餐。 取消 提交订单"
+    },
+    {
+      "name": "store-1440/dark: 付款说明含订单号 / 联系管理员入口 / 人工开通边界",
+      "ok": true,
+      "detail": "订单号: ord-2026-0001 请管理员（工作日 10:00–19:00）确认收款，管理员确认后开通。 备注: 请在工作日开通"
+    },
+    {
+      "name": "store-1440/dark: 付款说明里联系管理员是可点链接",
+      "ok": true,
+      "detail": "订单号: ord-2026-0001 请管理员（工作日 10:00–19:00）确认收款，管理员确认后开通。 备注: 请在工作日开通"
+    },
+    {
+      "name": "store-1440/dark: 兑换成功展示套餐名 / 到期 / 并存说明",
+      "ok": true,
+      "detail": "兑换成功 套餐 轻量 50G 周期 30 天 到期 2027-01-04 与现有套餐并存，用量优先计入较早开通的套餐。"
+    },
+    {
+      "name": "store-1440/dark: 没有 console / page 错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "store-390/dark: 上架过滤后只剩 3 张卡（未上架被挡）",
+      "ok": true,
+      "detail": "[\"pkg-year\",\"pkg-pro\",\"pkg-lite\"]"
+    },
+    {
+      "name": "store-390/dark: 卡片按 store_sort 降序（pkg-year → pkg-pro → pkg-lite）",
+      "ok": true,
+      "detail": "[\"pkg-year\",\"pkg-pro\",\"pkg-lite\"]"
+    },
+    {
+      "name": "store-390/dark: 网格 1 列（实测 1）",
+      "ok": true,
+      "detail": "[24]"
+    },
+    {
+      "name": "store-390/dark: 同列卡片等宽（342.0 / 342.0 / 342.0）",
+      "ok": true,
+      "detail": "[342,342,342]"
+    },
+    {
+      "name": "store-390/dark: 当前套餐徽章只在 pkg-lite 上出现一次",
+      "ok": true,
+      "detail": "[[\"pkg-year\",0],[\"pkg-pro\",0],[\"pkg-lite\",1]]"
+    },
+    {
+      "name": "store-390/dark: 待处理套餐 CTA 禁用并显示「待处理」",
+      "ok": true,
+      "detail": "[[\"pkg-year\",{\"disabled\":false,\"text\":\"购买\"}],[\"pkg-pro\",{\"disabled\":true,\"text\":\"待处理\"}],[\"pkg-lite\",{\"disabled\":false,\"text\":\"购买\"}]]"
+    },
+    {
+      "name": "store-390/dark: 其余套餐 CTA 可购买",
+      "ok": true,
+      "detail": "[[\"pkg-year\",{\"disabled\":false,\"text\":\"购买\"}],[\"pkg-pro\",{\"disabled\":true,\"text\":\"待处理\"}],[\"pkg-lite\",{\"disabled\":false,\"text\":\"购买\"}]]"
+    },
+    {
+      "name": "store-390/dark: 价格格式为 ¥ + 整数 / 两位小数（¥990 / ¥99.50 / ¥29）",
+      "ok": true,
+      "detail": "[\"¥990\",\"¥99.50\",\"¥29\"]"
+    },
+    {
+      "name": "store-390/dark: 卖点最多一行（高度 ≤ 20px）",
+      "ok": true,
+      "detail": "[[\"pkg-year\",16],[\"pkg-pro\",null],[\"pkg-lite\",16]]"
+    },
+    {
+      "name": "store-390/dark: 页面 / 内容区 / 卡片均无横向溢出",
+      "ok": true,
+      "detail": "{\"doc\":390,\"viewport\":390,\"main\":[390,390],\"cards\":[[342,342],[342,342],[342,342]]}"
+    },
+    {
+      "name": "store-390/dark: 导航里有「商店」且处于激活态",
+      "ok": true,
+      "detail": "{\"tabActive\":\"商店\",\"bottomActive\":\"商店\"}"
+    },
+    {
+      "name": "store-390/dark: 不出现内部字段名",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "store-390/dark: 不出现原始 i18n 键名",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "store-390/dark: 当前套餐条显示名称 / 剩余天数 / 已用额度",
+      "ok": true,
+      "detail": "[object Object]"
+    },
+    {
+      "name": "store-390/dark: 我的订单四种状态齐全",
+      "ok": true,
+      "detail": "进阶 200G待支付¥99.502026-12-04付款说明 轻量 50G已支付¥292026-12-03 年付 1T已开通¥9902026-11-26 进阶 200G已取消¥99.502026-11-23"
+    },
+    {
+      "name": "store-390/dark: 购买确认写明金额 / 周期 / 并存规则",
+      "ok": true,
+      "detail": "确认购买 提交订单后等待管理员确认收款。 套餐 轻量 50G 金额 ¥29 周期 30 天 备注（可选） 新套餐与现有套餐并存，用量优先计入较早开通的套餐。 取消 提交订单"
+    },
+    {
+      "name": "store-390/dark: 付款说明含订单号 / 联系管理员入口 / 人工开通边界",
+      "ok": true,
+      "detail": "订单号: ord-2026-0001 请管理员（工作日 10:00–19:00）确认收款，管理员确认后开通。 备注: 请在工作日开通"
+    },
+    {
+      "name": "store-390/dark: 付款说明里联系管理员是可点链接",
+      "ok": true,
+      "detail": "订单号: ord-2026-0001 请管理员（工作日 10:00–19:00）确认收款，管理员确认后开通。 备注: 请在工作日开通"
+    },
+    {
+      "name": "store-390/dark: 兑换成功展示套餐名 / 到期 / 并存说明",
+      "ok": true,
+      "detail": "兑换成功 套餐 轻量 50G 周期 30 天 到期 2027-01-04 与现有套餐并存，用量优先计入较早开通的套餐。"
+    },
+    {
+      "name": "store-390/dark: 没有 console / page 错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "store-1440/light: 上架过滤后只剩 3 张卡（未上架被挡）",
+      "ok": true,
+      "detail": "[\"pkg-year\",\"pkg-pro\",\"pkg-lite\"]"
+    },
+    {
+      "name": "store-1440/light: 卡片按 store_sort 降序（pkg-year → pkg-pro → pkg-lite）",
+      "ok": true,
+      "detail": "[\"pkg-year\",\"pkg-pro\",\"pkg-lite\"]"
+    },
+    {
+      "name": "store-1440/light: 网格 3 列（实测 3）",
+      "ok": true,
+      "detail": "[148,553,959]"
+    },
+    {
+      "name": "store-1440/light: 同列卡片等宽（389.3 / 389.3 / 389.3）",
+      "ok": true,
+      "detail": "[389.328125,389.328125,389.34375]"
+    },
+    {
+      "name": "store-1440/light: 当前套餐徽章只在 pkg-lite 上出现一次",
+      "ok": true,
+      "detail": "[[\"pkg-year\",0],[\"pkg-pro\",0],[\"pkg-lite\",1]]"
+    },
+    {
+      "name": "store-1440/light: 待处理套餐 CTA 禁用并显示「待处理」",
+      "ok": true,
+      "detail": "[[\"pkg-year\",{\"disabled\":false,\"text\":\"购买\"}],[\"pkg-pro\",{\"disabled\":true,\"text\":\"待处理\"}],[\"pkg-lite\",{\"disabled\":false,\"text\":\"购买\"}]]"
+    },
+    {
+      "name": "store-1440/light: 其余套餐 CTA 可购买",
+      "ok": true,
+      "detail": "[[\"pkg-year\",{\"disabled\":false,\"text\":\"购买\"}],[\"pkg-pro\",{\"disabled\":true,\"text\":\"待处理\"}],[\"pkg-lite\",{\"disabled\":false,\"text\":\"购买\"}]]"
+    },
+    {
+      "name": "store-1440/light: 价格格式为 ¥ + 整数 / 两位小数（¥990 / ¥99.50 / ¥29）",
+      "ok": true,
+      "detail": "[\"¥990\",\"¥99.50\",\"¥29\"]"
+    },
+    {
+      "name": "store-1440/light: 卖点最多一行（高度 ≤ 20px）",
+      "ok": true,
+      "detail": "[[\"pkg-year\",16],[\"pkg-pro\",null],[\"pkg-lite\",16]]"
+    },
+    {
+      "name": "store-1440/light: 页面 / 内容区 / 卡片均无横向溢出",
+      "ok": true,
+      "detail": "{\"doc\":1440,\"viewport\":1440,\"main\":[1384,1384],\"cards\":[[389,389],[389,389],[389,389]]}"
+    },
+    {
+      "name": "store-1440/light: 导航里有「商店」且处于激活态",
+      "ok": true,
+      "detail": "{\"tabActive\":\"商店\",\"bottomActive\":\"商店\"}"
+    },
+    {
+      "name": "store-1440/light: 不出现内部字段名",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "store-1440/light: 不出现原始 i18n 键名",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "store-1440/light: 当前套餐条显示名称 / 剩余天数 / 已用额度",
+      "ok": true,
+      "detail": "[object Object]"
+    },
+    {
+      "name": "store-1440/light: 我的订单四种状态齐全",
+      "ok": true,
+      "detail": "进阶 200G待支付¥99.502026-12-04付款说明 轻量 50G已支付¥292026-12-03 年付 1T已开通¥9902026-11-26 进阶 200G已取消¥99.502026-11-23"
+    },
+    {
+      "name": "store-1440/light: 购买确认写明金额 / 周期 / 并存规则",
+      "ok": true,
+      "detail": "确认购买 提交订单后等待管理员确认收款。 套餐 轻量 50G 金额 ¥29 周期 30 天 备注（可选） 新套餐与现有套餐并存，用量优先计入较早开通的套餐。 取消 提交订单"
+    },
+    {
+      "name": "store-1440/light: 付款说明含订单号 / 联系管理员入口 / 人工开通边界",
+      "ok": true,
+      "detail": "订单号: ord-2026-0001 请管理员（工作日 10:00–19:00）确认收款，管理员确认后开通。 备注: 请在工作日开通"
+    },
+    {
+      "name": "store-1440/light: 付款说明里联系管理员是可点链接",
+      "ok": true,
+      "detail": "订单号: ord-2026-0001 请管理员（工作日 10:00–19:00）确认收款，管理员确认后开通。 备注: 请在工作日开通"
+    },
+    {
+      "name": "store-1440/light: 兑换成功展示套餐名 / 到期 / 并存说明",
+      "ok": true,
+      "detail": "兑换成功 套餐 轻量 50G 周期 30 天 到期 2027-01-04 与现有套餐并存，用量优先计入较早开通的套餐。"
+    },
+    {
+      "name": "store-1440/light: 没有 console / page 错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "store-390/light: 上架过滤后只剩 3 张卡（未上架被挡）",
+      "ok": true,
+      "detail": "[\"pkg-year\",\"pkg-pro\",\"pkg-lite\"]"
+    },
+    {
+      "name": "store-390/light: 卡片按 store_sort 降序（pkg-year → pkg-pro → pkg-lite）",
+      "ok": true,
+      "detail": "[\"pkg-year\",\"pkg-pro\",\"pkg-lite\"]"
+    },
+    {
+      "name": "store-390/light: 网格 1 列（实测 1）",
+      "ok": true,
+      "detail": "[24]"
+    },
+    {
+      "name": "store-390/light: 同列卡片等宽（342.0 / 342.0 / 342.0）",
+      "ok": true,
+      "detail": "[342,342,342]"
+    },
+    {
+      "name": "store-390/light: 当前套餐徽章只在 pkg-lite 上出现一次",
+      "ok": true,
+      "detail": "[[\"pkg-year\",0],[\"pkg-pro\",0],[\"pkg-lite\",1]]"
+    },
+    {
+      "name": "store-390/light: 待处理套餐 CTA 禁用并显示「待处理」",
+      "ok": true,
+      "detail": "[[\"pkg-year\",{\"disabled\":false,\"text\":\"购买\"}],[\"pkg-pro\",{\"disabled\":true,\"text\":\"待处理\"}],[\"pkg-lite\",{\"disabled\":false,\"text\":\"购买\"}]]"
+    },
+    {
+      "name": "store-390/light: 其余套餐 CTA 可购买",
+      "ok": true,
+      "detail": "[[\"pkg-year\",{\"disabled\":false,\"text\":\"购买\"}],[\"pkg-pro\",{\"disabled\":true,\"text\":\"待处理\"}],[\"pkg-lite\",{\"disabled\":false,\"text\":\"购买\"}]]"
+    },
+    {
+      "name": "store-390/light: 价格格式为 ¥ + 整数 / 两位小数（¥990 / ¥99.50 / ¥29）",
+      "ok": true,
+      "detail": "[\"¥990\",\"¥99.50\",\"¥29\"]"
+    },
+    {
+      "name": "store-390/light: 卖点最多一行（高度 ≤ 20px）",
+      "ok": true,
+      "detail": "[[\"pkg-year\",16],[\"pkg-pro\",null],[\"pkg-lite\",16]]"
+    },
+    {
+      "name": "store-390/light: 页面 / 内容区 / 卡片均无横向溢出",
+      "ok": true,
+      "detail": "{\"doc\":390,\"viewport\":390,\"main\":[390,390],\"cards\":[[342,342],[342,342],[342,342]]}"
+    },
+    {
+      "name": "store-390/light: 导航里有「商店」且处于激活态",
+      "ok": true,
+      "detail": "{\"tabActive\":\"商店\",\"bottomActive\":\"商店\"}"
+    },
+    {
+      "name": "store-390/light: 不出现内部字段名",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "store-390/light: 不出现原始 i18n 键名",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "store-390/light: 当前套餐条显示名称 / 剩余天数 / 已用额度",
+      "ok": true,
+      "detail": "[object Object]"
+    },
+    {
+      "name": "store-390/light: 我的订单四种状态齐全",
+      "ok": true,
+      "detail": "进阶 200G待支付¥99.502026-12-04付款说明 轻量 50G已支付¥292026-12-03 年付 1T已开通¥9902026-11-26 进阶 200G已取消¥99.502026-11-23"
+    },
+    {
+      "name": "store-390/light: 购买确认写明金额 / 周期 / 并存规则",
+      "ok": true,
+      "detail": "确认购买 提交订单后等待管理员确认收款。 套餐 轻量 50G 金额 ¥29 周期 30 天 备注（可选） 新套餐与现有套餐并存，用量优先计入较早开通的套餐。 取消 提交订单"
+    },
+    {
+      "name": "store-390/light: 付款说明含订单号 / 联系管理员入口 / 人工开通边界",
+      "ok": true,
+      "detail": "订单号: ord-2026-0001 请管理员（工作日 10:00–19:00）确认收款，管理员确认后开通。 备注: 请在工作日开通"
+    },
+    {
+      "name": "store-390/light: 付款说明里联系管理员是可点链接",
+      "ok": true,
+      "detail": "订单号: ord-2026-0001 请管理员（工作日 10:00–19:00）确认收款，管理员确认后开通。 备注: 请在工作日开通"
+    },
+    {
+      "name": "store-390/light: 兑换成功展示套餐名 / 到期 / 并存说明",
+      "ok": true,
+      "detail": "兑换成功 套餐 轻量 50G 周期 30 天 到期 2027-01-04 与现有套餐并存，用量优先计入较早开通的套餐。"
+    },
+    {
+      "name": "store-390/light: 没有 console / page 错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "store-no-current-1440-dark.png: 无生效套餐时不显示当前套餐条 / 徽章",
+      "ok": true,
+      "detail": "{\"currentBar\":null,\"badgeCount\":0}"
+    },
+    {
+      "name": "store-no-current-1440-dark.png: 无横向溢出",
+      "ok": true,
+      "detail": "{\"doc\":1440,\"viewport\":1440}"
+    },
+    {
+      "name": "store-no-current-1440-dark.png: 没有 console / page 错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "store-no-current-390-dark.png: 无生效套餐时不显示当前套餐条 / 徽章",
+      "ok": true,
+      "detail": "{\"currentBar\":null,\"badgeCount\":0}"
+    },
+    {
+      "name": "store-no-current-390-dark.png: 无横向溢出",
+      "ok": true,
+      "detail": "{\"doc\":390,\"viewport\":390}"
+    },
+    {
+      "name": "store-no-current-390-dark.png: 没有 console / page 错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "store-empty-1440-dark.png: 空商店显示「商店暂未开放」",
+      "ok": true,
+      "detail": "{\"viewport\":{\"width\":1440,\"height\":1000},\"documentScrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"cards\":[],\"currentBar\":null,\"empty\":true,\"tabActive\":\"商店\",\"bottomActive\":\"商店\",\"orders\":[],\"internalFieldLeak\":[],\"rawKeyLeak\":false}"
+    },
+    {
+      "name": "store-empty-1440-dark.png: 无生效套餐时不显示当前套餐条 / 徽章",
+      "ok": true,
+      "detail": "{\"currentBar\":null,\"badgeCount\":0}"
+    },
+    {
+      "name": "store-empty-1440-dark.png: 无横向溢出",
+      "ok": true,
+      "detail": "{\"doc\":1440,\"viewport\":1440}"
+    },
+    {
+      "name": "store-empty-1440-dark.png: 没有 console / page 错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "store-empty-1440-light.png: 空商店显示「商店暂未开放」",
+      "ok": true,
+      "detail": "{\"viewport\":{\"width\":1440,\"height\":1000},\"documentScrollWidth\":1440,\"mainScrollWidth\":1384,\"mainClientWidth\":1384,\"cards\":[],\"currentBar\":null,\"empty\":true,\"tabActive\":\"商店\",\"bottomActive\":\"商店\",\"orders\":[],\"internalFieldLeak\":[],\"rawKeyLeak\":false}"
+    },
+    {
+      "name": "store-empty-1440-light.png: 无生效套餐时不显示当前套餐条 / 徽章",
+      "ok": true,
+      "detail": "{\"currentBar\":null,\"badgeCount\":0}"
+    },
+    {
+      "name": "store-empty-1440-light.png: 无横向溢出",
+      "ok": true,
+      "detail": "{\"doc\":1440,\"viewport\":1440}"
+    },
+    {
+      "name": "store-empty-1440-light.png: 没有 console / page 错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "store-empty-390-dark.png: 空商店显示「商店暂未开放」",
+      "ok": true,
+      "detail": "{\"viewport\":{\"width\":390,\"height\":844},\"documentScrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"cards\":[],\"currentBar\":null,\"empty\":true,\"tabActive\":\"商店\",\"bottomActive\":\"商店\",\"orders\":[],\"internalFieldLeak\":[],\"rawKeyLeak\":false}"
+    },
+    {
+      "name": "store-empty-390-dark.png: 无生效套餐时不显示当前套餐条 / 徽章",
+      "ok": true,
+      "detail": "{\"currentBar\":null,\"badgeCount\":0}"
+    },
+    {
+      "name": "store-empty-390-dark.png: 无横向溢出",
+      "ok": true,
+      "detail": "{\"doc\":390,\"viewport\":390}"
+    },
+    {
+      "name": "store-empty-390-dark.png: 没有 console / page 错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "store-empty-390-light.png: 空商店显示「商店暂未开放」",
+      "ok": true,
+      "detail": "{\"viewport\":{\"width\":390,\"height\":844},\"documentScrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"cards\":[],\"currentBar\":null,\"empty\":true,\"tabActive\":\"商店\",\"bottomActive\":\"商店\",\"orders\":[],\"internalFieldLeak\":[],\"rawKeyLeak\":false}"
+    },
+    {
+      "name": "store-empty-390-light.png: 无生效套餐时不显示当前套餐条 / 徽章",
+      "ok": true,
+      "detail": "{\"currentBar\":null,\"badgeCount\":0}"
+    },
+    {
+      "name": "store-empty-390-light.png: 无横向溢出",
+      "ok": true,
+      "detail": "{\"doc\":390,\"viewport\":390}"
+    },
+    {
+      "name": "store-empty-390-light.png: 没有 console / page 错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "store-768/dark: sm 断点 2 列（实测 2）",
+      "ok": true,
+      "detail": "[80,420]"
+    },
+    {
+      "name": "store-768/dark: 无横向溢出",
+      "ok": true,
+      "detail": "{\"doc\":768,\"viewport\":768}"
+    },
+    {
+      "name": "store-768/dark: 没有 console / page 错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "store-1440/en: 英文文案齐全（Store / Buy / Pending / Current package）",
+      "ok": true,
+      "detail": "Store Overview Subscription Forwards Packages Store Lite 50G 26 days left Used 24.7 GB / 50 GB Yearly 1T ¥990 / 365 days Traffic 1 TB Speed limit Unlimited Forwarding 20 forwards · 10 chains Cheaper for the long run; no speed limit. Buy Pro 200G ¥99.50 / 30 days Traffic 200 GB Speed limit 300 Mbps Forwarding 10 forwards · 3 chains Pending Lite 50G Current package ¥29 / 30 days Traffic 50 GB Speed "
+    },
+    {
+      "name": "store-1440/en: 英文价格仍是 ¥ + 整数 / 两位小数",
+      "ok": true,
+      "detail": "[\"¥990\",\"¥99.50\",\"¥29\"]"
+    },
+    {
+      "name": "store-1440/en: 英文不影响列数与横向溢出",
+      "ok": true,
+      "detail": "{\"columns\":3,\"doc\":1440,\"viewport\":1440}"
+    },
+    {
+      "name": "store-1440/en: 不出现内部字段名",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "store-1440/en: 没有 console / page 错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "store-390/en: 英文文案齐全（Store / Buy / Pending / Current package）",
+      "ok": true,
+      "detail": "Overview Subscription Forwards Packages Store Store Lite 50G 26 days left Used 24.7 GB / 50 GB Yearly 1T ¥990 / 365 days Traffic 1 TB Speed limit Unlimited Forwarding 20 forwards · 10 chains Cheaper for the long run; no speed limit. Buy Pro 200G ¥99.50 / 30 days Traffic 200 GB Speed limit 300 Mbps Forwarding 10 forwards · 3 chains Pending Lite 50G Current package ¥29 / 30 days Traffic 50 GB Speed "
+    },
+    {
+      "name": "store-390/en: 英文价格仍是 ¥ + 整数 / 两位小数",
+      "ok": true,
+      "detail": "[\"¥990\",\"¥99.50\",\"¥29\"]"
+    },
+    {
+      "name": "store-390/en: 英文不影响列数与横向溢出",
+      "ok": true,
+      "detail": "{\"columns\":1,\"doc\":390,\"viewport\":390}"
+    },
+    {
+      "name": "store-390/en: 不出现内部字段名",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "store-390/en: 没有 console / page 错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "redeem-error/1440: 兑换失败在弹窗内给出可读错误",
+      "ok": true,
+      "detail": "兑换码无效或已使用"
+    },
+    {
+      "name": "redeem-error/1440: 失败后输入框标记 aria-invalid",
+      "ok": true,
+      "detail": "true"
+    },
+    {
+      "name": "redeem-error/1440: 失败后弹窗保留，可直接重试",
+      "ok": true,
+      "detail": "dialog visible"
+    },
+    {
+      "name": "redeem-error/1440: 除预期的 400 外没有 console / page 错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "admin-packages/1440: 套餐列表有「商店」列",
+      "ok": true,
+      "detail": "名称 额度 周期 方向 节点倍率 节点范围 在用人数 商店 操作 "
+    },
+    {
+      "name": "admin-packages/1440: 不出现原始 i18n 键名",
+      "ok": true,
+      "detail": "套餐模板 定义额度、周期、方向、倍率与节点范围，用户绑定后生成独立实例。 新建套餐 套餐列表 4 刷新 用户绑定后生成独立套餐实例；删除前请先确认没有用户在用。 套餐模板列表 名称 额度 周期 方向 节点倍率 节点范围 在用人数 商店 操作 年付 1T 1 TB 365 天 双向 ×1 全部（4） 2 人 已上架 ¥990 轻量 50G 50 GB 30 天 双向 ×1 全部（4） 7 人 已上架 ¥29 进阶 200G 200 GB 30 天 双向 ×1 全部（4） 1 人 已上架 ¥99.50 未上架套餐 10 GB 30 天 双向 ×1 全部（4） 0 人 未上架 "
+    },
+    {
+      "name": "admin-packages/1440: 已上架显示价格、未上架显示未上架",
+      "ok": true,
+      "detail": "年付 1T 1 TB 365 天 双向 ×1 全部（4） 2 人 已上架 ¥990 轻量 50G 50 GB 30 天 双向 ×1 全部（4） 7 人 已上架 ¥29 进阶 200G 200 GB 30 天 双向 ×1 全部（4） 1 人 已上架 ¥99.50 未上架套餐 10 GB 30 天 双向 ×1 全部（4） 0 人 未上架 "
+    },
+    {
+      "name": "admin-packages/1440: 表单商店区块回填上架 / 价格 / 排序 / 卖点",
+      "ok": true,
+      "detail": "{\"state\":\"checked\",\"price\":\"29\",\"sort\":\"10\"}"
+    },
+    {
+      "name": "admin-packages/1440: 上架但价格为空时前端阻止提交并提示",
+      "ok": true,
+      "detail": "{\"errorTextValue\":\"上架到商店需要填写价格\",\"storePatchBefore\":0,\"storePatchAfter\":0}"
+    },
+    {
+      "name": "admin-packages/1440: 兑换码弹窗数量默认合法（1–100）",
+      "ok": true,
+      "detail": "10"
+    },
+    {
+      "name": "admin-packages/1440: 生成后展示 10 个明文码",
+      "ok": true,
+      "detail": "10"
+    },
+    {
+      "name": "admin-packages/1440: 未使用码列表有 3 条且带到期说明",
+      "ok": true,
+      "detail": "PW-UN-01-H2ZK 到期 2027-01-04 PW-UN-02-9XQD 长期有效 PW-UN-03-LM4V 到期 2027-03-05"
+    },
+    {
+      "name": "admin-packages/1440: 没有 console / page 错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "admin-orders-1440/dark: 不出现原始 i18n 键名",
+      "ok": true,
+      "detail": "订单 标记已支付只记录收款；开通套餐会立即增加一张套餐实例。 订单列表 4 全部状态 刷新 商店订单列表 用户 套餐 金额 状态 时间 操作 kenji 进阶 200G ¥99.50 待支付 2 小时前 标记已支付 mio 轻量 50G ¥29 已支付 1 天前 开通套餐 lin 年付 1T ¥990 已开通 9 天前 — kenji 进阶 200G ¥99.50 已取消 12 天前 —"
+    },
+    {
+      "name": "admin-orders-1440/dark: 4 条订单",
+      "ok": true,
+      "detail": "4"
+    },
+    {
+      "name": "admin-orders-1440/dark: pending 行 = 标记已支付；paid 行 = 开通套餐；已开通只读",
+      "ok": true,
+      "detail": "{\"pending\":1,\"paid\":1,\"fulfilled\":0}"
+    },
+    {
+      "name": "admin-orders-1440/dark: 列含用户 / 套餐 / 金额 / 状态 / 时间",
+      "ok": true,
+      "detail": "订单 标记已支付只记录收款；开通套餐会立即增加一张套餐实例。 订单列表 4 全部状态 刷新 商店订单列表 用户 套餐 金额 状态 时间 操作 kenji 进阶 200G ¥99.50 待支付 2 小时前 标记已支付 mio 轻量 50G ¥29 已支付 1 天前 开通套餐 lin 年付 1T ¥990 已开通 9 天前 — kenji 进阶 200G ¥99.50 已取消 12 天前 —"
+    },
+    {
+      "name": "admin-orders-1440/dark: 订单用户列显示用户名（kenji / mio / lin）",
+      "ok": true,
+      "detail": "订单 标记已支付只记录收款；开通套餐会立即增加一张套餐实例。 订单列表 4 全部状态 刷新 商店订单列表 用户 套餐 金额 状态 时间 操作 kenji 进阶 200G ¥99.50 待支付 2 小时前 标记已支付 mio 轻量 50G ¥29 已支付 1 天前 开通套餐 lin 年付 1T ¥990 已开通 9 天前 — kenji 进阶 200G ¥99.50 已取消 12 天前 —"
+    },
+    {
+      "name": "admin-orders-1440/dark: 筛选已支付只显示 paid 行",
+      "ok": true,
+      "detail": "mio 轻量 50G ¥29 已支付 1 天前 开通套餐"
+    },
+    {
+      "name": "admin-orders-1440/dark: 筛选通过 ?status=paid 请求",
+      "ok": true,
+      "detail": "[{\"method\":\"GET\",\"path\":\"/api/v1/orders\",\"url\":\"http://127.0.0.1:59851/api/v1/orders\"},{\"method\":\"GET\",\"path\":\"/api/v1/orders\",\"url\":\"http://127.0.0.1:59851/api/v1/orders?status=paid\"}]"
+    },
+    {
+      "name": "admin-orders-1440/dark: 标记已支付二次确认写清「只记录收款，不开通套餐」",
+      "ok": true,
+      "detail": "把这笔订单标记为已支付？ 只记录收款状态，不会开通套餐；之后还需要「开通套餐」。 取消 标记已支付"
+    },
+    {
+      "name": "admin-orders-1440/dark: 确认后调用 mark-paid",
+      "ok": true,
+      "detail": "[\"/api/v1/orders/ord-2026-0001/mark-paid\"]"
+    },
+    {
+      "name": "admin-orders-1440/dark: 没有 console / page 错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "admin-orders-1440/light: 不出现原始 i18n 键名",
+      "ok": true,
+      "detail": "订单 标记已支付只记录收款；开通套餐会立即增加一张套餐实例。 订单列表 4 全部状态 刷新 商店订单列表 用户 套餐 金额 状态 时间 操作 kenji 进阶 200G ¥99.50 待支付 2 小时前 标记已支付 mio 轻量 50G ¥29 已支付 1 天前 开通套餐 lin 年付 1T ¥990 已开通 9 天前 — kenji 进阶 200G ¥99.50 已取消 12 天前 —"
+    },
+    {
+      "name": "admin-orders-1440/light: 4 条订单",
+      "ok": true,
+      "detail": "4"
+    },
+    {
+      "name": "admin-orders-1440/light: pending 行 = 标记已支付；paid 行 = 开通套餐；已开通只读",
+      "ok": true,
+      "detail": "{\"pending\":1,\"paid\":1,\"fulfilled\":0}"
+    },
+    {
+      "name": "admin-orders-1440/light: 列含用户 / 套餐 / 金额 / 状态 / 时间",
+      "ok": true,
+      "detail": "订单 标记已支付只记录收款；开通套餐会立即增加一张套餐实例。 订单列表 4 全部状态 刷新 商店订单列表 用户 套餐 金额 状态 时间 操作 kenji 进阶 200G ¥99.50 待支付 2 小时前 标记已支付 mio 轻量 50G ¥29 已支付 1 天前 开通套餐 lin 年付 1T ¥990 已开通 9 天前 — kenji 进阶 200G ¥99.50 已取消 12 天前 —"
+    },
+    {
+      "name": "admin-orders-1440/light: 订单用户列显示用户名（kenji / mio / lin）",
+      "ok": true,
+      "detail": "订单 标记已支付只记录收款；开通套餐会立即增加一张套餐实例。 订单列表 4 全部状态 刷新 商店订单列表 用户 套餐 金额 状态 时间 操作 kenji 进阶 200G ¥99.50 待支付 2 小时前 标记已支付 mio 轻量 50G ¥29 已支付 1 天前 开通套餐 lin 年付 1T ¥990 已开通 9 天前 — kenji 进阶 200G ¥99.50 已取消 12 天前 —"
+    },
+    {
+      "name": "admin-orders-1440/light: 筛选已支付只显示 paid 行",
+      "ok": true,
+      "detail": "mio 轻量 50G ¥29 已支付 1 天前 开通套餐"
+    },
+    {
+      "name": "admin-orders-1440/light: 筛选通过 ?status=paid 请求",
+      "ok": true,
+      "detail": "[{\"method\":\"GET\",\"path\":\"/api/v1/orders\",\"url\":\"http://127.0.0.1:59851/api/v1/orders\"},{\"method\":\"GET\",\"path\":\"/api/v1/orders\",\"url\":\"http://127.0.0.1:59851/api/v1/orders?status=paid\"}]"
+    },
+    {
+      "name": "admin-orders-1440/light: 标记已支付二次确认写清「只记录收款，不开通套餐」",
+      "ok": true,
+      "detail": "把这笔订单标记为已支付？ 只记录收款状态，不会开通套餐；之后还需要「开通套餐」。 取消 标记已支付"
+    },
+    {
+      "name": "admin-orders-1440/light: 确认后调用 mark-paid",
+      "ok": true,
+      "detail": "[\"/api/v1/orders/ord-2026-0001/mark-paid\"]"
+    },
+    {
+      "name": "admin-orders-1440/light: 没有 console / page 错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "admin-orders-390/dark: 不出现原始 i18n 键名",
+      "ok": true,
+      "detail": "订单 标记已支付只记录收款；开通套餐会立即增加一张套餐实例。 订单列表 4 全部状态 刷新 kenji 待支付 标记已支付 套餐 进阶 200G 金额 ¥99.50 时间 2 小时前 mio 已支付 开通套餐 套餐 轻量 50G 金额 ¥29 时间 1 天前 lin 已开通 套餐 年付 1T 金额 ¥990 时间 9 天前 kenji 已取消 套餐 进阶 200G 金额 ¥99.50 时间 12 天前"
+    },
+    {
+      "name": "admin-orders-390/dark: 390 移动卡片展示订单状态与金额",
+      "ok": true,
+      "detail": "订单 标记已支付只记录收款；开通套餐会立即增加一张套餐实例。 订单列表 4 全部状态 刷新 kenji 待支付 标记已支付 套餐 进阶 200G 金额 ¥99.50 时间 2 小时前 mio 已支付 开通套餐 套餐 轻量 50G 金额 ¥29 时间 1 天前 lin 已开通 套餐 年付 1T 金额 ¥990 时间 9 天前 kenji 已取消 套餐 进阶 200G 金额 ¥99.50 时间 12 天前"
+    },
+    {
+      "name": "admin-orders-390/dark: 390 行内操作按钮可用",
+      "ok": true,
+      "detail": "{\"markPaid\":1,\"fulfill\":1}"
+    },
+    {
+      "name": "admin-orders-390/dark: 390 无横向溢出",
+      "ok": true,
+      "detail": "{\"doc\":390,\"viewport\":390}"
+    },
+    {
+      "name": "admin-orders-390/dark: 没有 console / page 错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "admin-orders-1440/dark/empty: 不出现原始 i18n 键名",
+      "ok": true,
+      "detail": "订单 标记已支付只记录收款；开通套餐会立即增加一张套餐实例。 订单列表 0 全部状态 刷新 商店订单列表 用户 套餐 金额 状态 时间 操作 还没有订单 用户从商店下单后会出现在这里。"
+    },
+    {
+      "name": "admin-orders-1440/dark/empty: 空态提示「还没有订单」",
+      "ok": true,
+      "detail": "订单 标记已支付只记录收款；开通套餐会立即增加一张套餐实例。 订单列表 0 全部状态 刷新 商店订单列表 用户 套餐 金额 状态 时间 操作 还没有订单 用户从商店下单后会出现在这里。"
+    },
+    {
+      "name": "admin-orders-1440/dark/empty: 没有 console / page 错误",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "metrics": {
+    "store-1440/dark": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1384,
+      "mainClientWidth": 1384,
+      "cards": [
+        {
+          "id": "pkg-year",
+          "box": {
+            "left": 148,
+            "top": 209.78125,
+            "right": 537.328125,
+            "bottom": 487.34375,
+            "width": 389.328125,
+            "height": 277.5625
+          },
+          "name": "年付 1T",
+          "price": "¥990",
+          "noteText": "长期使用更划算；不限速。",
+          "noteHeight": 16,
+          "currentBadges": 0,
+          "buy": {
+            "disabled": false,
+            "text": "购买"
+          },
+          "scrollWidth": 389,
+          "clientWidth": 389
+        },
+        {
+          "id": "pkg-pro",
+          "box": {
+            "left": 553.328125,
+            "top": 209.78125,
+            "right": 942.65625,
+            "bottom": 487.34375,
+            "width": 389.328125,
+            "height": 277.5625
+          },
+          "name": "进阶 200G",
+          "price": "¥99.50",
+          "noteText": null,
+          "noteHeight": null,
+          "currentBadges": 0,
+          "buy": {
+            "disabled": true,
+            "text": "待处理"
+          },
+          "scrollWidth": 389,
+          "clientWidth": 389
+        },
+        {
+          "id": "pkg-lite",
+          "box": {
+            "left": 958.65625,
+            "top": 209.78125,
+            "right": 1348,
+            "bottom": 487.34375,
+            "width": 389.34375,
+            "height": 277.5625
+          },
+          "name": "轻量 50G",
+          "price": "¥29",
+          "noteText": "适合轻度使用，三台设备以内。",
+          "noteHeight": 16,
+          "currentBadges": 1,
+          "buy": {
+            "disabled": false,
+            "text": "购买"
+          },
+          "scrollWidth": 389,
+          "clientWidth": 389
+        }
+      ],
+      "currentBar": {
+        "left": 148,
+        "top": 147.390625,
+        "right": 1348,
+        "bottom": 193.78125,
+        "width": 1200,
+        "height": 46.390625
+      },
+      "empty": false,
+      "tabActive": "商店",
+      "bottomActive": "商店",
+      "orders": [
+        "进阶 200G待支付¥99.502026-12-04付款说明",
+        "轻量 50G已支付¥292026-12-03",
+        "年付 1T已开通¥9902026-11-26",
+        "进阶 200G已取消¥99.502026-11-23"
+      ],
+      "internalFieldLeak": [],
+      "rawKeyLeak": false
+    },
+    "store-390/dark": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "cards": [
+        {
+          "id": "pkg-year",
+          "box": {
+            "left": 24,
+            "top": 170.78125,
+            "right": 366,
+            "bottom": 456.34375,
+            "width": 342,
+            "height": 285.5625
+          },
+          "name": "年付 1T",
+          "price": "¥990",
+          "noteText": "长期使用更划算；不限速。",
+          "noteHeight": 16,
+          "currentBadges": 0,
+          "buy": {
+            "disabled": false,
+            "text": "购买"
+          },
+          "scrollWidth": 342,
+          "clientWidth": 342
+        },
+        {
+          "id": "pkg-pro",
+          "box": {
+            "left": 24,
+            "top": 472.34375,
+            "right": 366,
+            "bottom": 725.90625,
+            "width": 342,
+            "height": 253.5625
+          },
+          "name": "进阶 200G",
+          "price": "¥99.50",
+          "noteText": null,
+          "noteHeight": null,
+          "currentBadges": 0,
+          "buy": {
+            "disabled": true,
+            "text": "待处理"
+          },
+          "scrollWidth": 342,
+          "clientWidth": 342
+        },
+        {
+          "id": "pkg-lite",
+          "box": {
+            "left": 24,
+            "top": 741.90625,
+            "right": 366,
+            "bottom": 1027.46875,
+            "width": 342,
+            "height": 285.5625
+          },
+          "name": "轻量 50G",
+          "price": "¥29",
+          "noteText": "适合轻度使用，三台设备以内。",
+          "noteHeight": 16,
+          "currentBadges": 1,
+          "buy": {
+            "disabled": false,
+            "text": "购买"
+          },
+          "scrollWidth": 342,
+          "clientWidth": 342
+        }
+      ],
+      "currentBar": {
+        "left": 24,
+        "top": 80,
+        "right": 366,
+        "bottom": 154.78125,
+        "width": 342,
+        "height": 74.78125
+      },
+      "empty": false,
+      "tabActive": "商店",
+      "bottomActive": "商店",
+      "orders": [
+        "进阶 200G待支付¥99.502026-12-04付款说明",
+        "轻量 50G已支付¥292026-12-03",
+        "年付 1T已开通¥9902026-11-26",
+        "进阶 200G已取消¥99.502026-11-23"
+      ],
+      "internalFieldLeak": [],
+      "rawKeyLeak": false
+    },
+    "store-1440/light": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1384,
+      "mainClientWidth": 1384,
+      "cards": [
+        {
+          "id": "pkg-year",
+          "box": {
+            "left": 148,
+            "top": 209.78125,
+            "right": 537.328125,
+            "bottom": 487.34375,
+            "width": 389.328125,
+            "height": 277.5625
+          },
+          "name": "年付 1T",
+          "price": "¥990",
+          "noteText": "长期使用更划算；不限速。",
+          "noteHeight": 16,
+          "currentBadges": 0,
+          "buy": {
+            "disabled": false,
+            "text": "购买"
+          },
+          "scrollWidth": 389,
+          "clientWidth": 389
+        },
+        {
+          "id": "pkg-pro",
+          "box": {
+            "left": 553.328125,
+            "top": 209.78125,
+            "right": 942.65625,
+            "bottom": 487.34375,
+            "width": 389.328125,
+            "height": 277.5625
+          },
+          "name": "进阶 200G",
+          "price": "¥99.50",
+          "noteText": null,
+          "noteHeight": null,
+          "currentBadges": 0,
+          "buy": {
+            "disabled": true,
+            "text": "待处理"
+          },
+          "scrollWidth": 389,
+          "clientWidth": 389
+        },
+        {
+          "id": "pkg-lite",
+          "box": {
+            "left": 958.65625,
+            "top": 209.78125,
+            "right": 1348,
+            "bottom": 487.34375,
+            "width": 389.34375,
+            "height": 277.5625
+          },
+          "name": "轻量 50G",
+          "price": "¥29",
+          "noteText": "适合轻度使用，三台设备以内。",
+          "noteHeight": 16,
+          "currentBadges": 1,
+          "buy": {
+            "disabled": false,
+            "text": "购买"
+          },
+          "scrollWidth": 389,
+          "clientWidth": 389
+        }
+      ],
+      "currentBar": {
+        "left": 148,
+        "top": 147.390625,
+        "right": 1348,
+        "bottom": 193.78125,
+        "width": 1200,
+        "height": 46.390625
+      },
+      "empty": false,
+      "tabActive": "商店",
+      "bottomActive": "商店",
+      "orders": [
+        "进阶 200G待支付¥99.502026-12-04付款说明",
+        "轻量 50G已支付¥292026-12-03",
+        "年付 1T已开通¥9902026-11-26",
+        "进阶 200G已取消¥99.502026-11-23"
+      ],
+      "internalFieldLeak": [],
+      "rawKeyLeak": false
+    },
+    "store-390/light": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "cards": [
+        {
+          "id": "pkg-year",
+          "box": {
+            "left": 24,
+            "top": 170.78125,
+            "right": 366,
+            "bottom": 456.34375,
+            "width": 342,
+            "height": 285.5625
+          },
+          "name": "年付 1T",
+          "price": "¥990",
+          "noteText": "长期使用更划算；不限速。",
+          "noteHeight": 16,
+          "currentBadges": 0,
+          "buy": {
+            "disabled": false,
+            "text": "购买"
+          },
+          "scrollWidth": 342,
+          "clientWidth": 342
+        },
+        {
+          "id": "pkg-pro",
+          "box": {
+            "left": 24,
+            "top": 472.34375,
+            "right": 366,
+            "bottom": 725.90625,
+            "width": 342,
+            "height": 253.5625
+          },
+          "name": "进阶 200G",
+          "price": "¥99.50",
+          "noteText": null,
+          "noteHeight": null,
+          "currentBadges": 0,
+          "buy": {
+            "disabled": true,
+            "text": "待处理"
+          },
+          "scrollWidth": 342,
+          "clientWidth": 342
+        },
+        {
+          "id": "pkg-lite",
+          "box": {
+            "left": 24,
+            "top": 741.90625,
+            "right": 366,
+            "bottom": 1027.46875,
+            "width": 342,
+            "height": 285.5625
+          },
+          "name": "轻量 50G",
+          "price": "¥29",
+          "noteText": "适合轻度使用，三台设备以内。",
+          "noteHeight": 16,
+          "currentBadges": 1,
+          "buy": {
+            "disabled": false,
+            "text": "购买"
+          },
+          "scrollWidth": 342,
+          "clientWidth": 342
+        }
+      ],
+      "currentBar": {
+        "left": 24,
+        "top": 80,
+        "right": 366,
+        "bottom": 154.78125,
+        "width": 342,
+        "height": 74.78125
+      },
+      "empty": false,
+      "tabActive": "商店",
+      "bottomActive": "商店",
+      "orders": [
+        "进阶 200G待支付¥99.502026-12-04付款说明",
+        "轻量 50G已支付¥292026-12-03",
+        "年付 1T已开通¥9902026-11-26",
+        "进阶 200G已取消¥99.502026-11-23"
+      ],
+      "internalFieldLeak": [],
+      "rawKeyLeak": false
+    },
+    "store-no-current-1440-dark.png": {
+      "cards": 3,
+      "currentBar": false,
+      "empty": false,
+      "internalFieldLeak": [],
+      "documentScrollWidth": 1440,
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "tabActive": "商店"
+    },
+    "store-no-current-390-dark.png": {
+      "cards": 3,
+      "currentBar": false,
+      "empty": false,
+      "internalFieldLeak": [],
+      "documentScrollWidth": 390,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "tabActive": "商店"
+    },
+    "store-empty-1440-dark.png": {
+      "cards": 0,
+      "currentBar": false,
+      "empty": true,
+      "internalFieldLeak": [],
+      "documentScrollWidth": 1440,
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "tabActive": "商店"
+    },
+    "store-empty-1440-light.png": {
+      "cards": 0,
+      "currentBar": false,
+      "empty": true,
+      "internalFieldLeak": [],
+      "documentScrollWidth": 1440,
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "tabActive": "商店"
+    },
+    "store-empty-390-dark.png": {
+      "cards": 0,
+      "currentBar": false,
+      "empty": true,
+      "internalFieldLeak": [],
+      "documentScrollWidth": 390,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "tabActive": "商店"
+    },
+    "store-empty-390-light.png": {
+      "cards": 0,
+      "currentBar": false,
+      "empty": true,
+      "internalFieldLeak": [],
+      "documentScrollWidth": 390,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "tabActive": "商店"
+    },
+    "store-768/dark": {
+      "columns": 2,
+      "cardWidths": [
+        324,
+        324,
+        324
+      ],
+      "documentScrollWidth": 768,
+      "viewport": {
+        "width": 768,
+        "height": 900
+      }
+    },
+    "store-1440/en": {
+      "cards": 3,
+      "tabActive": "Store",
+      "bottomActive": "Store",
+      "documentScrollWidth": 1440,
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "internalFieldLeak": []
+    },
+    "store-390/en": {
+      "cards": 3,
+      "tabActive": "Store",
+      "bottomActive": "Store",
+      "documentScrollWidth": 390,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "internalFieldLeak": []
+    }
+  },
+  "durationMs": 39692,
+  "failed": 0,
+  "passed": 156
+}

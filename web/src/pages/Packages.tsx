@@ -6,6 +6,7 @@ import {
   PencilIcon,
   PlusIcon,
   RefreshCwIcon,
+  TicketIcon,
   Trash2Icon,
 } from "lucide-react";
 import {
@@ -18,6 +19,7 @@ import {
   SkeletonTable,
 } from "@/components/common";
 import { PackageFormDialog } from "@/components/packages/PackageFormDialog";
+import { RedeemCodesDialog } from "@/components/packages/RedeemCodesDialog";
 import { SpeedLimitBadge } from "@/components/SpeedLimitBadge";
 import {
   AlertDialog,
@@ -58,13 +60,14 @@ import {
 import type { Package } from "@/lib/api";
 import { errorText } from "@/lib/errors";
 import { formatBytes } from "@/lib/format";
+import { formatPriceCents } from "@/lib/store";
 import { directionLabel } from "@/lib/labels";
 import { useDeletePackage, usePackages } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { t, useI18n } from "@/i18n";
 import { useIsDesktop } from "@/lib/useIsDesktop";
 
-const COLUMN_COUNT = 8;
+const COLUMN_COUNT = 9;
 
 /** 节点范围三态：全部（N）/ 指定 N 个 / 无节点。 */
 function NodeScopeBadge({ item }: { item: Package }) {
@@ -193,6 +196,7 @@ export default function PackagesPage() {
     packageItem?: Package;
   } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Package | null>(null);
+  const [redeemTarget, setRedeemTarget] = useState<Package | null>(null);
 
   const items = packages.data ?? [];
   const showError = packages.isError;
@@ -251,6 +255,26 @@ export default function PackagesPage() {
     );
   }
 
+  function renderPackageStore(item: Package) {
+    if (item.store_visible === true && item.price_cents != null) {
+      return (
+        <Badge
+          variant="secondary"
+          className="font-normal text-muted-foreground tabular-nums"
+        >
+          {t("packages.store.listed", {
+            price: formatPriceCents(item.price_cents),
+          })}
+        </Badge>
+      );
+    }
+    return (
+      <span className="text-xs text-muted-foreground">
+        {t("packages.store.unlisted")}
+      </span>
+    );
+  }
+
   function renderPackageActions(item: Package) {
     return (
       <DropdownMenu>
@@ -271,6 +295,10 @@ export default function PackagesPage() {
           >
             <PencilIcon className="size-3.5" />
             {t("common.edit")}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setRedeemTarget(item)}>
+            <TicketIcon className="size-3.5" />
+            {t("packages.redeem.action")}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
@@ -317,6 +345,7 @@ export default function PackagesPage() {
         <TableCell className="px-4">
           {renderPackageUserCount(item)}
         </TableCell>
+        <TableCell className="px-4">{renderPackageStore(item)}</TableCell>
         <TableCell sticky="right" className="px-4">
           {renderPackageActions(item)}
         </TableCell>
@@ -362,6 +391,10 @@ export default function PackagesPage() {
           {
             label: t("packages.columns.userCount"),
             value: renderPackageUserCount(item),
+          },
+          {
+            label: t("packages.store.listColumn"),
+            value: renderPackageStore(item),
           },
         ]}
       />
@@ -431,7 +464,7 @@ export default function PackagesPage() {
           ) : null}
           {isDesktop ? (
           <div className={cn(packages.isPending && "hidden")}>
-          <Table className="min-w-[880px]">
+          <Table className="min-w-[960px]">
             <TableCaption className="sr-only">{t("packages.tableCaption")}</TableCaption>
             <TableHeader className="bg-muted/30">
               <TableRow>
@@ -443,6 +476,7 @@ export default function PackagesPage() {
                   t("packages.columns.ratio"),
                   t("packages.columns.scope"),
                   t("packages.columns.userCount"),
+                  t("packages.store.listColumn"),
                   t("packages.columns.actions"),
                 ].map((label, index, columns) => (
                   <TableHead
@@ -526,6 +560,17 @@ export default function PackagesPage() {
           packageItem={formState.packageItem}
           onOpenChange={(open) => {
             if (!open) setFormState(null);
+          }}
+        />
+      ) : null}
+
+      {redeemTarget ? (
+        <RedeemCodesDialog
+          key={redeemTarget.id}
+          open
+          packageItem={redeemTarget}
+          onOpenChange={(open) => {
+            if (!open) setRedeemTarget(null);
           }}
         />
       ) : null}

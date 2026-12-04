@@ -1,0 +1,386 @@
+import { useState } from "react";
+import {
+  PackageIcon,
+  ReceiptTextIcon,
+  ShoppingBagIcon,
+  TicketIcon,
+} from "lucide-react";
+import {
+  EmptyState,
+  ListError,
+  SkeletonCard,
+} from "@/components/common";
+import { ContactAdminText } from "@/components/me/ContactAdminLink";
+import { useMeShellSummary } from "@/lib/meShell";
+import { StorePackageCard } from "@/components/me/store/StorePackageCard";
+import { StorePurchaseDialog } from "@/components/me/store/StorePurchaseDialog";
+import { StoreRedeemDialog } from "@/components/me/store/StoreRedeemDialog";
+import { OrderStatusBadge } from "@/components/orders/OrderStatusBadge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import type { StoreOrder, StorePackage, UserPackageView } from "@/lib/api";
+import { formatBytes } from "@/lib/format";
+import { meErrorText } from "@/lib/meError";
+import {
+  daysRemaining,
+  hasPendingOrder,
+  isCurrentPackage,
+  orderAmountText,
+  orderPackageName,
+  visibleStorePackages,
+} from "@/lib/store";
+import { useMeStore, useMeStoreOrders } from "@/lib/queries";
+import { formatAbsoluteTime, formatDate } from "@/lib/time";
+import { useI18n } from "@/i18n";
+
+/** 商品网格：≥lg 3 列、sm 2 列、390 单列；每张卡 `min-w-0` 防长文本撑破。 */
+const GRID_CLASS = "grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3";
+
+/** 当前生效套餐：`exhausted` 仍算有套餐（只是流量用完），`expired/disabled` 不算。 */
+function activeInstances(packages: readonly UserPackageView[]): UserPackageView[] {
+  return packages.filter(
+    (item) => item.status === "active" || item.status === "exhausted",
+  );
+}
+
+/**
+ * 顶部当前套餐条：名称、剩余天数、已用 / 额度。
+ *
+ * 多张生效套餐时按最早到期日取第一张，并用「另有 N 个生效套餐」补充；
+ * 用量优先计入较早开通的套餐（这里没有开通时间，最早到期日是最接近的代理）。
+ */
+function CurrentPackageBar({
+  instances,
+}: {
+  instances: readonly UserPackageView[];
+}) {
+  const { t } = useI18n();
+  if (instances.length === 0) return null;
+
+  const sorted = [...instances].sort(
+    (a, b) => (a.expires_at ?? Infinity) - (b.expires_at ?? Infinity),
+  );
+  const primary = sorted[0];
+  const days = daysRemaining(primary.expires_at);
+  const quota =
+    primary.quota_bytes === null || primary.quota_bytes <= 0
+      ? t("me.store.facts.unlimited")
+      : formatBytes(primary.quota_bytes);
+
+  return (
+    <Card size="sm" data-slot="me-store-current" className="py-0">
+      {/* 390 名称独占一行，天数 / 已用放第二行：不把套餐名截成「轻量 …」。 */}
+      <CardContent className="flex flex-col gap-1.5 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-2">
+        <span className="flex min-w-0 items-center gap-2 sm:flex-1">
+          <PackageIcon
+            className="size-4 shrink-0 text-muted-foreground"
+            aria-hidden="true"
+          />
+          <span className="min-w-0 truncate text-sm font-medium">
+            {primary.package_name}
+          </span>
+        </span>
+        <span className="flex flex-wrap items-center gap-x-4 gap-y-1 sm:gap-x-6">
+          <span className="text-sm tabular-nums">
+            {days === null
+              ? t("me.store.currentBar.longTerm")
+              : days === 1
+                ? t("me.store.currentBar.daysLeftOne")
+                : t("me.store.currentBar.daysLeft", { n: days })}
+          </span>
+          <span className="text-sm text-muted-foreground tabular-nums">
+            {t("me.store.currentBar.usedOf", {
+              used: formatBytes(primary.used_bytes),
+              quota,
+            })}
+          </span>
+          {sorted.length > 1 ? (
+            <span className="text-xs text-muted-foreground">
+              {t("me.store.currentBar.more", { n: sorted.length - 1 })}
+            </span>
+          ) : null}
+        </span>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** 单条订单行：套餐、状态、金额、时间；pending 可展开付款说明。 */
+function StoreOrderRow({
+  order,
+  expanded,
+  onToggle,
+}: {
+  order: StoreOrder;
+  expanded: boolean;
+  onToggle: () => void;
+}) {
+  const { t } = useI18n();
+  const pending = order.status === "pending";
+  const createdAt = order.created_at ?? null;
+  const noteId = `me-store-order-note-${order.id}`;
+
+  return (
+    <li className="py-3 first:pt-0 last:pb-0">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+        <span className="min-w-0 flex-1 truncate text-sm font-medium">
+          {orderPackageName(order)}
+        </span>
+        <OrderStatusBadge status={order.status} />
+      </div>
+      <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+        <span className="font-mono tabular-nums text-foreground/80">
+          {orderAmountText(order)}
+        </span>
+        <time
+          className="whitespace-nowrap tabular-nums"
+          dateTime={
+            createdAt === null
+              ? undefined
+              : new Date(createdAt * 1_000).toISOString()
+          }
+          title={formatAbsoluteTime(createdAt)}
+        >
+          {formatDate(createdAt)}
+        </time>
+        {pending ? (
+          <Button
+            variant="link"
+            size="xs"
+            className="h-auto px-0 text-xs"
+            aria-expanded={expanded}
+            aria-controls={expanded ? noteId : undefined}
+            onClick={onToggle}
+          >
+            {expanded
+              ? t("me.store.orders.hidePayment")
+              : t("me.store.orders.viewPayment")}
+          </Button>
+        ) : null}
+      </div>
+      {pending && expanded ? (
+        <div
+          id={noteId}
+          data-slot="me-store-payment-note"
+          className="mt-2 space-y-1 rounded-md bg-muted/50 p-3 text-xs text-muted-foreground"
+        >
+          <p>
+            {t("me.store.orders.orderNo")}:{" "}
+            <span className="font-mono select-all text-foreground/80">
+              {order.id}
+            </span>
+          </p>
+          <p>
+            <ContactAdminText text={t("me.store.orders.pendingDesc")} />
+          </p>
+          {order.note ? (
+            <p>
+              {t("me.store.orders.note")}:{" "}
+              <span className="text-foreground/80">{order.note}</span>
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+function StoreOrdersCard({
+  orders,
+  loading,
+  error,
+  retrying,
+  onRetry,
+}: {
+  orders: readonly StoreOrder[];
+  loading: boolean;
+  error: unknown;
+  retrying: boolean;
+  onRetry: () => void;
+}) {
+  const { t } = useI18n();
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+
+  return (
+    <Card data-slot="me-store-orders" className="gap-4">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-sm font-medium">
+          <ReceiptTextIcon
+            className="size-4 text-muted-foreground"
+            aria-hidden="true"
+          />
+          {t("me.store.orders.title")}
+        </CardTitle>
+        {!loading && !error && orders.length > 0 ? (
+          <CardAction>
+            <Badge
+              variant="secondary"
+              className="type-micro font-normal text-muted-foreground tabular-nums"
+            >
+              {orders.length}
+            </Badge>
+          </CardAction>
+        ) : null}
+      </CardHeader>
+      <CardContent>
+        {loading ? (
+          <div className="space-y-3">
+            {[0, 1].map((index) => (
+              <Skeleton key={index} className="h-10 w-full" />
+            ))}
+          </div>
+        ) : error ? (
+          <ListError
+            title={t("me.store.orders.loadFailed")}
+            message={meErrorText(error, t("me.store.orders.loadError"))}
+            retrying={retrying}
+            onRetry={onRetry}
+          />
+        ) : orders.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            {t("me.store.orders.empty")}
+          </p>
+        ) : (
+          <ul className="divide-y divide-border">
+            {orders.map((order) => (
+              <StoreOrderRow
+                key={order.id}
+                order={order}
+                expanded={expandedId === order.id}
+                onToggle={() =>
+                  setExpandedId((current) =>
+                    current === order.id ? null : order.id,
+                  )
+                }
+              />
+            ))}
+          </ul>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+/**
+ * 用户端商店 `/me/store`。
+ *
+ * 数据来源分两块：`GET /api/v1/me/store` 提供可购买套餐与待处理订单，
+ * 壳层 summary 提供当前套餐的用量（避免再开一个新接口专门读用量）。
+ * 商店接口未上线（404）时显示「商店暂未开放」，而不是错误态。
+ */
+export default function MeStorePage() {
+  const { t } = useI18n();
+  const summary = useMeShellSummary();
+  const store = useMeStore();
+  const orders = useMeStoreOrders();
+  const [purchaseTarget, setPurchaseTarget] = useState<StorePackage | null>(
+    null,
+  );
+  const [redeemOpen, setRedeemOpen] = useState(false);
+
+  const data = store.data ?? null;
+  // 后端已过滤；这里再挡一次显式未上架，并按 store_sort 排序。
+  const packages = visibleStorePackages(data?.packages ?? []);
+  const currentIds = data?.current_package_ids ?? [];
+  const current = activeInstances(summary.packages ?? []);
+
+  const storeOpen = packages.length > 0;
+  const orderList = orders.data ?? [];
+  // 商店没开放、也没有任何订单时，「我的订单」不占用一屏的空卡片。
+  const showOrders = storeOpen || orderList.length > 0;
+
+  return (
+    <div data-slot="me-store" className="animate-in fade-in-0 space-y-4 duration-150">
+      <CurrentPackageBar instances={current} />
+
+      {store.isPending ? (
+        <div className={GRID_CLASS}>
+          {[0, 1, 2].map((index) => (
+            <SkeletonCard key={index} lines={5} />
+          ))}
+        </div>
+      ) : store.isError ? (
+        <Card>
+          <CardContent>
+            <ListError
+              title={t("me.store.loadFailed")}
+              message={meErrorText(store.error, t("me.store.loadError"))}
+              retrying={store.isFetching}
+              onRetry={() => void store.refetch()}
+            />
+          </CardContent>
+        </Card>
+      ) : storeOpen ? (
+        <div data-slot="me-store-grid" className={GRID_CLASS}>
+          {packages.map((item) => (
+            <StorePackageCard
+              key={item.id}
+              item={item}
+              current={isCurrentPackage(currentIds, item.id)}
+              pendingOrder={hasPendingOrder(data?.pending_orders, item.id)}
+              onBuy={() => setPurchaseTarget(item)}
+            />
+          ))}
+        </div>
+      ) : (
+        <Card data-slot="me-store-empty">
+          <CardContent>
+            <EmptyState
+              icon={ShoppingBagIcon}
+              title={t("me.store.empty.title")}
+              description={t("me.store.empty.desc")}
+            />
+          </CardContent>
+        </Card>
+      )}
+
+      {/* 兑换与上架无关：商店没开放时也允许用管理员发的码兑换。 */}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => setRedeemOpen(true)}
+        >
+          <TicketIcon className="size-3.5" aria-hidden="true" />
+          {t("me.store.redeem.action")}
+        </Button>
+      </div>
+
+      {showOrders ? (
+        <StoreOrdersCard
+          orders={orderList}
+          loading={orders.isPending}
+          error={orders.isError ? orders.error : null}
+          retrying={orders.isFetching}
+          onRetry={() => void orders.refetch()}
+        />
+      ) : null}
+
+      {purchaseTarget ? (
+        <StorePurchaseDialog
+          key={purchaseTarget.id}
+          packageItem={purchaseTarget}
+          onOpenChange={(open) => {
+            if (!open) setPurchaseTarget(null);
+          }}
+        />
+      ) : null}
+
+      {redeemOpen ? (
+        <StoreRedeemDialog
+          onOpenChange={(open) => {
+            if (!open) setRedeemOpen(false);
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}

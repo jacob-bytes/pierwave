@@ -40,6 +40,8 @@ import {
   type CreateNodeInput,
   type CreateOutboundInput,
   type CreatePackageInput,
+  type CreateRedeemCodesInput,
+  type CreateStoreOrderInput,
   type CreateRoutingRuleInput,
   type CreateRuleTemplateInput,
   type CreateSubscriptionTemplateInput,
@@ -60,6 +62,7 @@ import {
   type LoginSession,
   type MeNodeStatusResponse,
   type MeNodeUsage,
+  type MeStoreResponse,
   type MeSummary,
   type MeTraffic,
   type Node,
@@ -73,6 +76,8 @@ import {
   type OverviewData,
   type OverviewServerHealthResponse,
   type OverviewStats,
+  type Order,
+  type OrderStatusKind,
   type Package,
   type Paged,
   type PublicStatus,
@@ -89,6 +94,8 @@ import {
   type ResetServerTokenResponse,
   type ResetSubscriptionResponse,
   type ResetSubscriptionSecretResponse,
+  type RedeemCode,
+  type RedeemResult,
   type RemoteBackupRunResult,
   type RemoteBackupStatus,
   type RemoteBackupTestResult,
@@ -98,6 +105,7 @@ import {
   type Settings,
   type Subscription,
   type TcpingResult,
+  type StoreOrder,
   type TrafficStats,
   type UpdateChainInput,
   type UpdateChainTemplateInput,
@@ -106,6 +114,7 @@ import {
   type UpdateNodeInput,
   type UpdateOutboundInput,
   type UpdatePackageInput,
+  type UpdatePackageStoreInput,
   type UpdatePublicStatusServersResponse,
   type UpdateRoutingRuleInput,
   type UpdateRuleTemplateInput,
@@ -188,6 +197,10 @@ export const queryKeys = {
   health: ["health"] as const,
   /** P10：公开状态页；不需要登录态，单独缓存。 */
   publicStatus: ["public-status"] as const,
+  /** 用户商店：套餐与待处理订单；下单 / 兑换后失效。 */
+  meStore: ["me", "store"] as const,
+  /** 用户自己的商店订单（与商店快照分开缓存）。 */
+  meStoreOrders: ["me", "store", "orders"] as const,
   /** 用户端「联系管理员」与公告横幅共用的公开信息；不需要登录。 */
   publicSite: ["public-site"] as const,
   /** 单机详情；按 id 缓存，列表轮询与详情轮询互不覆盖。 */
@@ -283,6 +296,11 @@ export const queryKeys = {
   /** P6：订阅列表带生效规则模板；与用户列表分开缓存，避免互相污染。 */
   subscriptions: (q: string) => ["subscriptions", { q }] as const,
   packages: ["packages"] as const,
+  /** 管理端订单列表：状态筛选进 key，切换筛选即换查询。 */
+  orders: (status: OrderStatusKind | "") => ["orders", status] as const,
+  /** 某套餐的兑换码（`unused` 区分全部 / 未使用）。 */
+  redeemCodes: (packageId: string, unused: boolean) =>
+    ["redeem-codes", packageId, unused] as const,
   userPackages: (userId: string) => ["user", userId, "packages"] as const,
   settings: ["settings"] as const,
   /** 作用域化 API Token 列表（只含元数据，不含明文）。 */
@@ -2689,6 +2707,168 @@ export function useDeletePackage() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["packages"] });
       invalidateSubscriptionViews(queryClient);
+    },
+  });
+}
+
+/**
+ * 商店上架字段（价格 / 排序 / 卖点 / 是否上架）。
+ *
+ * 与 `useUpdatePackage` 分开：改价不会触发规则模板重算，只需刷新套餐列表
+ * 与用户商店快照。
+ */
+export function useUpdatePackageStore() {
+  const queryClient = useQueryClient();
+
+  return useMutation<
+    Package,
+    Error,
+    { id: string; input: UpdatePackageStoreInput }
+  >({
+    mutationFn: async ({ id, input }) =>
+      (await api.updatePackageStore(id, input)).package,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["packages"] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.meStore });
+    },
+  });
+}
+
+/** 管理端订单列表；`status = ""` 表示全部。 */
+export function useOrders(status: OrderStatusKind | "" = "") {
+  return useQuery<Order[]>({
+    queryKey: queryKeys.orders(status),
+    queryFn: async () =>
+      (await api.orders(status ? { status } : {})).items,
+    staleTime: 5_000,
+  });
+}
+
+function invalidateOrderViews(
+  queryClient: ReturnType<typeof useQueryClient>,
+) {
+  void queryClient.invalidateQueries({ queryKey: ["orders"] });
+  void queryClient.invalidateQueries({ queryKey: queryKeys.meStore });
+  void queryClient.invalidateQueries({ queryKey: queryKeys.meStoreOrders });
+  void queryClient.invalidateQueries({ queryKey: queryKeys.meSummary });
+}
+
+/** 标记已支付：只记录收款，不开通套餐。 */
+export function useMarkOrderPaid() {
+  const queryClient = useQueryClient();
+
+  return useMutation<Order, Error, string>({
+    mutationFn: async (id) => (await api.markOrderPaid(id)).order,
+    onSuccess: () => invalidateOrderViews(queryClient),
+  });
+}
+
+/** 开通套餐：立即给用户增加一张套餐实例。 */
+export function useFulfillOrder() {
+  const queryClient = useQueryClient();
+
+  return useMutation<Order, Error, string>({
+    mutationFn: async (id) => (await api.fulfillOrder(id)).order,
+    onSuccess: () => {
+      invalidateOrderViews(queryClient);
+      void queryClient.invalidateQueries({ queryKey: ["user"] });
+      // 开通后用户订阅里的节点范围可能变化。
+      invalidateSubscriptionViews(queryClient);
+    },
+  });
+}
+
+/** 生成兑换码（数量 1–100）；返回明文码。 */
+export function useCreateRedeemCodes() {
+  const queryClient = useQueryClient();
+
+  return useMutation<RedeemCode[], Error, CreateRedeemCodesInput>({
+    mutationFn: async (input) => (await api.createRedeemCodes(input)).items,
+    onSuccess: (items) => {
+      const packageId = items[0]?.package_id;
+      // 精确失效该套餐的两个列表：生成后未使用码数量会变。
+      if (packageId) {
+        void queryClient.invalidateQueries({
+          queryKey: ["redeem-codes", packageId],
+        });
+      } else {
+        void queryClient.invalidateQueries({ queryKey: ["redeem-codes"] });
+      }
+    },
+  });
+}
+
+/** 某套餐的兑换码；`enabled = false` 时不请求（收起状态）。 */
+export function useRedeemCodes(packageId: string, unused = true, enabled = true) {
+  return useQuery<RedeemCode[]>({
+    queryKey: queryKeys.redeemCodes(packageId, unused),
+    queryFn: async () => (await api.redeemCodes(packageId, unused)).items,
+    enabled: enabled && Boolean(packageId),
+    staleTime: 5_000,
+  });
+}
+
+/**
+ * 用户商店快照。
+ *
+ * 旧后端没有 `/api/v1/me/store`（404）时返回 `null`，页面显示「商店暂未开放」，
+ * 而不是把 404 当成网络错误让人反复重试。其它错误照常抛出。
+ */
+export function useMeStore() {
+  return useQuery<MeStoreResponse | null>({
+    queryKey: queryKeys.meStore,
+    queryFn: async () => {
+      try {
+        return await api.me.store.list();
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return null;
+        throw error;
+      }
+    },
+    staleTime: 5_000,
+  });
+}
+
+/** 自己的商店订单；旧后端 404 时按空列表处理（页面不显示错误）。 */
+export function useMeStoreOrders() {
+  return useQuery<StoreOrder[]>({
+    queryKey: queryKeys.meStoreOrders,
+    queryFn: async () => {
+      try {
+        return (await api.me.store.orders()).items;
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return [];
+        throw error;
+      }
+    },
+    staleTime: 5_000,
+  });
+}
+
+/** 提交购买订单（待管理员确认收款）。 */
+export function useCreateStoreOrder() {
+  const queryClient = useQueryClient();
+
+  return useMutation<StoreOrder, Error, CreateStoreOrderInput>({
+    mutationFn: async (input) => (await api.me.store.createOrder(input)).order,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.meStore });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.meStoreOrders });
+    },
+  });
+}
+
+/** 兑换码兑换；成功后新套餐实例即时生效（可能叠加）。 */
+export function useRedeemStoreCode() {
+  const queryClient = useQueryClient();
+
+  return useMutation<RedeemResult, Error, string>({
+    mutationFn: (code) => api.me.store.redeem(code),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.meStore });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.meStoreOrders });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.meSummary });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.me });
     },
   });
 }

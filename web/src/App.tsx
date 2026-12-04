@@ -34,6 +34,7 @@ const ServersPage = lazy(() => import("@/pages/Servers"));
 const UsersPage = lazy(() => import("@/pages/Users"));
 const SubscriptionsPage = lazy(() => import("@/pages/Subscriptions"));
 const PackagesPage = lazy(() => import("@/pages/Packages"));
+const OrdersPage = lazy(() => import("@/pages/Orders"));
 const LogsPage = lazy(() => import("@/pages/Logs"));
 const SettingsPage = lazy(() => import("@/pages/Settings"));
 const NodesPage = lazy(() => import("@/pages/Nodes"));
@@ -47,6 +48,7 @@ const MeOverviewPage = lazy(() => import("@/pages/me/Overview"));
 const MeSubscriptionPage = lazy(() => import("@/pages/me/Subscription"));
 const MeForwardsPage = lazy(() => import("@/pages/me/Forwards"));
 const MePackagesPage = lazy(() => import("@/pages/me/Packages"));
+const MeStorePage = lazy(() => import("@/pages/me/Store"));
 
 function Centered({ children }: { children: ReactNode }) {
   return (
@@ -206,6 +208,7 @@ function AuthenticatedApp() {
             <Route path="users" element={<UsersPage />} />
             <Route path="subscriptions" element={<SubscriptionsPage />} />
             <Route path="packages" element={<PackagesPage />} />
+            <Route path="orders" element={<OrdersPage />} />
             <Route path="logs" element={<LogsPage />} />
             {/* 旧书签保留：/events 与 /audit 重定向到合并后的日志页。 */}
             <Route
@@ -232,6 +235,7 @@ function AuthenticatedApp() {
               <Route path="subscription" element={<MeSubscriptionPage />} />
               <Route path="forwards" element={<MeForwardsPage />} />
               <Route path="packages" element={<MePackagesPage />} />
+              <Route path="store" element={<MeStorePage />} />
             </Route>
             {/* 未知路径不再静默回首页：告诉用户走错了，并给出三个出口。 */}
             <Route path="*" element={<NotFoundPage homePath="/" />} />
@@ -244,6 +248,7 @@ function AuthenticatedApp() {
               <Route path="subscription" element={<MeSubscriptionPage />} />
               <Route path="forwards" element={<MeForwardsPage />} />
               <Route path="packages" element={<MePackagesPage />} />
+              <Route path="store" element={<MeStorePage />} />
             </Route>
             <Route index element={<Navigate to="/me" replace />} />
             <Route path="*" element={<NotFoundPage homePath="/me" />} />

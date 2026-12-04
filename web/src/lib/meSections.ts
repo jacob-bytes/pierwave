@@ -1,17 +1,22 @@
 /**
- * 用户端「我的」四个独立路由：纯逻辑放在这里，方便单测（四个页面都是
- * 懒加载入口，不便在 node:test 里挂载 React）。
+ * 用户端「我的」独立路由：纯逻辑放在这里，方便单测（页面都是懒加载入口，
+ * 不便在 node:test 里挂载 React）。
  *
  * 路由约定：
  *   /me                概览（含近 7 / 30 天用量）
  *   /me/subscription   我的订阅
  *   /me/forwards       我的转发
  *   /me/packages       套餐
+ *   /me/store          商店
  *
  * 「用量」不再是独立页：原 30 天趋势 / Top 5 随独立页一起下线，概览的
  * 流量卡用 7 / 30 天切换承担日常查看。
  *
- * 为什么不用前缀匹配：`/me` 是后三个路径的前缀，前缀匹配会把
+ * 商店排在「套餐」之后：先看自己已有哪些套餐，再决定是否加购；同时
+ * 既有四项（概览 / 订阅 / 转发 / 套餐）在 390 底部导航里的相对顺序不变，
+ * 不为了新入口打乱已验收的位置。
+ *
+ * 为什么不用前缀匹配：`/me` 是后四个路径的前缀，前缀匹配会把
  * `/me/subscription` 误判成概览。这里按完整路径精确比对（只忽略末尾 `/`）。
  */
 
@@ -20,6 +25,7 @@ export const ME_SECTION_IDS = [
   "subscription",
   "forwards",
   "packages",
+  "store",
 ] as const;
 
 export type MeSectionId = (typeof ME_SECTION_IDS)[number];
@@ -62,9 +68,15 @@ const SECTIONS: readonly MeSection[] = Object.freeze([
     labelKey: "me.tabs.packages",
     titleKey: "me.pages.packages.title",
   },
+  {
+    id: "store",
+    path: "/me/store",
+    labelKey: "me.tabs.store",
+    titleKey: "me.pages.store.title",
+  },
 ]);
 
-/** 四个入口的唯一来源；返回值冻结，调用方不要就地修改。 */
+/** 五个入口的唯一来源；返回值冻结，调用方不要就地修改。 */
 export function meSections(): readonly MeSection[] {
   return SECTIONS;
 }
