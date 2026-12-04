@@ -941,6 +941,18 @@ CROSS JOIN days
 WHERE days.n BETWEEN seed.start_n AND seed.end_n;
 
 -- ------------------------------------------------------------
+-- 对外联系方式与公告（预览展示用；管理员在设置页改动后不会被覆盖）
+-- ------------------------------------------------------------
+INSERT OR IGNORE INTO settings (key, value) VALUES
+  ('contact_telegram', '@pierwave_support'),
+  ('contact_email', 'support@example.com'),
+  ('contact_url', 'https://example.com/contact'),
+  ('contact_note', '工作日 9:00-18:00 在线'),
+  ('announcement', '本周六 23:00 进行线路维护，预计 30 分钟。'),
+  ('announcement_level', 'warning'),
+  ('announcement_updated_at', '1796400000');
+
+-- ------------------------------------------------------------
 -- 转发链入口流量（用户端「双线用量图」的链线）
 -- ------------------------------------------------------------
 -- 链入口的流量由采样器按 (chain_id, server_id) 基线写入；预览库里没有
