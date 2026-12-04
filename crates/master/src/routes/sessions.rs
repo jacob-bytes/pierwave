@@ -247,9 +247,9 @@ pub struct LoginHistoryQuery {
 
 /// `GET /api/v1/me/login-history`：自己的登录明细，最新在前。
 ///
-/// 数据来自迁移 0071 的 `login_events`：每次成功登录一条，含 IP、原始 UA、
-/// 解析后的浏览器 / 系统，以及「是否首次从这个 IP 登录」。只按会话用户过滤，
-/// 没有任何可指向别人的参数。
+/// 数据来自迁移 0071 / 0074 的 `login_events`：每次成功登录一条，含 IP、原始
+/// UA、解析后的浏览器 / 系统、「是否首次从这个 IP 登录」，以及「是否首次用
+/// 这台设备（UA）登录」。只按会话用户过滤，没有任何可指向别人的参数。
 pub async fn login_history(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -285,6 +285,7 @@ pub async fn login_history(
                 "browser": row.browser,
                 "os": row.os,
                 "is_new_ip": row.is_new_ip,
+                "is_new_device": row.is_new_device,
             })
         })
         .collect();
@@ -947,17 +948,38 @@ mod tests {
         let bob = make_user(&state, "bob", "user").await;
         let (_, alice_cookie) = make_session(&state, &alice.id, None, None).await;
 
-        for (ip, browser, os, new_ip, at) in [
-            ("203.0.113.1", "Chrome", "Windows", true, 100_i64),
-            ("203.0.113.1", "Chrome", "Windows", false, 101),
-            ("198.51.100.7", "Safari", "iOS", true, 102),
+        for (ip, ua, browser, os, new_ip, at) in [
+            (
+                "203.0.113.1",
+                "Mozilla/5.0 test",
+                "Chrome",
+                "Windows",
+                true,
+                100_i64,
+            ),
+            (
+                "203.0.113.1",
+                "Mozilla/5.0 test",
+                "Chrome",
+                "Windows",
+                false,
+                101,
+            ),
+            (
+                "198.51.100.7",
+                "Mozilla/5.0 iPhone test",
+                "Safari",
+                "iOS",
+                true,
+                102,
+            ),
         ] {
             repo::login_events::record(
                 &state.db.pool,
                 repo::login_events::NewLoginEvent {
                     user_id: &alice.id,
                     ip: Some(ip),
-                    user_agent: Some("Mozilla/5.0 test"),
+                    user_agent: Some(ua),
                     browser,
                     os,
                     is_new_ip: new_ip,
@@ -972,7 +994,7 @@ mod tests {
             repo::login_events::NewLoginEvent {
                 user_id: &bob.id,
                 ip: Some("192.0.2.99"),
-                user_agent: None,
+                user_agent: Some("Mozilla/5.0 test"),
                 browser: "Firefox",
                 os: "Linux",
                 is_new_ip: true,
@@ -981,6 +1003,13 @@ mod tests {
         )
         .await
         .unwrap();
+        let bob_items = repo::login_events::list_for_user(&state.db.pool, &bob.id, 5)
+            .await
+            .unwrap();
+        assert!(
+            bob_items[0].is_new_device,
+            "同一 UA 在 alice 那里出现过，也不影响 bob 的首次判定"
+        );
 
         let (status, _, body) = send(
             &app,
@@ -998,8 +1027,10 @@ mod tests {
         assert_eq!(items[0]["browser"], "Safari");
         assert_eq!(items[0]["os"], "iOS");
         assert_eq!(items[0]["is_new_ip"], true);
+        assert_eq!(items[0]["is_new_device"], true, "新 UA 首次出现");
         assert_eq!(items[1]["at"], 101);
         assert_eq!(items[1]["is_new_ip"], false);
+        assert_eq!(items[1]["is_new_device"], false, "同一 UA 重复不算新设备");
         assert!(items[0]["user_agent"].is_string());
         assert!(items[0]["id"].is_string());
         assert!(

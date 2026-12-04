@@ -152,13 +152,50 @@ pub fn normalize(user_agent: Option<&str>) -> Option<String> {
     Some(raw.chars().take(MAX_USER_AGENT_CHARS).collect())
 }
 
-/// 脚本 / 爬虫 / 自动化工具常用的 UA 片段（小写）。
+/// 归一化成「是否见过同一 UA」的比较键。
 ///
-/// 只覆盖「明显不是订阅客户端」的常见工具：命令行下载器、HTTP 库、
-/// 无头浏览器、采集框架与主流搜索引擎 bot。判定刻意保守——订阅客户端
+/// 与迁移 0074 的回填 SQL 保持同一口径：折叠 ASCII 空白（首尾与连续空白），
+/// 再做 ASCII 小写。`None` / 空串 / 仅空白返回 `None`，调用方据此不把空 UA
+/// 当成一台设备。
+pub fn comparison_key(user_agent: Option<&str>) -> Option<String> {
+    let raw = user_agent?;
+    let mut key = String::with_capacity(raw.len());
+    let mut pending_space = false;
+    for ch in raw.chars() {
+        if ch.is_ascii_whitespace() {
+            if !key.is_empty() {
+                pending_space = true;
+            }
+        } else {
+            if pending_space {
+                key.push(' ');
+                pending_space = false;
+            }
+            key.push(ch.to_ascii_lowercase());
+        }
+    }
+    (!key.is_empty()).then_some(key)
+}
+
+/// 自动化 UA 的类别；`crawler_ua` 对两类采用不同阈值。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AutomationKind {
+    /// 通用 HTTP 库 / 命令行工具（curl、wget、python-requests、okhttp、
+    /// axios、go-http-client、java、winhttp 等）。用户用脚本正常拉订阅也会
+    /// 命中，单独出现不足以告警，需要「同一 10 分钟窗口内至少 2 个不同 IP」
+    /// 作为第二信号。
+    Library,
+    /// 真正的爬虫 / 无头浏览器（搜索引擎 bot、HeadlessChrome、采集框架等）。
+    /// 正常用户不会用这些 UA 拉订阅，单独出现即可告警。
+    Bot,
+}
+
+/// 通用 HTTP 库 / 命令行工具的 UA 片段（小写）。
+///
+/// 只覆盖「明显不是订阅客户端」的常见工具。判定刻意保守——订阅客户端
 /// （clash / mihomo / sing-box / v2rayN / Shadowrocket）与普通浏览器一律不算，
 /// 避免把正常用户报成泄露。
-const AUTOMATION_TOKENS: &[&str] = &[
+const LIBRARY_TOKENS: &[&str] = &[
     "curl/",
     "wget/",
     "httpie/",
@@ -179,6 +216,13 @@ const AUTOMATION_TOKENS: &[&str] = &[
     "winhttp",
     "postmanruntime",
     "insomnia/",
+];
+
+/// 无头浏览器 / 采集框架 / 扫描器的 UA 片段（小写）。
+///
+/// 与通用 HTTP 库分开：这类工具正常用户几乎不会用来拉订阅，可以单独触发
+/// `crawler_ua`。
+const BOT_FRAMEWORK_TOKENS: &[&str] = &[
     "phantomjs",
     "puppeteer",
     "playwright",
@@ -223,32 +267,41 @@ const BOT_TOKENS: &[&str] = &[
     "yisou",
 ];
 
-/// UA 是否来自脚本 / 爬虫 / 自动化工具。
+/// 归类自动化 UA；普通浏览器、订阅客户端、空 UA 返回 `None`。
 ///
-/// 用于订阅泄露启发式的 `crawler_ua` 原因，**只提醒、不拦截**：命中不代表
-/// 链接一定泄露，也不能作为封禁依据（订阅客户端与 VPN 的 UA 同样可能被伪造）。
-/// `None` / 空串 / 仅空白一律返回 `false`。
-pub fn is_automation(user_agent: Option<&str>) -> bool {
-    let Some(raw) = user_agent else {
-        return false;
-    };
+/// 先判 bot / 无头浏览器，再判通用 HTTP 库：`HeadlessChrome` 同时含
+/// `chrome/` 和 `headless`，顺序反了会被当成普通浏览器或库。
+pub fn automation_kind(user_agent: Option<&str>) -> Option<AutomationKind> {
+    let raw = user_agent?;
     let ua = raw.trim().to_ascii_lowercase();
     if ua.is_empty() {
-        return false;
-    }
-    if ua == "curl" || ua == "wget" {
-        return true;
-    }
-    if AUTOMATION_TOKENS.iter().any(|token| ua.contains(token)) {
-        return true;
+        return None;
     }
     // 裸 `bot` 子串误伤太多（CUBOT 手机、Rebot 等），只认「bot 作为独立
     // 产品名」的形态：`SomeBot/1.0`、`SomeBot`、`bot/1.0`、`bot`。
-    ua == "bot"
+    let bot_like = ua == "bot"
         || ua.starts_with("bot/")
         || ua.contains("bot/")
         || ua.ends_with("bot")
         || BOT_TOKENS.iter().any(|token| ua.contains(token))
+        || BOT_FRAMEWORK_TOKENS.iter().any(|token| ua.contains(token));
+    if bot_like {
+        return Some(AutomationKind::Bot);
+    }
+    if ua == "curl" || ua == "wget" || LIBRARY_TOKENS.iter().any(|token| ua.contains(token)) {
+        return Some(AutomationKind::Library);
+    }
+    None
+}
+
+/// UA 是否来自脚本 / 爬虫 / 自动化工具。
+///
+/// 保留给「只要知道是不是自动化」的调用方；需要区分通用库与真正 bot 时用
+/// [`automation_kind`]。**只提醒、不拦截**：命中不代表链接一定泄露，也不能
+/// 作为封禁依据（订阅客户端与 VPN 的 UA 同样可能被伪造）。
+/// `None` / 空串 / 仅空白一律返回 `false`。
+pub fn is_automation(user_agent: Option<&str>) -> bool {
+    automation_kind(user_agent).is_some()
 }
 
 #[cfg(test)]
@@ -389,6 +442,74 @@ mod tests {
         ] {
             assert!(!is_automation(Some(ua)), "不应判定为自动化：{ua}");
         }
+    }
+
+    #[test]
+    fn automation_kind_separates_generic_libraries_from_bots() {
+        for ua in [
+            "curl/8.5.0",
+            "  CURL/8.5.0  ",
+            "Wget/1.21.4",
+            "python-requests/2.31.0",
+            "okhttp/4.12.0",
+            "axios/1.6.0",
+            "Go-http-client/2.0",
+            "Java/17.0.1",
+            "WinHTTP",
+        ] {
+            assert_eq!(
+                automation_kind(Some(ua)),
+                Some(AutomationKind::Library),
+                "通用库应单独归类：{ua}"
+            );
+        }
+        for ua in [
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 \
+             (KHTML, like Gecko) HeadlessChrome/122.0.0.0 Safari/537.36",
+            "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+            "bingbot/2.0",
+            "Scrapy/2.11.0 (+https://scrapy.org)",
+            "facebookexternalhit/1.1",
+        ] {
+            assert_eq!(
+                automation_kind(Some(ua)),
+                Some(AutomationKind::Bot),
+                "爬虫 / 无头浏览器应单独归类：{ua}"
+            );
+        }
+        assert_eq!(automation_kind(None), None);
+        assert_eq!(automation_kind(Some("   ")), None);
+        assert_eq!(
+            automation_kind(Some(
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) \
+                 AppleWebKit/537.36 Chrome/122.0 Safari/537.36"
+            )),
+            None
+        );
+        assert_eq!(automation_kind(Some("clash-verge/v1.7.7")), None);
+    }
+
+    #[test]
+    fn comparison_key_folds_case_and_ascii_whitespace() {
+        assert_eq!(comparison_key(None), None);
+        assert_eq!(comparison_key(Some("   ")), None);
+        assert_eq!(
+            comparison_key(Some("  Mozilla/5.0\tChrome/122.0 \n")).as_deref(),
+            Some("mozilla/5.0 chrome/122.0")
+        );
+        assert_eq!(
+            comparison_key(Some("mozilla/5.0   CHROME/122.0")).as_deref(),
+            Some("mozilla/5.0 chrome/122.0"),
+            "连续空白折叠成一个空格"
+        );
+        assert_eq!(
+            comparison_key(Some("clash/1.0")),
+            comparison_key(Some(" Clash/1.0 "))
+        );
+        assert_ne!(
+            comparison_key(Some("clash/1.0")),
+            comparison_key(Some("clash/2.0"))
+        );
     }
 
     #[test]

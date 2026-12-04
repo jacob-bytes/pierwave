@@ -1042,10 +1042,15 @@ GET /api/v1/me/security/subscription-alert
 - `multiple_ips`：同一个 **10 分钟**窗口内出现 **3 个及以上不同 IP**（`NULL` /
   空白 IP 不计，同一个 IP 重复拉取只算 1 个）。窗口以每条记录为左端点滑动，
   首尾相差 **600 秒（含）** 仍算同一窗口，601 秒起出窗口。
-- `crawler_ua`：最近 24h 内出现 `pierwave_domain::user_agent::is_automation`
-  判定的脚本/爬虫 UA（curl、wget、python-requests、okhttp、无头浏览器、
-  Googlebot 等主流 bot）。单次拉取必然落在某个 10 分钟窗口内，所以这一条实际
-  等价于「24h 内出现过自动化 UA」。
+- `crawler_ua`：自动化 UA，按类别采用不同阈值：
+  - **通用 HTTP 库 / 命令行工具**（curl、wget、python-requests、python-urllib、
+    okhttp、axios、go-http-client、java、winhttp、postman 等）：用户用脚本正常
+    拉订阅也会命中，**单独出现不计入**；只有同一 **10 分钟**窗口内出现 **2 个及
+    以上不同 IP**（第二个信号）时才计入；
+  - **真正的爬虫 / 无头浏览器**（Googlebot / Bingbot 等搜索引擎 bot、
+    HeadlessChrome、Scrapy、Puppeteer 等）：正常用户不会用这些 UA 拉订阅，
+    **单独出现即计入**。
+  两类在响应里都只表现为 `crawler_ua`，不新增原因值。
 - `datacenter_ip`：**暂不可用、未实现**。本仓库没有 GeoIP / ASN 数据源，也不
   允许用「私有地址 / 机房网段猜测」硬编码来凑一个原因；`reasons` 永远不会
   返回 `datacenter_ip`。等引入真实的 ASN 库（例如离线 MMDB + 定期更新）后再加，
@@ -1078,10 +1083,10 @@ GET /api/v1/me/security/subscription-alert
 - NAT / 公司出口 / 机场共用 IP 会把多人折叠成 1 个 IP，可能漏报；反过来，用户
   自己切 VPN、移动网络切换可能被误报成 `multiple_ips`。
 - UA 可伪造，`crawler_ua` 只说明「请求自称是脚本」，不能证明一定泄露。
-- `crawler_ua` 单独命中就会把级别定为 `warning`：`okhttp/`、`go-http-client`、
-  `java/`、`axios/` 等是通用 HTTP 库的默认 UA，不是爬虫专属；用户偶尔用
-  `curl` 拉一次也会命中。这是刻意的保守告警（宁可多提醒），但属于已知假阳性，
-  产品上若不能接受，应把这些「库默认 UA」降级为 `info` 或要求第二个原因。
+- 通用 HTTP 库（`okhttp/`、`go-http-client`、`java/`、`axios/`、`curl/` 等）的
+  `crawler_ua` 需要同一 10 分钟窗口内的第二个不同 IP，单 IP + curl 不再告警；
+  但同一 NAT 出口下多人共用一个订阅链接时，脚本拉取仍可能触发。真正的 bot /
+  无头浏览器 UA 单独出现就会把级别定为 `warning`，仍可能被伪造。
 - `distinct_ips` 取窗口最大值，不表示 24h 内一共只有这么多 IP。
 
 **这个接口不参与鉴权、限流、封禁或订阅响应**：命中只用于提醒，订阅照常返回。
@@ -1091,11 +1096,12 @@ GET /api/v1/me/security/subscription-alert
 > user's rows from the last 24 hours (no `limit`, no pagination). It flags
 > `multiple_ips` when any sliding 10-minute window (boundary-inclusive: 600s
 > apart still counts, 601s does not) contains at least 3 distinct non-NULL IPs,
-> and `crawler_ua` when any fetch in the 24h lookback has a UA classified by
-> `pierwave_domain::user_agent::is_automation` (curl, wget, python-requests,
-> okhttp, headless browsers, major search bots). Because a single fetch always
-> falls inside some 10-minute window, the latter is effectively "an automation
-> UA appeared within 24h". `reasons` is ordered and deduplicated
+> and `crawler_ua` for automation UAs, split by class: generic HTTP libraries
+> (curl, wget, python-requests, okhttp, axios, go-http-client, java, winhttp,
+> postman, ...) only count when the same 10-minute window also contains at least
+> two distinct IPs, while real crawlers / headless browsers (search-engine bots,
+> HeadlessChrome, Scrapy, Puppeteer, ...) count on their own. Both classes map
+> to the single `crawler_ua` reason. `reasons` is ordered and deduplicated
 > (`multiple_ips` first), `suspected` is true when `reasons` is non-empty, and
 > `level` is `warning` if any reason is warning (currently both are) else
 > `info`. `distinct_ips` is the maximum distinct IP count in any single 10-minute
@@ -1111,11 +1117,10 @@ GET /api/v1/me/security/subscription-alert
 > only the latest 200 rows per user are retained, so a very chatty user may lose
 > older rows before the 24h window expires; NAT/shared egress can hide multiple
 > IPs, while VPN or mobile-network switching can produce a false positive;
-> `crawler_ua` only reflects a self-declared UA and cannot prove a leak. A single
-> library UA is also enough to set `level: warning`: `okhttp/`,
-> `go-http-client`, `java/`, `axios/` etc. are default UAs of generic HTTP
-> libraries, not crawler-only, and a one-off `curl` fetch also hits. That is a
-> deliberately conservative alert and a known false positive; if that is not
-> acceptable, downgrade library UAs to `info` or require a second reason. This
-> endpoint never feeds authentication, rate limiting, bans, or the subscription
-> response itself — it only advises.
+> `crawler_ua` only reflects a self-declared UA and cannot prove a leak. Generic
+> HTTP library UAs (`okhttp/`, `go-http-client`, `java/`, `axios/`, `curl/`, ...)
+> require a second distinct IP in the same 10-minute window, so a single-IP curl
+> no longer warns; the same NAT egress sharing one subscription can still
+> trigger it. A real bot / headless UA still sets `level: warning` on its own and
+> can always be spoofed. This endpoint never feeds authentication, rate limiting,
+> bans, or the subscription response itself — it only advises.

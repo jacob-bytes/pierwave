@@ -2479,10 +2479,11 @@ mod tests {
         assert_eq!(body["fetch_count"], 2);
     }
 
-    /// 脚本 / 爬虫 UA（curl、python-requests）触发 `crawler_ua`；普通浏览器不触发。
+    /// 单 IP + 通用 HTTP 库 UA（curl、python-requests）不再单独告警：
+    /// 正常用户用脚本拉订阅不应被误报。普通浏览器同样不触发。
     #[tokio::test]
-    async fn subscription_alert_flags_automation_user_agents() {
-        for (ua, expected) in [("curl/8.5.0", true), ("python-requests/2.31.0", true)] {
+    async fn subscription_alert_does_not_flag_single_ip_library_user_agents() {
+        for ua in ["curl/8.5.0", "python-requests/2.31.0", "okhttp/4.12.0"] {
             let (app, state, cookie, alice_id) = setup().await;
             let now = repo::now();
             record_fetch(&state, &alice_id, now - 100, Some("203.0.113.9"), Some(ua)).await;
@@ -2494,8 +2495,10 @@ mod tests {
             )
             .await;
             assert_eq!(status, StatusCode::OK, "{body}");
-            assert_eq!(body["suspected"], expected, "UA={ua}：{body}");
-            assert_eq!(body["reasons"], json!(["crawler_ua"]), "UA={ua}");
+            assert_eq!(body["suspected"], false, "单 IP + {ua} 不应告警：{body}");
+            assert_eq!(body["level"], "info", "UA={ua}");
+            assert_eq!(body["reasons"], json!([]), "UA={ua}");
+            assert_eq!(body["distinct_ips"], 1);
         }
 
         let (app, state, cookie, alice_id) = setup().await;
@@ -2517,6 +2520,96 @@ mod tests {
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(body["suspected"], false, "普通浏览器不应触发：{body}");
         assert_eq!(body["reasons"], json!([]));
+    }
+
+    /// 同一 10 分钟窗口内出现第二个 IP 时，通用 HTTP 库 UA 才计入 `crawler_ua`。
+    #[tokio::test]
+    async fn subscription_alert_flags_library_user_agent_with_two_ips() {
+        let (app, state, cookie, alice_id) = setup().await;
+        let now = repo::now();
+        record_fetch(
+            &state,
+            &alice_id,
+            now - 300,
+            Some("203.0.113.1"),
+            Some("curl/8.5.0"),
+        )
+        .await;
+        record_fetch(
+            &state,
+            &alice_id,
+            now - 100,
+            Some("203.0.113.2"),
+            Some(BROWSER_UA),
+        )
+        .await;
+
+        let (status, body) = get(
+            &app,
+            Some(&cookie),
+            "/api/v1/me/security/subscription-alert",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["suspected"], true);
+        assert_eq!(body["level"], "warning");
+        assert_eq!(body["reasons"], json!(["crawler_ua"]));
+        assert_eq!(body["distinct_ips"], 2);
+        assert_eq!(body["fetch_count"], 2);
+
+        // 第二个 IP 落在 10 分钟窗口之外 → 不满足第二信号。
+        let (app, state, cookie, alice_id) = setup().await;
+        let now = repo::now();
+        record_fetch(
+            &state,
+            &alice_id,
+            now - 800,
+            Some("203.0.113.1"),
+            Some("curl/8.5.0"),
+        )
+        .await;
+        record_fetch(
+            &state,
+            &alice_id,
+            now - 199,
+            Some("203.0.113.2"),
+            Some(BROWSER_UA),
+        )
+        .await;
+        let (status, body) = get(
+            &app,
+            Some(&cookie),
+            "/api/v1/me/security/subscription-alert",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["suspected"], false, "第二信号必须在同一窗口：{body}");
+        assert_eq!(body["reasons"], json!([]));
+    }
+
+    /// 真正的 bot / 无头浏览器 UA 单独出现就触发 `crawler_ua`。
+    #[tokio::test]
+    async fn subscription_alert_flags_bot_or_headless_user_agent_alone() {
+        for ua in [
+            "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 \
+             (KHTML, like Gecko) HeadlessChrome/122.0.0.0 Safari/537.36",
+        ] {
+            let (app, state, cookie, alice_id) = setup().await;
+            let now = repo::now();
+            record_fetch(&state, &alice_id, now - 100, Some("203.0.113.9"), Some(ua)).await;
+
+            let (status, body) = get(
+                &app,
+                Some(&cookie),
+                "/api/v1/me/security/subscription-alert",
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            assert_eq!(body["suspected"], true, "UA={ua}：{body}");
+            assert_eq!(body["level"], "warning", "UA={ua}");
+            assert_eq!(body["reasons"], json!(["crawler_ua"]), "UA={ua}");
+        }
     }
 
     /// 3 个 IP 但不在同一个 10 分钟窗口内 → 不触发。

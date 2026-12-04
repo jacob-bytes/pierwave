@@ -1329,13 +1329,34 @@ pub mod login_events {
     ///
     /// `is_new_ip` 由调用方从 [`super::login_ips::record`] 的返回值传入，
     /// 这里不做二次推断——裁剪后历史里可能已经找不到首次出现的那条。
+    ///
+    /// `is_new_device` 在写入事务里判定：把该用户已有历史中的 UA 与本次 UA 都
+    /// 归一化（大小写 / 空白）后比较，此前没出现过才算新设备。空 UA / 仅空白
+    /// 永远不算——否则所有无 UA 的登录都会被标成新设备。判定只看保留中的历史
+    /// （每用户最近 [`MAX_PER_USER`] 条），更早的记录被裁掉后同一 UA 可能再次
+    /// 被判为首见，这与 `is_new_ip` 由 `login_ips` 永久去重的口径不同。
     pub async fn record(pool: &SqlitePool, input: NewLoginEvent<'_>) -> anyhow::Result<String> {
         let id = Uuid::now_v7().to_string();
         let mut tx = WriteTx::begin(pool).await?;
+        let is_new_device = match crate::user_agent::comparison_key(input.user_agent) {
+            None => false,
+            Some(key) => {
+                let seen: Vec<Option<String>> =
+                    sqlx::query_scalar("SELECT user_agent FROM login_events WHERE user_id = ?")
+                        .bind(input.user_id)
+                        .fetch_all(tx.conn())
+                        .await?;
+                !seen.iter().any(|stored| {
+                    crate::user_agent::comparison_key(stored.as_deref()).as_deref()
+                        == Some(key.as_str())
+                })
+            }
+        };
         sqlx::query(
             "INSERT INTO login_events
-                 (id, user_id, ip, user_agent, browser, os, is_new_ip, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                 (id, user_id, ip, user_agent, browser, os, is_new_ip, is_new_device,
+                  created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(&id)
         .bind(input.user_id)
@@ -1344,6 +1365,7 @@ pub mod login_events {
         .bind(input.browser)
         .bind(input.os)
         .bind(input.is_new_ip)
+        .bind(is_new_device)
         .bind(input.created_at)
         .execute(tx.conn())
         .await?;
@@ -1380,7 +1402,8 @@ pub mod login_events {
     ) -> anyhow::Result<Vec<LoginEvent>> {
         let limit = limit.clamp(1, MAX_PER_USER);
         Ok(sqlx::query_as::<_, LoginEvent>(
-            "SELECT id, user_id, ip, user_agent, browser, os, is_new_ip, created_at
+            "SELECT id, user_id, ip, user_agent, browser, os, is_new_ip,
+                    is_new_device, created_at
              FROM login_events
              WHERE user_id = ?
              ORDER BY created_at DESC, rowid DESC
@@ -1480,6 +1503,110 @@ pub mod login_events {
             assert!(items[0].is_new_ip);
             assert_eq!(items[1].browser, "Chrome");
             assert!(!items[1].is_new_ip);
+        }
+
+        #[tokio::test]
+        async fn marks_new_device_once_per_normalized_user_agent() {
+            let (pool, alice, _bob) = setup().await;
+            let chrome = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/122.0";
+            for (user_agent, at) in [
+                // 首次出现 → 新设备。
+                (Some(chrome), 100_i64),
+                // 大小写与首尾 / 连续空白不同，归一后仍是同一设备。
+                (
+                    Some("  mozilla/5.0   (macintosh; intel mac os x 10_15_7) chrome/122.0 "),
+                    101,
+                ),
+                // 不同 UA → 新设备。
+                (Some("curl/8.5.0"), 102),
+                // 空 UA / 仅空白 / NULL 永远不算新设备。
+                (Some(""), 103),
+                (Some("   "), 104),
+                (None, 105),
+            ] {
+                record(
+                    &pool,
+                    NewLoginEvent {
+                        user_id: &alice,
+                        ip: None,
+                        user_agent,
+                        browser: "other",
+                        os: "other",
+                        is_new_ip: false,
+                        created_at: at,
+                    },
+                )
+                .await
+                .unwrap();
+            }
+
+            let items = list_for_user(&pool, &alice, 10).await.unwrap();
+            let flags: Vec<(i64, bool)> = items
+                .iter()
+                .map(|item| (item.created_at, item.is_new_device))
+                .collect();
+            assert_eq!(
+                flags,
+                vec![
+                    (105, false),
+                    (104, false),
+                    (103, false),
+                    (102, true),
+                    (101, false),
+                    (100, true),
+                ],
+                "只有首次出现的非空 UA 是新设备"
+            );
+        }
+
+        #[tokio::test]
+        async fn new_device_flag_is_scoped_to_one_user() {
+            let (pool, alice, bob) = setup().await;
+            let chrome = "Mozilla/5.0 Chrome/122.0";
+            for user_id in [&alice, &bob] {
+                record(
+                    &pool,
+                    NewLoginEvent {
+                        user_id,
+                        ip: None,
+                        user_agent: Some(chrome),
+                        browser: "Chrome",
+                        os: "other",
+                        is_new_ip: false,
+                        created_at: 100,
+                    },
+                )
+                .await
+                .unwrap();
+            }
+
+            assert!(
+                list_for_user(&pool, &alice, 10).await.unwrap()[0].is_new_device,
+                "alice 第一次用该 UA"
+            );
+            assert!(
+                list_for_user(&pool, &bob, 10).await.unwrap()[0].is_new_device,
+                "bob 自己的首次不能被 alice 的历史影响"
+            );
+
+            // bob 自己重复同一 UA（大小写 / 空白归一）不再是新设备；该判定
+            // 只读 bob 自己的历史。
+            record(
+                &pool,
+                NewLoginEvent {
+                    user_id: &bob,
+                    ip: None,
+                    user_agent: Some("  MOZILLA/5.0   chrome/122.0 "),
+                    browser: "Chrome",
+                    os: "other",
+                    is_new_ip: false,
+                    created_at: 101,
+                },
+            )
+            .await
+            .unwrap();
+            let bob_items = list_for_user(&pool, &bob, 10).await.unwrap();
+            assert!(!bob_items[0].is_new_device);
         }
 
         #[tokio::test]

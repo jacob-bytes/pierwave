@@ -61,10 +61,14 @@ pub struct LoginRecord {
     pub created_at: i64,
 }
 
-/// 一次成功登录的明细（迁移 0071）；用户端登录历史直接按它组装响应。
+/// 一次成功登录的明细（迁移 0071 / 0074）；用户端登录历史直接按它组装响应。
 ///
 /// `is_new_ip` 是 `login_ips::record` 的返回值（该用户第一次从这个 IP 登录），
 /// 不根据历史行反推：保留期只有 200 条，反推会在裁剪后误判。
+///
+/// `is_new_device` 自迁移 0074 起是表里的列：写入时由
+/// [`crate::repo::login_events::record`] 按「该用户此前是否出现过归一化后相同
+/// 的 UA」判定（大小写 / 空白归一，空 UA 不算新设备），列表直接读取。
 #[derive(Debug, Clone, FromRow)]
 pub struct LoginEvent {
     pub id: String,
@@ -76,6 +80,7 @@ pub struct LoginEvent {
     /// `macOS` / `Windows` / `Linux` / `iOS` / `Android` / `other`。
     pub os: String,
     pub is_new_ip: bool,
+    pub is_new_device: bool,
     pub created_at: i64,
 }
 

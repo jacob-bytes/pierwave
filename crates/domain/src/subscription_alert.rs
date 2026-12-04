@@ -5,19 +5,29 @@
 //!
 //! - `multiple_ips`：任意一个 10 分钟窗口内出现 **3 个及以上不同 IP**（`NULL`
 //!   不计）。窗口以事件为左端点滑动，端点差 `<= 600s` 算同一窗口；
-//! - `crawler_ua`：同一个 24 小时范围内出现 [`crate::user_agent::is_automation`]
-//!   判定的脚本 / 爬虫 UA。单次拉取必然落在某个 10 分钟窗口内，所以实际等价于
-//!   「24h 内出现过自动化 UA」；
+//! - `crawler_ua`：分成两类，阈值不同（响应里都只表现为 `crawler_ua`）：
+//!   * 通用 HTTP 库 / 命令行工具（curl、wget、python-requests、okhttp、
+//!     axios、go-http-client、java、winhttp 等）：用户用脚本正常拉订阅也会
+//!     命中，单独出现**不计入**；只有同一 10 分钟窗口内出现 **2 个及以上不同
+//!     IP**（第二个信号）时才计入；
+//!   * 真正的爬虫 / 无头浏览器（搜索引擎 bot、HeadlessChrome、Scrapy 等）：
+//!     正常用户不会用，单独出现即计入。
 //! - `datacenter_ip`：**暂不实现**。仓库没有 GeoIP / ASN 数据源，也不允许用
 //!   「私有地址 / 机房网段猜测」硬编码；详见 `docs/SUBSCRIBE.md` 第 9 节。
 //!
 //! English: pure, explainable subscription-leak heuristics. It only flags; it
-//! never blocks, rate-limits or bans. `datacenter_ip` is intentionally not
-//! implemented because this repository has no GeoIP/ASN data source.
+//! never blocks, rate-limits or bans. `crawler_ua` splits automation UAs into
+//! two classes: generic HTTP libraries (curl, wget, python-requests, okhttp,
+//! axios, go-http-client, java, winhttp, ...) only count when the same
+//! 10-minute window also contains at least two distinct IPs, while real
+//! crawlers / headless browsers (search-engine bots, HeadlessChrome, Scrapy,
+//! ...) count on their own. The API still reports the single `crawler_ua`
+//! reason. `datacenter_ip` is intentionally not implemented because this
+//! repository has no GeoIP/ASN data source.
 
 use std::collections::HashSet;
 
-use crate::user_agent;
+use crate::user_agent::{self, AutomationKind};
 
 /// 判定窗口：10 分钟。
 pub const WINDOW_SECS: i64 = 10 * 60;
@@ -107,42 +117,55 @@ pub fn evaluate(now: i64, events: &[FetchEvent<'_>]) -> SubscriptionAlert {
         .filter(|event| event.fetched_at >= since && event.fetched_at <= now)
         .collect();
 
-    // 同一窗口内按 IP 去重；NULL / 空白 IP 不参与 `multiple_ips`。
-    let mut timed: Vec<(i64, &str)> = recent
+    // 每个事件保留时间、非空 IP 与 UA 类别。空 IP 的事件不计入 IP 去重，
+    // 但仍落在窗口内、仍可提供 `crawler_ua` 的 UA 信号。
+    let mut timed: Vec<(i64, Option<&str>, Option<AutomationKind>)> = recent
         .iter()
-        .filter_map(|event| {
-            let ip = event.ip?.trim();
-            if ip.is_empty() {
-                None
-            } else {
-                Some((event.fetched_at, ip))
-            }
+        .map(|event| {
+            let ip = event.ip.map(str::trim).filter(|ip| !ip.is_empty());
+            (
+                event.fetched_at,
+                ip,
+                user_agent::automation_kind(event.user_agent),
+            )
         })
         .collect();
-    timed.sort_by_key(|(fetched_at, _)| *fetched_at);
+    timed.sort_by_key(|(fetched_at, _, _)| *fetched_at);
 
     // 最多 200 行（每用户保留上限），O(n²) 足够；窗口左端点取事件时间即可
-    // 覆盖最优解（任意最优窗口都可以平移到它的第一个事件上）。
+    // 覆盖最优解（任意最优窗口都可以平移到它的第一个事件上）。同时记录
+    // 「窗口内是否有通用 HTTP 库 UA」：这类 UA 需要窗口里第二个不同 IP。
     let mut distinct_ips = 0;
-    for (start, &(start_at, _)) in timed.iter().enumerate() {
+    let mut library_with_second_ip = false;
+    for (start, &(start_at, _, _)) in timed.iter().enumerate() {
         let mut ips = HashSet::new();
-        for &(fetched_at, ip) in &timed[start..] {
+        let mut has_library = false;
+        for &(fetched_at, ip, kind) in &timed[start..] {
             if fetched_at - start_at > WINDOW_SECS {
                 break;
             }
-            ips.insert(ip);
+            if let Some(ip) = ip {
+                ips.insert(ip);
+            }
+            if kind == Some(AutomationKind::Library) {
+                has_library = true;
+            }
         }
         distinct_ips = distinct_ips.max(ips.len());
+        if has_library && ips.len() >= 2 {
+            library_with_second_ip = true;
+        }
     }
+
+    let has_bot = recent
+        .iter()
+        .any(|event| user_agent::automation_kind(event.user_agent) == Some(AutomationKind::Bot));
 
     let mut reasons = Vec::new();
     if distinct_ips >= MULTIPLE_IPS_THRESHOLD {
         reasons.push(Reason::MultipleIps);
     }
-    if recent
-        .iter()
-        .any(|event| user_agent::is_automation(event.user_agent))
-    {
+    if has_bot || library_with_second_ip {
         reasons.push(Reason::CrawlerUa);
     }
 
@@ -253,15 +276,61 @@ mod tests {
     }
 
     #[test]
-    fn crawler_user_agent_triggers_crawler_ua() {
+    fn a_single_generic_library_user_agent_does_not_trigger() {
         for ua in [
             "curl/8.5.0",
             "python-requests/2.31.0",
             "okhttp/4.12.0",
             "  CURL/8.5.0  ",
+            "Go-http-client/2.0",
         ] {
             let alert = evaluate(NOW, &[event(NOW - 100, Some("203.0.113.1"), Some(ua))]);
-            assert!(alert.suspected, "UA 应触发：{ua}");
+            assert!(
+                !alert.suspected,
+                "通用 HTTP 库单 IP 不告警（UA={ua}）：{alert:?}"
+            );
+            assert_eq!(alert.level, Level::Info);
+            assert!(alert.reasons.is_empty(), "UA={ua}");
+            assert_eq!(alert.distinct_ips, 1);
+        }
+    }
+
+    #[test]
+    fn generic_library_with_a_second_ip_in_the_window_triggers() {
+        let events = [
+            event(NOW - 300, Some("203.0.113.1"), Some("curl/8.5.0")),
+            event(NOW - 100, Some("203.0.113.2"), browser_ua()),
+        ];
+        let alert = evaluate(NOW, &events);
+        assert!(alert.suspected);
+        assert_eq!(alert.level, Level::Warning);
+        assert_eq!(alert.reasons, vec![Reason::CrawlerUa]);
+        assert_eq!(alert.distinct_ips, 2);
+    }
+
+    #[test]
+    fn generic_library_needs_the_second_ip_in_the_same_window() {
+        // 两个 IP 相隔 601 秒，任何 10 分钟窗口都只含一个 IP。
+        let events = [
+            event(NOW - 800, Some("203.0.113.1"), Some("curl/8.5.0")),
+            event(NOW - 199, Some("203.0.113.2"), browser_ua()),
+        ];
+        let alert = evaluate(NOW, &events);
+        assert!(!alert.suspected, "第二个 IP 不在同一窗口内：{alert:?}");
+        assert_eq!(alert.distinct_ips, 1);
+    }
+
+    #[test]
+    fn bot_and_headless_user_agents_trigger_on_their_own() {
+        for ua in [
+            "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+            "bingbot/2.0",
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 \
+             (KHTML, like Gecko) HeadlessChrome/122.0.0.0 Safari/537.36",
+            "Scrapy/2.11.0 (+https://scrapy.org)",
+        ] {
+            let alert = evaluate(NOW, &[event(NOW - 100, Some("203.0.113.1"), Some(ua))]);
+            assert!(alert.suspected, "爬虫 / 无头浏览器应单独触发：{ua}");
             assert_eq!(alert.level, Level::Warning);
             assert_eq!(
                 alert.reasons,

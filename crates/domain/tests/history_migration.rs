@@ -1,16 +1,18 @@
-//! 迁移 0070 / 0071 / 0072 的兼容性测试。
+//! 迁移 0070 / 0071 / 0072 / 0074 的兼容性测试。
 //!
 //! 两张表都是「只追加」：升级前已有的用户、会话、审计与 `login_ips` 必须原样
 //! 可读；新表为空且可写；已保存的 `alert_events` 列表按 0057 的同一套规则追加
 //! 新事件，显式空列表保持为空。0072 追加 `is_new_client` 列并回填「每个
-//! (user_id, client) 的首行」。
+//! (user_id, client) 的首行」，0074 追加 `is_new_device` 列并回填「每个
+//! (user_id, 归一化 UA) 的首行」。
 //!
-//! English: compatibility tests for migrations 0070/0071/0072. Both tables are
-//! append-only: pre-existing users, sessions, audit rows and `login_ips` stay
-//! readable, the new tables start empty and accept writes, and a stored
+//! English: compatibility tests for migrations 0070/0071/0072/0074. Both tables
+//! are append-only: pre-existing users, sessions, audit rows and `login_ips`
+//! stay readable, the new tables start empty and accept writes, and a stored
 //! `alert_events` list gets the new event appended while an explicitly empty
 //! list stays empty. Migration 0072 appends `is_new_client` and backfills the
-//! first row per `(user_id, client)`.
+//! first row per `(user_id, client)`; 0074 appends `is_new_device` and backfills
+//! the first row per `(user_id, normalized user agent)`.
 
 use pierwave_domain::{repo, Db, MIGRATOR};
 
@@ -91,6 +93,7 @@ async fn upgrade_keeps_existing_rows_readable_and_starts_history_empty() {
     apply_version(&db, 70).await;
     apply_version(&db, 71).await;
     apply_version(&db, 72).await;
+    apply_version(&db, 74).await;
 
     // 旧数据全部仍然可读，且内容没有被迁移改写。
     let loaded = repo::users::find_by_username(&db.pool, "legacy")
@@ -318,4 +321,190 @@ async fn migration_0072_backfills_the_first_row_per_client() {
     )
     .await
     .unwrap());
+}
+
+async fn insert_legacy_login_event(
+    db: &Db,
+    id: &str,
+    user_id: &str,
+    user_agent: Option<&str>,
+    created_at: i64,
+) {
+    sqlx::query(
+        "INSERT INTO login_events
+             (id, user_id, ip, user_agent, browser, os, is_new_ip, created_at)
+         VALUES (?, ?, '203.0.113.7', ?, 'other', 'other', 0, ?)",
+    )
+    .bind(id)
+    .bind(user_id)
+    .bind(user_agent)
+    .bind(created_at)
+    .execute(&db.pool)
+    .await
+    .unwrap();
+}
+
+/// 迁移 0074：为 0071 时期的数据回填 `is_new_device`。
+///
+/// 「首见」按 `(user_id, 归一化 UA)` 分组内的 `(created_at, rowid)` 排序确定；
+/// 大小写与连续空白归一后相同算同一设备；空 UA / NULL 不置 1；不同用户互不
+/// 影响。升级后的写入路径复用同一判定。
+#[tokio::test]
+async fn migration_0074_backfills_new_device_per_normalized_user_agent() {
+    let (db, user) = legacy_db().await;
+    let bob = repo::users::create(
+        &db.pool,
+        repo::users::NewUser {
+            username: "bob".into(),
+            password: "password123".into(),
+            role: "user".into(),
+            quota_bytes: None,
+            rule_template_id: None,
+            subscription_template_id: None,
+        },
+    )
+    .await
+    .unwrap();
+    apply_version(&db, 71).await;
+
+    let chrome = "Mozilla/5.0 (Macintosh) Chrome/122.0";
+    // 0071 时期的数据：首行、大小写变体、空白变体、同一秒的第二行、空 UA、
+    // NULL UA、另一个 UA，以及另一个用户的相同 UA。
+    insert_legacy_login_event(&db, "chrome-100", &user.id, Some(chrome), 100).await;
+    insert_legacy_login_event(
+        &db,
+        "chrome-100b",
+        &user.id,
+        Some("mozilla/5.0 (macintosh) chrome/122.0"),
+        100,
+    )
+    .await;
+    insert_legacy_login_event(
+        &db,
+        "chrome-200",
+        &user.id,
+        Some("  Mozilla/5.0   (Macintosh)   Chrome/122.0 "),
+        200,
+    )
+    .await;
+    insert_legacy_login_event(&db, "empty-300", &user.id, Some(""), 300).await;
+    insert_legacy_login_event(&db, "blank-400", &user.id, Some("   "), 400).await;
+    insert_legacy_login_event(&db, "null-500", &user.id, None, 500).await;
+    insert_legacy_login_event(&db, "curl-600", &user.id, Some("curl/8.5.0"), 600).await;
+    insert_legacy_login_event(&db, "bob-700", &bob.id, Some(chrome), 700).await;
+
+    // 升级前表里没有该列。
+    let columns: Vec<String> =
+        sqlx::query_scalar("SELECT name FROM pragma_table_info('login_events')")
+            .fetch_all(&db.pool)
+            .await
+            .unwrap();
+    assert!(!columns.iter().any(|name| name == "is_new_device"));
+
+    apply_version(&db, 74).await;
+
+    let rows: Vec<(String, i64, i64)> = sqlx::query_as(
+        "SELECT id, created_at, is_new_device
+         FROM login_events
+         WHERE user_id = ?
+         ORDER BY created_at, rowid",
+    )
+    .bind(&user.id)
+    .fetch_all(&db.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        rows,
+        vec![
+            ("chrome-100".into(), 100, 1),
+            ("chrome-100b".into(), 100, 0),
+            ("chrome-200".into(), 200, 0),
+            ("empty-300".into(), 300, 0),
+            ("blank-400".into(), 400, 0),
+            ("null-500".into(), 500, 0),
+            ("curl-600".into(), 600, 1),
+        ],
+        "只有归一化后首次出现的非空 UA 是新设备，空 UA 一律不置"
+    );
+
+    let bob_rows: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT id, is_new_device FROM login_events WHERE user_id = ? ORDER BY created_at",
+    )
+    .bind(&bob.id)
+    .fetch_all(&db.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        bob_rows,
+        vec![("bob-700".into(), 1)],
+        "同一 UA 在别的用户那里出现过，不影响本人首见"
+    );
+
+    // 升级后写入路径复用同一判定：已出现过的 UA 不再是新设备，新 UA 是。
+    repo::login_events::record(
+        &db.pool,
+        repo::login_events::NewLoginEvent {
+            user_id: &user.id,
+            ip: Some("203.0.113.7"),
+            user_agent: Some("MOZILLA/5.0 (MACINTOSH) CHROME/122.0"),
+            browser: "Chrome",
+            os: "other",
+            is_new_ip: false,
+            created_at: 800,
+        },
+    )
+    .await
+    .unwrap();
+    repo::login_events::record(
+        &db.pool,
+        repo::login_events::NewLoginEvent {
+            user_id: &user.id,
+            ip: Some("203.0.113.7"),
+            user_agent: Some("Safari/17.0"),
+            browser: "Safari",
+            os: "other",
+            is_new_ip: false,
+            created_at: 801,
+        },
+    )
+    .await
+    .unwrap();
+    repo::login_events::record(
+        &db.pool,
+        repo::login_events::NewLoginEvent {
+            user_id: &user.id,
+            ip: Some("203.0.113.7"),
+            user_agent: None,
+            browser: "other",
+            os: "other",
+            is_new_ip: false,
+            created_at: 802,
+        },
+    )
+    .await
+    .unwrap();
+
+    let items = repo::login_events::list_for_user(&db.pool, &user.id, 10)
+        .await
+        .unwrap();
+    let flags: Vec<(i64, bool)> = items
+        .iter()
+        .map(|item| (item.created_at, item.is_new_device))
+        .collect();
+    assert_eq!(
+        flags,
+        vec![
+            (802, false),
+            (801, true),
+            (800, false),
+            (600, true),
+            (500, false),
+            (400, false),
+            (300, false),
+            (200, false),
+            (100, false),
+            (100, true),
+        ],
+        "写入路径与回填口径一致：重复 UA / 空 UA 不是新设备"
+    );
 }

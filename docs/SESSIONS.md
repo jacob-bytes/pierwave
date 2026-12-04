@@ -1,8 +1,8 @@
 # 登录设备与登录审计 / Sign-in devices and login audit
 
 本文档说明「登录设备（会话）」与「登录审计 / 异常提醒 / 登录历史」三份能力，
-对应迁移 `0057_sessions_login_audit.sql` 与 `0071_login_events.sql`。中文在前，
-English follows.
+对应迁移 `0057_sessions_login_audit.sql`、`0071_login_events.sql` 与
+`0074_login_events_is_new_device.sql`。中文在前，English follows.
 
 ## 1. 数据模型 / Data model
 
@@ -69,6 +69,35 @@ with no heavy UA-parser dependency; unknown values fall back to `other`. Each
 user keeps the latest 200 rows, pruned on write. A failed write only logs a
 warning and never blocks sign-in.
 
+### 1.2 新设备标记（迁移 0074）/ New-device flag (migration 0074)
+
+迁移 0074 只给 `login_events` 追加一列：
+
+```sql
+ALTER TABLE login_events ADD COLUMN is_new_device INTEGER NOT NULL DEFAULT 0;
+```
+
+- 登录成功写历史时判定：该用户此前是否出现过**归一化后**相同的 `user_agent`。
+  归一化折叠 ASCII 大小写与空白（首尾、连续空白）；
+- 首次出现 → `1`，之后 → `0`；空 UA / 仅空白 / `NULL` 永远为 `0`，避免所有
+  没有 UA 的登录都被标成新设备；
+- 判定只看该用户仍然保留的历史（最近 200 条）。更早的记录被裁掉后，同一 UA
+  可能再次被判为首见；这与 `is_new_ip` 由 `login_ips` 永久去重的口径不同；
+- 历史回填按 `(user_id, 归一化 user_agent)` 分组，组内 `(created_at, rowid)`
+  第一行置 `1`，空 UA 不置；
+- `GET /api/v1/me/login-history` 每项返回 `is_new_device: boolean`。
+
+English: migration 0074 only appends `is_new_device` to `login_events`. A
+successful sign-in is flagged 1 when the user had not previously used the same
+user agent after normalization (ASCII case folded; leading/trailing and repeated
+whitespace collapsed); empty/blank/NULL UAs are always 0 so UA-less sign-ins are
+never labeled as new devices. The check only sees the retained 200-row history,
+so a UA whose earlier rows were pruned can be flagged again; unlike `is_new_ip`,
+which is deduplicated forever by `login_ips`. The backfill marks the first row
+per `(user_id, normalized user agent)` ordered by `(created_at, rowid)` and
+leaves blank UAs at 0. `GET /api/v1/me/login-history` now returns
+`is_new_device: boolean` on every item.
+
 **迁移兼容 / Migration compatibility**：已有非空 `alert_events` 会追加两个新事件
 （默认开启）；显式保存过空列表的实例保持为空（管理员明确关闭了全部告警）；
 从未保存过事件列表的实例直接读取新的默认值，不需要写库。
@@ -115,7 +144,8 @@ warning and never blocks sign-in.
       "user_agent": "Mozilla/5.0 ... Chrome/122.0 Safari/537.36",
       "browser": "Chrome",
       "os": "macOS",
-      "is_new_ip": true
+      "is_new_ip": true,
+      "is_new_device": true
     }
   ]
 }
@@ -125,7 +155,7 @@ warning and never blocks sign-in.
 错误码 `query.limit_invalid` / `query.limit_out_of_range`，params 带 `min` /
 `max`）；没有记录时返回 `{"items": []}`。与 `/api/v1/me/logins` 并存：后者是审计
 表里的「最近 5 条成功登录」，前者是迁移 0071 起可配置条数的完整明细（含浏览器 /
-系统 / 新 IP 标记）。
+系统 / 新 IP 与 0074 起的新设备标记）。
 
 ## 4. 审计 / Audit
 
@@ -253,14 +283,17 @@ never the password. The audit API and panel remain admin-only; regular users
 can see their own last five successful sign-ins via `/api/v1/me/logins`.
 
 Migration 0071 adds `login_events`; every successful sign-in appends one row and
-each user keeps the latest 200. `GET /api/v1/me/login-history?limit=50` returns
-`{ "items": [{ "id", "at", "ip", "user_agent", "browser", "os", "is_new_ip" }] }`
+each user keeps the latest 200. Migration 0074 appends `is_new_device`, set when
+the normalized user agent had not appeared for that user before (blank UAs are
+never new devices) and backfilled for the first row per normalized UA.
+`GET /api/v1/me/login-history?limit=50` returns
+`{ "items": [{ "id", "at", "ip", "user_agent", "browser", "os", "is_new_ip", "is_new_device" }] }`
 for the session user only, newest first. `limit` defaults to 50; non-integers and
 values outside `1..=100` return 400 (no silent clamping) with
 `query.limit_invalid` / `query.limit_out_of_range` and `min` / `max` params. The
 older `/api/v1/me/logins` endpoint still returns the last five successful
 sign-ins from the audit log; the new endpoint returns the full history with
-browser/OS and the new-IP flag parsed server-side.
+browser/OS and the new-IP / new-device flags parsed server-side.
 
 `login_failed` fires once when the same username reaches `login_max_attempts`
 (default 5) consecutive failures within 10 minutes, then respects the channel

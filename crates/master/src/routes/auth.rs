@@ -1052,13 +1052,16 @@ mod tests {
         assert_eq!(history[0].browser, "curl");
         assert_eq!(history[0].os, "other");
         assert!(history[0].is_new_ip);
+        assert!(history[0].is_new_device, "curl 是首次出现的设备 UA");
         assert_eq!(history[1].ip.as_deref(), Some("203.0.113.90"));
         assert_eq!(history[1].browser, "Safari");
         assert_eq!(history[1].os, "iOS");
         assert!(!history[1].is_new_ip, "同一 IP 第二次登录不是新 IP");
+        assert!(history[1].is_new_device, "Safari 是首次出现的设备 UA");
         assert_eq!(history[2].browser, "Chrome");
         assert_eq!(history[2].os, "Windows");
         assert!(history[2].is_new_ip);
+        assert!(history[2].is_new_device, "Chrome 是首次出现的设备 UA");
         assert!(history[2]
             .user_agent
             .as_deref()
