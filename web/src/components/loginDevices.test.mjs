@@ -15,6 +15,20 @@ const list = read("components/me/AccountActivityList.tsx");
 const adminList = read("components/sessions/SessionList.tsx");
 const queries = read("lib/queries.ts");
 const protect = read("lib/oneClickProtect.ts");
+const resetDialog = read("components/me/ResetSubscriptionDialog.tsx");
+
+test("any successful reset dismisses the now-stale leak warning", () => {
+  // 订阅页与预警条共用同一个确认框：旧链接失效后，「可能被他人使用」
+  // 说的是刚被替换掉的链接，本次会话内不应再出现。
+  assert.match(
+    resetDialog,
+    /dismissSubscriptionAlertForSession\(undefined, username\)/,
+  );
+  // 账户动态卡仍要把本地 state 收起，避免等待重新拉取时闪回。
+  assert.match(card, /onResetSuccess=\{\(\) => setAlertDismissed\(true\)\}/);
+  // 预警条重置成功后该条提示会消失，焦点回退到卡头的「一键防护」。
+  assert.match(card, /resetFocus\.restore\(protectButtonRef\.current\)/);
+});
 
 test("the member timeline protects the current session", () => {
   // 当前设备行只展示、不渲染退出按钮；管理端共享列表的行为不变。

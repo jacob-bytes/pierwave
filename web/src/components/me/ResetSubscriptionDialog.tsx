@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { errorText } from "@/lib/errors";
 import { useResetSubscription } from "@/lib/queries";
+import { dismissSubscriptionAlertForSession } from "@/lib/subscriptionAlert";
 import { t, useI18n } from "@/i18n";
 
 interface ResetSubscriptionDialogProps {
@@ -70,6 +71,9 @@ export function ResetSubscriptionDialog({
               reset.mutate(undefined, {
                 onSuccess: () => {
                   toast.success(t("me.subscription.resetSuccess", { username }));
+                  // 旧链接已立即失效：无论从订阅页还是泄露预警进入，本会话都
+                  // 不再提示「订阅可能被他人使用」——那说的是刚被替换掉的链接。
+                  dismissSubscriptionAlertForSession(undefined, username);
                   onResetSuccess?.();
                   onOpenChange(false);
                 },

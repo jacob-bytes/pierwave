@@ -45,6 +45,18 @@ test("formatSpeedLimit converts kbps to Mbps / Gbps with one decimal", () => {
   assert.equal(formatSpeedLimit(10_000_000), "10 Gbps");
 });
 
+test("a positive sub-1 Mbps limit never rounds down to 0 Mbps", () => {
+  // 后端单位是 kbps 且允许 1..10_000_000；1 kbps 是合法的限速档。
+  assert.equal(formatSpeedLimit(1), "0.001 Mbps");
+  assert.equal(formatSpeedLimit(40), "0.04 Mbps");
+  assert.equal(formatSpeedLimit(99), "0.1 Mbps");
+  assert.equal(formatSpeedLimit(100), "0.1 Mbps");
+  assert.equal(formatSpeedLimit(512), "0.5 Mbps");
+  // 1 Mbps 起回到一位小数的档位显示。
+  assert.equal(formatSpeedLimit(1_000), "1 Mbps");
+  assert.equal(formatSpeedLimit(1_234), "1.2 Mbps");
+});
+
 /* ------------------------------------------------------------------ */
 /* 节点状态：在线 / 离线 / 未知                                          */
 /* ------------------------------------------------------------------ */

@@ -100,8 +100,13 @@ test("states are isolated: all pending, all failed, partial, empty and normal", 
   assert.match(card, /const history = useLoginHistory\(/);
   assert.match(card, /const fetches = useSubscriptionFetches\(/);
   assert.match(card, /const events = useMeEvents\(/);
-  assert.match(card, /const loading = queries\.every\(\(query\) => query\.isPending\)/);
-  assert.match(card, /queries\.every\(\(query\) => query\.isError\)/);
+  // 展示态由一个纯函数判定：先等所有来源结束，再决定整卡错误。
+  assert.match(
+    card,
+    /accountActivityViewState\(\s*queries,\s*items\.length,?\s*\)/,
+  );
+  assert.match(activityLogic, /export function accountActivityViewState\(/);
+  assert.match(activityLogic, /itemCount === 0 && !pending && failed/);
   assert.match(card, /data-slot="me-account-activity-partial"/);
   assert.match(card, /onRetry=\{retryFailed\}/);
   assert.match(card, /me\.accountActivity\.empty/);

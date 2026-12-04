@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   ActivityIcon,
   InfoIcon,
@@ -33,6 +33,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { LoginSession } from "@/lib/api";
 import {
   ACCOUNT_ACTIVITY_LIMIT,
+  accountActivityViewState,
   mergeAccountActivity,
 } from "@/lib/accountActivity";
 import { errorText } from "@/lib/errors";
@@ -91,10 +92,10 @@ interface AccountActivityCardProps {
  * 卡头只有一个危险动作「一键防护」：确认后先退出其他设备、再重置订阅链接；
  * 第二步失败时明确告诉用户链接没重置，不把部分成功说成全部成功。
  *
- * 状态策略：
- * - 四类记录都还在加载 → 骨架；
- * - 全部失败，或没有任何可展示记录且至少一类失败 → 整卡错误 + 重试；
- * - 部分失败 → 已拿到的记录照常展示，底部一行提示 + 重试；
+ * 状态策略（判定集中在 `accountActivityViewState`）：
+ * - 还没有可展示记录、仍有来源在加载 → 骨架；
+ * - 所有来源都已结束、没有任何记录且至少一类失败 → 整卡错误 + 重试；
+ * - 有记录，但有来源失败 → 已拿到的记录照常展示，底部一行提示 + 重试；
  * - 没有记录且没有失败 → 单条空态。
  */
 export function AccountActivityCard({ username }: AccountActivityCardProps) {
@@ -110,11 +111,14 @@ export function AccountActivityCard({ username }: AccountActivityCardProps) {
   const [protectOpen, setProtectOpen] = useState(false);
   const [protectError, setProtectError] = useState<string | null>(null);
   const [resetOpen, setResetOpen] = useState(false);
+  // 关闭状态按账号隔离：同一标签页里换账号后，新账号的预警仍会出现。
   const [alertDismissed, setAlertDismissed] = useState(() =>
-    isSubscriptionAlertDismissed(),
+    isSubscriptionAlertDismissed(undefined, username),
   );
   const protectFocus = useFocusReturn<HTMLButtonElement>();
   const resetFocus = useFocusReturn<HTMLButtonElement>();
+  // 预警条里的「重置链接」成功后整条预警会消失，焦点要有地方可回。
+  const protectButtonRef = useRef<HTMLButtonElement>(null);
   const queries = [sessions, history, fetches, events] as const;
 
   const sessionRows = sessions.data ?? [];
@@ -129,11 +133,11 @@ export function AccountActivityCard({ username }: AccountActivityCardProps) {
     !sessions.isError &&
     sessionRows.length > 0 &&
     !hasOtherSessions(sessionRows);
-  const loading = queries.every((query) => query.isPending);
   const failed = queries.filter((query) => query.isError);
-  const showError =
-    queries.every((query) => query.isError) ||
-    (items.length === 0 && failed.length > 0);
+  const { loading, showError, partial } = accountActivityViewState(
+    queries,
+    items.length,
+  );
   const retrying = queries.some((query) => query.isFetching);
   const firstError = failed[0]?.error;
 
@@ -159,7 +163,7 @@ export function AccountActivityCard({ username }: AccountActivityCardProps) {
 
   function dismissAlert() {
     setAlertDismissed(true);
-    dismissSubscriptionAlertForSession();
+    dismissSubscriptionAlertForSession(undefined, username);
   }
 
   function closeProtect() {
@@ -180,7 +184,7 @@ export function AccountActivityCard({ username }: AccountActivityCardProps) {
       toast.success(message);
       // 旧链接已经失效：本会话不再重复提示同一条泄露预警。
       setAlertDismissed(true);
-      dismissSubscriptionAlertForSession();
+      dismissSubscriptionAlertForSession(undefined, username);
       closeProtect();
     } catch (error) {
       const message = protectErrorMessage(error);
@@ -205,6 +209,7 @@ export function AccountActivityCard({ username }: AccountActivityCardProps) {
           <span className="truncate">{t("me.accountActivity.title")}</span>
         </CardTitle>
         <Button
+          ref={protectButtonRef}
           data-slot="me-one-click-protect"
           variant="outline"
           size="sm"
@@ -271,7 +276,7 @@ export function AccountActivityCard({ username }: AccountActivityCardProps) {
           />
         )}
 
-        {failed.length > 0 && !showError ? (
+        {partial ? (
           <div
             data-slot="me-account-activity-partial"
             title={meErrorText(
@@ -379,13 +384,10 @@ export function AccountActivityCard({ username }: AccountActivityCardProps) {
         open={resetOpen}
         onOpenChange={(next) => {
           setResetOpen(next);
-          if (!next) resetFocus.restore();
+          if (!next) resetFocus.restore(protectButtonRef.current);
         }}
         username={username}
-        onResetSuccess={() => {
-          setAlertDismissed(true);
-          dismissSubscriptionAlertForSession();
-        }}
+        onResetSuccess={() => setAlertDismissed(true)}
       />
     </Card>
   );

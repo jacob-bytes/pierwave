@@ -440,6 +440,7 @@ test("solid destructive variant exists for confirm actions", () => {
     "components/me/MyChainsCard.tsx",
     "components/me/MyChainEditDialog.tsx",
     "components/me/AccountActivityCard.tsx",
+    "components/me/AccountActivityList.tsx",
   ];
   for (const file of portalDialogs) {
     assert.match(
@@ -457,6 +458,7 @@ test("portal dialogs explicitly return focus to their trigger", () => {
     "components/me/MyForwardsCard.tsx",
     "components/me/MyChainsCard.tsx",
     "components/me/AccountActivityCard.tsx",
+    "components/me/AccountActivityList.tsx",
     "pages/me/Subscription.tsx",
   ];
   for (const file of files) {

@@ -8,7 +8,8 @@
  *   `fetch_count` 是 24 小时口径；展示时分别说明，不把两件事混成一句。
  *
  * 预警条只是提示，不拦截任何操作；关闭状态记录在 `sessionStorage`，
- * 只在本次浏览器会话内生效。
+ * 只在本次浏览器会话内生效，并且按账号隔离（见
+ * [`subscriptionAlertDismissKey`]）。
  */
 
 import type { SubscriptionAlert } from "./api.ts";
@@ -16,6 +17,20 @@ import type { SubscriptionAlert } from "./api.ts";
 /** 关闭预警的会话级存储键。 */
 export const SUBSCRIPTION_ALERT_DISMISS_KEY =
   "pierwave.me.subscription-alert.dismissed";
+
+/**
+ * 关闭键按账号隔离：`sessionStorage` 在同一个标签页里跨登出 / 登录保留，
+ * 用全局键会让 A 用户关掉的预警把 B 用户的预警一起藏起来。账号名只作为
+ * 命名空间，不写进任何请求；重命名最多让旧键失效一次（预警重新出现）。
+ */
+export function subscriptionAlertDismissKey(
+  scope?: string | null,
+): string {
+  const value = typeof scope === "string" ? scope.trim() : "";
+  return value
+    ? `${SUBSCRIPTION_ALERT_DISMISS_KEY}:${value}`
+    : SUBSCRIPTION_ALERT_DISMISS_KEY;
+}
 
 /** 原因码 → i18n 键；兼容后端可能使用的几种命名。 */
 export const SUBSCRIPTION_ALERT_REASON_KEYS: Record<string, string> = {
@@ -122,11 +137,12 @@ function resolveStorage(storage?: AlertStorage | null): AlertStorage | null {
 /** 本次会话是否已经手动关闭预警；存储不可用时按未关闭处理。 */
 export function isSubscriptionAlertDismissed(
   storage?: AlertStorage | null,
+  scope?: string | null,
 ): boolean {
   const target = resolveStorage(storage);
   if (!target) return false;
   try {
-    return target.getItem(SUBSCRIPTION_ALERT_DISMISS_KEY) === "1";
+    return target.getItem(subscriptionAlertDismissKey(scope)) === "1";
   } catch {
     return false;
   }
@@ -135,11 +151,12 @@ export function isSubscriptionAlertDismissed(
 /** 记住本次会话已关闭预警；写失败不影响页面。 */
 export function dismissSubscriptionAlertForSession(
   storage?: AlertStorage | null,
+  scope?: string | null,
 ): void {
   const target = resolveStorage(storage);
   if (!target) return;
   try {
-    target.setItem(SUBSCRIPTION_ALERT_DISMISS_KEY, "1");
+    target.setItem(subscriptionAlertDismissKey(scope), "1");
   } catch {
     /* 隐私模式 / 配额满：关闭只在本组件生命周期内生效。 */
   }

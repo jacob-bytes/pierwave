@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   SUBSCRIPTION_ALERT_DISMISS_KEY,
   dismissSubscriptionAlertForSession,
+  subscriptionAlertDismissKey,
   isSubscriptionAlertDismissed,
   isSubscriptionAlertSuspected,
   subscriptionAlertCounts,
@@ -115,6 +116,32 @@ test("dismissal is session-scoped and survives read/write failures", () => {
   };
   assert.equal(isSubscriptionAlertDismissed(throwing), false);
   assert.doesNotThrow(() => dismissSubscriptionAlertForSession(throwing));
+});
+
+test("dismissal is scoped per account, not per browser tab", () => {
+  const storage = fakeStorage();
+  // 未登录 / 没有账号名时沿用旧键，保持向后兼容。
+  assert.equal(subscriptionAlertDismissKey(), SUBSCRIPTION_ALERT_DISMISS_KEY);
+  assert.equal(
+    subscriptionAlertDismissKey("  "),
+    SUBSCRIPTION_ALERT_DISMISS_KEY,
+  );
+  assert.equal(
+    subscriptionAlertDismissKey(" alice "),
+    `${SUBSCRIPTION_ALERT_DISMISS_KEY}:alice`,
+  );
+
+  dismissSubscriptionAlertForSession(storage, "alice");
+  // alice 关掉之后，同一标签页里换成 bob 不能继承这个关闭状态。
+  assert.equal(isSubscriptionAlertDismissed(storage, "alice"), true);
+  assert.equal(isSubscriptionAlertDismissed(storage, "bob"), false);
+  assert.equal(storage.getItem(subscriptionAlertDismissKey("bob")), null);
+
+  dismissSubscriptionAlertForSession(storage, "bob");
+  assert.equal(isSubscriptionAlertDismissed(storage, "bob"), true);
+  assert.equal(isSubscriptionAlertDismissed(storage, "alice"), true);
+  // 带账号名的关闭状态不会污染全局键。
+  assert.equal(storage.getItem(SUBSCRIPTION_ALERT_DISMISS_KEY), null);
 });
 
 test("counts are clamped to non-negative integers", () => {

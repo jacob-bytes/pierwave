@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   ACCOUNT_ACTIVITY_LIMIT,
+  accountActivityViewState,
   mergeAccountActivity,
   uniqueById,
 } from "./accountActivity.ts";
@@ -125,7 +126,8 @@ test("history matching an active session UA + IP is deduped; the session row win
     ip: "198.51.100.7",
   };
   const items = mergeAccountActivity({
-    sessions: [session("ses-live", 2_000, same)],
+    // 会话创建时间 = 这次登录的时间（后端同一请求里写入）。
+    sessions: [session("ses-live", 2_000, { ...same, created_at: 2_000 })],
     history: [
       history("hist-same", 2_000, same),
       history("hist-other-ip", 1_900, {
@@ -138,6 +140,25 @@ test("history matching an active session UA + IP is deduped; the session row win
   assert.deepEqual(
     items.map((item) => item.key),
     ["session:ses-live", "history:hist-other-ip"],
+  );
+});
+
+test("same device, different login times: older logins survive the merge", () => {
+  const device = {
+    user_agent: "Mozilla/5.0 Safari",
+    ip: "198.51.100.7",
+  };
+  const items = mergeAccountActivity({
+    sessions: [session("ses-live", 2_000, { ...device, created_at: 2_000 })],
+    history: [
+      history("hist-this-login", 2_000, device),
+      history("hist-yesterday", 20_000, device),
+    ],
+  });
+  // 只合并创建这条会话的那一次登录；昨天的登录仍然是一条独立事件。
+  assert.deepEqual(
+    items.map((item) => item.key),
+    ["history:hist-yesterday", "session:ses-live"],
   );
 });
 
@@ -188,6 +209,27 @@ test("ties are stable: session before login before fetch before event, then key"
   );
 });
 
+test("the 20-row cap is applied after the merged sort, not per source", () => {
+  const fetches = Array.from({ length: 20 }, (_, index) =>
+    fetch(`f-${index}`, index * 2),
+  );
+  const events = Array.from({ length: 20 }, (_, index) =>
+    event(`e-${index}`, index * 2 + 1),
+  );
+  const items = mergeAccountActivity({ fetches, events });
+  assert.equal(items.length, 20);
+  // 最新 20 条是 at 21..40（事件与拉取交替）；更早的 20 条被截掉。
+  assert.equal(items[0].at, 39);
+  assert.equal(items.at(-1).at, 20);
+  assert.ok(items.every((item) => item.at >= 20));
+  // 截断后仍然是严格倒序，且两类记录都还在。
+  for (let index = 1; index < items.length; index += 1) {
+    assert.ok(items[index - 1].at >= items[index].at);
+  }
+  assert.ok(items.some((item) => item.kind === "fetch"));
+  assert.ok(items.some((item) => item.kind === "event"));
+});
+
 test("empty sources and a zero limit never throw", () => {
   assert.deepEqual(mergeAccountActivity({}), []);
   assert.deepEqual(mergeAccountActivity({ fetches: [fetch("f", 1)] }, 0), []);
@@ -205,4 +247,73 @@ test("non-finite timestamps do not produce NaN ordering or crash sorting", () =>
   assert.equal(items.length, 2);
   assert.equal(items[0].at, 10);
   assert.equal(items[1].at, 0);
+});
+
+/* ------------------------------------------------------------------ */
+/* 四路查询 → 卡内展示态：加载 / 整卡错误 / 部分失败                     */
+/* ------------------------------------------------------------------ */
+
+const pending = { isPending: true, isError: false };
+const ok = { isPending: false, isError: false };
+const failed = { isPending: false, isError: true };
+
+test("accountActivityViewState waits for every source before showing an error", () => {
+  // 一路先失败（retry:false）、其它路还在请求：先显示骨架，不能闪一下整卡错误。
+  assert.deepEqual(accountActivityViewState([failed, pending, pending, pending], 0), {
+    loading: true,
+    showError: false,
+    partial: false,
+  });
+  // 同理，一路还在请求时不能提前说「没有动态」。
+  assert.deepEqual(accountActivityViewState([ok, pending, ok, ok], 0), {
+    loading: true,
+    showError: false,
+    partial: false,
+  });
+});
+
+test("accountActivityViewState only errors when everything settled, empty and failing", () => {
+  assert.deepEqual(accountActivityViewState([failed, failed, failed, failed], 0), {
+    loading: false,
+    showError: true,
+    partial: false,
+  });
+  assert.deepEqual(accountActivityViewState([ok, failed, ok, ok], 0), {
+    loading: false,
+    showError: true,
+    partial: false,
+  });
+  // 都结束了、没有失败、没有记录 → 空态（不是错误）。
+  assert.deepEqual(accountActivityViewState([ok, ok, ok, ok], 0), {
+    loading: false,
+    showError: false,
+    partial: false,
+  });
+});
+
+test("accountActivityViewState shows available rows with a partial notice", () => {
+  assert.deepEqual(accountActivityViewState([ok, failed, ok, ok], 3), {
+    loading: false,
+    showError: false,
+    partial: true,
+  });
+  // 有数据时即使还有一路在请求，也已经可以展示列表 + 部分提示。
+  assert.deepEqual(accountActivityViewState([failed, pending, ok, ok], 0), {
+    loading: true,
+    showError: false,
+    partial: false,
+  });
+  assert.deepEqual(accountActivityViewState([pending, ok, ok, ok], 5), {
+    loading: false,
+    showError: false,
+    partial: false,
+  });
+});
+
+test("accountActivityViewState tolerates an empty source list", () => {
+  assert.deepEqual(accountActivityViewState([], 0), {
+    loading: false,
+    showError: false,
+    partial: false,
+  });
 });

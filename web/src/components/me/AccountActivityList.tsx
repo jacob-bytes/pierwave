@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   DownloadIcon,
   Loader2Icon,
@@ -30,8 +30,10 @@ import {
   ACCOUNT_ACTIVITY_LIMIT,
   type AccountActivityItem,
 } from "@/lib/accountActivity";
+import { useFocusReturn } from "@/lib/focusReturn";
 import { eventReasonLabels } from "@/lib/meEvents";
 import {
+  activityDateTime,
   activityTime,
   isNewClient,
   isNewDevice,
@@ -80,11 +82,20 @@ export function AccountActivityList({
 }: AccountActivityListProps) {
   useI18n();
   const [target, setTarget] = useState<LoginSession | null>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const focusReturn = useFocusReturn<HTMLElement>();
   const confirming = target !== null && revokingId === target.id;
+
+  /** 关闭确认框后把焦点还给触发按钮；被退出的行已移除时回退到列表本身。 */
+  function closeConfirm() {
+    setTarget(null);
+    focusReturn.restore(listRef.current);
+  }
 
   return (
     <>
       <ul
+        ref={listRef}
         data-slot="me-account-activity-list"
         data-visible-rows={String(ACCOUNT_ACTIVITY_LIMIT)}
         tabIndex={0}
@@ -98,7 +109,10 @@ export function AccountActivityList({
                 key={item.key}
                 session={item.session}
                 revoking={revokingId === item.session.id}
-                onRevoke={() => setTarget(item.session)}
+                onRevoke={(trigger) => {
+                  focusReturn.remember(trigger);
+                  setTarget(item.session);
+                }}
               />
             );
           }
@@ -115,7 +129,7 @@ export function AccountActivityList({
       <AlertDialog
         open={target !== null}
         onOpenChange={(next) => {
-          if (!next && !confirming) setTarget(null);
+          if (!next && !confirming) closeConfirm();
         }}
       >
         <AlertDialogContent>
@@ -145,7 +159,7 @@ export function AccountActivityList({
                   try {
                     await onRevoke(current);
                   } finally {
-                    setTarget(null);
+                    closeConfirm();
                   }
                 })();
               }}
@@ -185,7 +199,7 @@ function RowTime({ at }: { at: number }) {
   return (
     <time
       data-slot="me-account-activity-time"
-      dateTime={new Date(at * 1_000).toISOString()}
+      dateTime={activityDateTime(at)}
       title={time.absolute}
       className="shrink-0 whitespace-nowrap text-xs text-muted-foreground tabular-nums"
     >
@@ -222,7 +236,7 @@ function SessionRow({
 }: {
   session: LoginSession;
   revoking: boolean;
-  onRevoke: () => void;
+  onRevoke: (trigger: HTMLButtonElement) => void;
 }) {
   const device = deviceSummary(session.user_agent);
   const ip = ipLabel(session.ip);
@@ -268,7 +282,7 @@ function SessionRow({
                 className="whitespace-nowrap"
                 disabled={revoking}
                 aria-label={t("sessions.kickAria", { device })}
-                onClick={onRevoke}
+                onClick={(event) => onRevoke(event.currentTarget)}
               >
                 {revoking ? (
                   <Loader2Icon className="icon-sm animate-spin" aria-hidden="true" />
@@ -317,7 +331,7 @@ function LoginRow({ entry }: { entry: LoginHistoryEntry }) {
             className="min-w-0 truncate text-sm font-medium"
             title={entry.user_agent ?? undefined}
           >
-            {loginDeviceLabel(entry.browser, entry.os)}
+            {loginDeviceLabel(entry.browser, entry.os, entry.user_agent)}
           </span>
           {isNewDevice(entry.is_new_device) ? (
             <NewBadge

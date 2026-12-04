@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   LOGIN_ACTIVITY_LIMIT,
+  LOGIN_DEVICE_MATCH_TOLERANCE_SECONDS,
   dedupeLoginHistory,
   mergeLoginActivity,
 } from "./loginActivity.ts";
@@ -146,13 +147,82 @@ test("the merged list is capped at twelve rows and never mutates its inputs", ()
   assert.equal(merged.some((item) => item.kind === "history" && item.entry.id === "h9"), false);
 });
 
-test("dedupe counts and limits can be exercised independently", () => {
+test("one session claims at most one history row: older logins stay visible", () => {
   const sessions = [session("s", { ua: "ua", ip: "1.1.1.1" })];
   const history = [
     entry("h1", { at: 1, ua: "ua", ip: "1.1.1.1" }),
     entry("h2", { at: 2, ua: "ua", ip: "1.1.1.1" }),
   ];
-  assert.equal(dedupeLoginHistory(history, sessions).length, 0);
+  // 只有「创建这条会话的那次登录」被合并；更早的一次仍是一条独立登录事件。
+  assert.deepEqual(
+    dedupeLoginHistory(history, sessions).map((row) => row.id),
+    ["h2"],
+  );
   assert.equal(mergeLoginActivity(sessions, history, 0).length, 0);
   assert.equal(mergeLoginActivity([], [], 12).length, 0);
+});
+
+test("the same device is only merged when the login time matches the session", () => {
+  const device = { ua: "Mozilla/5.0 Chrome/131", ip: "203.0.113.7" };
+  const sessions = [
+    session("s", { ua: device.ua, ip: device.ip, created: 0, seen: 0 }),
+  ];
+  const history = [
+    // 与 session.created_at 同一秒：就是这条会话的登录。
+    entry("h-login", { at: 3, ...device }),
+    // 同一台设备两天前的另一次登录：不能被删。
+    entry("h-older", { at: 2 * 86_400, ...device }),
+  ];
+  assert.deepEqual(
+    dedupeLoginHistory(history, sessions).map((row) => row.id),
+    ["h-older"],
+  );
+});
+
+test("a matching UA + IP far from session.created_at is left alone", () => {
+  const device = { ua: "Mozilla/5.0 Chrome/131", ip: "203.0.113.7" };
+  const sessions = [
+    session("s", { ua: device.ua, ip: device.ip, created: 0, seen: 0 }),
+  ];
+  // 时间差超过容差：宁可在列表里多一行设备，也不删掉一次真实登录。
+  const history = [
+    entry("h-close", {
+      at: LOGIN_DEVICE_MATCH_TOLERANCE_SECONDS + 1,
+      ...device,
+    }),
+  ];
+  assert.deepEqual(
+    dedupeLoginHistory(history, sessions).map((row) => row.id),
+    ["h-close"],
+  );
+  // 容差边界内仍然合并。
+  assert.deepEqual(
+    dedupeLoginHistory(
+      [entry("h-edge", { at: LOGIN_DEVICE_MATCH_TOLERANCE_SECONDS, ...device })],
+      sessions,
+    ),
+    [],
+  );
+});
+
+test("two sessions of the same device claim one login each, newest first", () => {
+  const device = { ua: "Mozilla/5.0 Chrome/131", ip: "203.0.113.7" };
+  const sessions = [
+    session("s-old", { ua: device.ua, ip: device.ip, created: 2 * 3_600, seen: 2 * 3_600 }),
+    session("s-new", { ua: device.ua, ip: device.ip, created: 60, seen: 10 }),
+  ];
+  const history = [
+    entry("h-old", { at: 2 * 3_600 - 5, ...device }),
+    entry("h-new", { at: 60 - 5, ...device }),
+    entry("h-ancient", { at: 5 * 86_400, ...device }),
+  ];
+  assert.deepEqual(
+    dedupeLoginHistory(history, sessions).map((row) => row.id),
+    ["h-ancient"],
+  );
+  // 会话顺序不影响结果。
+  assert.deepEqual(
+    dedupeLoginHistory(history, [...sessions].reverse()).map((row) => row.id),
+    ["h-ancient"],
+  );
 });

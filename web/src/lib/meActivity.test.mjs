@@ -7,6 +7,7 @@ import {
   LOGIN_HISTORY_LIMIT,
   SUBSCRIPTION_FETCHES_LIMIT,
   SUBSCRIPTION_FETCH_CLIENTS,
+  activityDateTime,
   activityTime,
   isNewClient,
   isNewDevice,
@@ -51,11 +52,31 @@ test("unknown client values fall back to the other label", () => {
 });
 
 test("missing browser / os render as an em dash per field", () => {
+  setCurrentLocale("zh-CN");
   assert.equal(loginDeviceLabel("Chrome", "macOS"), "Chrome · macOS");
   assert.equal(loginDeviceLabel("Chrome", null), "Chrome · —");
   assert.equal(loginDeviceLabel(undefined, "Linux"), "— · Linux");
-  assert.equal(loginDeviceLabel(null, null), "— · —");
-  assert.equal(loginDeviceLabel("  ", "  "), "— · —");
+  // 两侧都没有可识别信息时，不再拼出「— · —」，而是给出可读的设备名。
+  assert.equal(loginDeviceLabel(null, null), "未知设备");
+  assert.equal(loginDeviceLabel("  ", "  "), "未知设备");
+});
+
+test("backend 'other' is unknown, not a device name", () => {
+  setCurrentLocale("zh-CN");
+  // 后端解析失败时返回固定枚举 "other"；它不能原样出现在中文界面里。
+  assert.equal(loginDeviceLabel("other", "other"), "未知设备");
+  assert.equal(loginDeviceLabel("other", "Windows"), "— · Windows");
+  assert.equal(loginDeviceLabel("curl", "other"), "curl · —");
+  // 两侧都解析失败但还有原始 UA：回退到 UA 解析 / 截断。
+  assert.equal(
+    loginDeviceLabel(
+      "other",
+      "other",
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    ),
+    "Chrome 131 · macOS",
+  );
+  assert.equal(loginDeviceLabel("other", "other", "curl/8.5.0"), "curl/8.5.0");
 });
 
 test("textOrDash only replaces empty values", () => {
@@ -87,11 +108,23 @@ test("relative and absolute timestamps share one source value", () => {
   assert.equal(label.relative, "3 分钟前");
   assert.match(label.absolute, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
 
-  // 空值不产生 `NaN` / 空白：相对时间与 title 都有可读回退。
+  // 空值不产生 `NaN` / 空白，也不能声称「从未在线」——那不是这条记录的事实。
   const missing = activityTime(null, now);
-  assert.equal(typeof missing.relative, "string");
-  assert.notEqual(missing.relative, "");
-  assert.equal(missing.absolute, "从未在线");
+  assert.deepEqual(missing, { relative: "—", absolute: "—" });
+  assert.deepEqual(activityTime(Number.NaN, now), {
+    relative: "—",
+    absolute: "—",
+  });
+});
+
+test("activityDateTime omits invalid timestamps instead of throwing", () => {
+  assert.equal(
+    activityDateTime(1_700_000_000),
+    new Date(1_700_000_000 * 1_000).toISOString(),
+  );
+  for (const value of [null, undefined, Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.equal(activityDateTime(value), undefined, String(value));
+  }
 });
 
 test("every client label exists in both locales", () => {

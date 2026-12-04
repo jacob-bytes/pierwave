@@ -4,8 +4,13 @@
  * 「登录设备」与「登录记录」在内容层合成一份时间线：
  * - 活跃会话（`/api/v1/sessions`）代表现在还在线的设备；
  * - 历史登录（`/api/v1/me/login-history`）代表已经结束的登录；
- * - 历史行与某条活跃会话 `user_agent`、`ip` 完全相同时，它就是那台设备
- *   的一次登录，删掉，由会话行代表（避免同一台设备出现两遍）。
+ * - 历史行与某条活跃会话 `user_agent`、`ip` 相同、且登录时间与
+ *   `session.created_at` 吻合时，它就是创建这条会话的那次登录，删掉，由会话
+ *   行代表（避免同一台设备出现两遍）。
+ *
+ * 注意「同设备」不等于「同一次登录」：同一个浏览器 / IP 完全可能在几天里登录
+ * 很多次。去重必须一次会话只认领**一条**历史行，并且要求时间吻合；否则会把
+ * 这台设备过去的所有登录都吞掉，时间线里只剩一条会话，历史被凭空删除。
  *
  * 排序：当前设备固定第一；其余按「最近活跃 / 登录时间」倒序。会话用
  * `last_seen_at`（缺失回退 `created_at`），历史用 `at`；同一秒时会话行
@@ -40,29 +45,75 @@ export type LoginActivityItem =
     };
 
 /**
- * 历史行的 `user_agent` / `ip` 是否与某条活跃会话完全相同。
+ * 登录明细与 `session.created_at` 的最大时间差（秒）。
  *
- * 「完全相同」按字面比较：`null` 只等于 `null`，空串不等于 `null`；
- * 不做 trim / 大小写折叠，避免把两台真实不同的设备误判成同一台。
+ * 登录成功时后端先建会话、紧跟着写一条 `login_events`，两者相差不到一秒；
+ * 这里留 1 分钟容差，覆盖秒级取整与慢请求，同时避免把几分钟前另一次登录
+ * 误认成这条会话。
  */
-export function isSameDeviceLogin(
+export const LOGIN_DEVICE_MATCH_TOLERANCE_SECONDS = 60;
+
+/** 两条记录是否是同一台设备（UA、IP 都按字面比较）。 */
+function sameDevice(
+  session: LoginSession,
   entry: LoginHistoryEntry,
-  sessions: readonly LoginSession[],
 ): boolean {
-  return sessions.some(
-    (session) =>
-      (session.user_agent ?? null) === (entry.user_agent ?? null) &&
-      (session.ip ?? null) === (entry.ip ?? null),
+  return (
+    (session.user_agent ?? null) === (entry.user_agent ?? null) &&
+    (session.ip ?? null) === (entry.ip ?? null)
   );
 }
 
-/** 去掉能由活跃会话行代表的历史登录，顺序不变。 */
+/**
+ * 去掉能由活跃会话行代表的历史登录，顺序不变。
+ *
+ * 每条会话最多认领一条历史行（时间最接近 `session.created_at` 的那条）。
+ * 这样同一设备之前登录过多次时，只有与当前会话对应的那条被合并，更早的
+ * 登录事件仍然留在时间线里。时间差超过
+ * [`LOGIN_DEVICE_MATCH_TOLERANCE_SECONDS`] 时宁可不合并——留下一条重复的
+ * 设备行，也好过把一次真实登录删掉。
+ */
 export function dedupeLoginHistory(
   history: readonly LoginHistoryEntry[],
   sessions: readonly LoginSession[],
 ): LoginHistoryEntry[] {
-  if (sessions.length === 0) return [...history];
-  return history.filter((entry) => !isSameDeviceLogin(entry, sessions));
+  if (sessions.length === 0 || history.length === 0) return [...history];
+
+  const claimed = new Set<number>();
+  // 固定从最早创建的会话开始认领，输入顺序不同也不影响结果。
+  const orderedSessions = [...sessions].sort(
+    (left, right) => left.created_at - right.created_at,
+  );
+
+  for (const session of orderedSessions) {
+    let best = -1;
+    let bestDistance = Number.POSITIVE_INFINITY;
+    for (let index = 0; index < history.length; index += 1) {
+      if (claimed.has(index)) continue;
+      const entry = history[index];
+      if (!sameDevice(session, entry)) continue;
+      if (
+        !Number.isFinite(session.created_at) ||
+        !Number.isFinite(entry.at)
+      ) {
+        continue;
+      }
+      const distance = Math.abs(entry.at - session.created_at);
+      if (distance > LOGIN_DEVICE_MATCH_TOLERANCE_SECONDS) continue;
+      // 距离相同（同一秒的多条记录）时认领较晚的一条，保留更早的登录事件。
+      if (
+        distance < bestDistance ||
+        (distance === bestDistance && entry.at > (history[best]?.at ?? -Infinity))
+      ) {
+        best = index;
+        bestDistance = distance;
+      }
+    }
+    if (best >= 0) claimed.add(best);
+  }
+
+  if (claimed.size === 0) return [...history];
+  return history.filter((_, index) => !claimed.has(index));
 }
 
 /**

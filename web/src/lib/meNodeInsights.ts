@@ -35,6 +35,10 @@ function trimOneDecimal(value: number): string {
  * 返回 `null` 表示**不限速**：`null` / `undefined`（旧后端 / 未配置）、
  * `0`（显式不限）、负数与 NaN 都归到这一档。展示用 2 位有效档位（Mbps 或
  * Gbps），2048 kbps 会显示为 `2 Mbps`，因为后端本身只承诺近似限速。
+ *
+ * 小于 1 Mbps 时保留最多 3 位小数（后端单位是 kbps）：1 kbps 显示
+ * `0.001 Mbps`，而不是按 1 位小数四舍五入成 `0 Mbps`——把「有限速」写成
+ * 「0 Mbps」与 `data-limited` 自相矛盾。
  */
 export function formatSpeedLimit(
   kbps: number | null | undefined,
@@ -42,7 +46,11 @@ export function formatSpeedLimit(
   if (!isFiniteNumber(kbps) || kbps <= 0) return null;
   const gbps = kbps >= 1_000_000;
   const value = kbps / (gbps ? 1_000_000 : 1_000);
-  return `${trimOneDecimal(value)} ${gbps ? "Gbps" : "Mbps"}`;
+  if (gbps) return `${trimOneDecimal(value)} Gbps`;
+  const rounded = trimOneDecimal(value);
+  if (rounded !== "0") return `${rounded} Mbps`;
+  // 正数被四舍五入成 0 时改用 kbps 精度，避免「限速 0 Mbps」。
+  return `${Math.round(value * 1_000) / 1_000} Mbps`;
 }
 
 /** 节点状态点的语义色档；复用 `lib/serverStatusDot` 的 tone 定义。 */

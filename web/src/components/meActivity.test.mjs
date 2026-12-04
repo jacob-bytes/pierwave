@@ -80,11 +80,15 @@ test("times are relative in the row and absolute in title", () => {
   assert.match(list, /activityTime\(/);
   assert.match(list, /title=\{time\.absolute\}/);
   assert.match(list, /\{time\.relative\}/);
-  assert.match(list, /dateTime=\{new Date\(at \* 1_000\)\.toISOString\(\)\}/);
+  assert.match(list, /dateTime=\{activityDateTime\(at\)\}/);
+  assert.match(list, /activityDateTime\(/);
 });
 
 test("missing browser / os and IP render an em dash", () => {
-  assert.match(list, /loginDeviceLabel\(entry\.browser, entry\.os\)/);
+  assert.match(
+    list,
+    /loginDeviceLabel\(entry\.browser, entry\.os, entry\.user_agent\)/,
+  );
   assert.match(list, /textOrDash\(entry\.ip\)/);
   assert.match(list, /textOrDash\(fetch\.ip\)/);
   assert.match(list, /t\("sessions\.unknownIp"\)/);
