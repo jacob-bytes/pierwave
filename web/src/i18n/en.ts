@@ -2842,6 +2842,32 @@ const en = {
       billingNote:
         "When off, the public page shows “Not public” for every node; it applies to all nodes and cannot be set per node.",
     },
+    publicContact: {
+      title: "Public contact & announcement",
+      desc: "The user portal reads these values for “Contact an administrator” and the announcement banner.",
+      telegram: "Telegram",
+      telegramHint: "A 5–32 character username or https://t.me/…; @ optional. Leave empty to hide.",
+      telegramPlaceholder: "@pierwave_support",
+      email: "Email",
+      emailHint: "Used for the mailto link. Leave empty to hide.",
+      emailPlaceholder: "support@example.com",
+      url: "Link",
+      urlHint: "Must start with https://. Leave empty to hide.",
+      urlPlaceholder: "https://example.com/contact",
+      note: "Note",
+      noteHint: "Shown next to the contact method. Leave empty to hide.",
+      notePlaceholder: "Weekdays 9:00–18:00",
+      announcementText: "Announcement text",
+      announcementPlaceholder:
+        "For example: line maintenance tonight 23:00–24:00.",
+      announcementHint:
+        "Shown at the top of the user portal. Leave empty to hide the announcement.",
+      announcementLevel: "Level",
+      announcementInfo: "Info",
+      announcementWarning: "Warning",
+      announcementSaved: "Announcement updated",
+      unsupported: "This backend does not support public contact settings yet",
+    },
     updates: {
       title: "Updates",
       desc: "master and Agent versions; releases come from GitHub.",
@@ -4131,6 +4157,20 @@ const en = {
     },
   },
   me: {
+    contactAdmin: {
+      /** Default label; also the plain-text fallback when no contact is configured. */
+      link: "Contact an administrator",
+      /** Used after "Contact " / "Ask " so the sentence does not repeat the verb. */
+      inline: "an administrator",
+      telegram: "Telegram",
+      email: "Email",
+      url: "Link",
+      note: "Note",
+    },
+    announcement: {
+      label: "Site announcement",
+      dismiss: "Dismiss announcement",
+    },
     tabs: {
       ariaLabel: "Account center sections",
       overview: "Overview",
@@ -4156,7 +4196,7 @@ const en = {
     packagesValueOne: "{n} package",
     myPackages: "My packages",
     emptyPackages: "No packages yet",
-    emptyPackagesDesc: "Ask an administrator to enable a package.",
+    emptyPackagesDesc: "Ask {contact} to enable a package.",
     status: {
       active: "Active",
       exhausted: "Exhausted",
@@ -4168,16 +4208,16 @@ const en = {
     alerts: {
       quotaExceededTitle: "Account quota exhausted",
       quotaExceededDesc:
-        "Nodes are temporarily unavailable; ask an administrator to raise the total quota or reset usage.",
+        "Nodes are temporarily unavailable; ask {contact} to raise the total quota or reset usage.",
       exhaustedTitle: "Quota exhausted",
       exhaustedDesc:
-        "Nodes are temporarily unavailable; ask an administrator to renew or adjust the quota.",
+        "Nodes are temporarily unavailable; ask {contact} to renew or adjust the quota.",
       expiredTitle: "Package expired",
       expiredDesc:
-        "Nodes are temporarily unavailable; ask an administrator to renew or adjust the package.",
+        "Nodes are temporarily unavailable; ask {contact} to renew or adjust the package.",
       disabledTitle: "Package disabled",
       disabledDesc:
-        "An administrator has disabled this package, so nodes are temporarily unavailable. Contact an administrator if you need help.",
+        "An administrator has disabled this package, so nodes are temporarily unavailable. Contact {contact} if you need help.",
     },
     renewal: {
       expired:
@@ -4192,7 +4232,7 @@ const en = {
     overview: {
       title: "Overview",
       noPackage: "No package yet",
-      noPackageDesc: "Ask an administrator to enable a package.",
+      noPackageDesc: "Ask {contact} to enable a package.",
       expires: "Expires",
       trafficLimit: "Package quota",
       usage: "Traffic used",
@@ -4231,7 +4271,7 @@ const en = {
       title: "My subscription",
       copy: "Copy",
       qr: "QR code",
-      hint: "Contact an administrator to change packages.",
+      hint: "Contact {contact} to change packages.",
       copied: "Subscription link copied",
       copyError: "Copy failed. Please select the link and copy it manually.",
       format: "Format",
@@ -4381,14 +4421,14 @@ const en = {
       noMatch: "No matching nodes",
       clearFilters: "Clear filters",
       empty: "No nodes available",
-      emptyDesc: "Ask an administrator to enable a package.",
+      emptyDesc: "Ask {contact} to enable a package.",
       emptyActive: "Your current package has no usable nodes",
-      emptyActiveDesc: "Ask an administrator to check the package scope.",
+      emptyActiveDesc: "Ask {contact} to check the package scope.",
       unavailableCount: "{n} more nodes cannot be configured right now",
       unavailableCountOne: "{n} more node cannot be configured right now",
       unavailable: "Nodes unavailable",
       unavailableDesc:
-        "Your package is expired, exhausted or disabled. Nodes reappear once it is restored; contact an administrator.",
+        "Your package is expired, exhausted or disabled. Nodes reappear once it is restored; contact {contact}.",
       status: {
         online: "Online",
         offline: "Offline",
@@ -4454,13 +4494,13 @@ const en = {
       emptyTitle: "No forwards yet",
       unsupportedTitle: "Your package does not include self-service forwards",
       unsupportedDesc:
-        "Ask an administrator to set a self-service forward limit in your package.",
+        "Ask {contact} to set a self-service forward limit in your package.",
       exhaustedTitle: "Self-service forward quota used up",
       exhaustedDesc: "Delete a forward you no longer use to create another.",
       stockTitle: "Your package no longer allows new forwards",
       stockDesc: "Existing forwards can still be managed.",
       noServersTitle: "No servers have been authorized",
-      noServersDesc: "New forwards cannot be created; ask an administrator to authorize servers.",
+      noServersDesc: "New forwards cannot be created; ask {contact} to authorize servers.",
       loadFailed: "Forward list failed to load",
       loadError: "Could not load forwards. Check your network and try again.",
       entry: "Entry address",
@@ -4514,7 +4554,7 @@ const en = {
       },
       serverEmptyTitle: "No servers available",
       serverEmptyDesc:
-        "Your current package does not allow any server for self-service forwards; contact an administrator.",
+        "Your current package does not allow any server for self-service forwards; contact {contact}.",
       targetHost: "Target host",
       targetHostPlaceholder: "For example 10.0.0.8 or example.com",
       targetPort: "Target port",
@@ -4557,9 +4597,9 @@ const en = {
       emptyTitle: "No forward chains yet",
       unsupportedTitle: "Self-service forward chains are not available",
       unsupportedDesc:
-        "Ask the administrator to set a forward chain limit and templates on your package.",
+        "Ask {contact} to set a forward chain limit and templates on your package.",
       noTemplateTitle: "No forward chain templates for this package",
-      noTemplateDesc: "Ask the administrator to grant forward chain templates to the package.",
+      noTemplateDesc: "Ask {contact} to grant forward chain templates to the package.",
       exhaustedTitle: "Self-service forward chain quota reached",
       exhaustedDesc: "Delete a forward chain you no longer use to create another one.",
       stockTitle: "Your package no longer allows new forward chains",
@@ -4623,7 +4663,7 @@ const en = {
     secretError: {
       title: "Subscription temporarily unavailable",
       description:
-        "The subscription derivation secret cannot be decrypted with the current master key, so subscriptions and the account summary are unavailable. Ask an administrator to reset it on the Settings page; after the reset every client must fetch its subscription again, and old credentials stop working immediately.",
+        "The subscription derivation secret cannot be decrypted with the current master key, so subscriptions and the account summary are unavailable. Ask {contact} to reset it on the Settings page; after the reset every client must fetch its subscription again, and old credentials stop working immediately.",
     },
     loadFailed: "Account center failed to load",
     loadError: "Could not load your data. Check your network and try again.",
@@ -5076,6 +5116,14 @@ const en = {
     upgradeConcurrencyRange: "Upgrade concurrency must be an integer from 1 to 5",
     publicBaseUrl:
       "Must be http(s)://host[:port], without a path, query or fragment",
+    contactTelegram:
+      "Telegram username must be 5–32 letters, digits or underscores (an optional @ is allowed)",
+    contactEmail: "Enter a valid email address",
+    contactUrl:
+      "The link must start with https:// and include a valid hostname",
+    contactNote: "The note must be at most 120 characters",
+    announcementMax: "The announcement must be at most 2000 characters",
+    announcementLevel: "The announcement level must be info or warning",
     packageNameRequired: "Enter a package name",
     packageNameMax: "Package name must be at most 64 characters",
     forwardLimitRange:

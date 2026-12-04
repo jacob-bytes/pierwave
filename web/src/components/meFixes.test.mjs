@@ -232,8 +232,8 @@ test("repeated own-data claims and chain-template wording are cleaned up", () =>
     hasKey(en, "me.nodes.desc"),
     "Only your own node addresses and ports are shown.",
   );
-  assert.equal(hasKey(zh, "me.subscription.hint"), "修改套餐请联系管理员。");
-  assert.equal(hasKey(en, "me.subscription.hint"), "Contact an administrator to change packages.");
+  assert.equal(hasKey(zh, "me.subscription.hint"), "修改套餐请联系{contact}。");
+  assert.equal(hasKey(en, "me.subscription.hint"), "Contact {contact} to change packages.");
   assert.equal(hasKey(zh, "me.subscription.formatHint"), undefined);
   assert.equal(hasKey(en, "me.subscription.formatHint"), undefined);
 });

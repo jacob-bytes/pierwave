@@ -75,7 +75,7 @@ test("MeShell drops the duplicate identity row and keeps the sr-only h1", () => 
    */
   assert.match(
     shell,
-    /<\/h1>\s*\{[\s\S]*?<div className="space-y-6">\s*<StatusAlerts/,
+    /<\/h1>\s*\{[\s\S]*?<div className="space-y-6">[\s\S]*?<StatusAlerts/
   );
   assert.doesNotMatch(shell, /animate-in space-y-6/);
 });

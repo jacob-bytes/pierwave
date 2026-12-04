@@ -76,6 +76,7 @@ import {
   type Package,
   type Paged,
   type PublicStatus,
+  type PublicSite,
   type PublicStatusDetail,
   type PublicStatusServerChoice,
   type RevokeSessionResponse,
@@ -187,6 +188,8 @@ export const queryKeys = {
   health: ["health"] as const,
   /** P10：公开状态页；不需要登录态，单独缓存。 */
   publicStatus: ["public-status"] as const,
+  /** 用户端「联系管理员」与公告横幅共用的公开信息；不需要登录。 */
+  publicSite: ["public-site"] as const,
   /** 单机详情；按 id 缓存，列表轮询与详情轮询互不覆盖。 */
   publicStatusDetail: (id: string) => ["public-status", "detail", id] as const,
   /** 管理端「公开节点」白名单；与公开页数据分开缓存。 */
@@ -379,6 +382,22 @@ export function usePublicStatus() {
   });
   useRefetchWhenVisible(query.refetch);
   return query;
+}
+
+/**
+ * 用户端「联系管理员」与公告横幅共用的公开信息。
+ *
+ * 未登录也要能取；旧后端 404 是「尚未上线」而不是故障，`retry: false`
+ * 让组件立刻退化成纯文本。多个 `ContactAdminLink` 共享同一份缓存，
+ * 整页只会发一次请求。
+ */
+export function usePublicSite() {
+  return useQuery<PublicSite>({
+    queryKey: queryKeys.publicSite,
+    queryFn: api.publicSite,
+    retry: false,
+    staleTime: 60_000,
+  });
 }
 
 /**
@@ -1162,6 +1181,9 @@ export function useUpdateSettings() {
     onSuccess: (items) => {
       // PATCH 的返回值就是权威值：直接覆盖缓存，页面再用它 reset 表单。
       queryClient.setQueryData(queryKeys.settings, items);
+      // 对外信息（联系方式 / 公告）可能刚被改过；用户端缓存随之失效，
+      // 下次进入 `/me` 或刷新页面就能拿到新值，而不是等 staleTime 过期。
+      void queryClient.invalidateQueries({ queryKey: queryKeys.publicSite });
     },
   });
 }

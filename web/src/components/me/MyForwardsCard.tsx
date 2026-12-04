@@ -77,6 +77,7 @@ import { useIsDesktop } from "@/lib/useIsDesktop";
 import { cn } from "@/lib/utils";
 import { t, useI18n } from "@/i18n";
 import { MyForwardFormDialog } from "@/components/me/MyForwardFormDialog";
+import { ContactAdminText } from "@/components/me/ContactAdminLink";
 
 async function copyEntryAddress(address: string) {
   if (await copyText(address)) {
@@ -506,7 +507,7 @@ export function MyForwardsCard({ summary }: { summary: MeSummary }) {
           <EmptyState
             icon={ArrowRightLeftIcon}
             title={t("me.forwards.unsupportedTitle")}
-            description={t("me.forwards.unsupportedDesc")}
+            description={<ContactAdminText text={t("me.forwards.unsupportedDesc")} />}
           />
         ) : items.length === 0 ? (
           gate.blocker && reason ? (
@@ -515,7 +516,7 @@ export function MyForwardsCard({ summary }: { summary: MeSummary }) {
               <EmptyState
                 icon={ArrowRightLeftIcon}
                 title={t(reason.title)}
-                description={t(reason.desc)}
+                description={<ContactAdminText text={t(reason.desc)} />}
               />
             </div>
           ) : (
@@ -548,14 +549,16 @@ export function MyForwardsCard({ summary }: { summary: MeSummary }) {
                   <TriangleAlertIcon aria-hidden="true" />
                   <AlertTitle>{t(reason.title)}</AlertTitle>
                   <AlertDescription className="text-warning">
-                    {t(reason.desc)}
+                    <ContactAdminText text={t(reason.desc)} />
                   </AlertDescription>
                 </Alert>
               ) : (
                 <Alert id={CREATE_REASON_ID}>
                   <InfoIcon aria-hidden="true" />
                   <AlertTitle>{t(reason.title)}</AlertTitle>
-                  <AlertDescription>{t(reason.desc)}</AlertDescription>
+                  <AlertDescription>
+                    <ContactAdminText text={t(reason.desc)} />
+                  </AlertDescription>
                 </Alert>
               )
             ) : null}

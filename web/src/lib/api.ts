@@ -547,6 +547,31 @@ export interface PublicStatusDetail {
   series_24h?: PublicStatusSeries | null;
 }
 
+/**
+ * `GET /api/v1/public/site`：面板对外展示的联系方式与公告，无需登录。
+ *
+ * 后端可能还没上线该端点（404）；调用方一律退化成纯文本「联系管理员」，
+ * 不产生死链。字段为空串 / null 都表示未配置。
+ */
+export interface PublicSiteContact {
+  telegram?: string | null;
+  email?: string | null;
+  url?: string | null;
+  note?: string | null;
+}
+
+/** `announcement_updated_at` 后端用 Unix 秒；兼容 ISO 字符串与毫秒。 */
+export interface PublicSiteAnnouncement {
+  text?: string | null;
+  level?: string | null;
+  updated_at?: number | string | null;
+}
+
+export interface PublicSite {
+  contact?: PublicSiteContact | null;
+  announcement?: PublicSiteAnnouncement | null;
+}
+
 /** 主控生成的 Agent 运维命令；`install` 只在创建/重置后返回一次。 */
 export interface ServerCommands {
   install: string | null;
@@ -2996,6 +3021,19 @@ export interface Settings {
    */
   public_billing_visible?: number | boolean | string | null;
   /**
+   * 对外信息（用户端「联系管理员」与公告横幅）。旧版后端不返回这些键；
+   * 设置页据此把整块降级为「当前后端不支持」，保存时也不提交。
+   */
+  contact_telegram?: string | null;
+  contact_email?: string | null;
+  contact_url?: string | null;
+  contact_note?: string | null;
+  announcement?: string | null;
+  /** `info` / `warning`；空或未知值按 `info` 展示。 */
+  announcement_level?: string | null;
+  /** 公告正文的更新时间（Unix 秒）；只在内容变化时由服务端写入。 */
+  announcement_updated_at?: number | string | null;
+  /**
    * 对外地址：Agent 纳管（安装/升级）与订阅链接。空 = 按当前请求地址推导；
    * 订阅为空时回退到 `agent_base_url`。旧版后端可能不返回这两个键。
    */
@@ -3122,6 +3160,11 @@ export const api = {
    * （code `public_status.disabled`），页面按「状态页已关闭」处理。
    */
   publicStatus: () => request<PublicStatus>("/api/v1/public/status"),
+  /**
+   * 对外信息（联系方式 + 公告），无需登录。
+   * 旧后端没有该端点（404），用户端退化成纯文本「联系管理员」。
+   */
+  publicSite: () => request<PublicSite>("/api/v1/public/site"),
   /** 单机详情；旧后端会 404，调用方回落到列表数据。 */
   publicStatusDetail: (id: string) =>
     request<PublicStatusDetail>(

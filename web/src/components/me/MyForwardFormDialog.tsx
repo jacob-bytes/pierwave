@@ -27,6 +27,7 @@ import { StatusDot } from "@/components/me/StatusDot";
 import { MeNodeTargetPicker } from "@/components/me/MeNodeTargetPicker";
 import type { MeForward, MeForwardServer, MeNode } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
+import { ContactAdminText } from "@/components/me/ContactAdminLink";
 import { errorText } from "@/lib/errors";
 import { entryLabel } from "@/lib/myForwards";
 import { nodeTargetValues } from "@/lib/meNodeTarget";
@@ -203,7 +204,7 @@ export function MyForwardFormDialog({
                   <InfoIcon aria-hidden="true" />
                   <AlertTitle>{t("me.forwards.serverEmptyTitle")}</AlertTitle>
                   <AlertDescription>
-                    {t("me.forwards.serverEmptyDesc")}
+                    <ContactAdminText text={t("me.forwards.serverEmptyDesc")} />
                   </AlertDescription>
                 </Alert>
               ) : (

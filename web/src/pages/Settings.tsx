@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useForm } from "react-hook-form";
 import type { ReactNode } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -27,6 +27,7 @@ import { BackupCard } from "@/components/settings/BackupCard";
 import { RemoteBackupCard } from "@/components/settings/RemoteBackupCard";
 import { CertificatesPanel } from "@/components/settings/CertificatesPanel";
 import { PublicStatusCard } from "@/components/settings/PublicStatusCard";
+import { PublicContactSection } from "@/components/settings/PublicContactSection";
 import { RuleTemplatesPanel } from "@/components/settings/RuleTemplatesPanel";
 import { SettingsSecretRecovery } from "@/components/settings/SettingsSecretRecovery";
 import { SubscriptionTemplatesPanel } from "@/components/settings/SubscriptionTemplatesPanel";
@@ -56,6 +57,11 @@ import {
   settingsFlag,
 } from "@/lib/publicStatusSettings";
 import { useSettings, useUpdateSettings } from "@/lib/queries";
+import {
+  publicContactErrorField,
+  telegramSettingValue,
+  type PublicContactErrorField,
+} from "@/lib/publicSite";
 import { secretRecoveryFromSettings } from "@/lib/settingsSecrets";
 import {
   settingsGeneralSchema,
@@ -106,7 +112,61 @@ function toGeneralFormValues(items: Settings): SettingsGeneralValues {
     // 旧后端不返回时也按默认开启展示，但保存时不会提交（见 onSubmit）。
     public_status_enabled: settingsFlag(items.public_status_enabled, true),
     public_billing_visible: settingsFlag(items.public_billing_visible, true),
+    // 对外信息：旧后端缺键时按空值 / info 处理；保存时再按支持情况决定是否提交。
+    contact_telegram: items.contact_telegram ?? "",
+    contact_email: items.contact_email ?? "",
+    contact_url: items.contact_url ?? "",
+    contact_note: items.contact_note ?? "",
+    announcement: items.announcement ?? "",
+    announcement_level:
+      items.announcement_level === "warning" ? "warning" : "info",
   };
+}
+
+/** 后端校验 code → 字段 + 可显示文案；未知 code 返回 null，交给通用错误处理。 */
+const PUBLIC_CONTACT_ERROR_KEYS: Record<PublicContactErrorField, string> = {
+  contact_telegram: "validation.contactTelegram",
+  contact_email: "validation.contactEmail",
+  contact_url: "validation.contactUrl",
+  contact_note: "validation.contactNote",
+  announcement: "validation.announcementMax",
+  announcement_level: "validation.announcementLevel",
+};
+
+function publicContactError(
+  error: unknown,
+): { field: PublicContactErrorField | null; message: string } | null {
+  if (!(error instanceof ApiError)) return null;
+  if (error.code === "settings.unknown_key") {
+    // 旧后端不认这些键：不要只丢一句「请求失败」，管理员需要知道原因。
+    return { field: null, message: t("settings.publicContact.unsupported") };
+  }
+  const field = publicContactErrorField(error.code);
+  if (field === null) return null;
+  return { field, message: t(PUBLIC_CONTACT_ERROR_KEYS[field]) };
+}
+
+interface AnnouncementBaseline {
+  text: string;
+  level: "info" | "warning";
+}
+
+function toAnnouncementBaseline(items: Settings): AnnouncementBaseline {
+  return {
+    text: items.announcement ?? "",
+    level: items.announcement_level === "warning" ? "warning" : "info",
+  };
+}
+
+/** 公告是否真的改了：只改空白不算，避免保存后误报「公告已更新」。 */
+function announcementChanged(
+  values: SettingsGeneralValues,
+  baseline: AnnouncementBaseline,
+): boolean {
+  return (
+    values.announcement.trim() !== baseline.text.trim() ||
+    values.announcement_level !== baseline.level
+  );
 }
 
 /** 安全 tab 的表单值：只含本 tab 提交的键。 */
@@ -311,9 +371,23 @@ function GeneralForm({ initial }: { initial: Settings }) {
   // 新设置项只有后端 GET 已经返回时才提交：旧后端会把未知键整单拒绝
   // （settings.unknown_key），不能让「公开状态页」卡拖垮常规表单的保存。
   const billingSupported = initial.public_billing_visible !== undefined;
+  const contactSupported =
+    initial.contact_telegram !== undefined ||
+    initial.contact_email !== undefined ||
+    initial.contact_url !== undefined ||
+    initial.contact_note !== undefined;
+  const announcementSupported =
+    initial.announcement !== undefined ||
+    initial.announcement_level !== undefined;
+  // 保存成功后用这份基线判断「这次是否真的改了公告」，避免把上一次保存
+  // 误算成新改动，让公告没改也弹「已更新」。
+  const announcementBaseline = useRef(toAnnouncementBaseline(initial));
 
   const onSubmit = form.handleSubmit(async (values) => {
     form.clearErrors("root");
+    const announcementDidChange =
+      announcementSupported &&
+      announcementChanged(values, announcementBaseline.current);
     try {
       // 只 PATCH 常规 tab 的键：不提交整份对象，避免覆盖安全 tab 刚存的值。
       // 版本更新与公开状态页的设置项也并在这里，由底部同一条保存栏一次提交。
@@ -332,13 +406,40 @@ function GeneralForm({ initial }: { initial: Settings }) {
               ),
             }
           : {}),
+        // 对外信息只有新后端返回过这些键时才提交；否则 unknown_key 会连累整单。
+        ...(contactSupported
+          ? {
+              contact_telegram: telegramSettingValue(values.contact_telegram),
+              contact_email: values.contact_email.trim(),
+              contact_url: values.contact_url.trim(),
+              contact_note: values.contact_note.trim(),
+            }
+          : {}),
+        ...(announcementSupported
+          ? {
+              announcement: values.announcement.trim(),
+              announcement_level: values.announcement_level,
+            }
+          : {}),
       });
       // PATCH 返回的 items 是权威值：回填表单（同时清掉脏标记），缓存已由 hook 更新。
       form.reset(toGeneralFormValues(items));
-      toast.success(t("settings.general.saved"));
+      announcementBaseline.current = toAnnouncementBaseline(items);
+      toast.success(
+        announcementDidChange
+          ? t("settings.publicContact.announcementSaved")
+          : t("settings.general.saved"),
+      );
     } catch (error) {
-      const message = settingsErrorText(error, t("settings.saveError"));
-      form.setError("root", { message });
+      // 后端按字段返回稳定 code：把错误放回对应输入框，而不是只丢一条 toast。
+      const mapped = publicContactError(error);
+      const message =
+        mapped?.message ?? settingsErrorText(error, t("settings.saveError"));
+      if (mapped?.field) {
+        form.setError(mapped.field, { message });
+      } else {
+        form.setError("root", { message });
+      }
       toast.error(message);
     }
   });
@@ -504,6 +605,13 @@ function GeneralForm({ initial }: { initial: Settings }) {
           saving={updateSettings.isPending}
           billingSupported={billingSupported}
           className="md:col-span-2"
+        />
+
+        {/* 对外信息：联系方式与公告，随底部保存栏一次提交。 */}
+        <PublicContactSection
+          form={form}
+          initial={initial}
+          saving={updateSettings.isPending}
         />
 
         {form.formState.errors.root?.message ? (

@@ -1,0 +1,350 @@
+{
+  "base": "http://127.0.0.1:54514",
+  "dist": "web/dist",
+  "generatedAt": "2026-12-04T15:36:17.365Z",
+  "screenshots": [
+    "screenshots/public-site/settings-public-contact-1440-dark.png",
+    "screenshots/public-site/settings-public-contact-1440-light.png",
+    "screenshots/public-site/settings-public-contact-390-dark.png",
+    "screenshots/public-site/settings-public-contact-390-light.png",
+    "screenshots/public-site/settings-validation-1440-light.png",
+    "screenshots/public-site/settings-validation-390-dark.png",
+    "screenshots/public-site/contact-telegram-1440-dark.png",
+    "screenshots/public-site/contact-url-1440-dark.png",
+    "screenshots/public-site/contact-email-1440-dark.png",
+    "screenshots/public-site/contact-none-1440-dark.png",
+    "screenshots/public-site/contact-telegram-390-light.png",
+    "screenshots/public-site/announcement-info-1440-dark.png",
+    "screenshots/public-site/announcement-warning-390-dark.png",
+    "screenshots/public-site/announcement-dismissed-1440-dark.png",
+    "screenshots/public-site/announcement-updated-1440-dark.png"
+  ],
+  "checks": [
+    {
+      "name": "settings 1440/dark has no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":1440,\"scrollWidth\":1440,\"overflow\":false}"
+    },
+    {
+      "name": "settings 1440/dark no console errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "settings 1440/light has no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":1440,\"scrollWidth\":1440,\"overflow\":false}"
+    },
+    {
+      "name": "settings 1440/light no console errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "settings 390/dark has no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":390,\"scrollWidth\":390,\"overflow\":false}"
+    },
+    {
+      "name": "settings 390/dark no console errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "settings 390/light has no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":390,\"scrollWidth\":390,\"overflow\":false}"
+    },
+    {
+      "name": "settings 390/light no console errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "backend contact_email_invalid is shown on the email field",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "validation screenshot has no unexpected console errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "settings 390 validation has no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":390,\"scrollWidth\":390,\"overflow\":false}"
+    },
+    {
+      "name": "Telegram is submitted as @name",
+      "ok": true,
+      "detail": "\"@pierwave\""
+    },
+    {
+      "name": "contact save updates email",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "unchanged announcement shows the generic saved toast",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "changed announcement shows the updated toast",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "announcement save bumps updated_at",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "admin save no console errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "contact telegram: priority kind",
+      "ok": true,
+      "detail": "{\"kind\":\"telegram\",\"href\":\"https://t.me/pierwave\",\"title\":\"Telegram: @pierwave\\n链接: https://example.com/contact\\n邮箱: support@example.com\\n说明: 工作日 9:00–18:00\",\"text\":\"管理员\",\"note\":\"（工作日 9:00–18:00）\",\"fallback\":false}"
+    },
+    {
+      "name": "contact telegram: href",
+      "ok": true,
+      "detail": "https://t.me/pierwave"
+    },
+    {
+      "name": "contact telegram: visible text",
+      "ok": true,
+      "detail": "管理员"
+    },
+    {
+      "name": "contact telegram: no dead link",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "contact telegram: opens in a new tab",
+      "ok": true,
+      "detail": "_blank/noreferrer"
+    },
+    {
+      "name": "contact telegram: title lists every method",
+      "ok": true,
+      "detail": "Telegram: @pierwave\n链接: https://example.com/contact\n邮箱: support@example.com\n说明: 工作日 9:00–18:00"
+    },
+    {
+      "name": "contact telegram: note shown as annotation",
+      "ok": true,
+      "detail": "（工作日 9:00–18:00）"
+    },
+    {
+      "name": "contact telegram page has no overflow",
+      "ok": true,
+      "detail": "{\"viewport\":1440,\"scrollWidth\":1440,\"overflow\":false}"
+    },
+    {
+      "name": "contact telegram no console errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "contact url: priority kind",
+      "ok": true,
+      "detail": "{\"kind\":\"url\",\"href\":\"https://example.com/contact\",\"title\":\"链接: https://example.com/contact\\n邮箱: support@example.com\\n说明: 工作日 9:00–18:00\",\"text\":\"管理员\",\"note\":\"（工作日 9:00–18:00）\",\"fallback\":false}"
+    },
+    {
+      "name": "contact url: href",
+      "ok": true,
+      "detail": "https://example.com/contact"
+    },
+    {
+      "name": "contact url: visible text",
+      "ok": true,
+      "detail": "管理员"
+    },
+    {
+      "name": "contact url: no dead link",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "contact url: opens in a new tab",
+      "ok": true,
+      "detail": "_blank/noreferrer"
+    },
+    {
+      "name": "contact url: title lists every method",
+      "ok": true,
+      "detail": "链接: https://example.com/contact\n邮箱: support@example.com\n说明: 工作日 9:00–18:00"
+    },
+    {
+      "name": "contact url: note shown as annotation",
+      "ok": true,
+      "detail": "（工作日 9:00–18:00）"
+    },
+    {
+      "name": "contact url page has no overflow",
+      "ok": true,
+      "detail": "{\"viewport\":1440,\"scrollWidth\":1440,\"overflow\":false}"
+    },
+    {
+      "name": "contact url no console errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "contact email: priority kind",
+      "ok": true,
+      "detail": "{\"kind\":\"email\",\"href\":\"mailto:support@example.com\",\"title\":\"邮箱: support@example.com\\n说明: 工作日 9:00–18:00\",\"text\":\"管理员\",\"note\":\"（工作日 9:00–18:00）\",\"fallback\":false}"
+    },
+    {
+      "name": "contact email: href",
+      "ok": true,
+      "detail": "mailto:support@example.com"
+    },
+    {
+      "name": "contact email: visible text",
+      "ok": true,
+      "detail": "管理员"
+    },
+    {
+      "name": "contact email: no dead link",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "contact email: opens in a new tab",
+      "ok": true,
+      "detail": "_blank/noreferrer"
+    },
+    {
+      "name": "contact email: title lists every method",
+      "ok": true,
+      "detail": "邮箱: support@example.com\n说明: 工作日 9:00–18:00"
+    },
+    {
+      "name": "contact email: note shown as annotation",
+      "ok": true,
+      "detail": "（工作日 9:00–18:00）"
+    },
+    {
+      "name": "contact email page has no overflow",
+      "ok": true,
+      "detail": "{\"viewport\":1440,\"scrollWidth\":1440,\"overflow\":false}"
+    },
+    {
+      "name": "contact email no console errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "contact none: priority kind",
+      "ok": true,
+      "detail": "{\"kind\":\"none\",\"href\":null,\"title\":null,\"text\":\"管理员\",\"note\":\"\",\"fallback\":true}"
+    },
+    {
+      "name": "contact none: href",
+      "ok": true,
+      "detail": "null"
+    },
+    {
+      "name": "contact none: visible text",
+      "ok": true,
+      "detail": "管理员"
+    },
+    {
+      "name": "contact none: no dead link",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "contact unconfigured has no anchor",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "contact unconfigured still reads 请联系管理员",
+      "ok": true,
+      "detail": "请联系管理员开通套餐。"
+    },
+    {
+      "name": "contact none page has no overflow",
+      "ok": true,
+      "detail": "{\"viewport\":1440,\"scrollWidth\":1440,\"overflow\":false}"
+    },
+    {
+      "name": "contact none no console errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "loading contact shows plain text",
+      "ok": true,
+      "detail": "管理员"
+    },
+    {
+      "name": "contact link appears after loading",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "contact 390 no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":390,\"scrollWidth\":390,\"overflow\":false}"
+    },
+    {
+      "name": "info banner level",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "info banner does not cover the tabs",
+      "ok": true,
+      "detail": "{\"bannerBox\":{\"x\":148,\"y\":80,\"width\":1200,\"height\":46.5},\"tabsBox\":{\"x\":148,\"y\":150.5,\"width\":1200,\"height\":43.390625}}"
+    },
+    {
+      "name": "info banner is in normal flow",
+      "ok": true,
+      "detail": "static"
+    },
+    {
+      "name": "info no console errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "warning banner level",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "warning 390 no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":390,\"scrollWidth\":390,\"overflow\":false}"
+    },
+    {
+      "name": "dismissed revision is stored",
+      "ok": true,
+      "detail": "1796394976:k6tv2u / 1796394976:k6tv2u"
+    },
+    {
+      "name": "dismissed announcement stays hidden after reload",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "updated announcement reappears after dismissal",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "metrics": {
+    "screenshots": 15,
+    "checks": 64,
+    "failures": 0
+  },
+  "failures": []
+}

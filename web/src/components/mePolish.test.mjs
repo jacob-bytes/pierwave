@@ -225,8 +225,8 @@ test("fact boundaries stay, in both languages", () => {
     ],
     [
       "me.subscription.hint",
-      "修改套餐请联系管理员。",
-      "Contact an administrator to change packages.",
+      "修改套餐请联系{contact}。",
+      "Contact {contact} to change packages.",
     ],
     [
       "me.forwards.desc",
@@ -239,8 +239,8 @@ test("fact boundaries stay, in both languages", () => {
     assert.equal(hasKey(en, key), enText, `en ${key}`);
   }
   // 空态只留可执行的那一句。
-  assert.equal(hasKey(zh, "me.nodes.emptyDesc"), "请联系管理员开通套餐。");
-  assert.equal(hasKey(zh, "me.emptyPackagesDesc"), "请联系管理员开通套餐。");
+  assert.equal(hasKey(zh, "me.nodes.emptyDesc"), "请联系{contact}开通套餐。");
+  assert.equal(hasKey(zh, "me.emptyPackagesDesc"), "请联系{contact}开通套餐。");
   assert.equal(hasKey(zh, "me.packagesPage.historyEmptyLine"), "暂无历史套餐。");
   assert.equal(
     hasKey(zh, "me.chains.form.desc"),

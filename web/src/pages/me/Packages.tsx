@@ -11,6 +11,7 @@ import { meErrorText } from "@/lib/meError";
 import { useMeShellSummary } from "@/lib/meShell";
 import { MeNumber } from "@/components/me/MeNumber";
 import { MeStatusBadge } from "@/components/me/MeStatus";
+import { ContactAdminText } from "@/components/me/ContactAdminLink";
 import { EmptyState, ListError } from "@/components/common";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -401,7 +402,7 @@ export default function MePackagesPage() {
               <EmptyState
                 icon={PackageIcon}
                 title={t("me.emptyPackages")}
-                description={t("me.emptyPackagesDesc")}
+                description={<ContactAdminText text={t("me.emptyPackagesDesc")} />}
               />
             </CardContent>
           </Card>

@@ -29,6 +29,13 @@ import {
 import { PROTOCOL_MODES } from "@/lib/protocolMode";
 import { proxyProtocolAvailable } from "@/lib/proxyProtocol";
 import { isValidPublicBaseUrl } from "@/lib/publicBase";
+import {
+  isValidAnnouncementInput,
+  isValidContactEmailInput,
+  isValidContactNoteInput,
+  isValidContactUrlInput,
+  isValidTelegramInput,
+} from "@/lib/publicSite";
 import { splitList } from "@/lib/subscriptionTemplates";
 import { isValidPublicPortInput } from "@/lib/publicPort";
 import {
@@ -224,6 +231,26 @@ export function settingsGeneralSchema(t: TFunction) {
     /** 公开状态页总开关；与账期隐私开关都由页面底部保存栏统一提交。 */
     public_status_enabled: z.boolean(),
     public_billing_visible: z.boolean(),
+    /*
+     * 对外信息：联系方式会出现在用户端「联系管理员」链接上；
+     * 公告显示在用户门户顶部。空串 = 不展示，旧后端缺键时表单也是空串。
+     */
+    contact_telegram: z
+      .string()
+      .refine(isValidTelegramInput, t("validation.contactTelegram")),
+    contact_email: z
+      .string()
+      .refine(isValidContactEmailInput, t("validation.contactEmail")),
+    contact_url: z
+      .string()
+      .refine(isValidContactUrlInput, t("validation.contactUrl")),
+    contact_note: z
+      .string()
+      .refine(isValidContactNoteInput, t("validation.contactNote")),
+    announcement: z
+      .string()
+      .refine(isValidAnnouncementInput, t("validation.announcementMax")),
+    announcement_level: z.enum(["info", "warning"]),
   });
 }
 

@@ -8,7 +8,7 @@ export type EmptyStateProps = {
   /** 空态标题，必须说明「现在没有什么」。 */
   title: string;
   /** 可选说明，一句话告诉用户下一步；文案走 i18n，由调用方传入。 */
-  description?: string;
+  description?: ReactNode;
   /**
    * 可选操作区。**最多一个动作**：空态只回答「现在没有什么 / 下一步做什么」，
    * 多个并排按钮会把注意力从事实本身移开。

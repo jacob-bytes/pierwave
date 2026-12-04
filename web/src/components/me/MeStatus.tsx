@@ -11,6 +11,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import type { MeSummary, UserPackageStatus } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { ContactAdminText } from "@/components/me/ContactAdminLink";
 import { t } from "@/i18n";
 
 export type MeStatus = UserPackageStatus | "none";
@@ -65,7 +66,7 @@ export function StatusAlerts({
         <TriangleAlertIcon aria-hidden="true" />
         <AlertTitle>{t("me.alerts.quotaExceededTitle")}</AlertTitle>
         <AlertDescription className="text-destructive">
-          {t("me.alerts.quotaExceededDesc")}
+          <ContactAdminText text={t("me.alerts.quotaExceededDesc")} />
         </AlertDescription>
       </Alert>
     );
@@ -86,7 +87,7 @@ export function StatusAlerts({
         <TriangleAlertIcon aria-hidden="true" />
         <AlertTitle>{t("me.alerts.exhaustedTitle")}</AlertTitle>
         <AlertDescription className="text-destructive">
-          {t("me.alerts.exhaustedDesc")}
+          <ContactAdminText text={t("me.alerts.exhaustedDesc")} />
         </AlertDescription>
       </Alert>
     );
@@ -98,7 +99,7 @@ export function StatusAlerts({
         <CalendarClockIcon aria-hidden="true" />
         <AlertTitle>{t("me.alerts.expiredTitle")}</AlertTitle>
         <AlertDescription className="text-warning">
-          {t("me.alerts.expiredDesc")}
+          <ContactAdminText text={t("me.alerts.expiredDesc")} />
         </AlertDescription>
       </Alert>
     );
@@ -108,7 +109,9 @@ export function StatusAlerts({
     <Alert className="border-border bg-muted/40">
       <ShieldCheckIcon aria-hidden="true" />
       <AlertTitle>{t("me.alerts.disabledTitle")}</AlertTitle>
-      <AlertDescription>{t("me.alerts.disabledDesc")}</AlertDescription>
+      <AlertDescription>
+        <ContactAdminText text={t("me.alerts.disabledDesc")} />
+      </AlertDescription>
     </Alert>
   );
 }

@@ -3,6 +3,7 @@ import { GaugeIcon, PackageIcon, TriangleAlertIcon } from "lucide-react";
 import { EmptyState } from "@/components/common";
 import { MeNumber } from "@/components/me/MeNumber";
 import { MeStatusBadge } from "@/components/me/MeStatus";
+import { ContactAdminText } from "@/components/me/ContactAdminLink";
 import { Card, CardTitle } from "@/components/ui/card";
 import type { TrafficDay } from "@/lib/api";
 import { formatBytes } from "@/lib/format";
@@ -195,7 +196,7 @@ export default function OverviewCardA({
         <EmptyState
           icon={PackageIcon}
           title={t("me.overview.noPackage")}
-          description={t("me.overview.noPackageDesc")}
+          description={<ContactAdminText text={t("me.overview.noPackageDesc")} />}
         />
       </Card>
     );

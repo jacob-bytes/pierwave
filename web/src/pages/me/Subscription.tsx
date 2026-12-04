@@ -33,6 +33,7 @@ import { useMeShellSummary } from "@/lib/meShell";
 import { EmptyState } from "@/components/common";
 import { SubscriptionQrDialog } from "@/components/subscriptions/SubscriptionQrDialog";
 import { ResetSubscriptionDialog } from "@/components/me/ResetSubscriptionDialog";
+import { ContactAdminText } from "@/components/me/ContactAdminLink";
 import {
   NodeStatusRow,
   NodeStatusSummary,
@@ -261,7 +262,7 @@ function SubscriptionCard({
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
           <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
             <InfoIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-            {t("me.subscription.hint")}
+            <ContactAdminText text={t("me.subscription.hint")} />
           </p>
           <Button
             variant="outline"
@@ -396,11 +397,13 @@ function NodesCard({ summary }: { summary: MeSummary }) {
                   : t("me.nodes.emptyActive")
             }
             description={
-              unavailable
-                ? t("me.nodes.unavailableDesc")
-                : noPackage
-                  ? t("me.nodes.emptyDesc")
-                  : t("me.nodes.emptyActiveDesc")
+              unavailable ? (
+                <ContactAdminText text={t("me.nodes.unavailableDesc")} />
+              ) : noPackage ? (
+                <ContactAdminText text={t("me.nodes.emptyDesc")} />
+              ) : (
+                <ContactAdminText text={t("me.nodes.emptyActiveDesc")} />
+              )
             }
           />
         ) : (

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { RefreshCwIcon, TriangleAlertIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TableCell, TableRow } from "@/components/ui/table";
@@ -6,7 +7,8 @@ import { t } from "@/i18n";
 
 export type ListErrorProps = {
   title: string;
-  message: string;
+  /** 说明；秘密故障需要把「联系管理员」渲染成链接，因此允许节点。 */
+  message: ReactNode;
   retrying?: boolean;
   onRetry: () => void;
   className?: string;

@@ -5,6 +5,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SlidingIndicator } from "@/components/ui/sliding-indicator";
 import { MeBottomNav } from "@/components/me/MeBottomNav";
+import { AnnouncementBanner } from "@/components/me/AnnouncementBanner";
+import { ContactAdminText } from "@/components/me/ContactAdminLink";
 import { StatusAlerts } from "@/components/me/MeStatus";
 import { meErrorText } from "@/lib/meError";
 import { ME_BOTTOM_NAV_PADDING_CLASS } from "@/lib/meBottomNav";
@@ -120,7 +122,7 @@ function MeError({
   onRetry,
 }: {
   title: string;
-  message: string;
+  message: ReactNode;
   retrying: boolean;
   onRetry: () => void;
 }) {
@@ -180,9 +182,11 @@ export default function MeShell() {
         <MeError
           title={secretBroken ? t("me.secretError.title") : t("me.loadFailed")}
           message={
-            secretBroken
-              ? t("me.secretError.description")
-              : meErrorText(summary.error, t("me.loadError"))
+            secretBroken ? (
+              <ContactAdminText text={t("me.secretError.description")} />
+            ) : (
+              meErrorText(summary.error, t("me.loadError"))
+            )
           }
           retrying={summary.isFetching}
           onRetry={() => void summary.refetch()}
@@ -201,6 +205,9 @@ export default function MeShell() {
           这一层从标签开始，页面顶部到标签的视觉间距保持 24px。
         */}
         <div className="space-y-6">
+          {/* 公告在普通文档流里，位于内容最上方；不会覆盖下面的标签栏。 */}
+          <AnnouncementBanner />
+
           <StatusAlerts
             summary={data}
             // 概览有自己的续费提醒（套餐卡上方），不再重复同一条状态。

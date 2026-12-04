@@ -44,6 +44,7 @@ import { useDeleteMyChain, useMyChains, useMyChainTemplates } from "@/lib/querie
 import { t, useI18n } from "@/i18n";
 import { MyChainEditDialog } from "@/components/me/MyChainEditDialog";
 import { MyChainFormDialog } from "@/components/me/MyChainFormDialog";
+import { ContactAdminText } from "@/components/me/ContactAdminLink";
 
 /**
  * 与自助转发同一套 `CreateBlocker`，只是文案换成转发链的说法。
@@ -302,7 +303,7 @@ export function MyChainsCard({ nodes }: { nodes: MeNode[] }) {
           <EmptyState
             icon={BracesIcon}
             title={t("me.chains.unsupportedTitle")}
-            description={t("me.chains.unsupportedDesc")}
+            description={<ContactAdminText text={t("me.chains.unsupportedDesc")} />}
           />
         ) : items.length === 0 ? (
           gate.blocker && reason ? (
@@ -310,7 +311,7 @@ export function MyChainsCard({ nodes }: { nodes: MeNode[] }) {
               <EmptyState
                 icon={BracesIcon}
                 title={t(reason.title)}
-                description={t(reason.desc)}
+                description={<ContactAdminText text={t(reason.desc)} />}
               />
             </div>
           ) : (
@@ -345,14 +346,16 @@ export function MyChainsCard({ nodes }: { nodes: MeNode[] }) {
                   <TriangleAlertIcon aria-hidden="true" />
                   <AlertTitle>{t(reason.title)}</AlertTitle>
                   <AlertDescription className="text-warning">
-                    {t(reason.desc)}
+                    <ContactAdminText text={t(reason.desc)} />
                   </AlertDescription>
                 </Alert>
               ) : (
                 <Alert id={CREATE_REASON_ID}>
                   <InfoIcon aria-hidden="true" />
                   <AlertTitle>{t(reason.title)}</AlertTitle>
-                  <AlertDescription>{t(reason.desc)}</AlertDescription>
+                  <AlertDescription>
+                    <ContactAdminText text={t(reason.desc)} />
+                  </AlertDescription>
                 </Alert>
               )
             ) : null}
