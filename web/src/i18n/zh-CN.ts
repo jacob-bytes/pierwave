@@ -241,6 +241,8 @@ const zhCN = {
       countOnline: "{count} 在线",
       countAbnormal: "{count} 降级",
       countOffline: "{count} 离线",
+      // 主状态标签旁的分段比例条：三个台数同序、同组。
+      statusBreakdownAria: "在线 {online}，降级 {abnormal}，离线 {offline}",
       // 右侧徽章：仅有低可用率节点时出现。
       lowAvailability: "{count} 台可用率偏低",
       averageLatency: "平均延迟",
@@ -271,6 +273,10 @@ const zhCN = {
       regionDistribution: "地区分布",
       regionUngrouped: "未分组",
       regionSegmentAria: "{name}：在线 {online} / 共 {total} 台",
+      regionStatusHealthy: "正常",
+      regionLabelAria: "{name}：在线 {online} / 共 {total} 台，{status}",
+      regionStatusPartial: "异常",
+      regionStatusOffline: "离线",
       regionDetailMore: "+{count}",
       continents: {
         as: "亚洲",

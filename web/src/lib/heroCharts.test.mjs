@@ -87,14 +87,17 @@ test("hero shares the server grid: KPI card spans three columns, globe one", () 
   // 右上角悬浮的 `?` 不能回来，也不再常驻说明行。
   assert.doesNotMatch(hero, /className="absolute top-0 right-0/);
   assert.doesNotMatch(hero, /<p[\s\S]{0,160}data-slot="hero-globe-hint"/);
-  // 胶囊现在是一个可换行的 inline-flex，贴着卡片左缘；旧的 24/32rem 上限
+  // 主状态组是一个可换行的 flex，贴着卡片左缘；旧的 24/32rem 上限
   // 和 34rem 固定 KPI 宽度都不能回来。
-  assert.match(hero, /inline-flex min-w-0 max-w-full flex-wrap items-center/);
+  assert.match(hero, /flex min-w-0 max-w-full flex-wrap items-center/);
   assert.doesNotMatch(hero, /lg:max-w-\[(?:24|32)rem\]/);
   assert.doesNotMatch(hero, /34rem/);
-  // 四列等分铺满卡片内容宽度：不再封顶 240px，列距 40px（32–44 区间内）。
-  // 1440 下每组约 210px，趋势线随列宽一起变长。
-  assert.match(hero, /md:grid-cols-4/);
+  // 四列铺满卡片内容宽度：不再封顶 240px，列距 40px（32–44 区间内）。
+  // 最后一列略宽，给流量副标留出与数字同行的空间。
+  assert.match(
+    hero,
+    /md:grid-cols-\[repeat\(3,minmax\(0,1fr\)\)_minmax\(0,1\.18fr\)\]/,
+  );
   assert.doesNotMatch(hero, /minmax\(0,240px\)/);
   assert.match(hero, /md:gap-x-10/);
   assert.doesNotMatch(hero, /md:gap-x-11/);
@@ -122,20 +125,28 @@ test("hero shares the server grid: KPI card spans three columns, globe one", () 
 
 test("KPI tracks split the card content evenly with a 40px gutter", () => {
   const hero = read("../components/status/Hero.tsx");
-  // Tailwind 的 grid-cols-4 就是 repeat(4, minmax(0, 1fr))：等分且可收缩。
-  assert.match(hero, /md:grid-cols-4/);
+  // 四列等分可收缩；最后一列略宽，给流量副标留出与数字同行的空间。
+  assert.match(
+    hero,
+    /md:grid-cols-\[repeat\(3,minmax\(0,1fr\)\)_minmax\(0,1\.18fr\)\]/,
+  );
   const gap = Number(hero.match(/md:gap-x-(\d+)/)?.[1]);
   assert.ok(Number.isFinite(gap), "四列之间必须有列距");
   assert.ok(
     gap * 4 >= 32 && gap * 4 <= 44,
     `列距应在 32–44px，实测 ${gap * 4}px`,
   );
-  // 不再给统计区设宽度上限：网格铺满卡片内容宽度，趋势线跟着列宽变长。
-  const section = hero.slice(
-    hero.indexOf('data-slot="hero-kpi-section"'),
-    hero.indexOf("</div>", hero.indexOf('data-slot="hero-kpi-grid"')),
+  // 四列左右内边距 24–32px（md 起）：用 md:px-7 = 28px，桌面统计区不再贴卡边。
+  const gridLine = hero.match(
+    /data-slot="hero-kpi-grid"[\s\S]{0,220}className="([^"]+)"/,
+  )?.[1];
+  assert.ok(gridLine, "找不到 hero-kpi-grid 的 className");
+  const padding = Number(gridLine.match(/md:px-(\d+)/)?.[1]);
+  assert.ok(
+    Number.isFinite(padding) && padding >= 6 && padding <= 8,
+    `KPI 四列左右内边距应为 24–32px，实测 ${padding * 4}px`,
   );
-  assert.doesNotMatch(section, /max-w-|w-\[/);
+  assert.match(gridLine, /md:divide-y-0/);
 });
 
 test("card sections are grouped by a 16px gap, not stretched to the globe", () => {
@@ -168,8 +179,8 @@ test("card sections are grouped by a 16px gap, not stretched to the globe", () =
     body.indexOf('data-slot="hero-kpi-section"') <
       body.indexOf("<RegionDistribution"),
   );
-  // <lg 的 12px 外边距仍保留，分区标题与条之间不贴在一起。
-  assert.match(hero, /flex min-w-0 flex-col gap-1\.5 pt-3 lg:pt-0/);
+  // 地区分布与上方图表之间留 16–20px（卡片 gap-4 = 16px + 4px = 20px）。
+  assert.match(hero, /flex min-w-0 flex-col gap-1\.5 pt-1/);
   // 第一行是标题 + 图例 tags（可换行），第二行才是整宽条。
   assert.match(hero, /data-region-title/);
   assert.match(hero, /data-region-header/);
@@ -209,6 +220,31 @@ test("mini charts are footnotes: 1.5px line, 20/24px tall, no axes or legend", (
     spark.indexOf('data-slot="hero-sparkline-area"') <
       spark.indexOf('data-slot="hero-sparkline-line"'),
   );
+});
+
+test("the last sample carries a static current-value dot, trailing gaps do not", () => {
+  const spark = read("../components/status/HeroSparkline.tsx");
+  // 当前值圆点：只取 geometry 里最后一个采样位置；末尾是缺口就不画。
+  assert.match(spark, /data-slot="hero-sparkline-end-dot"/);
+  assert.match(spark, /const endDots = geometry\.series\.flatMap/);
+  assert.match(spark, /const lastIndex = line\.points\.length - 1/);
+  assert.match(spark, /if \(point === null\) return \[\];/);
+  assert.match(spark, /data-end-index=\{dot\.index\}/);
+  assert.match(spark, /data-end-value=\{dot\.value\}/);
+  // 小圆点压在线上也读得出来：ring 用卡片色；与 dip 重合时只留 dip。
+  assert.match(spark, /ring-2 ring-card/);
+  assert.match(spark, /if \(index === 0 && dropIndices\.has\(lastIndex\)\) return \[\];/);
+  // 静态：当前值圆点不挂 animate-* / status-breathe / value-settle。
+  const block = spark.slice(
+    spark.indexOf("{endDots.map"),
+    spark.indexOf("{active === null"),
+  );
+  assert.doesNotMatch(block, /animate-|status-breathe|value-settle/);
+  // 四张图仍然共用同一个 20/24px 高度与同一张卡片里的固定 48px 数值区。
+  const hero = read("../components/status/Hero.tsx");
+  assert.match(spark, /"relative h-5 w-full md:h-6"/);
+  assert.match(hero, /data-slot="hero-kpi-fixed"/);
+  assert.match(hero, /h-12/);
 });
 
 test("the uptime KPI drops its progress bar and the word \"average\"", () => {
@@ -397,8 +433,18 @@ test("continent distribution is a 4px bar with labels above it", () => {
   );
   // 标签与段一一对应；完整数字常驻，不再需要 tooltip 才看得到。
   assert.match(hero, /data-region-label/);
-  assert.match(hero, /segments\.map\(\(segment\) =>/);
+  assert.match(hero, /segments\.map\(\(segment, index\) =>/);
   assert.doesNotMatch(hero, /labels\.labels\.map|CONTINENT_LABEL_LIMIT/);
+  // 图例色块复用与条相同的品牌色阶；状态点单独 6px，不占色块。
+  assert.match(hero, /data-region-label-swatch/);
+  assert.match(hero, /data-region-label-ramp-opacity=\{rampOpacity\}/);
+  assert.match(hero, /data-region-label-status/);
+  assert.match(hero, /data-region-status-value=\{group\.status\}/);
+  assert.match(hero, /title=\{`\$\{name\} \$\{group\.online\}\/\$\{group\.total\} · \$\{statusText\}`\}/);
+  assert.match(hero, /size-1\.5 shrink-0 rounded-full/);
+  assert.doesNotMatch(hero, /data-region-label-dot/);
+  assert.match(hero, /regionStatusKey\(group\.status\)/);
+  assert.match(hero, /data-region-row-status/);
   // tooltip 两种模式：大洲总览 / 该国明细；每行都有国旗 + 迷你占比条，
   // 数字 tabular、条高 3px 且压在数字下方。
   assert.match(hero, /data-region-overview-row/);
@@ -413,21 +459,32 @@ test("continent distribution is a 4px bar with labels above it", () => {
   assert.match(hero, /regionCountryDetails\(group\)/);
   assert.match(hero, /data-region-detail-more/);
 
-  // 标题胶囊：定性结论 + 分隔线 + 分色计数 +（可选）低可用率徽章。
-  // 外层是 muted 底 / border-border，不再整块黄底；只有 partial 定性呼吸。
-  assert.match(hero, /border-border\/60/);
-  assert.match(hero, /bg-muted\/40/);
-  assert.match(hero, /data-hero-headline-capsule/);
+  // 主状态标签：淡色底 + 图标 + 文字（13px semibold），色调按结论走。
+  // 在线 / 降级 / 离线是同一组里的三个台数 + 一条分段比例条，不再塞进胶囊。
+  assert.match(hero, /data-slot="hero-status-label"/);
+  assert.match(hero, /VERDICT_TONE_CLASS\[verdict\]/);
+  assert.match(hero, /VERDICT_ICON\[verdict\]/);
   assert.match(hero, /statusVerdict\(headline\)/);
   assert.match(hero, /statusHeadlineCounts\(headline\)/);
   assert.match(hero, /data-hero-headline-verdict/);
-  assert.match(hero, /data-hero-headline-separator/);
-  assert.match(hero, /data-hero-headline-counts/);
+  assert.match(hero, /data-slot="hero-headline-counts"/);
   assert.match(hero, /data-hero-count=\{item\.kind\}/);
-  assert.match(hero, /data-hero-low-availability-badge/);
-  assert.match(hero, /const breathing = verdict === "partial"/);
-  assert.match(hero, /breathing && "status-breathe"/);
-  // 旧的三档胶囊底色 / 长句拼接不能回来。
+  assert.match(hero, /data-hero-count-share=\{item\.share\.toFixed\(6\)\}/);
+  assert.match(hero, /data-slot="hero-status-bar"/);
+  assert.match(hero, /data-hero-status-segment=\{item\.kind\}/);
+  assert.match(hero, /flexGrow: item\.value/);
+  // 低可用率不再有独立红色胶囊，只作为 24h 可用率卡的副标。
+  assert.match(hero, /data-slot="hero-kpi-low-availability"/);
+  assert.match(
+    hero,
+    /data-hero-low-availability=\{headline\.lowAvailability\}/,
+  );
+  assert.doesNotMatch(
+    hero,
+    /data-hero-headline-capsule|data-hero-headline-separator|data-hero-low-availability-badge/,
+  );
+  assert.doesNotMatch(hero, /const breathing|breathing &&|status-breathe/);
+  // 旧的整块黄 / 绿胶囊底色不能回来。
   assert.doesNotMatch(hero, /capsuleTone|bg-warning\/8|border-warning\/20/);
   assert.doesNotMatch(hero, /bg-success\/8|border-success\/20/);
   // 最忙节点前的小 CpuIcon（12–14px，muted）。
@@ -445,7 +502,12 @@ test("both locales carry the stacked-region keys", () => {
       "regionDistribution",
       "regionUngrouped",
       "regionSegmentAria",
+      "regionLabelAria",
+      "regionStatusHealthy",
+      "regionStatusPartial",
+      "regionStatusOffline",
       "regionDetailMore",
+      "statusBreakdownAria",
     ]) {
       assert.match(
         source,
@@ -470,10 +532,32 @@ test("both locales carry the stacked-region keys", () => {
   assert.match(locales.zh, /regionDistribution: "地区分布"/);
   assert.match(locales.zh, /regionUngrouped: "未分组"/);
   assert.match(locales.zh, /regionSegmentAria: "\{name\}：在线 \{online\} \/ 共 \{total\} 台"/);
+  assert.match(
+    locales.zh,
+    /regionLabelAria: "\{name\}：在线 \{online\} \/ 共 \{total\} 台，\{status\}"/,
+  );
+  assert.match(locales.zh, /regionStatusHealthy: "正常"/);
+  assert.match(locales.zh, /regionStatusPartial: "异常"/);
+  assert.match(locales.zh, /regionStatusOffline: "离线"/);
+  assert.match(
+    locales.zh,
+    /statusBreakdownAria: "在线 \{online\}，降级 \{abnormal\}，离线 \{offline\}"/,
+  );
   assert.match(locales.zh, /regionDetailMore: "\+\{count\}"/);
   assert.match(locales.en, /regionDistribution: "Regions"/);
   assert.match(locales.en, /regionUngrouped: "Ungrouped"/);
   assert.match(locales.en, /regionSegmentAria: "\{name\}: \{online\} of \{total\} online"/);
+  assert.match(
+    locales.en,
+    /regionLabelAria: "\{name\}: \{online\} of \{total\} online, \{status\}"/,
+  );
+  assert.match(locales.en, /regionStatusHealthy: "Healthy"/);
+  assert.match(locales.en, /regionStatusPartial: "Degraded"/);
+  assert.match(locales.en, /regionStatusOffline: "Offline"/);
+  assert.match(
+    locales.en,
+    /statusBreakdownAria: "\{online\} online, \{abnormal\} degraded, \{offline\} offline"/,
+  );
   for (const locale of [locales.zh, locales.en]) {
     for (const continent of [
       "as",
@@ -547,43 +631,45 @@ test("hero tolerates an old backend without series", () => {
   assert.match(page, /series=\{data\.series \?\? null\}/);
 });
 
-test("KPI numbers keep the 19/26/24px scale; rate is a compact 20px pair", () => {
+test("KPI numbers keep the 19/26/24px scale; units step down and sit on the baseline", () => {
   const hero = read("../components/status/Hero.tsx");
-  // 延迟 / 可用率 / 流量仍走 19px（<640）/ 26px（md）/ 24px（≥lg）。
+  // 延迟 / 可用率 / 流量仍走 19px（<640）/ 26px（md）/ 24px（≥lg），
+  // 字重比标签更深（bold，700）。
   assert.doesNotMatch(hero, /text-base leading-none font-semibold/);
   assert.ok(
     (hero.match(
-      /text-\[19px\] leading-none font-semibold[^"]*sm:text-\[26px\] lg:text-\[24px\]/g,
+      /text-\[19px\] leading-none font-bold[^"]*sm:text-\[26px\] lg:text-\[24px\]/g,
     ) ?? []).length >= 3,
-    "延迟 / 可用率 / 流量仍用同一档数值字号",
+    "延迟 / 可用率 / 流量仍用同一档数值字号与更深的字重",
   );
   // 当前总速率收成一档 20px：↓ 与 ↑ 在同一行，数字比其它 KPI 略小但
   // 不再按断点放大，保证 1440 下 `↓ 20.3 MB/s ↑ 6 MB/s` 单行放得下。
   assert.match(
     hero,
-    /tnum inline-flex items-baseline gap-1 text-\[20px\] leading-none font-semibold whitespace-nowrap/,
+    /tnum inline-flex items-baseline gap-1 text-\[20px\] leading-none font-bold whitespace-nowrap/,
   );
   assert.match(
     hero,
     /flex min-w-0 max-sm:flex-col max-sm:gap-1 sm:flex-row sm:items-baseline sm:gap-x-1\.5/,
   );
-  // 单位统一 11px（速率）或 12px（其它三列）且不换行；390 下 12px 收到 11px。
-  const units = [
+  // 单位统一缩到 11px（比 12px 的标签再小一档），且都在 baseline 容器里：
+  // 不是垂直居中、不是贴底，数字与单位的基线对齐。
+  const unitClasses = [
     ...hero.matchAll(
-      /text-\[12px\] text-muted-foreground font-normal whitespace-nowrap max-sm:text-\[11px\]/g,
+      /data-slot="hero-kpi-unit"[\s\S]{0,220}?className="([^"]+)"/g,
     ),
-  ];
-  assert.equal(units.length, 3, "延迟 / 可用率 / 流量单位用 12px / 390 11px 这一档");
-  const rateUnits = [
-    ...hero.matchAll(
-      /text-\[11px\] text-muted-foreground font-normal whitespace-nowrap/g,
-    ),
-  ];
-  assert.equal(rateUnits.length, 1, "速率模板的单位是 11px");
+  ].map((match) => match[1]);
+  assert.equal(unitClasses.length, 4, "速率模板 + 延迟 / 可用率 / 流量各一个单位");
+  for (const className of unitClasses) {
+    assert.match(className, /text-\[11px\]/, className);
+    assert.doesNotMatch(className, /text-\[12px\]/, className);
+    assert.match(className, /text-muted-foreground/, className);
+    assert.match(className, /whitespace-nowrap/, className);
+  }
   assert.equal(
-    (hero.match(/data-slot="hero-kpi-unit"/g) ?? []).length,
-    4,
-    "速率模板 + 延迟 / 可用率 / 流量各一个单位",
+    (hero.match(/items-baseline/g) ?? []).length >= 6,
+    true,
+    "数值 / 速率 / 单位容器都必须用 items-baseline",
   );
   assert.match(
     hero,
@@ -601,14 +687,24 @@ test("KPI values live in one fixed 48px box, so the four charts share a baseline
   assert.match(hero, /data-slot="hero-kpi-fixed"/);
   assert.match(hero, /h-12/);
   assert.doesNotMatch(hero, /h-16/);
-  // 流量辅助行强制单行：nowrap + 溢出截断，不回两行。
-  const subrow = hero.slice(
-    hero.indexOf('data-slot="hero-kpi-subrow"'),
-    hero.indexOf('data-slot="hero-kpi-subrow"') + 400,
+  // 流量副标（累计 + 较本月日均）与今日数字同一行：放在 value 行里的
+  // inline-sub，390 只在组之间换行，不拆散「累计 151 GB」与 delta 短语。
+  assert.match(hero, /data-slot="hero-kpi-inline-sub"/);
+  assert.match(hero, /data-slot="hero-kpi-subvalue"/);
+  assert.match(hero, /data-slot="hero-traffic-delta"/);
+  assert.match(
+    hero,
+    /data-slot="hero-kpi-value-row"[\s\S]{0,220}flex-wrap/,
   );
-  assert.match(subrow, /whitespace-nowrap/);
-  assert.match(subrow, /overflow-hidden/);
-  assert.match(hero, /data-slot="hero-kpi-subvalue"[\s\S]{0,160}truncate/);
+  // 流量不再占用独立的第二行 subrow。
+  const trafficBlock = hero.slice(
+    hero.indexOf('data-kpi="traffic"'),
+    hero.indexOf('data-slot="hero-kpi-inline-sub"'),
+  );
+  assert.doesNotMatch(trafficBlock, /sub=\{/);
+  // 24h 可用率卡的副标承载低可用率台数。
+  assert.match(hero, /data-slot="hero-kpi-low-availability"/);
+  assert.match(hero, /data-slot="hero-kpi-subrow"/);
   // 速率 ≥sm 一行水平排开；390 回退两行（max-sm），仍落在 48px 内。
   assert.match(hero, /data-slot="hero-rate-row"/);
   assert.match(hero, /data-rate-direction=\{direction\}/);
@@ -624,12 +720,15 @@ test("headline counts use the same buckets as the filter tabs", () => {
   assert.match(pub, /server\.xray_running === false/);
   assert.match(pub, /abnormal \+= 1/);
   assert.match(pub, /offline = total - online - abnormal/);
-  // 计数项由纯函数生成：在线 / 离线常驻，异常 > 0 才插入降级项。
+  // 计数项由纯函数生成：在线 / 降级 / 离线三项常驻，并各带 share，
+  // 供同组的分段比例条使用。
   assert.match(pub, /export function statusHeadlineCounts/);
   assert.match(pub, /publicStatus\.hero\.countOnline/);
   assert.match(pub, /publicStatus\.hero\.countAbnormal/);
   assert.match(pub, /publicStatus\.hero\.countOffline/);
-  assert.match(pub, /if \(headline\.abnormal > 0\)/);
+  assert.match(pub, /share: ratio\(headline\.online\)/);
+  assert.match(pub, /share: ratio\(headline\.abnormal\)/);
+  assert.match(pub, /share: ratio\(headline\.offline\)/);
   // 徽章条件只有一个：lowAvailability > 0。
   assert.match(pub, /export function statusLowAvailabilityKey/);
   assert.match(pub, /headline\.lowAvailability > 0/);
@@ -740,14 +839,23 @@ test("empty label is readable: 11px, opaque muted", () => {
   );
 });
 
-test("the verdict is a 12px semibold label inside the capsule", () => {
+test("the verdict is a 13px semibold label with a pale tone and an icon", () => {
   const hero = read("../components/status/Hero.tsx");
-  // 定性文案是 12px 胶囊里的 semibold 短句，不再是对比度吃紧的 18/20px 长句。
-  assert.match(hero, /text-\[12px\]/);
+  // 定性文案是主状态标签里的 13px semibold 短句（比台数 11–12px 略大），
+  // 淡色底 + 同色文字 + 图标，不再是对比度吃紧的 18/20px 长句。
+  assert.match(
+    hero,
+    /data-slot="hero-status-label"[\s\S]{0,260}text-\[13px\][^"]*font-semibold/,
+  );
   assert.match(
     hero,
     /data-hero-headline-verdict-text[\s\S]{0,160}font-semibold/,
   );
+  assert.match(hero, /<VerdictIcon /);
+  assert.match(hero, /VERDICT_ICON\[verdict\]/);
+  assert.match(hero, /bg-success\/10/);
+  assert.match(hero, /bg-warning\/10/);
+  assert.match(hero, /bg-destructive\/10/);
   assert.doesNotMatch(hero, /text-lg leading-snug font-semibold/);
 });
 
@@ -773,7 +881,9 @@ test("hero links continent chips to the globe and shows the month-daily delta", 
   // 流量 delta：纯函数 + 三个文案 key；缺失时整句不渲染。
   assert.match(hero, /trafficMonthDailyDelta\(/);
   assert.match(hero, /data-slot="hero-traffic-delta"/);
-  assert.match(hero, /TRAFFIC_DELTA_TONE_CLASS\[trafficDelta\.tone\]/);
+  // 副标是小字 muted：不再按涨跌切 success / warning 文字色。
+  assert.match(hero, /data-slot="hero-kpi-inline-sub"[\s\S]{0,200}text-muted-foreground/);
+  assert.doesNotMatch(hero, /TRAFFIC_DELTA_TONE_CLASS/);
   assert.match(hero, /trafficDelta === null \|\| trafficDeltaText === null \? null/);
   for (const source of [zh, en]) {
     for (const key of [

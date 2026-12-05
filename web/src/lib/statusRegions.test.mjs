@@ -18,6 +18,7 @@ import {
   regionSegmentOpacity,
   regionSegments,
   regionStatus,
+  regionStatusKey,
 } from "./statusRegions.ts";
 import { globeCountryCentroid } from "./globeProjection.ts";
 
@@ -119,6 +120,18 @@ test("三档状态口径：全在线 / 部分离线 / 全离线", () => {
   assert.equal(regionStatus(3, 0), "online");
   assert.equal(regionStatus(2, 1), "partial");
   assert.equal(regionStatus(0, 2), "offline");
+  assert.equal(
+    regionStatusKey("online"),
+    "publicStatus.hero.regionStatusHealthy",
+  );
+  assert.equal(
+    regionStatusKey("partial"),
+    "publicStatus.hero.regionStatusPartial",
+  );
+  assert.equal(
+    regionStatusKey("offline"),
+    "publicStatus.hero.regionStatusOffline",
+  );
   // 状态常量就是需求里的三档。
   assert.equal(CONTINENT_LABEL_LIMIT, 3);
   assert.equal(REGION_SEGMENT_HEIGHT, 4);

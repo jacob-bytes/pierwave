@@ -490,7 +490,7 @@ const PARTIAL_8 = statusHeadline([
 const ALL_OFFLINE_8 = statusHeadline(
   Array.from({ length: 8 }, () => HEADLINE_SERVER(false, 1, false)),
 );
-/** 全部在线但有 1 台可用率低于 95%：左侧不能写「全部正常」。 */
+/** 全部在线但有 1 台可用率低于 95%：主状态仍是「全部正常」，细节进副标。 */
 const ALL_ONLINE_LOW = statusHeadline([
   HEADLINE_SERVER(true, 0.92),
   ...Array.from({ length: 7 }, () => HEADLINE_SERVER(true, 1)),
@@ -507,8 +507,9 @@ test("statusVerdict keeps the left side a short qualitative verdict", () => {
   assert.equal(statusVerdict(ALL_ONLINE_8), "all-online");
   assert.equal(statusVerdict(PARTIAL_8), "partial");
   assert.equal(statusVerdict(ALL_OFFLINE_8), "all-offline");
-  // 全部在线但有低可用率节点：属于「部分异常」，右侧徽章解释细节。
-  assert.equal(statusVerdict(ALL_ONLINE_LOW), "partial");
+  // 全部在线但有低可用率节点：主状态仍是「全部正常」，
+  // 可用率偏低只在 24h 可用率卡的副标里说明，不改变台数结论。
+  assert.equal(statusVerdict(ALL_ONLINE_LOW), "all-online");
   assert.equal(statusVerdict(ABNORMAL_8_2_5), "partial");
   // 低可用率不改变「全部离线」的主结论。
   assert.equal(
@@ -533,7 +534,7 @@ test("statusHeadlineKey maps every verdict to a bilingual short sentence", () =>
     key: "publicStatus.hero.verdictAllOffline",
   });
   assert.deepEqual(statusHeadlineKey(ALL_ONLINE_LOW), {
-    key: "publicStatus.hero.verdictPartial",
+    key: "publicStatus.hero.verdictAllOnline",
   });
   assert.deepEqual(statusHeadlineKey(ABNORMAL_8_2_5), {
     key: "publicStatus.hero.verdictPartial",
@@ -553,25 +554,50 @@ test("statusHeadlineKey maps every verdict to a bilingual short sentence", () =>
   );
 });
 
-test("statusHeadlineCounts mirrors the filter tabs and omits a zero degraded item", () => {
-  assert.deepEqual(statusHeadlineCounts(ALL_ONLINE_8), [
+test("statusHeadlineCounts mirrors the filter tabs with a share for every bucket", () => {
+  const counts = (headline) =>
+    statusHeadlineCounts(headline).map(({ kind, value, key }) => ({
+      kind,
+      value,
+      key,
+    }));
+  const shares = (headline) =>
+    statusHeadlineCounts(headline).map(({ value, share }) => {
+      assert.ok(
+        Number.isFinite(share) && share >= 0 && share <= 1,
+        `share 越界：${share}`,
+      );
+      return Math.round(share * 1000) / 1000;
+    });
+  assert.deepEqual(counts(ALL_ONLINE_8), [
     { kind: "online", value: 8, key: "publicStatus.hero.countOnline" },
+    { kind: "abnormal", value: 0, key: "publicStatus.hero.countAbnormal" },
     { kind: "offline", value: 0, key: "publicStatus.hero.countOffline" },
   ]);
-  assert.deepEqual(statusHeadlineCounts(PARTIAL_8), [
+  assert.deepEqual(shares(ALL_ONLINE_8), [1, 0, 0]);
+  assert.deepEqual(counts(PARTIAL_8), [
     { kind: "online", value: 7, key: "publicStatus.hero.countOnline" },
+    { kind: "abnormal", value: 0, key: "publicStatus.hero.countAbnormal" },
     { kind: "offline", value: 1, key: "publicStatus.hero.countOffline" },
   ]);
-  assert.deepEqual(statusHeadlineCounts(ALL_OFFLINE_8), [
+  assert.deepEqual(shares(PARTIAL_8), [0.875, 0, 0.125]);
+  assert.deepEqual(counts(ALL_OFFLINE_8), [
     { kind: "online", value: 0, key: "publicStatus.hero.countOnline" },
+    { kind: "abnormal", value: 0, key: "publicStatus.hero.countAbnormal" },
     { kind: "offline", value: 8, key: "publicStatus.hero.countOffline" },
   ]);
-  // 异常为 0 时没有 degraded 项；有异常时顺序为在线 → 降级 → 离线。
-  assert.deepEqual(statusHeadlineCounts(ABNORMAL_8_2_5), [
+  // 顺序固定为在线 → 降级 → 离线；比例条三段同序，合计 = 1。
+  assert.deepEqual(counts(ABNORMAL_8_2_5), [
     { kind: "online", value: 8, key: "publicStatus.hero.countOnline" },
     { kind: "abnormal", value: 2, key: "publicStatus.hero.countAbnormal" },
     { kind: "offline", value: 5, key: "publicStatus.hero.countOffline" },
   ]);
+  assert.deepEqual(shares(ABNORMAL_8_2_5), [0.533, 0.133, 0.333]);
+  const totalShare = statusHeadlineCounts(ABNORMAL_8_2_5).reduce(
+    (sum, item) => sum + item.share,
+    0,
+  );
+  assert.ok(Math.abs(totalShare - 1) < 1e-9, `share 合计应为 1，实际 ${totalShare}`);
   assert.deepEqual(statusHeadlineCounts(statusHeadline([])), []);
 
   // 与筛选 Tab 的计数函数同源：三项互斥且合计 = 总数。
@@ -625,11 +651,7 @@ test("status count items render bilingual numbers and labels", () => {
   const offlineOnly = statusHeadlineCounts(ALL_OFFLINE_8);
   assert.deepEqual(
     offlineOnly.map((item) => renderCount(zh.publicStatus, item)),
-    ["0 在线", "8 离线"],
-  );
-  assert.ok(
-    offlineOnly.every((item) => item.kind !== "abnormal"),
-    "异常为 0 时不应出现降级项",
+    ["0 在线", "0 降级", "8 离线"],
   );
 });
 

@@ -38,10 +38,11 @@ export const REGION_DIMMED_OPACITY = 0.35;
 /**
  * 堆叠条的品牌色阶（`--primary` 的不透明度）。
  *
- * 条只表达「每个大洲占多少台」，不表达健康：健康状态由图例圆点与 tooltip
- * 的迷你条（`--success-fill` / `--warning-fill` / `--destructive-fill`）承担，
- * 所以整条不出现红 / 橙。段按节点数降序取色阶，最多 6 档；更小的段沿用
- * 最后一档，保证单调变浅、不会循环回深色。
+ * 条只表达「每个大洲占多少台」，不表达健康：图例色块复用同一档 opacity，
+ * 健康由「10/13」、独立的 6px 状态点与 tooltip 的状态文字 / 迷你条
+ * （`--success-fill` / `--warning-fill` / `--destructive-fill`）承担，所以
+ * 整条不出现红 / 橙。段按节点数降序取色阶，最多 6 档；更小的段沿用最后
+ * 一档，保证单调变浅、不会循环回深色。
  */
 export const REGION_SEGMENT_RAMP = [0.85, 0.65, 0.5, 0.38, 0.26, 0.18] as const;
 
@@ -126,6 +127,23 @@ export function regionStatus(online: number, offline: number): RegionStatus {
   if (online > 0 && offline === 0) return "online";
   if (online === 0) return "offline";
   return "partial";
+}
+
+/**
+ * 三档状态的 i18n 键（正常 / 异常 / 离线）。
+ *
+ * 图例的色块只表达「占多少」，健康状态由文本 `10/13`、6px 状态点和
+ * `title` / tooltip 里的这组词承担；不要在组件里另写一份映射。
+ */
+export function regionStatusKey(status: RegionStatus): string {
+  switch (status) {
+    case "online":
+      return "publicStatus.hero.regionStatusHealthy";
+    case "partial":
+      return "publicStatus.hero.regionStatusPartial";
+    case "offline":
+      return "publicStatus.hero.regionStatusOffline";
+  }
 }
 
 /**

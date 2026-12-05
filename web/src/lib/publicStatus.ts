@@ -736,7 +736,7 @@ export type StatusHeadlineServer = {
  * 公开页顶部的一句话结论。
  *
  * 三种台数的口径与筛选 Tab 一致（见 `StatusHeadlineServer`）；`kind` 只表达
- * 「整页处于什么结论」，用于胶囊配色与空态判断：
+ * 「整页处于什么结论」，用于主状态标签配色与空态判断：
  * - 没有任何节点 → empty；
  * - 没有任何一台「活着」（在线 + 异常都是 0）→ all-offline；
  * - 全部健康在线 → all-online；
@@ -788,25 +788,24 @@ export interface HeadlineText {
 }
 
 /**
- * 顶部胶囊左侧的定性结论。
+ * 顶部主状态标签的定性结论。
  *
- * `all-online` 只表示「全部节点在线 **且** 没有低可用率节点」；全部在线但
- * 有机器可用率偏低时仍归为 `partial` —— 胶囊右侧会单独给出偏低台数，
- * 左侧不能被读成「一切正常」。`empty` 只在没有节点时出现，正常页面不渲染
- * Hero，保留它是为了让纯函数在边界输入下仍有确定答案。
+ * 「主状态」只回答台数层面的结论（全部正常 / 部分节点异常 / 全部离线）；
+ * 可用率偏低是叠加信息，由「24h 可用率」卡片的副标单独说明，不能把
+ * 「全部节点在线」改写成「部分节点异常」，否则主标签会抢走可用率细节的
+ * 注意力，也让访客误以为有节点掉线。`empty` 只在没有节点时出现，正常页面
+ * 不渲染 Hero，保留它是为了让纯函数在边界输入下仍有确定答案。
  */
 export type StatusVerdict = "empty" | "all-online" | "all-offline" | "partial";
 
 export function statusVerdict(headline: StatusHeadline): StatusVerdict {
   if (headline.kind === "empty") return "empty";
   if (headline.kind === "all-offline") return "all-offline";
-  if (headline.kind === "all-online" && headline.lowAvailability === 0) {
-    return "all-online";
-  }
+  if (headline.kind === "all-online") return "all-online";
   return "partial";
 }
 
-/** 胶囊左侧定性文案的 i18n 键；不再把台数塞进同一句长文案。 */
+/** 主状态标签的定性文案 i18n 键；不再把台数塞进同一句长文案。 */
 export function statusHeadlineKey(headline: StatusHeadline): HeadlineText {
   switch (statusVerdict(headline)) {
     case "empty":
@@ -820,51 +819,56 @@ export function statusHeadlineKey(headline: StatusHeadline): HeadlineText {
   }
 }
 
-/** 胶囊中段的一个计数项；顺序固定为在线 →（有异常时）降级 → 离线。 */
+/** 主状态标签旁的一个台数项；顺序固定为在线 → 降级 → 离线。 */
 export interface HeadlineCount {
   kind: "online" | "abnormal" | "offline";
   value: number;
+  /** 占全部台数的比例（0..1），供分段比例条使用；三项合计为 1。 */
+  share: number;
   key: string;
 }
 
 /**
- * 胶囊中段的计数项，数字与筛选 Tab 完全同源（`statusHeadline`）。
+ * 主状态标签旁的台数项，数字与筛选 Tab 完全同源（`statusHeadline`）。
  *
- * 在线 / 离线始终显示，保证访客一眼能读出分母；**异常为 0 时整项省略**，
- * 避免「0 降级」这种只为对齐而存在的噪音。空数据没有可读台数，返回空数组。
+ * 三项常驻（含 0），让读者始终能把条上的颜色与台数对上；0 台在条上
+ * 不占宽，但仍保留数字，避免「8 : 2 : 5」的比例失去读法。空数据没有
+ * 可读台数，返回空数组。
  */
 export function statusHeadlineCounts(
   headline: StatusHeadline,
 ): HeadlineCount[] {
   if (headline.kind === "empty") return [];
+  const ratio = (value: number) =>
+    headline.total > 0 ? value / headline.total : 0;
 
-  const counts: HeadlineCount[] = [
+  return [
     {
       kind: "online",
       value: headline.online,
+      share: ratio(headline.online),
       key: "publicStatus.hero.countOnline",
     },
-  ];
-  if (headline.abnormal > 0) {
-    counts.push({
+    {
       kind: "abnormal",
       value: headline.abnormal,
+      share: ratio(headline.abnormal),
       key: "publicStatus.hero.countAbnormal",
-    });
-  }
-  counts.push({
-    kind: "offline",
-    value: headline.offline,
-    key: "publicStatus.hero.countOffline",
-  });
-  return counts;
+    },
+    {
+      kind: "offline",
+      value: headline.offline,
+      share: ratio(headline.offline),
+      key: "publicStatus.hero.countOffline",
+    },
+  ];
 }
 
 /**
- * 右侧轻量告警徽章的 i18n 键；没有低可用率节点时返回 null（整枚徽章不渲染）。
+ * 「24h 可用率」卡片副标的 i18n 键；没有低可用率节点时返回 null。
  *
  * 阈值与 `statusHeadline.lowAvailability` 同一把尺子（<95% 且有采样），
- * 不在这里另算一遍。
+ * 不在这里另算一遍。它只作为可用率数字的脚注，不再占用主状态标签。
  */
 export function statusLowAvailabilityKey(
   headline: StatusHeadline,

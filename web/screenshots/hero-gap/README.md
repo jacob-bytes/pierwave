@@ -27,8 +27,12 @@
 | 实际渲染宽度 | 1440：220.5 × 24px（过渡 ≈10.0px）；390：136.91 × 20px（≈6.2px） |
 | path 命令 | 折线 / 补线 / 面积均只有 `M` / `C`（面积另有 `Z`），无 `L` |
 
-截图由 `node web/scripts/shots-hero-kpi.mjs` 生成（`deviceScaleFactor: 4`），
+截图由当时的 `node web/scripts/shots-hero-kpi.mjs` 生成（`deviceScaleFactor: 4`），
 改前截图用旧几何构建后运行同一脚本得到；对照图用 Pillow 拼接。
+
+> 注：`shots-hero-kpi.mjs` 已在本轮改为主状态 / KPI 验收脚本，不再生成这里的
+> 缺口对照图；下列图片是历史存档。缺口几何仍由 `sparkline.test.mjs` /
+> `heroCharts.test.mjs` 固定，新脚本也断言补线贴底 y=23、折线只有 `M` / `C`。
 
 **English**: before / after comparison of the no-data gap transition in the hero's
 latency and rate sparklines.
@@ -61,6 +65,11 @@ Fixture: 12 samples, two nulls in the gap.
 | rendered chart | 1440: 220.5 × 24px (transition ≈10.0px); 390: 136.91 × 20px (≈6.2px) |
 | path commands | line / gap / area: only `M` / `C` (area also `Z`), no `L` |
 
-Screenshots come from `node web/scripts/shots-hero-kpi.mjs`
+Screenshots came from the then-current `node web/scripts/shots-hero-kpi.mjs`
 (`deviceScaleFactor: 4`); the before shots were produced by the same script on a
 build with the old geometry. Comparisons were composed with Pillow.
+
+> Note: `shots-hero-kpi.mjs` now covers the main status / KPI acceptance and no
+> longer generates these gap comparisons; the images below are an archive. Gap
+> geometry is still pinned by `sparkline.test.mjs` / `heroCharts.test.mjs`, and the
+> new script asserts the bridging line sits at y=23 with `M` / `C` only.

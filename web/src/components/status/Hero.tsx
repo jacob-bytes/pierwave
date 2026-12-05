@@ -2,9 +2,12 @@ import { useMemo, useState, type ReactNode } from "react";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
+  CircleCheckIcon,
   CircleHelpIcon,
+  CircleXIcon,
   CpuIcon,
   GlobeIcon,
+  TriangleAlertIcon,
   type LucideIcon,
 } from "lucide-react";
 import { AVAILABILITY_TEXT_CLASS } from "@/components/status/Availability";
@@ -67,6 +70,7 @@ import {
   regionSegmentOpacity,
   regionSegments,
   regionStatus,
+  regionStatusKey,
   REGION_DIMMED_OPACITY,
   REGION_SEGMENT_GAP,
   REGION_SEGMENT_HEIGHT,
@@ -75,10 +79,7 @@ import {
   type RegionSegment,
   type RegionStatus,
 } from "@/lib/statusRegions";
-import {
-  trafficMonthDailyDelta,
-  type TrafficMonthTone,
-} from "@/lib/trafficDelta";
+import { trafficMonthDailyDelta } from "@/lib/trafficDelta";
 import { cn } from "@/lib/utils";
 
 /**
@@ -92,25 +93,26 @@ import { cn } from "@/lib/utils";
  * 页头行高随之为 240px（390 下 200px）。页头总高 ≤240px。
  * <lg 时地球落到 KPI 卡片下方，成为同一栅格里的独立单元格。
  *
- * - 顶部胶囊拆成三段：左侧定性结论（部分节点异常 / 全部正常 / 全部离线）、
- *   中段分色计数（`● 8 在线  ● 2 降级  ● 5 离线`，异常为 0 时省略降级项）、
- *   右侧低可用率徽章（仅 `lowAvailability > 0` 时出现）。台数按 `servers`
- *   现算，与筛选 Tab 同口径：在线 = `online && xray_running !== false`、
- *   异常 = `online && xray_running === false`、离线 = `!online`；
- * - 平均可用率只在这里出现（带三档色阶与填充条）；
+ * - 主状态标签只用一句话：部分节点异常 / 全部正常 / 全部离线，淡色底 +
+ *   图标 + 13px semibold 文字，warning / success / destructive 按结论取色；
+ * - 在线 / 降级 / 离线是同一组里的三个台数 + 一条分段比例条（8 : 2 : 5），
+ *   数字与条紧挨着，比例一眼可读；台数按 `servers` 现算，与筛选 Tab 同口径：
+ *   在线 = `online && xray_running !== false`、异常 = `online && xray_running
+ *   === false`、离线 = `!online`；
+ * - 「N 台可用率偏低」不再有独立红色胶囊，只作为「24h 可用率」数字下的
+ *   小字副标；主状态因此不会被可用率细节改写成「部分异常」；
  * - 当前总速率由在线机器的上下行速率现算，≥sm 一行水平排开
  *   （`↓ 20.3 MB/s ↑ 6 MB/s`，数字 20px、单位 11px），390 回退两行；
- * - 第四块是流量：大数字是今日流量，副行是累计流量 + 「较本月日均 ±N%」；
- *   副行强制单行（nowrap + 截断），不把 48px 的数值区撑成三行；日均按
- *   `generated_at` 的本地日期（含今天）算，字段缺失 / 为 0 时整句隐藏；
- * - 「最高负载」badge 在标题胶囊同一行右对齐（390 换行到胶囊下方并居中）：
+ * - 第四块是流量：大数字是今日流量，右侧同一行是小字 muted 的「累计 151
+ *   GB · 较本月日均 ±N%」；390 允许整组换行到下一行，但不拆散副标内部；
+ * - 「最高负载」badge 与主状态组同一行右对齐（390 换行到下一行并居中）：
  *   CpuIcon + 文案 + 节点名 + (负载)；
  * - 地区分布**文字与条彻底分离**：第一行是标题 + 图例 tags（宽度由内容决定、
  *   可换行、不压条），第二行是整宽 4px 圆角堆叠条，段间 1px 背景色缝；
- *   条只表达大洲占比：每段用 `--primary` 的不透明度色阶（0.85 → 0.18），
- *   健康状态只保留在 tags / tooltip 的圆点上，整条不出现红 / 橙；
- *   tags 与段双向悬停联动，完整分布与国家明细在悬停条 / 聚焦段时展开，
- *   同时把右上角地球转到该大洲加权中心并压暗其它大洲。
+ *   图例色块与条共用 `--primary` 的不透明度色阶（0.85 → 0.18），色块只
+ *   表达占比；健康状态由「10/13」、独立的 6px 状态点与 title 承担，避免
+ *   「色块 = 状态」的误读；tags 与段双向悬停联动，完整分布与国家明细在
+ *   悬停条 / 聚焦段时展开，同时把右上角地球转到该大洲加权中心并压暗其它大洲。
  *
  * 卡片与点阵完全沿用 `ServerCard`，这里只负责页面顶部；地球本身见
  * `NodeGlobe`（状态着色、悬停 tooltip、自转与 reduced-motion 都在那里）。
@@ -146,9 +148,9 @@ function Stat({
   /** 断言 / 截图脚本按它定位单列。 */
   kpi: "latency" | "uptime" | "rate" | "traffic";
   label: string;
-  /** 主数值（速率是单个容器，≥sm 一行、390 两行）。 */
+  /** 主数值（速率是单个容器，≥sm 一行、390 两行；流量副标也在这一行）。 */
   value: ReactNode;
-  /** 辅助行（目前只有流量有）；没有时不占位，但高度仍由固定容器保留。 */
+  /** 辅助行（24h 可用率的低可用率脚注）；没有时不占位，但高度仍由固定容器保留。 */
   sub?: ReactNode;
   /** KPI 下方的迷你图；无数据时由 `HeroSparkline` 自己画空态。 */
   chart: ReactNode;
@@ -185,7 +187,7 @@ function Stat({
         >
           <div
             data-slot="hero-kpi-value-row"
-            className="flex min-w-0 max-w-full items-baseline gap-1 whitespace-nowrap"
+            className="flex min-w-0 max-w-full flex-wrap items-baseline gap-x-2 gap-y-0.5"
           >
             {value}
           </div>
@@ -231,7 +233,7 @@ function RateValue({
 }) {
   const parts = rateParts(bps);
   const valueClass = cn(
-    "tnum inline-flex items-baseline gap-1 text-[20px] leading-none font-semibold whitespace-nowrap",
+    "tnum inline-flex items-baseline gap-1 text-[20px] leading-none font-bold whitespace-nowrap",
     muted ? "text-foreground/70" : "text-foreground",
   );
 
@@ -253,7 +255,7 @@ function RateValue({
           data-kpi="rate"
           data-rate-direction={direction}
           className={cn(
-            "text-[20px] leading-none font-semibold",
+            "text-[20px] leading-none font-bold",
             muted ? "text-foreground/70" : "text-muted-foreground",
           )}
         >
@@ -296,7 +298,7 @@ function RateFlow({ rate }: { rate: OnlineRate | null }) {
       <span
         data-slot="hero-kpi-value"
         data-kpi="rate"
-        className="text-[20px] leading-none font-semibold text-muted-foreground"
+        className="text-[20px] leading-none font-bold text-muted-foreground"
       >
         —
       </span>
@@ -341,23 +343,26 @@ const REGION_FILL_CLASS: Record<RegionStatus, string> = {
   offline: "bg-destructive-fill",
 };
 
-/** 今日流量相对本月日均：涨用 success、跌用 warning、持平保持 muted。 */
-const TRAFFIC_DELTA_TONE_CLASS: Record<TrafficMonthTone, string> = {
-  up: "text-success",
-  down: "text-warning",
-  flat: "text-muted-foreground",
+/**
+ * 主状态标签的色调：淡色底 + 同色文字 + 图标。全部正常 success、部分异常
+ * warning、全部离线 destructive；空数据只在没有节点时出现，用中性 muted，
+ * 不把「没数据」画成故障。
+ *
+ * 底色只到 10%，避免主状态把 KPI 数字与地区分布压下去。
+ */
+const VERDICT_TONE_CLASS: Record<StatusVerdict, string> = {
+  empty: "border-border/60 bg-muted/40 text-muted-foreground",
+  "all-online": "border-success/25 bg-success/10 text-success",
+  "all-offline": "border-destructive/25 bg-destructive/10 text-destructive",
+  partial: "border-warning/25 bg-warning/10 text-warning",
 };
 
-/**
- * 定性结论的状态点颜色：全部正常 success、部分异常 warning、全部离线
- * destructive。空数据只在没有节点时出现，用中性 muted 点，不把「没数据」
- * 画成故障。
- */
-const VERDICT_DOT_CLASS: Record<StatusVerdict, string> = {
-  empty: "bg-muted-foreground",
-  "all-online": "bg-success",
-  "all-offline": "bg-destructive",
-  partial: "bg-warning",
+/** 主状态标签的图标：文字之外再给一个不依赖颜色的形状。 */
+const VERDICT_ICON: Record<StatusVerdict, LucideIcon> = {
+  empty: CircleHelpIcon,
+  "all-online": CircleCheckIcon,
+  "all-offline": CircleXIcon,
+  partial: TriangleAlertIcon,
 };
 
 /**
@@ -467,6 +472,13 @@ function RegionOverviewRows({ overview }: { overview: ContinentOverview }) {
             />
             <span data-region-row-name className="min-w-0 truncate">
               {name}
+              <span
+                data-region-row-status
+                data-region-row-status-value={group.status}
+                className="ml-1 text-muted-foreground"
+              >
+                {t(regionStatusKey(group.status))}
+              </span>
             </span>
             <span
               data-region-row-count
@@ -529,6 +541,16 @@ function RegionCountryRows({ group }: { group: ContinentGroup }) {
             <RegionFlag code={country.country} className="row-span-2 self-center" />
             <span data-region-row-name className="min-w-0 truncate">
               {countryName}
+              <span
+                data-region-row-status
+                data-region-row-status-value={regionStatus(
+                  country.online,
+                  country.offline,
+                )}
+                className="ml-1 text-muted-foreground"
+              >
+                {t(regionStatusKey(regionStatus(country.online, country.offline)))}
+              </span>
             </span>
             <span
               data-region-row-count
@@ -567,15 +589,16 @@ function RegionCountryRows({ group }: { group: ContinentGroup }) {
  * 卡片脚注下方的「地区分布」：标题 + 图例 tags，下面一条整宽 4px 堆叠条。
  *
  * 版式是硬要求：**文字与条彻底分离**。
- * - 第一行：`地区分布` 标题 + 每个大洲一枚图例 tag（● 亚洲 10/13）；
- *   tag 尺寸由内容决定，不再按段宽对齐，也不会压到条上；空间不够就换行
- *   （390 下必然换行），整行永远不横向溢出；
+ * - 第一行：`地区分布` 标题 + 每个大洲一枚图例 tag（■ 亚洲 10/13 ●）；
+ *   ■ 是复用条色阶的 8px 色块，只表达占比；● 是独立的 6px 健康状态点，
+ *   与色块分开，避免「色块 = 状态」的误读；tag 尺寸由内容决定，不再按段宽
+ *   对齐，也不会压到条上；空间不够就换行（390 下必然换行），整行永远不横向溢出；
  * - 第二行：4px 高、整宽、圆角的堆叠条；段宽 = 节点数占比；没有节点的大洲
  *   不进聚合、不占宽度；段间 1px 缝由「透明右边框 + 父级背景色」实现，
  *   元素宽度仍严格等于占比；
  * - 段的底色只走品牌色阶（`--primary` 的 0.85 / 0.65 / 0.5 / 0.38 / 0.26 /
- *   0.18），按节点数降序分配；健康状态不参与条的颜色，只留在图例圆点与
- *   tooltip 的迷你条 / 状态文字里；
+ *   0.18），按节点数降序分配；健康状态不参与条的颜色，只留在图例文本
+ *   （`10/13`）、独立状态点与 tooltip 的状态文字 / 迷你条里；
  * - 悬停 / 聚焦联动是双向的：悬停 tag 高亮对应段，悬停段高亮对应 tag，
  *   同时把右上角地球转到该大洲加权中心并压暗其它段；
  * - tag 悬停既高亮对应段，也展开该国明细；条 / 间隙悬停显示大洲总览；
@@ -623,7 +646,7 @@ function RegionDistribution({
         <TooltipTrigger asChild>
           <div
             data-slot="hero-region-distribution"
-            className="flex min-w-0 flex-col gap-1.5 pt-3 lg:pt-0"
+            className="flex min-w-0 flex-col gap-1.5 pt-1"
             onPointerEnter={() => setHoveringRegion(true)}
             onPointerLeave={() => setHoveringRegion(false)}
           >
@@ -643,10 +666,14 @@ function RegionDistribution({
                 data-region-tags
                 className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-[11px] leading-none"
               >
-                {segments.map((segment) => {
+                {segments.map((segment, index) => {
                   const { group, share } = segment;
                   const active = activeContinent === group.continent;
                   const name = t(continentNameKey(group.continent));
+                  const statusText = t(regionStatusKey(group.status));
+                  // 图例色块与条共用同一档品牌色阶：色块只回答「占多少」，
+                  // 不携带健康状态；健康由 10/13、6px 状态点和 title 说明。
+                  const rampOpacity = regionSegmentOpacity(index);
                   return (
                     <span
                       key={group.continent}
@@ -657,10 +684,13 @@ function RegionDistribution({
                       data-region-total={group.total}
                       data-region-share={share.toFixed(6)}
                       data-region-label-active={active ? "true" : "false"}
-                      aria-label={t("publicStatus.hero.regionSegmentAria", {
+                      data-region-label-ramp-opacity={rampOpacity}
+                      title={`${name} ${group.online}/${group.total} · ${statusText}`}
+                      aria-label={t("publicStatus.hero.regionLabelAria", {
                         name,
                         online: group.online,
                         total: group.total,
+                        status: statusText,
                       })}
                       onPointerEnter={() => onEnter(group.continent)}
                       onPointerLeave={() => onLeave(group.continent)}
@@ -673,11 +703,12 @@ function RegionDistribution({
                     >
                       <span
                         aria-hidden="true"
-                        data-region-label-dot
-                        className={cn(
-                          "size-1.5 shrink-0 rounded-full",
-                          REGION_FILL_CLASS[group.status],
-                        )}
+                        data-region-label-swatch
+                        data-region-fill="primary"
+                        style={{
+                          backgroundColor: `color-mix(in oklab, var(--primary) ${rampOpacity * 100}%, transparent)`,
+                        }}
+                        className="size-2 shrink-0 rounded-[2px]"
                       />
                       <span data-region-label-text className="truncate">
                         {name}
@@ -688,6 +719,16 @@ function RegionDistribution({
                       >
                         {group.online}/{group.total}
                       </span>
+                      <span
+                        aria-hidden="true"
+                        data-region-label-status
+                        data-region-status-value={group.status}
+                        title={statusText}
+                        className={cn(
+                          "ml-0.5 size-1.5 shrink-0 rounded-full",
+                          REGION_FILL_CLASS[group.status],
+                        )}
+                      />
                     </span>
                   );
                 })}
@@ -710,6 +751,7 @@ function RegionDistribution({
                   const dimmed = activeContinent !== null && !active;
                   // 条只表达占比：按节点数降序取品牌色阶，健康状态不进条色。
                   const rampOpacity = regionSegmentOpacity(index);
+                  const statusText = t(regionStatusKey(group.status));
                   return (
                     <span
                       key={group.continent}
@@ -725,10 +767,12 @@ function RegionDistribution({
                       data-region-dimmed={dimmed ? "true" : "false"}
                       data-region-fill="primary"
                       data-region-ramp-opacity={rampOpacity}
-                      aria-label={t("publicStatus.hero.regionSegmentAria", {
+                      title={`${name} ${group.online}/${group.total} · ${statusText}`}
+                      aria-label={t("publicStatus.hero.regionLabelAria", {
                         name,
                         online: group.online,
                         total: group.total,
+                        status: statusText,
                       })}
                       onPointerEnter={() => onEnter(group.continent)}
                       onPointerLeave={() => onLeave(group.continent)}
@@ -863,10 +907,8 @@ export function Hero({
   const verdictText = statusHeadlineKey(headline);
   const counts = statusHeadlineCounts(headline);
   const lowAvailabilityText = statusLowAvailabilityKey(headline);
-  // 只有「部分异常」保留 2s / opacity 1→0.55 的轻微呼吸；全部正常、全部离线
-  // 与空数据都是静态点，避免把故障或无事发生画成有生命。reduced-motion 由
-  // `.status-breathe` 里的媒体查询直接关闭。
-  const breathing = verdict === "partial";
+  // 主状态用「淡色底 + 图标 + 文字」表达结论，不再有呼吸点：状态点容易和
+  // 「有生命」混淆，图标本身已经把 warning / success / destructive 说清楚。
 
   // 平均延迟只算在线机器；没有读数时是 null，大数字显示 —，不写成 0 ms。
   const averageLatencyMs = averageLatency(servers);
@@ -930,6 +972,7 @@ export function Hero({
   // 当前总速率：所有在线机器的上下行分别求和；没有任何读数时 null → —。
   const rate = onlineRateByDirection(servers);
 
+  const VerdictIcon = VERDICT_ICON[verdict];
   const busiest = busiestServer(servers);
   const busiestLoad =
     busiest && busiest.load1 !== null && Number.isFinite(busiest.load1)
@@ -948,19 +991,20 @@ export function Hero({
         data-hero-empty-hint={emptyHintKpi ?? undefined}
         className="hero-card relative z-10 min-w-0 gap-4 self-start rounded-xl bg-transparent p-4 ring-0 shadow-none [--card-spacing:--spacing(4)] sm:col-span-2 lg:col-span-2 lg:-mr-14 lg:pr-12 xl:col-span-3"
       >
-        {/* 标题行：左侧结论胶囊（定性结论 + 分色计数 + 可选低可用率徽章），
-            右侧「最高负载」badge；不再为最忙节点单独占一行。
-            1440 下 badge 与胶囊同一行右对齐；390 下胶囊自身可换行，badge
-            落到下一行并由 `max-sm:mx-auto` 居中，左右留白对称。
-            整行是一个可换行的 flex 容器，不会把卡片撑宽。 */}
+        {/* 主状态行：左侧是主状态标签 + 台数比例组，右侧是最忙节点 badge。
+            主状态只回答「全部正常 / 部分节点异常 / 全部离线」；在线 / 降级 /
+            离线是同一组里的三个台数 + 一条分段比例条，8 : 2 : 5 的比例一眼
+            可读，不再把台数塞进同一枚胶囊。低可用率不进这一行，它只作为
+            「24h 可用率」数字下的脚注（见下方 Stat 的 sub）。1440 下 badge
+            与左侧组同一行右对齐；390 下左侧组内部换行、badge 落到下一行
+            居中。整行是可换行 flex，不会把卡片撑宽。 */}
         <div
           data-slot="hero-headline-row"
-          className="flex min-w-0 max-w-full flex-wrap items-center justify-between gap-x-3 gap-y-1.5"
+          className="flex min-w-0 max-w-full flex-wrap items-center justify-between gap-x-4 gap-y-1.5"
         >
           <div
             data-slot="hero-headline"
-            className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-1.5 rounded-full border border-border/60 bg-muted/40 px-3 py-1.5 text-[12px]"
-            data-hero-headline-capsule
+            className="flex min-w-0 max-w-full flex-wrap items-center gap-x-4 gap-y-1.5"
             data-hero-headline-kind={headline.kind}
             data-hero-headline-verdict={verdict}
             data-hero-online={headline.online}
@@ -970,38 +1014,31 @@ export function Hero({
             data-hero-low-availability={headline.lowAvailability}
           >
             <span
+              data-slot="hero-status-label"
               data-hero-headline-verdict
               data-hero-verdict={verdict}
-              className="inline-flex min-w-0 items-center gap-2"
+              className={cn(
+                "inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[13px] leading-none font-semibold",
+                VERDICT_TONE_CLASS[verdict],
+              )}
             >
-              <span
-                aria-hidden="true"
-                data-hero-headline-dot
-                data-hero-verdict-dot={verdict}
-                className={cn(
-                  "size-2 shrink-0 rounded-full",
-                  VERDICT_DOT_CLASS[verdict],
-                  breathing && "status-breathe",
-                )}
-              />
+              <VerdictIcon className="size-3.5 shrink-0" aria-hidden="true" />
               <span
                 data-hero-headline-verdict-text
-                className="font-semibold whitespace-nowrap text-foreground"
+                className="font-semibold whitespace-nowrap"
               >
                 {t(verdictText.key, verdictText.values)}
               </span>
             </span>
 
             {counts.length === 0 ? null : (
-              <>
+              <span
+                data-slot="hero-status-breakdown"
+                className="inline-flex min-w-0 flex-col gap-1.5"
+              >
                 <span
-                  aria-hidden="true"
-                  data-hero-headline-separator
-                  className="h-3.5 shrink-0 border-l border-border/60"
-                />
-                <span
-                  data-hero-headline-counts
-                  className="inline-flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1"
+                  data-slot="hero-headline-counts"
+                  className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1"
                 >
                   {counts.map((item) => {
                     // 模板只用来定位数字；拆开后数字 semibold、前后标签 muted。
@@ -1015,7 +1052,8 @@ export function Hero({
                         key={item.kind}
                         data-hero-count={item.kind}
                         data-hero-count-value={item.value}
-                        className="inline-flex items-center gap-1.5 whitespace-nowrap"
+                        data-hero-count-share={item.share.toFixed(6)}
+                        className="inline-flex items-center gap-1 whitespace-nowrap"
                       >
                         <span
                           aria-hidden="true"
@@ -1026,18 +1064,20 @@ export function Hero({
                           )}
                         />
                         {prefix.length === 0 ? null : (
-                          <span className="text-muted-foreground">{prefix}</span>
+                          <span className="text-[11px] text-muted-foreground">
+                            {prefix}
+                          </span>
                         )}
                         <span
                           data-hero-count-number
-                          className="tnum font-semibold text-foreground"
+                          className="tnum text-[12px] leading-none font-semibold text-foreground"
                         >
                           {item.value}
                         </span>
                         {suffix.length === 0 ? null : (
                           <span
                             data-hero-count-label
-                            className="text-muted-foreground"
+                            className="text-[11px] text-muted-foreground"
                           >
                             {suffix}
                           </span>
@@ -1046,24 +1086,45 @@ export function Hero({
                     );
                   })}
                 </span>
-              </>
-            )}
-
-            {lowAvailabilityText === null ? null : (
-              <span
-                data-hero-low-availability-badge
-                data-hero-low-availability={headline.lowAvailability}
-                className="inline-flex shrink-0 items-center rounded-md border border-destructive/15 bg-destructive/8 px-2 py-0.5 text-[11px] whitespace-nowrap text-destructive"
-              >
-                {t(lowAvailabilityText.key, lowAvailabilityText.values)}
+                {/* 分段比例条：三段与上面的三个数字同序、同色（success-fill /
+                    warning-fill / destructive-fill），宽度按台数占比。0 台
+                    的段不占宽；三个数字仍常驻，所以条与数字能互相对照。 */}
+                <span
+                  data-slot="hero-status-bar"
+                  role="img"
+                  aria-label={t("publicStatus.hero.statusBreakdownAria", {
+                    online: headline.online,
+                    abnormal: headline.abnormal,
+                    offline: headline.offline,
+                  })}
+                  className="flex h-1.5 w-full min-w-24 items-stretch gap-px overflow-hidden rounded-full bg-muted"
+                >
+                  {counts
+                    .filter((item) => item.value > 0)
+                    .map((item) => (
+                      <span
+                        key={item.kind}
+                        data-hero-status-segment={item.kind}
+                        data-hero-status-value={item.value}
+                        data-hero-status-share={item.share.toFixed(6)}
+                        aria-hidden="true"
+                        title={t(item.key, { count: item.value })}
+                        style={{ flexGrow: item.value, flexBasis: 0 }}
+                        className={cn(
+                          "h-full shrink-0",
+                          HEADLINE_COUNT_FILL[item.kind],
+                        )}
+                      />
+                    ))}
+                </span>
               </span>
             )}
           </div>
 
-        {/* 最高负载 badge：与标题胶囊同一行右对齐（`justify-between`）；
-            390 下换到胶囊下方并居中，不再单独占一整行把地区分布顶下去。
-            负载用 warning 文字色，背景 muted/40、6px 圆角、11px，
-            不抢 KPI 的注意力。 */}
+          {/* 最高负载 badge：与主状态组同一行右对齐（`justify-between`）；
+              390 下换到下一行并居中，不再单独占一整行把地区分布顶下去。
+              负载用 warning 文字色，背景 muted/40、6px 圆角、11px，
+              不抢 KPI 的注意力。 */}
           {busiest ? (
             <span
               data-slot="hero-busiest-badge"
@@ -1115,7 +1176,7 @@ export function Hero({
         >
           <div
             data-slot="hero-kpi-grid"
-            className="grid min-w-0 grid-cols-1 divide-y divide-border md:grid-cols-4 md:gap-x-10 md:divide-y-0"
+            className="grid min-w-0 grid-cols-1 divide-y divide-border md:grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,1.18fr)] md:gap-x-10 md:divide-y-0 md:px-7"
           >
             <Stat
               kpi="latency"
@@ -1133,7 +1194,7 @@ export function Hero({
                   <span
                     data-slot="hero-kpi-value"
                     data-kpi="latency"
-                    className="text-[19px] leading-none font-semibold text-muted-foreground sm:text-[26px] lg:text-[24px]"
+                    className="text-[19px] leading-none font-bold text-muted-foreground sm:text-[26px] lg:text-[24px]"
                   >
                     —
                   </span>
@@ -1141,12 +1202,12 @@ export function Hero({
                   <span
                     data-slot="hero-kpi-value"
                     data-kpi="latency"
-                    className="tnum inline-flex items-baseline gap-1 text-[19px] leading-none font-semibold sm:text-[26px] lg:text-[24px]"
+                    className="tnum inline-flex items-baseline gap-1 text-[19px] leading-none font-bold sm:text-[26px] lg:text-[24px]"
                   >
                     {averageLatencyMs}
                     <span
                       data-slot="hero-kpi-unit"
-                      className="text-[12px] text-muted-foreground font-normal whitespace-nowrap max-sm:text-[11px]"
+                      className="text-[11px] text-muted-foreground font-normal whitespace-nowrap"
                     >
                       ms
                     </span>
@@ -1171,7 +1232,7 @@ export function Hero({
                   <span
                     data-slot="hero-kpi-value"
                     data-kpi="uptime"
-                    className="text-[19px] leading-none font-semibold text-muted-foreground sm:text-[26px] lg:text-[24px]"
+                    className="text-[19px] leading-none font-bold text-muted-foreground sm:text-[26px] lg:text-[24px]"
                   >
                     —
                   </span>
@@ -1180,17 +1241,32 @@ export function Hero({
                     data-slot="hero-kpi-value"
                     data-kpi="uptime"
                     className={cn(
-                      "tnum inline-flex items-baseline gap-1 text-[19px] leading-none font-semibold sm:text-[26px] lg:text-[24px]",
+                      "tnum inline-flex items-baseline gap-1 text-[19px] leading-none font-bold sm:text-[26px] lg:text-[24px]",
                       AVAILABILITY_TEXT_CLASS[averageTone],
                     )}
                   >
                     {averagePercentText}
                     <span
                       data-slot="hero-kpi-unit"
-                      className="text-[12px] text-muted-foreground font-normal whitespace-nowrap max-sm:text-[11px]"
+                      className="text-[11px] text-muted-foreground font-normal whitespace-nowrap"
                     >
                       %
                     </span>
+                  </span>
+                )
+              }
+              sub={
+                lowAvailabilityText === null ? undefined : (
+                  <span
+                    data-slot="hero-kpi-low-availability"
+                    data-hero-low-availability={headline.lowAvailability}
+                    className="inline-flex min-w-0 items-center gap-1 whitespace-nowrap text-muted-foreground"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="size-1 shrink-0 rounded-full bg-warning-fill"
+                    />
+                    {t(lowAvailabilityText.key, lowAvailabilityText.values)}
                   </span>
                 )
               }
@@ -1224,63 +1300,66 @@ export function Hero({
                   <span
                     data-slot="hero-kpi-value"
                     data-kpi="traffic"
-                    className="text-[19px] leading-none font-semibold text-muted-foreground sm:text-[26px] lg:text-[24px]"
+                    className="text-[19px] leading-none font-bold text-muted-foreground sm:text-[26px] lg:text-[24px]"
                   >
                     —
                   </span>
                 ) : (
-                  <span
-                    data-slot="hero-kpi-value"
-                    data-kpi="traffic"
-                    data-traffic-today={todayTraffic ?? undefined}
-                    className="tnum inline-flex items-baseline gap-1 text-[19px] leading-none font-semibold whitespace-nowrap sm:text-[26px] lg:text-[24px]"
-                  >
-                    {todayParts.value}
-                    <span
-                      data-slot="hero-kpi-unit"
-                      className="text-[12px] text-muted-foreground font-normal whitespace-nowrap max-sm:text-[11px]"
-                    >
-                      {todayParts.unit}
-                    </span>
-                  </span>
-                )
-              }
-              sub={
-                totalTraffic === null ? undefined : (
                   <>
                     <span
-                      data-slot="hero-kpi-subvalue"
+                      data-slot="hero-kpi-value"
                       data-kpi="traffic"
-                      data-traffic-total={totalTraffic}
-                      className="tnum min-w-0 truncate"
+                      data-traffic-today={todayTraffic ?? undefined}
+                      className="tnum inline-flex items-baseline gap-1 text-[19px] leading-none font-bold whitespace-nowrap sm:text-[26px] lg:text-[24px]"
                     >
-                      {t("publicStatus.hero.trafficTotal")}{" "}
-                      <span className="text-foreground/80">
-                        {formatByteValue(totalTraffic)}
+                      {todayParts.value}
+                      <span
+                        data-slot="hero-kpi-unit"
+                        className="text-[11px] text-muted-foreground font-normal whitespace-nowrap"
+                      >
+                        {todayParts.unit}
                       </span>
                     </span>
-                    {trafficDelta === null || trafficDeltaText === null ? null : (
-                      <>
-                        <span aria-hidden="true" className="shrink-0 opacity-60">
-                          ·
-                        </span>
+                    {totalTraffic === null ? null : (
+                      <span
+                        data-slot="hero-kpi-inline-sub"
+                        className="inline-flex min-w-0 max-w-full flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-[11px] leading-none text-muted-foreground md:flex-1"
+                      >
                         <span
-                          data-slot="hero-traffic-delta"
+                          data-slot="hero-kpi-subvalue"
                           data-kpi="traffic"
-                          data-traffic-delta={trafficDelta.percent}
-                          data-traffic-delta-tone={trafficDelta.tone}
-                          data-traffic-month-avg={
-                            Math.round(trafficDelta.average * 100) / 100
-                          }
-                          data-traffic-month-days={trafficDelta.days}
-                          className={cn(
-                            "tnum min-w-0 truncate",
-                            TRAFFIC_DELTA_TONE_CLASS[trafficDelta.tone],
-                          )}
+                          data-traffic-total={totalTraffic}
+                          className="tnum whitespace-nowrap"
                         >
-                          {trafficDeltaText}
+                          {t("publicStatus.hero.trafficTotal")}{" "}
+                          <span className="text-foreground/75">
+                            {formatByteValue(totalTraffic)}
+                          </span>
                         </span>
-                      </>
+                        {trafficDelta === null || trafficDeltaText === null ? null : (
+                          <>
+                            <span
+                              aria-hidden="true"
+                              className="shrink-0 opacity-60"
+                            >
+                              ·
+                            </span>
+                            <span
+                              data-slot="hero-traffic-delta"
+                              data-kpi="traffic"
+                              data-traffic-delta={trafficDelta.percent}
+                              data-traffic-delta-tone={trafficDelta.tone}
+                              data-traffic-month-avg={
+                                Math.round(trafficDelta.average * 100) / 100
+                              }
+                              data-traffic-month-days={trafficDelta.days}
+                              className="tnum whitespace-nowrap"
+                            >
+                              {trafficDeltaText}
+                            </span>
+                          </>
+                        )}
+                      </span>
                     )}
                   </>
                 )

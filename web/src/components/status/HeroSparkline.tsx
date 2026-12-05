@@ -31,12 +31,15 @@ import { cn } from "@/lib/utils";
  * 成一块色块，只保留 primary + muted 两条 1.5px 平滑曲线。
  * 数值仍然由上方的大数字给，图只表达「趋势」，更像数字的注脚而不是一张独立的图表。
  *
- * 曲线与下跌点：
+ * 曲线、下跌点与当前值：
  * - 相邻采样点之间用单调三次 Hermite（Fritsch–Carlson）平滑，端点仍在原值上，
  *   区间内不过冲；面积填充（速率除外）跟随同一条曲线；
+ * - 可用率始终是**单线 + 面积渐变**，没有第二条折线；显著低谷只画一个圆点；
  * - 24h 可用率 / 延迟若出现比前后局部均值低 ≥15% 的低谷，在最低点画一个
  *   2.5px 半径的语义色圆点（可用率 destructive、延迟 primary）。圆点只做一次
- *   200ms 淡入，不循环；`prefers-reduced-motion` 下直接显示。
+ *   200ms 淡入，不循环；`prefers-reduced-motion` 下直接显示；
+ * - 最后一个采样点若是有数据的，画一个 5px 当前值圆点；末尾是缺口则不画，
+ *   不伪造「现在」。当前值圆点始终静态，不做呼吸 / 闪烁。
  *
  * 空态与缺口：
  * - 整段没有数据（旧后端没有 `series`，或全 null）→ 底部一条极淡虚线基线，
@@ -329,6 +332,40 @@ export function HeroSparkline(props: HeroSparklineProps) {
           return point === null ? [] : [{ ...drop, point }];
         })
       : [];
+  const dropIndices = new Set(drops.map((drop) => drop.index));
+
+  // 当前值圆点：只画在**最后一个采样点**上。末尾若正好是无数据缺口，
+  // 该位置没有 point，就不画 —— 不能把上一个有效点伪装成「现在」。
+  // 速率图上下行各一条线，各画一个点；同色圆点与线色一致。
+  const endDots = geometry.series.flatMap((line, index) => {
+    const lastIndex = line.points.length - 1;
+    if (lastIndex < 0) return [];
+    const point = line.points[lastIndex];
+    if (point === null) return [];
+    const value =
+      index === 0 ? (kind === "rate" ? rx[lastIndex] : values[lastIndex]) : tx[lastIndex];
+    if (value === null || value === undefined) return [];
+    // 与下跌点重合时只保留下跌点，避免两个圆点叠成一团。
+    if (index === 0 && dropIndices.has(lastIndex)) return [];
+    return [{ series: index, index: lastIndex, point, value }];
+  });
+
+  const endDotClass = (index: number) => {
+    if (kind === "rate") {
+      return index === 0 ? "bg-primary" : "bg-muted-foreground";
+    }
+    if (kind === "latency" || kind === "traffic") return "bg-primary";
+    switch (uptimeTone) {
+      case "ok":
+        return "bg-success";
+      case "warn":
+        return "bg-warning";
+      case "down":
+        return "bg-destructive";
+      default:
+        return "bg-muted-foreground";
+    }
+  };
 
   return (
     <div
@@ -458,6 +495,32 @@ export function HeroSparkline(props: HeroSparklineProps) {
               "block size-[5px] rounded-full",
               kind === "uptime" ? "bg-destructive" : "bg-primary",
               reducedMotion ? null : "animate-in fade-in-0 duration-200",
+            )}
+          />
+        </span>
+      ))}
+
+      {/* 当前值圆点：最后一个采样点。静态，不闪烁；reduced-motion 下同样
+          只是一个小圆点。ring 用卡片色，保证圆点压在 1.5px 线上仍可读。 */}
+      {endDots.map((dot) => (
+        <span
+          key={`end-${dot.series}`}
+          aria-hidden="true"
+          data-slot="hero-sparkline-end-dot"
+          data-end-series={dot.series}
+          data-end-index={dot.index}
+          data-end-value={dot.value}
+          className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2"
+          style={{
+            left: `${(dot.point.x / WIDTH) * 100}%`,
+            top: `${(dot.point.y / HEIGHT) * 100}%`,
+          }}
+        >
+          <span
+            data-slot="hero-sparkline-end-dot-core"
+            className={cn(
+              "block size-[5px] rounded-full ring-2 ring-card",
+              endDotClass(dot.series),
             )}
           />
         </span>
