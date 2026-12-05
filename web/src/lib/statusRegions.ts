@@ -1,9 +1,10 @@
 /**
  * 探针页 Hero 的「地区分布」数据（大洲粒度）。
  *
- * 只做纯聚合：把节点按 ISO2 → 大洲归组，算每个大洲的在线 / 总数与三档状态，
- * 再给出堆叠条的占比与 tooltip 的两种行数据。图例 tags 的宽度由内容决定，
- * 不再按段宽对齐，所以这里也不再提供「简称 / 全称」判定。
+ * 只做纯聚合：把节点按 ISO2 → 大洲归组，算每个大洲的在线 / 总数、降级台数
+ * 与三档状态，再给出堆叠条的占比与 tooltip 的两种行数据。图例每项只画中性
+ * 色块 + 「10/13」，只有该洲有离线 / 降级时才追加小字（`3 离线` / `2 降级`），
+ * 不再有独立状态点；图例宽度由内容决定，不再按段宽对齐。
  * 组件只负责把状态映射成颜色与文案。
  *
  * 不碰后端 —— `servers[].country_code` 与 `servers[].online` 已经是公开 API
@@ -29,8 +30,8 @@ export const CONTINENT_LABEL_LIMIT = 3;
 /** 堆叠条高度（px）：需求是 4px（比旧版 8 / 6px 更轻）。 */
 export const REGION_SEGMENT_HEIGHT = 4;
 
-/** 相邻两段之间的背景色缝隙（px）：需求是 1px。 */
-export const REGION_SEGMENT_GAP = 1;
+/** 相邻两段之间的背景色缝隙（px）：需求是 2px。 */
+export const REGION_SEGMENT_GAP = 2;
 
 /** 悬停某段时其余段的不透明度：需求是 0.35。 */
 export const REGION_DIMMED_OPACITY = 0.35;
@@ -39,7 +40,7 @@ export const REGION_DIMMED_OPACITY = 0.35;
  * 堆叠条的品牌色阶（`--primary` 的不透明度）。
  *
  * 条只表达「每个大洲占多少台」，不表达健康：图例色块复用同一档 opacity，
- * 健康由「10/13」、独立的 6px 状态点与 tooltip 的状态文字 / 迷你条
+ * 健康由「10/13」、离线 / 降级小字与 tooltip 的状态文字 / 迷你条
  * （`--success-fill` / `--warning-fill` / `--destructive-fill`）承担，所以
  * 整条不出现红 / 橙。段按节点数降序取色阶，最多 6 档；更小的段沿用最后
  * 一档，保证单调变浅、不会循环回深色。
@@ -69,6 +70,11 @@ export type RegionStatus = "online" | "partial" | "offline";
 export interface RegionServer {
   country_code?: string | null;
   online: boolean;
+  /**
+   * 心跳在线但 Xray 没在跑 = 降级。缺省 / null 视为正常（旧数据没有这个字段）。
+   * 它不影响「在线 / 离线」计数，只作为图例里的小字补充（`2 降级`）。
+   */
+  xray_running?: boolean | null;
 }
 
 /** 一个大洲内部的一个国家（或「未分组」）的聚合结果。 */
@@ -86,6 +92,11 @@ export interface ContinentGroup {
   total: number;
   online: number;
   offline: number;
+  /**
+   * 在线但 Xray 没在跑（降级）的台数。图例在 `10/13` 之后用 warning 色小字
+   * 追加 `2 降级`；没有降级时是 0。
+   */
+  degraded: number;
   status: RegionStatus;
   /** 国家明细：节点数降序 → 国家代码升序；`null`（未分组）排最后。 */
   countries: ContinentCountry[];
@@ -132,7 +143,7 @@ export function regionStatus(online: number, offline: number): RegionStatus {
 /**
  * 三档状态的 i18n 键（正常 / 异常 / 离线）。
  *
- * 图例的色块只表达「占多少」，健康状态由文本 `10/13`、6px 状态点和
+ * 图例的色块只表达「占多少」，健康状态由文本 `10/13`、离线 / 降级小字和
  * `title` / tooltip 里的这组词承担；不要在组件里另写一份映射。
  */
 export function regionStatusKey(status: RegionStatus): string {
@@ -166,6 +177,7 @@ export function continentGroups(
       total: number;
       online: number;
       offline: number;
+      degraded: number;
       countries: Map<
         string | null,
         { total: number; online: number; offline: number }
@@ -183,13 +195,19 @@ export function continentGroups(
         total: 0,
         online: 0,
         offline: 0,
+        degraded: 0,
         countries: new Map(),
       };
       groups.set(continent, group);
     }
     group.total += 1;
-    if (server.online) group.online += 1;
-    else group.offline += 1;
+    if (server.online) {
+      group.online += 1;
+      // 降级只在「心跳在线」的前提下计数；离线机器的 xray_running 本就不可信。
+      if (server.xray_running === false) group.degraded += 1;
+    } else {
+      group.offline += 1;
+    }
 
     let detail = group.countries.get(country);
     if (!detail) {
@@ -225,6 +243,7 @@ export function continentGroups(
       total: group.total,
       online: group.online,
       offline: group.offline,
+      degraded: group.degraded,
       status: regionStatus(group.online, group.offline),
       countries,
     });

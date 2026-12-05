@@ -95,63 +95,75 @@ import { cn } from "@/lib/utils";
  *
  * - 主状态标签只用一句话：部分节点异常 / 全部正常 / 全部离线，淡色底 +
  *   图标 + 13px semibold 文字，warning / success / destructive 按结论取色；
- * - 在线 / 降级 / 离线是同一组里的三个台数 + 一条分段比例条（8 : 2 : 5），
- *   数字与条紧挨着，比例一眼可读；台数按 `servers` 现算，与筛选 Tab 同口径：
- *   在线 = `online && xray_running !== false`、异常 = `online && xray_running
- *   === false`、离线 = `!online`；
- * - 「N 台可用率偏低」不再有独立红色胶囊，只作为「24h 可用率」数字下的
- *   小字副标；主状态因此不会被可用率细节改写成「部分异常」；
+ * - 在线 / 降级 / 离线是同一组里的三个台数（点 + 数字 + 标签）；台数按
+ *   `servers` 现算，与筛选 Tab 同口径：在线 = `online && xray_running !==
+ *   false`、异常 = `online && xray_running === false`、离线 = `!online`；
+ * - **同一容器同一 padding**：状态行、KPI 网格、地区分布都直接落在卡片
+ *   `p-4` 的内容盒里，不再给 KPI 网格单独加 `px-7`；四列左缘与状态胶囊 /
+ *   地区标签左边对齐，地区条的右端和最右列迷你图右端对齐；
+ * - 状态行三组元素（状态胶囊 / 三个计数 / 最高负载 badge）共用一条垂直中线
+ *   （外层 `items-center`），三组中心 y 差 ≤1px；
+ * - 「N 台可用率偏低」不再有独立红色胶囊，只作为「24h 可用率」数字**右侧**
+ *   同一行的小字副标；主状态因此不会被可用率细节改写成「部分异常」；
  * - 当前总速率由在线机器的上下行速率现算，≥sm 一行水平排开
  *   （`↓ 20.3 MB/s ↑ 6 MB/s`，数字 20px、单位 11px），390 回退两行；
- * - 第四块是流量：大数字是今日流量，右侧同一行是小字 muted 的「累计 151
- *   GB · 较本月日均 ±N%」；390 允许整组换行到下一行，但不拆散副标内部；
+ *   箭头颜色与两条线一致（下行 primary、上行 muted），不加图例；
+ * - 第四块是流量：大数字是今日流量，**下方副标行**是小字 muted 的「累计
+ *   151 GB · ↓ 较本月日均 N%」；delta 前带 ↓ / ↑ 小箭头；
+ * - 四列统一「数字一行、副标一行」：副标行固定 16px（md 起），没有副标的
+ *   延迟 / 速率留空占位，四张图因此顶部对齐；数值与图之间只隔这一行，
+ *   比旧版 48px 数值区 + 4px 内距收紧 12px，数字下面不再空一行；
  * - 「最高负载」badge 与主状态组同一行右对齐（390 换行到下一行并居中）：
  *   CpuIcon + 文案 + 节点名 + (负载)；
  * - 地区分布**文字与条彻底分离**：第一行是标题 + 图例 tags（宽度由内容决定、
- *   可换行、不压条），第二行是整宽 4px 圆角堆叠条，段间 1px 背景色缝；
- *   图例色块与条共用 `--primary` 的不透明度色阶（0.85 → 0.18），色块只
- *   表达占比；健康状态由「10/13」、独立的 6px 状态点与 title 承担，避免
- *   「色块 = 状态」的误读；tags 与段双向悬停联动，完整分布与国家明细在
- *   悬停条 / 聚焦段时展开，同时把右上角地球转到该大洲加权中心并压暗其它大洲。
+ *   可换行、不压条）与行末 `?` 说明入口，第二行是整宽 4px 圆角堆叠条，
+ *   段间 2px 背景色缝；图例每项只画中性色块 + `亚洲 10/13`，色块与条共用
+ *   `--primary` 不透明度色阶（0.85 → 0.18）；只有该洲有离线 / 降级时追加
+ *   `3 离线` / `2 降级` 小字，不再画孤立状态点；tags 与段双向悬停联动，
+ *   完整分布与国家明细在悬停条 / 聚焦段时展开，同时把右上角地球转到该大洲
+ *   加权中心并压暗其它大洲。
  *
  * 卡片与点阵完全沿用 `ServerCard`，这里只负责页面顶部；地球本身见
  * `NodeGlobe`（状态着色、悬停 tooltip、自转与 reduced-motion 都在那里）。
  *
  * 四个大数字下方各有一张 20–24px 高的迷你图：延迟 / 速率 / 流量来自后端
  * `series`（流量由速率积分），可用率由每台机器的 `buckets_24h` 现算。
- * 迷你图无坐标轴 / 网格 / 图例，没有数据时画底部虚线基线而不是 0 的平线；
- * 四列共用一条「数据收集中」提示，只由第一张空图在右下角写一次
- * （详见 `HeroSparkline`）。
+ * 迷你图无坐标轴 / 网格 / 图例，纵轴按数据 min–max 缩放（可用率固定 0–100%），
+ * 没有数据时画底部虚线基线而不是 0 的平线；四列共用一条「数据收集中」提示，
+ * 只由第一张空图在右下角写一次（详见 `HeroSparkline`）。
  *
- * 高度方向：卡片只占内容高度（1440 实测约 222px），地球 240px 撑起页头行；
- * 卡片用 `p-4` + 16px 段间距（标题行 / KPI / 地区分布），不再 `h-full` 或
- * `justify-evenly` 去均分空白。四列数值区固定 48px，390 下速率回退两行时
- * 仍落在这一高度内，四张迷你图因此共享同一条基线。
+ * 高度方向：卡片只占内容高度，地球 240px 撑起页头行；卡片用 `p-4` + 16px
+ * 段间距（标题行 / KPI / 地区分布），不再 `h-full` 或 `justify-evenly` 去均分
+ * 空白。四列数值行固定 24px（md 起，副标与数字同一行），四张迷你图因此共享
+ * 同一条基线。
  */
 
 /**
- * 四个大数字共用一个骨架，保证标签、数值与迷你图在同一基线上。
+ * 四个大数字共用一个骨架，保证标签、数值、副标与迷你图在同一基线上。
  *
- * 宽屏是竖排（标签 → 数字 → 图）；<md 时四块堆叠成四行，图移到数字右侧、
- * 只占 42% 宽度，一行就能读完「标题 + 数字 + 趋势」，也不横滚。
+ * 宽屏是竖排（标签 → 数字 + 副标 → 图）；<md 时四块堆叠成四行，图移到数字
+ * 右侧、只占 42% 宽度，一行就能读完「标题 + 数字 + 趋势」，也不横滚。
  *
- * 不再有进度条：可用率的折线已经表达同一段历史，1px 的条只剩重复。
+ * 版式契约（需求「列内信息位置」，按所有者更正）：
+ * - **副标在主数值右侧同一行**（不是数字下方的第二行）：同一 flex 行、
+ *   `items-baseline`，11px muted，`min-w-0 truncate`，`title` 给完整文本；
+ *   没有副标的列不留占位行。
+ * - 四个数值行都是 24px 高（md 起），四张迷你图因此共享同一条基线。
+ * - 数值与图之间 16px：比旧版 48px 数值区 + 4px 内距收紧 12px，数字下面
+ *   不再空一行。
  */
 function Stat({
   kpi,
   label,
   value,
-  sub,
   chart,
   first = false,
 }: {
   /** 断言 / 截图脚本按它定位单列。 */
   kpi: "latency" | "uptime" | "rate" | "traffic";
   label: string;
-  /** 主数值（速率是单个容器，≥sm 一行、390 两行；流量副标也在这一行）。 */
+  /** 主数值 + 右侧同行副标（速率是单个容器，≥sm 一行、390 两行）。 */
   value: ReactNode;
-  /** 辅助行（24h 可用率的低可用率脚注）；没有时不占位，但高度仍由固定容器保留。 */
-  sub?: ReactNode;
   /** KPI 下方的迷你图；无数据时由 `HeroSparkline` 自己画空态。 */
   chart: ReactNode;
   /** 第一列不画左侧分隔线（竖线落在第 2–4 列的左缘）。 */
@@ -177,31 +189,21 @@ function Stat({
         >
           {label}
         </div>
-        {/* 固定高度（48px）的数值区：四列无论主数值是 1 行还是 2 行、辅助行
-            有没有，都占同样的高度，迷你图因此从同一条基线开始。速率在窄屏
-            回退成两行 20px 时仍落在 48px 内；辅助行固定只有 1 行的位置，
-            第二行内容由各列自己截断，不允许把容器撑高。 */}
+        {/* 数值区：主数值与右侧副标同一 flex 行、同一基线；数值行固定 24px
+            （md 起），四列迷你图从同一条基线开始。没有副标的列不占第二行。 */}
         <div
           data-slot="hero-kpi-fixed"
-          className="mt-1.5 flex h-12 min-w-0 flex-col items-start justify-start gap-1"
+          className="mt-1.5 flex min-w-0 flex-col"
         >
           <div
             data-slot="hero-kpi-value-row"
-            className="flex min-w-0 max-w-full flex-wrap items-baseline gap-x-2 gap-y-0.5"
+            className="flex min-w-0 max-w-full flex-wrap items-baseline gap-x-1.5 gap-y-0.5 md:h-6 md:flex-nowrap"
           >
             {value}
           </div>
-          {sub === undefined ? null : (
-            <div
-              data-slot="hero-kpi-subrow"
-              className="flex min-w-0 max-w-full items-baseline gap-x-1.5 overflow-hidden text-[11px] leading-none whitespace-nowrap text-muted-foreground"
-            >
-              {sub}
-            </div>
-          )}
         </div>
       </div>
-      <div className="w-[42%] max-w-44 shrink-0 md:mt-auto md:w-full md:max-w-none md:pt-1">
+      <div className="w-[42%] max-w-44 shrink-0 md:mt-4 md:w-full md:max-w-none">
         {chart}
       </div>
     </div>
@@ -245,7 +247,13 @@ function RateValue({
       className="inline-flex min-w-0 max-w-full items-baseline gap-1 whitespace-nowrap"
     >
       <Icon
-        className="size-3 shrink-0 self-center text-muted-foreground"
+        data-slot="hero-rate-arrow"
+        data-rate-direction={direction}
+        className={
+          direction === "rx"
+            ? "size-3 shrink-0 self-center text-primary"
+            : "size-3 shrink-0 self-center text-muted-foreground"
+        }
         aria-hidden="true"
       />
       <span className="sr-only">{label}</span>
@@ -586,19 +594,24 @@ function RegionCountryRows({ group }: { group: ContinentGroup }) {
 }
 
 /**
- * 卡片脚注下方的「地区分布」：标题 + 图例 tags，下面一条整宽 4px 堆叠条。
+ * 卡片脚注下方的「地区分布」：标题 + 图例 tags + 行末说明入口，下面一条整宽
+ * 4px 堆叠条。
  *
  * 版式是硬要求：**文字与条彻底分离**。
- * - 第一行：`地区分布` 标题 + 每个大洲一枚图例 tag（■ 亚洲 10/13 ●）；
- *   ■ 是复用条色阶的 8px 色块，只表达占比；● 是独立的 6px 健康状态点，
- *   与色块分开，避免「色块 = 状态」的误读；tag 尺寸由内容决定，不再按段宽
- *   对齐，也不会压到条上；空间不够就换行（390 下必然换行），整行永远不横向溢出；
+ * - 第一行：`地区分布` 标题 + 每个大洲一枚图例 tag，末尾是 `?` 说明入口
+ *   （原地球右下角的按钮，现已属于这一行；tooltip 仍保留手势与图例）；
+ * - 每项只画**中性色块 + `亚洲 10/13`**：色块与条复用同一档 `--primary`
+ *   不透明度色阶，只表达占比；不再画孤立的状态圆点（色块 ≠ 状态）。
+ *   仅当该洲确实有离线 / 降级台数时，才在文案后追加小字（`3 离线` 用
+ *   destructive、`2 降级` 用 warning）。小字与主文案同一个 nowrap 项，
+ *   390 下整项换行而不拆断；
  * - 第二行：4px 高、整宽、圆角的堆叠条；段宽 = 节点数占比；没有节点的大洲
- *   不进聚合、不占宽度；段间 1px 缝由「透明右边框 + 父级背景色」实现，
- *   元素宽度仍严格等于占比；
+ *   不进聚合、不占宽度；段间 **2px** 缝由「透明右边框 + 父级背景色」实现，
+ *   元素宽度仍严格等于占比；容器 `overflow-hidden + rounded-full` 让整条
+ *   两端是圆角；
  * - 段的底色只走品牌色阶（`--primary` 的 0.85 / 0.65 / 0.5 / 0.38 / 0.26 /
- *   0.18），按节点数降序分配；健康状态不参与条的颜色，只留在图例文本
- *   （`10/13`）、独立状态点与 tooltip 的状态文字 / 迷你条里；
+ *   0.18），按节点数降序分配；健康状态不参与条的颜色，只留在图例小字、
+ *   tooltip 的状态文字 / 迷你条里；
  * - 悬停 / 聚焦联动是双向的：悬停 tag 高亮对应段，悬停段高亮对应 tag，
  *   同时把右上角地球转到该大洲加权中心并压暗其它段；
  * - tag 悬停既高亮对应段，也展开该国明细；条 / 间隙悬停显示大洲总览；
@@ -626,6 +639,9 @@ function RegionDistribution({
 }) {
   const { t } = useI18n();
   const [hoveringRegion, setHoveringRegion] = useState(false);
+  // `?` 说明入口也在这一行里；悬停它时不要再展开地区明细 tooltip，
+  // 否则两个浮层会叠在一起。
+  const [hoveringHint, setHoveringHint] = useState(false);
   const overview = useMemo(() => continentOverview(groups), [groups]);
   const activeGroup =
     activeContinent === null
@@ -634,7 +650,8 @@ function RegionDistribution({
   // 指针进入整块地区分布（标题 / tags / 条 / 间隙）就展开明细：tags 悬停时
   // activeGroup 把内容切成该国明细，条与间隙则显示大洲总览；键盘聚焦段同样展开。
   const open =
-    hoveringRegion || focusedContinent !== null || activeGroup !== null;
+    !hoveringHint &&
+    (hoveringRegion || focusedContinent !== null || activeGroup !== null);
 
   if (segments.length === 0) return null;
 
@@ -650,7 +667,9 @@ function RegionDistribution({
             onPointerEnter={() => setHoveringRegion(true)}
             onPointerLeave={() => setHoveringRegion(false)}
           >
-            {/* 第一行：标题 + 图例 tags。tags 宽度由内容决定，wrap 而不是按段宽。 */}
+            {/* 第一行：标题 + 图例 tags + 行末的 `?` 说明入口。
+                tags 宽度由内容决定、可换行、不压条；每一项内部 nowrap，
+                390 下只换行、不把「亚洲 10/13」拆成两截。 */}
             <div
               data-region-header
               className="flex min-w-0 items-start gap-x-3"
@@ -672,8 +691,30 @@ function RegionDistribution({
                   const name = t(continentNameKey(group.continent));
                   const statusText = t(regionStatusKey(group.status));
                   // 图例色块与条共用同一档品牌色阶：色块只回答「占多少」，
-                  // 不携带健康状态；健康由 10/13、6px 状态点和 title 说明。
+                  // 不携带健康状态，也不再画孤立的状态圆点。
                   const rampOpacity = regionSegmentOpacity(index);
+                  // 只有该大洲确实有离线 / 降级台数时，才在「10/13」后追加小字。
+                  const offlineText =
+                    group.offline > 0
+                      ? t("publicStatus.hero.countOffline", {
+                          count: group.offline,
+                        })
+                      : null;
+                  const degradedText =
+                    group.degraded > 0
+                      ? t("publicStatus.hero.countAbnormal", {
+                          count: group.degraded,
+                        })
+                      : null;
+                  const noticeText = [offlineText, degradedText]
+                    .filter((text): text is string => text !== null)
+                    .join(" · ");
+                  const baseAria = t("publicStatus.hero.regionLabelAria", {
+                    name,
+                    online: group.online,
+                    total: group.total,
+                    status: statusText,
+                  });
                   return (
                     <span
                       key={group.continent}
@@ -685,13 +726,14 @@ function RegionDistribution({
                       data-region-share={share.toFixed(6)}
                       data-region-label-active={active ? "true" : "false"}
                       data-region-label-ramp-opacity={rampOpacity}
+                      data-region-label-offline-count={group.offline}
+                      data-region-label-degraded-count={group.degraded}
                       title={`${name} ${group.online}/${group.total} · ${statusText}`}
-                      aria-label={t("publicStatus.hero.regionLabelAria", {
-                        name,
-                        online: group.online,
-                        total: group.total,
-                        status: statusText,
-                      })}
+                      aria-label={
+                        noticeText.length > 0
+                          ? `${baseAria} · ${noticeText}`
+                          : baseAria
+                      }
                       onPointerEnter={() => onEnter(group.continent)}
                       onPointerLeave={() => onLeave(group.continent)}
                       className={cn(
@@ -719,22 +761,93 @@ function RegionDistribution({
                       >
                         {group.online}/{group.total}
                       </span>
-                      <span
-                        aria-hidden="true"
-                        data-region-label-status
-                        data-region-status-value={group.status}
-                        title={statusText}
-                        className={cn(
-                          "ml-0.5 size-1.5 shrink-0 rounded-full",
-                          REGION_FILL_CLASS[group.status],
-                        )}
-                      />
+                      {offlineText === null ? null : (
+                        <span
+                          data-region-label-offline
+                          className="shrink-0 text-destructive"
+                        >
+                          {offlineText}
+                        </span>
+                      )}
+                      {degradedText === null ? null : (
+                        <span
+                          data-region-label-degraded
+                          className="shrink-0 text-warning"
+                        >
+                          {degradedText}
+                        </span>
+                      )}
                     </span>
                   );
                 })}
               </div>
+              {/* 原本悬浮在球右下角的 `?`：现在属于「地区分布」这一行，
+                  悬停 / 键盘聚焦展开说明（手势 + 图例），不再压在卡片角落。 */}
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t("publicStatus.hero.globeHintAria")}
+                    data-slot="hero-region-hint"
+                    data-globe-hint-placement="region-row"
+                    onPointerEnter={() => setHoveringHint(true)}
+                    onPointerLeave={() => setHoveringHint(false)}
+                    onFocus={() => setHoveringHint(true)}
+                    onBlur={() => setHoveringHint(false)}
+                    className="-my-1 size-6 shrink-0 rounded-full text-muted-foreground hover:bg-muted/60 hover:text-foreground focus-visible:bg-muted/60 focus-visible:text-foreground dark:hover:bg-muted/60 dark:focus-visible:bg-muted/60 max-sm:min-h-6 max-sm:min-w-6"
+                  >
+                    <CircleHelpIcon className="size-3.5" aria-hidden="true" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent
+                  side="top"
+                  align="end"
+                  sideOffset={8}
+                  collisionPadding={8}
+                  className="max-w-[16rem] items-start leading-normal text-pretty lg:max-w-[22rem]"
+                >
+                  <div className="flex flex-col gap-1.5">
+                    <span data-globe-hint-text>
+                      {t("publicStatus.hero.globeHint")}
+                    </span>
+                    <span
+                      data-globe-legend="online"
+                      className="inline-flex items-center gap-1.5 text-success"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="size-1.5 rounded-full bg-success-fill"
+                      />
+                      {t("publicStatus.hero.globeStatusOnline")}
+                    </span>
+                    <span
+                      data-globe-legend="partial"
+                      className="inline-flex items-center gap-1.5 text-warning"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="size-1.5 rounded-full bg-warning-fill"
+                      />
+                      {t("publicStatus.hero.globeStatusPartial")}
+                    </span>
+                    <span
+                      data-globe-legend="offline"
+                      className="inline-flex items-center gap-1.5 text-destructive"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="size-1.5 rounded-full bg-destructive-fill"
+                      />
+                      {t("publicStatus.hero.globeStatusOffline")}
+                    </span>
+                  </div>
+                </TooltipContent>
+              </Tooltip>
             </div>
-            {/* 第二行：整宽堆叠条。父级铺背景色，段的 1px 透明右边框就是「缝」。 */}
+            {/* 第二行：整宽堆叠条。父级铺背景色，段的 2px 透明右边框就是「缝」；
+                容器 overflow-hidden + rounded-full 让整条两端是圆角。 */}
             <div data-region-bar-wrap className="min-w-0">
               <div
                 role="list"
@@ -941,6 +1054,20 @@ export function Hero({
               : "publicStatus.hero.trafficVsMonthDown",
             { percent: Math.abs(trafficDelta.percent) },
           );
+  const lowAvailabilityLabel =
+    lowAvailabilityText === null
+      ? null
+      : t(lowAvailabilityText.key, lowAvailabilityText.values);
+  // 流量副标是一整句，截断时用 title 给出完整文本（数字 + delta）。
+  const trafficSubTitle =
+    totalTraffic === null
+      ? null
+      : [
+          `${t("publicStatus.hero.trafficTotal")} ${formatByteValue(totalTraffic)}`,
+          trafficDeltaText,
+        ]
+          .filter((part): part is string => part !== null)
+          .join(" · ");
 
   // 平均可用率与图必须同源：24 个桶全空时，即使后端仍带着 uptime_24h，
   // 也把数字显示为 —。否则会出现「100% + 数据收集中」的自相矛盾。
@@ -991,13 +1118,13 @@ export function Hero({
         data-hero-empty-hint={emptyHintKpi ?? undefined}
         className="hero-card relative z-10 min-w-0 gap-4 self-start rounded-xl bg-transparent p-4 ring-0 shadow-none [--card-spacing:--spacing(4)] sm:col-span-2 lg:col-span-2 lg:-mr-14 lg:pr-12 xl:col-span-3"
       >
-        {/* 主状态行：左侧是主状态标签 + 台数比例组，右侧是最忙节点 badge。
-            主状态只回答「全部正常 / 部分节点异常 / 全部离线」；在线 / 降级 /
-            离线是同一组里的三个台数 + 一条分段比例条，8 : 2 : 5 的比例一眼
-            可读，不再把台数塞进同一枚胶囊。低可用率不进这一行，它只作为
-            「24h 可用率」数字下的脚注（见下方 Stat 的 sub）。1440 下 badge
-            与左侧组同一行右对齐；390 下左侧组内部换行、badge 落到下一行
-            居中。整行是可换行 flex，不会把卡片撑宽。 */}
+        {/* 主状态行：左起是主状态标签 + 三个台数，右端是最忙节点 badge。
+            三组元素在宽屏上同处一条垂直中线（`items-center`）；390 放不下时
+            badge 换到下一行居中，左侧组内部也可换行。整行是可换行 flex，
+            不会把卡片撑宽。主状态只回答「全部正常 / 部分节点异常 / 全部
+            离线」；低可用率不进这一行，它只作为「24h 可用率」数字右侧的
+            同行脚注。 */}
+
         <div
           data-slot="hero-headline-row"
           className="flex min-w-0 max-w-full flex-wrap items-center justify-between gap-x-4 gap-y-1.5"
@@ -1033,98 +1160,63 @@ export function Hero({
 
             {counts.length === 0 ? null : (
               <span
-                data-slot="hero-status-breakdown"
-                className="inline-flex min-w-0 flex-col gap-1.5"
+                data-slot="hero-headline-counts"
+                className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1"
               >
-                <span
-                  data-slot="hero-headline-counts"
-                  className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1"
-                >
-                  {counts.map((item) => {
-                    // 模板只用来定位数字；拆开后数字 semibold、前后标签 muted。
-                    const [rawPrefix, rawSuffix = ""] = t(item.key, {
-                      count: COUNT_TEXT_MARKER,
-                    }).split(COUNT_TEXT_MARKER);
-                    const prefix = rawPrefix.trim();
-                    const suffix = rawSuffix.trim();
-                    return (
+                {counts.map((item) => {
+                  // 模板只用来定位数字；拆开后数字 semibold、前后标签 muted。
+                  const [rawPrefix, rawSuffix = ""] = t(item.key, {
+                    count: COUNT_TEXT_MARKER,
+                  }).split(COUNT_TEXT_MARKER);
+                  const prefix = rawPrefix.trim();
+                  const suffix = rawSuffix.trim();
+                  return (
+                    <span
+                      key={item.kind}
+                      data-hero-count={item.kind}
+                      data-hero-count-value={item.value}
+                      data-hero-count-share={item.share.toFixed(6)}
+                      className="inline-flex items-center gap-1 whitespace-nowrap"
+                    >
                       <span
-                        key={item.kind}
-                        data-hero-count={item.kind}
-                        data-hero-count-value={item.value}
-                        data-hero-count-share={item.share.toFixed(6)}
-                        className="inline-flex items-center gap-1 whitespace-nowrap"
-                      >
-                        <span
-                          aria-hidden="true"
-                          data-hero-count-dot={item.kind}
-                          className={cn(
-                            "size-1.5 shrink-0 rounded-full",
-                            HEADLINE_COUNT_FILL[item.kind],
-                          )}
-                        />
-                        {prefix.length === 0 ? null : (
-                          <span className="text-[11px] text-muted-foreground">
-                            {prefix}
-                          </span>
-                        )}
-                        <span
-                          data-hero-count-number
-                          className="tnum text-[12px] leading-none font-semibold text-foreground"
-                        >
-                          {item.value}
-                        </span>
-                        {suffix.length === 0 ? null : (
-                          <span
-                            data-hero-count-label
-                            className="text-[11px] text-muted-foreground"
-                          >
-                            {suffix}
-                          </span>
-                        )}
-                      </span>
-                    );
-                  })}
-                </span>
-                {/* 分段比例条：三段与上面的三个数字同序、同色（success-fill /
-                    warning-fill / destructive-fill），宽度按台数占比。0 台
-                    的段不占宽；三个数字仍常驻，所以条与数字能互相对照。 */}
-                <span
-                  data-slot="hero-status-bar"
-                  role="img"
-                  aria-label={t("publicStatus.hero.statusBreakdownAria", {
-                    online: headline.online,
-                    abnormal: headline.abnormal,
-                    offline: headline.offline,
-                  })}
-                  className="flex h-1.5 w-full min-w-24 items-stretch gap-px overflow-hidden rounded-full bg-muted"
-                >
-                  {counts
-                    .filter((item) => item.value > 0)
-                    .map((item) => (
-                      <span
-                        key={item.kind}
-                        data-hero-status-segment={item.kind}
-                        data-hero-status-value={item.value}
-                        data-hero-status-share={item.share.toFixed(6)}
                         aria-hidden="true"
-                        title={t(item.key, { count: item.value })}
-                        style={{ flexGrow: item.value, flexBasis: 0 }}
+                        data-hero-count-dot={item.kind}
                         className={cn(
-                          "h-full shrink-0",
+                          "size-1.5 shrink-0 rounded-full",
                           HEADLINE_COUNT_FILL[item.kind],
                         )}
                       />
-                    ))}
-                </span>
+                      {prefix.length === 0 ? null : (
+                        <span className="text-[11px] text-muted-foreground">
+                          {prefix}
+                        </span>
+                      )}
+                      <span
+                        data-hero-count-number
+                        className="tnum text-[12px] leading-none font-semibold text-foreground"
+                      >
+                        {item.value}
+                      </span>
+                      {suffix.length === 0 ? null : (
+                        <span
+                          data-hero-count-label
+                          className="text-[11px] text-muted-foreground"
+                        >
+                          {suffix}
+                        </span>
+                      )}
+                    </span>
+                  );
+                })}
               </span>
             )}
           </div>
 
           {/* 最高负载 badge：与主状态组同一行右对齐（`justify-between`）；
-              390 下换到下一行并居中，不再单独占一整行把地区分布顶下去。
-              负载用 warning 文字色，背景 muted/40、6px 圆角、11px，
-              不抢 KPI 的注意力。 */}
+              三组元素在宽屏上共用一条垂直中线（外层 `items-center`）。
+              390 放不下时换到下一行并居中（`max-sm:mx-auto`），不再单独占
+              一整行把地区分布顶下去。负载用 warning 文字色，背景 muted/40、
+              6px 圆角、11px，不抢 KPI 的注意力。 */}
           {busiest ? (
             <span
               data-slot="hero-busiest-badge"
@@ -1176,7 +1268,7 @@ export function Hero({
         >
           <div
             data-slot="hero-kpi-grid"
-            className="grid min-w-0 grid-cols-1 divide-y divide-border md:grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,1.18fr)] md:gap-x-10 md:divide-y-0 md:px-7"
+            className="grid min-w-0 grid-cols-1 divide-y divide-border md:grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,1.18fr)] md:gap-x-10 md:divide-y-0"
           >
             <Stat
               kpi="latency"
@@ -1237,37 +1329,40 @@ export function Hero({
                     —
                   </span>
                 ) : (
-                  <span
-                    data-slot="hero-kpi-value"
-                    data-kpi="uptime"
-                    className={cn(
-                      "tnum inline-flex items-baseline gap-1 text-[19px] leading-none font-bold sm:text-[26px] lg:text-[24px]",
-                      AVAILABILITY_TEXT_CLASS[averageTone],
-                    )}
-                  >
-                    {averagePercentText}
+                  <>
                     <span
-                      data-slot="hero-kpi-unit"
-                      className="text-[11px] text-muted-foreground font-normal whitespace-nowrap"
+                      data-slot="hero-kpi-value"
+                      data-kpi="uptime"
+                      className={cn(
+                        "tnum inline-flex shrink-0 items-baseline gap-1 text-[19px] leading-none font-bold whitespace-nowrap sm:text-[26px] lg:text-[24px]",
+                        AVAILABILITY_TEXT_CLASS[averageTone],
+                      )}
                     >
-                      %
+                      {averagePercentText}
+                      <span
+                        data-slot="hero-kpi-unit"
+                        className="text-[11px] text-muted-foreground font-normal whitespace-nowrap"
+                      >
+                        %
+                      </span>
                     </span>
-                    {lowAvailabilityText === null ? null : (
+                    {/* 低可用率副标：紧跟数字右侧、同一基线；390 空间不够时
+                        允许换行，宽屏截断并用 title 给出完整文案。 */}
+                    {lowAvailabilityLabel === null ? null : (
                       <span
                         data-slot="hero-kpi-low-availability"
                         data-hero-low-availability={headline.lowAvailability}
-                        className="ml-2 inline-flex min-w-0 items-center gap-1 truncate text-[11px] font-normal text-muted-foreground"
+                        title={lowAvailabilityLabel}
+                        className="inline-flex min-w-0 max-w-full items-baseline gap-1 truncate text-[11px] leading-none font-normal text-muted-foreground"
                       >
                         <span
                           aria-hidden="true"
-                          className="size-1 shrink-0 rounded-full bg-warning-fill"
+                          className="size-1 shrink-0 self-center rounded-full bg-warning-fill"
                         />
-                        <span className="truncate">
-                          {t(lowAvailabilityText.key, lowAvailabilityText.values)}
-                        </span>
+                        <span className="truncate">{lowAvailabilityLabel}</span>
                       </span>
                     )}
-                  </span>
+                  </>
                 )
               }
             />
@@ -1310,7 +1405,7 @@ export function Hero({
                       data-slot="hero-kpi-value"
                       data-kpi="traffic"
                       data-traffic-today={todayTraffic ?? undefined}
-                      className="tnum inline-flex items-baseline gap-1 text-[19px] leading-none font-bold whitespace-nowrap sm:text-[26px] lg:text-[24px]"
+                      className="tnum inline-flex shrink-0 items-baseline gap-1 text-[19px] leading-none font-bold whitespace-nowrap sm:text-[26px] lg:text-[24px]"
                     >
                       {todayParts.value}
                       <span
@@ -1320,23 +1415,28 @@ export function Hero({
                         {todayParts.unit}
                       </span>
                     </span>
+                    {/* 累计 + delta 与今日数字同一行、同一基线：390 空间不足时
+                        整组换行，宽屏放不下就截断，title 给完整文本。 */}
                     {totalTraffic === null ? null : (
                       <span
                         data-slot="hero-kpi-inline-sub"
-                        className="inline-flex min-w-0 max-w-full flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-[11px] leading-none text-muted-foreground md:flex-1"
+                        data-kpi="traffic"
+                        title={trafficSubTitle ?? undefined}
+                        className="inline-flex min-w-0 max-w-full items-baseline gap-x-1 truncate text-[11px] leading-none whitespace-nowrap text-muted-foreground"
                       >
                         <span
                           data-slot="hero-kpi-subvalue"
                           data-kpi="traffic"
                           data-traffic-total={totalTraffic}
-                          className="tnum whitespace-nowrap"
+                          className="tnum min-w-0 truncate"
                         >
                           {t("publicStatus.hero.trafficTotal")}{" "}
                           <span className="text-foreground/75">
                             {formatByteValue(totalTraffic)}
                           </span>
                         </span>
-                        {trafficDelta === null || trafficDeltaText === null ? null : (
+                        {trafficDelta === null ||
+                        trafficDeltaText === null ? null : (
                           <>
                             <span
                               aria-hidden="true"
@@ -1344,6 +1444,8 @@ export function Hero({
                             >
                               ·
                             </span>
+                            {/* 方向由小箭头 + 幅度文案共同表达；箭头颜色保持
+                                muted —— 流量低于月均不是「故障」，不借用告警色。 */}
                             <span
                               data-slot="hero-traffic-delta"
                               data-kpi="traffic"
@@ -1353,9 +1455,24 @@ export function Hero({
                                 Math.round(trafficDelta.average * 100) / 100
                               }
                               data-traffic-month-days={trafficDelta.days}
-                              className="tnum whitespace-nowrap"
+                              className="tnum inline-flex min-w-0 items-baseline gap-x-0.5 truncate"
                             >
-                              {trafficDeltaText}
+                              {trafficDelta.tone === "up" ? (
+                                <ArrowUpIcon
+                                  data-slot="hero-traffic-delta-arrow"
+                                  data-traffic-delta-direction="up"
+                                  aria-hidden="true"
+                                  className="size-2.5 shrink-0 self-center text-muted-foreground"
+                                />
+                              ) : trafficDelta.tone === "down" ? (
+                                <ArrowDownIcon
+                                  data-slot="hero-traffic-delta-arrow"
+                                  data-traffic-delta-direction="down"
+                                  aria-hidden="true"
+                                  className="size-2.5 shrink-0 self-center text-muted-foreground"
+                                />
+                              ) : null}
+                              <span className="truncate">{trafficDeltaText}</span>
                             </span>
                           </>
                         )}
@@ -1407,67 +1524,6 @@ export function Hero({
             focus={globeFocus}
             className="aspect-square w-full"
           />
-          {/* 图例收成球右下角的 24px 圆形 `?`：悬停 / 键盘聚焦才展开 tooltip。
-              距球框右 / 下各 8px，圆形按钮外缘到球面点阵仍有约 10px 空隙
-              （240px 地球），不压点阵；390 同样 24px，不越出地球方框。 */}
-          <TooltipProvider delayDuration={150}>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={t("publicStatus.hero.globeHintAria")}
-                  data-slot="hero-globe-hint"
-                  data-globe-hint-placement="bottom-right"
-                  className="absolute right-2 bottom-2 size-6 rounded-full text-muted-foreground hover:bg-muted/60 hover:text-foreground focus-visible:bg-muted/60 focus-visible:text-foreground dark:hover:bg-muted/60 dark:focus-visible:bg-muted/60 max-sm:min-h-6 max-sm:min-w-6"
-                >
-                  <CircleHelpIcon className="size-3.5" aria-hidden="true" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent
-                side="top"
-                align="end"
-                sideOffset={8}
-                collisionPadding={8}
-                className="max-w-[16rem] items-start leading-normal text-pretty lg:max-w-[22rem]"
-              >
-                <div className="flex flex-col gap-1.5">
-                  <span data-globe-hint-text>{t("publicStatus.hero.globeHint")}</span>
-                  <span
-                    data-globe-legend="online"
-                    className="inline-flex items-center gap-1.5 text-success"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="size-1.5 rounded-full bg-success-fill"
-                    />
-                    {t("publicStatus.hero.globeStatusOnline")}
-                  </span>
-                  <span
-                    data-globe-legend="partial"
-                    className="inline-flex items-center gap-1.5 text-warning"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="size-1.5 rounded-full bg-warning-fill"
-                    />
-                    {t("publicStatus.hero.globeStatusPartial")}
-                  </span>
-                  <span
-                    data-globe-legend="offline"
-                    className="inline-flex items-center gap-1.5 text-destructive"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="size-1.5 rounded-full bg-destructive-fill"
-                    />
-                    {t("publicStatus.hero.globeStatusOffline")}
-                  </span>
-                </div>
-              </TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
         </div>
       </div>
     </div>

@@ -32,24 +32,27 @@ import { cn } from "@/lib/utils";
  * 数值仍然由上方的大数字给，图只表达「趋势」，更像数字的注脚而不是一张独立的图表。
  *
  * 曲线、下跌点与当前值：
+ * - 延迟 / 速率 / 累计流量的纵轴按该图数据的 **min–max** 缩放，上下各留
+ *   10% 边距，不再从 0 起；速率两条线共用同一组 min–max；
  * - 相邻采样点之间用单调三次 Hermite（Fritsch–Carlson）平滑，端点仍在原值上，
  *   区间内不过冲；面积填充（速率除外）跟随同一条曲线；
- * - 可用率始终是**单线 + 面积渐变**，没有第二条折线；显著低谷只画一个圆点；
- * - 24h 可用率 / 延迟若出现比前后局部均值低 ≥15% 的低谷，在最低点画一个
+ * - 24h 可用率是**按小时的阶梯线**（固定 0–100% 纵轴），不做平滑：小时聚合
+ *   没有「连续变化」的语义，平滑只会制造不存在的锯齿；面积渐变保留；
+ * - 可用率 / 延迟若出现比前后局部均值低 ≥15% 的低谷，在最低点画一个
  *   2.5px 半径的语义色圆点（可用率 destructive、延迟 primary）。圆点只做一次
  *   200ms 淡入，不循环；`prefers-reduced-motion` 下直接显示；
- * - 最后一个采样点若是有数据的，画一个 5px 当前值圆点；末尾是缺口则不画，
- *   不伪造「现在」。当前值圆点始终静态，不做呼吸 / 闪烁。
+ * - 最后一个采样点若是有数据的，画一个 5px 当前值圆点（四张图统一，速率
+ *   上下行各一个）；末尾是缺口则不画，不伪造「现在」。当前值圆点始终静态。
  *
  * 空态与缺口：
  * - 整段没有数据（旧后端没有 `series`，或全 null）→ 底部一条极淡虚线基线，
  *   **不画一条 0 的平线**；文字「数据收集中」只由卡片里的一张图在基线右端
  *   显示一次（`showEmptyHint`），其余空图保持纯基线，避免四列重复像报错；
- * - 部分 null → 不抬笔断线：折线沿底部基线连续走完，缺口段由 muted 色的
- *   补线覆盖（`bridgeGaps`），x 位置保留、时间轴不被压缩；缺口两侧各用半个
- *   采样槽的 S 形过渡从数据值弯到基线 / 从基线抬回数据值，不会出现直角；
- *   补线与数据线直接相接，不做渐变；
- * - 真实 0 → 同样是贴底线，但使用数据线颜色，和「没有数据」严格区分。
+ * - 前导 / 尾部缺口**完全不画**：折线从第一个有数据的采样点起笔，到最后一个
+ *   有数据的采样点收笔，不用 0 平台冒充历史；x 位置仍按完整时间轴计算，
+ *   空白就留成空白；
+ * - 内部缺口抬笔断开，缺口两侧用一条 muted **虚线**直连（`gapPath`）：
+ *   虚线 = 「中间这段没有采样」，不同于真实的 0（实线贴底）。
  *
  * 悬停稿只做读数，不做筛选 / 联动：一张 24px 高的图不该承载第二种交互。
  */
@@ -216,11 +219,12 @@ export function HeroSparkline(props: HeroSparklineProps) {
   const tx: NullableSeries = rate?.tx ?? [];
   const length = Math.max(ts.length, values.length, rx.length, tx.length);
 
-  // 速率图共用零基线（方向读数需要 0 作参考），延迟 / 可用率自适应纵轴，
-  // 否则 97%–100% 这种窄区间会被压成一条直线。
-  // 速率图**不画面积**：上下行两条线并排时两片半透明填充会叠成一块色块，
-  // 只保留两条 1.5px 平滑曲线（primary + muted）就能读出方向与量级；
-  // 延迟 / 可用率 / 累计流量仍各保留一片 15% 的线色渐变。
+  // 纵轴按**这张图自己的 min–max**缩放，上下各留 10% 边距，不再从 0 起：
+  // 延迟 18–62 ms 这种窄区间，零基线会把变化压成一条直线。
+  // 速率上下行**共用同一组 min–max**，两条线的斜率可以直接比较。
+  // 可用率是唯一的例外：固定 0–100%，因为它的绝对含义比相对起伏重要，
+  // 「100% 贴顶、0% 贴底」不会被 99.8% 与 99.9% 的差别放大成锯齿。
+  // 24h 可用率按小时聚合，用阶梯线而不是平滑曲线：采样点之间没有连续变化。
   const geometry = multiSparkGeometry(
     kind === "rate"
       ? [{ values: rx }, { values: tx }]
@@ -228,19 +232,13 @@ export function HeroSparkline(props: HeroSparklineProps) {
     WIDTH,
     HEIGHT,
     {
-      // 速率与累计流量都从 0 基线长起来；延迟 / 可用率自适应纵轴。
-      zeroBased: kind === "rate" || kind === "traffic",
-      // 可用率有绝对上限：固定 0–100%，100% 永远贴顶，不把 96% 与 98%
-      // 的差别放大成满屏锯齿（延迟没有这种上限，仍用自适应）。
-      ...(kind === "uptime" ? { domain: [0, 1] as const } : {}),
-      // 量级突变时给非零速率一个可见地板：viewBox 高 24、基线在 23，
-      // 3 个单位 = 桌面 2px / 手机 1.67px；0 仍然贴底。
-      ...(kind === "rate" ? { minNonZeroGap: 3 } : {}),
-      // 无数据的桶不抬笔：折线沿基线连续，缺口由 muted 补线覆盖。
-      bridgeGaps: true,
-      // 相邻采样点之间用单调三次 Hermite 平滑；缺口两侧各留半个采样槽的
-      // 平滑过渡，中段仍然贴底，不会出现方波一样的直角。
-      smooth: true,
+      // 可用率有绝对上限：固定 0–100%。
+      ...(kind === "uptime" ? { domain: [0, 1] as const, step: true } : {}),
+      // 延迟 / 速率 / 累计流量按数据 min–max 缩放。
+      // 无数据就是空白：首尾不画，内部缺口用 muted 虚线连接两侧读数。
+      dashedGaps: true,
+      // 平滑只给延迟 / 速率 / 流量；可用率是阶梯线，不能被平滑回折线。
+      smooth: kind !== "uptime",
       minPoints: 2,
     },
   );
@@ -332,11 +330,11 @@ export function HeroSparkline(props: HeroSparklineProps) {
           return point === null ? [] : [{ ...drop, point }];
         })
       : [];
-  const dropIndices = new Set(drops.map((drop) => drop.index));
 
   // 当前值圆点：只画在**最后一个采样点**上。末尾若正好是无数据缺口，
   // 该位置没有 point，就不画 —— 不能把上一个有效点伪装成「现在」。
-  // 速率图上下行各一条线，各画一个点；同色圆点与线色一致。
+  // 四张图同一口径：只要末尾有读数就加（速率上下行各一个）；与 dip 重合
+  // 也照样保留，两种圆点语义不同，不互相吞掉。
   const endDots = geometry.series.flatMap((line, index) => {
     const lastIndex = line.points.length - 1;
     if (lastIndex < 0) return [];
@@ -345,8 +343,6 @@ export function HeroSparkline(props: HeroSparklineProps) {
     const value =
       index === 0 ? (kind === "rate" ? rx[lastIndex] : values[lastIndex]) : tx[lastIndex];
     if (value === null || value === undefined) return [];
-    // 与下跌点重合时只保留下跌点，避免两个圆点叠成一团。
-    if (index === 0 && dropIndices.has(lastIndex)) return [];
     return [{ series: index, index: lastIndex, point, value }];
   });
 
@@ -450,8 +446,9 @@ export function HeroSparkline(props: HeroSparklineProps) {
           ),
         )}
 
-        {/* 无数据区间：同一段几何用 muted 覆盖，和前后数据线直接相接。
-            画在数据线之后，保证缺口部分不会被主色描边“串”过去。 */}
+        {/* 内部缺口：数据线在 null 处抬笔，这一段由 muted **虚线**连接缺口
+            两侧的读数。它表示「中间没有采样」，不是 0，也不贴底。
+            首尾缺口在几何层就被裁掉，这里只会收到内部缺口。 */}
         {geometry.series.map((line, index) =>
           line.gapPath === null ? null : (
             <path
@@ -464,6 +461,7 @@ export function HeroSparkline(props: HeroSparklineProps) {
               strokeWidth={1.5}
               strokeLinecap="round"
               strokeLinejoin="round"
+              strokeDasharray="3 3"
               vectorEffect="non-scaling-stroke"
               className="text-muted-foreground"
             />

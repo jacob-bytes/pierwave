@@ -74,6 +74,21 @@ test("大洲聚合：常见国家按大洲归组，三档状态由在线数推�
   assert.equal(byContinent(groups, "AN").status, "online");
 });
 
+test("降级台数：只统计心跳在线但 Xray 没在跑的节点，不进在线 / 离线", () => {
+  const groups = continentGroups([
+    { country_code: "JP", online: true },
+    { country_code: "JP", online: true, xray_running: false },
+    { country_code: "JP", online: true, xray_running: true },
+    { country_code: "JP", online: false, xray_running: false },
+  ]);
+  const asia = byContinent(groups, "AS");
+  assert.equal(asia.total, 4);
+  assert.equal(asia.online, 3);
+  assert.equal(asia.offline, 1);
+  assert.equal(asia.degraded, 1, "离线机器的 xray_running 不能算成降级");
+  assert.equal(asia.status, "partial");
+});
+
 test("没有 / 非法国家代码归到「其他」，且只算一个大洲", () => {
   const groups = continentGroups(servers());
   const other = byContinent(groups, "OTHER");
@@ -135,7 +150,7 @@ test("三档状态口径：全在线 / 部分离线 / 全离线", () => {
   // 状态常量就是需求里的三档。
   assert.equal(CONTINENT_LABEL_LIMIT, 3);
   assert.equal(REGION_SEGMENT_HEIGHT, 4);
-  assert.equal(REGION_SEGMENT_GAP, 1);
+  assert.equal(REGION_SEGMENT_GAP, 2);
   assert.equal(REGION_DIMMED_OPACITY, 0.35);
 });
 

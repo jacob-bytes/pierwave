@@ -248,8 +248,6 @@ const en = {
       countOnline: "{count} online",
       countAbnormal: "{count} degraded",
       countOffline: "{count} offline",
-      // The segmented ratio bar next to the main status: same order, same group.
-      statusBreakdownAria: "{online} online, {abnormal} degraded, {offline} offline",
       // Right-side badge: only when nodes fall below the availability floor.
       lowAvailability: "{count} with low availability",
       averageLatency: "Avg latency",

@@ -280,17 +280,18 @@ test("both locales carry the hint and the tooltip labels", () => {
   assert.ok(!zh.includes("globeCaption"));
   assert.ok(!en.includes("globeCaption"));
   assert.match(hero, /t\("publicStatus\.hero\.globeHint"\)/);
-  // 右下角是 24px 圆形 `?` 按钮（图标、无文字），同时是 tooltip 的 trigger。
-  assert.match(hero, /data-slot="hero-globe-hint"/);
-  assert.match(hero, /data-globe-hint-placement="bottom-right"/);
+  // `?` 是 24px 圆形按钮（图标、无文字），现在是**地区分布行末**的说明入口，
+  // 同时是 tooltip 的 trigger；不再绝对定位在球框右下角。
+  assert.match(hero, /data-slot="hero-region-hint"/);
+  assert.match(hero, /data-globe-hint-placement="region-row"/);
   assert.match(hero, /aria-label=\{t\("publicStatus\.hero\.globeHintAria"\)\}/);
   assert.match(hero, /CircleHelpIcon/);
-  assert.match(hero, /absolute right-2 bottom-2 size-6 rounded-full/);
+  assert.match(hero, /-my-1 size-6 shrink-0 rounded-full/);
   assert.match(hero, /hover:bg-muted\/60 hover:text-foreground/);
   assert.match(hero, /max-sm:min-h-6 max-sm:min-w-6/);
   assert.ok(!hero.includes("globeDragHint"), "常驻提示文案应已删除");
   const hintTrigger = hero.slice(
-    hero.indexOf('data-slot="hero-globe-hint"'),
+    hero.indexOf('data-slot="hero-region-hint"'),
     hero.indexOf("</TooltipTrigger>"),
   );
   assert.doesNotMatch(hintTrigger, /data-globe-hint-text/);
@@ -298,8 +299,10 @@ test("both locales carry the hint and the tooltip labels", () => {
   assert.match(hero, /<TooltipProvider/);
   assert.match(hero, /<TooltipTrigger asChild>/);
   assert.match(hero, /<TooltipContent/);
-  // 右上角悬浮的 `?` 不能回来；提示固定在地球右下角。
+  // 球框里不能再出现悬浮 `?`；绝对定位的版本也不能回来。
+  assert.doesNotMatch(hero, /data-slot="hero-globe-hint"/);
   assert.doesNotMatch(hero, /className="absolute top-0 right-0/);
+  assert.doesNotMatch(hero, /absolute right-2 bottom-2/);
   assert.doesNotMatch(hero, /Rotate3dIcon/);
 });
 

@@ -486,7 +486,7 @@ async function measure(page) {
       kpiValue: toRect(target),
       grid: toRect(grid),
       filterButton: toRect(
-        document.querySelector('[data-slot="hero-globe-hint"]'),
+        document.querySelector('[data-slot="hero-region-hint"]'),
       ),
     };
   });
@@ -573,8 +573,8 @@ for (const run of RUNS) {
 
     // --- 2. 既有交互回归（tooltip / 地球拖拽 / 筛选） -----------------
     if (run.smoke) {
-      // 地球右下角 `?` 图例 tooltip。
-      await page.locator('[data-slot="hero-globe-hint"]').hover();
+      // 「地区分布」行末的 `?` 图例 tooltip。
+      await page.locator('[data-slot="hero-region-hint"]').hover();
       let tooltipVisible = true;
       try {
         await page

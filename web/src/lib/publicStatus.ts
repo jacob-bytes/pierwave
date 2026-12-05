@@ -823,7 +823,8 @@ export function statusHeadlineKey(headline: StatusHeadline): HeadlineText {
 export interface HeadlineCount {
   kind: "online" | "abnormal" | "offline";
   value: number;
-  /** 占全部台数的比例（0..1），供分段比例条使用；三项合计为 1。 */
+  /** 占全部台数的比例（0..1），三项合计为 1；挂在 `data-hero-count-share`
+   *  上供截图 / 下游断言读取（比例条已按所有者要求删除）。 */
   share: number;
   key: string;
 }
@@ -831,9 +832,8 @@ export interface HeadlineCount {
 /**
  * 主状态标签旁的台数项，数字与筛选 Tab 完全同源（`statusHeadline`）。
  *
- * 三项常驻（含 0），让读者始终能把条上的颜色与台数对上；0 台在条上
- * 不占宽，但仍保留数字，避免「8 : 2 : 5」的比例失去读法。空数据没有
- * 可读台数，返回空数组。
+ * 三项常驻（含 0），三种台数的 8 : 2 : 5 读法不因 0 台而丢失；空数据
+ * 没有可读台数，返回空数组。
  */
 export function statusHeadlineCounts(
   headline: StatusHeadline,

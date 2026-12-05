@@ -802,3 +802,121 @@ test("drops need valid neighbours and a positive local mean", () => {
     [1, 4],
   );
 });
+
+// ---------------------------------------------------------------------------
+// `dashedGaps`：Hero 迷你图的新缺口语义。
+//
+// 契约：
+// - 前导 / 尾部空数据**完全不画**：折线从第一个有效点起笔，到最后一个有效点
+//   收笔，不能用 0 平台冒充历史；
+// - 内部缺口：数据线抬笔（各段独立 M），`gapPath` 用一条直连两侧读数的线表示
+//   「中间没有采样」，由组件画成 muted 虚线 —— 不贴底、不伪造成 0；
+// - x 仍按完整时间轴排布，空白就是空白。
+// ---------------------------------------------------------------------------
+
+test("dashedGaps trims leading and trailing no-data intervals", () => {
+  const geometry = multi(
+    { values: [null, null, 10, 20, 30, null, null] },
+    120,
+    40,
+    { dashedGaps: true },
+  );
+  assert.ok(geometry);
+  const points = coords(geometry.series[0].path);
+  assert.equal(points[0].command, "M");
+  assert.equal(points[0].x, 40, "从第一个有数据的采样点起笔");
+  assert.equal(points[points.length - 1].x, 80, "到最后一个有数据的采样点收笔");
+  assert.equal(geometry.series[0].gapPath, null, "首尾缺口不产生幽灵补线");
+  assert.equal(geometry.series[0].points[0], null, "tooltip 仍把前导读成没有数据");
+});
+
+test("dashedGaps lifts the pen and bridges internal gaps with one segment", () => {
+  const geometry = multi(
+    { values: [10, 20, null, null, 40, 50] },
+    100,
+    40,
+    { dashedGaps: true },
+  );
+  const line = geometry.series[0];
+  const points = coords(line.path);
+  assert.equal(
+    points.filter((point) => point.command === "M").length,
+    2,
+    "内部缺口两侧各起一段，数据线不再穿过缺口",
+  );
+  // 缺口两侧的读数都不在底部（min–max 缩放），虚线段也不贴底。
+  assert.ok(points.every((point) => point.y < 39));
+  const gap = coords(line.gapPath);
+  assert.equal(gap.length, 2);
+  assert.equal(gap[0].x, 20);
+  assert.equal(gap[1].x, 80);
+  assert.ok(gap.every((point) => point.y < 39), "虚线连接的是两个真实读数");
+});
+
+test("dashedGaps still returns null for a single isolated point", () => {
+  const geometry = multiSparkGeometry(
+    [
+      { values: [null, 10, null, null] },
+      { values: [null, 20, 30, 40] },
+    ],
+    100,
+    40,
+    { dashedGaps: true },
+  );
+  // 一个有效点画不成趋势；该方向不能画孤点 / 假补线。
+  assert.ok(geometry);
+  assert.equal(geometry.series[0].path, null);
+  assert.equal(geometry.series[0].gapPath, null);
+});
+
+// ---------------------------------------------------------------------------
+// `step`：24h 可用率的阶梯线。
+//
+// 只有在 `step: true` 时 path 才允许出现 L；每段先水平保持当前值、再垂直跳变。
+// 其它图（延迟 / 速率 / 流量）仍是平滑曲线，不能退化成台阶。
+// ---------------------------------------------------------------------------
+
+test("step geometry holds each hourly value before jumping", () => {
+  const geometry = multi({ values: [0.9, 0.8, 1] }, 100, 40, {
+    domain: [0, 1],
+    step: true,
+  });
+  const path = geometry.series[0].path;
+  assert.match(path, /L/, "阶梯线必须出现 L");
+  assert.doesNotMatch(path, /C/, "阶梯线不做平滑");
+  // 0% 贴底、100% 贴顶；90% / 80% 各自保持到下一个采样位置才跳变。
+  const segments = [...path.matchAll(/L([\d.]+) ([\d.]+)/g)].map((match) => ({
+    x: Number(match[1]),
+    y: Number(match[2]),
+  }));
+  const first = segments[0];
+  assert.equal(first.x, 50, "先横移到下一个采样位置");
+  assert.equal(first.y, 4.8, "横移时保持旧值 90%");
+  const second = segments[1];
+  assert.equal(second.x, 50, "再在同一个 x 垂直跳变");
+  assert.equal(second.y, 8.6, "跳到 80%");
+});
+
+test("step area follows the same staircase and closes at the bottom", () => {
+  const geometry = multi({ values: [0.9, 0.8], area: true }, 100, 40, {
+    domain: [0, 1],
+    step: true,
+  });
+  const area = geometry.series[0].area;
+  assert.ok(area);
+  assert.match(area, /L/);
+  assert.match(area, /Z$/);
+  assert.ok(
+    coords(area).some((point) => point.y === 4.8),
+    "面积顶边保留第一步的水平段",
+  );
+});
+
+test("auto min–max keeps points off the zero baseline", () => {
+  const geometry = multi({ values: [100, 120, 110] }, 100, 40);
+  assert.equal(geometry.min, 100);
+  assert.equal(geometry.max, 120);
+  const points = coords(geometry.series[0].path);
+  assert.ok(points.every((point) => point.y > 1 && point.y < 39));
+  assert.ok(Math.abs(points[0].y - (1 + 38 * (1 - 10 / 140))) < 0.6);
+});

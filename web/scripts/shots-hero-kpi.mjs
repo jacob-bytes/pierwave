@@ -1,19 +1,28 @@
-// 探针页 Hero 的主状态 / 比例条 / KPI 排版 / 迷你图 / 地区分布截图验收。
+// 探针页 Hero 的主状态 / 台数 / KPI 排版 / 迷你图 / 地区分布截图验收。
 //
 // 前置：`cd web && npm run build`（脚本自己起静态服务器，不需要主控 / 数据库）。
 // 用法：node web/scripts/shots-hero-kpi.mjs
 //
-// 覆盖（每种状态 × 1440/390 × 亮/暗）：
-// - 主状态标签：淡色底 + 图标 + 13px semibold 文案，warning / success /
-//   destructive 按结论；在线 / 降级 / 离线是同一组里的三个台数 + 分段比例条；
-// - 「N 台可用率偏低」不再有独立红色胶囊，只作为 24h 可用率卡的副标；
-// - 四列 KPI 左右内边距 24–32px（md 起）、竖分隔线仍在；标签 muted、
-//   数字 bold、单位 11px 且与数字 baseline 对齐；
-// - 四张迷你图统一高度 / 基线，可用率是单线 + 面积渐变，dip 只留圆点，
-//   最后一个采样点有当前值圆点；无数据缺口仍贴底，不伪造采样；
-// - 图例色块与条复用同一档品牌色阶，状态由 6px 独立状态点 + title 承担；
-// - 流量副标（累计 / 较本月日均）在今日数字右侧同一行，390 允许整组换行；
-// - 地区分布与上方图表间距 16–20px；
+// 覆盖（每种状态 × 1440/390 × 亮/暗；另加 1440 暗 / 390 亮的 edge 场景）：
+// - 主状态标签：淡色底 + 图标 + 13px semibold 文案；在线 / 降级 / 离线是
+//   同一组里的三个台数（点 + 数字 + 标签）；所有者要求删除的绿 / 黄 / 红
+//   比例条不再出现在 DOM / 样式里；
+// - 状态行三组元素（胶囊 / 计数 / 最高负载）共用一条垂直中线，宽屏中心 y
+//   差 ≤1px；390 三组放不下时 badge 换行并水平居中（保留节点名），此时断言
+//   胶囊与计数同中心、badge 自身水平居中；
+// - 「N 台可用率偏低」与「累计 · delta」都在主数值**右侧同一行**（11px
+//   muted、items-baseline、truncate + title），不再占第二行；
+// - **同一容器同一 padding**：状态胶囊 / 四列 / 地区标题 / 地区条左缘同 x；
+//   地区条右端与最右列迷你图右端同 x；竖分隔线仍在列间；
+// - 四张迷你图统一高度 / 基线；延迟 / 速率 / 流量按 min–max 缩放（不贴底、
+//   非 0 起点），速率两条线共用一组 min–max；可用率固定 0–100% 且为阶梯线，
+//   保留面积渐变与 dip 圆点；四张图末端有数据就画圆点；
+// - 前导 / 尾部空数据不画；内部缺口用 muted 虚线连接两侧读数，不画实线贴底；
+//   ↓ / ↑ 速率箭头与蓝 / 灰两条线同色，没有图例；
+// - 地区图例每项只有中性色块 + `亚洲 10/13`，没有孤立状态点；只有该洲有
+//   离线 / 降级时追加 `2 离线`（destructive）/ `1 降级`（warning）小字；
+// - 「地区分布」行末是 `?` 说明入口（原地球右下角按钮），tooltip 保留手势
+//   与图例；地球球框里不再有悬浮按钮；
 // - 四种状态（正常 / 部分异常 / 全部离线 / 低可用率）、亮暗、390 无溢出；
 // - reduced-motion 下当前值圆点 / dip 圆点都没有动画。
 import assert from "node:assert/strict";
@@ -35,6 +44,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import zh from "../src/i18n/zh-CN.ts";
 import { formatByteValue } from "../src/lib/bytes.ts";
 import {
+  continentGroups,
   REGION_SEGMENT_GAP,
   REGION_SEGMENT_HEIGHT,
 } from "../src/lib/statusRegions.ts";
@@ -98,7 +108,7 @@ const LOW_AVAILABILITY_COUNT = 5;
 
 /**
  * 15 台节点 / 8 个国家 / 5 个大洲。partial 状态刻意凑成 8 在线 + 2 降级 +
- * 5 离线，让分段比例条正好是需求里的 8 : 2 : 5。
+ * 5 离线，让三种台数正好是需求里的 8 : 2 : 5。
  */
 const NODES = [
   { code: "JP", name: "东京-01", state: "online" },
@@ -123,6 +133,8 @@ const STATE_PLAN = {
   partial: NODES.map((node) => node.state),
   offline: NODES.map(() => "offline"),
   low: NODES.map(() => "online"),
+  // 只用于「前导 / 尾部空数据不画」的几何断言，不参与四种状态的截图矩阵。
+  edge: NODES.map(() => "online"),
 };
 
 /** 全部未采样的旧后端响应：用于确认空态不伪造平线。 */
@@ -197,21 +209,26 @@ function buildSeries(stateName) {
     step_secs: 300,
     t: Array.from({ length: 12 }, (_, index) => END - (11 - index) * 300),
     rate_rx_bps: Array.from({ length: 12 }, (_, index) =>
-      index === 7 || index === 8
+      // partial：内部缺口（第 8/9 个采样）验证虚线。
+      stateName === "partial" && (index === 7 || index === 8)
         ? null
-        : 10_800_000 + Math.sin(index) * 900_000,
+        : // edge：前导两个 + 尾部两个缺口，两个方向都验证「不画」。
+          stateName === "edge" && (index < 2 || index > 9)
+          ? null
+          : 10_800_000 + Math.sin(index) * 900_000,
     ),
     rate_tx_bps: Array.from({ length: 12 }, (_, index) =>
       3_100_000 + Math.cos(index) * 280_000,
     ),
-    // 缺口在 4 / 5；只有 partial 的 index 9 掉到 18ms 作为 dip 样本。
-    latency_ms: BASE_LATENCY.map((value, index) =>
-      index === 4 || index === 5
-        ? null
-        : stateName === "partial" && index === 9
-          ? 18
-          : value,
-    ),
+    // partial 的前两个点没有采样（前导缺口），4/5 是内部缺口；
+    // edge 的尾部两个点没有采样（尾部缺口）。
+    latency_ms: BASE_LATENCY.map((value, index) => {
+      if (stateName === "partial" && (index < 2 || index === 4 || index === 5)) {
+        return null;
+      }
+      if (stateName === "edge" && (index < 2 || index > 9)) return null;
+      return stateName === "partial" && index === 9 ? 18 : value;
+    }),
   };
 }
 
@@ -420,13 +437,32 @@ async function measure(page) {
   return page.evaluate(() => {
     const card = document.querySelector("[data-hero-card]");
     const hero = document.querySelector("[data-hero]");
-    const grid = document.querySelector('[data-slot="hero-kpi-grid"]');
     const kpiSection = document.querySelector('[data-slot="hero-kpi-section"]');
     const statusLabel = document.querySelector('[data-slot="hero-status-label"]');
-    const breakdown = document.querySelector(
-      '[data-slot="hero-status-breakdown"]',
+    const headlineRow = document.querySelector('[data-slot="hero-headline-row"]');
+    const headlineCounts = document.querySelector(
+      '[data-slot="hero-headline-counts"]',
     );
-    const statusBar = document.querySelector('[data-slot="hero-status-bar"]');
+    const busiestBadge = document.querySelector(
+      '[data-slot="hero-busiest-badge"]',
+    );
+    const busiestHint = document.querySelector(
+      '[data-slot="hero-busiest-hint"]',
+    );
+    const toRect = (element) => {
+      if (!element) return null;
+      const box = element.getBoundingClientRect();
+      return {
+        left: Number(box.left.toFixed(2)),
+        top: Number(box.top.toFixed(2)),
+        right: Number(box.right.toFixed(2)),
+        bottom: Number(box.bottom.toFixed(2)),
+        width: Number(box.width.toFixed(2)),
+        height: Number(box.height.toFixed(2)),
+        centerX: Number((box.left + box.width / 2).toFixed(2)),
+        centerY: Number((box.top + box.height / 2).toFixed(2)),
+      };
+    };
     const counts = [...document.querySelectorAll("[data-hero-count]")].map(
       (element) => {
         const number = element.querySelector("[data-hero-count-number]");
@@ -434,11 +470,7 @@ async function measure(page) {
         return {
           kind: element.getAttribute("data-hero-count"),
           value: Number(element.getAttribute("data-hero-count-value")),
-          share: Number(element.getAttribute("data-hero-count-share")),
           text: element.textContent,
-          numberFontSize: number
-            ? parseFloat(getComputedStyle(number).fontSize)
-            : null,
           numberFontWeight: number
             ? getComputedStyle(number).fontWeight
             : null,
@@ -446,24 +478,14 @@ async function measure(page) {
         };
       },
     );
-    const segments = [
-      ...document.querySelectorAll("[data-hero-status-segment]"),
-    ].map((element) => {
-      const box = element.getBoundingClientRect();
-      return {
-        kind: element.getAttribute("data-hero-status-segment"),
-        value: Number(element.getAttribute("data-hero-status-value")),
-        share: Number(element.getAttribute("data-hero-status-share")),
-        width: Number(box.width.toFixed(2)),
-        color: getComputedStyle(element).backgroundColor,
-        title: element.getAttribute("title"),
-      };
-    });
     const region = document.querySelector(
       '[data-slot="hero-region-distribution"]',
     );
+    const regionHeader = document.querySelector("[data-region-header]");
     const regionTitle = document.querySelector("[data-region-title]");
     const regionBar = document.querySelector("[data-region-bar]");
+    const regionHint = document.querySelector('[data-slot="hero-region-hint"]');
+    const globeFrame = document.querySelector('[data-slot="hero-globe-frame"]');
     const regionSegments = [
       ...document.querySelectorAll("[data-region-segment]"),
     ].map((element) => {
@@ -486,8 +508,9 @@ async function measure(page) {
       ...document.querySelectorAll("[data-region-label]"),
     ].map((element) => {
       const swatch = element.querySelector("[data-region-label-swatch]");
-      const statusDot = element.querySelector("[data-region-label-status]");
       const count = element.querySelector("[data-region-label-count]");
+      const offline = element.querySelector("[data-region-label-offline]");
+      const degraded = element.querySelector("[data-region-label-degraded]");
       return {
         continent: element.getAttribute("data-region-continent"),
         status: element.getAttribute("data-region-status"),
@@ -498,16 +521,16 @@ async function measure(page) {
         aria: element.getAttribute("aria-label"),
         ramp: Number(element.getAttribute("data-region-label-ramp-opacity")),
         swatchColor: swatch ? getComputedStyle(swatch).backgroundColor : null,
-        swatchWidth: swatch
-          ? Number(swatch.getBoundingClientRect().width.toFixed(2))
-          : null,
-        statusDotColor: statusDot
-          ? getComputedStyle(statusDot).backgroundColor
-          : null,
-        statusDotWidth: statusDot
-          ? Number(statusDot.getBoundingClientRect().width.toFixed(2))
-          : null,
+        swatchWidth: swatch ? toRect(swatch).width : null,
+        statusDotCount: element.querySelectorAll(
+          "[data-region-label-status]",
+        ).length,
+        offlineText: offline?.textContent ?? null,
+        offlineColor: offline ? getComputedStyle(offline).color : null,
+        degradedText: degraded?.textContent ?? null,
+        degradedColor: degraded ? getComputedStyle(degraded).color : null,
         countText: count?.textContent ?? null,
+        whiteSpace: getComputedStyle(element).whiteSpace,
       };
     });
     const columns = [
@@ -519,27 +542,18 @@ async function measure(page) {
       const chart = column.querySelector('[data-slot="hero-sparkline"]');
       const fixed = column.querySelector('[data-slot="hero-kpi-fixed"]');
       const valueRow = column.querySelector('[data-slot="hero-kpi-value-row"]');
-      const subrow = column.querySelector('[data-slot="hero-kpi-subrow"]');
       const inlineSub = column.querySelector(
         '[data-slot="hero-kpi-inline-sub"]',
+      );
+      const subvalue = column.querySelector('[data-slot="hero-kpi-subvalue"]');
+      const delta = column.querySelector('[data-slot="hero-traffic-delta"]');
+      const deltaArrow = column.querySelector(
+        '[data-slot="hero-traffic-delta-arrow"]',
       );
       const low = column.querySelector(
         '[data-slot="hero-kpi-low-availability"]',
       );
       const dividerStyle = getComputedStyle(column, "::before");
-      const toRect = (element) => {
-        if (!element) return null;
-        const box = element.getBoundingClientRect();
-        return {
-          left: Number(box.left.toFixed(2)),
-          top: Number(box.top.toFixed(2)),
-          right: Number(box.right.toFixed(2)),
-          bottom: Number(box.bottom.toFixed(2)),
-          width: Number(box.width.toFixed(2)),
-          height: Number(box.height.toFixed(2)),
-          centerY: Number((box.top + box.height / 2).toFixed(2)),
-        };
-      };
       return {
         kpi: column.getAttribute("data-kpi"),
         rect: toRect(column),
@@ -548,8 +562,6 @@ async function measure(page) {
               ...toRect(label),
               color: getComputedStyle(label).color,
               fontSize: parseFloat(getComputedStyle(label).fontSize),
-              fontWeight: getComputedStyle(label).fontWeight,
-              text: label.textContent,
             }
           : null,
         value: value
@@ -574,42 +586,32 @@ async function measure(page) {
             }
           : null,
         fixed: toRect(fixed),
-        valueRow: valueRow ? toRect(valueRow) : null,
-        subrow: subrow ? toRect(subrow) : null,
+        valueRow: toRect(valueRow),
         inlineSub: inlineSub
           ? {
               ...toRect(inlineSub),
-              color: getComputedStyle(inlineSub).color,
-              fontSize: parseFloat(getComputedStyle(inlineSub).fontSize),
               text: inlineSub.textContent,
-              insideValueRow:
-                valueRow !== null && valueRow.contains(inlineSub),
+              title: inlineSub.getAttribute("title"),
             }
           : null,
-        subvalue: column.querySelector('[data-slot="hero-kpi-subvalue"]')
+        subvalue: subvalue
           ? {
-              ...toRect(
-                column.querySelector('[data-slot="hero-kpi-subvalue"]'),
-              ),
-              text: column.querySelector(
-                '[data-slot="hero-kpi-subvalue"]',
-              ).textContent,
-              whiteSpace: getComputedStyle(
-                column.querySelector('[data-slot="hero-kpi-subvalue"]'),
-              ).whiteSpace,
+              ...toRect(subvalue),
+              text: subvalue.textContent,
+              whiteSpace: getComputedStyle(subvalue).whiteSpace,
             }
           : null,
-        delta: column.querySelector('[data-slot="hero-traffic-delta"]')
+        delta: delta
           ? {
-              ...toRect(
-                column.querySelector('[data-slot="hero-traffic-delta"]'),
-              ),
-              text: column.querySelector(
-                '[data-slot="hero-traffic-delta"]',
-              ).textContent,
-              whiteSpace: getComputedStyle(
-                column.querySelector('[data-slot="hero-traffic-delta"]'),
-              ).whiteSpace,
+              ...toRect(delta),
+              text: delta.textContent,
+              tone: delta.getAttribute("data-traffic-delta-tone"),
+              direction: deltaArrow
+                ? deltaArrow.getAttribute("data-traffic-delta-direction")
+                : null,
+              arrowColor: deltaArrow
+                ? getComputedStyle(deltaArrow).color
+                : null,
             }
           : null,
         divider: {
@@ -624,6 +626,7 @@ async function measure(page) {
               color: getComputedStyle(low).color,
               background: getComputedStyle(low).backgroundColor,
               border: getComputedStyle(low).borderTopWidth,
+              title: low.getAttribute("title"),
               count: Number(
                 low.getAttribute("data-hero-low-availability"),
               ),
@@ -650,16 +653,13 @@ async function measure(page) {
         const core = dot.querySelector(
           '[data-slot="hero-sparkline-end-dot-core"]',
         );
-        const box = core.getBoundingClientRect();
         return {
           series: Number(dot.getAttribute("data-end-series")),
           index: Number(dot.getAttribute("data-end-index")),
           value: Number(dot.getAttribute("data-end-value")),
-          centerX: Number((box.left + box.width / 2).toFixed(2)),
-          centerY: Number((box.top + box.height / 2).toFixed(2)),
+          ...toRect(core),
           color: getComputedStyle(core).backgroundColor,
           animationName: getComputedStyle(core).animationName,
-          width: Number(box.width.toFixed(2)),
         };
       });
       const drops = [
@@ -673,44 +673,44 @@ async function measure(page) {
           value: Number(drop.getAttribute("data-drop-value")),
           color: getComputedStyle(core).backgroundColor,
           animationName: getComputedStyle(core).animationName,
-          animationDuration: getComputedStyle(core).animationDuration,
           animationIterationCount: getComputedStyle(core)
             .animationIterationCount,
         };
       });
+      const gap = gaps[0] ?? null;
+      const samplePath = (path) => {
+        if (!path) return null;
+        const total = path.getTotalLength();
+        const points = [];
+        for (let index = 0; index <= 20; index += 1) {
+          const point = path.getPointAtLength((total * index) / 20);
+          points.push({ x: point.x, y: point.y });
+        }
+        return {
+          startX: Number(points[0].x.toFixed(2)),
+          endX: Number(points[points.length - 1].x.toFixed(2)),
+          minY: Number(Math.min(...points.map((point) => point.y)).toFixed(2)),
+          maxY: Number(Math.max(...points.map((point) => point.y)).toFixed(2)),
+        };
+      };
       return {
         kind: element.getAttribute("data-kind"),
         state: element.getAttribute("data-state"),
         linePaths: lines.map((line) => line.getAttribute("d") ?? ""),
-        gapPaths: gaps.map((gap) => gap.getAttribute("d") ?? ""),
-        rect: (() => {
-          const box = element.getBoundingClientRect();
-          return {
-            left: Number(box.left.toFixed(2)),
-            top: Number(box.top.toFixed(2)),
-            right: Number(box.right.toFixed(2)),
-            bottom: Number(box.bottom.toFixed(2)),
-            width: Number(box.width.toFixed(2)),
-            height: Number(box.height.toFixed(2)),
-          };
-        })(),
+        gapPaths: gaps.map((item) => item.getAttribute("d") ?? ""),
+        gapDashArray: gap ? getComputedStyle(gap).strokeDasharray : null,
+        gapStroke: gap ? getComputedStyle(gap).stroke : null,
+        rect: toRect(element),
         lineCount: lines.length,
         lineColors: lines.map((line) => getComputedStyle(line).stroke),
         areaCount: areas.length,
         gapCount: gaps.length,
+        lineSamples: samplePath(lines[0] ?? null),
+        gapSamples: samplePath(gap),
         endDots,
         drops,
       };
     });
-    const readColor = (className) => {
-      const probe = document.createElement("span");
-      probe.className = className;
-      probe.style.pointerEvents = "none";
-      document.body.appendChild(probe);
-      const color = getComputedStyle(probe).backgroundColor;
-      probe.remove();
-      return color;
-    };
     const readVar = (name) => {
       const probe = document.createElement("span");
       probe.style.color = `var(${name})`;
@@ -721,61 +721,19 @@ async function measure(page) {
       probe.remove();
       return color;
     };
-    const gridStyle = grid ? getComputedStyle(grid) : null;
     const statusStyle = statusLabel ? getComputedStyle(statusLabel) : null;
     return {
       viewport: { width: window.innerWidth, height: window.innerHeight },
       scrollWidth: document.documentElement.scrollWidth,
       bodyScrollWidth: document.body.scrollWidth,
       theme: document.documentElement.dataset.theme ?? null,
-      card: card
-        ? (() => {
-            const box = card.getBoundingClientRect();
-            return {
-              left: Number(box.left.toFixed(2)),
-              top: Number(box.top.toFixed(2)),
-              right: Number(box.right.toFixed(2)),
-              bottom: Number(box.bottom.toFixed(2)),
-              width: Number(box.width.toFixed(2)),
-              height: Number(box.height.toFixed(2)),
-              scrollWidth: card.scrollWidth,
-              clientWidth: card.clientWidth,
-            };
-          })()
-        : null,
-      hero: hero
-        ? (() => {
-            const box = hero.getBoundingClientRect();
-            return {
-              width: Number(box.width.toFixed(2)),
-              height: Number(box.height.toFixed(2)),
-            };
-          })()
-        : null,
-      grid: grid
-        ? {
-            ...(() => {
-              const box = grid.getBoundingClientRect();
-              return {
-                left: Number(box.left.toFixed(2)),
-                right: Number(box.right.toFixed(2)),
-                width: Number(box.width.toFixed(2)),
-              };
-            })(),
-            paddingLeft: parseFloat(gridStyle.paddingLeft),
-            paddingRight: parseFloat(gridStyle.paddingRight),
-            columnGap: parseFloat(gridStyle.columnGap) || 0,
-          }
-        : null,
-      kpiSection: kpiSection
-        ? (() => {
-            const box = kpiSection.getBoundingClientRect();
-            return {
-              top: Number(box.top.toFixed(2)),
-              bottom: Number(box.bottom.toFixed(2)),
-            };
-          })()
-        : null,
+      card: toRect(card),
+      hero: hero ? toRect(hero) : null,
+      kpiSection: kpiSection ? toRect(kpiSection) : null,
+      statusLabelLeft: statusLabel ? toRect(statusLabel).left : null,
+      rateArrows: [
+        ...document.querySelectorAll('[data-slot="hero-rate-arrow"]'),
+      ].map((element) => getComputedStyle(element).color),
       status: {
         verdict: statusLabel?.getAttribute("data-hero-verdict") ?? null,
         text: statusLabel?.textContent ?? null,
@@ -783,8 +741,6 @@ async function measure(page) {
         fontWeight: statusStyle?.fontWeight ?? null,
         background: statusStyle?.backgroundColor ?? null,
         color: statusStyle?.color ?? null,
-        borderColor: statusStyle?.borderColor ?? null,
-        borderRadius: statusStyle?.borderRadius ?? null,
         iconCount: statusLabel?.querySelectorAll("svg").length ?? 0,
         kind:
           document
@@ -820,67 +776,37 @@ async function measure(page) {
         ).length,
       },
       counts,
-      breakdown: breakdown
-        ? (() => {
-            const box = breakdown.getBoundingClientRect();
-            return {
-              top: Number(box.top.toFixed(2)),
-              bottom: Number(box.bottom.toFixed(2)),
-              width: Number(box.width.toFixed(2)),
-              containsBar: statusBar !== null && breakdown.contains(statusBar),
-              containsCounts:
-                breakdown.querySelectorAll("[data-hero-count]").length ===
-                counts.length,
-            };
-          })()
-        : null,
-      statusBar: statusBar
-        ? (() => {
-            const box = statusBar.getBoundingClientRect();
-            return {
-              width: Number(box.width.toFixed(2)),
-              height: Number(box.height.toFixed(2)),
-              borderRadius: getComputedStyle(statusBar).borderRadius,
-              aria: statusBar.getAttribute("aria-label"),
-              segments,
-            };
-          })()
-        : null,
-      region: region
-        ? (() => {
-            const box = region.getBoundingClientRect();
-            return {
-              top: Number(box.top.toFixed(2)),
-              bottom: Number(box.bottom.toFixed(2)),
-              width: Number(box.width.toFixed(2)),
-            };
-          })()
-        : null,
-      regionTitle: regionTitle
-        ? { top: Number(regionTitle.getBoundingClientRect().top.toFixed(2)) }
-        : null,
+      headlineGroups: {
+        row: toRect(headlineRow),
+        status: toRect(statusLabel),
+        counts: toRect(headlineCounts),
+        busiest: toRect(busiestBadge ?? busiestHint),
+        rightmost: busiestBadge ? "badge" : "hint",
+      },
+      region: region ? toRect(region) : null,
+      regionHeader: toRect(regionHeader),
+      regionTitle: toRect(regionTitle),
       regionBar: regionBar
-        ? (() => {
-            const box = regionBar.getBoundingClientRect();
-            return {
-              top: Number(box.top.toFixed(2)),
-              width: Number(box.width.toFixed(2)),
-              height: Number(box.height.toFixed(2)),
-              radius: getComputedStyle(regionBar).borderRadius,
-            };
-          })()
+        ? {
+            ...toRect(regionBar),
+            radius: getComputedStyle(regionBar).borderRadius,
+          }
+        : null,
+      regionHint: regionHint
+        ? {
+            ...toRect(regionHint),
+            aria: regionHint.getAttribute("aria-label"),
+            insideRegionHeader:
+              regionHeader !== null && regionHeader.contains(regionHint),
+            insideGlobeFrame:
+              globeFrame !== null && globeFrame.contains(regionHint),
+            placement: regionHint.getAttribute("data-globe-hint-placement"),
+          }
         : null,
       regionSegments,
       regionLabels,
       columns,
       charts,
-      fillColors: {
-        success: readColor("bg-success-fill"),
-        warning: readColor("bg-warning-fill"),
-        destructive: readColor("bg-destructive-fill"),
-        primary: readColor("bg-primary"),
-        muted: readColor("bg-muted"),
-      },
       tokens: {
         success: readVar("--success"),
         warning: readVar("--warning"),
@@ -905,6 +831,7 @@ const VERDICT_EXPECT = {
   partial: "partial",
   offline: "all-offline",
   low: "all-online",
+  edge: "all-online",
 };
 
 const VERDICT_TEXT = {
@@ -912,6 +839,7 @@ const VERDICT_TEXT = {
   partial: zh.publicStatus.hero.verdictPartial,
   offline: zh.publicStatus.hero.verdictAllOffline,
   low: zh.publicStatus.hero.verdictAllOnline,
+  edge: zh.publicStatus.hero.verdictAllOnline,
 };
 
 const STATUS_TEXT = {
@@ -920,27 +848,39 @@ const STATUS_TEXT = {
   offline: zh.publicStatus.hero.regionStatusOffline,
 };
 
-const FILL_BY_STATUS = {
-  online: "success",
-  partial: "warning",
-  offline: "destructive",
-};
-
 function near(a, b, tolerance) {
   return Math.abs(a - b) <= tolerance;
 }
 
 function expectedCounts(stateName) {
-  if (stateName === "normal" || stateName === "low") return [15, 0, 0];
+  if (
+    stateName === "normal" ||
+    stateName === "low" ||
+    stateName === "edge"
+  ) {
+    return [15, 0, 0];
+  }
   if (stateName === "offline") return [0, 0, 15];
   return [8, 2, 5];
 }
+
+/** 每张图的「末尾是否有数据」→ 末尾圆点数量；速率上下行各一个。 */
+const EXPECTED_END_DOTS = {
+  normal: { latency: 1, uptime: 1, rate: 2, traffic: 1 },
+  low: { latency: 1, uptime: 1, rate: 2, traffic: 1 },
+  partial: { latency: 1, uptime: 1, rate: 2, traffic: 1 },
+  offline: { latency: 0, uptime: 1, rate: 0, traffic: 0 },
+  // edge 的延迟 / 下行速率末尾是缺口：不画圆点，不伪造「现在」。
+  edge: { latency: 0, uptime: 1, rate: 1, traffic: 1 },
+};
 
 function textWithCount(template, count) {
   return template.replace(/\{count\}/g, String(count));
 }
 
 function assertHero(label, stateName, metrics) {
+  const wide = metrics.viewport.width >= 768;
+  const desktop = metrics.viewport.width >= 1024;
   check(
     `${label}: 主题已应用`,
     metrics.theme === (label.includes("-light") ? "light" : "dark"),
@@ -972,7 +912,7 @@ function assertHero(label, stateName, metrics) {
     `${label}: 主状态标签与结论色一致`,
     metrics.status.color ===
       metrics.tokens[
-        stateName === "normal" || stateName === "low"
+        stateName === "normal" || stateName === "low" || stateName === "edge"
           ? "success"
           : stateName === "offline"
             ? "destructive"
@@ -982,7 +922,7 @@ function assertHero(label, stateName, metrics) {
       color: metrics.status.color,
       expected:
         metrics.tokens[
-          stateName === "normal" || stateName === "low"
+          stateName === "normal" || stateName === "low" || stateName === "edge"
             ? "success"
             : stateName === "offline"
               ? "destructive"
@@ -991,7 +931,7 @@ function assertHero(label, stateName, metrics) {
     }),
   );
 
-  // 台数与分段比例条同组。
+  // 台数。
   const expected = expectedCounts(stateName);
   check(
     `${label}: 在线 / 降级 / 离线三个数字常驻且与筛选口径一致`,
@@ -1000,62 +940,178 @@ function assertHero(label, stateName, metrics) {
         "online,abnormal,offline" &&
       metrics.counts.map((item) => item.value).join(",") ===
         expected.join(",") &&
-      metrics.counts.map((item) => item.numberFontWeight).every(
-        (weight) => Number(weight) >= 600,
+      metrics.counts.every(
+        (item) => Number(item.numberFontWeight) >= 600,
       ),
     JSON.stringify(metrics.counts),
   );
+  // 三组元素（状态胶囊 / 三个计数 / 最高负载）共用一条垂直中线。
+  const groups = metrics.headlineGroups;
+  const groupCenters = [
+    groups.status?.centerY,
+    groups.counts?.centerY,
+    groups.busiest?.centerY,
+  ];
+  const centersValid = groupCenters.every((value) =>
+    Number.isFinite(value),
+  );
+  if (wide) {
+    check(
+      `${label}: 状态胶囊 / 计数 / 最高负载三组中心 y 差 ≤1px`,
+      centersValid &&
+        Math.max(...groupCenters) - Math.min(...groupCenters) <= 1,
+      JSON.stringify({
+        centers: groupCenters,
+        groups,
+      }),
+    );
+  } else {
+    // 390 整行仍会换行（badge 落到第二行居中）；给出读数并保证胶囊与
+    // 计数这两个同排元素共用中线。
+    check(
+      `${label}: 390 状态胶囊与计数中心 y 差 ≤1px；最高负载换行后水平居中`,
+      Number.isFinite(groups.status?.centerY) &&
+        Number.isFinite(groups.counts?.centerY) &&
+        near(groups.status.centerY, groups.counts.centerY, 1) &&
+        Number.isFinite(groups.busiest?.centerX) &&
+        Number.isFinite(groups.row?.centerX) &&
+        near(groups.busiest.centerX, groups.row.centerX, 1),
+      JSON.stringify({ centers: groupCenters, groups }),
+    );
+  }
+
+  // ---- 左 / 右边缘对齐 -------------------------------------------------
+  const columnLeft = metrics.columns[0].rect.left;
+  const columnRight = metrics.columns[metrics.columns.length - 1].rect.right;
+  const lastChart = metrics.columns[metrics.columns.length - 1].chart;
+  const contentRight = lastChart.right;
   check(
-    `${label}: 比例条与数字在同一个分组，宽度按台数占比`,
-    metrics.breakdown !== null &&
-      metrics.breakdown.containsBar &&
-      metrics.breakdown.containsCounts &&
-      metrics.statusBar !== null &&
-      metrics.statusBar.height === 6 &&
-      Number(metrics.statusBar.borderRadius.replace("px", "")) >= 999 / 2,
+    `${label}: 状态胶囊 / 四列 / 地区标题 / 地区条共用同一条左缘`,
+    typeof metrics.statusLabelLeft === "number" &&
+      metrics.regionTitle !== null &&
+      metrics.regionBar !== null &&
+      near(metrics.statusLabelLeft, columnLeft, 1) &&
+      near(metrics.regionTitle.left, columnLeft, 1) &&
+      near(metrics.regionBar.left, columnLeft, 1),
     JSON.stringify({
-      breakdown: metrics.breakdown,
-      bar: metrics.statusBar,
+      columnLeft,
+      statusLabel: metrics.statusLabelLeft,
+      regionTitle: metrics.regionTitle?.left ?? null,
+      regionBar: metrics.regionBar?.left ?? null,
     }),
   );
-  if (metrics.statusBar) {
-    const sum = metrics.statusBar.segments.reduce(
-      (total, segment) => total + segment.width,
-      0,
-    );
-    const proportional =
-      metrics.statusBar.segments.length ===
-        expected.filter((value) => value > 0).length &&
-      metrics.statusBar.segments.every((segment) => {
-        const share = sum > 0 ? segment.width / sum : 0;
-        return near(share, segment.share, 0.02);
-      });
+  check(
+    `${label}: 地区条右端与最右列迷你图右端对齐`,
+    metrics.regionBar !== null &&
+      near(metrics.regionBar.right, contentRight, 0.75),
+    JSON.stringify({
+      contentRight,
+      lastChart: lastChart.right,
+      regionBar: metrics.regionBar,
+    }),
+  );
+  check(
+    `${label}: 卡片内边距 16px（1440 右侧 48px 让给地球），四列严格落在内容盒里`,
+    near(columnLeft - metrics.card.left, 16, 1) &&
+      near(
+        metrics.card.right - contentRight,
+        desktop ? 48 : 16,
+        1,
+      ) &&
+      near(columnRight, contentRight, 0.5),
+    JSON.stringify({
+      card: metrics.card,
+      columnLeft,
+      columnRight,
+      contentRight,
+    }),
+  );
+  if (wide) {
     check(
-      `${label}: 8 : 2 : 5 的比例条逐段命中台数占比`,
-      proportional &&
-        metrics.statusBar.segments.every(
-          (segment) => segment.color !== "rgba(0, 0, 0, 0)",
+      `${label}: 四列宽度一致（最后一列略宽）且竖分隔线仍在列间`,
+      metrics.columns.every(
+        (column, index) =>
+          index === 0
+            ? column.divider.content === "none"
+            : column.divider.content !== "none" &&
+              near(column.divider.width, 1, 0.01) &&
+              column.divider.backgroundColor !== "rgba(0, 0, 0, 0)",
+      ) &&
+        metrics.columns.slice(0, 3).every((column) =>
+          near(column.rect.width, metrics.columns[0].rect.width, 0.5),
         ),
-      JSON.stringify(metrics.statusBar.segments),
+      JSON.stringify(metrics.columns.map((column) => column.divider)),
     );
+  }
+  check(
+    `${label}: 标签使用 muted-foreground`,
+    metrics.columns.every(
+      (column) => column.label?.color === metrics.tokens.mutedForeground,
+    ),
+    JSON.stringify(metrics.columns.map((column) => column.label?.color)),
+  );
+  // 有效读数的单位仍是 11px、与数字 baseline 对齐。
+  const units = metrics.columns
+    .map((column) => column.unit)
+    .filter((unit) => unit !== null);
+  if (units.length > 0) {
     check(
-      `${label}: 比例条三段色 = 在线 / 降级 / 离线填充色`,
-      metrics.statusBar.segments.every(
-        (segment) =>
-          segment.color ===
-          metrics.fillColors[
-            segment.kind === "online"
-              ? "success"
-              : segment.kind === "abnormal"
-                ? "warning"
-                : "destructive"
-          ],
+      `${label}: 有读数的单位都是 11px 且与数字 baseline 对齐`,
+      units.every(
+        (unit) =>
+          unit.fontSize === 11 &&
+          unit.parentAlignItems === "baseline" &&
+          unit.color === metrics.tokens.mutedForeground,
+      ),
+      JSON.stringify(units),
+    );
+  }
+
+  // ---- 列内信息位置（所有者更正：副标在数值右侧同一行）------------------
+  check(
+    `${label}: 数值行固定 24px（宽屏），没有第二行副标占位`,
+    metrics.columns.every(
+      (column) =>
+        column.valueRow !== null &&
+        column.fixed !== null &&
+        column.fixed.height === column.valueRow.height &&
+        (!wide ||
+          (near(column.valueRow.height, 24, 0.5) &&
+            near(column.fixed.height, 24, 0.5))),
+    ) &&
+      metrics.columns
+        .filter((column) => column.kpi === "latency" || column.kpi === "rate")
+        .every((column) => column.inlineSub === null) &&
+      (!wide ||
+        new Set(metrics.columns.map((column) => column.valueRow.height))
+          .size === 1),
+    JSON.stringify(
+      metrics.columns.map((column) => ({
+        kpi: column.kpi,
+        valueRow: column.valueRow,
+        fixed: column.fixed,
+        inlineSub: column.inlineSub,
+      })),
+    ),
+  );
+  if (wide) {
+    // 数值与图之间 16px：比旧版 48px 数值区 + 4px 内距收紧 12px。
+    check(
+      `${label}: 数值与图之间只隔 16px（不再空一行）`,
+      metrics.columns.every(
+        (column) =>
+          column.chart !== null &&
+          column.valueRow !== null &&
+          near(column.chart.top - column.valueRow.bottom, 16, 0.75),
       ),
       JSON.stringify(
-        metrics.statusBar.segments.map((segment) => [
-          segment.kind,
-          segment.color,
-        ]),
+        metrics.columns.map((column) => ({
+          kpi: column.kpi,
+          gap:
+            column.chart && column.valueRow
+              ? column.chart.top - column.valueRow.bottom
+              : null,
+        })),
       ),
     );
   }
@@ -1079,8 +1135,21 @@ function assertHero(label, stateName, metrics) {
         uptimeColumn.lowAvailability.color ===
           metrics.tokens.mutedForeground &&
         uptimeColumn.lowAvailability.background === "rgba(0, 0, 0, 0)" &&
-        uptimeColumn.lowAvailability.border === "0px",
-      JSON.stringify(uptimeColumn?.lowAvailability),
+        uptimeColumn.lowAvailability.border === "0px" &&
+        uptimeColumn.lowAvailability.title ===
+          textWithCount(
+            zh.publicStatus.hero.lowAvailability,
+            LOW_AVAILABILITY_COUNT,
+          ) &&
+        uptimeColumn.lowAvailability.top >= uptimeColumn.valueRow.top - 0.5 &&
+        uptimeColumn.lowAvailability.bottom <=
+          uptimeColumn.valueRow.bottom + 0.5 &&
+        uptimeColumn.lowAvailability.left >=
+          uptimeColumn.value.right - 1,
+      JSON.stringify({
+        low: uptimeColumn?.lowAvailability,
+        value: uptimeColumn?.value,
+      }),
     );
   } else {
     check(
@@ -1090,121 +1159,163 @@ function assertHero(label, stateName, metrics) {
     );
   }
 
-  // KPI 排版。
-  if (metrics.viewport.width >= 768) {
-    const padding = metrics.grid
-      ? Math.min(metrics.grid.paddingLeft, metrics.grid.paddingRight)
-      : 0;
-    check(
-      `${label}: 四列左右内边距 24–32px`,
-      padding >= 24 && padding <= 32,
-      JSON.stringify(metrics.grid),
-    );
-  }
-  // 全部离线时延迟 / 速率没有读数（—），本来就没有单位；只检查有单位的列。
-  const units = metrics.columns
-    .map((column) => column.unit)
-    .filter((unit) => unit !== null);
+  // 流量副标：累计 + delta 与今日数字同一行、同一基线。
+  const traffic = metrics.columns.find((column) => column.kpi === "traffic");
   check(
-    `${label}: 有读数的单位都是 11px 且与数字 baseline 对齐`,
-    units.length >= 2 &&
-      units.every(
-        (unit) =>
-          unit.fontSize === 11 &&
-          unit.parentAlignItems === "baseline" &&
-          unit.color === metrics.tokens.mutedForeground,
-      ),
-    JSON.stringify(units),
+    `${label}: 累计 / delta 在今日数字右侧同一行`,
+    traffic !== undefined &&
+      traffic.inlineSub !== null &&
+      traffic.subvalue !== null &&
+      traffic.delta !== null &&
+      traffic.inlineSub.top >= traffic.valueRow.top - 0.5 &&
+      traffic.inlineSub.bottom <= traffic.valueRow.bottom + 0.5 &&
+      traffic.subvalue.top >= traffic.valueRow.top - 0.5 &&
+      traffic.delta.top >= traffic.valueRow.top - 0.5 &&
+      (traffic.inlineSub.left >= traffic.value.right - 1 ||
+        !wide) &&
+      traffic.inlineSub.title ===
+        `${traffic.subvalue.text} · ${traffic.delta.text}`,
+    JSON.stringify({
+      value: traffic.value,
+      inlineSub: traffic.inlineSub,
+      subvalue: traffic.subvalue,
+      delta: traffic.delta,
+    }),
   );
   check(
-    `${label}: 数字字重 700，单位中心低于数字中心（不是垂直居中）`,
-    metrics.columns.every((column) => Number(column.value?.fontWeight) >= 700) &&
-      metrics.columns
-        .filter((column) => column.value && column.unit)
-        .every(
-          (column) => column.unit.centerY > column.value.centerY + 0.5,
-        ),
-    JSON.stringify(
-      metrics.columns.map((column) => ({
-        kpi: column.kpi,
-        valueWeight: column.value?.fontWeight,
-        valueY: column.value?.centerY,
-        unitY: column.unit?.centerY,
-      })),
-    ),
-  );
-  if (metrics.viewport.width >= 768) {
-    check(
-      `${label}: 四列竖分隔线保留（第 2–4 列左缘 1px）`,
-      metrics.columns.every((column, index) =>
-        index === 0
-          ? column.divider.content === "none"
-          : column.divider.content !== "none" &&
-            near(column.divider.width, 1, 0.01) &&
-            column.divider.backgroundColor !== "rgba(0, 0, 0, 0)",
-      ),
-      JSON.stringify(metrics.columns.map((column) => column.divider)),
-    );
-  }
-  check(
-    `${label}: 标签使用 muted-foreground`,
-    metrics.columns.every(
-      (column) => column.label?.color === metrics.tokens.mutedForeground,
-    ),
-    JSON.stringify(metrics.columns.map((column) => column.label?.color)),
+    `${label}: 累计包含月流量，delta 方向带 ↓ / ↑ 小箭头`,
+    traffic.subvalue.text.includes(zh.publicStatus.hero.trafficTotal) &&
+      traffic.subvalue.text.includes(formatByteValue(TRAFFIC_MONTH)) &&
+      traffic.delta.text.includes("较本月日均") &&
+      (traffic.delta.direction === traffic.delta.tone ||
+        (traffic.delta.tone === "flat" && traffic.delta.direction === null)) &&
+      traffic.delta.arrowColor !== null &&
+      (traffic.delta.tone === "flat" ||
+        traffic.delta.arrowColor !== "rgba(0, 0, 0, 0)"),
+    JSON.stringify({
+      subvalue: traffic.subvalue,
+      delta: traffic.delta,
+    }),
   );
 
-  // 四张迷你图：统一高度 / 基线。
+  // 两列（uptime / traffic）都有副标时：数值行顶与副标顶分别对齐（≤1px）。
+  if (stateName === "low") {
+    const uptimeInline = uptimeColumn?.lowAvailability;
+    const trafficInline = traffic?.inlineSub;
+    check(
+      `${label}: 两列数值 / 副标顶部对齐（≤1px）`,
+      uptimeColumn !== undefined &&
+        traffic !== undefined &&
+        uptimeInline !== null &&
+        trafficInline !== null &&
+        (wide
+          ? near(uptimeColumn.valueRow.top, traffic.valueRow.top, 1) &&
+            near(uptimeInline.top, trafficInline.top, 1)
+          : // 390 四列堆叠成行，比较的是「同一行内数值与副标」：
+            // 副标必须与主数值同处一个 24px 基线行，且底边只差 ≤1px。
+            uptimeInline.top >= uptimeColumn.valueRow.top - 0.5 &&
+            uptimeInline.bottom <= uptimeColumn.valueRow.bottom + 1 &&
+            trafficInline.top >= traffic.valueRow.top - 0.5 &&
+            trafficInline.bottom <= traffic.valueRow.bottom + 1),
+      JSON.stringify({
+        valueTop: [uptimeColumn?.valueRow?.top, traffic?.valueRow?.top],
+        subTop: [uptimeInline?.top, trafficInline?.top],
+        valueBottom: [
+          uptimeColumn?.valueRow?.bottom,
+          traffic?.valueRow?.bottom,
+        ],
+      }),
+    );
+  }
+
+  // ---- 迷你图 ----------------------------------------------------------
   check(
     `${label}: 四张迷你图高度一致`,
     metrics.charts.length === 4 &&
       new Set(metrics.charts.map((chart) => chart.rect.height)).size === 1 &&
       metrics.charts.every((chart) =>
-        metrics.viewport.width >= 768
-          ? near(chart.rect.height, 24, 0.5)
-          : near(chart.rect.height, 20, 0.5),
+        wide ? near(chart.rect.height, 24, 0.5) : near(chart.rect.height, 20, 0.5),
       ),
     JSON.stringify(metrics.charts.map((chart) => chart.rect)),
   );
-  if (metrics.viewport.width >= 768) {
+  if (wide) {
     const tops = metrics.charts.map((chart) => chart.rect.top);
     const bottoms = metrics.charts.map((chart) => chart.rect.bottom);
+    const lefts = metrics.charts.map((chart) => chart.rect.left);
     check(
-      `${label}: 1440/宽屏四张图共享同一条基线`,
+      `${label}: 四张图共享同一条顶 / 底基线，且首图与四列左缘对齐`,
       Math.max(...tops) - Math.min(...tops) <= 1 &&
-        Math.max(...bottoms) - Math.min(...bottoms) <= 1,
-      JSON.stringify({ tops, bottoms }),
+        Math.max(...bottoms) - Math.min(...bottoms) <= 1 &&
+        near(lefts[0], columnLeft, 0.5),
+      JSON.stringify({ tops, bottoms, lefts, columnLeft }),
     );
   }
 
-  // 可用率图：单线 + 面积渐变；dip 只留圆点。
+  // 可用率：单线 + 面积渐变 + 阶梯；dip 只留圆点。
   const uptimeChart = metrics.charts.find((chart) => chart.kind === "uptime");
+  const uptimeReady = uptimeChart?.state === "ready";
   check(
     `${label}: 24h 可用率是单线 + 面积渐变，没有第二条折线`,
-    uptimeChart?.state === "ready" &&
-      uptimeChart.lineCount === 1 &&
-      uptimeChart.areaCount === 1,
+    uptimeReady && uptimeChart.lineCount === 1 && uptimeChart.areaCount === 1,
     JSON.stringify({
       state: uptimeChart?.state,
       lines: uptimeChart?.lineCount,
       areas: uptimeChart?.areaCount,
     }),
   );
-
-  // 当前值圆点：只落在最后一个采样点，静态、无动画。
-  const expectedEndDots = {
-    latency: stateName === "offline" ? 0 : 1,
-    uptime: 1,
-    rate: stateName === "offline" ? 0 : 2,
-    traffic: stateName === "offline" ? 0 : 1,
-  };
   check(
-    `${label}: 最后一个采样点有当前值圆点`,
+    `${label}: 可用率是按小时阶梯线（path 含 L、不含 C），其它图仍平滑`,
+    uptimeReady &&
+      uptimeChart.linePaths.length === 1 &&
+      /L/.test(uptimeChart.linePaths[0]) &&
+      !/C/.test(uptimeChart.linePaths[0]) &&
+      metrics.charts
+        .filter(
+          (chart) =>
+            chart.state === "ready" &&
+            chart.kind !== "uptime",
+        )
+        .every(
+          (chart) =>
+            chart.linePaths.length > 0 &&
+            chart.linePaths.every(
+              (path) => /C/.test(path) && !/[LQTSA]/.test(path),
+            ),
+        ),
+    JSON.stringify(
+      metrics.charts.map((chart) => [chart.kind, chart.linePaths]),
+    ),
+  );
+
+  // 纵轴 min–max：延迟 / 速率 / 流量不再贴底，非 0 起点。
+  check(
+    `${label}: 延迟 / 速率 / 流量按 min–max 缩放，不贴底、不从 0 起`,
+    metrics.charts
+      .filter(
+        (chart) =>
+          chart.state === "ready" &&
+          chart.kind !== "uptime" &&
+          chart.lineSamples !== null,
+      )
+      .every(
+        (chart) =>
+          chart.lineSamples.minY > 1 &&
+          chart.lineSamples.maxY < 24 - 1.5,
+      ),
+    JSON.stringify(
+      metrics.charts.map((chart) => [chart.kind, chart.lineSamples]),
+    ),
+  );
+
+  // 端点圆点：四张图统一，有数据都加。
+  const expectedDots = EXPECTED_END_DOTS[stateName];
+  check(
+    `${label}: 末端有数据就有当前值圆点（四张图统一）`,
     metrics.charts.every((chart) => {
-      const expectedDots = expectedEndDots[chart.kind];
+      const expectedCount = expectedDots[chart.kind];
       if (chart.state === "empty") return chart.endDots.length === 0;
       return (
-        chart.endDots.length === expectedDots &&
+        chart.endDots.length === expectedCount &&
         chart.endDots.every(
           (dot) =>
             dot.color !== "rgba(0, 0, 0, 0)" &&
@@ -1212,7 +1323,7 @@ function assertHero(label, stateName, metrics) {
             near(dot.centerX, chart.rect.right, 2.5),
         )
       );
-    }) && metrics.charts.filter((chart) => chart.state === "ready").length >= 1,
+    }),
     JSON.stringify(
       metrics.charts.map((chart) => ({
         kind: chart.kind,
@@ -1221,54 +1332,66 @@ function assertHero(label, stateName, metrics) {
       })),
     ),
   );
-  check(
-    `${label}: 折线仍是单调三次平滑（只有 M / C，没有 L 台阶）`,
-    metrics.charts
-      .filter((chart) => chart.state === "ready")
-      .every(
-        (chart) =>
-          chart.linePaths.length > 0 &&
-          chart.linePaths.every(
-            (path) => /C/.test(path) && !/[LQTSA]/.test(path),
-          ),
+
+  // 前导 / 尾部空数据：不画。
+  if (stateName === "partial") {
+    const latency = metrics.charts.find((chart) => chart.kind === "latency");
+    check(
+      `${label}: 前导空数据不画（从第一个有数据的点起笔）`,
+      latency?.lineSamples?.startX > 1,
+      JSON.stringify(latency?.lineSamples),
+    );
+  }
+  if (stateName === "edge") {
+    const latency = metrics.charts.find((chart) => chart.kind === "latency");
+    const rate = metrics.charts.find((chart) => chart.kind === "rate");
+    check(
+      `${label}: 前导 / 尾部空数据都不画（不拿 0 平台冒充历史）`,
+      latency?.lineSamples?.startX > 1 &&
+        latency?.lineSamples?.endX < 239 &&
+        rate?.lineSamples?.startX > 1 &&
+        rate?.lineSamples?.endX < 239 &&
+        latency?.endDots.length === 0,
+      JSON.stringify({
+        latency: latency?.lineSamples,
+        rate: rate?.lineSamples,
+        latencyDots: latency?.endDots,
+      }),
+    );
+  }
+
+  // 内部缺口：虚线、连接两侧读数、不贴底。
+  const gapCharts = metrics.charts.filter((chart) => chart.gapCount > 0);
+  if (stateName === "partial") {
+    check(
+      `${label}: 内部缺口用 muted 虚线连接两侧读数，不画实线贴底`,
+      gapCharts.length === 2 &&
+        gapCharts.every(
+          (chart) =>
+            /3/.test(chart.gapDashArray ?? "") &&
+            chart.gapStroke !== null &&
+            chart.gapSamples !== null &&
+            chart.gapSamples.maxY < 24 - 1.5,
+        ) &&
+        gapCharts.map((chart) => chart.kind).sort().join(",") ===
+          "latency,rate",
+      JSON.stringify(
+        gapCharts.map((chart) => ({
+          kind: chart.kind,
+          dash: chart.gapDashArray,
+          stroke: chart.gapStroke,
+          samples: chart.gapSamples,
+        })),
       ),
-    JSON.stringify(
-      metrics.charts.map((chart) => [chart.kind, chart.linePaths]),
-    ),
-  );
-  check(
-    `${label}: 无数据缺口贴底补线，不伪造采样`,
-    metrics.charts.every((chart) => {
-      if (chart.state === "empty") return true;
-      if (chart.kind === "latency" || chart.kind === "rate") {
-        return (
-          chart.gapPaths.length === 1 &&
-          chart.gapPaths[0].includes("23.00")
-        );
-      }
-      return chart.gapPaths.length === 0;
-    }),
-    JSON.stringify(
-      metrics.charts.map((chart) => ({
-        kind: chart.kind,
-        gaps: chart.gapPaths,
-      })),
-    ),
-  );
-  check(
-    `${label}: 当前值圆点位于最后一个采样点`,
-    metrics.charts.every((chart) => {
-      if (chart.state === "empty") return true;
-      const lastIndex = chart.kind === "uptime" ? 23 : 11;
-      return chart.endDots.every((dot) => dot.index === lastIndex);
-    }),
-    JSON.stringify(
-      metrics.charts.map((chart) => ({
-        kind: chart.kind,
-        indexes: chart.endDots.map((dot) => dot.index),
-      })),
-    ),
-  );
+    );
+  } else {
+    check(
+      `${label}: 无内部缺口时不画虚线`,
+      gapCharts.length === 0,
+      JSON.stringify(gapCharts.map((chart) => chart.kind)),
+    );
+  }
+
   if (stateName === "partial") {
     const latencyChart = metrics.charts.find(
       (chart) => chart.kind === "latency",
@@ -1294,132 +1417,146 @@ function assertHero(label, stateName, metrics) {
     );
   }
 
-  // 地区分布。
-  // 15 台节点落在 5 个大洲，四种状态的地区结构相同。
-  const expectedSegments = 5;
+  // 速率箭头与两条线同色。
+  const rateChart = metrics.charts.find((chart) => chart.kind === "rate");
+  const arrows = metrics.rateArrows ?? [];
+  check(
+    `${label}: ↓ / ↑ 箭头颜色分别与蓝 / 灰两条线一致，没有图例`,
+    rateChart?.state === "empty"
+      ? arrows.length === 0
+      : rateChart !== undefined &&
+        rateChart.lineColors.length === 2 &&
+        arrows.length === 2 &&
+        arrows[0] === rateChart.lineColors[0] &&
+        arrows[1] === rateChart.lineColors[1],
+    JSON.stringify({ arrows, lines: rateChart?.lineColors }),
+  );
+
+  // ---- 地区图例 --------------------------------------------------------
+  const expectedGroups = continentGroups(buildServers(stateName));
+  const expectedByContinent = new Map(
+    expectedGroups.map((group) => [group.continent, group]),
+  );
   check(
     `${label}: 地区条与图例一一对应`,
-    metrics.regionSegments.length === expectedSegments &&
-      metrics.regionLabels.length === expectedSegments &&
+    metrics.regionSegments.length === expectedGroups.length &&
+      metrics.regionLabels.length === expectedGroups.length &&
       metrics.regionBar !== null &&
       near(metrics.regionBar.height, REGION_SEGMENT_HEIGHT, 0.5) &&
       Number.parseFloat(metrics.regionBar.radius) > 0,
     JSON.stringify({
       segments: metrics.regionSegments.length,
+      groups: expectedGroups.length,
       labels: metrics.regionLabels.length,
       bar: metrics.regionBar,
     }),
   );
   check(
-    `${label}: 图例色块与条复用同一组品牌色阶（同 opacity）`,
-    metrics.regionLabels.every((label) => {
+    `${label}: 图例色块与条复用同一组品牌色阶，且每项没有孤立状态圆点`,
+    metrics.regionLabels.every((item) => {
       const segment = metrics.regionSegments.find(
-        (item) => item.continent === label.continent,
+        (entry) => entry.continent === item.continent,
       );
       return (
         segment !== undefined &&
-        label.swatchColor === segment.color &&
-        label.ramp === segment.ramp &&
-        label.swatchColor !== "rgba(0, 0, 0, 0)" &&
-        near(label.swatchWidth, 8, 0.5)
+        item.swatchColor === segment.color &&
+        item.ramp === segment.ramp &&
+        item.swatchColor !== "rgba(0, 0, 0, 0)" &&
+        near(item.swatchWidth, 8, 0.5) &&
+        item.statusDotCount === 0 &&
+        item.whiteSpace === "nowrap"
       );
     }) &&
       metrics.regionSegments.every((segment) =>
         metrics.rampColors.includes(segment.color),
       ),
-    JSON.stringify({
-      labels: metrics.regionLabels.map((label) => [
-        label.continent,
-        label.swatchColor,
-        label.ramp,
+    JSON.stringify(
+      metrics.regionLabels.map((item) => [
+        item.continent,
+        item.swatchColor,
+        item.ramp,
+        item.statusDotCount,
+        item.whiteSpace,
       ]),
-      segments: metrics.regionSegments.map((segment) => [
-        segment.continent,
-        segment.color,
-        segment.ramp,
-      ]),
-    }),
+    ),
   );
   check(
-    `${label}: 健康状态由独立的 6px 状态点 + title 承担`,
-    metrics.regionLabels.every((label) => {
-      const expectedFill =
-        metrics.fillColors[FILL_BY_STATUS[label.status]];
+    `${label}: 图例文案与离线 / 降级小字只在该洲有时出现`,
+    metrics.regionLabels.every((item) => {
+      const group = expectedByContinent.get(item.continent);
+      if (!group) return false;
+      const offlineText =
+        group.offline > 0
+          ? textWithCount(zh.publicStatus.hero.countOffline, group.offline)
+          : null;
+      const degradedText =
+        group.degraded > 0
+          ? textWithCount(zh.publicStatus.hero.countAbnormal, group.degraded)
+          : null;
       return (
-        label.statusDotColor === expectedFill &&
-        near(label.statusDotWidth, 6, 0.6) &&
-        label.title.includes(STATUS_TEXT[label.status]) &&
-        label.text.includes(`${label.online}/${label.total}`) &&
-        label.aria.includes(STATUS_TEXT[label.status])
+        item.online === group.online &&
+        item.total === group.total &&
+        item.countText === `${group.online}/${group.total}` &&
+        item.offlineText === offlineText &&
+        item.degradedText === degradedText &&
+        (offlineText === null ||
+          item.offlineColor === metrics.tokens.destructive) &&
+        (degradedText === null ||
+          item.degradedColor === metrics.tokens.warning) &&
+        item.title.includes(STATUS_TEXT[group.status]) &&
+        item.aria.includes(STATUS_TEXT[group.status])
       );
     }),
     JSON.stringify(
-      metrics.regionLabels.map((label) => ({
-        status: label.status,
-        dot: label.statusDotColor,
-        width: label.statusDotWidth,
-        title: label.title,
+      metrics.regionLabels.map((item) => ({
+        continent: item.continent,
+        online: item.online,
+        total: item.total,
+        offline: item.offlineText,
+        degraded: item.degradedText,
       })),
     ),
   );
   check(
-    `${label}: 地区条段间保留 1px 缝`,
+    `${label}: 地区条段间 2px 缝，容器两端圆角`,
     metrics.regionSegments.every(
       (segment, index) =>
         (index === metrics.regionSegments.length - 1
           ? segment.borderRightWidth === 0
           : near(segment.borderRightWidth, REGION_SEGMENT_GAP, 0.01)),
-    ),
+    ) &&
+      metrics.regionBar !== null &&
+      Number.parseFloat(metrics.regionBar.radius) > 0,
     JSON.stringify(
       metrics.regionSegments.map((segment) => segment.borderRightWidth),
     ),
   );
+
+  // `?` 在地理分布行末尾，不再悬浮在地球角落。
+  check(
+    `${label}: 说明入口 ? 在「地区分布」行末尾，不在球框角落`,
+    metrics.regionHint !== null &&
+      metrics.regionHint.insideRegionHeader &&
+      !metrics.regionHint.insideGlobeFrame &&
+      metrics.regionHint.placement === "region-row" &&
+      metrics.regionHint.aria !== null &&
+      metrics.regionHeader !== null &&
+      near(metrics.regionHint.right, metrics.regionHeader.right, 1) &&
+      metrics.regionTitle !== null &&
+      metrics.regionHint.left > metrics.regionTitle.right,
+    JSON.stringify({
+      hint: metrics.regionHint,
+      header: metrics.regionHeader,
+      title: metrics.regionTitle,
+    }),
+  );
+
   if (metrics.kpiSection && metrics.regionTitle) {
     const gap = metrics.regionTitle.top - metrics.kpiSection.bottom;
     check(
       `${label}: 地区分布与上方图表间距 16–20px`,
       gap >= 15.5 && gap <= 20.5,
       JSON.stringify({ gap, region: metrics.region, kpi: metrics.kpiSection }),
-    );
-  }
-
-  // 流量副标在今日数字右侧同一行；390 允许整组换行但不拆散。
-  const traffic = metrics.columns.find((column) => column.kpi === "traffic");
-  check(
-    `${label}: 累计 / 较本月日均在今日数字右侧同一行`,
-    traffic?.inlineSub !== null &&
-      traffic.inlineSub.insideValueRow &&
-      traffic.inlineSub.fontSize === 11 &&
-      traffic.inlineSub.color === metrics.tokens.mutedForeground &&
-      traffic.inlineSub.text.includes(zh.publicStatus.hero.trafficTotal) &&
-      (traffic.inlineSub.text.includes("较本月日均") ||
-        traffic.inlineSub.text.includes("与本月日均持平")) &&
-      traffic.inlineSub.text.includes(formatByteValue(TRAFFIC_MONTH)) &&
-      traffic.subrow === null,
-    JSON.stringify(traffic),
-  );
-  if (metrics.viewport.width >= 768) {
-    check(
-      `${label}: 流量副标与数字同一水平线`,
-      traffic.inlineSub.left >= traffic.value.right - 1 &&
-        traffic.inlineSub.top < traffic.value.bottom &&
-        traffic.inlineSub.bottom > traffic.value.top,
-      JSON.stringify({
-        value: traffic.value,
-        inlineSub: traffic.inlineSub,
-      }),
-    );
-  } else {
-    check(
-      `${label}: 390 流量副标允许换行但不拆散`,
-      traffic.subvalue.whiteSpace === "nowrap" &&
-        traffic.delta.whiteSpace === "nowrap" &&
-        traffic.inlineSub.width <= traffic.valueRow.width + 1,
-      JSON.stringify({
-        subvalue: traffic.subvalue,
-        delta: traffic.delta,
-        row: traffic.valueRow,
-      }),
     );
   }
 }
@@ -1443,9 +1580,19 @@ async function runState(browser, base, { stateName, width, height, theme }) {
   await capture(page.locator("[data-hero-card]"), label);
   if (stateName === "partial") {
     await capture(page.locator("[data-slot='hero-region-distribution']"), `${label}-region`);
+    await capture(page.locator('[data-slot="hero-kpi-section"]'), `${label}-charts`);
+    for (const kind of ["latency", "uptime", "rate", "traffic"]) {
+      await capture(
+        page.locator(`[data-slot="hero-sparkline"][data-kind="${kind}"]`),
+        `${label}-chart-${kind}`,
+      );
+    }
     if (width === 1440) {
       await capture(page, `${label}-page`, { fullPage: true });
     }
+  }
+  if (stateName === "edge") {
+    await capture(page.locator('[data-slot="hero-kpi-section"]'), `${label}-charts`);
   }
   await context.close();
 }
@@ -1478,16 +1625,22 @@ async function runEnglish(browser, base) {
     check(
       `${label}: English status / traffic copy fits the card`,
       metrics.status.text === "All normal" &&
-        traffic?.inlineSub !== null &&
-        traffic.inlineSub.insideValueRow &&
-        traffic.inlineSub.text.includes("Total") &&
-        traffic.inlineSub.text.includes("below the monthly daily average") &&
+        traffic?.subvalue !== null &&
+        traffic.subvalue.text.includes("Total") &&
+        traffic.delta !== null &&
+        traffic.delta.text.includes("below the monthly daily average") &&
+        traffic.delta.direction === "down" &&
+        traffic.inlineSub !== null &&
         (width < 768
           ? true
-          : traffic.inlineSub.left >= traffic.value.right - 1),
+          : traffic.inlineSub.left >= traffic.value.right - 1 &&
+            traffic.inlineSub.top >= traffic.valueRow.top - 0.5 &&
+            traffic.inlineSub.bottom <= traffic.valueRow.bottom + 0.5),
       JSON.stringify({
         status: metrics.status.text,
-        traffic: traffic?.inlineSub,
+        subvalue: traffic?.subvalue,
+        delta: traffic?.delta,
+        inlineSub: traffic?.inlineSub,
         value: traffic?.value,
       }),
     );
@@ -1558,6 +1711,19 @@ try {
       }
     }
   }
+  // 前导 / 尾部空数据：单独两个尺寸跑几何断言，不混进四种状态的截图矩阵。
+  await runState(browser, BASE, {
+    stateName: "edge",
+    width: 1440,
+    height: 900,
+    theme: "dark",
+  });
+  await runState(browser, BASE, {
+    stateName: "edge",
+    width: 390,
+    height: 844,
+    theme: "light",
+  });
   await runEnglish(browser, BASE);
   await runReducedMotion(browser, BASE);
 } finally {
@@ -1567,31 +1733,58 @@ try {
 }
 
 function summarize(metrics) {
+  const columns = metrics.columns.map((column) => ({
+    kpi: column.kpi,
+    left: column.rect.left,
+    right: column.rect.right,
+    valueRow: column.valueRow && {
+      height: column.valueRow.height,
+      bottom: column.valueRow.bottom,
+    },
+    inlineSub: column.inlineSub && {
+      top: column.inlineSub.top,
+      bottom: column.inlineSub.bottom,
+      left: column.inlineSub.left,
+    },
+    lowAvailability: column.lowAvailability && {
+      top: column.lowAvailability.top,
+      bottom: column.lowAvailability.bottom,
+      left: column.lowAvailability.left,
+    },
+    chart: column.chart && {
+      left: column.chart.left,
+      right: column.chart.right,
+      top: column.chart.top,
+    },
+  }));
   return {
     viewport: metrics.viewport,
     scrollWidth: metrics.scrollWidth,
+    theme: metrics.theme,
+    card: metrics.card,
     status: metrics.status,
     counts: metrics.counts,
-    statusBar: metrics.statusBar,
-    grid: metrics.grid,
-    units: metrics.columns.map((column) => ({
-      kpi: column.kpi,
-      value: column.value && {
-        fontSize: column.value.fontSize,
-        fontWeight: column.value.fontWeight,
-        centerY: column.value.centerY,
-      },
-      unit: column.unit && {
-        fontSize: column.unit.fontSize,
-        centerY: column.unit.centerY,
-        parentAlignItems: column.unit.parentAlignItems,
-      },
-    })),
+    regionBar: metrics.regionBar,
+    regionTitle: metrics.regionTitle && { left: metrics.regionTitle.left },
+    regionHint: metrics.regionHint,
+    regionLabels: metrics.regionLabels,
+    headlineGroups: metrics.headlineGroups,
+    alignment: {
+      columns,
+      statusLabelLeft: metrics.statusLabelLeft,
+      regionBarLeft: metrics.regionBar?.left ?? null,
+      regionBarRight: metrics.regionBar?.right ?? null,
+      lastChartRight:
+        metrics.columns[metrics.columns.length - 1].chart?.right ?? null,
+    },
     charts: metrics.charts.map((chart) => ({
       kind: chart.kind,
       state: chart.state,
       height: chart.rect.height,
       top: chart.rect.top,
+      lineSamples: chart.lineSamples,
+      gapSamples: chart.gapSamples,
+      gapDashArray: chart.gapDashArray,
       endDots: chart.endDots.map((dot) => ({
         index: dot.index,
         animationName: dot.animationName,
@@ -1608,13 +1801,11 @@ function summarize(metrics) {
           )
         : null,
     regionSegments: metrics.regionSegments,
-    regionLabels: metrics.regionLabels,
     traffic: (() => {
       const column = metrics.columns.find((item) => item.kpi === "traffic");
       return column
         ? {
             value: column.value,
-            inlineSub: column.inlineSub,
             subvalue: column.subvalue,
             delta: column.delta,
           }
@@ -1623,6 +1814,24 @@ function summarize(metrics) {
     lowAvailability:
       metrics.columns.find((column) => column.kpi === "uptime")
         ?.lowAvailability ?? null,
+    subAlignment: (() => {
+      const uptimeColumn = metrics.columns.find(
+        (column) => column.kpi === "uptime",
+      );
+      const trafficColumn = metrics.columns.find(
+        (column) => column.kpi === "traffic",
+      );
+      return {
+        valueTop: [
+          uptimeColumn?.valueRow?.top ?? null,
+          trafficColumn?.valueRow?.top ?? null,
+        ],
+        subTop: [
+          uptimeColumn?.lowAvailability?.top ?? null,
+          trafficColumn?.inlineSub?.top ?? null,
+        ],
+      };
+    })(),
   };
 }
 
@@ -1633,8 +1842,10 @@ const readings = Object.fromEntries(
     "hero-offline-1440-dark",
     "hero-low-1440-dark",
     "hero-partial-390-light",
+    "hero-normal-390-light",
     "hero-offline-390-light",
     "hero-low-390-light",
+    "hero-edge-1440-dark",
     "hero-partial-1440-dark-reduced-motion",
   ]
     .filter((label) => report.metrics[label])

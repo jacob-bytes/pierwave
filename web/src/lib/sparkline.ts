@@ -178,8 +178,33 @@ export interface MultiSparkOptions {
    * 只给 Hero 迷你图用；概览页 / 详情的 `RateTrend` 仍保留「缺口语义」，
    * 所以默认关闭。整条线没有任何读数时永远返回 `null`，不补假基线。
    * 与 `smooth` 同时打开时，缺口两侧各有半个采样槽的 S 形过渡（不再是直角）。
+   *
+   * @deprecated Hero 已改用 `dashedGaps`：不再把缺口画成贴底平台（
+   * 「没有数据」和「0」在视觉上会混淆），保留这个开关只为既有调用方 / 测试。
    */
   bridgeGaps?: boolean;
+  /**
+   * true：**无数据就是空白**。
+   *
+   * - 前导 / 尾部缺口不画：折线从第一个有数据的采样点起笔，到最后一个有数据的
+   *   采样点收笔，不用 0 平台冒充历史；
+   * - 内部缺口抬笔（数据线断开），另输出一条 `gapPath` 从缺口前的读数直连缺口后
+   *   的读数，由调用方用 muted 虚线绘制 —— 虚线表示「中间这段没有采样」，而不是
+   *   贴底画一条实线把缺口伪装成 0；
+   * - 至少两个有效点才输出 path；整条无数据仍返回 `null`。
+   *
+   * 与 `bridgeGaps` 互斥，`dashedGaps` 优先。
+   */
+  dashedGaps?: boolean;
+  /**
+   * true：阶梯线（step-after）。每个采样值保持到下一个采样位置再垂直跳变，
+   * 适合「按小时聚合」的 24h 可用率：它没有连续变化的语义，平滑曲线只会
+   * 制造不存在的锯齿。
+   *
+   * 打开后数据段的 path 会出现 `L`（横向保持 + 纵向跳变）；面积顶边复用同一条
+   * 阶梯。默认关闭，概览页 / `RateTrend` 仍是折线 / 平滑曲线。
+   */
+  step?: boolean;
   /**
    * true：连续数据段用**单调三次 Hermite**（Fritsch–Carlson）平滑，端点严格
    * 落在采样点上，区间内不会过冲；面积填充沿用同一条曲线。缺口两侧的过渡用
@@ -302,7 +327,10 @@ interface CurvePathBuilder {
   toString(): string | null;
 }
 
-function createCurvePathBuilder(smooth: boolean): CurvePathBuilder {
+function createCurvePathBuilder(
+  smooth: boolean,
+  step = false,
+): CurvePathBuilder {
   const parts: string[] = [];
   let current: CurvePoint | null = null;
 
@@ -320,7 +348,21 @@ function createCurvePathBuilder(smooth: boolean): CurvePathBuilder {
       move(point);
       return;
     }
-    if (!smooth) {
+    if (step) {
+      // 阶梯线：先保持当前值横移到下一个采样位置，再垂直跳到新值。
+      // 24h 可用率是按小时聚合的，两个采样点之间没有「连续变化」可言。
+      // 值没变时只画横线，避免输出重复端点。
+      if (point.x === current.x) {
+        if (point.y !== current.y) {
+          parts.push(`L${fixed(point.x)} ${fixed(point.y)}`);
+        }
+      } else {
+        parts.push(`L${fixed(point.x)} ${fixed(current.y)}`);
+        if (point.y !== current.y) {
+          parts.push(`L${fixed(point.x)} ${fixed(point.y)}`);
+        }
+      }
+    } else if (!smooth) {
       parts.push(`L${fixed(point.x)} ${fixed(point.y)}`);
     } else if (fromTangent === undefined || toTangent === undefined) {
       parts.push(straightSegment(current, point));
@@ -474,8 +516,8 @@ export function multiSparkGeometry(
     return null;
   }
 
-  // 纵轴：固定 domain > 零基线 0..max > 自适应（min–max 外各留 12%）。
-  // 自适应下所有值相等时按当前值上下各撑半格，画一条居中的平线。
+  // 纵轴：固定 domain > 零基线 0..max > 自适应（min–max 外各留 10%）。
+  // 自适应下所有值相等时按当前值上下各撑 10%，画一条居中的平线。
   let bottom = 0;
   let top = 1;
   const domain = options.domain;
@@ -492,7 +534,7 @@ export function multiSparkGeometry(
   } else {
     const span = max - min;
     const padding =
-      span > 0 ? span * 0.12 : Math.max(Math.abs(max) * 0.05, 0.5);
+      span > 0 ? span * 0.1 : Math.max(Math.abs(max) * 0.1, 0.5);
     bottom = min - padding;
     top = max + padding;
     if (!(top > bottom)) {
@@ -524,6 +566,7 @@ export function multiSparkGeometry(
   /** 底部基线：与 y(0) 重合，补线沿它走。 */
   const baseline = height - 1;
   const smooth = options.smooth === true;
+  const step = options.step === true;
   const slot = length > 1 ? width / (length - 1) : width;
   /** 缺口边缘过渡的横向宽度；只有 smooth + bridgeGaps 才真的让出空间。 */
   const gapBend = options.bridgeGaps && smooth ? slot * GAP_TRANSITION_SLOTS : 0;
@@ -556,8 +599,8 @@ export function multiSparkGeometry(
     }
     const tangentAt = (index: number) => tangents.get(index);
 
-    const path = createCurvePathBuilder(smooth);
-    const gapPath = createCurvePathBuilder(smooth);
+    const path = createCurvePathBuilder(smooth, step);
+    const gapPath = createCurvePathBuilder(smooth, step);
     const areaSegments: string[] = [];
 
     // 面积始终按连续有效段闭合：缺口中间没有真实面积，不跨缺口填色。
@@ -574,7 +617,7 @@ export function multiSparkGeometry(
       while (runEnd < length && line[runEnd] !== null) runEnd += 1;
 
       if (series[lineIndex].area && runEnd - runStart >= 2) {
-        const segment = createCurvePathBuilder(smooth);
+        const segment = createCurvePathBuilder(smooth, step);
         const first = points[runStart] as CurvePoint;
         if (gapBend > 0 && runStart > 0) {
           // 前面是缺口：顶边从基线抬升的过渡开始，与主折线同一段曲线。
@@ -678,6 +721,42 @@ export function multiSparkGeometry(
             gapPath.line({ x: width, y: baseline });
             index = length;
           }
+        }
+      }
+    } else if (options.dashedGaps) {
+      // 无数据 = 空白：首尾缺口完全不画，内部缺口用一条独立的 `gapPath`
+      // 连接两侧读数（调用方画成 muted 虚线），数据线在缺口处抬笔。
+      // x 位置仍按完整时间轴计算，前导 / 尾部的空白因此保留为真正的空白，
+      // 而不是一段贴底平台。
+      const validCount = line.reduce<number>(
+        (total, value) => (value === null ? total : total + 1),
+        0,
+      );
+      let lastValid = -1;
+      if (validCount >= 2) {
+        for (let index = 0; index < length; index += 1) {
+          if (line[index] !== null) {
+            const point = points[index] as CurvePoint;
+            if (lastValid < 0) {
+              path.move(point);
+            } else {
+              path.curve(point, tangentAt(lastValid), tangentAt(index));
+            }
+            lastValid = index;
+            continue;
+          }
+
+          // 缺口：找到下一个有效点，用虚线连接两侧读数。
+          let end = index;
+          while (end < length && line[end] === null) end += 1;
+          if (end >= length) break; // 尾部缺口：不画。
+          if (lastValid >= 0) {
+            gapPath.move(points[lastValid] as CurvePoint);
+            gapPath.line(points[end] as CurvePoint);
+          }
+          path.move(points[end] as CurvePoint);
+          lastValid = end;
+          index = end;
         }
       }
     } else {

@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-12-05T15:39:10.519Z",
+  "generatedAt": "2026-12-05T16:14:46.365Z",
   "ok": true,
-  "passed": 480,
+  "passed": 603,
   "failed": 0,
-  "shots": 25,
+  "shots": 49,
   "readings": {
     "hero-normal-1440-light": {
       "viewport": {
@@ -11,6 +11,17 @@
         "height": 900
       },
       "scrollWidth": 1440,
+      "theme": "light",
+      "card": {
+        "left": 44,
+        "top": 81,
+        "right": 1110,
+        "bottom": 285,
+        "width": 1066,
+        "height": 204,
+        "centerX": 577,
+        "centerY": 183
+      },
       "status": {
         "verdict": "all-online",
         "text": "全部正常",
@@ -18,8 +29,6 @@
         "fontWeight": "600",
         "background": "oklab(0.52 -0.123613 0.065726 / 0.1)",
         "color": "oklch(0.52 0.14 152)",
-        "borderColor": "oklab(0.52 -0.123613 0.065726 / 0.25)",
-        "borderRadius": "12px",
         "iconCount": 1,
         "kind": null,
         "online": null,
@@ -33,115 +42,283 @@
         {
           "kind": "online",
           "value": 15,
-          "share": 1,
           "text": "15在线",
-          "numberFontSize": 12,
           "numberFontWeight": "600",
           "labelColor": "oklch(0.52 0.035 265.1)"
         },
         {
           "kind": "abnormal",
           "value": 0,
-          "share": 0,
           "text": "0降级",
-          "numberFontSize": 12,
           "numberFontWeight": "600",
           "labelColor": "oklch(0.52 0.035 265.1)"
         },
         {
           "kind": "offline",
           "value": 0,
-          "share": 0,
           "text": "0离线",
-          "numberFontSize": 12,
           "numberFontWeight": "600",
           "labelColor": "oklch(0.52 0.035 265.1)"
         }
       ],
-      "statusBar": {
-        "width": 161.98,
-        "height": 6,
-        "borderRadius": "3.35544e+07px",
-        "aria": "在线 15，降级 0，离线 0",
-        "segments": [
-          {
-            "kind": "online",
-            "value": 15,
-            "share": 1,
-            "width": 161.98,
-            "color": "rgb(16, 185, 129)",
-            "title": "15 在线"
-          }
-        ]
-      },
-      "grid": {
+      "regionBar": {
         "left": 60,
+        "top": 265,
         "right": 1062,
+        "bottom": 269,
         "width": 1002,
-        "paddingLeft": 28,
-        "paddingRight": 28,
-        "columnGap": 40
+        "height": 4,
+        "centerX": 561,
+        "centerY": 267,
+        "radius": "3.35544e+07px"
       },
-      "units": [
+      "regionTitle": {
+        "left": 60
+      },
+      "regionHint": {
+        "left": 1038,
+        "top": 239,
+        "right": 1062,
+        "bottom": 263,
+        "width": 24,
+        "height": 24,
+        "centerX": 1050,
+        "centerY": 251,
+        "aria": "拖拽旋转 · 悬停查看",
+        "insideRegionHeader": true,
+        "insideGlobeFrame": false,
+        "placement": "region-row"
+      },
+      "regionLabels": [
         {
-          "kpi": "latency",
-          "value": {
-            "fontSize": 24,
-            "fontWeight": "700",
-            "centerY": 176.59
-          },
-          "unit": {
-            "fontSize": 11,
-            "centerY": 181.09,
-            "parentAlignItems": "baseline"
-          }
+          "continent": "AS",
+          "status": "online",
+          "online": 6,
+          "total": 6,
+          "text": "亚洲6/6",
+          "title": "亚洲 6/6 · 正常",
+          "aria": "亚洲：在线 6 / 共 6 台，正常",
+          "ramp": 0.85,
+          "swatchColor": "oklab(0.424 -0.0151355 -0.198424 / 0.85)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": null,
+          "offlineColor": null,
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "6/6",
+          "whiteSpace": "nowrap"
         },
         {
-          "kpi": "uptime",
-          "value": {
-            "fontSize": 24,
-            "fontWeight": "700",
-            "centerY": 176.59
-          },
-          "unit": {
-            "fontSize": 11,
-            "centerY": 181.09,
-            "parentAlignItems": "baseline"
-          }
+          "continent": "EU",
+          "status": "online",
+          "online": 4,
+          "total": 4,
+          "text": "欧洲4/4",
+          "title": "欧洲 4/4 · 正常",
+          "aria": "欧洲：在线 4 / 共 4 台，正常",
+          "ramp": 0.65,
+          "swatchColor": "oklab(0.424 -0.0151355 -0.198424 / 0.65)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": null,
+          "offlineColor": null,
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "4/4",
+          "whiteSpace": "nowrap"
         },
         {
-          "kpi": "rate",
-          "value": {
-            "fontSize": 20,
-            "fontWeight": "700",
-            "centerY": 174.59
-          },
-          "unit": {
-            "fontSize": 11,
-            "centerY": 178.09,
-            "parentAlignItems": "baseline"
-          }
+          "continent": "NA",
+          "status": "online",
+          "online": 3,
+          "total": 3,
+          "text": "北美洲3/3",
+          "title": "北美洲 3/3 · 正常",
+          "aria": "北美洲：在线 3 / 共 3 台，正常",
+          "ramp": 0.5,
+          "swatchColor": "oklab(0.424 -0.0151355 -0.198424 / 0.5)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": null,
+          "offlineColor": null,
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "3/3",
+          "whiteSpace": "nowrap"
         },
         {
-          "kpi": "traffic",
-          "value": {
-            "fontSize": 24,
-            "fontWeight": "700",
-            "centerY": 176.59
-          },
-          "unit": {
-            "fontSize": 11,
-            "centerY": 181.09,
-            "parentAlignItems": "baseline"
-          }
+          "continent": "SA",
+          "status": "online",
+          "online": 1,
+          "total": 1,
+          "text": "南美洲1/1",
+          "title": "南美洲 1/1 · 正常",
+          "aria": "南美洲：在线 1 / 共 1 台，正常",
+          "ramp": 0.38,
+          "swatchColor": "oklab(0.424 -0.0151355 -0.198424 / 0.38)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": null,
+          "offlineColor": null,
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "1/1",
+          "whiteSpace": "nowrap"
+        },
+        {
+          "continent": "OC",
+          "status": "online",
+          "online": 1,
+          "total": 1,
+          "text": "大洋洲1/1",
+          "title": "大洋洲 1/1 · 正常",
+          "aria": "大洋洲：在线 1 / 共 1 台，正常",
+          "ramp": 0.26,
+          "swatchColor": "oklab(0.424 -0.0151355 -0.198424 / 0.26)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": null,
+          "offlineColor": null,
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "1/1",
+          "whiteSpace": "nowrap"
         }
       ],
+      "headlineGroups": {
+        "row": {
+          "left": 60,
+          "top": 97,
+          "right": 1062,
+          "bottom": 121,
+          "width": 1002,
+          "height": 24,
+          "centerX": 561,
+          "centerY": 109
+        },
+        "status": {
+          "left": 60,
+          "top": 97,
+          "right": 154,
+          "bottom": 121,
+          "width": 94,
+          "height": 24,
+          "centerX": 107,
+          "centerY": 109
+        },
+        "counts": {
+          "left": 170,
+          "top": 100.2,
+          "right": 331.98,
+          "bottom": 117.8,
+          "width": 161.98,
+          "height": 17.59,
+          "centerX": 250.99,
+          "centerY": 109
+        },
+        "busiest": {
+          "left": 898.92,
+          "top": 98,
+          "right": 1062,
+          "bottom": 120,
+          "width": 163.08,
+          "height": 22,
+          "centerX": 980.46,
+          "centerY": 109
+        },
+        "rightmost": "badge"
+      },
+      "alignment": {
+        "columns": [
+          {
+            "kpi": "latency",
+            "left": 60,
+            "right": 271,
+            "valueRow": {
+              "height": 24,
+              "bottom": 183
+            },
+            "inlineSub": null,
+            "lowAvailability": null,
+            "chart": {
+              "left": 60,
+              "right": 271,
+              "top": 199
+            }
+          },
+          {
+            "kpi": "uptime",
+            "left": 311,
+            "right": 522,
+            "valueRow": {
+              "height": 24,
+              "bottom": 183
+            },
+            "inlineSub": null,
+            "lowAvailability": null,
+            "chart": {
+              "left": 311,
+              "right": 522,
+              "top": 199
+            }
+          },
+          {
+            "kpi": "rate",
+            "left": 562,
+            "right": 773,
+            "valueRow": {
+              "height": 24,
+              "bottom": 183
+            },
+            "inlineSub": null,
+            "lowAvailability": null,
+            "chart": {
+              "left": 562,
+              "right": 773,
+              "top": 199
+            }
+          },
+          {
+            "kpi": "traffic",
+            "left": 813,
+            "right": 1062,
+            "valueRow": {
+              "height": 24,
+              "bottom": 183
+            },
+            "inlineSub": {
+              "top": 170,
+              "bottom": 181,
+              "left": 889.66
+            },
+            "lowAvailability": null,
+            "chart": {
+              "left": 813,
+              "right": 1062,
+              "top": 199
+            }
+          }
+        ],
+        "statusLabelLeft": 60,
+        "regionBarLeft": 60,
+        "regionBarRight": 1062,
+        "lastChartRight": 1062
+      },
       "charts": [
         {
           "kind": "latency",
           "state": "ready",
           "height": 24,
-          "top": 216.59,
+          "top": 199,
+          "lineSamples": {
+            "startX": 0,
+            "endX": 240,
+            "minY": 2.97,
+            "maxY": 21.17
+          },
+          "gapSamples": null,
+          "gapDashArray": null,
           "endDots": [
             {
               "index": 11,
@@ -149,13 +326,21 @@
             }
           ],
           "drops": 0,
-          "gapPaths": 1
+          "gapPaths": 0
         },
         {
           "kind": "uptime",
           "state": "ready",
           "height": 24,
-          "top": 216.59,
+          "top": 199,
+          "lineSamples": {
+            "startX": 0,
+            "endX": 240,
+            "minY": 1.04,
+            "maxY": 1.04
+          },
+          "gapSamples": null,
+          "gapDashArray": null,
           "endDots": [
             {
               "index": 23,
@@ -169,7 +354,15 @@
           "kind": "rate",
           "state": "ready",
           "height": 24,
-          "top": 216.59,
+          "top": 199,
+          "lineSamples": {
+            "startX": 0,
+            "endX": 240,
+            "minY": 2.89,
+            "maxY": 6.53
+          },
+          "gapSamples": null,
+          "gapDashArray": null,
           "endDots": [
             {
               "index": 11,
@@ -181,13 +374,21 @@
             }
           ],
           "drops": 0,
-          "gapPaths": 1
+          "gapPaths": 0
         },
         {
           "kind": "traffic",
           "state": "ready",
           "height": 24,
-          "top": 216.59,
+          "top": 199,
+          "lineSamples": {
+            "startX": 0,
+            "endX": 240,
+            "minY": 2.83,
+            "maxY": 21.17
+          },
+          "gapSamples": null,
+          "gapDashArray": null,
           "endDots": [
             {
               "index": 11,
@@ -208,7 +409,7 @@
           "width": 400.8,
           "color": "oklab(0.424 -0.0151355 -0.198424 / 0.85)",
           "ramp": 0.85,
-          "borderRightWidth": 1,
+          "borderRightWidth": 2,
           "title": "亚洲 6/6 · 正常"
         },
         {
@@ -219,7 +420,7 @@
           "width": 267.19,
           "color": "oklab(0.424 -0.0151355 -0.198424 / 0.65)",
           "ramp": 0.65,
-          "borderRightWidth": 1,
+          "borderRightWidth": 2,
           "title": "欧洲 4/4 · 正常"
         },
         {
@@ -230,7 +431,7 @@
           "width": 200.39,
           "color": "oklab(0.424 -0.0151355 -0.198424 / 0.5)",
           "ramp": 0.5,
-          "borderRightWidth": 1,
+          "borderRightWidth": 2,
           "title": "北美洲 3/3 · 正常"
         },
         {
@@ -241,7 +442,7 @@
           "width": 66.8,
           "color": "oklab(0.424 -0.0151355 -0.198424 / 0.38)",
           "ramp": 0.38,
-          "borderRightWidth": 1,
+          "borderRightWidth": 2,
           "title": "南美洲 1/1 · 正常"
         },
         {
@@ -256,135 +457,60 @@
           "title": "大洋洲 1/1 · 正常"
         }
       ],
-      "regionLabels": [
-        {
-          "continent": "AS",
-          "status": "online",
-          "online": 6,
-          "total": 6,
-          "text": "亚洲6/6",
-          "title": "亚洲 6/6 · 正常",
-          "aria": "亚洲：在线 6 / 共 6 台，正常",
-          "ramp": 0.85,
-          "swatchColor": "oklab(0.424 -0.0151355 -0.198424 / 0.85)",
-          "swatchWidth": 8,
-          "statusDotColor": "rgb(16, 185, 129)",
-          "statusDotWidth": 6,
-          "countText": "6/6"
-        },
-        {
-          "continent": "EU",
-          "status": "online",
-          "online": 4,
-          "total": 4,
-          "text": "欧洲4/4",
-          "title": "欧洲 4/4 · 正常",
-          "aria": "欧洲：在线 4 / 共 4 台，正常",
-          "ramp": 0.65,
-          "swatchColor": "oklab(0.424 -0.0151355 -0.198424 / 0.65)",
-          "swatchWidth": 8,
-          "statusDotColor": "rgb(16, 185, 129)",
-          "statusDotWidth": 6,
-          "countText": "4/4"
-        },
-        {
-          "continent": "NA",
-          "status": "online",
-          "online": 3,
-          "total": 3,
-          "text": "北美洲3/3",
-          "title": "北美洲 3/3 · 正常",
-          "aria": "北美洲：在线 3 / 共 3 台，正常",
-          "ramp": 0.5,
-          "swatchColor": "oklab(0.424 -0.0151355 -0.198424 / 0.5)",
-          "swatchWidth": 8,
-          "statusDotColor": "rgb(16, 185, 129)",
-          "statusDotWidth": 6,
-          "countText": "3/3"
-        },
-        {
-          "continent": "SA",
-          "status": "online",
-          "online": 1,
-          "total": 1,
-          "text": "南美洲1/1",
-          "title": "南美洲 1/1 · 正常",
-          "aria": "南美洲：在线 1 / 共 1 台，正常",
-          "ramp": 0.38,
-          "swatchColor": "oklab(0.424 -0.0151355 -0.198424 / 0.38)",
-          "swatchWidth": 8,
-          "statusDotColor": "rgb(16, 185, 129)",
-          "statusDotWidth": 6,
-          "countText": "1/1"
-        },
-        {
-          "continent": "OC",
-          "status": "online",
-          "online": 1,
-          "total": 1,
-          "text": "大洋洲1/1",
-          "title": "大洋洲 1/1 · 正常",
-          "aria": "大洋洲：在线 1 / 共 1 台，正常",
-          "ramp": 0.26,
-          "swatchColor": "oklab(0.424 -0.0151355 -0.198424 / 0.26)",
-          "swatchWidth": 8,
-          "statusDotColor": "rgb(16, 185, 129)",
-          "statusDotWidth": 6,
-          "countText": "1/1"
-        }
-      ],
       "traffic": {
         "value": {
-          "left": 800.81,
-          "top": 164.59,
-          "right": 871.47,
-          "bottom": 188.59,
+          "left": 813,
+          "top": 159,
+          "right": 883.66,
+          "bottom": 183,
           "width": 70.66,
           "height": 24,
-          "centerY": 176.59,
+          "centerX": 848.33,
+          "centerY": 171,
           "color": "oklch(0.253 0.03 267.4)",
           "fontSize": 24,
           "fontWeight": "700",
           "alignItems": "baseline",
           "text": "28.8GB"
         },
-        "inlineSub": {
-          "left": 879.47,
-          "top": 175.59,
-          "right": 1033.95,
-          "bottom": 186.59,
-          "width": 154.48,
-          "height": 11,
-          "centerY": 181.09,
-          "color": "oklch(0.52 0.035 265.1)",
-          "fontSize": 11,
-          "text": "累计 151 GB·较本月日均 -5%",
-          "insideValueRow": true
-        },
         "subvalue": {
-          "left": 879.47,
-          "top": 175.59,
-          "right": 941.95,
-          "bottom": 186.59,
+          "left": 889.66,
+          "top": 170,
+          "right": 952.14,
+          "bottom": 181,
           "width": 62.48,
           "height": 11,
-          "centerY": 181.09,
+          "centerX": 920.9,
+          "centerY": 175.5,
           "text": "累计 151 GB",
           "whiteSpace": "nowrap"
         },
         "delta": {
-          "left": 956.17,
-          "top": 175.59,
-          "right": 1033.95,
-          "bottom": 186.59,
-          "width": 77.78,
+          "left": 962.36,
+          "top": 170,
+          "right": 1052.14,
+          "bottom": 181,
+          "width": 89.78,
           "height": 11,
-          "centerY": 181.09,
+          "centerX": 1007.25,
+          "centerY": 175.5,
           "text": "较本月日均 -5%",
-          "whiteSpace": "nowrap"
+          "tone": "down",
+          "direction": "down",
+          "arrowColor": "oklch(0.52 0.035 265.1)"
         }
       },
-      "lowAvailability": null
+      "lowAvailability": null,
+      "subAlignment": {
+        "valueTop": [
+          159,
+          159
+        ],
+        "subTop": [
+          null,
+          170
+        ]
+      }
     },
     "hero-partial-1440-dark": {
       "viewport": {
@@ -392,6 +518,17 @@
         "height": 900
       },
       "scrollWidth": 1440,
+      "theme": "dark",
+      "card": {
+        "left": 44,
+        "top": 81,
+        "right": 1110,
+        "bottom": 285,
+        "width": 1066,
+        "height": 204,
+        "centerX": 577,
+        "centerY": 183
+      },
       "status": {
         "verdict": "partial",
         "text": "部分节点异常",
@@ -399,8 +536,6 @@
         "fontWeight": "600",
         "background": "oklab(0.82 0.0277837 0.157569 / 0.1)",
         "color": "oklch(0.82 0.16 80)",
-        "borderColor": "oklab(0.82 0.0277837 0.157569 / 0.25)",
-        "borderRadius": "12px",
         "iconCount": 1,
         "kind": null,
         "online": null,
@@ -414,131 +549,288 @@
         {
           "kind": "online",
           "value": 8,
-          "share": 0.533333,
           "text": "8在线",
-          "numberFontSize": 12,
           "numberFontWeight": "600",
           "labelColor": "oklch(0.7 0.015 285)"
         },
         {
           "kind": "abnormal",
           "value": 2,
-          "share": 0.133333,
           "text": "2降级",
-          "numberFontSize": 12,
           "numberFontWeight": "600",
           "labelColor": "oklch(0.7 0.015 285)"
         },
         {
           "kind": "offline",
           "value": 5,
-          "share": 0.333333,
           "text": "5离线",
-          "numberFontSize": 12,
           "numberFontWeight": "600",
           "labelColor": "oklch(0.7 0.015 285)"
         }
       ],
-      "statusBar": {
-        "width": 154.5,
-        "height": 6,
-        "borderRadius": "3.35544e+07px",
-        "aria": "在线 8，降级 2，离线 5",
-        "segments": [
-          {
-            "kind": "online",
-            "value": 8,
-            "share": 0.533333,
-            "width": 81.34,
-            "color": "rgb(16, 185, 129)",
-            "title": "8 在线"
-          },
-          {
-            "kind": "abnormal",
-            "value": 2,
-            "share": 0.133333,
-            "width": 20.33,
-            "color": "rgb(245, 158, 11)",
-            "title": "2 降级"
-          },
-          {
-            "kind": "offline",
-            "value": 5,
-            "share": 0.333333,
-            "width": 50.83,
-            "color": "rgb(239, 68, 68)",
-            "title": "5 离线"
-          }
-        ]
-      },
-      "grid": {
+      "regionBar": {
         "left": 60,
+        "top": 265,
         "right": 1062,
+        "bottom": 269,
         "width": 1002,
-        "paddingLeft": 28,
-        "paddingRight": 28,
-        "columnGap": 40
+        "height": 4,
+        "centerX": 561,
+        "centerY": 267,
+        "radius": "3.35544e+07px"
       },
-      "units": [
+      "regionTitle": {
+        "left": 60
+      },
+      "regionHint": {
+        "left": 1038,
+        "top": 239,
+        "right": 1062,
+        "bottom": 263,
+        "width": 24,
+        "height": 24,
+        "centerX": 1050,
+        "centerY": 251,
+        "aria": "拖拽旋转 · 悬停查看",
+        "insideRegionHeader": true,
+        "insideGlobeFrame": false,
+        "placement": "region-row"
+      },
+      "regionLabels": [
         {
-          "kpi": "latency",
-          "value": {
-            "fontSize": 24,
-            "fontWeight": "700",
-            "centerY": 176.59
-          },
-          "unit": {
-            "fontSize": 11,
-            "centerY": 181.09,
-            "parentAlignItems": "baseline"
-          }
+          "continent": "AS",
+          "status": "partial",
+          "online": 4,
+          "total": 6,
+          "text": "亚洲4/62 离线1 降级",
+          "title": "亚洲 4/6 · 异常",
+          "aria": "亚洲：在线 4 / 共 6 台，异常 · 2 离线 · 1 降级",
+          "ramp": 0.85,
+          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": "2 离线",
+          "offlineColor": "oklch(0.62 0.2 25)",
+          "degradedText": "1 降级",
+          "degradedColor": "oklch(0.82 0.16 80)",
+          "countText": "4/6",
+          "whiteSpace": "nowrap"
         },
         {
-          "kpi": "uptime",
-          "value": {
-            "fontSize": 24,
-            "fontWeight": "700",
-            "centerY": 176.59
-          },
-          "unit": {
-            "fontSize": 11,
-            "centerY": 181.09,
-            "parentAlignItems": "baseline"
-          }
+          "continent": "EU",
+          "status": "partial",
+          "online": 3,
+          "total": 4,
+          "text": "欧洲3/41 离线",
+          "title": "欧洲 3/4 · 异常",
+          "aria": "欧洲：在线 3 / 共 4 台，异常 · 1 离线",
+          "ramp": 0.65,
+          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": "1 离线",
+          "offlineColor": "oklch(0.62 0.2 25)",
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "3/4",
+          "whiteSpace": "nowrap"
         },
         {
-          "kpi": "rate",
-          "value": {
-            "fontSize": 20,
-            "fontWeight": "700",
-            "centerY": 174.59
-          },
-          "unit": {
-            "fontSize": 11,
-            "centerY": 178.09,
-            "parentAlignItems": "baseline"
-          }
+          "continent": "NA",
+          "status": "partial",
+          "online": 2,
+          "total": 3,
+          "text": "北美洲2/31 离线1 降级",
+          "title": "北美洲 2/3 · 异常",
+          "aria": "北美洲：在线 2 / 共 3 台，异常 · 1 离线 · 1 降级",
+          "ramp": 0.5,
+          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": "1 离线",
+          "offlineColor": "oklch(0.62 0.2 25)",
+          "degradedText": "1 降级",
+          "degradedColor": "oklch(0.82 0.16 80)",
+          "countText": "2/3",
+          "whiteSpace": "nowrap"
         },
         {
-          "kpi": "traffic",
-          "value": {
-            "fontSize": 24,
-            "fontWeight": "700",
-            "centerY": 176.59
-          },
-          "unit": {
-            "fontSize": 11,
-            "centerY": 181.09,
-            "parentAlignItems": "baseline"
-          }
+          "continent": "SA",
+          "status": "online",
+          "online": 1,
+          "total": 1,
+          "text": "南美洲1/1",
+          "title": "南美洲 1/1 · 正常",
+          "aria": "南美洲：在线 1 / 共 1 台，正常",
+          "ramp": 0.38,
+          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": null,
+          "offlineColor": null,
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "1/1",
+          "whiteSpace": "nowrap"
+        },
+        {
+          "continent": "OC",
+          "status": "offline",
+          "online": 0,
+          "total": 1,
+          "text": "大洋洲0/11 离线",
+          "title": "大洋洲 0/1 · 离线",
+          "aria": "大洋洲：在线 0 / 共 1 台，离线 · 1 离线",
+          "ramp": 0.26,
+          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": "1 离线",
+          "offlineColor": "oklch(0.62 0.2 25)",
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "0/1",
+          "whiteSpace": "nowrap"
         }
       ],
+      "headlineGroups": {
+        "row": {
+          "left": 60,
+          "top": 97,
+          "right": 1062,
+          "bottom": 121,
+          "width": 1002,
+          "height": 24,
+          "centerX": 561,
+          "centerY": 109
+        },
+        "status": {
+          "left": 60,
+          "top": 97,
+          "right": 180,
+          "bottom": 121,
+          "width": 120,
+          "height": 24,
+          "centerX": 120,
+          "centerY": 109
+        },
+        "counts": {
+          "left": 196,
+          "top": 100.2,
+          "right": 350.5,
+          "bottom": 117.8,
+          "width": 154.5,
+          "height": 17.59,
+          "centerX": 273.25,
+          "centerY": 109
+        },
+        "busiest": {
+          "left": 898.92,
+          "top": 98,
+          "right": 1062,
+          "bottom": 120,
+          "width": 163.08,
+          "height": 22,
+          "centerX": 980.46,
+          "centerY": 109
+        },
+        "rightmost": "badge"
+      },
+      "alignment": {
+        "columns": [
+          {
+            "kpi": "latency",
+            "left": 60,
+            "right": 271,
+            "valueRow": {
+              "height": 24,
+              "bottom": 183
+            },
+            "inlineSub": null,
+            "lowAvailability": null,
+            "chart": {
+              "left": 60,
+              "right": 271,
+              "top": 199
+            }
+          },
+          {
+            "kpi": "uptime",
+            "left": 311,
+            "right": 522,
+            "valueRow": {
+              "height": 24,
+              "bottom": 183
+            },
+            "inlineSub": null,
+            "lowAvailability": null,
+            "chart": {
+              "left": 311,
+              "right": 522,
+              "top": 199
+            }
+          },
+          {
+            "kpi": "rate",
+            "left": 562,
+            "right": 773,
+            "valueRow": {
+              "height": 24,
+              "bottom": 183
+            },
+            "inlineSub": null,
+            "lowAvailability": null,
+            "chart": {
+              "left": 562,
+              "right": 773,
+              "top": 199
+            }
+          },
+          {
+            "kpi": "traffic",
+            "left": 813,
+            "right": 1062,
+            "valueRow": {
+              "height": 24,
+              "bottom": 183
+            },
+            "inlineSub": {
+              "top": 170,
+              "bottom": 181,
+              "left": 889.66
+            },
+            "lowAvailability": null,
+            "chart": {
+              "left": 813,
+              "right": 1062,
+              "top": 199
+            }
+          }
+        ],
+        "statusLabelLeft": 60,
+        "regionBarLeft": 60,
+        "regionBarRight": 1062,
+        "lastChartRight": 1062
+      },
       "charts": [
         {
           "kind": "latency",
           "state": "ready",
           "height": 24,
-          "top": 216.59,
+          "top": 199,
+          "lineSamples": {
+            "startX": 43.64,
+            "endX": 240,
+            "minY": 2.86,
+            "maxY": 21.05
+          },
+          "gapSamples": {
+            "startX": 65.45,
+            "endX": 130.91,
+            "minY": 2.83,
+            "maxY": 5.89
+          },
+          "gapDashArray": "3px, 3px",
           "endDots": [
             {
               "index": 11,
@@ -552,7 +844,15 @@
           "kind": "uptime",
           "state": "ready",
           "height": 24,
-          "top": 216.59,
+          "top": 199,
+          "lineSamples": {
+            "startX": 0,
+            "endX": 240,
+            "minY": 1.04,
+            "maxY": 10.9
+          },
+          "gapSamples": null,
+          "gapDashArray": null,
           "endDots": [
             {
               "index": 23,
@@ -566,7 +866,20 @@
           "kind": "rate",
           "state": "ready",
           "height": 24,
-          "top": 216.59,
+          "top": 199,
+          "lineSamples": {
+            "startX": 0,
+            "endX": 240,
+            "minY": 2.83,
+            "maxY": 6.42
+          },
+          "gapSamples": {
+            "startX": 130.91,
+            "endX": 196.36,
+            "minY": 3.77,
+            "maxY": 5.06
+          },
+          "gapDashArray": "3px, 3px",
           "endDots": [
             {
               "index": 11,
@@ -584,7 +897,15 @@
           "kind": "traffic",
           "state": "ready",
           "height": 24,
-          "top": 216.59,
+          "top": 199,
+          "lineSamples": {
+            "startX": 0,
+            "endX": 240,
+            "minY": 2.83,
+            "maxY": 21.17
+          },
+          "gapSamples": null,
+          "gapDashArray": null,
           "endDots": [
             {
               "index": 11,
@@ -605,7 +926,7 @@
           "width": 400.8,
           "color": "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
           "ramp": 0.85,
-          "borderRightWidth": 1,
+          "borderRightWidth": 2,
           "title": "亚洲 4/6 · 异常"
         },
         {
@@ -616,7 +937,7 @@
           "width": 267.19,
           "color": "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
           "ramp": 0.65,
-          "borderRightWidth": 1,
+          "borderRightWidth": 2,
           "title": "欧洲 3/4 · 异常"
         },
         {
@@ -627,7 +948,7 @@
           "width": 200.39,
           "color": "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
           "ramp": 0.5,
-          "borderRightWidth": 1,
+          "borderRightWidth": 2,
           "title": "北美洲 2/3 · 异常"
         },
         {
@@ -638,7 +959,7 @@
           "width": 66.8,
           "color": "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
           "ramp": 0.38,
-          "borderRightWidth": 1,
+          "borderRightWidth": 2,
           "title": "南美洲 1/1 · 正常"
         },
         {
@@ -653,135 +974,60 @@
           "title": "大洋洲 0/1 · 离线"
         }
       ],
-      "regionLabels": [
-        {
-          "continent": "AS",
-          "status": "partial",
-          "online": 4,
-          "total": 6,
-          "text": "亚洲4/6",
-          "title": "亚洲 4/6 · 异常",
-          "aria": "亚洲：在线 4 / 共 6 台，异常",
-          "ramp": 0.85,
-          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
-          "swatchWidth": 8,
-          "statusDotColor": "rgb(245, 158, 11)",
-          "statusDotWidth": 6,
-          "countText": "4/6"
-        },
-        {
-          "continent": "EU",
-          "status": "partial",
-          "online": 3,
-          "total": 4,
-          "text": "欧洲3/4",
-          "title": "欧洲 3/4 · 异常",
-          "aria": "欧洲：在线 3 / 共 4 台，异常",
-          "ramp": 0.65,
-          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
-          "swatchWidth": 8,
-          "statusDotColor": "rgb(245, 158, 11)",
-          "statusDotWidth": 6,
-          "countText": "3/4"
-        },
-        {
-          "continent": "NA",
-          "status": "partial",
-          "online": 2,
-          "total": 3,
-          "text": "北美洲2/3",
-          "title": "北美洲 2/3 · 异常",
-          "aria": "北美洲：在线 2 / 共 3 台，异常",
-          "ramp": 0.5,
-          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
-          "swatchWidth": 8,
-          "statusDotColor": "rgb(245, 158, 11)",
-          "statusDotWidth": 6,
-          "countText": "2/3"
-        },
-        {
-          "continent": "SA",
-          "status": "online",
-          "online": 1,
-          "total": 1,
-          "text": "南美洲1/1",
-          "title": "南美洲 1/1 · 正常",
-          "aria": "南美洲：在线 1 / 共 1 台，正常",
-          "ramp": 0.38,
-          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
-          "swatchWidth": 8,
-          "statusDotColor": "rgb(16, 185, 129)",
-          "statusDotWidth": 6,
-          "countText": "1/1"
-        },
-        {
-          "continent": "OC",
-          "status": "offline",
-          "online": 0,
-          "total": 1,
-          "text": "大洋洲0/1",
-          "title": "大洋洲 0/1 · 离线",
-          "aria": "大洋洲：在线 0 / 共 1 台，离线",
-          "ramp": 0.26,
-          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
-          "swatchWidth": 8,
-          "statusDotColor": "rgb(239, 68, 68)",
-          "statusDotWidth": 6,
-          "countText": "0/1"
-        }
-      ],
       "traffic": {
         "value": {
-          "left": 800.81,
-          "top": 164.59,
-          "right": 871.47,
-          "bottom": 188.59,
+          "left": 813,
+          "top": 159,
+          "right": 883.66,
+          "bottom": 183,
           "width": 70.66,
           "height": 24,
-          "centerY": 176.59,
+          "centerX": 848.33,
+          "centerY": 171,
           "color": "oklch(0.965 0.003 285)",
           "fontSize": 24,
           "fontWeight": "700",
           "alignItems": "baseline",
           "text": "28.8GB"
         },
-        "inlineSub": {
-          "left": 879.47,
-          "top": 175.59,
-          "right": 1033.95,
-          "bottom": 186.59,
-          "width": 154.48,
-          "height": 11,
-          "centerY": 181.09,
-          "color": "oklch(0.7 0.015 285)",
-          "fontSize": 11,
-          "text": "累计 151 GB·较本月日均 -5%",
-          "insideValueRow": true
-        },
         "subvalue": {
-          "left": 879.47,
-          "top": 175.59,
-          "right": 941.95,
-          "bottom": 186.59,
+          "left": 889.66,
+          "top": 170,
+          "right": 952.14,
+          "bottom": 181,
           "width": 62.48,
           "height": 11,
-          "centerY": 181.09,
+          "centerX": 920.9,
+          "centerY": 175.5,
           "text": "累计 151 GB",
           "whiteSpace": "nowrap"
         },
         "delta": {
-          "left": 956.17,
-          "top": 175.59,
-          "right": 1033.95,
-          "bottom": 186.59,
-          "width": 77.78,
+          "left": 962.36,
+          "top": 170,
+          "right": 1052.14,
+          "bottom": 181,
+          "width": 89.78,
           "height": 11,
-          "centerY": 181.09,
+          "centerX": 1007.25,
+          "centerY": 175.5,
           "text": "较本月日均 -5%",
-          "whiteSpace": "nowrap"
+          "tone": "down",
+          "direction": "down",
+          "arrowColor": "oklch(0.7 0.015 285)"
         }
       },
-      "lowAvailability": null
+      "lowAvailability": null,
+      "subAlignment": {
+        "valueTop": [
+          159,
+          159
+        ],
+        "subTop": [
+          null,
+          170
+        ]
+      }
     },
     "hero-offline-1440-dark": {
       "viewport": {
@@ -789,6 +1035,17 @@
         "height": 900
       },
       "scrollWidth": 1440,
+      "theme": "dark",
+      "card": {
+        "left": 44,
+        "top": 81,
+        "right": 1110,
+        "bottom": 285,
+        "width": 1066,
+        "height": 204,
+        "centerX": 577,
+        "centerY": 183
+      },
       "status": {
         "verdict": "all-offline",
         "text": "全部离线",
@@ -796,8 +1053,6 @@
         "fontWeight": "600",
         "background": "oklab(0.62 0.181262 0.0845237 / 0.1)",
         "color": "oklch(0.62 0.2 25)",
-        "borderColor": "oklab(0.62 0.181262 0.0845237 / 0.25)",
-        "borderRadius": "12px",
         "iconCount": 1,
         "kind": null,
         "online": null,
@@ -811,107 +1066,278 @@
         {
           "kind": "online",
           "value": 0,
-          "share": 0,
           "text": "0在线",
-          "numberFontSize": 12,
           "numberFontWeight": "600",
           "labelColor": "oklch(0.7 0.015 285)"
         },
         {
           "kind": "abnormal",
           "value": 0,
-          "share": 0,
           "text": "0降级",
-          "numberFontSize": 12,
           "numberFontWeight": "600",
           "labelColor": "oklch(0.7 0.015 285)"
         },
         {
           "kind": "offline",
           "value": 15,
-          "share": 1,
           "text": "15离线",
-          "numberFontSize": 12,
           "numberFontWeight": "600",
           "labelColor": "oklch(0.7 0.015 285)"
         }
       ],
-      "statusBar": {
-        "width": 161.98,
-        "height": 6,
-        "borderRadius": "3.35544e+07px",
-        "aria": "在线 0，降级 0，离线 15",
-        "segments": [
-          {
-            "kind": "offline",
-            "value": 15,
-            "share": 1,
-            "width": 161.98,
-            "color": "rgb(239, 68, 68)",
-            "title": "15 离线"
-          }
-        ]
-      },
-      "grid": {
+      "regionBar": {
         "left": 60,
+        "top": 265,
         "right": 1062,
+        "bottom": 269,
         "width": 1002,
-        "paddingLeft": 28,
-        "paddingRight": 28,
-        "columnGap": 40
+        "height": 4,
+        "centerX": 561,
+        "centerY": 267,
+        "radius": "3.35544e+07px"
       },
-      "units": [
+      "regionTitle": {
+        "left": 60
+      },
+      "regionHint": {
+        "left": 1038,
+        "top": 239,
+        "right": 1062,
+        "bottom": 263,
+        "width": 24,
+        "height": 24,
+        "centerX": 1050,
+        "centerY": 251,
+        "aria": "拖拽旋转 · 悬停查看",
+        "insideRegionHeader": true,
+        "insideGlobeFrame": false,
+        "placement": "region-row"
+      },
+      "regionLabels": [
         {
-          "kpi": "latency",
-          "value": {
-            "fontSize": 24,
-            "fontWeight": "700",
-            "centerY": 176.59
-          },
-          "unit": null
+          "continent": "AS",
+          "status": "offline",
+          "online": 0,
+          "total": 6,
+          "text": "亚洲0/66 离线",
+          "title": "亚洲 0/6 · 离线",
+          "aria": "亚洲：在线 0 / 共 6 台，离线 · 6 离线",
+          "ramp": 0.85,
+          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": "6 离线",
+          "offlineColor": "oklch(0.62 0.2 25)",
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "0/6",
+          "whiteSpace": "nowrap"
         },
         {
-          "kpi": "uptime",
-          "value": {
-            "fontSize": 24,
-            "fontWeight": "700",
-            "centerY": 176.59
-          },
-          "unit": {
-            "fontSize": 11,
-            "centerY": 181.09,
-            "parentAlignItems": "baseline"
-          }
+          "continent": "EU",
+          "status": "offline",
+          "online": 0,
+          "total": 4,
+          "text": "欧洲0/44 离线",
+          "title": "欧洲 0/4 · 离线",
+          "aria": "欧洲：在线 0 / 共 4 台，离线 · 4 离线",
+          "ramp": 0.65,
+          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": "4 离线",
+          "offlineColor": "oklch(0.62 0.2 25)",
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "0/4",
+          "whiteSpace": "nowrap"
         },
         {
-          "kpi": "rate",
-          "value": {
-            "fontSize": 20,
-            "fontWeight": "700",
-            "centerY": 174.59
-          },
-          "unit": null
+          "continent": "NA",
+          "status": "offline",
+          "online": 0,
+          "total": 3,
+          "text": "北美洲0/33 离线",
+          "title": "北美洲 0/3 · 离线",
+          "aria": "北美洲：在线 0 / 共 3 台，离线 · 3 离线",
+          "ramp": 0.5,
+          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": "3 离线",
+          "offlineColor": "oklch(0.62 0.2 25)",
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "0/3",
+          "whiteSpace": "nowrap"
         },
         {
-          "kpi": "traffic",
-          "value": {
-            "fontSize": 24,
-            "fontWeight": "700",
-            "centerY": 176.59
-          },
-          "unit": {
-            "fontSize": 11,
-            "centerY": 181.09,
-            "parentAlignItems": "baseline"
-          }
+          "continent": "SA",
+          "status": "offline",
+          "online": 0,
+          "total": 1,
+          "text": "南美洲0/11 离线",
+          "title": "南美洲 0/1 · 离线",
+          "aria": "南美洲：在线 0 / 共 1 台，离线 · 1 离线",
+          "ramp": 0.38,
+          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": "1 离线",
+          "offlineColor": "oklch(0.62 0.2 25)",
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "0/1",
+          "whiteSpace": "nowrap"
+        },
+        {
+          "continent": "OC",
+          "status": "offline",
+          "online": 0,
+          "total": 1,
+          "text": "大洋洲0/11 离线",
+          "title": "大洋洲 0/1 · 离线",
+          "aria": "大洋洲：在线 0 / 共 1 台，离线 · 1 离线",
+          "ramp": 0.26,
+          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": "1 离线",
+          "offlineColor": "oklch(0.62 0.2 25)",
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "0/1",
+          "whiteSpace": "nowrap"
         }
       ],
+      "headlineGroups": {
+        "row": {
+          "left": 60,
+          "top": 97,
+          "right": 1062,
+          "bottom": 121,
+          "width": 1002,
+          "height": 24,
+          "centerX": 561,
+          "centerY": 109
+        },
+        "status": {
+          "left": 60,
+          "top": 97,
+          "right": 154,
+          "bottom": 121,
+          "width": 94,
+          "height": 24,
+          "centerX": 107,
+          "centerY": 109
+        },
+        "counts": {
+          "left": 170,
+          "top": 100.2,
+          "right": 331.98,
+          "bottom": 117.8,
+          "width": 161.98,
+          "height": 17.59,
+          "centerX": 250.99,
+          "centerY": 109
+        },
+        "busiest": {
+          "left": 1002,
+          "top": 101,
+          "right": 1062,
+          "bottom": 117,
+          "width": 60,
+          "height": 16,
+          "centerX": 1032,
+          "centerY": 109
+        },
+        "rightmost": "hint"
+      },
+      "alignment": {
+        "columns": [
+          {
+            "kpi": "latency",
+            "left": 60,
+            "right": 271,
+            "valueRow": {
+              "height": 24,
+              "bottom": 183
+            },
+            "inlineSub": null,
+            "lowAvailability": null,
+            "chart": {
+              "left": 60,
+              "right": 271,
+              "top": 199
+            }
+          },
+          {
+            "kpi": "uptime",
+            "left": 311,
+            "right": 522,
+            "valueRow": {
+              "height": 24,
+              "bottom": 183
+            },
+            "inlineSub": null,
+            "lowAvailability": null,
+            "chart": {
+              "left": 311,
+              "right": 522,
+              "top": 199
+            }
+          },
+          {
+            "kpi": "rate",
+            "left": 562,
+            "right": 773,
+            "valueRow": {
+              "height": 24,
+              "bottom": 183
+            },
+            "inlineSub": null,
+            "lowAvailability": null,
+            "chart": {
+              "left": 562,
+              "right": 773,
+              "top": 199
+            }
+          },
+          {
+            "kpi": "traffic",
+            "left": 813,
+            "right": 1062,
+            "valueRow": {
+              "height": 24,
+              "bottom": 183
+            },
+            "inlineSub": {
+              "top": 170,
+              "bottom": 181,
+              "left": 889.66
+            },
+            "lowAvailability": null,
+            "chart": {
+              "left": 813,
+              "right": 1062,
+              "top": 199
+            }
+          }
+        ],
+        "statusLabelLeft": 60,
+        "regionBarLeft": 60,
+        "regionBarRight": 1062,
+        "lastChartRight": 1062
+      },
       "charts": [
         {
           "kind": "latency",
           "state": "empty",
           "height": 24,
-          "top": 216.59,
+          "top": 199,
+          "lineSamples": null,
+          "gapSamples": null,
+          "gapDashArray": null,
           "endDots": [],
           "drops": 0,
           "gapPaths": 0
@@ -920,7 +1346,15 @@
           "kind": "uptime",
           "state": "ready",
           "height": 24,
-          "top": 216.59,
+          "top": 199,
+          "lineSamples": {
+            "startX": 0,
+            "endX": 240,
+            "minY": 1.04,
+            "maxY": 1.04
+          },
+          "gapSamples": null,
+          "gapDashArray": null,
           "endDots": [
             {
               "index": 23,
@@ -934,7 +1368,10 @@
           "kind": "rate",
           "state": "empty",
           "height": 24,
-          "top": 216.59,
+          "top": 199,
+          "lineSamples": null,
+          "gapSamples": null,
+          "gapDashArray": null,
           "endDots": [],
           "drops": 0,
           "gapPaths": 0
@@ -943,7 +1380,10 @@
           "kind": "traffic",
           "state": "empty",
           "height": 24,
-          "top": 216.59,
+          "top": 199,
+          "lineSamples": null,
+          "gapSamples": null,
+          "gapDashArray": null,
           "endDots": [],
           "drops": 0,
           "gapPaths": 0
@@ -959,7 +1399,7 @@
           "width": 400.8,
           "color": "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
           "ramp": 0.85,
-          "borderRightWidth": 1,
+          "borderRightWidth": 2,
           "title": "亚洲 0/6 · 离线"
         },
         {
@@ -970,7 +1410,7 @@
           "width": 267.19,
           "color": "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
           "ramp": 0.65,
-          "borderRightWidth": 1,
+          "borderRightWidth": 2,
           "title": "欧洲 0/4 · 离线"
         },
         {
@@ -981,7 +1421,7 @@
           "width": 200.39,
           "color": "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
           "ramp": 0.5,
-          "borderRightWidth": 1,
+          "borderRightWidth": 2,
           "title": "北美洲 0/3 · 离线"
         },
         {
@@ -992,7 +1432,7 @@
           "width": 66.8,
           "color": "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
           "ramp": 0.38,
-          "borderRightWidth": 1,
+          "borderRightWidth": 2,
           "title": "南美洲 0/1 · 离线"
         },
         {
@@ -1007,135 +1447,60 @@
           "title": "大洋洲 0/1 · 离线"
         }
       ],
-      "regionLabels": [
-        {
-          "continent": "AS",
-          "status": "offline",
-          "online": 0,
-          "total": 6,
-          "text": "亚洲0/6",
-          "title": "亚洲 0/6 · 离线",
-          "aria": "亚洲：在线 0 / 共 6 台，离线",
-          "ramp": 0.85,
-          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
-          "swatchWidth": 8,
-          "statusDotColor": "rgb(239, 68, 68)",
-          "statusDotWidth": 6,
-          "countText": "0/6"
-        },
-        {
-          "continent": "EU",
-          "status": "offline",
-          "online": 0,
-          "total": 4,
-          "text": "欧洲0/4",
-          "title": "欧洲 0/4 · 离线",
-          "aria": "欧洲：在线 0 / 共 4 台，离线",
-          "ramp": 0.65,
-          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
-          "swatchWidth": 8,
-          "statusDotColor": "rgb(239, 68, 68)",
-          "statusDotWidth": 6,
-          "countText": "0/4"
-        },
-        {
-          "continent": "NA",
-          "status": "offline",
-          "online": 0,
-          "total": 3,
-          "text": "北美洲0/3",
-          "title": "北美洲 0/3 · 离线",
-          "aria": "北美洲：在线 0 / 共 3 台，离线",
-          "ramp": 0.5,
-          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
-          "swatchWidth": 8,
-          "statusDotColor": "rgb(239, 68, 68)",
-          "statusDotWidth": 6,
-          "countText": "0/3"
-        },
-        {
-          "continent": "SA",
-          "status": "offline",
-          "online": 0,
-          "total": 1,
-          "text": "南美洲0/1",
-          "title": "南美洲 0/1 · 离线",
-          "aria": "南美洲：在线 0 / 共 1 台，离线",
-          "ramp": 0.38,
-          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
-          "swatchWidth": 8,
-          "statusDotColor": "rgb(239, 68, 68)",
-          "statusDotWidth": 6,
-          "countText": "0/1"
-        },
-        {
-          "continent": "OC",
-          "status": "offline",
-          "online": 0,
-          "total": 1,
-          "text": "大洋洲0/1",
-          "title": "大洋洲 0/1 · 离线",
-          "aria": "大洋洲：在线 0 / 共 1 台，离线",
-          "ramp": 0.26,
-          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
-          "swatchWidth": 8,
-          "statusDotColor": "rgb(239, 68, 68)",
-          "statusDotWidth": 6,
-          "countText": "0/1"
-        }
-      ],
       "traffic": {
         "value": {
-          "left": 800.81,
-          "top": 164.59,
-          "right": 871.47,
-          "bottom": 188.59,
+          "left": 813,
+          "top": 159,
+          "right": 883.66,
+          "bottom": 183,
           "width": 70.66,
           "height": 24,
-          "centerY": 176.59,
+          "centerX": 848.33,
+          "centerY": 171,
           "color": "oklch(0.965 0.003 285)",
           "fontSize": 24,
           "fontWeight": "700",
           "alignItems": "baseline",
           "text": "28.8GB"
         },
-        "inlineSub": {
-          "left": 879.47,
-          "top": 175.59,
-          "right": 1033.95,
-          "bottom": 186.59,
-          "width": 154.48,
-          "height": 11,
-          "centerY": 181.09,
-          "color": "oklch(0.7 0.015 285)",
-          "fontSize": 11,
-          "text": "累计 151 GB·较本月日均 -5%",
-          "insideValueRow": true
-        },
         "subvalue": {
-          "left": 879.47,
-          "top": 175.59,
-          "right": 941.95,
-          "bottom": 186.59,
+          "left": 889.66,
+          "top": 170,
+          "right": 952.14,
+          "bottom": 181,
           "width": 62.48,
           "height": 11,
-          "centerY": 181.09,
+          "centerX": 920.9,
+          "centerY": 175.5,
           "text": "累计 151 GB",
           "whiteSpace": "nowrap"
         },
         "delta": {
-          "left": 956.17,
-          "top": 175.59,
-          "right": 1033.95,
-          "bottom": 186.59,
-          "width": 77.78,
+          "left": 962.36,
+          "top": 170,
+          "right": 1052.14,
+          "bottom": 181,
+          "width": 89.78,
           "height": 11,
-          "centerY": 181.09,
+          "centerX": 1007.25,
+          "centerY": 175.5,
           "text": "较本月日均 -5%",
-          "whiteSpace": "nowrap"
+          "tone": "down",
+          "direction": "down",
+          "arrowColor": "oklch(0.7 0.015 285)"
         }
       },
-      "lowAvailability": null
+      "lowAvailability": null,
+      "subAlignment": {
+        "valueTop": [
+          159,
+          159
+        ],
+        "subTop": [
+          null,
+          170
+        ]
+      }
     },
     "hero-low-1440-dark": {
       "viewport": {
@@ -1143,6 +1508,17 @@
         "height": 900
       },
       "scrollWidth": 1440,
+      "theme": "dark",
+      "card": {
+        "left": 44,
+        "top": 81,
+        "right": 1110,
+        "bottom": 285,
+        "width": 1066,
+        "height": 204,
+        "centerX": 577,
+        "centerY": 183
+      },
       "status": {
         "verdict": "all-online",
         "text": "全部正常",
@@ -1150,8 +1526,6 @@
         "fontWeight": "600",
         "background": "oklab(0.73 -0.141272 0.0751154 / 0.1)",
         "color": "oklch(0.73 0.16 152)",
-        "borderColor": "oklab(0.73 -0.141272 0.0751154 / 0.25)",
-        "borderRadius": "12px",
         "iconCount": 1,
         "kind": null,
         "online": null,
@@ -1165,115 +1539,287 @@
         {
           "kind": "online",
           "value": 15,
-          "share": 1,
           "text": "15在线",
-          "numberFontSize": 12,
           "numberFontWeight": "600",
           "labelColor": "oklch(0.7 0.015 285)"
         },
         {
           "kind": "abnormal",
           "value": 0,
-          "share": 0,
           "text": "0降级",
-          "numberFontSize": 12,
           "numberFontWeight": "600",
           "labelColor": "oklch(0.7 0.015 285)"
         },
         {
           "kind": "offline",
           "value": 0,
-          "share": 0,
           "text": "0离线",
-          "numberFontSize": 12,
           "numberFontWeight": "600",
           "labelColor": "oklch(0.7 0.015 285)"
         }
       ],
-      "statusBar": {
-        "width": 161.98,
-        "height": 6,
-        "borderRadius": "3.35544e+07px",
-        "aria": "在线 15，降级 0，离线 0",
-        "segments": [
-          {
-            "kind": "online",
-            "value": 15,
-            "share": 1,
-            "width": 161.98,
-            "color": "rgb(16, 185, 129)",
-            "title": "15 在线"
-          }
-        ]
-      },
-      "grid": {
+      "regionBar": {
         "left": 60,
+        "top": 265,
         "right": 1062,
+        "bottom": 269,
         "width": 1002,
-        "paddingLeft": 28,
-        "paddingRight": 28,
-        "columnGap": 40
+        "height": 4,
+        "centerX": 561,
+        "centerY": 267,
+        "radius": "3.35544e+07px"
       },
-      "units": [
+      "regionTitle": {
+        "left": 60
+      },
+      "regionHint": {
+        "left": 1038,
+        "top": 239,
+        "right": 1062,
+        "bottom": 263,
+        "width": 24,
+        "height": 24,
+        "centerX": 1050,
+        "centerY": 251,
+        "aria": "拖拽旋转 · 悬停查看",
+        "insideRegionHeader": true,
+        "insideGlobeFrame": false,
+        "placement": "region-row"
+      },
+      "regionLabels": [
         {
-          "kpi": "latency",
-          "value": {
-            "fontSize": 24,
-            "fontWeight": "700",
-            "centerY": 176.59
-          },
-          "unit": {
-            "fontSize": 11,
-            "centerY": 181.09,
-            "parentAlignItems": "baseline"
-          }
+          "continent": "AS",
+          "status": "online",
+          "online": 6,
+          "total": 6,
+          "text": "亚洲6/6",
+          "title": "亚洲 6/6 · 正常",
+          "aria": "亚洲：在线 6 / 共 6 台，正常",
+          "ramp": 0.85,
+          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": null,
+          "offlineColor": null,
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "6/6",
+          "whiteSpace": "nowrap"
         },
         {
-          "kpi": "uptime",
-          "value": {
-            "fontSize": 24,
-            "fontWeight": "700",
-            "centerY": 176.59
-          },
-          "unit": {
-            "fontSize": 11,
-            "centerY": 181.09,
-            "parentAlignItems": "baseline"
-          }
+          "continent": "EU",
+          "status": "online",
+          "online": 4,
+          "total": 4,
+          "text": "欧洲4/4",
+          "title": "欧洲 4/4 · 正常",
+          "aria": "欧洲：在线 4 / 共 4 台，正常",
+          "ramp": 0.65,
+          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": null,
+          "offlineColor": null,
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "4/4",
+          "whiteSpace": "nowrap"
         },
         {
-          "kpi": "rate",
-          "value": {
-            "fontSize": 20,
-            "fontWeight": "700",
-            "centerY": 174.59
-          },
-          "unit": {
-            "fontSize": 11,
-            "centerY": 178.09,
-            "parentAlignItems": "baseline"
-          }
+          "continent": "NA",
+          "status": "online",
+          "online": 3,
+          "total": 3,
+          "text": "北美洲3/3",
+          "title": "北美洲 3/3 · 正常",
+          "aria": "北美洲：在线 3 / 共 3 台，正常",
+          "ramp": 0.5,
+          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": null,
+          "offlineColor": null,
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "3/3",
+          "whiteSpace": "nowrap"
         },
         {
-          "kpi": "traffic",
-          "value": {
-            "fontSize": 24,
-            "fontWeight": "700",
-            "centerY": 176.59
-          },
-          "unit": {
-            "fontSize": 11,
-            "centerY": 181.09,
-            "parentAlignItems": "baseline"
-          }
+          "continent": "SA",
+          "status": "online",
+          "online": 1,
+          "total": 1,
+          "text": "南美洲1/1",
+          "title": "南美洲 1/1 · 正常",
+          "aria": "南美洲：在线 1 / 共 1 台，正常",
+          "ramp": 0.38,
+          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": null,
+          "offlineColor": null,
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "1/1",
+          "whiteSpace": "nowrap"
+        },
+        {
+          "continent": "OC",
+          "status": "online",
+          "online": 1,
+          "total": 1,
+          "text": "大洋洲1/1",
+          "title": "大洋洲 1/1 · 正常",
+          "aria": "大洋洲：在线 1 / 共 1 台，正常",
+          "ramp": 0.26,
+          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": null,
+          "offlineColor": null,
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "1/1",
+          "whiteSpace": "nowrap"
         }
       ],
+      "headlineGroups": {
+        "row": {
+          "left": 60,
+          "top": 97,
+          "right": 1062,
+          "bottom": 121,
+          "width": 1002,
+          "height": 24,
+          "centerX": 561,
+          "centerY": 109
+        },
+        "status": {
+          "left": 60,
+          "top": 97,
+          "right": 154,
+          "bottom": 121,
+          "width": 94,
+          "height": 24,
+          "centerX": 107,
+          "centerY": 109
+        },
+        "counts": {
+          "left": 170,
+          "top": 100.2,
+          "right": 331.98,
+          "bottom": 117.8,
+          "width": 161.98,
+          "height": 17.59,
+          "centerX": 250.99,
+          "centerY": 109
+        },
+        "busiest": {
+          "left": 898.92,
+          "top": 98,
+          "right": 1062,
+          "bottom": 120,
+          "width": 163.08,
+          "height": 22,
+          "centerX": 980.46,
+          "centerY": 109
+        },
+        "rightmost": "badge"
+      },
+      "alignment": {
+        "columns": [
+          {
+            "kpi": "latency",
+            "left": 60,
+            "right": 271,
+            "valueRow": {
+              "height": 24,
+              "bottom": 183
+            },
+            "inlineSub": null,
+            "lowAvailability": null,
+            "chart": {
+              "left": 60,
+              "right": 271,
+              "top": 199
+            }
+          },
+          {
+            "kpi": "uptime",
+            "left": 311,
+            "right": 522,
+            "valueRow": {
+              "height": 24,
+              "bottom": 183
+            },
+            "inlineSub": null,
+            "lowAvailability": {
+              "top": 170,
+              "bottom": 181,
+              "left": 396.56
+            },
+            "chart": {
+              "left": 311,
+              "right": 522,
+              "top": 199
+            }
+          },
+          {
+            "kpi": "rate",
+            "left": 562,
+            "right": 773,
+            "valueRow": {
+              "height": 24,
+              "bottom": 183
+            },
+            "inlineSub": null,
+            "lowAvailability": null,
+            "chart": {
+              "left": 562,
+              "right": 773,
+              "top": 199
+            }
+          },
+          {
+            "kpi": "traffic",
+            "left": 813,
+            "right": 1062,
+            "valueRow": {
+              "height": 24,
+              "bottom": 183
+            },
+            "inlineSub": {
+              "top": 170,
+              "bottom": 181,
+              "left": 889.66
+            },
+            "lowAvailability": null,
+            "chart": {
+              "left": 813,
+              "right": 1062,
+              "top": 199
+            }
+          }
+        ],
+        "statusLabelLeft": 60,
+        "regionBarLeft": 60,
+        "regionBarRight": 1062,
+        "lastChartRight": 1062
+      },
       "charts": [
         {
           "kind": "latency",
           "state": "ready",
           "height": 24,
-          "top": 216.59,
+          "top": 199,
+          "lineSamples": {
+            "startX": 0,
+            "endX": 240,
+            "minY": 2.97,
+            "maxY": 21.17
+          },
+          "gapSamples": null,
+          "gapDashArray": null,
           "endDots": [
             {
               "index": 11,
@@ -1281,13 +1827,21 @@
             }
           ],
           "drops": 0,
-          "gapPaths": 1
+          "gapPaths": 0
         },
         {
           "kind": "uptime",
           "state": "ready",
           "height": 24,
-          "top": 216.59,
+          "top": 199,
+          "lineSamples": {
+            "startX": 0,
+            "endX": 240,
+            "minY": 1.76,
+            "maxY": 1.76
+          },
+          "gapSamples": null,
+          "gapDashArray": null,
           "endDots": [
             {
               "index": 23,
@@ -1301,7 +1855,15 @@
           "kind": "rate",
           "state": "ready",
           "height": 24,
-          "top": 216.59,
+          "top": 199,
+          "lineSamples": {
+            "startX": 0,
+            "endX": 240,
+            "minY": 2.89,
+            "maxY": 6.53
+          },
+          "gapSamples": null,
+          "gapDashArray": null,
           "endDots": [
             {
               "index": 11,
@@ -1313,13 +1875,21 @@
             }
           ],
           "drops": 0,
-          "gapPaths": 1
+          "gapPaths": 0
         },
         {
           "kind": "traffic",
           "state": "ready",
           "height": 24,
-          "top": 216.59,
+          "top": 199,
+          "lineSamples": {
+            "startX": 0,
+            "endX": 240,
+            "minY": 2.83,
+            "maxY": 21.17
+          },
+          "gapSamples": null,
+          "gapDashArray": null,
           "endDots": [
             {
               "index": 11,
@@ -1340,7 +1910,7 @@
           "width": 400.8,
           "color": "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
           "ramp": 0.85,
-          "borderRightWidth": 1,
+          "borderRightWidth": 2,
           "title": "亚洲 6/6 · 正常"
         },
         {
@@ -1351,7 +1921,7 @@
           "width": 267.19,
           "color": "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
           "ramp": 0.65,
-          "borderRightWidth": 1,
+          "borderRightWidth": 2,
           "title": "欧洲 4/4 · 正常"
         },
         {
@@ -1362,7 +1932,7 @@
           "width": 200.39,
           "color": "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
           "ramp": 0.5,
-          "borderRightWidth": 1,
+          "borderRightWidth": 2,
           "title": "北美洲 3/3 · 正常"
         },
         {
@@ -1373,7 +1943,7 @@
           "width": 66.8,
           "color": "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
           "ramp": 0.38,
-          "borderRightWidth": 1,
+          "borderRightWidth": 2,
           "title": "南美洲 1/1 · 正常"
         },
         {
@@ -1388,147 +1958,74 @@
           "title": "大洋洲 1/1 · 正常"
         }
       ],
-      "regionLabels": [
-        {
-          "continent": "AS",
-          "status": "online",
-          "online": 6,
-          "total": 6,
-          "text": "亚洲6/6",
-          "title": "亚洲 6/6 · 正常",
-          "aria": "亚洲：在线 6 / 共 6 台，正常",
-          "ramp": 0.85,
-          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
-          "swatchWidth": 8,
-          "statusDotColor": "rgb(16, 185, 129)",
-          "statusDotWidth": 6,
-          "countText": "6/6"
-        },
-        {
-          "continent": "EU",
-          "status": "online",
-          "online": 4,
-          "total": 4,
-          "text": "欧洲4/4",
-          "title": "欧洲 4/4 · 正常",
-          "aria": "欧洲：在线 4 / 共 4 台，正常",
-          "ramp": 0.65,
-          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
-          "swatchWidth": 8,
-          "statusDotColor": "rgb(16, 185, 129)",
-          "statusDotWidth": 6,
-          "countText": "4/4"
-        },
-        {
-          "continent": "NA",
-          "status": "online",
-          "online": 3,
-          "total": 3,
-          "text": "北美洲3/3",
-          "title": "北美洲 3/3 · 正常",
-          "aria": "北美洲：在线 3 / 共 3 台，正常",
-          "ramp": 0.5,
-          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
-          "swatchWidth": 8,
-          "statusDotColor": "rgb(16, 185, 129)",
-          "statusDotWidth": 6,
-          "countText": "3/3"
-        },
-        {
-          "continent": "SA",
-          "status": "online",
-          "online": 1,
-          "total": 1,
-          "text": "南美洲1/1",
-          "title": "南美洲 1/1 · 正常",
-          "aria": "南美洲：在线 1 / 共 1 台，正常",
-          "ramp": 0.38,
-          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
-          "swatchWidth": 8,
-          "statusDotColor": "rgb(16, 185, 129)",
-          "statusDotWidth": 6,
-          "countText": "1/1"
-        },
-        {
-          "continent": "OC",
-          "status": "online",
-          "online": 1,
-          "total": 1,
-          "text": "大洋洲1/1",
-          "title": "大洋洲 1/1 · 正常",
-          "aria": "大洋洲：在线 1 / 共 1 台，正常",
-          "ramp": 0.26,
-          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
-          "swatchWidth": 8,
-          "statusDotColor": "rgb(16, 185, 129)",
-          "statusDotWidth": 6,
-          "countText": "1/1"
-        }
-      ],
       "traffic": {
         "value": {
-          "left": 800.81,
-          "top": 164.59,
-          "right": 871.47,
-          "bottom": 188.59,
+          "left": 813,
+          "top": 159,
+          "right": 883.66,
+          "bottom": 183,
           "width": 70.66,
           "height": 24,
-          "centerY": 176.59,
+          "centerX": 848.33,
+          "centerY": 171,
           "color": "oklch(0.965 0.003 285)",
           "fontSize": 24,
           "fontWeight": "700",
           "alignItems": "baseline",
           "text": "28.8GB"
         },
-        "inlineSub": {
-          "left": 879.47,
-          "top": 175.59,
-          "right": 1033.95,
-          "bottom": 186.59,
-          "width": 154.48,
-          "height": 11,
-          "centerY": 181.09,
-          "color": "oklch(0.7 0.015 285)",
-          "fontSize": 11,
-          "text": "累计 151 GB·较本月日均 -5%",
-          "insideValueRow": true
-        },
         "subvalue": {
-          "left": 879.47,
-          "top": 175.59,
-          "right": 941.95,
-          "bottom": 186.59,
+          "left": 889.66,
+          "top": 170,
+          "right": 952.14,
+          "bottom": 181,
           "width": 62.48,
           "height": 11,
-          "centerY": 181.09,
+          "centerX": 920.9,
+          "centerY": 175.5,
           "text": "累计 151 GB",
           "whiteSpace": "nowrap"
         },
         "delta": {
-          "left": 956.17,
-          "top": 175.59,
-          "right": 1033.95,
-          "bottom": 186.59,
-          "width": 77.78,
+          "left": 962.36,
+          "top": 170,
+          "right": 1052.14,
+          "bottom": 181,
+          "width": 89.78,
           "height": 11,
-          "centerY": 181.09,
+          "centerX": 1007.25,
+          "centerY": 175.5,
           "text": "较本月日均 -5%",
-          "whiteSpace": "nowrap"
+          "tone": "down",
+          "direction": "down",
+          "arrowColor": "oklch(0.7 0.015 285)"
         }
       },
       "lowAvailability": {
-        "left": 417.16,
-        "top": 177.09,
-        "right": 500.52,
-        "bottom": 188.09,
-        "width": 83.36,
+        "left": 396.56,
+        "top": 170,
+        "right": 480.2,
+        "bottom": 181,
+        "width": 83.64,
         "height": 11,
-        "centerY": 182.59,
+        "centerX": 438.38,
+        "centerY": 175.5,
         "text": "5 台可用率偏低",
         "color": "oklch(0.7 0.015 285)",
         "background": "rgba(0, 0, 0, 0)",
         "border": "0px",
+        "title": "5 台可用率偏低",
         "count": 5
+      },
+      "subAlignment": {
+        "valueTop": [
+          159,
+          159
+        ],
+        "subTop": [
+          170,
+          170
+        ]
       }
     },
     "hero-partial-390-light": {
@@ -1537,6 +2034,17 @@
         "height": 844
       },
       "scrollWidth": 390,
+      "theme": "light",
+      "card": {
+        "left": 16,
+        "top": 81,
+        "right": 374,
+        "bottom": 529,
+        "width": 358,
+        "height": 448,
+        "centerX": 195,
+        "centerY": 305
+      },
       "status": {
         "verdict": "partial",
         "text": "部分节点异常",
@@ -1544,8 +2052,6 @@
         "fontWeight": "600",
         "background": "oklab(0.53 0.0957846 0.110188 / 0.1)",
         "color": "oklch(0.53 0.146 49)",
-        "borderColor": "oklab(0.53 0.0957846 0.110188 / 0.25)",
-        "borderRadius": "12px",
         "iconCount": 1,
         "kind": null,
         "online": null,
@@ -1559,131 +2065,288 @@
         {
           "kind": "online",
           "value": 8,
-          "share": 0.533333,
           "text": "8在线",
-          "numberFontSize": 12,
           "numberFontWeight": "600",
           "labelColor": "oklch(0.52 0.035 265.1)"
         },
         {
           "kind": "abnormal",
           "value": 2,
-          "share": 0.133333,
           "text": "2降级",
-          "numberFontSize": 12,
           "numberFontWeight": "600",
           "labelColor": "oklch(0.52 0.035 265.1)"
         },
         {
           "kind": "offline",
           "value": 5,
-          "share": 0.333333,
           "text": "5离线",
-          "numberFontSize": 12,
           "numberFontWeight": "600",
           "labelColor": "oklch(0.52 0.035 265.1)"
         }
       ],
-      "statusBar": {
-        "width": 154.5,
-        "height": 6,
-        "borderRadius": "3.35544e+07px",
-        "aria": "在线 8，降级 2，离线 5",
-        "segments": [
-          {
-            "kind": "online",
-            "value": 8,
-            "share": 0.533333,
-            "width": 81.34,
-            "color": "rgb(16, 185, 129)",
-            "title": "8 在线"
-          },
-          {
-            "kind": "abnormal",
-            "value": 2,
-            "share": 0.133333,
-            "width": 20.33,
-            "color": "rgb(245, 158, 11)",
-            "title": "2 降级"
-          },
-          {
-            "kind": "offline",
-            "value": 5,
-            "share": 0.333333,
-            "width": 50.83,
-            "color": "rgb(239, 68, 68)",
-            "title": "5 离线"
-          }
-        ]
-      },
-      "grid": {
+      "regionBar": {
         "left": 32,
+        "top": 509,
         "right": 358,
+        "bottom": 513,
         "width": 326,
-        "paddingLeft": 0,
-        "paddingRight": 0,
-        "columnGap": 0
+        "height": 4,
+        "centerX": 195,
+        "centerY": 511,
+        "radius": "3.35544e+07px"
       },
-      "units": [
+      "regionTitle": {
+        "left": 32
+      },
+      "regionHint": {
+        "left": 334,
+        "top": 458,
+        "right": 358,
+        "bottom": 482,
+        "width": 24,
+        "height": 24,
+        "centerX": 346,
+        "centerY": 470,
+        "aria": "拖拽旋转 · 悬停查看",
+        "insideRegionHeader": true,
+        "insideGlobeFrame": false,
+        "placement": "region-row"
+      },
+      "regionLabels": [
         {
-          "kpi": "latency",
-          "value": {
-            "fontSize": 19,
-            "fontWeight": "700",
-            "centerY": 202.09
-          },
-          "unit": {
-            "fontSize": 11,
-            "centerY": 205.09,
-            "parentAlignItems": "baseline"
-          }
+          "continent": "AS",
+          "status": "partial",
+          "online": 4,
+          "total": 6,
+          "text": "亚洲4/62 离线1 降级",
+          "title": "亚洲 4/6 · 异常",
+          "aria": "亚洲：在线 4 / 共 6 台，异常 · 2 离线 · 1 降级",
+          "ramp": 0.85,
+          "swatchColor": "oklab(0.424 -0.0151355 -0.198424 / 0.85)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": "2 离线",
+          "offlineColor": "oklch(0.57 0.208 25.3)",
+          "degradedText": "1 降级",
+          "degradedColor": "oklch(0.53 0.146 49)",
+          "countText": "4/6",
+          "whiteSpace": "nowrap"
         },
         {
-          "kpi": "uptime",
-          "value": {
-            "fontSize": 19,
-            "fontWeight": "700",
-            "centerY": 297.09
-          },
-          "unit": {
-            "fontSize": 11,
-            "centerY": 300.09,
-            "parentAlignItems": "baseline"
-          }
+          "continent": "EU",
+          "status": "partial",
+          "online": 3,
+          "total": 4,
+          "text": "欧洲3/41 离线",
+          "title": "欧洲 3/4 · 异常",
+          "aria": "欧洲：在线 3 / 共 4 台，异常 · 1 离线",
+          "ramp": 0.65,
+          "swatchColor": "oklab(0.424 -0.0151355 -0.198424 / 0.65)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": "1 离线",
+          "offlineColor": "oklch(0.57 0.208 25.3)",
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "3/4",
+          "whiteSpace": "nowrap"
         },
         {
-          "kpi": "rate",
-          "value": {
-            "fontSize": 20,
-            "fontWeight": "700",
-            "centerY": 392.59
-          },
-          "unit": {
-            "fontSize": 11,
-            "centerY": 396.09,
-            "parentAlignItems": "baseline"
-          }
+          "continent": "NA",
+          "status": "partial",
+          "online": 2,
+          "total": 3,
+          "text": "北美洲2/31 离线1 降级",
+          "title": "北美洲 2/3 · 异常",
+          "aria": "北美洲：在线 2 / 共 3 台，异常 · 1 离线 · 1 降级",
+          "ramp": 0.5,
+          "swatchColor": "oklab(0.424 -0.0151355 -0.198424 / 0.5)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": "1 离线",
+          "offlineColor": "oklch(0.57 0.208 25.3)",
+          "degradedText": "1 降级",
+          "degradedColor": "oklch(0.53 0.146 49)",
+          "countText": "2/3",
+          "whiteSpace": "nowrap"
         },
         {
-          "kpi": "traffic",
-          "value": {
-            "fontSize": 19,
-            "fontWeight": "700",
-            "centerY": 487.09
-          },
-          "unit": {
-            "fontSize": 11,
-            "centerY": 490.09,
-            "parentAlignItems": "baseline"
-          }
+          "continent": "SA",
+          "status": "online",
+          "online": 1,
+          "total": 1,
+          "text": "南美洲1/1",
+          "title": "南美洲 1/1 · 正常",
+          "aria": "南美洲：在线 1 / 共 1 台，正常",
+          "ramp": 0.38,
+          "swatchColor": "oklab(0.424 -0.0151355 -0.198424 / 0.38)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": null,
+          "offlineColor": null,
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "1/1",
+          "whiteSpace": "nowrap"
+        },
+        {
+          "continent": "OC",
+          "status": "offline",
+          "online": 0,
+          "total": 1,
+          "text": "大洋洲0/11 离线",
+          "title": "大洋洲 0/1 · 离线",
+          "aria": "大洋洲：在线 0 / 共 1 台，离线 · 1 离线",
+          "ramp": 0.26,
+          "swatchColor": "oklab(0.424 -0.0151355 -0.198424 / 0.26)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": "1 离线",
+          "offlineColor": "oklch(0.57 0.208 25.3)",
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "0/1",
+          "whiteSpace": "nowrap"
         }
       ],
+      "headlineGroups": {
+        "row": {
+          "left": 32,
+          "top": 97,
+          "right": 358,
+          "bottom": 149,
+          "width": 326,
+          "height": 52,
+          "centerX": 195,
+          "centerY": 123
+        },
+        "status": {
+          "left": 32,
+          "top": 97,
+          "right": 152,
+          "bottom": 121,
+          "width": 120,
+          "height": 24,
+          "centerX": 92,
+          "centerY": 109
+        },
+        "counts": {
+          "left": 168,
+          "top": 100.2,
+          "right": 322.5,
+          "bottom": 117.8,
+          "width": 154.5,
+          "height": 17.59,
+          "centerX": 245.25,
+          "centerY": 109
+        },
+        "busiest": {
+          "left": 113.47,
+          "top": 127,
+          "right": 276.55,
+          "bottom": 149,
+          "width": 163.08,
+          "height": 22,
+          "centerX": 195.01,
+          "centerY": 138
+        },
+        "rightmost": "badge"
+      },
+      "alignment": {
+        "columns": [
+          {
+            "kpi": "latency",
+            "left": 32,
+            "right": 358,
+            "valueRow": {
+              "height": 19,
+              "bottom": 206
+            },
+            "inlineSub": null,
+            "lowAvailability": null,
+            "chart": {
+              "left": 221.09,
+              "right": 358,
+              "top": 175.5
+            }
+          },
+          {
+            "kpi": "uptime",
+            "left": 32,
+            "right": 358,
+            "valueRow": {
+              "height": 19,
+              "bottom": 272
+            },
+            "inlineSub": null,
+            "lowAvailability": null,
+            "chart": {
+              "left": 221.09,
+              "right": 358,
+              "top": 241.5
+            }
+          },
+          {
+            "kpi": "rate",
+            "left": 32,
+            "right": 358,
+            "valueRow": {
+              "height": 44,
+              "bottom": 363
+            },
+            "inlineSub": null,
+            "lowAvailability": null,
+            "chart": {
+              "left": 221.09,
+              "right": 358,
+              "top": 320
+            }
+          },
+          {
+            "kpi": "traffic",
+            "left": 32,
+            "right": 358,
+            "valueRow": {
+              "height": 32,
+              "bottom": 442
+            },
+            "inlineSub": {
+              "top": 431,
+              "bottom": 442,
+              "left": 32
+            },
+            "lowAvailability": null,
+            "chart": {
+              "left": 221.09,
+              "right": 358,
+              "top": 405
+            }
+          }
+        ],
+        "statusLabelLeft": 32,
+        "regionBarLeft": 32,
+        "regionBarRight": 358,
+        "lastChartRight": 358
+      },
       "charts": [
         {
           "kind": "latency",
           "state": "ready",
           "height": 20,
-          "top": 195.59,
+          "top": 175.5,
+          "lineSamples": {
+            "startX": 43.64,
+            "endX": 240,
+            "minY": 2.86,
+            "maxY": 21.05
+          },
+          "gapSamples": {
+            "startX": 65.45,
+            "endX": 130.91,
+            "minY": 2.83,
+            "maxY": 5.89
+          },
+          "gapDashArray": "3px, 3px",
           "endDots": [
             {
               "index": 11,
@@ -1697,7 +2360,15 @@
           "kind": "uptime",
           "state": "ready",
           "height": 20,
-          "top": 290.59,
+          "top": 241.5,
+          "lineSamples": {
+            "startX": 0,
+            "endX": 240,
+            "minY": 1.04,
+            "maxY": 10.9
+          },
+          "gapSamples": null,
+          "gapDashArray": null,
           "endDots": [
             {
               "index": 23,
@@ -1711,7 +2382,20 @@
           "kind": "rate",
           "state": "ready",
           "height": 20,
-          "top": 385.59,
+          "top": 320,
+          "lineSamples": {
+            "startX": 0,
+            "endX": 240,
+            "minY": 2.83,
+            "maxY": 6.42
+          },
+          "gapSamples": {
+            "startX": 130.91,
+            "endX": 196.36,
+            "minY": 3.77,
+            "maxY": 5.06
+          },
+          "gapDashArray": "3px, 3px",
           "endDots": [
             {
               "index": 11,
@@ -1729,7 +2413,15 @@
           "kind": "traffic",
           "state": "ready",
           "height": 20,
-          "top": 480.59,
+          "top": 405,
+          "lineSamples": {
+            "startX": 0,
+            "endX": 240,
+            "minY": 2.83,
+            "maxY": 21.17
+          },
+          "gapSamples": null,
+          "gapDashArray": null,
           "endDots": [
             {
               "index": 11,
@@ -1750,7 +2442,7 @@
           "width": 130.39,
           "color": "oklab(0.424 -0.0151355 -0.198424 / 0.85)",
           "ramp": 0.85,
-          "borderRightWidth": 1,
+          "borderRightWidth": 2,
           "title": "亚洲 4/6 · 异常"
         },
         {
@@ -1761,7 +2453,7 @@
           "width": 86.92,
           "color": "oklab(0.424 -0.0151355 -0.198424 / 0.65)",
           "ramp": 0.65,
-          "borderRightWidth": 1,
+          "borderRightWidth": 2,
           "title": "欧洲 3/4 · 异常"
         },
         {
@@ -1772,7 +2464,7 @@
           "width": 65.19,
           "color": "oklab(0.424 -0.0151355 -0.198424 / 0.5)",
           "ramp": 0.5,
-          "borderRightWidth": 1,
+          "borderRightWidth": 2,
           "title": "北美洲 2/3 · 异常"
         },
         {
@@ -1783,7 +2475,7 @@
           "width": 21.72,
           "color": "oklab(0.424 -0.0151355 -0.198424 / 0.38)",
           "ramp": 0.38,
-          "borderRightWidth": 1,
+          "borderRightWidth": 2,
           "title": "南美洲 1/1 · 正常"
         },
         {
@@ -1798,51 +2490,202 @@
           "title": "大洋洲 0/1 · 离线"
         }
       ],
+      "traffic": {
+        "value": {
+          "left": 32,
+          "top": 410,
+          "right": 91.94,
+          "bottom": 429,
+          "width": 59.94,
+          "height": 19,
+          "centerX": 61.97,
+          "centerY": 419.5,
+          "color": "oklch(0.253 0.03 267.4)",
+          "fontSize": 19,
+          "fontWeight": "700",
+          "alignItems": "baseline",
+          "text": "28.8GB"
+        },
+        "subvalue": {
+          "left": 32,
+          "top": 431,
+          "right": 94.48,
+          "bottom": 442,
+          "width": 62.48,
+          "height": 11,
+          "centerX": 63.24,
+          "centerY": 436.5,
+          "text": "累计 151 GB",
+          "whiteSpace": "nowrap"
+        },
+        "delta": {
+          "left": 104.7,
+          "top": 431,
+          "right": 194.48,
+          "bottom": 442,
+          "width": 89.78,
+          "height": 11,
+          "centerX": 149.59,
+          "centerY": 436.5,
+          "text": "较本月日均 -5%",
+          "tone": "down",
+          "direction": "down",
+          "arrowColor": "oklch(0.52 0.035 265.1)"
+        }
+      },
+      "lowAvailability": null,
+      "subAlignment": {
+        "valueTop": [
+          253,
+          410
+        ],
+        "subTop": [
+          null,
+          431
+        ]
+      }
+    },
+    "hero-normal-390-light": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "scrollWidth": 390,
+      "theme": "light",
+      "card": {
+        "left": 16,
+        "top": 81,
+        "right": 374,
+        "bottom": 514,
+        "width": 358,
+        "height": 433,
+        "centerX": 195,
+        "centerY": 297.5
+      },
+      "status": {
+        "verdict": "all-online",
+        "text": "全部正常",
+        "fontSize": 13,
+        "fontWeight": "600",
+        "background": "oklab(0.52 -0.123613 0.065726 / 0.1)",
+        "color": "oklch(0.52 0.14 152)",
+        "iconCount": 1,
+        "kind": null,
+        "online": null,
+        "abnormal": null,
+        "offline": null,
+        "total": null,
+        "lowAvailability": null,
+        "badgeCount": 0
+      },
+      "counts": [
+        {
+          "kind": "online",
+          "value": 15,
+          "text": "15在线",
+          "numberFontWeight": "600",
+          "labelColor": "oklch(0.52 0.035 265.1)"
+        },
+        {
+          "kind": "abnormal",
+          "value": 0,
+          "text": "0降级",
+          "numberFontWeight": "600",
+          "labelColor": "oklch(0.52 0.035 265.1)"
+        },
+        {
+          "kind": "offline",
+          "value": 0,
+          "text": "0离线",
+          "numberFontWeight": "600",
+          "labelColor": "oklch(0.52 0.035 265.1)"
+        }
+      ],
+      "regionBar": {
+        "left": 32,
+        "top": 494,
+        "right": 358,
+        "bottom": 498,
+        "width": 326,
+        "height": 4,
+        "centerX": 195,
+        "centerY": 496,
+        "radius": "3.35544e+07px"
+      },
+      "regionTitle": {
+        "left": 32
+      },
+      "regionHint": {
+        "left": 334,
+        "top": 458,
+        "right": 358,
+        "bottom": 482,
+        "width": 24,
+        "height": 24,
+        "centerX": 346,
+        "centerY": 470,
+        "aria": "拖拽旋转 · 悬停查看",
+        "insideRegionHeader": true,
+        "insideGlobeFrame": false,
+        "placement": "region-row"
+      },
       "regionLabels": [
         {
           "continent": "AS",
-          "status": "partial",
-          "online": 4,
+          "status": "online",
+          "online": 6,
           "total": 6,
-          "text": "亚洲4/6",
-          "title": "亚洲 4/6 · 异常",
-          "aria": "亚洲：在线 4 / 共 6 台，异常",
+          "text": "亚洲6/6",
+          "title": "亚洲 6/6 · 正常",
+          "aria": "亚洲：在线 6 / 共 6 台，正常",
           "ramp": 0.85,
           "swatchColor": "oklab(0.424 -0.0151355 -0.198424 / 0.85)",
           "swatchWidth": 8,
-          "statusDotColor": "rgb(245, 158, 11)",
-          "statusDotWidth": 6,
-          "countText": "4/6"
+          "statusDotCount": 0,
+          "offlineText": null,
+          "offlineColor": null,
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "6/6",
+          "whiteSpace": "nowrap"
         },
         {
           "continent": "EU",
-          "status": "partial",
-          "online": 3,
+          "status": "online",
+          "online": 4,
           "total": 4,
-          "text": "欧洲3/4",
-          "title": "欧洲 3/4 · 异常",
-          "aria": "欧洲：在线 3 / 共 4 台，异常",
+          "text": "欧洲4/4",
+          "title": "欧洲 4/4 · 正常",
+          "aria": "欧洲：在线 4 / 共 4 台，正常",
           "ramp": 0.65,
           "swatchColor": "oklab(0.424 -0.0151355 -0.198424 / 0.65)",
           "swatchWidth": 8,
-          "statusDotColor": "rgb(245, 158, 11)",
-          "statusDotWidth": 6,
-          "countText": "3/4"
+          "statusDotCount": 0,
+          "offlineText": null,
+          "offlineColor": null,
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "4/4",
+          "whiteSpace": "nowrap"
         },
         {
           "continent": "NA",
-          "status": "partial",
-          "online": 2,
+          "status": "online",
+          "online": 3,
           "total": 3,
-          "text": "北美洲2/3",
-          "title": "北美洲 2/3 · 异常",
-          "aria": "北美洲：在线 2 / 共 3 台，异常",
+          "text": "北美洲3/3",
+          "title": "北美洲 3/3 · 正常",
+          "aria": "北美洲：在线 3 / 共 3 台，正常",
           "ramp": 0.5,
           "swatchColor": "oklab(0.424 -0.0151355 -0.198424 / 0.5)",
           "swatchWidth": 8,
-          "statusDotColor": "rgb(245, 158, 11)",
-          "statusDotWidth": 6,
-          "countText": "2/3"
+          "statusDotCount": 0,
+          "offlineText": null,
+          "offlineColor": null,
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "3/3",
+          "whiteSpace": "nowrap"
         },
         {
           "continent": "SA",
@@ -1855,570 +2698,167 @@
           "ramp": 0.38,
           "swatchColor": "oklab(0.424 -0.0151355 -0.198424 / 0.38)",
           "swatchWidth": 8,
-          "statusDotColor": "rgb(16, 185, 129)",
-          "statusDotWidth": 6,
-          "countText": "1/1"
+          "statusDotCount": 0,
+          "offlineText": null,
+          "offlineColor": null,
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "1/1",
+          "whiteSpace": "nowrap"
         },
         {
           "continent": "OC",
-          "status": "offline",
-          "online": 0,
+          "status": "online",
+          "online": 1,
           "total": 1,
-          "text": "大洋洲0/1",
-          "title": "大洋洲 0/1 · 离线",
-          "aria": "大洋洲：在线 0 / 共 1 台，离线",
+          "text": "大洋洲1/1",
+          "title": "大洋洲 1/1 · 正常",
+          "aria": "大洋洲：在线 1 / 共 1 台，正常",
           "ramp": 0.26,
           "swatchColor": "oklab(0.424 -0.0151355 -0.198424 / 0.26)",
           "swatchWidth": 8,
-          "statusDotColor": "rgb(239, 68, 68)",
-          "statusDotWidth": 6,
-          "countText": "0/1"
-        }
-      ],
-      "traffic": {
-        "value": {
-          "left": 32,
-          "top": 477.59,
-          "right": 91.94,
-          "bottom": 496.59,
-          "width": 59.94,
-          "height": 19,
-          "centerY": 487.09,
-          "color": "oklch(0.253 0.03 267.4)",
-          "fontSize": 19,
-          "fontWeight": "700",
-          "alignItems": "baseline",
-          "text": "28.8GB"
-        },
-        "inlineSub": {
-          "left": 32,
-          "top": 498.59,
-          "right": 186.48,
-          "bottom": 509.59,
-          "width": 154.48,
-          "height": 11,
-          "centerY": 504.09,
-          "color": "oklch(0.52 0.035 265.1)",
-          "fontSize": 11,
-          "text": "累计 151 GB·较本月日均 -5%",
-          "insideValueRow": true
-        },
-        "subvalue": {
-          "left": 32,
-          "top": 498.59,
-          "right": 94.48,
-          "bottom": 509.59,
-          "width": 62.48,
-          "height": 11,
-          "centerY": 504.09,
-          "text": "累计 151 GB",
-          "whiteSpace": "nowrap"
-        },
-        "delta": {
-          "left": 108.7,
-          "top": 498.59,
-          "right": 186.48,
-          "bottom": 509.59,
-          "width": 77.78,
-          "height": 11,
-          "centerY": 504.09,
-          "text": "较本月日均 -5%",
+          "statusDotCount": 0,
+          "offlineText": null,
+          "offlineColor": null,
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "1/1",
           "whiteSpace": "nowrap"
         }
-      },
-      "lowAvailability": null
-    },
-    "hero-offline-390-light": {
-      "viewport": {
-        "width": 390,
-        "height": 844
-      },
-      "scrollWidth": 390,
-      "status": {
-        "verdict": "all-offline",
-        "text": "全部离线",
-        "fontSize": 13,
-        "fontWeight": "600",
-        "background": "oklab(0.57 0.188049 0.0888904 / 0.1)",
-        "color": "oklch(0.57 0.208 25.3)",
-        "borderColor": "oklab(0.57 0.188049 0.0888904 / 0.25)",
-        "borderRadius": "12px",
-        "iconCount": 1,
-        "kind": null,
-        "online": null,
-        "abnormal": null,
-        "offline": null,
-        "total": null,
-        "lowAvailability": null,
-        "badgeCount": 0
-      },
-      "counts": [
-        {
-          "kind": "online",
-          "value": 0,
-          "share": 0,
-          "text": "0在线",
-          "numberFontSize": 12,
-          "numberFontWeight": "600",
-          "labelColor": "oklch(0.52 0.035 265.1)"
-        },
-        {
-          "kind": "abnormal",
-          "value": 0,
-          "share": 0,
-          "text": "0降级",
-          "numberFontSize": 12,
-          "numberFontWeight": "600",
-          "labelColor": "oklch(0.52 0.035 265.1)"
-        },
-        {
-          "kind": "offline",
-          "value": 15,
-          "share": 1,
-          "text": "15离线",
-          "numberFontSize": 12,
-          "numberFontWeight": "600",
-          "labelColor": "oklch(0.52 0.035 265.1)"
-        }
       ],
-      "statusBar": {
-        "width": 161.98,
-        "height": 6,
-        "borderRadius": "3.35544e+07px",
-        "aria": "在线 0，降级 0，离线 15",
-        "segments": [
+      "headlineGroups": {
+        "row": {
+          "left": 32,
+          "top": 97,
+          "right": 358,
+          "bottom": 149,
+          "width": 326,
+          "height": 52,
+          "centerX": 195,
+          "centerY": 123
+        },
+        "status": {
+          "left": 32,
+          "top": 97,
+          "right": 126,
+          "bottom": 121,
+          "width": 94,
+          "height": 24,
+          "centerX": 79,
+          "centerY": 109
+        },
+        "counts": {
+          "left": 142,
+          "top": 100.2,
+          "right": 303.98,
+          "bottom": 117.8,
+          "width": 161.98,
+          "height": 17.59,
+          "centerX": 222.99,
+          "centerY": 109
+        },
+        "busiest": {
+          "left": 113.47,
+          "top": 127,
+          "right": 276.55,
+          "bottom": 149,
+          "width": 163.08,
+          "height": 22,
+          "centerX": 195.01,
+          "centerY": 138
+        },
+        "rightmost": "badge"
+      },
+      "alignment": {
+        "columns": [
           {
-            "kind": "offline",
-            "value": 15,
-            "share": 1,
-            "width": 161.98,
-            "color": "rgb(239, 68, 68)",
-            "title": "15 离线"
-          }
-        ]
-      },
-      "grid": {
-        "left": 32,
-        "right": 358,
-        "width": 326,
-        "paddingLeft": 0,
-        "paddingRight": 0,
-        "columnGap": 0
-      },
-      "units": [
-        {
-          "kpi": "latency",
-          "value": {
-            "fontSize": 19,
-            "fontWeight": "700",
-            "centerY": 196.09
-          },
-          "unit": null
-        },
-        {
-          "kpi": "uptime",
-          "value": {
-            "fontSize": 19,
-            "fontWeight": "700",
-            "centerY": 291.09
-          },
-          "unit": {
-            "fontSize": 11,
-            "centerY": 294.09,
-            "parentAlignItems": "baseline"
-          }
-        },
-        {
-          "kpi": "rate",
-          "value": {
-            "fontSize": 20,
-            "fontWeight": "700",
-            "centerY": 386.59
-          },
-          "unit": null
-        },
-        {
-          "kpi": "traffic",
-          "value": {
-            "fontSize": 19,
-            "fontWeight": "700",
-            "centerY": 481.09
-          },
-          "unit": {
-            "fontSize": 11,
-            "centerY": 484.09,
-            "parentAlignItems": "baseline"
-          }
-        }
-      ],
-      "charts": [
-        {
-          "kind": "latency",
-          "state": "empty",
-          "height": 20,
-          "top": 189.59,
-          "endDots": [],
-          "drops": 0,
-          "gapPaths": 0
-        },
-        {
-          "kind": "uptime",
-          "state": "ready",
-          "height": 20,
-          "top": 284.59,
-          "endDots": [
-            {
-              "index": 23,
-              "animationName": "none"
+            "kpi": "latency",
+            "left": 32,
+            "right": 358,
+            "valueRow": {
+              "height": 19,
+              "bottom": 206
+            },
+            "inlineSub": null,
+            "lowAvailability": null,
+            "chart": {
+              "left": 221.09,
+              "right": 358,
+              "top": 175.5
             }
-          ],
-          "drops": 0,
-          "gapPaths": 0
-        },
-        {
-          "kind": "rate",
-          "state": "empty",
-          "height": 20,
-          "top": 379.59,
-          "endDots": [],
-          "drops": 0,
-          "gapPaths": 0
-        },
-        {
-          "kind": "traffic",
-          "state": "empty",
-          "height": 20,
-          "top": 474.59,
-          "endDots": [],
-          "drops": 0,
-          "gapPaths": 0
-        }
-      ],
-      "regionGap": 20,
-      "regionSegments": [
-        {
-          "continent": "AS",
-          "status": "offline",
-          "online": 0,
-          "total": 6,
-          "width": 130.39,
-          "color": "oklab(0.424 -0.0151355 -0.198424 / 0.85)",
-          "ramp": 0.85,
-          "borderRightWidth": 1,
-          "title": "亚洲 0/6 · 离线"
-        },
-        {
-          "continent": "EU",
-          "status": "offline",
-          "online": 0,
-          "total": 4,
-          "width": 86.92,
-          "color": "oklab(0.424 -0.0151355 -0.198424 / 0.65)",
-          "ramp": 0.65,
-          "borderRightWidth": 1,
-          "title": "欧洲 0/4 · 离线"
-        },
-        {
-          "continent": "NA",
-          "status": "offline",
-          "online": 0,
-          "total": 3,
-          "width": 65.19,
-          "color": "oklab(0.424 -0.0151355 -0.198424 / 0.5)",
-          "ramp": 0.5,
-          "borderRightWidth": 1,
-          "title": "北美洲 0/3 · 离线"
-        },
-        {
-          "continent": "SA",
-          "status": "offline",
-          "online": 0,
-          "total": 1,
-          "width": 21.72,
-          "color": "oklab(0.424 -0.0151355 -0.198424 / 0.38)",
-          "ramp": 0.38,
-          "borderRightWidth": 1,
-          "title": "南美洲 0/1 · 离线"
-        },
-        {
-          "continent": "OC",
-          "status": "offline",
-          "online": 0,
-          "total": 1,
-          "width": 21.72,
-          "color": "oklab(0.424 -0.0151355 -0.198424 / 0.26)",
-          "ramp": 0.26,
-          "borderRightWidth": 0,
-          "title": "大洋洲 0/1 · 离线"
-        }
-      ],
-      "regionLabels": [
-        {
-          "continent": "AS",
-          "status": "offline",
-          "online": 0,
-          "total": 6,
-          "text": "亚洲0/6",
-          "title": "亚洲 0/6 · 离线",
-          "aria": "亚洲：在线 0 / 共 6 台，离线",
-          "ramp": 0.85,
-          "swatchColor": "oklab(0.424 -0.0151355 -0.198424 / 0.85)",
-          "swatchWidth": 8,
-          "statusDotColor": "rgb(239, 68, 68)",
-          "statusDotWidth": 6,
-          "countText": "0/6"
-        },
-        {
-          "continent": "EU",
-          "status": "offline",
-          "online": 0,
-          "total": 4,
-          "text": "欧洲0/4",
-          "title": "欧洲 0/4 · 离线",
-          "aria": "欧洲：在线 0 / 共 4 台，离线",
-          "ramp": 0.65,
-          "swatchColor": "oklab(0.424 -0.0151355 -0.198424 / 0.65)",
-          "swatchWidth": 8,
-          "statusDotColor": "rgb(239, 68, 68)",
-          "statusDotWidth": 6,
-          "countText": "0/4"
-        },
-        {
-          "continent": "NA",
-          "status": "offline",
-          "online": 0,
-          "total": 3,
-          "text": "北美洲0/3",
-          "title": "北美洲 0/3 · 离线",
-          "aria": "北美洲：在线 0 / 共 3 台，离线",
-          "ramp": 0.5,
-          "swatchColor": "oklab(0.424 -0.0151355 -0.198424 / 0.5)",
-          "swatchWidth": 8,
-          "statusDotColor": "rgb(239, 68, 68)",
-          "statusDotWidth": 6,
-          "countText": "0/3"
-        },
-        {
-          "continent": "SA",
-          "status": "offline",
-          "online": 0,
-          "total": 1,
-          "text": "南美洲0/1",
-          "title": "南美洲 0/1 · 离线",
-          "aria": "南美洲：在线 0 / 共 1 台，离线",
-          "ramp": 0.38,
-          "swatchColor": "oklab(0.424 -0.0151355 -0.198424 / 0.38)",
-          "swatchWidth": 8,
-          "statusDotColor": "rgb(239, 68, 68)",
-          "statusDotWidth": 6,
-          "countText": "0/1"
-        },
-        {
-          "continent": "OC",
-          "status": "offline",
-          "online": 0,
-          "total": 1,
-          "text": "大洋洲0/1",
-          "title": "大洋洲 0/1 · 离线",
-          "aria": "大洋洲：在线 0 / 共 1 台，离线",
-          "ramp": 0.26,
-          "swatchColor": "oklab(0.424 -0.0151355 -0.198424 / 0.26)",
-          "swatchWidth": 8,
-          "statusDotColor": "rgb(239, 68, 68)",
-          "statusDotWidth": 6,
-          "countText": "0/1"
-        }
-      ],
-      "traffic": {
-        "value": {
-          "left": 32,
-          "top": 471.59,
-          "right": 91.94,
-          "bottom": 490.59,
-          "width": 59.94,
-          "height": 19,
-          "centerY": 481.09,
-          "color": "oklch(0.253 0.03 267.4)",
-          "fontSize": 19,
-          "fontWeight": "700",
-          "alignItems": "baseline",
-          "text": "28.8GB"
-        },
-        "inlineSub": {
-          "left": 32,
-          "top": 492.59,
-          "right": 186.48,
-          "bottom": 503.59,
-          "width": 154.48,
-          "height": 11,
-          "centerY": 498.09,
-          "color": "oklch(0.52 0.035 265.1)",
-          "fontSize": 11,
-          "text": "累计 151 GB·较本月日均 -5%",
-          "insideValueRow": true
-        },
-        "subvalue": {
-          "left": 32,
-          "top": 492.59,
-          "right": 94.48,
-          "bottom": 503.59,
-          "width": 62.48,
-          "height": 11,
-          "centerY": 498.09,
-          "text": "累计 151 GB",
-          "whiteSpace": "nowrap"
-        },
-        "delta": {
-          "left": 108.7,
-          "top": 492.59,
-          "right": 186.48,
-          "bottom": 503.59,
-          "width": 77.78,
-          "height": 11,
-          "centerY": 498.09,
-          "text": "较本月日均 -5%",
-          "whiteSpace": "nowrap"
-        }
-      },
-      "lowAvailability": null
-    },
-    "hero-low-390-light": {
-      "viewport": {
-        "width": 390,
-        "height": 844
-      },
-      "scrollWidth": 390,
-      "status": {
-        "verdict": "all-online",
-        "text": "全部正常",
-        "fontSize": 13,
-        "fontWeight": "600",
-        "background": "oklab(0.52 -0.123613 0.065726 / 0.1)",
-        "color": "oklch(0.52 0.14 152)",
-        "borderColor": "oklab(0.52 -0.123613 0.065726 / 0.25)",
-        "borderRadius": "12px",
-        "iconCount": 1,
-        "kind": null,
-        "online": null,
-        "abnormal": null,
-        "offline": null,
-        "total": null,
-        "lowAvailability": null,
-        "badgeCount": 0
-      },
-      "counts": [
-        {
-          "kind": "online",
-          "value": 15,
-          "share": 1,
-          "text": "15在线",
-          "numberFontSize": 12,
-          "numberFontWeight": "600",
-          "labelColor": "oklch(0.52 0.035 265.1)"
-        },
-        {
-          "kind": "abnormal",
-          "value": 0,
-          "share": 0,
-          "text": "0降级",
-          "numberFontSize": 12,
-          "numberFontWeight": "600",
-          "labelColor": "oklch(0.52 0.035 265.1)"
-        },
-        {
-          "kind": "offline",
-          "value": 0,
-          "share": 0,
-          "text": "0离线",
-          "numberFontSize": 12,
-          "numberFontWeight": "600",
-          "labelColor": "oklch(0.52 0.035 265.1)"
-        }
-      ],
-      "statusBar": {
-        "width": 161.98,
-        "height": 6,
-        "borderRadius": "3.35544e+07px",
-        "aria": "在线 15，降级 0，离线 0",
-        "segments": [
+          },
           {
-            "kind": "online",
-            "value": 15,
-            "share": 1,
-            "width": 161.98,
-            "color": "rgb(16, 185, 129)",
-            "title": "15 在线"
+            "kpi": "uptime",
+            "left": 32,
+            "right": 358,
+            "valueRow": {
+              "height": 19,
+              "bottom": 272
+            },
+            "inlineSub": null,
+            "lowAvailability": null,
+            "chart": {
+              "left": 221.09,
+              "right": 358,
+              "top": 241.5
+            }
+          },
+          {
+            "kpi": "rate",
+            "left": 32,
+            "right": 358,
+            "valueRow": {
+              "height": 44,
+              "bottom": 363
+            },
+            "inlineSub": null,
+            "lowAvailability": null,
+            "chart": {
+              "left": 221.09,
+              "right": 358,
+              "top": 320
+            }
+          },
+          {
+            "kpi": "traffic",
+            "left": 32,
+            "right": 358,
+            "valueRow": {
+              "height": 32,
+              "bottom": 442
+            },
+            "inlineSub": {
+              "top": 431,
+              "bottom": 442,
+              "left": 32
+            },
+            "lowAvailability": null,
+            "chart": {
+              "left": 221.09,
+              "right": 358,
+              "top": 405
+            }
           }
-        ]
+        ],
+        "statusLabelLeft": 32,
+        "regionBarLeft": 32,
+        "regionBarRight": 358,
+        "lastChartRight": 358
       },
-      "grid": {
-        "left": 32,
-        "right": 358,
-        "width": 326,
-        "paddingLeft": 0,
-        "paddingRight": 0,
-        "columnGap": 0
-      },
-      "units": [
-        {
-          "kpi": "latency",
-          "value": {
-            "fontSize": 19,
-            "fontWeight": "700",
-            "centerY": 202.09
-          },
-          "unit": {
-            "fontSize": 11,
-            "centerY": 205.09,
-            "parentAlignItems": "baseline"
-          }
-        },
-        {
-          "kpi": "uptime",
-          "value": {
-            "fontSize": 19,
-            "fontWeight": "700",
-            "centerY": 297.34
-          },
-          "unit": {
-            "fontSize": 11,
-            "centerY": 300.09,
-            "parentAlignItems": "baseline"
-          }
-        },
-        {
-          "kpi": "rate",
-          "value": {
-            "fontSize": 20,
-            "fontWeight": "700",
-            "centerY": 392.59
-          },
-          "unit": {
-            "fontSize": 11,
-            "centerY": 396.09,
-            "parentAlignItems": "baseline"
-          }
-        },
-        {
-          "kpi": "traffic",
-          "value": {
-            "fontSize": 19,
-            "fontWeight": "700",
-            "centerY": 487.09
-          },
-          "unit": {
-            "fontSize": 11,
-            "centerY": 490.09,
-            "parentAlignItems": "baseline"
-          }
-        }
-      ],
       "charts": [
         {
           "kind": "latency",
           "state": "ready",
           "height": 20,
-          "top": 195.59,
+          "top": 175.5,
+          "lineSamples": {
+            "startX": 0,
+            "endX": 240,
+            "minY": 2.97,
+            "maxY": 21.17
+          },
+          "gapSamples": null,
+          "gapDashArray": null,
           "endDots": [
             {
               "index": 11,
@@ -2426,13 +2866,21 @@
             }
           ],
           "drops": 0,
-          "gapPaths": 1
+          "gapPaths": 0
         },
         {
           "kind": "uptime",
           "state": "ready",
           "height": 20,
-          "top": 290.59,
+          "top": 241.5,
+          "lineSamples": {
+            "startX": 0,
+            "endX": 240,
+            "minY": 1.04,
+            "maxY": 1.04
+          },
+          "gapSamples": null,
+          "gapDashArray": null,
           "endDots": [
             {
               "index": 23,
@@ -2446,7 +2894,15 @@
           "kind": "rate",
           "state": "ready",
           "height": 20,
-          "top": 385.59,
+          "top": 320,
+          "lineSamples": {
+            "startX": 0,
+            "endX": 240,
+            "minY": 2.89,
+            "maxY": 6.53
+          },
+          "gapSamples": null,
+          "gapDashArray": null,
           "endDots": [
             {
               "index": 11,
@@ -2458,13 +2914,21 @@
             }
           ],
           "drops": 0,
-          "gapPaths": 1
+          "gapPaths": 0
         },
         {
           "kind": "traffic",
           "state": "ready",
           "height": 20,
-          "top": 480.59,
+          "top": 405,
+          "lineSamples": {
+            "startX": 0,
+            "endX": 240,
+            "minY": 2.83,
+            "maxY": 21.17
+          },
+          "gapSamples": null,
+          "gapDashArray": null,
           "endDots": [
             {
               "index": 11,
@@ -2485,7 +2949,7 @@
           "width": 130.39,
           "color": "oklab(0.424 -0.0151355 -0.198424 / 0.85)",
           "ramp": 0.85,
-          "borderRightWidth": 1,
+          "borderRightWidth": 2,
           "title": "亚洲 6/6 · 正常"
         },
         {
@@ -2496,7 +2960,7 @@
           "width": 86.92,
           "color": "oklab(0.424 -0.0151355 -0.198424 / 0.65)",
           "ramp": 0.65,
-          "borderRightWidth": 1,
+          "borderRightWidth": 2,
           "title": "欧洲 4/4 · 正常"
         },
         {
@@ -2507,7 +2971,7 @@
           "width": 65.19,
           "color": "oklab(0.424 -0.0151355 -0.198424 / 0.5)",
           "ramp": 0.5,
-          "borderRightWidth": 1,
+          "borderRightWidth": 2,
           "title": "北美洲 3/3 · 正常"
         },
         {
@@ -2518,7 +2982,7 @@
           "width": 21.72,
           "color": "oklab(0.424 -0.0151355 -0.198424 / 0.38)",
           "ramp": 0.38,
-          "borderRightWidth": 1,
+          "borderRightWidth": 2,
           "title": "南美洲 1/1 · 正常"
         },
         {
@@ -2533,6 +2997,618 @@
           "title": "大洋洲 1/1 · 正常"
         }
       ],
+      "traffic": {
+        "value": {
+          "left": 32,
+          "top": 410,
+          "right": 91.94,
+          "bottom": 429,
+          "width": 59.94,
+          "height": 19,
+          "centerX": 61.97,
+          "centerY": 419.5,
+          "color": "oklch(0.253 0.03 267.4)",
+          "fontSize": 19,
+          "fontWeight": "700",
+          "alignItems": "baseline",
+          "text": "28.8GB"
+        },
+        "subvalue": {
+          "left": 32,
+          "top": 431,
+          "right": 94.48,
+          "bottom": 442,
+          "width": 62.48,
+          "height": 11,
+          "centerX": 63.24,
+          "centerY": 436.5,
+          "text": "累计 151 GB",
+          "whiteSpace": "nowrap"
+        },
+        "delta": {
+          "left": 104.7,
+          "top": 431,
+          "right": 194.48,
+          "bottom": 442,
+          "width": 89.78,
+          "height": 11,
+          "centerX": 149.59,
+          "centerY": 436.5,
+          "text": "较本月日均 -5%",
+          "tone": "down",
+          "direction": "down",
+          "arrowColor": "oklch(0.52 0.035 265.1)"
+        }
+      },
+      "lowAvailability": null,
+      "subAlignment": {
+        "valueTop": [
+          253,
+          410
+        ],
+        "subTop": [
+          null,
+          431
+        ]
+      }
+    },
+    "hero-offline-390-light": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "scrollWidth": 390,
+      "theme": "light",
+      "card": {
+        "left": 16,
+        "top": 81,
+        "right": 374,
+        "bottom": 499,
+        "width": 358,
+        "height": 418,
+        "centerX": 195,
+        "centerY": 290
+      },
+      "status": {
+        "verdict": "all-offline",
+        "text": "全部离线",
+        "fontSize": 13,
+        "fontWeight": "600",
+        "background": "oklab(0.57 0.188049 0.0888904 / 0.1)",
+        "color": "oklch(0.57 0.208 25.3)",
+        "iconCount": 1,
+        "kind": null,
+        "online": null,
+        "abnormal": null,
+        "offline": null,
+        "total": null,
+        "lowAvailability": null,
+        "badgeCount": 0
+      },
+      "counts": [
+        {
+          "kind": "online",
+          "value": 0,
+          "text": "0在线",
+          "numberFontWeight": "600",
+          "labelColor": "oklch(0.52 0.035 265.1)"
+        },
+        {
+          "kind": "abnormal",
+          "value": 0,
+          "text": "0降级",
+          "numberFontWeight": "600",
+          "labelColor": "oklch(0.52 0.035 265.1)"
+        },
+        {
+          "kind": "offline",
+          "value": 15,
+          "text": "15离线",
+          "numberFontWeight": "600",
+          "labelColor": "oklch(0.52 0.035 265.1)"
+        }
+      ],
+      "regionBar": {
+        "left": 32,
+        "top": 479,
+        "right": 358,
+        "bottom": 483,
+        "width": 326,
+        "height": 4,
+        "centerX": 195,
+        "centerY": 481,
+        "radius": "3.35544e+07px"
+      },
+      "regionTitle": {
+        "left": 32
+      },
+      "regionHint": {
+        "left": 334,
+        "top": 428,
+        "right": 358,
+        "bottom": 452,
+        "width": 24,
+        "height": 24,
+        "centerX": 346,
+        "centerY": 440,
+        "aria": "拖拽旋转 · 悬停查看",
+        "insideRegionHeader": true,
+        "insideGlobeFrame": false,
+        "placement": "region-row"
+      },
+      "regionLabels": [
+        {
+          "continent": "AS",
+          "status": "offline",
+          "online": 0,
+          "total": 6,
+          "text": "亚洲0/66 离线",
+          "title": "亚洲 0/6 · 离线",
+          "aria": "亚洲：在线 0 / 共 6 台，离线 · 6 离线",
+          "ramp": 0.85,
+          "swatchColor": "oklab(0.424 -0.0151355 -0.198424 / 0.85)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": "6 离线",
+          "offlineColor": "oklch(0.57 0.208 25.3)",
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "0/6",
+          "whiteSpace": "nowrap"
+        },
+        {
+          "continent": "EU",
+          "status": "offline",
+          "online": 0,
+          "total": 4,
+          "text": "欧洲0/44 离线",
+          "title": "欧洲 0/4 · 离线",
+          "aria": "欧洲：在线 0 / 共 4 台，离线 · 4 离线",
+          "ramp": 0.65,
+          "swatchColor": "oklab(0.424 -0.0151355 -0.198424 / 0.65)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": "4 离线",
+          "offlineColor": "oklch(0.57 0.208 25.3)",
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "0/4",
+          "whiteSpace": "nowrap"
+        },
+        {
+          "continent": "NA",
+          "status": "offline",
+          "online": 0,
+          "total": 3,
+          "text": "北美洲0/33 离线",
+          "title": "北美洲 0/3 · 离线",
+          "aria": "北美洲：在线 0 / 共 3 台，离线 · 3 离线",
+          "ramp": 0.5,
+          "swatchColor": "oklab(0.424 -0.0151355 -0.198424 / 0.5)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": "3 离线",
+          "offlineColor": "oklch(0.57 0.208 25.3)",
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "0/3",
+          "whiteSpace": "nowrap"
+        },
+        {
+          "continent": "SA",
+          "status": "offline",
+          "online": 0,
+          "total": 1,
+          "text": "南美洲0/11 离线",
+          "title": "南美洲 0/1 · 离线",
+          "aria": "南美洲：在线 0 / 共 1 台，离线 · 1 离线",
+          "ramp": 0.38,
+          "swatchColor": "oklab(0.424 -0.0151355 -0.198424 / 0.38)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": "1 离线",
+          "offlineColor": "oklch(0.57 0.208 25.3)",
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "0/1",
+          "whiteSpace": "nowrap"
+        },
+        {
+          "continent": "OC",
+          "status": "offline",
+          "online": 0,
+          "total": 1,
+          "text": "大洋洲0/11 离线",
+          "title": "大洋洲 0/1 · 离线",
+          "aria": "大洋洲：在线 0 / 共 1 台，离线 · 1 离线",
+          "ramp": 0.26,
+          "swatchColor": "oklab(0.424 -0.0151355 -0.198424 / 0.26)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": "1 离线",
+          "offlineColor": "oklch(0.57 0.208 25.3)",
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "0/1",
+          "whiteSpace": "nowrap"
+        }
+      ],
+      "headlineGroups": {
+        "row": {
+          "left": 32,
+          "top": 97,
+          "right": 358,
+          "bottom": 143,
+          "width": 326,
+          "height": 46,
+          "centerX": 195,
+          "centerY": 120
+        },
+        "status": {
+          "left": 32,
+          "top": 97,
+          "right": 126,
+          "bottom": 121,
+          "width": 94,
+          "height": 24,
+          "centerX": 79,
+          "centerY": 109
+        },
+        "counts": {
+          "left": 142,
+          "top": 100.2,
+          "right": 303.98,
+          "bottom": 117.8,
+          "width": 161.98,
+          "height": 17.59,
+          "centerX": 222.99,
+          "centerY": 109
+        },
+        "busiest": {
+          "left": 165,
+          "top": 127,
+          "right": 225,
+          "bottom": 143,
+          "width": 60,
+          "height": 16,
+          "centerX": 195,
+          "centerY": 135
+        },
+        "rightmost": "hint"
+      },
+      "alignment": {
+        "columns": [
+          {
+            "kpi": "latency",
+            "left": 32,
+            "right": 358,
+            "valueRow": {
+              "height": 19,
+              "bottom": 200
+            },
+            "inlineSub": null,
+            "lowAvailability": null,
+            "chart": {
+              "left": 221.09,
+              "right": 358,
+              "top": 169.5
+            }
+          },
+          {
+            "kpi": "uptime",
+            "left": 32,
+            "right": 358,
+            "valueRow": {
+              "height": 19,
+              "bottom": 266
+            },
+            "inlineSub": null,
+            "lowAvailability": null,
+            "chart": {
+              "left": 221.09,
+              "right": 358,
+              "top": 235.5
+            }
+          },
+          {
+            "kpi": "rate",
+            "left": 32,
+            "right": 358,
+            "valueRow": {
+              "height": 20,
+              "bottom": 333
+            },
+            "inlineSub": null,
+            "lowAvailability": null,
+            "chart": {
+              "left": 221.09,
+              "right": 358,
+              "top": 302
+            }
+          },
+          {
+            "kpi": "traffic",
+            "left": 32,
+            "right": 358,
+            "valueRow": {
+              "height": 32,
+              "bottom": 412
+            },
+            "inlineSub": {
+              "top": 401,
+              "bottom": 412,
+              "left": 32
+            },
+            "lowAvailability": null,
+            "chart": {
+              "left": 221.09,
+              "right": 358,
+              "top": 375
+            }
+          }
+        ],
+        "statusLabelLeft": 32,
+        "regionBarLeft": 32,
+        "regionBarRight": 358,
+        "lastChartRight": 358
+      },
+      "charts": [
+        {
+          "kind": "latency",
+          "state": "empty",
+          "height": 20,
+          "top": 169.5,
+          "lineSamples": null,
+          "gapSamples": null,
+          "gapDashArray": null,
+          "endDots": [],
+          "drops": 0,
+          "gapPaths": 0
+        },
+        {
+          "kind": "uptime",
+          "state": "ready",
+          "height": 20,
+          "top": 235.5,
+          "lineSamples": {
+            "startX": 0,
+            "endX": 240,
+            "minY": 1.04,
+            "maxY": 1.04
+          },
+          "gapSamples": null,
+          "gapDashArray": null,
+          "endDots": [
+            {
+              "index": 23,
+              "animationName": "none"
+            }
+          ],
+          "drops": 0,
+          "gapPaths": 0
+        },
+        {
+          "kind": "rate",
+          "state": "empty",
+          "height": 20,
+          "top": 302,
+          "lineSamples": null,
+          "gapSamples": null,
+          "gapDashArray": null,
+          "endDots": [],
+          "drops": 0,
+          "gapPaths": 0
+        },
+        {
+          "kind": "traffic",
+          "state": "empty",
+          "height": 20,
+          "top": 375,
+          "lineSamples": null,
+          "gapSamples": null,
+          "gapDashArray": null,
+          "endDots": [],
+          "drops": 0,
+          "gapPaths": 0
+        }
+      ],
+      "regionGap": 20,
+      "regionSegments": [
+        {
+          "continent": "AS",
+          "status": "offline",
+          "online": 0,
+          "total": 6,
+          "width": 130.39,
+          "color": "oklab(0.424 -0.0151355 -0.198424 / 0.85)",
+          "ramp": 0.85,
+          "borderRightWidth": 2,
+          "title": "亚洲 0/6 · 离线"
+        },
+        {
+          "continent": "EU",
+          "status": "offline",
+          "online": 0,
+          "total": 4,
+          "width": 86.92,
+          "color": "oklab(0.424 -0.0151355 -0.198424 / 0.65)",
+          "ramp": 0.65,
+          "borderRightWidth": 2,
+          "title": "欧洲 0/4 · 离线"
+        },
+        {
+          "continent": "NA",
+          "status": "offline",
+          "online": 0,
+          "total": 3,
+          "width": 65.19,
+          "color": "oklab(0.424 -0.0151355 -0.198424 / 0.5)",
+          "ramp": 0.5,
+          "borderRightWidth": 2,
+          "title": "北美洲 0/3 · 离线"
+        },
+        {
+          "continent": "SA",
+          "status": "offline",
+          "online": 0,
+          "total": 1,
+          "width": 21.72,
+          "color": "oklab(0.424 -0.0151355 -0.198424 / 0.38)",
+          "ramp": 0.38,
+          "borderRightWidth": 2,
+          "title": "南美洲 0/1 · 离线"
+        },
+        {
+          "continent": "OC",
+          "status": "offline",
+          "online": 0,
+          "total": 1,
+          "width": 21.72,
+          "color": "oklab(0.424 -0.0151355 -0.198424 / 0.26)",
+          "ramp": 0.26,
+          "borderRightWidth": 0,
+          "title": "大洋洲 0/1 · 离线"
+        }
+      ],
+      "traffic": {
+        "value": {
+          "left": 32,
+          "top": 380,
+          "right": 91.94,
+          "bottom": 399,
+          "width": 59.94,
+          "height": 19,
+          "centerX": 61.97,
+          "centerY": 389.5,
+          "color": "oklch(0.253 0.03 267.4)",
+          "fontSize": 19,
+          "fontWeight": "700",
+          "alignItems": "baseline",
+          "text": "28.8GB"
+        },
+        "subvalue": {
+          "left": 32,
+          "top": 401,
+          "right": 94.48,
+          "bottom": 412,
+          "width": 62.48,
+          "height": 11,
+          "centerX": 63.24,
+          "centerY": 406.5,
+          "text": "累计 151 GB",
+          "whiteSpace": "nowrap"
+        },
+        "delta": {
+          "left": 104.7,
+          "top": 401,
+          "right": 194.48,
+          "bottom": 412,
+          "width": 89.78,
+          "height": 11,
+          "centerX": 149.59,
+          "centerY": 406.5,
+          "text": "较本月日均 -5%",
+          "tone": "down",
+          "direction": "down",
+          "arrowColor": "oklch(0.52 0.035 265.1)"
+        }
+      },
+      "lowAvailability": null,
+      "subAlignment": {
+        "valueTop": [
+          247,
+          380
+        ],
+        "subTop": [
+          null,
+          401
+        ]
+      }
+    },
+    "hero-low-390-light": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "scrollWidth": 390,
+      "theme": "light",
+      "card": {
+        "left": 16,
+        "top": 81,
+        "right": 374,
+        "bottom": 514,
+        "width": 358,
+        "height": 433,
+        "centerX": 195,
+        "centerY": 297.5
+      },
+      "status": {
+        "verdict": "all-online",
+        "text": "全部正常",
+        "fontSize": 13,
+        "fontWeight": "600",
+        "background": "oklab(0.52 -0.123613 0.065726 / 0.1)",
+        "color": "oklch(0.52 0.14 152)",
+        "iconCount": 1,
+        "kind": null,
+        "online": null,
+        "abnormal": null,
+        "offline": null,
+        "total": null,
+        "lowAvailability": null,
+        "badgeCount": 0
+      },
+      "counts": [
+        {
+          "kind": "online",
+          "value": 15,
+          "text": "15在线",
+          "numberFontWeight": "600",
+          "labelColor": "oklch(0.52 0.035 265.1)"
+        },
+        {
+          "kind": "abnormal",
+          "value": 0,
+          "text": "0降级",
+          "numberFontWeight": "600",
+          "labelColor": "oklch(0.52 0.035 265.1)"
+        },
+        {
+          "kind": "offline",
+          "value": 0,
+          "text": "0离线",
+          "numberFontWeight": "600",
+          "labelColor": "oklch(0.52 0.035 265.1)"
+        }
+      ],
+      "regionBar": {
+        "left": 32,
+        "top": 494,
+        "right": 358,
+        "bottom": 498,
+        "width": 326,
+        "height": 4,
+        "centerX": 195,
+        "centerY": 496,
+        "radius": "3.35544e+07px"
+      },
+      "regionTitle": {
+        "left": 32
+      },
+      "regionHint": {
+        "left": 334,
+        "top": 458,
+        "right": 358,
+        "bottom": 482,
+        "width": 24,
+        "height": 24,
+        "centerX": 346,
+        "centerY": 470,
+        "aria": "拖拽旋转 · 悬停查看",
+        "insideRegionHeader": true,
+        "insideGlobeFrame": false,
+        "placement": "region-row"
+      },
       "regionLabels": [
         {
           "continent": "AS",
@@ -2545,9 +3621,13 @@
           "ramp": 0.85,
           "swatchColor": "oklab(0.424 -0.0151355 -0.198424 / 0.85)",
           "swatchWidth": 8,
-          "statusDotColor": "rgb(16, 185, 129)",
-          "statusDotWidth": 6,
-          "countText": "6/6"
+          "statusDotCount": 0,
+          "offlineText": null,
+          "offlineColor": null,
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "6/6",
+          "whiteSpace": "nowrap"
         },
         {
           "continent": "EU",
@@ -2560,9 +3640,13 @@
           "ramp": 0.65,
           "swatchColor": "oklab(0.424 -0.0151355 -0.198424 / 0.65)",
           "swatchWidth": 8,
-          "statusDotColor": "rgb(16, 185, 129)",
-          "statusDotWidth": 6,
-          "countText": "4/4"
+          "statusDotCount": 0,
+          "offlineText": null,
+          "offlineColor": null,
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "4/4",
+          "whiteSpace": "nowrap"
         },
         {
           "continent": "NA",
@@ -2575,9 +3659,13 @@
           "ramp": 0.5,
           "swatchColor": "oklab(0.424 -0.0151355 -0.198424 / 0.5)",
           "swatchWidth": 8,
-          "statusDotColor": "rgb(16, 185, 129)",
-          "statusDotWidth": 6,
-          "countText": "3/3"
+          "statusDotCount": 0,
+          "offlineText": null,
+          "offlineColor": null,
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "3/3",
+          "whiteSpace": "nowrap"
         },
         {
           "continent": "SA",
@@ -2590,9 +3678,13 @@
           "ramp": 0.38,
           "swatchColor": "oklab(0.424 -0.0151355 -0.198424 / 0.38)",
           "swatchWidth": 8,
-          "statusDotColor": "rgb(16, 185, 129)",
-          "statusDotWidth": 6,
-          "countText": "1/1"
+          "statusDotCount": 0,
+          "offlineText": null,
+          "offlineColor": null,
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "1/1",
+          "whiteSpace": "nowrap"
         },
         {
           "continent": "OC",
@@ -2605,75 +3697,856 @@
           "ramp": 0.26,
           "swatchColor": "oklab(0.424 -0.0151355 -0.198424 / 0.26)",
           "swatchWidth": 8,
-          "statusDotColor": "rgb(16, 185, 129)",
-          "statusDotWidth": 6,
-          "countText": "1/1"
+          "statusDotCount": 0,
+          "offlineText": null,
+          "offlineColor": null,
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "1/1",
+          "whiteSpace": "nowrap"
+        }
+      ],
+      "headlineGroups": {
+        "row": {
+          "left": 32,
+          "top": 97,
+          "right": 358,
+          "bottom": 149,
+          "width": 326,
+          "height": 52,
+          "centerX": 195,
+          "centerY": 123
+        },
+        "status": {
+          "left": 32,
+          "top": 97,
+          "right": 126,
+          "bottom": 121,
+          "width": 94,
+          "height": 24,
+          "centerX": 79,
+          "centerY": 109
+        },
+        "counts": {
+          "left": 142,
+          "top": 100.2,
+          "right": 303.98,
+          "bottom": 117.8,
+          "width": 161.98,
+          "height": 17.59,
+          "centerX": 222.99,
+          "centerY": 109
+        },
+        "busiest": {
+          "left": 113.47,
+          "top": 127,
+          "right": 276.55,
+          "bottom": 149,
+          "width": 163.08,
+          "height": 22,
+          "centerX": 195.01,
+          "centerY": 138
+        },
+        "rightmost": "badge"
+      },
+      "alignment": {
+        "columns": [
+          {
+            "kpi": "latency",
+            "left": 32,
+            "right": 358,
+            "valueRow": {
+              "height": 19,
+              "bottom": 206
+            },
+            "inlineSub": null,
+            "lowAvailability": null,
+            "chart": {
+              "left": 221.09,
+              "right": 358,
+              "top": 175.5
+            }
+          },
+          {
+            "kpi": "uptime",
+            "left": 32,
+            "right": 358,
+            "valueRow": {
+              "height": 19,
+              "bottom": 272
+            },
+            "inlineSub": null,
+            "lowAvailability": {
+              "top": 260,
+              "bottom": 271,
+              "left": 103.66
+            },
+            "chart": {
+              "left": 221.09,
+              "right": 358,
+              "top": 241.5
+            }
+          },
+          {
+            "kpi": "rate",
+            "left": 32,
+            "right": 358,
+            "valueRow": {
+              "height": 44,
+              "bottom": 363
+            },
+            "inlineSub": null,
+            "lowAvailability": null,
+            "chart": {
+              "left": 221.09,
+              "right": 358,
+              "top": 320
+            }
+          },
+          {
+            "kpi": "traffic",
+            "left": 32,
+            "right": 358,
+            "valueRow": {
+              "height": 32,
+              "bottom": 442
+            },
+            "inlineSub": {
+              "top": 431,
+              "bottom": 442,
+              "left": 32
+            },
+            "lowAvailability": null,
+            "chart": {
+              "left": 221.09,
+              "right": 358,
+              "top": 405
+            }
+          }
+        ],
+        "statusLabelLeft": 32,
+        "regionBarLeft": 32,
+        "regionBarRight": 358,
+        "lastChartRight": 358
+      },
+      "charts": [
+        {
+          "kind": "latency",
+          "state": "ready",
+          "height": 20,
+          "top": 175.5,
+          "lineSamples": {
+            "startX": 0,
+            "endX": 240,
+            "minY": 2.97,
+            "maxY": 21.17
+          },
+          "gapSamples": null,
+          "gapDashArray": null,
+          "endDots": [
+            {
+              "index": 11,
+              "animationName": "none"
+            }
+          ],
+          "drops": 0,
+          "gapPaths": 0
+        },
+        {
+          "kind": "uptime",
+          "state": "ready",
+          "height": 20,
+          "top": 241.5,
+          "lineSamples": {
+            "startX": 0,
+            "endX": 240,
+            "minY": 1.76,
+            "maxY": 1.76
+          },
+          "gapSamples": null,
+          "gapDashArray": null,
+          "endDots": [
+            {
+              "index": 23,
+              "animationName": "none"
+            }
+          ],
+          "drops": 0,
+          "gapPaths": 0
+        },
+        {
+          "kind": "rate",
+          "state": "ready",
+          "height": 20,
+          "top": 320,
+          "lineSamples": {
+            "startX": 0,
+            "endX": 240,
+            "minY": 2.89,
+            "maxY": 6.53
+          },
+          "gapSamples": null,
+          "gapDashArray": null,
+          "endDots": [
+            {
+              "index": 11,
+              "animationName": "none"
+            },
+            {
+              "index": 11,
+              "animationName": "none"
+            }
+          ],
+          "drops": 0,
+          "gapPaths": 0
+        },
+        {
+          "kind": "traffic",
+          "state": "ready",
+          "height": 20,
+          "top": 405,
+          "lineSamples": {
+            "startX": 0,
+            "endX": 240,
+            "minY": 2.83,
+            "maxY": 21.17
+          },
+          "gapSamples": null,
+          "gapDashArray": null,
+          "endDots": [
+            {
+              "index": 11,
+              "animationName": "none"
+            }
+          ],
+          "drops": 0,
+          "gapPaths": 0
+        }
+      ],
+      "regionGap": 20,
+      "regionSegments": [
+        {
+          "continent": "AS",
+          "status": "online",
+          "online": 6,
+          "total": 6,
+          "width": 130.39,
+          "color": "oklab(0.424 -0.0151355 -0.198424 / 0.85)",
+          "ramp": 0.85,
+          "borderRightWidth": 2,
+          "title": "亚洲 6/6 · 正常"
+        },
+        {
+          "continent": "EU",
+          "status": "online",
+          "online": 4,
+          "total": 4,
+          "width": 86.92,
+          "color": "oklab(0.424 -0.0151355 -0.198424 / 0.65)",
+          "ramp": 0.65,
+          "borderRightWidth": 2,
+          "title": "欧洲 4/4 · 正常"
+        },
+        {
+          "continent": "NA",
+          "status": "online",
+          "online": 3,
+          "total": 3,
+          "width": 65.19,
+          "color": "oklab(0.424 -0.0151355 -0.198424 / 0.5)",
+          "ramp": 0.5,
+          "borderRightWidth": 2,
+          "title": "北美洲 3/3 · 正常"
+        },
+        {
+          "continent": "SA",
+          "status": "online",
+          "online": 1,
+          "total": 1,
+          "width": 21.72,
+          "color": "oklab(0.424 -0.0151355 -0.198424 / 0.38)",
+          "ramp": 0.38,
+          "borderRightWidth": 2,
+          "title": "南美洲 1/1 · 正常"
+        },
+        {
+          "continent": "OC",
+          "status": "online",
+          "online": 1,
+          "total": 1,
+          "width": 21.72,
+          "color": "oklab(0.424 -0.0151355 -0.198424 / 0.26)",
+          "ramp": 0.26,
+          "borderRightWidth": 0,
+          "title": "大洋洲 1/1 · 正常"
         }
       ],
       "traffic": {
         "value": {
           "left": 32,
-          "top": 477.59,
+          "top": 410,
           "right": 91.94,
-          "bottom": 496.59,
+          "bottom": 429,
           "width": 59.94,
           "height": 19,
-          "centerY": 487.09,
+          "centerX": 61.97,
+          "centerY": 419.5,
           "color": "oklch(0.253 0.03 267.4)",
           "fontSize": 19,
           "fontWeight": "700",
           "alignItems": "baseline",
           "text": "28.8GB"
         },
-        "inlineSub": {
-          "left": 32,
-          "top": 498.59,
-          "right": 186.48,
-          "bottom": 509.59,
-          "width": 154.48,
-          "height": 11,
-          "centerY": 504.09,
-          "color": "oklch(0.52 0.035 265.1)",
-          "fontSize": 11,
-          "text": "累计 151 GB·较本月日均 -5%",
-          "insideValueRow": true
-        },
         "subvalue": {
           "left": 32,
-          "top": 498.59,
+          "top": 431,
           "right": 94.48,
-          "bottom": 509.59,
+          "bottom": 442,
           "width": 62.48,
           "height": 11,
-          "centerY": 504.09,
+          "centerX": 63.24,
+          "centerY": 436.5,
           "text": "累计 151 GB",
           "whiteSpace": "nowrap"
         },
         "delta": {
-          "left": 108.7,
-          "top": 498.59,
-          "right": 186.48,
-          "bottom": 509.59,
-          "width": 77.78,
+          "left": 104.7,
+          "top": 431,
+          "right": 194.48,
+          "bottom": 442,
+          "width": 89.78,
           "height": 11,
-          "centerY": 504.09,
+          "centerX": 149.59,
+          "centerY": 436.5,
           "text": "较本月日均 -5%",
-          "whiteSpace": "nowrap"
+          "tone": "down",
+          "direction": "down",
+          "arrowColor": "oklch(0.52 0.035 265.1)"
         }
       },
       "lowAvailability": {
-        "left": 109.66,
-        "top": 296.09,
-        "right": 193.02,
-        "bottom": 307.09,
-        "width": 83.36,
+        "left": 103.66,
+        "top": 260,
+        "right": 187.3,
+        "bottom": 271,
+        "width": 83.64,
         "height": 11,
-        "centerY": 301.59,
+        "centerX": 145.48,
+        "centerY": 265.5,
         "text": "5 台可用率偏低",
         "color": "oklch(0.52 0.035 265.1)",
         "background": "rgba(0, 0, 0, 0)",
         "border": "0px",
+        "title": "5 台可用率偏低",
         "count": 5
+      },
+      "subAlignment": {
+        "valueTop": [
+          253,
+          410
+        ],
+        "subTop": [
+          260,
+          431
+        ]
+      }
+    },
+    "hero-edge-1440-dark": {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "scrollWidth": 1440,
+      "theme": "dark",
+      "card": {
+        "left": 44,
+        "top": 81,
+        "right": 1110,
+        "bottom": 285,
+        "width": 1066,
+        "height": 204,
+        "centerX": 577,
+        "centerY": 183
+      },
+      "status": {
+        "verdict": "all-online",
+        "text": "全部正常",
+        "fontSize": 13,
+        "fontWeight": "600",
+        "background": "oklab(0.73 -0.141272 0.0751154 / 0.1)",
+        "color": "oklch(0.73 0.16 152)",
+        "iconCount": 1,
+        "kind": null,
+        "online": null,
+        "abnormal": null,
+        "offline": null,
+        "total": null,
+        "lowAvailability": null,
+        "badgeCount": 0
+      },
+      "counts": [
+        {
+          "kind": "online",
+          "value": 15,
+          "text": "15在线",
+          "numberFontWeight": "600",
+          "labelColor": "oklch(0.7 0.015 285)"
+        },
+        {
+          "kind": "abnormal",
+          "value": 0,
+          "text": "0降级",
+          "numberFontWeight": "600",
+          "labelColor": "oklch(0.7 0.015 285)"
+        },
+        {
+          "kind": "offline",
+          "value": 0,
+          "text": "0离线",
+          "numberFontWeight": "600",
+          "labelColor": "oklch(0.7 0.015 285)"
+        }
+      ],
+      "regionBar": {
+        "left": 60,
+        "top": 265,
+        "right": 1062,
+        "bottom": 269,
+        "width": 1002,
+        "height": 4,
+        "centerX": 561,
+        "centerY": 267,
+        "radius": "3.35544e+07px"
+      },
+      "regionTitle": {
+        "left": 60
+      },
+      "regionHint": {
+        "left": 1038,
+        "top": 239,
+        "right": 1062,
+        "bottom": 263,
+        "width": 24,
+        "height": 24,
+        "centerX": 1050,
+        "centerY": 251,
+        "aria": "拖拽旋转 · 悬停查看",
+        "insideRegionHeader": true,
+        "insideGlobeFrame": false,
+        "placement": "region-row"
+      },
+      "regionLabels": [
+        {
+          "continent": "AS",
+          "status": "online",
+          "online": 6,
+          "total": 6,
+          "text": "亚洲6/6",
+          "title": "亚洲 6/6 · 正常",
+          "aria": "亚洲：在线 6 / 共 6 台，正常",
+          "ramp": 0.85,
+          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": null,
+          "offlineColor": null,
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "6/6",
+          "whiteSpace": "nowrap"
+        },
+        {
+          "continent": "EU",
+          "status": "online",
+          "online": 4,
+          "total": 4,
+          "text": "欧洲4/4",
+          "title": "欧洲 4/4 · 正常",
+          "aria": "欧洲：在线 4 / 共 4 台，正常",
+          "ramp": 0.65,
+          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": null,
+          "offlineColor": null,
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "4/4",
+          "whiteSpace": "nowrap"
+        },
+        {
+          "continent": "NA",
+          "status": "online",
+          "online": 3,
+          "total": 3,
+          "text": "北美洲3/3",
+          "title": "北美洲 3/3 · 正常",
+          "aria": "北美洲：在线 3 / 共 3 台，正常",
+          "ramp": 0.5,
+          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": null,
+          "offlineColor": null,
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "3/3",
+          "whiteSpace": "nowrap"
+        },
+        {
+          "continent": "SA",
+          "status": "online",
+          "online": 1,
+          "total": 1,
+          "text": "南美洲1/1",
+          "title": "南美洲 1/1 · 正常",
+          "aria": "南美洲：在线 1 / 共 1 台，正常",
+          "ramp": 0.38,
+          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": null,
+          "offlineColor": null,
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "1/1",
+          "whiteSpace": "nowrap"
+        },
+        {
+          "continent": "OC",
+          "status": "online",
+          "online": 1,
+          "total": 1,
+          "text": "大洋洲1/1",
+          "title": "大洋洲 1/1 · 正常",
+          "aria": "大洋洲：在线 1 / 共 1 台，正常",
+          "ramp": 0.26,
+          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": null,
+          "offlineColor": null,
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "1/1",
+          "whiteSpace": "nowrap"
+        }
+      ],
+      "headlineGroups": {
+        "row": {
+          "left": 60,
+          "top": 97,
+          "right": 1062,
+          "bottom": 121,
+          "width": 1002,
+          "height": 24,
+          "centerX": 561,
+          "centerY": 109
+        },
+        "status": {
+          "left": 60,
+          "top": 97,
+          "right": 154,
+          "bottom": 121,
+          "width": 94,
+          "height": 24,
+          "centerX": 107,
+          "centerY": 109
+        },
+        "counts": {
+          "left": 170,
+          "top": 100.2,
+          "right": 331.98,
+          "bottom": 117.8,
+          "width": 161.98,
+          "height": 17.59,
+          "centerX": 250.99,
+          "centerY": 109
+        },
+        "busiest": {
+          "left": 898.92,
+          "top": 98,
+          "right": 1062,
+          "bottom": 120,
+          "width": 163.08,
+          "height": 22,
+          "centerX": 980.46,
+          "centerY": 109
+        },
+        "rightmost": "badge"
+      },
+      "alignment": {
+        "columns": [
+          {
+            "kpi": "latency",
+            "left": 60,
+            "right": 271,
+            "valueRow": {
+              "height": 24,
+              "bottom": 183
+            },
+            "inlineSub": null,
+            "lowAvailability": null,
+            "chart": {
+              "left": 60,
+              "right": 271,
+              "top": 199
+            }
+          },
+          {
+            "kpi": "uptime",
+            "left": 311,
+            "right": 522,
+            "valueRow": {
+              "height": 24,
+              "bottom": 183
+            },
+            "inlineSub": null,
+            "lowAvailability": null,
+            "chart": {
+              "left": 311,
+              "right": 522,
+              "top": 199
+            }
+          },
+          {
+            "kpi": "rate",
+            "left": 562,
+            "right": 773,
+            "valueRow": {
+              "height": 24,
+              "bottom": 183
+            },
+            "inlineSub": null,
+            "lowAvailability": null,
+            "chart": {
+              "left": 562,
+              "right": 773,
+              "top": 199
+            }
+          },
+          {
+            "kpi": "traffic",
+            "left": 813,
+            "right": 1062,
+            "valueRow": {
+              "height": 24,
+              "bottom": 183
+            },
+            "inlineSub": {
+              "top": 170,
+              "bottom": 181,
+              "left": 889.66
+            },
+            "lowAvailability": null,
+            "chart": {
+              "left": 813,
+              "right": 1062,
+              "top": 199
+            }
+          }
+        ],
+        "statusLabelLeft": 60,
+        "regionBarLeft": 60,
+        "regionBarRight": 1062,
+        "lastChartRight": 1062
+      },
+      "charts": [
+        {
+          "kind": "latency",
+          "state": "ready",
+          "height": 24,
+          "top": 199,
+          "lineSamples": {
+            "startX": 43.64,
+            "endX": 196.36,
+            "minY": 2.84,
+            "maxY": 21.17
+          },
+          "gapSamples": null,
+          "gapDashArray": null,
+          "endDots": [],
+          "drops": 0,
+          "gapPaths": 0
+        },
+        {
+          "kind": "uptime",
+          "state": "ready",
+          "height": 24,
+          "top": 199,
+          "lineSamples": {
+            "startX": 0,
+            "endX": 240,
+            "minY": 1.04,
+            "maxY": 1.04
+          },
+          "gapSamples": null,
+          "gapDashArray": null,
+          "endDots": [
+            {
+              "index": 23,
+              "animationName": "none"
+            }
+          ],
+          "drops": 0,
+          "gapPaths": 0
+        },
+        {
+          "kind": "rate",
+          "state": "ready",
+          "height": 24,
+          "top": 199,
+          "lineSamples": {
+            "startX": 43.64,
+            "endX": 196.36,
+            "minY": 2.83,
+            "maxY": 6.45
+          },
+          "gapSamples": null,
+          "gapDashArray": null,
+          "endDots": [
+            {
+              "index": 11,
+              "animationName": "none"
+            }
+          ],
+          "drops": 0,
+          "gapPaths": 0
+        },
+        {
+          "kind": "traffic",
+          "state": "ready",
+          "height": 24,
+          "top": 199,
+          "lineSamples": {
+            "startX": 0,
+            "endX": 240,
+            "minY": 2.83,
+            "maxY": 21.17
+          },
+          "gapSamples": null,
+          "gapDashArray": null,
+          "endDots": [
+            {
+              "index": 11,
+              "animationName": "none"
+            }
+          ],
+          "drops": 0,
+          "gapPaths": 0
+        }
+      ],
+      "regionGap": 20,
+      "regionSegments": [
+        {
+          "continent": "AS",
+          "status": "online",
+          "online": 6,
+          "total": 6,
+          "width": 400.8,
+          "color": "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
+          "ramp": 0.85,
+          "borderRightWidth": 2,
+          "title": "亚洲 6/6 · 正常"
+        },
+        {
+          "continent": "EU",
+          "status": "online",
+          "online": 4,
+          "total": 4,
+          "width": 267.19,
+          "color": "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
+          "ramp": 0.65,
+          "borderRightWidth": 2,
+          "title": "欧洲 4/4 · 正常"
+        },
+        {
+          "continent": "NA",
+          "status": "online",
+          "online": 3,
+          "total": 3,
+          "width": 200.39,
+          "color": "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
+          "ramp": 0.5,
+          "borderRightWidth": 2,
+          "title": "北美洲 3/3 · 正常"
+        },
+        {
+          "continent": "SA",
+          "status": "online",
+          "online": 1,
+          "total": 1,
+          "width": 66.8,
+          "color": "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
+          "ramp": 0.38,
+          "borderRightWidth": 2,
+          "title": "南美洲 1/1 · 正常"
+        },
+        {
+          "continent": "OC",
+          "status": "online",
+          "online": 1,
+          "total": 1,
+          "width": 66.8,
+          "color": "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
+          "ramp": 0.26,
+          "borderRightWidth": 0,
+          "title": "大洋洲 1/1 · 正常"
+        }
+      ],
+      "traffic": {
+        "value": {
+          "left": 813,
+          "top": 159,
+          "right": 883.66,
+          "bottom": 183,
+          "width": 70.66,
+          "height": 24,
+          "centerX": 848.33,
+          "centerY": 171,
+          "color": "oklch(0.965 0.003 285)",
+          "fontSize": 24,
+          "fontWeight": "700",
+          "alignItems": "baseline",
+          "text": "28.8GB"
+        },
+        "subvalue": {
+          "left": 889.66,
+          "top": 170,
+          "right": 952.14,
+          "bottom": 181,
+          "width": 62.48,
+          "height": 11,
+          "centerX": 920.9,
+          "centerY": 175.5,
+          "text": "累计 151 GB",
+          "whiteSpace": "nowrap"
+        },
+        "delta": {
+          "left": 962.36,
+          "top": 170,
+          "right": 1052.14,
+          "bottom": 181,
+          "width": 89.78,
+          "height": 11,
+          "centerX": 1007.25,
+          "centerY": 175.5,
+          "text": "较本月日均 -5%",
+          "tone": "down",
+          "direction": "down",
+          "arrowColor": "oklch(0.7 0.015 285)"
+        }
+      },
+      "lowAvailability": null,
+      "subAlignment": {
+        "valueTop": [
+          159,
+          159
+        ],
+        "subTop": [
+          null,
+          170
+        ]
       }
     },
     "hero-partial-1440-dark-reduced-motion": {
@@ -2682,6 +4555,17 @@
         "height": 900
       },
       "scrollWidth": 1440,
+      "theme": "dark",
+      "card": {
+        "left": 44,
+        "top": 81,
+        "right": 1110,
+        "bottom": 285,
+        "width": 1066,
+        "height": 204,
+        "centerX": 577,
+        "centerY": 183
+      },
       "status": {
         "verdict": "partial",
         "text": "部分节点异常",
@@ -2689,8 +4573,6 @@
         "fontWeight": "600",
         "background": "oklab(0.82 0.0277837 0.157569 / 0.1)",
         "color": "oklch(0.82 0.16 80)",
-        "borderColor": "oklab(0.82 0.0277837 0.157569 / 0.25)",
-        "borderRadius": "12px",
         "iconCount": 1,
         "kind": null,
         "online": null,
@@ -2704,131 +4586,288 @@
         {
           "kind": "online",
           "value": 8,
-          "share": 0.533333,
           "text": "8在线",
-          "numberFontSize": 12,
           "numberFontWeight": "600",
           "labelColor": "oklch(0.7 0.015 285)"
         },
         {
           "kind": "abnormal",
           "value": 2,
-          "share": 0.133333,
           "text": "2降级",
-          "numberFontSize": 12,
           "numberFontWeight": "600",
           "labelColor": "oklch(0.7 0.015 285)"
         },
         {
           "kind": "offline",
           "value": 5,
-          "share": 0.333333,
           "text": "5离线",
-          "numberFontSize": 12,
           "numberFontWeight": "600",
           "labelColor": "oklch(0.7 0.015 285)"
         }
       ],
-      "statusBar": {
-        "width": 154.5,
-        "height": 6,
-        "borderRadius": "3.35544e+07px",
-        "aria": "在线 8，降级 2，离线 5",
-        "segments": [
-          {
-            "kind": "online",
-            "value": 8,
-            "share": 0.533333,
-            "width": 81.34,
-            "color": "rgb(16, 185, 129)",
-            "title": "8 在线"
-          },
-          {
-            "kind": "abnormal",
-            "value": 2,
-            "share": 0.133333,
-            "width": 20.33,
-            "color": "rgb(245, 158, 11)",
-            "title": "2 降级"
-          },
-          {
-            "kind": "offline",
-            "value": 5,
-            "share": 0.333333,
-            "width": 50.83,
-            "color": "rgb(239, 68, 68)",
-            "title": "5 离线"
-          }
-        ]
-      },
-      "grid": {
+      "regionBar": {
         "left": 60,
+        "top": 265,
         "right": 1062,
+        "bottom": 269,
         "width": 1002,
-        "paddingLeft": 28,
-        "paddingRight": 28,
-        "columnGap": 40
+        "height": 4,
+        "centerX": 561,
+        "centerY": 267,
+        "radius": "3.35544e+07px"
       },
-      "units": [
+      "regionTitle": {
+        "left": 60
+      },
+      "regionHint": {
+        "left": 1038,
+        "top": 239,
+        "right": 1062,
+        "bottom": 263,
+        "width": 24,
+        "height": 24,
+        "centerX": 1050,
+        "centerY": 251,
+        "aria": "拖拽旋转 · 悬停查看",
+        "insideRegionHeader": true,
+        "insideGlobeFrame": false,
+        "placement": "region-row"
+      },
+      "regionLabels": [
         {
-          "kpi": "latency",
-          "value": {
-            "fontSize": 24,
-            "fontWeight": "700",
-            "centerY": 176.59
-          },
-          "unit": {
-            "fontSize": 11,
-            "centerY": 181.09,
-            "parentAlignItems": "baseline"
-          }
+          "continent": "AS",
+          "status": "partial",
+          "online": 4,
+          "total": 6,
+          "text": "亚洲4/62 离线1 降级",
+          "title": "亚洲 4/6 · 异常",
+          "aria": "亚洲：在线 4 / 共 6 台，异常 · 2 离线 · 1 降级",
+          "ramp": 0.85,
+          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": "2 离线",
+          "offlineColor": "oklch(0.62 0.2 25)",
+          "degradedText": "1 降级",
+          "degradedColor": "oklch(0.82 0.16 80)",
+          "countText": "4/6",
+          "whiteSpace": "nowrap"
         },
         {
-          "kpi": "uptime",
-          "value": {
-            "fontSize": 24,
-            "fontWeight": "700",
-            "centerY": 176.59
-          },
-          "unit": {
-            "fontSize": 11,
-            "centerY": 181.09,
-            "parentAlignItems": "baseline"
-          }
+          "continent": "EU",
+          "status": "partial",
+          "online": 3,
+          "total": 4,
+          "text": "欧洲3/41 离线",
+          "title": "欧洲 3/4 · 异常",
+          "aria": "欧洲：在线 3 / 共 4 台，异常 · 1 离线",
+          "ramp": 0.65,
+          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": "1 离线",
+          "offlineColor": "oklch(0.62 0.2 25)",
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "3/4",
+          "whiteSpace": "nowrap"
         },
         {
-          "kpi": "rate",
-          "value": {
-            "fontSize": 20,
-            "fontWeight": "700",
-            "centerY": 174.59
-          },
-          "unit": {
-            "fontSize": 11,
-            "centerY": 178.09,
-            "parentAlignItems": "baseline"
-          }
+          "continent": "NA",
+          "status": "partial",
+          "online": 2,
+          "total": 3,
+          "text": "北美洲2/31 离线1 降级",
+          "title": "北美洲 2/3 · 异常",
+          "aria": "北美洲：在线 2 / 共 3 台，异常 · 1 离线 · 1 降级",
+          "ramp": 0.5,
+          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": "1 离线",
+          "offlineColor": "oklch(0.62 0.2 25)",
+          "degradedText": "1 降级",
+          "degradedColor": "oklch(0.82 0.16 80)",
+          "countText": "2/3",
+          "whiteSpace": "nowrap"
         },
         {
-          "kpi": "traffic",
-          "value": {
-            "fontSize": 24,
-            "fontWeight": "700",
-            "centerY": 176.59
-          },
-          "unit": {
-            "fontSize": 11,
-            "centerY": 181.09,
-            "parentAlignItems": "baseline"
-          }
+          "continent": "SA",
+          "status": "online",
+          "online": 1,
+          "total": 1,
+          "text": "南美洲1/1",
+          "title": "南美洲 1/1 · 正常",
+          "aria": "南美洲：在线 1 / 共 1 台，正常",
+          "ramp": 0.38,
+          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": null,
+          "offlineColor": null,
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "1/1",
+          "whiteSpace": "nowrap"
+        },
+        {
+          "continent": "OC",
+          "status": "offline",
+          "online": 0,
+          "total": 1,
+          "text": "大洋洲0/11 离线",
+          "title": "大洋洲 0/1 · 离线",
+          "aria": "大洋洲：在线 0 / 共 1 台，离线 · 1 离线",
+          "ramp": 0.26,
+          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
+          "swatchWidth": 8,
+          "statusDotCount": 0,
+          "offlineText": "1 离线",
+          "offlineColor": "oklch(0.62 0.2 25)",
+          "degradedText": null,
+          "degradedColor": null,
+          "countText": "0/1",
+          "whiteSpace": "nowrap"
         }
       ],
+      "headlineGroups": {
+        "row": {
+          "left": 60,
+          "top": 97,
+          "right": 1062,
+          "bottom": 121,
+          "width": 1002,
+          "height": 24,
+          "centerX": 561,
+          "centerY": 109
+        },
+        "status": {
+          "left": 60,
+          "top": 97,
+          "right": 180,
+          "bottom": 121,
+          "width": 120,
+          "height": 24,
+          "centerX": 120,
+          "centerY": 109
+        },
+        "counts": {
+          "left": 196,
+          "top": 100.2,
+          "right": 350.5,
+          "bottom": 117.8,
+          "width": 154.5,
+          "height": 17.59,
+          "centerX": 273.25,
+          "centerY": 109
+        },
+        "busiest": {
+          "left": 898.92,
+          "top": 98,
+          "right": 1062,
+          "bottom": 120,
+          "width": 163.08,
+          "height": 22,
+          "centerX": 980.46,
+          "centerY": 109
+        },
+        "rightmost": "badge"
+      },
+      "alignment": {
+        "columns": [
+          {
+            "kpi": "latency",
+            "left": 60,
+            "right": 271,
+            "valueRow": {
+              "height": 24,
+              "bottom": 183
+            },
+            "inlineSub": null,
+            "lowAvailability": null,
+            "chart": {
+              "left": 60,
+              "right": 271,
+              "top": 199
+            }
+          },
+          {
+            "kpi": "uptime",
+            "left": 311,
+            "right": 522,
+            "valueRow": {
+              "height": 24,
+              "bottom": 183
+            },
+            "inlineSub": null,
+            "lowAvailability": null,
+            "chart": {
+              "left": 311,
+              "right": 522,
+              "top": 199
+            }
+          },
+          {
+            "kpi": "rate",
+            "left": 562,
+            "right": 773,
+            "valueRow": {
+              "height": 24,
+              "bottom": 183
+            },
+            "inlineSub": null,
+            "lowAvailability": null,
+            "chart": {
+              "left": 562,
+              "right": 773,
+              "top": 199
+            }
+          },
+          {
+            "kpi": "traffic",
+            "left": 813,
+            "right": 1062,
+            "valueRow": {
+              "height": 24,
+              "bottom": 183
+            },
+            "inlineSub": {
+              "top": 170,
+              "bottom": 181,
+              "left": 889.66
+            },
+            "lowAvailability": null,
+            "chart": {
+              "left": 813,
+              "right": 1062,
+              "top": 199
+            }
+          }
+        ],
+        "statusLabelLeft": 60,
+        "regionBarLeft": 60,
+        "regionBarRight": 1062,
+        "lastChartRight": 1062
+      },
       "charts": [
         {
           "kind": "latency",
           "state": "ready",
           "height": 24,
-          "top": 216.59,
+          "top": 199,
+          "lineSamples": {
+            "startX": 43.64,
+            "endX": 240,
+            "minY": 2.86,
+            "maxY": 21.05
+          },
+          "gapSamples": {
+            "startX": 65.45,
+            "endX": 130.91,
+            "minY": 2.83,
+            "maxY": 5.89
+          },
+          "gapDashArray": "3px, 3px",
           "endDots": [
             {
               "index": 11,
@@ -2842,7 +4881,15 @@
           "kind": "uptime",
           "state": "ready",
           "height": 24,
-          "top": 216.59,
+          "top": 199,
+          "lineSamples": {
+            "startX": 0,
+            "endX": 240,
+            "minY": 1.04,
+            "maxY": 10.9
+          },
+          "gapSamples": null,
+          "gapDashArray": null,
           "endDots": [
             {
               "index": 23,
@@ -2856,7 +4903,20 @@
           "kind": "rate",
           "state": "ready",
           "height": 24,
-          "top": 216.59,
+          "top": 199,
+          "lineSamples": {
+            "startX": 0,
+            "endX": 240,
+            "minY": 2.83,
+            "maxY": 6.42
+          },
+          "gapSamples": {
+            "startX": 130.91,
+            "endX": 196.36,
+            "minY": 3.77,
+            "maxY": 5.06
+          },
+          "gapDashArray": "3px, 3px",
           "endDots": [
             {
               "index": 11,
@@ -2874,7 +4934,15 @@
           "kind": "traffic",
           "state": "ready",
           "height": 24,
-          "top": 216.59,
+          "top": 199,
+          "lineSamples": {
+            "startX": 0,
+            "endX": 240,
+            "minY": 2.83,
+            "maxY": 21.17
+          },
+          "gapSamples": null,
+          "gapDashArray": null,
           "endDots": [
             {
               "index": 11,
@@ -2895,7 +4963,7 @@
           "width": 400.8,
           "color": "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
           "ramp": 0.85,
-          "borderRightWidth": 1,
+          "borderRightWidth": 2,
           "title": "亚洲 4/6 · 异常"
         },
         {
@@ -2906,7 +4974,7 @@
           "width": 267.19,
           "color": "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
           "ramp": 0.65,
-          "borderRightWidth": 1,
+          "borderRightWidth": 2,
           "title": "欧洲 3/4 · 异常"
         },
         {
@@ -2917,7 +4985,7 @@
           "width": 200.39,
           "color": "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
           "ramp": 0.5,
-          "borderRightWidth": 1,
+          "borderRightWidth": 2,
           "title": "北美洲 2/3 · 异常"
         },
         {
@@ -2928,7 +4996,7 @@
           "width": 66.8,
           "color": "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
           "ramp": 0.38,
-          "borderRightWidth": 1,
+          "borderRightWidth": 2,
           "title": "南美洲 1/1 · 正常"
         },
         {
@@ -2943,135 +5011,60 @@
           "title": "大洋洲 0/1 · 离线"
         }
       ],
-      "regionLabels": [
-        {
-          "continent": "AS",
-          "status": "partial",
-          "online": 4,
-          "total": 6,
-          "text": "亚洲4/6",
-          "title": "亚洲 4/6 · 异常",
-          "aria": "亚洲：在线 4 / 共 6 台，异常",
-          "ramp": 0.85,
-          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.85)",
-          "swatchWidth": 8,
-          "statusDotColor": "rgb(245, 158, 11)",
-          "statusDotWidth": 6,
-          "countText": "4/6"
-        },
-        {
-          "continent": "EU",
-          "status": "partial",
-          "online": 3,
-          "total": 4,
-          "text": "欧洲3/4",
-          "title": "欧洲 3/4 · 异常",
-          "aria": "欧洲：在线 3 / 共 4 台，异常",
-          "ramp": 0.65,
-          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.65)",
-          "swatchWidth": 8,
-          "statusDotColor": "rgb(245, 158, 11)",
-          "statusDotWidth": 6,
-          "countText": "3/4"
-        },
-        {
-          "continent": "NA",
-          "status": "partial",
-          "online": 2,
-          "total": 3,
-          "text": "北美洲2/3",
-          "title": "北美洲 2/3 · 异常",
-          "aria": "北美洲：在线 2 / 共 3 台，异常",
-          "ramp": 0.5,
-          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.5)",
-          "swatchWidth": 8,
-          "statusDotColor": "rgb(245, 158, 11)",
-          "statusDotWidth": 6,
-          "countText": "2/3"
-        },
-        {
-          "continent": "SA",
-          "status": "online",
-          "online": 1,
-          "total": 1,
-          "text": "南美洲1/1",
-          "title": "南美洲 1/1 · 正常",
-          "aria": "南美洲：在线 1 / 共 1 台，正常",
-          "ramp": 0.38,
-          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.38)",
-          "swatchWidth": 8,
-          "statusDotColor": "rgb(16, 185, 129)",
-          "statusDotWidth": 6,
-          "countText": "1/1"
-        },
-        {
-          "continent": "OC",
-          "status": "offline",
-          "online": 0,
-          "total": 1,
-          "text": "大洋洲0/1",
-          "title": "大洋洲 0/1 · 离线",
-          "aria": "大洋洲：在线 0 / 共 1 台，离线",
-          "ramp": 0.26,
-          "swatchColor": "oklab(0.662 -0.0168454 -0.178206 / 0.26)",
-          "swatchWidth": 8,
-          "statusDotColor": "rgb(239, 68, 68)",
-          "statusDotWidth": 6,
-          "countText": "0/1"
-        }
-      ],
       "traffic": {
         "value": {
-          "left": 800.81,
-          "top": 164.59,
-          "right": 871.47,
-          "bottom": 188.59,
+          "left": 813,
+          "top": 159,
+          "right": 883.66,
+          "bottom": 183,
           "width": 70.66,
           "height": 24,
-          "centerY": 176.59,
+          "centerX": 848.33,
+          "centerY": 171,
           "color": "oklch(0.965 0.003 285)",
           "fontSize": 24,
           "fontWeight": "700",
           "alignItems": "baseline",
           "text": "28.8GB"
         },
-        "inlineSub": {
-          "left": 879.47,
-          "top": 175.59,
-          "right": 1033.95,
-          "bottom": 186.59,
-          "width": 154.48,
-          "height": 11,
-          "centerY": 181.09,
-          "color": "oklch(0.7 0.015 285)",
-          "fontSize": 11,
-          "text": "累计 151 GB·较本月日均 -5%",
-          "insideValueRow": true
-        },
         "subvalue": {
-          "left": 879.47,
-          "top": 175.59,
-          "right": 941.95,
-          "bottom": 186.59,
+          "left": 889.66,
+          "top": 170,
+          "right": 952.14,
+          "bottom": 181,
           "width": 62.48,
           "height": 11,
-          "centerY": 181.09,
+          "centerX": 920.9,
+          "centerY": 175.5,
           "text": "累计 151 GB",
           "whiteSpace": "nowrap"
         },
         "delta": {
-          "left": 956.17,
-          "top": 175.59,
-          "right": 1033.95,
-          "bottom": 186.59,
-          "width": 77.78,
+          "left": 962.36,
+          "top": 170,
+          "right": 1052.14,
+          "bottom": 181,
+          "width": 89.78,
           "height": 11,
-          "centerY": 181.09,
+          "centerX": 1007.25,
+          "centerY": 175.5,
           "text": "较本月日均 -5%",
-          "whiteSpace": "nowrap"
+          "tone": "down",
+          "direction": "down",
+          "arrowColor": "oklch(0.7 0.015 285)"
         }
       },
-      "lowAvailability": null
+      "lowAvailability": null,
+      "subAlignment": {
+        "valueTop": [
+          159,
+          159
+        ],
+        "subTop": [
+          null,
+          170
+        ]
+      }
     }
   }
 }
