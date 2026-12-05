@@ -7,7 +7,7 @@
 宽 **240px**。卡片背景 0–58% 实色，58% → 78%
 平滑降到 70% 卡片色，78% → 92% 降到 30%，100% 全透明；1px 边框改由
 `::before` 描边并加 60% → 100% 的水平遮罩，右端没有硬线。卡片里的四列
-KPI 等分铺满内容宽度，列距 40px，趋势图随列宽变长。
+KPI 前三列等分、流量列 1.18 倍铺满内容宽度，列距 40px，趋势图随列宽变长。
 地球不套卡片、无边框、无底色，只保留一层 primary 的极淡径向光晕（opacity 0.07）；
 `<lg` 时地球落到卡片下方：390 下 200px，`sm` 起 240px。
 四列 KPI 之间在 ≥md 时各有 1 条 **1px** 的 `border/60` 伪元素竖线（共 3 条，
@@ -19,9 +19,9 @@ KPI 等分铺满内容宽度，列距 40px，趋势图随列宽变长。
 最长连续「1px 边线」**0px**（四档都是 0）。
 卡片—地球交界（card.right）±40px 内相邻列最大色差：暗
 **1**、亮 **1**（要求 ≤2）。
-渐隐区里的大洲标签文字最低对比度：暗 **亚洲9/13 7.03:1**、亮
-**亚洲9/13 5.5:1**；流量数值 / 单位 / 副行 / delta 最低：暗
-**unit 7.13:1**、亮 **delta 4.86:1**。
+渐隐区里的大洲标签文字最低对比度：暗 **亚洲9/134 离线1 降级 7.03:1**、亮
+**大洋洲1/11 降级 5.47:1**；流量数值 / 单位 / 副行 / delta 最低：暗
+**unit 7.13:1**、亮 **unit 5.23:1**。
 可见交界处的 3x 特写：`fade-seam-1440-dark.png` / `fade-seam-1440-light.png`。
 
 节点按状态着色（绿 = 全部在线、黄 = 部分离线、红 = 全部离线），
@@ -30,19 +30,26 @@ foreground 48%、亮色中性点合成约 #a7adba；中性陆地 0.48、有节�
 自转 **0.08 rad/s**（约 78.5 秒一圈），首帧面向节点最多的大洲。悬停给出
 国家名 + 状态 Badge（绿 / 黄 / 红）、极淡分隔线、总 / 在线 / 离线与最多
 3 个节点名（两列小 tag），没有点击行为。
-图例收成球右下角的 **24px 圆形 `?`** 按钮（ghost、muted 图标、无可见文案）：
-距球框右 / 下各 **8px**，240px 地球下圆按钮外缘到球面点阵 **10.42px**
-（8–12 区间）；悬停 / 键盘聚焦才展开 tooltip，逐行给出绿 / 黄 / 红三档。
-390 同样 24px，不遮挡点阵、不越出球框。
+图例说明入口是「地区分布」第一行行末的 **24px 圆形 `?`** 按钮（ghost、
+muted 图标、无可见文案），右缘与地区分布行对齐，不再压在地球点阵上；
+悬停 / 键盘聚焦才展开 tooltip，逐行给出绿 / 黄 / 红三档。390 同样 24px。
+
+KPI 上方是状态行：**定性标签**（图标 + 一句话：部分节点异常 / 全部正常 /
+全部离线，淡色底 + 同色文字）后跟 **分色计数**（`在线 / 降级 / 离线`，
+三项计数常驻、含 0）。重做后**没有胶囊外壳、没有分隔线、没有状态点**，
+也没有旧的在线占比比例条（DOM 里断言其不存在）；低可用率「N 台可用率偏低」
+是「24h 可用率」数字**右侧同行**的 11px muted 副标（warning 小点），
+不再作为状态行里的红色徽章。
 
 KPI 下方是「地区分布」，**文字与条彻底分离**：第一行是标题 + 图例
-tags（`● 亚洲 10/13  ● 北美 0/1  ● 其他 0/1` 这种形态），tag 宽度由内容
-决定，不再按段宽对齐，390 下自然换行、不压条也不溢出；第二行才是 **4px 高**、
-整宽、圆角的堆叠条。条按节点数降序排列，每段宽度 = 该大洲节点占比
-（误差 ≤1%），段色 = **品牌色阶**（`--primary` 的 0.85 / 0.65 / 0.5 /
-0.38 / 0.26 / 0.18，按段序递减；整条不出现红 / 橙），健康状态只由 tags 的
-**圆点**（success-fill / warning-fill / destructive-fill）和 tooltip 表达，
-段间 **1px** 背景色缝；没有节点的大洲不进聚合、不占宽度，没有国家代码的节点归到
+tags（`▢ 亚洲 10/13  ▢ 北美 0/1 3 离线  ▢ 其他 0/1` 这种形态：中性色块 +
+名称 + 在线/总数，只有该大洲确有离线 / 降级时追加 `N 离线` / `N 降级`
+小字），tag 宽度由内容决定，不再按段宽对齐，390 下自然换行、不压条也不溢出；
+第二行才是 **4px 高**、整宽、圆角的堆叠条。条按节点数降序排列，每段宽度 =
+该大洲节点占比（误差 ≤1%），段色 = **品牌色阶**（`--primary` 的
+0.85 / 0.65 / 0.5 / 0.38 / 0.26 / 0.18，按段序递减；整条不出现红 / 橙），
+健康状态只由 tags 的小字和 tooltip 表达，图例里**不再有状态圆点**；
+段间 **2px** 背景色缝；没有节点的大洲不进聚合、不占宽度，没有国家代码的节点归到
 「其他」。图例 tags 与段双向联动：悬停 tag 高亮对应段，悬停段高亮对应 tag；
 键盘聚焦某段时该段提亮、其余段压到 **0.35**，对应 tag 加粗提亮，tooltip
 从「每个大洲一行」切换成该大洲的国家明细。两种行都是「名称左、数字右
@@ -67,7 +74,7 @@ tags（`● 亚洲 10/13  ● 北美 0/1  ● 其他 0/1` 这种形态），tag 
 ┌─────────────────────────────────────────────────┐┌───────────────┐
 │ KPI 卡片：3 列（1010px）+ 向右 56px 渐隐          ││               │
 │ 结论 + 最高负载 · 四列等分 / 40px 列距           ││ 点阵地球 240px │
-│ 地区分布  亚洲 12/13  欧洲 4/4  …  ← 58% 后淡出 →││   ◉  ?     │
+│ 地区分布  ▢ 亚洲 12/13 ▢ 欧洲 4/4 …        ?    ││               │
 │ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰ 4px 条（整宽）      ││               │
 └─────────────────────────────────────────────────┘└───────────────┘
               └─ 卡片尾部压住球区左缘 40px（地球本身 17px，无硬线）─┘
@@ -84,8 +91,9 @@ itself); the globe owns the last column at a fixed 240×240, centred, and stays
 **240px** wide. The card surface is solid to 58%,
 eases to 70% card colour at 78% and 30% at 92%, and is fully transparent at 100%;
 its 1px border is now a `::before` stroke masked from 60% to 100%, so the right
-end has no hard line. The four KPI tracks split the card's content width evenly
-with a 40px gutter, and the trend charts stretch with them. The globe keeps no card
+end has no hard line. The first three KPI tracks split the card's content width
+evenly and the traffic track is 1.18× wide, with a 40px gutter; the trend charts
+stretch with them. The globe keeps no card
 surface, border or fill — only the faint primary radial glow at opacity 0.07;
 below `lg` it
 drops under the card: 200px at 390 and 240px from `sm`.
@@ -100,9 +108,9 @@ line is **0px** (0 at every viewport). Within
 **1** dark / **1**
 light (target ≤2). The 3x seam close-ups are
 `fade-seam-1440-{dark,light}.png`.
-Lowest region-label contrast in the fade: dark **亚洲9/13 7.03:1**, light
-**亚洲9/13 5.5:1**; lowest traffic value / unit / total / delta
-contrast: dark **unit 7.13:1**, light **delta 4.86:1**.
+Lowest region-label contrast in the fade: dark **亚洲9/134 离线1 降级 7.03:1**, light
+**大洋洲1/11 降级 5.47:1**; lowest traffic value / unit / total / delta
+contrast: dark **unit 7.13:1**, light **unit 5.23:1**.
 
 Nodes are status-coloured (green all online, yellow partially offline, red fully
 offline), **5–10px in diameter** by node count with a **2px** card-coloured ring;
@@ -112,23 +120,33 @@ while countries with nodes stay at **0.9**; auto-spin is **0.08 rad/s** (about
 78.5s per turn) from a first frame facing the busiest continent. Hovering shows
 the country name,
 a status Badge, a hairline separator, total / online / offline and up to three
-node names in a two-column tag grid, with no click. The legend is a **24px round
-`?`** at the globe's bottom-right (ghost, muted icon, no visible copy), inset
-**8px** from the globe box's right / bottom; its outer edge keeps
-**10.42px** from the dot sphere at 240px (within 8–12).
+node names in a two-column tag grid, with no click. The legend hint is a **24px
+round `?`** at the end of the region-distribution row (ghost, muted icon, no
+visible copy), right-aligned with that row and no longer over the globe dots.
 Hover or keyboard focus opens the tooltip listing the green / yellow / red
-meanings; at 390 it stays 24px without covering the dots or leaving the box.
+meanings; it stays 24px at 390.
+
+Above the KPIs sits the status row: a **verdict label** (icon + one sentence:
+partly degraded / all normal / all offline, tinted surface + same-hue text)
+followed by the **colour-coded counts** (online / degraded / offline, with the
+all three counts stay visible even at 0). After the rework there is **no capsule
+shell, no separator and no status dot**, and the old online-ratio bar is gone
+(asserted absent from the DOM). The "N with low availability" note is now an
+11px muted note **beside the uptime percentage on the same baseline** (warning
+dot), not a red badge inside the status row.
 
 A "Regions" block fills the card's lower blank and aggregates by continent.
 **Text and bar are fully separated**: the first row is the title plus legend tags
-(`● Asia 10/13  ● N. Am. 0/1  ● Other 0/1`), sized by their content and never
+(`▢ Asia 10/13  ▢ N. Am. 0/1 3 offline  ▢ Other 0/1`: a neutral swatch + name +
+online/total, with an `N offline` / `N degraded` note only when that continent
+actually has one), sized by their content and never
 aligned to segment widths; at 390 they wrap naturally without covering the bar
 or overflowing. The second row is the **4px** rounded, full-width stacked bar,
 sorted by node count, each segment's width equal to that continent's node share
 (≤1% error), coloured only by the **--primary ramp** (0.85 / 0.65 / 0.5 /
 0.38 / 0.26 / 0.18 by node-count rank; no red or orange in the bar). Health stays
-on the three-colour legend **dots** (success-fill / warning-fill /
-destructive-fill) and in the tooltip; the bar uses **1px** background-coloured seams;
+in the legend's small notes and in the tooltip — the legend no longer draws
+status dots; the bar uses **2px** background-coloured seams;
 continents without nodes never enter the aggregation and take no width, and
 nodes without a country code fall under "Other". Tags and segments link both
 ways: hovering a tag highlights its segment and hovering a segment highlights
@@ -161,17 +179,17 @@ only, and `aria-label` / tooltips are unchanged.
 |---|---|
 | 地球直径 / globe diameter | 240 × 240 px |
 | 页头高度 / hero height | 240 px（≤240） |
-| KPI 卡片 / KPI card | 1066 × 221.19 px |
+| KPI 卡片 / KPI card | 1066 × 204 px |
 | 页头栅格 / hero grid | 326px 326px 326px 326px + 16px |
 | 第 3 张服务器卡右缘 / 3rd server-card right | 1054 px |
 | 卡片右缘 / card right | 1110 px（= 第 3 张卡 + 56px） |
 | 卡片—地球重叠 / card–globe overlap | 40 px（32–48） |
 | 卡片右缘硬线扫描 / right-edge scan | 最大相邻差 0 / 0，最长连续 1px 线 0 / 0 px |
-| 渐隐区大洲标签最低对比度 / region-label contrast | 暗 亚洲9/13 7.03:1 / 亮 亚洲9/13 5.5:1 |
-| 渐隐区流量最低对比度 / traffic contrast | 暗 unit 7.13:1 / 亮 delta 4.86:1 |
+| 渐隐区大洲标签最低对比度 / region-label contrast | 暗 亚洲9/134 离线1 降级 7.03:1 / 亮 大洋洲1/11 降级 5.47:1 |
+| 渐隐区流量最低对比度 / traffic contrast | 暗 unit 7.13:1 / 亮 unit 5.23:1 |
 | 交界 ±40px 相邻列色差 / seam adjacent-column delta | 暗 1 / 亮 1（≤2） |
-| 顶部口径 / headline counts | 部分节点异常15在线2降级7离线（= 筛选 Tab：全部24 / 在线15 / 离线7 / 异常2） |
-| 四图基线 / chart baseline | top 220.19 / bottom 244.19（四图差 0px） |
+| 顶部口径 / headline counts | 部分节点异常15在线2降级7离线（= 筛选 Tab：全部24 / 在线15 / 离线7 / 异常2）；无胶囊 / 状态点 / 比例条 |
+| 四图基线 / chart baseline | top 199 / bottom 223（四图差 0px） |
 | 最忙节点 badge / busiest badge | 最高负载未分组-01(1.96) |
 | 国家节点 / country nodes | 13 |
 | 陆地点阵 / land samples | 6847 |
@@ -179,8 +197,8 @@ only, and `aria-label` / tooltips are unchanged.
 | JP（4 台）/ JP (4 nodes) | 半径 4.5px / 标称直径 9px / 取样 8px |
 | KR（2 台）/ KR (2 nodes) | 半径 3.5px / 标称直径 7px / 取样 6px |
 | HK（1 台）/ HK (1 node) | 半径 2.5px / 标称直径 5px / 取样 3px |
-| 大洲堆叠条 / continent stack | 6 段，条高 4px、宽 1002px；段色为 --primary 0.85→0.18 品牌色阶（无红 / 橙）；图例 tags 6 个（三色圆点 + 名称 + 在线/总数，不按段宽对齐） |
-| 图例 / legend | 球右下角 24px 圆形 `?`（无可见文案），距球框右 / 下 8px，球面间距 10.42px；悬停 tooltip 12px |
+| 大洲堆叠条 / continent stack | 6 段，条高 4px、宽 1002px；段色为 --primary 0.85→0.18 品牌色阶（无红 / 橙）；图例 tags 6 个（中性色块 + 名称 + 在线/总数 + 可选「N 离线 / N 降级」，无状态圆点，不按段宽对齐） |
+| 图例 / legend | 地区分布第一行行末 24px 圆形 `?`（无可见文案，不压地球），右缘与行对齐；悬停 tooltip 12px |
 | 中性点透明度 / neutral dot alpha | 0.48（合成 63, 63, 66，对比度 1.88:1） |
 | 亮区透明度 / lit country alpha | 0.9（亮区对比度 7.34–4.16:1） |
 | 自转 / auto-spin | 0.08 rad/s（78.5s / turn） |
@@ -194,8 +212,9 @@ legend tooltip (zh + en), the continent stack above/below layout (1440 / 390,
 light / dark), its segment and label country-detail hovers, its all-continent
 overview and keyboard focus (1440 / 390, light / dark), the three verdicts at
 1440 / 390 × light / dark (`headline-{partial,normal,offline}-*`), the
-low-availability badge fixture (`headline-low-*`, two rows at 390), the breathing
-status dot and its reduced-motion still (`headline-breath-*` / `headline-reduced-motion-*`),
+low-availability inline note fixture (`headline-low-*`, beside the uptime
+percentage at 390), the static verdict label and its reduced-motion shot
+(`headline-static-*` / `headline-reduced-motion-*`),
 a 12-country fixture showing 8 rows + `+4` (`region-overflow-1440-dark.png`),
 the English page and the reduced-motion still. The `focus-before-*` / `focus-after-*` pair shows the
 globe angle before and after hovering the segment farthest from the current angle;
@@ -207,5 +226,5 @@ state at 1440 / 390 × light / dark, where the header is the only place the
 update time appears (the old note under the hero is gone). `report.json` holds
 every assertion and geometry / pixel reading.
 
-Generated: 2026-11-30T12:57:28.354Z
-Checks: 963/963 passed
+Generated: 2026-12-05T16:33:43.906Z
+Checks: 988/988 passed

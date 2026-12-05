@@ -14,16 +14,20 @@
  * - 卡片背景 0–58% 实色、78% 70%、92% 30%、100% 透明；边框由伪元素
  *   60%→100% 遮罩淡出；像素扫描证明右缘没有连续 1px 硬线、卡片—地球交界
  *   ±40px 内相邻列色差 ≤2；渐隐区大洲标签 / 流量文字对比度 ≥4.5:1；
- * - 地球独立成块（无背景 / 边框 / 环 / 影）；图例收成球右下角 24px 圆形 `?`
- *   按钮（距球框右 / 下各 8px），悬停 / 键盘聚焦展开 tooltip；
+ * - 地球独立成块（无背景 / 边框 / 环 / 影）；图例说明入口是「地区分布」第一行
+ *   行末的 24px 圆形 `?` 按钮（不再压在地球上），悬停 / 键盘聚焦展开 tooltip；
  * - <lg 地球落到卡片下方，390 下 200px；4px 大洲堆叠条改用 --primary 品牌
- *   色阶（0.85→0.18，整条无红 / 橙），健康状态只留在图例圆点与 tooltip；
- *   图例 tags（状态点 + 名称 + 在线/总数）在条上方、不按段宽对齐、
+ *   色阶（0.85→0.18，整条无红 / 橙），健康状态只留在图例小字与 tooltip；
+ *   图例 tags（中性色块 + 名称 + 在线/总数，仅在有离线 / 降级时追加
+ *   `N 离线` / `N 降级` 小字）在条上方、不按段宽对齐，已不再有状态圆点；
  *   tags 与段双向悬停联动；悬停展开国家明细（最多 8 行 + N）；
- * - 顶部胶囊 = 定性结论（部分节点异常 / 全部正常 / 全部离线）+ 分色计数
- *   `● 15 在线  ● 2 降级  ● 7 离线`（异常为 0 时省略降级项）+ 低可用率徽章；
- *   数字与筛选 Tab 一致；三种定性 × 1440/390 × 亮暗各有截图，只有 partial
- *   定性呼吸，reduced-motion 下关闭；最忙节点是 CpuIcon + 最高负载 + 名称 + (load)；
+ * - 顶部状态行 = 定性标签（图标 + 一句话：部分节点异常 / 全部正常 / 全部离线）
+ *   + 分色计数 `● 15 在线  ● 2 降级  ● 7 离线`（三项常驻，含 0）；
+ *   没有胶囊外壳、分隔线、状态点，也没有在线占比比例条（DOM 断言其不存在）；
+ *   数字与筛选 Tab 一致；三种定性 × 1440/390 × 亮暗各有截图；状态行静态，
+ *   reduced-motion 下完全一致；最忙节点是 CpuIcon + 最高负载 + 名称 + (load)；
+ * - 低可用率「N 台可用率偏低」是「24h 可用率」数字右侧的同行副标
+ *   （11px muted + warning 点），不再作为标题行里的红色徽章；
  * - 陆地点阵 / 节点对比度实测（暗色 foreground 48%、亮色中性点合成 #a7adba，
  *   中性 0.48 / 有节点 0.9、自转 0.08 rad/s）；
  * - 陆地点阵 1.5° 采样、节点三档状态色（全在线 / 部分离线 / 全离线）像素取样；
@@ -33,9 +37,9 @@
  * - 空数据（series 全 null + 无 24h 桶）：四张图都画底部虚线基线，整卡只在
  *   第一张空图右下角写一次「数据收集中」；3 个大洲时段宽按 4 : 2 : 2；
  * - 全部离线整页：页头是唯一更新时间（DOM 文本只出现 1 次），hero 不再补
- *   「最近一次更新」；结论由胶囊「全部离线」+ 右侧「无在线节点」表达，
+ *   「最近一次更新」；结论由定性标签「全部离线」+ 右侧「无在线节点」表达，
  *   1440 / 390 × 亮暗各有整页与视口截图；
- * - 右下角提示的 tooltip 中英图例都出现、390 / 768 / 1024 / 1280 无横向溢出；
+ * - 地区分布行末提示的 tooltip 中英图例都出现、390 / 768 / 1024 / 1280 无横向溢出；
  * - 自转（1.5s 两次画布不同）、reduced-motion 静止（两次完全相同）、主题切换重绘。
  *
  * Coverage (English): 1440/390 light & dark page + hero shots; the shared 4-col
@@ -46,17 +50,24 @@
  * proving no continuous 1px right edge and ≤2 adjacent-column delta within
  * ±40px of the card-globe seam, and ≥4.5:1 text contrast for the region labels /
  * traffic values in the fade;
- * no card material on the globe, the legend collapsed into a "?" button +
- * tooltip; <lg globe below the card (200px at 390); the 4px continent stack (three
- * tones + Other, labels above the bar aligned to each segment, a dot + short name
- * below 10%, country detail on hover) and measured dot/node contrast;
- * 1.5° dot sampling; status-coloured nodes verified from canvas pixels; node
- * radius grows with node count and the node keeps a card-coloured stroke; hover
- * tooltip with country, totals and at most three node names (one shot per
- * status); bilingual hint, no horizontal overflow at 390/768/1024/1280; rotation,
- * reduced-motion freeze and theme redraw; an all-null series fixture (one empty
- * hint at the bottom-right of the first empty chart) and a three-continent
- * fixture whose segments keep the 4 : 2 : 2 node share at 390.
+ * no card material on the globe; the legend hint is a 24px "?" button at the end
+ * of the region-distribution row (no longer over the globe) opening a tooltip on
+ * hover / keyboard focus; <lg globe below the card (200px at 390); the 4px
+ * continent stack (primary ramp + Other) with legend tags above it (neutral
+ * swatch + name + online/total, plus an optional "N offline" / "N degraded"
+ * note) and no status dots left in the legend, country detail on hover;
+ * measured dot/node contrast; 1.5° dot sampling; status-coloured nodes verified
+ * from canvas pixels; node radius grows with node count and the node keeps a
+ * card-coloured stroke; hover tooltip with country, totals and at most three node
+ * names (one shot per status); the status row is a static verdict label (icon +
+ * one sentence) followed by the colour-coded counts, with no capsule shell,
+ * separator, status dot or online-ratio bar (asserted absent from the DOM); the
+ * low-availability note sits beside the uptime percentage on the same baseline
+ * instead of being a badge in the status row; bilingual hint, no horizontal
+ * overflow at 390/768/1024/1280; rotation, reduced-motion freeze and theme
+ * redraw; an all-null series fixture (one empty hint at the bottom-right of the
+ * first empty chart) and a three-continent fixture whose segments keep the
+ * 4 : 2 : 2 node share at 390.
  *
  * 数据由 Playwright 拦截 `GET /api/v1/public/status` 返回，不启动后端、不写库。
  */
@@ -188,8 +199,8 @@ const HOUR = 3600;
 const END = Math.floor(NOW / HOUR) * HOUR;
 
 /**
- * 两台「心跳在线、Xray 停了」的异常节点：顶部胶囊必须是
- * `部分节点异常 | 15 在线 · 2 降级 · 7 离线`，三个数字与筛选 Tab 完全一致。
+ * 两台「心跳在线、Xray 停了」的异常节点：顶部状态行必须是
+ * `部分节点异常` + `15 在线 · 2 降级 · 7 离线`，三个数字与筛选 Tab 完全一致。
  */
 const ABNORMAL_NAMES = new Set(["北京-01", "悉尼-01"]);
 
@@ -478,14 +489,10 @@ const GLOBE_NARROW = 200;
 /** 页头高度上限：地球 240，页头总高必须 ≤240。 */
 const HERO_MAX_HEIGHT = 240;
 /**
- * 右下角 `?`：24px 圆形 ghost 按钮，距球框右 / 下各 8px。
- * 240px 地球时按钮外缘到点阵球面仍有 10.4px（8–12 区间）；390 只剩约 2px，
- * 但圆按钮仍在球面之外，不遮挡点阵。
+ * 地区分布行末的 `?`：24px 圆形 ghost 按钮（重做后从球右下角搬到这一行）。
+ * 不遮挡地球点阵，也不再需要和球框算间距。
  */
 const HINT_SIZE = 24;
-const HINT_INSET = 8;
-const HINT_GAP_MIN = 8;
-const HINT_GAP_MAX = 12;
 /** 卡片 `lg:-mr-14` 向右多占的宽度（56px）。 */
 const CARD_EXTEND_PX = 56;
 /** 56px 右伸 − 16px 栅格 gap = 与地球重叠的 40px（要求 32–48px）。 */
@@ -580,9 +587,14 @@ const report = {
     cardFade:
       "card surface fades right: full to 58%, 70% at 78%, 30% at 92%, transparent at 100%; 1px border masked 60%→100%",
     cardGlobeOverlap: `${CARD_OVERLAP_PX}px (card lg:-mr-14 = ${CARD_EXTEND_PX}px > 16px grid gap)`,
-    legend: "small ? button with a hover/focus tooltip, no standing caption",
+    legend:
+      "24px '?' at the end of the region-distribution row (no longer over the globe): hover/focus tooltip, no standing caption",
     regionBar:
-      "stacked 4px bar, width = node share, neutral --primary ramp 0.85→0.18 (no red/orange); health stays on the three-colour legend dots and tooltip; one label above each segment, country detail on hover/focus",
+      "stacked 4px bar, width = node share, neutral --primary ramp 0.85→0.18 (no red/orange); health stays on the legend swatch notes and tooltip; one label above each segment, country detail on hover/focus",
+    statusRow:
+      "static verdict label (icon + one sentence) then online/degraded/offline counts; no capsule shell, separator, status dot or online-ratio bar",
+    lowAvailability:
+      "11px muted note beside the uptime percentage on the same baseline (warning dot), not a badge in the status row",
     kpiDividers:
       "≥md: 3 × 1px border/60 pseudo-element vertical lines between the four KPI columns (hidden when stacked at 390), confined to the stats row",
   },
@@ -1199,7 +1211,7 @@ async function openPage(
             '[data-slot="hero-sparkline"]',
           );
           const nodes = document.querySelector("[data-node-globe]");
-          const hint = document.querySelector('[data-slot="hero-globe-hint"]');
+          const hint = document.querySelector('[data-slot="hero-region-hint"]');
           return (
             canvas instanceof HTMLCanvasElement &&
             canvas.width > 100 &&
@@ -1308,7 +1320,7 @@ async function measure(page) {
     const globe = document.querySelector("[data-node-globe]");
     const disc = document.querySelector("[data-globe-disc]");
     const canvas = document.querySelector("[data-globe-canvas]");
-    const hint = document.querySelector('[data-slot="hero-globe-hint"]');
+    const hint = document.querySelector('[data-slot="hero-region-hint"]');
     const hintTooltip = document.querySelector('[data-slot="tooltip-content"]');
     const heroStyle = hero ? getComputedStyle(hero) : null;
     const serverGridStyle = serverGrid ? getComputedStyle(serverGrid) : null;
@@ -1478,22 +1490,21 @@ async function measure(page) {
       stageSurface: surface(stage),
       frame: rect(frame),
       frameSurface: surface(frame),
-      headlineCapsule: (() => {
-        const capsule = document.querySelector("[data-hero-headline-capsule]");
-        const dot = document.querySelector("[data-hero-headline-dot]");
-        if (!capsule) return null;
-        const style = getComputedStyle(capsule);
-        const verdict = capsule.querySelector("[data-hero-headline-verdict]");
-        const verdictText = capsule.querySelector(
+      // 主状态行（重做后）：定性标签（图标 + 文字）+ 三个计数，直接落在卡片
+      // 内容盒里——不再有胶囊外壳、分隔线、状态点，也没有在线占比比例条。
+      headline: (() => {
+        const root = document.querySelector('[data-slot="hero-headline"]');
+        if (!root) return null;
+        const style = getComputedStyle(root);
+        const label = root.querySelector('[data-slot="hero-status-label"]');
+        const labelStyle = label ? getComputedStyle(label) : null;
+        const verdictText = root.querySelector(
           "[data-hero-headline-verdict-text]",
         );
-        const badge = capsule.querySelector(
-          "[data-hero-low-availability-badge]",
-        );
-        const countItems = [...capsule.querySelectorAll("[data-hero-count]")].map(
+        const countItems = [...root.querySelectorAll("[data-hero-count]")].map(
           (element) => {
             const number = element.querySelector("[data-hero-count-number]");
-            const label = element.querySelector("[data-hero-count-label]");
+            const countLabel = element.querySelector("[data-hero-count-label]");
             const countDot = element.querySelector("[data-hero-count-dot]");
             return {
               kind: element.getAttribute("data-hero-count"),
@@ -1504,99 +1515,117 @@ async function measure(page) {
                 ? getComputedStyle(number).fontWeight
                 : null,
               numberColor: number ? getComputedStyle(number).color : null,
-              label: label?.textContent ?? null,
-              labelColor: label ? getComputedStyle(label).color : null,
+              label: countLabel?.textContent ?? null,
+              labelColor: countLabel ? getComputedStyle(countLabel).color : null,
               dot: countDot ? getComputedStyle(countDot).backgroundColor : null,
               rect: rect(element),
             };
           },
         );
-        const order = [...capsule.children]
+        const order = [...root.children]
           .map((element) => {
             if (element.hasAttribute("data-hero-headline-verdict")) {
               return "verdict";
             }
-            if (element.hasAttribute("data-hero-headline-separator")) {
-              return "separator";
-            }
-            if (element.hasAttribute("data-hero-headline-counts")) {
+            if (
+              element.hasAttribute("data-hero-headline-counts") ||
+              element.getAttribute("data-slot") === "hero-headline-counts"
+            ) {
               return "counts";
-            }
-            if (element.hasAttribute("data-hero-low-availability-badge")) {
-              return "badge";
             }
             return null;
           })
           .filter(Boolean);
+        // 低可用率从标题行里搬到了「24h 可用率」数值右侧、同一基线。
+        const lowAvailability = document.querySelector(
+          '[data-slot="hero-kpi-low-availability"]',
+        );
+        const lowStyle = lowAvailability
+          ? getComputedStyle(lowAvailability)
+          : null;
+        const uptimeColumn = document.querySelector(
+          '[data-slot="hero-kpi-column"][data-kpi="uptime"]',
+        );
+        const uptimeValue = uptimeColumn?.querySelector(
+          '[data-slot="hero-kpi-value"]',
+        );
+        const lowDot = lowAvailability?.querySelector("span[aria-hidden]");
+        const lowBox = lowAvailability?.getBoundingClientRect() ?? null;
+        const valueBox = uptimeValue?.getBoundingClientRect() ?? null;
         return {
-          rect: rect(capsule),
-          text: capsule.textContent,
-          surface: surface(capsule),
+          rect: rect(root),
+          text: root.textContent,
           display: style.display,
           flexWrap: style.flexWrap,
           gap: style.columnGap,
           fontSize: style.fontSize,
-          backgroundColor: style.backgroundColor,
-          borderColor: style.borderTopColor,
-          borderRadius: style.borderRadius,
-          color: style.color,
           order,
-          separators: capsule.querySelectorAll(
+          separators: root.querySelectorAll(
             "[data-hero-headline-separator]",
           ).length,
+          // 比例条已删除：DOM 里不能再出现它的容器 / 分段。
+          ratioBar: document.querySelectorAll(
+            '[data-slot="hero-status-bar"]',
+          ).length,
+          ratioSegments: document.querySelectorAll(
+            "[data-hero-status-segment]",
+          ).length,
           verdict: {
-            kind: verdict?.getAttribute("data-hero-verdict") ?? null,
+            kind: label?.getAttribute("data-hero-verdict") ?? null,
             text: verdictText?.textContent ?? null,
             fontWeight: verdictText
               ? getComputedStyle(verdictText).fontWeight
               : null,
-            rect: rect(verdict),
+            fontSize: labelStyle?.fontSize ?? null,
+            color: labelStyle?.color ?? null,
+            backgroundColor: labelStyle?.backgroundColor ?? null,
+            borderColor: labelStyle?.borderTopColor ?? null,
+            borderRadius: labelStyle?.borderRadius ?? null,
+            icon: rect(label?.querySelector("svg")),
+            rect: rect(label),
           },
           counts: countItems,
           countsRect: rect(
-            capsule.querySelector("[data-hero-headline-counts]"),
+            root.querySelector('[data-slot="hero-headline-counts"]'),
           ),
-          badge: badge
-            ? {
-                text: badge.textContent,
-                count: Number(
-                  badge.getAttribute("data-hero-low-availability"),
-                ),
-                rect: rect(badge),
-                backgroundColor: getComputedStyle(badge).backgroundColor,
-                borderColor: getComputedStyle(badge).borderTopColor,
-                color: getComputedStyle(badge).color,
-                fontSize: getComputedStyle(badge).fontSize,
-                borderRadius: getComputedStyle(badge).borderRadius,
-              }
-            : null,
-          dot: dot
-            ? {
-                ...rect(dot),
-                backgroundColor: getComputedStyle(dot).backgroundColor,
-                animationName: getComputedStyle(dot).animationName,
-                animationDuration: getComputedStyle(dot).animationDuration,
-                animationIterationCount: getComputedStyle(dot)
-                  .animationIterationCount,
-                animationTimingFunction:
-                  getComputedStyle(dot).animationTimingFunction,
-                opacity: getComputedStyle(dot).opacity,
-              }
-            : null,
+          lowAvailability:
+            lowAvailability === null || lowAvailability === undefined
+              ? null
+              : {
+                  text: lowAvailability.textContent,
+                  count: Number(
+                    lowAvailability.getAttribute("data-hero-low-availability"),
+                  ),
+                  rect: rect(lowAvailability),
+                  title: lowAvailability.getAttribute("title"),
+                  fontSize: lowStyle?.fontSize ?? null,
+                  color: lowStyle?.color ?? null,
+                  dot: lowDot ? getComputedStyle(lowDot).backgroundColor : null,
+                  inUptimeColumn:
+                    uptimeColumn !== null &&
+                    uptimeColumn.contains(lowAvailability),
+                  valueRect: rect(uptimeValue),
+                  sameRowAsValue:
+                    lowBox !== null &&
+                    valueBox !== null &&
+                    lowBox.left >= valueBox.right - 1 &&
+                    lowBox.top >= valueBox.top - 2 &&
+                    lowBox.bottom <= valueBox.bottom + 2,
+                },
         };
       })(),
       headlineStats: (() => {
-        const capsule = document.querySelector("[data-hero-headline-capsule]");
-        if (!capsule) return null;
+        const root = document.querySelector('[data-slot="hero-headline"]');
+        if (!root) return null;
         return {
-          kind: capsule.getAttribute("data-hero-headline-kind"),
-          verdict: capsule.getAttribute("data-hero-headline-verdict"),
-          online: Number(capsule.getAttribute("data-hero-online")),
-          abnormal: Number(capsule.getAttribute("data-hero-abnormal")),
-          offline: Number(capsule.getAttribute("data-hero-offline")),
-          total: Number(capsule.getAttribute("data-hero-total")),
+          kind: root.getAttribute("data-hero-headline-kind"),
+          verdict: root.getAttribute("data-hero-headline-verdict"),
+          online: Number(root.getAttribute("data-hero-online")),
+          abnormal: Number(root.getAttribute("data-hero-abnormal")),
+          offline: Number(root.getAttribute("data-hero-offline")),
+          total: Number(root.getAttribute("data-hero-total")),
           lowAvailability: Number(
-            capsule.getAttribute("data-hero-low-availability"),
+            root.getAttribute("data-hero-low-availability"),
           ),
         };
       })(),
@@ -1776,23 +1805,6 @@ async function measure(page) {
         probe.remove();
         return color;
       }),
-      verdictDots: (() => {
-        const read = (className) => {
-          const probe = document.createElement("span");
-          probe.className = className;
-          probe.style.pointerEvents = "none";
-          document.body.appendChild(probe);
-          const color = getComputedStyle(probe).backgroundColor;
-          probe.remove();
-          return color;
-        };
-        return {
-          "all-online": read("bg-success"),
-          partial: read("bg-warning"),
-          "all-offline": read("bg-destructive"),
-          empty: read("bg-muted-foreground"),
-        };
-      })(),
       serverGrid: rect(serverGrid),
       serverGridColumns: serverGridStyle
         ? serverGridStyle.gridTemplateColumns
@@ -1802,6 +1814,7 @@ async function measure(page) {
         ? [...serverGrid.children].slice(0, 4).map((element) => rect(element))
         : [],
       regionRow: rect(regionRow),
+      regionHeader: rect(document.querySelector("[data-region-header]")),
       regionTitle: rect(document.querySelector("[data-region-title]")),
       regionLabelRows: [
         ...document.querySelectorAll("[data-region-label]"),
@@ -1883,9 +1896,51 @@ async function measure(page) {
             color: style.color,
             whiteSpace: style.whiteSpace,
             borderRightWidth: Number.parseFloat(style.borderRightWidth),
-            dot: (() => {
-              const dot = element.querySelector("[data-region-label-dot]");
-              return dot ? getComputedStyle(dot).backgroundColor : null;
+            ramp: Number(
+              element.getAttribute("data-region-label-ramp-opacity"),
+            ),
+            offlineCount: Number(
+              element.getAttribute("data-region-label-offline-count"),
+            ),
+            degradedCount: Number(
+              element.getAttribute("data-region-label-degraded-count"),
+            ),
+            // 图例色块（品牌色阶，只表达占比）取代了旧的状态圆点。
+            swatch: (() => {
+              const swatch = element.querySelector(
+                "[data-region-label-swatch]",
+              );
+              if (!swatch) return null;
+              const swatchStyle = getComputedStyle(swatch);
+              return {
+                fill: swatch.getAttribute("data-region-fill"),
+                background: swatchStyle.backgroundColor,
+                width: rect(swatch)?.width ?? null,
+                borderRadius: swatchStyle.borderRadius,
+              };
+            })(),
+            dot: element.querySelector("[data-region-label-dot]") !== null,
+            countText: (() => {
+              const count = element.querySelector(
+                "[data-region-label-count]",
+              );
+              return count ? count.textContent.trim() : null;
+            })(),
+            offlineNote: (() => {
+              const note = element.querySelector(
+                "[data-region-label-offline]",
+              );
+              return note
+                ? { text: note.textContent, color: getComputedStyle(note).color }
+                : null;
+            })(),
+            degradedNote: (() => {
+              const note = element.querySelector(
+                "[data-region-label-degraded]",
+              );
+              return note
+                ? { text: note.textContent, color: getComputedStyle(note).color }
+                : null;
             })(),
             countVisible: (() => {
               const count = element.querySelector(
@@ -2150,7 +2205,7 @@ function assertCommon(label, metrics, hintAria) {
     metrics.globePosition !== "absolute",
     String(metrics.globePosition),
   );
-  // 图例是球右下角一个带无障碍名称的 `?` 按钮，完整说明收进 tooltip。
+  // 图例说明是「地区分布」行末一个带无障碍名称的 `?` 按钮，完整说明收进 tooltip。
   check(
     `${label}: 图例提示是带 aria-label 的可聚焦按钮`,
     metrics.hint.tag === "BUTTON" && metrics.hint.ariaLabel === hintAria,
@@ -2212,32 +2267,19 @@ function assertCommon(label, metrics, hintAria) {
  * - 卡片高度不超过地球区域，地区堆叠条填在卡片下部。
  */
 /**
- * 球右下角 `?` 的几何：24px 圆形按钮距球框右 / 下各 8px，外缘到球面点阵
- * 在 240px 地球上保持 8–12px；390 的 200px 地球同样 24px，圆按钮仍在球面
- * 之外且不越出球框（因此也不会顶到卡片 / 视口边缘）。
+ * 提示按钮的几何（重做后）：`?` 从球右下角搬到「地区分布」第一行行末。
+ *
+ * 24px 圆形 ghost 按钮，右缘与地区分布行右缘对齐（≤1px），上下落在标题 /
+ * 图例同一行里（不再压在地球点阵上），也不越出卡片内容区；390 同样 24px。
  */
-function assertHintCorner(label, metrics) {
-  const frame = metrics.frame;
+function assertHintRow(label, metrics) {
   const hint = metrics.hint.rect;
-  const disc = metrics.disc;
-  const centerX = frame ? (frame.left + frame.right) / 2 : Number.NaN;
-  const centerY = frame ? (frame.top + frame.bottom) / 2 : Number.NaN;
-  const radius = disc
-    ? Math.min(disc.width, disc.height) / 2 - 1
-    : Number.NaN;
-  const buttonX = hint ? (hint.left + hint.right) / 2 : Number.NaN;
-  const buttonY = hint ? (hint.top + hint.bottom) / 2 : Number.NaN;
-  const centerDistance = Math.hypot(centerX - buttonX, centerY - buttonY);
-  const gap = centerDistance - radius - HINT_SIZE / 2;
-  metrics.hintGap = Number(gap.toFixed(2));
-  metrics.hintCircle = {
-    centerDistance: Number(centerDistance.toFixed(2)),
-    discRadius: Number(radius.toFixed(2)),
-    buttonRadius: HINT_SIZE / 2,
-  };
+  const row = metrics.regionRow;
+  const header = metrics.regionHeader;
+  const labels = metrics.regionLabelRow;
   const compact = (metrics.viewport?.width ?? 0) < 640;
   check(
-    `${label}: \`?\` 是 24×24 圆形按钮（button ${metrics.hint.rect?.width}×${metrics.hint.rect?.height}）`,
+    `${label}: \`?\` 是 24×24 圆形按钮（button ${hint?.width}×${hint?.height}）`,
     hint !== null &&
       Math.abs(hint.width - HINT_SIZE) <= 0.5 &&
       Math.abs(hint.height - HINT_SIZE) <= 0.5 &&
@@ -2248,21 +2290,25 @@ function assertHintCorner(label, metrics) {
     }),
   );
   check(
-    `${label}: \`?\` 距球右 / 下各 8px（right ${(frame && hint ? frame.right - hint.right : NaN).toFixed(1)}px / bottom ${(frame && hint ? frame.bottom - hint.bottom : NaN).toFixed(1)}px）`,
-    frame !== null &&
-      hint !== null &&
-      Math.abs(frame.right - hint.right - HINT_INSET) <= 0.5 &&
-      Math.abs(frame.bottom - hint.bottom - HINT_INSET) <= 0.5 &&
-      hint.top >= frame.top - 0.5 &&
-      hint.left >= frame.left - 0.5,
-    JSON.stringify({ frame, hint }),
+    `${label}: \`?\` 在地区分布第一行行末（右缘 ${hint?.right} / 行右缘 ${row?.right}）`,
+    hint !== null &&
+      row !== null &&
+      header !== null &&
+      Math.abs(hint.right - row.right) <= 1 &&
+      // 按钮 24px、标题行 16px：`-my-1` 让它上下各探出 4px，只要求与首行居中对齐。
+      Math.abs(hint.top + hint.height / 2 - (header.top + 8)) <= 3 &&
+      hint.bottom <= row.bottom + 0.5 &&
+      hint.left >= header.left &&
+      (labels === null || hint.left >= labels.right - 0.5),
+    JSON.stringify({ hint, row, header, labels }),
   );
   check(
-    `${label}: \`?\` 不遮挡点阵（圆按钮外缘到球面 ${gap.toFixed(1)}px${compact ? "，390 只要 >0" : "，目标 8–12"}）`,
-    Number.isFinite(gap) &&
-      gap > 0 &&
-      (compact || (gap >= HINT_GAP_MIN && gap <= HINT_GAP_MAX)),
-    JSON.stringify({ ...metrics.hintCircle, gap: metrics.hintGap }),
+    `${label}: \`?\` 不再压在地球上（球框 ${metrics.frame?.left},${metrics.frame?.top}）`,
+    hint !== null &&
+      metrics.frame !== null &&
+      (hint.right <= metrics.frame.left + 0.5 ||
+        hint.bottom <= metrics.frame.top + 0.5),
+    JSON.stringify({ hint, frame: metrics.frame }),
   );
   check(
     `${label}: \`?\` 是 muted 图标、初始无底色`,
@@ -2279,22 +2325,27 @@ function assertHintCorner(label, metrics) {
     }),
   );
   check(
-    `${label}: 提示标记在右下角（data-globe-hint-placement）`,
-    metrics.hint.placement === "bottom-right",
+    `${label}: 提示标记属于地区分布行（data-globe-hint-placement=region-row）`,
+    metrics.hint.placement === "region-row",
     String(metrics.hint.placement),
   );
-  if (compact) {
-    check(
-      `${label}: 390 的 \`?\` 不越出球框 / 视口`,
-      frame !== null &&
-        hint !== null &&
-        hint.right <= frame.right + 0.5 &&
-        hint.bottom <= frame.bottom + 0.5 &&
-        hint.left >= 0 &&
-        hint.top >= 0,
-      JSON.stringify({ frame, hint }),
-    );
-  }
+  check(
+    `${label}: \`?\` 不越出卡片内容区 / 视口`,
+    hint !== null &&
+      metrics.card !== null &&
+      metrics.cardPaddingLeft !== null &&
+      metrics.cardPaddingRight !== null &&
+      hint.right <= metrics.card.right - metrics.cardPaddingRight + 0.5 &&
+      hint.left >= metrics.card.left + metrics.cardPaddingLeft - 0.5 &&
+      hint.left >= 0 &&
+      hint.top >= 0,
+    JSON.stringify({
+      hint,
+      card: metrics.card,
+      padding: [metrics.cardPaddingLeft, metrics.cardPaddingRight],
+      compact,
+    }),
+  );
 }
 
 function assertWideLayout(label, metrics) {
@@ -2440,15 +2491,17 @@ function assertWideLayout(label, metrics) {
     }),
   );
   check(
-    `${label}: 最高负载与状态胶囊同一行、右对齐`,
+    `${label}: 最高负载与状态行同一行、右对齐`,
     metrics.busiest !== null &&
-      metrics.headlineCapsule?.rect !== null &&
-      metrics.busiest.left >= metrics.headlineCapsule.rect.right - 0.5 &&
-      metrics.busiest.top < metrics.headlineCapsule.rect.bottom - 0.5 &&
-      metrics.busiest.bottom > metrics.headlineCapsule.rect.top + 0.5,
+      metrics.headline?.rect !== null &&
+      metrics.headline !== null &&
+      metrics.headline.verdict.rect !== null &&
+      metrics.busiest.left >= metrics.headline.verdict.rect.right - 0.5 &&
+      metrics.busiest.top < metrics.headline.rect.bottom - 0.5 &&
+      metrics.busiest.bottom > metrics.headline.rect.top + 0.5,
     JSON.stringify({
       busiest: metrics.busiest,
-      capsule: metrics.headlineCapsule?.rect,
+      headline: metrics.headline?.rect,
     }),
   );
   check(
@@ -2460,25 +2513,40 @@ function assertWideLayout(label, metrics) {
     JSON.stringify(sectionGaps(metrics)),
   );
   check(
-    `${label}: 四列 KPI 等分铺满卡片内容宽度`,
+    `${label}: 四列 KPI 铺满卡片内容宽度（前三列等分，流量列 1.18 倍）`,
     metrics.kpiColumns.length === 4 &&
       metrics.card !== null &&
       metrics.cardPaddingLeft !== null &&
       metrics.cardPaddingRight !== null &&
-      Math.abs(
-        Math.max(...metrics.kpiColumns.map((column) => column.width)) -
-          Math.min(...metrics.kpiColumns.map((column) => column.width)),
-      ) <= 2 &&
-      Math.abs(
-        metrics.kpiColumns[0].left -
-          (metrics.card.left + metrics.cardPaddingLeft),
-      ) <= 2 &&
-      Math.abs(
-        metrics.kpiColumns[3].right -
-          (metrics.card.right - metrics.cardPaddingRight),
-      ) <= 2,
+      (() => {
+        const widths = metrics.kpiColumns.map((column) => column.width);
+        const [first, second, third, traffic] = widths;
+        return (
+          Math.abs(first - second) <= 2 &&
+          Math.abs(second - third) <= 2 &&
+          Math.abs(traffic / first - 1.18) <= 0.03 &&
+          Math.abs(
+            metrics.kpiColumns[0].left -
+              (metrics.card.left + metrics.cardPaddingLeft),
+          ) <= 2 &&
+          Math.abs(
+            metrics.kpiColumns[3].right -
+              (metrics.card.right - metrics.cardPaddingRight),
+          ) <= 2 &&
+          Math.abs(
+            metrics.kpiColumns[3].left -
+              metrics.kpiColumns[2].right -
+              40,
+          ) <= 1.5
+        );
+      })(),
     JSON.stringify({
       widths: metrics.kpiColumns.map((column) => column.width),
+      gaps: metrics.kpiColumns
+        .slice(1)
+        .map((column, index) =>
+          Number((column.left - metrics.kpiColumns[index].right).toFixed(2)),
+        ),
       card: metrics.card,
       cardPaddingLeft: metrics.cardPaddingLeft,
       cardPaddingRight: metrics.cardPaddingRight,
@@ -2486,7 +2554,7 @@ function assertWideLayout(label, metrics) {
       lastRight: metrics.kpiColumns[3]?.right,
     }),
   );
-  assertHintCorner(label, metrics);
+  assertHintRow(label, metrics);
 }
 
 function assertNarrowLayout(label, metrics) {
@@ -2525,7 +2593,7 @@ function assertNarrowLayout(label, metrics) {
       frame: metrics.frame,
     }),
   );
-  assertHintCorner(label, metrics);
+  assertHintRow(label, metrics);
   check(
     `${label}: 卡片三段间距 ≤${MAX_SECTION_GAP}px`,
     sectionGaps(metrics).length === 2 &&
@@ -2667,14 +2735,18 @@ async function checkHintTooltip(
   // 先回到页顶：地球绝对定位会向上溢出卡片，滚动后「?」可能被吸顶导航盖住。
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.waitForTimeout(120);
-  const trigger = page.locator('[data-slot="hero-globe-hint"]');
+  const trigger = page.locator('[data-slot="hero-region-hint"]');
   await trigger.hover();
-  await page.waitForSelector('[data-slot="tooltip-content"]', {
-    timeout: 5_000,
-  });
+  // 行内的地区明细 tooltip 也在同一个容器里：只认带说明文案的那一个。
+  await page.waitForSelector(
+    '[data-slot="tooltip-content"] [data-globe-hint-text]',
+    { timeout: 5_000 },
+  );
   await page.waitForTimeout(220);
   const tip = await page.evaluate(() => {
-    const element = document.querySelector('[data-slot="tooltip-content"]');
+    const element = [...document.querySelectorAll('[data-slot="tooltip-content"]')].find(
+      (node) => node.querySelector("[data-globe-hint-text]") !== null,
+    );
     if (!element) return null;
     const resolveVar = (name) => {
       const probe = document.createElement("span");
@@ -2787,7 +2859,7 @@ async function checkHintTooltip(
   });
   report.metrics[`${label}-hint-tooltip`] = tip;
   check(
-    `${label}: 右下角提示 tooltip 第一行 = hero.globeHint`,
+    `${label}: 地区分布行末提示 tooltip 第一行 = hero.globeHint`,
     tip?.hint === expectedText,
     JSON.stringify({ hint: tip?.hint, expected: expectedText }),
   );
@@ -2813,7 +2885,7 @@ async function checkHintTooltip(
     }),
   );
   check(
-    `${label}: 右下角提示 tooltip 12px`,
+    `${label}: 地区分布行末提示 tooltip 12px`,
     tip?.fontSize === "12px",
     String(tip?.fontSize),
   );
@@ -2868,14 +2940,20 @@ async function checkHintTooltip(
   // 收起，避免污染后续截图。
   await page.mouse.move(5, 5);
   await page.waitForTimeout(300);
-  // 键盘用户同样能展开：聚焦右下角提示即可（Radix Tooltip）。
+  // 键盘用户同样能展开：聚焦地区分布行末的提示即可（Radix Tooltip）。
   await trigger.focus();
   const openedOnFocus = await page
-    .waitForSelector('[data-slot="tooltip-content"]', { timeout: 3_000 })
+    .waitForSelector('[data-slot="tooltip-content"] [data-globe-hint-text]', {
+      timeout: 3_000,
+    })
     .then(() => true)
     .catch(() => false);
-  check(`${label}: 右下角提示键盘聚焦也展开 tooltip`, openedOnFocus);
+  check(`${label}: 地区分布行末提示键盘聚焦也展开 tooltip`, openedOnFocus);
   await page.keyboard.press("Escape");
+  // `?` 现在属于地区分布这一行：它聚焦时组件会抑制地区明细 tooltip。
+  // 收起后必须把焦点 / 指针都移开，否则后面的段悬停不会展开明细。
+  await trigger.evaluate((element) => element.blur());
+  await page.mouse.move(5, 5);
   await page.waitForTimeout(250);
 }
 
@@ -2890,17 +2968,20 @@ function filterTabCounts(metrics) {
 }
 
 /**
- * 顶部胶囊的结构与口径：
- * `定性结论 → 分隔线 → 在线 / 降级(仅异常>0) / 离线 → (低可用率徽章)`。
+ * 顶部状态行的结构与口径（重做后）：
+ * `定性标签（图标 + 一句话） → 在线 / 降级 / 离线` 三个台数。
  *
- * 数字与筛选 Tab 完全一致；异常为 0 时不允许出现「降级」项；徽章只在
- * `lowAvailability > 0` 时存在，文案与台数同源。
+ * - 数字与筛选 Tab 完全一致；
+ * - 三项计数**常驻（含 0）**：比例条删除后，数字本身承担「8 : 2 : 5」的读法；
+ * - 不再有胶囊外壳、分隔线、状态点，也没有在线占比比例条；
+ * - 低可用率不再进这一行：它只是「24h 可用率」数值右侧的同行副标，
+ *   仅在 `lowAvailability > 0` 时出现。
  */
 function assertHeadlineCounts(label, metrics) {
   const stats = metrics.headlineStats;
-  const capsule = metrics.headlineCapsule;
+  const headline = metrics.headline;
   const tabCounts = filterTabCounts(metrics);
-  const counts = capsule?.counts ?? [];
+  const counts = headline?.counts ?? [];
   const byKind = Object.fromEntries(counts.map((item) => [item.kind, item]));
 
   check(
@@ -2912,40 +2993,48 @@ function assertHeadlineCounts(label, metrics) {
       stats.total === tabCounts["全部"] &&
       byKind.online?.value === tabCounts["在线"] &&
       byKind.offline?.value === tabCounts["离线"] &&
-      (stats.abnormal > 0
-        ? byKind.abnormal?.value === tabCounts["异常"]
-        : byKind.abnormal === undefined),
+      byKind.abnormal?.value === tabCounts["异常"],
     JSON.stringify({ stats, tabCounts, counts }),
   );
   check(
-    `${label}: 胶囊顺序 = 定性 → 分隔线 → 计数 →（徽章）`,
-    capsule !== null &&
-      capsule.order[0] === "verdict" &&
-      capsule.order[1] === "separator" &&
-      capsule.order[2] === "counts" &&
-      capsule.separators === 1 &&
-      capsule.order.length === (capsule.badge === null ? 3 : 4) &&
-      (capsule.badge === null || capsule.order[3] === "badge"),
-    JSON.stringify({ order: capsule?.order, separators: capsule?.separators }),
+    `${label}: 状态行 = 定性标签 → 计数（无分隔线 / 无比例条）`,
+    headline !== null &&
+      headline.order.length === 2 &&
+      headline.order[0] === "verdict" &&
+      headline.order[1] === "counts" &&
+      headline.separators === 0 &&
+      headline.ratioBar === 0 &&
+      headline.ratioSegments === 0,
+    JSON.stringify({
+      order: headline?.order,
+      separators: headline?.separators,
+      ratioBar: headline?.ratioBar,
+      ratioSegments: headline?.ratioSegments,
+    }),
   );
   check(
-    `${label}: 计数顺序 = 在线 → 降级（有异常时）→ 离线`,
-    counts.length === (stats?.abnormal > 0 ? 3 : 2) &&
+    `${label}: 计数顺序 = 在线 → 降级 → 离线（三项常驻，含 0）`,
+    stats !== null &&
+      counts.length === 3 &&
       counts[0]?.kind === "online" &&
-      counts[counts.length - 1]?.kind === "offline" &&
-      (stats?.abnormal > 0
-        ? counts[1]?.kind === "abnormal"
-        : !counts.some((item) => item.kind === "abnormal")),
+      counts[1]?.kind === "abnormal" &&
+      counts[2]?.kind === "offline" &&
+      counts.every((item) => Number.isFinite(item.value)),
     JSON.stringify(counts.map((item) => [item.kind, item.value, item.text])),
   );
   check(
-    `${label}: 异常为 0 时不显示「降级」项`,
+    `${label}: 0 台计数常驻（不因 0 隐藏，比例条删除后靠数字读比例）`,
     stats !== null &&
       (stats.abnormal === 0
-        ? !counts.some((item) => item.kind === "abnormal") &&
-          !(capsule?.text ?? "").includes("降级")
-        : byKind.abnormal?.text.includes("降级")),
-    JSON.stringify({ abnormal: stats?.abnormal, text: capsule?.text }),
+        ? byKind.abnormal?.value === 0 &&
+          byKind.abnormal.text.includes("降级") &&
+          byKind.abnormal.rect.width > 0
+        : byKind.abnormal?.value === stats.abnormal &&
+          byKind.abnormal.text.includes("降级")),
+    JSON.stringify({
+      abnormal: stats?.abnormal,
+      item: byKind.abnormal ?? null,
+    }),
   );
   check(
     `${label}: 计数数字 semibold、标签 muted，圆点用对应 fill token`,
@@ -2972,28 +3061,60 @@ function assertHeadlineCounts(label, metrics) {
       })),
     ),
   );
+  const tone =
+    stats?.verdict === "all-online"
+      ? metrics.palette?.online
+      : stats?.verdict === "all-offline"
+        ? metrics.palette?.offline
+        : metrics.palette?.partial;
   check(
-    `${label}: 左侧定性结论 semibold`,
-    capsule?.verdict !== null &&
-      capsule?.verdict?.text?.length > 0 &&
-      Number(capsule?.verdict?.fontWeight) >= 600,
-    JSON.stringify(capsule?.verdict ?? null),
+    `${label}: 定性标签 = 13px semibold + 图标 + 按结论取色（${stats?.verdict}）`,
+    headline !== null &&
+      headline.verdict.text.length > 0 &&
+      Number(headline.verdict.fontWeight) >= 600 &&
+      headline.verdict.fontSize === "13px" &&
+      headline.verdict.icon !== null &&
+      headline.verdict.icon.width >= 13 &&
+      headline.verdict.color === tone &&
+      headline.verdict.backgroundColor !== "rgba(0, 0, 0, 0)" &&
+      headline.verdict.borderRadius !== "0px",
+    JSON.stringify({
+      verdict: headline?.verdict,
+      tone,
+      palette: metrics.palette,
+    }),
   );
+  const low = headline?.lowAvailability ?? null;
   check(
-    `${label}: 低可用率徽章条件 = lowAvailability > 0`,
+    `${label}: 低可用率副标条件 = lowAvailability > 0（在可用率数值右侧）`,
     stats !== null &&
       (stats.lowAvailability > 0
-        ? capsule?.badge !== null &&
-          capsule?.badge?.count === stats.lowAvailability &&
-          (capsule?.badge?.text ?? "").includes(
-            String(stats.lowAvailability),
-          ) &&
-          capsule?.badge?.fontSize === "11px" &&
-          capsule?.badge?.color === metrics.palette?.offline
-        : capsule?.badge === null && !(capsule?.text ?? "").includes("可用率偏低")),
+        ? low !== null &&
+          low.count === stats.lowAvailability &&
+          (low.text ?? "").includes(String(stats.lowAvailability)) &&
+          low.fontSize === "11px" &&
+          low.color === metrics.mutedForeground &&
+          low.dot === metrics.regionStatusColors?.partial &&
+          low.inUptimeColumn === true &&
+          !(headline?.text ?? "").includes("可用率偏低")
+        : low === null && !(headline?.text ?? "").includes("可用率偏低")),
     JSON.stringify({
       lowAvailability: stats?.lowAvailability,
-      badge: capsule?.badge,
+      low,
+      headlineText: headline?.text,
+    }),
+  );
+  check(
+    `${label}: 低可用率与可用率数字同一基线（不另起一行）`,
+    low === null ||
+      (metrics.viewport.width < 640
+        ? low.rect.left >= (low.valueRect?.left ?? 0) - 0.5
+        : low.sameRowAsValue === true),
+    JSON.stringify({
+      low: low?.rect,
+      value: low?.valueRect,
+      sameRowAsValue: low?.sameRowAsValue,
+      width: metrics.viewport.width,
     }),
   );
   // 全部离线没有「最忙节点」，footer 换成 muted 提示，不能把 badge 当必填。
@@ -3135,13 +3256,32 @@ function assertRegionBar(label, metrics) {
     }),
   );
   check(
-    `${label}: 图例圆点仍是三色填充（success / warning / destructive）`,
-    new Set(metrics.labels.map((label) => label.dot)).size === 3 &&
-      metrics.labels.every(
-        (label) => label.dot === metrics.regionStatusColors?.[label.status],
-      ),
+    `${label}: 图例色块走同一档品牌色阶（不再有状态圆点）`,
+    metrics.labels.every((item, index) => {
+      const expected =
+        metrics.regionRampColors[
+          Math.min(index, metrics.regionRampColors.length - 1)
+        ];
+      return (
+        item.swatch !== null &&
+        item.swatch.fill === "primary" &&
+        item.swatch.background === expected &&
+        Math.abs(item.ramp - REGION_SEGMENT_RAMP[
+          Math.min(index, REGION_SEGMENT_RAMP.length - 1)
+        ]) <= 1e-9 &&
+        item.dot === false
+      );
+    }),
     JSON.stringify(
-      metrics.labels.map((label) => [label.status, label.dot]),
+      metrics.labels.map((item, index) => [
+        item.status,
+        item.swatch,
+        item.ramp,
+        metrics.regionRampColors[
+          Math.min(index, metrics.regionRampColors.length - 1)
+        ],
+        item.dot,
+      ]),
     ),
   );
   // 图例 tags：每段一枚，全部在条的上方；tags 宽度由内容决定，不压条。
@@ -3217,7 +3357,7 @@ function assertRegionBar(label, metrics) {
       }),
     );
   } else {
-    // ≥sm：tags 一行排完，且不再按段宽对齐。
+    // ≥sm：tags 宽度由内容决定，放不下时自然换行；不再按段宽对齐。
     const aligned = metrics.labels.filter((item, index) => {
       const segment = metrics.segments[index];
       return (
@@ -3226,30 +3366,49 @@ function assertRegionBar(label, metrics) {
         Math.abs(item.width - segment.width) <= 1
       );
     });
+    const labelRows = new Set(
+      metrics.regionLabelRows.map((top) => Math.round(top)),
+    );
     check(
-      `${label}: tags 单行、宽度不按段占比（已删除 <10% 简称对齐）`,
-      new Set(metrics.regionLabelRows.map((top) => Math.round(top))).size ===
-        1 &&
-        aligned.length === 0 &&
-        metrics.labels.every((item) => item.borderRightWidth === 0),
+      `${label}: tags 宽度不按段占比（放不下就换行，已删除 <10% 简称对齐）`,
+      aligned.length === 0 &&
+        metrics.labels.every(
+          (item) => item.borderRightWidth === 0 && item.whiteSpace === "nowrap",
+        ) &&
+        metrics.scrollWidth <= metrics.viewport.width + 1,
       JSON.stringify({
         rows: metrics.regionLabelRows,
+        rowCount: labelRows.size,
         aligned,
         widths: metrics.labels.map((item) => item.width),
         borderRightWidths: metrics.labels.map((item) => item.borderRightWidth),
       }),
     );
   }
-  // 所有 tag 都常驻「大洲名 + 在线/总数」，不再是简称。
+  // 所有 tag 都常驻「大洲名 + 在线/总数」，只在有离线 / 降级时追加小字。
   check(
-    `${label}: tags 显示名称 + 在线/总数，状态点用状态填充色`,
+    `${label}: tags 显示名称 + 在线/总数 + 可选「N 离线 / N 降级」小字`,
     metrics.labels.every((item) => {
       const text = (item.text ?? "").trim();
+      const expectedOffline =
+        item.offlineCount > 0 ? `${item.offlineCount} 离线` : null;
+      const expectedDegraded =
+        item.degradedCount > 0 ? `${item.degradedCount} 降级` : null;
       return (
         item.fontSize === "11px" &&
         item.color === metrics.mutedForeground &&
+        item.countText === `${item.online}/${item.total}` &&
         text.includes(`${item.online}/${item.total}`) &&
-        item.dot === metrics.regionStatusColors?.[item.status]
+        item.swatch !== null &&
+        item.dot === false &&
+        (expectedOffline === null
+          ? item.offlineNote === null && !text.includes("离线")
+          : item.offlineNote?.text === expectedOffline &&
+            item.offlineNote.color === metrics.palette?.offline) &&
+        (expectedDegraded === null
+          ? item.degradedNote === null && !text.includes("降级")
+          : item.degradedNote?.text === expectedDegraded &&
+            item.degradedNote.color === metrics.palette?.partial)
       );
     }),
     JSON.stringify(
@@ -3257,7 +3416,8 @@ function assertRegionBar(label, metrics) {
         item.continent,
         item.share,
         item.text,
-        item.dot,
+        item.offlineNote,
+        item.degradedNote,
       ]),
     ),
   );
@@ -4158,18 +4318,19 @@ async function checkRegionFocus(page, label, width, theme) {
  * 同时 tooltip 展开（悬停即可读完整图例）。
  */
 async function checkHintHover(page, label, metrics) {
-  const trigger = page.locator('[data-slot="hero-globe-hint"]');
+  const trigger = page.locator('[data-slot="hero-region-hint"]');
   await trigger.hover();
-  await page.waitForSelector('[data-slot="tooltip-content"]', {
-    timeout: 5_000,
-  });
+  await page.waitForSelector(
+    '[data-slot="tooltip-content"] [data-globe-hint-text]',
+    { timeout: 5_000 },
+  );
   // 忙机器上 150ms 的颜色过渡可能还没落到最终值；等到 computed color 真的
   // 变成 foreground（最多 3s），再读背景，断言本身不变。
   await page
     .waitForFunction(
       (foreground) => {
         const element = document.querySelector(
-          '[data-slot="hero-globe-hint"]',
+          '[data-slot="hero-region-hint"]',
         );
         return (
           element !== null &&
@@ -4182,14 +4343,16 @@ async function checkHintHover(page, label, metrics) {
     )
     .catch(() => {});
   const style = await page.evaluate(() => {
-    const element = document.querySelector('[data-slot="hero-globe-hint"]');
+    const element = document.querySelector('[data-slot="hero-region-hint"]');
     if (!element) return null;
     const computed = getComputedStyle(element);
     return {
       color: computed.color,
       backgroundColor: computed.backgroundColor,
       tooltipOpen:
-        document.querySelector('[data-slot="tooltip-content"]') !== null,
+        document.querySelector(
+          '[data-slot="tooltip-content"] [data-globe-hint-text]',
+        ) !== null,
     };
   });
   report.metrics[`${label}-hint-hover`] = style;
@@ -4226,60 +4389,62 @@ async function runViewport(browser, base, { width, height, theme }) {
   report.metrics[label] = metrics;
   assertCommon(label, metrics, HINT_ARIA_ZH);
   check(
-    `${label}: 右下角 \`?\` 无可见文案`,
+    `${label}: 地区分布行末的 \`?\` 无可见文案`,
     metrics.hint.visibleText === "",
     JSON.stringify({ text: metrics.hint.visibleText }),
   );
   check(
-    `${label}: 提示在地球下半部（不是之前的右上角空白处）`,
+    `${label}: 提示已从球面搬到地区分布行（不再压地球）`,
     metrics.hint.rect !== null &&
-      metrics.frame !== null &&
-      metrics.hint.rect.top >
-        metrics.frame.top + metrics.frame.height / 2,
-    JSON.stringify({ hint: metrics.hint.rect, frame: metrics.frame }),
+      metrics.regionRow !== null &&
+      metrics.hint.rect.top >= metrics.regionRow.top - 1 &&
+      metrics.hint.rect.bottom <= metrics.regionRow.bottom + 1 &&
+      (metrics.frame === null ||
+        metrics.hint.rect.right <= metrics.frame.left + 0.5 ||
+        metrics.hint.rect.bottom <= metrics.frame.top + 0.5),
+    JSON.stringify({
+      hint: metrics.hint.rect,
+      region: metrics.regionRow,
+      frame: metrics.frame,
+    }),
   );
   check(
     `${label}: 页头 aria-label 是「服务概况」`,
     metrics.heroAria === HERO_ARIA_ZH,
     metrics.heroAria,
   );
-  // 默认 fixture 是「部分异常」：muted 胶囊 + warning 点，且只有 partial
-  // 定性保留 2s 呼吸（全部正常 / 全部离线都静止，见 runHeadlineVerdicts）。
+  // 默认 fixture 是「部分异常」：warning 色调标签 + 图标，没有状态点、不呼吸；
+  // 低可用率不在标题行里，而是「24h 可用率」数字右侧的同行副标。
   check(
-    `${label}: 标题胶囊 = muted 底 + 定性点，partial 定性呼吸`,
-    metrics.headlineCapsule !== null &&
-      metrics.headlineCapsule.text.length > 0 &&
-      metrics.headlineCapsule.backgroundColor !== "rgba(0, 0, 0, 0)" &&
-      metrics.headlineCapsule.borderRadius !== "0px" &&
-      metrics.headlineCapsule.display === "flex" &&
-      metrics.headlineCapsule.flexWrap === "wrap" &&
-      metrics.headlineCapsule.fontSize === "12px" &&
-      metrics.headlineCapsule.verdict.kind === "partial" &&
-      metrics.headlineCapsule.dot !== null &&
-      metrics.headlineCapsule.dot.backgroundColor ===
-        metrics.verdictDots.partial &&
-      metrics.headlineCapsule.dot.animationName === "status-breathe" &&
-      metrics.headlineCapsule.dot.animationDuration === "2s" &&
-      metrics.headlineCapsule.dot.animationIterationCount === "infinite",
-    JSON.stringify(metrics.headlineCapsule),
+    `${label}: 定性标签 = warning 淡底 + 图标，状态行可换行`,
+    metrics.headline !== null &&
+      metrics.headline.text.length > 0 &&
+      metrics.headline.display === "flex" &&
+      metrics.headline.flexWrap === "wrap" &&
+      metrics.headline.verdict.kind === "partial" &&
+      metrics.headline.verdict.color === metrics.palette?.partial &&
+      metrics.headline.verdict.backgroundColor !== "rgba(0, 0, 0, 0)" &&
+      metrics.headline.verdict.borderRadius !== "0px" &&
+      metrics.headline.verdict.icon !== null,
+    JSON.stringify(metrics.headline),
   );
   check(
-    `${label}: 胶囊不超出卡片内容区`,
-    metrics.headlineCapsule !== null &&
+    `${label}: 状态行不超出卡片内容区`,
+    metrics.headline !== null &&
       metrics.card !== null &&
       metrics.cardPaddingLeft !== null &&
       metrics.cardPaddingRight !== null &&
-      metrics.headlineCapsule.rect.left >=
+      metrics.headline.rect.left >=
         metrics.card.left + metrics.cardPaddingLeft - 0.5 &&
-      metrics.headlineCapsule.rect.right <=
+      metrics.headline.rect.right <=
         metrics.card.right - metrics.cardPaddingRight + 0.5 &&
-      metrics.headlineCapsule.rect.width <=
+      metrics.headline.rect.width <=
         metrics.card.width -
           metrics.cardPaddingLeft -
           metrics.cardPaddingRight +
           0.5,
     JSON.stringify({
-      capsule: metrics.headlineCapsule?.rect,
+      headline: metrics.headline?.rect,
       card: metrics.card,
       padding: [metrics.cardPaddingLeft, metrics.cardPaddingRight],
     }),
@@ -4315,10 +4480,11 @@ async function runViewport(browser, base, { width, height, theme }) {
   await checkHintHover(page, label, metrics);
 
   await captureLocator(page, '[data-slot="hero-globe-stage"]', `globe-${width}-${theme}`);
+  // 地球方框本身（不含页面其它部分）：肉眼确认球面点阵与卡片渐隐的接缝。
   await captureLocator(
     page,
     '[data-slot="hero-globe-frame"]',
-    `hint-corner-${width}-${theme}`,
+    `globe-frame-${width}-${theme}`,
   );
   await captureLocator(page, "[data-globe-glow]", `glow-${width}-${theme}`);
   await captureLocator(page, "[data-hero]", `hero-${width}-${theme}`);
@@ -4338,7 +4504,7 @@ async function runViewport(browser, base, { width, height, theme }) {
     await capture(page, `viewport-${width}-${theme}`);
   }
 
-  // 图例已经收进右下角提示：悬停展开 tooltip，单独留一张证据图。
+  // 图例说明收在「地区分布」行末的提示里：悬停展开 tooltip，单独留一张证据图。
   // 1440 / 390 都测：亮色下必须是浅色卡片底，不能是黑底。
   await checkHintTooltip(
     page,
@@ -4400,13 +4566,12 @@ async function runViewport(browser, base, { width, height, theme }) {
 }
 
 /**
- * 顶部状态点呼吸：只有「部分节点异常」定性保留呼吸；默认 fixture 有异常 /
- * 离线节点，断言 `.status-breathe` 生效（2s / infinite / ease-in-out）且点色
- * 是 warning，并截标题胶囊特写。全部正常 / 全部离线的静止、reduced-motion
- * 的关闭分别在 `runHeadlineVerdicts` 与 `runHeadlineReducedMotion` 里验。
+ * 顶部定性标签：重做后不再呼吸——warning / success / destructive 三档都是
+ * 「淡色底 + 图标 + 文字」的静态标签。这里专门验证 DOM 里没有任何
+ * `.status-breathe`，也没有状态点 / 比例条，并留一张标签特写。
  */
 async function runHeadlineBreath(browser, base, theme) {
-  const label = `1440/${theme}-headline-breath`;
+  const label = `1440/${theme}-headline-static`;
   const { page, context, consoleErrors } = await openPage(browser, base, {
     width: 1440,
     height: 900,
@@ -4417,32 +4582,45 @@ async function runHeadlineBreath(browser, base, theme) {
   });
   const metrics = await measure(page);
   report.metrics[label] = metrics;
-  const capsule = metrics.headlineCapsule;
+  const headline = metrics.headline;
+  const animating = await page.evaluate(() => {
+    // 地球自己的汇总节点仍有呼吸环（在卡片之外）；这里只看标题行里有没有
+    // 残留的呼吸点 / 状态点 / 比例条。
+    const card = document.querySelector("[data-hero-card]");
+    const nodes = [
+      ...(card ? card.querySelectorAll(".status-breathe") : []),
+      ...(card ? card.querySelectorAll("[data-hero-headline-dot]") : []),
+      ...document.querySelectorAll('[data-slot="hero-status-bar"]'),
+    ];
+    return nodes.map((node) => ({
+      tag: node.tagName,
+      className: node.getAttribute("class") ?? "",
+      animationName: getComputedStyle(node).animationName,
+    }));
+  });
+  report.metrics[`${label}-animation`] = animating;
   check(
-    `${label}: 部分异常时状态点在呼吸（2s、opacity 1→0.55、无限循环）`,
-    capsule !== null &&
-      capsule.verdict.kind === "partial" &&
-      capsule.dot !== null &&
-      capsule.dot.animationName === "status-breathe" &&
-      capsule.dot.animationDuration === "2s" &&
-      capsule.dot.animationIterationCount === "infinite" &&
-      capsule.dot.animationTimingFunction === "ease-in-out",
-    JSON.stringify(capsule?.dot ?? null),
+    `${label}: 定性标签是静态的（不再呼吸、没有状态点 / 比例条）`,
+    headline !== null &&
+      headline.verdict.kind === "partial" &&
+      headline.verdict.icon !== null &&
+      headline.separators === 0 &&
+      headline.ratioBar === 0 &&
+      animating.length === 0,
+    JSON.stringify({ verdict: headline?.verdict ?? null, animating }),
   );
   check(
-    `${label}: 呼吸点是 warning 色（不是 primary）`,
-    capsule !== null &&
-      capsule.dot !== null &&
-      capsule.dot.backgroundColor === metrics.verdictDots.partial,
-    JSON.stringify({
-      dot: capsule?.dot?.backgroundColor ?? null,
-      partial: metrics.verdictDots.partial,
-    }),
+    `${label}: 定性文字 semibold、13px、warning 色调`,
+    headline !== null &&
+      Number(headline.verdict.fontWeight) >= 600 &&
+      headline.verdict.fontSize === "13px" &&
+      headline.verdict.color === metrics.palette?.partial,
+    JSON.stringify({ verdict: headline?.verdict ?? null, palette: metrics.palette }),
   );
   await captureLocator(
     page,
     '[data-slot="hero-headline"]',
-    `headline-breath-1440-${theme}`,
+    `headline-static-1440-${theme}`,
   );
   check(
     `${label}: 无 console 错误`,
@@ -4452,7 +4630,7 @@ async function runHeadlineBreath(browser, base, theme) {
   await context.close();
 }
 
-/** reduced-motion：即使定性是「部分异常」也不呼吸，直接呈现终态。 */
+/** reduced-motion：状态行本来就不动，和常规模式完全一致。 */
 async function runHeadlineReducedMotion(browser, base) {
   const label = "1440/reduced-motion-headline";
   const { page, context, consoleErrors } = await openPage(browser, base, {
@@ -4465,14 +4643,17 @@ async function runHeadlineReducedMotion(browser, base) {
   });
   const metrics = await measure(page);
   report.metrics[label] = metrics;
-  // 全站的 reduced-motion 规则会把 animation-duration 压到 0.01ms，
-  // 因此这里只认动画名关闭 + 不透明终态。
+  const animations = await page.evaluate(() => {
+    const card = document.querySelector("[data-hero-card]");
+    const nodes = card ? [...card.querySelectorAll(".status-breathe")] : [];
+    return nodes.map((node) => getComputedStyle(node).animationName);
+  });
   check(
-    `${label}: reduced-motion 下状态点呼吸关闭`,
-    metrics.headlineCapsule?.dot !== null &&
-      metrics.headlineCapsule.dot.animationName === "none" &&
-      metrics.headlineCapsule.dot.opacity === "1",
-    JSON.stringify(metrics.headlineCapsule?.dot ?? null),
+    `${label}: reduced-motion 下状态行同样没有任何呼吸动画`,
+    metrics.headline?.verdict.icon !== null &&
+      metrics.headline?.ratioBar === 0 &&
+      animations.length === 0,
+    JSON.stringify({ animations, headline: metrics.headline?.verdict ?? null }),
   );
   await captureLocator(
     page,
@@ -4491,11 +4672,11 @@ async function runHeadlineReducedMotion(browser, base) {
  * 三种定性 × 1440/390 × 亮暗：截图 + 结构断言。
  *
  * - 定性短句按 fixture 映射（部分节点异常 / 全部正常 / 全部离线）；
- * - 状态点颜色随定性（warning / success / destructive），只有 partial 呼吸；
- * - 计数 / 徽章条件统一交给 `assertHeadlineCounts`；
- * - 390 下允许换行：胶囊 flex-wrap，宽度不超卡片内容区且整页不横滚。
+ * - 标签色调随定性（warning / success / destructive），始终是静态图标 + 文字；
+ * - 计数 / 低可用率副标条件统一交给 `assertHeadlineCounts`；
+ * - 390 下允许换行：状态行 flex-wrap，宽度不超卡片内容区且整页不横滚。
  *
- * 额外跑一组 5 台低可用率数据，留一张「部分异常 + 徽章」的两行截图。
+ * 额外跑一组 5 台低可用率数据，留一张「部分异常 + 可用率数值右侧副标」截图。
  */
 async function runHeadlineVerdicts(
   browser,
@@ -4513,7 +4694,7 @@ async function runHeadlineVerdicts(
   });
   const metrics = await measure(page);
   report.metrics[label] = metrics;
-  const capsule = metrics.headlineCapsule;
+  const headline = metrics.headline;
   const expectedText = zh.publicStatus.hero[
     verdict === "partial"
       ? "verdictPartial"
@@ -4521,83 +4702,93 @@ async function runHeadlineVerdicts(
         ? "verdictAllOnline"
         : "verdictAllOffline"
   ];
-  const expectedDot = metrics.verdictDots[verdict];
+  const expectedTone =
+    verdict === "all-online"
+      ? metrics.palette?.online
+      : verdict === "all-offline"
+        ? metrics.palette?.offline
+        : metrics.palette?.partial;
 
   check(
     `${label}: 定性文案 = ${expectedText}`,
-    capsule !== null &&
-      capsule.verdict.kind === verdict &&
-      capsule.verdict.text === expectedText,
-    JSON.stringify(capsule?.verdict ?? null),
+    headline !== null &&
+      headline.verdict.kind === verdict &&
+      headline.verdict.text === expectedText,
+    JSON.stringify(headline?.verdict ?? null),
   );
   check(
-    `${label}: 状态点颜色随定性（${verdict}），只有 partial 呼吸`,
-    capsule !== null &&
-      capsule.dot !== null &&
-      capsule.dot.backgroundColor === expectedDot &&
-      (verdict === "partial"
-        ? capsule.dot.animationName === "status-breathe" &&
-          capsule.dot.animationDuration === "2s" &&
-          capsule.dot.animationIterationCount === "infinite"
-        : capsule.dot.animationName === "none" &&
-          capsule.dot.animationDuration === "0s"),
-    JSON.stringify(capsule?.dot ?? null),
-  );
-  check(
-    `${label}: 胶囊 = muted 底 + border-border/60，12px，可换行`,
-    capsule !== null &&
-      capsule.backgroundColor !== "rgba(0, 0, 0, 0)" &&
-      capsule.flexWrap === "wrap" &&
-      capsule.display === "flex" &&
-      capsule.fontSize === "12px" &&
-      capsule.borderRadius !== "0px",
+    `${label}: 定性标签按结论取色（${verdict}），静态无状态点`,
+    headline !== null &&
+      headline.verdict.color === expectedTone &&
+      headline.verdict.backgroundColor !== "rgba(0, 0, 0, 0)" &&
+      headline.verdict.icon !== null &&
+      headline.ratioBar === 0,
     JSON.stringify({
-      backgroundColor: capsule?.backgroundColor,
-      borderColor: capsule?.borderColor,
-      flexWrap: capsule?.flexWrap,
-      display: capsule?.display,
-      fontSize: capsule?.fontSize,
+      verdict: headline?.verdict ?? null,
+      tone: expectedTone,
+      ratioBar: headline?.ratioBar,
     }),
   );
   check(
-    `${label}: 徽章条件（低可用率 ${expectedLow} 台）`,
-    capsule !== null &&
+    `${label}: 状态行 = 可换行 flex、直接落在卡片内容盒里`,
+    headline !== null &&
+      headline.flexWrap === "wrap" &&
+      headline.display === "flex" &&
+      headline.separators === 0 &&
+      headline.order.length === 2 &&
+      headline.order[0] === "verdict" &&
+      headline.order[1] === "counts",
+    JSON.stringify({
+      display: headline?.display,
+      flexWrap: headline?.flexWrap,
+      order: headline?.order,
+      separators: headline?.separators,
+    }),
+  );
+  check(
+    `${label}: 低可用率副标条件（低可用率 ${expectedLow} 台）`,
+    headline !== null &&
       metrics.headlineStats?.lowAvailability === expectedLow &&
       (expectedLow > 0
-        ? capsule.badge !== null && capsule.badge.count === expectedLow
-        : capsule.badge === null),
+        ? headline.lowAvailability !== null &&
+          headline.lowAvailability.count === expectedLow &&
+          headline.lowAvailability.inUptimeColumn === true
+        : headline.lowAvailability === null),
     JSON.stringify({
       lowAvailability: metrics.headlineStats?.lowAvailability,
-      badge: capsule?.badge,
+      note: headline?.lowAvailability ?? null,
     }),
   );
   check(
-    `${label}: 390 下不横向溢出，胶囊落在卡片内容区`,
+    `${label}: 390 下不横向溢出，状态行落在卡片内容区`,
     metrics.scrollWidth <= width + 1 &&
       metrics.bodyScrollWidth <= width + 1 &&
-      capsule !== null &&
+      headline !== null &&
       metrics.card !== null &&
       metrics.cardPaddingLeft !== null &&
       metrics.cardPaddingRight !== null &&
-      capsule.rect.left >= metrics.card.left + metrics.cardPaddingLeft - 0.5 &&
-      capsule.rect.right <=
+      headline.rect.left >= metrics.card.left + metrics.cardPaddingLeft - 0.5 &&
+      headline.rect.right <=
         metrics.card.right - metrics.cardPaddingRight + 0.5,
     JSON.stringify({
       scrollWidth: metrics.scrollWidth,
       bodyScrollWidth: metrics.bodyScrollWidth,
-      capsule: capsule?.rect,
+      headline: headline?.rect,
       card: metrics.card,
     }),
   );
   if (width < 640 && expectedLow > 0) {
     check(
-      `${label}: 390 徽章换到第二行（不挤出卡片）`,
-      capsule?.badge !== null &&
-        capsule?.countsRect !== null &&
-        capsule.badge.rect.top >= capsule.countsRect.bottom - 0.5,
+      `${label}: 390 低可用率副标留在可用率列内（不挤出卡片）`,
+      headline?.lowAvailability !== null &&
+        headline?.lowAvailability.rect.left >=
+          (headline?.lowAvailability.valueRect?.left ?? 0) - 0.5 &&
+        headline.lowAvailability.rect.right <=
+          metrics.card.right - metrics.cardPaddingRight + 0.5,
       JSON.stringify({
-        badge: capsule?.badge?.rect,
-        counts: capsule?.countsRect,
+        note: headline?.lowAvailability?.rect ?? null,
+        value: headline?.lowAvailability?.valueRect ?? null,
+        card: metrics.card,
       }),
     );
   }
@@ -4626,7 +4817,7 @@ async function runHeadlineVerdicts(
  *
  * 断言 DOM 里 `更新于 HH:MM:SS` 的文本节点有且只有 1 个（页头），
  * 已删除的 `allOfflineNote` / 「最近一次更新」在页面与语言包里都不再出现；
- * 同时确认 hero 的结论由胶囊「全部离线」+ 右侧「无在线节点」表达，
+ * 同时确认 hero 的结论由定性标签「全部离线」+ 右侧「无在线节点」表达，
  * 补上 1440 / 390 × 亮暗的整页与视口截图。
  */
 async function runAllOffline(browser, base, { width, height, theme }) {
@@ -4695,13 +4886,13 @@ async function runAllOffline(browser, base, { width, height, theme }) {
   );
   check(
     `${label}: hero 由「全部离线」+「无在线节点」表达，不再补时间说明`,
-    metrics.headlineCapsule?.verdict.kind === "all-offline" &&
-      metrics.headlineCapsule.verdict.text ===
+    metrics.headline?.verdict.kind === "all-offline" &&
+      metrics.headline.verdict.text ===
         zh.publicStatus.hero.verdictAllOffline &&
       audit.busiestHint === zh.publicStatus.summary.busiestHint &&
       audit.busiestBadge === false,
     JSON.stringify({
-      verdict: metrics.headlineCapsule?.verdict ?? null,
+      verdict: metrics.headline?.verdict ?? null,
       busiestHint: audit.busiestHint,
       busiestBadge: audit.busiestBadge,
     }),
@@ -5128,7 +5319,7 @@ async function runOverflow(browser, base) {
     );
     assertHeadlineCounts(label, metrics);
     assertRegionBar(label, metrics);
-    // 中间断点也展开右下角提示浮层：768 下地球在左列，浮层必须收窄后仍落在视口内。
+    // 中间断点也展开地区分布行末的提示浮层：浮层必须收窄后仍落在视口内。
     await checkHintTooltip(page, label, HINT_ZH, LEGEND_ZH, null);
     if (width >= 1024) {
       const overlap =
@@ -5575,7 +5766,7 @@ writeFileSync(
 宽 **${wide?.disc?.width ?? GLOBE_1440}px**。卡片背景 0–58% 实色，58% → 78%
 平滑降到 70% 卡片色，78% → 92% 降到 30%，100% 全透明；1px 边框改由
 \`::before\` 描边并加 60% → 100% 的水平遮罩，右端没有硬线。卡片里的四列
-KPI 等分铺满内容宽度，列距 40px，趋势图随列宽变长。
+KPI 前三列等分、流量列 1.18 倍铺满内容宽度，列距 40px，趋势图随列宽变长。
 地球不套卡片、无边框、无底色，只保留一层 primary 的极淡径向光晕（opacity 0.07）；
 \`<lg\` 时地球落到卡片下方：390 下 200px，\`sm\` 起 240px。
 四列 KPI 之间在 ≥md 时各有 1 条 **1px** 的 \`border/60\` 伪元素竖线（共 3 条，
@@ -5598,19 +5789,26 @@ foreground 48%、亮色中性点合成约 #a7adba；中性陆地 0.48、有节�
 自转 **0.08 rad/s**（约 78.5 秒一圈），首帧面向节点最多的大洲。悬停给出
 国家名 + 状态 Badge（绿 / 黄 / 红）、极淡分隔线、总 / 在线 / 离线与最多
 3 个节点名（两列小 tag），没有点击行为。
-图例收成球右下角的 **24px 圆形 \`?\`** 按钮（ghost、muted 图标、无可见文案）：
-距球框右 / 下各 **8px**，240px 地球下圆按钮外缘到球面点阵 **${wide?.hintGap ?? "—"}px**
-（8–12 区间）；悬停 / 键盘聚焦才展开 tooltip，逐行给出绿 / 黄 / 红三档。
-390 同样 24px，不遮挡点阵、不越出球框。
+图例说明入口是「地区分布」第一行行末的 **24px 圆形 \`?\`** 按钮（ghost、
+muted 图标、无可见文案），右缘与地区分布行对齐，不再压在地球点阵上；
+悬停 / 键盘聚焦才展开 tooltip，逐行给出绿 / 黄 / 红三档。390 同样 24px。
+
+KPI 上方是状态行：**定性标签**（图标 + 一句话：部分节点异常 / 全部正常 /
+全部离线，淡色底 + 同色文字）后跟 **分色计数**（\`在线 / 降级 / 离线\`，
+三项计数常驻、含 0）。重做后**没有胶囊外壳、没有分隔线、没有状态点**，
+也没有旧的在线占比比例条（DOM 里断言其不存在）；低可用率「N 台可用率偏低」
+是「24h 可用率」数字**右侧同行**的 11px muted 副标（warning 小点），
+不再作为状态行里的红色徽章。
 
 KPI 下方是「地区分布」，**文字与条彻底分离**：第一行是标题 + 图例
-tags（\`● 亚洲 10/13  ● 北美 0/1  ● 其他 0/1\` 这种形态），tag 宽度由内容
-决定，不再按段宽对齐，390 下自然换行、不压条也不溢出；第二行才是 **4px 高**、
-整宽、圆角的堆叠条。条按节点数降序排列，每段宽度 = 该大洲节点占比
-（误差 ≤1%），段色 = **品牌色阶**（\`--primary\` 的 0.85 / 0.65 / 0.5 /
-0.38 / 0.26 / 0.18，按段序递减；整条不出现红 / 橙），健康状态只由 tags 的
-**圆点**（success-fill / warning-fill / destructive-fill）和 tooltip 表达，
-段间 **1px** 背景色缝；没有节点的大洲不进聚合、不占宽度，没有国家代码的节点归到
+tags（\`▢ 亚洲 10/13  ▢ 北美 0/1 3 离线  ▢ 其他 0/1\` 这种形态：中性色块 +
+名称 + 在线/总数，只有该大洲确有离线 / 降级时追加 \`N 离线\` / \`N 降级\`
+小字），tag 宽度由内容决定，不再按段宽对齐，390 下自然换行、不压条也不溢出；
+第二行才是 **4px 高**、整宽、圆角的堆叠条。条按节点数降序排列，每段宽度 =
+该大洲节点占比（误差 ≤1%），段色 = **品牌色阶**（\`--primary\` 的
+0.85 / 0.65 / 0.5 / 0.38 / 0.26 / 0.18，按段序递减；整条不出现红 / 橙），
+健康状态只由 tags 的小字和 tooltip 表达，图例里**不再有状态圆点**；
+段间 **2px** 背景色缝；没有节点的大洲不进聚合、不占宽度，没有国家代码的节点归到
 「其他」。图例 tags 与段双向联动：悬停 tag 高亮对应段，悬停段高亮对应 tag；
 键盘聚焦某段时该段提亮、其余段压到 **0.35**，对应 tag 加粗提亮，tooltip
 从「每个大洲一行」切换成该大洲的国家明细。两种行都是「名称左、数字右
@@ -5635,7 +5833,7 @@ tags（\`● 亚洲 10/13  ● 北美 0/1  ● 其他 0/1\` 这种形态），ta
 ┌─────────────────────────────────────────────────┐┌───────────────┐
 │ KPI 卡片：3 列（1010px）+ 向右 56px 渐隐          ││               │
 │ 结论 + 最高负载 · 四列等分 / 40px 列距           ││ 点阵地球 240px │
-│ 地区分布  亚洲 12/13  欧洲 4/4  …  ← 58% 后淡出 →││   ◉  ?     │
+│ 地区分布  ▢ 亚洲 12/13 ▢ 欧洲 4/4 …        ?    ││               │
 │ ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰ 4px 条（整宽）      ││               │
 └─────────────────────────────────────────────────┘└───────────────┘
               └─ 卡片尾部压住球区左缘 40px（地球本身 17px，无硬线）─┘
@@ -5652,8 +5850,9 @@ itself); the globe owns the last column at a fixed 240×240, centred, and stays
 **${wide?.disc?.width ?? GLOBE_1440}px** wide. The card surface is solid to 58%,
 eases to 70% card colour at 78% and 30% at 92%, and is fully transparent at 100%;
 its 1px border is now a \`::before\` stroke masked from 60% to 100%, so the right
-end has no hard line. The four KPI tracks split the card's content width evenly
-with a 40px gutter, and the trend charts stretch with them. The globe keeps no card
+end has no hard line. The first three KPI tracks split the card's content width
+evenly and the traffic track is 1.18× wide, with a 40px gutter; the trend charts
+stretch with them. The globe keeps no card
 surface, border or fill — only the faint primary radial glow at opacity 0.07;
 below \`lg\` it
 drops under the card: 200px at 390 and 240px from \`sm\`.
@@ -5680,23 +5879,33 @@ while countries with nodes stay at **0.9**; auto-spin is **0.08 rad/s** (about
 78.5s per turn) from a first frame facing the busiest continent. Hovering shows
 the country name,
 a status Badge, a hairline separator, total / online / offline and up to three
-node names in a two-column tag grid, with no click. The legend is a **24px round
-\`?\`** at the globe's bottom-right (ghost, muted icon, no visible copy), inset
-**8px** from the globe box's right / bottom; its outer edge keeps
-**${wide?.hintGap ?? "—"}px** from the dot sphere at 240px (within 8–12).
+node names in a two-column tag grid, with no click. The legend hint is a **24px
+round \`?\`** at the end of the region-distribution row (ghost, muted icon, no
+visible copy), right-aligned with that row and no longer over the globe dots.
 Hover or keyboard focus opens the tooltip listing the green / yellow / red
-meanings; at 390 it stays 24px without covering the dots or leaving the box.
+meanings; it stays 24px at 390.
+
+Above the KPIs sits the status row: a **verdict label** (icon + one sentence:
+partly degraded / all normal / all offline, tinted surface + same-hue text)
+followed by the **colour-coded counts** (online / degraded / offline, with the
+all three counts stay visible even at 0). After the rework there is **no capsule
+shell, no separator and no status dot**, and the old online-ratio bar is gone
+(asserted absent from the DOM). The "N with low availability" note is now an
+11px muted note **beside the uptime percentage on the same baseline** (warning
+dot), not a red badge inside the status row.
 
 A "Regions" block fills the card's lower blank and aggregates by continent.
 **Text and bar are fully separated**: the first row is the title plus legend tags
-(\`● Asia 10/13  ● N. Am. 0/1  ● Other 0/1\`), sized by their content and never
+(\`▢ Asia 10/13  ▢ N. Am. 0/1 3 offline  ▢ Other 0/1\`: a neutral swatch + name +
+online/total, with an \`N offline\` / \`N degraded\` note only when that continent
+actually has one), sized by their content and never
 aligned to segment widths; at 390 they wrap naturally without covering the bar
 or overflowing. The second row is the **4px** rounded, full-width stacked bar,
 sorted by node count, each segment's width equal to that continent's node share
 (≤1% error), coloured only by the **--primary ramp** (0.85 / 0.65 / 0.5 /
 0.38 / 0.26 / 0.18 by node-count rank; no red or orange in the bar). Health stays
-on the three-colour legend **dots** (success-fill / warning-fill /
-destructive-fill) and in the tooltip; the bar uses **1px** background-coloured seams;
+in the legend's small notes and in the tooltip — the legend no longer draws
+status dots; the bar uses **2px** background-coloured seams;
 continents without nodes never enter the aggregation and take no width, and
 nodes without a country code fall under "Other". Tags and segments link both
 ways: hovering a tag highlights its segment and hovering a segment highlights
@@ -5738,7 +5947,7 @@ only, and \`aria-label\` / tooltips are unchanged.
 | 渐隐区大洲标签最低对比度 / region-label contrast | 暗 ${labelReading(fadeDark)} / 亮 ${labelReading(fadeLight)} |
 | 渐隐区流量最低对比度 / traffic contrast | 暗 ${trafficReading(fadeDark)} / 亮 ${trafficReading(fadeLight)} |
 | 交界 ±40px 相邻列色差 / seam adjacent-column delta | 暗 ${fadeDark?.seam?.maxDelta ?? 0} / 亮 ${fadeLight?.seam?.maxDelta ?? 0}（≤2） |
-| 顶部口径 / headline counts | ${wide?.headlineCapsule?.text ?? "—"}（= 筛选 Tab：${(wide?.filterCounts ?? []).map((button) => button.text).join(" / ")}） |
+| 顶部口径 / headline counts | ${wide?.headline?.text ?? "—"}（= 筛选 Tab：${(wide?.filterCounts ?? []).map((button) => button.text).join(" / ")}）；无胶囊 / 状态点 / 比例条 |
 | 四图基线 / chart baseline | top ${wide?.sparklines?.[0]?.top ?? "—"} / bottom ${wide?.sparklines?.[0]?.bottom ?? "—"}（四图差 0px） |
 | 最忙节点 badge / busiest badge | ${wide?.busiest?.text ?? "—"} |
 | 国家节点 / country nodes | ${wide?.globeNodes ?? NODES.length} |
@@ -5747,8 +5956,8 @@ only, and \`aria-label\` / tooltips are unchanged.
 | JP（4 台）/ JP (4 nodes) | ${nodeReading("JP")} |
 | KR（2 台）/ KR (2 nodes) | ${nodeReading("KR")} |
 | HK（1 台）/ HK (1 node) | ${nodeReading("HK")} |
-| 大洲堆叠条 / continent stack | ${wide?.segments?.length ?? 0} 段，条高 ${wide?.regionBar?.height ?? 4}px、宽 ${wide?.regionBar?.width ?? "—"}px；段色为 --primary 0.85→0.18 品牌色阶（无红 / 橙）；图例 tags ${wide?.labels?.length ?? 0} 个（三色圆点 + 名称 + 在线/总数，不按段宽对齐） |
-| 图例 / legend | 球右下角 24px 圆形 \`?\`（无可见文案），距球框右 / 下 8px，球面间距 ${wide?.hintGap ?? "—"}px；悬停 tooltip ${report.metrics["1440/dark-hint-tooltip"]?.fontSize ?? "12px"} |
+| 大洲堆叠条 / continent stack | ${wide?.segments?.length ?? 0} 段，条高 ${wide?.regionBar?.height ?? 4}px、宽 ${wide?.regionBar?.width ?? "—"}px；段色为 --primary 0.85→0.18 品牌色阶（无红 / 橙）；图例 tags ${wide?.labels?.length ?? 0} 个（中性色块 + 名称 + 在线/总数 + 可选「N 离线 / N 降级」，无状态圆点，不按段宽对齐） |
+| 图例 / legend | 地区分布第一行行末 24px 圆形 \`?\`（无可见文案，不压地球），右缘与行对齐；悬停 tooltip ${report.metrics["1440/dark-hint-tooltip"]?.fontSize ?? "12px"} |
 | 中性点透明度 / neutral dot alpha | ${wide?.neutralAlpha ?? 0.48}（合成 ${wide?.colors?.neutralSurface?.join(", ") ?? "—"}，对比度 ${wide?.contrast?.neutral ?? "—"}:1） |
 | 亮区透明度 / lit country alpha | ${wide?.countryAlpha ?? 0.9}（亮区对比度 ${wide?.contrast?.litOnline ?? "—"}–${wide?.contrast?.litOffline ?? "—"}:1） |
 | 自转 / auto-spin | ${wide?.rotationSpeed ?? 0.08} rad/s（${wide?.rotationPeriod ?? 78.5}s / turn） |
@@ -5766,8 +5975,9 @@ legend tooltip (zh + en), the continent stack above/below layout (1440 / 390,
 light / dark), its segment and label country-detail hovers, its all-continent
 overview and keyboard focus (1440 / 390, light / dark), the three verdicts at
 1440 / 390 × light / dark (\`headline-{partial,normal,offline}-*\`), the
-low-availability badge fixture (\`headline-low-*\`, two rows at 390), the breathing
-status dot and its reduced-motion still (\`headline-breath-*\` / \`headline-reduced-motion-*\`),
+low-availability inline note fixture (\`headline-low-*\`, beside the uptime
+percentage at 390), the static verdict label and its reduced-motion shot
+(\`headline-static-*\` / \`headline-reduced-motion-*\`),
 a 12-country fixture showing 8 rows + \`+4\` (\`region-overflow-1440-dark.png\`),
 the English page and the reduced-motion still. The \`focus-before-*\` / \`focus-after-*\` pair shows the
 globe angle before and after hovering the segment farthest from the current angle;
