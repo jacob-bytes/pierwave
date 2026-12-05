@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-05T15:32:23.617Z",
+  "generatedAt": "2026-12-05T15:39:10.519Z",
   "ok": true,
   "passed": 480,
   "failed": 0,
@@ -1517,13 +1517,13 @@
         }
       },
       "lowAvailability": {
-        "left": 325.59,
-        "top": 192.59,
-        "right": 409.23,
-        "bottom": 203.59,
-        "width": 83.64,
+        "left": 417.16,
+        "top": 177.09,
+        "right": 500.52,
+        "bottom": 188.09,
+        "width": 83.36,
         "height": 11,
-        "centerY": 198.09,
+        "centerY": 182.59,
         "text": "5 台可用率偏低",
         "color": "oklch(0.7 0.015 285)",
         "background": "rgba(0, 0, 0, 0)",
@@ -2378,7 +2378,7 @@
           "value": {
             "fontSize": 19,
             "fontWeight": "700",
-            "centerY": 297.09
+            "centerY": 297.34
           },
           "unit": {
             "fontSize": 11,
@@ -2662,13 +2662,13 @@
         }
       },
       "lowAvailability": {
-        "left": 32,
-        "top": 310.59,
-        "right": 115.64,
-        "bottom": 321.59,
-        "width": 83.64,
+        "left": 109.66,
+        "top": 296.09,
+        "right": 193.02,
+        "bottom": 307.09,
+        "width": 83.36,
         "height": 11,
-        "centerY": 316.09,
+        "centerY": 301.59,
         "text": "5 台可用率偏低",
         "color": "oklch(0.52 0.035 265.1)",
         "background": "rgba(0, 0, 0, 0)",

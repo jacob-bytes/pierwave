@@ -1252,21 +1252,21 @@ export function Hero({
                     >
                       %
                     </span>
-                  </span>
-                )
-              }
-              sub={
-                lowAvailabilityText === null ? undefined : (
-                  <span
-                    data-slot="hero-kpi-low-availability"
-                    data-hero-low-availability={headline.lowAvailability}
-                    className="inline-flex min-w-0 items-center gap-1 whitespace-nowrap text-muted-foreground"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="size-1 shrink-0 rounded-full bg-warning-fill"
-                    />
-                    {t(lowAvailabilityText.key, lowAvailabilityText.values)}
+                    {lowAvailabilityText === null ? null : (
+                      <span
+                        data-slot="hero-kpi-low-availability"
+                        data-hero-low-availability={headline.lowAvailability}
+                        className="ml-2 inline-flex min-w-0 items-center gap-1 truncate text-[11px] font-normal text-muted-foreground"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="size-1 shrink-0 rounded-full bg-warning-fill"
+                        />
+                        <span className="truncate">
+                          {t(lowAvailabilityText.key, lowAvailabilityText.values)}
+                        </span>
+                      </span>
+                    )}
                   </span>
                 )
               }
