@@ -83,6 +83,44 @@ draws nothing (`—`) with fewer than 3 valid points. The mini chart is line-onl
 legend — the row's numbers still carry the values.
 
 
+### 1.3 CPU 使用率 / CPU utilisation
+
+- Agent（Linux）每轮心跳读一次 `/proc/stat` 的**聚合 `cpu` 行**，与内存里的上一份
+  快照做差：`使用率 = (total_delta - idle_delta) / total_delta × 100`。
+  - `total = user + nice + system + idle + iowait + irq + softirq + steal`；
+  - `idle_total = idle + iowait`（与 `top` 的口径一致，等待 I/O 算空闲）；
+  - `guest` / `guest_nice` **不计入**：内核已把它们算进 `user` / `nice`，重复相加
+    会把使用率算高。
+- 只取整机聚合行，不按核心平均；多核机器上 100% 表示所有核心合计满载。
+- **进程启动后的第一次采样只能建立基线**，没有差值可算 → `None`；第二次心跳起
+  才有数值。采样器跨重连保留，所以重连不会重新从「未知」开始。
+- macOS 等没有 `/proc/stat` 的平台、文件读失败、内容解析失败 → `None`，心跳照常
+  发送。以下情况也返回 `None`：
+  - 任一计数器比上一份小（机器重启 / 计数器回绕）；
+  - `total_delta == 0`（同一 tick 的两次采样，没有分母）。
+  回绕只影响那一轮，下一次采样以新计数为基线继续。
+- 落库列 `servers.cpu_percent`（REAL NULL，迁移 `0078`）；管理端与公开页都按
+  `number | null` 返回。**`null` = 未知，`0` = 采样成功且完全空闲**，两者绝不混用：
+  前端对 `null` 显示 `—` / 不画进度条，不能按 0% 渲染。
+- 该值**只用于展示**：不参与计费、鉴权、期望态下发或限速。
+
+English: on Linux the agent reads the aggregate `cpu` line of `/proc/stat` once per
+heartbeat and diffs it against the previous in-memory snapshot:
+`usage = (total_delta - idle_delta) / total_delta × 100`, where
+`total = user + nice + system + idle + iowait + irq + softirq + steal` and
+`idle_total = idle + iowait` (I/O wait counts as idle, same as `top`). `guest` /
+`guest_nice` are **excluded** because the kernel already includes them in `user` /
+`nice`. Only the aggregate line is used (no per-core average). The first sample after
+process start only establishes a baseline and reports `None`; the sampler survives
+reconnects, so a reconnect does not reset it. Unsupported platforms (macOS has no
+`/proc/stat`), read failures and parse failures report `None` while the heartbeat keeps
+flowing; so do a counter moving backwards (reboot / wraparound) and a zero total delta,
+with the baseline rebased so the next round recovers. The value is stored in
+`servers.cpu_percent` (`REAL NULL`, migration `0078`) and returned as `number | null` by
+both the admin and public APIs. **`null` means unknown, `0` means sampled and fully
+idle** — the UI must show `—` / no progress bar for `null`, never 0%. The value is
+display-only: no billing, auth, dispatch or rate limiting depends on it.
+
 ## 2. 可用率 / 丢包：探测口径 / Availability & loss: probe semantics
 
 - Agent 每 30 秒对转发规则的目标做一次 TCP 握手探测（多成员组逐目标探测）。
@@ -183,6 +221,10 @@ Insufficient samples never raise an alert.
   `ForwardStatus` 没有 `deny_unknown_fields`，serde 默认忽略。它只影响
   `/api/v1/overview/chain-health` 的展示，不参与下发门禁，**不需要**像策略 /
   PROXY 那样要求整链升级。无迁移：值存在既有 `forward_status.targets_json` 里。
+- `PROTOCOL_VERSION` 31（CPU 使用率）：`Heartbeat` 新增
+  `cpu_percent: Option<f32>`（`#[serde(default)]`，0–100）。旧 Agent 没有该字段 →
+  `None`（主控落 NULL），旧主控收到新字段会忽略。迁移 `0078_server_cpu_percent.sql`
+  只追加 `servers.cpu_percent REAL`。纯展示字段，不参与下发门禁，**不要求**升级。
 
 English: `PROTOCOL_VERSION` is 26 for the telemetry fields above; 27 adds the weighted /
 least-connections chain strategies and `ForwardTarget.weight` (default 1). Old agents ignore
@@ -206,17 +248,26 @@ English: `PROTOCOL_VERSION` is 26. `Heartbeat` gains `net_rx_bytes`, `net_tx_byt
 `#[serde(default)]`-ed so old agents deserialize to `None` and old masters ignore them.
 Migration `0053_telemetry.sql` only appends columns and tables. When an old agent reports
 nothing the master keeps NULL and the UI shows `—`; unknown data is never rendered as 0.
+Protocol 31 adds `Heartbeat.cpu_percent: Option<f32>` (`#[serde(default)]`, 0–100). An old
+agent reports no field (→ `None`, stored as NULL) and an old master ignores the unknown
+key. Migration `0078_server_cpu_percent.sql` only appends `servers.cpu_percent REAL`. It is
+display-only, so it is **not** behind a dispatch version gate.
 
 ## 5. 测试 / Tests
 
-- `crates/proto`：旧心跳 / 旧 ForwardStatus 缺省为 None，新字段往返。
+- `crates/proto`：旧心跳 / 旧 ForwardStatus 缺省为 None，新字段往返（含
+  `cpu_percent` 缺省 / 0 / 正常值 / 显式 null）。
+- `crates/agent/src/cpu.rs`：`/proc/stat` 正常解析（跳过逐核心行、`guest` 不重复
+  计入）、空 / 异常行、首次采样无差值、正常差值、0% / 100%、回绕与零差值。
 - `crates/domain/src/telemetry.rs`：速率差值、时间差为 0、计数回绕、异常峰值、旧数据
-  无基线；可用率 100% / 0% / 样本不足 / 探测失败率；告警连续次数与恢复。
+  无基线；CPU 使用率合法值 / 越界与 NaN 归一化为 NULL；可用率 100% / 0% / 样本不足 /
+  探测失败率；告警连续次数与恢复。
 - `crates/domain/src/repo.rs`：两次心跳算速率、首次上报只建基线、探测增量、回绕、旧
-  Agent 不产生样本。
+  Agent 不产生样本；CPU 使用率落 NULL / 数值 / 0 / 脏值。迁移 `0078` 另有
+  `tests/cpu_percent_migration.rs` 验证存量行保持 NULL。
 - `crates/master`：服务器列表速率 HTTP JSON（数值 / null）、公开页速率与累计字节
   HTTP JSON（有 / 无数据）、概览 `top[].rates`（点、时间排序、空数组）、链列表可用率
-  与趋势接口、告警只发一次。
+  与趋势接口、告警只发一次；心跳 `cpu_percent` 落库与公开接口数值 / 0 / null。
 - `web/src/lib/{netRate,chainProbe,sparkline}.test.mjs`：速率 / 累计流量格式化、
   sparkline 点归一化（少于 3 点、null 缺口、共享 y 轴）、成员可用率徽标状态
   （`99.2%` / `—` / 阈值 warning），以及 `—` 与 `0` 的区别。

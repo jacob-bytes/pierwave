@@ -54,6 +54,12 @@ struct PublicServer {
     online: bool,
     xray_running: Option<bool>,
     load1: Option<f64>,
+    /// Agent 上报的整机 CPU 使用率（百分比 0–100，迁移 0078）。
+    ///
+    /// `null` = 未知：旧 Agent（协议 < 31）、macOS 等平台不支持、进程启动后
+    /// 第一次采样还没有基线，或本次读取失败。前端必须显示 `—` / 不画进度条，
+    /// **不能**按 0% 渲染；`0` 是「采样成功且完全空闲」。
+    cpu_percent: Option<f64>,
     mem_used: Option<i64>,
     mem_total: Option<i64>,
     disk_used: Option<i64>,
@@ -532,6 +538,7 @@ async fn build_snapshot(
                 online: server.status == "online",
                 xray_running: server.xray_running,
                 load1: server.load1,
+                cpu_percent: server.cpu_percent,
                 mem_used: server.mem_used,
                 mem_total: server.mem_total,
                 disk_used: server.disk_used,
@@ -1131,6 +1138,68 @@ mod tests {
         assert!(
             body["servers"][0]["latency_ms"].is_null(),
             "没有探测结果时必须是 null：{body}"
+        );
+    }
+
+    /// 公开页的 CPU 使用率：有值时是数值，未知（旧 Agent / macOS / 首次采样）
+    /// 是 null；0 是「确实空闲」，不能被当成未知。
+    #[tokio::test]
+    async fn cpu_percent_is_visible_and_unknown_stays_null() {
+        let (app, state) = setup().await;
+        let id = seed_server(&state, "edge-1", "203.0.113.9").await;
+
+        repo::servers::update_health(
+            &state.db.pool,
+            &id,
+            "0.1.0",
+            &repo::servers::HealthSnapshot {
+                cpu_percent: Some(42.5),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+
+        let (status, body, raw) = get(&app, "/api/v1/public/status").await;
+        assert_eq!(status, StatusCode::OK, "{raw}");
+        assert_eq!(body["servers"][0]["cpu_percent"], 42.5, "{raw}");
+        // 详情接口的 server 与列表行同形，也必须带出同一个值。
+        let (status, detail) = get_detail(&app, &id).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(detail["server"]["cpu_percent"], 42.5);
+
+        // 0% 是有效读数（确实空闲），不能因为「falsy」被抹成 null。
+        state.public_status.clear();
+        repo::servers::update_health(
+            &state.db.pool,
+            &id,
+            "0.1.0",
+            &repo::servers::HealthSnapshot {
+                cpu_percent: Some(0.0),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let (status, body, raw) = get(&app, "/api/v1/public/status").await;
+        assert_eq!(status, StatusCode::OK, "{raw}");
+        assert_eq!(body["servers"][0]["cpu_percent"], 0.0, "{raw}");
+
+        // 旧 Agent / 平台不支持：公开接口必须是 null，绝不能写成 0。
+        state.public_status.clear();
+        repo::servers::update_health(
+            &state.db.pool,
+            &id,
+            "0.1.0",
+            &repo::servers::HealthSnapshot::default(),
+        )
+        .await
+        .unwrap();
+        let (status, body, raw) = get(&app, "/api/v1/public/status").await;
+        assert_eq!(status, StatusCode::OK, "{raw}");
+        assert!(
+            body["servers"][0]["cpu_percent"].is_null(),
+            "未知必须返回 null，不能是 0：{raw}"
         );
     }
 
@@ -2151,6 +2220,7 @@ mod tests {
             "online",
             "xray_running",
             "load1",
+            "cpu_percent",
             "mem_used",
             "mem_total",
             "disk_used",
@@ -2687,13 +2757,19 @@ mod tests {
             .execute(&db.pool)
             .await
             .unwrap();
-        // `Server` 还包含 0067 的两个计费周期列；本测试的迁移脚本只修旧列，
-        // 先把列加上，否则 `repo::servers::create` 读不回行。
-        let cycle = MIGRATOR
-            .iter()
-            .find(|migration| migration.version == 67)
-            .expect("必须存在 0067 计费周期数量 + 单位迁移");
-        sqlx::raw_sql(&cycle.sql).execute(&db.pool).await.unwrap();
+        // `Server` 还包含 0067 的两个计费周期列与 0078 的 CPU 使用率列；
+        // 本测试的迁移脚本只修旧列，先把这些列加上，否则 `repo::servers::create`
+        // 读不回行。
+        for version in [67, 78] {
+            let migration = MIGRATOR
+                .iter()
+                .find(|migration| migration.version == version)
+                .unwrap_or_else(|| panic!("必须存在 {version:04} 迁移"));
+            sqlx::raw_sql(&migration.sql)
+                .execute(&db.pool)
+                .await
+                .unwrap();
+        }
 
         let admin = repo::users::create(
             &db.pool,
@@ -2882,12 +2958,18 @@ mod tests {
                 .await
                 .unwrap_or_else(|error| panic!("执行迁移 {} 失败：{error}", migration.version));
         }
-        // `Server` 还包含 0067 的两个计费周期列，创建行前必须先加列。
-        let cycle = MIGRATOR
-            .iter()
-            .find(|migration| migration.version == 67)
-            .expect("必须存在 0067 计费周期数量 + 单位迁移");
-        sqlx::raw_sql(&cycle.sql).execute(&db.pool).await.unwrap();
+        // `Server` 还包含 0067 的两个计费周期列与 0078 的 CPU 使用率列，
+        // 创建行前必须先加列。
+        for version in [67, 78] {
+            let migration = MIGRATOR
+                .iter()
+                .find(|migration| migration.version == version)
+                .unwrap_or_else(|| panic!("必须存在 {version:04} 迁移"));
+            sqlx::raw_sql(&migration.sql)
+                .execute(&db.pool)
+                .await
+                .unwrap();
+        }
 
         let (price_only, _) =
             repo::servers::create(&db.pool, "price-only", "203.0.113.1", "external")

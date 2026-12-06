@@ -1,0 +1,24 @@
+-- 迁移 0078：服务器 CPU 使用率（Agent 心跳上报，协议 31）。
+--
+-- servers.cpu_percent：
+--   NULL     = 未知。可能是旧 Agent（协议 < 31）、平台不支持（macOS 没有
+--              `/proc/stat`）、进程启动后的第一次采样还没有基线，或本次读取失败。
+--              公开页 / 管理端显示「—」，**绝不能写成 0**。
+--   0..100   = 最近一次两次 `/proc/stat` 采样算出的整机 CPU 使用率（百分比）。
+--              `0` 是「采样成功且完全空闲」，与 NULL 是两件事。
+--
+-- 校验在 Rust 写路径（`pierwave_domain::telemetry::cpu_percent_for_storage`）：
+-- 非有限值或越界值按未知落 NULL，SQLite 这里不加 CHECK，读路径必须容忍历史 /
+-- 手工写入的脏值。
+--
+-- 该列只用于展示：不参与计费、鉴权、期望态下发或限速。迁移只追加，存量行
+-- 保持 NULL，行为与升级前一致。
+--
+-- English: Agent-reported CPU utilisation (percent, protocol 31). NULL means
+-- unknown (old agent, unsupported platform such as macOS, the first sample
+-- before a delta exists, or a failed read) and must render as "—", never as 0;
+-- 0..100 is the utilisation computed from two `/proc/stat` samples, where 0
+-- means "sampled and fully idle". The write path sanitises non-finite or
+-- out-of-range values to NULL. Display-only: no billing, auth, dispatch or
+-- rate-limit behaviour. Append-only; existing rows stay NULL.
+ALTER TABLE servers ADD COLUMN cpu_percent REAL;

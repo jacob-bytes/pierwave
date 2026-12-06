@@ -492,6 +492,7 @@ mod tests {
             xray_running: None,
             nginx_running: None,
             load1: None,
+            cpu_percent: None,
             mem_used: None,
             mem_total: None,
             disk_used: None,

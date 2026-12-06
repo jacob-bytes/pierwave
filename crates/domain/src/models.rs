@@ -146,6 +146,12 @@ pub struct Server {
     pub xray_running: Option<bool>,
     pub nginx_running: Option<bool>,
     pub load1: Option<f64>,
+    /// Agent 上报的整机 CPU 使用率（百分比 0–100，迁移 0078）。
+    ///
+    /// `None` = 未知：旧 Agent（协议 < 31）/ macOS 等平台不支持 / 进程启动后
+    /// 第一次采样还没有基线 / 本次读取失败。前端必须显示 `—`，不能显示 0。
+    /// `Some(0.0)` 是「采样成功且完全空闲」。
+    pub cpu_percent: Option<f64>,
     pub mem_used: Option<i64>,
     pub mem_total: Option<i64>,
     pub disk_used: Option<i64>,

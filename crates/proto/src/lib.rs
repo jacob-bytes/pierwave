@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-pub const PROTOCOL_VERSION: u32 = 30;
+pub const PROTOCOL_VERSION: u32 = 31;
 
 /// 主控开始支持 **nftables 多目标选路**（`DesiredForward.targets` 里超过一个
 /// 成员 + `strategy = round_robin / weighted / ip_hashed`）的最低 Agent 协议版本。
@@ -219,6 +219,17 @@ pub struct Heartbeat {
     /// 只能保持「无数据」而不是猜一个值。
     #[serde(default)]
     pub net_at: Option<i64>,
+    /// CPU 使用率（百分比，0–100，协议 31 起）。
+    ///
+    /// Agent 在 Linux 上对 `/proc/stat` 的聚合 `cpu` 行做两次采样，用
+    /// `(total_delta - idle_delta) / total_delta` 计算（见 `docs/TELEMETRY.md`）。
+    ///
+    /// `None` = 未知：旧 Agent（协议 < 31）、平台不支持（macOS 没有
+    /// `/proc/stat`）、进程启动后第一次采样还没有基线、或本次读取/解析失败。
+    /// `Some(0.0)` 是「采样成功且完全空闲」，与 `None` 必须能区分；主控与前端
+    /// 都不得把未知当成 0。
+    #[serde(default)]
+    pub cpu_percent: Option<f32>,
     pub uptime_secs: u64,
     pub load1: f32,
     pub mem_used: u64,
@@ -912,8 +923,8 @@ mod tests {
     #[test]
     fn forward_udp_defaults_to_false_for_old_masters() {
         assert_eq!(
-            PROTOCOL_VERSION, 30,
-            "逐目标 active 标记是新增语义，必须升协议版本"
+            PROTOCOL_VERSION, 31,
+            "心跳新增 cpu_percent 是新增字段，必须升协议版本"
         );
         assert_eq!(
             NFTABLES_MULTI_TARGET_PROTOCOL_VERSION, 29,
@@ -1598,6 +1609,54 @@ mod tests {
         assert_eq!(back.net_rx_bytes, hb.net_rx_bytes);
         assert_eq!(back.net_tx_bytes, hb.net_tx_bytes);
         assert_eq!(back.net_at, hb.net_at);
+    }
+
+    /// CPU 使用率是协议 31 的可选字段：旧 Agent 缺省 None，
+    /// 「采样成功且为 0%」与「未知」必须能区分。
+    #[test]
+    fn heartbeat_cpu_percent_is_optional_and_roundtrips() {
+        let old = r#"{
+            "seq": 4,
+            "uptime_secs": 1,
+            "load1": 0.0,
+            "mem_used": 0,
+            "mem_total": 0,
+            "disk_used": 0,
+            "disk_total": 0,
+            "xray_running": true,
+            "nginx_running": true
+        }"#;
+        let hb: Heartbeat = serde_json::from_str(old).unwrap();
+        assert_eq!(
+            hb.cpu_percent, None,
+            "旧 Agent / 首次采样没有该字段时必须解析成 None（主控落 NULL）"
+        );
+
+        // 0.0 是「有数据且完全空闲」，不能被折叠成 None。
+        let hb = Heartbeat {
+            cpu_percent: Some(0.0),
+            ..hb
+        };
+        let json = serde_json::to_value(&hb).unwrap();
+        assert_eq!(json["cpu_percent"], serde_json::json!(0.0));
+        let back: Heartbeat = serde_json::from_value(json).unwrap();
+        assert_eq!(back.cpu_percent, Some(0.0));
+
+        // 正常百分比往返。
+        let hb = Heartbeat {
+            cpu_percent: Some(37.5),
+            ..hb
+        };
+        let json = serde_json::to_value(&hb).unwrap();
+        assert_eq!(json["cpu_percent"], serde_json::json!(37.5));
+        let back: Heartbeat = serde_json::from_value(json).unwrap();
+        assert_eq!(back.cpu_percent, Some(37.5));
+
+        // 显式 null 也必须是 None（新 Agent 读取失败时会这样上报）。
+        let explicit_null: Heartbeat =
+            serde_json::from_str(r#"{"seq":1,"cpu_percent":null,"uptime_secs":0,"load1":0.0,"mem_used":0,"mem_total":0,"disk_used":0,"disk_total":0,"xray_running":false,"nginx_running":false}"#)
+                .unwrap();
+        assert_eq!(explicit_null.cpu_percent, None);
     }
 
     /// 探测窗口计数同样是可选字段：旧 Agent 缺省为 None，

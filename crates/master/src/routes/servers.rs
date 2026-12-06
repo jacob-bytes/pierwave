@@ -3481,6 +3481,12 @@ mod tests {
             .execute(&db.pool)
             .await
             .unwrap();
+        // `Server` 还包含 0078 的 CPU 使用率列：读回行之前必须先加列。
+        let cpu = MIGRATOR
+            .iter()
+            .find(|migration| migration.version == 78)
+            .expect("必须存在 0078 CPU 使用率迁移");
+        sqlx::raw_sql(&cpu.sql).execute(&db.pool).await.unwrap();
 
         for (id, count, unit) in [
             ("cycle-monthly", 1, "month"),
@@ -3533,6 +3539,45 @@ mod tests {
         assert!(
             body["items"][0]["latency_ms"].is_null(),
             "没有探测结果时必须序列化为 null：{body}"
+        );
+    }
+
+    /// 管理端列表带出 Agent 上报的 CPU 使用率：有值是 number，未知是 null。
+    #[tokio::test]
+    async fn server_list_exposes_cpu_percent_and_keeps_unknown_null() {
+        let (app, state, cookie) = setup().await;
+        let id = seed_server(&state, true, "0.5.0").await;
+
+        repo::servers::update_health(
+            &state.db.pool,
+            &id,
+            "0.5.0",
+            &repo::servers::HealthSnapshot {
+                cpu_percent: Some(42.5),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+
+        let (status, body) = send(&app, &cookie, Method::GET, "/api/v1/servers", Value::Null).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["items"][0]["cpu_percent"], 42.5, "{body}");
+
+        // 旧 Agent / macOS：默认快照没有 CPU，必须是 null 而不是 0。
+        repo::servers::update_health(
+            &state.db.pool,
+            &id,
+            "0.5.0",
+            &repo::servers::HealthSnapshot::default(),
+        )
+        .await
+        .unwrap();
+        let (status, body) = send(&app, &cookie, Method::GET, "/api/v1/servers", Value::Null).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(
+            body["items"][0]["cpu_percent"].is_null(),
+            "未知必须是 null，不能写成 0：{body}"
         );
     }
 

@@ -18,18 +18,18 @@ requests per minute by default, `429` + `Retry-After` when exceeded); see
 [PLAN.md](PLAN.md) 的 P10，速率的实时口径见 [TELEMETRY.md](TELEMETRY.md)。
 
 所有新增字段都是**纯增量**：旧客户端忽略即可，旧后端不返回时前端按「无数据」
-处理。除费用成对修复（迁移 `0065`）外都不需要迁移——它们是对已有列
-（`server_samples` / `servers` / `nodes`）的只读聚合。
+处理。除费用成对修复（迁移 `0065`）与 CPU 使用率列（迁移 `0078`）外都不需要
+迁移——其余字段是对已有列（`server_samples` / `servers` / `nodes`）的只读聚合。
 
 English: the public probe page has **two** unauthenticated, read-only endpoints:
 the list (`GET /api/v1/public/status`) and a per-server detail
 (`GET /api/v1/public/status/{id}`). This document covers both, the global
 `series` (mini charts), the per-server detail fields, gzip compression and the
 30-second cache. Every field is purely additive: old clients can ignore it, and
-these fields need no migration because they are read-only aggregations over
-existing columns (`server_samples` / `servers` / `nodes`). Migration `0065` is a
-separate data repair for legacy unpaired billing rows (price without currency or
-the reverse).
+apart from the billing-pair repair (migration `0065`) and the CPU utilisation
+column (migration `0078`) these fields need no migration because they are
+read-only aggregations over existing columns (`server_samples` / `servers` /
+`nodes`).
 
 ## 列表与详情：为什么拆 / Why the payload is split
 
@@ -258,6 +258,7 @@ unit. With `billing_hidden = true` all three are `null`.
 ```jsonc
 "servers": [{
   // ... 既有的白名单字段 ...
+  "cpu_percent": 42.5,              // CPU 使用率 0–100；未知（旧 Agent / macOS / 首次采样）→ null
   "outage_minutes_24h": 180,        // 最近 24h 内 online=0 的采样分钟数；无采样 → null
   "first_seen_at": 1763000000,      // 首次记录（servers.created_at）；未知 → null
   "inbound_count": 3,               // 启用的入站数量；没有节点是 0
@@ -285,11 +286,33 @@ unit. With `billing_hidden = true` all three are `null`.
 
 | 字段 | 位置 | 类型 | 含义 |
 |---|---|---|---|
+| `cpu_percent` | 列表 / 详情 | `number \| null` | Agent 上报的整机 CPU 使用率，百分比 `0–100`；未知为 `null`（旧 Agent / macOS / 首次采样 / 读取失败）。**`0` 是「采样成功且完全空闲」，`null` 才是未知**；前端对 `null` 不画进度条 / 显示 `—`。 |
 | `outage_minutes_24h` | 列表 / 详情 | `integer \| null` | 最近 24 小时内 `online = 0` 的采样分钟数之和（每条采样 5 分钟）。**没有任何采样是 `null`，不是 0。** |
 | `first_seen_at` | 列表 / 详情 | `integer \| null` | 首次记录时间，取 `servers.created_at`（Unix 秒）；0 / 未知是 `null`。 |
 | `inbound_count` | 列表 / 详情 | `integer` | 该服务器上 `enabled = 1` 的入站数量；没有节点是 `0`。只暴露数量。 |
 | `buckets_7d` | 列表 / 详情 | `object[]` | 固定 7 项，按 UTC+8 自然日从最早到最新；`online_ratio` 是当天 `AVG(online)`，`samples` 是当天采样行数。 |
 | `series_24h` | **仅详情** | `object` | 该服务器最近 24 小时的逐小时趋势，24 个整点桶。 |
+
+### `cpu_percent` / CPU utilisation
+
+- 来源是 Agent 心跳的 `cpu_percent`（协议 31），落库到 `servers.cpu_percent`
+  （迁移 `0078`）；公开页只读，不额外采样、不聚合历史。
+- 采集口径见 [TELEMETRY.md](TELEMETRY.md#13-cpu-使用率--cpu-utilisation)：
+  Linux 对 `/proc/stat` 聚合行做两次采样取差值；macOS / 读取失败 / 进程启动后
+  第一次采样 → 未知。
+- **`null` 与 `0` 语义不同**：`null` = 没有可用读数，`0` = 采样成功且完全空闲。
+  进度条只在 `number` 时渲染；`null` 必须显示 `—` 或隐藏，不能画成 0%。
+- 离线服务器仍返回最后一次心跳的值（与 `load1` / 内存同源），前端自行决定是否
+  在「离线」卡上弱化展示；接口不把未知/离线改写成 0。
+
+English: `cpu_percent` comes from the agent heartbeat (protocol 31) via
+`servers.cpu_percent` (migration `0078`). The public API only reads it — no extra
+sampling or history aggregation. See [TELEMETRY.md](TELEMETRY.md#13-cpu-使用率--cpu-utilisation)
+for the Linux `/proc/stat` delta method. `null` means no usable reading (old agent,
+macOS, first sample, failed read) while `0` means sampled and fully idle: the progress
+bar renders only for `number`, and `null` must be shown as `—` or hidden, never as 0%.
+Offline servers keep the last heartbeat value (same as `load1`); the API never rewrites
+unknown/offline to 0.
 
 ### `outage_minutes_24h` / Outage minutes
 
@@ -809,6 +832,7 @@ are pruned on write.
     "name": "香港-01",
     "online": true,
     // ... 其余既有白名单字段 ...
+    "cpu_percent": 42.5,
     "outage_minutes_24h": 15,
     "first_seen_at": 1763000000,
     "inbound_count": 3,

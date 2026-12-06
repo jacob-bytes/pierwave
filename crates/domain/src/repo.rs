@@ -2361,6 +2361,10 @@ pub mod servers {
         pub xray_running: bool,
         pub nginx_running: bool,
         pub load1: f64,
+        /// Agent 上报的 CPU 使用率（0–100）；`None` = 旧 Agent / macOS /
+        /// 首次采样 / 读取失败。落库前由
+        /// [`crate::telemetry::cpu_percent_for_storage`] 去掉越界与 NaN。
+        pub cpu_percent: Option<f64>,
         pub mem_used: i64,
         pub mem_total: i64,
         pub disk_used: i64,
@@ -2875,6 +2879,7 @@ pub mod servers {
                 xray_running = ?,
                 nginx_running = ?,
                 load1 = ?,
+                cpu_percent = ?,
                 mem_used = ?,
                 mem_total = ?,
                 disk_used = ?,
@@ -2903,6 +2908,9 @@ pub mod servers {
         .bind(health.xray_running)
         .bind(health.nginx_running)
         .bind(health.load1)
+        .bind(crate::telemetry::cpu_percent_for_storage(
+            health.cpu_percent,
+        ))
         .bind(health.mem_used)
         .bind(health.mem_total)
         .bind(health.disk_used)
@@ -3244,6 +3252,97 @@ pub mod servers {
                 find_by_id(&pool, &server).await.unwrap().protocol_version,
                 Some(15)
             );
+        }
+
+        /// CPU 使用率落库：旧 Agent 的 None 保持 NULL，有值原样读回；
+        /// 0 是「确实空闲」，与未知必须能区分。
+        #[tokio::test]
+        async fn heartbeat_cpu_percent_is_stored_and_none_stays_null() {
+            let pool = setup().await;
+            let server = create_server(&pool, "hk-1").await;
+            assert_eq!(
+                find_by_id(&pool, &server).await.unwrap().cpu_percent,
+                None,
+                "从未上报必须是 NULL（未知），不能编造 0"
+            );
+
+            // 旧 Agent / macOS / 首次采样：默认快照没有 CPU，保持 NULL。
+            update_health(
+                &pool,
+                &server,
+                "0.7.0",
+                &HealthSnapshot {
+                    load1: 0.5,
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+            assert_eq!(
+                find_by_id(&pool, &server).await.unwrap().cpu_percent,
+                None,
+                "旧 Agent 不上报时必须是 NULL"
+            );
+
+            // 新 Agent 上报正常值：读回同一个数值。
+            update_health(
+                &pool,
+                &server,
+                "0.9.0",
+                &HealthSnapshot {
+                    cpu_percent: Some(37.5),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+            let row = find_by_id(&pool, &server).await.unwrap();
+            assert_eq!(row.cpu_percent, Some(37.5));
+            assert_eq!(row.load1, Some(0.0), "其它健康字段不受影响");
+
+            // 0.0 是「采样成功且完全空闲」，不能被折叠成 NULL。
+            update_health(
+                &pool,
+                &server,
+                "0.9.0",
+                &HealthSnapshot {
+                    cpu_percent: Some(0.0),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+            assert_eq!(
+                find_by_id(&pool, &server).await.unwrap().cpu_percent,
+                Some(0.0),
+                "「0%」与「未知」是两件事"
+            );
+
+            // 越界 / NaN 等脏值按未知落 NULL，不能 clamp 成 0。
+            for bad in [-1.0, 101.0, f64::NAN] {
+                update_health(
+                    &pool,
+                    &server,
+                    "0.9.0",
+                    &HealthSnapshot {
+                        cpu_percent: Some(bad),
+                        ..Default::default()
+                    },
+                )
+                .await
+                .unwrap();
+                assert_eq!(
+                    find_by_id(&pool, &server).await.unwrap().cpu_percent,
+                    None,
+                    "脏值 {bad:?} 必须落 NULL"
+                );
+            }
+
+            // 回到旧 Agent 心跳：本轮没有 CPU 数据 → NULL（与其它健康指标一致）。
+            update_health(&pool, &server, "0.7.0", &HealthSnapshot::default())
+                .await
+                .unwrap();
+            assert_eq!(find_by_id(&pool, &server).await.unwrap().cpu_percent, None);
         }
 
         /// 停用节点计入总数与协议统计，但不计入启用数。

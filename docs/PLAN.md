@@ -901,6 +901,7 @@ GET /api/v1/public/status
 -> { panel_name, generated_at, billing_hidden,
      summary: { servers_total, servers_online, nodes_total, traffic_today, traffic_month },
      servers: [ { id, name, online, xray_running, load1, mem_used, mem_total,
+                  cpu_percent,                  // 整机 CPU 使用率 0–100；未知 = null（迁移 0078）
                   disk_used, disk_total, uptime_secs, last_seen,
                   net_rx_bps, net_tx_bps,       // 当前速率（字节/秒），无数据 = null
                   net_rx_bytes, net_tx_bytes,   // 自开机以来的累计字节，无数据 = null
@@ -915,6 +916,9 @@ GET /api/v1/public/status
 - 速率与累计字节都是**只读展示**：速率来自相邻两次心跳的累计字节差；
   累计字节是 Agent 自开机以来的非 `lo` 网卡计数（重启归零），不参与计费；
   没有数据时一律 `null`（前端 `—`），绝不写 0；
+- `cpu_percent` 是 Agent 心跳上报的整机 CPU 使用率（协议 31，0–100）：
+  旧 Agent / macOS / 首次采样为 `null`，`0` 表示采样成功且完全空闲；
+  进度条只在有数值时渲染。口径见 [TELEMETRY.md](TELEMETRY.md)；
 - **费用与到期是管理员主动填写的展示字段**（迁移 0061 / 0067）：
   `paid_until` / `price_cents` / `currency` / `billing_cycle_count` /
   `billing_cycle_unit` / `billing_cycle` 在

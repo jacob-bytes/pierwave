@@ -1,7 +1,8 @@
-//! 观测值的纯计算：网卡速率、探测可用率、链降级判定。
+//! 观测值的纯计算：网卡速率、CPU 使用率、探测可用率、链降级判定。
 //!
 //! 这里不碰数据库与 HTTP，全部是可以在单测里固定输入输出的函数：
 //! * [`net_rate`]：两次心跳的累计字节差 / 时间差 → 当前速率；
+//! * [`cpu_percent_for_storage`]：Agent 上报的 CPU 使用率 → 可落库的 0–100；
 //! * [`probe_health`]：探测次数 / 失败次数 → 可用率与探测失败率；
 //! * [`observe_degradation`]：连续 N 次低于阈值才判降级（只报警一次）。
 //!
@@ -89,6 +90,22 @@ pub(crate) fn net_rate(previous: Option<NetCounters>, current: NetCounters) -> O
         return None;
     }
     Some(NetRate { rx_bps, tx_bps })
+}
+
+/// 归一化 Agent 心跳里的 CPU 使用率，返回可落库的 `Option<f64>`。
+///
+/// 协议约定是 0–100 的百分比，`None` 表示未知。这里只做防御性校验：
+/// * `None` → `None`（旧 Agent / 平台不支持 / 首次采样，落 NULL）；
+/// * 非有限值（NaN / ±∞）或越界（< 0 / > 100）→ `None`：脏数据按未知处理，
+///   **不能** clamp 成 0，否则「异常值」会被展示成「完全空闲」；
+/// * 合法值原样返回，`0.0` 是「确实空闲」，与未知必须能区分。
+pub fn cpu_percent_for_storage(percent: Option<f64>) -> Option<f64> {
+    let value = percent?;
+    if value.is_finite() && (0.0..=100.0).contains(&value) {
+        Some(value)
+    } else {
+        None
+    }
 }
 
 /// 一个时间窗内的探测次数与失败次数。
@@ -343,6 +360,29 @@ mod tests {
         // 60 秒内 10 PB：只可能是脏数据（计数器被写成奇怪值）。
         let current = counters(10_000_000_000_000_000, 0, 1_060);
         assert_eq!(net_rate(Some(previous), current), None);
+    }
+
+    #[test]
+    fn cpu_percent_keeps_valid_values_and_zero() {
+        assert_eq!(cpu_percent_for_storage(None), None, "未知保持 NULL");
+        assert_eq!(
+            cpu_percent_for_storage(Some(0.0)),
+            Some(0.0),
+            "0 是「确实空闲」，不是未知"
+        );
+        assert_eq!(cpu_percent_for_storage(Some(37.5)), Some(37.5));
+        assert_eq!(cpu_percent_for_storage(Some(100.0)), Some(100.0));
+    }
+
+    #[test]
+    fn cpu_percent_out_of_range_or_non_finite_is_unknown() {
+        for bad in [-0.1, 100.1, 1e9, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert_eq!(
+                cpu_percent_for_storage(Some(bad)),
+                None,
+                "脏值 {bad:?} 必须按未知落 NULL，不能 clamp 成 0"
+            );
+        }
     }
 
     #[test]
