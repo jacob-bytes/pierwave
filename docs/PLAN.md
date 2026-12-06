@@ -909,6 +909,8 @@ GET /api/v1/public/status
                   billing_cycle_count, billing_cycle_unit,       // 计费周期数量 + 单位（迁移 0067）
                   billing_cycle,                                 // 旧值派生镜像：3 个月 / 2 年为 null
                   uptime_24h, uptime_7d,           // 0..1，无采样时为 null
+                  buckets_7d,                      // 7 个 UTC+8 自然日桶
+                  buckets_7d_6h,                   // 28 个 UTC+8 6 小时段桶（7 天 × 4 段）
                   buckets_24h: [ { ts, online_ratio } ] } ] }
 ```
 

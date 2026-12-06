@@ -8,6 +8,7 @@
 //! * 24 个 `buckets_24h` 小时桶；
 //! * 24 个 `series_24h` 整点桶（详情接口）；
 //! * 7 个自然日桶（`buckets_7d`）；
+//! * 28 个 6 小时桶（`buckets_7d_6h`）。
 //!
 //! 然后测量列表 / 详情的未压缩体积、gzip 后体积与冷缓存耗时，并把数字打进
 //! 输出（`cargo test ... -- --nocapture`）。断言只看**回归阈值**：列表体积
@@ -28,6 +29,7 @@ use serde_json::Value;
 use tower::ServiceExt;
 
 use pierwave_domain::repo;
+use pierwave_domain::time;
 use pierwave_domain::Db;
 
 use crate::state::AppState;
@@ -38,13 +40,15 @@ const SERVERS: i64 = 1000;
 /// 列表每台服务器的体积上限（未压缩）。
 ///
 /// 需求给的阈值是 1.2 KB/台，但那是在**没有** 24 个小时桶 + 7 个自然日桶 +
-/// 34 个白名单字段的前提下估的；拆掉 `series_24h` 后实测约 2.0 KB/台，
-/// 其中固定结构（24 × `{ts, online_ratio}` + 7 × `{day, online_ratio, samples}`）
-/// 就占了 1.3 KB 以上，往下压只能砍字段/砍桶——那会破坏已验收的展示。
+/// 28 个 6 小时桶 + 白名单字段的前提下估的；拆掉 `series_24h` 后实测约
+/// 2.0 KB/台，再加上本次新增的 28 个 `buckets_7d_6h`（每项 4 个字段）后
+/// 实测约 4.2 KB/台。固定结构（24 × `{ts, online_ratio}` + 7 × `{day,
+/// online_ratio, samples}` + 28 × `{day, start_ts, online_ratio, samples}`）
+/// 已占绝大部分，往下压只能砍字段/砍桶——那会破坏已验收的展示。
 ///
-/// 因此按需求里「或你实测的合理阈值」取实测值 + 约 10% 余量：2.2 KB/台。
+/// 因此按实测值 + 约 10% 余量：4.7 KB/台。
 /// `docs/PUBLIC-STATUS.md` 记录了拆前/拆后、压缩前后的完整数字。
-const LIST_BYTES_PER_SERVER_MAX: usize = 2200;
+const LIST_BYTES_PER_SERVER_MAX: usize = 4700;
 
 async fn setup() -> (Router, AppState) {
     let db = Db::connect("sqlite::memory:").await.unwrap();
@@ -130,6 +134,30 @@ async fn seed(state: &AppState) {
          FROM servers s CROSS JOIN days",
     )
     .bind(hour)
+    .execute(&state.db.pool)
+    .await
+    .unwrap();
+
+    // 28 个 6 小时段（7 天 × 4 段）各一条采样，段起点 + 15 分钟，避开上面
+    // 整点 / 半点的既有行（`(server_id, ts)` 主键）。`online` 按机器与段变化，
+    // 让 `buckets_7d_6h` 的 online_ratio 出现不同分数，而不是清一色 1.0。
+    let today = time::business_day(now);
+    let today_start = time::business_day_start(today);
+    sqlx::query(
+        "WITH RECURSIVE slots(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM slots WHERE i < 27)
+         INSERT INTO server_samples
+            (server_id, ts, online, load1, mem_used, mem_total, disk_used, disk_total,
+             latency_ms, rx_bps, tx_bps)
+         SELECT s.id,
+                ? - (i / 4) * 86400 + (i % 4) * 21600 + 900,
+                CASE WHEN (s.rowid + i) % 7 = 0 THEN 0 ELSE 1 END,
+                0.42, 1073741824, 4294967296, 10737418240, 107374182400,
+                20 + (i % 7) + (s.rowid % 11),
+                1048576.5 + i * 1234.25 + (s.rowid % 97) * 7919.125,
+                262144.25 + i * 456.5 + (s.rowid % 89) * 3571.75
+         FROM servers s CROSS JOIN slots",
+    )
+    .bind(today_start)
     .execute(&state.db.pool)
     .await
     .unwrap();
@@ -227,6 +255,7 @@ async fn list_and_detail_payload_fit_the_budget_with_1000_servers() {
         "online",
         "buckets_24h",
         "buckets_7d",
+        "buckets_7d_6h",
         "outage_minutes_24h",
         "net_rx_bps",
         "paid_until",

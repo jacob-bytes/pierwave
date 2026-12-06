@@ -345,8 +345,9 @@ async fn legacy_combos_are_already_covered_by_the_primary_keys() {
     .await;
 }
 
-/// 公开节点详情页的两条聚合都必须走 `idx_server_samples_ts(ts)`：
-/// 一次按 `server_id, UTC+8 日`，一次按 `server_id, 小时`，不按服务器循环。
+/// 公开节点详情页的三条聚合都必须走 `idx_server_samples_ts(ts)`：
+/// 一次按 `server_id, UTC+8 日`，一次按 `server_id, UTC+8 6 小时段`，
+/// 一次按 `server_id, 小时`，都不按服务器循环（没有 N+1）。
 #[tokio::test]
 async fn public_status_detail_aggregates_use_the_sample_time_index() {
     let pool = setup().await;
@@ -361,6 +362,20 @@ async fn public_status_detail_aggregates_use_the_sample_time_index() {
          FROM server_samples
          WHERE ts >= 1 AND ts <= 2
          GROUP BY server_id, date(ts + 28800, 'unixepoch')",
+        "idx_server_samples_ts",
+    )
+    .await;
+
+    // buckets_7d_6h：GROUP BY server_id, (ts + 28800) / 21600。
+    assert_uses_index(
+        &pool,
+        "SELECT server_id,
+                (((ts + 28800) / 21600) * 21600) - 28800 AS start_ts,
+                AVG(online) AS online_ratio,
+                COUNT(*) AS samples
+         FROM server_samples
+         WHERE ts >= 1 AND ts <= 2
+         GROUP BY server_id, (ts + 28800) / 21600",
         "idx_server_samples_ts",
     )
     .await;

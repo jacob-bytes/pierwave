@@ -12,8 +12,8 @@
 //! 完全同形，趋势放在顶层 `series_24h`；两者来自同一次聚合与同一份 30 秒缓存。
 //!
 //! `series` 是纯增量字段：窗口 60 分钟、12 个 5 分钟桶，缺桶补 `null`（不是 0）。
-//! 每台服务器上的 `outage_minutes_24h` / `buckets_7d` / `first_seen_at` /
-//! `inbound_count` 也是纯增量字段，旧客户端忽略即可。
+//! 每台服务器上的 `outage_minutes_24h` / `buckets_7d` / `buckets_7d_6h` /
+//! `first_seen_at` / `inbound_count` 也是纯增量字段，旧客户端忽略即可。
 //! 口径见 `docs/PUBLIC-STATUS.md`。
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -24,7 +24,9 @@ use serde::Serialize;
 use serde_json::{json, Value};
 
 use pierwave_domain::billing::BillingMeta;
-use pierwave_domain::models::{PublicSummary, ServerDailyBucket, ServerHourlySeriesBucket};
+use pierwave_domain::models::{
+    PublicSummary, ServerDailyBucket, ServerHourlySeriesBucket, ServerSixHourBucket,
+};
 use pierwave_domain::repo;
 use pierwave_domain::time;
 
@@ -38,6 +40,12 @@ const BUCKETS_24H: usize = 24;
 const DAY_SECS: i64 = 86_400;
 /// 公开节点详情页的自然日桶数：固定 7 天。
 const BUCKETS_7D: usize = 7;
+/// 每个 UTC+8 自然日切成 4 段：00–06 / 06–12 / 12–18 / 18–24。
+const SEGMENTS_PER_DAY: usize = 4;
+/// 6 小时段宽度（秒）。
+const SIX_HOUR_SECS: i64 = 6 * HOUR_SECS;
+/// 7 天 × 4 段 = 固定 28 个 6 小时桶。
+const BUCKETS_7D_6H: usize = BUCKETS_7D * SEGMENTS_PER_DAY;
 
 /// 公开页迷你图窗口：60 分钟。
 const SERIES_WINDOW_SECS: i64 = 3_600;
@@ -132,6 +140,11 @@ struct PublicServer {
     /// `GET /api/v1/public/status/{id}`，列表接口返回它会让 1000 台规模下的
     /// 响应体积接近翻倍。
     buckets_7d: Vec<PublicDailyBucket>,
+    /// 固定 28 个 UTC+8 6 小时段（7 天 × 4 段），从最早到最新。
+    ///
+    /// 段按 UTC+8 自然日切分：00–06 / 06–12 / 12–18 / 18–24。无样本的段
+    /// `online_ratio` 为 null、`samples` 为 0；口径见 `docs/PUBLIC-STATUS.md`。
+    buckets_7d_6h: Vec<PublicSixHourBucket>,
 }
 
 /// 一个 UTC+8 自然日的公开可用率桶。
@@ -142,6 +155,19 @@ struct PublicDailyBucket {
     /// 当天 `AVG(online)`，0..1；当天没有任何采样时是 null（不是 0）。
     online_ratio: Option<f64>,
     /// 当天采样行数；没有采样是 0。
+    samples: i64,
+}
+
+/// 一个 UTC+8 自然日内 6 小时段的公开可用率桶。
+#[derive(Debug, Serialize)]
+struct PublicSixHourBucket {
+    /// `YYYY-MM-DD`（UTC+8），段所属的自然日。
+    day: String,
+    /// 段起点的 UTC Unix 秒，换算到 UTC+8 后固定是 00:00 / 06:00 / 12:00 / 18:00。
+    start_ts: i64,
+    /// 段内 `AVG(online)`，0..1；段内没有任何采样时是 null（不是 0）。
+    online_ratio: Option<f64>,
+    /// 段内采样行数；没有采样是 0（6 小时整段为 72）。
     samples: i64,
 }
 
@@ -260,6 +286,24 @@ fn day_bucket_dates(now: i64) -> Vec<String> {
         .rev()
         .map(|back| time::business_date(time::business_day_start(today - back as i64)))
         .collect()
+}
+
+/// 最近 7 个 UTC+8 自然日的全部 6 小时段起点，升序：每个自然日 4 段
+/// （00:00 / 06:00 / 12:00 / 18:00），共 28 项。
+///
+/// 与 [`day_bucket_dates`] 用同一个 UTC+8 自然日窗口（今天及之前 6 天），
+/// 所以 28 个段正好覆盖 7 个日桶，4 段之和等于对应日桶的样本数。
+fn six_hour_bucket_starts(now: i64) -> Vec<(String, i64)> {
+    let today = time::business_day(now);
+    let mut starts = Vec::with_capacity(BUCKETS_7D_6H);
+    for back in (0..BUCKETS_7D).rev() {
+        let day_start = time::business_day_start(today - back as i64);
+        let day = time::business_date(day_start);
+        for segment in 0..SEGMENTS_PER_DAY {
+            starts.push((day.clone(), day_start + segment as i64 * SIX_HOUR_SECS));
+        }
+    }
+    starts
 }
 
 /// `servers.created_at` 为 0 / 负数（未知或手工改库）时公开 null，不编造时间。
@@ -446,6 +490,18 @@ async fn build_snapshot(
             .insert(row.day.clone(), row);
     }
 
+    // 7 天 × 4 段：一次 `GROUP BY server_id, UTC+8 6 小时段`，空段在内存里补
+    // null + samples 0。窗口与日桶完全相同（[6 天前的 UTC+8 00:00, now]），
+    // 所以 28 个段正好是 7 个日桶的细分，不引入第二条时间口径。
+    let six_hour_starts = six_hour_bucket_starts(now);
+    let mut six_hour: HashMap<String, HashMap<i64, ServerSixHourBucket>> = HashMap::new();
+    for row in repo::server_samples::six_hour_buckets_all(&state.db.pool, week_start, now).await? {
+        six_hour
+            .entry(row.server_id.clone())
+            .or_default()
+            .insert(row.start_ts, row);
+    }
+
     // 每台服务器的 24h 逐小时趋势 + 中断采样数：同一条 `GROUP BY server_id, 小时`
     // 查询同时算出「仅在线采样」的趋势与「online = 0」计数，不再为中断单独扫
     // 一遍样本表；离线采样的残留速率/延迟不进入趋势（与全局 `series` 同口径）。
@@ -508,6 +564,20 @@ async fn build_snapshot(
                     let row = day_rows.and_then(|rows| rows.get(day));
                     PublicDailyBucket {
                         day: day.clone(),
+                        online_ratio: row.and_then(|row| row.online_ratio),
+                        samples: row.map(|row| row.samples).unwrap_or(0),
+                    }
+                })
+                .collect();
+            // 6 小时桶固定 28 项；查询只返回有采样的段，这里按段起点补 null。
+            let six_hour_rows = six_hour.get(&server.id);
+            let buckets_7d_6h = six_hour_starts
+                .iter()
+                .map(|(day, start_ts)| {
+                    let row = six_hour_rows.and_then(|rows| rows.get(start_ts));
+                    PublicSixHourBucket {
+                        day: day.clone(),
+                        start_ts: *start_ts,
                         online_ratio: row.and_then(|row| row.online_ratio),
                         samples: row.map(|row| row.samples).unwrap_or(0),
                     }
@@ -613,6 +683,7 @@ async fn build_snapshot(
                 first_seen_at,
                 inbound_count,
                 buckets_7d,
+                buckets_7d_6h,
             }
         })
         .collect();
@@ -767,7 +838,7 @@ mod tests {
     use pierwave_domain::time;
     use pierwave_domain::Db;
 
-    use super::{day_bucket_dates, first_seen_at, outage_minutes};
+    use super::{day_bucket_dates, first_seen_at, outage_minutes, six_hour_bucket_starts};
     use crate::state::AppState;
 
     async fn setup() -> (Router, AppState) {
@@ -1788,6 +1859,284 @@ mod tests {
         }
     }
 
+    /// `buckets_7d_6h` 固定 28 项：7 个 UTC+8 自然日 × 4 段（00/06/12/18 时），
+    /// 升序；没有采样时每段 `online_ratio` 是 null、`samples` 是 0。日桶保持 7 项。
+    #[tokio::test]
+    async fn six_hour_buckets_are_28_utc8_segments_with_null_gaps() {
+        let (app, state) = setup().await;
+        let id = seed_server(&state, "edge-1", "203.0.113.9").await;
+
+        let (status, body, _) = get(&app, "/api/v1/public/status").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let server = &body["servers"][0];
+        let buckets = server["buckets_7d_6h"].as_array().unwrap();
+        assert_eq!(buckets.len(), 28, "7 天 × 4 段 = 28：{body}");
+        let now = body["generated_at"].as_i64().unwrap();
+        let today_start = time::business_day_start(time::business_day(now));
+        for (index, bucket) in buckets.iter().enumerate() {
+            let day_back = 6 - (index / 4) as i64;
+            let segment = (index % 4) as i64;
+            let expected_start = today_start - day_back * 86_400 + segment * 21_600;
+            assert_eq!(
+                bucket["start_ts"].as_i64().unwrap(),
+                expected_start,
+                "第 {index} 个段起点必须按 UTC+8 6 小时对齐：{body}"
+            );
+            assert_eq!(
+                bucket["day"].as_str().unwrap(),
+                time::business_date(expected_start),
+                "第 {index} 个段的 day 必须是它所属的 UTC+8 自然日：{body}"
+            );
+            assert!(bucket["online_ratio"].is_null(), "空段必须是 null：{body}");
+            assert_eq!(bucket["samples"], 0, "{body}");
+        }
+        // 第一个段是 6 天前的 00–06，最后一个是今天 18–24。
+        assert_eq!(buckets[0]["start_ts"], today_start - 6 * 86_400);
+        assert_eq!(buckets[27]["start_ts"], today_start + 18 * 3_600);
+
+        // 旧字段不受影响：日桶仍是 7 项且全 null。
+        let days = server["buckets_7d"].as_array().unwrap();
+        assert_eq!(days.len(), 7, "{body}");
+        assert!(days.iter().all(|day| day["online_ratio"].is_null()));
+
+        // 详情接口的 server 与列表行同形：同样带 28 项。
+        let (status, detail) = get_detail(&app, &id).await;
+        assert_eq!(status, StatusCode::OK, "{detail}");
+        assert_eq!(
+            detail["server"]["buckets_7d_6h"], server["buckets_7d_6h"],
+            "详情与列表的 6 小时桶必须同形同值"
+        );
+    }
+
+    /// 6 小时段在 UTC+8 的 00/06/12/18 时切分：跨日、跨段边界不能混桶；
+    /// 同一天的日桶仍按整天聚合（旧字段回归）。
+    #[tokio::test]
+    async fn six_hour_buckets_split_at_utc8_segment_boundaries() {
+        let (app, state) = setup().await;
+        seed_server(&state, "edge-1", "203.0.113.9").await;
+        let now = repo::now();
+        let today_start = time::business_day_start(time::business_day(now));
+        let yesterday_start = today_start - 86_400;
+
+        // 前天 18:00 段（18–24）：一条在线。
+        set_online(&state, true).await;
+        repo::server_samples::record_round(&state.db.pool, today_start - 30 * 3_600)
+            .await
+            .unwrap();
+        // 昨天 00:00 整（00–06 段）：一条离线。
+        set_online(&state, false).await;
+        repo::server_samples::record_round(&state.db.pool, yesterday_start)
+            .await
+            .unwrap();
+        // 昨天 05:55（仍是 00–06 段）：一条在线；06:00 整（06–12 段）：一条离线。
+        set_online(&state, true).await;
+        repo::server_samples::record_round(&state.db.pool, yesterday_start + 6 * 3_600 - 300)
+            .await
+            .unwrap();
+        set_online(&state, false).await;
+        repo::server_samples::record_round(&state.db.pool, yesterday_start + 6 * 3_600)
+            .await
+            .unwrap();
+
+        let (status, body, _) = get(&app, "/api/v1/public/status").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let buckets = body["servers"][0]["buckets_7d_6h"].as_array().unwrap();
+        let yesterday = time::business_date(yesterday_start);
+
+        // 第 19 个段 = 前天第 4 段（18–24）：昨天的日桶不该收到它。
+        let before_yesterday_late = &buckets[19];
+        assert_eq!(
+            before_yesterday_late["day"],
+            time::business_date(today_start - 30 * 3_600),
+            "{body}"
+        );
+        assert_eq!(
+            before_yesterday_late["start_ts"],
+            today_start - 30 * 3_600,
+            "{body}"
+        );
+        assert_eq!(before_yesterday_late["online_ratio"], 1.0, "{body}");
+        assert_eq!(before_yesterday_late["samples"], 1, "{body}");
+
+        // 第 20 个段 = 昨天 00–06：00:00 离线 + 05:55 在线 = 0.5，两条同段。
+        let yesterday_early = &buckets[20];
+        assert_eq!(yesterday_early["day"], yesterday, "{body}");
+        assert_eq!(yesterday_early["start_ts"], yesterday_start, "{body}");
+        assert_eq!(
+            yesterday_early["online_ratio"], 0.5,
+            "00:00 离线 + 05:55 在线 = 0.5：{body}"
+        );
+        assert_eq!(yesterday_early["samples"], 2, "{body}");
+
+        // 第 21 个段 = 昨天 06–12：06:00 的离线采样跨段，必须落在这里。
+        let yesterday_morning = &buckets[21];
+        assert_eq!(
+            yesterday_morning["start_ts"],
+            yesterday_start + 6 * 3_600,
+            "{body}"
+        );
+        assert_eq!(
+            yesterday_morning["online_ratio"], 0.0,
+            "06:00 的离线采样属于 06–12 段：{body}"
+        );
+        assert_eq!(yesterday_morning["samples"], 1, "{body}");
+
+        // 其余 25 个段都没有采样。
+        for (index, bucket) in buckets.iter().enumerate() {
+            if matches!(index, 19..=21) {
+                continue;
+            }
+            assert!(
+                bucket["online_ratio"].is_null(),
+                "第 {index} 段应为 null：{body}"
+            );
+            assert_eq!(bucket["samples"], 0, "{body}");
+        }
+
+        // 旧字段回归：日桶按整天聚合。昨天 3 条采样里 1 条在线（1/3），
+        // 前天只有 1 条在线（1.0）。
+        let days = body["servers"][0]["buckets_7d"].as_array().unwrap();
+        assert_eq!(days.len(), 7);
+        assert_eq!(days[6]["samples"], 0, "{body}");
+        assert_eq!(days[5]["samples"], 3, "{body}");
+        assert!(
+            (days[5]["online_ratio"].as_f64().unwrap() - 1.0 / 3.0).abs() < 1e-9,
+            "日桶仍是整天 AVG(online)：{body}"
+        );
+        assert_eq!(days[4]["samples"], 1, "{body}");
+        assert_eq!(days[4]["online_ratio"], 1.0, "{body}");
+    }
+
+    /// 段内可用率 = 在线样本 / 全部样本：6 小时段里离线 1 小时（12 条 5 分钟
+    /// 采样）→ 60/72 = 5/6，不是 0 也不是 1。
+    #[tokio::test]
+    async fn six_hour_ratio_reflects_one_offline_hour_in_segment() {
+        let (app, state) = setup().await;
+        seed_server(&state, "edge-1", "203.0.113.9").await;
+        let now = repo::now();
+        let yesterday_start = time::business_day_start(time::business_day(now)) - 86_400;
+        let base = yesterday_start + 6 * 3_600;
+
+        // 72 条采样铺满 06–12 段；第 12..24 条（正好 1 小时）离线。
+        for index in 0..72 {
+            let online = !(12..24).contains(&index);
+            set_online(&state, online).await;
+            repo::server_samples::record_round(&state.db.pool, base + index * 300)
+                .await
+                .unwrap();
+        }
+
+        let (status, body, _) = get(&app, "/api/v1/public/status").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let buckets = body["servers"][0]["buckets_7d_6h"].as_array().unwrap();
+        let slot = &buckets[21];
+        assert_eq!(slot["start_ts"], base, "{body}");
+        assert_eq!(slot["samples"], 72, "整段 72 条 5 分钟采样：{body}");
+        let ratio = slot["online_ratio"].as_f64().unwrap();
+        assert!(
+            (ratio - 5.0 / 6.0).abs() < 1e-9,
+            "1 小时离线 = 60/72 = 5/6，实际 {ratio}：{body}"
+        );
+
+        // 其余段仍为空；同一天的日桶也是 5/6（这个段是当天唯一有采样的段）。
+        for (index, bucket) in buckets.iter().enumerate() {
+            if index == 21 {
+                continue;
+            }
+            assert!(
+                bucket["online_ratio"].is_null(),
+                "第 {index} 段应为 null：{body}"
+            );
+        }
+        let days = body["servers"][0]["buckets_7d"].as_array().unwrap();
+        assert_eq!(days[5]["samples"], 72, "{body}");
+        assert!((days[5]["online_ratio"].as_f64().unwrap() - 5.0 / 6.0).abs() < 1e-9);
+    }
+
+    /// 7 天窗口边界：最早一段的起点（6 天前 UTC+8 00:00）在窗口内；再往前
+    /// 5 分钟的采样、以及 `now` 之后的采样都不进入任何段。
+    #[tokio::test]
+    async fn six_hour_buckets_keep_only_the_seven_day_window() {
+        let (app, state) = setup().await;
+        seed_server(&state, "edge-1", "203.0.113.9").await;
+        let now = repo::now();
+        let today_start = time::business_day_start(time::business_day(now));
+        let week_start = today_start - 6 * 86_400;
+
+        // 先写未来样本（它的清理阈值最大），再写窗口起点与窗口外样本，
+        // 避免后面的 record_round 把前面刚写的边界行当成 7 天前的旧数据清掉。
+        set_online(&state, true).await;
+        repo::server_samples::record_round(&state.db.pool, today_start + 30 * 3_600)
+            .await
+            .unwrap();
+        repo::server_samples::record_round(&state.db.pool, week_start)
+            .await
+            .unwrap();
+        repo::server_samples::record_round(&state.db.pool, week_start - 300)
+            .await
+            .unwrap();
+
+        let (status, body, _) = get(&app, "/api/v1/public/status").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let buckets = body["servers"][0]["buckets_7d_6h"].as_array().unwrap();
+        assert_eq!(buckets[0]["start_ts"], week_start, "{body}");
+        assert_eq!(
+            buckets[0]["samples"], 1,
+            "窗口起点的采样必须落在第一个段：{body}"
+        );
+        assert_eq!(buckets[0]["online_ratio"], 1.0, "{body}");
+        let total: i64 = buckets
+            .iter()
+            .map(|bucket| bucket["samples"].as_i64().unwrap())
+            .sum();
+        assert_eq!(
+            total, 1,
+            "窗口外（6 天前 18–24）与未来样本都不能进入 28 个段：{body}"
+        );
+        // 日桶同样只统计窗口内。
+        let days = body["servers"][0]["buckets_7d"].as_array().unwrap();
+        assert_eq!(days[0]["samples"], 1, "{body}");
+        assert_eq!(days[6]["samples"], 0, "{body}");
+    }
+
+    /// 纯函数：28 个段起点升序、每 4 个一段、步长 6 小时，且换算回 UTC+8 后
+    /// 正好落在 00:00 / 06:00 / 12:00 / 18:00。
+    #[test]
+    fn six_hour_bucket_starts_are_28_aligned_utc8_segments() {
+        // 2024-01-01 16:00:00 UTC = 2024-01-02 00:00:00 UTC+8
+        let now = 1_704_067_200 + 16 * 3_600 + 123;
+        let starts = six_hour_bucket_starts(now);
+        assert_eq!(starts.len(), 28);
+        assert_eq!(starts[0].0, "2023-12-27");
+        assert_eq!(starts[27].0, "2024-01-02");
+        for index in 0..28 {
+            let (day, start_ts) = &starts[index];
+            assert_eq!(
+                *day,
+                time::business_date(*start_ts),
+                "day 必须等于段起点所属的 UTC+8 自然日"
+            );
+            assert_eq!(
+                (start_ts + 28_800) % 21_600,
+                0,
+                "段起点换算到 UTC+8 后必须是 6 小时整点：{start_ts}"
+            );
+            let segment = (index % 4) as i64;
+            assert_eq!(
+                *start_ts,
+                time::business_day_start(time::business_day(*start_ts)) + segment * 21_600,
+                "每天第 {segment} 段必须从 00/06/12/18 时开始"
+            );
+            if index > 0 {
+                assert_eq!(
+                    *start_ts - starts[index - 1].1,
+                    21_600,
+                    "段起点必须升序步长 6 小时"
+                );
+            }
+        }
+    }
+
     /// 24h 逐小时趋势：速率取小时均值（跳过 NULL）、延迟四舍五入、空小时是
     /// null 断点；同一个小时内的多条采样必须聚合成一个桶。
     #[tokio::test]
@@ -2132,6 +2481,7 @@ mod tests {
             "first_seen_at",
             "inbound_count",
             "buckets_7d",
+            "buckets_7d_6h",
         ] {
             assert_eq!(
                 cached["servers"][0][key], first["servers"][0][key],
@@ -2271,6 +2621,7 @@ mod tests {
             "first_seen_at",
             "inbound_count",
             "buckets_7d",
+            "buckets_7d_6h",
         ];
         expected.sort_unstable();
         let mut actual = server_keys.clone();
@@ -2290,6 +2641,20 @@ mod tests {
             daily_keys,
             vec!["day", "online_ratio", "samples"],
             "buckets_7d 只能暴露日期、可用率与样本数"
+        );
+
+        // 6 小时桶同样是白名单：日期、段起点、可用率、样本数。
+        let mut six_hour_keys: Vec<&str> = body["servers"][0]["buckets_7d_6h"][0]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        six_hour_keys.sort_unstable();
+        assert_eq!(
+            six_hour_keys,
+            vec!["day", "online_ratio", "samples", "start_ts"],
+            "buckets_7d_6h 只能暴露日期、段起点、可用率与样本数"
         );
 
         // 趋势只在详情接口出现；它的字段同样必须是白名单。

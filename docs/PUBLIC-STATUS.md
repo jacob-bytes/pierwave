@@ -14,7 +14,7 @@ requests per minute by default, `429` + `Retry-After` when exceeded); see
 
 本文描述这两个接口、`series`（三张迷你图的历史序列）、每台服务器上的详情字段
 （`outage_minutes_24h` / `first_seen_at` / `inbound_count` / `buckets_7d` /
-`series_24h`）、gzip 压缩与缓存语义；服务器其余白名单字段见
+`buckets_7d_6h` / `series_24h`）、gzip 压缩与缓存语义；服务器其余白名单字段见
 [PLAN.md](PLAN.md) 的 P10，速率的实时口径见 [TELEMETRY.md](TELEMETRY.md)。
 
 所有新增字段都是**纯增量**：旧客户端忽略即可，旧后端不返回时前端按「无数据」
@@ -395,6 +395,10 @@ unit. With `billing_hidden = true` all three are `null`.
   "inbound_count": 3,               // 启用的入站数量；没有节点是 0
   "buckets_7d": [                   // 固定 7 项，最早 → 最新
     { "day": "2025-11-15", "online_ratio": 0.9973, "samples": 288 }
+  ],
+  "buckets_7d_6h": [                // 固定 28 项（7 天 × 4 段），最早 → 最新
+    { "day": "2025-11-15", "start_ts": 1763136000,
+      "online_ratio": 1.0, "samples": 72 }
   ]
 }]
 ```
@@ -422,6 +426,7 @@ unit. With `billing_hidden = true` all three are `null`.
 | `first_seen_at` | 列表 / 详情 | `integer \| null` | 首次记录时间，取 `servers.created_at`（Unix 秒）；0 / 未知是 `null`。 |
 | `inbound_count` | 列表 / 详情 | `integer` | 该服务器上 `enabled = 1` 的入站数量；没有节点是 `0`。只暴露数量。 |
 | `buckets_7d` | 列表 / 详情 | `object[]` | 固定 7 项，按 UTC+8 自然日从最早到最新；`online_ratio` 是当天 `AVG(online)`，`samples` 是当天采样行数。 |
+| `buckets_7d_6h` | 列表 / 详情 | `object[]` | 固定 28 项（7 天 × 4 段），按 UTC+8 自然日的 6 小时段从最早到最新；`online_ratio` 是段内 `AVG(online)`，`samples` 是段内采样行数，`start_ts` 是段起点的 UTC Unix 秒。 |
 | `series_24h` | **仅详情** | `object` | 该服务器最近 24 小时的逐小时趋势，24 个整点桶。 |
 
 ### `cpu_percent` / CPU utilisation
@@ -497,6 +502,58 @@ English: exactly 7 buckets, oldest first, ending with today (UTC+8). Days are
 split at UTC+8 midnight, the same calendar as `traffic_daily.day`. `online_ratio`
 is `AVG(online)`; `samples` is the row count for that day. A day without samples
 gets `online_ratio: null` and `samples: 0` — unknown, not perfect uptime.
+
+### `buckets_7d_6h` / Seven-day six-hour buckets
+
+`buckets_7d_6h` 是 `buckets_7d` 的细分，**纯增量字段**：把最近 7 个 UTC+8 自然日
+的每一天切成 4 段（00–06 / 06–12 / 12–18 / 18–24），共 **28** 项。
+
+```jsonc
+"buckets_7d_6h": [
+  // 最早：6 天前的 00–06 段
+  { "day": "2025-11-15", "start_ts": 1763136000, "online_ratio": 0.8333, "samples": 12 },
+  // ... 同一天的 06–12 / 12–18 / 18–24 ...
+  { "day": "2025-11-15", "start_ts": 1763157600, "online_ratio": null, "samples": 0 },
+  // ... 中间 5 天，每天 4 项 ...
+  // 最新：今天的 18–24 段（可能只过了一部分）
+  { "day": "2025-11-21", "start_ts": 1763719200, "online_ratio": 1.0, "samples": 30 }
+]
+```
+
+| 字段 | 类型 | 含义 |
+|---|---|---|
+| `day` | `string` | 段所属的 UTC+8 自然日，`YYYY-MM-DD`；同一天有 4 项，`day` 相同。 |
+| `start_ts` | `integer` | 段起点的 UTC Unix 秒；换算到 UTC+8 后固定是 00:00 / 06:00 / 12:00 / 18:00。 |
+| `online_ratio` | `number \| null` | 段内 `AVG(online)`，范围 0..1；段内没有任何采样时是 `null`。 |
+| `samples` | `integer` | 段内采样行数（5 分钟粒度，整段 6 小时 = 72 行）；没有采样是 `0`。 |
+
+- **固定 28 项，按时间升序**：`start_ts` 从 6 天前的 00:00 段到今天的 18–24 段，
+  步长 21 600 秒；下标 `index / 4` 是「往前第几天」，`index % 4` 是当天的第几段。
+- **窗口与 `buckets_7d` 完全相同**（最近 7 个 UTC+8 自然日，含今天），所以
+  同一天的 4 个段之和等于该日 `buckets_7d` 的 `samples`。今天 18–24 段在
+  18:00 之前没有任何采样是正常的，此时是 `null` / `0`，不是「全天离线」。
+- **切分不按 UTC**：UTC+8 的 05:55 归 00–06 段，06:00 归 06–12 段；UTC+8 午夜
+  前的采样归前一天的最后一段，午夜起归新一天的第一段。固定 +8 小时偏移，
+  与 `traffic_daily.day` 同口径，不引入 `chrono-tz`。
+- **`online_ratio = AVG(online)`**：离线样本计入分母，因此「6 小时里离线 1 小时」
+  是 `60 / 72 = 0.8333…`（返回完整浮点，示例里为可读性四舍五入）。
+- **`null` 语义与日桶一致**：段内没有采样 → `online_ratio: null`、`samples: 0`；
+  `null` 表示未知，`0` 表示有采样且全程离线，`1.0` 表示有采样且全程在线。
+- 列表与详情都返回它（`server` 对象同形）；不改变 `buckets_7d`、`buckets_24h`
+  或其它任何字段。
+
+English: `buckets_7d_6h` subdivides the last seven UTC+8 calendar days into four
+six-hour segments each (00–06 / 06–12 / 12–18 / 18–24), for exactly **28**
+items, oldest first. `start_ts` is the segment start in UTC Unix seconds
+(00:00 / 06:00 / 12:00 / 18:00 when converted to UTC+8), and `day` is the UTC+8
+calendar date the segment belongs to. `online_ratio` is `AVG(online)` over the
+segment (so one offline hour out of six is `60/72 ≈ 0.8333`, returned at full
+float precision); `samples` counts rows (72 for a full segment). A segment with
+no samples gets `online_ratio: null` and `samples: 0` — unknown, not "perfect"
+and not "offline". The window is identical to `buckets_7d`, so a day's four
+segments sum to that day's `samples`. Segments split at UTC+8 boundaries (05:55
+belongs to 00–06, 06:00 to 06–12), never at UTC midnight. The field appears in
+both the list and the detail row, and changes nothing else.
 
 ### `series_24h`（仅详情接口）/ Per-server 24h series (detail only)
 
@@ -582,6 +639,7 @@ but the values are for this one server.
 | 数据 | SQL | 聚合键 | 索引 |
 |---|---|---|---|
 | `buckets_7d` | `repo::server_samples::daily_buckets_all` | `GROUP BY server_id, date(ts + 28800, 'unixepoch')` | `idx_server_samples_ts` |
+| `buckets_7d_6h` | `repo::server_samples::six_hour_buckets_all` | `GROUP BY server_id, (ts + 28800) / 21600` | `idx_server_samples_ts` |
 | `outage_minutes_24h` + `series_24h` | `repo::server_samples::hourly_series_all` | `GROUP BY server_id, (ts / 3600) * 3600` | `idx_server_samples_ts` |
 | `inbound_count` | `repo::nodes::enabled_counts_by_server` | `GROUP BY server_id` | `idx_nodes_server_created`（`server_id` 前缀） |
 
@@ -589,6 +647,10 @@ but the values are for this one server.
 
 ```text
 -- daily_buckets_all
+SEARCH server_samples USING INDEX idx_server_samples_ts (ts>? AND ts<?)
+USE TEMP B-TREE FOR GROUP BY
+
+-- six_hour_buckets_all
 SEARCH server_samples USING INDEX idx_server_samples_ts (ts>? AND ts<?)
 USE TEMP B-TREE FOR GROUP BY
 
@@ -600,18 +662,18 @@ USE TEMP B-TREE FOR GROUP BY
 SCAN nodes USING INDEX idx_nodes_server_created
 ```
 
-两条 `server_samples` 聚合都先走 `(ts)` 索引做时间窗区间扫描，再对命中行做
+三条 `server_samples` 聚合都先走 `(ts)` 索引做时间窗区间扫描，再对命中行做
 临时 B 树分组；`nodes` 的计数按 `server_id` 索引前缀扫描，不是整表全扫。
 回归测试见 `crates/domain/tests/query_plan.rs` 的
 `public_status_detail_aggregates_use_the_sample_time_index` 与
 `inbound_counts_use_the_nodes_server_index`。
 
 English: the detail fields add no N+1. Each family is a single cross-server
-aggregate (`daily_buckets_all`, `hourly_series_all`, `enabled_counts_by_server`)
-mapped to servers in memory. Both `server_samples` queries use
-`idx_server_samples_ts` for the time-window range scan, then a temp B-tree for
-grouping; the inbound count walks the `server_id` prefix of
-`idx_nodes_server_created`. After the split the list no longer returns
+aggregate (`daily_buckets_all`, `six_hour_buckets_all`, `hourly_series_all`,
+`enabled_counts_by_server`) mapped to servers in memory. All three
+`server_samples` queries use `idx_server_samples_ts` for the time-window range
+scan, then a temp B-tree for grouping; the inbound count walks the `server_id`
+prefix of `idx_nodes_server_created`. After the split the list no longer returns
 `series_24h`, but the aggregation still runs: `outage_minutes_24h` and the series
 come from the same `hourly_series_all` query, and the result goes straight into
 the shared snapshot for the detail endpoint. Regression tests assert these
@@ -634,6 +696,8 @@ plans.
   全程在线 → `0`。
 - `buckets_7d`：某个自然日没有采样 → 该日 `online_ratio: null`、
   `samples: 0`，不补 0。
+- `buckets_7d_6h`：某个 6 小时段没有采样 → 该段 `online_ratio: null`、
+  `samples: 0`；有采样但全程离线是 `0.0`，两者不混用。
 - `series_24h`：某小时没有**在线**采样，或在线采样里对应列全为 NULL → `null`；
   只有离线采样的小时整桶为 `null`（不沿用掉线前旧值），有在线采样且值为 0 才是 `0`。
 - `first_seen_at`：`created_at` 为 0 / 未知 → `null`。
@@ -645,7 +709,9 @@ plans.
 English: `null` means "no data" and `0` means "data exists and is really zero".
 `outage_minutes_24h` is `null` only when the server has no samples in the last
 24h; a server with samples that stayed online is `0`. Empty days in `buckets_7d`
-get `online_ratio: null` with `samples: 0`, and hours without data in
+get `online_ratio: null` with `samples: 0`; empty six-hour segments in
+`buckets_7d_6h` do the same, while a segment with samples that was fully offline
+is `0.0` and a fully online one is `1.0`. Hours without data in
 `series_24h` stay `null`. `first_seen_at` is `null` when `created_at` is unknown.
 `inbound_count` is always a number because "zero enabled inbounds" is a fact.
 
@@ -817,8 +883,9 @@ to the identity response.
 
 测量方法：临时 SQLite，1000 台服务器，每台填满白名单字段（UUID、中文名、国家、
 分组、费用字段）、24 个小时桶（每小时 2 条采样，`online_ratio` 出现 0 / 0.5 / 1）、
-7 个自然日桶；响应体是 gzip 前的原始 JSON 字节数。耗时是本机 loopback、debug
-构建、15 轮热缓存（30 秒缓存命中）的 p50；冷缓存 = 进程启动后第一次请求。
+7 个自然日桶、28 个 6 小时桶（7 天 × 4 段各一条采样）；响应体是 gzip 前的原始
+JSON 字节数。耗时是本机 loopback、debug 构建；历史两行取 15 轮热缓存（30 秒缓存
+命中）的 p50，「当前」行取 `payload.rs` 回归测试的冷缓存 3 轮与热缓存单次值。
 复跑：`scripts/bench-public-status.sh`（造数与 curl 都在脚本里），单元级的
 冷缓存回归见 `crates/master/src/routes/public_status/payload.rs`。
 
@@ -826,54 +893,66 @@ to the identity response.
 |---|---|---|---|---|---|
 | **拆前**：列表含 `series_24h` | 2,953,262 B（2.82 MB） | 2953 B | 280,950 B¹ | 281 B | 9.5% |
 | **拆后**：列表不含 `series_24h` | ≈2,019,000 B（1.93 MB） | 2019 B | ≈40,900 B | 41 B | 2.0% |
-| **详情**（单台，含 24 点趋势） | ≈2,990 B | 2990 B | ≈1,030 B | 1030 B | 34.5% |
+| **当前**：拆后 + `buckets_7d_6h`（28 项） | ≈4,025,000 B（4.02 MB） | 4219 B | ≈86,800 B（86.8 KB） | 89 B | 2.1% |
+| **详情**（单台，含 24 点趋势与 28 个 6 小时桶） | ≈5,100 B | 5100 B | ≈1,300 B | 1300 B | 25.0% |
 
 ¹ 拆前服务端还没有 `CompressionLayer`；这一列是把同一份响应体用 gzip level 6
 压缩得到的对照值，不是当时线上实际发出的字节数。
 
-合成数据里每台服务器的桶时间戳完全相同、`online_ratio` 只有 0 / 0.5 / 1 三种值，
-gzip 会比真实数据更乐观（真实库里每台的可用率是 12 条采样的分数，序列各不相同）。
-拆前那一行包含逐台变化的速率数值，压缩率反而更接近真实；拆后这一行的 2.0% 应当
-理解为「结构高度重复时的下界」，真实数据会略高，但量级不变。
+`buckets_7d_6h` 的 28 项每项 4 个字段，给列表增加了约 **2.2 KB/台**（2019 →
+4219 B）；gzip 比例仍是 2% 量级，因为 28 个段的时间戳在每台服务器上完全相同，
+结构高度重复。合成数据里每台服务器的桶时间戳完全相同、`online_ratio` 只有
+0 / 0.5 / 1 三种值，gzip 会比真实数据更乐观（真实库里每台的可用率是采样的分数，
+序列各不相同）。拆前那一行包含逐台变化的速率数值，压缩率反而更接近真实；当前
+这一行的 2.1% 应当理解为「结构高度重复时的下界」，真实数据会略高，但量级不变。
 
 | 场景 | 冷缓存耗时 | 热缓存 p50（identity） | 热缓存 p50（gzip） |
 |---|---|---|---|
 | 列表（拆前） | 663 ms | 92 ms | —（未启用） |
 | 列表（拆后） | 635 ms | 72 ms | 106 ms |
-| 详情（拆后） | 19 ms² | 18 ms | 18 ms |
+| 列表（当前，含 6 小时桶） | ≈850 ms | ≈134 ms² | —（未单独计时） |
+| 详情（拆后） | 19 ms³ | 18 ms | 18 ms |
 
-² 这个 19 ms 是在列表刚把共享快照填好之后测的；缓存完全为空时，详情会做一次
+² 这是 `payload.rs` 回归测试在本机的单次热缓存值，不是 15 轮 p50；机器负载不同
+会浮动。6 小时桶只多一条命中同一 `idx_server_samples_ts` 窗口的 `GROUP BY`，
+查询仍是 7 天窗口内的一次聚合，没有 N+1。
+³ 这个 19 ms 是在列表刚把共享快照填好之后测的；缓存完全为空时，详情会做一次
 与列表相同的完整聚合（与列表冷缓存同一量级，≈0.6 s），然后重新缓存 30 秒。
 
 怎么读这张表：
 
-- **拆分的收益在响应体**：列表字节数下降 32%，gzip 后下降 85%。冷缓存耗时几乎
-  不变，因为 `series_24h` 所在的 `hourly_series_all` 查询同时产出
+- **拆分的收益在响应体**：拆分当时列表字节数下降 32%，gzip 后下降 85%。冷缓存
+  耗时几乎不变，因为 `series_24h` 所在的 `hourly_series_all` 查询同时产出
   `outage_minutes_24h`（同一条 SQL），列表仍然需要它——拆走的是「列表不该承载
   的字段」，不是这次聚合。
-- **gzip 的收益在传输**：2 MB → 41 KB。本机 loopback 上压缩的 CPU 成本会让热缓存
-  p50 从 72 ms 涨到 106 ms（debug 构建、压缩 2 MB JSON），但真实网络的 2 MB
-  传输远不止几十毫秒；客户端带 `Accept-Encoding: gzip` 即可。
+- **6 小时桶的代价在体积、不在查询**：28 个段让列表从 2019 B/台涨到 4219 B/台
+  （gzip 后 41 → 89 B/台），但查询只是同一 7 天窗口上的另一次索引区间扫描；
+  换来的是一天内的 4 段可用率，前端不必自己切分日桶。
+- **gzip 的收益在传输**：4 MB → 87 KB。本机 loopback 上压缩的 CPU 成本会让热缓存
+  p50 从 72 ms 涨到 106 ms（拆后、2 MB 时的测量；debug 构建），但真实网络的
+  4 MB 传输远不止几十毫秒；客户端带 `Accept-Encoding: gzip` 即可。
 - **详情很轻**：命中共享缓存时是 1000 行里的一次查找（约 19 ms），不会再打库聚合。
 - 体积是「所有白名单字段都填满」的上界；真实库里字段为空（`null`）只会更小。
-  回归阈值取 **2.2 KB/台**（实测 2013 B/台 + 约 10% 余量），见 payload 测试。
+  回归阈值取 **4.7 KB/台**（实测 4219 B/台 + 约 11% 余量），见 payload 测试。
 
 English: baseline measured on a temporary SQLite database with 1000 servers, all
 whitelist fields populated, 24 hourly buckets (two samples per hour, so
-`online_ratio` takes 0 / 0.5 / 1) and 7 daily buckets. Sizes are raw JSON bytes;
-timings are loopback debug-build p50 over 15 warm-cache requests. Splitting
-removes 32% of the list payload (85% after gzip) while cold latency stays the
-same, because the `hourly_series_all` query also produces `outage_minutes_24h`
-and the list still needs it. gzip cuts the wire size from 2 MB to 42 KB at the
-cost of server CPU (72 ms → 106 ms warm p50 on loopback, debug build). The
-post-split gzip ratio is a best-case lower bound: the synthetic timestamps are
-identical across every server and `online_ratio` only takes 0/0.5/1, whereas a
-real database has per-server fractions. Real data compresses slightly less, but
-the order of magnitude holds. The detail request is a single lookup on the
-shared snapshot once warm (~19 ms). The
-regression budget is 2.2 KB per server (measured ~2019 B); the test lives in
-`crates/master/src/routes/public_status/payload.rs`. Reproduce with
-`scripts/bench-public-status.sh`.
+`online_ratio` takes 0 / 0.5 / 1), 7 daily buckets and 28 six-hour buckets (one
+sample per day × segment). Sizes are raw JSON bytes; timings are loopback
+debug-build. The historical rows use a 15-request warm-cache p50; the current
+row uses the `payload.rs` regression test (three cold runs, one warm request).
+Splitting `series_24h` out of the list removed 32% of the payload (85% after
+gzip) at the time, while cold latency stayed the same, because
+`hourly_series_all` also produces `outage_minutes_24h` which the list still
+needs. The new 28 six-hour buckets add about 2.2 KB per server (2019 → 4219 B;
+41 → 89 B after gzip) but only one more indexed `GROUP BY` over the same
+seven-day window — no N+1. gzip still compresses the list to ~2% of its raw size
+because the segment timestamps are identical across servers; real data with
+per-server fractions compresses slightly less, but the order of magnitude holds.
+The detail request is a single lookup on the shared snapshot once warm
+(~19 ms). The regression budget is 4.7 KB per server (measured 4219 B + ~11%);
+the test lives in `crates/master/src/routes/public_status/payload.rs`. Reproduce
+with `scripts/bench-public-status.sh`.
 
 ### 隐私边界 / Privacy boundary
 
@@ -882,6 +961,7 @@ regression budget is 2.2 KB per server (measured ~2019 B); the test lives in
 - `inbound_count` **只有数量**，不返回协议、端口、tag、名称、地址或配置；
 - `series_24h` 只有这台服务器自己的聚合数值，不包含任何服务器标识；
 - `buckets_7d` 只有日期、可用率与样本数；
+- `buckets_7d_6h` 只有日期、段起点、可用率与样本数；
 - 查询 `nodes` 时只 `SELECT server_id, COUNT(*)`，不把节点的其它列读进内存。
 
 公开响应仍然不含服务器地址（`address`）、token、用户名、套餐、证书，也不含
@@ -889,7 +969,8 @@ regression budget is 2.2 KB per server (measured ~2019 B); the test lives in
 
 English: the public payload is an allow-list. `inbound_count` is only a count;
 `series_24h` carries this server's aggregates and no identifiers; `buckets_7d`
-only has day/ratio/samples. The nodes query selects just `server_id, COUNT(*)`.
+only has day/ratio/samples, and `buckets_7d_6h` only adds the segment start
+timestamp to that set. The nodes query selects just `server_id, COUNT(*)`.
 Addresses, tokens, users, packages, certificates and per-node details are still
 never exposed.
 
@@ -914,8 +995,8 @@ on write; the public page only reads the last 60 minutes.
   只追加一列，存量服务器默认公开；公开页在 SQL 与内存两处按它过滤。
 - `server_samples.latency_ms` 由迁移 `0020` 加入，`rx_bps` / `tx_bps` 由 `0053`
   加入；采样任务（`repo::server_samples::record_round`）每轮一起写入。
-- `series` 与 5 个详情字段**都不需要新迁移**：它们是对已有列的只读聚合。
-  `first_seen_at` 用 `0018` 之前就存在的 `servers.created_at`；
+- `series` 与 6 个详情字段（含 `buckets_7d_6h`）**都不需要新迁移**：它们是对
+  已有列的只读聚合。`first_seen_at` 用 `0018` 之前就存在的 `servers.created_at`；
   `inbound_count` 用 `nodes.enabled`；历史行没有对应值时自然是 `NULL`，接口
   按 `null` 返回。
 - 拆分列表 / 详情、启用 gzip 都**不需要迁移**：前者只改响应形状，后者是路由层
@@ -928,16 +1009,18 @@ on write; the public page only reads the last 60 minutes.
 - 迁移 `0067` 新增 `billing_cycle_count` / `billing_cycle_unit` 两列，并把
   `billing_cycle` 的三种旧值回填成 `1 + month/year/once`；旧列保留为只读派生
   镜像，写路径同时维护三列，旧客户端与旧备份继续可用。
-- 采样行保留 7 天，正好覆盖 `buckets_7d` 的窗口；更早的行在写入时清理。
+- 采样行保留 7 天，正好覆盖 `buckets_7d` 与 `buckets_7d_6h` 的窗口（最早一段
+  是 6 天多以前的 UTC+8 00:00，仍在保留期内）；更早的行在写入时清理。
 
 English: `server_samples` was created by migration `0018`; `latency_ms` was added
 by `0020`, `rx_bps` / `tx_bps` by `0053`, and the sampler writes them together.
 `servers.public_visible` was added by migration `0064`
 (`INTEGER NOT NULL DEFAULT 1`): one additive column, existing servers stay
 public, and the public page filters by it both in SQL and in memory.
-Neither `series` nor the five detail fields need a migration — they are
-read-only aggregations over existing columns (`servers.created_at`,
-`nodes.enabled`). Legacy rows simply have `NULL`. The list/detail split and gzip
+Neither `series` nor the six detail fields (including `buckets_7d_6h`) need a
+migration — they are read-only aggregations over existing columns
+(`servers.created_at`, `nodes.enabled`). Legacy rows simply have `NULL`. The
+list/detail split and gzip
 need no migration either (response shape + router middleware). Migration `0065`
 is a **data repair**: it resets unpaired `price_cents` / `currency` rows to
 `NULL` and keeps complete pairs; the write path already rejects one-sided pairs,
@@ -946,8 +1029,9 @@ only updates those two columns (idempotent; `paid_until` / `billing_cycle` are
 untouched). Migration `0067` adds `billing_cycle_count` / `billing_cycle_unit`
 and backfills the three legacy `billing_cycle` values as `1 + month/year/once`;
 the legacy column stays as a read-only derived mirror maintained by the write
-path, so old clients and old backups keep working. Samples are retained for 7 days, enough for `buckets_7d`; older rows
-are pruned on write.
+path, so old clients and old backups keep working. Samples are retained for 7 days, enough for `buckets_7d` and
+`buckets_7d_6h` (the earliest segment starts at UTC+8 midnight six days back,
+still inside the retention window); older rows are pruned on write.
 
 ### 响应示例 / Example
 
@@ -976,6 +1060,18 @@ are pruned on write.
       { "day": "2025-11-19", "online_ratio": 1.0,    "samples": 288 },
       { "day": "2025-11-20", "online_ratio": 0.9990, "samples": 288 },
       { "day": "2025-11-21", "online_ratio": 1.0,    "samples": 144 }
+    ],
+    "buckets_7d_6h": [
+      // 固定 28 项 = 7 天 × 4 段，最早 → 最新；这里只展示首尾几项。
+      { "day": "2025-11-15", "start_ts": 1763136000, "online_ratio": 1.0,    "samples": 72 },
+      { "day": "2025-11-15", "start_ts": 1763157600, "online_ratio": 0.9861, "samples": 72 },
+      { "day": "2025-11-15", "start_ts": 1763179200, "online_ratio": null,   "samples": 0  },
+      { "day": "2025-11-15", "start_ts": 1763200800, "online_ratio": 1.0,    "samples": 72 },
+      /* ... 中间 5 天，每天 4 项 ... */
+      { "day": "2025-11-21", "start_ts": 1763654400, "online_ratio": 1.0,    "samples": 72 },
+      { "day": "2025-11-21", "start_ts": 1763676000, "online_ratio": 1.0,    "samples": 72 },
+      { "day": "2025-11-21", "start_ts": 1763697600, "online_ratio": 1.0,    "samples": 72 },
+      { "day": "2025-11-21", "start_ts": 1763719200, "online_ratio": 1.0,    "samples": 30 }
     ]
   }],
   "groups": [ /* ... */ ],
@@ -1006,7 +1102,8 @@ are pruned on write.
     "name": "香港-01",
     // ... 与列表行完全同形的字段，不含 series_24h ...
     "outage_minutes_24h": 15,
-    "buckets_7d": [ /* ... 同上 7 项 ... */ ]
+    "buckets_7d": [ /* ... 同上 7 项 ... */ ],
+    "buckets_7d_6h": [ /* ... 同上 28 项 ... */ ]
   },
   "series_24h": {
     "window_secs": 86400,

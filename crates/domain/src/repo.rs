@@ -14060,6 +14060,39 @@ pub mod server_samples {
         .await?)
     }
 
+    /// `[since, until]` 内每台服务器按 UTC+8 自然日的 **6 小时段**聚合的公开可用率。
+    ///
+    /// 一次 `GROUP BY server_id, (ts + 28800) / 21600` 查完整个窗口，不按服务器
+    /// 循环（没有 N+1）；只返回**有采样**的 `(server, 段)`，空段由接口层补
+    /// `null` + `samples: 0`。
+    ///
+    /// * 段按 UTC+8 的 00–06 / 06–12 / 12–18 / 18–24 切分：先把时间戳加 8 小时
+    ///   换成「本地秒」，整除 21600（6 小时）得到段序号，再乘回去并减 8 小时，
+    ///   得到段起点的 UTC Unix 秒（与 `traffic_daily.day` 同一个固定偏移，
+    ///   不引入 `chrono-tz`）；
+    /// * `online_ratio = AVG(online)`，0..1；`samples` 是段内采样行数；
+    /// * 与 `daily_buckets_all` 同窗口 `[since, until]`，因此 7 个自然日的
+    ///   4 段之和正好等于对应日桶的样本数。
+    pub async fn six_hour_buckets_all(
+        pool: &SqlitePool,
+        since: i64,
+        until: i64,
+    ) -> anyhow::Result<Vec<ServerSixHourBucket>> {
+        Ok(sqlx::query_as::<_, ServerSixHourBucket>(
+            "SELECT server_id,
+                    (((ts + 28800) / 21600) * 21600) - 28800 AS start_ts,
+                    AVG(online) AS online_ratio,
+                    COUNT(*) AS samples
+             FROM server_samples
+             WHERE ts >= ? AND ts <= ?
+             GROUP BY server_id, (ts + 28800) / 21600",
+        )
+        .bind(since)
+        .bind(until)
+        .fetch_all(pool)
+        .await?)
+    }
+
     /// `[since, until]` 内每台服务器按整点小时聚合的公开趋势 + 中断采样数。
     ///
     /// 一次 `GROUP BY server_id, ts / 3600` 查完整个窗口，不按服务器循环
@@ -14368,6 +14401,75 @@ pub mod server_samples {
                     "不能全表扫描：{detail}"
                 );
             }
+        }
+
+        /// 6 小时段按 UTC+8 的 00/06/12/18 切分：段起点是固定 +8 偏移，
+        /// 不按 UTC 切；跨日、跨段边界各归各段。
+        #[tokio::test]
+        async fn six_hour_buckets_split_at_utc8_segment_boundaries() {
+            let (pool, server_id) = setup().await;
+            // 2024-01-02 00:00 UTC+8 = 2024-01-01 16:00 UTC
+            let day_start = 1_704_067_200 + 16 * 3_600;
+
+            // 前一天 23:55 在线；当天 00:00、05:55（在线）、06:00 各一条。
+            sample(
+                &pool,
+                &server_id,
+                day_start - 300,
+                true,
+                1.0,
+                (1, 2),
+                (1, 2),
+            )
+            .await;
+            sample(&pool, &server_id, day_start, false, 1.0, (1, 2), (1, 2)).await;
+            sample(
+                &pool,
+                &server_id,
+                day_start + 6 * 3_600 - 300,
+                true,
+                1.0,
+                (1, 2),
+                (1, 2),
+            )
+            .await;
+            sample(
+                &pool,
+                &server_id,
+                day_start + 6 * 3_600,
+                true,
+                1.0,
+                (1, 2),
+                (1, 2),
+            )
+            .await;
+
+            let mut rows = six_hour_buckets_all(&pool, day_start - 6 * 3_600, day_start + 86_400)
+                .await
+                .unwrap();
+            assert_eq!(rows.len(), 3, "只返回有采样的段：{rows:?}");
+            // SQL 不保证 GROUP BY 的输出顺序，这里按段起点升序断言。
+            rows.sort_by_key(|row| row.start_ts);
+            assert_eq!(
+                rows[0].start_ts,
+                day_start - 6 * 3_600,
+                "23:55 属于前一天的 18–24 段：{rows:?}"
+            );
+            assert_eq!(rows[0].samples, 1);
+            assert_eq!(rows[0].online_ratio, Some(1.0));
+            assert_eq!(
+                rows[1].start_ts, day_start,
+                "00:00 与 05:55 同属 00–06 段：{rows:?}"
+            );
+            assert_eq!(rows[1].samples, 2);
+            assert_eq!(rows[1].online_ratio, Some(0.5));
+            assert_eq!(
+                rows[2].start_ts,
+                day_start + 6 * 3_600,
+                "06:00 属于 06–12 段：{rows:?}"
+            );
+            assert_eq!(rows[2].samples, 1);
+            assert_eq!(rows[2].online_ratio, Some(1.0));
         }
     }
 }

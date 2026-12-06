@@ -1551,6 +1551,23 @@ pub struct ServerDailyBucket {
     pub samples: i64,
 }
 
+/// 一台服务器某个 UTC+8 自然日内 6 小时段的公开可用率桶
+/// （公开节点详情页 `buckets_7d_6h`）。
+///
+/// 段按 UTC+8 的 00–06 / 06–12 / 12–18 / 18–24 切分，`start_ts` 就是段起点的
+/// UTC Unix 秒。`online_ratio` 是段内 `AVG(online)`；查询只返回有采样的段，
+/// 空段由接口层补 `null` + `samples: 0`，**不用 0 冒充「完美可用」**。
+#[derive(Debug, Clone, PartialEq, FromRow)]
+pub struct ServerSixHourBucket {
+    pub server_id: String,
+    /// 段起点（Unix 秒，UTC，对齐到 UTC+8 的 6 小时边界）。
+    pub start_ts: i64,
+    /// 段内 `AVG(online)`，0..1；有采样时不会为 NULL。
+    pub online_ratio: Option<f64>,
+    /// 段内采样行数（5 分钟粒度，整段为 72）；没有采样的段不会出现在查询结果里。
+    pub samples: i64,
+}
+
 /// 一台服务器某个整点小时桶的公开趋势（公开节点详情页 `series_24h`）。
 ///
 /// 四个数值列都是 `Option`：该小时内没有**在线**采样时是 `None`（接口序列化为
