@@ -713,8 +713,9 @@ async function sampleLandDots(page, rotationDeg) {
       return [data[0], data[1], data[2], data[3]];
     };
     const palette = {
-      online: resolveVar("--globe-online"),
-      partial: resolveVar("--globe-partial"),
+      fill: resolveVar("--globe-marker-fill"),
+      stroke: resolveVar("--globe-marker-stroke"),
+      abnormal: resolveVar("--globe-marker-abnormal"),
       offline: resolveVar("--globe-offline"),
       neutral: resolveVar("--globe-dot"),
     };
@@ -726,9 +727,15 @@ async function sampleLandDots(page, rotationDeg) {
       for (let dy = -2; dy <= 2; dy += 1) {
         for (let dx = -2; dx <= 2; dx += 1) {
           const data = pixel(px + dx, py + dy);
-          // 节点填充 / 2px 卡片色描边是不透明（alpha 255），不是陆地点阵；
-          // 只取 alpha ≤240 的圆点，避免 9×9 邻域把附近的节点算进来。
-          if (data[3] > best[3] && data[3] <= 240) best = data;
+          // 节点填充 / 描边更不透明；陆地点阵最高 0.7×255≈178。
+          // 只取 alpha ≤200 且非红色的像素，避免把附近的异常标记算进来。
+          if (
+            data[3] > best[3] &&
+            data[3] <= 200 &&
+            !(data[0] > data[1] + 20 && data[0] > data[2] + 20)
+          ) {
+            best = data;
+          }
         }
       }
       return best;
@@ -737,12 +744,19 @@ async function sampleLandDots(page, rotationDeg) {
       const px = Math.round((target.x - rect.left) * sx);
       const py = Math.round((target.y - rect.top) * sy);
       let best = [0, 0, 0, 0];
-      // 点阵是半透明中性色；9×9 邻域取 alpha 最大的那颗，避开抗锯齿边缘。
-      for (let dy = -7; dy <= 7; dy += 1) {
-        for (let dx = -7; dx <= 7; dx += 1) {
+      // 点阵是半透明中性色；5×5 邻域取 alpha 最大的那颗，避开抗锯齿边缘，
+      // 同时不要把紧邻的节点标记算进来。
+      for (let dy = -4; dy <= 4; dy += 1) {
+        for (let dx = -4; dx <= 4; dx += 1) {
           const data = pixel(px + dx, py + dy);
-          // 节点标记 / 数字是不透明（alpha 255），不是陆地点阵。
-          if (data[3] > best[3] && data[3] <= 240) best = data;
+          // 节点标记 / 数字更不透明，且异常标记偏红；两者都跳过。
+          if (
+            data[3] > best[3] &&
+            data[3] <= 200 &&
+            !(data[0] > data[1] + 20 && data[0] > data[2] + 20)
+          ) {
+            best = data;
+          }
         }
       }
       return {
@@ -852,7 +866,7 @@ async function runRegions(page, label) {
     String(globe.countryMs),
   );
   check(
-    `${label}: 点阵中性透明度 0.52 / 球缘尺寸 0.55 / 左上光源 0.16`,
+    `${label}: 点阵中性透明度 0.7 / 球缘尺寸 0.55 / 左上光源 0.16`,
     globe.dotAlpha === GLOBE_DOT_CENTER_ALPHA &&
       globe.edgeScale === 0.55 &&
       globe.lightStrength === 0.16,
@@ -863,10 +877,10 @@ async function runRegions(page, label) {
     }),
   );
   check(
-    `${label}: 三态形状 = 实心 / 空心 / 实心，聚合节点 ${globe.aggregated} 个`,
-    globe.shapeOnline === "solid" &&
-      globe.shapePartial === "hollow" &&
-      globe.shapeOffline === "solid" &&
+    `${label}: 标记形状 = 白底灰边 / 白底红边 / 红色实心，聚合节点 ${globe.aggregated} 个`,
+    globe.shapeOnline === "white-ring" &&
+      globe.shapePartial === "red-ring" &&
+      globe.shapeOffline === "red-solid" &&
       globe.aggregated >= 3,
     JSON.stringify({
       online: globe.shapeOnline,
@@ -920,12 +934,14 @@ async function runRegions(page, label) {
   );
   if (sampled) {
     const { palette, samples } = sampled;
-    // 三态颜色：在线 / 降级同色，离线红；陆地点阵不该出现任何一种状态色。
+    // 标记 token：白底 / 灰边 / 红边 / 红实心；陆地点阵不该出现状态色。
     check(
-      `${label}: 在线 / 降级同色，离线保持红色`,
-      palette.online.join() === palette.partial.join() &&
-        palette.offline[0] > 200 &&
-        palette.offline[1] < 120,
+      `${label}: 白底细边与异常红 token 可用`,
+      palette.fill[3] === 255 &&
+        palette.stroke[3] === 255 &&
+        palette.abnormal[0] > 200 &&
+        palette.abnormal[1] < 120 &&
+        palette.offline[0] > 200,
       JSON.stringify(palette),
     );
     const radius = Math.min(sampled.globe.disc.width, sampled.globe.disc.height) / 2 - 1;
@@ -958,7 +974,7 @@ async function runRegions(page, label) {
         }),
       );
     }
-    // 球心透明度 0.52：取离球心最近的一颗陆地点，应接近中心值 × 光源。
+    // 球心透明度 0.7：取离球心最近的一颗陆地点，应接近中心值 × 光源。
     const nearest = [...samples].sort(
       (a, b) =>
         Math.hypot(a.x - centerX, a.y - centerY) -
@@ -968,16 +984,25 @@ async function runRegions(page, label) {
     const alphaFar = Math.min(
       ...samples.map((sample) => sample.pixel[3] / 255),
     );
-    // 设计常量是 0.52；DPR=1 下圆点不足 1px，像素取样会因抗锯齿低一截，
-    // 所以像素断言放宽下限，但仍要求明显高于最外圈、上限不超过 0.6。
+    // 设计常量是 0.7；DPR=1 下圆点不足 1px，四颗点的像素 alpha 都被
+    // 抗锯齿压到同一档，无法再用像素比较中心 / 边缘。衰减由纯函数保证：
+    // 这里比较球心与 0.9r 处的设计值，同时确认取样 alpha 落在合理区间。
+    const designNear = globeDotAlpha(0, 0, radius);
+    const designFar = globeDotAlpha(radius * 0.9, 0, radius);
     check(
-      `${label}: 中心陆地点透明度 ${alphaNear.toFixed(2)} / 设计值 ${globe.dotAlpha}（0.45–0.60，边缘更低）`,
-      globe.dotAlpha >= 0.45 &&
-        globe.dotAlpha <= 0.6 &&
+      `${label}: 中心陆地点透明度 设计 ${designNear.toFixed(2)} > 边缘 ${designFar.toFixed(2)}（取样 ${alphaNear.toFixed(2)}）`,
+      globe.dotAlpha === 0.7 &&
+        designNear === 0.7 &&
+        designNear > designFar &&
+        designFar >= 0.25 &&
         alphaNear >= 0.3 &&
-        alphaNear <= 0.6 &&
-        alphaNear > alphaFar,
-      JSON.stringify({ near: alphaNear, far: alphaFar }),
+        alphaNear <= 0.8,
+      JSON.stringify({
+        near: alphaNear,
+        far: alphaFar,
+        designNear,
+        designFar,
+      }),
     );
     check(
       `${label}: 海面点阵为空（海洋不着色）`,
@@ -1720,14 +1745,17 @@ writeFileSync(
 
 **中文**：陆地点阵已中性化。初始化时仍把 \`worldMapPaths.json\` 的每个国家
 填进 **1440×720** 离屏 canvas 做归属（只用于「聚焦大洲时压暗其它陆地点」），
-但**不再按国家状态整片染色**：所有陆地点统一中性色，球心透明度 **0.52**，
-点半径与透明度按到球心距离余弦衰减（球缘 0.55 倍），再叠一层左上 → 右下的
-极轻明暗。球体是一层极淡径向渐变圆盘（亮色中心约 \`#EEF1F8\` → 透明，暗色
-对应低亮色），外缘 1px、约 0.15 透明度的蓝灰描边；没有光晕、没有呼吸环。
+但**不再按国家状态整片染色**：所有陆地点统一中性色（亮色 \`#64748B\`），
+透明度夹在 **0.25–0.7**（球心 0.7、球缘 0.25），点半径与透明度按到球心
+距离余弦衰减（球缘 0.55 倍），再叠一层左上 → 右下的极轻明暗。球体是真正的
+球：左上 35% / 28% 径向渐变 + 双向内阴影 + \`0 24px 40px -24px\` 落影 +
+左上高光椭圆，球下方一层淡椭圆落影；没有 1px 均匀描边、点阵不套 mask。
 
-节点按国家 / 地区聚合，一个国家只画一盏灯：**在线 = 深灰蓝实心**、
-**降级 = 同色空心圈**（部分离线或心跳在线但 Xray 停止）、**离线 = 红色实心**
-（全图唯一彩色）。同国家多于 1 台时圆点放大并在中央写数量；1 台不写数字。
+节点按国家 / 地区聚合，一个国家只画一盏灯：**白底 + 深灰细边**（暗色深底
+浅边），直径 **14–18px**、数字 11px；**含离线 / 降级的聚合把描边换成红色**，
+无异常保持灰色，**离线单点仍是红色实心**（全图唯一实心彩色）。球缘标记
+按 \`cos\` 角缩小 / 变淡 / 纵向压扁，外圈垫一层 0.15 透明度的贴面底圈。
+同国家多于 1 台时在中央写数量；1 台不写数字。球轴固定倾斜 **18°**。
 悬停卡片保留国家名、总 / 在线 / 离线，以及最多 3 个节点的**名称 / 延迟 /
 状态**。指针进入球面即暂停自转，移出恢复；拖拽松手 **3000ms** 后才恢复，
 悬停或大洲 chip 聚焦期间继续暂停。
@@ -1736,18 +1764,21 @@ writeFileSync(
 from \`worldMapPaths.json\` is still rasterised into a **1440×720** offscreen
 canvas for attribution (used only to dim other continents on chip focus), but
 the land is **no longer tinted by country status**: all land dots share one
-neutral colour at **0.52** centre alpha, with radius and opacity falling off as
-a cosine of the distance from the sphere centre (0.55× at the rim), plus a very
-light top-left → bottom-right light. The sphere gets a faint radial-gradient
-disc (light centre roughly \`#EEF1F8\` → transparent; a corresponding low-bright
-value in dark) and a 1px, ~0.15-opacity slate rim. No glow and no breathing
-ring.
+neutral colour (\`#64748B\` in light mode) with alpha clamped to **0.25–0.7**
+(0.7 centre, 0.25 rim), radius and opacity falling off as a cosine of the
+distance from the sphere centre (0.55× at the rim), plus a very light
+top-left → bottom-right light. The sphere is a real sphere: radial gradient at
+35% / 28%, two inner shadows, a \`0 24px 40px -24px\` drop shadow, a top-left
+sheen and a separate soft ground shadow. There is no 1px uniform rim and the
+dot canvas is not masked.
 
-Nodes aggregate by country / region: one light per country. **Online = a solid
-slate-blue dot**, **degraded = the same colour as a hollow ring** (partial
-offline, or heartbeat-online but Xray stopped), **offline = a solid red dot**
-(the only colour on the globe). Countries with more than one node draw the
-count in the marker centre; a single node has no number. The hover card keeps
+Nodes aggregate by country / region: one lamp per country. Markers are a
+**white disc with a thin slate ring** (dark surface / light ring in dark mode),
+**14–18px** with 11px numbers; **an aggregate containing offline / degraded
+nodes switches its ring to red**, healthy aggregates stay grey, and **an
+offline single node stays a solid red disc** (the only solid colour on the
+globe). Near the limb markers shrink / fade / squash by \`cos\` angle and carry a
+0.15-opacity surface halo. The axis is fixed at **18°**. The hover card keeps
 the country name, total / online / offline counts, and up to three nodes with
 **name / latency / status**. Pointer-enter pauses auto-spin and pointer-leave
 resumes it; after a drag, auto-spin waits **3000ms**, and stays paused while
@@ -1760,9 +1791,11 @@ hovering or while a continent chip is focused.
 | 陆地点阵 / land samples | ${report.summary?.landSamples ?? "—"} |
 | 归到国家 / attributed | ${report.summary?.assigned ?? "—"} |
 | 归属计算 / attribution cost | ${report.summary?.countryMs ?? "—"} ms（一次 / once） |
-| 中心陆地点透明度 / centre dot alpha | ${GLOBE_DOT_CENTER_ALPHA}（球缘 / rim ${GLOBE_DOT_EDGE_SCALE}×） |
+| 中心陆地点透明度 / centre dot alpha | ${GLOBE_DOT_CENTER_ALPHA}（范围 0.25–0.7；球缘 / rim ${GLOBE_DOT_EDGE_SCALE}×） |
 | 左上光源 / top-left light | ±${report.metrics["1440/dark-regions"]?.dotAlpha ? "0.16" : "0.16"} |
-| 三态形状 / shapes | 实心 online / 空心 degraded / 红色实心 offline |
+| 三态形状 / shapes | 白底灰边 online / 白底红边 abnormal / 红色实心 offline |
+| 标记直径 / marker diameter | 14–18px（数字 11px，底圈 0.15） |
+| 轴倾角 / axis tilt | 18° |
 | 聚合节点 / aggregated countries | ${report.metrics["1440/dark-regions"]?.aggregated ?? "—"} |
 | 松手恢复 / resume after drag | ${GLOBE_DRAG_RESUME_MS}ms |
 | 自转 / auto-spin | 0.08 rad/s（约 78.5s / turn） |

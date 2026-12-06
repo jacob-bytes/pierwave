@@ -10,15 +10,18 @@ import { fileURLToPath } from "node:url";
  * 纯几何 / 采样 / 状态聚合 / 拖拽角度已经由 `globeProjection.test.mjs`
  * 覆盖；这里只钉住那些一眼看不出来、但一回归就会破坏需求的东西：
  * - Hero 里确实只有一颗地球，四条迷你趋势线仍在；
- * - 状态语义：在线深灰蓝实心、降级同色空心、离线红色实心；没有绿色、
- *   没有 success / warning 状态色，也没有呼吸环 / 光晕 / 装饰点；
- * - 陆地点阵是中性色，球心透明度 0.52，点大小与透明度按到球心距离余弦
- *   衰减，再叠一层左上光源；
- * - 球体有极淡径向渐变底色 + 1px、0.15 透明度的蓝灰球缘；
+ * - 球体是「球」而不是圆图标：左上 35%/28% 径向渐变、双向内阴影、
+ *   `0 24px 40px -24px` 柔和落影、左上白色高光椭圆；没有 1px 均匀球缘、
+ *   点阵不套 mask；
+ * - 陆地点阵是中性色，透明度夹在 0.25–0.7，点大小 / 透明度按余弦衰减，
+ *   再叠一层左上光源；
+ * - 标记 14–18px 直径、数字 11px、白底细边（暗色深底浅边），异常聚合红边、
+ *   离线单点红色实心，球缘标记按 cos 角缩小 / 变淡 / 压扁，外圈 0.15 底圈；
+ * - 固定轴倾角 18°，北半球朝观众，投影 / 拖拽 / 命中共用同一个 tilt；
  * - 同国家多台只画一个点，数量 > 1 时写数字，1 台不写；
  * - 悬停暂停自转，拖拽松手 3 秒后才恢复（悬停 / chip 聚焦时继续暂停）；
  * - 悬停卡片保留名称 / 延迟 / 状态；
- * - 图例说明实心 / 空心 / 红点，中英双语；
+ * - 图例说明在线 / 异常 / 离线，中英双语；
  * - 动画尊重 reduced-motion / 不可见 / 页签隐藏，并在卸载时清理；
  * - 颜色只从 CSS 变量读，不写死、不引入新依赖。
  */
@@ -71,16 +74,15 @@ test("the globe is decorative and pointer-driven: no clicks, no drill-down", () 
   assert.match(globe, /removeEventListener\("pointerleave"/);
 });
 
-test("three states: online solid, degraded hollow, offline red; no green and no halo", () => {
+test("marker states: white ring online, red ring abnormal, red solid offline", () => {
   // 颜色只来自 CSS 变量，成对定义。
   for (const variable of [
     "--globe-dot",
-    "--globe-online",
-    "--globe-partial",
-    "--globe-offline",
-    "--globe-online-ink",
-    "--globe-offline-ink",
-    "--globe-knockout",
+    "--globe-marker-fill",
+    "--globe-marker-stroke",
+    "--globe-marker-ink",
+    "--globe-marker-halo",
+    "--globe-marker-abnormal",
   ]) {
     assert.ok(globe.includes(variable), `NodeGlobe 缺少 ${variable} 读取`);
   }
@@ -93,87 +95,122 @@ test("three states: online solid, degraded hollow, offline red; no green and no 
     "颜色必须走 CSS 变量",
   );
 
-  // 在线 / 降级同色，离线红；不再引用 success / warning 面积色。
-  assert.match(css, /--globe-online: #9aa8bd/);
-  assert.match(css, /--globe-online: #334155/);
+  // 白底 + 细边；异常聚合把描边换成红色；离线单点仍是红色实心。
+  assert.match(globe, /const abnormal = node\.offline > 0 \|\| node\.degraded > 0/);
+  assert.match(globe, /const offlineOnly = node\.status === "offline"/);
   assert.match(
-    css,
-    /--globe-partial: #334155/,
+    globe,
+    /const stroke = abnormal\s*\n\s*\? runtime\.colors\.abnormal\s*\n\s*: runtime\.colors\.markerStroke/,
   );
-  assert.match(css, /--globe-offline: var\(--destructive-fill\)/);
-  assert.doesNotMatch(globeCss, /var\(--success-fill\)/);
-  assert.doesNotMatch(globeCss, /var\(--warning-fill\)/);
-  assert.doesNotMatch(globeCss, /#10b981|#f59e0b/);
+  assert.match(globe, /ctx\.fillStyle = runtime\.colors\.markerFill/);
+  assert.match(globe, /ctx\.strokeStyle = stroke/);
+  assert.match(
+    globe,
+    /if \(offlineOnly\) \{[\s\S]{0,260}ctx\.fillStyle = runtime\.colors\.abnormal/,
+  );
+  // 不再有深灰实心 / 空心圈分支，也不引回 success / warning。
+  assert.doesNotMatch(globe, /const isHollow = node\.status === "partial"/);
+  assert.doesNotMatch(globe, /runtime\.colors\.online|runtime\.colors\.partial/);
+  assert.doesNotMatch(globe, /knockout|onlineInk|offlineInk/);
+  assert.doesNotMatch(globe, /bg-success-fill|bg-warning-fill|text-success|text-warning/);
   assert.doesNotMatch(globe, /success-fill|warning-fill/);
 
-  // 形状：实心 fill、空心 stroke；聚合数字有独立对比色。
-  assert.match(globe, /const isHollow = node\.status === "partial"/);
-  assert.match(globe, /const fill = isHollow/);
-  assert.match(globe, /const ring = isHollow \? runtime\.colors\.partial : null/);
-  assert.match(globe, /ctx\.strokeStyle = ring/);
-  assert.match(globe, /ctx\.fillStyle = fill/);
-  // 不能把 success / warning 的 Badge 重新引回来。
-  assert.doesNotMatch(globe, /bg-success-fill|bg-warning-fill|text-success|text-warning/);
-
-  // 呼吸环 / 光晕 / 装饰小点本轮全部删除。
+  // 呼吸环 / 光晕 / 装饰小点仍然不存在。
   assert.doesNotMatch(globe, /globeRingPulse|GLOBE_BREATH|BREATH_RING|data-globe-breathe|globe-glow|data-globe-glow/);
   assert.doesNotMatch(globeCss, /\.globe-glow|--globe-ring/);
-  assert.doesNotMatch(globe, /runtime\.colors\.status/);
 
   // 三态形状挂到 DOM，验收脚本不用从像素猜。
-  assert.match(globe, /data-globe-node-shape-online="solid"/);
-  assert.match(globe, /data-globe-node-shape-partial="hollow"/);
-  assert.match(globe, /data-globe-node-shape-offline="solid"/);
+  assert.match(globe, /data-globe-node-shape-online="white-ring"/);
+  assert.match(globe, /data-globe-node-shape-partial="red-ring"/);
+  assert.match(globe, /data-globe-node-shape-offline="red-solid"/);
 });
 
-test("the dot field has cosine falloff, 0.52 centre alpha, a left-top light and a rim", () => {
+test("the sphere has radial shading, inner shadows, a sheen and no uniform rim", () => {
+  // 球底：左上 35%/28% 的径向渐变，亮色白 → 冷白 → 浅蓝灰。
+  assert.match(globeCss, /\.globe-base[\s\S]{0,260}radial-gradient\([\s\S]{0,120}35% 28%/);
+  assert.match(css, /--globe-surface-center: #ffffff/);
+  assert.match(css, /--globe-surface-mid: #f3f5fb/);
+  assert.match(css, /--globe-surface-edge: #e3e8f4/);
+  // 暗色是低亮版本，不是直接反相。
+  assert.match(css, /--globe-surface-center: #1b2230/);
+  assert.match(css, /--globe-surface-edge: #0c1018/);
+  // 内阴影 + 柔和落影；落影参数就是需求给的 0 24px 40px -24px。
+  assert.match(globeCss, /inset -10px -14px 26px -12px var\(--globe-inset-dark\)/);
+  assert.match(globeCss, /inset 10px 12px 22px -12px var\(--globe-inset-light\)/);
+  assert.match(css, /--globe-drop: rgba\(71, 85, 130, 0\.35\)/);
+  assert.match(globeCss, /0 24px 40px -24px var\(--globe-drop\)/);
+  // 左上高光椭圆，透明度 0.5（亮色）。
+  assert.match(globeCss, /\.globe-sheen[\s\S]{0,200}radial-gradient\([\s\S]{0,80}ellipse/);
+  assert.match(globeCss, /opacity: var\(--globe-sheen-opacity\)/);
+  assert.match(css, /--globe-sheen-opacity: 0\.5/);
+
+  // 球下方落影：模糊 24px、透明度 0.08–0.12、绝对定位不占布局。
+  assert.match(globeCss, /\.globe-ground-shadow[\s\S]{0,320}filter: blur\(24px\)/);
+  assert.match(globeCss, /opacity: var\(--globe-ground-opacity\)/);
+  assert.match(css, /--globe-ground-opacity: 0\.1/);
+  assert.match(css, /--globe-ground-opacity: 0\.12/);
+  assert.match(globeCss, /\.globe-ground-shadow[\s\S]{0,200}bottom: -5%/);
+
+  // 不再有 1px 均匀球缘 / 球缘元素 / 点阵 mask。
+  assert.doesNotMatch(globe, /data-globe-rim|globe-rim/);
+  assert.doesNotMatch(globeCss, /\.globe-rim|border: 1px solid/);
+  assert.doesNotMatch(globe, /globe-fade/);
+  assert.doesNotMatch(globeCss, /\.globe-fade|mask-image: radial-gradient/);
+  assert.match(globe, /data-globe-base/);
+  assert.match(globe, /data-globe-sheen/);
+  assert.match(globe, /data-globe-shadow/);
+});
+
+test("the dot field stays 0.25–0.7 with cosine falloff, 18° tilt and no mask", () => {
   assert.match(globe, /globeRadialFalloff\(offset\.x, offset\.y, radius\)/);
   assert.match(globe, /globeDotSize\(falloff\)/);
   assert.match(globe, /globeLightFactor\(offset\.x, offset\.y, radius\)/);
   assert.match(globe, /globeDotAlpha\(offset\.x, offset\.y, radius\)/);
   assert.match(globe, /data-globe-dot-alpha=\{GLOBE_DOT_CENTER_ALPHA\}/);
+  assert.match(globe, /data-globe-dot-edge-alpha=\{GLOBE_DOT_EDGE_ALPHA\}/);
   assert.match(globe, /data-globe-dot-edge-scale=\{GLOBE_DOT_EDGE_SCALE\}/);
   assert.match(globe, /data-globe-light-strength=\{GLOBE_LIGHT_STRENGTH\}/);
+  assert.match(globe, /data-globe-tilt-deg=\{GLOBE_TILT_DEG\}/);
   // 点阵仍是中性色，不按国家状态整片染色。
   assert.doesNotMatch(globe, /statusByIndex|groupColors|DOT_GROUP_COUNT/);
   assert.match(globe, /runtime\.colors\.dot/);
-  assert.match(globe, /DOT_ALPHA_BUCKETS/);
-
-  // 球体：极淡径向渐变圆盘 + 1px、0.15 透明度的蓝灰球缘。
-  assert.match(globe, /data-globe-base/);
-  assert.match(globe, /className="globe-base pointer-events-none absolute inset-0 rounded-full"/);
-  assert.match(globeCss, /\.globe-base[\s\S]{0,240}radial-gradient/);
-  assert.match(css, /--globe-disc: #1b2230/);
-  assert.match(
-    css,
-    /\[data-theme="light"\][\s\S]{0,800}--globe-disc: #eef1f8/,
-  );
-  assert.match(globe, /data-globe-rim/);
-  assert.match(globeCss, /\.globe-rim[\s\S]{0,160}border: 1px solid var\(--globe-rim\)/);
-  assert.match(globeCss, /\.globe-rim[\s\S]{0,200}opacity: 0\.15/);
-
-  // 边缘由画布衰减 + CSS 遮罩共同负责。
-  assert.match(css, /mask-image: radial-gradient\(/);
-  assert.match(css, /-webkit-mask-image: radial-gradient\(/);
-  assert.match(globe, /globe-fade/);
+  assert.match(globe, /DOT_ALPHA_BUCKETS = 20/);
+  // 亮色点色就是需求给的 #64748B；暗色用浅色低透明度。
+  assert.match(css, /--globe-dot: #64748b/);
+  assert.match(css, /--globe-dot: #94a3b8/);
 });
 
-test("aggregation: one marker per country, count only when total > 1", () => {
-  assert.match(globe, /globeCountryNodes\(servers\)/);
-  assert.match(globe, /globeNodeMarkerRadius\(node\.total\)/);
-  assert.match(globe, /const aggregated = node\.total > 1/);
+test("markers are 14–18px, 11px numbers, depth-scaled with a 0.15 halo", () => {
   assert.match(globe, /const AGGREGATE_FONT_PX = 11/);
-  assert.match(globe, /ctx\.fillText\(String\(node\.total\)/);
-  assert.match(globe, /data-globe-aggregated=/);
-  // 1 台时没有数字：数字只在 aggregated 分支里画。
+  assert.match(globe, /globeNodeMarkerRadius\(node\.total\)/);
+  assert.match(globe, /globeMarkerDepthScale\(depth\)/);
+  assert.match(globe, /globeMarkerDepthAlpha\(depth\)/);
+  assert.match(globe, /globeMarkerDepthSquash\(depth\)/);
+  assert.match(globe, /const radiusX = nodeRadius \* depthScale/);
+  assert.match(globe, /const radiusY = radiusX \* squash/);
+  assert.match(globe, /ctx\.ellipse\(sx, sy, radiusX, radiusY/);
+  assert.match(globe, /GLOBE_MARKER_HALO_ALPHA/);
+  assert.match(globe, /data-globe-marker-halo-alpha=\{GLOBE_MARKER_HALO_ALPHA\}/);
+  assert.match(globe, /data-globe-marker-radius-min=\{GLOBE_NODE_MIN_RADIUS\}/);
+  assert.match(globe, /data-globe-marker-radius-max=\{GLOBE_NODE_MAX_RADIUS\}/);
+  // 贴面底圈是 0.15 透明度的一层，不是实心大圆。
+  assert.match(globe, /alpha \* GLOBE_MARKER_HALO_ALPHA/);
+  // 数字只在聚合分支里画（1 台不写数字）。
   const aggregatedBlock = globe.slice(
     globe.indexOf("if (aggregated) {"),
     globe.indexOf("    };\n", globe.indexOf("if (aggregated) {")),
   );
   assert.ok(aggregatedBlock.length > 0, "没有找到聚合数字分支");
   assert.match(aggregatedBlock, /fillText/);
-  // 命中半径也按聚合后的标记计算，不然大圆点边缘点不到。
+  // 命中半径也按聚合后的标记计算。
   assert.match(globe, /const reach = globeNodeMarkerRadius\(node\.total\) \+ NODE_HIT_SLOP/);
+});
+
+test("aggregation: one marker per country, count only when total > 1", () => {
+  assert.match(globe, /globeCountryNodes\(servers\)/);
+  assert.match(globe, /const aggregated = node\.total > 1/);
+  assert.match(globe, /ctx\.fillText\(String\(node\.total\)/);
+  assert.match(globe, /data-globe-aggregated=/);
 });
 
 test("hover pauses the spin; drag resumes only after three seconds", () => {
@@ -271,23 +308,23 @@ test("both locales carry the three-state legend and the hint", () => {
   }
   // 图例正文说明聚合数字，三态逐行给出。
   assert.match(zh, /一个点代表一个国家或地区，数字是节点数/);
-  assert.match(zh, /globeLegendOnline: "实心 = 在线"/);
-  assert.match(zh, /globeLegendPartial: "空心 = 降级"/);
+  assert.match(zh, /globeLegendOnline: "白底 = 在线"/);
+  assert.match(zh, /globeLegendPartial: "红边 = 异常"/);
   assert.match(zh, /globeLegendOffline: "红点 = 离线"/);
   assert.match(zh, /globeStatusOnline: "在线"/);
   assert.match(zh, /globeStatusPartial: "降级"/);
   assert.match(zh, /globeStatusOffline: "离线"/);
   assert.match(en, /One dot per country or region/);
-  assert.match(en, /globeLegendOnline: "Solid = online"/);
-  assert.match(en, /globeLegendPartial: "Hollow = degraded"/);
+  assert.match(en, /globeLegendOnline: "White = online"/);
+  assert.match(en, /globeLegendPartial: "Red ring = issue"/);
   assert.match(en, /globeLegendOffline: "Red = offline"/);
   assert.match(en, /globeStatusOnline: "Online"/);
   assert.match(en, /globeStatusPartial: "Degraded"/);
   assert.match(en, /globeStatusOffline: "Offline"/);
 
   // Hero 的 `?` 图例把三态做成三行，并带形状标记。
-  assert.match(hero, /data-globe-legend="online"[\s\S]{0,160}data-globe-legend-shape="solid"/);
-  assert.match(hero, /data-globe-legend="partial"[\s\S]{0,160}data-globe-legend-shape="hollow"/);
+  assert.match(hero, /data-globe-legend="online"[\s\S]{0,160}data-globe-legend-shape="white"/);
+  assert.match(hero, /data-globe-legend="partial"[\s\S]{0,160}data-globe-legend-shape="red-ring"/);
   assert.match(hero, /data-globe-legend="offline"[\s\S]{0,160}data-globe-legend-shape="solid"/);
   assert.match(hero, /globe-mark globe-mark-online/);
   assert.match(hero, /globe-mark globe-mark-partial/);
@@ -329,9 +366,9 @@ test("both locales carry the three-state legend and the hint", () => {
   assert.doesNotMatch(hero, /Rotate3dIcon/);
 });
 
-test("DPR is capped at 2 and the sphere has no fill, no card and no outline", () => {
+test("DPR is capped at 2 and the sphere surface has no card and no fill", () => {
   assert.match(globe, /Math\.min\(2, Math\.max\(1, window\.devicePixelRatio/);
-  // 不填充整个球体（只有节点 / 点阵是的小圆）。
+  // 不填充整个球体（只有节点 / 点阵是小圆 / 椭圆）。
   const fillCircle = globe.match(
     /ctx\.arc\(cx, cy, radius[^)]*\)[\s\S]{0,40}ctx\.fill\(/,
   );
@@ -341,9 +378,6 @@ test("DPR is capped at 2 and the sphere has no fill, no card and no outline", ()
   assert.doesNotMatch(css, /\.globe-glow/);
   assert.doesNotMatch(css, /--globe-outline/);
   assert.doesNotMatch(globe, /data-globe-outline/);
-  // 球体是底色圆盘 + 1px 球缘，不是卡片材质。
-  assert.match(globe, /data-globe-base/);
-  assert.match(globe, /data-globe-rim/);
 });
 
 test("reduced motion keeps the globe draggable but never auto-rotates", () => {
@@ -458,6 +492,7 @@ test("pointer drag rotates the globe, clamps pitch and feeds inertia", () => {
     "data-globe-inertia-decay",
     "data-globe-focus-continent",
     "data-globe-focus-dim-alpha",
+    "data-globe-tilt-deg",
   ]) {
     assert.ok(globe.includes(attribute), `缺少 ${attribute}`);
   }

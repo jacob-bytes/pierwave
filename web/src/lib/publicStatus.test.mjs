@@ -178,11 +178,16 @@ test("availabilityTone keeps missing samples grey and bands the rest", () => {
   assert.equal(availabilityTone(Number.NaN), "unknown");
   assert.equal(availabilityTone(1), "ok");
   assert.equal(availabilityTone(0.99), "ok");
-  // 三档边界：99 / 95。96% 是 warning，71% 是 destructive。
-  assert.equal(availabilityTone(0.989), "warn");
-  assert.equal(availabilityTone(0.96), "warn");
-  assert.equal(availabilityTone(0.95), "warn");
-  assert.equal(availabilityTone(0.949), "down");
+  // 三档边界：95 / 90。98.96% 只是轻微异常，保持正常前景色而不是 amber；
+  // 94% 是 warning，89% 才是 destructive。
+  assert.equal(availabilityTone(0.9896), "ok");
+  assert.equal(availabilityTone(0.96), "ok");
+  assert.equal(availabilityTone(0.95), "ok");
+  assert.equal(availabilityTone(0.9499), "warn");
+  assert.equal(availabilityTone(0.94), "warn");
+  assert.equal(availabilityTone(0.9), "warn");
+  assert.equal(availabilityTone(0.8999), "down");
+  assert.equal(availabilityTone(0.89), "down");
   assert.equal(availabilityTone(0.71), "down");
   assert.equal(availabilityTone(0.5), "down");
   assert.equal(availabilityTone(0.49), "down");

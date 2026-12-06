@@ -271,9 +271,11 @@ export function serverSpecLine(server: ServerEnvironmentFields): string | null {
 /**
  * `null` / 非有限值都是「没有数据」。
  *
- * 三档：`≥99%` 正常（primary）、`95–99%` 可用性下降（warning）、
- * `<95%` 可用性不足（destructive）。之前 96% 与 71% 都落在 warning，
- * 两档看起来一样；95% 把「掉了一点」和「掉了三成」分开。
+ * 三档：`≥95%` 正常（foreground）、`90–95%` 可用性下降（warning）、
+ * `<90%` 可用性不足（destructive）。98.96% 这种「轻微异常」只是数字少了
+ * 一点点，不该占用 warning 的 amber：它仍用正常前景色，只有真正跌破
+ * 「可用性下降」线（<95%）才变琥珀，跌破「可用性不足」线（<90%）才变红。
+ * 与 `statusHeadline.lowAvailability`（<95%）保持同一把尺子。
  */
 export function availabilityTone(
   ratio: number | null | undefined,
@@ -285,8 +287,8 @@ export function availabilityTone(
   ) {
     return "unknown";
   }
-  if (ratio >= 0.99) return "ok";
-  if (ratio >= 0.95) return "warn";
+  if (ratio >= 0.95) return "ok";
+  if (ratio >= 0.9) return "warn";
   return "down";
 }
 

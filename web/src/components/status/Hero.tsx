@@ -819,7 +819,7 @@ function RegionDistribution({
                     </span>
                     <span
                       data-globe-legend="online"
-                      data-globe-legend-shape="solid"
+                      data-globe-legend-shape="white"
                       className="inline-flex items-center gap-1.5 text-foreground"
                     >
                       <span
@@ -830,7 +830,7 @@ function RegionDistribution({
                     </span>
                     <span
                       data-globe-legend="partial"
-                      data-globe-legend-shape="hollow"
+                      data-globe-legend-shape="red-ring"
                       className="inline-flex items-center gap-1.5 text-foreground"
                     >
                       <span

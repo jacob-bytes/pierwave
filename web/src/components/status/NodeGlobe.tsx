@@ -7,6 +7,7 @@ import {
 } from "@/lib/countryContinents";
 import {
   GLOBE_DOT_CENTER_ALPHA,
+  GLOBE_DOT_EDGE_ALPHA,
   GLOBE_DOT_EDGE_SCALE,
   GLOBE_DRAG_RESUME_MS,
   GLOBE_FOCUS_DIM_ALPHA,
@@ -16,6 +17,10 @@ import {
   GLOBE_INERTIA_MIN_SPEED,
   GLOBE_INERTIA_WINDOW_MS,
   GLOBE_LIGHT_STRENGTH,
+  GLOBE_MARKER_EDGE_SCALE,
+  GLOBE_MARKER_HALO_ALPHA,
+  GLOBE_NODE_MAX_RADIUS,
+  GLOBE_NODE_MIN_RADIUS,
   GLOBE_PITCH_LIMIT_DEG,
   GLOBE_ROTATION_SPEED,
   GLOBE_TILT_DEG,
@@ -33,6 +38,9 @@ import {
   globeFacingView,
   globeInertiaStep,
   globeLightFactor,
+  globeMarkerDepthAlpha,
+  globeMarkerDepthScale,
+  globeMarkerDepthSquash,
   globeNodeMarkerRadius,
   globeRadialFalloff,
   globeRotationVelocity,
@@ -59,20 +67,29 @@ import { cn } from "@/lib/utils";
  *
  * 视觉是「球面点阵 + 三态节点」：
  * 1. 陆地点阵是中性的地形底纹：离屏 canvas 从 `worldMapPaths.json` 采样
- *    （1.5° 网格），不再按国家状态整片染色。透明度从球心 0.52 起、按到球心
- *    距离的余弦衰减到 0，点半径同步从 1 收到 0.55；再叠一层左上 → 右下
- *    的极轻明暗（±0.16），让球面有体积感而不是一张平贴的圆；
- * 2. 球体底色是一层极淡的径向渐变圆盘（亮色中心浅冷色 → 透明；暗色
- *    用对应低亮色），外缘 1px、约 0.15 透明度的蓝灰描边把球「托」住；
- * 3. 节点按国家 / 地区聚合，一个国家只画一个点：全部在线为深灰蓝实心，
- *    有降级或部分离线为同色空心圈，全部离线为红色实心（全图唯一彩色）；
- *    同国家超过 1 台时在圆点中央写数量，1 台不写数字；
- * 4. 悬停提示保留：国家名、总 / 在线 / 离线、状态，以及最多 3 个节点的
+ *    （1.5° 网格），不再按国家状态整片染色。透明度被夹在 0.25–0.7，球心
+ *    0.7、球缘 0.25，按到球心距离的余弦衰减；点半径同步从 1 收到 0.55。
+ *    再叠一层左上 → 右下的极轻明暗（±0.16），亮面略实、暗面略淡；
+ * 2. 球体是真正的球：左上 35%/28% 的径向渐变（亮色纯白 → 冷白 → 浅蓝灰，
+ *    暗色低亮版本）、右下暗 / 左上亮的双向内阴影，以及
+ *    `0 24px 40px -24px` 的柔和落影；左上再叠一层很淡的白色高光椭圆。
+ *    不再有 1px 均匀球缘、不再给点阵套 mask；
+ * 3. 节点按国家 / 地区聚合，一个国家只画一个点：白底 + 深灰细描边（暗色
+ *    深底浅边），直径 14–18px、数字 11px；含离线 / 降级的聚合描边转红，
+ *    全部在线保持灰色；离线单点仍是红色实心（全图唯一实心彩色）。靠近
+ *    球缘的标记随 cos 角缩小、变淡、纵向压扁，外圈垫一层 0.15 透明度的
+ *    贴面底圈；
+ * 4. 球轴固定倾斜 18°，北半球略朝观众；纬线因此呈弧形，拖拽 / 自转 /
+ *    投影 / 命中检测共用同一个 tilt，交互不会错位；
+ * 5. 球下方另有一层淡椭圆落影（模糊 24px、透明度约 0.1），绝对定位，
+ *    不改变页头高度；
+ * 6. 悬停提示保留：国家名、总 / 在线 / 离线、状态，以及最多 3 个节点的
  *    名称 / 延迟 / 状态。
  *
  * 点阵透明度与点半径都由 `globeRadialFalloff` / `globeDotSize` /
- * `globeLightFactor` 计算，不在组件里另写一套曲线；没有连线、没有呼吸环、
- * 没有装饰性小点。球本身 `aria-hidden`，同一份数据在下方节点卡片里完整可读。
+ * `globeLightFactor` / `globeDotAlpha` 计算，不在组件里另写一套曲线；标记
+ * 的深度衰减也走 `globeMarkerDepth*`。没有连线、没有呼吸环、没有装饰性
+ * 小点。球本身 `aria-hidden`，同一份数据在下方节点卡片里完整可读。
  *
  * 交互：
  * - 指针进入球面即暂停自转，移出后恢复；
@@ -112,8 +129,8 @@ const ATLAS_WIDTH = 1440;
 const ATLAS_HEIGHT = 720;
 /** 归属判定在 5×5 邻域里多数表决，抗锯齿混色不会把点判到邻国。 */
 const ATLAS_SAMPLE_RADIUS = 2;
-/** 透明度分桶数：每帧一次 fill 而不是每个点改一次 globalAlpha。 */
-const DOT_ALPHA_BUCKETS = 10;
+/** 透明度分桶数：20 桶时 0.25 / 0.7 两端都能精确落到 fill 的 globalAlpha。 */
+const DOT_ALPHA_BUCKETS = 20;
 /** 圆点半径相对球直径的比例（CSS px）；中心实、边缘小。 */
 const DOT_RADIUS_RATIO = 0.0032;
 /** 小屏上下限，避免小地球上的点阵糊成一片。 */
@@ -271,37 +288,35 @@ function landCountryColoring(): GlobeCountryColoring {
 interface GlobeColors {
   /** 陆地中性点阵；暗色是浅色低透明度，亮色是深 slate。 */
   dot: string | null;
-  /** 在线：深灰蓝实心；降级：同色的空心圈。 */
-  online: string | null;
-  partial: string | null;
-  /** 离线：红色实心，全图唯一彩色。 */
-  offline: string | null;
-  /** 实心节点上的数量文字；按填充色选对比色。 */
-  onlineInk: string | null;
-  offlineInk: string | null;
-  /** 空心圈中央 / 聚合数字背后的「挖空」底色。 */
-  knockout: string | null;
+  /** 在线标记：白底 + 细灰边（暗色深底浅边）。 */
+  markerFill: string | null;
+  markerStroke: string | null;
+  /** 聚合数字的墨色。 */
+  markerInk: string | null;
+  /** 标记外那圈 0.15 透明度的贴面底圈。 */
+  markerHalo: string | null;
+  /** 异常聚合标记的红色描边 / 离线单点的实心红。 */
+  abnormal: string | null;
 }
 
 /**
  * 读取当前主题下的 CSS 变量（一次性）。
  *
- * 变量在 `index.css` 里成对定义：`--globe-dot` 暗色取浅色低透明度、亮色取
- * slate 灰；`--globe-online` / `--globe-partial` / `--globe-offline` 是该层
- * 三态；`--globe-online-ink` / `--globe-offline-ink` 是数字的对比色；
- * `--globe-knockout` 是空心圈中央的挖空色。缺变量时返回 null，对应图层
- * 直接不画，不在组件里写死颜色。
+ * 变量在 `index.css` 里成对定义：`--globe-dot` 是中性陆地点阵；
+ * `--globe-marker-fill` / `--globe-marker-stroke` / `--globe-marker-ink`
+ * 是白底细边的标记；`--globe-marker-halo` 是贴面底圈；
+ * `--globe-marker-abnormal` 是异常红边 / 离线实心。缺变量时返回 null，
+ * 对应图层直接不画，不在组件里写死颜色。
  */
 function readGlobeColors(): GlobeColors {
   if (typeof document === "undefined") {
     return {
       dot: null,
-      online: null,
-      partial: null,
-      offline: null,
-      onlineInk: null,
-      offlineInk: null,
-      knockout: null,
+      markerFill: null,
+      markerStroke: null,
+      markerInk: null,
+      markerHalo: null,
+      abnormal: null,
     };
   }
   const style = getComputedStyle(document.documentElement);
@@ -311,12 +326,11 @@ function readGlobeColors(): GlobeColors {
   };
   return {
     dot: read("--globe-dot"),
-    online: read("--globe-online"),
-    partial: read("--globe-partial"),
-    offline: read("--globe-offline"),
-    onlineInk: read("--globe-online-ink"),
-    offlineInk: read("--globe-offline-ink"),
-    knockout: read("--globe-knockout"),
+    markerFill: read("--globe-marker-fill"),
+    markerStroke: read("--globe-marker-stroke"),
+    markerInk: read("--globe-marker-ink"),
+    markerHalo: read("--globe-marker-halo"),
+    abnormal: read("--globe-marker-abnormal"),
   };
 }
 
@@ -634,8 +648,8 @@ export function NodeGlobe({ servers, focus = null, className }: NodeGlobeProps) 
         return continent === focusContinent ? 1 : GLOBE_FOCUS_DIM_ALPHA;
       };
 
-      // 陆地点阵：中性色，球心 0.52；半径与透明度随到球心距离余弦衰减，
-      // 再叠一层左上 → 右下的极轻明暗。按透明度分桶，每桶一次 fill。
+      // 陆地点阵：中性色，球心 0.7 / 球缘 0.25；半径与透明度随到球心距离
+      // 余弦衰减，再叠一层左上 → 右下的极轻明暗。按透明度分桶，每桶一次 fill。
       if (samples.length > 0) {
         const baseDotRadius =
           Math.max(DOT_RADIUS_MIN, runtime.cssSize * DOT_RADIUS_RATIO) *
@@ -677,8 +691,10 @@ export function NodeGlobe({ servers, focus = null, className }: NodeGlobeProps) 
         ctx.globalAlpha = 1;
       }
 
-      // 节点：一个国家 / 地区只画一盏灯。在线 = 深灰蓝实心、降级 = 同色空心圈、
-      // 离线 = 红色实心。同国家多于 1 台时圆点放大并在中央写数量。
+      // 节点：一个国家 / 地区只画一盏灯。在线 / 聚合是白底细边（暗色深底
+      // 浅边），含离线 / 降级的聚合把描边换成红色；离线单点仍是红色实心。
+      // 标记 14–18px、数字 11px；靠近球缘按 cos 角缩小、变淡、纵向压扁，
+      // 外圈加一层 0.15 透明度的贴面底圈，让白底像落在球面上。
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       for (const node of nodes) {
@@ -690,66 +706,84 @@ export function NodeGlobe({ servers, focus = null, className }: NodeGlobeProps) 
         const nodeRadius = globeNodeMarkerRadius(node.total) * runtime.dpr;
         const nodeIndex = COUNTRY_INDEX_BY_CODE.get(node.country);
         const nodeDim = nodeIndex === undefined ? 1 : dimFor(nodeIndex);
-        const light = globeLightFactor(offset.x, offset.y, radius);
+        const depth = Math.min(1, Math.max(0, point.z));
+        const depthScale = globeMarkerDepthScale(depth);
+        const depthAlpha = globeMarkerDepthAlpha(depth);
+        const squash = globeMarkerDepthSquash(depth);
+        const radiusX = nodeRadius * depthScale;
+        const radiusY = radiusX * squash;
         const alpha = Math.min(
           1,
-          (0.88 + point.z * 0.12) * nodeDim * (0.94 + 0.06 * light),
+          nodeDim *
+            depthAlpha *
+            (0.94 + 0.06 * globeLightFactor(offset.x, offset.y, radius)),
         );
-        const isHollow = node.status === "partial";
-        const fill = isHollow
-          ? null
-          : node.status === "offline"
-            ? runtime.colors.offline
-            : runtime.colors.online;
-        const ring = isHollow ? runtime.colors.partial : null;
         const aggregated = node.total > 1;
+        // 有离线或降级 = 异常：聚合标记的描边转红；全部在线的聚合保持灰色。
+        const abnormal = node.offline > 0 || node.degraded > 0;
+        const offlineOnly = node.status === "offline";
 
-        // 聚合数字 / 空心圈需要一个干净的底：先「挖空」点阵，不是光环。
-        if ((aggregated || isHollow) && runtime.colors.knockout) {
+        // 贴面底圈：比标记大 2.5px 的半透明圆，给白底一个落在球面的托。
+        if (!offlineOnly && runtime.colors.markerHalo) {
           ctx.beginPath();
-          ctx.arc(
+          ctx.ellipse(
             sx,
             sy,
-            nodeRadius + (aggregated ? 1 : 0) * runtime.dpr,
+            radiusX + 2.5 * runtime.dpr,
+            radiusY + 2.5 * runtime.dpr,
+            0,
             0,
             TAU,
           );
-          ctx.fillStyle = runtime.colors.knockout;
-          ctx.globalAlpha = nodeDim;
+          ctx.fillStyle = runtime.colors.markerHalo;
+          ctx.globalAlpha = alpha * GLOBE_MARKER_HALO_ALPHA;
           ctx.fill();
           ctx.globalAlpha = 1;
         }
 
-        if (fill) {
-          ctx.beginPath();
-          ctx.arc(sx, sy, nodeRadius, 0, TAU);
-          ctx.fillStyle = fill;
-          ctx.globalAlpha = alpha;
-          ctx.fill();
-          ctx.globalAlpha = 1;
-        }
-
-        if (ring) {
-          ctx.beginPath();
-          ctx.arc(sx, sy, nodeRadius, 0, TAU);
-          ctx.strokeStyle = ring;
-          // 空心圈保持 1.5–1.7px：比实心点细，留出清晰的空心中心。
-          ctx.lineWidth = Math.max(1.5 * runtime.dpr, nodeRadius * 0.22);
-          ctx.globalAlpha = alpha;
-          ctx.stroke();
-          ctx.globalAlpha = 1;
+        if (offlineOnly) {
+          // 离线单点仍是红色实心：全图唯一的实心彩色。
+          if (runtime.colors.abnormal) {
+            ctx.beginPath();
+            ctx.ellipse(sx, sy, radiusX, radiusY, 0, 0, TAU);
+            ctx.fillStyle = runtime.colors.abnormal;
+            ctx.globalAlpha = alpha;
+            ctx.fill();
+            ctx.globalAlpha = 1;
+          }
+        } else {
+          if (runtime.colors.markerFill) {
+            ctx.beginPath();
+            ctx.ellipse(sx, sy, radiusX, radiusY, 0, 0, TAU);
+            ctx.fillStyle = runtime.colors.markerFill;
+            ctx.globalAlpha = alpha;
+            ctx.fill();
+            ctx.globalAlpha = 1;
+          }
+          const stroke = abnormal
+            ? runtime.colors.abnormal
+            : runtime.colors.markerStroke;
+          if (stroke) {
+            ctx.beginPath();
+            ctx.ellipse(sx, sy, radiusX, radiusY, 0, 0, TAU);
+            ctx.strokeStyle = stroke;
+            // 细描边：1.2–1.8px，白底靠边线立住，不再回到深灰大圆。
+            ctx.lineWidth = Math.min(
+              1.8 * runtime.dpr,
+              Math.max(1.2 * runtime.dpr, radiusX * 0.16),
+            );
+            ctx.globalAlpha = alpha;
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+          }
         }
 
         if (aggregated) {
-          const ink = isHollow
-            ? runtime.colors.partial
-            : node.status === "offline"
-              ? runtime.colors.offlineInk
-              : runtime.colors.onlineInk;
+          const ink = runtime.colors.markerInk;
           if (ink) {
             ctx.font = `600 ${AGGREGATE_FONT_PX * runtime.dpr}px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif`;
             ctx.fillStyle = ink;
-            ctx.globalAlpha = Math.min(1, nodeDim + 0.1);
+            ctx.globalAlpha = Math.min(1, alpha + 0.1);
             ctx.fillText(String(node.total), sx, sy + 0.5 * runtime.dpr);
             ctx.globalAlpha = 1;
           }
@@ -1281,15 +1315,21 @@ export function NodeGlobe({ servers, focus = null, className }: NodeGlobeProps) 
       data-globe-country-count={coloring.countries.length}
       data-globe-country-assigned={coloring.assigned}
       data-globe-country-ms={Math.round(coloring.ms * 10) / 10}
+      data-globe-tilt-deg={GLOBE_TILT_DEG}
       data-globe-dot-alpha={GLOBE_DOT_CENTER_ALPHA}
+      data-globe-dot-edge-alpha={GLOBE_DOT_EDGE_ALPHA}
       data-globe-dot-edge-scale={GLOBE_DOT_EDGE_SCALE}
       data-globe-light-strength={GLOBE_LIGHT_STRENGTH}
+      data-globe-marker-radius-min={GLOBE_NODE_MIN_RADIUS}
+      data-globe-marker-radius-max={GLOBE_NODE_MAX_RADIUS}
+      data-globe-marker-edge-scale={GLOBE_MARKER_EDGE_SCALE}
+      data-globe-marker-halo-alpha={GLOBE_MARKER_HALO_ALPHA}
       data-globe-resume-ms={GLOBE_DRAG_RESUME_MS}
       data-globe-nodes={nodes.length}
       data-globe-aggregated={nodes.filter((node) => node.total > 1).length}
-      data-globe-node-shape-online="solid"
-      data-globe-node-shape-partial="hollow"
-      data-globe-node-shape-offline="solid"
+      data-globe-node-shape-online="white-ring"
+      data-globe-node-shape-partial="red-ring"
+      data-globe-node-shape-offline="red-solid"
       data-globe-status-online={statusCounts.online}
       data-globe-status-partial={statusCounts.partial}
       data-globe-status-offline={statusCounts.offline}
@@ -1307,23 +1347,31 @@ export function NodeGlobe({ servers, focus = null, className }: NodeGlobeProps) 
           dragging ? "cursor-grabbing" : "cursor-grab",
         )}
       >
-        {/* 球体底色：极淡径向渐变圆盘，让点阵像落在球面上，而不是浮在页面。 */}
+        {/* 球下方的一层淡椭圆落影：模糊 24px、透明度 0.1，绝对定位，
+            不参与文档流，页头高度不变；画在球面之前，重叠部分被球面盖住。 */}
+        <div
+          aria-hidden="true"
+          data-globe-shadow
+          className="globe-ground-shadow pointer-events-none absolute"
+        />
+        {/* 球体：左上亮、右下暗的径向渐变 + 双向内阴影 + 柔和落影；
+            没有任何 1px 均匀描边。 */}
         <div
           aria-hidden="true"
           data-globe-base
           className="globe-base pointer-events-none absolute inset-0 rounded-full"
         />
-        {/* 径向遮罩只作用在点阵画布上，边缘渐隐；球体轮廓本身不画。 */}
+        {/* 左上高光椭圆：很淡的白色反光，让球面像被同一盏灯照到。 */}
+        <div
+          aria-hidden="true"
+          data-globe-sheen
+          className="globe-sheen pointer-events-none absolute inset-0 rounded-full"
+        />
+        {/* 点阵画布本身不再套 mask：边缘由逐点余弦衰减 + 深度缩放负责。 */}
         <canvas
           ref={canvasRef}
           data-globe-canvas
-          className="globe-fade pointer-events-none relative block h-full w-full"
-        />
-        {/* 球缘 1px 蓝灰描边（约 0.15 透明度），把球「托」住。 */}
-        <div
-          aria-hidden="true"
-          data-globe-rim
-          className="globe-rim pointer-events-none absolute inset-0 rounded-full"
+          className="pointer-events-none relative block h-full w-full"
         />
         {tip && tipCountryName ? (
           <div

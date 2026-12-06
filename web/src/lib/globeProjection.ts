@@ -21,10 +21,13 @@ import worldMapPaths from "./worldMapPaths.json" with { type: "json" };
 export const GLOBE_ROTATION_SPEED = 0.08;
 
 /**
- * 固定轴倾角。不是需求里的「旋转」，只是让极点稍微偏出画面中线，
- * 陆地不至于上下对称；所有投影共用同一个值，方便单测。
+ * 固定轴倾角（度）。
+ *
+ * 18° 落在需求给的 15°–23° 区间：北半球朝观众方向偏 18°，北极圈不会顶到
+ * 球顶、赤道也不会横成一条直线，纬线自然弯成弧。俯仰拖拽仍是独立的
+ * `GLOBE_PITCH_LIMIT_DEG`，投影 / 命中 / 拖拽共用同一个 tilt，三者不会错位。
  */
-export const GLOBE_TILT_DEG = 12;
+export const GLOBE_TILT_DEG = 18;
 
 /**
  * 陆地采样经纬网格步长（度）。
@@ -45,14 +48,14 @@ export const GLOBE_LAT_LIMIT_DEG = 84;
 export const GLOBE_DEFAULT_FACING_LON = 110;
 
 /**
- * 节点圆点半径（屏幕 CSS 像素）下限 / 上限。
+ * 节点标记半径（屏幕 CSS 像素）。
  *
- * 2.5–5px：1 台 2.5px（d5）、2 台 3.5px（d7）、4 台 4.5px（d9）、8 台 5px（d10）。
- * 比旧版整体 +1px 直径，但节点数再多也不超过 10px：球面上是「一盏灯」，不是
- * 一块色斑；描边 2px 卡片色在圆点外侧再补一圈，小地方也能从点阵里跳出来。
+ * 减重后单点 / 聚合统一落在 **14–18px 直径**：单点 14px（半径 7），聚合按
+ * 数字位数 14 / 16 / 18px（半径 7 / 8 / 9）。白底 + 细描边会把视觉重量压
+ * 下来，所以尺寸不再靠「深灰大圆」撑存在感；数字固定 11px。
  */
-export const GLOBE_NODE_MIN_RADIUS = 2.5;
-export const GLOBE_NODE_MAX_RADIUS = 5;
+export const GLOBE_NODE_MIN_RADIUS = 7;
+export const GLOBE_NODE_MAX_RADIUS = 9;
 
 /**
  * 指针拖拽灵敏度（度 / CSS 像素）。
@@ -95,12 +98,14 @@ export const GLOBE_INERTIA_DECAY = 0.94;
 export const GLOBE_INERTIA_MIN_SPEED = 0.05;
 
 /**
- * 中性陆地点在球心的不透明度。
+ * 中性陆地点在球心的不透明度下限 / 上限。
  *
- * 0.52 落在需求给的 0.45–0.6 区间：亮色下仍是一层地形底纹，暗色下用浅色
- * 低透明度点阵（见 `--globe-dot`），不做整层反色。边缘由余弦衰减收到 0。
+ * 点阵透明度被夹在 **0.25–0.7**：球心 0.7（亮色 `#64748B` 叠在近白球面上
+ * 能看清大陆轮廓），到球缘余弦衰减到 0.25 而不是 0；左上亮面再 +0.16、
+ * 右下暗面 −0.16，但最终仍钳在这条区间内。不再用一层 mask 把边缘抹掉。
  */
-export const GLOBE_DOT_CENTER_ALPHA = 0.52;
+export const GLOBE_DOT_CENTER_ALPHA = 0.7;
+export const GLOBE_DOT_EDGE_ALPHA = 0.25;
 
 /** 球缘处点半径相对球心的倍率：中心实、边缘小。 */
 export const GLOBE_DOT_EDGE_SCALE = 0.55;
@@ -114,11 +119,25 @@ export const GLOBE_LIGHT_STRENGTH = 0.16;
 /** 拖拽松手后多久恢复自转（毫秒）；悬停期间不恢复。 */
 export const GLOBE_DRAG_RESUME_MS = 3000;
 
-/** 聚合节点（同国家多台）的最小半径：够容纳 11px 数字。 */
+/** 聚合节点（同国家多台）的基准半径：14px 直径，够容纳 11px 数字。 */
 export const GLOBE_AGGREGATE_RADIUS = 7;
 
-/** 聚合节点三位数以上的半径上限。 */
-export const GLOBE_AGGREGATE_RADIUS_MAX = 10;
+/** 聚合节点三位数以上的半径上限：18px 直径。 */
+export const GLOBE_AGGREGATE_RADIUS_MAX = 9;
+
+/**
+ * 靠近球缘的标记衰减：可见半球上 `z = cos(角距)`，球心 1、球缘 0。
+ *
+ * - 尺寸收到 70%（球缘）/ 100%（球心）；
+ * - 透明度收到 55% / 100%；
+ * - 纵向再压扁到 80% / 100%，像贴在球面上被透视。
+ */
+export const GLOBE_MARKER_EDGE_SCALE = 0.7;
+export const GLOBE_MARKER_EDGE_ALPHA = 0.55;
+export const GLOBE_MARKER_EDGE_SQUASH = 0.8;
+
+/** 标记外面那圈「贴面」底圈的不透明度；只做一层很淡的托底。 */
+export const GLOBE_MARKER_HALO_ALPHA = 0.15;
 
 /** 离屏国家图集最多能编码多少个国家：R 通道 1..255，0 留给海洋。 */
 export const GLOBE_ATLAS_MAX_COUNTRIES = 254;
@@ -342,25 +361,24 @@ export function globeCountryNodes(
 }
 
 /**
- * 国家节点数 → 圆点半径（2.5–5px，屏幕像素）。
+ * 国家节点数 → 圆点半径（7–9px，屏幕像素；即 14–18px 直径）。
  *
- * 1 台 2.5px、2 台 3.5px、4 台 4.5px、8 台及以上封顶 5px；直径落在 5–10px。
- * 小地区（HK / SG）与大国用同一套尺寸，不靠文字说明。
+ * 单点固定 7px；多一台只让聚合标记按位数长大，不靠尺寸表达「灯多亮」。
+ * 1–8 台 7px、9–64 台 8px、更多封顶 9px。
  */
 export function globeNodeRadius(total: number): number {
   const count =
     Number.isFinite(total) && total > 0 ? Math.floor(total) : 1;
-  return Math.min(
-    GLOBE_NODE_MAX_RADIUS,
-    GLOBE_NODE_MIN_RADIUS + Math.log2(count),
-  );
+  if (count <= 8) return GLOBE_NODE_MIN_RADIUS;
+  if (count <= 64) return GLOBE_NODE_MIN_RADIUS + 1;
+  return GLOBE_NODE_MAX_RADIUS;
 }
 
 /**
- * 聚合节点半径：只有 1 台时沿用 2.5–5px 的小圆点；同国家多台时放大到
- * 至少 7px，给 11px 的数字留出空间，避免数字贴边或被点阵吞掉。
+ * 聚合节点半径：只有 1 台时是 7px 单点；同国家多台时按数字位数放大到
+ * 14 / 16 / 18px 直径，给 11px 的数字留出空间。
  *
- * 2–9 台 7px、10–99 台 8.5px、100 台以上封顶 10px。
+ * 2–9 台 7px、10–99 台 8px、100 台以上封顶 9px。
  */
 export function globeNodeMarkerRadius(total: number): number {
   const count =
@@ -368,8 +386,30 @@ export function globeNodeMarkerRadius(total: number): number {
   if (count <= 1) return globeNodeRadius(count);
   return Math.min(
     GLOBE_AGGREGATE_RADIUS_MAX,
-    GLOBE_AGGREGATE_RADIUS + (String(count).length - 1) * 1.5,
+    GLOBE_AGGREGATE_RADIUS + (String(count).length - 1),
   );
+}
+
+/**
+ * 标记按球面深度缩放：`z` 是正交投影的深度（球心 1、球缘 0）。
+ *
+ * 非法值按球心处理，标记不会因为一次 NaN 缩成 0。
+ */
+export function globeMarkerDepthScale(z: number): number {
+  const depth = Number.isFinite(z) ? Math.min(1, Math.max(0, z)) : 1;
+  return GLOBE_MARKER_EDGE_SCALE + (1 - GLOBE_MARKER_EDGE_SCALE) * depth;
+}
+
+/** 标记按球面深度淡出：球心 1，球缘 `GLOBE_MARKER_EDGE_ALPHA`。 */
+export function globeMarkerDepthAlpha(z: number): number {
+  const depth = Number.isFinite(z) ? Math.min(1, Math.max(0, z)) : 1;
+  return GLOBE_MARKER_EDGE_ALPHA + (1 - GLOBE_MARKER_EDGE_ALPHA) * depth;
+}
+
+/** 标记纵向压扁倍率：球心 1，球缘 `GLOBE_MARKER_EDGE_SQUASH`。 */
+export function globeMarkerDepthSquash(z: number): number {
+  const depth = Number.isFinite(z) ? Math.min(1, Math.max(0, z)) : 1;
+  return GLOBE_MARKER_EDGE_SQUASH + (1 - GLOBE_MARKER_EDGE_SQUASH) * depth;
 }
 
 /** 正交投影：经度 / 纬度（度）→ 单位圆内的 x / y 与深度 z。 */
@@ -816,7 +856,14 @@ export function globeLightFactor(
   return 1 + GLOBE_LIGHT_STRENGTH * ((-nx - ny) / Math.SQRT2);
 }
 
-/** 陆地点最终透明度：球心基准 × 余弦边缘衰减 × 左上光源。 */
+/**
+ * 陆地点最终透明度：球心 0.7、球缘 0.25，中间按余弦衰减，再乘左上光源。
+ *
+ * 光源倍率（0.84–1.16）只调整「亮面更实、暗面更淡」的倾向，最终仍钳在
+ * `[GLOBE_DOT_EDGE_ALPHA, center]` 内；球心不会超过 0.7，球缘也不会掉到
+ * 0.25 以下。`baseAlpha` 是球心上限（默认 0.7），传入更小的值可以整体压低
+ * 一层；非正 / 非有限值仍然返回 0（调用方据此跳过该点）。
+ */
 export function globeDotAlpha(
   x: number,
   y: number,
@@ -824,10 +871,13 @@ export function globeDotAlpha(
   baseAlpha: number = GLOBE_DOT_CENTER_ALPHA,
 ): number {
   if (!Number.isFinite(baseAlpha) || baseAlpha <= 0) return 0;
-  return (
-    baseAlpha *
-    globeRadialFalloff(x, y, radius) *
-    globeLightFactor(x, y, radius)
+  const center = Math.min(GLOBE_DOT_CENTER_ALPHA, baseAlpha);
+  const edge = Math.min(GLOBE_DOT_EDGE_ALPHA, center);
+  const falloff = globeRadialFalloff(x, y, radius);
+  const light = globeLightFactor(x, y, radius);
+  return Math.min(
+    center,
+    Math.max(edge, edge + (center - edge) * falloff * light),
   );
 }
 

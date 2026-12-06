@@ -13,7 +13,12 @@ import {
   GLOBE_NODE_MAX_RADIUS,
   GLOBE_NODE_MIN_RADIUS,
   GLOBE_DOT_CENTER_ALPHA,
+  GLOBE_DOT_EDGE_ALPHA,
   GLOBE_DOT_EDGE_SCALE,
+  GLOBE_MARKER_EDGE_ALPHA,
+  GLOBE_MARKER_EDGE_SCALE,
+  GLOBE_MARKER_EDGE_SQUASH,
+  GLOBE_MARKER_HALO_ALPHA,
   GLOBE_DRAG_RESUME_MS,
   GLOBE_LIGHT_STRENGTH,
   GLOBE_PITCH_DEG_PER_PX,
@@ -34,6 +39,9 @@ import {
   globeDotAlpha,
   globeDotSize,
   globeLightFactor,
+  globeMarkerDepthAlpha,
+  globeMarkerDepthScale,
+  globeMarkerDepthSquash,
   globeNodeMarkerRadius,
   globeRadialFalloff,
   globeDragPitch,
@@ -161,16 +169,16 @@ test("等距圆柱投影反解：首尾与中心坐标", () => {
   assert.equal(mapPointToLonLat([0, Infinity]), null);
 });
 
-test("节点半径：按节点数落在 2.5–5px（直径 5–10px）", () => {
-  assert.equal(globeNodeRadius(1), 2.5);
-  assert.equal(globeNodeRadius(2), 3.5);
-  assert.equal(globeNodeRadius(4), 4.5);
-  assert.equal(globeNodeRadius(8), 5);
-  assert.equal(globeNodeRadius(16), GLOBE_NODE_MAX_RADIUS);
-  assert.equal(globeNodeRadius(32), GLOBE_NODE_MAX_RADIUS);
-  assert.equal(globeNodeRadius(64), GLOBE_NODE_MAX_RADIUS);
-  assert.equal(GLOBE_NODE_MAX_RADIUS, 5);
-  assert.equal(GLOBE_NODE_MIN_RADIUS, 2.5);
+test("节点半径：标记直径落在 14–18px（半径 7–9px）", () => {
+  assert.equal(globeNodeRadius(1), 7);
+  assert.equal(globeNodeRadius(2), 7);
+  assert.equal(globeNodeRadius(8), 7);
+  assert.equal(globeNodeRadius(9), 8);
+  assert.equal(globeNodeRadius(64), 8);
+  assert.equal(globeNodeRadius(65), GLOBE_NODE_MAX_RADIUS);
+  assert.equal(globeNodeRadius(16_384), GLOBE_NODE_MAX_RADIUS);
+  assert.equal(GLOBE_NODE_MAX_RADIUS, 9);
+  assert.equal(GLOBE_NODE_MIN_RADIUS, 7);
   assert.equal(globeNodeRadius(0), GLOBE_NODE_MIN_RADIUS);
   assert.equal(globeNodeRadius(Number.NaN), GLOBE_NODE_MIN_RADIUS);
   let previous = 0;
@@ -178,6 +186,8 @@ test("节点半径：按节点数落在 2.5–5px（直径 5–10px）", () => {
     const radius = globeNodeRadius(total);
     assert.ok(radius >= previous, "半径随节点数单调不降");
     assert.ok(radius >= GLOBE_NODE_MIN_RADIUS && radius <= GLOBE_NODE_MAX_RADIUS);
+    // 直径 14–18px。
+    assert.ok(radius * 2 >= 14 && radius * 2 <= 18);
     previous = radius;
   }
 });
@@ -220,24 +230,56 @@ test("球面体积：余弦衰减、中心 0.52、左上光源", () => {
   );
   assert.ok(globeLightFactor(0, 0, 0) === 1);
 
-  // 中心透明度 0.52，落在需求给的 0.45–0.6；边缘归零。
-  assert.equal(GLOBE_DOT_CENTER_ALPHA, 0.52);
-  assert.ok(Math.abs(globeDotAlpha(0, 0, 100) - 0.52) < 1e-12);
+  // 透明度夹在 0.25–0.7：球心 0.7、球缘 0.25，左上比右下实。
+  assert.equal(GLOBE_DOT_CENTER_ALPHA, 0.7);
+  assert.equal(GLOBE_DOT_EDGE_ALPHA, 0.25);
+  assert.ok(Math.abs(globeDotAlpha(0, 0, 100) - 0.7) < 1e-12);
   assert.ok(globeDotAlpha(-40, -40, 100) > globeDotAlpha(40, 40, 100));
-  assert.ok(globeDotAlpha(100, 0, 100) < 1e-12);
-  assert.ok(globeDotAlpha(0, 0, 100, 0.5) < 0.52);
+  assert.ok(Math.abs(globeDotAlpha(100, 0, 100) - 0.25) < 1e-12);
+  assert.ok(globeDotAlpha(0, 0, 100, 0.5) < 0.7);
   assert.equal(globeDotAlpha(0, 0, 100, Number.NaN), 0);
+  // 任意方向、任意半径都落在 0.25–0.7 之间。
+  for (let x = -120; x <= 120; x += 20) {
+    for (let y = -120; y <= 120; y += 20) {
+      const alpha = globeDotAlpha(x, y, 100);
+      assert.ok(alpha >= GLOBE_DOT_EDGE_ALPHA - 1e-12 && alpha <= GLOBE_DOT_CENTER_ALPHA + 1e-12);
+    }
+  }
 });
 
-test("聚合节点：1 台保持小点，多台放大到能放数字", () => {
+test("聚合节点：单点 14px，多台按位数长大到 18px", () => {
   assert.equal(globeNodeMarkerRadius(0), GLOBE_NODE_MIN_RADIUS);
   assert.equal(globeNodeMarkerRadius(1), GLOBE_NODE_MIN_RADIUS);
   assert.equal(globeNodeMarkerRadius(2), 7);
   assert.equal(globeNodeMarkerRadius(9), 7);
-  assert.equal(globeNodeMarkerRadius(10), 8.5);
-  assert.equal(globeNodeMarkerRadius(99), 8.5);
-  assert.equal(globeNodeMarkerRadius(100), 10);
-  assert.equal(globeNodeMarkerRadius(10_000), 10);
+  assert.equal(globeNodeMarkerRadius(10), 8);
+  assert.equal(globeNodeMarkerRadius(99), 8);
+  assert.equal(globeNodeMarkerRadius(100), 9);
+  assert.equal(globeNodeMarkerRadius(10_000), 9);
+  for (const total of [1, 2, 9, 10, 99, 100, 10_000]) {
+    const diameter = globeNodeMarkerRadius(total) * 2;
+    assert.ok(diameter >= 14 && diameter <= 18);
+  }
+});
+
+test("球缘标记：按 cos 角缩小、变淡、压扁，底圈 0.15", () => {
+  assert.equal(GLOBE_MARKER_EDGE_SCALE, 0.7);
+  assert.equal(GLOBE_MARKER_EDGE_ALPHA, 0.55);
+  assert.equal(GLOBE_MARKER_EDGE_SQUASH, 0.8);
+  assert.equal(GLOBE_MARKER_HALO_ALPHA, 0.15);
+  assert.equal(globeMarkerDepthScale(1), 1);
+  assert.equal(globeMarkerDepthScale(0), GLOBE_MARKER_EDGE_SCALE);
+  assert.equal(globeMarkerDepthAlpha(1), 1);
+  assert.equal(globeMarkerDepthAlpha(0), GLOBE_MARKER_EDGE_ALPHA);
+  assert.equal(globeMarkerDepthSquash(1), 1);
+  assert.equal(globeMarkerDepthSquash(0), GLOBE_MARKER_EDGE_SQUASH);
+  // 越靠球缘越小 / 越淡 / 越扁；非法值回到球心。
+  assert.ok(globeMarkerDepthScale(0.9) > globeMarkerDepthScale(0.1));
+  assert.ok(globeMarkerDepthAlpha(0.9) > globeMarkerDepthAlpha(0.1));
+  assert.ok(globeMarkerDepthSquash(0.9) > globeMarkerDepthSquash(0.1));
+  assert.equal(globeMarkerDepthScale(Number.NaN), 1);
+  assert.equal(globeMarkerDepthAlpha(Number.NaN), 1);
+  assert.equal(globeMarkerDepthSquash(Number.NaN), 1);
 });
 
 test("国家状态：心跳在线但 Xray 停止算降级；全离线仍是离线", () => {
@@ -322,20 +364,47 @@ test("悬浮名字：最多 3 个、离线优先、空名字回落到 id，重�
 });
 
 
+test("固定轴倾角 18°：北半球朝观众，纬线弯成弧", () => {
+  assert.ok(GLOBE_TILT_DEG >= 15 && GLOBE_TILT_DEG <= 23);
+  assert.equal(GLOBE_TILT_DEG, 18);
+
+  // 北极 z = sin(tilt) > 0：北半球朝向观众而不是藏在球背。
+  const northPole = projectGlobePoint(0, 90, 0);
+  assert.ok(northPole.z > 0);
+
+  // 赤道：中间被 tilt 压到屏幕下方，两侧回到中线附近 → 弧线。
+  const equatorCenter = projectGlobePoint(0, 0, 0);
+  const equatorSide = projectGlobePoint(80, 0, 0);
+  assert.ok(equatorCenter.y < equatorSide.y);
+  assert.ok(equatorCenter.visible && equatorSide.visible);
+
+  // 30°N 纬线：中间低、两侧高，同样不是一条直线。
+  const northCenter = projectGlobePoint(0, 30, 0);
+  const northSide = projectGlobePoint(80, 30, 0);
+  assert.ok(northCenter.y < northSide.y);
+});
+
 test("正交投影：面向观察者的中心点 z≈1，背面不可见", () => {
-  const tilt = 12 * DEG;
-  const center = projectGlobePoint(110, 12, 110 * DEG);
+  const tilt = GLOBE_TILT_DEG * DEG;
+  const center = projectGlobePoint(110, GLOBE_TILT_DEG, 110 * DEG);
   assert.ok(Math.abs(center.x) < 1e-12, `center x ${center.x}`);
   assert.ok(Math.abs(center.y) < 1e-12, `center y ${center.y}`);
   assert.ok(Math.abs(center.z - 1) < 1e-12, `center z ${center.z}`);
   assert.equal(center.visible, true);
 
-  const back = projectGlobePoint(110 + 180, 12, 110 * DEG);
+  const back = projectGlobePoint(
+    110 + 180,
+    GLOBE_TILT_DEG,
+    110 * DEG,
+  );
   assert.ok(back.z < 0);
   assert.equal(back.visible, false);
 
   // 倾角参数显式传入时与默认值一致。
-  assert.deepEqual(projectGlobePoint(110, 12, 110 * DEG, tilt), center);
+  assert.deepEqual(
+    projectGlobePoint(110, GLOBE_TILT_DEG, 110 * DEG, tilt),
+    center,
+  );
 });
 
 test("正交投影：东侧在右、西侧在左，且坐标落在单位圆内", () => {
@@ -344,7 +413,9 @@ test("正交投影：东侧在右、西侧在左，且坐标落在单位圆内",
   const west = projectGlobePoint(-30, 0, rotation);
   assert.ok(east.x > 0 && west.x < 0);
   assert.ok(
-    Math.abs(east.y + Math.sin(12 * DEG) * Math.cos(30 * DEG)) < 1e-12,
+    Math.abs(
+      east.y + Math.sin(GLOBE_TILT_DEG * DEG) * Math.cos(30 * DEG),
+    ) < 1e-12,
   );
   for (const [lon, lat] of [
     [0, 0],
@@ -374,7 +445,7 @@ test("正交投影：非法输入返回不可见，不产生 NaN", () => {
 });
 
 test("画布偏移：屏幕 y 轴向下、背面点返回 null、非法半径按 0", () => {
-  const center = projectGlobePoint(110, 12, 110 * DEG);
+  const center = projectGlobePoint(110, GLOBE_TILT_DEG, 110 * DEG);
   const offset = globeDiscOffset(center, 230);
   assert.ok(offset !== null);
   assert.ok(Math.abs(offset.x) < 1e-9);
