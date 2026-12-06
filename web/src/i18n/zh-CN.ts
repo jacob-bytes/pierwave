@@ -464,7 +464,9 @@ const zhCN = {
       availability24h: "24h 可用率",
       availability24hHint: "近 24 小时",
       availability7d: "7 天可用率",
-      availabilityAria: "{name} 的 7 天可用率",
+      availabilityAria: "{name} 的 7 天可用率，每 6 小时一格",
+      /** 旧后端只有日桶时的整组说明：格子是「每天一格」。 */
+      availabilityAriaDaily: "{name} 的 7 天可用率，每天一格",
       dayTitle: "{day} · 在线 {percent}%",
       dayNoSampleTitle: "{day} · 无数据",
     },

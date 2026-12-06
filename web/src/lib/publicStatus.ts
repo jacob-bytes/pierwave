@@ -7,6 +7,7 @@
 
 import type {
   PublicStatusDayBucket,
+  PublicStatusSegmentBucket,
   PublicStatusSeries,
 } from "./api.ts";
 import { normalizeGroupName } from "./serverGroups.ts";
@@ -538,12 +539,12 @@ export function weekAvailability(
 }
 
 /**
- * 卡片底部点阵要的固定 7 格：`buckets_7d` 缺失（旧后端）、为空、或没有任何
+ * 旧后端日桶的固定 7 格：`buckets_7d` 缺失（旧后端）、为空、或没有任何
  * 采样时，仍然返回 7 个空槽位。
  *
- * `weekAvailability` 的 `null` 是给详情页「整条隐藏」用的；卡片不同 ——
- * 它右侧写着 `uptime_7d`、下方标着「7 天可用率」，点阵必须始终是 7 格，
- * 否则旧后端会退回 24 小时格或整条消失，标签和格子再次对不上。
+ * 新卡片点阵优先用 `buckets_7d_6h` 的 28 格；只有没有 6 小时字段时才回退到
+ * 这里的 7 个日格。它右侧仍写着 `uptime_7d`、下方标着「7 天可用率」，
+ * 所以回退时也不能退回 24 小时格或整条消失，否则标签和格子对不上。
  */
 export function weekAvailabilitySlots(
   buckets:
@@ -559,6 +560,228 @@ export function weekAvailabilitySlots(
       samples: null,
     }))
   );
+}
+
+/** 6 小时段的宽度：一天 4 段。 */
+export const SEGMENT_HOURS = 6;
+
+/** 一天固定 4 段：00–06 / 06–12 / 12–18 / 18–24（UTC+8）。 */
+export const SEGMENTS_PER_DAY = 4;
+
+/** 近 7 天的 6 小时段总数：7 天 × 4 段 = 28。 */
+export const WEEK_SEGMENTS = WEEK_DAYS * SEGMENTS_PER_DAY;
+
+/** 卡片点阵的一格；6 小时段与旧后端的日格共用同一形状。 */
+export interface AvailabilityStripCell {
+  /** 段 / 日所属的 UTC+8 业务日 `YYYY-MM-DD`；空槽为 null。 */
+  day: string | null;
+  /** 0..1；没有采样为 null（灰格，不是 0%）。 */
+  ratio: number | null;
+  /** 采样数；缺失或非法为 null。 */
+  samples: number | null;
+  /**
+   * 6 小时段的时间标签，如 `12/05 06:00–12:00`；
+   * 回退到日桶或空槽时为 null。
+   */
+  range: string | null;
+}
+
+/** 点阵的数据来源；`none` = 新旧字段都没有，画 28 个灰格。 */
+export type AvailabilityStripSource = "buckets_7d_6h" | "buckets_7d" | "none";
+
+/** 点阵的粒度：新后端 6 小时段，旧后端回退成日格。 */
+export type AvailabilityStripGranularity = "6h" | "day";
+
+export interface AvailabilityStripModel {
+  source: AvailabilityStripSource;
+  granularity: AvailabilityStripGranularity;
+  /** 一天几格：6h → 4，日格回退 → 1。 */
+  cellsPerDay: number;
+  /** 6h → 28 格；日格回退 → 7 格；两边都没有 → 28 个灰格。 */
+  cells: AvailabilityStripCell[];
+}
+
+const DAY_LABEL_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const UTC8_OFFSET_SECONDS = 8 * 60 * 60;
+
+function pad2(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+/** 规范化 `YYYY-MM-DD`；空串、非字符串与非法日历日都算没有日期。 */
+function normalizedBusinessDay(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const day = value.trim();
+  const match = DAY_LABEL_RE.exec(day);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const date = Number(match[3]);
+  const probe = new Date(0);
+  probe.setUTCFullYear(year, month - 1, date);
+  probe.setUTCHours(0, 0, 0, 0);
+  return probe.getUTCFullYear() === year &&
+    probe.getUTCMonth() === month - 1 &&
+    probe.getUTCDate() === date
+    ? day
+    : null;
+}
+
+/** 0..1；非有限值返回 null，越界值先夹到范围内。 */
+function normalizedRatio(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.min(1, Math.max(0, value))
+    : null;
+}
+
+/** 非负整数采样数；缺失 / 脏数据返回 null。 */
+function normalizedSamples(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? Math.floor(value)
+    : null;
+}
+
+/**
+ * 段的时间标签：`12/05 06:00–12:00`（UTC+8）。
+ *
+ * 日期与小时优先用 `start_ts` 换算出的 UTC+8；`start_ts` 缺失 / 非法时
+ * 才用后端给的 `day`，小时按 28 格的下标回落（下标 % 4 × 6 小时）——
+ * 这样旧数据或脏数据也不会把 06 点段画到 00 点段上。
+ */
+function availabilitySegmentRange(
+  day: string | null,
+  startTs: unknown,
+  index: number,
+): string | null {
+  let resolvedDay = day;
+  let startHour: number | null = null;
+
+  if (
+    typeof startTs === "number" &&
+    Number.isFinite(startTs) &&
+    startTs > 0
+  ) {
+    const utc8 = new Date((startTs + UTC8_OFFSET_SECONDS) * 1_000);
+    const fromTs = `${utc8.getUTCFullYear()}-${pad2(
+      utc8.getUTCMonth() + 1,
+    )}-${pad2(utc8.getUTCDate())}`;
+    // `day` 与 `start_ts` 不一致时以段起点为准：时间标签必须能对上格子。
+    resolvedDay = fromTs;
+    startHour = utc8.getUTCHours();
+  }
+  if (startHour === null) {
+    startHour = (index % SEGMENTS_PER_DAY) * SEGMENT_HOURS;
+  }
+  if (resolvedDay === null) return null;
+
+  const match = DAY_LABEL_RE.exec(resolvedDay);
+  if (!match) return null;
+  const endHour = startHour + SEGMENT_HOURS;
+  return `${match[2]}/${match[3]} ${pad2(startHour)}:00–${pad2(endHour)}:00`;
+}
+
+/**
+ * `buckets_7d_6h` → 固定 28 格（旧 → 新）。
+ *
+ * - 数组缺失、为空、或长度不足 28：向更早补空槽，最新一段仍在最右；
+ * - 多于 28 段只取最后 28 段，点阵不会横向溢出；
+ * - `online_ratio: null` / `samples: 0` 保留为空槽（灰格），不当成 0%。
+ */
+export function segmentAvailabilitySlots(
+  buckets:
+    | readonly (PublicStatusSegmentBucket | null | undefined)[]
+    | null
+    | undefined,
+): AvailabilityStripCell[] {
+  const recent = Array.isArray(buckets) ? buckets.slice(-WEEK_SEGMENTS) : [];
+  const padding = WEEK_SEGMENTS - recent.length;
+
+  return Array.from({ length: WEEK_SEGMENTS }, (_, index) => {
+    if (index < padding) {
+      return { day: null, ratio: null, samples: null, range: null };
+    }
+    const raw = recent[index - padding];
+    if (!raw || typeof raw !== "object") {
+      return { day: null, ratio: null, samples: null, range: null };
+    }
+    const day = normalizedBusinessDay(raw.day);
+    const ratio = normalizedRatio(raw.online_ratio);
+    return {
+      day,
+      ratio,
+      samples: normalizedSamples(raw.samples),
+      range: availabilitySegmentRange(day, raw.start_ts, index),
+    };
+  });
+}
+
+/**
+ * 卡片底部点阵的最终模型。
+ *
+ * 回退顺序（保证点阵永远不整条消失）：
+ * 1. 新后端有 `buckets_7d_6h` → 28 格，每格一个 6 小时段；
+ * 2. 只有旧字段 `buckets_7d` → 7 格，每格一个业务日。**不把日值复制成 4 段**：
+ *    那会凭空捏造 6 小时粒度；日格保留真实日可用率，时间标签也只写日期；
+ * 3. 两个字段都没有（旧后端 / 没有采样）→ 28 个灰格，卡片几何与新后端一致，
+ *    不会从 28 格塌回 7 格或整条消失。
+ */
+export function availabilityStripModel(
+  buckets6h:
+    | readonly (PublicStatusSegmentBucket | null | undefined)[]
+    | null
+    | undefined,
+  buckets7d:
+    | readonly (PublicStatusDayBucket | null | undefined)[]
+    | null
+    | undefined,
+): AvailabilityStripModel {
+  if (Array.isArray(buckets6h) && buckets6h.length > 0) {
+    return {
+      source: "buckets_7d_6h",
+      granularity: "6h",
+      cellsPerDay: SEGMENTS_PER_DAY,
+      cells: segmentAvailabilitySlots(buckets6h),
+    };
+  }
+
+  if (Array.isArray(buckets7d) && buckets7d.length > 0) {
+    return {
+      source: "buckets_7d",
+      granularity: "day",
+      cellsPerDay: 1,
+      cells: weekAvailabilitySlots(buckets7d).map((day) => ({
+        ...day,
+        range: null,
+      })),
+    };
+  }
+
+  return {
+    source: "none",
+    granularity: "6h",
+    cellsPerDay: SEGMENTS_PER_DAY,
+    cells: segmentAvailabilitySlots(null),
+  };
+}
+
+/**
+ * 6 小时段 title 的百分比：保留 1 位小数（截断，不四舍五入）。
+ *
+ * 「6 小时里离线 1 小时」是 83.333…%，title 写 `83.3%` 与需求示例一致；
+ * 94% / 89% / 100% 不带多余的 `.0`。与右侧 `uptime_7d` 的 2 位小数分开：
+ * 段只是 glance 用的更粗粒度，不把 83.33 冒充成精确值。
+ */
+export function availabilitySegmentPercentText(
+  ratio: number | null | undefined,
+): string | null {
+  if (ratio === null || ratio === undefined || !Number.isFinite(ratio)) {
+    return null;
+  }
+  if (ratio >= 1) return "100";
+  if (ratio <= 0) return "0";
+  const truncated = Math.floor(Math.min(1, ratio) * 1_000) / 10;
+  if (truncated <= 0) return "<0.1";
+  return truncated.toFixed(1).replace(/\.0$/, "");
 }
 
 export interface LatencyTrend {

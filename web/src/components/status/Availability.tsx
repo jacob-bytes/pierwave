@@ -2,8 +2,10 @@ import type { PublicStatusServer } from "@/lib/api";
 import {
   availabilityFill,
   availabilityPercentText,
+  availabilitySegmentPercentText,
+  availabilityStripModel,
   availabilityTone,
-  weekAvailabilitySlots,
+  type AvailabilityStripCell,
   type AvailabilityTone,
 } from "@/lib/publicStatus";
 import { useI18n } from "@/i18n";
@@ -76,17 +78,16 @@ export function AvailabilityValue({ ratio }: { ratio: number | null }) {
 }
 
 /**
- * 卡片最底部的 7 格点阵：一格一个业务日，来源是 `buckets_7d`。
+ * 卡片最底部的可用率点阵：新后端固定 28 格（7 天 × 4 个 6 小时段），
+ * 来源是 `buckets_7d_6h`。
  *
- * 它和右侧的 `uptime_7d`、下方的「7 天可用率」是同一段时间。之前用
- * `buckets_24h`（24 个小时格）时，24 小时全 ≥95% 会全蓝，而 7 天平均可能是
- * 98.13%，看起来像「全蓝却不是 100%」——标签与格子说的不是同一件事。
- * 24 小时趋势在详情页已有，不在这里重复。
+ * 它和右侧的 `uptime_7d`、下方的「7 天可用率」是同一段时间。每天 4 格，
+ * 天与天之间 2px、段与段之间 1px；没有采样的段画成图例里的「无数据」灰格。
  *
- * 没有采样的日格画成图例里的「无数据」灰色；旧后端整个 `buckets_7d` 缺失时
- * 仍是 7 个灰格（`weekAvailabilitySlots` 保证不退回 24 格、也不整条消失）。
- * 每格对读屏隐藏，整组只报一条「{name} 的 7 天可用率」；日期与百分比在
- * `title` 里，鼠标悬停可逐日核对。
+ * 旧后端没有 `buckets_7d_6h` 时回退到 `buckets_7d` 的 7 个日格（不把日值
+ * 复制成 4 段，避免捏造 6 小时粒度）；两个字段都没有时画 28 个灰格，
+ * 点阵不整条消失，也不会塌回 7 格改变卡片几何。每格对读屏隐藏，整组只报
+ * 一条「7 天可用率，每 6 小时一格」；时间与百分比在 `title` 里。
  */
 export function AvailabilityStrip({
   server,
@@ -96,49 +97,74 @@ export function AvailabilityStrip({
   className?: string;
 }) {
   const { t } = useI18n();
-  const days = weekAvailabilitySlots(server.buckets_7d);
+  const model = availabilityStripModel(
+    server.buckets_7d_6h,
+    server.buckets_7d,
+  );
+  const isSegment = model.granularity === "6h";
+  const ariaKey =
+    model.source === "buckets_7d"
+      ? "publicStatus.server.availabilityAriaDaily"
+      : "publicStatus.server.availabilityAria";
+
+  // 按天分组：外层 7 列（2px 天间距），内层 4 列（1px 段间距）。
+  // 回退到日桶时每天只有 1 格，外层的 2px 仍保持不变。
+  const groups: AvailabilityStripCell[][] = [];
+  for (let index = 0; index < model.cells.length; index += model.cellsPerDay) {
+    groups.push(model.cells.slice(index, index + model.cellsPerDay));
+  }
+
+  const cellTitle = (cell: AvailabilityStripCell): string => {
+    const label = cell.range ?? cell.day;
+    if (label === null) return t("publicStatus.availability.unknown");
+    const percent = isSegment
+      ? availabilitySegmentPercentText(cell.ratio)
+      : availabilityPercentText(cell.ratio);
+    return percent === null
+      ? t("publicStatus.server.dayNoSampleTitle", { day: label })
+      : t("publicStatus.server.dayTitle", { day: label, percent });
+  };
 
   return (
     <div
       role="group"
       data-slot="availability-strip"
-      data-source="buckets_7d"
-      aria-label={t("publicStatus.server.availabilityAria", {
-        name: server.name,
-      })}
-      className={cn(
-        "grid grid-cols-[repeat(7,minmax(0,1fr))] gap-0.5",
-        className,
-      )}
+      data-source={model.source}
+      data-granularity={model.granularity}
+      aria-label={t(ariaKey, { name: server.name })}
+      className={cn("grid grid-cols-7 gap-[2px]", className)}
     >
-      {days.map((day, index) => {
-        const percent = availabilityPercentText(day.ratio);
-        const tone = availabilityTone(day.ratio);
-        return (
-          <span
-            // 固定 7 格；用日期 + 下标做 key，避免跨轮询时格子错位。
-            key={`${day.day ?? "empty"}-${index}`}
-            data-slot="availability-day"
-            data-day={day.day ?? undefined}
-            data-availability-tone={tone}
-            aria-hidden="true"
-            title={
-              day.day === null
-                ? t("publicStatus.availability.unknown")
-                : percent === null
-                  ? t("publicStatus.server.dayNoSampleTitle", { day: day.day })
-                  : t("publicStatus.server.dayTitle", {
-                      day: day.day,
-                      percent,
-                    })
-            }
-            className={cn(
-              "h-1.5 min-w-0 rounded-[2px]",
-              AVAILABILITY_BAR_CLASS[tone],
-            )}
-          />
-        );
-      })}
+      {groups.map((group, dayIndex) => (
+        <div
+          // 固定 7 个天组；用日期 + 下标做 key，避免跨轮询时格子错位。
+          key={`${group[0]?.day ?? "empty"}-${dayIndex}`}
+          data-slot="availability-day"
+          data-day={group[0]?.day ?? undefined}
+          className={cn(
+            "grid min-w-0",
+            isSegment ? "grid-cols-4 gap-px" : "grid-cols-1",
+          )}
+        >
+          {group.map((cell, segmentIndex) => {
+            const tone = availabilityTone(cell.ratio);
+            return (
+              <span
+                key={`${cell.day ?? "empty"}-${segmentIndex}`}
+                data-slot="availability-cell"
+                data-day={cell.day ?? undefined}
+                data-range={cell.range ?? undefined}
+                data-availability-tone={tone}
+                aria-hidden="true"
+                title={cellTitle(cell)}
+                className={cn(
+                  "h-1.5 min-w-0 rounded-[2px]",
+                  AVAILABILITY_BAR_CLASS[tone],
+                )}
+              />
+            );
+          })}
+        </div>
+      ))}
     </div>
   );
 }

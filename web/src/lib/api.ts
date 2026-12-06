@@ -433,6 +433,23 @@ export interface PublicStatusDayBucket {
 }
 
 /**
+ * 公开状态页的 6 小时段桶（`buckets_7d_6h`）：7 天 × 4 段 = 固定 28 项。
+ *
+ * 与 `buckets_7d` 同窗口、纯增量字段；旧后端不返回整个字段，前端必须容忍
+ * 并回退到日桶。段内没有采样时 `online_ratio` 为 null、`samples` 为 0。
+ */
+export interface PublicStatusSegmentBucket {
+  /** 段所属的 UTC+8 业务日 `YYYY-MM-DD`。 */
+  day: string;
+  /** 段起点（UTC Unix 秒）；UTC+8 下固定是 00:00 / 06:00 / 12:00 / 18:00。 */
+  start_ts: number;
+  /** 段内在线比例，0..1；段内没有采样时为 null（不是 0）。 */
+  online_ratio: number | null;
+  /** 段内采样数；没有采样是 0，旧后端可能缺失。 */
+  samples?: number | null;
+}
+
+/**
  * P10：公开状态页里的一台服务器。只包含白名单字段，不含地址与 token；
  * `load1` / `mem_*` / `disk_*` / `uptime_secs` / `last_seen` 可能在离线或
  * 从未上报时为 null。
@@ -501,6 +518,11 @@ export interface PublicStatusServer {
   inbound_count?: number | null;
   /** 近 7 个业务日的可用率（旧 → 新）；整日为 null 表示当天无采样。 */
   buckets_7d?: (PublicStatusDayBucket | null)[];
+  /**
+   * 近 7 个业务日的 6 小时段可用率（旧 → 新，固定 28 项 = 7 天 × 4 段）。
+   * 旧后端不返回该字段，卡片回退到 `buckets_7d`（7 格）。
+   */
+  buckets_7d_6h?: (PublicStatusSegmentBucket | null)[];
   /**
    * 近 24 小时的逐小时趋势（1h 粒度），形状与 `series` 相同。
    * ① 的当前速率下方画一条 20px 迷你趋势，③ 取 `latency_ms` 做延迟趋势小字。

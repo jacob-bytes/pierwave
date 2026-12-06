@@ -474,7 +474,9 @@ const en = {
       availability24h: "24h uptime",
       availability24hHint: "Last 24 hours",
       availability7d: "7d uptime",
-      availabilityAria: "7-day availability for {name}",
+      availabilityAria: "7-day availability for {name}, one cell per 6 hours",
+      /** Legacy backend with only daily buckets: each cell is one day. */
+      availabilityAriaDaily: "7-day availability for {name}, one cell per day",
       dayTitle: "{day} · {percent}% online",
       dayNoSampleTitle: "{day} · no data",
     },

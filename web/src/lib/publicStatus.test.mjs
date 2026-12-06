@@ -9,6 +9,7 @@ import {
   availabilityFill,
   availabilityPercent,
   availabilityPercentText,
+  availabilitySegmentPercentText,
   availabilityTone,
   averageUptime24h,
   billingCycleKey,
@@ -231,6 +232,21 @@ test("availabilityPercent rounds and clamps, null stays null", () => {
   assert.equal(availabilityPercent(0.004), 0);
   assert.equal(availabilityPercent(-1), 0);
   assert.equal(availabilityPercent(2), 100);
+});
+
+test("availabilitySegmentPercentText keeps one decimal and never overstates", () => {
+  // 6 小时里离线 1 小时 = 83.333…%，展示成 83.3%。
+  assert.equal(availabilitySegmentPercentText(0.8333), "83.3");
+  assert.equal(availabilitySegmentPercentText(0.8339), "83.3");
+  assert.equal(availabilitySegmentPercentText(0.94), "94");
+  assert.equal(availabilitySegmentPercentText(0.89), "89");
+  assert.equal(availabilitySegmentPercentText(1), "100");
+  assert.equal(availabilitySegmentPercentText(0.9999), "99.9");
+  assert.equal(availabilitySegmentPercentText(0), "0");
+  assert.equal(availabilitySegmentPercentText(0.0004), "<0.1");
+  assert.equal(availabilitySegmentPercentText(null), null);
+  assert.equal(availabilitySegmentPercentText(undefined), null);
+  assert.equal(availabilitySegmentPercentText(Number.NaN), null);
 });
 
 test("hasSamples only reports true for at least one real bucket", () => {

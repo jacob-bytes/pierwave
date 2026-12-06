@@ -4,15 +4,15 @@
 // 用法：node web/scripts/shots-server-availability.mjs
 //
 // 覆盖：
-// - 每张卡的点阵固定 7 格，来源是 `buckets_7d`（不再是 `buckets_24h`）；
-// - 7 格等宽，颜色仍走 `availabilityTone` 的 ok / warn / down / unknown 色阶；
-// - 每格 title = 日期 + 当日百分比；无采样日显示「无数据」灰格；
-// - 整组 aria-label 说明「7 天可用率」，逐格 aria-hidden；
-// - 右侧 `uptime_7d` 保留：98.13% 与日格色阶一致（98.13% 不是 100%，
-//   但 7 天都 ≥95%，所以 7 格仍是蓝色，不再用 24 小时格冒充 7 天）；
-// - 94% 日格是 warn、89% 日格是 down；
-// - 旧后端缺少 `buckets_7d` 时仍是 7 个灰格，不倒退成 24 格；
-// - 1440 / 390 × 亮 / 暗，390 无横向溢出。
+// - 点阵优先用 `buckets_7d_6h`：固定 28 格（7 天 × 4 个 6 小时段）；
+// - 每天 4 格，天与天之间 2px、段与段之间 1px；颜色走
+//   `availabilityTone` 的 ok / warn / down / unknown 色阶；
+// - 每格 title = 时段 + 段内百分比；无采样段显示「无数据」灰格；
+// - 整组 aria-label 说明「7 天可用率，每 6 小时一格」，逐格 aria-hidden；
+// - 右侧 `uptime_7d` 与「7 天可用率」标签保留；
+// - 全部 100%、1 小时离线段 83.3%、94%、89%、无采样灰格；
+// - 旧后端只有 `buckets_7d` 时回退 7 个日格；两个字段都没有时 28 个灰格；
+// - 1440 / 390 × 亮 / 暗，390 每格 ≥ 7px、无横向溢出。
 //
 // 截图落在 `web/screenshots/server-availability/`，断言报告在 `report.json`。
 import assert from "node:assert/strict";
@@ -99,69 +99,118 @@ const DAYS = [
   "2026-12-07",
 ];
 
-/** 7 天日桶；`null` 表示整天没有采样（画灰格，不是 0%）。 */
-function weekBuckets(ratios) {
-  return ratios.map((online_ratio, index) =>
-    online_ratio === null
-      ? null
-      : { day: DAYS[index], online_ratio, samples: 288 },
+/** UTC+8 业务日的某个整点 → UTC Unix 秒。 */
+function startTs(day, hour) {
+  const [year, month, date] = day.split("-").map(Number);
+  return Math.floor(Date.UTC(year, month - 1, date, hour - 8) / 1_000);
+}
+
+/** 7 天 × 4 段的 28 个 6 小时桶；`ratioAt(index)` 返回 null 表示无采样。 */
+function segmentBuckets(ratioAt) {
+  return DAYS.flatMap((day, dayIndex) =>
+    [0, 6, 12, 18].map((hour, segmentIndex) => {
+      const ratio = ratioAt(dayIndex * 4 + segmentIndex);
+      return {
+        day,
+        start_ts: startTs(day, hour),
+        online_ratio: ratio,
+        samples: ratio === null ? 0 : 72,
+      };
+    }),
   );
 }
 
-const ALL_BLUE_DAYS = weekBuckets([0.99, 0.98, 0.9813, 0.97, 0.96, 0.995, 0.99]);
-const NO_DATA_DAYS = [
-  { day: DAYS[0], online_ratio: 0.99, samples: 288 },
+const ALL_100 = segmentBuckets(() => 1);
+// 12/05 06–12 段离线 1 小时 → 5/6 = 83.333…%
+const ONE_HOUR_OFFLINE = segmentBuckets((index) => (index === 17 ? 5 / 6 : 1));
+const WARN_94 = segmentBuckets(() => 0.94);
+const DOWN_89 = segmentBuckets(() => 0.89);
+
+const NO_DATA = segmentBuckets(() => 1);
+NO_DATA[1] = null; // 整段缺失：day 也是 null，title 只剩「无数据」
+NO_DATA[5] = {
+  day: DAYS[1],
+  start_ts: startTs(DAYS[1], 6),
+  online_ratio: null,
+  samples: 0,
+};
+NO_DATA[9] = {
+  day: DAYS[2],
+  start_ts: startTs(DAYS[2], 6),
+  online_ratio: null,
+  samples: 0,
+};
+
+/** 旧后端的 7 个日桶；用来验证没有 6 小时字段时的回退。 */
+const LEGACY_DAYS = [
+  { day: DAYS[0], online_ratio: 0.9813, samples: 288 },
   { day: DAYS[1], online_ratio: null, samples: 0 },
-  { day: DAYS[2], online_ratio: 0.985, samples: 288 },
-  null,
-  { day: DAYS[4], online_ratio: 0.99, samples: 288 },
-  { day: DAYS[5], online_ratio: 0.9813, samples: 288 },
+  { day: DAYS[2], online_ratio: 0.94, samples: 288 },
+  { day: DAYS[3], online_ratio: 0.89, samples: 288 },
+  { day: DAYS[4], online_ratio: 1, samples: 288 },
+  { day: DAYS[5], online_ratio: 0.96, samples: 288 },
   { day: DAYS[6], online_ratio: 0.99, samples: 288 },
 ];
-const WARN_DAYS = weekBuckets([0.99, 0.98, 0.94, 0.99, 0.99, 0.98, 0.99]);
-const DOWN_DAYS = weekBuckets([0.99, 0.98, 0.89, 0.96, 0.99, 0.98, 0.99]);
 
 const CARD_PLAN = [
   {
-    id: "srv-all-blue",
+    id: "srv-all-100",
     name: "东京-01",
     code: "JP",
-    buckets_7d: ALL_BLUE_DAYS,
-    uptime_7d: 0.9813,
-    note: "7 天全蓝 + 98.13%",
+    buckets_7d_6h: ALL_100,
+    // 同时给日桶：新字段存在时必须优先用 6 小时段。
+    buckets_7d: LEGACY_DAYS,
+    uptime_7d: 1,
+    note: "28 格全 100%",
   },
   {
-    id: "srv-no-data",
-    name: "大阪-01",
-    code: "JP",
-    buckets_7d: NO_DATA_DAYS,
-    uptime_7d: 0.969,
-    note: "两个灰格 / 无数据",
+    id: "srv-seg-833",
+    name: "首尔-01",
+    code: "KR",
+    buckets_7d_6h: ONE_HOUR_OFFLINE,
+    uptime_7d: 0.994,
+    note: "12/05 06–12 段离线 1 小时（83.3%）",
   },
   {
     id: "srv-warn-94",
     name: "新加坡-01",
     code: "SG",
-    buckets_7d: WARN_DAYS,
-    uptime_7d: 0.9412,
-    note: "94% 日桶（warn）",
+    buckets_7d_6h: WARN_94,
+    uptime_7d: 0.94,
+    note: "94% 段（warn）",
   },
   {
     id: "srv-down-89",
     name: "法兰克福-01",
     code: "DE",
-    buckets_7d: DOWN_DAYS,
-    uptime_7d: 0.8912,
-    note: "89% 日桶（down）",
+    buckets_7d_6h: DOWN_89,
+    uptime_7d: 0.89,
+    note: "89% 段（down）",
+  },
+  {
+    id: "srv-no-data",
+    name: "大阪-01",
+    code: "JP",
+    buckets_7d_6h: NO_DATA,
+    uptime_7d: 0.969,
+    note: "整段缺失 + 段内无采样（三个灰格）",
   },
   {
     id: "srv-legacy",
     name: "旧主控-01",
     code: "US",
-    // 旧后端不返回整个字段：卡片仍要有 7 个灰格。
-    buckets_7d: undefined,
+    // 旧后端只有日桶：回退到 7 格，不复制成 4 段。
+    buckets_7d: LEGACY_DAYS,
+    uptime_7d: 0.96,
+    note: "旧后端无 buckets_7d_6h，回退 7 格",
+  },
+  {
+    id: "srv-legacy-empty",
+    name: "旧主控-02",
+    code: "US",
+    // 两个字段都没有：28 个灰格，几何与新后端一致。
     uptime_7d: null,
-    note: "旧后端无 buckets_7d",
+    note: "旧后端无任何桶，28 个灰格",
   },
 ];
 
@@ -195,6 +244,9 @@ function buildServers() {
       ts: END - (23 - hour) * HOUR,
       online_ratio: 0.99,
     })),
+    ...(plan.buckets_7d_6h === undefined
+      ? {}
+      : { buckets_7d_6h: plan.buckets_7d_6h }),
     ...(plan.buckets_7d === undefined ? {} : { buckets_7d: plan.buckets_7d }),
     outage_minutes_24h: 0,
     first_seen_at: NOW - 86400 * 90,
@@ -334,14 +386,50 @@ async function measureCard(card) {
 
     const strip = cardEl.querySelector('[data-slot="availability-strip"]');
     const summary = cardEl.querySelector('[data-slot="availability-summary"]');
-    const cells = strip
+    const groups = strip
       ? [...strip.querySelectorAll('[data-slot="availability-day"]')]
       : [];
+    const groupCells = groups.map((group) => [
+      ...group.querySelectorAll('[data-slot="availability-cell"]'),
+    ]);
+    const cells = groupCells.flat();
     const cardBox = cardEl.getBoundingClientRect();
     const stripBox = strip?.getBoundingClientRect();
     const summaryValue = summary?.querySelector("[data-availability-tone]");
     const summaryLabel = summary?.querySelector("span:first-child");
     const summaryText = summary?.lastElementChild?.textContent?.trim() ?? null;
+
+    const groupGeometry = groups.map((group, index) => {
+      const box = group.getBoundingClientRect();
+      const rects = groupCells[index].map((cell) =>
+        cell.getBoundingClientRect(),
+      );
+      return {
+        day: group.getAttribute("data-day"),
+        left: Number(box.left.toFixed(2)),
+        right: Number(box.right.toFixed(2)),
+        width: Number(box.width.toFixed(2)),
+        cellCount: rects.length,
+        cellWidths: rects.map((rect) => Number(rect.width.toFixed(2))),
+        cellRects: rects.map((rect) => ({
+          left: Number(rect.left.toFixed(2)),
+          right: Number(rect.right.toFixed(2)),
+        })),
+      };
+    });
+
+    const dayGaps = groupGeometry
+      .slice(1)
+      .map((group, index) =>
+        Number((group.left - groupGeometry[index].right).toFixed(2)),
+      );
+    const segmentGaps = groupGeometry.flatMap((group) =>
+      group.cellRects
+        .slice(1)
+        .map((rect, index) =>
+          Number((rect.left - group.cellRects[index].right).toFixed(2)),
+        ),
+    );
 
     return {
       card: {
@@ -354,18 +442,24 @@ async function measureCard(card) {
         ? {
             ariaLabel: strip.getAttribute("aria-label"),
             source: strip.getAttribute("data-source"),
+            granularity: strip.getAttribute("data-granularity"),
             role: strip.getAttribute("role"),
             width: Number(stripBox.width.toFixed(2)),
             left: Number(stripBox.left.toFixed(2)),
             right: Number(stripBox.right.toFixed(2)),
           }
         : null,
+      dayGroupCount: groupGeometry.length,
+      groups: groupGeometry.map(({ cellRects: _cellRects, ...rest }) => rest),
+      dayGaps,
+      segmentGaps,
       cellCount: cells.length,
       cellWidths: cells.map((cell) =>
         Number(cell.getBoundingClientRect().width.toFixed(2)),
       ),
       cells: cells.map((cell) => ({
         day: cell.getAttribute("data-day") ?? null,
+        range: cell.getAttribute("data-range") ?? null,
         tone: cell.getAttribute("data-availability-tone"),
         ariaHidden: cell.getAttribute("aria-hidden"),
         title: cell.getAttribute("title"),
@@ -509,22 +603,66 @@ for (const run of RUNS) {
       measured[plan.id] = data;
       await captureCard(card, `card-${plan.id}-${run.label}`);
 
-      // 通用契约：7 格、buckets_7d 来源、等宽、逐格 aria-hidden、title 有日期和百分比。
+      const legacy = plan.id === "srv-legacy";
+      const legacyEmpty = plan.id === "srv-legacy-empty";
+      const expectedCells = legacy ? 7 : 28;
+      const expectedPerDay = legacy ? 1 : 4;
+
+      // 通用契约：28 格（7 天 × 4 段）、7 个天组、2px / 1px 间隙、
+      // 逐格 aria-hidden、title 有时段与百分比。
       check(
-        `${run.label}/${plan.id}: 点阵固定 7 格`,
-        data.cellCount === 7,
+        `${run.label}/${plan.id}: 点阵是 ${expectedCells} 格`,
+        data.cellCount === expectedCells,
         `cells=${data.cellCount}`,
       );
       check(
-        `${run.label}/${plan.id}: 点阵来源是 buckets_7d`,
-        data.strip?.source === "buckets_7d",
+        `${run.label}/${plan.id}: 固定 7 个天组`,
+        data.dayGroupCount === 7,
+        `groups=${data.dayGroupCount}`,
+      );
+      check(
+        `${run.label}/${plan.id}: 每天 ${expectedPerDay} 格`,
+        data.groups.every((group) => group.cellCount === expectedPerDay),
+        `perDay=${data.groups.map((group) => group.cellCount).join(",")}`,
+      );
+      check(
+        `${run.label}/${plan.id}: 天与天之间 2px 间隙`,
+        data.dayGaps.length === 6 &&
+          data.dayGaps.every((gap) => gap >= 1.5 && gap <= 2.5),
+        `dayGaps=${data.dayGaps.join(",")}`,
+      );
+      if (!legacy) {
+        check(
+          `${run.label}/${plan.id}: 段与段之间 1px 间隙`,
+          data.segmentGaps.length === 21 &&
+            data.segmentGaps.every((gap) => gap >= 0.5 && gap <= 1.5),
+          `segmentGaps=${data.segmentGaps.join(",")}`,
+        );
+      }
+
+      const expectedSource = legacy
+        ? "buckets_7d"
+        : legacyEmpty
+          ? "none"
+          : "buckets_7d_6h";
+      check(
+        `${run.label}/${plan.id}: 点阵来源是 ${expectedSource}`,
+        data.strip?.source === expectedSource,
         `source=${data.strip?.source}`,
       );
       check(
-        `${run.label}/${plan.id}: aria-label 说明 7 天可用率`,
+        `${run.label}/${plan.id}: 粒度是 ${legacy ? "day" : "6h"}`,
+        data.strip?.granularity === (legacy ? "day" : "6h"),
+        `granularity=${data.strip?.granularity}`,
+      );
+      check(
+        `${run.label}/${plan.id}: aria-label 说明 7 天可用率与粒度`,
         typeof data.strip?.ariaLabel === "string" &&
           data.strip.ariaLabel.includes("7 天可用率") &&
-          data.strip.ariaLabel.includes(plan.name),
+          data.strip.ariaLabel.includes(plan.name) &&
+          data.strip.ariaLabel.includes(
+            legacy ? "每天一格" : "每 6 小时一格",
+          ),
         `aria-label=${data.strip?.ariaLabel}`,
       );
       check(
@@ -533,8 +671,8 @@ for (const run of RUNS) {
         JSON.stringify(data.cells.map((cell) => cell.ariaHidden)),
       );
       check(
-        `${run.label}/${plan.id}: 7 格等宽`,
-        data.cellWidths.length === 7 &&
+        `${run.label}/${plan.id}: 所有格子等宽`,
+        data.cellWidths.length === expectedCells &&
           Math.max(...data.cellWidths) - Math.min(...data.cellWidths) <= 0.2,
         `widths=${data.cellWidths.join(",")}`,
       );
@@ -550,120 +688,188 @@ for (const run of RUNS) {
         data.summary?.label === zh.publicStatus.server.availability7d,
         `summary=${JSON.stringify(data.summary)}`,
       );
+      if (run.width === 390) {
+        check(
+          `${run.label}/${plan.id}: 390 下每格 ≥ 7px`,
+          Math.min(...data.cellWidths) >= 7,
+          `min=${Math.min(...data.cellWidths)} widths=${data.cellWidths.join(",")}`,
+        );
+      }
 
-      if (plan.id === "srv-all-blue") {
+      if (plan.id === "srv-all-100") {
         check(
-          `${run.label}: 7 天全蓝时右侧读数是 98.13%`,
-          data.summary?.value === "98.13%",
-          `value=${data.summary?.value}`,
+          `${run.label}: 全部 100% 时右侧读数是 100%`,
+          data.summary?.value === "100%" && data.summary?.tone === "ok",
+          `summary=${JSON.stringify(data.summary)}`,
         );
         check(
-          `${run.label}: 98.13% 的数值色阶是 ok`,
-          data.summary?.tone === "ok",
-          `tone=${data.summary?.tone}`,
-        );
-        check(
-          `${run.label}: 7 个日桶全部 ok（色阶与 98.13% 一致）`,
+          `${run.label}: 28 格全部 ok`,
           data.cells.every((cell) => cell.tone === "ok"),
           `tones=${data.cells.map((cell) => cell.tone).join(",")}`,
         );
         check(
-          `${run.label}: 7 个日桶的渲染颜色 = --primary`,
-          data.cells.every((cell) =>
-            closeEnough(cell.bg, data.tokens.primary),
-          ),
-          `cells=${JSON.stringify(data.cells.map((cell) => cell.bg))} primary=${data.tokens.primary}`,
+          `${run.label}: 28 格渲染颜色 = --primary`,
+          data.cells.every((cell) => closeEnough(cell.bg, data.tokens.primary)),
+          `primary=${data.tokens.primary}`,
         );
         check(
-          `${run.label}: 每格 title 含日期与当日百分比（其中一天正好 98.13%）`,
+          `${run.label}: 每格 title 都是时段 + 在线 100%`,
           data.cells.every((cell) =>
-            /^2026-12-0[1-7] · 在线 \d+(?:\.\d+)?%$/.test(cell.title ?? ""),
-          ) && data.cells[2].title === "2026-12-03 · 在线 98.13%",
+            /^12\/0[1-7] (?:00|06|12|18):00–(?:06|12|18|24):00 · 在线 100%$/.test(
+              cell.title ?? "",
+            ),
+          ) && data.cells[17].title === "12/05 06:00–12:00 · 在线 100%",
           `titles=${JSON.stringify(data.cells.map((cell) => cell.title))}`,
+        );
+      }
+
+      if (plan.id === "srv-seg-833") {
+        const segment = data.cells[17];
+        check(
+          `${run.label}: 12/05 06–12 段 title = 83.3%`,
+          segment.title === "12/05 06:00–12:00 · 在线 83.3%",
+          `title=${segment.title}`,
+        );
+        check(
+          `${run.label}: 83.3% 段是 down 色阶`,
+          segment.tone === "down",
+          `tone=${segment.tone}`,
+        );
+        check(
+          `${run.label}: 83.3% 段渲染颜色 = --destructive`,
+          closeEnough(segment.bg, data.tokens.destructive),
+          `bg=${segment.bg} destructive=${data.tokens.destructive}`,
+        );
+        check(
+          `${run.label}: 1 小时离线时其余 27 段仍是 ok`,
+          data.cells.filter((cell) => cell.tone === "ok").length === 27,
+          `tones=${data.cells.map((cell) => cell.tone).join(",")}`,
+        );
+        check(
+          `${run.label}: 1 小时离线时 7 天读数 99.4%（ok）`,
+          data.summary?.value === "99.4%" && data.summary?.tone === "ok",
+          `summary=${JSON.stringify(data.summary)}`,
+        );
+      }
+
+      if (plan.id === "srv-warn-94") {
+        const warn = data.cells[17];
+        check(
+          `${run.label}: 94% 段是 warn 色阶`,
+          data.cells.every((cell) => cell.tone === "warn"),
+          `tones=${data.cells.map((cell) => cell.tone).join(",")}`,
+        );
+        check(
+          `${run.label}: 94% 段 title 含时段与 94%`,
+          warn.title === "12/05 06:00–12:00 · 在线 94%",
+          `title=${warn.title}`,
+        );
+        check(
+          `${run.label}: 94% 段渲染颜色 = --warning`,
+          closeEnough(warn.bg, data.tokens.warning),
+          `bg=${warn.bg} warning=${data.tokens.warning}`,
+        );
+        check(
+          `${run.label}: 94% 的 7 天读数也是 warn`,
+          data.summary?.tone === "warn" && data.summary?.value === "94%",
+          `summary=${JSON.stringify(data.summary)}`,
+        );
+      }
+
+      if (plan.id === "srv-down-89") {
+        const down = data.cells[17];
+        check(
+          `${run.label}: 89% 段是 down 色阶`,
+          data.cells.every((cell) => cell.tone === "down"),
+          `tones=${data.cells.map((cell) => cell.tone).join(",")}`,
+        );
+        check(
+          `${run.label}: 89% 段 title 含时段与 89%`,
+          down.title === "12/05 06:00–12:00 · 在线 89%",
+          `title=${down.title}`,
+        );
+        check(
+          `${run.label}: 89% 段渲染颜色 = --destructive`,
+          closeEnough(down.bg, data.tokens.destructive),
+          `bg=${down.bg} destructive=${data.tokens.destructive}`,
+        );
+        check(
+          `${run.label}: 89% 的 7 天读数也是 down`,
+          data.summary?.tone === "down" && data.summary?.value === "89%",
+          `summary=${JSON.stringify(data.summary)}`,
         );
       }
 
       if (plan.id === "srv-no-data") {
         const gray = data.cells.filter((cell) => cell.tone === "unknown");
         check(
-          `${run.label}: 无采样的日格是灰格（unknown）`,
-          gray.length === 2,
+          `${run.label}: 无采样的三个 6 小时段是灰格（unknown）`,
+          gray.length === 3,
           `unknown=${gray.length} tones=${data.cells.map((cell) => cell.tone).join(",")}`,
         );
         check(
-          `${run.label}: 有日期但无采样的格子 title = 日期 + 无数据`,
-          gray.some((cell) => cell.title === "2026-12-02 · 无数据"),
+          `${run.label}: 整段缺失的格子 title = 无数据`,
+          data.cells[1].title === zh.publicStatus.availability.unknown,
+          `title=${data.cells[1].title}`,
+        );
+        check(
+          `${run.label}: 段内无采样时 title = 时段 + 无数据`,
+          data.cells[5].title === "12/02 06:00–12:00 · 无数据" &&
+            data.cells[9].title === "12/03 06:00–12:00 · 无数据",
           `titles=${JSON.stringify(gray.map((cell) => cell.title))}`,
         );
         check(
-          `${run.label}: 整天缺失的格子 title = 无数据`,
-          gray.some((cell) => cell.title === zh.publicStatus.availability.unknown),
-          `titles=${JSON.stringify(gray.map((cell) => cell.title))}`,
-        );
-        check(
-          `${run.label}: 无数据日不画成 0%（灰格不是 down）`,
+          `${run.label}: 无数据段不画成 0%（灰格不是 down）`,
           gray.every((cell) => cell.tone !== "down"),
           `tones=${gray.map((cell) => cell.tone).join(",")}`,
         );
       }
 
-      if (plan.id === "srv-warn-94") {
-        const warn = data.cells[2];
-        check(
-          `${run.label}: 94% 日桶是 warn 色阶`,
-          warn.tone === "warn",
-          `tone=${warn.tone}`,
-        );
-        check(
-          `${run.label}: 94% 日桶 title 含日期与 94%`,
-          warn.title === "2026-12-03 · 在线 94%",
-          `title=${warn.title}`,
-        );
-        check(
-          `${run.label}: 94% 日桶渲染颜色 = --warning`,
-          closeEnough(warn.bg, data.tokens.warning),
-          `bg=${warn.bg} warning=${data.tokens.warning}`,
-        );
-        check(
-          `${run.label}: 94% 的 7 天读数也是 warn`,
-          data.summary?.tone === "warn" && data.summary?.value === "94.12%",
-          `summary=${JSON.stringify(data.summary)}`,
-        );
-      }
-
-      if (plan.id === "srv-down-89") {
-        const down = data.cells[2];
-        check(
-          `${run.label}: 89% 日桶是 down 色阶`,
-          down.tone === "down",
-          `tone=${down.tone}`,
-        );
-        check(
-          `${run.label}: 89% 日桶 title 含日期与 89%`,
-          down.title === "2026-12-03 · 在线 89%",
-          `title=${down.title}`,
-        );
-        check(
-          `${run.label}: 89% 日桶渲染颜色 = --destructive`,
-          closeEnough(down.bg, data.tokens.destructive),
-          `bg=${down.bg} destructive=${data.tokens.destructive}`,
-        );
-        check(
-          `${run.label}: 89% 的 7 天读数也是 down`,
-          data.summary?.tone === "down" && data.summary?.value === "89.12%",
-          `summary=${JSON.stringify(data.summary)}`,
-        );
-      }
-
       if (plan.id === "srv-legacy") {
         check(
-          `${run.label}: 旧后端无 buckets_7d 时仍是 7 个灰格`,
-          data.cellCount === 7 &&
-            data.cells.every((cell) => cell.tone === "unknown"),
+          `${run.label}: 旧后端只有 buckets_7d 时回退成 7 个日格`,
+          data.cellCount === 7 && data.strip?.source === "buckets_7d",
+          `cells=${data.cellCount} source=${data.strip?.source}`,
+        );
+        check(
+          `${run.label}: 日格的 title 仍写日期 + 当日百分比`,
+          data.cells[0].title === "2026-12-01 · 在线 98.13%" &&
+            data.cells[1].title === "2026-12-02 · 无数据" &&
+            data.cells[2].title === "2026-12-03 · 在线 94%",
+          `titles=${JSON.stringify(data.cells.map((cell) => cell.title))}`,
+        );
+        check(
+          `${run.label}: 日格色阶分别是 ok / unknown / warn / down`,
+          data.cells[0].tone === "ok" &&
+            data.cells[1].tone === "unknown" &&
+            data.cells[2].tone === "warn" &&
+            data.cells[3].tone === "down",
           `tones=${data.cells.map((cell) => cell.tone).join(",")}`,
         );
         check(
-          `${run.label}: 旧后端没有日数据时右侧显示 —（不是 0%）`,
+          `${run.label}: 旧后端回退时右侧仍显示 uptime_7d`,
+          data.summary?.value === "96%" && data.summary?.tone === "ok",
+          `summary=${JSON.stringify(data.summary)}`,
+        );
+      }
+
+      if (plan.id === "srv-legacy-empty") {
+        check(
+          `${run.label}: 旧后端两个字段都没有时仍是 28 个灰格`,
+          data.cellCount === 28 &&
+            data.strip?.source === "none" &&
+            data.cells.every((cell) => cell.tone === "unknown"),
+          `cells=${data.cellCount} source=${data.strip?.source} tones=${data.cells.map((cell) => cell.tone).join(",")}`,
+        );
+        check(
+          `${run.label}: 28 个灰格的 title 都是无数据`,
+          data.cells.every(
+            (cell) => cell.title === zh.publicStatus.availability.unknown,
+          ),
+          `titles=${JSON.stringify(data.cells.map((cell) => cell.title))}`,
+        );
+        check(
+          `${run.label}: 旧后端没有 7 天读数时右侧显示 —（不是 0%）`,
           data.summary?.value === "—" && data.summary?.tone === null,
           `summary=${JSON.stringify(data.summary)}`,
         );
