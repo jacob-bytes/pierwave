@@ -2938,6 +2938,28 @@ const en = {
       billingNote:
         "When off, the public page shows “Not public” for every node; it applies to all nodes and cannot be set per node.",
     },
+    masterLocation: {
+      title: "Controller location",
+      desc: "The controller's country or region; when public, the status page uses it to draw node arcs.",
+      detected: "Auto-detected",
+      notDetected: "Not detected yet",
+      override: "Manual override",
+      overrideHint: "Leave empty to use the auto-detected result.",
+      overridePlaceholder: "Automatic",
+      searchPlaceholder: "Search country or code",
+      clear: "Clear (use automatic)",
+      public: "Show controller location on the status page",
+      publicNote:
+        "When public, the status page shows the controller's country.",
+      auto: "Automatic detection",
+      autoHint:
+        "When off, no probe requests are sent to the external endpoint.",
+      geoUrl: "Probe endpoint",
+      geoUrlHint:
+        "Must be an https:// URL; leave empty to use the built-in endpoint.",
+      geoUrlPlaceholder: "https://www.cloudflare.com/cdn-cgi/trace",
+      unsupported: "This backend does not support controller location settings",
+    },
     publicContact: {
       title: "Public contact & announcement",
       desc: "The user portal reads these values for “Contact an administrator” and the announcement banner.",
@@ -5369,6 +5391,9 @@ const en = {
     contactNote: "The note must be at most 120 characters",
     announcementMax: "The announcement must be at most 2000 characters",
     announcementLevel: "The announcement level must be info or warning",
+    masterCountryCode: "Country/region code must be two letters",
+    masterGeoUrl:
+      "The probe endpoint must start with https:// and include a valid hostname",
     packageNameRequired: "Enter a package name",
     packageNameMax: "Package name must be at most 64 characters",
     forwardLimitRange:

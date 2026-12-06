@@ -36,6 +36,10 @@ import {
   isValidContactUrlInput,
   isValidTelegramInput,
 } from "@/lib/publicSite";
+import {
+  isValidMasterCountryInput,
+  isValidMasterGeoUrlInput,
+} from "@/lib/masterLocation";
 import { isValidPriceYuanInput } from "@/lib/store";
 import { splitList } from "@/lib/subscriptionTemplates";
 import { isValidPublicPortInput } from "@/lib/publicPort";
@@ -232,6 +236,18 @@ export function settingsGeneralSchema(t: TFunction) {
     /** 公开状态页总开关；与账期隐私开关都由页面底部保存栏统一提交。 */
     public_status_enabled: z.boolean(),
     public_billing_visible: z.boolean(),
+    /*
+     * 主控位置：人工覆盖为空 = 跟随自动探测；探测端点为空 = 使用内置地址。
+     * 两者都随常规表单一次提交，和「公开主控位置」开关同一条 PATCH。
+     */
+    master_country_override: z
+      .string()
+      .refine(isValidMasterCountryInput, t("validation.masterCountryCode")),
+    master_geo_auto: z.boolean(),
+    master_geo_url: z
+      .string()
+      .refine(isValidMasterGeoUrlInput, t("validation.masterGeoUrl")),
+    public_master_location: z.boolean(),
     /*
      * 对外信息：联系方式会出现在用户端「联系管理员」链接上；
      * 公告显示在用户门户顶部。空串 = 不展示，旧后端缺键时表单也是空串。

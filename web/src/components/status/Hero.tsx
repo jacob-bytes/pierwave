@@ -1681,6 +1681,7 @@ export function Hero({
           <NodeGlobe
             servers={servers}
             focus={globeFocus}
+            masterCountry={summary.master_country_code ?? null}
             className="aspect-square w-full"
           />
         </div>

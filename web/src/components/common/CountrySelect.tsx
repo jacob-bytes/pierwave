@@ -22,12 +22,30 @@ export function CountrySelect({
   value,
   onChange,
   disabled,
+  invalid,
   id,
+  ariaLabel,
+  placeholder,
+  searchPlaceholder,
+  clearLabel,
+  triggerClassName,
 }: {
   value: string;
   onChange: (next: string) => void;
   disabled?: boolean;
+  /** 表单校验失败：给触发按钮加 `aria-invalid`（视觉错误由 FormField 文案表达）。 */
+  invalid?: boolean;
   id?: string;
+  /** 触发按钮的无障碍名称；缺省沿用服务器表单的「国家/地区」。 */
+  ariaLabel?: string;
+  /** 未选择时触发按钮的文案；缺省沿用服务器表单的占位文案。 */
+  placeholder?: string;
+  /** 搜索框的占位与无障碍名称。 */
+  searchPlaceholder?: string;
+  /** 列表底部「清除」的文案。 */
+  clearLabel?: string;
+  /** 触发按钮的额外类：窄容器里可传 `w-full` 让它跟随表单列宽。 */
+  triggerClassName?: string;
 }) {
   const { t, locale } = useI18n();
   const [open, setOpen] = useState(false);
@@ -61,11 +79,13 @@ export function CountrySelect({
           variant="outline"
           role="combobox"
           aria-expanded={open}
-          aria-label={t("servers.country")}
+          aria-label={ariaLabel ?? t("servers.country")}
+          aria-invalid={invalid || undefined}
           disabled={disabled}
           className={cn(
             "h-9 w-44 justify-between font-normal",
             !value && "text-muted-foreground",
+            triggerClassName,
           )}
         >
           {value ? (
@@ -76,7 +96,7 @@ export function CountrySelect({
               </span>
             </span>
           ) : (
-            <span>{t("servers.countryPlaceholder")}</span>
+            <span>{placeholder ?? t("servers.countryPlaceholder")}</span>
           )}
           <ChevronsUpDownIcon className="icon-sm shrink-0 opacity-50" />
         </Button>
@@ -95,8 +115,8 @@ export function CountrySelect({
             autoFocus
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder={t("servers.countrySearch")}
-            aria-label={t("servers.countrySearch")}
+            placeholder={searchPlaceholder ?? t("servers.countrySearch")}
+            aria-label={searchPlaceholder ?? t("servers.countrySearch")}
             className="h-8"
           />
         </div>
@@ -151,7 +171,7 @@ export function CountrySelect({
               }}
               className="w-full rounded-sm px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground"
             >
-              {t("servers.countryClear")}
+              {clearLabel ?? t("servers.countryClear")}
             </button>
           </div>
         ) : null}

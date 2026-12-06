@@ -6,6 +6,11 @@ import {
   type ContinentCode,
 } from "@/lib/countryContinents";
 import {
+  GLOBE_ARC_ALPHA,
+  GLOBE_ARC_DASH_PERIOD_MS,
+  GLOBE_ARC_DASH_PX,
+  GLOBE_ARC_GAP_PX,
+  GLOBE_ARC_STROKE_PX,
   GLOBE_DOT_CENTER_ALPHA,
   GLOBE_DOT_CENTER_ALPHA_DARK,
   GLOBE_DOT_EDGE_ALPHA,
@@ -37,6 +42,9 @@ import {
   advanceGlobeRotation,
   advanceGlobeSwayPhase,
   clampGlobePitch,
+  globeArcDashOffset,
+  globeArcSamples,
+  globeCountryCentroid,
   globeCountryColorTable,
   globeCountryNodes,
   globeDiscOffset,
@@ -56,6 +64,7 @@ import {
   globeMarkerDepthSquash,
   globeMarkerLimbFade,
   globeMarkerStyle,
+  globeMasterArcTargets,
   globeRadialFalloff,
   globeRotationVelocity,
   globeSwayPhaseFor,
@@ -296,6 +305,8 @@ interface GlobeColors {
   markerHalo: string | null;
   /** 含离线聚合的红描边 / 离线单点的实心红；降级永远不用它。 */
   abnormal: string | null;
+  /** 主控连线的品牌蓝；缺失时回退到在线标记的品牌蓝。 */
+  arc: string | null;
 }
 
 /** 读取数值型 CSS 变量；缺失 / 非法时用常量兜底。 */
@@ -332,6 +343,7 @@ function readGlobeColors(): GlobeColors {
       markerInk: null,
       markerHalo: null,
       abnormal: null,
+      arc: null,
     };
   }
   const style = getComputedStyle(document.documentElement);
@@ -357,6 +369,7 @@ function readGlobeColors(): GlobeColors {
     markerInk: read("--globe-marker-ink"),
     markerHalo: read("--globe-marker-halo"),
     abnormal: read("--globe-marker-abnormal"),
+    arc: read("--globe-arc") ?? read("--globe-marker-online"),
   };
 }
 
@@ -461,10 +474,22 @@ export interface NodeGlobeProps {
   }[];
   /** 大洲 chip 悬停 / 聚焦的目标；null = 没有联动。 */
   focus?: GlobeFocus | null;
+  /**
+   * 主控所在国家/地区（ISO2）；只有公开且后端配置了才非空。
+   *
+   * 非空时从该国质心向每个**全部在线**的国家画极细虚线弧；空 / null
+   * 时完全不画，保持原页面。离线 / 降级国家不画线。
+   */
+  masterCountry?: string | null;
   className?: string;
 }
 
-export function NodeGlobe({ servers, focus = null, className }: NodeGlobeProps) {
+export function NodeGlobe({
+  servers,
+  focus = null,
+  masterCountry = null,
+  className,
+}: NodeGlobeProps) {
   const { t, locale } = useI18n();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const discRef = useRef<HTMLDivElement>(null);
@@ -507,6 +532,15 @@ export function NodeGlobe({ servers, focus = null, className }: NodeGlobeProps) 
   const nodes = useMemo(() => globeCountryNodes(servers), [servers]);
   // 初始视角对准节点质心（不是节点最多的国家）；跨度 < 120° 时改用摆动。
   const initialView = useMemo(() => globeInitialView(nodes), [nodes]);
+  // 主控连线：目标国家只算一次；master 为空 / 未公开时数组为空，完全不画。
+  const masterCentroid = useMemo(
+    () => globeCountryCentroid(masterCountry),
+    [masterCountry],
+  );
+  const arcTargets = useMemo(
+    () => globeMasterArcTargets(nodes, masterCountry),
+    [masterCountry, nodes],
+  );
   const spinMode = initialView.mode;
   // 模块级缓存：首帧构建图集 + Fibonacci 取点 + 标注国家。
   const coloring = landCountryColoring();
@@ -564,6 +598,8 @@ export function NodeGlobe({ servers, focus = null, className }: NodeGlobeProps) 
       markers: [] as GlobeMarkerLayout[],
       /** 最近一帧被碰撞推开的标记数，写到 dataset 供验收脚本读取。 */
       collisions: 0,
+      /** 最近一帧实际画出的主控连线数（两端都在前半球）。 */
+      arcsDrawn: 0,
     };
     const drag = dragRef.current;
 
@@ -707,6 +743,8 @@ export function NodeGlobe({ servers, focus = null, className }: NodeGlobeProps) 
       const cy = pixelHeight / 2;
       // 留 1 个设备像素给球缘，圆不会被画布边缘切掉。
       const radius = Math.max(0, Math.min(pixelWidth, pixelHeight) / 2 - 1);
+      const cssCenter = runtime.cssSize / 2;
+      const cssRadius = Math.max(0, runtime.cssSize / 2 - 1);
       const rotation = rotationRef.current;
       const tilt = tiltRad();
       publishView();
@@ -776,6 +814,89 @@ export function NodeGlobe({ servers, focus = null, className }: NodeGlobeProps) 
         ctx.globalAlpha = 1;
       }
 
+      // 主控连线：从主控国家质心向每个**全部在线**的国家画极细虚线弧。
+      // 画在点阵之上、标记之下，不遮挡标记；只保留前半球（投影 z > 0）的
+      // 连续段，跨到背面的部分直接断开。master 为空 / 未公开 / 不在图上时
+      // 完全不画。端点有一端在背面时跳过整条弧，避免出现「指向球背面」的残线。
+      let arcsDrawn = 0;
+      if (
+        runtime.colors.arc &&
+        masterCentroid &&
+        arcTargets.length > 0
+      ) {
+        const masterPoint = projectGlobePoint(
+          masterCentroid.lon,
+          masterCentroid.lat,
+          rotation,
+          tilt,
+        );
+        if (masterPoint.visible) {
+          const arcPath = new Path2D();
+          for (const target of arcTargets) {
+            const targetPoint = projectGlobePoint(
+              target.lon,
+              target.lat,
+              rotation,
+              tilt,
+            );
+            if (!targetPoint.visible) continue;
+            const arcSamples = globeArcSamples(
+              masterCentroid.lon,
+              masterCentroid.lat,
+              target.lon,
+              target.lat,
+            );
+            let drawing = false;
+            let visible = false;
+            for (const sample of arcSamples) {
+              const point = projectGlobePoint(
+                sample.lon,
+                sample.lat,
+                rotation,
+                tilt,
+              );
+              const offset = globeDiscOffset(point, cssRadius);
+              if (!offset) {
+                drawing = false;
+                continue;
+              }
+              const sx = cssCenter + offset.x;
+              const sy = cssCenter + offset.y;
+              if (!drawing) {
+                arcPath.moveTo(sx, sy);
+                drawing = true;
+                visible = true;
+              } else {
+                arcPath.lineTo(sx, sy);
+              }
+            }
+            if (visible) arcsDrawn += 1;
+          }
+          if (arcsDrawn > 0) {
+            const dash = GLOBE_ARC_DASH_PX * runtime.dpr;
+            const gap = GLOBE_ARC_GAP_PX * runtime.dpr;
+            ctx.save();
+            ctx.strokeStyle = runtime.colors.arc;
+            ctx.lineWidth = GLOBE_ARC_STROKE_PX * runtime.dpr;
+            ctx.globalAlpha = GLOBE_ARC_ALPHA;
+            ctx.setLineDash([dash, gap]);
+            ctx.lineDashOffset = reducedMotion
+              ? 0
+              : globeArcDashOffset(nowMs(), GLOBE_ARC_DASH_PERIOD_MS, dash, gap);
+            ctx.stroke(arcPath);
+            ctx.restore();
+          }
+        }
+      }
+      runtime.arcsDrawn = arcsDrawn;
+      const arcsDrawnValue = String(arcsDrawn);
+      if (
+        root &&
+        root.dataset.globeArcsDrawn !== arcsDrawnValue
+      ) {
+        root.dataset.globeArcsDrawn = arcsDrawnValue;
+      }
+
       // 节点：一个国家 / 地区只画一盏灯，只有三种状态形态：
       // - 全部在线 → 蓝色实心点 7px；
       // - 部分离线 / 降级 → 蓝色空心圈 9px + 1.5px 蓝描边；
@@ -783,8 +904,6 @@ export function NodeGlobe({ servers, focus = null, className }: NodeGlobeProps) 
       // 聚合点（total > 1）只额外画一个 10px 数字徽标，单点不写数字。
       // 屏幕空间过近的标记先做碰撞位移（沿两心连线垂直方向轻推），再画；
       // 命中检测读同一份 `runtime.markers`，偏移后仍然可点。
-      const cssCenter = runtime.cssSize / 2;
-      const cssRadius = Math.max(0, runtime.cssSize / 2 - 1);
       const placed: {
         node: GlobeCountryNode;
         offset: { x: number; y: number };
@@ -1447,7 +1566,16 @@ export function NodeGlobe({ servers, focus = null, className }: NodeGlobeProps) 
       themeObserver.disconnect();
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [coloring, initialView, nodes, reducedMotion, samples, spinMode]);
+  }, [
+    arcTargets,
+    coloring,
+    initialView,
+    masterCentroid,
+    nodes,
+    reducedMotion,
+    samples,
+    spinMode,
+  ]);
 
   // chip 悬停 / 聚焦只改这一层：不重建 canvas effect，也不打断拖动采样。
   useEffect(() => {
@@ -1511,6 +1639,17 @@ export function NodeGlobe({ servers, focus = null, className }: NodeGlobeProps) 
       data-globe-resume-ms={GLOBE_DRAG_RESUME_MS}
       data-globe-nodes={nodes.length}
       data-globe-aggregated={nodes.filter((node) => node.total > 1).length}
+      data-globe-master-country={
+        typeof masterCountry === "string" && masterCountry.trim() !== ""
+          ? masterCountry.trim().toUpperCase()
+          : undefined
+      }
+      data-globe-arcs={arcTargets.length}
+      data-globe-arc-stroke-px={GLOBE_ARC_STROKE_PX}
+      data-globe-arc-alpha={GLOBE_ARC_ALPHA}
+      data-globe-arc-dash={`${GLOBE_ARC_DASH_PX}/${GLOBE_ARC_GAP_PX}`}
+      data-globe-arc-dash-period-ms={GLOBE_ARC_DASH_PERIOD_MS}
+      data-globe-arc-motion={reducedMotion ? "static" : "flow"}
       data-globe-node-shape-online="blue-dot"
       data-globe-node-shape-partial="blue-ring"
       data-globe-node-shape-offline="red-dot"

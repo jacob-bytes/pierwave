@@ -317,6 +317,8 @@
   --globe-offline: var(--destructive-fill);
   /* 品牌蓝：暗色用更亮的 #6B8AF7；红只给离线。 */
   --globe-marker-online: #6b8af7;
+  /* 主控连线：与在线标记同一品牌蓝，1px / 0.15 透明度由组件绘制。 */
+  --globe-arc: #6b8af7;
   /* 空心圈 / 数字徽标的底：暗色用球面深底，亮色用白。 */
   --globe-marker-fill: #1b2230;
   --globe-marker-stroke: #cbd5e1;
@@ -349,6 +351,7 @@
   --globe-dot-edge-alpha: 0.25;
   --globe-offline: var(--destructive-fill);
   --globe-marker-online: #3b5bdb;
+  --globe-arc: #3b5bdb;
   --globe-marker-fill: #ffffff;
   --globe-marker-stroke: #475569;
   --globe-marker-ink: #0f172a;

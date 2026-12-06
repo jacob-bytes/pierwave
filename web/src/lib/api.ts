@@ -402,6 +402,13 @@ export interface PublicStatusSummary {
   nodes_total: number;
   traffic_today: number;
   traffic_month: number;
+  /**
+   * 主控所在国家/地区（ISO 3166-1 alpha-2）。
+   *
+   * 只有管理员打开「公开主控位置」且有效国家非空时后端才返回；否则为
+   * `null` / 缺失。旧后端不返回该字段，前端按「未公开」处理，不画连线。
+   */
+  master_country_code?: string | null;
 }
 
 /** P10：公开状态页的单个小时桶；没有采样的小时为 null。 */
@@ -3224,6 +3231,22 @@ export interface Settings {
    * 保存时也只在后端已支持（GET 返回了该键）时才提交，避免整份 PATCH 被拒。
    */
   public_billing_visible?: number | boolean | string | null;
+  /**
+   * 主控位置（设置 → 常规）。
+   *
+   * - `master_country_override`：人工指定的 ISO2；空串 = 跟随自动探测。
+   * - `master_country_detected`：自动探测结果，**只读**，由后端后台任务写入。
+   * - `master_geo_auto`：是否允许后台任务发起探测请求。
+   * - `master_geo_url`：探测端点；空 = 使用内置默认地址，非空必须是 https。
+   * - `public_master_location`：是否在公开探针页输出主控国家。默认关闭。
+   *
+   * 旧后端不返回这些键；设置页据此整块降级，保存时也不提交。
+   */
+  master_country_override?: string | null;
+  master_country_detected?: string | null;
+  master_geo_auto?: number | boolean | string | null;
+  master_geo_url?: string | null;
+  public_master_location?: number | boolean | string | null;
   /**
    * 对外信息（用户端「联系管理员」与公告横幅）。旧版后端不返回这些键；
    * 设置页据此把整块降级为「当前后端不支持」，保存时也不提交。

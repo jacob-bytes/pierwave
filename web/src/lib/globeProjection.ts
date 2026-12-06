@@ -217,6 +217,24 @@ export const GLOBE_MARKER_COLLISION_MAX_OFFSET = 10;
 /** 离屏国家图集最多能编码多少个国家：R 通道 1..255，0 留给海洋。 */
 export const GLOBE_ATLAS_MAX_COUNTRIES = 254;
 
+/**
+ * 主控连线（master → 在线国家）的绘制参数。
+ *
+ * - 1px 极细、透明度 0.15、品牌蓝；
+ * - 虚线 5px 实线 + 7px 间隔，`lineDashOffset` 每 10 秒走完一个周期；
+ * - reduced-motion 下偏移固定为 0，虚线静止。
+ *
+ * 只画**在线且非降级**的国家：全部离线 / 部分离线 / 降级的国家都不连线，
+ * 避免把「主控到一台坏节点」误读成一条健康路径。
+ */
+export const GLOBE_ARC_STROKE_PX = 1;
+export const GLOBE_ARC_ALPHA = 0.15;
+export const GLOBE_ARC_DASH_PX = 5;
+export const GLOBE_ARC_GAP_PX = 7;
+export const GLOBE_ARC_DASH_PERIOD_MS = 10_000;
+/** 大圆弧的采样段数：48 段在 240–460px 的球上已经看不出折线。 */
+export const GLOBE_ARC_SEGMENTS = 48;
+
 const DEG = Math.PI / 180;
 const TAU = Math.PI * 2;
 
@@ -985,6 +1003,119 @@ export function globeCountryCentroid(
   const shape = COUNTRIES[country.trim().toUpperCase()];
   if (!shape) return null;
   return mapPointToLonLat(shape.c);
+}
+
+/**
+ * 主控连线的目标国家：**全部在线**且不是主控自己。
+ *
+ * 规则与需求一致：只连在线国家 / 节点；离线、部分离线（含降级）都不画线。
+ * 主控为空、代码非法或不在 `worldMapPaths.json` 里时返回空数组，调用方据此
+ * 完全不画弧线（master 未配置 / 未公开的现状保持不变）。
+ */
+export function globeMasterArcTargets(
+  nodes: readonly GlobeCountryNode[],
+  masterCountry: string | null | undefined,
+): GlobeCountryNode[] {
+  const master =
+    typeof masterCountry === "string"
+      ? masterCountry.trim().toUpperCase()
+      : "";
+  if (!/^[A-Z]{2}$/.test(master)) return [];
+  if (!globeCountryCentroid(master)) return [];
+  return nodes.filter(
+    (node) =>
+      node.country !== master && node.status === "online" && node.online > 0,
+  );
+}
+
+/**
+ * 两点之间的大圆采样（经纬度，含首尾）。
+ *
+ * 用球面线性插值（slerp）而不是经纬度直线：跨 180° 经线或高纬地区时，直线
+ * 插值会走到球内、投影后明显变形。`segments` 段返回 `segments + 1` 个点；
+ * 非法输入返回空数组，同一点返回空数组（零长度弧没有意义）。
+ */
+export function globeArcSamples(
+  fromLon: number,
+  fromLat: number,
+  toLon: number,
+  toLat: number,
+  segments: number = GLOBE_ARC_SEGMENTS,
+): GlobeLandSample[] {
+  if (
+    !Number.isFinite(fromLon) ||
+    !Number.isFinite(fromLat) ||
+    !Number.isFinite(toLon) ||
+    !Number.isFinite(toLat) ||
+    !Number.isFinite(segments) ||
+    segments < 1
+  ) {
+    return [];
+  }
+  const count = Math.max(1, Math.min(256, Math.floor(segments)));
+  const from = {
+    x: Math.cos(fromLat * DEG) * Math.cos(fromLon * DEG),
+    y: Math.sin(fromLat * DEG),
+    z: Math.cos(fromLat * DEG) * Math.sin(fromLon * DEG),
+  };
+  const to = {
+    x: Math.cos(toLat * DEG) * Math.cos(toLon * DEG),
+    y: Math.sin(toLat * DEG),
+    z: Math.cos(toLat * DEG) * Math.sin(toLon * DEG),
+  };
+  const dot = Math.min(
+    1,
+    Math.max(-1, from.x * to.x + from.y * to.y + from.z * to.z),
+  );
+  const omega = Math.acos(dot);
+  if (!(omega > 1e-6)) return [];
+  const sinOmega = Math.sin(omega);
+  const samples: GlobeLandSample[] = [];
+  for (let index = 0; index <= count; index += 1) {
+    const t = index / count;
+    const a = Math.sin((1 - t) * omega) / sinOmega;
+    const b = Math.sin(t * omega) / sinOmega;
+    const x = from.x * a + to.x * b;
+    const y = from.y * a + to.y * b;
+    const z = from.z * a + to.z * b;
+    const length = Math.hypot(x, y, z) || 1;
+    const ny = Math.min(1, Math.max(-1, y / length));
+    samples.push({
+      lon: Math.round(Math.atan2(z, x) / DEG * 1_000) / 1_000,
+      lat: Math.round(Math.asin(ny) / DEG * 1_000) / 1_000,
+    });
+  }
+  return samples;
+}
+
+/**
+ * 虚线流动偏移（画布坐标）。
+ *
+ * 负值让虚线沿路径向前走；`elapsedMs` 每走完 `periodMs` 恰好前进一个
+ * 「实线 + 间隔」周期，所以看起来是匀速、无缝的。非法输入返回 0。
+ */
+export function globeArcDashOffset(
+  elapsedMs: number,
+  periodMs: number = GLOBE_ARC_DASH_PERIOD_MS,
+  dashPx: number = GLOBE_ARC_DASH_PX,
+  gapPx: number = GLOBE_ARC_GAP_PX,
+): number {
+  if (
+    !Number.isFinite(elapsedMs) ||
+    !Number.isFinite(periodMs) ||
+    periodMs <= 0 ||
+    !Number.isFinite(dashPx) ||
+    !Number.isFinite(gapPx) ||
+    dashPx <= 0 ||
+    gapPx < 0
+  ) {
+    return 0;
+  }
+  const pattern = dashPx + gapPx;
+  if (pattern <= 0) return 0;
+  const phase = (((elapsedMs % periodMs) + periodMs) % periodMs) / periodMs;
+  if (phase === 0) return 0;
+  return -phase * pattern;
 }
 
 /** 加权中心所需的「国家 + 节点数」；`country` 为 null 的节点无法落图。 */

@@ -28,6 +28,7 @@ import { RemoteBackupCard } from "@/components/settings/RemoteBackupCard";
 import { CertificatesPanel } from "@/components/settings/CertificatesPanel";
 import { PublicStatusCard } from "@/components/settings/PublicStatusCard";
 import { PublicContactSection } from "@/components/settings/PublicContactSection";
+import { MasterLocationSection } from "@/components/settings/MasterLocationSection";
 import { RuleTemplatesPanel } from "@/components/settings/RuleTemplatesPanel";
 import { SettingsSecretRecovery } from "@/components/settings/SettingsSecretRecovery";
 import { SubscriptionTemplatesPanel } from "@/components/settings/SubscriptionTemplatesPanel";
@@ -56,6 +57,12 @@ import {
   flagSettingValue,
   settingsFlag,
 } from "@/lib/publicStatusSettings";
+import {
+  masterLocationErrorField,
+  masterLocationPatch,
+  masterLocationSupported,
+  type MasterLocationErrorField,
+} from "@/lib/masterLocation";
 import { useSettings, useUpdateSettings } from "@/lib/queries";
 import {
   publicContactErrorField,
@@ -112,6 +119,11 @@ function toGeneralFormValues(items: Settings): SettingsGeneralValues {
     // 旧后端不返回时也按默认开启展示，但保存时不会提交（见 onSubmit）。
     public_status_enabled: settingsFlag(items.public_status_enabled, true),
     public_billing_visible: settingsFlag(items.public_billing_visible, true),
+    // 主控位置：人工覆盖默认空（= 跟随自动探测），自动探测默认开、公开默认关。
+    master_country_override: items.master_country_override ?? "",
+    master_geo_auto: settingsFlag(items.master_geo_auto, true),
+    master_geo_url: items.master_geo_url ?? "",
+    public_master_location: settingsFlag(items.public_master_location, false),
     // 对外信息：旧后端缺键时按空值 / info 处理；保存时再按支持情况决定是否提交。
     contact_telegram: items.contact_telegram ?? "",
     contact_email: items.contact_email ?? "",
@@ -144,6 +156,21 @@ function publicContactError(
   const field = publicContactErrorField(error.code);
   if (field === null) return null;
   return { field, message: t(PUBLIC_CONTACT_ERROR_KEYS[field]) };
+}
+
+/** 主控位置两个文本字段的后端错误 code → 表单字段。 */
+const MASTER_LOCATION_ERROR_KEYS: Record<MasterLocationErrorField, string> = {
+  master_country_override: "validation.masterCountryCode",
+  master_geo_url: "validation.masterGeoUrl",
+};
+
+function masterLocationError(
+  error: unknown,
+): { field: MasterLocationErrorField; message: string } | null {
+  if (!(error instanceof ApiError)) return null;
+  const field = masterLocationErrorField(error.code);
+  if (field === null) return null;
+  return { field, message: t(MASTER_LOCATION_ERROR_KEYS[field]) };
 }
 
 interface AnnouncementBaseline {
@@ -371,6 +398,11 @@ function GeneralForm({ initial }: { initial: Settings }) {
   // 新设置项只有后端 GET 已经返回时才提交：旧后端会把未知键整单拒绝
   // （settings.unknown_key），不能让「公开状态页」卡拖垮常规表单的保存。
   const billingSupported = initial.public_billing_visible !== undefined;
+  /**
+   * 主控位置：旧后端完全不返回这些键。整块降级并且不提交，
+   * 避免 `settings.unknown_key` 让常规表单的保存整单失败。
+   */
+  const masterSupported = masterLocationSupported(initial);
   const contactSupported =
     initial.contact_telegram !== undefined ||
     initial.contact_email !== undefined ||
@@ -406,6 +438,8 @@ function GeneralForm({ initial }: { initial: Settings }) {
               ),
             }
           : {}),
+        // 主控位置四键：旧后端不支持时展开为空对象，不提交未知键。
+        ...masterLocationPatch(values, masterSupported),
         // 对外信息只有新后端返回过这些键时才提交；否则 unknown_key 会连累整单。
         ...(contactSupported
           ? {
@@ -432,7 +466,7 @@ function GeneralForm({ initial }: { initial: Settings }) {
       );
     } catch (error) {
       // 后端按字段返回稳定 code：把错误放回对应输入框，而不是只丢一条 toast。
-      const mapped = publicContactError(error);
+      const mapped = masterLocationError(error) ?? publicContactError(error);
       const message =
         mapped?.message ?? settingsErrorText(error, t("settings.saveError"));
       if (mapped?.field) {
@@ -464,8 +498,8 @@ function GeneralForm({ initial }: { initial: Settings }) {
         onSubmit={onSubmit}
       >
         {/*
-          顺序固定为：面板 → 版本更新 → 对外地址 → Agent 升级 → 公开状态页，
-          桌面端与 390 单列完全一致，不为并排调整卡片顺序。
+          顺序固定为：面板 → 版本更新 → 对外地址 → Agent 升级 → 公开状态页
+          → 主控位置 → 对外信息，桌面端与 390 单列完全一致，不为并排调整卡片顺序。
           ≥768px 时只把语义相邻、高度接近的「版本更新 + 对外地址」并排
           （正文 222/221px < 260px；整卡 316/311px，并排后等高，差 5px）；
           其余卡片保持整宽：面板、Agent 升级各占一行，公开状态页内部已经是
@@ -605,6 +639,13 @@ function GeneralForm({ initial }: { initial: Settings }) {
           saving={updateSettings.isPending}
           billingSupported={billingSupported}
           className="md:col-span-2"
+        />
+
+        {/* 主控位置：自动探测结果 / 人工覆盖 / 探测开关与端点 / 是否公开。 */}
+        <MasterLocationSection
+          form={form}
+          initial={initial}
+          saving={updateSettings.isPending}
         />
 
         {/* 对外信息：联系方式与公告，随底部保存栏一次提交。 */}
