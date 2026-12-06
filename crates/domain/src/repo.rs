@@ -14425,6 +14425,9 @@ pub mod stats {
             nodes_total,
             traffic_today: today_bytes,
             traffic_month: month_bytes,
+            // 主控位置来自 `settings`，仓储层不读设置；由调用方（公开状态页）
+            // 按 `public_master_location` 决定是否填充。
+            master_country_code: None,
         })
     }
 

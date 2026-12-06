@@ -10,6 +10,7 @@ mod auth;
 mod enforcement;
 mod error;
 mod fx;
+mod geo;
 mod login_watch;
 mod nic;
 mod outbound;
@@ -242,6 +243,9 @@ async fn main() -> anyhow::Result<()> {
     // 自动汇率：启动后立即检查一次（缺失/超过 24h 才真抓），之后每 6 小时检查。
     // 抓取在后台任务里，接口不可达也只记 warn，绝不影响启动与设置读取。
     let _fx_rates = fx::spawn(state.clone());
+    // 主控国家自动探测：启动时一次、之后每 24 小时一次；失败保留上次结果。
+    // 默认开启，`master_geo_auto = false` 时完全不发出站请求。
+    let _master_geo = geo::spawn(state.clone());
     // 异地备份：每 60 秒看一次设置，到点把备份 PUT 到 WebDAV。
     let _remote_backup = scheduler::spawn_remote_backup(state.clone());
     // API Token 的 last_used_at：每 10 秒把内存缓冲批量写回一次库。

@@ -35,6 +35,13 @@ pub const DEFAULT_PUBLIC_STATUS_ENABLED: i64 = 1;
 /// 0 = 四个费用字段一律返回 `null`，并用 `billing_hidden: true` 标明
 /// 「不是没配置，而是不公开」；1 = 正常返回（没配置时仍是 `null`）。
 pub const DEFAULT_PUBLIC_BILLING_VISIBLE: i64 = 1;
+/// 公开探针是否暴露主控所在国家：默认**关闭**。
+///
+/// 面板/主控所在国家是攻击者做社工、定向扫描与合规判断的第一手信息；
+/// 探针页是匿名可读的，默认不公开，管理员显式打开后才输出。
+pub const DEFAULT_PUBLIC_MASTER_LOCATION: bool = false;
+/// 自动探测主控国家：默认开启；关闭后后台任务不再发起任何出站请求。
+pub const DEFAULT_MASTER_GEO_AUTO: bool = true;
 /// 默认开启的八类告警；升级失败默认关闭（噪音较大，且升级本身有 UI 状态）。
 /// `update_available` 默认开启，与旧的 `update_check_notify` 默认值一致；
 /// `backup_failed`（异地备份连续 3 次失败）默认开启——备份是数据安全底线。
@@ -87,6 +94,16 @@ const SESSION_TTL_HOURS_KEY: &str = "session_ttl_hours";
 const AGENT_UPGRADE_CONCURRENCY_KEY: &str = "agent_upgrade_concurrency";
 const PUBLIC_STATUS_ENABLED_KEY: &str = "public_status_enabled";
 const PUBLIC_BILLING_VISIBLE_KEY: &str = "public_billing_visible";
+/// 人工指定的主控国家/地区（ISO 3166-1 alpha-2，大写）；空 = 未设置。
+pub const MASTER_COUNTRY_OVERRIDE_KEY: &str = "master_country_override";
+/// 自动探测到的主控国家/地区；**只读**，由后台探测任务写入。
+pub const MASTER_COUNTRY_DETECTED_KEY: &str = "master_country_detected";
+/// 是否允许后台任务向外网探测主控国家；默认开启。
+pub const MASTER_GEO_AUTO_KEY: &str = "master_geo_auto";
+/// 自动探测使用的 trace 端点；空 = 使用内置默认地址。
+pub const MASTER_GEO_URL_KEY: &str = "master_geo_url";
+/// 公开探针是否暴露主控所在国家；默认关闭（面板所在国家本身是安全信息）。
+pub const PUBLIC_MASTER_LOCATION_KEY: &str = "public_master_location";
 const AGENT_BASE_URL_KEY: &str = "agent_base_url";
 const SUBSCRIPTION_BASE_URL_KEY: &str = "subscription_base_url";
 pub const TELEGRAM_BOT_TOKEN_KEY: &str = "telegram_bot_token";
@@ -132,6 +149,8 @@ pub const MIN_TELEGRAM_USERNAME_CHARS: usize = 5;
 pub const MAX_TELEGRAM_USERNAME_CHARS: usize = 32;
 pub const MAX_CONTACT_EMAIL_CHARS: usize = 254;
 pub const MAX_CONTACT_URL_CHARS: usize = 500;
+/// 主控位置探测地址（`master_geo_url`）的长度上限；与联系方式链接同口径。
+pub const MAX_MASTER_GEO_URL_CHARS: usize = MAX_CONTACT_URL_CHARS;
 /// 联系备注最多 120 个字符。
 pub const MAX_CONTACT_NOTE_CHARS: usize = 120;
 /// 公告正文最多 2000 个字符。
@@ -151,6 +170,30 @@ pub struct Settings {
     pub public_status_enabled: i64,
     /// 0 = 公开页隐藏费用与到期；1 = 公开（默认）。
     pub public_billing_visible: i64,
+    /// 人工指定的主控国家/地区代码（ISO 3166-1 alpha-2，统一大写）；空 = 未设置。
+    ///
+    /// **手动优先**：非空时它的优先级高于自动探测结果；只用于公开探针页的
+    /// `summary.master_country_code`，不参与调度、鉴权或服务器筛选。
+    pub master_country_override: String,
+    /// 自动探测到的主控国家/地区代码；**只读**，由后台任务写入 `settings`。
+    ///
+    /// 探测失败/离线/响应非法时保留上一次成功的值，绝不覆盖为空。持久化在
+    /// `settings` 表里，所以主控重启后仍然保留，不需要重新探测。
+    pub master_country_detected: String,
+    /// 是否允许后台任务向外网探测主控国家；默认 `true`。
+    ///
+    /// 关闭后不再发起任何出站请求，已探测到的值保留（作为清除人工 override
+    /// 后的回退），不会因为关闭探测而被清空。
+    pub master_geo_auto: bool,
+    /// 自动探测使用的 trace 端点；空 = 使用内置默认地址。
+    ///
+    /// 只接受 `https://`；自定义端点同样只发一次 GET，不携带任何本机/用户数据。
+    pub master_geo_url: String,
+    /// 公开探针页是否输出有效主控国家；默认 `false`。
+    ///
+    /// 关闭时公开响应的 `summary.master_country_code` 恒为 `null`，即使已经
+    /// 配置了 override 或探测到了国家也不泄漏。打开后只在有效国家非空时输出。
+    pub public_master_location: bool,
     /// Agent 纳管地址（安装命令、升级包 URL）；空 = 按请求头推导。
     pub agent_base_url: String,
     /// 订阅地址（订阅链接、二维码）；空 = 回退到 `agent_base_url`，再为空才看请求头。
@@ -253,6 +296,11 @@ impl Default for Settings {
             agent_upgrade_concurrency: DEFAULT_AGENT_UPGRADE_CONCURRENCY,
             public_status_enabled: DEFAULT_PUBLIC_STATUS_ENABLED,
             public_billing_visible: DEFAULT_PUBLIC_BILLING_VISIBLE,
+            master_country_override: String::new(),
+            master_country_detected: String::new(),
+            master_geo_auto: DEFAULT_MASTER_GEO_AUTO,
+            master_geo_url: String::new(),
+            public_master_location: DEFAULT_PUBLIC_MASTER_LOCATION,
             agent_base_url: String::new(),
             subscription_base_url: String::new(),
             telegram_bot_token: String::new(),
@@ -303,6 +351,11 @@ impl fmt::Debug for Settings {
             .field("agent_upgrade_concurrency", &self.agent_upgrade_concurrency)
             .field("public_status_enabled", &self.public_status_enabled)
             .field("public_billing_visible", &self.public_billing_visible)
+            .field("master_country_override", &self.master_country_override)
+            .field("master_country_detected", &self.master_country_detected)
+            .field("master_geo_auto", &self.master_geo_auto)
+            .field("master_geo_url", &self.master_geo_url)
+            .field("public_master_location", &self.public_master_location)
             .field("agent_base_url", &self.agent_base_url)
             .field("subscription_base_url", &self.subscription_base_url)
             // 秘密/授权字段：两个 Bot Token、WebDAV 密码、Webhook 地址（常带
@@ -354,6 +407,23 @@ impl Settings {
         self.session_ttl_hours.saturating_mul(3600)
     }
 
+    /// 当前有效的主控国家：人工 override 优先，否则回退自动探测结果。
+    ///
+    /// 两个值在读取时都已经过 [`normalize_master_country_code`] 归一（大写/空串），
+    /// 这里只做优先级选择；返回 `None` 表示「未设置且未探测到」。
+    pub fn effective_master_country_code(&self) -> Option<&str> {
+        let manual = self.master_country_override.trim();
+        if !manual.is_empty() {
+            return Some(manual);
+        }
+        let detected = self.master_country_detected.trim();
+        if detected.is_empty() {
+            None
+        } else {
+            Some(detected)
+        }
+    }
+
     pub fn as_json(&self) -> Value {
         json!({
             "panel_name": self.panel_name,
@@ -363,6 +433,14 @@ impl Settings {
             "agent_upgrade_concurrency": self.agent_upgrade_concurrency,
             "public_status_enabled": self.public_status_enabled,
             "public_billing_visible": self.public_billing_visible,
+            // 主控位置：人工 override 与自动探测结果分开展示；`detected`
+            // 只读，前端按「override 非空 ? override : detected」得到有效值。
+            // 是否对外公开由 `public_master_location` 单独决定。
+            "master_country_override": self.master_country_override,
+            "master_country_detected": self.master_country_detected,
+            "master_geo_auto": self.master_geo_auto,
+            "master_geo_url": self.master_geo_url,
+            "public_master_location": self.public_master_location,
             "agent_base_url": self.agent_base_url,
             "subscription_base_url": self.subscription_base_url,
             // Token 与 WebDAV 密码同一语义：永远不回显，只告诉前端「已保存」。
@@ -505,6 +583,11 @@ pub fn restore_diff(before: &Settings, after: &Settings) -> Vec<Value> {
     value_change!("agent_upgrade_concurrency", agent_upgrade_concurrency);
     value_change!("public_status_enabled", public_status_enabled);
     value_change!("public_billing_visible", public_billing_visible);
+    value_change!("master_country_override", master_country_override);
+    value_change!("master_country_detected", master_country_detected);
+    value_change!("master_geo_auto", master_geo_auto);
+    value_change!("master_geo_url", master_geo_url);
+    value_change!("public_master_location", public_master_location);
     value_change!("agent_base_url", agent_base_url);
     value_change!("subscription_base_url", subscription_base_url);
     value_change!("telegram_chat_id", telegram_chat_id);
@@ -715,6 +798,28 @@ async fn load_inner(pool: &SqlitePool, master: &SecretKey) -> Settings {
             0,
             1,
             defaults.public_billing_visible,
+        )
+        .await,
+        master_country_override: read_text(
+            pool,
+            MASTER_COUNTRY_OVERRIDE_KEY,
+            "",
+            normalize_master_country_code,
+        )
+        .await,
+        master_country_detected: read_text(
+            pool,
+            MASTER_COUNTRY_DETECTED_KEY,
+            "",
+            normalize_master_country_code,
+        )
+        .await,
+        master_geo_auto: read_bool(pool, MASTER_GEO_AUTO_KEY, defaults.master_geo_auto).await,
+        master_geo_url: read_text(pool, MASTER_GEO_URL_KEY, "", normalize_master_geo_url).await,
+        public_master_location: read_bool(
+            pool,
+            PUBLIC_MASTER_LOCATION_KEY,
+            defaults.public_master_location,
         )
         .await,
         agent_base_url: read_text(pool, AGENT_BASE_URL_KEY, "", normalize_public_base_url).await,
@@ -1126,6 +1231,42 @@ pub async fn update(
                 PUBLIC_BILLING_VISIBLE_KEY,
                 validate_int("公开费用可见开关（0 隐藏 / 1 公开）", value, 0, 1)?.to_string(),
             )),
+            MASTER_COUNTRY_OVERRIDE_KEY => updates.push((
+                MASTER_COUNTRY_OVERRIDE_KEY,
+                validate_nullable_text(
+                    "主控国家/地区代码",
+                    value,
+                    "settings.master_country_override_invalid",
+                    normalize_master_country_code,
+                )?,
+            )),
+            // `master_country_detected` 只读：不在这里出现，PATCH 会被当作
+            // 未知键拒绝，自动探测结果不能由客户端伪造。
+            MASTER_GEO_AUTO_KEY => updates.push((
+                MASTER_GEO_AUTO_KEY,
+                if validate_bool("自动探测主控国家开关", value)? {
+                    "1".to_string()
+                } else {
+                    "0".to_string()
+                },
+            )),
+            MASTER_GEO_URL_KEY => updates.push((
+                MASTER_GEO_URL_KEY,
+                validate_nullable_text(
+                    "主控位置探测地址",
+                    value,
+                    "settings.master_geo_url_invalid",
+                    normalize_master_geo_url,
+                )?,
+            )),
+            PUBLIC_MASTER_LOCATION_KEY => updates.push((
+                PUBLIC_MASTER_LOCATION_KEY,
+                if validate_bool("公开主控位置开关", value)? {
+                    "1".to_string()
+                } else {
+                    "0".to_string()
+                },
+            )),
             AGENT_BASE_URL_KEY => {
                 updates.push((AGENT_BASE_URL_KEY, validate_public_base_url(value)?))
             }
@@ -1495,15 +1636,23 @@ pub async fn update(
     )
     .await;
 
-    // 公开页缓存 30 秒：这两项直接改变公开响应，保存后立刻失效，
-    // 避免管理员刚关掉费用展示、公开页还能看到旧值。
-    if changed_keys
-        .iter()
-        .any(|key| matches!(*key, PUBLIC_STATUS_ENABLED_KEY | PUBLIC_BILLING_VISIBLE_KEY))
-    {
+    // 公开页缓存 30 秒：这些项直接改变公开响应，保存后立刻失效，
+    // 避免管理员刚关掉费用展示、公开页还能看到旧值。主控位置相关键全清，
+    // 因为 override/auto/url 任一变化都可能改变有效国家。
+    if changed_keys.iter().any(|key| {
+        matches!(
+            *key,
+            PUBLIC_STATUS_ENABLED_KEY
+                | PUBLIC_BILLING_VISIBLE_KEY
+                | MASTER_COUNTRY_OVERRIDE_KEY
+                | MASTER_COUNTRY_DETECTED_KEY
+                | MASTER_GEO_AUTO_KEY
+                | MASTER_GEO_URL_KEY
+                | PUBLIC_MASTER_LOCATION_KEY
+        )
+    }) {
         state.public_status.clear();
     }
-
     // 秘密仍解不开时也返回 200：非秘密键已经保存成功，前端可以用 warning
     // 提示管理员「哪些键需要重填」，而不是把整次保存吞成 400。
     let settings = load(&state.db).await;
@@ -1986,6 +2135,52 @@ pub fn normalize_announcement_level(raw: &str) -> Result<String, String> {
                 .to_string(),
         ),
     }
+}
+
+/// 主控所在国家/地区代码：ISO 3166-1 alpha-2，统一存大写。
+///
+/// - 空串（含纯空白）= 未设置，合法；
+/// - 非空必须是 **2 位 ASCII 字母**，大小写都接受（`jp` → `JP`）。
+///
+/// 刻意不枚举真实国家代码：ISO 列表会更新，而且这里只是展示用的标记，
+/// 不是鉴权/调度输入；把「是不是真实国家」写死只会误伤新代码。
+pub fn normalize_master_country_code(raw: &str) -> Result<String, String> {
+    let value = raw.trim();
+    if value.is_empty() {
+        return Ok(String::new());
+    }
+    let valid = value.chars().count() == 2
+        && value
+            .chars()
+            .all(|character| character.is_ascii_alphabetic());
+    if !valid {
+        return Err(
+            "主控国家/地区代码必须是 2 位字母（ISO 3166-1 alpha-2）/ The master country code must be two ASCII letters (ISO 3166-1 alpha-2)"
+                .to_string(),
+        );
+    }
+    Ok(value.to_ascii_uppercase())
+}
+
+/// 主控位置自动探测端点：空串 = 用内置默认地址；非空必须是合法 `https://`。
+///
+/// 复用 [`normalize_contact_url`] 的主机/端口/凭据校验，只把错误文案换成
+/// 这个字段自己的名字。拒绝 `http://` 是本字段的硬约束：探测会带主控的
+/// 出站 IP，明文 HTTP 会让路径上的任何一跳看到响应内容（含 `loc`）。
+pub fn normalize_master_geo_url(raw: &str) -> Result<String, String> {
+    let value = raw.trim();
+    if value.is_empty() {
+        return Ok(String::new());
+    }
+    if value.chars().count() > MAX_MASTER_GEO_URL_CHARS {
+        return Err(format!(
+            "主控位置探测地址最多 {MAX_MASTER_GEO_URL_CHARS} 个字符 / Master geo URL must be at most {MAX_MASTER_GEO_URL_CHARS} characters"
+        ));
+    }
+    normalize_contact_url(value).map_err(|_| {
+        "主控位置探测地址必须是合法的 https:// 地址 / Master geo URL must be a valid https:// URL"
+            .to_string()
+    })
 }
 
 fn normalize_alert_events(raw: &str) -> Result<String, String> {
@@ -2984,6 +3179,352 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(load(&state.db).await.public_billing_visible, 1);
+    }
+
+    /// 人工主控国家代码：默认空串；大小写归一为大写；只接受 2 位字母；
+    /// 空串与 `null` 都表示清空；手工改坏的值读取时回落空串。
+    #[tokio::test]
+    async fn master_country_override_normalizes_case_validates_and_clears() {
+        let (app, state, admin, _bob) = setup().await;
+
+        let (_, _, body) = request(&app, Some(&admin), Method::GET, "/api/v1/settings", None).await;
+        assert_eq!(body["items"]["master_country_override"], "", "默认未设置");
+
+        for (input, expected) in [(" jp ", "JP"), ("DE", "DE"), ("fr", "FR")] {
+            let (status, _, body) = request(
+                &app,
+                Some(&admin),
+                Method::PATCH,
+                "/api/v1/settings",
+                Some(json!({ "master_country_override": input })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            assert_eq!(
+                body["items"]["master_country_override"], expected,
+                "输入 {input:?} 必须归一为大写"
+            );
+        }
+
+        for bad in [
+            json!("J"),
+            json!("JPN"),
+            json!("J1"),
+            json!("1A"),
+            json!("日本"),
+            json!(12),
+            json!(true),
+        ] {
+            let (status, _, body) = request(
+                &app,
+                Some(&admin),
+                Method::PATCH,
+                "/api/v1/settings",
+                Some(json!({ "master_country_override": bad.clone() })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "payload: {bad}");
+            assert!(
+                body["error"].as_str().unwrap().contains("主控"),
+                "错误信息要指出字段：{body}"
+            );
+            assert_eq!(
+                load(&state.db).await.master_country_override,
+                "FR",
+                "非法请求不能改动已保存的值"
+            );
+        }
+
+        // 空串清空。
+        let (status, _, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            "/api/v1/settings",
+            Some(json!({ "master_country_override": "" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["items"]["master_country_override"], "");
+
+        // 重新配置后，`null` 同样表示清空（与公开联系方式同口径）。
+        let (status, _, _) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            "/api/v1/settings",
+            Some(json!({ "master_country_override": "cn" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let (status, _, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            "/api/v1/settings",
+            Some(json!({ "master_country_override": null })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["items"]["master_country_override"], "");
+
+        // 手工改坏（绕过接口）：读取回落空串，小写的存量值则归一。
+        repo::settings::set(&state.db.pool, "master_country_override", "bad")
+            .await
+            .unwrap();
+        assert_eq!(load(&state.db).await.master_country_override, "");
+        repo::settings::set(&state.db.pool, "master_country_override", "gb")
+            .await
+            .unwrap();
+        assert_eq!(load(&state.db).await.master_country_override, "GB");
+    }
+
+    /// 自动探测开关：默认 `true`；只接受 JSON 布尔值；手工改坏回落 `true`。
+    #[tokio::test]
+    async fn master_geo_auto_defaults_true_and_accepts_bool() {
+        let (app, state, admin, _bob) = setup().await;
+
+        let (_, _, body) = request(&app, Some(&admin), Method::GET, "/api/v1/settings", None).await;
+        assert_eq!(body["items"]["master_geo_auto"], true, "自动探测默认开启");
+
+        for ok in [false, true] {
+            let (status, _, body) = request(
+                &app,
+                Some(&admin),
+                Method::PATCH,
+                "/api/v1/settings",
+                Some(json!({ "master_geo_auto": ok })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            assert_eq!(body["items"]["master_geo_auto"], ok);
+        }
+
+        for bad in [json!(1), json!(0), json!("true"), json!(null)] {
+            let (status, _, body) = request(
+                &app,
+                Some(&admin),
+                Method::PATCH,
+                "/api/v1/settings",
+                Some(json!({ "master_geo_auto": bad.clone() })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "payload: {bad}");
+            assert!(
+                body["error"].as_str().unwrap().contains("自动探测"),
+                "错误信息要指出字段：{body}"
+            );
+        }
+
+        // 手工改坏：默认 true，不能因为一个坏键让设置页整体打不开。
+        repo::settings::set(&state.db.pool, "master_geo_auto", "maybe")
+            .await
+            .unwrap();
+        assert!(load(&state.db).await.master_geo_auto);
+        repo::settings::set(&state.db.pool, "master_geo_auto", "0")
+            .await
+            .unwrap();
+        assert!(!load(&state.db).await.master_geo_auto);
+        repo::settings::set(&state.db.pool, "master_geo_auto", "1")
+            .await
+            .unwrap();
+        assert!(load(&state.db).await.master_geo_auto);
+    }
+
+    /// 探测端点：空 = 用默认地址；非空只接受合法 https；空串 / null 可清空。
+    #[tokio::test]
+    async fn master_geo_url_accepts_empty_or_https_only() {
+        let (app, state, admin, _bob) = setup().await;
+
+        let (_, _, body) = request(&app, Some(&admin), Method::GET, "/api/v1/settings", None).await;
+        assert_eq!(body["items"]["master_geo_url"], "", "默认用内置端点");
+
+        let (status, _, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            "/api/v1/settings",
+            Some(json!({ "master_geo_url": "  https://geo.example.test/trace  " })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(
+            body["items"]["master_geo_url"], "https://geo.example.test/trace",
+            "地址要 trim"
+        );
+
+        // 空串与 null 都表示恢复默认端点。
+        let (status, _, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            "/api/v1/settings",
+            Some(json!({ "master_geo_url": "" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["items"]["master_geo_url"], "");
+
+        let (status, _, _) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            "/api/v1/settings",
+            Some(json!({ "master_geo_url": "https://geo.example.test/trace" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let (status, _, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            "/api/v1/settings",
+            Some(json!({ "master_geo_url": null })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["items"]["master_geo_url"], "");
+
+        for bad in [
+            json!("http://geo.example.test/trace"),
+            json!("ftp://geo.example.test/trace"),
+            json!("geo.example.test/trace"),
+            json!("https://"),
+            json!("https://user:pass@geo.example.test/trace"),
+            json!(12),
+            json!(true),
+        ] {
+            let (status, _, body) = request(
+                &app,
+                Some(&admin),
+                Method::PATCH,
+                "/api/v1/settings",
+                Some(json!({ "master_geo_url": bad.clone() })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "payload: {bad}");
+            assert!(
+                body["error"].as_str().unwrap().contains("探测地址"),
+                "错误信息要指出字段：{body}"
+            );
+        }
+
+        // 手工改坏：读取回落默认端点，不会把非法地址交给后台任务。
+        repo::settings::set(&state.db.pool, "master_geo_url", "http://bad.test/trace")
+            .await
+            .unwrap();
+        assert_eq!(load(&state.db).await.master_geo_url, "");
+    }
+
+    /// `master_country_detected` 是只读字段：PATCH 被拒绝，GET 能回显
+    /// 后台写入的值；小写存量值读取时归一。
+    #[tokio::test]
+    async fn master_country_detected_is_read_only_and_persisted() {
+        let (app, state, admin, _bob) = setup().await;
+
+        let (status, _, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            "/api/v1/settings",
+            Some(json!({ "master_country_detected": "US" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(load(&state.db).await.master_country_detected, "");
+
+        // 后台探测直接写库（模拟 run_round）；GET 能看到结果。
+        repo::settings::set(&state.db.pool, "master_country_detected", "jp")
+            .await
+            .unwrap();
+        assert_eq!(load(&state.db).await.master_country_detected, "JP");
+        let (status, _, body) =
+            request(&app, Some(&admin), Method::GET, "/api/v1/settings", None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["items"]["master_country_detected"], "JP");
+    }
+
+    /// 有效国家：人工 override 优先，清空后回退自动探测结果。
+    #[test]
+    fn effective_master_country_prefers_override_then_detected() {
+        let mut settings = Settings::default();
+        assert_eq!(settings.effective_master_country_code(), None);
+
+        settings.master_country_detected = "JP".to_string();
+        assert_eq!(settings.effective_master_country_code(), Some("JP"));
+
+        settings.master_country_override = "DE".to_string();
+        assert_eq!(
+            settings.effective_master_country_code(),
+            Some("DE"),
+            "人工设置必须压过自动探测"
+        );
+
+        settings.master_country_override.clear();
+        assert_eq!(
+            settings.effective_master_country_code(),
+            Some("JP"),
+            "清空人工设置后回退到探测结果"
+        );
+
+        settings.master_country_detected.clear();
+        assert_eq!(settings.effective_master_country_code(), None);
+    }
+
+    /// 公开主控位置：默认 `false`（安全默认）；只接受 JSON 布尔值；
+    /// 手工改坏回落 `false`。
+    #[tokio::test]
+    async fn public_master_location_defaults_to_false_and_accepts_bool() {
+        let (app, state, admin, _bob) = setup().await;
+
+        let (_, _, body) = request(&app, Some(&admin), Method::GET, "/api/v1/settings", None).await;
+        assert_eq!(
+            body["items"]["public_master_location"], false,
+            "默认不公开主控位置"
+        );
+
+        for ok in [true, false] {
+            let (status, _, body) = request(
+                &app,
+                Some(&admin),
+                Method::PATCH,
+                "/api/v1/settings",
+                Some(json!({ "public_master_location": ok })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            assert_eq!(body["items"]["public_master_location"], ok);
+        }
+
+        for bad in [json!(1), json!(0), json!("true"), json!(null)] {
+            let (status, _, body) = request(
+                &app,
+                Some(&admin),
+                Method::PATCH,
+                "/api/v1/settings",
+                Some(json!({ "public_master_location": bad.clone() })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "payload: {bad}");
+            assert!(
+                body["error"].as_str().unwrap().contains("公开主控位置"),
+                "错误信息要指出字段：{body}"
+            );
+        }
+
+        // 手工改坏：默认 false，不能因为一个坏键让设置页整体打不开。
+        repo::settings::set(&state.db.pool, "public_master_location", "yes")
+            .await
+            .unwrap();
+        assert!(!load(&state.db).await.public_master_location);
+        repo::settings::set(&state.db.pool, "public_master_location", "1")
+            .await
+            .unwrap();
+        assert!(load(&state.db).await.public_master_location);
+        repo::settings::set(&state.db.pool, "public_master_location", "0")
+            .await
+            .unwrap();
+        assert!(!load(&state.db).await.public_master_location);
     }
 
     /// 异地备份：默认值、地址规范化、密码不回显、留空保持不变。

@@ -1420,6 +1420,12 @@ pub struct PublicSummary {
     pub nodes_total: i64,
     pub traffic_today: i64,
     pub traffic_month: i64,
+    /// 主控所在国家/地区代码（ISO 3166-1 alpha-2，大写）；未公开/未配置为 `None`。
+    ///
+    /// 由主控按 `settings.public_master_location` 与有效国家
+    /// （`master_country_override` 优先，否则 `master_country_detected`）填充：
+    /// 开关关闭时恒为 `None`，即使数据库里已经配置/探测到代码也不泄漏。
+    pub master_country_code: Option<String>,
 }
 
 /// 一条服务器采样（调度器每 5 分钟写一行）。

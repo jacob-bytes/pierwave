@@ -183,6 +183,8 @@ struct PublicStatus {
     /// 一律是 `null`，读者必须靠这个字段区分「不公开」与「没配置」；
     /// `false` 时这些字段的 `null` 只表示管理员没填。
     billing_hidden: bool,
+    /// `master_country_code` 仅当 `public_master_location = true` 且有效国家
+    /// （人工 override 或自动探测）非空时有值；否则 `null`（默认不公开）。
     summary: PublicSummary,
     servers: Vec<PublicServer>,
     /// 按 `servers.group_name` 聚合；未分组是 `name: null`，按名称升序。
@@ -342,6 +344,22 @@ pub async fn detail(
     Ok(Json(json!({ "server": server, "series_24h": series })))
 }
 
+/// 主控国家代码在公开页的取值：**只有**开关打开且确实有有效国家才返回。
+///
+/// 有效国家 = 人工 override 非空 ? override : 自动探测结果（见
+/// [`crate::routes::settings::Settings::effective_master_country_code`]）。
+/// `public_master_location` 默认 `false`：主控/面板所在国家是攻击者做社工与
+/// 定向扫描的第一手信息，而探针页匿名可读。两者都为空时返回 `None`，
+/// 前端显示 `null`，不编造「未知国家」。
+fn public_master_country_code(settings: &crate::routes::settings::Settings) -> Option<String> {
+    if !settings.public_master_location {
+        return None;
+    }
+    settings
+        .effective_master_country_code()
+        .map(str::to_ascii_uppercase)
+}
+
 /// 一次聚合出「列表响应 + 每台服务器的 24h 趋势」，两者一起缓存。
 ///
 /// 除了 `series_24h` 的位置，聚合逻辑与拆分前完全一致：所有查询仍是跨服务器
@@ -352,7 +370,9 @@ async fn build_snapshot(
 ) -> AppResult<PublicStatusSnapshot> {
     let now = repo::now();
     let billing_hidden = settings.public_billing_visible == 0;
-    let summary = repo::stats::public_summary(&state.db.pool, now).await?;
+    let mut summary = repo::stats::public_summary(&state.db.pool, now).await?;
+    // 只在这一处决定是否公开：summary 的其它数字全部来自白名单聚合。
+    summary.master_country_code = public_master_country_code(settings);
     // 白名单：只有 public_visible = 1 的服务器进入公开响应。汇总与 series
     // 在仓储层用同一个条件过滤，groups 由这里的可见集合累加，三处不会错位。
     let servers = repo::servers::list(&state.db.pool)
@@ -3154,6 +3174,183 @@ mod tests {
         assert_eq!(body["servers"][0]["billing_cycle_count"], 1, "{body}");
         assert_eq!(body["servers"][0]["billing_cycle_unit"], "month", "{body}");
         assert_eq!(body["servers"][0]["billing_cycle"], "monthly", "{body}");
+    }
+
+    /// 主控国家：有效值 = override 非空 ? override : detected；只有
+    /// `public_master_location = true` 且有效值非空才输出，否则一律 `null`。
+    #[tokio::test]
+    async fn master_country_code_in_summary_requires_public_master_location() {
+        let (app, state) = setup().await;
+
+        // 全新实例：未配置、未探测 + 开关默认 false → null。
+        let (status, body, raw) = get(&app, "/api/v1/public/status").await;
+        assert_eq!(status, StatusCode::OK, "{raw}");
+        assert!(
+            body["summary"]["master_country_code"].is_null(),
+            "默认未配置必须为 null：{raw}"
+        );
+
+        // 探测到了国家、开关保持默认 false → null（不泄漏）。
+        repo::settings::set(&state.db.pool, "master_country_detected", "jp")
+            .await
+            .unwrap();
+        state.public_status.clear();
+        let (status, body, raw) = get(&app, "/api/v1/public/status").await;
+        assert_eq!(status, StatusCode::OK, "{raw}");
+        assert!(
+            body["summary"]["master_country_code"].is_null(),
+            "开关关闭时已探测到的国家也不许出现：{raw}"
+        );
+
+        // 打开开关：自动探测结果（小写存量归一）出现在 summary。
+        repo::settings::set(&state.db.pool, "public_master_location", "1")
+            .await
+            .unwrap();
+        state.public_status.clear();
+        let (status, body, raw) = get(&app, "/api/v1/public/status").await;
+        assert_eq!(status, StatusCode::OK, "{raw}");
+        assert_eq!(body["summary"]["master_country_code"], "JP", "{raw}");
+
+        // 人工 override 优先于自动探测。
+        repo::settings::set(&state.db.pool, "master_country_override", "de")
+            .await
+            .unwrap();
+        state.public_status.clear();
+        let (status, body, raw) = get(&app, "/api/v1/public/status").await;
+        assert_eq!(status, StatusCode::OK, "{raw}");
+        assert_eq!(
+            body["summary"]["master_country_code"], "DE",
+            "人工设置必须压过自动探测：{raw}"
+        );
+
+        // 清空 override：回退到最近一次探测结果，而不是 null。
+        repo::settings::set(&state.db.pool, "master_country_override", "")
+            .await
+            .unwrap();
+        state.public_status.clear();
+        let (status, body, raw) = get(&app, "/api/v1/public/status").await;
+        assert_eq!(status, StatusCode::OK, "{raw}");
+        assert_eq!(body["summary"]["master_country_code"], "JP", "{raw}");
+
+        // 关掉开关：立即回到 null。
+        repo::settings::set(&state.db.pool, "public_master_location", "0")
+            .await
+            .unwrap();
+        state.public_status.clear();
+        let (status, body, raw) = get(&app, "/api/v1/public/status").await;
+        assert_eq!(status, StatusCode::OK, "{raw}");
+        assert!(
+            body["summary"]["master_country_code"].is_null(),
+            "关闭开关后必须恢复 null：{raw}"
+        );
+
+        // 开关打开但 override 与 detected 都为空 → null，不编造国家。
+        repo::settings::set(&state.db.pool, "public_master_location", "1")
+            .await
+            .unwrap();
+        repo::settings::set(&state.db.pool, "master_country_detected", "")
+            .await
+            .unwrap();
+        state.public_status.clear();
+        let (status, body, raw) = get(&app, "/api/v1/public/status").await;
+        assert_eq!(status, StatusCode::OK, "{raw}");
+        assert!(
+            body["summary"]["master_country_code"].is_null(),
+            "未配置且未探测到必须为 null：{raw}"
+        );
+
+        // 探测结果更新后摘要跟随。
+        repo::settings::set(&state.db.pool, "master_country_detected", "us")
+            .await
+            .unwrap();
+        state.public_status.clear();
+        let (status, body, raw) = get(&app, "/api/v1/public/status").await;
+        assert_eq!(status, StatusCode::OK, "{raw}");
+        assert_eq!(body["summary"]["master_country_code"], "US", "{raw}");
+    }
+
+    /// 公开响应只带白名单字段：其它设置（Token、Webhook、联系方式、公告、
+    /// 内网地址）与未公开的主控国家都绝不能出现在任何位置。
+    #[tokio::test]
+    async fn public_summary_does_not_leak_other_settings() {
+        let (app, state) = setup().await;
+        const CANARIES: &[&str] = &[
+            "canary-telegram-token",
+            "canary-chat-id",
+            "canary-webhook",
+            "canary-contact@example.test",
+            "canary-announcement",
+            "internal.example.test",
+            "canary-webdav-password",
+        ];
+        for (key, value) in [
+            ("telegram_bot_token", "canary-telegram-token"),
+            ("telegram_chat_id", "canary-chat-id"),
+            ("webhook_url", "https://hooks.example.test/canary-webhook"),
+            ("contact_email", "canary-contact@example.test"),
+            ("announcement", "canary-announcement"),
+            ("agent_base_url", "https://internal.example.test"),
+            ("backup_webdav_password", "canary-webdav-password"),
+            // 主控国家已探测但未公开：值本身也是敏感信息。
+            ("master_country_detected", "ZZ"),
+        ] {
+            repo::settings::set(&state.db.pool, key, value)
+                .await
+                .unwrap();
+        }
+        state.public_status.clear();
+
+        let (status, body, raw) = get(&app, "/api/v1/public/status").await;
+        assert_eq!(status, StatusCode::OK, "{raw}");
+        assert_no_forbidden_keys(&body);
+
+        // 摘要只允许白名单键，不能因为新增字段顺手塞进设置。
+        let mut summary_keys: Vec<&str> = body["summary"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        summary_keys.sort_unstable();
+        assert_eq!(
+            summary_keys,
+            vec![
+                "master_country_code",
+                "nodes_total",
+                "servers_online",
+                "servers_total",
+                "traffic_month",
+                "traffic_today",
+            ],
+            "{raw}"
+        );
+
+        // 顶层形状也必须保持白名单。
+        let mut top_keys: Vec<&str> = body
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        top_keys.sort_unstable();
+        assert_eq!(
+            top_keys,
+            vec![
+                "billing_hidden",
+                "generated_at",
+                "groups",
+                "panel_name",
+                "series",
+                "servers",
+                "summary",
+            ],
+            "{raw}"
+        );
+
+        for canary in CANARIES {
+            assert!(!raw.contains(canary), "公开响应泄漏了设置 {canary}：{raw}");
+        }
+        assert!(!raw.contains("\"ZZ\""), "未公开的主控国家泄漏了：{raw}");
     }
 
     /// 白名单必须同时作用于 servers / groups / summary / series，不能只藏列表：

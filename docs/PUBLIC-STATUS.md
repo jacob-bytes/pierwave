@@ -101,6 +101,137 @@ single server appears; `public_billing_visible` hides the billing fields
 globally. Both settings are applied before the 30s response cache (and writes
 flush it), so changes take effect immediately.
 
+### 主控位置（手动 + 自动探测）/ Master location (manual + auto-detect)
+
+公开响应的 `summary.master_country_code` 用来声明**主控面板自己**所在的国家/地区
+（不是某台被探针服务器）。它是 `string | null`，ISO 3166-1 alpha-2，统一大写。
+
+**有效国家 = `master_country_override` 非空 ? override : `master_country_detected`。**
+
+```jsonc
+"summary": {
+  "servers_total": 3, "servers_online": 2, "nodes_total": 7,
+  "traffic_today": 123456789, "traffic_month": 9876543210,
+  "master_country_code": "JP"   // 未公开或有效国家为空时是 null
+}
+```
+
+| `public_master_location` | 有效国家 | `summary.master_country_code` |
+|---|---|---|
+| `false`（默认） | 任意值（含已配置/已探测） | `null` |
+| `true` | 空（override 与 detected 都为空） | `null` |
+| `true` | `"JP"` / `"jp"`（读归一大写） | `"JP"` |
+
+#### 设置字段 / Settings fields
+
+| key | 默认 | 读写 | 说明 |
+|---|---|---|---|
+| `master_country_override` | `""` | 读写 | 人工指定的 ISO 3166-1 alpha-2；只收 2 位字母，读归一大写；空串 = 未设置。 |
+| `master_country_detected` | `""` | **只读** | 后台自动探测的结果；持久化在 `settings` 表，重启/升级/恢复备份后保留。PATCH 会被当作未知键拒绝（`400 settings.unknown_key`），客户端不能伪造。 |
+| `master_geo_auto` | `true` | 读写 | 是否允许后台任务发起出站探测；`false` 时**完全不发请求**，已探测到的值保留。 |
+| `master_geo_url` | `""` | 读写 | 自定义 trace 端点；空 = 内置默认地址；只接受 `https://`。 |
+| `public_master_location` | `false` | 读写 | 是否在公开页暴露有效国家；默认关闭。 |
+
+`GET /api/v1/settings` 同时回显这五项。前端可直接显示「有效国家 =
+`master_country_override || master_country_detected`」，并据此区分「未配置」
+「已探测但未公开」「已公开」三种状态；`master_country_detected` 不要做成可编辑
+输入框。
+
+#### 自动探测 / Auto-detection
+
+- **时机**：主控启动时探测一次，之后每 24 小时一次。探测在后台任务里执行，
+  **不阻塞启动，也不阻塞任何 HTTP 请求**。
+- **请求**：只发**一次** `GET`，默认端点是
+  `https://www.cloudflare.com/cdn-cgi/trace`（纯文本，响应形如 `loc=JP`）。
+  只带固定的 `User-Agent` / `Accept: text/plain` 等 HTTP 必需请求头，
+  **不发送任何本机信息、面板名、用户数据或凭据**。
+- **超时**：`curl --connect-timeout 5 --max-time 5`；响应体沿用 16 MiB 出站上限。
+- **解析**：只认行首 `loc=XX`（忽略前后空白），`XX` 必须是 2 位 ASCII 字母，
+  统一大写；`colo=HKG` 之类不会误当国家。
+- **失败保留旧值**：超时、离线、非 2xx、响应里没有合法 `loc=XX` 都只记 `warn`，
+  **不覆盖**上一次成功的 `master_country_detected`（不会变成空或 `null`）。
+- **手动优先**：`master_country_override` 非空时公开页用它；探测**不会**因为
+  override 存在而停止，这样清空 override 后立即回退到最近一次探测结果，而不是
+  等下一轮 24 小时。
+- **关闭探测**：`master_geo_auto = false` 时后台任务不发起任何请求，已有的
+  detected 值保留（仍可作为 override 清空后的回退）。
+- **自定义端点**：`master_geo_url` 只接受合法 `https://` 地址（拒绝 `http://`、
+  凭据、坏端口）；保存时校验，库里的坏值读取时回落到默认端点。
+- **持久化**：`master_country_detected` 是普通 `settings` key/value（不是内存
+  缓存），主控重启、升级、恢复备份后都保留；不需要迁移。探测成功且值变化时
+  写库并清空公开页 30 秒快照，公开页立即看到新值。
+
+#### 为什么默认不公开 / Why the default is off
+
+探针页是匿名可读的，而主控/面板所在国家是攻击者做社工、定向钓鱼、扫描与合规
+判断的第一手信息。公开它是**管理员的显式选择**，不是默认行为；默认关闭时即使
+数据库里已经保存了国家代码，响应里也只会是 `null`，不是「配了但前端不画」——
+隐藏发生在服务端。
+
+#### 如何配置 / How to configure
+
+```http
+PATCH /api/v1/settings
+{ "master_country_override": "jp", "public_master_location": true }
+// 或者只开自动探测：
+PATCH /api/v1/settings
+{ "master_geo_auto": true, "public_master_location": true }
+// 清空人工值，回退到自动探测：
+PATCH /api/v1/settings
+{ "master_country_override": "" }
+
+GET /api/v1/settings
+-> { "items": {
+       "master_country_override": "JP",   // 大写；空串 = 未设置
+       "master_country_detected": "DE",   // 只读；自动探测结果
+       "master_geo_auto": true,
+       "master_geo_url": "",
+       "public_master_location": true,    // 默认 false
+       /* ...其它设置... */ } }
+```
+
+- `master_country_override` 只接受 **2 位字母**，大小写都收，落库统一大写；
+  空串或 `null` 表示清空/未设置；非法值 `400 settings.master_country_override_invalid`。
+  `master_country_detected` 由后台写入、读取时同样归一，但 PATCH 不接受。
+- `master_geo_auto` / `public_master_location` 只接受 JSON 布尔值；
+  `master_geo_url` 非法值 `400 settings.master_geo_url_invalid`。
+- 五项都在设置白名单里，走 `settings` 表 key/value，**不需要迁移**。
+- 保存其中任一相关项都会清空公开页 30 秒缓存，改动立即生效。
+- 它只影响 `summary`，不参与鉴权、调度、服务器筛选或订阅；公开响应仍然只有
+  白名单字段，其它设置（Token、Webhook、联系方式、公告、内网地址）不会因为
+  新增这些字段而出现在任何位置。
+
+English: `summary.master_country_code` describes the country of the **master
+panel itself** (`string | null`, ISO 3166-1 alpha-2, uppercase). The effective
+country is `master_country_override` when non-empty, otherwise
+`master_country_detected`; it is emitted only when `public_master_location` is
+`true` and the effective country is non-empty, and is `null` otherwise.
+
+The five settings are `master_country_override` (manual, writable, two ASCII
+letters, case-insensitive, stored uppercase, `""`/`null` clears),
+`master_country_detected` (auto, **read-only**, persisted in the `settings`
+key/value table so it survives restarts/upgrades/restores),
+`master_geo_auto` (boolean, default `true`), `master_geo_url` (custom `https://`
+trace endpoint, empty means the built-in
+`https://www.cloudflare.com/cdn-cgi/trace`), and `public_master_location`
+(boolean, default `false`). `PATCH` rejects `master_country_detected` as an
+unknown key.
+
+Auto-detection runs once at startup and every 24 hours in a background task. It
+issues exactly **one** `GET` (5-second connect/total timeout) and parses the
+`loc=XX` line; it sends no local, panel, user or credential data. A timeout,
+offline network, non-2xx response, or missing/invalid `loc` keeps the previous
+detected value and only logs a warning. The manual override always wins, but
+probing continues while an override is set so clearing it falls back to the most
+recent detection immediately. `master_geo_auto = false` suppresses all outbound
+requests and keeps the last detected value. A successful, changed detection is
+written to `settings` and flushes the public snapshot cache. The default is
+`false` for exposure because the probe page is anonymous while the panel's
+country is security-relevant information (jurisdiction, targeted phishing,
+scanning); hiding happens on the server, so the value never appears in the JSON
+while the switch is off. None of these keys need a migration, and none of them
+appear in the public response outside `summary`.
+
 ### 每台服务器的白名单 / Per-server allow-list
 
 - `servers.public_visible = 0` 的服务器**同时**从 `servers`、`groups`、
@@ -826,7 +957,8 @@ are pruned on write.
   "generated_at": 1763703499,
   "billing_hidden": false,
   "summary": { "servers_total": 3, "servers_online": 2, "nodes_total": 7,
-               "traffic_today": 123456789, "traffic_month": 9876543210 },
+               "traffic_today": 123456789, "traffic_month": 9876543210,
+               "master_country_code": "JP" },
   "servers": [{
     "id": "6f1c...",
     "name": "香港-01",

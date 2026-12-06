@@ -934,6 +934,22 @@ GET /api/v1/public/status
   `paid_until` / `price_cents` / `currency` / `billing_cycle_count` /
   `billing_cycle_unit` / `billing_cycle` 全部为 `null`，
   响应顶层 `billing_hidden = true`；为 1 时是 `false`；
+- 主控位置分为「人工 override + 自动探测」：
+  - `master_country_override`（默认空 = 未设置，人工，ISO 3166-1 alpha-2，
+    只收 2 位字母、读归一大写，空串 / `null` 可清空）；
+  - `master_country_detected`（自动探测结果，**只读**，持久化在 `settings`
+    表，重启 / 升级 / 恢复备份后保留）；
+  - `master_geo_auto`（默认 true）控制后台是否发起出站探测；关闭后完全不请求；
+  - `master_geo_url`（默认空 = 内置端点）自定义 trace 地址，只接受 https；
+  - 有效国家 = override 非空 ? override : detected；
+- 设置项 `public_master_location`（默认 **false**）控制是否在公开页
+  `summary.master_country_code` 暴露有效国家：关闭时即使已配置/已探测也返回
+  `null`，打开且有效国家非空才返回大写代码。默认关闭是因为面板所在国家属于
+  安全信息，探针页又是匿名可读的；`GET|PATCH /api/v1/settings` 同时带出上述
+  五个字段。自动探测启动时一次、之后每 24 小时一次，只发一次 `GET` 到
+  `https://www.cloudflare.com/cdn-cgi/trace` 并解析 `loc=XX`，5 秒超时；失败
+  保留上次结果，不发送本机/用户数据。
+  详见 [PUBLIC-STATUS.md](PUBLIC-STATUS.md)；
 - 列表**不返回**逐台 `series_24h`：它拆到
   `GET /api/v1/public/status/{id}`（`{ server, series_24h }`），未知 id 与被
   隐藏服务器统一 404 `public_status.not_found`；1000 台时列表因此从 2.9 MB
@@ -949,6 +965,17 @@ whitelist-hidden servers both returning `404 public_status.not_found`. At 1000
 servers the list drops from 2.9 MB to 2.0 MB. All JSON responses are gzipped
 (`Content-Encoding: gzip` + `Vary: Accept-Encoding`); already-compressed agent
 binaries are skipped. The list and detail share one 30-second snapshot cache.
+`summary.master_country_code` exposes the master panel's own country (ISO
+3166-1 alpha-2, uppercase) only when `public_master_location = true` and the
+effective country is non-empty. The effective country is
+`master_country_override` when set, otherwise the read-only
+`master_country_detected` value persisted in `settings`. `master_geo_auto`
+(default `true`) controls a background probe that runs at startup and every
+24 hours, issues one `GET` to `https://www.cloudflare.com/cdn-cgi/trace`, parses
+`loc=XX` with a 5-second timeout, and keeps the previous value on failure;
+`master_geo_url` may override the endpoint with an https URL. The exposure
+default is `false` because the panel's location is security-relevant and the
+probe page is anonymous.
 
 ### 前端
 
