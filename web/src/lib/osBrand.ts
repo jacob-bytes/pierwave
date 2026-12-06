@@ -18,6 +18,8 @@ export type OsBrandKind =
   | "rocky"
   | "alma"
   | "fedora"
+  | "opensuse"
+  | "redhat"
   | "windows"
   | "macos"
   | "unknown";
@@ -59,7 +61,9 @@ const OS_BRANDS: readonly OsBrandDefinition[] = [
   { kind: "centos", color: "#932279", initial: "C", match: /\bcentos\b/ },
   { kind: "rocky", color: "#10B981", initial: "R", match: /\brocky\b/ },
   { kind: "alma", color: "#0B6E99", initial: "A", match: /\balma(?:linux)?\b/ },
-  { kind: "fedora", color: "#294172", initial: "F", match: /\bfedora\b/ },
+  { kind: "fedora", color: "#51A2DA", initial: "F", match: /\bfedora\b/ },
+  { kind: "opensuse", color: "#73BA25", initial: "S", match: /\bopensuse\b|\bleap\b/ },
+  { kind: "redhat", color: "#EE0000", initial: "R", match: /\bred hat\b|\brhel\b/ },
   {
     kind: "windows",
     color: "#0078D4",

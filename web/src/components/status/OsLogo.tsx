@@ -1,14 +1,17 @@
+import type { CSSProperties } from "react";
 import { TerminalIcon } from "lucide-react";
-import { osBrand, type OsBrand } from "@/lib/osBrand";
+import { osBrand } from "@/lib/osBrand";
+import { OS_ICONS, type OsIconKind } from "@/lib/osLogos";
 import { cn } from "@/lib/utils";
 
 /**
  * 14px 的发行版角标：只在卡片副行的发行版文本前出现。
  *
- * - 装饰性图形，`aria-hidden`（同一行已经有发行版文本，读屏不需要再念一遍）；
- * - 固定 `size-3.5`（14px）+ `shrink-0`，文本用 `truncate` 优先让位，
- *   390 下不会把整行顶到卡片外；
- * - 品牌色写在 SVG `fill` / `stroke` 里，不引入全局 token；
+ * - 使用 simple-icons 的品牌路径（内联在 `osLogos.ts`，CC0），
+ *   比手绘示意更接近用户熟悉的发行版标志；
+ * - 装饰性图形，`aria-hidden`（同一行已经有发行版文本）；
+ * - 暗色下把品牌色向白色混 60%，避免 AlmaLinux 黑 / CentOS 深蓝在卡片上消失；
+ * - 固定 `size-3.5` + `shrink-0`，文本 `truncate` 优先让位；
  * - 认不出的发行版画中性 `TerminalIcon`，不编造 logo。
  */
 export function OsLogo({
@@ -37,136 +40,40 @@ export function OsLogo({
           aria-hidden="true"
           className="size-3.5 text-muted-foreground"
         />
+      ) : brand.kind === "windows" ? (
+        <WindowsGlyph />
       ) : (
-        <svg
-          aria-hidden="true"
-          focusable="false"
-          viewBox="0 0 14 14"
-          width="14"
-          height="14"
-          className="size-3.5"
-        >
-          <BrandGlyph brand={brand} />
-        </svg>
+        <BrandGlyph kind={brand.kind as OsIconKind} />
       )}
     </span>
   );
 }
 
-/** 品牌图形；每个分支只画该品牌需要的最小形状。 */
-function BrandGlyph({ brand }: { brand: OsBrand }) {
-  const color = brand.color ?? "currentColor";
+function BrandGlyph({ kind }: { kind: OsIconKind }) {
+  const icon = OS_ICONS[kind];
+  return (
+    <svg
+      aria-hidden="true"
+      focusable="false"
+      viewBox="0 0 24 24"
+      width="14"
+      height="14"
+      className="size-3.5 fill-(--brand) dark:fill-[color-mix(in_oklab,var(--brand)_60%,white)]"
+      style={{ "--brand": `#${icon.hex}` } as CSSProperties}
+    >
+      <path d={icon.path} />
+    </svg>
+  );
+}
 
-  switch (brand.kind) {
-    case "ubuntu":
-      // 橙色圆 + 三个白点（简化 Ubuntu 标志）。
-      return (
-        <>
-          <circle cx="7" cy="7" r="6.4" fill={color} />
-          <circle cx="7" cy="2.7" r="1.15" fill="#fff" />
-          <circle cx="3.3" cy="9.35" r="1.15" fill="#fff" />
-          <circle cx="10.7" cy="9.35" r="1.15" fill="#fff" />
-        </>
-      );
-
-    case "debian":
-      // 红色圆 + 白色螺旋（简化 swirl）。
-      return (
-        <>
-          <circle cx="7" cy="7" r="6.4" fill={color} />
-          <path
-            d="M10.4 4.1c-1.9-1-4.4-.2-5.4 1.7-1 1.9-.2 4.3 1.8 5.3 1.5.8 3.3.5 4.4-.7"
-            fill="none"
-            stroke="#fff"
-            strokeWidth="1.35"
-            strokeLinecap="round"
-          />
-          <path
-            d="M9.2 6.1c-.8-.3-1.7.1-2 .9-.3.8.1 1.6.9 1.9.5.2 1.1.1 1.5-.2"
-            fill="none"
-            stroke="#fff"
-            strokeWidth="1.2"
-            strokeLinecap="round"
-          />
-        </>
-      );
-
-    case "alpine":
-      // 蓝色三角。
-      return <path d="M7 2.4 12.2 11.4H1.8Z" fill={color} />;
-
-    case "arch":
-      // 蓝色 A。
-      return (
-        <>
-          <path
-            d="M3 11.5 7 2.5l4 9"
-            fill="none"
-            stroke={color}
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M4.8 8h4.4"
-            fill="none"
-            stroke={color}
-            strokeWidth="2"
-            strokeLinecap="round"
-          />
-        </>
-      );
-
-    case "centos":
-    case "rocky":
-    case "alma":
-    case "fedora":
-      // 各自品牌色圆形 + 首字母。
-      return (
-        <>
-          <circle cx="7" cy="7" r="6.4" fill={color} />
-          <text
-            x="7"
-            y="10.3"
-            textAnchor="middle"
-            fill="#fff"
-            fontSize="8.5"
-            fontWeight="700"
-            fontFamily="ui-sans-serif, system-ui, sans-serif"
-          >
-            {brand.initial}
-          </text>
-        </>
-      );
-
-    case "windows":
-      // 四格方块（同一 Windows 蓝，避免在 14px 里出现四种色相）。
-      return (
-        <>
-          <rect x="1.7" y="1.7" width="4.8" height="4.8" rx="0.4" fill={color} />
-          <rect x="7.5" y="1.7" width="4.8" height="4.8" rx="0.4" fill={color} />
-          <rect x="1.7" y="7.5" width="4.8" height="4.8" rx="0.4" fill={color} />
-          <rect x="7.5" y="7.5" width="4.8" height="4.8" rx="0.4" fill={color} />
-        </>
-      );
-
-    case "macos":
-      // 灰色圆形底 + 白色苹果剪影。
-      return (
-        <>
-          <circle cx="7" cy="7" r="6.4" fill={color} />
-          <path
-            d="M9.6 7.3c0-1.2.9-1.8 1-1.9-.5-.8-1.4-.9-1.7-.9-.7-.1-1.4.4-1.8.4-.4 0-1-.4-1.6-.4-.8 0-1.6.5-2 1.2-.9 1.5-.2 3.8.6 5 .4.6.9 1.2 1.5 1.2.6 0 .8-.4 1.6-.4.8 0 1 .4 1.6.4.7 0 1.1-.6 1.5-1.2.5-.7.7-1.4.7-1.4-.1 0-1.4-.5-1.4-2Z"
-            fill="#fff"
-          />
-          <path
-            d="M8.2 4.1c.3-.4.6-1 .5-1.6-.5 0-1.1.3-1.5.8-.3.4-.6 1-.5 1.5.6.1 1.2-.3 1.5-.7Z"
-            fill="#fff"
-          />
-        </>
-      );
-
-    case "unknown":
-      return null;
-  }
+/** simple-icons 没有 Windows 图标；四格方块保持中性、不用四种色相。 */
+function WindowsGlyph() {
+  return (
+    <svg aria-hidden="true" focusable="false" viewBox="0 0 14 14" className="size-3.5">
+      <rect x="1.7" y="1.7" width="4.8" height="4.8" rx="0.4" fill="#0078D4" />
+      <rect x="7.5" y="1.7" width="4.8" height="4.8" rx="0.4" fill="#0078D4" />
+      <rect x="1.7" y="7.5" width="4.8" height="4.8" rx="0.4" fill="#0078D4" />
+      <rect x="7.5" y="7.5" width="4.8" height="4.8" rx="0.4" fill="#0078D4" />
+    </svg>
+  );
 }

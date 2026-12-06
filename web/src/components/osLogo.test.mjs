@@ -32,13 +32,15 @@ test("OsLogo is a 14px, decorative, non-shrinking badge", () => {
   // 未知 / 空走中性 TerminalIcon，不画假 logo。
   assert.match(logo, /TerminalIcon/);
   assert.match(logo, /brand\.kind === "unknown"/);
-  // 品牌色只在 SVG 内部，不引用全局 CSS token。
-  assert.doesNotMatch(logo, /var\(--/);
+  // 品牌色通过局部 CSS 变量注入，暗色再向白色混 60%，不落到全局 token。
+  assert.match(logo, /--brand/);
+  assert.match(logo, /color-mix\(in_oklab,var\(--brand\)_60%,white\)/);
   assert.doesNotMatch(logo, /bg-\[#/);
 });
 
 test("every supported brand has its own SVG mark", () => {
   const logo = read("components/status/OsLogo.tsx");
+  const icons = read("lib/osLogos.ts");
   for (const kind of [
     "ubuntu",
     "debian",
@@ -47,17 +49,17 @@ test("every supported brand has its own SVG mark", () => {
     "centos",
     "rocky",
     "alma",
+    "redhat",
     "fedora",
-    "windows",
+    "opensuse",
     "macos",
   ]) {
-    assert.match(logo, new RegExp(`case "${kind}"`), kind);
+    assert.match(icons, new RegExp(`\\b${kind}: \\{`), kind);
   }
-  // Ubuntu：橙色圆 + 三个白点；Debian：红色圆 + swirl；Alpine：三角形。
-  assert.match(logo, /fill=\{color\}/);
-  assert.match(logo, /stroke=\{color\}/);
-  assert.match(logo, /<circle/);
-  assert.match(logo, /<path/);
+  // 品牌 SVG 用 simple-icons 的 path；Windows 因上游缺失保留四格方块。
+  assert.match(logo, /OS_ICONS\[kind\]/);
+  assert.match(logo, /<path d=\{icon\.path\}/);
+  assert.match(logo, /<WindowsGlyph/);
   assert.match(logo, /<rect/);
 });
 
