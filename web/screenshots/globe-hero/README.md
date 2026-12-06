@@ -178,8 +178,10 @@ only, and `aria-label` / tooltips are unchanged.
 | 项目 / Item | 值 / Value |
 |---|---|
 | 地球直径 / globe diameter | 240 × 240 px |
-| 页头高度 / hero height | 240 px（≤240） |
-| KPI 卡片 / KPI card | 1066 × 204 px |
+| 页头高度 / hero height | 240 px（= 240） |
+| KPI 卡片 / KPI card | 1066 × 240 px |
+| 卡片 / 地球底边 / card ↔ globe bottom | 321 / 321 px（差 0） |
+| 卡片→工具栏 / card → toolbar | 16 px（mt-4 = 16） |
 | 页头栅格 / hero grid | 326px 326px 326px 326px + 16px |
 | 第 3 张服务器卡右缘 / 3rd server-card right | 1054 px |
 | 卡片右缘 / card right | 1110 px（= 第 3 张卡 + 56px） |
@@ -189,7 +191,7 @@ only, and `aria-label` / tooltips are unchanged.
 | 渐隐区流量最低对比度 / traffic contrast | 暗 unit 7.13:1 / 亮 unit 5.23:1 |
 | 交界 ±40px 相邻列色差 / seam adjacent-column delta | 暗 1 / 亮 1（≤2） |
 | 顶部口径 / headline counts | 部分节点异常15在线2降级7离线（= 筛选 Tab：全部24 / 在线15 / 离线7 / 异常2）；无胶囊 / 状态点 / 比例条 |
-| 四图基线 / chart baseline | top 199 / bottom 223（四图差 0px） |
+| 四图基线 / chart baseline | top 199 / bottom 227（四图差 0px） |
 | 最忙节点 badge / busiest badge | 最高负载未分组-01(1.96) |
 | 国家节点 / country nodes | 13 |
 | 陆地点阵 / land samples | 6847 |
@@ -226,5 +228,5 @@ state at 1440 / 390 × light / dark, where the header is the only place the
 update time appears (the old note under the hero is gone). `report.json` holds
 every assertion and geometry / pixel reading.
 
-Generated: 2026-12-05T16:33:43.906Z
-Checks: 988/988 passed
+Generated: 2026-12-06T01:55:32.162Z
+Checks: 998/998 passed

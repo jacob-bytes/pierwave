@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-12-05T16:14:46.365Z",
+  "generatedAt": "2026-12-06T01:57:30.671Z",
   "ok": true,
-  "passed": 603,
+  "passed": 648,
   "failed": 0,
-  "shots": 49,
+  "shots": 51,
   "readings": {
     "hero-normal-1440-light": {
       "viewport": {
@@ -16,11 +16,57 @@
         "left": 44,
         "top": 81,
         "right": 1110,
-        "bottom": 285,
+        "bottom": 321,
         "width": 1066,
-        "height": 204,
+        "height": 240,
         "centerX": 577,
-        "centerY": 183
+        "centerY": 201
+      },
+      "cardPaddingBottom": 16,
+      "globeFrame": {
+        "left": 1113,
+        "top": 81,
+        "right": 1353,
+        "bottom": 321,
+        "width": 240,
+        "height": 240,
+        "centerX": 1233,
+        "centerY": 201
+      },
+      "globeStage": {
+        "left": 1070,
+        "top": 81,
+        "right": 1396,
+        "bottom": 321,
+        "width": 326,
+        "height": 240,
+        "centerX": 1233,
+        "centerY": 201
+      },
+      "toolbar": {
+        "left": 44,
+        "top": 337,
+        "right": 1396,
+        "bottom": 369,
+        "width": 1352,
+        "height": 32,
+        "centerX": 720,
+        "centerY": 353
+      },
+      "heightGeometry": {
+        "cardHeight": 240,
+        "cardBottom": 321,
+        "globeBottom": 321,
+        "cardToGlobeBottomDelta": 0,
+        "toolbarGap": 16,
+        "regionBarToCardBottom": 0,
+        "chartHeights": [
+          28,
+          28,
+          28,
+          28
+        ],
+        "regionGapToCharts": 52
       },
       "status": {
         "verdict": "all-online",
@@ -63,13 +109,13 @@
       ],
       "regionBar": {
         "left": 60,
-        "top": 265,
+        "top": 301,
         "right": 1062,
-        "bottom": 269,
+        "bottom": 305,
         "width": 1002,
         "height": 4,
         "centerX": 561,
-        "centerY": 267,
+        "centerY": 303,
         "radius": "3.35544e+07px"
       },
       "regionTitle": {
@@ -77,13 +123,13 @@
       },
       "regionHint": {
         "left": 1038,
-        "top": 239,
+        "top": 275,
         "right": 1062,
-        "bottom": 263,
+        "bottom": 299,
         "width": 24,
         "height": 24,
         "centerX": 1050,
-        "centerY": 251,
+        "centerY": 287,
         "aria": "拖拽旋转 · 悬停查看",
         "insideRegionHeader": true,
         "insideGlobeFrame": false,
@@ -309,7 +355,7 @@
         {
           "kind": "latency",
           "state": "ready",
-          "height": 24,
+          "height": 28,
           "top": 199,
           "lineSamples": {
             "startX": 0,
@@ -331,7 +377,7 @@
         {
           "kind": "uptime",
           "state": "ready",
-          "height": 24,
+          "height": 28,
           "top": 199,
           "lineSamples": {
             "startX": 0,
@@ -353,7 +399,7 @@
         {
           "kind": "rate",
           "state": "ready",
-          "height": 24,
+          "height": 28,
           "top": 199,
           "lineSamples": {
             "startX": 0,
@@ -379,7 +425,7 @@
         {
           "kind": "traffic",
           "state": "ready",
-          "height": 24,
+          "height": 28,
           "top": 199,
           "lineSamples": {
             "startX": 0,
@@ -399,7 +445,7 @@
           "gapPaths": 0
         }
       ],
-      "regionGap": 20,
+      "regionGap": 52,
       "regionSegments": [
         {
           "continent": "AS",
@@ -523,11 +569,57 @@
         "left": 44,
         "top": 81,
         "right": 1110,
-        "bottom": 285,
+        "bottom": 321,
         "width": 1066,
-        "height": 204,
+        "height": 240,
         "centerX": 577,
-        "centerY": 183
+        "centerY": 201
+      },
+      "cardPaddingBottom": 16,
+      "globeFrame": {
+        "left": 1113,
+        "top": 81,
+        "right": 1353,
+        "bottom": 321,
+        "width": 240,
+        "height": 240,
+        "centerX": 1233,
+        "centerY": 201
+      },
+      "globeStage": {
+        "left": 1070,
+        "top": 81,
+        "right": 1396,
+        "bottom": 321,
+        "width": 326,
+        "height": 240,
+        "centerX": 1233,
+        "centerY": 201
+      },
+      "toolbar": {
+        "left": 44,
+        "top": 337,
+        "right": 1396,
+        "bottom": 369,
+        "width": 1352,
+        "height": 32,
+        "centerX": 720,
+        "centerY": 353
+      },
+      "heightGeometry": {
+        "cardHeight": 240,
+        "cardBottom": 321,
+        "globeBottom": 321,
+        "cardToGlobeBottomDelta": 0,
+        "toolbarGap": 16,
+        "regionBarToCardBottom": 0,
+        "chartHeights": [
+          28,
+          28,
+          28,
+          28
+        ],
+        "regionGapToCharts": 52
       },
       "status": {
         "verdict": "partial",
@@ -570,13 +662,13 @@
       ],
       "regionBar": {
         "left": 60,
-        "top": 265,
+        "top": 301,
         "right": 1062,
-        "bottom": 269,
+        "bottom": 305,
         "width": 1002,
         "height": 4,
         "centerX": 561,
-        "centerY": 267,
+        "centerY": 303,
         "radius": "3.35544e+07px"
       },
       "regionTitle": {
@@ -584,13 +676,13 @@
       },
       "regionHint": {
         "left": 1038,
-        "top": 239,
+        "top": 275,
         "right": 1062,
-        "bottom": 263,
+        "bottom": 299,
         "width": 24,
         "height": 24,
         "centerX": 1050,
-        "centerY": 251,
+        "centerY": 287,
         "aria": "拖拽旋转 · 悬停查看",
         "insideRegionHeader": true,
         "insideGlobeFrame": false,
@@ -816,7 +908,7 @@
         {
           "kind": "latency",
           "state": "ready",
-          "height": 24,
+          "height": 28,
           "top": 199,
           "lineSamples": {
             "startX": 43.64,
@@ -843,7 +935,7 @@
         {
           "kind": "uptime",
           "state": "ready",
-          "height": 24,
+          "height": 28,
           "top": 199,
           "lineSamples": {
             "startX": 0,
@@ -865,7 +957,7 @@
         {
           "kind": "rate",
           "state": "ready",
-          "height": 24,
+          "height": 28,
           "top": 199,
           "lineSamples": {
             "startX": 0,
@@ -896,7 +988,7 @@
         {
           "kind": "traffic",
           "state": "ready",
-          "height": 24,
+          "height": 28,
           "top": 199,
           "lineSamples": {
             "startX": 0,
@@ -916,7 +1008,7 @@
           "gapPaths": 0
         }
       ],
-      "regionGap": 20,
+      "regionGap": 52,
       "regionSegments": [
         {
           "continent": "AS",
@@ -1040,11 +1132,57 @@
         "left": 44,
         "top": 81,
         "right": 1110,
-        "bottom": 285,
+        "bottom": 321,
         "width": 1066,
-        "height": 204,
+        "height": 240,
         "centerX": 577,
-        "centerY": 183
+        "centerY": 201
+      },
+      "cardPaddingBottom": 16,
+      "globeFrame": {
+        "left": 1113,
+        "top": 81,
+        "right": 1353,
+        "bottom": 321,
+        "width": 240,
+        "height": 240,
+        "centerX": 1233,
+        "centerY": 201
+      },
+      "globeStage": {
+        "left": 1070,
+        "top": 81,
+        "right": 1396,
+        "bottom": 321,
+        "width": 326,
+        "height": 240,
+        "centerX": 1233,
+        "centerY": 201
+      },
+      "toolbar": {
+        "left": 44,
+        "top": 337,
+        "right": 1396,
+        "bottom": 369,
+        "width": 1352,
+        "height": 32,
+        "centerX": 720,
+        "centerY": 353
+      },
+      "heightGeometry": {
+        "cardHeight": 240,
+        "cardBottom": 321,
+        "globeBottom": 321,
+        "cardToGlobeBottomDelta": 0,
+        "toolbarGap": 16,
+        "regionBarToCardBottom": 0,
+        "chartHeights": [
+          28,
+          28,
+          28,
+          28
+        ],
+        "regionGapToCharts": 52
       },
       "status": {
         "verdict": "all-offline",
@@ -1087,13 +1225,13 @@
       ],
       "regionBar": {
         "left": 60,
-        "top": 265,
+        "top": 301,
         "right": 1062,
-        "bottom": 269,
+        "bottom": 305,
         "width": 1002,
         "height": 4,
         "centerX": 561,
-        "centerY": 267,
+        "centerY": 303,
         "radius": "3.35544e+07px"
       },
       "regionTitle": {
@@ -1101,13 +1239,13 @@
       },
       "regionHint": {
         "left": 1038,
-        "top": 239,
+        "top": 275,
         "right": 1062,
-        "bottom": 263,
+        "bottom": 299,
         "width": 24,
         "height": 24,
         "centerX": 1050,
-        "centerY": 251,
+        "centerY": 287,
         "aria": "拖拽旋转 · 悬停查看",
         "insideRegionHeader": true,
         "insideGlobeFrame": false,
@@ -1333,7 +1471,7 @@
         {
           "kind": "latency",
           "state": "empty",
-          "height": 24,
+          "height": 28,
           "top": 199,
           "lineSamples": null,
           "gapSamples": null,
@@ -1345,7 +1483,7 @@
         {
           "kind": "uptime",
           "state": "ready",
-          "height": 24,
+          "height": 28,
           "top": 199,
           "lineSamples": {
             "startX": 0,
@@ -1367,7 +1505,7 @@
         {
           "kind": "rate",
           "state": "empty",
-          "height": 24,
+          "height": 28,
           "top": 199,
           "lineSamples": null,
           "gapSamples": null,
@@ -1379,7 +1517,7 @@
         {
           "kind": "traffic",
           "state": "empty",
-          "height": 24,
+          "height": 28,
           "top": 199,
           "lineSamples": null,
           "gapSamples": null,
@@ -1389,7 +1527,7 @@
           "gapPaths": 0
         }
       ],
-      "regionGap": 20,
+      "regionGap": 52,
       "regionSegments": [
         {
           "continent": "AS",
@@ -1513,11 +1651,57 @@
         "left": 44,
         "top": 81,
         "right": 1110,
-        "bottom": 285,
+        "bottom": 321,
         "width": 1066,
-        "height": 204,
+        "height": 240,
         "centerX": 577,
-        "centerY": 183
+        "centerY": 201
+      },
+      "cardPaddingBottom": 16,
+      "globeFrame": {
+        "left": 1113,
+        "top": 81,
+        "right": 1353,
+        "bottom": 321,
+        "width": 240,
+        "height": 240,
+        "centerX": 1233,
+        "centerY": 201
+      },
+      "globeStage": {
+        "left": 1070,
+        "top": 81,
+        "right": 1396,
+        "bottom": 321,
+        "width": 326,
+        "height": 240,
+        "centerX": 1233,
+        "centerY": 201
+      },
+      "toolbar": {
+        "left": 44,
+        "top": 337,
+        "right": 1396,
+        "bottom": 369,
+        "width": 1352,
+        "height": 32,
+        "centerX": 720,
+        "centerY": 353
+      },
+      "heightGeometry": {
+        "cardHeight": 240,
+        "cardBottom": 321,
+        "globeBottom": 321,
+        "cardToGlobeBottomDelta": 0,
+        "toolbarGap": 16,
+        "regionBarToCardBottom": 0,
+        "chartHeights": [
+          28,
+          28,
+          28,
+          28
+        ],
+        "regionGapToCharts": 52
       },
       "status": {
         "verdict": "all-online",
@@ -1560,13 +1744,13 @@
       ],
       "regionBar": {
         "left": 60,
-        "top": 265,
+        "top": 301,
         "right": 1062,
-        "bottom": 269,
+        "bottom": 305,
         "width": 1002,
         "height": 4,
         "centerX": 561,
-        "centerY": 267,
+        "centerY": 303,
         "radius": "3.35544e+07px"
       },
       "regionTitle": {
@@ -1574,13 +1758,13 @@
       },
       "regionHint": {
         "left": 1038,
-        "top": 239,
+        "top": 275,
         "right": 1062,
-        "bottom": 263,
+        "bottom": 299,
         "width": 24,
         "height": 24,
         "centerX": 1050,
-        "centerY": 251,
+        "centerY": 287,
         "aria": "拖拽旋转 · 悬停查看",
         "insideRegionHeader": true,
         "insideGlobeFrame": false,
@@ -1810,7 +1994,7 @@
         {
           "kind": "latency",
           "state": "ready",
-          "height": 24,
+          "height": 28,
           "top": 199,
           "lineSamples": {
             "startX": 0,
@@ -1832,7 +2016,7 @@
         {
           "kind": "uptime",
           "state": "ready",
-          "height": 24,
+          "height": 28,
           "top": 199,
           "lineSamples": {
             "startX": 0,
@@ -1854,7 +2038,7 @@
         {
           "kind": "rate",
           "state": "ready",
-          "height": 24,
+          "height": 28,
           "top": 199,
           "lineSamples": {
             "startX": 0,
@@ -1880,7 +2064,7 @@
         {
           "kind": "traffic",
           "state": "ready",
-          "height": 24,
+          "height": 28,
           "top": 199,
           "lineSamples": {
             "startX": 0,
@@ -1900,7 +2084,7 @@
           "gapPaths": 0
         }
       ],
-      "regionGap": 20,
+      "regionGap": 52,
       "regionSegments": [
         {
           "continent": "AS",
@@ -2044,6 +2228,52 @@
         "height": 448,
         "centerX": 195,
         "centerY": 305
+      },
+      "cardPaddingBottom": 16,
+      "globeFrame": {
+        "left": 95,
+        "top": 545,
+        "right": 295,
+        "bottom": 745,
+        "width": 200,
+        "height": 200,
+        "centerX": 195,
+        "centerY": 645
+      },
+      "globeStage": {
+        "left": 16,
+        "top": 545,
+        "right": 374,
+        "bottom": 745,
+        "width": 358,
+        "height": 200,
+        "centerX": 195,
+        "centerY": 645
+      },
+      "toolbar": {
+        "left": 16,
+        "top": 761,
+        "right": 374,
+        "bottom": 873,
+        "width": 358,
+        "height": 112,
+        "centerX": 195,
+        "centerY": 817
+      },
+      "heightGeometry": {
+        "cardHeight": 448,
+        "cardBottom": 529,
+        "globeBottom": 745,
+        "cardToGlobeBottomDelta": -216,
+        "toolbarGap": 232,
+        "regionBarToCardBottom": 0,
+        "chartHeights": [
+          20,
+          20,
+          20,
+          20
+        ],
+        "regionGapToCharts": 37
       },
       "status": {
         "verdict": "partial",
@@ -2562,6 +2792,52 @@
         "centerX": 195,
         "centerY": 297.5
       },
+      "cardPaddingBottom": 16,
+      "globeFrame": {
+        "left": 95,
+        "top": 530,
+        "right": 295,
+        "bottom": 730,
+        "width": 200,
+        "height": 200,
+        "centerX": 195,
+        "centerY": 630
+      },
+      "globeStage": {
+        "left": 16,
+        "top": 530,
+        "right": 374,
+        "bottom": 730,
+        "width": 358,
+        "height": 200,
+        "centerX": 195,
+        "centerY": 630
+      },
+      "toolbar": {
+        "left": 16,
+        "top": 746,
+        "right": 374,
+        "bottom": 858,
+        "width": 358,
+        "height": 112,
+        "centerX": 195,
+        "centerY": 802
+      },
+      "heightGeometry": {
+        "cardHeight": 433,
+        "cardBottom": 514,
+        "globeBottom": 730,
+        "cardToGlobeBottomDelta": -216,
+        "toolbarGap": 232,
+        "regionBarToCardBottom": 0,
+        "chartHeights": [
+          20,
+          20,
+          20,
+          20
+        ],
+        "regionGapToCharts": 37
+      },
       "status": {
         "verdict": "all-online",
         "text": "全部正常",
@@ -3069,6 +3345,52 @@
         "centerX": 195,
         "centerY": 290
       },
+      "cardPaddingBottom": 16,
+      "globeFrame": {
+        "left": 95,
+        "top": 515,
+        "right": 295,
+        "bottom": 715,
+        "width": 200,
+        "height": 200,
+        "centerX": 195,
+        "centerY": 615
+      },
+      "globeStage": {
+        "left": 16,
+        "top": 515,
+        "right": 374,
+        "bottom": 715,
+        "width": 358,
+        "height": 200,
+        "centerX": 195,
+        "centerY": 615
+      },
+      "toolbar": {
+        "left": 16,
+        "top": 731,
+        "right": 374,
+        "bottom": 843,
+        "width": 358,
+        "height": 112,
+        "centerX": 195,
+        "centerY": 787
+      },
+      "heightGeometry": {
+        "cardHeight": 418,
+        "cardBottom": 499,
+        "globeBottom": 715,
+        "cardToGlobeBottomDelta": -216,
+        "toolbarGap": 232,
+        "regionBarToCardBottom": 0,
+        "chartHeights": [
+          20,
+          20,
+          20,
+          20
+        ],
+        "regionGapToCharts": 37
+      },
       "status": {
         "verdict": "all-offline",
         "text": "全部离线",
@@ -3541,6 +3863,52 @@
         "height": 433,
         "centerX": 195,
         "centerY": 297.5
+      },
+      "cardPaddingBottom": 16,
+      "globeFrame": {
+        "left": 95,
+        "top": 530,
+        "right": 295,
+        "bottom": 730,
+        "width": 200,
+        "height": 200,
+        "centerX": 195,
+        "centerY": 630
+      },
+      "globeStage": {
+        "left": 16,
+        "top": 530,
+        "right": 374,
+        "bottom": 730,
+        "width": 358,
+        "height": 200,
+        "centerX": 195,
+        "centerY": 630
+      },
+      "toolbar": {
+        "left": 16,
+        "top": 746,
+        "right": 374,
+        "bottom": 858,
+        "width": 358,
+        "height": 112,
+        "centerX": 195,
+        "centerY": 802
+      },
+      "heightGeometry": {
+        "cardHeight": 433,
+        "cardBottom": 514,
+        "globeBottom": 730,
+        "cardToGlobeBottomDelta": -216,
+        "toolbarGap": 232,
+        "regionBarToCardBottom": 0,
+        "chartHeights": [
+          20,
+          20,
+          20,
+          20
+        ],
+        "regionGapToCharts": 37
       },
       "status": {
         "verdict": "all-online",
@@ -4062,11 +4430,57 @@
         "left": 44,
         "top": 81,
         "right": 1110,
-        "bottom": 285,
+        "bottom": 321,
         "width": 1066,
-        "height": 204,
+        "height": 240,
         "centerX": 577,
-        "centerY": 183
+        "centerY": 201
+      },
+      "cardPaddingBottom": 16,
+      "globeFrame": {
+        "left": 1113,
+        "top": 81,
+        "right": 1353,
+        "bottom": 321,
+        "width": 240,
+        "height": 240,
+        "centerX": 1233,
+        "centerY": 201
+      },
+      "globeStage": {
+        "left": 1070,
+        "top": 81,
+        "right": 1396,
+        "bottom": 321,
+        "width": 326,
+        "height": 240,
+        "centerX": 1233,
+        "centerY": 201
+      },
+      "toolbar": {
+        "left": 44,
+        "top": 337,
+        "right": 1396,
+        "bottom": 369,
+        "width": 1352,
+        "height": 32,
+        "centerX": 720,
+        "centerY": 353
+      },
+      "heightGeometry": {
+        "cardHeight": 240,
+        "cardBottom": 321,
+        "globeBottom": 321,
+        "cardToGlobeBottomDelta": 0,
+        "toolbarGap": 16,
+        "regionBarToCardBottom": 0,
+        "chartHeights": [
+          28,
+          28,
+          28,
+          28
+        ],
+        "regionGapToCharts": 52
       },
       "status": {
         "verdict": "all-online",
@@ -4109,13 +4523,13 @@
       ],
       "regionBar": {
         "left": 60,
-        "top": 265,
+        "top": 301,
         "right": 1062,
-        "bottom": 269,
+        "bottom": 305,
         "width": 1002,
         "height": 4,
         "centerX": 561,
-        "centerY": 267,
+        "centerY": 303,
         "radius": "3.35544e+07px"
       },
       "regionTitle": {
@@ -4123,13 +4537,13 @@
       },
       "regionHint": {
         "left": 1038,
-        "top": 239,
+        "top": 275,
         "right": 1062,
-        "bottom": 263,
+        "bottom": 299,
         "width": 24,
         "height": 24,
         "centerX": 1050,
-        "centerY": 251,
+        "centerY": 287,
         "aria": "拖拽旋转 · 悬停查看",
         "insideRegionHeader": true,
         "insideGlobeFrame": false,
@@ -4355,7 +4769,7 @@
         {
           "kind": "latency",
           "state": "ready",
-          "height": 24,
+          "height": 28,
           "top": 199,
           "lineSamples": {
             "startX": 43.64,
@@ -4372,7 +4786,7 @@
         {
           "kind": "uptime",
           "state": "ready",
-          "height": 24,
+          "height": 28,
           "top": 199,
           "lineSamples": {
             "startX": 0,
@@ -4394,7 +4808,7 @@
         {
           "kind": "rate",
           "state": "ready",
-          "height": 24,
+          "height": 28,
           "top": 199,
           "lineSamples": {
             "startX": 43.64,
@@ -4416,7 +4830,7 @@
         {
           "kind": "traffic",
           "state": "ready",
-          "height": 24,
+          "height": 28,
           "top": 199,
           "lineSamples": {
             "startX": 0,
@@ -4436,7 +4850,7 @@
           "gapPaths": 0
         }
       ],
-      "regionGap": 20,
+      "regionGap": 52,
       "regionSegments": [
         {
           "continent": "AS",
@@ -4560,11 +4974,57 @@
         "left": 44,
         "top": 81,
         "right": 1110,
-        "bottom": 285,
+        "bottom": 321,
         "width": 1066,
-        "height": 204,
+        "height": 240,
         "centerX": 577,
-        "centerY": 183
+        "centerY": 201
+      },
+      "cardPaddingBottom": 16,
+      "globeFrame": {
+        "left": 1113,
+        "top": 81,
+        "right": 1353,
+        "bottom": 321,
+        "width": 240,
+        "height": 240,
+        "centerX": 1233,
+        "centerY": 201
+      },
+      "globeStage": {
+        "left": 1070,
+        "top": 81,
+        "right": 1396,
+        "bottom": 321,
+        "width": 326,
+        "height": 240,
+        "centerX": 1233,
+        "centerY": 201
+      },
+      "toolbar": {
+        "left": 44,
+        "top": 337,
+        "right": 1396,
+        "bottom": 369,
+        "width": 1352,
+        "height": 32,
+        "centerX": 720,
+        "centerY": 353
+      },
+      "heightGeometry": {
+        "cardHeight": 240,
+        "cardBottom": 321,
+        "globeBottom": 321,
+        "cardToGlobeBottomDelta": 0,
+        "toolbarGap": 16,
+        "regionBarToCardBottom": 0,
+        "chartHeights": [
+          28,
+          28,
+          28,
+          28
+        ],
+        "regionGapToCharts": 52
       },
       "status": {
         "verdict": "partial",
@@ -4607,13 +5067,13 @@
       ],
       "regionBar": {
         "left": 60,
-        "top": 265,
+        "top": 301,
         "right": 1062,
-        "bottom": 269,
+        "bottom": 305,
         "width": 1002,
         "height": 4,
         "centerX": 561,
-        "centerY": 267,
+        "centerY": 303,
         "radius": "3.35544e+07px"
       },
       "regionTitle": {
@@ -4621,13 +5081,13 @@
       },
       "regionHint": {
         "left": 1038,
-        "top": 239,
+        "top": 275,
         "right": 1062,
-        "bottom": 263,
+        "bottom": 299,
         "width": 24,
         "height": 24,
         "centerX": 1050,
-        "centerY": 251,
+        "centerY": 287,
         "aria": "拖拽旋转 · 悬停查看",
         "insideRegionHeader": true,
         "insideGlobeFrame": false,
@@ -4853,7 +5313,7 @@
         {
           "kind": "latency",
           "state": "ready",
-          "height": 24,
+          "height": 28,
           "top": 199,
           "lineSamples": {
             "startX": 43.64,
@@ -4880,7 +5340,7 @@
         {
           "kind": "uptime",
           "state": "ready",
-          "height": 24,
+          "height": 28,
           "top": 199,
           "lineSamples": {
             "startX": 0,
@@ -4902,7 +5362,7 @@
         {
           "kind": "rate",
           "state": "ready",
-          "height": 24,
+          "height": 28,
           "top": 199,
           "lineSamples": {
             "startX": 0,
@@ -4933,7 +5393,7 @@
         {
           "kind": "traffic",
           "state": "ready",
-          "height": 24,
+          "height": 28,
           "top": 199,
           "lineSamples": {
             "startX": 0,
@@ -4953,7 +5413,7 @@
           "gapPaths": 0
         }
       ],
-      "regionGap": 20,
+      "regionGap": 52,
       "regionSegments": [
         {
           "continent": "AS",

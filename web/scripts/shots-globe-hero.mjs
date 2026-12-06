@@ -9,7 +9,8 @@
  * 覆盖（中文）：
  * - 1440 / 390、亮 / 暗四套整页与页头截图；
  * - 页头与服务器列表共用 4 列栅格：KPI 卡片占 3 列、地球占最后 1 列并定尺
- *   240×240 居中（页头总高 ≤240）；卡片向右多占 56px，与球区左缘重叠 40px
+ *   240×240 居中（页头总高 =240，卡片拉伸到同高）；卡片向右多占 56px，
+ *   与球区左缘重叠 40px
  *   （32–48 区间），右缘 = 第 3 张服务器卡右缘 + 56px；
  * - 卡片背景 0–58% 实色、78% 70%、92% 30%、100% 透明；边框由伪元素
  *   60%→100% 遮罩淡出；像素扫描证明右缘没有连续 1px 硬线、卡片—地球交界
@@ -44,7 +45,8 @@
  *
  * Coverage (English): 1440/390 light & dark page + hero shots; the shared 4-col
  * grid (KPI card 3 cols, globe the last col at a fixed 240×240 centred, hero
- * height ≤240) with the card reaching 56px past the third server card and
+ * height 240, the card stretching to the same bottom edge) with the card
+ * reaching 56px past the third server card and
  * overlapping the globe stage by 40px (32–48); a card surface that is solid to 58%, 70% card at 78%, 30% at 92%
  * and transparent at 100%, a pseudo-element border masked from 60%, pixel scans
  * proving no continuous 1px right edge and ≤2 adjacent-column delta within
@@ -484,9 +486,9 @@ const LEGEND_EN = {
 };
 /** 宽屏地球定尺 240×240（最后一列 300–340px 内水平居中）。 */
 const GLOBE_1440 = 240;
-/** <sm（390）地球 200px，与压缩后的卡片同高。 */
+/** <sm（390）地球 200px；卡片在上一行，保持自然高度。 */
 const GLOBE_NARROW = 200;
-/** 页头高度上限：地球 240，页头总高必须 ≤240。 */
+/** ≥lg 页头高度：地球 240 撑起行高，卡片拉伸到同一底边。 */
 const HERO_MAX_HEIGHT = 240;
 /**
  * 地区分布行末的 `?`：24px 圆形 ghost 按钮（重做后从球右下角搬到这一行）。
@@ -497,6 +499,10 @@ const HINT_SIZE = 24;
 const CARD_EXTEND_PX = 56;
 /** 56px 右伸 − 16px 栅格 gap = 与地球重叠的 40px（要求 32–48px）。 */
 const CARD_OVERLAP_PX = 40;
+/** 卡片底边到工具栏的固定间距（Status.tsx 的 `mt-4`）。 */
+const TOOLBAR_GAP = 16;
+/** 卡片底边 / 地球底边 / 页头底边的比较容差（≤1px）。 */
+const BOTTOM_TOLERANCE = 1;
 
 function json(route, body, status = 200) {
   return route.fulfill({
@@ -1311,6 +1317,7 @@ async function measure(page) {
     );
     const stage = document.querySelector('[data-slot="hero-globe-stage"]');
     const frame = document.querySelector('[data-slot="hero-globe-frame"]');
+    const toolbar = document.querySelector('[data-slot="status-toolbar"]');
     const serverGrid = document.querySelector('[data-slot="status-server-grid"]');
     const regionRow = document.querySelector(
       '[data-slot="hero-region-distribution"]',
@@ -1490,6 +1497,8 @@ async function measure(page) {
       stageSurface: surface(stage),
       frame: rect(frame),
       frameSurface: surface(frame),
+      /** 工具栏：用来验证卡片底边到工具栏只隔 Status.tsx 的 `mt-4`。 */
+      toolbar: rect(toolbar),
       // 主状态行（重做后）：定性标签（图标 + 文字）+ 三个计数，直接落在卡片
       // 内容盒里——不再有胶囊外壳、分隔线、状态点，也没有在线占比比例条。
       headline: (() => {
@@ -2081,6 +2090,10 @@ function parseTracks(value) {
 }
 
 const MAX_SECTION_GAP = 28;
+/** 地区分布贴底后，与上方图表之间至少留出的呼吸空间。 */
+const MIN_REGION_GAP = 12;
+/** 呼吸空间上限：卡片高度固定 240，间距不可能无限大；超过说明布局漂了。 */
+const MAX_REGION_GAP = 72;
 
 /** 三段（标题行 / 统计 / 地区分布）之间的实际视觉间距。 */
 function sectionGaps(metrics) {
@@ -2098,6 +2111,32 @@ function sectionGaps(metrics) {
       ),
     };
   });
+}
+
+/**
+ * 卡片内部段间距：
+ * - 标题行 → KPI 仍是 16px（gap-4），上限 28px；
+ * - KPI 图表 → 地区分布：≥lg 卡片被拉伸到 240px，`mt-auto` 把多余高度全部
+ *   变成这一段呼吸空间（≥12px）；390 是自然高度，仍是 16px gap + 4px pt-1。
+ */
+function assertSectionGaps(label, metrics) {
+  const wide = (metrics.viewport?.width ?? 0) >= 1024;
+  const gaps = sectionGaps(metrics);
+  check(
+    `${label}: 标题行 → KPI 段间距 ≤${MAX_SECTION_GAP}px`,
+    gaps.length === 2 && gaps[0].gap >= 0 && gaps[0].gap <= MAX_SECTION_GAP,
+    JSON.stringify(gaps),
+  );
+  check(
+    wide
+      ? `${label}: KPI 图表 → 地区分布间距 ≥${MIN_REGION_GAP}px（贴底呼吸空间）`
+      : `${label}: 390 自然高度下 KPI 图表 → 地区分布间距 16–20px`,
+    gaps.length === 2 &&
+      (wide
+        ? gaps[1].gap >= MIN_REGION_GAP && gaps[1].gap <= MAX_REGION_GAP
+        : gaps[1].gap >= 15.5 && gaps[1].gap <= 20.5),
+    JSON.stringify(gaps),
+  );
 }
 
 function assertCommon(label, metrics, hintAria) {
@@ -2263,8 +2302,9 @@ function assertCommon(label, metrics, hintAria) {
  *
  * - KPI 卡片占 3 列 + 2 个 gap，再向右多占 56px（`lg:-mr-14`），
  *   与地球重叠 40px；右缘 = 第 3 张服务器卡右缘 + 56；
- * - 地球占最后 1 列、定尺 240×240 居中（页头 ≤240px），不套卡片材质；
- * - 卡片高度不超过地球区域，地区堆叠条填在卡片下部。
+ * - 地球占最后 1 列、定尺 240×240 居中（≥lg 页头 240px），不套卡片材质；
+ * - 卡片随栅格行拉伸到与地球同高，地区堆叠条用 mt-auto 贴在卡片底部，
+ *   卡片下方只保留 Status.tsx 的 mt-4（16px）到工具栏。
  */
 /**
  * 提示按钮的几何（重做后）：`?` 从球右下角搬到「地区分布」第一行行末。
@@ -2418,15 +2458,46 @@ function assertWideLayout(label, metrics) {
     }),
   );
   check(
-    `${label}: 页头高度 ≤${HERO_MAX_HEIGHT}px（实测 ${metrics.hero?.height}px）`,
+    `${label}: 页头高度 = 地球 ${HERO_MAX_HEIGHT}px（实测 ${metrics.hero?.height}px）`,
     metrics.hero !== null &&
       metrics.card !== null &&
-      metrics.hero.height <= HERO_MAX_HEIGHT &&
-      metrics.card.height <= HERO_MAX_HEIGHT,
+      Math.abs(metrics.hero.height - HERO_MAX_HEIGHT) <= BOTTOM_TOLERANCE &&
+      Math.abs(metrics.card.height - HERO_MAX_HEIGHT) <= BOTTOM_TOLERANCE,
     JSON.stringify({
       hero: metrics.hero,
       card: metrics.card,
       limit: HERO_MAX_HEIGHT,
+    }),
+  );
+  check(
+    `${label}: 卡片底边 = 地球底边 = 页头底边（≤${BOTTOM_TOLERANCE}px，左侧不再留缺口）`,
+    metrics.card !== null &&
+      metrics.frame !== null &&
+      metrics.hero !== null &&
+      Math.abs(metrics.card.bottom - metrics.frame.bottom) <= BOTTOM_TOLERANCE &&
+      Math.abs(metrics.frame.bottom - metrics.hero.bottom) <= BOTTOM_TOLERANCE,
+    JSON.stringify({
+      cardBottom: metrics.card?.bottom,
+      globeBottom: metrics.frame?.bottom,
+      heroBottom: metrics.hero?.bottom,
+      delta:
+        metrics.card && metrics.frame
+          ? Number((metrics.card.bottom - metrics.frame.bottom).toFixed(2))
+          : null,
+    }),
+  );
+  check(
+    `${label}: 工具栏 top = 卡片 bottom + ${TOOLBAR_GAP}px（±1）`,
+    metrics.card !== null &&
+      metrics.toolbar !== null &&
+      Math.abs(metrics.toolbar.top - metrics.card.bottom - TOOLBAR_GAP) <= 1,
+    JSON.stringify({
+      toolbarTop: metrics.toolbar?.top,
+      cardBottom: metrics.card?.bottom,
+      gap:
+        metrics.toolbar && metrics.card
+          ? Number((metrics.toolbar.top - metrics.card.bottom).toFixed(2))
+          : null,
     }),
   );
   check(
@@ -2480,11 +2551,11 @@ function assertWideLayout(label, metrics) {
     JSON.stringify({ sparklineTops, sparklineBottoms }),
   );
   check(
-    `${label}: 卡片高度不超过地球（${metrics.disc?.height}px）且 ≤${HERO_MAX_HEIGHT}px`,
+    `${label}: 卡片高度 = 地球 ${metrics.disc?.height}px 且 = ${HERO_MAX_HEIGHT}px`,
     metrics.card !== null &&
       metrics.disc !== null &&
-      metrics.card.height <= metrics.disc.height + 1 &&
-      metrics.card.height <= HERO_MAX_HEIGHT,
+      Math.abs(metrics.card.height - metrics.disc.height) <= BOTTOM_TOLERANCE &&
+      Math.abs(metrics.card.height - HERO_MAX_HEIGHT) <= BOTTOM_TOLERANCE,
     JSON.stringify({
       cardHeight: metrics.card?.height,
       discHeight: metrics.disc?.height,
@@ -2504,14 +2575,7 @@ function assertWideLayout(label, metrics) {
       headline: metrics.headline?.rect,
     }),
   );
-  check(
-    `${label}: 卡片三段间距 ≤${MAX_SECTION_GAP}px`,
-    sectionGaps(metrics).length === 2 &&
-      sectionGaps(metrics).every(
-        (item) => item.gap >= 0 && item.gap <= MAX_SECTION_GAP,
-      ),
-    JSON.stringify(sectionGaps(metrics)),
-  );
+  assertSectionGaps(label, metrics);
   check(
     `${label}: 四列 KPI 铺满卡片内容宽度（前三列等分，流量列 1.18 倍）`,
     metrics.kpiColumns.length === 4 &&
@@ -2559,11 +2623,25 @@ function assertWideLayout(label, metrics) {
 
 function assertNarrowLayout(label, metrics) {
   check(
-    `${label}: <lg 地球在 KPI 卡片下方`,
+    `${label}: <lg 地球在 KPI 卡片下方（卡片不拉伸到球高，保持自然高度）`,
     metrics.card !== null &&
       metrics.stage !== null &&
-      metrics.stage.top >= metrics.card.bottom,
+      metrics.stage.top >= metrics.card.bottom + 15,
     JSON.stringify({ card: metrics.card, stage: metrics.stage }),
+  );
+  check(
+    `${label}: 工具栏 top = 页头 bottom + ${TOOLBAR_GAP}px（±1）`,
+    metrics.hero !== null &&
+      metrics.toolbar !== null &&
+      Math.abs(metrics.toolbar.top - metrics.hero.bottom - TOOLBAR_GAP) <= 1,
+    JSON.stringify({
+      toolbarTop: metrics.toolbar?.top,
+      heroBottom: metrics.hero?.bottom,
+      gap:
+        metrics.toolbar && metrics.hero
+          ? Number((metrics.toolbar.top - metrics.hero.bottom).toFixed(2))
+          : null,
+    }),
   );
   check(
     `${label}: 390 地球 200px`,
@@ -2594,14 +2672,7 @@ function assertNarrowLayout(label, metrics) {
     }),
   );
   assertHintRow(label, metrics);
-  check(
-    `${label}: 卡片三段间距 ≤${MAX_SECTION_GAP}px`,
-    sectionGaps(metrics).length === 2 &&
-      sectionGaps(metrics).every(
-        (item) => item.gap >= 0 && item.gap <= MAX_SECTION_GAP,
-      ),
-    JSON.stringify(sectionGaps(metrics)),
-  );
+  assertSectionGaps(label, metrics);
   check(
     `${label}: 迷你图保持 20px 高`,
     metrics.sparklines.every((line) => Math.abs(line.height - 20) <= 0.5),
@@ -4488,6 +4559,14 @@ async function runViewport(browser, base, { width, height, theme }) {
   );
   await captureLocator(page, "[data-globe-glow]", `glow-${width}-${theme}`);
   await captureLocator(page, "[data-hero]", `hero-${width}-${theme}`);
+  // 卡片与地球同高特写：底部 72px + 16px 间距 + 工具栏一行，肉眼确认
+  // 左卡片底边与右地球底边齐平、下面只剩 mt-4 的 16px。
+  if (width >= 1024 && metrics.card !== null) {
+    const top = Math.max(0, Math.round(metrics.card.bottom - 72));
+    await capture(page, `hero-bottom-seam-${width}-${theme}`, {
+      clip: { x: 0, y: top, width, height: 168 },
+    });
+  }
   await captureLocator(
     page,
     '[data-slot="hero-region-distribution"]',
@@ -5937,8 +6016,10 @@ only, and \`aria-label\` / tooltips are unchanged.
 | 项目 / Item | 值 / Value |
 |---|---|
 | 地球直径 / globe diameter | ${wide?.disc?.width ?? GLOBE_1440} × ${wide?.disc?.height ?? GLOBE_1440} px |
-| 页头高度 / hero height | ${wide?.hero?.height ?? GLOBE_1440} px（≤${HERO_MAX_HEIGHT}） |
-| KPI 卡片 / KPI card | ${wide?.card?.width ?? 1010} × ${wide?.card?.height ?? 224} px |
+| 页头高度 / hero height | ${wide?.hero?.height ?? GLOBE_1440} px（= ${HERO_MAX_HEIGHT}） |
+| KPI 卡片 / KPI card | ${wide?.card?.width ?? 1010} × ${wide?.card?.height ?? 240} px |
+| 卡片 / 地球底边 / card ↔ globe bottom | ${wide?.card?.bottom ?? "—"} / ${wide?.frame?.bottom ?? "—"} px（差 ${wide?.card && wide?.frame ? Math.abs(wide.card.bottom - wide.frame.bottom) : "—"}） |
+| 卡片→工具栏 / card → toolbar | ${wide?.toolbar && wide?.card ? Number((wide.toolbar.top - wide.card.bottom).toFixed(2)) : "—"} px（mt-4 = ${TOOLBAR_GAP}） |
 | 页头栅格 / hero grid | ${wide?.heroGrid?.gridTemplateColumns ?? "326px 326px 326px 326px"} + ${wide?.heroGrid?.columnGap ?? "16px"} |
 | 第 3 张服务器卡右缘 / 3rd server-card right | ${wide?.serverCards?.[2]?.right ?? "—"} px |
 | 卡片右缘 / card right | ${wide?.card?.right ?? "—"} px（= 第 3 张卡 + ${CARD_EXTEND_PX}px） |

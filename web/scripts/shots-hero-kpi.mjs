@@ -14,9 +14,11 @@
 //   muted、items-baseline、truncate + title），不再占第二行；
 // - **同一容器同一 padding**：状态胶囊 / 四列 / 地区标题 / 地区条左缘同 x；
 //   地区条右端与最右列迷你图右端同 x；竖分隔线仍在列间；
-// - 四张迷你图统一高度 / 基线；延迟 / 速率 / 流量按 min–max 缩放（不贴底、
-//   非 0 起点），速率两条线共用一组 min–max；可用率固定 0–100% 且为阶梯线，
-//   保留面积渐变与 dip 圆点；四张图末端有数据就画圆点；
+// - 卡片与地球同高：≥lg 卡片 bottom = 地球 bottom（≤1px）、高度 240px，
+//   工具栏 top = 卡片 bottom + 16px（±1）；地区分布行用 mt-auto 贴到卡片底部；
+// - 四张迷你图统一高度 / 基线（1440 28px、390 20px）；延迟 / 速率 / 流量按
+//   min–max 缩放（不贴底、非 0 起点），速率两条线共用一组 min–max；可用率
+//   固定 0–100% 且为阶梯线，保留面积渐变与 dip 圆点；四张图末端有数据就画圆点；
 // - 前导 / 尾部空数据不画；内部缺口用 muted 虚线连接两侧读数，不画实线贴底；
 //   ↓ / ↑ 速率箭头与蓝 / 灰两条线同色，没有图例；
 // - 地区图例每项只有中性色块 + `亚洲 10/13`，没有孤立状态点；只有该洲有
@@ -485,7 +487,9 @@ async function measure(page) {
     const regionTitle = document.querySelector("[data-region-title]");
     const regionBar = document.querySelector("[data-region-bar]");
     const regionHint = document.querySelector('[data-slot="hero-region-hint"]');
+    const globeStage = document.querySelector('[data-slot="hero-globe-stage"]');
     const globeFrame = document.querySelector('[data-slot="hero-globe-frame"]');
+    const toolbar = document.querySelector('[data-slot="status-toolbar"]');
     const regionSegments = [
       ...document.querySelectorAll("[data-region-segment]"),
     ].map((element) => {
@@ -728,8 +732,14 @@ async function measure(page) {
       bodyScrollWidth: document.body.scrollWidth,
       theme: document.documentElement.dataset.theme ?? null,
       card: toRect(card),
+      cardPaddingBottom: card
+        ? parseFloat(getComputedStyle(card).paddingBottom)
+        : null,
       hero: hero ? toRect(hero) : null,
       kpiSection: kpiSection ? toRect(kpiSection) : null,
+      globeStage: globeStage ? toRect(globeStage) : null,
+      globeFrame: globeFrame ? toRect(globeFrame) : null,
+      toolbar: toolbar ? toRect(toolbar) : null,
       statusLabelLeft: statusLabel ? toRect(statusLabel).left : null,
       rateArrows: [
         ...document.querySelectorAll('[data-slot="hero-rate-arrow"]'),
@@ -1230,13 +1240,15 @@ function assertHero(label, stateName, metrics) {
 
   // ---- 迷你图 ----------------------------------------------------------
   check(
-    `${label}: 四张迷你图高度一致`,
+    `${label}: 四张迷你图高度一致（1440 = 28px / 390 = 20px）`,
     metrics.charts.length === 4 &&
       new Set(metrics.charts.map((chart) => chart.rect.height)).size === 1 &&
       metrics.charts.every((chart) =>
-        wide ? near(chart.rect.height, 24, 0.5) : near(chart.rect.height, 20, 0.5),
+        wide
+          ? near(chart.rect.height, 28, 0.5)
+          : near(chart.rect.height, 20, 0.5),
       ),
-    JSON.stringify(metrics.charts.map((chart) => chart.rect)),
+    JSON.stringify(metrics.charts.map((chart) => chart.rect.height)),
   );
   if (wide) {
     const tops = metrics.charts.map((chart) => chart.rect.top);
@@ -1551,12 +1563,90 @@ function assertHero(label, stateName, metrics) {
     }),
   );
 
-  if (metrics.kpiSection && metrics.regionTitle) {
-    const gap = metrics.regionTitle.top - metrics.kpiSection.bottom;
+  // 图表与地区分布分离：地区行贴底后中间是呼吸空间，不能压到图上。
+  if (metrics.regionTitle !== null && metrics.charts.length === 4) {
+    const chartBottom = Math.max(
+      ...metrics.charts.map((chart) => chart.rect.bottom),
+    );
+    const gap = metrics.regionTitle.top - chartBottom;
     check(
-      `${label}: 地区分布与上方图表间距 16–20px`,
-      gap >= 15.5 && gap <= 20.5,
-      JSON.stringify({ gap, region: metrics.region, kpi: metrics.kpiSection }),
+      `${label}: 地区分布与图表之间 ≥12px（不与进度条重叠）`,
+      gap >= 12,
+      JSON.stringify({
+        gap,
+        chartBottom,
+        regionTop: metrics.regionTitle.top,
+      }),
+    );
+  }
+
+  if (desktop) {
+    // 目标 A：卡片随栅格行拉伸到地球同高，下方不再有 52px 缺口。
+    check(
+      `${label}: 卡片 bottom = 地球 bottom（≤1px）`,
+      metrics.card !== null &&
+        metrics.globeFrame !== null &&
+        near(metrics.card.bottom, metrics.globeFrame.bottom, 1),
+      JSON.stringify({
+        cardBottom: metrics.card?.bottom,
+        globeBottom: metrics.globeFrame?.bottom,
+        stageBottom: metrics.globeStage?.bottom,
+        delta:
+          metrics.card && metrics.globeFrame
+            ? Number((metrics.card.bottom - metrics.globeFrame.bottom).toFixed(2))
+            : null,
+      }),
+    );
+    check(
+      `${label}: ≥lg 卡片高度 = 地球 240px`,
+      metrics.card !== null && near(metrics.card.height, 240, 1),
+      JSON.stringify({
+        cardHeight: metrics.card?.height,
+        globeHeight: metrics.globeFrame?.height,
+      }),
+    );
+    check(
+      `${label}: 工具栏 top = 卡片 bottom + 16px（±1）`,
+      metrics.card !== null &&
+        metrics.toolbar !== null &&
+        near(metrics.toolbar.top - metrics.card.bottom, 16, 1),
+      JSON.stringify({
+        toolbarTop: metrics.toolbar?.top,
+        cardBottom: metrics.card?.bottom,
+        gap:
+          metrics.toolbar && metrics.card
+            ? Number((metrics.toolbar.top - metrics.card.bottom).toFixed(2))
+            : null,
+      }),
+    );
+    check(
+      `${label}: 地区分布行贴到卡片底部（条 bottom = card.bottom − 16）`,
+      metrics.card !== null &&
+        metrics.regionBar !== null &&
+        metrics.cardPaddingBottom !== null &&
+        near(
+          metrics.regionBar.bottom,
+          metrics.card.bottom - metrics.cardPaddingBottom,
+          1,
+        ),
+      JSON.stringify({
+        regionBarBottom: metrics.regionBar?.bottom,
+        cardBottom: metrics.card?.bottom,
+        paddingBottom: metrics.cardPaddingBottom,
+      }),
+    );
+  } else {
+    // 390：地球在下一行，卡片保持自然高度，不强行拉伸。
+    check(
+      `${label}: 390 卡片不被拉伸，地球在卡片下方`,
+      metrics.card !== null &&
+        metrics.globeStage !== null &&
+        metrics.card.bottom <= metrics.globeStage.top,
+      JSON.stringify({
+        cardBottom: metrics.card?.bottom,
+        stageTop: metrics.globeStage?.top,
+        cardHeight: metrics.card?.height,
+      }),
     );
   }
 }
@@ -1578,6 +1668,11 @@ async function runState(browser, base, { stateName, width, height, theme }) {
     JSON.stringify(consoleErrors),
   );
   await capture(page.locator("[data-hero-card]"), label);
+  // 卡片与地球同高特写：整行 hero（左卡片 + 右地球）在同一张图里，
+  // 底边齐平、下方只留 16px 到工具栏。
+  if (width === 1440 && stateName === "partial") {
+    await capture(page.locator("[data-hero]"), `${label}-hero-globe`);
+  }
   if (stateName === "partial") {
     await capture(page.locator("[data-slot='hero-region-distribution']"), `${label}-region`);
     await capture(page.locator('[data-slot="hero-kpi-section"]'), `${label}-charts`);
@@ -1762,6 +1857,43 @@ function summarize(metrics) {
     scrollWidth: metrics.scrollWidth,
     theme: metrics.theme,
     card: metrics.card,
+    cardPaddingBottom: metrics.cardPaddingBottom,
+    globeFrame: metrics.globeFrame,
+    globeStage: metrics.globeStage,
+    toolbar: metrics.toolbar,
+    heightGeometry: {
+      cardHeight: metrics.card?.height ?? null,
+      cardBottom: metrics.card?.bottom ?? null,
+      globeBottom: metrics.globeFrame?.bottom ?? null,
+      cardToGlobeBottomDelta:
+        metrics.card && metrics.globeFrame
+          ? Number((metrics.card.bottom - metrics.globeFrame.bottom).toFixed(2))
+          : null,
+      toolbarGap:
+        metrics.card && metrics.toolbar
+          ? Number((metrics.toolbar.top - metrics.card.bottom).toFixed(2))
+          : null,
+      regionBarToCardBottom:
+        metrics.regionBar && metrics.card && metrics.cardPaddingBottom !== null
+          ? Number(
+              (
+                metrics.card.bottom -
+                metrics.cardPaddingBottom -
+                metrics.regionBar.bottom
+              ).toFixed(2),
+            )
+          : null,
+      chartHeights: metrics.charts.map((chart) => chart.rect.height),
+      regionGapToCharts:
+        metrics.regionTitle && metrics.charts.length === 4
+          ? Number(
+              (
+                metrics.regionTitle.top -
+                Math.max(...metrics.charts.map((chart) => chart.rect.bottom))
+              ).toFixed(2),
+            )
+          : null,
+    },
     status: metrics.status,
     counts: metrics.counts,
     regionBar: metrics.regionBar,

@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
  * 这一层只钉住三件在 DOM 里才能看出来、但没有浏览器测试环境的事：
  * - 四个 KPI 下正好四张图，顺序与 KPI 一致；
  * - 布局在 1440 四列等宽、<md 堆叠；
- * - 图本身保持克制（1px、20/24px、无坐标轴 / 网格 / 图例），空态用虚线而不是 0 平线。
+ * - 图本身保持克制（1.5px、20/28px、无坐标轴 / 网格 / 图例），空态用虚线而不是 0 平线。
  */
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -158,10 +158,13 @@ test("KPI tracks split the card content evenly with a 40px gutter", () => {
   assert.doesNotMatch(hero, /hero-status-bar|hero-status-breakdown|data-hero-status-segment/);
 });
 
-test("card sections are grouped by a 16px gap, not stretched to the globe", () => {
+test("card stretches to the globe row, with regions pinned to the bottom", () => {
   const hero = read("../components/status/Hero.tsx");
-  // 页头压缩后卡片不再被地球撑高：去掉 h-full / justify-evenly，四段按
-  // 16px 段间距自然排布，剩余高度不再均分到卡片内部。
+  // ≥lg 卡片随栅格行拉伸到与地球同高（240px）：去掉旧的 self-start，
+  // 地球与卡片底边对齐，卡片下方不再留 36px 缺口。
+  assert.doesNotMatch(hero, /className="[^"]*self-start/);
+  assert.match(hero, /data-hero-card[\s\S]{0,600}self-stretch/);
+  // 不做 h-full / justify-evenly：高度由栅格拉伸，内部只把地区分布压到底部。
   assert.doesNotMatch(hero, /lg:h-full/);
   assert.doesNotMatch(hero, /lg:justify-evenly/);
   assert.match(
@@ -188,24 +191,30 @@ test("card sections are grouped by a 16px gap, not stretched to the globe", () =
     body.indexOf('data-slot="hero-kpi-section"') <
       body.indexOf("<RegionDistribution"),
   );
-  // 地区分布与上方图表之间留 16–20px（卡片 gap-4 = 16px + 4px = 20px）。
-  assert.match(hero, /flex min-w-0 flex-col gap-1\.5 pt-1/);
+  // 地区分布用 mt-auto 贴住卡片底部：390 自然高度下间距 ≈20px（gap-4 + pt-1），
+  // 1440 拉伸后多出来的高度全部变成呼吸空间，与图表间距 ≥12px。
+  assert.match(hero, /mt-auto flex min-w-0 flex-col gap-1\.5 pt-1/);
   // 第一行是标题 + 图例 tags（可换行），第二行才是整宽条。
   assert.match(hero, /data-region-title/);
   assert.match(hero, /data-region-header/);
   assert.match(hero, /data-region-labels[\s\S]{0,160}flex-wrap/);
-  // 地区 chips 不再用 mt-auto 吃掉全部剩余高度（那正是旧版的大空隙）。
+  // 只有地区分布这一块吃剩余高度；标题行 / KPI 不被拉开。
   assert.doesNotMatch(hero, /mt-auto flex min-w-0 flex-wrap/);
+  assert.equal(
+    (hero.match(/className="[^"]*\bmt-auto\b[^"]*"/g) ?? []).length,
+    1,
+  );
 });
 
-test("mini charts are footnotes: 1.5px line, 20/24px tall, no axes or legend", () => {
+test("mini charts are footnotes: 1.5px line, 20/28px tall, no axes or legend", () => {
   const spark = read("../components/status/HeroSparkline.tsx");
   assert.match(spark, /strokeWidth=\{1\.5\}/);
   assert.doesNotMatch(spark, /strokeWidth=\{1\}/);
   assert.doesNotMatch(spark, /recharts|CartesianGrid|XAxis|YAxis|Legend/);
-  // 20px（手机）/ 24px（桌面）：是数字的注脚，不是独立图表。
+  // 20px（手机）/ 28px（桌面）：是数字的注脚，不是独立图表。
   assert.match(spark, /h-5/);
-  assert.match(spark, /md:h-6/);
+  assert.match(spark, /md:h-7/);
+  assert.doesNotMatch(spark, /md:h-6/);
   assert.doesNotMatch(spark, /md:h-12/);
   // 延迟 / 可用率 / 累计流量保持一层线色渐变：顶部 15%、底部 0。
   const opacity = Number(
@@ -250,10 +259,10 @@ test("the last sample carries a static current-value dot, trailing gaps do not",
     spark.indexOf("{active === null"),
   );
   assert.doesNotMatch(block, /animate-|status-breathe|value-settle/);
-  // 四张图仍然共用同一个 20/24px 高度；数值行固定 24px（副标同行，
+  // 四张图仍然共用同一个 20/28px 高度；数值行固定 24px（副标同行，
   // 不再占第二行），四张图因此顶部对齐。
   const hero = read("../components/status/Hero.tsx");
-  assert.match(spark, /"relative h-5 w-full md:h-6"/);
+  assert.match(spark, /"relative h-5 w-full md:h-7"/);
   assert.match(hero, /data-slot="hero-kpi-fixed"/);
   assert.match(hero, /data-slot="hero-kpi-value-row"[\s\S]{0,260}md:h-6/);
   assert.doesNotMatch(hero, /data-slot="hero-kpi-subrow"/);

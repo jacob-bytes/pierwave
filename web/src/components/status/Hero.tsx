@@ -126,15 +126,17 @@ import { cn } from "@/lib/utils";
  * 卡片与点阵完全沿用 `ServerCard`，这里只负责页面顶部；地球本身见
  * `NodeGlobe`（状态着色、悬停 tooltip、自转与 reduced-motion 都在那里）。
  *
- * 四个大数字下方各有一张 20–24px 高的迷你图：延迟 / 速率 / 流量来自后端
+ * 四个大数字下方各有一张 20–28px 高的迷你图：延迟 / 速率 / 流量来自后端
  * `series`（流量由速率积分），可用率由每台机器的 `buckets_24h` 现算。
  * 迷你图无坐标轴 / 网格 / 图例，纵轴按数据 min–max 缩放（可用率固定 0–100%），
  * 没有数据时画底部虚线基线而不是 0 的平线；四列共用一条「数据收集中」提示，
  * 只由第一张空图在右下角写一次（详见 `HeroSparkline`）。
  *
- * 高度方向：卡片只占内容高度，地球 240px 撑起页头行；卡片用 `p-4` + 16px
- * 段间距（标题行 / KPI / 地区分布），不再 `h-full` 或 `justify-evenly` 去均分
- * 空白。四列数值行固定 24px（md 起，副标与数字同一行），四张迷你图因此共享
+ * 高度方向：地球 240px 撑起页头行；卡片在 ≥lg 时随栅格行拉伸到与地球同高
+ * （`self-stretch`，去掉旧的 `self-start`），<lg 只有卡片自己一行，仍是内容
+ * 自然高度。卡片内部是纵向 flex：状态行 / KPI 在上，地区分布用 `mt-auto`
+ * 贴到卡片底部，多出来的高度成为两者之间的呼吸空间（不再在卡片下方留缺口）。
+ * 卡片 `p-4` + 16px 段间距，四列数值行固定 24px（md 起），四张迷你图共享
  * 同一条基线。
  */
 
@@ -150,7 +152,7 @@ import { cn } from "@/lib/utils";
  *   没有副标的列不留占位行。
  * - 四个数值行都是 24px 高（md 起），四张迷你图因此共享同一条基线。
  * - 数值与图之间 16px：比旧版 48px 数值区 + 4px 内距收紧 12px，数字下面
- *   不再空一行。
+ *   不再空一行。图本身 20px（390）/ 28px（md 起）。
  */
 function Stat({
   kpi,
@@ -598,6 +600,9 @@ function RegionCountryRows({ group }: { group: ContinentGroup }) {
  * 4px 堆叠条。
  *
  * 版式是硬要求：**文字与条彻底分离**。
+ * - 整块用 `mt-auto` 贴住卡片底部：≥lg 卡片被地球撑到 240px 时，多出来的
+ *   高度成为 KPI 图表与地区分布之间的呼吸空间（≥12px），不再在卡片下方留
+ *   缺口；<lg 卡片是自然高度，`mt-auto` 没有可分配空间，视觉不变。
  * - 第一行：`地区分布` 标题 + 每个大洲一枚图例 tag，末尾是 `?` 说明入口
  *   （原地球右下角的按钮，现已属于这一行；tooltip 仍保留手势与图例）；
  * - 每项只画**中性色块 + `亚洲 10/13`**：色块与条复用同一档 `--primary`
@@ -663,7 +668,7 @@ function RegionDistribution({
         <TooltipTrigger asChild>
           <div
             data-slot="hero-region-distribution"
-            className="flex min-w-0 flex-col gap-1.5 pt-1"
+            className="mt-auto flex min-w-0 flex-col gap-1.5 pt-1"
             onPointerEnter={() => setHoveringRegion(true)}
             onPointerLeave={() => setHoveringRegion(false)}
           >
@@ -1116,7 +1121,7 @@ export function Hero({
         aria-label={t("publicStatus.hero.aria")}
         data-hero-card
         data-hero-empty-hint={emptyHintKpi ?? undefined}
-        className="hero-card relative z-10 min-w-0 gap-4 self-start rounded-xl bg-transparent p-4 ring-0 shadow-none [--card-spacing:--spacing(4)] sm:col-span-2 lg:col-span-2 lg:-mr-14 lg:pr-12 xl:col-span-3"
+        className="hero-card relative z-10 min-w-0 gap-4 self-stretch rounded-xl bg-transparent p-4 ring-0 shadow-none [--card-spacing:--spacing(4)] sm:col-span-2 lg:col-span-2 lg:-mr-14 lg:pr-12 xl:col-span-3"
       >
         {/* 主状态行：左起是主状态标签 + 三个台数，右端是最忙节点 badge。
             三组元素在宽屏上同处一条垂直中线（`items-center`）；390 放不下时

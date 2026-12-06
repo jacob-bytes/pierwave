@@ -229,7 +229,10 @@ export function Toolbar({
   ];
 
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-1">
+    <div
+      data-slot="status-toolbar"
+      className="flex flex-wrap items-center gap-x-3 gap-y-2 px-1"
+    >
       {groups.length > 0 ? (
         <>
           <div

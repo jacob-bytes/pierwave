@@ -25,7 +25,7 @@ import { cn } from "@/lib/utils";
 /**
  * hero 三个 KPI 下方的迷你图。
  *
- * 视觉克制是硬要求：图高 20 / 24px、线宽 1.5px、无坐标轴 / 网格 / 图例。
+ * 视觉克制是硬要求：图高 20 / 28px、线宽 1.5px、无坐标轴 / 网格 / 图例。
  * 延迟 / 可用率 / 累计流量各有一层很淡的面积渐变（15% 的线色，顶部到底部
  * 淡出，跟随曲线颜色）；速率图**不画面积** —— 上下行两条半透明填充并排会糊
  * 成一块色块，只保留 primary + muted 两条 1.5px 平滑曲线。
@@ -59,7 +59,11 @@ import { cn } from "@/lib/utils";
 
 /** viewBox 宽度；实际显示宽度由容器决定（`preserveAspectRatio="none"`）。 */
 const WIDTH = 240;
-/** viewBox 高度；与桌面的 CSS 高度一致（20px 手机 / 24px 桌面）。 */
+/**
+ * viewBox 高度：几何坐标系沿用 24，和画线 / 下跌点 / 末端点的采样口径一致。
+ * 实际显示高度由 CSS 决定（20px 手机 / 28px 桌面），`preserveAspectRatio="none"`
+ * 只做纵向拉伸；`vectorEffect="non-scaling-stroke"` 保证线宽仍是 1.5px。
+ */
 const HEIGHT = 24;
 
 /** 四张图共用的外观参数。 */
@@ -254,7 +258,7 @@ export function HeroSparkline(props: HeroSparklineProps) {
         data-kind={kind}
         data-state="empty"
         data-empty-hint={showEmptyHint ? "true" : "false"}
-        className={cn("relative h-5 w-full md:h-6", props.className)}
+        className={cn("relative h-5 w-full md:h-7", props.className)}
       >
         {/* 极淡虚线基线贴住图表底部；不再是居中的一句「数据收集中」。 */}
         <span
@@ -365,7 +369,7 @@ export function HeroSparkline(props: HeroSparklineProps) {
 
   return (
     <div
-      className={cn("relative h-5 w-full md:h-6", props.className)}
+      className={cn("relative h-5 w-full md:h-7", props.className)}
       data-slot="hero-sparkline"
       data-kind={kind}
       data-state="ready"
