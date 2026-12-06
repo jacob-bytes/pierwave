@@ -394,6 +394,7 @@ async function measure(page) {
           meters.find((meter) => meter.label === "内存") ?? null;
         return {
           name: card.querySelector("h3")?.textContent?.trim() ?? null,
+          text: card.textContent?.replace(/\s+/g, " ").trim() ?? "",
           cpuPercent: cpuMeter.getAttribute("data-cpu-percent"),
           cpuTone: cpuMeter.getAttribute("data-cpu-tone"),
           value: cpuMeter
@@ -597,6 +598,11 @@ function assertCpuCards(label, metrics) {
         got: card.valueColor,
         want: wantValueColor,
       }),
+    );
+    check(
+      `${label}: ${want.name} 卡内没有延迟`,
+      !/延迟|Latency/i.test(card.text) && !/\b\d+\s*ms\b/i.test(card.text),
+      card.text,
     );
     if (!want.bar) return;
     const bar = card.cpuBar;

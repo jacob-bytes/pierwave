@@ -14,6 +14,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Meter } from "@/components/status/Meter";
+import { OsLogo } from "@/components/status/OsLogo";
 import { AvailabilityStrip, AvailabilityValue } from "@/components/status/Availability";
 import { useI18n } from "@/i18n";
 import type { PublicStatusServer } from "@/lib/api";
@@ -33,8 +34,8 @@ import {
   cpuTone,
   expiryLabel,
   publicBilling,
-  reportedLatency,
   resourcePercent,
+  serverOsLine,
   serverSpecLine,
   serverState,
   statusLabelKey,
@@ -366,11 +367,6 @@ export function ServerCard({ server }: { server: PublicStatusServer }) {
     return parts ? t(uptimeLabelKey(parts), parts) : null;
   })();
 
-  // 延迟同理：null / 探测失败整项不显示，绝不用 0 ms 占位；
-  // 离线时保留的是掉线前最后一次心跳的旧值，也不当作实时质量展示。
-  const latency =
-    state === "offline" ? null : reportedLatency(server.latency_ms);
-
   const load =
     server.load1 !== null && Number.isFinite(server.load1)
       ? server.load1
@@ -403,6 +399,8 @@ export function ServerCard({ server }: { server: PublicStatusServer }) {
     : t("publicStatus.server.countryUnset");
   // 发行版 · 虚拟化 · 架构；缺哪项跳哪项，全缺返回 null（整行不渲染）。
   const spec = serverSpecLine(server);
+  // 副行有发行版文本时才画角标；只剩虚拟化 / 架构时不硬塞一个无主图标。
+  const hasOsLine = serverOsLine(server) !== null;
 
   return (
     <Link
@@ -452,29 +450,24 @@ export function ServerCard({ server }: { server: PublicStatusServer }) {
         />
       </div>
 
-      {/* 副行：发行版 版本 · 虚拟化 · 架构（缺失项跳过）。延迟在最右，
-          用 truncate 吃掉 OS 的一段，不把整行顶成两行。 */}
-      {spec || latency !== null ? (
+      {/* 副行：OS 角标 + 发行版 版本 · 虚拟化 · 架构（缺失项跳过）。
+          延迟不再出现在卡片上；详情页仍保留实时延迟。文本用 truncate
+          优先让位，角标固定 14px，不把整行顶成两行。 */}
+      {spec ? (
         <p
+          data-slot="server-spec"
           className="mt-1 flex min-w-0 items-baseline gap-x-1 text-xs text-muted-foreground"
-          title={
-            [spec, latency !== null ? `${latency} ms` : null]
-              .filter(Boolean)
-              .join(" · ") || undefined
-          }
+          title={spec}
         >
-          {spec ? <span className="truncate">{spec}</span> : null}
-          {latency !== null ? (
-            <>
-              <span aria-hidden="true">·</span>
-              <span
-                className="tnum shrink-0"
-                title={t("publicStatus.server.latencyHint")}
-              >
-                {t("publicStatus.server.latency", { ms: latency })}
-              </span>
-            </>
+          {hasOsLine ? (
+            <OsLogo
+              osName={server.os_name}
+              osVersion={server.os_version}
+            />
           ) : null}
+          <span data-slot="server-spec-text" className="min-w-0 truncate">
+            {spec}
+          </span>
         </p>
       ) : null}
 

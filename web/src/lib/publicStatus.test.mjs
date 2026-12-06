@@ -1065,7 +1065,6 @@ test("status page dynamic i18n keys exist in both locales", () => {
     "server.abnormal",
     "server.xrayRunning",
     "server.xrayStopped",
-    "server.latency",
     "server.rate",
     "server.rateHint",
     "server.trafficTotal",

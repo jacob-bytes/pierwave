@@ -228,5 +228,5 @@ state at 1440 / 390 × light / dark, where the header is the only place the
 update time appears (the old note under the hero is gone). `report.json` holds
 every assertion and geometry / pixel reading.
 
-Generated: 2026-12-06T01:55:32.162Z
-Checks: 998/998 passed
+Generated: 2026-12-06T11:18:45.146Z
+Checks: 1002/1002 passed

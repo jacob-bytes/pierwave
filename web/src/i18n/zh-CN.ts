@@ -451,9 +451,6 @@ const zhCN = {
       },
       xrayRunning: "Xray 运行中",
       xrayStopped: "Xray 已停止",
-      latency: "延迟 {ms} ms",
-      latencyHint:
-        "Agent 到公网探测目标（默认 1.1.1.1:443）的 TCP 握手往返时间",
       uptimeDaysHours: "{days} 天 {hours} 小时",
       uptimeDays: "{days} 天",
       uptimeHoursMinutes: "{hours} 小时 {minutes} 分钟",

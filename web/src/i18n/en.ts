@@ -461,9 +461,6 @@ const en = {
       },
       xrayRunning: "Xray running",
       xrayStopped: "Xray stopped",
-      latency: "Latency {ms} ms",
-      latencyHint:
-        "TCP handshake round-trip time from the Agent to the public probe target (default 1.1.1.1:443)",
       uptimeDaysHours: "{days}d {hours}h",
       uptimeDays: "{days}d",
       uptimeHoursMinutes: "{hours}h {minutes}m",

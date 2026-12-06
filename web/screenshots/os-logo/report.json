@@ -1,0 +1,2934 @@
+{
+  "generatedAt": "2026-12-06T11:18:29.586Z",
+  "shots": [
+    {
+      "name": "os-logo-1440-dark-cards",
+      "file": "os-logo-1440-dark-cards.png"
+    },
+    {
+      "name": "os-logo-1440-dark-debian",
+      "file": "os-logo-1440-dark-debian.png"
+    },
+    {
+      "name": "os-logo-1440-dark-ubuntu",
+      "file": "os-logo-1440-dark-ubuntu.png"
+    },
+    {
+      "name": "os-logo-1440-dark-alpine",
+      "file": "os-logo-1440-dark-alpine.png"
+    },
+    {
+      "name": "os-logo-1440-dark-arch",
+      "file": "os-logo-1440-dark-arch.png"
+    },
+    {
+      "name": "os-logo-1440-dark-centos",
+      "file": "os-logo-1440-dark-centos.png"
+    },
+    {
+      "name": "os-logo-1440-dark-windows",
+      "file": "os-logo-1440-dark-windows.png"
+    },
+    {
+      "name": "os-logo-1440-dark-macos",
+      "file": "os-logo-1440-dark-macos.png"
+    },
+    {
+      "name": "os-logo-1440-dark-unknown",
+      "file": "os-logo-1440-dark-unknown.png"
+    },
+    {
+      "name": "os-logo-390-dark-cards",
+      "file": "os-logo-390-dark-cards.png"
+    },
+    {
+      "name": "os-logo-390-dark-debian",
+      "file": "os-logo-390-dark-debian.png"
+    },
+    {
+      "name": "os-logo-390-dark-ubuntu",
+      "file": "os-logo-390-dark-ubuntu.png"
+    },
+    {
+      "name": "os-logo-390-dark-alpine",
+      "file": "os-logo-390-dark-alpine.png"
+    },
+    {
+      "name": "os-logo-390-dark-arch",
+      "file": "os-logo-390-dark-arch.png"
+    },
+    {
+      "name": "os-logo-390-dark-centos",
+      "file": "os-logo-390-dark-centos.png"
+    },
+    {
+      "name": "os-logo-390-dark-windows",
+      "file": "os-logo-390-dark-windows.png"
+    },
+    {
+      "name": "os-logo-390-dark-macos",
+      "file": "os-logo-390-dark-macos.png"
+    },
+    {
+      "name": "os-logo-390-dark-unknown",
+      "file": "os-logo-390-dark-unknown.png"
+    },
+    {
+      "name": "os-logo-1440-light-cards",
+      "file": "os-logo-1440-light-cards.png"
+    },
+    {
+      "name": "os-logo-1440-light-debian",
+      "file": "os-logo-1440-light-debian.png"
+    },
+    {
+      "name": "os-logo-1440-light-ubuntu",
+      "file": "os-logo-1440-light-ubuntu.png"
+    },
+    {
+      "name": "os-logo-1440-light-alpine",
+      "file": "os-logo-1440-light-alpine.png"
+    },
+    {
+      "name": "os-logo-1440-light-arch",
+      "file": "os-logo-1440-light-arch.png"
+    },
+    {
+      "name": "os-logo-1440-light-centos",
+      "file": "os-logo-1440-light-centos.png"
+    },
+    {
+      "name": "os-logo-1440-light-windows",
+      "file": "os-logo-1440-light-windows.png"
+    },
+    {
+      "name": "os-logo-1440-light-macos",
+      "file": "os-logo-1440-light-macos.png"
+    },
+    {
+      "name": "os-logo-1440-light-unknown",
+      "file": "os-logo-1440-light-unknown.png"
+    },
+    {
+      "name": "os-logo-390-light-cards",
+      "file": "os-logo-390-light-cards.png"
+    },
+    {
+      "name": "os-logo-390-light-debian",
+      "file": "os-logo-390-light-debian.png"
+    },
+    {
+      "name": "os-logo-390-light-ubuntu",
+      "file": "os-logo-390-light-ubuntu.png"
+    },
+    {
+      "name": "os-logo-390-light-alpine",
+      "file": "os-logo-390-light-alpine.png"
+    },
+    {
+      "name": "os-logo-390-light-arch",
+      "file": "os-logo-390-light-arch.png"
+    },
+    {
+      "name": "os-logo-390-light-centos",
+      "file": "os-logo-390-light-centos.png"
+    },
+    {
+      "name": "os-logo-390-light-windows",
+      "file": "os-logo-390-light-windows.png"
+    },
+    {
+      "name": "os-logo-390-light-macos",
+      "file": "os-logo-390-light-macos.png"
+    },
+    {
+      "name": "os-logo-390-light-unknown",
+      "file": "os-logo-390-light-unknown.png"
+    }
+  ],
+  "checks": [
+    {
+      "name": "os-logo-1440-dark: 8 张服务器卡按 fixture 顺序渲染",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark debian: 品牌映射 = debian",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark debian: 副行文本 = Debian GNU/Linux 12 · kvm · x86_64",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark debian: 角标 14×14",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark debian: 角标 aria-hidden",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark debian: 角标在发行版文本左侧",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark debian: 角标与文本同一基线行",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark debian: 卡内没有延迟",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark debian: 副行文本 truncate 优先（ellipsis / nowrap / hidden）",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark debian: 副行不超出卡片",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark ubuntu: 品牌映射 = ubuntu",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark ubuntu: 副行文本 = Ubuntu 22.04.3 LTS · kvm · x86_64",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark ubuntu: 角标 14×14",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark ubuntu: 角标 aria-hidden",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark ubuntu: 角标在发行版文本左侧",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark ubuntu: 角标与文本同一基线行",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark ubuntu: 卡内没有延迟",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark ubuntu: 副行文本 truncate 优先（ellipsis / nowrap / hidden）",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark ubuntu: 副行不超出卡片",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark alpine: 品牌映射 = alpine",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark alpine: 副行文本 = Alpine Linux 3.19 · lxc · x86_64",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark alpine: 角标 14×14",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark alpine: 角标 aria-hidden",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark alpine: 角标在发行版文本左侧",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark alpine: 角标与文本同一基线行",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark alpine: 卡内没有延迟",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark alpine: 副行文本 truncate 优先（ellipsis / nowrap / hidden）",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark alpine: 副行不超出卡片",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark arch: 品牌映射 = arch",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark arch: 副行文本 = Arch Linux · kvm · x86_64",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark arch: 角标 14×14",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark arch: 角标 aria-hidden",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark arch: 角标在发行版文本左侧",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark arch: 角标与文本同一基线行",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark arch: 卡内没有延迟",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark arch: 副行文本 truncate 优先（ellipsis / nowrap / hidden）",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark arch: 副行不超出卡片",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark centos: 品牌映射 = centos",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark centos: 副行文本 = CentOS Linux 7 · kvm · x86_64",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark centos: 角标 14×14",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark centos: 角标 aria-hidden",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark centos: 角标在发行版文本左侧",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark centos: 角标与文本同一基线行",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark centos: 卡内没有延迟",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark centos: 副行文本 truncate 优先（ellipsis / nowrap / hidden）",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark centos: 副行不超出卡片",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark windows: 品牌映射 = windows",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark windows: 副行文本 = Microsoft Windows Server 2022 · kvm · x86_64",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark windows: 角标 14×14",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark windows: 角标 aria-hidden",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark windows: 角标在发行版文本左侧",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark windows: 角标与文本同一基线行",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark windows: 卡内没有延迟",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark windows: 副行文本 truncate 优先（ellipsis / nowrap / hidden）",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark windows: 副行不超出卡片",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark macos: 品牌映射 = macos",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark macos: 副行文本 = macOS 14.5 · aarch64",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark macos: 角标 14×14",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark macos: 角标 aria-hidden",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark macos: 角标在发行版文本左侧",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark macos: 角标与文本同一基线行",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark macos: 卡内没有延迟",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark macos: 副行文本 truncate 优先（ellipsis / nowrap / hidden）",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark macos: 副行不超出卡片",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark unknown: 品牌映射 = unknown",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark unknown: 副行文本 = NixOS 24.05 · kvm · aarch64",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark unknown: 角标 14×14",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark unknown: 角标 aria-hidden",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark unknown: 角标在发行版文本左侧",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark unknown: 角标与文本同一基线行",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark unknown: 卡内没有延迟",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark unknown: 副行文本 truncate 优先（ellipsis / nowrap / hidden）",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark unknown: 副行不超出卡片",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark: 页面无横向溢出",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-dark: 无 console 错误",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark: 8 张服务器卡按 fixture 顺序渲染",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark debian: 品牌映射 = debian",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark debian: 副行文本 = Debian GNU/Linux 12 · kvm · x86_64",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark debian: 角标 14×14",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark debian: 角标 aria-hidden",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark debian: 角标在发行版文本左侧",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark debian: 角标与文本同一基线行",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark debian: 卡内没有延迟",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark debian: 副行文本 truncate 优先（ellipsis / nowrap / hidden）",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark debian: 副行不超出卡片",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark ubuntu: 品牌映射 = ubuntu",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark ubuntu: 副行文本 = Ubuntu 22.04.3 LTS · kvm · x86_64",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark ubuntu: 角标 14×14",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark ubuntu: 角标 aria-hidden",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark ubuntu: 角标在发行版文本左侧",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark ubuntu: 角标与文本同一基线行",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark ubuntu: 卡内没有延迟",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark ubuntu: 副行文本 truncate 优先（ellipsis / nowrap / hidden）",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark ubuntu: 副行不超出卡片",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark alpine: 品牌映射 = alpine",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark alpine: 副行文本 = Alpine Linux 3.19 · lxc · x86_64",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark alpine: 角标 14×14",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark alpine: 角标 aria-hidden",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark alpine: 角标在发行版文本左侧",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark alpine: 角标与文本同一基线行",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark alpine: 卡内没有延迟",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark alpine: 副行文本 truncate 优先（ellipsis / nowrap / hidden）",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark alpine: 副行不超出卡片",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark arch: 品牌映射 = arch",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark arch: 副行文本 = Arch Linux · kvm · x86_64",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark arch: 角标 14×14",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark arch: 角标 aria-hidden",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark arch: 角标在发行版文本左侧",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark arch: 角标与文本同一基线行",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark arch: 卡内没有延迟",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark arch: 副行文本 truncate 优先（ellipsis / nowrap / hidden）",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark arch: 副行不超出卡片",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark centos: 品牌映射 = centos",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark centos: 副行文本 = CentOS Linux 7 · kvm · x86_64",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark centos: 角标 14×14",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark centos: 角标 aria-hidden",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark centos: 角标在发行版文本左侧",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark centos: 角标与文本同一基线行",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark centos: 卡内没有延迟",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark centos: 副行文本 truncate 优先（ellipsis / nowrap / hidden）",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark centos: 副行不超出卡片",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark windows: 品牌映射 = windows",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark windows: 副行文本 = Microsoft Windows Server 2022 · kvm · x86_64",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark windows: 角标 14×14",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark windows: 角标 aria-hidden",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark windows: 角标在发行版文本左侧",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark windows: 角标与文本同一基线行",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark windows: 卡内没有延迟",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark windows: 副行文本 truncate 优先（ellipsis / nowrap / hidden）",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark windows: 副行不超出卡片",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark macos: 品牌映射 = macos",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark macos: 副行文本 = macOS 14.5 · aarch64",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark macos: 角标 14×14",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark macos: 角标 aria-hidden",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark macos: 角标在发行版文本左侧",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark macos: 角标与文本同一基线行",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark macos: 卡内没有延迟",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark macos: 副行文本 truncate 优先（ellipsis / nowrap / hidden）",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark macos: 副行不超出卡片",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark unknown: 品牌映射 = unknown",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark unknown: 副行文本 = NixOS 24.05 · kvm · aarch64",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark unknown: 角标 14×14",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark unknown: 角标 aria-hidden",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark unknown: 角标在发行版文本左侧",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark unknown: 角标与文本同一基线行",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark unknown: 卡内没有延迟",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark unknown: 副行文本 truncate 优先（ellipsis / nowrap / hidden）",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark unknown: 副行不超出卡片",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark: 页面无横向溢出",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-dark: 无 console 错误",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light: 8 张服务器卡按 fixture 顺序渲染",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light debian: 品牌映射 = debian",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light debian: 副行文本 = Debian GNU/Linux 12 · kvm · x86_64",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light debian: 角标 14×14",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light debian: 角标 aria-hidden",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light debian: 角标在发行版文本左侧",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light debian: 角标与文本同一基线行",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light debian: 卡内没有延迟",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light debian: 副行文本 truncate 优先（ellipsis / nowrap / hidden）",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light debian: 副行不超出卡片",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light ubuntu: 品牌映射 = ubuntu",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light ubuntu: 副行文本 = Ubuntu 22.04.3 LTS · kvm · x86_64",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light ubuntu: 角标 14×14",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light ubuntu: 角标 aria-hidden",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light ubuntu: 角标在发行版文本左侧",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light ubuntu: 角标与文本同一基线行",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light ubuntu: 卡内没有延迟",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light ubuntu: 副行文本 truncate 优先（ellipsis / nowrap / hidden）",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light ubuntu: 副行不超出卡片",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light alpine: 品牌映射 = alpine",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light alpine: 副行文本 = Alpine Linux 3.19 · lxc · x86_64",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light alpine: 角标 14×14",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light alpine: 角标 aria-hidden",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light alpine: 角标在发行版文本左侧",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light alpine: 角标与文本同一基线行",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light alpine: 卡内没有延迟",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light alpine: 副行文本 truncate 优先（ellipsis / nowrap / hidden）",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light alpine: 副行不超出卡片",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light arch: 品牌映射 = arch",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light arch: 副行文本 = Arch Linux · kvm · x86_64",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light arch: 角标 14×14",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light arch: 角标 aria-hidden",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light arch: 角标在发行版文本左侧",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light arch: 角标与文本同一基线行",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light arch: 卡内没有延迟",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light arch: 副行文本 truncate 优先（ellipsis / nowrap / hidden）",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light arch: 副行不超出卡片",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light centos: 品牌映射 = centos",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light centos: 副行文本 = CentOS Linux 7 · kvm · x86_64",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light centos: 角标 14×14",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light centos: 角标 aria-hidden",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light centos: 角标在发行版文本左侧",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light centos: 角标与文本同一基线行",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light centos: 卡内没有延迟",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light centos: 副行文本 truncate 优先（ellipsis / nowrap / hidden）",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light centos: 副行不超出卡片",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light windows: 品牌映射 = windows",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light windows: 副行文本 = Microsoft Windows Server 2022 · kvm · x86_64",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light windows: 角标 14×14",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light windows: 角标 aria-hidden",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light windows: 角标在发行版文本左侧",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light windows: 角标与文本同一基线行",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light windows: 卡内没有延迟",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light windows: 副行文本 truncate 优先（ellipsis / nowrap / hidden）",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light windows: 副行不超出卡片",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light macos: 品牌映射 = macos",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light macos: 副行文本 = macOS 14.5 · aarch64",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light macos: 角标 14×14",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light macos: 角标 aria-hidden",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light macos: 角标在发行版文本左侧",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light macos: 角标与文本同一基线行",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light macos: 卡内没有延迟",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light macos: 副行文本 truncate 优先（ellipsis / nowrap / hidden）",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light macos: 副行不超出卡片",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light unknown: 品牌映射 = unknown",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light unknown: 副行文本 = NixOS 24.05 · kvm · aarch64",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light unknown: 角标 14×14",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light unknown: 角标 aria-hidden",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light unknown: 角标在发行版文本左侧",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light unknown: 角标与文本同一基线行",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light unknown: 卡内没有延迟",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light unknown: 副行文本 truncate 优先（ellipsis / nowrap / hidden）",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light unknown: 副行不超出卡片",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light: 页面无横向溢出",
+      "ok": true
+    },
+    {
+      "name": "os-logo-1440-light: 无 console 错误",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light: 8 张服务器卡按 fixture 顺序渲染",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light debian: 品牌映射 = debian",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light debian: 副行文本 = Debian GNU/Linux 12 · kvm · x86_64",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light debian: 角标 14×14",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light debian: 角标 aria-hidden",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light debian: 角标在发行版文本左侧",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light debian: 角标与文本同一基线行",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light debian: 卡内没有延迟",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light debian: 副行文本 truncate 优先（ellipsis / nowrap / hidden）",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light debian: 副行不超出卡片",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light ubuntu: 品牌映射 = ubuntu",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light ubuntu: 副行文本 = Ubuntu 22.04.3 LTS · kvm · x86_64",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light ubuntu: 角标 14×14",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light ubuntu: 角标 aria-hidden",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light ubuntu: 角标在发行版文本左侧",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light ubuntu: 角标与文本同一基线行",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light ubuntu: 卡内没有延迟",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light ubuntu: 副行文本 truncate 优先（ellipsis / nowrap / hidden）",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light ubuntu: 副行不超出卡片",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light alpine: 品牌映射 = alpine",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light alpine: 副行文本 = Alpine Linux 3.19 · lxc · x86_64",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light alpine: 角标 14×14",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light alpine: 角标 aria-hidden",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light alpine: 角标在发行版文本左侧",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light alpine: 角标与文本同一基线行",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light alpine: 卡内没有延迟",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light alpine: 副行文本 truncate 优先（ellipsis / nowrap / hidden）",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light alpine: 副行不超出卡片",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light arch: 品牌映射 = arch",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light arch: 副行文本 = Arch Linux · kvm · x86_64",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light arch: 角标 14×14",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light arch: 角标 aria-hidden",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light arch: 角标在发行版文本左侧",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light arch: 角标与文本同一基线行",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light arch: 卡内没有延迟",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light arch: 副行文本 truncate 优先（ellipsis / nowrap / hidden）",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light arch: 副行不超出卡片",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light centos: 品牌映射 = centos",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light centos: 副行文本 = CentOS Linux 7 · kvm · x86_64",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light centos: 角标 14×14",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light centos: 角标 aria-hidden",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light centos: 角标在发行版文本左侧",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light centos: 角标与文本同一基线行",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light centos: 卡内没有延迟",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light centos: 副行文本 truncate 优先（ellipsis / nowrap / hidden）",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light centos: 副行不超出卡片",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light windows: 品牌映射 = windows",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light windows: 副行文本 = Microsoft Windows Server 2022 · kvm · x86_64",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light windows: 角标 14×14",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light windows: 角标 aria-hidden",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light windows: 角标在发行版文本左侧",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light windows: 角标与文本同一基线行",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light windows: 卡内没有延迟",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light windows: 副行文本 truncate 优先（ellipsis / nowrap / hidden）",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light windows: 副行不超出卡片",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light macos: 品牌映射 = macos",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light macos: 副行文本 = macOS 14.5 · aarch64",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light macos: 角标 14×14",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light macos: 角标 aria-hidden",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light macos: 角标在发行版文本左侧",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light macos: 角标与文本同一基线行",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light macos: 卡内没有延迟",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light macos: 副行文本 truncate 优先（ellipsis / nowrap / hidden）",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light macos: 副行不超出卡片",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light unknown: 品牌映射 = unknown",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light unknown: 副行文本 = NixOS 24.05 · kvm · aarch64",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light unknown: 角标 14×14",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light unknown: 角标 aria-hidden",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light unknown: 角标在发行版文本左侧",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light unknown: 角标与文本同一基线行",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light unknown: 卡内没有延迟",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light unknown: 副行文本 truncate 优先（ellipsis / nowrap / hidden）",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light unknown: 副行不超出卡片",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light: 页面无横向溢出",
+      "ok": true
+    },
+    {
+      "name": "os-logo-390-light: 无 console 错误",
+      "ok": true
+    }
+  ],
+  "measurements": {
+    "os-logo-1440-dark": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "scrollWidth": 1440,
+      "clientWidth": 1440,
+      "theme": "dark",
+      "cards": [
+        {
+          "name": "法兰克福-Debian",
+          "text": "法兰克福-Debian🇯🇵在线10 天Debian GNU/Linux 12 · kvm · x86_64CPU24%1 分钟负载 0.40内存30%2.24 GB / 7.45 GB硬盘34%38.2 GB / 112 GB24h 可用率99.8%近 24 小时下行313 KB/s上行93.8 KB/s下行 累计流量7.82 GB上行 累计流量1.96 GB到期与价格未公开7 天可用率99.6%",
+          "card": {
+            "left": 44,
+            "top": 385,
+            "right": 370,
+            "bottom": 717.39,
+            "width": 326,
+            "height": 332.39
+          },
+          "logo": {
+            "left": 60,
+            "top": 429.39,
+            "right": 74,
+            "bottom": 443.39,
+            "width": 14,
+            "height": 14
+          },
+          "logoBrand": "debian",
+          "logoAriaHidden": "true",
+          "logoTag": "SPAN",
+          "spec": {
+            "left": 60,
+            "top": 427.39,
+            "right": 354,
+            "bottom": 445.39,
+            "width": 294,
+            "height": 18
+          },
+          "specTitle": "Debian GNU/Linux 12 · kvm · x86_64",
+          "specText": "Debian GNU/Linux 12 · kvm · x86_64",
+          "specTextRect": {
+            "left": 78,
+            "top": 429.39,
+            "right": 277.73,
+            "bottom": 445.39,
+            "width": 199.73,
+            "height": 16
+          },
+          "specTextStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "latencySlot": null,
+          "latencyText": null
+        },
+        {
+          "name": "东京-Ubuntu",
+          "text": "东京-Ubuntu🇯🇵在线10 天 1 小时Ubuntu 22.04.3 LTS · kvm · x86_64CPU28%1 分钟负载 0.50内存30%2.24 GB / 7.45 GB硬盘34%38.2 GB / 112 GB24h 可用率99.8%近 24 小时下行336 KB/s上行101 KB/s下行 累计流量7.82 GB上行 累计流量1.96 GB到期与价格未公开7 天可用率99.6%",
+          "card": {
+            "left": 386,
+            "top": 385,
+            "right": 712,
+            "bottom": 717.39,
+            "width": 326,
+            "height": 332.39
+          },
+          "logo": {
+            "left": 402,
+            "top": 429.39,
+            "right": 416,
+            "bottom": 443.39,
+            "width": 14,
+            "height": 14
+          },
+          "logoBrand": "ubuntu",
+          "logoAriaHidden": "true",
+          "logoTag": "SPAN",
+          "spec": {
+            "left": 402,
+            "top": 427.39,
+            "right": 696,
+            "bottom": 445.39,
+            "width": 294,
+            "height": 18
+          },
+          "specTitle": "Ubuntu 22.04.3 LTS · kvm · x86_64",
+          "specText": "Ubuntu 22.04.3 LTS · kvm · x86_64",
+          "specTextRect": {
+            "left": 420,
+            "top": 429.39,
+            "right": 610.05,
+            "bottom": 445.39,
+            "width": 190.05,
+            "height": 16
+          },
+          "specTextStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "latencySlot": null,
+          "latencyText": null
+        },
+        {
+          "name": "新加坡-Alpine",
+          "text": "新加坡-Alpine🇯🇵在线10 天 2 小时Alpine Linux 3.19 · lxc · x86_64CPU32%1 分钟负载 0.60内存30%2.24 GB / 7.45 GB硬盘34%38.2 GB / 112 GB24h 可用率99.8%近 24 小时下行359 KB/s上行107 KB/s下行 累计流量7.82 GB上行 累计流量1.96 GB到期与价格未公开7 天可用率99.6%",
+          "card": {
+            "left": 728,
+            "top": 385,
+            "right": 1054,
+            "bottom": 717.39,
+            "width": 326,
+            "height": 332.39
+          },
+          "logo": {
+            "left": 744,
+            "top": 429.39,
+            "right": 758,
+            "bottom": 443.39,
+            "width": 14,
+            "height": 14
+          },
+          "logoBrand": "alpine",
+          "logoAriaHidden": "true",
+          "logoTag": "SPAN",
+          "spec": {
+            "left": 744,
+            "top": 427.39,
+            "right": 1038,
+            "bottom": 445.39,
+            "width": 294,
+            "height": 18
+          },
+          "specTitle": "Alpine Linux 3.19 · lxc · x86_64",
+          "specText": "Alpine Linux 3.19 · lxc · x86_64",
+          "specTextRect": {
+            "left": 762,
+            "top": 429.39,
+            "right": 928.2,
+            "bottom": 445.39,
+            "width": 166.2,
+            "height": 16
+          },
+          "specTextStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "latencySlot": null,
+          "latencyText": null
+        },
+        {
+          "name": "洛杉矶-Arch",
+          "text": "洛杉矶-Arch🇯🇵在线10 天 3 小时Arch Linux · kvm · x86_64CPU36%1 分钟负载 0.70内存30%2.24 GB / 7.45 GB硬盘34%38.2 GB / 112 GB24h 可用率99.8%近 24 小时下行383 KB/s上行114 KB/s下行 累计流量7.82 GB上行 累计流量1.96 GB到期与价格未公开7 天可用率99.6%",
+          "card": {
+            "left": 1070,
+            "top": 385,
+            "right": 1396,
+            "bottom": 717.39,
+            "width": 326,
+            "height": 332.39
+          },
+          "logo": {
+            "left": 1086,
+            "top": 429.39,
+            "right": 1100,
+            "bottom": 443.39,
+            "width": 14,
+            "height": 14
+          },
+          "logoBrand": "arch",
+          "logoAriaHidden": "true",
+          "logoTag": "SPAN",
+          "spec": {
+            "left": 1086,
+            "top": 427.39,
+            "right": 1380,
+            "bottom": 445.39,
+            "width": 294,
+            "height": 18
+          },
+          "specTitle": "Arch Linux · kvm · x86_64",
+          "specText": "Arch Linux · kvm · x86_64",
+          "specTextRect": {
+            "left": 1104,
+            "top": 429.39,
+            "right": 1244.44,
+            "bottom": 445.39,
+            "width": 140.44,
+            "height": 16
+          },
+          "specTextStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "latencySlot": null,
+          "latencyText": null
+        },
+        {
+          "name": "首尔-CentOS",
+          "text": "首尔-CentOS🇯🇵在线10 天 4 小时CCentOS Linux 7 · kvm · x86_64CPU40%1 分钟负载 0.80内存30%2.24 GB / 7.45 GB硬盘34%38.2 GB / 112 GB24h 可用率99.8%近 24 小时下行406 KB/s上行121 KB/s下行 累计流量7.82 GB上行 累计流量1.96 GB到期与价格未公开7 天可用率99.6%",
+          "card": {
+            "left": 44,
+            "top": 733.39,
+            "right": 370,
+            "bottom": 1065.78,
+            "width": 326,
+            "height": 332.39
+          },
+          "logo": {
+            "left": 60,
+            "top": 777.78,
+            "right": 74,
+            "bottom": 791.78,
+            "width": 14,
+            "height": 14
+          },
+          "logoBrand": "centos",
+          "logoAriaHidden": "true",
+          "logoTag": "SPAN",
+          "spec": {
+            "left": 60,
+            "top": 775.78,
+            "right": 354,
+            "bottom": 793.78,
+            "width": 294,
+            "height": 18
+          },
+          "specTitle": "CentOS Linux 7 · kvm · x86_64",
+          "specText": "CentOS Linux 7 · kvm · x86_64",
+          "specTextRect": {
+            "left": 78,
+            "top": 777.78,
+            "right": 245.17,
+            "bottom": 793.78,
+            "width": 167.17,
+            "height": 16
+          },
+          "specTextStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "latencySlot": null,
+          "latencyText": null
+        },
+        {
+          "name": "悉尼-Windows",
+          "text": "悉尼-Windows🇯🇵在线10 天 5 小时Microsoft Windows Server 2022 · kvm · x86_64CPU44%1 分钟负载 0.90内存30%2.24 GB / 7.45 GB硬盘34%38.2 GB / 112 GB24h 可用率99.8%近 24 小时下行430 KB/s上行128 KB/s下行 累计流量7.82 GB上行 累计流量1.96 GB到期与价格未公开7 天可用率99.6%",
+          "card": {
+            "left": 386,
+            "top": 733.39,
+            "right": 712,
+            "bottom": 1065.78,
+            "width": 326,
+            "height": 332.39
+          },
+          "logo": {
+            "left": 402,
+            "top": 777.78,
+            "right": 416,
+            "bottom": 791.78,
+            "width": 14,
+            "height": 14
+          },
+          "logoBrand": "windows",
+          "logoAriaHidden": "true",
+          "logoTag": "SPAN",
+          "spec": {
+            "left": 402,
+            "top": 775.78,
+            "right": 696,
+            "bottom": 793.78,
+            "width": 294,
+            "height": 18
+          },
+          "specTitle": "Microsoft Windows Server 2022 · kvm · x86_64",
+          "specText": "Microsoft Windows Server 2022 · kvm · x86_64",
+          "specTextRect": {
+            "left": 420,
+            "top": 777.78,
+            "right": 679.73,
+            "bottom": 793.78,
+            "width": 259.73,
+            "height": 16
+          },
+          "specTextStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "latencySlot": null,
+          "latencyText": null
+        },
+        {
+          "name": "温哥华-macOS",
+          "text": "温哥华-macOS🇯🇵在线10 天 6 小时macOS 14.5 · aarch64CPU48%1 分钟负载 1.00内存30%2.24 GB / 7.45 GB硬盘34%38.2 GB / 112 GB24h 可用率99.8%近 24 小时下行453 KB/s上行135 KB/s下行 累计流量7.82 GB上行 累计流量1.96 GB到期与价格未公开7 天可用率99.6%",
+          "card": {
+            "left": 728,
+            "top": 733.39,
+            "right": 1054,
+            "bottom": 1065.78,
+            "width": 326,
+            "height": 332.39
+          },
+          "logo": {
+            "left": 744,
+            "top": 777.78,
+            "right": 758,
+            "bottom": 791.78,
+            "width": 14,
+            "height": 14
+          },
+          "logoBrand": "macos",
+          "logoAriaHidden": "true",
+          "logoTag": "SPAN",
+          "spec": {
+            "left": 744,
+            "top": 775.78,
+            "right": 1038,
+            "bottom": 793.78,
+            "width": 294,
+            "height": 18
+          },
+          "specTitle": "macOS 14.5 · aarch64",
+          "specText": "macOS 14.5 · aarch64",
+          "specTextRect": {
+            "left": 762,
+            "top": 777.78,
+            "right": 880.28,
+            "bottom": 793.78,
+            "width": 118.28,
+            "height": 16
+          },
+          "specTextStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "latencySlot": null,
+          "latencyText": null
+        },
+        {
+          "name": "未知系统节点",
+          "text": "未知系统节点🇯🇵在线10 天 7 小时NixOS 24.05 · kvm · aarch64CPU52%1 分钟负载 1.10内存30%2.24 GB / 7.45 GB硬盘34%38.2 GB / 112 GB24h 可用率99.8%近 24 小时下行477 KB/s上行142 KB/s下行 累计流量7.82 GB上行 累计流量1.96 GB到期与价格未公开7 天可用率99.6%",
+          "card": {
+            "left": 1070,
+            "top": 733.39,
+            "right": 1396,
+            "bottom": 1065.78,
+            "width": 326,
+            "height": 332.39
+          },
+          "logo": {
+            "left": 1086,
+            "top": 777.78,
+            "right": 1100,
+            "bottom": 791.78,
+            "width": 14,
+            "height": 14
+          },
+          "logoBrand": "unknown",
+          "logoAriaHidden": "true",
+          "logoTag": "SPAN",
+          "spec": {
+            "left": 1086,
+            "top": 775.78,
+            "right": 1380,
+            "bottom": 793.78,
+            "width": 294,
+            "height": 18
+          },
+          "specTitle": "NixOS 24.05 · kvm · aarch64",
+          "specText": "NixOS 24.05 · kvm · aarch64",
+          "specTextRect": {
+            "left": 1104,
+            "top": 777.78,
+            "right": 1258.55,
+            "bottom": 793.78,
+            "width": 154.55,
+            "height": 16
+          },
+          "specTextStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "latencySlot": null,
+          "latencyText": null
+        }
+      ]
+    },
+    "os-logo-390-dark": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "theme": "dark",
+      "cards": [
+        {
+          "name": "法兰克福-Debian",
+          "text": "法兰克福-Debian🇯🇵在线10 天Debian GNU/Linux 12 · kvm · x86_64CPU24%1 分钟负载 0.40内存30%2.24 GB / 7.45 GB硬盘34%38.2 GB / 112 GB24h 可用率99.8%近 24 小时下行313 KB/s上行93.8 KB/s下行 累计流量7.82 GB上行 累计流量1.96 GB到期与价格未公开7 天可用率99.6%",
+          "card": {
+            "left": 16,
+            "top": 864,
+            "right": 374,
+            "bottom": 1218.39,
+            "width": 358,
+            "height": 354.39
+          },
+          "logo": {
+            "left": 32,
+            "top": 908.39,
+            "right": 46,
+            "bottom": 922.39,
+            "width": 14,
+            "height": 14
+          },
+          "logoBrand": "debian",
+          "logoAriaHidden": "true",
+          "logoTag": "SPAN",
+          "spec": {
+            "left": 32,
+            "top": 906.39,
+            "right": 358,
+            "bottom": 924.39,
+            "width": 326,
+            "height": 18
+          },
+          "specTitle": "Debian GNU/Linux 12 · kvm · x86_64",
+          "specText": "Debian GNU/Linux 12 · kvm · x86_64",
+          "specTextRect": {
+            "left": 50,
+            "top": 908.39,
+            "right": 249.73,
+            "bottom": 924.39,
+            "width": 199.73,
+            "height": 16
+          },
+          "specTextStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "latencySlot": null,
+          "latencyText": null
+        },
+        {
+          "name": "东京-Ubuntu",
+          "text": "东京-Ubuntu🇯🇵在线10 天 1 小时Ubuntu 22.04.3 LTS · kvm · x86_64CPU28%1 分钟负载 0.50内存30%2.24 GB / 7.45 GB硬盘34%38.2 GB / 112 GB24h 可用率99.8%近 24 小时下行336 KB/s上行101 KB/s下行 累计流量7.82 GB上行 累计流量1.96 GB到期与价格未公开7 天可用率99.6%",
+          "card": {
+            "left": 16,
+            "top": 1234.39,
+            "right": 374,
+            "bottom": 1588.78,
+            "width": 358,
+            "height": 354.39
+          },
+          "logo": {
+            "left": 32,
+            "top": 1278.78,
+            "right": 46,
+            "bottom": 1292.78,
+            "width": 14,
+            "height": 14
+          },
+          "logoBrand": "ubuntu",
+          "logoAriaHidden": "true",
+          "logoTag": "SPAN",
+          "spec": {
+            "left": 32,
+            "top": 1276.78,
+            "right": 358,
+            "bottom": 1294.78,
+            "width": 326,
+            "height": 18
+          },
+          "specTitle": "Ubuntu 22.04.3 LTS · kvm · x86_64",
+          "specText": "Ubuntu 22.04.3 LTS · kvm · x86_64",
+          "specTextRect": {
+            "left": 50,
+            "top": 1278.78,
+            "right": 240.05,
+            "bottom": 1294.78,
+            "width": 190.05,
+            "height": 16
+          },
+          "specTextStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "latencySlot": null,
+          "latencyText": null
+        },
+        {
+          "name": "新加坡-Alpine",
+          "text": "新加坡-Alpine🇯🇵在线10 天 2 小时Alpine Linux 3.19 · lxc · x86_64CPU32%1 分钟负载 0.60内存30%2.24 GB / 7.45 GB硬盘34%38.2 GB / 112 GB24h 可用率99.8%近 24 小时下行359 KB/s上行107 KB/s下行 累计流量7.82 GB上行 累计流量1.96 GB到期与价格未公开7 天可用率99.6%",
+          "card": {
+            "left": 16,
+            "top": 1604.78,
+            "right": 374,
+            "bottom": 1959.17,
+            "width": 358,
+            "height": 354.39
+          },
+          "logo": {
+            "left": 32,
+            "top": 1649.17,
+            "right": 46,
+            "bottom": 1663.17,
+            "width": 14,
+            "height": 14
+          },
+          "logoBrand": "alpine",
+          "logoAriaHidden": "true",
+          "logoTag": "SPAN",
+          "spec": {
+            "left": 32,
+            "top": 1647.17,
+            "right": 358,
+            "bottom": 1665.17,
+            "width": 326,
+            "height": 18
+          },
+          "specTitle": "Alpine Linux 3.19 · lxc · x86_64",
+          "specText": "Alpine Linux 3.19 · lxc · x86_64",
+          "specTextRect": {
+            "left": 50,
+            "top": 1649.17,
+            "right": 216.2,
+            "bottom": 1665.17,
+            "width": 166.2,
+            "height": 16
+          },
+          "specTextStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "latencySlot": null,
+          "latencyText": null
+        },
+        {
+          "name": "洛杉矶-Arch",
+          "text": "洛杉矶-Arch🇯🇵在线10 天 3 小时Arch Linux · kvm · x86_64CPU36%1 分钟负载 0.70内存30%2.24 GB / 7.45 GB硬盘34%38.2 GB / 112 GB24h 可用率99.8%近 24 小时下行383 KB/s上行114 KB/s下行 累计流量7.82 GB上行 累计流量1.96 GB到期与价格未公开7 天可用率99.6%",
+          "card": {
+            "left": 16,
+            "top": 1975.17,
+            "right": 374,
+            "bottom": 2329.56,
+            "width": 358,
+            "height": 354.39
+          },
+          "logo": {
+            "left": 32,
+            "top": 2019.56,
+            "right": 46,
+            "bottom": 2033.56,
+            "width": 14,
+            "height": 14
+          },
+          "logoBrand": "arch",
+          "logoAriaHidden": "true",
+          "logoTag": "SPAN",
+          "spec": {
+            "left": 32,
+            "top": 2017.56,
+            "right": 358,
+            "bottom": 2035.56,
+            "width": 326,
+            "height": 18
+          },
+          "specTitle": "Arch Linux · kvm · x86_64",
+          "specText": "Arch Linux · kvm · x86_64",
+          "specTextRect": {
+            "left": 50,
+            "top": 2019.56,
+            "right": 190.44,
+            "bottom": 2035.56,
+            "width": 140.44,
+            "height": 16
+          },
+          "specTextStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "latencySlot": null,
+          "latencyText": null
+        },
+        {
+          "name": "首尔-CentOS",
+          "text": "首尔-CentOS🇯🇵在线10 天 4 小时CCentOS Linux 7 · kvm · x86_64CPU40%1 分钟负载 0.80内存30%2.24 GB / 7.45 GB硬盘34%38.2 GB / 112 GB24h 可用率99.8%近 24 小时下行406 KB/s上行121 KB/s下行 累计流量7.82 GB上行 累计流量1.96 GB到期与价格未公开7 天可用率99.6%",
+          "card": {
+            "left": 16,
+            "top": 2345.56,
+            "right": 374,
+            "bottom": 2699.95,
+            "width": 358,
+            "height": 354.39
+          },
+          "logo": {
+            "left": 32,
+            "top": 2389.95,
+            "right": 46,
+            "bottom": 2403.95,
+            "width": 14,
+            "height": 14
+          },
+          "logoBrand": "centos",
+          "logoAriaHidden": "true",
+          "logoTag": "SPAN",
+          "spec": {
+            "left": 32,
+            "top": 2387.95,
+            "right": 358,
+            "bottom": 2405.95,
+            "width": 326,
+            "height": 18
+          },
+          "specTitle": "CentOS Linux 7 · kvm · x86_64",
+          "specText": "CentOS Linux 7 · kvm · x86_64",
+          "specTextRect": {
+            "left": 50,
+            "top": 2389.95,
+            "right": 217.17,
+            "bottom": 2405.95,
+            "width": 167.17,
+            "height": 16
+          },
+          "specTextStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "latencySlot": null,
+          "latencyText": null
+        },
+        {
+          "name": "悉尼-Windows",
+          "text": "悉尼-Windows🇯🇵在线10 天 5 小时Microsoft Windows Server 2022 · kvm · x86_64CPU44%1 分钟负载 0.90内存30%2.24 GB / 7.45 GB硬盘34%38.2 GB / 112 GB24h 可用率99.8%近 24 小时下行430 KB/s上行128 KB/s下行 累计流量7.82 GB上行 累计流量1.96 GB到期与价格未公开7 天可用率99.6%",
+          "card": {
+            "left": 16,
+            "top": 2715.95,
+            "right": 374,
+            "bottom": 3070.34,
+            "width": 358,
+            "height": 354.39
+          },
+          "logo": {
+            "left": 32,
+            "top": 2760.34,
+            "right": 46,
+            "bottom": 2774.34,
+            "width": 14,
+            "height": 14
+          },
+          "logoBrand": "windows",
+          "logoAriaHidden": "true",
+          "logoTag": "SPAN",
+          "spec": {
+            "left": 32,
+            "top": 2758.34,
+            "right": 358,
+            "bottom": 2776.34,
+            "width": 326,
+            "height": 18
+          },
+          "specTitle": "Microsoft Windows Server 2022 · kvm · x86_64",
+          "specText": "Microsoft Windows Server 2022 · kvm · x86_64",
+          "specTextRect": {
+            "left": 50,
+            "top": 2760.34,
+            "right": 309.73,
+            "bottom": 2776.34,
+            "width": 259.73,
+            "height": 16
+          },
+          "specTextStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "latencySlot": null,
+          "latencyText": null
+        },
+        {
+          "name": "温哥华-macOS",
+          "text": "温哥华-macOS🇯🇵在线10 天 6 小时macOS 14.5 · aarch64CPU48%1 分钟负载 1.00内存30%2.24 GB / 7.45 GB硬盘34%38.2 GB / 112 GB24h 可用率99.8%近 24 小时下行453 KB/s上行135 KB/s下行 累计流量7.82 GB上行 累计流量1.96 GB到期与价格未公开7 天可用率99.6%",
+          "card": {
+            "left": 16,
+            "top": 3086.34,
+            "right": 374,
+            "bottom": 3440.73,
+            "width": 358,
+            "height": 354.39
+          },
+          "logo": {
+            "left": 32,
+            "top": 3130.73,
+            "right": 46,
+            "bottom": 3144.73,
+            "width": 14,
+            "height": 14
+          },
+          "logoBrand": "macos",
+          "logoAriaHidden": "true",
+          "logoTag": "SPAN",
+          "spec": {
+            "left": 32,
+            "top": 3128.73,
+            "right": 358,
+            "bottom": 3146.73,
+            "width": 326,
+            "height": 18
+          },
+          "specTitle": "macOS 14.5 · aarch64",
+          "specText": "macOS 14.5 · aarch64",
+          "specTextRect": {
+            "left": 50,
+            "top": 3130.73,
+            "right": 168.28,
+            "bottom": 3146.73,
+            "width": 118.28,
+            "height": 16
+          },
+          "specTextStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "latencySlot": null,
+          "latencyText": null
+        },
+        {
+          "name": "未知系统节点",
+          "text": "未知系统节点🇯🇵在线10 天 7 小时NixOS 24.05 · kvm · aarch64CPU52%1 分钟负载 1.10内存30%2.24 GB / 7.45 GB硬盘34%38.2 GB / 112 GB24h 可用率99.8%近 24 小时下行477 KB/s上行142 KB/s下行 累计流量7.82 GB上行 累计流量1.96 GB到期与价格未公开7 天可用率99.6%",
+          "card": {
+            "left": 16,
+            "top": 3456.73,
+            "right": 374,
+            "bottom": 3811.13,
+            "width": 358,
+            "height": 354.39
+          },
+          "logo": {
+            "left": 32,
+            "top": 3501.13,
+            "right": 46,
+            "bottom": 3515.13,
+            "width": 14,
+            "height": 14
+          },
+          "logoBrand": "unknown",
+          "logoAriaHidden": "true",
+          "logoTag": "SPAN",
+          "spec": {
+            "left": 32,
+            "top": 3499.13,
+            "right": 358,
+            "bottom": 3517.13,
+            "width": 326,
+            "height": 18
+          },
+          "specTitle": "NixOS 24.05 · kvm · aarch64",
+          "specText": "NixOS 24.05 · kvm · aarch64",
+          "specTextRect": {
+            "left": 50,
+            "top": 3501.13,
+            "right": 204.55,
+            "bottom": 3517.13,
+            "width": 154.55,
+            "height": 16
+          },
+          "specTextStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "latencySlot": null,
+          "latencyText": null
+        }
+      ]
+    },
+    "os-logo-1440-light": {
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "scrollWidth": 1440,
+      "clientWidth": 1440,
+      "theme": "light",
+      "cards": [
+        {
+          "name": "法兰克福-Debian",
+          "text": "法兰克福-Debian🇯🇵在线10 天Debian GNU/Linux 12 · kvm · x86_64CPU24%1 分钟负载 0.40内存30%2.24 GB / 7.45 GB硬盘34%38.2 GB / 112 GB24h 可用率99.8%近 24 小时下行313 KB/s上行93.8 KB/s下行 累计流量7.82 GB上行 累计流量1.96 GB到期与价格未公开7 天可用率99.6%",
+          "card": {
+            "left": 44,
+            "top": 385,
+            "right": 370,
+            "bottom": 717.39,
+            "width": 326,
+            "height": 332.39
+          },
+          "logo": {
+            "left": 60,
+            "top": 429.39,
+            "right": 74,
+            "bottom": 443.39,
+            "width": 14,
+            "height": 14
+          },
+          "logoBrand": "debian",
+          "logoAriaHidden": "true",
+          "logoTag": "SPAN",
+          "spec": {
+            "left": 60,
+            "top": 427.39,
+            "right": 354,
+            "bottom": 445.39,
+            "width": 294,
+            "height": 18
+          },
+          "specTitle": "Debian GNU/Linux 12 · kvm · x86_64",
+          "specText": "Debian GNU/Linux 12 · kvm · x86_64",
+          "specTextRect": {
+            "left": 78,
+            "top": 429.39,
+            "right": 277.73,
+            "bottom": 445.39,
+            "width": 199.73,
+            "height": 16
+          },
+          "specTextStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "latencySlot": null,
+          "latencyText": null
+        },
+        {
+          "name": "东京-Ubuntu",
+          "text": "东京-Ubuntu🇯🇵在线10 天 1 小时Ubuntu 22.04.3 LTS · kvm · x86_64CPU28%1 分钟负载 0.50内存30%2.24 GB / 7.45 GB硬盘34%38.2 GB / 112 GB24h 可用率99.8%近 24 小时下行336 KB/s上行101 KB/s下行 累计流量7.82 GB上行 累计流量1.96 GB到期与价格未公开7 天可用率99.6%",
+          "card": {
+            "left": 386,
+            "top": 385,
+            "right": 712,
+            "bottom": 717.39,
+            "width": 326,
+            "height": 332.39
+          },
+          "logo": {
+            "left": 402,
+            "top": 429.39,
+            "right": 416,
+            "bottom": 443.39,
+            "width": 14,
+            "height": 14
+          },
+          "logoBrand": "ubuntu",
+          "logoAriaHidden": "true",
+          "logoTag": "SPAN",
+          "spec": {
+            "left": 402,
+            "top": 427.39,
+            "right": 696,
+            "bottom": 445.39,
+            "width": 294,
+            "height": 18
+          },
+          "specTitle": "Ubuntu 22.04.3 LTS · kvm · x86_64",
+          "specText": "Ubuntu 22.04.3 LTS · kvm · x86_64",
+          "specTextRect": {
+            "left": 420,
+            "top": 429.39,
+            "right": 610.05,
+            "bottom": 445.39,
+            "width": 190.05,
+            "height": 16
+          },
+          "specTextStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "latencySlot": null,
+          "latencyText": null
+        },
+        {
+          "name": "新加坡-Alpine",
+          "text": "新加坡-Alpine🇯🇵在线10 天 2 小时Alpine Linux 3.19 · lxc · x86_64CPU32%1 分钟负载 0.60内存30%2.24 GB / 7.45 GB硬盘34%38.2 GB / 112 GB24h 可用率99.8%近 24 小时下行359 KB/s上行107 KB/s下行 累计流量7.82 GB上行 累计流量1.96 GB到期与价格未公开7 天可用率99.6%",
+          "card": {
+            "left": 728,
+            "top": 385,
+            "right": 1054,
+            "bottom": 717.39,
+            "width": 326,
+            "height": 332.39
+          },
+          "logo": {
+            "left": 744,
+            "top": 429.39,
+            "right": 758,
+            "bottom": 443.39,
+            "width": 14,
+            "height": 14
+          },
+          "logoBrand": "alpine",
+          "logoAriaHidden": "true",
+          "logoTag": "SPAN",
+          "spec": {
+            "left": 744,
+            "top": 427.39,
+            "right": 1038,
+            "bottom": 445.39,
+            "width": 294,
+            "height": 18
+          },
+          "specTitle": "Alpine Linux 3.19 · lxc · x86_64",
+          "specText": "Alpine Linux 3.19 · lxc · x86_64",
+          "specTextRect": {
+            "left": 762,
+            "top": 429.39,
+            "right": 928.2,
+            "bottom": 445.39,
+            "width": 166.2,
+            "height": 16
+          },
+          "specTextStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "latencySlot": null,
+          "latencyText": null
+        },
+        {
+          "name": "洛杉矶-Arch",
+          "text": "洛杉矶-Arch🇯🇵在线10 天 3 小时Arch Linux · kvm · x86_64CPU36%1 分钟负载 0.70内存30%2.24 GB / 7.45 GB硬盘34%38.2 GB / 112 GB24h 可用率99.8%近 24 小时下行383 KB/s上行114 KB/s下行 累计流量7.82 GB上行 累计流量1.96 GB到期与价格未公开7 天可用率99.6%",
+          "card": {
+            "left": 1070,
+            "top": 385,
+            "right": 1396,
+            "bottom": 717.39,
+            "width": 326,
+            "height": 332.39
+          },
+          "logo": {
+            "left": 1086,
+            "top": 429.39,
+            "right": 1100,
+            "bottom": 443.39,
+            "width": 14,
+            "height": 14
+          },
+          "logoBrand": "arch",
+          "logoAriaHidden": "true",
+          "logoTag": "SPAN",
+          "spec": {
+            "left": 1086,
+            "top": 427.39,
+            "right": 1380,
+            "bottom": 445.39,
+            "width": 294,
+            "height": 18
+          },
+          "specTitle": "Arch Linux · kvm · x86_64",
+          "specText": "Arch Linux · kvm · x86_64",
+          "specTextRect": {
+            "left": 1104,
+            "top": 429.39,
+            "right": 1244.44,
+            "bottom": 445.39,
+            "width": 140.44,
+            "height": 16
+          },
+          "specTextStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "latencySlot": null,
+          "latencyText": null
+        },
+        {
+          "name": "首尔-CentOS",
+          "text": "首尔-CentOS🇯🇵在线10 天 4 小时CCentOS Linux 7 · kvm · x86_64CPU40%1 分钟负载 0.80内存30%2.24 GB / 7.45 GB硬盘34%38.2 GB / 112 GB24h 可用率99.8%近 24 小时下行406 KB/s上行121 KB/s下行 累计流量7.82 GB上行 累计流量1.96 GB到期与价格未公开7 天可用率99.6%",
+          "card": {
+            "left": 44,
+            "top": 733.39,
+            "right": 370,
+            "bottom": 1065.78,
+            "width": 326,
+            "height": 332.39
+          },
+          "logo": {
+            "left": 60,
+            "top": 777.78,
+            "right": 74,
+            "bottom": 791.78,
+            "width": 14,
+            "height": 14
+          },
+          "logoBrand": "centos",
+          "logoAriaHidden": "true",
+          "logoTag": "SPAN",
+          "spec": {
+            "left": 60,
+            "top": 775.78,
+            "right": 354,
+            "bottom": 793.78,
+            "width": 294,
+            "height": 18
+          },
+          "specTitle": "CentOS Linux 7 · kvm · x86_64",
+          "specText": "CentOS Linux 7 · kvm · x86_64",
+          "specTextRect": {
+            "left": 78,
+            "top": 777.78,
+            "right": 245.17,
+            "bottom": 793.78,
+            "width": 167.17,
+            "height": 16
+          },
+          "specTextStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "latencySlot": null,
+          "latencyText": null
+        },
+        {
+          "name": "悉尼-Windows",
+          "text": "悉尼-Windows🇯🇵在线10 天 5 小时Microsoft Windows Server 2022 · kvm · x86_64CPU44%1 分钟负载 0.90内存30%2.24 GB / 7.45 GB硬盘34%38.2 GB / 112 GB24h 可用率99.8%近 24 小时下行430 KB/s上行128 KB/s下行 累计流量7.82 GB上行 累计流量1.96 GB到期与价格未公开7 天可用率99.6%",
+          "card": {
+            "left": 386,
+            "top": 733.39,
+            "right": 712,
+            "bottom": 1065.78,
+            "width": 326,
+            "height": 332.39
+          },
+          "logo": {
+            "left": 402,
+            "top": 777.78,
+            "right": 416,
+            "bottom": 791.78,
+            "width": 14,
+            "height": 14
+          },
+          "logoBrand": "windows",
+          "logoAriaHidden": "true",
+          "logoTag": "SPAN",
+          "spec": {
+            "left": 402,
+            "top": 775.78,
+            "right": 696,
+            "bottom": 793.78,
+            "width": 294,
+            "height": 18
+          },
+          "specTitle": "Microsoft Windows Server 2022 · kvm · x86_64",
+          "specText": "Microsoft Windows Server 2022 · kvm · x86_64",
+          "specTextRect": {
+            "left": 420,
+            "top": 777.78,
+            "right": 679.73,
+            "bottom": 793.78,
+            "width": 259.73,
+            "height": 16
+          },
+          "specTextStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "latencySlot": null,
+          "latencyText": null
+        },
+        {
+          "name": "温哥华-macOS",
+          "text": "温哥华-macOS🇯🇵在线10 天 6 小时macOS 14.5 · aarch64CPU48%1 分钟负载 1.00内存30%2.24 GB / 7.45 GB硬盘34%38.2 GB / 112 GB24h 可用率99.8%近 24 小时下行453 KB/s上行135 KB/s下行 累计流量7.82 GB上行 累计流量1.96 GB到期与价格未公开7 天可用率99.6%",
+          "card": {
+            "left": 728,
+            "top": 733.39,
+            "right": 1054,
+            "bottom": 1065.78,
+            "width": 326,
+            "height": 332.39
+          },
+          "logo": {
+            "left": 744,
+            "top": 777.78,
+            "right": 758,
+            "bottom": 791.78,
+            "width": 14,
+            "height": 14
+          },
+          "logoBrand": "macos",
+          "logoAriaHidden": "true",
+          "logoTag": "SPAN",
+          "spec": {
+            "left": 744,
+            "top": 775.78,
+            "right": 1038,
+            "bottom": 793.78,
+            "width": 294,
+            "height": 18
+          },
+          "specTitle": "macOS 14.5 · aarch64",
+          "specText": "macOS 14.5 · aarch64",
+          "specTextRect": {
+            "left": 762,
+            "top": 777.78,
+            "right": 880.28,
+            "bottom": 793.78,
+            "width": 118.28,
+            "height": 16
+          },
+          "specTextStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "latencySlot": null,
+          "latencyText": null
+        },
+        {
+          "name": "未知系统节点",
+          "text": "未知系统节点🇯🇵在线10 天 7 小时NixOS 24.05 · kvm · aarch64CPU52%1 分钟负载 1.10内存30%2.24 GB / 7.45 GB硬盘34%38.2 GB / 112 GB24h 可用率99.8%近 24 小时下行477 KB/s上行142 KB/s下行 累计流量7.82 GB上行 累计流量1.96 GB到期与价格未公开7 天可用率99.6%",
+          "card": {
+            "left": 1070,
+            "top": 733.39,
+            "right": 1396,
+            "bottom": 1065.78,
+            "width": 326,
+            "height": 332.39
+          },
+          "logo": {
+            "left": 1086,
+            "top": 777.78,
+            "right": 1100,
+            "bottom": 791.78,
+            "width": 14,
+            "height": 14
+          },
+          "logoBrand": "unknown",
+          "logoAriaHidden": "true",
+          "logoTag": "SPAN",
+          "spec": {
+            "left": 1086,
+            "top": 775.78,
+            "right": 1380,
+            "bottom": 793.78,
+            "width": 294,
+            "height": 18
+          },
+          "specTitle": "NixOS 24.05 · kvm · aarch64",
+          "specText": "NixOS 24.05 · kvm · aarch64",
+          "specTextRect": {
+            "left": 1104,
+            "top": 777.78,
+            "right": 1258.55,
+            "bottom": 793.78,
+            "width": 154.55,
+            "height": 16
+          },
+          "specTextStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "latencySlot": null,
+          "latencyText": null
+        }
+      ]
+    },
+    "os-logo-390-light": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "theme": "light",
+      "cards": [
+        {
+          "name": "法兰克福-Debian",
+          "text": "法兰克福-Debian🇯🇵在线10 天Debian GNU/Linux 12 · kvm · x86_64CPU24%1 分钟负载 0.40内存30%2.24 GB / 7.45 GB硬盘34%38.2 GB / 112 GB24h 可用率99.8%近 24 小时下行313 KB/s上行93.8 KB/s下行 累计流量7.82 GB上行 累计流量1.96 GB到期与价格未公开7 天可用率99.6%",
+          "card": {
+            "left": 16,
+            "top": 864,
+            "right": 374,
+            "bottom": 1218.39,
+            "width": 358,
+            "height": 354.39
+          },
+          "logo": {
+            "left": 32,
+            "top": 908.39,
+            "right": 46,
+            "bottom": 922.39,
+            "width": 14,
+            "height": 14
+          },
+          "logoBrand": "debian",
+          "logoAriaHidden": "true",
+          "logoTag": "SPAN",
+          "spec": {
+            "left": 32,
+            "top": 906.39,
+            "right": 358,
+            "bottom": 924.39,
+            "width": 326,
+            "height": 18
+          },
+          "specTitle": "Debian GNU/Linux 12 · kvm · x86_64",
+          "specText": "Debian GNU/Linux 12 · kvm · x86_64",
+          "specTextRect": {
+            "left": 50,
+            "top": 908.39,
+            "right": 249.73,
+            "bottom": 924.39,
+            "width": 199.73,
+            "height": 16
+          },
+          "specTextStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "latencySlot": null,
+          "latencyText": null
+        },
+        {
+          "name": "东京-Ubuntu",
+          "text": "东京-Ubuntu🇯🇵在线10 天 1 小时Ubuntu 22.04.3 LTS · kvm · x86_64CPU28%1 分钟负载 0.50内存30%2.24 GB / 7.45 GB硬盘34%38.2 GB / 112 GB24h 可用率99.8%近 24 小时下行336 KB/s上行101 KB/s下行 累计流量7.82 GB上行 累计流量1.96 GB到期与价格未公开7 天可用率99.6%",
+          "card": {
+            "left": 16,
+            "top": 1234.39,
+            "right": 374,
+            "bottom": 1588.78,
+            "width": 358,
+            "height": 354.39
+          },
+          "logo": {
+            "left": 32,
+            "top": 1278.78,
+            "right": 46,
+            "bottom": 1292.78,
+            "width": 14,
+            "height": 14
+          },
+          "logoBrand": "ubuntu",
+          "logoAriaHidden": "true",
+          "logoTag": "SPAN",
+          "spec": {
+            "left": 32,
+            "top": 1276.78,
+            "right": 358,
+            "bottom": 1294.78,
+            "width": 326,
+            "height": 18
+          },
+          "specTitle": "Ubuntu 22.04.3 LTS · kvm · x86_64",
+          "specText": "Ubuntu 22.04.3 LTS · kvm · x86_64",
+          "specTextRect": {
+            "left": 50,
+            "top": 1278.78,
+            "right": 240.05,
+            "bottom": 1294.78,
+            "width": 190.05,
+            "height": 16
+          },
+          "specTextStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "latencySlot": null,
+          "latencyText": null
+        },
+        {
+          "name": "新加坡-Alpine",
+          "text": "新加坡-Alpine🇯🇵在线10 天 2 小时Alpine Linux 3.19 · lxc · x86_64CPU32%1 分钟负载 0.60内存30%2.24 GB / 7.45 GB硬盘34%38.2 GB / 112 GB24h 可用率99.8%近 24 小时下行359 KB/s上行107 KB/s下行 累计流量7.82 GB上行 累计流量1.96 GB到期与价格未公开7 天可用率99.6%",
+          "card": {
+            "left": 16,
+            "top": 1604.78,
+            "right": 374,
+            "bottom": 1959.17,
+            "width": 358,
+            "height": 354.39
+          },
+          "logo": {
+            "left": 32,
+            "top": 1649.17,
+            "right": 46,
+            "bottom": 1663.17,
+            "width": 14,
+            "height": 14
+          },
+          "logoBrand": "alpine",
+          "logoAriaHidden": "true",
+          "logoTag": "SPAN",
+          "spec": {
+            "left": 32,
+            "top": 1647.17,
+            "right": 358,
+            "bottom": 1665.17,
+            "width": 326,
+            "height": 18
+          },
+          "specTitle": "Alpine Linux 3.19 · lxc · x86_64",
+          "specText": "Alpine Linux 3.19 · lxc · x86_64",
+          "specTextRect": {
+            "left": 50,
+            "top": 1649.17,
+            "right": 216.2,
+            "bottom": 1665.17,
+            "width": 166.2,
+            "height": 16
+          },
+          "specTextStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "latencySlot": null,
+          "latencyText": null
+        },
+        {
+          "name": "洛杉矶-Arch",
+          "text": "洛杉矶-Arch🇯🇵在线10 天 3 小时Arch Linux · kvm · x86_64CPU36%1 分钟负载 0.70内存30%2.24 GB / 7.45 GB硬盘34%38.2 GB / 112 GB24h 可用率99.8%近 24 小时下行383 KB/s上行114 KB/s下行 累计流量7.82 GB上行 累计流量1.96 GB到期与价格未公开7 天可用率99.6%",
+          "card": {
+            "left": 16,
+            "top": 1975.17,
+            "right": 374,
+            "bottom": 2329.56,
+            "width": 358,
+            "height": 354.39
+          },
+          "logo": {
+            "left": 32,
+            "top": 2019.56,
+            "right": 46,
+            "bottom": 2033.56,
+            "width": 14,
+            "height": 14
+          },
+          "logoBrand": "arch",
+          "logoAriaHidden": "true",
+          "logoTag": "SPAN",
+          "spec": {
+            "left": 32,
+            "top": 2017.56,
+            "right": 358,
+            "bottom": 2035.56,
+            "width": 326,
+            "height": 18
+          },
+          "specTitle": "Arch Linux · kvm · x86_64",
+          "specText": "Arch Linux · kvm · x86_64",
+          "specTextRect": {
+            "left": 50,
+            "top": 2019.56,
+            "right": 190.44,
+            "bottom": 2035.56,
+            "width": 140.44,
+            "height": 16
+          },
+          "specTextStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "latencySlot": null,
+          "latencyText": null
+        },
+        {
+          "name": "首尔-CentOS",
+          "text": "首尔-CentOS🇯🇵在线10 天 4 小时CCentOS Linux 7 · kvm · x86_64CPU40%1 分钟负载 0.80内存30%2.24 GB / 7.45 GB硬盘34%38.2 GB / 112 GB24h 可用率99.8%近 24 小时下行406 KB/s上行121 KB/s下行 累计流量7.82 GB上行 累计流量1.96 GB到期与价格未公开7 天可用率99.6%",
+          "card": {
+            "left": 16,
+            "top": 2345.56,
+            "right": 374,
+            "bottom": 2699.95,
+            "width": 358,
+            "height": 354.39
+          },
+          "logo": {
+            "left": 32,
+            "top": 2389.95,
+            "right": 46,
+            "bottom": 2403.95,
+            "width": 14,
+            "height": 14
+          },
+          "logoBrand": "centos",
+          "logoAriaHidden": "true",
+          "logoTag": "SPAN",
+          "spec": {
+            "left": 32,
+            "top": 2387.95,
+            "right": 358,
+            "bottom": 2405.95,
+            "width": 326,
+            "height": 18
+          },
+          "specTitle": "CentOS Linux 7 · kvm · x86_64",
+          "specText": "CentOS Linux 7 · kvm · x86_64",
+          "specTextRect": {
+            "left": 50,
+            "top": 2389.95,
+            "right": 217.17,
+            "bottom": 2405.95,
+            "width": 167.17,
+            "height": 16
+          },
+          "specTextStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "latencySlot": null,
+          "latencyText": null
+        },
+        {
+          "name": "悉尼-Windows",
+          "text": "悉尼-Windows🇯🇵在线10 天 5 小时Microsoft Windows Server 2022 · kvm · x86_64CPU44%1 分钟负载 0.90内存30%2.24 GB / 7.45 GB硬盘34%38.2 GB / 112 GB24h 可用率99.8%近 24 小时下行430 KB/s上行128 KB/s下行 累计流量7.82 GB上行 累计流量1.96 GB到期与价格未公开7 天可用率99.6%",
+          "card": {
+            "left": 16,
+            "top": 2715.95,
+            "right": 374,
+            "bottom": 3070.34,
+            "width": 358,
+            "height": 354.39
+          },
+          "logo": {
+            "left": 32,
+            "top": 2760.34,
+            "right": 46,
+            "bottom": 2774.34,
+            "width": 14,
+            "height": 14
+          },
+          "logoBrand": "windows",
+          "logoAriaHidden": "true",
+          "logoTag": "SPAN",
+          "spec": {
+            "left": 32,
+            "top": 2758.34,
+            "right": 358,
+            "bottom": 2776.34,
+            "width": 326,
+            "height": 18
+          },
+          "specTitle": "Microsoft Windows Server 2022 · kvm · x86_64",
+          "specText": "Microsoft Windows Server 2022 · kvm · x86_64",
+          "specTextRect": {
+            "left": 50,
+            "top": 2760.34,
+            "right": 309.73,
+            "bottom": 2776.34,
+            "width": 259.73,
+            "height": 16
+          },
+          "specTextStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "latencySlot": null,
+          "latencyText": null
+        },
+        {
+          "name": "温哥华-macOS",
+          "text": "温哥华-macOS🇯🇵在线10 天 6 小时macOS 14.5 · aarch64CPU48%1 分钟负载 1.00内存30%2.24 GB / 7.45 GB硬盘34%38.2 GB / 112 GB24h 可用率99.8%近 24 小时下行453 KB/s上行135 KB/s下行 累计流量7.82 GB上行 累计流量1.96 GB到期与价格未公开7 天可用率99.6%",
+          "card": {
+            "left": 16,
+            "top": 3086.34,
+            "right": 374,
+            "bottom": 3440.73,
+            "width": 358,
+            "height": 354.39
+          },
+          "logo": {
+            "left": 32,
+            "top": 3130.73,
+            "right": 46,
+            "bottom": 3144.73,
+            "width": 14,
+            "height": 14
+          },
+          "logoBrand": "macos",
+          "logoAriaHidden": "true",
+          "logoTag": "SPAN",
+          "spec": {
+            "left": 32,
+            "top": 3128.73,
+            "right": 358,
+            "bottom": 3146.73,
+            "width": 326,
+            "height": 18
+          },
+          "specTitle": "macOS 14.5 · aarch64",
+          "specText": "macOS 14.5 · aarch64",
+          "specTextRect": {
+            "left": 50,
+            "top": 3130.73,
+            "right": 168.28,
+            "bottom": 3146.73,
+            "width": 118.28,
+            "height": 16
+          },
+          "specTextStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "latencySlot": null,
+          "latencyText": null
+        },
+        {
+          "name": "未知系统节点",
+          "text": "未知系统节点🇯🇵在线10 天 7 小时NixOS 24.05 · kvm · aarch64CPU52%1 分钟负载 1.10内存30%2.24 GB / 7.45 GB硬盘34%38.2 GB / 112 GB24h 可用率99.8%近 24 小时下行477 KB/s上行142 KB/s下行 累计流量7.82 GB上行 累计流量1.96 GB到期与价格未公开7 天可用率99.6%",
+          "card": {
+            "left": 16,
+            "top": 3456.73,
+            "right": 374,
+            "bottom": 3811.13,
+            "width": 358,
+            "height": 354.39
+          },
+          "logo": {
+            "left": 32,
+            "top": 3501.13,
+            "right": 46,
+            "bottom": 3515.13,
+            "width": 14,
+            "height": 14
+          },
+          "logoBrand": "unknown",
+          "logoAriaHidden": "true",
+          "logoTag": "SPAN",
+          "spec": {
+            "left": 32,
+            "top": 3499.13,
+            "right": 358,
+            "bottom": 3517.13,
+            "width": 326,
+            "height": 18
+          },
+          "specTitle": "NixOS 24.05 · kvm · aarch64",
+          "specText": "NixOS 24.05 · kvm · aarch64",
+          "specTextRect": {
+            "left": 50,
+            "top": 3501.13,
+            "right": 204.55,
+            "bottom": 3517.13,
+            "width": 154.55,
+            "height": 16
+          },
+          "specTextStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "latencySlot": null,
+          "latencyText": null
+        }
+      ]
+    }
+  },
+  "errors": []
+}

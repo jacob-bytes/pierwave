@@ -1822,6 +1822,13 @@ async function measure(page) {
       serverCards: serverGrid
         ? [...serverGrid.children].slice(0, 4).map((element) => rect(element))
         : [],
+      // 卡内副行只应有「发行版 · 虚拟化 · 架构」；延迟不许再出现。
+      serverCardTexts: serverGrid
+        ? [...serverGrid.children].map(
+            (element) =>
+              element.textContent?.replace(/\s+/g, " ").trim() ?? "",
+          )
+        : [],
       regionRow: rect(regionRow),
       regionHeader: rect(document.querySelector("[data-region-header]")),
       regionTitle: rect(document.querySelector("[data-region-title]")),
@@ -4548,6 +4555,16 @@ async function runViewport(browser, base, { width, height, theme }) {
   }
   assertRegionBar(label, metrics);
   assertKpiDividers(label, metrics);
+  check(
+    `${label}: 服务器卡副行不再显示延迟`,
+    metrics.serverCardTexts.length > 0 &&
+      metrics.serverCardTexts.every(
+        (cardText) =>
+          !/延迟|Latency/i.test(cardText) &&
+          !/\b\d+\s*ms\b/i.test(cardText),
+      ),
+    JSON.stringify(metrics.serverCardTexts.slice(0, 3)),
+  );
   await checkHintHover(page, label, metrics);
 
   await captureLocator(page, '[data-slot="hero-globe-stage"]', `globe-${width}-${theme}`);

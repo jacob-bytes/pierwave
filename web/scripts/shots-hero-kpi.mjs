@@ -730,6 +730,12 @@ async function measure(page) {
       viewport: { width: window.innerWidth, height: window.innerHeight },
       scrollWidth: document.documentElement.scrollWidth,
       bodyScrollWidth: document.body.scrollWidth,
+      // 卡内副行只应有「发行版 · 虚拟化 · 架构」；延迟不许再出现。
+      serverCardTexts: [
+        ...document.querySelectorAll('[data-slot="status-server-grid"] > a'),
+      ].map(
+        (element) => element.textContent?.replace(/\s+/g, " ").trim() ?? "",
+      ),
       theme: document.documentElement.dataset.theme ?? null,
       card: toRect(card),
       cardPaddingBottom: card
@@ -1662,6 +1668,16 @@ async function runState(browser, base, { stateName, width, height, theme }) {
   const metrics = await measure(page);
   report.metrics[label] = metrics;
   assertHero(label, stateName, metrics);
+  check(
+    `${label}: 服务器卡副行不再显示延迟`,
+    metrics.serverCardTexts.length > 0 &&
+      metrics.serverCardTexts.every(
+        (cardText) =>
+          !/延迟|Latency/i.test(cardText) &&
+          !/\b\d+\s*ms\b/i.test(cardText),
+      ),
+    JSON.stringify(metrics.serverCardTexts.slice(0, 3)),
+  );
   check(
     `${label}: 没有控制台错误`,
     consoleErrors.length === 0,
