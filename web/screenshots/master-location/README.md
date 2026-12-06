@@ -8,8 +8,8 @@ by Playwright; no controller or database is started. Run `make web-build` first.
 
 ## 绘制参数 / Drawing parameters
 
-- 连线线宽 / stroke width: `1px`
-- 透明度 / alpha: `0.15`
+- 连线线宽 / stroke width: `1.25px`
+- 透明度 / alpha: `0.4`
 - 虚线 / dash: `5px` 实线 + `7px` 间隔
 - 虚线周期 / dash cycle: `10000ms`
 - 颜色 / color: `--globe-arc`（品牌蓝 / brand blue）

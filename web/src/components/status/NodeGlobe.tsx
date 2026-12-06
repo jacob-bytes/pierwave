@@ -855,13 +855,15 @@ export function NodeGlobe({
                 rotation,
                 tilt,
               );
-              const offset = globeDiscOffset(point, cssRadius);
+              // 画布按设备像素绘制：这里必须用 cx/cy 与设备半径，
+              // 不能用 CSS 尺寸，否则弧线会缩到左上角 1/4 区域。
+              const offset = globeDiscOffset(point, radius);
               if (!offset) {
                 drawing = false;
                 continue;
               }
-              const sx = cssCenter + offset.x;
-              const sy = cssCenter + offset.y;
+              const sx = cx + offset.x;
+              const sy = cy + offset.y;
               if (!drawing) {
                 arcPath.moveTo(sx, sy);
                 drawing = true;

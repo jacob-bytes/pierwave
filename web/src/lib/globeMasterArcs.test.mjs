@@ -23,9 +23,9 @@ const ONLINE = [
 
 const NODES = globeCountryNodes(ONLINE);
 
-test("arc drawing parameters: 1px, 0.15 alpha, 8–12s dash cycle", () => {
-  assert.equal(GLOBE_ARC_STROKE_PX, 1);
-  assert.equal(GLOBE_ARC_ALPHA, 0.15);
+test("arc drawing parameters: 1.25px, 0.4 alpha, 8–12s dash cycle", () => {
+  assert.equal(GLOBE_ARC_STROKE_PX, 1.25);
+  assert.equal(GLOBE_ARC_ALPHA, 0.4);
   assert.ok(GLOBE_ARC_DASH_PERIOD_MS >= 8_000);
   assert.ok(GLOBE_ARC_DASH_PERIOD_MS <= 12_000);
   assert.ok(GLOBE_ARC_DASH_PX > 0);

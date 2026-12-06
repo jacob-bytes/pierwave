@@ -227,8 +227,8 @@ export const GLOBE_ATLAS_MAX_COUNTRIES = 254;
  * 只画**在线且非降级**的国家：全部离线 / 部分离线 / 降级的国家都不连线，
  * 避免把「主控到一台坏节点」误读成一条健康路径。
  */
-export const GLOBE_ARC_STROKE_PX = 1;
-export const GLOBE_ARC_ALPHA = 0.15;
+export const GLOBE_ARC_STROKE_PX = 1.25;
+export const GLOBE_ARC_ALPHA = 0.4;
 export const GLOBE_ARC_DASH_PX = 5;
 export const GLOBE_ARC_GAP_PX = 7;
 export const GLOBE_ARC_DASH_PERIOD_MS = 10_000;
