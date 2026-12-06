@@ -438,13 +438,16 @@ test("continent distribution is a 4px bar with labels above it", () => {
   // 图例 tags 的宽度由内容决定，不再有「<10% 简称」的宽度对齐逻辑。
   assert.doesNotMatch(regions, /regionLabelMode|REGION_LABEL_SHORT_SHARE/);
 
-  // 填充色与文字色分离：fill token 三档都有，地球节点也改读 fill token。
+  // 填充色与文字色分离：地区条仍用 fill token；地球节点改用三态形状，
+  // 在线 / 降级为灰蓝（不再绿 / 橙），只有离线保留红色。
   assert.match(css, /--success-fill: #10b981/);
   assert.match(css, /--warning-fill: #f59e0b/);
   assert.match(css, /--destructive-fill: #ef4444/);
-  assert.match(css, /--globe-online: var\(--success-fill\)/);
-  assert.match(css, /--globe-partial: var\(--warning-fill\)/);
+  assert.match(css, /--globe-online: #334155/);
+  assert.match(css, /--globe-partial: #334155/);
   assert.match(css, /--globe-offline: var\(--destructive-fill\)/);
+  assert.doesNotMatch(css, /--globe-online: var\(--success-fill\)/);
+  assert.doesNotMatch(css, /--globe-partial: var\(--warning-fill\)/);
 
   // 视图层：地区条 / 状态圆点 / 迷你条都走 fill token，不再拿文字色铺面积。
   for (const [status, tone] of [

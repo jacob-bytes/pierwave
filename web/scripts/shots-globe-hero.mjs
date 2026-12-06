@@ -102,7 +102,7 @@ import {
   globeCountryNodes,
   globeDiscOffset,
   globeFacingLongitude,
-  globeNodeRadius,
+  globeNodeMarkerRadius,
   globeSummaryCountry,
   projectGlobePoint,
 } from "../src/lib/globeProjection.ts";
@@ -475,14 +475,14 @@ const HINT_ARIA_ZH = zh.publicStatus.hero.globeHintAria;
 const HINT_ARIA_EN = en.publicStatus.hero.globeHintAria;
 const HERO_ARIA_ZH = zh.publicStatus.hero.aria;
 const LEGEND_ZH = {
-  online: zh.publicStatus.hero.globeStatusOnline,
-  partial: zh.publicStatus.hero.globeStatusPartial,
-  offline: zh.publicStatus.hero.globeStatusOffline,
+  online: zh.publicStatus.hero.globeLegendOnline,
+  partial: zh.publicStatus.hero.globeLegendPartial,
+  offline: zh.publicStatus.hero.globeLegendOffline,
 };
 const LEGEND_EN = {
-  online: en.publicStatus.hero.globeStatusOnline,
-  partial: en.publicStatus.hero.globeStatusPartial,
-  offline: en.publicStatus.hero.globeStatusOffline,
+  online: en.publicStatus.hero.globeLegendOnline,
+  partial: en.publicStatus.hero.globeLegendPartial,
+  offline: en.publicStatus.hero.globeLegendOffline,
 };
 /** 宽屏地球定尺 240×240（最后一列 300–340px 内水平居中）。 */
 const GLOBE_1440 = 240;
@@ -1394,9 +1394,9 @@ async function measure(page) {
     };
     const dot = resolveVar("--globe-dot");
     const nodePalette = {
-      online: resolveVar("--success"),
-      partial: resolveVar("--warning"),
-      offline: resolveVar("--destructive"),
+      online: resolveVar("--globe-online"),
+      partial: resolveVar("--globe-partial"),
+      offline: resolveVar("--globe-offline"),
     };
     const theme = document.documentElement.dataset.theme;
     // 旧版点阵 = muted-foreground 60%；保留同一套叠色算法作为对照。
@@ -1404,35 +1404,23 @@ async function measure(page) {
       theme === "light" ? "oklch(0.52 0.035 265.1)" : "oklch(0.7 0.015 285)"
     } 60%, transparent)`;
     const neutralAlpha = Number(
-      globe?.getAttribute("data-globe-neutral-alpha") ?? "0.48",
+      globe?.getAttribute("data-globe-dot-alpha") ?? "0.52",
     );
-    const countryAlpha = Number(
-      globe?.getAttribute("data-globe-country-alpha") ?? "0.9",
+    const edgeScale = Number(
+      globe?.getAttribute("data-globe-dot-edge-scale") ?? "0.55",
+    );
+    const lightStrength = Number(
+      globe?.getAttribute("data-globe-light-strength") ?? "0.16",
     );
     const neutralSurface = composite(dot, neutralAlpha);
-    const litSurface = {
-      online: composite(nodePalette.online, countryAlpha),
-      partial: composite(nodePalette.partial, countryAlpha),
-      offline: composite(nodePalette.offline, countryAlpha),
-    };
     const contrast = {
       neutral: neutralSurface
         ? contrastOf(neutralSurface.base, neutralSurface.drawn)
         : null,
       dot: contrastOver(dot),
-      legacyDot: contrastOver(legacyDot),
       online: contrastOver(nodePalette.online),
       partial: contrastOver(nodePalette.partial),
       offline: contrastOver(nodePalette.offline),
-      litOnline: litSurface.online
-        ? contrastOf(litSurface.online.base, litSurface.online.drawn)
-        : null,
-      litPartial: litSurface.partial
-        ? contrastOf(litSurface.partial.base, litSurface.partial.drawn)
-        : null,
-      litOffline: litSurface.offline
-        ? contrastOf(litSurface.offline.base, litSurface.offline.drawn)
-        : null,
     };
     return {
       viewport: { width: window.innerWidth, height: window.innerHeight },
@@ -1448,14 +1436,10 @@ async function measure(page) {
         neutralSurface: neutralSurface
           ? neutralSurface.drawn.slice(0, 3)
           : null,
-        litSurface: {
-          online: litSurface.online?.drawn.slice(0, 3) ?? null,
-          partial: litSurface.partial?.drawn.slice(0, 3) ?? null,
-          offline: litSurface.offline?.drawn.slice(0, 3) ?? null,
-        },
       },
       neutralAlpha,
-      countryAlpha,
+      edgeScale,
+      lightStrength,
       contrast,
       hero: rect(hero),
       heroGrid: heroStyle
@@ -1722,10 +1706,12 @@ async function measure(page) {
         globe?.getAttribute("data-globe-rotation-period") ?? "NaN",
       ),
       globeNodes: globe?.getAttribute("data-globe-nodes") ?? null,
-      globeSummary: globe?.getAttribute("data-globe-summary") ?? null,
-      globeBreathe: globe?.getAttribute("data-globe-breathe") ?? null,
-      globeBreathPeriod:
-        globe?.getAttribute("data-globe-breath-period") ?? null,
+      globeAggregated: globe?.getAttribute("data-globe-aggregated") ?? null,
+      globeResumeMs: globe?.getAttribute("data-globe-resume-ms") ?? null,
+      globeHover: globe?.getAttribute("data-globe-hover") ?? null,
+      shapeOnline: globe?.getAttribute("data-globe-node-shape-online") ?? null,
+      shapePartial: globe?.getAttribute("data-globe-node-shape-partial") ?? null,
+      shapeOffline: globe?.getAttribute("data-globe-node-shape-offline") ?? null,
       globeHovered: globe?.getAttribute("data-globe-hovered") ?? null,
       statusCounts: {
         online: Number(globe?.getAttribute("data-globe-status-online") ?? "-1"),
@@ -1743,16 +1729,28 @@ async function measure(page) {
       canvas: canvas
         ? { width: canvas.width, height: canvas.height }
         : null,
-      glow: surface(document.querySelector("[data-globe-glow]")),
-      glowBeforeCanvas:
-        document.querySelector("[data-globe-glow]") &&
+      base: surface(document.querySelector("[data-globe-base]")),
+      baseBeforeCanvas:
+        document.querySelector("[data-globe-base]") &&
         canvas &&
         Boolean(
           document
-            .querySelector("[data-globe-glow]")
+            .querySelector("[data-globe-base]")
             .compareDocumentPosition(canvas) &
             Node.DOCUMENT_POSITION_FOLLOWING,
         ),
+      rim: (() => {
+        const element = document.querySelector("[data-globe-rim]");
+        if (!element) return null;
+        const style = getComputedStyle(element);
+        return {
+          borderTopWidth: style.borderTopWidth,
+          borderTopColor: style.borderTopColor,
+          opacity: style.opacity,
+        };
+      })(),
+      glowExists: document.querySelector("[data-globe-glow]") !== null,
+      ringExists: document.querySelector("[data-globe-breathe]") !== null,
       outlineExists: document.querySelector("[data-globe-outline]") !== null,
       hint: {
         tag: hint ? hint.tagName : null,
@@ -2036,30 +2034,40 @@ async function measure(page) {
                 backgroundColor: style.backgroundColor,
                 borderColor: style.borderTopColor,
                 rect: rect(badge),
-                dot: badge.firstElementChild
-                  ? getComputedStyle(badge.firstElementChild).backgroundColor
-                  : null,
+                mark: (() => {
+                  const mark = badge.firstElementChild;
+                  if (!mark) return null;
+                  const style = getComputedStyle(mark);
+                  return {
+                    backgroundColor: style.backgroundColor,
+                    borderColor: style.borderTopColor,
+                    borderWidth: style.borderTopWidth,
+                  };
+                })(),
               };
             })(),
             separators: tooltip.querySelectorAll(
               "[data-globe-tooltip-separator]",
             ).length,
-            names: [...tooltip.querySelectorAll("[data-globe-tooltip-node-tag]")].map(
-              (tag) => tag.textContent,
-            ),
-            nameTags: [
-              ...tooltip.querySelectorAll("[data-globe-tooltip-node-tag]"),
-            ].map((tag) => {
-              const style = getComputedStyle(tag);
-              return {
-                text: tag.textContent,
-                rect: rect(tag),
-                backgroundColor: style.backgroundColor,
-                borderWidth: style.borderTopWidth,
-                borderRadius: style.borderRadius,
-                fontSize: style.fontSize,
-              };
-            }),
+            nodes: [
+              ...tooltip.querySelectorAll("[data-globe-tooltip-node]"),
+            ].map((row) => ({
+              name:
+                row.querySelector("[data-globe-tooltip-node-name]")
+                  ?.textContent ?? null,
+              latency:
+                row.querySelector("[data-globe-tooltip-node-latency]")
+                  ?.textContent ?? null,
+              state:
+                row.querySelector("[data-globe-tooltip-node-state]")
+                  ?.textContent ?? null,
+              status: row.getAttribute("data-globe-tooltip-node-status"),
+              rect: rect(row),
+              fontSize: getComputedStyle(row).fontSize,
+            })),
+            names: [
+              ...tooltip.querySelectorAll("[data-globe-tooltip-node-name]"),
+            ].map((node) => node.textContent ?? ""),
             namesText: text(tooltip.querySelector("[data-globe-tooltip-names]")),
             namesGridColumns: (() => {
               const element = tooltip.querySelector(
@@ -2186,50 +2194,60 @@ function assertCommon(label, metrics, hintAria) {
   // 点 / 节点对比度：用画布把半透明点阵叠在页面底色上实测。
   const contrast = metrics.contrast;
   check(
-    `${label}: 中性陆地点 0.48 / 有节点国家 0.9`,
-    Math.abs(metrics.neutralAlpha - 0.48) < 1e-9 &&
-      Math.abs(metrics.countryAlpha - 0.9) < 1e-9,
+    `${label}: 中心陆地点透明度 0.52 / 球缘尺寸 0.55 / 左上光源 0.16`,
+    Math.abs(metrics.neutralAlpha - 0.52) < 1e-9 &&
+      Math.abs(metrics.edgeScale - 0.55) < 1e-9 &&
+      Math.abs(metrics.lightStrength - 0.16) < 1e-9,
     JSON.stringify({
-      neutral: metrics.neutralAlpha,
-      country: metrics.countryAlpha,
+      alpha: metrics.neutralAlpha,
+      edge: metrics.edgeScale,
+      light: metrics.lightStrength,
     }),
   );
   check(
-    `${label}: 中性点明显弱于亮区（层次对比 ${contrast?.neutral}:1 < ${contrast?.litOnline}:1）`,
+    `${label}: 中性点只是一层淡底纹（1.3–4.0:1）`,
     typeof contrast?.neutral === "number" &&
-      typeof contrast?.litOnline === "number" &&
-      typeof contrast?.litPartial === "number" &&
-      typeof contrast?.litOffline === "number" &&
-      contrast.neutral < contrast.litOnline &&
-      contrast.neutral < contrast.litPartial &&
-      contrast.neutral < contrast.litOffline,
-    JSON.stringify({
-      neutral: contrast?.neutral,
-      lit: [contrast?.litOnline, contrast?.litPartial, contrast?.litOffline],
-    }),
-  );
-  check(
-    `${label}: 中性点只是一层极淡底纹（1.1–2.6:1）`,
-    typeof contrast?.neutral === "number" &&
-      contrast.neutral >= 1.1 &&
-      contrast.neutral <= 2.6,
+      contrast.neutral >= 1.3 &&
+      contrast.neutral <= 4,
     JSON.stringify({ neutral: contrast?.neutral }),
   );
   check(
-    `${label}: 亮色中性点合成约 #a7adba（再深一档，对比度不降）`,
+    `${label}: 亮色中性点合成仍是 slate 灰（约 #a7adba）`,
     metrics.theme !== "light" ||
       (Array.isArray(metrics.colors?.neutralSurface) &&
-        Math.abs(metrics.colors.neutralSurface[0] - 167) <= 6 &&
-        Math.abs(metrics.colors.neutralSurface[1] - 173) <= 6 &&
-        Math.abs(metrics.colors.neutralSurface[2] - 186) <= 6),
+        Math.abs(metrics.colors.neutralSurface[0] - 167) <= 12 &&
+        Math.abs(metrics.colors.neutralSurface[1] - 173) <= 12 &&
+        Math.abs(metrics.colors.neutralSurface[2] - 186) <= 12),
     JSON.stringify(metrics.colors?.neutralSurface),
   );
   check(
-    `${label}: 三档节点色对页面底色 ≥4.5:1`,
+    `${label}: 三态节点色对页面底色 ≥3:1（图形对比）`,
     ["online", "partial", "offline"].every(
-      (status) => contrast?.[status] >= 4.5,
+      (status) => contrast?.[status] >= 3,
     ),
     JSON.stringify(contrast),
+  );
+  check(
+    `${label}: 三态形状 = 实心 / 空心 / 实心，聚合节点 ${metrics.globeAggregated} 个`,
+    metrics.shapeOnline === "solid" &&
+      metrics.shapePartial === "hollow" &&
+      metrics.shapeOffline === "solid" &&
+      Number(metrics.globeAggregated) > 0,
+    JSON.stringify({
+      online: metrics.shapeOnline,
+      partial: metrics.shapePartial,
+      offline: metrics.shapeOffline,
+      aggregated: metrics.globeAggregated,
+    }),
+  );
+  check(
+    `${label}: 松手恢复时间 3000ms，悬停状态可读`,
+    metrics.globeResumeMs === "3000" &&
+      (metrics.globeHover === "true" || metrics.globeHover === "false"),
+    JSON.stringify({
+      resume: metrics.globeResumeMs,
+      hover: metrics.globeHover,
+    }),
   );
   check(
     `${label}: 自转配置 0.08 rad/s（约 78.5s 一圈）`,
@@ -2276,31 +2294,33 @@ function assertCommon(label, metrics, hintAria) {
     String(metrics.outlineExists),
   );
   check(
-    `${label}: 球体背后有极淡 radial 辉光，opacity ${metrics.glow?.opacity} ≤ 0.08`,
-    metrics.glowBeforeCanvas === true &&
-      metrics.glow !== null &&
-      Number(metrics.glow.opacity) > 0 &&
-      Number(metrics.glow.opacity) <= 0.08 &&
-      metrics.glow.backgroundColor === "rgba(0, 0, 0, 0)",
+    `${label}: 没有旧版 primary 光晕 / 呼吸环`,
+    metrics.glowExists === false && metrics.ringExists === false,
     JSON.stringify({
-      beforeCanvas: metrics.glowBeforeCanvas,
-      opacity: metrics.glow?.opacity,
-      background: metrics.glow?.backgroundColor,
+      glow: metrics.glowExists,
+      ring: metrics.ringExists,
     }),
   );
   check(
-    `${label}: 辉光渐变 circle at 50% 45%、7% → 68%（不越出球缘）`,
-    typeof metrics.glow?.backgroundImage === "string" &&
-      metrics.glow.backgroundImage.includes("radial-gradient") &&
-      metrics.glow.backgroundImage.includes("50% 45%") &&
-      metrics.glow.backgroundImage.includes("68%") &&
-      // 只用 --primary 一支色相 + transparent，不引入新颜色（暗色同样成立）。
-      typeof metrics.palette?.primary === "string" &&
-      metrics.glow.backgroundImage.includes(metrics.palette.primary),
+    `${label}: 球体底色是画布前的极淡径向渐变圆盘`,
+    metrics.baseBeforeCanvas === true &&
+      metrics.base !== null &&
+      typeof metrics.base.backgroundImage === "string" &&
+      metrics.base.backgroundImage.includes("radial-gradient") &&
+      Number(metrics.base.opacity) > 0 &&
+      Number(metrics.base.opacity) <= 1,
     JSON.stringify({
-      backgroundImage: metrics.glow?.backgroundImage,
-      primary: metrics.palette?.primary,
+      beforeCanvas: metrics.baseBeforeCanvas,
+      opacity: metrics.base?.opacity,
+      backgroundImage: metrics.base?.backgroundImage,
     }),
+  );
+  check(
+    `${label}: 球缘是 1px、约 0.15 透明度的蓝灰描边`,
+    metrics.rim !== null &&
+      metrics.rim.borderTopWidth === "1px" &&
+      Math.abs(Number(metrics.rim.opacity) - 0.15) < 1e-9,
+    JSON.stringify(metrics.rim),
   );
 }
 
@@ -2707,7 +2727,7 @@ function projectNode(country, disc, rotationDegrees) {
     offline: node.offline,
     topNames: node.topNames,
     globeRadius: radius,
-    nodeRadius: globeNodeRadius(node.total),
+    nodeRadius: globeNodeMarkerRadius(node.total),
     x: disc.left + disc.width / 2 + offset.x,
     y: disc.top + disc.height / 2 + offset.y,
     z: point.z,
@@ -2749,16 +2769,12 @@ async function sampleCanvas(page, targets) {
       online: resolveVar("--globe-online"),
       partial: resolveVar("--globe-partial"),
       offline: resolveVar("--globe-offline"),
-      success: resolveVar("--success-fill"),
-      warning: resolveVar("--warning-fill"),
-      destructive: resolveVar("--destructive-fill"),
     };
 
     const pixel = (px, py) => [...ctx.getImageData(px, py, 1, 1).data];
-    // 国家整片点阵也用同一个状态色（透明度 0.9），只比 RGB 会把相邻的陆地点
-    // 也算进节点直径；节点填充接近不透明（>= 0.88），用 alpha 门槛把点阵排除。
+    // 节点标记接近不透明；点阵 / 球面底色是半透明，用 alpha 门槛排除。
     const same = (data, rgb) =>
-      data[3] > 235 &&
+      data[3] > 180 &&
       Math.abs(data[0] - rgb[0]) <= 10 &&
       Math.abs(data[1] - rgb[1]) <= 10 &&
       Math.abs(data[2] - rgb[2]) <= 10;
@@ -2767,17 +2783,36 @@ async function sampleCanvas(page, targets) {
       const px = Math.round((position.x - rect.left) * scaleX);
       const py = Math.round((position.y - rect.top) * scaleY);
       const rgb = palette[position.status];
-      let left = px;
-      let right = px;
-      while (px - left < 24 && same(pixel(left - 1, py), rgb)) left -= 1;
-      while (right - px < 24 && same(pixel(right + 1, py), rgb)) right += 1;
+      let minX = null;
+      let maxX = null;
+      let minY = null;
+      let maxY = null;
+      // 实心 / 空心都扫一块方形：空心只命中环，外接框仍是外径。
+      // 只扫「标记半径 + 3px」，避免把邻近国家的同色节点也算进来。
+      const reach = Math.ceil(position.radius * scaleX) + 3;
+      for (let dy = -reach; dy <= reach; dy += 1) {
+        for (let dx = -reach; dx <= reach; dx += 1) {
+          if (!same(pixel(px + dx, py + dy), rgb)) continue;
+          minX = minX === null ? px + dx : Math.min(minX, px + dx);
+          maxX = maxX === null ? px + dx : Math.max(maxX, px + dx);
+          minY = minY === null ? py + dy : Math.min(minY, py + dy);
+          maxY = maxY === null ? py + dy : Math.max(maxY, py + dy);
+        }
+      }
+      const midOffset = Math.round(
+        position.radius * scaleX * (position.total > 1 ? 0.7 : 0.4),
+      );
       return {
         country: position.country,
         status: position.status,
         nominalRadius: position.radius,
         pixel: pixel(px, py),
+        midPixel: pixel(px + midOffset, py),
         expected: rgb,
-        diameter: right - left + 1,
+        diameter:
+          minX === null || maxX === null || minY === null || maxY === null
+            ? 0
+            : Math.max(maxX - minX, maxY - minY) + 1,
       };
     });
 
@@ -2883,18 +2918,26 @@ async function checkHintTooltip(
     return {
       hint: element.querySelector("[data-globe-hint-text]")?.textContent ?? null,
       legends: [...element.querySelectorAll("[data-globe-legend]")].map(
-        (line) => ({
-          status: line.getAttribute("data-globe-legend"),
-          text: line.textContent,
-          color: getComputedStyle(line).color,
-          dot: getComputedStyle(line.firstElementChild).backgroundColor,
-        }),
+        (line) => {
+          const mark = line.firstElementChild;
+          const markStyle = mark ? getComputedStyle(mark) : null;
+          return {
+            status: line.getAttribute("data-globe-legend"),
+            shape: line.getAttribute("data-globe-legend-shape"),
+            text: line.textContent,
+            color: getComputedStyle(line).color,
+            markBackground: markStyle?.backgroundColor ?? null,
+            markBorder: markStyle?.borderTopColor ?? null,
+            markWidth: markStyle?.width ?? null,
+            markHeight: markStyle?.height ?? null,
+          };
+        },
       ),
       palette: {
         primary: resolveVar("--primary"),
-        online: resolveVar("--success"),
-        partial: resolveVar("--warning"),
-        offline: resolveVar("--destructive"),
+        online: resolveVar("--globe-online"),
+        partial: resolveVar("--globe-partial"),
+        offline: resolveVar("--globe-offline"),
       },
       regionStatusColors: (() => {
         const read = (className) => {
@@ -2942,7 +2985,7 @@ async function checkHintTooltip(
     JSON.stringify({ hint: tip?.hint, expected: expectedText }),
   );
   check(
-    `${label}: 图例三行 = 绿 / 黄 / 红文字`,
+    `${label}: 图例三行 = 实心在线 / 空心降级 / 红点离线`,
     ["online", "partial", "offline"].every(
       (status) =>
         tip?.legends?.find((line) => line.status === status)?.text ===
@@ -2951,12 +2994,21 @@ async function checkHintTooltip(
     JSON.stringify(tip?.legends),
   );
   check(
-    `${label}: 图例三行颜色 = success / warning / destructive`,
-    ["online", "partial", "offline"].every(
-      (status) =>
-        tip?.legends?.find((line) => line.status === status)?.color ===
-        tip.palette[status],
-    ),
+    `${label}: 图例形状 = solid / hollow / solid`,
+    tip?.legends?.find((line) => line.status === "online")?.shape === "solid" &&
+      tip?.legends?.find((line) => line.status === "partial")?.shape ===
+        "hollow" &&
+      tip?.legends?.find((line) => line.status === "offline")?.shape === "solid",
+    JSON.stringify(tip?.legends?.map((line) => [line.status, line.shape])),
+  );
+  check(
+    `${label}: 图例标记颜色 = 灰蓝实心 / 灰蓝空心 / 红色实心`,
+    tip?.legends?.find((line) => line.status === "online")?.markBackground ===
+      tip.palette.online &&
+      tip?.legends?.find((line) => line.status === "partial")?.markBorder ===
+        tip.palette.partial &&
+      tip?.legends?.find((line) => line.status === "offline")?.markBackground ===
+        tip.palette.offline,
     JSON.stringify({
       legends: tip?.legends,
       palette: tip?.palette,
@@ -4537,15 +4589,9 @@ async function runViewport(browser, base, { width, height, theme }) {
     JSON.stringify(metrics.busiestIcon),
   );
   check(
-    `${label}: 汇总节点（JP）与 2.4s 呼吸环`,
-    metrics.globeSummary === SUMMARY.country &&
-      metrics.globeBreathe === "on" &&
-      metrics.globeBreathPeriod === "2400",
-    JSON.stringify({
-      summary: metrics.globeSummary,
-      breathe: metrics.globeBreathe,
-      period: metrics.globeBreathPeriod,
-    }),
+    `${label}: 没有呼吸环 / 最大点光环（本轮删除）`,
+    metrics.ringExists === false && metrics.glowExists === false,
+    JSON.stringify({ ring: metrics.ringExists, glow: metrics.glowExists }),
   );
 
   if (width >= 1024) {
@@ -4574,7 +4620,7 @@ async function runViewport(browser, base, { width, height, theme }) {
     '[data-slot="hero-globe-frame"]',
     `globe-frame-${width}-${theme}`,
   );
-  await captureLocator(page, "[data-globe-glow]", `glow-${width}-${theme}`);
+  await captureLocator(page, "[data-globe-rim]", `rim-${width}-${theme}`);
   await captureLocator(page, "[data-hero]", `hero-${width}-${theme}`);
   // 卡片与地球同高特写：底部 72px + 16px 间距 + 工具栏一行，肉眼确认
   // 左卡片底边与右地球底边齐平、下面只剩 mt-4 的 16px。
@@ -5068,9 +5114,9 @@ async function runStatic(browser, base) {
     metrics.globeMode,
   );
   check(
-    `${label}: 呼吸环随 reduced-motion 关闭`,
-    metrics.globeBreathe === "off",
-    String(metrics.globeBreathe),
+    `${label}: 没有呼吸环 / 光晕（本轮直接删除）`,
+    metrics.ringExists === false && metrics.glowExists === false,
+    JSON.stringify({ ring: metrics.ringExists, glow: metrics.glowExists }),
   );
   check(
     `${label}: 面向节点最多的国家（JP 约东经 137°）`,
@@ -5117,41 +5163,47 @@ async function runStatic(browser, base) {
   if (sampled) {
     const { palette, samples } = sampled;
     check(
-      `${label}: 状态色 = success / warning / destructive`,
-      palette.online.join() === palette.success.join() &&
-        palette.partial.join() === palette.warning.join() &&
-        palette.offline.join() === palette.destructive.join(),
+      `${label}: 在线 / 降级同色，离线红色`,
+      palette.online.join() === palette.partial.join() &&
+        palette.offline[0] > 200 &&
+        palette.offline[1] < 120,
       JSON.stringify(palette),
     );
     for (const sample of samples) {
-      check(
-        `${label}: ${sample.country}（${sample.status}）圆点颜色正确`,
-        Math.abs(sample.pixel[0] - sample.expected[0]) <= 8 &&
-          Math.abs(sample.pixel[1] - sample.expected[1]) <= 8 &&
-          Math.abs(sample.pixel[2] - sample.expected[2]) <= 8 &&
-          sample.pixel[3] > 32,
-        JSON.stringify({ pixel: sample.pixel, expected: sample.expected }),
-      );
+      const matches = (data) =>
+        Math.abs(data[0] - sample.expected[0]) <= 8 &&
+        Math.abs(data[1] - sample.expected[1]) <= 8 &&
+        Math.abs(data[2] - sample.expected[2]) <= 8;
+      if (sample.status === "partial") {
+        // 空心：0.7r 处是挖空底色，不能是状态色；外径仍能找到环。
+        check(
+          `${label}: ${sample.country}（降级）是空心圈，0.7r 不是状态色`,
+          !matches(sample.midPixel) && sample.diameter >= 7,
+          JSON.stringify({ mid: sample.midPixel, expected: sample.expected }),
+        );
+      } else {
+        check(
+          `${label}: ${sample.country}（${sample.status}）是实心点`,
+          matches(sample.midPixel),
+          JSON.stringify({ mid: sample.midPixel, expected: sample.expected }),
+        );
+      }
     }
     const jp = samples.find((sample) => sample.country === "JP");
     const hk = samples.find((sample) => sample.country === "HK");
     check(
-      `${label}: 节点直径随台数变大（JP 4 台标称 9px > HK 1 台标称 5px）`,
+      `${label}: 聚合节点直径随台数变大（JP 4 台标称 ${jp.nominalRadius * 2}px > HK 1 台标称 ${hk.nominalRadius * 2}px）`,
       jp.diameter > hk.diameter &&
-        jp.diameter >= 7 &&
+        jp.diameter >= 11 &&
         hk.diameter >= 3 &&
-        jp.diameter <= 11 &&
-        hk.diameter <= 7,
+        jp.diameter <= 18 &&
+        hk.diameter <= 8,
       JSON.stringify({ jp: jp.diameter, hk: hk.diameter }),
     );
-    // 1 台 = 半径 2.5px（直径约 5px），4 台 = 半径 4.5px（直径约 9px）；
-    // 2px 卡片色描边落在填充之外，不改变填充直径。
     check(
-      `${label}: 节点直径约等于 2 × 半径（直径 5–10px）`,
-      Math.abs(hk.diameter - hk.nominalRadius * 2) <= 2 &&
-        Math.abs(jp.diameter - jp.nominalRadius * 2) <= 2 &&
-        hk.nominalRadius === 2.5 &&
-        jp.nominalRadius === 4.5,
+      `${label}: 聚合节点直径约等于 2 × 标记半径`,
+      Math.abs(hk.diameter - hk.nominalRadius * 2) <= 3 &&
+        Math.abs(jp.diameter - jp.nominalRadius * 2) <= 3,
       JSON.stringify({
         hk: { diameter: hk.diameter, radius: hk.nominalRadius },
         jp: { diameter: jp.diameter, radius: jp.nominalRadius },
@@ -5207,11 +5259,16 @@ async function runStatic(browser, base) {
       }),
     );
     check(
-      `${label}: ${expectation.country} tooltip 状态行用对应状态色`,
-      hovered.tooltip?.statusColor === hovered.palette[expectation.status],
+      `${label}: ${expectation.country} tooltip 状态行用中性色（离线可用红色）`,
+      expectation.status === "offline"
+        ? hovered.tooltip?.statusColor === hovered.palette.offline
+        : hovered.tooltip?.statusColor === hovered.foreground,
       JSON.stringify({
         statusColor: hovered.tooltip?.statusColor,
-        expected: hovered.palette[expectation.status],
+        expected:
+          expectation.status === "offline"
+            ? hovered.palette.offline
+            : hovered.foreground,
       }),
     );
     check(
@@ -5238,18 +5295,18 @@ async function runStatic(browser, base) {
       JSON.stringify(shownNames),
     );
     check(
-      `${label}: ${expectation.country} tooltip 标题 → 分隔线 → 台数 → 节点 tag`,
+      `${label}: ${expectation.country} tooltip 标题 → 分隔线 → 台数 → 节点行`,
       hovered.tooltip?.separators === 1 &&
         typeof hovered.tooltip?.name === "string" &&
         hovered.tooltip.name.length > 0 &&
         hovered.tooltip?.counts !== null &&
-        Array.isArray(hovered.tooltip?.nameTags) &&
-        hovered.tooltip.nameTags.length === shownNames.length,
+        Array.isArray(hovered.tooltip?.nodes) &&
+        hovered.tooltip.nodes.length === shownNames.length,
       JSON.stringify({
         separators: hovered.tooltip?.separators,
         name: hovered.tooltip?.name,
         counts: hovered.tooltip?.counts,
-        tags: hovered.tooltip?.nameTags?.length,
+        nodes: hovered.tooltip?.nodes?.length,
       }),
     );
     check(
@@ -5258,19 +5315,19 @@ async function runStatic(browser, base) {
       JSON.stringify(hovered.tooltip?.countsNumeric),
     );
     check(
-      `${label}: ${expectation.country} tooltip 节点 tag 两列、小字号、muted 底`,
-      typeof hovered.tooltip?.namesGridColumns === "string" &&
-        hovered.tooltip.namesGridColumns.trim().split(/\s+/).length === 2 &&
-        hovered.tooltip?.nameTags?.every(
-          (tag) =>
-            tag.fontSize === "11px" &&
-            tag.borderRadius !== "0px" &&
-            tag.backgroundColor !== "rgba(0, 0, 0, 0)",
-        ),
-      JSON.stringify({
-        grid: hovered.tooltip?.namesGridColumns,
-        tags: hovered.tooltip?.nameTags,
-      }),
+      `${label}: ${expectation.country} 每个节点行都有名称 / 延迟 / 状态`,
+      hovered.tooltip?.nodes?.every(
+        (node) =>
+          typeof node.name === "string" &&
+          node.name.length > 0 &&
+          typeof node.latency === "string" &&
+          /(?:\d+ ms|—)/.test(node.latency) &&
+          typeof node.state === "string" &&
+          node.state.length > 0 &&
+          ["online", "partial", "offline"].includes(node.status) &&
+          node.fontSize === "11px",
+      ),
+      JSON.stringify(hovered.tooltip?.nodes),
     );
     check(
       `${label}: ${expectation.country} tooltip 轻阴影、popover 表面`,
@@ -5863,7 +5920,8 @@ writeFileSync(
 平滑降到 70% 卡片色，78% → 92% 降到 30%，100% 全透明；1px 边框改由
 \`::before\` 描边并加 60% → 100% 的水平遮罩，右端没有硬线。卡片里的四列
 KPI 前三列等分、流量列 1.18 倍铺满内容宽度，列距 40px，趋势图随列宽变长。
-地球不套卡片、无边框、无底色，只保留一层 primary 的极淡径向光晕（opacity 0.07）；
+地球不套卡片；球体是一层极淡径向渐变圆盘（亮色中心约 \`#EEF1F8\` → 透明，
+暗色对应低亮色），外缘 1px、约 0.15 透明度的蓝灰描边；**没有光晕、没有呼吸环**。
 \`<lg\` 时地球落到卡片下方：390 下 200px，\`sm\` 起 240px。
 四列 KPI 之间在 ≥md 时各有 1 条 **1px** 的 \`border/60\` 伪元素竖线（共 3 条，
 高度 = 统计区高度，不贯穿标题行 / 地区分布），390 堆叠时完全隐藏。
@@ -5879,15 +5937,17 @@ KPI 前三列等分、流量列 1.18 倍铺满内容宽度，列距 40px，趋�
 **${trafficReading(fadeDark)}**、亮 **${trafficReading(fadeLight)}**。
 可见交界处的 3x 特写：\`fade-seam-1440-dark.png\` / \`fade-seam-1440-light.png\`。
 
-节点按状态着色（绿 = 全部在线、黄 = 部分离线、红 = 全部离线），
-**直径 5–10px**（按台数）、外圈 **2px** 卡片色描边；陆地点阵暗色用
-foreground 48%、亮色中性点合成约 #a7adba；中性陆地 0.48、有节点国家 0.9，
-自转 **0.08 rad/s**（约 78.5 秒一圈），首帧面向节点最多的大洲。悬停给出
-国家名 + 状态 Badge（绿 / 黄 / 红）、极淡分隔线、总 / 在线 / 离线与最多
-3 个节点名（两列小 tag），没有点击行为。
-图例说明入口是「地区分布」第一行行末的 **24px 圆形 \`?\`** 按钮（ghost、
-muted 图标、无可见文案），右缘与地区分布行对齐，不再压在地球点阵上；
-悬停 / 键盘聚焦才展开 tooltip，逐行给出绿 / 黄 / 红三档。390 同样 24px。
+节点按国家 / 地区聚合，一个国家只画一盏灯：**在线 = 深灰蓝实心**、
+**降级 = 同色空心圈**、**离线 = 红色实心**（全图唯一彩色）。同国家多台时
+圆点放大到能放下 11px 数字（1 台不写数字）。陆地点阵是中性的：暗色用浅灰蓝、
+亮色用 slate 灰，球心透明度 **0.52**、球缘尺寸 **0.55×**，点大小与透明度按
+到球心距离余弦衰减，再叠一层左上 → 右下的极轻明暗。自转 **0.08 rad/s**
+（约 78.5 秒一圈），首帧面向节点最多的大洲。悬停给出国家名 + 状态 Badge、
+极淡分隔线、总 / 在线 / 离线与最多 3 个节点的**名称 / 延迟 / 状态**，
+没有点击行为。图例说明入口是「地区分布」第一行行末的 **24px 圆形 \`?\`**
+按钮（ghost、muted 图标、无可见文案），右缘与地区分布行对齐，不再压在地球
+点阵上；悬停 / 键盘聚焦才展开 tooltip，逐行给出**实心 = 在线 / 空心 = 降级 /
+红点 = 离线**三态。390 同样 24px。
 
 KPI 上方是状态行：**定性标签**（图标 + 一句话：部分节点异常 / 全部正常 /
 全部离线，淡色底 + 同色文字）后跟 **分色计数**（\`在线 / 降级 / 离线\`，
@@ -5949,8 +6009,9 @@ its 1px border is now a \`::before\` stroke masked from 60% to 100%, so the righ
 end has no hard line. The first three KPI tracks split the card's content width
 evenly and the traffic track is 1.18× wide, with a 40px gutter; the trend charts
 stretch with them. The globe keeps no card
-surface, border or fill — only the faint primary radial glow at opacity 0.07;
-below \`lg\` it
+surface or border. The sphere itself is a faint radial-gradient disc (light
+centre roughly \`#EEF1F8\` → transparent, a low-bright value in dark) with a
+1px, ~0.15-opacity slate rim. **No glow and no breathing ring.** Below \`lg\` it
 drops under the card: 200px at 390 and 240px from \`sm\`.
 
 Right-edge pixel scan (1440 light / dark and 390 light / dark, with the globe
@@ -5967,19 +6028,21 @@ Lowest region-label contrast in the fade: dark **${labelReading(fadeDark)}**, li
 **${labelReading(fadeLight)}**; lowest traffic value / unit / total / delta
 contrast: dark **${trafficReading(fadeDark)}**, light **${trafficReading(fadeLight)}**.
 
-Nodes are status-coloured (green all online, yellow partially offline, red fully
-offline), **5–10px in diameter** by node count with a **2px** card-coloured ring;
-the land dot field uses foreground at 48% in dark mode; in light mode the
-neutral dots composite to about #a7adba. Node-less land sits at **0.48** alpha
-while countries with nodes stay at **0.9**; auto-spin is **0.08 rad/s** (about
-78.5s per turn) from a first frame facing the busiest continent. Hovering shows
-the country name,
-a status Badge, a hairline separator, total / online / offline and up to three
-node names in a two-column tag grid, with no click. The legend hint is a **24px
-round \`?\`** at the end of the region-distribution row (ghost, muted icon, no
-visible copy), right-aligned with that row and no longer over the globe dots.
-Hover or keyboard focus opens the tooltip listing the green / yellow / red
-meanings; it stays 24px at 390.
+Nodes aggregate by country / region: one light per country. **Online = a solid
+slate-blue dot**, **degraded = the same colour as a hollow ring**, **offline = a
+solid red dot** (the only colour on the globe). A country with more than one node
+draws its count in the marker centre at 11px; a single node has no number. The
+land field is neutral: light grey-blue in dark mode, slate in light mode, with a
+**0.52** centre alpha and **0.55×** radius at the rim; size and opacity fall off
+as a cosine of the distance from the sphere centre, plus a very light
+top-left → bottom-right light. Auto-spin is **0.08 rad/s** (about 78.5s per
+turn) from a first frame facing the busiest continent. Hovering shows the country
+name, a status Badge, a hairline separator, total / online / offline and up to
+three nodes with **name / latency / status**, with no click. The legend hint is a
+**24px round \`?\`** at the end of the region-distribution row (ghost, muted icon,
+no visible copy), right-aligned with that row and no longer over the globe dots.
+Hover or keyboard focus opens the tooltip listing **solid = online / hollow =
+degraded / red = offline**; it stays 24px at 390.
 
 Above the KPIs sits the status row: a **verdict label** (icon + one sentence:
 partly degraded / all normal / all offline, tinted surface + same-hue text)
@@ -6050,15 +6113,17 @@ only, and \`aria-label\` / tooltips are unchanged.
 | 最忙节点 badge / busiest badge | ${wide?.busiest?.text ?? "—"} |
 | 国家节点 / country nodes | ${wide?.globeNodes ?? NODES.length} |
 | 陆地点阵 / land samples | ${wide?.landSamples ?? 0} |
-| 状态计数 / status counts | ${STATUS_COUNTS.online} green / ${STATUS_COUNTS.partial} yellow / ${STATUS_COUNTS.offline} red |
+| 状态计数 / status counts | ${STATUS_COUNTS.online} online / ${STATUS_COUNTS.partial} degraded / ${STATUS_COUNTS.offline} offline |
+| 聚合节点 / aggregated countries | ${wide?.globeAggregated ?? "—"} |
+| 三态形状 / shapes | 实心 online / 空心 degraded / 红色实心 offline |
 | JP（4 台）/ JP (4 nodes) | ${nodeReading("JP")} |
 | KR（2 台）/ KR (2 nodes) | ${nodeReading("KR")} |
 | HK（1 台）/ HK (1 node) | ${nodeReading("HK")} |
 | 大洲堆叠条 / continent stack | ${wide?.segments?.length ?? 0} 段，条高 ${wide?.regionBar?.height ?? 4}px、宽 ${wide?.regionBar?.width ?? "—"}px；段色为 --primary 0.85→0.18 品牌色阶（无红 / 橙）；图例 tags ${wide?.labels?.length ?? 0} 个（中性色块 + 名称 + 在线/总数 + 可选「N 离线 / N 降级」，无状态圆点，不按段宽对齐） |
 | 图例 / legend | 地区分布第一行行末 24px 圆形 \`?\`（无可见文案，不压地球），右缘与行对齐；悬停 tooltip ${report.metrics["1440/dark-hint-tooltip"]?.fontSize ?? "12px"} |
-| 中性点透明度 / neutral dot alpha | ${wide?.neutralAlpha ?? 0.48}（合成 ${wide?.colors?.neutralSurface?.join(", ") ?? "—"}，对比度 ${wide?.contrast?.neutral ?? "—"}:1） |
-| 亮区透明度 / lit country alpha | ${wide?.countryAlpha ?? 0.9}（亮区对比度 ${wide?.contrast?.litOnline ?? "—"}–${wide?.contrast?.litOffline ?? "—"}:1） |
-| 自转 / auto-spin | ${wide?.rotationSpeed ?? 0.08} rad/s（${wide?.rotationPeriod ?? 78.5}s / turn） |
+| 中心点透明度 / centre dot alpha | ${wide?.neutralAlpha ?? 0.52}（球缘 ${wide?.edgeScale ?? 0.55}×，左上光源 ±${wide?.lightStrength ?? 0.16}；合成 ${wide?.colors?.neutralSurface?.join(", ") ?? "—"}，对比度 ${wide?.contrast?.neutral ?? "—"}:1） |
+| 图例三态 / legend | 实心 = 在线 / 空心 = 降级 / 红点 = 离线（中英双语，390 同样 24px） |
+| 自转 / auto-spin | ${wide?.rotationSpeed ?? 0.08} rad/s（${wide?.rotationPeriod ?? 78.5}s / turn）；悬停暂停，松手 ${wide?.globeResumeMs ?? 3000}ms 后恢复 |
 | 大洲聚焦 / continent focus | 600ms ease-out → ${report.metrics["1440/dark-focus-hover"]?.focusContinent ?? "—"}（${report.metrics["1440/dark-focus-hover"]?.focusLon ?? "—"}°, ${report.metrics["1440/dark-focus-hover"]?.focusLat ?? "—"}°），变暗 ${report.metrics["1440/dark-focus-hover"]?.focusDimAlpha ?? GLOBE_FOCUS_DIM_ALPHA} |
 | 节点对比度 / node contrast | ${Math.min(
     wide?.contrast?.online ?? 0,

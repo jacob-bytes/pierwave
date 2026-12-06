@@ -6,15 +6,16 @@ import {
   type ContinentCode,
 } from "@/lib/countryContinents";
 import {
-  GLOBE_BREATH_PERIOD_MS,
-  GLOBE_COUNTRY_DOT_ALPHA,
+  GLOBE_DOT_CENTER_ALPHA,
+  GLOBE_DOT_EDGE_SCALE,
+  GLOBE_DRAG_RESUME_MS,
   GLOBE_FOCUS_DIM_ALPHA,
   GLOBE_FOCUS_MS,
   GLOBE_INERTIA_DECAY,
   GLOBE_INERTIA_MAX_MS,
   GLOBE_INERTIA_MIN_SPEED,
   GLOBE_INERTIA_WINDOW_MS,
-  GLOBE_NEUTRAL_DOT_ALPHA,
+  GLOBE_LIGHT_STRENGTH,
   GLOBE_PITCH_LIMIT_DEG,
   GLOBE_ROTATION_SPEED,
   GLOBE_TILT_DEG,
@@ -22,20 +23,21 @@ import {
   clampGlobePitch,
   globeCountryColorTable,
   globeCountryNodes,
-  globeDepthAlpha,
   globeDiscOffset,
+  globeDotAlpha,
+  globeDotSize,
   globeDragPitch,
   globeDragRotation,
   globeEaseOut,
   globeFacingLongitude,
   globeFacingView,
   globeInertiaStep,
-  globeNodeRadius,
-  globeRingPulse,
+  globeLightFactor,
+  globeNodeMarkerRadius,
+  globeRadialFalloff,
   globeRotationVelocity,
   globeSamplesCountryIndices,
   globeSamplesFromMask,
-  globeSummaryCountry,
   globeTweenRotation,
   normalizeGlobeRotation,
   projectGlobePoint,
@@ -55,45 +57,38 @@ import { cn } from "@/lib/utils";
 /**
  * 状态页头部的可旋转点阵地球。
  *
- * 视觉是已确认的 D3：**不套卡片、不画球体轮廓**，只保留
- * 1. 按国家着色的陆地点阵（离屏 canvas 从 `worldMapPaths.json` 采样，1.5° 网格，
- *    每个点先归到 ISO2，再按该国状态取色；没有节点的国家保持中性灰）；
- * 2. 有节点的国家圆点（直径 5–10px，按台数变大），颜色表达状态：
- *    全在线 success-fill / 部分离线 warning-fill / 全离线 destructive-fill
- *    （面积用 fill token，文字仍用原语义色），外面一圈 2px
- *    `--globe-node-stroke`（卡片色）描边，像一盏盏亮着的灯；
- * 3. 汇总节点（节点数最多的国家）一圈 2.4s 的极轻呼吸环；
- * 4. 一层 primary 的极淡径向光晕（整层 7% 不透明度），把球「托」在页面背景上。
+ * 视觉是「球面点阵 + 三态节点」：
+ * 1. 陆地点阵是中性的地形底纹：离屏 canvas 从 `worldMapPaths.json` 采样
+ *    （1.5° 网格），不再按国家状态整片染色。透明度从球心 0.52 起、按到球心
+ *    距离的余弦衰减到 0，点半径同步从 1 收到 0.55；再叠一层左上 → 右下
+ *    的极轻明暗（±0.16），让球面有体积感而不是一张平贴的圆；
+ * 2. 球体底色是一层极淡的径向渐变圆盘（亮色中心浅冷色 → 透明；暗色
+ *    用对应低亮色），外缘 1px、约 0.15 透明度的蓝灰描边把球「托」住；
+ * 3. 节点按国家 / 地区聚合，一个国家只画一个点：全部在线为深灰蓝实心，
+ *    有降级或部分离线为同色空心圈，全部离线为红色实心（全图唯一彩色）；
+ *    同国家超过 1 台时在圆点中央写数量，1 台不写数字；
+ * 4. 悬停提示保留：国家名、总 / 在线 / 离线、状态，以及最多 3 个节点的
+ *    名称 / 延迟 / 状态。
  *
- * 点阵透明度随正交投影深度 `z` 衰减（`z^0.22`），再叠一层 CSS 径向遮罩
- * 向边缘渐隐；没有连线、没有点击下钻。有节点的国家整片陆地点用状态色、
- * 透明度 0.9（`GLOBE_COUNTRY_DOT_ALPHA`），形成「区域亮起」；没有节点的
- * 国家降到 0.48（`GLOBE_NEUTRAL_DOT_ALPHA`），只留一层淡底纹（亮色合成
- * 比上一版再深一档）；节点圆心仍是
- * 更亮、更大的那盏灯。
+ * 点阵透明度与点半径都由 `globeRadialFalloff` / `globeDotSize` /
+ * `globeLightFactor` 计算，不在组件里另写一套曲线；没有连线、没有呼吸环、
+ * 没有装饰性小点。球本身 `aria-hidden`，同一份数据在下方节点卡片里完整可读。
  *
  * 交互：
- * - 悬停球面上的国家圆点给出 tooltip（国家名、总 / 在线 / 离线台数、
- *   最多 3 个节点名）。命中判定与绘制共用 `projectGlobePoint` +
- *   `globeDiscOffset`，画面与热区不会错位；
- * - 指针拖拽旋转：水平 0.55°/px、垂直 0.35°/px 且俯仰限制在 ±35°；拖动时
- *   暂停自转，松手按最后 100ms 的角速度进入惯性（0.94/帧衰减、最长 600ms），
- *   结束后没有大洲聚焦才恢复自转。拖拽期间每帧只画一次（pointermove 合并到
- *   rAF），所以跟手；球内 `touch-action: none`，页面其它地方照常滚动；
+ * - 指针进入球面即暂停自转，移出后恢复；
+ * - 拖拽旋转：水平 0.55°/px、垂直 0.35°/px 且俯仰限制在 ±35°；拖动期间
+ *   暂停，松手按最后 100ms 的角速度进入惯性（0.94/帧衰减、最长 600ms），
+ *   松手 3 秒后才恢复自转；仍在悬停 / 大洲 chip 聚焦时继续暂停；
  * - 大洲 chip 悬停 / 键盘聚焦：600ms ease-out 把该大洲的加权中心转到正面，
- *   暂停自转，并把其它大洲的点阵 / 节点压暗到 0.45；失焦后恢复。拖动期间
- *   chip 聚焦不生效（拖动优先）；
- * - `prefers-reduced-motion` 下不自动旋转，聚焦直接就位、仍可拖拽
- *   （松手后停在拖到的角度）。
- *
- * 球本身仍是 `aria-hidden`，同一份数据在下方节点卡片里完整可读；键盘旋转
- * 是可选需求，这里不做，避免给一个装饰元素加 Tab 焦点。
+ *   暂停自转，并把其它大洲的点阵 / 节点压暗到 0.45；失焦后恢复。
+ *   拖动期间 chip 聚焦不生效（拖动优先）；
+ * - `prefers-reduced-motion` 下不自动旋转，聚焦直接就位、仍可拖拽。
  *
  * 生命周期由这一层负责：0.08 rad/s（约 78.5 秒一圈）的 rAF 自转、首帧面向
  * 节点最多的国家、`prefers-reduced-motion` 时停在同一朝向、
  * IntersectionObserver / `document.hidden` 时暂停、DPR 上限 2、卸载时清理
- * observer、自转 / 补间两条 rAF、指针捕获。主题变化只重读一次计算样式，
- * 不在每一帧调用 `getComputedStyle`。
+ * observer / 自转 / 补间 / 恢复计时器 / 指针捕获。主题变化只重读一次计算
+ * 样式，不在每一帧调用 `getComputedStyle`。
  */
 
 /** 国家路径的形状；与 `worldMapPaths.json` 的生成脚本一致。 */
@@ -119,21 +114,14 @@ const ATLAS_HEIGHT = 720;
 const ATLAS_SAMPLE_RADIUS = 2;
 /** 透明度分桶数：每帧一次 fill 而不是每个点改一次 globalAlpha。 */
 const DOT_ALPHA_BUCKETS = 10;
-/** 国家分组：0 = 中性（无节点），1–3 = 在线 / 部分 / 离线。 */
-const DOT_GROUP_COUNT = 4;
-/** 圆点半径相对球直径的比例（CSS px）；比旧版略增，点阵更「实」。 */
-const DOT_RADIUS_RATIO = 0.0028;
+/** 圆点半径相对球直径的比例（CSS px）；中心实、边缘小。 */
+const DOT_RADIUS_RATIO = 0.0032;
 /** 小屏上下限，避免小地球上的点阵糊成一片。 */
-const DOT_RADIUS_MIN = 0.65;
-/** 节点描边：卡片色、2px，紧贴圆点外侧，形成「灯」的亮边。 */
-const NODE_STROKE_WIDTH = 2;
+const DOT_RADIUS_MIN = 0.9;
+/** 聚合节点里的数字字号（CSS px）：11px 是设计下限，球上也要读得清。 */
+const AGGREGATE_FONT_PX = 11;
 /** 悬停命中半径在节点半径之外多给 6px，小点也容易指到。 */
 const NODE_HIT_SLOP = 6;
-/** 汇总节点呼吸环：在节点描边之外再让出 1px，向外扩张 3px。 */
-const BREATH_RING_GAP = 1;
-const BREATH_RING_TRAVEL = 3;
-/** 环的最强不透明度；只做「很轻」的一圈，压不过节点本身。 */
-const BREATH_RING_MAX_ALPHA = 0.32;
 /** 旋转时每 180ms 重新判定一次悬停，不让 tooltip 停在已经转走的国家上。 */
 const HOVER_RECHECK_MS = 180;
 /**
@@ -281,30 +269,39 @@ function landCountryColoring(): GlobeCountryColoring {
 }
 
 interface GlobeColors {
+  /** 陆地中性点阵；暗色是浅色低透明度，亮色是深 slate。 */
   dot: string | null;
-  /** 按国家状态取色：全在线 / 部分离线 / 全离线。 */
-  status: Record<GlobeCountryStatus, string | null>;
-  /** 圆点描边（卡片色），把节点从点阵里「挖」出来。 */
-  nodeStroke: string | null;
-  ring: string | null;
+  /** 在线：深灰蓝实心；降级：同色的空心圈。 */
+  online: string | null;
+  partial: string | null;
+  /** 离线：红色实心，全图唯一彩色。 */
+  offline: string | null;
+  /** 实心节点上的数量文字；按填充色选对比色。 */
+  onlineInk: string | null;
+  offlineInk: string | null;
+  /** 空心圈中央 / 聚合数字背后的「挖空」底色。 */
+  knockout: string | null;
 }
 
 /**
  * 读取当前主题下的 CSS 变量（一次性）。
  *
- * 这些变量在 `index.css` 里成对定义：`--globe-dot` 暗色取 foreground 48%、亮色取 slate 灰；
- * `--globe-online` / `--globe-partial` / `--globe-offline` 分别是
- * success / warning / destructive；描边是 `--globe-node-stroke`；汇总节点
- * 呼吸环是 `--globe-ring`。缺变量时返回 null，对应图层直接不画，不在组件里
- * 写死颜色。
+ * 变量在 `index.css` 里成对定义：`--globe-dot` 暗色取浅色低透明度、亮色取
+ * slate 灰；`--globe-online` / `--globe-partial` / `--globe-offline` 是该层
+ * 三态；`--globe-online-ink` / `--globe-offline-ink` 是数字的对比色；
+ * `--globe-knockout` 是空心圈中央的挖空色。缺变量时返回 null，对应图层
+ * 直接不画，不在组件里写死颜色。
  */
 function readGlobeColors(): GlobeColors {
   if (typeof document === "undefined") {
     return {
       dot: null,
-      status: { online: null, partial: null, offline: null },
-      nodeStroke: null,
-      ring: null,
+      online: null,
+      partial: null,
+      offline: null,
+      onlineInk: null,
+      offlineInk: null,
+      knockout: null,
     };
   }
   const style = getComputedStyle(document.documentElement);
@@ -314,13 +311,12 @@ function readGlobeColors(): GlobeColors {
   };
   return {
     dot: read("--globe-dot"),
-    status: {
-      online: read("--globe-online"),
-      partial: read("--globe-partial"),
-      offline: read("--globe-offline"),
-    },
-    nodeStroke: read("--globe-node-stroke"),
-    ring: read("--globe-ring"),
+    online: read("--globe-online"),
+    partial: read("--globe-partial"),
+    offline: read("--globe-offline"),
+    onlineInk: read("--globe-online-ink"),
+    offlineInk: read("--globe-offline-ink"),
+    knockout: read("--globe-knockout"),
   };
 }
 
@@ -355,25 +351,22 @@ interface GlobeFocusTween {
   startMs: number;
 }
 
-/** 三档状态在悬停 tooltip 里的文字与颜色；颜色仍只来自 token。 */
+/** 三档状态在悬停 tooltip 里的文字；颜色仍只来自 token。 */
 const STATUS_LABEL_KEY: Record<GlobeCountryStatus, string> = {
   online: "publicStatus.hero.globeStatusOnline",
   partial: "publicStatus.hero.globeStatusPartial",
   offline: "publicStatus.hero.globeStatusOffline",
 };
-/**
- * 状态 Badge 的底色 / 描边走 `*-fill` 面积 token，文字仍走 `--success` 等
- * 文字 token：亮色下锈色的 `--warning` 只适合写字，不适合当底色。
- */
-const STATUS_BADGE_CLASS: Record<GlobeCountryStatus, string> = {
-  online: "border-success-fill/30 bg-success-fill/10 text-success",
-  partial: "border-warning-fill/30 bg-warning-fill/10 text-warning",
-  offline: "border-destructive-fill/30 bg-destructive-fill/10 text-destructive",
+/** 状态 Badge 里的标记形状：实心、空心、红点。 */
+const STATUS_MARK_CLASS: Record<GlobeCountryStatus, string> = {
+  online: "globe-mark globe-mark-online",
+  partial: "globe-mark globe-mark-partial",
+  offline: "globe-mark globe-mark-offline",
 };
-const STATUS_DOT_CLASS: Record<GlobeCountryStatus, string> = {
-  online: "bg-success-fill",
-  partial: "bg-warning-fill",
-  offline: "bg-destructive-fill",
+const STATUS_BADGE_CLASS: Record<GlobeCountryStatus, string> = {
+  online: "border-border bg-muted/30 text-foreground",
+  partial: "border-border bg-muted/30 text-foreground",
+  offline: "border-destructive/30 bg-destructive/10 text-destructive",
 };
 
 /** 悬停中的国家；坐标相对 disc 左上角，tooltip 直接按它定位。 */
@@ -383,18 +376,22 @@ interface GlobeTip {
   total: number;
   online: number;
   offline: number;
-  names: string[];
+  nodes: GlobeCountryNode["topNodes"];
   x: number;
   y: number;
 }
 
 export interface NodeGlobeProps {
-  /** 公开页的节点列表；只读取 id / 名称 / 国家代码 / 在线状态。 */
+  /** 公开页的节点列表；只读取 id / 名称 / 国家代码 / 状态 / 延迟。 */
   servers: readonly {
     id: string;
     name?: string;
     country_code?: string | null;
     online: boolean;
+    /** 心跳在线但 Xray 未运行 = 降级（空心圈）。 */
+    xray_running?: boolean | null;
+    /** 悬停卡片里的延迟；缺失 / 失败为 null。 */
+    latency_ms?: number | null;
   }[];
   /** 大洲 chip 悬停 / 聚焦的目标；null = 没有联动。 */
   focus?: GlobeFocus | null;
@@ -439,10 +436,10 @@ export function NodeGlobe({ servers, focus = null, className }: NodeGlobeProps) 
   const [tip, setTip] = useState<GlobeTip | null>(null);
   const [dragging, setDragging] = useState(false);
   const [autoPaused, setAutoPaused] = useState(false);
+  const [hovering, setHovering] = useState(false);
 
   const nodes = useMemo(() => globeCountryNodes(servers), [servers]);
   const facingLon = useMemo(() => globeFacingLongitude(nodes), [nodes]);
-  const summary = useMemo(() => globeSummaryCountry(nodes), [nodes]);
   const samples = useMemo(() => landSamples(), []);
   // 模块级缓存：首帧构建图集 + 标注国家，之后每次渲染都是同一个对象。
   const coloring = landCountryColoring();
@@ -481,8 +478,12 @@ export function NodeGlobe({ servers, focus = null, className }: NodeGlobeProps) 
       motionRaf: 0,
       /** 惯性帧的时间基准；0 = 下一帧只落定 dt。 */
       motionLastTime: 0,
-      /** 汇总节点呼吸环的相位 0..1；reduced-motion 时恒为 0 且不画。 */
-      pulse: 0,
+      /** 指针是否停在球面上；悬停期间不自转。 */
+      hovering: false,
+      /** 松手后 3 秒的恢复计时器；0 = 没有挂起。 */
+      resumeTimer: 0,
+      /** 拖拽松手的时间戳；`GLOBE_DRAG_RESUME_MS` 之后才允许恢复。 */
+      resumeAt: 0,
       /** 最近一次指针位置（client 坐标）；离开球面后为 null。 */
       pointer: null as { x: number; y: number } | null,
       /** 上一次重新判定悬停的时间，旋转时按 `HOVER_RECHECK_MS` 节流。 */
@@ -490,17 +491,9 @@ export function NodeGlobe({ servers, focus = null, className }: NodeGlobeProps) 
     };
     const drag = dragRef.current;
 
-    // 国家索引 → 状态分组：中性 / 在线 / 部分 / 离线。节点变化时才重算。
-    const statusByIndex = new Uint8Array(coloring.countries.length);
-    for (const node of nodes) {
-      const index = COUNTRY_INDEX_BY_CODE.get(node.country);
-      if (index === undefined || index >= statusByIndex.length) continue;
-      statusByIndex[index] =
-        node.status === "online" ? 1 : node.status === "partial" ? 2 : 3;
-    }
     const sampleCountries = coloring.indices;
-    // 图集索引 → 大洲。聚焦时整片「不在这枚 chip 里」的陆地点按 0.45 压暗；
-    // 只在 effect 里算一次，draw 每帧只做比较。
+    // 图集索引 → 大洲。点阵本身是中性色，图集只用来做「聚焦时压暗其它大洲」；
+    // 不再按国家状态给整片陆地上色。只在 effect 里算一次，draw 每帧只做比较。
     const continentByIndex = coloring.countries.map((country) =>
       countryContinent(country),
     );
@@ -531,7 +524,7 @@ export function NodeGlobe({ servers, focus = null, className }: NodeGlobeProps) 
           clientX - (centerX + offset.x),
           clientY - (centerY + offset.y),
         );
-        const reach = globeNodeRadius(node.total) + NODE_HIT_SLOP;
+        const reach = globeNodeMarkerRadius(node.total) + NODE_HIT_SLOP;
         if (distance <= reach && distance < bestDistance) {
           best = { node, x, y };
           bestDistance = distance;
@@ -561,7 +554,7 @@ export function NodeGlobe({ servers, focus = null, className }: NodeGlobeProps) 
             total: hit.node.total,
             online: hit.node.online,
             offline: hit.node.offline,
-            names: hit.node.topNames,
+            nodes: hit.node.topNodes,
             x: clampLeft(hit.x),
             y: hit.y,
           }
@@ -641,14 +634,14 @@ export function NodeGlobe({ servers, focus = null, className }: NodeGlobeProps) 
         return continent === focusContinent ? 1 : GLOBE_FOCUS_DIM_ALPHA;
       };
 
-      // 陆地点阵：按「国家状态 + 深度」分桶，一次 fill 一整桶。
-      // 有节点的国家用状态色（透明度 0.9），其余保持中性 `--globe-dot`。
+      // 陆地点阵：中性色，球心 0.52；半径与透明度随到球心距离余弦衰减，
+      // 再叠一层左上 → 右下的极轻明暗。按透明度分桶，每桶一次 fill。
       if (samples.length > 0) {
-        const dotRadius =
+        const baseDotRadius =
           Math.max(DOT_RADIUS_MIN, runtime.cssSize * DOT_RADIUS_RATIO) *
           runtime.dpr;
         const buckets = Array.from(
-          { length: DOT_GROUP_COUNT * DOT_ALPHA_BUCKETS },
+          { length: DOT_ALPHA_BUCKETS },
           () => new Path2D(),
         );
         for (let index = 0; index < samples.length; index += 1) {
@@ -658,111 +651,108 @@ export function NodeGlobe({ servers, focus = null, className }: NodeGlobeProps) 
           if (!offset) continue;
           const countryIndex =
             index < sampleCountries.length ? sampleCountries[index] : -1;
-          const group =
-            countryIndex >= 0 ? statusByIndex[countryIndex] ?? 0 : 0;
-          const alphaScale =
-            group === 0
-              ? GLOBE_NEUTRAL_DOT_ALPHA
-              : GLOBE_COUNTRY_DOT_ALPHA;
+          const falloff = globeRadialFalloff(offset.x, offset.y, radius);
+          if (falloff <= 0) continue;
           const alpha =
-            globeDepthAlpha(point.z) * alphaScale * dimFor(countryIndex);
+            globeDotAlpha(offset.x, offset.y, radius) * dimFor(countryIndex);
+          if (alpha <= 0.002) continue;
           const bucket = Math.min(
             DOT_ALPHA_BUCKETS - 1,
             Math.max(0, Math.ceil(alpha * DOT_ALPHA_BUCKETS) - 1),
           );
           const sx = cx + offset.x;
           const sy = cy + offset.y;
-          const path = buckets[group * DOT_ALPHA_BUCKETS + bucket];
+          const dotRadius = baseDotRadius * globeDotSize(falloff);
+          const path = buckets[bucket];
           path.moveTo(sx + dotRadius, sy);
           path.arc(sx, sy, dotRadius, 0, TAU);
         }
-        const groupColors = [
-          runtime.colors.dot,
-          runtime.colors.status.online ?? runtime.colors.dot,
-          runtime.colors.status.partial ?? runtime.colors.dot,
-          runtime.colors.status.offline ?? runtime.colors.dot,
-        ];
-        for (let group = 0; group < DOT_GROUP_COUNT; group += 1) {
-          const color = groupColors[group];
-          if (!color) continue;
-          ctx.fillStyle = color;
+        if (runtime.colors.dot) {
+          ctx.fillStyle = runtime.colors.dot;
           for (let bucket = 0; bucket < DOT_ALPHA_BUCKETS; bucket += 1) {
             ctx.globalAlpha = (bucket + 1) / DOT_ALPHA_BUCKETS;
-            ctx.fill(buckets[group * DOT_ALPHA_BUCKETS + bucket]);
+            ctx.fill(buckets[bucket]);
           }
         }
         ctx.globalAlpha = 1;
       }
 
-      // 国家节点：半径随台数 2.5–5px（直径 5–10px）；填充色表达状态，外圈卡片色描边。
+      // 节点：一个国家 / 地区只画一盏灯。在线 = 深灰蓝实心、降级 = 同色空心圈、
+      // 离线 = 红色实心。同国家多于 1 台时圆点放大并在中央写数量。
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
       for (const node of nodes) {
         const point = projectGlobePoint(node.lon, node.lat, rotation, tilt);
         const offset = globeDiscOffset(point, radius);
         if (!offset) continue;
         const sx = cx + offset.x;
         const sy = cy + offset.y;
-        const nodeRadius = globeNodeRadius(node.total) * runtime.dpr;
-        const fill = runtime.colors.status[node.status];
+        const nodeRadius = globeNodeMarkerRadius(node.total) * runtime.dpr;
         const nodeIndex = COUNTRY_INDEX_BY_CODE.get(node.country);
         const nodeDim = nodeIndex === undefined ? 1 : dimFor(nodeIndex);
+        const light = globeLightFactor(offset.x, offset.y, radius);
+        const alpha = Math.min(
+          1,
+          (0.88 + point.z * 0.12) * nodeDim * (0.94 + 0.06 * light),
+        );
+        const isHollow = node.status === "partial";
+        const fill = isHollow
+          ? null
+          : node.status === "offline"
+            ? runtime.colors.offline
+            : runtime.colors.online;
+        const ring = isHollow ? runtime.colors.partial : null;
+        const aggregated = node.total > 1;
+
+        // 聚合数字 / 空心圈需要一个干净的底：先「挖空」点阵，不是光环。
+        if ((aggregated || isHollow) && runtime.colors.knockout) {
+          ctx.beginPath();
+          ctx.arc(
+            sx,
+            sy,
+            nodeRadius + (aggregated ? 1 : 0) * runtime.dpr,
+            0,
+            TAU,
+          );
+          ctx.fillStyle = runtime.colors.knockout;
+          ctx.globalAlpha = nodeDim;
+          ctx.fill();
+          ctx.globalAlpha = 1;
+        }
 
         if (fill) {
           ctx.beginPath();
           ctx.arc(sx, sy, nodeRadius, 0, TAU);
           ctx.fillStyle = fill;
-          ctx.globalAlpha = (0.88 + point.z * 0.12) * nodeDim;
+          ctx.globalAlpha = alpha;
           ctx.fill();
           ctx.globalAlpha = 1;
         }
 
-        if (runtime.colors.nodeStroke) {
-          // 描边落在填充之外（半径 + 半个线宽），不吞掉状态色的面积。
+        if (ring) {
           ctx.beginPath();
-          ctx.arc(
-            sx,
-            sy,
-            nodeRadius + (NODE_STROKE_WIDTH * runtime.dpr) / 2,
-            0,
-            TAU,
-          );
-          ctx.strokeStyle = runtime.colors.nodeStroke;
-          ctx.lineWidth = NODE_STROKE_WIDTH * runtime.dpr;
-          ctx.globalAlpha = nodeDim;
+          ctx.arc(sx, sy, nodeRadius, 0, TAU);
+          ctx.strokeStyle = ring;
+          // 空心圈保持 1.5–1.7px：比实心点细，留出清晰的空心中心。
+          ctx.lineWidth = Math.max(1.5 * runtime.dpr, nodeRadius * 0.22);
+          ctx.globalAlpha = alpha;
           ctx.stroke();
           ctx.globalAlpha = 1;
         }
-      }
 
-      // 汇总节点（节点数最多的国家）的呼吸环：2.4s 向外扩 3px 同时淡出。
-      // `prefers-reduced-motion` 下整圈不画；颜色只来自 `--globe-ring`。
-      if (!reducedMotion && summary && runtime.colors.ring) {
-        const point = projectGlobePoint(
-          summary.lon,
-          summary.lat,
-          rotation,
-          tilt,
-        );
-        const offset = globeDiscOffset(point, radius);
-        if (offset) {
-          const sx = cx + offset.x;
-          const sy = cy + offset.y;
-          const pulse = runtime.pulse;
-          const ringRadius =
-            (globeNodeRadius(summary.total) +
-              NODE_STROKE_WIDTH +
-              BREATH_RING_GAP +
-              pulse * BREATH_RING_TRAVEL) *
-            runtime.dpr;
-          ctx.beginPath();
-          ctx.arc(sx, sy, ringRadius, 0, TAU);
-          ctx.strokeStyle = runtime.colors.ring;
-          ctx.lineWidth = runtime.dpr;
-          const summaryIndex = COUNTRY_INDEX_BY_CODE.get(summary.country);
-          const summaryDim =
-            summaryIndex === undefined ? 1 : dimFor(summaryIndex);
-          ctx.globalAlpha = BREATH_RING_MAX_ALPHA * (1 - pulse) * summaryDim;
-          ctx.stroke();
-          ctx.globalAlpha = 1;
+        if (aggregated) {
+          const ink = isHollow
+            ? runtime.colors.partial
+            : node.status === "offline"
+              ? runtime.colors.offlineInk
+              : runtime.colors.onlineInk;
+          if (ink) {
+            ctx.font = `600 ${AGGREGATE_FONT_PX * runtime.dpr}px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif`;
+            ctx.fillStyle = ink;
+            ctx.globalAlpha = Math.min(1, nodeDim + 0.1);
+            ctx.fillText(String(node.total), sx, sy + 0.5 * runtime.dpr);
+            ctx.globalAlpha = 1;
+          }
         }
       }
     };
@@ -784,7 +774,6 @@ export function NodeGlobe({ servers, focus = null, className }: NodeGlobeProps) 
           deltaSeconds,
         );
       }
-      runtime.pulse = globeRingPulse(time);
       draw();
       // 球在转，指针不动也可能换到另一个国家：按固定间隔重新判定一次。
       if (runtime.pointer && time - runtime.hoverCheckedAt >= HOVER_RECHECK_MS) {
@@ -810,6 +799,7 @@ export function NodeGlobe({ servers, focus = null, className }: NodeGlobeProps) 
         runtime.running ||
         !runtime.visible ||
         drag.active ||
+        runtime.hovering ||
         autoPausedRef.current
       ) {
         return;
@@ -844,15 +834,43 @@ export function NodeGlobe({ servers, focus = null, className }: NodeGlobeProps) 
       draw();
     };
 
-    /** 惯性 / 补间都结束后，没有 chip 聚焦才恢复自转。 */
+    /** 拖拽松手后 3 秒再恢复；计时器同一时刻只留一个。 */
+    const scheduleResume = (delayMs: number) => {
+      if (runtime.resumeTimer !== 0) {
+        window.clearTimeout(runtime.resumeTimer);
+        runtime.resumeTimer = 0;
+      }
+      runtime.resumeTimer = window.setTimeout(() => {
+        runtime.resumeTimer = 0;
+        resumeSpinWhenIdle();
+      }, Math.max(0, delayMs));
+    };
+
+    /**
+     * 惯性 / 补间都结束后才恢复自转。
+     *
+     * - 拖拽中、chip 聚焦、悬停、惯性 / 补间未结束：继续暂停；
+     * - 松手后还没满 3 秒：挂一个计时器，到点再试；
+     * - 都满足：清掉暂停标记，恢复 0.08 rad/s 自转。
+     */
     const resumeSpinWhenIdle = () => {
       if (
         drag.active ||
+        runtime.hovering ||
         focusRef.current !== null ||
         inertiaRef.current !== null ||
         tweenRef.current !== null
       ) {
         return;
+      }
+      const remaining = runtime.resumeAt - nowMs();
+      if (remaining > 0) {
+        scheduleResume(remaining);
+        return;
+      }
+      if (runtime.resumeTimer !== 0) {
+        window.clearTimeout(runtime.resumeTimer);
+        runtime.resumeTimer = 0;
       }
       autoPausedRef.current = false;
       setAutoPaused(false);
@@ -893,8 +911,7 @@ export function NodeGlobe({ servers, focus = null, className }: NodeGlobeProps) 
         );
         if (progress < 1) active = true;
         else tweenRef.current = null;
-        runtime.pulse = globeRingPulse(time);
-        draw();
+          draw();
       } else if (inertiaRef.current) {
         const elapsed =
           runtime.motionLastTime === 0
@@ -906,8 +923,7 @@ export function NodeGlobe({ servers, focus = null, className }: NodeGlobeProps) 
         // 惯性只沿用拖拽结束时的俯仰，并保持在 ±35° 内。
         pitchRef.current = clampGlobePitch(pitchRef.current);
         inertiaRef.current = step.active ? step.state : null;
-        runtime.pulse = globeRingPulse(time);
-        draw();
+          draw();
         if (step.active) active = true;
         else runtime.motionLastTime = 0;
       }
@@ -999,11 +1015,28 @@ export function NodeGlobe({ servers, focus = null, className }: NodeGlobeProps) 
       startMotion();
     }
 
+    /** 指针进入球面：停止自转，悬停期间一直保持暂停。 */
+    const onPointerEnter = (event: PointerEvent) => {
+      runtime.hovering = true;
+      runtime.pointer = { x: event.clientX, y: event.clientY };
+      setHovering(true);
+      autoPausedRef.current = true;
+      setAutoPaused(true);
+      if (runtime.resumeTimer !== 0) {
+        window.clearTimeout(runtime.resumeTimer);
+        runtime.resumeTimer = 0;
+      }
+      stop();
+    };
+
     /** 拖拽起点：记录指针与当时的旋转 / 俯仰，暂停自转。 */
     const onPointerDown = (event: PointerEvent) => {
       if (event.pointerType === "mouse" && event.button !== 0) return;
       if (drag.active) return;
       hasDraggedRef.current = true;
+      runtime.hovering = true;
+      runtime.resumeAt = 0;
+      setHovering(true);
       drag.active = true;
       drag.pointerId = event.pointerId;
       drag.startX = event.clientX;
@@ -1032,6 +1065,14 @@ export function NodeGlobe({ servers, focus = null, className }: NodeGlobeProps) 
 
     const onPointerMove = (event: PointerEvent) => {
       runtime.pointer = { x: event.clientX, y: event.clientY };
+      if (!runtime.hovering && !drag.active) {
+        // 触屏 / 合成指针可能没有 pointerenter：移动进来也算悬停。
+        runtime.hovering = true;
+        setHovering(true);
+        autoPausedRef.current = true;
+        setAutoPaused(true);
+        stop();
+      }
       if (drag.active && event.pointerId === drag.pointerId) {
         rotationRef.current = globeDragRotation(
           drag.startRotation,
@@ -1069,6 +1110,8 @@ export function NodeGlobe({ servers, focus = null, className }: NodeGlobeProps) 
       drag.active = false;
       drag.pointerId = -1;
       setDragging(false);
+      // 松手后至少停 3 秒；仍在悬停 / chip 聚焦时不恢复。
+      runtime.resumeAt = nowMs() + GLOBE_DRAG_RESUME_MS;
       if (
         typeof disc.hasPointerCapture === "function" &&
         disc.hasPointerCapture(event.pointerId)
@@ -1113,9 +1156,14 @@ export function NodeGlobe({ servers, focus = null, className }: NodeGlobeProps) 
 
     const onPointerLeave = () => {
       runtime.pointer = null;
+      runtime.hovering = false;
+      setHovering(false);
       if (!drag.active) setTip(null);
+      // 移出后：若已过 3 秒且没有别的暂停原因，立刻恢复；否则挂计时器。
+      if (!drag.active) resumeSpinWhenIdle();
     };
 
+    disc.addEventListener("pointerenter", onPointerEnter);
     disc.addEventListener("pointerdown", onPointerDown);
     disc.addEventListener("pointermove", onPointerMove);
     disc.addEventListener("pointerleave", onPointerLeave);
@@ -1174,10 +1222,15 @@ export function NodeGlobe({ servers, focus = null, className }: NodeGlobeProps) 
       runtime.disposed = true;
       stop();
       stopMotion();
+      if (runtime.resumeTimer !== 0) {
+        window.clearTimeout(runtime.resumeTimer);
+        runtime.resumeTimer = 0;
+      }
       if (runtime.drawRaf !== 0) {
         cancelAnimationFrame(runtime.drawRaf);
         runtime.drawRaf = 0;
       }
+      disc.removeEventListener("pointerenter", onPointerEnter);
       disc.removeEventListener("pointerdown", onPointerDown);
       disc.removeEventListener("pointermove", onPointerMove);
       disc.removeEventListener("pointerleave", onPointerLeave);
@@ -1188,7 +1241,7 @@ export function NodeGlobe({ servers, focus = null, className }: NodeGlobeProps) 
       themeObserver.disconnect();
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [coloring, nodes, reducedMotion, samples, facingLon, summary]);
+  }, [coloring, nodes, reducedMotion, samples, facingLon]);
 
   // chip 悬停 / 聚焦只改这一层：不重建 canvas effect，也不打断拖动采样。
   useEffect(() => {
@@ -1228,16 +1281,20 @@ export function NodeGlobe({ servers, focus = null, className }: NodeGlobeProps) 
       data-globe-country-count={coloring.countries.length}
       data-globe-country-assigned={coloring.assigned}
       data-globe-country-ms={Math.round(coloring.ms * 10) / 10}
-      data-globe-country-alpha={GLOBE_COUNTRY_DOT_ALPHA}
-      data-globe-neutral-alpha={GLOBE_NEUTRAL_DOT_ALPHA}
+      data-globe-dot-alpha={GLOBE_DOT_CENTER_ALPHA}
+      data-globe-dot-edge-scale={GLOBE_DOT_EDGE_SCALE}
+      data-globe-light-strength={GLOBE_LIGHT_STRENGTH}
+      data-globe-resume-ms={GLOBE_DRAG_RESUME_MS}
       data-globe-nodes={nodes.length}
-      data-globe-summary={summary?.country ?? undefined}
-      data-globe-breathe={reducedMotion ? "off" : "on"}
-      data-globe-breath-period={GLOBE_BREATH_PERIOD_MS}
+      data-globe-aggregated={nodes.filter((node) => node.total > 1).length}
+      data-globe-node-shape-online="solid"
+      data-globe-node-shape-partial="hollow"
+      data-globe-node-shape-offline="solid"
       data-globe-status-online={statusCounts.online}
       data-globe-status-partial={statusCounts.partial}
       data-globe-status-offline={statusCounts.offline}
       data-globe-hovered={tip?.country}
+      data-globe-hover={hovering ? "true" : "false"}
       aria-hidden="true"
       className={cn("relative select-none", className)}
     >
@@ -1250,17 +1307,23 @@ export function NodeGlobe({ servers, focus = null, className }: NodeGlobeProps) 
           dragging ? "cursor-grabbing" : "cursor-grab",
         )}
       >
-        {/* 极淡的 primary 径向光晕：球没有填充色，这一层只负责把它托在页面上。 */}
+        {/* 球体底色：极淡径向渐变圆盘，让点阵像落在球面上，而不是浮在页面。 */}
         <div
           aria-hidden="true"
-          data-globe-glow
-          className="globe-glow pointer-events-none absolute inset-0 rounded-full"
+          data-globe-base
+          className="globe-base pointer-events-none absolute inset-0 rounded-full"
         />
-        {/* 径向遮罩只作用在点阵画布上，背面与边缘渐隐；球体轮廓本身不画。 */}
+        {/* 径向遮罩只作用在点阵画布上，边缘渐隐；球体轮廓本身不画。 */}
         <canvas
           ref={canvasRef}
           data-globe-canvas
           className="globe-fade pointer-events-none relative block h-full w-full"
+        />
+        {/* 球缘 1px 蓝灰描边（约 0.15 透明度），把球「托」住。 */}
+        <div
+          aria-hidden="true"
+          data-globe-rim
+          className="globe-rim pointer-events-none absolute inset-0 rounded-full"
         />
         {tip && tipCountryName ? (
           <div
@@ -1294,10 +1357,7 @@ export function NodeGlobe({ servers, focus = null, className }: NodeGlobeProps) 
               >
                 <span
                   aria-hidden="true"
-                  className={cn(
-                    "size-1.5 shrink-0 rounded-full",
-                    STATUS_DOT_CLASS[tip.status],
-                  )}
+                  className={cn("shrink-0", STATUS_MARK_CLASS[tip.status])}
                 />
                 {t(STATUS_LABEL_KEY[tip.status])}
               </Badge>
@@ -1321,20 +1381,47 @@ export function NodeGlobe({ servers, focus = null, className }: NodeGlobeProps) 
                 {t("publicStatus.hero.globeOffline", { offline: tip.offline })}
               </span>
             </div>
-            {tip.names.length > 0 ? (
+            {tip.nodes.length > 0 ? (
               <div
                 data-globe-tooltip-names
-                className="mt-1.5 grid grid-cols-2 gap-1"
+                data-globe-tooltip-nodes
+                className="mt-1.5 flex flex-col gap-1"
               >
-                {tip.names.map((name) => (
-                  <span
-                    key={name}
+                {tip.nodes.map((node) => (
+                  <div
+                    key={node.name}
+                    data-globe-tooltip-node
                     data-globe-tooltip-node-tag
-                    title={name}
-                    className="min-w-0 truncate rounded border border-border bg-muted/40 px-1.5 py-0.5 text-[11px] leading-tight text-muted-foreground"
+                    data-globe-tooltip-node-status={node.status}
+                    title={node.name}
+                    className="flex min-w-0 items-center gap-1.5 text-[11px] leading-tight"
                   >
-                    {name}
-                  </span>
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "shrink-0",
+                        STATUS_MARK_CLASS[node.status],
+                      )}
+                    />
+                    <span
+                      data-globe-tooltip-node-name
+                      className="min-w-0 flex-1 truncate text-foreground"
+                    >
+                      {node.name}
+                    </span>
+                    <span
+                      data-globe-tooltip-node-latency
+                      className="tnum shrink-0 tabular-nums text-muted-foreground"
+                    >
+                      {node.latencyMs === null ? "—" : `${node.latencyMs} ms`}
+                    </span>
+                    <span
+                      data-globe-tooltip-node-state
+                      className="shrink-0 text-muted-foreground"
+                    >
+                      {t(STATUS_LABEL_KEY[node.status])}
+                    </span>
+                  </div>
                 ))}
               </div>
             ) : null}

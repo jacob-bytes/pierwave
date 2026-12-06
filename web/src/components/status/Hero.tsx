@@ -819,33 +819,36 @@ function RegionDistribution({
                     </span>
                     <span
                       data-globe-legend="online"
-                      className="inline-flex items-center gap-1.5 text-success"
+                      data-globe-legend-shape="solid"
+                      className="inline-flex items-center gap-1.5 text-foreground"
                     >
                       <span
                         aria-hidden="true"
-                        className="size-1.5 rounded-full bg-success-fill"
+                        className="globe-mark globe-mark-online"
                       />
-                      {t("publicStatus.hero.globeStatusOnline")}
+                      {t("publicStatus.hero.globeLegendOnline")}
                     </span>
                     <span
                       data-globe-legend="partial"
-                      className="inline-flex items-center gap-1.5 text-warning"
+                      data-globe-legend-shape="hollow"
+                      className="inline-flex items-center gap-1.5 text-foreground"
                     >
                       <span
                         aria-hidden="true"
-                        className="size-1.5 rounded-full bg-warning-fill"
+                        className="globe-mark globe-mark-partial"
                       />
-                      {t("publicStatus.hero.globeStatusPartial")}
+                      {t("publicStatus.hero.globeLegendPartial")}
                     </span>
                     <span
                       data-globe-legend="offline"
-                      className="inline-flex items-center gap-1.5 text-destructive"
+                      data-globe-legend-shape="solid"
+                      className="inline-flex items-center gap-1.5 text-foreground"
                     >
                       <span
                         aria-hidden="true"
-                        className="size-1.5 rounded-full bg-destructive-fill"
+                        className="globe-mark globe-mark-offline"
                       />
-                      {t("publicStatus.hero.globeStatusOffline")}
+                      {t("publicStatus.hero.globeLegendOffline")}
                     </span>
                   </div>
                 </TooltipContent>

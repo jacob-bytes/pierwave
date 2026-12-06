@@ -54,9 +54,6 @@ export const GLOBE_DEFAULT_FACING_LON = 110;
 export const GLOBE_NODE_MIN_RADIUS = 2.5;
 export const GLOBE_NODE_MAX_RADIUS = 5;
 
-/** 点阵透明度随正交深度衰减的指数：`alpha ≈ z^0.22`。 */
-export const GLOBE_DEPTH_EXPONENT = 0.22;
-
 /**
  * 指针拖拽灵敏度（度 / CSS 像素）。
  *
@@ -98,22 +95,30 @@ export const GLOBE_INERTIA_DECAY = 0.94;
 export const GLOBE_INERTIA_MIN_SPEED = 0.05;
 
 /**
- * 有节点的国家，陆地点阵的不透明度。
+ * 中性陆地点在球心的不透明度。
  *
- * 与中性陆地点（0.48）拉开层级：亮区压不过节点圆点本身，但要明显高于
- * 没有节点的陆地点；颜色仍只来自 `--globe-online` / `--globe-partial` /
- * `--globe-offline`。
+ * 0.52 落在需求给的 0.45–0.6 区间：亮色下仍是一层地形底纹，暗色下用浅色
+ * 低透明度点阵（见 `--globe-dot`），不做整层反色。边缘由余弦衰减收到 0。
  */
-export const GLOBE_COUNTRY_DOT_ALPHA = 0.9;
+export const GLOBE_DOT_CENTER_ALPHA = 0.52;
+
+/** 球缘处点半径相对球心的倍率：中心实、边缘小。 */
+export const GLOBE_DOT_EDGE_SCALE = 0.55;
 
 /**
- * 没有节点的国家，陆地点阵的不透明度。
- *
- * 0.48：中性陆地仍然只作地形底纹，但比旧版 0.35 更实一档，「哪些国家有
- * 节点」依旧一眼可见。亮色下 `--globe-dot` 取 #4f5c76，0.48 叠在页面底色
- * 上约 #a7adba（比上一版再深一档）。
+ * 左上光源强度：左上点略亮、右下略暗，只用透明度表达，不画真实阴影。
+ * 取值 ±0.16，中心透明度的波动维持在 0.44–0.60。
  */
-export const GLOBE_NEUTRAL_DOT_ALPHA = 0.48;
+export const GLOBE_LIGHT_STRENGTH = 0.16;
+
+/** 拖拽松手后多久恢复自转（毫秒）；悬停期间不恢复。 */
+export const GLOBE_DRAG_RESUME_MS = 3000;
+
+/** 聚合节点（同国家多台）的最小半径：够容纳 11px 数字。 */
+export const GLOBE_AGGREGATE_RADIUS = 7;
+
+/** 聚合节点三位数以上的半径上限。 */
+export const GLOBE_AGGREGATE_RADIUS_MAX = 10;
 
 /** 离屏国家图集最多能编码多少个国家：R 通道 1..255，0 留给海洋。 */
 export const GLOBE_ATLAS_MAX_COUNTRIES = 254;
@@ -128,23 +133,36 @@ interface CountryShape {
 
 const COUNTRIES = worldMapPaths as unknown as Record<string, CountryShape>;
 
-/** 地球只需要「这个国家在哪里、有几台、是否离线」，不关心地址与名称。 */
+/** 地球只需要「这个国家在哪里、有几台、是否离线」，不关心地址与 token。 */
 export interface GlobeServer {
   id: string;
   name?: string;
   country_code?: string | null;
   online: boolean;
+  /** 最近一次探测延迟（毫秒）；缺失 / 失败为 null。 */
+  latency_ms?: number | null;
+  /** 心跳在线但 Xray 没在跑 = 降级；缺省 / null 视为正常。 */
+  xray_running?: boolean | null;
 }
 
 /**
- * 国家节点的状态，决定圆点颜色：
- * - `online`  该国全部在线 → success（绿）；
- * - `partial` 该国部分离线 → warning（橙）；
- * - `offline` 该国全部离线 → destructive（红）。
+ * 国家节点的状态，决定圆点的形状 / 颜色：
+ * - `online`  全部在线 → 深灰蓝实心；
+ * - `partial` 部分离线或心跳在线但 Xray 停止 → 同色空心圈（降级）；
+ * - `offline` 全部离线 → 红色实心（全图唯一彩色）。
  *
- * 三档只由「在线 / 离线台数」推出，不引入第四种状态，也不自造颜色。
+ * 三档只由在线 / 离线 / 降级台数推出，不引入第四种状态。
  */
 export type GlobeCountryStatus = "online" | "partial" | "offline";
+
+/** 悬停卡片里的一行：节点名、延迟与单机状态。 */
+export interface GlobeNodeBrief {
+  name: string;
+  /** 最近一次探测延迟（毫秒）；null 显示 `—`。 */
+  latencyMs: number | null;
+  /** 单机状态：在线 / 降级（心跳在线但 Xray 未运行）/ 离线。 */
+  status: GlobeCountryStatus;
+}
 
 /** 一个国家在地球上的落点：经纬度来自 `worldMapPaths.json` 的质心。 */
 export interface GlobeCountryNode {
@@ -153,9 +171,13 @@ export interface GlobeCountryNode {
   total: number;
   online: number;
   offline: number;
-  /** 由在线 / 离线台数推出的状态色；见 `globeCountryStatus`。 */
+  /** 心跳在线但 Xray 没在跑的台数；用于把国家标成降级。 */
+  degraded: number;
+  /** 由在线 / 离线 / 降级台数推出的状态；见 `globeCountryStatus`。 */
   status: GlobeCountryStatus;
-  /** 最多 3 个节点名：离线优先，其余按名称排序，重复执行稳定。 */
+  /** 最多 3 个节点：离线优先 → 降级 → 在线，再按名称排序。 */
+  topNodes: GlobeNodeBrief[];
+  /** 与 `topNodes` 对应的名称列表；保留给只读名称的调用方。 */
   topNames: string[];
   /** 经度，-180..180。 */
   lon: number;
@@ -219,14 +241,17 @@ export function mapPointToLonLat(
 export function globeCountryStatus(
   online: number,
   offline: number,
+  degraded: number = 0,
 ): GlobeCountryStatus {
   const onlineCount =
     Number.isFinite(online) && online > 0 ? Math.floor(online) : 0;
   const offlineCount =
     Number.isFinite(offline) && offline > 0 ? Math.floor(offline) : 0;
-  if (onlineCount > 0 && offlineCount === 0) return "online";
+  const degradedCount =
+    Number.isFinite(degraded) && degraded > 0 ? Math.floor(degraded) : 0;
   if (onlineCount === 0) return "offline";
-  return "partial";
+  if (offlineCount > 0 || degradedCount > 0) return "partial";
+  return "online";
 }
 
 /**
@@ -249,7 +274,8 @@ export function globeCountryNodes(
       total: number;
       online: number;
       offline: number;
-      names: { name: string; offline: boolean }[];
+      degraded: number;
+      nodes: GlobeNodeBrief[];
     }
   >();
 
@@ -258,34 +284,55 @@ export function globeCountryNodes(
     if (!country || !COUNTRIES[country]) continue;
     let entry = byCountry.get(country);
     if (!entry) {
-      entry = { total: 0, online: 0, offline: 0, names: [] };
+      entry = { total: 0, online: 0, offline: 0, degraded: 0, nodes: [] };
       byCountry.set(country, entry);
     }
     entry.total += 1;
     if (server.online) entry.online += 1;
     else entry.offline += 1;
+    const degraded = server.online && server.xray_running === false;
+    if (degraded) entry.degraded += 1;
     const name = server.name?.trim() || server.id;
-    entry.names.push({ name, offline: !server.online });
+    const latency = server.latency_ms;
+    const latencyMs =
+      typeof latency === "number" && Number.isFinite(latency) && latency >= 0
+        ? Math.round(latency)
+        : null;
+    entry.nodes.push({
+      name,
+      latencyMs,
+      status: !server.online ? "offline" : degraded ? "partial" : "online",
+    });
   }
 
   const result: GlobeCountryNode[] = [];
   for (const [country, entry] of byCountry) {
     const anchor = mapPointToLonLat(COUNTRIES[country].c);
     if (!anchor) continue;
-    const topNames = [...entry.names]
+    const rank: Record<GlobeCountryStatus, number> = {
+      offline: 0,
+      partial: 1,
+      online: 2,
+    };
+    const topNodes = [...entry.nodes]
       .sort((a, b) => {
-        if (a.offline !== b.offline) return a.offline ? -1 : 1;
+        if (a.status !== b.status) return rank[a.status] - rank[b.status];
         return a.name.localeCompare(b.name);
       })
-      .slice(0, GLOBE_TOOLTIP_NAMES)
-      .map((item) => item.name);
+      .slice(0, GLOBE_TOOLTIP_NAMES);
     result.push({
       country,
       total: entry.total,
       online: entry.online,
       offline: entry.offline,
-      status: globeCountryStatus(entry.online, entry.offline),
-      topNames,
+      degraded: entry.degraded,
+      status: globeCountryStatus(
+        entry.online,
+        entry.offline,
+        entry.degraded,
+      ),
+      topNodes,
+      topNames: topNodes.map((node) => node.name),
       lon: anchor.lon,
       lat: anchor.lat,
     });
@@ -306,6 +353,22 @@ export function globeNodeRadius(total: number): number {
   return Math.min(
     GLOBE_NODE_MAX_RADIUS,
     GLOBE_NODE_MIN_RADIUS + Math.log2(count),
+  );
+}
+
+/**
+ * 聚合节点半径：只有 1 台时沿用 2.5–5px 的小圆点；同国家多台时放大到
+ * 至少 7px，给 11px 的数字留出空间，避免数字贴边或被点阵吞掉。
+ *
+ * 2–9 台 7px、10–99 台 8.5px、100 台以上封顶 10px。
+ */
+export function globeNodeMarkerRadius(total: number): number {
+  const count =
+    Number.isFinite(total) && total > 0 ? Math.floor(total) : 1;
+  if (count <= 1) return globeNodeRadius(count);
+  return Math.min(
+    GLOBE_AGGREGATE_RADIUS_MAX,
+    GLOBE_AGGREGATE_RADIUS + (String(count).length - 1) * 1.5,
   );
 }
 
@@ -426,7 +489,7 @@ export function globeDragPitch(startPitchDeg: number, deltaY: number): number {
  * 汇总节点：节点数最多的国家。
  *
  * 平手时先比在线数，再按 ISO2 升序，保证同一份数据永远得到同一个节点。
- * 「呼吸环」与 reduced-motion 的朝向都基于它，选择逻辑只写一份。
+ * 首帧朝向与「哪个国家节点最多」都基于它，选择逻辑只写一份。
  */
 export function globeSummaryCountry(
   countries: readonly GlobeCountryNode[],
@@ -698,29 +761,74 @@ export function globeInertiaStep(
   };
 }
 
-/** 汇总节点呼吸环的周期（毫秒）。 */
-export const GLOBE_BREATH_PERIOD_MS = 2400;
-
 /**
- * 呼吸环相位：0 → 1 → 0 的余弦波，周期 2.4s。
+ * 到球心的余弦衰减：圆心 1、球缘 0。
  *
- * 环半径与透明度都由这一个 0..1 值推导，避免在组件里再写一份时间计算。
- * 非有限值返回 0（环落在最小半径），负时间按周期取模。
+ * `x` / `y` 是 `globeDiscOffset` 返回的、相对球心的屏幕偏移（同一单位），
+ * `radius` 是球半径。距离超过半径时按 1 处理，不会出现负值。
  */
-export function globeRingPulse(nowMs: number): number {
-  if (!Number.isFinite(nowMs)) return 0;
-  const cycle =
-    ((nowMs % GLOBE_BREATH_PERIOD_MS) + GLOBE_BREATH_PERIOD_MS) /
-    GLOBE_BREATH_PERIOD_MS;
-  const phase = (cycle % 1) * TAU;
-  return (1 - Math.cos(phase)) / 2;
+export function globeRadialFalloff(
+  x: number,
+  y: number,
+  radius: number,
+): number {
+  if (
+    !Number.isFinite(x) ||
+    !Number.isFinite(y) ||
+    !Number.isFinite(radius) ||
+    radius <= 0
+  ) {
+    return 0;
+  }
+  const distance = Math.min(1, Math.hypot(x, y) / radius);
+  return Math.cos((distance * Math.PI) / 2);
 }
 
-/** 深度 z → 点阵透明度；0 完全隐去，1 为满不透明度。 */
-export function globeDepthAlpha(z: number): number {
-  if (!Number.isFinite(z)) return 0;
-  const clamped = Math.min(1, Math.max(0, z));
-  return Math.pow(clamped, GLOBE_DEPTH_EXPONENT);
+/** 点大小倍率：球心 1、球缘 `GLOBE_DOT_EDGE_SCALE`。 */
+export function globeDotSize(falloff: number): number {
+  const clamped = Number.isFinite(falloff)
+    ? Math.min(1, Math.max(0, falloff))
+    : 0;
+  return GLOBE_DOT_EDGE_SCALE + (1 - GLOBE_DOT_EDGE_SCALE) * clamped;
+}
+
+/**
+ * 左上光源倍率：输入屏幕偏移（向右 / 向下为正），左上 > 1、右下 < 1。
+ *
+ * 用 `(-nx - ny) / √2` 做方向投影：左上角为 +1、右下角为 -1，中间为 0。
+ * 非有限值回到 1，不影响绘制。
+ */
+export function globeLightFactor(
+  x: number,
+  y: number,
+  radius: number,
+): number {
+  if (
+    !Number.isFinite(x) ||
+    !Number.isFinite(y) ||
+    !Number.isFinite(radius) ||
+    radius <= 0
+  ) {
+    return 1;
+  }
+  const nx = Math.min(1, Math.max(-1, x / radius));
+  const ny = Math.min(1, Math.max(-1, y / radius));
+  return 1 + GLOBE_LIGHT_STRENGTH * ((-nx - ny) / Math.SQRT2);
+}
+
+/** 陆地点最终透明度：球心基准 × 余弦边缘衰减 × 左上光源。 */
+export function globeDotAlpha(
+  x: number,
+  y: number,
+  radius: number,
+  baseAlpha: number = GLOBE_DOT_CENTER_ALPHA,
+): number {
+  if (!Number.isFinite(baseAlpha) || baseAlpha <= 0) return 0;
+  return (
+    baseAlpha *
+    globeRadialFalloff(x, y, radius) *
+    globeLightFactor(x, y, radius)
+  );
 }
 
 /**

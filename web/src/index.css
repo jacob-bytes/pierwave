@@ -299,61 +299,101 @@
  * 探针页页头的点阵地球。
  *
  * 颜色只在这里定义一次，`NodeGlobe` 读取计算后的值画进 canvas：
- * - 点阵：暗色用 foreground 48%（比旧版 45% 提亮约 5%），亮色用 #4f5c76 的
- *   slate 墨色；NodeGlobe 再乘 0.48 的中性透明度，亮色下叠在页面底色上约
- *   #a7adba，成为一层更清晰、但仍弱于亮区的地形底纹。
- * - 节点按状态取色：全在线 success-fill、部分离线 warning-fill、全离线
- *   destructive-fill；点阵是大面积填充，用 fill token 而不是文字色。
- * - 节点描边 = 卡片色：圆点外侧一圈 2px，把节点从点阵里「挖」出来，
- *   像一盏盏亮着的灯。
- * - 呼吸环 = primary 的极低透明度，只在节点最多的一圈出现。
- * - 光晕 = primary 的极淡径向渐变（整层 opacity 0.07）：球没有填充色，只靠
- *   这层把它托在页面上；圆心略高于正中，7% → 68% 就收干净，不发光过界、
- *   不引入新色相。
- * 不画球体轮廓。
+ * - 陆地点阵是中性的地形底纹：暗色用浅灰蓝、由 canvas 以 0.52 透明度绘制，
+ *   亮色用深 slate `#4f5c76`；不是把亮色值直接反相，也不按国家状态整片染色。
+ * - 节点三态：在线 = 深灰蓝实心，降级 = 同色空心圈，离线 = 红色实心。
+ *   红色是球上唯一的彩色；不再出现 success / warning 绿橙。
+ * - `--globe-online-ink` / `--globe-offline-ink` 是聚合数字的对比色：
+ *   亮色下实心点深、数字用白；暗色下实心点浅、数字用近黑；红点用深墨。
+ * - `--globe-knockout` 是空心圈中央 / 聚合数字背后的挖空色，和球面底色同族。
+ * - 球体底色是一层极淡径向渐变（亮色中心约 `#EEF1F8`，暗色对应低亮色），
+ *   外缘 1px、约 0.15 透明度的蓝灰描边把球托住。
+ * 不画球体轮廓线、不画呼吸环、不画装饰性小点。
  */
 :root,
 .dark {
-  --globe-dot: color-mix(in oklab, var(--foreground) 48%, transparent);
-  --globe-online: var(--success-fill);
-  --globe-partial: var(--warning-fill);
+  --globe-dot: #c3c9d4;
+  --globe-online: #9aa8bd;
+  --globe-partial: #9aa8bd;
   --globe-offline: var(--destructive-fill);
-  --globe-node-stroke: var(--card);
-  --globe-ring: var(--primary);
+  --globe-online-ink: #10151f;
+  --globe-offline-ink: #1a0705;
+  --globe-knockout: #1b2230;
+  --globe-disc: #1b2230;
+  --globe-rim: #7d8ba3;
 }
 
 [data-theme="light"] {
-  /* 亮色中性陆地点：叠在近白底色上、乘 0.48 后约 #a7adba（再深一档）。 */
+  /* 亮色中性陆地点：叠在近白底色上、乘 0.52 后仍是清晰的 slate 底纹。 */
   --globe-dot: #4f5c76;
-  --globe-node-stroke: var(--card);
+  --globe-online: #334155;
+  --globe-partial: #334155;
+  --globe-offline: var(--destructive-fill);
+  --globe-online-ink: #f8fafc;
+  --globe-offline-ink: #1a0705;
+  --globe-knockout: #eef1f8;
+  --globe-disc: #eef1f8;
+  --globe-rim: #5b6b85;
 }
 
 /*
  * 球没有轮廓线：点阵到边缘由这层径向遮罩渐隐，任何尺寸下都成立。
- * 光晕只负责「托住」球，本身不带边框、不画圆。
+ * 球体底色 / 球缘只负责把点阵「托」在球面上，本身不带硬边框。
  */
 @layer utilities {
   .globe-fade {
     -webkit-mask-image: radial-gradient(
       circle closest-side at 50% 50%,
-      black 58%,
+      black 70%,
       transparent 100%
     );
     mask-image: radial-gradient(
       circle closest-side at 50% 50%,
-      black 58%,
+      black 70%,
       transparent 100%
     );
   }
 
-  .globe-glow {
+  /* 极淡的球面底色：中心亮、向球缘透明，不是整屏发光。 */
+  .globe-base {
     background: radial-gradient(
-      circle at 50% 45%,
-      var(--primary) 7%,
+      circle at 50% 44%,
+      var(--globe-disc) 0%,
       transparent 68%
     );
-    /* 极淡：整层 7% 不透明度，亮暗共用；不压过点阵，也不越过球缘。 */
-    opacity: 0.07;
+    opacity: 0.9;
+  }
+
+  /* 1px 蓝灰球缘，约 0.15 透明度；亮暗各自取色。 */
+  .globe-rim {
+    border: 1px solid var(--globe-rim);
+    opacity: 0.15;
+  }
+
+  /*
+   * 图例 / 悬停卡片里的三态标记。实心 = 在线，空心 = 降级，红点 = 离线。
+   * 尺寸与画布节点同视觉口径：8px，空心用 1.5px 描边。
+   */
+  .globe-mark {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    flex: none;
+    border-radius: 9999px;
+    box-sizing: border-box;
+  }
+
+  .globe-mark-online {
+    background-color: var(--globe-online);
+  }
+
+  .globe-mark-partial {
+    border: 1.5px solid var(--globe-partial);
+    background-color: transparent;
+  }
+
+  .globe-mark-offline {
+    background-color: var(--globe-offline);
   }
 }
 

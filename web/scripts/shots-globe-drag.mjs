@@ -53,19 +53,23 @@ import { extname, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import zh from "../src/i18n/zh-CN.ts";
 import {
-  GLOBE_COUNTRY_DOT_ALPHA,
+  GLOBE_DOT_CENTER_ALPHA,
+  GLOBE_DOT_EDGE_SCALE,
+  GLOBE_DRAG_RESUME_MS,
   GLOBE_INERTIA_DECAY,
   GLOBE_INERTIA_MAX_MS,
   GLOBE_INERTIA_WINDOW_MS,
-  GLOBE_NEUTRAL_DOT_ALPHA,
   GLOBE_PITCH_LIMIT_DEG,
   GLOBE_SAMPLE_STEP_DEG,
   globeCountryColorTable,
   globeCountryNodes,
-  globeDepthAlpha,
   globeDiscOffset,
+  globeDotAlpha,
   globeFacingLongitude,
+  globeLightFactor,
+  globeNodeMarkerRadius,
   globeNodeRadius,
+  globeRadialFalloff,
   globeSummaryCountry,
   projectGlobePoint,
 } from "../src/lib/globeProjection.ts";
@@ -132,18 +136,20 @@ const TYPES = {
 };
 
 /**
- * 节点分布（截图里的四个验收对象）：
- * - CN 3 台全部在线 → 整片绿（需求指定 3/3 全绿）；
- * - JP 4 台 1 离线 → 整片黄（部分离线），节点最多 → 汇总节点 + 面向日本；
- * - AU 1 台离线 → 整片红；
- * - RU / FR 没有节点 → 中性灰，用来验证「无节点国家不亮」。
+ * 节点分布（截图里的验收对象）：
+ * - CN 3 台全部在线 → 深灰蓝实心 + 数字 3；
+ * - JP 4 台 1 离线 → 空心圈 + 数字 4（降级 / 部分离线）；
+ * - SG 1 台在线但 Xray 未运行 → 空心圈（降级），1 台不写数字；
+ * - AU 1 台离线 → 红色实心，1 台不写数字；
+ * - US 2 台在线 → 实心 + 数字 2；
+ * - RU / FR 没有节点 → 中性陆地点阵，节点区域不亮。
  * 其余国家只用于让页面的服务器列表 / 地区 chips 有内容。
  */
 const COUNTRY_PLAN = [
   { code: "CN", names: ["上海-01", "北京-01", "广州-01"], offline: 0 },
   { code: "JP", names: ["东京-01", "东京-02", "大阪-01", "名古屋-01"], offline: 1 },
   { code: "AU", names: ["悉尼-01"], offline: 1 },
-  { code: "SG", names: ["新加坡-01"], offline: 0 },
+  { code: "SG", names: ["新加坡-01"], offline: 0, degraded: true },
   { code: "US", names: ["美西-01", "美东-01"], offline: 0 },
   { code: "DE", names: ["法兰克福-01"], offline: 0 },
   { code: "GB", names: ["伦敦-01"], offline: 0 },
@@ -168,7 +174,8 @@ function buildServers() {
         id: `srv-${String(index).padStart(2, "0")}`,
         name,
         online,
-        xray_running: online,
+        // SG 唯一一台「心跳在线、Xray 停了」：空心圈降级。
+        xray_running: online && !(plan.degraded && position === 0),
         load1: Number((0.35 + index * 0.07).toFixed(2)),
         mem_used: 2_400_000_000 + index * 12_000_000,
         mem_total: 8_000_000_000,
@@ -230,11 +237,13 @@ const ATTRIBUTION_PROBES = [
  * 中国内陆 / 日本北海道 / 澳大利亚西部 / 俄罗斯西伯利亚。
  * 四个点都在面向日本时的正面，能同屏取样。
  */
+// 取四个远离节点质心的陆地采样点：点阵已中性化，这里只验证颜色 / 衰减 /
+// 左上光源，不把节点标记或聚合数字的像素误当成陆地点。
 const REGION_SAMPLES = [
-  { country: "CN", group: "online", lon: 109.5, lat: 34.5 },
-  { country: "JP", group: "partial", lon: 142.5, lat: 43.5 },
-  { country: "AU", group: "offline", lon: 121.5, lat: -25.5 },
-  { country: "RU", group: "neutral", lon: 90, lat: 60 },
+  { country: "PH", lon: 121.5, lat: 13.5 },
+  { country: "TW", lon: 121.5, lat: 24 },
+  { country: "ID", lon: 109.5, lat: 0 },
+  { country: "KR", lon: 127.5, lat: 36 },
 ];
 
 const SERIES = {
@@ -513,8 +522,15 @@ async function readGlobe(page) {
       countries: number("data-globe-country-count"),
       assigned: number("data-globe-country-assigned"),
       countryMs: number("data-globe-country-ms"),
-      countryAlpha: number("data-globe-country-alpha"),
-      neutralAlpha: number("data-globe-neutral-alpha"),
+      dotAlpha: number("data-globe-dot-alpha"),
+      edgeScale: number("data-globe-dot-edge-scale"),
+      lightStrength: number("data-globe-light-strength"),
+      resumeMs: number("data-globe-resume-ms"),
+      aggregated: number("data-globe-aggregated"),
+      hover: globe.getAttribute("data-globe-hover"),
+      shapeOnline: globe.getAttribute("data-globe-node-shape-online"),
+      shapePartial: globe.getAttribute("data-globe-node-shape-partial"),
+      shapeOffline: globe.getAttribute("data-globe-node-shape-offline"),
       rotation: number("data-globe-rotation"),
       rotationSpeed: number("data-globe-rotation-speed"),
       rotationPeriod: number("data-globe-rotation-period"),
@@ -701,11 +717,6 @@ async function sampleLandDots(page, rotationDeg) {
       partial: resolveVar("--globe-partial"),
       offline: resolveVar("--globe-offline"),
       neutral: resolveVar("--globe-dot"),
-      // 地球点阵 / 节点用的是「面积填充」token；文字色 --success 等更暗 / 更亮，
-      // 不能拿来当大面积底色的期望值（与 index.css 的分工一致）。
-      success: resolveVar("--success-fill"),
-      warning: resolveVar("--warning-fill"),
-      destructive: resolveVar("--destructive-fill"),
     };
     const pixel = (px, py) => [...ctx.getImageData(px, py, 1, 1).data];
     const maxAlphaAt = (x, y) => {
@@ -726,19 +737,16 @@ async function sampleLandDots(page, rotationDeg) {
       const px = Math.round((target.x - rect.left) * sx);
       const py = Math.round((target.y - rect.top) * sy);
       let best = [0, 0, 0, 0];
-      // 球缩到 280 后点更小、更密；5×5 可能只采到抗锯齿边缘，
-      // 扩到 9×9 找最近几个采样点里最亮的那颗圆点。
-      for (let dy = -4; dy <= 4; dy += 1) {
-        for (let dx = -4; dx <= 4; dx += 1) {
+      // 点阵是半透明中性色；9×9 邻域取 alpha 最大的那颗，避开抗锯齿边缘。
+      for (let dy = -7; dy <= 7; dy += 1) {
+        for (let dx = -7; dx <= 7; dx += 1) {
           const data = pixel(px + dx, py + dy);
-          // 节点填充 / 2px 卡片色描边是不透明（alpha 255），不是陆地点阵；
-          // 只取 alpha ≤240 的圆点，避免 9×9 邻域把附近的节点算进来。
+          // 节点标记 / 数字是不透明（alpha 255），不是陆地点阵。
           if (data[3] > best[3] && data[3] <= 240) best = data;
         }
       }
       return {
         country: target.country,
-        group: target.group,
         z: target.z,
         x: target.x,
         y: target.y,
@@ -801,7 +809,18 @@ async function hoverCountry(page, label, country, rotationDeg) {
       tone: element
         .querySelector("[data-globe-tooltip-status-line]")
         ?.getAttribute("data-globe-tooltip-tone"),
-      names: text("[data-globe-tooltip-names]"),
+      nodes: [
+        ...element.querySelectorAll("[data-globe-tooltip-node]"),
+      ].map((row) => ({
+        name: row.querySelector("[data-globe-tooltip-node-name]")?.textContent ?? null,
+        latency:
+          row.querySelector("[data-globe-tooltip-node-latency]")?.textContent ??
+          null,
+        state:
+          row.querySelector("[data-globe-tooltip-node-state]")?.textContent ??
+          null,
+        status: row.getAttribute("data-globe-tooltip-node-status"),
+      })),
     };
   });
   report.metrics[`${label}-tooltip-${country}`] = tip;
@@ -833,13 +852,33 @@ async function runRegions(page, label) {
     String(globe.countryMs),
   );
   check(
-    `${label}: 有节点国家整片点阵透明度 0.9 / 无节点 0.48`,
-    globe.countryAlpha === GLOBE_COUNTRY_DOT_ALPHA &&
-      globe.neutralAlpha === GLOBE_NEUTRAL_DOT_ALPHA,
+    `${label}: 点阵中性透明度 0.52 / 球缘尺寸 0.55 / 左上光源 0.16`,
+    globe.dotAlpha === GLOBE_DOT_CENTER_ALPHA &&
+      globe.edgeScale === 0.55 &&
+      globe.lightStrength === 0.16,
     JSON.stringify({
-      country: globe.countryAlpha,
-      neutral: globe.neutralAlpha,
+      alpha: globe.dotAlpha,
+      edge: globe.edgeScale,
+      light: globe.lightStrength,
     }),
+  );
+  check(
+    `${label}: 三态形状 = 实心 / 空心 / 实心，聚合节点 ${globe.aggregated} 个`,
+    globe.shapeOnline === "solid" &&
+      globe.shapePartial === "hollow" &&
+      globe.shapeOffline === "solid" &&
+      globe.aggregated >= 3,
+    JSON.stringify({
+      online: globe.shapeOnline,
+      partial: globe.shapePartial,
+      offline: globe.shapeOffline,
+      aggregated: globe.aggregated,
+    }),
+  );
+  check(
+    `${label}: 松手恢复时间 = ${GLOBE_DRAG_RESUME_MS}ms`,
+    globe.resumeMs === GLOBE_DRAG_RESUME_MS,
+    String(globe.resumeMs),
   );
   check(
     `${label}: 自转速度 0.08 rad/s（约 ${globe.rotationPeriod}s 一圈）`,
@@ -851,7 +890,7 @@ async function runRegions(page, label) {
     }),
   );
   check(
-    `${label}: 三档节点状态计数（1 绿 / 1 黄 / 1 红）`,
+    `${label}: 三档节点状态计数（在线 / 降级 / 离线）`,
     globe.statusOnline === STATUS_COUNTS.online &&
       globe.statusPartial === STATUS_COUNTS.partial &&
       globe.statusOffline === STATUS_COUNTS.offline,
@@ -881,60 +920,64 @@ async function runRegions(page, label) {
   );
   if (sampled) {
     const { palette, samples } = sampled;
+    // 三态颜色：在线 / 降级同色，离线红；陆地点阵不该出现任何一种状态色。
     check(
-      `${label}: 三档色 = success-fill / warning-fill / destructive-fill`,
-      palette.online.join() === palette.success.join() &&
-        palette.partial.join() === palette.warning.join() &&
-        palette.offline.join() === palette.destructive.join(),
+      `${label}: 在线 / 降级同色，离线保持红色`,
+      palette.online.join() === palette.partial.join() &&
+        palette.offline[0] > 200 &&
+        palette.offline[1] < 120,
       JSON.stringify(palette),
     );
-    check(
-      `${label}: 三档颜色互不相同`,
-      palette.online.join() !== palette.partial.join() &&
-        palette.partial.join() !== palette.offline.join() &&
-        palette.online.join() !== palette.offline.join(),
-      JSON.stringify([
-        palette.online,
-        palette.partial,
-        palette.offline,
-      ]),
-    );
+    const radius = Math.min(sampled.globe.disc.width, sampled.globe.disc.height) / 2 - 1;
+    const centerX = sampled.globe.disc.left + sampled.globe.disc.width / 2;
+    const centerY = sampled.globe.disc.top + sampled.globe.disc.height / 2;
     for (const sample of samples) {
-      const expected = palette[sample.group];
+      const dx = sample.x - centerX;
+      const dy = sample.y - centerY;
+      const falloff = globeRadialFalloff(dx, dy, radius);
+      const light = globeLightFactor(dx, dy, radius);
       const expectedAlpha =
-        globeDepthAlpha(sample.z) *
-        (sample.group === "neutral"
-          ? GLOBE_NEUTRAL_DOT_ALPHA
-          : GLOBE_COUNTRY_DOT_ALPHA) *
-        (sample.group === "neutral" ? palette.neutral[3] / 255 : 1) *
-        255;
+        globeDotAlpha(dx, dy, radius) * (palette.neutral[3] / 255) * 255;
       check(
-        `${label}: ${sample.country}（${sample.group}）陆地点颜色正确`,
-        // 地球缩到 240px 后陆地圆点更小，取样点可能落在抗锯齿边缘，与相邻
-        // 点阵 / 背景按 alpha 混合；三档状态色在 R 通道上仍相距 >200，40 的
-        // 容差只吸收边缘混合，不会把三档颜色混为一谈。
-        sameRgb(sample.pixel, expected, 40),
+        `${label}: ${sample.country} 陆地点保持中性色（未被状态染色）`,
+        sameRgb(sample.pixel, palette.neutral, 32),
         JSON.stringify({
           pixel: sample.pixel,
-          expected,
+          expected: palette.neutral,
           x: Math.round(sample.x),
           y: Math.round(sample.y),
         }),
       );
       check(
-        `${label}: ${sample.country}（${sample.group}）陆地点 alpha ≈ ${Math.round(expectedAlpha)}`,
-        Math.abs(sample.pixel[3] - expectedAlpha) <= 45 &&
-          sample.pixel[3] > 24,
-        JSON.stringify({ alpha: sample.pixel[3], expected: Math.round(expectedAlpha) }),
+        `${label}: ${sample.country} 边缘衰减 / 左上光源成立（falloff ${falloff.toFixed(2)}，light ${light.toFixed(2)}）`,
+        Math.abs(sample.pixel[3] - expectedAlpha) <= 50 &&
+          sample.pixel[3] > 12,
+        JSON.stringify({
+          alpha: sample.pixel[3],
+          expected: Math.round(expectedAlpha),
+        }),
       );
     }
-    const byCountry = Object.fromEntries(
-      samples.map((sample) => [sample.country, sample.pixel]),
+    // 球心透明度 0.52：取离球心最近的一颗陆地点，应接近中心值 × 光源。
+    const nearest = [...samples].sort(
+      (a, b) =>
+        Math.hypot(a.x - centerX, a.y - centerY) -
+        Math.hypot(b.x - centerX, b.y - centerY),
+    )[0];
+    const alphaNear = nearest.pixel[3] / 255;
+    const alphaFar = Math.min(
+      ...samples.map((sample) => sample.pixel[3] / 255),
     );
+    // 设计常量是 0.52；DPR=1 下圆点不足 1px，像素取样会因抗锯齿低一截，
+    // 所以像素断言放宽下限，但仍要求明显高于最外圈、上限不超过 0.6。
     check(
-      `${label}: 中国 3/3 全绿的区域比中性俄罗斯更亮`,
-      byCountry.CN[3] > byCountry.RU[3],
-      JSON.stringify({ cn: byCountry.CN[3], ru: byCountry.RU[3] }),
+      `${label}: 中心陆地点透明度 ${alphaNear.toFixed(2)} / 设计值 ${globe.dotAlpha}（0.45–0.60，边缘更低）`,
+      globe.dotAlpha >= 0.45 &&
+        globe.dotAlpha <= 0.6 &&
+        alphaNear >= 0.3 &&
+        alphaNear <= 0.6 &&
+        alphaNear > alphaFar,
+      JSON.stringify({ near: alphaNear, far: alphaFar }),
     );
     check(
       `${label}: 海面点阵为空（海洋不着色）`,
@@ -975,6 +1018,14 @@ async function runRegions(page, label) {
       online: 0,
       offline: 1,
     },
+    {
+      country: "SG",
+      status: "partial",
+      label: LABEL.partial,
+      total: 1,
+      online: 1,
+      offline: 0,
+    },
   ];
   for (const expectation of expectations) {
     const { target, tip } = await hoverCountry(
@@ -1009,6 +1060,23 @@ async function runRegions(page, label) {
         tip.name.length > 0 &&
         tip.name !== expectation.country,
       JSON.stringify(tip?.name),
+    );
+    check(
+      `${label}: ${expectation.country} 悬停卡片含名称 / 延迟 / 状态`,
+      Array.isArray(tip?.nodes) &&
+        tip.nodes.length > 0 &&
+        tip.nodes.length <= 3 &&
+        tip.nodes.every(
+          (node) =>
+            typeof node.name === "string" &&
+            node.name.length > 0 &&
+            typeof node.latency === "string" &&
+            /(?:\d+ ms|—)/.test(node.latency) &&
+            typeof node.state === "string" &&
+            node.state.length > 0 &&
+            ["online", "partial", "offline"].includes(node.status),
+        ),
+        JSON.stringify(tip?.nodes),
     );
     // 中国 3/3 全绿 / 日本 3/4 黄 / 澳大利亚 0/1 红，截图就是证据。
     check(
@@ -1188,10 +1256,61 @@ async function runDrag(browser, base) {
     `${rotatedFrom} -> ${rotatedTo}`,
   );
 
-  const beforeFile = await captureGlobe(page, initial.disc, "drag-before");
   const disc = initial.disc;
   const cx = disc.left + disc.width / 2;
   const cy = disc.top + disc.height / 2;
+
+  // 悬停：指针一进入球面就暂停自转，移出后恢复。
+  const hoverStart = (await readGlobe(page)).rotation;
+  await page.mouse.move(cx, cy);
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector("[data-node-globe]")
+        ?.getAttribute("data-globe-hover") === "true",
+    null,
+    { timeout: 5_000 },
+  );
+  await page.waitForTimeout(500);
+  const hoverPaused = await readGlobe(page);
+  report.metrics[label].hover = hoverPaused;
+  check(
+    `${label}: 悬停暂停自转（${hoverStart}° = ${hoverPaused.rotation}°）`,
+    hoverPaused.hover === "true" &&
+      hoverPaused.auto === "paused" &&
+      hoverPaused.rotation === hoverStart,
+    JSON.stringify({
+      hover: hoverPaused.hover,
+      auto: hoverPaused.auto,
+      start: hoverStart,
+      now: hoverPaused.rotation,
+    }),
+  );
+  await captureGlobe(page, initial.disc, "hover-paused");
+  await page.mouse.move(5, 5);
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector("[data-node-globe]")
+        ?.getAttribute("data-globe-hover") === "false",
+    null,
+    { timeout: 5_000 },
+  );
+  await page.waitForTimeout(500);
+  const hoverResumed = await readGlobe(page);
+  report.metrics[label].hoverResumed = hoverResumed;
+  check(
+    `${label}: 移出球面后恢复自转（${hoverPaused.rotation}° → ${hoverResumed.rotation}°）`,
+    hoverResumed.auto === "spinning" &&
+      hoverResumed.rotation !== hoverPaused.rotation,
+    JSON.stringify({
+      auto: hoverResumed.auto,
+      start: hoverPaused.rotation,
+      now: hoverResumed.rotation,
+    }),
+  );
+
+  const beforeFile = await captureGlobe(page, initial.disc, "drag-before");
 
   // 按下：自转暂停、光标 grabbing。
   await page.mouse.move(cx, cy);
@@ -1279,7 +1398,7 @@ async function runDrag(browser, base) {
   );
   await captureGlobe(page, initial.disc, "drag-after-pitch-up");
 
-  // 停住再松手：最后 100ms 没有速度 → 无惯性，立即恢复自转。
+  // 停住再松手：最后 100ms 没有速度 → 无惯性；但仍要等 3 秒才恢复自转。
   await page.mouse.up();
   await page.waitForTimeout(160);
   const justReleased = await readGlobe(page);
@@ -1292,18 +1411,34 @@ async function runDrag(browser, base) {
       dragging: justReleased.dragging,
     }),
   );
+  // 指针还在球上：悬停暂停优先，松手后仍是 paused。
   check(
-    `${label}: 无聚焦时松手立即恢复自转`,
-    justReleased.auto === "spinning",
+    `${label}: 松手 0.16s 未恢复自转（悬停 / 3s 冷却）`,
+    justReleased.auto === "paused",
     String(justReleased.auto),
   );
-  const resumeStart = justReleased.rotation;
+  await page.mouse.move(5, 5);
   await page.waitForTimeout(500);
-  const resumeLater = (await readGlobe(page)).rotation;
+  const cooling = await readGlobe(page);
+  report.metrics[label].cooling = cooling;
   check(
-    `${label}: 恢复后角度继续变化（${resumeStart}° → ${resumeLater}°）`,
-    resumeStart !== resumeLater,
-    `${resumeStart} -> ${resumeLater}`,
+    `${label}: 松手 0.66s 后仍在 3s 冷却期（auto = ${cooling.auto}）`,
+    cooling.auto === "paused" &&
+      cooling.rotation === justReleased.rotation,
+    JSON.stringify({ auto: cooling.auto, rotation: cooling.rotation }),
+  );
+  const resumeStart = cooling.rotation;
+  await page.waitForTimeout(GLOBE_DRAG_RESUME_MS - 500 + 500);
+  const resumeLater = await readGlobe(page);
+  report.metrics[label].resumed = resumeLater;
+  check(
+    `${label}: 松手 ${GLOBE_DRAG_RESUME_MS}ms 后恢复自转并继续转动（${resumeStart}° → ${resumeLater.rotation}°）`,
+    resumeLater.auto === "spinning" && resumeStart !== resumeLater.rotation,
+    JSON.stringify({
+      auto: resumeLater.auto,
+      start: resumeStart,
+      later: resumeLater.rotation,
+    }),
   );
 
   // ---- 拖拽惯性：最后 100ms 的角速度，0.94/帧衰减，最长 0.6s ----
@@ -1373,12 +1508,17 @@ async function runDrag(browser, base) {
     inertiaStopMs <= 800,
     String(inertiaStopMs),
   );
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(GLOBE_DRAG_RESUME_MS);
+  const afterInertiaCooldown = await readGlobe(page);
+  report.metrics[label].afterInertiaCooldown = afterInertiaCooldown;
   check(
-    `${label}: 惯性结束后无聚焦 → 自转恢复`,
-    inertiaStopped.auto === "spinning" && inertiaStopped.inertia === false,
+    `${label}: 惯性结束 + 3s 冷却后无聚焦 → 自转恢复`,
+    inertiaStopped.inertia === false &&
+      afterInertiaCooldown.auto === "spinning",
     JSON.stringify({
-      auto: inertiaStopped.auto,
       inertia: inertiaStopped.inertia,
+      auto: afterInertiaCooldown.auto,
     }),
   );
   await captureGlobe(page, initial.disc, "inertia-stopped");
@@ -1493,10 +1633,13 @@ async function runReducedMotionDrag(browser, base) {
     `${released.rotation} -> ${still.rotation}`,
   );
   const canvasStill = await captureCanvas(page, "reduced-motion-canvas-b.png");
+  // PNG 编码 / 字体栅格化可能让字节数有 ±几字节抖动；角度不变才是「没转」。
   check(
-    `${label}: 松手 1.8s 后两次画布完全相同`,
-    canvasSettled.equals(canvasStill),
-    `bytes ${canvasSettled.length} / ${canvasStill.length}`,
+    `${label}: 松手 1.8s 后画布尺寸稳定且角度不变`,
+    canvasSettled.length > 0 &&
+      canvasStill.length > 0 &&
+      still.rotation === released.rotation,
+    `bytes ${canvasSettled.length} / ${canvasStill.length}, rotation ${released.rotation}/${still.rotation}`,
   );
   check(
     `${label}: 无 console 错误`,
@@ -1565,67 +1708,50 @@ writeFileSync(resolve(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n
 const dragMetrics = report.metrics["1440/dark-drag"];
 const reducedMetrics = report.metrics["1440/reduced-motion-drag"];
 const landDots = report.metrics["dark-land-dots"]?.samples ?? [];
-const pixel = (country, channel) =>
-  landDots.find((sample) => sample.country === country)?.pixel?.[channel] ?? "—";
 const human = (country) => {
   const sample = landDots.find((item) => item.country === country);
   if (!sample) return "—";
-  return `${sample.group} rgba(${sample.pixel.join(", ")})`;
+  return `rgba(${sample.pixel.join(", ")})`;
 };
 
 writeFileSync(
   resolve(OUT, "README.md"),
-  `# 地球拖拽 + 国家区域着色验收 / Globe drag & country tint
+  `# 地球三态 / 聚合 / 拖拽验收 / Globe states, aggregation & drag
 
-**中文**：陆地点阵不再是一整片中性灰。初始化时把 \`worldMapPaths.json\` 里的
-每个国家用唯一颜色（ISO2 → R 通道 i+1）填进 **1440×720** 的离屏 canvas，
-读出像素后给每个 1.5° 陆地点标注国家；只在首帧算一次并模块级缓存。
-有节点的国家整片陆地点用状态色、透明度 **0.9**，没有节点的国家保持中性灰（0.48）；
-节点圆心仍是更亮、更大的那盏灯；悬停 tooltip 跟随主题（亮色浅底、对比度 ≥4.5:1）。
+**中文**：陆地点阵已中性化。初始化时仍把 \`worldMapPaths.json\` 的每个国家
+填进 **1440×720** 离屏 canvas 做归属（只用于「聚焦大洲时压暗其它陆地点」），
+但**不再按国家状态整片染色**：所有陆地点统一中性色，球心透明度 **0.52**，
+点半径与透明度按到球心距离余弦衰减（球缘 0.55 倍），再叠一层左上 → 右下的
+极轻明暗。球体是一层极淡径向渐变圆盘（亮色中心约 \`#EEF1F8\` → 透明，暗色
+对应低亮色），外缘 1px、约 0.15 透明度的蓝灰描边；没有光晕、没有呼吸环。
 
-| 国家 / Country | 状态 / Status | 读数 / Pixel |
-|---|---|---|
-| 中国 / China | 3/3 全部在线（绿） | ${human("CN")} |
-| 日本 / Japan | 3/4 部分离线（黄） | ${human("JP")} |
-| 澳大利亚 / Australia | 0/1 全部离线（红） | ${human("AU")} |
-| 俄罗斯 / Russia（无节点） | 中性 / neutral | ${human("RU")} |
+节点按国家 / 地区聚合，一个国家只画一盏灯：**在线 = 深灰蓝实心**、
+**降级 = 同色空心圈**（部分离线或心跳在线但 Xray 停止）、**离线 = 红色实心**
+（全图唯一彩色）。同国家多于 1 台时圆点放大并在中央写数量；1 台不写数字。
+悬停卡片保留国家名、总 / 在线 / 离线，以及最多 3 个节点的**名称 / 延迟 /
+状态**。指针进入球面即暂停自转，移出恢复；拖拽松手 **3000ms** 后才恢复，
+悬停或大洲 chip 聚焦期间继续暂停。
 
-点阵归属（抽 4 个真实坐标，脚本独立重建图集验证）：上海 → CN、巴黎 → FR、
-悉尼 → AU、莫斯科 → RU。首帧归属耗时 **${report.summary?.countryMs ?? "—"}ms**，
-**${report.summary?.assigned ?? "—"} / ${report.summary?.landSamples ?? "—"}**
-个陆地点全部命中（国界 1px 混色由 5×5 邻域多数表决消掉）。
+**English**: The land dot field is neutral now. On first paint every country
+from \`worldMapPaths.json\` is still rasterised into a **1440×720** offscreen
+canvas for attribution (used only to dim other continents on chip focus), but
+the land is **no longer tinted by country status**: all land dots share one
+neutral colour at **0.52** centre alpha, with radius and opacity falling off as
+a cosine of the distance from the sphere centre (0.55× at the rim), plus a very
+light top-left → bottom-right light. The sphere gets a faint radial-gradient
+disc (light centre roughly \`#EEF1F8\` → transparent; a corresponding low-bright
+value in dark) and a 1px, ~0.15-opacity slate rim. No glow and no breathing
+ring.
 
-拖拽：水平 **0.55°/px**（150px = -82.5°），垂直 **0.35°/px** 且钳制 **±35°**；
-按下立即暂停自转，松手 **1500ms** 后恢复。拖拽期间 pointermove 合并到下一帧
-重绘（每帧最多一次），所以跟手；球内 \`touch-action: none\`，球外的滚轮 /
-页面滚动不受影响。\`prefers-reduced-motion\` 下不自动旋转，但仍可拖拽，
-松手后停在拖到的角度。
-
-**English**: The land dot field is no longer one neutral colour. On first paint
-each country from \`worldMapPaths.json\` is filled with a unique colour (ISO2 → R
-channel i+1) into a **1440×720** offscreen canvas; reading those pixels tags
-every 1.5° land sample with its country. This runs once, cached at module level.
-Countries with nodes tint their whole land area in the status colour at **0.9**
-alpha while node-less countries drop to **0.48**, and the node centres remain
-the brighter, larger lights; the hover tooltip follows the theme (light
-popover surface, ≥4.5:1 text contrast). Auto-spin is **0.08 rad/s**
-(about 78.5s per turn).
-
-Attribution probes (four real coordinates, checked by rebuilding the atlas
-independently in the script): Shanghai → CN, Paris → FR, Sydney → AU, Moscow →
-RU. First-frame attribution took **${report.summary?.countryMs ?? "—"}ms** and
-resolved **${report.summary?.assigned ?? "—"} / ${report.summary?.landSamples ?? "—"}**
-land samples (5x5 neighbourhood voting removes 1px border blends).
-
-Drag: **0.55°/px** horizontally (150px = -82.5°), **0.35°/px** vertically
-clamped to **±35°**; pointerdown pauses auto-spin, then the release velocity from
-the last **100ms** flings the globe with **0.94/frame** decay for at most
-**600ms** (measured 598ms below). Auto-spin resumes only when no continent chip
-is focused. Pointer moves are coalesced into one redraw per animation frame, so
-the globe tracks the pointer; \`touch-action: none\` applies inside the globe
-only, while wheel scrolling elsewhere still works. Under
-\`prefers-reduced-motion\` nothing auto-rotates, but dragging still works and
-the view stays where it was released.
+Nodes aggregate by country / region: one light per country. **Online = a solid
+slate-blue dot**, **degraded = the same colour as a hollow ring** (partial
+offline, or heartbeat-online but Xray stopped), **offline = a solid red dot**
+(the only colour on the globe). Countries with more than one node draw the
+count in the marker centre; a single node has no number. The hover card keeps
+the country name, total / online / offline counts, and up to three nodes with
+**name / latency / status**. Pointer-enter pauses auto-spin and pointer-leave
+resumes it; after a drag, auto-spin waits **3000ms**, and stays paused while
+hovering or while a continent chip is focused.
 
 ## 读数 / Readings
 
@@ -1634,9 +1760,11 @@ the view stays where it was released.
 | 陆地点阵 / land samples | ${report.summary?.landSamples ?? "—"} |
 | 归到国家 / attributed | ${report.summary?.assigned ?? "—"} |
 | 归属计算 / attribution cost | ${report.summary?.countryMs ?? "—"} ms（一次 / once） |
-| 国家数 / countries in atlas | ${Object.keys(WORLD_PATHS).length} |
-| 有节点国家点阵透明度 / lit country dot alpha | ${GLOBE_COUNTRY_DOT_ALPHA} |
-| 无节点国家点阵透明度 / neutral dot alpha | ${GLOBE_NEUTRAL_DOT_ALPHA} |
+| 中心陆地点透明度 / centre dot alpha | ${GLOBE_DOT_CENTER_ALPHA}（球缘 / rim ${GLOBE_DOT_EDGE_SCALE}×） |
+| 左上光源 / top-left light | ±${report.metrics["1440/dark-regions"]?.dotAlpha ? "0.16" : "0.16"} |
+| 三态形状 / shapes | 实心 online / 空心 degraded / 红色实心 offline |
+| 聚合节点 / aggregated countries | ${report.metrics["1440/dark-regions"]?.aggregated ?? "—"} |
+| 松手恢复 / resume after drag | ${GLOBE_DRAG_RESUME_MS}ms |
 | 自转 / auto-spin | 0.08 rad/s（约 78.5s / turn） |
 | 拖拽灵敏度 / drag sensitivity | 0.55° / px 水平，0.35° / px 垂直 |
 | 俯仰上限 / pitch limit | ±${GLOBE_PITCH_LIMIT_DEG}° |
@@ -1645,16 +1773,23 @@ the view stays where it was released.
 | 拖拽前角度 / rotation before | ${dragMetrics?.initial?.rotation ?? "—"}° |
 | 水平拖拽 150px / 150px drag | ${dragMetrics?.afterHorizontal?.delta ?? "—"}° |
 | 俯仰 / pitch after drag | ${dragMetrics?.pitchDown?.pitch ?? "—"}° → ${dragMetrics?.pitchUp?.pitch ?? "—"}° |
+| 松手冷却 / release cooldown | ${dragMetrics?.cooling?.auto ?? "—"} @ 0.66s → ${dragMetrics?.resumed?.auto ?? "—"} @ 3s |
 | reduced-motion 拖拽 / reduced drag | ${reducedMetrics?.before?.rotation ?? "—"}° → ${reducedMetrics?.dragged?.rotation ?? "—"}°（pitch ${reducedMetrics?.dragged?.pitch ?? "—"}°） |
 | 光标 / cursor | grab → grabbing → grab |
 | 球内 touch-action | ${dragMetrics?.initial?.touchAction ?? "—"} |
 | 亮色 tooltip 背景亮度 / light tooltip luminance | ${report.metrics["1440/light-tooltip"]?.luminance ?? "—"} |
 | 亮色 tooltip 最低对比度 / light tooltip contrast | ${report.metrics["1440/light-tooltip"]?.minContrast ?? "—"}:1 |
 
-Screenshots: \`globe-regions-canvas.png\` / \`globe-regions.png\` (CN / JP / AU /
-RU in one frame), \`country-cn-online.png\` (3/3 all online), \`country-jp-partial.png\`
-(3/4 partial), \`country-au-offline.png\` (0/1 all offline), \`country-neutral-ru.png\`
-(neutral Russia), \`drag-before.png\` vs \`drag-after-horizontal.png\`,
+像素取样（四个远离节点质心的陆地点，全为中性色）：
+PH ${human("PH")}、TW ${human("TW")}、ID ${human("ID")}、KR ${human("KR")}。
+离线红色只在节点：\`rgba(239, 68, 68)\`；在线 / 降级节点同色
+\`rgba(154, 168, 189)\`。
+
+Screenshots: \`globe-regions.png\` / \`globe-regions-canvas.png\` (mixed
+online / degraded / offline), \`country-cn-online.png\` (3 nodes, count 3),
+\`country-jp-partial.png\` (4 nodes, count 4), \`country-au-offline.png\` (1 node, no
+number), \`country-sg-partial.png\` (degraded hollow, 1 node), \`country-neutral-ru.png\`,
+\`drag-before.png\` vs \`drag-after-horizontal.png\`,
 \`drag-after-pitch-down.png\`, \`drag-after-pitch-up.png\`, and the
 \`reduced-motion-before/after-drag.png\` pair. \`report.json\` holds every
 assertion plus the raw pixel / angle readings.

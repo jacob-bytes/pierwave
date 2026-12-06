@@ -2,10 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   GLOBE_ATLAS_MAX_COUNTRIES,
-  GLOBE_BREATH_PERIOD_MS,
-  GLOBE_COUNTRY_DOT_ALPHA,
   GLOBE_DEFAULT_FACING_LON,
-  GLOBE_DEPTH_EXPONENT,
   GLOBE_DRAG_DEG_PER_PX,
   GLOBE_FOCUS_DIM_ALPHA,
   GLOBE_FOCUS_MS,
@@ -13,9 +10,12 @@ import {
   GLOBE_INERTIA_MAX_MS,
   GLOBE_INERTIA_MIN_SPEED,
   GLOBE_INERTIA_WINDOW_MS,
-  GLOBE_NEUTRAL_DOT_ALPHA,
   GLOBE_NODE_MAX_RADIUS,
   GLOBE_NODE_MIN_RADIUS,
+  GLOBE_DOT_CENTER_ALPHA,
+  GLOBE_DOT_EDGE_SCALE,
+  GLOBE_DRAG_RESUME_MS,
+  GLOBE_LIGHT_STRENGTH,
   GLOBE_PITCH_DEG_PER_PX,
   GLOBE_PITCH_LIMIT_DEG,
   GLOBE_ROTATION_SPEED,
@@ -30,8 +30,12 @@ import {
   globeCountryIndexAt,
   globeCountryNodes,
   globeCountryStatus,
-  globeDepthAlpha,
   globeDiscOffset,
+  globeDotAlpha,
+  globeDotSize,
+  globeLightFactor,
+  globeNodeMarkerRadius,
+  globeRadialFalloff,
   globeDragPitch,
   globeDragRotation,
   globeEaseOut,
@@ -39,7 +43,6 @@ import {
   globeFacingView,
   globeInertiaStep,
   globeNodeRadius,
-  globeRingPulse,
   globeRotationVelocity,
   globeTweenRotation,
   globeWeightedCenter,
@@ -179,7 +182,7 @@ test("节点半径：按节点数落在 2.5–5px（直径 5–10px）", () => {
   }
 });
 
-test("国家状态：全在线 success 档、部分离线 warning 档、全离线 destructive 档", () => {
+test("国家状态：全在线 / 部分离线或降级 / 全离线", () => {
   assert.equal(globeCountryStatus(1, 0), "online");
   assert.equal(globeCountryStatus(3, 0), "online");
   assert.equal(globeCountryStatus(2, 1), "partial");
@@ -192,7 +195,85 @@ test("国家状态：全在线 success 档、部分离线 warning 档、全离�
   assert.equal(globeCountryStatus(1, Number.NaN), "online");
 });
 
-test("国家聚合：把在线 / 离线台数映射成状态色", () => {
+test("球面体积：余弦衰减、中心 0.52、左上光源", () => {
+  // 中心 1、球缘 0、单调递减；非法输入回落到 0。
+  assert.equal(globeRadialFalloff(0, 0, 100), 1);
+  assert.ok(Math.abs(globeRadialFalloff(100, 0, 100)) < 1e-12);
+  assert.ok(Math.abs(globeRadialFalloff(0, 0, 100, 0)) > 0);
+  assert.ok(globeRadialFalloff(30, 40, 100) > globeRadialFalloff(60, 80, 100));
+  assert.equal(globeRadialFalloff(Number.NaN, 0, 100), 0);
+  assert.equal(globeRadialFalloff(0, 0, 0), 0);
+
+  // 点大小：中心 1、边缘 0.55，中间落在两者之间。
+  assert.equal(GLOBE_DOT_EDGE_SCALE, 0.55);
+  assert.equal(globeDotSize(1), 1);
+  assert.equal(globeDotSize(0), GLOBE_DOT_EDGE_SCALE);
+  assert.ok(globeDotSize(0.5) > GLOBE_DOT_EDGE_SCALE && globeDotSize(0.5) < 1);
+  assert.equal(globeDotSize(Number.NaN), GLOBE_DOT_EDGE_SCALE);
+
+  // 左上更亮、右下更暗，正中为 1。
+  assert.equal(globeLightFactor(0, 0, 100), 1);
+  assert.ok(globeLightFactor(-50, -50, 100) > 1);
+  assert.ok(globeLightFactor(50, 50, 100) < 1);
+  assert.ok(
+    globeLightFactor(-50, -50, 100) - 1 <= GLOBE_LIGHT_STRENGTH + 1e-12,
+  );
+  assert.ok(globeLightFactor(0, 0, 0) === 1);
+
+  // 中心透明度 0.52，落在需求给的 0.45–0.6；边缘归零。
+  assert.equal(GLOBE_DOT_CENTER_ALPHA, 0.52);
+  assert.ok(Math.abs(globeDotAlpha(0, 0, 100) - 0.52) < 1e-12);
+  assert.ok(globeDotAlpha(-40, -40, 100) > globeDotAlpha(40, 40, 100));
+  assert.ok(globeDotAlpha(100, 0, 100) < 1e-12);
+  assert.ok(globeDotAlpha(0, 0, 100, 0.5) < 0.52);
+  assert.equal(globeDotAlpha(0, 0, 100, Number.NaN), 0);
+});
+
+test("聚合节点：1 台保持小点，多台放大到能放数字", () => {
+  assert.equal(globeNodeMarkerRadius(0), GLOBE_NODE_MIN_RADIUS);
+  assert.equal(globeNodeMarkerRadius(1), GLOBE_NODE_MIN_RADIUS);
+  assert.equal(globeNodeMarkerRadius(2), 7);
+  assert.equal(globeNodeMarkerRadius(9), 7);
+  assert.equal(globeNodeMarkerRadius(10), 8.5);
+  assert.equal(globeNodeMarkerRadius(99), 8.5);
+  assert.equal(globeNodeMarkerRadius(100), 10);
+  assert.equal(globeNodeMarkerRadius(10_000), 10);
+});
+
+test("国家状态：心跳在线但 Xray 停止算降级；全离线仍是离线", () => {
+  assert.equal(globeCountryStatus(2, 0, 0), "online");
+  assert.equal(globeCountryStatus(2, 0, 1), "partial");
+  assert.equal(globeCountryStatus(2, 1, 0), "partial");
+  assert.equal(globeCountryStatus(0, 2, 3), "offline");
+  assert.equal(globeCountryStatus(1, 0, Number.NaN), "online");
+});
+
+test("聚合：topNodes 带延迟与单机状态，离线优先 → 降级 → 在线", () => {
+  const nodes = globeCountryNodes([
+    { id: "a", name: "在线-02", country_code: "JP", online: true, latency_ms: 42.6 },
+    { id: "b", name: "降级-01", country_code: "JP", online: true, xray_running: false, latency_ms: 10 },
+    { id: "c", name: "离线-01", country_code: "JP", online: false, latency_ms: 99 },
+    { id: "d", name: "在线-01", country_code: "JP", online: true, latency_ms: Number.NaN },
+  ]);
+  const jp = nodes.find((node) => node.country === "JP");
+  assert.equal(jp.total, 4);
+  assert.equal(jp.online, 3);
+  assert.equal(jp.offline, 1);
+  assert.equal(jp.degraded, 1);
+  assert.equal(jp.status, "partial");
+  assert.deepEqual(
+    jp.topNodes.map((node) => [node.name, node.status, node.latencyMs]),
+    [
+      ["离线-01", "offline", 99],
+      ["降级-01", "partial", 10],
+      ["在线-01", "online", null],
+    ],
+  );
+  assert.deepEqual(jp.topNames, ["离线-01", "降级-01", "在线-01"]);
+  assert.equal(GLOBE_DRAG_RESUME_MS, 3000);
+});
+
+test("国家聚合：把在线 / 离线台数映射成三态形状", () => {
   const nodes = globeCountryNodes([
     server("JP", true),
     server("JP", true),
@@ -381,40 +462,6 @@ test("汇总节点：节点数最多的国家，平手时在线多 / ISO2 小优
   assert.equal(globeFacingLongitude(nodes), globeSummaryCountry(nodes).lon);
 });
 
-test("呼吸环：2.4s 一个周期，0→1→0 且始终落在 0..1", () => {
-  assert.equal(GLOBE_BREATH_PERIOD_MS, 2400);
-  assert.equal(globeRingPulse(0), 0);
-  assert.equal(globeRingPulse(1200), 1);
-  assert.ok(Math.abs(globeRingPulse(2400)) < 1e-12);
-  assert.ok(Math.abs(globeRingPulse(600) - 0.5) < 1e-12);
-  // 负时间 / 非有限值不产生 NaN，按周期取模。
-  assert.ok(Math.abs(globeRingPulse(-600) - 0.5) < 1e-12);
-  assert.equal(globeRingPulse(Number.NaN), 0);
-  assert.equal(globeRingPulse(Number.POSITIVE_INFINITY), 0);
-  for (let ms = 0; ms <= 2400; ms += 50) {
-    const pulse = globeRingPulse(ms);
-    assert.ok(pulse >= 0 && pulse <= 1, `pulse(${ms}) = ${pulse}`);
-  }
-});
-
-test("深度透明度：z^0.22，0 透明、1 实心、单调", () => {
-  assert.equal(GLOBE_DEPTH_EXPONENT, 0.22);
-  assert.equal(globeDepthAlpha(0), 0);
-  assert.equal(globeDepthAlpha(1), 1);
-  assert.equal(globeDepthAlpha(-3), 0);
-  assert.equal(globeDepthAlpha(3), 1);
-  assert.equal(globeDepthAlpha(Number.NaN), 0);
-  const half = globeDepthAlpha(0.5);
-  assert.ok(Math.abs(half - Math.pow(0.5, 0.22)) < 1e-12);
-  assert.ok(half > 0.85 && half < 0.87, `half ${half}`);
-  let previous = -1;
-  for (let z = 0; z <= 1.0001; z += 0.01) {
-    const alpha = globeDepthAlpha(z);
-    assert.ok(alpha >= previous, "透明度随深度单调不降");
-    previous = alpha;
-  }
-});
-
 test("采样：全白遮罩按 1.5° 网格产出稳定点集", () => {
   const mask = fullMask();
   const samples = globeSamplesFromMask(mask, GLOBE_SAMPLE_STEP_DEG);
@@ -475,9 +522,6 @@ test("采样：非法遮罩 / 非法步长返回空数组", () => {
 test("拖拽：横向 0.55°/px、向右拖旋转角减小、跨 2π 归一化", () => {
   assert.equal(GLOBE_DRAG_DEG_PER_PX, 0.55);
   assert.equal(GLOBE_PITCH_DEG_PER_PX, 0.35);
-  // 有节点的国家保持 0.9；没有节点的中性点 0.48，亮区仍压得住中性区。
-  assert.equal(GLOBE_COUNTRY_DOT_ALPHA, 0.9);
-  assert.equal(GLOBE_NEUTRAL_DOT_ALPHA, 0.48);
   // 没拖 / 非法 dx：原点不变，但仍归一化。
   assert.equal(globeDragRotation(1, 0), 1);
   assert.equal(globeDragRotation(1, Number.NaN), 1);

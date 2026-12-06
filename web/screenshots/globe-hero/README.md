@@ -8,7 +8,8 @@
 平滑降到 70% 卡片色，78% → 92% 降到 30%，100% 全透明；1px 边框改由
 `::before` 描边并加 60% → 100% 的水平遮罩，右端没有硬线。卡片里的四列
 KPI 前三列等分、流量列 1.18 倍铺满内容宽度，列距 40px，趋势图随列宽变长。
-地球不套卡片、无边框、无底色，只保留一层 primary 的极淡径向光晕（opacity 0.07）；
+地球不套卡片；球体是一层极淡径向渐变圆盘（亮色中心约 `#EEF1F8` → 透明，
+暗色对应低亮色），外缘 1px、约 0.15 透明度的蓝灰描边；**没有光晕、没有呼吸环**。
 `<lg` 时地球落到卡片下方：390 下 200px，`sm` 起 240px。
 四列 KPI 之间在 ≥md 时各有 1 条 **1px** 的 `border/60` 伪元素竖线（共 3 条，
 高度 = 统计区高度，不贯穿标题行 / 地区分布），390 堆叠时完全隐藏。
@@ -24,15 +25,17 @@ KPI 前三列等分、流量列 1.18 倍铺满内容宽度，列距 40px，趋�
 **unit 7.13:1**、亮 **unit 5.23:1**。
 可见交界处的 3x 特写：`fade-seam-1440-dark.png` / `fade-seam-1440-light.png`。
 
-节点按状态着色（绿 = 全部在线、黄 = 部分离线、红 = 全部离线），
-**直径 5–10px**（按台数）、外圈 **2px** 卡片色描边；陆地点阵暗色用
-foreground 48%、亮色中性点合成约 #a7adba；中性陆地 0.48、有节点国家 0.9，
-自转 **0.08 rad/s**（约 78.5 秒一圈），首帧面向节点最多的大洲。悬停给出
-国家名 + 状态 Badge（绿 / 黄 / 红）、极淡分隔线、总 / 在线 / 离线与最多
-3 个节点名（两列小 tag），没有点击行为。
-图例说明入口是「地区分布」第一行行末的 **24px 圆形 `?`** 按钮（ghost、
-muted 图标、无可见文案），右缘与地区分布行对齐，不再压在地球点阵上；
-悬停 / 键盘聚焦才展开 tooltip，逐行给出绿 / 黄 / 红三档。390 同样 24px。
+节点按国家 / 地区聚合，一个国家只画一盏灯：**在线 = 深灰蓝实心**、
+**降级 = 同色空心圈**、**离线 = 红色实心**（全图唯一彩色）。同国家多台时
+圆点放大到能放下 11px 数字（1 台不写数字）。陆地点阵是中性的：暗色用浅灰蓝、
+亮色用 slate 灰，球心透明度 **0.52**、球缘尺寸 **0.55×**，点大小与透明度按
+到球心距离余弦衰减，再叠一层左上 → 右下的极轻明暗。自转 **0.08 rad/s**
+（约 78.5 秒一圈），首帧面向节点最多的大洲。悬停给出国家名 + 状态 Badge、
+极淡分隔线、总 / 在线 / 离线与最多 3 个节点的**名称 / 延迟 / 状态**，
+没有点击行为。图例说明入口是「地区分布」第一行行末的 **24px 圆形 `?`**
+按钮（ghost、muted 图标、无可见文案），右缘与地区分布行对齐，不再压在地球
+点阵上；悬停 / 键盘聚焦才展开 tooltip，逐行给出**实心 = 在线 / 空心 = 降级 /
+红点 = 离线**三态。390 同样 24px。
 
 KPI 上方是状态行：**定性标签**（图标 + 一句话：部分节点异常 / 全部正常 /
 全部离线，淡色底 + 同色文字）后跟 **分色计数**（`在线 / 降级 / 离线`，
@@ -94,8 +97,9 @@ its 1px border is now a `::before` stroke masked from 60% to 100%, so the right
 end has no hard line. The first three KPI tracks split the card's content width
 evenly and the traffic track is 1.18× wide, with a 40px gutter; the trend charts
 stretch with them. The globe keeps no card
-surface, border or fill — only the faint primary radial glow at opacity 0.07;
-below `lg` it
+surface or border. The sphere itself is a faint radial-gradient disc (light
+centre roughly `#EEF1F8` → transparent, a low-bright value in dark) with a
+1px, ~0.15-opacity slate rim. **No glow and no breathing ring.** Below `lg` it
 drops under the card: 200px at 390 and 240px from `sm`.
 
 Right-edge pixel scan (1440 light / dark and 390 light / dark, with the globe
@@ -112,19 +116,21 @@ Lowest region-label contrast in the fade: dark **亚洲9/134 离线1 降级 7.03
 **大洋洲1/11 降级 5.47:1**; lowest traffic value / unit / total / delta
 contrast: dark **unit 7.13:1**, light **unit 5.23:1**.
 
-Nodes are status-coloured (green all online, yellow partially offline, red fully
-offline), **5–10px in diameter** by node count with a **2px** card-coloured ring;
-the land dot field uses foreground at 48% in dark mode; in light mode the
-neutral dots composite to about #a7adba. Node-less land sits at **0.48** alpha
-while countries with nodes stay at **0.9**; auto-spin is **0.08 rad/s** (about
-78.5s per turn) from a first frame facing the busiest continent. Hovering shows
-the country name,
-a status Badge, a hairline separator, total / online / offline and up to three
-node names in a two-column tag grid, with no click. The legend hint is a **24px
-round `?`** at the end of the region-distribution row (ghost, muted icon, no
-visible copy), right-aligned with that row and no longer over the globe dots.
-Hover or keyboard focus opens the tooltip listing the green / yellow / red
-meanings; it stays 24px at 390.
+Nodes aggregate by country / region: one light per country. **Online = a solid
+slate-blue dot**, **degraded = the same colour as a hollow ring**, **offline = a
+solid red dot** (the only colour on the globe). A country with more than one node
+draws its count in the marker centre at 11px; a single node has no number. The
+land field is neutral: light grey-blue in dark mode, slate in light mode, with a
+**0.52** centre alpha and **0.55×** radius at the rim; size and opacity fall off
+as a cosine of the distance from the sphere centre, plus a very light
+top-left → bottom-right light. Auto-spin is **0.08 rad/s** (about 78.5s per
+turn) from a first frame facing the busiest continent. Hovering shows the country
+name, a status Badge, a hairline separator, total / online / offline and up to
+three nodes with **name / latency / status**, with no click. The legend hint is a
+**24px round `?`** at the end of the region-distribution row (ghost, muted icon,
+no visible copy), right-aligned with that row and no longer over the globe dots.
+Hover or keyboard focus opens the tooltip listing **solid = online / hollow =
+degraded / red = offline**; it stays 24px at 390.
 
 Above the KPIs sits the status row: a **verdict label** (icon + one sentence:
 partly degraded / all normal / all offline, tinted surface + same-hue text)
@@ -195,17 +201,19 @@ only, and `aria-label` / tooltips are unchanged.
 | 最忙节点 badge / busiest badge | 最高负载未分组-01(1.96) |
 | 国家节点 / country nodes | 13 |
 | 陆地点阵 / land samples | 6847 |
-| 状态计数 / status counts | 8 green / 2 yellow / 3 red |
-| JP（4 台）/ JP (4 nodes) | 半径 4.5px / 标称直径 9px / 取样 8px |
-| KR（2 台）/ KR (2 nodes) | 半径 3.5px / 标称直径 7px / 取样 6px |
-| HK（1 台）/ HK (1 node) | 半径 2.5px / 标称直径 5px / 取样 3px |
+| 状态计数 / status counts | 7 online / 3 degraded / 3 offline |
+| 聚合节点 / aggregated countries | 6 |
+| 三态形状 / shapes | 实心 online / 空心 degraded / 红色实心 offline |
+| JP（4 台）/ JP (4 nodes) | 半径 7px / 标称直径 14px / 取样 14px |
+| KR（2 台）/ KR (2 nodes) | 半径 7px / 标称直径 14px / 取样 13px |
+| HK（1 台）/ HK (1 node) | 半径 2.5px / 标称直径 5px / 取样 5px |
 | 大洲堆叠条 / continent stack | 6 段，条高 4px、宽 1002px；段色为 --primary 0.85→0.18 品牌色阶（无红 / 橙）；图例 tags 6 个（中性色块 + 名称 + 在线/总数 + 可选「N 离线 / N 降级」，无状态圆点，不按段宽对齐） |
 | 图例 / legend | 地区分布第一行行末 24px 圆形 `?`（无可见文案，不压地球），右缘与行对齐；悬停 tooltip 12px |
-| 中性点透明度 / neutral dot alpha | 0.48（合成 63, 63, 66，对比度 1.88:1） |
-| 亮区透明度 / lit country alpha | 0.9（亮区对比度 7.34–4.16:1） |
-| 自转 / auto-spin | 0.08 rad/s（78.5s / turn） |
+| 中心点透明度 / centre dot alpha | 0.52（球缘 0.55×，左上光源 ±0.16；合成 106, 109, 116，对比度 3.82:1） |
+| 图例三态 / legend | 实心 = 在线 / 空心 = 降级 / 红点 = 离线（中英双语，390 同样 24px） |
+| 自转 / auto-spin | 0.08 rad/s（78.5s / turn）；悬停暂停，松手 3000ms 后恢复 |
 | 大洲聚焦 / continent focus | 600ms ease-out → SA（-53.1°, -10.8°），变暗 0.45 |
-| 节点对比度 / node contrast | 4.94:1 起 / min |
+| 节点对比度 / node contrast | 5.26:1 起 / min |
 | 横向溢出 / horizontal overflow | 1440 ≤ 1440 |
 
 Screenshots: 1440 / 390 × light / dark, the 3x `fade-seam-1440-{dark,light}.png`
@@ -228,5 +236,5 @@ state at 1440 / 390 × light / dark, where the header is the only place the
 update time appears (the old note under the hero is gone). `report.json` holds
 every assertion and geometry / pixel reading.
 
-Generated: 2026-12-06T11:18:45.146Z
-Checks: 1002/1002 passed
+Generated: 2026-12-06T12:13:26.815Z
+Checks: 1022/1022 passed
