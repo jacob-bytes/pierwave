@@ -299,34 +299,44 @@
  * 探针页页头的点阵地球。
  *
  * 颜色只在这里定义一次，`NodeGlobe` 读取计算后的值画进 canvas：
- * - 陆地点阵：亮色 slate `#64748B`，暗色浅灰蓝 `#94A3B8` 以低透明度绘制；
- *   透明度夹在 0.25–0.7，球心高、球缘低，亮面略实、暗面略淡。
- * - 标记：在线 / 聚合是白底 + 深灰细边（暗色深底浅边），含异常的红边，
- *   离线单点红色实心。红色仍是球上唯一的彩色，不引入 success / warning。
- * - 球体：左上 35% / 28% 的径向渐变 + 右下暗 / 左上亮的双向内阴影 +
- *   `0 24px 40px -24px` 柔和落影；左上一圈很淡的白色高光椭圆。
- *   外沿只靠内阴影「上亮下淡」收边，不再画 1px 均匀圆环，也不再给
- *   点阵套 mask。
+ * - 陆地点阵：亮色 slate `#64748B`（0.25–0.7），暗色浅灰蓝 `#94A3B8`
+ *   （0.5–0.9）；球心高、球缘低，亮面略实、暗面略淡。
+ * - 标记只有三态：在线品牌蓝实心点（亮 #3B5BDB / 暗 #6B8AF7）、
+ *   部分离线蓝空心圈（白底/深底 + 1.5px 蓝描边）、离线红色实心点。
+ *   红色只给离线；聚合只多一个 10px 数字徽标。绿色彻底移出地球。
+ * - 球体：亮色左上 35% / 28% 的径向渐变 + 右下暗 / 左上亮的双向内阴影 +
+ *   `0 24px 40px -24px` 柔和落影；暗色球底提亮一档，左上弧另有一圈很淡的
+ *   蓝色边缘光（环状 mask 截出的弧，不是均匀描边）。外沿不画 1px 圆环，
+ *   点阵也不套 mask。
  */
 :root,
 .dark {
   --globe-dot: #94a3b8;
+  --globe-dot-center-alpha: 0.9;
+  --globe-dot-edge-alpha: 0.5;
   --globe-offline: var(--destructive-fill);
+  /* 品牌蓝：暗色用更亮的 #6B8AF7；红只给离线。 */
+  --globe-marker-online: #6b8af7;
+  /* 空心圈 / 数字徽标的底：暗色用球面深底，亮色用白。 */
   --globe-marker-fill: #1b2230;
   --globe-marker-stroke: #cbd5e1;
   --globe-marker-ink: #f8fafc;
   --globe-marker-halo: #cbd5e1;
   --globe-marker-abnormal: var(--destructive-fill);
-  --globe-surface-center: #1b2230;
-  --globe-surface-mid: #151b26;
-  --globe-surface-edge: #0c1018;
-  --globe-inset-dark: rgba(0, 0, 0, 0.55);
-  --globe-inset-light: rgba(203, 213, 225, 0.1);
-  --globe-edge-top: rgba(255, 255, 255, 0.16);
-  --globe-edge-bottom: rgba(0, 0, 0, 0.4);
+  /* 暗色球底比上一版提亮一档：点阵 0.5–0.9 叠上去仍是深色球，不是黑块。 */
+  --globe-surface-center: #26344a;
+  --globe-surface-mid: #1d2737;
+  --globe-surface-edge: #121a27;
+  --globe-inset-dark: rgba(0, 0, 0, 0.52);
+  --globe-inset-light: rgba(203, 213, 225, 0.14);
+  --globe-edge-top: rgba(255, 255, 255, 0.18);
+  --globe-edge-bottom: rgba(0, 0, 0, 0.38);
   --globe-drop: rgba(0, 0, 0, 0.5);
   --globe-sheen: #ffffff;
   --globe-sheen-opacity: 0.12;
+  /* 左上弧的一圈淡蓝边缘光；亮色主题不需要，设为透明。 */
+  --globe-rim-light: #60a5fa;
+  --globe-rim-light-opacity: 0.42;
   --globe-ground: rgba(0, 0, 0, 0.9);
   --globe-ground-opacity: 0.12;
   --globe-ground-inset: 16%;
@@ -335,12 +345,17 @@
 [data-theme="light"] {
   /* 亮色中性陆地点：叠在近白球面上、0.25–0.7 透明度下仍是清晰的大陆底纹。 */
   --globe-dot: #64748b;
+  --globe-dot-center-alpha: 0.7;
+  --globe-dot-edge-alpha: 0.25;
   --globe-offline: var(--destructive-fill);
+  --globe-marker-online: #3b5bdb;
   --globe-marker-fill: #ffffff;
   --globe-marker-stroke: #475569;
   --globe-marker-ink: #0f172a;
   --globe-marker-halo: #475569;
   --globe-marker-abnormal: var(--destructive-fill);
+  --globe-rim-light: transparent;
+  --globe-rim-light-opacity: 0;
   --globe-surface-center: #ffffff;
   --globe-surface-mid: #f3f5fb;
   --globe-surface-edge: #e3e8f4;
@@ -386,6 +401,33 @@
     opacity: var(--globe-sheen-opacity);
   }
 
+  /*
+   * 左上弧的蓝色边缘光：用径向渐变把蓝色压在左上，再用 96% 起的环状
+   * mask 只保留最外一圈 —— 所以是「左上的一段光」而不是均匀描边。
+   * 亮色主题的变量是 transparent / 0，整层不出现。
+   */
+  .globe-rim-light {
+    background: radial-gradient(
+      ellipse 92% 92% at 26% 20%,
+      var(--globe-rim-light) 0%,
+      transparent 72%
+    );
+    opacity: var(--globe-rim-light-opacity);
+    mix-blend-mode: screen;
+    -webkit-mask-image: radial-gradient(
+      circle at 50% 50%,
+      transparent 0 95.5%,
+      #000 97%,
+      #000 100%
+    );
+    mask-image: radial-gradient(
+      circle at 50% 50%,
+      transparent 0 95.5%,
+      #000 97%,
+      #000 100%
+    );
+  }
+
   /* 球下方地面落影：模糊 24px、透明度 0.08–0.12，绝对定位不占布局高度。 */
   .globe-ground-shadow {
     left: var(--globe-ground-inset);
@@ -399,29 +441,35 @@
   }
 
   /*
-   * 图例 / 悬停卡片里的三态标记。在线 = 白底灰边，异常 = 白底红边，
-   * 离线 = 红点。尺寸 8px，描边 1.5px。
+   * 图例 / 悬停卡片里的三态标记，与球面完全同构：
+   * - 全部在线：蓝色实心点 7px；
+   * - 部分离线 / 降级：蓝色空心圈 9px + 1.5px 蓝描边；
+   * - 全部离线：红色实心点 7px。
+   * 绿色彻底移除，红色只给离线。
    */
   .globe-mark {
     display: inline-block;
-    width: 8px;
-    height: 8px;
     flex: none;
     border-radius: 9999px;
     box-sizing: border-box;
   }
 
   .globe-mark-online {
-    border: 1.5px solid var(--globe-marker-stroke);
-    background-color: var(--globe-marker-fill);
+    width: 7px;
+    height: 7px;
+    background-color: var(--globe-marker-online);
   }
 
   .globe-mark-partial {
-    border: 1.5px solid var(--globe-marker-abnormal);
+    width: 9px;
+    height: 9px;
+    border: 1.5px solid var(--globe-marker-online);
     background-color: var(--globe-marker-fill);
   }
 
   .globe-mark-offline {
+    width: 7px;
+    height: 7px;
     background-color: var(--globe-offline);
   }
 }

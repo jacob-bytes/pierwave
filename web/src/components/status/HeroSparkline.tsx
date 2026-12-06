@@ -21,7 +21,9 @@ import { cn } from "@/lib/utils";
 /**
  * hero 三个 KPI 下方的迷你图。
  *
- * 视觉克制是硬要求：图高 20 / 28px、线宽 1.5px、无坐标轴 / 网格 / 图例。
+ * 视觉克制是硬要求：图高 24（390）/ 42px（桌面）、上下各留 6px 绘图内距、
+ * 线宽 1.5px、无坐标轴 / 网格 / 图例。42px 是修正后的桌面高度：比原来的
+ * 28px 略高一点，但不抢大数字的注意力；390 保持 20px，避免一行 KPI 被撑爆。
  * 延迟 / 可用率 / 累计流量各有一层很淡的面积渐变（15% 的线色，顶部到底部
  * 淡出，跟随曲线颜色）；速率图**不画面积** —— 上下行两条半透明填充并排会糊
  * 成一块色块，只保留 primary + muted 两条 1.5px 平滑曲线。
@@ -60,10 +62,23 @@ import { cn } from "@/lib/utils";
 const WIDTH = 240;
 /**
  * viewBox 高度：几何坐标系沿用 24，和画线 / 下跌点 / 末端点的采样口径一致。
- * 实际显示高度由 CSS 决定（20px 手机 / 28px 桌面），`preserveAspectRatio="none"`
- * 只做纵向拉伸；`vectorEffect="non-scaling-stroke"` 保证线宽仍是 1.5px。
+ * 实际显示高度由 CSS 决定（24px 手机 / 42px 桌面），上下各留 6px 内距；`preserveAspectRatio="none"` 只做纵向拉伸，`vectorEffect="non-scaling-stroke"`
+ * 保证线宽仍是 1.5px。
  */
 const HEIGHT = 24;
+
+/**
+ * 各指标的最小纵轴量程（原始单位）：数据跨度更小时以中点为圆心撑到它。
+ *
+ * 这样 40–41ms 的延迟、3.47–3.51MB/s 的速率、409–410GB 的流量仍然是
+ * 一条近乎水平的线，而不是被 min–max 放大成满屏锯齿；可用率是固定
+ * 0–100% 的例外（本身就是 100 个百分点量程）。
+ */
+export const HERO_MIN_SPAN = {
+  latency: 10,
+  rate: 1_000_000,
+  traffic: 1_000_000_000,
+} as const;
 
 /** 四张图共用的外观参数。 */
 interface HeroSparklineCommon {
@@ -241,7 +256,11 @@ export function HeroSparkline(props: HeroSparklineProps) {
     HEIGHT,
     {
       // 可用率有绝对上限：固定 0–100%。
-      ...(kind === "uptime" ? { domain: [0, 1] as const, step: true } : {}),
+      // 延迟 / 速率 / 流量按数据 min–max 缩放，并给一个最小量程（见 HERO_MIN_SPAN）：
+      // 近乎水平的数据保持平，不会把 1–2 个单位的噪声拉满整张图。
+      ...(kind === "uptime"
+        ? { domain: [0, 1] as const, step: true }
+        : { minSpan: HERO_MIN_SPAN[kind] }),
       // 延迟 / 速率 / 累计流量按数据 min–max 缩放。
       // 无数据就是空白：首尾不画，内部缺口用 muted 虚线连接两侧读数。
       dashedGaps: true,
@@ -262,23 +281,30 @@ export function HeroSparkline(props: HeroSparklineProps) {
         data-kind={kind}
         data-state="empty"
         data-empty-hint={showEmptyHint ? "true" : "false"}
-        className={cn("relative h-5 w-full md:h-7", props.className)}
+        data-plot-inset="6"
+        data-min-span={kind === "uptime" ? 0 : HERO_MIN_SPAN[kind]}
+        className={cn(
+          "relative h-6 w-full py-1.5 md:h-[42px] md:py-1.5",
+          props.className,
+        )}
       >
-        {/* 极淡虚线基线贴住图表底部；不再是居中的一句「数据收集中」。 */}
-        <span
-          aria-hidden="true"
-          data-slot="hero-sparkline-empty-baseline"
-          className="absolute inset-x-0 bottom-0 border-t border-dashed border-border/40"
-        />
-        {/* 全卡片最多一条：只占图表右下角，11px muted，压在基线上。 */}
-        {showEmptyHint ? (
+        <div className="relative h-full w-full">
+          {/* 极淡虚线基线贴住绘图区底部；不再是居中的一句「数据收集中」。 */}
           <span
-            data-slot="hero-sparkline-empty-label"
-            className="absolute right-0 bottom-0 bg-card pl-1 text-[11px] leading-none text-muted-foreground"
-          >
-            {t("publicStatus.hero.chartEmpty")}
-          </span>
-        ) : null}
+            aria-hidden="true"
+            data-slot="hero-sparkline-empty-baseline"
+            className="absolute inset-x-0 bottom-0 border-t border-dashed border-border/40"
+          />
+          {/* 全卡片最多一条：只占图表右下角，11px muted，压在基线上。 */}
+          {showEmptyHint ? (
+            <span
+              data-slot="hero-sparkline-empty-label"
+              className="absolute right-0 bottom-0 bg-card pl-1 text-[11px] leading-none text-muted-foreground"
+            >
+              {t("publicStatus.hero.chartEmpty")}
+            </span>
+          ) : null}
+        </div>
       </div>
     );
   }
@@ -366,11 +392,17 @@ export function HeroSparkline(props: HeroSparklineProps) {
 
   return (
     <div
-      className={cn("relative h-5 w-full md:h-7", props.className)}
+      className={cn(
+        "relative h-6 w-full py-1.5 md:h-[42px] md:py-1.5",
+        props.className,
+      )}
       data-slot="hero-sparkline"
       data-kind={kind}
       data-state="ready"
+      data-plot-inset="6"
+      data-min-span={kind === "uptime" ? 0 : HERO_MIN_SPAN[kind]}
     >
+      <div className="relative h-full w-full">
       <svg
         role="img"
         tabIndex={0}
@@ -407,7 +439,7 @@ export function HeroSparkline(props: HeroSparklineProps) {
                 y2="1"
                 className={lineClass(index)}
               >
-                <stop offset="0%" stopColor="currentColor" stopOpacity="0.15" />
+                <stop offset="0%" stopColor="currentColor" stopOpacity="0.14" />
                 <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
               </linearGradient>
             ),
@@ -537,6 +569,7 @@ export function HeroSparkline(props: HeroSparklineProps) {
           tx={tx}
         />
       )}
+      </div>
     </div>
   );
 }

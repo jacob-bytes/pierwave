@@ -27,6 +27,8 @@
 //   与图例；地球球框里不再有悬浮按钮；
 // - 四种状态（正常 / 部分异常 / 全部离线 / 低可用率）、亮暗、390 无溢出；
 // - reduced-motion 下当前值圆点 / dip 圆点都没有动画。
+// 2026-12 修正版（42px 迷你图 / 球高 85% / 单地区行）见
+// `shots-globe-refine.mjs`；本脚本保留上一版几何契约，作为历史证据。
 import assert from "node:assert/strict";
 import {
   cpSync,

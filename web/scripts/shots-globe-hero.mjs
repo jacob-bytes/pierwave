@@ -80,6 +80,8 @@
  * 4 : 2 : 2 node share at 390.
  *
  * 数据由 Playwright 拦截 `GET /api/v1/public/status` 返回，不启动后端、不写库。
+ * 2026-12 修正版（Fibonacci / 蓝色三态标记 / 球高 85% / 42px 迷你图）见
+ * `shots-globe-refine.mjs`；本脚本保留上一版几何契约，作为历史证据。
  */
 import assert from "node:assert/strict";
 import {

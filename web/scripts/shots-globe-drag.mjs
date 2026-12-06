@@ -34,6 +34,8 @@
  * overflow.
  *
  * 数据由 Playwright 拦截 `GET /api/v1/public/status` 返回，不启动后端、不写库。
+ * 2026-12 修正版（蓝色三态标记 / 球高 85%）见 `shots-globe-refine.mjs`；
+ * 本脚本保留上一版几何契约，作为历史证据。
  */
 import assert from "node:assert/strict";
 import {

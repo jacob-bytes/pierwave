@@ -163,6 +163,15 @@ export interface MultiSparkOptions {
    * 99% 与 93% 的差别不会被自适应放大成满屏锯齿。
    */
   domain?: readonly [number, number];
+  /**
+   * 自适应纵轴的**最小量程**（原始单位）。数据跨度小于它时，把 domain 以
+   * 数据中点为圆心撑到 minSpan，让近乎平的数据保持平，而不是把 1–2 个单位的
+   * 噪声放大成满屏锯齿。`domain` / `zeroBased` 优先，传了它们就忽略 minSpan。
+   *
+   * Hero 各图的取值：延迟 10ms、速率 1MB/s、流量 1GB；可用率固定 0–100%，
+   * 本身就是 100 个百分点量程，不需要再设最小跨度。
+   */
+  minSpan?: number;
   /** 至少多少个有效位置才返回几何；默认 2。 */
   minPoints?: number;
   /**
@@ -533,10 +542,21 @@ export function multiSparkGeometry(
     top = Math.max(1, max);
   } else {
     const span = max - min;
-    const padding =
-      span > 0 ? span * 0.1 : Math.max(Math.abs(max) * 0.1, 0.5);
-    bottom = min - padding;
-    top = max + padding;
+    const minSpan =
+      Number.isFinite(options.minSpan) && (options.minSpan ?? 0) > 0
+        ? (options.minSpan as number)
+        : 0;
+    // 先按 10% 边距算自然量程，再用最小量程兜底；两者取大。
+    const padded = span > 0 ? span * 1.2 : Math.max(Math.abs(max) * 0.2, 1);
+    const range = Math.max(padded, minSpan);
+    const center = (min + max) / 2;
+    bottom = center - range / 2;
+    top = center + range / 2;
+    // 延迟 / 速率 / 流量都是非负量：domain 不越过 0，避免把线推到负半轴。
+    if (bottom < 0) {
+      bottom = 0;
+      top = Math.max(range, max + (range - (max - min)) / 2);
+    }
     if (!(top > bottom)) {
       bottom = min - 0.5;
       top = max + 0.5;

@@ -47,15 +47,44 @@ export const GLOBE_LAT_LIMIT_DEG = 84;
 /** 没有节点时默认面向亚洲（东经 110°，中国中部）。 */
 export const GLOBE_DEFAULT_FACING_LON = 110;
 
+/** 没有节点时的默认纬度：与「约北纬 20°」的节点质心同一片区域。 */
+export const GLOBE_DEFAULT_FACING_LAT = 20;
+
 /**
- * 节点标记半径（屏幕 CSS 像素）。
+ * 节点经度跨度低于这个值（度）时，自转改为以质心为中心的左右摆动。
  *
- * 减重后单点 / 聚合统一落在 **14–18px 直径**：单点 14px（半径 7），聚合按
- * 数字位数 14 / 16 / 18px（半径 7 / 8 / 9）。白底 + 细描边会把视觉重量压
- * 下来，所以尺寸不再靠「深灰大圆」撑存在感；数字固定 11px。
+ * 120° 是需求门槛：节点集中在一个大洲 / 东亚一带时，360° 匀速自转会让大部分
+ * 时间对着空海；摆动让节点区一直在正面。跨度 ≥120° 仍恢复整圈自转。
  */
-export const GLOBE_NODE_MIN_RADIUS = 7;
-export const GLOBE_NODE_MAX_RADIUS = 9;
+export const GLOBE_SWAY_SPAN_DEG = 120;
+
+/** 摆动的单侧幅度（度）：以节点质心为中心 ±35°。 */
+export const GLOBE_SWAY_AMPLITUDE_DEG = 35;
+
+/** 摆动一个完整周期（左 → 右 → 左）的时长：24 秒，比整圈 78.5 秒更耐看。 */
+export const GLOBE_SWAY_PERIOD_MS = 24_000;
+
+
+/**
+ * 球面上三种状态标记的半径（CSS px）。
+ *
+ * - 全部在线：蓝色实心点 7px 直径（半径 3.5）；
+ * - 部分离线 / 降级：蓝色空心圈 9px 直径（半径 4.5）+ 1.5px 蓝描边；
+ * - 全部离线：红色实心点 7px 直径（与蓝点同尺寸）。
+ *
+ * 聚合点只额外挂一个 10px 数字徽标，单点不写数字。
+ */
+export const GLOBE_ONLINE_DOT_RADIUS = 3.5;
+export const GLOBE_PARTIAL_RING_RADIUS = 4.5;
+export const GLOBE_OFFLINE_DOT_RADIUS = 3.5;
+export const GLOBE_PARTIAL_RING_STROKE_PX = 1.5;
+/** 聚合数字徽标的字号（CSS px）：需求是 10px。 */
+export const GLOBE_AGGREGATE_FONT_PX = 10;
+/** 聚合数字徽标的高度（CSS px）。 */
+export const GLOBE_AGGREGATE_BADGE_HEIGHT = 12;
+/** 兼容旧读数的「最小 / 最大标记半径」；不再按聚合数字位数放大。 */
+export const GLOBE_NODE_MIN_RADIUS = GLOBE_ONLINE_DOT_RADIUS;
+export const GLOBE_NODE_MAX_RADIUS = GLOBE_PARTIAL_RING_RADIUS;
 
 /**
  * 指针拖拽灵敏度（度 / CSS 像素）。
@@ -98,14 +127,34 @@ export const GLOBE_INERTIA_DECAY = 0.94;
 export const GLOBE_INERTIA_MIN_SPEED = 0.05;
 
 /**
- * 中性陆地点在球心的不透明度下限 / 上限。
+ * 中性陆地点在球心的不透明度下限 / 上限（亮色）。
  *
  * 点阵透明度被夹在 **0.25–0.7**：球心 0.7（亮色 `#64748B` 叠在近白球面上
  * 能看清大陆轮廓），到球缘余弦衰减到 0.25 而不是 0；左上亮面再 +0.16、
  * 右下暗面 −0.16，但最终仍钳在这条区间内。不再用一层 mask 把边缘抹掉。
+ *
+ * 暗色球面更亮一档（`#94A3B8` 点叠在提亮后的深蓝底上），透明度改为
+ * **0.5–0.9**：球心 0.9、球缘 0.5，保证大陆轮廓比旧版更清楚，同时海洋留白。
  */
 export const GLOBE_DOT_CENTER_ALPHA = 0.7;
 export const GLOBE_DOT_EDGE_ALPHA = 0.25;
+export const GLOBE_DOT_CENTER_ALPHA_DARK = 0.9;
+export const GLOBE_DOT_EDGE_ALPHA_DARK = 0.5;
+
+/** 暗色点阵透明度区间；亮色沿用上面两条旧常量。 */
+export interface GlobeDotAlphaRange {
+  center: number;
+  edge: number;
+}
+
+export const GLOBE_DOT_ALPHA_DARK: GlobeDotAlphaRange = {
+  center: GLOBE_DOT_CENTER_ALPHA_DARK,
+  edge: GLOBE_DOT_EDGE_ALPHA_DARK,
+};
+export const GLOBE_DOT_ALPHA_LIGHT: GlobeDotAlphaRange = {
+  center: GLOBE_DOT_CENTER_ALPHA,
+  edge: GLOBE_DOT_EDGE_ALPHA,
+};
 
 /** 球缘处点半径相对球心的倍率：中心实、边缘小。 */
 export const GLOBE_DOT_EDGE_SCALE = 0.55;
@@ -138,6 +187,32 @@ export const GLOBE_MARKER_EDGE_SQUASH = 0.8;
 
 /** 标记外面那圈「贴面」底圈的不透明度；只做一层很淡的托底。 */
 export const GLOBE_MARKER_HALO_ALPHA = 0.15;
+
+/**
+ * 视线中心余弦低于这个值后，标记开始线性淡出，到球缘（cos = 0）为 0。
+ *
+ * 旧版球缘仍保留 55% 透明度，标记中心落在球缘外侧时会被画布硬裁成半截；
+ * 现在 0.25 以下按 `cos / 0.25` 线性收到 0，最外圈的点完全消失而不是被切。
+ */
+export const GLOBE_MARKER_LIMB_COS = 0.25;
+
+/** 聚合徽标不再画粗描边；保留常量名给旧调用方。 */
+export const GLOBE_AGGREGATE_STROKE_PX = 0;
+/** 单点标记的描边宽度（CSS px）；只有空心圈有描边。 */
+export const GLOBE_SINGLE_STROKE_PX = GLOBE_PARTIAL_RING_STROKE_PX;
+/** 降级单点与部分离线共用同一个空心圈。 */
+export const GLOBE_DEGRADED_STROKE_PX = GLOBE_PARTIAL_RING_STROKE_PX;
+
+/**
+ * 屏幕空间碰撞：两个标记中心距离小于它时，沿两心连线的垂直方向轻推。
+ *
+ * 26px 比最大标记（18px 直径）再留 8px：两个聚合数字不会互相压住，
+ * 同时偏移量足够小，不会让标记看起来离开了国家位置。
+ */
+export const GLOBE_MARKER_COLLISION_DISTANCE = 26;
+
+/** 单个标记的碰撞位移上限（CSS px）：轻推，不是重新布局。 */
+export const GLOBE_MARKER_COLLISION_MAX_OFFSET = 10;
 
 /** 离屏国家图集最多能编码多少个国家：R 通道 1..255，0 留给海洋。 */
 export const GLOBE_ATLAS_MAX_COUNTRIES = 254;
@@ -369,9 +444,9 @@ export function globeCountryNodes(
 export function globeNodeRadius(total: number): number {
   const count =
     Number.isFinite(total) && total > 0 ? Math.floor(total) : 1;
-  if (count <= 8) return GLOBE_NODE_MIN_RADIUS;
-  if (count <= 64) return GLOBE_NODE_MIN_RADIUS + 1;
-  return GLOBE_NODE_MAX_RADIUS;
+  if (count <= 8) return GLOBE_AGGREGATE_RADIUS;
+  if (count <= 64) return GLOBE_AGGREGATE_RADIUS + 1;
+  return GLOBE_AGGREGATE_RADIUS_MAX;
 }
 
 /**
@@ -388,6 +463,164 @@ export function globeNodeMarkerRadius(total: number): number {
     GLOBE_AGGREGATE_RADIUS_MAX,
     GLOBE_AGGREGATE_RADIUS + (String(count).length - 1),
   );
+}
+
+/**
+ * 一个标记该画成什么形状。
+ *
+ * 只有三种状态形态（不再用红边表示异常）：
+ * - 全部在线 → **蓝色实心点** 7px（亮 `#3B5BDB` / 暗 `#6B8AF7`）；
+ * - 部分离线（含降级 / 部分在线）→ **蓝色空心圈** 9px + 1.5px 蓝描边；
+ * - 全部离线 → **红色实心点** 7px（与蓝点同尺寸）。
+ *
+ * 聚合（total > 1）只多一个 `count`，由组件在点旁画 10px 数字徽标；单点
+ * `count = 0`，不写数字。红色只出现在 `offline`，降级/部分在线永远是蓝色圈。
+ */
+export interface GlobeMarkerStyle {
+  /** 三态之一；聚合不再是一种独立形态。 */
+  shape: "online" | "partial" | "offline";
+  /** 点 / 圈的半径（CSS px，不含描边）。 */
+  radius: number;
+  /** 填充：品牌蓝 / 红 / 主题球面底色（空心圈）。 */
+  fill: "blue" | "red" | "surface";
+  /** 描边：空心圈用蓝，实心点无描边。 */
+  stroke: "blue" | "none";
+  strokeWidth: number;
+  /** 聚合数字（>1 才有）；0 表示单点不写数字。 */
+  count: number;
+}
+
+export function globeMarkerStyle(
+  node: Pick<GlobeCountryNode, "total" | "offline" | "degraded" | "status">,
+): GlobeMarkerStyle {
+  const total =
+    Number.isFinite(node.total) && node.total > 0 ? Math.floor(node.total) : 1;
+
+  if (node.status === "offline") {
+    return {
+      shape: "offline",
+      radius: GLOBE_OFFLINE_DOT_RADIUS,
+      fill: "red",
+      stroke: "none",
+      strokeWidth: 0,
+      count: total > 1 ? total : 0,
+    };
+  }
+
+  if (node.status === "partial") {
+    return {
+      shape: "partial",
+      radius: GLOBE_PARTIAL_RING_RADIUS,
+      fill: "surface",
+      stroke: "blue",
+      strokeWidth: GLOBE_PARTIAL_RING_STROKE_PX,
+      count: total > 1 ? total : 0,
+    };
+  }
+
+  return {
+    shape: "online",
+    radius: GLOBE_ONLINE_DOT_RADIUS,
+    fill: "blue",
+    stroke: "none",
+    strokeWidth: 0,
+    count: total > 1 ? total : 0,
+  };
+}
+
+/** 碰撞偏移的输入：屏幕坐标（disc 左上角为原点）与是否可见。 */
+export interface GlobeMarkerPoint {
+  x: number;
+  y: number;
+}
+
+/**
+ * 屏幕空间碰撞偏移：把靠得太近的标记沿两心连线的**垂直方向**轻推。
+ *
+ * 为什么推垂直方向而不是沿连线：两个数字左右 / 上下排开时，沿连线推会把
+ * 标记推离国家位置更远，而且视觉上仍像一列；垂直方向让它们错开成两行，
+ * 数字更容易读。每轮把重叠量的一半换算成垂直位移
+ * `t = 0.5 * sqrt(min² − d²)`，多轮迭代让三点以上的拥挤也收敛；位移总量
+ * 钳在 `maxOffset` 内，最后再整体缩放，保证每个标记都还在原位置附近。
+ *
+ * 返回值与输入等长：`dx / dy` 是**相对原坐标**的位移，`offset` 是位移长度
+ * （供验收脚本读数）。非法坐标原样保留、不位移。
+ */
+export interface GlobeMarkerOffset extends GlobeMarkerPoint {
+  dx: number;
+  dy: number;
+  offset: number;
+}
+
+export function globeMarkerCollisionOffsets(
+  points: readonly GlobeMarkerPoint[],
+  minDistance: number = GLOBE_MARKER_COLLISION_DISTANCE,
+  maxOffset: number = GLOBE_MARKER_COLLISION_MAX_OFFSET,
+  passes: number = 6,
+): GlobeMarkerOffset[] {
+  const count = points.length;
+  const shiftsX = new Float64Array(count);
+  const shiftsY = new Float64Array(count);
+  const reach =
+    Number.isFinite(minDistance) && minDistance > 0
+      ? minDistance
+      : GLOBE_MARKER_COLLISION_DISTANCE;
+  const limit =
+    Number.isFinite(maxOffset) && maxOffset > 0
+      ? maxOffset
+      : GLOBE_MARKER_COLLISION_MAX_OFFSET;
+  const rounds =
+    Number.isFinite(passes) && passes > 0 ? Math.floor(passes) : 6;
+
+  for (let pass = 0; pass < rounds; pass += 1) {
+    for (let i = 0; i < count; i += 1) {
+      const ax = points[i].x;
+      const ay = points[i].y;
+      if (!Number.isFinite(ax) || !Number.isFinite(ay)) continue;
+      for (let j = i + 1; j < count; j += 1) {
+        const bx = points[j].x;
+        const by = points[j].y;
+        if (!Number.isFinite(bx) || !Number.isFinite(by)) continue;
+        const pax = ax + shiftsX[i];
+        const pay = ay + shiftsY[i];
+        const pbx = bx + shiftsX[j];
+        const pby = by + shiftsY[j];
+        const deltaX = pbx - pax;
+        const deltaY = pby - pay;
+        const distance = Math.hypot(deltaX, deltaY);
+        if (distance >= reach) continue;
+        // 两个点完全重合时没有连线方向：退化为水平分开。
+        const nx = distance > 1e-6 ? -deltaY / distance : 1;
+        const ny = distance > 1e-6 ? deltaX / distance : 0;
+        // 位移后两心距 = sqrt(d² + (2t)²)，恰好到 reach 时：
+        const push =
+          distance > 1e-6
+            ? 0.5 * Math.sqrt(Math.max(0, reach * reach - distance * distance))
+            : reach / 2;
+        shiftsX[i] -= nx * push;
+        shiftsY[i] -= ny * push;
+        shiftsX[j] += nx * push;
+        shiftsY[j] += ny * push;
+      }
+    }
+  }
+
+  const result: GlobeMarkerOffset[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const point = points[i];
+    let dx = Number.isFinite(shiftsX[i]) ? shiftsX[i] : 0;
+    let dy = Number.isFinite(shiftsY[i]) ? shiftsY[i] : 0;
+    const length = Math.hypot(dx, dy);
+    if (length > limit) {
+      const scale = limit / length;
+      dx *= scale;
+      dy *= scale;
+    }
+    const x = point.x;
+    const y = point.y;
+    result.push({ x, y, dx, dy, offset: Math.hypot(dx, dy) });
+  }
+  return result;
 }
 
 /**
@@ -410,6 +643,18 @@ export function globeMarkerDepthAlpha(z: number): number {
 export function globeMarkerDepthSquash(z: number): number {
   const depth = Number.isFinite(z) ? Math.min(1, Math.max(0, z)) : 1;
   return GLOBE_MARKER_EDGE_SQUASH + (1 - GLOBE_MARKER_EDGE_SQUASH) * depth;
+}
+
+/**
+ * 球缘淡出倍率：`cos >= 0.25` 时为 1，向球缘线性收到 0。
+ *
+ * 0.25 是需求给的门槛。非有限值按 1 处理（不因为一次 NaN 让标记消失）；
+ * 0.25 以下严格线性，球缘（cos = 0）恰好为 0，标记不会被硬裁成半截。
+ */
+export function globeMarkerLimbFade(z: number): number {
+  const depth = Number.isFinite(z) ? Math.min(1, Math.max(0, z)) : 1;
+  if (depth >= GLOBE_MARKER_LIMB_COS) return 1;
+  return depth / GLOBE_MARKER_LIMB_COS;
 }
 
 /** 正交投影：经度 / 纬度（度）→ 单位圆内的 x / y 与深度 z。 */
@@ -562,6 +807,175 @@ export function globeFacingLongitude(
 ): number {
   return globeSummaryCountry(countries)?.lon ?? GLOBE_DEFAULT_FACING_LON;
 }
+
+/**
+ * 节点质心：所有可落图国家按节点数加权的经纬度。
+ *
+ * 和 `globeFacingLongitude`（节点最多国家的经度）不是一回事：质心回答
+ * 「所有节点整体在哪」，跨国家分布时更稳定。空输入返回 null。
+ */
+export function globeNodeCentroid(
+  nodes: readonly GlobeCountryNode[],
+): GlobeWeightedCenter | null {
+  return globeWeightedCenter(
+    nodes.map((node) => ({ country: node.country, total: node.total })),
+  );
+}
+
+/**
+ * 一组经度的最小覆盖弧长（度，0..360）。
+ *
+ * 先把经度归一化到 [0, 360)，排序后找**最大空隙**，覆盖弧长 = 360 − 最大
+ * 空隙。跨 180° 经线时不会把「近在咫尺」算成「绕地球一圈」。
+ * 少于两个有效值时返回 0。
+ */
+export function globeLongitudeSpan(lons: readonly number[]): number {
+  const values = lons
+    .filter((lon) => Number.isFinite(lon))
+    .map((lon) => ((lon % 360) + 360) % 360)
+    .sort((a, b) => a - b);
+  if (values.length < 2) return 0;
+  let maxGap = values[0] + 360 - values[values.length - 1];
+  for (let index = 1; index < values.length; index += 1) {
+    maxGap = Math.max(maxGap, values[index] - values[index - 1]);
+  }
+  return Math.max(0, Math.min(360, 360 - maxGap));
+}
+
+/** 节点国家的经度跨度（度）：`globeLongitudeSpan` 的节点版本。 */
+export function globeNodeLongitudeSpan(
+  nodes: readonly GlobeCountryNode[],
+): number {
+  return globeLongitudeSpan(nodes.map((node) => node.lon));
+}
+
+/** 自转方式：整圈 / 以质心为中心的摆动。 */
+export type GlobeSpinMode = "orbit" | "sway";
+
+/**
+ * 由节点经度跨度决定自转方式：跨度 < `GLOBE_SWAY_SPAN_DEG` 时摆动。
+ *
+ * 没有节点时仍按整圈处理（空球没有「集中区」可言）。
+ */
+export function globeSpinMode(
+  nodes: readonly GlobeCountryNode[],
+  spanDeg: number = GLOBE_SWAY_SPAN_DEG,
+): GlobeSpinMode {
+  if (nodes.length === 0) return "orbit";
+  return globeNodeLongitudeSpan(nodes) < spanDeg ? "sway" : "orbit";
+}
+
+/** 由相位算摆动角度：`中心 + 幅度 × sin(相位)`，归一化到 [0, 2π)。 */
+export function globeSwayRotation(
+  centerRad: number,
+  phaseRad: number,
+  amplitudeRad: number = GLOBE_SWAY_AMPLITUDE_DEG * DEG,
+): number {
+  if (
+    !Number.isFinite(centerRad) ||
+    !Number.isFinite(phaseRad) ||
+    !Number.isFinite(amplitudeRad)
+  ) {
+    return normalizeGlobeRotation(centerRad);
+  }
+  return normalizeGlobeRotation(
+    centerRad + amplitudeRad * Math.sin(phaseRad),
+  );
+}
+
+/** 按 delta 时间推进摆动相位（弧度，归一化到 [0, 2π)）。 */
+export function advanceGlobeSwayPhase(
+  phaseRad: number,
+  dtSeconds: number,
+  periodMs: number = GLOBE_SWAY_PERIOD_MS,
+): number {
+  if (
+    !Number.isFinite(phaseRad) ||
+    !Number.isFinite(dtSeconds) ||
+    dtSeconds <= 0 ||
+    !Number.isFinite(periodMs) ||
+    periodMs <= 0
+  ) {
+    return normalizeGlobeRotation(phaseRad);
+  }
+  const omega = TAU / (periodMs / 1_000);
+  return normalizeGlobeRotation(phaseRad + omega * dtSeconds);
+}
+
+/**
+ * 反解当前视角对应的摆动相位。
+ *
+ * 拖拽 / 悬停暂停后恢复时，用当前视角反解相位，摆动会从**当前位置**继续，
+ * 而不是先跳回中心。`preferPositive` 选择 `sin` 的两个解里导数为正的那个，
+ * 让恢复后的第一帧方向与暂停前一致。幅度为 0 / 非法时返回 0。
+ */
+export function globeSwayPhaseFor(
+  rotationRad: number,
+  centerRad: number,
+  amplitudeRad: number = GLOBE_SWAY_AMPLITUDE_DEG * DEG,
+  preferPositive: boolean = true,
+): number {
+  if (
+    !Number.isFinite(rotationRad) ||
+    !Number.isFinite(centerRad) ||
+    !Number.isFinite(amplitudeRad) ||
+    amplitudeRad <= 0
+  ) {
+    return 0;
+  }
+  const ratio = Math.min(
+    1,
+    Math.max(-1, (rotationRad - centerRad) / amplitudeRad),
+  );
+  const base = Math.asin(ratio);
+  return normalizeGlobeRotation(
+    preferPositive ? base : Math.PI - base,
+  );
+}
+
+/** 初始视角：面向节点质心，并按跨度选择整圈 / 摆动。 */
+export interface GlobeInitialView {
+  /** 自转角（弧度）。 */
+  rotationRad: number;
+  /** 俯仰（度，已钳制）。 */
+  pitchDeg: number;
+  /** 目标经度（-180..180）。 */
+  lon: number;
+  /** 目标纬度（-90..90）。 */
+  lat: number;
+  /** 节点经度跨度（度）。 */
+  spanDeg: number;
+  /** 自转方式。 */
+  mode: GlobeSpinMode;
+  /** 质心是否来自真实节点（false = 回落到亚洲默认点）。 */
+  centered: boolean;
+}
+
+/**
+ * 首帧视角：把**节点质心**（不是节点最多的国家）转到正面。
+ *
+ * 质心按节点数加权，典型东亚节点会落在东经 115° / 北纬 20° 附近，俯仰用
+ * `lat − GLOBE_TILT_DEG` 抵消固定轴倾角。没有可落图节点时回落到东经 110°、
+ * 北纬 20°；跨度 < 120° 时自转方式是 `sway`，否则是 `orbit`。
+ */
+export function globeInitialView(
+  nodes: readonly GlobeCountryNode[],
+): GlobeInitialView {
+  const centroid = globeNodeCentroid(nodes);
+  const lon = centroid?.lon ?? GLOBE_DEFAULT_FACING_LON;
+  const lat = centroid?.lat ?? GLOBE_DEFAULT_FACING_LAT;
+  const view = globeFacingView(lon, lat);
+  return {
+    rotationRad: view.rotationRad,
+    pitchDeg: view.pitchDeg,
+    lon,
+    lat,
+    spanDeg: globeNodeLongitudeSpan(nodes),
+    mode: globeSpinMode(nodes),
+    centered: centroid !== null,
+  };
+}
+
 
 /** 一个国家在地图数据里的质心；没有该国路径 / 非法代码返回 null。 */
 export function globeCountryCentroid(
@@ -857,22 +1271,27 @@ export function globeLightFactor(
 }
 
 /**
- * 陆地点最终透明度：球心 0.7、球缘 0.25，中间按余弦衰减，再乘左上光源。
+ * 陆地点最终透明度：按传入的球心 / 球缘区间做余弦衰减，再乘左上光源。
  *
- * 光源倍率（0.84–1.16）只调整「亮面更实、暗面更淡」的倾向，最终仍钳在
- * `[GLOBE_DOT_EDGE_ALPHA, center]` 内；球心不会超过 0.7，球缘也不会掉到
- * 0.25 以下。`baseAlpha` 是球心上限（默认 0.7），传入更小的值可以整体压低
- * 一层；非正 / 非有限值仍然返回 0（调用方据此跳过该点）。
+ * 默认是亮色的 0.25–0.7；暗色传 `0.9 / 0.5`（`GLOBE_DOT_ALPHA_DARK`）。
+ * 光源倍率（0.84–1.16）只调整「亮面更实、暗面更淡」的倾向，最终钳在
+ * `[edgeAlpha, centerAlpha]` 内；球心不会超过上限，球缘也不会掉到下限以下。
+ * `centerAlpha` / `edgeAlpha` 非正或非有限时返回 0（调用方据此跳过该点）；
+ * `edgeAlpha` 大于 `centerAlpha` 时自动夹到上限，不会出现反向区间。
  */
 export function globeDotAlpha(
   x: number,
   y: number,
   radius: number,
-  baseAlpha: number = GLOBE_DOT_CENTER_ALPHA,
+  centerAlpha: number = GLOBE_DOT_CENTER_ALPHA,
+  edgeAlpha: number = GLOBE_DOT_EDGE_ALPHA,
 ): number {
-  if (!Number.isFinite(baseAlpha) || baseAlpha <= 0) return 0;
-  const center = Math.min(GLOBE_DOT_CENTER_ALPHA, baseAlpha);
-  const edge = Math.min(GLOBE_DOT_EDGE_ALPHA, center);
+  if (!Number.isFinite(centerAlpha) || centerAlpha <= 0) return 0;
+  const center = Math.min(1, centerAlpha);
+  const edge =
+    Number.isFinite(edgeAlpha) && edgeAlpha > 0
+      ? Math.min(edgeAlpha, center)
+      : 0;
   const falloff = globeRadialFalloff(x, y, radius);
   const light = globeLightFactor(x, y, radius);
   return Math.min(
@@ -932,6 +1351,102 @@ export function globeSamplesFromMask(
   }
 
   return samples;
+}
+
+/**
+ * Fibonacci 球面候选点数。
+ *
+ * 陆地约占球面 29%，22000 个等面积候选筛完约 6800 个陆地点；和旧版 1.5°
+ * 经纬网格的 7000 点左右同一量级，所以每帧投影成本几乎没有变化。
+ */
+export const GLOBE_FIBONACCI_CANDIDATES = 22_000;
+
+/** 黄金角（度）：相邻候选点的经度差，sphere 上最均匀的螺旋。 */
+export const GLOBE_FIBONACCI_GOLDEN_ANGLE_DEG = 137.50776405003785;
+
+/**
+ * 在球面上按 Fibonacci 螺旋取 `count` 个**等面积**点。
+ *
+ * 关键在 `z = 1 − (2i + 1) / count`：z 在 [-1, 1] 上等距，纬度取 `asin(z)`，
+ * 因此每个纬度带分到的点数正比于 `cos(lat)`（球面面积元），极点附近不会
+ * 像经纬网格那样挤成一圈，也不会出现同心条纹 / 摩尔纹。经度按黄金角递进，
+ * 相邻点既不重合也不对齐成经线。
+ *
+ * 返回顺序为 i 递增（北 → 南）；`latLimit` 之外的点直接丢弃（南极洲已从
+ * 地图数据中移除）。非整数 / 非正 count 返回空数组，结果完全确定。
+ */
+export function globeFibonacciSamples(
+  count: number = GLOBE_FIBONACCI_CANDIDATES,
+  latLimit: number = GLOBE_LAT_LIMIT_DEG,
+): GlobeLandSample[] {
+  if (!Number.isInteger(count) || count < 1) return [];
+  const limit =
+    Number.isFinite(latLimit) && latLimit >= 0
+      ? Math.min(90, latLimit)
+      : GLOBE_LAT_LIMIT_DEG;
+  const golden = Math.PI * (3 - Math.sqrt(5));
+  const round = (value: number) => Math.round(value * 1_000) / 1_000;
+  const samples: GlobeLandSample[] = [];
+
+  for (let index = 0; index < count; index += 1) {
+    // 等面积：z 等距，纬度 asin(z)；+0.5 让点落在每层的中心而不是边界。
+    const z = 1 - (2 * index + 1) / count;
+    const lat = Math.asin(Math.min(1, Math.max(-1, z))) / DEG;
+    if (lat < -limit || lat > limit) continue;
+    const lonRad = ((index * golden) % TAU + TAU) % TAU;
+    samples.push({
+      lon: round(lonRad / DEG - 180),
+      lat: round(lat),
+    });
+  }
+
+  return samples;
+}
+
+/** Fibonacci 候选点按国家图集筛完陆地后的结果。 */
+export interface GlobeFibonacciLandSampling {
+  /** 取了多少个球面候选点（等面积，含海洋）。 */
+  candidates: number;
+  /** 筛选后的陆地点，顺序与候选点一致。 */
+  samples: GlobeLandSample[];
+  /** 与 `samples` 等长的国家索引，-1 不会出现在这里（海洋已剔除）。 */
+  countryIndices: Int16Array;
+}
+
+/**
+ * Fibonacci 球面取点 + 国家图集筛陆地。
+ *
+ * 图集本身就是「这个经纬度属于哪个国家」的权威归属（`worldMapPaths.json`
+ * 栅格化而来），所以海洋点（索引 -1）被剔除；留下来的点密度处处一致，
+ * 大陆轮廓仍由国家边界决定。`radius` 是图集邻域多数表决半径（默认 2）。
+ */
+export function globeFibonacciLandSamples(
+  candidates: number,
+  atlas: GlobeCountryAtlas,
+  radius: number = 2,
+  latLimit: number = GLOBE_LAT_LIMIT_DEG,
+): GlobeFibonacciLandSampling {
+  const points = globeFibonacciSamples(candidates, latLimit);
+  if (points.length === 0) {
+    return {
+      candidates: Math.max(0, Math.floor(candidates) || 0),
+      samples: [],
+      countryIndices: new Int16Array(0),
+    };
+  }
+  const indices = globeSamplesCountryIndices(points, atlas, radius);
+  const samples: GlobeLandSample[] = [];
+  const kept: number[] = [];
+  for (let index = 0; index < points.length; index += 1) {
+    if (indices[index] < 0) continue;
+    samples.push(points[index]);
+    kept.push(indices[index]);
+  }
+  return {
+    candidates: points.length,
+    samples,
+    countryIndices: Int16Array.from(kept),
+  };
 }
 
 /** 一个国家在图集里的编码颜色：索引 i 用 R 通道 i+1 表示，0 留给海洋。 */

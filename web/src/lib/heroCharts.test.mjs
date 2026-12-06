@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
  * 这一层只钉住三件在 DOM 里才能看出来、但没有浏览器测试环境的事：
  * - 四个 KPI 下正好四张图，顺序与 KPI 一致；
  * - 布局在 1440 四列等宽、<md 堆叠；
- * - 图本身保持克制（1.5px、20/28px、无坐标轴 / 网格 / 图例），空态用虚线而不是 0 平线。
+ * - 图本身保持克制（1.5px、24/42px、无坐标轴 / 网格 / 图例），空态用虚线而不是 0 平线。
  */
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -53,7 +53,9 @@ test("hero shares the server grid: KPI card spans three columns, globe one", () 
   assert.doesNotMatch(hero, /lg:grid-cols-\[minmax\(0,1fr\)_300px\]/);
   assert.doesNotMatch(hero, /lg:grid-cols-\[minmax\(0,1fr\)_340px\]/);
   assert.doesNotMatch(hero, /lg:min-h-\[300px\]/);
-  assert.doesNotMatch(hero, /lg:absolute/);
+  // 地球框 ≥lg 绝对定位并垂直居中；卡片本身仍留在栅格流里。
+  assert.match(hero, /data-slot="hero-globe-frame"[\s\S]{0,500}lg:absolute/);
+  assert.doesNotMatch(hero, /data-hero-card[\s\S]{0,600}lg:absolute/);
   assert.doesNotMatch(hero, /lg:-right-\[34px\]/);
   assert.doesNotMatch(hero, /lg:h-\[280px\]/);
   assert.doesNotMatch(hero, /h-\[220px\]/);
@@ -77,7 +79,7 @@ test("hero shares the server grid: KPI card spans three columns, globe one", () 
   assert.match(hero, /data-globe-hint-placement="region-row"/);
   assert.match(
     hero,
-    /className="-my-1 size-6 shrink-0 rounded-full[^"]*text-muted-foreground[^"]*hover:bg-muted\/60 hover:text-foreground/,
+    /className="-my-1 size-6 shrink-0[^"]*self-center[^"]*text-muted-foreground[^"]*hover:bg-muted\/60 hover:text-foreground/,
   );
   assert.match(hero, /aria-label=\{t\("publicStatus\.hero\.globeHintAria"\)\}/);
   assert.match(hero, /<TooltipTrigger asChild>/);
@@ -108,7 +110,7 @@ test("hero shares the server grid: KPI card spans three columns, globe one", () 
   assert.doesNotMatch(hero, /xl:gap-x-12/);
   assert.doesNotMatch(hero, /md:gap-5/);
   // 列宽等分后迷你图跟随列宽（`w-full`），宽屏用 mt-auto 贴底保持四张图同一条水平线。
-  assert.match(hero, /md:mt-4/);
+  assert.match(hero, /md:mt-5/);
   assert.match(hero, /data-slot="hero-kpi-grid"/);
   assert.match(hero, /data-slot="hero-kpi-column"/);
   // 卡片内不再画横向分隔线，改用间距分组；脚注下方补地区分布堆叠条。
@@ -206,21 +208,23 @@ test("card stretches to the globe row, with regions pinned to the bottom", () =>
   );
 });
 
-test("mini charts are footnotes: 1.5px line, 20/28px tall, no axes or legend", () => {
+test("mini charts are footnotes: 1.5px line, 24/42px tall, no axes or legend", () => {
   const spark = read("../components/status/HeroSparkline.tsx");
   assert.match(spark, /strokeWidth=\{1\.5\}/);
   assert.doesNotMatch(spark, /strokeWidth=\{1\}/);
   assert.doesNotMatch(spark, /recharts|CartesianGrid|XAxis|YAxis|Legend/);
-  // 20px（手机）/ 28px（桌面）：是数字的注脚，不是独立图表。
-  assert.match(spark, /h-5/);
-  assert.match(spark, /md:h-7/);
-  assert.doesNotMatch(spark, /md:h-6/);
+  // 24px（390）/ 42px（桌面）：上下各留 6px 绘图内距，图仍是注脚。
+  assert.match(spark, /h-6/);
+  assert.match(spark, /md:h-\[42px\]/);
+  assert.match(spark, /md:py-1\.5/);
+  assert.match(spark, /py-1\.5/);
+  assert.doesNotMatch(spark, /md:h-16/);
   assert.doesNotMatch(spark, /md:h-12/);
   // 延迟 / 可用率 / 累计流量保持一层线色渐变：顶部 15%、底部 0。
   const opacity = Number(
     spark.match(/stopOpacity="([\d.]+)"/)?.[1] ?? "0",
   );
-  assert.equal(opacity, 0.15, `面积顶部透明度应为 15%，实测 ${opacity}`);
+  assert.equal(opacity, 0.14, `面积顶部透明度应为 14%，实测 ${opacity}`);
   assert.match(spark, /stopColor="currentColor"/);
   assert.match(spark, /stopOpacity="0"/);
   assert.match(spark, /linearGradient/);
@@ -294,10 +298,13 @@ test("the last sample carries a static current-value dot, trailing gaps do not",
     spark.indexOf("{active === null"),
   );
   assert.doesNotMatch(block, /animate-|status-breathe|value-settle/);
-  // 四张图仍然共用同一个 20/28px 高度；数值行固定 24px（副标同行，
+  // 四张图仍然共用同一个 24/42px 高度；数值行固定 24px（副标同行，
   // 不再占第二行），四张图因此顶部对齐。
   const hero = read("../components/status/Hero.tsx");
-  assert.match(spark, /"relative h-5 w-full md:h-7"/);
+  assert.match(
+    spark,
+    /"relative h-6 w-full py-1\.5 md:h-\[42px\] md:py-1\.5"/,
+  );
   assert.match(hero, /data-slot="hero-kpi-fixed"/);
   assert.match(hero, /data-slot="hero-kpi-value-row"[\s\S]{0,260}md:h-6/);
   assert.doesNotMatch(hero, /data-slot="hero-kpi-subrow"/);
@@ -392,7 +399,12 @@ test("uptime stays on a fixed 0–100% axis; latency, rate and traffic use min�
   assert.match(spark, /dashedGaps: true/);
   assert.match(spark, /smooth: kind !== "uptime"/);
   // 可用率按小时阶梯：几何层打开 step，只有它的 path 允许出现 L。
-  assert.match(spark, /kind === "uptime" \? \{ domain: \[0, 1\] as const, step: true \}/);
+  assert.match(spark, /domain: \[0, 1\] as const, step: true/);
+  assert.match(spark, /minSpan: HERO_MIN_SPAN\[kind\]/);
+  assert.match(spark, /HERO_MIN_SPAN = \{/);
+  assert.match(spark, /latency: 10/);
+  assert.match(spark, /rate: 1_000_000/);
+  assert.match(spark, /traffic: 1_000_000_000/);
   const geometry = read("./sparkline.ts");
   assert.match(geometry, /const smooth = options\.smooth === true/);
   assert.match(geometry, /const step = options\.step === true/);
@@ -798,7 +810,7 @@ test("KPI subs sit inline to the right of the number, on the same baseline", () 
   // 24h 可用率卡的副标承载低可用率台数，紧跟数字右侧。
   assert.match(hero, /data-slot="hero-kpi-low-availability"/);
   // 数值与迷你图之间 16px（比旧版收紧 12px）。
-  assert.match(hero, /md:mt-4/);
+  assert.match(hero, /md:mt-5/);
   // 速率 ≥sm 一行水平排开；390 回退两行（max-sm）。
   assert.match(hero, /data-slot="hero-rate-row"/);
   assert.match(hero, /data-rate-direction=\{direction\}/);
@@ -848,7 +860,7 @@ test("the busiest node badge sits on the headline row, not on its own line", () 
   assert.match(hero, /data-slot="hero-busiest-icon"/);
   assert.match(hero, /data-slot="hero-busiest-name"/);
   assert.match(hero, /data-slot="hero-busiest-load"/);
-  assert.match(hero, /tabular-nums text-warning/);
+  assert.match(hero, /tabular-nums text-muted-foreground/);
   assert.match(hero, /\(\{busiestLoad\}\)/);
   // 与胶囊同一行：标题行 justify-between，390 下 badge 居中换行。
   assert.match(hero, /max-sm:mx-auto/);

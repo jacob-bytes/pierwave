@@ -1,0 +1,2718 @@
+{
+  "generatedAt": "2026-12-06T13:23:45.134Z",
+  "parameters": {
+    "fibonacciCandidates": 22000,
+    "swaySpanDeg": 120,
+    "swayAmplitudeDeg": 35,
+    "markerLimbCos": 0.25,
+    "collisionDistance": 26,
+    "collisionMaxOffset": 10,
+    "stageRatio": 0.86
+  },
+  "fixture": {
+    "asia": {
+      "servers": 10,
+      "nodes": 5,
+      "centroid": {
+        "lon": 117.12004037889096,
+        "lat": 27.954,
+        "total": 10,
+        "countries": 5
+      },
+      "span": 33.048,
+      "mode": "sway"
+    },
+    "broad": {
+      "servers": 19,
+      "nodes": 13,
+      "span": 235.94400000000002,
+      "mode": "orbit"
+    }
+  },
+  "shots": [
+    {
+      "name": "page-asia-1440-light",
+      "file": "page-asia-1440-light.png"
+    },
+    {
+      "name": "hero-asia-1440-light",
+      "file": "hero-asia-1440-light.png"
+    },
+    {
+      "name": "globe-asia-1440-light",
+      "file": "globe-asia-1440-light.png"
+    },
+    {
+      "name": "region-asia-1440-light",
+      "file": "region-asia-1440-light.png"
+    },
+    {
+      "name": "sparkline-asia-1440-light",
+      "file": "sparkline-asia-1440-light.png"
+    },
+    {
+      "name": "sway-before-asia-1440-light",
+      "file": "sway-before-asia-1440-light.png"
+    },
+    {
+      "name": "sway-after-asia-1440-light",
+      "file": "sway-after-asia-1440-light.png"
+    },
+    {
+      "name": "tooltip-aggregate-offline-asia-1440-light",
+      "file": "tooltip-aggregate-offline-asia-1440-light.png"
+    },
+    {
+      "name": "tooltip-aggregate-degraded-asia-1440-light",
+      "file": "tooltip-aggregate-degraded-asia-1440-light.png"
+    },
+    {
+      "name": "page-broad-1440-light",
+      "file": "page-broad-1440-light.png"
+    },
+    {
+      "name": "hero-broad-1440-light",
+      "file": "hero-broad-1440-light.png"
+    },
+    {
+      "name": "globe-broad-1440-light",
+      "file": "globe-broad-1440-light.png"
+    },
+    {
+      "name": "region-broad-1440-light",
+      "file": "region-broad-1440-light.png"
+    },
+    {
+      "name": "sparkline-broad-1440-light",
+      "file": "sparkline-broad-1440-light.png"
+    },
+    {
+      "name": "tooltip-aggregate-offline-broad-1440-light",
+      "file": "tooltip-aggregate-offline-broad-1440-light.png"
+    },
+    {
+      "name": "tooltip-aggregate-degraded-broad-1440-light",
+      "file": "tooltip-aggregate-degraded-broad-1440-light.png"
+    },
+    {
+      "name": "page-asia-1440-dark",
+      "file": "page-asia-1440-dark.png"
+    },
+    {
+      "name": "hero-asia-1440-dark",
+      "file": "hero-asia-1440-dark.png"
+    },
+    {
+      "name": "globe-asia-1440-dark",
+      "file": "globe-asia-1440-dark.png"
+    },
+    {
+      "name": "region-asia-1440-dark",
+      "file": "region-asia-1440-dark.png"
+    },
+    {
+      "name": "sparkline-asia-1440-dark",
+      "file": "sparkline-asia-1440-dark.png"
+    },
+    {
+      "name": "sway-before-asia-1440-dark",
+      "file": "sway-before-asia-1440-dark.png"
+    },
+    {
+      "name": "sway-after-asia-1440-dark",
+      "file": "sway-after-asia-1440-dark.png"
+    },
+    {
+      "name": "tooltip-aggregate-offline-asia-1440-dark",
+      "file": "tooltip-aggregate-offline-asia-1440-dark.png"
+    },
+    {
+      "name": "tooltip-aggregate-degraded-asia-1440-dark",
+      "file": "tooltip-aggregate-degraded-asia-1440-dark.png"
+    },
+    {
+      "name": "page-broad-1440-dark",
+      "file": "page-broad-1440-dark.png"
+    },
+    {
+      "name": "hero-broad-1440-dark",
+      "file": "hero-broad-1440-dark.png"
+    },
+    {
+      "name": "globe-broad-1440-dark",
+      "file": "globe-broad-1440-dark.png"
+    },
+    {
+      "name": "region-broad-1440-dark",
+      "file": "region-broad-1440-dark.png"
+    },
+    {
+      "name": "sparkline-broad-1440-dark",
+      "file": "sparkline-broad-1440-dark.png"
+    },
+    {
+      "name": "tooltip-aggregate-offline-broad-1440-dark",
+      "file": "tooltip-aggregate-offline-broad-1440-dark.png"
+    },
+    {
+      "name": "tooltip-aggregate-degraded-broad-1440-dark",
+      "file": "tooltip-aggregate-degraded-broad-1440-dark.png"
+    },
+    {
+      "name": "page-asia-390-light",
+      "file": "page-asia-390-light.png"
+    },
+    {
+      "name": "hero-asia-390-light",
+      "file": "hero-asia-390-light.png"
+    },
+    {
+      "name": "globe-asia-390-light",
+      "file": "globe-asia-390-light.png"
+    },
+    {
+      "name": "region-asia-390-light",
+      "file": "region-asia-390-light.png"
+    },
+    {
+      "name": "sparkline-asia-390-light",
+      "file": "sparkline-asia-390-light.png"
+    },
+    {
+      "name": "tooltip-aggregate-offline-asia-390-light",
+      "file": "tooltip-aggregate-offline-asia-390-light.png"
+    },
+    {
+      "name": "tooltip-aggregate-degraded-asia-390-light",
+      "file": "tooltip-aggregate-degraded-asia-390-light.png"
+    },
+    {
+      "name": "page-broad-390-light",
+      "file": "page-broad-390-light.png"
+    },
+    {
+      "name": "hero-broad-390-light",
+      "file": "hero-broad-390-light.png"
+    },
+    {
+      "name": "globe-broad-390-light",
+      "file": "globe-broad-390-light.png"
+    },
+    {
+      "name": "region-broad-390-light",
+      "file": "region-broad-390-light.png"
+    },
+    {
+      "name": "sparkline-broad-390-light",
+      "file": "sparkline-broad-390-light.png"
+    },
+    {
+      "name": "tooltip-aggregate-offline-broad-390-light",
+      "file": "tooltip-aggregate-offline-broad-390-light.png"
+    },
+    {
+      "name": "tooltip-aggregate-degraded-broad-390-light",
+      "file": "tooltip-aggregate-degraded-broad-390-light.png"
+    },
+    {
+      "name": "page-asia-390-dark",
+      "file": "page-asia-390-dark.png"
+    },
+    {
+      "name": "hero-asia-390-dark",
+      "file": "hero-asia-390-dark.png"
+    },
+    {
+      "name": "globe-asia-390-dark",
+      "file": "globe-asia-390-dark.png"
+    },
+    {
+      "name": "region-asia-390-dark",
+      "file": "region-asia-390-dark.png"
+    },
+    {
+      "name": "sparkline-asia-390-dark",
+      "file": "sparkline-asia-390-dark.png"
+    },
+    {
+      "name": "tooltip-aggregate-offline-asia-390-dark",
+      "file": "tooltip-aggregate-offline-asia-390-dark.png"
+    },
+    {
+      "name": "tooltip-aggregate-degraded-asia-390-dark",
+      "file": "tooltip-aggregate-degraded-asia-390-dark.png"
+    },
+    {
+      "name": "page-broad-390-dark",
+      "file": "page-broad-390-dark.png"
+    },
+    {
+      "name": "hero-broad-390-dark",
+      "file": "hero-broad-390-dark.png"
+    },
+    {
+      "name": "globe-broad-390-dark",
+      "file": "globe-broad-390-dark.png"
+    },
+    {
+      "name": "region-broad-390-dark",
+      "file": "region-broad-390-dark.png"
+    },
+    {
+      "name": "sparkline-broad-390-dark",
+      "file": "sparkline-broad-390-dark.png"
+    },
+    {
+      "name": "tooltip-aggregate-offline-broad-390-dark",
+      "file": "tooltip-aggregate-offline-broad-390-dark.png"
+    },
+    {
+      "name": "tooltip-aggregate-degraded-broad-390-dark",
+      "file": "tooltip-aggregate-degraded-broad-390-dark.png"
+    },
+    {
+      "name": "reduced-motion-1440-dark",
+      "file": "reduced-motion-1440-dark.png"
+    }
+  ],
+  "checks": [
+    {
+      "name": "Fibonacci：30° 球带占比 ≈ sin30° = 50%（等面积取点）",
+      "ok": true,
+      "detail": "within30=0.5000"
+    },
+    {
+      "name": "Fibonacci：极冠占比 ≈ 1 − sin80°（极点不加密）",
+      "ok": true,
+      "detail": "polar=0.0152"
+    },
+    {
+      "name": "Fibonacci：没有同一纬度整圈点（经纬网格的同心条纹来源）",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "球缘标记：cos=0 → 0、cos=0.125 → 0.5、cos=0.25 → 1",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "标记语义：红色实心只出现在全离线节点上",
+      "ok": true,
+      "detail": "[\"FR\",\"HK\"]"
+    },
+    {
+      "name": "标记语义：在线蓝点 7px / 部分离线蓝圈 9px / 离线红点 7px",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "标记语义：数字徽标只给聚合点，字号 10px；单点不写数字",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "碰撞偏移：近邻沿连线垂直方向推开，且每个标记位移 ≤10px",
+      "ok": true,
+      "detail": "[{\"x\":0,\"y\":0,\"dx\":0,\"dy\":-10,\"offset\":10},{\"x\":16,\"y\":0,\"dx\":0,\"dy\":10,\"offset\":10}]"
+    },
+    {
+      "name": "摆动：以质心为中心，范围 ±35°，不绕整圈",
+      "ok": true,
+      "detail": "[115,150,115,80]"
+    },
+    {
+      "name": "fixture：亚洲集中（跨度 <120° → sway），分布广（跨度 ≥120° → orbit）",
+      "ok": true,
+      "detail": "asia=33.0 broad=235.9"
+    },
+    {
+      "name": "asia-1440-light: 使用 Fibonacci 球面取点，陆地点约 6800",
+      "ok": true,
+      "detail": "{\"sampling\":\"fibonacci\",\"samples\":\"6819\",\"candidates\":\"21880\"}"
+    },
+    {
+      "name": "asia-1440-light: 初始视角对准节点质心（经度 / 纬度误差 ≤0.1°）",
+      "ok": true,
+      "detail": "{\"attr\":[\"117.1\",\"28\"],\"expected\":{\"lon\":117.12004037889096,\"lat\":27.954,\"total\":10,\"countries\":5}}"
+    },
+    {
+      "name": "asia-1440-light: 自转模式由经度跨度决定（asia → sway）",
+      "ok": true,
+      "detail": "{\"mode\":\"sway\",\"span\":\"33\",\"amplitude\":\"35\"}"
+    },
+    {
+      "name": "asia-1440-light: 球缘淡出阈值 = 0.25，标记形状语义挂到 DOM",
+      "ok": true,
+      "detail": "{\"limb\":\"0.25\",\"online\":\"blue-dot\",\"partial\":\"blue-ring\",\"offline\":\"red-dot\",\"count\":\"aggregate-badge-10px\"}"
+    },
+    {
+      "name": "asia-1440-light: 球高 = 卡片高度 85–90%（0.85）",
+      "ok": true,
+      "detail": "{\"ratio\":0.85,\"card\":216}"
+    },
+    {
+      "name": "asia-1440-light: 球上下留白 16–24px（16.2/16.2）",
+      "ok": true,
+      "detail": "{\"top\":16.2,\"bottom\":16.2}"
+    },
+    {
+      "name": "asia-1440-light: 球不再撑高卡片（stage 高度 = 0，卡片由内容决定）",
+      "ok": true,
+      "detail": "{\"stage\":{\"left\":1070,\"top\":189,\"right\":1396,\"bottom\":189,\"width\":326,\"height\":0},\"card\":{\"left\":44,\"top\":81,\"right\":1110,\"bottom\":297,\"width\":1066,\"height\":216}}"
+    },
+    {
+      "name": "asia-1440-light: 页面无横向溢出",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "asia-1440-light: 桌面迷你图高度 = 42px（四张一致）",
+      "ok": true,
+      "detail": "[{\"kind\":\"latency\",\"height\":42},{\"kind\":\"uptime\",\"height\":42},{\"kind\":\"rate\",\"height\":42},{\"kind\":\"traffic\",\"height\":42}]"
+    },
+    {
+      "name": "asia-1440-light: 数值与迷你图间距 16–24px（空白落在数字与图之间）",
+      "ok": true,
+      "detail": "20"
+    },
+    {
+      "name": "asia-1440-light: 最小量程已挂到迷你图（延迟 10ms / 速率 1MB/s / 流量 1GB）",
+      "ok": true,
+      "detail": "{\"latency\":10,\"uptime\":0,\"rate\":1000000,\"traffic\":1000000000}"
+    },
+    {
+      "name": "asia-1440-light: 地区行贴底，卡片底部无新空白（≤1px）",
+      "ok": true,
+      "detail": "{\"card\":{\"left\":44,\"top\":81,\"right\":1110,\"bottom\":297,\"width\":1066,\"height\":216},\"region\":{\"left\":60,\"top\":261,\"right\":1062,\"bottom\":281,\"width\":1002,\"height\":20},\"padding\":16}"
+    },
+    {
+      "name": "asia-1440-light: 单一地区隐藏进度条，改为一行文字",
+      "ok": true,
+      "detail": "{\"bar\":false,\"text\":\"亚洲 8/10 · 2 离线 · 2 降级\"}"
+    },
+    {
+      "name": "asia-1440-light: 地区分布（12px）与单地区文本 top / 基线差 ≤1px",
+      "ok": true,
+      "detail": "{\"title\":[267,279,12],\"single\":[267,279,12],\"topDiff\":0}"
+    },
+    {
+      "name": "asia-1440-light: `?` 与单地区文本同一中线（中心差 ≤1px）",
+      "ok": true,
+      "detail": "{\"hintCenter\":273,\"lineCenter\":273}"
+    },
+    {
+      "name": "asia-1440-light: 名称 ↔ 计数 ↔ 分隔点间距 6–8px 且一致",
+      "ok": true,
+      "detail": "{\"nameCount\":6,\"countSep\":6,\"sepNote\":6}"
+    },
+    {
+      "name": "asia-1440-light: 在线计数点不是绿色（走 muted-foreground，不走 success/warning）",
+      "ok": true,
+      "detail": "{\"dot\":\"oklch(0.52 0.035 265.1)\",\"class\":\"size-1.5 shrink-0 rounded-full bg-muted-foreground\",\"success\":\"#10b981\",\"muted\":\"oklch(52% .035 265.1)\"}"
+    },
+    {
+      "name": "asia-1440-light: 摆动 1.2s 后画布变化（不是静止）",
+      "ok": true,
+      "detail": "40141/39164"
+    },
+    {
+      "name": "asia-1440-light: aggregate-offline 聚合 tooltip 可展开（CN）",
+      "ok": true,
+      "detail": "CN"
+    },
+    {
+      "name": "asia-1440-light: aggregate-offline tooltip 贴在被悬停的标记附近（不是被 clamp 到球右缘）",
+      "ok": true,
+      "detail": "{\"hit\":[1187.059816463669,159.99473527308405],\"box\":{\"x\":1150.2734375,\"y\":173.1875,\"width\":165.453125,\"height\":125.53125}}"
+    },
+    {
+      "name": "asia-1440-light: aggregate-degraded 聚合 tooltip 可展开（JP）",
+      "ok": true,
+      "detail": "JP"
+    },
+    {
+      "name": "asia-1440-light: aggregate-degraded tooltip 贴在被悬停的标记附近（不是被 clamp 到球右缘）",
+      "ok": true,
+      "detail": "{\"hit\":[1218.0726375606982,185.31744762960503],\"box\":{\"x\":1150.2734375,\"y\":199.296875,\"width\":165.453125,\"height\":125.53125}}"
+    },
+    {
+      "name": "broad-1440-light: 使用 Fibonacci 球面取点，陆地点约 6800",
+      "ok": true,
+      "detail": "{\"sampling\":\"fibonacci\",\"samples\":\"6819\",\"candidates\":\"21880\"}"
+    },
+    {
+      "name": "broad-1440-light: 初始视角对准节点质心（经度 / 纬度误差 ≤0.1°）",
+      "ok": true,
+      "detail": "{\"attr\":[\"68.7\",\"38.7\"],\"expected\":{\"lon\":68.71859466037301,\"lat\":38.65073684210527,\"total\":19,\"countries\":13}}"
+    },
+    {
+      "name": "broad-1440-light: 自转模式由经度跨度决定（broad → orbit）",
+      "ok": true,
+      "detail": "{\"mode\":\"orbit\",\"span\":\"235.9\",\"amplitude\":\"35\"}"
+    },
+    {
+      "name": "broad-1440-light: 球缘淡出阈值 = 0.25，标记形状语义挂到 DOM",
+      "ok": true,
+      "detail": "{\"limb\":\"0.25\",\"online\":\"blue-dot\",\"partial\":\"blue-ring\",\"offline\":\"red-dot\",\"count\":\"aggregate-badge-10px\"}"
+    },
+    {
+      "name": "broad-1440-light: 球高 = 卡片高度 85–90%（0.85）",
+      "ok": true,
+      "detail": "{\"ratio\":0.85,\"card\":226}"
+    },
+    {
+      "name": "broad-1440-light: 球上下留白 16–24px（16.95/16.95）",
+      "ok": true,
+      "detail": "{\"top\":16.95,\"bottom\":16.95}"
+    },
+    {
+      "name": "broad-1440-light: 球不再撑高卡片（stage 高度 = 0，卡片由内容决定）",
+      "ok": true,
+      "detail": "{\"stage\":{\"left\":1070,\"top\":194,\"right\":1396,\"bottom\":194,\"width\":326,\"height\":0},\"card\":{\"left\":44,\"top\":81,\"right\":1110,\"bottom\":307,\"width\":1066,\"height\":226}}"
+    },
+    {
+      "name": "broad-1440-light: 页面无横向溢出",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "broad-1440-light: 桌面迷你图高度 = 42px（四张一致）",
+      "ok": true,
+      "detail": "[{\"kind\":\"latency\",\"height\":42},{\"kind\":\"uptime\",\"height\":42},{\"kind\":\"rate\",\"height\":42},{\"kind\":\"traffic\",\"height\":42}]"
+    },
+    {
+      "name": "broad-1440-light: 数值与迷你图间距 16–24px（空白落在数字与图之间）",
+      "ok": true,
+      "detail": "20"
+    },
+    {
+      "name": "broad-1440-light: 最小量程已挂到迷你图（延迟 10ms / 速率 1MB/s / 流量 1GB）",
+      "ok": true,
+      "detail": "{\"latency\":10,\"uptime\":0,\"rate\":1000000,\"traffic\":1000000000}"
+    },
+    {
+      "name": "broad-1440-light: 地区行贴底，卡片底部无新空白（≤1px）",
+      "ok": true,
+      "detail": "{\"card\":{\"left\":44,\"top\":81,\"right\":1110,\"bottom\":307,\"width\":1066,\"height\":226},\"region\":{\"left\":60,\"top\":261,\"right\":1062,\"bottom\":291,\"width\":1002,\"height\":30},\"padding\":16}"
+    },
+    {
+      "name": "broad-1440-light: 多地区保留 4px 分段条",
+      "ok": true,
+      "detail": "{\"bar\":true,\"single\":false}"
+    },
+    {
+      "name": "broad-1440-light: 在线计数点不是绿色（走 muted-foreground，不走 success/warning）",
+      "ok": true,
+      "detail": "{\"dot\":\"oklch(0.52 0.035 265.1)\",\"class\":\"size-1.5 shrink-0 rounded-full bg-muted-foreground\",\"success\":\"#10b981\",\"muted\":\"oklch(52% .035 265.1)\"}"
+    },
+    {
+      "name": "broad-1440-light: 密集国家触发碰撞偏移（runtime 计数 >0）",
+      "ok": true,
+      "detail": "11"
+    },
+    {
+      "name": "broad-1440-light: aggregate-offline 聚合 tooltip 可展开（CN）",
+      "ok": true,
+      "detail": "CN"
+    },
+    {
+      "name": "broad-1440-light: aggregate-offline tooltip 贴在被悬停的标记附近（不是被 clamp 到球右缘）",
+      "ok": true,
+      "detail": "{\"hit\":[1268.6029775988363,181.61338402460672],\"box\":{\"x\":1150.2734375,\"y\":195.78125,\"width\":165.453125,\"height\":125.53125}}"
+    },
+    {
+      "name": "broad-1440-light: aggregate-degraded 聚合 tooltip 可展开（JP）",
+      "ok": true,
+      "detail": "JP"
+    },
+    {
+      "name": "broad-1440-light: aggregate-degraded tooltip 贴在被悬停的标记附近（不是被 clamp 到球右缘）",
+      "ok": true,
+      "detail": "{\"hit\":[1306.6380776165126,181.35405698448932],\"box\":{\"x\":1150.2734375,\"y\":196.296875,\"width\":165.453125,\"height\":125.53125}}"
+    },
+    {
+      "name": "asia-1440-dark: 使用 Fibonacci 球面取点，陆地点约 6800",
+      "ok": true,
+      "detail": "{\"sampling\":\"fibonacci\",\"samples\":\"6819\",\"candidates\":\"21880\"}"
+    },
+    {
+      "name": "asia-1440-dark: 初始视角对准节点质心（经度 / 纬度误差 ≤0.1°）",
+      "ok": true,
+      "detail": "{\"attr\":[\"117.1\",\"28\"],\"expected\":{\"lon\":117.12004037889096,\"lat\":27.954,\"total\":10,\"countries\":5}}"
+    },
+    {
+      "name": "asia-1440-dark: 自转模式由经度跨度决定（asia → sway）",
+      "ok": true,
+      "detail": "{\"mode\":\"sway\",\"span\":\"33\",\"amplitude\":\"35\"}"
+    },
+    {
+      "name": "asia-1440-dark: 球缘淡出阈值 = 0.25，标记形状语义挂到 DOM",
+      "ok": true,
+      "detail": "{\"limb\":\"0.25\",\"online\":\"blue-dot\",\"partial\":\"blue-ring\",\"offline\":\"red-dot\",\"count\":\"aggregate-badge-10px\"}"
+    },
+    {
+      "name": "asia-1440-dark: 球高 = 卡片高度 85–90%（0.85）",
+      "ok": true,
+      "detail": "{\"ratio\":0.85,\"card\":216}"
+    },
+    {
+      "name": "asia-1440-dark: 球上下留白 16–24px（16.2/16.2）",
+      "ok": true,
+      "detail": "{\"top\":16.2,\"bottom\":16.2}"
+    },
+    {
+      "name": "asia-1440-dark: 球不再撑高卡片（stage 高度 = 0，卡片由内容决定）",
+      "ok": true,
+      "detail": "{\"stage\":{\"left\":1070,\"top\":189,\"right\":1396,\"bottom\":189,\"width\":326,\"height\":0},\"card\":{\"left\":44,\"top\":81,\"right\":1110,\"bottom\":297,\"width\":1066,\"height\":216}}"
+    },
+    {
+      "name": "asia-1440-dark: 页面无横向溢出",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "asia-1440-dark: 桌面迷你图高度 = 42px（四张一致）",
+      "ok": true,
+      "detail": "[{\"kind\":\"latency\",\"height\":42},{\"kind\":\"uptime\",\"height\":42},{\"kind\":\"rate\",\"height\":42},{\"kind\":\"traffic\",\"height\":42}]"
+    },
+    {
+      "name": "asia-1440-dark: 数值与迷你图间距 16–24px（空白落在数字与图之间）",
+      "ok": true,
+      "detail": "20"
+    },
+    {
+      "name": "asia-1440-dark: 最小量程已挂到迷你图（延迟 10ms / 速率 1MB/s / 流量 1GB）",
+      "ok": true,
+      "detail": "{\"latency\":10,\"uptime\":0,\"rate\":1000000,\"traffic\":1000000000}"
+    },
+    {
+      "name": "asia-1440-dark: 地区行贴底，卡片底部无新空白（≤1px）",
+      "ok": true,
+      "detail": "{\"card\":{\"left\":44,\"top\":81,\"right\":1110,\"bottom\":297,\"width\":1066,\"height\":216},\"region\":{\"left\":60,\"top\":261,\"right\":1062,\"bottom\":281,\"width\":1002,\"height\":20},\"padding\":16}"
+    },
+    {
+      "name": "asia-1440-dark: 单一地区隐藏进度条，改为一行文字",
+      "ok": true,
+      "detail": "{\"bar\":false,\"text\":\"亚洲 8/10 · 2 离线 · 2 降级\"}"
+    },
+    {
+      "name": "asia-1440-dark: 地区分布（12px）与单地区文本 top / 基线差 ≤1px",
+      "ok": true,
+      "detail": "{\"title\":[267,279,12],\"single\":[267,279,12],\"topDiff\":0}"
+    },
+    {
+      "name": "asia-1440-dark: `?` 与单地区文本同一中线（中心差 ≤1px）",
+      "ok": true,
+      "detail": "{\"hintCenter\":273,\"lineCenter\":273}"
+    },
+    {
+      "name": "asia-1440-dark: 名称 ↔ 计数 ↔ 分隔点间距 6–8px 且一致",
+      "ok": true,
+      "detail": "{\"nameCount\":6,\"countSep\":6,\"sepNote\":6}"
+    },
+    {
+      "name": "asia-1440-dark: 在线计数点不是绿色（走 muted-foreground，不走 success/warning）",
+      "ok": true,
+      "detail": "{\"dot\":\"oklch(0.7 0.015 285)\",\"class\":\"size-1.5 shrink-0 rounded-full bg-muted-foreground\",\"success\":\"#10b981\",\"muted\":\"oklch(70% .015 285)\"}"
+    },
+    {
+      "name": "asia-1440-dark: 摆动 1.2s 后画布变化（不是静止）",
+      "ok": true,
+      "detail": "40114/39177"
+    },
+    {
+      "name": "asia-1440-dark: aggregate-offline 聚合 tooltip 可展开（CN）",
+      "ok": true,
+      "detail": "CN"
+    },
+    {
+      "name": "asia-1440-dark: aggregate-offline tooltip 贴在被悬停的标记附近（不是被 clamp 到球右缘）",
+      "ok": true,
+      "detail": "{\"hit\":[1192.254379878864,168.84605178923564],\"box\":{\"x\":1150.2734375,\"y\":182.796875,\"width\":165.453125,\"height\":125.53125}}"
+    },
+    {
+      "name": "asia-1440-dark: aggregate-degraded 聚合 tooltip 可展开（JP）",
+      "ok": true,
+      "detail": "JP"
+    },
+    {
+      "name": "asia-1440-dark: aggregate-degraded tooltip 贴在被悬停的标记附近（不是被 clamp 到球右缘）",
+      "ok": true,
+      "detail": "{\"hit\":[1227.8250294309018,186.18716186132636],\"box\":{\"x\":1150.2734375,\"y\":200.078125,\"width\":165.453125,\"height\":125.53125}}"
+    },
+    {
+      "name": "broad-1440-dark: 使用 Fibonacci 球面取点，陆地点约 6800",
+      "ok": true,
+      "detail": "{\"sampling\":\"fibonacci\",\"samples\":\"6819\",\"candidates\":\"21880\"}"
+    },
+    {
+      "name": "broad-1440-dark: 初始视角对准节点质心（经度 / 纬度误差 ≤0.1°）",
+      "ok": true,
+      "detail": "{\"attr\":[\"68.7\",\"38.7\"],\"expected\":{\"lon\":68.71859466037301,\"lat\":38.65073684210527,\"total\":19,\"countries\":13}}"
+    },
+    {
+      "name": "broad-1440-dark: 自转模式由经度跨度决定（broad → orbit）",
+      "ok": true,
+      "detail": "{\"mode\":\"orbit\",\"span\":\"235.9\",\"amplitude\":\"35\"}"
+    },
+    {
+      "name": "broad-1440-dark: 球缘淡出阈值 = 0.25，标记形状语义挂到 DOM",
+      "ok": true,
+      "detail": "{\"limb\":\"0.25\",\"online\":\"blue-dot\",\"partial\":\"blue-ring\",\"offline\":\"red-dot\",\"count\":\"aggregate-badge-10px\"}"
+    },
+    {
+      "name": "broad-1440-dark: 球高 = 卡片高度 85–90%（0.85）",
+      "ok": true,
+      "detail": "{\"ratio\":0.85,\"card\":226}"
+    },
+    {
+      "name": "broad-1440-dark: 球上下留白 16–24px（16.95/16.95）",
+      "ok": true,
+      "detail": "{\"top\":16.95,\"bottom\":16.95}"
+    },
+    {
+      "name": "broad-1440-dark: 球不再撑高卡片（stage 高度 = 0，卡片由内容决定）",
+      "ok": true,
+      "detail": "{\"stage\":{\"left\":1070,\"top\":194,\"right\":1396,\"bottom\":194,\"width\":326,\"height\":0},\"card\":{\"left\":44,\"top\":81,\"right\":1110,\"bottom\":307,\"width\":1066,\"height\":226}}"
+    },
+    {
+      "name": "broad-1440-dark: 页面无横向溢出",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "broad-1440-dark: 桌面迷你图高度 = 42px（四张一致）",
+      "ok": true,
+      "detail": "[{\"kind\":\"latency\",\"height\":42},{\"kind\":\"uptime\",\"height\":42},{\"kind\":\"rate\",\"height\":42},{\"kind\":\"traffic\",\"height\":42}]"
+    },
+    {
+      "name": "broad-1440-dark: 数值与迷你图间距 16–24px（空白落在数字与图之间）",
+      "ok": true,
+      "detail": "20"
+    },
+    {
+      "name": "broad-1440-dark: 最小量程已挂到迷你图（延迟 10ms / 速率 1MB/s / 流量 1GB）",
+      "ok": true,
+      "detail": "{\"latency\":10,\"uptime\":0,\"rate\":1000000,\"traffic\":1000000000}"
+    },
+    {
+      "name": "broad-1440-dark: 地区行贴底，卡片底部无新空白（≤1px）",
+      "ok": true,
+      "detail": "{\"card\":{\"left\":44,\"top\":81,\"right\":1110,\"bottom\":307,\"width\":1066,\"height\":226},\"region\":{\"left\":60,\"top\":261,\"right\":1062,\"bottom\":291,\"width\":1002,\"height\":30},\"padding\":16}"
+    },
+    {
+      "name": "broad-1440-dark: 多地区保留 4px 分段条",
+      "ok": true,
+      "detail": "{\"bar\":true,\"single\":false}"
+    },
+    {
+      "name": "broad-1440-dark: 在线计数点不是绿色（走 muted-foreground，不走 success/warning）",
+      "ok": true,
+      "detail": "{\"dot\":\"oklch(0.7 0.015 285)\",\"class\":\"size-1.5 shrink-0 rounded-full bg-muted-foreground\",\"success\":\"#10b981\",\"muted\":\"oklch(70% .015 285)\"}"
+    },
+    {
+      "name": "broad-1440-dark: 密集国家触发碰撞偏移（runtime 计数 >0）",
+      "ok": true,
+      "detail": "11"
+    },
+    {
+      "name": "broad-1440-dark: aggregate-offline 聚合 tooltip 可展开（CN）",
+      "ok": true,
+      "detail": "CN"
+    },
+    {
+      "name": "broad-1440-dark: aggregate-offline tooltip 贴在被悬停的标记附近（不是被 clamp 到球右缘）",
+      "ok": true,
+      "detail": "{\"hit\":[1268.6029775988363,181.61338402460672],\"box\":{\"x\":1150.2734375,\"y\":195.453125,\"width\":165.453125,\"height\":125.53125}}"
+    },
+    {
+      "name": "broad-1440-dark: aggregate-degraded 聚合 tooltip 可展开（JP）",
+      "ok": true,
+      "detail": "JP"
+    },
+    {
+      "name": "broad-1440-dark: aggregate-degraded tooltip 贴在被悬停的标记附近（不是被 clamp 到球右缘）",
+      "ok": true,
+      "detail": "{\"hit\":[1306.6380776165126,181.35405698448932],\"box\":{\"x\":1150.2734375,\"y\":195.265625,\"width\":165.453125,\"height\":125.53125}}"
+    },
+    {
+      "name": "asia-390-light: 使用 Fibonacci 球面取点，陆地点约 6800",
+      "ok": true,
+      "detail": "{\"sampling\":\"fibonacci\",\"samples\":\"6819\",\"candidates\":\"21880\"}"
+    },
+    {
+      "name": "asia-390-light: 初始视角对准节点质心（经度 / 纬度误差 ≤0.1°）",
+      "ok": true,
+      "detail": "{\"attr\":[\"117.1\",\"28\"],\"expected\":{\"lon\":117.12004037889096,\"lat\":27.954,\"total\":10,\"countries\":5}}"
+    },
+    {
+      "name": "asia-390-light: 自转模式由经度跨度决定（asia → sway）",
+      "ok": true,
+      "detail": "{\"mode\":\"sway\",\"span\":\"33\",\"amplitude\":\"35\"}"
+    },
+    {
+      "name": "asia-390-light: 球缘淡出阈值 = 0.25，标记形状语义挂到 DOM",
+      "ok": true,
+      "detail": "{\"limb\":\"0.25\",\"online\":\"blue-dot\",\"partial\":\"blue-ring\",\"offline\":\"red-dot\",\"count\":\"aggregate-badge-10px\"}"
+    },
+    {
+      "name": "asia-390-light: 390 迷你图高度 = 24px（四张一致）",
+      "ok": true,
+      "detail": "[{\"kind\":\"latency\",\"height\":24},{\"kind\":\"uptime\",\"height\":24},{\"kind\":\"rate\",\"height\":24},{\"kind\":\"traffic\",\"height\":24}]"
+    },
+    {
+      "name": "asia-390-light: 单一地区隐藏进度条，改为一行文字",
+      "ok": true,
+      "detail": "{\"bar\":false,\"text\":\"亚洲 8/10 · 2 离线 · 2 降级\"}"
+    },
+    {
+      "name": "asia-390-light: 地区分布（12px）与单地区文本 top / 基线差 ≤1px",
+      "ok": true,
+      "detail": "{\"title\":[464,476,12],\"single\":[464,476,12],\"topDiff\":0}"
+    },
+    {
+      "name": "asia-390-light: `?` 与单地区文本同一中线（中心差 ≤1px）",
+      "ok": true,
+      "detail": "{\"hintCenter\":470,\"lineCenter\":470}"
+    },
+    {
+      "name": "asia-390-light: 名称 ↔ 计数 ↔ 分隔点间距 6–8px 且一致",
+      "ok": true,
+      "detail": "{\"nameCount\":6,\"countSep\":6,\"sepNote\":6}"
+    },
+    {
+      "name": "asia-390-light: 在线计数点不是绿色（走 muted-foreground，不走 success/warning）",
+      "ok": true,
+      "detail": "{\"dot\":\"oklch(0.52 0.035 265.1)\",\"class\":\"size-1.5 shrink-0 rounded-full bg-muted-foreground\",\"success\":\"#10b981\",\"muted\":\"oklch(52% .035 265.1)\"}"
+    },
+    {
+      "name": "asia-390-light: aggregate-offline 聚合 tooltip 可展开（CN）",
+      "ok": true,
+      "detail": "CN"
+    },
+    {
+      "name": "asia-390-light: aggregate-offline tooltip 贴在被悬停的标记附近（不是被 clamp 到球右缘）",
+      "ok": true,
+      "detail": "{\"hit\":[162.5007461532574,591.9129356353492],\"box\":{\"x\":112.2734375,\"y\":605.8125,\"width\":165.453125,\"height\":125.53125}}"
+    },
+    {
+      "name": "asia-390-light: aggregate-degraded 聚合 tooltip 可展开（JP）",
+      "ok": true,
+      "detail": "JP"
+    },
+    {
+      "name": "asia-390-light: aggregate-degraded tooltip 贴在被悬停的标记附近（不是被 clamp 到球右缘）",
+      "ok": true,
+      "detail": "{\"hit\":[204.2343597434367,605.8843258047003],\"box\":{\"x\":112.2734375,\"y\":619.8125,\"width\":165.453125,\"height\":125.53125}}"
+    },
+    {
+      "name": "broad-390-light: 使用 Fibonacci 球面取点，陆地点约 6800",
+      "ok": true,
+      "detail": "{\"sampling\":\"fibonacci\",\"samples\":\"6819\",\"candidates\":\"21880\"}"
+    },
+    {
+      "name": "broad-390-light: 初始视角对准节点质心（经度 / 纬度误差 ≤0.1°）",
+      "ok": true,
+      "detail": "{\"attr\":[\"68.7\",\"38.7\"],\"expected\":{\"lon\":68.71859466037301,\"lat\":38.65073684210527,\"total\":19,\"countries\":13}}"
+    },
+    {
+      "name": "broad-390-light: 自转模式由经度跨度决定（broad → orbit）",
+      "ok": true,
+      "detail": "{\"mode\":\"orbit\",\"span\":\"235.9\",\"amplitude\":\"35\"}"
+    },
+    {
+      "name": "broad-390-light: 球缘淡出阈值 = 0.25，标记形状语义挂到 DOM",
+      "ok": true,
+      "detail": "{\"limb\":\"0.25\",\"online\":\"blue-dot\",\"partial\":\"blue-ring\",\"offline\":\"red-dot\",\"count\":\"aggregate-badge-10px\"}"
+    },
+    {
+      "name": "broad-390-light: 390 迷你图高度 = 24px（四张一致）",
+      "ok": true,
+      "detail": "[{\"kind\":\"latency\",\"height\":24},{\"kind\":\"uptime\",\"height\":24},{\"kind\":\"rate\",\"height\":24},{\"kind\":\"traffic\",\"height\":24}]"
+    },
+    {
+      "name": "broad-390-light: 多地区保留 4px 分段条",
+      "ok": true,
+      "detail": "{\"bar\":true,\"single\":false}"
+    },
+    {
+      "name": "broad-390-light: 在线计数点不是绿色（走 muted-foreground，不走 success/warning）",
+      "ok": true,
+      "detail": "{\"dot\":\"oklch(0.52 0.035 265.1)\",\"class\":\"size-1.5 shrink-0 rounded-full bg-muted-foreground\",\"success\":\"#10b981\",\"muted\":\"oklch(52% .035 265.1)\"}"
+    },
+    {
+      "name": "broad-390-light: 密集国家触发碰撞偏移（runtime 计数 >0）",
+      "ok": true,
+      "detail": "11"
+    },
+    {
+      "name": "broad-390-light: aggregate-offline 聚合 tooltip 可展开（CN）",
+      "ok": true,
+      "detail": "CN"
+    },
+    {
+      "name": "broad-390-light: aggregate-offline tooltip 贴在被悬停的标记附近（不是被 clamp 到球右缘）",
+      "ok": true,
+      "detail": "{\"hit\":[233.3562128535635,627.4361042464317],\"box\":{\"x\":112.2734375,\"y\":490,\"width\":165.453125,\"height\":125.53125}}"
+    },
+    {
+      "name": "broad-390-light: aggregate-degraded 聚合 tooltip 可展开（JP）",
+      "ok": true,
+      "detail": "JP"
+    },
+    {
+      "name": "broad-390-light: aggregate-degraded tooltip 贴在被悬停的标记附近（不是被 clamp 到球右缘）",
+      "ok": true,
+      "detail": "{\"hit\":[268.64369889300104,618.5506183748764],\"box\":{\"x\":112.2734375,\"y\":632.390625,\"width\":165.453125,\"height\":125.53125}}"
+    },
+    {
+      "name": "asia-390-dark: 使用 Fibonacci 球面取点，陆地点约 6800",
+      "ok": true,
+      "detail": "{\"sampling\":\"fibonacci\",\"samples\":\"6819\",\"candidates\":\"21880\"}"
+    },
+    {
+      "name": "asia-390-dark: 初始视角对准节点质心（经度 / 纬度误差 ≤0.1°）",
+      "ok": true,
+      "detail": "{\"attr\":[\"117.1\",\"28\"],\"expected\":{\"lon\":117.12004037889096,\"lat\":27.954,\"total\":10,\"countries\":5}}"
+    },
+    {
+      "name": "asia-390-dark: 自转模式由经度跨度决定（asia → sway）",
+      "ok": true,
+      "detail": "{\"mode\":\"sway\",\"span\":\"33\",\"amplitude\":\"35\"}"
+    },
+    {
+      "name": "asia-390-dark: 球缘淡出阈值 = 0.25，标记形状语义挂到 DOM",
+      "ok": true,
+      "detail": "{\"limb\":\"0.25\",\"online\":\"blue-dot\",\"partial\":\"blue-ring\",\"offline\":\"red-dot\",\"count\":\"aggregate-badge-10px\"}"
+    },
+    {
+      "name": "asia-390-dark: 390 迷你图高度 = 24px（四张一致）",
+      "ok": true,
+      "detail": "[{\"kind\":\"latency\",\"height\":24},{\"kind\":\"uptime\",\"height\":24},{\"kind\":\"rate\",\"height\":24},{\"kind\":\"traffic\",\"height\":24}]"
+    },
+    {
+      "name": "asia-390-dark: 单一地区隐藏进度条，改为一行文字",
+      "ok": true,
+      "detail": "{\"bar\":false,\"text\":\"亚洲 8/10 · 2 离线 · 2 降级\"}"
+    },
+    {
+      "name": "asia-390-dark: 地区分布（12px）与单地区文本 top / 基线差 ≤1px",
+      "ok": true,
+      "detail": "{\"title\":[464,476,12],\"single\":[464,476,12],\"topDiff\":0}"
+    },
+    {
+      "name": "asia-390-dark: `?` 与单地区文本同一中线（中心差 ≤1px）",
+      "ok": true,
+      "detail": "{\"hintCenter\":470,\"lineCenter\":470}"
+    },
+    {
+      "name": "asia-390-dark: 名称 ↔ 计数 ↔ 分隔点间距 6–8px 且一致",
+      "ok": true,
+      "detail": "{\"nameCount\":6,\"countSep\":6,\"sepNote\":6}"
+    },
+    {
+      "name": "asia-390-dark: 在线计数点不是绿色（走 muted-foreground，不走 success/warning）",
+      "ok": true,
+      "detail": "{\"dot\":\"oklch(0.7 0.015 285)\",\"class\":\"size-1.5 shrink-0 rounded-full bg-muted-foreground\",\"success\":\"#10b981\",\"muted\":\"oklch(70% .015 285)\"}"
+    },
+    {
+      "name": "asia-390-dark: aggregate-offline 聚合 tooltip 可展开（CN）",
+      "ok": true,
+      "detail": "CN"
+    },
+    {
+      "name": "asia-390-dark: aggregate-offline tooltip 贴在被悬停的标记附近（不是被 clamp 到球右缘）",
+      "ok": true,
+      "detail": "{\"hit\":[161.24009758714726,591.6414707947828],\"box\":{\"x\":112.2734375,\"y\":605.53125,\"width\":165.453125,\"height\":125.53125}}"
+    },
+    {
+      "name": "asia-390-dark: aggregate-degraded 聚合 tooltip 可展开（JP）",
+      "ok": true,
+      "detail": "JP"
+    },
+    {
+      "name": "asia-390-dark: aggregate-degraded tooltip 贴在被悬停的标记附近（不是被 clamp 到球右缘）",
+      "ok": true,
+      "detail": "{\"hit\":[202.7640113411808,605.9539731730229],\"box\":{\"x\":112.2734375,\"y\":619.875,\"width\":165.453125,\"height\":125.53125}}"
+    },
+    {
+      "name": "broad-390-dark: 使用 Fibonacci 球面取点，陆地点约 6800",
+      "ok": true,
+      "detail": "{\"sampling\":\"fibonacci\",\"samples\":\"6819\",\"candidates\":\"21880\"}"
+    },
+    {
+      "name": "broad-390-dark: 初始视角对准节点质心（经度 / 纬度误差 ≤0.1°）",
+      "ok": true,
+      "detail": "{\"attr\":[\"68.7\",\"38.7\"],\"expected\":{\"lon\":68.71859466037301,\"lat\":38.65073684210527,\"total\":19,\"countries\":13}}"
+    },
+    {
+      "name": "broad-390-dark: 自转模式由经度跨度决定（broad → orbit）",
+      "ok": true,
+      "detail": "{\"mode\":\"orbit\",\"span\":\"235.9\",\"amplitude\":\"35\"}"
+    },
+    {
+      "name": "broad-390-dark: 球缘淡出阈值 = 0.25，标记形状语义挂到 DOM",
+      "ok": true,
+      "detail": "{\"limb\":\"0.25\",\"online\":\"blue-dot\",\"partial\":\"blue-ring\",\"offline\":\"red-dot\",\"count\":\"aggregate-badge-10px\"}"
+    },
+    {
+      "name": "broad-390-dark: 390 迷你图高度 = 24px（四张一致）",
+      "ok": true,
+      "detail": "[{\"kind\":\"latency\",\"height\":24},{\"kind\":\"uptime\",\"height\":24},{\"kind\":\"rate\",\"height\":24},{\"kind\":\"traffic\",\"height\":24}]"
+    },
+    {
+      "name": "broad-390-dark: 多地区保留 4px 分段条",
+      "ok": true,
+      "detail": "{\"bar\":true,\"single\":false}"
+    },
+    {
+      "name": "broad-390-dark: 在线计数点不是绿色（走 muted-foreground，不走 success/warning）",
+      "ok": true,
+      "detail": "{\"dot\":\"oklch(0.7 0.015 285)\",\"class\":\"size-1.5 shrink-0 rounded-full bg-muted-foreground\",\"success\":\"#10b981\",\"muted\":\"oklch(70% .015 285)\"}"
+    },
+    {
+      "name": "broad-390-dark: 密集国家触发碰撞偏移（runtime 计数 >0）",
+      "ok": true,
+      "detail": "11"
+    },
+    {
+      "name": "broad-390-dark: aggregate-offline 聚合 tooltip 可展开（CN）",
+      "ok": true,
+      "detail": "CN"
+    },
+    {
+      "name": "broad-390-dark: aggregate-offline tooltip 贴在被悬停的标记附近（不是被 clamp 到球右缘）",
+      "ok": true,
+      "detail": "{\"hit\":[233.3562128535635,627.4361042464317],\"box\":{\"x\":112.2734375,\"y\":489.71875,\"width\":165.453125,\"height\":125.53125}}"
+    },
+    {
+      "name": "broad-390-dark: aggregate-degraded 聚合 tooltip 可展开（JP）",
+      "ok": true,
+      "detail": "JP"
+    },
+    {
+      "name": "broad-390-dark: aggregate-degraded tooltip 贴在被悬停的标记附近（不是被 clamp 到球右缘）",
+      "ok": true,
+      "detail": "{\"hit\":[269.51876418651676,617.712002032529],\"box\":{\"x\":112.2734375,\"y\":631.78125,\"width\":165.453125,\"height\":125.53125}}"
+    },
+    {
+      "name": "reduced-motion：初始 yaw 对准节点质心（误差 ≤1°）",
+      "ok": true,
+      "detail": "{\"actualRotation\":117,\"expectedRotation\":117.12004037889096}"
+    },
+    {
+      "name": "reduced-motion：关闭红色呼吸脉冲（data-globe-marker-pulse=off）",
+      "ok": true,
+      "detail": "off"
+    },
+    {
+      "name": "reduced-motion：pitch = 质心纬度 − 18°（误差 ≤0.6°）",
+      "ok": true,
+      "detail": "{\"pitch\":\"10\",\"lat\":27.954}"
+    },
+    {
+      "name": "摆动运行读数：始终在质心 ±35° 内",
+      "ok": true,
+      "detail": "{\"center\":117.12004037889096,\"min\":126,\"max\":152}"
+    },
+    {
+      "name": "摆动运行读数：6s 内角度变化 ≥8°（不是静止）",
+      "ok": true,
+      "detail": "{\"min\":126,\"max\":152}"
+    }
+  ],
+  "metrics": {
+    "asia-1440-light": {
+      "sparklines": [
+        {
+          "kind": "latency",
+          "height": 42
+        },
+        {
+          "kind": "uptime",
+          "height": 42
+        },
+        {
+          "kind": "rate",
+          "height": 42
+        },
+        {
+          "kind": "traffic",
+          "height": 42
+        }
+      ],
+      "sparklineMinSpans": {
+        "latency": 10,
+        "uptime": 0,
+        "rate": 1000000,
+        "traffic": 1000000000
+      },
+      "card": {
+        "left": 44,
+        "top": 81,
+        "right": 1110,
+        "bottom": 297,
+        "width": 1066,
+        "height": 216
+      },
+      "hero": {
+        "left": 44,
+        "top": 81,
+        "right": 1396,
+        "bottom": 297,
+        "width": 1352,
+        "height": 216
+      },
+      "stage": {
+        "left": 1070,
+        "top": 189,
+        "right": 1396,
+        "bottom": 189,
+        "width": 326,
+        "height": 0
+      },
+      "frame": {
+        "left": 1141.2,
+        "top": 97.2,
+        "right": 1324.8,
+        "bottom": 280.8,
+        "width": 183.59,
+        "height": 183.59
+      },
+      "globe": {
+        "left": 1141.2,
+        "top": 97.2,
+        "right": 1324.8,
+        "bottom": 280.8,
+        "width": 183.59,
+        "height": 183.59
+      },
+      "region": {
+        "left": 60,
+        "top": 261,
+        "right": 1062,
+        "bottom": 281,
+        "width": 1002,
+        "height": 20
+      },
+      "chartGap": 20,
+      "cardPaddingBottom": 16,
+      "regionBar": false,
+      "single": true,
+      "singleText": "亚洲 8/10 · 2 离线 · 2 降级",
+      "regionTitle": {
+        "left": 60,
+        "top": 267,
+        "right": 108,
+        "bottom": 279,
+        "width": 48,
+        "height": 12
+      },
+      "regionHint": {
+        "left": 1038,
+        "top": 261,
+        "right": 1062,
+        "bottom": 285,
+        "width": 24,
+        "height": 24
+      },
+      "regionSingle": {
+        "left": 120,
+        "top": 267,
+        "right": 1026,
+        "bottom": 279,
+        "width": 906,
+        "height": 12
+      },
+      "singleName": {
+        "left": 120,
+        "top": 267,
+        "right": 144,
+        "bottom": 279,
+        "width": 24,
+        "height": 12
+      },
+      "singleCount": {
+        "left": 150,
+        "top": 267,
+        "right": 177.38,
+        "bottom": 279,
+        "width": 27.38,
+        "height": 12
+      },
+      "singleSeps": [
+        {
+          "left": 183.38,
+          "top": 267,
+          "right": 185.8,
+          "bottom": 279,
+          "width": 2.42,
+          "height": 12
+        },
+        {
+          "left": 232,
+          "top": 267,
+          "right": 234.42,
+          "bottom": 279,
+          "width": 2.42,
+          "height": 12
+        }
+      ],
+      "singleOfflineNote": {
+        "left": 191.8,
+        "top": 267,
+        "right": 226,
+        "bottom": 279,
+        "width": 34.2,
+        "height": 12
+      },
+      "singleDegradedNote": {
+        "left": 240.42,
+        "top": 267,
+        "right": 274.63,
+        "bottom": 279,
+        "width": 34.2,
+        "height": 12
+      },
+      "attrs": {
+        "nodeGlobe": "true",
+        "globeMode": "spin",
+        "globeAuto": "spinning",
+        "globeDragging": "false",
+        "globePitchLimit": "35",
+        "globeFocusDimAlpha": "0.45",
+        "globeFocusMs": "600",
+        "globeInertiaWindowMs": "100",
+        "globeInertiaMaxMs": "600",
+        "globeInertiaDecay": "0.94",
+        "globeInertiaMinSpeed": "0.05",
+        "globeRotationSpeed": "0.08",
+        "globeRotationPeriod": "78.5",
+        "globeFacing": "117.1",
+        "globeCentroidLon": "117.1",
+        "globeCentroidLat": "28",
+        "globeSpanDeg": "33",
+        "globeSpinMode": "sway",
+        "globeSwaySpanDeg": "120",
+        "globeSwayAmplitudeDeg": "35",
+        "globeSwayPeriodMs": "24000",
+        "globeSampling": "fibonacci",
+        "globeLandCandidates": "21880",
+        "globeLandSamples": "6819",
+        "globeCountryCount": "234",
+        "globeCountryAssigned": "6819",
+        "globeCountryMs": "37.3",
+        "globeTiltDeg": "18",
+        "globeDotAlpha": "0.7",
+        "globeDotEdgeAlpha": "0.25",
+        "globeDotAlphaDark": "0.9",
+        "globeDotEdgeAlphaDark": "0.5",
+        "globeDotEdgeScale": "0.55",
+        "globeLightStrength": "0.16",
+        "globeMarkerRadiusMin": "3.5",
+        "globeMarkerRadiusMax": "4.5",
+        "globeMarkerEdgeScale": "0.7",
+        "globeMarkerAggregateFont": "10",
+        "globeMarkerPulse": "offline-only",
+        "globeResumeMs": "3000",
+        "globeNodes": "5",
+        "globeAggregated": "3",
+        "globeNodeShapeOnline": "blue-dot",
+        "globeNodeShapePartial": "blue-ring",
+        "globeNodeShapeOffline": "red-dot",
+        "globeNodeCount": "aggregate-badge-10px",
+        "globeMarkerLimbCos": "0.25",
+        "globeMarkerCollisionDistance": "26",
+        "globeMarkerCollisionMaxOffset": "10",
+        "globeStatusOnline": "2",
+        "globeStatusPartial": "2",
+        "globeStatusOffline": "1",
+        "globeHover": "false",
+        "globeRotation": "125",
+        "globePitch": "10",
+        "globeTween": "false",
+        "globeInertia": "false",
+        "globeInertiaVelocity": "0",
+        "globeSwayPhase": "12.5",
+        "globeMarkerCollisions": "2"
+      },
+      "onlineDotColor": "oklch(0.52 0.035 265.1)",
+      "onlineDotClass": "size-1.5 shrink-0 rounded-full bg-muted-foreground",
+      "successFill": "#10b981",
+      "mutedForeground": "oklch(52% .035 265.1)",
+      "overflow": 0,
+      "frameRatio": 0.85,
+      "frameMargins": {
+        "top": 16.2,
+        "bottom": 16.2
+      }
+    },
+    "broad-1440-light": {
+      "sparklines": [
+        {
+          "kind": "latency",
+          "height": 42
+        },
+        {
+          "kind": "uptime",
+          "height": 42
+        },
+        {
+          "kind": "rate",
+          "height": 42
+        },
+        {
+          "kind": "traffic",
+          "height": 42
+        }
+      ],
+      "sparklineMinSpans": {
+        "latency": 10,
+        "uptime": 0,
+        "rate": 1000000,
+        "traffic": 1000000000
+      },
+      "card": {
+        "left": 44,
+        "top": 81,
+        "right": 1110,
+        "bottom": 307,
+        "width": 1066,
+        "height": 226
+      },
+      "hero": {
+        "left": 44,
+        "top": 81,
+        "right": 1396,
+        "bottom": 307,
+        "width": 1352,
+        "height": 226
+      },
+      "stage": {
+        "left": 1070,
+        "top": 194,
+        "right": 1396,
+        "bottom": 194,
+        "width": 326,
+        "height": 0
+      },
+      "frame": {
+        "left": 1136.95,
+        "top": 97.95,
+        "right": 1329.05,
+        "bottom": 290.05,
+        "width": 192.09,
+        "height": 192.09
+      },
+      "globe": {
+        "left": 1136.95,
+        "top": 97.95,
+        "right": 1329.05,
+        "bottom": 290.05,
+        "width": 192.09,
+        "height": 192.09
+      },
+      "region": {
+        "left": 60,
+        "top": 261,
+        "right": 1062,
+        "bottom": 291,
+        "width": 1002,
+        "height": 30
+      },
+      "chartGap": 20,
+      "cardPaddingBottom": 16,
+      "regionBar": true,
+      "single": false,
+      "singleText": null,
+      "regionTitle": {
+        "left": 60,
+        "top": 267,
+        "right": 108,
+        "bottom": 279,
+        "width": 48,
+        "height": 12
+      },
+      "regionHint": {
+        "left": 1038,
+        "top": 261,
+        "right": 1062,
+        "bottom": 285,
+        "width": 24,
+        "height": 24
+      },
+      "regionSingle": null,
+      "singleName": null,
+      "singleCount": null,
+      "singleSeps": [],
+      "singleOfflineNote": null,
+      "singleDegradedNote": null,
+      "attrs": {
+        "nodeGlobe": "true",
+        "globeMode": "spin",
+        "globeAuto": "spinning",
+        "globeDragging": "false",
+        "globePitchLimit": "35",
+        "globeFocusDimAlpha": "0.45",
+        "globeFocusMs": "600",
+        "globeInertiaWindowMs": "100",
+        "globeInertiaMaxMs": "600",
+        "globeInertiaDecay": "0.94",
+        "globeInertiaMinSpeed": "0.05",
+        "globeRotationSpeed": "0.08",
+        "globeRotationPeriod": "78.5",
+        "globeFacing": "68.7",
+        "globeCentroidLon": "68.7",
+        "globeCentroidLat": "38.7",
+        "globeSpanDeg": "235.9",
+        "globeSpinMode": "orbit",
+        "globeSwaySpanDeg": "120",
+        "globeSwayAmplitudeDeg": "35",
+        "globeSwayPeriodMs": "24000",
+        "globeSampling": "fibonacci",
+        "globeLandCandidates": "21880",
+        "globeLandSamples": "6819",
+        "globeCountryCount": "234",
+        "globeCountryAssigned": "6819",
+        "globeCountryMs": "16.7",
+        "globeTiltDeg": "18",
+        "globeDotAlpha": "0.7",
+        "globeDotEdgeAlpha": "0.25",
+        "globeDotAlphaDark": "0.9",
+        "globeDotEdgeAlphaDark": "0.5",
+        "globeDotEdgeScale": "0.55",
+        "globeLightStrength": "0.16",
+        "globeMarkerRadiusMin": "3.5",
+        "globeMarkerRadiusMax": "4.5",
+        "globeMarkerEdgeScale": "0.7",
+        "globeMarkerAggregateFont": "10",
+        "globeMarkerPulse": "offline-only",
+        "globeResumeMs": "3000",
+        "globeNodes": "13",
+        "globeAggregated": "4",
+        "globeNodeShapeOnline": "blue-dot",
+        "globeNodeShapePartial": "blue-ring",
+        "globeNodeShapeOffline": "red-dot",
+        "globeNodeCount": "aggregate-badge-10px",
+        "globeMarkerLimbCos": "0.25",
+        "globeMarkerCollisionDistance": "26",
+        "globeMarkerCollisionMaxOffset": "10",
+        "globeStatusOnline": "8",
+        "globeStatusPartial": "3",
+        "globeStatusOffline": "2",
+        "globeHover": "false",
+        "globeRotation": "73",
+        "globePitch": "20.7",
+        "globeTween": "false",
+        "globeInertia": "false",
+        "globeInertiaVelocity": "0",
+        "globeSwayPhase": "",
+        "globeMarkerCollisions": "11"
+      },
+      "onlineDotColor": "oklch(0.52 0.035 265.1)",
+      "onlineDotClass": "size-1.5 shrink-0 rounded-full bg-muted-foreground",
+      "successFill": "#10b981",
+      "mutedForeground": "oklch(52% .035 265.1)",
+      "overflow": 0,
+      "frameRatio": 0.85,
+      "frameMargins": {
+        "top": 16.95,
+        "bottom": 16.95
+      }
+    },
+    "asia-1440-dark": {
+      "sparklines": [
+        {
+          "kind": "latency",
+          "height": 42
+        },
+        {
+          "kind": "uptime",
+          "height": 42
+        },
+        {
+          "kind": "rate",
+          "height": 42
+        },
+        {
+          "kind": "traffic",
+          "height": 42
+        }
+      ],
+      "sparklineMinSpans": {
+        "latency": 10,
+        "uptime": 0,
+        "rate": 1000000,
+        "traffic": 1000000000
+      },
+      "card": {
+        "left": 44,
+        "top": 81,
+        "right": 1110,
+        "bottom": 297,
+        "width": 1066,
+        "height": 216
+      },
+      "hero": {
+        "left": 44,
+        "top": 81,
+        "right": 1396,
+        "bottom": 297,
+        "width": 1352,
+        "height": 216
+      },
+      "stage": {
+        "left": 1070,
+        "top": 189,
+        "right": 1396,
+        "bottom": 189,
+        "width": 326,
+        "height": 0
+      },
+      "frame": {
+        "left": 1141.2,
+        "top": 97.2,
+        "right": 1324.8,
+        "bottom": 280.8,
+        "width": 183.59,
+        "height": 183.59
+      },
+      "globe": {
+        "left": 1141.2,
+        "top": 97.2,
+        "right": 1324.8,
+        "bottom": 280.8,
+        "width": 183.59,
+        "height": 183.59
+      },
+      "region": {
+        "left": 60,
+        "top": 261,
+        "right": 1062,
+        "bottom": 281,
+        "width": 1002,
+        "height": 20
+      },
+      "chartGap": 20,
+      "cardPaddingBottom": 16,
+      "regionBar": false,
+      "single": true,
+      "singleText": "亚洲 8/10 · 2 离线 · 2 降级",
+      "regionTitle": {
+        "left": 60,
+        "top": 267,
+        "right": 108,
+        "bottom": 279,
+        "width": 48,
+        "height": 12
+      },
+      "regionHint": {
+        "left": 1038,
+        "top": 261,
+        "right": 1062,
+        "bottom": 285,
+        "width": 24,
+        "height": 24
+      },
+      "regionSingle": {
+        "left": 120,
+        "top": 267,
+        "right": 1026,
+        "bottom": 279,
+        "width": 906,
+        "height": 12
+      },
+      "singleName": {
+        "left": 120,
+        "top": 267,
+        "right": 144,
+        "bottom": 279,
+        "width": 24,
+        "height": 12
+      },
+      "singleCount": {
+        "left": 150,
+        "top": 267,
+        "right": 177.38,
+        "bottom": 279,
+        "width": 27.38,
+        "height": 12
+      },
+      "singleSeps": [
+        {
+          "left": 183.38,
+          "top": 267,
+          "right": 185.8,
+          "bottom": 279,
+          "width": 2.42,
+          "height": 12
+        },
+        {
+          "left": 232,
+          "top": 267,
+          "right": 234.42,
+          "bottom": 279,
+          "width": 2.42,
+          "height": 12
+        }
+      ],
+      "singleOfflineNote": {
+        "left": 191.8,
+        "top": 267,
+        "right": 226,
+        "bottom": 279,
+        "width": 34.2,
+        "height": 12
+      },
+      "singleDegradedNote": {
+        "left": 240.42,
+        "top": 267,
+        "right": 274.63,
+        "bottom": 279,
+        "width": 34.2,
+        "height": 12
+      },
+      "attrs": {
+        "nodeGlobe": "true",
+        "globeMode": "spin",
+        "globeAuto": "spinning",
+        "globeDragging": "false",
+        "globePitchLimit": "35",
+        "globeFocusDimAlpha": "0.45",
+        "globeFocusMs": "600",
+        "globeInertiaWindowMs": "100",
+        "globeInertiaMaxMs": "600",
+        "globeInertiaDecay": "0.94",
+        "globeInertiaMinSpeed": "0.05",
+        "globeRotationSpeed": "0.08",
+        "globeRotationPeriod": "78.5",
+        "globeFacing": "117.1",
+        "globeCentroidLon": "117.1",
+        "globeCentroidLat": "28",
+        "globeSpanDeg": "33",
+        "globeSpinMode": "sway",
+        "globeSwaySpanDeg": "120",
+        "globeSwayAmplitudeDeg": "35",
+        "globeSwayPeriodMs": "24000",
+        "globeSampling": "fibonacci",
+        "globeLandCandidates": "21880",
+        "globeLandSamples": "6819",
+        "globeCountryCount": "234",
+        "globeCountryAssigned": "6819",
+        "globeCountryMs": "27",
+        "globeTiltDeg": "18",
+        "globeDotAlpha": "0.7",
+        "globeDotEdgeAlpha": "0.25",
+        "globeDotAlphaDark": "0.9",
+        "globeDotEdgeAlphaDark": "0.5",
+        "globeDotEdgeScale": "0.55",
+        "globeLightStrength": "0.16",
+        "globeMarkerRadiusMin": "3.5",
+        "globeMarkerRadiusMax": "4.5",
+        "globeMarkerEdgeScale": "0.7",
+        "globeMarkerAggregateFont": "10",
+        "globeMarkerPulse": "offline-only",
+        "globeResumeMs": "3000",
+        "globeNodes": "5",
+        "globeAggregated": "3",
+        "globeNodeShapeOnline": "blue-dot",
+        "globeNodeShapePartial": "blue-ring",
+        "globeNodeShapeOffline": "red-dot",
+        "globeNodeCount": "aggregate-badge-10px",
+        "globeMarkerLimbCos": "0.25",
+        "globeMarkerCollisionDistance": "26",
+        "globeMarkerCollisionMaxOffset": "10",
+        "globeStatusOnline": "2",
+        "globeStatusPartial": "2",
+        "globeStatusOffline": "1",
+        "globeHover": "false",
+        "globeRotation": "124",
+        "globePitch": "10",
+        "globeTween": "false",
+        "globeInertia": "false",
+        "globeInertiaVelocity": "0",
+        "globeSwayPhase": "12",
+        "globeMarkerCollisions": "2"
+      },
+      "onlineDotColor": "oklch(0.7 0.015 285)",
+      "onlineDotClass": "size-1.5 shrink-0 rounded-full bg-muted-foreground",
+      "successFill": "#10b981",
+      "mutedForeground": "oklch(70% .015 285)",
+      "overflow": 0,
+      "frameRatio": 0.85,
+      "frameMargins": {
+        "top": 16.2,
+        "bottom": 16.2
+      }
+    },
+    "broad-1440-dark": {
+      "sparklines": [
+        {
+          "kind": "latency",
+          "height": 42
+        },
+        {
+          "kind": "uptime",
+          "height": 42
+        },
+        {
+          "kind": "rate",
+          "height": 42
+        },
+        {
+          "kind": "traffic",
+          "height": 42
+        }
+      ],
+      "sparklineMinSpans": {
+        "latency": 10,
+        "uptime": 0,
+        "rate": 1000000,
+        "traffic": 1000000000
+      },
+      "card": {
+        "left": 44,
+        "top": 81,
+        "right": 1110,
+        "bottom": 307,
+        "width": 1066,
+        "height": 226
+      },
+      "hero": {
+        "left": 44,
+        "top": 81,
+        "right": 1396,
+        "bottom": 307,
+        "width": 1352,
+        "height": 226
+      },
+      "stage": {
+        "left": 1070,
+        "top": 194,
+        "right": 1396,
+        "bottom": 194,
+        "width": 326,
+        "height": 0
+      },
+      "frame": {
+        "left": 1136.95,
+        "top": 97.95,
+        "right": 1329.05,
+        "bottom": 290.05,
+        "width": 192.09,
+        "height": 192.09
+      },
+      "globe": {
+        "left": 1136.95,
+        "top": 97.95,
+        "right": 1329.05,
+        "bottom": 290.05,
+        "width": 192.09,
+        "height": 192.09
+      },
+      "region": {
+        "left": 60,
+        "top": 261,
+        "right": 1062,
+        "bottom": 291,
+        "width": 1002,
+        "height": 30
+      },
+      "chartGap": 20,
+      "cardPaddingBottom": 16,
+      "regionBar": true,
+      "single": false,
+      "singleText": null,
+      "regionTitle": {
+        "left": 60,
+        "top": 267,
+        "right": 108,
+        "bottom": 279,
+        "width": 48,
+        "height": 12
+      },
+      "regionHint": {
+        "left": 1038,
+        "top": 261,
+        "right": 1062,
+        "bottom": 285,
+        "width": 24,
+        "height": 24
+      },
+      "regionSingle": null,
+      "singleName": null,
+      "singleCount": null,
+      "singleSeps": [],
+      "singleOfflineNote": null,
+      "singleDegradedNote": null,
+      "attrs": {
+        "nodeGlobe": "true",
+        "globeMode": "spin",
+        "globeAuto": "spinning",
+        "globeDragging": "false",
+        "globePitchLimit": "35",
+        "globeFocusDimAlpha": "0.45",
+        "globeFocusMs": "600",
+        "globeInertiaWindowMs": "100",
+        "globeInertiaMaxMs": "600",
+        "globeInertiaDecay": "0.94",
+        "globeInertiaMinSpeed": "0.05",
+        "globeRotationSpeed": "0.08",
+        "globeRotationPeriod": "78.5",
+        "globeFacing": "68.7",
+        "globeCentroidLon": "68.7",
+        "globeCentroidLat": "38.7",
+        "globeSpanDeg": "235.9",
+        "globeSpinMode": "orbit",
+        "globeSwaySpanDeg": "120",
+        "globeSwayAmplitudeDeg": "35",
+        "globeSwayPeriodMs": "24000",
+        "globeSampling": "fibonacci",
+        "globeLandCandidates": "21880",
+        "globeLandSamples": "6819",
+        "globeCountryCount": "234",
+        "globeCountryAssigned": "6819",
+        "globeCountryMs": "22.4",
+        "globeTiltDeg": "18",
+        "globeDotAlpha": "0.7",
+        "globeDotEdgeAlpha": "0.25",
+        "globeDotAlphaDark": "0.9",
+        "globeDotEdgeAlphaDark": "0.5",
+        "globeDotEdgeScale": "0.55",
+        "globeLightStrength": "0.16",
+        "globeMarkerRadiusMin": "3.5",
+        "globeMarkerRadiusMax": "4.5",
+        "globeMarkerEdgeScale": "0.7",
+        "globeMarkerAggregateFont": "10",
+        "globeMarkerPulse": "offline-only",
+        "globeResumeMs": "3000",
+        "globeNodes": "13",
+        "globeAggregated": "4",
+        "globeNodeShapeOnline": "blue-dot",
+        "globeNodeShapePartial": "blue-ring",
+        "globeNodeShapeOffline": "red-dot",
+        "globeNodeCount": "aggregate-badge-10px",
+        "globeMarkerLimbCos": "0.25",
+        "globeMarkerCollisionDistance": "26",
+        "globeMarkerCollisionMaxOffset": "10",
+        "globeStatusOnline": "8",
+        "globeStatusPartial": "3",
+        "globeStatusOffline": "2",
+        "globeHover": "false",
+        "globeRotation": "73",
+        "globePitch": "20.7",
+        "globeTween": "false",
+        "globeInertia": "false",
+        "globeInertiaVelocity": "0",
+        "globeSwayPhase": "",
+        "globeMarkerCollisions": "11"
+      },
+      "onlineDotColor": "oklch(0.7 0.015 285)",
+      "onlineDotClass": "size-1.5 shrink-0 rounded-full bg-muted-foreground",
+      "successFill": "#10b981",
+      "mutedForeground": "oklch(70% .015 285)",
+      "overflow": 0,
+      "frameRatio": 0.85,
+      "frameMargins": {
+        "top": 16.95,
+        "bottom": 16.95
+      }
+    },
+    "asia-390-light": {
+      "sparklines": [
+        {
+          "kind": "latency",
+          "height": 24
+        },
+        {
+          "kind": "uptime",
+          "height": 24
+        },
+        {
+          "kind": "rate",
+          "height": 24
+        },
+        {
+          "kind": "traffic",
+          "height": 24
+        }
+      ],
+      "sparklineMinSpans": {
+        "latency": 10,
+        "uptime": 0,
+        "rate": 1000000,
+        "traffic": 1000000000
+      },
+      "card": {
+        "left": 16,
+        "top": 81,
+        "right": 374,
+        "bottom": 494,
+        "width": 358,
+        "height": 413
+      },
+      "hero": {
+        "left": 16,
+        "top": 81,
+        "right": 374,
+        "bottom": 710,
+        "width": 358,
+        "height": 629
+      },
+      "stage": {
+        "left": 16,
+        "top": 510,
+        "right": 374,
+        "bottom": 710,
+        "width": 358,
+        "height": 200
+      },
+      "frame": {
+        "left": 95,
+        "top": 510,
+        "right": 295,
+        "bottom": 710,
+        "width": 200,
+        "height": 200
+      },
+      "globe": {
+        "left": 95,
+        "top": 510,
+        "right": 295,
+        "bottom": 710,
+        "width": 200,
+        "height": 200
+      },
+      "region": {
+        "left": 32,
+        "top": 458,
+        "right": 358,
+        "bottom": 478,
+        "width": 326,
+        "height": 20
+      },
+      "chartGap": -32.5,
+      "cardPaddingBottom": 16,
+      "regionBar": false,
+      "single": true,
+      "singleText": "亚洲 8/10 · 2 离线 · 2 降级",
+      "regionTitle": {
+        "left": 32,
+        "top": 464,
+        "right": 80,
+        "bottom": 476,
+        "width": 48,
+        "height": 12
+      },
+      "regionHint": {
+        "left": 334,
+        "top": 458,
+        "right": 358,
+        "bottom": 482,
+        "width": 24,
+        "height": 24
+      },
+      "regionSingle": {
+        "left": 92,
+        "top": 464,
+        "right": 322,
+        "bottom": 476,
+        "width": 230,
+        "height": 12
+      },
+      "singleName": {
+        "left": 92,
+        "top": 464,
+        "right": 116,
+        "bottom": 476,
+        "width": 24,
+        "height": 12
+      },
+      "singleCount": {
+        "left": 122,
+        "top": 464,
+        "right": 149.38,
+        "bottom": 476,
+        "width": 27.38,
+        "height": 12
+      },
+      "singleSeps": [
+        {
+          "left": 155.38,
+          "top": 464,
+          "right": 157.8,
+          "bottom": 476,
+          "width": 2.42,
+          "height": 12
+        },
+        {
+          "left": 204,
+          "top": 464,
+          "right": 206.42,
+          "bottom": 476,
+          "width": 2.42,
+          "height": 12
+        }
+      ],
+      "singleOfflineNote": {
+        "left": 163.8,
+        "top": 464,
+        "right": 198,
+        "bottom": 476,
+        "width": 34.2,
+        "height": 12
+      },
+      "singleDegradedNote": {
+        "left": 212.42,
+        "top": 464,
+        "right": 246.63,
+        "bottom": 476,
+        "width": 34.2,
+        "height": 12
+      },
+      "attrs": {
+        "nodeGlobe": "true",
+        "globeMode": "spin",
+        "globeAuto": "spinning",
+        "globeDragging": "false",
+        "globePitchLimit": "35",
+        "globeFocusDimAlpha": "0.45",
+        "globeFocusMs": "600",
+        "globeInertiaWindowMs": "100",
+        "globeInertiaMaxMs": "600",
+        "globeInertiaDecay": "0.94",
+        "globeInertiaMinSpeed": "0.05",
+        "globeRotationSpeed": "0.08",
+        "globeRotationPeriod": "78.5",
+        "globeFacing": "117.1",
+        "globeCentroidLon": "117.1",
+        "globeCentroidLat": "28",
+        "globeSpanDeg": "33",
+        "globeSpinMode": "sway",
+        "globeSwaySpanDeg": "120",
+        "globeSwayAmplitudeDeg": "35",
+        "globeSwayPeriodMs": "24000",
+        "globeSampling": "fibonacci",
+        "globeLandCandidates": "21880",
+        "globeLandSamples": "6819",
+        "globeCountryCount": "234",
+        "globeCountryAssigned": "6819",
+        "globeCountryMs": "18.3",
+        "globeTiltDeg": "18",
+        "globeDotAlpha": "0.7",
+        "globeDotEdgeAlpha": "0.25",
+        "globeDotAlphaDark": "0.9",
+        "globeDotEdgeAlphaDark": "0.5",
+        "globeDotEdgeScale": "0.55",
+        "globeLightStrength": "0.16",
+        "globeMarkerRadiusMin": "3.5",
+        "globeMarkerRadiusMax": "4.5",
+        "globeMarkerEdgeScale": "0.7",
+        "globeMarkerAggregateFont": "10",
+        "globeMarkerPulse": "offline-only",
+        "globeResumeMs": "3000",
+        "globeNodes": "5",
+        "globeAggregated": "3",
+        "globeNodeShapeOnline": "blue-dot",
+        "globeNodeShapePartial": "blue-ring",
+        "globeNodeShapeOffline": "red-dot",
+        "globeNodeCount": "aggregate-badge-10px",
+        "globeMarkerLimbCos": "0.25",
+        "globeMarkerCollisionDistance": "26",
+        "globeMarkerCollisionMaxOffset": "10",
+        "globeStatusOnline": "2",
+        "globeStatusPartial": "2",
+        "globeStatusOffline": "1",
+        "globeHover": "false",
+        "globeRotation": "124",
+        "globePitch": "10",
+        "globeTween": "false",
+        "globeInertia": "false",
+        "globeInertiaVelocity": "0",
+        "globeSwayPhase": "11.8",
+        "globeMarkerCollisions": "2"
+      },
+      "onlineDotColor": "oklch(0.52 0.035 265.1)",
+      "onlineDotClass": "size-1.5 shrink-0 rounded-full bg-muted-foreground",
+      "successFill": "#10b981",
+      "mutedForeground": "oklch(52% .035 265.1)",
+      "overflow": 0,
+      "frameRatio": 0.4843,
+      "frameMargins": {
+        "top": 429,
+        "bottom": -216
+      }
+    },
+    "broad-390-light": {
+      "sparklines": [
+        {
+          "kind": "latency",
+          "height": 24
+        },
+        {
+          "kind": "uptime",
+          "height": 24
+        },
+        {
+          "kind": "rate",
+          "height": 24
+        },
+        {
+          "kind": "traffic",
+          "height": 24
+        }
+      ],
+      "sparklineMinSpans": {
+        "latency": 10,
+        "uptime": 0,
+        "rate": 1000000,
+        "traffic": 1000000000
+      },
+      "card": {
+        "left": 16,
+        "top": 81,
+        "right": 374,
+        "bottom": 514,
+        "width": 358,
+        "height": 433
+      },
+      "hero": {
+        "left": 16,
+        "top": 81,
+        "right": 374,
+        "bottom": 730,
+        "width": 358,
+        "height": 649
+      },
+      "stage": {
+        "left": 16,
+        "top": 530,
+        "right": 374,
+        "bottom": 730,
+        "width": 358,
+        "height": 200
+      },
+      "frame": {
+        "left": 95,
+        "top": 530,
+        "right": 295,
+        "bottom": 730,
+        "width": 200,
+        "height": 200
+      },
+      "globe": {
+        "left": 95,
+        "top": 530,
+        "right": 295,
+        "bottom": 730,
+        "width": 200,
+        "height": 200
+      },
+      "region": {
+        "left": 32,
+        "top": 458,
+        "right": 358,
+        "bottom": 498,
+        "width": 326,
+        "height": 40
+      },
+      "chartGap": -32.5,
+      "cardPaddingBottom": 16,
+      "regionBar": true,
+      "single": false,
+      "singleText": null,
+      "regionTitle": {
+        "left": 32,
+        "top": 469,
+        "right": 80,
+        "bottom": 481,
+        "width": 48,
+        "height": 12
+      },
+      "regionHint": {
+        "left": 334,
+        "top": 463,
+        "right": 358,
+        "bottom": 487,
+        "width": 24,
+        "height": 24
+      },
+      "regionSingle": null,
+      "singleName": null,
+      "singleCount": null,
+      "singleSeps": [],
+      "singleOfflineNote": null,
+      "singleDegradedNote": null,
+      "attrs": {
+        "nodeGlobe": "true",
+        "globeMode": "spin",
+        "globeAuto": "spinning",
+        "globeDragging": "false",
+        "globePitchLimit": "35",
+        "globeFocusDimAlpha": "0.45",
+        "globeFocusMs": "600",
+        "globeInertiaWindowMs": "100",
+        "globeInertiaMaxMs": "600",
+        "globeInertiaDecay": "0.94",
+        "globeInertiaMinSpeed": "0.05",
+        "globeRotationSpeed": "0.08",
+        "globeRotationPeriod": "78.5",
+        "globeFacing": "68.7",
+        "globeCentroidLon": "68.7",
+        "globeCentroidLat": "38.7",
+        "globeSpanDeg": "235.9",
+        "globeSpinMode": "orbit",
+        "globeSwaySpanDeg": "120",
+        "globeSwayAmplitudeDeg": "35",
+        "globeSwayPeriodMs": "24000",
+        "globeSampling": "fibonacci",
+        "globeLandCandidates": "21880",
+        "globeLandSamples": "6819",
+        "globeCountryCount": "234",
+        "globeCountryAssigned": "6819",
+        "globeCountryMs": "20.3",
+        "globeTiltDeg": "18",
+        "globeDotAlpha": "0.7",
+        "globeDotEdgeAlpha": "0.25",
+        "globeDotAlphaDark": "0.9",
+        "globeDotEdgeAlphaDark": "0.5",
+        "globeDotEdgeScale": "0.55",
+        "globeLightStrength": "0.16",
+        "globeMarkerRadiusMin": "3.5",
+        "globeMarkerRadiusMax": "4.5",
+        "globeMarkerEdgeScale": "0.7",
+        "globeMarkerAggregateFont": "10",
+        "globeMarkerPulse": "offline-only",
+        "globeResumeMs": "3000",
+        "globeNodes": "13",
+        "globeAggregated": "4",
+        "globeNodeShapeOnline": "blue-dot",
+        "globeNodeShapePartial": "blue-ring",
+        "globeNodeShapeOffline": "red-dot",
+        "globeNodeCount": "aggregate-badge-10px",
+        "globeMarkerLimbCos": "0.25",
+        "globeMarkerCollisionDistance": "26",
+        "globeMarkerCollisionMaxOffset": "10",
+        "globeStatusOnline": "8",
+        "globeStatusPartial": "3",
+        "globeStatusOffline": "2",
+        "globeHover": "false",
+        "globeRotation": "73",
+        "globePitch": "20.7",
+        "globeTween": "false",
+        "globeInertia": "false",
+        "globeInertiaVelocity": "0",
+        "globeSwayPhase": "",
+        "globeMarkerCollisions": "11"
+      },
+      "onlineDotColor": "oklch(0.52 0.035 265.1)",
+      "onlineDotClass": "size-1.5 shrink-0 rounded-full bg-muted-foreground",
+      "successFill": "#10b981",
+      "mutedForeground": "oklch(52% .035 265.1)",
+      "overflow": 0,
+      "frameRatio": 0.4619,
+      "frameMargins": {
+        "top": 449,
+        "bottom": -216
+      }
+    },
+    "asia-390-dark": {
+      "sparklines": [
+        {
+          "kind": "latency",
+          "height": 24
+        },
+        {
+          "kind": "uptime",
+          "height": 24
+        },
+        {
+          "kind": "rate",
+          "height": 24
+        },
+        {
+          "kind": "traffic",
+          "height": 24
+        }
+      ],
+      "sparklineMinSpans": {
+        "latency": 10,
+        "uptime": 0,
+        "rate": 1000000,
+        "traffic": 1000000000
+      },
+      "card": {
+        "left": 16,
+        "top": 81,
+        "right": 374,
+        "bottom": 494,
+        "width": 358,
+        "height": 413
+      },
+      "hero": {
+        "left": 16,
+        "top": 81,
+        "right": 374,
+        "bottom": 710,
+        "width": 358,
+        "height": 629
+      },
+      "stage": {
+        "left": 16,
+        "top": 510,
+        "right": 374,
+        "bottom": 710,
+        "width": 358,
+        "height": 200
+      },
+      "frame": {
+        "left": 95,
+        "top": 510,
+        "right": 295,
+        "bottom": 710,
+        "width": 200,
+        "height": 200
+      },
+      "globe": {
+        "left": 95,
+        "top": 510,
+        "right": 295,
+        "bottom": 710,
+        "width": 200,
+        "height": 200
+      },
+      "region": {
+        "left": 32,
+        "top": 458,
+        "right": 358,
+        "bottom": 478,
+        "width": 326,
+        "height": 20
+      },
+      "chartGap": -32.5,
+      "cardPaddingBottom": 16,
+      "regionBar": false,
+      "single": true,
+      "singleText": "亚洲 8/10 · 2 离线 · 2 降级",
+      "regionTitle": {
+        "left": 32,
+        "top": 464,
+        "right": 80,
+        "bottom": 476,
+        "width": 48,
+        "height": 12
+      },
+      "regionHint": {
+        "left": 334,
+        "top": 458,
+        "right": 358,
+        "bottom": 482,
+        "width": 24,
+        "height": 24
+      },
+      "regionSingle": {
+        "left": 92,
+        "top": 464,
+        "right": 322,
+        "bottom": 476,
+        "width": 230,
+        "height": 12
+      },
+      "singleName": {
+        "left": 92,
+        "top": 464,
+        "right": 116,
+        "bottom": 476,
+        "width": 24,
+        "height": 12
+      },
+      "singleCount": {
+        "left": 122,
+        "top": 464,
+        "right": 149.38,
+        "bottom": 476,
+        "width": 27.38,
+        "height": 12
+      },
+      "singleSeps": [
+        {
+          "left": 155.38,
+          "top": 464,
+          "right": 157.8,
+          "bottom": 476,
+          "width": 2.42,
+          "height": 12
+        },
+        {
+          "left": 204,
+          "top": 464,
+          "right": 206.42,
+          "bottom": 476,
+          "width": 2.42,
+          "height": 12
+        }
+      ],
+      "singleOfflineNote": {
+        "left": 163.8,
+        "top": 464,
+        "right": 198,
+        "bottom": 476,
+        "width": 34.2,
+        "height": 12
+      },
+      "singleDegradedNote": {
+        "left": 212.42,
+        "top": 464,
+        "right": 246.63,
+        "bottom": 476,
+        "width": 34.2,
+        "height": 12
+      },
+      "attrs": {
+        "nodeGlobe": "true",
+        "globeMode": "spin",
+        "globeAuto": "spinning",
+        "globeDragging": "false",
+        "globePitchLimit": "35",
+        "globeFocusDimAlpha": "0.45",
+        "globeFocusMs": "600",
+        "globeInertiaWindowMs": "100",
+        "globeInertiaMaxMs": "600",
+        "globeInertiaDecay": "0.94",
+        "globeInertiaMinSpeed": "0.05",
+        "globeRotationSpeed": "0.08",
+        "globeRotationPeriod": "78.5",
+        "globeFacing": "117.1",
+        "globeCentroidLon": "117.1",
+        "globeCentroidLat": "28",
+        "globeSpanDeg": "33",
+        "globeSpinMode": "sway",
+        "globeSwaySpanDeg": "120",
+        "globeSwayAmplitudeDeg": "35",
+        "globeSwayPeriodMs": "24000",
+        "globeSampling": "fibonacci",
+        "globeLandCandidates": "21880",
+        "globeLandSamples": "6819",
+        "globeCountryCount": "234",
+        "globeCountryAssigned": "6819",
+        "globeCountryMs": "20.4",
+        "globeTiltDeg": "18",
+        "globeDotAlpha": "0.7",
+        "globeDotEdgeAlpha": "0.25",
+        "globeDotAlphaDark": "0.9",
+        "globeDotEdgeAlphaDark": "0.5",
+        "globeDotEdgeScale": "0.55",
+        "globeLightStrength": "0.16",
+        "globeMarkerRadiusMin": "3.5",
+        "globeMarkerRadiusMax": "4.5",
+        "globeMarkerEdgeScale": "0.7",
+        "globeMarkerAggregateFont": "10",
+        "globeMarkerPulse": "offline-only",
+        "globeResumeMs": "3000",
+        "globeNodes": "5",
+        "globeAggregated": "3",
+        "globeNodeShapeOnline": "blue-dot",
+        "globeNodeShapePartial": "blue-ring",
+        "globeNodeShapeOffline": "red-dot",
+        "globeNodeCount": "aggregate-badge-10px",
+        "globeMarkerLimbCos": "0.25",
+        "globeMarkerCollisionDistance": "26",
+        "globeMarkerCollisionMaxOffset": "10",
+        "globeStatusOnline": "2",
+        "globeStatusPartial": "2",
+        "globeStatusOffline": "1",
+        "globeHover": "false",
+        "globeRotation": "126",
+        "globePitch": "10",
+        "globeTween": "false",
+        "globeInertia": "false",
+        "globeInertiaVelocity": "0",
+        "globeSwayPhase": "15",
+        "globeMarkerCollisions": "2"
+      },
+      "onlineDotColor": "oklch(0.7 0.015 285)",
+      "onlineDotClass": "size-1.5 shrink-0 rounded-full bg-muted-foreground",
+      "successFill": "#10b981",
+      "mutedForeground": "oklch(70% .015 285)",
+      "overflow": 0,
+      "frameRatio": 0.4843,
+      "frameMargins": {
+        "top": 429,
+        "bottom": -216
+      }
+    },
+    "broad-390-dark": {
+      "sparklines": [
+        {
+          "kind": "latency",
+          "height": 24
+        },
+        {
+          "kind": "uptime",
+          "height": 24
+        },
+        {
+          "kind": "rate",
+          "height": 24
+        },
+        {
+          "kind": "traffic",
+          "height": 24
+        }
+      ],
+      "sparklineMinSpans": {
+        "latency": 10,
+        "uptime": 0,
+        "rate": 1000000,
+        "traffic": 1000000000
+      },
+      "card": {
+        "left": 16,
+        "top": 81,
+        "right": 374,
+        "bottom": 514,
+        "width": 358,
+        "height": 433
+      },
+      "hero": {
+        "left": 16,
+        "top": 81,
+        "right": 374,
+        "bottom": 730,
+        "width": 358,
+        "height": 649
+      },
+      "stage": {
+        "left": 16,
+        "top": 530,
+        "right": 374,
+        "bottom": 730,
+        "width": 358,
+        "height": 200
+      },
+      "frame": {
+        "left": 95,
+        "top": 530,
+        "right": 295,
+        "bottom": 730,
+        "width": 200,
+        "height": 200
+      },
+      "globe": {
+        "left": 95,
+        "top": 530,
+        "right": 295,
+        "bottom": 730,
+        "width": 200,
+        "height": 200
+      },
+      "region": {
+        "left": 32,
+        "top": 458,
+        "right": 358,
+        "bottom": 498,
+        "width": 326,
+        "height": 40
+      },
+      "chartGap": -32.5,
+      "cardPaddingBottom": 16,
+      "regionBar": true,
+      "single": false,
+      "singleText": null,
+      "regionTitle": {
+        "left": 32,
+        "top": 469,
+        "right": 80,
+        "bottom": 481,
+        "width": 48,
+        "height": 12
+      },
+      "regionHint": {
+        "left": 334,
+        "top": 463,
+        "right": 358,
+        "bottom": 487,
+        "width": 24,
+        "height": 24
+      },
+      "regionSingle": null,
+      "singleName": null,
+      "singleCount": null,
+      "singleSeps": [],
+      "singleOfflineNote": null,
+      "singleDegradedNote": null,
+      "attrs": {
+        "nodeGlobe": "true",
+        "globeMode": "spin",
+        "globeAuto": "spinning",
+        "globeDragging": "false",
+        "globePitchLimit": "35",
+        "globeFocusDimAlpha": "0.45",
+        "globeFocusMs": "600",
+        "globeInertiaWindowMs": "100",
+        "globeInertiaMaxMs": "600",
+        "globeInertiaDecay": "0.94",
+        "globeInertiaMinSpeed": "0.05",
+        "globeRotationSpeed": "0.08",
+        "globeRotationPeriod": "78.5",
+        "globeFacing": "68.7",
+        "globeCentroidLon": "68.7",
+        "globeCentroidLat": "38.7",
+        "globeSpanDeg": "235.9",
+        "globeSpinMode": "orbit",
+        "globeSwaySpanDeg": "120",
+        "globeSwayAmplitudeDeg": "35",
+        "globeSwayPeriodMs": "24000",
+        "globeSampling": "fibonacci",
+        "globeLandCandidates": "21880",
+        "globeLandSamples": "6819",
+        "globeCountryCount": "234",
+        "globeCountryAssigned": "6819",
+        "globeCountryMs": "19.1",
+        "globeTiltDeg": "18",
+        "globeDotAlpha": "0.7",
+        "globeDotEdgeAlpha": "0.25",
+        "globeDotAlphaDark": "0.9",
+        "globeDotEdgeAlphaDark": "0.5",
+        "globeDotEdgeScale": "0.55",
+        "globeLightStrength": "0.16",
+        "globeMarkerRadiusMin": "3.5",
+        "globeMarkerRadiusMax": "4.5",
+        "globeMarkerEdgeScale": "0.7",
+        "globeMarkerAggregateFont": "10",
+        "globeMarkerPulse": "offline-only",
+        "globeResumeMs": "3000",
+        "globeNodes": "13",
+        "globeAggregated": "4",
+        "globeNodeShapeOnline": "blue-dot",
+        "globeNodeShapePartial": "blue-ring",
+        "globeNodeShapeOffline": "red-dot",
+        "globeNodeCount": "aggregate-badge-10px",
+        "globeMarkerLimbCos": "0.25",
+        "globeMarkerCollisionDistance": "26",
+        "globeMarkerCollisionMaxOffset": "10",
+        "globeStatusOnline": "8",
+        "globeStatusPartial": "3",
+        "globeStatusOffline": "2",
+        "globeHover": "false",
+        "globeRotation": "73",
+        "globePitch": "20.7",
+        "globeTween": "false",
+        "globeInertia": "false",
+        "globeInertiaVelocity": "0",
+        "globeSwayPhase": "",
+        "globeMarkerCollisions": "11"
+      },
+      "onlineDotColor": "oklch(0.7 0.015 285)",
+      "onlineDotClass": "size-1.5 shrink-0 rounded-full bg-muted-foreground",
+      "successFill": "#10b981",
+      "mutedForeground": "oklch(70% .015 285)",
+      "overflow": 0,
+      "frameRatio": 0.4619,
+      "frameMargins": {
+        "top": 449,
+        "bottom": -216
+      }
+    },
+    "swaySamples": [
+      {
+        "rotation": 126,
+        "phase": 14.7
+      },
+      {
+        "rotation": 128,
+        "phase": 18.7
+      },
+      {
+        "rotation": 131,
+        "phase": 22.5
+      },
+      {
+        "rotation": 133,
+        "phase": 26.2
+      },
+      {
+        "rotation": 135,
+        "phase": 30
+      },
+      {
+        "rotation": 137,
+        "phase": 33.7
+      },
+      {
+        "rotation": 139,
+        "phase": 37.7
+      },
+      {
+        "rotation": 140,
+        "phase": 41.5
+      },
+      {
+        "rotation": 142,
+        "phase": 45.2
+      },
+      {
+        "rotation": 144,
+        "phase": 49
+      },
+      {
+        "rotation": 145,
+        "phase": 52.7
+      },
+      {
+        "rotation": 146,
+        "phase": 56.7
+      },
+      {
+        "rotation": 148,
+        "phase": 60.5
+      },
+      {
+        "rotation": 149,
+        "phase": 64.2
+      },
+      {
+        "rotation": 150,
+        "phase": 68
+      },
+      {
+        "rotation": 150,
+        "phase": 71.7
+      },
+      {
+        "rotation": 151,
+        "phase": 75.7
+      },
+      {
+        "rotation": 152,
+        "phase": 79.5
+      },
+      {
+        "rotation": 152,
+        "phase": 83.2
+      },
+      {
+        "rotation": 152,
+        "phase": 87
+      },
+      {
+        "rotation": 152,
+        "phase": 90.7
+      },
+      {
+        "rotation": 152,
+        "phase": 94.5
+      },
+      {
+        "rotation": 152,
+        "phase": 98.5
+      },
+      {
+        "rotation": 151,
+        "phase": 102.2
+      }
+    ]
+  },
+  "errors": []
+}

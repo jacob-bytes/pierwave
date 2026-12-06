@@ -263,6 +263,41 @@ test("multi spark geometry honours a fixed domain", () => {
   assert.ok(fallbackPoints[0].y - fallbackPoints[1].y > 20);
 });
 
+test("multi spark geometry supports a minimum domain span", () => {
+  // 100 → 100.5 的窄区间：最小量程 10 让它保持近乎水平，而不是拉满整张图。
+  const shallow = multi({ values: [100, 100.5, 101] }, 100, 42, { minSpan: 10 });
+  const shallowPoints = coords(shallow.series[0].path);
+  const shallowSpread = Math.abs(shallowPoints[0].y - shallowPoints[2].y);
+  assert.ok(shallowSpread <= 5, `spread ${shallowSpread}`);
+
+  // 没有 minSpan 时同一份数据会占满高度，证明最小量程真的生效。
+  const loud = multi({ values: [100, 100.5, 101] }, 100, 42);
+  const loudPoints = coords(loud.series[0].path);
+  assert.ok(Math.abs(loudPoints[0].y - loudPoints[2].y) > 20);
+
+  // 0 仍然贴底，1 只抬起约 1/10 的高度（domain 0..10）。
+  const fromZero = multi({ values: [0, 1] }, 100, 42, { minSpan: 10 });
+  const zeroPoints = coords(fromZero.series[0].path);
+  assert.equal(zeroPoints[0].y, 41);
+  assert.ok(zeroPoints[1].y > 30, `y ${zeroPoints[1].y}`);
+
+  // 完整平线：domain 撑到 minSpan 后仍然居中、保持平。
+  const flat = multi({ values: [5, 5, 5] }, 100, 42, { minSpan: 10 });
+  const flatPoints = coords(flat.series[0].path);
+  assert.equal(new Set(flatPoints.map((point) => point.y)).size, 1);
+  assert.ok(flatPoints[0].y > 15 && flatPoints[0].y < 30);
+
+  // 固定 domain / 非法 minSpan：不改变原有行为。
+  const fixed = multi({ values: [0, 0.5, 1] }, 100, 40, {
+    domain: [0, 1],
+    minSpan: 10,
+  });
+  const fixedPoints = coords(fixed.series[0].path);
+  assert.equal(fixedPoints[1].y, 20);
+  const ignored = multi({ values: [100, 101] }, 100, 42, { minSpan: Number.NaN });
+  assert.ok(ignored);
+});
+
 test("multi spark geometry keeps nonzero rates off the zero baseline", () => {
   const flat = multiSparkGeometry([{ values: [0, 1, 1000] }], 100, 24, {
     zeroBased: true,

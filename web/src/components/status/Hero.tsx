@@ -1,4 +1,11 @@
-import { useMemo, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -48,6 +55,7 @@ import {
   averageLatency,
   averageUptime24h,
   busiestServer,
+  GLOBE_STAGE_RATIO,
   onlineRateByDirection,
   PUBLIC_STATUS_GRID,
   statusHeadline,
@@ -89,9 +97,10 @@ import { cn } from "@/lib/utils";
  * 版式：页头与下方服务器格子共用同一套栅格（`PUBLIC_STATUS_GRID`：1 / 2 / 3 / 4
  * 列）。KPI 卡片占 3 列（xl）/ 2 列（lg、sm），地球占最后 1 列——因此 1440 下
  * 卡片右缘与第 3 张服务器卡的右缘严格对齐。地球区域不套卡片、无边框、无底色，
- * 直接落在页面背景上；地球本身定尺 **240×240** 并在最后一列水平居中，
- * 页头行高随之为 240px（390 下 200px）。页头总高 ≤240px。
- * <lg 时地球落到 KPI 卡片下方，成为同一栅格里的独立单元格。
+ * 直接落在页面背景上；≥lg 时地球取卡片高度的 **85%**（上下各留 16–24px），
+ * 在最后一列垂直居中；球框绝对定位、不参与栅格行高，所以卡片高度由左侧
+ * 内容决定，球不再把卡片撑高。<lg 时地球落到 KPI 卡片下方，390 下仍为 200px，
+ * 成为同一栅格里的独立单元格。
  *
  * - 主状态标签只用一句话：部分节点异常 / 全部正常 / 全部离线，淡色底 +
  *   图标 + 13px semibold 文字，warning / success / destructive 按结论取色；
@@ -126,18 +135,19 @@ import { cn } from "@/lib/utils";
  * 卡片与点阵完全沿用 `ServerCard`，这里只负责页面顶部；地球本身见
  * `NodeGlobe`（状态着色、悬停 tooltip、自转与 reduced-motion 都在那里）。
  *
- * 四个大数字下方各有一张 20–28px 高的迷你图：延迟 / 速率 / 流量来自后端
+ * 四个大数字下方各有一张 20（390）/ 42px（桌面）高的迷你图：延迟 / 速率 /
+ * 流量来自后端
  * `series`（流量由速率积分），可用率由每台机器的 `buckets_24h` 现算。
  * 迷你图无坐标轴 / 网格 / 图例，纵轴按数据 min–max 缩放（可用率固定 0–100%），
  * 没有数据时画底部虚线基线而不是 0 的平线；四列共用一条「数据收集中」提示，
  * 只由第一张空图在右下角写一次（详见 `HeroSparkline`）。
  *
- * 高度方向：地球 240px 撑起页头行；卡片在 ≥lg 时随栅格行拉伸到与地球同高
- * （`self-stretch`，去掉旧的 `self-start`），<lg 只有卡片自己一行，仍是内容
- * 自然高度。卡片内部是纵向 flex：状态行 / KPI 在上，地区分布用 `mt-auto`
- * 贴到卡片底部，多出来的高度成为两者之间的呼吸空间（不再在卡片下方留缺口）。
- * 卡片 `p-4` + 16px 段间距，四列数值行固定 24px（md 起），四张迷你图共享
- * 同一条基线。
+ * 高度方向：≥lg 时球框绝对定位、垂直居中，卡片高度完全由左侧内容决定
+ * （状态行 / KPI / 地区分布），不再随地球拉伸；<lg 卡片仍是自然高度，地球
+ * 落到下一行。卡片内部是纵向 flex，地区分布用 `mt-auto` 贴到底部；数值与
+ * 迷你图之间保留 20px（16px 基线 + 4px 呼吸），缩图后可能出现的空白落在
+ * 数字与图之间，而不是图与地区行之间。卡片 `p-4` + 16px 段间距，四列
+ * 数值行固定 24px（md 起），四张迷你图共享同一条基线。
  */
 
 /**
@@ -151,8 +161,10 @@ import { cn } from "@/lib/utils";
  *   `items-baseline`，11px muted，`min-w-0 truncate`，`title` 给完整文本；
  *   没有副标的列不留占位行。
  * - 四个数值行都是 24px 高（md 起），四张迷你图因此共享同一条基线。
- * - 数值与图之间 16px：比旧版 48px 数值区 + 4px 内距收紧 12px，数字下面
- *   不再空一行。图本身 20px（390）/ 28px（md 起）。
+ * - 数值与图之间 20px：16px 基线 + 4px 呼吸空间；图缩回 42px 后卡片变矮，
+ *   这 4px 正好让「球 = 卡片 85% / 上下留白 ≥16px」两条约束同时成立，
+ *   空白落在数字与图之间，而不是图与地区行之间。
+ *   图本身 20px（390）/ 42px（md 起），绘图区上下各留 6px。
  */
 function Stat({
   kpi,
@@ -205,7 +217,7 @@ function Stat({
           </div>
         </div>
       </div>
-      <div className="w-[42%] max-w-44 shrink-0 md:mt-4 md:w-full md:max-w-none">
+      <div className="w-[42%] max-w-44 shrink-0 md:mt-5 md:w-full md:max-w-none">
         {chart}
       </div>
     </div>
@@ -380,7 +392,9 @@ const VERDICT_ICON: Record<StatusVerdict, LucideIcon> = {
  * 标签仍走前景与 muted 文字，保证 12px 小字在亮暗两套主题下都够读。
  */
 const HEADLINE_COUNT_FILL: Record<HeadlineCount["kind"], string> = {
-  online: "bg-success-fill",
+  // 在线不再用绿色：中性灰蓝，和 muted 文字同一色系；绿色只留给「全部正常」
+  // 胶囊的 success，不再出现在任何节点计数点上。
+  online: "bg-muted-foreground",
   abnormal: "bg-warning-fill",
   offline: "bg-destructive-fill",
 };
@@ -661,6 +675,32 @@ function RegionDistribution({
   if (segments.length === 0) return null;
 
   const label = t("publicStatus.hero.regionDistribution");
+  // 只有一个地区时不再画分段条：整条 100% 的条没有信息量，换成一行
+  // 「亚洲 9/10 · 1 离线 · 1 降级」。多地区仍保留现有分段条。
+  const single = segments.length === 1 ? segments[0].group : null;
+  const singleName = single ? t(continentNameKey(single.continent)) : null;
+  const singleOfflineText =
+    single && single.offline > 0
+      ? t("publicStatus.hero.countOffline", { count: single.offline })
+      : null;
+  const singleDegradedText =
+    single && single.degraded > 0
+      ? t("publicStatus.hero.countAbnormal", { count: single.degraded })
+      : null;
+  const singleStatusText = single
+    ? t(regionStatusKey(single.status))
+    : null;
+  const singleNoticeText = [singleOfflineText, singleDegradedText]
+    .filter((text): text is string => text !== null)
+    .join(" · ");
+  const singleAria = single
+    ? t("publicStatus.hero.regionLabelAria", {
+        name: singleName ?? "",
+        online: single.online,
+        total: single.total,
+        status: singleStatusText ?? "",
+      })
+    : null;
 
   return (
     <TooltipProvider delayDuration={150}>
@@ -677,115 +717,188 @@ function RegionDistribution({
                 390 下只换行、不把「亚洲 10/13」拆成两截。 */}
             <div
               data-region-header
-              className="flex min-w-0 items-start gap-x-3"
+              className="flex min-w-0 items-center gap-x-3"
             >
               <span
                 data-region-title
-                className="shrink-0 text-xs text-muted-foreground"
+                className="shrink-0 text-xs leading-none text-muted-foreground"
               >
                 {label}
               </span>
-              <div
-                data-region-labels
-                data-region-tags
-                className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-[11px] leading-none"
-              >
-                {segments.map((segment, index) => {
-                  const { group, share } = segment;
-                  const active = activeContinent === group.continent;
-                  const name = t(continentNameKey(group.continent));
-                  const statusText = t(regionStatusKey(group.status));
-                  // 图例色块与条共用同一档品牌色阶：色块只回答「占多少」，
-                  // 不携带健康状态，也不再画孤立的状态圆点。
-                  const rampOpacity = regionSegmentOpacity(index);
-                  // 只有该大洲确实有离线 / 降级台数时，才在「10/13」后追加小字。
-                  const offlineText =
-                    group.offline > 0
-                      ? t("publicStatus.hero.countOffline", {
-                          count: group.offline,
-                        })
-                      : null;
-                  const degradedText =
-                    group.degraded > 0
-                      ? t("publicStatus.hero.countAbnormal", {
-                          count: group.degraded,
-                        })
-                      : null;
-                  const noticeText = [offlineText, degradedText]
-                    .filter((text): text is string => text !== null)
-                    .join(" · ");
-                  const baseAria = t("publicStatus.hero.regionLabelAria", {
-                    name,
-                    online: group.online,
-                    total: group.total,
-                    status: statusText,
-                  });
-                  return (
-                    <span
-                      key={group.continent}
-                      data-region-label
-                      data-region-continent={group.continent}
-                      data-region-status={group.status}
-                      data-region-online={group.online}
-                      data-region-total={group.total}
-                      data-region-share={share.toFixed(6)}
-                      data-region-label-active={active ? "true" : "false"}
-                      data-region-label-ramp-opacity={rampOpacity}
-                      data-region-label-offline-count={group.offline}
-                      data-region-label-degraded-count={group.degraded}
-                      title={`${name} ${group.online}/${group.total} · ${statusText}`}
-                      aria-label={
-                        noticeText.length > 0
-                          ? `${baseAria} · ${noticeText}`
-                          : baseAria
-                      }
-                      onPointerEnter={() => onEnter(group.continent)}
-                      onPointerLeave={() => onLeave(group.continent)}
-                      className={cn(
-                        "inline-flex max-w-full items-center gap-1 whitespace-nowrap transition-[color,font-weight] duration-150",
-                        active
-                          ? "font-semibold text-foreground"
-                          : "text-muted-foreground",
-                      )}
-                    >
+              {single === null ? (
+                <div
+                  data-region-labels
+                  data-region-tags
+                  className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-[11px] leading-none"
+                >
+                  {segments.map((segment, index) => {
+                    const { group, share } = segment;
+                    const active = activeContinent === group.continent;
+                    const name = t(continentNameKey(group.continent));
+                    const statusText = t(regionStatusKey(group.status));
+                    // 图例色块与条共用同一档品牌色阶：色块只回答「占多少」，
+                    // 不携带健康状态，也不再画孤立的状态圆点。
+                    const rampOpacity = regionSegmentOpacity(index);
+                    // 只有该大洲确实有离线 / 降级台数时，才在「10/13」后追加小字。
+                    const offlineText =
+                      group.offline > 0
+                        ? t("publicStatus.hero.countOffline", {
+                            count: group.offline,
+                          })
+                        : null;
+                    const degradedText =
+                      group.degraded > 0
+                        ? t("publicStatus.hero.countAbnormal", {
+                            count: group.degraded,
+                          })
+                        : null;
+                    const noticeText = [offlineText, degradedText]
+                      .filter((text): text is string => text !== null)
+                      .join(" · ");
+                    const baseAria = t("publicStatus.hero.regionLabelAria", {
+                      name,
+                      online: group.online,
+                      total: group.total,
+                      status: statusText,
+                    });
+                    return (
+                      <span
+                        key={group.continent}
+                        data-region-label
+                        data-region-continent={group.continent}
+                        data-region-status={group.status}
+                        data-region-online={group.online}
+                        data-region-total={group.total}
+                        data-region-share={share.toFixed(6)}
+                        data-region-label-active={active ? "true" : "false"}
+                        data-region-label-ramp-opacity={rampOpacity}
+                        data-region-label-offline-count={group.offline}
+                        data-region-label-degraded-count={group.degraded}
+                        title={`${name} ${group.online}/${group.total} · ${statusText}`}
+                        aria-label={
+                          noticeText.length > 0
+                            ? `${baseAria} · ${noticeText}`
+                            : baseAria
+                        }
+                        onPointerEnter={() => onEnter(group.continent)}
+                        onPointerLeave={() => onLeave(group.continent)}
+                        className={cn(
+                          "inline-flex max-w-full items-center gap-1 whitespace-nowrap transition-[color,font-weight] duration-150",
+                          active
+                            ? "font-semibold text-foreground"
+                            : "text-muted-foreground",
+                        )}
+                      >
+                        <span
+                          aria-hidden="true"
+                          data-region-label-swatch
+                          data-region-fill="primary"
+                          style={{
+                            backgroundColor: `color-mix(in oklab, var(--primary) ${rampOpacity * 100}%, transparent)`,
+                          }}
+                          className="size-2 shrink-0 rounded-[2px]"
+                        />
+                        <span data-region-label-text className="truncate">
+                          {name}
+                        </span>
+                        <span
+                          data-region-label-count
+                          className="tnum shrink-0 tabular-nums opacity-80"
+                        >
+                          {group.online}/{group.total}
+                        </span>
+                        {offlineText === null ? null : (
+                          <span
+                            data-region-label-offline
+                            className="shrink-0 text-destructive"
+                          >
+                            {offlineText}
+                          </span>
+                        )}
+                        {degradedText === null ? null : (
+                          <span
+                            data-region-label-degraded
+                            className="shrink-0 text-warning"
+                          >
+                            {degradedText}
+                          </span>
+                        )}
+                      </span>
+                    );
+                  })}
+                </div>
+              ) : (
+                /* 单一地区：一行文字，没有进度条。悬停仍展开国家明细。 */
+                <span
+                  data-region-single-line
+                  data-region-continent={single.continent}
+                  data-region-status={single.status}
+                  data-region-single-online={single.online}
+                  data-region-single-total={single.total}
+                  data-region-single-offline={single.offline}
+                  data-region-single-degraded={single.degraded}
+                  title={`${singleName} ${single.online}/${single.total} · ${singleStatusText}`}
+                  aria-label={
+                    singleNoticeText.length > 0
+                      ? `${singleAria} · ${singleNoticeText}`
+                      : (singleAria ?? undefined)
+                  }
+                  onPointerEnter={() => onEnter(single.continent)}
+                  onPointerLeave={() => onLeave(single.continent)}
+                  className={cn(
+                    "tnum flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 gap-y-1 text-xs leading-none tabular-nums transition-colors duration-150",
+                    activeContinent === single.continent
+                      ? "font-semibold text-foreground"
+                      : "text-muted-foreground",
+                  )}
+                >
+                  <span
+                    data-region-single-name
+                    className="shrink-0 font-medium text-foreground"
+                  >
+                    {singleName}
+                  </span>{" "}
+                  <span data-region-single-count className="shrink-0">
+                    {single.online}/{single.total}
+                  </span>
+                  {singleOfflineText === null ? null : (
+                    <>
+                      {" "}
                       <span
                         aria-hidden="true"
-                        data-region-label-swatch
-                        data-region-fill="primary"
-                        style={{
-                          backgroundColor: `color-mix(in oklab, var(--primary) ${rampOpacity * 100}%, transparent)`,
-                        }}
-                        className="size-2 shrink-0 rounded-[2px]"
-                      />
-                      <span data-region-label-text className="truncate">
-                        {name}
-                      </span>
-                      <span
-                        data-region-label-count
-                        className="tnum shrink-0 tabular-nums opacity-80"
+                        data-region-single-sep
+                        className="shrink-0 opacity-60"
                       >
-                        {group.online}/{group.total}
+                        ·
+                      </span>{" "}
+                      <span
+                        data-region-single-offline-note
+                        className="shrink-0 text-destructive"
+                      >
+                        {singleOfflineText}
                       </span>
-                      {offlineText === null ? null : (
-                        <span
-                          data-region-label-offline
-                          className="shrink-0 text-destructive"
-                        >
-                          {offlineText}
-                        </span>
-                      )}
-                      {degradedText === null ? null : (
-                        <span
-                          data-region-label-degraded
-                          className="shrink-0 text-warning"
-                        >
-                          {degradedText}
-                        </span>
-                      )}
-                    </span>
-                  );
-                })}
-              </div>
+                    </>
+                  )}
+                  {singleDegradedText === null ? null : (
+                    <>
+                      {" "}
+                      <span
+                        aria-hidden="true"
+                        data-region-single-sep
+                        className="shrink-0 opacity-60"
+                      >
+                        ·
+                      </span>{" "}
+                      <span
+                        data-region-single-degraded-note
+                        className="shrink-0 text-warning"
+                      >
+                        {singleDegradedText}
+                      </span>
+                    </>
+                  )}
+                </span>
+              )}
               {/* 原本悬浮在球右下角的 `?`：现在属于「地区分布」这一行，
                   悬停 / 键盘聚焦展开说明（手势 + 图例），不再压在卡片角落。 */}
               <Tooltip>
@@ -801,7 +914,7 @@ function RegionDistribution({
                     onPointerLeave={() => setHoveringHint(false)}
                     onFocus={() => setHoveringHint(true)}
                     onBlur={() => setHoveringHint(false)}
-                    className="-my-1 size-6 shrink-0 rounded-full text-muted-foreground hover:bg-muted/60 hover:text-foreground focus-visible:bg-muted/60 focus-visible:text-foreground dark:hover:bg-muted/60 dark:focus-visible:bg-muted/60 max-sm:min-h-6 max-sm:min-w-6"
+                    className="-my-1 size-6 shrink-0 self-center rounded-full text-muted-foreground hover:bg-muted/60 hover:text-foreground focus-visible:bg-muted/60 focus-visible:text-foreground dark:hover:bg-muted/60 dark:focus-visible:bg-muted/60 max-sm:min-h-6 max-sm:min-w-6"
                   >
                     <CircleHelpIcon className="size-3.5" aria-hidden="true" />
                   </Button>
@@ -819,7 +932,7 @@ function RegionDistribution({
                     </span>
                     <span
                       data-globe-legend="online"
-                      data-globe-legend-shape="white"
+                      data-globe-legend-shape="blue-dot"
                       className="inline-flex items-center gap-1.5 text-foreground"
                     >
                       <span
@@ -830,7 +943,7 @@ function RegionDistribution({
                     </span>
                     <span
                       data-globe-legend="partial"
-                      data-globe-legend-shape="red-ring"
+                      data-globe-legend-shape="blue-ring"
                       className="inline-flex items-center gap-1.5 text-foreground"
                     >
                       <span
@@ -841,7 +954,7 @@ function RegionDistribution({
                     </span>
                     <span
                       data-globe-legend="offline"
-                      data-globe-legend-shape="solid"
+                      data-globe-legend-shape="red-dot"
                       className="inline-flex items-center gap-1.5 text-foreground"
                     >
                       <span
@@ -856,6 +969,7 @@ function RegionDistribution({
             </div>
             {/* 第二行：整宽堆叠条。父级铺背景色，段的 2px 透明右边框就是「缝」；
                 容器 overflow-hidden + rounded-full 让整条两端是圆角。 */}
+            {segments.length === 1 ? null : (
             <div data-region-bar-wrap className="min-w-0">
               <div
                 role="list"
@@ -917,6 +1031,7 @@ function RegionDistribution({
                 })}
               </div>
             </div>
+            )}
           </div>
         </TooltipTrigger>
         <TooltipContent
@@ -1000,6 +1115,9 @@ export function Hero({
   generatedAt?: number;
 }) {
   const { t } = useI18n();
+  /** 量卡片高度：地球取卡片高度的 87.5%，垂直居中，不参与撑高。 */
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const [globeSize, setGlobeSize] = useState<number | null>(null);
   const [hoveredContinent, setHoveredContinent] =
     useState<ContinentCode | null>(null);
   const [focusedContinent, setFocusedContinent] =
@@ -1022,6 +1140,26 @@ export function Hero({
       ? { continent: activeContinent, lon: target.lon, lat: target.lat }
       : null;
   }, [activeContinent, regionGroups]);
+
+  // 只观察卡片本身：地球是绝对定位的，不会反过来改变卡片高度，所以不会
+  // 出现 ResizeObserver 循环。卡片高度由状态行 / KPI（含 42px 迷你图）/
+  // 地区分布决定；<lg 地球落在下一行，用固定的 200/240px。
+  useEffect(() => {
+    const element = cardRef.current;
+    if (!element || typeof ResizeObserver === "undefined") return;
+    const update = () => {
+      const height = element.getBoundingClientRect().height;
+      if (!(height > 0)) return;
+      const next = Math.round(height * GLOBE_STAGE_RATIO * 10) / 10;
+      setGlobeSize((previous) =>
+        previous !== null && Math.abs(previous - next) < 0.5 ? previous : next,
+      );
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
 
   const headline = statusHeadline(servers);
   const verdict = statusVerdict(headline);
@@ -1120,6 +1258,7 @@ export function Hero({
       className={cn(PUBLIC_STATUS_GRID, "min-w-0 items-stretch")}
     >
       <Card
+        ref={cardRef}
         role="group"
         aria-label={t("publicStatus.hero.aria")}
         data-hero-card
@@ -1248,7 +1387,7 @@ export function Hero({
               {busiestLoad === null ? null : (
                 <span
                   data-slot="hero-busiest-load"
-                  className="tnum shrink-0 tabular-nums text-warning"
+                  className="tnum shrink-0 tabular-nums text-muted-foreground"
                 >
                   ({busiestLoad})
                 </span>
@@ -1364,7 +1503,7 @@ export function Hero({
                       >
                         <span
                           aria-hidden="true"
-                          className="size-1 shrink-0 self-center rounded-full bg-warning-fill"
+                          className="size-1 shrink-0 self-center rounded-full bg-muted-foreground"
                         />
                         <span className="truncate">{lowAvailabilityLabel}</span>
                       </span>
@@ -1520,11 +1659,24 @@ export function Hero({
           （390 下 200px），页头行高由地球决定；<lg 落到卡片下方。 */}
       <div
         data-slot="hero-globe-stage"
+        data-globe-stage-ratio={GLOBE_STAGE_RATIO}
         className="relative z-0 mx-auto w-full min-w-0 self-center sm:col-span-1"
       >
+        {/* ≥lg：球框绝对定位、垂直居中，高度 = 卡片高度 × 0.875；它不再参与
+            栅格行高，卡片由左侧内容决定。所以 390 仍用固定的 200px（sm 起
+            240px），避免绝对定位在单列布局里塌成 0 高。 */}
         <div
           data-slot="hero-globe-frame"
-          className="relative mx-auto aspect-square w-[200px] max-w-full sm:w-[240px]"
+          data-globe-frame-size={globeSize ?? undefined}
+          data-globe-frame-ratio={GLOBE_STAGE_RATIO}
+          style={
+            globeSize === null
+              ? undefined
+              : ({
+                  "--globe-frame-size": `${globeSize}px`,
+                } as CSSProperties)
+          }
+          className="relative mx-auto aspect-square w-[200px] max-w-full sm:w-[240px] lg:absolute lg:top-1/2 lg:left-1/2 lg:w-[var(--globe-frame-size,240px)] lg:-translate-x-1/2 lg:-translate-y-1/2"
         >
           <NodeGlobe
             servers={servers}

@@ -12,9 +12,24 @@ import {
   GLOBE_INERTIA_WINDOW_MS,
   GLOBE_NODE_MAX_RADIUS,
   GLOBE_NODE_MIN_RADIUS,
+  GLOBE_OFFLINE_DOT_RADIUS,
+  GLOBE_ONLINE_DOT_RADIUS,
+  GLOBE_PARTIAL_RING_RADIUS,
+  GLOBE_PARTIAL_RING_STROKE_PX,
+  GLOBE_AGGREGATE_FONT_PX,
+  GLOBE_DOT_ALPHA_DARK,
   GLOBE_DOT_CENTER_ALPHA,
+  GLOBE_DOT_CENTER_ALPHA_DARK,
   GLOBE_DOT_EDGE_ALPHA,
+  GLOBE_DOT_EDGE_ALPHA_DARK,
   GLOBE_DOT_EDGE_SCALE,
+  GLOBE_FIBONACCI_CANDIDATES,
+  GLOBE_MARKER_COLLISION_DISTANCE,
+  GLOBE_MARKER_COLLISION_MAX_OFFSET,
+  GLOBE_MARKER_LIMB_COS,
+  GLOBE_SWAY_AMPLITUDE_DEG,
+  GLOBE_SWAY_PERIOD_MS,
+  GLOBE_SWAY_SPAN_DEG,
   GLOBE_MARKER_EDGE_ALPHA,
   GLOBE_MARKER_EDGE_SCALE,
   GLOBE_MARKER_EDGE_SQUASH,
@@ -28,9 +43,22 @@ import {
   GLOBE_TILT_DEG,
   GLOBE_TOOLTIP_NAMES,
   advanceGlobeRotation,
+  advanceGlobeSwayPhase,
   clampGlobePitch,
   globeAngleDelta,
   globeCountryCentroid,
+  globeFibonacciLandSamples,
+  globeFibonacciSamples,
+  globeInitialView,
+  globeLongitudeSpan,
+  globeMarkerCollisionOffsets,
+  globeMarkerLimbFade,
+  globeMarkerStyle,
+  globeNodeCentroid,
+  globeNodeLongitudeSpan,
+  globeSwayPhaseFor,
+  globeSwayRotation,
+  globeSpinMode,
   globeCountryColorTable,
   globeCountryIndexAt,
   globeCountryNodes,
@@ -169,27 +197,28 @@ test("等距圆柱投影反解：首尾与中心坐标", () => {
   assert.equal(mapPointToLonLat([0, Infinity]), null);
 });
 
-test("节点半径：标记直径落在 14–18px（半径 7–9px）", () => {
+test("legacy 聚合半径 helper 仍稳定（旧截图脚本调用）", () => {
+  // 新组件不再按聚合数字放大标记；这两个 helper 只为旧脚本保留。
   assert.equal(globeNodeRadius(1), 7);
-  assert.equal(globeNodeRadius(2), 7);
-  assert.equal(globeNodeRadius(8), 7);
   assert.equal(globeNodeRadius(9), 8);
-  assert.equal(globeNodeRadius(64), 8);
-  assert.equal(globeNodeRadius(65), GLOBE_NODE_MAX_RADIUS);
-  assert.equal(globeNodeRadius(16_384), GLOBE_NODE_MAX_RADIUS);
-  assert.equal(GLOBE_NODE_MAX_RADIUS, 9);
-  assert.equal(GLOBE_NODE_MIN_RADIUS, 7);
-  assert.equal(globeNodeRadius(0), GLOBE_NODE_MIN_RADIUS);
-  assert.equal(globeNodeRadius(Number.NaN), GLOBE_NODE_MIN_RADIUS);
-  let previous = 0;
+  assert.equal(globeNodeRadius(65), 9);
+  assert.equal(globeNodeMarkerRadius(1), 7);
+  assert.equal(globeNodeMarkerRadius(10), 8);
+  assert.equal(globeNodeMarkerRadius(100), 9);
   for (let total = 1; total <= 70; total += 1) {
     const radius = globeNodeRadius(total);
-    assert.ok(radius >= previous, "半径随节点数单调不降");
-    assert.ok(radius >= GLOBE_NODE_MIN_RADIUS && radius <= GLOBE_NODE_MAX_RADIUS);
-    // 直径 14–18px。
-    assert.ok(radius * 2 >= 14 && radius * 2 <= 18);
-    previous = radius;
+    assert.ok(radius >= 7 && radius <= 9);
   }
+});
+
+test("新标记半径：在线 / 离线 7px 直径，部分离线 9px 直径", () => {
+  assert.equal(GLOBE_ONLINE_DOT_RADIUS, 3.5);
+  assert.equal(GLOBE_OFFLINE_DOT_RADIUS, 3.5);
+  assert.equal(GLOBE_PARTIAL_RING_RADIUS, 4.5);
+  assert.equal(GLOBE_PARTIAL_RING_STROKE_PX, 1.5);
+  assert.equal(GLOBE_AGGREGATE_FONT_PX, 10);
+  assert.equal(GLOBE_NODE_MIN_RADIUS, GLOBE_ONLINE_DOT_RADIUS);
+  assert.equal(GLOBE_NODE_MAX_RADIUS, GLOBE_PARTIAL_RING_RADIUS);
 });
 
 test("国家状态：全在线 / 部分离线或降级 / 全离线", () => {
@@ -247,25 +276,21 @@ test("球面体积：余弦衰减、中心 0.52、左上光源", () => {
   }
 });
 
-test("聚合节点：单点 14px，多台按位数长大到 18px", () => {
-  assert.equal(globeNodeMarkerRadius(0), GLOBE_NODE_MIN_RADIUS);
-  assert.equal(globeNodeMarkerRadius(1), GLOBE_NODE_MIN_RADIUS);
-  assert.equal(globeNodeMarkerRadius(2), 7);
-  assert.equal(globeNodeMarkerRadius(9), 7);
-  assert.equal(globeNodeMarkerRadius(10), 8);
-  assert.equal(globeNodeMarkerRadius(99), 8);
-  assert.equal(globeNodeMarkerRadius(100), 9);
-  assert.equal(globeNodeMarkerRadius(10_000), 9);
-  for (const total of [1, 2, 9, 10, 99, 100, 10_000]) {
-    const diameter = globeNodeMarkerRadius(total) * 2;
-    assert.ok(diameter >= 14 && diameter <= 18);
-  }
+test("聚合只是数字徽标：点 / 圈尺寸不随节点数变大", () => {
+  const one = globeMarkerStyle({ total: 1, offline: 0, degraded: 0, status: "online" });
+  const many = globeMarkerStyle({ total: 10_000, offline: 0, degraded: 0, status: "online" });
+  assert.equal(many.radius, one.radius);
+  assert.equal(many.count, 10_000);
+  assert.equal(one.count, 0);
+  assert.equal(globeMarkerStyle({ total: 3, offline: 0, degraded: 0, status: "online" }).radius, 3.5);
+  assert.equal(globeMarkerStyle({ total: 3, offline: 1, degraded: 0, status: "partial" }).radius, 4.5);
 });
 
-test("球缘标记：按 cos 角缩小、变淡、压扁，底圈 0.15", () => {
+test("球缘标记：按 cos 角缩小、变淡、压扁，并在 0.25 以下淡出到 0", () => {
   assert.equal(GLOBE_MARKER_EDGE_SCALE, 0.7);
   assert.equal(GLOBE_MARKER_EDGE_ALPHA, 0.55);
   assert.equal(GLOBE_MARKER_EDGE_SQUASH, 0.8);
+  // 旧版底圈常量保留给历史脚本；新绘制不再画那一圈。
   assert.equal(GLOBE_MARKER_HALO_ALPHA, 0.15);
   assert.equal(globeMarkerDepthScale(1), 1);
   assert.equal(globeMarkerDepthScale(0), GLOBE_MARKER_EDGE_SCALE);
@@ -934,4 +959,337 @@ test("惯性：0.94/帧衰减，最长 0.6s，速度阈值以下提前停止", (
   );
   assert.equal(still.state.rotationRad, 1);
   assert.ok(Number.isFinite(still.state.rotationRad));
+});
+
+/* ------------------------------------------------------------------ *
+ * 本轮新增：Fibonacci 点阵 / 质心视角 / 摆动 / 球缘淡出 / 碰撞 / 标记语义
+ * ------------------------------------------------------------------ */
+
+test("Fibonacci 球面取点：等面积、无极点密纹、无经线对齐", () => {
+  assert.equal(GLOBE_FIBONACCI_CANDIDATES, 22_000);
+  const count = 20_000;
+  const samples = globeFibonacciSamples(count, 90);
+  assert.equal(samples.length, count);
+
+  // 结果完全确定：同一个 count 每次得到同一串点。
+  assert.deepEqual(
+    globeFibonacciSamples(500, 90),
+    globeFibonacciSamples(500, 90),
+  );
+
+  // 等面积：|lat| ≤ 30 的球带占 sin(30°) = 50%，|lat| ≥ 80 的极冠占 1 − sin80°。
+  const within30 =
+    samples.filter((sample) => Math.abs(sample.lat) <= 30).length / count;
+  assert.ok(Math.abs(within30 - 0.5) < 0.005, `30° 带占比 ${within30}`);
+  const polar =
+    samples.filter((sample) => Math.abs(sample.lat) >= 80).length / count;
+  assert.ok(Math.abs(polar - (1 - Math.sin(80 * DEG))) < 0.005, `极冠占比 ${polar}`);
+
+  // 没有经纬网格的「同一纬度一圈点」：纬度几乎全不相同，经度也不等距。
+  assert.ok(new Set(samples.map((sample) => sample.lat)).size > count * 0.999);
+  const firstRow = samples.filter(
+    (sample) => Math.abs(sample.lat - samples[0].lat) < 1e-6,
+  );
+  assert.equal(firstRow.length, 1);
+
+  // 最近邻距离足够均匀：2000 点的 mean / std 比 < 0.3（网格会在极区塌缩）。
+  const subset = globeFibonacciSamples(2000, 90);
+  let nearestTotal = 0;
+  let nearestSquared = 0;
+  for (let i = 0; i < subset.length; i += 1) {
+    let best = Number.POSITIVE_INFINITY;
+    for (let j = 0; j < subset.length; j += 1) {
+      if (i === j) continue;
+      // 单位球上的弦长：经纬度 → 三维坐标。
+      const a = subset[i];
+      const b = subset[j];
+      const ax = Math.cos(a.lat * DEG) * Math.cos(a.lon * DEG);
+      const ay = Math.cos(a.lat * DEG) * Math.sin(a.lon * DEG);
+      const az = Math.sin(a.lat * DEG);
+      const bx = Math.cos(b.lat * DEG) * Math.cos(b.lon * DEG);
+      const by = Math.cos(b.lat * DEG) * Math.sin(b.lon * DEG);
+      const bz = Math.sin(b.lat * DEG);
+      best = Math.min(best, Math.hypot(ax - bx, ay - by, az - bz));
+    }
+    nearestTotal += best;
+    nearestSquared += best * best;
+  }
+  const mean = nearestTotal / subset.length;
+  const variance = nearestSquared / subset.length - mean * mean;
+  assert.ok(Math.sqrt(variance) / mean < 0.3, `最近邻变异 ${Math.sqrt(variance) / mean}`);
+
+  // 北极 / 南极帽被裁掉（地图数据没有南极洲）。
+  assert.ok(globeFibonacciSamples(3000, 84).every((sample) => Math.abs(sample.lat) <= 84.0001));
+  assert.deepEqual(globeFibonacciSamples(0), []);
+  assert.deepEqual(globeFibonacciSamples(10.5), []);
+});
+
+test("Fibonacci 取点用国家图集筛陆地：海洋点被剔除，数量约 6800", () => {
+  // 假图集：东经 0..180 是「陆地」，西经是海洋。
+  const width = 36;
+  const height = 18;
+  const red = new Uint8Array(width * height);
+  for (let py = 0; py < height; py += 1) {
+    for (let px = 0; px < width; px += 1) {
+      const lon = -180 + (px / (width - 1)) * 360;
+      if (lon >= 0) red[py * width + px] = 1;
+    }
+  }
+  const atlas = { width, height, red, countries: ["AA"] };
+  const result = globeFibonacciLandSamples(2000, atlas, 0);
+  assert.ok(result.samples.length > 900 && result.samples.length < 1100);
+  assert.ok(result.candidates <= 2000 && result.candidates > 1900);
+  assert.ok(result.samples.every((sample) => sample.lon >= -0.01));
+  assert.equal(result.countryIndices.length, result.samples.length);
+  assert.ok([...result.countryIndices].every((index) => index === 0));
+
+  // 无效图集 / 0 候选：安全返回空结果，不崩。
+  const empty = globeFibonacciLandSamples(50, { ...atlas, countries: [] }, 0);
+  assert.deepEqual(empty.samples, []);
+});
+
+test("陆地点透明度：暗色 0.5–0.9，亮色保持 0.25–0.7", () => {
+  assert.equal(GLOBE_DOT_CENTER_ALPHA_DARK, 0.9);
+  assert.equal(GLOBE_DOT_EDGE_ALPHA_DARK, 0.5);
+  assert.deepEqual(GLOBE_DOT_ALPHA_DARK, { center: 0.9, edge: 0.5 });
+  assert.ok(Math.abs(globeDotAlpha(0, 0, 100, 0.9, 0.5) - 0.9) < 1e-12);
+  assert.ok(Math.abs(globeDotAlpha(100, 0, 100, 0.9, 0.5) - 0.5) < 1e-12);
+  for (let x = -120; x <= 120; x += 7) {
+    for (let y = -120; y <= 120; y += 7) {
+      const alpha = globeDotAlpha(x, y, 100, 0.9, 0.5);
+      assert.ok(alpha >= 0.5 - 1e-12 && alpha <= 0.9 + 1e-12, `${x},${y} = ${alpha}`);
+    }
+  }
+  // 亮色旧区间不变。
+  assert.ok(Math.abs(globeDotAlpha(0, 0, 100) - 0.7) < 1e-12);
+  assert.ok(Math.abs(globeDotAlpha(100, 0, 100) - 0.25) < 1e-12);
+});
+
+test("球缘标记：cos < 0.25 线性淡出到 0", () => {
+  assert.equal(GLOBE_MARKER_LIMB_COS, 0.25);
+  assert.equal(globeMarkerLimbFade(0), 0);
+  assert.equal(globeMarkerLimbFade(0.125), 0.5);
+  assert.equal(globeMarkerLimbFade(0.25), 1);
+  assert.equal(globeMarkerLimbFade(0.5), 1);
+  assert.equal(globeMarkerLimbFade(Number.NaN), 1);
+  // 单调：越靠球缘越淡，不会出现「硬裁」的突变。
+  let previous = 0;
+  for (let z = 0; z <= 1.0001; z += 0.01) {
+    const fade = globeMarkerLimbFade(z);
+    assert.ok(fade >= previous - 1e-12);
+    previous = fade;
+  }
+});
+
+test("标记语义：只有蓝点 / 蓝圈 / 红点，红色只给离线", () => {
+  const single = (status, offline = 0, degraded = 0) => ({
+    total: 1,
+    offline,
+    degraded,
+    status,
+  });
+  assert.deepEqual(globeMarkerStyle(single("online")), {
+    shape: "online",
+    radius: 3.5,
+    fill: "blue",
+    stroke: "none",
+    strokeWidth: 0,
+    count: 0,
+  });
+  assert.deepEqual(globeMarkerStyle(single("partial", 0, 1)), {
+    shape: "partial",
+    radius: 4.5,
+    fill: "surface",
+    stroke: "blue",
+    strokeWidth: 1.5,
+    count: 0,
+  });
+  assert.deepEqual(globeMarkerStyle(single("offline", 1, 0)), {
+    shape: "offline",
+    radius: 3.5,
+    fill: "red",
+    stroke: "none",
+    strokeWidth: 0,
+    count: 0,
+  });
+
+  // 聚合只加数字，不改变形态 / 尺寸；部分离线仍然是蓝圈，不是红边。
+  const partialAggregate = globeMarkerStyle({
+    total: 5,
+    offline: 1,
+    degraded: 2,
+    status: "partial",
+  });
+  assert.equal(partialAggregate.shape, "partial");
+  assert.equal(partialAggregate.stroke, "blue");
+  assert.equal(partialAggregate.radius, 4.5);
+  assert.equal(partialAggregate.count, 5);
+
+  const healthyAggregate = globeMarkerStyle({
+    total: 3,
+    offline: 0,
+    degraded: 0,
+    status: "online",
+  });
+  assert.equal(healthyAggregate.shape, "online");
+  assert.equal(healthyAggregate.count, 3);
+  assert.equal(healthyAggregate.radius, 3.5);
+
+  const offlineAggregate = globeMarkerStyle({
+    total: 2,
+    offline: 2,
+    degraded: 0,
+    status: "offline",
+  });
+  assert.equal(offlineAggregate.fill, "red");
+  assert.equal(offlineAggregate.count, 2);
+
+  // 只有 offline 会出现红色填充；降级 / 部分在线永远是蓝圈。
+  const styles = [
+    globeMarkerStyle(single("online")),
+    globeMarkerStyle(single("partial", 0, 1)),
+    globeMarkerStyle(single("offline", 1, 0)),
+    partialAggregate,
+    healthyAggregate,
+  ];
+  assert.equal(styles.filter((style) => style.fill === "red").length, 1);
+  assert.ok(
+    styles.every(
+      (style) => style.fill === "red" || style.stroke === "none" || style.stroke === "blue",
+    ),
+  );
+});
+
+test("碰撞偏移：沿两心连线垂直方向轻推，偏移有上限", () => {
+  assert.equal(GLOBE_MARKER_COLLISION_DISTANCE, 26);
+  assert.equal(GLOBE_MARKER_COLLISION_MAX_OFFSET, 10);
+  const points = [
+    { x: 0, y: 0 },
+    { x: 16, y: 0 },
+  ];
+  const offsets = globeMarkerCollisionOffsets(points, 26, 10);
+  assert.equal(offsets.length, 2);
+  assert.ok(offsets[0].offset > 0.5);
+  assert.ok(offsets[1].offset > 0.5);
+  // 水平相邻 → 垂直方向错开：dx 接近 0、dy 不为 0。
+  assert.ok(Math.abs(offsets[0].dx) < 1e-9);
+  assert.ok(Math.abs(offsets[1].dx) < 1e-9);
+  assert.ok(Math.abs(offsets[0].dy) > 1);
+  assert.ok(offsets[0].dy * offsets[1].dy < 0, "两个标记应向相反方向错开");
+  for (const item of offsets) {
+    assert.ok(item.offset <= 10 + 1e-9);
+  }
+  const distanceAfter = Math.hypot(
+    points[1].x + offsets[1].dx - (points[0].x + offsets[0].dx),
+    points[1].y + offsets[1].dy - (points[0].y + offsets[0].dy),
+  );
+  assert.ok(distanceAfter > 16);
+  assert.ok(distanceAfter >= 24, `最终中心距 ${distanceAfter}`);
+
+  // 已经够远 / 单点 / 非法坐标：不位移。
+  assert.deepEqual(
+    globeMarkerCollisionOffsets([{ x: 0, y: 0 }, { x: 80, y: 0 }]).map((item) => item.offset),
+    [0, 0],
+  );
+  assert.equal(globeMarkerCollisionOffsets([{ x: 1, y: 2 }])[0].offset, 0);
+  assert.equal(
+    globeMarkerCollisionOffsets([{ x: Number.NaN, y: 0 }, { x: 0, y: 0 }])[0].offset,
+    0,
+  );
+});
+
+test("初始视角对准节点质心；经度跨度 <120° 改用 ±35° 摆动", () => {
+  const asia = globeCountryNodes([
+    server("CN"),
+    server("CN"),
+    server("JP"),
+    server("SG"),
+    server("HK"),
+  ]);
+  const centroid = globeNodeCentroid(asia);
+  assert.ok(centroid !== null);
+  const span = globeNodeLongitudeSpan(asia);
+  assert.ok(span < GLOBE_SWAY_SPAN_DEG, `span ${span}`);
+  assert.equal(globeSpinMode(asia), "sway");
+  assert.equal(GLOBE_SWAY_AMPLITUDE_DEG, 35);
+
+  const view = globeInitialView(asia);
+  assert.equal(view.centered, true);
+  assert.equal(view.mode, "sway");
+  assert.ok(Math.abs(view.lon - centroid.lon) < 1e-9);
+  assert.ok(Math.abs(view.lat - centroid.lat) < 1e-9);
+  assert.ok(Math.abs(view.rotationRad - normalizeGlobeRotation(centroid.lon * DEG)) < 1e-9);
+  assert.ok(Math.abs(view.pitchDeg - clampGlobePitch(centroid.lat - GLOBE_TILT_DEG)) < 1e-9);
+
+  // 质心正对镜头：投影到 (0,0)，深度接近 1。
+  const projected = projectGlobePoint(
+    view.lon,
+    view.lat,
+    view.rotationRad,
+    (GLOBE_TILT_DEG + view.pitchDeg) * DEG,
+  );
+  assert.ok(Math.abs(projected.x) < 1e-9, `x ${projected.x}`);
+  assert.ok(Math.abs(projected.y) < 1e-9, `y ${projected.y}`);
+  assert.ok(projected.z > 0.999);
+
+  // 分布广（跨 >120°）恢复整圈；空输入回落亚洲默认点。
+  const broad = globeCountryNodes([
+    server("US"),
+    server("JP"),
+    server("DE"),
+    server("AU"),
+  ]);
+  assert.ok(globeNodeLongitudeSpan(broad) >= GLOBE_SWAY_SPAN_DEG);
+  assert.equal(globeSpinMode(broad), "orbit");
+  const empty = globeInitialView([]);
+  assert.equal(empty.centered, false);
+  assert.equal(empty.mode, "orbit");
+  assert.equal(empty.lon, GLOBE_DEFAULT_FACING_LON);
+});
+
+test("经度跨度跨 180° 不绕地球一圈", () => {
+  assert.equal(globeLongitudeSpan([]), 0);
+  assert.equal(globeLongitudeSpan([120]), 0);
+  assert.ok(Math.abs(globeLongitudeSpan([170, -170]) - 20) < 1e-9);
+  assert.ok(Math.abs(globeLongitudeSpan([0, 90, 180]) - 180) < 1e-9);
+  assert.ok(Math.abs(globeLongitudeSpan([0, 10, 20]) - 20) < 1e-9);
+});
+
+test("摆动以质心为中心 ±35°，恢复时从当前角度反解相位", () => {
+  assert.equal(GLOBE_SWAY_PERIOD_MS, 24_000);
+  const center = 110 * DEG;
+  const amplitude = GLOBE_SWAY_AMPLITUDE_DEG * DEG;
+  assert.ok(
+    Math.abs(globeSwayRotation(center, 0, amplitude) - normalizeGlobeRotation(center)) < 1e-12,
+  );
+  assert.ok(
+    Math.abs(
+      globeAngleDelta(
+        center,
+        globeSwayRotation(center, Math.PI / 2, amplitude),
+      ) - amplitude,
+    ) < 1e-9,
+  );
+  assert.ok(
+    Math.abs(
+      globeAngleDelta(
+        center,
+        globeSwayRotation(center, (3 * Math.PI) / 2, amplitude),
+      ) + amplitude,
+    ) < 1e-9,
+  );
+
+  // 24s 一周：6s 走 90° 相位。
+  const advanced = advanceGlobeSwayPhase(0, 6, GLOBE_SWAY_PERIOD_MS);
+  assert.ok(Math.abs(advanced - Math.PI / 2) < 1e-9);
+
+  // 从任意当前角度反解相位：再代回去应回到同一角度。
+  for (const phase of [0.3, 1.1, 2.4, 4.8, 6.0]) {
+    const rotation = globeSwayRotation(center, phase, amplitude);
+    const solved = globeSwayPhaseFor(rotation, center, amplitude, true);
+    assert.ok(
+      Math.abs(globeAngleDelta(rotation, globeSwayRotation(center, solved, amplitude))) < 1e-9,
+      `phase ${phase}`,
+    );
+  }
 });
