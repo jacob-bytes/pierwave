@@ -1,0 +1,4114 @@
+{
+  "generatedAt": "2026-12-06T15:04:34.864Z",
+  "shots": [
+    {
+      "name": "cards-1440-light",
+      "file": "cards-1440-light.png"
+    },
+    {
+      "name": "card-srv-all-blue-1440-light",
+      "file": "card-srv-all-blue-1440-light.png"
+    },
+    {
+      "name": "card-srv-no-data-1440-light",
+      "file": "card-srv-no-data-1440-light.png"
+    },
+    {
+      "name": "card-srv-warn-94-1440-light",
+      "file": "card-srv-warn-94-1440-light.png"
+    },
+    {
+      "name": "card-srv-down-89-1440-light",
+      "file": "card-srv-down-89-1440-light.png"
+    },
+    {
+      "name": "card-srv-legacy-1440-light",
+      "file": "card-srv-legacy-1440-light.png"
+    },
+    {
+      "name": "cards-1440-dark",
+      "file": "cards-1440-dark.png"
+    },
+    {
+      "name": "card-srv-all-blue-1440-dark",
+      "file": "card-srv-all-blue-1440-dark.png"
+    },
+    {
+      "name": "card-srv-no-data-1440-dark",
+      "file": "card-srv-no-data-1440-dark.png"
+    },
+    {
+      "name": "card-srv-warn-94-1440-dark",
+      "file": "card-srv-warn-94-1440-dark.png"
+    },
+    {
+      "name": "card-srv-down-89-1440-dark",
+      "file": "card-srv-down-89-1440-dark.png"
+    },
+    {
+      "name": "card-srv-legacy-1440-dark",
+      "file": "card-srv-legacy-1440-dark.png"
+    },
+    {
+      "name": "cards-390-light",
+      "file": "cards-390-light.png"
+    },
+    {
+      "name": "card-srv-all-blue-390-light",
+      "file": "card-srv-all-blue-390-light.png"
+    },
+    {
+      "name": "card-srv-no-data-390-light",
+      "file": "card-srv-no-data-390-light.png"
+    },
+    {
+      "name": "card-srv-warn-94-390-light",
+      "file": "card-srv-warn-94-390-light.png"
+    },
+    {
+      "name": "card-srv-down-89-390-light",
+      "file": "card-srv-down-89-390-light.png"
+    },
+    {
+      "name": "card-srv-legacy-390-light",
+      "file": "card-srv-legacy-390-light.png"
+    },
+    {
+      "name": "cards-390-dark",
+      "file": "cards-390-dark.png"
+    },
+    {
+      "name": "card-srv-all-blue-390-dark",
+      "file": "card-srv-all-blue-390-dark.png"
+    },
+    {
+      "name": "card-srv-no-data-390-dark",
+      "file": "card-srv-no-data-390-dark.png"
+    },
+    {
+      "name": "card-srv-warn-94-390-dark",
+      "file": "card-srv-warn-94-390-dark.png"
+    },
+    {
+      "name": "card-srv-down-89-390-dark",
+      "file": "card-srv-down-89-390-dark.png"
+    },
+    {
+      "name": "card-srv-legacy-390-dark",
+      "file": "card-srv-legacy-390-dark.png"
+    }
+  ],
+  "checks": [
+    {
+      "name": "1440-light: 页面没有横向溢出（scrollWidth = clientWidth）",
+      "ok": true,
+      "detail": "scrollWidth=1440 clientWidth=1440 innerWidth=1440"
+    },
+    {
+      "name": "1440-light/srv-all-blue: 卡片存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-light/srv-all-blue: 点阵固定 7 格",
+      "ok": true,
+      "detail": "cells=7"
+    },
+    {
+      "name": "1440-light/srv-all-blue: 点阵来源是 buckets_7d",
+      "ok": true,
+      "detail": "source=buckets_7d"
+    },
+    {
+      "name": "1440-light/srv-all-blue: aria-label 说明 7 天可用率",
+      "ok": true,
+      "detail": "aria-label=东京-01 的 7 天可用率"
+    },
+    {
+      "name": "1440-light/srv-all-blue: 单格全部 aria-hidden（不逐格读屏）",
+      "ok": true,
+      "detail": "[\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\"]"
+    },
+    {
+      "name": "1440-light/srv-all-blue: 7 格等宽",
+      "ok": true,
+      "detail": "widths=40.28,40.28,40.28,40.3,40.28,40.28,40.28"
+    },
+    {
+      "name": "1440-light/srv-all-blue: 点阵不超出卡片内容区",
+      "ok": true,
+      "detail": "strip={\"ariaLabel\":\"东京-01 的 7 天可用率\",\"source\":\"buckets_7d\",\"role\":\"group\",\"width\":294,\"left\":60,\"right\":354} card={\"left\":44,\"right\":370,\"width\":326,\"height\":332.39}"
+    },
+    {
+      "name": "1440-light/srv-all-blue: 右侧仍是 uptime_7d，标签是 7 天可用率",
+      "ok": true,
+      "detail": "summary={\"label\":\"7 天可用率\",\"value\":\"98.13%\",\"tone\":\"ok\"}"
+    },
+    {
+      "name": "1440-light: 7 天全蓝时右侧读数是 98.13%",
+      "ok": true,
+      "detail": "value=98.13%"
+    },
+    {
+      "name": "1440-light: 98.13% 的数值色阶是 ok",
+      "ok": true,
+      "detail": "tone=ok"
+    },
+    {
+      "name": "1440-light: 7 个日桶全部 ok（色阶与 98.13% 一致）",
+      "ok": true,
+      "detail": "tones=ok,ok,ok,ok,ok,ok,ok"
+    },
+    {
+      "name": "1440-light: 7 个日桶的渲染颜色 = --primary",
+      "ok": true,
+      "detail": "cells=[[25,60,184,255],[25,60,184,255],[25,60,184,255],[25,60,184,255],[25,60,184,255],[25,60,184,255],[25,60,184,255]] primary=25,60,184,255"
+    },
+    {
+      "name": "1440-light: 每格 title 含日期与当日百分比（其中一天正好 98.13%）",
+      "ok": true,
+      "detail": "titles=[\"2026-12-01 · 在线 99%\",\"2026-12-02 · 在线 98%\",\"2026-12-03 · 在线 98.13%\",\"2026-12-04 · 在线 97%\",\"2026-12-05 · 在线 96%\",\"2026-12-06 · 在线 99.5%\",\"2026-12-07 · 在线 99%\"]"
+    },
+    {
+      "name": "1440-light/srv-no-data: 卡片存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-light/srv-no-data: 点阵固定 7 格",
+      "ok": true,
+      "detail": "cells=7"
+    },
+    {
+      "name": "1440-light/srv-no-data: 点阵来源是 buckets_7d",
+      "ok": true,
+      "detail": "source=buckets_7d"
+    },
+    {
+      "name": "1440-light/srv-no-data: aria-label 说明 7 天可用率",
+      "ok": true,
+      "detail": "aria-label=大阪-01 的 7 天可用率"
+    },
+    {
+      "name": "1440-light/srv-no-data: 单格全部 aria-hidden（不逐格读屏）",
+      "ok": true,
+      "detail": "[\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\"]"
+    },
+    {
+      "name": "1440-light/srv-no-data: 7 格等宽",
+      "ok": true,
+      "detail": "widths=40.28,40.28,40.28,40.3,40.28,40.28,40.28"
+    },
+    {
+      "name": "1440-light/srv-no-data: 点阵不超出卡片内容区",
+      "ok": true,
+      "detail": "strip={\"ariaLabel\":\"大阪-01 的 7 天可用率\",\"source\":\"buckets_7d\",\"role\":\"group\",\"width\":294,\"left\":402,\"right\":696} card={\"left\":386,\"right\":712,\"width\":326,\"height\":332.39}"
+    },
+    {
+      "name": "1440-light/srv-no-data: 右侧仍是 uptime_7d，标签是 7 天可用率",
+      "ok": true,
+      "detail": "summary={\"label\":\"7 天可用率\",\"value\":\"96.9%\",\"tone\":\"ok\"}"
+    },
+    {
+      "name": "1440-light: 无采样的日格是灰格（unknown）",
+      "ok": true,
+      "detail": "unknown=2 tones=ok,unknown,ok,unknown,ok,ok,ok"
+    },
+    {
+      "name": "1440-light: 有日期但无采样的格子 title = 日期 + 无数据",
+      "ok": true,
+      "detail": "titles=[\"2026-12-02 · 无数据\",\"无数据\"]"
+    },
+    {
+      "name": "1440-light: 整天缺失的格子 title = 无数据",
+      "ok": true,
+      "detail": "titles=[\"2026-12-02 · 无数据\",\"无数据\"]"
+    },
+    {
+      "name": "1440-light: 无数据日不画成 0%（灰格不是 down）",
+      "ok": true,
+      "detail": "tones=unknown,unknown"
+    },
+    {
+      "name": "1440-light/srv-warn-94: 卡片存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-light/srv-warn-94: 点阵固定 7 格",
+      "ok": true,
+      "detail": "cells=7"
+    },
+    {
+      "name": "1440-light/srv-warn-94: 点阵来源是 buckets_7d",
+      "ok": true,
+      "detail": "source=buckets_7d"
+    },
+    {
+      "name": "1440-light/srv-warn-94: aria-label 说明 7 天可用率",
+      "ok": true,
+      "detail": "aria-label=新加坡-01 的 7 天可用率"
+    },
+    {
+      "name": "1440-light/srv-warn-94: 单格全部 aria-hidden（不逐格读屏）",
+      "ok": true,
+      "detail": "[\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\"]"
+    },
+    {
+      "name": "1440-light/srv-warn-94: 7 格等宽",
+      "ok": true,
+      "detail": "widths=40.28,40.28,40.28,40.3,40.28,40.28,40.28"
+    },
+    {
+      "name": "1440-light/srv-warn-94: 点阵不超出卡片内容区",
+      "ok": true,
+      "detail": "strip={\"ariaLabel\":\"新加坡-01 的 7 天可用率\",\"source\":\"buckets_7d\",\"role\":\"group\",\"width\":294,\"left\":744,\"right\":1038} card={\"left\":728,\"right\":1054,\"width\":326,\"height\":332.39}"
+    },
+    {
+      "name": "1440-light/srv-warn-94: 右侧仍是 uptime_7d，标签是 7 天可用率",
+      "ok": true,
+      "detail": "summary={\"label\":\"7 天可用率\",\"value\":\"94.12%\",\"tone\":\"warn\"}"
+    },
+    {
+      "name": "1440-light: 94% 日桶是 warn 色阶",
+      "ok": true,
+      "detail": "tone=warn"
+    },
+    {
+      "name": "1440-light: 94% 日桶 title 含日期与 94%",
+      "ok": true,
+      "detail": "title=2026-12-03 · 在线 94%"
+    },
+    {
+      "name": "1440-light: 94% 日桶渲染颜色 = --warning",
+      "ok": true,
+      "detail": "bg=172,75,0,255 warning=172,75,0,255"
+    },
+    {
+      "name": "1440-light: 94% 的 7 天读数也是 warn",
+      "ok": true,
+      "detail": "summary={\"label\":\"7 天可用率\",\"value\":\"94.12%\",\"tone\":\"warn\"}"
+    },
+    {
+      "name": "1440-light/srv-down-89: 卡片存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-light/srv-down-89: 点阵固定 7 格",
+      "ok": true,
+      "detail": "cells=7"
+    },
+    {
+      "name": "1440-light/srv-down-89: 点阵来源是 buckets_7d",
+      "ok": true,
+      "detail": "source=buckets_7d"
+    },
+    {
+      "name": "1440-light/srv-down-89: aria-label 说明 7 天可用率",
+      "ok": true,
+      "detail": "aria-label=法兰克福-01 的 7 天可用率"
+    },
+    {
+      "name": "1440-light/srv-down-89: 单格全部 aria-hidden（不逐格读屏）",
+      "ok": true,
+      "detail": "[\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\"]"
+    },
+    {
+      "name": "1440-light/srv-down-89: 7 格等宽",
+      "ok": true,
+      "detail": "widths=40.28,40.28,40.28,40.3,40.28,40.28,40.28"
+    },
+    {
+      "name": "1440-light/srv-down-89: 点阵不超出卡片内容区",
+      "ok": true,
+      "detail": "strip={\"ariaLabel\":\"法兰克福-01 的 7 天可用率\",\"source\":\"buckets_7d\",\"role\":\"group\",\"width\":294,\"left\":1086,\"right\":1380} card={\"left\":1070,\"right\":1396,\"width\":326,\"height\":332.39}"
+    },
+    {
+      "name": "1440-light/srv-down-89: 右侧仍是 uptime_7d，标签是 7 天可用率",
+      "ok": true,
+      "detail": "summary={\"label\":\"7 天可用率\",\"value\":\"89.12%\",\"tone\":\"down\"}"
+    },
+    {
+      "name": "1440-light: 89% 日桶是 down 色阶",
+      "ok": true,
+      "detail": "tone=down"
+    },
+    {
+      "name": "1440-light: 89% 日桶 title 含日期与 89%",
+      "ok": true,
+      "detail": "title=2026-12-03 · 在线 89%"
+    },
+    {
+      "name": "1440-light: 89% 日桶渲染颜色 = --destructive",
+      "ok": true,
+      "detail": "bg=215,40,48,255 destructive=215,40,48,255"
+    },
+    {
+      "name": "1440-light: 89% 的 7 天读数也是 down",
+      "ok": true,
+      "detail": "summary={\"label\":\"7 天可用率\",\"value\":\"89.12%\",\"tone\":\"down\"}"
+    },
+    {
+      "name": "1440-light/srv-legacy: 卡片存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-light/srv-legacy: 点阵固定 7 格",
+      "ok": true,
+      "detail": "cells=7"
+    },
+    {
+      "name": "1440-light/srv-legacy: 点阵来源是 buckets_7d",
+      "ok": true,
+      "detail": "source=buckets_7d"
+    },
+    {
+      "name": "1440-light/srv-legacy: aria-label 说明 7 天可用率",
+      "ok": true,
+      "detail": "aria-label=旧主控-01 的 7 天可用率"
+    },
+    {
+      "name": "1440-light/srv-legacy: 单格全部 aria-hidden（不逐格读屏）",
+      "ok": true,
+      "detail": "[\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\"]"
+    },
+    {
+      "name": "1440-light/srv-legacy: 7 格等宽",
+      "ok": true,
+      "detail": "widths=40.28,40.28,40.28,40.3,40.28,40.28,40.28"
+    },
+    {
+      "name": "1440-light/srv-legacy: 点阵不超出卡片内容区",
+      "ok": true,
+      "detail": "strip={\"ariaLabel\":\"旧主控-01 的 7 天可用率\",\"source\":\"buckets_7d\",\"role\":\"group\",\"width\":294,\"left\":60,\"right\":354} card={\"left\":44,\"right\":370,\"width\":326,\"height\":332.39}"
+    },
+    {
+      "name": "1440-light/srv-legacy: 右侧仍是 uptime_7d，标签是 7 天可用率",
+      "ok": true,
+      "detail": "summary={\"label\":\"7 天可用率\",\"value\":\"—\",\"tone\":null}"
+    },
+    {
+      "name": "1440-light: 旧后端无 buckets_7d 时仍是 7 个灰格",
+      "ok": true,
+      "detail": "tones=unknown,unknown,unknown,unknown,unknown,unknown,unknown"
+    },
+    {
+      "name": "1440-light: 旧后端没有日数据时右侧显示 —（不是 0%）",
+      "ok": true,
+      "detail": "summary={\"label\":\"7 天可用率\",\"value\":\"—\",\"tone\":null}"
+    },
+    {
+      "name": "1440-light: 每张卡只有一条点阵（没有 24h 点阵残留）",
+      "ok": true,
+      "detail": "counts=1,1,1,1,1"
+    },
+    {
+      "name": "1440-light: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440-dark: 页面没有横向溢出（scrollWidth = clientWidth）",
+      "ok": true,
+      "detail": "scrollWidth=1440 clientWidth=1440 innerWidth=1440"
+    },
+    {
+      "name": "1440-dark/srv-all-blue: 卡片存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-dark/srv-all-blue: 点阵固定 7 格",
+      "ok": true,
+      "detail": "cells=7"
+    },
+    {
+      "name": "1440-dark/srv-all-blue: 点阵来源是 buckets_7d",
+      "ok": true,
+      "detail": "source=buckets_7d"
+    },
+    {
+      "name": "1440-dark/srv-all-blue: aria-label 说明 7 天可用率",
+      "ok": true,
+      "detail": "aria-label=东京-01 的 7 天可用率"
+    },
+    {
+      "name": "1440-dark/srv-all-blue: 单格全部 aria-hidden（不逐格读屏）",
+      "ok": true,
+      "detail": "[\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\"]"
+    },
+    {
+      "name": "1440-dark/srv-all-blue: 7 格等宽",
+      "ok": true,
+      "detail": "widths=40.28,40.28,40.28,40.3,40.28,40.28,40.28"
+    },
+    {
+      "name": "1440-dark/srv-all-blue: 点阵不超出卡片内容区",
+      "ok": true,
+      "detail": "strip={\"ariaLabel\":\"东京-01 的 7 天可用率\",\"source\":\"buckets_7d\",\"role\":\"group\",\"width\":294,\"left\":60,\"right\":354} card={\"left\":44,\"right\":370,\"width\":326,\"height\":332.39}"
+    },
+    {
+      "name": "1440-dark/srv-all-blue: 右侧仍是 uptime_7d，标签是 7 天可用率",
+      "ok": true,
+      "detail": "summary={\"label\":\"7 天可用率\",\"value\":\"98.13%\",\"tone\":\"ok\"}"
+    },
+    {
+      "name": "1440-dark: 7 天全蓝时右侧读数是 98.13%",
+      "ok": true,
+      "detail": "value=98.13%"
+    },
+    {
+      "name": "1440-dark: 98.13% 的数值色阶是 ok",
+      "ok": true,
+      "detail": "tone=ok"
+    },
+    {
+      "name": "1440-dark: 7 个日桶全部 ok（色阶与 98.13% 一致）",
+      "ok": true,
+      "detail": "tones=ok,ok,ok,ok,ok,ok,ok"
+    },
+    {
+      "name": "1440-dark: 7 个日桶的渲染颜色 = --primary",
+      "ok": true,
+      "detail": "cells=[[91,140,255,255],[91,140,255,255],[91,140,255,255],[91,140,255,255],[91,140,255,255],[91,140,255,255],[91,140,255,255]] primary=91,140,255,255"
+    },
+    {
+      "name": "1440-dark: 每格 title 含日期与当日百分比（其中一天正好 98.13%）",
+      "ok": true,
+      "detail": "titles=[\"2026-12-01 · 在线 99%\",\"2026-12-02 · 在线 98%\",\"2026-12-03 · 在线 98.13%\",\"2026-12-04 · 在线 97%\",\"2026-12-05 · 在线 96%\",\"2026-12-06 · 在线 99.5%\",\"2026-12-07 · 在线 99%\"]"
+    },
+    {
+      "name": "1440-dark/srv-no-data: 卡片存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-dark/srv-no-data: 点阵固定 7 格",
+      "ok": true,
+      "detail": "cells=7"
+    },
+    {
+      "name": "1440-dark/srv-no-data: 点阵来源是 buckets_7d",
+      "ok": true,
+      "detail": "source=buckets_7d"
+    },
+    {
+      "name": "1440-dark/srv-no-data: aria-label 说明 7 天可用率",
+      "ok": true,
+      "detail": "aria-label=大阪-01 的 7 天可用率"
+    },
+    {
+      "name": "1440-dark/srv-no-data: 单格全部 aria-hidden（不逐格读屏）",
+      "ok": true,
+      "detail": "[\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\"]"
+    },
+    {
+      "name": "1440-dark/srv-no-data: 7 格等宽",
+      "ok": true,
+      "detail": "widths=40.28,40.28,40.28,40.3,40.28,40.28,40.28"
+    },
+    {
+      "name": "1440-dark/srv-no-data: 点阵不超出卡片内容区",
+      "ok": true,
+      "detail": "strip={\"ariaLabel\":\"大阪-01 的 7 天可用率\",\"source\":\"buckets_7d\",\"role\":\"group\",\"width\":294,\"left\":402,\"right\":696} card={\"left\":386,\"right\":712,\"width\":326,\"height\":332.39}"
+    },
+    {
+      "name": "1440-dark/srv-no-data: 右侧仍是 uptime_7d，标签是 7 天可用率",
+      "ok": true,
+      "detail": "summary={\"label\":\"7 天可用率\",\"value\":\"96.9%\",\"tone\":\"ok\"}"
+    },
+    {
+      "name": "1440-dark: 无采样的日格是灰格（unknown）",
+      "ok": true,
+      "detail": "unknown=2 tones=ok,unknown,ok,unknown,ok,ok,ok"
+    },
+    {
+      "name": "1440-dark: 有日期但无采样的格子 title = 日期 + 无数据",
+      "ok": true,
+      "detail": "titles=[\"2026-12-02 · 无数据\",\"无数据\"]"
+    },
+    {
+      "name": "1440-dark: 整天缺失的格子 title = 无数据",
+      "ok": true,
+      "detail": "titles=[\"2026-12-02 · 无数据\",\"无数据\"]"
+    },
+    {
+      "name": "1440-dark: 无数据日不画成 0%（灰格不是 down）",
+      "ok": true,
+      "detail": "tones=unknown,unknown"
+    },
+    {
+      "name": "1440-dark/srv-warn-94: 卡片存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-dark/srv-warn-94: 点阵固定 7 格",
+      "ok": true,
+      "detail": "cells=7"
+    },
+    {
+      "name": "1440-dark/srv-warn-94: 点阵来源是 buckets_7d",
+      "ok": true,
+      "detail": "source=buckets_7d"
+    },
+    {
+      "name": "1440-dark/srv-warn-94: aria-label 说明 7 天可用率",
+      "ok": true,
+      "detail": "aria-label=新加坡-01 的 7 天可用率"
+    },
+    {
+      "name": "1440-dark/srv-warn-94: 单格全部 aria-hidden（不逐格读屏）",
+      "ok": true,
+      "detail": "[\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\"]"
+    },
+    {
+      "name": "1440-dark/srv-warn-94: 7 格等宽",
+      "ok": true,
+      "detail": "widths=40.28,40.28,40.28,40.3,40.28,40.28,40.28"
+    },
+    {
+      "name": "1440-dark/srv-warn-94: 点阵不超出卡片内容区",
+      "ok": true,
+      "detail": "strip={\"ariaLabel\":\"新加坡-01 的 7 天可用率\",\"source\":\"buckets_7d\",\"role\":\"group\",\"width\":294,\"left\":744,\"right\":1038} card={\"left\":728,\"right\":1054,\"width\":326,\"height\":332.39}"
+    },
+    {
+      "name": "1440-dark/srv-warn-94: 右侧仍是 uptime_7d，标签是 7 天可用率",
+      "ok": true,
+      "detail": "summary={\"label\":\"7 天可用率\",\"value\":\"94.12%\",\"tone\":\"warn\"}"
+    },
+    {
+      "name": "1440-dark: 94% 日桶是 warn 色阶",
+      "ok": true,
+      "detail": "tone=warn"
+    },
+    {
+      "name": "1440-dark: 94% 日桶 title 含日期与 94%",
+      "ok": true,
+      "detail": "title=2026-12-03 · 在线 94%"
+    },
+    {
+      "name": "1440-dark: 94% 日桶渲染颜色 = --warning",
+      "ok": true,
+      "detail": "bg=250,183,42,255 warning=250,183,42,255"
+    },
+    {
+      "name": "1440-dark: 94% 的 7 天读数也是 warn",
+      "ok": true,
+      "detail": "summary={\"label\":\"7 天可用率\",\"value\":\"94.12%\",\"tone\":\"warn\"}"
+    },
+    {
+      "name": "1440-dark/srv-down-89: 卡片存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-dark/srv-down-89: 点阵固定 7 格",
+      "ok": true,
+      "detail": "cells=7"
+    },
+    {
+      "name": "1440-dark/srv-down-89: 点阵来源是 buckets_7d",
+      "ok": true,
+      "detail": "source=buckets_7d"
+    },
+    {
+      "name": "1440-dark/srv-down-89: aria-label 说明 7 天可用率",
+      "ok": true,
+      "detail": "aria-label=法兰克福-01 的 7 天可用率"
+    },
+    {
+      "name": "1440-dark/srv-down-89: 单格全部 aria-hidden（不逐格读屏）",
+      "ok": true,
+      "detail": "[\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\"]"
+    },
+    {
+      "name": "1440-dark/srv-down-89: 7 格等宽",
+      "ok": true,
+      "detail": "widths=40.28,40.28,40.28,40.3,40.28,40.28,40.28"
+    },
+    {
+      "name": "1440-dark/srv-down-89: 点阵不超出卡片内容区",
+      "ok": true,
+      "detail": "strip={\"ariaLabel\":\"法兰克福-01 的 7 天可用率\",\"source\":\"buckets_7d\",\"role\":\"group\",\"width\":294,\"left\":1086,\"right\":1380} card={\"left\":1070,\"right\":1396,\"width\":326,\"height\":332.39}"
+    },
+    {
+      "name": "1440-dark/srv-down-89: 右侧仍是 uptime_7d，标签是 7 天可用率",
+      "ok": true,
+      "detail": "summary={\"label\":\"7 天可用率\",\"value\":\"89.12%\",\"tone\":\"down\"}"
+    },
+    {
+      "name": "1440-dark: 89% 日桶是 down 色阶",
+      "ok": true,
+      "detail": "tone=down"
+    },
+    {
+      "name": "1440-dark: 89% 日桶 title 含日期与 89%",
+      "ok": true,
+      "detail": "title=2026-12-03 · 在线 89%"
+    },
+    {
+      "name": "1440-dark: 89% 日桶渲染颜色 = --destructive",
+      "ok": true,
+      "detail": "bg=230,67,67,255 destructive=230,67,67,255"
+    },
+    {
+      "name": "1440-dark: 89% 的 7 天读数也是 down",
+      "ok": true,
+      "detail": "summary={\"label\":\"7 天可用率\",\"value\":\"89.12%\",\"tone\":\"down\"}"
+    },
+    {
+      "name": "1440-dark/srv-legacy: 卡片存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-dark/srv-legacy: 点阵固定 7 格",
+      "ok": true,
+      "detail": "cells=7"
+    },
+    {
+      "name": "1440-dark/srv-legacy: 点阵来源是 buckets_7d",
+      "ok": true,
+      "detail": "source=buckets_7d"
+    },
+    {
+      "name": "1440-dark/srv-legacy: aria-label 说明 7 天可用率",
+      "ok": true,
+      "detail": "aria-label=旧主控-01 的 7 天可用率"
+    },
+    {
+      "name": "1440-dark/srv-legacy: 单格全部 aria-hidden（不逐格读屏）",
+      "ok": true,
+      "detail": "[\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\"]"
+    },
+    {
+      "name": "1440-dark/srv-legacy: 7 格等宽",
+      "ok": true,
+      "detail": "widths=40.28,40.28,40.28,40.3,40.28,40.28,40.28"
+    },
+    {
+      "name": "1440-dark/srv-legacy: 点阵不超出卡片内容区",
+      "ok": true,
+      "detail": "strip={\"ariaLabel\":\"旧主控-01 的 7 天可用率\",\"source\":\"buckets_7d\",\"role\":\"group\",\"width\":294,\"left\":60,\"right\":354} card={\"left\":44,\"right\":370,\"width\":326,\"height\":332.39}"
+    },
+    {
+      "name": "1440-dark/srv-legacy: 右侧仍是 uptime_7d，标签是 7 天可用率",
+      "ok": true,
+      "detail": "summary={\"label\":\"7 天可用率\",\"value\":\"—\",\"tone\":null}"
+    },
+    {
+      "name": "1440-dark: 旧后端无 buckets_7d 时仍是 7 个灰格",
+      "ok": true,
+      "detail": "tones=unknown,unknown,unknown,unknown,unknown,unknown,unknown"
+    },
+    {
+      "name": "1440-dark: 旧后端没有日数据时右侧显示 —（不是 0%）",
+      "ok": true,
+      "detail": "summary={\"label\":\"7 天可用率\",\"value\":\"—\",\"tone\":null}"
+    },
+    {
+      "name": "1440-dark: 每张卡只有一条点阵（没有 24h 点阵残留）",
+      "ok": true,
+      "detail": "counts=1,1,1,1,1"
+    },
+    {
+      "name": "1440-dark: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390-light: 页面没有横向溢出（scrollWidth = clientWidth）",
+      "ok": true,
+      "detail": "scrollWidth=390 clientWidth=390 innerWidth=390"
+    },
+    {
+      "name": "390-light/srv-all-blue: 卡片存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-light/srv-all-blue: 点阵固定 7 格",
+      "ok": true,
+      "detail": "cells=7"
+    },
+    {
+      "name": "390-light/srv-all-blue: 点阵来源是 buckets_7d",
+      "ok": true,
+      "detail": "source=buckets_7d"
+    },
+    {
+      "name": "390-light/srv-all-blue: aria-label 说明 7 天可用率",
+      "ok": true,
+      "detail": "aria-label=东京-01 的 7 天可用率"
+    },
+    {
+      "name": "390-light/srv-all-blue: 单格全部 aria-hidden（不逐格读屏）",
+      "ok": true,
+      "detail": "[\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\"]"
+    },
+    {
+      "name": "390-light/srv-all-blue: 7 格等宽",
+      "ok": true,
+      "detail": "widths=44.84,44.86,44.86,44.86,44.86,44.86,44.86"
+    },
+    {
+      "name": "390-light/srv-all-blue: 点阵不超出卡片内容区",
+      "ok": true,
+      "detail": "strip={\"ariaLabel\":\"东京-01 的 7 天可用率\",\"source\":\"buckets_7d\",\"role\":\"group\",\"width\":326,\"left\":32,\"right\":358} card={\"left\":16,\"right\":374,\"width\":358,\"height\":354.39}"
+    },
+    {
+      "name": "390-light/srv-all-blue: 右侧仍是 uptime_7d，标签是 7 天可用率",
+      "ok": true,
+      "detail": "summary={\"label\":\"7 天可用率\",\"value\":\"98.13%\",\"tone\":\"ok\"}"
+    },
+    {
+      "name": "390-light: 7 天全蓝时右侧读数是 98.13%",
+      "ok": true,
+      "detail": "value=98.13%"
+    },
+    {
+      "name": "390-light: 98.13% 的数值色阶是 ok",
+      "ok": true,
+      "detail": "tone=ok"
+    },
+    {
+      "name": "390-light: 7 个日桶全部 ok（色阶与 98.13% 一致）",
+      "ok": true,
+      "detail": "tones=ok,ok,ok,ok,ok,ok,ok"
+    },
+    {
+      "name": "390-light: 7 个日桶的渲染颜色 = --primary",
+      "ok": true,
+      "detail": "cells=[[25,60,184,255],[25,60,184,255],[25,60,184,255],[25,60,184,255],[25,60,184,255],[25,60,184,255],[25,60,184,255]] primary=25,60,184,255"
+    },
+    {
+      "name": "390-light: 每格 title 含日期与当日百分比（其中一天正好 98.13%）",
+      "ok": true,
+      "detail": "titles=[\"2026-12-01 · 在线 99%\",\"2026-12-02 · 在线 98%\",\"2026-12-03 · 在线 98.13%\",\"2026-12-04 · 在线 97%\",\"2026-12-05 · 在线 96%\",\"2026-12-06 · 在线 99.5%\",\"2026-12-07 · 在线 99%\"]"
+    },
+    {
+      "name": "390-light/srv-no-data: 卡片存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-light/srv-no-data: 点阵固定 7 格",
+      "ok": true,
+      "detail": "cells=7"
+    },
+    {
+      "name": "390-light/srv-no-data: 点阵来源是 buckets_7d",
+      "ok": true,
+      "detail": "source=buckets_7d"
+    },
+    {
+      "name": "390-light/srv-no-data: aria-label 说明 7 天可用率",
+      "ok": true,
+      "detail": "aria-label=大阪-01 的 7 天可用率"
+    },
+    {
+      "name": "390-light/srv-no-data: 单格全部 aria-hidden（不逐格读屏）",
+      "ok": true,
+      "detail": "[\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\"]"
+    },
+    {
+      "name": "390-light/srv-no-data: 7 格等宽",
+      "ok": true,
+      "detail": "widths=44.84,44.86,44.86,44.86,44.86,44.86,44.86"
+    },
+    {
+      "name": "390-light/srv-no-data: 点阵不超出卡片内容区",
+      "ok": true,
+      "detail": "strip={\"ariaLabel\":\"大阪-01 的 7 天可用率\",\"source\":\"buckets_7d\",\"role\":\"group\",\"width\":326,\"left\":32,\"right\":358} card={\"left\":16,\"right\":374,\"width\":358,\"height\":354.39}"
+    },
+    {
+      "name": "390-light/srv-no-data: 右侧仍是 uptime_7d，标签是 7 天可用率",
+      "ok": true,
+      "detail": "summary={\"label\":\"7 天可用率\",\"value\":\"96.9%\",\"tone\":\"ok\"}"
+    },
+    {
+      "name": "390-light: 无采样的日格是灰格（unknown）",
+      "ok": true,
+      "detail": "unknown=2 tones=ok,unknown,ok,unknown,ok,ok,ok"
+    },
+    {
+      "name": "390-light: 有日期但无采样的格子 title = 日期 + 无数据",
+      "ok": true,
+      "detail": "titles=[\"2026-12-02 · 无数据\",\"无数据\"]"
+    },
+    {
+      "name": "390-light: 整天缺失的格子 title = 无数据",
+      "ok": true,
+      "detail": "titles=[\"2026-12-02 · 无数据\",\"无数据\"]"
+    },
+    {
+      "name": "390-light: 无数据日不画成 0%（灰格不是 down）",
+      "ok": true,
+      "detail": "tones=unknown,unknown"
+    },
+    {
+      "name": "390-light/srv-warn-94: 卡片存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-light/srv-warn-94: 点阵固定 7 格",
+      "ok": true,
+      "detail": "cells=7"
+    },
+    {
+      "name": "390-light/srv-warn-94: 点阵来源是 buckets_7d",
+      "ok": true,
+      "detail": "source=buckets_7d"
+    },
+    {
+      "name": "390-light/srv-warn-94: aria-label 说明 7 天可用率",
+      "ok": true,
+      "detail": "aria-label=新加坡-01 的 7 天可用率"
+    },
+    {
+      "name": "390-light/srv-warn-94: 单格全部 aria-hidden（不逐格读屏）",
+      "ok": true,
+      "detail": "[\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\"]"
+    },
+    {
+      "name": "390-light/srv-warn-94: 7 格等宽",
+      "ok": true,
+      "detail": "widths=44.84,44.86,44.86,44.86,44.86,44.86,44.86"
+    },
+    {
+      "name": "390-light/srv-warn-94: 点阵不超出卡片内容区",
+      "ok": true,
+      "detail": "strip={\"ariaLabel\":\"新加坡-01 的 7 天可用率\",\"source\":\"buckets_7d\",\"role\":\"group\",\"width\":326,\"left\":32,\"right\":358} card={\"left\":16,\"right\":374,\"width\":358,\"height\":354.39}"
+    },
+    {
+      "name": "390-light/srv-warn-94: 右侧仍是 uptime_7d，标签是 7 天可用率",
+      "ok": true,
+      "detail": "summary={\"label\":\"7 天可用率\",\"value\":\"94.12%\",\"tone\":\"warn\"}"
+    },
+    {
+      "name": "390-light: 94% 日桶是 warn 色阶",
+      "ok": true,
+      "detail": "tone=warn"
+    },
+    {
+      "name": "390-light: 94% 日桶 title 含日期与 94%",
+      "ok": true,
+      "detail": "title=2026-12-03 · 在线 94%"
+    },
+    {
+      "name": "390-light: 94% 日桶渲染颜色 = --warning",
+      "ok": true,
+      "detail": "bg=172,75,0,255 warning=172,75,0,255"
+    },
+    {
+      "name": "390-light: 94% 的 7 天读数也是 warn",
+      "ok": true,
+      "detail": "summary={\"label\":\"7 天可用率\",\"value\":\"94.12%\",\"tone\":\"warn\"}"
+    },
+    {
+      "name": "390-light/srv-down-89: 卡片存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-light/srv-down-89: 点阵固定 7 格",
+      "ok": true,
+      "detail": "cells=7"
+    },
+    {
+      "name": "390-light/srv-down-89: 点阵来源是 buckets_7d",
+      "ok": true,
+      "detail": "source=buckets_7d"
+    },
+    {
+      "name": "390-light/srv-down-89: aria-label 说明 7 天可用率",
+      "ok": true,
+      "detail": "aria-label=法兰克福-01 的 7 天可用率"
+    },
+    {
+      "name": "390-light/srv-down-89: 单格全部 aria-hidden（不逐格读屏）",
+      "ok": true,
+      "detail": "[\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\"]"
+    },
+    {
+      "name": "390-light/srv-down-89: 7 格等宽",
+      "ok": true,
+      "detail": "widths=44.84,44.86,44.86,44.86,44.86,44.86,44.86"
+    },
+    {
+      "name": "390-light/srv-down-89: 点阵不超出卡片内容区",
+      "ok": true,
+      "detail": "strip={\"ariaLabel\":\"法兰克福-01 的 7 天可用率\",\"source\":\"buckets_7d\",\"role\":\"group\",\"width\":326,\"left\":32,\"right\":358} card={\"left\":16,\"right\":374,\"width\":358,\"height\":354.39}"
+    },
+    {
+      "name": "390-light/srv-down-89: 右侧仍是 uptime_7d，标签是 7 天可用率",
+      "ok": true,
+      "detail": "summary={\"label\":\"7 天可用率\",\"value\":\"89.12%\",\"tone\":\"down\"}"
+    },
+    {
+      "name": "390-light: 89% 日桶是 down 色阶",
+      "ok": true,
+      "detail": "tone=down"
+    },
+    {
+      "name": "390-light: 89% 日桶 title 含日期与 89%",
+      "ok": true,
+      "detail": "title=2026-12-03 · 在线 89%"
+    },
+    {
+      "name": "390-light: 89% 日桶渲染颜色 = --destructive",
+      "ok": true,
+      "detail": "bg=215,40,48,255 destructive=215,40,48,255"
+    },
+    {
+      "name": "390-light: 89% 的 7 天读数也是 down",
+      "ok": true,
+      "detail": "summary={\"label\":\"7 天可用率\",\"value\":\"89.12%\",\"tone\":\"down\"}"
+    },
+    {
+      "name": "390-light/srv-legacy: 卡片存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-light/srv-legacy: 点阵固定 7 格",
+      "ok": true,
+      "detail": "cells=7"
+    },
+    {
+      "name": "390-light/srv-legacy: 点阵来源是 buckets_7d",
+      "ok": true,
+      "detail": "source=buckets_7d"
+    },
+    {
+      "name": "390-light/srv-legacy: aria-label 说明 7 天可用率",
+      "ok": true,
+      "detail": "aria-label=旧主控-01 的 7 天可用率"
+    },
+    {
+      "name": "390-light/srv-legacy: 单格全部 aria-hidden（不逐格读屏）",
+      "ok": true,
+      "detail": "[\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\"]"
+    },
+    {
+      "name": "390-light/srv-legacy: 7 格等宽",
+      "ok": true,
+      "detail": "widths=44.84,44.86,44.86,44.86,44.86,44.86,44.86"
+    },
+    {
+      "name": "390-light/srv-legacy: 点阵不超出卡片内容区",
+      "ok": true,
+      "detail": "strip={\"ariaLabel\":\"旧主控-01 的 7 天可用率\",\"source\":\"buckets_7d\",\"role\":\"group\",\"width\":326,\"left\":32,\"right\":358} card={\"left\":16,\"right\":374,\"width\":358,\"height\":354.39}"
+    },
+    {
+      "name": "390-light/srv-legacy: 右侧仍是 uptime_7d，标签是 7 天可用率",
+      "ok": true,
+      "detail": "summary={\"label\":\"7 天可用率\",\"value\":\"—\",\"tone\":null}"
+    },
+    {
+      "name": "390-light: 旧后端无 buckets_7d 时仍是 7 个灰格",
+      "ok": true,
+      "detail": "tones=unknown,unknown,unknown,unknown,unknown,unknown,unknown"
+    },
+    {
+      "name": "390-light: 旧后端没有日数据时右侧显示 —（不是 0%）",
+      "ok": true,
+      "detail": "summary={\"label\":\"7 天可用率\",\"value\":\"—\",\"tone\":null}"
+    },
+    {
+      "name": "390-light: 每张卡只有一条点阵（没有 24h 点阵残留）",
+      "ok": true,
+      "detail": "counts=1,1,1,1,1"
+    },
+    {
+      "name": "390-light: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390-dark: 页面没有横向溢出（scrollWidth = clientWidth）",
+      "ok": true,
+      "detail": "scrollWidth=390 clientWidth=390 innerWidth=390"
+    },
+    {
+      "name": "390-dark/srv-all-blue: 卡片存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-dark/srv-all-blue: 点阵固定 7 格",
+      "ok": true,
+      "detail": "cells=7"
+    },
+    {
+      "name": "390-dark/srv-all-blue: 点阵来源是 buckets_7d",
+      "ok": true,
+      "detail": "source=buckets_7d"
+    },
+    {
+      "name": "390-dark/srv-all-blue: aria-label 说明 7 天可用率",
+      "ok": true,
+      "detail": "aria-label=东京-01 的 7 天可用率"
+    },
+    {
+      "name": "390-dark/srv-all-blue: 单格全部 aria-hidden（不逐格读屏）",
+      "ok": true,
+      "detail": "[\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\"]"
+    },
+    {
+      "name": "390-dark/srv-all-blue: 7 格等宽",
+      "ok": true,
+      "detail": "widths=44.84,44.86,44.86,44.86,44.86,44.86,44.86"
+    },
+    {
+      "name": "390-dark/srv-all-blue: 点阵不超出卡片内容区",
+      "ok": true,
+      "detail": "strip={\"ariaLabel\":\"东京-01 的 7 天可用率\",\"source\":\"buckets_7d\",\"role\":\"group\",\"width\":326,\"left\":32,\"right\":358} card={\"left\":16,\"right\":374,\"width\":358,\"height\":354.39}"
+    },
+    {
+      "name": "390-dark/srv-all-blue: 右侧仍是 uptime_7d，标签是 7 天可用率",
+      "ok": true,
+      "detail": "summary={\"label\":\"7 天可用率\",\"value\":\"98.13%\",\"tone\":\"ok\"}"
+    },
+    {
+      "name": "390-dark: 7 天全蓝时右侧读数是 98.13%",
+      "ok": true,
+      "detail": "value=98.13%"
+    },
+    {
+      "name": "390-dark: 98.13% 的数值色阶是 ok",
+      "ok": true,
+      "detail": "tone=ok"
+    },
+    {
+      "name": "390-dark: 7 个日桶全部 ok（色阶与 98.13% 一致）",
+      "ok": true,
+      "detail": "tones=ok,ok,ok,ok,ok,ok,ok"
+    },
+    {
+      "name": "390-dark: 7 个日桶的渲染颜色 = --primary",
+      "ok": true,
+      "detail": "cells=[[91,140,255,255],[91,140,255,255],[91,140,255,255],[91,140,255,255],[91,140,255,255],[91,140,255,255],[91,140,255,255]] primary=91,140,255,255"
+    },
+    {
+      "name": "390-dark: 每格 title 含日期与当日百分比（其中一天正好 98.13%）",
+      "ok": true,
+      "detail": "titles=[\"2026-12-01 · 在线 99%\",\"2026-12-02 · 在线 98%\",\"2026-12-03 · 在线 98.13%\",\"2026-12-04 · 在线 97%\",\"2026-12-05 · 在线 96%\",\"2026-12-06 · 在线 99.5%\",\"2026-12-07 · 在线 99%\"]"
+    },
+    {
+      "name": "390-dark/srv-no-data: 卡片存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-dark/srv-no-data: 点阵固定 7 格",
+      "ok": true,
+      "detail": "cells=7"
+    },
+    {
+      "name": "390-dark/srv-no-data: 点阵来源是 buckets_7d",
+      "ok": true,
+      "detail": "source=buckets_7d"
+    },
+    {
+      "name": "390-dark/srv-no-data: aria-label 说明 7 天可用率",
+      "ok": true,
+      "detail": "aria-label=大阪-01 的 7 天可用率"
+    },
+    {
+      "name": "390-dark/srv-no-data: 单格全部 aria-hidden（不逐格读屏）",
+      "ok": true,
+      "detail": "[\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\"]"
+    },
+    {
+      "name": "390-dark/srv-no-data: 7 格等宽",
+      "ok": true,
+      "detail": "widths=44.84,44.86,44.86,44.86,44.86,44.86,44.86"
+    },
+    {
+      "name": "390-dark/srv-no-data: 点阵不超出卡片内容区",
+      "ok": true,
+      "detail": "strip={\"ariaLabel\":\"大阪-01 的 7 天可用率\",\"source\":\"buckets_7d\",\"role\":\"group\",\"width\":326,\"left\":32,\"right\":358} card={\"left\":16,\"right\":374,\"width\":358,\"height\":354.39}"
+    },
+    {
+      "name": "390-dark/srv-no-data: 右侧仍是 uptime_7d，标签是 7 天可用率",
+      "ok": true,
+      "detail": "summary={\"label\":\"7 天可用率\",\"value\":\"96.9%\",\"tone\":\"ok\"}"
+    },
+    {
+      "name": "390-dark: 无采样的日格是灰格（unknown）",
+      "ok": true,
+      "detail": "unknown=2 tones=ok,unknown,ok,unknown,ok,ok,ok"
+    },
+    {
+      "name": "390-dark: 有日期但无采样的格子 title = 日期 + 无数据",
+      "ok": true,
+      "detail": "titles=[\"2026-12-02 · 无数据\",\"无数据\"]"
+    },
+    {
+      "name": "390-dark: 整天缺失的格子 title = 无数据",
+      "ok": true,
+      "detail": "titles=[\"2026-12-02 · 无数据\",\"无数据\"]"
+    },
+    {
+      "name": "390-dark: 无数据日不画成 0%（灰格不是 down）",
+      "ok": true,
+      "detail": "tones=unknown,unknown"
+    },
+    {
+      "name": "390-dark/srv-warn-94: 卡片存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-dark/srv-warn-94: 点阵固定 7 格",
+      "ok": true,
+      "detail": "cells=7"
+    },
+    {
+      "name": "390-dark/srv-warn-94: 点阵来源是 buckets_7d",
+      "ok": true,
+      "detail": "source=buckets_7d"
+    },
+    {
+      "name": "390-dark/srv-warn-94: aria-label 说明 7 天可用率",
+      "ok": true,
+      "detail": "aria-label=新加坡-01 的 7 天可用率"
+    },
+    {
+      "name": "390-dark/srv-warn-94: 单格全部 aria-hidden（不逐格读屏）",
+      "ok": true,
+      "detail": "[\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\"]"
+    },
+    {
+      "name": "390-dark/srv-warn-94: 7 格等宽",
+      "ok": true,
+      "detail": "widths=44.84,44.86,44.86,44.86,44.86,44.86,44.86"
+    },
+    {
+      "name": "390-dark/srv-warn-94: 点阵不超出卡片内容区",
+      "ok": true,
+      "detail": "strip={\"ariaLabel\":\"新加坡-01 的 7 天可用率\",\"source\":\"buckets_7d\",\"role\":\"group\",\"width\":326,\"left\":32,\"right\":358} card={\"left\":16,\"right\":374,\"width\":358,\"height\":354.39}"
+    },
+    {
+      "name": "390-dark/srv-warn-94: 右侧仍是 uptime_7d，标签是 7 天可用率",
+      "ok": true,
+      "detail": "summary={\"label\":\"7 天可用率\",\"value\":\"94.12%\",\"tone\":\"warn\"}"
+    },
+    {
+      "name": "390-dark: 94% 日桶是 warn 色阶",
+      "ok": true,
+      "detail": "tone=warn"
+    },
+    {
+      "name": "390-dark: 94% 日桶 title 含日期与 94%",
+      "ok": true,
+      "detail": "title=2026-12-03 · 在线 94%"
+    },
+    {
+      "name": "390-dark: 94% 日桶渲染颜色 = --warning",
+      "ok": true,
+      "detail": "bg=250,183,42,255 warning=250,183,42,255"
+    },
+    {
+      "name": "390-dark: 94% 的 7 天读数也是 warn",
+      "ok": true,
+      "detail": "summary={\"label\":\"7 天可用率\",\"value\":\"94.12%\",\"tone\":\"warn\"}"
+    },
+    {
+      "name": "390-dark/srv-down-89: 卡片存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-dark/srv-down-89: 点阵固定 7 格",
+      "ok": true,
+      "detail": "cells=7"
+    },
+    {
+      "name": "390-dark/srv-down-89: 点阵来源是 buckets_7d",
+      "ok": true,
+      "detail": "source=buckets_7d"
+    },
+    {
+      "name": "390-dark/srv-down-89: aria-label 说明 7 天可用率",
+      "ok": true,
+      "detail": "aria-label=法兰克福-01 的 7 天可用率"
+    },
+    {
+      "name": "390-dark/srv-down-89: 单格全部 aria-hidden（不逐格读屏）",
+      "ok": true,
+      "detail": "[\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\"]"
+    },
+    {
+      "name": "390-dark/srv-down-89: 7 格等宽",
+      "ok": true,
+      "detail": "widths=44.84,44.86,44.86,44.86,44.86,44.86,44.86"
+    },
+    {
+      "name": "390-dark/srv-down-89: 点阵不超出卡片内容区",
+      "ok": true,
+      "detail": "strip={\"ariaLabel\":\"法兰克福-01 的 7 天可用率\",\"source\":\"buckets_7d\",\"role\":\"group\",\"width\":326,\"left\":32,\"right\":358} card={\"left\":16,\"right\":374,\"width\":358,\"height\":354.39}"
+    },
+    {
+      "name": "390-dark/srv-down-89: 右侧仍是 uptime_7d，标签是 7 天可用率",
+      "ok": true,
+      "detail": "summary={\"label\":\"7 天可用率\",\"value\":\"89.12%\",\"tone\":\"down\"}"
+    },
+    {
+      "name": "390-dark: 89% 日桶是 down 色阶",
+      "ok": true,
+      "detail": "tone=down"
+    },
+    {
+      "name": "390-dark: 89% 日桶 title 含日期与 89%",
+      "ok": true,
+      "detail": "title=2026-12-03 · 在线 89%"
+    },
+    {
+      "name": "390-dark: 89% 日桶渲染颜色 = --destructive",
+      "ok": true,
+      "detail": "bg=230,67,67,255 destructive=230,67,67,255"
+    },
+    {
+      "name": "390-dark: 89% 的 7 天读数也是 down",
+      "ok": true,
+      "detail": "summary={\"label\":\"7 天可用率\",\"value\":\"89.12%\",\"tone\":\"down\"}"
+    },
+    {
+      "name": "390-dark/srv-legacy: 卡片存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-dark/srv-legacy: 点阵固定 7 格",
+      "ok": true,
+      "detail": "cells=7"
+    },
+    {
+      "name": "390-dark/srv-legacy: 点阵来源是 buckets_7d",
+      "ok": true,
+      "detail": "source=buckets_7d"
+    },
+    {
+      "name": "390-dark/srv-legacy: aria-label 说明 7 天可用率",
+      "ok": true,
+      "detail": "aria-label=旧主控-01 的 7 天可用率"
+    },
+    {
+      "name": "390-dark/srv-legacy: 单格全部 aria-hidden（不逐格读屏）",
+      "ok": true,
+      "detail": "[\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\"]"
+    },
+    {
+      "name": "390-dark/srv-legacy: 7 格等宽",
+      "ok": true,
+      "detail": "widths=44.84,44.86,44.86,44.86,44.86,44.86,44.86"
+    },
+    {
+      "name": "390-dark/srv-legacy: 点阵不超出卡片内容区",
+      "ok": true,
+      "detail": "strip={\"ariaLabel\":\"旧主控-01 的 7 天可用率\",\"source\":\"buckets_7d\",\"role\":\"group\",\"width\":326,\"left\":32,\"right\":358} card={\"left\":16,\"right\":374,\"width\":358,\"height\":354.39}"
+    },
+    {
+      "name": "390-dark/srv-legacy: 右侧仍是 uptime_7d，标签是 7 天可用率",
+      "ok": true,
+      "detail": "summary={\"label\":\"7 天可用率\",\"value\":\"—\",\"tone\":null}"
+    },
+    {
+      "name": "390-dark: 旧后端无 buckets_7d 时仍是 7 个灰格",
+      "ok": true,
+      "detail": "tones=unknown,unknown,unknown,unknown,unknown,unknown,unknown"
+    },
+    {
+      "name": "390-dark: 旧后端没有日数据时右侧显示 —（不是 0%）",
+      "ok": true,
+      "detail": "summary={\"label\":\"7 天可用率\",\"value\":\"—\",\"tone\":null}"
+    },
+    {
+      "name": "390-dark: 每张卡只有一条点阵（没有 24h 点阵残留）",
+      "ok": true,
+      "detail": "counts=1,1,1,1,1"
+    },
+    {
+      "name": "390-dark: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "metrics": {
+    "layout-1440-light": {
+      "scrollWidth": 1440,
+      "clientWidth": 1440,
+      "innerWidth": 1440
+    },
+    "cards-1440-light": {
+      "srv-all-blue": {
+        "card": {
+          "left": 44,
+          "right": 370,
+          "width": 326,
+          "height": 332.39
+        },
+        "strip": {
+          "ariaLabel": "东京-01 的 7 天可用率",
+          "source": "buckets_7d",
+          "role": "group",
+          "width": 294,
+          "left": 60,
+          "right": 354
+        },
+        "cellCount": 7,
+        "cellWidths": [
+          40.28,
+          40.28,
+          40.28,
+          40.3,
+          40.28,
+          40.28,
+          40.28
+        ],
+        "cells": [
+          {
+            "day": "2026-12-01",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-01 · 在线 99%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-02",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-02 · 在线 98%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-03",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-03 · 在线 98.13%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-04",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-04 · 在线 97%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-05",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-05 · 在线 96%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-06",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-06 · 在线 99.5%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-07",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-07 · 在线 99%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          }
+        ],
+        "summary": {
+          "label": "7 天可用率",
+          "value": "98.13%",
+          "tone": "ok"
+        },
+        "tokens": {
+          "primary": [
+            25,
+            60,
+            184,
+            255
+          ],
+          "warning": [
+            172,
+            75,
+            0,
+            255
+          ],
+          "destructive": [
+            215,
+            40,
+            48,
+            255
+          ]
+        }
+      },
+      "srv-no-data": {
+        "card": {
+          "left": 386,
+          "right": 712,
+          "width": 326,
+          "height": 332.39
+        },
+        "strip": {
+          "ariaLabel": "大阪-01 的 7 天可用率",
+          "source": "buckets_7d",
+          "role": "group",
+          "width": 294,
+          "left": 402,
+          "right": 696
+        },
+        "cellCount": 7,
+        "cellWidths": [
+          40.28,
+          40.28,
+          40.28,
+          40.3,
+          40.28,
+          40.28,
+          40.28
+        ],
+        "cells": [
+          {
+            "day": "2026-12-01",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-01 · 在线 99%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-02",
+            "tone": "unknown",
+            "ariaHidden": "true",
+            "title": "2026-12-02 · 无数据",
+            "bg": [
+              95,
+              105,
+              125,
+              191
+            ]
+          },
+          {
+            "day": "2026-12-03",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-03 · 在线 98.5%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": null,
+            "tone": "unknown",
+            "ariaHidden": "true",
+            "title": "无数据",
+            "bg": [
+              95,
+              105,
+              125,
+              191
+            ]
+          },
+          {
+            "day": "2026-12-05",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-05 · 在线 99%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-06",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-06 · 在线 98.13%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-07",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-07 · 在线 99%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          }
+        ],
+        "summary": {
+          "label": "7 天可用率",
+          "value": "96.9%",
+          "tone": "ok"
+        },
+        "tokens": {
+          "primary": [
+            25,
+            60,
+            184,
+            255
+          ],
+          "warning": [
+            172,
+            75,
+            0,
+            255
+          ],
+          "destructive": [
+            215,
+            40,
+            48,
+            255
+          ]
+        }
+      },
+      "srv-warn-94": {
+        "card": {
+          "left": 728,
+          "right": 1054,
+          "width": 326,
+          "height": 332.39
+        },
+        "strip": {
+          "ariaLabel": "新加坡-01 的 7 天可用率",
+          "source": "buckets_7d",
+          "role": "group",
+          "width": 294,
+          "left": 744,
+          "right": 1038
+        },
+        "cellCount": 7,
+        "cellWidths": [
+          40.28,
+          40.28,
+          40.28,
+          40.3,
+          40.28,
+          40.28,
+          40.28
+        ],
+        "cells": [
+          {
+            "day": "2026-12-01",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-01 · 在线 99%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-02",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-02 · 在线 98%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-03",
+            "tone": "warn",
+            "ariaHidden": "true",
+            "title": "2026-12-03 · 在线 94%",
+            "bg": [
+              172,
+              75,
+              0,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-04",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-04 · 在线 99%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-05",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-05 · 在线 99%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-06",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-06 · 在线 98%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-07",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-07 · 在线 99%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          }
+        ],
+        "summary": {
+          "label": "7 天可用率",
+          "value": "94.12%",
+          "tone": "warn"
+        },
+        "tokens": {
+          "primary": [
+            25,
+            60,
+            184,
+            255
+          ],
+          "warning": [
+            172,
+            75,
+            0,
+            255
+          ],
+          "destructive": [
+            215,
+            40,
+            48,
+            255
+          ]
+        }
+      },
+      "srv-down-89": {
+        "card": {
+          "left": 1070,
+          "right": 1396,
+          "width": 326,
+          "height": 332.39
+        },
+        "strip": {
+          "ariaLabel": "法兰克福-01 的 7 天可用率",
+          "source": "buckets_7d",
+          "role": "group",
+          "width": 294,
+          "left": 1086,
+          "right": 1380
+        },
+        "cellCount": 7,
+        "cellWidths": [
+          40.28,
+          40.28,
+          40.28,
+          40.3,
+          40.28,
+          40.28,
+          40.28
+        ],
+        "cells": [
+          {
+            "day": "2026-12-01",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-01 · 在线 99%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-02",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-02 · 在线 98%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-03",
+            "tone": "down",
+            "ariaHidden": "true",
+            "title": "2026-12-03 · 在线 89%",
+            "bg": [
+              215,
+              40,
+              48,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-04",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-04 · 在线 96%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-05",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-05 · 在线 99%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-06",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-06 · 在线 98%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-07",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-07 · 在线 99%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          }
+        ],
+        "summary": {
+          "label": "7 天可用率",
+          "value": "89.12%",
+          "tone": "down"
+        },
+        "tokens": {
+          "primary": [
+            25,
+            60,
+            184,
+            255
+          ],
+          "warning": [
+            172,
+            75,
+            0,
+            255
+          ],
+          "destructive": [
+            215,
+            40,
+            48,
+            255
+          ]
+        }
+      },
+      "srv-legacy": {
+        "card": {
+          "left": 44,
+          "right": 370,
+          "width": 326,
+          "height": 332.39
+        },
+        "strip": {
+          "ariaLabel": "旧主控-01 的 7 天可用率",
+          "source": "buckets_7d",
+          "role": "group",
+          "width": 294,
+          "left": 60,
+          "right": 354
+        },
+        "cellCount": 7,
+        "cellWidths": [
+          40.28,
+          40.28,
+          40.28,
+          40.3,
+          40.28,
+          40.28,
+          40.28
+        ],
+        "cells": [
+          {
+            "day": null,
+            "tone": "unknown",
+            "ariaHidden": "true",
+            "title": "无数据",
+            "bg": [
+              95,
+              105,
+              125,
+              191
+            ]
+          },
+          {
+            "day": null,
+            "tone": "unknown",
+            "ariaHidden": "true",
+            "title": "无数据",
+            "bg": [
+              95,
+              105,
+              125,
+              191
+            ]
+          },
+          {
+            "day": null,
+            "tone": "unknown",
+            "ariaHidden": "true",
+            "title": "无数据",
+            "bg": [
+              95,
+              105,
+              125,
+              191
+            ]
+          },
+          {
+            "day": null,
+            "tone": "unknown",
+            "ariaHidden": "true",
+            "title": "无数据",
+            "bg": [
+              95,
+              105,
+              125,
+              191
+            ]
+          },
+          {
+            "day": null,
+            "tone": "unknown",
+            "ariaHidden": "true",
+            "title": "无数据",
+            "bg": [
+              95,
+              105,
+              125,
+              191
+            ]
+          },
+          {
+            "day": null,
+            "tone": "unknown",
+            "ariaHidden": "true",
+            "title": "无数据",
+            "bg": [
+              95,
+              105,
+              125,
+              191
+            ]
+          },
+          {
+            "day": null,
+            "tone": "unknown",
+            "ariaHidden": "true",
+            "title": "无数据",
+            "bg": [
+              95,
+              105,
+              125,
+              191
+            ]
+          }
+        ],
+        "summary": {
+          "label": "7 天可用率",
+          "value": "—",
+          "tone": null
+        },
+        "tokens": {
+          "primary": [
+            25,
+            60,
+            184,
+            255
+          ],
+          "warning": [
+            172,
+            75,
+            0,
+            255
+          ],
+          "destructive": [
+            215,
+            40,
+            48,
+            255
+          ]
+        }
+      }
+    },
+    "layout-1440-dark": {
+      "scrollWidth": 1440,
+      "clientWidth": 1440,
+      "innerWidth": 1440
+    },
+    "cards-1440-dark": {
+      "srv-all-blue": {
+        "card": {
+          "left": 44,
+          "right": 370,
+          "width": 326,
+          "height": 332.39
+        },
+        "strip": {
+          "ariaLabel": "东京-01 的 7 天可用率",
+          "source": "buckets_7d",
+          "role": "group",
+          "width": 294,
+          "left": 60,
+          "right": 354
+        },
+        "cellCount": 7,
+        "cellWidths": [
+          40.28,
+          40.28,
+          40.28,
+          40.3,
+          40.28,
+          40.28,
+          40.28
+        ],
+        "cells": [
+          {
+            "day": "2026-12-01",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-01 · 在线 99%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-02",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-02 · 在线 98%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-03",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-03 · 在线 98.13%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-04",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-04 · 在线 97%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-05",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-05 · 在线 96%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-06",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-06 · 在线 99.5%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-07",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-07 · 在线 99%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          }
+        ],
+        "summary": {
+          "label": "7 天可用率",
+          "value": "98.13%",
+          "tone": "ok"
+        },
+        "tokens": {
+          "primary": [
+            91,
+            140,
+            255,
+            255
+          ],
+          "warning": [
+            250,
+            183,
+            42,
+            255
+          ],
+          "destructive": [
+            230,
+            67,
+            67,
+            255
+          ]
+        }
+      },
+      "srv-no-data": {
+        "card": {
+          "left": 386,
+          "right": 712,
+          "width": 326,
+          "height": 332.39
+        },
+        "strip": {
+          "ariaLabel": "大阪-01 的 7 天可用率",
+          "source": "buckets_7d",
+          "role": "group",
+          "width": 294,
+          "left": 402,
+          "right": 696
+        },
+        "cellCount": 7,
+        "cellWidths": [
+          40.28,
+          40.28,
+          40.28,
+          40.3,
+          40.28,
+          40.28,
+          40.28
+        ],
+        "cells": [
+          {
+            "day": "2026-12-01",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-01 · 在线 99%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-02",
+            "tone": "unknown",
+            "ariaHidden": "true",
+            "title": "2026-12-02 · 无数据",
+            "bg": [
+              157,
+              157,
+              168,
+              153
+            ]
+          },
+          {
+            "day": "2026-12-03",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-03 · 在线 98.5%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": null,
+            "tone": "unknown",
+            "ariaHidden": "true",
+            "title": "无数据",
+            "bg": [
+              157,
+              157,
+              168,
+              153
+            ]
+          },
+          {
+            "day": "2026-12-05",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-05 · 在线 99%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-06",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-06 · 在线 98.13%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-07",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-07 · 在线 99%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          }
+        ],
+        "summary": {
+          "label": "7 天可用率",
+          "value": "96.9%",
+          "tone": "ok"
+        },
+        "tokens": {
+          "primary": [
+            91,
+            140,
+            255,
+            255
+          ],
+          "warning": [
+            250,
+            183,
+            42,
+            255
+          ],
+          "destructive": [
+            230,
+            67,
+            67,
+            255
+          ]
+        }
+      },
+      "srv-warn-94": {
+        "card": {
+          "left": 728,
+          "right": 1054,
+          "width": 326,
+          "height": 332.39
+        },
+        "strip": {
+          "ariaLabel": "新加坡-01 的 7 天可用率",
+          "source": "buckets_7d",
+          "role": "group",
+          "width": 294,
+          "left": 744,
+          "right": 1038
+        },
+        "cellCount": 7,
+        "cellWidths": [
+          40.28,
+          40.28,
+          40.28,
+          40.3,
+          40.28,
+          40.28,
+          40.28
+        ],
+        "cells": [
+          {
+            "day": "2026-12-01",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-01 · 在线 99%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-02",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-02 · 在线 98%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-03",
+            "tone": "warn",
+            "ariaHidden": "true",
+            "title": "2026-12-03 · 在线 94%",
+            "bg": [
+              250,
+              183,
+              42,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-04",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-04 · 在线 99%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-05",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-05 · 在线 99%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-06",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-06 · 在线 98%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-07",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-07 · 在线 99%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          }
+        ],
+        "summary": {
+          "label": "7 天可用率",
+          "value": "94.12%",
+          "tone": "warn"
+        },
+        "tokens": {
+          "primary": [
+            91,
+            140,
+            255,
+            255
+          ],
+          "warning": [
+            250,
+            183,
+            42,
+            255
+          ],
+          "destructive": [
+            230,
+            67,
+            67,
+            255
+          ]
+        }
+      },
+      "srv-down-89": {
+        "card": {
+          "left": 1070,
+          "right": 1396,
+          "width": 326,
+          "height": 332.39
+        },
+        "strip": {
+          "ariaLabel": "法兰克福-01 的 7 天可用率",
+          "source": "buckets_7d",
+          "role": "group",
+          "width": 294,
+          "left": 1086,
+          "right": 1380
+        },
+        "cellCount": 7,
+        "cellWidths": [
+          40.28,
+          40.28,
+          40.28,
+          40.3,
+          40.28,
+          40.28,
+          40.28
+        ],
+        "cells": [
+          {
+            "day": "2026-12-01",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-01 · 在线 99%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-02",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-02 · 在线 98%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-03",
+            "tone": "down",
+            "ariaHidden": "true",
+            "title": "2026-12-03 · 在线 89%",
+            "bg": [
+              230,
+              67,
+              67,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-04",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-04 · 在线 96%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-05",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-05 · 在线 99%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-06",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-06 · 在线 98%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-07",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-07 · 在线 99%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          }
+        ],
+        "summary": {
+          "label": "7 天可用率",
+          "value": "89.12%",
+          "tone": "down"
+        },
+        "tokens": {
+          "primary": [
+            91,
+            140,
+            255,
+            255
+          ],
+          "warning": [
+            250,
+            183,
+            42,
+            255
+          ],
+          "destructive": [
+            230,
+            67,
+            67,
+            255
+          ]
+        }
+      },
+      "srv-legacy": {
+        "card": {
+          "left": 44,
+          "right": 370,
+          "width": 326,
+          "height": 332.39
+        },
+        "strip": {
+          "ariaLabel": "旧主控-01 的 7 天可用率",
+          "source": "buckets_7d",
+          "role": "group",
+          "width": 294,
+          "left": 60,
+          "right": 354
+        },
+        "cellCount": 7,
+        "cellWidths": [
+          40.28,
+          40.28,
+          40.28,
+          40.3,
+          40.28,
+          40.28,
+          40.28
+        ],
+        "cells": [
+          {
+            "day": null,
+            "tone": "unknown",
+            "ariaHidden": "true",
+            "title": "无数据",
+            "bg": [
+              157,
+              157,
+              168,
+              153
+            ]
+          },
+          {
+            "day": null,
+            "tone": "unknown",
+            "ariaHidden": "true",
+            "title": "无数据",
+            "bg": [
+              157,
+              157,
+              168,
+              153
+            ]
+          },
+          {
+            "day": null,
+            "tone": "unknown",
+            "ariaHidden": "true",
+            "title": "无数据",
+            "bg": [
+              157,
+              157,
+              168,
+              153
+            ]
+          },
+          {
+            "day": null,
+            "tone": "unknown",
+            "ariaHidden": "true",
+            "title": "无数据",
+            "bg": [
+              157,
+              157,
+              168,
+              153
+            ]
+          },
+          {
+            "day": null,
+            "tone": "unknown",
+            "ariaHidden": "true",
+            "title": "无数据",
+            "bg": [
+              157,
+              157,
+              168,
+              153
+            ]
+          },
+          {
+            "day": null,
+            "tone": "unknown",
+            "ariaHidden": "true",
+            "title": "无数据",
+            "bg": [
+              157,
+              157,
+              168,
+              153
+            ]
+          },
+          {
+            "day": null,
+            "tone": "unknown",
+            "ariaHidden": "true",
+            "title": "无数据",
+            "bg": [
+              157,
+              157,
+              168,
+              153
+            ]
+          }
+        ],
+        "summary": {
+          "label": "7 天可用率",
+          "value": "—",
+          "tone": null
+        },
+        "tokens": {
+          "primary": [
+            91,
+            140,
+            255,
+            255
+          ],
+          "warning": [
+            250,
+            183,
+            42,
+            255
+          ],
+          "destructive": [
+            230,
+            67,
+            67,
+            255
+          ]
+        }
+      }
+    },
+    "layout-390-light": {
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "innerWidth": 390
+    },
+    "cards-390-light": {
+      "srv-all-blue": {
+        "card": {
+          "left": 16,
+          "right": 374,
+          "width": 358,
+          "height": 354.39
+        },
+        "strip": {
+          "ariaLabel": "东京-01 的 7 天可用率",
+          "source": "buckets_7d",
+          "role": "group",
+          "width": 326,
+          "left": 32,
+          "right": 358
+        },
+        "cellCount": 7,
+        "cellWidths": [
+          44.84,
+          44.86,
+          44.86,
+          44.86,
+          44.86,
+          44.86,
+          44.86
+        ],
+        "cells": [
+          {
+            "day": "2026-12-01",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-01 · 在线 99%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-02",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-02 · 在线 98%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-03",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-03 · 在线 98.13%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-04",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-04 · 在线 97%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-05",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-05 · 在线 96%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-06",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-06 · 在线 99.5%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-07",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-07 · 在线 99%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          }
+        ],
+        "summary": {
+          "label": "7 天可用率",
+          "value": "98.13%",
+          "tone": "ok"
+        },
+        "tokens": {
+          "primary": [
+            25,
+            60,
+            184,
+            255
+          ],
+          "warning": [
+            172,
+            75,
+            0,
+            255
+          ],
+          "destructive": [
+            215,
+            40,
+            48,
+            255
+          ]
+        }
+      },
+      "srv-no-data": {
+        "card": {
+          "left": 16,
+          "right": 374,
+          "width": 358,
+          "height": 354.39
+        },
+        "strip": {
+          "ariaLabel": "大阪-01 的 7 天可用率",
+          "source": "buckets_7d",
+          "role": "group",
+          "width": 326,
+          "left": 32,
+          "right": 358
+        },
+        "cellCount": 7,
+        "cellWidths": [
+          44.84,
+          44.86,
+          44.86,
+          44.86,
+          44.86,
+          44.86,
+          44.86
+        ],
+        "cells": [
+          {
+            "day": "2026-12-01",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-01 · 在线 99%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-02",
+            "tone": "unknown",
+            "ariaHidden": "true",
+            "title": "2026-12-02 · 无数据",
+            "bg": [
+              95,
+              105,
+              125,
+              191
+            ]
+          },
+          {
+            "day": "2026-12-03",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-03 · 在线 98.5%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": null,
+            "tone": "unknown",
+            "ariaHidden": "true",
+            "title": "无数据",
+            "bg": [
+              95,
+              105,
+              125,
+              191
+            ]
+          },
+          {
+            "day": "2026-12-05",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-05 · 在线 99%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-06",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-06 · 在线 98.13%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-07",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-07 · 在线 99%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          }
+        ],
+        "summary": {
+          "label": "7 天可用率",
+          "value": "96.9%",
+          "tone": "ok"
+        },
+        "tokens": {
+          "primary": [
+            25,
+            60,
+            184,
+            255
+          ],
+          "warning": [
+            172,
+            75,
+            0,
+            255
+          ],
+          "destructive": [
+            215,
+            40,
+            48,
+            255
+          ]
+        }
+      },
+      "srv-warn-94": {
+        "card": {
+          "left": 16,
+          "right": 374,
+          "width": 358,
+          "height": 354.39
+        },
+        "strip": {
+          "ariaLabel": "新加坡-01 的 7 天可用率",
+          "source": "buckets_7d",
+          "role": "group",
+          "width": 326,
+          "left": 32,
+          "right": 358
+        },
+        "cellCount": 7,
+        "cellWidths": [
+          44.84,
+          44.86,
+          44.86,
+          44.86,
+          44.86,
+          44.86,
+          44.86
+        ],
+        "cells": [
+          {
+            "day": "2026-12-01",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-01 · 在线 99%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-02",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-02 · 在线 98%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-03",
+            "tone": "warn",
+            "ariaHidden": "true",
+            "title": "2026-12-03 · 在线 94%",
+            "bg": [
+              172,
+              75,
+              0,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-04",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-04 · 在线 99%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-05",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-05 · 在线 99%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-06",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-06 · 在线 98%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-07",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-07 · 在线 99%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          }
+        ],
+        "summary": {
+          "label": "7 天可用率",
+          "value": "94.12%",
+          "tone": "warn"
+        },
+        "tokens": {
+          "primary": [
+            25,
+            60,
+            184,
+            255
+          ],
+          "warning": [
+            172,
+            75,
+            0,
+            255
+          ],
+          "destructive": [
+            215,
+            40,
+            48,
+            255
+          ]
+        }
+      },
+      "srv-down-89": {
+        "card": {
+          "left": 16,
+          "right": 374,
+          "width": 358,
+          "height": 354.39
+        },
+        "strip": {
+          "ariaLabel": "法兰克福-01 的 7 天可用率",
+          "source": "buckets_7d",
+          "role": "group",
+          "width": 326,
+          "left": 32,
+          "right": 358
+        },
+        "cellCount": 7,
+        "cellWidths": [
+          44.84,
+          44.86,
+          44.86,
+          44.86,
+          44.86,
+          44.86,
+          44.86
+        ],
+        "cells": [
+          {
+            "day": "2026-12-01",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-01 · 在线 99%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-02",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-02 · 在线 98%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-03",
+            "tone": "down",
+            "ariaHidden": "true",
+            "title": "2026-12-03 · 在线 89%",
+            "bg": [
+              215,
+              40,
+              48,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-04",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-04 · 在线 96%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-05",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-05 · 在线 99%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-06",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-06 · 在线 98%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-07",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-07 · 在线 99%",
+            "bg": [
+              25,
+              60,
+              184,
+              255
+            ]
+          }
+        ],
+        "summary": {
+          "label": "7 天可用率",
+          "value": "89.12%",
+          "tone": "down"
+        },
+        "tokens": {
+          "primary": [
+            25,
+            60,
+            184,
+            255
+          ],
+          "warning": [
+            172,
+            75,
+            0,
+            255
+          ],
+          "destructive": [
+            215,
+            40,
+            48,
+            255
+          ]
+        }
+      },
+      "srv-legacy": {
+        "card": {
+          "left": 16,
+          "right": 374,
+          "width": 358,
+          "height": 354.39
+        },
+        "strip": {
+          "ariaLabel": "旧主控-01 的 7 天可用率",
+          "source": "buckets_7d",
+          "role": "group",
+          "width": 326,
+          "left": 32,
+          "right": 358
+        },
+        "cellCount": 7,
+        "cellWidths": [
+          44.84,
+          44.86,
+          44.86,
+          44.86,
+          44.86,
+          44.86,
+          44.86
+        ],
+        "cells": [
+          {
+            "day": null,
+            "tone": "unknown",
+            "ariaHidden": "true",
+            "title": "无数据",
+            "bg": [
+              95,
+              105,
+              125,
+              191
+            ]
+          },
+          {
+            "day": null,
+            "tone": "unknown",
+            "ariaHidden": "true",
+            "title": "无数据",
+            "bg": [
+              95,
+              105,
+              125,
+              191
+            ]
+          },
+          {
+            "day": null,
+            "tone": "unknown",
+            "ariaHidden": "true",
+            "title": "无数据",
+            "bg": [
+              95,
+              105,
+              125,
+              191
+            ]
+          },
+          {
+            "day": null,
+            "tone": "unknown",
+            "ariaHidden": "true",
+            "title": "无数据",
+            "bg": [
+              95,
+              105,
+              125,
+              191
+            ]
+          },
+          {
+            "day": null,
+            "tone": "unknown",
+            "ariaHidden": "true",
+            "title": "无数据",
+            "bg": [
+              95,
+              105,
+              125,
+              191
+            ]
+          },
+          {
+            "day": null,
+            "tone": "unknown",
+            "ariaHidden": "true",
+            "title": "无数据",
+            "bg": [
+              95,
+              105,
+              125,
+              191
+            ]
+          },
+          {
+            "day": null,
+            "tone": "unknown",
+            "ariaHidden": "true",
+            "title": "无数据",
+            "bg": [
+              95,
+              105,
+              125,
+              191
+            ]
+          }
+        ],
+        "summary": {
+          "label": "7 天可用率",
+          "value": "—",
+          "tone": null
+        },
+        "tokens": {
+          "primary": [
+            25,
+            60,
+            184,
+            255
+          ],
+          "warning": [
+            172,
+            75,
+            0,
+            255
+          ],
+          "destructive": [
+            215,
+            40,
+            48,
+            255
+          ]
+        }
+      }
+    },
+    "layout-390-dark": {
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "innerWidth": 390
+    },
+    "cards-390-dark": {
+      "srv-all-blue": {
+        "card": {
+          "left": 16,
+          "right": 374,
+          "width": 358,
+          "height": 354.39
+        },
+        "strip": {
+          "ariaLabel": "东京-01 的 7 天可用率",
+          "source": "buckets_7d",
+          "role": "group",
+          "width": 326,
+          "left": 32,
+          "right": 358
+        },
+        "cellCount": 7,
+        "cellWidths": [
+          44.84,
+          44.86,
+          44.86,
+          44.86,
+          44.86,
+          44.86,
+          44.86
+        ],
+        "cells": [
+          {
+            "day": "2026-12-01",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-01 · 在线 99%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-02",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-02 · 在线 98%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-03",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-03 · 在线 98.13%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-04",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-04 · 在线 97%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-05",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-05 · 在线 96%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-06",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-06 · 在线 99.5%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-07",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-07 · 在线 99%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          }
+        ],
+        "summary": {
+          "label": "7 天可用率",
+          "value": "98.13%",
+          "tone": "ok"
+        },
+        "tokens": {
+          "primary": [
+            91,
+            140,
+            255,
+            255
+          ],
+          "warning": [
+            250,
+            183,
+            42,
+            255
+          ],
+          "destructive": [
+            230,
+            67,
+            67,
+            255
+          ]
+        }
+      },
+      "srv-no-data": {
+        "card": {
+          "left": 16,
+          "right": 374,
+          "width": 358,
+          "height": 354.39
+        },
+        "strip": {
+          "ariaLabel": "大阪-01 的 7 天可用率",
+          "source": "buckets_7d",
+          "role": "group",
+          "width": 326,
+          "left": 32,
+          "right": 358
+        },
+        "cellCount": 7,
+        "cellWidths": [
+          44.84,
+          44.86,
+          44.86,
+          44.86,
+          44.86,
+          44.86,
+          44.86
+        ],
+        "cells": [
+          {
+            "day": "2026-12-01",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-01 · 在线 99%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-02",
+            "tone": "unknown",
+            "ariaHidden": "true",
+            "title": "2026-12-02 · 无数据",
+            "bg": [
+              157,
+              157,
+              168,
+              153
+            ]
+          },
+          {
+            "day": "2026-12-03",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-03 · 在线 98.5%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": null,
+            "tone": "unknown",
+            "ariaHidden": "true",
+            "title": "无数据",
+            "bg": [
+              157,
+              157,
+              168,
+              153
+            ]
+          },
+          {
+            "day": "2026-12-05",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-05 · 在线 99%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-06",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-06 · 在线 98.13%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-07",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-07 · 在线 99%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          }
+        ],
+        "summary": {
+          "label": "7 天可用率",
+          "value": "96.9%",
+          "tone": "ok"
+        },
+        "tokens": {
+          "primary": [
+            91,
+            140,
+            255,
+            255
+          ],
+          "warning": [
+            250,
+            183,
+            42,
+            255
+          ],
+          "destructive": [
+            230,
+            67,
+            67,
+            255
+          ]
+        }
+      },
+      "srv-warn-94": {
+        "card": {
+          "left": 16,
+          "right": 374,
+          "width": 358,
+          "height": 354.39
+        },
+        "strip": {
+          "ariaLabel": "新加坡-01 的 7 天可用率",
+          "source": "buckets_7d",
+          "role": "group",
+          "width": 326,
+          "left": 32,
+          "right": 358
+        },
+        "cellCount": 7,
+        "cellWidths": [
+          44.84,
+          44.86,
+          44.86,
+          44.86,
+          44.86,
+          44.86,
+          44.86
+        ],
+        "cells": [
+          {
+            "day": "2026-12-01",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-01 · 在线 99%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-02",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-02 · 在线 98%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-03",
+            "tone": "warn",
+            "ariaHidden": "true",
+            "title": "2026-12-03 · 在线 94%",
+            "bg": [
+              250,
+              183,
+              42,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-04",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-04 · 在线 99%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-05",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-05 · 在线 99%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-06",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-06 · 在线 98%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-07",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-07 · 在线 99%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          }
+        ],
+        "summary": {
+          "label": "7 天可用率",
+          "value": "94.12%",
+          "tone": "warn"
+        },
+        "tokens": {
+          "primary": [
+            91,
+            140,
+            255,
+            255
+          ],
+          "warning": [
+            250,
+            183,
+            42,
+            255
+          ],
+          "destructive": [
+            230,
+            67,
+            67,
+            255
+          ]
+        }
+      },
+      "srv-down-89": {
+        "card": {
+          "left": 16,
+          "right": 374,
+          "width": 358,
+          "height": 354.39
+        },
+        "strip": {
+          "ariaLabel": "法兰克福-01 的 7 天可用率",
+          "source": "buckets_7d",
+          "role": "group",
+          "width": 326,
+          "left": 32,
+          "right": 358
+        },
+        "cellCount": 7,
+        "cellWidths": [
+          44.84,
+          44.86,
+          44.86,
+          44.86,
+          44.86,
+          44.86,
+          44.86
+        ],
+        "cells": [
+          {
+            "day": "2026-12-01",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-01 · 在线 99%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-02",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-02 · 在线 98%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-03",
+            "tone": "down",
+            "ariaHidden": "true",
+            "title": "2026-12-03 · 在线 89%",
+            "bg": [
+              230,
+              67,
+              67,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-04",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-04 · 在线 96%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-05",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-05 · 在线 99%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-06",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-06 · 在线 98%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          },
+          {
+            "day": "2026-12-07",
+            "tone": "ok",
+            "ariaHidden": "true",
+            "title": "2026-12-07 · 在线 99%",
+            "bg": [
+              91,
+              140,
+              255,
+              255
+            ]
+          }
+        ],
+        "summary": {
+          "label": "7 天可用率",
+          "value": "89.12%",
+          "tone": "down"
+        },
+        "tokens": {
+          "primary": [
+            91,
+            140,
+            255,
+            255
+          ],
+          "warning": [
+            250,
+            183,
+            42,
+            255
+          ],
+          "destructive": [
+            230,
+            67,
+            67,
+            255
+          ]
+        }
+      },
+      "srv-legacy": {
+        "card": {
+          "left": 16,
+          "right": 374,
+          "width": 358,
+          "height": 354.39
+        },
+        "strip": {
+          "ariaLabel": "旧主控-01 的 7 天可用率",
+          "source": "buckets_7d",
+          "role": "group",
+          "width": 326,
+          "left": 32,
+          "right": 358
+        },
+        "cellCount": 7,
+        "cellWidths": [
+          44.84,
+          44.86,
+          44.86,
+          44.86,
+          44.86,
+          44.86,
+          44.86
+        ],
+        "cells": [
+          {
+            "day": null,
+            "tone": "unknown",
+            "ariaHidden": "true",
+            "title": "无数据",
+            "bg": [
+              157,
+              157,
+              168,
+              153
+            ]
+          },
+          {
+            "day": null,
+            "tone": "unknown",
+            "ariaHidden": "true",
+            "title": "无数据",
+            "bg": [
+              157,
+              157,
+              168,
+              153
+            ]
+          },
+          {
+            "day": null,
+            "tone": "unknown",
+            "ariaHidden": "true",
+            "title": "无数据",
+            "bg": [
+              157,
+              157,
+              168,
+              153
+            ]
+          },
+          {
+            "day": null,
+            "tone": "unknown",
+            "ariaHidden": "true",
+            "title": "无数据",
+            "bg": [
+              157,
+              157,
+              168,
+              153
+            ]
+          },
+          {
+            "day": null,
+            "tone": "unknown",
+            "ariaHidden": "true",
+            "title": "无数据",
+            "bg": [
+              157,
+              157,
+              168,
+              153
+            ]
+          },
+          {
+            "day": null,
+            "tone": "unknown",
+            "ariaHidden": "true",
+            "title": "无数据",
+            "bg": [
+              157,
+              157,
+              168,
+              153
+            ]
+          },
+          {
+            "day": null,
+            "tone": "unknown",
+            "ariaHidden": "true",
+            "title": "无数据",
+            "bg": [
+              157,
+              157,
+              168,
+              153
+            ]
+          }
+        ],
+        "summary": {
+          "label": "7 天可用率",
+          "value": "—",
+          "tone": null
+        },
+        "tokens": {
+          "primary": [
+            91,
+            140,
+            255,
+            255
+          ],
+          "warning": [
+            250,
+            183,
+            42,
+            255
+          ],
+          "destructive": [
+            230,
+            67,
+            67,
+            255
+          ]
+        }
+      }
+    }
+  },
+  "errors": []
+}

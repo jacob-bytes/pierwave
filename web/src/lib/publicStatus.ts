@@ -537,6 +537,30 @@ export function weekAvailability(
   });
 }
 
+/**
+ * 卡片底部点阵要的固定 7 格：`buckets_7d` 缺失（旧后端）、为空、或没有任何
+ * 采样时，仍然返回 7 个空槽位。
+ *
+ * `weekAvailability` 的 `null` 是给详情页「整条隐藏」用的；卡片不同 ——
+ * 它右侧写着 `uptime_7d`、下方标着「7 天可用率」，点阵必须始终是 7 格，
+ * 否则旧后端会退回 24 小时格或整条消失，标签和格子再次对不上。
+ */
+export function weekAvailabilitySlots(
+  buckets:
+    | readonly (PublicStatusDayBucket | null | undefined)[]
+    | null
+    | undefined,
+): DayAvailability[] {
+  return (
+    weekAvailability(buckets) ??
+    Array.from({ length: WEEK_DAYS }, () => ({
+      day: null,
+      ratio: null,
+      samples: null,
+    }))
+  );
+}
+
 export interface LatencyTrend {
   min: number;
   max: number;

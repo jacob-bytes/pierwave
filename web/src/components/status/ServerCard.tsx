@@ -540,7 +540,10 @@ export function ServerCard({ server }: { server: PublicStatusServer }) {
       <div className="mt-3 border-t border-border" aria-hidden="true" />
       <div className="mt-auto pt-3">
         <AvailabilityStrip server={server} />
-        <div className="mt-2 flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
+        <div
+          data-slot="availability-summary"
+          className="mt-2 flex items-baseline justify-between gap-2 text-xs text-muted-foreground"
+        >
           <span>{t("publicStatus.server.availability7d")}</span>
           <AvailabilityValue ratio={server.uptime_7d} />
         </div>

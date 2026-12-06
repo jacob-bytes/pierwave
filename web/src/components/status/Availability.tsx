@@ -3,11 +3,10 @@ import {
   availabilityFill,
   availabilityPercentText,
   availabilityTone,
-  hasSamples,
+  weekAvailabilitySlots,
   type AvailabilityTone,
 } from "@/lib/publicStatus";
 import { useI18n } from "@/i18n";
-import { formatAbsoluteTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
 /** 四种色阶共用一份 token 映射，图例、卡片和表格不会各写一套。 */
@@ -77,11 +76,17 @@ export function AvailabilityValue({ ratio }: { ratio: number | null }) {
 }
 
 /**
- * 24 个小时桶的迷你条，放在卡片最底部：细、无边框，颜色与图例一一对应。
+ * 卡片最底部的 7 格点阵：一格一个业务日，来源是 `buckets_7d`。
  *
- * 没有采样的桶画成图例里的「无数据」灰格，而不是另起一个带虚线边框的空态 ——
- * 网格本身就是数据，缺的那几小时理应显示为空格。24 个桶全空时整条都是灰的，
- * 与图例里的「无数据」读法一致。
+ * 它和右侧的 `uptime_7d`、下方的「7 天可用率」是同一段时间。之前用
+ * `buckets_24h`（24 个小时格）时，24 小时全 ≥95% 会全蓝，而 7 天平均可能是
+ * 98.13%，看起来像「全蓝却不是 100%」——标签与格子说的不是同一件事。
+ * 24 小时趋势在详情页已有，不在这里重复。
+ *
+ * 没有采样的日格画成图例里的「无数据」灰色；旧后端整个 `buckets_7d` 缺失时
+ * 仍是 7 个灰格（`weekAvailabilitySlots` 保证不退回 24 格、也不整条消失）。
+ * 每格对读屏隐藏，整组只报一条「{name} 的 7 天可用率」；日期与百分比在
+ * `title` 里，鼠标悬停可逐日核对。
  */
 export function AvailabilityStrip({
   server,
@@ -91,40 +96,45 @@ export function AvailabilityStrip({
   className?: string;
 }) {
   const { t } = useI18n();
-  const samples = hasSamples(server.buckets_24h);
+  const days = weekAvailabilitySlots(server.buckets_7d);
 
   return (
     <div
       role="group"
-      aria-label={
-        samples
-          ? t("publicStatus.server.availabilityAria", { name: server.name })
-          : t("publicStatus.availability.noSamples")
-      }
+      data-slot="availability-strip"
+      data-source="buckets_7d"
+      aria-label={t("publicStatus.server.availabilityAria", {
+        name: server.name,
+      })}
       className={cn(
-        "grid grid-cols-[repeat(24,minmax(0,1fr))] gap-0.5",
+        "grid grid-cols-[repeat(7,minmax(0,1fr))] gap-0.5",
         className,
       )}
     >
-      {server.buckets_24h.map((bucket, index) => {
-        const ratio = bucket?.online_ratio ?? null;
-        const percent = availabilityPercentText(ratio);
+      {days.map((day, index) => {
+        const percent = availabilityPercentText(day.ratio);
+        const tone = availabilityTone(day.ratio);
         return (
           <span
-            // 固定 24 格，用下标做 key 是稳定的；桶本身可能为 null。
-            key={index}
+            // 固定 7 格；用日期 + 下标做 key，避免跨轮询时格子错位。
+            key={`${day.day ?? "empty"}-${index}`}
+            data-slot="availability-day"
+            data-day={day.day ?? undefined}
+            data-availability-tone={tone}
             aria-hidden="true"
             title={
-              bucket && percent !== null
-                ? t("publicStatus.server.bucketTitle", {
-                    time: formatAbsoluteTime(bucket.ts),
-                    percent,
-                  })
-                : t("publicStatus.availability.unknown")
+              day.day === null
+                ? t("publicStatus.availability.unknown")
+                : percent === null
+                  ? t("publicStatus.server.dayNoSampleTitle", { day: day.day })
+                  : t("publicStatus.server.dayTitle", {
+                      day: day.day,
+                      percent,
+                    })
             }
             className={cn(
-              "h-1.5 rounded-[2px]",
-              AVAILABILITY_BAR_CLASS[availabilityTone(ratio)],
+              "h-1.5 min-w-0 rounded-[2px]",
+              AVAILABILITY_BAR_CLASS[tone],
             )}
           />
         );

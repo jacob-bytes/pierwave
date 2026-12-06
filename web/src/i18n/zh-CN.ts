@@ -464,8 +464,9 @@ const zhCN = {
       availability24h: "24h 可用率",
       availability24hHint: "近 24 小时",
       availability7d: "7 天可用率",
-      availabilityAria: "{name} 的 24 小时可用率",
-      bucketTitle: "{time} · 在线 {percent}%",
+      availabilityAria: "{name} 的 7 天可用率",
+      dayTitle: "{day} · 在线 {percent}%",
+      dayNoSampleTitle: "{day} · 无数据",
     },
     availability: {
       noSamples: "暂无采样数据",

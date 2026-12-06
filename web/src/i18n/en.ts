@@ -474,8 +474,9 @@ const en = {
       availability24h: "24h uptime",
       availability24hHint: "Last 24 hours",
       availability7d: "7d uptime",
-      availabilityAria: "24-hour availability for {name}",
-      bucketTitle: "{time} · {percent}% online",
+      availabilityAria: "7-day availability for {name}",
+      dayTitle: "{day} · {percent}% online",
+      dayNoSampleTitle: "{day} · no data",
     },
     availability: {
       noSamples: "No samples yet",
