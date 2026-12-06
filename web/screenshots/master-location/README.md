@@ -14,11 +14,11 @@ by Playwright; no controller or database is started. Run `make web-build` first.
 - 虚线周期 / dash cycle: `10000ms`
 - 颜色 / color: `--globe-arc`（品牌蓝 / brand blue）
 - 主控国家 / master country: `DE`
-- 在线目标数 / expected online targets: `6`
+- 在线目标数 / expected online targets: `7`
 - 全离线 / all offline targets: `0`
-- 全降级 / all degraded targets: `0`
+- 全降级 / all degraded targets: `7`
 - 只画前半球；离线 / 降级 / 主控自己都不连线。
-  Front hemisphere only; offline, degraded and the master's own country are skipped.
+  Front hemisphere only; fully offline countries and the master's own country are skipped, while degraded countries still connect through their online nodes.
 
 ## 检查 / Checks
 

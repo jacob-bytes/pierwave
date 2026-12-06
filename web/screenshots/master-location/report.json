@@ -1,7 +1,7 @@
 {
-  "base": "http://127.0.0.1:56578",
+  "base": "http://127.0.0.1:58214",
   "dist": "web/dist",
-  "generatedAt": "2026-12-06T14:05:34.453Z",
+  "generatedAt": "2026-12-06T14:48:06.943Z",
   "parameters": {
     "strokePx": 1,
     "alpha": 0.15,
@@ -9,9 +9,9 @@
     "gapPx": 7,
     "dashPeriodMs": 10000,
     "masterCountry": "DE",
-    "expectedArcs": 6,
+    "expectedArcs": 7,
     "expectedOfflineArcs": 0,
-    "expectedDegradedArcs": 0
+    "expectedDegradedArcs": 7
   },
   "screenshots": [
     "screenshots/master-location/settings-master-location-automatic-off.png",
@@ -287,22 +287,22 @@
     {
       "name": "probe arcs-1440-dark: master country is exposed",
       "ok": true,
-      "detail": "{\"master\":\"DE\",\"arcs\":\"6\",\"drawn\":\"6\",\"stroke\":\"1\",\"alpha\":\"0.15\",\"dash\":\"5/7\",\"period\":\"10000\",\"motion\":\"flow\",\"stageWidth\":326}"
+      "detail": "{\"master\":\"DE\",\"arcs\":\"7\",\"drawn\":\"7\",\"stroke\":\"1\",\"alpha\":\"0.15\",\"dash\":\"5/7\",\"period\":\"10000\",\"motion\":\"flow\",\"stageWidth\":326}"
     },
     {
       "name": "probe arcs-1440-dark: arc count matches online targets",
       "ok": true,
-      "detail": "{\"arcs\":\"6\",\"expected\":6}"
+      "detail": "{\"arcs\":\"7\",\"expected\":7}"
     },
     {
       "name": "probe arcs-1440-dark: at least one arc is drawn on the front hemisphere",
       "ok": true,
-      "detail": "{\"master\":\"DE\",\"arcs\":\"6\",\"drawn\":\"6\",\"stroke\":\"1\",\"alpha\":\"0.15\",\"dash\":\"5/7\",\"period\":\"10000\",\"motion\":\"flow\",\"stageWidth\":326}"
+      "detail": "{\"master\":\"DE\",\"arcs\":\"7\",\"drawn\":\"7\",\"stroke\":\"1\",\"alpha\":\"0.15\",\"dash\":\"5/7\",\"period\":\"10000\",\"motion\":\"flow\",\"stageWidth\":326}"
     },
     {
       "name": "probe arcs-1440-dark: arc drawing parameters",
       "ok": true,
-      "detail": "{\"master\":\"DE\",\"arcs\":\"6\",\"drawn\":\"6\",\"stroke\":\"1\",\"alpha\":\"0.15\",\"dash\":\"5/7\",\"period\":\"10000\",\"motion\":\"flow\",\"stageWidth\":326}"
+      "detail": "{\"master\":\"DE\",\"arcs\":\"7\",\"drawn\":\"7\",\"stroke\":\"1\",\"alpha\":\"0.15\",\"dash\":\"5/7\",\"period\":\"10000\",\"motion\":\"flow\",\"stageWidth\":326}"
     },
     {
       "name": "probe arcs-1440-dark: no console errors",
@@ -312,22 +312,22 @@
     {
       "name": "probe arcs-1440-light: master country is exposed",
       "ok": true,
-      "detail": "{\"master\":\"DE\",\"arcs\":\"6\",\"drawn\":\"6\",\"stroke\":\"1\",\"alpha\":\"0.15\",\"dash\":\"5/7\",\"period\":\"10000\",\"motion\":\"flow\",\"stageWidth\":326}"
+      "detail": "{\"master\":\"DE\",\"arcs\":\"7\",\"drawn\":\"7\",\"stroke\":\"1\",\"alpha\":\"0.15\",\"dash\":\"5/7\",\"period\":\"10000\",\"motion\":\"flow\",\"stageWidth\":326}"
     },
     {
       "name": "probe arcs-1440-light: arc count matches online targets",
       "ok": true,
-      "detail": "{\"arcs\":\"6\",\"expected\":6}"
+      "detail": "{\"arcs\":\"7\",\"expected\":7}"
     },
     {
       "name": "probe arcs-1440-light: at least one arc is drawn on the front hemisphere",
       "ok": true,
-      "detail": "{\"master\":\"DE\",\"arcs\":\"6\",\"drawn\":\"6\",\"stroke\":\"1\",\"alpha\":\"0.15\",\"dash\":\"5/7\",\"period\":\"10000\",\"motion\":\"flow\",\"stageWidth\":326}"
+      "detail": "{\"master\":\"DE\",\"arcs\":\"7\",\"drawn\":\"7\",\"stroke\":\"1\",\"alpha\":\"0.15\",\"dash\":\"5/7\",\"period\":\"10000\",\"motion\":\"flow\",\"stageWidth\":326}"
     },
     {
       "name": "probe arcs-1440-light: arc drawing parameters",
       "ok": true,
-      "detail": "{\"master\":\"DE\",\"arcs\":\"6\",\"drawn\":\"6\",\"stroke\":\"1\",\"alpha\":\"0.15\",\"dash\":\"5/7\",\"period\":\"10000\",\"motion\":\"flow\",\"stageWidth\":326}"
+      "detail": "{\"master\":\"DE\",\"arcs\":\"7\",\"drawn\":\"7\",\"stroke\":\"1\",\"alpha\":\"0.15\",\"dash\":\"5/7\",\"period\":\"10000\",\"motion\":\"flow\",\"stageWidth\":326}"
     },
     {
       "name": "probe arcs-1440-light: no console errors",
@@ -337,22 +337,22 @@
     {
       "name": "probe arcs-390-dark: master country is exposed",
       "ok": true,
-      "detail": "{\"master\":\"DE\",\"arcs\":\"6\",\"drawn\":\"6\",\"stroke\":\"1\",\"alpha\":\"0.15\",\"dash\":\"5/7\",\"period\":\"10000\",\"motion\":\"flow\",\"stageWidth\":358}"
+      "detail": "{\"master\":\"DE\",\"arcs\":\"7\",\"drawn\":\"7\",\"stroke\":\"1\",\"alpha\":\"0.15\",\"dash\":\"5/7\",\"period\":\"10000\",\"motion\":\"flow\",\"stageWidth\":358}"
     },
     {
       "name": "probe arcs-390-dark: arc count matches online targets",
       "ok": true,
-      "detail": "{\"arcs\":\"6\",\"expected\":6}"
+      "detail": "{\"arcs\":\"7\",\"expected\":7}"
     },
     {
       "name": "probe arcs-390-dark: at least one arc is drawn on the front hemisphere",
       "ok": true,
-      "detail": "{\"master\":\"DE\",\"arcs\":\"6\",\"drawn\":\"6\",\"stroke\":\"1\",\"alpha\":\"0.15\",\"dash\":\"5/7\",\"period\":\"10000\",\"motion\":\"flow\",\"stageWidth\":358}"
+      "detail": "{\"master\":\"DE\",\"arcs\":\"7\",\"drawn\":\"7\",\"stroke\":\"1\",\"alpha\":\"0.15\",\"dash\":\"5/7\",\"period\":\"10000\",\"motion\":\"flow\",\"stageWidth\":358}"
     },
     {
       "name": "probe arcs-390-dark: arc drawing parameters",
       "ok": true,
-      "detail": "{\"master\":\"DE\",\"arcs\":\"6\",\"drawn\":\"6\",\"stroke\":\"1\",\"alpha\":\"0.15\",\"dash\":\"5/7\",\"period\":\"10000\",\"motion\":\"flow\",\"stageWidth\":358}"
+      "detail": "{\"master\":\"DE\",\"arcs\":\"7\",\"drawn\":\"7\",\"stroke\":\"1\",\"alpha\":\"0.15\",\"dash\":\"5/7\",\"period\":\"10000\",\"motion\":\"flow\",\"stageWidth\":358}"
     },
     {
       "name": "probe arcs-390-dark: no horizontal overflow",
@@ -367,22 +367,22 @@
     {
       "name": "probe arcs-390-light: master country is exposed",
       "ok": true,
-      "detail": "{\"master\":\"DE\",\"arcs\":\"6\",\"drawn\":\"6\",\"stroke\":\"1\",\"alpha\":\"0.15\",\"dash\":\"5/7\",\"period\":\"10000\",\"motion\":\"flow\",\"stageWidth\":358}"
+      "detail": "{\"master\":\"DE\",\"arcs\":\"7\",\"drawn\":\"7\",\"stroke\":\"1\",\"alpha\":\"0.15\",\"dash\":\"5/7\",\"period\":\"10000\",\"motion\":\"flow\",\"stageWidth\":358}"
     },
     {
       "name": "probe arcs-390-light: arc count matches online targets",
       "ok": true,
-      "detail": "{\"arcs\":\"6\",\"expected\":6}"
+      "detail": "{\"arcs\":\"7\",\"expected\":7}"
     },
     {
       "name": "probe arcs-390-light: at least one arc is drawn on the front hemisphere",
       "ok": true,
-      "detail": "{\"master\":\"DE\",\"arcs\":\"6\",\"drawn\":\"6\",\"stroke\":\"1\",\"alpha\":\"0.15\",\"dash\":\"5/7\",\"period\":\"10000\",\"motion\":\"flow\",\"stageWidth\":358}"
+      "detail": "{\"master\":\"DE\",\"arcs\":\"7\",\"drawn\":\"7\",\"stroke\":\"1\",\"alpha\":\"0.15\",\"dash\":\"5/7\",\"period\":\"10000\",\"motion\":\"flow\",\"stageWidth\":358}"
     },
     {
       "name": "probe arcs-390-light: arc drawing parameters",
       "ok": true,
-      "detail": "{\"master\":\"DE\",\"arcs\":\"6\",\"drawn\":\"6\",\"stroke\":\"1\",\"alpha\":\"0.15\",\"dash\":\"5/7\",\"period\":\"10000\",\"motion\":\"flow\",\"stageWidth\":358}"
+      "detail": "{\"master\":\"DE\",\"arcs\":\"7\",\"drawn\":\"7\",\"stroke\":\"1\",\"alpha\":\"0.15\",\"dash\":\"5/7\",\"period\":\"10000\",\"motion\":\"flow\",\"stageWidth\":358}"
     },
     {
       "name": "probe arcs-390-light: no horizontal overflow",
@@ -397,7 +397,7 @@
     {
       "name": "2x probe: arcs still present",
       "ok": true,
-      "detail": "{\"master\":\"DE\",\"arcs\":\"6\",\"drawn\":\"6\",\"stroke\":\"1\",\"alpha\":\"0.15\",\"dash\":\"5/7\",\"period\":\"10000\",\"motion\":\"flow\",\"stageWidth\":326}"
+      "detail": "{\"master\":\"DE\",\"arcs\":\"7\",\"drawn\":\"7\",\"stroke\":\"1\",\"alpha\":\"0.15\",\"dash\":\"5/7\",\"period\":\"10000\",\"motion\":\"flow\",\"stageWidth\":326}"
     },
     {
       "name": "no master: no master country attribute",
@@ -435,29 +435,29 @@
       "detail": "{\"master\":\"DE\",\"arcs\":\"0\",\"drawn\":\"0\",\"stroke\":\"1\",\"alpha\":\"0.15\",\"dash\":\"5/7\",\"period\":\"10000\",\"motion\":\"flow\",\"stageWidth\":326}"
     },
     {
-      "name": "degraded fixture: expected zero arc targets",
+      "name": "degraded fixture: partial countries still have arc targets",
       "ok": true,
-      "detail": "0"
+      "detail": "7"
     },
     {
-      "name": "degraded: zero arc targets",
+      "name": "degraded: arcs match targets",
       "ok": true,
-      "detail": "{\"master\":\"DE\",\"arcs\":\"0\",\"drawn\":\"0\",\"stroke\":\"1\",\"alpha\":\"0.15\",\"dash\":\"5/7\",\"period\":\"10000\",\"motion\":\"flow\",\"stageWidth\":326}"
+      "detail": "{\"master\":\"DE\",\"arcs\":\"7\",\"drawn\":\"7\",\"stroke\":\"1\",\"alpha\":\"0.15\",\"dash\":\"5/7\",\"period\":\"10000\",\"motion\":\"flow\",\"stageWidth\":326}"
     },
     {
-      "name": "degraded: nothing drawn",
+      "name": "degraded: all targets drawn",
       "ok": true,
-      "detail": "{\"master\":\"DE\",\"arcs\":\"0\",\"drawn\":\"0\",\"stroke\":\"1\",\"alpha\":\"0.15\",\"dash\":\"5/7\",\"period\":\"10000\",\"motion\":\"flow\",\"stageWidth\":326}"
+      "detail": "{\"master\":\"DE\",\"arcs\":\"7\",\"drawn\":\"7\",\"stroke\":\"1\",\"alpha\":\"0.15\",\"dash\":\"5/7\",\"period\":\"10000\",\"motion\":\"flow\",\"stageWidth\":326}"
     },
     {
       "name": "reduced-motion: arcs are present but static",
       "ok": true,
-      "detail": "{\"master\":\"DE\",\"arcs\":\"6\",\"drawn\":\"6\",\"stroke\":\"1\",\"alpha\":\"0.15\",\"dash\":\"5/7\",\"period\":\"10000\",\"motion\":\"static\",\"stageWidth\":326}"
+      "detail": "{\"master\":\"DE\",\"arcs\":\"7\",\"drawn\":\"7\",\"stroke\":\"1\",\"alpha\":\"0.15\",\"dash\":\"5/7\",\"period\":\"10000\",\"motion\":\"static\",\"stageWidth\":326}"
     },
     {
       "name": "reduced-motion: canvas is identical after 650ms",
       "ok": true,
-      "detail": "{\"first\":{\"hash\":2451473572,\"width\":192,\"height\":192},\"second\":{\"hash\":2451473572,\"width\":192,\"height\":192}}"
+      "detail": "{\"first\":{\"hash\":2110741281,\"width\":192,\"height\":192},\"second\":{\"hash\":2110741281,\"width\":192,\"height\":192}}"
     },
     {
       "name": "without master: arcs attribute is zero",
@@ -467,18 +467,18 @@
     {
       "name": "same view: master arcs change the canvas pixels",
       "ok": true,
-      "detail": "{\"masterHash\":{\"hash\":2451473572,\"width\":192,\"height\":192},\"withoutHash\":{\"hash\":3628284379,\"width\":192,\"height\":192},\"masterAttrs\":{\"master\":\"DE\",\"arcs\":\"6\",\"drawn\":\"6\",\"stroke\":\"1\",\"alpha\":\"0.15\",\"dash\":\"5/7\",\"period\":\"10000\",\"motion\":\"static\",\"stageWidth\":326},\"withoutAttrs\":{\"master\":null,\"arcs\":\"0\",\"drawn\":\"0\",\"stroke\":\"1\",\"alpha\":\"0.15\",\"dash\":\"5/7\",\"period\":\"10000\",\"motion\":\"static\",\"stageWidth\":326}}"
+      "detail": "{\"masterHash\":{\"hash\":2110741281,\"width\":192,\"height\":192},\"withoutHash\":{\"hash\":3628284379,\"width\":192,\"height\":192},\"masterAttrs\":{\"master\":\"DE\",\"arcs\":\"7\",\"drawn\":\"7\",\"stroke\":\"1\",\"alpha\":\"0.15\",\"dash\":\"5/7\",\"period\":\"10000\",\"motion\":\"static\",\"stageWidth\":326},\"withoutAttrs\":{\"master\":null,\"arcs\":\"0\",\"drawn\":\"0\",\"stroke\":\"1\",\"alpha\":\"0.15\",\"dash\":\"5/7\",\"period\":\"10000\",\"motion\":\"static\",\"stageWidth\":326}}"
     }
   ],
   "metrics": {
     "reducedMotionHash": {
-      "hash": 2451473572,
+      "hash": 2110741281,
       "width": 192,
       "height": 192
     },
     "arcCanvasHashes": {
       "withMaster": {
-        "hash": 2451473572,
+        "hash": 2110741281,
         "width": 192,
         "height": 192
       },

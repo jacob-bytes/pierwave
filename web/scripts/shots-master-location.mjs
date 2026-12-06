@@ -960,7 +960,7 @@ for (const item of probeCases) {
   await context.close();
 }
 
-/* 全降级：心跳在线但 Xray 停止，按「降级不画线」处理。 */
+/* 降级：心跳在线但 Xray 停止，仍算「有在线节点」，应连线；只有整国离线才跳过。 */
 {
   const { context, page } = await openProbe({
     width: 1440,
@@ -969,12 +969,20 @@ for (const item of probeCases) {
   });
   const attrs = await globeAttrs(page);
   check(
-    "degraded fixture: expected zero arc targets",
-    EXPECTED_DEGRADED_ARCS === 0,
+    "degraded fixture: partial countries still have arc targets",
+    EXPECTED_DEGRADED_ARCS > 0,
     String(EXPECTED_DEGRADED_ARCS),
   );
-  check("degraded: zero arc targets", attrs.arcs === "0", JSON.stringify(attrs));
-  check("degraded: nothing drawn", attrs.drawn === "0", JSON.stringify(attrs));
+  check(
+    "degraded: arcs match targets",
+    attrs.arcs === String(EXPECTED_DEGRADED_ARCS),
+    JSON.stringify(attrs),
+  );
+  check(
+    "degraded: all targets drawn",
+    attrs.drawn === String(EXPECTED_DEGRADED_ARCS),
+    JSON.stringify(attrs),
+  );
   await captureGlobe(page, "probe-degraded-1440-dark");
   await context.close();
 }
@@ -1100,7 +1108,7 @@ by Playwright; no controller or database is started. Run \`make web-build\` firs
 - 全离线 / all offline targets: \`${EXPECTED_OFFLINE_ARCS}\`
 - 全降级 / all degraded targets: \`${EXPECTED_DEGRADED_ARCS}\`
 - 只画前半球；离线 / 降级 / 主控自己都不连线。
-  Front hemisphere only; offline, degraded and the master's own country are skipped.
+  Front hemisphere only; fully offline countries and the master's own country are skipped, while degraded countries still connect through their online nodes.
 
 ## 检查 / Checks
 

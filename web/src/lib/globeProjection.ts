@@ -1022,10 +1022,9 @@ export function globeMasterArcTargets(
       : "";
   if (!/^[A-Z]{2}$/.test(master)) return [];
   if (!globeCountryCentroid(master)) return [];
-  return nodes.filter(
-    (node) =>
-      node.country !== master && node.status === "online" && node.online > 0,
-  );
+  // 只要该国家还有在线节点就连线：整国离线才不画。
+  // 部分离线/降级国家仍会有在线节点，跳过它们会让大多数节点看不到连线。
+  return nodes.filter((node) => node.country !== master && node.online > 0);
 }
 
 /**

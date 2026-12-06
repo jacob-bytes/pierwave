@@ -33,19 +33,19 @@ test("arc drawing parameters: 1px, 0.15 alpha, 8–12s dash cycle", () => {
   assert.ok(GLOBE_ARC_SEGMENTS >= 24);
 });
 
-test("arc targets are fully online countries other than the master", () => {
+test("arc targets are countries with any online node, other than the master", () => {
   assert.deepEqual(
     globeMasterArcTargets(NODES, "JP").map((node) => node.country),
-    ["CN", "SG"],
+    ["CN", "DE", "SG"],
   );
   // 大小写 / 空白都归一；主控自己的国家不出零长度弧。
   assert.deepEqual(
     globeMasterArcTargets(NODES, " jp ").map((node) => node.country),
-    ["CN", "SG"],
+    ["CN", "DE", "SG"],
   );
-  // 只连全部在线的国家：US 全离线、DE 降级，都不画线。
+  // 整国离线不画；部分在线（DE 降级）仍连。
   assert.ok(!globeMasterArcTargets(NODES, "JP").some((node) => node.country === "US"));
-  assert.ok(!globeMasterArcTargets(NODES, "JP").some((node) => node.country === "DE"));
+  assert.ok(globeMasterArcTargets(NODES, "JP").some((node) => node.country === "DE"));
 });
 
 test("no master / unmapped master means no arcs at all", () => {
@@ -67,7 +67,10 @@ test("offline or degraded-only fixtures have no arc targets", () => {
     { id: "cn-1", country_code: "CN", online: true, xray_running: false },
   ]);
   assert.equal(degraded.find((node) => node.country === "CN")?.status, "partial");
-  assert.deepEqual(globeMasterArcTargets(degraded, "JP"), []);
+  assert.deepEqual(
+    globeMasterArcTargets(degraded, "JP").map((node) => node.country),
+    ["CN"],
+  );
 });
 
 test("arc samples include both endpoints and stay on valid lon/lat", () => {
