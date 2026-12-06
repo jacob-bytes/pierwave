@@ -1320,7 +1320,6 @@ export function Hero({
                 <HeroSparkline
                   kind="uptime"
                   data={uptimeChart}
-                  tone={averageTone}
                   showEmptyHint={emptyHintKpi === "uptime"}
                 />
               }

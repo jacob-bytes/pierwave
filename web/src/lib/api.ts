@@ -436,6 +436,11 @@ export interface PublicStatusServer {
   online: boolean;
   xray_running: boolean | null;
   load1: number | null;
+  /**
+   * CPU 使用率 0–100；`null` / 缺失 = 未知（旧主控不带，或这轮没采到）。
+   * 0 是有效读数（确实空闲），不能和未知混成一档。
+   */
+  cpu_percent?: number | null;
   mem_used: number | null;
   mem_total: number | null;
   disk_used: number | null;

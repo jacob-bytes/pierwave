@@ -14,6 +14,8 @@ import {
   billingCycleKey,
   billingCycleText,
   busiestServer,
+  cpuPercent,
+  cpuTone,
   expiryDays,
   expiryLabel,
   formatPrice,
@@ -252,6 +254,44 @@ test("resourcePercent guards missing and zero totals", () => {
   assert.equal(resourcePercent(10, 100), 10);
   assert.equal(resourcePercent(150, 100), 100);
   assert.equal(resourcePercent(-5, 100), 0);
+});
+
+test("cpuPercent keeps 0 as a reading and treats missing / dirty data as unknown", () => {
+  // 0 是「确实空闲」，不是「不知道」：不能显示 —，也不能不画条。
+  assert.equal(cpuPercent(0), 0);
+  assert.equal(cpuPercent(0.5), 0.5);
+  assert.equal(cpuPercent(45), 45);
+  assert.equal(cpuPercent(100), 100);
+  // 旧主控不带 / 本轮没采到 → null。
+  assert.equal(cpuPercent(null), null);
+  assert.equal(cpuPercent(undefined), null);
+  assert.equal(cpuPercent(Number.NaN), null);
+  assert.equal(cpuPercent(Number.POSITIVE_INFINITY), null);
+  // 脏数据夹在 0..100，不把进度条画到卡片外。
+  assert.equal(cpuPercent(-7), 0);
+  assert.equal(cpuPercent(137), 100);
+});
+
+test("cpuTone bands 80 / 95 without touching the 75 / 90 resource defaults", () => {
+  // 未知 / 脏数据 → null（不画条，不是 primary）。
+  assert.equal(cpuTone(null), null);
+  assert.equal(cpuTone(undefined), null);
+  assert.equal(cpuTone(Number.NaN), null);
+  // <80 正常（primary）。
+  assert.equal(cpuTone(0), "ok");
+  assert.equal(cpuTone(45), "ok");
+  assert.equal(cpuTone(79.9), "ok");
+  // ≥80 warning（80 与 85 都在这一档）。
+  assert.equal(cpuTone(80), "warn");
+  assert.equal(cpuTone(85), "warn");
+  assert.equal(cpuTone(94.9), "warn");
+  // ≥95 destructive；95 同时满足两档，取更严重的一档。
+  assert.equal(cpuTone(95), "severe");
+  assert.equal(cpuTone(97), "severe");
+  assert.equal(cpuTone(100), "severe");
+  // 越界值先夹到范围内再分档。
+  assert.equal(cpuTone(-1), "ok");
+  assert.equal(cpuTone(120), "severe");
 });
 
 test("uptimeLabelKey keeps the highest meaningful unit and its next one", () => {

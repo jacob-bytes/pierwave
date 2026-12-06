@@ -4,7 +4,6 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from "react";
-import { AVAILABILITY_TEXT_CLASS } from "@/components/status/Availability";
 import { useI18n } from "@/i18n";
 import { formatByteValue } from "@/lib/bytes";
 import type {
@@ -13,10 +12,7 @@ import type {
   NullableSeries,
 } from "@/lib/heroSeries";
 import { formatRateExact } from "@/lib/netRate";
-import {
-  availabilityPercentText,
-  type AvailabilityTone,
-} from "@/lib/publicStatus";
+import { availabilityPercentText } from "@/lib/publicStatus";
 import { multiSparkGeometry, sparklineDrops } from "@/lib/sparkline";
 import { formatClockTime } from "@/lib/time";
 import { usePrefersReducedMotion } from "@/lib/usePrefersReducedMotion";
@@ -38,6 +34,9 @@ import { cn } from "@/lib/utils";
  *   区间内不过冲；面积填充（速率除外）跟随同一条曲线；
  * - 24h 可用率是**按小时的阶梯线**（固定 0–100% 纵轴），不做平滑：小时聚合
  *   没有「连续变化」的语义，平滑只会制造不存在的锯齿；面积渐变保留；
+ * - 线条 / 面积 / 末端圆点一律中性色（primary、速率上行 muted），**不跟随
+ *   平均值色阶**：可用率的红 / 黄 / 绿只留给上方大数字，否则「平均 90% +
+ *   某一小时 100%」会被读成「100% 也是红的」；
  * - 可用率 / 延迟若出现比前后局部均值低 ≥15% 的低谷，在最低点画一个
  *   2.5px 半径的语义色圆点（可用率 destructive、延迟 primary）。圆点只做一次
  *   200ms 淡入，不循环；`prefers-reduced-motion` 下直接显示；
@@ -86,8 +85,6 @@ type HeroSparklineProps =
   | ({
       kind: "latency" | "uptime" | "traffic";
       data: HeroLineSeries;
-      /** 可用率图跟随大数字的色阶（ok / warn / down / unknown）。 */
-      tone?: AvailabilityTone;
     } & HeroSparklineCommon);
 
 function chartAriaKey(kind: HeroSparklineProps["kind"]): string {
@@ -193,7 +190,14 @@ function HeroTooltip({
             className="flex items-center justify-between gap-3"
           >
             <span className="text-muted-foreground">{row.label}</span>
-            <span className="tnum">{row.text}</span>
+            {/* 读数固定前景色：可用率大数字的红 / 黄只属于「平均值」，
+                小时读数不能继承那个色阶，否则 100% 的小时也被读成红色。 */}
+            <span
+              data-slot="hero-sparkline-tooltip-value"
+              className="tnum text-foreground"
+            >
+              {row.text}
+            </span>
           </div>
         ))}
       </div>
@@ -316,13 +320,14 @@ export function HeroSparkline(props: HeroSparklineProps) {
     }
   };
 
-  const uptimeTone = props.kind === "uptime" ? (props.tone ?? "unknown") : null;
+  // 线条一律中性（primary / muted）：可用率的红 / 黄 / 绿只属于上方大数字，
+  // 整条线跟随平均值上色会让「90% 的平均值 + 100% 的某一小时」读成
+  // 「100% 也是红的」。低于阈值的小时仍由 dip 圆点单独标记。
   const lineClass = (index: number) => {
     if (kind === "rate") {
       return index === 0 ? "text-primary" : "text-muted-foreground";
     }
-    if (kind === "latency" || kind === "traffic") return "text-primary";
-    return AVAILABILITY_TEXT_CLASS[uptimeTone ?? "unknown"];
+    return "text-primary";
   };
 
   // 只有 24h 可用率与延迟图标记显著下跌：速率 / 累计流量是「越大越多」的
@@ -350,21 +355,13 @@ export function HeroSparkline(props: HeroSparklineProps) {
     return [{ series: index, index: lastIndex, point, value }];
   });
 
+  // 末端圆点也只表达「这里有一个读数」，不按平均值染色；可用率的坏消息
+  // 由 dips（destructive 圆点）与上方大数字承担。
   const endDotClass = (index: number) => {
     if (kind === "rate") {
       return index === 0 ? "bg-primary" : "bg-muted-foreground";
     }
-    if (kind === "latency" || kind === "traffic") return "bg-primary";
-    switch (uptimeTone) {
-      case "ok":
-        return "bg-success";
-      case "warn":
-        return "bg-warning";
-      case "down":
-        return "bg-destructive";
-      default:
-        return "bg-muted-foreground";
-    }
+    return "bg-primary";
   };
 
   return (

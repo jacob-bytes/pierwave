@@ -412,6 +412,9 @@ const zhCN = {
       neverSeen: "从未上报",
       load: "负载",
       loadHint: "1 分钟平均",
+      /** CPU 指标：标签只写 CPU，副行给 1 分钟负载的原始值。 */
+      cpu: "CPU",
+      loadFoot: "1 分钟负载 {value}",
       memory: "内存",
       disk: "硬盘",
       notReported: "未上报",

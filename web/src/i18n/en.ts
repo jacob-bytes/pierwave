@@ -421,6 +421,9 @@ const en = {
       neverSeen: "Never reported",
       load: "Load",
       loadHint: "1-minute average",
+      /** CPU meter: the label is just CPU; the foot shows raw 1-minute load. */
+      cpu: "CPU",
+      loadFoot: "1-min load {value}",
       memory: "Memory",
       disk: "Disk",
       notReported: "Not reported",

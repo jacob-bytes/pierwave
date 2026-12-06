@@ -602,6 +602,37 @@ export function resourcePercent(
   return Math.min(100, Math.max(0, (used / total) * 100));
 }
 
+/**
+ * CPU 使用率归一化：0..100，未知 / 脏数据返回 null。
+ *
+ * 0 是有效读数（「确实空闲」），不能当成未知；越界值先夹到范围内，
+ * 负数和 NaN 视为「不知道」，不画成 0%。
+ */
+export function cpuPercent(value: number | null | undefined): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  return Math.min(100, Math.max(0, value));
+}
+
+/** CPU 进度条的填充色阶：与阈值绑定，数值文字不跟着变色。 */
+export type CpuTone = "ok" | "warn" | "severe";
+
+/**
+ * CPU 使用率的填充色阶：`<80%` 正常、`≥80%` warning、`≥95%` destructive
+ * （只换填充色，不引入新色相）。未知 / 脏数据返回 null（不画条）。
+ *
+ * 与内存 / 硬盘的 `Meter` 自动阈值（90 / 75）分开：CPU 是另一个口径，
+ * 两条阈值混用会让 85% CPU 和 85% 内存看起来不是同一档。
+ */
+export function cpuTone(
+  value: number | null | undefined,
+): CpuTone | null {
+  const percent = cpuPercent(value);
+  if (percent === null) return null;
+  if (percent >= 95) return "severe";
+  if (percent >= 80) return "warn";
+  return "ok";
+}
+
 /** 一段节点数据里够用来判断状态的字段。 */
 type StatusFields = { online: boolean; xray_running: boolean | null };
 

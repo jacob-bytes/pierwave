@@ -240,6 +240,41 @@ test("mini charts are footnotes: 1.5px line, 20/28px tall, no axes or legend", (
   );
 });
 
+test("uptime line, area and end dot stay neutral; tooltip values use foreground", () => {
+  const spark = read("../components/status/HeroSparkline.tsx");
+  const hero = read("../components/status/Hero.tsx");
+  // 迷你图不再接收平均值色阶：红 / 黄 / 绿只属于上方大数字。
+  assert.doesNotMatch(spark, /AVAILABILITY_TEXT_CLASS/);
+  assert.doesNotMatch(spark, /AvailabilityTone/);
+  assert.doesNotMatch(spark, /props\.tone/);
+  assert.doesNotMatch(hero, /tone=\{averageTone\}/);
+  // 除速率上行外，线条 / 面积 / 末端圆点都走中性色。
+  const lineClass = spark.slice(
+    spark.indexOf("const lineClass"),
+    spark.indexOf("// 只有 24h 可用率与延迟图标记显著下跌"),
+  );
+  assert.match(lineClass, /return "text-primary";/);
+  assert.doesNotMatch(lineClass, /text-destructive|text-warning|text-success/);
+  const endDotClass = spark.slice(
+    spark.indexOf("const endDotClass"),
+    spark.indexOf("return (", spark.indexOf("const endDotClass")),
+  );
+  assert.match(endDotClass, /return "bg-primary";/);
+  assert.doesNotMatch(
+    endDotClass,
+    /bg-destructive|bg-warning|bg-success/,
+  );
+  // 大数字仍按平均值显示红 / 黄 / 绿（ok 档是前景色）。
+  assert.match(hero, /AVAILABILITY_TEXT_CLASS\[averageTone\]/);
+  // 小时读数字段显式前景色，不继承任何红 / 黄。
+  assert.match(
+    spark,
+    /data-slot="hero-sparkline-tooltip-value"[\s\S]{0,120}className="tnum text-foreground"/,
+  );
+  // dip 圆点仍可用 destructive 标记真正低迷的小时，只是不再染整条线。
+  assert.match(spark, /kind === "uptime" \? "bg-destructive" : "bg-primary"/);
+});
+
 test("the last sample carries a static current-value dot, trailing gaps do not", () => {
   const spark = read("../components/status/HeroSparkline.tsx");
   // 当前值圆点：只取 geometry 里最后一个采样位置；末尾是缺口就不画。

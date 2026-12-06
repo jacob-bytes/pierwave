@@ -29,6 +29,8 @@ import {
   availabilityPercentText,
   availabilityTone,
   billingCycleText,
+  cpuPercent,
+  cpuTone,
   expiryLabel,
   publicBilling,
   reportedLatency,
@@ -373,6 +375,15 @@ export function ServerCard({ server }: { server: PublicStatusServer }) {
     server.load1 !== null && Number.isFinite(server.load1)
       ? server.load1
       : null;
+  // CPU 使用率（0–100）。0 是有效读数；null / 缺失（旧主控）不画条、显示 —，
+  // 但副行仍然给 1 分钟负载，免得整格只剩一个破折号。
+  const cpu = cpuPercent(server.cpu_percent);
+  const cpuFillTone = cpuTone(server.cpu_percent) ?? undefined;
+  const loadText = load === null ? null : load.toFixed(2);
+  const cpuFoot =
+    loadText === null
+      ? t("publicStatus.server.notReported")
+      : t("publicStatus.server.loadFoot", { value: loadText });
   const memPercent = resourcePercent(server.mem_used, server.mem_total);
   const diskPercent = resourcePercent(server.disk_used, server.disk_total);
   const memPair = formatBytePair(server.mem_used, server.mem_total);
@@ -467,21 +478,37 @@ export function ServerCard({ server }: { server: PublicStatusServer }) {
         </p>
       ) : null}
 
-      {/* 2×2 指标，顺序照参考卡：负载 / 内存，硬盘 / 24h 可用率。
-          内存与硬盘有真实总量，画百分比条；可用率用图例的色阶；
-          负载没有可归一化的分母（API 不公开核数），只给原始值。 */}
+      {/* 2×2 指标，顺序照参考卡：CPU / 内存，硬盘 / 24h 可用率。
+          CPU 有 0–100 的真实百分比（`cpu_percent`），画进度条，副行给 1 分钟
+          负载；内存与硬盘有真实总量，画百分比条；可用率用图例的色阶。
+          CPU 未知（旧主控 / 本轮没采到）时不画条、数值写 —，副行仍给负载。 */}
       <div className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4">
-        <Meter
-          label={t("publicStatus.server.load")}
-          value={load === null ? "—" : load.toFixed(2)}
-          muted={load === null}
-          foot={
-            load === null
-              ? t("publicStatus.server.notReported")
-              : t("publicStatus.server.loadHint")
-          }
-          emptyLabel={t("publicStatus.server.notReported")}
-        />
+        <div
+          data-slot="server-cpu-meter"
+          data-cpu-percent={cpu ?? undefined}
+          data-cpu-tone={cpuFillTone ?? undefined}
+          className="min-w-0"
+        >
+          {cpu === null ? (
+            <Meter
+              label={t("publicStatus.server.cpu")}
+              value="—"
+              muted
+              foot={cpuFoot}
+              emptyLabel={t("publicStatus.server.notReported")}
+            />
+          ) : (
+            <Meter
+              label={t("publicStatus.server.cpu")}
+              percent={cpu}
+              // 契约是 0–100，展示取整；条仍按原始比例（0.5% 也能有点宽度）。
+              percentLabel={`${Math.round(cpu)}`}
+              fillTone={cpuFillTone}
+              foot={cpuFoot}
+              emptyLabel={t("publicStatus.server.notReported")}
+            />
+          )}
+        </div>
         <Meter
           label={t("publicStatus.server.memory")}
           percent={memPercent}
