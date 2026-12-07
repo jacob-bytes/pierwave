@@ -186,6 +186,7 @@ test("the P1 layout wires the five new optional fields", () => {
   assert.match(page, /inbound_count/);
   assert.match(page, /inboundCount\(/);
   assert.match(page, /buckets_7d/);
+  assert.match(page, /buckets_7d_6h/);
   assert.match(page, /series_24h/);
   assert.match(page, /latencyTrend\(/);
   // 精确中断为 null 时显示 —，不回落到 0 分钟。
@@ -206,7 +207,9 @@ test("P1 geometry: 112px curve with three y ticks, 82/70px rings, 58/42 split", 
   assert.match(rateTrend, /data-slot="detail-rate-trend"/);
   assert.match(rateTrend, /h-5/);
   assert.match(days, /data-slot="detail-days"/);
-  assert.match(days, /weekAvailability/);
+  assert.match(days, /availabilityStripModel/);
+  assert.match(days, /buckets6h/);
+  assert.match(days, /buckets7d/);
 
   assert.match(page, /sm:basis-\[58%\]/);
   assert.match(page, /sm:basis-\[56%\]/);

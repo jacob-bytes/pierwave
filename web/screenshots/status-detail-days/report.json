@@ -1,0 +1,3838 @@
+{
+  "generatedAt": "2026-12-07T14:03:02.690Z",
+  "shots": [
+    {
+      "name": "detail-1440-light",
+      "file": "detail-1440-light.png"
+    },
+    {
+      "name": "days-1440-light",
+      "file": "days-1440-light.png"
+    },
+    {
+      "name": "detail-1440-dark",
+      "file": "detail-1440-dark.png"
+    },
+    {
+      "name": "detail-390-light",
+      "file": "detail-390-light.png"
+    },
+    {
+      "name": "detail-390-dark",
+      "file": "detail-390-dark.png"
+    },
+    {
+      "name": "days-390-dark",
+      "file": "days-390-dark.png"
+    },
+    {
+      "name": "detail-legacy-1440-light",
+      "file": "detail-legacy-1440-light.png"
+    },
+    {
+      "name": "detail-legacy-1440-dark",
+      "file": "detail-legacy-1440-dark.png"
+    },
+    {
+      "name": "detail-legacy-390-light",
+      "file": "detail-legacy-390-light.png"
+    },
+    {
+      "name": "detail-legacy-390-dark",
+      "file": "detail-legacy-390-dark.png"
+    },
+    {
+      "name": "detail-hidden-390-light",
+      "file": "detail-hidden-390-light.png"
+    },
+    {
+      "name": "detail-390-light-en",
+      "file": "detail-390-light-en.png"
+    }
+  ],
+  "checks": [
+    {
+      "name": "1440-light: 页面没有横向溢出（scrollWidth = clientWidth）",
+      "ok": true,
+      "detail": "scrollWidth=1440 clientWidth=1440 innerWidth=1440"
+    },
+    {
+      "name": "1440-light: 7 天条存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-light: 标签是「近 7 天 · 每 6 小时」",
+      "ok": true,
+      "detail": "label=近 7 天 · 每 6 小时"
+    },
+    {
+      "name": "1440-light: 点阵来源是 buckets_7d_6h",
+      "ok": true,
+      "detail": "source=buckets_7d_6h"
+    },
+    {
+      "name": "1440-light: 粒度是 6h",
+      "ok": true,
+      "detail": "granularity=6h"
+    },
+    {
+      "name": "1440-light: 点阵是 28 格",
+      "ok": true,
+      "detail": "cells=28"
+    },
+    {
+      "name": "1440-light: 固定 7 个天组",
+      "ok": true,
+      "detail": "groups=7"
+    },
+    {
+      "name": "1440-light: 每天 4 格",
+      "ok": true,
+      "detail": "perDay=4,4,4,4,4,4,4"
+    },
+    {
+      "name": "1440-light: 天与天之间 2px 间隙",
+      "ok": true,
+      "detail": "dayGaps=2,2,2,2,2,2"
+    },
+    {
+      "name": "1440-light: 段与段之间 1px 间隙",
+      "ok": true,
+      "detail": "segmentGaps=1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1"
+    },
+    {
+      "name": "1440-light: 所有格子等宽",
+      "ok": true,
+      "detail": "widths=26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75"
+    },
+    {
+      "name": "1440-light: 所有格子等高（6px）",
+      "ok": true,
+      "detail": "heights=6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6"
+    },
+    {
+      "name": "1440-light: 点阵是单行（换行时也只换整条，不拆格）",
+      "ok": true,
+      "detail": "tops=492.67,492.67,492.67,492.67,492.67,492.67,492.67"
+    },
+    {
+      "name": "1440-light: 点阵不超出卡片内容区",
+      "ok": true,
+      "detail": "strip={\"left\":594,\"right\":1376,\"width\":782,\"top\":492.67} card={\"left\":480,\"right\":1396,\"width\":916}"
+    },
+    {
+      "name": "1440-light: 整条在卡片内、无横向滚动",
+      "ok": true,
+      "detail": "days={\"left\":500,\"right\":1376,\"width\":876,\"height\":17.59} card={\"left\":480,\"right\":1396,\"width\":916}"
+    },
+    {
+      "name": "1440-light: aria-label 说明 7 天可用率与粒度",
+      "ok": true,
+      "detail": "aria-label=近 7 天可用率，每 6 小时一格"
+    },
+    {
+      "name": "1440-light: 单格全部 aria-hidden（不逐格读屏）",
+      "ok": true,
+      "detail": "[\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\"]"
+    },
+    {
+      "name": "1440-light: sr 列表有 28 项",
+      "ok": true,
+      "detail": "sr=28"
+    },
+    {
+      "name": "1440-light: 12/05 06–12 段 title = 在线 83.3%",
+      "ok": true,
+      "detail": "title=12/05 06:00–12:00 · 在线 83.3%"
+    },
+    {
+      "name": "1440-light: 83.3% 段落到 down 色阶",
+      "ok": true,
+      "detail": "tone=down"
+    },
+    {
+      "name": "1440-light: 整段缺失的格子 title = 无数据",
+      "ok": true,
+      "detail": "title=无数据"
+    },
+    {
+      "name": "1440-light: 段内无采样 title = 时段 + 无数据",
+      "ok": true,
+      "detail": "title=12/02 06:00–12:00 · 无数据"
+    },
+    {
+      "name": "1440-light: sr 列表包含 83.3% 段的完整读数",
+      "ok": true,
+      "detail": "sr=[\"12/01 00:00–06:00 · 在线 100%\",\"无数据\",\"12/01 12:00–18:00 · 在线 100%\",\"12/01 18:00–24:00 · 在线 100%\",\"12/02 00:00–06:00 · 在线 100%\",\"12/02 06:00–12:00 · 无数据\",\"12/02 12:00–18:00 · 在线 100%\",\"12/02 18:00–24:00 · 在线 100%\",\"12/03 00:00–06:00 · 在线 100%\",\"12/03 06:00–12:00 · 在线 100%\",\"12/03 12:00–18:00 · 在线 100%\",\"12/03 18:00–24:00 · 在线 100%\",\"12/04 00:00–06:00 · 在线 100%\",\"12/04 06:00–12:00 · 在线 100%\",\"12/04 12:00–18:00 · 在线 100%\",\"12/04 18:00–24:00 · 在线 100%\",\"12/05 00:00–06:00 · 在线 100%\",\"12/05 06:00–12:00 · 在线 83.3%\",\"12/05 12:00–18:00 · 在线 100%\",\"12/05 18:00–24:00 · 在线 100%\",\"12/06 00:00–06:00 · 在线 100%\",\"12/06 06:00–12:00 · 在线 100%\",\"12/06 12:00–18:00 · 在线 100%\",\"12/06 18:00–24:00 · 在线 100%\",\"12/07 00:00–06:00 · 在线 100%\",\"12/07 06:00–12:00 · 在线 100%\",\"12/07 12:00–18:00 · 在线 100%\",\"12/07 18:00–24:00 · 在线 100%\"]"
+    },
+    {
+      "name": "1440-light: 28 格里只有 1 格不是 ok（且不是全灰）",
+      "ok": true,
+      "detail": "tones=ok,unknown,ok,ok,ok,unknown,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,down,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok"
+    },
+    {
+      "name": "1440-light: 每格 title 都是「时段 · 在线 / 无数据」",
+      "ok": true,
+      "detail": "titles=[\"12/01 00:00–06:00 · 在线 100%\",\"无数据\",\"12/01 12:00–18:00 · 在线 100%\",\"12/01 18:00–24:00 · 在线 100%\",\"12/02 00:00–06:00 · 在线 100%\",\"12/02 06:00–12:00 · 无数据\",\"12/02 12:00–18:00 · 在线 100%\",\"12/02 18:00–24:00 · 在线 100%\",\"12/03 00:00–06:00 · 在线 100%\",\"12/03 06:00–12:00 · 在线 100%\",\"12/03 12:00–18:00 · 在线 100%\",\"12/03 18:00–24:00 · 在线 100%\",\"12/04 00:00–06:00 · 在线 100%\",\"12/04 06:00–12:00 · 在线 100%\",\"12/04 12:00–18:00 · 在线 100%\",\"12/04 18:00–24:00 · 在线 100%\",\"12/05 00:00–06:00 · 在线 100%\",\"12/05 06:00–12:00 · 在线 83.3%\",\"12/05 12:00–18:00 · 在线 100%\",\"12/05 18:00–24:00 · 在线 100%\",\"12/06 00:00–06:00 · 在线 100%\",\"12/06 06:00–12:00 · 在线 100%\",\"12/06 12:00–18:00 · 在线 100%\",\"12/06 18:00–24:00 · 在线 100%\",\"12/07 00:00–06:00 · 在线 100%\",\"12/07 06:00–12:00 · 在线 100%\",\"12/07 12:00–18:00 · 在线 100%\",\"12/07 18:00–24:00 · 在线 100%\"]"
+    },
+    {
+      "name": "1440-light: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440-dark: 页面没有横向溢出（scrollWidth = clientWidth）",
+      "ok": true,
+      "detail": "scrollWidth=1440 clientWidth=1440 innerWidth=1440"
+    },
+    {
+      "name": "1440-dark: 7 天条存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-dark: 标签是「近 7 天 · 每 6 小时」",
+      "ok": true,
+      "detail": "label=近 7 天 · 每 6 小时"
+    },
+    {
+      "name": "1440-dark: 点阵来源是 buckets_7d_6h",
+      "ok": true,
+      "detail": "source=buckets_7d_6h"
+    },
+    {
+      "name": "1440-dark: 粒度是 6h",
+      "ok": true,
+      "detail": "granularity=6h"
+    },
+    {
+      "name": "1440-dark: 点阵是 28 格",
+      "ok": true,
+      "detail": "cells=28"
+    },
+    {
+      "name": "1440-dark: 固定 7 个天组",
+      "ok": true,
+      "detail": "groups=7"
+    },
+    {
+      "name": "1440-dark: 每天 4 格",
+      "ok": true,
+      "detail": "perDay=4,4,4,4,4,4,4"
+    },
+    {
+      "name": "1440-dark: 天与天之间 2px 间隙",
+      "ok": true,
+      "detail": "dayGaps=2,2,2,2,2,2"
+    },
+    {
+      "name": "1440-dark: 段与段之间 1px 间隙",
+      "ok": true,
+      "detail": "segmentGaps=1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1"
+    },
+    {
+      "name": "1440-dark: 所有格子等宽",
+      "ok": true,
+      "detail": "widths=26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75"
+    },
+    {
+      "name": "1440-dark: 所有格子等高（6px）",
+      "ok": true,
+      "detail": "heights=6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6"
+    },
+    {
+      "name": "1440-dark: 点阵是单行（换行时也只换整条，不拆格）",
+      "ok": true,
+      "detail": "tops=492.67,492.67,492.67,492.67,492.67,492.67,492.67"
+    },
+    {
+      "name": "1440-dark: 点阵不超出卡片内容区",
+      "ok": true,
+      "detail": "strip={\"left\":594,\"right\":1376,\"width\":782,\"top\":492.67} card={\"left\":480,\"right\":1396,\"width\":916}"
+    },
+    {
+      "name": "1440-dark: 整条在卡片内、无横向滚动",
+      "ok": true,
+      "detail": "days={\"left\":500,\"right\":1376,\"width\":876,\"height\":17.59} card={\"left\":480,\"right\":1396,\"width\":916}"
+    },
+    {
+      "name": "1440-dark: aria-label 说明 7 天可用率与粒度",
+      "ok": true,
+      "detail": "aria-label=近 7 天可用率，每 6 小时一格"
+    },
+    {
+      "name": "1440-dark: 单格全部 aria-hidden（不逐格读屏）",
+      "ok": true,
+      "detail": "[\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\"]"
+    },
+    {
+      "name": "1440-dark: sr 列表有 28 项",
+      "ok": true,
+      "detail": "sr=28"
+    },
+    {
+      "name": "1440-dark: 12/05 06–12 段 title = 在线 83.3%",
+      "ok": true,
+      "detail": "title=12/05 06:00–12:00 · 在线 83.3%"
+    },
+    {
+      "name": "1440-dark: 83.3% 段落到 down 色阶",
+      "ok": true,
+      "detail": "tone=down"
+    },
+    {
+      "name": "1440-dark: 整段缺失的格子 title = 无数据",
+      "ok": true,
+      "detail": "title=无数据"
+    },
+    {
+      "name": "1440-dark: 段内无采样 title = 时段 + 无数据",
+      "ok": true,
+      "detail": "title=12/02 06:00–12:00 · 无数据"
+    },
+    {
+      "name": "1440-dark: sr 列表包含 83.3% 段的完整读数",
+      "ok": true,
+      "detail": "sr=[\"12/01 00:00–06:00 · 在线 100%\",\"无数据\",\"12/01 12:00–18:00 · 在线 100%\",\"12/01 18:00–24:00 · 在线 100%\",\"12/02 00:00–06:00 · 在线 100%\",\"12/02 06:00–12:00 · 无数据\",\"12/02 12:00–18:00 · 在线 100%\",\"12/02 18:00–24:00 · 在线 100%\",\"12/03 00:00–06:00 · 在线 100%\",\"12/03 06:00–12:00 · 在线 100%\",\"12/03 12:00–18:00 · 在线 100%\",\"12/03 18:00–24:00 · 在线 100%\",\"12/04 00:00–06:00 · 在线 100%\",\"12/04 06:00–12:00 · 在线 100%\",\"12/04 12:00–18:00 · 在线 100%\",\"12/04 18:00–24:00 · 在线 100%\",\"12/05 00:00–06:00 · 在线 100%\",\"12/05 06:00–12:00 · 在线 83.3%\",\"12/05 12:00–18:00 · 在线 100%\",\"12/05 18:00–24:00 · 在线 100%\",\"12/06 00:00–06:00 · 在线 100%\",\"12/06 06:00–12:00 · 在线 100%\",\"12/06 12:00–18:00 · 在线 100%\",\"12/06 18:00–24:00 · 在线 100%\",\"12/07 00:00–06:00 · 在线 100%\",\"12/07 06:00–12:00 · 在线 100%\",\"12/07 12:00–18:00 · 在线 100%\",\"12/07 18:00–24:00 · 在线 100%\"]"
+    },
+    {
+      "name": "1440-dark: 28 格里只有 1 格不是 ok（且不是全灰）",
+      "ok": true,
+      "detail": "tones=ok,unknown,ok,ok,ok,unknown,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,down,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok"
+    },
+    {
+      "name": "1440-dark: 每格 title 都是「时段 · 在线 / 无数据」",
+      "ok": true,
+      "detail": "titles=[\"12/01 00:00–06:00 · 在线 100%\",\"无数据\",\"12/01 12:00–18:00 · 在线 100%\",\"12/01 18:00–24:00 · 在线 100%\",\"12/02 00:00–06:00 · 在线 100%\",\"12/02 06:00–12:00 · 无数据\",\"12/02 12:00–18:00 · 在线 100%\",\"12/02 18:00–24:00 · 在线 100%\",\"12/03 00:00–06:00 · 在线 100%\",\"12/03 06:00–12:00 · 在线 100%\",\"12/03 12:00–18:00 · 在线 100%\",\"12/03 18:00–24:00 · 在线 100%\",\"12/04 00:00–06:00 · 在线 100%\",\"12/04 06:00–12:00 · 在线 100%\",\"12/04 12:00–18:00 · 在线 100%\",\"12/04 18:00–24:00 · 在线 100%\",\"12/05 00:00–06:00 · 在线 100%\",\"12/05 06:00–12:00 · 在线 83.3%\",\"12/05 12:00–18:00 · 在线 100%\",\"12/05 18:00–24:00 · 在线 100%\",\"12/06 00:00–06:00 · 在线 100%\",\"12/06 06:00–12:00 · 在线 100%\",\"12/06 12:00–18:00 · 在线 100%\",\"12/06 18:00–24:00 · 在线 100%\",\"12/07 00:00–06:00 · 在线 100%\",\"12/07 06:00–12:00 · 在线 100%\",\"12/07 12:00–18:00 · 在线 100%\",\"12/07 18:00–24:00 · 在线 100%\"]"
+    },
+    {
+      "name": "1440-dark: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390-light: 页面没有横向溢出（scrollWidth = clientWidth）",
+      "ok": true,
+      "detail": "scrollWidth=390 clientWidth=390 innerWidth=390"
+    },
+    {
+      "name": "390-light: 7 天条存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-light: 标签是「近 7 天 · 每 6 小时」",
+      "ok": true,
+      "detail": "label=近 7 天 · 每 6 小时"
+    },
+    {
+      "name": "390-light: 点阵来源是 buckets_7d_6h",
+      "ok": true,
+      "detail": "source=buckets_7d_6h"
+    },
+    {
+      "name": "390-light: 粒度是 6h",
+      "ok": true,
+      "detail": "granularity=6h"
+    },
+    {
+      "name": "390-light: 点阵是 28 格",
+      "ok": true,
+      "detail": "cells=28"
+    },
+    {
+      "name": "390-light: 固定 7 个天组",
+      "ok": true,
+      "detail": "groups=7"
+    },
+    {
+      "name": "390-light: 每天 4 格",
+      "ok": true,
+      "detail": "perDay=4,4,4,4,4,4,4"
+    },
+    {
+      "name": "390-light: 天与天之间 2px 间隙",
+      "ok": true,
+      "detail": "dayGaps=2,2,2,2,2,2"
+    },
+    {
+      "name": "390-light: 段与段之间 1px 间隙",
+      "ok": true,
+      "detail": "segmentGaps=1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1"
+    },
+    {
+      "name": "390-light: 所有格子等宽",
+      "ok": true,
+      "detail": "widths=7.09,7.11,7.11,7.11,7.09,7.11,7.11,7.11,7.11,7.11,7.11,7.11,7.09,7.11,7.11,7.11,7.11,7.11,7.11,7.11,7.09,7.11,7.11,7.11,7.11,7.11,7.11,7.11"
+    },
+    {
+      "name": "390-light: 所有格子等高（6px）",
+      "ok": true,
+      "detail": "heights=6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6"
+    },
+    {
+      "name": "390-light: 点阵是单行（换行时也只换整条，不拆格）",
+      "ok": true,
+      "detail": "tops=842.56,842.56,842.56,842.56,842.56,842.56,842.56"
+    },
+    {
+      "name": "390-light: 点阵不超出卡片内容区",
+      "ok": true,
+      "detail": "strip={\"left\":126,\"right\":358,\"width\":232,\"top\":842.56} card={\"left\":16,\"right\":374,\"width\":358}"
+    },
+    {
+      "name": "390-light: 整条在卡片内、无横向滚动",
+      "ok": true,
+      "detail": "days={\"left\":32,\"right\":358,\"width\":326,\"height\":17.59} card={\"left\":16,\"right\":374,\"width\":358}"
+    },
+    {
+      "name": "390-light: aria-label 说明 7 天可用率与粒度",
+      "ok": true,
+      "detail": "aria-label=近 7 天可用率，每 6 小时一格"
+    },
+    {
+      "name": "390-light: 单格全部 aria-hidden（不逐格读屏）",
+      "ok": true,
+      "detail": "[\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\"]"
+    },
+    {
+      "name": "390-light: sr 列表有 28 项",
+      "ok": true,
+      "detail": "sr=28"
+    },
+    {
+      "name": "390-light: 12/05 06–12 段 title = 在线 83.3%",
+      "ok": true,
+      "detail": "title=12/05 06:00–12:00 · 在线 83.3%"
+    },
+    {
+      "name": "390-light: 83.3% 段落到 down 色阶",
+      "ok": true,
+      "detail": "tone=down"
+    },
+    {
+      "name": "390-light: 整段缺失的格子 title = 无数据",
+      "ok": true,
+      "detail": "title=无数据"
+    },
+    {
+      "name": "390-light: 段内无采样 title = 时段 + 无数据",
+      "ok": true,
+      "detail": "title=12/02 06:00–12:00 · 无数据"
+    },
+    {
+      "name": "390-light: sr 列表包含 83.3% 段的完整读数",
+      "ok": true,
+      "detail": "sr=[\"12/01 00:00–06:00 · 在线 100%\",\"无数据\",\"12/01 12:00–18:00 · 在线 100%\",\"12/01 18:00–24:00 · 在线 100%\",\"12/02 00:00–06:00 · 在线 100%\",\"12/02 06:00–12:00 · 无数据\",\"12/02 12:00–18:00 · 在线 100%\",\"12/02 18:00–24:00 · 在线 100%\",\"12/03 00:00–06:00 · 在线 100%\",\"12/03 06:00–12:00 · 在线 100%\",\"12/03 12:00–18:00 · 在线 100%\",\"12/03 18:00–24:00 · 在线 100%\",\"12/04 00:00–06:00 · 在线 100%\",\"12/04 06:00–12:00 · 在线 100%\",\"12/04 12:00–18:00 · 在线 100%\",\"12/04 18:00–24:00 · 在线 100%\",\"12/05 00:00–06:00 · 在线 100%\",\"12/05 06:00–12:00 · 在线 83.3%\",\"12/05 12:00–18:00 · 在线 100%\",\"12/05 18:00–24:00 · 在线 100%\",\"12/06 00:00–06:00 · 在线 100%\",\"12/06 06:00–12:00 · 在线 100%\",\"12/06 12:00–18:00 · 在线 100%\",\"12/06 18:00–24:00 · 在线 100%\",\"12/07 00:00–06:00 · 在线 100%\",\"12/07 06:00–12:00 · 在线 100%\",\"12/07 12:00–18:00 · 在线 100%\",\"12/07 18:00–24:00 · 在线 100%\"]"
+    },
+    {
+      "name": "390-light: 28 格里只有 1 格不是 ok（且不是全灰）",
+      "ok": true,
+      "detail": "tones=ok,unknown,ok,ok,ok,unknown,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,down,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok"
+    },
+    {
+      "name": "390-light: 每格 title 都是「时段 · 在线 / 无数据」",
+      "ok": true,
+      "detail": "titles=[\"12/01 00:00–06:00 · 在线 100%\",\"无数据\",\"12/01 12:00–18:00 · 在线 100%\",\"12/01 18:00–24:00 · 在线 100%\",\"12/02 00:00–06:00 · 在线 100%\",\"12/02 06:00–12:00 · 无数据\",\"12/02 12:00–18:00 · 在线 100%\",\"12/02 18:00–24:00 · 在线 100%\",\"12/03 00:00–06:00 · 在线 100%\",\"12/03 06:00–12:00 · 在线 100%\",\"12/03 12:00–18:00 · 在线 100%\",\"12/03 18:00–24:00 · 在线 100%\",\"12/04 00:00–06:00 · 在线 100%\",\"12/04 06:00–12:00 · 在线 100%\",\"12/04 12:00–18:00 · 在线 100%\",\"12/04 18:00–24:00 · 在线 100%\",\"12/05 00:00–06:00 · 在线 100%\",\"12/05 06:00–12:00 · 在线 83.3%\",\"12/05 12:00–18:00 · 在线 100%\",\"12/05 18:00–24:00 · 在线 100%\",\"12/06 00:00–06:00 · 在线 100%\",\"12/06 06:00–12:00 · 在线 100%\",\"12/06 12:00–18:00 · 在线 100%\",\"12/06 18:00–24:00 · 在线 100%\",\"12/07 00:00–06:00 · 在线 100%\",\"12/07 06:00–12:00 · 在线 100%\",\"12/07 12:00–18:00 · 在线 100%\",\"12/07 18:00–24:00 · 在线 100%\"]"
+    },
+    {
+      "name": "390-light: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390-dark: 页面没有横向溢出（scrollWidth = clientWidth）",
+      "ok": true,
+      "detail": "scrollWidth=390 clientWidth=390 innerWidth=390"
+    },
+    {
+      "name": "390-dark: 7 天条存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-dark: 标签是「近 7 天 · 每 6 小时」",
+      "ok": true,
+      "detail": "label=近 7 天 · 每 6 小时"
+    },
+    {
+      "name": "390-dark: 点阵来源是 buckets_7d_6h",
+      "ok": true,
+      "detail": "source=buckets_7d_6h"
+    },
+    {
+      "name": "390-dark: 粒度是 6h",
+      "ok": true,
+      "detail": "granularity=6h"
+    },
+    {
+      "name": "390-dark: 点阵是 28 格",
+      "ok": true,
+      "detail": "cells=28"
+    },
+    {
+      "name": "390-dark: 固定 7 个天组",
+      "ok": true,
+      "detail": "groups=7"
+    },
+    {
+      "name": "390-dark: 每天 4 格",
+      "ok": true,
+      "detail": "perDay=4,4,4,4,4,4,4"
+    },
+    {
+      "name": "390-dark: 天与天之间 2px 间隙",
+      "ok": true,
+      "detail": "dayGaps=2,2,2,2,2,2"
+    },
+    {
+      "name": "390-dark: 段与段之间 1px 间隙",
+      "ok": true,
+      "detail": "segmentGaps=1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1"
+    },
+    {
+      "name": "390-dark: 所有格子等宽",
+      "ok": true,
+      "detail": "widths=7.09,7.11,7.11,7.11,7.09,7.11,7.11,7.11,7.11,7.11,7.11,7.11,7.09,7.11,7.11,7.11,7.11,7.11,7.11,7.11,7.09,7.11,7.11,7.11,7.11,7.11,7.11,7.11"
+    },
+    {
+      "name": "390-dark: 所有格子等高（6px）",
+      "ok": true,
+      "detail": "heights=6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6"
+    },
+    {
+      "name": "390-dark: 点阵是单行（换行时也只换整条，不拆格）",
+      "ok": true,
+      "detail": "tops=842.56,842.56,842.56,842.56,842.56,842.56,842.56"
+    },
+    {
+      "name": "390-dark: 点阵不超出卡片内容区",
+      "ok": true,
+      "detail": "strip={\"left\":126,\"right\":358,\"width\":232,\"top\":842.56} card={\"left\":16,\"right\":374,\"width\":358}"
+    },
+    {
+      "name": "390-dark: 整条在卡片内、无横向滚动",
+      "ok": true,
+      "detail": "days={\"left\":32,\"right\":358,\"width\":326,\"height\":17.59} card={\"left\":16,\"right\":374,\"width\":358}"
+    },
+    {
+      "name": "390-dark: aria-label 说明 7 天可用率与粒度",
+      "ok": true,
+      "detail": "aria-label=近 7 天可用率，每 6 小时一格"
+    },
+    {
+      "name": "390-dark: 单格全部 aria-hidden（不逐格读屏）",
+      "ok": true,
+      "detail": "[\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\"]"
+    },
+    {
+      "name": "390-dark: sr 列表有 28 项",
+      "ok": true,
+      "detail": "sr=28"
+    },
+    {
+      "name": "390-dark: 12/05 06–12 段 title = 在线 83.3%",
+      "ok": true,
+      "detail": "title=12/05 06:00–12:00 · 在线 83.3%"
+    },
+    {
+      "name": "390-dark: 83.3% 段落到 down 色阶",
+      "ok": true,
+      "detail": "tone=down"
+    },
+    {
+      "name": "390-dark: 整段缺失的格子 title = 无数据",
+      "ok": true,
+      "detail": "title=无数据"
+    },
+    {
+      "name": "390-dark: 段内无采样 title = 时段 + 无数据",
+      "ok": true,
+      "detail": "title=12/02 06:00–12:00 · 无数据"
+    },
+    {
+      "name": "390-dark: sr 列表包含 83.3% 段的完整读数",
+      "ok": true,
+      "detail": "sr=[\"12/01 00:00–06:00 · 在线 100%\",\"无数据\",\"12/01 12:00–18:00 · 在线 100%\",\"12/01 18:00–24:00 · 在线 100%\",\"12/02 00:00–06:00 · 在线 100%\",\"12/02 06:00–12:00 · 无数据\",\"12/02 12:00–18:00 · 在线 100%\",\"12/02 18:00–24:00 · 在线 100%\",\"12/03 00:00–06:00 · 在线 100%\",\"12/03 06:00–12:00 · 在线 100%\",\"12/03 12:00–18:00 · 在线 100%\",\"12/03 18:00–24:00 · 在线 100%\",\"12/04 00:00–06:00 · 在线 100%\",\"12/04 06:00–12:00 · 在线 100%\",\"12/04 12:00–18:00 · 在线 100%\",\"12/04 18:00–24:00 · 在线 100%\",\"12/05 00:00–06:00 · 在线 100%\",\"12/05 06:00–12:00 · 在线 83.3%\",\"12/05 12:00–18:00 · 在线 100%\",\"12/05 18:00–24:00 · 在线 100%\",\"12/06 00:00–06:00 · 在线 100%\",\"12/06 06:00–12:00 · 在线 100%\",\"12/06 12:00–18:00 · 在线 100%\",\"12/06 18:00–24:00 · 在线 100%\",\"12/07 00:00–06:00 · 在线 100%\",\"12/07 06:00–12:00 · 在线 100%\",\"12/07 12:00–18:00 · 在线 100%\",\"12/07 18:00–24:00 · 在线 100%\"]"
+    },
+    {
+      "name": "390-dark: 28 格里只有 1 格不是 ok（且不是全灰）",
+      "ok": true,
+      "detail": "tones=ok,unknown,ok,ok,ok,unknown,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,down,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok"
+    },
+    {
+      "name": "390-dark: 每格 title 都是「时段 · 在线 / 无数据」",
+      "ok": true,
+      "detail": "titles=[\"12/01 00:00–06:00 · 在线 100%\",\"无数据\",\"12/01 12:00–18:00 · 在线 100%\",\"12/01 18:00–24:00 · 在线 100%\",\"12/02 00:00–06:00 · 在线 100%\",\"12/02 06:00–12:00 · 无数据\",\"12/02 12:00–18:00 · 在线 100%\",\"12/02 18:00–24:00 · 在线 100%\",\"12/03 00:00–06:00 · 在线 100%\",\"12/03 06:00–12:00 · 在线 100%\",\"12/03 12:00–18:00 · 在线 100%\",\"12/03 18:00–24:00 · 在线 100%\",\"12/04 00:00–06:00 · 在线 100%\",\"12/04 06:00–12:00 · 在线 100%\",\"12/04 12:00–18:00 · 在线 100%\",\"12/04 18:00–24:00 · 在线 100%\",\"12/05 00:00–06:00 · 在线 100%\",\"12/05 06:00–12:00 · 在线 83.3%\",\"12/05 12:00–18:00 · 在线 100%\",\"12/05 18:00–24:00 · 在线 100%\",\"12/06 00:00–06:00 · 在线 100%\",\"12/06 06:00–12:00 · 在线 100%\",\"12/06 12:00–18:00 · 在线 100%\",\"12/06 18:00–24:00 · 在线 100%\",\"12/07 00:00–06:00 · 在线 100%\",\"12/07 06:00–12:00 · 在线 100%\",\"12/07 12:00–18:00 · 在线 100%\",\"12/07 18:00–24:00 · 在线 100%\"]"
+    },
+    {
+      "name": "390-dark: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "legacy-1440-light: 页面没有横向溢出（scrollWidth = clientWidth）",
+      "ok": true,
+      "detail": "scrollWidth=1440 clientWidth=1440 innerWidth=1440"
+    },
+    {
+      "name": "legacy-1440-light: 7 天条存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "legacy-1440-light: 标签是「近 7 天」",
+      "ok": true,
+      "detail": "label=近 7 天"
+    },
+    {
+      "name": "legacy-1440-light: 点阵来源是 buckets_7d",
+      "ok": true,
+      "detail": "source=buckets_7d"
+    },
+    {
+      "name": "legacy-1440-light: 粒度是 day",
+      "ok": true,
+      "detail": "granularity=day"
+    },
+    {
+      "name": "legacy-1440-light: 点阵是 7 格",
+      "ok": true,
+      "detail": "cells=7"
+    },
+    {
+      "name": "legacy-1440-light: 固定 7 个天组",
+      "ok": true,
+      "detail": "groups=7"
+    },
+    {
+      "name": "legacy-1440-light: 每天 1 格",
+      "ok": true,
+      "detail": "perDay=1,1,1,1,1,1,1"
+    },
+    {
+      "name": "legacy-1440-light: 天与天之间 2px 间隙",
+      "ok": true,
+      "detail": "dayGaps=2,2,2,2,2,2"
+    },
+    {
+      "name": "legacy-1440-light: 所有格子等宽",
+      "ok": true,
+      "detail": "widths=117.53,117.53,117.53,117.53,117.53,117.53,117.55"
+    },
+    {
+      "name": "legacy-1440-light: 所有格子等高（6px）",
+      "ok": true,
+      "detail": "heights=6,6,6,6,6,6,6"
+    },
+    {
+      "name": "legacy-1440-light: 点阵是单行（换行时也只换整条，不拆格）",
+      "ok": true,
+      "detail": "tops=492.67,492.67,492.67,492.67,492.67,492.67,492.67"
+    },
+    {
+      "name": "legacy-1440-light: 点阵不超出卡片内容区",
+      "ok": true,
+      "detail": "strip={\"left\":541.27,\"right\":1376,\"width\":834.73,\"top\":492.67} card={\"left\":480,\"right\":1396,\"width\":916}"
+    },
+    {
+      "name": "legacy-1440-light: 整条在卡片内、无横向滚动",
+      "ok": true,
+      "detail": "days={\"left\":500,\"right\":1376,\"width\":876,\"height\":17.59} card={\"left\":480,\"right\":1396,\"width\":916}"
+    },
+    {
+      "name": "legacy-1440-light: aria-label 说明 7 天可用率与粒度",
+      "ok": true,
+      "detail": "aria-label=近 7 天可用率"
+    },
+    {
+      "name": "legacy-1440-light: 单格全部 aria-hidden（不逐格读屏）",
+      "ok": true,
+      "detail": "[\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\"]"
+    },
+    {
+      "name": "legacy-1440-light: sr 列表有 7 项",
+      "ok": true,
+      "detail": "sr=7"
+    },
+    {
+      "name": "legacy-1440-light: 旧后端回退成 7 个日格",
+      "ok": true,
+      "detail": "cells=7 source=buckets_7d"
+    },
+    {
+      "name": "legacy-1440-light: 日格 title 保留日期 + 当日百分比",
+      "ok": true,
+      "detail": "titles=[\"2026-12-01 · 98.13%\",\"无采样\",\"2026-12-03 · 94%\",\"2026-12-04 · 89%\",\"2026-12-05 · 100%\",\"2026-12-06 · 96%\",\"2026-12-07 · 99%\"]"
+    },
+    {
+      "name": "legacy-1440-light: 旧后端 sr 列表保留日粒度的完整日期 / 比例",
+      "ok": true,
+      "detail": "sr=[\"2026-12-01 · 98.13%\",\"无采样\",\"2026-12-03 · 94%\",\"2026-12-04 · 89%\",\"2026-12-05 · 100%\",\"2026-12-06 · 96%\",\"2026-12-07 · 99%\"]"
+    },
+    {
+      "name": "legacy-1440-light: 日格色阶分别是 ok / unknown / warn / down",
+      "ok": true,
+      "detail": "tones=ok,unknown,warn,down,ok,ok,ok"
+    },
+    {
+      "name": "legacy-1440-light: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "legacy-1440-dark: 页面没有横向溢出（scrollWidth = clientWidth）",
+      "ok": true,
+      "detail": "scrollWidth=1440 clientWidth=1440 innerWidth=1440"
+    },
+    {
+      "name": "legacy-1440-dark: 7 天条存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "legacy-1440-dark: 标签是「近 7 天」",
+      "ok": true,
+      "detail": "label=近 7 天"
+    },
+    {
+      "name": "legacy-1440-dark: 点阵来源是 buckets_7d",
+      "ok": true,
+      "detail": "source=buckets_7d"
+    },
+    {
+      "name": "legacy-1440-dark: 粒度是 day",
+      "ok": true,
+      "detail": "granularity=day"
+    },
+    {
+      "name": "legacy-1440-dark: 点阵是 7 格",
+      "ok": true,
+      "detail": "cells=7"
+    },
+    {
+      "name": "legacy-1440-dark: 固定 7 个天组",
+      "ok": true,
+      "detail": "groups=7"
+    },
+    {
+      "name": "legacy-1440-dark: 每天 1 格",
+      "ok": true,
+      "detail": "perDay=1,1,1,1,1,1,1"
+    },
+    {
+      "name": "legacy-1440-dark: 天与天之间 2px 间隙",
+      "ok": true,
+      "detail": "dayGaps=2,2,2,2,2,2"
+    },
+    {
+      "name": "legacy-1440-dark: 所有格子等宽",
+      "ok": true,
+      "detail": "widths=117.53,117.53,117.53,117.53,117.53,117.53,117.55"
+    },
+    {
+      "name": "legacy-1440-dark: 所有格子等高（6px）",
+      "ok": true,
+      "detail": "heights=6,6,6,6,6,6,6"
+    },
+    {
+      "name": "legacy-1440-dark: 点阵是单行（换行时也只换整条，不拆格）",
+      "ok": true,
+      "detail": "tops=492.67,492.67,492.67,492.67,492.67,492.67,492.67"
+    },
+    {
+      "name": "legacy-1440-dark: 点阵不超出卡片内容区",
+      "ok": true,
+      "detail": "strip={\"left\":541.27,\"right\":1376,\"width\":834.73,\"top\":492.67} card={\"left\":480,\"right\":1396,\"width\":916}"
+    },
+    {
+      "name": "legacy-1440-dark: 整条在卡片内、无横向滚动",
+      "ok": true,
+      "detail": "days={\"left\":500,\"right\":1376,\"width\":876,\"height\":17.59} card={\"left\":480,\"right\":1396,\"width\":916}"
+    },
+    {
+      "name": "legacy-1440-dark: aria-label 说明 7 天可用率与粒度",
+      "ok": true,
+      "detail": "aria-label=近 7 天可用率"
+    },
+    {
+      "name": "legacy-1440-dark: 单格全部 aria-hidden（不逐格读屏）",
+      "ok": true,
+      "detail": "[\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\"]"
+    },
+    {
+      "name": "legacy-1440-dark: sr 列表有 7 项",
+      "ok": true,
+      "detail": "sr=7"
+    },
+    {
+      "name": "legacy-1440-dark: 旧后端回退成 7 个日格",
+      "ok": true,
+      "detail": "cells=7 source=buckets_7d"
+    },
+    {
+      "name": "legacy-1440-dark: 日格 title 保留日期 + 当日百分比",
+      "ok": true,
+      "detail": "titles=[\"2026-12-01 · 98.13%\",\"无采样\",\"2026-12-03 · 94%\",\"2026-12-04 · 89%\",\"2026-12-05 · 100%\",\"2026-12-06 · 96%\",\"2026-12-07 · 99%\"]"
+    },
+    {
+      "name": "legacy-1440-dark: 旧后端 sr 列表保留日粒度的完整日期 / 比例",
+      "ok": true,
+      "detail": "sr=[\"2026-12-01 · 98.13%\",\"无采样\",\"2026-12-03 · 94%\",\"2026-12-04 · 89%\",\"2026-12-05 · 100%\",\"2026-12-06 · 96%\",\"2026-12-07 · 99%\"]"
+    },
+    {
+      "name": "legacy-1440-dark: 日格色阶分别是 ok / unknown / warn / down",
+      "ok": true,
+      "detail": "tones=ok,unknown,warn,down,ok,ok,ok"
+    },
+    {
+      "name": "legacy-1440-dark: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "legacy-390-light: 页面没有横向溢出（scrollWidth = clientWidth）",
+      "ok": true,
+      "detail": "scrollWidth=390 clientWidth=390 innerWidth=390"
+    },
+    {
+      "name": "legacy-390-light: 7 天条存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "legacy-390-light: 标签是「近 7 天」",
+      "ok": true,
+      "detail": "label=近 7 天"
+    },
+    {
+      "name": "legacy-390-light: 点阵来源是 buckets_7d",
+      "ok": true,
+      "detail": "source=buckets_7d"
+    },
+    {
+      "name": "legacy-390-light: 粒度是 day",
+      "ok": true,
+      "detail": "granularity=day"
+    },
+    {
+      "name": "legacy-390-light: 点阵是 7 格",
+      "ok": true,
+      "detail": "cells=7"
+    },
+    {
+      "name": "legacy-390-light: 固定 7 个天组",
+      "ok": true,
+      "detail": "groups=7"
+    },
+    {
+      "name": "legacy-390-light: 每天 1 格",
+      "ok": true,
+      "detail": "perDay=1,1,1,1,1,1,1"
+    },
+    {
+      "name": "legacy-390-light: 天与天之间 2px 间隙",
+      "ok": true,
+      "detail": "dayGaps=2,2,2,2,2,2"
+    },
+    {
+      "name": "legacy-390-light: 所有格子等宽",
+      "ok": true,
+      "detail": "widths=38.95,38.97,38.95,38.97,38.95,38.97,38.97"
+    },
+    {
+      "name": "legacy-390-light: 所有格子等高（6px）",
+      "ok": true,
+      "detail": "heights=6,6,6,6,6,6,6"
+    },
+    {
+      "name": "legacy-390-light: 点阵是单行（换行时也只换整条，不拆格）",
+      "ok": true,
+      "detail": "tops=842.56,842.56,842.56,842.56,842.56,842.56,842.56"
+    },
+    {
+      "name": "legacy-390-light: 点阵不超出卡片内容区",
+      "ok": true,
+      "detail": "strip={\"left\":73.27,\"right\":358,\"width\":284.73,\"top\":842.56} card={\"left\":16,\"right\":374,\"width\":358}"
+    },
+    {
+      "name": "legacy-390-light: 整条在卡片内、无横向滚动",
+      "ok": true,
+      "detail": "days={\"left\":32,\"right\":358,\"width\":326,\"height\":17.59} card={\"left\":16,\"right\":374,\"width\":358}"
+    },
+    {
+      "name": "legacy-390-light: aria-label 说明 7 天可用率与粒度",
+      "ok": true,
+      "detail": "aria-label=近 7 天可用率"
+    },
+    {
+      "name": "legacy-390-light: 单格全部 aria-hidden（不逐格读屏）",
+      "ok": true,
+      "detail": "[\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\"]"
+    },
+    {
+      "name": "legacy-390-light: sr 列表有 7 项",
+      "ok": true,
+      "detail": "sr=7"
+    },
+    {
+      "name": "legacy-390-light: 旧后端回退成 7 个日格",
+      "ok": true,
+      "detail": "cells=7 source=buckets_7d"
+    },
+    {
+      "name": "legacy-390-light: 日格 title 保留日期 + 当日百分比",
+      "ok": true,
+      "detail": "titles=[\"2026-12-01 · 98.13%\",\"无采样\",\"2026-12-03 · 94%\",\"2026-12-04 · 89%\",\"2026-12-05 · 100%\",\"2026-12-06 · 96%\",\"2026-12-07 · 99%\"]"
+    },
+    {
+      "name": "legacy-390-light: 旧后端 sr 列表保留日粒度的完整日期 / 比例",
+      "ok": true,
+      "detail": "sr=[\"2026-12-01 · 98.13%\",\"无采样\",\"2026-12-03 · 94%\",\"2026-12-04 · 89%\",\"2026-12-05 · 100%\",\"2026-12-06 · 96%\",\"2026-12-07 · 99%\"]"
+    },
+    {
+      "name": "legacy-390-light: 日格色阶分别是 ok / unknown / warn / down",
+      "ok": true,
+      "detail": "tones=ok,unknown,warn,down,ok,ok,ok"
+    },
+    {
+      "name": "legacy-390-light: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "legacy-390-dark: 页面没有横向溢出（scrollWidth = clientWidth）",
+      "ok": true,
+      "detail": "scrollWidth=390 clientWidth=390 innerWidth=390"
+    },
+    {
+      "name": "legacy-390-dark: 7 天条存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "legacy-390-dark: 标签是「近 7 天」",
+      "ok": true,
+      "detail": "label=近 7 天"
+    },
+    {
+      "name": "legacy-390-dark: 点阵来源是 buckets_7d",
+      "ok": true,
+      "detail": "source=buckets_7d"
+    },
+    {
+      "name": "legacy-390-dark: 粒度是 day",
+      "ok": true,
+      "detail": "granularity=day"
+    },
+    {
+      "name": "legacy-390-dark: 点阵是 7 格",
+      "ok": true,
+      "detail": "cells=7"
+    },
+    {
+      "name": "legacy-390-dark: 固定 7 个天组",
+      "ok": true,
+      "detail": "groups=7"
+    },
+    {
+      "name": "legacy-390-dark: 每天 1 格",
+      "ok": true,
+      "detail": "perDay=1,1,1,1,1,1,1"
+    },
+    {
+      "name": "legacy-390-dark: 天与天之间 2px 间隙",
+      "ok": true,
+      "detail": "dayGaps=2,2,2,2,2,2"
+    },
+    {
+      "name": "legacy-390-dark: 所有格子等宽",
+      "ok": true,
+      "detail": "widths=38.95,38.97,38.95,38.97,38.95,38.97,38.97"
+    },
+    {
+      "name": "legacy-390-dark: 所有格子等高（6px）",
+      "ok": true,
+      "detail": "heights=6,6,6,6,6,6,6"
+    },
+    {
+      "name": "legacy-390-dark: 点阵是单行（换行时也只换整条，不拆格）",
+      "ok": true,
+      "detail": "tops=842.56,842.56,842.56,842.56,842.56,842.56,842.56"
+    },
+    {
+      "name": "legacy-390-dark: 点阵不超出卡片内容区",
+      "ok": true,
+      "detail": "strip={\"left\":73.27,\"right\":358,\"width\":284.73,\"top\":842.56} card={\"left\":16,\"right\":374,\"width\":358}"
+    },
+    {
+      "name": "legacy-390-dark: 整条在卡片内、无横向滚动",
+      "ok": true,
+      "detail": "days={\"left\":32,\"right\":358,\"width\":326,\"height\":17.59} card={\"left\":16,\"right\":374,\"width\":358}"
+    },
+    {
+      "name": "legacy-390-dark: aria-label 说明 7 天可用率与粒度",
+      "ok": true,
+      "detail": "aria-label=近 7 天可用率"
+    },
+    {
+      "name": "legacy-390-dark: 单格全部 aria-hidden（不逐格读屏）",
+      "ok": true,
+      "detail": "[\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\"]"
+    },
+    {
+      "name": "legacy-390-dark: sr 列表有 7 项",
+      "ok": true,
+      "detail": "sr=7"
+    },
+    {
+      "name": "legacy-390-dark: 旧后端回退成 7 个日格",
+      "ok": true,
+      "detail": "cells=7 source=buckets_7d"
+    },
+    {
+      "name": "legacy-390-dark: 日格 title 保留日期 + 当日百分比",
+      "ok": true,
+      "detail": "titles=[\"2026-12-01 · 98.13%\",\"无采样\",\"2026-12-03 · 94%\",\"2026-12-04 · 89%\",\"2026-12-05 · 100%\",\"2026-12-06 · 96%\",\"2026-12-07 · 99%\"]"
+    },
+    {
+      "name": "legacy-390-dark: 旧后端 sr 列表保留日粒度的完整日期 / 比例",
+      "ok": true,
+      "detail": "sr=[\"2026-12-01 · 98.13%\",\"无采样\",\"2026-12-03 · 94%\",\"2026-12-04 · 89%\",\"2026-12-05 · 100%\",\"2026-12-06 · 96%\",\"2026-12-07 · 99%\"]"
+    },
+    {
+      "name": "legacy-390-dark: 日格色阶分别是 ok / unknown / warn / down",
+      "ok": true,
+      "detail": "tones=ok,unknown,warn,down,ok,ok,ok"
+    },
+    {
+      "name": "legacy-390-dark: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "hidden-390-light: 页面没有横向溢出（scrollWidth = clientWidth）",
+      "ok": true,
+      "detail": "scrollWidth=390 clientWidth=390 innerWidth=390"
+    },
+    {
+      "name": "hidden-390-light: 两个桶字段都没有时整条隐藏",
+      "ok": true,
+      "detail": "{\"present\":false}"
+    },
+    {
+      "name": "hidden-390-light: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390-light-en: 页面没有横向溢出（scrollWidth = clientWidth）",
+      "ok": true,
+      "detail": "scrollWidth=390 clientWidth=390 innerWidth=390"
+    },
+    {
+      "name": "390-light-en: 英文标签是「Last 7 days · every 6 hours」",
+      "ok": true,
+      "detail": "label=Last 7 days · every 6 hours"
+    },
+    {
+      "name": "390-light-en: 英文 aria 说明 6 小时粒度",
+      "ok": true,
+      "detail": "aria-label=7-day availability, one cell per 6 hours"
+    },
+    {
+      "name": "390-light-en: 英文下仍是 28 格 / 每天 4 格",
+      "ok": true,
+      "detail": "cells=28 groups=7 perDay=4,4,4,4,4,4,4"
+    },
+    {
+      "name": "390-light-en: 换行时点阵仍是一整条（7 组同一行）",
+      "ok": true,
+      "detail": "tops=878.36,878.36,878.36,878.36,878.36,878.36,878.36"
+    },
+    {
+      "name": "390-light-en: 点阵不超出卡片",
+      "ok": true,
+      "detail": "strip={\"left\":32,\"right\":358,\"width\":326,\"top\":878.36} card={\"left\":16,\"right\":374,\"width\":358}"
+    },
+    {
+      "name": "390-light-en: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "metrics": {
+    "layout-1440-light": {
+      "scrollWidth": 1440,
+      "clientWidth": 1440,
+      "innerWidth": 1440
+    },
+    "days-1440-light": {
+      "present": true,
+      "source": "buckets_7d_6h",
+      "granularity": "6h",
+      "label": "近 7 天 · 每 6 小时",
+      "ariaLabel": "近 7 天可用率，每 6 小时一格",
+      "role": "group",
+      "card": {
+        "left": 480,
+        "right": 1396,
+        "width": 916
+      },
+      "days": {
+        "left": 500,
+        "right": 1376,
+        "width": 876,
+        "height": 17.59
+      },
+      "strip": {
+        "left": 594,
+        "right": 1376,
+        "width": 782,
+        "top": 492.67
+      },
+      "groupCount": 7,
+      "groups": [
+        {
+          "day": "2026-12-01",
+          "left": 594,
+          "right": 704,
+          "top": 492.67,
+          "bottom": 498.67,
+          "cellCount": 4
+        },
+        {
+          "day": "2026-12-02",
+          "left": 706,
+          "right": 816,
+          "top": 492.67,
+          "bottom": 498.67,
+          "cellCount": 4
+        },
+        {
+          "day": "2026-12-03",
+          "left": 818,
+          "right": 928,
+          "top": 492.67,
+          "bottom": 498.67,
+          "cellCount": 4
+        },
+        {
+          "day": "2026-12-04",
+          "left": 930,
+          "right": 1040,
+          "top": 492.67,
+          "bottom": 498.67,
+          "cellCount": 4
+        },
+        {
+          "day": "2026-12-05",
+          "left": 1042,
+          "right": 1152,
+          "top": 492.67,
+          "bottom": 498.67,
+          "cellCount": 4
+        },
+        {
+          "day": "2026-12-06",
+          "left": 1154,
+          "right": 1264,
+          "top": 492.67,
+          "bottom": 498.67,
+          "cellCount": 4
+        },
+        {
+          "day": "2026-12-07",
+          "left": 1266,
+          "right": 1376,
+          "top": 492.67,
+          "bottom": 498.67,
+          "cellCount": 4
+        }
+      ],
+      "dayGaps": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "segmentGaps": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "cellCount": 28,
+      "cellWidths": [
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75
+      ],
+      "cellHeights": [
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6
+      ],
+      "cells": [
+        {
+          "day": "2026-12-01",
+          "range": "12/01 00:00–06:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/01 00:00–06:00 · 在线 100%"
+        },
+        {
+          "day": null,
+          "range": null,
+          "tone": "unknown",
+          "ariaHidden": "true",
+          "title": "无数据"
+        },
+        {
+          "day": "2026-12-01",
+          "range": "12/01 12:00–18:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/01 12:00–18:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-01",
+          "range": "12/01 18:00–24:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/01 18:00–24:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-02",
+          "range": "12/02 00:00–06:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/02 00:00–06:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-02",
+          "range": "12/02 06:00–12:00",
+          "tone": "unknown",
+          "ariaHidden": "true",
+          "title": "12/02 06:00–12:00 · 无数据"
+        },
+        {
+          "day": "2026-12-02",
+          "range": "12/02 12:00–18:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/02 12:00–18:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-02",
+          "range": "12/02 18:00–24:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/02 18:00–24:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-03",
+          "range": "12/03 00:00–06:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/03 00:00–06:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-03",
+          "range": "12/03 06:00–12:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/03 06:00–12:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-03",
+          "range": "12/03 12:00–18:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/03 12:00–18:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-03",
+          "range": "12/03 18:00–24:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/03 18:00–24:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-04",
+          "range": "12/04 00:00–06:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/04 00:00–06:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-04",
+          "range": "12/04 06:00–12:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/04 06:00–12:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-04",
+          "range": "12/04 12:00–18:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/04 12:00–18:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-04",
+          "range": "12/04 18:00–24:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/04 18:00–24:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-05",
+          "range": "12/05 00:00–06:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/05 00:00–06:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-05",
+          "range": "12/05 06:00–12:00",
+          "tone": "down",
+          "ariaHidden": "true",
+          "title": "12/05 06:00–12:00 · 在线 83.3%"
+        },
+        {
+          "day": "2026-12-05",
+          "range": "12/05 12:00–18:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/05 12:00–18:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-05",
+          "range": "12/05 18:00–24:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/05 18:00–24:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-06",
+          "range": "12/06 00:00–06:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/06 00:00–06:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-06",
+          "range": "12/06 06:00–12:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/06 06:00–12:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-06",
+          "range": "12/06 12:00–18:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/06 12:00–18:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-06",
+          "range": "12/06 18:00–24:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/06 18:00–24:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-07",
+          "range": "12/07 00:00–06:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/07 00:00–06:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-07",
+          "range": "12/07 06:00–12:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/07 06:00–12:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-07",
+          "range": "12/07 12:00–18:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/07 12:00–18:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-07",
+          "range": "12/07 18:00–24:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/07 18:00–24:00 · 在线 100%"
+        }
+      ],
+      "srItems": [
+        "12/01 00:00–06:00 · 在线 100%",
+        "无数据",
+        "12/01 12:00–18:00 · 在线 100%",
+        "12/01 18:00–24:00 · 在线 100%",
+        "12/02 00:00–06:00 · 在线 100%",
+        "12/02 06:00–12:00 · 无数据",
+        "12/02 12:00–18:00 · 在线 100%",
+        "12/02 18:00–24:00 · 在线 100%",
+        "12/03 00:00–06:00 · 在线 100%",
+        "12/03 06:00–12:00 · 在线 100%",
+        "12/03 12:00–18:00 · 在线 100%",
+        "12/03 18:00–24:00 · 在线 100%",
+        "12/04 00:00–06:00 · 在线 100%",
+        "12/04 06:00–12:00 · 在线 100%",
+        "12/04 12:00–18:00 · 在线 100%",
+        "12/04 18:00–24:00 · 在线 100%",
+        "12/05 00:00–06:00 · 在线 100%",
+        "12/05 06:00–12:00 · 在线 83.3%",
+        "12/05 12:00–18:00 · 在线 100%",
+        "12/05 18:00–24:00 · 在线 100%",
+        "12/06 00:00–06:00 · 在线 100%",
+        "12/06 06:00–12:00 · 在线 100%",
+        "12/06 12:00–18:00 · 在线 100%",
+        "12/06 18:00–24:00 · 在线 100%",
+        "12/07 00:00–06:00 · 在线 100%",
+        "12/07 06:00–12:00 · 在线 100%",
+        "12/07 12:00–18:00 · 在线 100%",
+        "12/07 18:00–24:00 · 在线 100%"
+      ],
+      "daysText": "近 7 天 · 每 6 小时12/01 00:00–06:00 · 在线 100%无数据12/01 12:00–18:00 · 在线 100%12/01 18:00–24:00 · 在线 100%12/02 00:00–06:00 · 在线 100%12/02 06:00–12:00 · 无数据12/02 12:00–18:00 · 在线 100%12/02 18:00–24:00 · 在线 100%12/03 00:00–06:00 · 在线 100%12/03 06:00–12:00 · 在线 100%12/03 12:00–18:00 · 在线 100%12/03 18:00–24:00 · 在线 100%12/04 00:00–06:00 · 在线 100%12/04 06:00–12:00 · 在线 100%12/04 12:00–18:00 · 在线 100%12/04 18:00–24:00 · 在线 100%12/05 00:00–06:00 · 在线 100%12/05 06:00–12:00 · 在线 83.3%12/05 12:00–18:00 · 在线 100%12/05 18:00–24:00 · 在线 100%12/06 00:00–06:00 · 在线 100%12/06 06:00–12:00 · 在线 100%12/06 12:00–18:00 · 在线 100%12/06 18:00–24:00 · 在线 100%12/07 00:00–06:00 · 在线 100%12/07 06:00–12:00 · 在线 100%12/07 12:00–18:00 · 在线 100%12/07 18:00–24:00 · 在线 100%"
+    },
+    "layout-1440-dark": {
+      "scrollWidth": 1440,
+      "clientWidth": 1440,
+      "innerWidth": 1440
+    },
+    "days-1440-dark": {
+      "present": true,
+      "source": "buckets_7d_6h",
+      "granularity": "6h",
+      "label": "近 7 天 · 每 6 小时",
+      "ariaLabel": "近 7 天可用率，每 6 小时一格",
+      "role": "group",
+      "card": {
+        "left": 480,
+        "right": 1396,
+        "width": 916
+      },
+      "days": {
+        "left": 500,
+        "right": 1376,
+        "width": 876,
+        "height": 17.59
+      },
+      "strip": {
+        "left": 594,
+        "right": 1376,
+        "width": 782,
+        "top": 492.67
+      },
+      "groupCount": 7,
+      "groups": [
+        {
+          "day": "2026-12-01",
+          "left": 594,
+          "right": 704,
+          "top": 492.67,
+          "bottom": 498.67,
+          "cellCount": 4
+        },
+        {
+          "day": "2026-12-02",
+          "left": 706,
+          "right": 816,
+          "top": 492.67,
+          "bottom": 498.67,
+          "cellCount": 4
+        },
+        {
+          "day": "2026-12-03",
+          "left": 818,
+          "right": 928,
+          "top": 492.67,
+          "bottom": 498.67,
+          "cellCount": 4
+        },
+        {
+          "day": "2026-12-04",
+          "left": 930,
+          "right": 1040,
+          "top": 492.67,
+          "bottom": 498.67,
+          "cellCount": 4
+        },
+        {
+          "day": "2026-12-05",
+          "left": 1042,
+          "right": 1152,
+          "top": 492.67,
+          "bottom": 498.67,
+          "cellCount": 4
+        },
+        {
+          "day": "2026-12-06",
+          "left": 1154,
+          "right": 1264,
+          "top": 492.67,
+          "bottom": 498.67,
+          "cellCount": 4
+        },
+        {
+          "day": "2026-12-07",
+          "left": 1266,
+          "right": 1376,
+          "top": 492.67,
+          "bottom": 498.67,
+          "cellCount": 4
+        }
+      ],
+      "dayGaps": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "segmentGaps": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "cellCount": 28,
+      "cellWidths": [
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75,
+        26.75
+      ],
+      "cellHeights": [
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6
+      ],
+      "cells": [
+        {
+          "day": "2026-12-01",
+          "range": "12/01 00:00–06:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/01 00:00–06:00 · 在线 100%"
+        },
+        {
+          "day": null,
+          "range": null,
+          "tone": "unknown",
+          "ariaHidden": "true",
+          "title": "无数据"
+        },
+        {
+          "day": "2026-12-01",
+          "range": "12/01 12:00–18:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/01 12:00–18:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-01",
+          "range": "12/01 18:00–24:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/01 18:00–24:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-02",
+          "range": "12/02 00:00–06:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/02 00:00–06:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-02",
+          "range": "12/02 06:00–12:00",
+          "tone": "unknown",
+          "ariaHidden": "true",
+          "title": "12/02 06:00–12:00 · 无数据"
+        },
+        {
+          "day": "2026-12-02",
+          "range": "12/02 12:00–18:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/02 12:00–18:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-02",
+          "range": "12/02 18:00–24:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/02 18:00–24:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-03",
+          "range": "12/03 00:00–06:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/03 00:00–06:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-03",
+          "range": "12/03 06:00–12:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/03 06:00–12:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-03",
+          "range": "12/03 12:00–18:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/03 12:00–18:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-03",
+          "range": "12/03 18:00–24:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/03 18:00–24:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-04",
+          "range": "12/04 00:00–06:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/04 00:00–06:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-04",
+          "range": "12/04 06:00–12:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/04 06:00–12:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-04",
+          "range": "12/04 12:00–18:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/04 12:00–18:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-04",
+          "range": "12/04 18:00–24:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/04 18:00–24:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-05",
+          "range": "12/05 00:00–06:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/05 00:00–06:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-05",
+          "range": "12/05 06:00–12:00",
+          "tone": "down",
+          "ariaHidden": "true",
+          "title": "12/05 06:00–12:00 · 在线 83.3%"
+        },
+        {
+          "day": "2026-12-05",
+          "range": "12/05 12:00–18:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/05 12:00–18:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-05",
+          "range": "12/05 18:00–24:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/05 18:00–24:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-06",
+          "range": "12/06 00:00–06:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/06 00:00–06:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-06",
+          "range": "12/06 06:00–12:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/06 06:00–12:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-06",
+          "range": "12/06 12:00–18:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/06 12:00–18:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-06",
+          "range": "12/06 18:00–24:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/06 18:00–24:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-07",
+          "range": "12/07 00:00–06:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/07 00:00–06:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-07",
+          "range": "12/07 06:00–12:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/07 06:00–12:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-07",
+          "range": "12/07 12:00–18:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/07 12:00–18:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-07",
+          "range": "12/07 18:00–24:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/07 18:00–24:00 · 在线 100%"
+        }
+      ],
+      "srItems": [
+        "12/01 00:00–06:00 · 在线 100%",
+        "无数据",
+        "12/01 12:00–18:00 · 在线 100%",
+        "12/01 18:00–24:00 · 在线 100%",
+        "12/02 00:00–06:00 · 在线 100%",
+        "12/02 06:00–12:00 · 无数据",
+        "12/02 12:00–18:00 · 在线 100%",
+        "12/02 18:00–24:00 · 在线 100%",
+        "12/03 00:00–06:00 · 在线 100%",
+        "12/03 06:00–12:00 · 在线 100%",
+        "12/03 12:00–18:00 · 在线 100%",
+        "12/03 18:00–24:00 · 在线 100%",
+        "12/04 00:00–06:00 · 在线 100%",
+        "12/04 06:00–12:00 · 在线 100%",
+        "12/04 12:00–18:00 · 在线 100%",
+        "12/04 18:00–24:00 · 在线 100%",
+        "12/05 00:00–06:00 · 在线 100%",
+        "12/05 06:00–12:00 · 在线 83.3%",
+        "12/05 12:00–18:00 · 在线 100%",
+        "12/05 18:00–24:00 · 在线 100%",
+        "12/06 00:00–06:00 · 在线 100%",
+        "12/06 06:00–12:00 · 在线 100%",
+        "12/06 12:00–18:00 · 在线 100%",
+        "12/06 18:00–24:00 · 在线 100%",
+        "12/07 00:00–06:00 · 在线 100%",
+        "12/07 06:00–12:00 · 在线 100%",
+        "12/07 12:00–18:00 · 在线 100%",
+        "12/07 18:00–24:00 · 在线 100%"
+      ],
+      "daysText": "近 7 天 · 每 6 小时12/01 00:00–06:00 · 在线 100%无数据12/01 12:00–18:00 · 在线 100%12/01 18:00–24:00 · 在线 100%12/02 00:00–06:00 · 在线 100%12/02 06:00–12:00 · 无数据12/02 12:00–18:00 · 在线 100%12/02 18:00–24:00 · 在线 100%12/03 00:00–06:00 · 在线 100%12/03 06:00–12:00 · 在线 100%12/03 12:00–18:00 · 在线 100%12/03 18:00–24:00 · 在线 100%12/04 00:00–06:00 · 在线 100%12/04 06:00–12:00 · 在线 100%12/04 12:00–18:00 · 在线 100%12/04 18:00–24:00 · 在线 100%12/05 00:00–06:00 · 在线 100%12/05 06:00–12:00 · 在线 83.3%12/05 12:00–18:00 · 在线 100%12/05 18:00–24:00 · 在线 100%12/06 00:00–06:00 · 在线 100%12/06 06:00–12:00 · 在线 100%12/06 12:00–18:00 · 在线 100%12/06 18:00–24:00 · 在线 100%12/07 00:00–06:00 · 在线 100%12/07 06:00–12:00 · 在线 100%12/07 12:00–18:00 · 在线 100%12/07 18:00–24:00 · 在线 100%"
+    },
+    "layout-390-light": {
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "innerWidth": 390
+    },
+    "days-390-light": {
+      "present": true,
+      "source": "buckets_7d_6h",
+      "granularity": "6h",
+      "label": "近 7 天 · 每 6 小时",
+      "ariaLabel": "近 7 天可用率，每 6 小时一格",
+      "role": "group",
+      "card": {
+        "left": 16,
+        "right": 374,
+        "width": 358
+      },
+      "days": {
+        "left": 32,
+        "right": 358,
+        "width": 326,
+        "height": 17.59
+      },
+      "strip": {
+        "left": 126,
+        "right": 358,
+        "width": 232,
+        "top": 842.56
+      },
+      "groupCount": 7,
+      "groups": [
+        {
+          "day": "2026-12-01",
+          "left": 126,
+          "right": 157.42,
+          "top": 842.56,
+          "bottom": 848.56,
+          "cellCount": 4
+        },
+        {
+          "day": "2026-12-02",
+          "left": 159.42,
+          "right": 190.84,
+          "top": 842.56,
+          "bottom": 848.56,
+          "cellCount": 4
+        },
+        {
+          "day": "2026-12-03",
+          "left": 192.84,
+          "right": 224.28,
+          "top": 842.56,
+          "bottom": 848.56,
+          "cellCount": 4
+        },
+        {
+          "day": "2026-12-04",
+          "left": 226.28,
+          "right": 257.7,
+          "top": 842.56,
+          "bottom": 848.56,
+          "cellCount": 4
+        },
+        {
+          "day": "2026-12-05",
+          "left": 259.7,
+          "right": 291.14,
+          "top": 842.56,
+          "bottom": 848.56,
+          "cellCount": 4
+        },
+        {
+          "day": "2026-12-06",
+          "left": 293.14,
+          "right": 324.56,
+          "top": 842.56,
+          "bottom": 848.56,
+          "cellCount": 4
+        },
+        {
+          "day": "2026-12-07",
+          "left": 326.56,
+          "right": 358,
+          "top": 842.56,
+          "bottom": 848.56,
+          "cellCount": 4
+        }
+      ],
+      "dayGaps": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "segmentGaps": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "cellCount": 28,
+      "cellWidths": [
+        7.09,
+        7.11,
+        7.11,
+        7.11,
+        7.09,
+        7.11,
+        7.11,
+        7.11,
+        7.11,
+        7.11,
+        7.11,
+        7.11,
+        7.09,
+        7.11,
+        7.11,
+        7.11,
+        7.11,
+        7.11,
+        7.11,
+        7.11,
+        7.09,
+        7.11,
+        7.11,
+        7.11,
+        7.11,
+        7.11,
+        7.11,
+        7.11
+      ],
+      "cellHeights": [
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6
+      ],
+      "cells": [
+        {
+          "day": "2026-12-01",
+          "range": "12/01 00:00–06:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/01 00:00–06:00 · 在线 100%"
+        },
+        {
+          "day": null,
+          "range": null,
+          "tone": "unknown",
+          "ariaHidden": "true",
+          "title": "无数据"
+        },
+        {
+          "day": "2026-12-01",
+          "range": "12/01 12:00–18:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/01 12:00–18:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-01",
+          "range": "12/01 18:00–24:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/01 18:00–24:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-02",
+          "range": "12/02 00:00–06:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/02 00:00–06:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-02",
+          "range": "12/02 06:00–12:00",
+          "tone": "unknown",
+          "ariaHidden": "true",
+          "title": "12/02 06:00–12:00 · 无数据"
+        },
+        {
+          "day": "2026-12-02",
+          "range": "12/02 12:00–18:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/02 12:00–18:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-02",
+          "range": "12/02 18:00–24:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/02 18:00–24:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-03",
+          "range": "12/03 00:00–06:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/03 00:00–06:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-03",
+          "range": "12/03 06:00–12:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/03 06:00–12:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-03",
+          "range": "12/03 12:00–18:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/03 12:00–18:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-03",
+          "range": "12/03 18:00–24:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/03 18:00–24:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-04",
+          "range": "12/04 00:00–06:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/04 00:00–06:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-04",
+          "range": "12/04 06:00–12:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/04 06:00–12:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-04",
+          "range": "12/04 12:00–18:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/04 12:00–18:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-04",
+          "range": "12/04 18:00–24:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/04 18:00–24:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-05",
+          "range": "12/05 00:00–06:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/05 00:00–06:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-05",
+          "range": "12/05 06:00–12:00",
+          "tone": "down",
+          "ariaHidden": "true",
+          "title": "12/05 06:00–12:00 · 在线 83.3%"
+        },
+        {
+          "day": "2026-12-05",
+          "range": "12/05 12:00–18:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/05 12:00–18:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-05",
+          "range": "12/05 18:00–24:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/05 18:00–24:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-06",
+          "range": "12/06 00:00–06:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/06 00:00–06:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-06",
+          "range": "12/06 06:00–12:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/06 06:00–12:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-06",
+          "range": "12/06 12:00–18:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/06 12:00–18:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-06",
+          "range": "12/06 18:00–24:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/06 18:00–24:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-07",
+          "range": "12/07 00:00–06:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/07 00:00–06:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-07",
+          "range": "12/07 06:00–12:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/07 06:00–12:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-07",
+          "range": "12/07 12:00–18:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/07 12:00–18:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-07",
+          "range": "12/07 18:00–24:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/07 18:00–24:00 · 在线 100%"
+        }
+      ],
+      "srItems": [
+        "12/01 00:00–06:00 · 在线 100%",
+        "无数据",
+        "12/01 12:00–18:00 · 在线 100%",
+        "12/01 18:00–24:00 · 在线 100%",
+        "12/02 00:00–06:00 · 在线 100%",
+        "12/02 06:00–12:00 · 无数据",
+        "12/02 12:00–18:00 · 在线 100%",
+        "12/02 18:00–24:00 · 在线 100%",
+        "12/03 00:00–06:00 · 在线 100%",
+        "12/03 06:00–12:00 · 在线 100%",
+        "12/03 12:00–18:00 · 在线 100%",
+        "12/03 18:00–24:00 · 在线 100%",
+        "12/04 00:00–06:00 · 在线 100%",
+        "12/04 06:00–12:00 · 在线 100%",
+        "12/04 12:00–18:00 · 在线 100%",
+        "12/04 18:00–24:00 · 在线 100%",
+        "12/05 00:00–06:00 · 在线 100%",
+        "12/05 06:00–12:00 · 在线 83.3%",
+        "12/05 12:00–18:00 · 在线 100%",
+        "12/05 18:00–24:00 · 在线 100%",
+        "12/06 00:00–06:00 · 在线 100%",
+        "12/06 06:00–12:00 · 在线 100%",
+        "12/06 12:00–18:00 · 在线 100%",
+        "12/06 18:00–24:00 · 在线 100%",
+        "12/07 00:00–06:00 · 在线 100%",
+        "12/07 06:00–12:00 · 在线 100%",
+        "12/07 12:00–18:00 · 在线 100%",
+        "12/07 18:00–24:00 · 在线 100%"
+      ],
+      "daysText": "近 7 天 · 每 6 小时12/01 00:00–06:00 · 在线 100%无数据12/01 12:00–18:00 · 在线 100%12/01 18:00–24:00 · 在线 100%12/02 00:00–06:00 · 在线 100%12/02 06:00–12:00 · 无数据12/02 12:00–18:00 · 在线 100%12/02 18:00–24:00 · 在线 100%12/03 00:00–06:00 · 在线 100%12/03 06:00–12:00 · 在线 100%12/03 12:00–18:00 · 在线 100%12/03 18:00–24:00 · 在线 100%12/04 00:00–06:00 · 在线 100%12/04 06:00–12:00 · 在线 100%12/04 12:00–18:00 · 在线 100%12/04 18:00–24:00 · 在线 100%12/05 00:00–06:00 · 在线 100%12/05 06:00–12:00 · 在线 83.3%12/05 12:00–18:00 · 在线 100%12/05 18:00–24:00 · 在线 100%12/06 00:00–06:00 · 在线 100%12/06 06:00–12:00 · 在线 100%12/06 12:00–18:00 · 在线 100%12/06 18:00–24:00 · 在线 100%12/07 00:00–06:00 · 在线 100%12/07 06:00–12:00 · 在线 100%12/07 12:00–18:00 · 在线 100%12/07 18:00–24:00 · 在线 100%"
+    },
+    "layout-390-dark": {
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "innerWidth": 390
+    },
+    "days-390-dark": {
+      "present": true,
+      "source": "buckets_7d_6h",
+      "granularity": "6h",
+      "label": "近 7 天 · 每 6 小时",
+      "ariaLabel": "近 7 天可用率，每 6 小时一格",
+      "role": "group",
+      "card": {
+        "left": 16,
+        "right": 374,
+        "width": 358
+      },
+      "days": {
+        "left": 32,
+        "right": 358,
+        "width": 326,
+        "height": 17.59
+      },
+      "strip": {
+        "left": 126,
+        "right": 358,
+        "width": 232,
+        "top": 842.56
+      },
+      "groupCount": 7,
+      "groups": [
+        {
+          "day": "2026-12-01",
+          "left": 126,
+          "right": 157.42,
+          "top": 842.56,
+          "bottom": 848.56,
+          "cellCount": 4
+        },
+        {
+          "day": "2026-12-02",
+          "left": 159.42,
+          "right": 190.84,
+          "top": 842.56,
+          "bottom": 848.56,
+          "cellCount": 4
+        },
+        {
+          "day": "2026-12-03",
+          "left": 192.84,
+          "right": 224.28,
+          "top": 842.56,
+          "bottom": 848.56,
+          "cellCount": 4
+        },
+        {
+          "day": "2026-12-04",
+          "left": 226.28,
+          "right": 257.7,
+          "top": 842.56,
+          "bottom": 848.56,
+          "cellCount": 4
+        },
+        {
+          "day": "2026-12-05",
+          "left": 259.7,
+          "right": 291.14,
+          "top": 842.56,
+          "bottom": 848.56,
+          "cellCount": 4
+        },
+        {
+          "day": "2026-12-06",
+          "left": 293.14,
+          "right": 324.56,
+          "top": 842.56,
+          "bottom": 848.56,
+          "cellCount": 4
+        },
+        {
+          "day": "2026-12-07",
+          "left": 326.56,
+          "right": 358,
+          "top": 842.56,
+          "bottom": 848.56,
+          "cellCount": 4
+        }
+      ],
+      "dayGaps": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "segmentGaps": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "cellCount": 28,
+      "cellWidths": [
+        7.09,
+        7.11,
+        7.11,
+        7.11,
+        7.09,
+        7.11,
+        7.11,
+        7.11,
+        7.11,
+        7.11,
+        7.11,
+        7.11,
+        7.09,
+        7.11,
+        7.11,
+        7.11,
+        7.11,
+        7.11,
+        7.11,
+        7.11,
+        7.09,
+        7.11,
+        7.11,
+        7.11,
+        7.11,
+        7.11,
+        7.11,
+        7.11
+      ],
+      "cellHeights": [
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6
+      ],
+      "cells": [
+        {
+          "day": "2026-12-01",
+          "range": "12/01 00:00–06:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/01 00:00–06:00 · 在线 100%"
+        },
+        {
+          "day": null,
+          "range": null,
+          "tone": "unknown",
+          "ariaHidden": "true",
+          "title": "无数据"
+        },
+        {
+          "day": "2026-12-01",
+          "range": "12/01 12:00–18:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/01 12:00–18:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-01",
+          "range": "12/01 18:00–24:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/01 18:00–24:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-02",
+          "range": "12/02 00:00–06:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/02 00:00–06:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-02",
+          "range": "12/02 06:00–12:00",
+          "tone": "unknown",
+          "ariaHidden": "true",
+          "title": "12/02 06:00–12:00 · 无数据"
+        },
+        {
+          "day": "2026-12-02",
+          "range": "12/02 12:00–18:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/02 12:00–18:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-02",
+          "range": "12/02 18:00–24:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/02 18:00–24:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-03",
+          "range": "12/03 00:00–06:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/03 00:00–06:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-03",
+          "range": "12/03 06:00–12:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/03 06:00–12:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-03",
+          "range": "12/03 12:00–18:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/03 12:00–18:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-03",
+          "range": "12/03 18:00–24:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/03 18:00–24:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-04",
+          "range": "12/04 00:00–06:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/04 00:00–06:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-04",
+          "range": "12/04 06:00–12:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/04 06:00–12:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-04",
+          "range": "12/04 12:00–18:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/04 12:00–18:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-04",
+          "range": "12/04 18:00–24:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/04 18:00–24:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-05",
+          "range": "12/05 00:00–06:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/05 00:00–06:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-05",
+          "range": "12/05 06:00–12:00",
+          "tone": "down",
+          "ariaHidden": "true",
+          "title": "12/05 06:00–12:00 · 在线 83.3%"
+        },
+        {
+          "day": "2026-12-05",
+          "range": "12/05 12:00–18:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/05 12:00–18:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-05",
+          "range": "12/05 18:00–24:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/05 18:00–24:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-06",
+          "range": "12/06 00:00–06:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/06 00:00–06:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-06",
+          "range": "12/06 06:00–12:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/06 06:00–12:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-06",
+          "range": "12/06 12:00–18:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/06 12:00–18:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-06",
+          "range": "12/06 18:00–24:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/06 18:00–24:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-07",
+          "range": "12/07 00:00–06:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/07 00:00–06:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-07",
+          "range": "12/07 06:00–12:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/07 06:00–12:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-07",
+          "range": "12/07 12:00–18:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/07 12:00–18:00 · 在线 100%"
+        },
+        {
+          "day": "2026-12-07",
+          "range": "12/07 18:00–24:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/07 18:00–24:00 · 在线 100%"
+        }
+      ],
+      "srItems": [
+        "12/01 00:00–06:00 · 在线 100%",
+        "无数据",
+        "12/01 12:00–18:00 · 在线 100%",
+        "12/01 18:00–24:00 · 在线 100%",
+        "12/02 00:00–06:00 · 在线 100%",
+        "12/02 06:00–12:00 · 无数据",
+        "12/02 12:00–18:00 · 在线 100%",
+        "12/02 18:00–24:00 · 在线 100%",
+        "12/03 00:00–06:00 · 在线 100%",
+        "12/03 06:00–12:00 · 在线 100%",
+        "12/03 12:00–18:00 · 在线 100%",
+        "12/03 18:00–24:00 · 在线 100%",
+        "12/04 00:00–06:00 · 在线 100%",
+        "12/04 06:00–12:00 · 在线 100%",
+        "12/04 12:00–18:00 · 在线 100%",
+        "12/04 18:00–24:00 · 在线 100%",
+        "12/05 00:00–06:00 · 在线 100%",
+        "12/05 06:00–12:00 · 在线 83.3%",
+        "12/05 12:00–18:00 · 在线 100%",
+        "12/05 18:00–24:00 · 在线 100%",
+        "12/06 00:00–06:00 · 在线 100%",
+        "12/06 06:00–12:00 · 在线 100%",
+        "12/06 12:00–18:00 · 在线 100%",
+        "12/06 18:00–24:00 · 在线 100%",
+        "12/07 00:00–06:00 · 在线 100%",
+        "12/07 06:00–12:00 · 在线 100%",
+        "12/07 12:00–18:00 · 在线 100%",
+        "12/07 18:00–24:00 · 在线 100%"
+      ],
+      "daysText": "近 7 天 · 每 6 小时12/01 00:00–06:00 · 在线 100%无数据12/01 12:00–18:00 · 在线 100%12/01 18:00–24:00 · 在线 100%12/02 00:00–06:00 · 在线 100%12/02 06:00–12:00 · 无数据12/02 12:00–18:00 · 在线 100%12/02 18:00–24:00 · 在线 100%12/03 00:00–06:00 · 在线 100%12/03 06:00–12:00 · 在线 100%12/03 12:00–18:00 · 在线 100%12/03 18:00–24:00 · 在线 100%12/04 00:00–06:00 · 在线 100%12/04 06:00–12:00 · 在线 100%12/04 12:00–18:00 · 在线 100%12/04 18:00–24:00 · 在线 100%12/05 00:00–06:00 · 在线 100%12/05 06:00–12:00 · 在线 83.3%12/05 12:00–18:00 · 在线 100%12/05 18:00–24:00 · 在线 100%12/06 00:00–06:00 · 在线 100%12/06 06:00–12:00 · 在线 100%12/06 12:00–18:00 · 在线 100%12/06 18:00–24:00 · 在线 100%12/07 00:00–06:00 · 在线 100%12/07 06:00–12:00 · 在线 100%12/07 12:00–18:00 · 在线 100%12/07 18:00–24:00 · 在线 100%"
+    },
+    "layout-legacy-1440-light": {
+      "scrollWidth": 1440,
+      "clientWidth": 1440,
+      "innerWidth": 1440
+    },
+    "days-legacy-1440-light": {
+      "present": true,
+      "source": "buckets_7d",
+      "granularity": "day",
+      "label": "近 7 天",
+      "ariaLabel": "近 7 天可用率",
+      "role": "group",
+      "card": {
+        "left": 480,
+        "right": 1396,
+        "width": 916
+      },
+      "days": {
+        "left": 500,
+        "right": 1376,
+        "width": 876,
+        "height": 17.59
+      },
+      "strip": {
+        "left": 541.27,
+        "right": 1376,
+        "width": 834.73,
+        "top": 492.67
+      },
+      "groupCount": 7,
+      "groups": [
+        {
+          "day": "2026-12-01",
+          "left": 541.27,
+          "right": 658.8,
+          "top": 492.67,
+          "bottom": 498.67,
+          "cellCount": 1
+        },
+        {
+          "day": "2026-12-02",
+          "left": 660.8,
+          "right": 778.33,
+          "top": 492.67,
+          "bottom": 498.67,
+          "cellCount": 1
+        },
+        {
+          "day": "2026-12-03",
+          "left": 780.33,
+          "right": 897.86,
+          "top": 492.67,
+          "bottom": 498.67,
+          "cellCount": 1
+        },
+        {
+          "day": "2026-12-04",
+          "left": 899.86,
+          "right": 1017.39,
+          "top": 492.67,
+          "bottom": 498.67,
+          "cellCount": 1
+        },
+        {
+          "day": "2026-12-05",
+          "left": 1019.39,
+          "right": 1136.92,
+          "top": 492.67,
+          "bottom": 498.67,
+          "cellCount": 1
+        },
+        {
+          "day": "2026-12-06",
+          "left": 1138.92,
+          "right": 1256.45,
+          "top": 492.67,
+          "bottom": 498.67,
+          "cellCount": 1
+        },
+        {
+          "day": "2026-12-07",
+          "left": 1258.45,
+          "right": 1376,
+          "top": 492.67,
+          "bottom": 498.67,
+          "cellCount": 1
+        }
+      ],
+      "dayGaps": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "segmentGaps": [],
+      "cellCount": 7,
+      "cellWidths": [
+        117.53,
+        117.53,
+        117.53,
+        117.53,
+        117.53,
+        117.53,
+        117.55
+      ],
+      "cellHeights": [
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6
+      ],
+      "cells": [
+        {
+          "day": "2026-12-01",
+          "range": null,
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "2026-12-01 · 98.13%"
+        },
+        {
+          "day": "2026-12-02",
+          "range": null,
+          "tone": "unknown",
+          "ariaHidden": "true",
+          "title": "无采样"
+        },
+        {
+          "day": "2026-12-03",
+          "range": null,
+          "tone": "warn",
+          "ariaHidden": "true",
+          "title": "2026-12-03 · 94%"
+        },
+        {
+          "day": "2026-12-04",
+          "range": null,
+          "tone": "down",
+          "ariaHidden": "true",
+          "title": "2026-12-04 · 89%"
+        },
+        {
+          "day": "2026-12-05",
+          "range": null,
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "2026-12-05 · 100%"
+        },
+        {
+          "day": "2026-12-06",
+          "range": null,
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "2026-12-06 · 96%"
+        },
+        {
+          "day": "2026-12-07",
+          "range": null,
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "2026-12-07 · 99%"
+        }
+      ],
+      "srItems": [
+        "2026-12-01 · 98.13%",
+        "无采样",
+        "2026-12-03 · 94%",
+        "2026-12-04 · 89%",
+        "2026-12-05 · 100%",
+        "2026-12-06 · 96%",
+        "2026-12-07 · 99%"
+      ],
+      "daysText": "近 7 天2026-12-01 · 98.13%无采样2026-12-03 · 94%2026-12-04 · 89%2026-12-05 · 100%2026-12-06 · 96%2026-12-07 · 99%"
+    },
+    "layout-legacy-1440-dark": {
+      "scrollWidth": 1440,
+      "clientWidth": 1440,
+      "innerWidth": 1440
+    },
+    "days-legacy-1440-dark": {
+      "present": true,
+      "source": "buckets_7d",
+      "granularity": "day",
+      "label": "近 7 天",
+      "ariaLabel": "近 7 天可用率",
+      "role": "group",
+      "card": {
+        "left": 480,
+        "right": 1396,
+        "width": 916
+      },
+      "days": {
+        "left": 500,
+        "right": 1376,
+        "width": 876,
+        "height": 17.59
+      },
+      "strip": {
+        "left": 541.27,
+        "right": 1376,
+        "width": 834.73,
+        "top": 492.67
+      },
+      "groupCount": 7,
+      "groups": [
+        {
+          "day": "2026-12-01",
+          "left": 541.27,
+          "right": 658.8,
+          "top": 492.67,
+          "bottom": 498.67,
+          "cellCount": 1
+        },
+        {
+          "day": "2026-12-02",
+          "left": 660.8,
+          "right": 778.33,
+          "top": 492.67,
+          "bottom": 498.67,
+          "cellCount": 1
+        },
+        {
+          "day": "2026-12-03",
+          "left": 780.33,
+          "right": 897.86,
+          "top": 492.67,
+          "bottom": 498.67,
+          "cellCount": 1
+        },
+        {
+          "day": "2026-12-04",
+          "left": 899.86,
+          "right": 1017.39,
+          "top": 492.67,
+          "bottom": 498.67,
+          "cellCount": 1
+        },
+        {
+          "day": "2026-12-05",
+          "left": 1019.39,
+          "right": 1136.92,
+          "top": 492.67,
+          "bottom": 498.67,
+          "cellCount": 1
+        },
+        {
+          "day": "2026-12-06",
+          "left": 1138.92,
+          "right": 1256.45,
+          "top": 492.67,
+          "bottom": 498.67,
+          "cellCount": 1
+        },
+        {
+          "day": "2026-12-07",
+          "left": 1258.45,
+          "right": 1376,
+          "top": 492.67,
+          "bottom": 498.67,
+          "cellCount": 1
+        }
+      ],
+      "dayGaps": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "segmentGaps": [],
+      "cellCount": 7,
+      "cellWidths": [
+        117.53,
+        117.53,
+        117.53,
+        117.53,
+        117.53,
+        117.53,
+        117.55
+      ],
+      "cellHeights": [
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6
+      ],
+      "cells": [
+        {
+          "day": "2026-12-01",
+          "range": null,
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "2026-12-01 · 98.13%"
+        },
+        {
+          "day": "2026-12-02",
+          "range": null,
+          "tone": "unknown",
+          "ariaHidden": "true",
+          "title": "无采样"
+        },
+        {
+          "day": "2026-12-03",
+          "range": null,
+          "tone": "warn",
+          "ariaHidden": "true",
+          "title": "2026-12-03 · 94%"
+        },
+        {
+          "day": "2026-12-04",
+          "range": null,
+          "tone": "down",
+          "ariaHidden": "true",
+          "title": "2026-12-04 · 89%"
+        },
+        {
+          "day": "2026-12-05",
+          "range": null,
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "2026-12-05 · 100%"
+        },
+        {
+          "day": "2026-12-06",
+          "range": null,
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "2026-12-06 · 96%"
+        },
+        {
+          "day": "2026-12-07",
+          "range": null,
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "2026-12-07 · 99%"
+        }
+      ],
+      "srItems": [
+        "2026-12-01 · 98.13%",
+        "无采样",
+        "2026-12-03 · 94%",
+        "2026-12-04 · 89%",
+        "2026-12-05 · 100%",
+        "2026-12-06 · 96%",
+        "2026-12-07 · 99%"
+      ],
+      "daysText": "近 7 天2026-12-01 · 98.13%无采样2026-12-03 · 94%2026-12-04 · 89%2026-12-05 · 100%2026-12-06 · 96%2026-12-07 · 99%"
+    },
+    "layout-legacy-390-light": {
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "innerWidth": 390
+    },
+    "days-legacy-390-light": {
+      "present": true,
+      "source": "buckets_7d",
+      "granularity": "day",
+      "label": "近 7 天",
+      "ariaLabel": "近 7 天可用率",
+      "role": "group",
+      "card": {
+        "left": 16,
+        "right": 374,
+        "width": 358
+      },
+      "days": {
+        "left": 32,
+        "right": 358,
+        "width": 326,
+        "height": 17.59
+      },
+      "strip": {
+        "left": 73.27,
+        "right": 358,
+        "width": 284.73,
+        "top": 842.56
+      },
+      "groupCount": 7,
+      "groups": [
+        {
+          "day": "2026-12-01",
+          "left": 73.27,
+          "right": 112.22,
+          "top": 842.56,
+          "bottom": 848.56,
+          "cellCount": 1
+        },
+        {
+          "day": "2026-12-02",
+          "left": 114.22,
+          "right": 153.19,
+          "top": 842.56,
+          "bottom": 848.56,
+          "cellCount": 1
+        },
+        {
+          "day": "2026-12-03",
+          "left": 155.19,
+          "right": 194.14,
+          "top": 842.56,
+          "bottom": 848.56,
+          "cellCount": 1
+        },
+        {
+          "day": "2026-12-04",
+          "left": 196.14,
+          "right": 235.11,
+          "top": 842.56,
+          "bottom": 848.56,
+          "cellCount": 1
+        },
+        {
+          "day": "2026-12-05",
+          "left": 237.11,
+          "right": 276.06,
+          "top": 842.56,
+          "bottom": 848.56,
+          "cellCount": 1
+        },
+        {
+          "day": "2026-12-06",
+          "left": 278.06,
+          "right": 317.03,
+          "top": 842.56,
+          "bottom": 848.56,
+          "cellCount": 1
+        },
+        {
+          "day": "2026-12-07",
+          "left": 319.03,
+          "right": 358,
+          "top": 842.56,
+          "bottom": 848.56,
+          "cellCount": 1
+        }
+      ],
+      "dayGaps": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "segmentGaps": [],
+      "cellCount": 7,
+      "cellWidths": [
+        38.95,
+        38.97,
+        38.95,
+        38.97,
+        38.95,
+        38.97,
+        38.97
+      ],
+      "cellHeights": [
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6
+      ],
+      "cells": [
+        {
+          "day": "2026-12-01",
+          "range": null,
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "2026-12-01 · 98.13%"
+        },
+        {
+          "day": "2026-12-02",
+          "range": null,
+          "tone": "unknown",
+          "ariaHidden": "true",
+          "title": "无采样"
+        },
+        {
+          "day": "2026-12-03",
+          "range": null,
+          "tone": "warn",
+          "ariaHidden": "true",
+          "title": "2026-12-03 · 94%"
+        },
+        {
+          "day": "2026-12-04",
+          "range": null,
+          "tone": "down",
+          "ariaHidden": "true",
+          "title": "2026-12-04 · 89%"
+        },
+        {
+          "day": "2026-12-05",
+          "range": null,
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "2026-12-05 · 100%"
+        },
+        {
+          "day": "2026-12-06",
+          "range": null,
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "2026-12-06 · 96%"
+        },
+        {
+          "day": "2026-12-07",
+          "range": null,
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "2026-12-07 · 99%"
+        }
+      ],
+      "srItems": [
+        "2026-12-01 · 98.13%",
+        "无采样",
+        "2026-12-03 · 94%",
+        "2026-12-04 · 89%",
+        "2026-12-05 · 100%",
+        "2026-12-06 · 96%",
+        "2026-12-07 · 99%"
+      ],
+      "daysText": "近 7 天2026-12-01 · 98.13%无采样2026-12-03 · 94%2026-12-04 · 89%2026-12-05 · 100%2026-12-06 · 96%2026-12-07 · 99%"
+    },
+    "layout-legacy-390-dark": {
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "innerWidth": 390
+    },
+    "days-legacy-390-dark": {
+      "present": true,
+      "source": "buckets_7d",
+      "granularity": "day",
+      "label": "近 7 天",
+      "ariaLabel": "近 7 天可用率",
+      "role": "group",
+      "card": {
+        "left": 16,
+        "right": 374,
+        "width": 358
+      },
+      "days": {
+        "left": 32,
+        "right": 358,
+        "width": 326,
+        "height": 17.59
+      },
+      "strip": {
+        "left": 73.27,
+        "right": 358,
+        "width": 284.73,
+        "top": 842.56
+      },
+      "groupCount": 7,
+      "groups": [
+        {
+          "day": "2026-12-01",
+          "left": 73.27,
+          "right": 112.22,
+          "top": 842.56,
+          "bottom": 848.56,
+          "cellCount": 1
+        },
+        {
+          "day": "2026-12-02",
+          "left": 114.22,
+          "right": 153.19,
+          "top": 842.56,
+          "bottom": 848.56,
+          "cellCount": 1
+        },
+        {
+          "day": "2026-12-03",
+          "left": 155.19,
+          "right": 194.14,
+          "top": 842.56,
+          "bottom": 848.56,
+          "cellCount": 1
+        },
+        {
+          "day": "2026-12-04",
+          "left": 196.14,
+          "right": 235.11,
+          "top": 842.56,
+          "bottom": 848.56,
+          "cellCount": 1
+        },
+        {
+          "day": "2026-12-05",
+          "left": 237.11,
+          "right": 276.06,
+          "top": 842.56,
+          "bottom": 848.56,
+          "cellCount": 1
+        },
+        {
+          "day": "2026-12-06",
+          "left": 278.06,
+          "right": 317.03,
+          "top": 842.56,
+          "bottom": 848.56,
+          "cellCount": 1
+        },
+        {
+          "day": "2026-12-07",
+          "left": 319.03,
+          "right": 358,
+          "top": 842.56,
+          "bottom": 848.56,
+          "cellCount": 1
+        }
+      ],
+      "dayGaps": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "segmentGaps": [],
+      "cellCount": 7,
+      "cellWidths": [
+        38.95,
+        38.97,
+        38.95,
+        38.97,
+        38.95,
+        38.97,
+        38.97
+      ],
+      "cellHeights": [
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6
+      ],
+      "cells": [
+        {
+          "day": "2026-12-01",
+          "range": null,
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "2026-12-01 · 98.13%"
+        },
+        {
+          "day": "2026-12-02",
+          "range": null,
+          "tone": "unknown",
+          "ariaHidden": "true",
+          "title": "无采样"
+        },
+        {
+          "day": "2026-12-03",
+          "range": null,
+          "tone": "warn",
+          "ariaHidden": "true",
+          "title": "2026-12-03 · 94%"
+        },
+        {
+          "day": "2026-12-04",
+          "range": null,
+          "tone": "down",
+          "ariaHidden": "true",
+          "title": "2026-12-04 · 89%"
+        },
+        {
+          "day": "2026-12-05",
+          "range": null,
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "2026-12-05 · 100%"
+        },
+        {
+          "day": "2026-12-06",
+          "range": null,
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "2026-12-06 · 96%"
+        },
+        {
+          "day": "2026-12-07",
+          "range": null,
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "2026-12-07 · 99%"
+        }
+      ],
+      "srItems": [
+        "2026-12-01 · 98.13%",
+        "无采样",
+        "2026-12-03 · 94%",
+        "2026-12-04 · 89%",
+        "2026-12-05 · 100%",
+        "2026-12-06 · 96%",
+        "2026-12-07 · 99%"
+      ],
+      "daysText": "近 7 天2026-12-01 · 98.13%无采样2026-12-03 · 94%2026-12-04 · 89%2026-12-05 · 100%2026-12-06 · 96%2026-12-07 · 99%"
+    },
+    "layout-hidden-390-light": {
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "innerWidth": 390
+    },
+    "days-hidden-390-light": {
+      "present": false
+    },
+    "layout-390-light-en": {
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "innerWidth": 390
+    },
+    "days-390-light-en": {
+      "present": true,
+      "source": "buckets_7d_6h",
+      "granularity": "6h",
+      "label": "Last 7 days · every 6 hours",
+      "ariaLabel": "7-day availability, one cell per 6 hours",
+      "role": "group",
+      "card": {
+        "left": 16,
+        "right": 374,
+        "width": 358
+      },
+      "days": {
+        "left": 32,
+        "right": 358,
+        "width": 326,
+        "height": 27.59
+      },
+      "strip": {
+        "left": 32,
+        "right": 358,
+        "width": 326,
+        "top": 878.36
+      },
+      "groupCount": 7,
+      "groups": [
+        {
+          "day": "2026-12-01",
+          "left": 32,
+          "right": 76.84,
+          "top": 878.36,
+          "bottom": 884.36,
+          "cellCount": 4
+        },
+        {
+          "day": "2026-12-02",
+          "left": 78.84,
+          "right": 123.7,
+          "top": 878.36,
+          "bottom": 884.36,
+          "cellCount": 4
+        },
+        {
+          "day": "2026-12-03",
+          "left": 125.7,
+          "right": 170.56,
+          "top": 878.36,
+          "bottom": 884.36,
+          "cellCount": 4
+        },
+        {
+          "day": "2026-12-04",
+          "left": 172.56,
+          "right": 217.42,
+          "top": 878.36,
+          "bottom": 884.36,
+          "cellCount": 4
+        },
+        {
+          "day": "2026-12-05",
+          "left": 219.42,
+          "right": 264.28,
+          "top": 878.36,
+          "bottom": 884.36,
+          "cellCount": 4
+        },
+        {
+          "day": "2026-12-06",
+          "left": 266.28,
+          "right": 311.14,
+          "top": 878.36,
+          "bottom": 884.36,
+          "cellCount": 4
+        },
+        {
+          "day": "2026-12-07",
+          "left": 313.14,
+          "right": 358,
+          "top": 878.36,
+          "bottom": 884.36,
+          "cellCount": 4
+        }
+      ],
+      "dayGaps": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "segmentGaps": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "cellCount": 28,
+      "cellWidths": [
+        10.45,
+        10.47,
+        10.45,
+        10.47,
+        10.45,
+        10.47,
+        10.47,
+        10.47,
+        10.45,
+        10.47,
+        10.47,
+        10.47,
+        10.45,
+        10.47,
+        10.47,
+        10.47,
+        10.45,
+        10.47,
+        10.47,
+        10.47,
+        10.45,
+        10.47,
+        10.47,
+        10.47,
+        10.45,
+        10.47,
+        10.47,
+        10.47
+      ],
+      "cellHeights": [
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6
+      ],
+      "cells": [
+        {
+          "day": "2026-12-01",
+          "range": "12/01 00:00–06:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/01 00:00–06:00 · 100% online"
+        },
+        {
+          "day": null,
+          "range": null,
+          "tone": "unknown",
+          "ariaHidden": "true",
+          "title": "No data"
+        },
+        {
+          "day": "2026-12-01",
+          "range": "12/01 12:00–18:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/01 12:00–18:00 · 100% online"
+        },
+        {
+          "day": "2026-12-01",
+          "range": "12/01 18:00–24:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/01 18:00–24:00 · 100% online"
+        },
+        {
+          "day": "2026-12-02",
+          "range": "12/02 00:00–06:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/02 00:00–06:00 · 100% online"
+        },
+        {
+          "day": "2026-12-02",
+          "range": "12/02 06:00–12:00",
+          "tone": "unknown",
+          "ariaHidden": "true",
+          "title": "12/02 06:00–12:00 · no data"
+        },
+        {
+          "day": "2026-12-02",
+          "range": "12/02 12:00–18:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/02 12:00–18:00 · 100% online"
+        },
+        {
+          "day": "2026-12-02",
+          "range": "12/02 18:00–24:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/02 18:00–24:00 · 100% online"
+        },
+        {
+          "day": "2026-12-03",
+          "range": "12/03 00:00–06:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/03 00:00–06:00 · 100% online"
+        },
+        {
+          "day": "2026-12-03",
+          "range": "12/03 06:00–12:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/03 06:00–12:00 · 100% online"
+        },
+        {
+          "day": "2026-12-03",
+          "range": "12/03 12:00–18:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/03 12:00–18:00 · 100% online"
+        },
+        {
+          "day": "2026-12-03",
+          "range": "12/03 18:00–24:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/03 18:00–24:00 · 100% online"
+        },
+        {
+          "day": "2026-12-04",
+          "range": "12/04 00:00–06:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/04 00:00–06:00 · 100% online"
+        },
+        {
+          "day": "2026-12-04",
+          "range": "12/04 06:00–12:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/04 06:00–12:00 · 100% online"
+        },
+        {
+          "day": "2026-12-04",
+          "range": "12/04 12:00–18:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/04 12:00–18:00 · 100% online"
+        },
+        {
+          "day": "2026-12-04",
+          "range": "12/04 18:00–24:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/04 18:00–24:00 · 100% online"
+        },
+        {
+          "day": "2026-12-05",
+          "range": "12/05 00:00–06:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/05 00:00–06:00 · 100% online"
+        },
+        {
+          "day": "2026-12-05",
+          "range": "12/05 06:00–12:00",
+          "tone": "down",
+          "ariaHidden": "true",
+          "title": "12/05 06:00–12:00 · 83.3% online"
+        },
+        {
+          "day": "2026-12-05",
+          "range": "12/05 12:00–18:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/05 12:00–18:00 · 100% online"
+        },
+        {
+          "day": "2026-12-05",
+          "range": "12/05 18:00–24:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/05 18:00–24:00 · 100% online"
+        },
+        {
+          "day": "2026-12-06",
+          "range": "12/06 00:00–06:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/06 00:00–06:00 · 100% online"
+        },
+        {
+          "day": "2026-12-06",
+          "range": "12/06 06:00–12:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/06 06:00–12:00 · 100% online"
+        },
+        {
+          "day": "2026-12-06",
+          "range": "12/06 12:00–18:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/06 12:00–18:00 · 100% online"
+        },
+        {
+          "day": "2026-12-06",
+          "range": "12/06 18:00–24:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/06 18:00–24:00 · 100% online"
+        },
+        {
+          "day": "2026-12-07",
+          "range": "12/07 00:00–06:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/07 00:00–06:00 · 100% online"
+        },
+        {
+          "day": "2026-12-07",
+          "range": "12/07 06:00–12:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/07 06:00–12:00 · 100% online"
+        },
+        {
+          "day": "2026-12-07",
+          "range": "12/07 12:00–18:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/07 12:00–18:00 · 100% online"
+        },
+        {
+          "day": "2026-12-07",
+          "range": "12/07 18:00–24:00",
+          "tone": "ok",
+          "ariaHidden": "true",
+          "title": "12/07 18:00–24:00 · 100% online"
+        }
+      ],
+      "srItems": [
+        "12/01 00:00–06:00 · 100% online",
+        "No data",
+        "12/01 12:00–18:00 · 100% online",
+        "12/01 18:00–24:00 · 100% online",
+        "12/02 00:00–06:00 · 100% online",
+        "12/02 06:00–12:00 · no data",
+        "12/02 12:00–18:00 · 100% online",
+        "12/02 18:00–24:00 · 100% online",
+        "12/03 00:00–06:00 · 100% online",
+        "12/03 06:00–12:00 · 100% online",
+        "12/03 12:00–18:00 · 100% online",
+        "12/03 18:00–24:00 · 100% online",
+        "12/04 00:00–06:00 · 100% online",
+        "12/04 06:00–12:00 · 100% online",
+        "12/04 12:00–18:00 · 100% online",
+        "12/04 18:00–24:00 · 100% online",
+        "12/05 00:00–06:00 · 100% online",
+        "12/05 06:00–12:00 · 83.3% online",
+        "12/05 12:00–18:00 · 100% online",
+        "12/05 18:00–24:00 · 100% online",
+        "12/06 00:00–06:00 · 100% online",
+        "12/06 06:00–12:00 · 100% online",
+        "12/06 12:00–18:00 · 100% online",
+        "12/06 18:00–24:00 · 100% online",
+        "12/07 00:00–06:00 · 100% online",
+        "12/07 06:00–12:00 · 100% online",
+        "12/07 12:00–18:00 · 100% online",
+        "12/07 18:00–24:00 · 100% online"
+      ],
+      "daysText": "Last 7 days · every 6 hours12/01 00:00–06:00 · 100% onlineNo data12/01 12:00–18:00 · 100% online12/01 18:00–24:00 · 100% online12/02 00:00–06:00 · 100% online12/02 06:00–12:00 · no data12/02 12:00–18:00 · 100% online12/02 18:00–24:00 · 100% online12/03 00:00–06:00 · 100% online12/03 06:00–12:00 · 100% online12/03 12:00–18:00 · 100% online12/03 18:00–24:00 · 100% online12/04 00:00–06:00 · 100% online12/04 06:00–12:00 · 100% online12/04 12:00–18:00 · 100% online12/04 18:00–24:00 · 100% online12/05 00:00–06:00 · 100% online12/05 06:00–12:00 · 83.3% online12/05 12:00–18:00 · 100% online12/05 18:00–24:00 · 100% online12/06 00:00–06:00 · 100% online12/06 06:00–12:00 · 100% online12/06 12:00–18:00 · 100% online12/06 18:00–24:00 · 100% online12/07 00:00–06:00 · 100% online12/07 06:00–12:00 · 100% online12/07 12:00–18:00 · 100% online12/07 18:00–24:00 · 100% online"
+    }
+  },
+  "errors": []
+}

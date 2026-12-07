@@ -1,94 +1,165 @@
 import { AVAILABILITY_BAR_CLASS } from "@/components/status/Availability";
 import { useI18n } from "@/i18n";
-import type { PublicStatusDayBucket } from "@/lib/api";
+import type {
+  PublicStatusDayBucket,
+  PublicStatusSegmentBucket,
+} from "@/lib/api";
 import {
   availabilityPercentText,
+  availabilitySegmentPercentText,
+  availabilityStripModel,
   availabilityTone,
-  weekAvailability,
+  type AvailabilityStripCell,
 } from "@/lib/publicStatus";
 import { cn } from "@/lib/utils";
 
 /**
- * ② 底部的 7 格日条：`近 7 天` + 7 个等宽色块。
+ * ② 底部的 7 天条：`近 7 天 · 每 6 小时` + 28 个等宽段格。
  *
- * 每格一个业务日，颜色沿用 24h 曲线的三档色阶；`null` 日画斜线而不是
- * 0%（「没有采样」不能读成「全天中断」）。字段缺失时整条隐藏，不占高度。
- * 视觉块对读屏隐藏，完整日期 / 比例放在后面那条 `sr-only` 列表里。
+ * 数据与卡片底部点阵同源（`availabilityStripModel`）：新后端优先用
+ * `buckets_7d_6h`，最近 7 个 UTC+8 业务日 × 4 个 6 小时段 = 28 格；
+ * 每天 4 格、天间 2px、段间 1px。每格 `title` 与卡片一致，写成
+ * `12/05 06:00–12:00 · 在线 83.3%`，段内无采样写「无数据」，不写成 0%。
+ *
+ * 旧后端没有 `buckets_7d_6h` 时回退到 `buckets_7d` 的 7 个日格，保留原有
+ * 日 title（`2026-12-05 · 98.13%` /「无采样」）与 `sr-only` 列表；日格没有
+ * 采样仍画斜线，不把「没有采样」读成「全天中断」。
+ *
+ * 两个字段都没有时整条隐藏（沿用旧版行为），不占据卡片底部空间。
+ * 视觉格全部对读屏隐藏，完整时段 / 比例放在后面那条 `sr-only` 列表里。
  */
 
 export function AvailabilityDays({
-  buckets,
+  buckets6h,
+  buckets7d,
   className,
 }: {
-  buckets: readonly (PublicStatusDayBucket | null | undefined)[] | null | undefined;
+  /** `buckets_7d_6h`：新后端的 6 小时段桶，固定 28 项。 */
+  buckets6h?:
+    | readonly (PublicStatusSegmentBucket | null | undefined)[]
+    | null;
+  /** `buckets_7d`：旧后端的日桶；没有 6 小时字段时回退到 7 格。 */
+  buckets7d?: readonly (PublicStatusDayBucket | null | undefined)[] | null;
   className?: string;
 }) {
   const { t } = useI18n();
-  const days = weekAvailability(buckets);
-  if (days === null) return null;
+  const model = availabilityStripModel(buckets6h, buckets7d);
+  // `none` = 新旧字段都没有（旧后端 / 空响应）：整条隐藏，保持原行为。
+  if (model.source === "none") return null;
+
+  const isSegment = model.granularity === "6h";
+  // 按天分组：外层 7 列（2px 天间距），内层 4 列（1px 段间距）；
+  // 回退到日桶时每天 1 格，外层 2px 仍保持不变。
+  const groups: AvailabilityStripCell[][] = [];
+  for (let index = 0; index < model.cells.length; index += model.cellsPerDay) {
+    groups.push(model.cells.slice(index, index + model.cellsPerDay));
+  }
+
+  const cellTitle = (cell: AvailabilityStripCell): string => {
+    if (isSegment) {
+      // 段格与卡片完全同文案：`{时段} · 在线 {percent}%` / `{时段} · 无数据`。
+      if (cell.range === null) return t("publicStatus.availability.unknown");
+      const percent = availabilitySegmentPercentText(cell.ratio);
+      return percent === null
+        ? t("publicStatus.server.dayNoSampleTitle", { day: cell.range })
+        : t("publicStatus.server.dayTitle", {
+            day: cell.range,
+            percent,
+          });
+    }
+    // 旧后端的日格沿用原有 title：日期 + 当日百分比；无采样写「无采样」。
+    const percent = availabilityPercentText(cell.ratio);
+    return cell.day === null || percent === null
+      ? t("publicStatus.detail.noSample")
+      : t("publicStatus.detail.dayTitle", {
+          day: cell.day,
+          percent,
+        });
+  };
 
   return (
     <div
       data-slot="detail-days"
-      className={cn("flex min-w-0 items-center gap-2", className)}
+      data-source={model.source}
+      data-granularity={model.granularity}
+      className={cn(
+        // 390 放不下时整条换行（标签一行、点阵一行），点阵本身仍是完整的一条。
+        "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1",
+        className,
+      )}
     >
-      <span className="shrink-0 text-[11px] text-muted-foreground">
-        {t("publicStatus.detail.last7Days")}
+      <span
+        data-slot="detail-days-label"
+        className="shrink-0 text-[11px] text-muted-foreground"
+      >
+        {t(
+          isSegment
+            ? "publicStatus.detail.last7Days6h"
+            : "publicStatus.detail.last7Days",
+        )}
       </span>
       <div
         role="group"
-        aria-label={t("publicStatus.detail.dayAvailabilityAria")}
-        className="flex h-1.5 min-w-0 flex-1 gap-0.5"
+        aria-label={t(
+          isSegment
+            ? "publicStatus.detail.segmentAvailabilityAria"
+            : "publicStatus.detail.dayAvailabilityAria",
+        )}
+        data-slot="detail-days-strip"
+        className={cn(
+          // 7 个天组 × 等分；basis 让空间不足时整条换行，grid 保证不拆行。
+          "grid min-w-0 flex-1 basis-[200px] grid-cols-7 gap-[2px]",
+        )}
       >
-        {days.map((day, index) => {
-          const percent = availabilityPercentText(day.ratio);
-          return (
-            <span
-              key={`${day.day ?? "empty"}-${index}`}
-              aria-hidden="true"
-              title={
-                day.day === null
-                  ? t("publicStatus.detail.noSample")
-                  : percent === null
-                    ? t("publicStatus.detail.noSample")
-                    : t("publicStatus.detail.dayTitle", {
-                        day: day.day,
-                        percent,
-                      })
-              }
-              className={cn(
-                "h-full min-w-0 flex-1 rounded-[2px]",
-                day.ratio === null
-                  ? ""
-                  : AVAILABILITY_BAR_CLASS[availabilityTone(day.ratio)],
-              )}
-              style={
-                day.ratio === null
-                  ? {
-                      backgroundImage:
-                        "repeating-linear-gradient(45deg, color-mix(in oklab, var(--muted-foreground) 32%, transparent) 0 1px, transparent 1px 5px)",
-                    }
-                  : undefined
-              }
-            />
-          );
-        })}
+        {groups.map((group, dayIndex) => (
+          <div
+            // 固定 7 个天组；日期 + 下标做 key，避免跨轮询时格子错位。
+            key={`${group[0]?.day ?? "empty"}-${dayIndex}`}
+            data-slot="detail-days-day"
+            data-day={group[0]?.day ?? undefined}
+            className={cn(
+              "grid min-w-0",
+              isSegment ? "grid-cols-4 gap-px" : "grid-cols-1",
+            )}
+          >
+            {group.map((cell, segmentIndex) => {
+              const tone = availabilityTone(cell.ratio);
+              // 段格与卡片一致：unknown 走灰格 token。
+              // 日格回退保留原来的斜线：没有采样既不是 0%，也不换一套新颜色。
+              const striped = tone === "unknown" && !isSegment;
+              return (
+                <span
+                  key={`${cell.day ?? "empty"}-${segmentIndex}`}
+                  data-slot="detail-days-cell"
+                  data-day={cell.day ?? undefined}
+                  data-range={cell.range ?? undefined}
+                  data-availability-tone={tone}
+                  aria-hidden="true"
+                  title={cellTitle(cell)}
+                  className={cn(
+                    "h-1.5 min-w-0 rounded-[2px]",
+                    striped ? "" : AVAILABILITY_BAR_CLASS[tone],
+                  )}
+                  style={
+                    striped
+                      ? {
+                          backgroundImage:
+                            "repeating-linear-gradient(45deg, color-mix(in oklab, var(--muted-foreground) 32%, transparent) 0 1px, transparent 1px 5px)",
+                        }
+                      : undefined
+                  }
+                />
+              );
+            })}
+          </div>
+        ))}
       </div>
       <ul className="sr-only">
-        {days.map((day, index) => {
-          const percent = availabilityPercentText(day.ratio);
-          return (
-            <li key={`sr-day-${day.day ?? "empty"}-${index}`}>
-              {day.day === null
-                ? t("publicStatus.detail.noSample")
-                : `${day.day} · ${
-                    percent === null
-                      ? t("publicStatus.detail.noSample")
-                      : `${percent}%`
-                  }`}
-            </li>
-          );
-        })}
+        {model.cells.map((cell, index) => (
+          <li key={`sr-day-${cell.day ?? "empty"}-${index}`}>
+            {cellTitle(cell)}
+          </li>
+        ))}
       </ul>
     </div>
   );

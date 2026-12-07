@@ -72,7 +72,8 @@ import { cn } from "@/lib/utils";
  * ① 状态与趋势：头部 + 三个单行 KPI（速率改成 ↓/↑ 紧凑式，单位进 label）
  *    + 112px 可用率曲线（y 轴 100/50/0）+ 当前速率下的 20px 24h 迷你趋势。
  * ② 可用性明细：2×3 指标栅格（任何宽度都显示全部 6 格）+ 底部 2 条明细
- *    + 近 7 天日条（`buckets_7d`，null 日斜线）。
+ *    + 近 7 天点阵（优先 `buckets_7d_6h` 的 28 个 6 小时段；旧后端回退
+ *    `buckets_7d` 的 7 个日格）。
  * ③ 运行环境：82px 资源环（390 为 70px 且与用量并排）+ 系统信息 + Xray
  *    + 入站数量 / 延迟趋势。
  * ④ 费用与流量：58/42 分栏，去掉嵌套盒；390 堆叠且保留全部数值。
@@ -620,7 +621,8 @@ function AvailabilityDetailsCard({
           </span>
         </div>
         <AvailabilityDays
-          buckets={server.buckets_7d}
+          buckets6h={server.buckets_7d_6h}
+          buckets7d={server.buckets_7d}
           className="mt-2"
         />
       </div>
