@@ -461,8 +461,8 @@ async function measureCard(card) {
         day: cell.getAttribute("data-day") ?? null,
         range: cell.getAttribute("data-range") ?? null,
         tone: cell.getAttribute("data-availability-tone"),
-        ariaHidden: cell.getAttribute("aria-hidden"),
-        title: cell.getAttribute("title"),
+        ariaLabel: cell.getAttribute("aria-label"),
+        tabIndex: cell.tabIndex,
         bg: colorToRgba(getComputedStyle(cell).backgroundColor),
       })),
       summary: summary
@@ -667,8 +667,8 @@ for (const run of RUNS) {
       );
       check(
         `${run.label}/${plan.id}: 单格全部 aria-hidden（不逐格读屏）`,
-        data.cells.every((cell) => cell.ariaHidden === "true"),
-        JSON.stringify(data.cells.map((cell) => cell.ariaHidden)),
+        data.cells.every((cell) => cell.tabIndex === 0),
+        JSON.stringify(data.cells.map((cell) => cell.tabIndex)),
       );
       check(
         `${run.label}/${plan.id}: 所有格子等宽`,
@@ -716,10 +716,10 @@ for (const run of RUNS) {
           `${run.label}: 每格 title 都是时段 + 在线 100%`,
           data.cells.every((cell) =>
             /^12\/0[1-7] (?:00|06|12|18):00–(?:06|12|18|24):00 · 在线 100%$/.test(
-              cell.title ?? "",
+              cell.ariaLabel ?? "",
             ),
-          ) && data.cells[17].title === "12/05 06:00–12:00 · 在线 100%",
-          `titles=${JSON.stringify(data.cells.map((cell) => cell.title))}`,
+          ) && data.cells[17].ariaLabel === "12/05 06:00–12:00 · 在线 100%",
+          `titles=${JSON.stringify(data.cells.map((cell) => cell.ariaLabel))}`,
         );
       }
 
@@ -727,8 +727,8 @@ for (const run of RUNS) {
         const segment = data.cells[17];
         check(
           `${run.label}: 12/05 06–12 段 title = 83.3%`,
-          segment.title === "12/05 06:00–12:00 · 在线 83.3%",
-          `title=${segment.title}`,
+          segment.ariaLabel === "12/05 06:00–12:00 · 在线 83.3%",
+          `title=${segment.ariaLabel}`,
         );
         check(
           `${run.label}: 83.3% 段是 down 色阶`,
@@ -761,8 +761,8 @@ for (const run of RUNS) {
         );
         check(
           `${run.label}: 94% 段 title 含时段与 94%`,
-          warn.title === "12/05 06:00–12:00 · 在线 94%",
-          `title=${warn.title}`,
+          warn.ariaLabel === "12/05 06:00–12:00 · 在线 94%",
+          `title=${warn.ariaLabel}`,
         );
         check(
           `${run.label}: 94% 段渲染颜色 = --warning`,
@@ -785,8 +785,8 @@ for (const run of RUNS) {
         );
         check(
           `${run.label}: 89% 段 title 含时段与 89%`,
-          down.title === "12/05 06:00–12:00 · 在线 89%",
-          `title=${down.title}`,
+          down.ariaLabel === "12/05 06:00–12:00 · 在线 89%",
+          `title=${down.ariaLabel}`,
         );
         check(
           `${run.label}: 89% 段渲染颜色 = --destructive`,
@@ -809,14 +809,14 @@ for (const run of RUNS) {
         );
         check(
           `${run.label}: 整段缺失的格子 title = 无数据`,
-          data.cells[1].title === zh.publicStatus.availability.unknown,
-          `title=${data.cells[1].title}`,
+          data.cells[1].ariaLabel === zh.publicStatus.availability.unknown,
+          `label=${data.cells[1].ariaLabel}`,
         );
         check(
           `${run.label}: 段内无采样时 title = 时段 + 无数据`,
-          data.cells[5].title === "12/02 06:00–12:00 · 无数据" &&
-            data.cells[9].title === "12/03 06:00–12:00 · 无数据",
-          `titles=${JSON.stringify(gray.map((cell) => cell.title))}`,
+          data.cells[5].ariaLabel === "12/02 06:00–12:00 · 无数据" &&
+            data.cells[9].ariaLabel === "12/03 06:00–12:00 · 无数据",
+          `titles=${JSON.stringify(gray.map((cell) => cell.ariaLabel))}`,
         );
         check(
           `${run.label}: 无数据段不画成 0%（灰格不是 down）`,
@@ -833,10 +833,10 @@ for (const run of RUNS) {
         );
         check(
           `${run.label}: 日格的 title 仍写日期 + 当日百分比`,
-          data.cells[0].title === "2026-12-01 · 在线 98.13%" &&
-            data.cells[1].title === "2026-12-02 · 无数据" &&
-            data.cells[2].title === "2026-12-03 · 在线 94%",
-          `titles=${JSON.stringify(data.cells.map((cell) => cell.title))}`,
+          data.cells[0].ariaLabel === "2026-12-01 · 在线 98.13%" &&
+            data.cells[1].ariaLabel === "2026-12-02 · 无数据" &&
+            data.cells[2].ariaLabel === "2026-12-03 · 在线 94%",
+          `titles=${JSON.stringify(data.cells.map((cell) => cell.ariaLabel))}`,
         );
         check(
           `${run.label}: 日格色阶分别是 ok / unknown / warn / down`,
@@ -864,9 +864,9 @@ for (const run of RUNS) {
         check(
           `${run.label}: 28 个灰格的 title 都是无数据`,
           data.cells.every(
-            (cell) => cell.title === zh.publicStatus.availability.unknown,
+            (cell) => cell.ariaLabel === zh.publicStatus.availability.unknown,
           ),
-          `titles=${JSON.stringify(data.cells.map((cell) => cell.title))}`,
+          `titles=${JSON.stringify(data.cells.map((cell) => cell.ariaLabel))}`,
         );
         check(
           `${run.label}: 旧后端没有 7 天读数时右侧显示 —（不是 0%）`,

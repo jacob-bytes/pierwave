@@ -1,3 +1,13 @@
+import { useId } from "react";
+import {
+  AVAILABILITY_BAR_CLASS,
+  AVAILABILITY_TEXT_CLASS,
+} from "@/components/status/availabilityTone";
+import { AvailabilityTooltip } from "@/components/status/AvailabilityTooltip";
+import {
+  useAvailabilityTooltip,
+  type AvailabilityTooltipCell,
+} from "@/components/status/useAvailabilityTooltip";
 import type { PublicStatusServer } from "@/lib/api";
 import {
   availabilityFill,
@@ -6,29 +16,16 @@ import {
   availabilityStripModel,
   availabilityTone,
   type AvailabilityStripCell,
-  type AvailabilityTone,
 } from "@/lib/publicStatus";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
 
-/** 四种色阶共用一份 token 映射，图例、卡片和表格不会各写一套。 */
-export const AVAILABILITY_BAR_CLASS: Record<AvailabilityTone, string> = {
-  ok: "bg-primary",
-  warn: "bg-warning",
-  down: "bg-destructive",
-  // 两端都只调 alpha，不引入新色相。
-  // 亮色 20% 对白卡只有 1.31:1；75% 白卡实测 3.37:1，
-  // 异常卡的 muted/40 底约 3.19:1，仍刚过 3:1，也是图例里最低一档的灰。
-  // 深色 20% 在卡片底上 1.37:1；60% 合成后 3.16–3.27:1。
-  unknown: "bg-muted-foreground/75 dark:bg-muted-foreground/60",
-};
-
-export const AVAILABILITY_TEXT_CLASS: Record<AvailabilityTone, string> = {
-  ok: "text-foreground",
-  warn: "text-warning",
-  down: "text-destructive",
-  unknown: "text-muted-foreground",
-};
+// 色阶 token 拆到 `availabilityTone.ts` 避免与浮层互相 import；这里继续
+// 转出，旧的 `@/components/status/Availability` 引用无需改动。
+export {
+  AVAILABILITY_BAR_CLASS,
+  AVAILABILITY_TEXT_CLASS,
+} from "@/components/status/availabilityTone";
 
 /** 可用率的百分比；没有采样时只画一个破折号，不把「没有数据」写成 0%。 */
 export function AvailabilityValue({ ratio }: { ratio: number | null }) {
@@ -86,8 +83,11 @@ export function AvailabilityValue({ ratio }: { ratio: number | null }) {
  *
  * 旧后端没有 `buckets_7d_6h` 时回退到 `buckets_7d` 的 7 个日格（不把日值
  * 复制成 4 段，避免捏造 6 小时粒度）；两个字段都没有时画 28 个灰格，
- * 点阵不整条消失，也不会塌回 7 格改变卡片几何。每格对读屏隐藏，整组只报
- * 一条「7 天可用率，每 6 小时一格」；时间与百分比在 `title` 里。
+ * 点阵不整条消失，也不会塌回 7 格改变卡片几何。
+ *
+ * 每格可聚焦（`tabIndex=0`）并带完整 `aria-label`；鼠标进入 / 键盘聚焦
+ * 立即用容器里的唯一浮层显示「时段 + 在线 x% / 无数据」，Esc / 移出关闭。
+ * 不再使用原生 `title`，避免延迟提示与浮层叠成两份。
  */
 export function AvailabilityStrip({
   server,
@@ -97,6 +97,8 @@ export function AvailabilityStrip({
   className?: string;
 }) {
   const { t } = useI18n();
+  const tooltipId = useId();
+  const { open, show, hide, onKeyDown } = useAvailabilityTooltip();
   const model = availabilityStripModel(
     server.buckets_7d_6h,
     server.buckets_7d,
@@ -114,7 +116,14 @@ export function AvailabilityStrip({
     groups.push(model.cells.slice(index, index + model.cellsPerDay));
   }
 
-  const cellTitle = (cell: AvailabilityStripCell): string => {
+  const cellKey = (
+    cell: AvailabilityStripCell,
+    dayIndex: number,
+    segmentIndex: number,
+  ): string => `${cell.day ?? "empty"}-${dayIndex}-${segmentIndex}`;
+
+  /** 格子自己的读屏文案：时段 + 在线比例 / 无数据，和浮层内容同源。 */
+  const cellAriaLabel = (cell: AvailabilityStripCell): string => {
     const label = cell.range ?? cell.day;
     if (label === null) return t("publicStatus.availability.unknown");
     const percent = isSegment
@@ -125,6 +134,15 @@ export function AvailabilityStrip({
       : t("publicStatus.server.dayTitle", { day: label, percent });
   };
 
+  const cellTooltip = (cell: AvailabilityStripCell): AvailabilityTooltipCell => ({
+    title: cell.range ?? cell.day,
+    percentText: isSegment
+      ? availabilitySegmentPercentText(cell.ratio)
+      : availabilityPercentText(cell.ratio),
+    ratio: cell.ratio,
+    samples: cell.samples,
+  });
+
   return (
     <div
       role="group"
@@ -133,6 +151,8 @@ export function AvailabilityStrip({
       data-granularity={model.granularity}
       aria-label={t(ariaKey, { name: server.name })}
       className={cn("grid grid-cols-7 gap-[2px]", className)}
+      onKeyDown={onKeyDown}
+      onMouseLeave={() => hide()}
     >
       {groups.map((group, dayIndex) => (
         <div
@@ -147,17 +167,28 @@ export function AvailabilityStrip({
         >
           {group.map((cell, segmentIndex) => {
             const tone = availabilityTone(cell.ratio);
+            const key = cellKey(cell, dayIndex, segmentIndex);
             return (
               <span
-                key={`${cell.day ?? "empty"}-${segmentIndex}`}
+                key={key}
                 data-slot="availability-cell"
                 data-day={cell.day ?? undefined}
                 data-range={cell.range ?? undefined}
                 data-availability-tone={tone}
-                aria-hidden="true"
-                title={cellTitle(cell)}
+                tabIndex={0}
+                aria-label={cellAriaLabel(cell)}
+                aria-describedby={open?.key === key ? tooltipId : undefined}
+                onMouseEnter={(event) =>
+                  show(key, cellTooltip(cell), event.currentTarget)
+                }
+                onFocus={(event) =>
+                  show(key, cellTooltip(cell), event.currentTarget)
+                }
+                onMouseLeave={() => hide(key)}
+                onBlur={() => hide(key)}
                 className={cn(
-                  "h-1.5 min-w-0 rounded-[2px]",
+                  "h-1.5 min-w-0 cursor-default rounded-[2px] outline-none",
+                  "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background",
                   AVAILABILITY_BAR_CLASS[tone],
                 )}
               />
@@ -165,6 +196,7 @@ export function AvailabilityStrip({
           })}
         </div>
       ))}
+      <AvailabilityTooltip state={open} id={tooltipId} onDismiss={() => hide()} />
     </div>
   );
 }

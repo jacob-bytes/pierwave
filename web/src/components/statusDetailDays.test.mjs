@@ -119,13 +119,21 @@ test("the detail strip renders seven day groups, 2px / 1px gaps and segment titl
   assert.match(source, /data-slot="detail-days-day"/);
   assert.match(source, /data-slot="detail-days-cell"/);
 
-  // 每格 title 与卡片一致；无采样写「无数据」，不写 0%。
+  // 每格可聚焦、带完整 aria-label；悬停 / 聚焦共用容器里的唯一浮层。
+  assert.match(source, /tabIndex=\{0\}/);
+  assert.match(source, /aria-label=\{cellAriaLabel\(cell\)\}/);
+  assert.match(source, /<AvailabilityTooltip\b/);
+  assert.match(source, /useAvailabilityTooltip\(/);
+  // 格子不再挂原生 title，避免延迟提示与浮层叠成两份。
+  assert.doesNotMatch(source, /title=\{cellTitle\(cell\)\}/);
+
+  // 文案与卡片一致；无采样写「无数据」，不写 0%。
   assert.match(source, /availabilitySegmentPercentText/);
   assert.match(source, /publicStatus\.server\.dayTitle/);
   assert.match(source, /publicStatus\.server\.dayNoSampleTitle/);
   assert.match(source, /publicStatus\.availability\.unknown/);
 
-  // 日格回退保留原有 title / sr 列表。
+  // 日格回退保留原有文案 / sr 列表。
   assert.match(source, /publicStatus\.detail\.dayTitle/);
   assert.match(source, /publicStatus\.detail\.noSample/);
   assert.match(source, /<ul className="sr-only">/);

@@ -1,0 +1,1595 @@
+{
+  "generatedAt": "2026-12-07T14:24:04.778Z",
+  "shots": [
+    {
+      "name": "card-833-1440-light",
+      "file": "card-833-1440-light.png"
+    },
+    {
+      "name": "card-nodata-1440-light",
+      "file": "card-nodata-1440-light.png"
+    },
+    {
+      "name": "card-focus-1440-light",
+      "file": "card-focus-1440-light.png"
+    },
+    {
+      "name": "card-empty-1440-light",
+      "file": "card-empty-1440-light.png"
+    },
+    {
+      "name": "detail-833-1440-light",
+      "file": "detail-833-1440-light.png"
+    },
+    {
+      "name": "detail-nodata-1440-light",
+      "file": "detail-nodata-1440-light.png"
+    },
+    {
+      "name": "detail-focus-1440-light",
+      "file": "detail-focus-1440-light.png"
+    },
+    {
+      "name": "card-833-1440-dark",
+      "file": "card-833-1440-dark.png"
+    },
+    {
+      "name": "card-nodata-1440-dark",
+      "file": "card-nodata-1440-dark.png"
+    },
+    {
+      "name": "card-focus-1440-dark",
+      "file": "card-focus-1440-dark.png"
+    },
+    {
+      "name": "card-empty-1440-dark",
+      "file": "card-empty-1440-dark.png"
+    },
+    {
+      "name": "detail-833-1440-dark",
+      "file": "detail-833-1440-dark.png"
+    },
+    {
+      "name": "detail-nodata-1440-dark",
+      "file": "detail-nodata-1440-dark.png"
+    },
+    {
+      "name": "detail-focus-1440-dark",
+      "file": "detail-focus-1440-dark.png"
+    },
+    {
+      "name": "card-833-390-light",
+      "file": "card-833-390-light.png"
+    },
+    {
+      "name": "card-nodata-390-light",
+      "file": "card-nodata-390-light.png"
+    },
+    {
+      "name": "card-focus-390-light",
+      "file": "card-focus-390-light.png"
+    },
+    {
+      "name": "card-empty-390-light",
+      "file": "card-empty-390-light.png"
+    },
+    {
+      "name": "detail-833-390-light",
+      "file": "detail-833-390-light.png"
+    },
+    {
+      "name": "detail-nodata-390-light",
+      "file": "detail-nodata-390-light.png"
+    },
+    {
+      "name": "detail-focus-390-light",
+      "file": "detail-focus-390-light.png"
+    },
+    {
+      "name": "card-833-390-dark",
+      "file": "card-833-390-dark.png"
+    },
+    {
+      "name": "card-nodata-390-dark",
+      "file": "card-nodata-390-dark.png"
+    },
+    {
+      "name": "card-focus-390-dark",
+      "file": "card-focus-390-dark.png"
+    },
+    {
+      "name": "card-empty-390-dark",
+      "file": "card-empty-390-dark.png"
+    },
+    {
+      "name": "detail-833-390-dark",
+      "file": "detail-833-390-dark.png"
+    },
+    {
+      "name": "detail-nodata-390-dark",
+      "file": "detail-nodata-390-dark.png"
+    },
+    {
+      "name": "detail-focus-390-dark",
+      "file": "detail-focus-390-dark.png"
+    },
+    {
+      "name": "card-833-390-light-en",
+      "file": "card-833-390-light-en.png"
+    },
+    {
+      "name": "card-nodata-390-light-en",
+      "file": "card-nodata-390-light-en.png"
+    },
+    {
+      "name": "card-focus-390-light-en",
+      "file": "card-focus-390-light-en.png"
+    },
+    {
+      "name": "card-empty-390-light-en",
+      "file": "card-empty-390-light-en.png"
+    },
+    {
+      "name": "detail-833-390-light-en",
+      "file": "detail-833-390-light-en.png"
+    },
+    {
+      "name": "detail-nodata-390-light-en",
+      "file": "detail-nodata-390-light-en.png"
+    },
+    {
+      "name": "detail-focus-390-light-en",
+      "file": "detail-focus-390-light-en.png"
+    }
+  ],
+  "checks": [
+    {
+      "name": "1440-light: 页面只有一张卡的 28 格点阵",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-light: 未悬停时没有浮层",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-light: 浮层只有 1 个",
+      "ok": true,
+      "detail": "count=1"
+    },
+    {
+      "name": "1440-light: 浮层内容是时段 + 在线 83.3%",
+      "ok": true,
+      "detail": "text=12/05 06:00–12:00 在线 83.3% · 5 个采样"
+    },
+    {
+      "name": "1440-light: 83.3% 段带 5 个采样",
+      "ok": true,
+      "detail": "text=12/05 06:00–12:00 在线 83.3% · 5 个采样"
+    },
+    {
+      "name": "1440-light: 浮层是 tooltip 角色、portal 到 body、fixed 定位",
+      "ok": true,
+      "detail": "{\"left\":169.61,\"top\":593.39,\"right\":318.19,\"bottom\":641.77,\"width\":148.58,\"height\":48.38,\"text\":\"12/05 06:00–12:00 在线 83.3% · 5 个采样\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[255,255,255,255],\"popover\":[255,255,255,255],\"role\":\"tooltip\"}"
+    },
+    {
+      "name": "1440-light: 浮层不被卡片 overflow-hidden 裁切（z-index 50）",
+      "ok": true,
+      "detail": "{\"left\":169.61,\"top\":593.39,\"right\":318.19,\"bottom\":641.77,\"width\":148.58,\"height\":48.38,\"text\":\"12/05 06:00–12:00 在线 83.3% · 5 个采样\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[255,255,255,255],\"popover\":[255,255,255,255],\"role\":\"tooltip\"}"
+    },
+    {
+      "name": "1440-light: 浮层沿用 popover 底 / border / 12px",
+      "ok": true,
+      "detail": "{\"background\":[255,255,255,255],\"popover\":[255,255,255,255],\"fontSize\":\"12px\",\"border\":\"1px\"}"
+    },
+    {
+      "name": "1440-light: 浮层在格子正上方或正下方",
+      "ok": true,
+      "detail": "{\"side\":\"top\",\"tooltip\":{\"left\":169.61,\"top\":593.39,\"right\":318.19,\"bottom\":641.77,\"width\":148.58,\"height\":48.38,\"text\":\"12/05 06:00–12:00 在线 83.3% · 5 个采样\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[255,255,255,255],\"popover\":[255,255,255,255],\"role\":\"tooltip\"},\"cell\":{\"left\":239.45,\"top\":647.39,\"right\":248.78,\"bottom\":653.39,\"width\":9.33,\"height\":6,\"ariaLabel\":\"12/05 06:00–12:00 · 在线 83.3%\",\"tabIndex\":0,\"title\":null}}"
+    },
+    {
+      "name": "1440-light: 浮层完全在视口内（左右各留 8px）",
+      "ok": true,
+      "detail": "{\"tooltip\":{\"left\":169.61,\"top\":593.39,\"right\":318.19,\"bottom\":641.77,\"width\":148.58,\"height\":48.38,\"text\":\"12/05 06:00–12:00 在线 83.3% · 5 个采样\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[255,255,255,255],\"popover\":[255,255,255,255],\"role\":\"tooltip\"},\"viewport\":{\"width\":1440,\"height\":900}}"
+    },
+    {
+      "name": "1440-light: 390 / 1440 下没有横向溢出",
+      "ok": true,
+      "detail": "{\"scrollWidth\":1440,\"clientWidth\":1440}"
+    },
+    {
+      "name": "1440-light: aria-label = 时段 + 在线 83.3%，且没有原生 title",
+      "ok": true,
+      "detail": "{\"left\":239.45,\"top\":647.39,\"right\":248.78,\"bottom\":653.39,\"width\":9.33,\"height\":6,\"ariaLabel\":\"12/05 06:00–12:00 · 在线 83.3%\",\"tabIndex\":0,\"title\":null}"
+    },
+    {
+      "name": "1440-light: 无数据段标题仍是时段，内容是「无数据」",
+      "ok": true,
+      "detail": "text=12/02 06:00–12:00 无数据"
+    },
+    {
+      "name": "1440-light: 无数据段浮层也只有 1 个、不溢出视口",
+      "ok": true,
+      "detail": "{\"count\":1,\"present\":true,\"viewport\":{\"width\":1440,\"height\":900},\"cell\":{\"left\":112.59,\"top\":647.39,\"right\":121.92,\"bottom\":653.39,\"width\":9.33,\"height\":6,\"ariaLabel\":\"12/02 06:00–12:00 · 无数据\",\"tabIndex\":0,\"title\":null},\"tooltip\":{\"left\":53.75,\"top\":593.39,\"right\":181.14,\"bottom\":641.77,\"width\":127.39,\"height\":48.38,\"text\":\"12/02 06:00–12:00 无数据\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[255,255,255,255],\"popover\":[255,255,255,255],\"role\":\"tooltip\"},\"layout\":{\"scrollWidth\":1440,\"clientWidth\":1440}}"
+    },
+    {
+      "name": "1440-light: 键盘聚焦也打开同一个浮层",
+      "ok": true,
+      "detail": "{\"left\":169.61,\"top\":593.39,\"right\":318.19,\"bottom\":641.77,\"width\":148.58,\"height\":48.38,\"text\":\"12/05 06:00–12:00 在线 83.3% · 5 个采样\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[255,255,255,255],\"popover\":[255,255,255,255],\"role\":\"tooltip\"}"
+    },
+    {
+      "name": "1440-light: Esc 关闭浮层且焦点仍在格子上",
+      "ok": true,
+      "detail": "{\"tooltips\":0,\"stillFocused\":true}"
+    },
+    {
+      "name": "1440-light: 整段缺失的格子显示「无数据」",
+      "ok": true,
+      "detail": "{\"count\":1,\"present\":true,\"viewport\":{\"width\":1440,\"height\":900},\"cell\":{\"left\":70.31,\"top\":647.39,\"right\":79.64,\"bottom\":653.39,\"width\":9.33,\"height\":6,\"ariaLabel\":\"无数据\",\"tabIndex\":0,\"title\":null},\"tooltip\":{\"left\":41.97,\"top\":611.39,\"right\":107.97,\"bottom\":641.58,\"width\":66,\"height\":30.19,\"text\":\"无数据\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[255,255,255,255],\"popover\":[255,255,255,255],\"role\":\"tooltip\"},\"layout\":{\"scrollWidth\":1440,\"clientWidth\":1440}}"
+    },
+    {
+      "name": "1440-light: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440-light/detail: 详情 7 天条存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-light/detail: 只有 1 个浮层，内容与卡片一致",
+      "ok": true,
+      "detail": "text=12/05 06:00–12:00 在线 83.3% · 5 个采样 count=1"
+    },
+    {
+      "name": "1440-light/detail: 浮层在视口内且不被详情卡裁切",
+      "ok": true,
+      "detail": "{\"tooltip\":{\"left\":1008.63,\"top\":438.67,\"right\":1157.2,\"bottom\":487.05,\"width\":148.58,\"height\":48.38,\"text\":\"12/05 06:00–12:00 在线 83.3% · 5 个采样\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[255,255,255,255],\"popover\":[255,255,255,255],\"role\":\"tooltip\"},\"viewport\":{\"width\":1440,\"height\":900}}"
+    },
+    {
+      "name": "1440-light/detail: aria-label 完整、无原生 title",
+      "ok": true,
+      "detail": "{\"left\":1069.75,\"top\":492.67,\"right\":1096.5,\"bottom\":498.67,\"width\":26.75,\"height\":6,\"ariaLabel\":\"12/05 06:00–12:00 · 在线 83.3%\",\"tabIndex\":0,\"title\":null}"
+    },
+    {
+      "name": "1440-light/detail: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"scrollWidth\":1440,\"clientWidth\":1440}"
+    },
+    {
+      "name": "1440-light/detail: 无数据段显示时段 + 无数据",
+      "ok": true,
+      "detail": "text=12/02 06:00–12:00 无数据"
+    },
+    {
+      "name": "1440-light/detail: Esc 关闭浮层",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-light/detail: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440-dark: 页面只有一张卡的 28 格点阵",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-dark: 未悬停时没有浮层",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-dark: 浮层只有 1 个",
+      "ok": true,
+      "detail": "count=1"
+    },
+    {
+      "name": "1440-dark: 浮层内容是时段 + 在线 83.3%",
+      "ok": true,
+      "detail": "text=12/05 06:00–12:00 在线 83.3% · 5 个采样"
+    },
+    {
+      "name": "1440-dark: 83.3% 段带 5 个采样",
+      "ok": true,
+      "detail": "text=12/05 06:00–12:00 在线 83.3% · 5 个采样"
+    },
+    {
+      "name": "1440-dark: 浮层是 tooltip 角色、portal 到 body、fixed 定位",
+      "ok": true,
+      "detail": "{\"left\":169.61,\"top\":593.39,\"right\":318.19,\"bottom\":641.77,\"width\":148.58,\"height\":48.38,\"text\":\"12/05 06:00–12:00 在线 83.3% · 5 个采样\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[21,21,23,255],\"popover\":[21,21,23,255],\"role\":\"tooltip\"}"
+    },
+    {
+      "name": "1440-dark: 浮层不被卡片 overflow-hidden 裁切（z-index 50）",
+      "ok": true,
+      "detail": "{\"left\":169.61,\"top\":593.39,\"right\":318.19,\"bottom\":641.77,\"width\":148.58,\"height\":48.38,\"text\":\"12/05 06:00–12:00 在线 83.3% · 5 个采样\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[21,21,23,255],\"popover\":[21,21,23,255],\"role\":\"tooltip\"}"
+    },
+    {
+      "name": "1440-dark: 浮层沿用 popover 底 / border / 12px",
+      "ok": true,
+      "detail": "{\"background\":[21,21,23,255],\"popover\":[21,21,23,255],\"fontSize\":\"12px\",\"border\":\"1px\"}"
+    },
+    {
+      "name": "1440-dark: 浮层在格子正上方或正下方",
+      "ok": true,
+      "detail": "{\"side\":\"top\",\"tooltip\":{\"left\":169.61,\"top\":593.39,\"right\":318.19,\"bottom\":641.77,\"width\":148.58,\"height\":48.38,\"text\":\"12/05 06:00–12:00 在线 83.3% · 5 个采样\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[21,21,23,255],\"popover\":[21,21,23,255],\"role\":\"tooltip\"},\"cell\":{\"left\":239.45,\"top\":647.39,\"right\":248.78,\"bottom\":653.39,\"width\":9.33,\"height\":6,\"ariaLabel\":\"12/05 06:00–12:00 · 在线 83.3%\",\"tabIndex\":0,\"title\":null}}"
+    },
+    {
+      "name": "1440-dark: 浮层完全在视口内（左右各留 8px）",
+      "ok": true,
+      "detail": "{\"tooltip\":{\"left\":169.61,\"top\":593.39,\"right\":318.19,\"bottom\":641.77,\"width\":148.58,\"height\":48.38,\"text\":\"12/05 06:00–12:00 在线 83.3% · 5 个采样\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[21,21,23,255],\"popover\":[21,21,23,255],\"role\":\"tooltip\"},\"viewport\":{\"width\":1440,\"height\":900}}"
+    },
+    {
+      "name": "1440-dark: 390 / 1440 下没有横向溢出",
+      "ok": true,
+      "detail": "{\"scrollWidth\":1440,\"clientWidth\":1440}"
+    },
+    {
+      "name": "1440-dark: aria-label = 时段 + 在线 83.3%，且没有原生 title",
+      "ok": true,
+      "detail": "{\"left\":239.45,\"top\":647.39,\"right\":248.78,\"bottom\":653.39,\"width\":9.33,\"height\":6,\"ariaLabel\":\"12/05 06:00–12:00 · 在线 83.3%\",\"tabIndex\":0,\"title\":null}"
+    },
+    {
+      "name": "1440-dark: 无数据段标题仍是时段，内容是「无数据」",
+      "ok": true,
+      "detail": "text=12/02 06:00–12:00 无数据"
+    },
+    {
+      "name": "1440-dark: 无数据段浮层也只有 1 个、不溢出视口",
+      "ok": true,
+      "detail": "{\"count\":1,\"present\":true,\"viewport\":{\"width\":1440,\"height\":900},\"cell\":{\"left\":112.59,\"top\":647.39,\"right\":121.92,\"bottom\":653.39,\"width\":9.33,\"height\":6,\"ariaLabel\":\"12/02 06:00–12:00 · 无数据\",\"tabIndex\":0,\"title\":null},\"tooltip\":{\"left\":53.75,\"top\":593.39,\"right\":181.14,\"bottom\":641.77,\"width\":127.39,\"height\":48.38,\"text\":\"12/02 06:00–12:00 无数据\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[21,21,23,255],\"popover\":[21,21,23,255],\"role\":\"tooltip\"},\"layout\":{\"scrollWidth\":1440,\"clientWidth\":1440}}"
+    },
+    {
+      "name": "1440-dark: 键盘聚焦也打开同一个浮层",
+      "ok": true,
+      "detail": "{\"left\":169.61,\"top\":593.39,\"right\":318.19,\"bottom\":641.77,\"width\":148.58,\"height\":48.38,\"text\":\"12/05 06:00–12:00 在线 83.3% · 5 个采样\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[21,21,23,255],\"popover\":[21,21,23,255],\"role\":\"tooltip\"}"
+    },
+    {
+      "name": "1440-dark: Esc 关闭浮层且焦点仍在格子上",
+      "ok": true,
+      "detail": "{\"tooltips\":0,\"stillFocused\":true}"
+    },
+    {
+      "name": "1440-dark: 整段缺失的格子显示「无数据」",
+      "ok": true,
+      "detail": "{\"count\":1,\"present\":true,\"viewport\":{\"width\":1440,\"height\":900},\"cell\":{\"left\":70.31,\"top\":647.39,\"right\":79.64,\"bottom\":653.39,\"width\":9.33,\"height\":6,\"ariaLabel\":\"无数据\",\"tabIndex\":0,\"title\":null},\"tooltip\":{\"left\":41.97,\"top\":611.39,\"right\":107.97,\"bottom\":641.58,\"width\":66,\"height\":30.19,\"text\":\"无数据\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[21,21,23,255],\"popover\":[21,21,23,255],\"role\":\"tooltip\"},\"layout\":{\"scrollWidth\":1440,\"clientWidth\":1440}}"
+    },
+    {
+      "name": "1440-dark: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440-dark/detail: 详情 7 天条存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-dark/detail: 只有 1 个浮层，内容与卡片一致",
+      "ok": true,
+      "detail": "text=12/05 06:00–12:00 在线 83.3% · 5 个采样 count=1"
+    },
+    {
+      "name": "1440-dark/detail: 浮层在视口内且不被详情卡裁切",
+      "ok": true,
+      "detail": "{\"tooltip\":{\"left\":1008.63,\"top\":438.67,\"right\":1157.2,\"bottom\":487.05,\"width\":148.58,\"height\":48.38,\"text\":\"12/05 06:00–12:00 在线 83.3% · 5 个采样\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[21,21,23,255],\"popover\":[21,21,23,255],\"role\":\"tooltip\"},\"viewport\":{\"width\":1440,\"height\":900}}"
+    },
+    {
+      "name": "1440-dark/detail: aria-label 完整、无原生 title",
+      "ok": true,
+      "detail": "{\"left\":1069.75,\"top\":492.67,\"right\":1096.5,\"bottom\":498.67,\"width\":26.75,\"height\":6,\"ariaLabel\":\"12/05 06:00–12:00 · 在线 83.3%\",\"tabIndex\":0,\"title\":null}"
+    },
+    {
+      "name": "1440-dark/detail: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"scrollWidth\":1440,\"clientWidth\":1440}"
+    },
+    {
+      "name": "1440-dark/detail: 无数据段显示时段 + 无数据",
+      "ok": true,
+      "detail": "text=12/02 06:00–12:00 无数据"
+    },
+    {
+      "name": "1440-dark/detail: Esc 关闭浮层",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-dark/detail: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390-light: 页面只有一张卡的 28 格点阵",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-light: 未悬停时没有浮层",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-light: 浮层只有 1 个",
+      "ok": true,
+      "detail": "count=1"
+    },
+    {
+      "name": "390-light: 浮层内容是时段 + 在线 83.3%",
+      "ok": true,
+      "detail": "text=12/05 06:00–12:00 在线 83.3% · 5 个采样"
+    },
+    {
+      "name": "390-light: 83.3% 段带 5 个采样",
+      "ok": true,
+      "detail": "text=12/05 06:00–12:00 在线 83.3% · 5 个采样"
+    },
+    {
+      "name": "390-light: 浮层是 tooltip 角色、portal 到 body、fixed 定位",
+      "ok": true,
+      "detail": "{\"left\":161.61,\"top\":728.39,\"right\":310.19,\"bottom\":776.77,\"width\":148.58,\"height\":48.38,\"text\":\"12/05 06:00–12:00 在线 83.3% · 5 个采样\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[255,255,255,255],\"popover\":[255,255,255,255],\"role\":\"tooltip\"}"
+    },
+    {
+      "name": "390-light: 浮层不被卡片 overflow-hidden 裁切（z-index 50）",
+      "ok": true,
+      "detail": "{\"left\":161.61,\"top\":728.39,\"right\":310.19,\"bottom\":776.77,\"width\":148.58,\"height\":48.38,\"text\":\"12/05 06:00–12:00 在线 83.3% · 5 个采样\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[255,255,255,255],\"popover\":[255,255,255,255],\"role\":\"tooltip\"}"
+    },
+    {
+      "name": "390-light: 浮层沿用 popover 底 / border / 12px",
+      "ok": true,
+      "detail": "{\"background\":[255,255,255,255],\"popover\":[255,255,255,255],\"fontSize\":\"12px\",\"border\":\"1px\"}"
+    },
+    {
+      "name": "390-light: 浮层在格子正上方或正下方",
+      "ok": true,
+      "detail": "{\"side\":\"top\",\"tooltip\":{\"left\":161.61,\"top\":728.39,\"right\":310.19,\"bottom\":776.77,\"width\":148.58,\"height\":48.38,\"text\":\"12/05 06:00–12:00 在线 83.3% · 5 个采样\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[255,255,255,255],\"popover\":[255,255,255,255],\"role\":\"tooltip\"},\"cell\":{\"left\":230.88,\"top\":782.39,\"right\":241.34,\"bottom\":788.39,\"width\":10.47,\"height\":6,\"ariaLabel\":\"12/05 06:00–12:00 · 在线 83.3%\",\"tabIndex\":0,\"title\":null}}"
+    },
+    {
+      "name": "390-light: 浮层完全在视口内（左右各留 8px）",
+      "ok": true,
+      "detail": "{\"tooltip\":{\"left\":161.61,\"top\":728.39,\"right\":310.19,\"bottom\":776.77,\"width\":148.58,\"height\":48.38,\"text\":\"12/05 06:00–12:00 在线 83.3% · 5 个采样\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[255,255,255,255],\"popover\":[255,255,255,255],\"role\":\"tooltip\"},\"viewport\":{\"width\":390,\"height\":844}}"
+    },
+    {
+      "name": "390-light: 390 / 1440 下没有横向溢出",
+      "ok": true,
+      "detail": "{\"scrollWidth\":390,\"clientWidth\":390}"
+    },
+    {
+      "name": "390-light: aria-label = 时段 + 在线 83.3%，且没有原生 title",
+      "ok": true,
+      "detail": "{\"left\":230.88,\"top\":782.39,\"right\":241.34,\"bottom\":788.39,\"width\":10.47,\"height\":6,\"ariaLabel\":\"12/05 06:00–12:00 · 在线 83.3%\",\"tabIndex\":0,\"title\":null}"
+    },
+    {
+      "name": "390-light: 无数据段标题仍是时段，内容是「无数据」",
+      "ok": true,
+      "detail": "text=12/02 06:00–12:00 无数据"
+    },
+    {
+      "name": "390-light: 无数据段浮层也只有 1 个、不溢出视口",
+      "ok": true,
+      "detail": "{\"count\":1,\"present\":true,\"viewport\":{\"width\":390,\"height\":844},\"cell\":{\"left\":90.3,\"top\":782.39,\"right\":100.77,\"bottom\":788.39,\"width\":10.47,\"height\":6,\"ariaLabel\":\"12/02 06:00–12:00 · 无数据\",\"tabIndex\":0,\"title\":null},\"tooltip\":{\"left\":32.03,\"top\":728.39,\"right\":159.42,\"bottom\":776.77,\"width\":127.39,\"height\":48.38,\"text\":\"12/02 06:00–12:00 无数据\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[255,255,255,255],\"popover\":[255,255,255,255],\"role\":\"tooltip\"},\"layout\":{\"scrollWidth\":390,\"clientWidth\":390}}"
+    },
+    {
+      "name": "390-light: 键盘聚焦也打开同一个浮层",
+      "ok": true,
+      "detail": "{\"left\":161.61,\"top\":728.39,\"right\":310.19,\"bottom\":776.77,\"width\":148.58,\"height\":48.38,\"text\":\"12/05 06:00–12:00 在线 83.3% · 5 个采样\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[255,255,255,255],\"popover\":[255,255,255,255],\"role\":\"tooltip\"}"
+    },
+    {
+      "name": "390-light: Esc 关闭浮层且焦点仍在格子上",
+      "ok": true,
+      "detail": "{\"tooltips\":0,\"stillFocused\":true}"
+    },
+    {
+      "name": "390-light: 整段缺失的格子显示「无数据」",
+      "ok": true,
+      "detail": "{\"count\":1,\"present\":true,\"viewport\":{\"width\":390,\"height\":844},\"cell\":{\"left\":43.45,\"top\":782.39,\"right\":53.92,\"bottom\":788.39,\"width\":10.47,\"height\":6,\"ariaLabel\":\"无数据\",\"tabIndex\":0,\"title\":null},\"tooltip\":{\"left\":15.69,\"top\":746.39,\"right\":81.69,\"bottom\":776.58,\"width\":66,\"height\":30.19,\"text\":\"无数据\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[255,255,255,255],\"popover\":[255,255,255,255],\"role\":\"tooltip\"},\"layout\":{\"scrollWidth\":390,\"clientWidth\":390}}"
+    },
+    {
+      "name": "390-light: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390-light/detail: 详情 7 天条存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-light/detail: 只有 1 个浮层，内容与卡片一致",
+      "ok": true,
+      "detail": "text=12/05 06:00–12:00 在线 83.3% · 5 个采样 count=1"
+    },
+    {
+      "name": "390-light/detail: 浮层在视口内且不被详情卡裁切",
+      "ok": true,
+      "detail": "{\"tooltip\":{\"left\":196.86,\"top\":783.56,\"right\":345.44,\"bottom\":831.94,\"width\":148.58,\"height\":48.38,\"text\":\"12/05 06:00–12:00 在线 83.3% · 5 个采样\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[255,255,255,255],\"popover\":[255,255,255,255],\"role\":\"tooltip\"},\"viewport\":{\"width\":390,\"height\":844}}"
+    },
+    {
+      "name": "390-light/detail: aria-label 完整、无原生 title",
+      "ok": true,
+      "detail": "{\"left\":267.81,\"top\":837.56,\"right\":274.92,\"bottom\":843.56,\"width\":7.11,\"height\":6,\"ariaLabel\":\"12/05 06:00–12:00 · 在线 83.3%\",\"tabIndex\":0,\"title\":null}"
+    },
+    {
+      "name": "390-light/detail: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"scrollWidth\":390,\"clientWidth\":390}"
+    },
+    {
+      "name": "390-light/detail: 无数据段显示时段 + 无数据",
+      "ok": true,
+      "detail": "text=12/02 06:00–12:00 无数据"
+    },
+    {
+      "name": "390-light/detail: Esc 关闭浮层",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-light/detail: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390-dark: 页面只有一张卡的 28 格点阵",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-dark: 未悬停时没有浮层",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-dark: 浮层只有 1 个",
+      "ok": true,
+      "detail": "count=1"
+    },
+    {
+      "name": "390-dark: 浮层内容是时段 + 在线 83.3%",
+      "ok": true,
+      "detail": "text=12/05 06:00–12:00 在线 83.3% · 5 个采样"
+    },
+    {
+      "name": "390-dark: 83.3% 段带 5 个采样",
+      "ok": true,
+      "detail": "text=12/05 06:00–12:00 在线 83.3% · 5 个采样"
+    },
+    {
+      "name": "390-dark: 浮层是 tooltip 角色、portal 到 body、fixed 定位",
+      "ok": true,
+      "detail": "{\"left\":161.61,\"top\":728.39,\"right\":310.19,\"bottom\":776.77,\"width\":148.58,\"height\":48.38,\"text\":\"12/05 06:00–12:00 在线 83.3% · 5 个采样\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[21,21,23,255],\"popover\":[21,21,23,255],\"role\":\"tooltip\"}"
+    },
+    {
+      "name": "390-dark: 浮层不被卡片 overflow-hidden 裁切（z-index 50）",
+      "ok": true,
+      "detail": "{\"left\":161.61,\"top\":728.39,\"right\":310.19,\"bottom\":776.77,\"width\":148.58,\"height\":48.38,\"text\":\"12/05 06:00–12:00 在线 83.3% · 5 个采样\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[21,21,23,255],\"popover\":[21,21,23,255],\"role\":\"tooltip\"}"
+    },
+    {
+      "name": "390-dark: 浮层沿用 popover 底 / border / 12px",
+      "ok": true,
+      "detail": "{\"background\":[21,21,23,255],\"popover\":[21,21,23,255],\"fontSize\":\"12px\",\"border\":\"1px\"}"
+    },
+    {
+      "name": "390-dark: 浮层在格子正上方或正下方",
+      "ok": true,
+      "detail": "{\"side\":\"top\",\"tooltip\":{\"left\":161.61,\"top\":728.39,\"right\":310.19,\"bottom\":776.77,\"width\":148.58,\"height\":48.38,\"text\":\"12/05 06:00–12:00 在线 83.3% · 5 个采样\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[21,21,23,255],\"popover\":[21,21,23,255],\"role\":\"tooltip\"},\"cell\":{\"left\":230.88,\"top\":782.39,\"right\":241.34,\"bottom\":788.39,\"width\":10.47,\"height\":6,\"ariaLabel\":\"12/05 06:00–12:00 · 在线 83.3%\",\"tabIndex\":0,\"title\":null}}"
+    },
+    {
+      "name": "390-dark: 浮层完全在视口内（左右各留 8px）",
+      "ok": true,
+      "detail": "{\"tooltip\":{\"left\":161.61,\"top\":728.39,\"right\":310.19,\"bottom\":776.77,\"width\":148.58,\"height\":48.38,\"text\":\"12/05 06:00–12:00 在线 83.3% · 5 个采样\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[21,21,23,255],\"popover\":[21,21,23,255],\"role\":\"tooltip\"},\"viewport\":{\"width\":390,\"height\":844}}"
+    },
+    {
+      "name": "390-dark: 390 / 1440 下没有横向溢出",
+      "ok": true,
+      "detail": "{\"scrollWidth\":390,\"clientWidth\":390}"
+    },
+    {
+      "name": "390-dark: aria-label = 时段 + 在线 83.3%，且没有原生 title",
+      "ok": true,
+      "detail": "{\"left\":230.88,\"top\":782.39,\"right\":241.34,\"bottom\":788.39,\"width\":10.47,\"height\":6,\"ariaLabel\":\"12/05 06:00–12:00 · 在线 83.3%\",\"tabIndex\":0,\"title\":null}"
+    },
+    {
+      "name": "390-dark: 无数据段标题仍是时段，内容是「无数据」",
+      "ok": true,
+      "detail": "text=12/02 06:00–12:00 无数据"
+    },
+    {
+      "name": "390-dark: 无数据段浮层也只有 1 个、不溢出视口",
+      "ok": true,
+      "detail": "{\"count\":1,\"present\":true,\"viewport\":{\"width\":390,\"height\":844},\"cell\":{\"left\":90.3,\"top\":782.39,\"right\":100.77,\"bottom\":788.39,\"width\":10.47,\"height\":6,\"ariaLabel\":\"12/02 06:00–12:00 · 无数据\",\"tabIndex\":0,\"title\":null},\"tooltip\":{\"left\":32.03,\"top\":728.39,\"right\":159.42,\"bottom\":776.77,\"width\":127.39,\"height\":48.38,\"text\":\"12/02 06:00–12:00 无数据\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[21,21,23,255],\"popover\":[21,21,23,255],\"role\":\"tooltip\"},\"layout\":{\"scrollWidth\":390,\"clientWidth\":390}}"
+    },
+    {
+      "name": "390-dark: 键盘聚焦也打开同一个浮层",
+      "ok": true,
+      "detail": "{\"left\":161.61,\"top\":728.39,\"right\":310.19,\"bottom\":776.77,\"width\":148.58,\"height\":48.38,\"text\":\"12/05 06:00–12:00 在线 83.3% · 5 个采样\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[21,21,23,255],\"popover\":[21,21,23,255],\"role\":\"tooltip\"}"
+    },
+    {
+      "name": "390-dark: Esc 关闭浮层且焦点仍在格子上",
+      "ok": true,
+      "detail": "{\"tooltips\":0,\"stillFocused\":true}"
+    },
+    {
+      "name": "390-dark: 整段缺失的格子显示「无数据」",
+      "ok": true,
+      "detail": "{\"count\":1,\"present\":true,\"viewport\":{\"width\":390,\"height\":844},\"cell\":{\"left\":43.45,\"top\":782.39,\"right\":53.92,\"bottom\":788.39,\"width\":10.47,\"height\":6,\"ariaLabel\":\"无数据\",\"tabIndex\":0,\"title\":null},\"tooltip\":{\"left\":15.69,\"top\":746.39,\"right\":81.69,\"bottom\":776.58,\"width\":66,\"height\":30.19,\"text\":\"无数据\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[21,21,23,255],\"popover\":[21,21,23,255],\"role\":\"tooltip\"},\"layout\":{\"scrollWidth\":390,\"clientWidth\":390}}"
+    },
+    {
+      "name": "390-dark: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390-dark/detail: 详情 7 天条存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-dark/detail: 只有 1 个浮层，内容与卡片一致",
+      "ok": true,
+      "detail": "text=12/05 06:00–12:00 在线 83.3% · 5 个采样 count=1"
+    },
+    {
+      "name": "390-dark/detail: 浮层在视口内且不被详情卡裁切",
+      "ok": true,
+      "detail": "{\"tooltip\":{\"left\":196.86,\"top\":783.56,\"right\":345.44,\"bottom\":831.94,\"width\":148.58,\"height\":48.38,\"text\":\"12/05 06:00–12:00 在线 83.3% · 5 个采样\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[21,21,23,255],\"popover\":[21,21,23,255],\"role\":\"tooltip\"},\"viewport\":{\"width\":390,\"height\":844}}"
+    },
+    {
+      "name": "390-dark/detail: aria-label 完整、无原生 title",
+      "ok": true,
+      "detail": "{\"left\":267.81,\"top\":837.56,\"right\":274.92,\"bottom\":843.56,\"width\":7.11,\"height\":6,\"ariaLabel\":\"12/05 06:00–12:00 · 在线 83.3%\",\"tabIndex\":0,\"title\":null}"
+    },
+    {
+      "name": "390-dark/detail: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"scrollWidth\":390,\"clientWidth\":390}"
+    },
+    {
+      "name": "390-dark/detail: 无数据段显示时段 + 无数据",
+      "ok": true,
+      "detail": "text=12/02 06:00–12:00 无数据"
+    },
+    {
+      "name": "390-dark/detail: Esc 关闭浮层",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-dark/detail: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390-light-en: 页面只有一张卡的 28 格点阵",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-light-en: 未悬停时没有浮层",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-light-en: 浮层只有 1 个",
+      "ok": true,
+      "detail": "count=1"
+    },
+    {
+      "name": "390-light-en: 浮层内容是时段 + 在线 83.3%",
+      "ok": true,
+      "detail": "text=12/05 06:00–12:00 83.3% online · 5 samples"
+    },
+    {
+      "name": "390-light-en: 83.3% 段带 5 个采样",
+      "ok": true,
+      "detail": "text=12/05 06:00–12:00 83.3% online · 5 samples"
+    },
+    {
+      "name": "390-light-en: 浮层是 tooltip 角色、portal 到 body、fixed 定位",
+      "ok": true,
+      "detail": "{\"left\":152.11,\"top\":728.39,\"right\":320.11,\"bottom\":776.77,\"width\":168,\"height\":48.38,\"text\":\"12/05 06:00–12:00 83.3% online · 5 samples\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[255,255,255,255],\"popover\":[255,255,255,255],\"role\":\"tooltip\"}"
+    },
+    {
+      "name": "390-light-en: 浮层不被卡片 overflow-hidden 裁切（z-index 50）",
+      "ok": true,
+      "detail": "{\"left\":152.11,\"top\":728.39,\"right\":320.11,\"bottom\":776.77,\"width\":168,\"height\":48.38,\"text\":\"12/05 06:00–12:00 83.3% online · 5 samples\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[255,255,255,255],\"popover\":[255,255,255,255],\"role\":\"tooltip\"}"
+    },
+    {
+      "name": "390-light-en: 浮层沿用 popover 底 / border / 12px",
+      "ok": true,
+      "detail": "{\"background\":[255,255,255,255],\"popover\":[255,255,255,255],\"fontSize\":\"12px\",\"border\":\"1px\"}"
+    },
+    {
+      "name": "390-light-en: 浮层在格子正上方或正下方",
+      "ok": true,
+      "detail": "{\"side\":\"top\",\"tooltip\":{\"left\":152.11,\"top\":728.39,\"right\":320.11,\"bottom\":776.77,\"width\":168,\"height\":48.38,\"text\":\"12/05 06:00–12:00 83.3% online · 5 samples\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[255,255,255,255],\"popover\":[255,255,255,255],\"role\":\"tooltip\"},\"cell\":{\"left\":230.88,\"top\":782.39,\"right\":241.34,\"bottom\":788.39,\"width\":10.47,\"height\":6,\"ariaLabel\":\"12/05 06:00–12:00 · 83.3% online\",\"tabIndex\":0,\"title\":null}}"
+    },
+    {
+      "name": "390-light-en: 浮层完全在视口内（左右各留 8px）",
+      "ok": true,
+      "detail": "{\"tooltip\":{\"left\":152.11,\"top\":728.39,\"right\":320.11,\"bottom\":776.77,\"width\":168,\"height\":48.38,\"text\":\"12/05 06:00–12:00 83.3% online · 5 samples\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[255,255,255,255],\"popover\":[255,255,255,255],\"role\":\"tooltip\"},\"viewport\":{\"width\":390,\"height\":844}}"
+    },
+    {
+      "name": "390-light-en: 390 / 1440 下没有横向溢出",
+      "ok": true,
+      "detail": "{\"scrollWidth\":390,\"clientWidth\":390}"
+    },
+    {
+      "name": "390-light-en: aria-label = 时段 + 在线 83.3%，且没有原生 title",
+      "ok": true,
+      "detail": "{\"left\":230.88,\"top\":782.39,\"right\":241.34,\"bottom\":788.39,\"width\":10.47,\"height\":6,\"ariaLabel\":\"12/05 06:00–12:00 · 83.3% online\",\"tabIndex\":0,\"title\":null}"
+    },
+    {
+      "name": "390-light-en: 无数据段标题仍是时段，内容是「无数据」",
+      "ok": true,
+      "detail": "text=12/02 06:00–12:00 No data"
+    },
+    {
+      "name": "390-light-en: 无数据段浮层也只有 1 个、不溢出视口",
+      "ok": true,
+      "detail": "{\"count\":1,\"present\":true,\"viewport\":{\"width\":390,\"height\":844},\"cell\":{\"left\":90.3,\"top\":782.39,\"right\":100.77,\"bottom\":788.39,\"width\":10.47,\"height\":6,\"ariaLabel\":\"12/02 06:00–12:00 · no data\",\"tabIndex\":0,\"title\":null},\"tooltip\":{\"left\":32.03,\"top\":728.39,\"right\":159.42,\"bottom\":776.77,\"width\":127.39,\"height\":48.38,\"text\":\"12/02 06:00–12:00 No data\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[255,255,255,255],\"popover\":[255,255,255,255],\"role\":\"tooltip\"},\"layout\":{\"scrollWidth\":390,\"clientWidth\":390}}"
+    },
+    {
+      "name": "390-light-en: 键盘聚焦也打开同一个浮层",
+      "ok": true,
+      "detail": "{\"left\":152.11,\"top\":728.39,\"right\":320.11,\"bottom\":776.77,\"width\":168,\"height\":48.38,\"text\":\"12/05 06:00–12:00 83.3% online · 5 samples\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[255,255,255,255],\"popover\":[255,255,255,255],\"role\":\"tooltip\"}"
+    },
+    {
+      "name": "390-light-en: Esc 关闭浮层且焦点仍在格子上",
+      "ok": true,
+      "detail": "{\"tooltips\":0,\"stillFocused\":true}"
+    },
+    {
+      "name": "390-light-en: 整段缺失的格子显示「无数据」",
+      "ok": true,
+      "detail": "{\"count\":1,\"present\":true,\"viewport\":{\"width\":390,\"height\":844},\"cell\":{\"left\":43.45,\"top\":782.39,\"right\":53.92,\"bottom\":788.39,\"width\":10.47,\"height\":6,\"ariaLabel\":\"No data\",\"tabIndex\":0,\"title\":null},\"tooltip\":{\"left\":12.19,\"top\":746.39,\"right\":85.09,\"bottom\":776.58,\"width\":72.91,\"height\":30.19,\"text\":\"No data\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[255,255,255,255],\"popover\":[255,255,255,255],\"role\":\"tooltip\"},\"layout\":{\"scrollWidth\":390,\"clientWidth\":390}}"
+    },
+    {
+      "name": "390-light-en: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390-light-en/detail: 详情 7 天条存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-light-en/detail: 只有 1 个浮层，内容与卡片一致",
+      "ok": true,
+      "detail": "text=12/05 06:00–12:00 83.3% online · 5 samples count=1"
+    },
+    {
+      "name": "390-light-en/detail: 浮层在视口内且不被详情卡裁切",
+      "ok": true,
+      "detail": "{\"tooltip\":{\"left\":152.11,\"top\":397.36,\"right\":320.11,\"bottom\":445.73,\"width\":168,\"height\":48.38,\"text\":\"12/05 06:00–12:00 83.3% online · 5 samples\",\"side\":\"top\",\"parentIsBody\":true,\"position\":\"fixed\",\"zIndex\":\"50\",\"fontSize\":\"12px\",\"borderRadius\":\"9.6px\",\"borderWidth\":\"1px\",\"pointerEvents\":\"none\",\"background\":[255,255,255,255],\"popover\":[255,255,255,255],\"role\":\"tooltip\"},\"viewport\":{\"width\":390,\"height\":844}}"
+    },
+    {
+      "name": "390-light-en/detail: aria-label 完整、无原生 title",
+      "ok": true,
+      "detail": "{\"left\":230.88,\"top\":451.36,\"right\":241.34,\"bottom\":457.36,\"width\":10.47,\"height\":6,\"ariaLabel\":\"12/05 06:00–12:00 · 83.3% online\",\"tabIndex\":0,\"title\":null}"
+    },
+    {
+      "name": "390-light-en/detail: 没有横向溢出",
+      "ok": true,
+      "detail": "{\"scrollWidth\":390,\"clientWidth\":390}"
+    },
+    {
+      "name": "390-light-en/detail: 无数据段显示时段 + 无数据",
+      "ok": true,
+      "detail": "text=12/02 06:00–12:00 No data"
+    },
+    {
+      "name": "390-light-en/detail: Esc 关闭浮层",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-light-en/detail: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "metrics": {
+    "card-1440-light": {
+      "count": 1,
+      "present": true,
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "cell": {
+        "left": 239.45,
+        "top": 647.39,
+        "right": 248.78,
+        "bottom": 653.39,
+        "width": 9.33,
+        "height": 6,
+        "ariaLabel": "12/05 06:00–12:00 · 在线 83.3%",
+        "tabIndex": 0,
+        "title": null
+      },
+      "tooltip": {
+        "left": 169.61,
+        "top": 593.39,
+        "right": 318.19,
+        "bottom": 641.77,
+        "width": 148.58,
+        "height": 48.38,
+        "text": "12/05 06:00–12:00 在线 83.3% · 5 个采样",
+        "side": "top",
+        "parentIsBody": true,
+        "position": "fixed",
+        "zIndex": "50",
+        "fontSize": "12px",
+        "borderRadius": "9.6px",
+        "borderWidth": "1px",
+        "pointerEvents": "none",
+        "background": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "popover": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "role": "tooltip"
+      },
+      "layout": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440
+      }
+    },
+    "card-nodata-1440-light": {
+      "count": 1,
+      "present": true,
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "cell": {
+        "left": 112.59,
+        "top": 647.39,
+        "right": 121.92,
+        "bottom": 653.39,
+        "width": 9.33,
+        "height": 6,
+        "ariaLabel": "12/02 06:00–12:00 · 无数据",
+        "tabIndex": 0,
+        "title": null
+      },
+      "tooltip": {
+        "left": 53.75,
+        "top": 593.39,
+        "right": 181.14,
+        "bottom": 641.77,
+        "width": 127.39,
+        "height": 48.38,
+        "text": "12/02 06:00–12:00 无数据",
+        "side": "top",
+        "parentIsBody": true,
+        "position": "fixed",
+        "zIndex": "50",
+        "fontSize": "12px",
+        "borderRadius": "9.6px",
+        "borderWidth": "1px",
+        "pointerEvents": "none",
+        "background": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "popover": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "role": "tooltip"
+      },
+      "layout": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440
+      }
+    },
+    "detail-1440-light": {
+      "count": 1,
+      "present": true,
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "cell": {
+        "left": 1069.75,
+        "top": 492.67,
+        "right": 1096.5,
+        "bottom": 498.67,
+        "width": 26.75,
+        "height": 6,
+        "ariaLabel": "12/05 06:00–12:00 · 在线 83.3%",
+        "tabIndex": 0,
+        "title": null
+      },
+      "tooltip": {
+        "left": 1008.63,
+        "top": 438.67,
+        "right": 1157.2,
+        "bottom": 487.05,
+        "width": 148.58,
+        "height": 48.38,
+        "text": "12/05 06:00–12:00 在线 83.3% · 5 个采样",
+        "side": "top",
+        "parentIsBody": true,
+        "position": "fixed",
+        "zIndex": "50",
+        "fontSize": "12px",
+        "borderRadius": "9.6px",
+        "borderWidth": "1px",
+        "pointerEvents": "none",
+        "background": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "popover": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "role": "tooltip"
+      },
+      "layout": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440
+      }
+    },
+    "card-1440-dark": {
+      "count": 1,
+      "present": true,
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "cell": {
+        "left": 239.45,
+        "top": 647.39,
+        "right": 248.78,
+        "bottom": 653.39,
+        "width": 9.33,
+        "height": 6,
+        "ariaLabel": "12/05 06:00–12:00 · 在线 83.3%",
+        "tabIndex": 0,
+        "title": null
+      },
+      "tooltip": {
+        "left": 169.61,
+        "top": 593.39,
+        "right": 318.19,
+        "bottom": 641.77,
+        "width": 148.58,
+        "height": 48.38,
+        "text": "12/05 06:00–12:00 在线 83.3% · 5 个采样",
+        "side": "top",
+        "parentIsBody": true,
+        "position": "fixed",
+        "zIndex": "50",
+        "fontSize": "12px",
+        "borderRadius": "9.6px",
+        "borderWidth": "1px",
+        "pointerEvents": "none",
+        "background": [
+          21,
+          21,
+          23,
+          255
+        ],
+        "popover": [
+          21,
+          21,
+          23,
+          255
+        ],
+        "role": "tooltip"
+      },
+      "layout": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440
+      }
+    },
+    "card-nodata-1440-dark": {
+      "count": 1,
+      "present": true,
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "cell": {
+        "left": 112.59,
+        "top": 647.39,
+        "right": 121.92,
+        "bottom": 653.39,
+        "width": 9.33,
+        "height": 6,
+        "ariaLabel": "12/02 06:00–12:00 · 无数据",
+        "tabIndex": 0,
+        "title": null
+      },
+      "tooltip": {
+        "left": 53.75,
+        "top": 593.39,
+        "right": 181.14,
+        "bottom": 641.77,
+        "width": 127.39,
+        "height": 48.38,
+        "text": "12/02 06:00–12:00 无数据",
+        "side": "top",
+        "parentIsBody": true,
+        "position": "fixed",
+        "zIndex": "50",
+        "fontSize": "12px",
+        "borderRadius": "9.6px",
+        "borderWidth": "1px",
+        "pointerEvents": "none",
+        "background": [
+          21,
+          21,
+          23,
+          255
+        ],
+        "popover": [
+          21,
+          21,
+          23,
+          255
+        ],
+        "role": "tooltip"
+      },
+      "layout": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440
+      }
+    },
+    "detail-1440-dark": {
+      "count": 1,
+      "present": true,
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "cell": {
+        "left": 1069.75,
+        "top": 492.67,
+        "right": 1096.5,
+        "bottom": 498.67,
+        "width": 26.75,
+        "height": 6,
+        "ariaLabel": "12/05 06:00–12:00 · 在线 83.3%",
+        "tabIndex": 0,
+        "title": null
+      },
+      "tooltip": {
+        "left": 1008.63,
+        "top": 438.67,
+        "right": 1157.2,
+        "bottom": 487.05,
+        "width": 148.58,
+        "height": 48.38,
+        "text": "12/05 06:00–12:00 在线 83.3% · 5 个采样",
+        "side": "top",
+        "parentIsBody": true,
+        "position": "fixed",
+        "zIndex": "50",
+        "fontSize": "12px",
+        "borderRadius": "9.6px",
+        "borderWidth": "1px",
+        "pointerEvents": "none",
+        "background": [
+          21,
+          21,
+          23,
+          255
+        ],
+        "popover": [
+          21,
+          21,
+          23,
+          255
+        ],
+        "role": "tooltip"
+      },
+      "layout": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440
+      }
+    },
+    "card-390-light": {
+      "count": 1,
+      "present": true,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "cell": {
+        "left": 230.88,
+        "top": 782.39,
+        "right": 241.34,
+        "bottom": 788.39,
+        "width": 10.47,
+        "height": 6,
+        "ariaLabel": "12/05 06:00–12:00 · 在线 83.3%",
+        "tabIndex": 0,
+        "title": null
+      },
+      "tooltip": {
+        "left": 161.61,
+        "top": 728.39,
+        "right": 310.19,
+        "bottom": 776.77,
+        "width": 148.58,
+        "height": 48.38,
+        "text": "12/05 06:00–12:00 在线 83.3% · 5 个采样",
+        "side": "top",
+        "parentIsBody": true,
+        "position": "fixed",
+        "zIndex": "50",
+        "fontSize": "12px",
+        "borderRadius": "9.6px",
+        "borderWidth": "1px",
+        "pointerEvents": "none",
+        "background": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "popover": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "role": "tooltip"
+      },
+      "layout": {
+        "scrollWidth": 390,
+        "clientWidth": 390
+      }
+    },
+    "card-nodata-390-light": {
+      "count": 1,
+      "present": true,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "cell": {
+        "left": 90.3,
+        "top": 782.39,
+        "right": 100.77,
+        "bottom": 788.39,
+        "width": 10.47,
+        "height": 6,
+        "ariaLabel": "12/02 06:00–12:00 · 无数据",
+        "tabIndex": 0,
+        "title": null
+      },
+      "tooltip": {
+        "left": 32.03,
+        "top": 728.39,
+        "right": 159.42,
+        "bottom": 776.77,
+        "width": 127.39,
+        "height": 48.38,
+        "text": "12/02 06:00–12:00 无数据",
+        "side": "top",
+        "parentIsBody": true,
+        "position": "fixed",
+        "zIndex": "50",
+        "fontSize": "12px",
+        "borderRadius": "9.6px",
+        "borderWidth": "1px",
+        "pointerEvents": "none",
+        "background": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "popover": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "role": "tooltip"
+      },
+      "layout": {
+        "scrollWidth": 390,
+        "clientWidth": 390
+      }
+    },
+    "detail-390-light": {
+      "count": 1,
+      "present": true,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "cell": {
+        "left": 267.81,
+        "top": 837.56,
+        "right": 274.92,
+        "bottom": 843.56,
+        "width": 7.11,
+        "height": 6,
+        "ariaLabel": "12/05 06:00–12:00 · 在线 83.3%",
+        "tabIndex": 0,
+        "title": null
+      },
+      "tooltip": {
+        "left": 196.86,
+        "top": 783.56,
+        "right": 345.44,
+        "bottom": 831.94,
+        "width": 148.58,
+        "height": 48.38,
+        "text": "12/05 06:00–12:00 在线 83.3% · 5 个采样",
+        "side": "top",
+        "parentIsBody": true,
+        "position": "fixed",
+        "zIndex": "50",
+        "fontSize": "12px",
+        "borderRadius": "9.6px",
+        "borderWidth": "1px",
+        "pointerEvents": "none",
+        "background": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "popover": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "role": "tooltip"
+      },
+      "layout": {
+        "scrollWidth": 390,
+        "clientWidth": 390
+      }
+    },
+    "card-390-dark": {
+      "count": 1,
+      "present": true,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "cell": {
+        "left": 230.88,
+        "top": 782.39,
+        "right": 241.34,
+        "bottom": 788.39,
+        "width": 10.47,
+        "height": 6,
+        "ariaLabel": "12/05 06:00–12:00 · 在线 83.3%",
+        "tabIndex": 0,
+        "title": null
+      },
+      "tooltip": {
+        "left": 161.61,
+        "top": 728.39,
+        "right": 310.19,
+        "bottom": 776.77,
+        "width": 148.58,
+        "height": 48.38,
+        "text": "12/05 06:00–12:00 在线 83.3% · 5 个采样",
+        "side": "top",
+        "parentIsBody": true,
+        "position": "fixed",
+        "zIndex": "50",
+        "fontSize": "12px",
+        "borderRadius": "9.6px",
+        "borderWidth": "1px",
+        "pointerEvents": "none",
+        "background": [
+          21,
+          21,
+          23,
+          255
+        ],
+        "popover": [
+          21,
+          21,
+          23,
+          255
+        ],
+        "role": "tooltip"
+      },
+      "layout": {
+        "scrollWidth": 390,
+        "clientWidth": 390
+      }
+    },
+    "card-nodata-390-dark": {
+      "count": 1,
+      "present": true,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "cell": {
+        "left": 90.3,
+        "top": 782.39,
+        "right": 100.77,
+        "bottom": 788.39,
+        "width": 10.47,
+        "height": 6,
+        "ariaLabel": "12/02 06:00–12:00 · 无数据",
+        "tabIndex": 0,
+        "title": null
+      },
+      "tooltip": {
+        "left": 32.03,
+        "top": 728.39,
+        "right": 159.42,
+        "bottom": 776.77,
+        "width": 127.39,
+        "height": 48.38,
+        "text": "12/02 06:00–12:00 无数据",
+        "side": "top",
+        "parentIsBody": true,
+        "position": "fixed",
+        "zIndex": "50",
+        "fontSize": "12px",
+        "borderRadius": "9.6px",
+        "borderWidth": "1px",
+        "pointerEvents": "none",
+        "background": [
+          21,
+          21,
+          23,
+          255
+        ],
+        "popover": [
+          21,
+          21,
+          23,
+          255
+        ],
+        "role": "tooltip"
+      },
+      "layout": {
+        "scrollWidth": 390,
+        "clientWidth": 390
+      }
+    },
+    "detail-390-dark": {
+      "count": 1,
+      "present": true,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "cell": {
+        "left": 267.81,
+        "top": 837.56,
+        "right": 274.92,
+        "bottom": 843.56,
+        "width": 7.11,
+        "height": 6,
+        "ariaLabel": "12/05 06:00–12:00 · 在线 83.3%",
+        "tabIndex": 0,
+        "title": null
+      },
+      "tooltip": {
+        "left": 196.86,
+        "top": 783.56,
+        "right": 345.44,
+        "bottom": 831.94,
+        "width": 148.58,
+        "height": 48.38,
+        "text": "12/05 06:00–12:00 在线 83.3% · 5 个采样",
+        "side": "top",
+        "parentIsBody": true,
+        "position": "fixed",
+        "zIndex": "50",
+        "fontSize": "12px",
+        "borderRadius": "9.6px",
+        "borderWidth": "1px",
+        "pointerEvents": "none",
+        "background": [
+          21,
+          21,
+          23,
+          255
+        ],
+        "popover": [
+          21,
+          21,
+          23,
+          255
+        ],
+        "role": "tooltip"
+      },
+      "layout": {
+        "scrollWidth": 390,
+        "clientWidth": 390
+      }
+    },
+    "card-390-light-en": {
+      "count": 1,
+      "present": true,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "cell": {
+        "left": 230.88,
+        "top": 782.39,
+        "right": 241.34,
+        "bottom": 788.39,
+        "width": 10.47,
+        "height": 6,
+        "ariaLabel": "12/05 06:00–12:00 · 83.3% online",
+        "tabIndex": 0,
+        "title": null
+      },
+      "tooltip": {
+        "left": 152.11,
+        "top": 728.39,
+        "right": 320.11,
+        "bottom": 776.77,
+        "width": 168,
+        "height": 48.38,
+        "text": "12/05 06:00–12:00 83.3% online · 5 samples",
+        "side": "top",
+        "parentIsBody": true,
+        "position": "fixed",
+        "zIndex": "50",
+        "fontSize": "12px",
+        "borderRadius": "9.6px",
+        "borderWidth": "1px",
+        "pointerEvents": "none",
+        "background": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "popover": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "role": "tooltip"
+      },
+      "layout": {
+        "scrollWidth": 390,
+        "clientWidth": 390
+      }
+    },
+    "card-nodata-390-light-en": {
+      "count": 1,
+      "present": true,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "cell": {
+        "left": 90.3,
+        "top": 782.39,
+        "right": 100.77,
+        "bottom": 788.39,
+        "width": 10.47,
+        "height": 6,
+        "ariaLabel": "12/02 06:00–12:00 · no data",
+        "tabIndex": 0,
+        "title": null
+      },
+      "tooltip": {
+        "left": 32.03,
+        "top": 728.39,
+        "right": 159.42,
+        "bottom": 776.77,
+        "width": 127.39,
+        "height": 48.38,
+        "text": "12/02 06:00–12:00 No data",
+        "side": "top",
+        "parentIsBody": true,
+        "position": "fixed",
+        "zIndex": "50",
+        "fontSize": "12px",
+        "borderRadius": "9.6px",
+        "borderWidth": "1px",
+        "pointerEvents": "none",
+        "background": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "popover": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "role": "tooltip"
+      },
+      "layout": {
+        "scrollWidth": 390,
+        "clientWidth": 390
+      }
+    },
+    "detail-390-light-en": {
+      "count": 1,
+      "present": true,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "cell": {
+        "left": 230.88,
+        "top": 451.36,
+        "right": 241.34,
+        "bottom": 457.36,
+        "width": 10.47,
+        "height": 6,
+        "ariaLabel": "12/05 06:00–12:00 · 83.3% online",
+        "tabIndex": 0,
+        "title": null
+      },
+      "tooltip": {
+        "left": 152.11,
+        "top": 397.36,
+        "right": 320.11,
+        "bottom": 445.73,
+        "width": 168,
+        "height": 48.38,
+        "text": "12/05 06:00–12:00 83.3% online · 5 samples",
+        "side": "top",
+        "parentIsBody": true,
+        "position": "fixed",
+        "zIndex": "50",
+        "fontSize": "12px",
+        "borderRadius": "9.6px",
+        "borderWidth": "1px",
+        "pointerEvents": "none",
+        "background": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "popover": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "role": "tooltip"
+      },
+      "layout": {
+        "scrollWidth": 390,
+        "clientWidth": 390
+      }
+    }
+  },
+  "errors": []
+}

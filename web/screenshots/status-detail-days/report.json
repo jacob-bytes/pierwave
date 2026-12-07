@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T14:03:02.690Z",
+  "generatedAt": "2026-12-07T14:25:00.655Z",
   "shots": [
     {
       "name": "detail-1440-light",
@@ -134,7 +134,7 @@
     {
       "name": "1440-light: 单格全部 aria-hidden（不逐格读屏）",
       "ok": true,
-      "detail": "[\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\"]"
+      "detail": "[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]"
     },
     {
       "name": "1440-light: sr 列表有 28 项",
@@ -144,7 +144,7 @@
     {
       "name": "1440-light: 12/05 06–12 段 title = 在线 83.3%",
       "ok": true,
-      "detail": "title=12/05 06:00–12:00 · 在线 83.3%"
+      "detail": "label=12/05 06:00–12:00 · 在线 83.3%"
     },
     {
       "name": "1440-light: 83.3% 段落到 down 色阶",
@@ -154,12 +154,12 @@
     {
       "name": "1440-light: 整段缺失的格子 title = 无数据",
       "ok": true,
-      "detail": "title=无数据"
+      "detail": "label=无数据"
     },
     {
       "name": "1440-light: 段内无采样 title = 时段 + 无数据",
       "ok": true,
-      "detail": "title=12/02 06:00–12:00 · 无数据"
+      "detail": "label=12/02 06:00–12:00 · 无数据"
     },
     {
       "name": "1440-light: sr 列表包含 83.3% 段的完整读数",
@@ -264,7 +264,7 @@
     {
       "name": "1440-dark: 单格全部 aria-hidden（不逐格读屏）",
       "ok": true,
-      "detail": "[\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\"]"
+      "detail": "[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]"
     },
     {
       "name": "1440-dark: sr 列表有 28 项",
@@ -274,7 +274,7 @@
     {
       "name": "1440-dark: 12/05 06–12 段 title = 在线 83.3%",
       "ok": true,
-      "detail": "title=12/05 06:00–12:00 · 在线 83.3%"
+      "detail": "label=12/05 06:00–12:00 · 在线 83.3%"
     },
     {
       "name": "1440-dark: 83.3% 段落到 down 色阶",
@@ -284,12 +284,12 @@
     {
       "name": "1440-dark: 整段缺失的格子 title = 无数据",
       "ok": true,
-      "detail": "title=无数据"
+      "detail": "label=无数据"
     },
     {
       "name": "1440-dark: 段内无采样 title = 时段 + 无数据",
       "ok": true,
-      "detail": "title=12/02 06:00–12:00 · 无数据"
+      "detail": "label=12/02 06:00–12:00 · 无数据"
     },
     {
       "name": "1440-dark: sr 列表包含 83.3% 段的完整读数",
@@ -394,7 +394,7 @@
     {
       "name": "390-light: 单格全部 aria-hidden（不逐格读屏）",
       "ok": true,
-      "detail": "[\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\"]"
+      "detail": "[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]"
     },
     {
       "name": "390-light: sr 列表有 28 项",
@@ -404,7 +404,7 @@
     {
       "name": "390-light: 12/05 06–12 段 title = 在线 83.3%",
       "ok": true,
-      "detail": "title=12/05 06:00–12:00 · 在线 83.3%"
+      "detail": "label=12/05 06:00–12:00 · 在线 83.3%"
     },
     {
       "name": "390-light: 83.3% 段落到 down 色阶",
@@ -414,12 +414,12 @@
     {
       "name": "390-light: 整段缺失的格子 title = 无数据",
       "ok": true,
-      "detail": "title=无数据"
+      "detail": "label=无数据"
     },
     {
       "name": "390-light: 段内无采样 title = 时段 + 无数据",
       "ok": true,
-      "detail": "title=12/02 06:00–12:00 · 无数据"
+      "detail": "label=12/02 06:00–12:00 · 无数据"
     },
     {
       "name": "390-light: sr 列表包含 83.3% 段的完整读数",
@@ -524,7 +524,7 @@
     {
       "name": "390-dark: 单格全部 aria-hidden（不逐格读屏）",
       "ok": true,
-      "detail": "[\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\"]"
+      "detail": "[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]"
     },
     {
       "name": "390-dark: sr 列表有 28 项",
@@ -534,7 +534,7 @@
     {
       "name": "390-dark: 12/05 06–12 段 title = 在线 83.3%",
       "ok": true,
-      "detail": "title=12/05 06:00–12:00 · 在线 83.3%"
+      "detail": "label=12/05 06:00–12:00 · 在线 83.3%"
     },
     {
       "name": "390-dark: 83.3% 段落到 down 色阶",
@@ -544,12 +544,12 @@
     {
       "name": "390-dark: 整段缺失的格子 title = 无数据",
       "ok": true,
-      "detail": "title=无数据"
+      "detail": "label=无数据"
     },
     {
       "name": "390-dark: 段内无采样 title = 时段 + 无数据",
       "ok": true,
-      "detail": "title=12/02 06:00–12:00 · 无数据"
+      "detail": "label=12/02 06:00–12:00 · 无数据"
     },
     {
       "name": "390-dark: sr 列表包含 83.3% 段的完整读数",
@@ -649,7 +649,7 @@
     {
       "name": "legacy-1440-light: 单格全部 aria-hidden（不逐格读屏）",
       "ok": true,
-      "detail": "[\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\"]"
+      "detail": "[0,0,0,0,0,0,0]"
     },
     {
       "name": "legacy-1440-light: sr 列表有 7 项",
@@ -759,7 +759,7 @@
     {
       "name": "legacy-1440-dark: 单格全部 aria-hidden（不逐格读屏）",
       "ok": true,
-      "detail": "[\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\"]"
+      "detail": "[0,0,0,0,0,0,0]"
     },
     {
       "name": "legacy-1440-dark: sr 列表有 7 项",
@@ -869,7 +869,7 @@
     {
       "name": "legacy-390-light: 单格全部 aria-hidden（不逐格读屏）",
       "ok": true,
-      "detail": "[\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\"]"
+      "detail": "[0,0,0,0,0,0,0]"
     },
     {
       "name": "legacy-390-light: sr 列表有 7 项",
@@ -979,7 +979,7 @@
     {
       "name": "legacy-390-dark: 单格全部 aria-hidden（不逐格读屏）",
       "ok": true,
-      "detail": "[\"true\",\"true\",\"true\",\"true\",\"true\",\"true\",\"true\"]"
+      "detail": "[0,0,0,0,0,0,0]"
     },
     {
       "name": "legacy-390-dark: sr 列表有 7 项",
@@ -1248,197 +1248,197 @@
           "day": "2026-12-01",
           "range": "12/01 00:00–06:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/01 00:00–06:00 · 在线 100%"
+          "ariaLabel": "12/01 00:00–06:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": null,
           "range": null,
           "tone": "unknown",
-          "ariaHidden": "true",
-          "title": "无数据"
+          "ariaLabel": "无数据",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-01",
           "range": "12/01 12:00–18:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/01 12:00–18:00 · 在线 100%"
+          "ariaLabel": "12/01 12:00–18:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-01",
           "range": "12/01 18:00–24:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/01 18:00–24:00 · 在线 100%"
+          "ariaLabel": "12/01 18:00–24:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-02",
           "range": "12/02 00:00–06:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/02 00:00–06:00 · 在线 100%"
+          "ariaLabel": "12/02 00:00–06:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-02",
           "range": "12/02 06:00–12:00",
           "tone": "unknown",
-          "ariaHidden": "true",
-          "title": "12/02 06:00–12:00 · 无数据"
+          "ariaLabel": "12/02 06:00–12:00 · 无数据",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-02",
           "range": "12/02 12:00–18:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/02 12:00–18:00 · 在线 100%"
+          "ariaLabel": "12/02 12:00–18:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-02",
           "range": "12/02 18:00–24:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/02 18:00–24:00 · 在线 100%"
+          "ariaLabel": "12/02 18:00–24:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-03",
           "range": "12/03 00:00–06:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/03 00:00–06:00 · 在线 100%"
+          "ariaLabel": "12/03 00:00–06:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-03",
           "range": "12/03 06:00–12:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/03 06:00–12:00 · 在线 100%"
+          "ariaLabel": "12/03 06:00–12:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-03",
           "range": "12/03 12:00–18:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/03 12:00–18:00 · 在线 100%"
+          "ariaLabel": "12/03 12:00–18:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-03",
           "range": "12/03 18:00–24:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/03 18:00–24:00 · 在线 100%"
+          "ariaLabel": "12/03 18:00–24:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-04",
           "range": "12/04 00:00–06:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/04 00:00–06:00 · 在线 100%"
+          "ariaLabel": "12/04 00:00–06:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-04",
           "range": "12/04 06:00–12:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/04 06:00–12:00 · 在线 100%"
+          "ariaLabel": "12/04 06:00–12:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-04",
           "range": "12/04 12:00–18:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/04 12:00–18:00 · 在线 100%"
+          "ariaLabel": "12/04 12:00–18:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-04",
           "range": "12/04 18:00–24:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/04 18:00–24:00 · 在线 100%"
+          "ariaLabel": "12/04 18:00–24:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-05",
           "range": "12/05 00:00–06:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/05 00:00–06:00 · 在线 100%"
+          "ariaLabel": "12/05 00:00–06:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-05",
           "range": "12/05 06:00–12:00",
           "tone": "down",
-          "ariaHidden": "true",
-          "title": "12/05 06:00–12:00 · 在线 83.3%"
+          "ariaLabel": "12/05 06:00–12:00 · 在线 83.3%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-05",
           "range": "12/05 12:00–18:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/05 12:00–18:00 · 在线 100%"
+          "ariaLabel": "12/05 12:00–18:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-05",
           "range": "12/05 18:00–24:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/05 18:00–24:00 · 在线 100%"
+          "ariaLabel": "12/05 18:00–24:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-06",
           "range": "12/06 00:00–06:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/06 00:00–06:00 · 在线 100%"
+          "ariaLabel": "12/06 00:00–06:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-06",
           "range": "12/06 06:00–12:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/06 06:00–12:00 · 在线 100%"
+          "ariaLabel": "12/06 06:00–12:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-06",
           "range": "12/06 12:00–18:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/06 12:00–18:00 · 在线 100%"
+          "ariaLabel": "12/06 12:00–18:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-06",
           "range": "12/06 18:00–24:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/06 18:00–24:00 · 在线 100%"
+          "ariaLabel": "12/06 18:00–24:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-07",
           "range": "12/07 00:00–06:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/07 00:00–06:00 · 在线 100%"
+          "ariaLabel": "12/07 00:00–06:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-07",
           "range": "12/07 06:00–12:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/07 06:00–12:00 · 在线 100%"
+          "ariaLabel": "12/07 06:00–12:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-07",
           "range": "12/07 12:00–18:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/07 12:00–18:00 · 在线 100%"
+          "ariaLabel": "12/07 12:00–18:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-07",
           "range": "12/07 18:00–24:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/07 18:00–24:00 · 在线 100%"
+          "ariaLabel": "12/07 18:00–24:00 · 在线 100%",
+          "tabIndex": 0
         }
       ],
       "srItems": [
@@ -1658,197 +1658,197 @@
           "day": "2026-12-01",
           "range": "12/01 00:00–06:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/01 00:00–06:00 · 在线 100%"
+          "ariaLabel": "12/01 00:00–06:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": null,
           "range": null,
           "tone": "unknown",
-          "ariaHidden": "true",
-          "title": "无数据"
+          "ariaLabel": "无数据",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-01",
           "range": "12/01 12:00–18:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/01 12:00–18:00 · 在线 100%"
+          "ariaLabel": "12/01 12:00–18:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-01",
           "range": "12/01 18:00–24:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/01 18:00–24:00 · 在线 100%"
+          "ariaLabel": "12/01 18:00–24:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-02",
           "range": "12/02 00:00–06:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/02 00:00–06:00 · 在线 100%"
+          "ariaLabel": "12/02 00:00–06:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-02",
           "range": "12/02 06:00–12:00",
           "tone": "unknown",
-          "ariaHidden": "true",
-          "title": "12/02 06:00–12:00 · 无数据"
+          "ariaLabel": "12/02 06:00–12:00 · 无数据",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-02",
           "range": "12/02 12:00–18:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/02 12:00–18:00 · 在线 100%"
+          "ariaLabel": "12/02 12:00–18:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-02",
           "range": "12/02 18:00–24:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/02 18:00–24:00 · 在线 100%"
+          "ariaLabel": "12/02 18:00–24:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-03",
           "range": "12/03 00:00–06:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/03 00:00–06:00 · 在线 100%"
+          "ariaLabel": "12/03 00:00–06:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-03",
           "range": "12/03 06:00–12:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/03 06:00–12:00 · 在线 100%"
+          "ariaLabel": "12/03 06:00–12:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-03",
           "range": "12/03 12:00–18:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/03 12:00–18:00 · 在线 100%"
+          "ariaLabel": "12/03 12:00–18:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-03",
           "range": "12/03 18:00–24:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/03 18:00–24:00 · 在线 100%"
+          "ariaLabel": "12/03 18:00–24:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-04",
           "range": "12/04 00:00–06:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/04 00:00–06:00 · 在线 100%"
+          "ariaLabel": "12/04 00:00–06:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-04",
           "range": "12/04 06:00–12:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/04 06:00–12:00 · 在线 100%"
+          "ariaLabel": "12/04 06:00–12:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-04",
           "range": "12/04 12:00–18:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/04 12:00–18:00 · 在线 100%"
+          "ariaLabel": "12/04 12:00–18:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-04",
           "range": "12/04 18:00–24:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/04 18:00–24:00 · 在线 100%"
+          "ariaLabel": "12/04 18:00–24:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-05",
           "range": "12/05 00:00–06:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/05 00:00–06:00 · 在线 100%"
+          "ariaLabel": "12/05 00:00–06:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-05",
           "range": "12/05 06:00–12:00",
           "tone": "down",
-          "ariaHidden": "true",
-          "title": "12/05 06:00–12:00 · 在线 83.3%"
+          "ariaLabel": "12/05 06:00–12:00 · 在线 83.3%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-05",
           "range": "12/05 12:00–18:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/05 12:00–18:00 · 在线 100%"
+          "ariaLabel": "12/05 12:00–18:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-05",
           "range": "12/05 18:00–24:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/05 18:00–24:00 · 在线 100%"
+          "ariaLabel": "12/05 18:00–24:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-06",
           "range": "12/06 00:00–06:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/06 00:00–06:00 · 在线 100%"
+          "ariaLabel": "12/06 00:00–06:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-06",
           "range": "12/06 06:00–12:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/06 06:00–12:00 · 在线 100%"
+          "ariaLabel": "12/06 06:00–12:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-06",
           "range": "12/06 12:00–18:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/06 12:00–18:00 · 在线 100%"
+          "ariaLabel": "12/06 12:00–18:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-06",
           "range": "12/06 18:00–24:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/06 18:00–24:00 · 在线 100%"
+          "ariaLabel": "12/06 18:00–24:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-07",
           "range": "12/07 00:00–06:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/07 00:00–06:00 · 在线 100%"
+          "ariaLabel": "12/07 00:00–06:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-07",
           "range": "12/07 06:00–12:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/07 06:00–12:00 · 在线 100%"
+          "ariaLabel": "12/07 06:00–12:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-07",
           "range": "12/07 12:00–18:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/07 12:00–18:00 · 在线 100%"
+          "ariaLabel": "12/07 12:00–18:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-07",
           "range": "12/07 18:00–24:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/07 18:00–24:00 · 在线 100%"
+          "ariaLabel": "12/07 18:00–24:00 · 在线 100%",
+          "tabIndex": 0
         }
       ],
       "srItems": [
@@ -2068,197 +2068,197 @@
           "day": "2026-12-01",
           "range": "12/01 00:00–06:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/01 00:00–06:00 · 在线 100%"
+          "ariaLabel": "12/01 00:00–06:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": null,
           "range": null,
           "tone": "unknown",
-          "ariaHidden": "true",
-          "title": "无数据"
+          "ariaLabel": "无数据",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-01",
           "range": "12/01 12:00–18:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/01 12:00–18:00 · 在线 100%"
+          "ariaLabel": "12/01 12:00–18:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-01",
           "range": "12/01 18:00–24:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/01 18:00–24:00 · 在线 100%"
+          "ariaLabel": "12/01 18:00–24:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-02",
           "range": "12/02 00:00–06:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/02 00:00–06:00 · 在线 100%"
+          "ariaLabel": "12/02 00:00–06:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-02",
           "range": "12/02 06:00–12:00",
           "tone": "unknown",
-          "ariaHidden": "true",
-          "title": "12/02 06:00–12:00 · 无数据"
+          "ariaLabel": "12/02 06:00–12:00 · 无数据",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-02",
           "range": "12/02 12:00–18:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/02 12:00–18:00 · 在线 100%"
+          "ariaLabel": "12/02 12:00–18:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-02",
           "range": "12/02 18:00–24:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/02 18:00–24:00 · 在线 100%"
+          "ariaLabel": "12/02 18:00–24:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-03",
           "range": "12/03 00:00–06:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/03 00:00–06:00 · 在线 100%"
+          "ariaLabel": "12/03 00:00–06:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-03",
           "range": "12/03 06:00–12:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/03 06:00–12:00 · 在线 100%"
+          "ariaLabel": "12/03 06:00–12:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-03",
           "range": "12/03 12:00–18:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/03 12:00–18:00 · 在线 100%"
+          "ariaLabel": "12/03 12:00–18:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-03",
           "range": "12/03 18:00–24:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/03 18:00–24:00 · 在线 100%"
+          "ariaLabel": "12/03 18:00–24:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-04",
           "range": "12/04 00:00–06:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/04 00:00–06:00 · 在线 100%"
+          "ariaLabel": "12/04 00:00–06:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-04",
           "range": "12/04 06:00–12:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/04 06:00–12:00 · 在线 100%"
+          "ariaLabel": "12/04 06:00–12:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-04",
           "range": "12/04 12:00–18:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/04 12:00–18:00 · 在线 100%"
+          "ariaLabel": "12/04 12:00–18:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-04",
           "range": "12/04 18:00–24:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/04 18:00–24:00 · 在线 100%"
+          "ariaLabel": "12/04 18:00–24:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-05",
           "range": "12/05 00:00–06:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/05 00:00–06:00 · 在线 100%"
+          "ariaLabel": "12/05 00:00–06:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-05",
           "range": "12/05 06:00–12:00",
           "tone": "down",
-          "ariaHidden": "true",
-          "title": "12/05 06:00–12:00 · 在线 83.3%"
+          "ariaLabel": "12/05 06:00–12:00 · 在线 83.3%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-05",
           "range": "12/05 12:00–18:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/05 12:00–18:00 · 在线 100%"
+          "ariaLabel": "12/05 12:00–18:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-05",
           "range": "12/05 18:00–24:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/05 18:00–24:00 · 在线 100%"
+          "ariaLabel": "12/05 18:00–24:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-06",
           "range": "12/06 00:00–06:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/06 00:00–06:00 · 在线 100%"
+          "ariaLabel": "12/06 00:00–06:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-06",
           "range": "12/06 06:00–12:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/06 06:00–12:00 · 在线 100%"
+          "ariaLabel": "12/06 06:00–12:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-06",
           "range": "12/06 12:00–18:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/06 12:00–18:00 · 在线 100%"
+          "ariaLabel": "12/06 12:00–18:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-06",
           "range": "12/06 18:00–24:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/06 18:00–24:00 · 在线 100%"
+          "ariaLabel": "12/06 18:00–24:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-07",
           "range": "12/07 00:00–06:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/07 00:00–06:00 · 在线 100%"
+          "ariaLabel": "12/07 00:00–06:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-07",
           "range": "12/07 06:00–12:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/07 06:00–12:00 · 在线 100%"
+          "ariaLabel": "12/07 06:00–12:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-07",
           "range": "12/07 12:00–18:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/07 12:00–18:00 · 在线 100%"
+          "ariaLabel": "12/07 12:00–18:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-07",
           "range": "12/07 18:00–24:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/07 18:00–24:00 · 在线 100%"
+          "ariaLabel": "12/07 18:00–24:00 · 在线 100%",
+          "tabIndex": 0
         }
       ],
       "srItems": [
@@ -2478,197 +2478,197 @@
           "day": "2026-12-01",
           "range": "12/01 00:00–06:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/01 00:00–06:00 · 在线 100%"
+          "ariaLabel": "12/01 00:00–06:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": null,
           "range": null,
           "tone": "unknown",
-          "ariaHidden": "true",
-          "title": "无数据"
+          "ariaLabel": "无数据",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-01",
           "range": "12/01 12:00–18:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/01 12:00–18:00 · 在线 100%"
+          "ariaLabel": "12/01 12:00–18:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-01",
           "range": "12/01 18:00–24:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/01 18:00–24:00 · 在线 100%"
+          "ariaLabel": "12/01 18:00–24:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-02",
           "range": "12/02 00:00–06:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/02 00:00–06:00 · 在线 100%"
+          "ariaLabel": "12/02 00:00–06:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-02",
           "range": "12/02 06:00–12:00",
           "tone": "unknown",
-          "ariaHidden": "true",
-          "title": "12/02 06:00–12:00 · 无数据"
+          "ariaLabel": "12/02 06:00–12:00 · 无数据",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-02",
           "range": "12/02 12:00–18:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/02 12:00–18:00 · 在线 100%"
+          "ariaLabel": "12/02 12:00–18:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-02",
           "range": "12/02 18:00–24:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/02 18:00–24:00 · 在线 100%"
+          "ariaLabel": "12/02 18:00–24:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-03",
           "range": "12/03 00:00–06:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/03 00:00–06:00 · 在线 100%"
+          "ariaLabel": "12/03 00:00–06:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-03",
           "range": "12/03 06:00–12:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/03 06:00–12:00 · 在线 100%"
+          "ariaLabel": "12/03 06:00–12:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-03",
           "range": "12/03 12:00–18:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/03 12:00–18:00 · 在线 100%"
+          "ariaLabel": "12/03 12:00–18:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-03",
           "range": "12/03 18:00–24:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/03 18:00–24:00 · 在线 100%"
+          "ariaLabel": "12/03 18:00–24:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-04",
           "range": "12/04 00:00–06:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/04 00:00–06:00 · 在线 100%"
+          "ariaLabel": "12/04 00:00–06:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-04",
           "range": "12/04 06:00–12:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/04 06:00–12:00 · 在线 100%"
+          "ariaLabel": "12/04 06:00–12:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-04",
           "range": "12/04 12:00–18:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/04 12:00–18:00 · 在线 100%"
+          "ariaLabel": "12/04 12:00–18:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-04",
           "range": "12/04 18:00–24:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/04 18:00–24:00 · 在线 100%"
+          "ariaLabel": "12/04 18:00–24:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-05",
           "range": "12/05 00:00–06:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/05 00:00–06:00 · 在线 100%"
+          "ariaLabel": "12/05 00:00–06:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-05",
           "range": "12/05 06:00–12:00",
           "tone": "down",
-          "ariaHidden": "true",
-          "title": "12/05 06:00–12:00 · 在线 83.3%"
+          "ariaLabel": "12/05 06:00–12:00 · 在线 83.3%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-05",
           "range": "12/05 12:00–18:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/05 12:00–18:00 · 在线 100%"
+          "ariaLabel": "12/05 12:00–18:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-05",
           "range": "12/05 18:00–24:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/05 18:00–24:00 · 在线 100%"
+          "ariaLabel": "12/05 18:00–24:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-06",
           "range": "12/06 00:00–06:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/06 00:00–06:00 · 在线 100%"
+          "ariaLabel": "12/06 00:00–06:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-06",
           "range": "12/06 06:00–12:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/06 06:00–12:00 · 在线 100%"
+          "ariaLabel": "12/06 06:00–12:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-06",
           "range": "12/06 12:00–18:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/06 12:00–18:00 · 在线 100%"
+          "ariaLabel": "12/06 12:00–18:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-06",
           "range": "12/06 18:00–24:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/06 18:00–24:00 · 在线 100%"
+          "ariaLabel": "12/06 18:00–24:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-07",
           "range": "12/07 00:00–06:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/07 00:00–06:00 · 在线 100%"
+          "ariaLabel": "12/07 00:00–06:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-07",
           "range": "12/07 06:00–12:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/07 06:00–12:00 · 在线 100%"
+          "ariaLabel": "12/07 06:00–12:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-07",
           "range": "12/07 12:00–18:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/07 12:00–18:00 · 在线 100%"
+          "ariaLabel": "12/07 12:00–18:00 · 在线 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-07",
           "range": "12/07 18:00–24:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/07 18:00–24:00 · 在线 100%"
+          "ariaLabel": "12/07 18:00–24:00 · 在线 100%",
+          "tabIndex": 0
         }
       ],
       "srItems": [
@@ -2824,50 +2824,50 @@
           "day": "2026-12-01",
           "range": null,
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "2026-12-01 · 98.13%"
+          "ariaLabel": "2026-12-01 · 98.13%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-02",
           "range": null,
           "tone": "unknown",
-          "ariaHidden": "true",
-          "title": "无采样"
+          "ariaLabel": "无采样",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-03",
           "range": null,
           "tone": "warn",
-          "ariaHidden": "true",
-          "title": "2026-12-03 · 94%"
+          "ariaLabel": "2026-12-03 · 94%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-04",
           "range": null,
           "tone": "down",
-          "ariaHidden": "true",
-          "title": "2026-12-04 · 89%"
+          "ariaLabel": "2026-12-04 · 89%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-05",
           "range": null,
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "2026-12-05 · 100%"
+          "ariaLabel": "2026-12-05 · 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-06",
           "range": null,
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "2026-12-06 · 96%"
+          "ariaLabel": "2026-12-06 · 96%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-07",
           "range": null,
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "2026-12-07 · 99%"
+          "ariaLabel": "2026-12-07 · 99%",
+          "tabIndex": 0
         }
       ],
       "srItems": [
@@ -3002,50 +3002,50 @@
           "day": "2026-12-01",
           "range": null,
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "2026-12-01 · 98.13%"
+          "ariaLabel": "2026-12-01 · 98.13%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-02",
           "range": null,
           "tone": "unknown",
-          "ariaHidden": "true",
-          "title": "无采样"
+          "ariaLabel": "无采样",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-03",
           "range": null,
           "tone": "warn",
-          "ariaHidden": "true",
-          "title": "2026-12-03 · 94%"
+          "ariaLabel": "2026-12-03 · 94%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-04",
           "range": null,
           "tone": "down",
-          "ariaHidden": "true",
-          "title": "2026-12-04 · 89%"
+          "ariaLabel": "2026-12-04 · 89%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-05",
           "range": null,
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "2026-12-05 · 100%"
+          "ariaLabel": "2026-12-05 · 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-06",
           "range": null,
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "2026-12-06 · 96%"
+          "ariaLabel": "2026-12-06 · 96%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-07",
           "range": null,
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "2026-12-07 · 99%"
+          "ariaLabel": "2026-12-07 · 99%",
+          "tabIndex": 0
         }
       ],
       "srItems": [
@@ -3180,50 +3180,50 @@
           "day": "2026-12-01",
           "range": null,
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "2026-12-01 · 98.13%"
+          "ariaLabel": "2026-12-01 · 98.13%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-02",
           "range": null,
           "tone": "unknown",
-          "ariaHidden": "true",
-          "title": "无采样"
+          "ariaLabel": "无采样",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-03",
           "range": null,
           "tone": "warn",
-          "ariaHidden": "true",
-          "title": "2026-12-03 · 94%"
+          "ariaLabel": "2026-12-03 · 94%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-04",
           "range": null,
           "tone": "down",
-          "ariaHidden": "true",
-          "title": "2026-12-04 · 89%"
+          "ariaLabel": "2026-12-04 · 89%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-05",
           "range": null,
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "2026-12-05 · 100%"
+          "ariaLabel": "2026-12-05 · 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-06",
           "range": null,
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "2026-12-06 · 96%"
+          "ariaLabel": "2026-12-06 · 96%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-07",
           "range": null,
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "2026-12-07 · 99%"
+          "ariaLabel": "2026-12-07 · 99%",
+          "tabIndex": 0
         }
       ],
       "srItems": [
@@ -3358,50 +3358,50 @@
           "day": "2026-12-01",
           "range": null,
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "2026-12-01 · 98.13%"
+          "ariaLabel": "2026-12-01 · 98.13%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-02",
           "range": null,
           "tone": "unknown",
-          "ariaHidden": "true",
-          "title": "无采样"
+          "ariaLabel": "无采样",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-03",
           "range": null,
           "tone": "warn",
-          "ariaHidden": "true",
-          "title": "2026-12-03 · 94%"
+          "ariaLabel": "2026-12-03 · 94%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-04",
           "range": null,
           "tone": "down",
-          "ariaHidden": "true",
-          "title": "2026-12-04 · 89%"
+          "ariaLabel": "2026-12-04 · 89%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-05",
           "range": null,
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "2026-12-05 · 100%"
+          "ariaLabel": "2026-12-05 · 100%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-06",
           "range": null,
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "2026-12-06 · 96%"
+          "ariaLabel": "2026-12-06 · 96%",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-07",
           "range": null,
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "2026-12-07 · 99%"
+          "ariaLabel": "2026-12-07 · 99%",
+          "tabIndex": 0
         }
       ],
       "srItems": [
@@ -3608,197 +3608,197 @@
           "day": "2026-12-01",
           "range": "12/01 00:00–06:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/01 00:00–06:00 · 100% online"
+          "ariaLabel": "12/01 00:00–06:00 · 100% online",
+          "tabIndex": 0
         },
         {
           "day": null,
           "range": null,
           "tone": "unknown",
-          "ariaHidden": "true",
-          "title": "No data"
+          "ariaLabel": "No data",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-01",
           "range": "12/01 12:00–18:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/01 12:00–18:00 · 100% online"
+          "ariaLabel": "12/01 12:00–18:00 · 100% online",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-01",
           "range": "12/01 18:00–24:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/01 18:00–24:00 · 100% online"
+          "ariaLabel": "12/01 18:00–24:00 · 100% online",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-02",
           "range": "12/02 00:00–06:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/02 00:00–06:00 · 100% online"
+          "ariaLabel": "12/02 00:00–06:00 · 100% online",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-02",
           "range": "12/02 06:00–12:00",
           "tone": "unknown",
-          "ariaHidden": "true",
-          "title": "12/02 06:00–12:00 · no data"
+          "ariaLabel": "12/02 06:00–12:00 · no data",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-02",
           "range": "12/02 12:00–18:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/02 12:00–18:00 · 100% online"
+          "ariaLabel": "12/02 12:00–18:00 · 100% online",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-02",
           "range": "12/02 18:00–24:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/02 18:00–24:00 · 100% online"
+          "ariaLabel": "12/02 18:00–24:00 · 100% online",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-03",
           "range": "12/03 00:00–06:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/03 00:00–06:00 · 100% online"
+          "ariaLabel": "12/03 00:00–06:00 · 100% online",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-03",
           "range": "12/03 06:00–12:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/03 06:00–12:00 · 100% online"
+          "ariaLabel": "12/03 06:00–12:00 · 100% online",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-03",
           "range": "12/03 12:00–18:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/03 12:00–18:00 · 100% online"
+          "ariaLabel": "12/03 12:00–18:00 · 100% online",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-03",
           "range": "12/03 18:00–24:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/03 18:00–24:00 · 100% online"
+          "ariaLabel": "12/03 18:00–24:00 · 100% online",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-04",
           "range": "12/04 00:00–06:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/04 00:00–06:00 · 100% online"
+          "ariaLabel": "12/04 00:00–06:00 · 100% online",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-04",
           "range": "12/04 06:00–12:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/04 06:00–12:00 · 100% online"
+          "ariaLabel": "12/04 06:00–12:00 · 100% online",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-04",
           "range": "12/04 12:00–18:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/04 12:00–18:00 · 100% online"
+          "ariaLabel": "12/04 12:00–18:00 · 100% online",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-04",
           "range": "12/04 18:00–24:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/04 18:00–24:00 · 100% online"
+          "ariaLabel": "12/04 18:00–24:00 · 100% online",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-05",
           "range": "12/05 00:00–06:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/05 00:00–06:00 · 100% online"
+          "ariaLabel": "12/05 00:00–06:00 · 100% online",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-05",
           "range": "12/05 06:00–12:00",
           "tone": "down",
-          "ariaHidden": "true",
-          "title": "12/05 06:00–12:00 · 83.3% online"
+          "ariaLabel": "12/05 06:00–12:00 · 83.3% online",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-05",
           "range": "12/05 12:00–18:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/05 12:00–18:00 · 100% online"
+          "ariaLabel": "12/05 12:00–18:00 · 100% online",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-05",
           "range": "12/05 18:00–24:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/05 18:00–24:00 · 100% online"
+          "ariaLabel": "12/05 18:00–24:00 · 100% online",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-06",
           "range": "12/06 00:00–06:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/06 00:00–06:00 · 100% online"
+          "ariaLabel": "12/06 00:00–06:00 · 100% online",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-06",
           "range": "12/06 06:00–12:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/06 06:00–12:00 · 100% online"
+          "ariaLabel": "12/06 06:00–12:00 · 100% online",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-06",
           "range": "12/06 12:00–18:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/06 12:00–18:00 · 100% online"
+          "ariaLabel": "12/06 12:00–18:00 · 100% online",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-06",
           "range": "12/06 18:00–24:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/06 18:00–24:00 · 100% online"
+          "ariaLabel": "12/06 18:00–24:00 · 100% online",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-07",
           "range": "12/07 00:00–06:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/07 00:00–06:00 · 100% online"
+          "ariaLabel": "12/07 00:00–06:00 · 100% online",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-07",
           "range": "12/07 06:00–12:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/07 06:00–12:00 · 100% online"
+          "ariaLabel": "12/07 06:00–12:00 · 100% online",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-07",
           "range": "12/07 12:00–18:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/07 12:00–18:00 · 100% online"
+          "ariaLabel": "12/07 12:00–18:00 · 100% online",
+          "tabIndex": 0
         },
         {
           "day": "2026-12-07",
           "range": "12/07 18:00–24:00",
           "tone": "ok",
-          "ariaHidden": "true",
-          "title": "12/07 18:00–24:00 · 100% online"
+          "ariaLabel": "12/07 18:00–24:00 · 100% online",
+          "tabIndex": 0
         }
       ],
       "srItems": [

@@ -174,8 +174,21 @@ test("the card strip renders 28 cells in seven day groups with 2px / 1px gaps", 
   assert.match(source, /data-slot="availability-day"/);
   assert.match(source, /data-slot="availability-cell"/);
 
-  // 每个段格对读屏隐藏；整组用一条带粒度的 aria-label 说明。
-  assert.match(source, /aria-hidden="true"/);
+  // 每个段格可聚焦、带完整 aria-label；整组仍用一条带粒度的 aria-label。
+  // 原生 title 已删除，避免和即时浮层叠成两份提示。
+  assert.match(source, /tabIndex=\{0\}/);
+  assert.match(source, /aria-label=\{cellAriaLabel\(cell\)\}/);
+  // 逐格不再 aria-hidden（可聚焦元素必须对读屏可见）；汇总条的
+  // 色盲填充条仍保留 aria-hidden，所以只检查格子本身。
+  const cellStart = source.indexOf('data-slot="availability-cell"');
+  const cellEnd = source.indexOf("/>", cellStart);
+  assert.doesNotMatch(
+    source.slice(cellStart, cellEnd),
+    /aria-hidden="true"/,
+  );
+  assert.doesNotMatch(source, /title=\{cellTitle\(cell\)\}/);
+  assert.match(source, /<AvailabilityTooltip\b/);
+  assert.match(source, /useAvailabilityTooltip\(/);
   assert.match(source, /publicStatus\.server\.availabilityAria/);
   assert.match(source, /publicStatus\.server\.availabilityAriaDaily/);
 

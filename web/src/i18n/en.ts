@@ -409,6 +409,8 @@ const en = {
       lowest: "Lowest hour {range} · {percent}%",
       lastReported: "Last reported {time}",
       refreshHint: "Refreshes every 20 seconds",
+      /** Right-edge label on the availability curve x-axis. */
+      now: "Now",
       system: {
         os: "OS",
         virt: "Virtualization",
@@ -489,6 +491,11 @@ const en = {
       warn: "Degraded",
       down: "Low availability",
       unknown: "No data",
+      /** Availability-cell tooltip reading: the dot is followed by "83.3% online". */
+      tooltipOnline: "{percent}% online",
+      /** Shown when the bucket carries a sample count; 0 is omitted. */
+      tooltipSamples: "{count} samples",
+      tooltipSampleOne: "1 sample",
     },
     groups: {
       title: "Node groups",

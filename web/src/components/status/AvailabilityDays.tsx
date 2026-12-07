@@ -1,4 +1,10 @@
-import { AVAILABILITY_BAR_CLASS } from "@/components/status/Availability";
+import { useId } from "react";
+import { AVAILABILITY_BAR_CLASS } from "@/components/status/availabilityTone";
+import { AvailabilityTooltip } from "@/components/status/AvailabilityTooltip";
+import {
+  useAvailabilityTooltip,
+  type AvailabilityTooltipCell,
+} from "@/components/status/useAvailabilityTooltip";
 import { useI18n } from "@/i18n";
 import type {
   PublicStatusDayBucket,
@@ -18,15 +24,15 @@ import { cn } from "@/lib/utils";
  *
  * 数据与卡片底部点阵同源（`availabilityStripModel`）：新后端优先用
  * `buckets_7d_6h`，最近 7 个 UTC+8 业务日 × 4 个 6 小时段 = 28 格；
- * 每天 4 格、天间 2px、段间 1px。每格 `title` 与卡片一致，写成
- * `12/05 06:00–12:00 · 在线 83.3%`，段内无采样写「无数据」，不写成 0%。
+ * 每天 4 格、天间 2px、段间 1px。每格可聚焦并带完整 `aria-label`，悬停 /
+ * 聚焦用容器里的唯一浮层即时显示「12/05 06:00–12:00 + 在线 83.3%」，
+ * 不再使用会延迟的原生 `title`。
  *
  * 旧后端没有 `buckets_7d_6h` 时回退到 `buckets_7d` 的 7 个日格，保留原有
- * 日 title（`2026-12-05 · 98.13%` /「无采样」）与 `sr-only` 列表；日格没有
+ * 日文案（`2026-12-05 · 98.13%` /「无采样」）与 `sr-only` 列表；日格没有
  * 采样仍画斜线，不把「没有采样」读成「全天中断」。
  *
  * 两个字段都没有时整条隐藏（沿用旧版行为），不占据卡片底部空间。
- * 视觉格全部对读屏隐藏，完整时段 / 比例放在后面那条 `sr-only` 列表里。
  */
 
 export function AvailabilityDays({
@@ -43,6 +49,8 @@ export function AvailabilityDays({
   className?: string;
 }) {
   const { t } = useI18n();
+  const tooltipId = useId();
+  const { open, show, hide, onKeyDown } = useAvailabilityTooltip();
   const model = availabilityStripModel(buckets6h, buckets7d);
   // `none` = 新旧字段都没有（旧后端 / 空响应）：整条隐藏，保持原行为。
   if (model.source === "none") return null;
@@ -55,7 +63,13 @@ export function AvailabilityDays({
     groups.push(model.cells.slice(index, index + model.cellsPerDay));
   }
 
-  const cellTitle = (cell: AvailabilityStripCell): string => {
+  const cellKey = (
+    cell: AvailabilityStripCell,
+    dayIndex: number,
+    segmentIndex: number,
+  ): string => `${cell.day ?? "empty"}-${dayIndex}-${segmentIndex}`;
+
+  const cellAriaLabel = (cell: AvailabilityStripCell): string => {
     if (isSegment) {
       // 段格与卡片完全同文案：`{时段} · 在线 {percent}%` / `{时段} · 无数据`。
       if (cell.range === null) return t("publicStatus.availability.unknown");
@@ -67,7 +81,7 @@ export function AvailabilityDays({
             percent,
           });
     }
-    // 旧后端的日格沿用原有 title：日期 + 当日百分比；无采样写「无采样」。
+    // 旧后端的日格沿用原有文案：日期 + 当日百分比；无采样写「无采样」。
     const percent = availabilityPercentText(cell.ratio);
     return cell.day === null || percent === null
       ? t("publicStatus.detail.noSample")
@@ -76,6 +90,15 @@ export function AvailabilityDays({
           percent,
         });
   };
+
+  const cellTooltip = (cell: AvailabilityStripCell): AvailabilityTooltipCell => ({
+    title: cell.range ?? cell.day,
+    percentText: isSegment
+      ? availabilitySegmentPercentText(cell.ratio)
+      : availabilityPercentText(cell.ratio),
+    ratio: cell.ratio,
+    samples: cell.samples,
+  });
 
   return (
     <div
@@ -87,6 +110,8 @@ export function AvailabilityDays({
         "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1",
         className,
       )}
+      onKeyDown={onKeyDown}
+      onMouseLeave={() => hide()}
     >
       <span
         data-slot="detail-days-label"
@@ -124,20 +149,31 @@ export function AvailabilityDays({
           >
             {group.map((cell, segmentIndex) => {
               const tone = availabilityTone(cell.ratio);
+              const key = cellKey(cell, dayIndex, segmentIndex);
               // 段格与卡片一致：unknown 走灰格 token。
               // 日格回退保留原来的斜线：没有采样既不是 0%，也不换一套新颜色。
               const striped = tone === "unknown" && !isSegment;
               return (
                 <span
-                  key={`${cell.day ?? "empty"}-${segmentIndex}`}
+                  key={key}
                   data-slot="detail-days-cell"
                   data-day={cell.day ?? undefined}
                   data-range={cell.range ?? undefined}
                   data-availability-tone={tone}
-                  aria-hidden="true"
-                  title={cellTitle(cell)}
+                  tabIndex={0}
+                  aria-label={cellAriaLabel(cell)}
+                  aria-describedby={open?.key === key ? tooltipId : undefined}
+                  onMouseEnter={(event) =>
+                    show(key, cellTooltip(cell), event.currentTarget)
+                  }
+                  onFocus={(event) =>
+                    show(key, cellTooltip(cell), event.currentTarget)
+                  }
+                  onMouseLeave={() => hide(key)}
+                  onBlur={() => hide(key)}
                   className={cn(
-                    "h-1.5 min-w-0 rounded-[2px]",
+                    "h-1.5 min-w-0 cursor-default rounded-[2px] outline-none",
+                    "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background",
                     striped ? "" : AVAILABILITY_BAR_CLASS[tone],
                   )}
                   style={
@@ -157,10 +193,11 @@ export function AvailabilityDays({
       <ul className="sr-only">
         {model.cells.map((cell, index) => (
           <li key={`sr-day-${cell.day ?? "empty"}-${index}`}>
-            {cellTitle(cell)}
+            {cellAriaLabel(cell)}
           </li>
         ))}
       </ul>
+      <AvailabilityTooltip state={open} id={tooltipId} onDismiss={() => hide()} />
     </div>
   );
 }

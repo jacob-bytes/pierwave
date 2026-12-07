@@ -400,6 +400,8 @@ const zhCN = {
       lowest: "最低时段 {range} · {percent}%",
       lastReported: "最后上报 {time}",
       refreshHint: "数据每 20 秒刷新",
+      /** 可用率曲线 x 轴的右端标签。 */
+      now: "现在",
       system: {
         os: "发行版",
         virt: "虚拟化",
@@ -479,6 +481,11 @@ const zhCN = {
       warn: "可用性下降",
       down: "可用性不足",
       unknown: "无数据",
+      /** 可用率格浮层的读数：状态点后面跟 `在线 83.3%`。 */
+      tooltipOnline: "在线 {percent}%",
+      /** 有采样数时补一句「72 个采样」；0 不展示。 */
+      tooltipSamples: "{count} 个采样",
+      tooltipSampleOne: "1 个采样",
     },
     groups: {
       title: "节点分组",
