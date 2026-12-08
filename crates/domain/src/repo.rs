@@ -2780,6 +2780,18 @@ pub mod servers {
         )
     }
 
+    /// 当前 `status = 'online'` 的服务器。
+    ///
+    /// 异常检测只对在线机器跑：离线采样可能停在掉线前的最后一帧，拿它判断
+    /// 会把已经断开的服务器误报成「CPU 持续过高 / 连接暴涨」。
+    pub async fn list_online(pool: &SqlitePool) -> anyhow::Result<Vec<Server>> {
+        Ok(sqlx::query_as::<_, Server>(
+            "SELECT * FROM servers WHERE status = 'online' ORDER BY created_at DESC",
+        )
+        .fetch_all(pool)
+        .await?)
+    }
+
     /// 这批服务器 id 里哪些不存在；套餐自助转发白名单校验用。
     ///
     /// 外键会在写入时报错，但业务层需要的是「400 + 中文提示」，所以先查一次。
@@ -13869,6 +13881,77 @@ pub mod server_samples {
         .bind(server_id)
         .bind(since)
         .fetch_all(pool)
+        .await?)
+    }
+
+    /// 最近 `limit` 个 1 分钟采样的 CPU 值，**新 → 旧**。
+    ///
+    /// 只给 [`crate::server_anomaly::cpu_sustained`] 用：NULL 原样返回，规则层
+    /// 据此判断「样本缺失」而不是把 NULL 当成 0。命中主键前缀
+    /// `(server_id, ts)`，`LIMIT` 是窗口大小，不会扫全表。
+    pub async fn recent_cpu(
+        pool: &SqlitePool,
+        server_id: &str,
+        limit: i64,
+    ) -> anyhow::Result<Vec<Option<f64>>> {
+        if limit <= 0 {
+            return Ok(Vec::new());
+        }
+        Ok(sqlx::query_scalar(
+            "SELECT cpu_percent FROM server_samples
+             WHERE server_id = ?
+             ORDER BY ts DESC
+             LIMIT ?",
+        )
+        .bind(server_id)
+        .bind(limit)
+        .fetch_all(pool)
+        .await?)
+    }
+
+    /// 最近 `limit` 个 1 分钟采样的连接数，**新 → 旧**；NULL 原样返回。
+    ///
+    /// 与 [`recent_cpu`] 同一套窗口语义，供
+    /// [`crate::server_anomaly::conn_spike`] 判断「连续 3 个样本」。
+    pub async fn recent_conn(
+        pool: &SqlitePool,
+        server_id: &str,
+        limit: i64,
+    ) -> anyhow::Result<Vec<Option<i64>>> {
+        if limit <= 0 {
+            return Ok(Vec::new());
+        }
+        Ok(sqlx::query_scalar(
+            "SELECT conn_count FROM server_samples
+             WHERE server_id = ?
+             ORDER BY ts DESC
+             LIMIT ?",
+        )
+        .bind(server_id)
+        .bind(limit)
+        .fetch_all(pool)
+        .await?)
+    }
+
+    /// `[since, until)` 内的连接数均值；没有采样 / 全为 NULL 时返回 `None`。
+    ///
+    /// 窗口由 [`crate::server_anomaly::conn_baseline_window`] 计算：它落在
+    /// 3 个暴涨样本之前，不把尖峰算进基线。`AVG` 自动跳过 NULL；窗口无行时
+    /// 返回一行 NULL，`fetch_one` 得到 `None`。
+    pub async fn conn_baseline(
+        pool: &SqlitePool,
+        server_id: &str,
+        since: i64,
+        until: i64,
+    ) -> anyhow::Result<Option<f64>> {
+        Ok(sqlx::query_scalar(
+            "SELECT AVG(conn_count) FROM server_samples
+             WHERE server_id = ? AND ts >= ? AND ts < ?",
+        )
+        .bind(server_id)
+        .bind(since)
+        .bind(until)
+        .fetch_one(pool)
         .await?)
     }
 

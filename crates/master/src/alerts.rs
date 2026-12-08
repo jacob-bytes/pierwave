@@ -46,10 +46,14 @@ pub enum AlertKind {
     LoginNewIp,
     /// 某用户第一次用某个客户端拉取订阅。
     SubscriptionNewClient,
+    /// 服务器最近 10 个 1 分钟采样的 CPU 全部 `>= 90%`。
+    CpuSustained,
+    /// 服务器连接数连续 3 个采样超过前 30 分钟基线的 3 倍（且不低于 50）。
+    ConnSpike,
 }
 
 impl AlertKind {
-    pub const ALL: [AlertKind; 9] = [
+    pub const ALL: [AlertKind; 11] = [
         AlertKind::ServerOffline,
         AlertKind::UserExhausted,
         AlertKind::ChainDegraded,
@@ -59,6 +63,8 @@ impl AlertKind {
         AlertKind::LoginFailed,
         AlertKind::LoginNewIp,
         AlertKind::SubscriptionNewClient,
+        AlertKind::CpuSustained,
+        AlertKind::ConnSpike,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -72,6 +78,8 @@ impl AlertKind {
             AlertKind::LoginFailed => "login_failed",
             AlertKind::LoginNewIp => "login_new_ip",
             AlertKind::SubscriptionNewClient => "subscription_new_client",
+            AlertKind::CpuSustained => "server_cpu_sustained",
+            AlertKind::ConnSpike => "server_conn_spike",
         }
     }
 
@@ -322,6 +330,12 @@ pub(crate) fn escape_curl_config(value: &str) -> String {
 #[derive(Clone)]
 pub struct Alerts {
     debounce: Arc<Mutex<HashMap<(AlertKind, String), Instant>>>,
+    /// 异常检测专用的 30 分钟冷却表。
+    ///
+    /// 刻意与 [`Self::debounce`] 分开：检测先占位再调用 `notify`，如果共用
+    /// 一张表，`notify` 里的冷却判断会看到刚写入的记录而把真正的投递挡掉。
+    /// 两张表各自的窗口独立：检测冷却固定 30 分钟，投递冷却仍读设置。
+    detection: Arc<Mutex<HashMap<(AlertKind, String), Instant>>>,
     transport: Arc<dyn AlertTransport>,
 }
 
@@ -335,6 +349,7 @@ impl Alerts {
     pub fn new(transport: Arc<dyn AlertTransport>) -> Self {
         Self {
             debounce: Arc::new(Mutex::new(HashMap::new())),
+            detection: Arc::new(Mutex::new(HashMap::new())),
             transport,
         }
     }
@@ -344,27 +359,43 @@ impl Alerts {
     /// 先记录再投递：投递失败也不应在冷却期内反复重试，否则对面挂掉时
     /// 每个心跳都会再打一次。
     fn allow(&self, kind: AlertKind, target: &str, cooldown: Duration) -> bool {
-        if cooldown.is_zero() {
-            return true;
-        }
-        let now = Instant::now();
-        let mut seen = self
-            .debounce
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if seen
-            .get(&(kind, target.to_string()))
-            .is_some_and(|at| now.saturating_duration_since(*at) < cooldown)
-        {
-            return false;
-        }
-        // 目标对象会增删，长时间运行后 map 需要收敛；超过阈值时清掉过期项。
-        if seen.len() >= 1024 {
-            seen.retain(|_, at| now.saturating_duration_since(*at) < cooldown);
-        }
-        seen.insert((kind, target.to_string()), now);
-        true
+        allow_in(&self.debounce, kind, target, cooldown)
     }
+
+    /// 异常检测的 30 分钟冷却：同服务器 + 同类异常只提醒一次。
+    ///
+    /// 仅由 [`crate::scheduler`] 的异常检测调用；与 [`Self::allow`] 分开记账，
+    /// 所以管理员把 `alert_cooldown_secs` 调成 0 也不会让检测每轮重复告警。
+    /// 状态只在内存里，重启后丢失是可接受的——重启最多让一条告警多发一次。
+    pub fn allow_detection(&self, kind: AlertKind, target: &str, cooldown: Duration) -> bool {
+        allow_in(&self.detection, kind, target, cooldown)
+    }
+}
+
+/// 一张冷却表的公共实现：窗口内命中返回 `false`，否则写入当前时刻并返回 `true`。
+fn allow_in(
+    seen: &Mutex<HashMap<(AlertKind, String), Instant>>,
+    kind: AlertKind,
+    target: &str,
+    cooldown: Duration,
+) -> bool {
+    if cooldown.is_zero() {
+        return true;
+    }
+    let now = Instant::now();
+    let mut seen = seen.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if seen
+        .get(&(kind, target.to_string()))
+        .is_some_and(|at| now.saturating_duration_since(*at) < cooldown)
+    {
+        return false;
+    }
+    // 目标对象会增删，长时间运行后 map 需要收敛；超过阈值时清掉过期项。
+    if seen.len() >= 1024 {
+        seen.retain(|_, at| now.saturating_duration_since(*at) < cooldown);
+    }
+    seen.insert((kind, target.to_string()), now);
+    true
 }
 
 /// 一个已配置渠道及其连接参数。
@@ -1085,15 +1116,47 @@ mod tests {
     fn events_keep_a_stable_append_only_order() {
         assert_eq!(
             AlertKind::ALL.last().copied(),
-            Some(AlertKind::SubscriptionNewClient),
+            Some(AlertKind::ConnSpike),
             "序列化顺序必须与前端 ALERT_EVENTS 一致（新事件排最后）"
         );
+        assert_eq!(AlertKind::ALL.len(), 11, "9 个旧事件 + 2 个异常检测事件");
         let all = format_alert_events(&AlertKind::ALL);
         assert_eq!(
             all,
-            "server_offline,user_exhausted,chain_degraded,upgrade_failed,backup_failed,update_available,login_failed,login_new_ip,subscription_new_client"
+            "server_offline,user_exhausted,chain_degraded,upgrade_failed,backup_failed,update_available,login_failed,login_new_ip,subscription_new_client,server_cpu_sustained,server_conn_spike"
         );
         assert_eq!(parse_alert_events(&all).unwrap(), AlertKind::ALL.to_vec());
+    }
+
+    /// 两个异常检测事件：名字、默认开关与「排最后」的顺序。
+    #[test]
+    fn anomaly_alert_events_are_recognised_and_enabled_by_default() {
+        assert_eq!(
+            AlertKind::from_name("server_cpu_sustained"),
+            Some(AlertKind::CpuSustained)
+        );
+        assert_eq!(
+            AlertKind::from_name("server_conn_spike"),
+            Some(AlertKind::ConnSpike)
+        );
+        let settings = Settings::default();
+        assert!(event_enabled(&settings, AlertKind::CpuSustained));
+        assert!(event_enabled(&settings, AlertKind::ConnSpike));
+        // 默认串必须与前端白名单顺序一致：两个新事件在最后。
+        assert!(
+            settings
+                .alert_events
+                .ends_with(",server_cpu_sustained,server_conn_spike"),
+            "{}",
+            settings.alert_events
+        );
+        // 显式关掉后不再发送。
+        let settings = Settings {
+            alert_events: "server_offline".to_string(),
+            ..Settings::default()
+        };
+        assert!(!event_enabled(&settings, AlertKind::CpuSustained));
+        assert!(!event_enabled(&settings, AlertKind::ConnSpike));
     }
 
     #[test]

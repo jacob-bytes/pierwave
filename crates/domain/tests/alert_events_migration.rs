@@ -166,3 +166,62 @@ async fn already_migrated_rows_are_not_touched_twice() {
         Some("server_offline,update_available")
     );
 }
+
+/// 造一个停在 0080 的库，写入升级前的 `alert_events`，再执行 0081。
+async fn migrate_0081(stored: Option<&str>) -> Option<String> {
+    let db = Db::connect("sqlite::memory:").await.unwrap();
+    apply_through(&db, 80).await;
+    if let Some(value) = stored {
+        sqlx::query("INSERT INTO settings (key, value) VALUES ('alert_events', ?)")
+            .bind(value)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+    }
+    let migration = MIGRATOR
+        .iter()
+        .find(|migration| migration.version == 81)
+        .expect("必须存在 0081 异常检测告警事件迁移");
+    sqlx::raw_sql(&migration.sql)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    value(&db, "alert_events").await
+}
+
+/// 迁移 0081：已保存的非空列表追加两个异常检测事件，显式空列表保持为空。
+#[tokio::test]
+async fn migration_0081_appends_server_anomaly_events() {
+    assert_eq!(
+        migrate_0081(Some("server_offline,login_failed"))
+            .await
+            .as_deref(),
+        Some("server_offline,login_failed,server_cpu_sustained,server_conn_spike")
+    );
+    // 显式空列表 = 管理员关闭了全部告警，迁移不能把事件加回来。
+    assert_eq!(migrate_0081(Some("")).await.as_deref(), Some(""));
+    // 从未保存过：保持不写库，读取侧用新的默认值。
+    assert_eq!(migrate_0081(None).await, None);
+
+    // 幂等：重复执行不会再追加一遍。
+    let db = Db::connect("sqlite::memory:").await.unwrap();
+    apply_through(&db, 81).await;
+    sqlx::query("INSERT INTO settings (key, value) VALUES ('alert_events', ?)")
+        .bind("server_offline,server_cpu_sustained")
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    let migration = MIGRATOR
+        .iter()
+        .find(|migration| migration.version == 81)
+        .unwrap();
+    sqlx::raw_sql(&migration.sql)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        value(&db, "alert_events").await.as_deref(),
+        Some("server_offline,server_cpu_sustained,server_conn_spike"),
+        "已包含的事件不重复追加"
+    );
+}

@@ -510,6 +510,187 @@ pub fn spawn_server_samples(state: AppState) -> tokio::task::JoinHandle<()> {
     })
 }
 
+/// 异常检测：每 1 分钟一轮。
+pub const SERVER_ANOMALY_INTERVAL: Duration = Duration::from_secs(60);
+
+/// 启动后先等半个采样周期，让采样任务先把当前整分钟的行写好。
+const SERVER_ANOMALY_OFFSET: Duration = Duration::from_secs(30);
+
+/// 同服务器 + 同类异常告警的冷却窗口。
+///
+/// 与 `alert_cooldown_secs`（投递层去抖）独立：即使管理员把投递冷却调成 0，
+/// 异常检测本身仍然 30 分钟只提醒一次，避免持续高负载时每分钟刷屏。
+pub const SERVER_ANOMALY_COOLDOWN: Duration = Duration::from_secs(30 * 60);
+
+/// 一轮异常检测的结果，便于日志与测试断言。
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct AnomalyRound {
+    /// 本轮检查的在线服务器数。
+    pub checked: usize,
+    /// 命中并通过 30 分钟冷却的告警数（是否真的投递由 `notify` 决定）。
+    pub triggered: usize,
+}
+
+/// 执行一轮服务器异常检测：只查 `status = 'online'` 的服务器。
+///
+/// 两条规则（阈值与窗口在 `pierwave_domain::server_anomaly`）：
+/// * 持续高 CPU：最近 10 个 1 分钟采样全部非 NULL 且 >= 90%；
+/// * 连接暴涨：最近 3 个采样 >= max(50, 前 30 分钟基线 × 3)，基线低于 10 不判。
+///
+/// 单台服务器的查询失败只 `warn` 并继续下一台/下一条规则：异常检测是旁路，
+/// 不能因为它读采样失败就影响其它服务器或其它后台任务。告警走
+/// [`crate::alerts::notify`]，同一服务器同类事件 `SERVER_ANOMALY_COOLDOWN`
+/// 内只提醒一次。
+pub async fn run_server_anomaly_round(state: &AppState, now: i64) -> anyhow::Result<AnomalyRound> {
+    use pierwave_domain::server_anomaly as rules;
+
+    let servers = repo::servers::list_online(&state.db.pool).await?;
+    let (baseline_since, baseline_until) = rules::conn_baseline_window(now);
+    let mut report = AnomalyRound {
+        checked: servers.len(),
+        triggered: 0,
+    };
+
+    for server in &servers {
+        let cpu = repo::server_samples::recent_cpu(
+            &state.db.pool,
+            &server.id,
+            rules::CPU_WINDOW_SAMPLES as i64,
+        )
+        .await;
+        match cpu {
+            Ok(samples) => {
+                if let Some(hit) = rules::cpu_sustained(&samples) {
+                    let body = format!(
+                        "服务器 {} 的 CPU 已连续 {} 分钟不低于 {:.0}%：当前 {:.1}%，平均 {:.1}% / \
+                         Server {} CPU has stayed at or above {:.0}% for {} minutes: \
+                         current {:.1}%, average {:.1}%",
+                        server.name,
+                        hit.minutes,
+                        rules::CPU_THRESHOLD_PERCENT,
+                        hit.current,
+                        hit.average,
+                        server.name,
+                        rules::CPU_THRESHOLD_PERCENT,
+                        hit.minutes,
+                        hit.current,
+                        hit.average,
+                    );
+                    if notification_due(state, crate::alerts::AlertKind::CpuSustained, &server.id) {
+                        crate::alerts::notify(
+                            state,
+                            crate::alerts::AlertKind::CpuSustained,
+                            &server.id,
+                            "CPU 持续过高 / Sustained high CPU",
+                            &body,
+                        )
+                        .await;
+                        report.triggered += 1;
+                    }
+                }
+            }
+            Err(error) => tracing::warn!(
+                server_id = %server.id,
+                error = %error,
+                "CPU 异常检测读取采样失败"
+            ),
+        }
+
+        let conns = repo::server_samples::recent_conn(
+            &state.db.pool,
+            &server.id,
+            rules::CONN_WINDOW_SAMPLES as i64,
+        )
+        .await;
+        let baseline = repo::server_samples::conn_baseline(
+            &state.db.pool,
+            &server.id,
+            baseline_since,
+            baseline_until,
+        )
+        .await;
+        let (conns, baseline) = match (conns, baseline) {
+            (Ok(conns), Ok(baseline)) => (conns, baseline),
+            (conns, baseline) => {
+                // 两个查询都可能失败；错误只用于日志，不中断本轮。
+                if let Err(error) = conns {
+                    tracing::warn!(
+                        server_id = %server.id,
+                        error = %error,
+                        "连接异常检测读取采样失败"
+                    );
+                }
+                if let Err(error) = baseline {
+                    tracing::warn!(
+                        server_id = %server.id,
+                        error = %error,
+                        "连接异常检测读取基线失败"
+                    );
+                }
+                continue;
+            }
+        };
+        if let Some(hit) = rules::conn_spike(&conns, baseline) {
+            let body = format!(
+                "服务器 {} 连接数暴涨：当前 {} 个，前 {} 分钟基线 {:.1} 个，约 {:.1} 倍 / \
+                 Server {} connection spike: current {}, {} minute baseline {:.1}, about {:.1}x",
+                server.name,
+                hit.current,
+                rules::CONN_BASELINE_SECS / 60,
+                hit.baseline,
+                hit.multiple,
+                server.name,
+                hit.current,
+                rules::CONN_BASELINE_SECS / 60,
+                hit.baseline,
+                hit.multiple,
+            );
+            if notification_due(state, crate::alerts::AlertKind::ConnSpike, &server.id) {
+                crate::alerts::notify(
+                    state,
+                    crate::alerts::AlertKind::ConnSpike,
+                    &server.id,
+                    "连接数暴涨 / Connection spike",
+                    &body,
+                )
+                .await;
+                report.triggered += 1;
+            }
+        }
+    }
+
+    Ok(report)
+}
+
+/// 检查并占用「同服务器 + 同类异常」的 30 分钟冷却。
+fn notification_due(state: &AppState, kind: crate::alerts::AlertKind, server_id: &str) -> bool {
+    state
+        .alerts
+        .allow_detection(kind, server_id, SERVER_ANOMALY_COOLDOWN)
+}
+
+/// 启动异常检测任务；与 1 分钟采样错开半个周期，避免读到刚写入的行。
+pub fn spawn_server_anomaly(state: AppState) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        tokio::time::sleep(SERVER_ANOMALY_OFFSET).await;
+        let mut ticker = tokio::time::interval(SERVER_ANOMALY_INTERVAL);
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            ticker.tick().await;
+            match run_server_anomaly_round(&state, repo::now()).await {
+                Ok(report) if report.triggered > 0 => tracing::info!(
+                    checked = report.checked,
+                    triggered = report.triggered,
+                    "服务器异常检测已发出告警"
+                ),
+                Ok(_) => tracing::debug!("服务器异常检测：本轮没有命中"),
+                // 检测失败只 warn：异常检测是旁路，不能影响其它后台任务。
+                Err(error) => tracing::warn!(error = %error, "服务器异常检测失败"),
+            }
+        }
+    })
+}
+
 /// 执行一轮指标 rollup：1 分钟采样 → 5 分钟行 → 60 分钟行，并清理过期行。
 ///
 /// 聚合口径、幂等 upsert、保留期与并发事务都在
@@ -2158,5 +2339,160 @@ mod tests {
                 .used_bytes,
             20_480
         );
+    }
+
+    // ---- 服务器异常检测：持续高 CPU / 连接暴涨 ----
+
+    /// 异常检测的测试环境：记录型渠道 + 两个新事件 + 投递层冷却归零。
+    ///
+    /// 投递冷却归零很重要：它证明检测自身的 30 分钟冷却独立生效，而不是
+    /// 靠 `alert_cooldown_secs` 顺带挡住重复。
+    async fn setup_anomaly_state() -> (AppState, Arc<RecordingTransport>) {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let transport = Arc::new(RecordingTransport::default());
+        let mut state = AppState::new(db, "web/dist");
+        state.alerts = Alerts::new(transport.clone());
+        for (key, value) in [
+            ("webhook_url", "https://hooks.example.test/alert"),
+            ("alert_events", "server_cpu_sustained,server_conn_spike"),
+            ("alert_cooldown_secs", "0"),
+        ] {
+            repo::settings::set(&state.db.pool, key, value)
+                .await
+                .unwrap();
+        }
+        (state, transport)
+    }
+
+    async fn seed_anomaly_server(state: &AppState, name: &str) -> String {
+        let (server, _token) = repo::servers::create(&state.db.pool, name, "10.0.0.9", "external")
+            .await
+            .unwrap();
+        server.id
+    }
+
+    /// 落一个 1 分钟采样：先更新服务器当前健康字段，再走生产采样函数写行。
+    async fn push_sample(state: &AppState, id: &str, ts: i64, cpu: Option<f64>, conn: Option<i64>) {
+        let health = repo::servers::HealthSnapshot {
+            cpu_percent: cpu,
+            conn_count: conn,
+            ..Default::default()
+        };
+        repo::servers::update_health(&state.db.pool, id, "1.0.0", &health)
+            .await
+            .unwrap();
+        repo::server_samples::record_round(&state.db.pool, ts)
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn anomaly_round_alerts_on_ten_minutes_of_high_cpu() {
+        let (state, transport) = setup_anomaly_state().await;
+        let id = seed_anomaly_server(&state, "香港-01").await;
+        let base = repo::server_samples::align_ts(1_700_000_000);
+        for minute in 0..10 {
+            push_sample(&state, &id, base + minute * 60, Some(95.0), Some(10)).await;
+        }
+
+        let report = run_server_anomaly_round(&state, base + 9 * 60)
+            .await
+            .unwrap();
+        assert_eq!(report.checked, 1);
+        assert_eq!(report.triggered, 1, "{report:?}");
+
+        let sent = transport.wait_for(1).await;
+        assert_eq!(sent[0].kind, "server_cpu_sustained");
+        assert!(sent[0].body.contains("香港-01"), "{}", sent[0].body);
+        assert!(sent[0].body.contains("95.0%"), "{}", sent[0].body);
+        assert!(sent[0].body.contains("10 分钟"), "{}", sent[0].body);
+    }
+
+    #[tokio::test]
+    async fn anomaly_round_alerts_on_connection_spike_over_baseline() {
+        let (state, transport) = setup_anomaly_state().await;
+        let id = seed_anomaly_server(&state, "东京-02").await;
+        let base = repo::server_samples::align_ts(1_700_010_000);
+        // 前 30 分钟基线：100 个连接，CPU 很低（不能顺带触发 CPU 告警）。
+        for minute in 0..30 {
+            push_sample(&state, &id, base + minute * 60, Some(10.0), Some(100)).await;
+        }
+        // 最近 3 个采样：400（= 4 倍基线）。
+        for minute in 30..33 {
+            push_sample(&state, &id, base + minute * 60, Some(10.0), Some(400)).await;
+        }
+
+        let report = run_server_anomaly_round(&state, base + 32 * 60)
+            .await
+            .unwrap();
+        assert_eq!(report.triggered, 1, "{report:?}");
+
+        let sent = transport.wait_for(1).await;
+        assert_eq!(sent[0].kind, "server_conn_spike");
+        assert!(sent[0].body.contains("东京-02"), "{}", sent[0].body);
+        assert!(sent[0].body.contains("400"), "{}", sent[0].body);
+        assert!(sent[0].body.contains("100.0"), "{}", sent[0].body);
+        assert!(sent[0].body.contains("4.0"), "{}", sent[0].body);
+    }
+
+    #[tokio::test]
+    async fn anomaly_alerts_are_cooled_down_for_thirty_minutes() {
+        let (state, transport) = setup_anomaly_state().await;
+        let id = seed_anomaly_server(&state, "香港-01").await;
+        let base = repo::server_samples::align_ts(1_700_000_000);
+        for minute in 0..10 {
+            push_sample(&state, &id, base + minute * 60, Some(99.0), Some(10)).await;
+        }
+
+        assert_eq!(
+            run_server_anomaly_round(&state, base + 9 * 60)
+                .await
+                .unwrap()
+                .triggered,
+            1
+        );
+        transport.wait_for(1).await;
+
+        // 仍满足条件，但 30 分钟冷却内同类同服务器只提醒一次。
+        let again = run_server_anomaly_round(&state, base + 10 * 60)
+            .await
+            .unwrap();
+        assert_eq!(again.triggered, 0, "{again:?}");
+        transport
+            .assert_no_more(1, Duration::from_millis(100))
+            .await;
+    }
+
+    #[tokio::test]
+    async fn anomaly_round_skips_offline_servers() {
+        let (state, transport) = setup_anomaly_state().await;
+        let id = seed_anomaly_server(&state, "离线-03").await;
+        let base = repo::server_samples::align_ts(1_700_000_000);
+        for minute in 0..10 {
+            push_sample(&state, &id, base + minute * 60, Some(99.0), Some(10)).await;
+        }
+        // 采样仍留着高 CPU 的最后一帧，但服务器已离线：不能告警。
+        repo::servers::mark_offline(&state.db.pool, &id)
+            .await
+            .unwrap();
+
+        let report = run_server_anomaly_round(&state, base + 9 * 60)
+            .await
+            .unwrap();
+        assert_eq!(report.checked, 0);
+        assert_eq!(report.triggered, 0);
+        transport
+            .assert_no_more(0, Duration::from_millis(100))
+            .await;
+    }
+
+    /// 调度器入口：任务能启动、可取消；真正的一轮逻辑由上面的测试覆盖。
+    #[tokio::test]
+    async fn anomaly_spawner_is_wired_and_cancellable() {
+        let (state, _transport) = setup_anomaly_state().await;
+        let handle = spawn_server_anomaly(state);
+        handle.abort();
+        assert!(handle.await.unwrap_err().is_cancelled());
     }
 }

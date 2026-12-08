@@ -33,6 +33,7 @@ pub mod repo;
 pub mod reset;
 pub mod routing;
 pub mod secret_box;
+pub mod server_anomaly;
 pub mod subscribe;
 pub mod subscription_alert;
 pub mod subscription_template;
