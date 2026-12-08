@@ -1,0 +1,1895 @@
+{
+  "generatedAt": "2026-12-08T03:14:32.973Z",
+  "shots": [
+    {
+      "name": "runtime-1440-light",
+      "file": "runtime-1440-light.png"
+    },
+    {
+      "name": "load-hover-1440-light",
+      "file": "load-hover-1440-light.png"
+    },
+    {
+      "name": "os-hover-1440-light",
+      "file": "os-hover-1440-light.png"
+    },
+    {
+      "name": "keyboard-focus-1440-light",
+      "file": "keyboard-focus-1440-light.png"
+    },
+    {
+      "name": "runtime-1440-dark",
+      "file": "runtime-1440-dark.png"
+    },
+    {
+      "name": "load-hover-1440-dark",
+      "file": "load-hover-1440-dark.png"
+    },
+    {
+      "name": "os-hover-1440-dark",
+      "file": "os-hover-1440-dark.png"
+    },
+    {
+      "name": "keyboard-focus-1440-dark",
+      "file": "keyboard-focus-1440-dark.png"
+    },
+    {
+      "name": "runtime-390-light",
+      "file": "runtime-390-light.png"
+    },
+    {
+      "name": "load-hover-390-light",
+      "file": "load-hover-390-light.png"
+    },
+    {
+      "name": "os-hover-390-light",
+      "file": "os-hover-390-light.png"
+    },
+    {
+      "name": "keyboard-focus-390-light",
+      "file": "keyboard-focus-390-light.png"
+    },
+    {
+      "name": "runtime-390-dark",
+      "file": "runtime-390-dark.png"
+    },
+    {
+      "name": "load-hover-390-dark",
+      "file": "load-hover-390-dark.png"
+    },
+    {
+      "name": "os-hover-390-dark",
+      "file": "os-hover-390-dark.png"
+    },
+    {
+      "name": "keyboard-focus-390-dark",
+      "file": "keyboard-focus-390-dark.png"
+    },
+    {
+      "name": "runtime-390-light-en",
+      "file": "runtime-390-light-en.png"
+    },
+    {
+      "name": "load-hover-390-light-en",
+      "file": "load-hover-390-light-en.png"
+    },
+    {
+      "name": "os-hover-390-light-en",
+      "file": "os-hover-390-light-en.png"
+    },
+    {
+      "name": "keyboard-focus-390-light-en",
+      "file": "keyboard-focus-390-light-en.png"
+    },
+    {
+      "name": "empty-1440-dark-empty",
+      "file": "empty-1440-dark-empty.png"
+    },
+    {
+      "name": "empty-hover-1440-dark-empty",
+      "file": "empty-hover-1440-dark-empty.png"
+    },
+    {
+      "name": "empty-390-light-empty",
+      "file": "empty-390-light-empty.png"
+    },
+    {
+      "name": "empty-hover-390-light-empty",
+      "file": "empty-hover-390-light-empty.png"
+    }
+  ],
+  "checks": [
+    {
+      "name": "1440-light: 页面没有横向溢出",
+      "ok": true,
+      "detail": "scrollWidth=1440 clientWidth=1440"
+    },
+    {
+      "name": "1440-light: 运行环境卡存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-light: CPU 环 aria-label 含「CPU 使用率 23%」",
+      "ok": true,
+      "detail": "aria-label=CPU 使用率 23%"
+    },
+    {
+      "name": "1440-light: CPU 副行写 1 分钟负载 0.43",
+      "ok": true,
+      "detail": "foot=1 分钟负载 0.43"
+    },
+    {
+      "name": "1440-light: CPU 副行可聚焦且是 help 光标",
+      "ok": true,
+      "detail": "tabIndex=0 cursor=help"
+    },
+    {
+      "name": "1440-light: CPU 副行没有原生 title（避免双提示）",
+      "ok": true,
+      "detail": "title=null"
+    },
+    {
+      "name": "1440-light: 内存副行的原生 title 保持既有行为",
+      "ok": true,
+      "detail": "title=2.98 GB / 7.45 GB"
+    },
+    {
+      "name": "1440-light: 三行系统信息齐全（发行版 / 虚拟化 / 架构）",
+      "ok": true,
+      "detail": "fields=os,virt,arch"
+    },
+    {
+      "name": "1440-light: 三行值仍然单行截断",
+      "ok": true,
+      "detail": "[{\"field\":\"os\",\"whiteSpace\":\"nowrap\",\"textOverflow\":\"ellipsis\",\"overflow\":\"hidden\"},{\"field\":\"virt\",\"whiteSpace\":\"nowrap\",\"textOverflow\":\"ellipsis\",\"overflow\":\"hidden\"},{\"field\":\"arch\",\"whiteSpace\":\"nowrap\",\"textOverflow\":\"ellipsis\",\"overflow\":\"hidden\"}]"
+    },
+    {
+      "name": "1440-light: 运行环境卡不再出现「延迟趋势」或 ms 值",
+      "ok": true,
+      "detail": "latencyText=false ms=false slot=false"
+    },
+    {
+      "name": "1440-light: 底栏保留 Xray / 入站，间距不塌",
+      "ok": true,
+      "detail": "{\"text\":\"Xray 运行中承载 3 个入站\",\"height\":25,\"marginTop\":\"8px\",\"paddingTop\":\"8px\",\"borderTopWidth\":\"1px\",\"xray\":true,\"inbound\":true}"
+    },
+    {
+      "name": "1440-light: 负载 Tooltip 文案精确",
+      "ok": true,
+      "detail": "text=1 分钟平均负载；包含可运行与等待 I/O 的进程，不等于 CPU 使用率。"
+    },
+    {
+      "name": "1440-light: 负载 Tooltip 完整落在视口内",
+      "ok": true,
+      "detail": "{\"left\":64.14,\"top\":621.6,\"right\":462.48,\"bottom\":654.69,\"width\":398.34,\"height\":33.09}"
+    },
+    {
+      "name": "1440-light: 负载 Tooltip 的 12px / popover / 边框",
+      "ok": true,
+      "detail": "font=12px border=1px"
+    },
+    {
+      "name": "1440-light: 负载 Tooltip portal 到 body，不被卡片裁切",
+      "ok": true,
+      "detail": "cardParent=false insideCard=false parent=DIV"
+    },
+    {
+      "name": "1440-light: 负载 Tooltip 打开时无横向溢出",
+      "ok": true,
+      "detail": "right=462.48 width=1440 scroll=1440"
+    },
+    {
+      "name": "1440-light: 移开后负载 Tooltip 关闭",
+      "ok": true,
+      "detail": "tooltip=undefined"
+    },
+    {
+      "name": "1440-light: 发行版 Tooltip 显示完整值",
+      "ok": true,
+      "detail": "text=Debian GNU/Linux 13 (trixie) with Linux kernel 6.12.9-amd64-longversion-backports"
+    },
+    {
+      "name": "1440-light: 发行版 Tooltip 完整落在视口内",
+      "ok": true,
+      "detail": "{\"left\":333,\"top\":557,\"right\":814.53,\"bottom\":590.19,\"width\":481.53,\"height\":33.19}"
+    },
+    {
+      "name": "1440-light: 发行版 Tooltip 宽度不超过视口",
+      "ok": true,
+      "detail": "width=481.53 viewport=1440"
+    },
+    {
+      "name": "1440-light: 发行版 Tooltip 打开时无横向溢出",
+      "ok": true,
+      "detail": "right=814.53 scroll=1440"
+    },
+    {
+      "name": "1440-light: 发行版 Tooltip portal 到 body",
+      "ok": true,
+      "detail": "cardParent=false insideCard=false parent=DIV"
+    },
+    {
+      "name": "1440-light: 行值没有原生 title（避免双提示）",
+      "ok": true,
+      "detail": "[null,null,null]"
+    },
+    {
+      "name": "1440-light: virt Tooltip 显示完整值",
+      "ok": true,
+      "detail": "text=KVM (QEMU virtual machine, nested virtualization enabled)"
+    },
+    {
+      "name": "1440-light: virt Tooltip 完整落在视口内",
+      "ok": true,
+      "detail": "{\"left\":333,\"top\":594,\"right\":680.05,\"bottom\":627.19,\"width\":347.05,\"height\":33.19}"
+    },
+    {
+      "name": "1440-light: virt Tooltip 打开时无横向溢出",
+      "ok": true,
+      "detail": "right=680.05 scroll=1440"
+    },
+    {
+      "name": "1440-light: arch Tooltip 显示完整值",
+      "ok": true,
+      "detail": "text=x86_64 (AMD EPYC 7B13, 8 vCPU, AES-NI / AVX-512)"
+    },
+    {
+      "name": "1440-light: arch Tooltip 完整落在视口内",
+      "ok": true,
+      "detail": "{\"left\":333,\"top\":631,\"right\":648.86,\"bottom\":664.19,\"width\":315.86,\"height\":33.19}"
+    },
+    {
+      "name": "1440-light: arch Tooltip 打开时无横向溢出",
+      "ok": true,
+      "detail": "right=648.86 scroll=1440"
+    },
+    {
+      "name": "1440-light: 键盘 Tab 从 CPU 副行到达发行版行值",
+      "ok": true,
+      "detail": "{\"focused\":true,\"focusVisible\":true,\"outlineStyle\":\"solid\",\"outlineWidth\":\"2px\",\"outlineColor\":\"oklch(0.42 0.2 265.6)\"}"
+    },
+    {
+      "name": "1440-light: 键盘焦点在发行版行值上且 :focus-visible",
+      "ok": true,
+      "detail": "{\"focused\":true,\"focusVisible\":true,\"outlineStyle\":\"solid\",\"outlineWidth\":\"2px\",\"outlineColor\":\"oklch(0.42 0.2 265.6)\"}"
+    },
+    {
+      "name": "1440-light: 聚焦时有可见焦点环（≥2px outline）",
+      "ok": true,
+      "detail": "outline=solid 2px"
+    },
+    {
+      "name": "1440-light: 键盘聚焦也打开完整值 Tooltip",
+      "ok": true,
+      "detail": "text=Debian GNU/Linux 13 (trixie) with Linux kernel 6.12.9-amd64-longversion-backports"
+    },
+    {
+      "name": "1440-light: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440-dark: 页面没有横向溢出",
+      "ok": true,
+      "detail": "scrollWidth=1440 clientWidth=1440"
+    },
+    {
+      "name": "1440-dark: 运行环境卡存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-dark: CPU 环 aria-label 含「CPU 使用率 23%」",
+      "ok": true,
+      "detail": "aria-label=CPU 使用率 23%"
+    },
+    {
+      "name": "1440-dark: CPU 副行写 1 分钟负载 0.43",
+      "ok": true,
+      "detail": "foot=1 分钟负载 0.43"
+    },
+    {
+      "name": "1440-dark: CPU 副行可聚焦且是 help 光标",
+      "ok": true,
+      "detail": "tabIndex=0 cursor=help"
+    },
+    {
+      "name": "1440-dark: CPU 副行没有原生 title（避免双提示）",
+      "ok": true,
+      "detail": "title=null"
+    },
+    {
+      "name": "1440-dark: 内存副行的原生 title 保持既有行为",
+      "ok": true,
+      "detail": "title=2.98 GB / 7.45 GB"
+    },
+    {
+      "name": "1440-dark: 三行系统信息齐全（发行版 / 虚拟化 / 架构）",
+      "ok": true,
+      "detail": "fields=os,virt,arch"
+    },
+    {
+      "name": "1440-dark: 三行值仍然单行截断",
+      "ok": true,
+      "detail": "[{\"field\":\"os\",\"whiteSpace\":\"nowrap\",\"textOverflow\":\"ellipsis\",\"overflow\":\"hidden\"},{\"field\":\"virt\",\"whiteSpace\":\"nowrap\",\"textOverflow\":\"ellipsis\",\"overflow\":\"hidden\"},{\"field\":\"arch\",\"whiteSpace\":\"nowrap\",\"textOverflow\":\"ellipsis\",\"overflow\":\"hidden\"}]"
+    },
+    {
+      "name": "1440-dark: 运行环境卡不再出现「延迟趋势」或 ms 值",
+      "ok": true,
+      "detail": "latencyText=false ms=false slot=false"
+    },
+    {
+      "name": "1440-dark: 底栏保留 Xray / 入站，间距不塌",
+      "ok": true,
+      "detail": "{\"text\":\"Xray 运行中承载 3 个入站\",\"height\":25,\"marginTop\":\"8px\",\"paddingTop\":\"8px\",\"borderTopWidth\":\"1px\",\"xray\":true,\"inbound\":true}"
+    },
+    {
+      "name": "1440-dark: 负载 Tooltip 文案精确",
+      "ok": true,
+      "detail": "text=1 分钟平均负载；包含可运行与等待 I/O 的进程，不等于 CPU 使用率。"
+    },
+    {
+      "name": "1440-dark: 负载 Tooltip 完整落在视口内",
+      "ok": true,
+      "detail": "{\"left\":64.14,\"top\":621.6,\"right\":462.48,\"bottom\":654.69,\"width\":398.34,\"height\":33.09}"
+    },
+    {
+      "name": "1440-dark: 负载 Tooltip 的 12px / popover / 边框",
+      "ok": true,
+      "detail": "font=12px border=1px"
+    },
+    {
+      "name": "1440-dark: 负载 Tooltip portal 到 body，不被卡片裁切",
+      "ok": true,
+      "detail": "cardParent=false insideCard=false parent=DIV"
+    },
+    {
+      "name": "1440-dark: 负载 Tooltip 打开时无横向溢出",
+      "ok": true,
+      "detail": "right=462.48 width=1440 scroll=1440"
+    },
+    {
+      "name": "1440-dark: 移开后负载 Tooltip 关闭",
+      "ok": true,
+      "detail": "tooltip=undefined"
+    },
+    {
+      "name": "1440-dark: 发行版 Tooltip 显示完整值",
+      "ok": true,
+      "detail": "text=Debian GNU/Linux 13 (trixie) with Linux kernel 6.12.9-amd64-longversion-backports"
+    },
+    {
+      "name": "1440-dark: 发行版 Tooltip 完整落在视口内",
+      "ok": true,
+      "detail": "{\"left\":333,\"top\":557,\"right\":814.53,\"bottom\":590.19,\"width\":481.53,\"height\":33.19}"
+    },
+    {
+      "name": "1440-dark: 发行版 Tooltip 宽度不超过视口",
+      "ok": true,
+      "detail": "width=481.53 viewport=1440"
+    },
+    {
+      "name": "1440-dark: 发行版 Tooltip 打开时无横向溢出",
+      "ok": true,
+      "detail": "right=814.53 scroll=1440"
+    },
+    {
+      "name": "1440-dark: 发行版 Tooltip portal 到 body",
+      "ok": true,
+      "detail": "cardParent=false insideCard=false parent=DIV"
+    },
+    {
+      "name": "1440-dark: 行值没有原生 title（避免双提示）",
+      "ok": true,
+      "detail": "[null,null,null]"
+    },
+    {
+      "name": "1440-dark: virt Tooltip 显示完整值",
+      "ok": true,
+      "detail": "text=KVM (QEMU virtual machine, nested virtualization enabled)"
+    },
+    {
+      "name": "1440-dark: virt Tooltip 完整落在视口内",
+      "ok": true,
+      "detail": "{\"left\":333,\"top\":594,\"right\":680.05,\"bottom\":627.19,\"width\":347.05,\"height\":33.19}"
+    },
+    {
+      "name": "1440-dark: virt Tooltip 打开时无横向溢出",
+      "ok": true,
+      "detail": "right=680.05 scroll=1440"
+    },
+    {
+      "name": "1440-dark: arch Tooltip 显示完整值",
+      "ok": true,
+      "detail": "text=x86_64 (AMD EPYC 7B13, 8 vCPU, AES-NI / AVX-512)"
+    },
+    {
+      "name": "1440-dark: arch Tooltip 完整落在视口内",
+      "ok": true,
+      "detail": "{\"left\":333,\"top\":631,\"right\":648.86,\"bottom\":664.19,\"width\":315.86,\"height\":33.19}"
+    },
+    {
+      "name": "1440-dark: arch Tooltip 打开时无横向溢出",
+      "ok": true,
+      "detail": "right=648.86 scroll=1440"
+    },
+    {
+      "name": "1440-dark: 键盘 Tab 从 CPU 副行到达发行版行值",
+      "ok": true,
+      "detail": "{\"focused\":true,\"focusVisible\":true,\"outlineStyle\":\"solid\",\"outlineWidth\":\"2px\",\"outlineColor\":\"oklch(0.74 0.16 264.6)\"}"
+    },
+    {
+      "name": "1440-dark: 键盘焦点在发行版行值上且 :focus-visible",
+      "ok": true,
+      "detail": "{\"focused\":true,\"focusVisible\":true,\"outlineStyle\":\"solid\",\"outlineWidth\":\"2px\",\"outlineColor\":\"oklch(0.74 0.16 264.6)\"}"
+    },
+    {
+      "name": "1440-dark: 聚焦时有可见焦点环（≥2px outline）",
+      "ok": true,
+      "detail": "outline=solid 2px"
+    },
+    {
+      "name": "1440-dark: 键盘聚焦也打开完整值 Tooltip",
+      "ok": true,
+      "detail": "text=Debian GNU/Linux 13 (trixie) with Linux kernel 6.12.9-amd64-longversion-backports"
+    },
+    {
+      "name": "1440-dark: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390-light: 页面没有横向溢出",
+      "ok": true,
+      "detail": "scrollWidth=390 clientWidth=390"
+    },
+    {
+      "name": "390-light: 运行环境卡存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-light: CPU 环 aria-label 含「CPU 使用率 23%」",
+      "ok": true,
+      "detail": "aria-label=CPU 使用率 23%"
+    },
+    {
+      "name": "390-light: CPU 副行写 1 分钟负载 0.43",
+      "ok": true,
+      "detail": "foot=1 分钟负载 0.43"
+    },
+    {
+      "name": "390-light: CPU 副行可聚焦且是 help 光标",
+      "ok": true,
+      "detail": "tabIndex=0 cursor=help"
+    },
+    {
+      "name": "390-light: CPU 副行没有原生 title（避免双提示）",
+      "ok": true,
+      "detail": "title=null"
+    },
+    {
+      "name": "390-light: 内存副行的原生 title 保持既有行为",
+      "ok": true,
+      "detail": "title=2.98 GB / 7.45 GB"
+    },
+    {
+      "name": "390-light: 三行系统信息齐全（发行版 / 虚拟化 / 架构）",
+      "ok": true,
+      "detail": "fields=os,virt,arch"
+    },
+    {
+      "name": "390-light: 三行值仍然单行截断",
+      "ok": true,
+      "detail": "[{\"field\":\"os\",\"whiteSpace\":\"nowrap\",\"textOverflow\":\"ellipsis\",\"overflow\":\"hidden\"},{\"field\":\"virt\",\"whiteSpace\":\"nowrap\",\"textOverflow\":\"ellipsis\",\"overflow\":\"hidden\"},{\"field\":\"arch\",\"whiteSpace\":\"nowrap\",\"textOverflow\":\"ellipsis\",\"overflow\":\"hidden\"}]"
+    },
+    {
+      "name": "390-light: 运行环境卡不再出现「延迟趋势」或 ms 值",
+      "ok": true,
+      "detail": "latencyText=false ms=false slot=false"
+    },
+    {
+      "name": "390-light: 底栏保留 Xray / 入站，间距不塌",
+      "ok": true,
+      "detail": "{\"text\":\"Xray 运行中承载 3 个入站\",\"height\":25,\"marginTop\":\"8px\",\"paddingTop\":\"8px\",\"borderTopWidth\":\"1px\",\"xray\":true,\"inbound\":true}"
+    },
+    {
+      "name": "390-light: 负载 Tooltip 文案精确",
+      "ok": true,
+      "detail": "text=1 分钟平均负载；包含可运行与等待 I/O 的进程，不等于 CPU 使用率。"
+    },
+    {
+      "name": "390-light: 负载 Tooltip 完整落在视口内",
+      "ok": true,
+      "detail": "{\"left\":8.24,\"top\":382.65,\"right\":381.13,\"bottom\":434.87,\"width\":372.89,\"height\":52.22}"
+    },
+    {
+      "name": "390-light: 负载 Tooltip 的 12px / popover / 边框",
+      "ok": true,
+      "detail": "font=12px border=1px"
+    },
+    {
+      "name": "390-light: 负载 Tooltip portal 到 body，不被卡片裁切",
+      "ok": true,
+      "detail": "cardParent=false insideCard=false parent=DIV"
+    },
+    {
+      "name": "390-light: 负载 Tooltip 打开时无横向溢出",
+      "ok": true,
+      "detail": "right=381.13 width=390 scroll=390"
+    },
+    {
+      "name": "390-light: 移开后负载 Tooltip 关闭",
+      "ok": true,
+      "detail": "tooltip=undefined"
+    },
+    {
+      "name": "390-light: 发行版 Tooltip 显示完整值",
+      "ok": true,
+      "detail": "text=Debian GNU/Linux 13 (trixie) with Linux kernel 6.12.9-amd64-longversion-backports"
+    },
+    {
+      "name": "390-light: 发行版 Tooltip 完整落在视口内",
+      "ok": true,
+      "detail": "{\"left\":8,\"top\":433,\"right\":382,\"bottom\":485.38,\"width\":374,\"height\":52.38}"
+    },
+    {
+      "name": "390-light: 发行版 Tooltip 宽度不超过视口",
+      "ok": true,
+      "detail": "width=374 viewport=390"
+    },
+    {
+      "name": "390-light: 发行版 Tooltip 打开时无横向溢出",
+      "ok": true,
+      "detail": "right=382 scroll=390"
+    },
+    {
+      "name": "390-light: 发行版 Tooltip portal 到 body",
+      "ok": true,
+      "detail": "cardParent=false insideCard=false parent=DIV"
+    },
+    {
+      "name": "390-light: 行值没有原生 title（避免双提示）",
+      "ok": true,
+      "detail": "[null,null,null]"
+    },
+    {
+      "name": "390-light: virt Tooltip 显示完整值",
+      "ok": true,
+      "detail": "text=KVM (QEMU virtual machine, nested virtualization enabled)"
+    },
+    {
+      "name": "390-light: virt Tooltip 完整落在视口内",
+      "ok": true,
+      "detail": "{\"left\":32,\"top\":489,\"right\":379.05,\"bottom\":522.19,\"width\":347.05,\"height\":33.19}"
+    },
+    {
+      "name": "390-light: virt Tooltip 打开时无横向溢出",
+      "ok": true,
+      "detail": "right=379.05 scroll=390"
+    },
+    {
+      "name": "390-light: arch Tooltip 显示完整值",
+      "ok": true,
+      "detail": "text=x86_64 (AMD EPYC 7B13, 8 vCPU, AES-NI / AVX-512)"
+    },
+    {
+      "name": "390-light: arch Tooltip 完整落在视口内",
+      "ok": true,
+      "detail": "{\"left\":42,\"top\":489,\"right\":357.86,\"bottom\":522.19,\"width\":315.86,\"height\":33.19}"
+    },
+    {
+      "name": "390-light: arch Tooltip 打开时无横向溢出",
+      "ok": true,
+      "detail": "right=357.86 scroll=390"
+    },
+    {
+      "name": "390-light: 键盘 Tab 从 CPU 副行到达发行版行值",
+      "ok": true,
+      "detail": "{\"focused\":true,\"focusVisible\":true,\"outlineStyle\":\"solid\",\"outlineWidth\":\"2px\",\"outlineColor\":\"oklch(0.42 0.2 265.6)\"}"
+    },
+    {
+      "name": "390-light: 键盘焦点在发行版行值上且 :focus-visible",
+      "ok": true,
+      "detail": "{\"focused\":true,\"focusVisible\":true,\"outlineStyle\":\"solid\",\"outlineWidth\":\"2px\",\"outlineColor\":\"oklch(0.42 0.2 265.6)\"}"
+    },
+    {
+      "name": "390-light: 聚焦时有可见焦点环（≥2px outline）",
+      "ok": true,
+      "detail": "outline=solid 2px"
+    },
+    {
+      "name": "390-light: 键盘聚焦也打开完整值 Tooltip",
+      "ok": true,
+      "detail": "text=Debian GNU/Linux 13 (trixie) with Linux kernel 6.12.9-amd64-longversion-backports"
+    },
+    {
+      "name": "390-light: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390-dark: 页面没有横向溢出",
+      "ok": true,
+      "detail": "scrollWidth=390 clientWidth=390"
+    },
+    {
+      "name": "390-dark: 运行环境卡存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-dark: CPU 环 aria-label 含「CPU 使用率 23%」",
+      "ok": true,
+      "detail": "aria-label=CPU 使用率 23%"
+    },
+    {
+      "name": "390-dark: CPU 副行写 1 分钟负载 0.43",
+      "ok": true,
+      "detail": "foot=1 分钟负载 0.43"
+    },
+    {
+      "name": "390-dark: CPU 副行可聚焦且是 help 光标",
+      "ok": true,
+      "detail": "tabIndex=0 cursor=help"
+    },
+    {
+      "name": "390-dark: CPU 副行没有原生 title（避免双提示）",
+      "ok": true,
+      "detail": "title=null"
+    },
+    {
+      "name": "390-dark: 内存副行的原生 title 保持既有行为",
+      "ok": true,
+      "detail": "title=2.98 GB / 7.45 GB"
+    },
+    {
+      "name": "390-dark: 三行系统信息齐全（发行版 / 虚拟化 / 架构）",
+      "ok": true,
+      "detail": "fields=os,virt,arch"
+    },
+    {
+      "name": "390-dark: 三行值仍然单行截断",
+      "ok": true,
+      "detail": "[{\"field\":\"os\",\"whiteSpace\":\"nowrap\",\"textOverflow\":\"ellipsis\",\"overflow\":\"hidden\"},{\"field\":\"virt\",\"whiteSpace\":\"nowrap\",\"textOverflow\":\"ellipsis\",\"overflow\":\"hidden\"},{\"field\":\"arch\",\"whiteSpace\":\"nowrap\",\"textOverflow\":\"ellipsis\",\"overflow\":\"hidden\"}]"
+    },
+    {
+      "name": "390-dark: 运行环境卡不再出现「延迟趋势」或 ms 值",
+      "ok": true,
+      "detail": "latencyText=false ms=false slot=false"
+    },
+    {
+      "name": "390-dark: 底栏保留 Xray / 入站，间距不塌",
+      "ok": true,
+      "detail": "{\"text\":\"Xray 运行中承载 3 个入站\",\"height\":25,\"marginTop\":\"8px\",\"paddingTop\":\"8px\",\"borderTopWidth\":\"1px\",\"xray\":true,\"inbound\":true}"
+    },
+    {
+      "name": "390-dark: 负载 Tooltip 文案精确",
+      "ok": true,
+      "detail": "text=1 分钟平均负载；包含可运行与等待 I/O 的进程，不等于 CPU 使用率。"
+    },
+    {
+      "name": "390-dark: 负载 Tooltip 完整落在视口内",
+      "ok": true,
+      "detail": "{\"left\":8.24,\"top\":382.66,\"right\":381.12,\"bottom\":434.88,\"width\":372.88,\"height\":52.22}"
+    },
+    {
+      "name": "390-dark: 负载 Tooltip 的 12px / popover / 边框",
+      "ok": true,
+      "detail": "font=12px border=1px"
+    },
+    {
+      "name": "390-dark: 负载 Tooltip portal 到 body，不被卡片裁切",
+      "ok": true,
+      "detail": "cardParent=false insideCard=false parent=DIV"
+    },
+    {
+      "name": "390-dark: 负载 Tooltip 打开时无横向溢出",
+      "ok": true,
+      "detail": "right=381.12 width=390 scroll=390"
+    },
+    {
+      "name": "390-dark: 移开后负载 Tooltip 关闭",
+      "ok": true,
+      "detail": "tooltip=undefined"
+    },
+    {
+      "name": "390-dark: 发行版 Tooltip 显示完整值",
+      "ok": true,
+      "detail": "text=Debian GNU/Linux 13 (trixie) with Linux kernel 6.12.9-amd64-longversion-backports"
+    },
+    {
+      "name": "390-dark: 发行版 Tooltip 完整落在视口内",
+      "ok": true,
+      "detail": "{\"left\":8,\"top\":433,\"right\":382,\"bottom\":485.38,\"width\":374,\"height\":52.38}"
+    },
+    {
+      "name": "390-dark: 发行版 Tooltip 宽度不超过视口",
+      "ok": true,
+      "detail": "width=374 viewport=390"
+    },
+    {
+      "name": "390-dark: 发行版 Tooltip 打开时无横向溢出",
+      "ok": true,
+      "detail": "right=382 scroll=390"
+    },
+    {
+      "name": "390-dark: 发行版 Tooltip portal 到 body",
+      "ok": true,
+      "detail": "cardParent=false insideCard=false parent=DIV"
+    },
+    {
+      "name": "390-dark: 行值没有原生 title（避免双提示）",
+      "ok": true,
+      "detail": "[null,null,null]"
+    },
+    {
+      "name": "390-dark: virt Tooltip 显示完整值",
+      "ok": true,
+      "detail": "text=KVM (QEMU virtual machine, nested virtualization enabled)"
+    },
+    {
+      "name": "390-dark: virt Tooltip 完整落在视口内",
+      "ok": true,
+      "detail": "{\"left\":32,\"top\":489,\"right\":379.05,\"bottom\":522.19,\"width\":347.05,\"height\":33.19}"
+    },
+    {
+      "name": "390-dark: virt Tooltip 打开时无横向溢出",
+      "ok": true,
+      "detail": "right=379.05 scroll=390"
+    },
+    {
+      "name": "390-dark: arch Tooltip 显示完整值",
+      "ok": true,
+      "detail": "text=x86_64 (AMD EPYC 7B13, 8 vCPU, AES-NI / AVX-512)"
+    },
+    {
+      "name": "390-dark: arch Tooltip 完整落在视口内",
+      "ok": true,
+      "detail": "{\"left\":42,\"top\":489,\"right\":357.86,\"bottom\":522.19,\"width\":315.86,\"height\":33.19}"
+    },
+    {
+      "name": "390-dark: arch Tooltip 打开时无横向溢出",
+      "ok": true,
+      "detail": "right=357.86 scroll=390"
+    },
+    {
+      "name": "390-dark: 键盘 Tab 从 CPU 副行到达发行版行值",
+      "ok": true,
+      "detail": "{\"focused\":true,\"focusVisible\":true,\"outlineStyle\":\"solid\",\"outlineWidth\":\"2px\",\"outlineColor\":\"oklch(0.74 0.16 264.6)\"}"
+    },
+    {
+      "name": "390-dark: 键盘焦点在发行版行值上且 :focus-visible",
+      "ok": true,
+      "detail": "{\"focused\":true,\"focusVisible\":true,\"outlineStyle\":\"solid\",\"outlineWidth\":\"2px\",\"outlineColor\":\"oklch(0.74 0.16 264.6)\"}"
+    },
+    {
+      "name": "390-dark: 聚焦时有可见焦点环（≥2px outline）",
+      "ok": true,
+      "detail": "outline=solid 2px"
+    },
+    {
+      "name": "390-dark: 键盘聚焦也打开完整值 Tooltip",
+      "ok": true,
+      "detail": "text=Debian GNU/Linux 13 (trixie) with Linux kernel 6.12.9-amd64-longversion-backports"
+    },
+    {
+      "name": "390-dark: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390-light-en: 页面没有横向溢出",
+      "ok": true,
+      "detail": "scrollWidth=390 clientWidth=390"
+    },
+    {
+      "name": "390-light-en: 运行环境卡存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-light-en: CPU 环 aria-label 含「CPU 使用率 23%」",
+      "ok": true,
+      "detail": "aria-label=CPU usage 23%"
+    },
+    {
+      "name": "390-light-en: CPU 副行写 1 分钟负载 0.43",
+      "ok": true,
+      "detail": "foot=1-min load 0.43"
+    },
+    {
+      "name": "390-light-en: CPU 副行可聚焦且是 help 光标",
+      "ok": true,
+      "detail": "tabIndex=0 cursor=help"
+    },
+    {
+      "name": "390-light-en: CPU 副行没有原生 title（避免双提示）",
+      "ok": true,
+      "detail": "title=null"
+    },
+    {
+      "name": "390-light-en: 内存副行的原生 title 保持既有行为",
+      "ok": true,
+      "detail": "title=2.98 GB / 7.45 GB"
+    },
+    {
+      "name": "390-light-en: 三行系统信息齐全（发行版 / 虚拟化 / 架构）",
+      "ok": true,
+      "detail": "fields=os,virt,arch"
+    },
+    {
+      "name": "390-light-en: 三行值仍然单行截断",
+      "ok": true,
+      "detail": "[{\"field\":\"os\",\"whiteSpace\":\"nowrap\",\"textOverflow\":\"ellipsis\",\"overflow\":\"hidden\"},{\"field\":\"virt\",\"whiteSpace\":\"nowrap\",\"textOverflow\":\"ellipsis\",\"overflow\":\"hidden\"},{\"field\":\"arch\",\"whiteSpace\":\"nowrap\",\"textOverflow\":\"ellipsis\",\"overflow\":\"hidden\"}]"
+    },
+    {
+      "name": "390-light-en: 运行环境卡不再出现「延迟趋势」或 ms 值",
+      "ok": true,
+      "detail": "latencyText=false ms=false slot=false"
+    },
+    {
+      "name": "390-light-en: 底栏保留 Xray / 入站，间距不塌",
+      "ok": true,
+      "detail": "{\"text\":\"Xray runningCarrying 3 inbounds\",\"height\":25,\"marginTop\":\"8px\",\"paddingTop\":\"8px\",\"borderTopWidth\":\"1px\",\"xray\":true,\"inbound\":false}"
+    },
+    {
+      "name": "390-light-en: 负载 Tooltip 文案精确",
+      "ok": true,
+      "detail": "text=1-minute average load; includes runnable and I/O-waiting processes, and is not the same as CPU usage."
+    },
+    {
+      "name": "390-light-en: 负载 Tooltip 完整落在视口内",
+      "ok": true,
+      "detail": "{\"left\":8.24,\"top\":382.66,\"right\":381.13,\"bottom\":434.87,\"width\":372.89,\"height\":52.22}"
+    },
+    {
+      "name": "390-light-en: 负载 Tooltip 的 12px / popover / 边框",
+      "ok": true,
+      "detail": "font=12px border=1px"
+    },
+    {
+      "name": "390-light-en: 负载 Tooltip portal 到 body，不被卡片裁切",
+      "ok": true,
+      "detail": "cardParent=false insideCard=false parent=DIV"
+    },
+    {
+      "name": "390-light-en: 负载 Tooltip 打开时无横向溢出",
+      "ok": true,
+      "detail": "right=381.13 width=390 scroll=390"
+    },
+    {
+      "name": "390-light-en: 移开后负载 Tooltip 关闭",
+      "ok": true,
+      "detail": "tooltip=undefined"
+    },
+    {
+      "name": "390-light-en: 发行版 Tooltip 显示完整值",
+      "ok": true,
+      "detail": "text=Debian GNU/Linux 13 (trixie) with Linux kernel 6.12.9-amd64-longversion-backports"
+    },
+    {
+      "name": "390-light-en: 发行版 Tooltip 完整落在视口内",
+      "ok": true,
+      "detail": "{\"left\":8,\"top\":433,\"right\":382,\"bottom\":485.38,\"width\":374,\"height\":52.38}"
+    },
+    {
+      "name": "390-light-en: 发行版 Tooltip 宽度不超过视口",
+      "ok": true,
+      "detail": "width=374 viewport=390"
+    },
+    {
+      "name": "390-light-en: 发行版 Tooltip 打开时无横向溢出",
+      "ok": true,
+      "detail": "right=382 scroll=390"
+    },
+    {
+      "name": "390-light-en: 发行版 Tooltip portal 到 body",
+      "ok": true,
+      "detail": "cardParent=false insideCard=false parent=DIV"
+    },
+    {
+      "name": "390-light-en: 行值没有原生 title（避免双提示）",
+      "ok": true,
+      "detail": "[null,null,null]"
+    },
+    {
+      "name": "390-light-en: virt Tooltip 显示完整值",
+      "ok": true,
+      "detail": "text=KVM (QEMU virtual machine, nested virtualization enabled)"
+    },
+    {
+      "name": "390-light-en: virt Tooltip 完整落在视口内",
+      "ok": true,
+      "detail": "{\"left\":32,\"top\":489,\"right\":379.05,\"bottom\":522.19,\"width\":347.05,\"height\":33.19}"
+    },
+    {
+      "name": "390-light-en: virt Tooltip 打开时无横向溢出",
+      "ok": true,
+      "detail": "right=379.05 scroll=390"
+    },
+    {
+      "name": "390-light-en: arch Tooltip 显示完整值",
+      "ok": true,
+      "detail": "text=x86_64 (AMD EPYC 7B13, 8 vCPU, AES-NI / AVX-512)"
+    },
+    {
+      "name": "390-light-en: arch Tooltip 完整落在视口内",
+      "ok": true,
+      "detail": "{\"left\":42,\"top\":489,\"right\":357.86,\"bottom\":522.19,\"width\":315.86,\"height\":33.19}"
+    },
+    {
+      "name": "390-light-en: arch Tooltip 打开时无横向溢出",
+      "ok": true,
+      "detail": "right=357.86 scroll=390"
+    },
+    {
+      "name": "390-light-en: 键盘 Tab 从 CPU 副行到达发行版行值",
+      "ok": true,
+      "detail": "{\"focused\":true,\"focusVisible\":true,\"outlineStyle\":\"solid\",\"outlineWidth\":\"2px\",\"outlineColor\":\"oklch(0.42 0.2 265.6)\"}"
+    },
+    {
+      "name": "390-light-en: 键盘焦点在发行版行值上且 :focus-visible",
+      "ok": true,
+      "detail": "{\"focused\":true,\"focusVisible\":true,\"outlineStyle\":\"solid\",\"outlineWidth\":\"2px\",\"outlineColor\":\"oklch(0.42 0.2 265.6)\"}"
+    },
+    {
+      "name": "390-light-en: 聚焦时有可见焦点环（≥2px outline）",
+      "ok": true,
+      "detail": "outline=solid 2px"
+    },
+    {
+      "name": "390-light-en: 键盘聚焦也打开完整值 Tooltip",
+      "ok": true,
+      "detail": "text=Debian GNU/Linux 13 (trixie) with Linux kernel 6.12.9-amd64-longversion-backports"
+    },
+    {
+      "name": "390-light-en: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440-dark-empty: 页面没有横向溢出",
+      "ok": true,
+      "detail": "scrollWidth=1440 clientWidth=1440"
+    },
+    {
+      "name": "1440-dark-empty: 运行环境卡存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-dark-empty: CPU 环 aria-label 含「CPU 使用率 23%」",
+      "ok": true,
+      "detail": "aria-label=CPU 使用率 23%"
+    },
+    {
+      "name": "1440-dark-empty: CPU 副行写 1 分钟负载 0.43",
+      "ok": true,
+      "detail": "foot=1 分钟负载 0.43"
+    },
+    {
+      "name": "1440-dark-empty: CPU 副行可聚焦且是 help 光标",
+      "ok": true,
+      "detail": "tabIndex=0 cursor=help"
+    },
+    {
+      "name": "1440-dark-empty: CPU 副行没有原生 title（避免双提示）",
+      "ok": true,
+      "detail": "title=null"
+    },
+    {
+      "name": "1440-dark-empty: 内存副行的原生 title 保持既有行为",
+      "ok": true,
+      "detail": "title=2.98 GB / 7.45 GB"
+    },
+    {
+      "name": "1440-dark-empty: 三行系统信息齐全（发行版 / 虚拟化 / 架构）",
+      "ok": true,
+      "detail": "fields=os,virt,arch"
+    },
+    {
+      "name": "1440-dark-empty: 三行值仍然单行截断",
+      "ok": true,
+      "detail": "[{\"field\":\"os\",\"whiteSpace\":\"nowrap\",\"textOverflow\":\"ellipsis\",\"overflow\":\"hidden\"},{\"field\":\"virt\",\"whiteSpace\":\"nowrap\",\"textOverflow\":\"ellipsis\",\"overflow\":\"hidden\"},{\"field\":\"arch\",\"whiteSpace\":\"nowrap\",\"textOverflow\":\"ellipsis\",\"overflow\":\"hidden\"}]"
+    },
+    {
+      "name": "1440-dark-empty: 运行环境卡不再出现「延迟趋势」或 ms 值",
+      "ok": true,
+      "detail": "latencyText=false ms=false slot=false"
+    },
+    {
+      "name": "1440-dark-empty: 底栏保留 Xray / 入站，间距不塌",
+      "ok": true,
+      "detail": "{\"text\":\"Xray 运行中承载 3 个入站\",\"height\":25,\"marginTop\":\"8px\",\"paddingTop\":\"8px\",\"borderTopWidth\":\"1px\",\"xray\":true,\"inbound\":true}"
+    },
+    {
+      "name": "1440-dark-empty: 空虚拟化 / 空白架构显示 —",
+      "ok": true,
+      "detail": "virt={\"field\":\"virt\",\"text\":\"—\",\"title\":null,\"tabIndex\":-1,\"empty\":\"true\",\"cursor\":\"auto\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\",\"overflow\":\"hidden\",\"fontSize\":\"12px\"} arch={\"field\":\"arch\",\"text\":\"—\",\"title\":null,\"tabIndex\":-1,\"empty\":\"true\",\"cursor\":\"auto\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\",\"overflow\":\"hidden\",\"fontSize\":\"12px\"}"
+    },
+    {
+      "name": "1440-dark-empty: 空值不可聚焦、无原生 title、不是 help 光标",
+      "ok": true,
+      "detail": "{\"virt\":{\"field\":\"virt\",\"text\":\"—\",\"title\":null,\"tabIndex\":-1,\"empty\":\"true\",\"cursor\":\"auto\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\",\"overflow\":\"hidden\",\"fontSize\":\"12px\"},\"arch\":{\"field\":\"arch\",\"text\":\"—\",\"title\":null,\"tabIndex\":-1,\"empty\":\"true\",\"cursor\":\"auto\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\",\"overflow\":\"hidden\",\"fontSize\":\"12px\"}}"
+    },
+    {
+      "name": "1440-dark-empty: 空值旁边的发行版仍有完整值",
+      "ok": true,
+      "detail": "os=Debian GNU/Linux 13 (trixie) with Linux kernel 6.12.9-amd64-longversion-backports"
+    },
+    {
+      "name": "1440-dark-empty: 悬停空值 virt 不弹浮层",
+      "ok": true,
+      "detail": "tooltip=undefined"
+    },
+    {
+      "name": "1440-dark-empty: 悬停空值 arch 不弹浮层",
+      "ok": true,
+      "detail": "tooltip=undefined"
+    },
+    {
+      "name": "1440-dark-empty: 空值场景下发行版仍弹完整值",
+      "ok": true,
+      "detail": "text=Debian GNU/Linux 13 (trixie) with Linux kernel 6.12.9-amd64-longversion-backports"
+    },
+    {
+      "name": "1440-dark-empty: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390-light-empty: 页面没有横向溢出",
+      "ok": true,
+      "detail": "scrollWidth=390 clientWidth=390"
+    },
+    {
+      "name": "390-light-empty: 运行环境卡存在",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-light-empty: CPU 环 aria-label 含「CPU 使用率 23%」",
+      "ok": true,
+      "detail": "aria-label=CPU 使用率 23%"
+    },
+    {
+      "name": "390-light-empty: CPU 副行写 1 分钟负载 0.43",
+      "ok": true,
+      "detail": "foot=1 分钟负载 0.43"
+    },
+    {
+      "name": "390-light-empty: CPU 副行可聚焦且是 help 光标",
+      "ok": true,
+      "detail": "tabIndex=0 cursor=help"
+    },
+    {
+      "name": "390-light-empty: CPU 副行没有原生 title（避免双提示）",
+      "ok": true,
+      "detail": "title=null"
+    },
+    {
+      "name": "390-light-empty: 内存副行的原生 title 保持既有行为",
+      "ok": true,
+      "detail": "title=2.98 GB / 7.45 GB"
+    },
+    {
+      "name": "390-light-empty: 三行系统信息齐全（发行版 / 虚拟化 / 架构）",
+      "ok": true,
+      "detail": "fields=os,virt,arch"
+    },
+    {
+      "name": "390-light-empty: 三行值仍然单行截断",
+      "ok": true,
+      "detail": "[{\"field\":\"os\",\"whiteSpace\":\"nowrap\",\"textOverflow\":\"ellipsis\",\"overflow\":\"hidden\"},{\"field\":\"virt\",\"whiteSpace\":\"nowrap\",\"textOverflow\":\"ellipsis\",\"overflow\":\"hidden\"},{\"field\":\"arch\",\"whiteSpace\":\"nowrap\",\"textOverflow\":\"ellipsis\",\"overflow\":\"hidden\"}]"
+    },
+    {
+      "name": "390-light-empty: 运行环境卡不再出现「延迟趋势」或 ms 值",
+      "ok": true,
+      "detail": "latencyText=false ms=false slot=false"
+    },
+    {
+      "name": "390-light-empty: 底栏保留 Xray / 入站，间距不塌",
+      "ok": true,
+      "detail": "{\"text\":\"Xray 运行中承载 3 个入站\",\"height\":25,\"marginTop\":\"8px\",\"paddingTop\":\"8px\",\"borderTopWidth\":\"1px\",\"xray\":true,\"inbound\":true}"
+    },
+    {
+      "name": "390-light-empty: 空虚拟化 / 空白架构显示 —",
+      "ok": true,
+      "detail": "virt={\"field\":\"virt\",\"text\":\"—\",\"title\":null,\"tabIndex\":-1,\"empty\":\"true\",\"cursor\":\"auto\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\",\"overflow\":\"hidden\",\"fontSize\":\"12px\"} arch={\"field\":\"arch\",\"text\":\"—\",\"title\":null,\"tabIndex\":-1,\"empty\":\"true\",\"cursor\":\"auto\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\",\"overflow\":\"hidden\",\"fontSize\":\"12px\"}"
+    },
+    {
+      "name": "390-light-empty: 空值不可聚焦、无原生 title、不是 help 光标",
+      "ok": true,
+      "detail": "{\"virt\":{\"field\":\"virt\",\"text\":\"—\",\"title\":null,\"tabIndex\":-1,\"empty\":\"true\",\"cursor\":\"auto\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\",\"overflow\":\"hidden\",\"fontSize\":\"12px\"},\"arch\":{\"field\":\"arch\",\"text\":\"—\",\"title\":null,\"tabIndex\":-1,\"empty\":\"true\",\"cursor\":\"auto\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\",\"overflow\":\"hidden\",\"fontSize\":\"12px\"}}"
+    },
+    {
+      "name": "390-light-empty: 空值旁边的发行版仍有完整值",
+      "ok": true,
+      "detail": "os=Debian GNU/Linux 13 (trixie) with Linux kernel 6.12.9-amd64-longversion-backports"
+    },
+    {
+      "name": "390-light-empty: 悬停空值 virt 不弹浮层",
+      "ok": true,
+      "detail": "tooltip=undefined"
+    },
+    {
+      "name": "390-light-empty: 悬停空值 arch 不弹浮层",
+      "ok": true,
+      "detail": "tooltip=undefined"
+    },
+    {
+      "name": "390-light-empty: 空值场景下发行版仍弹完整值",
+      "ok": true,
+      "detail": "text=Debian GNU/Linux 13 (trixie) with Linux kernel 6.12.9-amd64-longversion-backports"
+    },
+    {
+      "name": "390-light-empty: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "metrics": {
+    "layout-1440-light": {
+      "scrollWidth": 1440,
+      "clientWidth": 1440,
+      "innerWidth": 1440
+    },
+    "runtime-1440-light": {
+      "present": true,
+      "cardText": "运行环境\n23%\nCPU\n1 分钟负载 0.43\n40%\n内存\n2.98 GB / 7.45 GB\n34%\n硬盘\n38.2 GB / 112 GB\n发行版\nDebian GNU/Linux 13 (trixie) with Linux kernel 6.12.9-amd64-longversion-backports\n虚拟化\nKVM (QEMU virtual machine, nested virtualization enabled)\n架构\nx86_64 (AMD EPYC 7B13, 8 vCPU, AES-NI / AVX-512)\nXray 运行中\n承载 3 个入站",
+      "cpuAria": "CPU 使用率 23%",
+      "cpuFoot": {
+        "text": "1 分钟负载 0.43",
+        "title": null,
+        "tabIndex": 0,
+        "cursor": "help"
+      },
+      "memoryFootTitle": "2.98 GB / 7.45 GB",
+      "rows": [
+        {
+          "field": "os",
+          "text": "Debian GNU/Linux 13 (trixie) with Linux kernel 6.12.9-amd64-longversion-backports",
+          "title": null,
+          "tabIndex": 0,
+          "empty": null,
+          "cursor": "help",
+          "textOverflow": "ellipsis",
+          "whiteSpace": "nowrap",
+          "overflow": "hidden",
+          "fontSize": "12px"
+        },
+        {
+          "field": "virt",
+          "text": "KVM (QEMU virtual machine, nested virtualization enabled)",
+          "title": null,
+          "tabIndex": 0,
+          "empty": null,
+          "cursor": "help",
+          "textOverflow": "ellipsis",
+          "whiteSpace": "nowrap",
+          "overflow": "hidden",
+          "fontSize": "12px"
+        },
+        {
+          "field": "arch",
+          "text": "x86_64 (AMD EPYC 7B13, 8 vCPU, AES-NI / AVX-512)",
+          "title": null,
+          "tabIndex": 0,
+          "empty": null,
+          "cursor": "help",
+          "textOverflow": "ellipsis",
+          "whiteSpace": "nowrap",
+          "overflow": "hidden",
+          "fontSize": "12px"
+        }
+      ],
+      "foot": {
+        "text": "Xray 运行中承载 3 个入站",
+        "height": 25,
+        "marginTop": "8px",
+        "paddingTop": "8px",
+        "borderTopWidth": "1px",
+        "xray": true,
+        "inbound": true
+      },
+      "latencySlot": false,
+      "latencyText": false,
+      "msText": false
+    },
+    "load-tooltip-1440-light": {
+      "text": "1 分钟平均负载；包含可运行与等待 I/O 的进程，不等于 CPU 使用率。",
+      "rect": {
+        "left": 64.14,
+        "top": 621.6,
+        "right": 462.48,
+        "bottom": 654.69,
+        "width": 398.34,
+        "height": 33.09
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900,
+        "scrollWidth": 1440,
+        "clientWidth": 1440
+      },
+      "fontSize": "12px",
+      "background": "oklch(1 0 0)",
+      "color": "oklch(0.253 0.03 267.4)",
+      "borderWidth": "1px",
+      "insideCard": false,
+      "cardParent": false,
+      "portalParent": "DIV",
+      "classes": "z-50 inline-flex w-fit origin-(--radix-tooltip-content-transform-origin) items-center gap-1.5 rounded-md border border-border bg-popover px-3 py-1.5 text-popover-foreground shadow-sm has-data-[slot=kbd]:pr-1.5 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 **:data-[slot=kbd]:relative **:data-[slot=kbd]:isolate **:data-[slot=kbd]:z-50 **:data-[slot=kbd]:rounded-sm data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 data-[state=delayed-open]:zoom-in-95 data-open:duration-150 data-[state=delayed-open]:duration-150 data-closed:duration-100 ease-out-soft data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 max-w-[calc(100vw-1rem)] text-xs leading-normal text-pretty"
+    },
+    "os-tooltip-1440-light": {
+      "text": "Debian GNU/Linux 13 (trixie) with Linux kernel 6.12.9-amd64-longversion-backports",
+      "rect": {
+        "left": 333,
+        "top": 557,
+        "right": 814.53,
+        "bottom": 590.19,
+        "width": 481.53,
+        "height": 33.19
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900,
+        "scrollWidth": 1440,
+        "clientWidth": 1440
+      },
+      "fontSize": "12px",
+      "background": "oklch(1 0 0)",
+      "color": "oklch(0.253 0.03 267.4)",
+      "borderWidth": "1px",
+      "insideCard": false,
+      "cardParent": false,
+      "portalParent": "DIV",
+      "classes": "z-50 inline-flex w-fit origin-(--radix-tooltip-content-transform-origin) items-center gap-1.5 rounded-md border border-border bg-popover px-3 py-1.5 text-popover-foreground shadow-sm has-data-[slot=kbd]:pr-1.5 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 **:data-[slot=kbd]:relative **:data-[slot=kbd]:isolate **:data-[slot=kbd]:z-50 **:data-[slot=kbd]:rounded-sm data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 data-[state=delayed-open]:zoom-in-95 data-open:duration-150 data-[state=delayed-open]:duration-150 data-closed:duration-100 ease-out-soft data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 max-w-[calc(100vw-1rem)] text-xs leading-normal break-words text-pretty [overflow-wrap:anywhere]"
+    },
+    "keyboard-tabs-1440-light": 1,
+    "focus-1440-light": {
+      "focused": true,
+      "focusVisible": true,
+      "outlineStyle": "solid",
+      "outlineWidth": "2px",
+      "outlineColor": "oklch(0.42 0.2 265.6)"
+    },
+    "layout-1440-dark": {
+      "scrollWidth": 1440,
+      "clientWidth": 1440,
+      "innerWidth": 1440
+    },
+    "runtime-1440-dark": {
+      "present": true,
+      "cardText": "运行环境\n23%\nCPU\n1 分钟负载 0.43\n40%\n内存\n2.98 GB / 7.45 GB\n34%\n硬盘\n38.2 GB / 112 GB\n发行版\nDebian GNU/Linux 13 (trixie) with Linux kernel 6.12.9-amd64-longversion-backports\n虚拟化\nKVM (QEMU virtual machine, nested virtualization enabled)\n架构\nx86_64 (AMD EPYC 7B13, 8 vCPU, AES-NI / AVX-512)\nXray 运行中\n承载 3 个入站",
+      "cpuAria": "CPU 使用率 23%",
+      "cpuFoot": {
+        "text": "1 分钟负载 0.43",
+        "title": null,
+        "tabIndex": 0,
+        "cursor": "help"
+      },
+      "memoryFootTitle": "2.98 GB / 7.45 GB",
+      "rows": [
+        {
+          "field": "os",
+          "text": "Debian GNU/Linux 13 (trixie) with Linux kernel 6.12.9-amd64-longversion-backports",
+          "title": null,
+          "tabIndex": 0,
+          "empty": null,
+          "cursor": "help",
+          "textOverflow": "ellipsis",
+          "whiteSpace": "nowrap",
+          "overflow": "hidden",
+          "fontSize": "12px"
+        },
+        {
+          "field": "virt",
+          "text": "KVM (QEMU virtual machine, nested virtualization enabled)",
+          "title": null,
+          "tabIndex": 0,
+          "empty": null,
+          "cursor": "help",
+          "textOverflow": "ellipsis",
+          "whiteSpace": "nowrap",
+          "overflow": "hidden",
+          "fontSize": "12px"
+        },
+        {
+          "field": "arch",
+          "text": "x86_64 (AMD EPYC 7B13, 8 vCPU, AES-NI / AVX-512)",
+          "title": null,
+          "tabIndex": 0,
+          "empty": null,
+          "cursor": "help",
+          "textOverflow": "ellipsis",
+          "whiteSpace": "nowrap",
+          "overflow": "hidden",
+          "fontSize": "12px"
+        }
+      ],
+      "foot": {
+        "text": "Xray 运行中承载 3 个入站",
+        "height": 25,
+        "marginTop": "8px",
+        "paddingTop": "8px",
+        "borderTopWidth": "1px",
+        "xray": true,
+        "inbound": true
+      },
+      "latencySlot": false,
+      "latencyText": false,
+      "msText": false
+    },
+    "load-tooltip-1440-dark": {
+      "text": "1 分钟平均负载；包含可运行与等待 I/O 的进程，不等于 CPU 使用率。",
+      "rect": {
+        "left": 64.14,
+        "top": 621.6,
+        "right": 462.48,
+        "bottom": 654.69,
+        "width": 398.34,
+        "height": 33.09
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900,
+        "scrollWidth": 1440,
+        "clientWidth": 1440
+      },
+      "fontSize": "12px",
+      "background": "oklch(0.195 0.005 285)",
+      "color": "oklch(0.965 0.003 285)",
+      "borderWidth": "1px",
+      "insideCard": false,
+      "cardParent": false,
+      "portalParent": "DIV",
+      "classes": "z-50 inline-flex w-fit origin-(--radix-tooltip-content-transform-origin) items-center gap-1.5 rounded-md border border-border bg-popover px-3 py-1.5 text-popover-foreground shadow-sm has-data-[slot=kbd]:pr-1.5 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 **:data-[slot=kbd]:relative **:data-[slot=kbd]:isolate **:data-[slot=kbd]:z-50 **:data-[slot=kbd]:rounded-sm data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 data-[state=delayed-open]:zoom-in-95 data-open:duration-150 data-[state=delayed-open]:duration-150 data-closed:duration-100 ease-out-soft data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 max-w-[calc(100vw-1rem)] text-xs leading-normal text-pretty"
+    },
+    "os-tooltip-1440-dark": {
+      "text": "Debian GNU/Linux 13 (trixie) with Linux kernel 6.12.9-amd64-longversion-backports",
+      "rect": {
+        "left": 333,
+        "top": 557,
+        "right": 814.53,
+        "bottom": 590.19,
+        "width": 481.53,
+        "height": 33.19
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 900,
+        "scrollWidth": 1440,
+        "clientWidth": 1440
+      },
+      "fontSize": "12px",
+      "background": "oklch(0.195 0.005 285)",
+      "color": "oklch(0.965 0.003 285)",
+      "borderWidth": "1px",
+      "insideCard": false,
+      "cardParent": false,
+      "portalParent": "DIV",
+      "classes": "z-50 inline-flex w-fit origin-(--radix-tooltip-content-transform-origin) items-center gap-1.5 rounded-md border border-border bg-popover px-3 py-1.5 text-popover-foreground shadow-sm has-data-[slot=kbd]:pr-1.5 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 **:data-[slot=kbd]:relative **:data-[slot=kbd]:isolate **:data-[slot=kbd]:z-50 **:data-[slot=kbd]:rounded-sm data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 data-[state=delayed-open]:zoom-in-95 data-open:duration-150 data-[state=delayed-open]:duration-150 data-closed:duration-100 ease-out-soft data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 max-w-[calc(100vw-1rem)] text-xs leading-normal break-words text-pretty [overflow-wrap:anywhere]"
+    },
+    "keyboard-tabs-1440-dark": 1,
+    "focus-1440-dark": {
+      "focused": true,
+      "focusVisible": true,
+      "outlineStyle": "solid",
+      "outlineWidth": "2px",
+      "outlineColor": "oklch(0.74 0.16 264.6)"
+    },
+    "layout-390-light": {
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "innerWidth": 390
+    },
+    "runtime-390-light": {
+      "present": true,
+      "cardText": "运行环境\n23%\nCPU\n1 分钟负载 0.43\n40%\n内存\n2.98 GB / 7.45 GB\n34%\n硬盘\n38.2 GB / 112 GB\n发行版\nDebian GNU/Linux 13 (trixie) with Linux kernel 6.12.9-amd64-longversion-backports\n虚拟化\nKVM (QEMU virtual machine, nested virtualization enabled)\n架构\nx86_64 (AMD EPYC 7B13, 8 vCPU, AES-NI / AVX-512)\nXray 运行中\n承载 3 个入站",
+      "cpuAria": "CPU 使用率 23%",
+      "cpuFoot": {
+        "text": "1 分钟负载 0.43",
+        "title": null,
+        "tabIndex": 0,
+        "cursor": "help"
+      },
+      "memoryFootTitle": "2.98 GB / 7.45 GB",
+      "rows": [
+        {
+          "field": "os",
+          "text": "Debian GNU/Linux 13 (trixie) with Linux kernel 6.12.9-amd64-longversion-backports",
+          "title": null,
+          "tabIndex": 0,
+          "empty": null,
+          "cursor": "help",
+          "textOverflow": "ellipsis",
+          "whiteSpace": "nowrap",
+          "overflow": "hidden",
+          "fontSize": "12px"
+        },
+        {
+          "field": "virt",
+          "text": "KVM (QEMU virtual machine, nested virtualization enabled)",
+          "title": null,
+          "tabIndex": 0,
+          "empty": null,
+          "cursor": "help",
+          "textOverflow": "ellipsis",
+          "whiteSpace": "nowrap",
+          "overflow": "hidden",
+          "fontSize": "12px"
+        },
+        {
+          "field": "arch",
+          "text": "x86_64 (AMD EPYC 7B13, 8 vCPU, AES-NI / AVX-512)",
+          "title": null,
+          "tabIndex": 0,
+          "empty": null,
+          "cursor": "help",
+          "textOverflow": "ellipsis",
+          "whiteSpace": "nowrap",
+          "overflow": "hidden",
+          "fontSize": "12px"
+        }
+      ],
+      "foot": {
+        "text": "Xray 运行中承载 3 个入站",
+        "height": 25,
+        "marginTop": "8px",
+        "paddingTop": "8px",
+        "borderTopWidth": "1px",
+        "xray": true,
+        "inbound": true
+      },
+      "latencySlot": false,
+      "latencyText": false,
+      "msText": false
+    },
+    "load-tooltip-390-light": {
+      "text": "1 分钟平均负载；包含可运行与等待 I/O 的进程，不等于 CPU 使用率。",
+      "rect": {
+        "left": 8.24,
+        "top": 382.65,
+        "right": 381.13,
+        "bottom": 434.87,
+        "width": 372.89,
+        "height": 52.22
+      },
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "scrollWidth": 390,
+        "clientWidth": 390
+      },
+      "fontSize": "12px",
+      "background": "oklch(1 0 0)",
+      "color": "oklch(0.253 0.03 267.4)",
+      "borderWidth": "1px",
+      "insideCard": false,
+      "cardParent": false,
+      "portalParent": "DIV",
+      "classes": "z-50 inline-flex w-fit origin-(--radix-tooltip-content-transform-origin) items-center gap-1.5 rounded-md border border-border bg-popover px-3 py-1.5 text-popover-foreground shadow-sm has-data-[slot=kbd]:pr-1.5 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 **:data-[slot=kbd]:relative **:data-[slot=kbd]:isolate **:data-[slot=kbd]:z-50 **:data-[slot=kbd]:rounded-sm data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 data-[state=delayed-open]:zoom-in-95 data-open:duration-150 data-[state=delayed-open]:duration-150 data-closed:duration-100 ease-out-soft data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 max-w-[calc(100vw-1rem)] text-xs leading-normal text-pretty"
+    },
+    "os-tooltip-390-light": {
+      "text": "Debian GNU/Linux 13 (trixie) with Linux kernel 6.12.9-amd64-longversion-backports",
+      "rect": {
+        "left": 8,
+        "top": 433,
+        "right": 382,
+        "bottom": 485.38,
+        "width": 374,
+        "height": 52.38
+      },
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "scrollWidth": 390,
+        "clientWidth": 390
+      },
+      "fontSize": "12px",
+      "background": "oklch(1 0 0)",
+      "color": "oklch(0.253 0.03 267.4)",
+      "borderWidth": "1px",
+      "insideCard": false,
+      "cardParent": false,
+      "portalParent": "DIV",
+      "classes": "z-50 inline-flex w-fit origin-(--radix-tooltip-content-transform-origin) items-center gap-1.5 rounded-md border border-border bg-popover px-3 py-1.5 text-popover-foreground shadow-sm has-data-[slot=kbd]:pr-1.5 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 **:data-[slot=kbd]:relative **:data-[slot=kbd]:isolate **:data-[slot=kbd]:z-50 **:data-[slot=kbd]:rounded-sm data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 data-[state=delayed-open]:zoom-in-95 data-open:duration-150 data-[state=delayed-open]:duration-150 data-closed:duration-100 ease-out-soft data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 max-w-[calc(100vw-1rem)] text-xs leading-normal break-words text-pretty [overflow-wrap:anywhere]"
+    },
+    "keyboard-tabs-390-light": 1,
+    "focus-390-light": {
+      "focused": true,
+      "focusVisible": true,
+      "outlineStyle": "solid",
+      "outlineWidth": "2px",
+      "outlineColor": "oklch(0.42 0.2 265.6)"
+    },
+    "layout-390-dark": {
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "innerWidth": 390
+    },
+    "runtime-390-dark": {
+      "present": true,
+      "cardText": "运行环境\n23%\nCPU\n1 分钟负载 0.43\n40%\n内存\n2.98 GB / 7.45 GB\n34%\n硬盘\n38.2 GB / 112 GB\n发行版\nDebian GNU/Linux 13 (trixie) with Linux kernel 6.12.9-amd64-longversion-backports\n虚拟化\nKVM (QEMU virtual machine, nested virtualization enabled)\n架构\nx86_64 (AMD EPYC 7B13, 8 vCPU, AES-NI / AVX-512)\nXray 运行中\n承载 3 个入站",
+      "cpuAria": "CPU 使用率 23%",
+      "cpuFoot": {
+        "text": "1 分钟负载 0.43",
+        "title": null,
+        "tabIndex": 0,
+        "cursor": "help"
+      },
+      "memoryFootTitle": "2.98 GB / 7.45 GB",
+      "rows": [
+        {
+          "field": "os",
+          "text": "Debian GNU/Linux 13 (trixie) with Linux kernel 6.12.9-amd64-longversion-backports",
+          "title": null,
+          "tabIndex": 0,
+          "empty": null,
+          "cursor": "help",
+          "textOverflow": "ellipsis",
+          "whiteSpace": "nowrap",
+          "overflow": "hidden",
+          "fontSize": "12px"
+        },
+        {
+          "field": "virt",
+          "text": "KVM (QEMU virtual machine, nested virtualization enabled)",
+          "title": null,
+          "tabIndex": 0,
+          "empty": null,
+          "cursor": "help",
+          "textOverflow": "ellipsis",
+          "whiteSpace": "nowrap",
+          "overflow": "hidden",
+          "fontSize": "12px"
+        },
+        {
+          "field": "arch",
+          "text": "x86_64 (AMD EPYC 7B13, 8 vCPU, AES-NI / AVX-512)",
+          "title": null,
+          "tabIndex": 0,
+          "empty": null,
+          "cursor": "help",
+          "textOverflow": "ellipsis",
+          "whiteSpace": "nowrap",
+          "overflow": "hidden",
+          "fontSize": "12px"
+        }
+      ],
+      "foot": {
+        "text": "Xray 运行中承载 3 个入站",
+        "height": 25,
+        "marginTop": "8px",
+        "paddingTop": "8px",
+        "borderTopWidth": "1px",
+        "xray": true,
+        "inbound": true
+      },
+      "latencySlot": false,
+      "latencyText": false,
+      "msText": false
+    },
+    "load-tooltip-390-dark": {
+      "text": "1 分钟平均负载；包含可运行与等待 I/O 的进程，不等于 CPU 使用率。",
+      "rect": {
+        "left": 8.24,
+        "top": 382.66,
+        "right": 381.12,
+        "bottom": 434.88,
+        "width": 372.88,
+        "height": 52.22
+      },
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "scrollWidth": 390,
+        "clientWidth": 390
+      },
+      "fontSize": "12px",
+      "background": "oklch(0.195 0.005 285)",
+      "color": "oklch(0.965 0.003 285)",
+      "borderWidth": "1px",
+      "insideCard": false,
+      "cardParent": false,
+      "portalParent": "DIV",
+      "classes": "z-50 inline-flex w-fit origin-(--radix-tooltip-content-transform-origin) items-center gap-1.5 rounded-md border border-border bg-popover px-3 py-1.5 text-popover-foreground shadow-sm has-data-[slot=kbd]:pr-1.5 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 **:data-[slot=kbd]:relative **:data-[slot=kbd]:isolate **:data-[slot=kbd]:z-50 **:data-[slot=kbd]:rounded-sm data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 data-[state=delayed-open]:zoom-in-95 data-open:duration-150 data-[state=delayed-open]:duration-150 data-closed:duration-100 ease-out-soft data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 max-w-[calc(100vw-1rem)] text-xs leading-normal text-pretty"
+    },
+    "os-tooltip-390-dark": {
+      "text": "Debian GNU/Linux 13 (trixie) with Linux kernel 6.12.9-amd64-longversion-backports",
+      "rect": {
+        "left": 8,
+        "top": 433,
+        "right": 382,
+        "bottom": 485.38,
+        "width": 374,
+        "height": 52.38
+      },
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "scrollWidth": 390,
+        "clientWidth": 390
+      },
+      "fontSize": "12px",
+      "background": "oklch(0.195 0.005 285)",
+      "color": "oklch(0.965 0.003 285)",
+      "borderWidth": "1px",
+      "insideCard": false,
+      "cardParent": false,
+      "portalParent": "DIV",
+      "classes": "z-50 inline-flex w-fit origin-(--radix-tooltip-content-transform-origin) items-center gap-1.5 rounded-md border border-border bg-popover px-3 py-1.5 text-popover-foreground shadow-sm has-data-[slot=kbd]:pr-1.5 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 **:data-[slot=kbd]:relative **:data-[slot=kbd]:isolate **:data-[slot=kbd]:z-50 **:data-[slot=kbd]:rounded-sm data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 data-[state=delayed-open]:zoom-in-95 data-open:duration-150 data-[state=delayed-open]:duration-150 data-closed:duration-100 ease-out-soft data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 max-w-[calc(100vw-1rem)] text-xs leading-normal break-words text-pretty [overflow-wrap:anywhere]"
+    },
+    "keyboard-tabs-390-dark": 1,
+    "focus-390-dark": {
+      "focused": true,
+      "focusVisible": true,
+      "outlineStyle": "solid",
+      "outlineWidth": "2px",
+      "outlineColor": "oklch(0.74 0.16 264.6)"
+    },
+    "layout-390-light-en": {
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "innerWidth": 390
+    },
+    "runtime-390-light-en": {
+      "present": true,
+      "cardText": "Runtime\n23%\nCPU\n1-min load 0.43\n40%\nMemory\n2.98 GB / 7.45 GB\n34%\nDisk\n38.2 GB / 112 GB\nOS\nDebian GNU/Linux 13 (trixie) with Linux kernel 6.12.9-amd64-longversion-backports\nVirtualization\nKVM (QEMU virtual machine, nested virtualization enabled)\nArchitecture\nx86_64 (AMD EPYC 7B13, 8 vCPU, AES-NI / AVX-512)\nXray running\nCarrying 3 inbounds",
+      "cpuAria": "CPU usage 23%",
+      "cpuFoot": {
+        "text": "1-min load 0.43",
+        "title": null,
+        "tabIndex": 0,
+        "cursor": "help"
+      },
+      "memoryFootTitle": "2.98 GB / 7.45 GB",
+      "rows": [
+        {
+          "field": "os",
+          "text": "Debian GNU/Linux 13 (trixie) with Linux kernel 6.12.9-amd64-longversion-backports",
+          "title": null,
+          "tabIndex": 0,
+          "empty": null,
+          "cursor": "help",
+          "textOverflow": "ellipsis",
+          "whiteSpace": "nowrap",
+          "overflow": "hidden",
+          "fontSize": "12px"
+        },
+        {
+          "field": "virt",
+          "text": "KVM (QEMU virtual machine, nested virtualization enabled)",
+          "title": null,
+          "tabIndex": 0,
+          "empty": null,
+          "cursor": "help",
+          "textOverflow": "ellipsis",
+          "whiteSpace": "nowrap",
+          "overflow": "hidden",
+          "fontSize": "12px"
+        },
+        {
+          "field": "arch",
+          "text": "x86_64 (AMD EPYC 7B13, 8 vCPU, AES-NI / AVX-512)",
+          "title": null,
+          "tabIndex": 0,
+          "empty": null,
+          "cursor": "help",
+          "textOverflow": "ellipsis",
+          "whiteSpace": "nowrap",
+          "overflow": "hidden",
+          "fontSize": "12px"
+        }
+      ],
+      "foot": {
+        "text": "Xray runningCarrying 3 inbounds",
+        "height": 25,
+        "marginTop": "8px",
+        "paddingTop": "8px",
+        "borderTopWidth": "1px",
+        "xray": true,
+        "inbound": false
+      },
+      "latencySlot": false,
+      "latencyText": false,
+      "msText": false
+    },
+    "load-tooltip-390-light-en": {
+      "text": "1-minute average load; includes runnable and I/O-waiting processes, and is not the same as CPU usage.",
+      "rect": {
+        "left": 8.24,
+        "top": 382.66,
+        "right": 381.13,
+        "bottom": 434.87,
+        "width": 372.89,
+        "height": 52.22
+      },
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "scrollWidth": 390,
+        "clientWidth": 390
+      },
+      "fontSize": "12px",
+      "background": "oklch(1 0 0)",
+      "color": "oklch(0.253 0.03 267.4)",
+      "borderWidth": "1px",
+      "insideCard": false,
+      "cardParent": false,
+      "portalParent": "DIV",
+      "classes": "z-50 inline-flex w-fit origin-(--radix-tooltip-content-transform-origin) items-center gap-1.5 rounded-md border border-border bg-popover px-3 py-1.5 text-popover-foreground shadow-sm has-data-[slot=kbd]:pr-1.5 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 **:data-[slot=kbd]:relative **:data-[slot=kbd]:isolate **:data-[slot=kbd]:z-50 **:data-[slot=kbd]:rounded-sm data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 data-[state=delayed-open]:zoom-in-95 data-open:duration-150 data-[state=delayed-open]:duration-150 data-closed:duration-100 ease-out-soft data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 max-w-[calc(100vw-1rem)] text-xs leading-normal text-pretty"
+    },
+    "os-tooltip-390-light-en": {
+      "text": "Debian GNU/Linux 13 (trixie) with Linux kernel 6.12.9-amd64-longversion-backports",
+      "rect": {
+        "left": 8,
+        "top": 433,
+        "right": 382,
+        "bottom": 485.38,
+        "width": 374,
+        "height": 52.38
+      },
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "scrollWidth": 390,
+        "clientWidth": 390
+      },
+      "fontSize": "12px",
+      "background": "oklch(1 0 0)",
+      "color": "oklch(0.253 0.03 267.4)",
+      "borderWidth": "1px",
+      "insideCard": false,
+      "cardParent": false,
+      "portalParent": "DIV",
+      "classes": "z-50 inline-flex w-fit origin-(--radix-tooltip-content-transform-origin) items-center gap-1.5 rounded-md border border-border bg-popover px-3 py-1.5 text-popover-foreground shadow-sm has-data-[slot=kbd]:pr-1.5 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 **:data-[slot=kbd]:relative **:data-[slot=kbd]:isolate **:data-[slot=kbd]:z-50 **:data-[slot=kbd]:rounded-sm data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 data-[state=delayed-open]:zoom-in-95 data-open:duration-150 data-[state=delayed-open]:duration-150 data-closed:duration-100 ease-out-soft data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 max-w-[calc(100vw-1rem)] text-xs leading-normal break-words text-pretty [overflow-wrap:anywhere]"
+    },
+    "keyboard-tabs-390-light-en": 1,
+    "focus-390-light-en": {
+      "focused": true,
+      "focusVisible": true,
+      "outlineStyle": "solid",
+      "outlineWidth": "2px",
+      "outlineColor": "oklch(0.42 0.2 265.6)"
+    },
+    "layout-1440-dark-empty": {
+      "scrollWidth": 1440,
+      "clientWidth": 1440,
+      "innerWidth": 1440
+    },
+    "runtime-1440-dark-empty": {
+      "present": true,
+      "cardText": "运行环境\n23%\nCPU\n1 分钟负载 0.43\n40%\n内存\n2.98 GB / 7.45 GB\n34%\n硬盘\n38.2 GB / 112 GB\n发行版\nDebian GNU/Linux 13 (trixie) with Linux kernel 6.12.9-amd64-longversion-backports\n虚拟化\n—\n架构\n—\nXray 运行中\n承载 3 个入站",
+      "cpuAria": "CPU 使用率 23%",
+      "cpuFoot": {
+        "text": "1 分钟负载 0.43",
+        "title": null,
+        "tabIndex": 0,
+        "cursor": "help"
+      },
+      "memoryFootTitle": "2.98 GB / 7.45 GB",
+      "rows": [
+        {
+          "field": "os",
+          "text": "Debian GNU/Linux 13 (trixie) with Linux kernel 6.12.9-amd64-longversion-backports",
+          "title": null,
+          "tabIndex": 0,
+          "empty": null,
+          "cursor": "help",
+          "textOverflow": "ellipsis",
+          "whiteSpace": "nowrap",
+          "overflow": "hidden",
+          "fontSize": "12px"
+        },
+        {
+          "field": "virt",
+          "text": "—",
+          "title": null,
+          "tabIndex": -1,
+          "empty": "true",
+          "cursor": "auto",
+          "textOverflow": "ellipsis",
+          "whiteSpace": "nowrap",
+          "overflow": "hidden",
+          "fontSize": "12px"
+        },
+        {
+          "field": "arch",
+          "text": "—",
+          "title": null,
+          "tabIndex": -1,
+          "empty": "true",
+          "cursor": "auto",
+          "textOverflow": "ellipsis",
+          "whiteSpace": "nowrap",
+          "overflow": "hidden",
+          "fontSize": "12px"
+        }
+      ],
+      "foot": {
+        "text": "Xray 运行中承载 3 个入站",
+        "height": 25,
+        "marginTop": "8px",
+        "paddingTop": "8px",
+        "borderTopWidth": "1px",
+        "xray": true,
+        "inbound": true
+      },
+      "latencySlot": false,
+      "latencyText": false,
+      "msText": false
+    },
+    "layout-390-light-empty": {
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "innerWidth": 390
+    },
+    "runtime-390-light-empty": {
+      "present": true,
+      "cardText": "运行环境\n23%\nCPU\n1 分钟负载 0.43\n40%\n内存\n2.98 GB / 7.45 GB\n34%\n硬盘\n38.2 GB / 112 GB\n发行版\nDebian GNU/Linux 13 (trixie) with Linux kernel 6.12.9-amd64-longversion-backports\n虚拟化\n—\n架构\n—\nXray 运行中\n承载 3 个入站",
+      "cpuAria": "CPU 使用率 23%",
+      "cpuFoot": {
+        "text": "1 分钟负载 0.43",
+        "title": null,
+        "tabIndex": 0,
+        "cursor": "help"
+      },
+      "memoryFootTitle": "2.98 GB / 7.45 GB",
+      "rows": [
+        {
+          "field": "os",
+          "text": "Debian GNU/Linux 13 (trixie) with Linux kernel 6.12.9-amd64-longversion-backports",
+          "title": null,
+          "tabIndex": 0,
+          "empty": null,
+          "cursor": "help",
+          "textOverflow": "ellipsis",
+          "whiteSpace": "nowrap",
+          "overflow": "hidden",
+          "fontSize": "12px"
+        },
+        {
+          "field": "virt",
+          "text": "—",
+          "title": null,
+          "tabIndex": -1,
+          "empty": "true",
+          "cursor": "auto",
+          "textOverflow": "ellipsis",
+          "whiteSpace": "nowrap",
+          "overflow": "hidden",
+          "fontSize": "12px"
+        },
+        {
+          "field": "arch",
+          "text": "—",
+          "title": null,
+          "tabIndex": -1,
+          "empty": "true",
+          "cursor": "auto",
+          "textOverflow": "ellipsis",
+          "whiteSpace": "nowrap",
+          "overflow": "hidden",
+          "fontSize": "12px"
+        }
+      ],
+      "foot": {
+        "text": "Xray 运行中承载 3 个入站",
+        "height": 25,
+        "marginTop": "8px",
+        "paddingTop": "8px",
+        "borderTopWidth": "1px",
+        "xray": true,
+        "inbound": true
+      },
+      "latencySlot": false,
+      "latencyText": false,
+      "msText": false
+    }
+  },
+  "errors": []
+}

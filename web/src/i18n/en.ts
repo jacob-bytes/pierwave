@@ -380,9 +380,6 @@ const en = {
       runningJustStarted: "Up for less than a day",
       inboundCountOne: "Carrying {count} inbound",
       inboundCountMany: "Carrying {count} inbounds",
-      latencyTrend: "Latency trend",
-      latencyTrendRange: "{min}–{max} ms",
-      latencyTrendSingle: "{value} ms",
       last7Days: "Last 7 days",
       last7Days6h: "Last 7 days · every 6 hours",
       dayAvailabilityAria: "7-day availability",
@@ -431,7 +428,11 @@ const en = {
       loadHint: "1-minute average",
       /** CPU meter: the label is just CPU; the foot shows raw 1-minute load. */
       cpu: "CPU",
+      cpuUsage: "CPU usage",
       loadFoot: "1-min load {value}",
+      /** Hover-only fact boundary: load is not CPU usage. */
+      loadTooltip:
+        "1-minute average load; includes runnable and I/O-waiting processes, and is not the same as CPU usage.",
       memory: "Memory",
       disk: "Disk",
       notReported: "Not reported",

@@ -371,9 +371,6 @@ const zhCN = {
       runningJustStarted: "已运行不足 1 天",
       inboundCountOne: "承载 {count} 个入站",
       inboundCountMany: "承载 {count} 个入站",
-      latencyTrend: "延迟趋势",
-      latencyTrendRange: "{min}–{max} ms",
-      latencyTrendSingle: "{value} ms",
       last7Days: "近 7 天",
       last7Days6h: "近 7 天 · 每 6 小时",
       dayAvailabilityAria: "近 7 天可用率",
@@ -422,7 +419,11 @@ const zhCN = {
       loadHint: "1 分钟平均",
       /** CPU 指标：标签只写 CPU，副行给 1 分钟负载的原始值。 */
       cpu: "CPU",
+      cpuUsage: "CPU 使用率",
       loadFoot: "1 分钟负载 {value}",
+      /** 悬停事实边界：负载不是 CPU 使用率。 */
+      loadTooltip:
+        "1 分钟平均负载；包含可运行与等待 I/O 的进程，不等于 CPU 使用率。",
       memory: "内存",
       disk: "硬盘",
       notReported: "未上报",

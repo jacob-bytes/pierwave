@@ -25,6 +25,12 @@ import { StatusDetailSkeleton } from "@/components/status/StatusDetailSkeleton";
 import { PAGE_CONTAINER } from "@/components/status/StatusSkeleton";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { useDocumentTitle, useI18n } from "@/i18n";
 import type { PublicStatusServer } from "@/lib/api";
 import {
@@ -45,7 +51,6 @@ import {
   expiryLabel,
   hasSamples,
   inboundCount,
-  latencyTrend,
   outageMinutesParts,
   publicBilling,
   reportedLatency,
@@ -646,6 +651,8 @@ function Ring({
   percent,
   pair,
   tone,
+  ariaLabel,
+  footTooltip,
 }: {
   name: string;
   label: string;
@@ -653,6 +660,10 @@ function Ring({
   pair: string | null;
   /** 仅 CPU 使用：`<80` ok / `≥80` warn / `≥95` severe；缺省保持 primary。 */
   tone?: CpuTone | null;
+  /** 读屏名称；CPU 环写「CPU 使用率」，缺省沿用可见 label。 */
+  ariaLabel?: string;
+  /** 副行的完整说明：有值时用即时 Tooltip，不再留原生 title。 */
+  footTooltip?: string | null;
 }) {
   const { t } = useI18n();
   const size = 82;
@@ -662,6 +673,10 @@ function Ring({
   const fill = percent === null ? 0 : Math.min(100, Math.max(0, percent));
   const fillStroke =
     tone === null || tone === undefined ? "var(--primary)" : RING_STROKE[tone];
+  const percentText = percent === null ? "—" : `${Math.round(percent)}%`;
+  const accessibleLabel = `${ariaLabel ?? label} ${percentText}`;
+  const footClass =
+    "tnum w-full max-w-full text-center text-[11px] leading-tight break-words text-muted-foreground";
 
   return (
     <div
@@ -672,7 +687,7 @@ function Ring({
     >
       <div
         role="img"
-        aria-label={`${label} ${percent === null ? "—" : `${Math.round(percent)}%`}`}
+        aria-label={accessibleLabel}
         className="relative size-[70px] shrink-0 sm:size-[76px]"
       >
         <svg
@@ -704,17 +719,46 @@ function Ring({
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-0.5">
           <strong className="tnum text-sm leading-none font-semibold sm:text-base">
-            {percent === null ? "—" : `${Math.round(percent)}%`}
+            {percentText}
           </strong>
           <span className="text-[11px] text-muted-foreground">{label}</span>
         </div>
       </div>
-      <span
-        className="tnum w-full max-w-full text-center text-[11px] leading-tight break-words text-muted-foreground"
-        title={pair ?? undefined}
-      >
-        {pair ?? t("publicStatus.server.notReported")}
-      </span>
+      {footTooltip && pair ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span
+              data-slot="detail-ring-foot"
+              data-ring-foot={name}
+              tabIndex={0}
+              className={cn(
+                footClass,
+                "cursor-help rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+              )}
+            >
+              {pair}
+            </span>
+          </TooltipTrigger>
+          <TooltipContent
+            side="top"
+            align="start"
+            sideOffset={6}
+            collisionPadding={8}
+            className="max-w-[calc(100vw-1rem)] text-xs leading-normal text-pretty"
+          >
+            {footTooltip}
+          </TooltipContent>
+        </Tooltip>
+      ) : (
+        <span
+          data-slot="detail-ring-foot"
+          data-ring-foot={name}
+          className={footClass}
+          title={pair ?? undefined}
+        >
+          {pair ?? t("publicStatus.server.notReported")}
+        </span>
+      )}
     </div>
   );
 }
@@ -747,16 +791,9 @@ function RuntimeCard({
     .filter((part) => typeof part === "string" && part.trim().length > 0)
     .join(" ");
   const inbounds = inboundCount(server.inbound_count);
-  const latency = latencyTrend(server.series_24h);
-  const latencyText =
-    latency === null
-      ? null
-      : latency.min === latency.max
-        ? t("publicStatus.detail.latencyTrendSingle", { value: latency.min })
-        : t("publicStatus.detail.latencyTrendRange", {
-            min: latency.min,
-            max: latency.max,
-          });
+  // 负载副行的悬停事实边界：只有真的上报了 load1 才给说明，— 不弹浮层。
+  const cpuFootTooltip =
+    load === null ? null : t("publicStatus.server.loadTooltip");
   const xray =
     server.xray_running === true
       ? {
@@ -778,98 +815,144 @@ function RuntimeCard({
             className: "bg-muted-foreground",
             textClass: "text-muted-foreground",
           };
+  // 三行系统信息：值仍单行截断，有值时用即时 Tooltip 展示完整值；
+  // 空值（含只有空白的旧 Agent 字段）只画 —，不是「未上报」的浮层。
+  const systemRows: {
+    field: "os" | "virt" | "arch";
+    label: string;
+    value: string | null;
+  }[] = [
+    {
+      field: "os",
+      label: t("publicStatus.detail.system.os"),
+      value: os.trim() || null,
+    },
+    {
+      field: "virt",
+      label: t("publicStatus.detail.system.virt"),
+      value: server.virt?.trim() || null,
+    },
+    {
+      field: "arch",
+      label: t("publicStatus.detail.system.arch"),
+      value: server.arch?.trim() || null,
+    },
+  ];
 
   return (
-    <Card
-      data-slot="detail-runtime"
-      className={cn(CARD_CLASS, "flex flex-col", className)}
-    >
-      <SectionTitle>{t("publicStatus.detail.runtime")}</SectionTitle>
-
-      <div className="mt-3 flex min-h-0 flex-1 flex-col gap-3 sm:flex-row sm:gap-3">
-        <div
-          data-slot="detail-rings"
-          className="grid min-w-0 grid-cols-3 gap-2 sm:w-[244px] sm:flex-none"
-        >
-          <Ring
-            name="cpu"
-            label={t("publicStatus.server.cpu")}
-            percent={cpu}
-            pair={cpuFoot}
-            tone={cpuFillTone}
-          />
-          <Ring
-            name="memory"
-            label={t("publicStatus.server.memory")}
-            percent={memPercent}
-            pair={memPair}
-          />
-          <Ring
-            name="disk"
-            label={t("publicStatus.server.disk")}
-            percent={diskPercent}
-            pair={diskPair}
-          />
-        </div>
-
-        <div className="flex min-w-0 flex-1 flex-col justify-center border-t border-border pt-2 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-3">
-          <dl className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-1.5 sm:flex sm:flex-col sm:gap-1.5">
-            {[
-              { label: t("publicStatus.detail.system.os"), value: os || "—" },
-              { label: t("publicStatus.detail.system.virt"), value: server.virt || "—" },
-              { label: t("publicStatus.detail.system.arch"), value: server.arch || "—" },
-            ].map((row, index) => (
-              <div
-                key={row.label}
-                className={cn("min-w-0", index === 0 && "col-span-2 sm:col-auto")}
-              >
-                <dt className="text-[11px] leading-tight text-muted-foreground">
-                  {row.label}
-                </dt>
-                <dd
-                  className="tnum truncate text-xs leading-tight"
-                  title={row.value}
-                >
-                  {row.value}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-      </div>
-
-      <div
-        data-slot="runtime-foot"
-        className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border pt-2 text-xs"
+    <TooltipProvider delayDuration={0}>
+      <Card
+        data-slot="detail-runtime"
+        className={cn(CARD_CLASS, "flex flex-col", className)}
       >
-        <span
-          data-slot="xray-status"
-          data-xray={xray.key}
-          className="inline-flex items-center gap-1.5"
+        <SectionTitle>{t("publicStatus.detail.runtime")}</SectionTitle>
+
+        <div className="mt-3 flex min-h-0 flex-1 flex-col gap-3 sm:flex-row sm:gap-3">
+          <div
+            data-slot="detail-rings"
+            className="grid min-w-0 grid-cols-3 gap-2 sm:w-[244px] sm:flex-none"
+          >
+            <Ring
+              name="cpu"
+              label={t("publicStatus.server.cpu")}
+              percent={cpu}
+              pair={cpuFoot}
+              tone={cpuFillTone}
+              ariaLabel={t("publicStatus.server.cpuUsage")}
+              footTooltip={cpuFootTooltip}
+            />
+            <Ring
+              name="memory"
+              label={t("publicStatus.server.memory")}
+              percent={memPercent}
+              pair={memPair}
+            />
+            <Ring
+              name="disk"
+              label={t("publicStatus.server.disk")}
+              percent={diskPercent}
+              pair={diskPair}
+            />
+          </div>
+
+          <div className="flex min-w-0 flex-1 flex-col justify-center border-t border-border pt-2 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-3">
+            <dl className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-1.5 sm:flex sm:flex-col sm:gap-1.5">
+              {systemRows.map((row, index) => (
+                <div
+                  key={row.field}
+                  className={cn("min-w-0", index === 0 && "col-span-2 sm:col-auto")}
+                >
+                  <dt className="text-[11px] leading-tight text-muted-foreground">
+                    {row.label}
+                  </dt>
+                  {row.value === null ? (
+                    <dd
+                      data-slot="detail-system-value"
+                      data-system-field={row.field}
+                      data-system-value-empty="true"
+                      className="tnum truncate text-xs leading-tight"
+                    >
+                      —
+                    </dd>
+                  ) : (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <dd
+                          data-slot="detail-system-value"
+                          data-system-field={row.field}
+                          data-system-value-empty={
+                            row.value === null ? "true" : undefined
+                          }
+                          tabIndex={0}
+                          className="tnum cursor-help truncate rounded-sm text-xs leading-tight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                        >
+                          {row.value}
+                        </dd>
+                      </TooltipTrigger>
+                      <TooltipContent
+                        side="top"
+                        align="start"
+                        sideOffset={6}
+                        collisionPadding={8}
+                        className="max-w-[calc(100vw-1rem)] text-xs leading-normal break-words text-pretty [overflow-wrap:anywhere]"
+                      >
+                        {row.value}
+                      </TooltipContent>
+                    </Tooltip>
+                  )}
+                </div>
+              ))}
+            </dl>
+          </div>
+        </div>
+
+        <div
+          data-slot="runtime-foot"
+          className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border pt-2 text-xs"
         >
           <span
-            aria-hidden="true"
-            className={cn("size-1.5 rounded-full", xray.className)}
-          />
-          <span className={xray.textClass}>{xray.text}</span>
-        </span>
-        {inbounds === null ? null : (
-          <span className="text-[11px] text-muted-foreground">
-            {inbounds === 1
-              ? t("publicStatus.detail.inboundCountOne", { count: inbounds })
-              : t("publicStatus.detail.inboundCountMany", {
-                  count: inbounds,
-                })}
+            data-slot="xray-status"
+            data-xray={xray.key}
+            className="inline-flex items-center gap-1.5"
+          >
+            <span
+              aria-hidden="true"
+              className={cn("size-1.5 rounded-full", xray.className)}
+            />
+            <span className={xray.textClass}>{xray.text}</span>
           </span>
-        )}
-        {latencyText === null ? null : (
-          <span className="inline-flex items-baseline gap-1 text-[11px] text-muted-foreground">
-            <span>{t("publicStatus.detail.latencyTrend")}</span>
-            <span className="tnum text-foreground">{latencyText}</span>
-          </span>
-        )}
-      </div>
-    </Card>
+          {inbounds === null ? null : (
+            <span className="text-[11px] text-muted-foreground">
+              {inbounds === 1
+                ? t("publicStatus.detail.inboundCountOne", { count: inbounds })
+                : t("publicStatus.detail.inboundCountMany", {
+                    count: inbounds,
+                  })}
+            </span>
+          )}
+        </div>
+      </Card>
+    </TooltipProvider>
   );
 }
 

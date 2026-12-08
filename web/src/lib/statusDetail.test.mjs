@@ -188,7 +188,10 @@ test("the P1 layout wires the five new optional fields", () => {
   assert.match(page, /buckets_7d/);
   assert.match(page, /buckets_7d_6h/);
   assert.match(page, /series_24h/);
-  assert.match(page, /latencyTrend\(/);
+  // 顶部延迟 KPI 已够用；运行环境卡底部重复的「延迟趋势」整块移除。
+  assert.match(page, /reportedLatency\(server\.latency_ms\)/);
+  assert.doesNotMatch(page, /latencyTrend\(/);
+  assert.doesNotMatch(page, /publicStatus\.detail\.latencyTrend/);
   // 精确中断为 null 时显示 —，不回落到 0 分钟。
   assert.match(page, /exactOutageMissing/);
 });
