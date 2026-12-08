@@ -509,7 +509,6 @@ function GeneralForm({ initial }: { initial: Settings }) {
         <SettingsGroup
           icon={SlidersHorizontalIcon}
           title={t("settings.panel.title")}
-          description={t("settings.panel.desc")}
           className="md:col-span-2"
         >
           <FormField
@@ -539,7 +538,6 @@ function GeneralForm({ initial }: { initial: Settings }) {
         <SettingsGroup
           icon={Link2Icon}
           title={t("settings.publicBase.title")}
-          description={t("settings.publicBase.desc")}
           className="h-full md:col-start-2 md:row-start-2"
         >
           <FormField
@@ -607,7 +605,6 @@ function GeneralForm({ initial }: { initial: Settings }) {
         <SettingsGroup
           icon={ArrowUpCircleIcon}
           title={t("settings.agentUpgrade.title")}
-          description={t("settings.agentUpgrade.desc")}
           className="md:col-span-2"
         >
           <FormField
@@ -746,7 +743,6 @@ function SecurityForm({
         <SettingsGroup
           icon={ShieldCheckIcon}
           title={t("settings.security.title")}
-          description={t("settings.security.desc")}
         >
           {/* 失败上限与锁定时长是同一套登录限流策略，并排；会话有效期是另一件事，独占一行。 */}
           <FormField
@@ -813,42 +809,34 @@ const SETTINGS_TABS = [
   {
     value: "general",
     labelKey: "settings.tabs.regular",
-    descKey: "settings.tabs.regularDesc",
   },
   {
     value: "security",
     labelKey: "settings.tabs.security",
-    descKey: "settings.tabs.securityDesc",
   },
   {
     value: "alerts",
     labelKey: "settings.tabs.alerts",
-    descKey: "settings.tabs.alertsDesc",
   },
   {
     value: "backup",
     labelKey: "settings.tabs.backup",
-    descKey: "settings.tabs.backupDesc",
   },
   {
     value: "templates",
     labelKey: "settings.tabs.templates",
-    descKey: "settings.tabs.templatesDesc",
   },
   {
     value: "subscription-templates",
     labelKey: "settings.tabs.subscriptionTemplates",
-    descKey: "settings.tabs.subscriptionTemplatesDesc",
   },
   {
     value: "certificates",
     labelKey: "settings.tabs.certificates",
-    descKey: "settings.tabs.certificatesDesc",
   },
 ] as const satisfies readonly {
   value: SettingsTabId;
   labelKey: string;
-  descKey: string;
 }[];
 
 export default function SettingsPage() {
@@ -877,9 +865,6 @@ export default function SettingsPage() {
         <h1 className="text-xl leading-tight font-semibold tracking-tight">
           {t("settings.title")}
         </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {t("settings.subtitle")}
-        </p>
       </div>
 
       {secretFailure ? (
@@ -913,9 +898,6 @@ export default function SettingsPage() {
           aria-label={t("settings.tabs.regular")}
           className="space-y-4 data-[state=inactive]:hidden"
         >
-          <p className="text-xs text-muted-foreground">
-            {t("settings.tabs.regularDesc")}
-          </p>
           {/* 版本更新卡由 GeneralForm 内部渲染，两个设置项随同一份表单提交。 */}
           <SettingsPanelState query={settings} cards={1} lines={8}>
             {(items) => <GeneralForm initial={items} />}
@@ -928,9 +910,6 @@ export default function SettingsPage() {
           aria-label={t("settings.tabs.security")}
           className="space-y-4 data-[state=inactive]:hidden"
         >
-          <p className="text-xs text-muted-foreground">
-            {t("settings.tabs.securityDesc")}
-          </p>
           {/* 设置未就绪时仍单独展示 API 卡；就绪后让它随安全表单一起滚动。 */}
           {!settings.isPending &&
           !settings.isError &&
@@ -951,9 +930,6 @@ export default function SettingsPage() {
           aria-label={t("settings.tabs.alerts")}
           className="space-y-4 data-[state=inactive]:hidden"
         >
-          <p className="text-xs text-muted-foreground">
-            {t("settings.tabs.alertsDesc")}
-          </p>
           {/* P13：告警通知独立于主表单，自己拉设置、保存并发送测试消息。 */}
           <AlertsCard />
         </TabsContent>
@@ -964,9 +940,6 @@ export default function SettingsPage() {
           aria-label={t("settings.tabs.backup")}
           className="space-y-4 data-[state=inactive]:hidden"
         >
-          <p className="text-xs text-muted-foreground">
-            {t("settings.tabs.backupDesc")}
-          </p>
           {/* P7：备份与恢复独立于设置表单，自己拉 info 并处理四态。 */}
           <BackupCard />
           {/* 异地备份（WebDAV）：独立卡片，自己拉设置与远端状态。 */}
@@ -979,9 +952,6 @@ export default function SettingsPage() {
           aria-label={t("settings.tabs.templates")}
           className="space-y-4 data-[state=inactive]:hidden"
         >
-          <p className="text-xs text-muted-foreground">
-            {t("settings.tabs.templatesDesc")}
-          </p>
           {/* 原 /rules 页：列表、对话框与四态整体搬进 tab，内部逻辑不变。 */}
           <RuleTemplatesPanel />
         </TabsContent>
@@ -992,9 +962,6 @@ export default function SettingsPage() {
           aria-label={t("settings.tabs.subscriptionTemplates")}
           className="space-y-4 data-[state=inactive]:hidden"
         >
-          <p className="text-xs text-muted-foreground">
-            {t("settings.tabs.subscriptionTemplatesDesc")}
-          </p>
           <SubscriptionTemplatesPanel />
         </TabsContent>
 
@@ -1004,9 +971,6 @@ export default function SettingsPage() {
           aria-label={t("settings.tabs.certificates")}
           className="space-y-4 data-[state=inactive]:hidden"
         >
-          <p className="text-xs text-muted-foreground">
-            {t("settings.tabs.certificatesDesc")}
-          </p>
           {/* 原 /certificates 页：列表、对话框与四态整体搬进 tab，内部逻辑不变。 */}
           <CertificatesPanel />
         </TabsContent>

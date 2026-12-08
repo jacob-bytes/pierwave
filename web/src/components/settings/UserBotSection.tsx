@@ -56,7 +56,6 @@ export function UserBotSection({
       <SettingsGroup
         icon={SendIcon}
         title={t("settings.userBot.title")}
-        description={t("settings.userBot.desc")}
       >
         {supported ? null : (
           <p

@@ -53,7 +53,6 @@ export function MasterLocationSection({
     <SettingsGroup
       icon={MapPinIcon}
       title={t("settings.masterLocation.title")}
-      description={t("settings.masterLocation.desc")}
       className="md:col-span-2"
     >
       {supported ? null : (

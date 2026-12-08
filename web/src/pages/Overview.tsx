@@ -511,7 +511,6 @@ export default function OverviewPage() {
     <div className="animate-enter space-y-6">
       <PageHeader
         title={t("overview.title")}
-        description={t("overview.subtitle")}
         actions={
           <Button
             variant="outline"

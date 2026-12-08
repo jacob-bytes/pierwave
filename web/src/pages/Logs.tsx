@@ -45,9 +45,6 @@ export default function LogsPage() {
         <h1 className="text-xl leading-tight font-semibold tracking-tight">
           {t("logs.title")}
         </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {t("logs.subtitle")}
-        </p>
       </div>
 
       <Tabs value={tab} onValueChange={handleTabChange} className="gap-4">

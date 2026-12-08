@@ -45,7 +45,6 @@ export function PublicContactSection({
     <SettingsGroup
       icon={MegaphoneIcon}
       title={t("settings.publicContact.title")}
-      description={t("settings.publicContact.desc")}
       className="md:col-span-2"
     >
       {unsupported ? (

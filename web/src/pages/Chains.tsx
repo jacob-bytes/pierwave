@@ -48,7 +48,6 @@ import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -857,9 +856,6 @@ function ChainGroupsDetail({ chain }: { chain: Chain }) {
           ) : null}
         </div>
       </div>
-      <p className="mb-2 type-micro leading-normal text-muted-foreground">
-        {t("chains.detail.hint")}
-      </p>
       {groups.length === 0 ? (
         <p className="text-xs text-muted-foreground">
           {t("chains.detail.empty")}
@@ -953,7 +949,7 @@ function EmptyRow({
   actions,
 }: {
   title: string;
-  description: string;
+  description?: string;
   actions: ReactNode;
 }) {
   return (
@@ -1409,9 +1405,6 @@ export default function ChainsPage() {
               )}
             </div>
           </div>
-          <CardDescription className="text-xs">
-            {t("chains.list.desc")}
-          </CardDescription>
           <div className="mt-2 flex items-start gap-1.5 type-micro leading-normal text-muted-foreground">
             <InfoIcon className="mt-px size-3 shrink-0" aria-hidden="true" />
             <span>{t("chains.relayNote")}</span>
@@ -1479,7 +1472,6 @@ export default function ChainsPage() {
               ) : items.length === 0 ? (
                 <EmptyRow
                   title={t("chains.list.emptyTitle")}
-                  description={t("chains.list.emptyDesc")}
                   actions={
                     <div className="flex flex-wrap items-center justify-center gap-2">
                       <Button
@@ -1520,7 +1512,6 @@ export default function ChainsPage() {
                   size="sm"
                   icon={WorkflowIcon}
                   title={t("chains.list.emptyTitle")}
-                  description={t("chains.list.emptyDesc")}
                   action={
                     <div className="flex flex-wrap items-center justify-center gap-2">
                       <Button

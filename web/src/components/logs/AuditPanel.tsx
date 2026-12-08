@@ -23,7 +23,6 @@ import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -703,9 +702,6 @@ export function AuditPanel() {
               </Button>
             </div>
           </div>
-          <CardDescription className="text-xs">
-            {t("audit.desc")}
-          </CardDescription>
         </CardHeader>
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-2.5">

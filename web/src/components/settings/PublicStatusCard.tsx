@@ -148,7 +148,6 @@ export function PublicStatusCard({
     <SettingsGroup
       icon={GlobeIcon}
       title={t("settings.publicStatus.title")}
-      description={t("settings.publicStatus.desc")}
       contentClassName="md:grid-cols-2"
       className={className}
     >

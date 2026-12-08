@@ -37,7 +37,6 @@ import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -406,7 +405,6 @@ export default function PackagesPage() {
     <div className="animate-enter space-y-6">
       <PageHeader
         title={t("packages.title")}
-        description={t("packages.subtitle")}
         actions={
           isEmpty ? undefined : (
             <Button onClick={() => setFormState({ mode: "create" })}>
@@ -446,9 +444,6 @@ export default function PackagesPage() {
               {t("common.refresh")}
             </Button>
           </div>
-          <CardDescription className="text-xs">
-            {t("packages.desc")}
-          </CardDescription>
         </CardHeader>
 
         <CardContent className="p-0" aria-busy={packages.isPending}>

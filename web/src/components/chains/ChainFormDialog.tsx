@@ -1979,10 +1979,6 @@ export function ChainFormDialog({
                 })}
               </span>
             </div>
-            <p className="text-xs text-muted-foreground">
-              {t("chains.form.groupsHint")}
-            </p>
-
             <div className="min-w-0 space-y-2">
               {fields.map((field, index) => (
                 <GroupCard

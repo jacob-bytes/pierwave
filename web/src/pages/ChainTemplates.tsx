@@ -36,7 +36,6 @@ import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -313,7 +312,6 @@ export default function ChainTemplatesPage() {
     <div className="animate-enter space-y-6">
       <PageHeader
         title={t("chainTemplates.title")}
-        description={t("chainTemplates.subtitle")}
         actions={isEmpty ? undefined : createButton}
       />
 
@@ -346,9 +344,6 @@ export default function ChainTemplatesPage() {
               {t("common.refresh")}
             </Button>
           </div>
-          <CardDescription className="text-xs">
-            {t("chainTemplates.desc")}
-          </CardDescription>
         </CardHeader>
 
         <CardContent className="p-0" aria-busy={templates.isPending}>

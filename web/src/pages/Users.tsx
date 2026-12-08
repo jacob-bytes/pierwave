@@ -51,7 +51,6 @@ import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -650,7 +649,6 @@ export default function UsersPage() {
     <div className="animate-enter space-y-6">
       <PageHeader
         title={t("users.title")}
-        description={t("users.subtitle")}
         actions={
           <Button onClick={() => setFormState({ mode: "create" })}>
             <PlusIcon className="icon-md" />
@@ -714,9 +712,6 @@ export default function UsersPage() {
               </Button>
             </div>
           </div>
-          <CardDescription className="text-xs">
-            {t("users.desc")}
-          </CardDescription>
         </CardHeader>
 
         <CardContent className="p-0" aria-busy={users.isPending}>
@@ -739,23 +734,15 @@ export default function UsersPage() {
                 {[
                   { label: t("users.columns.user") },
                   { label: t("users.columns.role") },
-                  {
-                    label: t("users.columns.status"),
-                    title: t("users.columnTitles.status"),
-                  },
-                  {
-                    label: t("users.columns.packages"),
-                    title: t("users.columnTitles.packages"),
-                  },
+                  { label: t("users.columns.status") },
+                  { label: t("users.columns.packages") },
                   {
                     label: t("users.columns.packageTraffic"),
-                    hint: t("users.columnTitles.trafficHint"),
-                    title: t("users.columnTitles.traffic"),
                     numeric: true,
                   },
                   { label: t("users.columns.createdAt") },
                   { label: t("users.columns.actions") },
-                ].map(({ label, hint, title, numeric }, index, columns) => (
+                ].map(({ label, numeric }, index, columns) => (
                   <TableHead
                     key={label}
                     sticky={
@@ -765,19 +752,12 @@ export default function UsersPage() {
                           ? "right"
                           : undefined
                     }
-                    title={title}
                     className={cn(
-                      "px-4 text-xs font-medium tracking-wide text-muted-foreground",
-                      hint ? "h-auto py-2" : "h-9",
+                      "h-9 px-4 text-xs font-medium tracking-wide text-muted-foreground",
                       numeric && "text-right",
                     )}
                   >
                     <span className="block">{label}</span>
-                    {hint ? (
-                      <span className="mt-0.5 block type-micro font-normal tracking-normal whitespace-nowrap text-muted-foreground">
-                        {hint}
-                      </span>
-                    ) : null}
                   </TableHead>
                 ))}
               </TableRow>

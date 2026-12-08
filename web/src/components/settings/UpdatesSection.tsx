@@ -111,7 +111,6 @@ export function UpdatesSection({
     <SettingsGroup
       icon={ArrowUpCircleIcon}
       title={t("settings.updates.title")}
-      description={t("settings.updates.desc")}
       className={className}
     >
       {updates.isPending ? (

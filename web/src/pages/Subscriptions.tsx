@@ -38,7 +38,6 @@ import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -526,10 +525,7 @@ export default function SubscriptionsPage() {
 
   return (
     <div className="animate-enter space-y-6">
-      <PageHeader
-        title={t("subscriptions.title")}
-        description={t("subscriptions.subtitle")}
-      />
+      <PageHeader title={t("subscriptions.title")} />
 
       <Card className="gap-0 overflow-hidden">
         <CardHeader className="border-b border-border">
@@ -569,7 +565,6 @@ export default function SubscriptionsPage() {
                     size="sm"
                     className="h-8 w-[132px] text-xs"
                     aria-label={t("subscriptions.formatAria")}
-                    title={t("subscriptions.formatHint")}
                   >
                     <SelectValue />
                   </SelectTrigger>
@@ -632,9 +627,6 @@ export default function SubscriptionsPage() {
               </Button>
             </div>
           </div>
-          <CardDescription className="text-xs">
-            {t("subscriptions.desc")}
-          </CardDescription>
         </CardHeader>
 
         <CardContent className="p-0" aria-busy={subscriptions.isPending}>

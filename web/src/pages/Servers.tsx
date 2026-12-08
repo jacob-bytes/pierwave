@@ -1778,7 +1778,6 @@ export default function ServersPage() {
     <div className="animate-enter space-y-6">
       <PageHeader
         title={t("servers.title")}
-        description={t("servers.subtitle")}
         actions={
           isEmpty ? undefined : (
             <Button onClick={openCreateDialog}>

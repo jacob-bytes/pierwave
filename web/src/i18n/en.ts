@@ -535,7 +535,6 @@ const en = {
     alertMore: "View all {n}",
     alertsAllTitle: "All pending items",
     title: "Overview",
-    subtitle: "Live status of the controller, servers and subscriptions.",
     onboarding: {
       title: "Connect your first server",
       add: {
@@ -631,7 +630,6 @@ const en = {
     sparklineEmpty: "Not enough samples to draw a trend",
     panelLoadFailed: "Failed to load data",
     alerts: "Alerts",
-    alertsDesc: "Items that need your attention. Click to jump.",
     pendingCount: "{n} pending",
     allNormal: "All clear",
     expiredInstances: "Expired package instances",
@@ -1260,7 +1258,6 @@ const en = {
   },
   servers: {
     title: "Servers",
-    subtitle: "Manage the Agent instances connected to the controller.",
     add: "Add server",
     list: "Server list",
     onlineCount: "Online {online} / {total}",
@@ -1681,13 +1678,11 @@ const en = {
   },
   users: {
     title: "Users",
-    subtitle: "Manage accounts, roles and traffic packages.",
     create: "New user",
     list: "User list",
     searchPlaceholder: "Search username or short code",
     searchAria: "Search users",
     clearSearch: "Clear search",
-    desc: "Search runs automatically 300 ms after typing, or immediately on Enter; the query is stored in the URL.",
     tableCaption: "User list",
     columns: {
       user: "User",
@@ -1697,13 +1692,6 @@ const en = {
       packageTraffic: "Package traffic",
       createdAt: "Created",
       actions: "Actions",
-    },
-    columnTitles: {
-      status: "Account status comes first, package status second; the two are independent",
-      packages: "Open “N” to see each package's usage, quota and status",
-      trafficHint: "Sum of all package instances",
-      traffic:
-        "Total usage and quota across all package instances; shows Unlimited when any package is unlimited",
     },
     status: {
       active: "Active",
@@ -1871,12 +1859,10 @@ const en = {
   },
   subscriptions: {
     title: "Subscriptions",
-    subtitle: "Subscription links and QR codes, generated from each user's short code.",
     list: "Subscription list",
     searchPlaceholder: "Search username",
     searchAria: "Search subscription users",
     clearSearch: "Clear search",
-    desc: "Search is stored in the q URL parameter; With / Without packages filters the current results only.",
     tableCaption: "Subscription management list",
     filter: {
       all: "All",
@@ -1927,37 +1913,36 @@ const en = {
     ruleTemplateAria: "Rule template for {username}",
     ruleTemplateTitle: "Choose the rule template for this subscription",
     ruleTemplateLoading: "Loading rule templates…",
-      formatLabel: "Format",
-      formatAria: "Choose subscription output format",
-      formatHint: "Copy, QR code and open link all use this format",
-      formats: {
-        clash: "Clash / mihomo",
-        mihomo: "mihomo",
-        stash: "Stash",
-        surge: "Surge",
-        egern: "Egern",
-        surfboard: "Surfboard",
-        loon: "Loon",
-        qx: "Quantumult X",
-        singbox: "sing-box",
-        shadowrocket: "Shadowrocket",
-        v2ray: "V2Ray",
-        "singbox-full": "sing-box (full config)",
-        "surge-full": "Surge (full config)",
-      },
-      formatDescriptions: {
-        egern:
-          "Surge-compatible: exported as a Surge profile with an Egern header; proprietary Egern fields would need a dedicated adapter",
-        mihomo:
-          "Complete config with DNS, IPv6 and selector + auto proxy groups",
-        singboxFull:
-          "Complete config with DNS, a mixed inbound and routing; ready for sing-box run -c",
-        surgeFull:
-          "Complete profile with [General] / [Proxy] / [Proxy Group] / [Rule]",
-      },
-      ruleTemplateFollow: "Follow binding ({name})",
-      ruleTemplateFollowShort: "Follow: {name}",
-      ruleTemplateFollowHint: "Use the template this user already resolves to (own, package or global); the link carries no rule parameter",
+    formatLabel: "Format",
+    formatAria: "Choose subscription output format",
+    formats: {
+      clash: "Clash / mihomo",
+      mihomo: "mihomo",
+      stash: "Stash",
+      surge: "Surge",
+      egern: "Egern",
+      surfboard: "Surfboard",
+      loon: "Loon",
+      qx: "Quantumult X",
+      singbox: "sing-box",
+      shadowrocket: "Shadowrocket",
+      v2ray: "V2Ray",
+      "singbox-full": "sing-box (full config)",
+      "surge-full": "Surge (full config)",
+    },
+    formatDescriptions: {
+      egern:
+        "Surge-compatible: exported as a Surge profile with an Egern header; proprietary Egern fields would need a dedicated adapter",
+      mihomo:
+        "Complete config with DNS, IPv6 and selector + auto proxy groups",
+      singboxFull:
+        "Complete config with DNS, a mixed inbound and routing; ready for sing-box run -c",
+      surgeFull:
+        "Complete profile with [General] / [Proxy] / [Proxy Group] / [Rule]",
+    },
+    ruleTemplateFollow: "Follow binding ({name})",
+    ruleTemplateFollowShort: "Follow: {name}",
+    ruleTemplateFollowHint: "Use the template this user already resolves to (own, package or global); the link carries no rule parameter",
     ruleTemplateUnavailable:
       "Rule templates failed to load; the default rules will be used",
     ruleTemplateDefault: "Default rules",
@@ -1974,11 +1959,8 @@ const en = {
   },
   packages: {
     title: "Package templates",
-    subtitle:
-      "Define quota, period, direction, ratio and node scope; binding creates an independent instance.",
     create: "New package",
     list: "Package list",
-    desc: "Binding creates an independent package instance; make sure no users are using a template before deleting it.",
     tableCaption: "Package template list",
     columns: {
       name: "Name",
@@ -2206,7 +2188,6 @@ const en = {
   },
   certificates: {
     title: "Certificates",
-    subtitle: "Manage certificates used by TLS nodes; after uploading, bind one in the node form.",
     upload: "Upload certificate",
     list: "Certificate list",
     desc: "The certificate and private key are submitted only on upload and are never shown again; certificates expiring within 30 days raise an overview alert.",
@@ -2257,9 +2238,8 @@ const en = {
   },
   events: {
     title: "Events",
-    subtitle: "Suspension and recovery records, newest first.",
     list: "Event records",
-    desc: "Suspensions and recoveries are recorded automatically by the controller, newest first; filters apply to the records already loaded.",
+    desc: "Filters apply to the records already loaded.",
     filter: {
       all: "All",
       removed: "Suspension",
@@ -2299,9 +2279,7 @@ const en = {
   },
   audit: {
     title: "Audit log",
-    subtitle: "Key write operations by administrators and users, newest first.",
     list: "Audit records",
-    desc: "Category, actor and target filters run on the server; use “Load more” to reach older records.",
     tableCaption: "Audit log",
     searchActorPlaceholder: "Search actor",
     searchActorAria: "Search the audit log by actor",
@@ -2528,8 +2506,6 @@ const en = {
   },
   logs: {
     title: "Logs",
-    subtitle:
-      "System events and operation audits in one place; switch tabs to view each kind of record.",
     tabs: {
       ariaLabel: "Log types",
       events: "System events",
@@ -2538,11 +2514,9 @@ const en = {
   },
   rules: {
     title: "Rule templates",
-    subtitle:
-      "Manage the Clash routing rules used by subscriptions; the default template applies unless a link specifies one.",
     create: "New rule template",
     list: "Rule template list",
-    desc: "Rules are stored one per line; the default template applies when a subscription link has no rule parameter.",
+    desc: "The default template applies when a subscription link has no rule parameter.",
     tableCaption: "Rule template list",
     columns: {
       name: "Name",
@@ -2767,8 +2741,6 @@ const en = {
   },
   settings: {
     title: "Settings",
-    subtitle:
-      "Panel name, public addresses, login rate limiting, session lifetime and upgrade concurrency; only administrators can change them.",
     loadFailed: "Settings failed to load",
     loadError:
       "Could not load settings. Check your network, or whether the controller is running.",
@@ -2809,40 +2781,25 @@ const en = {
     tabs: {
       ariaLabel: "Settings sections",
       regular: "General",
-      regularDesc:
-        "Panel name, public addresses, and how many Agent upgrades run at once.",
       security: "Security",
-      securityDesc: "Failure limit, lock duration and session lifetime.",
       alerts: "Notifications",
-      alertsDesc:
-        "Configure Telegram / Webhook channels and events, and send a test message.",
       backup: "Backup & restore",
-      backupDesc:
-        "Download a snapshot of the current database, or upload a backup to replace all data.",
       templates: "Rule templates",
-      templatesDesc:
-        "Manage the Clash routing rules used for subscriptions; the default template applies when none is specified.",
       subscriptionTemplates: "Subscription templates",
       "subscription-templates": "Subscription templates",
-      subscriptionTemplatesDesc:
-        "Manage the clash / mihomo / stash / sing-box / surge / surfboard / loon / egern proxy groups; the built-in PROXY / AUTO groups apply when none is specified.",
       certificates: "Certificates",
-      certificatesDesc:
-        "Manage certificates used by TLS nodes; upload one and bind it in the node form.",
     },
     general: {
       saved: "General settings saved",
     },
     panel: {
       title: "Panel",
-      desc: "The panel name shown on the sign-in page and in the page title.",
       name: "Panel name",
       nameHint: "Up to 64 characters; refresh the page to see the new name.",
       namePlaceholder: "pierwave",
     },
     security: {
       title: "Security",
-      desc: "Login rate limiting and session expiration apply to new sign-ins after saving.",
       attempts: "Failure limit",
       attemptsHint:
         "Consecutive failures allowed before rate limiting, range 1–20.",
@@ -2923,7 +2880,6 @@ const en = {
 
     publicBase: {
       title: "Public addresses",
-      desc: "Agent installs, upgrades and subscription links all use these addresses.",
       agent: "Agent address",
       agentPlaceholder: "https://panel.example.com",
       agentHint: "Defaults to the current access address when empty.",
@@ -2936,7 +2892,6 @@ const en = {
     },
     agentUpgrade: {
       title: "Agent upgrades",
-      desc: "How many upgrades may run at once; applies to new batches after saving.",
       concurrency: "Upgrade concurrency",
       concurrencyHintDefault:
         "The higher the concurrency, the more nodes are interrupted at once; one at a time by default.",
@@ -2945,7 +2900,6 @@ const en = {
     },
     publicStatus: {
       title: "Public status page",
-      desc: "Visitors can see the nodes published here at /status without signing in.",
       enabled: "Visible to visitors",
       offWarning: "When off, /status is not visible to anyone.",
       whitelist: {
@@ -2973,7 +2927,6 @@ const en = {
     },
     masterLocation: {
       title: "Controller location",
-      desc: "The controller's country or region; when public, the status page uses it to draw node arcs.",
       detected: "Auto-detected",
       notDetected: "Not detected yet",
       override: "Manual override",
@@ -2995,7 +2948,6 @@ const en = {
     },
     publicContact: {
       title: "Public contact & announcement",
-      desc: "The user portal reads these values for “Contact an administrator” and the announcement banner.",
       telegram: "Telegram",
       telegramHint: "A 5–32 character username or https://t.me/…; @ optional. Leave empty to hide.",
       telegramPlaceholder: "@pierwave_support",
@@ -3021,7 +2973,6 @@ const en = {
     },
     updates: {
       title: "Updates",
-      desc: "master and Agent versions; releases come from GitHub.",
       loadFailed: "Could not load update status",
       loadError:
         "Failed to load update status. Check your network or whether the controller is running.",
@@ -3355,7 +3306,6 @@ const en = {
     },
     userBot: {
       title: "Member bot",
-      desc: "Separate from the admin alert bot; while disabled, members see “Notifications unavailable”.",
       token: "Bot token",
       tokenConfigured: "Configured; leave empty to keep it",
       tokenNotConfigured: "Not configured",
@@ -3400,7 +3350,7 @@ const en = {
     warningsTitle: "Config delivered with {n} warnings",
     closeWarning: "Dismiss warnings",
     list: "Node list",
-    desc: "The switch saves the enabled state immediately; disabled nodes are not written into the delivered config.",
+    desc: "Disabled nodes are not written into the delivered config.",
     tableCaption: "Node list",
     portPairTitle: "Internal port → public port",
     tcping: {
@@ -3598,8 +3548,7 @@ const en = {
     menuLabel: "Port forwarding",
     backServers: "Servers",
     unknownServer: "Unknown server",
-    subtitle:
-      "Forwarding is handled directly by the Agent, bypassing Xray; traffic on rules with billing enabled counts toward the owner's package usage.",
+    subtitle: "Traffic on rules with billing enabled counts toward the owner's package usage.",
     applyHint: "Apply the config before changes take effect on the server",
     applyHintDesc:
       "Saving only writes to the controller database. Click the button on the right to deliver the latest forwarding rules to the Agent.",
@@ -3628,7 +3577,7 @@ const en = {
     list: {
       title: "Forward rules",
       add: "New forward",
-      desc: "The Agent opens the listen port directly and relays connections to the target as-is; the backend rejects ports that conflict with nodes.",
+      desc: "The backend rejects ports that conflict with nodes.",
       tableCaption: "Port forwarding list",
       columns: {
         name: "Name",
@@ -3639,8 +3588,6 @@ const en = {
       },
       loadFailed: "Forward list failed to load",
       emptyTitle: "No port forwarding yet",
-      emptyDesc:
-        "Relay an inbound port to another machine as-is — useful for port mapping and relays.",
       emptyAction: "Create first forward",
     },
     status: {
@@ -3731,8 +3678,7 @@ const en = {
   },
   chains: {
     title: "Forward chains",
-    subtitle:
-      "Chain servers hop by hop: each hop can be a single node or a group, and clients enter at the first hop and relay by strategy to the next. Up to 6 hops: every extra hop adds a relay, and with it latency and another failure point.",
+    subtitle: "Up to 6 hops: every extra hop adds a relay, and with it latency and another failure point.",
     loadError:
       "Could not load forward chains. Check your network and try again.",
     relayNote:
@@ -3834,7 +3780,6 @@ const en = {
       topologyAria: 'View topology of "{name}"',
       title: "Forward chains",
       add: "New forward chain",
-      desc: "Each hop can be a single node or a group of 1-8 members; the last hop relays to the chain target. Saving applies the config automatically.",
       tableCaption: "Forward chain list",
       columns: {
         name: "Chain",
@@ -3859,8 +3804,6 @@ const en = {
         "Degraded: a member of this hop reported an unreachable target twice in a row",
       loadFailed: "Forward chains failed to load",
       emptyTitle: "No forward chains yet",
-      emptyDesc:
-        "Chain servers hop by hop: each hop can be a single node or a group, and clients enter at the first hop and relay by strategy to the next. Up to 6 hops: every extra hop adds a relay, and with it latency and another failure point.",
       emptyAction: "Create first chain",
     },
     templateCreate: {
@@ -3898,7 +3841,6 @@ const en = {
       unnamedGroup: "Unnamed group",
       entryBadge: "Entry",
       targetBadge: "Target",
-      hint: "Each hop can be a single node or a group; traffic flows from left to right, and the last hop points at the target.",
       empty: "This chain has no hop data; check the backend response",
       memberCount: "{count} members",
       memberCountOne: "1 member",
@@ -4020,8 +3962,6 @@ const en = {
       nftablesStrategyUnsupported:
         "Needs user-space probes; nftables multi-target cannot implement it",
       groups: "Chain hops",
-      groupsHint:
-        "Each hop can be a single node (1 server) or a group (1-8 servers); the same server cannot appear twice in one chain. Intermediate hops need no port: it is assigned automatically.",
       groupLimit: "{count}/{max} hops",
       group: "Hop {seq}",
       groupEntryHint: "Entry hop",
@@ -4237,9 +4177,6 @@ const en = {
   },
   chainTemplates: {
     title: "Chain templates",
-    subtitle:
-      "Templates fix the entry and middle hops; creating a chain only needs an entry port and a target.",
-    desc: "Templates only define the shape and carry no certificates; creating a chain expands them and allocates ports.",
     list: "Templates",
     tableCaption: "Chain template list",
     create: "New template",
@@ -4260,7 +4197,7 @@ const en = {
     },
     emptyTitle: "No chain templates yet",
     emptyDesc:
-      "A template defines what users can create; grant it in a package afterwards.",
+      "After creating one, grant it in a package.",
     emptyAction: "Create the first template",
     form: {
       createTitle: "New chain template",

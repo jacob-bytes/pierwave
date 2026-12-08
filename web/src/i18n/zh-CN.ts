@@ -524,7 +524,6 @@ const zhCN = {
     alertMore: "查看全部 {n} 项",
     alertsAllTitle: "全部待处理事项",
     title: "概览",
-    subtitle: "主控、服务器与订阅的实时概况。",
     onboarding: {
       title: "接入第一台服务器",
       add: {
@@ -618,7 +617,6 @@ const zhCN = {
     sparklineEmpty: "采样不足，暂不画趋势",
     panelLoadFailed: "数据加载失败",
     alerts: "告警",
-    alertsDesc: "需要你处理的事项，点击可跳转。",
     pendingCount: "{n} 项待处理",
     allNormal: "全部正常",
     expiredInstances: "过期套餐实例",
@@ -1221,7 +1219,6 @@ const zhCN = {
   },
   servers: {
     title: "服务器",
-    subtitle: "管理接入主控的 Agent 节点。",
     add: "添加服务器",
     list: "服务器列表",
     onlineCount: "在线 {online} / {total}",
@@ -1615,13 +1612,11 @@ const zhCN = {
   },
   users: {
     title: "用户",
-    subtitle: "管理账号、角色与流量套餐。",
     create: "新建用户",
     list: "用户列表",
     searchPlaceholder: "搜索用户名或短码",
     searchAria: "搜索用户",
     clearSearch: "清空搜索",
-    desc: "输入后 300ms 自动搜索，回车立即触发；搜索参数会写入地址栏。",
     tableCaption: "用户列表",
     columns: {
       user: "用户",
@@ -1631,13 +1626,6 @@ const zhCN = {
       packageTraffic: "套餐流量",
       createdAt: "创建时间",
       actions: "操作",
-    },
-    columnTitles: {
-      status: "账号状态在前、套餐状态在后，两个维度独立",
-      packages: "点开「N 张」可查看每张套餐的已用 / 额度 / 状态",
-      trafficHint: "名下所有套餐实例合计",
-      traffic:
-        "名下所有套餐实例的已用 / 额度合计；任一卡不限量时显示「不限」",
     },
     status: {
       active: "正常",
@@ -1796,12 +1784,10 @@ const zhCN = {
   },
   subscriptions: {
     title: "订阅",
-    subtitle: "每个用户的订阅链接与二维码，按短码生成。",
     list: "订阅列表",
     searchPlaceholder: "搜索用户名",
     searchAria: "搜索订阅用户",
     clearSearch: "清空搜索",
-    desc: "搜索会写入地址栏的 q 参数；「有套餐 / 无套餐」只过滤当前结果。",
     tableCaption: "订阅管理列表",
     filter: {
       all: "全部",
@@ -1850,35 +1836,34 @@ const zhCN = {
     ruleTemplateAria: "{username} 的规则模板",
     ruleTemplateTitle: "选择这条订阅使用的规则模板",
     ruleTemplateLoading: "规则模板加载中…",
-      formatLabel: "订阅格式",
-      formatAria: "选择订阅输出格式",
-      formatHint: "复制、二维码与打开链接都会使用这个格式",
-      formats: {
-        clash: "Clash / mihomo",
-        mihomo: "mihomo",
-        stash: "Stash",
-        surge: "Surge",
-        egern: "Egern",
-        surfboard: "Surfboard",
-        loon: "Loon",
-        qx: "Quantumult X",
-        singbox: "sing-box",
-        shadowrocket: "Shadowrocket",
-        v2ray: "V2Ray",
-        "singbox-full": "sing-box（完整配置）",
-        "surge-full": "Surge（完整配置）",
-      },
-      formatDescriptions: {
-        egern:
-          "Surge 兼容：按 Surge profile 导出，文件头带 Egern 标识；若 Egern 要求专有字段，需要单独适配",
-        mihomo: "完整配置：含 DNS、IPv6，以及「节点选择 / 自动选择」两个分组",
-        singboxFull:
-          "完整配置：含 DNS、mixed 入站与路由，可直接 sing-box run -c",
-        surgeFull: "完整配置：含 [General] / [Proxy] / [Proxy Group] / [Rule] 四段",
-      },
-      ruleTemplateFollow: "跟随绑定（{name}）",
-      ruleTemplateFollowShort: "跟随：{name}",
-      ruleTemplateFollowHint: "使用该用户自己绑定（或套餐/全局默认）的规则模板，链接不带 rule 参数",
+    formatLabel: "订阅格式",
+    formatAria: "选择订阅输出格式",
+    formats: {
+      clash: "Clash / mihomo",
+      mihomo: "mihomo",
+      stash: "Stash",
+      surge: "Surge",
+      egern: "Egern",
+      surfboard: "Surfboard",
+      loon: "Loon",
+      qx: "Quantumult X",
+      singbox: "sing-box",
+      shadowrocket: "Shadowrocket",
+      v2ray: "V2Ray",
+      "singbox-full": "sing-box（完整配置）",
+      "surge-full": "Surge（完整配置）",
+    },
+    formatDescriptions: {
+      egern:
+        "Surge 兼容：按 Surge profile 导出，文件头带 Egern 标识；若 Egern 要求专有字段，需要单独适配",
+      mihomo: "完整配置：含 DNS、IPv6，以及「节点选择 / 自动选择」两个分组",
+      singboxFull:
+        "完整配置：含 DNS、mixed 入站与路由，可直接 sing-box run -c",
+      surgeFull: "完整配置：含 [General] / [Proxy] / [Proxy Group] / [Rule] 四段",
+    },
+    ruleTemplateFollow: "跟随绑定（{name}）",
+    ruleTemplateFollowShort: "跟随：{name}",
+    ruleTemplateFollowHint: "使用该用户自己绑定（或套餐/全局默认）的规则模板，链接不带 rule 参数",
     ruleTemplateUnavailable: "规则模板加载失败，将使用默认规则",
     ruleTemplateDefault: "默认规则",
     ruleTemplateEffectiveTitle: "生效规则模板，点击打开规则模板页",
@@ -1893,10 +1878,8 @@ const zhCN = {
   },
   packages: {
     title: "套餐模板",
-    subtitle: "定义额度、周期、方向、倍率与节点范围，用户绑定后生成独立实例。",
     create: "新建套餐",
     list: "套餐列表",
-    desc: "用户绑定后生成独立套餐实例；删除前请先确认没有用户在用。",
     tableCaption: "套餐模板列表",
     columns: {
       name: "名称",
@@ -2109,7 +2092,6 @@ const zhCN = {
   },
   certificates: {
     title: "证书",
-    subtitle: "管理 TLS 节点使用的证书；上传后可在节点表单里绑定。",
     upload: "上传证书",
     list: "证书列表",
     desc: "证书与私钥只在上传时提交，列表不回显私钥；30 天内到期的会在概览里告警。",
@@ -2157,9 +2139,8 @@ const zhCN = {
   },
   events: {
     title: "事件",
-    subtitle: "查看用户断流与恢复的记录，按时间倒序排列。",
     list: "事件记录",
-    desc: "断流与恢复由主控自动记录；按时间倒序展示，筛选在已加载的记录内生效。",
+    desc: "筛选在已加载的记录内生效。",
     filter: {
       all: "全部",
       removed: "移除",
@@ -2198,9 +2179,7 @@ const zhCN = {
   },
   audit: {
     title: "审计日志",
-    subtitle: "查看管理员与用户的关键写操作，按时间倒序排列。",
     list: "审计记录",
-    desc: "分类、操作者与对象筛选都在服务端完成；用「加载更多」向前翻更早的记录。",
     tableCaption: "审计日志列表",
     searchActorPlaceholder: "搜索操作者",
     searchActorAria: "按操作者搜索审计日志",
@@ -2427,7 +2406,6 @@ const zhCN = {
   },
   logs: {
     title: "日志",
-    subtitle: "系统事件与操作审计集中在这里；切换标签查看不同类型的记录。",
     tabs: {
       ariaLabel: "日志类型",
       events: "系统事件",
@@ -2436,10 +2414,9 @@ const zhCN = {
   },
   rules: {
     title: "规则模板",
-    subtitle: "管理订阅生成的 Clash 分流规则；未指定模板时使用默认模板。",
     create: "新建规则模板",
     list: "规则模板列表",
-    desc: "规则一行一条；默认模板在订阅链接未带 rule 参数时生效。",
+    desc: "默认模板在订阅链接未带 rule 参数时生效。",
     tableCaption: "规则模板列表",
     columns: {
       name: "名称",
@@ -2655,7 +2632,6 @@ const zhCN = {
   },
   settings: {
     title: "设置",
-    subtitle: "面板名称、对外地址、登录限流、会话有效期与升级并发；只有管理员可以修改。",
     loadFailed: "设置加载失败",
     loadError: "无法加载设置，请检查网络或主控是否已启动",
     secretError: {
@@ -2693,37 +2669,25 @@ const zhCN = {
     tabs: {
       ariaLabel: "设置分组",
       regular: "常规",
-      regularDesc: "面板名称、对外地址，以及批量升级 Agent 时的并发数。",
       security: "安全",
-      securityDesc: "登录失败上限、锁定时长与会话有效期。",
       alerts: "通知",
-      alertsDesc:
-        "配置 Telegram / Webhook 通知渠道与事件，并可发送测试消息。",
       backup: "备份与恢复",
-      backupDesc: "下载当前数据库快照，或上传备份覆盖全部数据。",
       templates: "规则模板",
-      templatesDesc:
-        "管理订阅生成的 Clash 分流规则；未指定模板时使用默认模板。",
       subscriptionTemplates: "订阅模板",
       "subscription-templates": "订阅模板",
-      subscriptionTemplatesDesc:
-        "管理 clash / mihomo / stash / sing-box / surge / surfboard / loon / egern 订阅的代理组；未指定时使用内置 PROXY / AUTO 分组。",
       certificates: "证书",
-      certificatesDesc: "管理 TLS 节点使用的证书；上传后可在节点表单里绑定。",
     },
     general: {
       saved: "常规设置已保存",
     },
     panel: {
       title: "面板",
-      desc: "显示在登录页与页面标题中的面板名称。",
       name: "面板名称",
       nameHint: "最多 64 个字符；保存后刷新页面即可看到新名称。",
       namePlaceholder: "pierwave",
     },
     security: {
       title: "安全",
-      desc: "登录限流与会话过期策略，保存后对新的登录立即生效。",
       attempts: "失败次数上限",
       attemptsHint: "触发限流前允许的连续失败次数，范围 1–20。",
       attemptsHintWith: "连续失败 {n} 次后锁定 {duration}。",
@@ -2800,7 +2764,6 @@ const zhCN = {
 
     publicBase: {
       title: "对外地址",
-      desc: "Agent 安装、升级与订阅链接都基于这里的地址。",
       agent: "Agent 纳管地址",
       agentPlaceholder: "https://panel.example.com",
       agentHint: "留空则使用当前访问地址。",
@@ -2813,7 +2776,6 @@ const zhCN = {
     },
     agentUpgrade: {
       title: "Agent 升级",
-      desc: "批量升级的执行并发；保存后对新的批次立即生效。",
       concurrency: "升级并发数",
       concurrencyHintDefault: "并发越大，同时中断的节点越多；默认一次一台。",
       concurrencyHintWith:
@@ -2821,7 +2783,6 @@ const zhCN = {
     },
     publicStatus: {
       title: "公开状态页",
-      desc: "访客无需登录即可在 /status 查看这里公开的节点。",
       enabled: "对访客可见",
       offWarning: "关闭后 /status 对所有人不可见。",
       whitelist: {
@@ -2849,7 +2810,6 @@ const zhCN = {
     },
     masterLocation: {
       title: "主控位置",
-      desc: "主控所在国家/地区；公开后探针页会用它画节点连线。",
       detected: "自动探测结果",
       notDetected: "尚未探测",
       override: "手动覆盖",
@@ -2868,7 +2828,6 @@ const zhCN = {
     },
     publicContact: {
       title: "对外信息",
-      desc: "用户端「联系管理员」与公告横幅读取这里的内容。",
       telegram: "Telegram",
       telegramHint: "5–32 位用户名或 https://t.me/…；可带 @；留空则不显示。",
       telegramPlaceholder: "@pierwave_support",
@@ -2892,7 +2851,6 @@ const zhCN = {
     },
     updates: {
       title: "版本更新",
-      desc: "master 与 Agent 的版本状态；版本源为 GitHub Releases。",
       loadFailed: "版本信息加载失败",
       loadError: "无法加载版本信息，请检查网络或主控是否已启动",
       forbidden: "只有管理员可以查看版本信息",
@@ -3194,7 +3152,6 @@ const zhCN = {
     },
     userBot: {
       title: "用户通知 Bot",
-      desc: "独立于管理员告警 Bot；未启用时用户端显示「通知未开放」。",
       token: "Bot Token",
       tokenConfigured: "已配置；留空保持不变",
       tokenNotConfigured: "未配置",
@@ -3235,7 +3192,7 @@ const zhCN = {
     warningsTitle: "配置已下发，但有 {n} 条警告",
     closeWarning: "关闭警告",
     list: "节点列表",
-    desc: "开关会直接保存启用状态；停用的节点不会被写入下发的配置。",
+    desc: "停用的节点不会被写入下发的配置。",
     tableCaption: "节点列表",
     portPairTitle: "内网端口 → 对外端口",
     tcping: {
@@ -3413,8 +3370,7 @@ const zhCN = {
     menuLabel: "端口转发",
     backServers: "服务器",
     unknownServer: "未知服务器",
-    subtitle:
-      "转发由 Agent 直接实现，不经 Xray；开启「计费」的规则，其流量会计入创建者的套餐用量。",
+    subtitle: "开启「计费」的转发规则，流量会计入创建者的套餐用量。",
     applyHint: "保存后会自动下发，也可以手动重新应用",
     applyHintDesc:
       "转发规则保存时会立即下发一次；若 Agent 当时离线，可用右侧按钮重试，或等 Agent 重连后自动补发。",
@@ -3442,7 +3398,7 @@ const zhCN = {
     list: {
       title: "转发规则",
       add: "新建转发",
-      desc: "监听端口由 Agent 直接打开，连接按原样转发到目标地址；与节点端口冲突时后端会拒绝保存。",
+      desc: "与节点端口冲突时后端会拒绝保存。",
       tableCaption: "端口转发列表",
       columns: {
         name: "名称",
@@ -3453,8 +3409,6 @@ const zhCN = {
       },
       loadFailed: "转发列表加载失败",
       emptyTitle: "还没有端口转发",
-      emptyDesc:
-        "把入站端口原样转发到另一台机器，常用于端口映射与中转。",
       emptyAction: "新建第一条转发",
     },
     status: {
@@ -3540,8 +3494,7 @@ const zhCN = {
   },
   chains: {
     title: "转发链",
-    subtitle:
-      "把服务器按跳串成一条转发链：每跳可以是单节点或分组，客户端连入口，按策略转发到下一跳。最多 6 跳：每多一跳就多一次中转，延迟和故障点也随之增加。",
+    subtitle: "最多 6 跳：每多一跳就多一次中转，延迟和故障点也随之增加。",
     loadError: "加载转发链失败，请检查网络后重试",
     relayNote:
       "「监听中」只代表该成员已在本机打开端口，不验证下一跳是否可达；「目标不可达」连续出现 2 次判定为降级。",
@@ -3639,7 +3592,6 @@ const zhCN = {
       topologyAria: "查看「{name}」的拓扑",
       title: "转发链",
       add: "新建转发链",
-      desc: "每跳可以是单节点或 1-8 台分组成员；最后一跳转发到链目标，保存后自动下发。",
       tableCaption: "转发链列表",
       columns: {
         name: "链名",
@@ -3663,8 +3615,6 @@ const zhCN = {
       degradedHint: "降级：这一跳有成员连续 2 次探测到目标不可达",
       loadFailed: "转发链加载失败",
       emptyTitle: "还没有转发链",
-      emptyDesc:
-        "把服务器按跳串成一条转发链：每跳可以是单节点或分组，客户端连入口，按策略转发到下一跳。最多 6 跳：每多一跳就多一次中转，延迟和故障点也随之增加。",
       emptyAction: "新建第一条转发链",
     },
     templateCreate: {
@@ -3701,7 +3651,6 @@ const zhCN = {
       unnamedGroup: "未命名组",
       entryBadge: "入口",
       targetBadge: "目标",
-      hint: "每一跳可以是单节点或分组；流量从左到右转发，最后一跳的下一站是目标。",
       empty: "这条转发链没有拓扑数据，请检查后端返回",
       memberCount: "{count} 台成员",
       memberCountOne: "1 台成员",
@@ -3813,8 +3762,6 @@ const zhCN = {
         "nftables 多目标由内核 numgen / jhash 选路，只支持轮询、加权、IP 哈希；主备 / 最低延迟 / 最少连接需要用户态探测与连接计数，无法实现。",
       nftablesStrategyUnsupported: "需要用户态探测，nftables 多目标无法实现",
       groups: "转发链节点",
-      groupsHint:
-        "每一跳可以是单节点（1 台）或分组（1-8 台）；同一台服务器不能在同一条链里重复。中间跳不需要填端口，由系统自动分配。",
       groupLimit: "{count}/{max} 跳",
       group: "第 {seq} 跳",
       groupEntryHint: "入口跳",
@@ -4018,8 +3965,6 @@ const zhCN = {
   },
   chainTemplates: {
     title: "链模板",
-    subtitle: "模板固定入口与中间跳，创建链路时只需填入口端口与目标。",
-    desc: "模板只定义形态，不携带证书；用户创建转发链时按模板展开并分配端口。",
     list: "模板列表",
     tableCaption: "链模板列表",
     create: "新建模板",
@@ -4039,7 +3984,7 @@ const zhCN = {
       actions: "操作",
     },
     emptyTitle: "还没有链模板",
-    emptyDesc: "模板决定用户能建出什么形态的转发链；创建后可在套餐里授权。",
+    emptyDesc: "创建后可在套餐里授权。",
     emptyAction: "新建第一个模板",
     form: {
       createTitle: "新建链模板",

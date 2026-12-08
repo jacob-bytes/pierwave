@@ -1080,9 +1080,6 @@ export default function TrafficView({
           <CardTitle className="text-sm font-medium">
             {t("overview.alerts")}
           </CardTitle>
-          <CardDescription className="text-xs">
-            {t("overview.alertsDesc")}
-          </CardDescription>
           <CardAction>
             <div className="flex items-center gap-1.5">
               {scopeFiltered ? (

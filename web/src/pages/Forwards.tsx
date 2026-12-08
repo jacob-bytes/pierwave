@@ -232,7 +232,7 @@ function EmptyRow({
   onAction,
 }: {
   title: string;
-  description: string;
+  description?: string;
   actionLabel: string;
   onAction: () => void;
 }) {
@@ -438,7 +438,6 @@ export default function ForwardsPage() {
               ) : items.length === 0 ? (
                 <EmptyRow
                   title={t("forwards.list.emptyTitle")}
-                  description={t("forwards.list.emptyDesc")}
                   actionLabel={t("forwards.list.emptyAction")}
                   onAction={() => setForm({ mode: "create" })}
                 />
