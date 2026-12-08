@@ -57,6 +57,7 @@ function target(overrides) {
     online: true,
     xray_running: true,
     load1: 0.44,
+    cpu_percent: 45,
     mem_used: 3.2 * GB,
     mem_total: 8 * GB,
     disk_used: 42.6 * GB,
@@ -101,10 +102,18 @@ function makeFixture(targetOverrides) {
 export function detailFixture(state) {
   if (state === "incident") {
     return makeFixture({
+      cpu_percent: 85,
       uptime_24h: 0.86,
       uptime_7d: 0.987,
       buckets_24h: incidentBuckets(),
     });
+  }
+  if (state === "cpu97") {
+    return makeFixture({ cpu_percent: 97 });
+  }
+  if (state === "unknown") {
+    // CPU 未知但负载有值：环空态写 —，副行仍然给 1 分钟负载。
+    return makeFixture({ cpu_percent: null });
   }
   if (state === "offline") {
     return makeFixture({
@@ -125,6 +134,7 @@ export function detailFixture(state) {
       online: true,
       xray_running: null,
       load1: null,
+      cpu_percent: null,
       mem_used: null,
       mem_total: null,
       disk_used: null,

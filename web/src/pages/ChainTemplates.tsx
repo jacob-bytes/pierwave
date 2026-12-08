@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import {
-  BracesIcon,
+  RouteIcon,
   MoreHorizontalIcon,
   PencilIcon,
   PlusIcon,
@@ -223,7 +223,7 @@ export default function ChainTemplatesPage() {
       <TableRow key={item.id}>
         <TableCell sticky="left" className="px-4 py-2.5">
           <div className="flex min-w-0 items-center gap-2">
-            <BracesIcon className="size-4 shrink-0 text-muted-foreground" />
+            <RouteIcon className="size-4 shrink-0 text-muted-foreground" />
             <span className="min-w-0 max-w-[200px] truncate font-medium">
               {item.name}
             </span>
@@ -404,7 +404,7 @@ export default function ChainTemplatesPage() {
                       <TableCell colSpan={COLUMN_COUNT} className="px-4 py-8">
                         <EmptyState
                           size="sm"
-                          icon={BracesIcon}
+                          icon={RouteIcon}
                           title={t("chainTemplates.emptyTitle")}
                           description={t("chainTemplates.emptyDesc")}
                           action={
@@ -443,7 +443,7 @@ export default function ChainTemplatesPage() {
               ) : items.length === 0 ? (
                 <EmptyState
                   size="sm"
-                  icon={BracesIcon}
+                  icon={RouteIcon}
                   title={t("chainTemplates.emptyTitle")}
                   description={t("chainTemplates.emptyDesc")}
                   action={

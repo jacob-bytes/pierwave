@@ -193,7 +193,7 @@ test("the P1 layout wires the five new optional fields", () => {
   assert.match(page, /exactOutageMissing/);
 });
 
-test("P1 geometry: 112px curve with three y ticks, 82/70px rings, 58/42 split", () => {
+test("P1 geometry: 112px curve with three y ticks, 76/70px rings, 58/42 split", () => {
   const page = read("../pages/StatusDetail.tsx");
   const curve = read("../components/status/AvailabilityCurve.tsx");
   const rateTrend = read("../components/status/RateTrend.tsx");
@@ -212,8 +212,10 @@ test("P1 geometry: 112px curve with three y ticks, 82/70px rings, 58/42 split", 
   assert.match(days, /buckets7d/);
 
   assert.match(page, /sm:basis-\[58%\]/);
-  assert.match(page, /sm:basis-\[56%\]/);
-  assert.match(page, /size-\[70px\] shrink-0 sm:size-\[82px\]/);
+  // 三环一行：390 三列 70px，1440 固定 244px 里每环 76px；系统信息仍在右侧。
+  assert.match(page, /grid-cols-3/);
+  assert.match(page, /sm:w-\[244px\]/);
+  assert.match(page, /size-\[70px\] shrink-0 sm:size-\[76px\]/);
   assert.match(page, /sm:flex-row/);
 });
 

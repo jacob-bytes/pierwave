@@ -9,7 +9,6 @@ import {
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
 import {
-  BracesIcon,
   CheckIcon,
   ChevronRightIcon,
   ChevronsUpDownIcon,
@@ -28,6 +27,7 @@ import {
   PanelLeftOpenIcon,
   ReceiptTextIcon,
   RefreshCwIcon,
+  RouteIcon,
   ScrollTextIcon,
   ServerIcon,
   SettingsIcon,
@@ -134,7 +134,7 @@ const forwardingNav: NavItem[] = [
   {
     to: "/chain-templates",
     labelKey: "nav.chainTemplates",
-    icon: BracesIcon,
+    icon: RouteIcon,
     // `/chains` 是 `/chain-templates` 的前缀，这里按完整路径点亮。
     activeWhen: (pathname) =>
       pathname === "/chain-templates" ||

@@ -166,8 +166,14 @@ export function ChainFromTemplateDialog({
         onOpenChange(next);
       }}
     >
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
+      {/*
+        640px 固定宽度：服务器序列 / 端口范围要放得下，但不能再被内容撑开。
+        `overflow-hidden` + 每一行 `min-w-0` 是一对：grid 子项的自动最小尺寸
+        默认是 auto，单行不换行的长路径会把轨道顶宽，下拉触发器 / 页脚按钮
+        跟着溢到弹窗外。
+      */}
+      <DialogContent className="sm:max-w-[640px] overflow-hidden">
+        <DialogHeader className="min-w-0">
           <DialogTitle>{t("chains.templateCreate.title")}</DialogTitle>
           <DialogDescription>
             {t("chains.templateCreate.desc")}
@@ -176,7 +182,7 @@ export function ChainFromTemplateDialog({
 
         <form
           id="chain-from-template-form"
-          className="space-y-4"
+          className="min-w-0 space-y-4"
           onSubmit={(event) => {
             event.preventDefault();
             submit();
@@ -191,32 +197,52 @@ export function ChainFromTemplateDialog({
                 : undefined
             }
             required
+            className="min-w-0"
           >
             <Select
               value={templateId}
               onValueChange={setTemplateId}
               disabled={pending || loadingTemplates || Boolean(templatesError)}
             >
-              <SelectTrigger id="chain-from-template" className="w-full">
+              <SelectTrigger
+                id="chain-from-template"
+                className="w-full min-w-0"
+              >
                 <SelectValue
                   placeholder={t("chains.templateCreate.templatePlaceholder")}
                 />
               </SelectTrigger>
-              <SelectContent>
+              {/* 窄屏下别让最长的模板名把下拉撑出视口。 */}
+              <SelectContent className="max-w-[calc(100vw-2rem)]">
                 {templates.map((item) => (
-                  <SelectItem key={item.id} value={item.id}>
-                    {item.name}
+                  <SelectItem
+                    key={item.id}
+                    value={item.id}
+                    className="[&>span:last-child]:min-w-0"
+                  >
+                    <span
+                      className="min-w-0 flex-1 truncate"
+                      title={item.name}
+                    >
+                      {item.name}
+                    </span>
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
             {template ? (
-              <div className="mt-2 space-y-1 rounded-md border border-border bg-muted/20 px-2.5 py-2">
+              <div className="mt-2 min-w-0 space-y-1 rounded-md border border-border bg-muted/20 px-2.5 py-2">
                 <p className="type-micro font-medium text-muted-foreground">
                   {t("chains.templateCreate.sequence")}
                 </p>
+                {/*
+                  路径最多两行：`truncate`（nowrap）会把整条路径的 min-content
+                  抬成一行宽度，直接把弹窗撑破；`break-words` 让长名字也能断行。
+                  完整路径仍在 `title` 里（悬停可看）。
+                */}
                 <p
-                  className="truncate font-mono text-xs text-foreground"
+                  data-slot="chain-path"
+                  className="line-clamp-2 break-words font-mono text-xs text-foreground"
                   title={templatePath(template)}
                 >
                   {templatePath(template)}
@@ -240,6 +266,7 @@ export function ChainFromTemplateDialog({
             label={t("chains.templateCreate.entryPort")}
             htmlFor="chain-from-template-entry-port"
             hint={portHint ?? undefined}
+            className="min-w-0"
           >
             <Input
               id="chain-from-template-entry-port"
@@ -253,11 +280,12 @@ export function ChainFromTemplateDialog({
             />
           </FormField>
 
-          <div className="grid gap-4 sm:grid-cols-[1fr_7rem]">
+          <div className="grid min-w-0 gap-4 sm:grid-cols-[1fr_7rem]">
             <FormField
               label={t("chains.templateCreate.targetHost")}
               htmlFor="chain-from-template-target-host"
               required
+              className="min-w-0"
             >
               <Input
                 id="chain-from-template-target-host"
@@ -272,6 +300,7 @@ export function ChainFromTemplateDialog({
               label={t("chains.templateCreate.targetPort")}
               htmlFor="chain-from-template-target-port"
               required
+              className="min-w-0"
             >
               <Input
                 id="chain-from-template-target-port"
@@ -288,14 +317,15 @@ export function ChainFromTemplateDialog({
           {error ? (
             <p
               role="alert"
-              className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+              className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs break-words text-destructive"
             >
               {error}
             </p>
           ) : null}
         </form>
 
-        <DialogFooter>
+        {/* 按钮永远留在弹窗内：页脚也是 grid 子项，`min-w-0` 才能跟着弹窗收。 */}
+        <DialogFooter className="min-w-0">
           <Button
             type="button"
             variant="outline"

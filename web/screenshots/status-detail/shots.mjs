@@ -25,13 +25,25 @@ const BASE_URL = process.env.BASE_URL ?? "http://localhost:4173";
 const STATES = [
   "healthy",
   "incident",
+  "cpu97",
+  "unknown",
   "offline",
   "nodata",
   "notfound",
   "error",
   "disabled",
 ];
-const DETAIL_STATES = ["healthy", "incident", "offline", "nodata", "xray"];
+const DETAIL_STATES = [
+  "healthy",
+  "incident",
+  "cpu97",
+  "unknown",
+  "offline",
+  "nodata",
+  "xray",
+];
+/** 运行环境卡的裁切图：CPU 45 / 85 / 97 / 未知 × 1440/390 × 亮/暗。 */
+const RUNTIME_OUT = path.resolve(HERE, "..", "status-runtime-cpu");
 const THEMES = ["dark", "light"];
 const WIDTHS = [
   { width: 1440, height: 1000 },
@@ -40,6 +52,7 @@ const WIDTHS = [
 const TARGET_ID = "srv-hk";
 
 mkdirSync(HERE, { recursive: true });
+mkdirSync(RUNTIME_OUT, { recursive: true });
 
 async function loadPlaywright() {
   const candidates = [];
@@ -129,6 +142,8 @@ function jobs() {
 
 function fixtureFor(state) {
   if (state === "incident") return detailFixture("incident");
+  if (state === "cpu97") return detailFixture("cpu97");
+  if (state === "unknown") return detailFixture("unknown");
   if (state === "offline") return detailFixture("offline");
   if (state === "nodata") return detailFixture("nodata");
   if (state === "xray") return detailFixture("xray");
@@ -281,21 +296,24 @@ for (const job of jobs()) {
       const main = document.querySelector("main");
       const overview = main.querySelector('[data-slot="detail-overview"]');
       const availability = main.querySelector('[data-slot="detail-availability"]');
+      const availabilityFoot = main.querySelector(
+        '[data-slot="detail-availability-foot"]',
+      );
       const runtime = main.querySelector('[data-slot="detail-runtime"]');
       const billing = main.querySelector('[data-slot="detail-billing"]');
       const chart = main.querySelector('[data-slot="detail-chart"]');
       const stats = {};
-      for (const stat of main.querySelectorAll('[data-slot="detail-stat"]')) {
-        stats[stat.dataset.stat] = {
+      for (const stat of main.querySelectorAll('[data-slot="detail-kpi"]')) {
+        stats[stat.dataset.kpi] = {
           text: text(stat),
           ...rect(stat),
         };
       }
       const details = {};
       for (const item of main.querySelectorAll(
-        '[data-slot="availability-detail"]',
+        '[data-slot="detail-metric"]',
       )) {
-        details[item.dataset.detail] = text(item);
+        details[item.dataset.metric] = text(item);
       }
       const steps = [
         ...main.querySelectorAll('[data-slot="availability-step"]'),
@@ -334,13 +352,26 @@ for (const job of jobs()) {
         );
         return round(Math.max(0, cardRect.bottom - lastRect.bottom - padding));
       };
-      const rings = [...main.querySelectorAll('[data-slot="detail-runtime"] [role="img"]')];
+      const rings = [
+        ...main.querySelectorAll('[data-slot="detail-ring"]'),
+      ].map((element) => ({
+        name: element.dataset.ring ?? null,
+        tone: element.dataset.ringTone ?? null,
+        value: element.querySelector("strong")?.textContent?.trim() ?? null,
+        pair: element.querySelector("span.tnum")?.textContent?.trim() ?? null,
+        hasFill: Boolean(
+          element.querySelector('[data-slot="detail-ring-fill"]'),
+        ),
+        circle: rect(element.querySelector('[role="img"]')),
+        ...rect(element),
+      }));
       const back =
         main.querySelector('[data-slot="detail-back"]') ??
         main.querySelector('a[href="/status"]');
       const footer = main.querySelector('[data-slot="detail-footer"]');
       const traffic = main.querySelector('[data-slot="detail-traffic"]');
       const xray = main.querySelector('[data-slot="xray-status"]');
+      const system = main.querySelector('[data-slot="detail-runtime"] dl');
       const header = document.querySelector("header");
       const srCount = chart
         ? chart.querySelectorAll("ul.sr-only li").length
@@ -366,6 +397,7 @@ for (const job of jobs()) {
         stats,
         details,
         detailsText: text(availability),
+        availabilityFootText: text(availabilityFoot),
         runtimeText: text(runtime),
         billingText: text(billing),
         chartText: text(chart),
@@ -375,7 +407,7 @@ for (const job of jobs()) {
           overview: innerBlank(overview, '[data-slot="detail-chart"]'),
           availability: innerBlank(
             availability,
-            '[data-slot="availability-detail"]',
+            '[data-slot="detail-availability-foot"]',
           ),
           runtime: innerBlank(runtime, '[data-slot="xray-status"]'),
           billing: innerBlank(billing, '[data-slot="detail-traffic"]'),
@@ -385,6 +417,7 @@ for (const job of jobs()) {
         overview: rect(overview),
         availability: rect(availability),
         runtime: rect(runtime),
+        system: rect(system),
         billing: rect(billing),
         traffic: rect(traffic),
         footer: rect(footer),
@@ -396,6 +429,7 @@ for (const job of jobs()) {
         transitions,
         srCount,
         ringCount: rings.length,
+        rings,
         order,
         scrollWidth: document.documentElement.scrollWidth,
         clientWidth: document.documentElement.clientWidth,
@@ -424,12 +458,56 @@ for (const job of jobs()) {
         4,
         "必须正好 4 张卡",
       );
-      assert.equal(metrics.ringCount, 2, "内存 / 硬盘两个环");
+      assert.equal(metrics.ringCount, 3, "CPU / 内存 / 硬盘三个环");
+      assert.deepEqual(
+        metrics.rings.map((ring) => ring.name),
+        ["cpu", "memory", "disk"],
+        "三环顺序：CPU / 内存 / 硬盘",
+      );
+      const expectedRing = job.width === 1440 ? 76 : 70;
+      for (const ring of metrics.rings) {
+        assert.ok(
+          ring.width > 0 && ring.height > 0,
+          `${ring.name} 环必须可见`,
+        );
+        assert.ok(
+          Math.abs((ring.circle?.width ?? 0) - expectedRing) <= 0.5,
+          `${job.width} 下 ${ring.name} 环应为 ${expectedRing}px：${ring.circle?.width}`,
+        );
+        assert.ok(
+          ring.width <= (metrics.runtime?.width ?? 0),
+          `${ring.name} 环不能超出运行环境卡`,
+        );
+      }
+      assert.equal(
+        new Set(metrics.rings.map((ring) => ring.y)).size,
+        1,
+        "三环必须在同一行",
+      );
+      const [cpuRing0, memoryRing0, diskRing0] = metrics.rings;
+      assert.ok(
+        cpuRing0.x < memoryRing0.x && memoryRing0.x < diskRing0.x,
+        "三环顺序 CPU → 内存 → 硬盘",
+      );
+      assert.ok(metrics.system, "系统信息块存在");
+      if (job.width === 1440) {
+        assert.ok(
+          metrics.system.x >
+            diskRing0.x + (diskRing0.circle?.width ?? diskRing0.width),
+          "1440 系统信息在环的右侧",
+        );
+      } else {
+        assert.ok(
+          metrics.system.y > cpuRing0.y + cpuRing0.height,
+          "390 系统信息换到环的下一行",
+        );
+      }
       assert.equal(metrics.srCount, 24, "sr-only 逐小时文本 24 条");
       for (const [card, blank] of Object.entries(metrics.innerBlank)) {
+        // 排满优先；留白上限 24px（曲线 / 明细块的高度差，不是布局塌陷）。
         assert.ok(
-          blank === null || blank <= 16,
-          `${card} 内部空白应 ≤16px：${blank}`,
+          blank === null || blank <= 24,
+          `${card} 内部空白应 ≤24px：${blank}`,
         );
       }
       assert.ok(
@@ -446,7 +524,6 @@ for (const job of jobs()) {
         /在线|离线|异常|Online|Offline|Degraded/.test(metrics.badge ?? ""),
         "状态 pill",
       );
-      assert.ok(metrics.footer?.height, "页脚存在");
       if (job.locale === "zh-CN") {
         assert.ok(metrics.stats.latency?.text.startsWith("延迟"), "延迟不写平均");
         assert.match(metrics.stats.rate?.text ?? "", /当前速率/);
@@ -466,14 +543,22 @@ for (const job of jobs()) {
       assert.match(metrics.details.compare, /0\.0 pp/);
       assert.equal(metrics.xrayState, "running");
       assert.ok(metrics.trafficText?.includes("1.42 TB"));
+      const cpuRing = metrics.rings.find((ring) => ring.name === "cpu");
+      assert.equal(cpuRing?.tone, "ok", "45% CPU 走 primary");
+      assert.equal(cpuRing?.value, "45%");
+      assert.equal(cpuRing?.hasFill, true);
+      assert.match(
+        cpuRing?.pair ?? "",
+        job.locale === "zh-CN" ? /1 分钟负载 0\.44/ : /1-min load 0\.44/,
+      );
       if (job.locale === "zh-CN") {
         assert.match(metrics.details.outages, /0 次/);
         assert.match(metrics.details.duration, /0 小时/);
         assert.ok(metrics.xray?.includes("Xray 运行中"));
         assert.ok(metrics.billingText?.includes("费用与到期"));
         if (job.width === 1440) {
-          assert.match(metrics.details.longest, /24 小时/);
-          assert.match(metrics.details.periods, /无中断/);
+          assert.match(metrics.availabilityFootText ?? "", /24 小时/);
+          assert.match(metrics.availabilityFootText ?? "", /无中断/);
           assert.match(metrics.billingText ?? "", /27 \/ 30 天/);
           assert.match(metrics.billingText ?? "", /按月估算/);
           assert.match(metrics.billingText ?? "", /平均每小时/);
@@ -485,8 +570,8 @@ for (const job of jobs()) {
         assert.match(metrics.details.duration, /0 h/);
         assert.ok(metrics.xray?.includes("Xray running"));
         assert.ok(metrics.billingText?.includes("Billing and expiry"));
-        assert.match(metrics.details.longest, /24 h/);
-        assert.match(metrics.details.periods, /None/);
+        assert.match(metrics.availabilityFootText ?? "", /24 h/);
+        assert.match(metrics.availabilityFootText ?? "", /None/);
         assert.match(metrics.billingText ?? "", /27 \/ 30 days/);
         assert.match(metrics.billingText ?? "", /Estimated monthly/);
         assert.match(metrics.billingText ?? "", /Avg\/hour/);
@@ -496,6 +581,10 @@ for (const job of jobs()) {
     }
 
     if (job.state === "incident") {
+      const cpuRing = metrics.rings.find((ring) => ring.name === "cpu");
+      assert.equal(cpuRing?.tone, "warn", "85% CPU 走 warning");
+      assert.equal(cpuRing?.value, "85%");
+      assert.equal(cpuRing?.hasFill, true);
       assert.deepEqual(metrics.missing.sort((a, b) => a - b), [2, 3, 18]);
       for (const index of metrics.missing) {
         assert.ok(
@@ -521,7 +610,7 @@ for (const job of jobs()) {
         [8, 9, 15],
       );
       assert.ok(zeros.every((step) => step.y1 === 96), "0% 落在基线");
-      assert.ok(metrics.steps.some((step) => step.ratio === 0.91 && step.tone === "down"));
+      assert.ok(metrics.steps.some((step) => step.ratio === 0.91 && step.tone === "warn"));
       assert.match(metrics.text ?? "", /21\/24 采样/);
 
       // fixture: 8-9 一段 + 15 一段 = 2 次；3 个 0 桶 ×1h = 3h；21/24 覆盖
@@ -537,10 +626,30 @@ for (const job of jobs()) {
       assert.match(metrics.details.compare, /98\.7%/);
       assert.match(metrics.details.compare, /−12\.7 pp/);
       if (job.width === 1440) {
-        assert.match(metrics.details.longest, /5 小时/);
-        assert.match(metrics.details.periods, /08:00–10:00/);
-        assert.match(metrics.details.periods, /15:00–16:00/);
+        assert.match(metrics.availabilityFootText ?? "", /5 小时/);
+        assert.match(metrics.availabilityFootText ?? "", /08:00–10:00/);
+        assert.match(metrics.availabilityFootText ?? "", /15:00–16:00/);
       }
+    }
+
+    if (job.state === "cpu97") {
+      const cpuRing = metrics.rings.find((ring) => ring.name === "cpu");
+      assert.equal(cpuRing?.tone, "severe", "97% CPU 走 destructive");
+      assert.equal(cpuRing?.value, "97%");
+      assert.equal(cpuRing?.hasFill, true);
+    }
+
+    if (job.state === "unknown") {
+      const cpuRing = metrics.rings.find((ring) => ring.name === "cpu");
+      assert.equal(cpuRing?.tone, null, "未知 CPU 不套色阶");
+      assert.equal(cpuRing?.value, "—", "未知 CPU 写 —，不写 0%");
+      assert.equal(cpuRing?.hasFill, false, "未知 CPU 不画弧");
+      assert.match(
+        cpuRing?.pair ?? "",
+        /1 分钟负载 0\.44/,
+        "CPU 未知时副行仍给 1 分钟负载",
+      );
+      assert.doesNotMatch(metrics.runtimeText ?? "", /CPU 0%/);
     }
 
     if (job.state === "offline") {
@@ -564,6 +673,10 @@ for (const job of jobs()) {
       assert.match(metrics.trafficText ?? "", /—/);
       assert.doesNotMatch(metrics.billingText ?? "", /费用与到期/);
       assert.ok(metrics.billingText?.includes("累计流量"));
+      const cpuRing = metrics.rings.find((ring) => ring.name === "cpu");
+      assert.equal(cpuRing?.value, "—");
+      assert.equal(cpuRing?.hasFill, false);
+      assert.equal(cpuRing?.pair, "—", "没有 load1 时副行只写 —");
     }
 
     if (job.state === "xray") {
@@ -628,22 +741,14 @@ for (const job of jobs()) {
           );
         }
       }
-      footerGap =
-        metrics.footer && metrics.grid
-          ? metrics.footer.y - metrics.grid.bottom
-          : null;
-      assert.ok(
-        footerGap !== null && Math.abs(footerGap - 16) <= 1,
-        `页脚与卡片区间距应 16px：${footerGap}`,
-      );
+      footerGap = null;
+      // 底栏已删：只记录「卡片区底边 → 页面底」的距离；页面短于视口时
+      // scrollHeight 等于视口高度，这个值本来就会大于 0，不做上限断言。
       bottomGap =
-        metrics.footer && typeof metrics.scrollHeight === "number"
-          ? metrics.scrollHeight - metrics.footer.bottom
+        metrics.grid && typeof metrics.scrollHeight === "number"
+          ? metrics.scrollHeight - metrics.grid.bottom
           : null;
-      assert.ok(
-        bottomGap !== null && bottomGap <= 24,
-        `页底空白应 ≤24px：${bottomGap}`,
-      );
+      assert.ok(metrics.scrollHeight >= (metrics.grid?.bottom ?? 0));
     }
 
     await page.screenshot({
@@ -651,6 +756,18 @@ for (const job of jobs()) {
       fullPage: true,
       animations: "disabled",
     });
+
+    // 运行环境卡裁切图，便于逐档核对 CPU 45 / 85 / 97 / 未知。
+    let runtimeFile = null;
+    if (DETAIL_STATES.includes(job.state)) {
+      runtimeFile = path.join(
+        RUNTIME_OUT,
+        `${job.state}-${job.theme}-${job.width}${job.locale === "zh-CN" ? "" : `-${job.locale}`}.png`,
+      );
+      await page
+        .locator('[data-slot="detail-runtime"]')
+        .screenshot({ path: runtimeFile, animations: "disabled" });
+    }
 
     results.push({
       state: job.state,
@@ -666,6 +783,8 @@ for (const job of jobs()) {
       overview: metrics.overview,
       availability: metrics.availability,
       runtime: metrics.runtime,
+      system: metrics.system,
+      rings: metrics.rings,
       billing: metrics.billing,
       footer: metrics.footer,
       chart: metrics.chart,
@@ -677,6 +796,8 @@ for (const job of jobs()) {
       scrollHeight: metrics.scrollHeight,
       scrollWidth: metrics.scrollWidth,
       kb: Math.round(statSync(job.out).size / 1024),
+      runtimeFile:
+        runtimeFile === null ? null : path.relative(HERE, runtimeFile),
     });
     console.log(
       `ok  ${path.basename(job.out).padEnd(32)} ${metrics.h1 ?? "state"}  ` +

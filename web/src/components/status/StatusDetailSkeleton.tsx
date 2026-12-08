@@ -79,18 +79,21 @@ export function StatusDetailSkeleton({ label }: { label: string }) {
         </SkeletonCard>
 
         <SkeletonCard className="order-3 flex flex-col lg:col-start-1 lg:row-start-2">
-          <div className="flex justify-between">
-            <SkeletonLine className="h-3 w-20" />
-            <SkeletonLine className="h-3 w-24" />
-          </div>
-          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-[56fr_44fr]">
-            <Skeleton className="mx-auto size-[70px] rounded-full sm:size-[82px]" />
-            <Skeleton className="mx-auto size-[70px] rounded-full sm:size-[82px]" />
-          </div>
-          <div className="mt-3 space-y-2 border-t border-border pt-3">
-            {Array.from({ length: 3 }, (_, index) => (
-              <SkeletonLine key={index} className="h-3 w-full max-w-44" />
-            ))}
+          <SkeletonLine className="h-3 w-20" />
+          <div className="mt-3 flex min-h-0 flex-1 flex-col gap-3 sm:flex-row">
+            <div className="grid min-w-0 grid-cols-3 gap-2 sm:w-[244px] sm:flex-none">
+              {Array.from({ length: 3 }, (_, index) => (
+                <Skeleton
+                  key={index}
+                  className="mx-auto size-[70px] rounded-full sm:size-[76px]"
+                />
+              ))}
+            </div>
+            <div className="flex min-w-0 flex-1 flex-col justify-center gap-2 border-t border-border pt-2 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-3">
+              {Array.from({ length: 3 }, (_, index) => (
+                <SkeletonLine key={index} className="h-3 w-full max-w-44" />
+              ))}
+            </div>
           </div>
           <SkeletonLine className="mt-auto h-3 w-28 border-t border-border pt-3" />
         </SkeletonCard>

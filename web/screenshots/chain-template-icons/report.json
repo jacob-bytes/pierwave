@@ -1,0 +1,152 @@
+{
+  "baseUrl": "http://localhost:4173",
+  "results": [
+    {
+      "page": "chains",
+      "path": "/chains",
+      "theme": "dark",
+      "width": 1440,
+      "height": 1000,
+      "locale": "zh-CN",
+      "mobile": false,
+      "file": "chains-1440-dark.png",
+      "navIcon": {
+        "className": "lucide lucide-route icon-md",
+        "width": 16,
+        "height": 16,
+        "ariaHidden": "true"
+      },
+      "actionIcon": {
+        "className": "lucide lucide-route size-3.5",
+        "width": 14,
+        "height": 14,
+        "ariaHidden": "true"
+      },
+      "overflow": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440
+      }
+    },
+    {
+      "page": "chains",
+      "path": "/chains",
+      "theme": "light",
+      "width": 1440,
+      "height": 1000,
+      "locale": "zh-CN",
+      "mobile": false,
+      "file": "chains-1440-light.png",
+      "navIcon": {
+        "className": "lucide lucide-route icon-md",
+        "width": 16,
+        "height": 16,
+        "ariaHidden": "true"
+      },
+      "actionIcon": {
+        "className": "lucide lucide-route size-3.5",
+        "width": 14,
+        "height": 14,
+        "ariaHidden": "true"
+      },
+      "overflow": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440
+      }
+    },
+    {
+      "page": "templates",
+      "path": "/chain-templates",
+      "theme": "dark",
+      "width": 1440,
+      "height": 1000,
+      "locale": "zh-CN",
+      "mobile": false,
+      "file": "templates-1440-dark.png",
+      "navIcon": {
+        "className": "lucide lucide-route icon-md",
+        "width": 16,
+        "height": 16,
+        "ariaHidden": "true"
+      },
+      "actionIcon": {
+        "className": "lucide lucide-route size-4 shrink-0 text-muted-foreground",
+        "width": 16,
+        "height": 16,
+        "ariaHidden": "true"
+      },
+      "overflow": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440
+      }
+    },
+    {
+      "page": "templates",
+      "path": "/chain-templates",
+      "theme": "light",
+      "width": 1440,
+      "height": 1000,
+      "locale": "zh-CN",
+      "mobile": false,
+      "file": "templates-1440-light.png",
+      "navIcon": {
+        "className": "lucide lucide-route icon-md",
+        "width": 16,
+        "height": 16,
+        "ariaHidden": "true"
+      },
+      "actionIcon": {
+        "className": "lucide lucide-route size-4 shrink-0 text-muted-foreground",
+        "width": 16,
+        "height": 16,
+        "ariaHidden": "true"
+      },
+      "overflow": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440
+      }
+    },
+    {
+      "page": "chains",
+      "path": "/chains",
+      "theme": "dark",
+      "width": 390,
+      "height": 844,
+      "locale": "zh-CN",
+      "mobile": true,
+      "file": "chains-390-dark.png",
+      "navFile": "nav-390-dark-chains.png",
+      "navIcon": {
+        "className": "lucide lucide-route icon-md",
+        "width": 16,
+        "height": 16,
+        "ariaHidden": "true"
+      },
+      "overflow": {
+        "scrollWidth": 390,
+        "clientWidth": 390
+      }
+    },
+    {
+      "page": "templates",
+      "path": "/chain-templates",
+      "theme": "dark",
+      "width": 390,
+      "height": 844,
+      "locale": "zh-CN",
+      "mobile": true,
+      "file": "templates-390-dark.png",
+      "navFile": "nav-390-dark-templates.png",
+      "navIcon": {
+        "className": "lucide lucide-route icon-md",
+        "width": 16,
+        "height": 16,
+        "ariaHidden": "true"
+      },
+      "overflow": {
+        "scrollWidth": 390,
+        "clientWidth": 390
+      }
+    }
+  ],
+  "failures": []
+}

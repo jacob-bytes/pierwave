@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import {
   ArrowDownIcon,
   ArrowRightIcon,
-  BracesIcon,
+  RouteIcon,
   MaximizeIcon,
   MinimizeIcon,
   WaypointsIcon,
@@ -987,7 +987,7 @@ function FromTemplateButton({
   if (!disabled) {
     return (
       <Button variant="outline" size={size} onClick={onOpen}>
-        <BracesIcon className="size-3.5" />
+        <RouteIcon className="size-3.5" />
         {label}
       </Button>
     );
@@ -1003,7 +1003,7 @@ function FromTemplateButton({
               disabled
               className="pointer-events-none"
             >
-              <BracesIcon className="size-3.5" />
+              <RouteIcon className="size-3.5" />
               {label}
             </Button>
           </span>

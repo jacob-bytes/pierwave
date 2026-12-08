@@ -1,7 +1,6 @@
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import {
-  BracesIcon,
   CopyIcon,
   InfoIcon,
   PencilIcon,
@@ -301,7 +300,7 @@ export function MyChainsCard({ nodes }: { nodes: MeNode[] }) {
           />
         ) : gate.blocker === "unsupported" ? (
           <EmptyState
-            icon={BracesIcon}
+            icon={WaypointsIcon}
             title={t("me.chains.unsupportedTitle")}
             description={<ContactAdminText text={t("me.chains.unsupportedDesc")} />}
           />
@@ -309,14 +308,14 @@ export function MyChainsCard({ nodes }: { nodes: MeNode[] }) {
           gate.blocker && reason ? (
             <div id={CREATE_REASON_ID}>
               <EmptyState
-                icon={BracesIcon}
+                icon={WaypointsIcon}
                 title={t(reason.title)}
                 description={<ContactAdminText text={t(reason.desc)} />}
               />
             </div>
           ) : (
             <EmptyState
-              icon={BracesIcon}
+              icon={WaypointsIcon}
               title={t("me.chains.emptyTitle")}
               action={
                 creatable ? (

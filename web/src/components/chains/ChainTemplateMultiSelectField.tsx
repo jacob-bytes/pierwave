@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { BracesIcon, ListChecksIcon, RefreshCwIcon } from "lucide-react";
+import { ListChecksIcon, RefreshCwIcon, RouteIcon } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -65,7 +65,7 @@ export function ChainTemplateMultiSelectField({
   if (templates.isError) {
     return (
       <Alert variant="destructive">
-        <BracesIcon />
+        <RouteIcon />
         <AlertTitle>{t("packages.form.chainTemplatesLoadFailed")}</AlertTitle>
         <AlertDescription>
           {errorText(

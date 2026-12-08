@@ -9,7 +9,7 @@
 |---|---|---|
 | ① | 状态与趋势 | 名称/国旗/分组/状态 pill/在线时长 → 延迟、24h 可用率、当前速率 → **24h 曲线合并在本卡内** |
 | ② | 可用性明细 | 中断次数、累计中断、采样覆盖、最低/最高时段、24h vs 7d + 差值；桌面额外补最长连续正常、前 2 个中断时段（都由 `buckets_24h` 推导） |
-| ③ | 运行环境 | 内存/硬盘环、负载、发行版+版本、虚拟化、架构、**Xray 状态** |
+| ③ | 运行环境 | **CPU / 内存 / 硬盘三环**、CPU 副行 1 分钟负载、发行版+版本、虚拟化、架构、**Xray 状态** |
 | ④ | 费用与流量 | 到期/价格（有值才显示，过期 warning）+ 按月/年估算的剩余进度；累计流量 `net_rx_bytes` / `net_tx_bytes` +「自开机以来」+ 平均每小时上下行 |
 
 桌面 2×2：① 左上、② 右上、③ 左下、④ 右下；左栏 420px，右栏其余。
@@ -28,23 +28,23 @@ npx vite preview --port 4173 --strictPort
 BASE_URL=http://localhost:4173 node screenshots/status-detail/shots.mjs
 ```
 
-产物：7 态 × 1440/390 × 亮/暗（28）+ 英文 healthy + 加载骨架 + **Xray 未运行**
-= 31 张 matrix 结果；再加 hover / 列表入口 / error-last-success 3 张，共 **34 张**
-+ `report.json`。
+产物：9 态 × 1440/390 × 亮/暗（36）+ 英文 healthy + 加载骨架 + **Xray 未运行**
+= 39 张 matrix 结果；再加 hover / 列表入口 / error-last-success 3 张，共 **42 张**
++ `report.json`。运行环境卡的裁切图（7 态 × 1440/390 × 亮/暗 = 28 张）写到
+`../status-runtime-cpu/`，用于逐档核对 CPU 45 / 85 / 97 / 未知。
 
 ## 对齐实测 / Alignment
 
 1440（健康态，`report.json`）：
 
 - 内容宽 **1352px**；①③ 宽 **420px**，②④ 宽 **916px**；
-- 第一行：①/② top = **137px**，bottom = **609.34px**；
-- 第二行：③/④ top = **625.34px**，bottom = **954.91px**；
+- 第一行：①/② top = **137px**，bottom = **515.72px**；
+- 第二行：③/④ top = **531.72px**，bottom = **744.41px**；
 - 四张卡之间 gap = **16px**；
-- 页脚 `y=970.91`，与第二行底边间距 **16px**；
-- 页面高 **1003px**，页底剩余 **16.09px**（≤24）。
+- 页脚行已删除；页高取视口 **1000px**，卡片区以下留白 **255.59px**。
 
-390：页面高 **1473px**（healthy/incident/offline），nodata 1355px；单列宽
-**358px**，无横向滚动；页脚/页底均 16px。
+390：页面高 **1455px**（healthy / cpu97 / unknown），incident/offline 1475/1452px，
+nodata 1278px；单列宽 **358px**，无横向滚动；卡片区底边距页底约 **16px**。
 
 每张卡「最后一个内容块到卡片内边距底部」的空白（padding 20/16 之外）：
 
@@ -52,7 +52,7 @@ BASE_URL=http://localhost:4173 node screenshots/status-detail/shots.mjs
 |---|---|---|
 | ① 状态与趋势 | 0px（曲线填满） | 0px |
 | ② 可用性明细 | 0px（列表 justify-between） | 0px |
-| ③ 运行环境 | 0px（Xray 行贴底） | 0px |
+| ③ 运行环境 | 0px（Xray 行贴底；三环一行） | 0px |
 | ④ 费用与流量 | 0px（两个 section 贴底） | 0px |
 
 `report.json` 的 `innerBlank` 字段保存了这组实测值。
@@ -105,12 +105,14 @@ BASE_URL=http://localhost:4173 node screenshots/status-detail/shots.mjs
 
 ## 截图矩阵 / Screenshots
 
-- `healthy` / `incident` / `offline` / `nodata` / `notfound` / `error` / `disabled`
-  × 1440/390 × dark/light；
+- `healthy` / `incident` / `cpu97` / `unknown` / `offline` / `nodata` / `notfound` /
+  `error` / `disabled` × 1440/390 × dark/light；
 - `healthy-dark-1440-en.png`；
 - `loading-dark-1440.png`（四卡骨架）；
 - **`xray-off-dark-1440.png`**（额外要求，显示「Xray 未运行」）；
-- `incident-hover-dark-1440.png`、`list-entry-dark-1440.png`、`error-last-success-dark-1440.png`。
+- `incident-hover-dark-1440.png`、`list-entry-dark-1440.png`、`error-last-success-dark-1440.png`；
+- 运行环境卡裁切图在 `../status-runtime-cpu/`：CPU **45% / 85% / 97% / —**
+  的 1440/390、亮/暗矩阵（healthy / incident / cpu97 / unknown / nodata 等）。
 
 旧的 `normal-*` 已由 `healthy-*` / `incident-*` 替换。
 
@@ -128,12 +130,13 @@ BASE_URL=http://localhost:4173 node screenshots/status-detail/shots.mjs
 
 The detail page is now exactly four cards, built only from the existing public
 status payload. ① status & trend (header, three numbers, 24h curve merged in),
-② availability details (all derived from `buckets_24h`), ③ runtime (rings, load,
+② availability details (all derived from `buckets_24h`), ③ runtime (CPU /
+memory / disk rings, 1-minute load as the CPU ring foot,
 OS/virtualization/architecture, Xray), ④ billing & traffic. Desktop uses a 2×2
 grid with a 420px left column and 916px right column, 16px gaps and stretch
-alignment: card tops/bottoms in each row match exactly. The page is 1003px tall
-at 1440 (1473px at 390), with 16px between the grid and footer and 16px at the
-page bottom.
+alignment: card tops/bottoms in each row match exactly. The card grid ends at
+y=744.41 with no footer; at 390 the page is 1455px tall
+(incident/offline 1475/1452px, nodata 1278px), with ~16px below the grid.
 
 Outages are consecutive `online_ratio === 0` hours; null breaks a run and is
 never treated as 0. Total outage is zero-hour count × 1h (noted as hourly

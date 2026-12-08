@@ -40,6 +40,8 @@ import {
   availabilityPercentText,
   availabilityTone,
   billingCycleText,
+  cpuPercent,
+  cpuTone,
   expiryLabel,
   hasSamples,
   inboundCount,
@@ -53,6 +55,7 @@ import {
   summarizeAvailability,
   uptimeLabelKey,
   uptimeParts,
+  type CpuTone,
   type OutageMinutesParts,
 } from "@/lib/publicStatus";
 import { billingHidden } from "@/lib/publicStatusSettings";
@@ -74,8 +77,8 @@ import { cn } from "@/lib/utils";
  * ② 可用性明细：2×3 指标栅格（任何宽度都显示全部 6 格）+ 底部 2 条明细
  *    + 近 7 天点阵（优先 `buckets_7d_6h` 的 28 个 6 小时段；旧后端回退
  *    `buckets_7d` 的 7 个日格）。
- * ③ 运行环境：82px 资源环（390 为 70px 且与用量并排）+ 系统信息 + Xray
- *    + 入站数量 / 延迟趋势。
+ * ③ 运行环境：CPU / 内存 / 硬盘三环（1440 76px、390 70px 三列一行）
+ *    + CPU 副行的 1 分钟负载 + 系统信息 + Xray + 入站数量 / 延迟趋势。
  * ④ 费用与流量：58/42 分栏，去掉嵌套盒；390 堆叠且保留全部数值。
  *
  * 数据来自 `GET /api/v1/public/status/:id`（单机详情，含 24h 序列）；
@@ -630,16 +633,26 @@ function AvailabilityDetailsCard({
   );
 }
 
+/** CPU 环的填充色只换颜色，不引入新色相；内存 / 硬盘不传 tone 仍是 primary。 */
+const RING_STROKE: Record<CpuTone, string> = {
+  ok: "var(--primary)",
+  warn: "var(--warning)",
+  severe: "var(--destructive)",
+};
+
 function Ring({
   name,
   label,
   percent,
   pair,
+  tone,
 }: {
   name: string;
   label: string;
   percent: number | null;
   pair: string | null;
+  /** 仅 CPU 使用：`<80` ok / `≥80` warn / `≥95` severe；缺省保持 primary。 */
+  tone?: CpuTone | null;
 }) {
   const { t } = useI18n();
   const size = 82;
@@ -647,17 +660,20 @@ function Ring({
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
   const fill = percent === null ? 0 : Math.min(100, Math.max(0, percent));
+  const fillStroke =
+    tone === null || tone === undefined ? "var(--primary)" : RING_STROKE[tone];
 
   return (
     <div
       data-slot="detail-ring"
       data-ring={name}
-      className="flex min-w-0 flex-1 items-center gap-2 sm:flex-col sm:justify-center sm:gap-1.5"
+      data-ring-tone={tone ?? undefined}
+      className="flex min-w-0 flex-col items-center justify-start gap-1.5"
     >
       <div
         role="img"
         aria-label={`${label} ${percent === null ? "—" : `${Math.round(percent)}%`}`}
-        className="relative size-[70px] shrink-0 sm:size-[82px]"
+        className="relative size-[70px] shrink-0 sm:size-[76px]"
       >
         <svg
           aria-hidden="true"
@@ -674,11 +690,12 @@ function Ring({
           />
           {percent !== null && fill > 0 ? (
             <circle
+              data-slot="detail-ring-fill"
               cx={size / 2}
               cy={size / 2}
               r={radius}
               fill="none"
-              stroke="var(--primary)"
+              stroke={fillStroke}
               strokeWidth={stroke}
               strokeLinecap="round"
               strokeDasharray={`${(fill / 100) * circumference} ${circumference}`}
@@ -692,7 +709,10 @@ function Ring({
           <span className="text-[11px] text-muted-foreground">{label}</span>
         </div>
       </div>
-      <span className="tnum min-w-0 text-[11px] leading-tight text-muted-foreground sm:max-w-full sm:truncate">
+      <span
+        className="tnum w-full max-w-full text-center text-[11px] leading-tight break-words text-muted-foreground"
+        title={pair ?? undefined}
+      >
         {pair ?? t("publicStatus.server.notReported")}
       </span>
     </div>
@@ -711,6 +731,14 @@ function RuntimeCard({
     server.load1 !== null && Number.isFinite(server.load1)
       ? server.load1
       : null;
+  // CPU 0 是有效读数（确实空闲）；未知 / 旧主控缺失走 —，不写 0。
+  const cpu = cpuPercent(server.cpu_percent);
+  const cpuFillTone = cpuTone(server.cpu_percent) ?? undefined;
+  // 负载从卡片头移到 CPU 环的副行：没有 load1 时只写 —，不编造 0。
+  const cpuFoot =
+    load === null
+      ? "—"
+      : t("publicStatus.server.loadFoot", { value: load.toFixed(2) });
   const memPercent = resourcePercent(server.mem_used, server.mem_total);
   const diskPercent = resourcePercent(server.disk_used, server.disk_total);
   const memPair = formatBytePair(server.mem_used, server.mem_total);
@@ -756,26 +784,20 @@ function RuntimeCard({
       data-slot="detail-runtime"
       className={cn(CARD_CLASS, "flex flex-col", className)}
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <SectionTitle>{t("publicStatus.detail.runtime")}</SectionTitle>
-        <span className="inline-flex items-baseline gap-1 text-xs text-muted-foreground">
-          {t("publicStatus.server.load")}
-          <strong className="tnum text-sm font-semibold text-foreground">
-            {load === null ? "—" : load.toFixed(2)}
-          </strong>
-          <span className="text-[11px]">
-            {load === null
-              ? t("publicStatus.server.notReported")
-              : t("publicStatus.server.loadHint")}
-          </span>
-        </span>
-      </div>
+      <SectionTitle>{t("publicStatus.detail.runtime")}</SectionTitle>
 
-      <div className="mt-3 flex min-h-0 flex-1 flex-col gap-3 sm:flex-row sm:gap-4">
+      <div className="mt-3 flex min-h-0 flex-1 flex-col gap-3 sm:flex-row sm:gap-3">
         <div
           data-slot="detail-rings"
-          className="flex min-w-0 gap-2 sm:basis-[56%] sm:flex-none"
+          className="grid min-w-0 grid-cols-3 gap-2 sm:w-[244px] sm:flex-none"
         >
+          <Ring
+            name="cpu"
+            label={t("publicStatus.server.cpu")}
+            percent={cpu}
+            pair={cpuFoot}
+            tone={cpuFillTone}
+          />
           <Ring
             name="memory"
             label={t("publicStatus.server.memory")}
@@ -790,7 +812,7 @@ function RuntimeCard({
           />
         </div>
 
-        <div className="flex min-w-0 flex-1 flex-col justify-center border-t border-border pt-2 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-4">
+        <div className="flex min-w-0 flex-1 flex-col justify-center border-t border-border pt-2 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-3">
           <dl className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-1.5 sm:flex sm:flex-col sm:gap-1.5">
             {[
               { label: t("publicStatus.detail.system.os"), value: os || "—" },

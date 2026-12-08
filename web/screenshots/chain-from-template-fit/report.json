@@ -1,0 +1,2179 @@
+{
+  "base": "http://127.0.0.1:60968",
+  "dist": "web/dist",
+  "generatedAt": "2026-12-08T00:36:27.114Z",
+  "expected": {
+    "longPath": "香港-01 / 香港-02 / 香港-03 / 香港-04 → 东京-01 → 首尔-02 → 新加坡-03 → 曼谷-04 → 洛杉矶-05 → 法兰克福-06 → 大阪-01"
+  },
+  "screenshots": [
+    "web/screenshots/chain-from-template-fit/template-dialog-1440-light.png",
+    "web/screenshots/chain-from-template-fit/template-dropdown-1440-light.png",
+    "web/screenshots/chain-from-template-fit/template-dialog-short-path-1440-light.png",
+    "web/screenshots/chain-from-template-fit/template-dialog-1440-dark.png",
+    "web/screenshots/chain-from-template-fit/template-dropdown-1440-dark.png",
+    "web/screenshots/chain-from-template-fit/template-dialog-short-path-1440-dark.png",
+    "web/screenshots/chain-from-template-fit/template-dialog-390-light.png",
+    "web/screenshots/chain-from-template-fit/template-dropdown-390-light.png",
+    "web/screenshots/chain-from-template-fit/template-dialog-short-path-390-light.png",
+    "web/screenshots/chain-from-template-fit/template-dialog-390-dark.png",
+    "web/screenshots/chain-from-template-fit/template-dropdown-390-dark.png",
+    "web/screenshots/chain-from-template-fit/template-dialog-short-path-390-dark.png"
+  ],
+  "checks": [
+    {
+      "name": "template 1440-light: 弹窗 scrollWidth == clientWidth",
+      "ok": true,
+      "detail": "640/640"
+    },
+    {
+      "name": "template 1440-light: 弹窗 overflow-hidden",
+      "ok": true,
+      "detail": "hidden"
+    },
+    {
+      "name": "template 1440-light: 弹窗在视口内",
+      "ok": true,
+      "detail": "{\"left\":400,\"right\":1040}"
+    },
+    {
+      "name": "template 1440-light: 弹窗宽度 640",
+      "ok": true,
+      "detail": "640"
+    },
+    {
+      "name": "template 1440-light: 无子元素右缘越界",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "template 1440-light: 表单宽度不超出内容区",
+      "ok": true,
+      "detail": "{\"width\":608,\"scrollWidth\":608,\"clientWidth\":608,\"minWidth\":\"0px\"}"
+    },
+    {
+      "name": "template 1440-light: 序列文本完整",
+      "ok": true,
+      "detail": "香港-01 / 香港-02 / 香港-03 / 香港-04 → 东京-01 → 首尔-02 → 新加坡-03 → 曼谷-04 → 洛杉矶-05 → 法兰克福-06 → 大阪-01"
+    },
+    {
+      "name": "template 1440-light: 序列 title 保留完整路径",
+      "ok": true,
+      "detail": "香港-01 / 香港-02 / 香港-03 / 香港-04 → 东京-01 → 首尔-02 → 新加坡-03 → 曼谷-04 → 洛杉矶-05 → 法兰克福-06 → 大阪-01"
+    },
+    {
+      "name": "template 1440-light: 序列不 nowrap",
+      "ok": true,
+      "detail": "normal"
+    },
+    {
+      "name": "template 1440-light: 序列换行 ≥2 行",
+      "ok": true,
+      "detail": "lines=2 h=32 lh=16"
+    },
+    {
+      "name": "template 1440-light: 序列无横向滚动",
+      "ok": true,
+      "detail": "586/586"
+    },
+    {
+      "name": "template 1440-light: 目标地址/端口行在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":416,\"right\":1024,\"top\":608.13,\"bottom\":667.02,\"width\":608}"
+    },
+    {
+      "name": "template 1440-light: 目标地址控件在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":416,\"right\":896,\"top\":635.02,\"bottom\":667.02,\"width\":480}"
+    },
+    {
+      "name": "template 1440-light: 目标端口控件在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":912,\"right\":1024,\"top\":635.02,\"bottom\":667.02,\"width\":112}"
+    },
+    {
+      "name": "template 1440-light: 页脚在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":400,\"right\":1040,\"dialog\":1040}"
+    },
+    {
+      "name": "template 1440-light: 页脚无横向溢出",
+      "ok": true,
+      "detail": "640/640"
+    },
+    {
+      "name": "template 1440-light: 页脚按钮 ≥2",
+      "ok": true,
+      "detail": "2"
+    },
+    {
+      "name": "template 1440-light: 按钮「取消」在弹窗内",
+      "ok": true,
+      "detail": "{\"button\":{\"label\":\"取消\",\"left\":874,\"right\":924,\"top\":700.02,\"bottom\":732.02,\"width\":50},\"right\":1040,\"bottom\":748.02}"
+    },
+    {
+      "name": "template 1440-light: 按钮「创建转发链」在弹窗内",
+      "ok": true,
+      "detail": "{\"button\":{\"label\":\"创建转发链\",\"left\":932,\"right\":1024,\"top\":700.02,\"bottom\":732.02,\"width\":92},\"right\":1040,\"bottom\":748.02}"
+    },
+    {
+      "name": "template 1440-light: 1440 页脚右对齐",
+      "ok": true,
+      "detail": "flow-end"
+    },
+    {
+      "name": "template 1440-light: 右对齐贴边（≤16px）",
+      "ok": true,
+      "detail": "rightPad=16"
+    },
+    {
+      "name": "template 1440-light: 下拉触发器在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":416,\"right\":1024,\"width\":608,\"scrollWidth\":606,\"clientWidth\":606,\"minWidth\":\"0px\",\"text\":\"香港 → 大阪 · 八跳 · 长期回归线路\"}"
+    },
+    {
+      "name": "template 1440-light: 触发器 w-full",
+      "ok": true,
+      "detail": "{\"left\":416,\"right\":1024,\"width\":608,\"scrollWidth\":606,\"clientWidth\":606,\"minWidth\":\"0px\",\"text\":\"香港 → 大阪 · 八跳 · 长期回归线路\"}"
+    },
+    {
+      "name": "template 1440-light: 触发器文本截断",
+      "ok": true,
+      "detail": "606/606"
+    },
+    {
+      "name": "template 1440-light: 页面无横向溢出",
+      "ok": true,
+      "detail": "1440/1440"
+    },
+    {
+      "name": "template 1440-light: 下拉展开宽度合理",
+      "ok": true,
+      "detail": "{\"left\":421,\"right\":1024,\"top\":363.86,\"bottom\":455.03,\"width\":603,\"scrollWidth\":603,\"clientWidth\":603}"
+    },
+    {
+      "name": "template 1440-light: 下拉无横向溢出",
+      "ok": true,
+      "detail": "603/603"
+    },
+    {
+      "name": "template 1440-light: 选项都在下拉内",
+      "ok": true,
+      "detail": "[{\"l\":421,\"r\":1024},{\"l\":421,\"r\":1024},{\"l\":421,\"r\":1024}]"
+    },
+    {
+      "name": "template 1440-light: 选项「香港 → 大阪 · 八跳」无横向溢出",
+      "ok": true,
+      "detail": "603/603"
+    },
+    {
+      "name": "template 1440-light: 选项「香港 → 大阪 · 八跳」单行",
+      "ok": true,
+      "detail": "height=30.39"
+    },
+    {
+      "name": "template 1440-light: 选项「东京 → 洛杉矶（三跳）」无横向溢出",
+      "ok": true,
+      "detail": "603/603"
+    },
+    {
+      "name": "template 1440-light: 选项「东京 → 洛杉矶（三跳）」单行",
+      "ok": true,
+      "detail": "height=30.39"
+    },
+    {
+      "name": "template 1440-light: 选项「旧主控模板 · 不带在线」无横向溢出",
+      "ok": true,
+      "detail": "603/603"
+    },
+    {
+      "name": "template 1440-light: 选项「旧主控模板 · 不带在线」单行",
+      "ok": true,
+      "detail": "height=30.39"
+    },
+    {
+      "name": "template-short 1440-light: 弹窗 scrollWidth == clientWidth",
+      "ok": true,
+      "detail": "640/640"
+    },
+    {
+      "name": "template-short 1440-light: 弹窗 overflow-hidden",
+      "ok": true,
+      "detail": "hidden"
+    },
+    {
+      "name": "template-short 1440-light: 弹窗在视口内",
+      "ok": true,
+      "detail": "{\"left\":400,\"right\":1040}"
+    },
+    {
+      "name": "template-short 1440-light: 弹窗宽度 640",
+      "ok": true,
+      "detail": "640"
+    },
+    {
+      "name": "template-short 1440-light: 无子元素右缘越界",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "template-short 1440-light: 表单宽度不超出内容区",
+      "ok": true,
+      "detail": "{\"width\":608,\"scrollWidth\":608,\"clientWidth\":608,\"minWidth\":\"0px\"}"
+    },
+    {
+      "name": "template-short 1440-light: 目标地址/端口行在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":416,\"right\":1024,\"top\":600.13,\"bottom\":659.02,\"width\":608}"
+    },
+    {
+      "name": "template-short 1440-light: 目标地址控件在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":416,\"right\":896,\"top\":627.02,\"bottom\":659.02,\"width\":480}"
+    },
+    {
+      "name": "template-short 1440-light: 目标端口控件在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":912,\"right\":1024,\"top\":627.02,\"bottom\":659.02,\"width\":112}"
+    },
+    {
+      "name": "template-short 1440-light: 页脚在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":400,\"right\":1040,\"dialog\":1040}"
+    },
+    {
+      "name": "template-short 1440-light: 页脚无横向溢出",
+      "ok": true,
+      "detail": "640/640"
+    },
+    {
+      "name": "template-short 1440-light: 页脚按钮 ≥2",
+      "ok": true,
+      "detail": "2"
+    },
+    {
+      "name": "template-short 1440-light: 按钮「取消」在弹窗内",
+      "ok": true,
+      "detail": "{\"button\":{\"label\":\"取消\",\"left\":874,\"right\":924,\"top\":692.02,\"bottom\":724.02,\"width\":50},\"right\":1040,\"bottom\":740.02}"
+    },
+    {
+      "name": "template-short 1440-light: 按钮「创建转发链」在弹窗内",
+      "ok": true,
+      "detail": "{\"button\":{\"label\":\"创建转发链\",\"left\":932,\"right\":1024,\"top\":692.02,\"bottom\":724.02,\"width\":92},\"right\":1040,\"bottom\":740.02}"
+    },
+    {
+      "name": "template-short 1440-light: 1440 页脚右对齐",
+      "ok": true,
+      "detail": "flow-end"
+    },
+    {
+      "name": "template-short 1440-light: 右对齐贴边（≤16px）",
+      "ok": true,
+      "detail": "rightPad=16"
+    },
+    {
+      "name": "template-short 1440-light: 下拉触发器在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":416,\"right\":1024,\"width\":608,\"scrollWidth\":606,\"clientWidth\":606,\"minWidth\":\"0px\",\"text\":\"东京 → 洛杉矶（三跳）\"}"
+    },
+    {
+      "name": "template-short 1440-light: 触发器 w-full",
+      "ok": true,
+      "detail": "{\"left\":416,\"right\":1024,\"width\":608,\"scrollWidth\":606,\"clientWidth\":606,\"minWidth\":\"0px\",\"text\":\"东京 → 洛杉矶（三跳）\"}"
+    },
+    {
+      "name": "template-short 1440-light: 触发器文本截断",
+      "ok": true,
+      "detail": "606/606"
+    },
+    {
+      "name": "template-short 1440-light: 页面无横向溢出",
+      "ok": true,
+      "detail": "1440/1440"
+    },
+    {
+      "name": "template-short 1440-light: 序列文本正确",
+      "ok": true,
+      "detail": "东京-01 → 洛杉矶-02 → 法兰克福-03"
+    },
+    {
+      "name": "1440-light: 无 console / page 错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "template 1440-dark: 弹窗 scrollWidth == clientWidth",
+      "ok": true,
+      "detail": "640/640"
+    },
+    {
+      "name": "template 1440-dark: 弹窗 overflow-hidden",
+      "ok": true,
+      "detail": "hidden"
+    },
+    {
+      "name": "template 1440-dark: 弹窗在视口内",
+      "ok": true,
+      "detail": "{\"left\":400,\"right\":1040}"
+    },
+    {
+      "name": "template 1440-dark: 弹窗宽度 640",
+      "ok": true,
+      "detail": "640"
+    },
+    {
+      "name": "template 1440-dark: 无子元素右缘越界",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "template 1440-dark: 表单宽度不超出内容区",
+      "ok": true,
+      "detail": "{\"width\":608,\"scrollWidth\":608,\"clientWidth\":608,\"minWidth\":\"0px\"}"
+    },
+    {
+      "name": "template 1440-dark: 序列文本完整",
+      "ok": true,
+      "detail": "香港-01 / 香港-02 / 香港-03 / 香港-04 → 东京-01 → 首尔-02 → 新加坡-03 → 曼谷-04 → 洛杉矶-05 → 法兰克福-06 → 大阪-01"
+    },
+    {
+      "name": "template 1440-dark: 序列 title 保留完整路径",
+      "ok": true,
+      "detail": "香港-01 / 香港-02 / 香港-03 / 香港-04 → 东京-01 → 首尔-02 → 新加坡-03 → 曼谷-04 → 洛杉矶-05 → 法兰克福-06 → 大阪-01"
+    },
+    {
+      "name": "template 1440-dark: 序列不 nowrap",
+      "ok": true,
+      "detail": "normal"
+    },
+    {
+      "name": "template 1440-dark: 序列换行 ≥2 行",
+      "ok": true,
+      "detail": "lines=2 h=32 lh=16"
+    },
+    {
+      "name": "template 1440-dark: 序列无横向滚动",
+      "ok": true,
+      "detail": "586/586"
+    },
+    {
+      "name": "template 1440-dark: 目标地址/端口行在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":416,\"right\":1024,\"top\":608.13,\"bottom\":667.02,\"width\":608}"
+    },
+    {
+      "name": "template 1440-dark: 目标地址控件在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":416,\"right\":896,\"top\":635.02,\"bottom\":667.02,\"width\":480}"
+    },
+    {
+      "name": "template 1440-dark: 目标端口控件在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":912,\"right\":1024,\"top\":635.02,\"bottom\":667.02,\"width\":112}"
+    },
+    {
+      "name": "template 1440-dark: 页脚在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":400,\"right\":1040,\"dialog\":1040}"
+    },
+    {
+      "name": "template 1440-dark: 页脚无横向溢出",
+      "ok": true,
+      "detail": "640/640"
+    },
+    {
+      "name": "template 1440-dark: 页脚按钮 ≥2",
+      "ok": true,
+      "detail": "2"
+    },
+    {
+      "name": "template 1440-dark: 按钮「取消」在弹窗内",
+      "ok": true,
+      "detail": "{\"button\":{\"label\":\"取消\",\"left\":874,\"right\":924,\"top\":700.02,\"bottom\":732.02,\"width\":50},\"right\":1040,\"bottom\":748.02}"
+    },
+    {
+      "name": "template 1440-dark: 按钮「创建转发链」在弹窗内",
+      "ok": true,
+      "detail": "{\"button\":{\"label\":\"创建转发链\",\"left\":932,\"right\":1024,\"top\":700.02,\"bottom\":732.02,\"width\":92},\"right\":1040,\"bottom\":748.02}"
+    },
+    {
+      "name": "template 1440-dark: 1440 页脚右对齐",
+      "ok": true,
+      "detail": "flow-end"
+    },
+    {
+      "name": "template 1440-dark: 右对齐贴边（≤16px）",
+      "ok": true,
+      "detail": "rightPad=16"
+    },
+    {
+      "name": "template 1440-dark: 下拉触发器在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":416,\"right\":1024,\"width\":608,\"scrollWidth\":606,\"clientWidth\":606,\"minWidth\":\"0px\",\"text\":\"香港 → 大阪 · 八跳 · 长期回归线路\"}"
+    },
+    {
+      "name": "template 1440-dark: 触发器 w-full",
+      "ok": true,
+      "detail": "{\"left\":416,\"right\":1024,\"width\":608,\"scrollWidth\":606,\"clientWidth\":606,\"minWidth\":\"0px\",\"text\":\"香港 → 大阪 · 八跳 · 长期回归线路\"}"
+    },
+    {
+      "name": "template 1440-dark: 触发器文本截断",
+      "ok": true,
+      "detail": "606/606"
+    },
+    {
+      "name": "template 1440-dark: 页面无横向溢出",
+      "ok": true,
+      "detail": "1440/1440"
+    },
+    {
+      "name": "template 1440-dark: 下拉展开宽度合理",
+      "ok": true,
+      "detail": "{\"left\":421,\"right\":1024,\"top\":363.86,\"bottom\":455.03,\"width\":603,\"scrollWidth\":603,\"clientWidth\":603}"
+    },
+    {
+      "name": "template 1440-dark: 下拉无横向溢出",
+      "ok": true,
+      "detail": "603/603"
+    },
+    {
+      "name": "template 1440-dark: 选项都在下拉内",
+      "ok": true,
+      "detail": "[{\"l\":421,\"r\":1024},{\"l\":421,\"r\":1024},{\"l\":421,\"r\":1024}]"
+    },
+    {
+      "name": "template 1440-dark: 选项「香港 → 大阪 · 八跳」无横向溢出",
+      "ok": true,
+      "detail": "603/603"
+    },
+    {
+      "name": "template 1440-dark: 选项「香港 → 大阪 · 八跳」单行",
+      "ok": true,
+      "detail": "height=30.39"
+    },
+    {
+      "name": "template 1440-dark: 选项「东京 → 洛杉矶（三跳）」无横向溢出",
+      "ok": true,
+      "detail": "603/603"
+    },
+    {
+      "name": "template 1440-dark: 选项「东京 → 洛杉矶（三跳）」单行",
+      "ok": true,
+      "detail": "height=30.39"
+    },
+    {
+      "name": "template 1440-dark: 选项「旧主控模板 · 不带在线」无横向溢出",
+      "ok": true,
+      "detail": "603/603"
+    },
+    {
+      "name": "template 1440-dark: 选项「旧主控模板 · 不带在线」单行",
+      "ok": true,
+      "detail": "height=30.39"
+    },
+    {
+      "name": "template-short 1440-dark: 弹窗 scrollWidth == clientWidth",
+      "ok": true,
+      "detail": "640/640"
+    },
+    {
+      "name": "template-short 1440-dark: 弹窗 overflow-hidden",
+      "ok": true,
+      "detail": "hidden"
+    },
+    {
+      "name": "template-short 1440-dark: 弹窗在视口内",
+      "ok": true,
+      "detail": "{\"left\":400,\"right\":1040}"
+    },
+    {
+      "name": "template-short 1440-dark: 弹窗宽度 640",
+      "ok": true,
+      "detail": "640"
+    },
+    {
+      "name": "template-short 1440-dark: 无子元素右缘越界",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "template-short 1440-dark: 表单宽度不超出内容区",
+      "ok": true,
+      "detail": "{\"width\":608,\"scrollWidth\":608,\"clientWidth\":608,\"minWidth\":\"0px\"}"
+    },
+    {
+      "name": "template-short 1440-dark: 目标地址/端口行在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":416,\"right\":1024,\"top\":600.13,\"bottom\":659.02,\"width\":608}"
+    },
+    {
+      "name": "template-short 1440-dark: 目标地址控件在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":416,\"right\":896,\"top\":627.02,\"bottom\":659.02,\"width\":480}"
+    },
+    {
+      "name": "template-short 1440-dark: 目标端口控件在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":912,\"right\":1024,\"top\":627.02,\"bottom\":659.02,\"width\":112}"
+    },
+    {
+      "name": "template-short 1440-dark: 页脚在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":400,\"right\":1040,\"dialog\":1040}"
+    },
+    {
+      "name": "template-short 1440-dark: 页脚无横向溢出",
+      "ok": true,
+      "detail": "640/640"
+    },
+    {
+      "name": "template-short 1440-dark: 页脚按钮 ≥2",
+      "ok": true,
+      "detail": "2"
+    },
+    {
+      "name": "template-short 1440-dark: 按钮「取消」在弹窗内",
+      "ok": true,
+      "detail": "{\"button\":{\"label\":\"取消\",\"left\":874,\"right\":924,\"top\":692.02,\"bottom\":724.02,\"width\":50},\"right\":1040,\"bottom\":740.02}"
+    },
+    {
+      "name": "template-short 1440-dark: 按钮「创建转发链」在弹窗内",
+      "ok": true,
+      "detail": "{\"button\":{\"label\":\"创建转发链\",\"left\":932,\"right\":1024,\"top\":692.02,\"bottom\":724.02,\"width\":92},\"right\":1040,\"bottom\":740.02}"
+    },
+    {
+      "name": "template-short 1440-dark: 1440 页脚右对齐",
+      "ok": true,
+      "detail": "flow-end"
+    },
+    {
+      "name": "template-short 1440-dark: 右对齐贴边（≤16px）",
+      "ok": true,
+      "detail": "rightPad=16"
+    },
+    {
+      "name": "template-short 1440-dark: 下拉触发器在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":416,\"right\":1024,\"width\":608,\"scrollWidth\":606,\"clientWidth\":606,\"minWidth\":\"0px\",\"text\":\"东京 → 洛杉矶（三跳）\"}"
+    },
+    {
+      "name": "template-short 1440-dark: 触发器 w-full",
+      "ok": true,
+      "detail": "{\"left\":416,\"right\":1024,\"width\":608,\"scrollWidth\":606,\"clientWidth\":606,\"minWidth\":\"0px\",\"text\":\"东京 → 洛杉矶（三跳）\"}"
+    },
+    {
+      "name": "template-short 1440-dark: 触发器文本截断",
+      "ok": true,
+      "detail": "606/606"
+    },
+    {
+      "name": "template-short 1440-dark: 页面无横向溢出",
+      "ok": true,
+      "detail": "1440/1440"
+    },
+    {
+      "name": "template-short 1440-dark: 序列文本正确",
+      "ok": true,
+      "detail": "东京-01 → 洛杉矶-02 → 法兰克福-03"
+    },
+    {
+      "name": "1440-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "template 390-light: 弹窗 scrollWidth == clientWidth",
+      "ok": true,
+      "detail": "358/358"
+    },
+    {
+      "name": "template 390-light: 弹窗 overflow-hidden",
+      "ok": true,
+      "detail": "hidden"
+    },
+    {
+      "name": "template 390-light: 弹窗在视口内",
+      "ok": true,
+      "detail": "{\"left\":16,\"right\":374}"
+    },
+    {
+      "name": "template 390-light: 窄屏弹窗 = 视口 - 32",
+      "ok": true,
+      "detail": "358"
+    },
+    {
+      "name": "template 390-light: 无子元素右缘越界",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "template 390-light: 表单宽度不超出内容区",
+      "ok": true,
+      "detail": "{\"width\":326,\"scrollWidth\":326,\"clientWidth\":326,\"minWidth\":\"0px\"}"
+    },
+    {
+      "name": "template 390-light: 序列文本完整",
+      "ok": true,
+      "detail": "香港-01 / 香港-02 / 香港-03 / 香港-04 → 东京-01 → 首尔-02 → 新加坡-03 → 曼谷-04 → 洛杉矶-05 → 法兰克福-06 → 大阪-01"
+    },
+    {
+      "name": "template 390-light: 序列 title 保留完整路径",
+      "ok": true,
+      "detail": "香港-01 / 香港-02 / 香港-03 / 香港-04 → 东京-01 → 首尔-02 → 新加坡-03 → 曼谷-04 → 洛杉矶-05 → 法兰克福-06 → 大阪-01"
+    },
+    {
+      "name": "template 390-light: 序列不 nowrap",
+      "ok": true,
+      "detail": "normal"
+    },
+    {
+      "name": "template 390-light: 序列换行 ≥2 行",
+      "ok": true,
+      "detail": "lines=2 h=32 lh=16"
+    },
+    {
+      "name": "template 390-light: 序列无横向滚动",
+      "ok": true,
+      "detail": "304/304"
+    },
+    {
+      "name": "template 390-light: 目标地址/端口行在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":32,\"right\":358,\"top\":464.68,\"bottom\":598.46,\"width\":326}"
+    },
+    {
+      "name": "template 390-light: 目标地址控件在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":32,\"right\":358,\"top\":491.57,\"bottom\":523.57,\"width\":326}"
+    },
+    {
+      "name": "template 390-light: 目标端口控件在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":32,\"right\":358,\"top\":566.46,\"bottom\":598.46,\"width\":326}"
+    },
+    {
+      "name": "template 390-light: 页脚在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":16,\"right\":374,\"dialog\":374}"
+    },
+    {
+      "name": "template 390-light: 页脚无横向溢出",
+      "ok": true,
+      "detail": "358/358"
+    },
+    {
+      "name": "template 390-light: 页脚按钮 ≥2",
+      "ok": true,
+      "detail": "2"
+    },
+    {
+      "name": "template 390-light: 按钮「取消」在弹窗内",
+      "ok": true,
+      "detail": "{\"button\":{\"label\":\"取消\",\"left\":32,\"right\":358,\"top\":679.46,\"bottom\":719.46,\"width\":326},\"right\":374,\"bottom\":735.46}"
+    },
+    {
+      "name": "template 390-light: 按钮「创建转发链」在弹窗内",
+      "ok": true,
+      "detail": "{\"button\":{\"label\":\"创建转发链\",\"left\":32,\"right\":358,\"top\":631.46,\"bottom\":671.46,\"width\":326},\"right\":374,\"bottom\":735.46}"
+    },
+    {
+      "name": "template 390-light: 下拉触发器在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":32,\"right\":358,\"width\":326,\"scrollWidth\":324,\"clientWidth\":324,\"minWidth\":\"0px\",\"text\":\"香港 → 大阪 · 八跳 · 长期回归线路\"}"
+    },
+    {
+      "name": "template 390-light: 触发器 w-full",
+      "ok": true,
+      "detail": "{\"left\":32,\"right\":358,\"width\":326,\"scrollWidth\":324,\"clientWidth\":324,\"minWidth\":\"0px\",\"text\":\"香港 → 大阪 · 八跳 · 长期回归线路\"}"
+    },
+    {
+      "name": "template 390-light: 触发器文本截断",
+      "ok": true,
+      "detail": "324/324"
+    },
+    {
+      "name": "template 390-light: 页面无横向溢出",
+      "ok": true,
+      "detail": "390/390"
+    },
+    {
+      "name": "template 390-light: 下拉展开宽度合理",
+      "ok": true,
+      "detail": "{\"left\":22,\"right\":380,\"top\":220.42,\"bottom\":311.59,\"width\":358,\"scrollWidth\":358,\"clientWidth\":358}"
+    },
+    {
+      "name": "template 390-light: 下拉无横向溢出",
+      "ok": true,
+      "detail": "358/358"
+    },
+    {
+      "name": "template 390-light: 选项都在下拉内",
+      "ok": true,
+      "detail": "[{\"l\":22,\"r\":380},{\"l\":22,\"r\":380},{\"l\":22,\"r\":380}]"
+    },
+    {
+      "name": "template 390-light: 选项「香港 → 大阪 · 八跳」无横向溢出",
+      "ok": true,
+      "detail": "358/358"
+    },
+    {
+      "name": "template 390-light: 选项「香港 → 大阪 · 八跳」单行",
+      "ok": true,
+      "detail": "height=30.39"
+    },
+    {
+      "name": "template 390-light: 选项「东京 → 洛杉矶（三跳）」无横向溢出",
+      "ok": true,
+      "detail": "358/358"
+    },
+    {
+      "name": "template 390-light: 选项「东京 → 洛杉矶（三跳）」单行",
+      "ok": true,
+      "detail": "height=30.39"
+    },
+    {
+      "name": "template 390-light: 选项「旧主控模板 · 不带在线」无横向溢出",
+      "ok": true,
+      "detail": "358/358"
+    },
+    {
+      "name": "template 390-light: 选项「旧主控模板 · 不带在线」单行",
+      "ok": true,
+      "detail": "height=30.39"
+    },
+    {
+      "name": "template 390-light: 超长选项「旧主控模板 · 不带在线」截断",
+      "ok": true,
+      "detail": "{\"overflow\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\"}"
+    },
+    {
+      "name": "template 390-light: 超长选项「旧主控模板 · 不带在线」有 title",
+      "ok": true,
+      "detail": "旧主控模板 · 不带在线统计的一份很长很长的模板名称"
+    },
+    {
+      "name": "template-short 390-light: 弹窗 scrollWidth == clientWidth",
+      "ok": true,
+      "detail": "358/358"
+    },
+    {
+      "name": "template-short 390-light: 弹窗 overflow-hidden",
+      "ok": true,
+      "detail": "hidden"
+    },
+    {
+      "name": "template-short 390-light: 弹窗在视口内",
+      "ok": true,
+      "detail": "{\"left\":16,\"right\":374}"
+    },
+    {
+      "name": "template-short 390-light: 窄屏弹窗 = 视口 - 32",
+      "ok": true,
+      "detail": "358"
+    },
+    {
+      "name": "template-short 390-light: 无子元素右缘越界",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "template-short 390-light: 表单宽度不超出内容区",
+      "ok": true,
+      "detail": "{\"width\":326,\"scrollWidth\":326,\"clientWidth\":326,\"minWidth\":\"0px\"}"
+    },
+    {
+      "name": "template-short 390-light: 目标地址/端口行在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":32,\"right\":358,\"top\":456.68,\"bottom\":590.46,\"width\":326}"
+    },
+    {
+      "name": "template-short 390-light: 目标地址控件在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":32,\"right\":358,\"top\":483.57,\"bottom\":515.57,\"width\":326}"
+    },
+    {
+      "name": "template-short 390-light: 目标端口控件在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":32,\"right\":358,\"top\":558.46,\"bottom\":590.46,\"width\":326}"
+    },
+    {
+      "name": "template-short 390-light: 页脚在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":16,\"right\":374,\"dialog\":374}"
+    },
+    {
+      "name": "template-short 390-light: 页脚无横向溢出",
+      "ok": true,
+      "detail": "358/358"
+    },
+    {
+      "name": "template-short 390-light: 页脚按钮 ≥2",
+      "ok": true,
+      "detail": "2"
+    },
+    {
+      "name": "template-short 390-light: 按钮「取消」在弹窗内",
+      "ok": true,
+      "detail": "{\"button\":{\"label\":\"取消\",\"left\":32,\"right\":358,\"top\":671.46,\"bottom\":711.46,\"width\":326},\"right\":374,\"bottom\":727.46}"
+    },
+    {
+      "name": "template-short 390-light: 按钮「创建转发链」在弹窗内",
+      "ok": true,
+      "detail": "{\"button\":{\"label\":\"创建转发链\",\"left\":32,\"right\":358,\"top\":623.46,\"bottom\":663.46,\"width\":326},\"right\":374,\"bottom\":727.46}"
+    },
+    {
+      "name": "template-short 390-light: 下拉触发器在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":32,\"right\":358,\"width\":326,\"scrollWidth\":324,\"clientWidth\":324,\"minWidth\":\"0px\",\"text\":\"东京 → 洛杉矶（三跳）\"}"
+    },
+    {
+      "name": "template-short 390-light: 触发器 w-full",
+      "ok": true,
+      "detail": "{\"left\":32,\"right\":358,\"width\":326,\"scrollWidth\":324,\"clientWidth\":324,\"minWidth\":\"0px\",\"text\":\"东京 → 洛杉矶（三跳）\"}"
+    },
+    {
+      "name": "template-short 390-light: 触发器文本截断",
+      "ok": true,
+      "detail": "324/324"
+    },
+    {
+      "name": "template-short 390-light: 页面无横向溢出",
+      "ok": true,
+      "detail": "390/390"
+    },
+    {
+      "name": "template-short 390-light: 序列文本正确",
+      "ok": true,
+      "detail": "东京-01 → 洛杉矶-02 → 法兰克福-03"
+    },
+    {
+      "name": "390-light: 无 console / page 错误",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "template 390-dark: 弹窗 scrollWidth == clientWidth",
+      "ok": true,
+      "detail": "358/358"
+    },
+    {
+      "name": "template 390-dark: 弹窗 overflow-hidden",
+      "ok": true,
+      "detail": "hidden"
+    },
+    {
+      "name": "template 390-dark: 弹窗在视口内",
+      "ok": true,
+      "detail": "{\"left\":16,\"right\":374}"
+    },
+    {
+      "name": "template 390-dark: 窄屏弹窗 = 视口 - 32",
+      "ok": true,
+      "detail": "358"
+    },
+    {
+      "name": "template 390-dark: 无子元素右缘越界",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "template 390-dark: 表单宽度不超出内容区",
+      "ok": true,
+      "detail": "{\"width\":326,\"scrollWidth\":326,\"clientWidth\":326,\"minWidth\":\"0px\"}"
+    },
+    {
+      "name": "template 390-dark: 序列文本完整",
+      "ok": true,
+      "detail": "香港-01 / 香港-02 / 香港-03 / 香港-04 → 东京-01 → 首尔-02 → 新加坡-03 → 曼谷-04 → 洛杉矶-05 → 法兰克福-06 → 大阪-01"
+    },
+    {
+      "name": "template 390-dark: 序列 title 保留完整路径",
+      "ok": true,
+      "detail": "香港-01 / 香港-02 / 香港-03 / 香港-04 → 东京-01 → 首尔-02 → 新加坡-03 → 曼谷-04 → 洛杉矶-05 → 法兰克福-06 → 大阪-01"
+    },
+    {
+      "name": "template 390-dark: 序列不 nowrap",
+      "ok": true,
+      "detail": "normal"
+    },
+    {
+      "name": "template 390-dark: 序列换行 ≥2 行",
+      "ok": true,
+      "detail": "lines=2 h=32 lh=16"
+    },
+    {
+      "name": "template 390-dark: 序列无横向滚动",
+      "ok": true,
+      "detail": "304/304"
+    },
+    {
+      "name": "template 390-dark: 目标地址/端口行在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":32,\"right\":358,\"top\":464.68,\"bottom\":598.46,\"width\":326}"
+    },
+    {
+      "name": "template 390-dark: 目标地址控件在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":32,\"right\":358,\"top\":491.57,\"bottom\":523.57,\"width\":326}"
+    },
+    {
+      "name": "template 390-dark: 目标端口控件在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":32,\"right\":358,\"top\":566.46,\"bottom\":598.46,\"width\":326}"
+    },
+    {
+      "name": "template 390-dark: 页脚在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":16,\"right\":374,\"dialog\":374}"
+    },
+    {
+      "name": "template 390-dark: 页脚无横向溢出",
+      "ok": true,
+      "detail": "358/358"
+    },
+    {
+      "name": "template 390-dark: 页脚按钮 ≥2",
+      "ok": true,
+      "detail": "2"
+    },
+    {
+      "name": "template 390-dark: 按钮「取消」在弹窗内",
+      "ok": true,
+      "detail": "{\"button\":{\"label\":\"取消\",\"left\":32,\"right\":358,\"top\":679.46,\"bottom\":719.46,\"width\":326},\"right\":374,\"bottom\":735.46}"
+    },
+    {
+      "name": "template 390-dark: 按钮「创建转发链」在弹窗内",
+      "ok": true,
+      "detail": "{\"button\":{\"label\":\"创建转发链\",\"left\":32,\"right\":358,\"top\":631.46,\"bottom\":671.46,\"width\":326},\"right\":374,\"bottom\":735.46}"
+    },
+    {
+      "name": "template 390-dark: 下拉触发器在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":32,\"right\":358,\"width\":326,\"scrollWidth\":324,\"clientWidth\":324,\"minWidth\":\"0px\",\"text\":\"香港 → 大阪 · 八跳 · 长期回归线路\"}"
+    },
+    {
+      "name": "template 390-dark: 触发器 w-full",
+      "ok": true,
+      "detail": "{\"left\":32,\"right\":358,\"width\":326,\"scrollWidth\":324,\"clientWidth\":324,\"minWidth\":\"0px\",\"text\":\"香港 → 大阪 · 八跳 · 长期回归线路\"}"
+    },
+    {
+      "name": "template 390-dark: 触发器文本截断",
+      "ok": true,
+      "detail": "324/324"
+    },
+    {
+      "name": "template 390-dark: 页面无横向溢出",
+      "ok": true,
+      "detail": "390/390"
+    },
+    {
+      "name": "template 390-dark: 下拉展开宽度合理",
+      "ok": true,
+      "detail": "{\"left\":22,\"right\":380,\"top\":220.42,\"bottom\":311.59,\"width\":358,\"scrollWidth\":358,\"clientWidth\":358}"
+    },
+    {
+      "name": "template 390-dark: 下拉无横向溢出",
+      "ok": true,
+      "detail": "358/358"
+    },
+    {
+      "name": "template 390-dark: 选项都在下拉内",
+      "ok": true,
+      "detail": "[{\"l\":22,\"r\":380},{\"l\":22,\"r\":380},{\"l\":22,\"r\":380}]"
+    },
+    {
+      "name": "template 390-dark: 选项「香港 → 大阪 · 八跳」无横向溢出",
+      "ok": true,
+      "detail": "358/358"
+    },
+    {
+      "name": "template 390-dark: 选项「香港 → 大阪 · 八跳」单行",
+      "ok": true,
+      "detail": "height=30.39"
+    },
+    {
+      "name": "template 390-dark: 选项「东京 → 洛杉矶（三跳）」无横向溢出",
+      "ok": true,
+      "detail": "358/358"
+    },
+    {
+      "name": "template 390-dark: 选项「东京 → 洛杉矶（三跳）」单行",
+      "ok": true,
+      "detail": "height=30.39"
+    },
+    {
+      "name": "template 390-dark: 选项「旧主控模板 · 不带在线」无横向溢出",
+      "ok": true,
+      "detail": "358/358"
+    },
+    {
+      "name": "template 390-dark: 选项「旧主控模板 · 不带在线」单行",
+      "ok": true,
+      "detail": "height=30.39"
+    },
+    {
+      "name": "template 390-dark: 超长选项「旧主控模板 · 不带在线」截断",
+      "ok": true,
+      "detail": "{\"overflow\":\"hidden\",\"textOverflow\":\"ellipsis\",\"whiteSpace\":\"nowrap\"}"
+    },
+    {
+      "name": "template 390-dark: 超长选项「旧主控模板 · 不带在线」有 title",
+      "ok": true,
+      "detail": "旧主控模板 · 不带在线统计的一份很长很长的模板名称"
+    },
+    {
+      "name": "template-short 390-dark: 弹窗 scrollWidth == clientWidth",
+      "ok": true,
+      "detail": "358/358"
+    },
+    {
+      "name": "template-short 390-dark: 弹窗 overflow-hidden",
+      "ok": true,
+      "detail": "hidden"
+    },
+    {
+      "name": "template-short 390-dark: 弹窗在视口内",
+      "ok": true,
+      "detail": "{\"left\":16,\"right\":374}"
+    },
+    {
+      "name": "template-short 390-dark: 窄屏弹窗 = 视口 - 32",
+      "ok": true,
+      "detail": "358"
+    },
+    {
+      "name": "template-short 390-dark: 无子元素右缘越界",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "template-short 390-dark: 表单宽度不超出内容区",
+      "ok": true,
+      "detail": "{\"width\":326,\"scrollWidth\":326,\"clientWidth\":326,\"minWidth\":\"0px\"}"
+    },
+    {
+      "name": "template-short 390-dark: 目标地址/端口行在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":32,\"right\":358,\"top\":456.68,\"bottom\":590.46,\"width\":326}"
+    },
+    {
+      "name": "template-short 390-dark: 目标地址控件在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":32,\"right\":358,\"top\":483.57,\"bottom\":515.57,\"width\":326}"
+    },
+    {
+      "name": "template-short 390-dark: 目标端口控件在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":32,\"right\":358,\"top\":558.46,\"bottom\":590.46,\"width\":326}"
+    },
+    {
+      "name": "template-short 390-dark: 页脚在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":16,\"right\":374,\"dialog\":374}"
+    },
+    {
+      "name": "template-short 390-dark: 页脚无横向溢出",
+      "ok": true,
+      "detail": "358/358"
+    },
+    {
+      "name": "template-short 390-dark: 页脚按钮 ≥2",
+      "ok": true,
+      "detail": "2"
+    },
+    {
+      "name": "template-short 390-dark: 按钮「取消」在弹窗内",
+      "ok": true,
+      "detail": "{\"button\":{\"label\":\"取消\",\"left\":32,\"right\":358,\"top\":671.46,\"bottom\":711.46,\"width\":326},\"right\":374,\"bottom\":727.46}"
+    },
+    {
+      "name": "template-short 390-dark: 按钮「创建转发链」在弹窗内",
+      "ok": true,
+      "detail": "{\"button\":{\"label\":\"创建转发链\",\"left\":32,\"right\":358,\"top\":623.46,\"bottom\":663.46,\"width\":326},\"right\":374,\"bottom\":727.46}"
+    },
+    {
+      "name": "template-short 390-dark: 下拉触发器在弹窗内",
+      "ok": true,
+      "detail": "{\"left\":32,\"right\":358,\"width\":326,\"scrollWidth\":324,\"clientWidth\":324,\"minWidth\":\"0px\",\"text\":\"东京 → 洛杉矶（三跳）\"}"
+    },
+    {
+      "name": "template-short 390-dark: 触发器 w-full",
+      "ok": true,
+      "detail": "{\"left\":32,\"right\":358,\"width\":326,\"scrollWidth\":324,\"clientWidth\":324,\"minWidth\":\"0px\",\"text\":\"东京 → 洛杉矶（三跳）\"}"
+    },
+    {
+      "name": "template-short 390-dark: 触发器文本截断",
+      "ok": true,
+      "detail": "324/324"
+    },
+    {
+      "name": "template-short 390-dark: 页面无横向溢出",
+      "ok": true,
+      "detail": "390/390"
+    },
+    {
+      "name": "template-short 390-dark: 序列文本正确",
+      "ok": true,
+      "detail": "东京-01 → 洛杉矶-02 → 法兰克福-03"
+    },
+    {
+      "name": "390-dark: 无 console / page 错误",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "metrics": {
+    "dialog-template-1440-light": {
+      "label": "template-closed-1440-light",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "dialog": {
+        "left": 400,
+        "right": 1040,
+        "top": 251.98,
+        "bottom": 748.02,
+        "width": 640,
+        "height": 496.03,
+        "scrollWidth": 640,
+        "clientWidth": 640,
+        "overflow": "hidden",
+        "maxWidth": "640px"
+      },
+      "form": {
+        "width": 608,
+        "scrollWidth": 608,
+        "clientWidth": 608,
+        "minWidth": "0px"
+      },
+      "offenders": [],
+      "path": {
+        "text": "香港-01 / 香港-02 / 香港-03 / 香港-04 → 东京-01 → 首尔-02 → 新加坡-03 → 曼谷-04 → 洛杉矶-05 → 法兰克福-06 → 大阪-01",
+        "title": "香港-01 / 香港-02 / 香港-03 / 香港-04 → 东京-01 → 首尔-02 → 新加坡-03 → 曼谷-04 → 洛杉矶-05 → 法兰克福-06 → 大阪-01",
+        "whiteSpace": "normal",
+        "overflow": "hidden",
+        "overflowWrap": "break-word",
+        "scrollWidth": 586,
+        "clientWidth": 586,
+        "height": 32,
+        "lineHeight": 16,
+        "lines": 2
+      },
+      "footer": {
+        "left": 400,
+        "right": 1040,
+        "width": 640,
+        "scrollWidth": 640,
+        "clientWidth": 640,
+        "flexDirection": "row",
+        "justifyContent": "flow-end",
+        "buttons": [
+          {
+            "label": "取消",
+            "left": 874,
+            "right": 924,
+            "top": 700.02,
+            "bottom": 732.02,
+            "width": 50
+          },
+          {
+            "label": "创建转发链",
+            "left": 932,
+            "right": 1024,
+            "top": 700.02,
+            "bottom": 732.02,
+            "width": 92
+          }
+        ]
+      },
+      "trigger": {
+        "left": 416,
+        "right": 1024,
+        "width": 608,
+        "scrollWidth": 606,
+        "clientWidth": 606,
+        "minWidth": "0px",
+        "text": "香港 → 大阪 · 八跳 · 长期回归线路"
+      },
+      "target": {
+        "row": {
+          "left": 416,
+          "right": 1024,
+          "top": 608.13,
+          "bottom": 667.02,
+          "width": 608
+        },
+        "host": {
+          "left": 416,
+          "right": 896,
+          "top": 635.02,
+          "bottom": 667.02,
+          "width": 480
+        },
+        "port": {
+          "left": 912,
+          "right": 1024,
+          "top": 635.02,
+          "bottom": 667.02,
+          "width": 112
+        }
+      }
+    },
+    "dropdown-template-1440-light": {
+      "label": "template-dropdown-1440-light",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "content": {
+        "left": 421,
+        "right": 1024,
+        "top": 363.86,
+        "bottom": 455.03,
+        "width": 603,
+        "scrollWidth": 603,
+        "clientWidth": 603
+      },
+      "options": [
+        {
+          "name": "香港 → 大阪 · 八跳 · 长期回归线路",
+          "title": "香港 → 大阪 · 八跳 · 长期回归线路",
+          "height": 30.39,
+          "left": 421,
+          "right": 1024,
+          "scrollWidth": 603,
+          "clientWidth": 603,
+          "nameStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "nameWidth": 207.17,
+          "nameScrollWidth": 207
+        },
+        {
+          "name": "东京 → 洛杉矶（三跳）",
+          "title": "东京 → 洛杉矶（三跳）",
+          "height": 30.39,
+          "left": 421,
+          "right": 1024,
+          "scrollWidth": 603,
+          "clientWidth": 603,
+          "nameStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "nameWidth": 145.53,
+          "nameScrollWidth": 146
+        },
+        {
+          "name": "旧主控模板 · 不带在线统计的一份很长很长的模板名称",
+          "title": "旧主控模板 · 不带在线统计的一份很长很长的模板名称",
+          "height": 30.39,
+          "left": 421,
+          "right": 1024,
+          "scrollWidth": 603,
+          "clientWidth": 603,
+          "nameStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "nameWidth": 331.83,
+          "nameScrollWidth": 332
+        }
+      ]
+    },
+    "dialog-template-short-1440-light": {
+      "label": "template-short-1440-light",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "dialog": {
+        "left": 400,
+        "right": 1040,
+        "top": 259.98,
+        "bottom": 740.02,
+        "width": 640,
+        "height": 480.03,
+        "scrollWidth": 640,
+        "clientWidth": 640,
+        "overflow": "hidden",
+        "maxWidth": "640px"
+      },
+      "form": {
+        "width": 608,
+        "scrollWidth": 608,
+        "clientWidth": 608,
+        "minWidth": "0px"
+      },
+      "offenders": [],
+      "path": {
+        "text": "东京-01 → 洛杉矶-02 → 法兰克福-03",
+        "title": "东京-01 → 洛杉矶-02 → 法兰克福-03",
+        "whiteSpace": "normal",
+        "overflow": "hidden",
+        "overflowWrap": "break-word",
+        "scrollWidth": 586,
+        "clientWidth": 586,
+        "height": 16,
+        "lineHeight": 16,
+        "lines": 1
+      },
+      "footer": {
+        "left": 400,
+        "right": 1040,
+        "width": 640,
+        "scrollWidth": 640,
+        "clientWidth": 640,
+        "flexDirection": "row",
+        "justifyContent": "flow-end",
+        "buttons": [
+          {
+            "label": "取消",
+            "left": 874,
+            "right": 924,
+            "top": 692.02,
+            "bottom": 724.02,
+            "width": 50
+          },
+          {
+            "label": "创建转发链",
+            "left": 932,
+            "right": 1024,
+            "top": 692.02,
+            "bottom": 724.02,
+            "width": 92
+          }
+        ]
+      },
+      "trigger": {
+        "left": 416,
+        "right": 1024,
+        "width": 608,
+        "scrollWidth": 606,
+        "clientWidth": 606,
+        "minWidth": "0px",
+        "text": "东京 → 洛杉矶（三跳）"
+      },
+      "target": {
+        "row": {
+          "left": 416,
+          "right": 1024,
+          "top": 600.13,
+          "bottom": 659.02,
+          "width": 608
+        },
+        "host": {
+          "left": 416,
+          "right": 896,
+          "top": 627.02,
+          "bottom": 659.02,
+          "width": 480
+        },
+        "port": {
+          "left": 912,
+          "right": 1024,
+          "top": 627.02,
+          "bottom": 659.02,
+          "width": 112
+        }
+      }
+    },
+    "dialog-template-1440-dark": {
+      "label": "template-closed-1440-dark",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "dialog": {
+        "left": 400,
+        "right": 1040,
+        "top": 251.98,
+        "bottom": 748.02,
+        "width": 640,
+        "height": 496.03,
+        "scrollWidth": 640,
+        "clientWidth": 640,
+        "overflow": "hidden",
+        "maxWidth": "640px"
+      },
+      "form": {
+        "width": 608,
+        "scrollWidth": 608,
+        "clientWidth": 608,
+        "minWidth": "0px"
+      },
+      "offenders": [],
+      "path": {
+        "text": "香港-01 / 香港-02 / 香港-03 / 香港-04 → 东京-01 → 首尔-02 → 新加坡-03 → 曼谷-04 → 洛杉矶-05 → 法兰克福-06 → 大阪-01",
+        "title": "香港-01 / 香港-02 / 香港-03 / 香港-04 → 东京-01 → 首尔-02 → 新加坡-03 → 曼谷-04 → 洛杉矶-05 → 法兰克福-06 → 大阪-01",
+        "whiteSpace": "normal",
+        "overflow": "hidden",
+        "overflowWrap": "break-word",
+        "scrollWidth": 586,
+        "clientWidth": 586,
+        "height": 32,
+        "lineHeight": 16,
+        "lines": 2
+      },
+      "footer": {
+        "left": 400,
+        "right": 1040,
+        "width": 640,
+        "scrollWidth": 640,
+        "clientWidth": 640,
+        "flexDirection": "row",
+        "justifyContent": "flow-end",
+        "buttons": [
+          {
+            "label": "取消",
+            "left": 874,
+            "right": 924,
+            "top": 700.02,
+            "bottom": 732.02,
+            "width": 50
+          },
+          {
+            "label": "创建转发链",
+            "left": 932,
+            "right": 1024,
+            "top": 700.02,
+            "bottom": 732.02,
+            "width": 92
+          }
+        ]
+      },
+      "trigger": {
+        "left": 416,
+        "right": 1024,
+        "width": 608,
+        "scrollWidth": 606,
+        "clientWidth": 606,
+        "minWidth": "0px",
+        "text": "香港 → 大阪 · 八跳 · 长期回归线路"
+      },
+      "target": {
+        "row": {
+          "left": 416,
+          "right": 1024,
+          "top": 608.13,
+          "bottom": 667.02,
+          "width": 608
+        },
+        "host": {
+          "left": 416,
+          "right": 896,
+          "top": 635.02,
+          "bottom": 667.02,
+          "width": 480
+        },
+        "port": {
+          "left": 912,
+          "right": 1024,
+          "top": 635.02,
+          "bottom": 667.02,
+          "width": 112
+        }
+      }
+    },
+    "dropdown-template-1440-dark": {
+      "label": "template-dropdown-1440-dark",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "content": {
+        "left": 421,
+        "right": 1024,
+        "top": 363.86,
+        "bottom": 455.03,
+        "width": 603,
+        "scrollWidth": 603,
+        "clientWidth": 603
+      },
+      "options": [
+        {
+          "name": "香港 → 大阪 · 八跳 · 长期回归线路",
+          "title": "香港 → 大阪 · 八跳 · 长期回归线路",
+          "height": 30.39,
+          "left": 421,
+          "right": 1024,
+          "scrollWidth": 603,
+          "clientWidth": 603,
+          "nameStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "nameWidth": 207.17,
+          "nameScrollWidth": 207
+        },
+        {
+          "name": "东京 → 洛杉矶（三跳）",
+          "title": "东京 → 洛杉矶（三跳）",
+          "height": 30.39,
+          "left": 421,
+          "right": 1024,
+          "scrollWidth": 603,
+          "clientWidth": 603,
+          "nameStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "nameWidth": 145.53,
+          "nameScrollWidth": 146
+        },
+        {
+          "name": "旧主控模板 · 不带在线统计的一份很长很长的模板名称",
+          "title": "旧主控模板 · 不带在线统计的一份很长很长的模板名称",
+          "height": 30.39,
+          "left": 421,
+          "right": 1024,
+          "scrollWidth": 603,
+          "clientWidth": 603,
+          "nameStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "nameWidth": 331.83,
+          "nameScrollWidth": 332
+        }
+      ]
+    },
+    "dialog-template-short-1440-dark": {
+      "label": "template-short-1440-dark",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "documentScrollWidth": 1440,
+      "dialog": {
+        "left": 400,
+        "right": 1040,
+        "top": 259.98,
+        "bottom": 740.02,
+        "width": 640,
+        "height": 480.03,
+        "scrollWidth": 640,
+        "clientWidth": 640,
+        "overflow": "hidden",
+        "maxWidth": "640px"
+      },
+      "form": {
+        "width": 608,
+        "scrollWidth": 608,
+        "clientWidth": 608,
+        "minWidth": "0px"
+      },
+      "offenders": [],
+      "path": {
+        "text": "东京-01 → 洛杉矶-02 → 法兰克福-03",
+        "title": "东京-01 → 洛杉矶-02 → 法兰克福-03",
+        "whiteSpace": "normal",
+        "overflow": "hidden",
+        "overflowWrap": "break-word",
+        "scrollWidth": 586,
+        "clientWidth": 586,
+        "height": 16,
+        "lineHeight": 16,
+        "lines": 1
+      },
+      "footer": {
+        "left": 400,
+        "right": 1040,
+        "width": 640,
+        "scrollWidth": 640,
+        "clientWidth": 640,
+        "flexDirection": "row",
+        "justifyContent": "flow-end",
+        "buttons": [
+          {
+            "label": "取消",
+            "left": 874,
+            "right": 924,
+            "top": 692.02,
+            "bottom": 724.02,
+            "width": 50
+          },
+          {
+            "label": "创建转发链",
+            "left": 932,
+            "right": 1024,
+            "top": 692.02,
+            "bottom": 724.02,
+            "width": 92
+          }
+        ]
+      },
+      "trigger": {
+        "left": 416,
+        "right": 1024,
+        "width": 608,
+        "scrollWidth": 606,
+        "clientWidth": 606,
+        "minWidth": "0px",
+        "text": "东京 → 洛杉矶（三跳）"
+      },
+      "target": {
+        "row": {
+          "left": 416,
+          "right": 1024,
+          "top": 600.13,
+          "bottom": 659.02,
+          "width": 608
+        },
+        "host": {
+          "left": 416,
+          "right": 896,
+          "top": 627.02,
+          "bottom": 659.02,
+          "width": 480
+        },
+        "port": {
+          "left": 912,
+          "right": 1024,
+          "top": 627.02,
+          "bottom": 659.02,
+          "width": 112
+        }
+      }
+    },
+    "dialog-template-390-light": {
+      "label": "template-closed-390-light",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "dialog": {
+        "left": 16,
+        "right": 374,
+        "top": 108.54,
+        "bottom": 735.46,
+        "width": 358,
+        "height": 626.92,
+        "scrollWidth": 358,
+        "clientWidth": 358,
+        "overflow": "hidden",
+        "maxWidth": "calc(100% - 32px)"
+      },
+      "form": {
+        "width": 326,
+        "scrollWidth": 326,
+        "clientWidth": 326,
+        "minWidth": "0px"
+      },
+      "offenders": [],
+      "path": {
+        "text": "香港-01 / 香港-02 / 香港-03 / 香港-04 → 东京-01 → 首尔-02 → 新加坡-03 → 曼谷-04 → 洛杉矶-05 → 法兰克福-06 → 大阪-01",
+        "title": "香港-01 / 香港-02 / 香港-03 / 香港-04 → 东京-01 → 首尔-02 → 新加坡-03 → 曼谷-04 → 洛杉矶-05 → 法兰克福-06 → 大阪-01",
+        "whiteSpace": "normal",
+        "overflow": "hidden",
+        "overflowWrap": "break-word",
+        "scrollWidth": 304,
+        "clientWidth": 304,
+        "height": 32,
+        "lineHeight": 16,
+        "lines": 2
+      },
+      "footer": {
+        "left": 16,
+        "right": 374,
+        "width": 358,
+        "scrollWidth": 358,
+        "clientWidth": 358,
+        "flexDirection": "column-reverse",
+        "justifyContent": "normal",
+        "buttons": [
+          {
+            "label": "取消",
+            "left": 32,
+            "right": 358,
+            "top": 679.46,
+            "bottom": 719.46,
+            "width": 326
+          },
+          {
+            "label": "创建转发链",
+            "left": 32,
+            "right": 358,
+            "top": 631.46,
+            "bottom": 671.46,
+            "width": 326
+          }
+        ]
+      },
+      "trigger": {
+        "left": 32,
+        "right": 358,
+        "width": 326,
+        "scrollWidth": 324,
+        "clientWidth": 324,
+        "minWidth": "0px",
+        "text": "香港 → 大阪 · 八跳 · 长期回归线路"
+      },
+      "target": {
+        "row": {
+          "left": 32,
+          "right": 358,
+          "top": 464.68,
+          "bottom": 598.46,
+          "width": 326
+        },
+        "host": {
+          "left": 32,
+          "right": 358,
+          "top": 491.57,
+          "bottom": 523.57,
+          "width": 326
+        },
+        "port": {
+          "left": 32,
+          "right": 358,
+          "top": 566.46,
+          "bottom": 598.46,
+          "width": 326
+        }
+      }
+    },
+    "dropdown-template-390-light": {
+      "label": "template-dropdown-390-light",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "content": {
+        "left": 22,
+        "right": 380,
+        "top": 220.42,
+        "bottom": 311.59,
+        "width": 358,
+        "scrollWidth": 358,
+        "clientWidth": 358
+      },
+      "options": [
+        {
+          "name": "香港 → 大阪 · 八跳 · 长期回归线路",
+          "title": "香港 → 大阪 · 八跳 · 长期回归线路",
+          "height": 30.39,
+          "left": 22,
+          "right": 380,
+          "scrollWidth": 358,
+          "clientWidth": 358,
+          "nameStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "nameWidth": 207.17,
+          "nameScrollWidth": 207
+        },
+        {
+          "name": "东京 → 洛杉矶（三跳）",
+          "title": "东京 → 洛杉矶（三跳）",
+          "height": 30.39,
+          "left": 22,
+          "right": 380,
+          "scrollWidth": 358,
+          "clientWidth": 358,
+          "nameStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "nameWidth": 145.53,
+          "nameScrollWidth": 146
+        },
+        {
+          "name": "旧主控模板 · 不带在线统计的一份很长很长的模板名称",
+          "title": "旧主控模板 · 不带在线统计的一份很长很长的模板名称",
+          "height": 30.39,
+          "left": 22,
+          "right": 380,
+          "scrollWidth": 358,
+          "clientWidth": 358,
+          "nameStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "nameWidth": 320,
+          "nameScrollWidth": 332
+        }
+      ]
+    },
+    "dialog-template-short-390-light": {
+      "label": "template-short-390-light",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "dialog": {
+        "left": 16,
+        "right": 374,
+        "top": 116.54,
+        "bottom": 727.46,
+        "width": 358,
+        "height": 610.92,
+        "scrollWidth": 358,
+        "clientWidth": 358,
+        "overflow": "hidden",
+        "maxWidth": "calc(100% - 32px)"
+      },
+      "form": {
+        "width": 326,
+        "scrollWidth": 326,
+        "clientWidth": 326,
+        "minWidth": "0px"
+      },
+      "offenders": [],
+      "path": {
+        "text": "东京-01 → 洛杉矶-02 → 法兰克福-03",
+        "title": "东京-01 → 洛杉矶-02 → 法兰克福-03",
+        "whiteSpace": "normal",
+        "overflow": "hidden",
+        "overflowWrap": "break-word",
+        "scrollWidth": 304,
+        "clientWidth": 304,
+        "height": 16,
+        "lineHeight": 16,
+        "lines": 1
+      },
+      "footer": {
+        "left": 16,
+        "right": 374,
+        "width": 358,
+        "scrollWidth": 358,
+        "clientWidth": 358,
+        "flexDirection": "column-reverse",
+        "justifyContent": "normal",
+        "buttons": [
+          {
+            "label": "取消",
+            "left": 32,
+            "right": 358,
+            "top": 671.46,
+            "bottom": 711.46,
+            "width": 326
+          },
+          {
+            "label": "创建转发链",
+            "left": 32,
+            "right": 358,
+            "top": 623.46,
+            "bottom": 663.46,
+            "width": 326
+          }
+        ]
+      },
+      "trigger": {
+        "left": 32,
+        "right": 358,
+        "width": 326,
+        "scrollWidth": 324,
+        "clientWidth": 324,
+        "minWidth": "0px",
+        "text": "东京 → 洛杉矶（三跳）"
+      },
+      "target": {
+        "row": {
+          "left": 32,
+          "right": 358,
+          "top": 456.68,
+          "bottom": 590.46,
+          "width": 326
+        },
+        "host": {
+          "left": 32,
+          "right": 358,
+          "top": 483.57,
+          "bottom": 515.57,
+          "width": 326
+        },
+        "port": {
+          "left": 32,
+          "right": 358,
+          "top": 558.46,
+          "bottom": 590.46,
+          "width": 326
+        }
+      }
+    },
+    "dialog-template-390-dark": {
+      "label": "template-closed-390-dark",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "dialog": {
+        "left": 16,
+        "right": 374,
+        "top": 108.54,
+        "bottom": 735.46,
+        "width": 358,
+        "height": 626.92,
+        "scrollWidth": 358,
+        "clientWidth": 358,
+        "overflow": "hidden",
+        "maxWidth": "calc(100% - 32px)"
+      },
+      "form": {
+        "width": 326,
+        "scrollWidth": 326,
+        "clientWidth": 326,
+        "minWidth": "0px"
+      },
+      "offenders": [],
+      "path": {
+        "text": "香港-01 / 香港-02 / 香港-03 / 香港-04 → 东京-01 → 首尔-02 → 新加坡-03 → 曼谷-04 → 洛杉矶-05 → 法兰克福-06 → 大阪-01",
+        "title": "香港-01 / 香港-02 / 香港-03 / 香港-04 → 东京-01 → 首尔-02 → 新加坡-03 → 曼谷-04 → 洛杉矶-05 → 法兰克福-06 → 大阪-01",
+        "whiteSpace": "normal",
+        "overflow": "hidden",
+        "overflowWrap": "break-word",
+        "scrollWidth": 304,
+        "clientWidth": 304,
+        "height": 32,
+        "lineHeight": 16,
+        "lines": 2
+      },
+      "footer": {
+        "left": 16,
+        "right": 374,
+        "width": 358,
+        "scrollWidth": 358,
+        "clientWidth": 358,
+        "flexDirection": "column-reverse",
+        "justifyContent": "normal",
+        "buttons": [
+          {
+            "label": "取消",
+            "left": 32,
+            "right": 358,
+            "top": 679.46,
+            "bottom": 719.46,
+            "width": 326
+          },
+          {
+            "label": "创建转发链",
+            "left": 32,
+            "right": 358,
+            "top": 631.46,
+            "bottom": 671.46,
+            "width": 326
+          }
+        ]
+      },
+      "trigger": {
+        "left": 32,
+        "right": 358,
+        "width": 326,
+        "scrollWidth": 324,
+        "clientWidth": 324,
+        "minWidth": "0px",
+        "text": "香港 → 大阪 · 八跳 · 长期回归线路"
+      },
+      "target": {
+        "row": {
+          "left": 32,
+          "right": 358,
+          "top": 464.68,
+          "bottom": 598.46,
+          "width": 326
+        },
+        "host": {
+          "left": 32,
+          "right": 358,
+          "top": 491.57,
+          "bottom": 523.57,
+          "width": 326
+        },
+        "port": {
+          "left": 32,
+          "right": 358,
+          "top": 566.46,
+          "bottom": 598.46,
+          "width": 326
+        }
+      }
+    },
+    "dropdown-template-390-dark": {
+      "label": "template-dropdown-390-dark",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "content": {
+        "left": 22,
+        "right": 380,
+        "top": 220.42,
+        "bottom": 311.59,
+        "width": 358,
+        "scrollWidth": 358,
+        "clientWidth": 358
+      },
+      "options": [
+        {
+          "name": "香港 → 大阪 · 八跳 · 长期回归线路",
+          "title": "香港 → 大阪 · 八跳 · 长期回归线路",
+          "height": 30.39,
+          "left": 22,
+          "right": 380,
+          "scrollWidth": 358,
+          "clientWidth": 358,
+          "nameStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "nameWidth": 207.17,
+          "nameScrollWidth": 207
+        },
+        {
+          "name": "东京 → 洛杉矶（三跳）",
+          "title": "东京 → 洛杉矶（三跳）",
+          "height": 30.39,
+          "left": 22,
+          "right": 380,
+          "scrollWidth": 358,
+          "clientWidth": 358,
+          "nameStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "nameWidth": 145.53,
+          "nameScrollWidth": 146
+        },
+        {
+          "name": "旧主控模板 · 不带在线统计的一份很长很长的模板名称",
+          "title": "旧主控模板 · 不带在线统计的一份很长很长的模板名称",
+          "height": 30.39,
+          "left": 22,
+          "right": 380,
+          "scrollWidth": 358,
+          "clientWidth": 358,
+          "nameStyle": {
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "nameWidth": 320,
+          "nameScrollWidth": 332
+        }
+      ]
+    },
+    "dialog-template-short-390-dark": {
+      "label": "template-short-390-dark",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentScrollWidth": 390,
+      "dialog": {
+        "left": 16,
+        "right": 374,
+        "top": 116.54,
+        "bottom": 727.46,
+        "width": 358,
+        "height": 610.92,
+        "scrollWidth": 358,
+        "clientWidth": 358,
+        "overflow": "hidden",
+        "maxWidth": "calc(100% - 32px)"
+      },
+      "form": {
+        "width": 326,
+        "scrollWidth": 326,
+        "clientWidth": 326,
+        "minWidth": "0px"
+      },
+      "offenders": [],
+      "path": {
+        "text": "东京-01 → 洛杉矶-02 → 法兰克福-03",
+        "title": "东京-01 → 洛杉矶-02 → 法兰克福-03",
+        "whiteSpace": "normal",
+        "overflow": "hidden",
+        "overflowWrap": "break-word",
+        "scrollWidth": 304,
+        "clientWidth": 304,
+        "height": 16,
+        "lineHeight": 16,
+        "lines": 1
+      },
+      "footer": {
+        "left": 16,
+        "right": 374,
+        "width": 358,
+        "scrollWidth": 358,
+        "clientWidth": 358,
+        "flexDirection": "column-reverse",
+        "justifyContent": "normal",
+        "buttons": [
+          {
+            "label": "取消",
+            "left": 32,
+            "right": 358,
+            "top": 671.46,
+            "bottom": 711.46,
+            "width": 326
+          },
+          {
+            "label": "创建转发链",
+            "left": 32,
+            "right": 358,
+            "top": 623.46,
+            "bottom": 663.46,
+            "width": 326
+          }
+        ]
+      },
+      "trigger": {
+        "left": 32,
+        "right": 358,
+        "width": 326,
+        "scrollWidth": 324,
+        "clientWidth": 324,
+        "minWidth": "0px",
+        "text": "东京 → 洛杉矶（三跳）"
+      },
+      "target": {
+        "row": {
+          "left": 32,
+          "right": 358,
+          "top": 456.68,
+          "bottom": 590.46,
+          "width": 326
+        },
+        "host": {
+          "left": 32,
+          "right": 358,
+          "top": 483.57,
+          "bottom": 515.57,
+          "width": 326
+        },
+        "port": {
+          "left": 32,
+          "right": 358,
+          "top": 558.46,
+          "bottom": 590.46,
+          "width": 326
+        }
+      }
+    }
+  },
+  "summary": {
+    "total": 220,
+    "passed": 220,
+    "failed": 0
+  }
+}

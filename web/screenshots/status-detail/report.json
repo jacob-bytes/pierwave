@@ -13,14 +13,12 @@
         "outages": "中断次数 0 次",
         "duration": "累计中断 0 小时 按小时采样，实际可能更短",
         "coverage": "采样覆盖 24/24",
-        "lowest": "最低时段 00:00–01:00 100%",
-        "highest": "最高时段 00:00–01:00 100%",
-        "compare": "24h / 7 天 24h 100% · 7 天 100% 差值 0.0 pp",
-        "longest": "最长连续正常 24 小时",
-        "periods": "中断时段 无中断"
+        "lowest": "最低时段 100% 00:00–01:00",
+        "highest": "最高时段 100% 00:00–01:00",
+        "compare": "24h / 7 天 100%·100% 差值 0.0 pp"
       },
       "innerBlank": {
-        "overview": 0,
+        "overview": 19.13,
         "availability": 0,
         "runtime": 0,
         "billing": 0
@@ -30,52 +28,113 @@
         "x": 44,
         "y": 137,
         "width": 420,
-        "height": 472.34,
-        "bottom": 609.34
+        "height": 378.72,
+        "bottom": 515.72
       },
       "availability": {
         "x": 480,
         "y": 137,
         "width": 916,
-        "height": 472.34,
-        "bottom": 609.34
+        "height": 378.72,
+        "bottom": 515.72
       },
       "runtime": {
         "x": 44,
-        "y": 625.34,
+        "y": 531.72,
         "width": 420,
-        "height": 329.56,
-        "bottom": 954.91
+        "height": 212.69,
+        "bottom": 744.41
       },
+      "system": {
+        "x": 333,
+        "y": 583.02,
+        "width": 111,
+        "height": 105.09,
+        "bottom": 688.11
+      },
+      "rings": [
+        {
+          "name": "cpu",
+          "tone": "ok",
+          "value": "45%",
+          "pair": "1 分钟负载 0.44",
+          "hasFill": true,
+          "circle": {
+            "x": 64,
+            "y": 579.72,
+            "width": 76,
+            "height": 76,
+            "bottom": 655.72
+          },
+          "x": 64,
+          "y": 579.72,
+          "width": 76,
+          "height": 111.69,
+          "bottom": 691.41
+        },
+        {
+          "name": "memory",
+          "tone": null,
+          "value": "40%",
+          "pair": "3.2 GB / 8 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 148,
+            "y": 579.72,
+            "width": 76,
+            "height": 76,
+            "bottom": 655.72
+          },
+          "x": 148,
+          "y": 579.72,
+          "width": 76,
+          "height": 111.69,
+          "bottom": 691.41
+        },
+        {
+          "name": "disk",
+          "tone": null,
+          "value": "53%",
+          "pair": "42.6 GB / 80 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 232,
+            "y": 579.72,
+            "width": 76,
+            "height": 76,
+            "bottom": 655.72
+          },
+          "x": 232,
+          "y": 579.72,
+          "width": 76,
+          "height": 111.69,
+          "bottom": 691.41
+        }
+      ],
       "billing": {
         "x": 480,
-        "y": 625.34,
+        "y": 531.72,
         "width": 916,
-        "height": 329.56,
-        "bottom": 954.91
+        "height": 212.69,
+        "bottom": 744.41
       },
-      "footer": {
-        "x": 44,
-        "y": 970.91,
-        "width": 1352,
-        "height": 16,
-        "bottom": 986.91
-      },
+      "footer": null,
       "chart": {
         "x": 64,
-        "y": 333,
+        "y": 285,
         "width": 380,
-        "height": 256.34,
-        "bottom": 589.34
+        "height": 191.59,
+        "bottom": 476.59
       },
       "steps": 24,
       "missing": [],
       "zeros": 0,
-      "footerGap": 16,
-      "bottomGap": 16.090000000000032,
-      "scrollHeight": 1003,
+      "footerGap": null,
+      "bottomGap": 255.59000000000003,
+      "scrollHeight": 1000,
       "scrollWidth": 1440,
-      "kb": 117
+      "kb": 120,
+      "runtimeFile": "../status-runtime-cpu/healthy-dark-1440.png"
     },
     {
       "state": "healthy",
@@ -89,11 +148,9 @@
         "outages": "中断次数 0 次",
         "duration": "累计中断 0 小时 按小时采样，实际可能更短",
         "coverage": "采样覆盖 24/24",
-        "lowest": "最低时段 00:00–01:00 100%",
-        "highest": "最高时段 00:00–01:00 100%",
-        "compare": "24h / 7 天 24h 100% · 7 天 100% 差值 0.0 pp",
-        "longest": "最长连续正常24 小时",
-        "periods": "中断时段无中断"
+        "lowest": "最低时段 100% 00:00–01:00",
+        "highest": "最高时段 100% 00:00–01:00",
+        "compare": "24h / 7 天 100%·100% 差值 0.0 pp"
       },
       "innerBlank": {
         "overview": 0,
@@ -106,52 +163,113 @@
         "x": 16,
         "y": 137,
         "width": 358,
-        "height": 424.89,
-        "bottom": 561.89
+        "height": 343.89,
+        "bottom": 480.89
       },
       "availability": {
         "x": 16,
-        "y": 577.89,
+        "y": 496.89,
         "width": 358,
-        "height": 276.16,
-        "bottom": 854.05
+        "height": 364.72,
+        "bottom": 861.61
       },
       "runtime": {
         "x": 16,
-        "y": 870.05,
+        "y": 877.61,
         "width": 358,
-        "height": 321.56,
-        "bottom": 1191.61
+        "height": 272.91,
+        "bottom": 1150.52
       },
+      "system": {
+        "x": 32,
+        "y": 1033.45,
+        "width": 326,
+        "height": 68.06,
+        "bottom": 1101.52
+      },
+      "rings": [
+        {
+          "name": "cpu",
+          "tone": "ok",
+          "value": "45%",
+          "pair": "1 分钟负载 0.44",
+          "hasFill": true,
+          "circle": {
+            "x": 48.66,
+            "y": 921.61,
+            "width": 70,
+            "height": 70,
+            "bottom": 991.61
+          },
+          "x": 32,
+          "y": 921.61,
+          "width": 103.33,
+          "height": 90.84,
+          "bottom": 1012.45
+        },
+        {
+          "name": "memory",
+          "tone": null,
+          "value": "40%",
+          "pair": "3.2 GB / 8 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 159.98,
+            "y": 921.61,
+            "width": 70,
+            "height": 70,
+            "bottom": 991.61
+          },
+          "x": 143.33,
+          "y": 921.61,
+          "width": 103.33,
+          "height": 90.84,
+          "bottom": 1012.45
+        },
+        {
+          "name": "disk",
+          "tone": null,
+          "value": "53%",
+          "pair": "42.6 GB / 80 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 271.33,
+            "y": 921.61,
+            "width": 70,
+            "height": 70,
+            "bottom": 991.61
+          },
+          "x": 254.66,
+          "y": 921.61,
+          "width": 103.34,
+          "height": 90.84,
+          "bottom": 1012.45
+        }
+      ],
       "billing": {
         "x": 16,
-        "y": 1207.61,
+        "y": 1166.52,
         "width": 358,
-        "height": 217,
-        "bottom": 1424.61
+        "height": 272.97,
+        "bottom": 1439.48
       },
-      "footer": {
-        "x": 16,
-        "y": 1440.61,
-        "width": 358,
-        "height": 16,
-        "bottom": 1456.61
-      },
+      "footer": null,
       "chart": {
         "x": 32,
-        "y": 310.3,
+        "y": 273.3,
         "width": 326,
-        "height": 235.59,
-        "bottom": 545.89
+        "height": 191.59,
+        "bottom": 464.89
       },
       "steps": 24,
       "missing": [],
       "zeros": 0,
-      "footerGap": 16,
-      "bottomGap": 16.3900000000001,
-      "scrollHeight": 1473,
+      "footerGap": null,
+      "bottomGap": 15.519999999999982,
+      "scrollHeight": 1455,
       "scrollWidth": 390,
-      "kb": 93
+      "kb": 105,
+      "runtimeFile": "../status-runtime-cpu/healthy-dark-390.png"
     },
     {
       "state": "healthy",
@@ -165,14 +283,12 @@
         "outages": "中断次数 0 次",
         "duration": "累计中断 0 小时 按小时采样，实际可能更短",
         "coverage": "采样覆盖 24/24",
-        "lowest": "最低时段 00:00–01:00 100%",
-        "highest": "最高时段 00:00–01:00 100%",
-        "compare": "24h / 7 天 24h 100% · 7 天 100% 差值 0.0 pp",
-        "longest": "最长连续正常 24 小时",
-        "periods": "中断时段 无中断"
+        "lowest": "最低时段 100% 00:00–01:00",
+        "highest": "最高时段 100% 00:00–01:00",
+        "compare": "24h / 7 天 100%·100% 差值 0.0 pp"
       },
       "innerBlank": {
-        "overview": 0,
+        "overview": 19.13,
         "availability": 0,
         "runtime": 0,
         "billing": 0
@@ -182,52 +298,113 @@
         "x": 44,
         "y": 137,
         "width": 420,
-        "height": 472.34,
-        "bottom": 609.34
+        "height": 378.72,
+        "bottom": 515.72
       },
       "availability": {
         "x": 480,
         "y": 137,
         "width": 916,
-        "height": 472.34,
-        "bottom": 609.34
+        "height": 378.72,
+        "bottom": 515.72
       },
       "runtime": {
         "x": 44,
-        "y": 625.34,
+        "y": 531.72,
         "width": 420,
-        "height": 329.56,
-        "bottom": 954.91
+        "height": 212.69,
+        "bottom": 744.41
       },
+      "system": {
+        "x": 333,
+        "y": 583.02,
+        "width": 111,
+        "height": 105.09,
+        "bottom": 688.11
+      },
+      "rings": [
+        {
+          "name": "cpu",
+          "tone": "ok",
+          "value": "45%",
+          "pair": "1 分钟负载 0.44",
+          "hasFill": true,
+          "circle": {
+            "x": 64,
+            "y": 579.72,
+            "width": 76,
+            "height": 76,
+            "bottom": 655.72
+          },
+          "x": 64,
+          "y": 579.72,
+          "width": 76,
+          "height": 111.69,
+          "bottom": 691.41
+        },
+        {
+          "name": "memory",
+          "tone": null,
+          "value": "40%",
+          "pair": "3.2 GB / 8 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 148,
+            "y": 579.72,
+            "width": 76,
+            "height": 76,
+            "bottom": 655.72
+          },
+          "x": 148,
+          "y": 579.72,
+          "width": 76,
+          "height": 111.69,
+          "bottom": 691.41
+        },
+        {
+          "name": "disk",
+          "tone": null,
+          "value": "53%",
+          "pair": "42.6 GB / 80 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 232,
+            "y": 579.72,
+            "width": 76,
+            "height": 76,
+            "bottom": 655.72
+          },
+          "x": 232,
+          "y": 579.72,
+          "width": 76,
+          "height": 111.69,
+          "bottom": 691.41
+        }
+      ],
       "billing": {
         "x": 480,
-        "y": 625.34,
+        "y": 531.72,
         "width": 916,
-        "height": 329.56,
-        "bottom": 954.91
+        "height": 212.69,
+        "bottom": 744.41
       },
-      "footer": {
-        "x": 44,
-        "y": 970.91,
-        "width": 1352,
-        "height": 16,
-        "bottom": 986.91
-      },
+      "footer": null,
       "chart": {
         "x": 64,
-        "y": 333,
+        "y": 285,
         "width": 380,
-        "height": 256.34,
-        "bottom": 589.34
+        "height": 191.59,
+        "bottom": 476.59
       },
       "steps": 24,
       "missing": [],
       "zeros": 0,
-      "footerGap": 16,
-      "bottomGap": 16.090000000000032,
-      "scrollHeight": 1003,
+      "footerGap": null,
+      "bottomGap": 255.59000000000003,
+      "scrollHeight": 1000,
       "scrollWidth": 1440,
-      "kb": 122
+      "kb": 125,
+      "runtimeFile": "../status-runtime-cpu/healthy-light-1440.png"
     },
     {
       "state": "healthy",
@@ -241,11 +418,9 @@
         "outages": "中断次数 0 次",
         "duration": "累计中断 0 小时 按小时采样，实际可能更短",
         "coverage": "采样覆盖 24/24",
-        "lowest": "最低时段 00:00–01:00 100%",
-        "highest": "最高时段 00:00–01:00 100%",
-        "compare": "24h / 7 天 24h 100% · 7 天 100% 差值 0.0 pp",
-        "longest": "最长连续正常24 小时",
-        "periods": "中断时段无中断"
+        "lowest": "最低时段 100% 00:00–01:00",
+        "highest": "最高时段 100% 00:00–01:00",
+        "compare": "24h / 7 天 100%·100% 差值 0.0 pp"
       },
       "innerBlank": {
         "overview": 0,
@@ -258,52 +433,113 @@
         "x": 16,
         "y": 137,
         "width": 358,
-        "height": 424.89,
-        "bottom": 561.89
+        "height": 343.89,
+        "bottom": 480.89
       },
       "availability": {
         "x": 16,
-        "y": 577.89,
+        "y": 496.89,
         "width": 358,
-        "height": 276.16,
-        "bottom": 854.05
+        "height": 364.72,
+        "bottom": 861.61
       },
       "runtime": {
         "x": 16,
-        "y": 870.05,
+        "y": 877.61,
         "width": 358,
-        "height": 321.56,
-        "bottom": 1191.61
+        "height": 272.91,
+        "bottom": 1150.52
       },
+      "system": {
+        "x": 32,
+        "y": 1033.45,
+        "width": 326,
+        "height": 68.06,
+        "bottom": 1101.52
+      },
+      "rings": [
+        {
+          "name": "cpu",
+          "tone": "ok",
+          "value": "45%",
+          "pair": "1 分钟负载 0.44",
+          "hasFill": true,
+          "circle": {
+            "x": 48.66,
+            "y": 921.61,
+            "width": 70,
+            "height": 70,
+            "bottom": 991.61
+          },
+          "x": 32,
+          "y": 921.61,
+          "width": 103.33,
+          "height": 90.84,
+          "bottom": 1012.45
+        },
+        {
+          "name": "memory",
+          "tone": null,
+          "value": "40%",
+          "pair": "3.2 GB / 8 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 159.98,
+            "y": 921.61,
+            "width": 70,
+            "height": 70,
+            "bottom": 991.61
+          },
+          "x": 143.33,
+          "y": 921.61,
+          "width": 103.33,
+          "height": 90.84,
+          "bottom": 1012.45
+        },
+        {
+          "name": "disk",
+          "tone": null,
+          "value": "53%",
+          "pair": "42.6 GB / 80 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 271.33,
+            "y": 921.61,
+            "width": 70,
+            "height": 70,
+            "bottom": 991.61
+          },
+          "x": 254.66,
+          "y": 921.61,
+          "width": 103.34,
+          "height": 90.84,
+          "bottom": 1012.45
+        }
+      ],
       "billing": {
         "x": 16,
-        "y": 1207.61,
+        "y": 1166.52,
         "width": 358,
-        "height": 217,
-        "bottom": 1424.61
+        "height": 272.97,
+        "bottom": 1439.48
       },
-      "footer": {
-        "x": 16,
-        "y": 1440.61,
-        "width": 358,
-        "height": 16,
-        "bottom": 1456.61
-      },
+      "footer": null,
       "chart": {
         "x": 32,
-        "y": 310.3,
+        "y": 273.3,
         "width": 326,
-        "height": 235.59,
-        "bottom": 545.89
+        "height": 191.59,
+        "bottom": 464.89
       },
       "steps": 24,
       "missing": [],
       "zeros": 0,
-      "footerGap": 16,
-      "bottomGap": 16.3900000000001,
-      "scrollHeight": 1473,
+      "footerGap": null,
+      "bottomGap": 15.519999999999982,
+      "scrollHeight": 1455,
       "scrollWidth": 390,
-      "kb": 99
+      "kb": 111,
+      "runtimeFile": "../status-runtime-cpu/healthy-light-390.png"
     },
     {
       "state": "incident",
@@ -317,14 +553,12 @@
         "outages": "中断次数 2 次",
         "duration": "累计中断 3 小时 按小时采样，实际可能更短",
         "coverage": "采样覆盖 21/24",
-        "lowest": "最低时段 08:00–09:00 0%",
-        "highest": "最高时段 00:00–01:00 100%",
-        "compare": "24h / 7 天 24h 86% · 7 天 98.7% 差值 −12.7 pp",
-        "longest": "最长连续正常 5 小时",
-        "periods": "中断时段 08:00–10:00 · 15:00–16:00"
+        "lowest": "最低时段 0% 08:00–09:00",
+        "highest": "最高时段 100% 00:00–01:00",
+        "compare": "24h / 7 天 86%·98.7% 差值 −12.7 pp"
       },
       "innerBlank": {
-        "overview": 0,
+        "overview": 19.13,
         "availability": 0,
         "runtime": 0,
         "billing": 0
@@ -334,43 +568,103 @@
         "x": 44,
         "y": 137,
         "width": 420,
-        "height": 472.34,
-        "bottom": 609.34
+        "height": 378.72,
+        "bottom": 515.72
       },
       "availability": {
         "x": 480,
         "y": 137,
         "width": 916,
-        "height": 472.34,
-        "bottom": 609.34
+        "height": 378.72,
+        "bottom": 515.72
       },
       "runtime": {
         "x": 44,
-        "y": 625.34,
+        "y": 531.72,
         "width": 420,
-        "height": 329.56,
-        "bottom": 954.91
+        "height": 212.69,
+        "bottom": 744.41
       },
+      "system": {
+        "x": 333,
+        "y": 583.02,
+        "width": 111,
+        "height": 105.09,
+        "bottom": 688.11
+      },
+      "rings": [
+        {
+          "name": "cpu",
+          "tone": "warn",
+          "value": "85%",
+          "pair": "1 分钟负载 0.44",
+          "hasFill": true,
+          "circle": {
+            "x": 64,
+            "y": 579.72,
+            "width": 76,
+            "height": 76,
+            "bottom": 655.72
+          },
+          "x": 64,
+          "y": 579.72,
+          "width": 76,
+          "height": 111.69,
+          "bottom": 691.41
+        },
+        {
+          "name": "memory",
+          "tone": null,
+          "value": "40%",
+          "pair": "3.2 GB / 8 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 148,
+            "y": 579.72,
+            "width": 76,
+            "height": 76,
+            "bottom": 655.72
+          },
+          "x": 148,
+          "y": 579.72,
+          "width": 76,
+          "height": 111.69,
+          "bottom": 691.41
+        },
+        {
+          "name": "disk",
+          "tone": null,
+          "value": "53%",
+          "pair": "42.6 GB / 80 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 232,
+            "y": 579.72,
+            "width": 76,
+            "height": 76,
+            "bottom": 655.72
+          },
+          "x": 232,
+          "y": 579.72,
+          "width": 76,
+          "height": 111.69,
+          "bottom": 691.41
+        }
+      ],
       "billing": {
         "x": 480,
-        "y": 625.34,
+        "y": 531.72,
         "width": 916,
-        "height": 329.56,
-        "bottom": 954.91
+        "height": 212.69,
+        "bottom": 744.41
       },
-      "footer": {
-        "x": 44,
-        "y": 970.91,
-        "width": 1352,
-        "height": 16,
-        "bottom": 986.91
-      },
+      "footer": null,
       "chart": {
         "x": 64,
-        "y": 333,
+        "y": 285,
         "width": 380,
-        "height": 256.34,
-        "bottom": 589.34
+        "height": 191.59,
+        "bottom": 476.59
       },
       "steps": 21,
       "missing": [
@@ -379,11 +673,12 @@
         18
       ],
       "zeros": 3,
-      "footerGap": 16,
-      "bottomGap": 16.090000000000032,
-      "scrollHeight": 1003,
+      "footerGap": null,
+      "bottomGap": 255.59000000000003,
+      "scrollHeight": 1000,
       "scrollWidth": 1440,
-      "kb": 123
+      "kb": 126,
+      "runtimeFile": "../status-runtime-cpu/incident-dark-1440.png"
     },
     {
       "state": "incident",
@@ -397,11 +692,9 @@
         "outages": "中断次数 2 次",
         "duration": "累计中断 3 小时 按小时采样，实际可能更短",
         "coverage": "采样覆盖 21/24",
-        "lowest": "最低时段 08:00–09:00 0%",
-        "highest": "最高时段 00:00–01:00 100%",
-        "compare": "24h / 7 天 24h 86% · 7 天 98.7% 差值 −12.7 pp",
-        "longest": "最长连续正常5 小时",
-        "periods": "中断时段08:00–10:00 · 15:00–16:00"
+        "lowest": "最低时段 0% 08:00–09:00",
+        "highest": "最高时段 100% 00:00–01:00",
+        "compare": "24h / 7 天 86%·98.7% 差值 −12.7 pp"
       },
       "innerBlank": {
         "overview": 0,
@@ -414,43 +707,103 @@
         "x": 16,
         "y": 137,
         "width": 358,
-        "height": 424.89,
-        "bottom": 561.89
+        "height": 343.89,
+        "bottom": 480.89
       },
       "availability": {
         "x": 16,
-        "y": 577.89,
+        "y": 496.89,
         "width": 358,
-        "height": 276.16,
-        "bottom": 854.05
+        "height": 384.72,
+        "bottom": 881.61
       },
       "runtime": {
         "x": 16,
-        "y": 870.05,
+        "y": 897.61,
         "width": 358,
-        "height": 321.56,
-        "bottom": 1191.61
+        "height": 272.91,
+        "bottom": 1170.52
       },
+      "system": {
+        "x": 32,
+        "y": 1053.45,
+        "width": 326,
+        "height": 68.06,
+        "bottom": 1121.52
+      },
+      "rings": [
+        {
+          "name": "cpu",
+          "tone": "warn",
+          "value": "85%",
+          "pair": "1 分钟负载 0.44",
+          "hasFill": true,
+          "circle": {
+            "x": 48.66,
+            "y": 941.61,
+            "width": 70,
+            "height": 70,
+            "bottom": 1011.61
+          },
+          "x": 32,
+          "y": 941.61,
+          "width": 103.33,
+          "height": 90.84,
+          "bottom": 1032.45
+        },
+        {
+          "name": "memory",
+          "tone": null,
+          "value": "40%",
+          "pair": "3.2 GB / 8 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 159.98,
+            "y": 941.61,
+            "width": 70,
+            "height": 70,
+            "bottom": 1011.61
+          },
+          "x": 143.33,
+          "y": 941.61,
+          "width": 103.33,
+          "height": 90.84,
+          "bottom": 1032.45
+        },
+        {
+          "name": "disk",
+          "tone": null,
+          "value": "53%",
+          "pair": "42.6 GB / 80 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 271.33,
+            "y": 941.61,
+            "width": 70,
+            "height": 70,
+            "bottom": 1011.61
+          },
+          "x": 254.66,
+          "y": 941.61,
+          "width": 103.34,
+          "height": 90.84,
+          "bottom": 1032.45
+        }
+      ],
       "billing": {
         "x": 16,
-        "y": 1207.61,
+        "y": 1186.52,
         "width": 358,
-        "height": 217,
-        "bottom": 1424.61
+        "height": 272.97,
+        "bottom": 1459.48
       },
-      "footer": {
-        "x": 16,
-        "y": 1440.61,
-        "width": 358,
-        "height": 16,
-        "bottom": 1456.61
-      },
+      "footer": null,
       "chart": {
         "x": 32,
-        "y": 310.3,
+        "y": 273.3,
         "width": 326,
-        "height": 235.59,
-        "bottom": 545.89
+        "height": 191.59,
+        "bottom": 464.89
       },
       "steps": 21,
       "missing": [
@@ -459,11 +812,12 @@
         18
       ],
       "zeros": 3,
-      "footerGap": 16,
-      "bottomGap": 16.3900000000001,
-      "scrollHeight": 1473,
+      "footerGap": null,
+      "bottomGap": 15.519999999999982,
+      "scrollHeight": 1475,
       "scrollWidth": 390,
-      "kb": 97
+      "kb": 111,
+      "runtimeFile": "../status-runtime-cpu/incident-dark-390.png"
     },
     {
       "state": "incident",
@@ -477,14 +831,12 @@
         "outages": "中断次数 2 次",
         "duration": "累计中断 3 小时 按小时采样，实际可能更短",
         "coverage": "采样覆盖 21/24",
-        "lowest": "最低时段 08:00–09:00 0%",
-        "highest": "最高时段 00:00–01:00 100%",
-        "compare": "24h / 7 天 24h 86% · 7 天 98.7% 差值 −12.7 pp",
-        "longest": "最长连续正常 5 小时",
-        "periods": "中断时段 08:00–10:00 · 15:00–16:00"
+        "lowest": "最低时段 0% 08:00–09:00",
+        "highest": "最高时段 100% 00:00–01:00",
+        "compare": "24h / 7 天 86%·98.7% 差值 −12.7 pp"
       },
       "innerBlank": {
-        "overview": 0,
+        "overview": 19.13,
         "availability": 0,
         "runtime": 0,
         "billing": 0
@@ -494,43 +846,103 @@
         "x": 44,
         "y": 137,
         "width": 420,
-        "height": 472.34,
-        "bottom": 609.34
+        "height": 378.72,
+        "bottom": 515.72
       },
       "availability": {
         "x": 480,
         "y": 137,
         "width": 916,
-        "height": 472.34,
-        "bottom": 609.34
+        "height": 378.72,
+        "bottom": 515.72
       },
       "runtime": {
         "x": 44,
-        "y": 625.34,
+        "y": 531.72,
         "width": 420,
-        "height": 329.56,
-        "bottom": 954.91
+        "height": 212.69,
+        "bottom": 744.41
       },
+      "system": {
+        "x": 333,
+        "y": 583.02,
+        "width": 111,
+        "height": 105.09,
+        "bottom": 688.11
+      },
+      "rings": [
+        {
+          "name": "cpu",
+          "tone": "warn",
+          "value": "85%",
+          "pair": "1 分钟负载 0.44",
+          "hasFill": true,
+          "circle": {
+            "x": 64,
+            "y": 579.72,
+            "width": 76,
+            "height": 76,
+            "bottom": 655.72
+          },
+          "x": 64,
+          "y": 579.72,
+          "width": 76,
+          "height": 111.69,
+          "bottom": 691.41
+        },
+        {
+          "name": "memory",
+          "tone": null,
+          "value": "40%",
+          "pair": "3.2 GB / 8 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 148,
+            "y": 579.72,
+            "width": 76,
+            "height": 76,
+            "bottom": 655.72
+          },
+          "x": 148,
+          "y": 579.72,
+          "width": 76,
+          "height": 111.69,
+          "bottom": 691.41
+        },
+        {
+          "name": "disk",
+          "tone": null,
+          "value": "53%",
+          "pair": "42.6 GB / 80 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 232,
+            "y": 579.72,
+            "width": 76,
+            "height": 76,
+            "bottom": 655.72
+          },
+          "x": 232,
+          "y": 579.72,
+          "width": 76,
+          "height": 111.69,
+          "bottom": 691.41
+        }
+      ],
       "billing": {
         "x": 480,
-        "y": 625.34,
+        "y": 531.72,
         "width": 916,
-        "height": 329.56,
-        "bottom": 954.91
+        "height": 212.69,
+        "bottom": 744.41
       },
-      "footer": {
-        "x": 44,
-        "y": 970.91,
-        "width": 1352,
-        "height": 16,
-        "bottom": 986.91
-      },
+      "footer": null,
       "chart": {
         "x": 64,
-        "y": 333,
+        "y": 285,
         "width": 380,
-        "height": 256.34,
-        "bottom": 589.34
+        "height": 191.59,
+        "bottom": 476.59
       },
       "steps": 21,
       "missing": [
@@ -539,11 +951,12 @@
         18
       ],
       "zeros": 3,
-      "footerGap": 16,
-      "bottomGap": 16.090000000000032,
-      "scrollHeight": 1003,
+      "footerGap": null,
+      "bottomGap": 255.59000000000003,
+      "scrollHeight": 1000,
       "scrollWidth": 1440,
-      "kb": 129
+      "kb": 131,
+      "runtimeFile": "../status-runtime-cpu/incident-light-1440.png"
     },
     {
       "state": "incident",
@@ -557,11 +970,9 @@
         "outages": "中断次数 2 次",
         "duration": "累计中断 3 小时 按小时采样，实际可能更短",
         "coverage": "采样覆盖 21/24",
-        "lowest": "最低时段 08:00–09:00 0%",
-        "highest": "最高时段 00:00–01:00 100%",
-        "compare": "24h / 7 天 24h 86% · 7 天 98.7% 差值 −12.7 pp",
-        "longest": "最长连续正常5 小时",
-        "periods": "中断时段08:00–10:00 · 15:00–16:00"
+        "lowest": "最低时段 0% 08:00–09:00",
+        "highest": "最高时段 100% 00:00–01:00",
+        "compare": "24h / 7 天 86%·98.7% 差值 −12.7 pp"
       },
       "innerBlank": {
         "overview": 0,
@@ -574,43 +985,103 @@
         "x": 16,
         "y": 137,
         "width": 358,
-        "height": 424.89,
-        "bottom": 561.89
+        "height": 343.89,
+        "bottom": 480.89
       },
       "availability": {
         "x": 16,
-        "y": 577.89,
+        "y": 496.89,
         "width": 358,
-        "height": 276.16,
-        "bottom": 854.05
+        "height": 384.72,
+        "bottom": 881.61
       },
       "runtime": {
         "x": 16,
-        "y": 870.05,
+        "y": 897.61,
         "width": 358,
-        "height": 321.56,
-        "bottom": 1191.61
+        "height": 272.91,
+        "bottom": 1170.52
       },
+      "system": {
+        "x": 32,
+        "y": 1053.45,
+        "width": 326,
+        "height": 68.06,
+        "bottom": 1121.52
+      },
+      "rings": [
+        {
+          "name": "cpu",
+          "tone": "warn",
+          "value": "85%",
+          "pair": "1 分钟负载 0.44",
+          "hasFill": true,
+          "circle": {
+            "x": 48.66,
+            "y": 941.61,
+            "width": 70,
+            "height": 70,
+            "bottom": 1011.61
+          },
+          "x": 32,
+          "y": 941.61,
+          "width": 103.33,
+          "height": 90.84,
+          "bottom": 1032.45
+        },
+        {
+          "name": "memory",
+          "tone": null,
+          "value": "40%",
+          "pair": "3.2 GB / 8 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 159.98,
+            "y": 941.61,
+            "width": 70,
+            "height": 70,
+            "bottom": 1011.61
+          },
+          "x": 143.33,
+          "y": 941.61,
+          "width": 103.33,
+          "height": 90.84,
+          "bottom": 1032.45
+        },
+        {
+          "name": "disk",
+          "tone": null,
+          "value": "53%",
+          "pair": "42.6 GB / 80 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 271.33,
+            "y": 941.61,
+            "width": 70,
+            "height": 70,
+            "bottom": 1011.61
+          },
+          "x": 254.66,
+          "y": 941.61,
+          "width": 103.34,
+          "height": 90.84,
+          "bottom": 1032.45
+        }
+      ],
       "billing": {
         "x": 16,
-        "y": 1207.61,
+        "y": 1186.52,
         "width": 358,
-        "height": 217,
-        "bottom": 1424.61
+        "height": 272.97,
+        "bottom": 1459.48
       },
-      "footer": {
-        "x": 16,
-        "y": 1440.61,
-        "width": 358,
-        "height": 16,
-        "bottom": 1456.61
-      },
+      "footer": null,
       "chart": {
         "x": 32,
-        "y": 310.3,
+        "y": 273.3,
         "width": 326,
-        "height": 235.59,
-        "bottom": 545.89
+        "height": 191.59,
+        "bottom": 464.89
       },
       "steps": 21,
       "missing": [
@@ -619,11 +1090,1092 @@
         18
       ],
       "zeros": 3,
-      "footerGap": 16,
-      "bottomGap": 16.3900000000001,
-      "scrollHeight": 1473,
+      "footerGap": null,
+      "bottomGap": 15.519999999999982,
+      "scrollHeight": 1475,
       "scrollWidth": 390,
-      "kb": 103
+      "kb": 116,
+      "runtimeFile": "../status-runtime-cpu/incident-light-390.png"
+    },
+    {
+      "state": "cpu97",
+      "theme": "dark",
+      "width": 1440,
+      "locale": "zh-CN",
+      "file": "cpu97-dark-1440.png",
+      "h1": "香港-亚太边缘入口",
+      "badge": "在线 14 天 3 小时",
+      "details": {
+        "outages": "中断次数 0 次",
+        "duration": "累计中断 0 小时 按小时采样，实际可能更短",
+        "coverage": "采样覆盖 24/24",
+        "lowest": "最低时段 100% 00:00–01:00",
+        "highest": "最高时段 100% 00:00–01:00",
+        "compare": "24h / 7 天 100%·100% 差值 0.0 pp"
+      },
+      "innerBlank": {
+        "overview": 19.13,
+        "availability": 0,
+        "runtime": 0,
+        "billing": 0
+      },
+      "xray": "Xray 运行中",
+      "overview": {
+        "x": 44,
+        "y": 137,
+        "width": 420,
+        "height": 378.72,
+        "bottom": 515.72
+      },
+      "availability": {
+        "x": 480,
+        "y": 137,
+        "width": 916,
+        "height": 378.72,
+        "bottom": 515.72
+      },
+      "runtime": {
+        "x": 44,
+        "y": 531.72,
+        "width": 420,
+        "height": 212.69,
+        "bottom": 744.41
+      },
+      "system": {
+        "x": 333,
+        "y": 583.02,
+        "width": 111,
+        "height": 105.09,
+        "bottom": 688.11
+      },
+      "rings": [
+        {
+          "name": "cpu",
+          "tone": "severe",
+          "value": "97%",
+          "pair": "1 分钟负载 0.44",
+          "hasFill": true,
+          "circle": {
+            "x": 64,
+            "y": 579.72,
+            "width": 76,
+            "height": 76,
+            "bottom": 655.72
+          },
+          "x": 64,
+          "y": 579.72,
+          "width": 76,
+          "height": 111.69,
+          "bottom": 691.41
+        },
+        {
+          "name": "memory",
+          "tone": null,
+          "value": "40%",
+          "pair": "3.2 GB / 8 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 148,
+            "y": 579.72,
+            "width": 76,
+            "height": 76,
+            "bottom": 655.72
+          },
+          "x": 148,
+          "y": 579.72,
+          "width": 76,
+          "height": 111.69,
+          "bottom": 691.41
+        },
+        {
+          "name": "disk",
+          "tone": null,
+          "value": "53%",
+          "pair": "42.6 GB / 80 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 232,
+            "y": 579.72,
+            "width": 76,
+            "height": 76,
+            "bottom": 655.72
+          },
+          "x": 232,
+          "y": 579.72,
+          "width": 76,
+          "height": 111.69,
+          "bottom": 691.41
+        }
+      ],
+      "billing": {
+        "x": 480,
+        "y": 531.72,
+        "width": 916,
+        "height": 212.69,
+        "bottom": 744.41
+      },
+      "footer": null,
+      "chart": {
+        "x": 64,
+        "y": 285,
+        "width": 380,
+        "height": 191.59,
+        "bottom": 476.59
+      },
+      "steps": 24,
+      "missing": [],
+      "zeros": 0,
+      "footerGap": null,
+      "bottomGap": 255.59000000000003,
+      "scrollHeight": 1000,
+      "scrollWidth": 1440,
+      "kb": 122,
+      "runtimeFile": "../status-runtime-cpu/cpu97-dark-1440.png"
+    },
+    {
+      "state": "cpu97",
+      "theme": "dark",
+      "width": 390,
+      "locale": "zh-CN",
+      "file": "cpu97-dark-390.png",
+      "h1": "香港-亚太边缘入口",
+      "badge": "在线 14 天 3 小时",
+      "details": {
+        "outages": "中断次数 0 次",
+        "duration": "累计中断 0 小时 按小时采样，实际可能更短",
+        "coverage": "采样覆盖 24/24",
+        "lowest": "最低时段 100% 00:00–01:00",
+        "highest": "最高时段 100% 00:00–01:00",
+        "compare": "24h / 7 天 100%·100% 差值 0.0 pp"
+      },
+      "innerBlank": {
+        "overview": 0,
+        "availability": 0,
+        "runtime": 0,
+        "billing": 0
+      },
+      "xray": "Xray 运行中",
+      "overview": {
+        "x": 16,
+        "y": 137,
+        "width": 358,
+        "height": 343.89,
+        "bottom": 480.89
+      },
+      "availability": {
+        "x": 16,
+        "y": 496.89,
+        "width": 358,
+        "height": 364.72,
+        "bottom": 861.61
+      },
+      "runtime": {
+        "x": 16,
+        "y": 877.61,
+        "width": 358,
+        "height": 272.91,
+        "bottom": 1150.52
+      },
+      "system": {
+        "x": 32,
+        "y": 1033.45,
+        "width": 326,
+        "height": 68.06,
+        "bottom": 1101.52
+      },
+      "rings": [
+        {
+          "name": "cpu",
+          "tone": "severe",
+          "value": "97%",
+          "pair": "1 分钟负载 0.44",
+          "hasFill": true,
+          "circle": {
+            "x": 48.66,
+            "y": 921.61,
+            "width": 70,
+            "height": 70,
+            "bottom": 991.61
+          },
+          "x": 32,
+          "y": 921.61,
+          "width": 103.33,
+          "height": 90.84,
+          "bottom": 1012.45
+        },
+        {
+          "name": "memory",
+          "tone": null,
+          "value": "40%",
+          "pair": "3.2 GB / 8 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 159.98,
+            "y": 921.61,
+            "width": 70,
+            "height": 70,
+            "bottom": 991.61
+          },
+          "x": 143.33,
+          "y": 921.61,
+          "width": 103.33,
+          "height": 90.84,
+          "bottom": 1012.45
+        },
+        {
+          "name": "disk",
+          "tone": null,
+          "value": "53%",
+          "pair": "42.6 GB / 80 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 271.33,
+            "y": 921.61,
+            "width": 70,
+            "height": 70,
+            "bottom": 991.61
+          },
+          "x": 254.66,
+          "y": 921.61,
+          "width": 103.34,
+          "height": 90.84,
+          "bottom": 1012.45
+        }
+      ],
+      "billing": {
+        "x": 16,
+        "y": 1166.52,
+        "width": 358,
+        "height": 272.97,
+        "bottom": 1439.48
+      },
+      "footer": null,
+      "chart": {
+        "x": 32,
+        "y": 273.3,
+        "width": 326,
+        "height": 191.59,
+        "bottom": 464.89
+      },
+      "steps": 24,
+      "missing": [],
+      "zeros": 0,
+      "footerGap": null,
+      "bottomGap": 15.519999999999982,
+      "scrollHeight": 1455,
+      "scrollWidth": 390,
+      "kb": 106,
+      "runtimeFile": "../status-runtime-cpu/cpu97-dark-390.png"
+    },
+    {
+      "state": "cpu97",
+      "theme": "light",
+      "width": 1440,
+      "locale": "zh-CN",
+      "file": "cpu97-light-1440.png",
+      "h1": "香港-亚太边缘入口",
+      "badge": "在线 14 天 3 小时",
+      "details": {
+        "outages": "中断次数 0 次",
+        "duration": "累计中断 0 小时 按小时采样，实际可能更短",
+        "coverage": "采样覆盖 24/24",
+        "lowest": "最低时段 100% 00:00–01:00",
+        "highest": "最高时段 100% 00:00–01:00",
+        "compare": "24h / 7 天 100%·100% 差值 0.0 pp"
+      },
+      "innerBlank": {
+        "overview": 19.13,
+        "availability": 0,
+        "runtime": 0,
+        "billing": 0
+      },
+      "xray": "Xray 运行中",
+      "overview": {
+        "x": 44,
+        "y": 137,
+        "width": 420,
+        "height": 378.72,
+        "bottom": 515.72
+      },
+      "availability": {
+        "x": 480,
+        "y": 137,
+        "width": 916,
+        "height": 378.72,
+        "bottom": 515.72
+      },
+      "runtime": {
+        "x": 44,
+        "y": 531.72,
+        "width": 420,
+        "height": 212.69,
+        "bottom": 744.41
+      },
+      "system": {
+        "x": 333,
+        "y": 583.02,
+        "width": 111,
+        "height": 105.09,
+        "bottom": 688.11
+      },
+      "rings": [
+        {
+          "name": "cpu",
+          "tone": "severe",
+          "value": "97%",
+          "pair": "1 分钟负载 0.44",
+          "hasFill": true,
+          "circle": {
+            "x": 64,
+            "y": 579.72,
+            "width": 76,
+            "height": 76,
+            "bottom": 655.72
+          },
+          "x": 64,
+          "y": 579.72,
+          "width": 76,
+          "height": 111.69,
+          "bottom": 691.41
+        },
+        {
+          "name": "memory",
+          "tone": null,
+          "value": "40%",
+          "pair": "3.2 GB / 8 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 148,
+            "y": 579.72,
+            "width": 76,
+            "height": 76,
+            "bottom": 655.72
+          },
+          "x": 148,
+          "y": 579.72,
+          "width": 76,
+          "height": 111.69,
+          "bottom": 691.41
+        },
+        {
+          "name": "disk",
+          "tone": null,
+          "value": "53%",
+          "pair": "42.6 GB / 80 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 232,
+            "y": 579.72,
+            "width": 76,
+            "height": 76,
+            "bottom": 655.72
+          },
+          "x": 232,
+          "y": 579.72,
+          "width": 76,
+          "height": 111.69,
+          "bottom": 691.41
+        }
+      ],
+      "billing": {
+        "x": 480,
+        "y": 531.72,
+        "width": 916,
+        "height": 212.69,
+        "bottom": 744.41
+      },
+      "footer": null,
+      "chart": {
+        "x": 64,
+        "y": 285,
+        "width": 380,
+        "height": 191.59,
+        "bottom": 476.59
+      },
+      "steps": 24,
+      "missing": [],
+      "zeros": 0,
+      "footerGap": null,
+      "bottomGap": 255.59000000000003,
+      "scrollHeight": 1000,
+      "scrollWidth": 1440,
+      "kb": 127,
+      "runtimeFile": "../status-runtime-cpu/cpu97-light-1440.png"
+    },
+    {
+      "state": "cpu97",
+      "theme": "light",
+      "width": 390,
+      "locale": "zh-CN",
+      "file": "cpu97-light-390.png",
+      "h1": "香港-亚太边缘入口",
+      "badge": "在线 14 天 3 小时",
+      "details": {
+        "outages": "中断次数 0 次",
+        "duration": "累计中断 0 小时 按小时采样，实际可能更短",
+        "coverage": "采样覆盖 24/24",
+        "lowest": "最低时段 100% 00:00–01:00",
+        "highest": "最高时段 100% 00:00–01:00",
+        "compare": "24h / 7 天 100%·100% 差值 0.0 pp"
+      },
+      "innerBlank": {
+        "overview": 0,
+        "availability": 0,
+        "runtime": 0,
+        "billing": 0
+      },
+      "xray": "Xray 运行中",
+      "overview": {
+        "x": 16,
+        "y": 137,
+        "width": 358,
+        "height": 343.89,
+        "bottom": 480.89
+      },
+      "availability": {
+        "x": 16,
+        "y": 496.89,
+        "width": 358,
+        "height": 364.72,
+        "bottom": 861.61
+      },
+      "runtime": {
+        "x": 16,
+        "y": 877.61,
+        "width": 358,
+        "height": 272.91,
+        "bottom": 1150.52
+      },
+      "system": {
+        "x": 32,
+        "y": 1033.45,
+        "width": 326,
+        "height": 68.06,
+        "bottom": 1101.52
+      },
+      "rings": [
+        {
+          "name": "cpu",
+          "tone": "severe",
+          "value": "97%",
+          "pair": "1 分钟负载 0.44",
+          "hasFill": true,
+          "circle": {
+            "x": 48.66,
+            "y": 921.61,
+            "width": 70,
+            "height": 70,
+            "bottom": 991.61
+          },
+          "x": 32,
+          "y": 921.61,
+          "width": 103.33,
+          "height": 90.84,
+          "bottom": 1012.45
+        },
+        {
+          "name": "memory",
+          "tone": null,
+          "value": "40%",
+          "pair": "3.2 GB / 8 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 159.98,
+            "y": 921.61,
+            "width": 70,
+            "height": 70,
+            "bottom": 991.61
+          },
+          "x": 143.33,
+          "y": 921.61,
+          "width": 103.33,
+          "height": 90.84,
+          "bottom": 1012.45
+        },
+        {
+          "name": "disk",
+          "tone": null,
+          "value": "53%",
+          "pair": "42.6 GB / 80 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 271.33,
+            "y": 921.61,
+            "width": 70,
+            "height": 70,
+            "bottom": 991.61
+          },
+          "x": 254.66,
+          "y": 921.61,
+          "width": 103.34,
+          "height": 90.84,
+          "bottom": 1012.45
+        }
+      ],
+      "billing": {
+        "x": 16,
+        "y": 1166.52,
+        "width": 358,
+        "height": 272.97,
+        "bottom": 1439.48
+      },
+      "footer": null,
+      "chart": {
+        "x": 32,
+        "y": 273.3,
+        "width": 326,
+        "height": 191.59,
+        "bottom": 464.89
+      },
+      "steps": 24,
+      "missing": [],
+      "zeros": 0,
+      "footerGap": null,
+      "bottomGap": 15.519999999999982,
+      "scrollHeight": 1455,
+      "scrollWidth": 390,
+      "kb": 112,
+      "runtimeFile": "../status-runtime-cpu/cpu97-light-390.png"
+    },
+    {
+      "state": "unknown",
+      "theme": "dark",
+      "width": 1440,
+      "locale": "zh-CN",
+      "file": "unknown-dark-1440.png",
+      "h1": "香港-亚太边缘入口",
+      "badge": "在线 14 天 3 小时",
+      "details": {
+        "outages": "中断次数 0 次",
+        "duration": "累计中断 0 小时 按小时采样，实际可能更短",
+        "coverage": "采样覆盖 24/24",
+        "lowest": "最低时段 100% 00:00–01:00",
+        "highest": "最高时段 100% 00:00–01:00",
+        "compare": "24h / 7 天 100%·100% 差值 0.0 pp"
+      },
+      "innerBlank": {
+        "overview": 19.13,
+        "availability": 0,
+        "runtime": 0,
+        "billing": 0
+      },
+      "xray": "Xray 运行中",
+      "overview": {
+        "x": 44,
+        "y": 137,
+        "width": 420,
+        "height": 378.72,
+        "bottom": 515.72
+      },
+      "availability": {
+        "x": 480,
+        "y": 137,
+        "width": 916,
+        "height": 378.72,
+        "bottom": 515.72
+      },
+      "runtime": {
+        "x": 44,
+        "y": 531.72,
+        "width": 420,
+        "height": 212.69,
+        "bottom": 744.41
+      },
+      "system": {
+        "x": 333,
+        "y": 583.02,
+        "width": 111,
+        "height": 105.09,
+        "bottom": 688.11
+      },
+      "rings": [
+        {
+          "name": "cpu",
+          "tone": null,
+          "value": "—",
+          "pair": "1 分钟负载 0.44",
+          "hasFill": false,
+          "circle": {
+            "x": 64,
+            "y": 579.72,
+            "width": 76,
+            "height": 76,
+            "bottom": 655.72
+          },
+          "x": 64,
+          "y": 579.72,
+          "width": 76,
+          "height": 111.69,
+          "bottom": 691.41
+        },
+        {
+          "name": "memory",
+          "tone": null,
+          "value": "40%",
+          "pair": "3.2 GB / 8 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 148,
+            "y": 579.72,
+            "width": 76,
+            "height": 76,
+            "bottom": 655.72
+          },
+          "x": 148,
+          "y": 579.72,
+          "width": 76,
+          "height": 111.69,
+          "bottom": 691.41
+        },
+        {
+          "name": "disk",
+          "tone": null,
+          "value": "53%",
+          "pair": "42.6 GB / 80 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 232,
+            "y": 579.72,
+            "width": 76,
+            "height": 76,
+            "bottom": 655.72
+          },
+          "x": 232,
+          "y": 579.72,
+          "width": 76,
+          "height": 111.69,
+          "bottom": 691.41
+        }
+      ],
+      "billing": {
+        "x": 480,
+        "y": 531.72,
+        "width": 916,
+        "height": 212.69,
+        "bottom": 744.41
+      },
+      "footer": null,
+      "chart": {
+        "x": 64,
+        "y": 285,
+        "width": 380,
+        "height": 191.59,
+        "bottom": 476.59
+      },
+      "steps": 24,
+      "missing": [],
+      "zeros": 0,
+      "footerGap": null,
+      "bottomGap": 255.59000000000003,
+      "scrollHeight": 1000,
+      "scrollWidth": 1440,
+      "kb": 120,
+      "runtimeFile": "../status-runtime-cpu/unknown-dark-1440.png"
+    },
+    {
+      "state": "unknown",
+      "theme": "dark",
+      "width": 390,
+      "locale": "zh-CN",
+      "file": "unknown-dark-390.png",
+      "h1": "香港-亚太边缘入口",
+      "badge": "在线 14 天 3 小时",
+      "details": {
+        "outages": "中断次数 0 次",
+        "duration": "累计中断 0 小时 按小时采样，实际可能更短",
+        "coverage": "采样覆盖 24/24",
+        "lowest": "最低时段 100% 00:00–01:00",
+        "highest": "最高时段 100% 00:00–01:00",
+        "compare": "24h / 7 天 100%·100% 差值 0.0 pp"
+      },
+      "innerBlank": {
+        "overview": 0,
+        "availability": 0,
+        "runtime": 0,
+        "billing": 0
+      },
+      "xray": "Xray 运行中",
+      "overview": {
+        "x": 16,
+        "y": 137,
+        "width": 358,
+        "height": 343.89,
+        "bottom": 480.89
+      },
+      "availability": {
+        "x": 16,
+        "y": 496.89,
+        "width": 358,
+        "height": 364.72,
+        "bottom": 861.61
+      },
+      "runtime": {
+        "x": 16,
+        "y": 877.61,
+        "width": 358,
+        "height": 272.91,
+        "bottom": 1150.52
+      },
+      "system": {
+        "x": 32,
+        "y": 1033.45,
+        "width": 326,
+        "height": 68.06,
+        "bottom": 1101.52
+      },
+      "rings": [
+        {
+          "name": "cpu",
+          "tone": null,
+          "value": "—",
+          "pair": "1 分钟负载 0.44",
+          "hasFill": false,
+          "circle": {
+            "x": 48.66,
+            "y": 921.61,
+            "width": 70,
+            "height": 70,
+            "bottom": 991.61
+          },
+          "x": 32,
+          "y": 921.61,
+          "width": 103.33,
+          "height": 90.84,
+          "bottom": 1012.45
+        },
+        {
+          "name": "memory",
+          "tone": null,
+          "value": "40%",
+          "pair": "3.2 GB / 8 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 159.98,
+            "y": 921.61,
+            "width": 70,
+            "height": 70,
+            "bottom": 991.61
+          },
+          "x": 143.33,
+          "y": 921.61,
+          "width": 103.33,
+          "height": 90.84,
+          "bottom": 1012.45
+        },
+        {
+          "name": "disk",
+          "tone": null,
+          "value": "53%",
+          "pair": "42.6 GB / 80 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 271.33,
+            "y": 921.61,
+            "width": 70,
+            "height": 70,
+            "bottom": 991.61
+          },
+          "x": 254.66,
+          "y": 921.61,
+          "width": 103.34,
+          "height": 90.84,
+          "bottom": 1012.45
+        }
+      ],
+      "billing": {
+        "x": 16,
+        "y": 1166.52,
+        "width": 358,
+        "height": 272.97,
+        "bottom": 1439.48
+      },
+      "footer": null,
+      "chart": {
+        "x": 32,
+        "y": 273.3,
+        "width": 326,
+        "height": 191.59,
+        "bottom": 464.89
+      },
+      "steps": 24,
+      "missing": [],
+      "zeros": 0,
+      "footerGap": null,
+      "bottomGap": 15.519999999999982,
+      "scrollHeight": 1455,
+      "scrollWidth": 390,
+      "kb": 105,
+      "runtimeFile": "../status-runtime-cpu/unknown-dark-390.png"
+    },
+    {
+      "state": "unknown",
+      "theme": "light",
+      "width": 1440,
+      "locale": "zh-CN",
+      "file": "unknown-light-1440.png",
+      "h1": "香港-亚太边缘入口",
+      "badge": "在线 14 天 3 小时",
+      "details": {
+        "outages": "中断次数 0 次",
+        "duration": "累计中断 0 小时 按小时采样，实际可能更短",
+        "coverage": "采样覆盖 24/24",
+        "lowest": "最低时段 100% 00:00–01:00",
+        "highest": "最高时段 100% 00:00–01:00",
+        "compare": "24h / 7 天 100%·100% 差值 0.0 pp"
+      },
+      "innerBlank": {
+        "overview": 19.13,
+        "availability": 0,
+        "runtime": 0,
+        "billing": 0
+      },
+      "xray": "Xray 运行中",
+      "overview": {
+        "x": 44,
+        "y": 137,
+        "width": 420,
+        "height": 378.72,
+        "bottom": 515.72
+      },
+      "availability": {
+        "x": 480,
+        "y": 137,
+        "width": 916,
+        "height": 378.72,
+        "bottom": 515.72
+      },
+      "runtime": {
+        "x": 44,
+        "y": 531.72,
+        "width": 420,
+        "height": 212.69,
+        "bottom": 744.41
+      },
+      "system": {
+        "x": 333,
+        "y": 583.02,
+        "width": 111,
+        "height": 105.09,
+        "bottom": 688.11
+      },
+      "rings": [
+        {
+          "name": "cpu",
+          "tone": null,
+          "value": "—",
+          "pair": "1 分钟负载 0.44",
+          "hasFill": false,
+          "circle": {
+            "x": 64,
+            "y": 579.72,
+            "width": 76,
+            "height": 76,
+            "bottom": 655.72
+          },
+          "x": 64,
+          "y": 579.72,
+          "width": 76,
+          "height": 111.69,
+          "bottom": 691.41
+        },
+        {
+          "name": "memory",
+          "tone": null,
+          "value": "40%",
+          "pair": "3.2 GB / 8 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 148,
+            "y": 579.72,
+            "width": 76,
+            "height": 76,
+            "bottom": 655.72
+          },
+          "x": 148,
+          "y": 579.72,
+          "width": 76,
+          "height": 111.69,
+          "bottom": 691.41
+        },
+        {
+          "name": "disk",
+          "tone": null,
+          "value": "53%",
+          "pair": "42.6 GB / 80 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 232,
+            "y": 579.72,
+            "width": 76,
+            "height": 76,
+            "bottom": 655.72
+          },
+          "x": 232,
+          "y": 579.72,
+          "width": 76,
+          "height": 111.69,
+          "bottom": 691.41
+        }
+      ],
+      "billing": {
+        "x": 480,
+        "y": 531.72,
+        "width": 916,
+        "height": 212.69,
+        "bottom": 744.41
+      },
+      "footer": null,
+      "chart": {
+        "x": 64,
+        "y": 285,
+        "width": 380,
+        "height": 191.59,
+        "bottom": 476.59
+      },
+      "steps": 24,
+      "missing": [],
+      "zeros": 0,
+      "footerGap": null,
+      "bottomGap": 255.59000000000003,
+      "scrollHeight": 1000,
+      "scrollWidth": 1440,
+      "kb": 125,
+      "runtimeFile": "../status-runtime-cpu/unknown-light-1440.png"
+    },
+    {
+      "state": "unknown",
+      "theme": "light",
+      "width": 390,
+      "locale": "zh-CN",
+      "file": "unknown-light-390.png",
+      "h1": "香港-亚太边缘入口",
+      "badge": "在线 14 天 3 小时",
+      "details": {
+        "outages": "中断次数 0 次",
+        "duration": "累计中断 0 小时 按小时采样，实际可能更短",
+        "coverage": "采样覆盖 24/24",
+        "lowest": "最低时段 100% 00:00–01:00",
+        "highest": "最高时段 100% 00:00–01:00",
+        "compare": "24h / 7 天 100%·100% 差值 0.0 pp"
+      },
+      "innerBlank": {
+        "overview": 0,
+        "availability": 0,
+        "runtime": 0,
+        "billing": 0
+      },
+      "xray": "Xray 运行中",
+      "overview": {
+        "x": 16,
+        "y": 137,
+        "width": 358,
+        "height": 343.89,
+        "bottom": 480.89
+      },
+      "availability": {
+        "x": 16,
+        "y": 496.89,
+        "width": 358,
+        "height": 364.72,
+        "bottom": 861.61
+      },
+      "runtime": {
+        "x": 16,
+        "y": 877.61,
+        "width": 358,
+        "height": 272.91,
+        "bottom": 1150.52
+      },
+      "system": {
+        "x": 32,
+        "y": 1033.45,
+        "width": 326,
+        "height": 68.06,
+        "bottom": 1101.52
+      },
+      "rings": [
+        {
+          "name": "cpu",
+          "tone": null,
+          "value": "—",
+          "pair": "1 分钟负载 0.44",
+          "hasFill": false,
+          "circle": {
+            "x": 48.66,
+            "y": 921.61,
+            "width": 70,
+            "height": 70,
+            "bottom": 991.61
+          },
+          "x": 32,
+          "y": 921.61,
+          "width": 103.33,
+          "height": 90.84,
+          "bottom": 1012.45
+        },
+        {
+          "name": "memory",
+          "tone": null,
+          "value": "40%",
+          "pair": "3.2 GB / 8 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 159.98,
+            "y": 921.61,
+            "width": 70,
+            "height": 70,
+            "bottom": 991.61
+          },
+          "x": 143.33,
+          "y": 921.61,
+          "width": 103.33,
+          "height": 90.84,
+          "bottom": 1012.45
+        },
+        {
+          "name": "disk",
+          "tone": null,
+          "value": "53%",
+          "pair": "42.6 GB / 80 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 271.33,
+            "y": 921.61,
+            "width": 70,
+            "height": 70,
+            "bottom": 991.61
+          },
+          "x": 254.66,
+          "y": 921.61,
+          "width": 103.34,
+          "height": 90.84,
+          "bottom": 1012.45
+        }
+      ],
+      "billing": {
+        "x": 16,
+        "y": 1166.52,
+        "width": 358,
+        "height": 272.97,
+        "bottom": 1439.48
+      },
+      "footer": null,
+      "chart": {
+        "x": 32,
+        "y": 273.3,
+        "width": 326,
+        "height": 191.59,
+        "bottom": 464.89
+      },
+      "steps": 24,
+      "missing": [],
+      "zeros": 0,
+      "footerGap": null,
+      "bottomGap": 15.519999999999982,
+      "scrollHeight": 1455,
+      "scrollWidth": 390,
+      "kb": 110,
+      "runtimeFile": "../status-runtime-cpu/unknown-light-390.png"
     },
     {
       "state": "offline",
@@ -637,14 +2189,12 @@
         "outages": "中断次数 2 次",
         "duration": "累计中断 3 小时 按小时采样，实际可能更短",
         "coverage": "采样覆盖 21/24",
-        "lowest": "最低时段 08:00–09:00 0%",
-        "highest": "最高时段 00:00–01:00 100%",
-        "compare": "24h / 7 天 24h 86% · 7 天 98.7% 差值 −12.7 pp",
-        "longest": "最长连续正常 5 小时",
-        "periods": "中断时段 08:00–10:00 · 15:00–16:00"
+        "lowest": "最低时段 0% 08:00–09:00",
+        "highest": "最高时段 100% 00:00–01:00",
+        "compare": "24h / 7 天 86%·98.7% 差值 −12.7 pp"
       },
       "innerBlank": {
-        "overview": 0,
+        "overview": 19.13,
         "availability": 0,
         "runtime": 0,
         "billing": 0
@@ -654,43 +2204,103 @@
         "x": 44,
         "y": 137,
         "width": 420,
-        "height": 472.34,
-        "bottom": 609.34
+        "height": 378.72,
+        "bottom": 515.72
       },
       "availability": {
         "x": 480,
         "y": 137,
         "width": 916,
-        "height": 472.34,
-        "bottom": 609.34
+        "height": 378.72,
+        "bottom": 515.72
       },
       "runtime": {
         "x": 44,
-        "y": 625.34,
+        "y": 531.72,
         "width": 420,
-        "height": 329.56,
-        "bottom": 954.91
+        "height": 212.69,
+        "bottom": 744.41
       },
+      "system": {
+        "x": 333,
+        "y": 583.02,
+        "width": 111,
+        "height": 105.09,
+        "bottom": 688.11
+      },
+      "rings": [
+        {
+          "name": "cpu",
+          "tone": "ok",
+          "value": "45%",
+          "pair": "1 分钟负载 0.44",
+          "hasFill": true,
+          "circle": {
+            "x": 64,
+            "y": 579.72,
+            "width": 76,
+            "height": 76,
+            "bottom": 655.72
+          },
+          "x": 64,
+          "y": 579.72,
+          "width": 76,
+          "height": 111.69,
+          "bottom": 691.41
+        },
+        {
+          "name": "memory",
+          "tone": null,
+          "value": "40%",
+          "pair": "3.2 GB / 8 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 148,
+            "y": 579.72,
+            "width": 76,
+            "height": 76,
+            "bottom": 655.72
+          },
+          "x": 148,
+          "y": 579.72,
+          "width": 76,
+          "height": 111.69,
+          "bottom": 691.41
+        },
+        {
+          "name": "disk",
+          "tone": null,
+          "value": "53%",
+          "pair": "42.6 GB / 80 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 232,
+            "y": 579.72,
+            "width": 76,
+            "height": 76,
+            "bottom": 655.72
+          },
+          "x": 232,
+          "y": 579.72,
+          "width": 76,
+          "height": 111.69,
+          "bottom": 691.41
+        }
+      ],
       "billing": {
         "x": 480,
-        "y": 625.34,
+        "y": 531.72,
         "width": 916,
-        "height": 329.56,
-        "bottom": 954.91
+        "height": 212.69,
+        "bottom": 744.41
       },
-      "footer": {
-        "x": 44,
-        "y": 970.91,
-        "width": 1352,
-        "height": 16,
-        "bottom": 986.91
-      },
+      "footer": null,
       "chart": {
         "x": 64,
-        "y": 333,
+        "y": 285,
         "width": 380,
-        "height": 256.34,
-        "bottom": 589.34
+        "height": 191.59,
+        "bottom": 476.59
       },
       "steps": 21,
       "missing": [
@@ -699,11 +2309,12 @@
         18
       ],
       "zeros": 3,
-      "footerGap": 16,
-      "bottomGap": 16.090000000000032,
-      "scrollHeight": 1003,
+      "footerGap": null,
+      "bottomGap": 255.59000000000003,
+      "scrollHeight": 1000,
       "scrollWidth": 1440,
-      "kb": 120
+      "kb": 122,
+      "runtimeFile": "../status-runtime-cpu/offline-dark-1440.png"
     },
     {
       "state": "offline",
@@ -717,11 +2328,9 @@
         "outages": "中断次数 2 次",
         "duration": "累计中断 3 小时 按小时采样，实际可能更短",
         "coverage": "采样覆盖 21/24",
-        "lowest": "最低时段 08:00–09:00 0%",
-        "highest": "最高时段 00:00–01:00 100%",
-        "compare": "24h / 7 天 24h 86% · 7 天 98.7% 差值 −12.7 pp",
-        "longest": "最长连续正常5 小时",
-        "periods": "中断时段08:00–10:00 · 15:00–16:00"
+        "lowest": "最低时段 0% 08:00–09:00",
+        "highest": "最高时段 100% 00:00–01:00",
+        "compare": "24h / 7 天 86%·98.7% 差值 −12.7 pp"
       },
       "innerBlank": {
         "overview": 0,
@@ -734,43 +2343,103 @@
         "x": 16,
         "y": 137,
         "width": 358,
-        "height": 424.89,
-        "bottom": 561.89
+        "height": 343.89,
+        "bottom": 480.89
       },
       "availability": {
         "x": 16,
-        "y": 577.89,
+        "y": 496.89,
         "width": 358,
-        "height": 276.16,
-        "bottom": 854.05
+        "height": 384.72,
+        "bottom": 881.61
       },
       "runtime": {
         "x": 16,
-        "y": 870.05,
+        "y": 897.61,
         "width": 358,
-        "height": 321.56,
-        "bottom": 1191.61
+        "height": 272.91,
+        "bottom": 1170.52
       },
+      "system": {
+        "x": 32,
+        "y": 1053.45,
+        "width": 326,
+        "height": 68.06,
+        "bottom": 1121.52
+      },
+      "rings": [
+        {
+          "name": "cpu",
+          "tone": "ok",
+          "value": "45%",
+          "pair": "1 分钟负载 0.44",
+          "hasFill": true,
+          "circle": {
+            "x": 48.66,
+            "y": 941.61,
+            "width": 70,
+            "height": 70,
+            "bottom": 1011.61
+          },
+          "x": 32,
+          "y": 941.61,
+          "width": 103.33,
+          "height": 90.84,
+          "bottom": 1032.45
+        },
+        {
+          "name": "memory",
+          "tone": null,
+          "value": "40%",
+          "pair": "3.2 GB / 8 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 159.98,
+            "y": 941.61,
+            "width": 70,
+            "height": 70,
+            "bottom": 1011.61
+          },
+          "x": 143.33,
+          "y": 941.61,
+          "width": 103.33,
+          "height": 90.84,
+          "bottom": 1032.45
+        },
+        {
+          "name": "disk",
+          "tone": null,
+          "value": "53%",
+          "pair": "42.6 GB / 80 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 271.33,
+            "y": 941.61,
+            "width": 70,
+            "height": 70,
+            "bottom": 1011.61
+          },
+          "x": 254.66,
+          "y": 941.61,
+          "width": 103.34,
+          "height": 90.84,
+          "bottom": 1032.45
+        }
+      ],
       "billing": {
         "x": 16,
-        "y": 1207.61,
+        "y": 1186.52,
         "width": 358,
-        "height": 217,
-        "bottom": 1424.61
+        "height": 249.38,
+        "bottom": 1435.89
       },
-      "footer": {
-        "x": 16,
-        "y": 1440.61,
-        "width": 358,
-        "height": 16,
-        "bottom": 1456.61
-      },
+      "footer": null,
       "chart": {
         "x": 32,
-        "y": 310.3,
+        "y": 273.3,
         "width": 326,
-        "height": 235.59,
-        "bottom": 545.89
+        "height": 191.59,
+        "bottom": 464.89
       },
       "steps": 21,
       "missing": [
@@ -779,11 +2448,12 @@
         18
       ],
       "zeros": 3,
-      "footerGap": 16,
-      "bottomGap": 16.3900000000001,
-      "scrollHeight": 1473,
+      "footerGap": null,
+      "bottomGap": 16.1099999999999,
+      "scrollHeight": 1452,
       "scrollWidth": 390,
-      "kb": 96
+      "kb": 106,
+      "runtimeFile": "../status-runtime-cpu/offline-dark-390.png"
     },
     {
       "state": "offline",
@@ -797,14 +2467,12 @@
         "outages": "中断次数 2 次",
         "duration": "累计中断 3 小时 按小时采样，实际可能更短",
         "coverage": "采样覆盖 21/24",
-        "lowest": "最低时段 08:00–09:00 0%",
-        "highest": "最高时段 00:00–01:00 100%",
-        "compare": "24h / 7 天 24h 86% · 7 天 98.7% 差值 −12.7 pp",
-        "longest": "最长连续正常 5 小时",
-        "periods": "中断时段 08:00–10:00 · 15:00–16:00"
+        "lowest": "最低时段 0% 08:00–09:00",
+        "highest": "最高时段 100% 00:00–01:00",
+        "compare": "24h / 7 天 86%·98.7% 差值 −12.7 pp"
       },
       "innerBlank": {
-        "overview": 0,
+        "overview": 19.13,
         "availability": 0,
         "runtime": 0,
         "billing": 0
@@ -814,43 +2482,103 @@
         "x": 44,
         "y": 137,
         "width": 420,
-        "height": 472.34,
-        "bottom": 609.34
+        "height": 378.72,
+        "bottom": 515.72
       },
       "availability": {
         "x": 480,
         "y": 137,
         "width": 916,
-        "height": 472.34,
-        "bottom": 609.34
+        "height": 378.72,
+        "bottom": 515.72
       },
       "runtime": {
         "x": 44,
-        "y": 625.34,
+        "y": 531.72,
         "width": 420,
-        "height": 329.56,
-        "bottom": 954.91
+        "height": 212.69,
+        "bottom": 744.41
       },
+      "system": {
+        "x": 333,
+        "y": 583.02,
+        "width": 111,
+        "height": 105.09,
+        "bottom": 688.11
+      },
+      "rings": [
+        {
+          "name": "cpu",
+          "tone": "ok",
+          "value": "45%",
+          "pair": "1 分钟负载 0.44",
+          "hasFill": true,
+          "circle": {
+            "x": 64,
+            "y": 579.72,
+            "width": 76,
+            "height": 76,
+            "bottom": 655.72
+          },
+          "x": 64,
+          "y": 579.72,
+          "width": 76,
+          "height": 111.69,
+          "bottom": 691.41
+        },
+        {
+          "name": "memory",
+          "tone": null,
+          "value": "40%",
+          "pair": "3.2 GB / 8 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 148,
+            "y": 579.72,
+            "width": 76,
+            "height": 76,
+            "bottom": 655.72
+          },
+          "x": 148,
+          "y": 579.72,
+          "width": 76,
+          "height": 111.69,
+          "bottom": 691.41
+        },
+        {
+          "name": "disk",
+          "tone": null,
+          "value": "53%",
+          "pair": "42.6 GB / 80 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 232,
+            "y": 579.72,
+            "width": 76,
+            "height": 76,
+            "bottom": 655.72
+          },
+          "x": 232,
+          "y": 579.72,
+          "width": 76,
+          "height": 111.69,
+          "bottom": 691.41
+        }
+      ],
       "billing": {
         "x": 480,
-        "y": 625.34,
+        "y": 531.72,
         "width": 916,
-        "height": 329.56,
-        "bottom": 954.91
+        "height": 212.69,
+        "bottom": 744.41
       },
-      "footer": {
-        "x": 44,
-        "y": 970.91,
-        "width": 1352,
-        "height": 16,
-        "bottom": 986.91
-      },
+      "footer": null,
       "chart": {
         "x": 64,
-        "y": 333,
+        "y": 285,
         "width": 380,
-        "height": 256.34,
-        "bottom": 589.34
+        "height": 191.59,
+        "bottom": 476.59
       },
       "steps": 21,
       "missing": [
@@ -859,11 +2587,12 @@
         18
       ],
       "zeros": 3,
-      "footerGap": 16,
-      "bottomGap": 16.090000000000032,
-      "scrollHeight": 1003,
+      "footerGap": null,
+      "bottomGap": 255.59000000000003,
+      "scrollHeight": 1000,
       "scrollWidth": 1440,
-      "kb": 126
+      "kb": 126,
+      "runtimeFile": "../status-runtime-cpu/offline-light-1440.png"
     },
     {
       "state": "offline",
@@ -877,11 +2606,9 @@
         "outages": "中断次数 2 次",
         "duration": "累计中断 3 小时 按小时采样，实际可能更短",
         "coverage": "采样覆盖 21/24",
-        "lowest": "最低时段 08:00–09:00 0%",
-        "highest": "最高时段 00:00–01:00 100%",
-        "compare": "24h / 7 天 24h 86% · 7 天 98.7% 差值 −12.7 pp",
-        "longest": "最长连续正常5 小时",
-        "periods": "中断时段08:00–10:00 · 15:00–16:00"
+        "lowest": "最低时段 0% 08:00–09:00",
+        "highest": "最高时段 100% 00:00–01:00",
+        "compare": "24h / 7 天 86%·98.7% 差值 −12.7 pp"
       },
       "innerBlank": {
         "overview": 0,
@@ -894,43 +2621,103 @@
         "x": 16,
         "y": 137,
         "width": 358,
-        "height": 424.89,
-        "bottom": 561.89
+        "height": 343.89,
+        "bottom": 480.89
       },
       "availability": {
         "x": 16,
-        "y": 577.89,
+        "y": 496.89,
         "width": 358,
-        "height": 276.16,
-        "bottom": 854.05
+        "height": 384.72,
+        "bottom": 881.61
       },
       "runtime": {
         "x": 16,
-        "y": 870.05,
+        "y": 897.61,
         "width": 358,
-        "height": 321.56,
-        "bottom": 1191.61
+        "height": 272.91,
+        "bottom": 1170.52
       },
+      "system": {
+        "x": 32,
+        "y": 1053.45,
+        "width": 326,
+        "height": 68.06,
+        "bottom": 1121.52
+      },
+      "rings": [
+        {
+          "name": "cpu",
+          "tone": "ok",
+          "value": "45%",
+          "pair": "1 分钟负载 0.44",
+          "hasFill": true,
+          "circle": {
+            "x": 48.66,
+            "y": 941.61,
+            "width": 70,
+            "height": 70,
+            "bottom": 1011.61
+          },
+          "x": 32,
+          "y": 941.61,
+          "width": 103.33,
+          "height": 90.84,
+          "bottom": 1032.45
+        },
+        {
+          "name": "memory",
+          "tone": null,
+          "value": "40%",
+          "pair": "3.2 GB / 8 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 159.98,
+            "y": 941.61,
+            "width": 70,
+            "height": 70,
+            "bottom": 1011.61
+          },
+          "x": 143.33,
+          "y": 941.61,
+          "width": 103.33,
+          "height": 90.84,
+          "bottom": 1032.45
+        },
+        {
+          "name": "disk",
+          "tone": null,
+          "value": "53%",
+          "pair": "42.6 GB / 80 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 271.33,
+            "y": 941.61,
+            "width": 70,
+            "height": 70,
+            "bottom": 1011.61
+          },
+          "x": 254.66,
+          "y": 941.61,
+          "width": 103.34,
+          "height": 90.84,
+          "bottom": 1032.45
+        }
+      ],
       "billing": {
         "x": 16,
-        "y": 1207.61,
+        "y": 1186.52,
         "width": 358,
-        "height": 217,
-        "bottom": 1424.61
+        "height": 249.38,
+        "bottom": 1435.89
       },
-      "footer": {
-        "x": 16,
-        "y": 1440.61,
-        "width": 358,
-        "height": 16,
-        "bottom": 1456.61
-      },
+      "footer": null,
       "chart": {
         "x": 32,
-        "y": 310.3,
+        "y": 273.3,
         "width": 326,
-        "height": 235.59,
-        "bottom": 545.89
+        "height": 191.59,
+        "bottom": 464.89
       },
       "steps": 21,
       "missing": [
@@ -939,11 +2726,12 @@
         18
       ],
       "zeros": 3,
-      "footerGap": 16,
-      "bottomGap": 16.3900000000001,
-      "scrollHeight": 1473,
+      "footerGap": null,
+      "bottomGap": 16.1099999999999,
+      "scrollHeight": 1452,
       "scrollWidth": 390,
-      "kb": 102
+      "kb": 112,
+      "runtimeFile": "../status-runtime-cpu/offline-light-390.png"
     },
     {
       "state": "nodata",
@@ -957,14 +2745,12 @@
         "outages": "中断次数 —",
         "duration": "累计中断 —",
         "coverage": "采样覆盖 —",
-        "lowest": "最低时段 —",
-        "highest": "最高时段 —",
-        "compare": "24h / 7 天 24h — · 7 天 — 差值 —",
-        "longest": "最长连续正常 —",
-        "periods": "中断时段 —"
+        "lowest": "最低时段 — —",
+        "highest": "最高时段 — —",
+        "compare": "24h / 7 天 —·— 差值 —"
       },
       "innerBlank": {
-        "overview": 0,
+        "overview": 1.28,
         "availability": 0,
         "runtime": 0,
         "billing": 0
@@ -974,43 +2760,103 @@
         "x": 44,
         "y": 137,
         "width": 420,
-        "height": 462.34,
-        "bottom": 599.34
+        "height": 360.88,
+        "bottom": 497.88
       },
       "availability": {
         "x": 480,
         "y": 137,
         "width": 916,
-        "height": 462.34,
-        "bottom": 599.34
+        "height": 360.88,
+        "bottom": 497.88
       },
       "runtime": {
         "x": 44,
-        "y": 615.34,
+        "y": 513.88,
         "width": 420,
-        "height": 336.66,
-        "bottom": 952
+        "height": 206.09,
+        "bottom": 719.97
       },
+      "system": {
+        "x": 333,
+        "y": 561.88,
+        "width": 111,
+        "height": 105.09,
+        "bottom": 666.97
+      },
+      "rings": [
+        {
+          "name": "cpu",
+          "tone": null,
+          "value": "—",
+          "pair": "—",
+          "hasFill": false,
+          "circle": {
+            "x": 64,
+            "y": 561.88,
+            "width": 76,
+            "height": 76,
+            "bottom": 637.88
+          },
+          "x": 64,
+          "y": 561.88,
+          "width": 76,
+          "height": 105.09,
+          "bottom": 666.97
+        },
+        {
+          "name": "memory",
+          "tone": null,
+          "value": "—",
+          "pair": "未上报",
+          "hasFill": false,
+          "circle": {
+            "x": 148,
+            "y": 561.88,
+            "width": 76,
+            "height": 76,
+            "bottom": 637.88
+          },
+          "x": 148,
+          "y": 561.88,
+          "width": 76,
+          "height": 105.09,
+          "bottom": 666.97
+        },
+        {
+          "name": "disk",
+          "tone": null,
+          "value": "—",
+          "pair": "未上报",
+          "hasFill": false,
+          "circle": {
+            "x": 232,
+            "y": 561.88,
+            "width": 76,
+            "height": 76,
+            "bottom": 637.88
+          },
+          "x": 232,
+          "y": 561.88,
+          "width": 76,
+          "height": 105.09,
+          "bottom": 666.97
+        }
+      ],
       "billing": {
         "x": 480,
-        "y": 615.34,
+        "y": 513.88,
         "width": 916,
-        "height": 336.66,
-        "bottom": 952
+        "height": 206.09,
+        "bottom": 719.97
       },
-      "footer": {
-        "x": 44,
-        "y": 968,
-        "width": 1352,
-        "height": 16,
-        "bottom": 984
-      },
+      "footer": null,
       "chart": {
         "x": 64,
-        "y": 303,
+        "y": 285,
         "width": 380,
-        "height": 276.34,
-        "bottom": 579.34
+        "height": 191.59,
+        "bottom": 476.59
       },
       "steps": 0,
       "missing": [
@@ -1040,11 +2886,12 @@
         23
       ],
       "zeros": 0,
-      "footerGap": 16,
-      "bottomGap": 16,
+      "footerGap": null,
+      "bottomGap": 280.03,
       "scrollHeight": 1000,
       "scrollWidth": 1440,
-      "kb": 83
+      "kb": 80,
+      "runtimeFile": "../status-runtime-cpu/nodata-dark-1440.png"
     },
     {
       "state": "nodata",
@@ -1058,11 +2905,9 @@
         "outages": "中断次数 —",
         "duration": "累计中断 —",
         "coverage": "采样覆盖 —",
-        "lowest": "最低时段 —",
-        "highest": "最高时段 —",
-        "compare": "24h / 7 天 24h — · 7 天 — 差值 —",
-        "longest": "最长连续正常—",
-        "periods": "中断时段—"
+        "lowest": "最低时段 — —",
+        "highest": "最高时段 — —",
+        "compare": "24h / 7 天 —·— 差值 —"
       },
       "innerBlank": {
         "overview": 0,
@@ -1075,43 +2920,103 @@
         "x": 16,
         "y": 137,
         "width": 358,
-        "height": 410.89,
-        "bottom": 547.89
+        "height": 342.89,
+        "bottom": 479.89
       },
       "availability": {
         "x": 16,
-        "y": 563.89,
+        "y": 495.89,
         "width": 358,
-        "height": 259.06,
-        "bottom": 822.95
+        "height": 346.88,
+        "bottom": 842.77
       },
       "runtime": {
         "x": 16,
-        "y": 838.95,
+        "y": 858.77,
         "width": 358,
-        "height": 321.56,
-        "bottom": 1160.52
+        "height": 272.91,
+        "bottom": 1131.67
       },
+      "system": {
+        "x": 32,
+        "y": 1014.61,
+        "width": 326,
+        "height": 68.06,
+        "bottom": 1082.67
+      },
+      "rings": [
+        {
+          "name": "cpu",
+          "tone": null,
+          "value": "—",
+          "pair": "—",
+          "hasFill": false,
+          "circle": {
+            "x": 48.66,
+            "y": 902.77,
+            "width": 70,
+            "height": 70,
+            "bottom": 972.77
+          },
+          "x": 32,
+          "y": 902.77,
+          "width": 103.33,
+          "height": 90.84,
+          "bottom": 993.61
+        },
+        {
+          "name": "memory",
+          "tone": null,
+          "value": "—",
+          "pair": "未上报",
+          "hasFill": false,
+          "circle": {
+            "x": 159.98,
+            "y": 902.77,
+            "width": 70,
+            "height": 70,
+            "bottom": 972.77
+          },
+          "x": 143.33,
+          "y": 902.77,
+          "width": 103.33,
+          "height": 90.84,
+          "bottom": 993.61
+        },
+        {
+          "name": "disk",
+          "tone": null,
+          "value": "—",
+          "pair": "未上报",
+          "hasFill": false,
+          "circle": {
+            "x": 271.33,
+            "y": 902.77,
+            "width": 70,
+            "height": 70,
+            "bottom": 972.77
+          },
+          "x": 254.66,
+          "y": 902.77,
+          "width": 103.34,
+          "height": 90.84,
+          "bottom": 993.61
+        }
+      ],
       "billing": {
         "x": 16,
-        "y": 1176.52,
+        "y": 1147.67,
         "width": 358,
-        "height": 130,
-        "bottom": 1306.52
+        "height": 114.59,
+        "bottom": 1262.27
       },
-      "footer": {
-        "x": 16,
-        "y": 1322.52,
-        "width": 358,
-        "height": 16,
-        "bottom": 1338.52
-      },
+      "footer": null,
       "chart": {
         "x": 32,
-        "y": 296.3,
+        "y": 272.3,
         "width": 326,
-        "height": 235.59,
-        "bottom": 531.89
+        "height": 191.59,
+        "bottom": 463.89
       },
       "steps": 0,
       "missing": [
@@ -1141,11 +3046,12 @@
         23
       ],
       "zeros": 0,
-      "footerGap": 16,
-      "bottomGap": 16.480000000000018,
-      "scrollHeight": 1355,
+      "footerGap": null,
+      "bottomGap": 15.730000000000018,
+      "scrollHeight": 1278,
       "scrollWidth": 390,
-      "kb": 66
+      "kb": 67,
+      "runtimeFile": "../status-runtime-cpu/nodata-dark-390.png"
     },
     {
       "state": "nodata",
@@ -1159,14 +3065,12 @@
         "outages": "中断次数 —",
         "duration": "累计中断 —",
         "coverage": "采样覆盖 —",
-        "lowest": "最低时段 —",
-        "highest": "最高时段 —",
-        "compare": "24h / 7 天 24h — · 7 天 — 差值 —",
-        "longest": "最长连续正常 —",
-        "periods": "中断时段 —"
+        "lowest": "最低时段 — —",
+        "highest": "最高时段 — —",
+        "compare": "24h / 7 天 —·— 差值 —"
       },
       "innerBlank": {
-        "overview": 0,
+        "overview": 1.28,
         "availability": 0,
         "runtime": 0,
         "billing": 0
@@ -1176,43 +3080,103 @@
         "x": 44,
         "y": 137,
         "width": 420,
-        "height": 462.34,
-        "bottom": 599.34
+        "height": 360.88,
+        "bottom": 497.88
       },
       "availability": {
         "x": 480,
         "y": 137,
         "width": 916,
-        "height": 462.34,
-        "bottom": 599.34
+        "height": 360.88,
+        "bottom": 497.88
       },
       "runtime": {
         "x": 44,
-        "y": 615.34,
+        "y": 513.88,
         "width": 420,
-        "height": 336.66,
-        "bottom": 952
+        "height": 206.09,
+        "bottom": 719.97
       },
+      "system": {
+        "x": 333,
+        "y": 561.88,
+        "width": 111,
+        "height": 105.09,
+        "bottom": 666.97
+      },
+      "rings": [
+        {
+          "name": "cpu",
+          "tone": null,
+          "value": "—",
+          "pair": "—",
+          "hasFill": false,
+          "circle": {
+            "x": 64,
+            "y": 561.88,
+            "width": 76,
+            "height": 76,
+            "bottom": 637.88
+          },
+          "x": 64,
+          "y": 561.88,
+          "width": 76,
+          "height": 105.09,
+          "bottom": 666.97
+        },
+        {
+          "name": "memory",
+          "tone": null,
+          "value": "—",
+          "pair": "未上报",
+          "hasFill": false,
+          "circle": {
+            "x": 148,
+            "y": 561.88,
+            "width": 76,
+            "height": 76,
+            "bottom": 637.88
+          },
+          "x": 148,
+          "y": 561.88,
+          "width": 76,
+          "height": 105.09,
+          "bottom": 666.97
+        },
+        {
+          "name": "disk",
+          "tone": null,
+          "value": "—",
+          "pair": "未上报",
+          "hasFill": false,
+          "circle": {
+            "x": 232,
+            "y": 561.88,
+            "width": 76,
+            "height": 76,
+            "bottom": 637.88
+          },
+          "x": 232,
+          "y": 561.88,
+          "width": 76,
+          "height": 105.09,
+          "bottom": 666.97
+        }
+      ],
       "billing": {
         "x": 480,
-        "y": 615.34,
+        "y": 513.88,
         "width": 916,
-        "height": 336.66,
-        "bottom": 952
+        "height": 206.09,
+        "bottom": 719.97
       },
-      "footer": {
-        "x": 44,
-        "y": 968,
-        "width": 1352,
-        "height": 16,
-        "bottom": 984
-      },
+      "footer": null,
       "chart": {
         "x": 64,
-        "y": 303,
+        "y": 285,
         "width": 380,
-        "height": 276.34,
-        "bottom": 579.34
+        "height": 191.59,
+        "bottom": 476.59
       },
       "steps": 0,
       "missing": [
@@ -1242,11 +3206,12 @@
         23
       ],
       "zeros": 0,
-      "footerGap": 16,
-      "bottomGap": 16,
+      "footerGap": null,
+      "bottomGap": 280.03,
       "scrollHeight": 1000,
       "scrollWidth": 1440,
-      "kb": 86
+      "kb": 83,
+      "runtimeFile": "../status-runtime-cpu/nodata-light-1440.png"
     },
     {
       "state": "nodata",
@@ -1260,11 +3225,9 @@
         "outages": "中断次数 —",
         "duration": "累计中断 —",
         "coverage": "采样覆盖 —",
-        "lowest": "最低时段 —",
-        "highest": "最高时段 —",
-        "compare": "24h / 7 天 24h — · 7 天 — 差值 —",
-        "longest": "最长连续正常—",
-        "periods": "中断时段—"
+        "lowest": "最低时段 — —",
+        "highest": "最高时段 — —",
+        "compare": "24h / 7 天 —·— 差值 —"
       },
       "innerBlank": {
         "overview": 0,
@@ -1277,43 +3240,103 @@
         "x": 16,
         "y": 137,
         "width": 358,
-        "height": 410.89,
-        "bottom": 547.89
+        "height": 342.89,
+        "bottom": 479.89
       },
       "availability": {
         "x": 16,
-        "y": 563.89,
+        "y": 495.89,
         "width": 358,
-        "height": 259.06,
-        "bottom": 822.95
+        "height": 346.88,
+        "bottom": 842.77
       },
       "runtime": {
         "x": 16,
-        "y": 838.95,
+        "y": 858.77,
         "width": 358,
-        "height": 321.56,
-        "bottom": 1160.52
+        "height": 272.91,
+        "bottom": 1131.67
       },
+      "system": {
+        "x": 32,
+        "y": 1014.61,
+        "width": 326,
+        "height": 68.06,
+        "bottom": 1082.67
+      },
+      "rings": [
+        {
+          "name": "cpu",
+          "tone": null,
+          "value": "—",
+          "pair": "—",
+          "hasFill": false,
+          "circle": {
+            "x": 48.66,
+            "y": 902.77,
+            "width": 70,
+            "height": 70,
+            "bottom": 972.77
+          },
+          "x": 32,
+          "y": 902.77,
+          "width": 103.33,
+          "height": 90.84,
+          "bottom": 993.61
+        },
+        {
+          "name": "memory",
+          "tone": null,
+          "value": "—",
+          "pair": "未上报",
+          "hasFill": false,
+          "circle": {
+            "x": 159.98,
+            "y": 902.77,
+            "width": 70,
+            "height": 70,
+            "bottom": 972.77
+          },
+          "x": 143.33,
+          "y": 902.77,
+          "width": 103.33,
+          "height": 90.84,
+          "bottom": 993.61
+        },
+        {
+          "name": "disk",
+          "tone": null,
+          "value": "—",
+          "pair": "未上报",
+          "hasFill": false,
+          "circle": {
+            "x": 271.33,
+            "y": 902.77,
+            "width": 70,
+            "height": 70,
+            "bottom": 972.77
+          },
+          "x": 254.66,
+          "y": 902.77,
+          "width": 103.34,
+          "height": 90.84,
+          "bottom": 993.61
+        }
+      ],
       "billing": {
         "x": 16,
-        "y": 1176.52,
+        "y": 1147.67,
         "width": 358,
-        "height": 130,
-        "bottom": 1306.52
+        "height": 114.59,
+        "bottom": 1262.27
       },
-      "footer": {
-        "x": 16,
-        "y": 1322.52,
-        "width": 358,
-        "height": 16,
-        "bottom": 1338.52
-      },
+      "footer": null,
       "chart": {
         "x": 32,
-        "y": 296.3,
+        "y": 272.3,
         "width": 326,
-        "height": 235.59,
-        "bottom": 531.89
+        "height": 191.59,
+        "bottom": 463.89
       },
       "steps": 0,
       "missing": [
@@ -1343,11 +3366,12 @@
         23
       ],
       "zeros": 0,
-      "footerGap": 16,
-      "bottomGap": 16.480000000000018,
-      "scrollHeight": 1355,
+      "footerGap": null,
+      "bottomGap": 15.730000000000018,
+      "scrollHeight": 1278,
       "scrollWidth": 390,
-      "kb": 71
+      "kb": 72,
+      "runtimeFile": "../status-runtime-cpu/nodata-light-390.png"
     },
     {
       "state": "notfound",
@@ -1368,6 +3392,8 @@
       "overview": null,
       "availability": null,
       "runtime": null,
+      "system": null,
+      "rings": [],
       "billing": null,
       "footer": null,
       "chart": null,
@@ -1378,7 +3404,8 @@
       "bottomGap": null,
       "scrollHeight": 1000,
       "scrollWidth": 1440,
-      "kb": 26
+      "kb": 26,
+      "runtimeFile": null
     },
     {
       "state": "notfound",
@@ -1399,6 +3426,8 @@
       "overview": null,
       "availability": null,
       "runtime": null,
+      "system": null,
+      "rings": [],
       "billing": null,
       "footer": null,
       "chart": null,
@@ -1409,7 +3438,8 @@
       "bottomGap": null,
       "scrollHeight": 844,
       "scrollWidth": 390,
-      "kb": 18
+      "kb": 17,
+      "runtimeFile": null
     },
     {
       "state": "notfound",
@@ -1430,6 +3460,8 @@
       "overview": null,
       "availability": null,
       "runtime": null,
+      "system": null,
+      "rings": [],
       "billing": null,
       "footer": null,
       "chart": null,
@@ -1440,7 +3472,8 @@
       "bottomGap": null,
       "scrollHeight": 1000,
       "scrollWidth": 1440,
-      "kb": 28
+      "kb": 27,
+      "runtimeFile": null
     },
     {
       "state": "notfound",
@@ -1461,6 +3494,8 @@
       "overview": null,
       "availability": null,
       "runtime": null,
+      "system": null,
+      "rings": [],
       "billing": null,
       "footer": null,
       "chart": null,
@@ -1471,7 +3506,8 @@
       "bottomGap": null,
       "scrollHeight": 844,
       "scrollWidth": 390,
-      "kb": 19
+      "kb": 18,
+      "runtimeFile": null
     },
     {
       "state": "error",
@@ -1492,6 +3528,8 @@
       "overview": null,
       "availability": null,
       "runtime": null,
+      "system": null,
+      "rings": [],
       "billing": null,
       "footer": null,
       "chart": null,
@@ -1502,7 +3540,8 @@
       "bottomGap": null,
       "scrollHeight": 1000,
       "scrollWidth": 1440,
-      "kb": 29
+      "kb": 28,
+      "runtimeFile": null
     },
     {
       "state": "error",
@@ -1523,6 +3562,8 @@
       "overview": null,
       "availability": null,
       "runtime": null,
+      "system": null,
+      "rings": [],
       "billing": null,
       "footer": null,
       "chart": null,
@@ -1533,7 +3574,8 @@
       "bottomGap": null,
       "scrollHeight": 844,
       "scrollWidth": 390,
-      "kb": 21
+      "kb": 20,
+      "runtimeFile": null
     },
     {
       "state": "error",
@@ -1554,6 +3596,8 @@
       "overview": null,
       "availability": null,
       "runtime": null,
+      "system": null,
+      "rings": [],
       "billing": null,
       "footer": null,
       "chart": null,
@@ -1564,7 +3608,8 @@
       "bottomGap": null,
       "scrollHeight": 1000,
       "scrollWidth": 1440,
-      "kb": 30
+      "kb": 29,
+      "runtimeFile": null
     },
     {
       "state": "error",
@@ -1585,6 +3630,8 @@
       "overview": null,
       "availability": null,
       "runtime": null,
+      "system": null,
+      "rings": [],
       "billing": null,
       "footer": null,
       "chart": null,
@@ -1595,7 +3642,8 @@
       "bottomGap": null,
       "scrollHeight": 844,
       "scrollWidth": 390,
-      "kb": 23
+      "kb": 21,
+      "runtimeFile": null
     },
     {
       "state": "disabled",
@@ -1616,6 +3664,8 @@
       "overview": null,
       "availability": null,
       "runtime": null,
+      "system": null,
+      "rings": [],
       "billing": null,
       "footer": null,
       "chart": null,
@@ -1626,7 +3676,8 @@
       "bottomGap": null,
       "scrollHeight": 1000,
       "scrollWidth": 1440,
-      "kb": 26
+      "kb": 25,
+      "runtimeFile": null
     },
     {
       "state": "disabled",
@@ -1647,6 +3698,8 @@
       "overview": null,
       "availability": null,
       "runtime": null,
+      "system": null,
+      "rings": [],
       "billing": null,
       "footer": null,
       "chart": null,
@@ -1657,7 +3710,8 @@
       "bottomGap": null,
       "scrollHeight": 844,
       "scrollWidth": 390,
-      "kb": 19
+      "kb": 18,
+      "runtimeFile": null
     },
     {
       "state": "disabled",
@@ -1678,6 +3732,8 @@
       "overview": null,
       "availability": null,
       "runtime": null,
+      "system": null,
+      "rings": [],
       "billing": null,
       "footer": null,
       "chart": null,
@@ -1688,7 +3744,8 @@
       "bottomGap": null,
       "scrollHeight": 1000,
       "scrollWidth": 1440,
-      "kb": 28
+      "kb": 26,
+      "runtimeFile": null
     },
     {
       "state": "disabled",
@@ -1709,6 +3766,8 @@
       "overview": null,
       "availability": null,
       "runtime": null,
+      "system": null,
+      "rings": [],
       "billing": null,
       "footer": null,
       "chart": null,
@@ -1719,7 +3778,8 @@
       "bottomGap": null,
       "scrollHeight": 844,
       "scrollWidth": 390,
-      "kb": 21
+      "kb": 19,
+      "runtimeFile": null
     },
     {
       "state": "healthy",
@@ -1733,14 +3793,12 @@
         "outages": "Outages 0 outages",
         "duration": "Total outage 0 h Hourly samples; actual outage may be shorter",
         "coverage": "Sample coverage 24/24",
-        "lowest": "Lowest hour 00:00–01:00 100%",
-        "highest": "Highest hour 00:00–01:00 100%",
-        "compare": "24h / 7d 24h 100% · 7d 100% Difference 0.0 pp",
-        "longest": "Longest normal run 24 h",
-        "periods": "Outage periods None"
+        "lowest": "Lowest hour 100% 00:00–01:00",
+        "highest": "Highest hour 100% 00:00–01:00",
+        "compare": "24h / 7d 100%·100% Difference 0.0 pp"
       },
       "innerBlank": {
-        "overview": 0,
+        "overview": 19.13,
         "availability": 0,
         "runtime": 0,
         "billing": 0
@@ -1750,52 +3808,113 @@
         "x": 44,
         "y": 137,
         "width": 420,
-        "height": 472.34,
-        "bottom": 609.34
+        "height": 378.72,
+        "bottom": 515.72
       },
       "availability": {
         "x": 480,
         "y": 137,
         "width": 916,
-        "height": 472.34,
-        "bottom": 609.34
+        "height": 378.72,
+        "bottom": 515.72
       },
       "runtime": {
         "x": 44,
-        "y": 625.34,
+        "y": 531.72,
         "width": 420,
-        "height": 329.56,
-        "bottom": 954.91
+        "height": 212.69,
+        "bottom": 744.41
       },
+      "system": {
+        "x": 333,
+        "y": 583.02,
+        "width": 111,
+        "height": 105.09,
+        "bottom": 688.11
+      },
+      "rings": [
+        {
+          "name": "cpu",
+          "tone": "ok",
+          "value": "45%",
+          "pair": "1-min load 0.44",
+          "hasFill": true,
+          "circle": {
+            "x": 64,
+            "y": 579.72,
+            "width": 76,
+            "height": 76,
+            "bottom": 655.72
+          },
+          "x": 64,
+          "y": 579.72,
+          "width": 76,
+          "height": 111.69,
+          "bottom": 691.41
+        },
+        {
+          "name": "memory",
+          "tone": null,
+          "value": "40%",
+          "pair": "3.2 GB / 8 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 148,
+            "y": 579.72,
+            "width": 76,
+            "height": 76,
+            "bottom": 655.72
+          },
+          "x": 148,
+          "y": 579.72,
+          "width": 76,
+          "height": 111.69,
+          "bottom": 691.41
+        },
+        {
+          "name": "disk",
+          "tone": null,
+          "value": "53%",
+          "pair": "42.6 GB / 80 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 232,
+            "y": 579.72,
+            "width": 76,
+            "height": 76,
+            "bottom": 655.72
+          },
+          "x": 232,
+          "y": 579.72,
+          "width": 76,
+          "height": 111.69,
+          "bottom": 691.41
+        }
+      ],
       "billing": {
         "x": 480,
-        "y": 625.34,
+        "y": 531.72,
         "width": 916,
-        "height": 329.56,
-        "bottom": 954.91
+        "height": 212.69,
+        "bottom": 744.41
       },
-      "footer": {
-        "x": 44,
-        "y": 970.91,
-        "width": 1352,
-        "height": 16,
-        "bottom": 986.91
-      },
+      "footer": null,
       "chart": {
         "x": 64,
-        "y": 333,
+        "y": 285,
         "width": 380,
-        "height": 256.34,
-        "bottom": 589.34
+        "height": 191.59,
+        "bottom": 476.59
       },
       "steps": 24,
       "missing": [],
       "zeros": 0,
-      "footerGap": 16,
-      "bottomGap": 16.090000000000032,
-      "scrollHeight": 1003,
+      "footerGap": null,
+      "bottomGap": 255.59000000000003,
+      "scrollHeight": 1000,
       "scrollWidth": 1440,
-      "kb": 116
+      "kb": 118,
+      "runtimeFile": "../status-runtime-cpu/healthy-dark-1440-en.png"
     },
     {
       "state": "loading",
@@ -1807,7 +3926,7 @@
         "scrollWidth": 1440,
         "clientWidth": 1440
       },
-      "kb": 18
+      "kb": 17
     },
     {
       "state": "xray",
@@ -1821,14 +3940,12 @@
         "outages": "中断次数 0 次",
         "duration": "累计中断 0 小时 按小时采样，实际可能更短",
         "coverage": "采样覆盖 24/24",
-        "lowest": "最低时段 00:00–01:00 100%",
-        "highest": "最高时段 00:00–01:00 100%",
-        "compare": "24h / 7 天 24h 100% · 7 天 100% 差值 0.0 pp",
-        "longest": "最长连续正常 24 小时",
-        "periods": "中断时段 无中断"
+        "lowest": "最低时段 100% 00:00–01:00",
+        "highest": "最高时段 100% 00:00–01:00",
+        "compare": "24h / 7 天 100%·100% 差值 0.0 pp"
       },
       "innerBlank": {
-        "overview": 0,
+        "overview": 19.13,
         "availability": 0,
         "runtime": 0,
         "billing": 0
@@ -1838,52 +3955,113 @@
         "x": 44,
         "y": 137,
         "width": 420,
-        "height": 472.34,
-        "bottom": 609.34
+        "height": 378.72,
+        "bottom": 515.72
       },
       "availability": {
         "x": 480,
         "y": 137,
         "width": 916,
-        "height": 472.34,
-        "bottom": 609.34
+        "height": 378.72,
+        "bottom": 515.72
       },
       "runtime": {
         "x": 44,
-        "y": 625.34,
+        "y": 531.72,
         "width": 420,
-        "height": 329.56,
-        "bottom": 954.91
+        "height": 212.69,
+        "bottom": 744.41
       },
+      "system": {
+        "x": 333,
+        "y": 583.02,
+        "width": 111,
+        "height": 105.09,
+        "bottom": 688.11
+      },
+      "rings": [
+        {
+          "name": "cpu",
+          "tone": "ok",
+          "value": "45%",
+          "pair": "1 分钟负载 0.44",
+          "hasFill": true,
+          "circle": {
+            "x": 64,
+            "y": 579.72,
+            "width": 76,
+            "height": 76,
+            "bottom": 655.72
+          },
+          "x": 64,
+          "y": 579.72,
+          "width": 76,
+          "height": 111.69,
+          "bottom": 691.41
+        },
+        {
+          "name": "memory",
+          "tone": null,
+          "value": "40%",
+          "pair": "3.2 GB / 8 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 148,
+            "y": 579.72,
+            "width": 76,
+            "height": 76,
+            "bottom": 655.72
+          },
+          "x": 148,
+          "y": 579.72,
+          "width": 76,
+          "height": 111.69,
+          "bottom": 691.41
+        },
+        {
+          "name": "disk",
+          "tone": null,
+          "value": "53%",
+          "pair": "42.6 GB / 80 GB",
+          "hasFill": true,
+          "circle": {
+            "x": 232,
+            "y": 579.72,
+            "width": 76,
+            "height": 76,
+            "bottom": 655.72
+          },
+          "x": 232,
+          "y": 579.72,
+          "width": 76,
+          "height": 111.69,
+          "bottom": 691.41
+        }
+      ],
       "billing": {
         "x": 480,
-        "y": 625.34,
+        "y": 531.72,
         "width": 916,
-        "height": 329.56,
-        "bottom": 954.91
+        "height": 212.69,
+        "bottom": 744.41
       },
-      "footer": {
-        "x": 44,
-        "y": 970.91,
-        "width": 1352,
-        "height": 16,
-        "bottom": 986.91
-      },
+      "footer": null,
       "chart": {
         "x": 64,
-        "y": 333,
+        "y": 285,
         "width": 380,
-        "height": 256.34,
-        "bottom": 589.34
+        "height": 191.59,
+        "bottom": 476.59
       },
       "steps": 24,
       "missing": [],
       "zeros": 0,
-      "footerGap": 16,
-      "bottomGap": 16.090000000000032,
-      "scrollHeight": 1003,
+      "footerGap": null,
+      "bottomGap": 255.59000000000003,
+      "scrollHeight": 1000,
       "scrollWidth": 1440,
-      "kb": 117
+      "kb": 120,
+      "runtimeFile": "../status-runtime-cpu/xray-dark-1440.png"
     }
   ],
   "interactions": {
@@ -1908,7 +4086,7 @@
     },
     "listScreenshot": "list-entry-dark-1440.png",
     "errorLastSuccess": {
-      "text": "上次成功 14:25:18",
+      "text": "上次成功 08:50:58",
       "file": "error-last-success-dark-1440.png"
     },
     "touch": {
