@@ -9,6 +9,7 @@ import type {
 import { ApiError, parseErrorEnvelope, parseJsonBody } from "@/lib/apiError";
 import { restorePath } from "@/lib/backup";
 import type { ChainStrategy } from "@/lib/chains";
+import { serverMetricsPath, type MetricRange } from "@/lib/serverTrend";
 import type { UpdatesResponse } from "@/lib/updates";
 
 export { ApiError } from "@/lib/apiError";
@@ -674,6 +675,30 @@ export interface ServerApplyPartial {
   effective: string[];
   effective_count: number;
   total: number;
+}
+
+/**
+ * `GET /api/v1/servers/{id}/metrics?range=…` 的管理端历史指标。
+ *
+ * `t` 与十条数值数组等长，`t[i]` 是该桶的起点（Unix 秒）；空桶为 `null`，
+ * 不是 0。窗口与步长由后端按 range 固定（1h→60s、24h→300s、7d→1h、
+ * 30d→6h、90d→24h），前端不再二次下采样。
+ */
+export interface ServerMetrics {
+  start: number;
+  end: number;
+  step_secs: number;
+  t: number[];
+  cpu_percent: (number | null)[];
+  load1: (number | null)[];
+  mem_used: (number | null)[];
+  mem_total: (number | null)[];
+  disk_used: (number | null)[];
+  disk_total: (number | null)[];
+  rx_bps: (number | null)[];
+  tx_bps: (number | null)[];
+  conn_count: (number | null)[];
+  process_count: (number | null)[];
 }
 
 export interface Server {
@@ -3713,6 +3738,9 @@ export const api = {
       ),
   },
   servers: () => request<{ items: Server[] }>("/api/v1/servers"),
+  /** 管理端历史指标：一次返回当前 range 的全部序列，切 tab 不重复拉取。 */
+  serverMetrics: (id: string, range: MetricRange) =>
+    request<ServerMetrics>(serverMetricsPath(id, range)),
   createServer: (input: CreateServerInput) =>
     request<CreateServerResponse>("/api/v1/servers", {
       method: "POST",

@@ -102,6 +102,7 @@ import {
   type RemoteBackupTestResult,
   type RestoreBackupResponse,
   type Server,
+  type ServerMetrics,
   type SessionUser,
   type Settings,
   type Subscription,
@@ -158,6 +159,7 @@ import {
   type ChainTemplateListSnapshot,
 } from "@/lib/chainTemplateInsight";
 import { isServerHealthUnsupported } from "@/lib/serverHealth";
+import type { MetricRange } from "@/lib/serverTrend";
 import {
   runOneClickProtect,
   type OneClickProtectResult,
@@ -261,6 +263,12 @@ export const queryKeys = {
   statsNode: (nodeId: string, days: number, top: number) =>
     ["stats", "node", nodeId, { days, top }] as const,
   servers: ["servers"] as const,
+  /**
+   * 管理端历史指标：server + range 进 key，**tab 不进**。
+   * 一次请求带全部序列，切换 tab 只是换渲染，不会重新请求。
+   */
+  serverMetrics: (serverId: string, range: MetricRange) =>
+    ["server-metrics", serverId, range] as const,
   agentUpgrades: (serverId: string) =>
     ["agent-upgrades", serverId] as const,
   /** P5：批次列表与单批次详情分开缓存，详情轮询不牵动列表。 */
@@ -1456,6 +1464,28 @@ export function useServers() {
         ? AGENT_UPGRADE_POLL_MS
         : false,
     refetchIntervalInBackground: false,
+  });
+}
+
+/**
+ * 管理端服务器趋势：当前 range 的全部序列。
+ *
+ * - 抽屉关闭时 `enabled=false`，不在列表页空拉指标；
+ * - `staleTime: 0`：切回一个之前看过的 range 也会重新请求，保证「切换
+ *   range 重新请求」；切 tab 不改变 key，因此不会重复请求；
+ * - 失败不重试，把错误交给抽屉里的重试按钮，避免后台静默连刷。
+ */
+export function useServerMetrics(
+  serverId: string,
+  range: MetricRange,
+  enabled = true,
+) {
+  return useQuery<ServerMetrics>({
+    queryKey: queryKeys.serverMetrics(serverId, range),
+    queryFn: () => api.serverMetrics(serverId, range),
+    enabled: enabled && serverId.length > 0,
+    staleTime: 0,
+    retry: false,
   });
 }
 

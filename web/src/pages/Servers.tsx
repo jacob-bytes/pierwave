@@ -19,6 +19,7 @@ import {
   RotateCcwIcon,
   ServerOffIcon,
   TerminalIcon,
+  TrendingUpIcon,
   TriangleAlertIcon,
   WaypointsIcon,
   WorkflowIcon,
@@ -48,6 +49,7 @@ import { NicField } from "@/components/servers/NicField";
 import { ServerCommandsDialog } from "@/components/servers/ServerCommandsDialog";
 import { ServerEditDialog } from "@/components/servers/ServerEditDialog";
 import { ServerTokenResetDialog } from "@/components/servers/ServerTokenResetDialog";
+import { ServerTrendSheet } from "@/components/servers/ServerTrendSheet";
 import { PortPolicyFields } from "@/components/servers/PortPolicyFields";
 import { BillingFields } from "@/components/servers/BillingFields";
 import { Badge } from "@/components/ui/badge";
@@ -956,6 +958,7 @@ export default function ServersPage() {
   const [resetTokenServerId, setResetTokenServerId] = useState<string | null>(
     null,
   );
+  const [trendServerId, setTrendServerId] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
   const [country, setCountry] = useState("");
@@ -1177,6 +1180,8 @@ export default function ServersPage() {
     items.find((server) => server.id === commandsServerId) ?? null;
   const resetTokenServer =
     items.find((server) => server.id === resetTokenServerId) ?? null;
+  const trendServer =
+    items.find((server) => server.id === trendServerId) ?? null;
   const onlineCount = visibleItems.filter(
     (server) => server.status === "online",
   ).length;
@@ -1382,6 +1387,14 @@ export default function ServersPage() {
             <TooltipContent>{t("common.moreActions")}</TooltipContent>
           </Tooltip>
           <DropdownMenuContent align="end" className="w-52">
+            <DropdownMenuItem
+              data-slot="server-trend-open"
+              onSelect={() => setTrendServerId(server.id)}
+            >
+              <TrendingUpIcon className="icon-sm" />
+              {t("servers.trend.action")}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
             <DropdownMenuItem
               disabled={!server.allow_agent_upgrade}
               title={
@@ -2425,6 +2438,16 @@ export default function ServersPage() {
           server={resetTokenServer}
           onOpenChange={(open) => {
             if (!open) setResetTokenServerId(null);
+          }}
+        />
+      ) : null}
+
+      {trendServer ? (
+        <ServerTrendSheet
+          open
+          server={trendServer}
+          onOpenChange={(open) => {
+            if (!open) setTrendServerId(null);
           }}
         />
       ) : null}
