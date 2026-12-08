@@ -2027,6 +2027,13 @@ FROM servers
 CROSS JOIN slots
 WHERE servers.last_seen_at IS NOT NULL;
 
+-- 1 分钟采样的新列：给在线样本补 CPU / 连接 / 进程，离线保持 NULL。
+UPDATE server_samples
+   SET cpu_percent = CASE WHEN online = 1 THEN MIN(90, 18 + abs(load1) * 24 + abs(ts) % 13) ELSE NULL END,
+       conn_count = CASE WHEN online = 1 THEN CAST(12 + abs(load1) * 34 + abs(ts) % 23 AS INTEGER) ELSE NULL END,
+       process_count = CASE WHEN online = 1 THEN CAST(120 + abs(ts) % 48 AS INTEGER) ELSE NULL END
+ WHERE cpu_percent IS NULL;
+
 COMMIT;
 SQL
 
