@@ -287,25 +287,46 @@ test("availability details move into a centred, scrollable dialog", () => {
   assert.doesNotMatch(page, /order-[0-9][^"]*[\s\S]{0,200}AvailabilityDetailsCard/);
 });
 
-test("right column hosts the 24h latency trend above billing", () => {
+test("right column hosts latency, then resource trend, above billing", () => {
   const page = read("../pages/StatusDetail.tsx");
   const latency = read("../components/status/LatencyTrend.tsx");
 
-  // 右栏顺序：延迟趋势（新增）在上，费用与流量在下；左栏仍是头部 + 可用率 + 运行环境。
+  // 右栏顶部仍是延迟趋势；资源趋势只在 metrics_24h 非 null 时插到它下方。
   assert.match(
     page,
     /<LatencyTrendCard[\s\S]{0,120}order-2 lg:col-start-2 lg:row-start-1/,
   );
   assert.match(
     page,
-    /<RuntimeCard[\s\S]{0,120}order-3 lg:col-start-1 lg:row-start-2/,
+    /<ResourceTrendCard[\s\S]{0,200}order-3 lg:col-start-2 lg:row-start-2/,
+  );
+  // 资源趋势卡的显示条件：只有详情接口返回了 metrics_24h 才渲染。
+  assert.match(page, /const hasResources = metrics !== null/);
+  assert.match(page, /hasResources \? \([\s\S]{0,200}<ResourceTrendCard/);
+  assert.match(page, /metrics=\{detailData\?\.metrics_24h \?\? null\}/);
+  assert.match(page, /PublicMetrics24h/);
+  // 运行环境与费用：有资源趋势时分别让到左栏 row 2 / 整行 row 3；
+  // 没有资源趋势时保持上一轮验收的两栏布局（order 3 / 4）。
+  assert.match(
+    page,
+    /<RuntimeCard[\s\S]{0,180}order-4 lg:col-start-1 lg:row-start-2[\s\S]{0,120}order-3 lg:col-start-1 lg:row-start-2/,
   );
   assert.match(
     page,
-    /<BillingTrafficCard[\s\S]{0,120}order-4 lg:col-start-2 lg:row-start-2/,
+    /<BillingTrafficCard[\s\S]{0,180}order-5 lg:col-span-2 lg:col-start-1 lg:row-start-3[\s\S]{0,120}order-4 lg:col-start-2 lg:row-start-2/,
   );
-  // 390 单列顺序由 order 1..4 决定：头部/24h 可用率 → 延迟 → 运行环境 → 费用。
-  for (const order of ["order-1", "order-2", "order-3", "order-4"]) {
+  // DOM 顺序即 390 单列顺序：可用率 → 延迟 → 资源 → 运行环境 → 费用。
+  const domOrder = [
+    "<OverviewCard",
+    "<LatencyTrendCard",
+    "<ResourceTrendCard",
+    "<RuntimeCard",
+    "<BillingTrafficCard",
+  ].map((needle) => page.indexOf(needle));
+  assert.ok(domOrder.every((index) => index >= 0), "all cards must exist");
+  assert.deepEqual(domOrder, [...domOrder].sort((a, b) => a - b));
+  // 390 单列顺序由 order 1..5 决定。
+  for (const order of ["order-1", "order-2", "order-3", "order-4", "order-5"]) {
     assert.match(page, new RegExp(order));
   }
 

@@ -26,6 +26,7 @@ import { AvailabilityCurve } from "@/components/status/AvailabilityCurve";
 import { AvailabilityDays } from "@/components/status/AvailabilityDays";
 import { LatencyTrendCard } from "@/components/status/LatencyTrend";
 import { RateTrend } from "@/components/status/RateTrend";
+import { ResourceTrendCard } from "@/components/status/ResourceTrend";
 import { StatusChip } from "@/components/status/ServerCard";
 import { StatusHeader } from "@/components/status/StatusHeader";
 import { StatusDetailSkeleton } from "@/components/status/StatusDetailSkeleton";
@@ -45,7 +46,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useDocumentTitle, useI18n } from "@/i18n";
-import type { PublicStatusServer } from "@/lib/api";
+import type { PublicMetrics24h, PublicStatusServer } from "@/lib/api";
 import {
   countryCodeToFlag,
   countryDisplayName,
@@ -89,16 +90,18 @@ import { usePublicStatus, usePublicStatusDetail } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
 /**
- * 公开状态页的服务器详情 `/status/:id` · 四张卡（方案 1「指标栅格」）。
+ * 公开状态页的服务器详情 `/status/:id` · 五张卡（方案 1「指标栅格」）。
  *
  * ① 状态与趋势：头部 + 三个单行 KPI（速率改成 ↓/↑ 紧凑式，单位进 label）
  *    + 112px 可用率曲线（y 轴 100/50/0）+ 当前速率下的 20px 24h 迷你趋势。
  *    可用率图表标题右侧的小图标按钮打开「可用性明细」弹窗。
  * ② 24 小时延迟趋势（右栏顶部）：`series_24h.latency_ms` 折线（缺口断开、
  *    不插值）+ 3 档 y 轴 + 4 个时刻刻度 + p50 / p95 / 当前摘要。
- * ③ 运行环境：CPU / 内存 / 硬盘三环（1440 76px、390 70px 三列一行）
+ * ③ 资源趋势：`metrics_24h` 非 null 时才出现（右栏延迟下方），CPU / 内存 /
+ *    硬盘 / 连接四个 Tab；关闭时整卡不渲染，下面两张卡回到原两栏布局。
+ * ④ 运行环境：CPU / 内存 / 硬盘三环（1440 76px、390 70px 三列一行）
  *    + CPU 副行的 1 分钟负载 + 系统信息 + Xray + 入站数量。
- * ④ 费用与流量：58/42 分栏，去掉嵌套盒；390 堆叠且保留全部数值。
+ * ⑤ 费用与流量：58/42 分栏，去掉嵌套盒；390 堆叠且保留全部数值。
  *
  * 可用性明细不再常驻页面：中断次数、累计、采样、最低 / 最高时段、24h/7d、
  * 最长连续、中断时段与近 7 天 28 段条全部放进页面中央的 Dialog（1440
@@ -1218,14 +1221,18 @@ function BillingTrafficCard({
 function DetailContent({
   server,
   generatedAt,
+  metrics,
 }: {
   server: PublicStatusServer;
   generatedAt: number;
+  /** 详情接口的 `metrics_24h`；null / 缺失时整张资源趋势卡不渲染。 */
+  metrics: PublicMetrics24h | null;
 }) {
   const { t } = useI18n();
   const [detailsOpen, setDetailsOpen] = useState(false);
   const detailsFocus = useFocusReturn<HTMLButtonElement>();
   const detailsDialogRef = useRef<HTMLDivElement>(null);
+  const hasResources = metrics !== null;
 
   return (
     <div className="flex flex-1 flex-col">
@@ -1246,13 +1253,28 @@ function DetailContent({
           server={server}
           className="order-2 lg:col-start-2 lg:row-start-1"
         />
+        {hasResources ? (
+          <ResourceTrendCard
+            metrics={metrics}
+            serverName={server.name}
+            className="order-3 lg:col-start-2 lg:row-start-2"
+          />
+        ) : null}
         <RuntimeCard
           server={server}
-          className="order-3 lg:col-start-1 lg:row-start-2"
+          className={
+            hasResources
+              ? "order-4 lg:col-start-1 lg:row-start-2"
+              : "order-3 lg:col-start-1 lg:row-start-2"
+          }
         />
         <BillingTrafficCard
           server={server}
-          className="order-4 lg:col-start-2 lg:row-start-2"
+          className={
+            hasResources
+              ? "order-5 lg:col-span-2 lg:col-start-1 lg:row-start-3"
+              : "order-4 lg:col-start-2 lg:row-start-2"
+          }
         />
       </div>
 
@@ -1461,6 +1483,7 @@ export default function StatusDetailPage({ id }: { id: string }) {
             <DetailContent
               server={server}
               generatedAt={status.data.generated_at}
+              metrics={detailData?.metrics_24h ?? null}
             />
           </>
         )}

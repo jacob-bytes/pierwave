@@ -238,6 +238,9 @@ export function settingsGeneralSchema(t: TFunction) {
     /** 公开状态页总开关；与账期隐私开关都由页面底部保存栏统一提交。 */
     public_status_enabled: z.boolean(),
     public_billing_visible: z.boolean(),
+    /** 公开详情 24h 资源趋势的两个开关；默认关闭，依赖总开关与页面开关。 */
+    public_server_metrics: z.boolean(),
+    public_server_conn_process: z.boolean(),
     /*
      * 主控位置：人工覆盖为空 = 跟随自动探测；探测端点为空 = 使用内置地址。
      * 两者都随常规表单一次提交，和「公开主控位置」开关同一条 PATCH。

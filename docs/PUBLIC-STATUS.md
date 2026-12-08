@@ -5,7 +5,7 @@
 | 接口 | 作用 | 缓存 |
 |---|---|---|
 | `GET /api/v1/public/status` | 列表 + 全站迷你图 + 分组 + 汇总 | 30 秒（进程内，单飞重建） |
-| `GET /api/v1/public/status/{id}` | 单台服务器的完整行 + 24h 逐小时趋势 | 与列表共用同一份 30 秒快照 |
+| `GET /api/v1/public/status/{id}` | 单台服务器的完整行 + 24h 逐小时趋势 + 可选 24h 资源趋势 | `server` / `series_24h` 与列表共用 30 秒快照；`metrics_24h` 每次现算 |
 
 两个接口都**按 IP 限流**（默认每分钟 60 次，超限 `429` + `Retry-After`），
 见下文「限流与单飞」/ Both endpoints are rate-limited per client IP (60
@@ -14,8 +14,9 @@ requests per minute by default, `429` + `Retry-After` when exceeded); see
 
 本文描述这两个接口、`series`（三张迷你图的历史序列）、每台服务器上的详情字段
 （`outage_minutes_24h` / `first_seen_at` / `inbound_count` / `buckets_7d` /
-`buckets_7d_6h` / `series_24h`）、gzip 压缩与缓存语义；服务器其余白名单字段见
-[PLAN.md](PLAN.md) 的 P10，速率的实时口径见 [TELEMETRY.md](TELEMETRY.md)。
+`buckets_7d_6h` / `series_24h` / `metrics_24h`）、gzip 压缩与缓存语义；服务器
+其余白名单字段见 [PLAN.md](PLAN.md) 的 P10，速率的实时口径见
+[TELEMETRY.md](TELEMETRY.md)。
 
 所有新增字段都是**纯增量**：旧客户端忽略即可，旧后端不返回时前端按「无数据」
 处理。除费用成对修复（迁移 `0065`）与 CPU 使用率列（迁移 `0078`）外都不需要
@@ -56,7 +57,9 @@ read-only aggregations over existing columns (`server_samples` / `servers` /
     "rate_rx_bps": [ /* 24 项，number|null */ ],
     "rate_tx_bps": [ /* 24 项，number|null */ ],
     "latency_ms": [ /* 24 项，integer|null */ ]
-  } }
+  },
+  "metrics_24h": null   // 默认关闭；打开后是 288 个 5 分钟桶的对象，见下文
+}
 ```
 
 ### 404 语义 / 404 semantics
@@ -84,13 +87,15 @@ used to enumerate hidden servers. The disabled check runs before the id lookup.
 
 ## 可见性与费用公开 / Visibility and billing visibility
 
-公开页有两层「看不看得见」的配置，互不影响：
+公开页的可见性配置互相独立：
 
 | 配置 | 位置 | 默认 | 语义 |
 |---|---|---|---|
 | `public_status_enabled` | `settings` 表（`"0"` / `"1"`） | `"1"` | 整页总开关；`"0"` 时接口 404（`public_status.disabled`）。 |
 | `servers.public_visible` | 每台服务器一列（迁移 `0064`） | `1` | 该服务器是否出现在公开页。 |
 | `public_billing_visible` | `settings` 表（`"0"` / `"1"`） | `"1"` | 费用与到期字段是否公开；`"0"` 时这些字段一律 `null`（含计费周期数量 / 单位 / 派生旧值）。 |
+| `public_server_metrics` | `settings` 表（`"0"` / `"1"`） | `"0"` | 详情是否输出 CPU / 内存 / 硬盘的 `metrics_24h`；`"0"` 时整个 `metrics_24h` 为 `null`。 |
+| `public_server_conn_process` | `settings` 表（`"0"` / `"1"`） | `"0"` | 是否在 `metrics_24h` 追加连接数 / 进程数；只在 `public_server_metrics = "1"` 时生效。 |
 
 两层配置都在**缓存之前**或写入时清缓存，改动立即生效，不会等 30 秒 TTL。
 
@@ -98,8 +103,11 @@ English: two independent visibility layers. `public_status_enabled` is the
 whole-page switch (404 when `"0"`); `servers.public_visible` decides whether a
 single server appears; `public_billing_visible` hides the billing fields
 (including the billing-cycle count / unit pair and its derived legacy value)
-globally. Both settings are applied before the 30s response cache (and writes
-flush it), so changes take effect immediately.
+globally. The optional detail metrics have their own two switches:
+`public_server_metrics` (master, default `"0"`) and
+`public_server_conn_process` (additional, default `"0"`, only effective while the
+master is on). Both settings are applied before the 30s response cache (and
+writes flush it), so changes take effect immediately.
 
 ### 主控位置（手动 + 自动探测）/ Master location (manual + auto-detect)
 
@@ -584,6 +592,64 @@ are all NULL — is `null`, never `0`; an hour with only offline samples stays
 `null` instead of reusing stale values. The shape matches the global `series`,
 but the values are for this one server.
 
+### `metrics_24h`（仅详情，两个开关）/ Per-server 24h resource metrics (detail only)
+
+`metrics_24h` 是**纯增量字段**，只在详情接口出现；列表接口永远不返回它。
+它由两个设置开关控制，默认都**关闭**：
+
+| 开关 | 默认 | 作用 |
+|---|---|---|
+| `public_server_metrics` | `false` | 总开关。关闭时整个 `metrics_24h` 是 `null`；打开时返回 CPU / 内存 / 硬盘数组。 |
+| `public_server_conn_process` | `false` | 追加开关。只在总开关打开时生效；打开后额外返回 `conn_count` / `process_count`。关闭时这两个键**整个不存在**（不是 `[]`、不是 `null`）。 |
+
+```jsonc
+"metrics_24h": {
+  "step_secs": 300,                  // 桶宽 5 分钟
+  "start": 1763618400,               // 窗口起点，等于 t[0]
+  "t": [ /* 288 个 5 分钟桶起点，升序，最后一个是当前桶 */ ],
+  "cpu_percent": [ /* 288 项，number|null */ ],
+  "mem_used":   [ /* 288 项，integer|null */ ],
+  "mem_total":  [ /* 288 项，integer|null */ ],
+  "disk_used":  [ /* 288 项，integer|null */ ],
+  "disk_total": [ /* 288 项，integer|null */ ],
+  "conn_count":    [ /* 仅 public_server_conn_process=true；288 项 */ ],
+  "process_count": [ /* 仅 public_server_conn_process=true；288 项 */ ]
+}
+```
+
+- **窗口**：24 小时 = `288 × 5 分钟`，`[start, start + 86400)`；最后一个桶是
+  **当前** 5 分钟桶（可能只过了一部分）。`t` 与所有数值数组**严格等长**（288）。
+- **数据源**：`server_samples` 的 1 分钟原始采样；同一个 5 分钟桶内的多行取
+  `AVG`（所以 CPU 是桶内平均百分比，内存 / 硬盘是桶内平均字节）。不使用
+  `server_metric_rollups`，也不需要新迁移。
+- **NULL 语义**：桶内没有任何采样、或该列全部为 NULL 时，对应项是 `null`，
+  **绝不写 0**。`0` 只表示「确实采到了 0」（例如空闲 CPU、0 个连接）。
+  SQLite 的 `AVG` 自动跳过 NULL，所以 10 / 30 / NULL 三条采样的 CPU 是 20。
+- **隐私边界**：只返回这台服务器自己的数值与桶起点；不含地址、token、
+  进程名、进程列表、用户名或任何其它设置。查询只 `SELECT` 需要的聚合列。
+- **开关语义**：`public_server_metrics=false` 时即使
+  `public_server_conn_process=true`，整个 `metrics_24h` 仍是 `null`——第二个
+  开关是「总开关打开后的追加」，不是独立入口。两个开关都不进公开摘要
+  （`summary` 的键仍是原来的白名单），只影响详情。
+- **缓存**：`server` / `series_24h` 来自 30 秒快照；`metrics_24h` 每次详情
+  请求按当前时间窗现算，开关和窗口立即生效。开关保存后会顺手清空公开快照，
+  与其它公开设置一致。
+
+English: `metrics_24h` is an additive detail-only object, never returned by the
+list endpoint. `public_server_metrics` is the master switch (default `false`):
+when off the whole object is `null`; when on it carries CPU, memory and disk
+arrays. `public_server_conn_process` (default `false`) only adds
+`conn_count` / `process_count`, and only while the master switch is on;
+otherwise those two keys are omitted entirely. The object has 288 five-minute
+buckets covering `[start, start + 86400)`, with `t` strictly the same length as
+every array and the last bucket being the current partial one. Values are
+`AVG` over the raw one-minute `server_samples` rows in each bucket. A bucket with
+no samples, or whose column is entirely NULL, stays `null` — never `0`; `0` means
+a real zero reading. Only this server's aggregates and bucket timestamps are
+exposed: no address, token, process name, process list, username or other
+setting. The switches are applied per detail request, so changes take effect
+immediately; they never appear in the public `summary`.
+
 ## 迷你图 `series` / Mini charts
 
 `series` 是**纯增量字段**：旧客户端忽略它即可；旧后端不返回时前端把它当
@@ -703,6 +769,8 @@ plans.
   `samples: 0`；有采样但全程离线是 `0.0`，两者不混用。
 - `series_24h`：某小时没有**在线**采样，或在线采样里对应列全为 NULL → `null`；
   只有离线采样的小时整桶为 `null`（不沿用掉线前旧值），有在线采样且值为 0 才是 `0`。
+- `metrics_24h`：桶内没有任何采样，或该列在桶内全为 NULL → 对应项 `null`；
+  `cpu_percent` / `conn_count` / `process_count` 的未知值不会被改写成 0。
 - `first_seen_at`：`created_at` 为 0 / 未知 → `null`。
 - `inbound_count` **永远是数字**：0 个启用入站是确定事实，不用 `null`。
 
@@ -717,6 +785,9 @@ get `online_ratio: null` with `samples: 0`; empty six-hour segments in
 is `0.0` and a fully online one is `1.0`. Hours without data in
 `series_24h` stay `null`. `first_seen_at` is `null` when `created_at` is unknown.
 `inbound_count` is always a number because "zero enabled inbounds" is a fact.
+`metrics_24h` items are `null` for a bucket with no samples or a column that is
+entirely NULL; unknown CPU / connection / process values are never rewritten to
+0.
 
 ### 缓存 / Cache
 
@@ -730,7 +801,9 @@ is `0.0` and a fully online one is `1.0`. Hours without data in
 时只做一次 1000 行里的查找，不再打库聚合；缓存过期后的第一次详情请求会做一次
 与列表相同的完整聚合，然后重新缓存。开关 `public_status_enabled = 0` 的判断在
 缓存之前，关闭后列表与详情都立即 404（即使有旧缓存）；白名单 / 费用可见性
-变更时写路径会清空缓存，改动立刻生效，不会等 30 秒 TTL。
+变更时写路径会清空缓存，改动立刻生效，不会等 30 秒 TTL。`metrics_24h` **不在
+快照里**：只有总开关打开时才按当前 24h 窗口现算，两个开关保存后同样清空公开
+缓存，所以开关与时间窗都立即生效。
 
 English: the list and the detail share **one** in-process snapshot with a
 30-second TTL. A single aggregation produces both the list payload and a
@@ -739,7 +812,11 @@ A cache hit for the detail does one lookup in the 1000-row array instead of
 re-aggregating; the first detail request after expiry performs the same full
 aggregation as the list and re-caches it. The `public_status_enabled = 0` check
 runs before the cache (both endpoints 404 immediately), and whitelist / billing
-visibility writes flush the cache instead of waiting for the TTL.
+visibility writes flush the cache instead of waiting for the TTL. `metrics_24h`
+is **not** part of the snapshot: when the master switch is on it is aggregated
+over the current 24h window on every detail request, and saving either switch
+also flushes the public snapshot, so switches and the time window apply
+immediately.
 
 ### 限流与单飞 / Rate limiting and single-flight
 
@@ -963,6 +1040,8 @@ with `scripts/bench-public-status.sh`.
 
 - `inbound_count` **只有数量**，不返回协议、端口、tag、名称、地址或配置；
 - `series_24h` 只有这台服务器自己的聚合数值，不包含任何服务器标识；
+- `metrics_24h` 只有桶起点与 CPU / 内存 / 硬盘（可选连接数 / 进程数）的
+  平均值，不含地址、token、进程名或进程列表；
 - `buckets_7d` 只有日期、可用率与样本数；
 - `buckets_7d_6h` 只有日期、段起点、可用率与样本数；
 - 查询 `nodes` 时只 `SELECT server_id, COUNT(*)`，不把节点的其它列读进内存。
@@ -971,11 +1050,13 @@ with `scripts/bench-public-status.sh`.
 逐节点明细。
 
 English: the public payload is an allow-list. `inbound_count` is only a count;
-`series_24h` carries this server's aggregates and no identifiers; `buckets_7d`
-only has day/ratio/samples, and `buckets_7d_6h` only adds the segment start
-timestamp to that set. The nodes query selects just `server_id, COUNT(*)`.
-Addresses, tokens, users, packages, certificates and per-node details are still
-never exposed.
+`series_24h` carries this server's aggregates and no identifiers; `metrics_24h`
+adds only bucket timestamps plus averaged CPU / memory / disk (and, when
+explicitly enabled, connection and process counts) with no address, token,
+process name or process list; `buckets_7d` only has day/ratio/samples, and
+`buckets_7d_6h` only adds the segment start timestamp to that set. The nodes
+query selects just `server_id, COUNT(*)`. Addresses, tokens, users, packages,
+certificates and per-node details are still never exposed.
 
 ### 与计费无关 / Display only — not billing
 
@@ -1003,6 +1084,9 @@ on write; the public page only reads the last 60 minutes.
   已有列的只读聚合。`first_seen_at` 用 `0018` 之前就存在的 `servers.created_at`；
   `inbound_count` 用 `nodes.enabled`；历史行没有对应值时自然是 `NULL`，接口
   按 `null` 返回。
+- `metrics_24h` 同样**不需要新迁移**：两个开关只是 `settings` 表的 key/value，
+  数据直接聚合 `server_samples`（迁移 `0079` 已加 `cpu_percent` /
+  `conn_count` / `process_count` 列）；不读写 `server_metric_rollups`。
 - 拆分列表 / 详情、启用 gzip 都**不需要迁移**：前者只改响应形状，后者是路由层
   中间件。
 - 迁移 `0065` 是一次**数据修复**（不是结构变更）：把历史上「只有价格没币种」或
@@ -1118,9 +1202,25 @@ still inside the retention window); older rows are pruned on write.
     "rate_rx_bps": [118400.5, 131200.0, null, /* ... 共 24 项 ... */ 99000.0],
     "rate_tx_bps": [20400.0, 41200.5, null, /* ... 共 24 项 ... */ 38000.0],
     "latency_ms": [28, 31, null, /* ... 共 24 项 ... */ 27]
+  },
+  "metrics_24h": {                  // 两个开关默认 false；下面展示全开时的形状
+    "step_secs": 300,
+    "start": 1763618400,
+    "t": [1763618400, 1763618700, /* ... 共 288 项 ... */ 1763701500],
+    "cpu_percent": [42.5, null, /* ... 共 288 项 ... */ 37.0],
+    "mem_used": [1073741824, null, /* ... 共 288 项 ... */ 1145323520],
+    "mem_total": [4294967296, null, /* ... 共 288 项 ... */ 4294967296],
+    "disk_used": [10737418240, null, /* ... 共 288 项 ... */ 10737418240],
+    "disk_total": [107374182400, null, /* ... 共 288 项 ... */ 107374182400],
+    "conn_count": [128, null, /* ... 共 288 项 ... */ 131],
+    "process_count": [214, null, /* ... 共 288 项 ... */ 216]
   }
 }
 ```
+
+`metrics_24h` 为 `null`（默认）时表示管理员没有公开资源趋势；`conn_count` /
+`process_count` 不存在表示第二个开关关闭。上面示例把它们画出来只是为了说明
+全开时的形状。
 
 示例里被 `null` 占据的桶表示「那一轮没有任何在线采样」；`2025-11-17` 的
 `online_ratio: null` 表示那天没有采样（不是 0%）。数值只用于说明形状，

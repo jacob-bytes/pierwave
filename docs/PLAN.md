@@ -953,9 +953,16 @@ GET /api/v1/public/status
   保留上次结果，不发送本机/用户数据。
   详见 [PUBLIC-STATUS.md](PUBLIC-STATUS.md)；
 - 列表**不返回**逐台 `series_24h`：它拆到
-  `GET /api/v1/public/status/{id}`（`{ server, series_24h }`），未知 id 与被
-  隐藏服务器统一 404 `public_status.not_found`；1000 台时列表因此从 2.9 MB
-  降到 2.0 MB。详见 [PUBLIC-STATUS.md](PUBLIC-STATUS.md)；
+  `GET /api/v1/public/status/{id}`（`{ server, series_24h, metrics_24h }`），
+  未知 id 与被隐藏服务器统一 404 `public_status.not_found`；1000 台时列表因此
+  从 2.9 MB 降到 2.0 MB。详见 [PUBLIC-STATUS.md](PUBLIC-STATUS.md)；
+- 详情可选返回 `metrics_24h`（24h 资源趋势，288 个 5 分钟桶，桶内平均，
+  NULL 保持 `null`）：`public_server_metrics`（默认 **false**）是总开关，
+  关闭时整个字段为 `null`；`public_server_conn_process`（默认 **false**）
+  仅在总开关打开时追加 `conn_count` / `process_count`，关闭时两个键不返回。
+  数据只读 `server_samples` 的 1 分钟原始采样，不暴露地址、token、进程名；
+  两个开关不进公开摘要，也**不加入列表**。详见
+  [PUBLIC-STATUS.md](PUBLIC-STATUS.md)；
 - 全站 JSON 响应启用 gzip（`Content-Encoding: gzip` + `Vary: Accept-Encoding`），
   Agent 二进制下载等已压缩内容跳过；
 - 结果缓存 30 秒，避免被打爆（白名单与费用可见性变更会立即失效缓存；列表与
@@ -977,7 +984,14 @@ effective country is non-empty. The effective country is
 `loc=XX` with a 5-second timeout, and keeps the previous value on failure;
 `master_geo_url` may override the endpoint with an https URL. The exposure
 default is `false` because the panel's location is security-relevant and the
-probe page is anonymous.
+probe page is anonymous. The detail endpoint also offers an optional
+`metrics_24h` object (288 five-minute buckets, bucket averages, `null` for
+missing data): `public_server_metrics` (default `false`) is the master switch
+and makes the whole field `null` when off; `public_server_conn_process`
+(default `false`) adds `conn_count` / `process_count` only while the master is
+on and omits both keys otherwise. It reads only the raw one-minute
+`server_samples` rows and never exposes addresses, tokens, or process names;
+neither switch appears in the public summary or in the list endpoint.
 
 ### 前端
 

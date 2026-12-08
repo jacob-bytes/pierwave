@@ -35,6 +35,16 @@ pub const DEFAULT_PUBLIC_STATUS_ENABLED: i64 = 1;
 /// 0 = 四个费用字段一律返回 `null`，并用 `billing_hidden: true` 标明
 /// 「不是没配置，而是不公开」；1 = 正常返回（没配置时仍是 `null`）。
 pub const DEFAULT_PUBLIC_BILLING_VISIBLE: i64 = 1;
+/// 公开详情是否输出 CPU / 内存 / 硬盘的 24h 趋势：默认**关闭**。
+///
+/// 资源占用能反推机器规格与负载，属于运营信息；探针页匿名可读，必须由管理员
+/// 显式打开。关闭时详情的整个 `metrics_24h` 是 `null`。
+pub const DEFAULT_PUBLIC_SERVER_METRICS: bool = false;
+/// 公开详情是否额外输出连接数 / 进程数的 24h 趋势：默认**关闭**。
+///
+/// 只在 [`DEFAULT_PUBLIC_SERVER_METRICS`] 对应的总开关也打开时生效；单独打开
+/// 不会让 `metrics_24h` 变成非 `null`（两个开关是「总开关 + 追加」的关系）。
+pub const DEFAULT_PUBLIC_SERVER_CONN_PROCESS: bool = false;
 /// 公开探针是否暴露主控所在国家：默认**关闭**。
 ///
 /// 面板/主控所在国家是攻击者做社工、定向扫描与合规判断的第一手信息；
@@ -94,6 +104,10 @@ const SESSION_TTL_HOURS_KEY: &str = "session_ttl_hours";
 const AGENT_UPGRADE_CONCURRENCY_KEY: &str = "agent_upgrade_concurrency";
 const PUBLIC_STATUS_ENABLED_KEY: &str = "public_status_enabled";
 const PUBLIC_BILLING_VISIBLE_KEY: &str = "public_billing_visible";
+/// 公开详情是否输出 CPU / 内存 / 硬盘 24h 趋势；默认关闭。
+pub const PUBLIC_SERVER_METRICS_KEY: &str = "public_server_metrics";
+/// 公开详情是否追加连接数 / 进程数 24h 趋势；默认关闭，依赖总开关。
+pub const PUBLIC_SERVER_CONN_PROCESS_KEY: &str = "public_server_conn_process";
 /// 人工指定的主控国家/地区（ISO 3166-1 alpha-2，大写）；空 = 未设置。
 pub const MASTER_COUNTRY_OVERRIDE_KEY: &str = "master_country_override";
 /// 自动探测到的主控国家/地区；**只读**，由后台探测任务写入。
@@ -170,6 +184,16 @@ pub struct Settings {
     pub public_status_enabled: i64,
     /// 0 = 公开页隐藏费用与到期；1 = 公开（默认）。
     pub public_billing_visible: i64,
+    /// 是否在公开详情输出 CPU / 内存 / 硬盘的 24h 趋势；默认 `false`。
+    ///
+    /// 对应 `metrics_24h` 的总开关：关闭时整个 `metrics_24h` 为 `null`，
+    /// 连连接数 / 进程数也一并隐藏。
+    pub public_server_metrics: bool,
+    /// 是否在公开详情的 `metrics_24h` 里追加连接数 / 进程数；默认 `false`。
+    ///
+    /// 只在 `public_server_metrics = true` 时有意义：总开关关闭时这两个数组
+    /// 即使开了也不会出现。
+    pub public_server_conn_process: bool,
     /// 人工指定的主控国家/地区代码（ISO 3166-1 alpha-2，统一大写）；空 = 未设置。
     ///
     /// **手动优先**：非空时它的优先级高于自动探测结果；只用于公开探针页的
@@ -296,6 +320,8 @@ impl Default for Settings {
             agent_upgrade_concurrency: DEFAULT_AGENT_UPGRADE_CONCURRENCY,
             public_status_enabled: DEFAULT_PUBLIC_STATUS_ENABLED,
             public_billing_visible: DEFAULT_PUBLIC_BILLING_VISIBLE,
+            public_server_metrics: DEFAULT_PUBLIC_SERVER_METRICS,
+            public_server_conn_process: DEFAULT_PUBLIC_SERVER_CONN_PROCESS,
             master_country_override: String::new(),
             master_country_detected: String::new(),
             master_geo_auto: DEFAULT_MASTER_GEO_AUTO,
@@ -351,6 +377,11 @@ impl fmt::Debug for Settings {
             .field("agent_upgrade_concurrency", &self.agent_upgrade_concurrency)
             .field("public_status_enabled", &self.public_status_enabled)
             .field("public_billing_visible", &self.public_billing_visible)
+            .field("public_server_metrics", &self.public_server_metrics)
+            .field(
+                "public_server_conn_process",
+                &self.public_server_conn_process,
+            )
             .field("master_country_override", &self.master_country_override)
             .field("master_country_detected", &self.master_country_detected)
             .field("master_geo_auto", &self.master_geo_auto)
@@ -433,6 +464,8 @@ impl Settings {
             "agent_upgrade_concurrency": self.agent_upgrade_concurrency,
             "public_status_enabled": self.public_status_enabled,
             "public_billing_visible": self.public_billing_visible,
+            "public_server_metrics": self.public_server_metrics,
+            "public_server_conn_process": self.public_server_conn_process,
             // 主控位置：人工 override 与自动探测结果分开展示；`detected`
             // 只读，前端按「override 非空 ? override : detected」得到有效值。
             // 是否对外公开由 `public_master_location` 单独决定。
@@ -583,6 +616,8 @@ pub fn restore_diff(before: &Settings, after: &Settings) -> Vec<Value> {
     value_change!("agent_upgrade_concurrency", agent_upgrade_concurrency);
     value_change!("public_status_enabled", public_status_enabled);
     value_change!("public_billing_visible", public_billing_visible);
+    value_change!("public_server_metrics", public_server_metrics);
+    value_change!("public_server_conn_process", public_server_conn_process);
     value_change!("master_country_override", master_country_override);
     value_change!("master_country_detected", master_country_detected);
     value_change!("master_geo_auto", master_geo_auto);
@@ -798,6 +833,18 @@ async fn load_inner(pool: &SqlitePool, master: &SecretKey) -> Settings {
             0,
             1,
             defaults.public_billing_visible,
+        )
+        .await,
+        public_server_metrics: read_bool(
+            pool,
+            PUBLIC_SERVER_METRICS_KEY,
+            defaults.public_server_metrics,
+        )
+        .await,
+        public_server_conn_process: read_bool(
+            pool,
+            PUBLIC_SERVER_CONN_PROCESS_KEY,
+            defaults.public_server_conn_process,
         )
         .await,
         master_country_override: read_text(
@@ -1231,6 +1278,22 @@ pub async fn update(
                 PUBLIC_BILLING_VISIBLE_KEY,
                 validate_int("公开费用可见开关（0 隐藏 / 1 公开）", value, 0, 1)?.to_string(),
             )),
+            PUBLIC_SERVER_METRICS_KEY => updates.push((
+                PUBLIC_SERVER_METRICS_KEY,
+                if validate_bool("公开服务器资源趋势开关", value)? {
+                    "1".to_string()
+                } else {
+                    "0".to_string()
+                },
+            )),
+            PUBLIC_SERVER_CONN_PROCESS_KEY => updates.push((
+                PUBLIC_SERVER_CONN_PROCESS_KEY,
+                if validate_bool("公开连接数/进程数趋势开关", value)? {
+                    "1".to_string()
+                } else {
+                    "0".to_string()
+                },
+            )),
             MASTER_COUNTRY_OVERRIDE_KEY => updates.push((
                 MASTER_COUNTRY_OVERRIDE_KEY,
                 validate_nullable_text(
@@ -1644,6 +1707,8 @@ pub async fn update(
             *key,
             PUBLIC_STATUS_ENABLED_KEY
                 | PUBLIC_BILLING_VISIBLE_KEY
+                | PUBLIC_SERVER_METRICS_KEY
+                | PUBLIC_SERVER_CONN_PROCESS_KEY
                 | MASTER_COUNTRY_OVERRIDE_KEY
                 | MASTER_COUNTRY_DETECTED_KEY
                 | MASTER_GEO_AUTO_KEY
@@ -3525,6 +3590,79 @@ mod tests {
             .await
             .unwrap();
         assert!(!load(&state.db).await.public_master_location);
+    }
+
+    /// 公开 24h 资源趋势的两个开关：默认 `false`；只接受 JSON 布尔值；
+    /// 手工改坏回落 `false`（设置页始终能打开）。
+    #[tokio::test]
+    async fn public_server_metrics_switches_default_false_and_accept_bool() {
+        let (app, state, admin, _bob) = setup().await;
+
+        let (_, _, body) = request(&app, Some(&admin), Method::GET, "/api/v1/settings", None).await;
+        assert_eq!(
+            body["items"]["public_server_metrics"], false,
+            "默认不公开资源趋势"
+        );
+        assert_eq!(
+            body["items"]["public_server_conn_process"], false,
+            "默认不公开连接数/进程数趋势"
+        );
+
+        for (key, label) in [
+            ("public_server_metrics", "公开服务器资源趋势"),
+            ("public_server_conn_process", "公开连接数/进程数趋势"),
+        ] {
+            for ok in [true, false] {
+                let mut payload = serde_json::Map::new();
+                payload.insert(key.to_string(), json!(ok));
+                let (status, _, body) = request(
+                    &app,
+                    Some(&admin),
+                    Method::PATCH,
+                    "/api/v1/settings",
+                    Some(Value::Object(payload)),
+                )
+                .await;
+                assert_eq!(status, StatusCode::OK, "{body}");
+                assert_eq!(body["items"][key], ok, "{body}");
+            }
+
+            for bad in [json!(1), json!(0), json!("true"), json!(null)] {
+                let mut payload = serde_json::Map::new();
+                payload.insert(key.to_string(), bad.clone());
+                let (status, _, body) = request(
+                    &app,
+                    Some(&admin),
+                    Method::PATCH,
+                    "/api/v1/settings",
+                    Some(Value::Object(payload)),
+                )
+                .await;
+                assert_eq!(status, StatusCode::BAD_REQUEST, "payload: {key}={bad}");
+                assert!(
+                    body["error"].as_str().unwrap().contains(label),
+                    "错误信息要指出字段：{body}"
+                );
+            }
+        }
+
+        // 手工改坏（绕过 PATCH）：读取回落 false；写库用的 1/0 与 true/false 都认。
+        repo::settings::set(&state.db.pool, PUBLIC_SERVER_METRICS_KEY, "yes")
+            .await
+            .unwrap();
+        assert!(!load(&state.db).await.public_server_metrics);
+        repo::settings::set(&state.db.pool, PUBLIC_SERVER_METRICS_KEY, "1")
+            .await
+            .unwrap();
+        assert!(load(&state.db).await.public_server_metrics);
+        repo::settings::set(&state.db.pool, PUBLIC_SERVER_CONN_PROCESS_KEY, "true")
+            .await
+            .unwrap();
+        assert!(load(&state.db).await.public_server_conn_process);
+        repo::settings::set(&state.db.pool, PUBLIC_SERVER_CONN_PROCESS_KEY, "0")
+            .await
+            .unwrap();
+        assert!(!load(&state.db).await.public_server_conn_process);
     }
 
     /// 异地备份：默认值、地址规范化、密码不回显、留空保持不变。

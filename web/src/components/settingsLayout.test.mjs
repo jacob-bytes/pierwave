@@ -26,9 +26,10 @@ test("regular settings pairs updates + public base and keeps the rest full width
     source,
     /title=\{t\("settings\.agentUpgrade\.title"\)\}[\s\S]{0,160}className="md:col-span-2"/,
   );
+  // 新增资源趋势两个支持开关后 props 变多，但仍必须整宽。
   assert.match(
     source,
-    /<PublicStatusCard[\s\S]{0,220}className="md:col-span-2"/,
+    /<PublicStatusCard[\s\S]{0,420}className="md:col-span-2"/,
   );
 
   // 顺序不变：面板 → 版本更新 → 对外地址 → Agent 升级 → 公开状态页。

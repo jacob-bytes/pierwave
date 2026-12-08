@@ -615,15 +615,50 @@ export interface PublicStatus {
 }
 
 /**
+ * 公开详情里受设置开关控制的 24 小时资源趋势（`metrics_24h`）。
+ *
+ * 后端固定 288 个 5 分钟桶（24h × 60 / 5），所有数组与 `t` 按下标对齐。
+ * 数值为 `null` 表示该桶没有采样，前端断线，绝不用 0 填补；`0` 是有效读数。
+ * `conn_count` / `process_count` 只有管理员打开「公开连接 / 进程趋势」时才出现，
+ * 否则整个键缺失（不是空数组）；`metrics_24h` 本身为 `null` 表示总开关关闭。
+ *
+ * 字段全部可选：旧后端不返回，或后端暂时算不出某条序列时按空态处理。
+ */
+export interface PublicMetrics24h {
+  /** 桶宽（秒），契约里是 300。 */
+  step_secs?: number;
+  /** 窗口起点（Unix 秒）；等于 `t[0]`。 */
+  start?: number;
+  /** 288 个 5 分钟桶起点（Unix 秒，升序）。 */
+  t?: number[];
+  /** 桶内 CPU 使用率均值（0–100）；单点可缺。 */
+  cpu_percent?: (number | null)[];
+  /** 桶内已用内存均值（字节）。 */
+  mem_used?: (number | null)[];
+  /** 桶内内存总量均值（字节）。 */
+  mem_total?: (number | null)[];
+  /** 桶内已用磁盘均值（字节）。 */
+  disk_used?: (number | null)[];
+  /** 桶内磁盘总量均值（字节）。 */
+  disk_total?: (number | null)[];
+  /** 桶内连接数均值；仅第二个开关打开时存在。 */
+  conn_count?: (number | null)[];
+  /** 桶内进程数均值；仅第二个开关打开时存在。 */
+  process_count?: (number | null)[];
+}
+
+/**
  * `GET /api/v1/public/status/:id`：单机详情。
  *
  * 列表接口不再返回每台的 `series_24h`，详情页改为调用这里；`server` 与列表
- * 里的 `PublicStatusServer` 同形，顶层 `series_24h` 是该机 24 小时序列。
+ * 里的 `PublicStatusServer` 同形，顶层 `series_24h` 是该机 24 小时序列，
+ * `metrics_24h` 是受设置开关控制的 24 小时资源趋势（关闭时为 `null`）。
  * 旧后端还没有这个接口时会 404，详情页回落到列表数据，不视为错误。
  */
 export interface PublicStatusDetail {
   server: PublicStatusServer;
   series_24h?: PublicStatusSeries | null;
+  metrics_24h?: PublicMetrics24h | null;
 }
 
 /**
@@ -3278,6 +3313,16 @@ export interface Settings {
    * 保存时也只在后端已支持（GET 返回了该键）时才提交，避免整份 PATCH 被拒。
    */
   public_billing_visible?: number | boolean | string | null;
+  /**
+   * 公开详情是否展示 24h CPU / 内存 / 硬盘趋势，JSON 布尔，默认 false。
+   * 关闭时详情接口的 `metrics_24h` 整体为 null；旧后端不返回该键。
+   */
+  public_server_metrics?: number | boolean | string | null;
+  /**
+   * 是否在 `metrics_24h` 里追加连接数 / 进程数，JSON 布尔，默认 false。
+   * 依赖 `public_server_metrics`：总开关关闭时这两个数组不返回。
+   */
+  public_server_conn_process?: number | boolean | string | null;
   /**
    * 主控位置（设置 → 常规）。
    *

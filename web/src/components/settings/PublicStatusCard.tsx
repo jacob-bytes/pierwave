@@ -42,23 +42,31 @@ import { t, useI18n } from "@/i18n";
 /**
  * 「设置 → 常规 → 公开状态页」卡片。
  *
- * 三个分组共用一张卡：总开关、公开节点白名单、是否公开到期与价格。
- * 总开关与账期开关属于「常规」表单，随页面底部保存栏一起提交；
+ * 四个分组共用一张卡：总开关、公开节点白名单、是否公开到期与价格、
+ * 24h 资源趋势（CPU / 内存 / 硬盘）及追加的连接 / 进程。
+ * 总开关、账期与资源趋势开关属于「常规」表单，随页面底部保存栏一起提交；
  * 白名单走自己的 `PUT /api/v1/public-status/servers`，在对话框里保存。
  *
- * 总开关关闭时，后两组整体置灰且不可编辑：它们只影响 /status，
- * 状态页本身对所有人不可见时，调整公开内容没有意义。
+ * 总开关关闭时，后三组整体置灰且不可编辑：它们只影响 /status，
+ * 状态页本身对所有人不可见时，调整公开内容没有意义。资源趋势总开关关闭时，
+ * 连接 / 进程也禁用：它们只是资源趋势的追加项，单独打开不会公开任何数据。
  */
 export function PublicStatusCard({
   form,
   saving,
   billingSupported,
+  metricsSupported,
+  connProcessSupported,
   className,
 }: {
   form: UseFormReturn<SettingsGeneralValues>;
   saving: boolean;
   /** 后端是否已返回 `public_billing_visible`；旧后端不支持时不提交该键。 */
   billingSupported: boolean;
+  /** 后端是否已返回 `public_server_metrics`；旧后端不支持时整组降级。 */
+  metricsSupported: boolean;
+  /** 后端是否同时支持连接 / 进程两个键；缺一个就不提交，避免半套能力被拒。 */
+  connProcessSupported: boolean;
   /** 由常规 tab 的卡片网格决定跨列；卡内自己的双列保持不变。 */
   className?: string;
 }) {
@@ -68,6 +76,11 @@ export function PublicStatusCard({
 
   const statusEnabled = form.watch("public_status_enabled");
   const billingVisible = form.watch("public_billing_visible");
+  const metricsEnabled = form.watch("public_server_metrics");
+  const connProcessVisible = form.watch("public_server_conn_process");
+  const metricsDisabled = saving || !statusEnabled || !metricsSupported;
+  const connProcessDisabled =
+    metricsDisabled || !metricsEnabled || !connProcessSupported;
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -201,6 +214,86 @@ export function PublicStatusCard({
             {t("settings.publicStatus.whitelist.unsupported")}
           </p>
         )}
+      </div>
+
+      {/*
+        资源趋势：CPU / 内存 / 硬盘是总开关；连接 / 进程是主机内部信息，
+        默认不公开，且只有总开关打开时才生效。两者都随底部保存栏提交。
+      */}
+      <div
+        data-slot="settings-public-metrics"
+        className={cn(
+          "space-y-2",
+          (!statusEnabled || !metricsSupported) && "opacity-60",
+        )}
+      >
+        <Label
+          htmlFor="settings-public-server-metrics"
+          className={cn(!metricsDisabled && "cursor-pointer")}
+        >
+          {t("settings.publicStatus.serverMetrics")}
+        </Label>
+        <Switch
+          id="settings-public-server-metrics"
+          aria-describedby="settings-public-server-metrics-note"
+          checked={metricsEnabled}
+          disabled={metricsDisabled}
+          onCheckedChange={(next) => {
+            form.setValue("public_server_metrics", next === true, {
+              shouldDirty: true,
+              shouldTouch: true,
+            });
+          }}
+        />
+        <p
+          id="settings-public-server-metrics-note"
+          className="text-xs text-muted-foreground"
+        >
+          {metricsSupported
+            ? t("settings.publicStatus.serverMetricsNote")
+            : t("settings.publicStatus.metricsUnsupported")}
+        </p>
+      </div>
+
+      <div
+        data-slot="settings-public-conn-process"
+        className={cn(
+          "space-y-2",
+          (!statusEnabled || !metricsEnabled || !connProcessSupported) &&
+            "opacity-60",
+        )}
+      >
+        <Label
+          htmlFor="settings-public-server-conn-process"
+          className={cn(!connProcessDisabled && "cursor-pointer")}
+        >
+          {t("settings.publicStatus.connProcess")}
+        </Label>
+        <Switch
+          id="settings-public-server-conn-process"
+          aria-describedby="settings-public-server-conn-process-note"
+          checked={connProcessVisible}
+          disabled={connProcessDisabled}
+          onCheckedChange={(next) => {
+            form.setValue("public_server_conn_process", next === true, {
+              shouldDirty: true,
+              shouldTouch: true,
+            });
+          }}
+        />
+        <p
+          id="settings-public-server-conn-process-note"
+          className="text-xs text-muted-foreground"
+        >
+          {connProcessSupported
+            ? t("settings.publicStatus.connProcessNote")
+            : t("settings.publicStatus.metricsUnsupported")}
+        </p>
+        {connProcessSupported && !statusEnabled ? (
+          <p className="text-xs text-muted-foreground">
+            {t("settings.publicStatus.connProcessDisabled")}
+          </p>
+        ) : null}
       </div>
 
       {/* 白名单整行跨两列：左侧标签 + 注释，右侧摘要 + 操作。 */}

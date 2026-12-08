@@ -177,6 +177,34 @@ data is `null`, never 0: `0` means a real sampled zero (e.g. zero connections or
 0% CPU). Whole averages serialize as integers (`150`); fractional averages keep
 their decimals (`150.5`).
 
+### 5.4 公开详情（可选）/ Public detail (optional)
+
+`GET /api/v1/public/status/{id}` 可以在详情里返回同一个 24h 资源窗口
+（`metrics_24h`，`step_secs = 300`、288 个桶），但**默认关闭**、且**不经过
+rollup**：直接把 `server_samples` 的 1 分钟原始采样在桶内取平均。
+
+| 设置项 | 默认 | 作用 |
+| --- | --- | --- |
+| `public_server_metrics` | `false` | 总开关；关闭时整个 `metrics_24h` 为 `null`。 |
+| `public_server_conn_process` | `false` | 仅在总开关打开时追加 `conn_count` / `process_count`；关闭时这两个键不返回。 |
+
+口径与本管理端接口一致：桶内 `AVG`，NULL 保持 `null`，不写 0。公开响应只含
+桶起点与数值，不含地址、token、进程名或进程列表；两个开关不进公开摘要，也
+不出现在列表接口。字段与隐私边界详见
+[PUBLIC-STATUS.md](PUBLIC-STATUS.md)。
+
+English: the public detail endpoint may expose the same 24h window as
+`metrics_24h` (300-second buckets, 288 points), but it is off by default and
+does **not** read the rollup tables — it averages the raw one-minute
+`server_samples` rows. `public_server_metrics` (default `false`) is the master
+switch and makes the whole object `null` when off;
+`public_server_conn_process` (default `false`) adds connection / process counts
+only while the master switch is on, and omits both keys otherwise. Bucketing and
+NULL semantics match this admin API (bucket average, `null` stays `null`, never
+0). The public payload contains only bucket timestamps and values — no address,
+token, process name or process list; neither switch appears in the public summary
+or list endpoint. See [PUBLIC-STATUS.md](PUBLIC-STATUS.md) for field details.
+
 ## 6. NULL 语义 / NULL semantics
 
 - 上游字段未知（旧 Agent、平台不支持、读取失败）在采样时就是 NULL；

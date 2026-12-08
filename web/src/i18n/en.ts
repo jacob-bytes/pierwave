@@ -354,6 +354,22 @@ const en = {
       latencyP95: "p95",
       latencyCurrent: "Current",
       latencyAria: "{name} 24h latency trend",
+      resourceTrend: "Resource trend",
+      resourceRange: "24h",
+      resourceTabsAria: "Resource trend metrics",
+      resourceTabs: {
+        cpu: "CPU",
+        memory: "Memory",
+        disk: "Disk",
+        conn: "Connections",
+      },
+      resourceCurrent: "Current",
+      resourceAverage: "Average",
+      resourcePeak: "Peak",
+      resourceEmpty: "No resource data",
+      resourceAria: "{name} 24h resource trend",
+      resourceConn: "Connections",
+      resourceProcess: "Processes",
       summary: {
         healthy: "Online for the past 24 hours, no outages",
         noSamples: "No samples in the past 24 hours",
@@ -2970,6 +2986,16 @@ const en = {
       billing: "Show pricing and expiry",
       billingNote:
         "When off, the public page shows “Not public” for every node; it applies to all nodes and cannot be set per node.",
+      serverMetrics: "Public CPU / memory / disk trends",
+      serverMetricsNote:
+        "Only usage curves are public; process names and connection details are not.",
+      connProcess: "Public connection / process trends",
+      connProcessNote:
+        "Connections and processes are host-internal information, private by default; enable the CPU / memory / disk trends first.",
+      connProcessDisabled:
+        "The public status page is off, so connection / process trends are not public.",
+      metricsUnsupported:
+        "This backend does not support resource trend settings yet",
     },
     masterLocation: {
       title: "Controller location",
@@ -5368,6 +5394,7 @@ const en = {
     "settings.panel_name_invalid": "Panel name must be a string",
     "settings.panel_name_length_invalid": "Panel name must be {min}–{max} characters long",
     "settings.int_out_of_range": "{label} must be an integer between {min} and {max}",
+    "settings.bool_invalid": "This setting only accepts true or false",
     "settings.base_url_type_invalid": "Public address must be a string",
     "settings.fx_rates_invalid":
       "Invalid FX rates. Check the currencies and rates and try again.",

@@ -1077,7 +1077,7 @@ pub struct MetricQuery {
 ///
 /// JSON 只有一种数字；内存 / 连接数这类整数指标的平均值通常是整数，输出
 /// `150.0` 会让前端多一层无意义的格式化。非有限值按 `null`（未知）处理。
-fn metric_number(value: Option<f64>) -> Value {
+pub(crate) fn metric_number(value: Option<f64>) -> Value {
     match value {
         None => Value::Null,
         Some(value) if !value.is_finite() => Value::Null,

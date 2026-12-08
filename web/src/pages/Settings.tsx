@@ -119,6 +119,12 @@ function toGeneralFormValues(items: Settings): SettingsGeneralValues {
     // 旧后端不返回时也按默认开启展示，但保存时不会提交（见 onSubmit）。
     public_status_enabled: settingsFlag(items.public_status_enabled, true),
     public_billing_visible: settingsFlag(items.public_billing_visible, true),
+    // 资源趋势两个开关默认关闭；旧后端缺键时保持关闭，保存时也不会提交。
+    public_server_metrics: settingsFlag(items.public_server_metrics, false),
+    public_server_conn_process: settingsFlag(
+      items.public_server_conn_process,
+      false,
+    ),
     // 主控位置：人工覆盖默认空（= 跟随自动探测），自动探测默认开、公开默认关。
     master_country_override: items.master_country_override ?? "",
     master_geo_auto: settingsFlag(items.master_geo_auto, true),
@@ -398,6 +404,10 @@ function GeneralForm({ initial }: { initial: Settings }) {
   // 新设置项只有后端 GET 已经返回时才提交：旧后端会把未知键整单拒绝
   // （settings.unknown_key），不能让「公开状态页」卡拖垮常规表单的保存。
   const billingSupported = initial.public_billing_visible !== undefined;
+  const metricsSupported = initial.public_server_metrics !== undefined;
+  // 连接 / 进程是资源趋势的追加项：两个键都在才提交，避免半套能力被拒。
+  const connProcessSupported =
+    metricsSupported && initial.public_server_conn_process !== undefined;
   /**
    * 主控位置：旧后端完全不返回这些键。整块降级并且不提交，
    * 避免 `settings.unknown_key` 让常规表单的保存整单失败。
@@ -437,6 +447,13 @@ function GeneralForm({ initial }: { initial: Settings }) {
                 values.public_billing_visible,
               ),
             }
+          : {}),
+        // 资源趋势是 JSON 布尔（后端 validate_bool），不能沿用 0/1 的 int 契约。
+        ...(metricsSupported
+          ? { public_server_metrics: values.public_server_metrics }
+          : {}),
+        ...(connProcessSupported
+          ? { public_server_conn_process: values.public_server_conn_process }
           : {}),
         // 主控位置四键：旧后端不支持时展开为空对象，不提交未知键。
         ...masterLocationPatch(values, masterSupported),
@@ -635,6 +652,8 @@ function GeneralForm({ initial }: { initial: Settings }) {
           form={form}
           saving={updateSettings.isPending}
           billingSupported={billingSupported}
+          metricsSupported={metricsSupported}
+          connProcessSupported={connProcessSupported}
           className="md:col-span-2"
         />
 

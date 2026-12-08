@@ -1,15 +1,18 @@
 //! 探针公开页（无需登录）：
 //!
 //! * `GET /api/v1/public/status`：列表 + 全站迷你图 + 分组；
-//! * `GET /api/v1/public/status/{id}`：单台服务器的完整行 + 24h 逐小时趋势。
+//! * `GET /api/v1/public/status/{id}`：单台服务器的完整行 + 24h 逐小时趋势，
+//!   以及由设置开关控制的 24h 资源趋势（`metrics_24h`）。
 //!
 //! 响应形状与 `docs/PLAN.md`「P10：探针公开页」一致，只读、只暴露白名单字段。
-//! 采样聚合全部走 `pierwave_domain::repo::server_samples`，这里只负责把行拼成
-//! 24 个小时桶 / 12 个 5 分钟迷你图桶 / 7 个自然日桶并做 30 秒进程内缓存。
+//! 采样聚合全部走 `pierwave_domain::repo::server_samples` 与
+//! `repo::server_metrics`，这里只负责把行拼成 24 个小时桶 / 12 个 5 分钟迷你图桶 /
+//! 7 个自然日桶 / 288 个资源桶并做 30 秒进程内缓存。
 //!
-//! **列表不返回 `series_24h`**：1000 台服务器时这项占列表体积近一半，趋势已经
-//! 拆到详情接口，列表只保留列表页真正渲染的字段。详情响应的 `server` 与列表行
-//! 完全同形，趋势放在顶层 `series_24h`；两者来自同一次聚合与同一份 30 秒缓存。
+//! **列表不返回 `series_24h` 或 `metrics_24h`**：1000 台服务器时逐台趋势占列表
+//! 体积近一半，趋势已经拆到详情接口，列表只保留列表页真正渲染的字段。详情响应
+//! 的 `server` 与列表行完全同形，趋势放在顶层 `series_24h` / `metrics_24h`；
+//! `server` / `series_24h` 来自同一份 30 秒缓存，`metrics_24h` 每次现算。
 //!
 //! `series` 是纯增量字段：窗口 60 分钟、12 个 5 分钟桶，缺桶补 `null`（不是 0）。
 //! 每台服务器上的 `outage_minutes_24h` / `buckets_7d` / `buckets_7d_6h` /
@@ -32,6 +35,7 @@ use pierwave_domain::time;
 
 use crate::auth::CurrentUser;
 use crate::error::{AppError, AppResult};
+use crate::routes::servers::metric_number;
 use crate::state::{AppState, PublicStatusSnapshot};
 
 const HOUR_SECS: i64 = 3_600;
@@ -53,6 +57,13 @@ const SERIES_WINDOW_SECS: i64 = 3_600;
 const SERIES_STEP_SECS: i64 = 300;
 /// 12 个桶 × 5 分钟 = 60 分钟。
 const SERIES_BUCKETS: usize = 12;
+
+/// 公开详情 24h 资源趋势的窗口：24 小时。
+const METRICS_24H_WINDOW_SECS: i64 = DAY_SECS;
+/// 资源趋势的桶宽：5 分钟。原始采样是 1 分钟，桶内取平均（与迷你图解耦）。
+const METRICS_24H_STEP_SECS: i64 = 300;
+/// 24h × 60 / 5 = 固定 288 个桶。
+const METRICS_24H_BUCKETS: usize = 288;
 
 /// 单台服务器的公开行：字段即白名单，绝不包含地址、token、用户数、套餐、证书。
 #[derive(Debug, Serialize)]
@@ -192,6 +203,41 @@ struct PublicServerSeries {
     latency_ms: Vec<Option<i64>>,
 }
 
+/// 单台服务器最近 24h 的资源趋势（**仅详情接口**，受两个设置开关控制）。
+///
+/// * `t` 固定 288 项（24h × 60 / 5），升序，最后一项是**当前** 5 分钟桶的起点；
+/// * `start` 是窗口起点，等于 `t[0]`；窗口是 `[start, start + 86400)`；
+/// * 每条数值数组与 `t` 等长；桶内没有任何采样、或该列全为 NULL 时保持
+///   `null`，绝不写 0（0 是「采样成功且确实为 0」）；
+/// * `cpu_percent` / `mem_*` / `disk_*` 在总开关打开时始终存在；
+/// * `conn_count` / `process_count` 只在第二个开关打开时出现，否则**整个键
+///   不返回**（不是空数组、也不是 0）。
+#[derive(Debug, Serialize)]
+struct PublicMetrics24h {
+    /// 桶宽（秒），固定 300。
+    step_secs: i64,
+    /// 窗口起点（Unix 秒），等于 `t[0]`。
+    start: i64,
+    /// 288 个 5 分钟桶起点，升序。
+    t: Vec<i64>,
+    /// 桶内 `AVG(cpu_percent)`（0–100）；整桶 NULL 时为 null。
+    cpu_percent: Vec<Value>,
+    /// 桶内 `AVG(mem_used)`（字节）。
+    mem_used: Vec<Value>,
+    /// 桶内 `AVG(mem_total)`（字节）。
+    mem_total: Vec<Value>,
+    /// 桶内 `AVG(disk_used)`（字节）。
+    disk_used: Vec<Value>,
+    /// 桶内 `AVG(disk_total)`（字节）。
+    disk_total: Vec<Value>,
+    /// 桶内 `AVG(conn_count)`；只有 `public_server_conn_process = true` 时存在。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    conn_count: Option<Vec<Value>>,
+    /// 桶内 `AVG(process_count)`；只有 `public_server_conn_process = true` 时存在。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    process_count: Option<Vec<Value>>,
+}
+
 #[derive(Debug, Serialize)]
 struct PublicBucket {
     ts: i64,
@@ -276,6 +322,84 @@ fn series_bucket_starts(now: i64) -> Vec<i64> {
         .collect()
 }
 
+/// 24h 资源趋势的 288 个桶起点，升序：`now` 所在 5 分钟桶及其之前 287 个桶。
+fn metrics_bucket_starts(now: i64) -> Vec<i64> {
+    let current = now - now.rem_euclid(METRICS_24H_STEP_SECS);
+    (0..METRICS_24H_BUCKETS)
+        .rev()
+        .map(|back| current - back as i64 * METRICS_24H_STEP_SECS)
+        .collect()
+}
+
+/// 聚合单台服务器最近 24h 的 CPU / 内存 / 硬盘（以及可选连接数 / 进程数）趋势。
+///
+/// 数据源是 `server_samples` 的 **1 分钟原始采样**：桶内取 `AVG`，NULL 不参与，
+/// 整桶全 NULL 时为 `null`。只读这台服务器自己的采样，不带地址、token 或进程名；
+/// 未知 id 已在 [`detail`] 里提前 404，这里不会被任意 id 调用。
+async fn build_metrics_24h(
+    state: &AppState,
+    server_id: &str,
+    include_conn_process: bool,
+) -> AppResult<PublicMetrics24h> {
+    debug_assert_eq!(
+        METRICS_24H_BUCKETS as i64 * METRICS_24H_STEP_SECS,
+        METRICS_24H_WINDOW_SECS
+    );
+    let now = repo::now();
+    let starts = metrics_bucket_starts(now);
+    let start = starts[0];
+    let end = starts[METRICS_24H_BUCKETS - 1] + METRICS_24H_STEP_SECS;
+
+    let rows = repo::server_metrics::series(
+        &state.db.pool,
+        server_id,
+        start,
+        end,
+        0,
+        METRICS_24H_STEP_SECS,
+    )
+    .await?;
+    let mut by_ts: HashMap<i64, _> = HashMap::with_capacity(rows.len());
+    for row in rows {
+        by_ts.insert(row.ts, row);
+    }
+
+    let mut cpu_percent = Vec::with_capacity(METRICS_24H_BUCKETS);
+    let mut mem_used = Vec::with_capacity(METRICS_24H_BUCKETS);
+    let mut mem_total = Vec::with_capacity(METRICS_24H_BUCKETS);
+    let mut disk_used = Vec::with_capacity(METRICS_24H_BUCKETS);
+    let mut disk_total = Vec::with_capacity(METRICS_24H_BUCKETS);
+    let mut conn_count = include_conn_process.then(|| Vec::with_capacity(METRICS_24H_BUCKETS));
+    let mut process_count = include_conn_process.then(|| Vec::with_capacity(METRICS_24H_BUCKETS));
+    for ts in &starts {
+        let row = by_ts.get(ts).copied();
+        cpu_percent.push(metric_number(row.and_then(|row| row.cpu_percent)));
+        mem_used.push(metric_number(row.and_then(|row| row.mem_used)));
+        mem_total.push(metric_number(row.and_then(|row| row.mem_total)));
+        disk_used.push(metric_number(row.and_then(|row| row.disk_used)));
+        disk_total.push(metric_number(row.and_then(|row| row.disk_total)));
+        if let Some(values) = conn_count.as_mut() {
+            values.push(metric_number(row.and_then(|row| row.conn_count)));
+        }
+        if let Some(values) = process_count.as_mut() {
+            values.push(metric_number(row.and_then(|row| row.process_count)));
+        }
+    }
+
+    Ok(PublicMetrics24h {
+        step_secs: METRICS_24H_STEP_SECS,
+        start,
+        t: starts,
+        cpu_percent,
+        mem_used,
+        mem_total,
+        disk_used,
+        disk_total,
+        conn_count,
+        process_count,
+    })
+}
+
 /// 最近 7 个 UTC+8 自然日的日期（`YYYY-MM-DD`），升序：今天及之前 6 天。
 ///
 /// 自然日按 UTC+8 切分，与 `traffic_daily.day` 口径一致；不做 UTC 日期，
@@ -350,15 +474,21 @@ pub async fn status(State(state): State<AppState>) -> AppResult<Json<Value>> {
     Ok(Json(snapshot.list))
 }
 
-/// 单台服务器的公开详情：`{ server, series_24h }`。
+/// 单台服务器的公开详情：`{ server, series_24h, metrics_24h }`。
 ///
 /// `server` 与列表行**完全同形**（同一份 JSON），趋势单独放在顶层，方便前端把
 /// 详情页的列表字段与趋势分别复用。未知 id 与被隐藏的服务器一律 404
 /// `public_status.not_found`；页面关闭时是 404 `public_status.disabled`。
 ///
+/// `metrics_24h` 由两个设置开关控制：`public_server_metrics = false`（默认）时
+/// 整个字段是 `null`；为 `true` 时输出 CPU / 内存 / 硬盘的 288 个 5 分钟桶，
+/// 且仅在 `public_server_conn_process = true` 时追加连接数 / 进程数两个数组。
+/// 这两个字段都不进入列表，也不改变共享快照的形状。
+///
 /// 缓存与列表共用：详情请求先看列表快照，未命中就做一次与列表相同的聚合再
 /// 缓存。详情不会单独维护一份会过期的趋势缓存。冷启动 / 过期瞬间的并发详情
-/// 请求同样走单飞，不会各自扫一遍采样表。
+/// 请求同样走单飞，不会各自扫一遍采样表。资源趋势不参与快照缓存：每次详情
+/// 请求按当前时间窗现算，开关与窗口都即时生效。
 pub async fn detail(
     State(state): State<AppState>,
     Path(id): Path<String>,
@@ -385,7 +515,17 @@ pub async fn detail(
     let (Some(server), Some(series)) = (server, snapshot.series.get(&id).cloned()) else {
         return Err(not_found_error(&id));
     };
-    Ok(Json(json!({ "server": server, "series_24h": series })))
+    // 总开关关闭时连连接数 / 进程数一起隐藏：`metrics_24h` 整体为 null。
+    let metrics_24h = if settings.public_server_metrics {
+        Some(build_metrics_24h(&state, &id, settings.public_server_conn_process).await?)
+    } else {
+        None
+    };
+    Ok(Json(json!({
+        "server": server,
+        "series_24h": series,
+        "metrics_24h": metrics_24h,
+    })))
 }
 
 /// 主控国家代码在公开页的取值：**只有**开关打开且确实有有效国家才返回。
@@ -1750,6 +1890,388 @@ mod tests {
                 "空数据时 {key} 必须全是 null：{detail}"
             );
         }
+    }
+
+    /// 资源趋势测试用的 1 分钟采样；只填本组测试关心的列。
+    #[derive(Clone, Copy)]
+    struct MetricsSample {
+        ts: i64,
+        cpu: Option<f64>,
+        mem_used: i64,
+        mem_total: i64,
+        disk_used: i64,
+        disk_total: i64,
+        conn: Option<i64>,
+        process: Option<i64>,
+    }
+
+    /// 直接写一条 `server_samples`（生产路径是 `record_round`，这里需要任意
+    /// 时间戳与 NULL 组合，所以测试直接插入）。
+    async fn seed_metrics_sample(state: &AppState, server_id: &str, sample: MetricsSample) {
+        sqlx::query(
+            "INSERT INTO server_samples
+                (server_id, ts, online, load1, mem_used, mem_total, disk_used,
+                 disk_total, cpu_percent, conn_count, process_count)
+             VALUES (?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(server_id)
+        .bind(sample.ts)
+        .bind(sample.mem_used)
+        .bind(sample.mem_total)
+        .bind(sample.disk_used)
+        .bind(sample.disk_total)
+        .bind(sample.cpu)
+        .bind(sample.conn)
+        .bind(sample.process)
+        .execute(&state.db.pool)
+        .await
+        .unwrap();
+    }
+
+    fn align_metrics_ts(ts: i64) -> i64 {
+        ts - ts.rem_euclid(300)
+    }
+
+    /// 两个开关默认关闭：列表完全不出现 `metrics_24h`；详情里它是 `null`。
+    /// 只开第二个开关（连接数 / 进程数）不会让总开关生效。
+    #[tokio::test]
+    async fn metrics_24h_is_null_by_default_and_absent_from_the_list() {
+        let (app, state) = setup().await;
+        let id = seed_server(&state, "edge-1", "203.0.113.9").await;
+        seed_metrics_sample(
+            &state,
+            &id,
+            MetricsSample {
+                ts: align_metrics_ts(repo::now()),
+                cpu: Some(12.5),
+                mem_used: 128,
+                mem_total: 256,
+                disk_used: 512,
+                disk_total: 1_024,
+                conn: Some(3),
+                process: Some(99),
+            },
+        )
+        .await;
+
+        let (status, list, raw) = get(&app, "/api/v1/public/status").await;
+        assert_eq!(status, StatusCode::OK, "{raw}");
+        assert!(
+            !raw.contains("metrics_24h"),
+            "列表接口绝不能返回 metrics_24h：{raw}"
+        );
+        assert!(list["servers"][0].get("metrics_24h").is_none(), "{list}");
+
+        let (status, detail) = get_detail(&app, &id).await;
+        assert_eq!(status, StatusCode::OK, "{detail}");
+        assert!(
+            detail["metrics_24h"].is_null(),
+            "总开关默认关闭时整个 metrics_24h 必须是 null：{detail}"
+        );
+
+        // 只开连接数 / 进程数：依赖总开关，`metrics_24h` 仍是 null。
+        repo::settings::set(
+            &state.db.pool,
+            crate::routes::settings::PUBLIC_SERVER_CONN_PROCESS_KEY,
+            "1",
+        )
+        .await
+        .unwrap();
+        state.public_status.clear();
+        let (status, detail) = get_detail(&app, &id).await;
+        assert_eq!(status, StatusCode::OK, "{detail}");
+        assert!(
+            detail["metrics_24h"].is_null(),
+            "只开第二个开关不能让 metrics_24h 生效：{detail}"
+        );
+    }
+
+    /// 总开关打开但没有采样：288 个桶的每条数值数组全是 null，`t` 仍然等长。
+    #[tokio::test]
+    async fn metrics_24h_is_all_null_without_samples() {
+        let (app, state) = setup().await;
+        let id = seed_server(&state, "edge-1", "203.0.113.9").await;
+        repo::settings::set(
+            &state.db.pool,
+            crate::routes::settings::PUBLIC_SERVER_METRICS_KEY,
+            "1",
+        )
+        .await
+        .unwrap();
+
+        let (status, detail) = get_detail(&app, &id).await;
+        assert_eq!(status, StatusCode::OK, "{detail}");
+        let metrics = &detail["metrics_24h"];
+        assert!(metrics.is_object(), "{detail}");
+        assert_eq!(metrics["step_secs"], 300, "{detail}");
+        let t = metrics["t"].as_array().unwrap();
+        assert_eq!(t.len(), 288, "{detail}");
+        assert_eq!(metrics["start"].as_i64().unwrap(), t[0].as_i64().unwrap());
+        for key in [
+            "cpu_percent",
+            "mem_used",
+            "mem_total",
+            "disk_used",
+            "disk_total",
+        ] {
+            let values = metrics[key].as_array().unwrap();
+            assert_eq!(values.len(), 288, "{key} 必须与 t 等长：{detail}");
+            assert!(
+                values.iter().all(Value::is_null),
+                "无采样时 {key} 必须全是 null（不是 0）：{detail}"
+            );
+        }
+        assert!(metrics.get("conn_count").is_none(), "{detail}");
+        assert!(metrics.get("process_count").is_none(), "{detail}");
+    }
+
+    /// 1 分钟采样聚合成 5 分钟桶：桶内平均、NULL 不参与、整桶 NULL 保持 null，
+    /// `t` 与 7 条数组（总开关 + 连接/进程开关全开时）严格等长。
+    #[tokio::test]
+    async fn metrics_24h_averages_five_minute_buckets_and_keeps_nulls() {
+        let (app, state) = setup().await;
+        let id = seed_server(&state, "edge-1", "203.0.113.9").await;
+        for key in [
+            crate::routes::settings::PUBLIC_SERVER_METRICS_KEY,
+            crate::routes::settings::PUBLIC_SERVER_CONN_PROCESS_KEY,
+        ] {
+            repo::settings::set(&state.db.pool, key, "1").await.unwrap();
+        }
+
+        let now = repo::now();
+        let current = align_metrics_ts(now);
+        // 同一个 5 分钟桶里的三条 1 分钟采样：CPU 10 / 30 / NULL，内存 100 / 300 / 200。
+        let averaged = current - 600;
+        for (offset, cpu, mem_used) in [
+            (0, Some(10.0), 100),
+            (60, Some(30.0), 300),
+            (120, None, 200),
+        ] {
+            seed_metrics_sample(
+                &state,
+                &id,
+                MetricsSample {
+                    ts: averaged + offset,
+                    cpu,
+                    mem_used,
+                    mem_total: 1_000,
+                    disk_used: mem_used / 10,
+                    disk_total: 10_000,
+                    conn: Some(2),
+                    process: Some(100),
+                },
+            )
+            .await;
+        }
+        // 只有 CPU 全 NULL 的桶：其它列有值，CPU 必须是 null（AVG 跳过 NULL 后无值）。
+        let null_cpu = current - 900;
+        seed_metrics_sample(
+            &state,
+            &id,
+            MetricsSample {
+                ts: null_cpu,
+                cpu: None,
+                mem_used: 0,
+                mem_total: 1_000,
+                disk_used: 0,
+                disk_total: 10_000,
+                conn: None,
+                process: None,
+            },
+        )
+        .await;
+
+        let (status, detail) = get_detail(&app, &id).await;
+        assert_eq!(status, StatusCode::OK, "{detail}");
+        let metrics = &detail["metrics_24h"];
+        let start = metrics["start"].as_i64().unwrap();
+        let t = metrics["t"].as_array().unwrap();
+        assert_eq!(t.len(), 288, "{detail}");
+        assert_eq!(t[0].as_i64().unwrap(), start, "{detail}");
+        assert_eq!(
+            t[287].as_i64().unwrap(),
+            current,
+            "最后一个桶是当前 5 分钟桶：{detail}"
+        );
+        for pair in t.windows(2) {
+            assert_eq!(
+                pair[1].as_i64().unwrap() - pair[0].as_i64().unwrap(),
+                300,
+                "桶起点必须升序且步长 300：{detail}"
+            );
+        }
+
+        let index = |bucket: i64| ((bucket - start) / 300) as usize;
+        let averaged_index = index(averaged);
+        assert_eq!(
+            metrics["cpu_percent"][averaged_index], 20.0,
+            "CPU 必须是桶内非 NULL 采样的平均：{detail}"
+        );
+        assert_eq!(
+            metrics["mem_used"][averaged_index], 200,
+            "内存必须是桶内平均：{detail}"
+        );
+        assert_eq!(metrics["mem_total"][averaged_index], 1_000, "{detail}");
+        assert_eq!(metrics["disk_used"][averaged_index], 20, "{detail}");
+        assert_eq!(metrics["disk_total"][averaged_index], 10_000, "{detail}");
+        assert_eq!(metrics["conn_count"][averaged_index], 2, "{detail}");
+        assert_eq!(metrics["process_count"][averaged_index], 100, "{detail}");
+
+        let null_cpu_index = index(null_cpu);
+        assert!(
+            metrics["cpu_percent"][null_cpu_index].is_null(),
+            "整桶 CPU 全 NULL 时必须保持 null：{detail}"
+        );
+        assert_eq!(
+            metrics["mem_used"][null_cpu_index], 0,
+            "真实的 0 采样不能被改写成 null：{detail}"
+        );
+
+        // 没有采样的桶整行 null；t 与所有数组等长。
+        for key in [
+            "cpu_percent",
+            "mem_used",
+            "mem_total",
+            "disk_used",
+            "disk_total",
+            "conn_count",
+            "process_count",
+        ] {
+            let values = metrics[key].as_array().unwrap();
+            assert_eq!(values.len(), 288, "{key} 必须与 t 等长：{detail}");
+            assert!(values[0].is_null(), "空桶 {key} 必须是 null：{detail}");
+        }
+    }
+
+    /// 连接数 / 进程数只在第二个开关打开时出现；关闭时这两个键整个不返回。
+    #[tokio::test]
+    async fn metrics_24h_conn_process_requires_the_second_switch() {
+        let (app, state) = setup().await;
+        let id = seed_server(&state, "edge-1", "203.0.113.9").await;
+        repo::settings::set(
+            &state.db.pool,
+            crate::routes::settings::PUBLIC_SERVER_METRICS_KEY,
+            "1",
+        )
+        .await
+        .unwrap();
+
+        let now = repo::now();
+        let bucket = align_metrics_ts(now) - 300;
+        for (offset, conn, process) in [(0, Some(2), Some(100)), (60, Some(4), Some(300))] {
+            seed_metrics_sample(
+                &state,
+                &id,
+                MetricsSample {
+                    ts: bucket + offset,
+                    cpu: Some(50.0),
+                    mem_used: 1_024,
+                    mem_total: 2_048,
+                    disk_used: 4_096,
+                    disk_total: 8_192,
+                    conn,
+                    process,
+                },
+            )
+            .await;
+        }
+
+        // 总开关开、第二个开关关：连接数 / 进程数键不存在。
+        state.public_status.clear();
+        let (status, detail) = get_detail(&app, &id).await;
+        assert_eq!(status, StatusCode::OK, "{detail}");
+        assert!(detail["metrics_24h"]["conn_count"].is_null(), "{detail}");
+        assert!(detail["metrics_24h"]["process_count"].is_null(), "{detail}");
+        assert_eq!(
+            detail["metrics_24h"]["cpu_percent"]
+                .as_array()
+                .unwrap()
+                .len(),
+            288
+        );
+
+        // 第二个开关打开：两个数组出现，桶内取平均。
+        repo::settings::set(
+            &state.db.pool,
+            crate::routes::settings::PUBLIC_SERVER_CONN_PROCESS_KEY,
+            "1",
+        )
+        .await
+        .unwrap();
+        state.public_status.clear();
+        let (status, detail) = get_detail(&app, &id).await;
+        assert_eq!(status, StatusCode::OK, "{detail}");
+        let metrics = &detail["metrics_24h"];
+        let index = ((bucket - metrics["start"].as_i64().unwrap()) / 300) as usize;
+        assert_eq!(
+            metrics["conn_count"].as_array().unwrap().len(),
+            288,
+            "{detail}"
+        );
+        assert_eq!(
+            metrics["process_count"].as_array().unwrap().len(),
+            288,
+            "{detail}"
+        );
+        assert_eq!(metrics["conn_count"][index], 3, "{detail}");
+        assert_eq!(metrics["process_count"][index], 200, "{detail}");
+    }
+
+    /// `metrics_24h` 是白名单：只有桶元数据 + 5 条资源数组（+ 可选 2 条），
+    /// 不含地址、token、进程名或任何其它设置。
+    #[tokio::test]
+    async fn metrics_24h_payload_is_an_allow_list() {
+        let (app, state) = setup().await;
+        let id = seed_server(&state, "edge-1", "203.0.113.9").await;
+        for key in [
+            crate::routes::settings::PUBLIC_SERVER_METRICS_KEY,
+            crate::routes::settings::PUBLIC_SERVER_CONN_PROCESS_KEY,
+        ] {
+            repo::settings::set(&state.db.pool, key, "1").await.unwrap();
+        }
+        seed_metrics_sample(
+            &state,
+            &id,
+            MetricsSample {
+                ts: align_metrics_ts(repo::now()),
+                cpu: Some(1.0),
+                mem_used: 2,
+                mem_total: 3,
+                disk_used: 4,
+                disk_total: 5,
+                conn: Some(6),
+                process: Some(7),
+            },
+        )
+        .await;
+
+        let (status, detail) = get_detail(&app, &id).await;
+        assert_eq!(status, StatusCode::OK, "{detail}");
+        assert_no_forbidden_keys(&detail);
+        assert!(!detail.to_string().contains("203.0.113.9"), "{detail}");
+        let mut keys: Vec<&str> = detail["metrics_24h"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        keys.sort_unstable();
+        assert_eq!(
+            keys,
+            vec![
+                "conn_count",
+                "cpu_percent",
+                "disk_total",
+                "disk_used",
+                "mem_total",
+                "mem_used",
+                "process_count",
+                "start",
+                "step_secs",
+                "t",
+            ],
+            "metrics_24h 字段必须是白名单：{detail}"
+        );
     }
 
     /// 中断分钟数：每条 `online = 0` 的 1 分钟采样算 1 分钟；全程在线是 0，
