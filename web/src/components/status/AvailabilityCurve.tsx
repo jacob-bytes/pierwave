@@ -2,8 +2,11 @@ import {
   useId,
   useState,
   type KeyboardEvent,
+  type MouseEvent,
   type PointerEvent,
 } from "react";
+import { ChartNoAxesCombinedIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
 import type { PublicStatusServer } from "@/lib/api";
 import { AVAILABILITY_BAR_CLASS } from "@/components/status/Availability";
@@ -81,10 +84,13 @@ function toneLabelKey(tone: AvailabilityTone): string {
 export function AvailabilityCurve({
   server,
   generatedAt,
+  onShowDetails,
 }: {
   server: PublicStatusServer;
   /** 没有桶 ts 时的锚点（公开响应的 generated_at），避免在 render 里读 Date.now。 */
   generatedAt: number;
+  /** 打开「可用性明细」弹窗；未传时标题行不渲染触发按钮。 */
+  onShowDetails?: (event: MouseEvent<HTMLButtonElement>) => void;
 }) {
   const { t } = useI18n();
   const [active, setActive] = useState<number | null>(null);
@@ -187,16 +193,34 @@ export function AvailabilityCurve({
 
   return (
     <div className="flex min-w-0 flex-col">
-      <div className="flex items-baseline justify-between gap-2">
+      <div className="flex min-w-0 items-center justify-between gap-2">
         <h2 className="text-xs font-medium tracking-wide text-muted-foreground">
           {t("publicStatus.detail.sections.availability")}
         </h2>
-        <span className="tnum text-[11px] text-muted-foreground">
-          {t("publicStatus.detail.samples", {
-            sampled: sampledCount,
-            total: HOURS,
-          })}
-        </span>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <span className="tnum text-[11px] text-muted-foreground">
+            {t("publicStatus.detail.samples", {
+              sampled: sampledCount,
+              total: HOURS,
+            })}
+          </span>
+          {onShowDetails === undefined ? null : (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              data-slot="availability-details-trigger"
+              aria-label={t("publicStatus.detail.viewAvailabilityDetails")}
+              className="size-6 text-muted-foreground hover:text-foreground max-sm:size-7 max-sm:min-h-7"
+              onClick={onShowDetails}
+            >
+              <ChartNoAxesCombinedIcon
+                className="size-3.5"
+                aria-hidden="true"
+              />
+            </Button>
+          )}
+        </div>
       </div>
 
       <div className="mt-2.5 flex gap-2">

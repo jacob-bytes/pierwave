@@ -455,6 +455,11 @@ async function openPage(browser, base, { width, height, theme, locale, scenarioK
   );
   await page.route("**/api/v1/**", (route) => handleApi(route));
   await page.goto(`${base}${scenario.path}`, { waitUntil: "domcontentloaded" });
+  await page.waitForSelector('[data-slot="availability-details-trigger"]', {
+    timeout: 30_000,
+  });
+  // 可用性明细已移入弹窗：先打开，再测量底部的 7 天条。
+  await page.click('[data-slot="availability-details-trigger"]');
   await page.waitForSelector('[data-slot="detail-availability"]', {
     timeout: 30_000,
   });

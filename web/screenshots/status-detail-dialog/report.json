@@ -1,0 +1,1446 @@
+{
+  "generatedAt": "2026-12-08T03:30:46.406Z",
+  "shots": [
+    {
+      "name": "detail-1440-light",
+      "file": "detail-1440-light.png"
+    },
+    {
+      "name": "dialog-1440-light",
+      "file": "dialog-1440-light.png"
+    },
+    {
+      "name": "focus-return-1440-light",
+      "file": "focus-return-1440-light.png"
+    },
+    {
+      "name": "detail-1440-dark",
+      "file": "detail-1440-dark.png"
+    },
+    {
+      "name": "dialog-1440-dark",
+      "file": "dialog-1440-dark.png"
+    },
+    {
+      "name": "focus-return-1440-dark",
+      "file": "focus-return-1440-dark.png"
+    },
+    {
+      "name": "detail-390-light",
+      "file": "detail-390-light.png"
+    },
+    {
+      "name": "dialog-390-light",
+      "file": "dialog-390-light.png"
+    },
+    {
+      "name": "focus-return-390-light",
+      "file": "focus-return-390-light.png"
+    },
+    {
+      "name": "detail-390-dark",
+      "file": "detail-390-dark.png"
+    },
+    {
+      "name": "dialog-390-dark",
+      "file": "dialog-390-dark.png"
+    },
+    {
+      "name": "focus-return-390-dark",
+      "file": "focus-return-390-dark.png"
+    },
+    {
+      "name": "detail-empty-1440-light",
+      "file": "detail-empty-1440-light.png"
+    },
+    {
+      "name": "detail-empty-1440-dark",
+      "file": "detail-empty-1440-dark.png"
+    },
+    {
+      "name": "detail-empty-390-light",
+      "file": "detail-empty-390-light.png"
+    },
+    {
+      "name": "detail-empty-390-dark",
+      "file": "detail-empty-390-dark.png"
+    }
+  ],
+  "checks": [
+    {
+      "name": "1440-light: 页面无横向溢出",
+      "ok": true,
+      "detail": "scrollWidth=1440 clientWidth=1440 innerWidth=1440"
+    },
+    {
+      "name": "1440-light: 可用性明细不在页面常驻",
+      "ok": true,
+      "detail": "count=0"
+    },
+    {
+      "name": "1440-light: 触发按钮存在且 aria-label 正确",
+      "ok": true,
+      "detail": "aria-label=查看可用性明细"
+    },
+    {
+      "name": "1440-light: 延迟趋势卡存在",
+      "ok": true,
+      "detail": "{\"left\":480,\"right\":1396,\"top\":137,\"bottom\":503,\"width\":916,\"height\":366}"
+    },
+    {
+      "name": "1440-light: 延迟曲线点数 = 20",
+      "ok": true,
+      "detail": "points=20 M=4 segments=4"
+    },
+    {
+      "name": "1440-light: 缺口断开成 4 段、不插值",
+      "ok": true,
+      "detail": "segments=4 L=15 area=true"
+    },
+    {
+      "name": "1440-light: p50 / p95 / 当前读数",
+      "ok": true,
+      "detail": "{\"p50\":\"26\",\"p95\":\"30\",\"current\":\"34\"}"
+    },
+    {
+      "name": "1440-light: 采样标签 20/24",
+      "ok": true,
+      "detail": "label=20/24 采样"
+    },
+    {
+      "name": "1440-light: y 轴 3 档",
+      "ok": true,
+      "detail": "ticks=[\"40\",\"20\",\"0\"]"
+    },
+    {
+      "name": "1440-light: x 轴 4 个时刻 + 现在（5 个刻度）",
+      "ok": true,
+      "detail": "labels=[\"12:00\",\"18:00\",\"00:00\",\"06:00\",\"现在\"]"
+    },
+    {
+      "name": "1440-light: 延迟卡没有大块底部空白",
+      "ok": true,
+      "detail": "gap=20"
+    },
+    {
+      "name": "1440-light: 右栏延迟趋势在费用与流量上方",
+      "ok": true,
+      "detail": "{\"overview\":{\"left\":44,\"right\":464,\"top\":137,\"bottom\":503,\"width\":420,\"height\":366},\"latencyCard\":{\"left\":480,\"right\":1396,\"top\":137,\"bottom\":503,\"width\":916,\"height\":366},\"billing\":{\"left\":480,\"right\":1396,\"top\":519,\"bottom\":731.69,\"width\":916,\"height\":212.69}}"
+    },
+    {
+      "name": "1440-light: 左栏仍是头部 + 24h 可用率 + 运行环境",
+      "ok": true,
+      "detail": "{\"overview\":{\"left\":44,\"right\":464,\"top\":137,\"bottom\":503,\"width\":420,\"height\":366},\"runtime\":{\"left\":44,\"right\":464,\"top\":519,\"bottom\":731.69,\"width\":420,\"height\":212.69}}"
+    },
+    {
+      "name": "1440-light: 弹窗打开",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-light: 弹窗标题是「可用性明细」",
+      "ok": true,
+      "detail": "title=可用性明细"
+    },
+    {
+      "name": "1440-light: 明细完整（6 指标 + 28 段 7 天条）",
+      "ok": true,
+      "detail": "{\"slot\":true,\"metrics\":6,\"days\":28,\"summary\":\"过去 24 小时中断 1 次，累计 7 分钟\"}"
+    },
+    {
+      "name": "1440-light: 弹窗水平居中",
+      "ok": true,
+      "detail": "x=0 y=0"
+    },
+    {
+      "name": "1440-light: 弹窗最大宽约 720px",
+      "ok": true,
+      "detail": "width=720"
+    },
+    {
+      "name": "1440-light: 弹窗内容可滚动且不出视口",
+      "ok": true,
+      "detail": "{\"overflowY\":\"auto\",\"maxHeight\":\"868px\",\"rect\":{\"left\":360,\"right\":1080,\"top\":249.47,\"bottom\":650.53,\"width\":720,\"height\":401.06},\"scrollWidth\":720,\"clientWidth\":720}"
+    },
+    {
+      "name": "1440-light: 打开后焦点在弹窗内",
+      "ok": true,
+      "detail": "activeSlot=availability-details-dialog"
+    },
+    {
+      "name": "1440-light: 关闭按钮有 aria-label（关闭）",
+      "ok": true,
+      "detail": "aria=关闭"
+    },
+    {
+      "name": "1440-light: Escape 关闭后焦点回到触发按钮",
+      "ok": true,
+      "detail": "{\"slot\":\"availability-details-trigger\",\"aria\":\"查看可用性明细\",\"tag\":\"BUTTON\"}"
+    },
+    {
+      "name": "1440-light: 关闭按钮关闭后焦点回到触发按钮",
+      "ok": true,
+      "detail": "{\"slot\":\"availability-details-trigger\",\"aria\":\"查看可用性明细\",\"tag\":\"BUTTON\"}"
+    },
+    {
+      "name": "1440-light: 关闭后明细不残留、弹窗已卸载",
+      "ok": true,
+      "detail": "{\"resident\":0,\"dialog\":0}"
+    },
+    {
+      "name": "1440-light: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440-dark: 页面无横向溢出",
+      "ok": true,
+      "detail": "scrollWidth=1440 clientWidth=1440 innerWidth=1440"
+    },
+    {
+      "name": "1440-dark: 可用性明细不在页面常驻",
+      "ok": true,
+      "detail": "count=0"
+    },
+    {
+      "name": "1440-dark: 触发按钮存在且 aria-label 正确",
+      "ok": true,
+      "detail": "aria-label=查看可用性明细"
+    },
+    {
+      "name": "1440-dark: 延迟趋势卡存在",
+      "ok": true,
+      "detail": "{\"left\":480,\"right\":1396,\"top\":137,\"bottom\":503,\"width\":916,\"height\":366}"
+    },
+    {
+      "name": "1440-dark: 延迟曲线点数 = 20",
+      "ok": true,
+      "detail": "points=20 M=4 segments=4"
+    },
+    {
+      "name": "1440-dark: 缺口断开成 4 段、不插值",
+      "ok": true,
+      "detail": "segments=4 L=15 area=true"
+    },
+    {
+      "name": "1440-dark: p50 / p95 / 当前读数",
+      "ok": true,
+      "detail": "{\"p50\":\"26\",\"p95\":\"30\",\"current\":\"34\"}"
+    },
+    {
+      "name": "1440-dark: 采样标签 20/24",
+      "ok": true,
+      "detail": "label=20/24 采样"
+    },
+    {
+      "name": "1440-dark: y 轴 3 档",
+      "ok": true,
+      "detail": "ticks=[\"40\",\"20\",\"0\"]"
+    },
+    {
+      "name": "1440-dark: x 轴 4 个时刻 + 现在（5 个刻度）",
+      "ok": true,
+      "detail": "labels=[\"12:00\",\"18:00\",\"00:00\",\"06:00\",\"现在\"]"
+    },
+    {
+      "name": "1440-dark: 延迟卡没有大块底部空白",
+      "ok": true,
+      "detail": "gap=20"
+    },
+    {
+      "name": "1440-dark: 右栏延迟趋势在费用与流量上方",
+      "ok": true,
+      "detail": "{\"overview\":{\"left\":44,\"right\":464,\"top\":137,\"bottom\":503,\"width\":420,\"height\":366},\"latencyCard\":{\"left\":480,\"right\":1396,\"top\":137,\"bottom\":503,\"width\":916,\"height\":366},\"billing\":{\"left\":480,\"right\":1396,\"top\":519,\"bottom\":731.69,\"width\":916,\"height\":212.69}}"
+    },
+    {
+      "name": "1440-dark: 左栏仍是头部 + 24h 可用率 + 运行环境",
+      "ok": true,
+      "detail": "{\"overview\":{\"left\":44,\"right\":464,\"top\":137,\"bottom\":503,\"width\":420,\"height\":366},\"runtime\":{\"left\":44,\"right\":464,\"top\":519,\"bottom\":731.69,\"width\":420,\"height\":212.69}}"
+    },
+    {
+      "name": "1440-dark: 弹窗打开",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-dark: 弹窗标题是「可用性明细」",
+      "ok": true,
+      "detail": "title=可用性明细"
+    },
+    {
+      "name": "1440-dark: 明细完整（6 指标 + 28 段 7 天条）",
+      "ok": true,
+      "detail": "{\"slot\":true,\"metrics\":6,\"days\":28,\"summary\":\"过去 24 小时中断 1 次，累计 7 分钟\"}"
+    },
+    {
+      "name": "1440-dark: 弹窗水平居中",
+      "ok": true,
+      "detail": "x=0 y=0"
+    },
+    {
+      "name": "1440-dark: 弹窗最大宽约 720px",
+      "ok": true,
+      "detail": "width=720"
+    },
+    {
+      "name": "1440-dark: 弹窗内容可滚动且不出视口",
+      "ok": true,
+      "detail": "{\"overflowY\":\"auto\",\"maxHeight\":\"868px\",\"rect\":{\"left\":360,\"right\":1080,\"top\":249.47,\"bottom\":650.53,\"width\":720,\"height\":401.06},\"scrollWidth\":720,\"clientWidth\":720}"
+    },
+    {
+      "name": "1440-dark: 打开后焦点在弹窗内",
+      "ok": true,
+      "detail": "activeSlot=availability-details-dialog"
+    },
+    {
+      "name": "1440-dark: 关闭按钮有 aria-label（关闭）",
+      "ok": true,
+      "detail": "aria=关闭"
+    },
+    {
+      "name": "1440-dark: Escape 关闭后焦点回到触发按钮",
+      "ok": true,
+      "detail": "{\"slot\":\"availability-details-trigger\",\"aria\":\"查看可用性明细\",\"tag\":\"BUTTON\"}"
+    },
+    {
+      "name": "1440-dark: 关闭按钮关闭后焦点回到触发按钮",
+      "ok": true,
+      "detail": "{\"slot\":\"availability-details-trigger\",\"aria\":\"查看可用性明细\",\"tag\":\"BUTTON\"}"
+    },
+    {
+      "name": "1440-dark: 关闭后明细不残留、弹窗已卸载",
+      "ok": true,
+      "detail": "{\"resident\":0,\"dialog\":0}"
+    },
+    {
+      "name": "1440-dark: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390-light: 页面无横向溢出",
+      "ok": true,
+      "detail": "scrollWidth=390 clientWidth=390 innerWidth=390"
+    },
+    {
+      "name": "390-light: 可用性明细不在页面常驻",
+      "ok": true,
+      "detail": "count=0"
+    },
+    {
+      "name": "390-light: 触发按钮存在且 aria-label 正确",
+      "ok": true,
+      "detail": "aria-label=查看可用性明细"
+    },
+    {
+      "name": "390-light: 延迟趋势卡存在",
+      "ok": true,
+      "detail": "{\"left\":16,\"right\":374,\"top\":507.3,\"bottom\":732.73,\"width\":358,\"height\":225.44}"
+    },
+    {
+      "name": "390-light: 延迟曲线点数 = 20",
+      "ok": true,
+      "detail": "points=20 M=4 segments=4"
+    },
+    {
+      "name": "390-light: 缺口断开成 4 段、不插值",
+      "ok": true,
+      "detail": "segments=4 L=15 area=true"
+    },
+    {
+      "name": "390-light: p50 / p95 / 当前读数",
+      "ok": true,
+      "detail": "{\"p50\":\"26\",\"p95\":\"30\",\"current\":\"34\"}"
+    },
+    {
+      "name": "390-light: 采样标签 20/24",
+      "ok": true,
+      "detail": "label=20/24 采样"
+    },
+    {
+      "name": "390-light: y 轴 3 档",
+      "ok": true,
+      "detail": "ticks=[\"40\",\"20\",\"0\"]"
+    },
+    {
+      "name": "390-light: x 轴 4 个时刻 + 现在（5 个刻度）",
+      "ok": true,
+      "detail": "labels=[\"12:00\",\"18:00\",\"00:00\",\"06:00\",\"现在\"]"
+    },
+    {
+      "name": "390-light: 延迟卡没有大块底部空白",
+      "ok": true,
+      "detail": "gap=16"
+    },
+    {
+      "name": "390-light: 390 单列顺序 头部/可用率 → 延迟 → 运行环境 → 费用",
+      "ok": true,
+      "detail": "{\"overview\":{\"left\":16,\"right\":374,\"top\":137,\"bottom\":491.3,\"width\":358,\"height\":354.3},\"latencyCard\":{\"left\":16,\"right\":374,\"top\":507.3,\"bottom\":732.73,\"width\":358,\"height\":225.44},\"runtime\":{\"left\":16,\"right\":374,\"top\":748.73,\"bottom\":1021.64,\"width\":358,\"height\":272.91},\"billing\":{\"left\":16,\"right\":374,\"top\":1037.64,\"bottom\":1246.02,\"width\":358,\"height\":208.38}}"
+    },
+    {
+      "name": "390-light: 弹窗打开",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-light: 弹窗标题是「可用性明细」",
+      "ok": true,
+      "detail": "title=可用性明细"
+    },
+    {
+      "name": "390-light: 明细完整（6 指标 + 28 段 7 天条）",
+      "ok": true,
+      "detail": "{\"slot\":true,\"metrics\":6,\"days\":28,\"summary\":\"过去 24 小时中断 1 次，累计 7 分钟\"}"
+    },
+    {
+      "name": "390-light: 弹窗水平居中",
+      "ok": true,
+      "detail": "x=0 y=0"
+    },
+    {
+      "name": "390-light: 390 弹窗全宽减 2rem 边距",
+      "ok": true,
+      "detail": "width=358 left=16 right=374"
+    },
+    {
+      "name": "390-light: 弹窗内容可滚动且不出视口",
+      "ok": true,
+      "detail": "{\"overflowY\":\"auto\",\"maxHeight\":\"812px\",\"rect\":{\"left\":16,\"right\":374,\"top\":228.47,\"bottom\":615.53,\"width\":358,\"height\":387.06},\"scrollWidth\":358,\"clientWidth\":358}"
+    },
+    {
+      "name": "390-light: 打开后焦点在弹窗内",
+      "ok": true,
+      "detail": "activeSlot=availability-details-dialog"
+    },
+    {
+      "name": "390-light: 关闭按钮有 aria-label（关闭）",
+      "ok": true,
+      "detail": "aria=关闭"
+    },
+    {
+      "name": "390-light: Escape 关闭后焦点回到触发按钮",
+      "ok": true,
+      "detail": "{\"slot\":\"availability-details-trigger\",\"aria\":\"查看可用性明细\",\"tag\":\"BUTTON\"}"
+    },
+    {
+      "name": "390-light: 关闭按钮关闭后焦点回到触发按钮",
+      "ok": true,
+      "detail": "{\"slot\":\"availability-details-trigger\",\"aria\":\"查看可用性明细\",\"tag\":\"BUTTON\"}"
+    },
+    {
+      "name": "390-light: 关闭后明细不残留、弹窗已卸载",
+      "ok": true,
+      "detail": "{\"resident\":0,\"dialog\":0}"
+    },
+    {
+      "name": "390-light: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390-dark: 页面无横向溢出",
+      "ok": true,
+      "detail": "scrollWidth=390 clientWidth=390 innerWidth=390"
+    },
+    {
+      "name": "390-dark: 可用性明细不在页面常驻",
+      "ok": true,
+      "detail": "count=0"
+    },
+    {
+      "name": "390-dark: 触发按钮存在且 aria-label 正确",
+      "ok": true,
+      "detail": "aria-label=查看可用性明细"
+    },
+    {
+      "name": "390-dark: 延迟趋势卡存在",
+      "ok": true,
+      "detail": "{\"left\":16,\"right\":374,\"top\":507.3,\"bottom\":732.73,\"width\":358,\"height\":225.44}"
+    },
+    {
+      "name": "390-dark: 延迟曲线点数 = 20",
+      "ok": true,
+      "detail": "points=20 M=4 segments=4"
+    },
+    {
+      "name": "390-dark: 缺口断开成 4 段、不插值",
+      "ok": true,
+      "detail": "segments=4 L=15 area=true"
+    },
+    {
+      "name": "390-dark: p50 / p95 / 当前读数",
+      "ok": true,
+      "detail": "{\"p50\":\"26\",\"p95\":\"30\",\"current\":\"34\"}"
+    },
+    {
+      "name": "390-dark: 采样标签 20/24",
+      "ok": true,
+      "detail": "label=20/24 采样"
+    },
+    {
+      "name": "390-dark: y 轴 3 档",
+      "ok": true,
+      "detail": "ticks=[\"40\",\"20\",\"0\"]"
+    },
+    {
+      "name": "390-dark: x 轴 4 个时刻 + 现在（5 个刻度）",
+      "ok": true,
+      "detail": "labels=[\"12:00\",\"18:00\",\"00:00\",\"06:00\",\"现在\"]"
+    },
+    {
+      "name": "390-dark: 延迟卡没有大块底部空白",
+      "ok": true,
+      "detail": "gap=16"
+    },
+    {
+      "name": "390-dark: 390 单列顺序 头部/可用率 → 延迟 → 运行环境 → 费用",
+      "ok": true,
+      "detail": "{\"overview\":{\"left\":16,\"right\":374,\"top\":137,\"bottom\":491.3,\"width\":358,\"height\":354.3},\"latencyCard\":{\"left\":16,\"right\":374,\"top\":507.3,\"bottom\":732.73,\"width\":358,\"height\":225.44},\"runtime\":{\"left\":16,\"right\":374,\"top\":748.73,\"bottom\":1021.64,\"width\":358,\"height\":272.91},\"billing\":{\"left\":16,\"right\":374,\"top\":1037.64,\"bottom\":1246.02,\"width\":358,\"height\":208.38}}"
+    },
+    {
+      "name": "390-dark: 弹窗打开",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-dark: 弹窗标题是「可用性明细」",
+      "ok": true,
+      "detail": "title=可用性明细"
+    },
+    {
+      "name": "390-dark: 明细完整（6 指标 + 28 段 7 天条）",
+      "ok": true,
+      "detail": "{\"slot\":true,\"metrics\":6,\"days\":28,\"summary\":\"过去 24 小时中断 1 次，累计 7 分钟\"}"
+    },
+    {
+      "name": "390-dark: 弹窗水平居中",
+      "ok": true,
+      "detail": "x=0 y=0"
+    },
+    {
+      "name": "390-dark: 390 弹窗全宽减 2rem 边距",
+      "ok": true,
+      "detail": "width=358 left=16 right=374"
+    },
+    {
+      "name": "390-dark: 弹窗内容可滚动且不出视口",
+      "ok": true,
+      "detail": "{\"overflowY\":\"auto\",\"maxHeight\":\"812px\",\"rect\":{\"left\":16,\"right\":374,\"top\":228.47,\"bottom\":615.53,\"width\":358,\"height\":387.06},\"scrollWidth\":358,\"clientWidth\":358}"
+    },
+    {
+      "name": "390-dark: 打开后焦点在弹窗内",
+      "ok": true,
+      "detail": "activeSlot=availability-details-dialog"
+    },
+    {
+      "name": "390-dark: 关闭按钮有 aria-label（关闭）",
+      "ok": true,
+      "detail": "aria=关闭"
+    },
+    {
+      "name": "390-dark: Escape 关闭后焦点回到触发按钮",
+      "ok": true,
+      "detail": "{\"slot\":\"availability-details-trigger\",\"aria\":\"查看可用性明细\",\"tag\":\"BUTTON\"}"
+    },
+    {
+      "name": "390-dark: 关闭按钮关闭后焦点回到触发按钮",
+      "ok": true,
+      "detail": "{\"slot\":\"availability-details-trigger\",\"aria\":\"查看可用性明细\",\"tag\":\"BUTTON\"}"
+    },
+    {
+      "name": "390-dark: 关闭后明细不残留、弹窗已卸载",
+      "ok": true,
+      "detail": "{\"resident\":0,\"dialog\":0}"
+    },
+    {
+      "name": "390-dark: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "empty-1440-light: 页面无横向溢出",
+      "ok": true,
+      "detail": "scrollWidth=1440 clientWidth=1440 innerWidth=1440"
+    },
+    {
+      "name": "empty-1440-light: 可用性明细不在页面常驻",
+      "ok": true,
+      "detail": "count=0"
+    },
+    {
+      "name": "empty-1440-light: 触发按钮存在且 aria-label 正确",
+      "ok": true,
+      "detail": "aria-label=查看可用性明细"
+    },
+    {
+      "name": "empty-1440-light: 延迟趋势卡存在",
+      "ok": true,
+      "detail": "{\"left\":480,\"right\":1396,\"top\":137,\"bottom\":503,\"width\":916,\"height\":366}"
+    },
+    {
+      "name": "empty-1440-light: 空态显示「暂无延迟数据」",
+      "ok": true,
+      "detail": "empty=暂无延迟数据"
+    },
+    {
+      "name": "empty-1440-light: 空态不画折线 / 面积",
+      "ok": true,
+      "detail": "plot=false area=false path=0"
+    },
+    {
+      "name": "empty-1440-light: 空态 p50 / p95 为 —，当前仍有心跳读数",
+      "ok": true,
+      "detail": "{\"p50\":\"—\",\"p95\":\"—\",\"current\":\"34\"}"
+    },
+    {
+      "name": "empty-1440-light: 空态采样标签 0/24",
+      "ok": true,
+      "detail": "label=0/24 采样"
+    },
+    {
+      "name": "empty-1440-light: 延迟卡没有大块底部空白",
+      "ok": true,
+      "detail": "gap=20"
+    },
+    {
+      "name": "empty-1440-light: 右栏延迟趋势在费用与流量上方",
+      "ok": true,
+      "detail": "{\"overview\":{\"left\":44,\"right\":464,\"top\":137,\"bottom\":503,\"width\":420,\"height\":366},\"latencyCard\":{\"left\":480,\"right\":1396,\"top\":137,\"bottom\":503,\"width\":916,\"height\":366},\"billing\":{\"left\":480,\"right\":1396,\"top\":519,\"bottom\":731.69,\"width\":916,\"height\":212.69}}"
+    },
+    {
+      "name": "empty-1440-light: 左栏仍是头部 + 24h 可用率 + 运行环境",
+      "ok": true,
+      "detail": "{\"overview\":{\"left\":44,\"right\":464,\"top\":137,\"bottom\":503,\"width\":420,\"height\":366},\"runtime\":{\"left\":44,\"right\":464,\"top\":519,\"bottom\":731.69,\"width\":420,\"height\":212.69}}"
+    },
+    {
+      "name": "empty-1440-light: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "empty-1440-dark: 页面无横向溢出",
+      "ok": true,
+      "detail": "scrollWidth=1440 clientWidth=1440 innerWidth=1440"
+    },
+    {
+      "name": "empty-1440-dark: 可用性明细不在页面常驻",
+      "ok": true,
+      "detail": "count=0"
+    },
+    {
+      "name": "empty-1440-dark: 触发按钮存在且 aria-label 正确",
+      "ok": true,
+      "detail": "aria-label=查看可用性明细"
+    },
+    {
+      "name": "empty-1440-dark: 延迟趋势卡存在",
+      "ok": true,
+      "detail": "{\"left\":480,\"right\":1396,\"top\":137,\"bottom\":503,\"width\":916,\"height\":366}"
+    },
+    {
+      "name": "empty-1440-dark: 空态显示「暂无延迟数据」",
+      "ok": true,
+      "detail": "empty=暂无延迟数据"
+    },
+    {
+      "name": "empty-1440-dark: 空态不画折线 / 面积",
+      "ok": true,
+      "detail": "plot=false area=false path=0"
+    },
+    {
+      "name": "empty-1440-dark: 空态 p50 / p95 为 —，当前仍有心跳读数",
+      "ok": true,
+      "detail": "{\"p50\":\"—\",\"p95\":\"—\",\"current\":\"34\"}"
+    },
+    {
+      "name": "empty-1440-dark: 空态采样标签 0/24",
+      "ok": true,
+      "detail": "label=0/24 采样"
+    },
+    {
+      "name": "empty-1440-dark: 延迟卡没有大块底部空白",
+      "ok": true,
+      "detail": "gap=20"
+    },
+    {
+      "name": "empty-1440-dark: 右栏延迟趋势在费用与流量上方",
+      "ok": true,
+      "detail": "{\"overview\":{\"left\":44,\"right\":464,\"top\":137,\"bottom\":503,\"width\":420,\"height\":366},\"latencyCard\":{\"left\":480,\"right\":1396,\"top\":137,\"bottom\":503,\"width\":916,\"height\":366},\"billing\":{\"left\":480,\"right\":1396,\"top\":519,\"bottom\":731.69,\"width\":916,\"height\":212.69}}"
+    },
+    {
+      "name": "empty-1440-dark: 左栏仍是头部 + 24h 可用率 + 运行环境",
+      "ok": true,
+      "detail": "{\"overview\":{\"left\":44,\"right\":464,\"top\":137,\"bottom\":503,\"width\":420,\"height\":366},\"runtime\":{\"left\":44,\"right\":464,\"top\":519,\"bottom\":731.69,\"width\":420,\"height\":212.69}}"
+    },
+    {
+      "name": "empty-1440-dark: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "empty-390-light: 页面无横向溢出",
+      "ok": true,
+      "detail": "scrollWidth=390 clientWidth=390 innerWidth=390"
+    },
+    {
+      "name": "empty-390-light: 可用性明细不在页面常驻",
+      "ok": true,
+      "detail": "count=0"
+    },
+    {
+      "name": "empty-390-light: 触发按钮存在且 aria-label 正确",
+      "ok": true,
+      "detail": "aria-label=查看可用性明细"
+    },
+    {
+      "name": "empty-390-light: 延迟趋势卡存在",
+      "ok": true,
+      "detail": "{\"left\":16,\"right\":374,\"top\":507.3,\"bottom\":715.73,\"width\":358,\"height\":208.44}"
+    },
+    {
+      "name": "empty-390-light: 空态显示「暂无延迟数据」",
+      "ok": true,
+      "detail": "empty=暂无延迟数据"
+    },
+    {
+      "name": "empty-390-light: 空态不画折线 / 面积",
+      "ok": true,
+      "detail": "plot=false area=false path=0"
+    },
+    {
+      "name": "empty-390-light: 空态 p50 / p95 为 —，当前仍有心跳读数",
+      "ok": true,
+      "detail": "{\"p50\":\"—\",\"p95\":\"—\",\"current\":\"34\"}"
+    },
+    {
+      "name": "empty-390-light: 空态采样标签 0/24",
+      "ok": true,
+      "detail": "label=0/24 采样"
+    },
+    {
+      "name": "empty-390-light: 延迟卡没有大块底部空白",
+      "ok": true,
+      "detail": "gap=16"
+    },
+    {
+      "name": "empty-390-light: 390 单列顺序 头部/可用率 → 延迟 → 运行环境 → 费用",
+      "ok": true,
+      "detail": "{\"overview\":{\"left\":16,\"right\":374,\"top\":137,\"bottom\":491.3,\"width\":358,\"height\":354.3},\"latencyCard\":{\"left\":16,\"right\":374,\"top\":507.3,\"bottom\":715.73,\"width\":358,\"height\":208.44},\"runtime\":{\"left\":16,\"right\":374,\"top\":731.73,\"bottom\":1004.64,\"width\":358,\"height\":272.91},\"billing\":{\"left\":16,\"right\":374,\"top\":1020.64,\"bottom\":1229.02,\"width\":358,\"height\":208.38}}"
+    },
+    {
+      "name": "empty-390-light: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "empty-390-dark: 页面无横向溢出",
+      "ok": true,
+      "detail": "scrollWidth=390 clientWidth=390 innerWidth=390"
+    },
+    {
+      "name": "empty-390-dark: 可用性明细不在页面常驻",
+      "ok": true,
+      "detail": "count=0"
+    },
+    {
+      "name": "empty-390-dark: 触发按钮存在且 aria-label 正确",
+      "ok": true,
+      "detail": "aria-label=查看可用性明细"
+    },
+    {
+      "name": "empty-390-dark: 延迟趋势卡存在",
+      "ok": true,
+      "detail": "{\"left\":16,\"right\":374,\"top\":507.3,\"bottom\":715.73,\"width\":358,\"height\":208.44}"
+    },
+    {
+      "name": "empty-390-dark: 空态显示「暂无延迟数据」",
+      "ok": true,
+      "detail": "empty=暂无延迟数据"
+    },
+    {
+      "name": "empty-390-dark: 空态不画折线 / 面积",
+      "ok": true,
+      "detail": "plot=false area=false path=0"
+    },
+    {
+      "name": "empty-390-dark: 空态 p50 / p95 为 —，当前仍有心跳读数",
+      "ok": true,
+      "detail": "{\"p50\":\"—\",\"p95\":\"—\",\"current\":\"34\"}"
+    },
+    {
+      "name": "empty-390-dark: 空态采样标签 0/24",
+      "ok": true,
+      "detail": "label=0/24 采样"
+    },
+    {
+      "name": "empty-390-dark: 延迟卡没有大块底部空白",
+      "ok": true,
+      "detail": "gap=16"
+    },
+    {
+      "name": "empty-390-dark: 390 单列顺序 头部/可用率 → 延迟 → 运行环境 → 费用",
+      "ok": true,
+      "detail": "{\"overview\":{\"left\":16,\"right\":374,\"top\":137,\"bottom\":491.3,\"width\":358,\"height\":354.3},\"latencyCard\":{\"left\":16,\"right\":374,\"top\":507.3,\"bottom\":715.73,\"width\":358,\"height\":208.44},\"runtime\":{\"left\":16,\"right\":374,\"top\":731.73,\"bottom\":1004.64,\"width\":358,\"height\":272.91},\"billing\":{\"left\":16,\"right\":374,\"top\":1020.64,\"bottom\":1229.02,\"width\":358,\"height\":208.38}}"
+    },
+    {
+      "name": "empty-390-dark: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "metrics": {
+    "page-1440-light": {
+      "layout": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "innerWidth": 1440
+      },
+      "cards": {
+        "overview": {
+          "left": 44,
+          "right": 464,
+          "top": 137,
+          "bottom": 503,
+          "width": 420,
+          "height": 366
+        },
+        "latency": {
+          "left": 480,
+          "right": 1396,
+          "top": 137,
+          "bottom": 503,
+          "width": 916,
+          "height": 366
+        },
+        "runtime": {
+          "left": 44,
+          "right": 464,
+          "top": 519,
+          "bottom": 731.69,
+          "width": 420,
+          "height": 212.69
+        },
+        "billing": {
+          "left": 480,
+          "right": 1396,
+          "top": 519,
+          "bottom": 731.69,
+          "width": 916,
+          "height": 212.69
+        }
+      },
+      "residentAvailability": 0,
+      "latency": {
+        "present": true,
+        "plot": true,
+        "empty": null,
+        "points": "20",
+        "segments": "4",
+        "pathMs": 4,
+        "pathLs": 15,
+        "hasArea": true,
+        "stats": {
+          "p50": "26",
+          "p95": "30",
+          "current": "34"
+        },
+        "yTicks": [
+          "40",
+          "20",
+          "0"
+        ],
+        "xLabels": [
+          "12:00",
+          "18:00",
+          "00:00",
+          "06:00",
+          "现在"
+        ],
+        "xLabelCount": 5,
+        "samplesLabel": "20/24 采样",
+        "bottomGap": 20
+      }
+    },
+    "dialog-1440-light": {
+      "present": true,
+      "rect": {
+        "left": 360,
+        "right": 1080,
+        "top": 249.47,
+        "bottom": 650.53,
+        "width": 720,
+        "height": 401.06
+      },
+      "centerOffsetX": 0,
+      "centerOffsetY": 0,
+      "overflowY": "auto",
+      "maxHeight": "868px",
+      "scrollHeight": 401,
+      "clientHeight": 401,
+      "scrollWidth": 720,
+      "clientWidth": 720,
+      "title": "可用性明细",
+      "closeAria": "关闭",
+      "focusInside": true,
+      "activeSlot": "availability-details-dialog",
+      "availabilitySlot": true,
+      "metricCount": 6,
+      "dayCells": 28,
+      "summary": "过去 24 小时中断 1 次，累计 7 分钟",
+      "rootScrollWidth": 1440,
+      "rootClientWidth": 1440
+    },
+    "page-1440-dark": {
+      "layout": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "innerWidth": 1440
+      },
+      "cards": {
+        "overview": {
+          "left": 44,
+          "right": 464,
+          "top": 137,
+          "bottom": 503,
+          "width": 420,
+          "height": 366
+        },
+        "latency": {
+          "left": 480,
+          "right": 1396,
+          "top": 137,
+          "bottom": 503,
+          "width": 916,
+          "height": 366
+        },
+        "runtime": {
+          "left": 44,
+          "right": 464,
+          "top": 519,
+          "bottom": 731.69,
+          "width": 420,
+          "height": 212.69
+        },
+        "billing": {
+          "left": 480,
+          "right": 1396,
+          "top": 519,
+          "bottom": 731.69,
+          "width": 916,
+          "height": 212.69
+        }
+      },
+      "residentAvailability": 0,
+      "latency": {
+        "present": true,
+        "plot": true,
+        "empty": null,
+        "points": "20",
+        "segments": "4",
+        "pathMs": 4,
+        "pathLs": 15,
+        "hasArea": true,
+        "stats": {
+          "p50": "26",
+          "p95": "30",
+          "current": "34"
+        },
+        "yTicks": [
+          "40",
+          "20",
+          "0"
+        ],
+        "xLabels": [
+          "12:00",
+          "18:00",
+          "00:00",
+          "06:00",
+          "现在"
+        ],
+        "xLabelCount": 5,
+        "samplesLabel": "20/24 采样",
+        "bottomGap": 20
+      }
+    },
+    "dialog-1440-dark": {
+      "present": true,
+      "rect": {
+        "left": 360,
+        "right": 1080,
+        "top": 249.47,
+        "bottom": 650.53,
+        "width": 720,
+        "height": 401.06
+      },
+      "centerOffsetX": 0,
+      "centerOffsetY": 0,
+      "overflowY": "auto",
+      "maxHeight": "868px",
+      "scrollHeight": 401,
+      "clientHeight": 401,
+      "scrollWidth": 720,
+      "clientWidth": 720,
+      "title": "可用性明细",
+      "closeAria": "关闭",
+      "focusInside": true,
+      "activeSlot": "availability-details-dialog",
+      "availabilitySlot": true,
+      "metricCount": 6,
+      "dayCells": 28,
+      "summary": "过去 24 小时中断 1 次，累计 7 分钟",
+      "rootScrollWidth": 1440,
+      "rootClientWidth": 1440
+    },
+    "page-390-light": {
+      "layout": {
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "innerWidth": 390
+      },
+      "cards": {
+        "overview": {
+          "left": 16,
+          "right": 374,
+          "top": 137,
+          "bottom": 491.3,
+          "width": 358,
+          "height": 354.3
+        },
+        "latency": {
+          "left": 16,
+          "right": 374,
+          "top": 507.3,
+          "bottom": 732.73,
+          "width": 358,
+          "height": 225.44
+        },
+        "runtime": {
+          "left": 16,
+          "right": 374,
+          "top": 748.73,
+          "bottom": 1021.64,
+          "width": 358,
+          "height": 272.91
+        },
+        "billing": {
+          "left": 16,
+          "right": 374,
+          "top": 1037.64,
+          "bottom": 1246.02,
+          "width": 358,
+          "height": 208.38
+        }
+      },
+      "residentAvailability": 0,
+      "latency": {
+        "present": true,
+        "plot": true,
+        "empty": null,
+        "points": "20",
+        "segments": "4",
+        "pathMs": 4,
+        "pathLs": 15,
+        "hasArea": true,
+        "stats": {
+          "p50": "26",
+          "p95": "30",
+          "current": "34"
+        },
+        "yTicks": [
+          "40",
+          "20",
+          "0"
+        ],
+        "xLabels": [
+          "12:00",
+          "18:00",
+          "00:00",
+          "06:00",
+          "现在"
+        ],
+        "xLabelCount": 5,
+        "samplesLabel": "20/24 采样",
+        "bottomGap": 16
+      }
+    },
+    "dialog-390-light": {
+      "present": true,
+      "rect": {
+        "left": 16,
+        "right": 374,
+        "top": 228.47,
+        "bottom": 615.53,
+        "width": 358,
+        "height": 387.06
+      },
+      "centerOffsetX": 0,
+      "centerOffsetY": 0,
+      "overflowY": "auto",
+      "maxHeight": "812px",
+      "scrollHeight": 387,
+      "clientHeight": 387,
+      "scrollWidth": 358,
+      "clientWidth": 358,
+      "title": "可用性明细",
+      "closeAria": "关闭",
+      "focusInside": true,
+      "activeSlot": "availability-details-dialog",
+      "availabilitySlot": true,
+      "metricCount": 6,
+      "dayCells": 28,
+      "summary": "过去 24 小时中断 1 次，累计 7 分钟",
+      "rootScrollWidth": 390,
+      "rootClientWidth": 390
+    },
+    "page-390-dark": {
+      "layout": {
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "innerWidth": 390
+      },
+      "cards": {
+        "overview": {
+          "left": 16,
+          "right": 374,
+          "top": 137,
+          "bottom": 491.3,
+          "width": 358,
+          "height": 354.3
+        },
+        "latency": {
+          "left": 16,
+          "right": 374,
+          "top": 507.3,
+          "bottom": 732.73,
+          "width": 358,
+          "height": 225.44
+        },
+        "runtime": {
+          "left": 16,
+          "right": 374,
+          "top": 748.73,
+          "bottom": 1021.64,
+          "width": 358,
+          "height": 272.91
+        },
+        "billing": {
+          "left": 16,
+          "right": 374,
+          "top": 1037.64,
+          "bottom": 1246.02,
+          "width": 358,
+          "height": 208.38
+        }
+      },
+      "residentAvailability": 0,
+      "latency": {
+        "present": true,
+        "plot": true,
+        "empty": null,
+        "points": "20",
+        "segments": "4",
+        "pathMs": 4,
+        "pathLs": 15,
+        "hasArea": true,
+        "stats": {
+          "p50": "26",
+          "p95": "30",
+          "current": "34"
+        },
+        "yTicks": [
+          "40",
+          "20",
+          "0"
+        ],
+        "xLabels": [
+          "12:00",
+          "18:00",
+          "00:00",
+          "06:00",
+          "现在"
+        ],
+        "xLabelCount": 5,
+        "samplesLabel": "20/24 采样",
+        "bottomGap": 16
+      }
+    },
+    "dialog-390-dark": {
+      "present": true,
+      "rect": {
+        "left": 16,
+        "right": 374,
+        "top": 228.47,
+        "bottom": 615.53,
+        "width": 358,
+        "height": 387.06
+      },
+      "centerOffsetX": 0,
+      "centerOffsetY": 0,
+      "overflowY": "auto",
+      "maxHeight": "812px",
+      "scrollHeight": 387,
+      "clientHeight": 387,
+      "scrollWidth": 358,
+      "clientWidth": 358,
+      "title": "可用性明细",
+      "closeAria": "关闭",
+      "focusInside": true,
+      "activeSlot": "availability-details-dialog",
+      "availabilitySlot": true,
+      "metricCount": 6,
+      "dayCells": 28,
+      "summary": "过去 24 小时中断 1 次，累计 7 分钟",
+      "rootScrollWidth": 390,
+      "rootClientWidth": 390
+    },
+    "page-empty-1440-light": {
+      "layout": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "innerWidth": 1440
+      },
+      "cards": {
+        "overview": {
+          "left": 44,
+          "right": 464,
+          "top": 137,
+          "bottom": 503,
+          "width": 420,
+          "height": 366
+        },
+        "latency": {
+          "left": 480,
+          "right": 1396,
+          "top": 137,
+          "bottom": 503,
+          "width": 916,
+          "height": 366
+        },
+        "runtime": {
+          "left": 44,
+          "right": 464,
+          "top": 519,
+          "bottom": 731.69,
+          "width": 420,
+          "height": 212.69
+        },
+        "billing": {
+          "left": 480,
+          "right": 1396,
+          "top": 519,
+          "bottom": 731.69,
+          "width": 916,
+          "height": 212.69
+        }
+      },
+      "residentAvailability": 0,
+      "latency": {
+        "present": true,
+        "plot": false,
+        "empty": "暂无延迟数据",
+        "points": null,
+        "segments": null,
+        "pathMs": 0,
+        "pathLs": 0,
+        "hasArea": false,
+        "stats": {
+          "p50": "—",
+          "p95": "—",
+          "current": "34"
+        },
+        "yTicks": [],
+        "xLabels": [],
+        "xLabelCount": 0,
+        "samplesLabel": "0/24 采样",
+        "bottomGap": 20
+      }
+    },
+    "page-empty-1440-dark": {
+      "layout": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "innerWidth": 1440
+      },
+      "cards": {
+        "overview": {
+          "left": 44,
+          "right": 464,
+          "top": 137,
+          "bottom": 503,
+          "width": 420,
+          "height": 366
+        },
+        "latency": {
+          "left": 480,
+          "right": 1396,
+          "top": 137,
+          "bottom": 503,
+          "width": 916,
+          "height": 366
+        },
+        "runtime": {
+          "left": 44,
+          "right": 464,
+          "top": 519,
+          "bottom": 731.69,
+          "width": 420,
+          "height": 212.69
+        },
+        "billing": {
+          "left": 480,
+          "right": 1396,
+          "top": 519,
+          "bottom": 731.69,
+          "width": 916,
+          "height": 212.69
+        }
+      },
+      "residentAvailability": 0,
+      "latency": {
+        "present": true,
+        "plot": false,
+        "empty": "暂无延迟数据",
+        "points": null,
+        "segments": null,
+        "pathMs": 0,
+        "pathLs": 0,
+        "hasArea": false,
+        "stats": {
+          "p50": "—",
+          "p95": "—",
+          "current": "34"
+        },
+        "yTicks": [],
+        "xLabels": [],
+        "xLabelCount": 0,
+        "samplesLabel": "0/24 采样",
+        "bottomGap": 20
+      }
+    },
+    "page-empty-390-light": {
+      "layout": {
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "innerWidth": 390
+      },
+      "cards": {
+        "overview": {
+          "left": 16,
+          "right": 374,
+          "top": 137,
+          "bottom": 491.3,
+          "width": 358,
+          "height": 354.3
+        },
+        "latency": {
+          "left": 16,
+          "right": 374,
+          "top": 507.3,
+          "bottom": 715.73,
+          "width": 358,
+          "height": 208.44
+        },
+        "runtime": {
+          "left": 16,
+          "right": 374,
+          "top": 731.73,
+          "bottom": 1004.64,
+          "width": 358,
+          "height": 272.91
+        },
+        "billing": {
+          "left": 16,
+          "right": 374,
+          "top": 1020.64,
+          "bottom": 1229.02,
+          "width": 358,
+          "height": 208.38
+        }
+      },
+      "residentAvailability": 0,
+      "latency": {
+        "present": true,
+        "plot": false,
+        "empty": "暂无延迟数据",
+        "points": null,
+        "segments": null,
+        "pathMs": 0,
+        "pathLs": 0,
+        "hasArea": false,
+        "stats": {
+          "p50": "—",
+          "p95": "—",
+          "current": "34"
+        },
+        "yTicks": [],
+        "xLabels": [],
+        "xLabelCount": 0,
+        "samplesLabel": "0/24 采样",
+        "bottomGap": 16
+      }
+    },
+    "page-empty-390-dark": {
+      "layout": {
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "innerWidth": 390
+      },
+      "cards": {
+        "overview": {
+          "left": 16,
+          "right": 374,
+          "top": 137,
+          "bottom": 491.3,
+          "width": 358,
+          "height": 354.3
+        },
+        "latency": {
+          "left": 16,
+          "right": 374,
+          "top": 507.3,
+          "bottom": 715.73,
+          "width": 358,
+          "height": 208.44
+        },
+        "runtime": {
+          "left": 16,
+          "right": 374,
+          "top": 731.73,
+          "bottom": 1004.64,
+          "width": 358,
+          "height": 272.91
+        },
+        "billing": {
+          "left": 16,
+          "right": 374,
+          "top": 1020.64,
+          "bottom": 1229.02,
+          "width": 358,
+          "height": 208.38
+        }
+      },
+      "residentAvailability": 0,
+      "latency": {
+        "present": true,
+        "plot": false,
+        "empty": "暂无延迟数据",
+        "points": null,
+        "segments": null,
+        "pathMs": 0,
+        "pathLs": 0,
+        "hasArea": false,
+        "stats": {
+          "p50": "—",
+          "p95": "—",
+          "current": "34"
+        },
+        "yTicks": [],
+        "xLabels": [],
+        "xLabelCount": 0,
+        "samplesLabel": "0/24 采样",
+        "bottomGap": 16
+      }
+    }
+  },
+  "errors": []
+}

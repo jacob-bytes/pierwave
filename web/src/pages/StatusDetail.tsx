@@ -1,4 +1,10 @@
-import type { ComponentProps, ReactNode } from "react";
+import {
+  useRef,
+  useState,
+  type ComponentProps,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import {
   ArrowDownIcon,
   ArrowDownToLineIcon,
@@ -18,6 +24,7 @@ import { EmptyState } from "@/components/common";
 import { AVAILABILITY_TEXT_CLASS } from "@/components/status/Availability";
 import { AvailabilityCurve } from "@/components/status/AvailabilityCurve";
 import { AvailabilityDays } from "@/components/status/AvailabilityDays";
+import { LatencyTrendCard } from "@/components/status/LatencyTrend";
 import { RateTrend } from "@/components/status/RateTrend";
 import { StatusChip } from "@/components/status/ServerCard";
 import { StatusHeader } from "@/components/status/StatusHeader";
@@ -25,6 +32,12 @@ import { StatusDetailSkeleton } from "@/components/status/StatusDetailSkeleton";
 import { PAGE_CONTAINER } from "@/components/status/StatusSkeleton";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Tooltip,
   TooltipContent,
@@ -39,6 +52,7 @@ import {
   normalizeCountryCode,
 } from "@/lib/country";
 import { isNotFound } from "@/lib/errors";
+import { useFocusReturn } from "@/lib/focusReturn";
 import { formatBytePair, formatBytes } from "@/lib/format";
 import { compactRatePair, formatRatePairText } from "@/lib/netRate";
 import {
@@ -79,17 +93,21 @@ import { cn } from "@/lib/utils";
  *
  * ① 状态与趋势：头部 + 三个单行 KPI（速率改成 ↓/↑ 紧凑式，单位进 label）
  *    + 112px 可用率曲线（y 轴 100/50/0）+ 当前速率下的 20px 24h 迷你趋势。
- * ② 可用性明细：2×3 指标栅格（任何宽度都显示全部 6 格）+ 底部 2 条明细
- *    + 近 7 天点阵（优先 `buckets_7d_6h` 的 28 个 6 小时段；旧后端回退
- *    `buckets_7d` 的 7 个日格）。
+ *    可用率图表标题右侧的小图标按钮打开「可用性明细」弹窗。
+ * ② 24 小时延迟趋势（右栏顶部）：`series_24h.latency_ms` 折线（缺口断开、
+ *    不插值）+ 3 档 y 轴 + 4 个时刻刻度 + p50 / p95 / 当前摘要。
  * ③ 运行环境：CPU / 内存 / 硬盘三环（1440 76px、390 70px 三列一行）
- *    + CPU 副行的 1 分钟负载 + 系统信息 + Xray + 入站数量 / 延迟趋势。
+ *    + CPU 副行的 1 分钟负载 + 系统信息 + Xray + 入站数量。
  * ④ 费用与流量：58/42 分栏，去掉嵌套盒；390 堆叠且保留全部数值。
+ *
+ * 可用性明细不再常驻页面：中断次数、累计、采样、最低 / 最高时段、24h/7d、
+ * 最长连续、中断时段与近 7 天 28 段条全部放进页面中央的 Dialog（1440
+ * 约 720px，390 全宽减边距，内容可滚动）。关闭后焦点回到触发按钮。
  *
  * 数据来自 `GET /api/v1/public/status/:id`（单机详情，含 24h 序列）；
  * 旧后端没有该接口时回落到列表 `GET /api/v1/public/status`，此时若列表
- * 也不再返回 `series_24h`，迷你趋势整体隐藏而不是报错。新增字段全部可选，
- * 缺失时按 `—` 或整项隐藏处理（见各字段旁的注释）。
+ * 也不再返回 `series_24h`，迷你趋势 / 延迟图按空态处理而不是报错。新增
+ * 字段全部可选，缺失时按 `—` 或整项隐藏处理（见各字段旁的注释）。
  */
 
 /** 主数字 28px（390 22px）；②/④ 的次要数字 16–18px；标签与单位 12px。 */
@@ -323,10 +341,12 @@ function KeyNumbers({ server }: { server: PublicStatusServer }) {
 function OverviewCard({
   server,
   generatedAt,
+  onShowAvailabilityDetails,
   className,
 }: {
   server: PublicStatusServer;
   generatedAt: number;
+  onShowAvailabilityDetails?: (event: MouseEvent<HTMLButtonElement>) => void;
   className?: string;
 }) {
   return (
@@ -340,7 +360,11 @@ function OverviewCard({
         data-slot="detail-chart"
         className="mt-2.5 border-t border-border pt-2.5"
       >
-        <AvailabilityCurve server={server} generatedAt={generatedAt} />
+        <AvailabilityCurve
+          server={server}
+          generatedAt={generatedAt}
+          onShowDetails={onShowAvailabilityDetails}
+        />
       </div>
     </Card>
   );
@@ -492,27 +516,25 @@ function AvailabilityDetailsCard({
             .join(" · ");
 
   return (
-    <Card
+    <div
       data-slot="detail-availability"
-      className={cn(CARD_CLASS, "flex flex-col", className)}
+      className={cn("flex min-w-0 flex-col", className)}
     >
-      <div className="flex flex-col gap-1">
-        <SectionTitle>
-          {t("publicStatus.detail.availabilityDetails")}
-        </SectionTitle>
-        {conclusion ? (
-          <p
-            data-slot="availability-summary"
-            className="text-xs leading-normal text-muted-foreground"
-          >
-            {t(conclusion.key, conclusion.values)}
-          </p>
-        ) : null}
-      </div>
+      {conclusion ? (
+        <p
+          data-slot="availability-summary"
+          className="text-xs leading-normal text-muted-foreground"
+        >
+          {t(conclusion.key, conclusion.values)}
+        </p>
+      ) : null}
 
       <div
         data-slot="detail-metric-grid"
-        className="mt-2.5 grid grid-cols-2 border-t border-border"
+        className={cn(
+          "grid grid-cols-2 border-t border-border",
+          conclusion ? "mt-2.5" : "mt-0",
+        )}
       >
         <Metric
           name="outages"
@@ -634,7 +656,7 @@ function AvailabilityDetailsCard({
           className="mt-2"
         />
       </div>
-    </Card>
+    </div>
   );
 }
 
@@ -1200,6 +1222,11 @@ function DetailContent({
   server: PublicStatusServer;
   generatedAt: number;
 }) {
+  const { t } = useI18n();
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const detailsFocus = useFocusReturn<HTMLButtonElement>();
+  const detailsDialogRef = useRef<HTMLDivElement>(null);
+
   return (
     <div className="flex flex-1 flex-col">
       <div
@@ -1209,9 +1236,13 @@ function DetailContent({
         <OverviewCard
           server={server}
           generatedAt={generatedAt}
+          onShowAvailabilityDetails={(event) => {
+            detailsFocus.rememberFromEvent(event);
+            setDetailsOpen(true);
+          }}
           className="order-1 lg:col-start-1 lg:row-start-1"
         />
-        <AvailabilityDetailsCard
+        <LatencyTrendCard
           server={server}
           className="order-2 lg:col-start-2 lg:row-start-1"
         />
@@ -1224,6 +1255,35 @@ function DetailContent({
           className="order-4 lg:col-start-2 lg:row-start-2"
         />
       </div>
+
+      <Dialog
+        open={detailsOpen}
+        onOpenChange={(next) => {
+          setDetailsOpen(next);
+          if (!next) detailsFocus.restore();
+        }}
+      >
+        <DialogContent
+          ref={detailsDialogRef}
+          tabIndex={-1}
+          aria-describedby={undefined}
+          data-slot="availability-details-dialog"
+          className="max-h-[calc(100dvh-2rem)] gap-3 overflow-y-auto p-4 sm:max-w-[720px] sm:p-5"
+          onOpenAutoFocus={(event) => {
+            // 默认焦点会落到第一个可聚焦的 7 天段格上，顺带弹出它的 tooltip；
+            // 打开弹窗时先把焦点放在弹窗容器，读屏从标题开始。
+            event.preventDefault();
+            detailsDialogRef.current?.focus();
+          }}
+        >
+          <DialogHeader className="pr-8">
+            <DialogTitle>
+              {t("publicStatus.detail.availabilityDetails")}
+            </DialogTitle>
+          </DialogHeader>
+          <AvailabilityDetailsCard server={server} />
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

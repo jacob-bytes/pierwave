@@ -249,3 +249,89 @@ test("the detail endpoint 404 falls back to list data and never errors the page"
   assert.match(detailHook, /return PUBLIC_STATUS_POLL_MS/);
   assert.match(detailHook, /refetchIntervalInBackground:\s*false/);
 });
+
+test("availability details move into a centred, scrollable dialog", () => {
+  const page = read("../pages/StatusDetail.tsx");
+  const curve = read("../components/status/AvailabilityCurve.tsx");
+
+  // 触发按钮：24h 可用率图表标题右侧，带 aria-label 与 data-slot。
+  assert.match(curve, /data-slot="availability-details-trigger"/);
+  assert.match(
+    curve,
+    /aria-label=\{t\("publicStatus\.detail\.viewAvailabilityDetails"\)\}/,
+  );
+  assert.match(curve, /ChartNoAxesCombinedIcon/);
+  assert.match(page, /onShowDetails=\{onShowAvailabilityDetails\}/);
+
+  // 页面中央 Dialog：1440 约 720px，390 全宽减边距；内容可滚动。
+  assert.match(page, /<Dialog\b/);
+  assert.match(page, /<DialogContent/);
+  assert.match(page, /<DialogTitle>/);
+  assert.match(page, /sm:max-w-\[720px\]/);
+  assert.match(page, /max-h-\[calc\(100dvh-2rem\)\]/);
+  assert.match(page, /overflow-y-auto/);
+  assert.match(page, /globalThis\.window|window\.requestAnimationFrame|useFocusReturn/);
+
+  // 焦点归还：打开前记住按钮，关闭后 restore。
+  assert.match(page, /detailsFocus\.rememberFromEvent\(event\)/);
+  assert.match(page, /if \(!next\) detailsFocus\.restore\(\)/);
+
+  // 明细卡不再位于常驻 grid 里：grid 在 Dialog 之前，卡只在 Dialog 内渲染。
+  const grid = page.indexOf('data-slot="detail-grid"');
+  const billing = page.indexOf("<BillingTrafficCard");
+  const dialog = page.indexOf("<Dialog");
+  const details = page.indexOf("<AvailabilityDetailsCard");
+  assert.ok(grid >= 0 && billing > grid, "grid 里仍有费用与流量卡");
+  assert.ok(dialog > billing, "Dialog 在 grid 之后");
+  assert.ok(details > dialog, "可用性明细只在 Dialog 内渲染");
+  assert.doesNotMatch(page, /order-[0-9][^"]*[\s\S]{0,200}AvailabilityDetailsCard/);
+});
+
+test("right column hosts the 24h latency trend above billing", () => {
+  const page = read("../pages/StatusDetail.tsx");
+  const latency = read("../components/status/LatencyTrend.tsx");
+
+  // 右栏顺序：延迟趋势（新增）在上，费用与流量在下；左栏仍是头部 + 可用率 + 运行环境。
+  assert.match(
+    page,
+    /<LatencyTrendCard[\s\S]{0,120}order-2 lg:col-start-2 lg:row-start-1/,
+  );
+  assert.match(
+    page,
+    /<RuntimeCard[\s\S]{0,120}order-3 lg:col-start-1 lg:row-start-2/,
+  );
+  assert.match(
+    page,
+    /<BillingTrafficCard[\s\S]{0,120}order-4 lg:col-start-2 lg:row-start-2/,
+  );
+  // 390 单列顺序由 order 1..4 决定：头部/24h 可用率 → 延迟 → 运行环境 → 费用。
+  for (const order of ["order-1", "order-2", "order-3", "order-4"]) {
+    assert.match(page, new RegExp(order));
+  }
+
+  // 新卡接线：series_24h.latency_ms、p50/p95/当前、缺口断开、空态、3 档 y 轴。
+  assert.match(page, /LatencyTrendCard/);
+  assert.match(latency, /series_24h/);
+  assert.match(latency, /latencyChartData/);
+  assert.match(latency, /latencyGeometry/);
+  assert.match(latency, /reportedLatency\(server\.latency_ms\)/);
+  assert.match(latency, /publicStatus\.detail\.latencyP50/);
+  assert.match(latency, /publicStatus\.detail\.latencyP95/);
+  assert.match(latency, /publicStatus\.detail\.latencyCurrent/);
+  assert.match(latency, /publicStatus\.detail\.latencyEmpty/);
+  assert.match(latency, /publicStatus\.detail\.latencyAria/);
+  assert.match(latency, /data-slot="detail-latency-trend"/);
+  assert.match(latency, /data-slot="latency-summary"/);
+  assert.match(latency, /data-slot="latency-plot"/);
+  assert.match(latency, /data-slot="latency-line"/);
+  assert.match(latency, /data-slot="latency-empty"/);
+  assert.match(latency, /data-points=\{data\.samples\}/);
+  assert.match(latency, /axis\.ticks/);
+  assert.match(latency, /latencyY/);
+  // 品牌蓝 + 面积渐变 0.14 → 0。
+  assert.match(latency, /var\(--primary\)/);
+  assert.match(latency, /stopOpacity=\{0\.14\}/);
+  assert.match(latency, /text-primary/);
+  // 空态不画假线：samples === 0 时整块只渲染空态文本。
+  assert.match(latency, /data\.samples === 0 \?/);
+});

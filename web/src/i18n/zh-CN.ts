@@ -340,6 +340,13 @@ const zhCN = {
         system: "系统信息",
       },
       availabilityDetails: "可用性明细",
+      viewAvailabilityDetails: "查看可用性明细",
+      latencyOver24h: "24 小时延迟趋势",
+      latencyEmpty: "暂无延迟数据",
+      latencyP50: "p50",
+      latencyP95: "p95",
+      latencyCurrent: "当前",
+      latencyAria: "{name} 的 24 小时延迟趋势",
       summary: {
         healthy: "过去 24 小时持续在线，无中断",
         noSamples: "过去 24 小时暂无采样",

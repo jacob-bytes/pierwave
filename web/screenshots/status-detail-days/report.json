@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T14:25:00.655Z",
+  "generatedAt": "2026-12-08T03:30:07.159Z",
   "shots": [
     {
       "name": "detail-1440-light",
@@ -104,7 +104,7 @@
     {
       "name": "1440-light: 所有格子等宽",
       "ok": true,
-      "detail": "widths=26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75"
+      "detail": "widths=19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75"
     },
     {
       "name": "1440-light: 所有格子等高（6px）",
@@ -114,17 +114,17 @@
     {
       "name": "1440-light: 点阵是单行（换行时也只换整条，不拆格）",
       "ok": true,
-      "detail": "tops=492.67,492.67,492.67,492.67,492.67,492.67,492.67"
+      "detail": "tops=618.73,618.73,618.73,618.73,618.73,618.73,618.73"
     },
     {
       "name": "1440-light: 点阵不超出卡片内容区",
       "ok": true,
-      "detail": "strip={\"left\":594,\"right\":1376,\"width\":782,\"top\":492.67} card={\"left\":480,\"right\":1396,\"width\":916}"
+      "detail": "strip={\"left\":474,\"right\":1060,\"width\":586,\"top\":618.73} card={\"left\":380,\"right\":1060,\"width\":680}"
     },
     {
       "name": "1440-light: 整条在卡片内、无横向滚动",
       "ok": true,
-      "detail": "days={\"left\":500,\"right\":1376,\"width\":876,\"height\":17.59} card={\"left\":480,\"right\":1396,\"width\":916}"
+      "detail": "days={\"left\":380,\"right\":1060,\"width\":680,\"height\":17.59} card={\"left\":380,\"right\":1060,\"width\":680}"
     },
     {
       "name": "1440-light: aria-label 说明 7 天可用率与粒度",
@@ -234,7 +234,7 @@
     {
       "name": "1440-dark: 所有格子等宽",
       "ok": true,
-      "detail": "widths=26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75,26.75"
+      "detail": "widths=19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75,19.75"
     },
     {
       "name": "1440-dark: 所有格子等高（6px）",
@@ -244,17 +244,17 @@
     {
       "name": "1440-dark: 点阵是单行（换行时也只换整条，不拆格）",
       "ok": true,
-      "detail": "tops=492.67,492.67,492.67,492.67,492.67,492.67,492.67"
+      "detail": "tops=618.73,618.73,618.73,618.73,618.73,618.73,618.73"
     },
     {
       "name": "1440-dark: 点阵不超出卡片内容区",
       "ok": true,
-      "detail": "strip={\"left\":594,\"right\":1376,\"width\":782,\"top\":492.67} card={\"left\":480,\"right\":1396,\"width\":916}"
+      "detail": "strip={\"left\":474,\"right\":1060,\"width\":586,\"top\":618.73} card={\"left\":380,\"right\":1060,\"width\":680}"
     },
     {
       "name": "1440-dark: 整条在卡片内、无横向滚动",
       "ok": true,
-      "detail": "days={\"left\":500,\"right\":1376,\"width\":876,\"height\":17.59} card={\"left\":480,\"right\":1396,\"width\":916}"
+      "detail": "days={\"left\":380,\"right\":1060,\"width\":680,\"height\":17.59} card={\"left\":380,\"right\":1060,\"width\":680}"
     },
     {
       "name": "1440-dark: aria-label 说明 7 天可用率与粒度",
@@ -374,17 +374,17 @@
     {
       "name": "390-light: 点阵是单行（换行时也只换整条，不拆格）",
       "ok": true,
-      "detail": "tops=842.56,842.56,842.56,842.56,842.56,842.56,842.56"
+      "detail": "tops=587.73,587.73,587.73,587.73,587.73,587.73,587.73"
     },
     {
       "name": "390-light: 点阵不超出卡片内容区",
       "ok": true,
-      "detail": "strip={\"left\":126,\"right\":358,\"width\":232,\"top\":842.56} card={\"left\":16,\"right\":374,\"width\":358}"
+      "detail": "strip={\"left\":126,\"right\":358,\"width\":232,\"top\":587.73} card={\"left\":32,\"right\":358,\"width\":326}"
     },
     {
       "name": "390-light: 整条在卡片内、无横向滚动",
       "ok": true,
-      "detail": "days={\"left\":32,\"right\":358,\"width\":326,\"height\":17.59} card={\"left\":16,\"right\":374,\"width\":358}"
+      "detail": "days={\"left\":32,\"right\":358,\"width\":326,\"height\":17.59} card={\"left\":32,\"right\":358,\"width\":326}"
     },
     {
       "name": "390-light: aria-label 说明 7 天可用率与粒度",
@@ -504,17 +504,17 @@
     {
       "name": "390-dark: 点阵是单行（换行时也只换整条，不拆格）",
       "ok": true,
-      "detail": "tops=842.56,842.56,842.56,842.56,842.56,842.56,842.56"
+      "detail": "tops=587.73,587.73,587.73,587.73,587.73,587.73,587.73"
     },
     {
       "name": "390-dark: 点阵不超出卡片内容区",
       "ok": true,
-      "detail": "strip={\"left\":126,\"right\":358,\"width\":232,\"top\":842.56} card={\"left\":16,\"right\":374,\"width\":358}"
+      "detail": "strip={\"left\":126,\"right\":358,\"width\":232,\"top\":587.73} card={\"left\":32,\"right\":358,\"width\":326}"
     },
     {
       "name": "390-dark: 整条在卡片内、无横向滚动",
       "ok": true,
-      "detail": "days={\"left\":32,\"right\":358,\"width\":326,\"height\":17.59} card={\"left\":16,\"right\":374,\"width\":358}"
+      "detail": "days={\"left\":32,\"right\":358,\"width\":326,\"height\":17.59} card={\"left\":32,\"right\":358,\"width\":326}"
     },
     {
       "name": "390-dark: aria-label 说明 7 天可用率与粒度",
@@ -619,7 +619,7 @@
     {
       "name": "legacy-1440-light: 所有格子等宽",
       "ok": true,
-      "detail": "widths=117.53,117.53,117.53,117.53,117.53,117.53,117.55"
+      "detail": "widths=89.53,89.53,89.53,89.53,89.53,89.53,89.55"
     },
     {
       "name": "legacy-1440-light: 所有格子等高（6px）",
@@ -629,17 +629,17 @@
     {
       "name": "legacy-1440-light: 点阵是单行（换行时也只换整条，不拆格）",
       "ok": true,
-      "detail": "tops=492.67,492.67,492.67,492.67,492.67,492.67,492.67"
+      "detail": "tops=618.73,618.73,618.73,618.73,618.73,618.73,618.73"
     },
     {
       "name": "legacy-1440-light: 点阵不超出卡片内容区",
       "ok": true,
-      "detail": "strip={\"left\":541.27,\"right\":1376,\"width\":834.73,\"top\":492.67} card={\"left\":480,\"right\":1396,\"width\":916}"
+      "detail": "strip={\"left\":421.27,\"right\":1060,\"width\":638.73,\"top\":618.73} card={\"left\":380,\"right\":1060,\"width\":680}"
     },
     {
       "name": "legacy-1440-light: 整条在卡片内、无横向滚动",
       "ok": true,
-      "detail": "days={\"left\":500,\"right\":1376,\"width\":876,\"height\":17.59} card={\"left\":480,\"right\":1396,\"width\":916}"
+      "detail": "days={\"left\":380,\"right\":1060,\"width\":680,\"height\":17.59} card={\"left\":380,\"right\":1060,\"width\":680}"
     },
     {
       "name": "legacy-1440-light: aria-label 说明 7 天可用率与粒度",
@@ -729,7 +729,7 @@
     {
       "name": "legacy-1440-dark: 所有格子等宽",
       "ok": true,
-      "detail": "widths=117.53,117.53,117.53,117.53,117.53,117.53,117.55"
+      "detail": "widths=89.53,89.53,89.53,89.53,89.53,89.53,89.55"
     },
     {
       "name": "legacy-1440-dark: 所有格子等高（6px）",
@@ -739,17 +739,17 @@
     {
       "name": "legacy-1440-dark: 点阵是单行（换行时也只换整条，不拆格）",
       "ok": true,
-      "detail": "tops=492.67,492.67,492.67,492.67,492.67,492.67,492.67"
+      "detail": "tops=618.73,618.73,618.73,618.73,618.73,618.73,618.73"
     },
     {
       "name": "legacy-1440-dark: 点阵不超出卡片内容区",
       "ok": true,
-      "detail": "strip={\"left\":541.27,\"right\":1376,\"width\":834.73,\"top\":492.67} card={\"left\":480,\"right\":1396,\"width\":916}"
+      "detail": "strip={\"left\":421.27,\"right\":1060,\"width\":638.73,\"top\":618.73} card={\"left\":380,\"right\":1060,\"width\":680}"
     },
     {
       "name": "legacy-1440-dark: 整条在卡片内、无横向滚动",
       "ok": true,
-      "detail": "days={\"left\":500,\"right\":1376,\"width\":876,\"height\":17.59} card={\"left\":480,\"right\":1396,\"width\":916}"
+      "detail": "days={\"left\":380,\"right\":1060,\"width\":680,\"height\":17.59} card={\"left\":380,\"right\":1060,\"width\":680}"
     },
     {
       "name": "legacy-1440-dark: aria-label 说明 7 天可用率与粒度",
@@ -849,17 +849,17 @@
     {
       "name": "legacy-390-light: 点阵是单行（换行时也只换整条，不拆格）",
       "ok": true,
-      "detail": "tops=842.56,842.56,842.56,842.56,842.56,842.56,842.56"
+      "detail": "tops=587.73,587.73,587.73,587.73,587.73,587.73,587.73"
     },
     {
       "name": "legacy-390-light: 点阵不超出卡片内容区",
       "ok": true,
-      "detail": "strip={\"left\":73.27,\"right\":358,\"width\":284.73,\"top\":842.56} card={\"left\":16,\"right\":374,\"width\":358}"
+      "detail": "strip={\"left\":73.27,\"right\":358,\"width\":284.73,\"top\":587.73} card={\"left\":32,\"right\":358,\"width\":326}"
     },
     {
       "name": "legacy-390-light: 整条在卡片内、无横向滚动",
       "ok": true,
-      "detail": "days={\"left\":32,\"right\":358,\"width\":326,\"height\":17.59} card={\"left\":16,\"right\":374,\"width\":358}"
+      "detail": "days={\"left\":32,\"right\":358,\"width\":326,\"height\":17.59} card={\"left\":32,\"right\":358,\"width\":326}"
     },
     {
       "name": "legacy-390-light: aria-label 说明 7 天可用率与粒度",
@@ -959,17 +959,17 @@
     {
       "name": "legacy-390-dark: 点阵是单行（换行时也只换整条，不拆格）",
       "ok": true,
-      "detail": "tops=842.56,842.56,842.56,842.56,842.56,842.56,842.56"
+      "detail": "tops=587.73,587.73,587.73,587.73,587.73,587.73,587.73"
     },
     {
       "name": "legacy-390-dark: 点阵不超出卡片内容区",
       "ok": true,
-      "detail": "strip={\"left\":73.27,\"right\":358,\"width\":284.73,\"top\":842.56} card={\"left\":16,\"right\":374,\"width\":358}"
+      "detail": "strip={\"left\":73.27,\"right\":358,\"width\":284.73,\"top\":587.73} card={\"left\":32,\"right\":358,\"width\":326}"
     },
     {
       "name": "legacy-390-dark: 整条在卡片内、无横向滚动",
       "ok": true,
-      "detail": "days={\"left\":32,\"right\":358,\"width\":326,\"height\":17.59} card={\"left\":16,\"right\":374,\"width\":358}"
+      "detail": "days={\"left\":32,\"right\":358,\"width\":326,\"height\":17.59} card={\"left\":32,\"right\":358,\"width\":326}"
     },
     {
       "name": "legacy-390-dark: aria-label 说明 7 天可用率与粒度",
@@ -1049,12 +1049,12 @@
     {
       "name": "390-light-en: 换行时点阵仍是一整条（7 组同一行）",
       "ok": true,
-      "detail": "tops=878.36,878.36,878.36,878.36,878.36,878.36,878.36"
+      "detail": "tops=598.53,598.53,598.53,598.53,598.53,598.53,598.53"
     },
     {
       "name": "390-light-en: 点阵不超出卡片",
       "ok": true,
-      "detail": "strip={\"left\":32,\"right\":358,\"width\":326,\"top\":878.36} card={\"left\":16,\"right\":374,\"width\":358}"
+      "detail": "strip={\"left\":32,\"right\":358,\"width\":326,\"top\":598.53} card={\"left\":32,\"right\":358,\"width\":326}"
     },
     {
       "name": "390-light-en: 无控制台 / 页面异常",
@@ -1076,78 +1076,78 @@
       "ariaLabel": "近 7 天可用率，每 6 小时一格",
       "role": "group",
       "card": {
-        "left": 480,
-        "right": 1396,
-        "width": 916
+        "left": 380,
+        "right": 1060,
+        "width": 680
       },
       "days": {
-        "left": 500,
-        "right": 1376,
-        "width": 876,
+        "left": 380,
+        "right": 1060,
+        "width": 680,
         "height": 17.59
       },
       "strip": {
-        "left": 594,
-        "right": 1376,
-        "width": 782,
-        "top": 492.67
+        "left": 474,
+        "right": 1060,
+        "width": 586,
+        "top": 618.73
       },
       "groupCount": 7,
       "groups": [
         {
           "day": "2026-12-01",
-          "left": 594,
-          "right": 704,
-          "top": 492.67,
-          "bottom": 498.67,
+          "left": 474,
+          "right": 556,
+          "top": 618.73,
+          "bottom": 624.73,
           "cellCount": 4
         },
         {
           "day": "2026-12-02",
-          "left": 706,
-          "right": 816,
-          "top": 492.67,
-          "bottom": 498.67,
+          "left": 558,
+          "right": 640,
+          "top": 618.73,
+          "bottom": 624.73,
           "cellCount": 4
         },
         {
           "day": "2026-12-03",
-          "left": 818,
-          "right": 928,
-          "top": 492.67,
-          "bottom": 498.67,
+          "left": 642,
+          "right": 724,
+          "top": 618.73,
+          "bottom": 624.73,
           "cellCount": 4
         },
         {
           "day": "2026-12-04",
-          "left": 930,
-          "right": 1040,
-          "top": 492.67,
-          "bottom": 498.67,
+          "left": 726,
+          "right": 808,
+          "top": 618.73,
+          "bottom": 624.73,
           "cellCount": 4
         },
         {
           "day": "2026-12-05",
-          "left": 1042,
-          "right": 1152,
-          "top": 492.67,
-          "bottom": 498.67,
+          "left": 810,
+          "right": 892,
+          "top": 618.73,
+          "bottom": 624.73,
           "cellCount": 4
         },
         {
           "day": "2026-12-06",
-          "left": 1154,
-          "right": 1264,
-          "top": 492.67,
-          "bottom": 498.67,
+          "left": 894,
+          "right": 976,
+          "top": 618.73,
+          "bottom": 624.73,
           "cellCount": 4
         },
         {
           "day": "2026-12-07",
-          "left": 1266,
-          "right": 1376,
-          "top": 492.67,
-          "bottom": 498.67,
+          "left": 978,
+          "right": 1060,
+          "top": 618.73,
+          "bottom": 624.73,
           "cellCount": 4
         }
       ],
@@ -1184,34 +1184,34 @@
       ],
       "cellCount": 28,
       "cellWidths": [
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75
       ],
       "cellHeights": [
         6,
@@ -1486,78 +1486,78 @@
       "ariaLabel": "近 7 天可用率，每 6 小时一格",
       "role": "group",
       "card": {
-        "left": 480,
-        "right": 1396,
-        "width": 916
+        "left": 380,
+        "right": 1060,
+        "width": 680
       },
       "days": {
-        "left": 500,
-        "right": 1376,
-        "width": 876,
+        "left": 380,
+        "right": 1060,
+        "width": 680,
         "height": 17.59
       },
       "strip": {
-        "left": 594,
-        "right": 1376,
-        "width": 782,
-        "top": 492.67
+        "left": 474,
+        "right": 1060,
+        "width": 586,
+        "top": 618.73
       },
       "groupCount": 7,
       "groups": [
         {
           "day": "2026-12-01",
-          "left": 594,
-          "right": 704,
-          "top": 492.67,
-          "bottom": 498.67,
+          "left": 474,
+          "right": 556,
+          "top": 618.73,
+          "bottom": 624.73,
           "cellCount": 4
         },
         {
           "day": "2026-12-02",
-          "left": 706,
-          "right": 816,
-          "top": 492.67,
-          "bottom": 498.67,
+          "left": 558,
+          "right": 640,
+          "top": 618.73,
+          "bottom": 624.73,
           "cellCount": 4
         },
         {
           "day": "2026-12-03",
-          "left": 818,
-          "right": 928,
-          "top": 492.67,
-          "bottom": 498.67,
+          "left": 642,
+          "right": 724,
+          "top": 618.73,
+          "bottom": 624.73,
           "cellCount": 4
         },
         {
           "day": "2026-12-04",
-          "left": 930,
-          "right": 1040,
-          "top": 492.67,
-          "bottom": 498.67,
+          "left": 726,
+          "right": 808,
+          "top": 618.73,
+          "bottom": 624.73,
           "cellCount": 4
         },
         {
           "day": "2026-12-05",
-          "left": 1042,
-          "right": 1152,
-          "top": 492.67,
-          "bottom": 498.67,
+          "left": 810,
+          "right": 892,
+          "top": 618.73,
+          "bottom": 624.73,
           "cellCount": 4
         },
         {
           "day": "2026-12-06",
-          "left": 1154,
-          "right": 1264,
-          "top": 492.67,
-          "bottom": 498.67,
+          "left": 894,
+          "right": 976,
+          "top": 618.73,
+          "bottom": 624.73,
           "cellCount": 4
         },
         {
           "day": "2026-12-07",
-          "left": 1266,
-          "right": 1376,
-          "top": 492.67,
-          "bottom": 498.67,
+          "left": 978,
+          "right": 1060,
+          "top": 618.73,
+          "bottom": 624.73,
           "cellCount": 4
         }
       ],
@@ -1594,34 +1594,34 @@
       ],
       "cellCount": 28,
       "cellWidths": [
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75,
-        26.75
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75,
+        19.75
       ],
       "cellHeights": [
         6,
@@ -1896,9 +1896,9 @@
       "ariaLabel": "近 7 天可用率，每 6 小时一格",
       "role": "group",
       "card": {
-        "left": 16,
-        "right": 374,
-        "width": 358
+        "left": 32,
+        "right": 358,
+        "width": 326
       },
       "days": {
         "left": 32,
@@ -1910,7 +1910,7 @@
         "left": 126,
         "right": 358,
         "width": 232,
-        "top": 842.56
+        "top": 587.73
       },
       "groupCount": 7,
       "groups": [
@@ -1918,56 +1918,56 @@
           "day": "2026-12-01",
           "left": 126,
           "right": 157.42,
-          "top": 842.56,
-          "bottom": 848.56,
+          "top": 587.73,
+          "bottom": 593.73,
           "cellCount": 4
         },
         {
           "day": "2026-12-02",
           "left": 159.42,
           "right": 190.84,
-          "top": 842.56,
-          "bottom": 848.56,
+          "top": 587.73,
+          "bottom": 593.73,
           "cellCount": 4
         },
         {
           "day": "2026-12-03",
           "left": 192.84,
           "right": 224.28,
-          "top": 842.56,
-          "bottom": 848.56,
+          "top": 587.73,
+          "bottom": 593.73,
           "cellCount": 4
         },
         {
           "day": "2026-12-04",
           "left": 226.28,
           "right": 257.7,
-          "top": 842.56,
-          "bottom": 848.56,
+          "top": 587.73,
+          "bottom": 593.73,
           "cellCount": 4
         },
         {
           "day": "2026-12-05",
           "left": 259.7,
           "right": 291.14,
-          "top": 842.56,
-          "bottom": 848.56,
+          "top": 587.73,
+          "bottom": 593.73,
           "cellCount": 4
         },
         {
           "day": "2026-12-06",
           "left": 293.14,
           "right": 324.56,
-          "top": 842.56,
-          "bottom": 848.56,
+          "top": 587.73,
+          "bottom": 593.73,
           "cellCount": 4
         },
         {
           "day": "2026-12-07",
           "left": 326.56,
           "right": 358,
-          "top": 842.56,
-          "bottom": 848.56,
+          "top": 587.73,
+          "bottom": 593.73,
           "cellCount": 4
         }
       ],
@@ -2306,9 +2306,9 @@
       "ariaLabel": "近 7 天可用率，每 6 小时一格",
       "role": "group",
       "card": {
-        "left": 16,
-        "right": 374,
-        "width": 358
+        "left": 32,
+        "right": 358,
+        "width": 326
       },
       "days": {
         "left": 32,
@@ -2320,7 +2320,7 @@
         "left": 126,
         "right": 358,
         "width": 232,
-        "top": 842.56
+        "top": 587.73
       },
       "groupCount": 7,
       "groups": [
@@ -2328,56 +2328,56 @@
           "day": "2026-12-01",
           "left": 126,
           "right": 157.42,
-          "top": 842.56,
-          "bottom": 848.56,
+          "top": 587.73,
+          "bottom": 593.73,
           "cellCount": 4
         },
         {
           "day": "2026-12-02",
           "left": 159.42,
           "right": 190.84,
-          "top": 842.56,
-          "bottom": 848.56,
+          "top": 587.73,
+          "bottom": 593.73,
           "cellCount": 4
         },
         {
           "day": "2026-12-03",
           "left": 192.84,
           "right": 224.28,
-          "top": 842.56,
-          "bottom": 848.56,
+          "top": 587.73,
+          "bottom": 593.73,
           "cellCount": 4
         },
         {
           "day": "2026-12-04",
           "left": 226.28,
           "right": 257.7,
-          "top": 842.56,
-          "bottom": 848.56,
+          "top": 587.73,
+          "bottom": 593.73,
           "cellCount": 4
         },
         {
           "day": "2026-12-05",
           "left": 259.7,
           "right": 291.14,
-          "top": 842.56,
-          "bottom": 848.56,
+          "top": 587.73,
+          "bottom": 593.73,
           "cellCount": 4
         },
         {
           "day": "2026-12-06",
           "left": 293.14,
           "right": 324.56,
-          "top": 842.56,
-          "bottom": 848.56,
+          "top": 587.73,
+          "bottom": 593.73,
           "cellCount": 4
         },
         {
           "day": "2026-12-07",
           "left": 326.56,
           "right": 358,
-          "top": 842.56,
-          "bottom": 848.56,
+          "top": 587.73,
+          "bottom": 593.73,
           "cellCount": 4
         }
       ],
@@ -2716,78 +2716,78 @@
       "ariaLabel": "近 7 天可用率",
       "role": "group",
       "card": {
-        "left": 480,
-        "right": 1396,
-        "width": 916
+        "left": 380,
+        "right": 1060,
+        "width": 680
       },
       "days": {
-        "left": 500,
-        "right": 1376,
-        "width": 876,
+        "left": 380,
+        "right": 1060,
+        "width": 680,
         "height": 17.59
       },
       "strip": {
-        "left": 541.27,
-        "right": 1376,
-        "width": 834.73,
-        "top": 492.67
+        "left": 421.27,
+        "right": 1060,
+        "width": 638.73,
+        "top": 618.73
       },
       "groupCount": 7,
       "groups": [
         {
           "day": "2026-12-01",
-          "left": 541.27,
-          "right": 658.8,
-          "top": 492.67,
-          "bottom": 498.67,
+          "left": 421.27,
+          "right": 510.8,
+          "top": 618.73,
+          "bottom": 624.73,
           "cellCount": 1
         },
         {
           "day": "2026-12-02",
-          "left": 660.8,
-          "right": 778.33,
-          "top": 492.67,
-          "bottom": 498.67,
+          "left": 512.8,
+          "right": 602.33,
+          "top": 618.73,
+          "bottom": 624.73,
           "cellCount": 1
         },
         {
           "day": "2026-12-03",
-          "left": 780.33,
-          "right": 897.86,
-          "top": 492.67,
-          "bottom": 498.67,
+          "left": 604.33,
+          "right": 693.86,
+          "top": 618.73,
+          "bottom": 624.73,
           "cellCount": 1
         },
         {
           "day": "2026-12-04",
-          "left": 899.86,
-          "right": 1017.39,
-          "top": 492.67,
-          "bottom": 498.67,
+          "left": 695.86,
+          "right": 785.39,
+          "top": 618.73,
+          "bottom": 624.73,
           "cellCount": 1
         },
         {
           "day": "2026-12-05",
-          "left": 1019.39,
-          "right": 1136.92,
-          "top": 492.67,
-          "bottom": 498.67,
+          "left": 787.39,
+          "right": 876.92,
+          "top": 618.73,
+          "bottom": 624.73,
           "cellCount": 1
         },
         {
           "day": "2026-12-06",
-          "left": 1138.92,
-          "right": 1256.45,
-          "top": 492.67,
-          "bottom": 498.67,
+          "left": 878.92,
+          "right": 968.45,
+          "top": 618.73,
+          "bottom": 624.73,
           "cellCount": 1
         },
         {
           "day": "2026-12-07",
-          "left": 1258.45,
-          "right": 1376,
-          "top": 492.67,
-          "bottom": 498.67,
+          "left": 970.45,
+          "right": 1060,
+          "top": 618.73,
+          "bottom": 624.73,
           "cellCount": 1
         }
       ],
@@ -2802,13 +2802,13 @@
       "segmentGaps": [],
       "cellCount": 7,
       "cellWidths": [
-        117.53,
-        117.53,
-        117.53,
-        117.53,
-        117.53,
-        117.53,
-        117.55
+        89.53,
+        89.53,
+        89.53,
+        89.53,
+        89.53,
+        89.53,
+        89.55
       ],
       "cellHeights": [
         6,
@@ -2894,78 +2894,78 @@
       "ariaLabel": "近 7 天可用率",
       "role": "group",
       "card": {
-        "left": 480,
-        "right": 1396,
-        "width": 916
+        "left": 380,
+        "right": 1060,
+        "width": 680
       },
       "days": {
-        "left": 500,
-        "right": 1376,
-        "width": 876,
+        "left": 380,
+        "right": 1060,
+        "width": 680,
         "height": 17.59
       },
       "strip": {
-        "left": 541.27,
-        "right": 1376,
-        "width": 834.73,
-        "top": 492.67
+        "left": 421.27,
+        "right": 1060,
+        "width": 638.73,
+        "top": 618.73
       },
       "groupCount": 7,
       "groups": [
         {
           "day": "2026-12-01",
-          "left": 541.27,
-          "right": 658.8,
-          "top": 492.67,
-          "bottom": 498.67,
+          "left": 421.27,
+          "right": 510.8,
+          "top": 618.73,
+          "bottom": 624.73,
           "cellCount": 1
         },
         {
           "day": "2026-12-02",
-          "left": 660.8,
-          "right": 778.33,
-          "top": 492.67,
-          "bottom": 498.67,
+          "left": 512.8,
+          "right": 602.33,
+          "top": 618.73,
+          "bottom": 624.73,
           "cellCount": 1
         },
         {
           "day": "2026-12-03",
-          "left": 780.33,
-          "right": 897.86,
-          "top": 492.67,
-          "bottom": 498.67,
+          "left": 604.33,
+          "right": 693.86,
+          "top": 618.73,
+          "bottom": 624.73,
           "cellCount": 1
         },
         {
           "day": "2026-12-04",
-          "left": 899.86,
-          "right": 1017.39,
-          "top": 492.67,
-          "bottom": 498.67,
+          "left": 695.86,
+          "right": 785.39,
+          "top": 618.73,
+          "bottom": 624.73,
           "cellCount": 1
         },
         {
           "day": "2026-12-05",
-          "left": 1019.39,
-          "right": 1136.92,
-          "top": 492.67,
-          "bottom": 498.67,
+          "left": 787.39,
+          "right": 876.92,
+          "top": 618.73,
+          "bottom": 624.73,
           "cellCount": 1
         },
         {
           "day": "2026-12-06",
-          "left": 1138.92,
-          "right": 1256.45,
-          "top": 492.67,
-          "bottom": 498.67,
+          "left": 878.92,
+          "right": 968.45,
+          "top": 618.73,
+          "bottom": 624.73,
           "cellCount": 1
         },
         {
           "day": "2026-12-07",
-          "left": 1258.45,
-          "right": 1376,
-          "top": 492.67,
-          "bottom": 498.67,
+          "left": 970.45,
+          "right": 1060,
+          "top": 618.73,
+          "bottom": 624.73,
           "cellCount": 1
         }
       ],
@@ -2980,13 +2980,13 @@
       "segmentGaps": [],
       "cellCount": 7,
       "cellWidths": [
-        117.53,
-        117.53,
-        117.53,
-        117.53,
-        117.53,
-        117.53,
-        117.55
+        89.53,
+        89.53,
+        89.53,
+        89.53,
+        89.53,
+        89.53,
+        89.55
       ],
       "cellHeights": [
         6,
@@ -3072,9 +3072,9 @@
       "ariaLabel": "近 7 天可用率",
       "role": "group",
       "card": {
-        "left": 16,
-        "right": 374,
-        "width": 358
+        "left": 32,
+        "right": 358,
+        "width": 326
       },
       "days": {
         "left": 32,
@@ -3086,7 +3086,7 @@
         "left": 73.27,
         "right": 358,
         "width": 284.73,
-        "top": 842.56
+        "top": 587.73
       },
       "groupCount": 7,
       "groups": [
@@ -3094,56 +3094,56 @@
           "day": "2026-12-01",
           "left": 73.27,
           "right": 112.22,
-          "top": 842.56,
-          "bottom": 848.56,
+          "top": 587.73,
+          "bottom": 593.73,
           "cellCount": 1
         },
         {
           "day": "2026-12-02",
           "left": 114.22,
           "right": 153.19,
-          "top": 842.56,
-          "bottom": 848.56,
+          "top": 587.73,
+          "bottom": 593.73,
           "cellCount": 1
         },
         {
           "day": "2026-12-03",
           "left": 155.19,
           "right": 194.14,
-          "top": 842.56,
-          "bottom": 848.56,
+          "top": 587.73,
+          "bottom": 593.73,
           "cellCount": 1
         },
         {
           "day": "2026-12-04",
           "left": 196.14,
           "right": 235.11,
-          "top": 842.56,
-          "bottom": 848.56,
+          "top": 587.73,
+          "bottom": 593.73,
           "cellCount": 1
         },
         {
           "day": "2026-12-05",
           "left": 237.11,
           "right": 276.06,
-          "top": 842.56,
-          "bottom": 848.56,
+          "top": 587.73,
+          "bottom": 593.73,
           "cellCount": 1
         },
         {
           "day": "2026-12-06",
           "left": 278.06,
           "right": 317.03,
-          "top": 842.56,
-          "bottom": 848.56,
+          "top": 587.73,
+          "bottom": 593.73,
           "cellCount": 1
         },
         {
           "day": "2026-12-07",
           "left": 319.03,
           "right": 358,
-          "top": 842.56,
-          "bottom": 848.56,
+          "top": 587.73,
+          "bottom": 593.73,
           "cellCount": 1
         }
       ],
@@ -3250,9 +3250,9 @@
       "ariaLabel": "近 7 天可用率",
       "role": "group",
       "card": {
-        "left": 16,
-        "right": 374,
-        "width": 358
+        "left": 32,
+        "right": 358,
+        "width": 326
       },
       "days": {
         "left": 32,
@@ -3264,7 +3264,7 @@
         "left": 73.27,
         "right": 358,
         "width": 284.73,
-        "top": 842.56
+        "top": 587.73
       },
       "groupCount": 7,
       "groups": [
@@ -3272,56 +3272,56 @@
           "day": "2026-12-01",
           "left": 73.27,
           "right": 112.22,
-          "top": 842.56,
-          "bottom": 848.56,
+          "top": 587.73,
+          "bottom": 593.73,
           "cellCount": 1
         },
         {
           "day": "2026-12-02",
           "left": 114.22,
           "right": 153.19,
-          "top": 842.56,
-          "bottom": 848.56,
+          "top": 587.73,
+          "bottom": 593.73,
           "cellCount": 1
         },
         {
           "day": "2026-12-03",
           "left": 155.19,
           "right": 194.14,
-          "top": 842.56,
-          "bottom": 848.56,
+          "top": 587.73,
+          "bottom": 593.73,
           "cellCount": 1
         },
         {
           "day": "2026-12-04",
           "left": 196.14,
           "right": 235.11,
-          "top": 842.56,
-          "bottom": 848.56,
+          "top": 587.73,
+          "bottom": 593.73,
           "cellCount": 1
         },
         {
           "day": "2026-12-05",
           "left": 237.11,
           "right": 276.06,
-          "top": 842.56,
-          "bottom": 848.56,
+          "top": 587.73,
+          "bottom": 593.73,
           "cellCount": 1
         },
         {
           "day": "2026-12-06",
           "left": 278.06,
           "right": 317.03,
-          "top": 842.56,
-          "bottom": 848.56,
+          "top": 587.73,
+          "bottom": 593.73,
           "cellCount": 1
         },
         {
           "day": "2026-12-07",
           "left": 319.03,
           "right": 358,
-          "top": 842.56,
-          "bottom": 848.56,
+          "top": 587.73,
+          "bottom": 593.73,
           "cellCount": 1
         }
       ],
@@ -3436,9 +3436,9 @@
       "ariaLabel": "7-day availability, one cell per 6 hours",
       "role": "group",
       "card": {
-        "left": 16,
-        "right": 374,
-        "width": 358
+        "left": 32,
+        "right": 358,
+        "width": 326
       },
       "days": {
         "left": 32,
@@ -3450,7 +3450,7 @@
         "left": 32,
         "right": 358,
         "width": 326,
-        "top": 878.36
+        "top": 598.53
       },
       "groupCount": 7,
       "groups": [
@@ -3458,56 +3458,56 @@
           "day": "2026-12-01",
           "left": 32,
           "right": 76.84,
-          "top": 878.36,
-          "bottom": 884.36,
+          "top": 598.53,
+          "bottom": 604.53,
           "cellCount": 4
         },
         {
           "day": "2026-12-02",
           "left": 78.84,
           "right": 123.7,
-          "top": 878.36,
-          "bottom": 884.36,
+          "top": 598.53,
+          "bottom": 604.53,
           "cellCount": 4
         },
         {
           "day": "2026-12-03",
           "left": 125.7,
           "right": 170.56,
-          "top": 878.36,
-          "bottom": 884.36,
+          "top": 598.53,
+          "bottom": 604.53,
           "cellCount": 4
         },
         {
           "day": "2026-12-04",
           "left": 172.56,
           "right": 217.42,
-          "top": 878.36,
-          "bottom": 884.36,
+          "top": 598.53,
+          "bottom": 604.53,
           "cellCount": 4
         },
         {
           "day": "2026-12-05",
           "left": 219.42,
           "right": 264.28,
-          "top": 878.36,
-          "bottom": 884.36,
+          "top": 598.53,
+          "bottom": 604.53,
           "cellCount": 4
         },
         {
           "day": "2026-12-06",
           "left": 266.28,
           "right": 311.14,
-          "top": 878.36,
-          "bottom": 884.36,
+          "top": 598.53,
+          "bottom": 604.53,
           "cellCount": 4
         },
         {
           "day": "2026-12-07",
           "left": 313.14,
           "right": 358,
-          "top": 878.36,
-          "bottom": 884.36,
+          "top": 598.53,
+          "bottom": 604.53,
           "cellCount": 4
         }
       ],

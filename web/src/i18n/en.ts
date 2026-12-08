@@ -347,6 +347,13 @@ const en = {
         system: "System",
       },
       availabilityDetails: "Availability details",
+      viewAvailabilityDetails: "View availability details",
+      latencyOver24h: "24h latency trend",
+      latencyEmpty: "No latency data",
+      latencyP50: "p50",
+      latencyP95: "p95",
+      latencyCurrent: "Current",
+      latencyAria: "{name} 24h latency trend",
       summary: {
         healthy: "Online for the past 24 hours, no outages",
         noSamples: "No samples in the past 24 hours",

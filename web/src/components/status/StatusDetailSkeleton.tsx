@@ -4,7 +4,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { PAGE_CONTAINER } from "@/components/status/StatusSkeleton";
 import { cn } from "@/lib/utils";
 
-/** `/status/:id` 四张卡（①趋势 ②明细 ③运行环境 ④费用/流量）的骨架。 */
+/** `/status/:id` 四张卡（①趋势 ②延迟趋势 ③运行环境 ④费用/流量）的骨架。 */
 
 function SkeletonCard({
   className,
@@ -65,17 +65,19 @@ export function StatusDetailSkeleton({ label }: { label: string }) {
             <SkeletonLine className="h-3 w-24" />
             <SkeletonLine className="h-3 w-16" />
           </div>
-          <div className="mt-3 grid flex-1 auto-rows-fr grid-cols-2 gap-x-3">
-            {Array.from({ length: 6 }, (_, index) => (
+          <div className="mt-3 grid grid-cols-3 border-t border-border pt-3">
+            {Array.from({ length: 3 }, (_, index) => (
               <div
                 key={index}
-                className="flex flex-col justify-center gap-2 border-b border-border py-3 even:pl-3 odd:border-r odd:border-border"
+                className={index === 0 ? undefined : "border-l border-border pl-3"}
               >
-                <SkeletonLine className="h-3 w-12" />
-                <SkeletonLine className="h-5 w-24 max-w-full" />
+                <SkeletonLine className="h-3 w-10" />
+                <SkeletonLine className="mt-2 h-5 w-16 max-w-full" />
               </div>
             ))}
           </div>
+          <Skeleton className="mt-3 min-h-[112px] flex-1 rounded-md max-sm:min-h-[88px]" />
+          <SkeletonLine className="mt-2.5 h-3 w-40" />
         </SkeletonCard>
 
         <SkeletonCard className="order-3 flex flex-col lg:col-start-1 lg:row-start-2">
