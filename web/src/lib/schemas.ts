@@ -126,6 +126,8 @@ export function userFormSchema(t: TFunction, mode: "create" | "edit") {
       password: z.string(),
       role: z.enum(["admin", "user"]),
       quota_gb: gbField(t),
+      /** 创建时可选绑定套餐；空串 = 不绑定，提交顺序由表单控制。 */
+      package_id: z.string(),
       /**
        * P6：规则模板绑定。空串 = 未绑定（跟随套餐 / 全局默认）；
        * 提交时由 `ruleTemplateInputValue` 转成显式 `null`。

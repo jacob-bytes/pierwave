@@ -4,6 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
   KeyRoundIcon,
+  Link2Icon,
   MonitorSmartphoneIcon,
   MoreHorizontalIcon,
   PackageIcon,
@@ -31,6 +32,7 @@ import { UserFormDialog } from "@/components/users/UserFormDialog";
 import { ResetPasswordDialog } from "@/components/users/ResetPasswordDialog";
 import { UserPackagesSheet } from "@/components/users/UserPackagesSheet";
 import { UserSessionsDialog } from "@/components/users/UserSessionsDialog";
+import { UserSubscriptionSheet } from "@/components/users/UserSubscriptionSheet";
 import { statusToneClasses } from "@/components/packages/packageTone";
 import { PackageStatusBadge } from "@/components/packages/PackageStatusBadge";
 import { UsageBar } from "@/components/UsageBar";
@@ -90,7 +92,7 @@ import type { UserFormMode } from "@/lib/schemas";
 import { t, useI18n } from "@/i18n";
 import { useIsDesktop } from "@/lib/useIsDesktop";
 
-const COLUMN_COUNT = 7;
+const COLUMN_COUNT = 8;
 
 function roleLabel(role: UserView["role"]) {
   return role === "admin" ? t("roles.admin") : t("roles.user");
@@ -157,6 +159,26 @@ function PackageWorstStatusBadge({
       )}
     >
       {none ? t("users.packageWorst.noPackage") : packageStatusLabel(status)}
+    </Badge>
+  );
+}
+
+/** 订阅维度：只看名下有没有套餐；无套餐时后端不会生成可用订阅。 */
+function SubscriptionStatusBadge({ user }: { user: UserView }) {
+  const bound = user.package_count > 0;
+  return (
+    <Badge
+      variant="outline"
+      className={cn(
+        "border-transparent font-normal whitespace-nowrap",
+        bound
+          ? "bg-primary/10 text-primary"
+          : "bg-muted text-muted-foreground",
+      )}
+    >
+      {bound
+        ? t("users.subscriptionStatus.on")
+        : t("users.subscriptionStatus.off")}
     </Badge>
   );
 }
@@ -367,6 +389,9 @@ export default function UsersPage() {
   const [resetUser, setResetUser] = useState<UserView | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<UserView | null>(null);
   const [packagesUser, setPackagesUser] = useState<UserView | null>(null);
+  const [subscriptionUser, setSubscriptionUser] = useState<UserView | null>(
+    null,
+  );
   const [sessionsUser, setSessionsUser] = useState<UserView | null>(null);
 
   // 浏览器前进/后退改变 ?q 时同步输入框；用 render 期间的派生状态避免额外 effect 渲染。
@@ -516,6 +541,10 @@ export default function UsersPage() {
     );
   }
 
+  function renderUserSubscription(user: UserView) {
+    return <SubscriptionStatusBadge user={user} />;
+  }
+
   function renderUserCreated(user: UserView) {
     return (
       <span
@@ -549,6 +578,10 @@ export default function UsersPage() {
           >
             <PencilIcon className="icon-sm" />
             {t("users.actions.edit")}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setSubscriptionUser(user)}>
+            <Link2Icon className="icon-sm" />
+            {t("users.actions.subscription")}
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setResetUser(user)}>
             <KeyRoundIcon className="icon-sm" />
@@ -602,6 +635,9 @@ export default function UsersPage() {
           {renderUserStatus(user)}
         </TableCell>
         <TableCell className="px-4">
+          {renderUserSubscription(user)}
+        </TableCell>
+        <TableCell className="px-4">
           <PackageBreakdownPopover user={user} />
         </TableCell>
         <TableCell className="px-4 text-right">
@@ -627,6 +663,10 @@ export default function UsersPage() {
         fields={[
           { label: t("users.columns.role"), value: renderUserRole(user) },
           { label: t("users.columns.status"), value: renderUserStatus(user) },
+          {
+            label: t("users.columns.subscription"),
+            value: renderUserSubscription(user),
+          },
           {
             label: t("users.columns.packages"),
             value: <PackageBreakdownPopover user={user} />,
@@ -727,7 +767,7 @@ export default function UsersPage() {
           ) : null}
           {isDesktop ? (
           <div className={cn(users.isPending && "hidden")}>
-          <Table className="min-w-[980px]">
+          <Table className="min-w-[1040px]">
             <TableCaption className="sr-only">{t("users.tableCaption")}</TableCaption>
             <TableHeader className="bg-muted/30">
               <TableRow>
@@ -735,6 +775,7 @@ export default function UsersPage() {
                   { label: t("users.columns.user") },
                   { label: t("users.columns.role") },
                   { label: t("users.columns.status") },
+                  { label: t("users.columns.subscription") },
                   { label: t("users.columns.packages") },
                   {
                     label: t("users.columns.packageTraffic"),
@@ -877,6 +918,17 @@ export default function UsersPage() {
           user={packagesUser}
           onOpenChange={(open) => {
             if (!open) setPackagesUser(null);
+          }}
+        />
+      ) : null}
+
+      {subscriptionUser ? (
+        <UserSubscriptionSheet
+          key={subscriptionUser.id}
+          open
+          user={subscriptionUser}
+          onOpenChange={(open) => {
+            if (!open) setSubscriptionUser(null);
           }}
         />
       ) : null}

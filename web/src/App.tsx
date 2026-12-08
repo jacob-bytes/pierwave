@@ -32,7 +32,6 @@ const StatusDetailPage = lazy(() => import("@/pages/StatusDetail"));
 const OverviewPage = lazy(() => import("@/pages/Overview"));
 const ServersPage = lazy(() => import("@/pages/Servers"));
 const UsersPage = lazy(() => import("@/pages/Users"));
-const SubscriptionsPage = lazy(() => import("@/pages/Subscriptions"));
 const PackagesPage = lazy(() => import("@/pages/Packages"));
 const OrdersPage = lazy(() => import("@/pages/Orders"));
 const LogsPage = lazy(() => import("@/pages/Logs"));
@@ -206,7 +205,11 @@ function AuthenticatedApp() {
             />
             <Route path="nodes" element={<NodesIndexPage />} />
             <Route path="users" element={<UsersPage />} />
-            <Route path="subscriptions" element={<SubscriptionsPage />} />
+            {/* 订阅已并入用户页：侧栏不再单列，旧书签跳到用户列表。 */}
+            <Route
+              path="subscriptions"
+              element={<Navigate to="/users" replace />}
+            />
             <Route path="packages" element={<PackagesPage />} />
             <Route path="orders" element={<OrdersPage />} />
             <Route path="logs" element={<LogsPage />} />
@@ -259,6 +262,11 @@ function AuthenticatedApp() {
             <Route
               path="me/store"
               element={<Navigate to="/store" replace />}
+            />
+            {/* 普通用户没有用户管理页：旧订阅书签落到自己的订阅。 */}
+            <Route
+              path="subscriptions"
+              element={<Navigate to="/me/subscription" replace />}
             />
             <Route path="store" element={<MeStorePage />} />
             <Route index element={<Navigate to="/me" replace />} />

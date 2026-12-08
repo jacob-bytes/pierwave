@@ -34,7 +34,6 @@ const NUMERIC_FILES = {
     "text-right text-[13px] tabular-nums",
   ],
   "pages/Users.tsx": ["px-4 text-right", 'align="end"'],
-  "pages/Subscriptions.tsx": ["px-4 text-right", 'align="end"'],
 };
 
 test("numeric columns keep text-right + tabular-nums in every covered page", () => {

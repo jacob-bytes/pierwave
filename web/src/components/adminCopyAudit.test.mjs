@@ -130,13 +130,12 @@ test("边界 / 前置条件文案保留，且内容仍说清事实", () => {
   }
 });
 
-test("11 个后台页面：删掉的副标题不渲染，边界副标题保留", () => {
+test("10 个后台页面：删掉的副标题不渲染，边界副标题保留", () => {
   const pages = {
     "pages/Overview.tsx": [],
     "pages/Servers.tsx": [],
     "pages/Nodes.tsx": ["nodes.subtitle"],
     "pages/Users.tsx": [],
-    "pages/Subscriptions.tsx": [],
     "pages/Packages.tsx": [],
     "pages/Forwards.tsx": ["forwards.subtitle"],
     "pages/Chains.tsx": ["chains.subtitle"],

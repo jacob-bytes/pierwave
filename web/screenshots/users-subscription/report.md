@@ -1,0 +1,88 @@
+# 订阅并入用户 · 验收
+
+- 生成时间 / Generated: 2026-12-08T01:10:54.226Z
+- 截图 / Screenshots: 19
+- 断言 / Checks: 80/80
+
+## 断言 / Checks
+
+- ✅ light-1440: sidebar has no /subscriptions entry
+- ✅ light-1440: users page shows 已开通 and 未绑定
+- ✅ users-light-1440: no horizontal overflow
+- ✅ light-1440: subscription drawer shows the user URL
+- ✅ light-1440: format selector exists
+- ✅ light-1440: rule template selector exists
+- ✅ light-1440: copy + QR buttons exist
+- ✅ drawer-alice-light-1440: no horizontal overflow
+- ✅ format selection updates the URL
+- ✅ rule template selection updates the URL
+- ✅ copy writes the current URL to the clipboard
+- ✅ copy shows a success toast
+- ✅ QR dialog renders a code
+- ✅ light-1440: no-package drawer explains the boundary
+- ✅ light-1440: no-package drawer has no clickable subscription link
+- ✅ light-1440: no-package drawer has no copy/QR/format/template controls
+- ✅ drawer-bob-light-1440: no horizontal overflow
+- ✅ light-1440: create dialog offers an optional package
+- ✅ create-light-1440: no horizontal overflow
+- ✅ light-1440: no page errors
+- ✅ light-390: sidebar has no /subscriptions entry
+- ✅ light-390: users page shows 已开通 and 未绑定
+- ✅ users-light-390: no horizontal overflow
+- ✅ light-390: subscription drawer shows the user URL
+- ✅ light-390: format selector exists
+- ✅ light-390: rule template selector exists
+- ✅ light-390: copy + QR buttons exist
+- ✅ drawer-alice-light-390: no horizontal overflow
+- ✅ light-390: no-package drawer explains the boundary
+- ✅ light-390: no-package drawer has no clickable subscription link
+- ✅ light-390: no-package drawer has no copy/QR/format/template controls
+- ✅ drawer-bob-light-390: no horizontal overflow
+- ✅ light-390: create dialog offers an optional package
+- ✅ create-light-390: no horizontal overflow
+- ✅ light-390: no page errors
+- ✅ dark-1440: sidebar has no /subscriptions entry
+- ✅ dark-1440: users page shows 已开通 and 未绑定
+- ✅ users-dark-1440: no horizontal overflow
+- ✅ dark-1440: subscription drawer shows the user URL
+- ✅ dark-1440: format selector exists
+- ✅ dark-1440: rule template selector exists
+- ✅ dark-1440: copy + QR buttons exist
+- ✅ drawer-alice-dark-1440: no horizontal overflow
+- ✅ dark-1440: no-package drawer explains the boundary
+- ✅ dark-1440: no-package drawer has no clickable subscription link
+- ✅ dark-1440: no-package drawer has no copy/QR/format/template controls
+- ✅ drawer-bob-dark-1440: no horizontal overflow
+- ✅ dark-1440: create dialog offers an optional package
+- ✅ create-dark-1440: no horizontal overflow
+- ✅ dark-1440: no page errors
+- ✅ dark-390: sidebar has no /subscriptions entry
+- ✅ dark-390: users page shows 已开通 and 未绑定
+- ✅ users-dark-390: no horizontal overflow
+- ✅ dark-390: subscription drawer shows the user URL
+- ✅ dark-390: format selector exists
+- ✅ dark-390: rule template selector exists
+- ✅ dark-390: copy + QR buttons exist
+- ✅ drawer-alice-dark-390: no horizontal overflow
+- ✅ dark-390: no-package drawer explains the boundary
+- ✅ dark-390: no-package drawer has no clickable subscription link
+- ✅ dark-390: no-package drawer has no copy/QR/format/template controls
+- ✅ drawer-bob-dark-390: no horizontal overflow
+- ✅ dark-390: create dialog offers an optional package
+- ✅ create-dark-390: no horizontal overflow
+- ✅ dark-390: no page errors
+- ✅ empty package list states the no-subscription boundary
+- ✅ empty package list offers no package select
+- ✅ empty package list still allows creating without a package
+- ✅ edit user does not ask for a package
+- ✅ legacy /subscriptions redirects to /users
+- ✅ legacy route renders the users page
+- ✅ create flow writes user before package
+- ✅ package binding sends the selected package id
+- ✅ create + bind success is reported
+- ✅ create flow has no page errors
+- ✅ bind failure does not create the user twice
+- ✅ bind failure keeps the created user and shows the backend reason
+- ✅ bind failure points to the package drawer for retry
+- ✅ bind failure closes the create form (no duplicate submit)
+- ✅ bind failure has no page errors

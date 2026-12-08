@@ -47,7 +47,6 @@ const COVERED_SURFACES = [
   "pages/NodesIndex.tsx",
   "pages/Forwards.tsx",
   "pages/Outbounds.tsx",
-  "pages/Subscriptions.tsx",
   "pages/ChainTemplates.tsx",
   "pages/Overview.tsx",
   "pages/Settings.tsx",
@@ -71,6 +70,7 @@ const COVERED_SURFACES = [
   "components/settings/RuleTemplatesPanel.tsx",
   "components/settings/CertificatesPanel.tsx",
   "components/settings/SubscriptionTemplatesPanel.tsx",
+  "components/users/UserSubscriptionSheet.tsx",
 ];
 
 test("every covered surface renders the shared list error component", () => {
@@ -102,7 +102,6 @@ test("tables use the row variant so sticky columns and borders stay intact", () 
     "pages/Nodes.tsx",
     "pages/Forwards.tsx",
     "pages/Outbounds.tsx",
-    "pages/Subscriptions.tsx",
     "pages/ChainTemplates.tsx",
     "components/logs/EventsPanel.tsx",
     "components/logs/AuditPanel.tsx",

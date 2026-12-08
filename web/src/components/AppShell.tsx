@@ -16,7 +16,6 @@ import {
   KeyRoundIcon,
   LanguagesIcon,
   LayoutDashboardIcon,
-  Link2Icon,
   LogOutIcon,
   MenuIcon,
   MonitorIcon,
@@ -116,10 +115,9 @@ const consoleNav: NavItem[] = [
   },
 ];
 
-/** 账号、订阅与套餐：都围绕「谁在用、买了什么」，单独一组。 */
+/** 账号与套餐：都围绕「谁在用、买了什么」，单独一组。 */
 const accountNav: NavItem[] = [
   { to: "/users", labelKey: "nav.users", icon: UsersIcon },
-  { to: "/subscriptions", labelKey: "nav.subscriptions", icon: Link2Icon },
   { to: "/packages", labelKey: "nav.packages", icon: PackageIcon },
   // 商店订单与套餐同属「谁买了什么」：放在账号组里、紧挨着套餐。
   { to: "/orders", labelKey: "nav.orders", icon: ReceiptTextIcon },

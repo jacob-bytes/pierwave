@@ -1,0 +1,647 @@
+{
+  "base": "http://127.0.0.1:65511",
+  "dist": "web/dist",
+  "generatedAt": "2026-12-08T01:10:54.226Z",
+  "screenshots": [
+    {
+      "label": "users-light-1440",
+      "file": "web/screenshots/users-subscription/users-light-1440.png"
+    },
+    {
+      "label": "subscription-alice-light-1440",
+      "file": "web/screenshots/users-subscription/subscription-alice-light-1440.png"
+    },
+    {
+      "label": "subscription-qr-light-1440",
+      "file": "web/screenshots/users-subscription/subscription-qr-light-1440.png"
+    },
+    {
+      "label": "subscription-bob-light-1440",
+      "file": "web/screenshots/users-subscription/subscription-bob-light-1440.png"
+    },
+    {
+      "label": "create-user-package-light-1440",
+      "file": "web/screenshots/users-subscription/create-user-package-light-1440.png"
+    },
+    {
+      "label": "users-light-390",
+      "file": "web/screenshots/users-subscription/users-light-390.png"
+    },
+    {
+      "label": "subscription-alice-light-390",
+      "file": "web/screenshots/users-subscription/subscription-alice-light-390.png"
+    },
+    {
+      "label": "subscription-bob-light-390",
+      "file": "web/screenshots/users-subscription/subscription-bob-light-390.png"
+    },
+    {
+      "label": "create-user-package-light-390",
+      "file": "web/screenshots/users-subscription/create-user-package-light-390.png"
+    },
+    {
+      "label": "users-dark-1440",
+      "file": "web/screenshots/users-subscription/users-dark-1440.png"
+    },
+    {
+      "label": "subscription-alice-dark-1440",
+      "file": "web/screenshots/users-subscription/subscription-alice-dark-1440.png"
+    },
+    {
+      "label": "subscription-bob-dark-1440",
+      "file": "web/screenshots/users-subscription/subscription-bob-dark-1440.png"
+    },
+    {
+      "label": "create-user-package-dark-1440",
+      "file": "web/screenshots/users-subscription/create-user-package-dark-1440.png"
+    },
+    {
+      "label": "users-dark-390",
+      "file": "web/screenshots/users-subscription/users-dark-390.png"
+    },
+    {
+      "label": "subscription-alice-dark-390",
+      "file": "web/screenshots/users-subscription/subscription-alice-dark-390.png"
+    },
+    {
+      "label": "subscription-bob-dark-390",
+      "file": "web/screenshots/users-subscription/subscription-bob-dark-390.png"
+    },
+    {
+      "label": "create-user-package-dark-390",
+      "file": "web/screenshots/users-subscription/create-user-package-dark-390.png"
+    },
+    {
+      "label": "create-user-no-packages-light-1440",
+      "file": "web/screenshots/users-subscription/create-user-no-packages-light-1440.png"
+    },
+    {
+      "label": "create-user-bind-failed-light-1440",
+      "file": "web/screenshots/users-subscription/create-user-bind-failed-light-1440.png"
+    }
+  ],
+  "checks": [
+    {
+      "name": "light-1440: sidebar has no /subscriptions entry",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "light-1440: users page shows 已开通 and 未绑定",
+      "ok": true,
+      "detail": "跳到主内容\nPierWave\n\n资源\n\n概览\n服务器\n节点\n\n账号\n\n用户\n套餐\n订单\n\n转发\n\n转发链\n链模板\n\n系统\n\n日志\n设置\nPierWave v0.19.6\n版本更新\nPierWave\n用户\n探针\nA\nadmin\n用户\n新建用户\n用户列表\n2\n刷新\n用户列表\n用户\n\t\n角色\n\t\n状态\n\t\n订阅\n\t\n套餐\n\t\n套餐流量\n\t\n创建时间\n\t\n操作\n\n\nA\nalice\nalice01\n\t普通用"
+    },
+    {
+      "name": "users-light-1440: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"mainScrollWidth\":1200,\"mainClientWidth\":1200,\"sheetWidth\":null,\"sheetRight\":null,\"dialogWidth\":null,\"dialogRight\":null}"
+    },
+    {
+      "name": "light-1440: subscription drawer shows the user URL",
+      "ok": true,
+      "detail": "http://127.0.0.1:65511/api/v1/sub/alice01"
+    },
+    {
+      "name": "light-1440: format selector exists",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "light-1440: rule template selector exists",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "light-1440: copy + QR buttons exist",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "drawer-alice-light-1440: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"mainScrollWidth\":1200,\"mainClientWidth\":1200,\"sheetWidth\":384,\"sheetRight\":1440,\"dialogWidth\":null,\"dialogRight\":null}"
+    },
+    {
+      "name": "format selection updates the URL",
+      "ok": true,
+      "detail": "http://127.0.0.1:65511/api/v1/sub/alice01?target=mihomo"
+    },
+    {
+      "name": "rule template selection updates the URL",
+      "ok": true,
+      "detail": "http://127.0.0.1:65511/api/v1/sub/alice01?rule=rule-stream&target=mihomo"
+    },
+    {
+      "name": "copy writes the current URL to the clipboard",
+      "ok": true,
+      "detail": "http://127.0.0.1:65511/api/v1/sub/alice01?rule=rule-stream&target=mihomo"
+    },
+    {
+      "name": "copy shows a success toast",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "QR dialog renders a code",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "light-1440: no-package drawer explains the boundary",
+      "ok": true,
+      "detail": "未绑定套餐，暂无订阅"
+    },
+    {
+      "name": "light-1440: no-package drawer has no clickable subscription link",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "light-1440: no-package drawer has no copy/QR/format/template controls",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "drawer-bob-light-1440: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"mainScrollWidth\":1200,\"mainClientWidth\":1200,\"sheetWidth\":384,\"sheetRight\":1440,\"dialogWidth\":null,\"dialogRight\":null}"
+    },
+    {
+      "name": "light-1440: create dialog offers an optional package",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "create-light-1440: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"mainScrollWidth\":1200,\"mainClientWidth\":1200,\"sheetWidth\":null,\"sheetRight\":null,\"dialogWidth\":448,\"dialogRight\":944}"
+    },
+    {
+      "name": "light-1440: no page errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "light-390: sidebar has no /subscriptions entry",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "light-390: users page shows 已开通 and 未绑定",
+      "ok": true,
+      "detail": "跳到主内容\n用户\n探针\nA\n用户\n新建用户\n用户列表\n2\n刷新\nalice\nalice01\n角色\n普通用户\n状态\n正常\n订阅\n已开通\n套餐\n1 张\n套餐流量\n24.7 GB / 50 GB\n创建时间\n10 天前\nbob\nbob02\n角色\n普通用户\n状态\n正常\n无套餐\n订阅\n未绑定\n套餐\n0 张\n套餐流量\n\n—\n\n创建时间\n3 天前"
+    },
+    {
+      "name": "users-light-390: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"sheetWidth\":null,\"sheetRight\":null,\"dialogWidth\":null,\"dialogRight\":null}"
+    },
+    {
+      "name": "light-390: subscription drawer shows the user URL",
+      "ok": true,
+      "detail": "http://127.0.0.1:65511/api/v1/sub/alice01"
+    },
+    {
+      "name": "light-390: format selector exists",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "light-390: rule template selector exists",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "light-390: copy + QR buttons exist",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "drawer-alice-light-390: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"sheetWidth\":292.5,\"sheetRight\":390,\"dialogWidth\":null,\"dialogRight\":null}"
+    },
+    {
+      "name": "light-390: no-package drawer explains the boundary",
+      "ok": true,
+      "detail": "未绑定套餐，暂无订阅"
+    },
+    {
+      "name": "light-390: no-package drawer has no clickable subscription link",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "light-390: no-package drawer has no copy/QR/format/template controls",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "drawer-bob-light-390: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"sheetWidth\":292.5,\"sheetRight\":390,\"dialogWidth\":null,\"dialogRight\":null}"
+    },
+    {
+      "name": "light-390: create dialog offers an optional package",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "create-light-390: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"sheetWidth\":null,\"sheetRight\":null,\"dialogWidth\":358,\"dialogRight\":374}"
+    },
+    {
+      "name": "light-390: no page errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "dark-1440: sidebar has no /subscriptions entry",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "dark-1440: users page shows 已开通 and 未绑定",
+      "ok": true,
+      "detail": "跳到主内容\nPierWave\n\n资源\n\n概览\n服务器\n节点\n\n账号\n\n用户\n套餐\n订单\n\n转发\n\n转发链\n链模板\n\n系统\n\n日志\n设置\nPierWave v0.19.6\n版本更新\nPierWave\n用户\n探针\nA\nadmin\n用户\n新建用户\n用户列表\n2\n刷新\n用户列表\n用户\n\t\n角色\n\t\n状态\n\t\n订阅\n\t\n套餐\n\t\n套餐流量\n\t\n创建时间\n\t\n操作\n\n\nA\nalice\nalice01\n\t普通用"
+    },
+    {
+      "name": "users-dark-1440: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"mainScrollWidth\":1200,\"mainClientWidth\":1200,\"sheetWidth\":null,\"sheetRight\":null,\"dialogWidth\":null,\"dialogRight\":null}"
+    },
+    {
+      "name": "dark-1440: subscription drawer shows the user URL",
+      "ok": true,
+      "detail": "http://127.0.0.1:65511/api/v1/sub/alice01"
+    },
+    {
+      "name": "dark-1440: format selector exists",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "dark-1440: rule template selector exists",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "dark-1440: copy + QR buttons exist",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "drawer-alice-dark-1440: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"mainScrollWidth\":1200,\"mainClientWidth\":1200,\"sheetWidth\":384,\"sheetRight\":1440,\"dialogWidth\":null,\"dialogRight\":null}"
+    },
+    {
+      "name": "dark-1440: no-package drawer explains the boundary",
+      "ok": true,
+      "detail": "未绑定套餐，暂无订阅"
+    },
+    {
+      "name": "dark-1440: no-package drawer has no clickable subscription link",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "dark-1440: no-package drawer has no copy/QR/format/template controls",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "drawer-bob-dark-1440: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"mainScrollWidth\":1200,\"mainClientWidth\":1200,\"sheetWidth\":384,\"sheetRight\":1440,\"dialogWidth\":null,\"dialogRight\":null}"
+    },
+    {
+      "name": "dark-1440: create dialog offers an optional package",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "create-dark-1440: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"mainScrollWidth\":1200,\"mainClientWidth\":1200,\"sheetWidth\":null,\"sheetRight\":null,\"dialogWidth\":448,\"dialogRight\":944}"
+    },
+    {
+      "name": "dark-1440: no page errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "dark-390: sidebar has no /subscriptions entry",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "dark-390: users page shows 已开通 and 未绑定",
+      "ok": true,
+      "detail": "跳到主内容\n用户\n探针\nA\n用户\n新建用户\n用户列表\n2\n刷新\nalice\nalice01\n角色\n普通用户\n状态\n正常\n订阅\n已开通\n套餐\n1 张\n套餐流量\n24.7 GB / 50 GB\n创建时间\n10 天前\nbob\nbob02\n角色\n普通用户\n状态\n正常\n无套餐\n订阅\n未绑定\n套餐\n0 张\n套餐流量\n\n—\n\n创建时间\n3 天前"
+    },
+    {
+      "name": "users-dark-390: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"sheetWidth\":null,\"sheetRight\":null,\"dialogWidth\":null,\"dialogRight\":null}"
+    },
+    {
+      "name": "dark-390: subscription drawer shows the user URL",
+      "ok": true,
+      "detail": "http://127.0.0.1:65511/api/v1/sub/alice01"
+    },
+    {
+      "name": "dark-390: format selector exists",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "dark-390: rule template selector exists",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "dark-390: copy + QR buttons exist",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "drawer-alice-dark-390: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"sheetWidth\":292.5,\"sheetRight\":390,\"dialogWidth\":null,\"dialogRight\":null}"
+    },
+    {
+      "name": "dark-390: no-package drawer explains the boundary",
+      "ok": true,
+      "detail": "未绑定套餐，暂无订阅"
+    },
+    {
+      "name": "dark-390: no-package drawer has no clickable subscription link",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "dark-390: no-package drawer has no copy/QR/format/template controls",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "drawer-bob-dark-390: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"sheetWidth\":292.5,\"sheetRight\":390,\"dialogWidth\":null,\"dialogRight\":null}"
+    },
+    {
+      "name": "dark-390: create dialog offers an optional package",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "create-dark-390: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"sheetWidth\":null,\"sheetRight\":null,\"dialogWidth\":358,\"dialogRight\":374}"
+    },
+    {
+      "name": "dark-390: no page errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "empty package list states the no-subscription boundary",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "empty package list offers no package select",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "empty package list still allows creating without a package",
+      "ok": true,
+      "detail": "[\"/api/v1/users\"]"
+    },
+    {
+      "name": "edit user does not ask for a package",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "legacy /subscriptions redirects to /users",
+      "ok": true,
+      "detail": "http://127.0.0.1:65511/users"
+    },
+    {
+      "name": "legacy route renders the users page",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "create flow writes user before package",
+      "ok": true,
+      "detail": "[\"/api/v1/users\",\"/api/v1/users/u-carol/packages\"]"
+    },
+    {
+      "name": "package binding sends the selected package id",
+      "ok": true,
+      "detail": "{\"package_id\":\"pkg-lite\"}"
+    },
+    {
+      "name": "create + bind success is reported",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "create flow has no page errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "bind failure does not create the user twice",
+      "ok": true,
+      "detail": "[\"/api/v1/users\",\"/api/v1/users/u-dave/packages\"]"
+    },
+    {
+      "name": "bind failure keeps the created user and shows the backend reason",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "bind failure points to the package drawer for retry",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "bind failure closes the create form (no duplicate submit)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "bind failure has no page errors",
+      "ok": true,
+      "detail": "Failed to load resource: the server responded with a status of 400 (Bad Request)"
+    }
+  ],
+  "metrics": {
+    "users-light-1440": {
+      "viewport": 1440,
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1200,
+      "mainClientWidth": 1200,
+      "sheetWidth": null,
+      "sheetRight": null,
+      "dialogWidth": null,
+      "dialogRight": null
+    },
+    "drawer-alice-light-1440": {
+      "viewport": 1440,
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1200,
+      "mainClientWidth": 1200,
+      "sheetWidth": 384,
+      "sheetRight": 1440,
+      "dialogWidth": null,
+      "dialogRight": null
+    },
+    "drawer-bob-light-1440": {
+      "viewport": 1440,
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1200,
+      "mainClientWidth": 1200,
+      "sheetWidth": 384,
+      "sheetRight": 1440,
+      "dialogWidth": null,
+      "dialogRight": null
+    },
+    "create-light-1440": {
+      "viewport": 1440,
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1200,
+      "mainClientWidth": 1200,
+      "sheetWidth": null,
+      "sheetRight": null,
+      "dialogWidth": 448,
+      "dialogRight": 944
+    },
+    "users-light-390": {
+      "viewport": 390,
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "sheetWidth": null,
+      "sheetRight": null,
+      "dialogWidth": null,
+      "dialogRight": null
+    },
+    "drawer-alice-light-390": {
+      "viewport": 390,
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "sheetWidth": 292.5,
+      "sheetRight": 390,
+      "dialogWidth": null,
+      "dialogRight": null
+    },
+    "drawer-bob-light-390": {
+      "viewport": 390,
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "sheetWidth": 292.5,
+      "sheetRight": 390,
+      "dialogWidth": null,
+      "dialogRight": null
+    },
+    "create-light-390": {
+      "viewport": 390,
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "sheetWidth": null,
+      "sheetRight": null,
+      "dialogWidth": 358,
+      "dialogRight": 374
+    },
+    "users-dark-1440": {
+      "viewport": 1440,
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1200,
+      "mainClientWidth": 1200,
+      "sheetWidth": null,
+      "sheetRight": null,
+      "dialogWidth": null,
+      "dialogRight": null
+    },
+    "drawer-alice-dark-1440": {
+      "viewport": 1440,
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1200,
+      "mainClientWidth": 1200,
+      "sheetWidth": 384,
+      "sheetRight": 1440,
+      "dialogWidth": null,
+      "dialogRight": null
+    },
+    "drawer-bob-dark-1440": {
+      "viewport": 1440,
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1200,
+      "mainClientWidth": 1200,
+      "sheetWidth": 384,
+      "sheetRight": 1440,
+      "dialogWidth": null,
+      "dialogRight": null
+    },
+    "create-dark-1440": {
+      "viewport": 1440,
+      "documentScrollWidth": 1440,
+      "mainScrollWidth": 1200,
+      "mainClientWidth": 1200,
+      "sheetWidth": null,
+      "sheetRight": null,
+      "dialogWidth": 448,
+      "dialogRight": 944
+    },
+    "users-dark-390": {
+      "viewport": 390,
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "sheetWidth": null,
+      "sheetRight": null,
+      "dialogWidth": null,
+      "dialogRight": null
+    },
+    "drawer-alice-dark-390": {
+      "viewport": 390,
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "sheetWidth": 292.5,
+      "sheetRight": 390,
+      "dialogWidth": null,
+      "dialogRight": null
+    },
+    "drawer-bob-dark-390": {
+      "viewport": 390,
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "sheetWidth": 292.5,
+      "sheetRight": 390,
+      "dialogWidth": null,
+      "dialogRight": null
+    },
+    "create-dark-390": {
+      "viewport": 390,
+      "documentScrollWidth": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390,
+      "sheetWidth": null,
+      "sheetRight": null,
+      "dialogWidth": 358,
+      "dialogRight": 374
+    }
+  }
+}

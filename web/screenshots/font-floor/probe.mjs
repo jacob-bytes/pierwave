@@ -79,7 +79,6 @@ const ROUTES = [
   ["forward-usage", "/forward-usage"],
   ["nodes", "/nodes"],
   ["users", "/users"],
-  ["subscriptions", "/subscriptions"],
   ["packages", "/packages"],
   ["logs", "/logs"],
   ["settings", "/settings"],

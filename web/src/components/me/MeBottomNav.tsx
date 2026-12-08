@@ -13,7 +13,7 @@ import { activeSection, meSections } from "@/lib/meSections";
 import { cn } from "@/lib/utils";
 
 /**
- * 入口 → 图标：纯展示映射，与侧栏（`nav.overview` / `nav.subscriptions`）
+ * 入口 → 图标：纯展示映射，与侧栏（`nav.overview` / `nav.users`）
  * 共用同一套图形语言；图标是装饰，可读名称来自下面的文字标签。
  *
  * 键用 `string` 而不是 `MeSectionId`：入口本身完全由 `meSections()` 决定，

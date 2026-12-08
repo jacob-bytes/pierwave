@@ -399,20 +399,6 @@ async function touchScenario(browser, cookie) {
   const { context, page } = await makePage(browser, cookie, MOBILE);
   const results = {};
 
-  await goto(page, "/subscriptions");
-  await page.waitForSelector("[data-slot=mobile-data-card]", {
-    timeout: 15_000,
-  });
-  results.subscriptions = [
-    await measureTouch(page, 'button[aria-label^="复制"]', "复制订阅链接"),
-    await measureTouch(page, 'button[aria-label^="查看"][aria-label*="二维码"]', "二维码"),
-    await measureTouch(page, 'a[aria-label*="订阅链接"]', "打开订阅链接"),
-  ];
-  await page.screenshot({
-    path: `${DIR}/subscriptions-390.png`,
-    fullPage: false,
-  });
-
   await goto(page, "/servers");
   await page.waitForSelector("[data-slot=mobile-data-card]", {
     timeout: 15_000,

@@ -2686,13 +2686,17 @@ export function useUsers(q: string) {
  * 用户、套餐或套餐实例变化都会影响「生效模板」的解析结果，相关 mutation 会
  * 统一失效 `["subscriptions"]` 前缀的缓存。
  */
-export function useSubscriptions(q: string) {
+export function useSubscriptions(
+  q: string,
+  options: { enabled?: boolean } = {},
+) {
   return useQuery<Subscription[]>({
     queryKey: queryKeys.subscriptions(q),
     queryFn: async () => (await api.subscriptions(q)).items,
     placeholderData: keepPreviousData,
     staleTime: 10_000,
     retry: false,
+    enabled: options.enabled ?? true,
   });
 }
 
@@ -2993,6 +2997,25 @@ export function useBindUserPackage(userId: string) {
   return useMutation<UserPackageView, Error, BindUserPackageInput>({
     mutationFn: async (input) => (await api.bindUserPackage(userId, input)).item,
     onSuccess: () => invalidateUserPackages(queryClient, userId),
+  });
+}
+
+/**
+ * 创建用户时附带绑定套餐：用户 id 在创建成功后才拿到，不能用固定 userId 的
+ * `useBindUserPackage`。成功后与常规绑定走同一套缓存失效。
+ */
+export function useBindUserPackageForCreate() {
+  const queryClient = useQueryClient();
+
+  return useMutation<
+    UserPackageView,
+    Error,
+    { userId: string; input: BindUserPackageInput }
+  >({
+    mutationFn: async ({ userId, input }) =>
+      (await api.bindUserPackage(userId, input)).item,
+    onSuccess: (_item, variables) =>
+      invalidateUserPackages(queryClient, variables.userId),
   });
 }
 

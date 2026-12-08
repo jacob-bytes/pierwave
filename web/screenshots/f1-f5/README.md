@@ -25,7 +25,6 @@ row border is included in `getBoundingClientRect()`.
 | packages | 48.9–49.4 | 40.9–41.4 |
 | chains | 66.9–67.4 | 40.5–41.0 |
 | nodes (`/servers/:id/nodes`) | 72.9–73.4 | 40.9–41.4 |
-| subscriptions | 78.5–79.0 | 40.5–41.0 |
 | forwards | 48.9 | 40.9 |
 
 `outbounds` 在无数据时显示空态行（262.4px），不计入数据行。`outbounds` falls
@@ -48,7 +47,6 @@ retry buttons on the page.
 | /servers/:id/nodes | 0 | 1 |
 | /servers/:id/forwards | 1（realm 提示 / realm notice） | 2（错误 + realm 提示 / error + realm notice） |
 | /servers/:id/outbounds | 1（realm 提示 / realm notice） | 2（错误 + realm 提示 / error + realm notice） |
-| /subscriptions | 0 | 1 |
 | /logs?tab=events | 0 | 1 |
 | /logs?tab=audit | 0 | 1 |
 | /me | 0 | 1 |

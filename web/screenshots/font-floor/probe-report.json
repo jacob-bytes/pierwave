@@ -120,15 +120,6 @@
       "belowElevenCount": 0
     },
     {
-      "name": "subscriptions",
-      "width": 1440,
-      "url": "/subscriptions",
-      "overflowX": 0,
-      "minFont": 12,
-      "belowEleven": [],
-      "belowElevenCount": 0
-    },
-    {
       "name": "packages",
       "width": 1440,
       "url": "/packages",
@@ -431,15 +422,6 @@
       "name": "users",
       "width": 390,
       "url": "/users",
-      "overflowX": 0,
-      "minFont": 12,
-      "belowEleven": [],
-      "belowElevenCount": 0
-    },
-    {
-      "name": "subscriptions",
-      "width": 390,
-      "url": "/subscriptions",
       "overflowX": 0,
       "minFont": 12,
       "belowEleven": [],
