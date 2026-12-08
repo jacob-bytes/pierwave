@@ -2365,6 +2365,12 @@ pub mod servers {
         /// 首次采样 / 读取失败。落库前由
         /// [`crate::telemetry::cpu_percent_for_storage`] 去掉越界与 NaN。
         pub cpu_percent: Option<f64>,
+        /// Agent 上报的 TCP ESTABLISHED 连接数；`None` = 旧 Agent / 非 Linux /
+        /// 读取失败。**`None` 写 NULL，与 `cpu_percent` 语义一致**：不回填旧值，
+        /// 避免把「这一轮没有数据」显示成「连接数没有变化」。`Some(0)` 是真实读数。
+        pub conn_count: Option<i64>,
+        /// Agent 上报的系统进程总数（`/proc/loadavg` 的 total）；NULL 语义同上。
+        pub process_count: Option<i64>,
         pub mem_used: i64,
         pub mem_total: i64,
         pub disk_used: i64,
@@ -2880,6 +2886,8 @@ pub mod servers {
                 nginx_running = ?,
                 load1 = ?,
                 cpu_percent = ?,
+                conn_count = ?,
+                process_count = ?,
                 mem_used = ?,
                 mem_total = ?,
                 disk_used = ?,
@@ -2911,6 +2919,8 @@ pub mod servers {
         .bind(crate::telemetry::cpu_percent_for_storage(
             health.cpu_percent,
         ))
+        .bind(health.conn_count)
+        .bind(health.process_count)
         .bind(health.mem_used)
         .bind(health.mem_total)
         .bind(health.disk_used)
@@ -3343,6 +3353,61 @@ pub mod servers {
                 .await
                 .unwrap();
             assert_eq!(find_by_id(&pool, &server).await.unwrap().cpu_percent, None);
+        }
+
+        /// 连接数 / 进程数落库：数值与 0 原样读回，旧 Agent 的 None 写 NULL
+        /// （与 `cpu_percent` 同一语义，不回填旧值）。
+        #[tokio::test]
+        async fn heartbeat_conn_and_process_counts_store_values_and_none_stays_null() {
+            let pool = setup().await;
+            let server = create_server(&pool, "hk-1").await;
+            let row = find_by_id(&pool, &server).await.unwrap();
+            assert_eq!(row.conn_count, None, "从未上报必须是 NULL（未知）");
+            assert_eq!(row.process_count, None, "从未上报必须是 NULL（未知）");
+
+            // 新 Agent 上报正常值：读回同一个数值，其它字段不受影响。
+            update_health(
+                &pool,
+                &server,
+                "0.9.0",
+                &HealthSnapshot {
+                    conn_count: Some(321),
+                    process_count: Some(654),
+                    load1: 0.5,
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+            let row = find_by_id(&pool, &server).await.unwrap();
+            assert_eq!(row.conn_count, Some(321));
+            assert_eq!(row.process_count, Some(654));
+            assert_eq!(row.load1, Some(0.5));
+
+            // 0 是「读取成功且确实为 0」，不能折叠成 NULL。
+            update_health(
+                &pool,
+                &server,
+                "0.9.0",
+                &HealthSnapshot {
+                    conn_count: Some(0),
+                    process_count: Some(0),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+            let row = find_by_id(&pool, &server).await.unwrap();
+            assert_eq!(row.conn_count, Some(0), "0 条连接与未知是两件事");
+            assert_eq!(row.process_count, Some(0));
+
+            // 旧 Agent 心跳没有这两个字段：写回 NULL，不能保留旧值。
+            update_health(&pool, &server, "0.7.0", &HealthSnapshot::default())
+                .await
+                .unwrap();
+            let row = find_by_id(&pool, &server).await.unwrap();
+            assert_eq!(row.conn_count, None);
+            assert_eq!(row.process_count, None);
         }
 
         /// 停用节点计入总数与协议统计，但不计入启用数。
@@ -13713,15 +13778,15 @@ pub mod certificates {
     }
 }
 
-/// 探针采样：把 `servers` 的当前状态与健康字段按 5 分钟粒度落成历史。
+/// 探针采样：把 `servers` 的当前状态与健康字段按 1 分钟粒度落成历史。
 ///
 /// 这里只负责「抄一份 + 按窗口聚合」，不判断公开页是否开启（那是接口层的事）。
 /// 采样时间由调用方传入，调度器与测试共用同一套逻辑。
 pub mod server_samples {
     use super::*;
 
-    /// 采样粒度：5 分钟。
-    pub const SAMPLE_INTERVAL_SECS: i64 = 300;
+    /// 采样粒度：1 分钟。调度器按这个常量起 ticker。
+    pub const SAMPLE_INTERVAL_SECS: i64 = 60;
     /// 采样保留 7 天；每轮写入时顺带清掉更早的行。
     pub const RETENTION_SECS: i64 = 7 * 86_400;
 
@@ -13734,9 +13799,9 @@ pub mod server_samples {
         pub pruned: u64,
     }
 
-    /// 把时间对齐到 5 分钟整点。
+    /// 把时间对齐到 1 分钟整点。
     ///
-    /// 调度器启动/重启时刻不一定落在整 5 分钟上，对齐后同一时间窗只会有一行；
+    /// 调度器启动/重启时刻不一定落在整分钟上，对齐后同一时间窗只会有一行；
     /// 重复执行用 upsert 覆盖，不会把可用率的分母算重。
     pub fn align_ts(ts: i64) -> i64 {
         ts - ts.rem_euclid(SAMPLE_INTERVAL_SECS)
@@ -13753,10 +13818,11 @@ pub mod server_samples {
         let recorded = sqlx::query(
             "INSERT INTO server_samples
                 (server_id, ts, online, load1, mem_used, mem_total, disk_used, disk_total,
-                 latency_ms, rx_bps, tx_bps)
+                 cpu_percent, conn_count, process_count, latency_ms, rx_bps, tx_bps)
              SELECT id, ?, CASE WHEN status = 'online' THEN 1 ELSE 0 END,
                     COALESCE(load1, 0), COALESCE(mem_used, 0), COALESCE(mem_total, 0),
-                    COALESCE(disk_used, 0), COALESCE(disk_total, 0), latency_ms,
+                    COALESCE(disk_used, 0), COALESCE(disk_total, 0),
+                    cpu_percent, conn_count, process_count, latency_ms,
                     net_rx_bps, net_tx_bps
              FROM servers
              WHERE true
@@ -13767,6 +13833,9 @@ pub mod server_samples {
                 mem_total = excluded.mem_total,
                 disk_used = excluded.disk_used,
                 disk_total = excluded.disk_total,
+                cpu_percent = excluded.cpu_percent,
+                conn_count = excluded.conn_count,
+                process_count = excluded.process_count,
                 latency_ms = excluded.latency_ms,
                 rx_bps = excluded.rx_bps,
                 tx_bps = excluded.tx_bps",
@@ -14003,14 +14072,20 @@ pub mod server_samples {
 
     /// `[since, until)` 内按 5 分钟桶聚合的公开迷你图数据，只返回有在线采样的桶。
     ///
+    /// 采样是 1 分钟一行，公开图表仍是 5 分钟分辨率：先把同一台服务器在桶内的
+    /// 多分钟采样取平均（速率 / 延迟），再跨服务器汇总，避免 5 条 1 分钟采样
+    /// 把速率 `SUM` 成 5 倍。
+    ///
     /// * 只统计 `servers.public_visible = 1` 的服务器：白名单之外的服务器
     ///   不能通过“全站汇总”泄漏速率或延迟；
-    /// * 速率：桶内所有 `online = 1` 采样的 `SUM`；全部为 NULL（旧 Agent、首次
-    ///   心跳、回绕被丢弃）时 SQLite 的 `SUM` 本身就是 NULL，接口层按「无数据」处理；
-    /// * 延迟：桶内在线采样的 `AVG`，NULL 不参与平均，四舍五入成整数毫秒；
+    /// * 速率：同一桶内每台在线服务器先 `AVG(rx_bps)`，再对所有服务器 `SUM`；
+    ///   NULL 不参与平均，全为 NULL（旧 Agent、首次心跳、回绕被丢弃）时结果
+    ///   是 NULL，接口层按「无数据」处理；
+    /// * 延迟：桶内**所有在线采样**（跨服务器）的加权平均，NULL 不参与，
+    ///   四舍五入成整数毫秒；全为 NULL 时结果也是 NULL；
     /// * 离线采样不参与：它的 `rx_bps` 只是掉线前的最后一帧，算进去会画出一条
     ///   不存在的「离线机器仍在跑流量」；
-    /// * 一次 `GROUP BY ts` 查完整个窗口，不按服务器循环（没有 N+1）。缺桶由
+    /// * 一次 `GROUP BY` 查完整个窗口，不按服务器循环（没有 N+1）。缺桶由
     ///   接口层补 `null`，这里不伪造空桶。
     pub async fn series_buckets(
         pool: &SqlitePool,
@@ -14018,15 +14093,25 @@ pub mod server_samples {
         until: i64,
     ) -> anyhow::Result<Vec<ServerSeriesBucket>> {
         Ok(sqlx::query_as::<_, ServerSeriesBucket>(
-            "SELECT ts,
+            "SELECT bucket AS ts,
                     SUM(rx_bps) AS rate_rx_bps,
                     SUM(tx_bps) AS rate_tx_bps,
-                    CAST(ROUND(AVG(latency_ms)) AS INTEGER) AS latency_ms
-             FROM server_samples
-             WHERE ts >= ? AND ts < ? AND online = 1
-               AND server_id IN (SELECT id FROM servers WHERE public_visible = 1)
-             GROUP BY ts
-             ORDER BY ts ASC",
+                    CAST(ROUND(SUM(latency_sum) * 1.0 / NULLIF(SUM(latency_count), 0))
+                         AS INTEGER) AS latency_ms
+             FROM (
+                SELECT (ts / 300) * 300 AS bucket,
+                       server_id,
+                       AVG(rx_bps) AS rx_bps,
+                       AVG(tx_bps) AS tx_bps,
+                       SUM(latency_ms) AS latency_sum,
+                       COUNT(latency_ms) AS latency_count
+                 FROM server_samples
+                 WHERE ts >= ? AND ts < ? AND online = 1
+                   AND server_id IN (SELECT id FROM servers WHERE public_visible = 1)
+                 GROUP BY server_id, (ts / 300) * 300
+             )
+             GROUP BY bucket
+             ORDER BY bucket ASC",
         )
         .bind(since)
         .bind(until)
@@ -14175,6 +14260,95 @@ pub mod server_samples {
                 servers::mark_offline(pool, server_id).await.unwrap();
             }
             record_round(pool, ts).await.unwrap();
+        }
+
+        /// 采样对齐到 1 分钟；同一分钟重复执行只覆盖一行。
+        #[tokio::test]
+        async fn record_round_aligns_to_one_minute_and_upserts_the_same_bucket() {
+            let (pool, server_id) = setup().await;
+            assert_eq!(SAMPLE_INTERVAL_SECS, 60, "1 分钟采样是产品口径");
+            assert_eq!(align_ts(0), 0);
+            assert_eq!(align_ts(59), 0);
+            assert_eq!(align_ts(60), 60);
+            assert_eq!(align_ts(179), 120, "向下对齐，不四舍五入");
+
+            record_round(&pool, 61).await.unwrap();
+            record_round(&pool, 119).await.unwrap();
+            let rows = list(&pool, &server_id, 0).await.unwrap();
+            assert_eq!(rows.len(), 1, "同一 60 秒窗口只能有一行（upsert）");
+            assert_eq!(rows[0].ts, 60, "ts 必须对齐到整分钟");
+        }
+
+        /// `record_round` 把 `servers` 当前的 CPU / 连接数 / 进程数抄进样本；
+        /// NULL 原样保留，**绝不写 0**。
+        #[tokio::test]
+        async fn record_round_copies_cpu_conn_process_and_keeps_unknown_null() {
+            let (pool, server_id) = setup().await;
+
+            // 旧 Agent：三个字段都是 NULL。
+            record_round(&pool, 120).await.unwrap();
+            let rows = list(&pool, &server_id, 0).await.unwrap();
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].cpu_percent, None);
+            assert_eq!(rows[0].conn_count, None);
+            assert_eq!(rows[0].process_count, None);
+
+            // 新 Agent 上报数值（含真实的 0）：下一分钟原样抄进样本。
+            servers::update_health(
+                &pool,
+                &server_id,
+                "0.9.0",
+                &servers::HealthSnapshot {
+                    cpu_percent: Some(42.5),
+                    conn_count: Some(0),
+                    process_count: Some(512),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+            record_round(&pool, 180).await.unwrap();
+            let rows = list(&pool, &server_id, 0).await.unwrap();
+            let latest = rows.last().unwrap();
+            assert_eq!(latest.ts, 180);
+            assert_eq!(latest.cpu_percent, Some(42.5));
+            assert_eq!(
+                latest.conn_count,
+                Some(0),
+                "0 条连接是真实读数，采样不能写成 NULL 或其它值"
+            );
+            assert_eq!(latest.process_count, Some(512));
+        }
+
+        /// 公开迷你图仍是 5 分钟桶：桶内 5 条 1 分钟采样先按服务器取平均，
+        /// 再跨服务器求和，速率不能被 SUM 成 5 倍；延迟按采样数加权。
+        #[tokio::test]
+        async fn series_buckets_average_minute_samples_within_five_minute_buckets() {
+            let (pool, server_id) = setup().await;
+            for (index, latency) in [10, 20, 30, 40, 50].into_iter().enumerate() {
+                sqlx::query(
+                    "INSERT INTO server_samples
+                        (server_id, ts, online, load1, rx_bps, tx_bps, latency_ms)
+                     VALUES (?, ?, 1, 0, 1000, 500, ?)",
+                )
+                .bind(&server_id)
+                .bind(index as i64 * 60)
+                .bind(latency)
+                .execute(&pool)
+                .await
+                .unwrap();
+            }
+
+            let rows = series_buckets(&pool, 0, 300).await.unwrap();
+            assert_eq!(rows.len(), 1, "{rows:?}");
+            assert_eq!(rows[0].ts, 0, "ts 对齐到 5 分钟桶起点");
+            assert_eq!(
+                rows[0].rate_rx_bps,
+                Some(1000.0),
+                "5 条同值采样取平均后仍是 1000，不能 SUM 成 5000"
+            );
+            assert_eq!(rows[0].rate_tx_bps, Some(500.0));
+            assert_eq!(rows[0].latency_ms, Some(30), "延迟按采样数加权平均");
         }
 
         /// 桶按请求宽度聚合；`online` 用多数（平局算在线）；空桶由接口层补
@@ -15110,7 +15284,7 @@ pub mod overview {
 
     /// Top 卡片最多返回的服务器数。
     const TOP_SERVERS: i64 = 5;
-    /// 每台 Top 服务器返回的网速采样点数：5 分钟一个点，12 个点 = 最近 1 小时。
+    /// 每台 Top 服务器返回的网速采样点数：1 分钟一个点，12 个点 = 最近 12 分钟。
     ///
     /// 与 `server_samples::SAMPLE_INTERVAL_SECS` 对齐；只给 mini 折线用，
     /// 不足 3 个有效点时前端不画线（显示 `—`）。
@@ -16240,7 +16414,8 @@ pub mod overview {
     /// Top 服务器：窗口内原始上下行之和降序。LEFT JOIN 保证零流量服务器也参与
     /// 排序（服务器少于 5 台时它们会出现在列表尾部），但不会为了凑数硬填。
     ///
-    /// 每行附带最近 1 小时的网速采样（`rates`），供概览页的 mini 折线使用：
+    /// 每行附带最近 12 分钟（12 个 1 分钟采样）的网速（`rates`），供概览页的
+    /// mini 折线使用：
     /// 固定再加 1 条 SQL（按 top 的 server id 批量查），不做 N+1。
     ///
     /// 流量来自 `server` scope（每台服务器每天一行）；`idx_..._key_day` 让每台
@@ -16312,7 +16487,7 @@ pub mod overview {
     /// - 两个方向都为 NULL 的采样点是「当时没有数据」，直接跳过，
     ///   避免前端把未知画成 0；
     /// - 结果按 `ts` 升序，最多保留最后 N 个点（窗口多取 2 个采样周期，
-    ///   防止整 5 分钟对齐造成少一个点）。
+    ///   防止整分钟对齐造成少一个点）。
     async fn load_rate_series(
         pool: &SqlitePool,
         server_ids: &[String],
@@ -16840,9 +17015,9 @@ pub mod overview {
                 .await
                 .unwrap();
 
-            // 15 个有效点 + 1 个两侧都是 NULL 的点（应被跳过）。
+            // 15 个有效点（1 分钟一个）+ 1 个两侧都是 NULL 的点（应被跳过）。
             for index in 0..15_i64 {
-                let ts = now - (14 - index) * 300;
+                let ts = now - (14 - index) * 60;
                 add_rate_sample(
                     &pool,
                     &server.id,
@@ -16852,7 +17027,7 @@ pub mod overview {
                 )
                 .await;
             }
-            add_rate_sample(&pool, &server.id, now - 7 * 300 + 60, None, None).await;
+            add_rate_sample(&pool, &server.id, now - 7 * 60 + 30, None, None).await;
             // 窗口外的老点不参与。
             add_rate_sample(
                 &pool,

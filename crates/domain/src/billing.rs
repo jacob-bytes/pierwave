@@ -493,6 +493,8 @@ mod tests {
             nginx_running: None,
             load1: None,
             cpu_percent: None,
+            conn_count: None,
+            process_count: None,
             mem_used: None,
             mem_total: None,
             disk_used: None,

@@ -191,7 +191,7 @@ successful fetch, so there is only one rule to reason about.
 
 - `buckets` 长度固定 = `hours * 3600 / bucket`；最后一个桶是**当前桶**（可能只过了
   一部分），没有采样的桶是 `null`（不是 0）。
-- 桶内在线判定：`AVG(online) >= 0.5`，即**多数采样在线**；5 分钟粒度下平局
+- 桶内在线判定：`AVG(online) >= 0.5`，即**多数采样在线**；1 分钟粒度下平局
   只可能出现在偶数个采样时，平局算在线（与「离线时段进入可用率分母」的直觉
   一致）。实现用 `online_samples * 2 >= samples`，避免浮点比较。
 - 每个桶同时下发 **`online_ratio`**（`online_samples / samples`，0..1）与
@@ -281,7 +281,7 @@ GROUP BY server_id, (ts / ?) * ?;
 `warnings.unknown_ids` 跟 body 一起缓存，只按命中 id 做 key 会让
 「已知 A + 未知 B」复用「只有 A」的响应、吞掉 B 的警告。
 
-理由：采样本身 5 分钟才写一行，30 秒不会让页面明显滞后，却能把多个管理员
+理由：采样本身 1 分钟才写一行，30 秒不会让页面明显滞后，却能把多个管理员
 同时刷新时的 7 天窗口聚合压成一次。缓存是 TTL 语义、不做写穿透；
 `generated_at` 与 body 一起缓存，保证同一份数据的时间戳一致。条目上限 64，
 超过时先清过期、再淘汰最早写入（30 秒 TTL 下不值得引入 LRU）。恢复备份会
@@ -293,7 +293,7 @@ server_ids)`, where `None` (unfiltered) and `Some(vec![])` (filtered to nothing)
 are distinct. Unknown ids are part of the key because `scope` / `warnings` are
 cached with the body. The map is capped at 64 entries, evicting expired entries
 first and then the oldest one; restoring a backup clears it explicitly.
-Samples arrive every five minutes, so 30 seconds hides no meaningful change while
+Samples arrive every minute, so 30 seconds hides no meaningful change while
 collapsing concurrent admin refreshes into one window aggregation.
 
 ### 未做项 / Out of scope

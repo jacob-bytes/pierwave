@@ -42,9 +42,9 @@ async fn public_visible_defaults_to_one_for_existing_servers() {
         .await
         .unwrap();
 
-    // `Server` 还包含 0067 的两个计费周期列与 0078 的 CPU 使用率列；
-    // 本测试只关心可见性，先把这些列补上。
-    for version in [67, 78] {
+    // `Server` 还包含 0067 的两个计费周期列与 0078 / 0079 的 CPU、连接数、
+    // 进程数列；本测试只关心可见性，先把这些列补上。
+    for version in [67, 78, 79] {
         let migration = MIGRATOR
             .iter()
             .find(|migration| migration.version == version)

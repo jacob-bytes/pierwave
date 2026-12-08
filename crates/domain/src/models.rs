@@ -152,6 +152,14 @@ pub struct Server {
     /// 第一次采样还没有基线 / 本次读取失败。前端必须显示 `—`，不能显示 0。
     /// `Some(0.0)` 是「采样成功且完全空闲」。
     pub cpu_percent: Option<f64>,
+    /// Agent 上报的 TCP ESTABLISHED 连接数（迁移 0079）。
+    ///
+    /// `None` = 未知：旧 Agent（协议 < 32）/ 非 Linux / `/proc/net/tcp*` 读取失败。
+    /// `Some(0)` 是「读取成功且当前没有 ESTABLISHED 连接」，前端不能把两者混用。
+    pub conn_count: Option<i64>,
+    /// Agent 上报的系统进程总数（`/proc/loadavg` 的 `running/total`，迁移 0079）。
+    /// `None` = 未知；与 [`Server::conn_count`] 同一套 NULL 语义。
+    pub process_count: Option<i64>,
     pub mem_used: Option<i64>,
     pub mem_total: Option<i64>,
     pub disk_used: Option<i64>,
@@ -1428,7 +1436,7 @@ pub struct PublicSummary {
     pub master_country_code: Option<String>,
 }
 
-/// 一条服务器采样（调度器每 5 分钟写一行）。
+/// 一条服务器采样（调度器每 1 分钟写一行）。
 #[derive(Debug, Clone, PartialEq, FromRow)]
 pub struct ServerSample {
     pub server_id: String,
@@ -1439,6 +1447,12 @@ pub struct ServerSample {
     pub mem_total: i64,
     pub disk_used: i64,
     pub disk_total: i64,
+    /// 采样时刻的整机 CPU 使用率（0–100）；NULL = 未知（迁移 0079）。
+    pub cpu_percent: Option<f64>,
+    /// 采样时刻的 TCP ESTABLISHED 连接数；NULL = 未知，不能当成 0。
+    pub conn_count: Option<i64>,
+    /// 采样时刻的系统进程总数；NULL = 未知，不能当成 0。
+    pub process_count: Option<i64>,
     /// 采样时刻的 TCP 握手 RTT（毫秒）；NULL = 当时没有有效探测结果。
     pub latency_ms: Option<i64>,
     /// 采样时刻的接收速率（字节/秒）；NULL = 当时没有可用速率（旧 Agent / 回绕被丢弃）。

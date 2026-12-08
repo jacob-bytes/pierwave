@@ -49,7 +49,7 @@ const BUCKETS_7D_6H: usize = BUCKETS_7D * SEGMENTS_PER_DAY;
 
 /// 公开页迷你图窗口：60 分钟。
 const SERIES_WINDOW_SECS: i64 = 3_600;
-/// 迷你图桶宽：5 分钟，与采样粒度一致。
+/// 迷你图桶宽：固定 5 分钟，与 1 分钟采样解耦（桶内多分钟采样先取平均）。
 const SERIES_STEP_SECS: i64 = 300;
 /// 12 个桶 × 5 分钟 = 60 分钟。
 const SERIES_BUCKETS: usize = 12;
@@ -123,7 +123,7 @@ struct PublicServer {
     uptime_7d: Option<f64>,
     /// 固定 24 个元素，从最早的小时到当前小时；没有采样的小时为 null。
     buckets_24h: Vec<Option<PublicBucket>>,
-    /// 最近 24h 内 `online = 0` 的采样分钟数之和（采样粒度 5 分钟）。
+    /// 最近 24h 内 `online = 0` 的采样分钟数之和（采样粒度 1 分钟）。
     ///
     /// **没有任何采样时是 null，不是 0**：0 代表「有采样且全程在线」，
     /// null 代表「未知」，两者不能混用。
@@ -224,7 +224,7 @@ struct PublicStatus {
 struct PublicSeries {
     /// 窗口长度（秒），固定 3600。
     window_secs: i64,
-    /// 桶宽（秒），固定 300，与 5 分钟采样一致。
+    /// 桶宽（秒），固定 300，与 1 分钟采样解耦（图表仍是 5 分钟分辨率）。
     step_secs: i64,
     /// 桶起点，升序，长度固定 12。
     t: Vec<i64>,
@@ -311,7 +311,7 @@ fn first_seen_at(created_at: i64) -> Option<i64> {
     (created_at > 0).then_some(created_at)
 }
 
-/// 一条 `online = 0` 采样代表的中断分钟数（采样粒度 5 分钟）。
+/// 一条 `online = 0` 采样代表的中断秒数（采样粒度 1 分钟），换算成分钟。
 fn outage_minutes(samples: i64) -> i64 {
     samples * repo::server_samples::SAMPLE_INTERVAL_SECS / 60
 }
@@ -1752,10 +1752,10 @@ mod tests {
         }
     }
 
-    /// 中断分钟数：每条 `online = 0` 的 5 分钟采样算 5 分钟；全程在线是 0，
+    /// 中断分钟数：每条 `online = 0` 的 1 分钟采样算 1 分钟；全程在线是 0，
     /// 与「没有采样」的 null 严格区分。
     #[tokio::test]
-    async fn outage_minutes_count_offline_samples_at_five_minute_granularity() {
+    async fn outage_minutes_count_offline_samples_at_one_minute_granularity() {
         let (app, state) = setup().await;
         let a = seed_server(&state, "edge-a", "203.0.113.1").await;
         let b = seed_server(&state, "edge-b", "203.0.113.2").await;
@@ -1772,7 +1772,7 @@ mod tests {
             .await
             .unwrap();
 
-        // A 连续 3 轮离线，每轮 5 分钟 → 15 分钟。
+        // A 连续 3 轮离线，每轮 1 分钟 → 3 分钟。
         repo::servers::mark_offline(&state.db.pool, &a)
             .await
             .unwrap();
@@ -1794,8 +1794,8 @@ mod tests {
         };
         assert_eq!(
             by_id(&a)["outage_minutes_24h"],
-            15,
-            "3 条离线采样 × 5 分钟 = 15：{body}"
+            3,
+            "3 条离线采样 × 1 分钟 = 3：{body}"
         );
         assert_eq!(
             by_id(&b)["outage_minutes_24h"],
@@ -2007,8 +2007,8 @@ mod tests {
         assert_eq!(days[4]["online_ratio"], 1.0, "{body}");
     }
 
-    /// 段内可用率 = 在线样本 / 全部样本：6 小时段里离线 1 小时（12 条 5 分钟
-    /// 采样）→ 60/72 = 5/6，不是 0 也不是 1。
+    /// 段内可用率 = 在线样本 / 全部样本：6 小时段里按 5 分钟间隔注入 72 条采样，
+    /// 其中离线 12 条 → 60/72 = 5/6，不是 0 也不是 1。
     #[tokio::test]
     async fn six_hour_ratio_reflects_one_offline_hour_in_segment() {
         let (app, state) = setup().await;
@@ -2031,11 +2031,11 @@ mod tests {
         let buckets = body["servers"][0]["buckets_7d_6h"].as_array().unwrap();
         let slot = &buckets[21];
         assert_eq!(slot["start_ts"], base, "{body}");
-        assert_eq!(slot["samples"], 72, "整段 72 条 5 分钟采样：{body}");
+        assert_eq!(slot["samples"], 72, "整段 72 条采样：{body}");
         let ratio = slot["online_ratio"].as_f64().unwrap();
         assert!(
             (ratio - 5.0 / 6.0).abs() < 1e-9,
-            "1 小时离线 = 60/72 = 5/6，实际 {ratio}：{body}"
+            "离线 12/72 = 5/6，实际 {ratio}：{body}"
         );
 
         // 其余段仍为空；同一天的日桶也是 5/6（这个段是当天唯一有采样的段）。
@@ -2356,8 +2356,8 @@ mod tests {
             );
         }
 
-        // 中断口径不变：两条离线采样 × 5 分钟。
-        assert_eq!(list["servers"][0]["outage_minutes_24h"], 10);
+        // 中断口径：两条离线采样 × 1 分钟。
+        assert_eq!(list["servers"][0]["outage_minutes_24h"], 2);
     }
 
     /// 旧 Agent 的采样没有速率 / 延迟（落库是 NULL）：24h 趋势必须是 null，
@@ -2455,7 +2455,7 @@ mod tests {
 
         // 缓存期内建节点 + 写采样：列表与详情命中同一份缓存，必须原样返回首次结果。
         seed_node(&state, &id, "edge-vless", true).await;
-        // 先写一条离线采样（服务器默认离线）：清缓存后 `outage_minutes_24h = 5`。
+        // 先写一条离线采样（服务器默认离线）：清缓存后 `outage_minutes_24h = 1`。
         repo::server_samples::record_round(&state.db.pool, repo::now() - 600)
             .await
             .unwrap();
@@ -2499,10 +2499,10 @@ mod tests {
             "详情的 server 必须与列表行同形同值"
         );
 
-        // 清缓存后读到新数据：离线采样 5 分钟、入站 1 个、趋势拿到 33ms。
+        // 清缓存后读到新数据：离线采样 1 分钟、入站 1 个、趋势拿到 33ms。
         state.public_status.clear();
         let (_, fresh, _) = get(&app, "/api/v1/public/status").await;
-        assert_eq!(fresh["servers"][0]["outage_minutes_24h"], 5);
+        assert_eq!(fresh["servers"][0]["outage_minutes_24h"], 1);
         assert_eq!(fresh["servers"][0]["inbound_count"], 1);
         let (_, fresh_detail) = get_detail(&app, &id).await;
         assert!(
@@ -2536,12 +2536,12 @@ mod tests {
         assert_eq!(just_before[6], "2024-01-01");
     }
 
-    /// 每条离线采样固定代表 5 分钟。
+    /// 每条离线采样固定代表 1 分钟。
     #[test]
-    fn outage_minutes_are_five_minutes_per_sample() {
+    fn outage_minutes_are_one_minute_per_sample() {
         assert_eq!(outage_minutes(0), 0);
-        assert_eq!(outage_minutes(1), 5);
-        assert_eq!(outage_minutes(36), 180);
+        assert_eq!(outage_minutes(1), 1);
+        assert_eq!(outage_minutes(36), 36);
     }
 
     #[tokio::test]
@@ -3142,10 +3142,10 @@ mod tests {
             .execute(&db.pool)
             .await
             .unwrap();
-        // `Server` 还包含 0067 的两个计费周期列与 0078 的 CPU 使用率列；
-        // 本测试的迁移脚本只修旧列，先把这些列加上，否则 `repo::servers::create`
-        // 读不回行。
-        for version in [67, 78] {
+        // `Server` 还包含 0067 的两个计费周期列与 0078 / 0079 的 CPU、连接数、
+        // 进程数列；本测试的迁移脚本只修旧列，先把这些列加上，否则
+        // `repo::servers::create` 读不回行。
+        for version in [67, 78, 79] {
             let migration = MIGRATOR
                 .iter()
                 .find(|migration| migration.version == version)
@@ -3343,9 +3343,9 @@ mod tests {
                 .await
                 .unwrap_or_else(|error| panic!("执行迁移 {} 失败：{error}", migration.version));
         }
-        // `Server` 还包含 0067 的两个计费周期列与 0078 的 CPU 使用率列，
-        // 创建行前必须先加列。
-        for version in [67, 78] {
+        // `Server` 还包含 0067 的两个计费周期列与 0078 / 0079 的 CPU、连接数、
+        // 进程数列，创建行前必须先加列。
+        for version in [67, 78, 79] {
             let migration = MIGRATOR
                 .iter()
                 .find(|migration| migration.version == version)

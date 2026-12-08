@@ -3481,12 +3481,18 @@ mod tests {
             .execute(&db.pool)
             .await
             .unwrap();
-        // `Server` 还包含 0078 的 CPU 使用率列：读回行之前必须先加列。
-        let cpu = MIGRATOR
-            .iter()
-            .find(|migration| migration.version == 78)
-            .expect("必须存在 0078 CPU 使用率迁移");
-        sqlx::raw_sql(&cpu.sql).execute(&db.pool).await.unwrap();
+        // `Server` 还包含 0078 的 CPU 使用率列与 0079 的连接数 / 进程数列：
+        // 读回行之前必须先加列。
+        for version in [78, 79] {
+            let migration = MIGRATOR
+                .iter()
+                .find(|migration| migration.version == version)
+                .unwrap_or_else(|| panic!("必须存在 {version:04} 迁移"));
+            sqlx::raw_sql(&migration.sql)
+                .execute(&db.pool)
+                .await
+                .unwrap();
+        }
 
         for (id, count, unit) in [
             ("cycle-monthly", 1, "month"),

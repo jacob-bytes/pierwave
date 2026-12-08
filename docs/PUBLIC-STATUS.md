@@ -394,11 +394,11 @@ unit. With `billing_hidden = true` all three are `null`.
   "first_seen_at": 1763000000,      // 首次记录（servers.created_at）；未知 → null
   "inbound_count": 3,               // 启用的入站数量；没有节点是 0
   "buckets_7d": [                   // 固定 7 项，最早 → 最新
-    { "day": "2025-11-15", "online_ratio": 0.9973, "samples": 288 }
+    { "day": "2025-11-15", "online_ratio": 0.9973, "samples": 1440 }
   ],
   "buckets_7d_6h": [                // 固定 28 项（7 天 × 4 段），最早 → 最新
     { "day": "2025-11-15", "start_ts": 1763136000,
-      "online_ratio": 1.0, "samples": 72 }
+      "online_ratio": 1.0, "samples": 360 }
   ]
 }]
 ```
@@ -422,7 +422,7 @@ unit. With `billing_hidden = true` all three are `null`.
 | 字段 | 位置 | 类型 | 含义 |
 |---|---|---|---|
 | `cpu_percent` | 列表 / 详情 | `number \| null` | Agent 上报的整机 CPU 使用率，百分比 `0–100`；未知为 `null`（旧 Agent / macOS / 首次采样 / 读取失败）。**`0` 是「采样成功且完全空闲」，`null` 才是未知**；前端对 `null` 不画进度条 / 显示 `—`。 |
-| `outage_minutes_24h` | 列表 / 详情 | `integer \| null` | 最近 24 小时内 `online = 0` 的采样分钟数之和（每条采样 5 分钟）。**没有任何采样是 `null`，不是 0。** |
+| `outage_minutes_24h` | 列表 / 详情 | `integer \| null` | 最近 24 小时内 `online = 0` 的采样分钟数之和（每条采样 1 分钟）。**没有任何采样是 `null`，不是 0。** |
 | `first_seen_at` | 列表 / 详情 | `integer \| null` | 首次记录时间，取 `servers.created_at`（Unix 秒）；0 / 未知是 `null`。 |
 | `inbound_count` | 列表 / 详情 | `integer` | 该服务器上 `enabled = 1` 的入站数量；没有节点是 `0`。只暴露数量。 |
 | `buckets_7d` | 列表 / 详情 | `object[]` | 固定 7 项，按 UTC+8 自然日从最早到最新；`online_ratio` 是当天 `AVG(online)`，`samples` 是当天采样行数。 |
@@ -453,15 +453,15 @@ unknown/offline to 0.
 ### `outage_minutes_24h` / Outage minutes
 
 - 窗口是 `[now - 86400, now]`，与 `uptime_24h` 同一时间口径。
-- `server_samples` 每 5 分钟一行，`online = 0` 的行计 5 分钟；`online = 1` 不
-  计。因此 36 条离线采样 = 180 分钟。
+- `server_samples` 每 1 分钟一行，`online = 0` 的行计 1 分钟；`online = 1` 不
+  计。因此 36 条离线采样 = 36 分钟。
 - **没有采样时是 `null`**：可能服务器刚建、Agent 从未连上，或采样任务还没跑。
   `null` 表示「未知」，`0` 表示「有采样且全程在线」，两者绝不混用。
 - 中断计数与 `series_24h` 由同一条 `GROUP BY server_id, 小时` 的 SQL 算出，
   不额外扫一遍样本表。
 
 English: the window is `[now - 86400, now]`. Each `online = 0` sample counts as
-5 minutes; `online = 1` samples do not. With no samples at all the field is
+1 minute; `online = 1` samples do not. With no samples at all the field is
 `null` (unknown), never `0` — `0` means "samples exist and the server was online
 the whole time". The outage count rides on the same `GROUP BY server_id, hour`
 query as `series_24h`.
@@ -493,8 +493,8 @@ all disabled) is `0`, because "zero enabled inbounds" is a known fact.
 - 固定 **7** 项，从最早到最新，最后一项是 UTC+8 的「今天」。
 - 按 **UTC+8 自然日**切分（与 `traffic_daily.day` 同口径）：UTC+8 午夜前的采样
   归前一天，午夜起归新的一天；不用 UTC 日期，否则东八区凌晨会记错天。
-- `online_ratio = AVG(online)`，范围 0..1；`samples` 是该日的采样行数（5 分钟
-  粒度，整日为 288）。
+- `online_ratio = AVG(online)`，范围 0..1；`samples` 是该日的采样行数（1 分钟
+  粒度，整日为 1440）。
 - **当天没有任何采样时 `online_ratio = null`、`samples = 0`**：`null` 表示未知，
   不是「完美可用」，也不是「全天离线」。
 
@@ -511,12 +511,12 @@ gets `online_ratio: null` and `samples: 0` — unknown, not perfect uptime.
 ```jsonc
 "buckets_7d_6h": [
   // 最早：6 天前的 00–06 段
-  { "day": "2025-11-15", "start_ts": 1763136000, "online_ratio": 0.8333, "samples": 12 },
+  { "day": "2025-11-15", "start_ts": 1763136000, "online_ratio": 0.8333, "samples": 60 },
   // ... 同一天的 06–12 / 12–18 / 18–24 ...
   { "day": "2025-11-15", "start_ts": 1763157600, "online_ratio": null, "samples": 0 },
   // ... 中间 5 天，每天 4 项 ...
   // 最新：今天的 18–24 段（可能只过了一部分）
-  { "day": "2025-11-21", "start_ts": 1763719200, "online_ratio": 1.0, "samples": 30 }
+  { "day": "2025-11-21", "start_ts": 1763719200, "online_ratio": 1.0, "samples": 150 }
 ]
 ```
 
@@ -525,7 +525,7 @@ gets `online_ratio: null` and `samples: 0` — unknown, not perfect uptime.
 | `day` | `string` | 段所属的 UTC+8 自然日，`YYYY-MM-DD`；同一天有 4 项，`day` 相同。 |
 | `start_ts` | `integer` | 段起点的 UTC Unix 秒；换算到 UTC+8 后固定是 00:00 / 06:00 / 12:00 / 18:00。 |
 | `online_ratio` | `number \| null` | 段内 `AVG(online)`，范围 0..1；段内没有任何采样时是 `null`。 |
-| `samples` | `integer` | 段内采样行数（5 分钟粒度，整段 6 小时 = 72 行）；没有采样是 `0`。 |
+| `samples` | `integer` | 段内采样行数（1 分钟粒度，整段 6 小时 = 360 行）；没有采样是 `0`。 |
 
 - **固定 28 项，按时间升序**：`start_ts` 从 6 天前的 00:00 段到今天的 18–24 段，
   步长 21 600 秒；下标 `index / 4` 是「往前第几天」，`index % 4` 是当天的第几段。
@@ -536,7 +536,7 @@ gets `online_ratio: null` and `samples: 0` — unknown, not perfect uptime.
   前的采样归前一天的最后一段，午夜起归新一天的第一段。固定 +8 小时偏移，
   与 `traffic_daily.day` 同口径，不引入 `chrono-tz`。
 - **`online_ratio = AVG(online)`**：离线样本计入分母，因此「6 小时里离线 1 小时」
-  是 `60 / 72 = 0.8333…`（返回完整浮点，示例里为可读性四舍五入）。
+  是 `300 / 360 = 0.8333…`（返回完整浮点，示例里为可读性四舍五入）。
 - **`null` 语义与日桶一致**：段内没有采样 → `online_ratio: null`、`samples: 0`；
   `null` 表示未知，`0` 表示有采样且全程离线，`1.0` 表示有采样且全程在线。
 - 列表与详情都返回它（`server` 对象同形）；不改变 `buckets_7d`、`buckets_24h`
@@ -547,8 +547,8 @@ six-hour segments each (00–06 / 06–12 / 12–18 / 18–24), for exactly **28
 items, oldest first. `start_ts` is the segment start in UTC Unix seconds
 (00:00 / 06:00 / 12:00 / 18:00 when converted to UTC+8), and `day` is the UTC+8
 calendar date the segment belongs to. `online_ratio` is `AVG(online)` over the
-segment (so one offline hour out of six is `60/72 ≈ 0.8333`, returned at full
-float precision); `samples` counts rows (72 for a full segment). A segment with
+segment (so one offline hour out of six is `300/360 ≈ 0.8333`, returned at full
+float precision); `samples` counts rows (360 for a full segment). A segment with
 no samples gets `online_ratio: null` and `samples: 0` — unknown, not "perfect"
 and not "offline". The window is identical to `buckets_7d`, so a day's four
 segments sum to that day's `samples`. Segments split at UTC+8 boundaries (05:55
@@ -592,7 +592,7 @@ but the values are for this one server.
 ```jsonc
 "series": {
   "window_secs": 3600,                    // 窗口长度（秒），固定 60 分钟
-  "step_secs": 300,                       // 桶宽（秒），与 5 分钟采样一致
+  "step_secs": 300,                       // 桶宽（秒），与 1 分钟采样解耦
   "t": [1763700000, 1763700300, ...],     // 12 个桶起点，升序
   "rate_rx_bps": [123456, null, ...],     // 桶内在线机器接收速率之和（字节/秒）
   "rate_tx_bps": [null, ...],             // 同上，发送方向
@@ -603,7 +603,7 @@ but the values are for this one server.
 | 字段 | 类型 | 含义 |
 |---|---|---|
 | `window_secs` | `integer` | 窗口长度，固定 `3600` 秒。 |
-| `step_secs` | `integer` | 桶宽，固定 `300` 秒（与 `server_samples` 采样粒度一致）。 |
+| `step_secs` | `integer` | 桶宽，固定 `300` 秒（与 1 分钟采样解耦：图表仍是 5 分钟分辨率）。 |
 | `t` | `integer[]` | 12 个桶起点（Unix 秒），升序；最后一个桶是**当前** 5 分钟桶。 |
 | `rate_rx_bps` | `(number \| null)[]` | 该桶内所有**在线**服务器的接收速率之和，字节/秒。 |
 | `rate_tx_bps` | `(number \| null)[]` | 同上，发送方向。 |
@@ -623,10 +623,13 @@ but the values are for this one server.
 
 - 只统计该桶内 `server_samples.online = 1` 的采样。离线采样不参与：它带的
   `rx_bps` / `tx_bps` 只是掉线前的最后一帧，算进去会画出「离线机器仍在跑流量」。
-- `rate_*` 是 `SUM(rx_bps)` / `SUM(tx_bps)`：SQL 的 `SUM` 自动跳过 NULL，
-  所以一台旧 Agent 不会把总和拉低，也不会变成 0。
-- `latency_ms` 是 `ROUND(AVG(latency_ms))`：NULL 不参与平均，返回整数毫秒。
-- 整段窗口用**一条** `GROUP BY ts` 的 SQL 聚合（`repo::server_samples::series_buckets`），
+- `rate_*`：桶内**每台在线服务器先按 1 分钟采样取 `AVG(rx_bps)` / `AVG(tx_bps)`**，
+  再对所有服务器 `SUM`。先平均再求和，5 条 1 分钟采样不会被 `SUM` 成 5 倍；
+  SQL 自动跳过 NULL，所以一台旧 Agent 不会把总和拉低，也不会变成 0。
+- `latency_ms`：桶内所有在线采样的加权平均（`SUM(latency_ms) / COUNT(latency_ms)`），
+  NULL 不参与，返回整数毫秒。
+- 整段窗口用**一条**嵌套 `GROUP BY` 的 SQL 聚合（`repo::server_samples::series_buckets`），
+  先按 `(server_id, 5 分钟桶)` 取平均、再按桶汇总，
   不按服务器循环，没有 N+1；查询命中 `idx_server_samples_ts(ts)` 的区间扫描。
 
 ### 性能与查询计划 / Performance and query plan
@@ -989,7 +992,8 @@ on write; the public page only reads the last 60 minutes.
 
 ### 存储与迁移 / Storage and migrations
 
-- `server_samples` 由迁移 `0018` 创建，每 5 分钟一行，主键 `(server_id, ts)`；
+- `server_samples` 由迁移 `0018` 创建，每 1 分钟一行（迁移后采样间隔从 5 分钟
+  改为 1 分钟），主键 `(server_id, ts)`；
   `idx_server_samples_ts` 覆盖本接口的时间窗查询。
 - `servers.public_visible` 由迁移 `0064` 加入（`INTEGER NOT NULL DEFAULT 1`）：
   只追加一列，存量服务器默认公开；公开页在 SQL 与内存两处按它过滤。
@@ -1012,8 +1016,10 @@ on write; the public page only reads the last 60 minutes.
 - 采样行保留 7 天，正好覆盖 `buckets_7d` 与 `buckets_7d_6h` 的窗口（最早一段
   是 6 天多以前的 UTC+8 00:00，仍在保留期内）；更早的行在写入时清理。
 
-English: `server_samples` was created by migration `0018`; `latency_ms` was added
-by `0020`, `rx_bps` / `tx_bps` by `0053`, and the sampler writes them together.
+English: `server_samples` was created by migration `0018`; it now holds one row
+per minute (the sampler interval changed from five minutes to one), with
+`latency_ms` added by `0020`, `rx_bps` / `tx_bps` by `0053`, and
+CPU / conn / process by `0079`; the sampler writes them together.
 `servers.public_visible` was added by migration `0064`
 (`INTEGER NOT NULL DEFAULT 1`): one additive column, existing servers stay
 public, and the public page filters by it both in SQL and in memory.
@@ -1053,25 +1059,25 @@ still inside the retention window); older rows are pruned on write.
     "first_seen_at": 1763000000,
     "inbound_count": 3,
     "buckets_7d": [
-      { "day": "2025-11-15", "online_ratio": 0.9973, "samples": 288 },
-      { "day": "2025-11-16", "online_ratio": 1.0,    "samples": 288 },
+      { "day": "2025-11-15", "online_ratio": 0.9973, "samples": 1440 },
+      { "day": "2025-11-16", "online_ratio": 1.0,    "samples": 1440 },
       { "day": "2025-11-17", "online_ratio": null,   "samples": 0   },
-      { "day": "2025-11-18", "online_ratio": 0.9832, "samples": 288 },
-      { "day": "2025-11-19", "online_ratio": 1.0,    "samples": 288 },
-      { "day": "2025-11-20", "online_ratio": 0.9990, "samples": 288 },
-      { "day": "2025-11-21", "online_ratio": 1.0,    "samples": 144 }
+      { "day": "2025-11-18", "online_ratio": 0.9832, "samples": 1440 },
+      { "day": "2025-11-19", "online_ratio": 1.0,    "samples": 1440 },
+      { "day": "2025-11-20", "online_ratio": 0.9990, "samples": 1440 },
+      { "day": "2025-11-21", "online_ratio": 1.0,    "samples": 720 }
     ],
     "buckets_7d_6h": [
       // 固定 28 项 = 7 天 × 4 段，最早 → 最新；这里只展示首尾几项。
-      { "day": "2025-11-15", "start_ts": 1763136000, "online_ratio": 1.0,    "samples": 72 },
-      { "day": "2025-11-15", "start_ts": 1763157600, "online_ratio": 0.9861, "samples": 72 },
+      { "day": "2025-11-15", "start_ts": 1763136000, "online_ratio": 1.0,    "samples": 360 },
+      { "day": "2025-11-15", "start_ts": 1763157600, "online_ratio": 0.9861, "samples": 360 },
       { "day": "2025-11-15", "start_ts": 1763179200, "online_ratio": null,   "samples": 0  },
-      { "day": "2025-11-15", "start_ts": 1763200800, "online_ratio": 1.0,    "samples": 72 },
+      { "day": "2025-11-15", "start_ts": 1763200800, "online_ratio": 1.0,    "samples": 360 },
       /* ... 中间 5 天，每天 4 项 ... */
-      { "day": "2025-11-21", "start_ts": 1763654400, "online_ratio": 1.0,    "samples": 72 },
-      { "day": "2025-11-21", "start_ts": 1763676000, "online_ratio": 1.0,    "samples": 72 },
-      { "day": "2025-11-21", "start_ts": 1763697600, "online_ratio": 1.0,    "samples": 72 },
-      { "day": "2025-11-21", "start_ts": 1763719200, "online_ratio": 1.0,    "samples": 30 }
+      { "day": "2025-11-21", "start_ts": 1763654400, "online_ratio": 1.0,    "samples": 360 },
+      { "day": "2025-11-21", "start_ts": 1763676000, "online_ratio": 1.0,    "samples": 360 },
+      { "day": "2025-11-21", "start_ts": 1763697600, "online_ratio": 1.0,    "samples": 360 },
+      { "day": "2025-11-21", "start_ts": 1763719200, "online_ratio": 1.0,    "samples": 150 }
     ]
   }],
   "groups": [ /* ... */ ],

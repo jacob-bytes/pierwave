@@ -987,7 +987,11 @@ mod tests {
         let rates = body["top"][0]["rates"].as_array().unwrap();
         assert_eq!(rates.len(), 1, "{body}");
         let point = &rates[0];
-        assert_eq!(point["ts"], now - now.rem_euclid(300), "{body}");
+        assert_eq!(
+            point["ts"],
+            now - now.rem_euclid(repo::server_samples::SAMPLE_INTERVAL_SECS),
+            "{body}"
+        );
         let rx = point["rx_bps"].as_f64().unwrap();
         let tx = point["tx_bps"].as_f64().unwrap();
         assert!((rx - 5_000_000.0 / 60.0).abs() < 1e-6, "{body}");

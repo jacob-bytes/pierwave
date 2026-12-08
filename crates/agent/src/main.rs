@@ -1,6 +1,7 @@
 mod config;
 mod cpu;
 mod forward;
+mod metrics;
 mod network;
 mod nftables;
 mod probe;
@@ -622,12 +623,17 @@ async fn run_once(
                     .lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner())
                     .sample();
+                // 连接数 / 进程数每轮心跳重新读：读不到就是 None（未知），不是 0。
+                let conn_count = metrics::conn_count();
+                let process_count = metrics::process_count();
                 let hb = AgentMessage::Heartbeat(sample_heartbeat(
                     HeartbeatSample {
                         seq,
                         uptime_secs: uptime_start.elapsed().as_secs(),
                         latency_ms: probe_cache.load(),
                         cpu_percent,
+                        conn_count,
+                        process_count,
                     },
                     forwards.status_snapshot(),
                     system_info,
@@ -1386,6 +1392,10 @@ struct HeartbeatSample {
     uptime_secs: u64,
     latency_ms: Option<u32>,
     cpu_percent: Option<f32>,
+    /// `/proc/net/tcp*` 里 ESTABLISHED 的条目数；`None` = 未知。
+    conn_count: Option<u32>,
+    /// `/proc/loadavg` 的 `running/total` 里的 total；`None` = 未知。
+    process_count: Option<u32>,
 }
 
 fn sample_heartbeat(
@@ -1418,6 +1428,8 @@ fn sample_heartbeat(
         net_tx_bytes,
         net_at,
         cpu_percent: sample.cpu_percent,
+        conn_count: sample.conn_count,
+        process_count: sample.process_count,
         uptime_secs: sample.uptime_secs,
         load1,
         mem_used,
@@ -1557,6 +1569,8 @@ mod tests {
             uptime_secs,
             latency_ms,
             cpu_percent: None,
+            conn_count: None,
+            process_count: None,
         }
     }
 
@@ -1628,20 +1642,32 @@ mod tests {
             hb.cpu_percent, None,
             "测试默认没有 CPU 采样：未知不能写成 0"
         );
+        assert_eq!(
+            hb.conn_count, None,
+            "测试默认没有连接数采样：未知不能写成 0"
+        );
+        assert_eq!(
+            hb.process_count, None,
+            "测试默认没有进程数采样：未知不能写成 0"
+        );
 
-        // CPU 使用率原样透传到心跳（0–100），None / 有值必须能区分。
-        let with_cpu = HeartbeatSample {
+        // CPU / 连接数 / 进程数原样透传到心跳，None / 有值必须能区分。
+        let with_metrics = HeartbeatSample {
             cpu_percent: Some(37.5),
+            conn_count: Some(0),
+            process_count: Some(512),
             ..sample(2, 3, Some(23))
         };
         let hb = sample_heartbeat(
-            with_cpu,
+            with_metrics,
             Vec::new(),
             &system_info,
             Vec::new(),
             caps(Path::new(realm::DEFAULT_BIN), None, false),
         );
         assert_eq!(hb.cpu_percent, Some(37.5));
+        assert_eq!(hb.conn_count, Some(0), "0 条连接是真实读数，不是未知");
+        assert_eq!(hb.process_count, Some(512));
 
         let missing = sample_heartbeat(
             sample(1, 2, None),

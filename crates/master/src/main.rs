@@ -234,7 +234,7 @@ async fn main() -> anyhow::Result<()> {
     let _heartbeat_watchdog = scheduler::spawn_heartbeat_watchdog(state.clone());
     // 批量 Agent 升级：每 10 秒推进一步（只读写数据库，与单台升级共用触发逻辑）。
     let _upgrade_batch_runner = scheduler::spawn_upgrade_batch_runner(state.clone());
-    // 探针采样：每 5 分钟把服务器状态与健康字段落一行，公开状态页由此聚合。
+    // 探针采样：每 1 分钟把服务器状态与健康字段落一行，公开状态页由此聚合。
     let _server_samples = scheduler::spawn_server_samples(state.clone());
     // 转发流量：每 60 秒把 Agent 心跳的累计计数器差值计入日表与用户套餐。
     let _forward_traffic = scheduler::spawn_forward_traffic_sampler(state.clone());

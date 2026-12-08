@@ -14,7 +14,7 @@ mean. Both are **read-only observability data**: they never write `traffic_daily
   macOS 没有该文件，返回 `None`，心跳照常上报 → 主控显示 `—`。
 - Agent 心跳带上 `net_rx_bytes` / `net_tx_bytes` / `net_at`（同一次采集）。
 - 主控保存上一份基线，用「字节差 / 时间差」算速率（字节/秒），写入
-  `servers.net_rx_bps` / `net_tx_bps`，并每 5 分钟抄进 `server_samples.rx_bps` /
+  `servers.net_rx_bps` / `net_tx_bps`，并每 1 分钟抄进 `server_samples.rx_bps` /
   `tx_bps`（趋势用）。
 - 以下情况**丢弃本次差值**，速率置为 NULL（前端 `—`），绝不写负数或异常峰值：
   - 任一计数器比上一次小（内核重启 / 网卡重置，计数回绕）；
@@ -27,8 +27,8 @@ mean. Both are **read-only observability data**: they never write `traffic_daily
 English: On Linux the agent reads `/proc/net/dev` and sums the cumulative rx/tx bytes of
 all non-`lo` interfaces. macOS has no such file, so the fields stay `None` and the UI
 shows `—`. The master keeps the previous baseline and computes bytes delta / elapsed
-seconds into `servers.net_rx_bps` / `net_tx_bps`, copied into `server_samples` every five
-minutes for trends. A delta is **discarded** (rate set to NULL, never negative or an
+seconds into `servers.net_rx_bps` / `net_tx_bps`, copied into `server_samples` every
+minute for trends. A delta is **discarded** (rate set to NULL, never negative or an
 absurd spike) when any counter moved backwards (kernel restart / NIC reset), when the
 elapsed time is `<= 0`, or when the resulting rate exceeds 1 Tbps. The first heartbeat
 only establishes a baseline; agents older than protocol 26 do not report these fields and
@@ -67,7 +67,7 @@ public page shows no price / renewal / expiry fields at all.
 ### 1.2 Top 服务器 sparkline / Top-server sparkline
 
 - `GET /api/v1/overview` 的 `top[]` 每行新增 `server_id` 与 `rates[]`：
-  `server_samples` 中最近 **12** 个 5 分钟采样（约 1 小时），按 `ts` 升序。
+  `server_samples` 中最近 **12** 个 1 分钟采样（约 12 分钟），按 `ts` 升序。
 - `rx_bps` / `tx_bps` 任一侧为 NULL 的点保留为**缺口**；两侧都为 NULL 的采样点
   不返回（没有速率信息的点对趋势没有意义，也不能画成 0）。
 - 没有采样时 `rates` 是空数组；前端有效点 **< 3** 时不画线、显示 `—`。
@@ -75,7 +75,7 @@ public page shows no price / renewal / expiry fields at all.
   无 tooltip、无图例，数值仍由同一行的流量 / 负载文字承担。
 
 English: each `top[]` row in `GET /api/v1/overview` now carries `server_id` and
-`rates[]`: the last **12** five-minute `server_samples` points (about one hour) in
+`rates[]`: the last **12** one-minute `server_samples` points (about 12 minutes) in
 ascending `ts` order. A NULL on one side is kept as a gap; points with both sides NULL
 are omitted (never drawn as zero). No samples yields an empty array, and the frontend
 draws nothing (`—`) with fewer than 3 valid points. The mini chart is line-only: solid
@@ -120,6 +120,41 @@ with the baseline rebased so the next round recovers. The value is stored in
 both the admin and public APIs. **`null` means unknown, `0` means sampled and fully
 idle** — the UI must show `—` / no progress bar for `null`, never 0%. The value is
 display-only: no billing, auth, dispatch or rate limiting depends on it.
+
+### 1.4 连接数与进程数 / Connections and processes
+
+- 协议 32 起，心跳新增两个可选字段：
+  - `conn_count`：Linux 上 `/proc/net/tcp` + `/proc/net/tcp6` 中状态列（第 4 列）
+    为 `01`（`TCP_ESTABLISHED`）的条目数，IPv4 与 IPv6 相加；表头、空行、
+    字段不足的坏行都不计。
+  - `process_count`：`/proc/loadavg` 第 4 列 `running/total` 里的 `total`，
+    与同一份心跳的 `load1` 来自同一个文件。
+- 采集失败 / 非 Linux（macOS 没有这些 `/proc` 文件）/ 任一 `/proc/net/tcp*`
+  读取失败 → `None`，主控落 NULL、前端显示 `—`。**任一侧读失败就整项返回
+  NULL**，不报「半个连接数」。
+- `None` 与 `0` 严格区分：`0` 是「读取成功且当前没有 ESTABLISHED 连接 /
+  内核报告 0 个进程」，NULL 是「未知」。主控写入 `servers.conn_count` /
+  `servers.process_count`（迁移 `0079`）时，`None` 一律写 NULL，**不回填旧值**，
+  与 `cpu_percent` 的语义完全一致。
+- 采样：调度器每 **60 秒**把 `servers` 当前的 CPU / 连接数 / 进程数抄进
+  `server_samples`（`cpu_percent` / `conn_count` / `process_count`，迁移
+  `0079`）；`servers` 里是 NULL 就抄 NULL，**绝不写 0**。样本仍保留 **7 天**，
+  写入时顺带清理更早的行。
+- 这三个历史列只用于展示与趋势，不参与计费、鉴权、期望态下发或限速。
+
+English: protocol 32 adds two optional heartbeat fields. `conn_count` is the number of
+rows with state `01` (`TCP_ESTABLISHED`) in `/proc/net/tcp` + `/proc/net/tcp6`,
+IPv4 plus IPv6 (headers, empty lines and malformed rows are ignored);
+`process_count` is the `total` part of `running/total` (field 4) in `/proc/loadavg`,
+the same file that provides `load1`. A failed read, a non-Linux platform (macOS has no
+such `/proc` files), or either `/proc/net/tcp*` failing yields `None` — the master
+stores NULL and the UI shows `—`; it never reports half the connections. `None` is
+unknown and is stored as NULL, while `0` is a real reading; this matches
+`cpu_percent` exactly and old values are **not** carried over. The scheduler copies
+the current CPU / conn / process values into `server_samples` every **60 seconds**,
+preserving NULL instead of writing 0, and samples are still retained for **7 days**
+(older rows are pruned on write). These history columns are display-only: no billing,
+auth, dispatch or rate limiting depends on them.
 
 ## 2. 可用率 / 丢包：探测口径 / Availability & loss: probe semantics
 
@@ -225,6 +260,13 @@ Insufficient samples never raise an alert.
   `cpu_percent: Option<f32>`（`#[serde(default)]`，0–100）。旧 Agent 没有该字段 →
   `None`（主控落 NULL），旧主控收到新字段会忽略。迁移 `0078_server_cpu_percent.sql`
   只追加 `servers.cpu_percent REAL`。纯展示字段，不参与下发门禁，**不要求**升级。
+- `PROTOCOL_VERSION` 32（连接数 / 进程数）：`Heartbeat` 新增
+  `conn_count: Option<u32>`、`process_count: Option<u32>`（均 `#[serde(default)]`）。
+  旧 Agent 缺字段 → `None`（主控落 NULL），旧主控忽略未知键；新 Agent 读取失败时
+  显式发 `null`。迁移 `0079_server_conn_process.sql` 只追加：
+  `servers.conn_count` / `servers.process_count`、
+  `server_samples.cpu_percent` / `conn_count` / `process_count`；存量行保持 NULL。
+  纯展示字段，不参与下发门禁，**不要求**升级。
 
 English: `PROTOCOL_VERSION` is 26 for the telemetry fields above; 27 adds the weighted /
 least-connections chain strategies and `ForwardTarget.weight` (default 1). Old agents ignore
@@ -252,6 +294,13 @@ Protocol 31 adds `Heartbeat.cpu_percent: Option<f32>` (`#[serde(default)]`, 0–
 agent reports no field (→ `None`, stored as NULL) and an old master ignores the unknown
 key. Migration `0078_server_cpu_percent.sql` only appends `servers.cpu_percent REAL`. It is
 display-only, so it is **not** behind a dispatch version gate.
+Protocol 32 adds `Heartbeat.conn_count` / `process_count` (`Option<u32>`,
+`#[serde(default)]`): an old agent reports no field (→ `None`, stored as NULL), an old
+master ignores the unknown keys, and a new agent sends an explicit `null` on failure.
+Migration `0079_server_conn_process.sql` only appends `servers.conn_count` /
+`servers.process_count` and `server_samples.cpu_percent` / `conn_count` /
+`process_count`; existing rows stay NULL. It is display-only, so it is **not** behind a
+dispatch version gate.
 
 ## 5. 测试 / Tests
 
@@ -259,15 +308,20 @@ display-only, so it is **not** behind a dispatch version gate.
   `cpu_percent` 缺省 / 0 / 正常值 / 显式 null）。
 - `crates/agent/src/cpu.rs`：`/proc/stat` 正常解析（跳过逐核心行、`guest` 不重复
   计入）、空 / 异常行、首次采样无差值、正常差值、0% / 100%、回绕与零差值。
+- `crates/agent/src/metrics.rs`：`/proc/net/tcp` 只计状态 `01`（IPv4 + IPv6）、
+  表头 / 空行 / 坏行不计；`/proc/loadavg` 正常、缺字段、坏值；非 Linux 返回 `None`。
 - `crates/domain/src/telemetry.rs`：速率差值、时间差为 0、计数回绕、异常峰值、旧数据
   无基线；CPU 使用率合法值 / 越界与 NaN 归一化为 NULL；可用率 100% / 0% / 样本不足 /
   探测失败率；告警连续次数与恢复。
 - `crates/domain/src/repo.rs`：两次心跳算速率、首次上报只建基线、探测增量、回绕、旧
-  Agent 不产生样本；CPU 使用率落 NULL / 数值 / 0 / 脏值。迁移 `0078` 另有
-  `tests/cpu_percent_migration.rs` 验证存量行保持 NULL。
+  Agent 不产生样本；CPU / 连接数 / 进程数落 NULL / 数值 / 0 / 脏值；采样对齐到 60 秒、
+  同一分钟 upsert、`record_round` 抄写三列且 NULL 不写 0、7 天清理。迁移 `0078` /
+  `0079` 分别有 `tests/cpu_percent_migration.rs` / `tests/conn_process_migration.rs`
+  验证存量行保持 NULL。
 - `crates/master`：服务器列表速率 HTTP JSON（数值 / null）、公开页速率与累计字节
   HTTP JSON（有 / 无数据）、概览 `top[].rates`（点、时间排序、空数组）、链列表可用率
-  与趋势接口、告警只发一次；心跳 `cpu_percent` 落库与公开接口数值 / 0 / null。
+  与趋势接口、告警只发一次；心跳 `cpu_percent` / `conn_count` / `process_count`
+  落库与公开接口数值 / 0 / null，以及采样调度器 60 秒一轮、7 天清理。
 - `web/src/lib/{netRate,chainProbe,sparkline}.test.mjs`：速率 / 累计流量格式化、
   sparkline 点归一化（少于 3 点、null 缺口、共享 y 轴）、成员可用率徽标状态
   （`99.2%` / `—` / 阈值 warning），以及 `—` 与 `0` 的区别。
@@ -275,10 +329,12 @@ display-only, so it is **not** behind a dispatch version gate.
 English: protocol compatibility tests, pure telemetry math (delta, zero elapsed, wrap,
 implausible peak, missing baseline, 100%/0%/insufficient/rates, alert streak & re-arm),
 repository tests for baseline/delta/wrap plus the overview rate series (point count,
-ascending time, empty list), master HTTP tests for the server list JSON, the public rate /
-cumulative JSON and the chain availability endpoints, and frontend pure-logic tests for
-rate / total formatting, sparkline normalization (fewer than 3 points, null gaps, shared
-y scale) and member availability badge states, including the `—` vs `0` distinction.
+ascending time, empty list), agent parsing tests for `/proc/net/tcp` states and
+`/proc/loadavg`, migration tests for NULL preservation, master HTTP tests for the server
+list JSON, the public rate / cumulative JSON and the chain availability endpoints, and
+frontend pure-logic tests for rate / total formatting, sparkline normalization (fewer
+than 3 points, null gaps, shared y scale) and member availability badge states,
+including the `—` vs `0` distinction.
 
 ## 6. 截图 / Screenshots
 

@@ -54,6 +54,9 @@ async fn cpu_percent_is_nullable_and_roundtrips() {
     .unwrap();
 
     apply_version(&db, CPU_MIGRATION).await;
+    // `Server` 现在还会读取 0079 追加的 conn_count / process_count 列；
+    // 本测试只关心 0078 的存量语义，补上后续迁移即可（它们不触碰 cpu_percent）。
+    apply_version(&db, 79).await;
 
     // 存量行升级后必须是 NULL（未知），不能默认成 0%。
     let server = repo::servers::find_by_id(&db.pool, "legacy-1")

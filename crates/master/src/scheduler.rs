@@ -25,7 +25,7 @@ const ENFORCEMENT_RECONCILE_INTERVAL: Duration = Duration::from_secs(5 * 60);
 /// 过期会话清理：每小时扫一次库即可，清理量与登录量成正比、单次很轻。
 const SESSION_PURGE_INTERVAL: Duration = Duration::from_secs(60 * 60);
 
-/// 服务器采样：5 分钟一笔，公开状态页的可用率依赖它。
+/// 服务器采样：1 分钟一笔，公开状态页的可用率依赖它。
 const SERVER_SAMPLE_INTERVAL: Duration =
     Duration::from_secs(repo::server_samples::SAMPLE_INTERVAL_SECS as u64);
 
@@ -1675,7 +1675,11 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(online_rows.len(), 1);
-        assert_eq!(online_rows[0].ts % 300, 0, "ts 必须对齐到 5 分钟");
+        assert_eq!(
+            online_rows[0].ts % repo::server_samples::SAMPLE_INTERVAL_SECS,
+            0,
+            "ts 必须对齐到采样间隔（1 分钟）"
+        );
         assert!(online_rows[0].online);
 
         let offline_rows = repo::server_samples::list(&state.db.pool, &offline.id, 0)
@@ -1687,7 +1691,7 @@ mod tests {
             "离线服务器也必须写 online = 0，否则可用率分母少一段"
         );
 
-        // 同一个 5 分钟桶再跑一轮：upsert 覆盖，不新增行。
+        // 同一个 1 分钟桶再跑一轮：upsert 覆盖，不新增行。
         let again = run_sample_round(&state).await.unwrap();
         assert_eq!(again.recorded, 2);
         assert_eq!(

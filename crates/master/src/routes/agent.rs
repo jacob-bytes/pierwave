@@ -444,6 +444,8 @@ async fn handle_agent_message(state: &AppState, server_id: &str, agent_version: 
                 nginx_running: hb.nginx_running,
                 load1: hb.load1 as f64,
                 cpu_percent: hb.cpu_percent.map(f64::from),
+                conn_count: hb.conn_count.map(i64::from),
+                process_count: hb.process_count.map(i64::from),
                 // u64 → i64 必须饱和：`as i64` 会把 u64::MAX 变成 -1，前端会展示
                 // 负的内存/磁盘用量，计费边界也会跟着错。
                 mem_used: saturating_i64(hb.mem_used),
@@ -1643,6 +1645,8 @@ mod tests {
                 net_tx_bytes: None,
                 net_at: None,
                 cpu_percent: None,
+                conn_count: None,
+                process_count: None,
                 uptime_secs: 1,
                 load1: 0.0,
                 mem_used: 0,
@@ -1932,6 +1936,8 @@ mod tests {
                 net_tx_bytes: None,
                 net_at: None,
                 cpu_percent: None,
+                conn_count: None,
+                process_count: None,
                 uptime_secs: 1,
                 load1: 0.0,
                 mem_used: 0,
@@ -2987,6 +2993,14 @@ mod enforcement_tests {
             row.cpu_percent, None,
             "旧 Agent 没有 cpu_percent 时必须 NULL，不能是 0"
         );
+        assert_eq!(
+            row.conn_count, None,
+            "旧 Agent 没有 conn_count 时必须 NULL，不能是 0"
+        );
+        assert_eq!(
+            row.process_count, None,
+            "旧 Agent 没有 process_count 时必须 NULL，不能是 0"
+        );
         assert_eq!(row.os_name, None, "旧 Agent 没有 os_name 时必须 NULL");
         assert_eq!(row.os_version, None, "旧 Agent 没有 os_version 时必须 NULL");
         assert_eq!(row.virt, None, "旧 Agent 没有 virt 时必须 NULL");
@@ -3082,6 +3096,64 @@ mod enforcement_tests {
             .await
             .unwrap();
         assert_eq!(row.cpu_percent, Some(0.0), "0% 不能变成 NULL");
+    }
+
+    /// 协议 32 的 `conn_count` / `process_count`：走同一条 message 解析路径落库；
+    /// 0 是「读取成功且确实为 0」，与缺字段的 NULL 必须区分。
+    #[tokio::test]
+    async fn heartbeat_with_conn_and_process_counts_persists_values_and_keeps_zero() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist");
+        let (server, _token) = repo::servers::create(&state.db.pool, "hk-1", "1.2.3.4", "external")
+            .await
+            .unwrap();
+
+        let heartbeat = serde_json::json!({
+            "type": "heartbeat",
+            "seq": 1,
+            "uptime_secs": 2,
+            "load1": 0.1,
+            "conn_count": 321,
+            "process_count": 654,
+            "mem_used": 1,
+            "mem_total": 2,
+            "disk_used": 1,
+            "disk_total": 2,
+            "xray_running": true,
+            "nginx_running": true,
+        })
+        .to_string();
+        handle_agent_message(&state, &server.id, "0.1.0", &heartbeat).await;
+
+        let row = repo::servers::find_by_id(&state.db.pool, &server.id)
+            .await
+            .unwrap();
+        assert_eq!(row.conn_count, Some(321));
+        assert_eq!(row.process_count, Some(654));
+
+        // 0 是真实读数，不能落成 NULL。
+        let zero = serde_json::json!({
+            "type": "heartbeat",
+            "seq": 2,
+            "uptime_secs": 3,
+            "load1": 0.0,
+            "conn_count": 0,
+            "process_count": 0,
+            "mem_used": 1,
+            "mem_total": 2,
+            "disk_used": 1,
+            "disk_total": 2,
+            "xray_running": true,
+            "nginx_running": true,
+        })
+        .to_string();
+        handle_agent_message(&state, &server.id, "0.1.0", &zero).await;
+        let row = repo::servers::find_by_id(&state.db.pool, &server.id)
+            .await
+            .unwrap();
+        assert_eq!(row.conn_count, Some(0), "0 条连接不能变成 NULL");
+        assert_eq!(row.process_count, Some(0));
     }
 
     /// 新 Agent 的心跳带 `latency_ms`：走同一条 message 解析路径落库。

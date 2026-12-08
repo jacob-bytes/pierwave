@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-pub const PROTOCOL_VERSION: u32 = 31;
+pub const PROTOCOL_VERSION: u32 = 32;
 
 /// 主控开始支持 **nftables 多目标选路**（`DesiredForward.targets` 里超过一个
 /// 成员 + `strategy = round_robin / weighted / ip_hashed`）的最低 Agent 协议版本。
@@ -230,6 +230,24 @@ pub struct Heartbeat {
     /// 都不得把未知当成 0。
     #[serde(default)]
     pub cpu_percent: Option<f32>,
+    /// TCP **ESTABLISHED** 连接数（协议 32 起）。
+    ///
+    /// Agent 在 Linux 上读取 `/proc/net/tcp` + `/proc/net/tcp6`，只统计状态列为
+    /// `01` 的条目（见 `crates/agent/src/metrics.rs`）。
+    ///
+    /// `None` = 未知：旧 Agent（协议 < 32）、非 Linux 平台、任一文件读取失败。
+    /// `Some(0)` 是「读取成功且当前没有 ESTABLISHED 连接」，与 `None` 必须能区分；
+    /// 主控与前端都不得把未知当成 0。
+    #[serde(default)]
+    pub conn_count: Option<u32>,
+    /// 系统进程总数（协议 32 起）。
+    ///
+    /// 与负载取自同一个 `/proc/loadavg`：第 4 列 `running/total` 里的 `total`
+    /// （当前可运行的进程数 / 系统总进程数）。`None` = 旧 Agent / 非 Linux /
+    /// 读取或解析失败；`Some(n)` 是真实读数，`0` 只在解析成功且内核确实报告 0
+    /// 时出现（正常情况下不会）。
+    #[serde(default)]
+    pub process_count: Option<u32>,
     pub uptime_secs: u64,
     pub load1: f32,
     pub mem_used: u64,
@@ -923,8 +941,8 @@ mod tests {
     #[test]
     fn forward_udp_defaults_to_false_for_old_masters() {
         assert_eq!(
-            PROTOCOL_VERSION, 31,
-            "心跳新增 cpu_percent 是新增字段，必须升协议版本"
+            PROTOCOL_VERSION, 32,
+            "心跳新增 conn_count / process_count 是新增字段，必须升协议版本"
         );
         assert_eq!(
             NFTABLES_MULTI_TARGET_PROTOCOL_VERSION, 29,
@@ -1657,6 +1675,66 @@ mod tests {
             serde_json::from_str(r#"{"seq":1,"cpu_percent":null,"uptime_secs":0,"load1":0.0,"mem_used":0,"mem_total":0,"disk_used":0,"disk_total":0,"xray_running":false,"nginx_running":false}"#)
                 .unwrap();
         assert_eq!(explicit_null.cpu_percent, None);
+    }
+
+    /// 协议 32 新增 `conn_count` / `process_count`：旧 Agent 缺字段 → None，
+    /// 「读取成功且为 0」与「未知」必须能区分，显式 null 也解析为 None。
+    #[test]
+    fn heartbeat_conn_and_process_counts_are_optional_and_roundtrip() {
+        let old = r#"{
+            "seq": 5,
+            "uptime_secs": 1,
+            "load1": 0.0,
+            "mem_used": 0,
+            "mem_total": 0,
+            "disk_used": 0,
+            "disk_total": 0,
+            "xray_running": true,
+            "nginx_running": true
+        }"#;
+        let hb: Heartbeat = serde_json::from_str(old).unwrap();
+        assert_eq!(
+            hb.conn_count, None,
+            "旧 Agent 没有 conn_count 时必须解析成 None（主控落 NULL）"
+        );
+        assert_eq!(
+            hb.process_count, None,
+            "旧 Agent 没有 process_count 时必须解析成 None（主控落 NULL）"
+        );
+
+        // 0 是「读取成功且确实为 0」，与未知必须能区分。
+        let hb = Heartbeat {
+            conn_count: Some(0),
+            process_count: Some(0),
+            ..hb
+        };
+        let json = serde_json::to_value(&hb).unwrap();
+        assert_eq!(json["conn_count"], 0);
+        assert_eq!(json["process_count"], 0);
+        let back: Heartbeat = serde_json::from_value(json).unwrap();
+        assert_eq!(back.conn_count, Some(0));
+        assert_eq!(back.process_count, Some(0));
+
+        // 正常读数往返。
+        let hb = Heartbeat {
+            conn_count: Some(1_234),
+            process_count: Some(5_678),
+            ..hb
+        };
+        let json = serde_json::to_value(&hb).unwrap();
+        assert_eq!(json["conn_count"], 1_234);
+        assert_eq!(json["process_count"], 5_678);
+        let back: Heartbeat = serde_json::from_value(json).unwrap();
+        assert_eq!(back.conn_count, Some(1_234));
+        assert_eq!(back.process_count, Some(5_678));
+
+        // 新 Agent 读取失败时会显式发 null。
+        let explicit_null: Heartbeat = serde_json::from_str(
+            r#"{"seq":1,"conn_count":null,"process_count":null,"uptime_secs":0,"load1":0.0,"mem_used":0,"mem_total":0,"disk_used":0,"disk_total":0,"xray_running":false,"nginx_running":false}"#,
+        )
+        .unwrap();
+        assert_eq!(explicit_null.conn_count, None);
+        assert_eq!(explicit_null.process_count, None);
     }
 
     /// 探测窗口计数同样是可选字段：旧 Agent 缺省为 None，
