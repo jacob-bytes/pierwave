@@ -1,0 +1,624 @@
+{
+  "base": "http://127.0.0.1:58096",
+  "dist": "web/dist",
+  "generatedAt": "2026-12-08T17:18:17.013Z",
+  "screenshots": [
+    "alert-events-1440-dark.png",
+    "alert-events-1440-light.png",
+    "alert-events-390-dark.png",
+    "alert-events-390-light.png",
+    "alert-events-1440-dark-en.png",
+    "alert-events-legacy-390-light.png",
+    "alert-events-new-switches-1440-dark.png",
+    "alert-events-new-switches-390-light.png"
+  ],
+  "checks": [
+    {
+      "name": "defaults zh-CN 1440x1000 dark: has exactly 11 events",
+      "ok": true,
+      "detail": "11"
+    },
+    {
+      "name": "defaults zh-CN 1440x1000 dark: new events default on",
+      "ok": true,
+      "detail": "server_offline,user_exhausted,chain_degraded,backup_failed,update_available,login_failed,login_new_ip,subscription_new_client,server_cpu_sustained,server_conn_spike"
+    },
+    {
+      "name": "defaults zh-CN 1440x1000 dark: defaults match the backend list",
+      "ok": true,
+      "detail": "server_offline,user_exhausted,chain_degraded,backup_failed,update_available,login_failed,login_new_ip,subscription_new_client,server_cpu_sustained,server_conn_spike"
+    },
+    {
+      "name": "defaults zh-CN 1440x1000 dark: upgrade failure stays off by default",
+      "ok": true,
+      "detail": "server_offline,user_exhausted,chain_degraded,backup_failed,update_available,login_failed,login_new_ip,subscription_new_client,server_cpu_sustained,server_conn_spike"
+    },
+    {
+      "name": "defaults zh-CN 1440x1000 dark: server_cpu_sustained label",
+      "ok": true,
+      "detail": "CPU 持续高"
+    },
+    {
+      "name": "defaults zh-CN 1440x1000 dark: server_cpu_sustained description",
+      "ok": true,
+      "detail": "CPU 持续 10 分钟以上超过 90%；默认开启。"
+    },
+    {
+      "name": "defaults zh-CN 1440x1000 dark: server_conn_spike label",
+      "ok": true,
+      "detail": "连接暴涨"
+    },
+    {
+      "name": "defaults zh-CN 1440x1000 dark: server_conn_spike description",
+      "ok": true,
+      "detail": "连接数达到基线的 3 倍并持续 3 分钟；默认开启。"
+    },
+    {
+      "name": "defaults zh-CN 1440x1000 dark: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"scrollWidth\":1440,\"mainScrollWidth\":1200,\"mainClientWidth\":1200,\"dark\":true}"
+    },
+    {
+      "name": "defaults zh-CN 1440x1000 dark: events card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":264,\"y\":572.9375,\"width\":1152,\"height\":631.3125}"
+    },
+    {
+      "name": "defaults zh-CN 1440x1000 dark: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "defaults zh-CN 1440x1000 dark: no console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "defaults zh-CN 1440x1000 light: has exactly 11 events",
+      "ok": true,
+      "detail": "11"
+    },
+    {
+      "name": "defaults zh-CN 1440x1000 light: new events default on",
+      "ok": true,
+      "detail": "server_offline,user_exhausted,chain_degraded,backup_failed,update_available,login_failed,login_new_ip,subscription_new_client,server_cpu_sustained,server_conn_spike"
+    },
+    {
+      "name": "defaults zh-CN 1440x1000 light: defaults match the backend list",
+      "ok": true,
+      "detail": "server_offline,user_exhausted,chain_degraded,backup_failed,update_available,login_failed,login_new_ip,subscription_new_client,server_cpu_sustained,server_conn_spike"
+    },
+    {
+      "name": "defaults zh-CN 1440x1000 light: upgrade failure stays off by default",
+      "ok": true,
+      "detail": "server_offline,user_exhausted,chain_degraded,backup_failed,update_available,login_failed,login_new_ip,subscription_new_client,server_cpu_sustained,server_conn_spike"
+    },
+    {
+      "name": "defaults zh-CN 1440x1000 light: server_cpu_sustained label",
+      "ok": true,
+      "detail": "CPU 持续高"
+    },
+    {
+      "name": "defaults zh-CN 1440x1000 light: server_cpu_sustained description",
+      "ok": true,
+      "detail": "CPU 持续 10 分钟以上超过 90%；默认开启。"
+    },
+    {
+      "name": "defaults zh-CN 1440x1000 light: server_conn_spike label",
+      "ok": true,
+      "detail": "连接暴涨"
+    },
+    {
+      "name": "defaults zh-CN 1440x1000 light: server_conn_spike description",
+      "ok": true,
+      "detail": "连接数达到基线的 3 倍并持续 3 分钟；默认开启。"
+    },
+    {
+      "name": "defaults zh-CN 1440x1000 light: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"scrollWidth\":1440,\"mainScrollWidth\":1200,\"mainClientWidth\":1200,\"dark\":false}"
+    },
+    {
+      "name": "defaults zh-CN 1440x1000 light: events card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":264,\"y\":572.9375,\"width\":1152,\"height\":631.3125}"
+    },
+    {
+      "name": "defaults zh-CN 1440x1000 light: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "defaults zh-CN 1440x1000 light: no console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "defaults zh-CN 390x844 dark: has exactly 11 events",
+      "ok": true,
+      "detail": "11"
+    },
+    {
+      "name": "defaults zh-CN 390x844 dark: new events default on",
+      "ok": true,
+      "detail": "server_offline,user_exhausted,chain_degraded,backup_failed,update_available,login_failed,login_new_ip,subscription_new_client,server_cpu_sustained,server_conn_spike"
+    },
+    {
+      "name": "defaults zh-CN 390x844 dark: defaults match the backend list",
+      "ok": true,
+      "detail": "server_offline,user_exhausted,chain_degraded,backup_failed,update_available,login_failed,login_new_ip,subscription_new_client,server_cpu_sustained,server_conn_spike"
+    },
+    {
+      "name": "defaults zh-CN 390x844 dark: upgrade failure stays off by default",
+      "ok": true,
+      "detail": "server_offline,user_exhausted,chain_degraded,backup_failed,update_available,login_failed,login_new_ip,subscription_new_client,server_cpu_sustained,server_conn_spike"
+    },
+    {
+      "name": "defaults zh-CN 390x844 dark: server_cpu_sustained label",
+      "ok": true,
+      "detail": "CPU 持续高"
+    },
+    {
+      "name": "defaults zh-CN 390x844 dark: server_cpu_sustained description",
+      "ok": true,
+      "detail": "CPU 持续 10 分钟以上超过 90%；默认开启。"
+    },
+    {
+      "name": "defaults zh-CN 390x844 dark: server_conn_spike label",
+      "ok": true,
+      "detail": "连接暴涨"
+    },
+    {
+      "name": "defaults zh-CN 390x844 dark: server_conn_spike description",
+      "ok": true,
+      "detail": "连接数达到基线的 3 倍并持续 3 分钟；默认开启。"
+    },
+    {
+      "name": "defaults zh-CN 390x844 dark: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"dark\":true}"
+    },
+    {
+      "name": "defaults zh-CN 390x844 dark: events card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":746.203125,\"width\":342,\"height\":1083.265625}"
+    },
+    {
+      "name": "defaults zh-CN 390x844 dark: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "defaults zh-CN 390x844 dark: no console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "defaults zh-CN 390x844 light: has exactly 11 events",
+      "ok": true,
+      "detail": "11"
+    },
+    {
+      "name": "defaults zh-CN 390x844 light: new events default on",
+      "ok": true,
+      "detail": "server_offline,user_exhausted,chain_degraded,backup_failed,update_available,login_failed,login_new_ip,subscription_new_client,server_cpu_sustained,server_conn_spike"
+    },
+    {
+      "name": "defaults zh-CN 390x844 light: defaults match the backend list",
+      "ok": true,
+      "detail": "server_offline,user_exhausted,chain_degraded,backup_failed,update_available,login_failed,login_new_ip,subscription_new_client,server_cpu_sustained,server_conn_spike"
+    },
+    {
+      "name": "defaults zh-CN 390x844 light: upgrade failure stays off by default",
+      "ok": true,
+      "detail": "server_offline,user_exhausted,chain_degraded,backup_failed,update_available,login_failed,login_new_ip,subscription_new_client,server_cpu_sustained,server_conn_spike"
+    },
+    {
+      "name": "defaults zh-CN 390x844 light: server_cpu_sustained label",
+      "ok": true,
+      "detail": "CPU 持续高"
+    },
+    {
+      "name": "defaults zh-CN 390x844 light: server_cpu_sustained description",
+      "ok": true,
+      "detail": "CPU 持续 10 分钟以上超过 90%；默认开启。"
+    },
+    {
+      "name": "defaults zh-CN 390x844 light: server_conn_spike label",
+      "ok": true,
+      "detail": "连接暴涨"
+    },
+    {
+      "name": "defaults zh-CN 390x844 light: server_conn_spike description",
+      "ok": true,
+      "detail": "连接数达到基线的 3 倍并持续 3 分钟；默认开启。"
+    },
+    {
+      "name": "defaults zh-CN 390x844 light: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"dark\":false}"
+    },
+    {
+      "name": "defaults zh-CN 390x844 light: events card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":746.203125,\"width\":342,\"height\":1083.265625}"
+    },
+    {
+      "name": "defaults zh-CN 390x844 light: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "defaults zh-CN 390x844 light: no console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "defaults en 1440x1000 dark: has exactly 11 events",
+      "ok": true,
+      "detail": "11"
+    },
+    {
+      "name": "defaults en 1440x1000 dark: new events default on",
+      "ok": true,
+      "detail": "server_offline,user_exhausted,chain_degraded,backup_failed,update_available,login_failed,login_new_ip,subscription_new_client,server_cpu_sustained,server_conn_spike"
+    },
+    {
+      "name": "defaults en 1440x1000 dark: defaults match the backend list",
+      "ok": true,
+      "detail": "server_offline,user_exhausted,chain_degraded,backup_failed,update_available,login_failed,login_new_ip,subscription_new_client,server_cpu_sustained,server_conn_spike"
+    },
+    {
+      "name": "defaults en 1440x1000 dark: upgrade failure stays off by default",
+      "ok": true,
+      "detail": "server_offline,user_exhausted,chain_degraded,backup_failed,update_available,login_failed,login_new_ip,subscription_new_client,server_cpu_sustained,server_conn_spike"
+    },
+    {
+      "name": "defaults en 1440x1000 dark: server_cpu_sustained label",
+      "ok": true,
+      "detail": "Sustained high CPU"
+    },
+    {
+      "name": "defaults en 1440x1000 dark: server_cpu_sustained description",
+      "ok": true,
+      "detail": "CPU stays above 90% for more than 10 minutes; on by default."
+    },
+    {
+      "name": "defaults en 1440x1000 dark: server_conn_spike label",
+      "ok": true,
+      "detail": "Connection spike"
+    },
+    {
+      "name": "defaults en 1440x1000 dark: server_conn_spike description",
+      "ok": true,
+      "detail": "Connections reach 3× the baseline and stay there for 3 minutes; on by default."
+    },
+    {
+      "name": "defaults en 1440x1000 dark: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"scrollWidth\":1440,\"mainScrollWidth\":1200,\"mainClientWidth\":1200,\"dark\":true}"
+    },
+    {
+      "name": "defaults en 1440x1000 dark: events card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":264,\"y\":572.9375,\"width\":1152,\"height\":631.3125}"
+    },
+    {
+      "name": "defaults en 1440x1000 dark: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "defaults en 1440x1000 dark: no console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "legacy zh-CN 390x844 light: still renders 11 events",
+      "ok": true,
+      "detail": "11"
+    },
+    {
+      "name": "legacy zh-CN 390x844 light: only the four legacy events are checked",
+      "ok": true,
+      "detail": "server_offline,user_exhausted,chain_degraded,upgrade_failed"
+    },
+    {
+      "name": "legacy zh-CN 390x844 light: new events are not silently enabled",
+      "ok": true,
+      "detail": "server_offline,user_exhausted,chain_degraded,upgrade_failed"
+    },
+    {
+      "name": "legacy zh-CN 390x844 light: legacy events keep their canonical order",
+      "ok": true,
+      "detail": "server_offline,user_exhausted,chain_degraded,upgrade_failed"
+    },
+    {
+      "name": "legacy zh-CN 390x844 light: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"dark\":false}"
+    },
+    {
+      "name": "legacy zh-CN 390x844 light: events card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":746.203125,\"width\":342,\"height\":1083.265625}"
+    },
+    {
+      "name": "legacy zh-CN 390x844 light: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "legacy zh-CN 390x844 light: no console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "toggle/save zh-CN 1440x1000 dark: empty list starts with nothing checked",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "toggle/save zh-CN 1440x1000 dark: both new switches start off",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "toggle/save zh-CN 1440x1000 dark: clicking both new switches turns them on",
+      "ok": true,
+      "detail": "server_cpu_sustained,server_conn_spike"
+    },
+    {
+      "name": "toggle/save zh-CN 1440x1000 dark: aria-checked reflects the switch state",
+      "ok": true,
+      "detail": "aria-checked"
+    },
+    {
+      "name": "toggle/save zh-CN 1440x1000 dark: save bar is enabled after toggling",
+      "ok": true,
+      "detail": "true"
+    },
+    {
+      "name": "toggle/save zh-CN 1440x1000 dark: one PATCH was sent",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "toggle/save zh-CN 1440x1000 dark: new events serialize in canonical order at the end",
+      "ok": true,
+      "detail": "\"server_cpu_sustained,server_conn_spike\""
+    },
+    {
+      "name": "toggle/save zh-CN 1440x1000 dark: other alert keys stay in the same payload",
+      "ok": true,
+      "detail": "{\"telegram_bot_token\":\"\",\"telegram_chat_id\":\"-1001234567890\",\"alert_events\":\"server_cpu_sustained,server_conn_spike\",\"alert_cooldown_secs\":600,\"user_bot_username\":\"\",\"user_bot_enabled\":false}"
+    },
+    {
+      "name": "toggle/save zh-CN 1440x1000 dark: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":1440,\"scrollWidth\":1440,\"mainScrollWidth\":1200,\"mainClientWidth\":1200,\"dark\":true}"
+    },
+    {
+      "name": "toggle/save zh-CN 1440x1000 dark: events card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":264,\"y\":-114.0625,\"width\":1152,\"height\":631.3125}"
+    },
+    {
+      "name": "toggle/save zh-CN 1440x1000 dark: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "toggle/save zh-CN 1440x1000 dark: no console errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "toggle/save zh-CN 390x844 light: empty list starts with nothing checked",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "toggle/save zh-CN 390x844 light: both new switches start off",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "toggle/save zh-CN 390x844 light: clicking both new switches turns them on",
+      "ok": true,
+      "detail": "server_cpu_sustained,server_conn_spike"
+    },
+    {
+      "name": "toggle/save zh-CN 390x844 light: aria-checked reflects the switch state",
+      "ok": true,
+      "detail": "aria-checked"
+    },
+    {
+      "name": "toggle/save zh-CN 390x844 light: save bar is enabled after toggling",
+      "ok": true,
+      "detail": "true"
+    },
+    {
+      "name": "toggle/save zh-CN 390x844 light: one PATCH was sent",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "toggle/save zh-CN 390x844 light: new events serialize in canonical order at the end",
+      "ok": true,
+      "detail": "\"server_cpu_sustained,server_conn_spike\""
+    },
+    {
+      "name": "toggle/save zh-CN 390x844 light: other alert keys stay in the same payload",
+      "ok": true,
+      "detail": "{\"telegram_bot_token\":\"\",\"telegram_chat_id\":\"-1001234567890\",\"alert_events\":\"server_cpu_sustained,server_conn_spike\",\"alert_cooldown_secs\":600,\"user_bot_username\":\"\",\"user_bot_enabled\":false}"
+    },
+    {
+      "name": "toggle/save zh-CN 390x844 light: no page horizontal overflow",
+      "ok": true,
+      "detail": "{\"innerWidth\":390,\"scrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390,\"dark\":false}"
+    },
+    {
+      "name": "toggle/save zh-CN 390x844 light: events card fits the viewport horizontally",
+      "ok": true,
+      "detail": "{\"x\":24,\"y\":-463.796875,\"width\":342,\"height\":1083.265625}"
+    },
+    {
+      "name": "toggle/save zh-CN 390x844 light: no page errors",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "name": "toggle/save zh-CN 390x844 light: no console errors",
+      "ok": true,
+      "detail": "none"
+    }
+  ],
+  "metrics": {
+    "defaults-zh-CN-1440-dark": {
+      "count": 11,
+      "checked": [
+        "server_offline",
+        "user_exhausted",
+        "chain_degraded",
+        "backup_failed",
+        "update_available",
+        "login_failed",
+        "login_new_ip",
+        "subscription_new_client",
+        "server_cpu_sustained",
+        "server_conn_spike"
+      ],
+      "size": {
+        "innerWidth": 1440,
+        "scrollWidth": 1440,
+        "mainScrollWidth": 1200,
+        "mainClientWidth": 1200,
+        "dark": true
+      },
+      "box": {
+        "x": 264,
+        "y": 572.9375,
+        "width": 1152,
+        "height": 631.3125
+      }
+    },
+    "defaults-zh-CN-1440-light": {
+      "count": 11,
+      "checked": [
+        "server_offline",
+        "user_exhausted",
+        "chain_degraded",
+        "backup_failed",
+        "update_available",
+        "login_failed",
+        "login_new_ip",
+        "subscription_new_client",
+        "server_cpu_sustained",
+        "server_conn_spike"
+      ],
+      "size": {
+        "innerWidth": 1440,
+        "scrollWidth": 1440,
+        "mainScrollWidth": 1200,
+        "mainClientWidth": 1200,
+        "dark": false
+      },
+      "box": {
+        "x": 264,
+        "y": 572.9375,
+        "width": 1152,
+        "height": 631.3125
+      }
+    },
+    "defaults-zh-CN-390-dark": {
+      "count": 11,
+      "checked": [
+        "server_offline",
+        "user_exhausted",
+        "chain_degraded",
+        "backup_failed",
+        "update_available",
+        "login_failed",
+        "login_new_ip",
+        "subscription_new_client",
+        "server_cpu_sustained",
+        "server_conn_spike"
+      ],
+      "size": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390,
+        "dark": true
+      },
+      "box": {
+        "x": 24,
+        "y": 746.203125,
+        "width": 342,
+        "height": 1083.265625
+      }
+    },
+    "defaults-zh-CN-390-light": {
+      "count": 11,
+      "checked": [
+        "server_offline",
+        "user_exhausted",
+        "chain_degraded",
+        "backup_failed",
+        "update_available",
+        "login_failed",
+        "login_new_ip",
+        "subscription_new_client",
+        "server_cpu_sustained",
+        "server_conn_spike"
+      ],
+      "size": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "mainScrollWidth": 390,
+        "mainClientWidth": 390,
+        "dark": false
+      },
+      "box": {
+        "x": 24,
+        "y": 746.203125,
+        "width": 342,
+        "height": 1083.265625
+      }
+    },
+    "defaults-en-1440-dark": {
+      "count": 11,
+      "checked": [
+        "server_offline",
+        "user_exhausted",
+        "chain_degraded",
+        "backup_failed",
+        "update_available",
+        "login_failed",
+        "login_new_ip",
+        "subscription_new_client",
+        "server_cpu_sustained",
+        "server_conn_spike"
+      ],
+      "size": {
+        "innerWidth": 1440,
+        "scrollWidth": 1440,
+        "mainScrollWidth": 1200,
+        "mainClientWidth": 1200,
+        "dark": true
+      },
+      "box": {
+        "x": 264,
+        "y": 572.9375,
+        "width": 1152,
+        "height": 631.3125
+      }
+    }
+  },
+  "summary": {
+    "checks": 92,
+    "passed": 92,
+    "failed": 0
+  }
+}

@@ -3014,6 +3014,12 @@ const zhCN = {
         subscription_new_client: "新客户端拉取订阅",
         subscription_new_clientDesc:
           "某用户第一次用新的客户端类型拉取订阅时；默认开启。",
+        server_cpu_sustained: "CPU 持续高",
+        server_cpu_sustainedDesc:
+          "CPU 持续 10 分钟以上超过 90%；默认开启。",
+        server_conn_spike: "连接暴涨",
+        server_conn_spikeDesc:
+          "连接数达到基线的 3 倍并持续 3 分钟；默认开启。",
       },
       cooldown: "去抖秒数",
       cooldownHint:

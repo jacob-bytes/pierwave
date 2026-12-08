@@ -603,7 +603,10 @@ function AlertsForm({ initial }: { initial: Settings }) {
         title={t("settings.alerts.events.title")}
         description={t("settings.alerts.events.desc")}
       >
-        <fieldset className={cn(SETTINGS_FULL_ROW, "space-y-2")}>
+        <fieldset
+          data-slot="settings-alert-events"
+          className={cn(SETTINGS_FULL_ROW, "space-y-2")}
+        >
           <legend className="sr-only">
             {t("settings.alerts.events.title")}
           </legend>

@@ -23,6 +23,8 @@ export const ALERT_EVENTS = [
   "login_failed",
   "login_new_ip",
   "subscription_new_client",
+  "server_cpu_sustained",
+  "server_conn_spike",
 ] as const;
 
 export type AlertEvent = (typeof ALERT_EVENTS)[number];
@@ -32,6 +34,7 @@ export type AlertEvent = (typeof ALERT_EVENTS)[number];
  *
  * `update_available`（发现新版本）默认勾选，与旧的 `update_check_notify`
  * 默认开启一致；它和其余事件共用同一份 `alert_events`，是版本通知的唯一开关。
+ * 后端的 `server_cpu_sustained` / `server_conn_spike` 同样默认开启。
  */
 export const DEFAULT_ALERT_EVENTS: readonly AlertEvent[] = [
   "server_offline",
@@ -42,6 +45,8 @@ export const DEFAULT_ALERT_EVENTS: readonly AlertEvent[] = [
   "login_failed",
   "login_new_ip",
   "subscription_new_client",
+  "server_cpu_sustained",
+  "server_conn_spike",
 ];
 
 export const DEFAULT_ALERT_COOLDOWN_SECS = 600;

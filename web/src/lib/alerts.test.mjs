@@ -36,6 +36,8 @@ test("defaults match the alert design", () => {
     "login_failed",
     "login_new_ip",
     "subscription_new_client",
+    "server_cpu_sustained",
+    "server_conn_spike",
   ]);
   assert.deepEqual(ALERT_EVENTS, [
     "server_offline",
@@ -47,12 +49,14 @@ test("defaults match the alert design", () => {
     "login_failed",
     "login_new_ip",
     "subscription_new_client",
+    "server_cpu_sustained",
+    "server_conn_spike",
   ]);
 });
 
-test("the event list has exactly nine entries and the login events default on", () => {
-  assert.equal(ALERT_EVENTS.length, 9);
-  assert.equal(new Set(ALERT_EVENTS).size, 9, "事件不能重复");
+test("the event list has exactly eleven entries and the login events default on", () => {
+  assert.equal(ALERT_EVENTS.length, 11);
+  assert.equal(new Set(ALERT_EVENTS).size, 11, "事件不能重复");
   assert.equal(
     DEFAULT_ALERT_EVENTS.includes("backup_failed"),
     true,
@@ -60,13 +64,20 @@ test("the event list has exactly nine entries and the login events default on", 
   );
   assert.equal(
     ALERT_EVENTS[ALERT_EVENTS.length - 1],
-    "subscription_new_client",
+    "server_conn_spike",
   );
+  // 后端新增的两个事件排在现有事件之后。
+  assert.deepEqual(ALERT_EVENTS.slice(-2), [
+    "server_cpu_sustained",
+    "server_conn_spike",
+  ]);
   assert.equal(ALERT_EVENTS.includes("update_available"), true);
   assert.equal(DEFAULT_ALERT_EVENTS.includes("update_available"), true);
   assert.equal(DEFAULT_ALERT_EVENTS.includes("login_failed"), true);
   assert.equal(DEFAULT_ALERT_EVENTS.includes("login_new_ip"), true);
   assert.equal(DEFAULT_ALERT_EVENTS.includes("subscription_new_client"), true);
+  assert.equal(DEFAULT_ALERT_EVENTS.includes("server_cpu_sustained"), true);
+  assert.equal(DEFAULT_ALERT_EVENTS.includes("server_conn_spike"), true);
   // 迁移后的旧数据（四事件）不会把新事件悄悄打开。
   assert.equal(
     parseAlertEvents(
@@ -86,6 +97,23 @@ test("the event list has exactly nine entries and the login events default on", 
       "server_offline,user_exhausted,chain_degraded,upgrade_failed",
     ).includes("subscription_new_client"),
     false,
+  );
+  // 旧四事件数据同样不会把 CPU / 连接两个新事件悄悄打开。
+  for (const event of ["server_cpu_sustained", "server_conn_spike"]) {
+    assert.equal(
+      parseAlertEvents(
+        "server_offline,user_exhausted,chain_degraded,upgrade_failed",
+      ).includes(event),
+      false,
+      `${event} 不能被旧列表默认打开`,
+    );
+  }
+  // 旧的非空列表原样保留，解析结果仍是那四个事件。
+  assert.deepEqual(
+    parseAlertEvents(
+      "server_offline,user_exhausted,chain_degraded,upgrade_failed",
+    ),
+    ["server_offline", "user_exhausted", "chain_degraded", "upgrade_failed"],
   );
 });
 
@@ -129,6 +157,31 @@ test("event selection survives a save and reload round trip", () => {
   const all = toggleAlertEvent(ALERT_EVENTS, "update_available", true);
   assert.equal(serializeAlertEvents(all), ALERT_EVENTS.join(","));
   assert.deepEqual(parseAlertEvents(serializeAlertEvents(all)), all);
+});
+
+test("the new server events toggle and serialize after the existing ones", () => {
+  const cpu = toggleAlertEvent([], "server_cpu_sustained", true);
+  assert.deepEqual(cpu, ["server_cpu_sustained"]);
+
+  const spike = toggleAlertEvent(cpu, "server_conn_spike", true);
+  assert.deepEqual(spike, ["server_cpu_sustained", "server_conn_spike"]);
+  assert.equal(
+    serializeAlertEvents(spike),
+    "server_cpu_sustained,server_conn_spike",
+  );
+  // 保存 → 回显后勾选状态与顺序不变。
+  assert.deepEqual(parseAlertEvents(serializeAlertEvents(spike)), spike);
+
+  assert.deepEqual(
+    toggleAlertEvent(spike, "server_cpu_sustained", false),
+    ["server_conn_spike"],
+  );
+  // 全部 11 项序列化后与契约顺序完全一致。
+  assert.equal(serializeAlertEvents(ALERT_EVENTS), ALERT_EVENTS.join(","));
+  assert.equal(
+    serializeAlertEvents(ALERT_EVENTS),
+    "server_offline,user_exhausted,chain_degraded,upgrade_failed,backup_failed,update_available,login_failed,login_new_ip,subscription_new_client,server_cpu_sustained,server_conn_spike",
+  );
 });
 
 test("parseAlertEvents treats a missing key as defaults and empty string as none", () => {
@@ -374,6 +427,29 @@ test("every alert event has a label and description in both locales", () => {
       `en ${event}Desc`,
     );
   }
+});
+
+test("the new server events use the agreed bilingual copy", () => {
+  assert.equal(zh.settings.alerts.events.server_cpu_sustained, "CPU 持续高");
+  assert.ok(
+    zh.settings.alerts.events.server_cpu_sustainedDesc.includes(
+      "CPU 持续 10 分钟以上超过 90%",
+    ),
+  );
+  assert.equal(zh.settings.alerts.events.server_conn_spike, "连接暴涨");
+  assert.ok(
+    zh.settings.alerts.events.server_conn_spikeDesc.includes(
+      "连接数达到基线的 3 倍并持续 3 分钟",
+    ),
+  );
+
+  assert.equal(
+    en.settings.alerts.events.server_cpu_sustained,
+    "Sustained high CPU",
+  );
+  assert.ok(en.settings.alerts.events.server_cpu_sustainedDesc.includes("90%"));
+  assert.equal(en.settings.alerts.events.server_conn_spike, "Connection spike");
+  assert.ok(en.settings.alerts.events.server_conn_spikeDesc.includes("3×"));
 });
 
 test("notification labels are renamed in both locales", () => {

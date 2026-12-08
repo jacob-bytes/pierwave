@@ -3151,6 +3151,12 @@ const en = {
         subscription_new_client: "New client fetched subscription",
         subscription_new_clientDesc:
           "When a user fetches the subscription with a new client type for the first time; on by default.",
+        server_cpu_sustained: "Sustained high CPU",
+        server_cpu_sustainedDesc:
+          "CPU stays above 90% for more than 10 minutes; on by default.",
+        server_conn_spike: "Connection spike",
+        server_conn_spikeDesc:
+          "Connections reach 3× the baseline and stay there for 3 minutes; on by default.",
       },
       cooldown: "Cooldown (seconds)",
       cooldownHint:
