@@ -125,6 +125,7 @@ import {
   countryCodeToFlag,
   countryDisplayName,
   isCountryCode,
+  normalizeCountryCode,
 } from "@/lib/country";
 import { applySummary } from "@/lib/applyStatus";
 import { errorText } from "@/lib/errors";
@@ -1200,6 +1201,38 @@ export default function ServersPage() {
   ]);
 
   /**
+   * 名称前的国家旗帜。
+   *
+   * 与探针页 / 详情页同一套：合法 ISO2 → emoji，国家名走 `Intl.DisplayNames`
+   * 并放进 title / aria-label；未填写或非法代码直接不渲染（这里不像公开页
+   * 那样补地球图标，列表里没有国家就是没有，避免每行多一个占位）。
+   * 旗帜 `shrink-0`、名称 `min-w-0 truncate`，390 下长名称先省略而不是把
+   * 旗帜或状态挤出卡片。
+   */
+  function renderServerFlag(server: Server) {
+    const country = normalizeCountryCode(server.country_code);
+    const flag = countryCodeToFlag(server.country_code);
+    if (!country || !flag) return null;
+    const title = t("publicStatus.server.countryTitle", {
+      name: countryDisplayName(country, locale) ?? country,
+      code: country,
+    });
+
+    return (
+      <span
+        data-slot="server-flag"
+        data-country={country}
+        role="img"
+        aria-label={title}
+        title={title}
+        className="shrink-0 text-sm leading-none select-none"
+      >
+        <span aria-hidden="true">{flag}</span>
+      </span>
+    );
+  }
+
+  /**
    * 名称列：第一行名称 + 应用结果，第二行把分组 / 端口 / 网卡收成一条
    * 13px 弱化文字（`香港 · 端口 30000-31000 · eth0`）。
    *
@@ -1242,6 +1275,7 @@ export default function ServersPage() {
         />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1.5">
+            {renderServerFlag(server)}
             <span
               data-slot="server-name"
               className="min-w-0 truncate font-medium"
@@ -1512,7 +1546,14 @@ export default function ServersPage() {
     return (
       <div key={server.id} id={`server-row-${server.id}`}>
         <MobileDataCard
-          title={server.name}
+          title={
+            <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
+              {renderServerFlag(server)}
+              <span data-slot="server-name" className="min-w-0 truncate">
+                {server.name}
+              </span>
+            </span>
+          }
           subtitle={groupName || undefined}
           subtitleMono={false}
           className={cn(

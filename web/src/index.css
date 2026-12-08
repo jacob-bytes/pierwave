@@ -314,6 +314,8 @@
   --globe-dot: #94a3b8;
   --globe-dot-center-alpha: 0.9;
   --globe-dot-edge-alpha: 0.5;
+  /* 概览节点分布地图复用 --globe-dot 画点阵；暗色已是浅色点，不再加浓。 */
+  --world-map-dot-strength: 1;
   --globe-offline: var(--destructive-fill);
   /* 品牌蓝：暗色用更亮的 #6B8AF7；红只给离线。 */
   --globe-marker-online: #6b8af7;
@@ -349,6 +351,9 @@
   --globe-dot: #64748b;
   --globe-dot-center-alpha: 0.7;
   --globe-dot-edge-alpha: 0.25;
+  /* 亮色 #64748B 点铺在近白卡片上偏淡；同一组透明度整体加浓一档，
+     让陆地不与海洋糊成一片。 */
+  --world-map-dot-strength: 1.3;
   --globe-offline: var(--destructive-fill);
   --globe-marker-online: #3b5bdb;
   --globe-arc: #3b5bdb;

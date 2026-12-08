@@ -3,11 +3,12 @@
 // 前置：`cd web && npm run build`（脚本自己起静态服务器，不需要主控 / 数据库）。
 // 用法：node web/scripts/shots-world-map.mjs
 //
-// 覆盖：资源状态视图里的位置（KPI 与「服务器 × 时间」之间）、1440/390 × 亮暗、
-// 四档填充、质心圆点（3/4/5/6px、离线 / 降级状态色、N 标签）、hover / 聚焦、
-// 图例、tooltip、小地区 HK / SG 可见且可点、鼠标点击与键盘 Enter 跳
-// `/servers?country=`、服务器页地区 chip / 过滤 / 空态、地图空态、390 无横向
-// 溢出、地图上下留白、四档对海洋的对比度、JSON 体积。
+// 覆盖：资源状态视图里的位置（KPI 与「服务器 × 时间」之间）、
+// 1440 / 1024（缩放尺寸）/ 390 × 亮暗、陆地 3px 点阵 pattern（无实心填充）、
+// 四档透明度、质心小圆点（3/4/5/6px、在线蓝 / 离线红 / 异常红、N 标签）、
+// hover / 聚焦换更深一档 pattern、图例点阵、tooltip、小地区 HK / SG 可见且可点、
+// 鼠标点击与键盘 Enter 跳 `/servers?country=`、服务器页地区 chip / 过滤 / 空态、
+// 地图空态、390 无横向溢出、地图上下留白、JSON 体积。
 import assert from "node:assert/strict";
 import {
   cpSync,
@@ -329,6 +330,10 @@ function handleApi(route, scenario) {
   if (path === "/api/v1/servers") {
     return json(route, { items: servers });
   }
+  // 概览侧栏的待处理订单；与本页地图无关，空列表即可。
+  if (path === "/api/v1/orders") {
+    return json(route, { items: [] });
+  }
   if (path === "/api/v1/nodes") {
     return json(route, {
       items: [],
@@ -460,6 +465,12 @@ async function openPage(browser, base, { theme, locale = "zh-CN", width, height 
     if (message.type() === "error") consoleErrors.push(message.text());
   });
   page.on("pageerror", (error) => consoleErrors.push(error.message));
+  // 失败请求带上 URL，避免只有一句 “404” 无法定位。
+  page.on("response", (response) => {
+    if (response.status() >= 400) {
+      consoleErrors.push(`HTTP ${response.status()} ${response.url()}`);
+    }
+  });
   await page.addInitScript(
     ({ theme, locale }) => {
       try {
@@ -529,16 +540,9 @@ async function captureCard(page, name) {
 const closeTo = (value, expected, tolerance = 0.25) =>
   typeof value === "number" && Math.abs(value - expected) <= tolerance;
 
-const fillAlpha = (value) => {
-  const match =
-    value.match(/\/\s*([0-9.]+)\)/) ??
-    value.match(/rgba\([^)]*,\s*([0-9.]+)\)/);
-  return match ? Number(match[1]) : 1;
-};
-
 /**
- * 地图卡的渲染度量：路径 / 档位 / 质心圆点 / 图例 / 留白。
- * 圆点半径与文字按屏幕像素记录（SVG 用 viewBox 单位，需乘 scale）。
+ * 地图卡的渲染度量：路径 / 点阵 pattern / 质心圆点 / 图例 / 留白。
+ * 圆点半径、点阵间距与文字按屏幕像素记录（SVG 用 viewBox 单位，需乘 scale）。
  */
 async function mapMetrics(page) {
   return page.evaluate((viewWidth) => {
@@ -553,20 +557,40 @@ async function mapMetrics(page) {
     ];
     const scale = svgRect.width / viewWidth;
 
+    /** 真实 <pattern> 定义：间距 / 半径按屏幕 px 记录，alpha 取计算值。 */
+    const patterns = [
+      ...document.querySelectorAll(
+        "pattern[data-world-map-dot-pattern]",
+      ),
+    ].map((pattern) => {
+      const circle = pattern.querySelector("circle");
+      const width = Number(pattern.getAttribute("width"));
+      const radius = Number(circle?.getAttribute("r"));
+      return {
+        id: pattern.id,
+        width,
+        height: Number(pattern.getAttribute("height")),
+        screenSpacing: width * scale,
+        radius,
+        screenRadius: radius * scale,
+        alpha: circle ? Number(getComputedStyle(circle).fillOpacity) : null,
+        fill: circle ? getComputedStyle(circle).fill : null,
+      };
+    });
+
     const marker = (code) => {
       const group = document.querySelector(
         `[data-world-map-marker="${code}"]`,
       );
       const dot = group?.querySelector("[data-world-map-dot]");
-      const ring = group?.querySelector("[data-world-map-ring]");
       const label = group?.querySelector("[data-world-map-count]");
       const dotRect = dot?.getBoundingClientRect();
       const labelRect = label?.getBoundingClientRect();
       const radius = dot ? Number(dot.getAttribute("r")) : null;
-      const ringRadius = ring ? Number(ring.getAttribute("r")) : null;
       const font = label ? parseFloat(getComputedStyle(label).fontSize) : null;
       return {
         exists: Boolean(group),
+        status: dot?.getAttribute("data-world-map-dot-status") ?? null,
         fillClass: dot?.getAttribute("class") ?? "",
         fill: dot ? getComputedStyle(dot).fill : null,
         stroke: dot ? getComputedStyle(dot).stroke : null,
@@ -574,14 +598,8 @@ async function mapMetrics(page) {
         screenRadius: radius === null ? null : radius * scale,
         dotWidth: dotRect?.width ?? null,
         dotRight: dotRect?.right ?? null,
-        hasRing: Boolean(ring),
-        ringClass: ring?.getAttribute("class") ?? "",
-        ringStroke: ring ? getComputedStyle(ring).stroke : null,
-        ringStrokeWidth: ring ? getComputedStyle(ring).strokeWidth : null,
-        ringRadius,
-        ringScreenRadius:
-          ringRadius === null ? null : ringRadius * scale,
-        ringWidth: ring?.getBoundingClientRect().width ?? null,
+        // 新绘制层不允许再出现状态描边圆。
+        hasRing: Boolean(group?.querySelector("[data-world-map-ring]")),
         label: label?.textContent ?? null,
         labelClass: label?.getAttribute("class") ?? "",
         labelFill: label ? getComputedStyle(label).fill : null,
@@ -611,6 +629,19 @@ async function mapMetrics(page) {
       pathByCountry.get(code)
         ? getComputedStyle(pathByCountry.get(code)).fill
         : null;
+    const patternId = (code) =>
+      pathByCountry.get(code)?.getAttribute("data-world-map-dot-pattern") ??
+      null;
+    const patternAlpha = (code) => {
+      const id = patternId(code);
+      const pattern = id ? document.getElementById(id) : null;
+      const circle = pattern?.querySelector("circle");
+      return circle ? Number(getComputedStyle(circle).fillOpacity) : null;
+    };
+    const patternFill = (code) => {
+      const value = fill(code);
+      return typeof value === "string" && value.includes("url(") ? value : null;
+    };
 
     let contentTop = Infinity;
     let contentBottom = -Infinity;
@@ -623,40 +654,38 @@ async function mapMetrics(page) {
       );
     }
 
+    /** 图例左段色块：必须是小圆点背景，不能是实心色块。 */
     const legendItem = (selector) => {
       const item = legendEl.querySelector(selector);
       const swatch = item?.querySelector('[aria-hidden="true"]');
       const rect = swatch?.getBoundingClientRect();
+      const style = swatch ? getComputedStyle(swatch) : null;
       return {
         exists: Boolean(item),
         text: item?.textContent ?? null,
         width: rect?.width ?? null,
         height: rect?.height ?? null,
+        backgroundImage: style?.backgroundImage ?? null,
+        backgroundColor: style?.backgroundColor ?? null,
+        opacity: style ? Number(style.opacity) : null,
       };
     };
 
-    /** 图例右侧的圆点 + 外环示意：ring=null 表示「在线（无环）」。 */
+    /** 图例右侧的单个实心圆点；没有描边外环。 */
     const legendGlyph = (selector) => {
       const item = legendEl.querySelector(selector);
       const svg = item?.querySelector("svg");
       const rect = svg?.getBoundingClientRect();
       const circles = svg ? [...svg.querySelectorAll("circle")] : [];
-      const ring =
-        circles.find((circle) => circle.getAttribute("fill") === "none") ??
-        null;
-      const dot = circles.find((circle) => circle !== ring) ?? null;
+      const dot = circles[0] ?? null;
       return {
         exists: Boolean(svg),
         width: rect?.width ?? null,
         height: rect?.height ?? null,
         dotFill: dot ? getComputedStyle(dot).fill : null,
-        dotClass: dot?.getAttribute("class") ?? "",
-        ring: ring
-          ? {
-              stroke: getComputedStyle(ring).stroke,
-              strokeWidth: getComputedStyle(ring).strokeWidth,
-              radius: Number(ring.getAttribute("r")),
-            }
+        dotRadius: dot ? Number(dot.getAttribute("r")) : null,
+        ring: circles.find((circle) => circle.getAttribute("fill") === "none")
+          ? true
           : null,
       };
     };
@@ -678,6 +707,23 @@ async function mapMetrics(page) {
       fills: Object.fromEntries(
         ["CA", "DE", "JP", "US", "NZ"].map((code) => [code, fill(code)]),
       ),
+      patternIds: Object.fromEntries(
+        ["CA", "DE", "JP", "US", "NZ"].map((code) => [code, patternId(code)]),
+      ),
+      patternAlphas: Object.fromEntries(
+        ["CA", "DE", "JP", "US", "NZ"].map((code) => [
+          code,
+          patternAlpha(code),
+        ]),
+      ),
+      /** 任何国家路径只要是实心色（不是 url(#pattern)）就算失败。 */
+      solidFills: Object.fromEntries(
+        paths.map((path) => {
+          const code = path.getAttribute("data-country");
+          return [code, !patternFill(code)];
+        }),
+      ),
+      patterns,
       classes: Object.fromEntries(
         ["US", "JP", "DE", "FR", "CA"].map((code) => [code, classes(code)]),
       ),
@@ -739,71 +785,6 @@ async function mapMetrics(page) {
       empty: Boolean(document.querySelector("[data-world-map-empty]")),
     };
   }, VIEW_WIDTH);
-}
-
-/**
- * 四档填充对海洋（卡片底色）的对比度。用 1×1 canvas 先铺卡片色、再叠填充色，
- * 直接读合成后的像素，避免在脚本里复刻 oklab / oklch 解析。
- */
-async function measureContrast(page) {
-  return page.evaluate(() => {
-    const card = document.querySelector("[data-world-map]");
-    const canvas = document.createElement("canvas");
-    canvas.width = 1;
-    canvas.height = 1;
-    const ctx = canvas.getContext("2d", { willReadFrequently: true });
-    if (!ctx) throw new Error("2d canvas unavailable");
-    const read = () => [...ctx.getImageData(0, 0, 1, 1).data];
-    const pixel = (color) => {
-      ctx.clearRect(0, 0, 1, 1);
-      ctx.fillStyle = color;
-      ctx.fillRect(0, 0, 1, 1);
-      return read();
-    };
-    const over = (background, color) => {
-      ctx.clearRect(0, 0, 1, 1);
-      ctx.fillStyle = background;
-      ctx.fillRect(0, 0, 1, 1);
-      ctx.fillStyle = color;
-      ctx.fillRect(0, 0, 1, 1);
-      return read();
-    };
-    const luminance = ([r, g, b]) => {
-      const channel = (value) => {
-        const normalized = value / 255;
-        return normalized <= 0.04045
-          ? normalized / 12.92
-          : ((normalized + 0.055) / 1.055) ** 2.4;
-      };
-      return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
-    };
-    const ratio = (a, b) => {
-      const first = luminance(a);
-      const second = luminance(b);
-      return (
-        (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05)
-      );
-    };
-
-    const cardColor = getComputedStyle(card).backgroundColor;
-    const cardPixel = pixel(cardColor);
-    const entries = {};
-    for (const code of ["CA", "DE", "JP", "US", "NZ"]) {
-      const path = document.querySelector(`[data-country="${code}"]`);
-      const fill = getComputedStyle(path).fill;
-      const composited = over(cardColor, fill);
-      entries[code] = {
-        fill,
-        rgb: composited.slice(0, 3),
-        ratio: ratio(composited, cardPixel),
-      };
-    }
-    return {
-      cardColor,
-      cardRgb: cardPixel.slice(0, 3),
-      entries,
-    };
-  });
 }
 
 /** 改前 / 改后并排对照图（1440 亮暗各一张）。 */
@@ -886,10 +867,12 @@ const browser = await chromium.launch({
 });
 
 try {
-  // ---- 1. 1440 亮暗：地图卡 + 概览位置 ----------------
+  // ---- 1. 1440 / 1024（缩放尺寸）/ 390 亮暗：地图卡 + 概览位置 ----
   for (const [theme, width] of [
     ["dark", 1440],
     ["light", 1440],
+    ["dark", 1024],
+    ["light", 1024],
     ["dark", 390],
     ["light", 390],
   ]) {
@@ -925,16 +908,16 @@ try {
     );
 
     const map = await mapMetrics(page);
-    const contrast = await measureContrast(page);
+    const dotStrength = theme === "light" ? 1.3 : 1;
     report.metrics[`${theme}-${width}`] = {
       pathCount: map.pathCount,
       nodeCountries: map.nodeCountries,
       card: map.card,
       svg: map.svg,
       gaps: map.gaps,
+      patterns: map.patterns,
       markers: map.markers,
       legend: map.legend,
-      contrast: contrast.entries,
     };
 
     check(
@@ -960,23 +943,68 @@ try {
         map.worst.DE === "online",
       JSON.stringify(map.worst),
     );
+    const expectedAlpha = {
+      none: 0.18,
+      0: 0.3,
+      1: 0.42,
+      2: 0.56,
+      3: 0.72,
+    };
+    const patternById = Object.fromEntries(
+      map.patterns.map((pattern) => [pattern.id, pattern]),
+    );
+    const idlePattern = (key) =>
+      patternById[`world-map-dot-pattern-${key}-idle`];
+    const patternParamsOk = ["none", 0, 1, 2, 3].every((key) => {
+      const pattern = idlePattern(key);
+      return (
+        pattern &&
+        closeTo(pattern.screenSpacing, 3, 0.05) &&
+        closeTo(pattern.screenRadius, 0.8, 0.05) &&
+        closeTo(
+          pattern.alpha,
+          Math.min(1, expectedAlpha[key] * dotStrength),
+          0.03,
+        )
+      );
+    });
     check(
-      `${theme}/${width}: 四档 fill 20/35/55/80 + primary/40 描边，国家面不带红 / 黄`,
-      map.classes.CA.includes("fill-primary/20") &&
-        map.classes.DE.includes("fill-primary/35") &&
-        map.classes.JP.includes("fill-primary/55") &&
-        map.classes.US.includes("fill-primary/80") &&
-        map.classes.US.includes("stroke-primary/40") &&
-        !map.classes.US.includes("stroke-destructive") &&
-        !map.classes.JP.includes("stroke-warning") &&
-        map.fills.US !== map.fills.DE &&
-        map.fills.DE !== map.fills.CA,
-      JSON.stringify({ fills: map.fills, classes: map.classes }),
+      `${theme}/${width}: 国家全部是点阵 pattern，无实心灰 / 主色填充`,
+      map.patterns.length === 9 &&
+        patternParamsOk &&
+        Object.values(map.solidFills).every((solid) => solid === false) &&
+        Object.values(map.patternIds).every(Boolean) &&
+        Object.values(map.fills).every((value) => value.includes("url(")) &&
+        !Object.values(map.classes).some(
+          (value) => value.includes("fill-primary") || value.includes("fill-muted"),
+        ),
+      JSON.stringify({
+        patterns: map.patterns,
+        fills: map.fills,
+        solidFills: map.solidFills,
+      }),
+    );
+    check(
+      `${theme}/${width}: 点阵 3px 间距 / 0.8px 圆点，四档透明度递增`,
+      closeTo(
+        map.patternAlphas.NZ,
+        Math.min(1, expectedAlpha.none * dotStrength),
+        0.03,
+      ) &&
+        closeTo(
+          map.patternAlphas.CA,
+          Math.min(1, expectedAlpha[0] * dotStrength),
+          0.03,
+        ) &&
+        map.patternAlphas.CA < map.patternAlphas.DE &&
+        map.patternAlphas.DE < map.patternAlphas.JP &&
+        map.patternAlphas.JP < map.patternAlphas.US,
+      JSON.stringify(map.patternAlphas),
     );
 
     const marker = (code) => map.markers[code];
     check(
-      `${theme}/${width}: 质心圆点半径 6/5/4/3px 且圆点用卡片色描边`,
+      `${theme}/${width}: 标记为小圆点 r=6/5/4/3px，无状态描边外环`,
       closeTo(marker("US")?.screenRadius, 6) &&
         closeTo(marker("JP")?.screenRadius, 5) &&
         closeTo(marker("DE")?.screenRadius, 4) &&
@@ -984,80 +1012,54 @@ try {
         closeTo(marker("CA")?.screenRadius, 3) &&
         closeTo(marker("AU")?.screenRadius, 3) &&
         Object.values(map.markers).every(
-          (item) => item?.exists && item.fillClass.includes("stroke-card"),
-        ),
-      JSON.stringify(
-        Object.fromEntries(
-          Object.entries(map.markers).map(([code, item]) => [
-            code,
-            { radius: item?.screenRadius, fillClass: item?.fillClass },
-          ]),
-        ),
-      ),
-    );
-    check(
-      `${theme}/${width}: 圆点始终 fill-primary，不按状态换色`,
-      Object.values(map.markers).every(
-        (item) =>
-          item?.exists &&
-          item.fillClass.includes("fill-primary") &&
-          !item.fillClass.includes("fill-destructive") &&
-          !item.fillClass.includes("fill-warning") &&
-          !item.fillClass.includes("stroke-destructive") &&
-          !item.fillClass.includes("stroke-warning"),
-      ) &&
-        new Set(Object.values(map.markers).map((item) => item?.fill)).size ===
-          1,
-      JSON.stringify(
-        Object.fromEntries(
-          Object.entries(map.markers).map(([code, item]) => [
-            code,
-            { fill: item?.fill, fillClass: item?.fillClass },
-          ]),
-        ),
-      ),
-    );
-    const ringOk = (code, stroke) => {
-      const item = marker(code);
-      return (
-        item?.hasRing &&
-        item.ringClass.includes(stroke) &&
-        closeTo(item.ringScreenRadius, (item.screenRadius ?? 0) + 2.5) &&
-        item.ringStrokeWidth === "2px"
-      );
-    };
-    check(
-      `${theme}/${width}: 离线 US 环 destructive、异常 JP/BR 环 warning、在线无环`,
-      ringOk("US", "stroke-destructive") &&
-        ringOk("JP", "stroke-warning") &&
-        ringOk("BR", "stroke-warning") &&
-        ["DE", "FR", "CA", "AU"].every(
-          (code) => marker(code)?.hasRing === false,
+          (item) =>
+            item?.exists &&
+            item.hasRing === false &&
+            item.fillClass.includes("stroke-card") &&
+            !item.fillClass.includes("fill-"),
         ),
       JSON.stringify(
         Object.fromEntries(
           Object.entries(map.markers).map(([code, item]) => [
             code,
             {
+              radius: item?.screenRadius,
+              fillClass: item?.fillClass,
               hasRing: item?.hasRing,
-              ringClass: item?.ringClass,
-              ringScreenRadius: item?.ringScreenRadius,
-              screenRadius: item?.screenRadius,
-              ringStrokeWidth: item?.ringStrokeWidth,
             },
           ]),
         ),
       ),
     );
+    const onlineCodes = ["DE", "FR", "CA", "GB", "AU"];
+    const redCodes = ["US", "JP", "BR"];
     check(
-      `${theme}/${width}: ≥2 台国家在圆点右侧显示 12px N 标签，且改用主色`,
+      `${theme}/${width}: 在线蓝点、离线 / 异常红点，状态不再靠外环`,
+      marker("DE")?.status === "online" &&
+        marker("US")?.status === "offline" &&
+        marker("JP")?.status === "abnormal" &&
+        onlineCodes.every((code) => marker(code)?.fill === marker("DE")?.fill) &&
+        redCodes.every((code) => marker(code)?.fill === marker("US")?.fill) &&
+        marker("DE")?.fill !== marker("US")?.fill,
+      JSON.stringify(
+        Object.fromEntries(
+          Object.entries(map.markers).map(([code, item]) => [
+            code,
+            { status: item?.status, fill: item?.fill },
+          ]),
+        ),
+      ),
+    );
+    check(
+      `${theme}/${width}: ≥2 台国家在圆点右侧显示 12px N 标签，标签与标记同色`,
       marker("US")?.label === "8" &&
         marker("JP")?.label === "5" &&
         marker("DE")?.label === "3" &&
         marker("FR")?.label === "2" &&
         marker("CA")?.label === null &&
-        marker("US")?.labelClass.includes("fill-primary") &&
-        marker("US")?.labelFill === marker("DE")?.fill &&
+        marker("US")?.labelClass.includes("font-medium") &&
+        marker("US")?.labelFill === marker("US")?.fill &&
+        marker("DE")?.labelFill === marker("DE")?.fill &&
         Object.values(map.markers)
           .filter((item) => item?.label !== null)
           .every(
@@ -1071,6 +1073,8 @@ try {
             code,
             {
               label: item?.label,
+              labelFill: item?.labelFill,
+              fill: item?.fill,
               font: item?.labelFont,
               dotRight: item?.dotRight,
               labelLeft: item?.labelLeft,
@@ -1104,7 +1108,7 @@ try {
       ),
     );
     check(
-      `${theme}/${width}: 图例两段：节点数四档 + 圆点/外环状态语义、12px`,
+      `${theme}/${width}: 图例两段：节点数四档点阵 + 状态小圆点、12px`,
       map.legend.hasTiersGroup &&
         map.legend.hasStatusGroup &&
         map.legend.tiersTitle === "节点数" &&
@@ -1119,20 +1123,35 @@ try {
         map.legend.belowMap &&
         map.legend.right <= map.card.right + 1 &&
         map.legend.bottom <= map.card.bottom + 1 &&
+        // 左段色块也是点阵背景，不是实心色块。
         [map.legend.tier0, map.legend.tier3].every(
-          (item) => closeTo(item.width, 10) && closeTo(item.height, 10),
+          (item) =>
+            closeTo(item.width, 10) &&
+            closeTo(item.height, 10) &&
+            item.backgroundImage?.includes("radial-gradient") &&
+            (item.backgroundColor === "rgba(0, 0, 0, 0)" ||
+              item.backgroundColor === "transparent") &&
+            closeTo(
+              item.opacity,
+              Math.min(
+                1,
+                expectedAlpha[item === map.legend.tier0 ? 0 : 3] *
+                  dotStrength,
+              ),
+              0.05,
+            ),
         ) &&
         [map.legend.online, map.legend.offline, map.legend.abnormal].every(
           (item) =>
             item.exists &&
             closeTo(item.width, 12) &&
             closeTo(item.height, 12) &&
-            item.dotClass.includes("fill-primary"),
+            closeTo(item.dotRadius, 2.6, 0.05) &&
+            item.ring === null,
         ) &&
-        map.legend.online.ring === null &&
         map.legend.online.dotFill === marker("DE")?.fill &&
-        map.legend.offline.ring?.stroke === marker("US")?.ringStroke &&
-        map.legend.abnormal.ring?.stroke === marker("JP")?.ringStroke &&
+        map.legend.offline.dotFill === marker("US")?.fill &&
+        map.legend.abnormal.dotFill === marker("JP")?.fill &&
         (width !== 1440 || map.legend.height <= 20),
       JSON.stringify(map.legend),
     );
@@ -1156,26 +1175,13 @@ try {
         }),
       );
     }
-    if (theme === "light" && width === 1440) {
-      const entries = contrast.entries;
-      check(
-        "亮色 1440: 四档填充对海洋对比度递增且每档可区分",
-        entries.CA.ratio < entries.DE.ratio &&
-          entries.DE.ratio < entries.JP.ratio &&
-          entries.JP.ratio < entries.US.ratio &&
-          entries.CA.ratio >= 1.35 &&
-          entries.DE.ratio >= 1.8 &&
-          entries.JP.ratio >= 2.7 &&
-          entries.US.ratio >= 5 &&
-          entries.NZ.ratio >= 1.2,
-        JSON.stringify(entries),
-      );
-    }
     check(
       `${theme}/${width}: 有节点国家可聚焦、无节点国家不可聚焦`,
       map.focusable && map.noNodeFocusable,
     );
-    if (width === 390) await assertNoOverflow(page, `${theme}/${width}`);
+    if (width === 390 || width === 1024) {
+      await assertNoOverflow(page, `${theme}/${width}`);
+    }
 
     if (theme === "dark" && width === 1440) {
       // 概览位置：KPI + 地图 + 「服务器 × 时间」同屏。
@@ -1184,28 +1190,35 @@ try {
     }
     await captureCard(page, `world-map-${theme}-${width}`);
 
-    // hover：fill 提亮一档 + 1.5px primary 描边 + tooltip 不变。
+    // hover：换成更深一档 pattern（透明度上升）+ 1px primary 描边 + tooltip。
+    const readCountry = (element) => {
+      const patternId = element.getAttribute("data-world-map-dot-pattern");
+      const circle = patternId
+        ? document
+            .getElementById(patternId)
+            ?.querySelector("circle")
+        : null;
+      return {
+        patternId,
+        alpha: circle ? Number(getComputedStyle(circle).fillOpacity) : null,
+        fill: getComputedStyle(element).fill,
+        strokeWidth: getComputedStyle(element).strokeWidth,
+        tip: document.querySelector("[data-world-map-tooltip]")?.textContent ?? "",
+      };
+    };
     const de = page.locator('[data-country="DE"]');
-    const base = await de.evaluate((element) => ({
-      fill: getComputedStyle(element).fill,
-      strokeWidth: getComputedStyle(element).strokeWidth,
-    }));
+    const base = await de.evaluate(readCountry);
     await de.hover({ force: true });
     await page.waitForSelector("[data-world-map-tooltip]", { timeout: 5_000 });
     await page.waitForTimeout(300);
-    const hover = await page.evaluate(() => {
-      const path = document.querySelector('[data-country="DE"]');
-      return {
-        fill: getComputedStyle(path).fill,
-        strokeWidth: getComputedStyle(path).strokeWidth,
-        tip: document.querySelector("[data-world-map-tooltip]")?.textContent ?? "",
-      };
-    });
+    const hover = await de.evaluate(readCountry);
     check(
-      `${theme}/${width}: hover 提亮一档 + 1.5px 描边 + tooltip`,
-      fillAlpha(hover.fill) > fillAlpha(base.fill) + 0.1 &&
+      `${theme}/${width}: hover 换更深一档点阵 pattern + 1px 描边 + tooltip`,
+      hover.patternId === "world-map-dot-pattern-1-active" &&
+        hover.alpha > base.alpha + 0.1 &&
         base.strokeWidth === "0.5px" &&
-        hover.strokeWidth === "1.5px" &&
+        hover.strokeWidth === "1px" &&
+        hover.fill.includes("url(") &&
         hover.tip.includes("德国"),
       JSON.stringify({ base, hover }),
     );
@@ -1218,7 +1231,13 @@ try {
     await page.waitForTimeout(350);
     const focus = await page.evaluate(() => {
       const path = document.querySelector('[data-country="DE"]');
+      const patternId = path.getAttribute("data-world-map-dot-pattern");
+      const circle = patternId
+        ? document.getElementById(patternId)?.querySelector("circle")
+        : null;
       return {
+        patternId,
+        alpha: circle ? Number(getComputedStyle(circle).fillOpacity) : null,
         fill: getComputedStyle(path).fill,
         strokeWidth: getComputedStyle(path).strokeWidth,
         ring: Boolean(document.querySelector("[data-world-map-focus-ring]")),
@@ -1226,15 +1245,21 @@ try {
       };
     });
     check(
-      `${theme}/${width}: 键盘聚焦有提亮 + 1.5px 描边 + focus ring`,
-      Math.abs(fillAlpha(focus.fill) - fillAlpha(hover.fill)) <= 0.02 &&
-        focus.strokeWidth === "1.5px" &&
+      `${theme}/${width}: 键盘聚焦同样提亮 + 1px 描边 + focus ring`,
+      focus.patternId === hover.patternId &&
+        Math.abs(focus.alpha - hover.alpha) <= 0.02 &&
+        focus.strokeWidth === "1px" &&
         focus.ring &&
         focus.tip.includes("德国"),
       JSON.stringify(focus),
     );
-    if (width === 1440 && theme === "dark") {
-      await captureCard(page, "world-map-focus-1440");
+    if (width === 1440) {
+      await captureCard(
+        page,
+        theme === "dark"
+          ? "world-map-focus-1440"
+          : "world-map-focus-light-1440",
+      );
     }
     check(
       `${theme}/${width}: 页面无 console error`,
@@ -1244,7 +1269,7 @@ try {
     await page.close();
   }
 
-  // ---- 1b. 全在线 / 全离线：圆点恒为 primary，外环只随状态出现 ----
+  // ---- 1b. 全在线 / 全离线：蓝点 / 红点随状态切换，始终没有外环 ----
   for (const statusMode of ["online", "offline"]) {
     const label = statusMode === "online" ? "全在线" : "全离线";
     for (const theme of ["dark", "light"]) {
@@ -1273,64 +1298,40 @@ try {
           JSON.stringify(map.worstAll),
         );
         check(
-          `${label}/${theme}/${width}: 圆点始终 fill-primary，不随状态换色`,
+          `${label}/${theme}/${width}: 标记全为 ${
+            statusMode === "online" ? "在线蓝点" : "离线红点"
+          }，无状态外环`,
           markers.every(
             (item) =>
               item?.exists &&
-              item.fillClass.includes("fill-primary") &&
-              !item.fillClass.includes("fill-destructive") &&
-              !item.fillClass.includes("fill-warning"),
+              item.hasRing === false &&
+              item.status === statusMode &&
+              !item.fillClass.includes("fill-"),
           ) && new Set(markers.map((item) => item?.fill)).size === 1,
           JSON.stringify(
             Object.fromEntries(
               Object.entries(map.markers).map(([code, item]) => [
                 code,
-                item.fillClass,
-              ]),
-            ),
-          ),
-        );
-        check(
-          `${label}/${theme}/${width}: ${
-            statusMode === "online"
-              ? "在线国家全部无外环"
-              : "离线国家全部 destructive 外环（半径 +2.5px、2px 宽）"
-          }`,
-          statusMode === "online"
-            ? markers.every((item) => item?.hasRing === false)
-            : markers.every(
-                (item) =>
-                  item?.hasRing &&
-                  item.ringClass.includes("stroke-destructive") &&
-                  closeTo(
-                    item.ringScreenRadius,
-                    (item.screenRadius ?? 0) + 2.5,
-                  ) &&
-                  item.ringStrokeWidth === "2px",
-              ),
-          JSON.stringify(
-            Object.fromEntries(
-              Object.entries(map.markers).map(([code, item]) => [
-                code,
                 {
+                  fill: item.fill,
+                  status: item.status,
                   hasRing: item.hasRing,
-                  ringClass: item.ringClass,
-                  ringScreenRadius: item.ringScreenRadius,
-                  screenRadius: item.screenRadius,
-                  ringStrokeWidth: item.ringStrokeWidth,
                 },
               ]),
             ),
           ),
         );
         check(
-          `${label}/${theme}/${width}: 图例两段语义仍在`,
+          `${label}/${theme}/${width}: 图例两段语义仍在，状态点与地图同色`,
           map.legend.tiersTitle === "节点数" &&
             map.legend.statusText.includes("在线（无环）") &&
             map.legend.statusText.includes("离线") &&
             map.legend.statusText.includes("异常") &&
             map.legend.online.ring === null &&
-            map.legend.online.dotFill === map.markers.DE?.fill,
+            map.legend.offline.ring === null &&
+            (statusMode === "online"
+              ? map.legend.online.dotFill === map.markers.DE?.fill
+              : map.legend.offline.dotFill === map.markers.DE?.fill),
           JSON.stringify(map.legend),
         );
         check(

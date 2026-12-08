@@ -158,6 +158,7 @@ const zhCN = {
     subscriptions: "订阅",
     packages: "套餐",
     orders: "订单",
+    pendingOrdersAria: "订单，{n} 个待确认",
     chains: "转发链",
     chainTemplates: "链模板",
     nodes: "节点",
@@ -524,6 +525,26 @@ const zhCN = {
     alertsAllTitle: "全部待处理事项",
     title: "概览",
     subtitle: "主控、服务器与订阅的实时概况。",
+    onboarding: {
+      title: "接入第一台服务器",
+      add: {
+        title: "添加服务器",
+        desc: "填写名称与地址。",
+        action: "去添加服务器",
+      },
+      install: {
+        title: "复制安装命令",
+        desc: "在服务器上以 root 执行。",
+        copyLabel: "安装命令",
+        tokenNote:
+          "token 在创建服务器后生成；复制后把 <token> 换成实际值。",
+      },
+      online: {
+        title: "等待上线",
+        desc: "首次心跳通常需要几十秒。",
+        action: "查看服务器",
+      },
+    },
     statsNotReady: "统计接口暂未就绪，后端上线后刷新即可",
     statsError: "无法加载统计数据，请检查网络后重试",
     loadFailed: "概览加载失败",

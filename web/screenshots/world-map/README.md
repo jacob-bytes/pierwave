@@ -3,51 +3,46 @@
 **中文**
 
 本目录由 `web/scripts/shots-world-map.mjs` 生成，覆盖「资源状态」视图里的
-「节点分布」世界地图卡。本轮把「圆点颜色 = 最差状态」改成「圆点 = 有节点，
-状态 = 外环」：离线国家一度整图红点，容易被读成「红点 = 这里有节点」，
-和离线语义混淆；现在圆点始终是主题主色，状态只由外环表达。
+「节点分布」世界地图卡。本轮把后台概览地图从「灰色实心国家 + 红圈节点」
+改成与探针页点阵地球一致的视觉语言：
 
-- **投影与裁切**：仍是等距圆柱投影，viewBox 只保留 lat `+78°..-56°`
-  （`0 33.3 1000 372.2`）；路径坐标仍用完整的 1000×500 坐标系。格陵兰南缘、
-  新西兰、南美南端都保留，南极与北极圈上方的空白去掉。
-- **海洋与陆地**：海洋就是卡片底色；无节点陆地用 `fill-muted-foreground/20`。
-  实测这层对卡片底色的对比度是暗色 **1.35:1** / 亮色 **1.31:1**；
-  规范里写的 `fill-muted/40` 只有 **1.04:1**，在亮色白卡上几乎完全看不出来，
-  所以按「能看出轮廓」的目标取深一档，仍然只走主题 token。
-- **有节点国家**：primary 四档 `20 / 35 / 55 / 80%`，加 `stroke-primary/40`
-  0.5px 描边。离线 / 降级不再给整国红 / 黄描边，避免看起来「整国出事」。
-- **圆点 = 有节点**：`build-world-map.mjs` 为每个国家输出最大陆块的面积质心
-  `c: [x, y]`；每个有节点的国家在质心画圆点，半径按档位 **3 / 4 / 5 / 6px**
-  （屏幕像素，390 下用 ResizeObserver 换算回 viewBox 单位），始终用主题主色
-  `fill-primary`，2px 卡片底色描边形成「挖空」感。≥2 台的国家在圆点右侧显示
-  12px `N` 标签，标签也改为主色，390 下相邻标签自动垂直错开。
-- **状态 = 外环**：最差状态 `offline` 加 `stroke-destructive` 外环，
-  `abnormal` 加 `stroke-warning` 外环；外环半径统一 **+2.5px**、**2px 宽**；
-  `online` 没有外环。focus ring 在有外环时再向外让 3px，键盘反馈不变。
-- **图例拆两段**：左侧「节点数」+ 四档 10×10 色块；右侧 12px 圆点 / 外环示意
-  「在线（无环）· 离线 · 异常」。两段之间用 1px 分隔线，390 下换行但不横向溢出。
-- **tooltip**：国家名、`N 台 · 在线 M`、状态、前 3 个节点名；状态文字与外环同义。
-- **交互**：hover / 键盘聚焦时 fill 提亮一档、加 1.5px primary 描边；
-  键盘聚焦另有 focus ring。点击行为不变（`/servers?country=XX`）。
-- **数据**：截图 fixture 固定 22 台（混合场景 19 在线 / 1 离线 / 2 异常）；
-  真实预览已重新造数为 **10 在线 / 5 离线**，本轮未改数据。
+- **陆地 = 点阵**：每个国家用 SVG `<pattern>` 填充小圆点，**3px 间距、
+  0.8px 半径**，颜色复用 `--globe-dot`（暗色 `#94A3B8` 浅色低透明、亮色
+  `#64748B` 系）。海洋完全留白，不再有实心灰 / 主色填充。
+- **四档 = 透明度**：无节点陆地 0.18；有节点四档 0.30 / 0.42 / 0.56 / 0.72；
+  hover / focus 换成更深一档 pattern（0.46 / 0.58 / 0.72 / 0.86）。
+  亮色主题用 `--world-map-dot-strength: 1.3` 整体加浓，避免点阵在白卡上消失；
+  暗色保持 1×，所以不是「反色」，只是同一组 slate 色点的不同透明度。
+- **节点标记**：在线 = 小蓝实心点（`--globe-marker-online`），离线 / 异常 =
+  红点（`--globe-offline`）；半径仍按台数档位 **3 / 4 / 5 / 6px**（屏幕像素，
+  用 ResizeObserver 换算回 viewBox）。**已去掉大红色描边外环**；≥2 台的 `N`
+  标签保留，颜色与标记一致，12px。
+- **极淡边界**：无节点 `stroke-muted-foreground/15`、有节点
+  `stroke-muted-foreground/25`，hover / focus 改成 `stroke-primary/60`；
+  不再用整块实心色表达档位。
+- **投影与尺寸不变**：仍是等距圆柱投影，viewBox 只保留 lat `+78°..-56°`
+  （`0 33.3 1000 372.2`）；卡片宽高、KPI / 热力图的相对位置不变。
+- **交互不变**：hover 筛选、键盘 Tab / Enter / Space、点击国家跳
+  `/servers?country=XX`、tooltip、图例两段结构、空态全部保持；i18n key 与
+  文案零改动。
 
 文件：
 
 - `overview-map-dark-1440.png`：概览中的实际位置（KPI 条与「服务器 × 时间」之间）；
-- `world-map-{dark,light}-{1440,390}.png`：混合状态（在线 + 离线 + 异常）的亮 / 暗 × 桌面 / 390 地图卡；
-- `world-map-all-online-{dark,light}-{1440,390}.png`：全部在线，只有实心主色圆点、没有外环；
-- `world-map-all-offline-{dark,light}-{1440,390}.png`：全部离线，每个圆点都带 destructive 外环；
-- `world-map-hover-{dark,light}-{1440,390}.png`：hover 提亮 + 1.5px 描边 + tooltip；
-- `world-map-focus-1440.png`：键盘聚焦的 focus ring；
-- `world-map-tooltip-{1440,390}.png`：悬停 / 聚焦 tooltip（本地化国家名、台数、在线数、状态、前 3 个节点名；390 不越界）；
-- `world-map-small-regions-{1440,390}.png`：只有 HK / SG 两个小地区时，质心圆点与 `N` 标签仍可见；
-- `server-country-filter-1440.png`：点击 / 键盘 Enter 跳转 `/servers?country=DE` 后的列表与「地区 DE」chip；
-- `server-country-filter-390.png`：390 下服务器页的地区筛选 chip 与卡片列表；
-- `server-country-empty-1440.png`：`/servers?country=NZ` 的空态「该地区没有服务器」；
-- `world-map-empty-{dark,light}-{1440,390}.png`：没有任何可落图节点时仍显示地图，图例注明「暂无节点」；
-- `compare-{dark,light}-1440.png`：改前 / 改后并排对照；`before/` 里是改前的两张原始截图；
-- `report.json`：每张截图的度量、全部运行时断言与对比度数据。
+- `world-map-{dark,light}-{1440,1024,390}.png`：混合状态（在线 + 离线 + 异常）
+  的亮 / 暗 × 桌面 / 缩放尺寸 1024 / 390 地图卡；
+- `world-map-hover-{dark,light}-{1440,1024,390}.png`：hover 换更深一档点阵 +
+  1px primary 描边 + tooltip；
+- `world-map-focus-1440.png` / `world-map-focus-light-1440.png`：暗 / 亮色键盘聚焦的提亮 + focus ring；
+- `world-map-all-online-{dark,light}-{1440,390}.png`：全部在线，所有标记为蓝点；
+- `world-map-all-offline-{dark,light}-{1440,390}.png`：全部离线，所有标记为红点；
+- `world-map-tooltip-{1440,390}.png`：悬停 / 聚焦 tooltip（390 不越界）；
+- `world-map-small-regions-{1440,390}.png`：只有 HK / SG 时，质心小圆点与 `N` 标签仍可见；
+- `server-country-filter-{1440,390}.png`：点击 / 键盘 Enter 跳转后的服务器页 chip 与过滤；
+- `server-country-empty-1440.png`：`/servers?country=NZ` 的空态；
+- `world-map-empty-{dark,light}-{1440,390}.png`：没有可落图节点时仍显示地图；
+- `compare-{dark,light}-1440.png`：改前 / 改后并排对照；`before/` 是改前原图；
+- `report.json`：每张截图的度量、全部运行时断言与 pattern 参数。
 
 生成 / Regenerate:
 
@@ -57,81 +52,57 @@ npm run build
 node scripts/shots-world-map.mjs
 ```
 
-断言覆盖：卡片位置、234 个国家路径、8 个有节点国家的四档 fill、圆点恒为
-`fill-primary`、离线 / 异常外环颜色与 `+2.5px / 2px` 半径、在线国家无环、
-`N` 标签与主色、hover / 聚焦提亮、focus ring、图例两段语义与 12px 圆点 / 外环、
-全在线与全离线场景、小地区 HK / SG 可见且可点、鼠标点击与键盘 Enter 的
-`/servers?country=` URL、服务器页 chip / 过滤 / 空态、390 无横向溢出、
-地图上下留白、亮色四档对比度递增、`worldMapPaths.json` ≤170KB。本次实测：
-
-- 亮色四档对海洋的对比度：**1.42 / 1.90 / 2.93 / 5.43:1**；
-- 1440 地图卡上下留白：**10.5% / 7.8%**（卡片高 510.5px，均 ≤15%）；
-- 1440 图例 16px 高；390 图例换成两行（38px），无横向溢出；
-- 390 地图内容贴住裁切后的上下边，圆点仍为 3 / 4 / 5 / 6px 屏幕半径；
-- `worldMapPaths.json` **132,487 B（129.4KB）**，构建脚本的 150KB 守卫仍通过。
+本轮实测：**36 张截图 / 169 项断言全绿**。pattern 实测 3px 间距、0.8px 半径；
+暗色 alpha 0.18 / 0.30 / 0.42 / 0.56 / 0.72，亮色 ×1.3；1440 地图卡上下留白
+10.5% / 7.8%（≤15%），1440 图例 16px、390 图例 38px 且无横向溢出；
+`worldMapPaths.json` **132,487 B（129.4KB）**。
 
 **English**
 
 Generated by `web/scripts/shots-world-map.mjs` for the "Node distribution" world
-map card in the resource-status view. This pass changes "dot colour = worst
-status" to "dot = nodes exist, status = outer ring": with every node offline the
-whole map used to be red dots, which read as "a red dot means a node lives here"
-and got confused with the offline state. The dot is now always the theme primary
-colour and only the outer ring carries status:
+map card in the resource-status view. This pass replaces the old "solid grey
+countries + red ring markers" with the same visual language as the probe page's
+dot-matrix globe:
 
-- **Projection / crop**: still equirectangular; the viewBox keeps only lat
-  `+78°..-56°` (`0 33.3 1000 372.2`) while path coordinates stay in the full
-  1000×500 space. Southern Greenland, New Zealand and the southern tip of South
-  America remain; Antarctica and the empty Arctic band are gone.
-- **Ocean / land**: the ocean is the card background; countries without nodes
-  use `fill-muted-foreground/20`. Measured against the card this is **1.35:1** in
-  dark and **1.31:1** in light; the literal `fill-muted/40` is only **1.04:1**
-  and disappears on the light card, so one step stronger is used while keeping
-  the theme tokens.
-- **Countries with nodes**: four primary fills at `20 / 35 / 55 / 80%` plus a
-  `stroke-primary/40` 0.5px outline. Offline / degraded no longer paint the
-  whole country red / yellow, which used to read as "the whole country is down".
-- **Dot = nodes exist**: `build-world-map.mjs` emits the area centroid of each
-  country's largest landmass as `c: [x, y]`. Each country with nodes gets a dot
-  at that centroid with a **3 / 4 / 5 / 6px** radius (screen pixels, converted
-  back to viewBox units through a ResizeObserver at 390), always filled with the
-  theme primary (`fill-primary`) and a 2px card-coloured stroke for the cut-out
-  look. Countries with ≥2 nodes show a 12px `N` label to the right, also in the
-  primary colour; nearby labels are nudged vertically at 390.
-- **Status = outer ring**: the worst status `offline` adds a
-  `stroke-destructive` ring, `abnormal` adds a `stroke-warning` ring; every ring
-  is **+2.5px** in radius and **2px** wide, while `online` has no ring. The focus
-  ring moves 3px further out when a status ring is present, so keyboard feedback
-  stays the same.
-- **Two-part legend**: the left part is "Nodes" with four 10×10 tier swatches;
-  the right part uses 12px dot / ring glyphs for "Online (no ring) · Offline ·
-  Abnormal". A 1px divider separates the parts; at 390 it wraps without
-  overflowing.
-- **Tooltip**: localized country, `N nodes · M online`, status, and the first
-  three node names; the status text matches the ring.
-- **Interaction**: hover / keyboard focus lightens the fill one step and adds a
-  1.5px primary outline; keyboard focus also gets a focus ring. Clicking still
-  navigates to `/servers?country=XX`.
-- **Data**: the screenshot fixture is a fixed 22 nodes (mixed scenario: 19
-  online / 1 offline / 2 abnormal); the real preview has been reseeded to
-  **10 online / 5 offline**, and no data was changed in this pass.
+- **Land = dot matrix**: each country is filled by an SVG `<pattern>` of small
+  dots at **3px spacing / 0.8px radius**, reusing `--globe-dot` (light grey-blue
+  at low alpha in dark mode, `#64748B` family in light mode). The ocean stays
+  blank; there is no solid grey or primary fill left.
+- **Four tiers = opacity**: no-node land 0.18; node countries 0.30 / 0.42 /
+  0.56 / 0.72; hover / focus switches to a deeper pattern (0.46 / 0.58 / 0.72 /
+  0.86). Light mode applies `--world-map-dot-strength: 1.3` so the dots do not
+  disappear on a white card; dark mode stays at 1×. This is the same slate dot
+  colour at different alpha, not an inverted palette.
+- **Node markers**: online = small blue solid dot (`--globe-marker-online`);
+  offline / abnormal = red dot (`--globe-offline`). Radius still follows the
+  node-count tier at **3 / 4 / 5 / 6px** screen pixels (converted back through
+  ResizeObserver). **The large red ring is gone.** The 12px `N` label stays for
+  countries with ≥2 nodes and uses the marker colour.
+- **Faint borders**: no-node land `stroke-muted-foreground/15`, node countries
+  `stroke-muted-foreground/25`, hover / focus `stroke-primary/60`. Tiers are no
+  longer expressed by a solid fill.
+- **Projection / size unchanged**: still equirectangular, viewBox cropped to lat
+  `+78°..-56°` (`0 33.3 1000 372.2`); card dimensions and the KPI / heatmap
+  layout are untouched.
+- **Interaction unchanged**: hover filtering, keyboard Tab / Enter / Space,
+  click-to-`/servers?country=XX`, tooltip, two-part legend and the empty state
+  all stay; no i18n keys or copy were changed.
 
 Files:
 
 - `overview-map-dark-1440.png`: the card in place, between the KPI strip and "Server × time";
-- `world-map-{dark,light}-{1440,390}.png`: the mixed state (online + offline + abnormal) in light/dark at desktop and 390;
-- `world-map-all-online-{dark,light}-{1440,390}.png`: everything online — solid primary dots, no rings;
-- `world-map-all-offline-{dark,light}-{1440,390}.png`: everything offline — every dot carries a destructive ring;
-- `world-map-hover-{dark,light}-{1440,390}.png`: hover lightening, 1.5px outline and tooltip;
-- `world-map-focus-1440.png`: keyboard focus ring;
-- `world-map-tooltip-{1440,390}.png`: hover/focus tooltip (localized country, node count, online count, status, first three node names; stays inside the card at 390);
-- `world-map-small-regions-{1440,390}.png`: HK / SG only, proving the centroid dots and `N` label remain visible;
-- `server-country-filter-1440.png`: the server list after clicking or pressing Enter on a country (`/servers?country=DE`), including the "Region DE" chip;
-- `server-country-filter-390.png`: the region chip and card list at 390;
-- `server-country-empty-1440.png`: `/servers?country=NZ` empty state ("No servers in this region");
-- `world-map-empty-{dark,light}-{1440,390}.png`: the map stays visible with no mappable nodes and the legend says "No nodes yet";
-- `compare-{dark,light}-1440.png`: before / after side by side; `before/` holds the two original pre-change shots;
-- `report.json`: per-shot metrics, every runtime assertion and the contrast data.
+- `world-map-{dark,light}-{1440,1024,390}.png`: mixed state (online + offline + abnormal) at desktop, zoomed 1024 and 390;
+- `world-map-hover-{dark,light}-{1440,1024,390}.png`: hover switches to the deeper pattern and a 1px primary outline, with tooltip;
+- `world-map-focus-1440.png` / `world-map-focus-light-1440.png`: keyboard focus lightening and focus ring in dark / light;
+- `world-map-all-online-{dark,light}-{1440,390}.png`: everything online — blue dots only;
+- `world-map-all-offline-{dark,light}-{1440,390}.png`: everything offline — red dots only;
+- `world-map-tooltip-{1440,390}.png`: hover/focus tooltip (stays inside the card at 390);
+- `world-map-small-regions-{1440,390}.png`: HK / SG only, centroid dots and `N` labels still visible;
+- `server-country-filter-{1440,390}.png`: the server page after click / keyboard Enter navigation;
+- `server-country-empty-1440.png`: `/servers?country=NZ` empty state;
+- `world-map-empty-{dark,light}-{1440,390}.png`: the map stays visible with no mappable nodes;
+- `compare-{dark,light}-1440.png`: before / after side by side; `before/` holds the originals;
+- `report.json`: per-shot metrics, every runtime assertion and the pattern parameters.
 
 Regenerate:
 
@@ -141,21 +112,9 @@ npm run build
 node scripts/shots-world-map.mjs
 ```
 
-Assertions cover card placement, 234 country paths, four fill tiers across eight
-countries with nodes, dots always `fill-primary`, the destructive / warning ring
-colour and `+2.5px / 2px` radius for offline / abnormal, no ring for online,
-the `N` labels in primary, hover/focus lightening, the focus ring, the two-part
-legend with 12px dot / ring glyphs, the all-online and all-offline scenarios,
-HK / SG dots visible and clickable, mouse-click and keyboard-Enter navigation to
-`/servers?country=`, the server-page chip / filter / empty state, no horizontal
-overflow at 390, top/bottom whitespace, four increasing light-theme contrast
-ratios, and the 170KB JSON budget. Measured this run:
-
-- light-theme tier contrast against the ocean: **1.42 / 1.90 / 2.93 / 5.43:1**;
-- 1440 card top/bottom whitespace: **10.5% / 7.8%** of the 510.5px card (both ≤15%);
-- the 1440 legend is 16px tall; at 390 it wraps to two rows (38px) with no
-  horizontal overflow;
-- at 390 the map content sits flush against the cropped top/bottom edges and the
-  dots remain 3 / 4 / 5 / 6px in screen radius;
-- `worldMapPaths.json` is **132,487 B (129.4KB)**, still inside the build
-  script's 150KB guard.
+This run: **36 screenshots / 169 assertions, all green**. Patterns measure 3px
+spacing and 0.8px radius; dark alpha 0.18 / 0.30 / 0.42 / 0.56 / 0.72 with a
+1.3× light-mode strength. At 1440 the card keeps 10.5% / 7.8% top/bottom
+whitespace (≤15%), the 1440 legend is 16px tall and the 390 legend wraps to
+38px with no horizontal overflow; `worldMapPaths.json` is **132,487 B
+(129.4KB)**.

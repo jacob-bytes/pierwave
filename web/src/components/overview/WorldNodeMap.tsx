@@ -32,44 +32,50 @@ import { t, useI18n } from "@/i18n";
 const VIEW_BOX = "0 33.3 1000 372.2";
 const VIEW_WIDTH = 1000;
 
-/** 有节点国家四档 fill；无节点陆块单独用 muted-foreground。 */
-const TIER_FILL = [
-  "fill-primary/20",
-  "fill-primary/35",
-  "fill-primary/55",
-  "fill-primary/80",
-] as const;
-/** hover / focus 时提亮一档；最高档没有下一档，用 /90 继续给反馈。 */
-const TIER_HOVER_FILL = [
-  "fill-primary/35",
-  "fill-primary/55",
-  "fill-primary/80",
-  "fill-primary/90",
-] as const;
-const TIER_BG = [
-  "bg-primary/20",
-  "bg-primary/35",
-  "bg-primary/55",
-  "bg-primary/80",
-] as const;
+/**
+ * 陆地点阵：3px 间距、0.8px 半径的小圆点，颜色复用探针地球的 `--globe-dot`
+ * （暗色浅灰蓝 / 亮色 #64748B 系）。国家不再有实心填充，海洋保持卡片底色。
+ *
+ * 节点数四档只改点阵透明度（不换色），hover / focus 换更深一档的 pattern。
+ */
+const DOT_SPACING_PX = 3;
+const DOT_RADIUS_PX = 0.8;
+const DOT_COLOR = "var(--globe-dot)";
+const LAND_DOT_ALPHA = 0.18;
+const TIER_DOT_ALPHA = [0.3, 0.42, 0.56, 0.72] as const;
+const TIER_HOVER_DOT_ALPHA = [0.46, 0.58, 0.72, 0.86] as const;
 const TIER_RANGES = ["1", "2–3", "4–6", "7+"] as const;
+const DOT_PATTERN_PREFIX = "world-map-dot-pattern";
 
-/** 圆点半径按档位 3 / 4 / 5 / 6px（屏幕像素，缩放后换算回 viewBox）。 */
-const MARKER_STROKE_PX = 2;
+/** 标记半径仍按档位 3 / 4 / 5 / 6px（屏幕像素，缩放后换算回 viewBox）。 */
+const MARKER_STROKE_PX = 1;
 const MARKER_GAP_PX = 4;
 const MARKER_LABEL_PX = 12;
 const MARKER_FOCUS_GAP_PX = 3;
-/** 有外环时把 N 标签 / focus ring 再让开，避免和状态环叠在一起。 */
-const MARKER_RING_LABEL_GAP_PX = 7;
-const MARKER_RING_FOCUS_GAP_PX = 6;
-/** 状态外环：半径 +2.5px、2px 宽；在线没有外环。 */
-const STATUS_RING_OFFSET_PX = 2.5;
-const STATUS_RING_STROKE_PX = 2;
-const STATUS_RING_STROKE = {
-  online: null,
-  offline: "stroke-destructive",
-  abnormal: "stroke-warning",
-} as const satisfies Record<WorldNodeStatus, string | null>;
+
+/**
+ * 节点标记与探针地球同一套语言：在线小蓝实心点，离线 / 异常红点。
+ * 不再用大红色描边圈；状态差异交给颜色 + tooltip / 图例文字。
+ */
+const STATUS_DOT_FILL = {
+  online: "var(--globe-marker-online)",
+  offline: "var(--globe-offline)",
+  abnormal: "var(--globe-offline)",
+} as const satisfies Record<WorldNodeStatus, string>;
+
+/** pattern id 同时是验收脚本的稳定锚点。 */
+function dotPatternId(tier: number | "none", active: boolean): string {
+  return `${DOT_PATTERN_PREFIX}-${tier}-${active ? "active" : "idle"}`;
+}
+
+/** 每个 pattern 只定义一次：无节点陆地 + 四档 × idle / active。 */
+const DOT_PATTERNS = [
+  { id: dotPatternId("none", false), alpha: LAND_DOT_ALPHA },
+  ...TIER_DOT_ALPHA.flatMap((alpha, tier) => [
+    { id: dotPatternId(tier, false), alpha },
+    { id: dotPatternId(tier, true), alpha: TIER_HOVER_DOT_ALPHA[tier] },
+  ]),
+];
 
 interface CountryShape {
   d: string;
@@ -86,11 +92,10 @@ interface TipState {
 }
 
 /**
- * 图例右侧的 12px 状态示意：实心 primary 圆点 = 有节点，外环 = 最差状态。
- * 和地图上的圆点 / 外环同色，避免图例与数据各说各话。
+ * 图例右侧的 12px 状态示意：实心小圆点 = 有节点，颜色 = 最差状态。
+ * 和地图上的标记同色，避免图例与数据各说各话。
  */
 function StatusLegendGlyph({ status }: { status: WorldNodeStatus }) {
-  const ring = STATUS_RING_STROKE[status];
   return (
     <svg
       width="12"
@@ -100,22 +105,12 @@ function StatusLegendGlyph({ status }: { status: WorldNodeStatus }) {
       data-world-map-legend-glyph={status}
       className="shrink-0"
     >
-      {ring ? (
-        <circle
-          cx="6"
-          cy="6"
-          r={4.6}
-          fill="none"
-          strokeWidth={1.2}
-          className={ring}
-        />
-      ) : null}
       <circle
         cx="6"
         cy="6"
-        r={2.4}
-        className="fill-primary stroke-card"
-        strokeWidth={1.4}
+        r="2.6"
+        fill={STATUS_DOT_FILL[status]}
+        data-world-map-legend-glyph-dot={status}
       />
     </svg>
   );
@@ -126,11 +121,17 @@ function StatusLegendGlyph({ status }: { status: WorldNodeStatus }) {
  *
  * 数据完全来自已缓存的 `useServers`（国家代码 + 状态），不额外请求接口；
  * SVG 路径与每个国家的质心由 `web/scripts/build-world-map.mjs` 在构建期生成。
- * 国家统计走 `worldNodeStats` 纯函数，组件只负责配色、圆点、tooltip 与跳转。
+ * 国家统计走 `worldNodeStats` 纯函数，组件只负责点阵、标记、tooltip 与跳转。
  *
- * 小地区（HK / SG / MO）的陆地轮廓可能只有一两个像素，所以圆点半径按屏幕
+ * 绘制层与探针页点阵地球统一：
+ * - 陆地是 `<pattern>` 小圆点（3px 间距、0.8px 半径、--globe-dot 低透明度），
+ *   海洋留白；节点数四档只调透明度，hover / focus 换成更深一档 pattern。
+ * - 节点标记只表示最差状态：在线小蓝实心点，离线 / 异常红点，没有状态外环。
+ *
+ * 小地区（HK / SG / MO）的陆地轮廓可能只有一两个像素，所以标记半径按屏幕
  * 像素固定为 3–6px：用 ResizeObserver 量出 SVG 的实际宽度，再把像素半径
- * 换算回 viewBox 单位，390 下也不会缩成看不见的点。
+ * 换算回 viewBox 单位，390 下也不会缩成看不见的点。点阵间距同理按屏幕像素
+ * 固定，缩放时不会糊成实心块。
  */
 export default function WorldNodeMap({
   selectedIds,
@@ -192,6 +193,9 @@ export default function WorldNodeMap({
 
   /** 屏幕 px → viewBox 单位；首帧宽度未知时先按 1 处理，量到后立即校正。 */
   const scale = mapWidth > 0 ? mapWidth / VIEW_WIDTH : 1;
+  /** 点阵也按屏幕像素定义：3px 间距 / 0.8px 半径在 390 与 1440 下一致。 */
+  const dotSpacing = DOT_SPACING_PX / scale;
+  const dotRadius = DOT_RADIUS_PX / scale;
 
   /**
    * 390 下欧洲的 N 标签会挤在一起（DE / FR 质心只差几个屏幕像素）。
@@ -209,10 +213,7 @@ export default function WorldNodeMap({
     for (const stat of labeled) {
       const [centroidX, centroidY] = COUNTRIES[stat.country].c;
       const radius = worldNodeMarkerRadius(stat.tier);
-      const gap = STATUS_RING_STROKE[stat.worst]
-        ? MARKER_RING_LABEL_GAP_PX
-        : MARKER_GAP_PX;
-      const x = centroidX * scale + radius + gap;
+      const x = centroidX * scale + radius + MARKER_GAP_PX;
       let offset = 0;
       while (
         placed.some(
@@ -340,6 +341,31 @@ export default function WorldNodeMap({
             aria-label={t("overview.serverHealth.mapAria")}
             data-world-map-svg
           >
+            {/* 陆地只由 pattern 填充，没有实心色块；海洋 = 卡片底色留白。 */}
+            <defs>
+              {DOT_PATTERNS.map((pattern) => (
+                <pattern
+                  key={pattern.id}
+                  id={pattern.id}
+                  width={dotSpacing}
+                  height={dotSpacing}
+                  patternUnits="userSpaceOnUse"
+                  data-world-map-dot-pattern={pattern.id}
+                  data-world-map-dot-alpha={pattern.alpha}
+                >
+                  <circle
+                    cx={dotSpacing / 2}
+                    cy={dotSpacing / 2}
+                    r={dotRadius}
+                    fill={DOT_COLOR}
+                    // 亮色主题把同一组透明度整体加浓；暗色 strength = 1。
+                    style={{
+                      fillOpacity: `calc(${pattern.alpha} * var(--world-map-dot-strength, 1))`,
+                    }}
+                  />
+                </pattern>
+              ))}
+            </defs>
             {Object.entries(COUNTRIES).map(([country, shape]) => {
               const stat = byCountry.get(country);
               if (!stat) {
@@ -350,9 +376,9 @@ export default function WorldNodeMap({
                     fillRule="evenodd"
                     data-country={country}
                     data-tier="none"
-                    // 海洋就是卡片底；无节点陆地用 muted-foreground/20，
-                    // 在亮 / 暗两种卡片上都能看出轮廓（见截图 report）。
-                    className="fill-muted-foreground/20 stroke-card"
+                    fill={`url(#${dotPatternId("none", false)})`}
+                    data-world-map-dot-pattern={dotPatternId("none", false)}
+                    className="stroke-muted-foreground/15"
                     strokeWidth={0.5}
                     vectorEffect="non-scaling-stroke"
                   />
@@ -361,11 +387,12 @@ export default function WorldNodeMap({
               const active = hovered === country || focused === country;
               const radius = worldNodeMarkerRadius(stat.tier) / scale;
               const [centroidX, centroidY] = shape.c;
-              const ringClass = STATUS_RING_STROKE[stat.worst];
-              const labelGap = ringClass
-                ? MARKER_RING_LABEL_GAP_PX
-                : MARKER_GAP_PX;
-              const labelX = centroidX + radius + labelGap / scale;
+              const markerFill = STATUS_DOT_FILL[stat.worst];
+              const patternId = dotPatternId(stat.tier, active);
+              const dotAlpha = active
+                ? TIER_HOVER_DOT_ALPHA[stat.tier]
+                : TIER_DOT_ALPHA[stat.tier];
+              const labelX = centroidX + radius + MARKER_GAP_PX / scale;
               const labelY =
                 centroidY + (labelOffsets.get(country) ?? 0) / scale;
               const labelFontSize = MARKER_LABEL_PX / scale;
@@ -405,36 +432,33 @@ export default function WorldNodeMap({
                       offline: stat.offline,
                       abnormal: stat.abnormal,
                     })}
+                    fill={`url(#${patternId})`}
+                    data-world-map-dot-pattern={patternId}
+                    data-world-map-dot-alpha={dotAlpha}
                     className={cn(
-                      "cursor-pointer outline-none transition-colors duration-150",
-                      active ? TIER_HOVER_FILL[stat.tier] : TIER_FILL[stat.tier],
-                      active ? "stroke-primary" : "stroke-primary/40",
+                      "cursor-pointer outline-none",
+                      active ? "stroke-primary/60" : "stroke-muted-foreground/25",
                     )}
-                    strokeWidth={active ? 1.5 : 0.5}
+                    strokeWidth={active ? 1 : 0.5}
                     vectorEffect="non-scaling-stroke"
                     onKeyDown={(event) => onCountryKeyDown(event, country)}
                     onFocus={(event) => onCountryFocus(event, country)}
                     onBlur={onCountryBlur}
                   />
-                  <g data-world-map-marker={country} aria-hidden="true">
-                    {/* 圆点只表示「这里有节点」，状态全部交给外环。 */}
-                    {ringClass ? (
-                      <circle
-                        data-world-map-ring={stat.worst}
-                        cx={centroidX}
-                        cy={centroidY}
-                        r={radius + STATUS_RING_OFFSET_PX / scale}
-                        className={cn("fill-none", ringClass)}
-                        strokeWidth={STATUS_RING_STROKE_PX}
-                        vectorEffect="non-scaling-stroke"
-                      />
-                    ) : null}
+                  <g
+                    data-world-map-marker={country}
+                    data-world-map-status={stat.worst}
+                    aria-hidden="true"
+                  >
+                    {/* 小圆点 = 这里有节点；颜色 = 最差状态（在线蓝 / 离线红）。 */}
                     <circle
                       data-world-map-dot
+                      data-world-map-dot-status={stat.worst}
                       cx={centroidX}
                       cy={centroidY}
                       r={radius}
-                      className="fill-primary stroke-card"
+                      fill={markerFill}
+                      className="stroke-card"
                       strokeWidth={MARKER_STROKE_PX}
                       vectorEffect="non-scaling-stroke"
                     />
@@ -442,13 +466,7 @@ export default function WorldNodeMap({
                       <circle
                         cx={centroidX}
                         cy={centroidY}
-                        r={
-                          radius +
-                          (ringClass
-                            ? MARKER_RING_FOCUS_GAP_PX
-                            : MARKER_FOCUS_GAP_PX) /
-                            scale
-                        }
+                        r={radius + MARKER_FOCUS_GAP_PX / scale}
                         className="fill-none stroke-focus-ring"
                         strokeWidth={2}
                         vectorEffect="non-scaling-stroke"
@@ -460,7 +478,8 @@ export default function WorldNodeMap({
                         x={labelX}
                         y={labelY}
                         fontSize={labelFontSize}
-                        className="fill-primary font-medium"
+                        fill={markerFill}
+                        className="font-medium"
                         stroke="var(--card)"
                         strokeWidth={labelStrokeWidth}
                         paintOrder="stroke"
@@ -514,7 +533,7 @@ export default function WorldNodeMap({
           data-world-map-legend
           className="mt-2 flex flex-wrap items-center justify-end gap-x-3 gap-y-1.5 text-xs text-muted-foreground"
         >
-          {/* 左段：档位只表示节点数，颜色 = 台数。 */}
+          {/* 左段：档位只表示节点数，色块本身也是点阵（不是实心填充）。 */}
           <span
             data-world-map-legend-tiers
             className="inline-flex flex-wrap items-center gap-x-2.5 gap-y-1.5"
@@ -533,7 +552,14 @@ export default function WorldNodeMap({
               >
                 <span
                   aria-hidden="true"
-                  className={cn("size-2.5 rounded-[2px]", TIER_BG[tier])}
+                  data-world-map-legend-tier-dots={tier}
+                  data-world-map-legend-dot-alpha={TIER_DOT_ALPHA[tier]}
+                  className="size-2.5 rounded-[2px]"
+                  style={{
+                    backgroundImage: `radial-gradient(circle, ${DOT_COLOR} ${DOT_RADIUS_PX}px, transparent ${DOT_RADIUS_PX + 0.15}px)`,
+                    backgroundSize: `${DOT_SPACING_PX}px ${DOT_SPACING_PX}px`,
+                    opacity: `calc(${TIER_DOT_ALPHA[tier]} * var(--world-map-dot-strength, 1))`,
+                  }}
                 />
                 {t("overview.serverHealth.mapLegendTier", { range })}
               </span>
@@ -543,7 +569,7 @@ export default function WorldNodeMap({
             aria-hidden="true"
             className="hidden h-3 w-px shrink-0 bg-border sm:inline-block"
           />
-          {/* 右段：实心圆点 = 有节点，外环 = 最差状态；在线无外环。 */}
+          {/* 右段：实心小圆点 = 有节点，颜色 = 最差状态。 */}
           <span
             data-world-map-legend-status
             className="inline-flex flex-wrap items-center gap-x-3 gap-y-1.5"

@@ -21,6 +21,7 @@ const map = read("components/overview/WorldNodeMap.tsx");
 const health = read("components/overview/ServerHealthView.tsx");
 const servers = read("pages/Servers.tsx");
 const country = read("lib/country.ts");
+const css = read("index.css");
 const zh = read("i18n/zh-CN.ts");
 const en = read("i18n/en.ts");
 
@@ -65,66 +66,101 @@ test("投影不变、裁到 lat +78°..-56°，地图宽度拉满卡片", () => 
   assert.ok(!map.includes("mx-auto"), "map must not be centred at 840px");
 });
 
-test("层次：海洋透明、无节点 muted-foreground/20、四档 20/35/55/80 + primary/40 描边", () => {
-  assert.match(map, /fill-muted-foreground\/20/);
-  for (const tier of [
+test("层次：海洋透明、国家用 3px 点阵 pattern，不再有实心填充", () => {
+  for (const solid of [
     "fill-primary/20",
     "fill-primary/35",
     "fill-primary/55",
     "fill-primary/80",
+    "fill-muted-foreground/20",
+    "TIER_FILL",
+    "TIER_HOVER_FILL",
+    "TIER_BG",
   ]) {
-    assert.ok(map.includes(tier), `missing tier fill ${tier}`);
+    assert.ok(!map.includes(solid), `map must not keep solid fill ${solid}`);
   }
-  assert.match(map, /stroke-primary\/40/);
-  // 国家面只走 primary；红 / 黄只出现在圆点外环（见「状态用外环表达」）。
-  assert.match(map, /active \? "stroke-primary" : "stroke-primary\/40"/);
+  // 点阵参数：3px 间距 / 0.8px 半径 / 探针地球同款中性色。
+  assert.match(map, /DOT_SPACING_PX = 3/);
+  assert.match(map, /DOT_RADIUS_PX = 0\.8/);
+  assert.match(map, /const DOT_COLOR = "var\(--globe-dot\)"/);
+  assert.match(map, /LAND_DOT_ALPHA = 0\.18/);
+  assert.match(map, /TIER_DOT_ALPHA = \[0\.3, 0\.42, 0\.56, 0\.72\]/);
+  // SVG <pattern> 是真实绘制层，且按用户坐标铺满国家路径。
+  assert.match(map, /<pattern/);
+  assert.match(map, /patternUnits="userSpaceOnUse"/);
+  assert.match(map, /id=\{pattern\.id\}/);
+  assert.match(map, /width=\{dotSpacing\}/);
+  assert.match(map, /height=\{dotSpacing\}/);
+  assert.match(
+    map,
+    /fillOpacity: `calc\(\$\{pattern\.alpha\} \* var\(--world-map-dot-strength, 1\)\)`/,
+  );
+  assert.match(
+    map,
+    /opacity: `calc\(\$\{TIER_DOT_ALPHA\[tier\]\} \* var\(--world-map-dot-strength, 1\)\)`/,
+  );
+  assert.match(map, /fill=\{`url\(#\$\{dotPatternId\("none", false\)\}\)`\}/);
+  assert.match(map, /data-world-map-dot-pattern/);
+  assert.match(map, /data-world-map-dot-alpha/);
+  // 无节点陆地也走点阵，只保留极淡边界。
   assert.match(map, /data-tier="none"/);
+  assert.match(map, /stroke-muted-foreground\/15/);
+  assert.match(map, /stroke-muted-foreground\/25/);
   assert.match(map, /data-worst=/);
 });
 
-test("状态用外环表达：离线 destructive、异常 warning、在线无环", () => {
-  assert.match(
-    map,
-    /const STATUS_RING_STROKE = \{[\s\S]*?online: null,[\s\S]*?offline: "stroke-destructive",[\s\S]*?abnormal: "stroke-warning"/,
-  );
-  // 外环只在 offline / abnormal 时渲染，online 的 ringClass 为 null。
-  assert.match(map, /ringClass \? \(/);
-  assert.match(map, /data-world-map-ring=\{stat\.worst\}/);
-  assert.match(map, /r=\{radius \+ STATUS_RING_OFFSET_PX \/ scale\}/);
-  assert.match(map, /STATUS_RING_OFFSET_PX = 2\.5/);
-  assert.match(map, /STATUS_RING_STROKE_PX = 2/);
-  assert.match(map, /strokeWidth=\{STATUS_RING_STROKE_PX\}/);
-  assert.match(map, /className=\{cn\("fill-none", ringClass\)\}/);
-  // 聚焦环给状态环让位，但键盘反馈本身不变。
-  assert.match(map, /MARKER_RING_FOCUS_GAP_PX/);
+test("点阵强度分主题：暗色浅色点 1×、亮色 #64748B 1.3×（不是反色）", () => {
+  assert.match(css, /--world-map-dot-strength: 1;/);
+  assert.match(css, /--world-map-dot-strength: 1\.3;/);
+  // 亮色仍复用探针地球的 slate 点色。
+  assert.match(css, /--globe-dot: #64748b/);
+  assert.match(css, /--globe-dot: #94a3b8/);
 });
 
-test("节点标记：质心圆点按档位 3/4/5/6px，圆点始终 primary、状态只靠外环", () => {
+test("节点标记：在线蓝实心点、离线/异常红点，去掉状态外环", () => {
+  assert.match(
+    map,
+    /const STATUS_DOT_FILL = \{[\s\S]*?online: "var\(--globe-marker-online\)",[\s\S]*?offline: "var\(--globe-offline\)",[\s\S]*?abnormal: "var\(--globe-offline\)"/,
+  );
+  // 标记颜色只取最差状态，不再画外环。
+  assert.match(map, /const markerFill = STATUS_DOT_FILL\[stat\.worst\]/);
+  assert.match(map, /fill=\{markerFill\}/);
+  assert.ok(!map.includes("data-world-map-ring"), "status ring must be removed");
+  assert.ok(!map.includes("STATUS_RING_STROKE"), "ring stroke map must be removed");
+  assert.ok(!map.includes("STATUS_RING_OFFSET_PX"), "ring offset must be removed");
+  assert.ok(!map.includes("stroke-destructive"), "offline must not use a red ring");
+  assert.ok(!map.includes("stroke-warning"), "abnormal must not use a warning ring");
+});
+
+test("节点标记：质心圆点按档位 3/4/5/6px、颜色随状态、保留 N 标签", () => {
   assert.match(map, /worldNodeMarkerRadius\(stat\.tier\)/);
   // 质心来自 JSON 的 `c: [x, y]`，组件必须同步读取。
   assert.match(map, /const \[centroidX, centroidY\] = shape\.c/);
   assert.match(map, /data-world-map-marker=\{country\}/);
+  assert.match(map, /data-world-map-status=\{stat\.worst\}/);
+  assert.match(map, /data-world-map-dot-status=\{stat\.worst\}/);
   assert.match(map, /data-world-map-dot/);
   assert.match(map, /data-world-map-count/);
   assert.match(map, /stat\.total >= 2/);
-  // 圆点永远用主题主色，不再按最差状态换色。
-  assert.match(map, /className="fill-primary stroke-card"/);
-  assert.ok(!map.includes("fill-destructive"), "dot must not use destructive fill");
-  assert.ok(!map.includes("fill-warning"), "dot must not use warning fill");
-  // 圆点用 2px 卡片底色描边形成「挖空」感。
-  assert.match(map, /MARKER_STROKE_PX = 2/);
-  assert.match(map, /stroke-card/);
+  // 小圆点用 1px 卡片底色描边，保持「实心点」观感。
+  assert.match(map, /MARKER_STROKE_PX = 1/);
+  assert.match(map, /className="stroke-card"/);
   assert.match(map, /MARKER_LABEL_PX = 12/);
-  // N 标签也回到主色（2px 卡片色描边保证可读）。
-  assert.match(map, /className="fill-primary font-medium"/);
+  // N 标签与标记同色（2px 卡片色描边保证可读）。
+  assert.match(map, /fill=\{markerFill\}[\s\S]{0,80}className="font-medium"/);
   // 半径按屏幕像素固定，390 下用 ResizeObserver 换算回 viewBox 单位。
   assert.match(map, /ResizeObserver/);
   assert.match(map, /mapWidth \/ VIEW_WIDTH/);
 });
 
-test("hover / 键盘聚焦：fill 提亮一档 + 1.5px primary 描边 + focus ring", () => {
-  assert.match(map, /TIER_HOVER_FILL/);
-  assert.match(map, /strokeWidth=\{active \? 1\.5 : 0\.5\}/);
+test("hover / 键盘聚焦：换更深一档点阵 pattern + 1px primary 描边 + focus ring", () => {
+  assert.match(map, /const patternId = dotPatternId\(stat\.tier, active\)/);
+  assert.match(
+    map,
+    /const dotAlpha = active\s*\? TIER_HOVER_DOT_ALPHA\[stat\.tier\]\s*: TIER_DOT_ALPHA\[stat\.tier\]/,
+  );
+  assert.match(map, /TIER_HOVER_DOT_ALPHA = \[0\.46, 0\.58, 0\.72, 0\.86\]/);
+  assert.match(map, /strokeWidth=\{active \? 1 : 0\.5\}/);
   assert.match(map, /data-world-map-focus-ring/);
   assert.match(map, /stroke-focus-ring/);
   assert.match(map, /onMouseEnter/);
@@ -162,7 +198,7 @@ test("tooltip 显示本地化国家名 + 台数 + 状态 + 前 3 节点", () => 
   assert.match(map, /onFocus/);
 });
 
-test("图例拆成两段：节点数四档 + 圆点/外环状态语义，12px", () => {
+test("图例拆成两段：节点数四档点阵 + 状态圆点，12px", () => {
   assert.match(map, /data-world-map-legend/);
   assert.match(map, /justify-end/);
   assert.match(map, /text-xs/);
@@ -172,7 +208,11 @@ test("图例拆成两段：节点数四档 + 圆点/外环状态语义，12px", 
   assert.match(map, /data-world-map-legend-tiers-title/);
   assert.match(map, /mapLegendTiersTitle/);
   assert.match(map, /data-world-map-legend-tier=\{tier\}/);
-  // 右段：12px 圆点 + 外环示意在线 / 离线 / 异常。
+  // 图例色块本身也是点阵，不能退回实心色块。
+  assert.match(map, /data-world-map-legend-tier-dots=\{tier\}/);
+  assert.match(map, /radial-gradient\(circle, \$\{DOT_COLOR\}/);
+  assert.match(map, /data-world-map-legend-dot-alpha=\{TIER_DOT_ALPHA\[tier\]\}/);
+  // 右段：12px 圆点示意在线 / 离线 / 异常。
   assert.match(map, /data-world-map-legend-status/);
   assert.match(map, /data-world-map-legend-online/);
   assert.match(map, /data-world-map-legend-offline/);

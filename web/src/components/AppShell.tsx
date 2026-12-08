@@ -76,7 +76,8 @@ import {
 } from "@/lib/shellLayout";
 import { useTheme } from "@/lib/useTheme";
 import type { ThemeMode } from "@/lib/theme";
-import { useHealth, useLogout, usePanelName } from "@/lib/queries";
+import { pendingOrderBadge } from "@/lib/navBadge";
+import { useHealth, useLogout, useOrders, usePanelName } from "@/lib/queries";
 
 type NavItem = {
   to: string;
@@ -193,16 +194,25 @@ function NavEntry({
   item,
   pathname,
   collapsed,
+  badgeCount = 0,
   onNavigate,
 }: {
   item: NavItem;
   pathname: string;
   collapsed: boolean;
+  /** 侧栏计数；0 不渲染角标，也不占用文字宽度。 */
+  badgeCount?: number;
   onNavigate?: () => void;
 }) {
   const { t } = useI18n();
   const Icon = item.icon;
   const active = isItemActive(item, pathname);
+  const label = t(item.labelKey);
+  const badge = pendingOrderBadge(badgeCount);
+  // 角标是装饰性的，数量必须进链接的可读名称；折叠态本来就要靠 aria-label。
+  const badgeLabel =
+    badge === null ? null : t("nav.pendingOrdersAria", { n: badgeCount });
+  const accessibleLabel = badgeLabel ?? (collapsed ? label : undefined);
 
   return (
     <NavLink
@@ -211,8 +221,8 @@ function NavEntry({
       onClick={onNavigate}
       aria-current={active ? "page" : undefined}
       // 折叠后只剩图标：显式 aria-label + title，读屏与鼠标悬停都能拿到名称。
-      aria-label={collapsed ? t(item.labelKey) : undefined}
-      title={collapsed ? t(item.labelKey) : undefined}
+      aria-label={accessibleLabel}
+      title={accessibleLabel}
       className={cn(
         "relative flex h-8 items-center gap-2 rounded-md px-2.5 text-[13px] transition-colors duration-150",
         item.sub && "ml-3 h-7 pl-2 text-xs",
@@ -225,7 +235,21 @@ function NavEntry({
       )}
     >
       <Icon className={item.sub ? "icon-sm" : "icon-md"} />
-      {collapsed ? <span className="sr-only">{t(item.labelKey)}</span> : t(item.labelKey)}
+      {collapsed ? <span className="sr-only">{label}</span> : label}
+      {badge === null ? null : (
+        <span
+          data-slot="nav-pending-badge"
+          data-count={badgeCount}
+          aria-hidden="true"
+          className={cn(
+            // 11px 是侧栏最小字阶；primary 计数不引入新色相。
+            "grid h-4 min-w-4 shrink-0 place-items-center rounded-full bg-primary/10 px-1 text-[11px] leading-none font-medium text-primary tabular-nums",
+            collapsed ? "absolute top-0.5 right-0.5" : "ml-auto",
+          )}
+        >
+          {badge}
+        </span>
+      )}
     </NavLink>
   );
 }
@@ -265,6 +289,7 @@ function SidebarBody({
   pathname,
   versionLabel,
   isAdmin,
+  pendingOrderCount,
   onNavigate,
 }: {
   collapsed: boolean;
@@ -275,6 +300,8 @@ function SidebarBody({
   versionLabel: string;
   /** 版本更新入口只给管理员；普通用户只看到版本号文本。 */
   isAdmin: boolean;
+  /** 「订单」入口的待确认数量；0 = 不渲染角标。 */
+  pendingOrderCount: number;
   onNavigate?: () => void;
 }) {
   const { t } = useI18n();
@@ -341,6 +368,7 @@ function SidebarBody({
                     item={item}
                     pathname={pathname}
                     collapsed={collapsed}
+                    badgeCount={item.to === "/orders" ? pendingOrderCount : 0}
                     onNavigate={onNavigate}
                   />
                 ))}
@@ -423,8 +451,17 @@ export default function AppShell({ user }: { user: SessionUser }) {
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
-  const navGroups = user.role === "admin" ? adminNavGroups : userNavGroups;
-  const homePath = user.role === "admin" ? "/" : "/me";
+  const isAdmin = user.role === "admin";
+  // 「订单」待确认角标：与订单页共用 `["orders", "pending"]` 缓存，每 60 秒
+  // 刷新一次；普通用户没有订单入口，不请求，避免登录后就打一个 403。
+  const pendingOrders = useOrders("pending", {
+    enabled: isAdmin,
+    refetchInterval: 60_000,
+  });
+  const pendingOrderCount = pendingOrders.data?.length ?? 0;
+
+  const navGroups = isAdmin ? adminNavGroups : userNavGroups;
+  const homePath = isAdmin ? "/" : "/me";
   const allNav = navGroups.flatMap((group) => group.items);
   // `/me` 下的四个分页共用「我的」入口；面包屑的第二级显示具体分页。
   // 管理员侧栏不加入口，但 `/me/*` 仍然可访问，不能因此回落到「概览」。
@@ -517,7 +554,8 @@ export default function AppShell({ user }: { user: SessionUser }) {
           navGroups={navGroups}
           pathname={pathname}
           versionLabel={versionLabel}
-          isAdmin={user.role === "admin"}
+          isAdmin={isAdmin}
+          pendingOrderCount={pendingOrderCount}
         />
       </aside>
 
@@ -536,7 +574,8 @@ export default function AppShell({ user }: { user: SessionUser }) {
             navGroups={navGroups}
             pathname={pathname}
             versionLabel={versionLabel}
-            isAdmin={user.role === "admin"}
+            isAdmin={isAdmin}
+            pendingOrderCount={pendingOrderCount}
             onNavigate={() => setMobileNavOpen(false)}
           />
           {/* 触屏没有 Escape，也不一定知道点遮罩能关：给一个显式关闭按钮。 */}

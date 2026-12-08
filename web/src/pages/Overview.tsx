@@ -3,16 +3,18 @@ import { Link } from "react-router-dom";
 import type { LucideIcon } from "lucide-react";
 import {
   ActivityIcon,
+  ArrowRightIcon,
   PlusIcon,
   RefreshCwIcon,
   ServerIcon,
+  TerminalIcon,
   TriangleAlertIcon,
   UsersIcon,
   WaypointsIcon,
 } from "lucide-react";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import {
-  EmptyState,
+  CopyButton,
   ListError,
   PageHeader,
   SkeletonCard,
@@ -22,9 +24,19 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import OverviewInsight from "@/components/overview/OverviewInsight";
 import { useOverviewScope } from "@/components/overview/useOverviewScope";
-import { useOverview, useOverviewStats, useTraffic } from "@/lib/queries";
+import {
+  useOverview,
+  useOverviewStats,
+  useSettings,
+  useTraffic,
+} from "@/lib/queries";
 import { errorText } from "@/lib/errors";
 import { formatBytes } from "@/lib/format";
+import {
+  agentInstallPreview,
+  EXAMPLE_PLACEHOLDER_BASE,
+  resolvePublicBase,
+} from "@/lib/publicBase";
 import {
   formatUpdatedClock,
   forwardChainsKpiLink,
@@ -226,27 +238,153 @@ function OverviewError({
   );
 }
 
-function EmptyOverview() {
+/**
+ * 首次接入的一步。
+ *
+ * 三张卡共用同一套编号 / 图标 / 标题层级；内容区由调用方填写，
+ * 让第 2 步的安装命令可以占满整行而不被固定模板裁掉。
+ */
+function OnboardingStepCard({
+  index,
+  icon: Icon,
+  title,
+  children,
+}: {
+  index: 1 | 2 | 3;
+  icon: LucideIcon;
+  title: string;
+  children: ReactNode;
+}) {
   return (
-    <Card>
-      <CardContent>
-        <EmptyState
-          tone="primary"
-          icon={ServerIcon}
-          title={t("overview.emptyTitle")}
-          description={t("overview.emptyDesc")}
-          className="py-16"
-          action={
-            <Button asChild>
-              <Link to="/servers">
-                <PlusIcon className="icon-md" />
-                {t("overview.emptyAction")}
-              </Link>
-            </Button>
-          }
-        />
-      </CardContent>
-    </Card>
+    <li className="min-w-0">
+      <Card
+        size="sm"
+        data-slot="overview-onboarding-step"
+        data-step={index}
+        className="h-full gap-0"
+      >
+        <CardContent className="flex h-full min-w-0 flex-col gap-3 p-4">
+          <div className="flex min-w-0 items-center gap-2">
+            <span
+              data-slot="overview-onboarding-step-number"
+              className="grid size-6 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-medium text-primary tabular-nums"
+            >
+              {index}
+            </span>
+            <h3 className="min-w-0 text-[13px] font-medium">{title}</h3>
+            <Icon
+              aria-hidden="true"
+              className="ml-auto icon-sm shrink-0 text-muted-foreground"
+            />
+          </div>
+          {children}
+        </CardContent>
+      </Card>
+    </li>
+  );
+}
+
+/**
+ * 新装系统（0 台服务器 / 列表为空）的三步接入引导。
+ *
+ * KPI 在这种状态下全是 `—`，没有信息量；这里只回答「下一步做什么」：
+ * 添加服务器 → 复制安装命令 → 等待首次心跳。安装地址与后端同源：
+ * Agent 对外地址优先，未配置时回退当前访问地址；没有 token 时展示
+ * 带 `<token>` 占位符的模板，并明确说明创建服务器后才拿到真实值。
+ */
+function OnboardingGuide() {
+  const settings = useSettings();
+  const publicBase = resolvePublicBase(
+    settings.data?.agent_base_url,
+    settings.data?.subscription_base_url,
+    "agent",
+    typeof window === "undefined"
+      ? EXAMPLE_PLACEHOLDER_BASE
+      : window.location.origin,
+  );
+  const installUrl = agentInstallPreview(publicBase);
+
+  return (
+    <section
+      data-slot="overview-onboarding"
+      aria-labelledby="overview-onboarding-title"
+      className="space-y-3"
+    >
+      <h2 id="overview-onboarding-title" className="text-sm font-medium">
+        {t("overview.onboarding.title")}
+      </h2>
+      <ol className="grid min-w-0 gap-3 md:grid-cols-3">
+        <OnboardingStepCard
+          index={1}
+          icon={PlusIcon}
+          title={t("overview.onboarding.add.title")}
+        >
+          <p className="text-[13px] leading-relaxed text-muted-foreground">
+            {t("overview.onboarding.add.desc")}
+          </p>
+          <Button asChild size="sm" className="mt-auto self-start">
+            <Link to="/servers" data-slot="overview-onboarding-add-link">
+              <PlusIcon className="icon-sm" aria-hidden="true" />
+              {t("overview.onboarding.add.action")}
+            </Link>
+          </Button>
+        </OnboardingStepCard>
+
+        <OnboardingStepCard
+          index={2}
+          icon={TerminalIcon}
+          title={t("overview.onboarding.install.title")}
+        >
+          <p className="text-[13px] leading-relaxed text-muted-foreground">
+            {t("overview.onboarding.install.desc")}
+          </p>
+          <div
+            data-slot="overview-onboarding-install"
+            className="flex min-w-0 items-start gap-2 rounded-md border border-border bg-muted/40 p-2"
+          >
+            <code
+              data-slot="overview-onboarding-install-url"
+              className="min-w-0 flex-1 break-words font-mono text-xs leading-relaxed text-muted-foreground"
+              title={installUrl}
+            >
+              {installUrl}
+            </code>
+            <CopyButton
+              value={installUrl}
+              label={t("overview.onboarding.install.copyLabel")}
+              className="shrink-0"
+            />
+          </div>
+          <p
+            data-slot="overview-onboarding-token-note"
+            className="text-xs leading-relaxed text-muted-foreground"
+          >
+            {t("overview.onboarding.install.tokenNote")}
+          </p>
+        </OnboardingStepCard>
+
+        <OnboardingStepCard
+          index={3}
+          icon={ActivityIcon}
+          title={t("overview.onboarding.online.title")}
+        >
+          <p className="text-[13px] leading-relaxed text-muted-foreground">
+            {t("overview.onboarding.online.desc")}
+          </p>
+          <Button
+            asChild
+            variant="outline"
+            size="sm"
+            className="mt-auto self-start"
+          >
+            <Link to="/servers" data-slot="overview-onboarding-servers-link">
+              {t("overview.onboarding.online.action")}
+              <ArrowRightIcon className="icon-sm" aria-hidden="true" />
+            </Link>
+          </Button>
+        </OnboardingStepCard>
+      </ol>
+    </section>
   );
 }
 
@@ -363,8 +501,11 @@ export default function OverviewPage() {
       : t("overview.monthTrafficHint", {
           value: formatBytes(monthBytes ?? 0),
         });
-  // 新装系统最先要做的动作是加服务器；即使已经有管理员账号也走这个空态。
-  const isNewInstall = stats !== undefined && stats.servers.total === 0;
+  // 新装系统最先要做的动作是加服务器：主控统计为 0，或服务器列表为空
+  // （例如统计与列表短暂不一致）都走同一套接入引导，不显示全 `—` 的 KPI。
+  const isNewInstall =
+    stats !== undefined &&
+    (stats.servers.total === 0 || scope.servers.length === 0);
 
   return (
     <div className="animate-enter space-y-6">
@@ -406,7 +547,7 @@ export default function OverviewPage() {
         // 筛选范围还没算出来时先显示骨架，四个 tab 不渲染空态。
         <OverviewSkeleton />
       ) : isNewInstall ? (
-        <EmptyOverview />
+        <OnboardingGuide />
       ) : stats ? (
         <>
           {unknownServerIds.length > 0 ? (

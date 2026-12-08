@@ -2820,12 +2820,20 @@ export function useUpdatePackageStore() {
 }
 
 /** 管理端订单列表；`status = ""` 表示全部。 */
-export function useOrders(status: OrderStatusKind | "" = "") {
+export function useOrders(
+  status: OrderStatusKind | "" = "",
+  options: { enabled?: boolean; refetchInterval?: number } = {},
+) {
   return useQuery<Order[]>({
     queryKey: queryKeys.orders(status),
     queryFn: async () =>
       (await api.orders(status ? { status } : {})).items,
+    enabled: options.enabled ?? true,
     staleTime: 5_000,
+    // 侧栏「待确认」角标复用这份缓存：同一 key 下每 60 秒刷新一次，
+    // 不额外打接口；其它订单页调用不传 interval，保持原来的按需刷新。
+    refetchInterval: options.refetchInterval ?? false,
+    refetchIntervalInBackground: false,
   });
 }
 

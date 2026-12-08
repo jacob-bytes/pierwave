@@ -165,6 +165,7 @@ const en = {
     subscriptions: "Subscriptions",
     packages: "Packages",
     orders: "Orders",
+    pendingOrdersAria: "Orders, {n} awaiting confirmation",
     chains: "Forward chains",
     chainTemplates: "Chain templates",
     nodes: "Nodes",
@@ -535,6 +536,26 @@ const en = {
     alertsAllTitle: "All pending items",
     title: "Overview",
     subtitle: "Live status of the controller, servers and subscriptions.",
+    onboarding: {
+      title: "Connect your first server",
+      add: {
+        title: "Add a server",
+        desc: "Enter a name and address.",
+        action: "Add a server",
+      },
+      install: {
+        title: "Copy the install command",
+        desc: "Run it as root on the server.",
+        copyLabel: "install command",
+        tokenNote:
+          "The token is created with the server; replace <token> with the real value after copying.",
+      },
+      online: {
+        title: "Wait for it to come online",
+        desc: "The first heartbeat usually arrives within a minute.",
+        action: "View servers",
+      },
+    },
     statsNotReady:
       "The stats API is not ready yet. Refresh once the backend is deployed.",
     statsError: "Could not load statistics. Check your network and try again.",

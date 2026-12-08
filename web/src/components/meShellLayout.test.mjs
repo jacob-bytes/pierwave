@@ -27,9 +27,13 @@ test("AppShell defaults non-admins to the collapsed sidebar on /me/*", () => {
   // 用户手动切换后写回 localStorage。
   assert.match(shell, /persistSidebarPreference\(next\)/);
   assert.match(shell, /localStorage\.setItem\(SIDEBAR_KEY/);
-  // 折叠后的图标仍有可读名称与 tooltip。
-  assert.match(shell, /aria-label=\{collapsed \? t\(item\.labelKey\) : undefined\}/);
-  assert.match(shell, /title=\{collapsed \? t\(item\.labelKey\) : undefined\}/);
+  // 折叠后的图标仍有可读名称与 tooltip；有计数角标时名称里带数量。
+  assert.match(
+    shell,
+    /const accessibleLabel = badgeLabel \?\? \(collapsed \? label : undefined\)/,
+  );
+  assert.match(shell, /aria-label=\{accessibleLabel\}/);
+  assert.match(shell, /title=\{accessibleLabel\}/);
   // 移动端抽屉仍按展开态渲染，不受桌面折叠影响。
   assert.match(shell, /<Sheet open=\{mobileNavOpen\}/);
   assert.match(shell, /collapsed=\{false\}/);

@@ -1,0 +1,637 @@
+{
+  "base": "http://127.0.0.1:57463",
+  "dist": "web/dist",
+  "generatedAt": "2026-12-07T23:56:51.529Z",
+  "screenshots": [
+    {
+      "label": "overview-empty-1440-dark",
+      "file": "web/screenshots/onboarding-flags-orders/overview-empty-1440-dark.png"
+    },
+    {
+      "label": "overview-empty-1440-light",
+      "file": "web/screenshots/onboarding-flags-orders/overview-empty-1440-light.png"
+    },
+    {
+      "label": "overview-empty-390-dark",
+      "file": "web/screenshots/onboarding-flags-orders/overview-empty-390-dark.png"
+    },
+    {
+      "label": "overview-empty-390-light",
+      "file": "web/screenshots/onboarding-flags-orders/overview-empty-390-light.png"
+    },
+    {
+      "label": "overview-servers-1440-dark",
+      "file": "web/screenshots/onboarding-flags-orders/overview-servers-1440-dark.png"
+    },
+    {
+      "label": "overview-servers-390-dark",
+      "file": "web/screenshots/onboarding-flags-orders/overview-servers-390-dark.png"
+    },
+    {
+      "label": "servers-flags-badge3-1440-dark",
+      "file": "web/screenshots/onboarding-flags-orders/servers-flags-badge3-1440-dark.png"
+    },
+    {
+      "label": "servers-flags-badge0-1440-dark",
+      "file": "web/screenshots/onboarding-flags-orders/servers-flags-badge0-1440-dark.png"
+    },
+    {
+      "label": "servers-flags-badge3-390-dark",
+      "file": "web/screenshots/onboarding-flags-orders/servers-flags-badge3-390-dark.png"
+    },
+    {
+      "label": "orders-badge-390-drawer-3-dark",
+      "file": "web/screenshots/onboarding-flags-orders/orders-badge-390-drawer-3-dark.png"
+    },
+    {
+      "label": "orders-badge-390-drawer-0-dark",
+      "file": "web/screenshots/onboarding-flags-orders/orders-badge-390-drawer-0-dark.png"
+    }
+  ],
+  "checks": [
+    {
+      "name": "overview-empty-1440-dark: exactly 3 steps",
+      "ok": true,
+      "detail": "3"
+    },
+    {
+      "name": "overview-empty-1440-dark: steps numbered 1/2/3",
+      "ok": true,
+      "detail": "1,2,3"
+    },
+    {
+      "name": "overview-empty-1440-dark: install template uses publicBase",
+      "ok": true,
+      "detail": "https://panel.example.com/api/agent/install.sh?token=<token>"
+    },
+    {
+      "name": "overview-empty-1440-dark: copy button names the install command",
+      "ok": true,
+      "detail": "复制 安装命令"
+    },
+    {
+      "name": "overview-empty-1440-dark: onboarding replaces KPI grid",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "overview-empty-1440-dark: step 1 links to /servers",
+      "ok": true,
+      "detail": "/servers"
+    },
+    {
+      "name": "overview-empty-1440-dark: step 3 links to /servers",
+      "ok": true,
+      "detail": "/servers"
+    },
+    {
+      "name": "overview-empty-1440-dark: onboarding is not an empty page",
+      "ok": true,
+      "detail": "254.140625"
+    },
+    {
+      "name": "overview-empty-1440-dark: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"mainScrollWidth\":1200,\"mainClientWidth\":1200}"
+    },
+    {
+      "name": "overview-empty-1440-dark: copy writes the install URL",
+      "ok": true,
+      "detail": "https://panel.example.com/api/agent/install.sh?token=<token>"
+    },
+    {
+      "name": "onboarding step 1 navigates to /servers",
+      "ok": true,
+      "detail": "http://127.0.0.1:57463/servers"
+    },
+    {
+      "name": "overview-empty-1440-dark: no console errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "overview-empty-1440-light: exactly 3 steps",
+      "ok": true,
+      "detail": "3"
+    },
+    {
+      "name": "overview-empty-1440-light: steps numbered 1/2/3",
+      "ok": true,
+      "detail": "1,2,3"
+    },
+    {
+      "name": "overview-empty-1440-light: install template uses publicBase",
+      "ok": true,
+      "detail": "https://panel.example.com/api/agent/install.sh?token=<token>"
+    },
+    {
+      "name": "overview-empty-1440-light: copy button names the install command",
+      "ok": true,
+      "detail": "复制 安装命令"
+    },
+    {
+      "name": "overview-empty-1440-light: onboarding replaces KPI grid",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "overview-empty-1440-light: step 1 links to /servers",
+      "ok": true,
+      "detail": "/servers"
+    },
+    {
+      "name": "overview-empty-1440-light: step 3 links to /servers",
+      "ok": true,
+      "detail": "/servers"
+    },
+    {
+      "name": "overview-empty-1440-light: onboarding is not an empty page",
+      "ok": true,
+      "detail": "254.140625"
+    },
+    {
+      "name": "overview-empty-1440-light: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"mainScrollWidth\":1200,\"mainClientWidth\":1200}"
+    },
+    {
+      "name": "overview-empty-1440-light: copy writes the install URL",
+      "ok": true,
+      "detail": "https://panel.example.com/api/agent/install.sh?token=<token>"
+    },
+    {
+      "name": "overview-empty-1440-light: no console errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "overview-empty-390-dark: exactly 3 steps",
+      "ok": true,
+      "detail": "3"
+    },
+    {
+      "name": "overview-empty-390-dark: steps numbered 1/2/3",
+      "ok": true,
+      "detail": "1,2,3"
+    },
+    {
+      "name": "overview-empty-390-dark: install template uses publicBase",
+      "ok": true,
+      "detail": "https://panel.example.com/api/agent/install.sh?token=<token>"
+    },
+    {
+      "name": "overview-empty-390-dark: copy button names the install command",
+      "ok": true,
+      "detail": "复制 安装命令"
+    },
+    {
+      "name": "overview-empty-390-dark: onboarding replaces KPI grid",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "overview-empty-390-dark: step 1 links to /servers",
+      "ok": true,
+      "detail": "/servers"
+    },
+    {
+      "name": "overview-empty-390-dark: step 3 links to /servers",
+      "ok": true,
+      "detail": "/servers"
+    },
+    {
+      "name": "overview-empty-390-dark: onboarding is not an empty page",
+      "ok": true,
+      "detail": "632.640625"
+    },
+    {
+      "name": "overview-empty-390-dark: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390}"
+    },
+    {
+      "name": "overview-empty-390-dark: copy writes the install URL",
+      "ok": true,
+      "detail": "https://panel.example.com/api/agent/install.sh?token=<token>"
+    },
+    {
+      "name": "overview-empty-390-dark: no console errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "overview-empty-390-light: exactly 3 steps",
+      "ok": true,
+      "detail": "3"
+    },
+    {
+      "name": "overview-empty-390-light: steps numbered 1/2/3",
+      "ok": true,
+      "detail": "1,2,3"
+    },
+    {
+      "name": "overview-empty-390-light: install template uses publicBase",
+      "ok": true,
+      "detail": "https://panel.example.com/api/agent/install.sh?token=<token>"
+    },
+    {
+      "name": "overview-empty-390-light: copy button names the install command",
+      "ok": true,
+      "detail": "复制 安装命令"
+    },
+    {
+      "name": "overview-empty-390-light: onboarding replaces KPI grid",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "overview-empty-390-light: step 1 links to /servers",
+      "ok": true,
+      "detail": "/servers"
+    },
+    {
+      "name": "overview-empty-390-light: step 3 links to /servers",
+      "ok": true,
+      "detail": "/servers"
+    },
+    {
+      "name": "overview-empty-390-light: onboarding is not an empty page",
+      "ok": true,
+      "detail": "632.640625"
+    },
+    {
+      "name": "overview-empty-390-light: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390}"
+    },
+    {
+      "name": "overview-empty-390-light: copy writes the install URL",
+      "ok": true,
+      "detail": "https://panel.example.com/api/agent/install.sh?token=<token>"
+    },
+    {
+      "name": "overview-empty-390-light: no console errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "overview-servers-1440-dark: 4 KPI cards remain",
+      "ok": true,
+      "detail": "4"
+    },
+    {
+      "name": "overview-servers-1440-dark: onboarding hidden with servers",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "overview-servers-1440-dark: overview views remain",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "overview-servers-1440-dark: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"mainScrollWidth\":1200,\"mainClientWidth\":1200}"
+    },
+    {
+      "name": "overview-servers-1440-dark: no console errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "overview-servers-390-dark: 4 KPI cards remain",
+      "ok": true,
+      "detail": "4"
+    },
+    {
+      "name": "overview-servers-390-dark: onboarding hidden with servers",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "overview-servers-390-dark: overview views remain",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "overview-servers-390-dark: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390}"
+    },
+    {
+      "name": "overview-servers-390-dark: no console errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "servers-flags-badge3-1440-dark: CN row shows 🇨🇳",
+      "ok": true,
+      "detail": "{\"cnFlagText\":\"🇨🇳\",\"cnFlagCountry\":\"CN\",\"cnFlagAria\":\"中国 / CN\",\"noneFlag\":false,\"flagBeforeName\":true,\"cnNameWidth\":48.828125,\"badgeText\":\"3\",\"badgeCount\":\"3\",\"ordersAria\":\"订单，3 个待确认\",\"badgeFontSize\":\"11px\",\"badgeColor\":\"oklch(0.662 0.179 264.6)\"}"
+    },
+    {
+      "name": "servers-flags-badge3-1440-dark: flag aria-label includes country",
+      "ok": true,
+      "detail": "中国 / CN"
+    },
+    {
+      "name": "servers-flags-badge3-1440-dark: no country_code → no flag",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "servers-flags-badge3-1440-dark: flag sits before the name",
+      "ok": true,
+      "detail": "{\"cnFlagText\":\"🇨🇳\",\"cnFlagCountry\":\"CN\",\"cnFlagAria\":\"中国 / CN\",\"noneFlag\":false,\"flagBeforeName\":true,\"cnNameWidth\":48.828125,\"badgeText\":\"3\",\"badgeCount\":\"3\",\"ordersAria\":\"订单，3 个待确认\",\"badgeFontSize\":\"11px\",\"badgeColor\":\"oklch(0.662 0.179 264.6)\"}"
+    },
+    {
+      "name": "servers-flags-badge3-1440-dark: name keeps usable width",
+      "ok": true,
+      "detail": "48.828125"
+    },
+    {
+      "name": "servers-flags-badge3-1440-dark: badge shows 3",
+      "ok": true,
+      "detail": "3"
+    },
+    {
+      "name": "servers-flags-badge3-1440-dark: badge 11px",
+      "ok": true,
+      "detail": "11px"
+    },
+    {
+      "name": "servers-flags-badge3-1440-dark: orders aria-label includes count",
+      "ok": true,
+      "detail": "订单，3 个待确认"
+    },
+    {
+      "name": "servers-flags-badge3-1440-dark: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"mainScrollWidth\":1200,\"mainClientWidth\":1200}"
+    },
+    {
+      "name": "servers-flags-badge3-1440-dark: no console errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "servers-flags-badge0-1440-dark: CN row shows 🇨🇳",
+      "ok": true,
+      "detail": "{\"cnFlagText\":\"🇨🇳\",\"cnFlagCountry\":\"CN\",\"cnFlagAria\":\"中国 / CN\",\"noneFlag\":false,\"flagBeforeName\":true,\"cnNameWidth\":48.828125,\"badgeText\":null,\"badgeCount\":null,\"ordersAria\":null,\"badgeFontSize\":null,\"badgeColor\":null}"
+    },
+    {
+      "name": "servers-flags-badge0-1440-dark: flag aria-label includes country",
+      "ok": true,
+      "detail": "中国 / CN"
+    },
+    {
+      "name": "servers-flags-badge0-1440-dark: no country_code → no flag",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "servers-flags-badge0-1440-dark: flag sits before the name",
+      "ok": true,
+      "detail": "{\"cnFlagText\":\"🇨🇳\",\"cnFlagCountry\":\"CN\",\"cnFlagAria\":\"中国 / CN\",\"noneFlag\":false,\"flagBeforeName\":true,\"cnNameWidth\":48.828125,\"badgeText\":null,\"badgeCount\":null,\"ordersAria\":null,\"badgeFontSize\":null,\"badgeColor\":null}"
+    },
+    {
+      "name": "servers-flags-badge0-1440-dark: name keeps usable width",
+      "ok": true,
+      "detail": "48.828125"
+    },
+    {
+      "name": "servers-flags-badge0-1440-dark: badge hidden at 0",
+      "ok": true,
+      "detail": "null"
+    },
+    {
+      "name": "servers-flags-badge0-1440-dark: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"mainScrollWidth\":1200,\"mainClientWidth\":1200}"
+    },
+    {
+      "name": "servers-flags-badge0-1440-dark: no console errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "servers-flags-badge3-390-dark: CN row shows 🇨🇳",
+      "ok": true,
+      "detail": "{\"cnFlagText\":\"🇨🇳\",\"cnFlagCountry\":\"CN\",\"cnFlagAria\":\"中国 / CN\",\"noneFlag\":false,\"flagBeforeName\":true,\"cnNameWidth\":48.828125,\"badgeText\":\"3\",\"badgeCount\":\"3\",\"ordersAria\":\"订单，3 个待确认\",\"badgeFontSize\":\"11px\",\"badgeColor\":\"oklch(0.662 0.179 264.6)\"}"
+    },
+    {
+      "name": "servers-flags-badge3-390-dark: flag aria-label includes country",
+      "ok": true,
+      "detail": "中国 / CN"
+    },
+    {
+      "name": "servers-flags-badge3-390-dark: no country_code → no flag",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "servers-flags-badge3-390-dark: flag sits before the name",
+      "ok": true,
+      "detail": "{\"cnFlagText\":\"🇨🇳\",\"cnFlagCountry\":\"CN\",\"cnFlagAria\":\"中国 / CN\",\"noneFlag\":false,\"flagBeforeName\":true,\"cnNameWidth\":48.828125,\"badgeText\":\"3\",\"badgeCount\":\"3\",\"ordersAria\":\"订单，3 个待确认\",\"badgeFontSize\":\"11px\",\"badgeColor\":\"oklch(0.662 0.179 264.6)\"}"
+    },
+    {
+      "name": "servers-flags-badge3-390-dark: name keeps usable width",
+      "ok": true,
+      "detail": "48.828125"
+    },
+    {
+      "name": "servers-flags-badge3-390-dark: badge shows 3",
+      "ok": true,
+      "detail": "3"
+    },
+    {
+      "name": "servers-flags-badge3-390-dark: badge 11px",
+      "ok": true,
+      "detail": "11px"
+    },
+    {
+      "name": "servers-flags-badge3-390-dark: orders aria-label includes count",
+      "ok": true,
+      "detail": "订单，3 个待确认"
+    },
+    {
+      "name": "servers-flags-badge3-390-dark: no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"mainScrollWidth\":390,\"mainClientWidth\":390}"
+    },
+    {
+      "name": "servers-flags-badge3-390-dark: no console errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "orders-badge-390-drawer-3-dark: drawer badge shows 3",
+      "ok": true,
+      "detail": "3"
+    },
+    {
+      "name": "orders-badge-390-drawer-3-dark: drawer orders aria-label includes count",
+      "ok": true,
+      "detail": "订单，3 个待确认"
+    },
+    {
+      "name": "orders-badge-390-drawer-3-dark: drawer does not overflow",
+      "ok": true,
+      "detail": "{\"badgeText\":\"3\",\"badgeCount\":\"3\",\"ordersAria\":\"订单，3 个待确认\",\"documentScrollWidth\":390,\"viewport\":390}"
+    },
+    {
+      "name": "orders-badge-390-drawer-3-dark: no console errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "orders-badge-390-drawer-0-dark: drawer badge hidden at 0",
+      "ok": true,
+      "detail": "null"
+    },
+    {
+      "name": "orders-badge-390-drawer-0-dark: drawer does not overflow",
+      "ok": true,
+      "detail": "{\"badgeText\":null,\"badgeCount\":null,\"ordersAria\":null,\"documentScrollWidth\":390,\"viewport\":390}"
+    },
+    {
+      "name": "orders-badge-390-drawer-0-dark: no console errors",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "metrics": {
+    "overview-empty-1440-dark": {
+      "steps": 3,
+      "numbers": [
+        "1",
+        "2",
+        "3"
+      ],
+      "installUrl": "https://panel.example.com/api/agent/install.sh?token=<token>",
+      "copyAria": "复制 安装命令",
+      "hasKpis": false,
+      "addHref": "/servers",
+      "serversHref": "/servers",
+      "onboardingHeight": 254.140625,
+      "mainText": "概览\n\n主控、服务器与订阅的实时概况。\n\n更新于 07:56\n接入第一台服务器\n1\n添加服务器\n\n填写名称与地址。\n\n去添加服务器\n2\n复制安装命令\n\n在服务器上以 root 执行。\n\nhttps://panel.example.com/api/agent/install.sh?token=<token>\n复制\n\ntoken 在创建服务器后生成；复制后把 <token> 换成实际值。\n\n3\n等待上线\n\n首次心跳通常需要几十秒。\n\n查看服务器"
+    },
+    "overview-empty-1440-light": {
+      "steps": 3,
+      "numbers": [
+        "1",
+        "2",
+        "3"
+      ],
+      "installUrl": "https://panel.example.com/api/agent/install.sh?token=<token>",
+      "copyAria": "复制 安装命令",
+      "hasKpis": false,
+      "addHref": "/servers",
+      "serversHref": "/servers",
+      "onboardingHeight": 254.140625,
+      "mainText": "概览\n\n主控、服务器与订阅的实时概况。\n\n更新于 07:56\n接入第一台服务器\n1\n添加服务器\n\n填写名称与地址。\n\n去添加服务器\n2\n复制安装命令\n\n在服务器上以 root 执行。\n\nhttps://panel.example.com/api/agent/install.sh?token=<token>\n复制\n\ntoken 在创建服务器后生成；复制后把 <token> 换成实际值。\n\n3\n等待上线\n\n首次心跳通常需要几十秒。\n\n查看服务器"
+    },
+    "overview-empty-390-dark": {
+      "steps": 3,
+      "numbers": [
+        "1",
+        "2",
+        "3"
+      ],
+      "installUrl": "https://panel.example.com/api/agent/install.sh?token=<token>",
+      "copyAria": "复制 安装命令",
+      "hasKpis": false,
+      "addHref": "/servers",
+      "serversHref": "/servers",
+      "onboardingHeight": 632.640625,
+      "mainText": "概览\n\n主控、服务器与订阅的实时概况。\n\n更新于 07:56\n接入第一台服务器\n1\n添加服务器\n\n填写名称与地址。\n\n去添加服务器\n2\n复制安装命令\n\n在服务器上以 root 执行。\n\nhttps://panel.example.com/api/agent/install.sh?token=<token>\n复制\n\ntoken 在创建服务器后生成；复制后把 <token> 换成实际值。\n\n3\n等待上线\n\n首次心跳通常需要几十秒。\n\n查看服务器"
+    },
+    "overview-empty-390-light": {
+      "steps": 3,
+      "numbers": [
+        "1",
+        "2",
+        "3"
+      ],
+      "installUrl": "https://panel.example.com/api/agent/install.sh?token=<token>",
+      "copyAria": "复制 安装命令",
+      "hasKpis": false,
+      "addHref": "/servers",
+      "serversHref": "/servers",
+      "onboardingHeight": 632.640625,
+      "mainText": "概览\n\n主控、服务器与订阅的实时概况。\n\n更新于 07:56\n接入第一台服务器\n1\n添加服务器\n\n填写名称与地址。\n\n去添加服务器\n2\n复制安装命令\n\n在服务器上以 root 执行。\n\nhttps://panel.example.com/api/agent/install.sh?token=<token>\n复制\n\ntoken 在创建服务器后生成；复制后把 <token> 换成实际值。\n\n3\n等待上线\n\n首次心跳通常需要几十秒。\n\n查看服务器"
+    },
+    "overview-servers-1440-dark": {
+      "kpis": 4,
+      "onboarding": false,
+      "insight": true,
+      "documentScrollWidth": 1440,
+      "viewport": 1440,
+      "mainScrollWidth": 1200,
+      "mainClientWidth": 1200
+    },
+    "overview-servers-390-dark": {
+      "kpis": 4,
+      "onboarding": false,
+      "insight": true,
+      "documentScrollWidth": 390,
+      "viewport": 390,
+      "mainScrollWidth": 390,
+      "mainClientWidth": 390
+    },
+    "servers-flags-badge3-1440-dark": {
+      "cnFlagText": "🇨🇳",
+      "cnFlagCountry": "CN",
+      "cnFlagAria": "中国 / CN",
+      "noneFlag": false,
+      "flagBeforeName": true,
+      "cnNameWidth": 48.828125,
+      "badgeText": "3",
+      "badgeCount": "3",
+      "ordersAria": "订单，3 个待确认",
+      "badgeFontSize": "11px",
+      "badgeColor": "oklch(0.662 0.179 264.6)"
+    },
+    "servers-flags-badge0-1440-dark": {
+      "cnFlagText": "🇨🇳",
+      "cnFlagCountry": "CN",
+      "cnFlagAria": "中国 / CN",
+      "noneFlag": false,
+      "flagBeforeName": true,
+      "cnNameWidth": 48.828125,
+      "badgeText": null,
+      "badgeCount": null,
+      "ordersAria": null,
+      "badgeFontSize": null,
+      "badgeColor": null
+    },
+    "servers-flags-badge3-390-dark": {
+      "cnFlagText": "🇨🇳",
+      "cnFlagCountry": "CN",
+      "cnFlagAria": "中国 / CN",
+      "noneFlag": false,
+      "flagBeforeName": true,
+      "cnNameWidth": 48.828125,
+      "badgeText": "3",
+      "badgeCount": "3",
+      "ordersAria": "订单，3 个待确认",
+      "badgeFontSize": "11px",
+      "badgeColor": "oklch(0.662 0.179 264.6)"
+    },
+    "orders-badge-390-drawer-3-dark": {
+      "badgeText": "3",
+      "badgeCount": "3",
+      "ordersAria": "订单，3 个待确认",
+      "documentScrollWidth": 390,
+      "viewport": 390
+    },
+    "orders-badge-390-drawer-0-dark": {
+      "badgeText": null,
+      "badgeCount": null,
+      "ordersAria": null,
+      "documentScrollWidth": 390,
+      "viewport": 390
+    }
+  },
+  "ok": true
+}
