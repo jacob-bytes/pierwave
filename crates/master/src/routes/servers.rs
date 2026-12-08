@@ -1,7 +1,9 @@
-use axum::extract::{Path, State};
+use std::collections::HashMap;
+
+use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
 use axum::Json;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use pierwave_domain::billing::BillingMeta;
@@ -988,6 +990,221 @@ async fn load_server(state: &AppState, id: &str) -> AppResult<Server> {
         })
 }
 
+/// 管理端指标历史的时间范围。
+///
+/// `source_step = 0` 表示读 1 分钟原始采样；否则读 `server_metric_rollups`
+/// 中该步长的行。窗口 / 步长固定，不接收任意 bucket，避免客户端用超大窗口
+/// 打出不受控的响应体积。
+#[derive(Debug, Clone, Copy)]
+struct MetricRange {
+    name: &'static str,
+    window_secs: i64,
+    step_secs: i64,
+    source_step: i64,
+}
+
+/// `range` → 窗口 / 下采样步长 / 数据源。
+///
+/// 点数 = 窗口 / 步长：1h→60、24h→288、7d→168、30d→120、90d→90，全部 ≤ 300。
+/// 选源边界与保留期一致：7 天以内用 1 分钟原始（保留 7 天）；30 天用 5 分钟
+/// rollup（保留 30 天）；90 天用 60 分钟 rollup（保留 90 天）。
+const METRIC_RANGES: [MetricRange; 5] = [
+    MetricRange {
+        name: "1h",
+        window_secs: 3_600,
+        step_secs: 60,
+        source_step: 0,
+    },
+    MetricRange {
+        name: "24h",
+        window_secs: 86_400,
+        step_secs: 300,
+        source_step: 0,
+    },
+    MetricRange {
+        name: "7d",
+        window_secs: 7 * 86_400,
+        step_secs: 3_600,
+        source_step: 0,
+    },
+    MetricRange {
+        name: "30d",
+        window_secs: 30 * 86_400,
+        step_secs: 21_600,
+        source_step: repo::server_metrics::STEP_5M,
+    },
+    MetricRange {
+        name: "90d",
+        window_secs: 90 * 86_400,
+        step_secs: 86_400,
+        source_step: repo::server_metrics::STEP_60M,
+    },
+];
+
+/// 响应硬上限：所有 range 的点数都必须 ≤ 300（10 个序列 × 300 点）。
+const METRIC_MAX_POINTS: i64 = 300;
+
+fn invalid_metric_range() -> AppError {
+    AppError::coded(
+        "server.metrics_range_invalid",
+        Some(json!({"allowed": ["1h", "24h", "7d", "30d", "90d"]})),
+        "range 必须是 1h / 24h / 7d / 30d / 90d 之一 / range must be one of 1h, 24h, 7d, 30d, 90d",
+    )
+}
+
+/// 解析 `range`：缺省 / 空白 / 未知值都是带 code 的 400（不猜默认范围）。
+fn parse_metric_range(raw: Option<&str>) -> AppResult<MetricRange> {
+    let raw = raw
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(invalid_metric_range)?;
+    METRIC_RANGES
+        .iter()
+        .copied()
+        .find(|range| range.name.eq_ignore_ascii_case(raw))
+        .ok_or_else(invalid_metric_range)
+}
+
+#[derive(Debug, Deserialize)]
+pub struct MetricQuery {
+    /// `1h` / `24h` / `7d` / `30d` / `90d`；故意接成字符串，未知值要返回
+    /// 带 code 的 400，而不是 axum 默认的纯文本 Query 拒绝。
+    pub range: Option<String>,
+}
+
+/// 指标序列的 JSON 数字：整数平均值输出为整数（`150`），小数保留精度
+/// （`150.5`），`None` 输出 `null`。
+///
+/// JSON 只有一种数字；内存 / 连接数这类整数指标的平均值通常是整数，输出
+/// `150.0` 会让前端多一层无意义的格式化。非有限值按 `null`（未知）处理。
+fn metric_number(value: Option<f64>) -> Value {
+    match value {
+        None => Value::Null,
+        Some(value) if !value.is_finite() => Value::Null,
+        Some(value)
+            if value.fract() == 0.0 && (i64::MIN as f64..=i64::MAX as f64).contains(&value) =>
+        {
+            Value::Number(serde_json::Number::from(value as i64))
+        }
+        Some(value) => serde_json::Number::from_f64(value).map_or(Value::Null, Value::Number),
+    }
+}
+
+/// 管理端指标历史响应。
+///
+/// `t` 与 10 条数值数组等长；`start` / `end` 是实际窗口 `[start, end)`
+/// （`end - start` 等于 range 的秒数，`t` 是每个桶的起点）。空桶的数值是
+/// `null`，绝不写 0。
+#[derive(Debug, Serialize)]
+pub struct ServerMetricsResponse {
+    start: i64,
+    end: i64,
+    step_secs: i64,
+    t: Vec<i64>,
+    cpu_percent: Vec<Value>,
+    load1: Vec<Value>,
+    mem_used: Vec<Value>,
+    mem_total: Vec<Value>,
+    disk_used: Vec<Value>,
+    disk_total: Vec<Value>,
+    rx_bps: Vec<Value>,
+    tx_bps: Vec<Value>,
+    conn_count: Vec<Value>,
+    process_count: Vec<Value>,
+}
+
+/// `GET /api/v1/servers/{id}/metrics?range=24h`
+///
+/// 管理员鉴权；服务器不存在返回 404。按 range 选源并下采样到 ≤300 点，
+/// 桶内取平均，没有源数据的桶补 `null`。
+pub async fn metrics(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<String>,
+    Query(query): Query<MetricQuery>,
+) -> AppResult<Json<ServerMetricsResponse>> {
+    user.require_admin()?;
+    // 404 优先于 range 校验：未知服务器不该因为参数缺失先报 400。
+    load_server(&state, &id).await?;
+    let range = parse_metric_range(query.range.as_deref())?;
+
+    let points = range.window_secs / range.step_secs;
+    debug_assert!(points <= METRIC_MAX_POINTS, "指标范围表必须保持 ≤300 点");
+
+    let now = repo::now();
+    let end = repo::server_metrics::align_ts(now, range.step_secs) + range.step_secs;
+    let start = end - range.window_secs;
+    let rows = repo::server_metrics::series(
+        &state.db.pool,
+        &id,
+        start,
+        end,
+        range.source_step,
+        range.step_secs,
+    )
+    .await?;
+
+    let mut by_ts: HashMap<i64, _> = HashMap::with_capacity(rows.len());
+    for row in rows {
+        by_ts.insert(row.ts, row);
+    }
+
+    let capacity = usize::try_from(points).unwrap_or(0);
+    let mut response = ServerMetricsResponse {
+        start,
+        end,
+        step_secs: range.step_secs,
+        t: Vec::with_capacity(capacity),
+        cpu_percent: Vec::with_capacity(capacity),
+        load1: Vec::with_capacity(capacity),
+        mem_used: Vec::with_capacity(capacity),
+        mem_total: Vec::with_capacity(capacity),
+        disk_used: Vec::with_capacity(capacity),
+        disk_total: Vec::with_capacity(capacity),
+        rx_bps: Vec::with_capacity(capacity),
+        tx_bps: Vec::with_capacity(capacity),
+        conn_count: Vec::with_capacity(capacity),
+        process_count: Vec::with_capacity(capacity),
+    };
+    for index in 0..points {
+        let ts = start + index * range.step_secs;
+        response.t.push(ts);
+        let row = by_ts.get(&ts).copied();
+        response
+            .cpu_percent
+            .push(metric_number(row.and_then(|row| row.cpu_percent)));
+        response
+            .load1
+            .push(metric_number(row.and_then(|row| row.load1)));
+        response
+            .mem_used
+            .push(metric_number(row.and_then(|row| row.mem_used)));
+        response
+            .mem_total
+            .push(metric_number(row.and_then(|row| row.mem_total)));
+        response
+            .disk_used
+            .push(metric_number(row.and_then(|row| row.disk_used)));
+        response
+            .disk_total
+            .push(metric_number(row.and_then(|row| row.disk_total)));
+        response
+            .rx_bps
+            .push(metric_number(row.and_then(|row| row.rx_bps)));
+        response
+            .tx_bps
+            .push(metric_number(row.and_then(|row| row.tx_bps)));
+        response
+            .conn_count
+            .push(metric_number(row.and_then(|row| row.conn_count)));
+        response
+            .process_count
+            .push(metric_number(row.and_then(|row| row.process_count)));
+    }
+
+    Ok(Json(response))
+}
+
 /// 解析目标版本：留空 = 最新 Release（结果缓存 5 分钟），否则只校验格式。
 ///
 /// 单台接口和批量创建都需要同一套规则，所以抽到这里，避免两处漂移。
@@ -1303,6 +1520,348 @@ mod tests {
             status,
             serde_json::from_slice(&bytes).unwrap_or(Value::Null),
         )
+    }
+
+    /// GET 不发送 JSON body；`None` cookie 用于验证未登录的 401。
+    async fn get(app: &Router, cookie: Option<&str>, uri: &str) -> (StatusCode, Value) {
+        let mut builder = Request::builder().method(Method::GET).uri(uri);
+        if let Some(cookie) = cookie {
+            builder = builder.header("cookie", cookie);
+        }
+        let response = app
+            .clone()
+            .oneshot(builder.body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let status = response.status();
+        let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+            .await
+            .unwrap();
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
+    }
+
+    /// 普通用户会话：验证 metrics 接口只对管理员开放。
+    async fn member_cookie(state: &AppState) -> String {
+        let member = repo::users::create(
+            &state.db.pool,
+            repo::users::NewUser {
+                username: "member".into(),
+                password: "devpass".into(),
+                role: "user".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap();
+        let (token, _) = repo::sessions::create(&state.db.pool, &member.id, 3600, None)
+            .await
+            .unwrap();
+        format!("{}={token}", crate::auth::SESSION_COOKIE)
+    }
+
+    async fn new_server(state: &AppState) -> String {
+        let (server, _) = repo::servers::create(&state.db.pool, "hk-1", "1.2.3.4", "external")
+            .await
+            .unwrap();
+        server.id
+    }
+
+    /// 用真实写入路径落一条 1 分钟采样：先更新 `servers` 的健康字段，再采样。
+    async fn seed_sample(
+        state: &AppState,
+        server_id: &str,
+        ts: i64,
+        cpu: f64,
+        conn: i64,
+        process: i64,
+    ) {
+        repo::servers::update_health(
+            &state.db.pool,
+            server_id,
+            "1.0.0",
+            &repo::servers::HealthSnapshot {
+                load1: 2.0,
+                cpu_percent: Some(cpu),
+                conn_count: Some(conn),
+                process_count: Some(process),
+                mem_used: 100,
+                mem_total: 200,
+                disk_used: 10,
+                disk_total: 100,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        repo::server_samples::record_round(&state.db.pool, ts)
+            .await
+            .unwrap();
+    }
+
+    fn assert_metric_arrays_same_len(body: &Value) {
+        let t_len = body["t"].as_array().unwrap().len();
+        for key in [
+            "cpu_percent",
+            "load1",
+            "mem_used",
+            "mem_total",
+            "disk_used",
+            "disk_total",
+            "rx_bps",
+            "tx_bps",
+            "conn_count",
+            "process_count",
+        ] {
+            assert_eq!(
+                body[key].as_array().unwrap().len(),
+                t_len,
+                "{key} 必须与 t 等长"
+            );
+        }
+    }
+
+    fn max_number(body: &Value, key: &str) -> Option<f64> {
+        body[key]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(Value::as_f64)
+            .reduce(f64::max)
+    }
+
+    #[tokio::test]
+    async fn server_metrics_requires_admin_and_unknown_server_is_404() {
+        let (app, state, cookie) = setup().await;
+        let id = new_server(&state).await;
+        let uri = format!("/api/v1/servers/{id}/metrics?range=24h");
+
+        let (status, body) = get(&app, None, &uri).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+
+        let member = member_cookie(&state).await;
+        let (status, body) = get(&app, Some(&member), &uri).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+
+        let (status, body) = get(
+            &app,
+            Some(&cookie),
+            "/api/v1/servers/does-not-exist/metrics?range=24h",
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+        assert_eq!(body["code"], "server.not_found");
+
+        let (status, body) = get(&app, Some(&cookie), &uri).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["step_secs"], 300);
+    }
+
+    #[tokio::test]
+    async fn server_metrics_selects_step_source_and_stays_within_300_points() {
+        let (app, state, cookie) = setup().await;
+        let id = new_server(&state).await;
+        let now = repo::now();
+
+        // 3 小时前：cpu 25，先跑 rollup（进入 5m / 60m）。
+        seed_sample(&state, &id, now - 3 * 3_600, 25.0, 5, 50).await;
+        repo::server_metrics::rollup_round(&state.db.pool, now)
+            .await
+            .unwrap();
+        // 10 分钟前：cpu 75，只落原始表、不再 rollup。7 天内的 range 必须看到
+        // 它，30 天 / 90 天只读 rollup，因此只能看到 25。
+        seed_sample(&state, &id, now - 10 * 60, 75.0, 5, 50).await;
+
+        for (range, step, points, expects_raw) in [
+            ("1h", 60, 60, true),
+            ("24h", 300, 288, true),
+            ("7d", 3_600, 168, true),
+            ("30d", 21_600, 120, false),
+            ("90d", 86_400, 90, false),
+        ] {
+            let (status, body) = get(
+                &app,
+                Some(&cookie),
+                &format!("/api/v1/servers/{id}/metrics?range={range}"),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "range={range}: {body}");
+            assert_eq!(body["step_secs"], step, "range={range}");
+            assert_eq!(
+                body["t"].as_array().unwrap().len(),
+                points,
+                "range={range} 点数必须 ≤300"
+            );
+            assert!(points <= 300);
+            assert_metric_arrays_same_len(&body);
+
+            let start = body["start"].as_i64().unwrap();
+            let end = body["end"].as_i64().unwrap();
+            let t: Vec<i64> = body["t"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|value| value.as_i64().unwrap())
+                .collect();
+            assert_eq!(t[0], start, "t[0] 必须是实际窗口起点");
+            assert_eq!(
+                *t.last().unwrap(),
+                end - step,
+                "最后一个桶起点 = end - step"
+            );
+            assert_eq!(
+                end - start,
+                points as i64 * step,
+                "start/end 必须覆盖整个下采样窗口"
+            );
+            for index in 1..t.len() {
+                assert_eq!(t[index] - t[index - 1], step, "桶步长必须稳定");
+            }
+
+            let max_cpu = max_number(&body, "cpu_percent").unwrap_or(f64::NAN);
+            if expects_raw {
+                assert_eq!(
+                    max_cpu, 75.0,
+                    "range={range} 应读 1 分钟原始采样，能看到 rollup 之后的 75"
+                );
+            } else {
+                assert_eq!(
+                    max_cpu, 25.0,
+                    "range={range} 只读 rollup，不应看到原始表里的 75"
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn server_metrics_fills_empty_buckets_with_null_and_keeps_real_zero() {
+        let (app, state, cookie) = setup().await;
+        let id = new_server(&state).await;
+
+        // 空数据：200、固定点数、每条序列全是 null，不是 0。
+        let (status, body) = get(
+            &app,
+            Some(&cookie),
+            &format!("/api/v1/servers/{id}/metrics?range=24h"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["t"].as_array().unwrap().len(), 288);
+        assert_metric_arrays_same_len(&body);
+        for key in [
+            "cpu_percent",
+            "load1",
+            "mem_used",
+            "mem_total",
+            "disk_used",
+            "disk_total",
+            "rx_bps",
+            "tx_bps",
+            "conn_count",
+            "process_count",
+        ] {
+            assert!(
+                body[key].as_array().unwrap().iter().all(Value::is_null),
+                "空数据的 {key} 必须是 null，不能写 0"
+            );
+        }
+
+        // 一条采样：只有它所在的 1 分钟桶有值，其它桶仍是 null；
+        // conn_count = 0 是真实读数，必须保持 0 而不是 null。
+        let sample_ts = repo::now() - 10 * 60;
+        seed_sample(&state, &id, sample_ts, 42.0, 0, 7).await;
+        let (status, body) = get(
+            &app,
+            Some(&cookie),
+            &format!("/api/v1/servers/{id}/metrics?range=1h"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_metric_arrays_same_len(&body);
+        let t: Vec<i64> = body["t"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|value| value.as_i64().unwrap())
+            .collect();
+        let sample_minute = repo::server_metrics::align_ts(sample_ts, 60);
+        let index = t
+            .iter()
+            .position(|value| *value == sample_minute)
+            .unwrap_or_else(|| panic!("采样点 {sample_minute} 不在 1h 窗口内：{t:?}"));
+        assert_eq!(body["cpu_percent"][index], 42);
+        assert_eq!(body["load1"][index], 2);
+        assert_eq!(body["mem_used"][index], 100);
+        assert_eq!(body["mem_total"][index], 200);
+        assert_eq!(body["conn_count"][index], 0);
+        assert_eq!(body["process_count"][index], 7);
+        assert!(
+            body["rx_bps"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(Value::is_null),
+            "没有速率采样时 rx_bps 必须全是 null"
+        );
+        assert_eq!(
+            body["cpu_percent"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|value| !value.is_null())
+                .count(),
+            1,
+            "只有一条采样，不能把空桶补成 0"
+        );
+    }
+
+    #[tokio::test]
+    async fn server_metrics_rejects_unknown_range_and_table_stays_capped() {
+        let (app, state, cookie) = setup().await;
+        let id = new_server(&state).await;
+
+        for range in ["", "2d", "91d", "abc", "30m"] {
+            let (status, body) = get(
+                &app,
+                Some(&cookie),
+                &format!("/api/v1/servers/{id}/metrics?range={range}"),
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "range={range}: {body}");
+            assert_eq!(body["code"], "server.metrics_range_invalid");
+        }
+        // 连参数都不给：也是 400，不猜默认范围。
+        let (status, body) = get(
+            &app,
+            Some(&cookie),
+            &format!("/api/v1/servers/{id}/metrics"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "server.metrics_range_invalid");
+
+        // 范围表本身：所有窗口 / 步长都 ≤300 点，选源与保留期边界一致。
+        for range in METRIC_RANGES {
+            assert!(
+                range.window_secs / range.step_secs <= METRIC_MAX_POINTS,
+                "range={} 超过 300 点",
+                range.name
+            );
+        }
+        assert_eq!(
+            METRIC_RANGES.map(|range| (range.name, range.source_step)),
+            [
+                ("1h", 0),
+                ("24h", 0),
+                ("7d", 0),
+                ("30d", 300),
+                ("90d", 3_600)
+            ]
+        );
     }
 
     /// 安装脚本是 text/x-shellscript，不是 JSON：单独读原文。

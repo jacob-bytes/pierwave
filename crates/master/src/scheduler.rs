@@ -29,6 +29,13 @@ const SESSION_PURGE_INTERVAL: Duration = Duration::from_secs(60 * 60);
 const SERVER_SAMPLE_INTERVAL: Duration =
     Duration::from_secs(repo::server_samples::SAMPLE_INTERVAL_SECS as u64);
 
+/// 指标 rollup：每 5 分钟一轮，与 5 分钟桶同步。
+///
+/// 一轮里依次做 5m 聚合、60m 聚合与保留期清理；周期从领域层常量推导，
+/// 避免调度器与桶宽两处写死 300 后悄悄漂移。
+const SERVER_METRIC_ROLLUP_INTERVAL: Duration =
+    Duration::from_secs(repo::server_metrics::STEP_5M as u64);
+
 /// 转发流量采样：60 秒一轮。
 ///
 /// Agent 心跳默认 15 秒一次，60 秒足够把累计计数器转成稳定的增量；
@@ -498,6 +505,44 @@ pub fn spawn_server_samples(state: AppState) -> tokio::task::JoinHandle<()> {
             ticker.tick().await;
             if let Err(error) = run_sample_round(&state).await {
                 tracing::error!(error = %error, "服务器采样失败");
+            }
+        }
+    })
+}
+
+/// 执行一轮指标 rollup：1 分钟采样 → 5 分钟行 → 60 分钟行，并清理过期行。
+///
+/// 聚合口径、幂等 upsert、保留期与并发事务都在
+/// [`repo::server_metrics::rollup_round`] 里；调度器只负责触发与记日志。
+pub async fn run_metric_rollup_round(
+    state: &AppState,
+) -> anyhow::Result<repo::server_metrics::MetricRollupRound> {
+    let report = repo::server_metrics::rollup_round(&state.db.pool, repo::now()).await?;
+    if report.upserted_5m > 0
+        || report.upserted_60m > 0
+        || report.pruned_5m > 0
+        || report.pruned_60m > 0
+    {
+        tracing::debug!(
+            upserted_5m = report.upserted_5m,
+            upserted_60m = report.upserted_60m,
+            pruned_5m = report.pruned_5m,
+            pruned_60m = report.pruned_60m,
+            "服务器指标 rollup 完成"
+        );
+    }
+    Ok(report)
+}
+
+/// 启动指标 rollup 任务；第一次 tick 立即执行，启动时先补一轮历史。
+pub fn spawn_server_metric_rollups(state: AppState) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut ticker = tokio::time::interval(SERVER_METRIC_ROLLUP_INTERVAL);
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            ticker.tick().await;
+            if let Err(error) = run_metric_rollup_round(&state).await {
+                tracing::error!(error = %error, "服务器指标 rollup 失败");
             }
         }
     })
@@ -1735,6 +1780,58 @@ mod tests {
             rows[0].ts >= now - repo::server_samples::RETENTION_SECS,
             "7 天前的行必须被删：{rows:?}"
         );
+    }
+
+    /// 调度器入口：一轮 rollup 同时写 5 分钟与 60 分钟行，且值与采样一致。
+    #[tokio::test]
+    async fn metric_rollup_round_writes_five_and_sixty_minute_rows() {
+        let state = setup_batch_state().await;
+        let server_id = seed_upgrade_server(&state, "a", "0.5.0").await;
+        let now = repo::now();
+        repo::servers::update_health(
+            &state.db.pool,
+            &server_id,
+            "0.5.0",
+            &repo::servers::HealthSnapshot {
+                load1: 2.0,
+                cpu_percent: Some(30.0),
+                conn_count: Some(2),
+                process_count: Some(20),
+                mem_used: 100,
+                mem_total: 200,
+                disk_used: 10,
+                disk_total: 100,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        repo::server_samples::record_round(&state.db.pool, now)
+            .await
+            .unwrap();
+
+        let report = run_metric_rollup_round(&state).await.unwrap();
+        assert!(report.upserted_5m >= 1, "5m 行必须写入：{report:?}");
+        assert!(report.upserted_60m >= 1, "60m 行必须写入：{report:?}");
+
+        let step = repo::server_metrics::STEP_5M;
+        let current = repo::server_metrics::align_ts(now, step);
+        let rows = repo::server_metrics::series(
+            &state.db.pool,
+            &server_id,
+            current - step,
+            current + step,
+            step,
+            step,
+        )
+        .await
+        .unwrap();
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert_eq!(rows[0].ts, current);
+        assert_eq!(rows[0].cpu_percent, Some(30.0));
+        assert_eq!(rows[0].load1, Some(2.0));
+        assert_eq!(rows[0].conn_count, Some(2.0));
+        assert_eq!(rows[0].process_count, Some(20.0));
     }
 
     #[tokio::test]

@@ -156,6 +156,17 @@ preserving NULL instead of writing 0, and samples are still retained for **7 day
 (older rows are pruned on write). These history columns are display-only: no billing,
 auth, dispatch or rate limiting depends on them.
 
+管理端历史趋势见 [SERVER-METRICS.md](SERVER-METRICS.md)：1 分钟采样保留 7 天，
+5 分钟 rollup 保留 30 天，60 分钟 rollup 保留 90 天；`GET
+/api/v1/servers/{id}/metrics` 按 range 选源并下采样到 ≤300 点，空桶为 `null`
+（不是 0）。
+
+English: the admin history endpoint is documented in
+[SERVER-METRICS.md](SERVER-METRICS.md): 1-minute samples are kept for 7 days,
+5-minute rollups for 30 days and 60-minute rollups for 90 days.
+`GET /api/v1/servers/{id}/metrics` picks the source per range, downsamples to at
+most 300 points, and returns `null` (never 0) for empty buckets.
+
 ## 2. 可用率 / 丢包：探测口径 / Availability & loss: probe semantics
 
 - Agent 每 30 秒对转发规则的目标做一次 TCP 握手探测（多成员组逐目标探测）。

@@ -14648,6 +14648,954 @@ pub mod server_samples {
     }
 }
 
+/// 服务器指标 rollup（迁移 0080）：把 1 分钟采样压成 5 分钟 / 60 分钟行，
+/// 供管理端 metrics 接口查询 30 天 / 90 天历史。
+///
+/// 口径：
+/// * 每个值都取桶内 `AVG`，NULL 不参与；整桶没有有效值时保持 NULL，**不写 0**；
+/// * 5 分钟行保留 30 天，60 分钟行保留 90 天；原始 1 分钟仍由
+///   [`server_samples::RETENTION_SECS`] 保留 7 天；
+/// * 写入是 `ON CONFLICT(server_id, step_secs, ts) DO UPDATE`，同一时间窗
+///   重复执行或两个进程并发执行都只会得到同一行、同一组值；
+/// * 每次只重算「上次水位之后的尾部桶」：吸收迟到写入，也能在调度器停摆后
+///   从上次写入位置追平，不必每轮重扫 7 天原始表；首次运行从原始表保留期
+///   起点开始回填。
+pub mod server_metrics {
+    use super::*;
+
+    /// 5 分钟 rollup 的桶宽（秒）。
+    pub const STEP_5M: i64 = 300;
+    /// 60 分钟 rollup 的桶宽（秒）。
+    pub const STEP_60M: i64 = 3_600;
+    /// 5 分钟 rollup 保留 30 天。
+    pub const RETENTION_5M: i64 = 30 * 86_400;
+    /// 60 分钟 rollup 保留 90 天。
+    pub const RETENTION_60M: i64 = 90 * 86_400;
+
+    /// 每轮在「最后一行」之后额外重算的桶数（含当前桶）。
+    ///
+    /// 只重算最后 2 个桶就够了：调度器 5 分钟一轮，迟到写入通常发生在当前桶；
+    /// 如果进程停摆，`MAX(ts)` 本身会退到停摆前，窗口自然从那里追平。
+    const RECOMPUTE_TAIL_BUCKETS: i64 = 2;
+
+    /// 一轮 rollup 的结果，便于调度器记日志与测试断言。
+    ///
+    /// `upserted_*` 是 SQLite 报告的插入/更新行数（同值覆盖也算更新），不是
+    /// 净新增行数；测试要看真实行数请直接查表。
+    #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+    pub struct MetricRollupRound {
+        pub upserted_5m: u64,
+        pub upserted_60m: u64,
+        pub pruned_5m: u64,
+        pub pruned_60m: u64,
+    }
+
+    /// 把时间戳向下对齐到 `step` 秒。
+    pub fn align_ts(ts: i64, step: i64) -> i64 {
+        ts - ts.rem_euclid(step)
+    }
+
+    /// 从原始 1 分钟采样聚合到 5 分钟行。
+    ///
+    /// `WHERE ts >= ? AND ts < ?` 在 `ON CONFLICT` 之前，既限定了窗口，也避免
+    /// SQLite 把 `ON` 解析成 `SELECT` 的 join 约束（与 [`server_samples`] 的
+    /// 写法一致）。所有值列都不 CAST、不 ROUND：rollup 列是 REAL，`AVG` 的
+    /// 小数精度会保留下来，显示层再决定整数外观。
+    const UPSERT_5M_SQL: &str = r#"
+        INSERT INTO server_metric_rollups
+            (server_id, step_secs, ts, cpu_percent, load1, mem_used, mem_total,
+             disk_used, disk_total, rx_bps, tx_bps, conn_count, process_count)
+        SELECT server_id, 300, (ts / 300) * 300,
+               AVG(cpu_percent),
+               AVG(load1),
+               AVG(mem_used),
+               AVG(mem_total),
+               AVG(disk_used),
+               AVG(disk_total),
+               AVG(rx_bps),
+               AVG(tx_bps),
+               AVG(conn_count),
+               AVG(process_count)
+          FROM server_samples
+         WHERE ts >= ? AND ts < ?
+         GROUP BY server_id, (ts / 300) * 300
+        ON CONFLICT(server_id, step_secs, ts) DO UPDATE SET
+            cpu_percent = excluded.cpu_percent,
+            load1 = excluded.load1,
+            mem_used = excluded.mem_used,
+            mem_total = excluded.mem_total,
+            disk_used = excluded.disk_used,
+            disk_total = excluded.disk_total,
+            rx_bps = excluded.rx_bps,
+            tx_bps = excluded.tx_bps,
+            conn_count = excluded.conn_count,
+            process_count = excluded.process_count
+    "#;
+
+    /// 从 5 分钟行聚合到 60 分钟行。
+    ///
+    /// 源桶是 5 分钟平均值，已经是同一窗口内的均值；再对 12 个（或更少，
+    /// 取决于缺失）5 分钟行取平均。桶完整时与直接对 60 条 1 分钟采样取平均
+    /// 等价；有缺桶时按存在的 5 分钟桶等权，而不是按原始采样数加权。
+    const UPSERT_60M_SQL: &str = r#"
+        INSERT INTO server_metric_rollups
+            (server_id, step_secs, ts, cpu_percent, load1, mem_used, mem_total,
+             disk_used, disk_total, rx_bps, tx_bps, conn_count, process_count)
+        SELECT server_id, 3600, (ts / 3600) * 3600,
+               AVG(cpu_percent),
+               AVG(load1),
+               AVG(mem_used),
+               AVG(mem_total),
+               AVG(disk_used),
+               AVG(disk_total),
+               AVG(rx_bps),
+               AVG(tx_bps),
+               AVG(conn_count),
+               AVG(process_count)
+          FROM server_metric_rollups
+         WHERE step_secs = 300 AND ts >= ? AND ts < ?
+         GROUP BY server_id, (ts / 3600) * 3600
+        ON CONFLICT(server_id, step_secs, ts) DO UPDATE SET
+            cpu_percent = excluded.cpu_percent,
+            load1 = excluded.load1,
+            mem_used = excluded.mem_used,
+            mem_total = excluded.mem_total,
+            disk_used = excluded.disk_used,
+            disk_total = excluded.disk_total,
+            rx_bps = excluded.rx_bps,
+            tx_bps = excluded.tx_bps,
+            conn_count = excluded.conn_count,
+            process_count = excluded.process_count
+    "#;
+
+    const PRUNE_5M_SQL: &str = "DELETE FROM server_metric_rollups WHERE step_secs = 300 AND ts < ?";
+    const PRUNE_60M_SQL: &str =
+        "DELETE FROM server_metric_rollups WHERE step_secs = 3600 AND ts < ?";
+
+    /// 计算本轮要重算的 `[since, until)`。
+    ///
+    /// * `last` = 该步长已有的最大 `ts`；没有行时从 `source_retention` 起点回填。
+    /// * 有 `last` 时从 `last - RECOMPUTE_TAIL_BUCKETS * step` 开始，夹在
+    ///   `[now - source_retention, 当前桶]` 之间：既不越过源的保留期（源数据
+    ///   已经不在），也不从未来开始（时钟回拨时不会产生负窗口）。
+    /// * `until` 是当前桶的下一格，覆盖正在写入的当前桶；下一轮会覆盖更新。
+    fn recompute_window(
+        last: Option<i64>,
+        now: i64,
+        step: i64,
+        source_retention: i64,
+    ) -> (i64, i64) {
+        let current = align_ts(now, step);
+        let earliest = now.saturating_sub(source_retention);
+        let since = match last {
+            Some(last) => (last - RECOMPUTE_TAIL_BUCKETS * step)
+                .max(earliest)
+                .min(current),
+            None => earliest,
+        };
+        (since, current + step)
+    }
+
+    /// 执行一轮 rollup：5m 聚合 → 60m 聚合 → 按保留期清理。
+    ///
+    /// 三步在同一个 `BEGIN IMMEDIATE` 写事务里完成：并发调用会串行化，后到的
+    /// 调用看到前一个提交的行再按同一窗口覆盖，不会出现半轮数据或重复行。
+    pub async fn rollup_round(pool: &SqlitePool, now: i64) -> anyhow::Result<MetricRollupRound> {
+        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+
+        let last_5m: Option<i64> =
+            sqlx::query_scalar("SELECT MAX(ts) FROM server_metric_rollups WHERE step_secs = 300")
+                .fetch_one(&mut *tx)
+                .await?;
+        let (since_5m, until_5m) =
+            recompute_window(last_5m, now, STEP_5M, server_samples::RETENTION_SECS);
+        let upserted_5m = sqlx::query(UPSERT_5M_SQL)
+            .bind(since_5m)
+            .bind(until_5m)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+
+        let last_60m: Option<i64> =
+            sqlx::query_scalar("SELECT MAX(ts) FROM server_metric_rollups WHERE step_secs = 3600")
+                .fetch_one(&mut *tx)
+                .await?;
+        let (since_60m, until_60m) = recompute_window(last_60m, now, STEP_60M, RETENTION_5M);
+        let upserted_60m = sqlx::query(UPSERT_60M_SQL)
+            .bind(since_60m)
+            .bind(until_60m)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+
+        // 先聚合再清理：60m 行可能还要读取的 5m 源行必须在本轮清理前可见。
+        let pruned_5m = sqlx::query(PRUNE_5M_SQL)
+            .bind(now - RETENTION_5M)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+        let pruned_60m = sqlx::query(PRUNE_60M_SQL)
+            .bind(now - RETENTION_60M)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+
+        tx.commit().await?;
+        Ok(MetricRollupRound {
+            upserted_5m,
+            upserted_60m,
+            pruned_5m,
+            pruned_60m,
+        })
+    }
+
+    /// 管理端指标查询：把源表（原始 1 分钟或 rollup）按 `bucket` 秒再聚合一次。
+    ///
+    /// * `source_step = 0`：读 `server_samples`（1 分钟原始）；
+    /// * `source_step > 0`：读 `server_metric_rollups` 中该步长的行；
+    /// * `[since, until)` 与桶起点都按 `bucket` 对齐；
+    /// * 只返回**有源行**的桶；空桶由接口层补 `null`。所有值列都是 `AVG`，
+    ///   NULL 不参与，整桶全 NULL 时该列是 `None`。
+    ///
+    /// 两个查询的 `WHERE` 都命中主键前缀（`server_samples` 的
+    /// `(server_id, ts)`、rollup 的 `(server_id, step_secs, ts)`），不会扫全表。
+    pub async fn series(
+        pool: &SqlitePool,
+        server_id: &str,
+        since: i64,
+        until: i64,
+        source_step: i64,
+        bucket: i64,
+    ) -> anyhow::Result<Vec<ServerMetricPoint>> {
+        if bucket <= 0 {
+            anyhow::bail!("指标聚合步长必须为正数 / metric bucket must be positive");
+        }
+        let sql = if source_step == 0 {
+            r#"
+            SELECT (ts / ?) * ? AS ts,
+                   AVG(cpu_percent) AS cpu_percent,
+                   AVG(load1) AS load1,
+                   AVG(mem_used) AS mem_used,
+                   AVG(mem_total) AS mem_total,
+                   AVG(disk_used) AS disk_used,
+                   AVG(disk_total) AS disk_total,
+                   AVG(rx_bps) AS rx_bps,
+                   AVG(tx_bps) AS tx_bps,
+                   AVG(conn_count) AS conn_count,
+                   AVG(process_count) AS process_count
+              FROM server_samples
+             WHERE server_id = ? AND ts >= ? AND ts < ?
+             GROUP BY (ts / ?) * ?
+             ORDER BY 1 ASC
+            "#
+        } else {
+            r#"
+            SELECT (ts / ?) * ? AS ts,
+                   AVG(cpu_percent) AS cpu_percent,
+                   AVG(load1) AS load1,
+                   AVG(mem_used) AS mem_used,
+                   AVG(mem_total) AS mem_total,
+                   AVG(disk_used) AS disk_used,
+                   AVG(disk_total) AS disk_total,
+                   AVG(rx_bps) AS rx_bps,
+                   AVG(tx_bps) AS tx_bps,
+                   AVG(conn_count) AS conn_count,
+                   AVG(process_count) AS process_count
+              FROM server_metric_rollups
+             WHERE server_id = ? AND step_secs = ? AND ts >= ? AND ts < ?
+             GROUP BY (ts / ?) * ?
+             ORDER BY 1 ASC
+            "#
+        };
+
+        let mut query = sqlx::query_as::<_, ServerMetricPoint>(sql)
+            .bind(bucket)
+            .bind(bucket)
+            .bind(server_id);
+        if source_step != 0 {
+            query = query.bind(source_step);
+        }
+        Ok(query
+            .bind(since)
+            .bind(until)
+            .bind(bucket)
+            .bind(bucket)
+            .fetch_all(pool)
+            .await?)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::super::servers;
+        use super::*;
+        use crate::Db;
+
+        async fn setup() -> (SqlitePool, String) {
+            let db = Db::connect("sqlite::memory:").await.unwrap();
+            db.migrate().await.unwrap();
+            let (server, _) = servers::create(&db.pool, "香港-01", "10.0.0.1", "external")
+                .await
+                .unwrap();
+            (db.pool, server.id)
+        }
+
+        /// 直接写一条原始采样；生产路径是 `record_round`，这里需要指定历史时间
+        /// 与任意 NULL 组合，所以测试里直接插入。
+        #[allow(clippy::too_many_arguments)]
+        async fn raw(
+            pool: &SqlitePool,
+            server_id: &str,
+            ts: i64,
+            cpu: Option<f64>,
+            load1: f64,
+            mem: (i64, i64),
+            disk: (i64, i64),
+            rx: Option<f64>,
+            tx: Option<f64>,
+            conn: Option<i64>,
+            process: Option<i64>,
+        ) {
+            sqlx::query(
+                "INSERT INTO server_samples
+                    (server_id, ts, online, load1, mem_used, mem_total,
+                     disk_used, disk_total, cpu_percent, conn_count,
+                     process_count, rx_bps, tx_bps)
+                 VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            )
+            .bind(server_id)
+            .bind(ts)
+            .bind(load1)
+            .bind(mem.0)
+            .bind(mem.1)
+            .bind(disk.0)
+            .bind(disk.1)
+            .bind(cpu)
+            .bind(conn)
+            .bind(process)
+            .bind(rx)
+            .bind(tx)
+            .execute(pool)
+            .await
+            .unwrap();
+        }
+
+        /// 直接写一条 rollup 行（用于构造 5m→60m 与保留期场景）。
+        #[allow(clippy::too_many_arguments)]
+        async fn rollup_row(
+            pool: &SqlitePool,
+            server_id: &str,
+            step_secs: i64,
+            ts: i64,
+            cpu: Option<f64>,
+            load1: Option<f64>,
+            mem: (Option<i64>, Option<i64>),
+            disk: (Option<i64>, Option<i64>),
+            rx: Option<f64>,
+            tx: Option<f64>,
+            conn: Option<i64>,
+            process: Option<i64>,
+        ) {
+            sqlx::query(
+                "INSERT INTO server_metric_rollups
+                    (server_id, step_secs, ts, cpu_percent, load1, mem_used,
+                     mem_total, disk_used, disk_total, rx_bps, tx_bps,
+                     conn_count, process_count)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            )
+            .bind(server_id)
+            .bind(step_secs)
+            .bind(ts)
+            .bind(cpu)
+            .bind(load1)
+            .bind(mem.0)
+            .bind(mem.1)
+            .bind(disk.0)
+            .bind(disk.1)
+            .bind(rx)
+            .bind(tx)
+            .bind(conn)
+            .bind(process)
+            .execute(pool)
+            .await
+            .unwrap();
+        }
+
+        async fn rollup_values(
+            pool: &SqlitePool,
+            server_id: &str,
+            step_secs: i64,
+        ) -> Vec<ServerMetricPoint> {
+            sqlx::query_as::<_, ServerMetricPoint>(
+                "SELECT ts, cpu_percent, load1, mem_used, mem_total, disk_used,
+                        disk_total, rx_bps, tx_bps, conn_count, process_count
+                   FROM server_metric_rollups
+                  WHERE server_id = ? AND step_secs = ?
+                  ORDER BY ts ASC",
+            )
+            .bind(server_id)
+            .bind(step_secs)
+            .fetch_all(pool)
+            .await
+            .unwrap()
+        }
+
+        fn base_5m(now: i64) -> i64 {
+            align_ts(now, STEP_5M)
+        }
+
+        /// 5 分钟桶内取平均；NULL 不参与，整桶全 NULL 的列保持 NULL。
+        #[tokio::test]
+        async fn rollup_averages_five_minute_buckets_and_preserves_null() {
+            let (pool, server_id) = setup().await;
+            let now = 1_700_000_000;
+            let base = base_5m(now);
+
+            // 同一桶 3 条：cpu 10 / NULL / 20 → 15；tx 全 NULL → NULL；
+            // conn 0 / 4 / NULL → 2（0 是真实读数，必须参与平均）。
+            raw(
+                &pool,
+                &server_id,
+                base,
+                Some(10.0),
+                1.0,
+                (100, 1_000),
+                (10, 100),
+                Some(1_000.0),
+                None,
+                Some(0),
+                None,
+            )
+            .await;
+            raw(
+                &pool,
+                &server_id,
+                base + 60,
+                None,
+                2.0,
+                (300, 1_000),
+                (20, 100),
+                None,
+                None,
+                Some(4),
+                None,
+            )
+            .await;
+            raw(
+                &pool,
+                &server_id,
+                base + 120,
+                Some(20.0),
+                3.0,
+                (200, 1_000),
+                (30, 100),
+                Some(3_000.0),
+                None,
+                None,
+                None,
+            )
+            .await;
+            // 另一个桶：只验证 5m 分桶边界，以及非 NULL 的 process。
+            raw(
+                &pool,
+                &server_id,
+                base + 300,
+                None,
+                4.0,
+                (0, 0),
+                (0, 0),
+                None,
+                Some(500.0),
+                None,
+                Some(9),
+            )
+            .await;
+
+            rollup_round(&pool, base + 600).await.unwrap();
+            let rows = rollup_values(&pool, &server_id, STEP_5M).await;
+            assert_eq!(rows.len(), 2, "只返回有原始采样的 5 分钟桶：{rows:?}");
+            assert_eq!(rows[0].ts, base, "桶起点必须对齐到 300 秒");
+            assert_eq!(rows[0].cpu_percent, Some(15.0));
+            assert_eq!(rows[0].load1, Some(2.0));
+            assert_eq!(rows[0].mem_used, Some(200.0));
+            assert_eq!(rows[0].mem_total, Some(1_000.0));
+            assert_eq!(rows[0].disk_used, Some(20.0));
+            assert_eq!(rows[0].disk_total, Some(100.0));
+            assert_eq!(rows[0].rx_bps, Some(2_000.0));
+            assert_eq!(
+                rows[0].tx_bps, None,
+                "整桶 tx 都是 NULL 时必须保持 NULL，不能写 0"
+            );
+            assert_eq!(rows[0].conn_count, Some(2.0), "0 条连接是真实读数");
+            assert_eq!(
+                rows[0].process_count, None,
+                "整桶 process 都是 NULL 时必须保持 NULL"
+            );
+
+            assert_eq!(rows[1].ts, base + 300);
+            assert_eq!(rows[1].cpu_percent, None);
+            assert_eq!(rows[1].tx_bps, Some(500.0));
+            assert_eq!(rows[1].process_count, Some(9.0));
+        }
+
+        /// 重复执行幂等；同一桶迟到的原始采样会被重新平均并覆盖。
+        #[tokio::test]
+        async fn rollup_is_idempotent_and_updates_late_samples() {
+            let (pool, server_id) = setup().await;
+            let now = 1_700_000_000;
+            let base = base_5m(now);
+
+            raw(
+                &pool,
+                &server_id,
+                base,
+                Some(10.0),
+                1.0,
+                (100, 1_000),
+                (10, 100),
+                Some(100.0),
+                Some(50.0),
+                Some(1),
+                Some(10),
+            )
+            .await;
+            rollup_round(&pool, base + STEP_5M).await.unwrap();
+            let first = rollup_values(&pool, &server_id, STEP_5M).await;
+            assert_eq!(first.len(), 1);
+            assert_eq!(first[0].cpu_percent, Some(10.0));
+
+            // 同一窗口再跑：行数不变，值不变。
+            rollup_round(&pool, base + STEP_5M).await.unwrap();
+            let again = rollup_values(&pool, &server_id, STEP_5M).await;
+            assert_eq!(again.len(), 1, "upsert 不能产生第二行");
+            assert_eq!(again[0], first[0], "重复执行必须幂等");
+
+            // 迟到的同一桶采样：重算后取 (10 + 30) / 2 = 20。
+            raw(
+                &pool,
+                &server_id,
+                base + 60,
+                Some(30.0),
+                3.0,
+                (300, 1_000),
+                (30, 100),
+                Some(300.0),
+                None,
+                Some(3),
+                Some(30),
+            )
+            .await;
+            rollup_round(&pool, base + STEP_5M).await.unwrap();
+            let updated = rollup_values(&pool, &server_id, STEP_5M).await;
+            assert_eq!(updated.len(), 1);
+            assert_eq!(updated[0].cpu_percent, Some(20.0));
+            assert_eq!(updated[0].load1, Some(2.0));
+            assert_eq!(updated[0].mem_used, Some(200.0));
+            assert_eq!(
+                updated[0].tx_bps,
+                Some(50.0),
+                "新增行 tx 为 NULL 时，平均值只由旧的非 NULL 值决定"
+            );
+        }
+
+        /// 两个进程 / 两次调用同时 rollup：`BEGIN IMMEDIATE` 串行化写事务，
+        /// 后到的一轮看到前一轮的行再覆盖，不会报错或写出重复桶。
+        #[tokio::test]
+        async fn rollup_round_is_safe_under_concurrent_calls() {
+            let (pool, server_id) = setup().await;
+            let now = 1_700_000_000;
+            let base = base_5m(now);
+            raw(
+                &pool,
+                &server_id,
+                base,
+                Some(10.0),
+                1.0,
+                (100, 1_000),
+                (10, 100),
+                Some(1_000.0),
+                Some(500.0),
+                Some(1),
+                Some(10),
+            )
+            .await;
+            raw(
+                &pool,
+                &server_id,
+                base + 60,
+                Some(30.0),
+                3.0,
+                (300, 1_000),
+                (30, 100),
+                Some(3_000.0),
+                None,
+                Some(3),
+                Some(30),
+            )
+            .await;
+
+            let (first, second) = tokio::join!(
+                rollup_round(&pool, base + STEP_5M),
+                rollup_round(&pool, base + STEP_5M)
+            );
+            first.unwrap();
+            second.unwrap();
+
+            let rows = rollup_values(&pool, &server_id, STEP_5M).await;
+            assert_eq!(rows.len(), 1, "并发执行不能产生重复桶：{rows:?}");
+            assert_eq!(rows[0].ts, base);
+            assert_eq!(rows[0].cpu_percent, Some(20.0));
+
+            let sixty = rollup_values(&pool, &server_id, STEP_60M).await;
+            assert_eq!(sixty.len(), 1, "60m 行同样只能有一行：{sixty:?}");
+            assert_eq!(sixty[0].cpu_percent, Some(20.0));
+        }
+
+        /// 60 分钟行由 12 个 5 分钟行取平均；空桶不补行。
+        #[tokio::test]
+        async fn rollup_builds_sixty_minute_rows_from_five_minute_rows() {
+            let (pool, server_id) = setup().await;
+            let now = 1_700_000_000;
+            let hour = align_ts(now, STEP_60M);
+            for index in 0..12 {
+                rollup_row(
+                    &pool,
+                    &server_id,
+                    STEP_5M,
+                    hour + index * STEP_5M,
+                    Some(index as f64),
+                    Some(index as f64 / 2.0),
+                    (Some(100 + index), Some(1_000)),
+                    (Some(10), Some(100)),
+                    Some(index as f64 * 100.0),
+                    None,
+                    Some(index),
+                    Some(100 + index),
+                )
+                .await;
+            }
+
+            rollup_round(&pool, hour + STEP_60M).await.unwrap();
+            let rows = rollup_values(&pool, &server_id, STEP_60M).await;
+            assert_eq!(rows.len(), 1, "12 个 5m 桶应合成一行 60m：{rows:?}");
+            assert_eq!(rows[0].ts, hour);
+            assert_eq!(rows[0].cpu_percent, Some(5.5), "0..=11 的平均");
+            assert_eq!(rows[0].load1, Some(2.75));
+            assert_eq!(rows[0].mem_used, Some(105.5));
+            assert_eq!(rows[0].rx_bps, Some(550.0));
+            assert_eq!(rows[0].tx_bps, None, "12 个源桶都没有 tx 时保持 NULL");
+            assert_eq!(rows[0].conn_count, Some(5.5));
+        }
+
+        /// 保留期：5m > 30 天、60m > 90 天清理；未过期行保留。
+        #[tokio::test]
+        async fn rollup_prunes_rows_past_retention() {
+            let (pool, server_id) = setup().await;
+            let now = 1_700_000_000;
+            let old_5m = now - RETENTION_5M - 86_400;
+            let keep_5m = now - RETENTION_5M + 86_400;
+            let old_60m = now - RETENTION_60M - 86_400;
+            let keep_60m = now - RETENTION_60M + 86_400;
+
+            rollup_row(
+                &pool,
+                &server_id,
+                STEP_5M,
+                old_5m,
+                Some(1.0),
+                Some(1.0),
+                (Some(1), Some(1)),
+                (Some(1), Some(1)),
+                Some(1.0),
+                Some(1.0),
+                Some(1),
+                Some(1),
+            )
+            .await;
+            rollup_row(
+                &pool,
+                &server_id,
+                STEP_5M,
+                keep_5m,
+                Some(2.0),
+                Some(2.0),
+                (Some(2), Some(2)),
+                (Some(2), Some(2)),
+                Some(2.0),
+                Some(2.0),
+                Some(2),
+                Some(2),
+            )
+            .await;
+            rollup_row(
+                &pool,
+                &server_id,
+                STEP_60M,
+                old_60m,
+                Some(3.0),
+                Some(3.0),
+                (Some(3), Some(3)),
+                (Some(3), Some(3)),
+                Some(3.0),
+                Some(3.0),
+                Some(3),
+                Some(3),
+            )
+            .await;
+            rollup_row(
+                &pool,
+                &server_id,
+                STEP_60M,
+                keep_60m,
+                Some(4.0),
+                Some(4.0),
+                (Some(4), Some(4)),
+                (Some(4), Some(4)),
+                Some(4.0),
+                Some(4.0),
+                Some(4),
+                Some(4),
+            )
+            .await;
+
+            let report = rollup_round(&pool, now).await.unwrap();
+            assert_eq!(report.pruned_5m, 1, "只删除 30 天前的 5m 行");
+            assert_eq!(report.pruned_60m, 1, "只删除 90 天前的 60m 行");
+
+            let five = rollup_values(&pool, &server_id, STEP_5M).await;
+            assert!(
+                five.iter().all(|row| row.ts != old_5m),
+                "30 天前的 5m 行必须删除：{five:?}"
+            );
+            assert!(
+                five.iter().any(|row| row.ts == keep_5m),
+                "29 天前的 5m 行必须保留：{five:?}"
+            );
+            let sixty = rollup_values(&pool, &server_id, STEP_60M).await;
+            assert!(
+                sixty.iter().all(|row| row.ts != old_60m),
+                "90 天前的 60m 行必须删除：{sixty:?}"
+            );
+            assert!(
+                sixty.iter().any(|row| row.ts == keep_60m),
+                "89 天前的 60m 行必须保留：{sixty:?}"
+            );
+        }
+
+        /// 查询接口：按步长分桶、只返回有源的桶、NULL 保持为 None；
+        /// 原始表与 rollup 表都走同一条路径。
+        #[tokio::test]
+        async fn series_rebuckets_raw_and_rollup_sources() {
+            let (pool, server_id) = setup().await;
+            let now = 1_700_000_000;
+            let base = base_5m(now);
+            raw(
+                &pool,
+                &server_id,
+                base,
+                Some(10.0),
+                1.0,
+                (100, 1_000),
+                (10, 100),
+                Some(1_000.0),
+                None,
+                Some(1),
+                None,
+            )
+            .await;
+            raw(
+                &pool,
+                &server_id,
+                base + 60,
+                Some(30.0),
+                3.0,
+                (300, 1_000),
+                (30, 100),
+                None,
+                Some(500.0),
+                Some(3),
+                None,
+            )
+            .await;
+            raw(
+                &pool,
+                &server_id,
+                base + 300,
+                None,
+                2.0,
+                (200, 1_000),
+                (20, 100),
+                None,
+                None,
+                None,
+                None,
+            )
+            .await;
+
+            let rows = series(&pool, &server_id, base, base + 600, 0, 300)
+                .await
+                .unwrap();
+            assert_eq!(rows.len(), 2, "base+600 无采样，不能补行：{rows:?}");
+            assert_eq!(rows[0].ts, base);
+            assert_eq!(rows[0].cpu_percent, Some(20.0));
+            assert_eq!(rows[0].tx_bps, Some(500.0));
+            assert_eq!(rows[1].ts, base + 300);
+            assert_eq!(rows[1].cpu_percent, None);
+            assert_eq!(rows[1].load1, Some(2.0));
+            assert_eq!(rows[1].rx_bps, None);
+
+            // rollup 源：两个 5m 行在 10 分钟桶里取平均。
+            rollup_row(
+                &pool,
+                &server_id,
+                STEP_5M,
+                base,
+                Some(10.0),
+                Some(1.0),
+                (Some(100), Some(1_000)),
+                (Some(10), Some(100)),
+                Some(1_000.0),
+                None,
+                Some(1),
+                None,
+            )
+            .await;
+            rollup_row(
+                &pool,
+                &server_id,
+                STEP_5M,
+                base + 300,
+                Some(30.0),
+                Some(3.0),
+                (Some(300), Some(1_000)),
+                (Some(30), Some(100)),
+                Some(3_000.0),
+                None,
+                Some(3),
+                None,
+            )
+            .await;
+            let rows = series(&pool, &server_id, base, base + 600, STEP_5M, 600)
+                .await
+                .unwrap();
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].ts, base);
+            assert_eq!(rows[0].cpu_percent, Some(20.0));
+            assert_eq!(rows[0].rx_bps, Some(2_000.0));
+            assert_eq!(rows[0].conn_count, Some(2.0));
+            assert_eq!(rows[0].tx_bps, None);
+        }
+
+        /// 查询必须走索引：单服务器时间窗命中主键；跨服务器 rollup / 清理
+        /// 命中 `(step_secs, ts)` 索引。
+        #[tokio::test]
+        async fn metric_queries_use_indexes() {
+            let db = Db::connect("sqlite::memory:").await.unwrap();
+            db.migrate().await.unwrap();
+
+            for sql in [
+                "EXPLAIN QUERY PLAN
+                 SELECT (ts / 3600) * 3600, AVG(cpu_percent), AVG(load1)
+                   FROM server_metric_rollups
+                  WHERE server_id = 'a' AND step_secs = 300
+                    AND ts >= 0 AND ts < 3600
+                  GROUP BY (ts / 3600) * 3600",
+                "EXPLAIN QUERY PLAN
+                 SELECT (ts / 300) * 300, AVG(cpu_percent), AVG(load1)
+                   FROM server_samples
+                  WHERE server_id = 'a' AND ts >= 0 AND ts < 3600
+                  GROUP BY (ts / 300) * 300",
+            ] {
+                let plan: Vec<(i64, i64, i64, String)> =
+                    sqlx::query_as(sql).fetch_all(&db.pool).await.unwrap();
+                let detail = plan
+                    .iter()
+                    .map(|(_, _, _, detail)| detail.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" | ");
+                assert!(
+                    detail.contains("sqlite_autoindex_server_metric_rollups_1")
+                        || detail.contains("sqlite_autoindex_server_samples_1"),
+                    "单服务器查询必须命中主键索引：{detail}"
+                );
+                assert!(
+                    !detail.contains("SCAN server_metric_rollups")
+                        && !detail.contains("SCAN server_samples"),
+                    "单服务器查询不能全表扫描：{detail}"
+                );
+            }
+
+            for sql in [
+                "EXPLAIN QUERY PLAN
+                 SELECT server_id, (ts / 300) * 300, AVG(cpu_percent)
+                   FROM server_samples
+                  WHERE ts >= 0 AND ts < 3600
+                  GROUP BY server_id, (ts / 300) * 300",
+                "EXPLAIN QUERY PLAN
+                 SELECT server_id, (ts / 3600) * 3600, AVG(cpu_percent)
+                   FROM server_metric_rollups
+                  WHERE step_secs = 300 AND ts >= 0 AND ts < 3600
+                  GROUP BY server_id, (ts / 3600) * 3600",
+                "EXPLAIN QUERY PLAN
+                 DELETE FROM server_metric_rollups
+                  WHERE step_secs = 300 AND ts < 0",
+            ] {
+                let plan: Vec<(i64, i64, i64, String)> =
+                    sqlx::query_as(sql).fetch_all(&db.pool).await.unwrap();
+                let detail = plan
+                    .iter()
+                    .map(|(_, _, _, detail)| detail.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" | ");
+                assert!(
+                    detail.contains("idx_server_metric_rollups_step_ts")
+                        || detail.contains("idx_server_samples_ts"),
+                    "跨服务器 rollup / 清理必须命中时间索引：{detail}"
+                );
+                assert!(
+                    !detail.contains("SCAN server_metric_rollups")
+                        || detail.contains("USING INDEX"),
+                    "跨服务器 rollup / 清理不能全表扫描：{detail}"
+                );
+            }
+        }
+
+        #[test]
+        fn align_and_recompute_window_stay_bounded() {
+            // SQL 常量里写死了 300 / 3600；这里锁住 Rust 常量，避免两边漂移。
+            assert_eq!(STEP_5M, 300);
+            assert_eq!(STEP_60M, 3_600);
+            assert_eq!(RETENTION_5M, 30 * 86_400);
+            assert_eq!(RETENTION_60M, 90 * 86_400);
+
+            assert_eq!(align_ts(0, 300), 0);
+            assert_eq!(align_ts(299, 300), 0);
+            assert_eq!(align_ts(300, 300), 300);
+            assert_eq!(align_ts(599, 300), 300);
+
+            let now = 1_700_000_123;
+            let (since, until) =
+                recompute_window(None, now, STEP_5M, server_samples::RETENTION_SECS);
+            assert_eq!(since, now - server_samples::RETENTION_SECS);
+            assert_eq!(until, align_ts(now, STEP_5M) + STEP_5M);
+
+            let last = align_ts(now, STEP_5M) - 5 * STEP_5M;
+            let (since, until) =
+                recompute_window(Some(last), now, STEP_5M, server_samples::RETENTION_SECS);
+            assert_eq!(since, last - 2 * STEP_5M);
+            assert_eq!(until, align_ts(now, STEP_5M) + STEP_5M);
+
+            // 水位在 7 天前：窗口夹到原始表保留期起点，不越过源数据。
+            let (since, _) = recompute_window(
+                Some(now - server_samples::RETENTION_SECS - 86_400),
+                now,
+                STEP_5M,
+                server_samples::RETENTION_SECS,
+            );
+            assert_eq!(since, now - server_samples::RETENTION_SECS);
+        }
+    }
+}
+
 pub mod stats {
     use std::collections::HashMap;
 

@@ -277,6 +277,11 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/servers/{id}/agent-upgrades",
             get(routes::servers::list_agent_upgrades),
         )
+        // 管理端指标历史：1h / 24h / 7d / 30d / 90d，≤300 点，空桶为 null。
+        .route(
+            "/api/v1/servers/{id}/metrics",
+            get(routes::servers::metrics),
+        )
         .route(
             "/api/v1/agent-upgrades/batches",
             get(routes::upgrade_batches::list).post(routes::upgrade_batches::create),

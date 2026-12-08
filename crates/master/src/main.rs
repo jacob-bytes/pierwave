@@ -236,6 +236,8 @@ async fn main() -> anyhow::Result<()> {
     let _upgrade_batch_runner = scheduler::spawn_upgrade_batch_runner(state.clone());
     // 探针采样：每 1 分钟把服务器状态与健康字段落一行，公开状态页由此聚合。
     let _server_samples = scheduler::spawn_server_samples(state.clone());
+    // 指标 rollup：每 5 分钟把 1 分钟采样压成 5m / 60m 行，供管理端 30/90 天历史。
+    let _server_metric_rollups = scheduler::spawn_server_metric_rollups(state.clone());
     // 转发流量：每 60 秒把 Agent 心跳的累计计数器差值计入日表与用户套餐。
     let _forward_traffic = scheduler::spawn_forward_traffic_sampler(state.clone());
     // 版本更新检测：启动后先跑一次，之后按设置间隔（默认 6 小时）检查 GitHub Releases。

@@ -1461,6 +1461,41 @@ pub struct ServerSample {
     pub tx_bps: Option<f64>,
 }
 
+/// 管理端指标历史的一个桶（一台服务器、一个下采样步长）。
+///
+/// 由 `repo::server_metrics::series` 返回：`ts` 是桶起点，所有数值都是桶内
+/// `AVG`。SQLite 的 `AVG` 自动跳过 NULL，整桶都没有有效值时是 `None`，接口
+/// 层序列化为 `null`，**不是 0**（0 会被前端画成「机器空闲 / 零连接」）。
+///
+/// 整数类指标（内存 / 磁盘字节、连接数、进程数）也用 `f64` 承载：rollup 表
+/// 的对应列是 REAL，因为桶内平均可能是小数（例如 1.5 个连接）；API 序列化
+/// 时整数值再以整数外观输出。
+#[derive(Debug, Clone, Copy, PartialEq, FromRow)]
+pub struct ServerMetricPoint {
+    /// 桶起点（Unix 秒，按请求的步长对齐）。
+    pub ts: i64,
+    /// 桶内 `AVG(cpu_percent)`（0–100）；整桶 NULL 时为 `None`。
+    pub cpu_percent: Option<f64>,
+    /// 桶内 `AVG(load1)`。
+    pub load1: Option<f64>,
+    /// 桶内 `AVG(mem_used)`（字节）。
+    pub mem_used: Option<f64>,
+    /// 桶内 `AVG(mem_total)`（字节）。
+    pub mem_total: Option<f64>,
+    /// 桶内 `AVG(disk_used)`（字节）。
+    pub disk_used: Option<f64>,
+    /// 桶内 `AVG(disk_total)`（字节）。
+    pub disk_total: Option<f64>,
+    /// 桶内 `AVG(rx_bps)`（字节/秒）。
+    pub rx_bps: Option<f64>,
+    /// 桶内 `AVG(tx_bps)`（字节/秒）。
+    pub tx_bps: Option<f64>,
+    /// 桶内 `AVG(conn_count)`（TCP ESTABLISHED 连接数）。
+    pub conn_count: Option<f64>,
+    /// 桶内 `AVG(process_count)`（系统进程总数）。
+    pub process_count: Option<f64>,
+}
+
 /// 一台服务器在 24h / 7d 窗口内的可用率；没有采样时对应字段为 `None`。
 #[derive(Debug, Clone, FromRow)]
 pub struct ServerUptime {
