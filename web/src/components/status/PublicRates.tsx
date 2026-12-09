@@ -10,8 +10,6 @@ import {
 } from "react";
 import type { PublicStatusServer } from "@/lib/api";
 import {
-  parsePublicRateMessage,
-  publicRatesReconnectDelay,
   publicRatesWebSocketUrl,
   PublicRateStore,
   resolveServerRate,
@@ -20,6 +18,7 @@ import {
   type PublicRateStatus,
   type PublicRateTotals,
 } from "@/lib/publicRates";
+import { PublicRatesConnection } from "@/lib/publicRatesConnection";
 
 /**
  * 公开状态页的实时速率 Provider / 订阅钩子。
@@ -33,8 +32,9 @@ import {
  * - **断线 / 超限不打断页面**：连接失败只把状态切成 `fallback`，清空实时
  *   条目让卡片回退 HTTP，并按 1s→2s→4s…（上限 30s）重连；HTTP 的 20 秒
  *   轮询完全不受影响；
- * - **页面隐藏暂停**：`visibilitychange` 到 hidden 时关闭 socket 并停掉重连
- *   定时器，恢复可见时立即重连（首帧会整体替换 map）。
+ * - **页面隐藏暂停**：`visibilitychange` 到 hidden 时关闭 socket、停掉重连
+ *   并清空实时 map（与断线同一条路径，卡片立即回退 HTTP）；恢复可见时立即
+ *   重连，首帧到达前显示 HTTP 快照，首帧整体替换 map。
  *
  * 极轻的连接状态只通过 `data-realtime-status` 与一枚可选圆点表达，不新增
  * 可见说明文案。
@@ -66,143 +66,22 @@ export function usePublicRates(enabled: boolean): {
       return;
     }
 
-    let socket: WebSocket | null = null;
-    let retryTimer: number | null = null;
-    let attempt = 0;
-    let disposed = false;
-    // 重连后的第一帧是新的全量快照：必须替换而不是合并，否则已经下线的
-    // id 会一直留在 map 里。
-    let awaitingSnapshot = true;
-
-    const clearRetry = () => {
-      if (retryTimer !== null) {
-        window.clearTimeout(retryTimer);
-        retryTimer = null;
-      }
-    };
-
-    const closeSocket = () => {
-      const current = socket;
-      socket = null;
-      if (current === null) return;
-      current.onopen = null;
-      current.onmessage = null;
-      current.onerror = null;
-      current.onclose = null;
-      try {
-        current.close();
-      } catch {
-        // 关闭失败不影响重连；socket 已经被丢弃。
-      }
-    };
-
-    const scheduleReconnect = () => {
-      if (disposed || document.hidden) return;
-      attempt += 1;
-      clearRetry();
-      retryTimer = window.setTimeout(() => {
-        retryTimer = null;
-        connect();
-      }, publicRatesReconnectDelay(attempt));
-    };
-
-    const fail = (failed: WebSocket) => {
-      if (socket !== failed) return;
-      socket = null;
-      try {
-        failed.close();
-      } catch {
-        // ignore
-      }
-      // 断线后不再展示冻结的最后一帧：立即回退到 HTTP 快照。
-      store.clear();
-      if (disposed) return;
-      setStatus("fallback");
-      scheduleReconnect();
-    };
-
-    const connect = () => {
-      if (disposed || document.hidden) return;
-      clearRetry();
-      let next: WebSocket;
-      try {
-        next = new WebSocket(publicRatesWebSocketUrl(window.location));
-      } catch {
-        // 构造失败（CSP / 不支持）与 503 同一条回退路径：保留 HTTP 轮询。
-        // 失败计数交给 scheduleReconnect 统一 +1，第一次重试仍是 1s。
-        store.clear();
-        setStatus("fallback");
-        scheduleReconnect();
-        return;
-      }
-
-      socket = next;
-      awaitingSnapshot = true;
-      setStatus(attempt === 0 ? "connecting" : "fallback");
-
-      next.onopen = () => {
-        if (socket !== next) return;
-        awaitingSnapshot = true;
-        setStatus("live");
-      };
-
-      next.onmessage = (event: MessageEvent) => {
-        if (socket !== next) return;
-        if (typeof event.data !== "string") return;
-        const message = parsePublicRateMessage(event.data);
-        if (message === null) return;
-        // 收到第一帧才说明连接真的可用：在此之前的 open 不重置退避，
-        // 避免「接受连接后立刻断开」的服务器把重连压在 1 秒上。
-        attempt = 0;
-
-        if (message.type === "rates") {
-          if (awaitingSnapshot) {
-            store.replace(message.servers);
-            awaitingSnapshot = false;
-          } else {
-            store.merge(message.servers);
-          }
-          return;
-        }
-
-        // 理论上首帧一定是 rates；即使不是，也先把 stale map 清掉再应用
-        // removed，避免重连后残留旧 id。
-        if (awaitingSnapshot) {
-          store.clear();
-          awaitingSnapshot = false;
-        }
-        store.remove(message.ids);
-      };
-
-      // 浏览器通常在 error 之后还会发 close；两个入口共用 fail 的幂等判断。
-      next.onerror = () => fail(next);
-      next.onclose = () => fail(next);
-    };
-
-    const onVisibilityChange = () => {
-      if (document.hidden) {
-        clearRetry();
-        closeSocket();
-        setStatus("paused");
-        return;
-      }
-      attempt = 0;
-      connect();
-    };
-
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    if (document.hidden) {
-      setStatus("paused");
-    } else {
-      connect();
-    }
-
-    return () => {
-      disposed = true;
-      clearRetry();
-      closeSocket();
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-    };
+    // 连接生命周期（退避 / 隐藏暂停 / 首帧替换 / 断线回退）都在纯类里，
+    // 这里只提供浏览器环境：WebSocket、document 可见性、window 定时器。
+    const connection = new PublicRatesConnection({
+      store,
+      createSocket: () => new WebSocket(publicRatesWebSocketUrl(window.location)),
+      isHidden: () => document.hidden,
+      setStatus,
+      subscribeVisibility: (listener) => {
+        document.addEventListener("visibilitychange", listener);
+        return () => document.removeEventListener("visibilitychange", listener);
+      },
+      setTimer: (callback, delayMs) => window.setTimeout(callback, delayMs),
+      clearTimer: (timer) => window.clearTimeout(timer),
+    });
+    connection.start();
+    return () => connection.stop();
   }, [enabled, store]);
 
   return useMemo(() => ({ store, status }), [store, status]);

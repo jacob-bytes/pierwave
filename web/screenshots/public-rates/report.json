@@ -1,6 +1,6 @@
 {
-  "base": "http://127.0.0.1:55390",
-  "generatedAt": "2026-12-09T14:58:37.271Z",
+  "base": "http://127.0.0.1:61942",
+  "generatedAt": "2026-12-09T15:53:25.662Z",
   "shots": [
     {
       "name": "1440-light-first-frame",
@@ -85,6 +85,41 @@
     {
       "name": "1440-light-ws-unavailable",
       "file": "1440-light-ws-unavailable.png",
+      "fullPage": true
+    },
+    {
+      "name": "1440-light-hidden-before",
+      "file": "1440-light-hidden-before.png",
+      "fullPage": true
+    },
+    {
+      "name": "1440-light-resume-before-first-frame",
+      "file": "1440-light-resume-before-first-frame.png",
+      "fullPage": true
+    },
+    {
+      "name": "1440-light-resume-first-frame",
+      "file": "1440-light-resume-first-frame.png",
+      "fullPage": true
+    },
+    {
+      "name": "1440-light-extreme-http-dropped",
+      "file": "1440-light-extreme-http-dropped.png",
+      "fullPage": true
+    },
+    {
+      "name": "1440-light-extreme-max",
+      "file": "1440-light-extreme-max.png",
+      "fullPage": true
+    },
+    {
+      "name": "390-light-extreme-http-dropped",
+      "file": "390-light-extreme-http-dropped.png",
+      "fullPage": true
+    },
+    {
+      "name": "390-light-extreme-max",
+      "file": "390-light-extreme-max.png",
       "fullPage": true
     }
   ],
@@ -372,12 +407,12 @@
     {
       "name": "1440-light: first reconnect waits ~1s",
       "ok": true,
-      "detail": "delay=1002ms"
+      "detail": "delay=1003ms"
     },
     {
       "name": "1440-light: first failed handshake is retried after ~1s",
       "ok": true,
-      "detail": "delay=1002ms"
+      "detail": "delay=1001ms"
     },
     {
       "name": "1440-light: backoff does not reconnect early",
@@ -387,7 +422,7 @@
     {
       "name": "1440-light: second consecutive failure waits ~2s",
       "ok": true,
-      "detail": "delay=2008ms"
+      "detail": "delay=2009ms"
     },
     {
       "name": "1440-light: WS frames alone caused no HTTP refetch",
@@ -428,10 +463,210 @@
       "name": "1440-light: no console / page errors after reconnect + failure",
       "ok": true,
       "detail": ""
+    },
+    {
+      "name": "1440-light: pre-hidden realtime values are on screen",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-light: hiding clears realtime values and falls back to HTTP",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-light: 15s hidden pauses reconnects",
+      "ok": true,
+      "detail": "{\"connections\":1,\"sameCount\":true}"
+    },
+    {
+      "name": "1440-light: 15s hidden pauses HTTP polling",
+      "ok": true,
+      "detail": "before=1 after=1"
+    },
+    {
+      "name": "1440-light: resume refetches HTTP exactly once",
+      "ok": true,
+      "detail": "before=1 after=2"
+    },
+    {
+      "name": "1440-light: before the new first frame the card shows the fresh HTTP value",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-light: pre-hidden realtime value did not survive the resume",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-light: HTTP value is shown while the WS is still disconnected",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-light: first frame after resume replaces the HTTP display",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-light: resume scenario has no console / page errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440-light: no horizontal overflow after resume",
+      "ok": true,
+      "detail": "{\"scrollWidth\":1440,\"clientWidth\":1440,\"innerWidth\":1440,\"bodyScrollWidth\":1440}"
+    },
+    {
+      "name": "1440-light: hero KPI columns do not overlap",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "1440-light: hero values stay inside their columns",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "1440-light: hero values are not clipped",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "1440-light: extreme HTTP rate is dropped, not rendered",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-light: no scientific-notation / PB/s values in the initial render",
+      "ok": true,
+      "detail": "部分节点异常2在线0降级1离线最高负载香港-01(0.42)平均延迟34ms24h 可用率93.53%1 台可用率偏低当前总速率实时速率已连接下行762KB/s上行122KB/s流量154GB累计 714 GB·较本月日均 +94%地区分布亚洲2/2欧洲0/11 离线 香港-01🇭🇰在线10 天Debian GNU/Linux 13 · kvm · x86_64CPU23%1 分钟负载 0.4"
+    },
+    {
+      "name": "1440-light: no horizontal overflow with extreme HTTP value",
+      "ok": true,
+      "detail": "{\"scrollWidth\":1440,\"clientWidth\":1440,\"innerWidth\":1440,\"bodyScrollWidth\":1440}"
+    },
+    {
+      "name": "1440-light: hero KPI columns do not overlap",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "1440-light: hero values stay inside their columns",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "1440-light: hero values are not clipped",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "1440-light: WS 1e308 frame is discarded by the parser",
+      "ok": true,
+      "detail": "部分节点异常2在线0降级1离线最高负载香港-01(0.42)平均延迟34ms24h 可用率93.53%1 台可用率偏低当前总速率实时速率已连接下行762KB/s上行122KB/s流量154GB累计 714 GB·较本月日均 +94%地区分布亚洲2/2欧洲0/11 离线 香港-01🇭🇰在线10 天Debian GNU/Linux 13 · kvm · x86_64CPU23%1 分钟负载 0.4"
+    },
+    {
+      "name": "1440-light: WS extreme frame does not change the HTTP display",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-light: plausible max rate does not overflow",
+      "ok": true,
+      "detail": "{\"scrollWidth\":1440,\"clientWidth\":1440,\"innerWidth\":1440,\"bodyScrollWidth\":1440}"
+    },
+    {
+      "name": "1440-light: hero KPI columns do not overlap",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "1440-light: hero values stay inside their columns",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "1440-light: hero values are not clipped",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "1440-light: extreme scenario has no console / page errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390-light: extreme HTTP rate is dropped, not rendered",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-light: no scientific-notation / PB/s values in the initial render",
+      "ok": true,
+      "detail": "部分节点异常2在线0降级1离线最高负载香港-01(0.42)平均延迟34ms24h 可用率93.53%1 台可用率偏低当前总速率实时速率已连接下行762KB/s上行122KB/s流量154GB累计 714 GB·较本月日均 +94%地区分布亚洲2/2欧洲0/11 离线 香港-01🇭🇰在线10 天Debian GNU/Linux 13 · kvm · x86_64CPU23%1 分钟负载 0.4"
+    },
+    {
+      "name": "390-light: no horizontal overflow with extreme HTTP value",
+      "ok": true,
+      "detail": "{\"scrollWidth\":390,\"clientWidth\":390,\"innerWidth\":390,\"bodyScrollWidth\":390}"
+    },
+    {
+      "name": "390-light: hero KPI columns do not overlap",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "390-light: hero values stay inside their columns",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "390-light: hero values are not clipped",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "390-light: WS 1e308 frame is discarded by the parser",
+      "ok": true,
+      "detail": "部分节点异常2在线0降级1离线最高负载香港-01(0.42)平均延迟34ms24h 可用率93.53%1 台可用率偏低当前总速率实时速率已连接下行762KB/s上行122KB/s流量154GB累计 714 GB·较本月日均 +94%地区分布亚洲2/2欧洲0/11 离线 香港-01🇭🇰在线10 天Debian GNU/Linux 13 · kvm · x86_64CPU23%1 分钟负载 0.4"
+    },
+    {
+      "name": "390-light: WS extreme frame does not change the HTTP display",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-light: plausible max rate does not overflow",
+      "ok": true,
+      "detail": "{\"scrollWidth\":390,\"clientWidth\":390,\"innerWidth\":390,\"bodyScrollWidth\":390}"
+    },
+    {
+      "name": "390-light: hero KPI columns do not overlap",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "390-light: hero values stay inside their columns",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "390-light: hero values are not clipped",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "390-light: extreme scenario has no console / page errors",
+      "ok": true,
+      "detail": ""
     }
   ],
   "metrics": {
-    "statusRequests": 2
+    "statusRequests": 1
   },
   "frames": [
     {
@@ -641,6 +876,108 @@
           "id": "hk-1",
           "rx_bps": 2500000,
           "tx_bps": 512000
+        }
+      ]
+    },
+    {
+      "type": "rates",
+      "seq": 1,
+      "at": 1796817601,
+      "servers": [
+        {
+          "id": "hk-1",
+          "rx_bps": 2500000,
+          "tx_bps": 512000
+        },
+        {
+          "id": "jp-1",
+          "rx_bps": 1200000,
+          "tx_bps": 300000
+        }
+      ]
+    },
+    {
+      "type": "rates",
+      "seq": 2,
+      "at": 1796817620,
+      "servers": [
+        {
+          "id": "hk-1",
+          "rx_bps": 7300000,
+          "tx_bps": 880000
+        },
+        {
+          "id": "jp-1",
+          "rx_bps": 3100000,
+          "tx_bps": 410000
+        }
+      ]
+    },
+    {
+      "type": "rates",
+      "seq": 90,
+      "at": 1796817630,
+      "servers": [
+        {
+          "id": "hk-1",
+          "rx_bps": 1e+308,
+          "tx_bps": 1e+308
+        },
+        {
+          "id": "jp-1",
+          "rx_bps": 1e+308,
+          "tx_bps": 1e+308
+        }
+      ]
+    },
+    {
+      "type": "rates",
+      "seq": 91,
+      "at": 1796817631,
+      "servers": [
+        {
+          "id": "hk-1",
+          "rx_bps": 125000000000,
+          "tx_bps": 125000000000
+        },
+        {
+          "id": "jp-1",
+          "rx_bps": 125000000000,
+          "tx_bps": 125000000000
+        }
+      ]
+    },
+    {
+      "type": "rates",
+      "seq": 90,
+      "at": 1796817630,
+      "servers": [
+        {
+          "id": "hk-1",
+          "rx_bps": 1e+308,
+          "tx_bps": 1e+308
+        },
+        {
+          "id": "jp-1",
+          "rx_bps": 1e+308,
+          "tx_bps": 1e+308
+        }
+      ]
+    },
+    {
+      "type": "rates",
+      "seq": 91,
+      "at": 1796817631,
+      "servers": [
+        {
+          "id": "hk-1",
+          "rx_bps": 125000000000,
+          "tx_bps": 125000000000
+        },
+        {
+          "id": "jp-1",
+          "rx_bps": 125000000000,
+          "tx_bps": 125000000000
         }
       ]
     }

@@ -28,6 +28,16 @@ export const PUBLIC_RATES_RECONNECT_MAX_MS = 30_000;
 /** 公开实时速率的固定路径；同源部署下与 HTTP 接口共用 host。 */
 export const PUBLIC_RATES_WS_PATH = "/api/v1/public/ws";
 
+/**
+ * 合理的单方向速率上限（字节/秒）：1 Tbps。
+ *
+ * 与后端 `crates/domain/src/telemetry.rs` 的 `MAX_PLAUSIBLE_NET_BPS` 保持
+ * 一致。Web 端不能 import Rust 常量，这里复制同一口径：超过它的数值只可能
+ * 是脏数据（计数器重置 / 统计错乱 / 上游被篡改），按**非法值丢弃**，
+ * 回退到 HTTP 或 `—`，绝不在 Hero 里渲染 `8.88e+292 PB/s` 这种天文数字。
+ */
+export const MAX_PLAUSIBLE_RATE_BPS = 1.25e11;
+
 /** 连接状态；只用于可选的一枚极轻状态点，不影响数据本身。 */
 export type PublicRateStatus =
   | "connecting"
@@ -53,9 +63,12 @@ export type PublicRateMessage =
   | { type: "rates"; at: number; servers: PublicRateRow[] }
   | { type: "removed"; ids: string[] };
 
-/** 非负有限数才算有效速率；0 是「确实没流量」，保留。 */
+/** 非负有限数且不超上限才算有效速率；0 是「确实没流量」，保留。 */
 function normalizedRate(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0
+  return typeof value === "number" &&
+    Number.isFinite(value) &&
+    value >= 0 &&
+    value <= MAX_PLAUSIBLE_RATE_BPS
     ? value
     : null;
 }
@@ -293,9 +306,11 @@ export function resolveServerRate(
   const httpTx = normalizedRate(server.net_tx_bps);
   if (realtime === undefined) return { rx_bps: httpRx, tx_bps: httpTx };
 
+  // 实时条目在解析层已经过上限校验；这里再归一化一次，保证任何入口
+  // （测试注入、未来新增数据源）的脏值都不会绕过上限进入展示层。
   return {
-    rx_bps: realtime.rx_bps ?? httpRx,
-    tx_bps: realtime.tx_bps ?? httpTx,
+    rx_bps: normalizedRate(realtime.rx_bps) ?? httpRx,
+    tx_bps: normalizedRate(realtime.tx_bps) ?? httpTx,
   };
 }
 

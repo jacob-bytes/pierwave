@@ -256,7 +256,9 @@ function RateValue({
 }) {
   const parts = rateParts(bps);
   const valueClass = cn(
-    "tnum inline-flex items-baseline gap-1 text-[20px] leading-none font-bold whitespace-nowrap",
+    // `min-w-0` + `truncate`：即使上游漏过了异常值（如 1e308），
+    // 数值也只能在自己的列里截断，不能撑破 Hero 或压到右侧迷你图。
+    "tnum inline-flex items-baseline gap-1 text-[20px] leading-none font-bold whitespace-nowrap min-w-0 max-w-full truncate",
     muted ? "text-foreground/70" : "text-foreground",
   );
 
@@ -284,7 +286,7 @@ function RateValue({
           data-kpi="rate"
           data-rate-direction={direction}
           className={cn(
-            "text-[20px] leading-none font-bold",
+            "min-w-0 max-w-full truncate text-[20px] leading-none font-bold",
             muted ? "text-foreground/70" : "text-muted-foreground",
           )}
         >

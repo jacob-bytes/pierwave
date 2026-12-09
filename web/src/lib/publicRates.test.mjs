@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  MAX_PLAUSIBLE_RATE_BPS,
   PUBLIC_RATES_RECONNECT_BASE_MS,
   PUBLIC_RATES_RECONNECT_MAX_MS,
   PUBLIC_RATES_WS_PATH,
@@ -92,6 +93,61 @@ test("parse: invalid rows / directions are dropped, not guessed", () => {
       { id: "zero", rx_bps: 0, tx_bps: 0 },
     ],
   });
+});
+
+test("parse: rates above the backend plausibility ceiling are dropped", () => {
+  const message = parsePublicRateMessage(
+    JSON.stringify({
+      type: "rates",
+      at: 1,
+      servers: [
+        // 1e308 是有限数，但不是可信速率：两个方向都非法，整行丢弃。
+        { id: "astronomical", rx_bps: 1e308, tx_bps: 1e308 },
+        // 只有一侧非法时保留另一侧，和 NaN / 负数的处理一致。
+        { id: "half", rx_bps: 1e308, tx_bps: 7 },
+        // 恰好等于上限仍然有效（闭区间）。
+        {
+          id: "ceiling",
+          rx_bps: MAX_PLAUSIBLE_RATE_BPS,
+          tx_bps: MAX_PLAUSIBLE_RATE_BPS,
+        },
+        // 超过上限 1 B/s 就按非法值丢弃，绝不 clamp 成上限。
+        { id: "over", rx_bps: MAX_PLAUSIBLE_RATE_BPS + 1, tx_bps: 1 },
+      ],
+    }),
+  );
+  assert.equal(MAX_PLAUSIBLE_RATE_BPS, 1.25e11, "与后端 1 Tbps 上限一致");
+  assert.deepEqual(message.servers, [
+    { id: "half", rx_bps: null, tx_bps: 7 },
+    {
+      id: "ceiling",
+      rx_bps: MAX_PLAUSIBLE_RATE_BPS,
+      tx_bps: MAX_PLAUSIBLE_RATE_BPS,
+    },
+    { id: "over", rx_bps: null, tx_bps: 1 },
+  ]);
+});
+
+test("resolve: HTTP fallback is bounded too", () => {
+  const server = {
+    id: "a",
+    online: true,
+    net_rx_bps: 1e308,
+    net_tx_bps: 34,
+  };
+  // HTTP 的脏值同样不能借「回退」通道进入 Hero。
+  assert.deepEqual(resolveServerRate(server, undefined), {
+    rx_bps: null,
+    tx_bps: 34,
+  });
+  assert.deepEqual(
+    resolveServerRate(server, { rx_bps: 1e308, tx_bps: null }),
+    { rx_bps: null, tx_bps: 34 },
+  );
+  assert.deepEqual(
+    sumVisibleRates([server, { ...server, id: "b", net_rx_bps: 100 }], new Map()),
+    { rx: 100, tx: 68 },
+  );
 });
 
 test("parse: at defaults to 0 but a valid at is kept", () => {

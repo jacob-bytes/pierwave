@@ -104,6 +104,13 @@ const HTTP_RATES = {
   "de-1": { rx: 900_000, tx: 120_000 },
 };
 
+// 运行时可替换的 HTTP 快照：用来模拟「隐藏 15s 后 HTTP 已刷新」和
+// 「HTTP 里出现极端脏值」；每个场景结束时必须复位。
+let activeHttpRates = HTTP_RATES;
+
+// 与后端 MAX_PLAUSIBLE_NET_BPS 一致（1 Tbps）。超过它的速率必须被丢弃。
+const MAX_RATE_BPS = 1.25e11;
+
 // WS 首帧：de-1 也在帧里，但它离线，必须被忽略。
 const FIRST_FRAME = {
   "hk-1": { rx: 2_500_000, tx: 512_000 },
@@ -243,7 +250,11 @@ function publicStatusBody() {
       traffic_month: 714 * GIB,
       master_country_code: "JP",
     },
-    servers: SERVERS,
+    servers: SERVERS.map((server) => {
+      const rate = activeHttpRates[server.id] ?? HTTP_RATES[server.id];
+      // 离线机器的 HTTP 速率同样保留：卡片不应该用，但接口确实会给。
+      return { ...server, net_rx_bps: rate.rx, net_tx_bps: rate.tx };
+    }),
     groups: [],
     series: SERIES,
   };
@@ -353,6 +364,7 @@ function installFakeRates() {
   const log = [];
   const instances = [];
   let failNext = false;
+  let failAll = false;
   let forcedHidden = false;
 
   class FakeWebSocket {
@@ -369,7 +381,7 @@ function installFakeRates() {
       this.onerror = null;
       this.onclose = null;
       this.id = instances.length;
-      const shouldFail = failNext;
+      const shouldFail = failNext || failAll;
       failNext = false;
       instances.push(this);
       log.push({
@@ -426,6 +438,9 @@ function installFakeRates() {
     instances,
     failNext() {
       failNext = true;
+    },
+    failAll(on = true) {
+      failAll = on;
     },
     connections() {
       return log.filter((entry) => entry.kind === "connect").length;
@@ -629,6 +644,108 @@ function noOverflow(layoutInfo, width) {
     layoutInfo.clientWidth === width &&
     layoutInfo.bodyScrollWidth <= width + 1
   );
+}
+
+/** Hero 四列的几何：列是否互相重叠、数值是否溢出自己的列。 */
+async function heroGeometry(page) {
+  return page.evaluate(() => {
+    const columns = [
+      ...document.querySelectorAll('[data-slot="hero-kpi-column"]'),
+    ].map((element) => {
+      const rect = element.getBoundingClientRect();
+      return {
+        kpi: element.getAttribute("data-kpi"),
+        left: rect.left,
+        right: rect.right,
+        top: rect.top,
+        bottom: rect.bottom,
+      };
+    });
+
+    const overlaps = [];
+    for (let i = 0; i < columns.length; i += 1) {
+      for (let j = i + 1; j < columns.length; j += 1) {
+        const a = columns[i];
+        const b = columns[j];
+        if (
+          a.left < b.right - 0.5 &&
+          b.left < a.right - 0.5 &&
+          a.top < b.bottom - 0.5 &&
+          b.top < a.bottom - 0.5
+        ) {
+          overlaps.push([a.kpi, b.kpi]);
+        }
+      }
+    }
+
+    const contentSelector = [
+      '[data-slot="hero-kpi-label"]',
+      '[data-slot="hero-kpi-value-row"]',
+      '[data-slot="hero-kpi-value"]',
+      '[data-slot="hero-rate-row"]',
+      '[data-slot="hero-rate-flow"]',
+    ].join(",");
+    const spills = [];
+    for (const column of document.querySelectorAll(
+      '[data-slot="hero-kpi-column"]',
+    )) {
+      const columnRect = column.getBoundingClientRect();
+      for (const element of column.querySelectorAll(contentSelector)) {
+        const rect = element.getBoundingClientRect();
+        if (rect.width === 0 && rect.height === 0) continue;
+        if (
+          rect.right > columnRect.right + 1 ||
+          rect.left < columnRect.left - 1
+        ) {
+          spills.push({
+            kpi: column.getAttribute("data-kpi"),
+            slot: element.getAttribute("data-slot"),
+            text: (element.textContent ?? "").replace(/\s+/g, " ").trim(),
+            right: rect.right,
+            columnRight: columnRect.right,
+            left: rect.left,
+            columnLeft: columnRect.left,
+          });
+        }
+      }
+    }
+
+    const clipped = [];
+    for (const element of document.querySelectorAll(
+      '[data-slot="hero-kpi-value-row"], [data-slot="hero-rate-flow"], [data-slot="hero-kpi-value"]',
+    )) {
+      if (element.scrollWidth > element.clientWidth + 1) {
+        clipped.push({
+          slot: element.getAttribute("data-slot"),
+          text: (element.textContent ?? "").replace(/\s+/g, " ").trim(),
+          scrollWidth: element.scrollWidth,
+          clientWidth: element.clientWidth,
+        });
+      }
+    }
+
+    return { columns, overlaps, spills, clipped };
+  });
+}
+
+async function checkHeroLayout(prefix, page) {
+  const hero = await heroGeometry(page);
+  check(
+    `${prefix}: hero KPI columns do not overlap`,
+    hero.overlaps.length === 0,
+    JSON.stringify(hero.overlaps),
+  );
+  check(
+    `${prefix}: hero values stay inside their columns`,
+    hero.spills.length === 0,
+    JSON.stringify(hero.spills.slice(0, 3)),
+  );
+  check(
+    `${prefix}: hero values are not clipped`,
+    hero.clipped.length === 0,
+    JSON.stringify(hero.clipped.slice(0, 3)),
+  );
+  return hero;
 }
 
 async function themeOf(page) {
@@ -1102,6 +1219,317 @@ async function runtimeScenario() {
   await context.close();
 }
 
+
+/* ------------------------------------------------------------------ */
+/* 隐藏 15s → 恢复：HTTP 先刷新、WS 首帧未到                              */
+/* ------------------------------------------------------------------ */
+
+// 恢复后、WS 首帧前的 HTTP 快照：与隐藏前的实时值、隐藏前的 HTTP 值都不同，
+// 一眼就能看出页面显示的是哪一组。
+const RESUME_HTTP_RATES = {
+  "hk-1": { rx: 4_200_000, tx: 610_000 },
+  "jp-1": { rx: 2_100_000, tx: 320_000 },
+  "de-1": { rx: 900_000, tx: 120_000 },
+};
+
+// 隐藏前的实时值（WS 首帧）。
+const PRE_HIDDEN_FRAME = {
+  "hk-1": { rx: 2_500_000, tx: 512_000 },
+  "jp-1": { rx: 1_200_000, tx: 300_000 },
+};
+
+// 恢复后的 WS 首帧：必须整体替换，不能合并。
+const RESUME_FIRST_FRAME = {
+  "hk-1": { rx: 7_300_000, tx: 880_000 },
+  "jp-1": { rx: 3_100_000, tx: 410_000 },
+};
+
+async function resumeScenario() {
+  console.log("[scenario] resume start");
+  const prefix = "1440-light";
+  try {
+    const { context, page, consoleErrors } = await openPage({
+      width: 1440,
+      height: 900,
+      theme: "light",
+    });
+
+    await waitCardRate(page, "hk-1", "rx", rateText(HTTP_RATES["hk-1"].rx));
+    await sendFrame(page, {
+      type: "rates",
+      seq: 1,
+      at: NOW + 1,
+      servers: Object.entries(PRE_HIDDEN_FRAME).map(([id, rate]) => ({
+        id,
+        rx_bps: rate.rx,
+        tx_bps: rate.tx,
+      })),
+    });
+    await waitStatus(page, "live");
+    await waitCardRate(page, "hk-1", "rx", rateText(PRE_HIDDEN_FRAME["hk-1"].rx));
+    await waitCardRate(page, "hk-1", "tx", rateText(PRE_HIDDEN_FRAME["hk-1"].tx));
+    await waitHeroRate(
+      page,
+      "rx",
+      heroRateText(PRE_HIDDEN_FRAME["hk-1"].rx + PRE_HIDDEN_FRAME["jp-1"].rx),
+    );
+    check(`${prefix}: pre-hidden realtime values are on screen`, true);
+    await shot(page, "1440-light-hidden-before");
+
+    const beforeHidden = await page.evaluate(() => ({
+      connections: window.__fakeRates.connections(),
+    }));
+    const requestsBeforeHidden = statusRequests;
+
+    // --- 隐藏 15s ------------------------------------------------------
+    await page.evaluate(() => window.__fakeRates.setHidden(true));
+    await waitStatus(page, "paused");
+    // 隐藏与断线同一条路径：立即清空实时 map，卡片回退隐藏前最后一次 HTTP。
+    await waitCardRate(page, "hk-1", "rx", rateText(HTTP_RATES["hk-1"].rx));
+    await waitCardRate(page, "jp-1", "rx", rateText(HTTP_RATES["jp-1"].rx));
+    check(
+      `${prefix}: hiding clears realtime values and falls back to HTTP`,
+      true,
+    );
+
+    // 隐藏期间 HTTP 轮询停掉；页面在这 15 秒里没有新连接、没有新请求。
+    activeHttpRates = RESUME_HTTP_RATES;
+    await page.waitForTimeout(15_000);
+
+    const hiddenState = await page.evaluate(
+      (count) => ({
+        connections: window.__fakeRates.connections(),
+        sameCount: window.__fakeRates.connections() === count,
+      }),
+      beforeHidden.connections,
+    );
+    check(
+      `${prefix}: 15s hidden pauses reconnects`,
+      hiddenState.sameCount,
+      JSON.stringify(hiddenState),
+    );
+    check(
+      `${prefix}: 15s hidden pauses HTTP polling`,
+      statusRequests === requestsBeforeHidden,
+      `before=${requestsBeforeHidden} after=${statusRequests}`,
+    );
+
+    // --- 恢复可见：让重连握手持续失败，保证「HTTP 已刷新但 WS 未连上」 ---
+    await page.evaluate(() => {
+      window.__fakeRates.failAll(true);
+      window.__fakeRates.setHidden(false);
+      window.__fakeRates.dropLocalOverride();
+    });
+
+    // 恢复可见会立即补拉一次 HTTP：新快照必须先出现。
+    await waitCardRate(page, "hk-1", "rx", rateText(RESUME_HTTP_RATES["hk-1"].rx));
+    await waitCardRate(page, "hk-1", "tx", rateText(RESUME_HTTP_RATES["hk-1"].tx));
+    await waitCardRate(page, "jp-1", "rx", rateText(RESUME_HTTP_RATES["jp-1"].rx));
+    await waitCardRate(page, "jp-1", "tx", rateText(RESUME_HTTP_RATES["jp-1"].tx));
+    await waitHeroRate(
+      page,
+      "rx",
+      heroRateText(RESUME_HTTP_RATES["hk-1"].rx + RESUME_HTTP_RATES["jp-1"].rx),
+    );
+    await waitHeroRate(
+      page,
+      "tx",
+      heroRateText(RESUME_HTTP_RATES["hk-1"].tx + RESUME_HTTP_RATES["jp-1"].tx),
+    );
+
+    check(
+      `${prefix}: resume refetches HTTP exactly once`,
+      statusRequests === requestsBeforeHidden + 1,
+      `before=${requestsBeforeHidden} after=${statusRequests}`,
+    );
+    check(
+      `${prefix}: before the new first frame the card shows the fresh HTTP value`,
+      (await cardRate(page, "hk-1", "rx")) ===
+        rateText(RESUME_HTTP_RATES["hk-1"].rx),
+    );
+    check(
+      `${prefix}: pre-hidden realtime value did not survive the resume`,
+      (await cardRate(page, "hk-1", "rx")) !==
+        rateText(PRE_HIDDEN_FRAME["hk-1"].rx) &&
+        (await cardRate(page, "jp-1", "rx")) !==
+          rateText(PRE_HIDDEN_FRAME["jp-1"].rx),
+    );
+    check(
+      `${prefix}: HTTP value is shown while the WS is still disconnected`,
+      (await page.evaluate(() => window.__fakeRates.open().length)) === 0,
+    );
+    await shot(page, "1440-light-resume-before-first-frame");
+
+    // --- 首帧到达：全量替换，Hero 切到实时值 ---------------------------
+    await page.evaluate(() => window.__fakeRates.failAll(false));
+    await page.waitForFunction(
+      () => (window.__fakeRates?.open().length ?? 0) > 0,
+      null,
+      { timeout: 8_000 },
+    );
+    await sendFrame(page, {
+      type: "rates",
+      seq: 2,
+      at: NOW + 20,
+      servers: Object.entries(RESUME_FIRST_FRAME).map(([id, rate]) => ({
+        id,
+        rx_bps: rate.rx,
+        tx_bps: rate.tx,
+      })),
+    });
+    await waitCardRate(page, "hk-1", "rx", rateText(RESUME_FIRST_FRAME["hk-1"].rx));
+    await waitCardRate(page, "hk-1", "tx", rateText(RESUME_FIRST_FRAME["hk-1"].tx));
+    await waitCardRate(page, "jp-1", "rx", rateText(RESUME_FIRST_FRAME["jp-1"].rx));
+    await waitHeroRate(
+      page,
+      "rx",
+      heroRateText(RESUME_FIRST_FRAME["hk-1"].rx + RESUME_FIRST_FRAME["jp-1"].rx),
+    );
+    await waitHeroRate(
+      page,
+      "tx",
+      heroRateText(RESUME_FIRST_FRAME["hk-1"].tx + RESUME_FIRST_FRAME["jp-1"].tx),
+    );
+    check(
+      `${prefix}: first frame after resume replaces the HTTP display`,
+      true,
+    );
+    await shot(page, "1440-light-resume-first-frame");
+
+    check(
+      `${prefix}: resume scenario has no console / page errors`,
+      consoleErrors.length === 0,
+      consoleErrors.slice(0, 3).join(" | "),
+    );
+
+    const finalLayout = await layout(page);
+    check(
+      `${prefix}: no horizontal overflow after resume`,
+      noOverflow(finalLayout, 1440),
+      JSON.stringify(finalLayout),
+    );
+    await checkHeroLayout(prefix, page);
+    console.log("[scenario] resume done");
+    await context.close();
+  } finally {
+    activeHttpRates = HTTP_RATES;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 极端值：1e308 必须被丢弃，合法上限仍能正常排版                        */
+/* ------------------------------------------------------------------ */
+
+const EXTREME_HTTP_RATES = {
+  // HTTP 里的脏值同样不能借「回退」进入 Hero。
+  "hk-1": { rx: 1e308, tx: 34_000 },
+  "jp-1": { rx: 780_000, tx: 91_000 },
+  "de-1": { rx: 900_000, tx: 120_000 },
+};
+
+async function extremeScenario({ width, height, theme, prefix }) {
+  console.log(`[scenario] extreme ${prefix} start`);
+  activeHttpRates = EXTREME_HTTP_RATES;
+  try {
+    const { context, page, consoleErrors } = await openPage({
+      width,
+      height,
+      theme,
+    });
+
+    // HTTP 的 1e308 被丢弃：hk-1 的下行显示 —，上行仍是正常读数。
+    await waitCardRate(page, "hk-1", "rx", "—");
+    await waitCardRate(page, "hk-1", "tx", rateText(34_000));
+    await waitCardRate(page, "jp-1", "rx", rateText(780_000));
+    await waitHeroRate(page, "rx", heroRateText(780_000));
+    await waitHeroRate(page, "tx", heroRateText(34_000 + 91_000));
+    check(
+      `${prefix}: extreme HTTP rate is dropped, not rendered`,
+      (await cardRate(page, "hk-1", "rx")) === "—",
+    );
+
+    const textOfRates = async () =>
+      page.evaluate(() =>
+        [
+          ...document.querySelectorAll("[data-hero-card], [data-server-id]"),
+        ]
+          .map((element) => element.textContent ?? "")
+          .join(" "),
+      );
+    const initialText = await textOfRates();
+    check(
+      `${prefix}: no scientific-notation / PB/s values in the initial render`,
+      !/[0-9]e\+\d/i.test(initialText) && !initialText.includes("PB/s"),
+      initialText.slice(0, 200),
+    );
+
+    const initialLayout = await layout(page);
+    check(
+      `${prefix}: no horizontal overflow with extreme HTTP value`,
+      noOverflow(initialLayout, width),
+      JSON.stringify(initialLayout),
+    );
+    await checkHeroLayout(prefix, page);
+    await shot(page, `${prefix}-extreme-http-dropped`);
+
+    // WS 里的 1e308：解析层整行丢弃，卡片 / Hero 保持 HTTP 值。
+    await sendFrame(page, {
+      type: "rates",
+      seq: 90,
+      at: NOW + 30,
+      servers: [
+        { id: "hk-1", rx_bps: 1e308, tx_bps: 1e308 },
+        { id: "jp-1", rx_bps: 1e308, tx_bps: 1e308 },
+      ],
+    });
+    await page.waitForTimeout(150);
+    await waitCardRate(page, "hk-1", "rx", "—");
+    await waitHeroRate(page, "rx", heroRateText(780_000));
+    const afterExtreme = await textOfRates();
+    check(
+      `${prefix}: WS 1e308 frame is discarded by the parser`,
+      !/[0-9]e\+\d/i.test(afterExtreme) && !afterExtreme.includes("PB/s"),
+      afterExtreme.slice(0, 200),
+    );
+    check(
+      `${prefix}: WS extreme frame does not change the HTTP display`,
+      (await cardRate(page, "hk-1", "rx")) === "—" &&
+        (await cardRate(page, "jp-1", "rx")) === rateText(780_000),
+    );
+
+    // 合法上限（1 Tbps）仍应正常显示，且不挤压布局。
+    await sendFrame(page, {
+      type: "rates",
+      seq: 91,
+      at: NOW + 31,
+      servers: [
+        { id: "hk-1", rx_bps: MAX_RATE_BPS, tx_bps: MAX_RATE_BPS },
+        { id: "jp-1", rx_bps: MAX_RATE_BPS, tx_bps: MAX_RATE_BPS },
+      ],
+    });
+    await waitCardRate(page, "hk-1", "rx", rateText(MAX_RATE_BPS));
+    await waitHeroRate(page, "rx", heroRateText(2 * MAX_RATE_BPS));
+    const maxLayout = await layout(page);
+    check(
+      `${prefix}: plausible max rate does not overflow`,
+      noOverflow(maxLayout, width),
+      JSON.stringify(maxLayout),
+    );
+    await checkHeroLayout(prefix, page);
+    await shot(page, `${prefix}-extreme-max`);
+
+    check(
+      `${prefix}: extreme scenario has no console / page errors`,
+      consoleErrors.length === 0,
+      consoleErrors.slice(0, 3).join(" | "),
+    );
+    console.log(`[scenario] extreme ${prefix} done`);
+    await context.close();
+  } finally {
+    activeHttpRates = HTTP_RATES;
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* 运行                                                                */
 /* ------------------------------------------------------------------ */
@@ -1142,6 +1570,19 @@ try {
     fullStates: true,
   });
   await runtimeScenario();
+  await resumeScenario();
+  await extremeScenario({
+    width: 1440,
+    height: 900,
+    theme: "light",
+    prefix: "1440-light",
+  });
+  await extremeScenario({
+    width: 390,
+    height: 844,
+    theme: "light",
+    prefix: "390-light",
+  });
 } finally {
   await browser.close();
   staticServer.closeAllConnections?.();
