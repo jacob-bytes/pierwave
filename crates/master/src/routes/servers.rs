@@ -1132,7 +1132,9 @@ pub async fn metrics(
     debug_assert!(points <= METRIC_MAX_POINTS, "指标范围表必须保持 ≤300 点");
 
     let now = repo::now();
-    let end = repo::server_metrics::align_ts(now, range.step_secs) + range.step_secs;
+    // 30d / 90d 的 6h / 1d 桶按 UTC+8 对齐，与公开页日 / 6h 口径一致；
+    // 1h / 24h / 7d 的步长整除 8 小时，结果与 epoch 对齐相同。
+    let end = repo::server_metrics::align_bucket_ts(now, range.step_secs) + range.step_secs;
     let start = end - range.window_secs;
     let rows = repo::server_metrics::series(
         &state.db.pool,
@@ -1734,6 +1736,65 @@ mod tests {
                     "range={range} 只读 rollup，不应看到原始表里的 75"
                 );
             }
+        }
+    }
+
+    /// 30d / 90d 的 6h / 1d 桶按 UTC+8 本地边界对齐：本地 23:59 与次日
+    /// 00:01 的两条采样必须落在相邻桶，而不是被 epoch 边界合并。
+    #[tokio::test]
+    async fn server_metrics_30d_and_90d_buckets_follow_utc8_boundaries() {
+        let (app, state, cookie) = setup().await;
+        let id = new_server(&state).await;
+        let now = repo::now();
+        let day_start =
+            pierwave_domain::time::business_day_start(pierwave_domain::time::business_day(now) - 1);
+
+        seed_sample(&state, &id, day_start - 60, 10.0, 10, 100).await;
+        seed_sample(&state, &id, day_start + 60, 20.0, 10, 100).await;
+        repo::server_metrics::rollup_round(&state.db.pool, now)
+            .await
+            .unwrap();
+
+        for (range, step, previous_bucket, current_bucket) in [
+            ("30d", 21_600, day_start - 21_600, day_start),
+            ("90d", 86_400, day_start - 86_400, day_start),
+        ] {
+            let (status, body) = get(
+                &app,
+                Some(&cookie),
+                &format!("/api/v1/servers/{id}/metrics?range={range}"),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "range={range}: {body}");
+            assert_eq!(body["step_secs"], step, "range={range}");
+            let t: Vec<i64> = body["t"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|value| value.as_i64().unwrap())
+                .collect();
+            for bucket in &t {
+                assert_eq!(
+                    (bucket + 28_800).rem_euclid(step),
+                    0,
+                    "range={range} 的桶必须按 UTC+8 对齐：{body}"
+                );
+            }
+            let index = |bucket: i64| {
+                t.iter()
+                    .position(|value| *value == bucket)
+                    .unwrap_or_else(|| panic!("range={range} 缺少桶 {bucket}：{t:?}"))
+            };
+            let previous = index(previous_bucket);
+            let current = index(current_bucket);
+            assert_eq!(
+                body["cpu_percent"][previous], 10,
+                "range={range} 本地 23:59 的采样应落在前一桶：{body}"
+            );
+            assert_eq!(
+                body["cpu_percent"][current], 20,
+                "range={range} 本地 00:01 的采样应落在新桶：{body}"
+            );
         }
     }
 

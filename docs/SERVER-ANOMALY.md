@@ -41,40 +41,54 @@ key stays untouched, and duplicates are not appended.
 | --- | --- |
 | 采样窗口 / Window | 最近 **10 个 1 分钟采样**（10 分钟）/ latest 10 one-minute samples |
 | 单点阈值 / Per-sample threshold | `cpu_percent >= 90`（含等于 / inclusive） |
+| 数据范围 / Data range | 只取 `online = 1` 的采样 / `online = 1` samples only |
 | 数据缺失 / Missing data | 任意一个样本为 NULL 或不足 10 个 → 不触发 / any NULL or fewer than 10 samples → no alert |
 | 消息内容 / Message | 服务器名、当前 CPU、10 个样本平均 CPU、持续分钟数 / server name, current CPU, 10-sample average, duration in minutes |
 
 判定按时间倒序取最新 10 行；第 11 个更早的样本不影响结果。NULL 是「未知」
 （旧 Agent / macOS / 首次采样 / 读取失败），**不能当成 0**，因此会让连续
-计数中断。
+计数中断。查询只取 `online = 1` 的采样：离线行的 CPU 现在是 NULL，升级前
+遗留的离线残值行也不会被当成「连续高负载」。
 
 English: take the latest ten rows newest-first; an eleventh, older row does not
 affect the verdict. NULL means "unknown" (old agent, macOS, first sample, read
-failure) and is never treated as 0, so it breaks the streak.
+failure) and is never treated as 0, so it breaks the streak. Only `online = 1`
+samples are read: offline CPU values are now NULL, and stale offline rows from
+before the upgrade are ignored instead of looking like continuous load.
 
 ## 3. 连接数暴涨 / Connection spike
 
 | 项 / Item | 值 / Value |
 | --- | --- |
 | 连续样本 / Consecutive samples | 最近 **3 个 1 分钟采样** / latest 3 one-minute samples |
-| 基线 / Baseline | 这 3 个样本**之前** 30 分钟的 `AVG(conn_count)` / `AVG(conn_count)` over the 30 minutes before those 3 samples |
+| 基线 / Baseline | 这 3 个样本**之前** 30 分钟的 `AVG(conn_count)`；窗口锚定最新样本 `ts`，不用墙钟 / `AVG(conn_count)` over the 30 minutes before those 3 samples, anchored to the newest sample `ts` instead of wall-clock time |
 | 基线门槛 / Baseline floor | 基线无数据或 `< 10` → 不触发 / missing or `< 10` → no alert |
 | 触发阈值 / Threshold | 每个样本 `>= max(50, 基线 × 3)` / every sample `>= max(50, baseline × 3)` |
 | 消息内容 / Message | 当前连接、基线均值、当前 / 基线倍数 / current connections, baseline mean, current÷baseline multiple |
 
 基线刻意**不包含**这 3 个暴涨样本，否则 3 个尖峰会把自己算进分母，倍数被
-稀释。阈值里的绝对下限 50 避免低基线时 1 → 3 这类微小波动触发告警。
-任意一个样本为 NULL 同样不触发。
+稀释。窗口以**最新连接样本的 `ts`** 为锚点、按样本时间戳排序，而不是按
+检测时刻 `now` 对齐：检测任务比最新采样晚 1–2 分钟时，墙钟窗口会整体后移，
+把最老的尖峰算进分母，正好卡在 3 倍边界时就会漏报。查询同样只取
+`online = 1` 的样本，升级前的离线残值不参与基线或判定。阈值里的绝对下限
+50 避免低基线时 1 → 3 这类微小波动触发告警；任意一个样本为 NULL 同样不触发。
 
 English: the baseline deliberately excludes the three spike samples, otherwise
-the spike would be part of its own denominator. The absolute floor of 50 keeps
-tiny fluctuations (1 → 3) from alerting on low baselines. A NULL sample also
-prevents the alert.
+the spike would be part of its own denominator. The window is anchored to the
+**newest connection sample's `ts`** and ordered by sample timestamps, not aligned
+to the detection clock `now`: when detection runs one or two minutes behind the
+newest sample, a wall-clock window shifts and puts the oldest spike into the
+denominator, causing a missed alert exactly at the 3× boundary. Queries also
+only read `online = 1` samples, so stale offline rows from before the upgrade
+cannot join the baseline or the verdict. The absolute floor of 50 keeps tiny
+fluctuations (1 → 3) from alerting on low baselines; a NULL sample also prevents
+the alert.
 
 ## 4. 检测范围与调度 / Scope and scheduling
 
-- 只检测当前 `status = 'online'` 的服务器；离线 / 未知状态不检测。离线采样
-  可能停在掉线前的最后一帧，拿它判断会把「已经断开」误报成「CPU 持续过高」。
+- 只检测当前 `status = 'online'` 的服务器；离线 / 未知状态不检测。采样查询
+  还额外限定 `online = 1`：离线行不再抄残值，升级前的存量残值行也会被排除，
+  重连后不会把掉线前的最后一帧当成连续样本。
 - 后台任务每 **1 分钟**跑一轮，启动后先等 **30 秒**再进入循环，与 1 分钟
   采样错开半个周期（采样先写整分钟的行，检测再读）。
 - 单台服务器的采样查询失败只 `warn`，继续检查下一台 / 下一条规则；异常检测
@@ -82,9 +96,10 @@ prevents the alert.
 - 检测不写告警历史表；`alerts::notify` 已有的落库行为保持不变（当前只有
   Telegram / Webhook 投递，没有历史表）。
 
-English: only servers whose current `status = 'online'` are evaluated; offline
-or unknown servers are skipped because their samples may still hold the last
-frame from before disconnection. The background job runs every **minute** and
+English: only servers whose current `status = 'online'` are evaluated; sample
+queries additionally require `online = 1`, so offline rows no longer carry stale
+values and pre-upgrade rows are ignored — after a reconnect the last frame from
+before disconnection is never counted as a continuous sample. The background job runs every **minute** and
 waits **30 seconds** after startup, so it is offset by half a sample period from
 the one-minute sampler. A failed sample query for one server only logs a warning
 and the round continues; anomaly detection is a side path and never blocks other
@@ -121,7 +136,8 @@ so setting the delivery cooldown to 0 still cannot flood anomaly alerts.
 - 冷却状态不落库：多实例部署时每台主控各自冷却，最坏情况重复发一次；
   当前主控是单实例，按内存表实现更简单。
 - 连接基线用**采样表**而不是当前心跳值：采样是 1 分钟粒度，检测与采样
-  错开 30 秒，最坏晚 1 分钟发现；换来的是判定函数完全可单测、与采样口径一致。
+  错开 30 秒，最坏晚 1 分钟发现；窗口锚定样本 `ts`，检测延迟不会改变基线与
+  阈值。换来的是判定函数完全可单测、与采样口径一致。
 - 不自动处置（限流 / 重启 / 摘除节点），只发告警：避免把一次误报升级成
   真实的可用性事故。
 - 规则不读 `servers` 的瞬时值做 CPU 判定：要求「最近 10 个采样」必须来自
@@ -130,7 +146,8 @@ so setting the delivery cooldown to 0 still cannot flood anomaly alerts.
 English: the cooldown is not persisted (multi-instance deployments cool down
 per master; worst case one duplicate alert). The connection baseline reads the
 sample table rather than the live heartbeat, so detection can lag by at most
-one minute — this keeps the rule pure and consistent with the sampling
-pipeline. Nothing is remediated automatically; only alerts are sent, so a false
+one minute; the window is anchored to sample timestamps, so that lag cannot
+shift the baseline or threshold. This keeps the rule pure and consistent with
+the sampling pipeline. Nothing is remediated automatically; only alerts are sent, so a false
 positive cannot turn into an availability incident. CPU detection reads the
 sample table only, so the ten-sample window is reproducible and testable.

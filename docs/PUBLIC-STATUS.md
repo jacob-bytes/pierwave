@@ -625,6 +625,9 @@ but the values are for this one server.
 - **NULL 语义**：桶内没有任何采样、或该列全部为 NULL 时，对应项是 `null`，
   **绝不写 0**。`0` 只表示「确实采到了 0」（例如空闲 CPU、0 个连接）。
   SQLite 的 `AVG` 自动跳过 NULL，所以 10 / 30 / NULL 三条采样的 CPU 是 20。
+  离线采样（`online = 0`）的 CPU / 连接数 / 进程数是 NULL；读路径再按
+  `online = 1` 过滤，离线桶不会沿用掉线前残值（内存 / 硬盘 / 负载仍按
+  `COALESCE` 口径）。
 - **隐私边界**：只返回这台服务器自己的数值与桶起点；不含地址、token、
   进程名、进程列表、用户名或任何其它设置。查询只 `SELECT` 需要的聚合列。
 - **开关语义**：`public_server_metrics=false` 时即使
@@ -645,7 +648,10 @@ buckets covering `[start, start + 86400)`, with `t` strictly the same length as
 every array and the last bucket being the current partial one. Values are
 `AVG` over the raw one-minute `server_samples` rows in each bucket. A bucket with
 no samples, or whose column is entirely NULL, stays `null` — never `0`; `0` means
-a real zero reading. Only this server's aggregates and bucket timestamps are
+a real zero reading. Offline samples (`online = 0`) store NULL for CPU /
+connections / process entities, and the read path also filters `online = 1`, so
+an offline bucket never reuses the last frame (memory / disk / load keep their
+`COALESCE` semantics). Only this server's aggregates and bucket timestamps are
 exposed: no address, token, process name, process list, username or other
 setting. The switches are applied per detail request, so changes take effect
 immediately; they never appear in the public `summary`.
@@ -769,8 +775,10 @@ plans.
   `samples: 0`；有采样但全程离线是 `0.0`，两者不混用。
 - `series_24h`：某小时没有**在线**采样，或在线采样里对应列全为 NULL → `null`；
   只有离线采样的小时整桶为 `null`（不沿用掉线前旧值），有在线采样且值为 0 才是 `0`。
-- `metrics_24h`：桶内没有任何采样，或该列在桶内全为 NULL → 对应项 `null`；
-  `cpu_percent` / `conn_count` / `process_count` 的未知值不会被改写成 0。
+- `metrics_24h`：桶内没有任何**在线**采样，或该列在桶内全为 NULL → 对应项
+  `null`；`cpu_percent` / `conn_count` / `process_count` 只聚合 `online = 1`
+  的采样，离线桶保持 `null`，不沿用掉线前残值；`mem_*` / `disk_*` 仍按
+  `COALESCE` 口径聚合。未知值不会被改写成 0。
 - `first_seen_at`：`created_at` 为 0 / 未知 → `null`。
 - `inbound_count` **永远是数字**：0 个启用入站是确定事实，不用 `null`。
 
@@ -1087,6 +1095,8 @@ on write; the public page only reads the last 60 minutes.
 - `metrics_24h` 同样**不需要新迁移**：两个开关只是 `settings` 表的 key/value，
   数据直接聚合 `server_samples`（迁移 `0079` 已加 `cpu_percent` /
   `conn_count` / `process_count` 列）；不读写 `server_metric_rollups`。
+  采样任务对离线行只写 `online = 0`，上述三个指标写 `NULL`；读路径再按
+  `online = 1` 过滤，升级前留下的离线残值也不会进入公开曲线。
 - 拆分列表 / 详情、启用 gzip 都**不需要迁移**：前者只改响应形状，后者是路由层
   中间件。
 - 迁移 `0065` 是一次**数据修复**（不是结构变更）：把历史上「只有价格没币种」或

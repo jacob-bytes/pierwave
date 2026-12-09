@@ -42,7 +42,7 @@ The admin endpoint reads the finest source that covers the requested range.
 | `rx_bps` | REAL NULL | 桶内平均接收速率（字节/秒）/ mean receive rate (B/s) |
 | `tx_bps` | REAL NULL | 桶内平均发送速率（字节/秒）/ mean transmit rate (B/s) |
 | `conn_count` | REAL NULL | 桶内平均 TCP ESTABLISHED 连接数 / mean established connections |
-| `process_count` | REAL NULL | 桶内平均系统进程数 / mean process count |
+| `process_count` | REAL NULL | 桶内平均进程/线程调度实体数（`/proc/loadavg` 的 `running/total`）/ mean schedulable entities (processes + threads) |
 
 主键 `(server_id, step_secs, ts)`：同一台服务器、同一步长、同一桶只有一行。
 额外索引 `(step_secs, ts)` 服务跨服务器的窗口聚合与保留期清理。
@@ -64,6 +64,9 @@ can be fractional; readers treat them as floats.
 聚合规则：
 
 - 每个值取桶内 `AVG`；SQLite 的 `AVG` 自动跳过 NULL；
+- `cpu_percent` / `conn_count` / `process_count` 只聚合 `online = 1` 的采样：
+  离线行没有有效读数，升级前的存量残留值也不能混入均值；内存 / 硬盘 /
+  负载 / 速率仍按原有 `COALESCE` 口径聚合；
 - 一个桶里某列全是 NULL → 该列保持 NULL，**不写 0**；
 - 一个桶完全没有源行 → 不写 rollup 行，查询时由 API 补 `null`；
 - 写入使用 `ON CONFLICT(server_id, step_secs, ts) DO UPDATE`，重复执行幂等；
@@ -128,16 +131,22 @@ The source matches retention: raw 1-minute within 7 days, 5-minute for 30 days,
 
 ### 5.2 窗口与桶 / Window and buckets
 
-- `end = floor(now / step_secs) * step_secs + step_secs`；
+- `end = align_utc8(now, step_secs) + step_secs`；
 - `start = end - window_secs`；
 - 实际窗口是 `[start, end)`，`end - start` 等于 range 的秒数；
 - `t[i] = start + i * step_secs`，最后一个桶包含「当前未走完的桶」；
-- 查询按 `t` 把源数据再聚合到 `step_secs`：桶内取平均，空桶补 `null`。
+- 查询按 `t` 把源数据再聚合到 `step_secs`：桶内取平均，空桶补 `null`；
+- 30d / 90d 的 6 小时 / 1 天桶按 **UTC+8 本地边界**对齐（与公开页的日 /
+  6h 口径一致）；1h / 24h / 7d 的步长整除 8 小时，UTC+8 对齐与 epoch 对齐
+  结果相同。
 
 English: `end` is the next aligned boundary after `now`, `start = end - window`,
 and the window is `[start, end)`. `t[i] = start + i * step_secs`; the last
 bucket may still be in progress. Source rows are re-bucketed to `step_secs` with
-an average; missing buckets are filled with `null`.
+an average; missing buckets are filled with `null`. The 6-hour (30d) and daily
+(90d) buckets are aligned to **UTC+8 local boundaries**, matching the public
+day/6h buckets; smaller steps divide 8 hours, so UTC+8 and epoch alignment
+coincide for 1h / 24h / 7d.
 
 ### 5.3 响应 / Response
 
@@ -188,7 +197,9 @@ rollup**：直接把 `server_samples` 的 1 分钟原始采样在桶内取平均
 | `public_server_metrics` | `false` | 总开关；关闭时整个 `metrics_24h` 为 `null`。 |
 | `public_server_conn_process` | `false` | 仅在总开关打开时追加 `conn_count` / `process_count`；关闭时这两个键不返回。 |
 
-口径与本管理端接口一致：桶内 `AVG`，NULL 保持 `null`，不写 0。公开响应只含
+口径与本管理端接口一致：桶内 `AVG`，NULL 保持 `null`，不写 0；
+`cpu_percent` / `conn_count` / `process_count` 只聚合 `online = 1` 的采样，
+离线桶保持 `null`，不会沿用掉线前的残值。公开响应只含
 桶起点与数值，不含地址、token、进程名或进程列表；两个开关不进公开摘要，也
 不出现在列表接口。字段与隐私边界详见
 [PUBLIC-STATUS.md](PUBLIC-STATUS.md)。
@@ -196,7 +207,9 @@ rollup**：直接把 `server_samples` 的 1 分钟原始采样在桶内取平均
 English: the public detail endpoint may expose the same 24h window as
 `metrics_24h` (300-second buckets, 288 points), but it is off by default and
 does **not** read the rollup tables — it averages the raw one-minute
-`server_samples` rows. `public_server_metrics` (default `false`) is the master
+`server_samples` rows. `cpu_percent` / `conn_count` / `process_count` only
+aggregate `online = 1` samples, so an offline bucket stays `null` instead of
+reusing the last frame. `public_server_metrics` (default `false`) is the master
 switch and makes the whole object `null` when off;
 `public_server_conn_process` (default `false`) adds connection / process counts
 only while the master switch is on, and omits both keys otherwise. Bucketing and
@@ -208,13 +221,18 @@ or list endpoint. See [PUBLIC-STATUS.md](PUBLIC-STATUS.md) for field details.
 ## 6. NULL 语义 / NULL semantics
 
 - 上游字段未知（旧 Agent、平台不支持、读取失败）在采样时就是 NULL；
+- 离线采样（`online = 0`）的 CPU / 连接数 / 进程数**写 NULL**：`servers` 里
+  保留的是掉线前最后一帧，抄进历史会形成假平线，并污染 rollup 与告警；
 - rollup 的 `AVG` 跳过 NULL，不会把「未知」平均成 0；
 - 整桶某列全 NULL → 该列在响应里是 `null`；
 - 整桶没有采样 → 不产生 rollup 行，API 补 `null`；
 - 前端对 `null` 显示 `—` / 断线，不能按 0 渲染。
 
-English: unknown upstream values stay NULL; `AVG` skips NULL instead of turning
-it into 0. An all-NULL column in a bucket is `null` in the response; a bucket
+English: unknown upstream values stay NULL; offline samples (`online = 0`) store
+NULL for CPU / connections / process entities, because `servers` still holds the
+last frame from before disconnection and copying it would create a fake flatline
+and pollute rollups/alerts. `AVG` skips NULL instead of turning it into 0. An
+all-NULL column in a bucket is `null` in the response; a bucket
 with no samples has no rollup row and is filled with `null` by the API. Clients
 must render `null` as `—` / a gap, never as 0.
 

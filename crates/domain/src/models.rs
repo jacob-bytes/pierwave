@@ -157,7 +157,8 @@ pub struct Server {
     /// `None` = 未知：旧 Agent（协议 < 32）/ 非 Linux / `/proc/net/tcp*` 读取失败。
     /// `Some(0)` 是「读取成功且当前没有 ESTABLISHED 连接」，前端不能把两者混用。
     pub conn_count: Option<i64>,
-    /// Agent 上报的系统进程总数（`/proc/loadavg` 的 `running/total`，迁移 0079）。
+    /// Agent 上报的进程/线程调度实体总数（`/proc/loadavg` 第 4 列
+    /// `running/total` 的 `total`，迁移 0079）。
     /// `None` = 未知；与 [`Server::conn_count`] 同一套 NULL 语义。
     pub process_count: Option<i64>,
     pub mem_used: Option<i64>,
@@ -1451,7 +1452,8 @@ pub struct ServerSample {
     pub cpu_percent: Option<f64>,
     /// 采样时刻的 TCP ESTABLISHED 连接数；NULL = 未知，不能当成 0。
     pub conn_count: Option<i64>,
-    /// 采样时刻的系统进程总数；NULL = 未知，不能当成 0。
+    /// 采样时刻的进程/线程调度实体总数（`/proc/loadavg` 的 `running/total`）；
+    /// NULL = 未知，不能当成 0。
     pub process_count: Option<i64>,
     /// 采样时刻的 TCP 握手 RTT（毫秒）；NULL = 当时没有有效探测结果。
     pub latency_ms: Option<i64>,
@@ -1492,7 +1494,7 @@ pub struct ServerMetricPoint {
     pub tx_bps: Option<f64>,
     /// 桶内 `AVG(conn_count)`（TCP ESTABLISHED 连接数）。
     pub conn_count: Option<f64>,
-    /// 桶内 `AVG(process_count)`（系统进程总数）。
+    /// 桶内 `AVG(process_count)`（进程/线程调度实体总数）。
     pub process_count: Option<f64>,
 }
 

@@ -2369,7 +2369,8 @@ pub mod servers {
         /// 读取失败。**`None` 写 NULL，与 `cpu_percent` 语义一致**：不回填旧值，
         /// 避免把「这一轮没有数据」显示成「连接数没有变化」。`Some(0)` 是真实读数。
         pub conn_count: Option<i64>,
-        /// Agent 上报的系统进程总数（`/proc/loadavg` 的 total）；NULL 语义同上。
+        /// Agent 上报的进程/线程调度实体总数（`/proc/loadavg` 第 4 列
+        /// `running/total` 的 total）；NULL 语义同上。
         pub process_count: Option<i64>,
         pub mem_used: i64,
         pub mem_total: i64,
@@ -13823,6 +13824,11 @@ pub mod server_samples {
     ///
     /// 数据来自 `servers` 的当前状态：离线服务器也会写 `online = 0`，
     /// 否则离线时段不进入分母，可用率会永远显示 100%。
+    ///
+    /// 离线行的 `cpu_percent` / `conn_count` / `process_count` **一律写 NULL**：
+    /// `servers` 里保留的是掉线前最后一帧，抄进历史会把残值画成假平线、混进
+    /// rollup 均值，并让重连后的异常检测误以为「连续高负载」。`online` 列仍按
+    /// 真实状态写；`load1` / 内存 / 硬盘 / 延迟 / 速率保持既有 `COALESCE` 口径。
     pub async fn record_round(pool: &SqlitePool, now: i64) -> anyhow::Result<SampleRound> {
         let ts = align_ts(now);
         let mut tx = pool.begin().await?;
@@ -13834,8 +13840,10 @@ pub mod server_samples {
              SELECT id, ?, CASE WHEN status = 'online' THEN 1 ELSE 0 END,
                     COALESCE(load1, 0), COALESCE(mem_used, 0), COALESCE(mem_total, 0),
                     COALESCE(disk_used, 0), COALESCE(disk_total, 0),
-                    cpu_percent, conn_count, process_count, latency_ms,
-                    net_rx_bps, net_tx_bps
+                    CASE WHEN status = 'online' THEN cpu_percent ELSE NULL END,
+                    CASE WHEN status = 'online' THEN conn_count ELSE NULL END,
+                    CASE WHEN status = 'online' THEN process_count ELSE NULL END,
+                    latency_ms, net_rx_bps, net_tx_bps
              FROM servers
              WHERE true
              ON CONFLICT(server_id, ts) DO UPDATE SET
@@ -13884,11 +13892,15 @@ pub mod server_samples {
         .await?)
     }
 
-    /// 最近 `limit` 个 1 分钟采样的 CPU 值，**新 → 旧**。
+    /// 最近 `limit` 个**在线** 1 分钟采样的 CPU 值，**新 → 旧**。
     ///
     /// 只给 [`crate::server_anomaly::cpu_sustained`] 用：NULL 原样返回，规则层
-    /// 据此判断「样本缺失」而不是把 NULL 当成 0。命中主键前缀
-    /// `(server_id, ts)`，`LIMIT` 是窗口大小，不会扫全表。
+    /// 据此判断「样本缺失」而不是把 NULL 当成 0。
+    ///
+    /// `online = 1` 是防御条件：升级前写入的离线行仍可能带着掉线前的 CPU 残值，
+    /// 只靠「离线写 NULL」无法清理存量；把离线行排除在外，重连后不会把残值
+    /// 当成连续高负载样本。命中主键前缀 `(server_id, ts)`，`LIMIT` 是窗口大小，
+    /// 不会扫全表。
     pub async fn recent_cpu(
         pool: &SqlitePool,
         server_id: &str,
@@ -13899,7 +13911,7 @@ pub mod server_samples {
         }
         Ok(sqlx::query_scalar(
             "SELECT cpu_percent FROM server_samples
-             WHERE server_id = ?
+             WHERE server_id = ? AND online = 1
              ORDER BY ts DESC
              LIMIT ?",
         )
@@ -13909,35 +13921,41 @@ pub mod server_samples {
         .await?)
     }
 
-    /// 最近 `limit` 个 1 分钟采样的连接数，**新 → 旧**；NULL 原样返回。
+    /// 最近 `limit` 个**在线** 1 分钟采样的连接数与时间戳，**新 → 旧**。
     ///
     /// 与 [`recent_cpu`] 同一套窗口语义，供
-    /// [`crate::server_anomaly::conn_spike`] 判断「连续 3 个样本」。
+    /// [`crate::server_anomaly::conn_spike`] 判断「连续 3 个样本」；同时把 `ts`
+    /// 带回规则层，让基线窗口锚定**最新样本**而不是墙钟。NULL 原样返回。
     pub async fn recent_conn(
         pool: &SqlitePool,
         server_id: &str,
         limit: i64,
-    ) -> anyhow::Result<Vec<Option<i64>>> {
+    ) -> anyhow::Result<Vec<crate::server_anomaly::ConnSample>> {
         if limit <= 0 {
             return Ok(Vec::new());
         }
-        Ok(sqlx::query_scalar(
-            "SELECT conn_count FROM server_samples
-             WHERE server_id = ?
+        let rows: Vec<(i64, Option<i64>)> = sqlx::query_as(
+            "SELECT ts, conn_count FROM server_samples
+             WHERE server_id = ? AND online = 1
              ORDER BY ts DESC
              LIMIT ?",
         )
         .bind(server_id)
         .bind(limit)
         .fetch_all(pool)
-        .await?)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(ts, conn_count)| crate::server_anomaly::ConnSample { ts, conn_count })
+            .collect())
     }
 
-    /// `[since, until)` 内的连接数均值；没有采样 / 全为 NULL 时返回 `None`。
+    /// `[since, until)` 内的在线连接数均值；没有采样 / 全为 NULL 时返回 `None`。
     ///
-    /// 窗口由 [`crate::server_anomaly::conn_baseline_window`] 计算：它落在
-    /// 3 个暴涨样本之前，不把尖峰算进基线。`AVG` 自动跳过 NULL；窗口无行时
-    /// 返回一行 NULL，`fetch_one` 得到 `None`。
+    /// 窗口由 [`crate::server_anomaly::conn_baseline_window`] 按**最新连接样本的
+    /// 时间戳**计算：它落在 3 个暴涨样本之前，不把尖峰算进基线，也不受检测
+    /// 晚 1–2 分钟的墙钟相位影响。`online = 1` 排除升级前的离线残值；`AVG`
+    /// 自动跳过 NULL，窗口无行时返回一行 NULL，`fetch_one` 得到 `None`。
     pub async fn conn_baseline(
         pool: &SqlitePool,
         server_id: &str,
@@ -13946,7 +13964,7 @@ pub mod server_samples {
     ) -> anyhow::Result<Option<f64>> {
         Ok(sqlx::query_scalar(
             "SELECT AVG(conn_count) FROM server_samples
-             WHERE server_id = ? AND ts >= ? AND ts < ?",
+             WHERE server_id = ? AND online = 1 AND ts >= ? AND ts < ?",
         )
         .bind(server_id)
         .bind(since)
@@ -14403,6 +14421,107 @@ pub mod server_samples {
             assert_eq!(latest.process_count, Some(512));
         }
 
+        /// 在线 → 离线：离线行仍写 `online = 0`，但 CPU / 连接数 / 进程数必须
+        /// 为 NULL，不能把掉线前的残值抄进历史；load / 内存 / 硬盘保持原口径。
+        #[tokio::test]
+        async fn record_round_nulls_cpu_conn_process_when_offline() {
+            let (pool, server_id) = setup().await;
+            let health = servers::HealthSnapshot {
+                load1: 1.5,
+                cpu_percent: Some(55.0),
+                conn_count: Some(42),
+                process_count: Some(300),
+                mem_used: 100,
+                mem_total: 200,
+                disk_used: 10,
+                disk_total: 100,
+                ..Default::default()
+            };
+
+            // 在线：三个指标原样抄进采样。
+            servers::update_health(&pool, &server_id, "1.0.0", &health)
+                .await
+                .unwrap();
+            servers::mark_online(&pool, &server_id).await.unwrap();
+            record_round(&pool, 120).await.unwrap();
+            let online = list(&pool, &server_id, 0).await.unwrap();
+            assert_eq!(online[0].cpu_percent, Some(55.0));
+            assert_eq!(online[0].conn_count, Some(42));
+            assert_eq!(online[0].process_count, Some(300));
+
+            // 离线：servers 里仍是掉线前的 55% / 42 / 300，采样行必须是 NULL。
+            servers::mark_offline(&pool, &server_id).await.unwrap();
+            record_round(&pool, 180).await.unwrap();
+            let rows = list(&pool, &server_id, 0).await.unwrap();
+            let offline = rows.last().unwrap();
+            assert!(!offline.online, "离线时段仍要落 online = 0：{offline:?}");
+            assert_eq!(offline.cpu_percent, None, "CPU 残值不能进入离线行");
+            assert_eq!(offline.conn_count, None, "连接数残值不能进入离线行");
+            assert_eq!(offline.process_count, None, "进程数残值不能进入离线行");
+            assert!(
+                (offline.load1 - 1.5).abs() < f64::EPSILON
+                    && offline.mem_used == 100
+                    && offline.disk_used == 10,
+                "load / 内存 / 硬盘保持既有 COALESCE 口径：{offline:?}"
+            );
+        }
+
+        /// 异常检测读样本时排除 `online = 0`：升级前存量离线行仍可能带残值，
+        /// 不能靠 `record_round` 的新写法兜底。`recent_conn` 同时带回 ts，供
+        /// 规则层锚定基线窗口。
+        #[tokio::test]
+        async fn recent_samples_skip_offline_residual_rows_and_keep_conn_ts() {
+            let (pool, server_id) = setup().await;
+            for (ts, online, cpu, conn) in [
+                (60_i64, 0_i64, Some(99.0), Some(999_i64)),
+                (120, 1, Some(10.0), Some(10)),
+                (180, 0, Some(98.0), Some(998)),
+                (240, 1, Some(20.0), Some(20)),
+            ] {
+                sqlx::query(
+                    "INSERT INTO server_samples
+                        (server_id, ts, online, load1, mem_used, mem_total,
+                         disk_used, disk_total, cpu_percent, conn_count, process_count)
+                     VALUES (?, ?, ?, 0, 0, 0, 0, 0, ?, ?, ?)",
+                )
+                .bind(&server_id)
+                .bind(ts)
+                .bind(online)
+                .bind(cpu)
+                .bind(conn)
+                .bind(conn)
+                .execute(&pool)
+                .await
+                .unwrap();
+            }
+
+            assert_eq!(
+                recent_cpu(&pool, &server_id, 10).await.unwrap(),
+                vec![Some(20.0), Some(10.0)],
+                "离线残值不能进入 CPU 窗口"
+            );
+            let conns = recent_conn(&pool, &server_id, 10).await.unwrap();
+            assert_eq!(
+                conns,
+                vec![
+                    crate::server_anomaly::ConnSample {
+                        ts: 240,
+                        conn_count: Some(20)
+                    },
+                    crate::server_anomaly::ConnSample {
+                        ts: 120,
+                        conn_count: Some(10)
+                    },
+                ],
+                "连接窗口只含在线样本，且 ts 必须保留"
+            );
+            assert_eq!(
+                conn_baseline(&pool, &server_id, 0, 200).await.unwrap(),
+                Some(10.0),
+                "基线查询同样排除离线残值"
+            );
+        }
+
         /// 公开迷你图仍是 5 分钟桶：桶内 5 条 1 分钟采样先按服务器取平均，
         /// 再跨服务器求和，速率不能被 SUM 成 5 倍；延迟按采样数加权。
         #[tokio::test]
@@ -14736,6 +14855,9 @@ pub mod server_samples {
 ///
 /// 口径：
 /// * 每个值都取桶内 `AVG`，NULL 不参与；整桶没有有效值时保持 NULL，**不写 0**；
+/// * `cpu_percent` / `conn_count` / `process_count` 只聚合 `online = 1` 的原始
+///   采样：离线行现在是 NULL，升级前遗留的离线残值也不会混进 5 分钟均值；
+///   内存 / 硬盘 / 负载 / 速率仍按原有口径聚合；
 /// * 5 分钟行保留 30 天，60 分钟行保留 90 天；原始 1 分钟仍由
 ///   [`server_samples::RETENTION_SECS`] 保留 7 天；
 /// * 写入是 `ON CONFLICT(server_id, step_secs, ts) DO UPDATE`，同一时间窗
@@ -14773,9 +14895,24 @@ pub mod server_metrics {
         pub pruned_60m: u64,
     }
 
-    /// 把时间戳向下对齐到 `step` 秒。
+    /// 把时间戳向下对齐到 `step` 秒（Unix epoch 对齐）。
+    ///
+    /// 只用于 300 / 3600 这样整除 24 小时的步长；它们与 UTC+8 对齐完全等价
+    /// （8 小时偏移是步长的整数倍）。管理端 30d / 90d 的桶宽 21600 / 86400
+    /// 必须走 [`align_bucket_ts`]。
     pub fn align_ts(ts: i64, step: i64) -> i64 {
         ts - ts.rem_euclid(step)
+    }
+
+    /// 把时间戳向下对齐到 `bucket` 秒，**按 UTC+8 本地边界**。
+    ///
+    /// 6 小时（21600）与 1 天（86400）桶与公开页的 UTC+8 日 / 6h 口径一致：
+    /// 先加 8 小时偏移再整除，得到本地桶序号，乘回去后减偏移。300 / 3600
+    /// 因为整除 8 小时，结果与 epoch 对齐相同，调用方可以统一用它。
+    pub fn align_bucket_ts(ts: i64, bucket: i64) -> i64 {
+        debug_assert!(bucket > 0, "bucket must be positive");
+        let offset = crate::time::BUSINESS_UTC_OFFSET_SECS;
+        (ts + offset).div_euclid(bucket) * bucket - offset
     }
 
     /// 从原始 1 分钟采样聚合到 5 分钟行。
@@ -14783,13 +14920,14 @@ pub mod server_metrics {
     /// `WHERE ts >= ? AND ts < ?` 在 `ON CONFLICT` 之前，既限定了窗口，也避免
     /// SQLite 把 `ON` 解析成 `SELECT` 的 join 约束（与 [`server_samples`] 的
     /// 写法一致）。所有值列都不 CAST、不 ROUND：rollup 列是 REAL，`AVG` 的
-    /// 小数精度会保留下来，显示层再决定整数外观。
+    /// 小数精度会保留下来，显示层再决定整数外观。CPU / 连接数 / 进程数带
+    /// `online = 1` 条件，离线残值不参与均值。
     const UPSERT_5M_SQL: &str = r#"
         INSERT INTO server_metric_rollups
             (server_id, step_secs, ts, cpu_percent, load1, mem_used, mem_total,
              disk_used, disk_total, rx_bps, tx_bps, conn_count, process_count)
         SELECT server_id, 300, (ts / 300) * 300,
-               AVG(cpu_percent),
+               AVG(CASE WHEN online = 1 THEN cpu_percent END),
                AVG(load1),
                AVG(mem_used),
                AVG(mem_total),
@@ -14797,8 +14935,8 @@ pub mod server_metrics {
                AVG(disk_total),
                AVG(rx_bps),
                AVG(tx_bps),
-               AVG(conn_count),
-               AVG(process_count)
+               AVG(CASE WHEN online = 1 THEN conn_count END),
+               AVG(CASE WHEN online = 1 THEN process_count END)
           FROM server_samples
          WHERE ts >= ? AND ts < ?
          GROUP BY server_id, (ts / 300) * 300
@@ -14936,9 +15074,13 @@ pub mod server_metrics {
     ///
     /// * `source_step = 0`：读 `server_samples`（1 分钟原始）；
     /// * `source_step > 0`：读 `server_metric_rollups` 中该步长的行；
-    /// * `[since, until)` 与桶起点都按 `bucket` 对齐；
+    /// * `[since, until)` 与桶起点都按 `bucket` 秒对齐，且按 **UTC+8 本地边界**
+    ///   （见 [`align_bucket_ts`]）：30d / 90d 的 6h / 1d 桶与公开页日 / 6h 口径
+    ///   一致；
     /// * 只返回**有源行**的桶；空桶由接口层补 `null`。所有值列都是 `AVG`，
-    ///   NULL 不参与，整桶全 NULL 时该列是 `None`。
+    ///   NULL 不参与，整桶全 NULL 时该列是 `None`；
+    /// * 原始表的 CPU / 连接数 / 进程数只聚合 `online = 1` 的行：离线行现在是
+    ///   NULL，升级前的离线残值也不会进入曲线；rollup 源在写入时已做过过滤。
     ///
     /// 两个查询的 `WHERE` 都命中主键前缀（`server_samples` 的
     /// `(server_id, ts)`、rollup 的 `(server_id, step_secs, ts)`），不会扫全表。
@@ -14953,10 +15095,11 @@ pub mod server_metrics {
         if bucket <= 0 {
             anyhow::bail!("指标聚合步长必须为正数 / metric bucket must be positive");
         }
+        let offset = crate::time::BUSINESS_UTC_OFFSET_SECS;
         let sql = if source_step == 0 {
             r#"
-            SELECT (ts / ?) * ? AS ts,
-                   AVG(cpu_percent) AS cpu_percent,
+            SELECT ((ts + ?) / ?) * ? - ? AS ts,
+                   AVG(CASE WHEN online = 1 THEN cpu_percent END) AS cpu_percent,
                    AVG(load1) AS load1,
                    AVG(mem_used) AS mem_used,
                    AVG(mem_total) AS mem_total,
@@ -14964,16 +15107,16 @@ pub mod server_metrics {
                    AVG(disk_total) AS disk_total,
                    AVG(rx_bps) AS rx_bps,
                    AVG(tx_bps) AS tx_bps,
-                   AVG(conn_count) AS conn_count,
-                   AVG(process_count) AS process_count
+                   AVG(CASE WHEN online = 1 THEN conn_count END) AS conn_count,
+                   AVG(CASE WHEN online = 1 THEN process_count END) AS process_count
               FROM server_samples
              WHERE server_id = ? AND ts >= ? AND ts < ?
-             GROUP BY (ts / ?) * ?
+             GROUP BY ((ts + ?) / ?) * ? - ?
              ORDER BY 1 ASC
             "#
         } else {
             r#"
-            SELECT (ts / ?) * ? AS ts,
+            SELECT ((ts + ?) / ?) * ? - ? AS ts,
                    AVG(cpu_percent) AS cpu_percent,
                    AVG(load1) AS load1,
                    AVG(mem_used) AS mem_used,
@@ -14986,14 +15129,16 @@ pub mod server_metrics {
                    AVG(process_count) AS process_count
               FROM server_metric_rollups
              WHERE server_id = ? AND step_secs = ? AND ts >= ? AND ts < ?
-             GROUP BY (ts / ?) * ?
+             GROUP BY ((ts + ?) / ?) * ? - ?
              ORDER BY 1 ASC
             "#
         };
 
         let mut query = sqlx::query_as::<_, ServerMetricPoint>(sql)
+            .bind(offset)
             .bind(bucket)
             .bind(bucket)
+            .bind(offset)
             .bind(server_id);
         if source_step != 0 {
             query = query.bind(source_step);
@@ -15001,8 +15146,10 @@ pub mod server_metrics {
         Ok(query
             .bind(since)
             .bind(until)
+            .bind(offset)
             .bind(bucket)
             .bind(bucket)
+            .bind(offset)
             .fetch_all(pool)
             .await?)
     }
@@ -15218,6 +15365,75 @@ pub mod server_metrics {
             assert_eq!(rows[1].cpu_percent, None);
             assert_eq!(rows[1].tx_bps, Some(500.0));
             assert_eq!(rows[1].process_count, Some(9.0));
+        }
+
+        /// 离线采样的 CPU / 连接数 / 进程数是 NULL，rollup 的 AVG 会跳过它们，
+        /// 不能把掉线前残值混进 5 分钟 / 60 分钟均值。
+        #[tokio::test]
+        async fn rollup_ignores_offline_residual_metrics() {
+            let (pool, server_id) = setup().await;
+            let base = align_ts(1_700_000_000, STEP_5M);
+
+            // 在线：10% / 10 连接 / 10 进程。
+            servers::update_health(
+                &pool,
+                &server_id,
+                "1.0.0",
+                &servers::HealthSnapshot {
+                    load1: 1.0,
+                    cpu_percent: Some(10.0),
+                    conn_count: Some(10),
+                    process_count: Some(10),
+                    mem_used: 100,
+                    mem_total: 200,
+                    disk_used: 10,
+                    disk_total: 100,
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+            servers::mark_online(&pool, &server_id).await.unwrap();
+            server_samples::record_round(&pool, base).await.unwrap();
+
+            // 掉线：servers 里仍是 90% / 990 / 990 的残值，采样行必须是 NULL。
+            servers::update_health(
+                &pool,
+                &server_id,
+                "1.0.0",
+                &servers::HealthSnapshot {
+                    load1: 2.0,
+                    cpu_percent: Some(90.0),
+                    conn_count: Some(990),
+                    process_count: Some(990),
+                    mem_used: 200,
+                    mem_total: 200,
+                    disk_used: 20,
+                    disk_total: 100,
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+            servers::mark_offline(&pool, &server_id).await.unwrap();
+            server_samples::record_round(&pool, base + 60)
+                .await
+                .unwrap();
+
+            rollup_round(&pool, base + STEP_5M).await.unwrap();
+            let rows = rollup_values(&pool, &server_id, STEP_5M).await;
+            assert_eq!(rows.len(), 1, "同一 5 分钟桶只有一行：{rows:?}");
+            assert_eq!(rows[0].cpu_percent, Some(10.0), "离线残值 90% 不能混进均值");
+            assert_eq!(
+                rows[0].conn_count,
+                Some(10.0),
+                "离线残值 990 不能混进连接均值"
+            );
+            assert_eq!(
+                rows[0].process_count,
+                Some(10.0),
+                "离线残值 990 不能混进进程均值"
+            );
         }
 
         /// 重复执行幂等；同一桶迟到的原始采样会被重新平均并覆盖。
@@ -15464,6 +15680,76 @@ pub mod server_metrics {
             );
         }
 
+        /// 30d / 90d 的 6 小时与 1 天桶按 UTC+8 本地边界对齐：UTC+8 的
+        /// 00:00 前 1 分钟属于前一桶，00:00 起属于新桶；epoch 对齐会把这两条
+        /// 采样合并到同一个桶，测试会因此失败。
+        #[tokio::test]
+        async fn series_buckets_follow_utc8_day_and_six_hour_boundaries() {
+            let (pool, server_id) = setup().await;
+            let day_start = crate::time::business_day_start(20_000);
+            // 本地 23:59 一条、次日 00:01 一条。
+            raw(
+                &pool,
+                &server_id,
+                day_start - 60,
+                Some(10.0),
+                1.0,
+                (100, 1_000),
+                (10, 100),
+                None,
+                None,
+                Some(10),
+                Some(100),
+            )
+            .await;
+            raw(
+                &pool,
+                &server_id,
+                day_start + 60,
+                Some(20.0),
+                1.0,
+                (100, 1_000),
+                (10, 100),
+                None,
+                None,
+                Some(10),
+                Some(100),
+            )
+            .await;
+
+            let six = series(
+                &pool,
+                &server_id,
+                day_start - 21_600,
+                day_start + 21_600,
+                0,
+                21_600,
+            )
+            .await
+            .unwrap();
+            assert_eq!(six.len(), 2, "UTC+8 6h 桶必须把跨午夜样本分开：{six:?}");
+            assert_eq!(six[0].ts, day_start - 21_600);
+            assert_eq!(six[0].cpu_percent, Some(10.0));
+            assert_eq!(six[1].ts, day_start);
+            assert_eq!(six[1].cpu_percent, Some(20.0));
+
+            let daily = series(
+                &pool,
+                &server_id,
+                day_start - 86_400,
+                day_start + 86_400,
+                0,
+                86_400,
+            )
+            .await
+            .unwrap();
+            assert_eq!(daily.len(), 2, "UTC+8 日桶必须把跨午夜样本分开：{daily:?}");
+            assert_eq!(daily[0].ts, day_start - 86_400);
+            assert_eq!(daily[0].cpu_percent, Some(10.0));
+            assert_eq!(daily[1].ts, day_start);
+            assert_eq!(daily[1].cpu_percent, Some(20.0));
+        }
+
         /// 查询接口：按步长分桶、只返回有源的桶、NULL 保持为 None；
         /// 原始表与 rollup 表都走同一条路径。
         #[tokio::test]
@@ -15654,6 +15940,20 @@ pub mod server_metrics {
             assert_eq!(align_ts(299, 300), 0);
             assert_eq!(align_ts(300, 300), 300);
             assert_eq!(align_ts(599, 300), 300);
+
+            // UTC+8 边界：本地午夜/6h 边界与 epoch 边界不同。
+            let day_start = crate::time::business_day_start(20_000);
+            assert_eq!(align_bucket_ts(day_start, 86_400), day_start);
+            assert_eq!(align_bucket_ts(day_start - 1, 86_400), day_start - 86_400);
+            assert_eq!(align_bucket_ts(day_start + 300, 21_600), day_start);
+            assert_eq!(align_bucket_ts(day_start - 1, 21_600), day_start - 21_600);
+            // 1h 及更小步长整除 8 小时，与 epoch 对齐等价。
+            for step in [60, 300, 3_600] {
+                assert_eq!(
+                    align_bucket_ts(1_700_000_123, step),
+                    align_ts(1_700_000_123, step)
+                );
+            }
 
             let now = 1_700_000_123;
             let (since, until) =

@@ -128,32 +128,41 @@ display-only: no billing, auth, dispatch or rate limiting depends on it.
     为 `01`（`TCP_ESTABLISHED`）的条目数，IPv4 与 IPv6 相加；表头、空行、
     字段不足的坏行都不计。
   - `process_count`：`/proc/loadavg` 第 4 列 `running/total` 里的 `total`，
-    与同一份心跳的 `load1` 来自同一个文件。
+    即当前**进程/线程调度实体**总数（不是纯进程数）；与同一份心跳的
+    `load1` 来自同一个文件。
 - 采集失败 / 非 Linux（macOS 没有这些 `/proc` 文件）/ 任一 `/proc/net/tcp*`
   读取失败 → `None`，主控落 NULL、前端显示 `—`。**任一侧读失败就整项返回
   NULL**，不报「半个连接数」。
 - `None` 与 `0` 严格区分：`0` 是「读取成功且当前没有 ESTABLISHED 连接 /
-  内核报告 0 个进程」，NULL 是「未知」。主控写入 `servers.conn_count` /
+  内核报告 0 个调度实体」，NULL 是「未知」。主控写入 `servers.conn_count` /
   `servers.process_count`（迁移 `0079`）时，`None` 一律写 NULL，**不回填旧值**，
   与 `cpu_percent` 的语义完全一致。
 - 采样：调度器每 **60 秒**把 `servers` 当前的 CPU / 连接数 / 进程数抄进
   `server_samples`（`cpu_percent` / `conn_count` / `process_count`，迁移
-  `0079`）；`servers` 里是 NULL 就抄 NULL，**绝不写 0**。样本仍保留 **7 天**，
-  写入时顺带清理更早的行。
+  `0079`）；`servers` 里是 NULL 就抄 NULL，**绝不写 0**。**离线行
+  （`online = 0`）的这三个指标一律写 NULL**：`servers` 保留的是掉线前最后
+  一帧，抄进历史会把残值画成假平线、污染 rollup 与异常检测。`load1` / 内存
+  / 硬盘仍按既有 `COALESCE` 口径保留。样本仍保留 **7 天**，写入时顺带清理
+  更早的行。
 - 这三个历史列只用于展示与趋势，不参与计费、鉴权、期望态下发或限速。
 
 English: protocol 32 adds two optional heartbeat fields. `conn_count` is the number of
 rows with state `01` (`TCP_ESTABLISHED`) in `/proc/net/tcp` + `/proc/net/tcp6`,
 IPv4 plus IPv6 (headers, empty lines and malformed rows are ignored);
 `process_count` is the `total` part of `running/total` (field 4) in `/proc/loadavg`,
-the same file that provides `load1`. A failed read, a non-Linux platform (macOS has no
+i.e. the number of schedulable entities (processes **and** threads), the same file
+that provides `load1`. A failed read, a non-Linux platform (macOS has no
 such `/proc` files), or either `/proc/net/tcp*` failing yields `None` — the master
 stores NULL and the UI shows `—`; it never reports half the connections. `None` is
 unknown and is stored as NULL, while `0` is a real reading; this matches
 `cpu_percent` exactly and old values are **not** carried over. The scheduler copies
 the current CPU / conn / process values into `server_samples` every **60 seconds**,
-preserving NULL instead of writing 0, and samples are still retained for **7 days**
-(older rows are pruned on write). These history columns are display-only: no billing,
+preserving NULL instead of writing 0. Offline rows (`online = 0`) always store NULL
+for these three metrics, because `servers` still holds the last frame from before
+disconnection; copying it would create a fake flatline and pollute rollups and
+anomaly detection. `load1` / memory / disk keep their existing `COALESCE`
+semantics. Samples are still retained for **7 days** (older rows are pruned on
+write). These history columns are display-only: no billing,
 auth, dispatch or rate limiting depends on them.
 
 管理端历史趋势见 [SERVER-METRICS.md](SERVER-METRICS.md)：1 分钟采样保留 7 天，

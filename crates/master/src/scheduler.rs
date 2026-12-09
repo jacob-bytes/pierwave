@@ -534,18 +534,22 @@ pub struct AnomalyRound {
 /// 执行一轮服务器异常检测：只查 `status = 'online'` 的服务器。
 ///
 /// 两条规则（阈值与窗口在 `pierwave_domain::server_anomaly`）：
-/// * 持续高 CPU：最近 10 个 1 分钟采样全部非 NULL 且 >= 90%；
-/// * 连接暴涨：最近 3 个采样 >= max(50, 前 30 分钟基线 × 3)，基线低于 10 不判。
+/// * 持续高 CPU：最近 10 个**在线**采样全部非 NULL 且 >= 90%；
+/// * 连接暴涨：最近 3 个**在线**采样 >= max(50, 前 30 分钟基线 × 3)；
+///   基线窗口锚定这 3 个样本自身的 `ts`，与墙钟检测时刻无相位关系。
+///
+/// `now` 是本轮检测的墙钟时间；它**不**参与连接基线对齐（基线用样本时间戳，
+/// 避免检测晚 1–2 分钟时把尖峰算进分母），保留参数是为了显式表达检测相位，
+/// 调度器与测试都按真实时间传入。
 ///
 /// 单台服务器的查询失败只 `warn` 并继续下一台/下一条规则：异常检测是旁路，
 /// 不能因为它读采样失败就影响其它服务器或其它后台任务。告警走
 /// [`crate::alerts::notify`]，同一服务器同类事件 `SERVER_ANOMALY_COOLDOWN`
 /// 内只提醒一次。
-pub async fn run_server_anomaly_round(state: &AppState, now: i64) -> anyhow::Result<AnomalyRound> {
+pub async fn run_server_anomaly_round(state: &AppState, _now: i64) -> anyhow::Result<AnomalyRound> {
     use pierwave_domain::server_anomaly as rules;
 
     let servers = repo::servers::list_online(&state.db.pool).await?;
-    let (baseline_since, baseline_until) = rules::conn_baseline_window(now);
     let mut report = AnomalyRound {
         checked: servers.len(),
         triggered: 0,
@@ -596,39 +600,42 @@ pub async fn run_server_anomaly_round(state: &AppState, now: i64) -> anyhow::Res
             ),
         }
 
-        let conns = repo::server_samples::recent_conn(
+        let conns = match repo::server_samples::recent_conn(
             &state.db.pool,
             &server.id,
             rules::CONN_WINDOW_SAMPLES as i64,
         )
-        .await;
-        let baseline = repo::server_samples::conn_baseline(
-            &state.db.pool,
-            &server.id,
-            baseline_since,
-            baseline_until,
-        )
-        .await;
-        let (conns, baseline) = match (conns, baseline) {
-            (Ok(conns), Ok(baseline)) => (conns, baseline),
-            (conns, baseline) => {
-                // 两个查询都可能失败；错误只用于日志，不中断本轮。
-                if let Err(error) = conns {
-                    tracing::warn!(
-                        server_id = %server.id,
-                        error = %error,
-                        "连接异常检测读取采样失败"
-                    );
-                }
-                if let Err(error) = baseline {
-                    tracing::warn!(
-                        server_id = %server.id,
-                        error = %error,
-                        "连接异常检测读取基线失败"
-                    );
-                }
+        .await
+        {
+            Ok(conns) => conns,
+            Err(error) => {
+                tracing::warn!(
+                    server_id = %server.id,
+                    error = %error,
+                    "连接异常检测读取采样失败"
+                );
                 continue;
             }
+        };
+        // 基线锚定这 3 个样本里最老一条的 ts，而不是本轮检测的墙钟 now：
+        // 检测比采样晚 1–2 分钟时，墙钟窗口会把尖峰算进分母。
+        let baseline = match rules::conn_baseline_window(&conns) {
+            Some((since, until)) => {
+                match repo::server_samples::conn_baseline(&state.db.pool, &server.id, since, until)
+                    .await
+                {
+                    Ok(baseline) => baseline,
+                    Err(error) => {
+                        tracing::warn!(
+                            server_id = %server.id,
+                            error = %error,
+                            "连接异常检测读取基线失败"
+                        );
+                        continue;
+                    }
+                }
+            }
+            None => None,
         };
         if let Some(hit) = rules::conn_spike(&conns, baseline) {
             let body = format!(
@@ -2387,6 +2394,31 @@ mod tests {
             .unwrap();
     }
 
+    /// 落一条**离线**采样：先把掉线前的残值写进 `servers`，再标离线后走
+    /// 生产采样。`record_round` 必须把 CPU / 连接数 / 进程数写成 NULL。
+    async fn push_offline_sample(
+        state: &AppState,
+        id: &str,
+        ts: i64,
+        cpu: Option<f64>,
+        conn: Option<i64>,
+    ) {
+        let health = repo::servers::HealthSnapshot {
+            cpu_percent: cpu,
+            conn_count: conn,
+            ..Default::default()
+        };
+        repo::servers::update_health(&state.db.pool, id, "1.0.0", &health)
+            .await
+            .unwrap();
+        repo::servers::mark_offline(&state.db.pool, id)
+            .await
+            .unwrap();
+        repo::server_samples::record_round(&state.db.pool, ts)
+            .await
+            .unwrap();
+    }
+
     #[tokio::test]
     async fn anomaly_round_alerts_on_ten_minutes_of_high_cpu() {
         let (state, transport) = setup_anomaly_state().await;
@@ -2434,6 +2466,94 @@ mod tests {
         assert!(sent[0].body.contains("400"), "{}", sent[0].body);
         assert!(sent[0].body.contains("100.0"), "{}", sent[0].body);
         assert!(sent[0].body.contains("4.0"), "{}", sent[0].body);
+    }
+
+    /// 离线残值不再进入 CPU 判定：5 个在线高样本 + 3 个离线行 + 5 个在线高
+    /// 样本，必须等到**第 10 个在线样本**才触发。离线期间不检测；中间离线行
+    /// 不会把两段在线样本拼成「连续 10 分钟」。
+    #[tokio::test]
+    async fn anomaly_cpu_counts_only_online_samples_across_a_reconnect() {
+        let (state, transport) = setup_anomaly_state().await;
+        let id = seed_anomaly_server(&state, "重连-01").await;
+        let base = repo::server_samples::align_ts(1_700_020_000);
+
+        for minute in 0..5 {
+            push_sample(&state, &id, base + minute * 60, Some(99.0), Some(10)).await;
+        }
+        // 掉线 3 分钟：`servers` 仍留着 99% 的残值，采样行必须是 NULL。
+        for minute in 5..8 {
+            push_offline_sample(&state, &id, base + minute * 60, Some(99.0), Some(999)).await;
+        }
+
+        // 离线时调度器根本不检查这台服务器。
+        let offline = run_server_anomaly_round(&state, base + 7 * 60)
+            .await
+            .unwrap();
+        assert_eq!(offline.checked, 0, "离线服务器不参与检测：{offline:?}");
+        assert_eq!(offline.triggered, 0);
+
+        repo::servers::mark_online(&state.db.pool, &id)
+            .await
+            .unwrap();
+        for minute in 8..12 {
+            push_sample(&state, &id, base + minute * 60, Some(99.0), Some(10)).await;
+        }
+        // 在线样本只有 5 + 4 = 9 个：差 1 个，不能触发。
+        let nine = run_server_anomaly_round(&state, base + 11 * 60)
+            .await
+            .unwrap();
+        assert_eq!(nine.triggered, 0, "9 个在线样本不能触发：{nine:?}");
+
+        push_sample(&state, &id, base + 12 * 60, Some(99.0), Some(10)).await;
+        let ten = run_server_anomaly_round(&state, base + 12 * 60)
+            .await
+            .unwrap();
+        assert_eq!(ten.triggered, 1, "第 10 个在线样本触发：{ten:?}");
+
+        let sent = transport.wait_for(1).await;
+        assert_eq!(sent[0].kind, "server_cpu_sustained");
+        assert!(sent[0].body.contains("重连-01"), "{}", sent[0].body);
+        assert!(sent[0].body.contains("99.0%"), "{}", sent[0].body);
+    }
+
+    /// 连接基线锚定最新样本 ts：检测比最新采样晚 1 分钟 / 2 分钟时，30 分钟
+    /// 基线都必须是 100（不含 3 个 300 的尖峰）；300 恰好是 3 倍边界，必须
+    /// 触发且倍率是 3.0。旧实现按墙钟对齐，+60 会漏报、+120 也会把尖峰算进
+    /// 分母。
+    #[tokio::test]
+    async fn anomaly_conn_spike_is_phase_independent_of_the_detection_clock() {
+        for lag in [60, 120] {
+            let (state, transport) = setup_anomaly_state().await;
+            let id = seed_anomaly_server(&state, "相位-01").await;
+            let base = repo::server_samples::align_ts(1_700_030_000);
+
+            // 前 30 分钟基线：100 个连接；最近 3 个样本：300（恰好 3 倍）。
+            for minute in 0..30 {
+                push_sample(&state, &id, base + minute * 60, Some(10.0), Some(100)).await;
+            }
+            for minute in 30..33 {
+                push_sample(&state, &id, base + minute * 60, Some(10.0), Some(300)).await;
+            }
+            let newest = base + 32 * 60;
+
+            let report = run_server_anomaly_round(&state, newest + lag)
+                .await
+                .unwrap();
+            assert_eq!(report.triggered, 1, "lag={lag}s 必须触发：{report:?}");
+
+            let sent = transport.wait_for(1).await;
+            assert_eq!(sent[0].kind, "server_conn_spike", "lag={lag}s");
+            assert!(
+                sent[0].body.contains("100.0"),
+                "lag={lag}s 基线不能被尖峰污染：{}",
+                sent[0].body
+            );
+            assert!(
+                sent[0].body.contains("3.0"),
+                "lag={lag}s 倍率必须是 3.0：{}",
+                sent[0].body
+            );
+        }
     }
 
     #[tokio::test]

@@ -1908,14 +1908,26 @@ mod tests {
     /// 直接写一条 `server_samples`（生产路径是 `record_round`，这里需要任意
     /// 时间戳与 NULL 组合，所以测试直接插入）。
     async fn seed_metrics_sample(state: &AppState, server_id: &str, sample: MetricsSample) {
+        seed_metrics_sample_with_online(state, server_id, sample, true).await;
+    }
+
+    /// 同 [`seed_metrics_sample`]，可指定 `online`；离线行用来构造升级前的
+    /// 残值场景（生产代码现在会把 CPU / 连接数 / 进程数写成 NULL）。
+    async fn seed_metrics_sample_with_online(
+        state: &AppState,
+        server_id: &str,
+        sample: MetricsSample,
+        online: bool,
+    ) {
         sqlx::query(
             "INSERT INTO server_samples
                 (server_id, ts, online, load1, mem_used, mem_total, disk_used,
                  disk_total, cpu_percent, conn_count, process_count)
-             VALUES (?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?)",
+             VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(server_id)
         .bind(sample.ts)
+        .bind(online)
         .bind(sample.mem_used)
         .bind(sample.mem_total)
         .bind(sample.disk_used)
@@ -2141,6 +2153,108 @@ mod tests {
             assert_eq!(values.len(), 288, "{key} 必须与 t 等长：{detail}");
             assert!(values[0].is_null(), "空桶 {key} 必须是 null：{detail}");
         }
+    }
+
+    /// 离线桶的 CPU / 连接数 / 进程数必须是 null，不能沿用掉线前的残值；
+    /// 内存 / 硬盘仍按 `COALESCE` 采样参与平均（与 `record_round` 口径一致）。
+    #[tokio::test]
+    async fn metrics_24h_offline_bucket_keeps_metrics_null_not_residual() {
+        let (app, state) = setup().await;
+        let id = seed_server(&state, "edge-1", "203.0.113.9").await;
+        for key in [
+            crate::routes::settings::PUBLIC_SERVER_METRICS_KEY,
+            crate::routes::settings::PUBLIC_SERVER_CONN_PROCESS_KEY,
+        ] {
+            repo::settings::set(&state.db.pool, key, "1").await.unwrap();
+        }
+
+        let bucket = align_metrics_ts(repo::now()) - 300;
+        // 在线行：CPU 10%、2 连接、100 进程、内存 100。
+        seed_metrics_sample(
+            &state,
+            &id,
+            MetricsSample {
+                ts: bucket,
+                cpu: Some(10.0),
+                mem_used: 100,
+                mem_total: 1_000,
+                disk_used: 10,
+                disk_total: 100,
+                conn: Some(2),
+                process: Some(100),
+            },
+        )
+        .await;
+        // 离线行：升级前残留的 90% / 900 连接 / 900 进程，内存 200。
+        // 生产路径现在会把前三列写成 NULL；这里直接插残值以验证读路径隔离。
+        seed_metrics_sample_with_online(
+            &state,
+            &id,
+            MetricsSample {
+                ts: bucket + 60,
+                cpu: Some(90.0),
+                mem_used: 200,
+                mem_total: 1_000,
+                disk_used: 20,
+                disk_total: 100,
+                conn: Some(900),
+                process: Some(900),
+            },
+            false,
+        )
+        .await;
+        // 只有离线采样的另一个桶：三个指标必须是 null，内存 / 硬盘仍有值。
+        let offline_only = bucket - 300;
+        seed_metrics_sample_with_online(
+            &state,
+            &id,
+            MetricsSample {
+                ts: offline_only,
+                cpu: Some(90.0),
+                mem_used: 300,
+                mem_total: 1_000,
+                disk_used: 30,
+                disk_total: 100,
+                conn: Some(900),
+                process: Some(900),
+            },
+            false,
+        )
+        .await;
+
+        let (status, detail) = get_detail(&app, &id).await;
+        assert_eq!(status, StatusCode::OK, "{detail}");
+        let metrics = &detail["metrics_24h"];
+        let start = metrics["start"].as_i64().unwrap();
+        let index = ((bucket - start) / 300) as usize;
+        assert_eq!(
+            metrics["cpu_percent"][index], 10.0,
+            "离线残值 90% 不能进入 CPU 桶：{detail}"
+        );
+        assert_eq!(
+            metrics["conn_count"][index], 2,
+            "离线残值 900 不能进入连接桶：{detail}"
+        );
+        assert_eq!(
+            metrics["process_count"][index], 100,
+            "离线残值 900 不能进入进程桶：{detail}"
+        );
+        assert_eq!(
+            metrics["mem_used"][index], 150,
+            "内存仍按既有 COALESCE 口径平均 100/200：{detail}"
+        );
+
+        let offline_index = ((offline_only - start) / 300) as usize;
+        for key in ["cpu_percent", "conn_count", "process_count"] {
+            assert!(
+                metrics[key][offline_index].is_null(),
+                "只有离线采样的桶 {key} 必须是 null，不能沿用残值：{detail}"
+            );
+        }
+        assert_eq!(
+            metrics["mem_used"][offline_index], 300,
+            "离线桶的内存仍按 COALESCE 口径保留：{detail}"
+        );
     }
 
     /// 连接数 / 进程数只在第二个开关打开时出现；关闭时这两个键整个不返回。
