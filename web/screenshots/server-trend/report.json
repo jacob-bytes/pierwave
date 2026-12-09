@@ -1,7 +1,7 @@
 {
-  "base": "http://127.0.0.1:54213",
+  "base": "http://127.0.0.1:60665",
   "dist": "web/dist",
-  "generatedAt": "2026-12-08T16:34:52.482Z",
+  "generatedAt": "2026-12-09T12:51:28.267Z",
   "screenshots": [
     {
       "label": "tabs-cpu-1440-dark",
@@ -126,18 +126,86 @@
     {
       "label": "loading-390-light",
       "file": "web/screenshots/server-trend/loading-390-light.png"
+    },
+    {
+      "label": "secondary-cpu-1440-dark",
+      "file": "web/screenshots/server-trend/secondary-cpu-1440-dark.png"
+    },
+    {
+      "label": "secondary-network-1440-dark",
+      "file": "web/screenshots/server-trend/secondary-network-1440-dark.png"
+    },
+    {
+      "label": "secondary-conn-1440-dark",
+      "file": "web/screenshots/server-trend/secondary-conn-1440-dark.png"
+    },
+    {
+      "label": "secondary-cpu-390-light",
+      "file": "web/screenshots/server-trend/secondary-cpu-390-light.png"
+    },
+    {
+      "label": "secondary-network-390-light",
+      "file": "web/screenshots/server-trend/secondary-network-390-light.png"
+    },
+    {
+      "label": "secondary-conn-390-light",
+      "file": "web/screenshots/server-trend/secondary-conn-390-light.png"
+    },
+    {
+      "label": "focus-open-1440-dark",
+      "file": "web/screenshots/server-trend/focus-open-1440-dark.png"
+    },
+    {
+      "label": "focus-closing-1440-dark",
+      "file": "web/screenshots/server-trend/focus-closing-1440-dark.png"
+    },
+    {
+      "label": "focus-return-1440-dark",
+      "file": "web/screenshots/server-trend/focus-return-1440-dark.png"
+    },
+    {
+      "label": "focus-return-x-1440-dark",
+      "file": "web/screenshots/server-trend/focus-return-x-1440-dark.png"
+    },
+    {
+      "label": "focus-open-390-light",
+      "file": "web/screenshots/server-trend/focus-open-390-light.png"
+    },
+    {
+      "label": "focus-closing-390-light",
+      "file": "web/screenshots/server-trend/focus-closing-390-light.png"
+    },
+    {
+      "label": "focus-return-390-light",
+      "file": "web/screenshots/server-trend/focus-return-390-light.png"
+    },
+    {
+      "label": "focus-return-x-390-light",
+      "file": "web/screenshots/server-trend/focus-return-x-390-light.png"
+    },
+    {
+      "label": "loading-tab-cpu-1440-dark",
+      "file": "web/screenshots/server-trend/loading-tab-cpu-1440-dark.png"
+    },
+    {
+      "label": "loading-tab-network-1440-dark",
+      "file": "web/screenshots/server-trend/loading-tab-network-1440-dark.png"
+    },
+    {
+      "label": "loading-tab-memory-1440-dark",
+      "file": "web/screenshots/server-trend/loading-tab-memory-1440-dark.png"
     }
   ],
   "checks": [
     {
       "name": "1440-dark: one metrics request after opening",
       "ok": true,
-      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=24h\"}]"
+      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=24h\"}]"
     },
     {
       "name": "1440-dark: initial request range=24h",
       "ok": true,
-      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=24h\"}]"
+      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=24h\"}]"
     },
     {
       "name": "1440-dark: drawer width",
@@ -147,7 +215,7 @@
     {
       "name": "tabs-cpu-1440-dark: document no horizontal overflow",
       "ok": true,
-      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"sheetWidth\":760,\"drawerScrollWidth\":759,\"drawerClientWidth\":759,\"sheetScrollWidth\":759,\"sheetClientWidth\":759,\"panelTab\":\"cpu\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"cpu\",\"points\":288,\"validPoints\":286,\"segments\":2},{\"key\":\"load\",\"series\":\"load\",\"points\":288,\"validPoints\":284,\"segments\":2}],\"stats\":[{\"key\":\"current\",\"value\":\"0\",\"text\":\"0%\"},{\"key\":\"mean\",\"value\":\"35.8986013986014\",\"text\":\"36%\"},{\"key\":\"peak\",\"value\":\"74\",\"text\":\"74%\"}],\"legends\":[\"cpu\",\"load\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"errorText\":null,\"status\":\"online\",\"samplesText\":\"286 / 288 个采样\",\"footText\":null}"
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"sheetWidth\":760,\"drawerScrollWidth\":759,\"drawerClientWidth\":759,\"sheetScrollWidth\":759,\"sheetClientWidth\":759,\"panelTab\":\"cpu\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"cpu\",\"points\":288,\"validPoints\":286,\"segments\":2},{\"key\":\"load\",\"series\":\"load\",\"points\":288,\"validPoints\":284,\"segments\":2}],\"stats\":[{\"key\":\"current\",\"value\":\"0\",\"text\":\"0%\"},{\"key\":\"mean\",\"value\":\"35.8986013986014\",\"text\":\"36%\"},{\"key\":\"peak\",\"value\":\"74\",\"text\":\"74%\"}],\"legends\":[\"cpu\",\"load\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"loadingTab\":null,\"loadingStats\":0,\"loadingCharts\":[],\"loadingAxes\":0,\"paths\":{\"cpu\":1,\"load\":1},\"sheetState\":\"open\",\"sheetAnimation\":\"enter\",\"errorText\":null,\"status\":\"online\",\"samplesText\":\"288 / 288 个采样\",\"footText\":null}"
     },
     {
       "name": "tabs-cpu-1440-dark: drawer no horizontal overflow",
@@ -187,7 +255,7 @@
     {
       "name": "tabs-memory-1440-dark: document no horizontal overflow",
       "ok": true,
-      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"sheetWidth\":760,\"drawerScrollWidth\":759,\"drawerClientWidth\":759,\"sheetScrollWidth\":759,\"sheetClientWidth\":759,\"panelTab\":\"memory\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"memory\",\"points\":288,\"validPoints\":288,\"segments\":1}],\"stats\":[{\"key\":\"current\",\"value\":\"50\",\"text\":\"50%\"},{\"key\":\"mean\",\"value\":\"41.97614974255141\",\"text\":\"42%\"},{\"key\":\"peak\",\"value\":\"50\",\"text\":\"50%\"}],\"legends\":[\"memory\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"errorText\":null,\"status\":\"online\",\"samplesText\":\"288 / 288 个采样\",\"footText\":\"已用 4 GB / 8 GB\"}"
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"sheetWidth\":760,\"drawerScrollWidth\":759,\"drawerClientWidth\":759,\"sheetScrollWidth\":759,\"sheetClientWidth\":759,\"panelTab\":\"memory\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"memory\",\"points\":288,\"validPoints\":288,\"segments\":1}],\"stats\":[{\"key\":\"current\",\"value\":\"50\",\"text\":\"50%\"},{\"key\":\"mean\",\"value\":\"41.97614974255141\",\"text\":\"42%\"},{\"key\":\"peak\",\"value\":\"50\",\"text\":\"50%\"}],\"legends\":[\"memory\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"loadingTab\":null,\"loadingStats\":0,\"loadingCharts\":[],\"loadingAxes\":0,\"paths\":{\"memory\":1},\"sheetState\":\"open\",\"sheetAnimation\":\"enter\",\"errorText\":null,\"status\":\"online\",\"samplesText\":\"288 / 288 个采样\",\"footText\":\"已用 4 GB / 8 GB\"}"
     },
     {
       "name": "tabs-memory-1440-dark: drawer no horizontal overflow",
@@ -222,7 +290,7 @@
     {
       "name": "tabs-network-1440-dark: document no horizontal overflow",
       "ok": true,
-      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"sheetWidth\":760,\"drawerScrollWidth\":759,\"drawerClientWidth\":759,\"sheetScrollWidth\":759,\"sheetClientWidth\":759,\"panelTab\":\"network\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"rx,tx\",\"points\":288,\"validPoints\":574,\"segments\":3}],\"stats\":[{\"key\":\"currentRx\",\"value\":\"0\",\"text\":\"0 B/s\"},{\"key\":\"currentTx\",\"value\":\"0\",\"text\":\"0 B/s\"},{\"key\":\"peakRx\",\"value\":\"799996\",\"text\":\"781 KB/s\"},{\"key\":\"peakTx\",\"value\":\"160000\",\"text\":\"156 KB/s\"}],\"legends\":[\"rx\",\"tx\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"errorText\":null,\"status\":\"online\",\"samplesText\":\"286 / 288 个采样\",\"footText\":null}"
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"sheetWidth\":760,\"drawerScrollWidth\":759,\"drawerClientWidth\":759,\"sheetScrollWidth\":759,\"sheetClientWidth\":759,\"panelTab\":\"network\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"rx,tx\",\"points\":288,\"validPoints\":574,\"segments\":3}],\"stats\":[{\"key\":\"currentRx\",\"value\":\"0\",\"text\":\"0 B/s\"},{\"key\":\"currentTx\",\"value\":\"0\",\"text\":\"0 B/s\"},{\"key\":\"peakRx\",\"value\":\"799996\",\"text\":\"781 KB/s\"},{\"key\":\"peakTx\",\"value\":\"160000\",\"text\":\"156 KB/s\"}],\"legends\":[\"rx\",\"tx\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"loadingTab\":null,\"loadingStats\":0,\"loadingCharts\":[],\"loadingAxes\":0,\"paths\":{\"rx\":1,\"tx\":1},\"sheetState\":\"open\",\"sheetAnimation\":\"enter\",\"errorText\":null,\"status\":\"online\",\"samplesText\":\"288 / 288 个采样\",\"footText\":null}"
     },
     {
       "name": "tabs-network-1440-dark: drawer no horizontal overflow",
@@ -262,7 +330,7 @@
     {
       "name": "tabs-disk-1440-dark: document no horizontal overflow",
       "ok": true,
-      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"sheetWidth\":760,\"drawerScrollWidth\":759,\"drawerClientWidth\":759,\"sheetScrollWidth\":759,\"sheetClientWidth\":759,\"panelTab\":\"disk\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"disk\",\"points\":288,\"validPoints\":288,\"segments\":1}],\"stats\":[{\"key\":\"current\",\"value\":\"50\",\"text\":\"50%\"},{\"key\":\"mean\",\"value\":\"47.086226851851855\",\"text\":\"47%\"},{\"key\":\"peak\",\"value\":\"50\",\"text\":\"50%\"}],\"legends\":[\"disk\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"errorText\":null,\"status\":\"online\",\"samplesText\":\"288 / 288 个采样\",\"footText\":\"已用 60 GB / 120 GB\"}"
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"sheetWidth\":760,\"drawerScrollWidth\":759,\"drawerClientWidth\":759,\"sheetScrollWidth\":759,\"sheetClientWidth\":759,\"panelTab\":\"disk\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"disk\",\"points\":288,\"validPoints\":288,\"segments\":1}],\"stats\":[{\"key\":\"current\",\"value\":\"50\",\"text\":\"50%\"},{\"key\":\"mean\",\"value\":\"47.086226851851855\",\"text\":\"47%\"},{\"key\":\"peak\",\"value\":\"50\",\"text\":\"50%\"}],\"legends\":[\"disk\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"loadingTab\":null,\"loadingStats\":0,\"loadingCharts\":[],\"loadingAxes\":0,\"paths\":{\"disk\":1},\"sheetState\":\"open\",\"sheetAnimation\":\"enter\",\"errorText\":null,\"status\":\"online\",\"samplesText\":\"288 / 288 个采样\",\"footText\":\"已用 60 GB / 120 GB\"}"
     },
     {
       "name": "tabs-disk-1440-dark: drawer no horizontal overflow",
@@ -297,7 +365,7 @@
     {
       "name": "tabs-connections-1440-dark: document no horizontal overflow",
       "ok": true,
-      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"sheetWidth\":760,\"drawerScrollWidth\":759,\"drawerClientWidth\":759,\"sheetScrollWidth\":759,\"sheetClientWidth\":759,\"panelTab\":\"connections\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"connections,process\",\"points\":288,\"validPoints\":575,\"segments\":3}],\"stats\":[{\"key\":\"currentConn\",\"value\":\"0\",\"text\":\"0\"},{\"key\":\"currentProcess\",\"value\":\"133\",\"text\":\"133\"},{\"key\":\"peakConn\",\"value\":\"60\",\"text\":\"60\"},{\"key\":\"peakProcess\",\"value\":\"142\",\"text\":\"142\"}],\"legends\":[\"connections\",\"process\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"errorText\":null,\"status\":\"online\",\"samplesText\":\"287 / 288 个采样\",\"footText\":null}"
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"sheetWidth\":760,\"drawerScrollWidth\":759,\"drawerClientWidth\":759,\"sheetScrollWidth\":759,\"sheetClientWidth\":759,\"panelTab\":\"connections\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"connections,process\",\"points\":288,\"validPoints\":575,\"segments\":3}],\"stats\":[{\"key\":\"currentConn\",\"value\":\"0\",\"text\":\"0\"},{\"key\":\"currentProcess\",\"value\":\"133\",\"text\":\"133\"},{\"key\":\"peakConn\",\"value\":\"60\",\"text\":\"60\"},{\"key\":\"peakProcess\",\"value\":\"142\",\"text\":\"142\"}],\"legends\":[\"connections\",\"process\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"loadingTab\":null,\"loadingStats\":0,\"loadingCharts\":[],\"loadingAxes\":0,\"paths\":{\"connections\":1,\"process\":1},\"sheetState\":\"open\",\"sheetAnimation\":\"enter\",\"errorText\":null,\"status\":\"online\",\"samplesText\":\"288 / 288 个采样\",\"footText\":null}"
     },
     {
       "name": "tabs-connections-1440-dark: drawer no horizontal overflow",
@@ -337,22 +405,22 @@
     {
       "name": "1440-dark: switching tabs did not refetch metrics",
       "ok": true,
-      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=24h\"}]"
+      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=24h\"}]"
     },
     {
       "name": "1440-dark: range switch requests 7d",
       "ok": true,
-      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=24h\"},{\"range\":\"7d\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=7d\"}]"
+      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=24h\"},{\"range\":\"7d\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=7d\"}]"
     },
     {
       "name": "1440-dark: tab switch after range did not refetch",
       "ok": true,
-      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=24h\"},{\"range\":\"7d\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=7d\"}]"
+      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=24h\"},{\"range\":\"7d\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=7d\"}]"
     },
     {
       "name": "range-7d-1440-dark: document no horizontal overflow",
       "ok": true,
-      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"sheetWidth\":760,\"drawerScrollWidth\":759,\"drawerClientWidth\":759,\"sheetScrollWidth\":759,\"sheetClientWidth\":759,\"panelTab\":\"cpu\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"cpu\",\"points\":168,\"validPoints\":166,\"segments\":2},{\"key\":\"load\",\"series\":\"load\",\"points\":168,\"validPoints\":164,\"segments\":2}],\"stats\":[{\"key\":\"current\",\"value\":\"0\",\"text\":\"0%\"},{\"key\":\"mean\",\"value\":\"35.102409638554214\",\"text\":\"35%\"},{\"key\":\"peak\",\"value\":\"74\",\"text\":\"74%\"}],\"legends\":[\"cpu\",\"load\"],\"range\":\"7d\",\"emptyText\":null,\"loading\":false,\"errorText\":null,\"status\":\"online\",\"samplesText\":\"166 / 168 个采样\",\"footText\":null}"
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"sheetWidth\":760,\"drawerScrollWidth\":759,\"drawerClientWidth\":759,\"sheetScrollWidth\":759,\"sheetClientWidth\":759,\"panelTab\":\"cpu\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"cpu\",\"points\":168,\"validPoints\":166,\"segments\":2},{\"key\":\"load\",\"series\":\"load\",\"points\":168,\"validPoints\":164,\"segments\":2}],\"stats\":[{\"key\":\"current\",\"value\":\"0\",\"text\":\"0%\"},{\"key\":\"mean\",\"value\":\"35.102409638554214\",\"text\":\"35%\"},{\"key\":\"peak\",\"value\":\"74\",\"text\":\"74%\"}],\"legends\":[\"cpu\",\"load\"],\"range\":\"7d\",\"emptyText\":null,\"loading\":false,\"loadingTab\":null,\"loadingStats\":0,\"loadingCharts\":[],\"loadingAxes\":0,\"paths\":{\"cpu\":1,\"load\":1},\"sheetState\":\"open\",\"sheetAnimation\":\"enter\",\"errorText\":null,\"status\":\"online\",\"samplesText\":\"168 / 168 个采样\",\"footText\":null}"
     },
     {
       "name": "range-7d-1440-dark: drawer no horizontal overflow",
@@ -367,12 +435,12 @@
     {
       "name": "range-7d-1440-dark: 7d active and samples updated",
       "ok": true,
-      "detail": "7d / 166 / 168 个采样"
+      "detail": "7d / 168 / 168 个采样"
     },
     {
       "name": "1440-dark: switching back to 24h refetches",
       "ok": true,
-      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=24h\"},{\"range\":\"7d\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=7d\"},{\"range\":\"24h\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=24h\"}]"
+      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=24h\"},{\"range\":\"7d\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=7d\"},{\"range\":\"24h\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=24h\"}]"
     },
     {
       "name": "1440-dark: no runtime errors",
@@ -382,12 +450,12 @@
     {
       "name": "1440-light: one metrics request after opening",
       "ok": true,
-      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=24h\"}]"
+      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=24h\"}]"
     },
     {
       "name": "1440-light: initial request range=24h",
       "ok": true,
-      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=24h\"}]"
+      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=24h\"}]"
     },
     {
       "name": "1440-light: drawer width",
@@ -397,7 +465,7 @@
     {
       "name": "tabs-cpu-1440-light: document no horizontal overflow",
       "ok": true,
-      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"sheetWidth\":760,\"drawerScrollWidth\":759,\"drawerClientWidth\":759,\"sheetScrollWidth\":759,\"sheetClientWidth\":759,\"panelTab\":\"cpu\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"cpu\",\"points\":288,\"validPoints\":286,\"segments\":2},{\"key\":\"load\",\"series\":\"load\",\"points\":288,\"validPoints\":284,\"segments\":2}],\"stats\":[{\"key\":\"current\",\"value\":\"0\",\"text\":\"0%\"},{\"key\":\"mean\",\"value\":\"35.8986013986014\",\"text\":\"36%\"},{\"key\":\"peak\",\"value\":\"74\",\"text\":\"74%\"}],\"legends\":[\"cpu\",\"load\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"errorText\":null,\"status\":\"online\",\"samplesText\":\"286 / 288 个采样\",\"footText\":null}"
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"sheetWidth\":760,\"drawerScrollWidth\":759,\"drawerClientWidth\":759,\"sheetScrollWidth\":759,\"sheetClientWidth\":759,\"panelTab\":\"cpu\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"cpu\",\"points\":288,\"validPoints\":286,\"segments\":2},{\"key\":\"load\",\"series\":\"load\",\"points\":288,\"validPoints\":284,\"segments\":2}],\"stats\":[{\"key\":\"current\",\"value\":\"0\",\"text\":\"0%\"},{\"key\":\"mean\",\"value\":\"35.8986013986014\",\"text\":\"36%\"},{\"key\":\"peak\",\"value\":\"74\",\"text\":\"74%\"}],\"legends\":[\"cpu\",\"load\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"loadingTab\":null,\"loadingStats\":0,\"loadingCharts\":[],\"loadingAxes\":0,\"paths\":{\"cpu\":1,\"load\":1},\"sheetState\":\"open\",\"sheetAnimation\":\"enter\",\"errorText\":null,\"status\":\"online\",\"samplesText\":\"288 / 288 个采样\",\"footText\":null}"
     },
     {
       "name": "tabs-cpu-1440-light: drawer no horizontal overflow",
@@ -437,7 +505,7 @@
     {
       "name": "tabs-memory-1440-light: document no horizontal overflow",
       "ok": true,
-      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"sheetWidth\":760,\"drawerScrollWidth\":759,\"drawerClientWidth\":759,\"sheetScrollWidth\":759,\"sheetClientWidth\":759,\"panelTab\":\"memory\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"memory\",\"points\":288,\"validPoints\":288,\"segments\":1}],\"stats\":[{\"key\":\"current\",\"value\":\"50\",\"text\":\"50%\"},{\"key\":\"mean\",\"value\":\"41.97614974255141\",\"text\":\"42%\"},{\"key\":\"peak\",\"value\":\"50\",\"text\":\"50%\"}],\"legends\":[\"memory\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"errorText\":null,\"status\":\"online\",\"samplesText\":\"288 / 288 个采样\",\"footText\":\"已用 4 GB / 8 GB\"}"
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"sheetWidth\":760,\"drawerScrollWidth\":759,\"drawerClientWidth\":759,\"sheetScrollWidth\":759,\"sheetClientWidth\":759,\"panelTab\":\"memory\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"memory\",\"points\":288,\"validPoints\":288,\"segments\":1}],\"stats\":[{\"key\":\"current\",\"value\":\"50\",\"text\":\"50%\"},{\"key\":\"mean\",\"value\":\"41.97614974255141\",\"text\":\"42%\"},{\"key\":\"peak\",\"value\":\"50\",\"text\":\"50%\"}],\"legends\":[\"memory\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"loadingTab\":null,\"loadingStats\":0,\"loadingCharts\":[],\"loadingAxes\":0,\"paths\":{\"memory\":1},\"sheetState\":\"open\",\"sheetAnimation\":\"enter\",\"errorText\":null,\"status\":\"online\",\"samplesText\":\"288 / 288 个采样\",\"footText\":\"已用 4 GB / 8 GB\"}"
     },
     {
       "name": "tabs-memory-1440-light: drawer no horizontal overflow",
@@ -472,7 +540,7 @@
     {
       "name": "tabs-network-1440-light: document no horizontal overflow",
       "ok": true,
-      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"sheetWidth\":760,\"drawerScrollWidth\":759,\"drawerClientWidth\":759,\"sheetScrollWidth\":759,\"sheetClientWidth\":759,\"panelTab\":\"network\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"rx,tx\",\"points\":288,\"validPoints\":574,\"segments\":3}],\"stats\":[{\"key\":\"currentRx\",\"value\":\"0\",\"text\":\"0 B/s\"},{\"key\":\"currentTx\",\"value\":\"0\",\"text\":\"0 B/s\"},{\"key\":\"peakRx\",\"value\":\"799996\",\"text\":\"781 KB/s\"},{\"key\":\"peakTx\",\"value\":\"160000\",\"text\":\"156 KB/s\"}],\"legends\":[\"rx\",\"tx\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"errorText\":null,\"status\":\"online\",\"samplesText\":\"286 / 288 个采样\",\"footText\":null}"
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"sheetWidth\":760,\"drawerScrollWidth\":759,\"drawerClientWidth\":759,\"sheetScrollWidth\":759,\"sheetClientWidth\":759,\"panelTab\":\"network\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"rx,tx\",\"points\":288,\"validPoints\":574,\"segments\":3}],\"stats\":[{\"key\":\"currentRx\",\"value\":\"0\",\"text\":\"0 B/s\"},{\"key\":\"currentTx\",\"value\":\"0\",\"text\":\"0 B/s\"},{\"key\":\"peakRx\",\"value\":\"799996\",\"text\":\"781 KB/s\"},{\"key\":\"peakTx\",\"value\":\"160000\",\"text\":\"156 KB/s\"}],\"legends\":[\"rx\",\"tx\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"loadingTab\":null,\"loadingStats\":0,\"loadingCharts\":[],\"loadingAxes\":0,\"paths\":{\"rx\":1,\"tx\":1},\"sheetState\":\"open\",\"sheetAnimation\":\"enter\",\"errorText\":null,\"status\":\"online\",\"samplesText\":\"288 / 288 个采样\",\"footText\":null}"
     },
     {
       "name": "tabs-network-1440-light: drawer no horizontal overflow",
@@ -512,7 +580,7 @@
     {
       "name": "tabs-disk-1440-light: document no horizontal overflow",
       "ok": true,
-      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"sheetWidth\":760,\"drawerScrollWidth\":759,\"drawerClientWidth\":759,\"sheetScrollWidth\":759,\"sheetClientWidth\":759,\"panelTab\":\"disk\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"disk\",\"points\":288,\"validPoints\":288,\"segments\":1}],\"stats\":[{\"key\":\"current\",\"value\":\"50\",\"text\":\"50%\"},{\"key\":\"mean\",\"value\":\"47.086226851851855\",\"text\":\"47%\"},{\"key\":\"peak\",\"value\":\"50\",\"text\":\"50%\"}],\"legends\":[\"disk\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"errorText\":null,\"status\":\"online\",\"samplesText\":\"288 / 288 个采样\",\"footText\":\"已用 60 GB / 120 GB\"}"
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"sheetWidth\":760,\"drawerScrollWidth\":759,\"drawerClientWidth\":759,\"sheetScrollWidth\":759,\"sheetClientWidth\":759,\"panelTab\":\"disk\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"disk\",\"points\":288,\"validPoints\":288,\"segments\":1}],\"stats\":[{\"key\":\"current\",\"value\":\"50\",\"text\":\"50%\"},{\"key\":\"mean\",\"value\":\"47.086226851851855\",\"text\":\"47%\"},{\"key\":\"peak\",\"value\":\"50\",\"text\":\"50%\"}],\"legends\":[\"disk\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"loadingTab\":null,\"loadingStats\":0,\"loadingCharts\":[],\"loadingAxes\":0,\"paths\":{\"disk\":1},\"sheetState\":\"open\",\"sheetAnimation\":\"enter\",\"errorText\":null,\"status\":\"online\",\"samplesText\":\"288 / 288 个采样\",\"footText\":\"已用 60 GB / 120 GB\"}"
     },
     {
       "name": "tabs-disk-1440-light: drawer no horizontal overflow",
@@ -547,7 +615,7 @@
     {
       "name": "tabs-connections-1440-light: document no horizontal overflow",
       "ok": true,
-      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"sheetWidth\":760,\"drawerScrollWidth\":759,\"drawerClientWidth\":759,\"sheetScrollWidth\":759,\"sheetClientWidth\":759,\"panelTab\":\"connections\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"connections,process\",\"points\":288,\"validPoints\":575,\"segments\":3}],\"stats\":[{\"key\":\"currentConn\",\"value\":\"0\",\"text\":\"0\"},{\"key\":\"currentProcess\",\"value\":\"133\",\"text\":\"133\"},{\"key\":\"peakConn\",\"value\":\"60\",\"text\":\"60\"},{\"key\":\"peakProcess\",\"value\":\"142\",\"text\":\"142\"}],\"legends\":[\"connections\",\"process\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"errorText\":null,\"status\":\"online\",\"samplesText\":\"287 / 288 个采样\",\"footText\":null}"
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"sheetWidth\":760,\"drawerScrollWidth\":759,\"drawerClientWidth\":759,\"sheetScrollWidth\":759,\"sheetClientWidth\":759,\"panelTab\":\"connections\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"connections,process\",\"points\":288,\"validPoints\":575,\"segments\":3}],\"stats\":[{\"key\":\"currentConn\",\"value\":\"0\",\"text\":\"0\"},{\"key\":\"currentProcess\",\"value\":\"133\",\"text\":\"133\"},{\"key\":\"peakConn\",\"value\":\"60\",\"text\":\"60\"},{\"key\":\"peakProcess\",\"value\":\"142\",\"text\":\"142\"}],\"legends\":[\"connections\",\"process\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"loadingTab\":null,\"loadingStats\":0,\"loadingCharts\":[],\"loadingAxes\":0,\"paths\":{\"connections\":1,\"process\":1},\"sheetState\":\"open\",\"sheetAnimation\":\"enter\",\"errorText\":null,\"status\":\"online\",\"samplesText\":\"288 / 288 个采样\",\"footText\":null}"
     },
     {
       "name": "tabs-connections-1440-light: drawer no horizontal overflow",
@@ -587,22 +655,22 @@
     {
       "name": "1440-light: switching tabs did not refetch metrics",
       "ok": true,
-      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=24h\"}]"
+      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=24h\"}]"
     },
     {
       "name": "1440-light: range switch requests 7d",
       "ok": true,
-      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=24h\"},{\"range\":\"7d\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=7d\"}]"
+      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=24h\"},{\"range\":\"7d\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=7d\"}]"
     },
     {
       "name": "1440-light: tab switch after range did not refetch",
       "ok": true,
-      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=24h\"},{\"range\":\"7d\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=7d\"}]"
+      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=24h\"},{\"range\":\"7d\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=7d\"}]"
     },
     {
       "name": "range-7d-1440-light: document no horizontal overflow",
       "ok": true,
-      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"sheetWidth\":760,\"drawerScrollWidth\":759,\"drawerClientWidth\":759,\"sheetScrollWidth\":759,\"sheetClientWidth\":759,\"panelTab\":\"cpu\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"cpu\",\"points\":168,\"validPoints\":166,\"segments\":2},{\"key\":\"load\",\"series\":\"load\",\"points\":168,\"validPoints\":164,\"segments\":2}],\"stats\":[{\"key\":\"current\",\"value\":\"0\",\"text\":\"0%\"},{\"key\":\"mean\",\"value\":\"35.102409638554214\",\"text\":\"35%\"},{\"key\":\"peak\",\"value\":\"74\",\"text\":\"74%\"}],\"legends\":[\"cpu\",\"load\"],\"range\":\"7d\",\"emptyText\":null,\"loading\":false,\"errorText\":null,\"status\":\"online\",\"samplesText\":\"166 / 168 个采样\",\"footText\":null}"
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"sheetWidth\":760,\"drawerScrollWidth\":759,\"drawerClientWidth\":759,\"sheetScrollWidth\":759,\"sheetClientWidth\":759,\"panelTab\":\"cpu\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"cpu\",\"points\":168,\"validPoints\":166,\"segments\":2},{\"key\":\"load\",\"series\":\"load\",\"points\":168,\"validPoints\":164,\"segments\":2}],\"stats\":[{\"key\":\"current\",\"value\":\"0\",\"text\":\"0%\"},{\"key\":\"mean\",\"value\":\"35.102409638554214\",\"text\":\"35%\"},{\"key\":\"peak\",\"value\":\"74\",\"text\":\"74%\"}],\"legends\":[\"cpu\",\"load\"],\"range\":\"7d\",\"emptyText\":null,\"loading\":false,\"loadingTab\":null,\"loadingStats\":0,\"loadingCharts\":[],\"loadingAxes\":0,\"paths\":{\"cpu\":1,\"load\":1},\"sheetState\":\"open\",\"sheetAnimation\":\"enter\",\"errorText\":null,\"status\":\"online\",\"samplesText\":\"168 / 168 个采样\",\"footText\":null}"
     },
     {
       "name": "range-7d-1440-light: drawer no horizontal overflow",
@@ -617,12 +685,12 @@
     {
       "name": "range-7d-1440-light: 7d active and samples updated",
       "ok": true,
-      "detail": "7d / 166 / 168 个采样"
+      "detail": "7d / 168 / 168 个采样"
     },
     {
       "name": "1440-light: switching back to 24h refetches",
       "ok": true,
-      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=24h\"},{\"range\":\"7d\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=7d\"},{\"range\":\"24h\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=24h\"}]"
+      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=24h\"},{\"range\":\"7d\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=7d\"},{\"range\":\"24h\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=24h\"}]"
     },
     {
       "name": "1440-light: no runtime errors",
@@ -632,12 +700,12 @@
     {
       "name": "390-dark: one metrics request after opening",
       "ok": true,
-      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=24h\"}]"
+      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=24h\"}]"
     },
     {
       "name": "390-dark: initial request range=24h",
       "ok": true,
-      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=24h\"}]"
+      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=24h\"}]"
     },
     {
       "name": "390-dark: drawer width",
@@ -647,7 +715,7 @@
     {
       "name": "tabs-cpu-390-dark: document no horizontal overflow",
       "ok": true,
-      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"sheetWidth\":390,\"drawerScrollWidth\":389,\"drawerClientWidth\":389,\"sheetScrollWidth\":389,\"sheetClientWidth\":389,\"panelTab\":\"cpu\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"cpu\",\"points\":288,\"validPoints\":286,\"segments\":2},{\"key\":\"load\",\"series\":\"load\",\"points\":288,\"validPoints\":284,\"segments\":2}],\"stats\":[{\"key\":\"current\",\"value\":\"0\",\"text\":\"0%\"},{\"key\":\"mean\",\"value\":\"35.8986013986014\",\"text\":\"36%\"},{\"key\":\"peak\",\"value\":\"74\",\"text\":\"74%\"}],\"legends\":[\"cpu\",\"load\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"errorText\":null,\"status\":\"online\",\"samplesText\":\"286 / 288 个采样\",\"footText\":null}"
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"sheetWidth\":390,\"drawerScrollWidth\":389,\"drawerClientWidth\":389,\"sheetScrollWidth\":389,\"sheetClientWidth\":389,\"panelTab\":\"cpu\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"cpu\",\"points\":288,\"validPoints\":286,\"segments\":2},{\"key\":\"load\",\"series\":\"load\",\"points\":288,\"validPoints\":284,\"segments\":2}],\"stats\":[{\"key\":\"current\",\"value\":\"0\",\"text\":\"0%\"},{\"key\":\"mean\",\"value\":\"35.8986013986014\",\"text\":\"36%\"},{\"key\":\"peak\",\"value\":\"74\",\"text\":\"74%\"}],\"legends\":[\"cpu\",\"load\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"loadingTab\":null,\"loadingStats\":0,\"loadingCharts\":[],\"loadingAxes\":0,\"paths\":{\"cpu\":1,\"load\":1},\"sheetState\":\"open\",\"sheetAnimation\":\"enter\",\"errorText\":null,\"status\":\"online\",\"samplesText\":\"288 / 288 个采样\",\"footText\":null}"
     },
     {
       "name": "tabs-cpu-390-dark: drawer no horizontal overflow",
@@ -687,7 +755,7 @@
     {
       "name": "tabs-memory-390-dark: document no horizontal overflow",
       "ok": true,
-      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"sheetWidth\":390,\"drawerScrollWidth\":389,\"drawerClientWidth\":389,\"sheetScrollWidth\":389,\"sheetClientWidth\":389,\"panelTab\":\"memory\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"memory\",\"points\":288,\"validPoints\":288,\"segments\":1}],\"stats\":[{\"key\":\"current\",\"value\":\"50\",\"text\":\"50%\"},{\"key\":\"mean\",\"value\":\"41.97614974255141\",\"text\":\"42%\"},{\"key\":\"peak\",\"value\":\"50\",\"text\":\"50%\"}],\"legends\":[\"memory\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"errorText\":null,\"status\":\"online\",\"samplesText\":\"288 / 288 个采样\",\"footText\":\"已用 4 GB / 8 GB\"}"
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"sheetWidth\":390,\"drawerScrollWidth\":389,\"drawerClientWidth\":389,\"sheetScrollWidth\":389,\"sheetClientWidth\":389,\"panelTab\":\"memory\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"memory\",\"points\":288,\"validPoints\":288,\"segments\":1}],\"stats\":[{\"key\":\"current\",\"value\":\"50\",\"text\":\"50%\"},{\"key\":\"mean\",\"value\":\"41.97614974255141\",\"text\":\"42%\"},{\"key\":\"peak\",\"value\":\"50\",\"text\":\"50%\"}],\"legends\":[\"memory\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"loadingTab\":null,\"loadingStats\":0,\"loadingCharts\":[],\"loadingAxes\":0,\"paths\":{\"memory\":1},\"sheetState\":\"open\",\"sheetAnimation\":\"enter\",\"errorText\":null,\"status\":\"online\",\"samplesText\":\"288 / 288 个采样\",\"footText\":\"已用 4 GB / 8 GB\"}"
     },
     {
       "name": "tabs-memory-390-dark: drawer no horizontal overflow",
@@ -722,7 +790,7 @@
     {
       "name": "tabs-network-390-dark: document no horizontal overflow",
       "ok": true,
-      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"sheetWidth\":390,\"drawerScrollWidth\":389,\"drawerClientWidth\":389,\"sheetScrollWidth\":389,\"sheetClientWidth\":389,\"panelTab\":\"network\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"rx,tx\",\"points\":288,\"validPoints\":574,\"segments\":3}],\"stats\":[{\"key\":\"currentRx\",\"value\":\"0\",\"text\":\"0 B/s\"},{\"key\":\"currentTx\",\"value\":\"0\",\"text\":\"0 B/s\"},{\"key\":\"peakRx\",\"value\":\"799996\",\"text\":\"781 KB/s\"},{\"key\":\"peakTx\",\"value\":\"160000\",\"text\":\"156 KB/s\"}],\"legends\":[\"rx\",\"tx\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"errorText\":null,\"status\":\"online\",\"samplesText\":\"286 / 288 个采样\",\"footText\":null}"
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"sheetWidth\":390,\"drawerScrollWidth\":389,\"drawerClientWidth\":389,\"sheetScrollWidth\":389,\"sheetClientWidth\":389,\"panelTab\":\"network\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"rx,tx\",\"points\":288,\"validPoints\":574,\"segments\":3}],\"stats\":[{\"key\":\"currentRx\",\"value\":\"0\",\"text\":\"0 B/s\"},{\"key\":\"currentTx\",\"value\":\"0\",\"text\":\"0 B/s\"},{\"key\":\"peakRx\",\"value\":\"799996\",\"text\":\"781 KB/s\"},{\"key\":\"peakTx\",\"value\":\"160000\",\"text\":\"156 KB/s\"}],\"legends\":[\"rx\",\"tx\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"loadingTab\":null,\"loadingStats\":0,\"loadingCharts\":[],\"loadingAxes\":0,\"paths\":{\"rx\":1,\"tx\":1},\"sheetState\":\"open\",\"sheetAnimation\":\"enter\",\"errorText\":null,\"status\":\"online\",\"samplesText\":\"288 / 288 个采样\",\"footText\":null}"
     },
     {
       "name": "tabs-network-390-dark: drawer no horizontal overflow",
@@ -762,7 +830,7 @@
     {
       "name": "tabs-disk-390-dark: document no horizontal overflow",
       "ok": true,
-      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"sheetWidth\":390,\"drawerScrollWidth\":389,\"drawerClientWidth\":389,\"sheetScrollWidth\":389,\"sheetClientWidth\":389,\"panelTab\":\"disk\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"disk\",\"points\":288,\"validPoints\":288,\"segments\":1}],\"stats\":[{\"key\":\"current\",\"value\":\"50\",\"text\":\"50%\"},{\"key\":\"mean\",\"value\":\"47.086226851851855\",\"text\":\"47%\"},{\"key\":\"peak\",\"value\":\"50\",\"text\":\"50%\"}],\"legends\":[\"disk\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"errorText\":null,\"status\":\"online\",\"samplesText\":\"288 / 288 个采样\",\"footText\":\"已用 60 GB / 120 GB\"}"
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"sheetWidth\":390,\"drawerScrollWidth\":389,\"drawerClientWidth\":389,\"sheetScrollWidth\":389,\"sheetClientWidth\":389,\"panelTab\":\"disk\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"disk\",\"points\":288,\"validPoints\":288,\"segments\":1}],\"stats\":[{\"key\":\"current\",\"value\":\"50\",\"text\":\"50%\"},{\"key\":\"mean\",\"value\":\"47.086226851851855\",\"text\":\"47%\"},{\"key\":\"peak\",\"value\":\"50\",\"text\":\"50%\"}],\"legends\":[\"disk\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"loadingTab\":null,\"loadingStats\":0,\"loadingCharts\":[],\"loadingAxes\":0,\"paths\":{\"disk\":1},\"sheetState\":\"open\",\"sheetAnimation\":\"enter\",\"errorText\":null,\"status\":\"online\",\"samplesText\":\"288 / 288 个采样\",\"footText\":\"已用 60 GB / 120 GB\"}"
     },
     {
       "name": "tabs-disk-390-dark: drawer no horizontal overflow",
@@ -797,7 +865,7 @@
     {
       "name": "tabs-connections-390-dark: document no horizontal overflow",
       "ok": true,
-      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"sheetWidth\":390,\"drawerScrollWidth\":389,\"drawerClientWidth\":389,\"sheetScrollWidth\":389,\"sheetClientWidth\":389,\"panelTab\":\"connections\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"connections,process\",\"points\":288,\"validPoints\":575,\"segments\":3}],\"stats\":[{\"key\":\"currentConn\",\"value\":\"0\",\"text\":\"0\"},{\"key\":\"currentProcess\",\"value\":\"133\",\"text\":\"133\"},{\"key\":\"peakConn\",\"value\":\"60\",\"text\":\"60\"},{\"key\":\"peakProcess\",\"value\":\"142\",\"text\":\"142\"}],\"legends\":[\"connections\",\"process\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"errorText\":null,\"status\":\"online\",\"samplesText\":\"287 / 288 个采样\",\"footText\":null}"
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"sheetWidth\":390,\"drawerScrollWidth\":389,\"drawerClientWidth\":389,\"sheetScrollWidth\":389,\"sheetClientWidth\":389,\"panelTab\":\"connections\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"connections,process\",\"points\":288,\"validPoints\":575,\"segments\":3}],\"stats\":[{\"key\":\"currentConn\",\"value\":\"0\",\"text\":\"0\"},{\"key\":\"currentProcess\",\"value\":\"133\",\"text\":\"133\"},{\"key\":\"peakConn\",\"value\":\"60\",\"text\":\"60\"},{\"key\":\"peakProcess\",\"value\":\"142\",\"text\":\"142\"}],\"legends\":[\"connections\",\"process\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"loadingTab\":null,\"loadingStats\":0,\"loadingCharts\":[],\"loadingAxes\":0,\"paths\":{\"connections\":1,\"process\":1},\"sheetState\":\"open\",\"sheetAnimation\":\"enter\",\"errorText\":null,\"status\":\"online\",\"samplesText\":\"288 / 288 个采样\",\"footText\":null}"
     },
     {
       "name": "tabs-connections-390-dark: drawer no horizontal overflow",
@@ -837,22 +905,22 @@
     {
       "name": "390-dark: switching tabs did not refetch metrics",
       "ok": true,
-      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=24h\"}]"
+      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=24h\"}]"
     },
     {
       "name": "390-dark: range switch requests 7d",
       "ok": true,
-      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=24h\"},{\"range\":\"7d\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=7d\"}]"
+      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=24h\"},{\"range\":\"7d\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=7d\"}]"
     },
     {
       "name": "390-dark: tab switch after range did not refetch",
       "ok": true,
-      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=24h\"},{\"range\":\"7d\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=7d\"}]"
+      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=24h\"},{\"range\":\"7d\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=7d\"}]"
     },
     {
       "name": "range-7d-390-dark: document no horizontal overflow",
       "ok": true,
-      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"sheetWidth\":390,\"drawerScrollWidth\":389,\"drawerClientWidth\":389,\"sheetScrollWidth\":389,\"sheetClientWidth\":389,\"panelTab\":\"cpu\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"cpu\",\"points\":168,\"validPoints\":166,\"segments\":2},{\"key\":\"load\",\"series\":\"load\",\"points\":168,\"validPoints\":164,\"segments\":2}],\"stats\":[{\"key\":\"current\",\"value\":\"0\",\"text\":\"0%\"},{\"key\":\"mean\",\"value\":\"35.102409638554214\",\"text\":\"35%\"},{\"key\":\"peak\",\"value\":\"74\",\"text\":\"74%\"}],\"legends\":[\"cpu\",\"load\"],\"range\":\"7d\",\"emptyText\":null,\"loading\":false,\"errorText\":null,\"status\":\"online\",\"samplesText\":\"166 / 168 个采样\",\"footText\":null}"
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"sheetWidth\":390,\"drawerScrollWidth\":389,\"drawerClientWidth\":389,\"sheetScrollWidth\":389,\"sheetClientWidth\":389,\"panelTab\":\"cpu\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"cpu\",\"points\":168,\"validPoints\":166,\"segments\":2},{\"key\":\"load\",\"series\":\"load\",\"points\":168,\"validPoints\":164,\"segments\":2}],\"stats\":[{\"key\":\"current\",\"value\":\"0\",\"text\":\"0%\"},{\"key\":\"mean\",\"value\":\"35.102409638554214\",\"text\":\"35%\"},{\"key\":\"peak\",\"value\":\"74\",\"text\":\"74%\"}],\"legends\":[\"cpu\",\"load\"],\"range\":\"7d\",\"emptyText\":null,\"loading\":false,\"loadingTab\":null,\"loadingStats\":0,\"loadingCharts\":[],\"loadingAxes\":0,\"paths\":{\"cpu\":1,\"load\":1},\"sheetState\":\"open\",\"sheetAnimation\":\"enter\",\"errorText\":null,\"status\":\"online\",\"samplesText\":\"168 / 168 个采样\",\"footText\":null}"
     },
     {
       "name": "range-7d-390-dark: drawer no horizontal overflow",
@@ -867,12 +935,12 @@
     {
       "name": "range-7d-390-dark: 7d active and samples updated",
       "ok": true,
-      "detail": "7d / 166 / 168 个采样"
+      "detail": "7d / 168 / 168 个采样"
     },
     {
       "name": "390-dark: switching back to 24h refetches",
       "ok": true,
-      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=24h\"},{\"range\":\"7d\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=7d\"},{\"range\":\"24h\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=24h\"}]"
+      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=24h\"},{\"range\":\"7d\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=7d\"},{\"range\":\"24h\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=24h\"}]"
     },
     {
       "name": "390-dark: no runtime errors",
@@ -882,12 +950,12 @@
     {
       "name": "390-light: one metrics request after opening",
       "ok": true,
-      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=24h\"}]"
+      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=24h\"}]"
     },
     {
       "name": "390-light: initial request range=24h",
       "ok": true,
-      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=24h\"}]"
+      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=24h\"}]"
     },
     {
       "name": "390-light: drawer width",
@@ -897,7 +965,7 @@
     {
       "name": "tabs-cpu-390-light: document no horizontal overflow",
       "ok": true,
-      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"sheetWidth\":390,\"drawerScrollWidth\":389,\"drawerClientWidth\":389,\"sheetScrollWidth\":389,\"sheetClientWidth\":389,\"panelTab\":\"cpu\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"cpu\",\"points\":288,\"validPoints\":286,\"segments\":2},{\"key\":\"load\",\"series\":\"load\",\"points\":288,\"validPoints\":284,\"segments\":2}],\"stats\":[{\"key\":\"current\",\"value\":\"0\",\"text\":\"0%\"},{\"key\":\"mean\",\"value\":\"35.8986013986014\",\"text\":\"36%\"},{\"key\":\"peak\",\"value\":\"74\",\"text\":\"74%\"}],\"legends\":[\"cpu\",\"load\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"errorText\":null,\"status\":\"online\",\"samplesText\":\"286 / 288 个采样\",\"footText\":null}"
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"sheetWidth\":390,\"drawerScrollWidth\":389,\"drawerClientWidth\":389,\"sheetScrollWidth\":389,\"sheetClientWidth\":389,\"panelTab\":\"cpu\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"cpu\",\"points\":288,\"validPoints\":286,\"segments\":2},{\"key\":\"load\",\"series\":\"load\",\"points\":288,\"validPoints\":284,\"segments\":2}],\"stats\":[{\"key\":\"current\",\"value\":\"0\",\"text\":\"0%\"},{\"key\":\"mean\",\"value\":\"35.8986013986014\",\"text\":\"36%\"},{\"key\":\"peak\",\"value\":\"74\",\"text\":\"74%\"}],\"legends\":[\"cpu\",\"load\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"loadingTab\":null,\"loadingStats\":0,\"loadingCharts\":[],\"loadingAxes\":0,\"paths\":{\"cpu\":1,\"load\":1},\"sheetState\":\"open\",\"sheetAnimation\":\"enter\",\"errorText\":null,\"status\":\"online\",\"samplesText\":\"288 / 288 个采样\",\"footText\":null}"
     },
     {
       "name": "tabs-cpu-390-light: drawer no horizontal overflow",
@@ -937,7 +1005,7 @@
     {
       "name": "tabs-memory-390-light: document no horizontal overflow",
       "ok": true,
-      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"sheetWidth\":390,\"drawerScrollWidth\":389,\"drawerClientWidth\":389,\"sheetScrollWidth\":389,\"sheetClientWidth\":389,\"panelTab\":\"memory\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"memory\",\"points\":288,\"validPoints\":288,\"segments\":1}],\"stats\":[{\"key\":\"current\",\"value\":\"50\",\"text\":\"50%\"},{\"key\":\"mean\",\"value\":\"41.97614974255141\",\"text\":\"42%\"},{\"key\":\"peak\",\"value\":\"50\",\"text\":\"50%\"}],\"legends\":[\"memory\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"errorText\":null,\"status\":\"online\",\"samplesText\":\"288 / 288 个采样\",\"footText\":\"已用 4 GB / 8 GB\"}"
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"sheetWidth\":390,\"drawerScrollWidth\":389,\"drawerClientWidth\":389,\"sheetScrollWidth\":389,\"sheetClientWidth\":389,\"panelTab\":\"memory\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"memory\",\"points\":288,\"validPoints\":288,\"segments\":1}],\"stats\":[{\"key\":\"current\",\"value\":\"50\",\"text\":\"50%\"},{\"key\":\"mean\",\"value\":\"41.97614974255141\",\"text\":\"42%\"},{\"key\":\"peak\",\"value\":\"50\",\"text\":\"50%\"}],\"legends\":[\"memory\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"loadingTab\":null,\"loadingStats\":0,\"loadingCharts\":[],\"loadingAxes\":0,\"paths\":{\"memory\":1},\"sheetState\":\"open\",\"sheetAnimation\":\"enter\",\"errorText\":null,\"status\":\"online\",\"samplesText\":\"288 / 288 个采样\",\"footText\":\"已用 4 GB / 8 GB\"}"
     },
     {
       "name": "tabs-memory-390-light: drawer no horizontal overflow",
@@ -972,7 +1040,7 @@
     {
       "name": "tabs-network-390-light: document no horizontal overflow",
       "ok": true,
-      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"sheetWidth\":390,\"drawerScrollWidth\":389,\"drawerClientWidth\":389,\"sheetScrollWidth\":389,\"sheetClientWidth\":389,\"panelTab\":\"network\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"rx,tx\",\"points\":288,\"validPoints\":574,\"segments\":3}],\"stats\":[{\"key\":\"currentRx\",\"value\":\"0\",\"text\":\"0 B/s\"},{\"key\":\"currentTx\",\"value\":\"0\",\"text\":\"0 B/s\"},{\"key\":\"peakRx\",\"value\":\"799996\",\"text\":\"781 KB/s\"},{\"key\":\"peakTx\",\"value\":\"160000\",\"text\":\"156 KB/s\"}],\"legends\":[\"rx\",\"tx\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"errorText\":null,\"status\":\"online\",\"samplesText\":\"286 / 288 个采样\",\"footText\":null}"
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"sheetWidth\":390,\"drawerScrollWidth\":389,\"drawerClientWidth\":389,\"sheetScrollWidth\":389,\"sheetClientWidth\":389,\"panelTab\":\"network\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"rx,tx\",\"points\":288,\"validPoints\":574,\"segments\":3}],\"stats\":[{\"key\":\"currentRx\",\"value\":\"0\",\"text\":\"0 B/s\"},{\"key\":\"currentTx\",\"value\":\"0\",\"text\":\"0 B/s\"},{\"key\":\"peakRx\",\"value\":\"799996\",\"text\":\"781 KB/s\"},{\"key\":\"peakTx\",\"value\":\"160000\",\"text\":\"156 KB/s\"}],\"legends\":[\"rx\",\"tx\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"loadingTab\":null,\"loadingStats\":0,\"loadingCharts\":[],\"loadingAxes\":0,\"paths\":{\"rx\":1,\"tx\":1},\"sheetState\":\"open\",\"sheetAnimation\":\"enter\",\"errorText\":null,\"status\":\"online\",\"samplesText\":\"288 / 288 个采样\",\"footText\":null}"
     },
     {
       "name": "tabs-network-390-light: drawer no horizontal overflow",
@@ -1012,7 +1080,7 @@
     {
       "name": "tabs-disk-390-light: document no horizontal overflow",
       "ok": true,
-      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"sheetWidth\":390,\"drawerScrollWidth\":389,\"drawerClientWidth\":389,\"sheetScrollWidth\":389,\"sheetClientWidth\":389,\"panelTab\":\"disk\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"disk\",\"points\":288,\"validPoints\":288,\"segments\":1}],\"stats\":[{\"key\":\"current\",\"value\":\"50\",\"text\":\"50%\"},{\"key\":\"mean\",\"value\":\"47.086226851851855\",\"text\":\"47%\"},{\"key\":\"peak\",\"value\":\"50\",\"text\":\"50%\"}],\"legends\":[\"disk\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"errorText\":null,\"status\":\"online\",\"samplesText\":\"288 / 288 个采样\",\"footText\":\"已用 60 GB / 120 GB\"}"
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"sheetWidth\":390,\"drawerScrollWidth\":389,\"drawerClientWidth\":389,\"sheetScrollWidth\":389,\"sheetClientWidth\":389,\"panelTab\":\"disk\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"disk\",\"points\":288,\"validPoints\":288,\"segments\":1}],\"stats\":[{\"key\":\"current\",\"value\":\"50\",\"text\":\"50%\"},{\"key\":\"mean\",\"value\":\"47.086226851851855\",\"text\":\"47%\"},{\"key\":\"peak\",\"value\":\"50\",\"text\":\"50%\"}],\"legends\":[\"disk\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"loadingTab\":null,\"loadingStats\":0,\"loadingCharts\":[],\"loadingAxes\":0,\"paths\":{\"disk\":1},\"sheetState\":\"open\",\"sheetAnimation\":\"enter\",\"errorText\":null,\"status\":\"online\",\"samplesText\":\"288 / 288 个采样\",\"footText\":\"已用 60 GB / 120 GB\"}"
     },
     {
       "name": "tabs-disk-390-light: drawer no horizontal overflow",
@@ -1047,7 +1115,7 @@
     {
       "name": "tabs-connections-390-light: document no horizontal overflow",
       "ok": true,
-      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"sheetWidth\":390,\"drawerScrollWidth\":389,\"drawerClientWidth\":389,\"sheetScrollWidth\":389,\"sheetClientWidth\":389,\"panelTab\":\"connections\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"connections,process\",\"points\":288,\"validPoints\":575,\"segments\":3}],\"stats\":[{\"key\":\"currentConn\",\"value\":\"0\",\"text\":\"0\"},{\"key\":\"currentProcess\",\"value\":\"133\",\"text\":\"133\"},{\"key\":\"peakConn\",\"value\":\"60\",\"text\":\"60\"},{\"key\":\"peakProcess\",\"value\":\"142\",\"text\":\"142\"}],\"legends\":[\"connections\",\"process\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"errorText\":null,\"status\":\"online\",\"samplesText\":\"287 / 288 个采样\",\"footText\":null}"
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"sheetWidth\":390,\"drawerScrollWidth\":389,\"drawerClientWidth\":389,\"sheetScrollWidth\":389,\"sheetClientWidth\":389,\"panelTab\":\"connections\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"connections,process\",\"points\":288,\"validPoints\":575,\"segments\":3}],\"stats\":[{\"key\":\"currentConn\",\"value\":\"0\",\"text\":\"0\"},{\"key\":\"currentProcess\",\"value\":\"133\",\"text\":\"133\"},{\"key\":\"peakConn\",\"value\":\"60\",\"text\":\"60\"},{\"key\":\"peakProcess\",\"value\":\"142\",\"text\":\"142\"}],\"legends\":[\"connections\",\"process\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"loadingTab\":null,\"loadingStats\":0,\"loadingCharts\":[],\"loadingAxes\":0,\"paths\":{\"connections\":1,\"process\":1},\"sheetState\":\"open\",\"sheetAnimation\":\"enter\",\"errorText\":null,\"status\":\"online\",\"samplesText\":\"288 / 288 个采样\",\"footText\":null}"
     },
     {
       "name": "tabs-connections-390-light: drawer no horizontal overflow",
@@ -1087,22 +1155,22 @@
     {
       "name": "390-light: switching tabs did not refetch metrics",
       "ok": true,
-      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=24h\"}]"
+      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=24h\"}]"
     },
     {
       "name": "390-light: range switch requests 7d",
       "ok": true,
-      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=24h\"},{\"range\":\"7d\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=7d\"}]"
+      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=24h\"},{\"range\":\"7d\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=7d\"}]"
     },
     {
       "name": "390-light: tab switch after range did not refetch",
       "ok": true,
-      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=24h\"},{\"range\":\"7d\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=7d\"}]"
+      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=24h\"},{\"range\":\"7d\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=7d\"}]"
     },
     {
       "name": "range-7d-390-light: document no horizontal overflow",
       "ok": true,
-      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"sheetWidth\":390,\"drawerScrollWidth\":389,\"drawerClientWidth\":389,\"sheetScrollWidth\":389,\"sheetClientWidth\":389,\"panelTab\":\"cpu\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"cpu\",\"points\":168,\"validPoints\":166,\"segments\":2},{\"key\":\"load\",\"series\":\"load\",\"points\":168,\"validPoints\":164,\"segments\":2}],\"stats\":[{\"key\":\"current\",\"value\":\"0\",\"text\":\"0%\"},{\"key\":\"mean\",\"value\":\"35.102409638554214\",\"text\":\"35%\"},{\"key\":\"peak\",\"value\":\"74\",\"text\":\"74%\"}],\"legends\":[\"cpu\",\"load\"],\"range\":\"7d\",\"emptyText\":null,\"loading\":false,\"errorText\":null,\"status\":\"online\",\"samplesText\":\"166 / 168 个采样\",\"footText\":null}"
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"sheetWidth\":390,\"drawerScrollWidth\":389,\"drawerClientWidth\":389,\"sheetScrollWidth\":389,\"sheetClientWidth\":389,\"panelTab\":\"cpu\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"cpu\",\"points\":168,\"validPoints\":166,\"segments\":2},{\"key\":\"load\",\"series\":\"load\",\"points\":168,\"validPoints\":164,\"segments\":2}],\"stats\":[{\"key\":\"current\",\"value\":\"0\",\"text\":\"0%\"},{\"key\":\"mean\",\"value\":\"35.102409638554214\",\"text\":\"35%\"},{\"key\":\"peak\",\"value\":\"74\",\"text\":\"74%\"}],\"legends\":[\"cpu\",\"load\"],\"range\":\"7d\",\"emptyText\":null,\"loading\":false,\"loadingTab\":null,\"loadingStats\":0,\"loadingCharts\":[],\"loadingAxes\":0,\"paths\":{\"cpu\":1,\"load\":1},\"sheetState\":\"open\",\"sheetAnimation\":\"enter\",\"errorText\":null,\"status\":\"online\",\"samplesText\":\"168 / 168 个采样\",\"footText\":null}"
     },
     {
       "name": "range-7d-390-light: drawer no horizontal overflow",
@@ -1117,12 +1185,12 @@
     {
       "name": "range-7d-390-light: 7d active and samples updated",
       "ok": true,
-      "detail": "7d / 166 / 168 个采样"
+      "detail": "7d / 168 / 168 个采样"
     },
     {
       "name": "390-light: switching back to 24h refetches",
       "ok": true,
-      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=24h\"},{\"range\":\"7d\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=7d\"},{\"range\":\"24h\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=24h\"}]"
+      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=24h\"},{\"range\":\"7d\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=7d\"},{\"range\":\"24h\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=24h\"}]"
     },
     {
       "name": "390-light: no runtime errors",
@@ -1132,7 +1200,7 @@
     {
       "name": "tabs-cpu-390-light-en: document no horizontal overflow",
       "ok": true,
-      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"sheetWidth\":390,\"drawerScrollWidth\":389,\"drawerClientWidth\":389,\"sheetScrollWidth\":389,\"sheetClientWidth\":389,\"panelTab\":\"cpu\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"cpu\",\"points\":288,\"validPoints\":286,\"segments\":2},{\"key\":\"load\",\"series\":\"load\",\"points\":288,\"validPoints\":284,\"segments\":2}],\"stats\":[{\"key\":\"current\",\"value\":\"0\",\"text\":\"0%\"},{\"key\":\"mean\",\"value\":\"35.8986013986014\",\"text\":\"36%\"},{\"key\":\"peak\",\"value\":\"74\",\"text\":\"74%\"}],\"legends\":[\"cpu\",\"load\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"errorText\":null,\"status\":\"online\",\"samplesText\":\"286 / 288 samples\",\"footText\":null}"
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"sheetWidth\":390,\"drawerScrollWidth\":389,\"drawerClientWidth\":389,\"sheetScrollWidth\":389,\"sheetClientWidth\":389,\"panelTab\":\"cpu\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"cpu\",\"points\":288,\"validPoints\":286,\"segments\":2},{\"key\":\"load\",\"series\":\"load\",\"points\":288,\"validPoints\":284,\"segments\":2}],\"stats\":[{\"key\":\"current\",\"value\":\"0\",\"text\":\"0%\"},{\"key\":\"mean\",\"value\":\"35.8986013986014\",\"text\":\"36%\"},{\"key\":\"peak\",\"value\":\"74\",\"text\":\"74%\"}],\"legends\":[\"cpu\",\"load\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"loadingTab\":null,\"loadingStats\":0,\"loadingCharts\":[],\"loadingAxes\":0,\"paths\":{\"cpu\":1,\"load\":1},\"sheetState\":\"open\",\"sheetAnimation\":\"enter\",\"errorText\":null,\"status\":\"online\",\"samplesText\":\"288 / 288 samples\",\"footText\":null}"
     },
     {
       "name": "tabs-cpu-390-light-en: drawer no horizontal overflow",
@@ -1162,7 +1230,7 @@
     {
       "name": "empty-1440-dark: document no horizontal overflow",
       "ok": true,
-      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"sheetWidth\":760,\"drawerScrollWidth\":759,\"drawerClientWidth\":759,\"sheetScrollWidth\":759,\"sheetClientWidth\":759,\"panelTab\":null,\"hasPanel\":false,\"hasChart\":false,\"charts\":[],\"stats\":[],\"legends\":[],\"range\":\"24h\",\"emptyText\":\"这个时间范围内没有采样\",\"loading\":false,\"errorText\":null,\"status\":\"online\",\"samplesText\":null,\"footText\":null}"
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"sheetWidth\":760,\"drawerScrollWidth\":759,\"drawerClientWidth\":759,\"sheetScrollWidth\":759,\"sheetClientWidth\":759,\"panelTab\":null,\"hasPanel\":false,\"hasChart\":false,\"charts\":[],\"stats\":[],\"legends\":[],\"range\":\"24h\",\"emptyText\":\"这个时间范围内没有采样\",\"loading\":false,\"loadingTab\":null,\"loadingStats\":0,\"loadingCharts\":[],\"loadingAxes\":0,\"paths\":{},\"sheetState\":\"open\",\"sheetAnimation\":\"enter\",\"errorText\":null,\"status\":\"online\",\"samplesText\":null,\"footText\":null}"
     },
     {
       "name": "empty-1440-dark: drawer no horizontal overflow",
@@ -1197,7 +1265,7 @@
     {
       "name": "empty-390-light: document no horizontal overflow",
       "ok": true,
-      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"sheetWidth\":390,\"drawerScrollWidth\":389,\"drawerClientWidth\":389,\"sheetScrollWidth\":389,\"sheetClientWidth\":389,\"panelTab\":null,\"hasPanel\":false,\"hasChart\":false,\"charts\":[],\"stats\":[],\"legends\":[],\"range\":\"24h\",\"emptyText\":\"这个时间范围内没有采样\",\"loading\":false,\"errorText\":null,\"status\":\"online\",\"samplesText\":null,\"footText\":null}"
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"sheetWidth\":390,\"drawerScrollWidth\":389,\"drawerClientWidth\":389,\"sheetScrollWidth\":389,\"sheetClientWidth\":389,\"panelTab\":null,\"hasPanel\":false,\"hasChart\":false,\"charts\":[],\"stats\":[],\"legends\":[],\"range\":\"24h\",\"emptyText\":\"这个时间范围内没有采样\",\"loading\":false,\"loadingTab\":null,\"loadingStats\":0,\"loadingCharts\":[],\"loadingAxes\":0,\"paths\":{},\"sheetState\":\"open\",\"sheetAnimation\":\"enter\",\"errorText\":null,\"status\":\"online\",\"samplesText\":null,\"footText\":null}"
     },
     {
       "name": "empty-390-light: drawer no horizontal overflow",
@@ -1232,7 +1300,7 @@
     {
       "name": "error-1440-dark: document no horizontal overflow",
       "ok": true,
-      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"sheetWidth\":760.0000610351562,\"drawerScrollWidth\":759,\"drawerClientWidth\":759,\"sheetScrollWidth\":759,\"sheetClientWidth\":759,\"panelTab\":null,\"hasPanel\":false,\"hasChart\":false,\"charts\":[],\"stats\":[],\"legends\":[],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"errorText\":\"趋势加载失败指标服务暂时不可用，请稍后重试重试\",\"status\":\"online\",\"samplesText\":null,\"footText\":null}"
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"sheetWidth\":760,\"drawerScrollWidth\":759,\"drawerClientWidth\":759,\"sheetScrollWidth\":759,\"sheetClientWidth\":759,\"panelTab\":null,\"hasPanel\":false,\"hasChart\":false,\"charts\":[],\"stats\":[],\"legends\":[],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"loadingTab\":null,\"loadingStats\":0,\"loadingCharts\":[],\"loadingAxes\":0,\"paths\":{},\"sheetState\":\"open\",\"sheetAnimation\":\"enter\",\"errorText\":\"趋势加载失败指标服务暂时不可用，请稍后重试重试\",\"status\":\"online\",\"samplesText\":null,\"footText\":null}"
     },
     {
       "name": "error-1440-dark: drawer no horizontal overflow",
@@ -1257,7 +1325,7 @@
     {
       "name": "error-1440-dark: retry issues another request",
       "ok": true,
-      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=24h\"},{\"range\":\"24h\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=24h\"}]"
+      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=24h\"},{\"range\":\"24h\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=24h\"}]"
     },
     {
       "name": "error-1440-dark: no runtime errors",
@@ -1267,7 +1335,7 @@
     {
       "name": "error-390-light: document no horizontal overflow",
       "ok": true,
-      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"sheetWidth\":390,\"drawerScrollWidth\":389,\"drawerClientWidth\":389,\"sheetScrollWidth\":389,\"sheetClientWidth\":389,\"panelTab\":null,\"hasPanel\":false,\"hasChart\":false,\"charts\":[],\"stats\":[],\"legends\":[],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"errorText\":\"趋势加载失败指标服务暂时不可用，请稍后重试重试\",\"status\":\"online\",\"samplesText\":null,\"footText\":null}"
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"sheetWidth\":390,\"drawerScrollWidth\":389,\"drawerClientWidth\":389,\"sheetScrollWidth\":389,\"sheetClientWidth\":389,\"panelTab\":null,\"hasPanel\":false,\"hasChart\":false,\"charts\":[],\"stats\":[],\"legends\":[],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"loadingTab\":null,\"loadingStats\":0,\"loadingCharts\":[],\"loadingAxes\":0,\"paths\":{},\"sheetState\":\"open\",\"sheetAnimation\":\"enter\",\"errorText\":\"趋势加载失败指标服务暂时不可用，请稍后重试重试\",\"status\":\"online\",\"samplesText\":null,\"footText\":null}"
     },
     {
       "name": "error-390-light: drawer no horizontal overflow",
@@ -1292,7 +1360,7 @@
     {
       "name": "error-390-light: retry issues another request",
       "ok": true,
-      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=24h\"},{\"range\":\"24h\",\"url\":\"http://127.0.0.1:54213/api/v1/servers/srv-trend/metrics?range=24h\"}]"
+      "detail": "[{\"range\":\"24h\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=24h\"},{\"range\":\"24h\",\"url\":\"http://127.0.0.1:60665/api/v1/servers/srv-trend/metrics?range=24h\"}]"
     },
     {
       "name": "error-390-light: no runtime errors",
@@ -1302,7 +1370,7 @@
     {
       "name": "loading-1440-dark: document no horizontal overflow",
       "ok": true,
-      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"sheetWidth\":760,\"drawerScrollWidth\":759,\"drawerClientWidth\":759,\"sheetScrollWidth\":759,\"sheetClientWidth\":759,\"panelTab\":null,\"hasPanel\":false,\"hasChart\":false,\"charts\":[],\"stats\":[],\"legends\":[],\"range\":\"24h\",\"emptyText\":null,\"loading\":true,\"errorText\":null,\"status\":\"online\",\"samplesText\":null,\"footText\":null}"
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"sheetWidth\":760,\"drawerScrollWidth\":759,\"drawerClientWidth\":759,\"sheetScrollWidth\":759,\"sheetClientWidth\":759,\"panelTab\":null,\"hasPanel\":false,\"hasChart\":false,\"charts\":[],\"stats\":[],\"legends\":[],\"range\":\"24h\",\"emptyText\":null,\"loading\":true,\"loadingTab\":\"cpu\",\"loadingStats\":3,\"loadingCharts\":[\"main\",\"load\"],\"loadingAxes\":1,\"paths\":{},\"sheetState\":\"open\",\"sheetAnimation\":\"enter\",\"errorText\":null,\"status\":\"online\",\"samplesText\":null,\"footText\":null}"
     },
     {
       "name": "loading-1440-dark: drawer no horizontal overflow",
@@ -1332,7 +1400,7 @@
     {
       "name": "loading-390-light: document no horizontal overflow",
       "ok": true,
-      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"sheetWidth\":390,\"drawerScrollWidth\":389,\"drawerClientWidth\":389,\"sheetScrollWidth\":389,\"sheetClientWidth\":389,\"panelTab\":null,\"hasPanel\":false,\"hasChart\":false,\"charts\":[],\"stats\":[],\"legends\":[],\"range\":\"24h\",\"emptyText\":null,\"loading\":true,\"errorText\":null,\"status\":\"online\",\"samplesText\":null,\"footText\":null}"
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"sheetWidth\":390,\"drawerScrollWidth\":389,\"drawerClientWidth\":389,\"sheetScrollWidth\":389,\"sheetClientWidth\":389,\"panelTab\":null,\"hasPanel\":false,\"hasChart\":false,\"charts\":[],\"stats\":[],\"legends\":[],\"range\":\"24h\",\"emptyText\":null,\"loading\":true,\"loadingTab\":\"cpu\",\"loadingStats\":3,\"loadingCharts\":[\"main\",\"load\"],\"loadingAxes\":1,\"paths\":{},\"sheetState\":\"open\",\"sheetAnimation\":\"enter\",\"errorText\":null,\"status\":\"online\",\"samplesText\":null,\"footText\":null}"
     },
     {
       "name": "loading-390-light: drawer no horizontal overflow",
@@ -1356,6 +1424,276 @@
     },
     {
       "name": "loading-390-light: no runtime errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "secondary-cpu-1440-dark: document no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"sheetWidth\":760.0000610351562,\"drawerScrollWidth\":759,\"drawerClientWidth\":759,\"sheetScrollWidth\":759,\"sheetClientWidth\":759,\"panelTab\":\"cpu\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"cpu\",\"points\":288,\"validPoints\":0,\"segments\":0},{\"key\":\"load\",\"series\":\"load\",\"points\":288,\"validPoints\":288,\"segments\":1}],\"stats\":[{\"key\":\"current\",\"value\":\"\",\"text\":\"—\"},{\"key\":\"mean\",\"value\":\"\",\"text\":\"—\"},{\"key\":\"peak\",\"value\":\"\",\"text\":\"—\"}],\"legends\":[\"cpu\",\"load\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"loadingTab\":null,\"loadingStats\":0,\"loadingCharts\":[],\"loadingAxes\":0,\"paths\":{\"load\":1},\"sheetState\":\"open\",\"sheetAnimation\":\"enter\",\"errorText\":null,\"status\":\"online\",\"samplesText\":\"288 / 288 个采样\",\"footText\":null}"
+    },
+    {
+      "name": "secondary-cpu-1440-dark: drawer no horizontal overflow",
+      "ok": true,
+      "detail": "759 / 759"
+    },
+    {
+      "name": "secondary-cpu-1440-dark: sheet no horizontal overflow",
+      "ok": true,
+      "detail": "759 / 759"
+    },
+    {
+      "name": "secondary-cpu-1440-dark: CPU 主线无数据但负载小图有线，不进入空态",
+      "ok": true,
+      "detail": "{\"charts\":[{\"key\":\"main\",\"series\":\"cpu\",\"points\":288,\"validPoints\":0,\"segments\":0},{\"key\":\"load\",\"series\":\"load\",\"points\":288,\"validPoints\":288,\"segments\":1}],\"paths\":{\"load\":1},\"empty\":null}"
+    },
+    {
+      "name": "secondary-cpu-1440-dark: 最后桶 CPU 为缺口时当前是 —，不拿旧值补位",
+      "ok": true,
+      "detail": "[{\"key\":\"current\",\"value\":\"\",\"text\":\"—\"},{\"key\":\"mean\",\"value\":\"\",\"text\":\"—\"},{\"key\":\"peak\",\"value\":\"\",\"text\":\"—\"}]"
+    },
+    {
+      "name": "secondary-network-1440-dark: document no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"sheetWidth\":760,\"drawerScrollWidth\":759,\"drawerClientWidth\":759,\"sheetScrollWidth\":759,\"sheetClientWidth\":759,\"panelTab\":\"network\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"rx,tx\",\"points\":288,\"validPoints\":288,\"segments\":1}],\"stats\":[{\"key\":\"currentRx\",\"value\":\"\",\"text\":\"—\"},{\"key\":\"currentTx\",\"value\":\"99494\",\"text\":\"97.2 KB/s\"},{\"key\":\"peakRx\",\"value\":\"\",\"text\":\"—\"},{\"key\":\"peakTx\",\"value\":\"100000\",\"text\":\"97.7 KB/s\"}],\"legends\":[\"rx\",\"tx\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"loadingTab\":null,\"loadingStats\":0,\"loadingCharts\":[],\"loadingAxes\":0,\"paths\":{\"tx\":1},\"sheetState\":\"open\",\"sheetAnimation\":\"enter\",\"errorText\":null,\"status\":\"online\",\"samplesText\":\"288 / 288 个采样\",\"footText\":null}"
+    },
+    {
+      "name": "secondary-network-1440-dark: drawer no horizontal overflow",
+      "ok": true,
+      "detail": "759 / 759"
+    },
+    {
+      "name": "secondary-network-1440-dark: sheet no horizontal overflow",
+      "ok": true,
+      "detail": "759 / 759"
+    },
+    {
+      "name": "secondary-network-1440-dark: 下载全空时仍画上传线",
+      "ok": true,
+      "detail": "{\"charts\":[{\"key\":\"main\",\"series\":\"rx,tx\",\"points\":288,\"validPoints\":288,\"segments\":1}],\"paths\":{\"tx\":1}}"
+    },
+    {
+      "name": "secondary-network-1440-dark: 当前 ↓ 为 —、当前 ↑ 有值，采样数不是 0",
+      "ok": true,
+      "detail": "{\"stats\":[{\"key\":\"currentRx\",\"value\":\"\",\"text\":\"—\"},{\"key\":\"currentTx\",\"value\":\"99494\",\"text\":\"97.2 KB/s\"},{\"key\":\"peakRx\",\"value\":\"\",\"text\":\"—\"},{\"key\":\"peakTx\",\"value\":\"100000\",\"text\":\"97.7 KB/s\"}],\"samples\":\"288 / 288 个采样\"}"
+    },
+    {
+      "name": "secondary-conn-1440-dark: document no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"sheetWidth\":760,\"drawerScrollWidth\":759,\"drawerClientWidth\":759,\"sheetScrollWidth\":759,\"sheetClientWidth\":759,\"panelTab\":\"connections\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"connections,process\",\"points\":288,\"validPoints\":288,\"segments\":1}],\"stats\":[{\"key\":\"currentConn\",\"value\":\"\",\"text\":\"—\"},{\"key\":\"currentProcess\",\"value\":\"128\",\"text\":\"128\"},{\"key\":\"peakConn\",\"value\":\"\",\"text\":\"—\"},{\"key\":\"peakProcess\",\"value\":\"128\",\"text\":\"128\"}],\"legends\":[\"connections\",\"process\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"loadingTab\":null,\"loadingStats\":0,\"loadingCharts\":[],\"loadingAxes\":0,\"paths\":{\"process\":1},\"sheetState\":\"open\",\"sheetAnimation\":\"enter\",\"errorText\":null,\"status\":\"online\",\"samplesText\":\"288 / 288 个采样\",\"footText\":null}"
+    },
+    {
+      "name": "secondary-conn-1440-dark: drawer no horizontal overflow",
+      "ok": true,
+      "detail": "759 / 759"
+    },
+    {
+      "name": "secondary-conn-1440-dark: sheet no horizontal overflow",
+      "ok": true,
+      "detail": "759 / 759"
+    },
+    {
+      "name": "secondary-conn-1440-dark: 连接全空时仍画进程线",
+      "ok": true,
+      "detail": "{\"charts\":[{\"key\":\"main\",\"series\":\"connections,process\",\"points\":288,\"validPoints\":288,\"segments\":1}],\"paths\":{\"process\":1}}"
+    },
+    {
+      "name": "secondary-conn-1440-dark: 当前连接为 —、当前进程有值，采样数不是 0",
+      "ok": true,
+      "detail": "{\"stats\":[{\"key\":\"currentConn\",\"value\":\"\",\"text\":\"—\"},{\"key\":\"currentProcess\",\"value\":\"128\",\"text\":\"128\"},{\"key\":\"peakConn\",\"value\":\"\",\"text\":\"—\"},{\"key\":\"peakProcess\",\"value\":\"128\",\"text\":\"128\"}],\"samples\":\"288 / 288 个采样\"}"
+    },
+    {
+      "name": "secondary-conn-1440-dark: no runtime errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "secondary-cpu-390-light: document no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"sheetWidth\":390,\"drawerScrollWidth\":389,\"drawerClientWidth\":389,\"sheetScrollWidth\":389,\"sheetClientWidth\":389,\"panelTab\":\"cpu\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"cpu\",\"points\":288,\"validPoints\":0,\"segments\":0},{\"key\":\"load\",\"series\":\"load\",\"points\":288,\"validPoints\":288,\"segments\":1}],\"stats\":[{\"key\":\"current\",\"value\":\"\",\"text\":\"—\"},{\"key\":\"mean\",\"value\":\"\",\"text\":\"—\"},{\"key\":\"peak\",\"value\":\"\",\"text\":\"—\"}],\"legends\":[\"cpu\",\"load\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"loadingTab\":null,\"loadingStats\":0,\"loadingCharts\":[],\"loadingAxes\":0,\"paths\":{\"load\":1},\"sheetState\":\"open\",\"sheetAnimation\":\"enter\",\"errorText\":null,\"status\":\"online\",\"samplesText\":\"288 / 288 个采样\",\"footText\":null}"
+    },
+    {
+      "name": "secondary-cpu-390-light: drawer no horizontal overflow",
+      "ok": true,
+      "detail": "389 / 389"
+    },
+    {
+      "name": "secondary-cpu-390-light: sheet no horizontal overflow",
+      "ok": true,
+      "detail": "389 / 389"
+    },
+    {
+      "name": "secondary-cpu-390-light: CPU 主线无数据但负载小图有线，不进入空态",
+      "ok": true,
+      "detail": "{\"charts\":[{\"key\":\"main\",\"series\":\"cpu\",\"points\":288,\"validPoints\":0,\"segments\":0},{\"key\":\"load\",\"series\":\"load\",\"points\":288,\"validPoints\":288,\"segments\":1}],\"paths\":{\"load\":1},\"empty\":null}"
+    },
+    {
+      "name": "secondary-cpu-390-light: 最后桶 CPU 为缺口时当前是 —，不拿旧值补位",
+      "ok": true,
+      "detail": "[{\"key\":\"current\",\"value\":\"\",\"text\":\"—\"},{\"key\":\"mean\",\"value\":\"\",\"text\":\"—\"},{\"key\":\"peak\",\"value\":\"\",\"text\":\"—\"}]"
+    },
+    {
+      "name": "secondary-network-390-light: document no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"sheetWidth\":390,\"drawerScrollWidth\":389,\"drawerClientWidth\":389,\"sheetScrollWidth\":389,\"sheetClientWidth\":389,\"panelTab\":\"network\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"rx,tx\",\"points\":288,\"validPoints\":288,\"segments\":1}],\"stats\":[{\"key\":\"currentRx\",\"value\":\"\",\"text\":\"—\"},{\"key\":\"currentTx\",\"value\":\"99494\",\"text\":\"97.2 KB/s\"},{\"key\":\"peakRx\",\"value\":\"\",\"text\":\"—\"},{\"key\":\"peakTx\",\"value\":\"100000\",\"text\":\"97.7 KB/s\"}],\"legends\":[\"rx\",\"tx\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"loadingTab\":null,\"loadingStats\":0,\"loadingCharts\":[],\"loadingAxes\":0,\"paths\":{\"tx\":1},\"sheetState\":\"open\",\"sheetAnimation\":\"enter\",\"errorText\":null,\"status\":\"online\",\"samplesText\":\"288 / 288 个采样\",\"footText\":null}"
+    },
+    {
+      "name": "secondary-network-390-light: drawer no horizontal overflow",
+      "ok": true,
+      "detail": "389 / 389"
+    },
+    {
+      "name": "secondary-network-390-light: sheet no horizontal overflow",
+      "ok": true,
+      "detail": "389 / 389"
+    },
+    {
+      "name": "secondary-network-390-light: 下载全空时仍画上传线",
+      "ok": true,
+      "detail": "{\"charts\":[{\"key\":\"main\",\"series\":\"rx,tx\",\"points\":288,\"validPoints\":288,\"segments\":1}],\"paths\":{\"tx\":1}}"
+    },
+    {
+      "name": "secondary-network-390-light: 当前 ↓ 为 —、当前 ↑ 有值，采样数不是 0",
+      "ok": true,
+      "detail": "{\"stats\":[{\"key\":\"currentRx\",\"value\":\"\",\"text\":\"—\"},{\"key\":\"currentTx\",\"value\":\"99494\",\"text\":\"97.2 KB/s\"},{\"key\":\"peakRx\",\"value\":\"\",\"text\":\"—\"},{\"key\":\"peakTx\",\"value\":\"100000\",\"text\":\"97.7 KB/s\"}],\"samples\":\"288 / 288 个采样\"}"
+    },
+    {
+      "name": "secondary-conn-390-light: document no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":390,\"documentScrollWidth\":390,\"sheetWidth\":390,\"drawerScrollWidth\":389,\"drawerClientWidth\":389,\"sheetScrollWidth\":389,\"sheetClientWidth\":389,\"panelTab\":\"connections\",\"hasPanel\":true,\"hasChart\":true,\"charts\":[{\"key\":\"main\",\"series\":\"connections,process\",\"points\":288,\"validPoints\":288,\"segments\":1}],\"stats\":[{\"key\":\"currentConn\",\"value\":\"\",\"text\":\"—\"},{\"key\":\"currentProcess\",\"value\":\"128\",\"text\":\"128\"},{\"key\":\"peakConn\",\"value\":\"\",\"text\":\"—\"},{\"key\":\"peakProcess\",\"value\":\"128\",\"text\":\"128\"}],\"legends\":[\"connections\",\"process\"],\"range\":\"24h\",\"emptyText\":null,\"loading\":false,\"loadingTab\":null,\"loadingStats\":0,\"loadingCharts\":[],\"loadingAxes\":0,\"paths\":{\"process\":1},\"sheetState\":\"open\",\"sheetAnimation\":\"enter\",\"errorText\":null,\"status\":\"online\",\"samplesText\":\"288 / 288 个采样\",\"footText\":null}"
+    },
+    {
+      "name": "secondary-conn-390-light: drawer no horizontal overflow",
+      "ok": true,
+      "detail": "389 / 389"
+    },
+    {
+      "name": "secondary-conn-390-light: sheet no horizontal overflow",
+      "ok": true,
+      "detail": "389 / 389"
+    },
+    {
+      "name": "secondary-conn-390-light: 连接全空时仍画进程线",
+      "ok": true,
+      "detail": "{\"charts\":[{\"key\":\"main\",\"series\":\"connections,process\",\"points\":288,\"validPoints\":288,\"segments\":1}],\"paths\":{\"process\":1}}"
+    },
+    {
+      "name": "secondary-conn-390-light: 当前连接为 —、当前进程有值，采样数不是 0",
+      "ok": true,
+      "detail": "{\"stats\":[{\"key\":\"currentConn\",\"value\":\"\",\"text\":\"—\"},{\"key\":\"currentProcess\",\"value\":\"128\",\"text\":\"128\"},{\"key\":\"peakConn\",\"value\":\"\",\"text\":\"—\"},{\"key\":\"peakProcess\",\"value\":\"128\",\"text\":\"128\"}],\"samples\":\"288 / 288 个采样\"}"
+    },
+    {
+      "name": "secondary-conn-390-light: no runtime errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "focus-open-1440-dark: 打开时焦点在抽屉容器，不是 1h range 按钮",
+      "ok": true,
+      "detail": "{\"slot\":\"server-trend-drawer\",\"tag\":\"DIV\",\"range\":null,\"insideDrawer\":true,\"insideSheet\":true,\"drawerFocused\":true,\"triggerFocused\":false,\"sheetState\":\"open\"}"
+    },
+    {
+      "name": "focus-trap-1440-dark: Tab 焦点始终在 Sheet 内",
+      "ok": true,
+      "detail": "[{\"slot\":\"server-trend-range\",\"tag\":\"BUTTON\",\"inside\":true},{\"slot\":\"server-trend-range\",\"tag\":\"BUTTON\",\"inside\":true},{\"slot\":\"server-trend-range\",\"tag\":\"BUTTON\",\"inside\":true},{\"slot\":\"server-trend-range\",\"tag\":\"BUTTON\",\"inside\":true},{\"slot\":\"server-trend-range\",\"tag\":\"BUTTON\",\"inside\":true},{\"slot\":\"tabs-trigger\",\"tag\":\"BUTTON\",\"inside\":true},{\"slot\":\"tabs-content\",\"tag\":\"DIV\",\"inside\":true},{\"slot\":\"sheet-close\",\"tag\":\"BUTTON\",\"inside\":true},{\"slot\":\"server-trend-range\",\"tag\":\"BUTTON\",\"inside\":true},{\"slot\":\"server-trend-range\",\"tag\":\"BUTTON\",\"inside\":true},{\"slot\":\"server-trend-range\",\"tag\":\"BUTTON\",\"inside\":true},{\"slot\":\"server-trend-range\",\"tag\":\"BUTTON\",\"inside\":true}]"
+    },
+    {
+      "name": "focus-closing-1440-dark: 关闭动画保留（Sheet 仍在 DOM 且有退出动画）",
+      "ok": true,
+      "detail": "{\"alive\":true,\"state\":\"closed\",\"animation\":\"exit\"}"
+    },
+    {
+      "name": "focus-return-1440-dark: Esc 关闭后焦点回到触发按钮",
+      "ok": true,
+      "detail": "{\"slot\":\"server-trend-trigger\",\"serverId\":\"srv-trend\",\"sheetGone\":true}"
+    },
+    {
+      "name": "focus-return-x-1440-dark: X 关闭后焦点回到触发按钮",
+      "ok": true,
+      "detail": "{\"slot\":\"server-trend-trigger\",\"sheetGone\":true}"
+    },
+    {
+      "name": "focus-1440-dark: no runtime errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "focus-open-390-light: 打开时焦点在抽屉容器，不是 1h range 按钮",
+      "ok": true,
+      "detail": "{\"slot\":\"server-trend-drawer\",\"tag\":\"DIV\",\"range\":null,\"insideDrawer\":true,\"insideSheet\":true,\"drawerFocused\":true,\"triggerFocused\":false,\"sheetState\":\"open\"}"
+    },
+    {
+      "name": "focus-trap-390-light: Tab 焦点始终在 Sheet 内",
+      "ok": true,
+      "detail": "[{\"slot\":\"server-trend-range\",\"tag\":\"BUTTON\",\"inside\":true},{\"slot\":\"server-trend-range\",\"tag\":\"BUTTON\",\"inside\":true},{\"slot\":\"server-trend-range\",\"tag\":\"BUTTON\",\"inside\":true},{\"slot\":\"server-trend-range\",\"tag\":\"BUTTON\",\"inside\":true},{\"slot\":\"server-trend-range\",\"tag\":\"BUTTON\",\"inside\":true},{\"slot\":\"tabs-trigger\",\"tag\":\"BUTTON\",\"inside\":true},{\"slot\":\"tabs-content\",\"tag\":\"DIV\",\"inside\":true},{\"slot\":\"sheet-close\",\"tag\":\"BUTTON\",\"inside\":true},{\"slot\":\"server-trend-range\",\"tag\":\"BUTTON\",\"inside\":true},{\"slot\":\"server-trend-range\",\"tag\":\"BUTTON\",\"inside\":true},{\"slot\":\"server-trend-range\",\"tag\":\"BUTTON\",\"inside\":true},{\"slot\":\"server-trend-range\",\"tag\":\"BUTTON\",\"inside\":true}]"
+    },
+    {
+      "name": "focus-closing-390-light: 关闭动画保留（Sheet 仍在 DOM 且有退出动画）",
+      "ok": true,
+      "detail": "{\"alive\":true,\"state\":\"closed\",\"animation\":\"exit\"}"
+    },
+    {
+      "name": "focus-return-390-light: Esc 关闭后焦点回到触发按钮",
+      "ok": true,
+      "detail": "{\"slot\":\"server-trend-trigger\",\"serverId\":\"srv-trend\",\"sheetGone\":true}"
+    },
+    {
+      "name": "focus-return-x-390-light: X 关闭后焦点回到触发按钮",
+      "ok": true,
+      "detail": "{\"slot\":\"server-trend-trigger\",\"sheetGone\":true}"
+    },
+    {
+      "name": "focus-390-light: no runtime errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "loading-tab-cpu-1440-dark: document no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"sheetWidth\":760,\"drawerScrollWidth\":759,\"drawerClientWidth\":759,\"sheetScrollWidth\":759,\"sheetClientWidth\":759,\"panelTab\":null,\"hasPanel\":false,\"hasChart\":false,\"charts\":[],\"stats\":[],\"legends\":[],\"range\":\"24h\",\"emptyText\":null,\"loading\":true,\"loadingTab\":\"cpu\",\"loadingStats\":3,\"loadingCharts\":[\"main\",\"load\"],\"loadingAxes\":1,\"paths\":{},\"sheetState\":\"open\",\"sheetAnimation\":\"enter\",\"errorText\":null,\"status\":\"online\",\"samplesText\":null,\"footText\":null}"
+    },
+    {
+      "name": "loading-tab-cpu-1440-dark: drawer no horizontal overflow",
+      "ok": true,
+      "detail": "759 / 759"
+    },
+    {
+      "name": "loading-tab-cpu-1440-dark: sheet no horizontal overflow",
+      "ok": true,
+      "detail": "759 / 759"
+    },
+    {
+      "name": "loading-tab-cpu-1440-dark: CPU 加载骨架 3 个统计 + 主图 + 负载小图",
+      "ok": true,
+      "detail": "{\"tab\":\"cpu\",\"stats\":3,\"charts\":[\"main\",\"load\"]}"
+    },
+    {
+      "name": "loading-tab-network-1440-dark: document no horizontal overflow",
+      "ok": true,
+      "detail": "{\"viewport\":1440,\"documentScrollWidth\":1440,\"sheetWidth\":760,\"drawerScrollWidth\":759,\"drawerClientWidth\":759,\"sheetScrollWidth\":759,\"sheetClientWidth\":759,\"panelTab\":null,\"hasPanel\":false,\"hasChart\":false,\"charts\":[],\"stats\":[],\"legends\":[],\"range\":\"24h\",\"emptyText\":null,\"loading\":true,\"loadingTab\":\"network\",\"loadingStats\":4,\"loadingCharts\":[\"main\"],\"loadingAxes\":1,\"paths\":{},\"sheetState\":\"open\",\"sheetAnimation\":\"enter\",\"errorText\":null,\"status\":\"online\",\"samplesText\":null,\"footText\":null}"
+    },
+    {
+      "name": "loading-tab-network-1440-dark: drawer no horizontal overflow",
+      "ok": true,
+      "detail": "759 / 759"
+    },
+    {
+      "name": "loading-tab-network-1440-dark: sheet no horizontal overflow",
+      "ok": true,
+      "detail": "759 / 759"
+    },
+    {
+      "name": "loading-tab-network-1440-dark: 网络加载骨架 4 个统计 + 单张主图",
+      "ok": true,
+      "detail": "{\"tab\":\"network\",\"stats\":4,\"charts\":[\"main\"]}"
+    },
+    {
+      "name": "loading-tab-memory-1440-dark: 内存加载骨架 3 个统计 + 单张主图",
+      "ok": true,
+      "detail": "{\"tab\":\"memory\",\"stats\":3,\"charts\":[\"main\"]}"
+    },
+    {
+      "name": "loading-tab: no runtime errors",
       "ok": true,
       "detail": ""
     }
@@ -1412,9 +1750,19 @@
       "range": "24h",
       "emptyText": null,
       "loading": false,
+      "loadingTab": null,
+      "loadingStats": 0,
+      "loadingCharts": [],
+      "loadingAxes": 0,
+      "paths": {
+        "cpu": 1,
+        "load": 1
+      },
+      "sheetState": "open",
+      "sheetAnimation": "enter",
       "errorText": null,
       "status": "online",
-      "samplesText": "286 / 288 个采样",
+      "samplesText": "288 / 288 个采样",
       "footText": null
     },
     "tabs-memory-1440-dark": {
@@ -1460,6 +1808,15 @@
       "range": "24h",
       "emptyText": null,
       "loading": false,
+      "loadingTab": null,
+      "loadingStats": 0,
+      "loadingCharts": [],
+      "loadingAxes": 0,
+      "paths": {
+        "memory": 1
+      },
+      "sheetState": "open",
+      "sheetAnimation": "enter",
       "errorText": null,
       "status": "online",
       "samplesText": "288 / 288 个采样",
@@ -1514,9 +1871,19 @@
       "range": "24h",
       "emptyText": null,
       "loading": false,
+      "loadingTab": null,
+      "loadingStats": 0,
+      "loadingCharts": [],
+      "loadingAxes": 0,
+      "paths": {
+        "rx": 1,
+        "tx": 1
+      },
+      "sheetState": "open",
+      "sheetAnimation": "enter",
       "errorText": null,
       "status": "online",
-      "samplesText": "286 / 288 个采样",
+      "samplesText": "288 / 288 个采样",
       "footText": null
     },
     "tabs-disk-1440-dark": {
@@ -1562,6 +1929,15 @@
       "range": "24h",
       "emptyText": null,
       "loading": false,
+      "loadingTab": null,
+      "loadingStats": 0,
+      "loadingCharts": [],
+      "loadingAxes": 0,
+      "paths": {
+        "disk": 1
+      },
+      "sheetState": "open",
+      "sheetAnimation": "enter",
       "errorText": null,
       "status": "online",
       "samplesText": "288 / 288 个采样",
@@ -1616,9 +1992,19 @@
       "range": "24h",
       "emptyText": null,
       "loading": false,
+      "loadingTab": null,
+      "loadingStats": 0,
+      "loadingCharts": [],
+      "loadingAxes": 0,
+      "paths": {
+        "connections": 1,
+        "process": 1
+      },
+      "sheetState": "open",
+      "sheetAnimation": "enter",
       "errorText": null,
       "status": "online",
-      "samplesText": "287 / 288 个采样",
+      "samplesText": "288 / 288 个采样",
       "footText": null
     },
     "range-7d-1440-dark": {
@@ -1672,9 +2058,19 @@
       "range": "7d",
       "emptyText": null,
       "loading": false,
+      "loadingTab": null,
+      "loadingStats": 0,
+      "loadingCharts": [],
+      "loadingAxes": 0,
+      "paths": {
+        "cpu": 1,
+        "load": 1
+      },
+      "sheetState": "open",
+      "sheetAnimation": "enter",
       "errorText": null,
       "status": "online",
-      "samplesText": "166 / 168 个采样",
+      "samplesText": "168 / 168 个采样",
       "footText": null
     },
     "tabs-cpu-1440-light": {
@@ -1728,9 +2124,19 @@
       "range": "24h",
       "emptyText": null,
       "loading": false,
+      "loadingTab": null,
+      "loadingStats": 0,
+      "loadingCharts": [],
+      "loadingAxes": 0,
+      "paths": {
+        "cpu": 1,
+        "load": 1
+      },
+      "sheetState": "open",
+      "sheetAnimation": "enter",
       "errorText": null,
       "status": "online",
-      "samplesText": "286 / 288 个采样",
+      "samplesText": "288 / 288 个采样",
       "footText": null
     },
     "tabs-memory-1440-light": {
@@ -1776,6 +2182,15 @@
       "range": "24h",
       "emptyText": null,
       "loading": false,
+      "loadingTab": null,
+      "loadingStats": 0,
+      "loadingCharts": [],
+      "loadingAxes": 0,
+      "paths": {
+        "memory": 1
+      },
+      "sheetState": "open",
+      "sheetAnimation": "enter",
       "errorText": null,
       "status": "online",
       "samplesText": "288 / 288 个采样",
@@ -1830,9 +2245,19 @@
       "range": "24h",
       "emptyText": null,
       "loading": false,
+      "loadingTab": null,
+      "loadingStats": 0,
+      "loadingCharts": [],
+      "loadingAxes": 0,
+      "paths": {
+        "rx": 1,
+        "tx": 1
+      },
+      "sheetState": "open",
+      "sheetAnimation": "enter",
       "errorText": null,
       "status": "online",
-      "samplesText": "286 / 288 个采样",
+      "samplesText": "288 / 288 个采样",
       "footText": null
     },
     "tabs-disk-1440-light": {
@@ -1878,6 +2303,15 @@
       "range": "24h",
       "emptyText": null,
       "loading": false,
+      "loadingTab": null,
+      "loadingStats": 0,
+      "loadingCharts": [],
+      "loadingAxes": 0,
+      "paths": {
+        "disk": 1
+      },
+      "sheetState": "open",
+      "sheetAnimation": "enter",
       "errorText": null,
       "status": "online",
       "samplesText": "288 / 288 个采样",
@@ -1932,9 +2366,19 @@
       "range": "24h",
       "emptyText": null,
       "loading": false,
+      "loadingTab": null,
+      "loadingStats": 0,
+      "loadingCharts": [],
+      "loadingAxes": 0,
+      "paths": {
+        "connections": 1,
+        "process": 1
+      },
+      "sheetState": "open",
+      "sheetAnimation": "enter",
       "errorText": null,
       "status": "online",
-      "samplesText": "287 / 288 个采样",
+      "samplesText": "288 / 288 个采样",
       "footText": null
     },
     "range-7d-1440-light": {
@@ -1988,9 +2432,19 @@
       "range": "7d",
       "emptyText": null,
       "loading": false,
+      "loadingTab": null,
+      "loadingStats": 0,
+      "loadingCharts": [],
+      "loadingAxes": 0,
+      "paths": {
+        "cpu": 1,
+        "load": 1
+      },
+      "sheetState": "open",
+      "sheetAnimation": "enter",
       "errorText": null,
       "status": "online",
-      "samplesText": "166 / 168 个采样",
+      "samplesText": "168 / 168 个采样",
       "footText": null
     },
     "tabs-cpu-390-dark": {
@@ -2044,9 +2498,19 @@
       "range": "24h",
       "emptyText": null,
       "loading": false,
+      "loadingTab": null,
+      "loadingStats": 0,
+      "loadingCharts": [],
+      "loadingAxes": 0,
+      "paths": {
+        "cpu": 1,
+        "load": 1
+      },
+      "sheetState": "open",
+      "sheetAnimation": "enter",
       "errorText": null,
       "status": "online",
-      "samplesText": "286 / 288 个采样",
+      "samplesText": "288 / 288 个采样",
       "footText": null
     },
     "tabs-memory-390-dark": {
@@ -2092,6 +2556,15 @@
       "range": "24h",
       "emptyText": null,
       "loading": false,
+      "loadingTab": null,
+      "loadingStats": 0,
+      "loadingCharts": [],
+      "loadingAxes": 0,
+      "paths": {
+        "memory": 1
+      },
+      "sheetState": "open",
+      "sheetAnimation": "enter",
       "errorText": null,
       "status": "online",
       "samplesText": "288 / 288 个采样",
@@ -2146,9 +2619,19 @@
       "range": "24h",
       "emptyText": null,
       "loading": false,
+      "loadingTab": null,
+      "loadingStats": 0,
+      "loadingCharts": [],
+      "loadingAxes": 0,
+      "paths": {
+        "rx": 1,
+        "tx": 1
+      },
+      "sheetState": "open",
+      "sheetAnimation": "enter",
       "errorText": null,
       "status": "online",
-      "samplesText": "286 / 288 个采样",
+      "samplesText": "288 / 288 个采样",
       "footText": null
     },
     "tabs-disk-390-dark": {
@@ -2194,6 +2677,15 @@
       "range": "24h",
       "emptyText": null,
       "loading": false,
+      "loadingTab": null,
+      "loadingStats": 0,
+      "loadingCharts": [],
+      "loadingAxes": 0,
+      "paths": {
+        "disk": 1
+      },
+      "sheetState": "open",
+      "sheetAnimation": "enter",
       "errorText": null,
       "status": "online",
       "samplesText": "288 / 288 个采样",
@@ -2248,9 +2740,19 @@
       "range": "24h",
       "emptyText": null,
       "loading": false,
+      "loadingTab": null,
+      "loadingStats": 0,
+      "loadingCharts": [],
+      "loadingAxes": 0,
+      "paths": {
+        "connections": 1,
+        "process": 1
+      },
+      "sheetState": "open",
+      "sheetAnimation": "enter",
       "errorText": null,
       "status": "online",
-      "samplesText": "287 / 288 个采样",
+      "samplesText": "288 / 288 个采样",
       "footText": null
     },
     "range-7d-390-dark": {
@@ -2304,9 +2806,19 @@
       "range": "7d",
       "emptyText": null,
       "loading": false,
+      "loadingTab": null,
+      "loadingStats": 0,
+      "loadingCharts": [],
+      "loadingAxes": 0,
+      "paths": {
+        "cpu": 1,
+        "load": 1
+      },
+      "sheetState": "open",
+      "sheetAnimation": "enter",
       "errorText": null,
       "status": "online",
-      "samplesText": "166 / 168 个采样",
+      "samplesText": "168 / 168 个采样",
       "footText": null
     },
     "tabs-cpu-390-light": {
@@ -2360,9 +2872,19 @@
       "range": "24h",
       "emptyText": null,
       "loading": false,
+      "loadingTab": null,
+      "loadingStats": 0,
+      "loadingCharts": [],
+      "loadingAxes": 0,
+      "paths": {
+        "cpu": 1,
+        "load": 1
+      },
+      "sheetState": "open",
+      "sheetAnimation": "enter",
       "errorText": null,
       "status": "online",
-      "samplesText": "286 / 288 个采样",
+      "samplesText": "288 / 288 个采样",
       "footText": null
     },
     "tabs-memory-390-light": {
@@ -2408,6 +2930,15 @@
       "range": "24h",
       "emptyText": null,
       "loading": false,
+      "loadingTab": null,
+      "loadingStats": 0,
+      "loadingCharts": [],
+      "loadingAxes": 0,
+      "paths": {
+        "memory": 1
+      },
+      "sheetState": "open",
+      "sheetAnimation": "enter",
       "errorText": null,
       "status": "online",
       "samplesText": "288 / 288 个采样",
@@ -2462,9 +2993,19 @@
       "range": "24h",
       "emptyText": null,
       "loading": false,
+      "loadingTab": null,
+      "loadingStats": 0,
+      "loadingCharts": [],
+      "loadingAxes": 0,
+      "paths": {
+        "rx": 1,
+        "tx": 1
+      },
+      "sheetState": "open",
+      "sheetAnimation": "enter",
       "errorText": null,
       "status": "online",
-      "samplesText": "286 / 288 个采样",
+      "samplesText": "288 / 288 个采样",
       "footText": null
     },
     "tabs-disk-390-light": {
@@ -2510,6 +3051,15 @@
       "range": "24h",
       "emptyText": null,
       "loading": false,
+      "loadingTab": null,
+      "loadingStats": 0,
+      "loadingCharts": [],
+      "loadingAxes": 0,
+      "paths": {
+        "disk": 1
+      },
+      "sheetState": "open",
+      "sheetAnimation": "enter",
       "errorText": null,
       "status": "online",
       "samplesText": "288 / 288 个采样",
@@ -2564,9 +3114,19 @@
       "range": "24h",
       "emptyText": null,
       "loading": false,
+      "loadingTab": null,
+      "loadingStats": 0,
+      "loadingCharts": [],
+      "loadingAxes": 0,
+      "paths": {
+        "connections": 1,
+        "process": 1
+      },
+      "sheetState": "open",
+      "sheetAnimation": "enter",
       "errorText": null,
       "status": "online",
-      "samplesText": "287 / 288 个采样",
+      "samplesText": "288 / 288 个采样",
       "footText": null
     },
     "range-7d-390-light": {
@@ -2620,9 +3180,19 @@
       "range": "7d",
       "emptyText": null,
       "loading": false,
+      "loadingTab": null,
+      "loadingStats": 0,
+      "loadingCharts": [],
+      "loadingAxes": 0,
+      "paths": {
+        "cpu": 1,
+        "load": 1
+      },
+      "sheetState": "open",
+      "sheetAnimation": "enter",
       "errorText": null,
       "status": "online",
-      "samplesText": "166 / 168 个采样",
+      "samplesText": "168 / 168 个采样",
       "footText": null
     },
     "tabs-cpu-390-light-en": {
@@ -2676,9 +3246,19 @@
       "range": "24h",
       "emptyText": null,
       "loading": false,
+      "loadingTab": null,
+      "loadingStats": 0,
+      "loadingCharts": [],
+      "loadingAxes": 0,
+      "paths": {
+        "cpu": 1,
+        "load": 1
+      },
+      "sheetState": "open",
+      "sheetAnimation": "enter",
       "errorText": null,
       "status": "online",
-      "samplesText": "286 / 288 samples",
+      "samplesText": "288 / 288 samples",
       "footText": null
     },
     "empty-1440-dark": {
@@ -2698,6 +3278,13 @@
       "range": "24h",
       "emptyText": "这个时间范围内没有采样",
       "loading": false,
+      "loadingTab": null,
+      "loadingStats": 0,
+      "loadingCharts": [],
+      "loadingAxes": 0,
+      "paths": {},
+      "sheetState": "open",
+      "sheetAnimation": "enter",
       "errorText": null,
       "status": "online",
       "samplesText": null,
@@ -2720,6 +3307,13 @@
       "range": "24h",
       "emptyText": "这个时间范围内没有采样",
       "loading": false,
+      "loadingTab": null,
+      "loadingStats": 0,
+      "loadingCharts": [],
+      "loadingAxes": 0,
+      "paths": {},
+      "sheetState": "open",
+      "sheetAnimation": "enter",
       "errorText": null,
       "status": "online",
       "samplesText": null,
@@ -2728,7 +3322,7 @@
     "error-1440-dark": {
       "viewport": 1440,
       "documentScrollWidth": 1440,
-      "sheetWidth": 760.0000610351562,
+      "sheetWidth": 760,
       "drawerScrollWidth": 759,
       "drawerClientWidth": 759,
       "sheetScrollWidth": 759,
@@ -2742,6 +3336,13 @@
       "range": "24h",
       "emptyText": null,
       "loading": false,
+      "loadingTab": null,
+      "loadingStats": 0,
+      "loadingCharts": [],
+      "loadingAxes": 0,
+      "paths": {},
+      "sheetState": "open",
+      "sheetAnimation": "enter",
       "errorText": "趋势加载失败指标服务暂时不可用，请稍后重试重试",
       "status": "online",
       "samplesText": null,
@@ -2764,6 +3365,13 @@
       "range": "24h",
       "emptyText": null,
       "loading": false,
+      "loadingTab": null,
+      "loadingStats": 0,
+      "loadingCharts": [],
+      "loadingAxes": 0,
+      "paths": {},
+      "sheetState": "open",
+      "sheetAnimation": "enter",
       "errorText": "趋势加载失败指标服务暂时不可用，请稍后重试重试",
       "status": "online",
       "samplesText": null,
@@ -2786,6 +3394,16 @@
       "range": "24h",
       "emptyText": null,
       "loading": true,
+      "loadingTab": "cpu",
+      "loadingStats": 3,
+      "loadingCharts": [
+        "main",
+        "load"
+      ],
+      "loadingAxes": 1,
+      "paths": {},
+      "sheetState": "open",
+      "sheetAnimation": "enter",
       "errorText": null,
       "status": "online",
       "samplesText": null,
@@ -2808,6 +3426,540 @@
       "range": "24h",
       "emptyText": null,
       "loading": true,
+      "loadingTab": "cpu",
+      "loadingStats": 3,
+      "loadingCharts": [
+        "main",
+        "load"
+      ],
+      "loadingAxes": 1,
+      "paths": {},
+      "sheetState": "open",
+      "sheetAnimation": "enter",
+      "errorText": null,
+      "status": "online",
+      "samplesText": null,
+      "footText": null
+    },
+    "secondary-cpu-1440-dark": {
+      "viewport": 1440,
+      "documentScrollWidth": 1440,
+      "sheetWidth": 760.0000610351562,
+      "drawerScrollWidth": 759,
+      "drawerClientWidth": 759,
+      "sheetScrollWidth": 759,
+      "sheetClientWidth": 759,
+      "panelTab": "cpu",
+      "hasPanel": true,
+      "hasChart": true,
+      "charts": [
+        {
+          "key": "main",
+          "series": "cpu",
+          "points": 288,
+          "validPoints": 0,
+          "segments": 0
+        },
+        {
+          "key": "load",
+          "series": "load",
+          "points": 288,
+          "validPoints": 288,
+          "segments": 1
+        }
+      ],
+      "stats": [
+        {
+          "key": "current",
+          "value": "",
+          "text": "—"
+        },
+        {
+          "key": "mean",
+          "value": "",
+          "text": "—"
+        },
+        {
+          "key": "peak",
+          "value": "",
+          "text": "—"
+        }
+      ],
+      "legends": [
+        "cpu",
+        "load"
+      ],
+      "range": "24h",
+      "emptyText": null,
+      "loading": false,
+      "loadingTab": null,
+      "loadingStats": 0,
+      "loadingCharts": [],
+      "loadingAxes": 0,
+      "paths": {
+        "load": 1
+      },
+      "sheetState": "open",
+      "sheetAnimation": "enter",
+      "errorText": null,
+      "status": "online",
+      "samplesText": "288 / 288 个采样",
+      "footText": null
+    },
+    "secondary-network-1440-dark": {
+      "viewport": 1440,
+      "documentScrollWidth": 1440,
+      "sheetWidth": 760,
+      "drawerScrollWidth": 759,
+      "drawerClientWidth": 759,
+      "sheetScrollWidth": 759,
+      "sheetClientWidth": 759,
+      "panelTab": "network",
+      "hasPanel": true,
+      "hasChart": true,
+      "charts": [
+        {
+          "key": "main",
+          "series": "rx,tx",
+          "points": 288,
+          "validPoints": 288,
+          "segments": 1
+        }
+      ],
+      "stats": [
+        {
+          "key": "currentRx",
+          "value": "",
+          "text": "—"
+        },
+        {
+          "key": "currentTx",
+          "value": "99494",
+          "text": "97.2 KB/s"
+        },
+        {
+          "key": "peakRx",
+          "value": "",
+          "text": "—"
+        },
+        {
+          "key": "peakTx",
+          "value": "100000",
+          "text": "97.7 KB/s"
+        }
+      ],
+      "legends": [
+        "rx",
+        "tx"
+      ],
+      "range": "24h",
+      "emptyText": null,
+      "loading": false,
+      "loadingTab": null,
+      "loadingStats": 0,
+      "loadingCharts": [],
+      "loadingAxes": 0,
+      "paths": {
+        "tx": 1
+      },
+      "sheetState": "open",
+      "sheetAnimation": "enter",
+      "errorText": null,
+      "status": "online",
+      "samplesText": "288 / 288 个采样",
+      "footText": null
+    },
+    "secondary-conn-1440-dark": {
+      "viewport": 1440,
+      "documentScrollWidth": 1440,
+      "sheetWidth": 760,
+      "drawerScrollWidth": 759,
+      "drawerClientWidth": 759,
+      "sheetScrollWidth": 759,
+      "sheetClientWidth": 759,
+      "panelTab": "connections",
+      "hasPanel": true,
+      "hasChart": true,
+      "charts": [
+        {
+          "key": "main",
+          "series": "connections,process",
+          "points": 288,
+          "validPoints": 288,
+          "segments": 1
+        }
+      ],
+      "stats": [
+        {
+          "key": "currentConn",
+          "value": "",
+          "text": "—"
+        },
+        {
+          "key": "currentProcess",
+          "value": "128",
+          "text": "128"
+        },
+        {
+          "key": "peakConn",
+          "value": "",
+          "text": "—"
+        },
+        {
+          "key": "peakProcess",
+          "value": "128",
+          "text": "128"
+        }
+      ],
+      "legends": [
+        "connections",
+        "process"
+      ],
+      "range": "24h",
+      "emptyText": null,
+      "loading": false,
+      "loadingTab": null,
+      "loadingStats": 0,
+      "loadingCharts": [],
+      "loadingAxes": 0,
+      "paths": {
+        "process": 1
+      },
+      "sheetState": "open",
+      "sheetAnimation": "enter",
+      "errorText": null,
+      "status": "online",
+      "samplesText": "288 / 288 个采样",
+      "footText": null
+    },
+    "secondary-cpu-390-light": {
+      "viewport": 390,
+      "documentScrollWidth": 390,
+      "sheetWidth": 390,
+      "drawerScrollWidth": 389,
+      "drawerClientWidth": 389,
+      "sheetScrollWidth": 389,
+      "sheetClientWidth": 389,
+      "panelTab": "cpu",
+      "hasPanel": true,
+      "hasChart": true,
+      "charts": [
+        {
+          "key": "main",
+          "series": "cpu",
+          "points": 288,
+          "validPoints": 0,
+          "segments": 0
+        },
+        {
+          "key": "load",
+          "series": "load",
+          "points": 288,
+          "validPoints": 288,
+          "segments": 1
+        }
+      ],
+      "stats": [
+        {
+          "key": "current",
+          "value": "",
+          "text": "—"
+        },
+        {
+          "key": "mean",
+          "value": "",
+          "text": "—"
+        },
+        {
+          "key": "peak",
+          "value": "",
+          "text": "—"
+        }
+      ],
+      "legends": [
+        "cpu",
+        "load"
+      ],
+      "range": "24h",
+      "emptyText": null,
+      "loading": false,
+      "loadingTab": null,
+      "loadingStats": 0,
+      "loadingCharts": [],
+      "loadingAxes": 0,
+      "paths": {
+        "load": 1
+      },
+      "sheetState": "open",
+      "sheetAnimation": "enter",
+      "errorText": null,
+      "status": "online",
+      "samplesText": "288 / 288 个采样",
+      "footText": null
+    },
+    "secondary-network-390-light": {
+      "viewport": 390,
+      "documentScrollWidth": 390,
+      "sheetWidth": 390,
+      "drawerScrollWidth": 389,
+      "drawerClientWidth": 389,
+      "sheetScrollWidth": 389,
+      "sheetClientWidth": 389,
+      "panelTab": "network",
+      "hasPanel": true,
+      "hasChart": true,
+      "charts": [
+        {
+          "key": "main",
+          "series": "rx,tx",
+          "points": 288,
+          "validPoints": 288,
+          "segments": 1
+        }
+      ],
+      "stats": [
+        {
+          "key": "currentRx",
+          "value": "",
+          "text": "—"
+        },
+        {
+          "key": "currentTx",
+          "value": "99494",
+          "text": "97.2 KB/s"
+        },
+        {
+          "key": "peakRx",
+          "value": "",
+          "text": "—"
+        },
+        {
+          "key": "peakTx",
+          "value": "100000",
+          "text": "97.7 KB/s"
+        }
+      ],
+      "legends": [
+        "rx",
+        "tx"
+      ],
+      "range": "24h",
+      "emptyText": null,
+      "loading": false,
+      "loadingTab": null,
+      "loadingStats": 0,
+      "loadingCharts": [],
+      "loadingAxes": 0,
+      "paths": {
+        "tx": 1
+      },
+      "sheetState": "open",
+      "sheetAnimation": "enter",
+      "errorText": null,
+      "status": "online",
+      "samplesText": "288 / 288 个采样",
+      "footText": null
+    },
+    "secondary-conn-390-light": {
+      "viewport": 390,
+      "documentScrollWidth": 390,
+      "sheetWidth": 390,
+      "drawerScrollWidth": 389,
+      "drawerClientWidth": 389,
+      "sheetScrollWidth": 389,
+      "sheetClientWidth": 389,
+      "panelTab": "connections",
+      "hasPanel": true,
+      "hasChart": true,
+      "charts": [
+        {
+          "key": "main",
+          "series": "connections,process",
+          "points": 288,
+          "validPoints": 288,
+          "segments": 1
+        }
+      ],
+      "stats": [
+        {
+          "key": "currentConn",
+          "value": "",
+          "text": "—"
+        },
+        {
+          "key": "currentProcess",
+          "value": "128",
+          "text": "128"
+        },
+        {
+          "key": "peakConn",
+          "value": "",
+          "text": "—"
+        },
+        {
+          "key": "peakProcess",
+          "value": "128",
+          "text": "128"
+        }
+      ],
+      "legends": [
+        "connections",
+        "process"
+      ],
+      "range": "24h",
+      "emptyText": null,
+      "loading": false,
+      "loadingTab": null,
+      "loadingStats": 0,
+      "loadingCharts": [],
+      "loadingAxes": 0,
+      "paths": {
+        "process": 1
+      },
+      "sheetState": "open",
+      "sheetAnimation": "enter",
+      "errorText": null,
+      "status": "online",
+      "samplesText": "288 / 288 个采样",
+      "footText": null
+    },
+    "focus-open-1440-dark": {
+      "slot": "server-trend-drawer",
+      "tag": "DIV",
+      "range": null,
+      "insideDrawer": true,
+      "insideSheet": true,
+      "drawerFocused": true,
+      "triggerFocused": false,
+      "sheetState": "open"
+    },
+    "focus-closing-1440-dark": {
+      "alive": true,
+      "state": "closed",
+      "animation": "exit"
+    },
+    "focus-return-1440-dark": {
+      "slot": "server-trend-trigger",
+      "serverId": "srv-trend",
+      "sheetGone": true
+    },
+    "focus-return-x-1440-dark": {
+      "slot": "server-trend-trigger",
+      "sheetGone": true
+    },
+    "focus-open-390-light": {
+      "slot": "server-trend-drawer",
+      "tag": "DIV",
+      "range": null,
+      "insideDrawer": true,
+      "insideSheet": true,
+      "drawerFocused": true,
+      "triggerFocused": false,
+      "sheetState": "open"
+    },
+    "focus-closing-390-light": {
+      "alive": true,
+      "state": "closed",
+      "animation": "exit"
+    },
+    "focus-return-390-light": {
+      "slot": "server-trend-trigger",
+      "serverId": "srv-trend",
+      "sheetGone": true
+    },
+    "focus-return-x-390-light": {
+      "slot": "server-trend-trigger",
+      "sheetGone": true
+    },
+    "loading-tab-cpu-1440-dark": {
+      "viewport": 1440,
+      "documentScrollWidth": 1440,
+      "sheetWidth": 760,
+      "drawerScrollWidth": 759,
+      "drawerClientWidth": 759,
+      "sheetScrollWidth": 759,
+      "sheetClientWidth": 759,
+      "panelTab": null,
+      "hasPanel": false,
+      "hasChart": false,
+      "charts": [],
+      "stats": [],
+      "legends": [],
+      "range": "24h",
+      "emptyText": null,
+      "loading": true,
+      "loadingTab": "cpu",
+      "loadingStats": 3,
+      "loadingCharts": [
+        "main",
+        "load"
+      ],
+      "loadingAxes": 1,
+      "paths": {},
+      "sheetState": "open",
+      "sheetAnimation": "enter",
+      "errorText": null,
+      "status": "online",
+      "samplesText": null,
+      "footText": null
+    },
+    "loading-tab-network-1440-dark": {
+      "viewport": 1440,
+      "documentScrollWidth": 1440,
+      "sheetWidth": 760,
+      "drawerScrollWidth": 759,
+      "drawerClientWidth": 759,
+      "sheetScrollWidth": 759,
+      "sheetClientWidth": 759,
+      "panelTab": null,
+      "hasPanel": false,
+      "hasChart": false,
+      "charts": [],
+      "stats": [],
+      "legends": [],
+      "range": "24h",
+      "emptyText": null,
+      "loading": true,
+      "loadingTab": "network",
+      "loadingStats": 4,
+      "loadingCharts": [
+        "main"
+      ],
+      "loadingAxes": 1,
+      "paths": {},
+      "sheetState": "open",
+      "sheetAnimation": "enter",
+      "errorText": null,
+      "status": "online",
+      "samplesText": null,
+      "footText": null
+    },
+    "loading-tab-memory-1440-dark": {
+      "viewport": 1440,
+      "documentScrollWidth": 1440,
+      "sheetWidth": 760,
+      "drawerScrollWidth": 759,
+      "drawerClientWidth": 759,
+      "sheetScrollWidth": 759,
+      "sheetClientWidth": 759,
+      "panelTab": null,
+      "hasPanel": false,
+      "hasChart": false,
+      "charts": [],
+      "stats": [],
+      "legends": [],
+      "range": "24h",
+      "emptyText": null,
+      "loading": true,
+      "loadingTab": "memory",
+      "loadingStats": 3,
+      "loadingCharts": [
+        "main"
+      ],
+      "loadingAxes": 1,
+      "paths": {},
+      "sheetState": "open",
+      "sheetAnimation": "enter",
       "errorText": null,
       "status": "online",
       "samplesText": null,
@@ -2815,8 +3967,8 @@
     }
   },
   "summary": {
-    "screenshots": 31,
-    "checks": 246,
+    "screenshots": 48,
+    "checks": 300,
     "failures": 0
   }
 }

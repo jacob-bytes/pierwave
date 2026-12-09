@@ -209,7 +209,10 @@ export function lastBytePair(
 /* ------------------------------------------------------------------ */
 
 export interface SeriesStats {
-  /** 最后一个有效读数（时间序里的「当前」），不是数组最后一项。 */
+  /**
+   * 严格取时间序最后一个桶的读数；最后一个是缺口时为 null。
+   * 与公开端资源趋势的「当前」同一口径，不拿更早的有效读数补位。
+   */
   current: number | null;
   mean: number | null;
   peak: number | null;
@@ -219,7 +222,6 @@ export interface SeriesStats {
 export function seriesStats(
   values: readonly (number | null | undefined)[],
 ): SeriesStats {
-  let current: number | null = null;
   let peak: number | null = null;
   let sum = 0;
   let samples = 0;
@@ -229,12 +231,12 @@ export function seriesStats(
     if (value === null) continue;
     samples += 1;
     sum += value;
-    current = value;
     peak = peak === null ? value : Math.max(peak, value);
   }
 
   return {
-    current,
+    current:
+      values.length === 0 ? null : metricValue(values[values.length - 1]),
     mean: samples === 0 ? null : sum / samples,
     peak,
     samples,
@@ -552,13 +554,31 @@ function percentStats(values: readonly (number | null)[]): TrendStat[] {
   ];
 }
 
-/** 主序列的采样数：缺口按 null 计，真实 0 计入 valid。 */
+/** 单条序列的采样数：缺口按 null 计，真实 0 计入 valid。 */
 function sampleCount(values: readonly (number | null)[]) {
   let valid = 0;
   for (const value of values) {
     if (metricValue(value) !== null) valid += 1;
   }
   return { valid, total: values.length };
+}
+
+/**
+ * 同一张图里多条序列的采样数：某个桶只要任一序列有效就算一个采样。
+ * 主序列全 null、次序列有数据时（网络 tx-only、连接 process-only），
+ * 不能报 0 / N 个采样，更不能据此把整个 tab 判成空态。
+ */
+function combinedSampleCount(
+  ...series: (readonly (number | null)[])[]
+) {
+  const total = Math.max(0, ...series.map((values) => values.length));
+  let valid = 0;
+  for (let index = 0; index < total; index += 1) {
+    if (series.some((values) => metricValue(values[index]) !== null)) {
+      valid += 1;
+    }
+  }
+  return { valid, total };
 }
 
 function panel(
@@ -614,7 +634,7 @@ export function buildTrendPanel(
       },
     ];
     return panel("cpu", charts, percentStats(cpu), {
-      samples: sampleCount(cpu),
+      samples: combinedSampleCount(cpu, load),
     });
   }
 
@@ -670,7 +690,7 @@ export function buildTrendPanel(
         { key: "peakRx", value: rxStats.peak, unit: "rate" },
         { key: "peakTx", value: txStats.peak, unit: "rate" },
       ],
-      { samples: sampleCount(rx) },
+      { samples: combinedSampleCount(rx, tx) },
     );
   }
 
@@ -699,6 +719,6 @@ export function buildTrendPanel(
       { key: "peakConn", value: connectionStats.peak, unit: "count" },
       { key: "peakProcess", value: processStats.peak, unit: "count" },
     ],
-    { samples: sampleCount(connections) },
+    { samples: combinedSampleCount(connections, processes) },
   );
 }

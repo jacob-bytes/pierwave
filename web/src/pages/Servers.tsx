@@ -959,6 +959,11 @@ export default function ServersPage() {
     null,
   );
   const [trendServerId, setTrendServerId] = useState<string | null>(null);
+  // 抽屉的 open 与「哪台服务器」分开：关闭时只收起 Sheet，保留服务端数据
+  // 与关闭动画；下一次从另一行打开时再替换 id。
+  const [trendOpen, setTrendOpen] = useState(false);
+  // 记录是哪一行「更多操作」按钮打开的，关闭后把焦点显式还给它。
+  const trendReturnFocus = useRef<HTMLElement | null>(null);
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
   const [country, setCountry] = useState("");
@@ -1374,11 +1379,19 @@ export default function ServersPage() {
             <TooltipTrigger asChild>
               <DropdownMenuTrigger asChild>
                 <Button
+                  data-slot="server-trend-trigger"
+                  data-server-id={server.id}
                   variant="ghost"
                   size="icon-sm"
                   aria-label={t("servers.agentUpgrade.actionsAria", {
                     name: server.name,
                   })}
+                  onPointerDown={(event) => {
+                    trendReturnFocus.current = event.currentTarget;
+                  }}
+                  onClick={(event) => {
+                    trendReturnFocus.current = event.currentTarget;
+                  }}
                 >
                   <MoreHorizontalIcon className="icon-md" />
                 </Button>
@@ -1389,7 +1402,10 @@ export default function ServersPage() {
           <DropdownMenuContent align="end" className="w-52">
             <DropdownMenuItem
               data-slot="server-trend-open"
-              onSelect={() => setTrendServerId(server.id)}
+              onSelect={() => {
+                setTrendServerId(server.id);
+                setTrendOpen(true);
+              }}
             >
               <TrendingUpIcon className="icon-sm" />
               {t("servers.trend.action")}
@@ -2444,11 +2460,11 @@ export default function ServersPage() {
 
       {trendServer ? (
         <ServerTrendSheet
-          open
+          open={trendOpen}
           server={trendServer}
-          onOpenChange={(open) => {
-            if (!open) setTrendServerId(null);
-          }}
+          returnFocus={trendReturnFocus.current}
+          onOpenChange={setTrendOpen}
+          onClosed={() => setTrendServerId(null)}
         />
       ) : null}
 

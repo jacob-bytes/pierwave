@@ -1,6 +1,6 @@
 import type { PublicMetrics24h } from "./api.ts";
+import { countAxis } from "./chartAxis.ts";
 import {
-  latencyAxis,
   latencyGeometry,
   latencyTickIndices,
   type LatencyGeometry,
@@ -195,7 +195,7 @@ export function resourceTrendData(
     const conn = rawArray(metrics?.conn_count);
     const process = rawArray(metrics?.process_count);
     const peak = maxAcross([...conn, ...process]);
-    const axis = latencyAxis(peak);
+    const axis = countAxis(peak);
     const lines = [
       resourceLine("conn", conn, axis.top),
       resourceLine("process", process, axis.top),

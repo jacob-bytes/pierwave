@@ -136,12 +136,17 @@ test("内存 / 硬盘百分比逐桶计算，总量为 0 或缺失时该点断�
   assert.equal(lastBytePair(times, [1], [null]), null);
 });
 
-test("摘要：当前取最后一个有效点，0 参与均值与峰值", () => {
+test("摘要：当前严格取最后一个桶，最后是缺口时显示 —", () => {
   const stats = seriesStats([10, null, 30, 0]);
   assert.equal(stats.current, 0);
   assert.equal(stats.peak, 30);
   assert.equal(stats.samples, 3);
   assert.equal(stats.mean, 40 / 3);
+
+  // 公开端与管理端同一口径：不拿更早的有效读数冒充「当前」。
+  assert.equal(seriesStats([10, 20, null]).current, null);
+  assert.equal(seriesStats([10, 20, null]).peak, 20);
+  assert.equal(seriesStats([]).current, null);
 
   assert.deepEqual(seriesStats([null, null]), {
     current: null,
@@ -388,6 +393,51 @@ test("连接 tab：连接数 + 进程数两条线，图例可区分", () => {
   );
 });
 
+test("主序列全 null、次序列有数据时仍画次序列，不整 tab 空态", () => {
+  const network = buildTrendPanel(
+    metrics({
+      rx_bps: [null, null, null, null, null],
+      tx_bps: [10, 20, 30, 40, 50],
+    }),
+    "network",
+  );
+  assert.equal(network.empty, false);
+  assert.equal(network.charts[0].lines[0].values.every((value) => value === null), true);
+  assert.equal(network.charts[0].lines[1].values.at(-1), 50);
+  assert.equal(network.charts[0].lines[1].values.filter((value) => value !== null).length, 5);
+  assert.deepEqual(network.stats.map((stat) => stat.value), [null, 50, null, 50]);
+
+  const connections = buildTrendPanel(
+    metrics({
+      conn_count: [null, null, null, null, null],
+      process_count: [10, 20, 30, 40, 50],
+    }),
+    "connections",
+  );
+  assert.equal(connections.empty, false);
+  assert.equal(
+    connections.charts[0].lines[0].values.every((value) => value === null),
+    true,
+  );
+  assert.equal(connections.charts[0].lines[1].values.at(-1), 50);
+  assert.deepEqual(
+    connections.stats.map((stat) => stat.value),
+    [null, 50, null, 50],
+  );
+
+  const cpu = buildTrendPanel(
+    metrics({
+      cpu_percent: [null, null, null, null, null],
+      load1: [1, 2, 3, 4, 5],
+    }),
+    "cpu",
+  );
+  assert.equal(cpu.empty, false);
+  assert.equal(cpu.charts[0].lines[0].values.every((value) => value === null), true);
+  assert.equal(cpu.charts[1].lines[0].values.at(-1), 5);
+  assert.deepEqual(cpu.stats.map((stat) => stat.value), [null, null, null]);
+});
+
 test("空数据空态；全 0 不是空数据", () => {
   const empty = buildTrendPanel(
     metrics({
@@ -483,4 +533,40 @@ test("中英词典都有趋势文案与五个 range 标签", () => {
   for (const key of Object.keys(zh.servers.trend.stats)) {
     assert.ok(en.servers.trend.stats[key], `en 缺 stats.${key}`);
   }
+});
+
+/* ------------------------------------------------------------------ */
+/* 抽屉焦点与加载骨架                                                  */
+/* ------------------------------------------------------------------ */
+
+test("趋势抽屉：打开聚焦容器，关闭显式归还触发按钮，保留关闭动画", () => {
+  const sheet = read("../components/servers/ServerTrendSheet.tsx");
+  const servers = read("../pages/Servers.tsx");
+
+  assert.match(sheet, /onOpenAutoFocus/);
+  assert.match(sheet, /event\.preventDefault\(\)/);
+  assert.match(sheet, /drawerRef\.current\?\.focus\(/);
+  assert.match(sheet, /tabIndex=\{-1\}/);
+  assert.match(sheet, /onCloseAutoFocus/);
+  assert.match(sheet, /returnFocus/);
+  assert.match(sheet, /pickConnectedFocusTarget/);
+  assert.doesNotMatch(sheet, /autoFocus/);
+  // 关闭时不能由页面立即卸载：open 状态单独控制，focus 归还发生在关闭动画之后。
+  assert.match(servers, /const \[trendOpen, setTrendOpen\]/);
+  assert.match(servers, /<ServerTrendSheet[\s\S]{0,140}open=\{trendOpen\}/);
+  assert.match(servers, /data-slot="server-trend-trigger"/);
+  assert.match(servers, /setTrendOpen\(true\)/);
+  assert.doesNotMatch(servers, /if \(!open\) setTrendServerId\(null\)/);
+});
+
+test("加载骨架按当前 tab 铺统计与图表，CPU tab 含负载小图", () => {
+  const sheet = read("../components/servers/ServerTrendSheet.tsx");
+  assert.match(sheet, /<TrendLoading tab=\{tab\} \/>/);
+  assert.match(sheet, /function TrendLoading\(\{ tab \}/);
+  assert.match(sheet, /stats\.length === 4 \? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"/);
+  assert.match(sheet, /tab === "cpu"/);
+  assert.match(sheet, /h-\[72px\] sm:h-\[84px\]/);
+  assert.match(sheet, /h-\[180px\] w-full sm:h-\[220px\]/);
+  // 时间轴也占位：网络 / 内存 / 硬盘主图、CPU 负载小图都有 x 轴。
+  assert.match(sheet, /data-slot="server-trend-loading-axis"/);
 });

@@ -45,6 +45,32 @@ export function niceStep(raw: number): number {
   return roundMagnitude(10 * magnitude);
 }
 
+export interface CountAxis {
+  /** 计数上界，整数且 ≥ 数据最大值。 */
+  top: number;
+  /** 中间刻度，整数且 ≥ 1。 */
+  mid: number;
+  /** 从下到上的 3 档整数刻度：0 / mid / top。 */
+  ticks: [number, number, number];
+}
+
+/**
+ * 连接数 / 进程数等计数轴：固定 3 档、整数刻度、步长至少 1。
+ *
+ * 计数没有「2.5 个连接」这种读数，所以不把计数交给延迟轴（延迟轴允许
+ * 0.5 / 1.5 的小数刻度）。上界取 `2 × ceil(max / 2)`：既覆盖数据，
+ * 又保证中点是整数；0 / 缺失时给一个 0–1–2 的可读基线。
+ */
+export function countAxis(max: number | null | undefined): CountAxis {
+  const value =
+    typeof max === "number" && Number.isFinite(max) && max > 0
+      ? Math.ceil(max)
+      : 0;
+  const mid = Math.max(1, Math.ceil(value / 2));
+  const top = mid * 2;
+  return { top, mid, ticks: [0, mid, top] };
+}
+
 export interface AxisScale {
   /** 坐标轴上界，一定 ≥ dataMax。 */
   max: number;

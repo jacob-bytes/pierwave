@@ -11,7 +11,10 @@
 // - 后端错误 code（settings.bool_invalid）在前端按当前语言展示；
 // - 详情页：四个 Tab（CPU / 内存 / 硬盘 / 连接）的数据映射、摘要、
 //   双线图例、null 缺口断开、0 仍是有效读数、空数组空态与无假线；
-// - metrics_24h 为 null 时整张卡不渲染，页面保持原样；
+// - 切 tab 时资源卡 top / height、运行环境、费用 y 不变；footer 无大空洞；
+// - 390 Tab 条铺满卡片宽度（中英双语）；计数轴整数；连接 process-only；
+// - 全 null 空态隐藏三枚 summary 占位；
+// - metrics_24h 为 null 时整张卡不渲染，页面保持原样（旧两栏布局不回退）；
 // - 1440 / 390、亮 / 暗无横向溢出，390 卡片顺序
 //   可用率 → 延迟趋势 → 资源趋势 → 运行环境 → 费用。
 //
@@ -179,10 +182,26 @@ const EMPTY_METRICS = {
   disk_total: [],
 };
 
+/** 连接全 null、进程有数据：主序列缺口不能把整个连接 tab 判成空态。 */
+const PROCESS_ONLY_METRICS = {
+  ...DATA_METRICS,
+  conn_count: TIMES.map(() => null),
+  process_count: arrayOf((index) => 120 + (index % 9)),
+};
+
+/** 连接 / 进程只有个位数：计数轴仍必须是整数刻度（不能 2.5 / 1.3）。 */
+const LOW_COUNT_METRICS = {
+  ...DATA_METRICS,
+  conn_count: TIMES.map((_, index) => (index % 3) + 1),
+  process_count: TIMES.map((_, index) => (index % 2) + 1),
+};
+
 const SCENARIOS = {
   data: DATA_METRICS,
   partial: PARTIAL_METRICS,
   empty: EMPTY_METRICS,
+  processOnly: PROCESS_ONLY_METRICS,
+  lowCount: LOW_COUNT_METRICS,
   none: null,
 };
 
@@ -915,13 +934,14 @@ for (const run of SETTINGS_RUNS) {
 /* 详情页：资源趋势                                                    */
 /* ------------------------------------------------------------------ */
 
-async function openDetail({ scenario, width, height, theme }) {
+async function openDetail({ scenario, width, height, theme, locale = "zh-CN" }) {
   const metrics = SCENARIOS[scenario];
   const { context, page, consoleErrors } = await openPage({
     path: `/status/${SERVER.id}`,
     width,
     height,
     theme,
+    locale,
     routeHandler: (route) => handleStatusApi(route, metrics),
   });
   await page.waitForSelector('[data-slot="detail-overview"]', { timeout: 30_000 });
@@ -1001,6 +1021,10 @@ async function measureDetail(page) {
     const xLabels = [...(xAxis?.children ?? [])].map((child) =>
       child.textContent?.trim(),
     );
+    const tabList = card?.querySelector('[data-slot="tabs-list"]');
+    const tabWidths = [
+      ...(tabList?.querySelectorAll('[data-slot="tabs-trigger"]') ?? []),
+    ].map((tab) => Number(tab.getBoundingClientRect().width.toFixed(2)));
     return {
       present: card !== null,
       title: card?.querySelector("h2")?.textContent?.trim() ?? null,
@@ -1026,6 +1050,21 @@ async function measureDetail(page) {
         (tick) => tick.getAttribute("data-tick"),
       ),
       xLabels,
+      summaryCount:
+        card?.querySelectorAll('[data-slot="resource-stat"]').length ?? 0,
+      meta: card?.querySelector('[data-slot="resource-meta"]') !== null,
+      tabBar: tabList
+        ? {
+            width: Number(tabList.getBoundingClientRect().width.toFixed(2)),
+            clientWidth: tabList.clientWidth,
+            scrollWidth: tabList.scrollWidth,
+            tabWidths,
+            tabTotal: Number(
+              tabWidths.reduce((sum, width) => sum + width, 0).toFixed(2),
+            ),
+          }
+        : null,
+      runtimeFooter: rect('[data-slot="runtime-foot"]'),
       layout: {
         scrollWidth: document.documentElement.scrollWidth,
         clientWidth: document.documentElement.clientWidth,
@@ -1121,8 +1160,10 @@ for (const run of DETAIL_RUNS) {
       JSON.stringify(layout),
     );
 
+    const tabLayouts = [];
     // CPU
     const cpu = await measureDetail(page);
+    tabLayouts.push({ tab: "cpu", cards: cpu.cards, footer: cpu.runtimeFooter });
     report.metrics[`data-${run.label}-cpu`] = cpu;
     check(
       `${run.label}: 资源趋势卡标题 / 固定 24h 范围`,
@@ -1163,6 +1204,7 @@ for (const run of DETAIL_RUNS) {
     // 内存
     await selectTab(page, "memory");
     const memory = await measureDetail(page);
+    tabLayouts.push({ tab: "memory", cards: memory.cards, footer: memory.runtimeFooter });
     report.metrics[`data-${run.label}-memory`] = memory;
     assertPercentTab(
       `${run.label} 内存`,
@@ -1179,10 +1221,12 @@ for (const run of DETAIL_RUNS) {
       JSON.stringify(memory.stats.current),
     );
     await shotElement(card, `data-${run.label}-memory-card`);
+    await shot(page, `data-${run.label}-memory-page`);
 
     // 硬盘
     await selectTab(page, "disk");
     const disk = await measureDetail(page);
+    tabLayouts.push({ tab: "disk", cards: disk.cards, footer: disk.runtimeFooter });
     report.metrics[`data-${run.label}-disk`] = disk;
     assertPercentTab(
       `${run.label} 硬盘`,
@@ -1199,10 +1243,12 @@ for (const run of DETAIL_RUNS) {
       JSON.stringify(disk.stats.current),
     );
     await shotElement(card, `data-${run.label}-disk-card`);
+    await shot(page, `data-${run.label}-disk-page`);
 
     // 连接
     await selectTab(page, "conn");
     const conn = await measureDetail(page);
+    tabLayouts.push({ tab: "conn", cards: conn.cards, footer: conn.runtimeFooter });
     report.metrics[`data-${run.label}-conn`] = conn;
     check(
       `${run.label}: 连接 Tab 是双线（连接 + 进程）`,
@@ -1232,6 +1278,67 @@ for (const run of DETAIL_RUNS) {
       JSON.stringify(conn.legend[0]),
     );
     await shotElement(card, `data-${run.label}-conn-card`);
+    await shot(page, `data-${run.label}-conn-page`);
+
+    // 切 tab 时资源卡高度稳定：运行环境与费用卡不能被拉高 / 缩短 / 上下跳。
+    const base = tabLayouts[0];
+    const near = (a, b) => Math.abs(a - b) <= 1;
+    const stability = tabLayouts.map((item) => ({
+      tab: item.tab,
+      resourceTop: item.cards.resource.top,
+      resourceHeight: item.cards.resource.height,
+      runtimeTop: item.cards.runtime.top,
+      runtimeHeight: item.cards.runtime.height,
+      billingTop: item.cards.billing.top,
+      footerGap:
+        item.cards.runtime && item.footer
+          ? Number((item.cards.runtime.bottom - item.footer.bottom).toFixed(2))
+          : null,
+    }));
+    report.metrics[`data-${run.label}-stability`] = stability;
+    check(
+      `${run.label}: 资源卡 top / height 跨 tab 不变`,
+      tabLayouts.every(
+        (item) =>
+          near(item.cards.resource.top, base.cards.resource.top) &&
+          near(item.cards.resource.height, base.cards.resource.height),
+      ),
+      JSON.stringify(stability),
+    );
+    check(
+      `${run.label}: 运行环境卡 top / height 跨 tab 不变`,
+      tabLayouts.every(
+        (item) =>
+          near(item.cards.runtime.top, base.cards.runtime.top) &&
+          near(item.cards.runtime.height, base.cards.runtime.height),
+      ),
+      JSON.stringify(stability),
+    );
+    check(
+      `${run.label}: 费用卡 y 跨 tab 不变`,
+      tabLayouts.every((item) =>
+        near(item.cards.billing.top, base.cards.billing.top),
+      ),
+      JSON.stringify(stability),
+    );
+    check(
+      `${run.label}: 运行环境 footer 不出现大空洞（只保留卡片内边距）`,
+      tabLayouts.every((item) => {
+        const gap = item.cards.runtime.bottom - item.footer.bottom;
+        return gap >= 0 && gap <= (run.width === 390 ? 20 : 24);
+      }),
+      JSON.stringify(stability),
+    );
+    if (run.width === 390) {
+      check(
+        `${run.label}: 390 Tab 条铺满卡片宽度`,
+        conn.tabBar !== null &&
+          conn.tabBar.scrollWidth <= conn.tabBar.clientWidth + 1 &&
+          conn.tabBar.tabTotal >= conn.tabBar.clientWidth - 10 &&
+          conn.tabBar.tabWidths.every((width) => width >= 60),
+        JSON.stringify(conn.tabBar),
+      );
+    }
 
     // 布局顺序
     const cards = conn.cards;
@@ -1309,9 +1416,13 @@ for (const run of [
       `${run.label}: 内存全 null 显示空态且没有折线 / 面积`,
       memory.empty === zh.publicStatus.detail.resourceEmpty &&
         memory.lines.length === 0 &&
-        memory.areas === 0 &&
-        memory.stats.current?.empty === "true",
+        memory.areas === 0,
       JSON.stringify({ empty: memory.empty, lines: memory.lines.length, areas: memory.areas }),
+    );
+    check(
+      `${run.label}: 全 null 空态隐藏三枚 summary 占位`,
+      memory.summaryCount === 0 && Object.keys(memory.stats).length === 0,
+      JSON.stringify({ summaryCount: memory.summaryCount, stats: memory.stats }),
     );
     await shotElement(card, `${run.label}-memory-empty`);
 
@@ -1370,9 +1481,13 @@ for (const run of [
       cpu.empty === zh.publicStatus.detail.resourceEmpty &&
         cpu.lines.length === 0 &&
         cpu.areas === 0 &&
-        cpu.xLabels.length === 0 &&
-        cpu.stats.current?.empty === "true",
+        cpu.xLabels.length === 0,
       JSON.stringify({ empty: cpu.empty, lines: cpu.lines.length, x: cpu.xLabels }),
+    );
+    check(
+      `${run.label}: 空数组空态隐藏三枚 summary 占位`,
+      cpu.summaryCount === 0 && Object.keys(cpu.stats).length === 0,
+      JSON.stringify({ summaryCount: cpu.summaryCount, stats: cpu.stats }),
     );
     check(
       `${run.label}: 无横向溢出`,
@@ -1411,6 +1526,18 @@ for (const run of [
         (await page.locator('[data-slot="detail-resource-trend"]').count()) === 0,
       JSON.stringify({ present: data.present, resource: data.cards.resource }),
     );
+    if (run.width === 1440) {
+      const runtime = data.cards.runtime;
+      const billing = data.cards.billing;
+      check(
+        `${run.label}: 无资源趋势卡时运行环境与费用仍同排等高（旧布局不回退）`,
+        runtime !== null &&
+          billing !== null &&
+          Math.abs(runtime.top - billing.top) <= 1 &&
+          Math.abs(runtime.height - billing.height) <= 1,
+        JSON.stringify({ runtime, billing }),
+      );
+    }
     check(
       `${run.label}: 无横向溢出`,
       overflowOk(data.layout, run.width),
@@ -1427,7 +1554,141 @@ for (const run of [
   }
 }
 
-await browser.close();
+/* 390 英文：更长的 tab 文案也必须铺满且不横向溢出。 */
+{
+  const { context, page, consoleErrors } = await openDetail({
+    scenario: "data",
+    width: 390,
+    height: 844,
+    theme: "light",
+    locale: "en",
+  });
+  try {
+    const card = page.locator('[data-slot="detail-resource-trend"]');
+    await card.scrollIntoViewIfNeeded();
+    await selectTab(page, "conn");
+    const conn = await measureDetail(page);
+    report.metrics["data-390-light-en-conn"] = conn;
+    check(
+      "data-390-light-en: 英文 Tab 条铺满且无横向溢出",
+      conn.tabBar !== null &&
+        conn.tabBar.scrollWidth <= conn.tabBar.clientWidth + 1 &&
+        conn.tabBar.tabTotal >= conn.tabBar.clientWidth - 10,
+      JSON.stringify(conn.tabBar),
+    );
+    check(
+      "data-390-light-en: 页面无横向溢出",
+      overflowOk(conn.layout, 390),
+      JSON.stringify(conn.layout),
+    );
+    await shotElement(card, "data-390-light-en-conn-card");
+    check(
+      "data-390-light-en: 无控制台 / 页面异常",
+      consoleErrors.length === 0,
+      consoleErrors.join(" | "),
+    );
+  } finally {
+    await context.close();
+  }
+}
+
+/* 连接主序列全 null、进程有数据：不能整 tab 空态，进程线要画出来。 */
+for (const run of [
+  { width: 1440, height: 1000, theme: "dark", label: "process-only-1440-dark" },
+  { width: 390, height: 844, theme: "light", label: "process-only-390-light" },
+]) {
+  const { context, page, consoleErrors } = await openDetail({
+    scenario: "processOnly",
+    width: run.width,
+    height: run.height,
+    theme: run.theme,
+  });
+  try {
+    const card = page.locator('[data-slot="detail-resource-trend"]');
+    await card.scrollIntoViewIfNeeded();
+    await selectTab(page, "conn");
+    const conn = await measureDetail(page);
+    report.metrics[`${run.label}-conn`] = conn;
+    check(
+      `${run.label}: 连接全 null 时仍画进程线，不进入空态`,
+      conn.empty === null &&
+        conn.plot?.seriesCount === "2" &&
+        conn.lines.some(
+          (line) => line.series === "process" && Number(line.segments) > 0,
+        ) &&
+        !conn.lines.some((line) => line.series === "conn"),
+      JSON.stringify({ empty: conn.empty, lines: conn.lines.map((line) => line.series) }),
+    );
+    check(
+      `${run.label}: 图例连接为 —、进程有值`,
+      conn.legend.length === 2 &&
+        conn.legend[0]?.value === "—" &&
+        conn.legend[1]?.value !== "—",
+      JSON.stringify(conn.legend),
+    );
+    await shotElement(card, `${run.label}-conn-card`);
+    check(
+      `${run.label}: 无横向溢出`,
+      overflowOk(conn.layout, run.width),
+      JSON.stringify(conn.layout),
+    );
+    check(
+      `${run.label}: 无控制台 / 页面异常`,
+      consoleErrors.length === 0,
+      consoleErrors.join(" | "),
+    );
+  } finally {
+    await context.close();
+  }
+}
+
+/* 连接 / 进程只有个位数：计数轴必须整数，步长 ≥1。 */
+for (const run of [
+  { width: 1440, height: 1000, theme: "light", label: "low-count-1440-light" },
+  { width: 390, height: 844, theme: "dark", label: "low-count-390-dark" },
+]) {
+  const { context, page, consoleErrors } = await openDetail({
+    scenario: "lowCount",
+    width: run.width,
+    height: run.height,
+    theme: run.theme,
+  });
+  try {
+    const card = page.locator('[data-slot="detail-resource-trend"]');
+    await card.scrollIntoViewIfNeeded();
+    await selectTab(page, "conn");
+    const conn = await measureDetail(page);
+    report.metrics[`${run.label}-conn`] = conn;
+    const ticks = conn.yTicks.map(Number);
+    const ascending = [...ticks].sort((a, b) => a - b);
+    check(
+      `${run.label}: 连接计数轴全是整数且步长 ≥1`,
+      ticks.length === 3 &&
+        ticks.every((tick) => Number.isInteger(tick)) &&
+        ascending[1] >= 1 &&
+        ascending[2] > ascending[1],
+      JSON.stringify(conn.yTicks),
+    );
+    check(
+      `${run.label}: 计数轴刻度不出现 2.5 / 1.3 这类小数`,
+      ticks.every((tick) => !String(tick).includes(".")),
+      JSON.stringify(conn.yTicks),
+    );
+    await shotElement(card, `${run.label}-conn-card`);
+    check(
+      `${run.label}: 无横向溢出`,
+      overflowOk(conn.layout, run.width),
+      JSON.stringify(conn.layout),
+    );
+    check(
+      `${run.label}: 无控制台 / 页面异常`,
+      consoleErrors.length === 0,
+      consoleErrors.join(" | "),
+    );
+  } finally {
+    await context.close();
+  }
+}
 
 report.summary = {
   total: report.checks.length,
@@ -1436,6 +1697,12 @@ report.summary = {
   shots: report.shots.length,
 };
 writeFileSync(resolve(OUT, "report.json"), JSON.stringify(report, null, 2));
+
+// Playwright 在部分沙箱里 browser.close() 会挂住；报告已落盘，最多等 2 秒。
+await Promise.race([
+  browser.close().catch(() => {}),
+  new Promise((resolvePromise) => setTimeout(resolvePromise, 2_000)),
+]);
 
 console.log(
   `checks: ${report.summary.passed}/${report.summary.total} passed, ${report.summary.failed} failed`,

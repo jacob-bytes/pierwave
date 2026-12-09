@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   byteAxisScale,
+  countAxis,
   formatByteAxisTick,
   niceStep,
   timeAxisTicks,
@@ -148,4 +149,24 @@ test("timeAxisTicks: 只有一个点或非法窗口时不画刻度", () => {
   assert.deepEqual(timeAxisTicks(start, start), []);
   assert.deepEqual(timeAxisTicks(Number.NaN, start), []);
   assert.deepEqual(timeAxisTicks(start, start - 10), []);
+});
+
+test("countAxis: 计数轴取整、步长 ≥1，上界覆盖数据", () => {
+  for (const max of [null, undefined, 0, 1, 2, 3, 4, 5, 7, 11, 184]) {
+    const axis = countAxis(max);
+    assert.equal(axis.ticks.length, 3);
+    assert.equal(axis.ticks[0], 0);
+    assert.equal(axis.mid, axis.ticks[1]);
+    assert.equal(axis.top, axis.ticks[2]);
+    assert.equal(Number.isInteger(axis.top), true, `top ${axis.top}`);
+    assert.equal(Number.isInteger(axis.mid), true, `mid ${axis.mid}`);
+    assert.ok(axis.mid >= 1, `step ${axis.mid}`);
+    assert.ok(axis.top >= (max ?? 0), `${axis.top} < ${max}`);
+  }
+
+  assert.deepEqual(countAxis(1), { top: 2, mid: 1, ticks: [0, 1, 2] });
+  assert.deepEqual(countAxis(3), { top: 4, mid: 2, ticks: [0, 2, 4] });
+  assert.deepEqual(countAxis(5), { top: 6, mid: 3, ticks: [0, 3, 6] });
+  assert.deepEqual(countAxis(7), { top: 8, mid: 4, ticks: [0, 4, 8] });
+  assert.deepEqual(countAxis(null), { top: 2, mid: 1, ticks: [0, 1, 2] });
 });

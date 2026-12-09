@@ -28,7 +28,7 @@ import { cn } from "@/lib/utils";
  */
 
 const CARD_CLASS =
-  "h-full min-w-0 gap-0 rounded-xl p-4 [--card-spacing:--spacing(4)] sm:p-5";
+  "min-w-0 gap-0 rounded-xl p-4 [--card-spacing:--spacing(4)] sm:p-5";
 const PLOT_HEIGHT_CLASS = "min-h-[112px] max-sm:min-h-[88px]";
 
 const TAB_LABEL_KEYS: Record<ResourceTabKey, string> = {
@@ -119,10 +119,7 @@ function PercentSummary({ data }: { data: ResourceTrendData }) {
     : null;
 
   return (
-    <div
-      data-slot="resource-summary"
-      className="mt-2.5 grid grid-cols-3 border-t border-border pt-2.5"
-    >
+    <div data-slot="resource-summary" className="grid grid-cols-3">
       <Stat
         name="current"
         label={t("publicStatus.detail.resourceCurrent")}
@@ -150,7 +147,7 @@ function ResourceLegend({ data }: { data: ResourceTrendData }) {
   return (
     <div
       data-slot="resource-legend"
-      className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border pt-2 text-xs"
+      className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs"
     >
       {data.lines.map((line) => (
         <span
@@ -401,14 +398,47 @@ function ResourcePanel({
       data-tab={tab}
       className="flex min-h-0 flex-1 flex-col"
     >
-      {tab === "conn" ? null : <PercentSummary data={data} />}
+      {/*
+       * 摘要 / 图例共用一条固定高度的槽位：CPU→内存→硬盘切换时摘要内容
+       * 不变，连接 tab 的图例也用同一高度占位。这样资源卡的高度不随 tab
+       * 变化，右栏行高、下方运行环境与费用卡的位置都不会跳。
+       * 全 null 空态只保留空态本身，不渲染三枚「—」摘要占位。
+       */}
+      <div
+        data-slot="resource-meta"
+        data-meta={tab === "conn" ? "legend" : "summary"}
+        className={cn(
+          "relative mt-2.5 border-t border-border pt-2.5",
+          !data.empty && "min-h-[76px]",
+        )}
+      >
+        {data.empty ? null : (
+          <>
+            {/*
+             * 连接 tab 让「三枚百分比摘要」留在原位但不可见：它只提供与
+             * CPU / 内存 / 硬盘完全一致的高度，连接图例叠放在同一块区域。
+             * 这样切 tab 时卡片高度精确不变，不是靠猜一个 min-height。
+             */}
+            <div
+              aria-hidden={tab === "conn" ? true : undefined}
+              className={tab === "conn" ? "invisible" : undefined}
+            >
+              <PercentSummary data={data} />
+            </div>
+            {tab === "conn" ? (
+              <div className="absolute inset-x-0 top-2.5">
+                <ResourceLegend data={data} />
+              </div>
+            ) : null}
+          </>
+        )}
+      </div>
       <ResourcePlot
         data={data}
         tab={tab}
         serverName={serverName}
         uid={uid}
       />
-      {tab === "conn" ? <ResourceLegend data={data} /> : null}
     </div>
   );
 }
@@ -431,7 +461,7 @@ export function ResourceTrendCard({
   return (
     <Card
       data-slot="detail-resource-trend"
-      className={cn(CARD_CLASS, "flex flex-col", className)}
+      className={cn(CARD_CLASS, "flex flex-col self-start", className)}
     >
       <div className="flex min-w-0 items-baseline justify-between gap-2">
         <h2 className="text-xs font-medium tracking-wide text-muted-foreground">
@@ -459,7 +489,7 @@ export function ResourceTrendCard({
               key={tab}
               value={tab}
               data-tab={tab}
-              className="text-xs sm:text-sm"
+              className="text-xs max-sm:flex-1! sm:text-sm"
             >
               {t(TAB_LABEL_KEYS[tab])}
             </TabsTrigger>

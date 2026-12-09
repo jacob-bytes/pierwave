@@ -15,6 +15,9 @@
  * - 390 全宽抽屉、无横向溢出；1440 抽屉宽度 ≥ 720px；
  * - 一次请求喂五个 tab：切 tab 不增加 metrics 请求；
  * - 请求 range 参数、null 缺口断开（data-points < total）、真实 0 的摘要显示；
+ * - 主序列全 null、次序列有数据（CPU load-only / 网络 tx-only / 连接 process-only）；
+ * - 打开焦点落在抽屉容器而不是 1h；Tab 焦点陷阱；Esc / X 关闭动画与焦点归还；
+ * - 加载骨架按当前 tab 铺统计 / 主图 / 负载小图 / 时间轴；
  * - 英文 390 亮色一张，确认文案双语。
  *
  * 截图落在 `web/screenshots/server-trend/`，断言报告在 `report.json`。
@@ -287,6 +290,43 @@ function emptyMetrics(range) {
   };
 }
 
+/**
+ * 主序列全 null、次序列有数据的场景：
+ * - CPU tab：只有 1 分钟负载；
+ * - 网络 tab：只有上传；
+ * - 连接 tab：只有进程数。
+ */
+function secondaryMetrics(range) {
+  const { points, step } = RANGE_POINTS[range];
+  const end = Math.floor(NOW / step) * step + step;
+  const start = end - points * step;
+  const t = Array.from({ length: points }, (_, index) => start + index * step);
+  const empty = () => t.map(() => null);
+  const load = t.map((_, index) =>
+    Number((0.4 + 0.5 * Math.abs(Math.sin(index / 8))).toFixed(2)),
+  );
+  const tx = t.map((_, index) =>
+    Math.round(60_000 + 40_000 * Math.abs(Math.cos(index / 7))),
+  );
+  const process = t.map((_, index) => 120 + (index % 9));
+  return {
+    start,
+    end,
+    step_secs: step,
+    t,
+    cpu_percent: empty(),
+    load1: load,
+    mem_used: empty(),
+    mem_total: empty(),
+    disk_used: empty(),
+    disk_total: empty(),
+    rx_bps: empty(),
+    tx_bps: tx,
+    conn_count: empty(),
+    process_count: process,
+  };
+}
+
 /* ------------------------------------------------------------------ */
 /* mock                                                               */
 /* ------------------------------------------------------------------ */
@@ -357,7 +397,11 @@ async function mockApi(page, options) {
       }
       return json(
         route,
-        scenario === "empty" ? emptyMetrics(range) : metricsFixture(range),
+        scenario === "empty"
+          ? emptyMetrics(range)
+          : scenario === "secondary"
+            ? secondaryMetrics(range)
+            : metricsFixture(range),
       );
     }
     return json(route, { items: [] });
@@ -476,6 +520,27 @@ async function measure(page) {
     }));
     const empty = document.querySelector('[data-slot="server-trend-empty"]');
     const loading = document.querySelector('[data-slot="server-trend-loading"]');
+    const loadingStats = document.querySelector(
+      '[data-slot="server-trend-loading-stats"]',
+    );
+    const loadingCharts = [
+      ...document.querySelectorAll('[data-slot="server-trend-loading-chart"]'),
+    ].map((element) => element.getAttribute("data-chart"));
+    const loadingAxes = document.querySelectorAll(
+      '[data-slot="server-trend-loading-axis"]',
+    ).length;
+    const paths = {};
+    for (const path of document.querySelectorAll(
+      '[data-slot="server-trend-chart"] path[data-series]',
+    )) {
+      const key = path.getAttribute("data-series");
+      paths[key] = (paths[key] ?? 0) + 1;
+    }
+    const sheetElement = document.querySelector('[data-slot="sheet-content"]');
+    const sheetStyle =
+      sheetElement === null
+        ? null
+        : window.getComputedStyle(sheetElement);
     const error = document.querySelector('[data-slot="list-error"]');
     const status = document.querySelector('[data-slot="server-trend-status"]');
     const samples = document.querySelector('[data-slot="server-trend-samples"]');
@@ -499,6 +564,13 @@ async function measure(page) {
       range: rangeButton?.getAttribute("data-range") ?? null,
       emptyText: empty?.textContent?.trim() ?? null,
       loading: loading !== null,
+      loadingTab: loading?.getAttribute("data-tab") ?? null,
+      loadingStats: loadingStats?.children.length ?? 0,
+      loadingCharts,
+      loadingAxes,
+      paths,
+      sheetState: sheetElement?.getAttribute("data-state") ?? null,
+      sheetAnimation: sheetStyle?.animationName ?? null,
       errorText: error?.textContent?.trim() ?? null,
       status: status?.getAttribute("data-status") ?? null,
       samplesText: samples?.textContent?.trim() ?? null,
@@ -872,8 +944,357 @@ for (const [width, height, theme] of [
 }
 
 /* ------------------------------------------------------------------ */
+/* 场景 6：主序列全 null、次序列有数据                                  */
+/* ------------------------------------------------------------------ */
 
-await browser.close();
+for (const [width, height, theme] of [
+  [1440, 1000, "dark"],
+  [390, 844, "light"],
+]) {
+  const { context, page, errors } = await newPage({
+    width,
+    height,
+    theme,
+    scenario: "secondary",
+  });
+  await openDrawer(page);
+  await page.waitForSelector('[data-slot="server-trend-panel"]', {
+    timeout: 15_000,
+  });
+  await page.waitForTimeout(150);
+
+  // CPU：主序列全 null，1 分钟负载仍有线；「当前」按最后桶显示 —。
+  const cpu = await measure(page);
+  const cpuLabel = `secondary-cpu-${width}-${theme}`;
+  await shot(page, cpuLabel);
+  report.metrics[cpuLabel] = cpu;
+  checkNoOverflow(cpuLabel, cpu);
+  check(
+    `${cpuLabel}: CPU 主线无数据但负载小图有线，不进入空态`,
+    cpu.loading === false &&
+      cpu.emptyText === null &&
+      cpu.charts.length === 2 &&
+      cpu.charts[0].validPoints === 0 &&
+      cpu.charts[1].validPoints > 0 &&
+      cpu.charts[1].segments > 0 &&
+      (cpu.paths.load ?? 0) > 0,
+    JSON.stringify({ charts: cpu.charts, paths: cpu.paths, empty: cpu.emptyText }),
+  );
+  check(
+    `${cpuLabel}: 最后桶 CPU 为缺口时当前是 —，不拿旧值补位`,
+    cpu.stats.find((stat) => stat.key === "current")?.text === "—",
+    JSON.stringify(cpu.stats),
+  );
+
+  // 网络：下载全 null，上传仍有线；当前 ↓ 是 —，当前 ↑ 是有效值。
+  await selectTab(page, "network");
+  const network = await measure(page);
+  const networkLabel = `secondary-network-${width}-${theme}`;
+  await shot(page, networkLabel);
+  report.metrics[networkLabel] = network;
+  checkNoOverflow(networkLabel, network);
+  check(
+    `${networkLabel}: 下载全空时仍画上传线`,
+    network.emptyText === null &&
+      network.charts.length === 1 &&
+      network.charts[0].segments > 0 &&
+      (network.paths.tx ?? 0) > 0 &&
+      (network.paths.rx ?? 0) === 0,
+    JSON.stringify({ charts: network.charts, paths: network.paths }),
+  );
+  check(
+    `${networkLabel}: 当前 ↓ 为 —、当前 ↑ 有值，采样数不是 0`,
+    network.stats.find((stat) => stat.key === "currentRx")?.text === "—" &&
+      network.stats.find((stat) => stat.key === "currentTx")?.text !== "—" &&
+      !(network.samplesText ?? "").startsWith("0 /"),
+    JSON.stringify({ stats: network.stats, samples: network.samplesText }),
+  );
+
+  // 连接：连接数全 null，进程数仍有线。
+  await selectTab(page, "connections");
+  const connections = await measure(page);
+  const connLabel = `secondary-conn-${width}-${theme}`;
+  await shot(page, connLabel);
+  report.metrics[connLabel] = connections;
+  checkNoOverflow(connLabel, connections);
+  check(
+    `${connLabel}: 连接全空时仍画进程线`,
+    connections.emptyText === null &&
+      connections.charts.length === 1 &&
+      connections.charts[0].segments > 0 &&
+      (connections.paths.process ?? 0) > 0 &&
+      (connections.paths.connections ?? 0) === 0,
+    JSON.stringify({
+      charts: connections.charts,
+      paths: connections.paths,
+    }),
+  );
+  check(
+    `${connLabel}: 当前连接为 —、当前进程有值，采样数不是 0`,
+    connections.stats.find((stat) => stat.key === "currentConn")?.text === "—" &&
+      connections.stats.find((stat) => stat.key === "currentProcess")?.text !==
+        "—" &&
+      !(connections.samplesText ?? "").startsWith("0 /"),
+    JSON.stringify({
+      stats: connections.stats,
+      samples: connections.samplesText,
+    }),
+  );
+  check(`${connLabel}: no runtime errors`, errors.length === 0, errors.join("\n"));
+  await context.close();
+}
+
+/* ------------------------------------------------------------------ */
+/* 场景 7：焦点：打开不落 1h、Tab 陷阱、Esc 关闭动画与焦点归还          */
+/* ------------------------------------------------------------------ */
+
+async function focusInfo(page) {
+  return page.evaluate(() => {
+    const active = document.activeElement;
+    const drawer = document.querySelector('[data-slot="server-trend-drawer"]');
+    const sheet = document.querySelector('[data-slot="sheet-content"]');
+    return {
+      slot: active?.getAttribute("data-slot") ?? null,
+      tag: active?.tagName ?? null,
+      range: active?.getAttribute("data-range") ?? null,
+      insideDrawer: drawer !== null && drawer.contains(active),
+      insideSheet: sheet !== null && sheet.contains(active),
+      drawerFocused: active === drawer,
+      triggerFocused:
+        active?.getAttribute("data-slot") === "server-trend-trigger",
+      sheetState: sheet?.getAttribute("data-state") ?? null,
+    };
+  });
+}
+
+for (const [width, height, theme] of [
+  [1440, 1000, "dark"],
+  [390, 844, "light"],
+]) {
+  const { context, page, errors } = await newPage({
+    width,
+    height,
+    theme,
+    scenario: "normal",
+  });
+  await openDrawer(page);
+  await page.waitForSelector('[data-slot="server-trend-panel"]', {
+    timeout: 15_000,
+  });
+  await page.waitForTimeout(150);
+
+  const opened = await focusInfo(page);
+  const openLabel = `focus-open-${width}-${theme}`;
+  await shot(page, openLabel);
+  report.metrics[openLabel] = opened;
+  check(
+    `${openLabel}: 打开时焦点在抽屉容器，不是 1h range 按钮`,
+    opened.drawerFocused === true &&
+      opened.insideDrawer === true &&
+      opened.range === null,
+    JSON.stringify(opened),
+  );
+
+  // 连按 Tab：焦点必须留在抽屉 / Sheet 内，没有逃到背后的页面。
+  let trapped = true;
+  const trail = [];
+  for (let index = 0; index < 12; index += 1) {
+    await page.keyboard.press("Tab");
+    const info = await focusInfo(page);
+    trail.push({ slot: info.slot, tag: info.tag, inside: info.insideSheet });
+    if (!info.insideSheet) trapped = false;
+  }
+  check(
+    `focus-trap-${width}-${theme}: Tab 焦点始终在 Sheet 内`,
+    trapped,
+    JSON.stringify(trail),
+  );
+
+  // Esc：组件不能同步卸载；关闭态仍在 DOM 里，动画结束才消失。
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(30);
+  const closing = await page.evaluate(() => {
+    const sheet = document.querySelector('[data-slot="sheet-content"]');
+    return {
+      alive: sheet !== null,
+      state: sheet?.getAttribute("data-state") ?? null,
+      animation:
+        sheet === null ? null : window.getComputedStyle(sheet).animationName,
+    };
+  });
+  const closeLabel = `focus-closing-${width}-${theme}`;
+  await shot(page, closeLabel);
+  report.metrics[closeLabel] = closing;
+  check(
+    `${closeLabel}: 关闭动画保留（Sheet 仍在 DOM 且有退出动画）`,
+    closing.alive === true &&
+      closing.state === "closed" &&
+      closing.animation !== null &&
+      closing.animation !== "none",
+    JSON.stringify(closing),
+  );
+
+  await page.waitForFunction(
+    () =>
+      document.activeElement?.getAttribute("data-slot") ===
+      "server-trend-trigger",
+    { timeout: 3_000 },
+  );
+  await page.waitForSelector('[data-slot="sheet-content"]', {
+    state: "detached",
+    timeout: 3_000,
+  });
+  const returned = await page.evaluate(() => {
+    const active = document.activeElement;
+    return {
+      slot: active?.getAttribute("data-slot") ?? null,
+      serverId: active?.getAttribute("data-server-id") ?? null,
+      sheetGone: document.querySelector('[data-slot="sheet-content"]') === null,
+    };
+  });
+  const returnLabel = `focus-return-${width}-${theme}`;
+  await shot(page, returnLabel);
+  report.metrics[returnLabel] = returned;
+  check(
+    `${returnLabel}: Esc 关闭后焦点回到触发按钮`,
+    returned.slot === "server-trend-trigger" && returned.sheetGone === true,
+    JSON.stringify(returned),
+  );
+
+  // X 与 Esc 走同一条 onCloseAutoFocus；再开一次，用关闭按钮验证。
+  await page.locator('[data-slot="server-trend-trigger"]').click();
+  await page.waitForSelector('[data-slot="server-trend-open"]');
+  await page.click('[data-slot="server-trend-open"]');
+  await page.waitForSelector('[data-slot="server-trend-drawer"]');
+  await page.waitForSelector('[data-slot="server-trend-panel"]', {
+    timeout: 15_000,
+  });
+  await page.waitForTimeout(150);
+  await page.click(
+    '[data-slot="sheet-content"] [data-slot="sheet-close"]',
+  );
+  await page.waitForFunction(
+    () =>
+      document.activeElement?.getAttribute("data-slot") ===
+      "server-trend-trigger",
+    { timeout: 3_000 },
+  );
+  const xReturned = await page.evaluate(() => ({
+    slot: document.activeElement?.getAttribute("data-slot") ?? null,
+    sheetGone: document.querySelector('[data-slot="sheet-content"]') === null,
+  }));
+  const xLabel = `focus-return-x-${width}-${theme}`;
+  await shot(page, xLabel);
+  report.metrics[xLabel] = xReturned;
+  check(
+    `${xLabel}: X 关闭后焦点回到触发按钮`,
+    xReturned.slot === "server-trend-trigger" && xReturned.sheetGone === true,
+    JSON.stringify(xReturned),
+  );
+
+  check(
+    `focus-${width}-${theme}: no runtime errors`,
+    errors.length === 0,
+    errors.join("\n"),
+  );
+  await context.close();
+}
+
+/* ------------------------------------------------------------------ */
+/* 场景 8：加载骨架按当前 tab 换高度（CPU 含负载小图）                  */
+/* ------------------------------------------------------------------ */
+
+{
+  const { context, page, errors } = await newPage({
+    width: 1440,
+    height: 1000,
+    theme: "dark",
+    scenario: "loading",
+  });
+  await openDrawer(page);
+  await page.waitForSelector('[data-slot="server-trend-loading"]', {
+    timeout: 10_000,
+  });
+  // 等抽屉入场动画（200ms）结束，截图里才是完整的不透明面板。
+  await page.waitForTimeout(300);
+  const cpu = await measure(page);
+  const cpuLabel = "loading-tab-cpu-1440-dark";
+  await shot(page, cpuLabel);
+  report.metrics[cpuLabel] = cpu;
+  checkNoOverflow(cpuLabel, cpu);
+  check(
+    `${cpuLabel}: CPU 加载骨架 3 个统计 + 主图 + 负载小图`,
+    cpu.loadingTab === "cpu" &&
+      cpu.loadingStats === 3 &&
+      JSON.stringify(cpu.loadingCharts) === JSON.stringify(["main", "load"]) &&
+      cpu.loadingAxes === 1,
+    JSON.stringify({
+      tab: cpu.loadingTab,
+      stats: cpu.loadingStats,
+      charts: cpu.loadingCharts,
+    }),
+  );
+
+  await page.click('[data-slot="tabs-trigger"][data-tab="network"]');
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('[data-slot="server-trend-loading"]')
+        ?.getAttribute("data-tab") === "network",
+    { timeout: 10_000 },
+  );
+  const network = await measure(page);
+  const networkLabel = "loading-tab-network-1440-dark";
+  await shot(page, networkLabel);
+  report.metrics[networkLabel] = network;
+  checkNoOverflow(networkLabel, network);
+  check(
+    `${networkLabel}: 网络加载骨架 4 个统计 + 单张主图`,
+    network.loadingTab === "network" &&
+      network.loadingStats === 4 &&
+      JSON.stringify(network.loadingCharts) === JSON.stringify(["main"]) &&
+      network.loadingAxes === 1,
+    JSON.stringify({
+      tab: network.loadingTab,
+      stats: network.loadingStats,
+      charts: network.loadingCharts,
+    }),
+  );
+
+  await page.click('[data-slot="tabs-trigger"][data-tab="memory"]');
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('[data-slot="server-trend-loading"]')
+        ?.getAttribute("data-tab") === "memory",
+    { timeout: 10_000 },
+  );
+  const memory = await measure(page);
+  const memoryLabel = "loading-tab-memory-1440-dark";
+  await shot(page, memoryLabel);
+  report.metrics[memoryLabel] = memory;
+  check(
+    `${memoryLabel}: 内存加载骨架 3 个统计 + 单张主图`,
+    memory.loadingTab === "memory" &&
+      memory.loadingStats === 3 &&
+      JSON.stringify(memory.loadingCharts) === JSON.stringify(["main"]) &&
+      memory.loadingAxes === 1,
+    JSON.stringify({
+      tab: memory.loadingTab,
+      stats: memory.loadingStats,
+      charts: memory.loadingCharts,
+    }),
+  );
+  check(
+    "loading-tab: no runtime errors",
+    errors.length === 0,
+    errors.join("\n"),
+  );
+  await context.close();
+}
+
+/* ------------------------------------------------------------------ */
+
 server.close();
 
 report.summary = {
@@ -886,15 +1307,22 @@ writeFileSync(
   `${JSON.stringify(report, null, 2)}\n`,
 );
 
+// Playwright 在部分沙箱里 browser.close() 会挂住；报告已落盘，最多等 2 秒。
+await Promise.race([
+  browser.close().catch(() => {}),
+  new Promise((resolvePromise) => setTimeout(resolvePromise, 2_000)),
+]);
+
 if (report.failures?.length) {
   console.error(JSON.stringify(report.failures, null, 2));
   console.error(
     `✖ ${report.failures.length} checks failed / ${report.checks.length}`,
   );
-  process.exitCode = 1;
+  process.exit(1);
 } else {
   console.log(
     `✓ ${report.screenshots.length} screenshots, ${report.checks.length} checks passed`,
   );
   console.log(`  screenshots: ${path.relative(ROOT, OUT)}`);
+  process.exit(0);
 }

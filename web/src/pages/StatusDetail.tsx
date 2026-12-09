@@ -119,7 +119,7 @@ const METRIC_VALUE_CLASS = "tnum text-[20px] leading-none font-semibold sm:text-
 const SECONDARY_VALUE_CLASS = "tnum text-base leading-none font-semibold sm:text-[18px]";
 const UNIT_CLASS = "text-xs font-normal text-muted-foreground";
 const CARD_CLASS =
-  "h-full min-w-0 gap-0 rounded-xl p-4 [--card-spacing:--spacing(4)] sm:p-5";
+  "min-w-0 gap-0 rounded-xl p-4 [--card-spacing:--spacing(4)] sm:p-5";
 
 function SectionTitle({ children }: { children: ReactNode }) {
   return (
@@ -355,7 +355,7 @@ function OverviewCard({
   return (
     <Card
       data-slot="detail-overview"
-      className={cn(CARD_CLASS, "flex flex-col", className)}
+      className={cn(CARD_CLASS, "flex h-full flex-col", className)}
     >
       <OverviewHeader server={server} generatedAt={generatedAt} />
       <KeyNumbers server={server} />
@@ -1064,7 +1064,7 @@ function BillingTrafficCard({
   return (
     <Card
       data-slot="detail-billing"
-      className={cn(CARD_CLASS, "flex flex-col", className)}
+      className={cn(CARD_CLASS, "flex h-full flex-col", className)}
     >
       <SectionTitle>{t("publicStatus.detail.billingTraffic")}</SectionTitle>
 
@@ -1264,8 +1264,8 @@ function DetailContent({
           server={server}
           className={
             hasResources
-              ? "order-4 lg:col-start-1 lg:row-start-2"
-              : "order-3 lg:col-start-1 lg:row-start-2"
+              ? "order-4 lg:col-start-1 lg:row-start-2 self-start"
+              : "order-3 lg:col-start-1 lg:row-start-2 h-full"
           }
         />
         <BillingTrafficCard

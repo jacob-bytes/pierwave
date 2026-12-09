@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { TrendingUpIcon } from "lucide-react";
 import {
   ListError,
@@ -39,6 +39,7 @@ import {
   type TrendStatKey,
   type TrendTab,
 } from "@/lib/serverTrend";
+import { pickConnectedFocusTarget } from "@/lib/focusReturn";
 import { useServerMetrics } from "@/lib/queries";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -472,25 +473,61 @@ function TrendPanelView({
   );
 }
 
-function TrendLoading() {
+function TrendLoading({ tab }: { tab: TrendTab }) {
   const { t } = useI18n();
+  const fourStats = tab === "network" || tab === "connections";
+  const twoCharts = tab === "cpu";
+  const hasFoot = tab === "memory" || tab === "disk";
+
   return (
     <div
       data-slot="server-trend-loading"
+      data-tab={tab}
       role="status"
       aria-busy="true"
       aria-label={t("servers.trend.loading")}
       className="space-y-4"
     >
-      <div className="grid grid-cols-3 gap-4">
-        {[0, 1, 2].map((index) => (
+      <div
+        data-slot="server-trend-loading-stats"
+        className={cn(
+          "grid gap-4",
+          fourStats ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3",
+        )}
+      >
+        {Array.from({ length: fourStats ? 4 : 3 }, (_, index) => (
           <div key={index} className="space-y-2">
             <Skeleton className="h-2.5 w-10" />
             <Skeleton className="h-5 w-16" />
           </div>
         ))}
       </div>
-      <Skeleton className="h-[180px] w-full sm:h-[220px]" />
+
+      {/* 主图：图例行 + 绘图区 +（非 CPU tab 的）时间轴，和真实 TrendChart 同高。 */}
+      <div data-slot="server-trend-loading-chart" data-chart="main">
+        <Skeleton className="h-3 w-40" />
+        <Skeleton className="mt-1.5 h-[180px] w-full sm:h-[220px]" />
+        {twoCharts ? null : (
+          <Skeleton
+            data-slot="server-trend-loading-axis"
+            className="mt-1.5 ml-11 h-3 w-2/3"
+          />
+        )}
+      </div>
+
+      {/* CPU tab 的第二张 1 分钟负载小图，不能只留一张主图的高度。 */}
+      {twoCharts ? (
+        <div data-slot="server-trend-loading-chart" data-chart="load">
+          <Skeleton className="h-3 w-36" />
+          <Skeleton className="mt-1.5 h-[72px] w-full sm:h-[84px]" />
+          <Skeleton
+            data-slot="server-trend-loading-axis"
+            className="mt-1.5 ml-11 h-3 w-2/3"
+          />
+        </div>
+      ) : null}
+
+      {hasFoot ? <Skeleton className="h-3 w-40" /> : null}
     </div>
   );
 }
@@ -505,14 +542,21 @@ export function ServerTrendSheet({
   server,
   open,
   onOpenChange,
+  returnFocus,
+  onClosed,
 }: {
   server: Server;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** 关闭抽屉（X / Esc）后要归还焦点的触发按钮。 */
+  returnFocus?: HTMLElement | null;
+  /** 关闭动画结束、焦点归还之后调用；页面据此卸载抽屉并重置 tab / range。 */
+  onClosed?: () => void;
 }) {
   const { t } = useI18n();
   const [range, setRange] = useState<MetricRange>(DEFAULT_METRIC_RANGE);
   const [tab, setTab] = useState<TrendTab>("cpu");
+  const drawerRef = useRef<HTMLDivElement>(null);
   const metrics = useServerMetrics(server.id, range, open);
   const times = metricTimes(metrics.data?.t);
   const panel = metrics.data ? buildTrendPanel(metrics.data, tab) : null;
@@ -522,10 +566,29 @@ export function ServerTrendSheet({
       <SheetContent
         side="right"
         className="w-full gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[760px]"
+        onOpenAutoFocus={(event) => {
+          // 默认焦点会落在第一个 range 按钮（1h）上；抽屉打开时先把焦点
+          // 放在容器，读屏从标题开始，也不会误触 range。
+          event.preventDefault();
+          drawerRef.current?.focus({ preventScroll: true });
+        }}
+        onCloseAutoFocus={(event) => {
+          // Radix 默认会尝试恢复 previousFocus；这里显式归还给行内触发按钮，
+          // 并且只在关闭动画结束后执行（FocusScope 在 Presence 卸载时调用）。
+          const target = pickConnectedFocusTarget(returnFocus ?? null, null);
+          if (target) {
+            event.preventDefault();
+            target.focus({ preventScroll: true });
+          }
+          // 动画已经结束，此时卸载不会截断关闭动效；下次打开回到默认 tab。
+          onClosed?.();
+        }}
       >
         <div
+          ref={drawerRef}
           data-slot="server-trend-drawer"
-          className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
+          tabIndex={-1}
+          className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain outline-none"
         >
           <SheetHeader className="gap-2 border-b border-border px-4 pr-12 sm:px-5">
             <div className="flex min-w-0 items-center gap-2">
@@ -607,7 +670,7 @@ export function ServerTrendSheet({
 
               <TabsContent value={tab} className="mt-4">
                 {metrics.isPending ? (
-                  <TrendLoading />
+                  <TrendLoading tab={tab} />
                 ) : metrics.isError ? (
                   <ListError
                     title={t("servers.trend.loadFailed")}

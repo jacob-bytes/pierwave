@@ -246,3 +246,43 @@ test("连接数组为空时 Tab 存在但为空态，不产生两条假线", () 
     assert.equal(line.geometry.area, null);
   }
 });
+
+test("连接 / 进程计数轴取整，步长至少 1，不出现 2.5 / 1.3", () => {
+  const data = resourceTrendData(
+    metrics({
+      conn_count: [1, 2, 3, 2, 1, 3],
+      process_count: [1, 1, 2, 2, 1, 2],
+    }),
+    "conn",
+  );
+  for (const tick of data.yTicks) {
+    assert.equal(Number.isInteger(tick), true, `${tick} 不是整数`);
+  }
+  assert.ok(data.yTicks[1] >= 1);
+  assert.equal(data.axisTop, data.yTicks[2]);
+
+  // 只有 1 个连接 / 1 个进程时，上界也必须是整数，不能是 1.5 或 0.5。
+  const one = resourceTrendData(
+    metrics({ conn_count: [1], process_count: [1] }),
+    "conn",
+  );
+  assert.deepEqual(one.yTicks, [0, 1, 2]);
+  assert.equal(Number.isInteger(one.axisTop), true);
+});
+
+test("连接只缺主序列时仍画进程线，不进入整 Tab 空态", () => {
+  const data = resourceTrendData(
+    metrics({
+      conn_count: [null, null, null, null, null, null],
+      process_count: [3, 4, 5, 6, null, 7],
+    }),
+    "conn",
+  );
+  const [conn, process] = data.lines;
+  assert.equal(data.empty, false);
+  assert.equal(conn.values.every((value) => value === null), true);
+  assert.equal(process.samples, 5);
+  assert.equal(data.samples, 5);
+  assert.notEqual(process.geometry.line, null);
+  assert.equal(conn.geometry.line, null);
+});
