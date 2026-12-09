@@ -804,8 +804,9 @@ pub async fn update(
     if let Some(public_visible) = req.public_visible {
         repo::servers::set_public_visible(&state.db.pool, &id, public_visible).await?;
         server.public_visible = public_visible;
-        // 公开页缓存 30 秒：可见性变化必须立刻生效，不能等缓存过期。
-        state.public_status.clear();
+        // 公开页 HTTP 快照与 WS 可见集合必须一起失效：只清其中一层的话，
+        // 已建立的公开 WS 还会继续推这台服务器直到 5 秒 TTL 到期。
+        state.invalidate_public_visibility();
     }
 
     let changes = crate::audit::diff(vec![

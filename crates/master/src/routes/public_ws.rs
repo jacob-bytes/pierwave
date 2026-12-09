@@ -19,47 +19,99 @@
 //! {"type":"removed","ids":["..."]}
 //! ```
 //!
-//! 连接上限 [`PUBLIC_WS_MAX_CONNECTIONS`]（默认 128），超限返回 `503`
-//! `public_ws.too_many_connections`。每个连接独立持有 `broadcast` 接收端：
-//! 客户端读得慢只会得到 `Lagged` 并跳过旧帧，后台聚合与其它连接不受影响。
-//! ping 每 [`PUBLIC_WS_PING_INTERVAL`] 发一次，收到的 pong 由底层自动处理。
+//! # 资源保护 / Resource limits
+//!
+//! * 全局连接上限 [`PUBLIC_WS_MAX_CONNECTIONS`]（128），单 IP 上限
+//!   [`PUBLIC_WS_MAX_CONNECTIONS_PER_IP`]（8）。**回环地址不豁免**，否则一条
+//!   本机脚本就能占满全部名额。超限在 Upgrade 阶段返回 503，不建立 socket。
+//! * ping 每 [`PUBLIC_WS_PING_INTERVAL`]（30s）发一次；[`PUBLIC_WS_IDLE_TIMEOUT`]
+//!   （60s）内没有收到任何客户端帧（正常客户端至少会回 pong）就关闭。
+//! * 每次 `socket.send` 最多等 [`PUBLIC_WS_WRITE_TIMEOUT`]（5s）：慢客户端不读时
+//!   TCP 缓冲会填满，超时即断开，permit 立即归还。
+//! * 客户端数据帧一律拒绝（公开 WS 是只读的）：单帧 / 单消息上限
+//!   [`PUBLIC_WS_MAX_MESSAGE`]（4 KiB），大帧由底层直接判定超限并断开，不会无限读取。
+//! * 每个连接独立持有 `broadcast` 接收端：读得慢会得到 `Lagged` 并跳过旧帧，
+//!   后台聚合与其它连接不受影响。
+//!
+//! 注意：`/api/v1/public/ws` 属于公开路径（不受 IP 认证失败锁定影响），但
+//! Upgrade 请求会计入公开读取限流（默认每 IP 每分钟 60 次，见 `app.rs`）；
+//! 长连接本身不按秒计费。这里用的是公开读取限流，**不是登录失败限流**。
 
-use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::State;
+use std::net::SocketAddr;
+use std::time::Duration;
+
+use axum::extract::ws::{close_code, CloseFrame, Message, WebSocket, WebSocketUpgrade};
+use axum::extract::{ConnectInfo, Extension, State};
+use axum::http::HeaderMap;
 use axum::response::{IntoResponse, Response};
 use serde_json::json;
 
 use crate::error::AppError;
-use crate::public_rates::{PublicRateEvent, PUBLIC_WS_PING_INTERVAL};
+use crate::public_rates::{
+    PublicRateEvent, PublicRateService, PublicWsLimit, PublicWsPermit, PublicWsTimeouts,
+};
 use crate::state::AppState;
 
-/// 客户端发来的数据帧上限。公开 WS 只需要接收控制帧，不需要大消息。
-const PUBLIC_WS_MAX_MESSAGE: usize = 64 * 1024;
+/// 客户端单条消息 / 单个帧的上限。公开 WS 只接受控制帧，不需要大消息；
+/// 4 KiB 足够容纳任何合理的 keepalive，超过即由 tungstenite 判定超限。
+const PUBLIC_WS_MAX_MESSAGE: usize = 4 * 1024;
 
-pub async fn ws(ws: WebSocketUpgrade, State(state): State<AppState>) -> Response {
+pub async fn ws(
+    ws: WebSocketUpgrade,
+    headers: HeaderMap,
+    // 生产由 `into_make_service_with_connect_info` 注入；测试里可以缺省，
+    // 缺省时按 XFF 解析（与 HTTP 的 ClientIp 规则一致）。
+    peer: Option<Extension<ConnectInfo<SocketAddr>>>,
+    State(state): State<AppState>,
+) -> Response {
+    let peer = peer.map(|Extension(ConnectInfo(addr))| addr.ip());
+    // 与 HTTP / Agent WS 共用同一套 XFF 信任边界与 IPv6 `/64` 归一规则：
+    // 反代后面的真实客户端不会因为共享回环对端而挤进同一个桶。
+    let ip =
+        crate::routes::auth::client_ip_with_peer(&headers, peer).map(|addr| addr.throttle_key());
+    let timeouts = state.public_rates.ws_timeouts();
+
     // 先占连接名额，再升级：超出上限的请求直接 503，不建立 socket。
-    let Some(permit) = state.public_rates.try_acquire_connection() else {
-        tracing::warn!(
-            max = state.public_rates.max_connections(),
-            "公开实时速率连接数已达上限"
-        );
-        return AppError::service_unavailable(
-            "public_ws.too_many_connections",
-            Some(json!({ "max": state.public_rates.max_connections() })),
-            "公开实时速率连接数已达上限，请稍后再试 / Too many public rate WebSocket connections, please retry later",
-        )
-        .into_response();
-    };
+    match state.public_rates.try_acquire_connection(ip) {
+        Ok(permit) => ws
+            .max_message_size(PUBLIC_WS_MAX_MESSAGE)
+            .max_frame_size(PUBLIC_WS_MAX_MESSAGE)
+            .on_upgrade(move |socket| handle(socket, state, permit, timeouts)),
+        Err(limit) => too_many_connections(limit, &state),
+    }
+}
 
-    ws.max_message_size(PUBLIC_WS_MAX_MESSAGE)
-        .max_frame_size(PUBLIC_WS_MAX_MESSAGE)
-        .on_upgrade(move |socket| handle(socket, state, permit))
+fn too_many_connections(limit: PublicWsLimit, state: &AppState) -> Response {
+    let rates: &PublicRateService = &state.public_rates;
+    match limit {
+        PublicWsLimit::Global => {
+            let max = rates.max_connections();
+            tracing::warn!(max, "公开实时速率全局连接数已达上限");
+            AppError::service_unavailable(
+                "public_ws.too_many_connections",
+                Some(json!({ "max": max })),
+                "公开实时速率连接数已达上限，请稍后再试 / Too many public rate WebSocket connections, please retry later",
+            )
+            .into_response()
+        }
+        PublicWsLimit::PerIp => {
+            let max = rates.max_connections_per_ip();
+            tracing::warn!(max, "公开实时速率单 IP 连接数已达上限");
+            AppError::service_unavailable(
+                "public_ws.too_many_connections_per_ip",
+                Some(json!({ "max": max })),
+                "该 IP 的公开实时速率连接数已达上限，请稍后再试 / Too many public rate WebSocket connections from this IP, please retry later",
+            )
+            .into_response()
+        }
+    }
 }
 
 async fn handle(
     mut socket: WebSocket,
     state: AppState,
-    _permit: tokio::sync::OwnedSemaphorePermit,
+    _permit: PublicWsPermit,
+    timeouts: PublicWsTimeouts,
 ) {
     // 先订阅再取首帧：`initial_snapshot` 内部把序号推进到当前值，
     // 序号不大于首帧的广播事件会被跳过，避免首帧之后又收到更旧的一帧。
@@ -71,32 +123,75 @@ async fn handle(
         at: snapshot.at,
         servers: snapshot.servers,
     };
-    if send_event(&mut socket, &initial).await.is_err() {
+    if send_event(&mut socket, &initial, timeouts.write, &state.public_rates)
+        .await
+        .is_err()
+    {
         return;
     }
 
-    let mut ping = tokio::time::interval(PUBLIC_WS_PING_INTERVAL);
+    let mut ping = tokio::time::interval(timeouts.ping);
     ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     // 首个 tick 立即触发；先消费掉，避免升级完成后马上发 ping。
     ping.tick().await;
 
+    // 空闲计时器：收到客户端任何帧都会重置；不重置的话「读完首帧就装死」
+    // 的连接会一直占着 permit。
+    let idle = tokio::time::sleep(timeouts.idle);
+    tokio::pin!(idle);
+
     loop {
         tokio::select! {
+            _ = &mut idle => {
+                tracing::debug!("公开实时速率连接空闲超时，关闭");
+                let _ = send_with_timeout(
+                    &mut socket,
+                    close_frame(close_code::AWAY, "idle timeout"),
+                    timeouts.write,
+                    &state.public_rates,
+                )
+                .await;
+                break;
+            }
             incoming = socket.recv() => {
-                match incoming {
-                    Some(Ok(Message::Close(_))) | None => break,
-                    Some(Ok(Message::Ping(payload))) => {
+                let message = match incoming {
+                    Some(Ok(message)) => message,
+                    Some(Err(error)) => {
+                        tracing::debug!(%error, "公开实时速率连接读失败，关闭");
+                        break;
+                    }
+                    None => break,
+                };
+                // 任何入站帧都算「链路还活着」；数据帧之后仍然关闭，
+                // 但先把空闲计时推后，避免把「正在读大帧」误判为空闲。
+                idle.as_mut().reset(tokio::time::Instant::now() + timeouts.idle);
+                match message {
+                    Message::Close(_) => break,
+                    Message::Ping(payload) => {
                         // 底层通常会自动回 pong；这里显式回一次，语义更明确。
-                        if socket.send(Message::Pong(payload)).await.is_err() {
+                        if send_with_timeout(
+                            &mut socket,
+                            Message::Pong(payload),
+                            timeouts.write,
+                            &state.public_rates,
+                        )
+                        .await
+                        .is_err()
+                        {
                             break;
                         }
                     }
-                    Some(Ok(Message::Pong(_))) => {}
-                    Some(Ok(_)) => {
-                        // 公开 WS 不接受业务上行消息：忽略，连接继续保持。
-                    }
-                    Some(Err(error)) => {
-                        tracing::debug!(%error, "公开实时速率连接读失败，关闭");
+                    Message::Pong(_) => {}
+                    Message::Text(_) | Message::Binary(_) => {
+                        // 公开 WS 是只读的：不接受业务上行。直接按策略关闭，
+                        // 而不是继续读取帧——避免客户端用数据流长期占用名额。
+                        let _ = send_with_timeout(
+                            &mut socket,
+                            close_frame(close_code::POLICY, "read-only connection"),
+                            timeouts.write,
+                            &state.public_rates,
+                        )
+                        .await;
                         break;
                     }
                 }
@@ -108,7 +203,15 @@ async fn handle(
                         if envelope.seq <= first_seq {
                             continue;
                         }
-                        if send_event(&mut socket, &envelope.event).await.is_err() {
+                        if send_event(
+                            &mut socket,
+                            &envelope.event,
+                            timeouts.write,
+                            &state.public_rates,
+                        )
+                        .await
+                        .is_err()
+                        {
                             break;
                         }
                     }
@@ -121,7 +224,15 @@ async fn handle(
                 }
             }
             _ = ping.tick() => {
-                if socket.send(Message::Ping(Vec::new().into())).await.is_err() {
+                if send_with_timeout(
+                    &mut socket,
+                    Message::Ping(Vec::new().into()),
+                    timeouts.write,
+                    &state.public_rates,
+                )
+                .await
+                .is_err()
+                {
                     break;
                 }
             }
@@ -129,16 +240,48 @@ async fn handle(
     }
 }
 
-async fn send_event(socket: &mut WebSocket, event: &PublicRateEvent) -> Result<(), ()> {
+fn close_frame(code: u16, reason: &str) -> Message {
+    Message::Close(Some(CloseFrame {
+        code,
+        reason: reason.into(),
+    }))
+}
+
+/// 有超时的 `socket.send`。慢客户端不读时 `send` 会一直等 TCP 可写；
+/// 超时后由调用方断开连接并释放 permit，而不是无限期占着名额。
+async fn send_with_timeout(
+    socket: &mut WebSocket,
+    message: Message,
+    write_timeout: Duration,
+    rates: &PublicRateService,
+) -> Result<(), ()> {
+    match tokio::time::timeout(write_timeout, socket.send(message)).await {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(error)) => {
+            tracing::debug!(%error, "公开实时速率连接写失败");
+            Err(())
+        }
+        Err(_) => {
+            rates.note_write_timeout();
+            tracing::debug!(
+                timeout_ms = write_timeout.as_millis(),
+                "公开实时速率连接写超时，断开慢客户端"
+            );
+            Err(())
+        }
+    }
+}
+
+async fn send_event(
+    socket: &mut WebSocket,
+    event: &PublicRateEvent,
+    write_timeout: Duration,
+    rates: &PublicRateService,
+) -> Result<(), ()> {
     let payload = serde_json::to_string(event).map_err(|error| {
         tracing::error!(%error, "序列化公开实时速率事件失败");
     })?;
-    socket
-        .send(Message::Text(payload.into()))
-        .await
-        .map_err(|error| {
-            tracing::debug!(%error, "公开实时速率连接写失败");
-        })
+    send_with_timeout(socket, Message::Text(payload.into()), write_timeout, rates).await
 }
 
 #[cfg(test)]
@@ -146,17 +289,21 @@ mod tests {
     use std::net::SocketAddr;
     use std::time::{Duration, Instant};
 
+    use axum::body::Body;
+    use axum::http::{header, Method, Request, StatusCode};
     use axum::routing::get;
     use axum::Router;
-    use futures_util::StreamExt;
+    use futures_util::{SinkExt, StreamExt};
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
     use tokio_tungstenite::tungstenite::Message as ClientMessage;
     use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
+    use tower::ServiceExt;
 
     use pierwave_domain::repo;
     use pierwave_domain::Db;
     use pierwave_proto::NetSample;
 
-    use crate::public_rates::{PublicRateService, RateRow};
+    use crate::public_rates::{PublicRateService, PublicWsTimeouts, RateRow};
 
     use super::*;
 
@@ -168,27 +315,62 @@ mod tests {
     }
 
     impl TestServer {
+        /// 只挂 WS 路由：用于连接上限 / 超时 / 大帧等纯连接行为。
         async fn start(state: AppState) -> Self {
-            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-            let addr = listener.local_addr().unwrap();
             let app = Router::new()
                 .route("/api/v1/public/ws", get(ws))
                 .with_state(state);
+            Self::serve(app).await
+        }
+
+        /// 完整应用路由：用于「管理端 PATCH 后 WS 发 removed」等端到端用例。
+        async fn start_app(state: AppState) -> (Self, Router) {
+            let app = crate::app::router(state);
+            (Self::serve(app.clone()).await, app)
+        }
+
+        async fn serve(app: Router) -> Self {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let addr = listener.local_addr().unwrap();
             let task = tokio::spawn(async move {
-                let _ = axum::serve(listener, app).await;
+                let _ = axum::serve(
+                    listener,
+                    app.into_make_service_with_connect_info::<SocketAddr>(),
+                )
+                .await;
             });
             Self { addr, task }
         }
 
-        async fn connect(&self) -> WsClient {
-            let url = format!("ws://{}/api/v1/public/ws", self.addr);
-            let (socket, _) = tokio_tungstenite::connect_async(url).await.unwrap();
-            socket
+        fn url(&self) -> String {
+            format!("ws://{}/api/v1/public/ws", self.addr)
+        }
+
+        async fn connect(&self) -> (WsClient, StatusCode) {
+            self.connect_with_ip(None).await.unwrap()
+        }
+
+        /// `Some(ip)` 会带 `X-Forwarded-For`：测试里对端是回环（可信代理），
+        /// 因此 XFF 生效，可模拟多个不同客户端 IP。`None` 走真实对端 127.0.0.1。
+        async fn connect_with_ip(
+            &self,
+            ip: Option<&str>,
+        ) -> Result<(WsClient, StatusCode), Box<tokio_tungstenite::tungstenite::Error>> {
+            let mut request = self.url().into_client_request().unwrap();
+            if let Some(ip) = ip {
+                request.headers_mut().insert(
+                    "x-forwarded-for",
+                    tokio_tungstenite::tungstenite::http::HeaderValue::from_str(ip).unwrap(),
+                );
+            }
+            let (socket, response) = tokio_tungstenite::connect_async(request)
+                .await
+                .map_err(Box::new)?;
+            Ok((socket, response.status()))
         }
 
         async fn connect_err(&self) -> tokio_tungstenite::tungstenite::Error {
-            let url = format!("ws://{}/api/v1/public/ws", self.addr);
-            tokio_tungstenite::connect_async(url).await.unwrap_err()
+            *self.connect_with_ip(None).await.unwrap_err()
         }
     }
 
@@ -210,6 +392,29 @@ mod tests {
         (AppState::new(db, "web/dist"), server.id, server.name)
     }
 
+    async fn state_with_admin() -> (AppState, String) {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let admin = repo::users::create(
+            &db.pool,
+            repo::users::NewUser {
+                username: "admin".into(),
+                password: "devpass".into(),
+                role: "admin".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap();
+        let (token, _) = repo::sessions::create(&db.pool, &admin.id, 3600, None)
+            .await
+            .unwrap();
+        let state = AppState::new(db, "web/dist");
+        (state, format!("{}={token}", crate::auth::SESSION_COOKIE))
+    }
+
     async fn next_text(socket: &mut WsClient) -> Option<serde_json::Value> {
         loop {
             let frame = tokio::time::timeout(Duration::from_secs(3), socket.next())
@@ -219,6 +424,53 @@ mod tests {
                 ClientMessage::Text(text) => return Some(serde_json::from_str(&text).unwrap()),
                 ClientMessage::Ping(_) | ClientMessage::Pong(_) => continue,
                 _ => return None,
+            }
+        }
+    }
+
+    /// 一直读，直到某一帧的 `servers` 里出现指定 id（其它帧跳过）。
+    async fn next_rates_with_id(socket: &mut WsClient, id: &str) -> serde_json::Value {
+        for _ in 0..256 {
+            let Some(frame) = next_text(socket).await else {
+                panic!("连接提前关闭，没等到 id = {id}");
+            };
+            if frame["servers"]
+                .as_array()
+                .is_some_and(|rows| rows.iter().any(|row| row["id"] == id))
+            {
+                return frame;
+            }
+        }
+        panic!("没有等到 id = {id} 的速率帧");
+    }
+
+    async fn wait_until(mut check: impl FnMut() -> bool) -> bool {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            if check() {
+                return true;
+            }
+            if tokio::time::Instant::now() >= deadline {
+                return false;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+
+    async fn wait_for_close(socket: &mut WsClient, wait: Duration) -> bool {
+        let deadline = tokio::time::Instant::now() + wait;
+        loop {
+            let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+            if remaining.is_zero() {
+                return false;
+            }
+            match tokio::time::timeout(remaining, socket.next()).await {
+                Ok(None) => return true,
+                Ok(Some(Ok(ClientMessage::Close(_)))) => return true,
+                Ok(Some(Ok(ClientMessage::Ping(_) | ClientMessage::Pong(_)))) => continue,
+                Ok(Some(Ok(_))) => continue,
+                Ok(Some(Err(_))) => return true,
+                Err(_) => return false,
             }
         }
     }
@@ -235,6 +487,50 @@ mod tests {
         );
     }
 
+    fn assert_http_error(
+        error: tokio_tungstenite::tungstenite::Error,
+        status: StatusCode,
+        code: &str,
+        param: &str,
+        value: i64,
+    ) {
+        match error {
+            tokio_tungstenite::tungstenite::Error::Http(response) => {
+                assert_eq!(response.status(), status);
+                let body = response.body().as_ref().unwrap();
+                let body: serde_json::Value = serde_json::from_slice(body).unwrap();
+                assert_eq!(body["code"], code, "{body}");
+                assert_eq!(body["params"][param], value, "{body}");
+            }
+            other => panic!("必须是 HTTP {status}，实际 {other:?}"),
+        }
+    }
+
+    async fn send_json(
+        app: &Router,
+        cookie: &str,
+        method: Method,
+        uri: &str,
+        body: serde_json::Value,
+    ) -> (StatusCode, serde_json::Value) {
+        let request = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("cookie", cookie)
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+            .await
+            .unwrap();
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null),
+        )
+    }
+
     /// 首帧是当前速率快照；之后每秒只发变化的服务器；速率过期后发 removed。
     #[tokio::test]
     async fn first_frame_then_updates_then_removed() {
@@ -244,7 +540,8 @@ mod tests {
         state.public_rates.publish_tick(&state).await.unwrap();
 
         let server = TestServer::start(state.clone()).await;
-        let mut socket = server.connect().await;
+        let (mut socket, status) = server.connect().await;
+        assert_eq!(status, StatusCode::SWITCHING_PROTOCOLS);
 
         let first = next_text(&mut socket).await.expect("必须收到首帧");
         assert_eq!(first["type"], "rates", "{first}");
@@ -311,7 +608,7 @@ mod tests {
         state.public_rates.publish_tick(&state).await.unwrap();
 
         let server = TestServer::start(state.clone()).await;
-        let mut socket = server.connect().await;
+        let mut socket = server.connect().await.0;
         let first = next_text(&mut socket).await.expect("必须收到首帧");
         let ids: Vec<&str> = first["servers"]
             .as_array()
@@ -335,7 +632,7 @@ mod tests {
         state.public_rates.publish_tick(&state).await.unwrap();
 
         let server = TestServer::start(state.clone()).await;
-        let mut socket = server.connect().await;
+        let mut socket = server.connect().await.0;
         let first = next_text(&mut socket).await.expect("必须收到首帧");
         assert_eq!(first["type"], "rates");
 
@@ -345,69 +642,396 @@ mod tests {
         assert!(extra.is_err(), "无变化时不能每秒都推帧：{extra:?}");
     }
 
-    /// 连接上限：第二个连接在 HTTP Upgrade 阶段就收到 503。
+    /// 全局上限：最后一个名额仍能正常升级（101），下一个在 Upgrade 阶段收到
+    /// 503；释放第一个连接后必须能重新连上。
     #[tokio::test]
-    async fn connection_limit_returns_503() {
+    async fn global_limit_accepts_the_last_slot_then_frees_it() {
         let (mut state, _server_id, _name) = test_state().await;
-        state.public_rates = PublicRateService::with_max_connections(1);
+        state.public_rates = PublicRateService::with_limits(1, 8);
+        let service = state.public_rates.clone();
         let server = TestServer::start(state).await;
 
-        let _first = server.connect().await;
-        match server.connect_err().await {
-            tokio_tungstenite::tungstenite::Error::Http(response) => {
-                assert_eq!(
-                    response.status(),
-                    axum::http::StatusCode::SERVICE_UNAVAILABLE
-                );
-                let body = response.body().as_ref().unwrap();
-                let body: serde_json::Value = serde_json::from_slice(body).unwrap();
-                assert_eq!(body["code"], "public_ws.too_many_connections", "{body}");
-                assert_eq!(body["params"]["max"], 1, "{body}");
-            }
-            other => panic!("超限必须返回 503，实际 {other:?}"),
-        }
+        let (first, status) = server.connect().await;
+        assert_eq!(status, StatusCode::SWITCHING_PROTOCOLS);
+
+        let error = server.connect_err().await;
+        assert_http_error(
+            error,
+            StatusCode::SERVICE_UNAVAILABLE,
+            "public_ws.too_many_connections",
+            "max",
+            1,
+        );
+
+        // 客户端断开后 handler 退出、permit 释放。
+        drop(first);
+        assert!(
+            wait_until(|| service.connection_counts().0 == 0).await,
+            "断开后全局名额必须归还"
+        );
+        let (_second, status) = server.connect().await;
+        assert_eq!(status, StatusCode::SWITCHING_PROTOCOLS, "释放后必须能重连");
     }
 
-    /// 慢客户端拿到 Lagged 后只跳过旧帧；后台广播和别的连接照常收到最新值。
-    /// （用 broadcast 的真实容量，不 mock。）
+    /// 单 IP 上限：第 N+1 条（含 127.0.0.1）被 503 拒绝，另一个 IP 不受影响。
     #[tokio::test]
-    async fn lagged_client_skips_without_blocking() {
-        let (state, _server_id, _name) = test_state().await;
-        let service = state.public_rates.clone();
-        let mut slow = service.subscribe();
+    async fn per_ip_limit_rejects_the_next_connection() {
+        let (mut state, _server_id, _name) = test_state().await;
+        state.public_rates = PublicRateService::with_limits(128, 2);
+        let server = TestServer::start(state).await;
 
-        // 填满并溢出广播缓冲：send 从不等待慢接收者。
-        for at in 0..(crate::public_rates::PUBLIC_WS_BROADCAST_CAPACITY as i64 + 8) {
-            service.events_for_test(RateRow {
-                id: format!("s{at}"),
-                rx_bps: at as f64,
-                tx_bps: 0.0,
+        let (_a, status) = server.connect().await;
+        assert_eq!(status, StatusCode::SWITCHING_PROTOCOLS);
+        let (_b, status) = server.connect().await;
+        assert_eq!(status, StatusCode::SWITCHING_PROTOCOLS);
+
+        let error = server.connect_err().await;
+        assert_http_error(
+            error,
+            StatusCode::SERVICE_UNAVAILABLE,
+            "public_ws.too_many_connections_per_ip",
+            "max",
+            2,
+        );
+
+        // 单 IP 配额是按 IP 分开的：换一个客户端地址仍然可以连。
+        let (_other, status) = server.connect_with_ip(Some("203.0.113.10")).await.unwrap();
+        assert_eq!(
+            status,
+            StatusCode::SWITCHING_PROTOCOLS,
+            "别的 IP 不能被一个 IP 的配额连坐"
+        );
+    }
+
+    /// 空闲超时：只握手不回 pong 的连接必须在超时后被关闭并释放名额。
+    #[tokio::test]
+    async fn idle_connection_is_closed() {
+        let (mut state, _server_id, _name) = test_state().await;
+        state.public_rates =
+            PublicRateService::with_limits(128, 8).with_ws_timeouts(PublicWsTimeouts {
+                ping: Duration::from_secs(10),
+                idle: Duration::from_millis(200),
+                write: Duration::from_secs(1),
             });
-        }
+        let service = state.public_rates.clone();
+        let server = TestServer::start(state).await;
 
-        match slow.recv().await {
-            Err(tokio::sync::broadcast::error::RecvError::Lagged(skipped)) => {
-                assert!(skipped > 0, "慢接收者必须看到 Lagged")
+        let (mut socket, status) = server.connect().await;
+        assert_eq!(status, StatusCode::SWITCHING_PROTOCOLS);
+        assert!(
+            wait_for_close(&mut socket, Duration::from_secs(2)).await,
+            "空闲连接必须在 idle timeout 后关闭"
+        );
+        assert!(
+            wait_until(|| service.connection_counts().0 == 0).await,
+            "空闲连接关闭后必须释放 permit"
+        );
+    }
+
+    /// 正常客户端回 pong 后连接应一直存活，不会被 idle timeout 误杀。
+    #[tokio::test]
+    async fn pong_keeps_the_connection_alive() {
+        let (mut state, _server_id, _name) = test_state().await;
+        state.public_rates =
+            PublicRateService::with_limits(128, 8).with_ws_timeouts(PublicWsTimeouts {
+                ping: Duration::from_millis(50),
+                // 留足余量：CI 偶发调度抖动不应把「正常回 pong」误判成空闲。
+                idle: Duration::from_millis(500),
+                write: Duration::from_secs(1),
+            });
+        let server = TestServer::start(state.clone()).await;
+
+        let (mut socket, status) = server.connect().await;
+        assert_eq!(status, StatusCode::SWITCHING_PROTOCOLS);
+        let _first = next_text(&mut socket).await.expect("必须收到首帧");
+
+        let deadline = tokio::time::Instant::now() + Duration::from_millis(1_000);
+        let mut pings = 0;
+        loop {
+            let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+            if remaining.is_zero() {
+                break;
             }
-            other => panic!("应先得到 Lagged，实际 {other:?}"),
+            match tokio::time::timeout(remaining, socket.next()).await {
+                Ok(Some(Ok(ClientMessage::Ping(_)))) => pings += 1,
+                Ok(Some(Ok(ClientMessage::Close(_)))) => panic!("回 pong 的客户端不应被关闭"),
+                Ok(None) => panic!("回 pong 的客户端连接不应结束"),
+                Ok(Some(Ok(_))) => {}
+                Ok(Some(Err(error))) => panic!("回 pong 的客户端读失败：{error}"),
+                // 浏览器 / tungstenite 在读取时会自动回 pong；这里只是等下一帧。
+                Err(_) => {}
+            }
+        }
+        assert!(pings > 0, "客户端必须收到 ping");
+        assert!(
+            state.public_rates.connection_counts().0 == 1,
+            "回 pong 后连接必须仍然占用一个名额"
+        );
+    }
+
+    /// 大帧 / 业务上行一律拒绝：连接关闭并释放名额，随后可以重新连上。
+    #[tokio::test]
+    async fn oversized_frame_closes_and_releases_the_slot() {
+        let (mut state, _server_id, _name) = test_state().await;
+        state.public_rates =
+            PublicRateService::with_limits(1, 8).with_ws_timeouts(PublicWsTimeouts {
+                ping: Duration::from_secs(10),
+                idle: Duration::from_secs(10),
+                write: Duration::from_secs(1),
+            });
+        let service = state.public_rates.clone();
+        let server = TestServer::start(state).await;
+
+        let (mut socket, status) = server.connect().await;
+        assert_eq!(status, StatusCode::SWITCHING_PROTOCOLS);
+        let _first = next_text(&mut socket).await.expect("必须收到首帧");
+
+        // 超过 4 KiB 上限：底层直接判定超限，handler 不再继续读取。
+        let oversized = "x".repeat(PUBLIC_WS_MAX_MESSAGE + 1);
+        let _ = socket.send(ClientMessage::Text(oversized)).await;
+        assert!(
+            wait_until(|| service.connection_counts().0 == 0).await,
+            "超限帧必须导致连接关闭并释放名额"
+        );
+        let (_again, status) = server.connect().await;
+        assert_eq!(status, StatusCode::SWITCHING_PROTOCOLS);
+    }
+
+    /// 小数据帧也拒绝（公开 WS 只读），避免客户端用持续上行拖住连接。
+    #[tokio::test]
+    async fn client_data_frames_are_rejected() {
+        let (mut state, _server_id, _name) = test_state().await;
+        state.public_rates =
+            PublicRateService::with_limits(1, 8).with_ws_timeouts(PublicWsTimeouts {
+                ping: Duration::from_secs(10),
+                idle: Duration::from_secs(10),
+                write: Duration::from_secs(1),
+            });
+        let service = state.public_rates.clone();
+        let server = TestServer::start(state).await;
+
+        let (mut socket, _status) = server.connect().await;
+        let _first = next_text(&mut socket).await.expect("必须收到首帧");
+        socket
+            .send(ClientMessage::Text("hello".into()))
+            .await
+            .unwrap();
+        assert!(
+            wait_until(|| service.connection_counts().0 == 0).await,
+            "数据帧必须导致连接关闭"
+        );
+    }
+
+    /// 慢客户端：不读帧 → `send` 写超时 → 断开并释放 permit；同期别的连接
+    /// 仍能收到帧（broadcast 的 `send` 从不等待任何接收者）。
+    #[tokio::test]
+    async fn slow_client_times_out_without_blocking_others() {
+        let (mut state, _server_id, _name) = test_state().await;
+        state.public_rates =
+            PublicRateService::with_limits(8, 8).with_ws_timeouts(PublicWsTimeouts {
+                ping: Duration::from_secs(30),
+                idle: Duration::from_secs(30),
+                write: Duration::from_secs(2),
+            });
+        let service = state.public_rates.clone();
+        let server = TestServer::start(state).await;
+
+        // 慢客户端：连上后不读任何帧。
+        let (slow, status) = server.connect_with_ip(Some("203.0.113.201")).await.unwrap();
+        assert_eq!(status, StatusCode::SWITCHING_PROTOCOLS);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+
+        // 塞入大帧，填满服务端 / 客户端 TCP 缓冲，让第一条连接的 send 卡住。
+        let rows = large_rate_rows(30_000);
+        for _ in 0..12 {
+            if service.write_timeout_count() > 0 {
+                break;
+            }
+            service.events_for_test_rows(rows.clone());
+            tokio::time::sleep(Duration::from_millis(20)).await;
         }
 
-        // 继续发送后仍能收到新事件，没有被卡死。
-        let mut fast = service.subscribe();
+        // 另一个 IP 的客户端必须照常收到帧，不能被慢客户端拖住。
+        let (mut fast, fast_status) = server.connect_with_ip(Some("203.0.113.202")).await.unwrap();
+        assert_eq!(fast_status, StatusCode::SWITCHING_PROTOCOLS);
+        let _initial = next_text(&mut fast).await.expect("快客户端必须收到首帧");
         service.events_for_test(RateRow {
-            id: "latest".into(),
+            id: "marker".into(),
             rx_bps: 1.0,
             tx_bps: 2.0,
         });
-        let received = tokio::time::timeout(Duration::from_secs(1), fast.recv())
+        let marker = next_rates_with_id(&mut fast, "marker").await;
+        assert_eq!(marker["servers"][0]["id"], "marker", "{marker}");
+
+        // 慢客户端最终必须因写超时被关闭，名额归还。
+        assert!(
+            wait_until(|| service.write_timeout_count() > 0).await,
+            "慢客户端的 send 必须触发写超时"
+        );
+        assert!(
+            wait_until(|| service.connection_counts().0 == 1).await,
+            "慢客户端断开后只应剩快客户端"
+        );
+        drop(slow);
+        drop(fast);
+    }
+
+    fn large_rate_rows(count: usize) -> Vec<RateRow> {
+        (0..count)
+            .map(|index| RateRow {
+                id: format!("slow-{index:05}"),
+                rx_bps: index as f64,
+                tx_bps: 0.0,
+            })
+            .collect()
+    }
+
+    /// 管理端 PATCH 单台 `public_visible = false` 后，缓存必须立刻失效：
+    /// 下一 tick 就要在已建立的 WS 上发 `removed`，而不是等 5 秒 TTL。
+    #[tokio::test]
+    async fn hiding_a_server_emits_removed_on_the_next_tick() {
+        let (state, cookie) = state_with_admin().await;
+        let (server_row, _) = repo::servers::create(&state.db.pool, "hk-1", "1.2.3.4", "external")
             .await
-            .expect("新订阅者必须能收到事件")
             .unwrap();
-        match received.event {
-            PublicRateEvent::Rates { servers, .. } => {
-                assert_eq!(servers.last().unwrap().id, "latest");
-            }
-            other => panic!("事件类型错误：{other:?}"),
+        repo::servers::mark_online(&state.db.pool, &server_row.id)
+            .await
+            .unwrap();
+        feed(&state.public_rates, &server_row.id, 100, 1_000, 2_000);
+        feed(&state.public_rates, &server_row.id, 101, 4_000, 3_000);
+        state.public_rates.publish_tick(&state).await.unwrap();
+
+        let (server, app) = TestServer::start_app(state.clone()).await;
+        let (mut socket, status) = server.connect().await;
+        assert_eq!(status, StatusCode::SWITCHING_PROTOCOLS);
+        let first = next_text(&mut socket).await.expect("必须收到首帧");
+        assert_eq!(first["servers"][0]["id"], server_row.id, "{first}");
+
+        let (status, body) = send_json(
+            &app,
+            &cookie,
+            Method::PATCH,
+            &format!("/api/v1/servers/{}", server_row.id),
+            json!({ "public_visible": false }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["server"]["public_visible"], false, "{body}");
+
+        // 不 sleep：invalidate helper 必须已经让下一次 tick 看到隐藏。
+        state.public_rates.publish_tick(&state).await.unwrap();
+        let removed = next_text(&mut socket).await.expect("必须收到 removed");
+        assert_eq!(removed["type"], "removed", "{removed}");
+        assert_eq!(removed["ids"], json!([server_row.id]), "{removed}");
+    }
+
+    /// 关闭整页 `public_status_enabled` 后，同样要在下一 tick 发 `removed`。
+    #[tokio::test]
+    async fn disabling_the_page_emits_removed_on_the_next_tick() {
+        let (state, cookie) = state_with_admin().await;
+        let (server_row, _) = repo::servers::create(&state.db.pool, "hk-1", "1.2.3.4", "external")
+            .await
+            .unwrap();
+        repo::servers::mark_online(&state.db.pool, &server_row.id)
+            .await
+            .unwrap();
+        feed(&state.public_rates, &server_row.id, 100, 1_000, 2_000);
+        feed(&state.public_rates, &server_row.id, 101, 4_000, 3_000);
+        state.public_rates.publish_tick(&state).await.unwrap();
+
+        let (server, app) = TestServer::start_app(state.clone()).await;
+        let (mut socket, status) = server.connect().await;
+        assert_eq!(status, StatusCode::SWITCHING_PROTOCOLS);
+        let first = next_text(&mut socket).await.expect("必须收到首帧");
+        assert_eq!(first["servers"][0]["id"], server_row.id, "{first}");
+
+        let (status, body) = send_json(
+            &app,
+            &cookie,
+            Method::PATCH,
+            "/api/v1/settings",
+            json!({ "public_status_enabled": 0 }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+
+        state.public_rates.publish_tick(&state).await.unwrap();
+        let removed = next_text(&mut socket).await.expect("必须收到 removed");
+        assert_eq!(removed["type"], "removed", "{removed}");
+        assert_eq!(removed["ids"], json!([server_row.id]), "{removed}");
+    }
+
+    /// 公开路径：IP 已被认证失败锁定后，`/api/v1/public/ws` 仍须能升级。
+    #[tokio::test]
+    async fn public_ws_is_not_blocked_by_the_ip_auth_lock() {
+        let (state, _server_id, _name) = test_state().await;
+        let app = crate::app::router(state);
+        let ip = "203.0.113.200";
+
+        for _ in 0..crate::throttle::IP_MAX_FAILURES {
+            let request = Request::builder()
+                .method(Method::GET)
+                .uri("/api/v1/overview")
+                .header("x-forwarded-for", ip)
+                .header(header::AUTHORIZATION, "Bearer pwt_definitely-invalid")
+                .body(Body::empty())
+                .unwrap();
+            let status = app.clone().oneshot(request).await.unwrap().status();
+            assert_eq!(status, StatusCode::UNAUTHORIZED);
         }
+        // 第 N+1 次被锁：确认这个 IP 真的进了认证失败锁定。
+        let request = Request::builder()
+            .method(Method::GET)
+            .uri("/api/v1/overview")
+            .header("x-forwarded-for", ip)
+            .header(header::AUTHORIZATION, "Bearer pwt_definitely-invalid")
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(
+            app.clone().oneshot(request).await.unwrap().status(),
+            StatusCode::TOO_MANY_REQUESTS
+        );
+
+        let server = TestServer::serve(app).await;
+        let (mut socket, status) = server.connect_with_ip(Some(ip)).await.unwrap();
+        assert_eq!(
+            status,
+            StatusCode::SWITCHING_PROTOCOLS,
+            "公开 WS 不能被 IP 认证失败锁定挡住"
+        );
+        let first = next_text(&mut socket).await.expect("必须收到首帧");
+        assert_eq!(first["type"], "rates", "{first}");
+    }
+
+    /// WS Upgrade 也算一次公开读取：与状态页共用每 IP 每分钟的额度，
+    /// 但走的是公开读取限流，不是登录失败限流。
+    #[tokio::test]
+    async fn public_ws_upgrade_counts_against_the_public_read_budget() {
+        let (state, _server_id, _name) = test_state().await;
+        let state = state.with_public_rate_limit(1);
+        let (server, _app) = TestServer::start_app(state).await;
+
+        let (_first, status) = server.connect_with_ip(Some("203.0.113.90")).await.unwrap();
+        assert_eq!(status, StatusCode::SWITCHING_PROTOCOLS);
+
+        let error = *server
+            .connect_with_ip(Some("203.0.113.90"))
+            .await
+            .unwrap_err();
+        match error {
+            tokio_tungstenite::tungstenite::Error::Http(response) => {
+                assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+                let body = response.body().as_ref().unwrap();
+                let body: serde_json::Value = serde_json::from_slice(body).unwrap();
+                assert_eq!(body["code"], "public_status.rate_limited", "{body}");
+                let retry_after = body["params"]["retry_after_secs"].as_u64().unwrap();
+                assert!((1..=60).contains(&retry_after), "{body}");
+            }
+            other => panic!("超限必须返回 429，实际 {other:?}"),
+        }
+
+        // 别的 IP 仍有自己的额度。
+        let (_other, status) = server.connect_with_ip(Some("203.0.113.91")).await.unwrap();
+        assert_eq!(status, StatusCode::SWITCHING_PROTOCOLS);
     }
 }

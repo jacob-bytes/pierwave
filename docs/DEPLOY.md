@@ -92,6 +92,10 @@ heartbeat flips the server back to `online` automatically. The sweep only change
 
 - 列表与详情**共用同一个桶**；阈值用 `PIERWAVE_PUBLIC_RATE_LIMIT_PER_MIN` 调整，
   空串 / `0` / 负数 / 非数字等非法值回落 60。
+- `GET /api/v1/public/ws` 的 Upgrade 也计入这个桶（每次升级 1 次，长连接不按秒
+  计数）。WS 另有独立的连接上限（全局 128、单 IP 8，回环不豁免）、60 秒空闲超时
+  与 5 秒写超时；慢客户端会被断开并释放名额，详见
+  [PUBLIC-STATUS.md](PUBLIC-STATUS.md#实时速率-websocket--real-time-rate-websocket)。
 - `/api/v1/health` **不限流**：监控探针通常按秒级轮询，把它和公开页塞进同一个桶
   只会让面板被刷时变成监控误报。管理端 `/api/v1/public-status/*` 走鉴权，也不在这个桶里。
 - 与登录 / Bearer 认证失败限流是**两张独立的表**：读公开页再多也不会把登录或
@@ -102,10 +106,16 @@ heartbeat flips the server back to `online` automatically. The sweep only change
   等待超过 5 秒返回 `503`（`code = public_status.overloaded`）。细节与指标日志见
   [PUBLIC-STATUS.md](PUBLIC-STATUS.md)。
 
-English: both public endpoints are rate-limited per client IP — 60 requests per
+English: the public endpoints are rate-limited per client IP — 60 requests per
 minute by default, `429` + `Retry-After` (code `public_status.rate_limited`)
 when exceeded. The list and the detail share one bucket; tune the threshold with
-`PIERWAVE_PUBLIC_RATE_LIMIT_PER_MIN` (invalid values fall back to 60).
+`PIERWAVE_PUBLIC_RATE_LIMIT_PER_MIN` (invalid values fall back to 60). The
+WebSocket Upgrade at `/api/v1/public/ws` counts once against the same bucket
+(the long-lived socket is not counted per second). The WS has its own limits:
+128 concurrent connections globally, 8 per IP (loopback is not exempt), a
+60-second idle timeout and a 5-second write timeout; slow clients are
+disconnected and their permit released. See
+[PUBLIC-STATUS.md](PUBLIC-STATUS.md#实时速率-websocket--real-time-rate-websocket).
 `/api/v1/health` is deliberately **not** limited, because it is the monitoring
 probe and folding it into the same bucket would turn load on the public page
 into false alarms; the authenticated `/api/v1/public-status/*` admin endpoints

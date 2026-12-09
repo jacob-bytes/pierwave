@@ -304,33 +304,39 @@ Clients must branch on the app code, not parse the bilingual message. See
 
 ## 公开状态页限流 / Public status rate limiting
 
-`GET /api/v1/public/status` 与 `GET /api/v1/public/status/{id}` 按客户端 IP 限流，
-默认每 IP 每分钟 60 次（`PIERWAVE_PUBLIC_RATE_LIMIT_PER_MIN` 可调），两个接口共用
-同一个桶。阈值、`Retry-After` 语义与单飞重建见
+`GET /api/v1/public/status`、`GET /api/v1/public/status/{id}` 与
+`GET /api/v1/public/ws` 的 Upgrade 按客户端 IP 限流，默认每 IP 每分钟 60 次
+（`PIERWAVE_PUBLIC_RATE_LIMIT_PER_MIN` 可调），共用同一个桶。WS 只在 Upgrade
+时计 1 次，长连接本身不按秒计数。阈值、`Retry-After` 语义与单飞重建见
 [PUBLIC-STATUS.md](./PUBLIC-STATUS.md#限流与单飞--rate-limiting-and-single-flight)。
 
 | code | 中文 | English | params |
 |---|---|---|---|
 | `public_status.rate_limited` | 公开状态页请求过于频繁，请稍后再试 | Too many requests to the public status page, please retry later | retry_after_secs（同时写 `Retry-After` 头 / also sent as `Retry-After`） |
 | `public_status.overloaded` | 公开状态页正在重建快照，请稍后重试 | The public status snapshot is being rebuilt, please retry shortly | retry_after_secs |
-| `public_ws.too_many_connections` | 公开实时速率连接数已达上限，请稍后再试 | Too many public rate WebSocket connections, please retry later | max |
+| `public_ws.too_many_connections` | 公开实时速率连接数已达全局上限，请稍后再试 | Too many public rate WebSocket connections, please retry later | max（全局上限，默认 128 / global cap） |
+| `public_ws.too_many_connections_per_ip` | 该 IP 的公开实时速率连接数已达上限，请稍后再试 | Too many public rate WebSocket connections from this IP, please retry later | max（单 IP 上限，默认 8 / per-IP cap） |
 
-`429` 的 `Retry-After` 与 `params.retry_after_secs` 一致（`1..=60`）；`503`
-只给 `params.retry_after_secs = 1`，不带 `Retry-After` 头。
-`public_ws.too_many_connections` 是 `GET /api/v1/public/ws` 在 WebSocket
-Upgrade 之前返回的 `503`（不会建立连接），`params.max` 是当前上限（默认 128）。
+`429` 的 `Retry-After` 与 `params.retry_after_secs` 一致（`1..=60`）；
+`public_status.overloaded` 的 `503` 给 `params.retry_after_secs = 1` 且不带
+`Retry-After` 头。两个 `public_ws.*` 是 `GET /api/v1/public/ws` 在 WebSocket
+Upgrade 之前返回的 `503`（不会建立连接），只带 `params.max`，区分全局与单 IP
+两级上限。
 这几个 code 目前**没有** `errors.*` 前端词典条目（本轮只改 `crates/master` 与
 `docs/`），前端会按 `ERRORS.md` 开头的约定回落到响应里的双语文案 `error`。
 
-Both public endpoints share one per-IP bucket (60 requests per minute by default,
-configurable via `PIERWAVE_PUBLIC_RATE_LIMIT_PER_MIN`); see
+Both public endpoints and the WebSocket Upgrade at `/api/v1/public/ws` share one
+per-IP bucket (60 requests per minute by default, configurable via
+`PIERWAVE_PUBLIC_RATE_LIMIT_PER_MIN`); only the Upgrade counts, not the
+long-lived socket. See
 [PUBLIC-STATUS.md](./PUBLIC-STATUS.md#限流与单飞--rate-limiting-and-single-flight) for the
 `Retry-After` semantics and single-flight rebuild. The `429` header and
-`params.retry_after_secs` agree (`1..=60`); `503` only carries
-`params.retry_after_secs = 1` and no `Retry-After` header.
-`public_ws.too_many_connections` is the `503` returned by
+`params.retry_after_secs` agree (`1..=60`); the `public_status.overloaded`
+`503` carries `params.retry_after_secs = 1` and no `Retry-After` header. The two
+`public_ws.*` codes are the `503` responses returned by
 `GET /api/v1/public/ws` before the WebSocket upgrade (no connection is
-established); `params.max` is the current cap (128 by default). None of these
+established); they carry only `params.max` and distinguish the global cap
+(128 by default) from the per-IP cap (8 by default). None of these
 codes has an `errors.*` frontend dictionary entry yet (this lane only touches
 `crates/master` and `docs/`), so the UI falls back to the bilingual `error`
 message as described at the top of this file.

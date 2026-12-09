@@ -228,8 +228,9 @@ Telegram / Webhook 投递、`alert_events` 白名单与冷却；关闭渠道或�
   中转的合法 server token 都会删掉该 IP 的计数；
 - 清零点只覆盖「认证成功」本身，普通 Cookie 请求不清零：否则任何已登录用户都能
   用一次正常请求把 IP 计数刷掉，再去暴力猜 Bearer；
-- 不锁公开入口：`/api/v1/health`、`/api/v1/public/status`、`/api/v1/auth/login`
-  与 `/api/v1/sub/{code}` 不参与 IP 锁定（登录自己的限流仍然生效），所以被锁的
+- 不锁公开入口：`/api/v1/health`、`/api/v1/public/status`、
+  `/api/v1/public/status/{id}`、`/api/v1/public/ws`、`/api/v1/auth/login` 与
+  `/api/v1/sub/{code}` 不参与 IP 锁定（登录自己的限流仍然生效），所以被锁的
   管理员仍可重新登录，登录成功会清掉 IP 计数；
 - 内存取舍：计数只在进程内，**重启即清零**（与登录限流一致：单主控部署下没有
   跨进程一致性问题，重启是管理员的自救手段）；
@@ -322,8 +323,10 @@ authentication, a successful Agent Hello, a successful login, or a valid install
 / release server token clears the counter for that IP; ordinary cookie requests
 do not, otherwise any signed-in user could reset the counter between guesses.
 Public entry points (`/api/v1/health`, `/api/v1/public/status`,
-`/api/v1/auth/login`, `/api/v1/sub/{code}`) are not blocked by the IP lock, so a
-locked-out admin can still sign in and clear it.
+`/api/v1/public/status/{id}`, `/api/v1/public/ws`, `/api/v1/auth/login`,
+`/api/v1/sub/{code}`) are not blocked by the IP lock, so a locked-out admin can
+still sign in and clear it. The WS Upgrade still counts against the separate
+public-read rate limit, which has no lockout state.
 
 XFF parsing: when the direct peer is public, `X-Forwarded-For` is ignored. Only a
 loopback/private reverse-proxy peer is trusted: the whole chain (including

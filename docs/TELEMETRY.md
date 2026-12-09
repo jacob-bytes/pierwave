@@ -24,7 +24,8 @@ mean. Both are **read-only observability data**: they never write `traffic_daily
 - 每秒帧只进入**主控内存聚合器**（`crates/master/src/public_rates.rs`），供
   公开 WebSocket `GET /api/v1/public/ws` 每秒推送；**不写数据库**。参数：
   `elapsed = at - last.at` 必须在 `0.2s..=5s`；计数器回退或越界 → 丢弃本次并
-  重置基线；首帧只建立基线；超过 5 秒没有新帧 → 从实时结果移除。只广播
+  重置基线；首帧只建立基线；超过 5 秒没有新帧 → 从实时结果移除；算出的单向
+  速率超过 1 Tbps（`MAX_PLAUSIBLE_NET_BPS`）按脏数据丢弃，不推假尖峰。只广播
   `public_visible = 1 AND status = 'online'` 的服务器，可见集合缓存 5 秒。
   旧 Agent（协议 < 33）没有每秒帧，公开页的 HTTP 快照继续用 15 秒心跳速率兜底。
 - 以下情况**丢弃本次差值**，速率置为 NULL（前端 `—`），绝不写负数或异常峰值：
@@ -50,7 +51,9 @@ frames only feed the **in-memory aggregator** (`crates/master/src/public_rates.r
 behind the public WebSocket `GET /api/v1/public/ws` and are **never written to the
 database**. It requires `0.2s <= elapsed <= 5s`, discards and rebases on a counter
 moving backwards or an out-of-window gap, only records the first frame, and removes a
-server after 5 seconds without a frame. Only `public_visible = 1 AND status = 'online'`
+server after 5 seconds without a frame, and a rate above 1 Tbps
+(`MAX_PLAUSIBLE_NET_BPS`) is discarded as dirty data instead of being broadcast
+as a fake spike. Only `public_visible = 1 AND status = 'online'`
 servers are broadcast, with the visible set cached for 5 seconds. Agents older than
 protocol 33 send no per-second frame; the public HTTP snapshot keeps falling back to
 the 15-second heartbeat rate. A delta on the heartbeat path is **discarded** (rate set

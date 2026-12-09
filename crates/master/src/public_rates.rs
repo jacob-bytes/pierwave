@@ -11,13 +11,15 @@
 //!
 //! 公开 WebSocket 只广播 `public_visible = 1 AND status = 'online'` 的服务器。
 //! 可见集合缓存 [`VISIBLE_SET_TTL`] 秒，避免每秒查库；白名单 / 在线状态的变化
-//! 最迟 5 秒生效。15 秒心跳仍然照旧落库，HTTP 快照永远是权威列表；WS 只负责
-//! 把速率刷新得更快。
+//! 最迟 5 秒生效，管理端写操作会调用
+//! [`PublicRateService::invalidate_visible`] 让它立刻生效。15 秒心跳仍然照旧
+//! 落库，HTTP 快照永远是权威列表；WS 只负责把速率刷新得更快。
 //!
 //! 没有引入新依赖：聚合用 `std::collections`，广播用 `tokio::sync::broadcast`，
-//! 连接上限用 `tokio::sync::Semaphore`。
+//! 连接上限用 `tokio::sync::Semaphore`（全局 + 每 IP 两级）。
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -26,12 +28,24 @@ use tokio::sync::{broadcast, watch, Semaphore};
 use tokio::sync::{Mutex as AsyncMutex, OwnedSemaphorePermit};
 
 use pierwave_domain::repo;
+use pierwave_domain::telemetry::MAX_PLAUSIBLE_NET_BPS;
 use pierwave_proto::NetSample;
 
 use crate::state::AppState;
+use crate::throttle::ThrottleKey;
 
-/// 公开 WebSocket 的并发连接上限（含正在升级的连接）。
+/// 公开 WebSocket 的全局并发连接上限（含正在升级的连接）。
+///
+/// 这只是第一道闸：单 IP 还有 [`PUBLIC_WS_MAX_CONNECTIONS_PER_IP`]，避免一个
+/// 客户端把 128 个名额全部占满。
 pub const PUBLIC_WS_MAX_CONNECTIONS: usize = 128;
+
+/// 单个客户端 IP 的并发连接上限。
+///
+/// 默认 8：一个公网 IP（NAT / 公司出口）通常只有个位数标签页，8 条足够；
+/// 同时保证单 IP 最多只能占全局 128 个名额的 8 条。**回环地址不豁免**——
+/// 反代 / 本机测试同样受限，否则本地一条脚本就能打满全局。
+pub const PUBLIC_WS_MAX_CONNECTIONS_PER_IP: usize = 8;
 
 /// 变化事件的广播缓冲。慢客户端读不及时会得到 `Lagged` 并跳过旧帧，
 /// 绝不反过来阻塞后台广播或其它连接。
@@ -39,6 +53,34 @@ pub const PUBLIC_WS_BROADCAST_CAPACITY: usize = 64;
 
 /// 公开 WS 的 ping 间隔；客户端回 pong 即证明链路可用。
 pub const PUBLIC_WS_PING_INTERVAL: Duration = Duration::from_secs(30);
+
+/// 空闲超时：这么久没有收到任何客户端帧（尤其是 pong）就关闭连接并释放名额。
+///
+/// ping 每 30 秒一次，所以正常客户端最迟 60 秒内一定会回一次 pong；连续两个
+/// ping 都没有回应，说明链路已死或客户端不读，继续占着名额没有意义。
+pub const PUBLIC_WS_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// 单次 `socket.send` 的写超时。慢客户端不读时 TCP 发送缓冲会填满，
+/// `send` 会一直等待；超过这个时间就断开，把 permit 让给别人。
+pub const PUBLIC_WS_WRITE_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// 单条连接的时间参数；生产用默认值，测试注入毫秒级值避免真的等 60 秒。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PublicWsTimeouts {
+    pub ping: Duration,
+    pub idle: Duration,
+    pub write: Duration,
+}
+
+impl Default for PublicWsTimeouts {
+    fn default() -> Self {
+        Self {
+            ping: PUBLIC_WS_PING_INTERVAL,
+            idle: PUBLIC_WS_IDLE_TIMEOUT,
+            write: PUBLIC_WS_WRITE_TIMEOUT,
+        }
+    }
+}
 
 /// 实时速率的计算窗口：`0.2s <= elapsed <= 5s`。
 pub const RATE_WINDOW_MIN_SECS: f64 = 0.2;
@@ -197,13 +239,30 @@ pub(crate) fn link_rate(previous: NetSample, current: NetSample) -> Option<LinkR
     let seconds = elapsed;
     let rx_bps = (current.rx_bytes - previous.rx_bytes) as f64 / seconds;
     let tx_bps = (current.tx_bytes - previous.tx_bytes) as f64 / seconds;
-    (rx_bps.is_finite() && tx_bps.is_finite()).then_some(LinkRate { rx_bps, tx_bps })
+    // 与落库路径（`domain::telemetry::net_rate`）共用同一个可信上限：
+    // 计数器重置成奇怪值时，差值除以 0.2 秒会算出天文数字。公开页宁可
+    // 不显示这一帧，也不能画一根 1 Tbps 的假尖峰。
+    plausible_link_rate(LinkRate { rx_bps, tx_bps })
+}
+
+/// 只保留有限且在 [`MAX_PLAUSIBLE_NET_BPS`] 以内的速率。
+fn plausible_link_rate(rate: LinkRate) -> Option<LinkRate> {
+    (rate.rx_bps.is_finite()
+        && rate.tx_bps.is_finite()
+        && rate.rx_bps <= MAX_PLAUSIBLE_NET_BPS
+        && rate.tx_bps <= MAX_PLAUSIBLE_NET_BPS
+        && rate.rx_bps >= 0.0
+        && rate.tx_bps >= 0.0)
+        .then_some(rate)
 }
 
 /// 计算窗口：闭区间 `0.2s..=5.0s`。NaN / 无穷不算有效。
 fn elapsed_in_window(elapsed: f64) -> bool {
     elapsed.is_finite() && (RATE_WINDOW_MIN_SECS..=RATE_WINDOW_MAX_SECS).contains(&elapsed)
 }
+
+/// 每 IP 当前连接数：permit 释放时同步减一，0 时删 key，表不会无限增长。
+type PerIpCounts = Arc<Mutex<HashMap<ThrottleKey, usize>>>;
 
 #[derive(Debug, Default)]
 struct VisibleCache {
@@ -226,41 +285,157 @@ pub struct PublicRateService {
     snapshot: watch::Sender<RateSnapshot>,
     events: broadcast::Sender<RateEventEnvelope>,
     connections: Arc<Semaphore>,
+    connections_per_ip: PerIpCounts,
     max_connections: usize,
+    max_connections_per_ip: usize,
+    timeouts: PublicWsTimeouts,
+    /// 因写超时被断开的连接数；只用于测试与日志观测。
+    write_timeouts: Arc<AtomicU64>,
     /// 串行化「刷新可见集合 + 计算变化 + 更新状态」，避免后台任务与
     /// 新连接的首帧刷新同时跑、产生重复 / 乱序事件。
     refresh: Arc<AsyncMutex<()>>,
 }
 
+/// 连接被拒绝时命中的上限，决定 handler 返回哪个错误码 / `params`。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PublicWsLimit {
+    /// 全局并发连接已满。
+    Global,
+    /// 单 IP 并发连接已满。
+    PerIp,
+}
+
+/// 一条公开 WS 连接占用的名额。Drop 时同时归还全局信号量与每 IP 计数。
+///
+/// 把它直接交给 `handle`，连接结束（正常关闭 / 空闲超时 / 写超时 / 大帧
+/// 被拒）都会在函数返回时释放，不依赖 handler 记得手动清理。
+pub struct PublicWsPermit {
+    _global: OwnedSemaphorePermit,
+    per_ip: Option<(PerIpCounts, ThrottleKey)>,
+}
+
+impl Drop for PublicWsPermit {
+    fn drop(&mut self) {
+        let Some((counts, key)) = self.per_ip.take() else {
+            return;
+        };
+        let mut counts = counts
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(count) = counts.get_mut(&key) {
+            *count = count.saturating_sub(1);
+            if *count == 0 {
+                counts.remove(&key);
+            }
+        }
+    }
+}
+
 impl Default for PublicRateService {
     fn default() -> Self {
-        Self::with_max_connections(PUBLIC_WS_MAX_CONNECTIONS)
+        Self::with_limits(PUBLIC_WS_MAX_CONNECTIONS, PUBLIC_WS_MAX_CONNECTIONS_PER_IP)
     }
 }
 
 impl PublicRateService {
-    pub fn with_max_connections(max_connections: usize) -> Self {
+    /// 全局 + 每 IP 两级连接上限；0 / 非法值兜底成 1，避免服务永久拒绝所有连接。
+    pub fn with_limits(max_connections: usize, max_connections_per_ip: usize) -> Self {
         let (snapshot, _) = watch::channel(RateSnapshot::default());
         let (events, _) = broadcast::channel(PUBLIC_WS_BROADCAST_CAPACITY);
+        let max_connections = max_connections.max(1);
+        let max_connections_per_ip = max_connections_per_ip.max(1);
         Self {
             aggregator: Arc::new(RateAggregator::new()),
             visible: Arc::new(Mutex::new(VisibleCache::default())),
             published: Arc::new(Mutex::new(PublishedState::default())),
             snapshot,
             events,
-            connections: Arc::new(Semaphore::new(max_connections.max(1))),
-            max_connections: max_connections.max(1),
+            connections: Arc::new(Semaphore::new(max_connections)),
+            connections_per_ip: Arc::new(Mutex::new(HashMap::new())),
+            max_connections,
+            max_connections_per_ip,
+            timeouts: PublicWsTimeouts::default(),
+            write_timeouts: Arc::new(AtomicU64::new(0)),
             refresh: Arc::new(AsyncMutex::new(())),
         }
+    }
+
+    /// 测试：把 ping、空闲与写超时压到分钟级以下。
+    #[cfg(test)]
+    pub fn with_ws_timeouts(mut self, timeouts: PublicWsTimeouts) -> Self {
+        self.timeouts = timeouts;
+        self
+    }
+
+    pub fn ws_timeouts(&self) -> PublicWsTimeouts {
+        self.timeouts
     }
 
     pub fn max_connections(&self) -> usize {
         self.max_connections
     }
 
-    /// 取一个连接名额；超过上限返回 `None`（handler 回 503）。
-    pub fn try_acquire_connection(&self) -> Option<OwnedSemaphorePermit> {
-        self.connections.clone().try_acquire_owned().ok()
+    pub fn max_connections_per_ip(&self) -> usize {
+        self.max_connections_per_ip
+    }
+
+    /// 取一个连接名额；全局或该 IP 超限返回具体的拒绝原因（handler 回 503）。
+    ///
+    /// 先拿全局名额再记 IP 计数：全局满了直接返回，不会在 IP 表里留下幽灵
+    /// 计数。拿不到 IP（生产不会发生）时只受全局上限约束。
+    pub fn try_acquire_connection(
+        &self,
+        ip: Option<ThrottleKey>,
+    ) -> Result<PublicWsPermit, PublicWsLimit> {
+        let global = self
+            .connections
+            .clone()
+            .try_acquire_owned()
+            .map_err(|_| PublicWsLimit::Global)?;
+        let per_ip = match ip {
+            Some(key) => {
+                let mut counts = self
+                    .connections_per_ip
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                let count = counts.entry(key).or_insert(0);
+                if *count >= self.max_connections_per_ip {
+                    // `global` 在这里被 drop，名额立即归还。
+                    return Err(PublicWsLimit::PerIp);
+                }
+                *count += 1;
+                Some((self.connections_per_ip.clone(), key))
+            }
+            None => None,
+        };
+        Ok(PublicWsPermit {
+            _global: global,
+            per_ip,
+        })
+    }
+
+    /// 记录一次写超时（慢客户端），供 [`Self::write_timeout_count`] 与日志观测。
+    pub(crate) fn note_write_timeout(&self) {
+        self.write_timeouts.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// 累计写超时次数；测试用它断言「慢客户端确实是被写超时关闭的」。
+    #[cfg(test)]
+    pub(crate) fn write_timeout_count(&self) -> u64 {
+        self.write_timeouts.load(Ordering::Relaxed)
+    }
+
+    /// 当前全局 / 该 IP（已汇总）的连接数；只给测试断言 permit 是否释放。
+    #[cfg(test)]
+    pub(crate) fn connection_counts(&self) -> (usize, usize) {
+        let global = self.max_connections - self.connections.available_permits();
+        let per_ip = self
+            .connections_per_ip
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .values()
+            .sum();
+        (global, per_ip)
     }
 
     /// 订阅变化事件。
@@ -286,11 +461,17 @@ impl PublicRateService {
     /// 测试：直接注入一条广播事件，验证慢接收者的 `Lagged` 行为。
     #[cfg(test)]
     pub(crate) fn events_for_test(&self, row: RateRow) {
+        self.events_for_test_rows(vec![row]);
+    }
+
+    /// 测试：注入一条包含多行的广播事件，用来把不读的客户端 TCP 缓冲填满。
+    #[cfg(test)]
+    pub(crate) fn events_for_test_rows(&self, rows: Vec<RateRow>) {
         let _ = self.events.send(RateEventEnvelope {
             seq: u64::MAX,
             event: PublicRateEvent::Rates {
                 at: 0,
-                servers: vec![row],
+                servers: rows,
             },
         });
     }
@@ -615,6 +796,79 @@ mod tests {
                 tx_bps: 1_500.0
             }
         );
+    }
+
+    /// 与落库路径共用 1 Tbps 上限：边界值保留，超过即丢弃（不画假尖峰）。
+    #[test]
+    fn implausible_link_rate_is_discarded() {
+        let cap = MAX_PLAUSIBLE_NET_BPS as u64;
+        assert_eq!(
+            link_rate(sample(100, 0, 0), sample(101, cap, 0)),
+            Some(LinkRate {
+                rx_bps: MAX_PLAUSIBLE_NET_BPS,
+                tx_bps: 0.0
+            }),
+            "恰好 1 Tbps 仍是合法值"
+        );
+        assert_eq!(
+            link_rate(sample(100, 0, 0), sample(101, cap + 1, 0)),
+            None,
+            "接收速率超过上限必须丢弃"
+        );
+        assert_eq!(
+            link_rate(sample(100, 0, 0), sample(101, 0, cap + 1)),
+            None,
+            "发送速率超过上限必须丢弃"
+        );
+
+        // 丢弃后基线照常更新：下一帧从异常值继续算，不会永久卡死。
+        let aggregator = RateAggregator::new();
+        let now = Instant::now();
+        aggregator.observe_at("s1", sample(100, 0, 0), now);
+        assert_eq!(
+            aggregator.observe_at("s1", sample(101, cap + 1, 0), now),
+            None
+        );
+        let recovered = aggregator
+            .observe_at("s1", sample(102, cap + 1 + 1_000, 0), now)
+            .expect("异常峰值之后应恢复");
+        assert_eq!(recovered.rx_bps, 1_000.0);
+    }
+
+    /// 全局 / 单 IP 两级 permit：拒绝原因准确，Drop 后两级计数都归还。
+    #[test]
+    fn connection_permits_enforce_both_limits_and_release() {
+        let service = PublicRateService::with_limits(2, 1);
+        let first_ip = ThrottleKey::from("203.0.113.1");
+        let second_ip = ThrottleKey::from("203.0.113.2");
+        let third_ip = ThrottleKey::from("203.0.113.3");
+
+        let first = service
+            .try_acquire_connection(Some(first_ip))
+            .expect("第一个 IP 的第一个名额");
+        assert_eq!(
+            service.try_acquire_connection(Some(first_ip)).err(),
+            Some(PublicWsLimit::PerIp),
+            "同一 IP 的第 2 条必须被单 IP 上限拒绝"
+        );
+        let second = service
+            .try_acquire_connection(Some(second_ip))
+            .expect("第二个 IP 的名额");
+        assert_eq!(
+            service.try_acquire_connection(Some(third_ip)).err(),
+            Some(PublicWsLimit::Global),
+            "全局已满时必须是 Global，而不是 PerIp"
+        );
+        assert_eq!(service.connection_counts(), (2, 2));
+
+        drop(first);
+        assert_eq!(service.connection_counts(), (1, 1));
+        assert!(
+            service.try_acquire_connection(Some(first_ip)).is_ok(),
+            "释放后该 IP 应能重新连"
+        );
+        drop(second);
+        assert_eq!(service.connection_counts(), (0, 0));
     }
 
     #[test]

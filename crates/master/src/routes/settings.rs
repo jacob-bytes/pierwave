@@ -1719,7 +1719,9 @@ pub async fn update(
                 | PUBLIC_MASTER_LOCATION_KEY
         )
     }) {
-        state.public_status.clear();
+        // 这里包含 `public_status_enabled` 本身：关闭整页时 HTTP 快照与 WS
+        // 可见集合都要失效，否则 WS 会继续推速率直到 5 秒 TTL。
+        state.invalidate_public_visibility();
     }
     // 秘密仍解不开时也返回 200：非秘密键已经保存成功，前端可以用 warning
     // 提示管理员「哪些键需要重填」，而不是把整次保存吞成 400。

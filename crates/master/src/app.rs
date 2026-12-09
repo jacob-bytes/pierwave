@@ -193,10 +193,15 @@ pub fn router(state: AppState) -> Router {
         // 单台服务器的详情（含 24h 趋势）：列表不再带上 `series_24h`。
         .route(
             "/api/v1/public/status/{id}",
-            get(routes::public_status::detail).layer(public_read_limit),
+            get(routes::public_status::detail).layer(public_read_limit.clone()),
         )
         // 公开实时速率：无需登录；连接上限 / 慢客户端语义见 routes::public_ws。
-        .route("/api/v1/public/ws", get(routes::public_ws::ws))
+        // Upgrade 也算一次公开读取（与状态页共用每 IP 每分钟的额度），但长连接
+        // 本身不按秒计数；这里绝不能用登录失败限流。
+        .route(
+            "/api/v1/public/ws",
+            get(routes::public_ws::ws).layer(public_read_limit),
+        )
         // 公开站点信息（联系方式 + 公告）：无需登录，只返回白名单字段。
         .route("/api/v1/public/site", get(routes::site::get_site))
         // 公开状态页白名单（仅管理员）：读全量列表 / 用 id 列表整体替换。

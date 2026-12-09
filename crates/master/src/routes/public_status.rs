@@ -949,9 +949,9 @@ pub async fn replace_servers(
     }
 
     let (visible, hidden) = repo::servers::replace_public_visible(&state.db.pool, &ids).await?;
-    state.public_status.clear();
-    // 实时速率的可见集合也立刻失效：白名单变更不必等 5 秒缓存过期。
-    state.public_rates.invalidate_visible();
+    // 白名单整体替换：HTTP 快照与实时速率的可见集合一起立刻失效，
+    // 不必等 30 秒 / 5 秒缓存过期。
+    state.invalidate_public_visibility();
     let changes = crate::audit::diff(vec![
         ("visible", json!(before_visible), json!(visible)),
         ("hidden", json!(before_hidden), json!(hidden)),

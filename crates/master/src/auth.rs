@@ -326,7 +326,7 @@ pub fn is_sensitive_read_path(path: &str) -> bool {
 fn is_public_api_path(path: &str) -> bool {
     matches!(
         path,
-        "/api/v1/health" | "/api/v1/public/status" | "/api/v1/auth/login"
+        "/api/v1/health" | "/api/v1/public/status" | "/api/v1/public/ws" | "/api/v1/auth/login"
     ) || path.starts_with("/api/v1/public/status/")
         || path.starts_with("/api/v1/sub/")
 }
@@ -939,6 +939,9 @@ mod tests {
             "/api/v1/public/status",
             // 公开详情是列表的延伸：同样不能被 IP 锁定挡在门外。
             "/api/v1/public/status/6f1c2a9e-0000-4000-8000-000000000001",
+            // 公开实时速率 WS：被 IP 锁定后仍要能升级（Upgrade 本身另有
+            // 公开读取限流与连接上限，不是认证失败限流）。
+            "/api/v1/public/ws",
             "/api/v1/auth/login",
             "/api/v1/sub/abc123",
             "/mcp",

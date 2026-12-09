@@ -1111,6 +1111,17 @@ impl AppState {
         self.public_status = PublicStatusCache::with_wait(wait);
         self
     }
+
+    /// 公开可见性变化后的统一失效入口。
+    ///
+    /// 公开页有两层互不相干的缓存：HTTP 快照（30 秒）与 WS 的可见集合
+    /// （5 秒）。改 `public_visible` / `public_status_enabled` 时必须**同时**
+    /// 让两层失效，否则 HTTP 已经隐藏了，WS 还会继续推速率直到 TTL 到期。
+    /// 所有这类写路径都必须调用本方法，不要只清其中一层。
+    pub fn invalidate_public_visibility(&self) {
+        self.public_status.clear();
+        self.public_rates.invalidate_visible();
+    }
 }
 
 #[cfg(test)]

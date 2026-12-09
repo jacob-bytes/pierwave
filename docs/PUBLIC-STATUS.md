@@ -9,11 +9,12 @@ WebSocket：
 | `GET /api/v1/public/status/{id}` | 单台服务器的完整行 + 24h 逐小时趋势 + 可选 24h 资源趋势 | `server` / `series_24h` 与列表共用 30 秒快照；`metrics_24h` 每次现算 |
 | `GET /api/v1/public/ws`（WebSocket Upgrade） | 每秒推送速率变化；**只更新速率，不改变服务器列表** | 每秒聚合一次；见下文「实时速率 WebSocket」 |
 
-两个 HTTP 接口都**按 IP 限流**（默认每分钟 60 次，超限 `429` + `Retry-After`），
-见下文「限流与单飞」/ Both HTTP endpoints are rate-limited per client IP (60
-requests per minute by default, `429` + `Retry-After` when exceeded); see
-"Rate limiting and single-flight" below. The WebSocket has its own connection
-cap (128) instead of the per-IP request budget.
+两个 HTTP 接口与 WS 的 Upgrade 都**按 IP 限流**（默认每分钟 60 次，超限 `429` +
+`Retry-After`），见下文「限流与单飞」/ The two HTTP endpoints and the WebSocket
+Upgrade are rate-limited per client IP (60 requests per minute by default, `429`
++ `Retry-After` when exceeded); see "Rate limiting and single-flight" below. The
+long-lived socket itself is not counted per second; it has its own concurrency
+caps (128 global / 8 per IP), idle timeout and write timeout.
 
 本文描述这两个接口、`series`（三张迷你图的历史序列）、每台服务器上的详情字段
 （`outage_minutes_24h` / `first_seen_at` / `inbound_count` / `buckets_7d` /
@@ -116,18 +117,32 @@ used to enumerate hidden servers. The disabled check runs before the id lookup.
   落库，HTTP 快照继续使用落库的心跳数据。
 - **速率算法**：`rx_bps = (rx_bytes - last.rx_bytes) / (at - last.at)`，发送方向
   同理。时间差必须在 `0.2s..=5s` 内；计数器回退（内核 / 网卡重置）或时间差
-  越界 → 丢弃本次并重置基线；第一帧只建立基线，不产生速率。超过 5 秒没有
-  新帧 → 从实时结果移除并发送 `removed`（HTTP 仍会显示离线 / 旧值语义）。
-  因此 WS 里不存在的服务器不等于不存在，只是「没有实时速率」。
+  越界 → 丢弃本次并重置基线；第一帧只建立基线，不产生速率。算出的单向速率
+  超过 `MAX_PLAUSIBLE_NET_BPS`（1 Tbps）也按脏数据丢弃，不推假尖峰。超过
+  5 秒没有新帧 → 从实时结果移除并发送 `removed`（HTTP 仍会显示离线 / 旧值
+  语义）。因此 WS 里不存在的服务器不等于不存在，只是「没有实时速率」。
 - **过滤**：只广播 `public_visible = 1 AND status = 'online'` 的服务器；整页开关
   `public_status_enabled = "0"` 时集合为空。可见集合缓存 **5 秒**（避免每秒
-  查库），白名单 / 在线状态变化最迟 5 秒生效；管理端白名单替换会立即失效缓存。
+  查库），普通在线状态变化最迟 5 秒生效；管理端的单台 `public_visible` PATCH、
+  白名单整体替换与 `public_status_enabled` 开关都会调用统一的
+  `invalidate_public_visibility()`，同时让 HTTP 快照与 WS 可见集合失效，下一次
+  tick 立即发 `removed`，不等 5 秒 TTL。
 - **无变化不发**：速率与上一帧完全相同时不推消息，空闲时不会每秒刷一帧。
-- **连接上限**：默认 **128** 条并发连接，超限在 Upgrade 阶段返回
-  `503` + `code = "public_ws.too_many_connections"`（`params.max`）。
-- **背压**：每个连接独立消费 `broadcast` 缓冲；慢客户端会得到 `Lagged` 并跳过
-  积压的旧帧，不会阻塞后台聚合或其它连接。每 30 秒发送一次 WebSocket ping，
-  客户端回 pong 即可保持连接。
+- **连接上限**：全局默认 **128** 条并发连接，**单客户端 IP 默认 8 条**（回环
+  地址不豁免）。两级上限都在 Upgrade 阶段拒绝，返回 `503`：全局
+  `public_ws.too_many_connections`（`params.max`），单 IP
+  `public_ws.too_many_connections_per_ip`（`params.max`）。
+- **超时与背压**：每 30 秒发一次 ping；**60 秒**内没有收到任何客户端帧
+  （正常客户端至少会回 pong）就关闭。每次 `send` 最多等 **5 秒**：慢客户端
+  不读导致 TCP 缓冲填满时断开并释放 permit。每个连接独立消费 `broadcast`
+  缓冲，读不及时只会得到 `Lagged` 并跳过旧帧，不会阻塞后台聚合或其它连接。
+- **只读与大帧**：客户端单条消息 / 单个帧上限 **4 KiB**；任何数据帧
+  （`Text` / `Binary`）都会按策略关闭（1008），大帧由底层直接判定超限，
+  不会无限读取或让上行流量长期占用名额；`ping` / `pong` / `close` 控制帧正常。
+- **公开路径与限流**：`/api/v1/public/ws` 在公开路径清单里，**不受 IP 认证
+  失败锁定影响**；Upgrade 请求计入公开读取限流（与状态页共用每 IP 每分钟
+  60 次的额度），长连接本身不按秒计数。这里用的是公开读取限流，**不是登录
+  失败限流**。
 - **旧 Agent 兼容**：协议 < 33 的 Agent 不发每秒帧，主控不会为它产生 WS 速率；
   它仍按原方式每 15 秒心跳上报累计计数，HTTP 快照里的速率（由心跳计算）继续
   可用。新 Agent 对旧主控只多一个旧主控会忽略的 `net_sample` 消息。
@@ -145,18 +160,34 @@ drop ids that went offline, were hidden, or stopped sending frames for more than
 **never written to the database**; heartbeats still persist and HTTP keeps using
 them. The delta is accepted only when `0.2s <= elapsed <= 5s`; a counter moving
 backwards (kernel / NIC reset) or an out-of-window gap discards the delta and
-rebases, and the first frame only establishes a baseline. Only
-`public_visible = 1 AND status = 'online'` servers are broadcast (empty while the
-whole public page is off); the visible set is cached for **5 seconds**, so
-visibility / online changes apply within 5 seconds, and an admin allow-list
-replacement invalidates it immediately. Unchanged rates emit nothing. At most
-**128** concurrent connections are accepted; excess upgrades receive `503`
-`public_ws.too_many_connections` (`params.max`). Each connection consumes an
-independent broadcast receiver: a slow client gets `Lagged` and skips old
-frames without blocking the aggregator or other clients, and a WebSocket ping is
-sent every 30 seconds. Agents older than protocol 33 simply produce no
-WebSocket rates; their 15-second heartbeat path and the HTTP snapshot keep
-working, and an old master ignores the extra `net_sample` message.
+rebases, the first frame only establishes a baseline, and a delta above
+`MAX_PLAUSIBLE_NET_BPS` (1 Tbps) is discarded as dirty data instead of being
+broadcast as a fake spike. Only `public_visible = 1 AND status = 'online'`
+servers are broadcast (empty while the whole public page is off); the visible set
+is cached for **5 seconds**, so ordinary online/offline changes apply within
+5 seconds. A single-server `public_visible` PATCH, an allow-list replacement, or
+the `public_status_enabled` switch all call the same
+`invalidate_public_visibility()` helper, which invalidates the HTTP snapshot and
+the WS visible set together, so the next tick emits `removed` without waiting
+for the TTL. Unchanged rates emit nothing. At most **128** concurrent
+connections are accepted globally and **8 per client IP** (loopback is not
+exempt); both limits reject during the Upgrade with `503`
+`public_ws.too_many_connections` / `public_ws.too_many_connections_per_ip`
+(`params.max`). A ping is sent every 30 seconds; a connection with no client
+frame for **60 seconds** (a healthy client answers pings with pong) is closed,
+and every `send` waits at most **5 seconds**, so a client that stops reading is
+disconnected and its permit released. Each connection consumes an independent
+broadcast receiver: a slow client gets `Lagged` and skips old frames without
+blocking the aggregator or other clients. Client messages are capped at
+**4 KiB**; any data frame (`Text` / `Binary`) is rejected with policy close
+(1008), and oversized frames are rejected by the transport, so an upload stream
+can never keep a slot busy. The endpoint is on the public-path list, so the IP
+auth-failure lock never blocks it; an Upgrade counts once against the shared
+public-read budget (60/minute per IP by default) while the long-lived socket is
+not counted per second — this is the public-read limiter, **not** the login
+failure limiter. Agents older than protocol 33 simply produce no WebSocket
+rates; their 15-second heartbeat path and the HTTP snapshot keep working, and an
+old master ignores the extra `net_sample` message.
 
 ## 可见性与费用公开 / Visibility and billing visibility
 
@@ -979,7 +1010,7 @@ immediately.
 
 | 项 | 值 |
 |---|---|
-| 覆盖接口 | `GET /api/v1/public/status`、`GET /api/v1/public/status/{id}`（**共用同一个桶**） |
+| 覆盖接口 | `GET /api/v1/public/status`、`GET /api/v1/public/status/{id}`、`GET /api/v1/public/ws` 的 Upgrade（**共用同一个桶**；长连接本身不计次） |
 | 维度 | 客户端 IP（复用 `ClientAddr`：XFF 信任边界 + IPv4-mapped 归一 + IPv6 `/64` 聚合） |
 | 默认阈值 | 每 IP **每分钟 60 次** |
 | 超限响应 | `429`，`code = public_status.rate_limited`，`params.retry_after_secs`，响应头 `Retry-After`（秒，`1..=60`） |
@@ -990,7 +1021,9 @@ immediately.
 把它和公开页塞进同一个桶，会让「面板被刷」直接变成「监控误报」。它只做一次
 内存检查、不打库聚合，保护它的收益远小于误伤成本。**故 `health` 不参与公开
 读取限流**。订阅入口 `/api/v1/sub/{short_code}` 也不在本限流范围内（它有自己的
-短码语义，本轮未改）。
+短码语义，本轮未改）。公开 WS 的 Upgrade 计入公开读取额度（每次升级 1 次，
+之后长连接不再计数），但它的连接上限 / 空闲超时 / 写超时是另一套独立的保护，
+见上文「实时速率 WebSocket」。
 
 限流在 handler **之前**执行：被 429 的请求不读设置、不碰缓存、更不会触发聚合，
 这正是它要挡掉的成本。
@@ -1010,10 +1043,11 @@ Agent Hello / 登录）数的是「凭据错」。两张表互不写入——把
 |---|---|---|
 | `PIERWAVE_PUBLIC_RATE_LIMIT_PER_MIN` | `60` | 每 IP 每分钟读取上限（正整数）。空串 / `0` / 负数 / 非数字 / 带单位一律视为非法，**回落 60** 并打一条 warn——配置写错时应该退回安全默认，而不是关掉限流。 |
 
-English: both public endpoints share **one** per-IP bucket (60 requests per
-minute by default). Exceeding it returns `429` with `code =
-public_status.rate_limited`, `params.retry_after_secs` and a `Retry-After`
-header (1–60 seconds). It is a fixed 60-second window: the counter resets when
+English: the list, the detail, and the WebSocket Upgrade at
+`/api/v1/public/ws` share **one** per-IP bucket (60 requests per minute by
+default; only the Upgrade counts, not the long-lived socket). Exceeding it
+returns `429` with `code = public_status.rate_limited`,
+`params.retry_after_secs` and a `Retry-After` header (1–60 seconds). It is a fixed 60-second window: the counter resets when
 the window ends and is never extended by hammering. Counters live in process
 memory and reset on restart (same trade-off as the login/auth-failure limiters).
 
@@ -1027,7 +1061,10 @@ aggregation — that is the cost it exists to prevent.
 
 The table is completely separate from the auth-failure limiter (Bearer / Agent
 Hello / login): reading the public page heavily never locks out login or
-Bearer, and credential stuffing never consumes the public read budget. There is
+Bearer, and credential stuffing never consumes the public read budget. The WS
+Upgrade counts once here, while its concurrency caps, idle timeout and write
+timeout are the separate protections described under "Real-time rate
+WebSocket" above. There is
 no lockout state here — only "0 requests left in this minute".
 
 Forged `X-Forwarded-For` first hops do not bypass the limit (only the rightmost
