@@ -1,6 +1,6 @@
 {
-  "base": "http://127.0.0.1:63588",
-  "generatedAt": "2026-12-09T13:13:25.291Z",
+  "base": "http://127.0.0.1:57729",
+  "generatedAt": "2026-12-09T15:12:01.787Z",
   "shots": [
     {
       "name": "settings-off",
@@ -642,37 +642,37 @@
     {
       "name": "1440-light: 资源卡 top / height 跨 tab 不变",
       "ok": true,
-      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"memory\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"disk\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"conn\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20}]"
+      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"billingHeight\":212.69,\"footerGap\":20},{\"tab\":\"memory\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"billingHeight\":212.69,\"footerGap\":20},{\"tab\":\"disk\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"billingHeight\":212.69,\"footerGap\":20},{\"tab\":\"conn\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"billingHeight\":212.69,\"footerGap\":20}]"
     },
     {
       "name": "1440-light: 运行环境卡 top / height 跨 tab 不变",
       "ok": true,
-      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"memory\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"disk\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"conn\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20}]"
+      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"billingHeight\":212.69,\"footerGap\":20},{\"tab\":\"memory\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"billingHeight\":212.69,\"footerGap\":20},{\"tab\":\"disk\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"billingHeight\":212.69,\"footerGap\":20},{\"tab\":\"conn\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"billingHeight\":212.69,\"footerGap\":20}]"
     },
     {
-      "name": "1440-light: 费用卡 y 跨 tab 不变",
+      "name": "1440-light: 费用卡 top / height 跨 tab 不变（不重排）",
       "ok": true,
-      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"memory\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"disk\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"conn\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20}]"
+      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"billingHeight\":212.69,\"footerGap\":20},{\"tab\":\"memory\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"billingHeight\":212.69,\"footerGap\":20},{\"tab\":\"disk\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"billingHeight\":212.69,\"footerGap\":20},{\"tab\":\"conn\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"billingHeight\":212.69,\"footerGap\":20}]"
     },
     {
       "name": "1440-light: 运行环境 footer 不出现大空洞（只保留卡片内边距）",
       "ok": true,
-      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"memory\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"disk\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"conn\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20}]"
+      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"billingHeight\":212.69,\"footerGap\":20},{\"tab\":\"memory\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"billingHeight\":212.69,\"footerGap\":20},{\"tab\":\"disk\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"billingHeight\":212.69,\"footerGap\":20},{\"tab\":\"conn\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"billingHeight\":212.69,\"footerGap\":20}]"
     },
     {
       "name": "1440-light: 费用与流量回到右栏、延迟趋势正下方",
       "ok": true,
-      "detail": "{\"overview\":{\"left\":44,\"right\":464,\"top\":65,\"bottom\":431,\"width\":420,\"height\":366},\"latency\":{\"left\":480,\"right\":1396,\"top\":65,\"bottom\":431,\"width\":916,\"height\":366},\"resource\":{\"left\":44,\"right\":1396,\"top\":675.69,\"bottom\":1000.28,\"width\":1352,\"height\":324.59},\"runtime\":{\"left\":44,\"right\":464,\"top\":447,\"bottom\":659.69,\"width\":420,\"height\":212.69},\"billing\":{\"left\":480,\"right\":1396,\"top\":447,\"bottom\":627.13,\"width\":916,\"height\":180.13}}"
+      "detail": "{\"overview\":{\"left\":44,\"right\":464,\"top\":65,\"bottom\":431,\"width\":420,\"height\":366},\"latency\":{\"left\":480,\"right\":1396,\"top\":65,\"bottom\":431,\"width\":916,\"height\":366},\"resource\":{\"left\":44,\"right\":1396,\"top\":675.69,\"bottom\":1000.28,\"width\":1352,\"height\":324.59},\"runtime\":{\"left\":44,\"right\":464,\"top\":447,\"bottom\":659.69,\"width\":420,\"height\":212.69},\"billing\":{\"left\":480,\"right\":1396,\"top\":447,\"bottom\":659.69,\"width\":916,\"height\":212.69}}"
     },
     {
       "name": "1440-light: 费用卡宽度与延迟卡一致（约 916px）",
       "ok": true,
-      "detail": "{\"billing\":{\"left\":480,\"right\":1396,\"top\":447,\"bottom\":627.13,\"width\":916,\"height\":180.13},\"latency\":{\"left\":480,\"right\":1396,\"top\":65,\"bottom\":431,\"width\":916,\"height\":366}}"
+      "detail": "{\"billing\":{\"left\":480,\"right\":1396,\"top\":447,\"bottom\":659.69,\"width\":916,\"height\":212.69},\"latency\":{\"left\":480,\"right\":1396,\"top\":65,\"bottom\":431,\"width\":916,\"height\":366}}"
     },
     {
       "name": "1440-light: 费用卡首屏可见（无需滚动）",
       "ok": true,
-      "detail": "{\"scrollY\":0,\"billing\":{\"left\":480,\"right\":1396,\"top\":519,\"bottom\":699.13,\"width\":916,\"height\":180.13},\"viewportHeight\":1000}"
+      "detail": "{\"scrollY\":0,\"billing\":{\"left\":480,\"right\":1396,\"top\":519,\"bottom\":731.69,\"width\":916,\"height\":212.69},\"viewportHeight\":1000}"
     },
     {
       "name": "1440-light: 运行环境仍在左栏 row 2",
@@ -682,7 +682,7 @@
     {
       "name": "1440-light: 资源趋势整宽、铺在左右两栏下方",
       "ok": true,
-      "detail": "{\"overview\":{\"left\":44,\"right\":464,\"top\":65,\"bottom\":431,\"width\":420,\"height\":366},\"latency\":{\"left\":480,\"right\":1396,\"top\":65,\"bottom\":431,\"width\":916,\"height\":366},\"resource\":{\"left\":44,\"right\":1396,\"top\":675.69,\"bottom\":1000.28,\"width\":1352,\"height\":324.59},\"runtime\":{\"left\":44,\"right\":464,\"top\":447,\"bottom\":659.69,\"width\":420,\"height\":212.69},\"billing\":{\"left\":480,\"right\":1396,\"top\":447,\"bottom\":627.13,\"width\":916,\"height\":180.13}}"
+      "detail": "{\"overview\":{\"left\":44,\"right\":464,\"top\":65,\"bottom\":431,\"width\":420,\"height\":366},\"latency\":{\"left\":480,\"right\":1396,\"top\":65,\"bottom\":431,\"width\":916,\"height\":366},\"resource\":{\"left\":44,\"right\":1396,\"top\":675.69,\"bottom\":1000.28,\"width\":1352,\"height\":324.59},\"runtime\":{\"left\":44,\"right\":464,\"top\":447,\"bottom\":659.69,\"width\":420,\"height\":212.69},\"billing\":{\"left\":480,\"right\":1396,\"top\":447,\"bottom\":659.69,\"width\":916,\"height\":212.69}}"
     },
     {
       "name": "1440-light: 资源趋势宽度约 1352px（1440 容器内整宽）",
@@ -692,7 +692,7 @@
     {
       "name": "1440-light: 费用卡 58/42 两栏 + 分隔线不被挤",
       "ok": true,
-      "detail": "{\"primary\":{\"left\":500,\"right\":1008.08,\"top\":495,\"bottom\":607.13,\"width\":508.08,\"height\":112.13},\"traffic\":{\"left\":1028.08,\"right\":1376,\"top\":495,\"bottom\":607.13,\"width\":347.92,\"height\":112.13},\"divider\":{\"borderLeftWidth\":\"1px\",\"borderTopWidth\":\"0px\",\"gap\":20}}"
+      "detail": "{\"primary\":{\"left\":500,\"right\":1008.08,\"top\":495,\"bottom\":639.69,\"width\":508.08,\"height\":144.69},\"traffic\":{\"left\":1028.08,\"right\":1376,\"top\":495,\"bottom\":639.69,\"width\":347.92,\"height\":144.69},\"divider\":{\"borderLeftWidth\":\"1px\",\"borderTopWidth\":\"0px\",\"gap\":20}}"
     },
     {
       "name": "1440-light: 资源趋势摘要 / Tab 条按整宽铺开",
@@ -700,9 +700,14 @@
       "detail": "{\"card\":1352,\"summary\":{\"left\":64,\"right\":1376,\"top\":776.28,\"bottom\":834.13,\"width\":1312,\"height\":57.84},\"tabBar\":{\"width\":1312,\"clientWidth\":1312,\"scrollWidth\":1312,\"tabWidths\":[326.5,326.5,326.5,326.5],\"tabTotal\":1306}}"
     },
     {
-      "name": "1440-light: 费用卡不与资源卡 / 运行环境卡 stretch 等高",
+      "name": "1440-light: row 2 运行环境与费用两卡等高、底部对齐",
       "ok": true,
-      "detail": "{\"billing\":{\"left\":480,\"right\":1396,\"top\":447,\"bottom\":627.13,\"width\":916,\"height\":180.13},\"resource\":{\"left\":44,\"right\":1396,\"top\":675.69,\"bottom\":1000.28,\"width\":1352,\"height\":324.59},\"runtime\":{\"left\":44,\"right\":464,\"top\":447,\"bottom\":659.69,\"width\":420,\"height\":212.69}}"
+      "detail": "{\"runtime\":{\"left\":44,\"right\":464,\"top\":447,\"bottom\":659.69,\"width\":420,\"height\":212.69},\"billing\":{\"left\":480,\"right\":1396,\"top\":447,\"bottom\":659.69,\"width\":916,\"height\":212.69}}"
+    },
+    {
+      "name": "1440-light: 费用卡不被资源趋势卡 stretch 拉高（资源趋势仍在 row 3）",
+      "ok": true,
+      "detail": "{\"billing\":{\"left\":480,\"right\":1396,\"top\":447,\"bottom\":659.69,\"width\":916,\"height\":212.69},\"resource\":{\"left\":44,\"right\":1396,\"top\":675.69,\"bottom\":1000.28,\"width\":1352,\"height\":324.59},\"runtime\":{\"left\":44,\"right\":464,\"top\":447,\"bottom\":659.69,\"width\":420,\"height\":212.69}}"
     },
     {
       "name": "1440-light: 无控制台 / 页面异常",
@@ -832,37 +837,37 @@
     {
       "name": "1440-dark: 资源卡 top / height 跨 tab 不变",
       "ok": true,
-      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"memory\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"disk\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"conn\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20}]"
+      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"billingHeight\":212.69,\"footerGap\":20},{\"tab\":\"memory\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"billingHeight\":212.69,\"footerGap\":20},{\"tab\":\"disk\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"billingHeight\":212.69,\"footerGap\":20},{\"tab\":\"conn\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"billingHeight\":212.69,\"footerGap\":20}]"
     },
     {
       "name": "1440-dark: 运行环境卡 top / height 跨 tab 不变",
       "ok": true,
-      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"memory\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"disk\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"conn\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20}]"
+      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"billingHeight\":212.69,\"footerGap\":20},{\"tab\":\"memory\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"billingHeight\":212.69,\"footerGap\":20},{\"tab\":\"disk\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"billingHeight\":212.69,\"footerGap\":20},{\"tab\":\"conn\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"billingHeight\":212.69,\"footerGap\":20}]"
     },
     {
-      "name": "1440-dark: 费用卡 y 跨 tab 不变",
+      "name": "1440-dark: 费用卡 top / height 跨 tab 不变（不重排）",
       "ok": true,
-      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"memory\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"disk\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"conn\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20}]"
+      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"billingHeight\":212.69,\"footerGap\":20},{\"tab\":\"memory\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"billingHeight\":212.69,\"footerGap\":20},{\"tab\":\"disk\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"billingHeight\":212.69,\"footerGap\":20},{\"tab\":\"conn\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"billingHeight\":212.69,\"footerGap\":20}]"
     },
     {
       "name": "1440-dark: 运行环境 footer 不出现大空洞（只保留卡片内边距）",
       "ok": true,
-      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"memory\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"disk\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"conn\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20}]"
+      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"billingHeight\":212.69,\"footerGap\":20},{\"tab\":\"memory\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"billingHeight\":212.69,\"footerGap\":20},{\"tab\":\"disk\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"billingHeight\":212.69,\"footerGap\":20},{\"tab\":\"conn\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"billingHeight\":212.69,\"footerGap\":20}]"
     },
     {
       "name": "1440-dark: 费用与流量回到右栏、延迟趋势正下方",
       "ok": true,
-      "detail": "{\"overview\":{\"left\":44,\"right\":464,\"top\":65,\"bottom\":431,\"width\":420,\"height\":366},\"latency\":{\"left\":480,\"right\":1396,\"top\":65,\"bottom\":431,\"width\":916,\"height\":366},\"resource\":{\"left\":44,\"right\":1396,\"top\":675.69,\"bottom\":1000.28,\"width\":1352,\"height\":324.59},\"runtime\":{\"left\":44,\"right\":464,\"top\":447,\"bottom\":659.69,\"width\":420,\"height\":212.69},\"billing\":{\"left\":480,\"right\":1396,\"top\":447,\"bottom\":627.13,\"width\":916,\"height\":180.13}}"
+      "detail": "{\"overview\":{\"left\":44,\"right\":464,\"top\":65,\"bottom\":431,\"width\":420,\"height\":366},\"latency\":{\"left\":480,\"right\":1396,\"top\":65,\"bottom\":431,\"width\":916,\"height\":366},\"resource\":{\"left\":44,\"right\":1396,\"top\":675.69,\"bottom\":1000.28,\"width\":1352,\"height\":324.59},\"runtime\":{\"left\":44,\"right\":464,\"top\":447,\"bottom\":659.69,\"width\":420,\"height\":212.69},\"billing\":{\"left\":480,\"right\":1396,\"top\":447,\"bottom\":659.69,\"width\":916,\"height\":212.69}}"
     },
     {
       "name": "1440-dark: 费用卡宽度与延迟卡一致（约 916px）",
       "ok": true,
-      "detail": "{\"billing\":{\"left\":480,\"right\":1396,\"top\":447,\"bottom\":627.13,\"width\":916,\"height\":180.13},\"latency\":{\"left\":480,\"right\":1396,\"top\":65,\"bottom\":431,\"width\":916,\"height\":366}}"
+      "detail": "{\"billing\":{\"left\":480,\"right\":1396,\"top\":447,\"bottom\":659.69,\"width\":916,\"height\":212.69},\"latency\":{\"left\":480,\"right\":1396,\"top\":65,\"bottom\":431,\"width\":916,\"height\":366}}"
     },
     {
       "name": "1440-dark: 费用卡首屏可见（无需滚动）",
       "ok": true,
-      "detail": "{\"scrollY\":0,\"billing\":{\"left\":480,\"right\":1396,\"top\":519,\"bottom\":699.13,\"width\":916,\"height\":180.13},\"viewportHeight\":1000}"
+      "detail": "{\"scrollY\":0,\"billing\":{\"left\":480,\"right\":1396,\"top\":519,\"bottom\":731.69,\"width\":916,\"height\":212.69},\"viewportHeight\":1000}"
     },
     {
       "name": "1440-dark: 运行环境仍在左栏 row 2",
@@ -872,7 +877,7 @@
     {
       "name": "1440-dark: 资源趋势整宽、铺在左右两栏下方",
       "ok": true,
-      "detail": "{\"overview\":{\"left\":44,\"right\":464,\"top\":65,\"bottom\":431,\"width\":420,\"height\":366},\"latency\":{\"left\":480,\"right\":1396,\"top\":65,\"bottom\":431,\"width\":916,\"height\":366},\"resource\":{\"left\":44,\"right\":1396,\"top\":675.69,\"bottom\":1000.28,\"width\":1352,\"height\":324.59},\"runtime\":{\"left\":44,\"right\":464,\"top\":447,\"bottom\":659.69,\"width\":420,\"height\":212.69},\"billing\":{\"left\":480,\"right\":1396,\"top\":447,\"bottom\":627.13,\"width\":916,\"height\":180.13}}"
+      "detail": "{\"overview\":{\"left\":44,\"right\":464,\"top\":65,\"bottom\":431,\"width\":420,\"height\":366},\"latency\":{\"left\":480,\"right\":1396,\"top\":65,\"bottom\":431,\"width\":916,\"height\":366},\"resource\":{\"left\":44,\"right\":1396,\"top\":675.69,\"bottom\":1000.28,\"width\":1352,\"height\":324.59},\"runtime\":{\"left\":44,\"right\":464,\"top\":447,\"bottom\":659.69,\"width\":420,\"height\":212.69},\"billing\":{\"left\":480,\"right\":1396,\"top\":447,\"bottom\":659.69,\"width\":916,\"height\":212.69}}"
     },
     {
       "name": "1440-dark: 资源趋势宽度约 1352px（1440 容器内整宽）",
@@ -882,7 +887,7 @@
     {
       "name": "1440-dark: 费用卡 58/42 两栏 + 分隔线不被挤",
       "ok": true,
-      "detail": "{\"primary\":{\"left\":500,\"right\":1008.08,\"top\":495,\"bottom\":607.13,\"width\":508.08,\"height\":112.13},\"traffic\":{\"left\":1028.08,\"right\":1376,\"top\":495,\"bottom\":607.13,\"width\":347.92,\"height\":112.13},\"divider\":{\"borderLeftWidth\":\"1px\",\"borderTopWidth\":\"0px\",\"gap\":20}}"
+      "detail": "{\"primary\":{\"left\":500,\"right\":1008.08,\"top\":495,\"bottom\":639.69,\"width\":508.08,\"height\":144.69},\"traffic\":{\"left\":1028.08,\"right\":1376,\"top\":495,\"bottom\":639.69,\"width\":347.92,\"height\":144.69},\"divider\":{\"borderLeftWidth\":\"1px\",\"borderTopWidth\":\"0px\",\"gap\":20}}"
     },
     {
       "name": "1440-dark: 资源趋势摘要 / Tab 条按整宽铺开",
@@ -890,9 +895,14 @@
       "detail": "{\"card\":1352,\"summary\":{\"left\":64,\"right\":1376,\"top\":776.28,\"bottom\":834.13,\"width\":1312,\"height\":57.84},\"tabBar\":{\"width\":1312,\"clientWidth\":1312,\"scrollWidth\":1312,\"tabWidths\":[326.5,326.5,326.5,326.5],\"tabTotal\":1306}}"
     },
     {
-      "name": "1440-dark: 费用卡不与资源卡 / 运行环境卡 stretch 等高",
+      "name": "1440-dark: row 2 运行环境与费用两卡等高、底部对齐",
       "ok": true,
-      "detail": "{\"billing\":{\"left\":480,\"right\":1396,\"top\":447,\"bottom\":627.13,\"width\":916,\"height\":180.13},\"resource\":{\"left\":44,\"right\":1396,\"top\":675.69,\"bottom\":1000.28,\"width\":1352,\"height\":324.59},\"runtime\":{\"left\":44,\"right\":464,\"top\":447,\"bottom\":659.69,\"width\":420,\"height\":212.69}}"
+      "detail": "{\"runtime\":{\"left\":44,\"right\":464,\"top\":447,\"bottom\":659.69,\"width\":420,\"height\":212.69},\"billing\":{\"left\":480,\"right\":1396,\"top\":447,\"bottom\":659.69,\"width\":916,\"height\":212.69}}"
+    },
+    {
+      "name": "1440-dark: 费用卡不被资源趋势卡 stretch 拉高（资源趋势仍在 row 3）",
+      "ok": true,
+      "detail": "{\"billing\":{\"left\":480,\"right\":1396,\"top\":447,\"bottom\":659.69,\"width\":916,\"height\":212.69},\"resource\":{\"left\":44,\"right\":1396,\"top\":675.69,\"bottom\":1000.28,\"width\":1352,\"height\":324.59},\"runtime\":{\"left\":44,\"right\":464,\"top\":447,\"bottom\":659.69,\"width\":420,\"height\":212.69}}"
     },
     {
       "name": "1440-dark: 无控制台 / 页面异常",
@@ -1022,22 +1032,22 @@
     {
       "name": "390-light: 资源卡 top / height 跨 tab 不变",
       "ok": true,
-      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"memory\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"disk\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"conn\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16}]"
+      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"billingHeight\":272.97,\"footerGap\":16},{\"tab\":\"memory\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"billingHeight\":272.97,\"footerGap\":16},{\"tab\":\"disk\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"billingHeight\":272.97,\"footerGap\":16},{\"tab\":\"conn\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"billingHeight\":272.97,\"footerGap\":16}]"
     },
     {
       "name": "390-light: 运行环境卡 top / height 跨 tab 不变",
       "ok": true,
-      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"memory\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"disk\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"conn\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16}]"
+      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"billingHeight\":272.97,\"footerGap\":16},{\"tab\":\"memory\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"billingHeight\":272.97,\"footerGap\":16},{\"tab\":\"disk\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"billingHeight\":272.97,\"footerGap\":16},{\"tab\":\"conn\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"billingHeight\":272.97,\"footerGap\":16}]"
     },
     {
-      "name": "390-light: 费用卡 y 跨 tab 不变",
+      "name": "390-light: 费用卡 top / height 跨 tab 不变（不重排）",
       "ok": true,
-      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"memory\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"disk\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"conn\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16}]"
+      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"billingHeight\":272.97,\"footerGap\":16},{\"tab\":\"memory\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"billingHeight\":272.97,\"footerGap\":16},{\"tab\":\"disk\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"billingHeight\":272.97,\"footerGap\":16},{\"tab\":\"conn\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"billingHeight\":272.97,\"footerGap\":16}]"
     },
     {
       "name": "390-light: 运行环境 footer 不出现大空洞（只保留卡片内边距）",
       "ok": true,
-      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"memory\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"disk\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"conn\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16}]"
+      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"billingHeight\":272.97,\"footerGap\":16},{\"tab\":\"memory\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"billingHeight\":272.97,\"footerGap\":16},{\"tab\":\"disk\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"billingHeight\":272.97,\"footerGap\":16},{\"tab\":\"conn\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"billingHeight\":272.97,\"footerGap\":16}]"
     },
     {
       "name": "390-light: 390 Tab 条铺满卡片宽度",
@@ -1182,22 +1192,22 @@
     {
       "name": "390-dark: 资源卡 top / height 跨 tab 不变",
       "ok": true,
-      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"memory\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"disk\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"conn\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16}]"
+      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"billingHeight\":272.97,\"footerGap\":16},{\"tab\":\"memory\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"billingHeight\":272.97,\"footerGap\":16},{\"tab\":\"disk\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"billingHeight\":272.97,\"footerGap\":16},{\"tab\":\"conn\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"billingHeight\":272.97,\"footerGap\":16}]"
     },
     {
       "name": "390-dark: 运行环境卡 top / height 跨 tab 不变",
       "ok": true,
-      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"memory\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"disk\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"conn\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16}]"
+      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"billingHeight\":272.97,\"footerGap\":16},{\"tab\":\"memory\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"billingHeight\":272.97,\"footerGap\":16},{\"tab\":\"disk\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"billingHeight\":272.97,\"footerGap\":16},{\"tab\":\"conn\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"billingHeight\":272.97,\"footerGap\":16}]"
     },
     {
-      "name": "390-dark: 费用卡 y 跨 tab 不变",
+      "name": "390-dark: 费用卡 top / height 跨 tab 不变（不重排）",
       "ok": true,
-      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"memory\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"disk\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"conn\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16}]"
+      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"billingHeight\":272.97,\"footerGap\":16},{\"tab\":\"memory\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"billingHeight\":272.97,\"footerGap\":16},{\"tab\":\"disk\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"billingHeight\":272.97,\"footerGap\":16},{\"tab\":\"conn\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"billingHeight\":272.97,\"footerGap\":16}]"
     },
     {
       "name": "390-dark: 运行环境 footer 不出现大空洞（只保留卡片内边距）",
       "ok": true,
-      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"memory\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"disk\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"conn\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16}]"
+      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"billingHeight\":272.97,\"footerGap\":16},{\"tab\":\"memory\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"billingHeight\":272.97,\"footerGap\":16},{\"tab\":\"disk\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"billingHeight\":272.97,\"footerGap\":16},{\"tab\":\"conn\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"billingHeight\":272.97,\"footerGap\":16}]"
     },
     {
       "name": "390-dark: 390 Tab 条铺满卡片宽度",
@@ -1620,17 +1630,17 @@
           "left": 500,
           "right": 1008.08,
           "top": 567,
-          "bottom": 679.13,
+          "bottom": 711.69,
           "width": 508.08,
-          "height": 112.13
+          "height": 144.69
         },
         "traffic": {
           "left": 1028.08,
           "right": 1376,
           "top": 567,
-          "bottom": 679.13,
+          "bottom": 711.69,
           "width": 347.92,
-          "height": 112.13
+          "height": 144.69
         },
         "divider": {
           "borderLeftWidth": "1px",
@@ -1701,9 +1711,9 @@
           "left": 480,
           "right": 1396,
           "top": 519,
-          "bottom": 699.13,
+          "bottom": 731.69,
           "width": 916,
-          "height": 180.13
+          "height": 212.69
         }
       }
     },
@@ -1801,17 +1811,17 @@
           "left": 500,
           "right": 1008.08,
           "top": 495,
-          "bottom": 607.13,
+          "bottom": 639.69,
           "width": 508.08,
-          "height": 112.13
+          "height": 144.69
         },
         "traffic": {
           "left": 1028.08,
           "right": 1376,
           "top": 495,
-          "bottom": 607.13,
+          "bottom": 639.69,
           "width": 347.92,
-          "height": 112.13
+          "height": 144.69
         },
         "divider": {
           "borderLeftWidth": "1px",
@@ -1882,9 +1892,9 @@
           "left": 480,
           "right": 1396,
           "top": 447,
-          "bottom": 627.13,
+          "bottom": 659.69,
           "width": 916,
-          "height": 180.13
+          "height": 212.69
         }
       }
     },
@@ -1982,17 +1992,17 @@
           "left": 500,
           "right": 1008.08,
           "top": 495,
-          "bottom": 607.13,
+          "bottom": 639.69,
           "width": 508.08,
-          "height": 112.13
+          "height": 144.69
         },
         "traffic": {
           "left": 1028.08,
           "right": 1376,
           "top": 495,
-          "bottom": 607.13,
+          "bottom": 639.69,
           "width": 347.92,
-          "height": 112.13
+          "height": 144.69
         },
         "divider": {
           "borderLeftWidth": "1px",
@@ -2063,9 +2073,9 @@
           "left": 480,
           "right": 1396,
           "top": 447,
-          "bottom": 627.13,
+          "bottom": 659.69,
           "width": 916,
-          "height": 180.13
+          "height": 212.69
         }
       }
     },
@@ -2163,17 +2173,17 @@
           "left": 500,
           "right": 1008.08,
           "top": 495,
-          "bottom": 607.13,
+          "bottom": 639.69,
           "width": 508.08,
-          "height": 112.13
+          "height": 144.69
         },
         "traffic": {
           "left": 1028.08,
           "right": 1376,
           "top": 495,
-          "bottom": 607.13,
+          "bottom": 639.69,
           "width": 347.92,
-          "height": 112.13
+          "height": 144.69
         },
         "divider": {
           "borderLeftWidth": "1px",
@@ -2244,9 +2254,9 @@
           "left": 480,
           "right": 1396,
           "top": 447,
-          "bottom": 627.13,
+          "bottom": 659.69,
           "width": 916,
-          "height": 180.13
+          "height": 212.69
         }
       }
     },
@@ -2362,17 +2372,17 @@
           "left": 500,
           "right": 1008.08,
           "top": 495,
-          "bottom": 607.13,
+          "bottom": 639.69,
           "width": 508.08,
-          "height": 112.13
+          "height": 144.69
         },
         "traffic": {
           "left": 1028.08,
           "right": 1376,
           "top": 495,
-          "bottom": 607.13,
+          "bottom": 639.69,
           "width": 347.92,
-          "height": 112.13
+          "height": 144.69
         },
         "divider": {
           "borderLeftWidth": "1px",
@@ -2443,9 +2453,9 @@
           "left": 480,
           "right": 1396,
           "top": 447,
-          "bottom": 627.13,
+          "bottom": 659.69,
           "width": 916,
-          "height": 180.13
+          "height": 212.69
         }
       }
     },
@@ -2457,6 +2467,7 @@
         "runtimeTop": 447,
         "runtimeHeight": 212.69,
         "billingTop": 447,
+        "billingHeight": 212.69,
         "footerGap": 20
       },
       {
@@ -2466,6 +2477,7 @@
         "runtimeTop": 447,
         "runtimeHeight": 212.69,
         "billingTop": 447,
+        "billingHeight": 212.69,
         "footerGap": 20
       },
       {
@@ -2475,6 +2487,7 @@
         "runtimeTop": 447,
         "runtimeHeight": 212.69,
         "billingTop": 447,
+        "billingHeight": 212.69,
         "footerGap": 20
       },
       {
@@ -2484,6 +2497,7 @@
         "runtimeTop": 447,
         "runtimeHeight": 212.69,
         "billingTop": 447,
+        "billingHeight": 212.69,
         "footerGap": 20
       }
     ],
@@ -2581,17 +2595,17 @@
           "left": 500,
           "right": 1008.08,
           "top": 567,
-          "bottom": 679.13,
+          "bottom": 711.69,
           "width": 508.08,
-          "height": 112.13
+          "height": 144.69
         },
         "traffic": {
           "left": 1028.08,
           "right": 1376,
           "top": 567,
-          "bottom": 679.13,
+          "bottom": 711.69,
           "width": 347.92,
-          "height": 112.13
+          "height": 144.69
         },
         "divider": {
           "borderLeftWidth": "1px",
@@ -2662,9 +2676,9 @@
           "left": 480,
           "right": 1396,
           "top": 519,
-          "bottom": 699.13,
+          "bottom": 731.69,
           "width": 916,
-          "height": 180.13
+          "height": 212.69
         }
       }
     },
@@ -2762,17 +2776,17 @@
           "left": 500,
           "right": 1008.08,
           "top": 495,
-          "bottom": 607.13,
+          "bottom": 639.69,
           "width": 508.08,
-          "height": 112.13
+          "height": 144.69
         },
         "traffic": {
           "left": 1028.08,
           "right": 1376,
           "top": 495,
-          "bottom": 607.13,
+          "bottom": 639.69,
           "width": 347.92,
-          "height": 112.13
+          "height": 144.69
         },
         "divider": {
           "borderLeftWidth": "1px",
@@ -2843,9 +2857,9 @@
           "left": 480,
           "right": 1396,
           "top": 447,
-          "bottom": 627.13,
+          "bottom": 659.69,
           "width": 916,
-          "height": 180.13
+          "height": 212.69
         }
       }
     },
@@ -2943,17 +2957,17 @@
           "left": 500,
           "right": 1008.08,
           "top": 495,
-          "bottom": 607.13,
+          "bottom": 639.69,
           "width": 508.08,
-          "height": 112.13
+          "height": 144.69
         },
         "traffic": {
           "left": 1028.08,
           "right": 1376,
           "top": 495,
-          "bottom": 607.13,
+          "bottom": 639.69,
           "width": 347.92,
-          "height": 112.13
+          "height": 144.69
         },
         "divider": {
           "borderLeftWidth": "1px",
@@ -3024,9 +3038,9 @@
           "left": 480,
           "right": 1396,
           "top": 447,
-          "bottom": 627.13,
+          "bottom": 659.69,
           "width": 916,
-          "height": 180.13
+          "height": 212.69
         }
       }
     },
@@ -3124,17 +3138,17 @@
           "left": 500,
           "right": 1008.08,
           "top": 495,
-          "bottom": 607.13,
+          "bottom": 639.69,
           "width": 508.08,
-          "height": 112.13
+          "height": 144.69
         },
         "traffic": {
           "left": 1028.08,
           "right": 1376,
           "top": 495,
-          "bottom": 607.13,
+          "bottom": 639.69,
           "width": 347.92,
-          "height": 112.13
+          "height": 144.69
         },
         "divider": {
           "borderLeftWidth": "1px",
@@ -3205,9 +3219,9 @@
           "left": 480,
           "right": 1396,
           "top": 447,
-          "bottom": 627.13,
+          "bottom": 659.69,
           "width": 916,
-          "height": 180.13
+          "height": 212.69
         }
       }
     },
@@ -3323,17 +3337,17 @@
           "left": 500,
           "right": 1008.08,
           "top": 495,
-          "bottom": 607.13,
+          "bottom": 639.69,
           "width": 508.08,
-          "height": 112.13
+          "height": 144.69
         },
         "traffic": {
           "left": 1028.08,
           "right": 1376,
           "top": 495,
-          "bottom": 607.13,
+          "bottom": 639.69,
           "width": 347.92,
-          "height": 112.13
+          "height": 144.69
         },
         "divider": {
           "borderLeftWidth": "1px",
@@ -3404,9 +3418,9 @@
           "left": 480,
           "right": 1396,
           "top": 447,
-          "bottom": 627.13,
+          "bottom": 659.69,
           "width": 916,
-          "height": 180.13
+          "height": 212.69
         }
       }
     },
@@ -3418,6 +3432,7 @@
         "runtimeTop": 447,
         "runtimeHeight": 212.69,
         "billingTop": 447,
+        "billingHeight": 212.69,
         "footerGap": 20
       },
       {
@@ -3427,6 +3442,7 @@
         "runtimeTop": 447,
         "runtimeHeight": 212.69,
         "billingTop": 447,
+        "billingHeight": 212.69,
         "footerGap": 20
       },
       {
@@ -3436,6 +3452,7 @@
         "runtimeTop": 447,
         "runtimeHeight": 212.69,
         "billingTop": 447,
+        "billingHeight": 212.69,
         "footerGap": 20
       },
       {
@@ -3445,6 +3462,7 @@
         "runtimeTop": 447,
         "runtimeHeight": 212.69,
         "billingTop": 447,
+        "billingHeight": 212.69,
         "footerGap": 20
       }
     ],
@@ -4379,6 +4397,7 @@
         "runtimeTop": -58.27,
         "runtimeHeight": 272.91,
         "billingTop": 230.64,
+        "billingHeight": 272.97,
         "footerGap": 16
       },
       {
@@ -4388,6 +4407,7 @@
         "runtimeTop": -58.27,
         "runtimeHeight": 272.91,
         "billingTop": 230.64,
+        "billingHeight": 272.97,
         "footerGap": 16
       },
       {
@@ -4397,6 +4417,7 @@
         "runtimeTop": -58.27,
         "runtimeHeight": 272.91,
         "billingTop": 230.64,
+        "billingHeight": 272.97,
         "footerGap": 16
       },
       {
@@ -4406,6 +4427,7 @@
         "runtimeTop": -58.27,
         "runtimeHeight": 272.91,
         "billingTop": 230.64,
+        "billingHeight": 272.97,
         "footerGap": 16
       }
     ],
@@ -5340,6 +5362,7 @@
         "runtimeTop": -58.27,
         "runtimeHeight": 272.91,
         "billingTop": 230.64,
+        "billingHeight": 272.97,
         "footerGap": 16
       },
       {
@@ -5349,6 +5372,7 @@
         "runtimeTop": -58.27,
         "runtimeHeight": 272.91,
         "billingTop": 230.64,
+        "billingHeight": 272.97,
         "footerGap": 16
       },
       {
@@ -5358,6 +5382,7 @@
         "runtimeTop": -58.27,
         "runtimeHeight": 272.91,
         "billingTop": 230.64,
+        "billingHeight": 272.97,
         "footerGap": 16
       },
       {
@@ -5367,6 +5392,7 @@
         "runtimeTop": -58.27,
         "runtimeHeight": 272.91,
         "billingTop": 230.64,
+        "billingHeight": 272.97,
         "footerGap": 16
       }
     ],
@@ -5459,17 +5485,17 @@
           "left": 500,
           "right": 1008.08,
           "top": 495,
-          "bottom": 607.13,
+          "bottom": 639.69,
           "width": 508.08,
-          "height": 112.13
+          "height": 144.69
         },
         "traffic": {
           "left": 1028.08,
           "right": 1376,
           "top": 495,
-          "bottom": 607.13,
+          "bottom": 639.69,
           "width": 347.92,
-          "height": 112.13
+          "height": 144.69
         },
         "divider": {
           "borderLeftWidth": "1px",
@@ -5539,9 +5565,9 @@
           "left": 480,
           "right": 1396,
           "top": 447,
-          "bottom": 627.13,
+          "bottom": 659.69,
           "width": 916,
-          "height": 180.13
+          "height": 212.69
         }
       }
     },
@@ -5584,17 +5610,17 @@
           "left": 500,
           "right": 1008.08,
           "top": 561,
-          "bottom": 673.13,
+          "bottom": 705.69,
           "width": 508.08,
-          "height": 112.13
+          "height": 144.69
         },
         "traffic": {
           "left": 1028.08,
           "right": 1376,
           "top": 561,
-          "bottom": 673.13,
+          "bottom": 705.69,
           "width": 347.92,
-          "height": 112.13
+          "height": 144.69
         },
         "divider": {
           "borderLeftWidth": "1px",
@@ -5664,9 +5690,9 @@
           "left": 480,
           "right": 1396,
           "top": 513,
-          "bottom": 693.13,
+          "bottom": 725.69,
           "width": 916,
-          "height": 180.13
+          "height": 212.69
         }
       }
     },
@@ -5759,17 +5785,17 @@
           "left": 500,
           "right": 1008.08,
           "top": 561,
-          "bottom": 673.13,
+          "bottom": 705.69,
           "width": 508.08,
-          "height": 112.13
+          "height": 144.69
         },
         "traffic": {
           "left": 1028.08,
           "right": 1376,
           "top": 561,
-          "bottom": 673.13,
+          "bottom": 705.69,
           "width": 347.92,
-          "height": 112.13
+          "height": 144.69
         },
         "divider": {
           "borderLeftWidth": "1px",
@@ -5839,9 +5865,9 @@
           "left": 480,
           "right": 1396,
           "top": 513,
-          "bottom": 693.13,
+          "bottom": 725.69,
           "width": 916,
-          "height": 180.13
+          "height": 212.69
         }
       }
     },
@@ -6359,17 +6385,17 @@
           "left": 500,
           "right": 1008.08,
           "top": 567,
-          "bottom": 679.13,
+          "bottom": 711.69,
           "width": 508.08,
-          "height": 112.13
+          "height": 144.69
         },
         "traffic": {
           "left": 1028.08,
           "right": 1376,
           "top": 567,
-          "bottom": 679.13,
+          "bottom": 711.69,
           "width": 347.92,
-          "height": 112.13
+          "height": 144.69
         },
         "divider": {
           "borderLeftWidth": "1px",
@@ -6439,9 +6465,9 @@
           "left": 480,
           "right": 1396,
           "top": 519,
-          "bottom": 699.13,
+          "bottom": 731.69,
           "width": 916,
-          "height": 180.13
+          "height": 212.69
         }
       }
     },
@@ -7242,17 +7268,17 @@
           "left": 500,
           "right": 1008.08,
           "top": 495,
-          "bottom": 607.13,
+          "bottom": 639.69,
           "width": 508.08,
-          "height": 112.13
+          "height": 144.69
         },
         "traffic": {
           "left": 1028.08,
           "right": 1376,
           "top": 495,
-          "bottom": 607.13,
+          "bottom": 639.69,
           "width": 347.92,
-          "height": 112.13
+          "height": 144.69
         },
         "divider": {
           "borderLeftWidth": "1px",
@@ -7323,9 +7349,9 @@
           "left": 480,
           "right": 1396,
           "top": 447,
-          "bottom": 627.13,
+          "bottom": 659.69,
           "width": 916,
-          "height": 180.13
+          "height": 212.69
         }
       }
     },
@@ -7633,17 +7659,17 @@
           "left": 500,
           "right": 1008.08,
           "top": 495,
-          "bottom": 607.13,
+          "bottom": 639.69,
           "width": 508.08,
-          "height": 112.13
+          "height": 144.69
         },
         "traffic": {
           "left": 1028.08,
           "right": 1376,
           "top": 495,
-          "bottom": 607.13,
+          "bottom": 639.69,
           "width": 347.92,
-          "height": 112.13
+          "height": 144.69
         },
         "divider": {
           "borderLeftWidth": "1px",
@@ -7714,9 +7740,9 @@
           "left": 480,
           "right": 1396,
           "top": 447,
-          "bottom": 627.13,
+          "bottom": 659.69,
           "width": 916,
-          "height": 180.13
+          "height": 212.69
         }
       }
     },
@@ -7922,8 +7948,8 @@
   },
   "errors": [],
   "summary": {
-    "total": 245,
-    "passed": 245,
+    "total": 247,
+    "passed": 247,
     "failed": 0,
     "shots": 59
   }

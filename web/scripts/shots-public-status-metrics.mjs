@@ -11,7 +11,9 @@
 // - 后端错误 code（settings.bool_invalid）在前端按当前语言展示；
 // - 详情页：四个 Tab（CPU / 内存 / 硬盘 / 连接）的数据映射、摘要、
 //   双线图例、null 缺口断开、0 仍是有效读数、空数组空态与无假线；
-// - 切 tab 时资源卡 top / height、运行环境、费用 y 不变；footer 无大空洞；
+// - 切 tab 时资源卡 top / height、运行环境 / 费用 top / height 不变；footer 无大空洞；
+// - 1440 row 2：运行环境与费用两卡 items-stretch 等高，top / bottom / height 相同；
+//   390 单列两卡分处不同行，不要求跨行等高（仍无溢出、footer 贴底）；
 // - 390 Tab 条铺满卡片宽度（中英双语）；计数轴整数；连接 process-only；
 // - 全 null 空态隐藏三枚 summary 占位；
 // - 1440：延迟趋势（右栏 row 1）→ 费用与流量（右栏 row 2，宽度同延迟约 916px，
@@ -1336,6 +1338,7 @@ for (const run of DETAIL_RUNS) {
       runtimeTop: item.cards.runtime.top,
       runtimeHeight: item.cards.runtime.height,
       billingTop: item.cards.billing.top,
+      billingHeight: item.cards.billing.height,
       footerGap:
         item.cards.runtime && item.footer
           ? Number((item.cards.runtime.bottom - item.footer.bottom).toFixed(2))
@@ -1361,9 +1364,11 @@ for (const run of DETAIL_RUNS) {
       JSON.stringify(stability),
     );
     check(
-      `${run.label}: 费用卡 y 跨 tab 不变`,
-      tabLayouts.every((item) =>
-        near(item.cards.billing.top, base.cards.billing.top),
+      `${run.label}: 费用卡 top / height 跨 tab 不变（不重排）`,
+      tabLayouts.every(
+        (item) =>
+          near(item.cards.billing.top, base.cards.billing.top) &&
+          near(item.cards.billing.height, base.cards.billing.height),
       ),
       JSON.stringify(stability),
     );
@@ -1465,7 +1470,14 @@ for (const run of DETAIL_RUNS) {
         }),
       );
       check(
-        `${run.label}: 费用卡不与资源卡 / 运行环境卡 stretch 等高`,
+        `${run.label}: row 2 运行环境与费用两卡等高、底部对齐`,
+        Math.abs(cards.runtime.top - cards.billing.top) <= 1 &&
+          Math.abs(cards.runtime.bottom - cards.billing.bottom) <= 1 &&
+          Math.abs(cards.runtime.height - cards.billing.height) <= 1,
+        JSON.stringify({ runtime: cards.runtime, billing: cards.billing }),
+      );
+      check(
+        `${run.label}: 费用卡不被资源趋势卡 stretch 拉高（资源趋势仍在 row 3）`,
         cards.billing.bottom <= cards.resource.top - 1 &&
           cards.billing.height < cards.resource.height,
         JSON.stringify({

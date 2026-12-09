@@ -1070,7 +1070,9 @@ function BillingTrafficCard({
 
       <div
         className={cn(
-          "mt-3 flex flex-1 flex-col gap-3",
+          // 卡被 row 2 拉高时内容垂直居中：58/42 行内没有余量，居中只对
+          // 390 单列或「只有流量、没有费用字段」的降级态生效，避免底部留洞。
+          "mt-3 flex flex-1 flex-col justify-center gap-3",
           hasBilling && "sm:flex-row sm:gap-5",
         )}
       >
@@ -1255,19 +1257,11 @@ function DetailContent({
         />
         <RuntimeCard
           server={server}
-          className={cn(
-            "order-3 lg:col-start-1 lg:row-start-2",
-            hasResources ? "self-start" : "h-full",
-          )}
+          className="order-3 lg:col-start-1 lg:row-start-2"
         />
         <BillingTrafficCard
           server={server}
-          className={cn(
-            "order-4 lg:col-start-2 lg:row-start-2",
-            // 资源趋势开启时右栏只保留延迟 → 费用两张卡；self-start + h-auto
-            // 让费用卡回到自己的自然高度，不被左侧运行环境卡 stretch 拉高。
-            hasResources && "self-start h-auto",
-          )}
+          className="order-4 lg:col-start-2 lg:row-start-2"
         />
         {hasResources ? (
           <ResourceTrendCard

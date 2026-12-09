@@ -308,13 +308,35 @@ test("right column stacks latency then billing; resource trend spans both column
   );
   assert.match(page, /metrics=\{detailData\?\.metrics_24h \?\? null\}/);
   assert.match(page, /PublicMetrics24h/);
-  // 运行环境仍在左栏 row 2；开启资源趋势时两张卡各按自然高度，不被 stretch 拉高。
+  // 运行环境仍在左栏 row 2；资源趋势移到 row 3 后 row 2 只剩这两张卡，
+  // 恢复 items-stretch 让两卡等高、底部对齐（不再 self-start / h-auto）。
   assert.match(
     page,
     /<RuntimeCard[\s\S]{0,180}order-3 lg:col-start-1 lg:row-start-2/,
   );
-  assert.match(page, /hasResources \? "self-start" : "h-full"/);
-  assert.match(page, /hasResources && "self-start h-auto"/);
+  assert.match(
+    page,
+    /<BillingTrafficCard[\s\S]{0,180}order-4 lg:col-start-2 lg:row-start-2/,
+  );
+  assert.match(
+    page,
+    /className="grid items-stretch gap-4 lg:grid-cols-\[420px_minmax\(0,1fr\)\]"/,
+  );
+  assert.doesNotMatch(page, /self-start/);
+  assert.doesNotMatch(page, /h-auto/);
+  // 运行环境内部：中段 flex-1 把 Xray / 入站 footer 顶到卡底。
+  const runtimeFn = page.slice(
+    page.indexOf("function RuntimeCard"),
+    page.indexOf("function BillingTrafficCard"),
+  );
+  assert.match(runtimeFn, /data-slot="runtime-foot"/);
+  assert.match(runtimeFn, /mt-3 flex min-h-0 flex-1 flex-col gap-3/);
+  // 费用卡内容在卡内居中分布，stretch 后不把空白堆在底部。
+  const billingFn = page.slice(
+    page.indexOf("function BillingTrafficCard"),
+    page.indexOf("function DetailContent"),
+  );
+  assert.match(billingFn, /mt-3 flex flex-1 flex-col justify-center gap-3/);
   // DOM 顺序即 390 单列顺序：可用率 → 延迟 → 运行环境 → 费用 → 资源趋势
   // （运行环境在费用前是上一轮已验收的移动端原布局，本次保持不动）。
   const domOrder = [
