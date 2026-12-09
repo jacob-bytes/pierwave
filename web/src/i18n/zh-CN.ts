@@ -218,6 +218,13 @@ const zhCN = {
       themeToggle: "切换主题",
       admin: "进入后台",
     },
+    // 实时速率连接状态：只给状态点的 title / 读屏用，页面上不渲染文字。
+    realtime: {
+      live: "实时速率已连接",
+      connecting: "正在连接实时速率",
+      fallback: "实时速率暂不可用，使用 20 秒轮询",
+      paused: "实时速率已暂停",
+    },
     summary: {
       servers: "在线节点",
       offlineCount: "{n} 台离线",

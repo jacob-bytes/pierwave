@@ -1253,7 +1253,9 @@ test("the hero shows average latency instead of repeating the online count", () 
 
 test("the hero splits the total rate into down/up with a settle pulse", () => {
   const hero = read("../components/status/Hero.tsx");
-  assert.match(hero, /onlineRateByDirection\(servers\)/);
+  // 总速率改由实时 map + HTTP 回退的 `usePublicRateTotals` 提供；
+  // 「上下行拆分 / 20px 数字 / settle 动画」的版式契约保持不变。
+  assert.match(hero, /usePublicRateTotals\(servers\)/);
   assert.match(hero, /ArrowDownIcon/);
   assert.match(hero, /ArrowUpIcon/);
   assert.match(hero, /value-settle/);

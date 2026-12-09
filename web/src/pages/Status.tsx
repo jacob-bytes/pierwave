@@ -14,6 +14,7 @@ import {
   StatusSkeleton,
 } from "@/components/status/StatusSkeleton";
 import { Hero } from "@/components/status/Hero";
+import { PublicRatesProvider } from "@/components/status/PublicRates";
 import { StatusHeader } from "@/components/status/StatusHeader";
 import { Toolbar } from "@/components/status/Toolbar";
 import { Button } from "@/components/ui/button";
@@ -106,7 +107,7 @@ function StatusContent({ data }: { data: PublicStatus }) {
     filter !== "all" || query.trim() !== "" || group !== null;
 
   return (
-    <>
+    <PublicRatesProvider enabled={data.servers.length > 0}>
       <Hero
         summary={data.summary}
         servers={data.servers}
@@ -173,7 +174,7 @@ function StatusContent({ data }: { data: PublicStatus }) {
           </>
         )}
       </div>
-    </>
+    </PublicRatesProvider>
   );
 }
 

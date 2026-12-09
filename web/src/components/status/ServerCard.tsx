@@ -26,6 +26,11 @@ import {
 import { formatBytePair } from "@/lib/format";
 import { formatRate, formatTrafficTotal } from "@/lib/netRate";
 import {
+  resolveServerRate,
+  type PublicRateEntry,
+} from "@/lib/publicRates";
+import { useServerRate } from "@/components/status/PublicRates";
+import {
   availabilityPercent,
   availabilityPercentText,
   availabilityTone,
@@ -135,6 +140,8 @@ function TrafficCell({
   value,
   hint,
   muted,
+  kind,
+  direction,
 }: {
   icon: LucideIcon;
   /** 无障碍名称（下行 / 下行累计流量）；图标本身对读屏隐藏。 */
@@ -143,6 +150,9 @@ function TrafficCell({
   hint: string;
   /** 累计值用次要色；速率只有缺数据时才转次要色。 */
   muted?: boolean;
+  /** 断言 / 截图脚本按它区分「实时速率」与「累计流量」。 */
+  kind: "rate" | "total";
+  direction: "rx" | "tx";
 }) {
   return (
     <span className="inline-flex min-w-0 items-baseline gap-x-2 text-xs">
@@ -152,8 +162,13 @@ function TrafficCell({
       />
       <span className="sr-only">{label}</span>
       <span
+        data-slot="traffic-value"
+        data-traffic-kind={kind}
+        data-rate-direction={direction}
         className={cn(
-          "tnum min-w-0 truncate",
+          // 速率每帧都在变：等宽数字 + 固定最小宽度，`—` ↔ `2.38 MB/s`
+          // 切换时下行 / 上行两行仍然对齐，不会左右抖。
+          "tnum min-w-[4.25rem] truncate",
           muted || value === null ? "text-muted-foreground" : "text-foreground",
         )}
         title={hint}
@@ -281,13 +296,21 @@ function BillingHidden() {
  * 到期与价格」时显示「未公开」，都不整组消失 —— 否则网格会从三列塌成
  * 两列，和上方标题、右侧内容都错位。
  */
-function TrafficFooter({ server }: { server: PublicStatusServer }) {
+function TrafficFooter({
+  server,
+  realtime,
+}: {
+  server: PublicStatusServer;
+  /** 实时 map 里这台机器的一条；undefined = 没有实时值，回退 HTTP。 */
+  realtime: PublicRateEntry | undefined;
+}) {
   const { t } = useI18n();
-  const online = serverState(server) !== "offline";
   const rateHint = t("publicStatus.server.rateHint");
   const totalHint = t("publicStatus.server.trafficTotalHint");
-  const rxRate = formatRate(online ? server.net_rx_bps : null);
-  const txRate = formatRate(online ? server.net_tx_bps : null);
+  // 离线 / removed / 断线都走同一条回退：实时有该方向就用实时，否则 HTTP。
+  const resolved = resolveServerRate(server, realtime);
+  const rxRate = formatRate(resolved.rx_bps);
+  const txRate = formatRate(resolved.tx_bps);
   const rxTotal = formatTrafficTotal(server.net_rx_bytes);
   const txTotal = formatTrafficTotal(server.net_tx_bytes);
   const billing = publicBilling(server);
@@ -305,28 +328,40 @@ function TrafficFooter({ server }: { server: PublicStatusServer }) {
         aria-label={t("publicStatus.server.trafficGroup")}
         className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.35fr)] md:gap-y-2"
       >
-        <div className="flex min-w-0 flex-col gap-y-1.5">
+        <div
+          data-slot="traffic-rates"
+          className="flex min-w-0 flex-col gap-y-1.5"
+        >
           <TrafficCell
             icon={ArrowDownIcon}
             label={rxLabel}
             value={rxRate}
             hint={rateHint}
+            kind="rate"
+            direction="rx"
           />
           <TrafficCell
             icon={ArrowUpIcon}
             label={txLabel}
             value={txRate}
             hint={rateHint}
+            kind="rate"
+            direction="tx"
           />
         </div>
 
-        <div className="flex min-w-0 flex-col gap-y-1.5">
+        <div
+          data-slot="traffic-totals"
+          className="flex min-w-0 flex-col gap-y-1.5"
+        >
           <TrafficCell
             icon={ArrowDownToLineIcon}
             label={`${rxLabel} ${totalLabel}`}
             value={rxTotal}
             hint={totalHint}
             muted
+            kind="total"
+            direction="rx"
           />
           <TrafficCell
             icon={ArrowUpToLineIcon}
@@ -334,6 +369,8 @@ function TrafficFooter({ server }: { server: PublicStatusServer }) {
             value={txTotal}
             hint={totalHint}
             muted
+            kind="total"
+            direction="tx"
           />
         </div>
 
@@ -359,6 +396,8 @@ function TrafficFooter({ server }: { server: PublicStatusServer }) {
 export function ServerCard({ server }: { server: PublicStatusServer }) {
   const { t, locale } = useI18n();
   const state = serverState(server);
+  // 只订阅这一台：其它机器的速率变化不会让这张卡片重渲染。
+  const realtime = useServerRate(server.id);
 
   // 在线（含异常）才有可展示的运行时长；离线时 pill 只留状态。
   const uptimeDuration = (() => {
@@ -405,6 +444,8 @@ export function ServerCard({ server }: { server: PublicStatusServer }) {
   return (
     <Link
       to={`/status/${encodeURIComponent(server.id)}`}
+      data-slot="status-server-card"
+      data-server-id={server.id}
       aria-label={t("publicStatus.detail.open", { name: server.name })}
       className="group block h-full min-w-0 rounded-xl focus-visible:ring-2 focus-visible:ring-primary/60 focus-visible:outline-none"
     >
@@ -533,7 +574,7 @@ export function ServerCard({ server }: { server: PublicStatusServer }) {
 
       {/* 实时速率紧跟四个指标。它和点阵之间用卡片里同一条 border-t 分开，
           不引入新的边框样式。 */}
-      <TrafficFooter server={server} />
+      <TrafficFooter server={server} realtime={realtime} />
 
       {/* 点阵是卡片最后一块：先分隔线，再点阵；7 天可用率跟着点阵走，
           单独一行，不和点阵并排。 */}

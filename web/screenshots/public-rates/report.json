@@ -1,0 +1,649 @@
+{
+  "base": "http://127.0.0.1:55390",
+  "generatedAt": "2026-12-09T14:58:37.271Z",
+  "shots": [
+    {
+      "name": "1440-light-first-frame",
+      "file": "1440-light-first-frame.png",
+      "fullPage": true
+    },
+    {
+      "name": "1440-light-incremental",
+      "file": "1440-light-incremental.png",
+      "fullPage": true
+    },
+    {
+      "name": "1440-light-removed",
+      "file": "1440-light-removed.png",
+      "fullPage": true
+    },
+    {
+      "name": "1440-light-fallback",
+      "file": "1440-light-fallback.png",
+      "fullPage": true
+    },
+    {
+      "name": "1440-dark-first-frame",
+      "file": "1440-dark-first-frame.png",
+      "fullPage": true
+    },
+    {
+      "name": "1440-dark-incremental",
+      "file": "1440-dark-incremental.png",
+      "fullPage": true
+    },
+    {
+      "name": "1440-dark-removed",
+      "file": "1440-dark-removed.png",
+      "fullPage": true
+    },
+    {
+      "name": "1440-dark-fallback",
+      "file": "1440-dark-fallback.png",
+      "fullPage": true
+    },
+    {
+      "name": "390-light-first-frame",
+      "file": "390-light-first-frame.png",
+      "fullPage": true
+    },
+    {
+      "name": "390-light-incremental",
+      "file": "390-light-incremental.png",
+      "fullPage": true
+    },
+    {
+      "name": "390-light-removed",
+      "file": "390-light-removed.png",
+      "fullPage": true
+    },
+    {
+      "name": "390-light-fallback",
+      "file": "390-light-fallback.png",
+      "fullPage": true
+    },
+    {
+      "name": "390-dark-first-frame",
+      "file": "390-dark-first-frame.png",
+      "fullPage": true
+    },
+    {
+      "name": "390-dark-incremental",
+      "file": "390-dark-incremental.png",
+      "fullPage": true
+    },
+    {
+      "name": "390-dark-removed",
+      "file": "390-dark-removed.png",
+      "fullPage": true
+    },
+    {
+      "name": "390-dark-fallback",
+      "file": "390-dark-fallback.png",
+      "fullPage": true
+    },
+    {
+      "name": "1440-light-ws-unavailable",
+      "file": "1440-light-ws-unavailable.png",
+      "fullPage": true
+    }
+  ],
+  "checks": [
+    {
+      "name": "1440-light: light theme applied",
+      "ok": true,
+      "detail": "{\"classDark\":false,\"dataTheme\":\"light\"}"
+    },
+    {
+      "name": "1440-light: HTTP snapshot is shown before the first WS frame",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-light: offline server never shows the HTTP rate",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-light: first frame replaces rates for every online card",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-light: offline server ignores its realtime row",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-light: no horizontal overflow after first frame",
+      "ok": true,
+      "detail": "{\"scrollWidth\":1440,\"clientWidth\":1440,\"innerWidth\":1440,\"bodyScrollWidth\":1440}"
+    },
+    {
+      "name": "1440-light: incremental frame merges by id",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-light: unrelated card DOM is untouched",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-light: only rate cells mutated",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "1440-light: no extra HTTP request during WS updates",
+      "ok": true,
+      "detail": "statusRequests=1"
+    },
+    {
+      "name": "1440-light: removed id falls back to HTTP and leaves the Hero sum",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-light: disconnect clears realtime rates and falls back to HTTP",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-light: no horizontal overflow after fallback",
+      "ok": true,
+      "detail": "{\"scrollWidth\":1440,\"clientWidth\":1440,\"innerWidth\":1440,\"bodyScrollWidth\":1440}"
+    },
+    {
+      "name": "1440-light: no console / page errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440-dark: dark theme applied",
+      "ok": true,
+      "detail": "{\"classDark\":true,\"dataTheme\":\"dark\"}"
+    },
+    {
+      "name": "1440-dark: HTTP snapshot is shown before the first WS frame",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-dark: offline server never shows the HTTP rate",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-dark: first frame replaces rates for every online card",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-dark: offline server ignores its realtime row",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-dark: no horizontal overflow after first frame",
+      "ok": true,
+      "detail": "{\"scrollWidth\":1440,\"clientWidth\":1440,\"innerWidth\":1440,\"bodyScrollWidth\":1440}"
+    },
+    {
+      "name": "1440-dark: incremental frame merges by id",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-dark: unrelated card DOM is untouched",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-dark: only rate cells mutated",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "1440-dark: no extra HTTP request during WS updates",
+      "ok": true,
+      "detail": "statusRequests=1"
+    },
+    {
+      "name": "1440-dark: removed id falls back to HTTP and leaves the Hero sum",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-dark: disconnect clears realtime rates and falls back to HTTP",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-dark: no horizontal overflow after fallback",
+      "ok": true,
+      "detail": "{\"scrollWidth\":1440,\"clientWidth\":1440,\"innerWidth\":1440,\"bodyScrollWidth\":1440}"
+    },
+    {
+      "name": "1440-dark: no console / page errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390-light: light theme applied",
+      "ok": true,
+      "detail": "{\"classDark\":false,\"dataTheme\":\"light\"}"
+    },
+    {
+      "name": "390-light: HTTP snapshot is shown before the first WS frame",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-light: offline server never shows the HTTP rate",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-light: first frame replaces rates for every online card",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-light: offline server ignores its realtime row",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-light: no horizontal overflow after first frame",
+      "ok": true,
+      "detail": "{\"scrollWidth\":390,\"clientWidth\":390,\"innerWidth\":390,\"bodyScrollWidth\":390}"
+    },
+    {
+      "name": "390-light: incremental frame merges by id",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-light: unrelated card DOM is untouched",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-light: only rate cells mutated",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "390-light: no extra HTTP request during WS updates",
+      "ok": true,
+      "detail": "statusRequests=1"
+    },
+    {
+      "name": "390-light: removed id falls back to HTTP and leaves the Hero sum",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-light: disconnect clears realtime rates and falls back to HTTP",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-light: no horizontal overflow after fallback",
+      "ok": true,
+      "detail": "{\"scrollWidth\":390,\"clientWidth\":390,\"innerWidth\":390,\"bodyScrollWidth\":390}"
+    },
+    {
+      "name": "390-light: no console / page errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390-dark: dark theme applied",
+      "ok": true,
+      "detail": "{\"classDark\":true,\"dataTheme\":\"dark\"}"
+    },
+    {
+      "name": "390-dark: HTTP snapshot is shown before the first WS frame",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-dark: offline server never shows the HTTP rate",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-dark: first frame replaces rates for every online card",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-dark: offline server ignores its realtime row",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-dark: no horizontal overflow after first frame",
+      "ok": true,
+      "detail": "{\"scrollWidth\":390,\"clientWidth\":390,\"innerWidth\":390,\"bodyScrollWidth\":390}"
+    },
+    {
+      "name": "390-dark: incremental frame merges by id",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-dark: unrelated card DOM is untouched",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-dark: only rate cells mutated",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "390-dark: no extra HTTP request during WS updates",
+      "ok": true,
+      "detail": "statusRequests=1"
+    },
+    {
+      "name": "390-dark: removed id falls back to HTTP and leaves the Hero sum",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-dark: disconnect clears realtime rates and falls back to HTTP",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "390-dark: no horizontal overflow after fallback",
+      "ok": true,
+      "detail": "{\"scrollWidth\":390,\"clientWidth\":390,\"innerWidth\":390,\"bodyScrollWidth\":390}"
+    },
+    {
+      "name": "390-dark: no console / page errors",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "1440-light: first reconnect waits ~1s",
+      "ok": true,
+      "detail": "delay=1002ms"
+    },
+    {
+      "name": "1440-light: first failed handshake is retried after ~1s",
+      "ok": true,
+      "detail": "delay=1002ms"
+    },
+    {
+      "name": "1440-light: backoff does not reconnect early",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-light: second consecutive failure waits ~2s",
+      "ok": true,
+      "detail": "delay=2008ms"
+    },
+    {
+      "name": "1440-light: WS frames alone caused no HTTP refetch",
+      "ok": true,
+      "detail": "statusRequests=1"
+    },
+    {
+      "name": "1440-light: hidden page pauses and does not reconnect",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-light: hidden page does not poll either",
+      "ok": true,
+      "detail": "statusRequests=1"
+    },
+    {
+      "name": "1440-light: visible page reconnects immediately",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-light: visibility resume refetches exactly once",
+      "ok": true,
+      "detail": "statusRequests=2"
+    },
+    {
+      "name": "1440-light: rejected upgrade falls back to HTTP without breaking the page",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "1440-light: HTTP polling was not hammered by reconnects",
+      "ok": true,
+      "detail": "statusRequests=2"
+    },
+    {
+      "name": "1440-light: no console / page errors after reconnect + failure",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "metrics": {
+    "statusRequests": 2
+  },
+  "frames": [
+    {
+      "type": "rates",
+      "seq": 1,
+      "at": 1796817601,
+      "servers": [
+        {
+          "id": "hk-1",
+          "rx_bps": 2500000,
+          "tx_bps": 512000
+        },
+        {
+          "id": "jp-1",
+          "rx_bps": 1200000,
+          "tx_bps": 300000
+        },
+        {
+          "id": "de-1",
+          "rx_bps": 8888888,
+          "tx_bps": 8888888
+        }
+      ]
+    },
+    {
+      "type": "rates",
+      "seq": 2,
+      "at": 1796817602,
+      "servers": [
+        {
+          "id": "hk-1",
+          "rx_bps": 3100000,
+          "tx_bps": 128000
+        }
+      ]
+    },
+    {
+      "type": "removed",
+      "seq": 3,
+      "ids": [
+        "jp-1"
+      ]
+    },
+    {
+      "type": "rates",
+      "seq": 1,
+      "at": 1796817601,
+      "servers": [
+        {
+          "id": "hk-1",
+          "rx_bps": 2500000,
+          "tx_bps": 512000
+        },
+        {
+          "id": "jp-1",
+          "rx_bps": 1200000,
+          "tx_bps": 300000
+        },
+        {
+          "id": "de-1",
+          "rx_bps": 8888888,
+          "tx_bps": 8888888
+        }
+      ]
+    },
+    {
+      "type": "rates",
+      "seq": 2,
+      "at": 1796817602,
+      "servers": [
+        {
+          "id": "hk-1",
+          "rx_bps": 3100000,
+          "tx_bps": 128000
+        }
+      ]
+    },
+    {
+      "type": "removed",
+      "seq": 3,
+      "ids": [
+        "jp-1"
+      ]
+    },
+    {
+      "type": "rates",
+      "seq": 1,
+      "at": 1796817601,
+      "servers": [
+        {
+          "id": "hk-1",
+          "rx_bps": 2500000,
+          "tx_bps": 512000
+        },
+        {
+          "id": "jp-1",
+          "rx_bps": 1200000,
+          "tx_bps": 300000
+        },
+        {
+          "id": "de-1",
+          "rx_bps": 8888888,
+          "tx_bps": 8888888
+        }
+      ]
+    },
+    {
+      "type": "rates",
+      "seq": 2,
+      "at": 1796817602,
+      "servers": [
+        {
+          "id": "hk-1",
+          "rx_bps": 3100000,
+          "tx_bps": 128000
+        }
+      ]
+    },
+    {
+      "type": "removed",
+      "seq": 3,
+      "ids": [
+        "jp-1"
+      ]
+    },
+    {
+      "type": "rates",
+      "seq": 1,
+      "at": 1796817601,
+      "servers": [
+        {
+          "id": "hk-1",
+          "rx_bps": 2500000,
+          "tx_bps": 512000
+        },
+        {
+          "id": "jp-1",
+          "rx_bps": 1200000,
+          "tx_bps": 300000
+        },
+        {
+          "id": "de-1",
+          "rx_bps": 8888888,
+          "tx_bps": 8888888
+        }
+      ]
+    },
+    {
+      "type": "rates",
+      "seq": 2,
+      "at": 1796817602,
+      "servers": [
+        {
+          "id": "hk-1",
+          "rx_bps": 3100000,
+          "tx_bps": 128000
+        }
+      ]
+    },
+    {
+      "type": "removed",
+      "seq": 3,
+      "ids": [
+        "jp-1"
+      ]
+    },
+    {
+      "type": "rates",
+      "seq": 1,
+      "at": 1796817601,
+      "servers": [
+        {
+          "id": "hk-1",
+          "rx_bps": 2500000,
+          "tx_bps": 512000
+        },
+        {
+          "id": "jp-1",
+          "rx_bps": 1200000,
+          "tx_bps": 300000
+        },
+        {
+          "id": "de-1",
+          "rx_bps": 8888888,
+          "tx_bps": 8888888
+        }
+      ]
+    },
+    {
+      "type": "rates",
+      "seq": 4,
+      "at": 1796817604,
+      "servers": [
+        {
+          "id": "hk-1",
+          "rx_bps": 2500000,
+          "tx_bps": 512000
+        }
+      ]
+    },
+    {
+      "type": "rates",
+      "seq": 5,
+      "at": 1796817605,
+      "servers": [
+        {
+          "id": "hk-1",
+          "rx_bps": 2500000,
+          "tx_bps": 512000
+        }
+      ]
+    }
+  ],
+  "errors": []
+}

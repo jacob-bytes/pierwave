@@ -225,6 +225,13 @@ const en = {
       themeToggle: "Toggle theme",
       admin: "Admin",
     },
+    // Connection state for the live-rate dot: title / screen reader only.
+    realtime: {
+      live: "Live rates connected",
+      connecting: "Connecting live rates",
+      fallback: "Live rates unavailable; using 20-second polling",
+      paused: "Live rates paused",
+    },
     summary: {
       servers: "Nodes online",
       offlineCount: "{n} offline",

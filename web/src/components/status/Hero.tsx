@@ -56,7 +56,6 @@ import {
   averageUptime24h,
   busiestServer,
   GLOBE_STAGE_RATIO,
-  onlineRateByDirection,
   PUBLIC_STATUS_GRID,
   statusHeadline,
   statusHeadlineCounts,
@@ -64,9 +63,17 @@ import {
   statusLowAvailabilityKey,
   statusVerdict,
   type HeadlineCount,
-  type OnlineRate,
   type StatusVerdict,
 } from "@/lib/publicStatus";
+import {
+  publicRatesStatusKey,
+  type PublicRateStatus,
+  type PublicRateTotals,
+} from "@/lib/publicRates";
+import {
+  usePublicRateTotals,
+  usePublicRatesStatus,
+} from "@/components/status/PublicRates";
 import {
   continentFlagCountry,
   continentFocusTarget,
@@ -175,7 +182,7 @@ function Stat({
 }: {
   /** 断言 / 截图脚本按它定位单列。 */
   kpi: "latency" | "uptime" | "rate" | "traffic";
-  label: string;
+  label: ReactNode;
   /** 主数值 + 右侧同行副标（速率是单个容器，≥sm 一行、390 两行）。 */
   value: ReactNode;
   /** KPI 下方的迷你图；无数据时由 `HeroSparkline` 自己画空态。 */
@@ -312,7 +319,7 @@ function RateValue({
  * 上行略 muted，下行保持全亮。两个方向都没有读数时整组只画一个 `—` ——
  * 0 是「确实没有流量」，`—` 是「不知道」，两者不能混。
  */
-function RateFlow({ rate }: { rate: OnlineRate | null }) {
+function RateFlow({ rate }: { rate: PublicRateTotals | null }) {
   const { t } = useI18n();
 
   if (rate === null) {
@@ -1058,6 +1065,19 @@ function RegionDistribution({
   );
 }
 
+/**
+ * 实时连接状态点的颜色。只有一处 6px 圆点，没有可见文字：
+ * live 主色、connecting 中性、fallback 中性（不把降级画成故障）、paused
+ * 更淡。**不加呼吸动画**：Hero 已经验收过「主状态不呼吸」，这枚小点也不该
+ * 把注意力从 KPI 上抢走。读屏文案由 `publicStatus.realtime.*` 提供。
+ */
+const REALTIME_DOT_CLASS: Record<PublicRateStatus, string> = {
+  live: "bg-primary",
+  connecting: "bg-muted-foreground/70",
+  fallback: "bg-muted-foreground/50",
+  paused: "bg-muted-foreground/30",
+};
+
 /** 没有 `series` 时传给迷你图的稳定空数据（避免每次渲染都造新对象）。 */
 const EMPTY_LINE_SERIES: HeroLineSeries = { ts: [], values: [] };
 const EMPTY_RATE_SERIES: HeroRateSeries = { ts: [], rx: [], tx: [] };
@@ -1242,8 +1262,11 @@ export function Hero({
           ? "traffic"
           : null;
 
-  // 当前总速率：所有在线机器的上下行分别求和；没有任何读数时 null → —。
-  const rate = onlineRateByDirection(servers);
+  // 当前总速率：所有在线机器按方向求和。实时 map 优先、缺方向回退 HTTP；
+  // 没有 WS 时 map 为空，等价于原来的 HTTP 求和。没有任何读数时 null → —。
+  const rate = usePublicRateTotals(servers);
+  const realtimeStatus = usePublicRatesStatus();
+  const realtimeLabel = t(publicRatesStatusKey(realtimeStatus));
 
   const VerdictIcon = VERDICT_ICON[verdict];
   const busiest = busiestServer(servers);
@@ -1515,7 +1538,27 @@ export function Hero({
 
             <Stat
               kpi="rate"
-              label={t("publicStatus.hero.totalRate")}
+              label={
+                <span
+                  data-slot="hero-rate-label"
+                  className="inline-flex min-w-0 items-center gap-1.5"
+                  title={realtimeLabel}
+                >
+                  <span className="truncate">
+                    {t("publicStatus.hero.totalRate")}
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    data-slot="hero-rate-realtime"
+                    data-realtime-status={realtimeStatus}
+                    className={cn(
+                      "size-1.5 shrink-0 rounded-full",
+                      REALTIME_DOT_CLASS[realtimeStatus],
+                    )}
+                  />
+                  <span className="sr-only">{realtimeLabel}</span>
+                </span>
+              }
               chart={
                 <HeroSparkline
                   kind="rate"
