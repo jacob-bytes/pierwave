@@ -18,6 +18,7 @@ use crate::api_token::{ApiTokenRateLimiter, ApiTokenUsage};
 use crate::enforcement::Enforcer;
 use crate::error::{AppError, AppResult};
 use crate::login_watch::LoginWatch;
+use crate::public_rates::PublicRateService;
 use crate::session_touch::SessionTouch;
 use crate::tcping::Registry as TcpingRegistry;
 use crate::throttle::{IpThrottle, LoginThrottle, PublicReadThrottle};
@@ -1020,6 +1021,8 @@ pub struct AppState {
     pub latest_version: LatestVersionCache,
     /// 公开状态页结果缓存（30 秒）。
     pub public_status: PublicStatusCache,
+    /// 公开 WebSocket 的每秒实时速率（协议 33）：内存聚合 + 5 秒可见集合缓存。
+    pub public_rates: PublicRateService,
     /// 概览流量快照缓存（默认 12 秒，按日汇总代际失效）。
     pub overview_traffic: OverviewTrafficCache,
     /// 管理员「服务器态势」快照缓存（30 秒，按 `(hours, bucket)` 命中）。
@@ -1070,6 +1073,7 @@ impl AppState {
             agent_release: AgentReleaseConfig::from_env(),
             latest_version: LatestVersionCache::default(),
             public_status: PublicStatusCache::default(),
+            public_rates: PublicRateService::default(),
             overview_traffic: OverviewTrafficCache::with_ttl(overview_cache_ttl_from_env()),
             server_health: ServerHealthCache::default(),
             chain_health: ChainHealthCache::default(),

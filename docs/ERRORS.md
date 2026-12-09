@@ -313,21 +313,27 @@ Clients must branch on the app code, not parse the bilingual message. See
 |---|---|---|---|
 | `public_status.rate_limited` | 公开状态页请求过于频繁，请稍后再试 | Too many requests to the public status page, please retry later | retry_after_secs（同时写 `Retry-After` 头 / also sent as `Retry-After`） |
 | `public_status.overloaded` | 公开状态页正在重建快照，请稍后重试 | The public status snapshot is being rebuilt, please retry shortly | retry_after_secs |
+| `public_ws.too_many_connections` | 公开实时速率连接数已达上限，请稍后再试 | Too many public rate WebSocket connections, please retry later | max |
 
 `429` 的 `Retry-After` 与 `params.retry_after_secs` 一致（`1..=60`）；`503`
-只给 `params.retry_after_secs = 1`，不带 `Retry-After` 头。这两个 code 目前
-**没有** `errors.*` 前端词典条目（本轮只改 `crates/master` 与 `docs/`），前端会
-按 `ERRORS.md` 开头的约定回落到响应里的双语文案 `error`。
+只给 `params.retry_after_secs = 1`，不带 `Retry-After` 头。
+`public_ws.too_many_connections` 是 `GET /api/v1/public/ws` 在 WebSocket
+Upgrade 之前返回的 `503`（不会建立连接），`params.max` 是当前上限（默认 128）。
+这几个 code 目前**没有** `errors.*` 前端词典条目（本轮只改 `crates/master` 与
+`docs/`），前端会按 `ERRORS.md` 开头的约定回落到响应里的双语文案 `error`。
 
 Both public endpoints share one per-IP bucket (60 requests per minute by default,
 configurable via `PIERWAVE_PUBLIC_RATE_LIMIT_PER_MIN`); see
 [PUBLIC-STATUS.md](./PUBLIC-STATUS.md#限流与单飞--rate-limiting-and-single-flight) for the
 `Retry-After` semantics and single-flight rebuild. The `429` header and
 `params.retry_after_secs` agree (`1..=60`); `503` only carries
-`params.retry_after_secs = 1` and no `Retry-After` header. Neither code has an
-`errors.*` frontend dictionary entry yet (this lane only touches `crates/master`
-and `docs/`), so the UI falls back to the bilingual `error` message as described
-at the top of this file.
+`params.retry_after_secs = 1` and no `Retry-After` header.
+`public_ws.too_many_connections` is the `503` returned by
+`GET /api/v1/public/ws` before the WebSocket upgrade (no connection is
+established); `params.max` is the current cap (128 by default). None of these
+codes has an `errors.*` frontend dictionary entry yet (this lane only touches
+`crates/master` and `docs/`), so the UI falls back to the bilingual `error`
+message as described at the top of this file.
 
 ## 转发链端口自动分配（中英对照）/ Automatic chain port allocation
 

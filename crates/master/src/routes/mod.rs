@@ -21,6 +21,7 @@ pub mod overview;
 pub mod packages;
 pub mod public_status;
 pub mod public_url;
+pub mod public_ws;
 pub mod routing_rules;
 pub mod rule_templates;
 pub mod servers;

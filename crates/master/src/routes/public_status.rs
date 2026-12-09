@@ -950,6 +950,8 @@ pub async fn replace_servers(
 
     let (visible, hidden) = repo::servers::replace_public_visible(&state.db.pool, &ids).await?;
     state.public_status.clear();
+    // 实时速率的可见集合也立刻失效：白名单变更不必等 5 秒缓存过期。
+    state.public_rates.invalidate_visible();
     let changes = crate::audit::diff(vec![
         ("visible", json!(before_visible), json!(visible)),
         ("hidden", json!(before_hidden), json!(hidden)),
@@ -3779,9 +3781,10 @@ mod tests {
             .await
             .unwrap();
         // `Server` 还包含 0067 的两个计费周期列与 0078 / 0079 的 CPU、连接数、
-        // 进程数列；本测试的迁移脚本只修旧列，先把这些列加上，否则
+        // 进程数列；公开读路径还依赖 0080 / 0082 的 rollup 表与 counts 列。
+        // 本测试的迁移脚本只修旧列，先把这些结构补上，否则
         // `repo::servers::create` 读不回行。
-        for version in [67, 78, 79] {
+        for version in [67, 78, 79, 80, 82] {
             let migration = MIGRATOR
                 .iter()
                 .find(|migration| migration.version == version)
@@ -3980,8 +3983,9 @@ mod tests {
                 .unwrap_or_else(|error| panic!("执行迁移 {} 失败：{error}", migration.version));
         }
         // `Server` 还包含 0067 的两个计费周期列与 0078 / 0079 的 CPU、连接数、
-        // 进程数列，创建行前必须先加列。
-        for version in [67, 78, 79] {
+        // 进程数列；公开读路径还依赖 0080 / 0082 的 rollup 表与 counts 列，
+        // 创建行前必须先补上。
+        for version in [67, 78, 79, 80, 82] {
             let migration = MIGRATOR
                 .iter()
                 .find(|migration| migration.version == version)

@@ -14,6 +14,7 @@ mod geo;
 mod login_watch;
 mod nic;
 mod outbound;
+mod public_rates;
 mod remote_backup;
 mod routes;
 mod scheduler;
@@ -236,6 +237,8 @@ async fn main() -> anyhow::Result<()> {
     let _upgrade_batch_runner = scheduler::spawn_upgrade_batch_runner(state.clone());
     // 探针采样：每 1 分钟把服务器状态与健康字段落一行，公开状态页由此聚合。
     let _server_samples = scheduler::spawn_server_samples(state.clone());
+    // 公开实时速率：每秒聚合一次 Agent 的网卡帧并广播给公开 WS（不落库）。
+    let _public_rates = public_rates::spawn(state.clone());
     // 异常检测：每 1 分钟（与采样错开 30 秒）检查持续高 CPU 与连接暴涨并告警。
     let _server_anomaly = scheduler::spawn_server_anomaly(state.clone());
     // 指标 rollup：每 5 分钟把 1 分钟采样压成 5m / 60m 行，供管理端 30/90 天历史。

@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-pub const PROTOCOL_VERSION: u32 = 32;
+pub const PROTOCOL_VERSION: u32 = 33;
 
 /// 主控开始支持 **nftables 多目标选路**（`DesiredForward.targets` 里超过一个
 /// 成员 + `strategy = round_robin / weighted / ip_hashed`）的最低 Agent 协议版本。
@@ -822,6 +822,27 @@ pub struct TrafficReport {
     pub deltas: Vec<TrafficDelta>,
 }
 
+/// Agent 每秒发送一次的轻量网卡计数帧（协议 33 起）。
+///
+/// 与 15 秒心跳里的 `net_rx_bytes` / `net_tx_bytes` / `net_at` **同源**
+/// （都来自 `/proc/net/dev` 的非 `lo` 网卡累计计数），但频率是 1 秒一次：
+/// 主控只把它用于公开页的实时速率，**不写数据库**。
+///
+/// 旧 Agent 不会发送该消息；旧主控会忽略不认识的 variant。新主控对只发心跳
+/// 的旧 Agent 继续用 15 秒心跳计数兜底算速率，公开页不会因此变成空白。
+///
+/// `at` 是采集时刻（Unix 秒），必须与两个计数来自同一次读取；读取失败时
+/// Agent 直接不发帧，绝不发 `0`（0 会被读成「没有流量」）。
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub struct NetSample {
+    /// 采集时刻（Unix 秒）。
+    pub at: i64,
+    /// 所有非 `lo` 网卡的累计接收字节。
+    pub rx_bytes: u64,
+    /// 所有非 `lo` 网卡的累计发送字节。
+    pub tx_bytes: u64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum AgentMessage {
@@ -829,6 +850,8 @@ pub enum AgentMessage {
     Heartbeat(Heartbeat),
     ApplyResult(ApplyResult),
     Traffic(TrafficReport),
+    /// 1 秒一次的实时网卡计数（协议 33）。旧 Agent 不发。
+    NetSample(NetSample),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -860,6 +883,41 @@ mod tests {
         assert!(json.contains("\"type\":\"hello\""));
         let back: AgentMessage = serde_json::from_str(&json).unwrap();
         assert!(matches!(back, AgentMessage::Hello(_)));
+    }
+
+    /// 协议 33：每秒网卡帧必须与既有消息用同一套 `type` tag，
+    /// 三个字段原样往返，旧 Agent 的 Hello / Heartbeat 仍能正常解析。
+    #[test]
+    fn net_sample_roundtrips_as_agent_message() {
+        let msg = AgentMessage::NetSample(NetSample {
+            at: 1_763_000_001,
+            rx_bytes: 12_345,
+            tx_bytes: 67_890,
+        });
+        let json = serde_json::to_string(&msg).unwrap();
+        assert!(json.contains("\"type\":\"net_sample\""), "{json}");
+        let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(value["at"], 1_763_000_001);
+        assert_eq!(value["rx_bytes"], 12_345);
+        assert_eq!(value["tx_bytes"], 67_890);
+
+        let back: AgentMessage = serde_json::from_str(&json).unwrap();
+        match back {
+            AgentMessage::NetSample(sample) => assert_eq!(
+                sample,
+                NetSample {
+                    at: 1_763_000_001,
+                    rx_bytes: 12_345,
+                    tx_bytes: 67_890,
+                }
+            ),
+            other => panic!("反序列化成了错误的消息：{other:?}"),
+        }
+
+        // 旧 Agent 不发这个帧；它们的旧消息形状必须保持可解析。
+        let old = r#"{"type":"heartbeat","seq":1,"protocol_version":32,"uptime_secs":9,"load1":0.0,"mem_used":0,"mem_total":0,"disk_used":0,"disk_total":0,"xray_running":true,"nginx_running":false}"#;
+        let parsed: AgentMessage = serde_json::from_str(old).unwrap();
+        assert!(matches!(parsed, AgentMessage::Heartbeat(_)));
     }
 
     #[test]
@@ -941,8 +999,8 @@ mod tests {
     #[test]
     fn forward_udp_defaults_to_false_for_old_masters() {
         assert_eq!(
-            PROTOCOL_VERSION, 32,
-            "心跳新增 conn_count / process_count 是新增字段，必须升协议版本"
+            PROTOCOL_VERSION, 33,
+            "新增 AgentMessage::NetSample 是新增消息，必须升协议版本"
         );
         assert_eq!(
             NFTABLES_MULTI_TARGET_PROTOCOL_VERSION, 29,

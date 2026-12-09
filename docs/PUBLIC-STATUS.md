@@ -1,16 +1,19 @@
 # 公开状态页接口 / Public status API
 
-公开探针页有**两个**无需登录的只读接口：
+公开探针页有**两个**无需登录的只读 HTTP 接口，外加一个无需登录的实时速率
+WebSocket：
 
-| 接口 | 作用 | 缓存 |
+| 接口 | 作用 | 缓存 / 频率 |
 |---|---|---|
 | `GET /api/v1/public/status` | 列表 + 全站迷你图 + 分组 + 汇总 | 30 秒（进程内，单飞重建） |
 | `GET /api/v1/public/status/{id}` | 单台服务器的完整行 + 24h 逐小时趋势 + 可选 24h 资源趋势 | `server` / `series_24h` 与列表共用 30 秒快照；`metrics_24h` 每次现算 |
+| `GET /api/v1/public/ws`（WebSocket Upgrade） | 每秒推送速率变化；**只更新速率，不改变服务器列表** | 每秒聚合一次；见下文「实时速率 WebSocket」 |
 
-两个接口都**按 IP 限流**（默认每分钟 60 次，超限 `429` + `Retry-After`），
-见下文「限流与单飞」/ Both endpoints are rate-limited per client IP (60
+两个 HTTP 接口都**按 IP 限流**（默认每分钟 60 次，超限 `429` + `Retry-After`），
+见下文「限流与单飞」/ Both HTTP endpoints are rate-limited per client IP (60
 requests per minute by default, `429` + `Retry-After` when exceeded); see
-"Rate limiting and single-flight" below.
+"Rate limiting and single-flight" below. The WebSocket has its own connection
+cap (128) instead of the per-IP request budget.
 
 本文描述这两个接口、`series`（三张迷你图的历史序列）、每台服务器上的详情字段
 （`outage_minutes_24h` / `first_seen_at` / `inbound_count` / `buckets_7d` /
@@ -19,16 +22,18 @@ requests per minute by default, `429` + `Retry-After` when exceeded); see
 [TELEMETRY.md](TELEMETRY.md)。
 
 所有新增字段都是**纯增量**：旧客户端忽略即可，旧后端不返回时前端按「无数据」
-处理。除费用成对修复（迁移 `0065`）与 CPU 使用率列（迁移 `0078`）外都不需要
-迁移——其余字段是对已有列（`server_samples` / `servers` / `nodes`）的只读聚合。
+处理。除费用成对修复（迁移 `0065`）、CPU 使用率列（迁移 `0078`）以及公开
+可用率读取的 rollup counts（迁移 `0082`）外都不需要迁移——其余字段是对已有列
+（`server_samples` / `servers` / `nodes`）的只读聚合。
 
 English: the public probe page has **two** unauthenticated, read-only endpoints:
 the list (`GET /api/v1/public/status`) and a per-server detail
 (`GET /api/v1/public/status/{id}`). This document covers both, the global
 `series` (mini charts), the per-server detail fields, gzip compression and the
 30-second cache. Every field is purely additive: old clients can ignore it, and
-apart from the billing-pair repair (migration `0065`) and the CPU utilisation
-column (migration `0078`) these fields need no migration because they are
+apart from the billing-pair repair (migration `0065`), the CPU utilisation
+column (migration `0078`) and the rollup counts used by the public uptime read
+path (migration `0082`), these fields need no migration because they are
 read-only aggregations over existing columns (`server_samples` / `servers` /
 `nodes`).
 
@@ -84,6 +89,74 @@ A disabled page is `404 public_status.disabled` for both endpoints. An unknown i
 and a whitelist-hidden server both return the identical
 `404 public_status.not_found` with `params.id`, so the detail endpoint cannot be
 used to enumerate hidden servers. The disabled check runs before the id lookup.
+
+## 实时速率 WebSocket / Real-time rate WebSocket
+
+`GET /api/v1/public/ws` 是无鉴权的 WebSocket Upgrade 端点。**HTTP 列表仍是权威
+服务器清单**：客户端应继续用 `GET /api/v1/public/status` 渲染服务器行，只用 WS
+更新已有行上的 `net_rx_bps` / `net_tx_bps`。WS 不返回地址、token、隐藏服务器 id
+或任何私有字段。
+
+```jsonc
+// 连接后立即发送的首帧：当前所有已有速率的服务器（没有数据的行不出现）
+{ "type": "rates", "at": 1763000000,
+  "servers": [ { "id": "6f1c...", "rx_bps": 123456.0, "tx_bps": 6789.0 } ] }
+
+// 之后每 1 秒只在有变化时发送；servers 是本次变化的子集，不是全量
+{ "type": "rates", "at": 1763000001,
+  "servers": [ { "id": "6f1c...", "rx_bps": 130000.0, "tx_bps": 7000.0 } ] }
+
+// 服务器下线 / 被隐藏 / 超过 5 秒没有新帧：从客户端列表移除
+{ "type": "removed", "ids": [ "6f1c..." ] }
+```
+
+- **数据来源**：协议 33 起 Agent 在原有 WS 连接上每 1 秒发一帧 `net_sample`
+  （`at` / `rx_bytes` / `tx_bytes`，与 15 秒心跳同源，均来自 `/proc/net/dev`
+  的非 `lo` 网卡累计计数）。主控在内存里差分，**不写数据库**；15 秒心跳仍照旧
+  落库，HTTP 快照继续使用落库的心跳数据。
+- **速率算法**：`rx_bps = (rx_bytes - last.rx_bytes) / (at - last.at)`，发送方向
+  同理。时间差必须在 `0.2s..=5s` 内；计数器回退（内核 / 网卡重置）或时间差
+  越界 → 丢弃本次并重置基线；第一帧只建立基线，不产生速率。超过 5 秒没有
+  新帧 → 从实时结果移除并发送 `removed`（HTTP 仍会显示离线 / 旧值语义）。
+  因此 WS 里不存在的服务器不等于不存在，只是「没有实时速率」。
+- **过滤**：只广播 `public_visible = 1 AND status = 'online'` 的服务器；整页开关
+  `public_status_enabled = "0"` 时集合为空。可见集合缓存 **5 秒**（避免每秒
+  查库），白名单 / 在线状态变化最迟 5 秒生效；管理端白名单替换会立即失效缓存。
+- **无变化不发**：速率与上一帧完全相同时不推消息，空闲时不会每秒刷一帧。
+- **连接上限**：默认 **128** 条并发连接，超限在 Upgrade 阶段返回
+  `503` + `code = "public_ws.too_many_connections"`（`params.max`）。
+- **背压**：每个连接独立消费 `broadcast` 缓冲；慢客户端会得到 `Lagged` 并跳过
+  积压的旧帧，不会阻塞后台聚合或其它连接。每 30 秒发送一次 WebSocket ping，
+  客户端回 pong 即可保持连接。
+- **旧 Agent 兼容**：协议 < 33 的 Agent 不发每秒帧，主控不会为它产生 WS 速率；
+  它仍按原方式每 15 秒心跳上报累计计数，HTTP 快照里的速率（由心跳计算）继续
+  可用。新 Agent 对旧主控只多一个旧主控会忽略的 `net_sample` 消息。
+
+English: `GET /api/v1/public/ws` is an unauthenticated WebSocket upgrade. The
+HTTP list stays authoritative — keep rendering rows from
+`GET /api/v1/public/status` and use the socket only to refresh
+`net_rx_bps` / `net_tx_bps` on existing rows. It never exposes addresses,
+tokens, hidden server ids or other private fields. The first frame is a full
+snapshot of servers that already have a rate; subsequent frames are sent once
+per second **only when something changed**, and `removed` tells the client to
+drop ids that went offline, were hidden, or stopped sending frames for more than
+5 seconds. Rates are computed in memory from the protocol-33 `net_sample` frame
+(one per second, same `/proc/net/dev` counters as the 15-second heartbeat) and
+**never written to the database**; heartbeats still persist and HTTP keeps using
+them. The delta is accepted only when `0.2s <= elapsed <= 5s`; a counter moving
+backwards (kernel / NIC reset) or an out-of-window gap discards the delta and
+rebases, and the first frame only establishes a baseline. Only
+`public_visible = 1 AND status = 'online'` servers are broadcast (empty while the
+whole public page is off); the visible set is cached for **5 seconds**, so
+visibility / online changes apply within 5 seconds, and an admin allow-list
+replacement invalidates it immediately. Unchanged rates emit nothing. At most
+**128** concurrent connections are accepted; excess upgrades receive `503`
+`public_ws.too_many_connections` (`params.max`). Each connection consumes an
+independent broadcast receiver: a slow client gets `Lagged` and skips old
+frames without blocking the aggregator or other clients, and a WebSocket ping is
+sent every 30 seconds. Agents older than protocol 33 simply produce no
+WebSocket rates; their 15-second heartbeat path and the HTTP snapshot keep
+working, and an old master ignores the extra `net_sample` message.
 
 ## 可见性与费用公开 / Visibility and billing visibility
 
@@ -465,14 +538,21 @@ unknown/offline to 0.
   计。因此 36 条离线采样 = 36 分钟。
 - **没有采样时是 `null`**：可能服务器刚建、Agent 从未连上，或采样任务还没跑。
   `null` 表示「未知」，`0` 表示「有采样且全程在线」，两者绝不混用。
-- 中断计数与 `series_24h` 由同一条 `GROUP BY server_id, 小时` 的 SQL 算出，
-  不额外扫一遍样本表。
+- 中断计数优先读 5 分钟 rollup 的 counts
+  （`SUM(samples) - SUM(online_samples)`，仍是逐分钟条数，不是 5 分钟桶数）；
+  该小时只有部分 rollup 覆盖时保留原始表的计数，不会把缺口算成在线。
+  `series_24h` 的趋势仍由同一条 `GROUP BY server_id, 小时` 的原始表 SQL 算出，
+  两条数据在一次快照里合并，不额外扫第二遍趋势表。
 
 English: the window is `[now - 86400, now]`. Each `online = 0` sample counts as
 1 minute; `online = 1` samples do not. With no samples at all the field is
 `null` (unknown), never `0` — `0` means "samples exist and the server was online
-the whole time". The outage count rides on the same `GROUP BY server_id, hour`
-query as `series_24h`.
+the whole time". The outage count prefers rollup counts
+(`SUM(samples) - SUM(online_samples)`, still one minute per sample, not 5-minute
+buckets); when the rollup covers only part of the hour the raw count is kept, so
+a gap is never counted as online. The `series_24h` trend still comes from the raw
+per-hour `GROUP BY`, and both are merged in one snapshot without a second trend
+scan.
 
 ### `first_seen_at`
 
@@ -502,7 +582,8 @@ all disabled) is `0`, because "zero enabled inbounds" is a known fact.
 - 按 **UTC+8 自然日**切分（与 `traffic_daily.day` 同口径）：UTC+8 午夜前的采样
   归前一天，午夜起归新的一天；不用 UTC 日期，否则东八区凌晨会记错天。
 - `online_ratio = AVG(online)`，范围 0..1；`samples` 是该日的采样行数（1 分钟
-  粒度，整日为 1440）。
+  粒度，整日为 1440）。读取时优先用 5 分钟 rollup 的 counts 加权（见上文
+  「可用率数据源与 5 分钟 rollup」），`samples` 仍是 1 分钟采样条数。
 - **当天没有任何采样时 `online_ratio = null`、`samples = 0`**：`null` 表示未知，
   不是「完美可用」，也不是「全天离线」。
 
@@ -562,6 +643,69 @@ and not "offline". The window is identical to `buckets_7d`, so a day's four
 segments sum to that day's `samples`. Segments split at UTC+8 boundaries (05:55
 belongs to 00–06, 06:00 to 06–12), never at UTC midnight. The field appears in
 both the list and the detail row, and changes nothing else.
+
+### 可用率数据源与 5 分钟 rollup / Uptime source and the 5-minute rollup
+
+公开页的 7 天 / 24h 可用率（`uptime_24h` / `uptime_7d`）、`buckets_7d`、
+`buckets_7d_6h`、`buckets_24h` 优先读 **5 分钟 rollup**
+`server_metric_rollups`（迁移 `0080` / `0082`），而不是每次请求扫
+`server_samples` 的 1 分钟原始表：
+
+- rollup 的 `samples` 是桶内 1 分钟原始采样条数，`online_samples` 是其中
+  `online = 1` 的条数；可用率统一为
+  `SUM(online_samples) / NULLIF(SUM(samples), 0)`，与原始表的 `AVG(online)`
+  同口径。没有样本的桶不写 rollup 行，聚合时不会把「未知」算成 0。
+- 日 / 6 小时桶仍按 **UTC+8** 切分；6 小时（21 600 秒）是 5 分钟（300 秒）的
+  整数倍，段边界与原始表完全一致。桶的时间与数量（7 个日桶 / 28 个 6h 桶 /
+  24 个小时桶 / 12 个迷你图桶）不变。
+- **精度是 5 分钟桶起点**：窗口起点可能少算/多算一个不完整的 5 分钟桶，窗口
+  内部没有误差；`samples` 仍是 1 分钟采样条数（完整一天 1440、完整 6 小时
+  360），不是 5 分钟桶数。
+- **回退**：如果某台公开服务器在窗口内没有任何可用 counts（升级前的旧 rollup
+  行 `samples = 0`、首次部署尚未回填、或者该服务器刚建立），只有这台服务器
+  回退到 1 分钟原始表；不会因为一台机器缺数据就让整页空白。升级后的第一轮
+  rollup 会从原始表 7 天保留期起点补算 counts；更早的 30 天 / 90 天 rollup 行
+  已经失去 1 分钟源，counts 保持 0，公开页不读它们。
+- 白名单在 SQL 内统一过滤：只统计 `servers.public_visible = 1`，隐藏服务器的
+  样本不进入 `GROUP BY`，也不参与速率 / 延迟汇总。
+- `series_24h` 的趋势速率 / 延迟仍读 `server_samples`：rollup 的 `rx_bps` 是
+  全部采样（含离线残值）的均值，也没有 `latency_ms` 列；直接使用会破坏公开页
+  「离线采样不参与趋势」的契约。24h 窗口只有 7 天窗口的 1/7，不构成 5 秒
+  单飞等待的主要成本。`outage_minutes_24h` 的中断计数优先读 rollup counts
+  （`SUM(samples) - SUM(online_samples)`），仍是逐分钟条数；rollup 只覆盖部分
+  桶时保留原始表的计数，不把缺口误算成在线。
+
+English: the public 7-day / 24h uptime (`uptime_24h` / `uptime_7d`),
+`buckets_7d`, `buckets_7d_6h` and `buckets_24h` read the **5-minute rollup**
+`server_metric_rollups` (migrations `0080` / `0082`) first instead of scanning
+the raw one-minute `server_samples` table on every request. `samples` is the
+number of raw one-minute samples in the bucket and `online_samples` is the
+number with `online = 1`; uptime is
+`SUM(online_samples) / NULLIF(SUM(samples), 0)`, exactly the raw `AVG(online)`
+semantics. Buckets with no samples have no rollup row, so "unknown" never becomes
+0. Daily and six-hour buckets still split at **UTC+8** boundaries; six hours
+(21 600 s) is a multiple of five minutes (300 s), so segment boundaries match the
+raw table. Bucket timestamps and counts are unchanged (7 daily / 28 six-hour /
+24 hourly / 12 mini-chart buckets). Precision is the 5-minute bucket start: a
+partial bucket at the window edge can be included or excluded, with no error
+inside the window; `samples` still counts one-minute samples (1440 per full day,
+360 per full six-hour segment), not 5-minute buckets. If a public server has no
+usable counts in the window (legacy rollup rows with `samples = 0`, a fresh
+install before the first backfill, or a just-created server), only that server
+falls back to the raw one-minute table, so one missing machine never blanks the
+page. The first rollup round after the upgrade backfills counts from the 7-day
+raw retention; older 30-day / 90-day rollup rows have lost their raw source and
+stay at 0, and the public page never reads them. The whitelist is applied inside
+SQL (`servers.public_visible = 1`), so hidden samples never enter the `GROUP BY`
+or the rate/latency sums. The `series_24h` trend rates and latency still read
+`server_samples`, because the rollup `rx_bps` averages all samples (including
+offline residuals) and has no `latency_ms` column; using it would break the
+"offline samples never enter the trend" contract. The 24-hour window is only
+1/7 of the 7-day window and is not the main cost behind the 5-second
+single-flight wait. The `outage_minutes_24h` count prefers rollup counts
+(`SUM(samples) - SUM(online_samples)`), still one minute per sample; when the
+rollup covers only part of an hour the raw count is kept, so a gap is never
+counted as online.
 
 ### `series_24h`（仅详情接口）/ Per-server 24h series (detail only)
 
@@ -713,23 +857,21 @@ immediately; they never appear in the public `summary`.
 
 | 数据 | SQL | 聚合键 | 索引 |
 |---|---|---|---|
-| `buckets_7d` | `repo::server_samples::daily_buckets_all` | `GROUP BY server_id, date(ts + 28800, 'unixepoch')` | `idx_server_samples_ts` |
-| `buckets_7d_6h` | `repo::server_samples::six_hour_buckets_all` | `GROUP BY server_id, (ts + 28800) / 21600` | `idx_server_samples_ts` |
-| `outage_minutes_24h` + `series_24h` | `repo::server_samples::hourly_series_all` | `GROUP BY server_id, (ts / 3600) * 3600` | `idx_server_samples_ts` |
+| `uptime_24h` / `uptime_7d` | `repo::server_samples::uptime_all`（优先 5m rollup） | `GROUP BY server_id` | 回退时 `idx_server_samples_ts`；rollup 走 `(server_id, step_secs, ts)` 主键 / `(step_secs, ts)` |
+| `buckets_7d` | `repo::server_samples::daily_buckets_all`（优先 5m rollup） | `GROUP BY server_id, date(ts + 28800, 'unixepoch')` | 回退时 `idx_server_samples_ts` |
+| `buckets_7d_6h` | `repo::server_samples::six_hour_buckets_all`（优先 5m rollup） | `GROUP BY server_id, (ts + 28800) / 21600` | 回退时 `idx_server_samples_ts` |
+| `buckets_24h` | `repo::server_samples::hourly_buckets`（优先 5m rollup） | `GROUP BY server_id, (ts / 3600) * 3600` | 回退时 `idx_server_samples_ts` |
+| `outage_minutes_24h` + `series_24h` | `repo::server_samples::hourly_series_all` | `GROUP BY server_id, (ts / 3600) * 3600` | 趋势 `idx_server_samples_ts`；中断计数优先 rollup |
 | `inbound_count` | `repo::nodes::enabled_counts_by_server` | `GROUP BY server_id` | `idx_nodes_server_created`（`server_id` 前缀） |
 
-`EXPLAIN QUERY PLAN` 实测（SQLite 3.45）：
+`EXPLAIN QUERY PLAN` 实测（SQLite 3.45，rollup 快路径）：
 
 ```text
--- daily_buckets_all
-SEARCH server_samples USING INDEX idx_server_samples_ts (ts>? AND ts<?)
+-- uptime_all / daily_buckets_all / six_hour_buckets_all / hourly_buckets
+SEARCH server_metric_rollups USING INDEX idx_server_metric_rollups_step_ts (step_secs=? AND ts>? AND ts<?)
 USE TEMP B-TREE FOR GROUP BY
 
--- six_hour_buckets_all
-SEARCH server_samples USING INDEX idx_server_samples_ts (ts>? AND ts<?)
-USE TEMP B-TREE FOR GROUP BY
-
--- hourly_series_all
+-- hourly_series_all（趋势部分，仍读原始表）
 SEARCH server_samples USING INDEX idx_server_samples_ts (ts>? AND ts<?)
 USE TEMP B-TREE FOR GROUP BY
 
@@ -737,22 +879,24 @@ USE TEMP B-TREE FOR GROUP BY
 SCAN nodes USING INDEX idx_nodes_server_created
 ```
 
-三条 `server_samples` 聚合都先走 `(ts)` 索引做时间窗区间扫描，再对命中行做
-临时 B 树分组；`nodes` 的计数按 `server_id` 索引前缀扫描，不是整表全扫。
-回归测试见 `crates/domain/tests/query_plan.rs` 的
+公开可用率的三条 7 天 / 24h 聚合优先走 `server_metric_rollups` 的
+`(step_secs, ts)` 索引，只对没有 rollup counts 的服务器回退
+`idx_server_samples_ts`；`nodes` 的计数按 `server_id` 索引前缀扫描，不是整表
+全扫。回归测试见 `crates/domain/tests/query_plan.rs` 的
 `public_status_detail_aggregates_use_the_sample_time_index` 与
-`inbound_counts_use_the_nodes_server_index`。
+`inbound_counts_use_the_nodes_server_index`，以及
+`repo::server_metrics::tests` 里的 rollup counts / 回填 / 一致性测试。
 
-English: the detail fields add no N+1. Each family is a single cross-server
-aggregate (`daily_buckets_all`, `six_hour_buckets_all`, `hourly_series_all`,
-`enabled_counts_by_server`) mapped to servers in memory. All three
-`server_samples` queries use `idx_server_samples_ts` for the time-window range
-scan, then a temp B-tree for grouping; the inbound count walks the `server_id`
-prefix of `idx_nodes_server_created`. After the split the list no longer returns
-`series_24h`, but the aggregation still runs: `outage_minutes_24h` and the series
-come from the same `hourly_series_all` query, and the result goes straight into
-the shared snapshot for the detail endpoint. Regression tests assert these
-plans.
+English: the three public 7-day / 24h uptime aggregates read the
+`server_metric_rollups` `(step_secs, ts)` index first and only fall back to
+`idx_server_samples_ts` for servers without rollup counts; the inbound count
+walks the `server_id` prefix of `idx_nodes_server_created`. Regression tests live
+in `crates/domain/tests/query_plan.rs`
+(`public_status_detail_aggregates_use_the_sample_time_index`,
+`inbound_counts_use_the_nodes_server_index`) and in
+`repo::server_metrics::tests` (rollup counts, backfill and consistency).
+These tests assert the query plans above; the detail-only raw queries still use
+`idx_server_samples_ts`.
 
 ### `null` 语义 / `null` semantics
 
@@ -1014,8 +1158,13 @@ JSON 字节数。耗时是本机 loopback、debug 构建；历史两行取 15 �
   `outage_minutes_24h`（同一条 SQL），列表仍然需要它——拆走的是「列表不该承载
   的字段」，不是这次聚合。
 - **6 小时桶的代价在体积、不在查询**：28 个段让列表从 2019 B/台涨到 4219 B/台
-  （gzip 后 41 → 89 B/台），但查询只是同一 7 天窗口上的另一次索引区间扫描；
-  换来的是一天内的 4 段可用率，前端不必自己切分日桶。
+  （gzip 后 41 → 89 B/台），但查询只是同一 7 天窗口上的另一次 counts 聚合：
+  有 rollup 时扫 5 分钟行，缺失时才回退原始表；换来的是一天内的 4 段可用率，
+  前端不必自己切分日桶。
+- **7 天聚合已不扫 1 分钟原始表**：迁移 0082 之后，`uptime_all` / 日桶 / 6h 桶 /
+  24h 小时桶优先读 5 分钟 rollup，1000 台规模下把每条 7 天聚合从千万行降到
+  约两百万行；性能读数见 [PERF.md](PERF.md) 的「公开状态页 rollup」。`series_24h`
+  趋势与 `metrics_24h` 仍按设计读原始稀疏窗口。
 - **gzip 的收益在传输**：4 MB → 87 KB。本机 loopback 上压缩的 CPU 成本会让热缓存
   p50 从 72 ms 涨到 106 ms（拆后、2 MB 时的测量；debug 构建），但真实网络的
   4 MB 传输远不止几十毫秒；客户端带 `Accept-Encoding: gzip` 即可。

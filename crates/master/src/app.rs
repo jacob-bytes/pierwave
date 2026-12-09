@@ -195,6 +195,8 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/public/status/{id}",
             get(routes::public_status::detail).layer(public_read_limit),
         )
+        // 公开实时速率：无需登录；连接上限 / 慢客户端语义见 routes::public_ws。
+        .route("/api/v1/public/ws", get(routes::public_ws::ws))
         // 公开站点信息（联系方式 + 公告）：无需登录，只返回白名单字段。
         .route("/api/v1/public/site", get(routes::site::get_site))
         // 公开状态页白名单（仅管理员）：读全量列表 / 用 id 列表整体替换。

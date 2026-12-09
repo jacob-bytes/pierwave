@@ -12,10 +12,21 @@ mean. Both are **read-only observability data**: they never write `traffic_daily
 
 - Agent（Linux）读 `/proc/net/dev`，汇总所有**非 `lo`** 网卡的累计收发字节；
   macOS 没有该文件，返回 `None`，心跳照常上报 → 主控显示 `—`。
-- Agent 心跳带上 `net_rx_bytes` / `net_tx_bytes` / `net_at`（同一次采集）。
-- 主控保存上一份基线，用「字节差 / 时间差」算速率（字节/秒），写入
+- 协议 33 起 Agent **每秒**在原有 WebSocket 上发一帧轻量 `NetSample`
+  （`{"type":"net_sample","at":...,"rx_bytes":...,"tx_bytes":...}`），与
+  **15 秒心跳相互独立**；断线时暂停，重连后从新一次读取重新开始。读取失败
+  直接不发帧，绝不发 0。心跳会复用最近 2 秒内的每秒帧，避免同一时刻重复读
+  `/proc/net/dev`。
+- 心跳仍带 `net_rx_bytes` / `net_tx_bytes` / `net_at`（同一次采集）并**落库**。
+  主控保存上一份基线，用「字节差 / 时间差」算速率（字节/秒），写入
   `servers.net_rx_bps` / `net_tx_bps`，并每 1 分钟抄进 `server_samples.rx_bps` /
   `tx_bps`（趋势用）。
+- 每秒帧只进入**主控内存聚合器**（`crates/master/src/public_rates.rs`），供
+  公开 WebSocket `GET /api/v1/public/ws` 每秒推送；**不写数据库**。参数：
+  `elapsed = at - last.at` 必须在 `0.2s..=5s`；计数器回退或越界 → 丢弃本次并
+  重置基线；首帧只建立基线；超过 5 秒没有新帧 → 从实时结果移除。只广播
+  `public_visible = 1 AND status = 'online'` 的服务器，可见集合缓存 5 秒。
+  旧 Agent（协议 < 33）没有每秒帧，公开页的 HTTP 快照继续用 15 秒心跳速率兜底。
 - 以下情况**丢弃本次差值**，速率置为 NULL（前端 `—`），绝不写负数或异常峰值：
   - 任一计数器比上一次小（内核重启 / 网卡重置，计数回绕）；
   - 时间差 `<= 0`（同一秒的心跳、系统时钟回拨）；
@@ -26,14 +37,29 @@ mean. Both are **read-only observability data**: they never write `traffic_daily
 
 English: On Linux the agent reads `/proc/net/dev` and sums the cumulative rx/tx bytes of
 all non-`lo` interfaces. macOS has no such file, so the fields stay `None` and the UI
-shows `—`. The master keeps the previous baseline and computes bytes delta / elapsed
-seconds into `servers.net_rx_bps` / `net_tx_bps`, copied into `server_samples` every
-minute for trends. A delta is **discarded** (rate set to NULL, never negative or an
-absurd spike) when any counter moved backwards (kernel restart / NIC reset), when the
-elapsed time is `<= 0`, or when the resulting rate exceeds 1 Tbps. The first heartbeat
-only establishes a baseline; agents older than protocol 26 do not report these fields and
-the master keeps NULL. The value is instantaneous and **display-only**; billing still
-uses the Xray and per-forward cumulative counters.
+shows `—`. Since protocol 33 the agent also sends a lightweight `NetSample`
+(`{"type":"net_sample","at":...,"rx_bytes":...,"tx_bytes":...}`) **once per second**
+on the existing WebSocket, independent of the **15-second heartbeat**; sending pauses
+while disconnected and restarts from a fresh read after reconnect. A failed read emits
+no frame (never 0), and the heartbeat reuses a sample taken within the last 2 seconds
+so the file is not read twice at the same instant. The heartbeat still carries and
+**persists** `net_rx_bytes` / `net_tx_bytes` / `net_at`; the master keeps the previous
+baseline and computes bytes delta / elapsed seconds into `servers.net_rx_bps` /
+`net_tx_bps`, copied into `server_samples` every minute for trends. The per-second
+frames only feed the **in-memory aggregator** (`crates/master/src/public_rates.rs`)
+behind the public WebSocket `GET /api/v1/public/ws` and are **never written to the
+database**. It requires `0.2s <= elapsed <= 5s`, discards and rebases on a counter
+moving backwards or an out-of-window gap, only records the first frame, and removes a
+server after 5 seconds without a frame. Only `public_visible = 1 AND status = 'online'`
+servers are broadcast, with the visible set cached for 5 seconds. Agents older than
+protocol 33 send no per-second frame; the public HTTP snapshot keeps falling back to
+the 15-second heartbeat rate. A delta on the heartbeat path is **discarded** (rate set
+to NULL, never negative or an absurd spike) when any counter moved backwards (kernel
+restart / NIC reset), when the elapsed time is `<= 0`, or when the resulting rate
+exceeds 1 Tbps. The first heartbeat only establishes a baseline; agents older than
+protocol 26 do not report these fields and the master keeps NULL. The value is
+instantaneous and **display-only**; billing still uses the Xray and per-forward
+cumulative counters.
 
 ### 1.1 公开探针页：速率 + 累计流量 / Public status page: rate + totals
 
@@ -287,6 +313,11 @@ Insufficient samples never raise an alert.
   `servers.conn_count` / `servers.process_count`、
   `server_samples.cpu_percent` / `conn_count` / `process_count`；存量行保持 NULL。
   纯展示字段，不参与下发门禁，**不要求**升级。
+- `PROTOCOL_VERSION` 33（每秒网卡帧）：`AgentMessage` 新增
+  `NetSample { at, rx_bytes, tx_bytes }`（serde tag 与既有消息一致：
+  `"type": "net_sample"`），Agent 在原有 WS 上每秒发送一次。旧 Agent 不发该消息，
+  主控用 15 秒心跳速率兜底；旧主控忽略不认识的 variant。**无迁移**：聚合只在
+  内存里，心跳仍走既有落库路径。纯展示字段，不参与下发门禁，**不要求**升级。
 
 English: `PROTOCOL_VERSION` is 26 for the telemetry fields above; 27 adds the weighted /
 least-connections chain strategies and `ForwardTarget.weight` (default 1). Old agents ignore
@@ -320,6 +351,12 @@ master ignores the unknown keys, and a new agent sends an explicit `null` on fai
 Migration `0079_server_conn_process.sql` only appends `servers.conn_count` /
 `servers.process_count` and `server_samples.cpu_percent` / `conn_count` /
 `process_count`; existing rows stay NULL. It is display-only, so it is **not** behind a
+dispatch version gate. Protocol 33 adds the `AgentMessage::NetSample` variant
+(`at` / `rx_bytes` / `tx_bytes`, same serde tag style as the other messages), sent once
+per second by the agent over the existing WebSocket. Old agents never send it and the
+master falls back to the 15-second heartbeat rate; an old master ignores the unknown
+variant. There is **no migration**: aggregation is in memory and the heartbeat keeps
+using its existing persistence path. It is display-only, so it is **not** behind a
 dispatch version gate.
 
 ## 5. 测试 / Tests
@@ -328,6 +365,9 @@ dispatch version gate.
   `cpu_percent` 缺省 / 0 / 正常值 / 显式 null）。
 - `crates/agent/src/cpu.rs`：`/proc/stat` 正常解析（跳过逐核心行、`guest` 不重复
   计入）、空 / 异常行、首次采样无差值、正常差值、0% / 100%、回绕与零差值。
+- `crates/agent/src/net_sample.rs`：`net_sample` 帧内容（type / at / 两个计数）、
+  读取失败不发帧、1 秒 cadence（`NetSampleSchedule` 纯逻辑）、心跳只复用最近 2 秒
+  的帧；`crates/agent/src/main.rs` 验证心跳的三个网卡字段与复用帧一致。
 - `crates/agent/src/metrics.rs`：`/proc/net/tcp` 只计状态 `01`（IPv4 + IPv6）、
   表头 / 空行 / 坏行不计；`/proc/loadavg` 正常、缺字段、坏值；非 Linux 返回 `None`。
 - `crates/domain/src/telemetry.rs`：速率差值、时间差为 0、计数回绕、异常峰值、旧数据
@@ -338,6 +378,10 @@ dispatch version gate.
   同一分钟 upsert、`record_round` 抄写三列且 NULL 不写 0、7 天清理。迁移 `0078` /
   `0079` 分别有 `tests/cpu_percent_migration.rs` / `tests/conn_process_migration.rs`
   验证存量行保持 NULL。
+- `crates/master/src/public_rates.rs`：正常差分、首帧只建基线、计数回退、elapsed
+  `0.2..=5s` 边界（含 0 / 负 / >5s）、5 秒过期清理、越界后重新建立基线。
+- `crates/master/src/routes/public_ws.rs`：首帧结构、每秒变化帧、无变化不发、
+  5 秒过期发 `removed`、隐藏 / 离线过滤、连接上限 503、慢客户端 `Lagged` 不阻塞。
 - `crates/master`：服务器列表速率 HTTP JSON（数值 / null）、公开页速率与累计字节
   HTTP JSON（有 / 无数据）、概览 `top[].rates`（点、时间排序、空数组）、链列表可用率
   与趋势接口、告警只发一次；心跳 `cpu_percent` / `conn_count` / `process_count`
@@ -350,7 +394,11 @@ English: protocol compatibility tests, pure telemetry math (delta, zero elapsed,
 implausible peak, missing baseline, 100%/0%/insufficient/rates, alert streak & re-arm),
 repository tests for baseline/delta/wrap plus the overview rate series (point count,
 ascending time, empty list), agent parsing tests for `/proc/net/tcp` states and
-`/proc/loadavg`, migration tests for NULL preservation, master HTTP tests for the server
+`/proc/loadavg`, agent tests for the per-second frame (content, read failure, cadence,
+heartbeat reuse), master rate-aggregator tests (normal, first frame, rollback,
+0.2–5s window, 5s expiry), public WebSocket tests (first frame, incremental updates,
+no-change silence, `removed`, hidden/offline filtering, 503 connection cap, lagged
+client), migration tests for NULL preservation, master HTTP tests for the server
 list JSON, the public rate / cumulative JSON and the chain availability endpoints, and
 frontend pure-logic tests for rate / total formatting, sparkline normalization (fewer
 than 3 points, null gaps, shared y scale) and member availability badge states,

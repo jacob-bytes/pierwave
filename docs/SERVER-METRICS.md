@@ -33,6 +33,8 @@ The admin endpoint reads the finest source that covers the requested range.
 | `server_id` | TEXT | `servers.id`，外键级联删除 / FK with `ON DELETE CASCADE` |
 | `step_secs` | INTEGER | 桶宽：`300` = 5 分钟，`3600` = 60 分钟 / bucket width |
 | `ts` | INTEGER | 桶起点（Unix 秒，按 `step_secs` 对齐）/ aligned bucket start |
+| `samples` | INTEGER NOT NULL DEFAULT 0 | 桶内原始 1 分钟采样条数（迁移 0082）/ one-minute sample count (migration 0082) |
+| `online_samples` | INTEGER NOT NULL DEFAULT 0 | 桶内 `online = 1` 的原始采样条数（迁移 0082）/ online one-minute sample count (migration 0082) |
 | `cpu_percent` | REAL NULL | 桶内平均 CPU 使用率（0–100）/ mean CPU utilisation |
 | `load1` | REAL NULL | 桶内平均 1 分钟负载 / mean load average |
 | `mem_used` | REAL NULL | 桶内平均已用内存（字节）/ mean used memory (bytes) |
@@ -51,7 +53,32 @@ The admin endpoint reads the finest source that covers the requested range.
 English: the primary key is `(server_id, step_secs, ts)` — one row per server,
 step and bucket. `idx_server_metric_rollups_step_ts` serves cross-server window
 aggregation and retention pruning. All value columns are REAL because averages
-can be fractional; readers treat them as floats.
+can be fractional; readers treat them as floats. Migration 0082 adds `samples` /
+`online_samples`: raw one-minute sample counts that let the public status page
+compute weighted uptime from rollups with the same semantics as the raw
+`AVG(online)`. Legacy rows default both to 0 ("no availability data") and are
+backfilled by the next rollup round; a partial index on `samples = 0` keeps that
+check cheap.
+
+## 2.1 公开页的可用率读数 / Public-page uptime reads
+
+公开状态页的 7 天 / 24h 可用率、日桶、6 小时桶、24 个小时桶优先读 5 分钟
+rollup，按 `SUM(online_samples) / NULLIF(SUM(samples), 0)` 加权；某台公开
+服务器整窗没有可用 counts 时才回退 `server_samples`。详细契约（5 分钟边界
+精度、`public_visible` 过滤、回填窗口、性能读数）见
+[PUBLIC-STATUS.md](PUBLIC-STATUS.md#可用率数据源与-5-分钟-rollup--uptime-source-and-the-5-minute-rollup)。
+60 分钟 rollup 的 counts 由 5 分钟行**累加**，不做平均，因此 60m 行也能给出
+同口径可用率；当前公开页不读 60m counts。
+
+English: the public page's 7-day / 24h uptime, daily, six-hour and hourly
+buckets read the 5-minute rollup first and weight with
+`SUM(online_samples) / NULLIF(SUM(samples), 0)`; only a public server with no
+usable counts in the whole window falls back to `server_samples`. See
+[PUBLIC-STATUS.md](PUBLIC-STATUS.md#可用率数据源与-5-分钟-rollup--uptime-source-and-the-5-minute-rollup)
+for the contract (5-minute boundary precision, `public_visible` filtering,
+backfill window and benchmark readings). The 60-minute counts are the **sum** of
+the 5-minute counts (not an average), so that row also supports the same
+weighted uptime; the public page currently reads only 5-minute counts.
 
 ## 3. Rollup 任务 / Rollup job
 
@@ -64,6 +91,8 @@ can be fractional; readers treat them as floats.
 聚合规则：
 
 - 每个值取桶内 `AVG`；SQLite 的 `AVG` 自动跳过 NULL；
+- `samples = COUNT(*)`、`online_samples = SUM(online)` 记录桶内**原始 1 分钟
+  采样计数**；60 分钟行对 5 分钟行的 counts 取**和**，不是平均；
 - `cpu_percent` / `conn_count` / `process_count` 只聚合 `online = 1` 的采样：
   离线行没有有效读数，升级前的存量残留值也不能混入均值；内存 / 硬盘 /
   负载 / 速率仍按原有 `COALESCE` 口径聚合；
@@ -75,18 +104,34 @@ can be fractional; readers treat them as floats.
   重复行；
 - 每轮从「上次最大 `ts` 往前 2 个桶」开始重算：吸收迟到采样；进程停摆后
   `MAX(ts)` 自然退到停摆前，下一轮会从那里追平。首次运行从原始表 7 天保留期
-  起点回填 5 分钟行，再从 5 分钟行回填 60 分钟行。
+  起点回填 5 分钟行，再从 5 分钟行回填 60 分钟行；
+- 迁移 0082 之后，7 天窗口内如果还有 `samples = 0` 的旧行（升级前写入、没有
+  counts），下一轮会从最早的那一行起重算 counts。原始表只保留 7 天，所以
+  回填窗口是 **7 天**；更早的 5m / 60m 旧行失去 1 分钟源，counts 保持 0，
+  按「无可用率数据」处理（公开页不读 7 天以前，管理端指标均值不受影响）。
+  部分索引 `idx_server_metric_rollups_legacy_counts` 让「还有没有旧行」的检查
+  在回填完成后保持 O(log n)。
 
 English: the scheduler runs every **five minutes**: 1-minute → 5-minute →
 60-minute, then prunes 5m rows older than 30 days and 60m rows older than
 90 days. Every value is the bucket `AVG`; SQLite skips NULLs, an all-NULL column
 stays NULL (never 0), and a bucket with no source rows produces no rollup row.
-Writes upsert on the primary key, so repeated runs are idempotent. The three
-steps share one `BEGIN IMMEDIATE` transaction; concurrent calls are serialized
-by SQLite's write lock, so no half-round or duplicate rows are visible. Each
-round recomputes two buckets before the previous maximum `ts` (catching late
-samples and resuming after downtime); the first run backfills the raw 7-day
-retention into 5m rows and then into 60m rows.
+`samples = COUNT(*)` and `online_samples = SUM(online)` record raw one-minute
+counts; the 60-minute row **sums** the 5-minute counts rather than averaging
+them. CPU / connections / processes only aggregate `online = 1` samples; memory,
+disk, load and rates keep their `COALESCE` semantics. Writes upsert on the
+primary key, so repeated runs are idempotent. The three steps share one
+`BEGIN IMMEDIATE` transaction; concurrent calls are serialized by SQLite's write
+lock, so no half-round or duplicate rows are visible. Each round recomputes two
+buckets before the previous maximum `ts` (catching late samples and resuming
+after downtime); the first run backfills the raw 7-day retention into 5m rows and
+then into 60m rows. After migration 0082, if any `samples = 0` legacy rows remain
+inside the 7-day window, the next round recomputes counts from the earliest one.
+Raw samples only live 7 days, so the backfill window is **7 days**; older 5m /
+60m rows have lost their one-minute source and keep counts at 0 ("no uptime
+data", harmless because the public page reads only the last 7 days and admin
+metric averages are unaffected). A partial index on `samples = 0` keeps the
+legacy check O(log n) once backfilled.
 
 ## 4. 保留期 / Retention
 

@@ -605,3 +605,62 @@ async fn chain_template_insight_queries_use_their_indexes() {
     )
     .await;
 }
+
+/// 公开页的 7 天 / 24h 可用率快路径：优先读 5 分钟 rollup，
+/// `WHERE step_secs = 300 AND samples > 0 AND ts >= ? ...` 必须命中
+/// `(step_secs, ts)` 索引，而不是扫 rollup 全表（也不会回退到原始表）。
+#[tokio::test]
+async fn public_status_uptime_reads_use_the_rollup_step_time_index() {
+    let pool = setup().await;
+    for sql in [
+        "SELECT server_id,
+                SUM(CASE WHEN ts >= 1 THEN online_samples END) * 1.0
+                    / NULLIF(SUM(CASE WHEN ts >= 1 THEN samples END), 0),
+                SUM(online_samples) * 1.0 / NULLIF(SUM(samples), 0)
+           FROM server_metric_rollups
+          WHERE step_secs = 300 AND samples > 0 AND ts >= 1 AND ts <= 2
+            AND server_id IN (SELECT id FROM servers WHERE public_visible = 1)
+          GROUP BY server_id",
+        "SELECT server_id,
+                date(ts + 28800, 'unixepoch') AS day,
+                SUM(online_samples) * 1.0 / NULLIF(SUM(samples), 0),
+                SUM(samples)
+           FROM server_metric_rollups
+          WHERE step_secs = 300 AND samples > 0 AND ts >= 1 AND ts <= 2
+            AND server_id IN (SELECT id FROM servers WHERE public_visible = 1)
+          GROUP BY server_id, date(ts + 28800, 'unixepoch')",
+        "SELECT server_id,
+                (((ts + 28800) / 21600) * 21600) - 28800,
+                SUM(online_samples) * 1.0 / NULLIF(SUM(samples), 0),
+                SUM(samples)
+           FROM server_metric_rollups
+          WHERE step_secs = 300 AND samples > 0 AND ts >= 1 AND ts <= 2
+            AND server_id IN (SELECT id FROM servers WHERE public_visible = 1)
+          GROUP BY server_id, (ts + 28800) / 21600",
+        "SELECT server_id,
+                (ts / 3600) * 3600,
+                SUM(online_samples) * 1.0 / NULLIF(SUM(samples), 0)
+           FROM server_metric_rollups
+          WHERE step_secs = 300 AND samples > 0 AND ts >= 1 AND ts < 2
+            AND server_id IN (SELECT id FROM servers WHERE public_visible = 1)
+          GROUP BY server_id, (ts / 3600) * 3600",
+    ] {
+        let details = plan(&pool, sql).await;
+        let joined = details.join("\n");
+        assert!(
+            details.iter().any(|detail| {
+                detail.contains("idx_server_metric_rollups_step_ts")
+                    || detail.contains("sqlite_autoindex_server_metric_rollups_1")
+            }),
+            "公开可用率查询必须走 rollup 索引（主键 / 时间 / 覆盖索引）：\n{joined}\nSQL: {sql}"
+        );
+        assert!(
+            !details.iter().any(|detail| {
+                (detail.starts_with("SCAN server_metric_rollups")
+                    || detail.starts_with("SCAN server_samples"))
+                    && !detail.contains("USING")
+            }),
+            "公开可用率查询不能扫采样表：\n{joined}\nSQL: {sql}"
+        );
+    }
+}

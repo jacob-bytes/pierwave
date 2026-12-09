@@ -1523,7 +1523,7 @@ pub struct ServerUptimeMetrics {
 }
 
 /// 一台服务器某个小时桶内的平均在线比例。
-#[derive(Debug, Clone, FromRow)]
+#[derive(Debug, Clone, PartialEq, FromRow)]
 pub struct ServerHourlyBucket {
     pub server_id: String,
     /// 小时起点（Unix 秒，整点）。

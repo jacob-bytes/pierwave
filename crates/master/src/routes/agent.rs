@@ -597,6 +597,11 @@ async fn handle_agent_message(state: &AppState, server_id: &str, agent_version: 
                 tracing::error!(server_id, error = %e, "apply result write failed");
             }
         }
+        Ok(AgentMessage::NetSample(sample)) => {
+            // 协议 33：每秒一次的轻量帧只进内存聚合器，**不写数据库**。
+            // 15 秒心跳仍负责落库，公开 HTTP 快照继续以心跳数据为准。
+            state.public_rates.observe(server_id, sample);
+        }
         Ok(AgentMessage::Traffic(report)) => {
             tracing::debug!(
                 server_id,
