@@ -287,48 +287,58 @@ test("availability details move into a centred, scrollable dialog", () => {
   assert.doesNotMatch(page, /order-[0-9][^"]*[\s\S]{0,200}AvailabilityDetailsCard/);
 });
 
-test("right column hosts latency, then resource trend, above billing", () => {
+test("right column stacks latency then billing; resource trend spans both columns below", () => {
   const page = read("../pages/StatusDetail.tsx");
   const latency = read("../components/status/LatencyTrend.tsx");
 
-  // 右栏顶部仍是延迟趋势；资源趋势只在 metrics_24h 非 null 时插到它下方。
+  // 右栏恢复「延迟趋势 → 费用与流量」的上下堆叠：延迟 row 1、费用 row 2。
   assert.match(
     page,
     /<LatencyTrendCard[\s\S]{0,120}order-2 lg:col-start-2 lg:row-start-1/,
   );
   assert.match(
     page,
-    /<ResourceTrendCard[\s\S]{0,200}order-3 lg:col-start-2 lg:row-start-2/,
+    /<BillingTrafficCard[\s\S]{0,260}order-4 lg:col-start-2 lg:row-start-2/,
   );
-  // 资源趋势卡的显示条件：只有详情接口返回了 metrics_24h 才渲染。
+  // 资源趋势只有在详情接口返回 metrics_24h 时才渲染，且整行铺在两栏下方。
   assert.match(page, /const hasResources = metrics !== null/);
-  assert.match(page, /hasResources \? \([\s\S]{0,200}<ResourceTrendCard/);
+  assert.match(
+    page,
+    /hasResources \? \([\s\S]{0,200}<ResourceTrendCard[\s\S]{0,240}order-5 lg:col-span-2 lg:col-start-1 lg:row-start-3/,
+  );
   assert.match(page, /metrics=\{detailData\?\.metrics_24h \?\? null\}/);
   assert.match(page, /PublicMetrics24h/);
-  // 运行环境与费用：有资源趋势时分别让到左栏 row 2 / 整行 row 3；
-  // 没有资源趋势时保持上一轮验收的两栏布局（order 3 / 4）。
+  // 运行环境仍在左栏 row 2；开启资源趋势时两张卡各按自然高度，不被 stretch 拉高。
   assert.match(
     page,
-    /<RuntimeCard[\s\S]{0,180}order-4 lg:col-start-1 lg:row-start-2[\s\S]{0,120}order-3 lg:col-start-1 lg:row-start-2/,
+    /<RuntimeCard[\s\S]{0,180}order-3 lg:col-start-1 lg:row-start-2/,
   );
-  assert.match(
-    page,
-    /<BillingTrafficCard[\s\S]{0,180}order-5 lg:col-span-2 lg:col-start-1 lg:row-start-3[\s\S]{0,120}order-4 lg:col-start-2 lg:row-start-2/,
-  );
-  // DOM 顺序即 390 单列顺序：可用率 → 延迟 → 资源 → 运行环境 → 费用。
+  assert.match(page, /hasResources \? "self-start" : "h-full"/);
+  assert.match(page, /hasResources && "self-start h-auto"/);
+  // DOM 顺序即 390 单列顺序：可用率 → 延迟 → 运行环境 → 费用 → 资源趋势
+  // （运行环境在费用前是上一轮已验收的移动端原布局，本次保持不动）。
   const domOrder = [
     "<OverviewCard",
     "<LatencyTrendCard",
-    "<ResourceTrendCard",
     "<RuntimeCard",
     "<BillingTrafficCard",
+    "<ResourceTrendCard",
   ].map((needle) => page.indexOf(needle));
   assert.ok(domOrder.every((index) => index >= 0), "all cards must exist");
   assert.deepEqual(domOrder, [...domOrder].sort((a, b) => a - b));
-  // 390 单列顺序由 order 1..5 决定。
+  // 390 单列顺序由 order 1..5 决定；资源趋势必须始终排在最后。
   for (const order of ["order-1", "order-2", "order-3", "order-4", "order-5"]) {
     assert.match(page, new RegExp(order));
   }
+  const resourceOrder = page.indexOf("order-5");
+  for (const order of ["order-1", "order-2", "order-3", "order-4"]) {
+    assert.ok(page.indexOf(order) < resourceOrder, `${order} 必须在资源趋势之前`);
+  }
+  // 费用卡不再跨两栏；资源趋势才是整宽卡片。
+  assert.doesNotMatch(
+    page,
+    /<BillingTrafficCard[\s\S]{0,220}lg:col-span-2/,
+  );
 
   // 新卡接线：series_24h.latency_ms、p50/p95/当前、缺口断开、空态、3 档 y 轴。
   assert.match(page, /LatencyTrendCard/);

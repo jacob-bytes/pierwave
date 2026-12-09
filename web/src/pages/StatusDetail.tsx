@@ -97,11 +97,11 @@ import { cn } from "@/lib/utils";
  *    可用率图表标题右侧的小图标按钮打开「可用性明细」弹窗。
  * ② 24 小时延迟趋势（右栏顶部）：`series_24h.latency_ms` 折线（缺口断开、
  *    不插值）+ 3 档 y 轴 + 4 个时刻刻度 + p50 / p95 / 当前摘要。
- * ③ 资源趋势：`metrics_24h` 非 null 时才出现（右栏延迟下方），CPU / 内存 /
- *    硬盘 / 连接四个 Tab；关闭时整卡不渲染，下面两张卡回到原两栏布局。
- * ④ 运行环境：CPU / 内存 / 硬盘三环（1440 76px、390 70px 三列一行）
+ * ③ 运行环境：CPU / 内存 / 硬盘三环（1440 76px、390 70px 三列一行）
  *    + CPU 副行的 1 分钟负载 + 系统信息 + Xray + 入站数量。
- * ⑤ 费用与流量：58/42 分栏，去掉嵌套盒；390 堆叠且保留全部数值。
+ * ④ 费用与流量（右栏延迟下方）：58/42 分栏，去掉嵌套盒；390 堆叠且保留全部数值。
+ * ⑤ 资源趋势：`metrics_24h` 非 null 时才出现，整行铺满两栏下方，CPU / 内存 /
+ *    硬盘 / 连接四个 Tab；关闭时整卡不渲染，费用卡回到右栏、布局与旧版一致。
  *
  * 可用性明细不再常驻页面：中断次数、累计、采样、最低 / 最高时段、24h/7d、
  * 最长连续、中断时段与近 7 天 28 段条全部放进页面中央的 Dialog（1440
@@ -1253,29 +1253,29 @@ function DetailContent({
           server={server}
           className="order-2 lg:col-start-2 lg:row-start-1"
         />
+        <RuntimeCard
+          server={server}
+          className={cn(
+            "order-3 lg:col-start-1 lg:row-start-2",
+            hasResources ? "self-start" : "h-full",
+          )}
+        />
+        <BillingTrafficCard
+          server={server}
+          className={cn(
+            "order-4 lg:col-start-2 lg:row-start-2",
+            // 资源趋势开启时右栏只保留延迟 → 费用两张卡；self-start + h-auto
+            // 让费用卡回到自己的自然高度，不被左侧运行环境卡 stretch 拉高。
+            hasResources && "self-start h-auto",
+          )}
+        />
         {hasResources ? (
           <ResourceTrendCard
             metrics={metrics}
             serverName={server.name}
-            className="order-3 lg:col-start-2 lg:row-start-2"
+            className="order-5 lg:col-span-2 lg:col-start-1 lg:row-start-3"
           />
         ) : null}
-        <RuntimeCard
-          server={server}
-          className={
-            hasResources
-              ? "order-4 lg:col-start-1 lg:row-start-2 self-start"
-              : "order-3 lg:col-start-1 lg:row-start-2 h-full"
-          }
-        />
-        <BillingTrafficCard
-          server={server}
-          className={
-            hasResources
-              ? "order-5 lg:col-span-2 lg:col-start-1 lg:row-start-3"
-              : "order-4 lg:col-start-2 lg:row-start-2"
-          }
-        />
       </div>
 
       <Dialog

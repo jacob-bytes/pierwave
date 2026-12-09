@@ -1,6 +1,6 @@
 {
-  "base": "http://127.0.0.1:59916",
-  "generatedAt": "2026-12-09T12:49:17.631Z",
+  "base": "http://127.0.0.1:63588",
+  "generatedAt": "2026-12-09T13:13:25.291Z",
   "shots": [
     {
       "name": "settings-off",
@@ -255,6 +255,16 @@
     {
       "name": "none-1440-light-page",
       "file": "none-1440-light-page.png",
+      "fullPage": true
+    },
+    {
+      "name": "none-1440-dark-page",
+      "file": "none-1440-dark-page.png",
+      "fullPage": true
+    },
+    {
+      "name": "none-390-light-page",
+      "file": "none-390-light-page.png",
       "fullPage": true
     },
     {
@@ -632,32 +642,67 @@
     {
       "name": "1440-light: 资源卡 top / height 跨 tab 不变",
       "ok": true,
-      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":519,\"resourceHeight\":324.59,\"runtimeTop\":519,\"runtimeHeight\":212.69,\"billingTop\":859.59,\"footerGap\":20},{\"tab\":\"memory\",\"resourceTop\":519,\"resourceHeight\":324.59,\"runtimeTop\":519,\"runtimeHeight\":212.69,\"billingTop\":859.59,\"footerGap\":20},{\"tab\":\"disk\",\"resourceTop\":519,\"resourceHeight\":324.59,\"runtimeTop\":519,\"runtimeHeight\":212.69,\"billingTop\":859.59,\"footerGap\":20},{\"tab\":\"conn\",\"resourceTop\":519,\"resourceHeight\":324.59,\"runtimeTop\":519,\"runtimeHeight\":212.69,\"billingTop\":859.59,\"footerGap\":20}]"
+      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"memory\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"disk\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"conn\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20}]"
     },
     {
       "name": "1440-light: 运行环境卡 top / height 跨 tab 不变",
       "ok": true,
-      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":519,\"resourceHeight\":324.59,\"runtimeTop\":519,\"runtimeHeight\":212.69,\"billingTop\":859.59,\"footerGap\":20},{\"tab\":\"memory\",\"resourceTop\":519,\"resourceHeight\":324.59,\"runtimeTop\":519,\"runtimeHeight\":212.69,\"billingTop\":859.59,\"footerGap\":20},{\"tab\":\"disk\",\"resourceTop\":519,\"resourceHeight\":324.59,\"runtimeTop\":519,\"runtimeHeight\":212.69,\"billingTop\":859.59,\"footerGap\":20},{\"tab\":\"conn\",\"resourceTop\":519,\"resourceHeight\":324.59,\"runtimeTop\":519,\"runtimeHeight\":212.69,\"billingTop\":859.59,\"footerGap\":20}]"
+      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"memory\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"disk\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"conn\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20}]"
     },
     {
       "name": "1440-light: 费用卡 y 跨 tab 不变",
       "ok": true,
-      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":519,\"resourceHeight\":324.59,\"runtimeTop\":519,\"runtimeHeight\":212.69,\"billingTop\":859.59,\"footerGap\":20},{\"tab\":\"memory\",\"resourceTop\":519,\"resourceHeight\":324.59,\"runtimeTop\":519,\"runtimeHeight\":212.69,\"billingTop\":859.59,\"footerGap\":20},{\"tab\":\"disk\",\"resourceTop\":519,\"resourceHeight\":324.59,\"runtimeTop\":519,\"runtimeHeight\":212.69,\"billingTop\":859.59,\"footerGap\":20},{\"tab\":\"conn\",\"resourceTop\":519,\"resourceHeight\":324.59,\"runtimeTop\":519,\"runtimeHeight\":212.69,\"billingTop\":859.59,\"footerGap\":20}]"
+      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"memory\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"disk\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"conn\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20}]"
     },
     {
       "name": "1440-light: 运行环境 footer 不出现大空洞（只保留卡片内边距）",
       "ok": true,
-      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":519,\"resourceHeight\":324.59,\"runtimeTop\":519,\"runtimeHeight\":212.69,\"billingTop\":859.59,\"footerGap\":20},{\"tab\":\"memory\",\"resourceTop\":519,\"resourceHeight\":324.59,\"runtimeTop\":519,\"runtimeHeight\":212.69,\"billingTop\":859.59,\"footerGap\":20},{\"tab\":\"disk\",\"resourceTop\":519,\"resourceHeight\":324.59,\"runtimeTop\":519,\"runtimeHeight\":212.69,\"billingTop\":859.59,\"footerGap\":20},{\"tab\":\"conn\",\"resourceTop\":519,\"resourceHeight\":324.59,\"runtimeTop\":519,\"runtimeHeight\":212.69,\"billingTop\":859.59,\"footerGap\":20}]"
+      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"memory\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"disk\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"conn\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20}]"
     },
     {
-      "name": "1440-light: 资源趋势在右栏、延迟趋势下方",
+      "name": "1440-light: 费用与流量回到右栏、延迟趋势正下方",
       "ok": true,
-      "detail": "{\"overview\":{\"left\":44,\"right\":464,\"top\":137,\"bottom\":503,\"width\":420,\"height\":366},\"latency\":{\"left\":480,\"right\":1396,\"top\":137,\"bottom\":503,\"width\":916,\"height\":366},\"resource\":{\"left\":480,\"right\":1396,\"top\":519,\"bottom\":843.59,\"width\":916,\"height\":324.59},\"runtime\":{\"left\":44,\"right\":464,\"top\":519,\"bottom\":731.69,\"width\":420,\"height\":212.69},\"billing\":{\"left\":44,\"right\":1396,\"top\":859.59,\"bottom\":1007.78,\"width\":1352,\"height\":148.19}}"
+      "detail": "{\"overview\":{\"left\":44,\"right\":464,\"top\":65,\"bottom\":431,\"width\":420,\"height\":366},\"latency\":{\"left\":480,\"right\":1396,\"top\":65,\"bottom\":431,\"width\":916,\"height\":366},\"resource\":{\"left\":44,\"right\":1396,\"top\":675.69,\"bottom\":1000.28,\"width\":1352,\"height\":324.59},\"runtime\":{\"left\":44,\"right\":464,\"top\":447,\"bottom\":659.69,\"width\":420,\"height\":212.69},\"billing\":{\"left\":480,\"right\":1396,\"top\":447,\"bottom\":627.13,\"width\":916,\"height\":180.13}}"
     },
     {
-      "name": "1440-light: 运行环境仍在左栏、费用在下方整行",
+      "name": "1440-light: 费用卡宽度与延迟卡一致（约 916px）",
       "ok": true,
-      "detail": "{\"overview\":{\"left\":44,\"right\":464,\"top\":137,\"bottom\":503,\"width\":420,\"height\":366},\"latency\":{\"left\":480,\"right\":1396,\"top\":137,\"bottom\":503,\"width\":916,\"height\":366},\"resource\":{\"left\":480,\"right\":1396,\"top\":519,\"bottom\":843.59,\"width\":916,\"height\":324.59},\"runtime\":{\"left\":44,\"right\":464,\"top\":519,\"bottom\":731.69,\"width\":420,\"height\":212.69},\"billing\":{\"left\":44,\"right\":1396,\"top\":859.59,\"bottom\":1007.78,\"width\":1352,\"height\":148.19}}"
+      "detail": "{\"billing\":{\"left\":480,\"right\":1396,\"top\":447,\"bottom\":627.13,\"width\":916,\"height\":180.13},\"latency\":{\"left\":480,\"right\":1396,\"top\":65,\"bottom\":431,\"width\":916,\"height\":366}}"
+    },
+    {
+      "name": "1440-light: 费用卡首屏可见（无需滚动）",
+      "ok": true,
+      "detail": "{\"scrollY\":0,\"billing\":{\"left\":480,\"right\":1396,\"top\":519,\"bottom\":699.13,\"width\":916,\"height\":180.13},\"viewportHeight\":1000}"
+    },
+    {
+      "name": "1440-light: 运行环境仍在左栏 row 2",
+      "ok": true,
+      "detail": "{\"runtime\":{\"left\":44,\"right\":464,\"top\":447,\"bottom\":659.69,\"width\":420,\"height\":212.69},\"overview\":{\"left\":44,\"right\":464,\"top\":65,\"bottom\":431,\"width\":420,\"height\":366}}"
+    },
+    {
+      "name": "1440-light: 资源趋势整宽、铺在左右两栏下方",
+      "ok": true,
+      "detail": "{\"overview\":{\"left\":44,\"right\":464,\"top\":65,\"bottom\":431,\"width\":420,\"height\":366},\"latency\":{\"left\":480,\"right\":1396,\"top\":65,\"bottom\":431,\"width\":916,\"height\":366},\"resource\":{\"left\":44,\"right\":1396,\"top\":675.69,\"bottom\":1000.28,\"width\":1352,\"height\":324.59},\"runtime\":{\"left\":44,\"right\":464,\"top\":447,\"bottom\":659.69,\"width\":420,\"height\":212.69},\"billing\":{\"left\":480,\"right\":1396,\"top\":447,\"bottom\":627.13,\"width\":916,\"height\":180.13}}"
+    },
+    {
+      "name": "1440-light: 资源趋势宽度约 1352px（1440 容器内整宽）",
+      "ok": true,
+      "detail": "width=1352"
+    },
+    {
+      "name": "1440-light: 费用卡 58/42 两栏 + 分隔线不被挤",
+      "ok": true,
+      "detail": "{\"primary\":{\"left\":500,\"right\":1008.08,\"top\":495,\"bottom\":607.13,\"width\":508.08,\"height\":112.13},\"traffic\":{\"left\":1028.08,\"right\":1376,\"top\":495,\"bottom\":607.13,\"width\":347.92,\"height\":112.13},\"divider\":{\"borderLeftWidth\":\"1px\",\"borderTopWidth\":\"0px\",\"gap\":20}}"
+    },
+    {
+      "name": "1440-light: 资源趋势摘要 / Tab 条按整宽铺开",
+      "ok": true,
+      "detail": "{\"card\":1352,\"summary\":{\"left\":64,\"right\":1376,\"top\":776.28,\"bottom\":834.13,\"width\":1312,\"height\":57.84},\"tabBar\":{\"width\":1312,\"clientWidth\":1312,\"scrollWidth\":1312,\"tabWidths\":[326.5,326.5,326.5,326.5],\"tabTotal\":1306}}"
+    },
+    {
+      "name": "1440-light: 费用卡不与资源卡 / 运行环境卡 stretch 等高",
+      "ok": true,
+      "detail": "{\"billing\":{\"left\":480,\"right\":1396,\"top\":447,\"bottom\":627.13,\"width\":916,\"height\":180.13},\"resource\":{\"left\":44,\"right\":1396,\"top\":675.69,\"bottom\":1000.28,\"width\":1352,\"height\":324.59},\"runtime\":{\"left\":44,\"right\":464,\"top\":447,\"bottom\":659.69,\"width\":420,\"height\":212.69}}"
     },
     {
       "name": "1440-light: 无控制台 / 页面异常",
@@ -787,32 +832,67 @@
     {
       "name": "1440-dark: 资源卡 top / height 跨 tab 不变",
       "ok": true,
-      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":519,\"resourceHeight\":324.59,\"runtimeTop\":519,\"runtimeHeight\":212.69,\"billingTop\":859.59,\"footerGap\":20},{\"tab\":\"memory\",\"resourceTop\":519,\"resourceHeight\":324.59,\"runtimeTop\":519,\"runtimeHeight\":212.69,\"billingTop\":859.59,\"footerGap\":20},{\"tab\":\"disk\",\"resourceTop\":519,\"resourceHeight\":324.59,\"runtimeTop\":519,\"runtimeHeight\":212.69,\"billingTop\":859.59,\"footerGap\":20},{\"tab\":\"conn\",\"resourceTop\":519,\"resourceHeight\":324.59,\"runtimeTop\":519,\"runtimeHeight\":212.69,\"billingTop\":859.59,\"footerGap\":20}]"
+      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"memory\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"disk\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"conn\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20}]"
     },
     {
       "name": "1440-dark: 运行环境卡 top / height 跨 tab 不变",
       "ok": true,
-      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":519,\"resourceHeight\":324.59,\"runtimeTop\":519,\"runtimeHeight\":212.69,\"billingTop\":859.59,\"footerGap\":20},{\"tab\":\"memory\",\"resourceTop\":519,\"resourceHeight\":324.59,\"runtimeTop\":519,\"runtimeHeight\":212.69,\"billingTop\":859.59,\"footerGap\":20},{\"tab\":\"disk\",\"resourceTop\":519,\"resourceHeight\":324.59,\"runtimeTop\":519,\"runtimeHeight\":212.69,\"billingTop\":859.59,\"footerGap\":20},{\"tab\":\"conn\",\"resourceTop\":519,\"resourceHeight\":324.59,\"runtimeTop\":519,\"runtimeHeight\":212.69,\"billingTop\":859.59,\"footerGap\":20}]"
+      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"memory\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"disk\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"conn\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20}]"
     },
     {
       "name": "1440-dark: 费用卡 y 跨 tab 不变",
       "ok": true,
-      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":519,\"resourceHeight\":324.59,\"runtimeTop\":519,\"runtimeHeight\":212.69,\"billingTop\":859.59,\"footerGap\":20},{\"tab\":\"memory\",\"resourceTop\":519,\"resourceHeight\":324.59,\"runtimeTop\":519,\"runtimeHeight\":212.69,\"billingTop\":859.59,\"footerGap\":20},{\"tab\":\"disk\",\"resourceTop\":519,\"resourceHeight\":324.59,\"runtimeTop\":519,\"runtimeHeight\":212.69,\"billingTop\":859.59,\"footerGap\":20},{\"tab\":\"conn\",\"resourceTop\":519,\"resourceHeight\":324.59,\"runtimeTop\":519,\"runtimeHeight\":212.69,\"billingTop\":859.59,\"footerGap\":20}]"
+      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"memory\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"disk\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"conn\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20}]"
     },
     {
       "name": "1440-dark: 运行环境 footer 不出现大空洞（只保留卡片内边距）",
       "ok": true,
-      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":519,\"resourceHeight\":324.59,\"runtimeTop\":519,\"runtimeHeight\":212.69,\"billingTop\":859.59,\"footerGap\":20},{\"tab\":\"memory\",\"resourceTop\":519,\"resourceHeight\":324.59,\"runtimeTop\":519,\"runtimeHeight\":212.69,\"billingTop\":859.59,\"footerGap\":20},{\"tab\":\"disk\",\"resourceTop\":519,\"resourceHeight\":324.59,\"runtimeTop\":519,\"runtimeHeight\":212.69,\"billingTop\":859.59,\"footerGap\":20},{\"tab\":\"conn\",\"resourceTop\":519,\"resourceHeight\":324.59,\"runtimeTop\":519,\"runtimeHeight\":212.69,\"billingTop\":859.59,\"footerGap\":20}]"
+      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"memory\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"disk\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20},{\"tab\":\"conn\",\"resourceTop\":675.69,\"resourceHeight\":324.59,\"runtimeTop\":447,\"runtimeHeight\":212.69,\"billingTop\":447,\"footerGap\":20}]"
     },
     {
-      "name": "1440-dark: 资源趋势在右栏、延迟趋势下方",
+      "name": "1440-dark: 费用与流量回到右栏、延迟趋势正下方",
       "ok": true,
-      "detail": "{\"overview\":{\"left\":44,\"right\":464,\"top\":137,\"bottom\":503,\"width\":420,\"height\":366},\"latency\":{\"left\":480,\"right\":1396,\"top\":137,\"bottom\":503,\"width\":916,\"height\":366},\"resource\":{\"left\":480,\"right\":1396,\"top\":519,\"bottom\":843.59,\"width\":916,\"height\":324.59},\"runtime\":{\"left\":44,\"right\":464,\"top\":519,\"bottom\":731.69,\"width\":420,\"height\":212.69},\"billing\":{\"left\":44,\"right\":1396,\"top\":859.59,\"bottom\":1007.78,\"width\":1352,\"height\":148.19}}"
+      "detail": "{\"overview\":{\"left\":44,\"right\":464,\"top\":65,\"bottom\":431,\"width\":420,\"height\":366},\"latency\":{\"left\":480,\"right\":1396,\"top\":65,\"bottom\":431,\"width\":916,\"height\":366},\"resource\":{\"left\":44,\"right\":1396,\"top\":675.69,\"bottom\":1000.28,\"width\":1352,\"height\":324.59},\"runtime\":{\"left\":44,\"right\":464,\"top\":447,\"bottom\":659.69,\"width\":420,\"height\":212.69},\"billing\":{\"left\":480,\"right\":1396,\"top\":447,\"bottom\":627.13,\"width\":916,\"height\":180.13}}"
     },
     {
-      "name": "1440-dark: 运行环境仍在左栏、费用在下方整行",
+      "name": "1440-dark: 费用卡宽度与延迟卡一致（约 916px）",
       "ok": true,
-      "detail": "{\"overview\":{\"left\":44,\"right\":464,\"top\":137,\"bottom\":503,\"width\":420,\"height\":366},\"latency\":{\"left\":480,\"right\":1396,\"top\":137,\"bottom\":503,\"width\":916,\"height\":366},\"resource\":{\"left\":480,\"right\":1396,\"top\":519,\"bottom\":843.59,\"width\":916,\"height\":324.59},\"runtime\":{\"left\":44,\"right\":464,\"top\":519,\"bottom\":731.69,\"width\":420,\"height\":212.69},\"billing\":{\"left\":44,\"right\":1396,\"top\":859.59,\"bottom\":1007.78,\"width\":1352,\"height\":148.19}}"
+      "detail": "{\"billing\":{\"left\":480,\"right\":1396,\"top\":447,\"bottom\":627.13,\"width\":916,\"height\":180.13},\"latency\":{\"left\":480,\"right\":1396,\"top\":65,\"bottom\":431,\"width\":916,\"height\":366}}"
+    },
+    {
+      "name": "1440-dark: 费用卡首屏可见（无需滚动）",
+      "ok": true,
+      "detail": "{\"scrollY\":0,\"billing\":{\"left\":480,\"right\":1396,\"top\":519,\"bottom\":699.13,\"width\":916,\"height\":180.13},\"viewportHeight\":1000}"
+    },
+    {
+      "name": "1440-dark: 运行环境仍在左栏 row 2",
+      "ok": true,
+      "detail": "{\"runtime\":{\"left\":44,\"right\":464,\"top\":447,\"bottom\":659.69,\"width\":420,\"height\":212.69},\"overview\":{\"left\":44,\"right\":464,\"top\":65,\"bottom\":431,\"width\":420,\"height\":366}}"
+    },
+    {
+      "name": "1440-dark: 资源趋势整宽、铺在左右两栏下方",
+      "ok": true,
+      "detail": "{\"overview\":{\"left\":44,\"right\":464,\"top\":65,\"bottom\":431,\"width\":420,\"height\":366},\"latency\":{\"left\":480,\"right\":1396,\"top\":65,\"bottom\":431,\"width\":916,\"height\":366},\"resource\":{\"left\":44,\"right\":1396,\"top\":675.69,\"bottom\":1000.28,\"width\":1352,\"height\":324.59},\"runtime\":{\"left\":44,\"right\":464,\"top\":447,\"bottom\":659.69,\"width\":420,\"height\":212.69},\"billing\":{\"left\":480,\"right\":1396,\"top\":447,\"bottom\":627.13,\"width\":916,\"height\":180.13}}"
+    },
+    {
+      "name": "1440-dark: 资源趋势宽度约 1352px（1440 容器内整宽）",
+      "ok": true,
+      "detail": "width=1352"
+    },
+    {
+      "name": "1440-dark: 费用卡 58/42 两栏 + 分隔线不被挤",
+      "ok": true,
+      "detail": "{\"primary\":{\"left\":500,\"right\":1008.08,\"top\":495,\"bottom\":607.13,\"width\":508.08,\"height\":112.13},\"traffic\":{\"left\":1028.08,\"right\":1376,\"top\":495,\"bottom\":607.13,\"width\":347.92,\"height\":112.13},\"divider\":{\"borderLeftWidth\":\"1px\",\"borderTopWidth\":\"0px\",\"gap\":20}}"
+    },
+    {
+      "name": "1440-dark: 资源趋势摘要 / Tab 条按整宽铺开",
+      "ok": true,
+      "detail": "{\"card\":1352,\"summary\":{\"left\":64,\"right\":1376,\"top\":776.28,\"bottom\":834.13,\"width\":1312,\"height\":57.84},\"tabBar\":{\"width\":1312,\"clientWidth\":1312,\"scrollWidth\":1312,\"tabWidths\":[326.5,326.5,326.5,326.5],\"tabTotal\":1306}}"
+    },
+    {
+      "name": "1440-dark: 费用卡不与资源卡 / 运行环境卡 stretch 等高",
+      "ok": true,
+      "detail": "{\"billing\":{\"left\":480,\"right\":1396,\"top\":447,\"bottom\":627.13,\"width\":916,\"height\":180.13},\"resource\":{\"left\":44,\"right\":1396,\"top\":675.69,\"bottom\":1000.28,\"width\":1352,\"height\":324.59},\"runtime\":{\"left\":44,\"right\":464,\"top\":447,\"bottom\":659.69,\"width\":420,\"height\":212.69}}"
     },
     {
       "name": "1440-dark: 无控制台 / 页面异常",
@@ -942,22 +1022,22 @@
     {
       "name": "390-light: 资源卡 top / height 跨 tab 不变",
       "ok": true,
-      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":535.73,\"resourceHeight\":308.59,\"runtimeTop\":860.33,\"runtimeHeight\":272.91,\"billingTop\":1149.23,\"footerGap\":16},{\"tab\":\"memory\",\"resourceTop\":535.73,\"resourceHeight\":308.59,\"runtimeTop\":860.33,\"runtimeHeight\":272.91,\"billingTop\":1149.23,\"footerGap\":16},{\"tab\":\"disk\",\"resourceTop\":535.73,\"resourceHeight\":308.59,\"runtimeTop\":860.33,\"runtimeHeight\":272.91,\"billingTop\":1149.23,\"footerGap\":16},{\"tab\":\"conn\",\"resourceTop\":535.73,\"resourceHeight\":308.59,\"runtimeTop\":860.33,\"runtimeHeight\":272.91,\"billingTop\":1149.23,\"footerGap\":16}]"
+      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"memory\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"disk\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"conn\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16}]"
     },
     {
       "name": "390-light: 运行环境卡 top / height 跨 tab 不变",
       "ok": true,
-      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":535.73,\"resourceHeight\":308.59,\"runtimeTop\":860.33,\"runtimeHeight\":272.91,\"billingTop\":1149.23,\"footerGap\":16},{\"tab\":\"memory\",\"resourceTop\":535.73,\"resourceHeight\":308.59,\"runtimeTop\":860.33,\"runtimeHeight\":272.91,\"billingTop\":1149.23,\"footerGap\":16},{\"tab\":\"disk\",\"resourceTop\":535.73,\"resourceHeight\":308.59,\"runtimeTop\":860.33,\"runtimeHeight\":272.91,\"billingTop\":1149.23,\"footerGap\":16},{\"tab\":\"conn\",\"resourceTop\":535.73,\"resourceHeight\":308.59,\"runtimeTop\":860.33,\"runtimeHeight\":272.91,\"billingTop\":1149.23,\"footerGap\":16}]"
+      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"memory\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"disk\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"conn\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16}]"
     },
     {
       "name": "390-light: 费用卡 y 跨 tab 不变",
       "ok": true,
-      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":535.73,\"resourceHeight\":308.59,\"runtimeTop\":860.33,\"runtimeHeight\":272.91,\"billingTop\":1149.23,\"footerGap\":16},{\"tab\":\"memory\",\"resourceTop\":535.73,\"resourceHeight\":308.59,\"runtimeTop\":860.33,\"runtimeHeight\":272.91,\"billingTop\":1149.23,\"footerGap\":16},{\"tab\":\"disk\",\"resourceTop\":535.73,\"resourceHeight\":308.59,\"runtimeTop\":860.33,\"runtimeHeight\":272.91,\"billingTop\":1149.23,\"footerGap\":16},{\"tab\":\"conn\",\"resourceTop\":535.73,\"resourceHeight\":308.59,\"runtimeTop\":860.33,\"runtimeHeight\":272.91,\"billingTop\":1149.23,\"footerGap\":16}]"
+      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"memory\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"disk\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"conn\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16}]"
     },
     {
       "name": "390-light: 运行环境 footer 不出现大空洞（只保留卡片内边距）",
       "ok": true,
-      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":535.73,\"resourceHeight\":308.59,\"runtimeTop\":860.33,\"runtimeHeight\":272.91,\"billingTop\":1149.23,\"footerGap\":16},{\"tab\":\"memory\",\"resourceTop\":535.73,\"resourceHeight\":308.59,\"runtimeTop\":860.33,\"runtimeHeight\":272.91,\"billingTop\":1149.23,\"footerGap\":16},{\"tab\":\"disk\",\"resourceTop\":535.73,\"resourceHeight\":308.59,\"runtimeTop\":860.33,\"runtimeHeight\":272.91,\"billingTop\":1149.23,\"footerGap\":16},{\"tab\":\"conn\",\"resourceTop\":535.73,\"resourceHeight\":308.59,\"runtimeTop\":860.33,\"runtimeHeight\":272.91,\"billingTop\":1149.23,\"footerGap\":16}]"
+      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"memory\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"disk\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"conn\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16}]"
     },
     {
       "name": "390-light: 390 Tab 条铺满卡片宽度",
@@ -965,9 +1045,14 @@
       "detail": "{\"width\":326,\"clientWidth\":326,\"scrollWidth\":326,\"tabWidths\":[80,80,80,80],\"tabTotal\":320}"
     },
     {
-      "name": "390-light: 390 单列顺序 可用率 → 延迟 → 资源 → 运行环境 → 费用",
+      "name": "390-light: 390 单列顺序 可用率 → 延迟 → 运行环境 → 费用 → 资源趋势",
       "ok": true,
-      "detail": "{\"overview\":{\"left\":16,\"right\":374,\"top\":-76,\"bottom\":278.3,\"width\":358,\"height\":354.3},\"latency\":{\"left\":16,\"right\":374,\"top\":294.3,\"bottom\":519.73,\"width\":358,\"height\":225.44},\"resource\":{\"left\":16,\"right\":374,\"top\":535.73,\"bottom\":844.33,\"width\":358,\"height\":308.59},\"runtime\":{\"left\":16,\"right\":374,\"top\":860.33,\"bottom\":1133.23,\"width\":358,\"height\":272.91},\"billing\":{\"left\":16,\"right\":374,\"top\":1149.23,\"bottom\":1287.42,\"width\":358,\"height\":138.19}}"
+      "detail": "{\"overview\":{\"left\":16,\"right\":374,\"top\":-670,\"bottom\":-315.7,\"width\":358,\"height\":354.3},\"latency\":{\"left\":16,\"right\":374,\"top\":-299.7,\"bottom\":-74.27,\"width\":358,\"height\":225.44},\"resource\":{\"left\":16,\"right\":374,\"top\":519.61,\"bottom\":828.2,\"width\":358,\"height\":308.59},\"runtime\":{\"left\":16,\"right\":374,\"top\":-58.27,\"bottom\":214.64,\"width\":358,\"height\":272.91},\"billing\":{\"left\":16,\"right\":374,\"top\":230.64,\"bottom\":503.61,\"width\":358,\"height\":272.97}}"
+    },
+    {
+      "name": "390-light: 390 资源趋势最后一张且仍是整宽卡片",
+      "ok": true,
+      "detail": "{\"resource\":{\"left\":16,\"right\":374,\"top\":519.61,\"bottom\":828.2,\"width\":358,\"height\":308.59},\"overview\":{\"left\":16,\"right\":374,\"top\":-670,\"bottom\":-315.7,\"width\":358,\"height\":354.3}}"
     },
     {
       "name": "390-light: 无控制台 / 页面异常",
@@ -1097,22 +1182,22 @@
     {
       "name": "390-dark: 资源卡 top / height 跨 tab 不变",
       "ok": true,
-      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":535.73,\"resourceHeight\":308.59,\"runtimeTop\":860.33,\"runtimeHeight\":272.91,\"billingTop\":1149.23,\"footerGap\":16},{\"tab\":\"memory\",\"resourceTop\":535.73,\"resourceHeight\":308.59,\"runtimeTop\":860.33,\"runtimeHeight\":272.91,\"billingTop\":1149.23,\"footerGap\":16},{\"tab\":\"disk\",\"resourceTop\":535.73,\"resourceHeight\":308.59,\"runtimeTop\":860.33,\"runtimeHeight\":272.91,\"billingTop\":1149.23,\"footerGap\":16},{\"tab\":\"conn\",\"resourceTop\":535.73,\"resourceHeight\":308.59,\"runtimeTop\":860.33,\"runtimeHeight\":272.91,\"billingTop\":1149.23,\"footerGap\":16}]"
+      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"memory\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"disk\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"conn\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16}]"
     },
     {
       "name": "390-dark: 运行环境卡 top / height 跨 tab 不变",
       "ok": true,
-      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":535.73,\"resourceHeight\":308.59,\"runtimeTop\":860.33,\"runtimeHeight\":272.91,\"billingTop\":1149.23,\"footerGap\":16},{\"tab\":\"memory\",\"resourceTop\":535.73,\"resourceHeight\":308.59,\"runtimeTop\":860.33,\"runtimeHeight\":272.91,\"billingTop\":1149.23,\"footerGap\":16},{\"tab\":\"disk\",\"resourceTop\":535.73,\"resourceHeight\":308.59,\"runtimeTop\":860.33,\"runtimeHeight\":272.91,\"billingTop\":1149.23,\"footerGap\":16},{\"tab\":\"conn\",\"resourceTop\":535.73,\"resourceHeight\":308.59,\"runtimeTop\":860.33,\"runtimeHeight\":272.91,\"billingTop\":1149.23,\"footerGap\":16}]"
+      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"memory\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"disk\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"conn\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16}]"
     },
     {
       "name": "390-dark: 费用卡 y 跨 tab 不变",
       "ok": true,
-      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":535.73,\"resourceHeight\":308.59,\"runtimeTop\":860.33,\"runtimeHeight\":272.91,\"billingTop\":1149.23,\"footerGap\":16},{\"tab\":\"memory\",\"resourceTop\":535.73,\"resourceHeight\":308.59,\"runtimeTop\":860.33,\"runtimeHeight\":272.91,\"billingTop\":1149.23,\"footerGap\":16},{\"tab\":\"disk\",\"resourceTop\":535.73,\"resourceHeight\":308.59,\"runtimeTop\":860.33,\"runtimeHeight\":272.91,\"billingTop\":1149.23,\"footerGap\":16},{\"tab\":\"conn\",\"resourceTop\":535.73,\"resourceHeight\":308.59,\"runtimeTop\":860.33,\"runtimeHeight\":272.91,\"billingTop\":1149.23,\"footerGap\":16}]"
+      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"memory\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"disk\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"conn\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16}]"
     },
     {
       "name": "390-dark: 运行环境 footer 不出现大空洞（只保留卡片内边距）",
       "ok": true,
-      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":535.73,\"resourceHeight\":308.59,\"runtimeTop\":860.33,\"runtimeHeight\":272.91,\"billingTop\":1149.23,\"footerGap\":16},{\"tab\":\"memory\",\"resourceTop\":535.73,\"resourceHeight\":308.59,\"runtimeTop\":860.33,\"runtimeHeight\":272.91,\"billingTop\":1149.23,\"footerGap\":16},{\"tab\":\"disk\",\"resourceTop\":535.73,\"resourceHeight\":308.59,\"runtimeTop\":860.33,\"runtimeHeight\":272.91,\"billingTop\":1149.23,\"footerGap\":16},{\"tab\":\"conn\",\"resourceTop\":535.73,\"resourceHeight\":308.59,\"runtimeTop\":860.33,\"runtimeHeight\":272.91,\"billingTop\":1149.23,\"footerGap\":16}]"
+      "detail": "[{\"tab\":\"cpu\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"memory\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"disk\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16},{\"tab\":\"conn\",\"resourceTop\":519.61,\"resourceHeight\":308.59,\"runtimeTop\":-58.27,\"runtimeHeight\":272.91,\"billingTop\":230.64,\"footerGap\":16}]"
     },
     {
       "name": "390-dark: 390 Tab 条铺满卡片宽度",
@@ -1120,9 +1205,14 @@
       "detail": "{\"width\":326,\"clientWidth\":326,\"scrollWidth\":326,\"tabWidths\":[80,80,80,80],\"tabTotal\":320}"
     },
     {
-      "name": "390-dark: 390 单列顺序 可用率 → 延迟 → 资源 → 运行环境 → 费用",
+      "name": "390-dark: 390 单列顺序 可用率 → 延迟 → 运行环境 → 费用 → 资源趋势",
       "ok": true,
-      "detail": "{\"overview\":{\"left\":16,\"right\":374,\"top\":-76,\"bottom\":278.3,\"width\":358,\"height\":354.3},\"latency\":{\"left\":16,\"right\":374,\"top\":294.3,\"bottom\":519.73,\"width\":358,\"height\":225.44},\"resource\":{\"left\":16,\"right\":374,\"top\":535.73,\"bottom\":844.33,\"width\":358,\"height\":308.59},\"runtime\":{\"left\":16,\"right\":374,\"top\":860.33,\"bottom\":1133.23,\"width\":358,\"height\":272.91},\"billing\":{\"left\":16,\"right\":374,\"top\":1149.23,\"bottom\":1287.42,\"width\":358,\"height\":138.19}}"
+      "detail": "{\"overview\":{\"left\":16,\"right\":374,\"top\":-670,\"bottom\":-315.7,\"width\":358,\"height\":354.3},\"latency\":{\"left\":16,\"right\":374,\"top\":-299.7,\"bottom\":-74.27,\"width\":358,\"height\":225.44},\"resource\":{\"left\":16,\"right\":374,\"top\":519.61,\"bottom\":828.2,\"width\":358,\"height\":308.59},\"runtime\":{\"left\":16,\"right\":374,\"top\":-58.27,\"bottom\":214.64,\"width\":358,\"height\":272.91},\"billing\":{\"left\":16,\"right\":374,\"top\":230.64,\"bottom\":503.61,\"width\":358,\"height\":272.97}}"
+    },
+    {
+      "name": "390-dark: 390 资源趋势最后一张且仍是整宽卡片",
+      "ok": true,
+      "detail": "{\"resource\":{\"left\":16,\"right\":374,\"top\":519.61,\"bottom\":828.2,\"width\":358,\"height\":308.59},\"overview\":{\"left\":16,\"right\":374,\"top\":-670,\"bottom\":-315.7,\"width\":358,\"height\":354.3}}"
     },
     {
       "name": "390-dark: 无控制台 / 页面异常",
@@ -1255,6 +1345,11 @@
       "detail": "{\"present\":false,\"resource\":null}"
     },
     {
+      "name": "none-1440-light: 无资源趋势卡时费用卡仍在右栏、延迟趋势下方",
+      "ok": true,
+      "detail": "{\"overview\":{\"left\":44,\"right\":464,\"top\":137,\"bottom\":503,\"width\":420,\"height\":366},\"latency\":{\"left\":480,\"right\":1396,\"top\":137,\"bottom\":503,\"width\":916,\"height\":366},\"billing\":{\"left\":480,\"right\":1396,\"top\":519,\"bottom\":731.69,\"width\":916,\"height\":212.69}}"
+    },
+    {
       "name": "none-1440-light: 无资源趋势卡时运行环境与费用仍同排等高（旧布局不回退）",
       "ok": true,
       "detail": "{\"runtime\":{\"left\":44,\"right\":464,\"top\":519,\"bottom\":731.69,\"width\":420,\"height\":212.69},\"billing\":{\"left\":480,\"right\":1396,\"top\":519,\"bottom\":731.69,\"width\":916,\"height\":212.69}}"
@@ -1270,9 +1365,59 @@
       "detail": ""
     },
     {
+      "name": "none-1440-dark: metrics_24h 为 null 时整张资源趋势卡不渲染",
+      "ok": true,
+      "detail": "{\"present\":false,\"resource\":null}"
+    },
+    {
+      "name": "none-1440-dark: 无资源趋势卡时费用卡仍在右栏、延迟趋势下方",
+      "ok": true,
+      "detail": "{\"overview\":{\"left\":44,\"right\":464,\"top\":137,\"bottom\":503,\"width\":420,\"height\":366},\"latency\":{\"left\":480,\"right\":1396,\"top\":137,\"bottom\":503,\"width\":916,\"height\":366},\"billing\":{\"left\":480,\"right\":1396,\"top\":519,\"bottom\":731.69,\"width\":916,\"height\":212.69}}"
+    },
+    {
+      "name": "none-1440-dark: 无资源趋势卡时运行环境与费用仍同排等高（旧布局不回退）",
+      "ok": true,
+      "detail": "{\"runtime\":{\"left\":44,\"right\":464,\"top\":519,\"bottom\":731.69,\"width\":420,\"height\":212.69},\"billing\":{\"left\":480,\"right\":1396,\"top\":519,\"bottom\":731.69,\"width\":916,\"height\":212.69}}"
+    },
+    {
+      "name": "none-1440-dark: 无横向溢出",
+      "ok": true,
+      "detail": "{\"scrollWidth\":1440,\"clientWidth\":1440,\"innerWidth\":1440,\"bodyScrollWidth\":1440}"
+    },
+    {
+      "name": "none-1440-dark: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "none-390-light: metrics_24h 为 null 时整张资源趋势卡不渲染",
+      "ok": true,
+      "detail": "{\"present\":false,\"resource\":null}"
+    },
+    {
+      "name": "none-390-light: 无资源趋势卡时 390 顺序 可用率 → 延迟 → 运行环境 → 费用",
+      "ok": true,
+      "detail": "{\"overview\":{\"left\":16,\"right\":374,\"top\":137,\"bottom\":491.3,\"width\":358,\"height\":354.3},\"latency\":{\"left\":16,\"right\":374,\"top\":507.3,\"bottom\":732.73,\"width\":358,\"height\":225.44},\"runtime\":{\"left\":16,\"right\":374,\"top\":748.73,\"bottom\":1021.64,\"width\":358,\"height\":272.91},\"billing\":{\"left\":16,\"right\":374,\"top\":1037.64,\"bottom\":1310.61,\"width\":358,\"height\":272.97}}"
+    },
+    {
+      "name": "none-390-light: 无横向溢出",
+      "ok": true,
+      "detail": "{\"scrollWidth\":390,\"clientWidth\":390,\"innerWidth\":390,\"bodyScrollWidth\":390}"
+    },
+    {
+      "name": "none-390-light: 无控制台 / 页面异常",
+      "ok": true,
+      "detail": ""
+    },
+    {
       "name": "none-390-dark: metrics_24h 为 null 时整张资源趋势卡不渲染",
       "ok": true,
       "detail": "{\"present\":false,\"resource\":null}"
+    },
+    {
+      "name": "none-390-dark: 无资源趋势卡时 390 顺序 可用率 → 延迟 → 运行环境 → 费用",
+      "ok": true,
+      "detail": "{\"overview\":{\"left\":16,\"right\":374,\"top\":137,\"bottom\":491.3,\"width\":358,\"height\":354.3},\"latency\":{\"left\":16,\"right\":374,\"top\":507.3,\"bottom\":732.73,\"width\":358,\"height\":225.44},\"runtime\":{\"left\":16,\"right\":374,\"top\":748.73,\"bottom\":1021.64,\"width\":358,\"height\":272.91},\"billing\":{\"left\":16,\"right\":374,\"top\":1037.64,\"bottom\":1310.61,\"width\":358,\"height\":272.97}}"
     },
     {
       "name": "none-390-dark: 无横向溢出",
@@ -1381,6 +1526,187 @@
     }
   ],
   "metrics": {
+    "data-1440-light-initial": {
+      "present": true,
+      "title": "资源趋势",
+      "range": "24 小时",
+      "tabs": [
+        {
+          "key": "cpu",
+          "label": "CPU",
+          "active": true
+        },
+        {
+          "key": "memory",
+          "label": "内存",
+          "active": false
+        },
+        {
+          "key": "disk",
+          "label": "硬盘",
+          "active": false
+        },
+        {
+          "key": "conn",
+          "label": "连接",
+          "active": false
+        }
+      ],
+      "activeTab": "cpu",
+      "stats": {
+        "current": {
+          "text": "0",
+          "value": "0",
+          "empty": null,
+          "pair": ""
+        },
+        "average": {
+          "text": "22",
+          "value": "22",
+          "empty": null,
+          "pair": ""
+        },
+        "peak": {
+          "text": "42",
+          "value": "42",
+          "empty": null,
+          "pair": ""
+        }
+      },
+      "plot": {
+        "present": true,
+        "tab": "cpu",
+        "points": "277",
+        "segments": "4",
+        "seriesCount": "1"
+      },
+      "lines": [
+        {
+          "series": "cpu",
+          "points": "277",
+          "segments": "4",
+          "moves": 4,
+          "d": "M0.00 68.40 L0.35 67.48 L0.70 66.56 L1.05 65.64 L1.39 65.64 L1.74 65.64 L2.09 65.64 L2.44 65.64 L2.79 65.64 L3.14 65.64 L3.48 65.64 L3.83 66.56 L4.18 66.56 L4.53 67.48 L4.88 68.40 L5.23 69.32 L5.57 69.32 L5.92 70.24 L6.27 71.16 L6.62 71.16 L6.97 72.08 L7.32 73.00 L7.67 73.00 L8.01 73.92 L8.36 73.92 L8.71 73.92 L9.06 73.92 L9.41 73.92 L9.76 73.92 L10.10 74.84 L10.45 73.92 L10.80 73.92 L11.15 73.92 L11.50 73.92 L11.85 73.92 L12.20 73.92 L12.54 73.92 L12.89 73.92 L13.24 73.92 L13.59 74.84 M15.68 77.60 L16.03 78.52 L16.38 79.44 L16.72 80.36 L17.07 81.28 L17.42 82.20 L17.77 83.12 L18.12 84.04 L18.47 84.96 L18.82 85.88 L19.16 86.80 L19.51 86.80 L19.86 87.72 L20.21 88.64 L20.56 88.64 L20.91 88.64 L21.25 88.64 L21.60 88.64 L21.95 88.64 L22.30 87.72 L22.65 86.80 L23.00 85.88 L23.34 84.96 L23.69 84.04 L24.04 82.20 L24.39 81.28 L24.74 79.44 L25.09 77.60 L25.44 75.76 L25.78 73.92 L26.13 72.08 L26.48 70.24 L26.83 68.40 L27.18 66.56 L27.53 64.72 L27.87 63.80 L28.22 61.96 L28.57 61.04 L28.92 59.20 L29.27 59.20 L29.62 58.28 L29.97 57.36 L30.31 57.36 L30.66 57.36 L31.01 57.36 L31.36 58.28 L31.71 59.20 L32.06 60.12 L32.40 61.04 L32.75 62.88 L33.10 63.80 L33.45 65.64 L33.80 67.48 L34.15 69.32 L34.49 71.16 L34.84 73.00 L35.19 74.84 L35.54 77.60 L35.89 79.44 L36.24 81.28 L36.59 83.12 L36.93 84.04 L37.28 85.88 L37.63 86.80 L37.98 88.64 L38.33 89.56 L38.68 89.56 L39.02 90.48 L39.37 90.48 L39.72 90.48 L40.07 90.48 L40.42 90.48 L40.77 90.48 L41.11 89.56 L41.46 88.64 M42.51 85.88 L42.86 84.04 L43.21 83.12 L43.55 82.20 L43.90 80.36 L44.25 79.44 L44.60 78.52 L44.95 77.60 L45.30 75.76 L45.64 74.84 L45.99 73.92 L46.34 73.92 L46.69 73.00 L47.04 72.08 L47.39 72.08 L47.74 71.16 L48.08 71.16 L48.43 71.16 L48.78 71.16 L49.13 71.16 L49.48 71.16 L49.83 71.16 L50.17 71.16 L50.52 71.16 L50.87 72.08 L51.22 72.08 L51.57 72.08 L51.92 72.08 L52.26 72.08 L52.61 72.08 L52.96 72.08 L53.31 72.08 L53.66 72.08 L54.01 72.08 L54.36 72.08 L54.70 71.16 L55.05 71.16 L55.40 71.16 L55.75 70.24 L56.10 70.24 L56.45 69.32 L56.79 69.32 L57.14 68.40 L57.49 68.40 L57.84 68.40 L58.19 68.40 L58.54 68.40 L58.89 68.40 L59.23 68.40 L59.58 68.40 L59.93 68.40 L60.28 69.32 L60.63 70.24 L60.98 70.24 L61.32 71.16 L61.67 73.00 L62.02 73.92 L62.37 74.84 L62.72 76.68 L63.07 77.60 L63.41 79.44 L63.76 80.36 L64.11 82.20 L64.46 84.04 L64.81 84.96 L65.16 86.80 L65.51 87.72 L65.85 88.64 L66.20 89.56 L66.55 90.48 L66.90 91.40 L67.25 92.32 L67.60 92.32 L67.94 92.32 L68.29 92.32 L68.64 92.32 L68.99 91.40 L69.34 90.48 M71.08 84.04 L71.43 82.20 L71.78 80.36 L72.13 78.52 L72.47 75.76 L72.82 73.92 L73.17 72.08 L73.52 70.24 L73.87 68.40 L74.22 66.56 L74.56 64.72 L74.91 62.88 L75.26 61.96 L75.61 60.12 L75.96 59.20 L76.31 59.20 L76.66 58.28 L77.00 58.28 L77.35 58.28 L77.70 58.28 L78.05 58.28 L78.40 59.20 L78.75 60.12 L79.09 61.04 L79.44 61.96 L79.79 63.80 L80.14 64.72 L80.49 66.56 L80.84 68.40 L81.18 70.24 L81.53 72.08 L81.88 73.00 L82.23 74.84 L82.58 76.68 L82.93 78.52 L83.28 79.44 L83.62 81.28 L83.97 82.20 L84.32 83.12 L84.67 84.04 L85.02 84.96 L85.37 85.88 L85.71 85.88 L86.06 85.88 L86.41 85.88 L86.76 85.88 L87.11 85.88 L87.46 85.88 L87.80 85.88 L88.15 84.96 L88.50 84.04 L88.85 84.04 L89.20 83.12 L89.55 82.20 L89.90 82.20 L90.24 81.28 L90.59 80.36 L90.94 80.36 L91.29 79.44 L91.64 78.52 L91.99 78.52 L92.33 77.60 L92.68 77.60 L93.03 77.60 L93.38 77.60 L93.73 77.60 L94.08 77.60 L94.43 76.68 L94.77 77.60 L95.12 77.60 L95.47 77.60 L95.82 77.60 L96.17 77.60 L96.52 77.60 L96.86 77.60 L97.21 77.60 L97.56 77.60 L97.91 76.68 L98.26 76.68 L98.61 76.68 L98.95 75.76 L99.30 75.76 L99.65 74.84 L100.00 96.00"
+        }
+      ],
+      "areas": 1,
+      "isolated": 0,
+      "empty": null,
+      "legend": [],
+      "yTicks": [
+        "100",
+        "50",
+        "0"
+      ],
+      "xLabels": [
+        "20:05",
+        "02:05",
+        "08:05",
+        "14:05",
+        "现在"
+      ],
+      "summaryCount": 3,
+      "resourceSummary": {
+        "left": 64,
+        "right": 1376,
+        "top": 848.28,
+        "bottom": 906.13,
+        "width": 1312,
+        "height": 57.84
+      },
+      "meta": true,
+      "billingSections": {
+        "primary": {
+          "left": 500,
+          "right": 1008.08,
+          "top": 567,
+          "bottom": 679.13,
+          "width": 508.08,
+          "height": 112.13
+        },
+        "traffic": {
+          "left": 1028.08,
+          "right": 1376,
+          "top": 567,
+          "bottom": 679.13,
+          "width": 347.92,
+          "height": 112.13
+        },
+        "divider": {
+          "borderLeftWidth": "1px",
+          "borderTopWidth": "0px",
+          "gap": 20
+        }
+      },
+      "tabBar": {
+        "width": 1312,
+        "clientWidth": 1312,
+        "scrollWidth": 1312,
+        "tabWidths": [
+          326.5,
+          326.5,
+          326.5,
+          326.5
+        ],
+        "tabTotal": 1306
+      },
+      "runtimeFooter": {
+        "left": 64,
+        "right": 444,
+        "top": 686.69,
+        "bottom": 711.69,
+        "width": 380,
+        "height": 25
+      },
+      "layout": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "innerWidth": 1440,
+        "bodyScrollWidth": 1440
+      },
+      "cards": {
+        "overview": {
+          "left": 44,
+          "right": 464,
+          "top": 137,
+          "bottom": 503,
+          "width": 420,
+          "height": 366
+        },
+        "latency": {
+          "left": 480,
+          "right": 1396,
+          "top": 137,
+          "bottom": 503,
+          "width": 916,
+          "height": 366
+        },
+        "resource": {
+          "left": 44,
+          "right": 1396,
+          "top": 747.69,
+          "bottom": 1072.28,
+          "width": 1352,
+          "height": 324.59
+        },
+        "runtime": {
+          "left": 44,
+          "right": 464,
+          "top": 519,
+          "bottom": 731.69,
+          "width": 420,
+          "height": 212.69
+        },
+        "billing": {
+          "left": 480,
+          "right": 1396,
+          "top": 519,
+          "bottom": 699.13,
+          "width": 916,
+          "height": 180.13
+        }
+      }
+    },
     "data-1440-light-cpu": {
       "present": true,
       "title": "资源趋势",
@@ -1461,24 +1787,55 @@
         "现在"
       ],
       "summaryCount": 3,
+      "resourceSummary": {
+        "left": 64,
+        "right": 1376,
+        "top": 776.28,
+        "bottom": 834.13,
+        "width": 1312,
+        "height": 57.84
+      },
       "meta": true,
+      "billingSections": {
+        "primary": {
+          "left": 500,
+          "right": 1008.08,
+          "top": 495,
+          "bottom": 607.13,
+          "width": 508.08,
+          "height": 112.13
+        },
+        "traffic": {
+          "left": 1028.08,
+          "right": 1376,
+          "top": 495,
+          "bottom": 607.13,
+          "width": 347.92,
+          "height": 112.13
+        },
+        "divider": {
+          "borderLeftWidth": "1px",
+          "borderTopWidth": "0px",
+          "gap": 20
+        }
+      },
       "tabBar": {
-        "width": 876,
-        "clientWidth": 876,
-        "scrollWidth": 876,
+        "width": 1312,
+        "clientWidth": 1312,
+        "scrollWidth": 1312,
         "tabWidths": [
-          217.5,
-          217.5,
-          217.5,
-          217.5
+          326.5,
+          326.5,
+          326.5,
+          326.5
         ],
-        "tabTotal": 870
+        "tabTotal": 1306
       },
       "runtimeFooter": {
         "left": 64,
         "right": 444,
-        "top": 686.69,
-        "bottom": 711.69,
+        "top": 614.69,
+        "bottom": 639.69,
         "width": 380,
         "height": 25
       },
@@ -1492,42 +1849,42 @@
         "overview": {
           "left": 44,
           "right": 464,
-          "top": 137,
-          "bottom": 503,
+          "top": 65,
+          "bottom": 431,
           "width": 420,
           "height": 366
         },
         "latency": {
           "left": 480,
           "right": 1396,
-          "top": 137,
-          "bottom": 503,
+          "top": 65,
+          "bottom": 431,
           "width": 916,
           "height": 366
         },
         "resource": {
-          "left": 480,
+          "left": 44,
           "right": 1396,
-          "top": 519,
-          "bottom": 843.59,
-          "width": 916,
+          "top": 675.69,
+          "bottom": 1000.28,
+          "width": 1352,
           "height": 324.59
         },
         "runtime": {
           "left": 44,
           "right": 464,
-          "top": 519,
-          "bottom": 731.69,
+          "top": 447,
+          "bottom": 659.69,
           "width": 420,
           "height": 212.69
         },
         "billing": {
-          "left": 44,
+          "left": 480,
           "right": 1396,
-          "top": 859.59,
-          "bottom": 1007.78,
-          "width": 1352,
-          "height": 148.19
+          "top": 447,
+          "bottom": 627.13,
+          "width": 916,
+          "height": 180.13
         }
       }
     },
@@ -1611,24 +1968,55 @@
         "现在"
       ],
       "summaryCount": 3,
+      "resourceSummary": {
+        "left": 64,
+        "right": 1376,
+        "top": 776.28,
+        "bottom": 834.97,
+        "width": 1312,
+        "height": 58.69
+      },
       "meta": true,
+      "billingSections": {
+        "primary": {
+          "left": 500,
+          "right": 1008.08,
+          "top": 495,
+          "bottom": 607.13,
+          "width": 508.08,
+          "height": 112.13
+        },
+        "traffic": {
+          "left": 1028.08,
+          "right": 1376,
+          "top": 495,
+          "bottom": 607.13,
+          "width": 347.92,
+          "height": 112.13
+        },
+        "divider": {
+          "borderLeftWidth": "1px",
+          "borderTopWidth": "0px",
+          "gap": 20
+        }
+      },
       "tabBar": {
-        "width": 876,
-        "clientWidth": 876,
-        "scrollWidth": 876,
+        "width": 1312,
+        "clientWidth": 1312,
+        "scrollWidth": 1312,
         "tabWidths": [
-          217.5,
-          217.5,
-          217.5,
-          217.5
+          326.5,
+          326.5,
+          326.5,
+          326.5
         ],
-        "tabTotal": 870
+        "tabTotal": 1306
       },
       "runtimeFooter": {
         "left": 64,
         "right": 444,
-        "top": 686.69,
-        "bottom": 711.69,
+        "top": 614.69,
+        "bottom": 639.69,
         "width": 380,
         "height": 25
       },
@@ -1642,42 +2030,42 @@
         "overview": {
           "left": 44,
           "right": 464,
-          "top": 137,
-          "bottom": 503,
+          "top": 65,
+          "bottom": 431,
           "width": 420,
           "height": 366
         },
         "latency": {
           "left": 480,
           "right": 1396,
-          "top": 137,
-          "bottom": 503,
+          "top": 65,
+          "bottom": 431,
           "width": 916,
           "height": 366
         },
         "resource": {
-          "left": 480,
+          "left": 44,
           "right": 1396,
-          "top": 519,
-          "bottom": 843.59,
-          "width": 916,
+          "top": 675.69,
+          "bottom": 1000.28,
+          "width": 1352,
           "height": 324.59
         },
         "runtime": {
           "left": 44,
           "right": 464,
-          "top": 519,
-          "bottom": 731.69,
+          "top": 447,
+          "bottom": 659.69,
           "width": 420,
           "height": 212.69
         },
         "billing": {
-          "left": 44,
+          "left": 480,
           "right": 1396,
-          "top": 859.59,
-          "bottom": 1007.78,
-          "width": 1352,
-          "height": 148.19
+          "top": 447,
+          "bottom": 627.13,
+          "width": 916,
+          "height": 180.13
         }
       }
     },
@@ -1761,24 +2149,55 @@
         "现在"
       ],
       "summaryCount": 3,
+      "resourceSummary": {
+        "left": 64,
+        "right": 1376,
+        "top": 776.28,
+        "bottom": 834.97,
+        "width": 1312,
+        "height": 58.69
+      },
       "meta": true,
+      "billingSections": {
+        "primary": {
+          "left": 500,
+          "right": 1008.08,
+          "top": 495,
+          "bottom": 607.13,
+          "width": 508.08,
+          "height": 112.13
+        },
+        "traffic": {
+          "left": 1028.08,
+          "right": 1376,
+          "top": 495,
+          "bottom": 607.13,
+          "width": 347.92,
+          "height": 112.13
+        },
+        "divider": {
+          "borderLeftWidth": "1px",
+          "borderTopWidth": "0px",
+          "gap": 20
+        }
+      },
       "tabBar": {
-        "width": 876,
-        "clientWidth": 876,
-        "scrollWidth": 876,
+        "width": 1312,
+        "clientWidth": 1312,
+        "scrollWidth": 1312,
         "tabWidths": [
-          217.5,
-          217.5,
-          217.5,
-          217.5
+          326.5,
+          326.5,
+          326.5,
+          326.5
         ],
-        "tabTotal": 870
+        "tabTotal": 1306
       },
       "runtimeFooter": {
         "left": 64,
         "right": 444,
-        "top": 686.69,
-        "bottom": 711.69,
+        "top": 614.69,
+        "bottom": 639.69,
         "width": 380,
         "height": 25
       },
@@ -1792,42 +2211,42 @@
         "overview": {
           "left": 44,
           "right": 464,
-          "top": 137,
-          "bottom": 503,
+          "top": 65,
+          "bottom": 431,
           "width": 420,
           "height": 366
         },
         "latency": {
           "left": 480,
           "right": 1396,
-          "top": 137,
-          "bottom": 503,
+          "top": 65,
+          "bottom": 431,
           "width": 916,
           "height": 366
         },
         "resource": {
-          "left": 480,
+          "left": 44,
           "right": 1396,
-          "top": 519,
-          "bottom": 843.59,
-          "width": 916,
+          "top": 675.69,
+          "bottom": 1000.28,
+          "width": 1352,
           "height": 324.59
         },
         "runtime": {
           "left": 44,
           "right": 464,
-          "top": 519,
-          "bottom": 731.69,
+          "top": 447,
+          "bottom": 659.69,
           "width": 420,
           "height": 212.69
         },
         "billing": {
-          "left": 44,
+          "left": 480,
           "right": 1396,
-          "top": 859.59,
-          "bottom": 1007.78,
-          "width": 1352,
-          "height": 148.19
+          "top": 447,
+          "bottom": 627.13,
+          "width": 916,
+          "height": 180.13
         }
       }
     },
@@ -1929,18 +2348,268 @@
         "现在"
       ],
       "summaryCount": 3,
+      "resourceSummary": {
+        "left": 64,
+        "right": 1376,
+        "top": 776.28,
+        "bottom": 834.13,
+        "width": 1312,
+        "height": 57.84
+      },
       "meta": true,
+      "billingSections": {
+        "primary": {
+          "left": 500,
+          "right": 1008.08,
+          "top": 495,
+          "bottom": 607.13,
+          "width": 508.08,
+          "height": 112.13
+        },
+        "traffic": {
+          "left": 1028.08,
+          "right": 1376,
+          "top": 495,
+          "bottom": 607.13,
+          "width": 347.92,
+          "height": 112.13
+        },
+        "divider": {
+          "borderLeftWidth": "1px",
+          "borderTopWidth": "0px",
+          "gap": 20
+        }
+      },
       "tabBar": {
-        "width": 876,
-        "clientWidth": 876,
-        "scrollWidth": 876,
+        "width": 1312,
+        "clientWidth": 1312,
+        "scrollWidth": 1312,
         "tabWidths": [
-          217.5,
-          217.5,
-          217.5,
-          217.5
+          326.5,
+          326.5,
+          326.5,
+          326.5
         ],
-        "tabTotal": 870
+        "tabTotal": 1306
+      },
+      "runtimeFooter": {
+        "left": 64,
+        "right": 444,
+        "top": 614.69,
+        "bottom": 639.69,
+        "width": 380,
+        "height": 25
+      },
+      "layout": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "innerWidth": 1440,
+        "bodyScrollWidth": 1440
+      },
+      "cards": {
+        "overview": {
+          "left": 44,
+          "right": 464,
+          "top": 65,
+          "bottom": 431,
+          "width": 420,
+          "height": 366
+        },
+        "latency": {
+          "left": 480,
+          "right": 1396,
+          "top": 65,
+          "bottom": 431,
+          "width": 916,
+          "height": 366
+        },
+        "resource": {
+          "left": 44,
+          "right": 1396,
+          "top": 675.69,
+          "bottom": 1000.28,
+          "width": 1352,
+          "height": 324.59
+        },
+        "runtime": {
+          "left": 44,
+          "right": 464,
+          "top": 447,
+          "bottom": 659.69,
+          "width": 420,
+          "height": 212.69
+        },
+        "billing": {
+          "left": 480,
+          "right": 1396,
+          "top": 447,
+          "bottom": 627.13,
+          "width": 916,
+          "height": 180.13
+        }
+      }
+    },
+    "data-1440-light-stability": [
+      {
+        "tab": "cpu",
+        "resourceTop": 675.69,
+        "resourceHeight": 324.59,
+        "runtimeTop": 447,
+        "runtimeHeight": 212.69,
+        "billingTop": 447,
+        "footerGap": 20
+      },
+      {
+        "tab": "memory",
+        "resourceTop": 675.69,
+        "resourceHeight": 324.59,
+        "runtimeTop": 447,
+        "runtimeHeight": 212.69,
+        "billingTop": 447,
+        "footerGap": 20
+      },
+      {
+        "tab": "disk",
+        "resourceTop": 675.69,
+        "resourceHeight": 324.59,
+        "runtimeTop": 447,
+        "runtimeHeight": 212.69,
+        "billingTop": 447,
+        "footerGap": 20
+      },
+      {
+        "tab": "conn",
+        "resourceTop": 675.69,
+        "resourceHeight": 324.59,
+        "runtimeTop": 447,
+        "runtimeHeight": 212.69,
+        "billingTop": 447,
+        "footerGap": 20
+      }
+    ],
+    "data-1440-dark-initial": {
+      "present": true,
+      "title": "资源趋势",
+      "range": "24 小时",
+      "tabs": [
+        {
+          "key": "cpu",
+          "label": "CPU",
+          "active": true
+        },
+        {
+          "key": "memory",
+          "label": "内存",
+          "active": false
+        },
+        {
+          "key": "disk",
+          "label": "硬盘",
+          "active": false
+        },
+        {
+          "key": "conn",
+          "label": "连接",
+          "active": false
+        }
+      ],
+      "activeTab": "cpu",
+      "stats": {
+        "current": {
+          "text": "0",
+          "value": "0",
+          "empty": null,
+          "pair": ""
+        },
+        "average": {
+          "text": "22",
+          "value": "22",
+          "empty": null,
+          "pair": ""
+        },
+        "peak": {
+          "text": "42",
+          "value": "42",
+          "empty": null,
+          "pair": ""
+        }
+      },
+      "plot": {
+        "present": true,
+        "tab": "cpu",
+        "points": "277",
+        "segments": "4",
+        "seriesCount": "1"
+      },
+      "lines": [
+        {
+          "series": "cpu",
+          "points": "277",
+          "segments": "4",
+          "moves": 4,
+          "d": "M0.00 68.40 L0.35 67.48 L0.70 66.56 L1.05 65.64 L1.39 65.64 L1.74 65.64 L2.09 65.64 L2.44 65.64 L2.79 65.64 L3.14 65.64 L3.48 65.64 L3.83 66.56 L4.18 66.56 L4.53 67.48 L4.88 68.40 L5.23 69.32 L5.57 69.32 L5.92 70.24 L6.27 71.16 L6.62 71.16 L6.97 72.08 L7.32 73.00 L7.67 73.00 L8.01 73.92 L8.36 73.92 L8.71 73.92 L9.06 73.92 L9.41 73.92 L9.76 73.92 L10.10 74.84 L10.45 73.92 L10.80 73.92 L11.15 73.92 L11.50 73.92 L11.85 73.92 L12.20 73.92 L12.54 73.92 L12.89 73.92 L13.24 73.92 L13.59 74.84 M15.68 77.60 L16.03 78.52 L16.38 79.44 L16.72 80.36 L17.07 81.28 L17.42 82.20 L17.77 83.12 L18.12 84.04 L18.47 84.96 L18.82 85.88 L19.16 86.80 L19.51 86.80 L19.86 87.72 L20.21 88.64 L20.56 88.64 L20.91 88.64 L21.25 88.64 L21.60 88.64 L21.95 88.64 L22.30 87.72 L22.65 86.80 L23.00 85.88 L23.34 84.96 L23.69 84.04 L24.04 82.20 L24.39 81.28 L24.74 79.44 L25.09 77.60 L25.44 75.76 L25.78 73.92 L26.13 72.08 L26.48 70.24 L26.83 68.40 L27.18 66.56 L27.53 64.72 L27.87 63.80 L28.22 61.96 L28.57 61.04 L28.92 59.20 L29.27 59.20 L29.62 58.28 L29.97 57.36 L30.31 57.36 L30.66 57.36 L31.01 57.36 L31.36 58.28 L31.71 59.20 L32.06 60.12 L32.40 61.04 L32.75 62.88 L33.10 63.80 L33.45 65.64 L33.80 67.48 L34.15 69.32 L34.49 71.16 L34.84 73.00 L35.19 74.84 L35.54 77.60 L35.89 79.44 L36.24 81.28 L36.59 83.12 L36.93 84.04 L37.28 85.88 L37.63 86.80 L37.98 88.64 L38.33 89.56 L38.68 89.56 L39.02 90.48 L39.37 90.48 L39.72 90.48 L40.07 90.48 L40.42 90.48 L40.77 90.48 L41.11 89.56 L41.46 88.64 M42.51 85.88 L42.86 84.04 L43.21 83.12 L43.55 82.20 L43.90 80.36 L44.25 79.44 L44.60 78.52 L44.95 77.60 L45.30 75.76 L45.64 74.84 L45.99 73.92 L46.34 73.92 L46.69 73.00 L47.04 72.08 L47.39 72.08 L47.74 71.16 L48.08 71.16 L48.43 71.16 L48.78 71.16 L49.13 71.16 L49.48 71.16 L49.83 71.16 L50.17 71.16 L50.52 71.16 L50.87 72.08 L51.22 72.08 L51.57 72.08 L51.92 72.08 L52.26 72.08 L52.61 72.08 L52.96 72.08 L53.31 72.08 L53.66 72.08 L54.01 72.08 L54.36 72.08 L54.70 71.16 L55.05 71.16 L55.40 71.16 L55.75 70.24 L56.10 70.24 L56.45 69.32 L56.79 69.32 L57.14 68.40 L57.49 68.40 L57.84 68.40 L58.19 68.40 L58.54 68.40 L58.89 68.40 L59.23 68.40 L59.58 68.40 L59.93 68.40 L60.28 69.32 L60.63 70.24 L60.98 70.24 L61.32 71.16 L61.67 73.00 L62.02 73.92 L62.37 74.84 L62.72 76.68 L63.07 77.60 L63.41 79.44 L63.76 80.36 L64.11 82.20 L64.46 84.04 L64.81 84.96 L65.16 86.80 L65.51 87.72 L65.85 88.64 L66.20 89.56 L66.55 90.48 L66.90 91.40 L67.25 92.32 L67.60 92.32 L67.94 92.32 L68.29 92.32 L68.64 92.32 L68.99 91.40 L69.34 90.48 M71.08 84.04 L71.43 82.20 L71.78 80.36 L72.13 78.52 L72.47 75.76 L72.82 73.92 L73.17 72.08 L73.52 70.24 L73.87 68.40 L74.22 66.56 L74.56 64.72 L74.91 62.88 L75.26 61.96 L75.61 60.12 L75.96 59.20 L76.31 59.20 L76.66 58.28 L77.00 58.28 L77.35 58.28 L77.70 58.28 L78.05 58.28 L78.40 59.20 L78.75 60.12 L79.09 61.04 L79.44 61.96 L79.79 63.80 L80.14 64.72 L80.49 66.56 L80.84 68.40 L81.18 70.24 L81.53 72.08 L81.88 73.00 L82.23 74.84 L82.58 76.68 L82.93 78.52 L83.28 79.44 L83.62 81.28 L83.97 82.20 L84.32 83.12 L84.67 84.04 L85.02 84.96 L85.37 85.88 L85.71 85.88 L86.06 85.88 L86.41 85.88 L86.76 85.88 L87.11 85.88 L87.46 85.88 L87.80 85.88 L88.15 84.96 L88.50 84.04 L88.85 84.04 L89.20 83.12 L89.55 82.20 L89.90 82.20 L90.24 81.28 L90.59 80.36 L90.94 80.36 L91.29 79.44 L91.64 78.52 L91.99 78.52 L92.33 77.60 L92.68 77.60 L93.03 77.60 L93.38 77.60 L93.73 77.60 L94.08 77.60 L94.43 76.68 L94.77 77.60 L95.12 77.60 L95.47 77.60 L95.82 77.60 L96.17 77.60 L96.52 77.60 L96.86 77.60 L97.21 77.60 L97.56 77.60 L97.91 76.68 L98.26 76.68 L98.61 76.68 L98.95 75.76 L99.30 75.76 L99.65 74.84 L100.00 96.00"
+        }
+      ],
+      "areas": 1,
+      "isolated": 0,
+      "empty": null,
+      "legend": [],
+      "yTicks": [
+        "100",
+        "50",
+        "0"
+      ],
+      "xLabels": [
+        "20:05",
+        "02:05",
+        "08:05",
+        "14:05",
+        "现在"
+      ],
+      "summaryCount": 3,
+      "resourceSummary": {
+        "left": 64,
+        "right": 1376,
+        "top": 848.28,
+        "bottom": 906.13,
+        "width": 1312,
+        "height": 57.84
+      },
+      "meta": true,
+      "billingSections": {
+        "primary": {
+          "left": 500,
+          "right": 1008.08,
+          "top": 567,
+          "bottom": 679.13,
+          "width": 508.08,
+          "height": 112.13
+        },
+        "traffic": {
+          "left": 1028.08,
+          "right": 1376,
+          "top": 567,
+          "bottom": 679.13,
+          "width": 347.92,
+          "height": 112.13
+        },
+        "divider": {
+          "borderLeftWidth": "1px",
+          "borderTopWidth": "0px",
+          "gap": 20
+        }
+      },
+      "tabBar": {
+        "width": 1312,
+        "clientWidth": 1312,
+        "scrollWidth": 1312,
+        "tabWidths": [
+          326.5,
+          326.5,
+          326.5,
+          326.5
+        ],
+        "tabTotal": 1306
       },
       "runtimeFooter": {
         "left": 64,
@@ -1974,11 +2643,11 @@
           "height": 366
         },
         "resource": {
-          "left": 480,
+          "left": 44,
           "right": 1396,
-          "top": 519,
-          "bottom": 843.59,
-          "width": 916,
+          "top": 747.69,
+          "bottom": 1072.28,
+          "width": 1352,
           "height": 324.59
         },
         "runtime": {
@@ -1990,53 +2659,15 @@
           "height": 212.69
         },
         "billing": {
-          "left": 44,
+          "left": 480,
           "right": 1396,
-          "top": 859.59,
-          "bottom": 1007.78,
-          "width": 1352,
-          "height": 148.19
+          "top": 519,
+          "bottom": 699.13,
+          "width": 916,
+          "height": 180.13
         }
       }
     },
-    "data-1440-light-stability": [
-      {
-        "tab": "cpu",
-        "resourceTop": 519,
-        "resourceHeight": 324.59,
-        "runtimeTop": 519,
-        "runtimeHeight": 212.69,
-        "billingTop": 859.59,
-        "footerGap": 20
-      },
-      {
-        "tab": "memory",
-        "resourceTop": 519,
-        "resourceHeight": 324.59,
-        "runtimeTop": 519,
-        "runtimeHeight": 212.69,
-        "billingTop": 859.59,
-        "footerGap": 20
-      },
-      {
-        "tab": "disk",
-        "resourceTop": 519,
-        "resourceHeight": 324.59,
-        "runtimeTop": 519,
-        "runtimeHeight": 212.69,
-        "billingTop": 859.59,
-        "footerGap": 20
-      },
-      {
-        "tab": "conn",
-        "resourceTop": 519,
-        "resourceHeight": 324.59,
-        "runtimeTop": 519,
-        "runtimeHeight": 212.69,
-        "billingTop": 859.59,
-        "footerGap": 20
-      }
-    ],
     "data-1440-dark-cpu": {
       "present": true,
       "title": "资源趋势",
@@ -2117,24 +2748,55 @@
         "现在"
       ],
       "summaryCount": 3,
+      "resourceSummary": {
+        "left": 64,
+        "right": 1376,
+        "top": 776.28,
+        "bottom": 834.13,
+        "width": 1312,
+        "height": 57.84
+      },
       "meta": true,
+      "billingSections": {
+        "primary": {
+          "left": 500,
+          "right": 1008.08,
+          "top": 495,
+          "bottom": 607.13,
+          "width": 508.08,
+          "height": 112.13
+        },
+        "traffic": {
+          "left": 1028.08,
+          "right": 1376,
+          "top": 495,
+          "bottom": 607.13,
+          "width": 347.92,
+          "height": 112.13
+        },
+        "divider": {
+          "borderLeftWidth": "1px",
+          "borderTopWidth": "0px",
+          "gap": 20
+        }
+      },
       "tabBar": {
-        "width": 876,
-        "clientWidth": 876,
-        "scrollWidth": 876,
+        "width": 1312,
+        "clientWidth": 1312,
+        "scrollWidth": 1312,
         "tabWidths": [
-          217.5,
-          217.5,
-          217.5,
-          217.5
+          326.5,
+          326.5,
+          326.5,
+          326.5
         ],
-        "tabTotal": 870
+        "tabTotal": 1306
       },
       "runtimeFooter": {
         "left": 64,
         "right": 444,
-        "top": 686.69,
-        "bottom": 711.69,
+        "top": 614.69,
+        "bottom": 639.69,
         "width": 380,
         "height": 25
       },
@@ -2148,42 +2810,42 @@
         "overview": {
           "left": 44,
           "right": 464,
-          "top": 137,
-          "bottom": 503,
+          "top": 65,
+          "bottom": 431,
           "width": 420,
           "height": 366
         },
         "latency": {
           "left": 480,
           "right": 1396,
-          "top": 137,
-          "bottom": 503,
+          "top": 65,
+          "bottom": 431,
           "width": 916,
           "height": 366
         },
         "resource": {
-          "left": 480,
+          "left": 44,
           "right": 1396,
-          "top": 519,
-          "bottom": 843.59,
-          "width": 916,
+          "top": 675.69,
+          "bottom": 1000.28,
+          "width": 1352,
           "height": 324.59
         },
         "runtime": {
           "left": 44,
           "right": 464,
-          "top": 519,
-          "bottom": 731.69,
+          "top": 447,
+          "bottom": 659.69,
           "width": 420,
           "height": 212.69
         },
         "billing": {
-          "left": 44,
+          "left": 480,
           "right": 1396,
-          "top": 859.59,
-          "bottom": 1007.78,
-          "width": 1352,
-          "height": 148.19
+          "top": 447,
+          "bottom": 627.13,
+          "width": 916,
+          "height": 180.13
         }
       }
     },
@@ -2267,24 +2929,55 @@
         "现在"
       ],
       "summaryCount": 3,
+      "resourceSummary": {
+        "left": 64,
+        "right": 1376,
+        "top": 776.28,
+        "bottom": 834.97,
+        "width": 1312,
+        "height": 58.69
+      },
       "meta": true,
+      "billingSections": {
+        "primary": {
+          "left": 500,
+          "right": 1008.08,
+          "top": 495,
+          "bottom": 607.13,
+          "width": 508.08,
+          "height": 112.13
+        },
+        "traffic": {
+          "left": 1028.08,
+          "right": 1376,
+          "top": 495,
+          "bottom": 607.13,
+          "width": 347.92,
+          "height": 112.13
+        },
+        "divider": {
+          "borderLeftWidth": "1px",
+          "borderTopWidth": "0px",
+          "gap": 20
+        }
+      },
       "tabBar": {
-        "width": 876,
-        "clientWidth": 876,
-        "scrollWidth": 876,
+        "width": 1312,
+        "clientWidth": 1312,
+        "scrollWidth": 1312,
         "tabWidths": [
-          217.5,
-          217.5,
-          217.5,
-          217.5
+          326.5,
+          326.5,
+          326.5,
+          326.5
         ],
-        "tabTotal": 870
+        "tabTotal": 1306
       },
       "runtimeFooter": {
         "left": 64,
         "right": 444,
-        "top": 686.69,
-        "bottom": 711.69,
+        "top": 614.69,
+        "bottom": 639.69,
         "width": 380,
         "height": 25
       },
@@ -2298,42 +2991,42 @@
         "overview": {
           "left": 44,
           "right": 464,
-          "top": 137,
-          "bottom": 503,
+          "top": 65,
+          "bottom": 431,
           "width": 420,
           "height": 366
         },
         "latency": {
           "left": 480,
           "right": 1396,
-          "top": 137,
-          "bottom": 503,
+          "top": 65,
+          "bottom": 431,
           "width": 916,
           "height": 366
         },
         "resource": {
-          "left": 480,
+          "left": 44,
           "right": 1396,
-          "top": 519,
-          "bottom": 843.59,
-          "width": 916,
+          "top": 675.69,
+          "bottom": 1000.28,
+          "width": 1352,
           "height": 324.59
         },
         "runtime": {
           "left": 44,
           "right": 464,
-          "top": 519,
-          "bottom": 731.69,
+          "top": 447,
+          "bottom": 659.69,
           "width": 420,
           "height": 212.69
         },
         "billing": {
-          "left": 44,
+          "left": 480,
           "right": 1396,
-          "top": 859.59,
-          "bottom": 1007.78,
-          "width": 1352,
-          "height": 148.19
+          "top": 447,
+          "bottom": 627.13,
+          "width": 916,
+          "height": 180.13
         }
       }
     },
@@ -2417,24 +3110,55 @@
         "现在"
       ],
       "summaryCount": 3,
+      "resourceSummary": {
+        "left": 64,
+        "right": 1376,
+        "top": 776.28,
+        "bottom": 834.97,
+        "width": 1312,
+        "height": 58.69
+      },
       "meta": true,
+      "billingSections": {
+        "primary": {
+          "left": 500,
+          "right": 1008.08,
+          "top": 495,
+          "bottom": 607.13,
+          "width": 508.08,
+          "height": 112.13
+        },
+        "traffic": {
+          "left": 1028.08,
+          "right": 1376,
+          "top": 495,
+          "bottom": 607.13,
+          "width": 347.92,
+          "height": 112.13
+        },
+        "divider": {
+          "borderLeftWidth": "1px",
+          "borderTopWidth": "0px",
+          "gap": 20
+        }
+      },
       "tabBar": {
-        "width": 876,
-        "clientWidth": 876,
-        "scrollWidth": 876,
+        "width": 1312,
+        "clientWidth": 1312,
+        "scrollWidth": 1312,
         "tabWidths": [
-          217.5,
-          217.5,
-          217.5,
-          217.5
+          326.5,
+          326.5,
+          326.5,
+          326.5
         ],
-        "tabTotal": 870
+        "tabTotal": 1306
       },
       "runtimeFooter": {
         "left": 64,
         "right": 444,
-        "top": 686.69,
-        "bottom": 711.69,
+        "top": 614.69,
+        "bottom": 639.69,
         "width": 380,
         "height": 25
       },
@@ -2448,42 +3172,42 @@
         "overview": {
           "left": 44,
           "right": 464,
-          "top": 137,
-          "bottom": 503,
+          "top": 65,
+          "bottom": 431,
           "width": 420,
           "height": 366
         },
         "latency": {
           "left": 480,
           "right": 1396,
-          "top": 137,
-          "bottom": 503,
+          "top": 65,
+          "bottom": 431,
           "width": 916,
           "height": 366
         },
         "resource": {
-          "left": 480,
+          "left": 44,
           "right": 1396,
-          "top": 519,
-          "bottom": 843.59,
-          "width": 916,
+          "top": 675.69,
+          "bottom": 1000.28,
+          "width": 1352,
           "height": 324.59
         },
         "runtime": {
           "left": 44,
           "right": 464,
-          "top": 519,
-          "bottom": 731.69,
+          "top": 447,
+          "bottom": 659.69,
           "width": 420,
           "height": 212.69
         },
         "billing": {
-          "left": 44,
+          "left": 480,
           "right": 1396,
-          "top": 859.59,
-          "bottom": 1007.78,
-          "width": 1352,
-          "height": 148.19
+          "top": 447,
+          "bottom": 627.13,
+          "width": 916,
+          "height": 180.13
         }
       }
     },
@@ -2585,24 +3309,55 @@
         "现在"
       ],
       "summaryCount": 3,
+      "resourceSummary": {
+        "left": 64,
+        "right": 1376,
+        "top": 776.28,
+        "bottom": 834.13,
+        "width": 1312,
+        "height": 57.84
+      },
       "meta": true,
+      "billingSections": {
+        "primary": {
+          "left": 500,
+          "right": 1008.08,
+          "top": 495,
+          "bottom": 607.13,
+          "width": 508.08,
+          "height": 112.13
+        },
+        "traffic": {
+          "left": 1028.08,
+          "right": 1376,
+          "top": 495,
+          "bottom": 607.13,
+          "width": 347.92,
+          "height": 112.13
+        },
+        "divider": {
+          "borderLeftWidth": "1px",
+          "borderTopWidth": "0px",
+          "gap": 20
+        }
+      },
       "tabBar": {
-        "width": 876,
-        "clientWidth": 876,
-        "scrollWidth": 876,
+        "width": 1312,
+        "clientWidth": 1312,
+        "scrollWidth": 1312,
         "tabWidths": [
-          217.5,
-          217.5,
-          217.5,
-          217.5
+          326.5,
+          326.5,
+          326.5,
+          326.5
         ],
-        "tabTotal": 870
+        "tabTotal": 1306
       },
       "runtimeFooter": {
         "left": 64,
         "right": 444,
-        "top": 686.69,
-        "bottom": 711.69,
+        "top": 614.69,
+        "bottom": 639.69,
         "width": 380,
         "height": 25
       },
@@ -2616,83 +3371,264 @@
         "overview": {
           "left": 44,
           "right": 464,
-          "top": 137,
-          "bottom": 503,
+          "top": 65,
+          "bottom": 431,
           "width": 420,
           "height": 366
         },
         "latency": {
           "left": 480,
           "right": 1396,
-          "top": 137,
-          "bottom": 503,
+          "top": 65,
+          "bottom": 431,
           "width": 916,
           "height": 366
         },
         "resource": {
-          "left": 480,
+          "left": 44,
           "right": 1396,
-          "top": 519,
-          "bottom": 843.59,
-          "width": 916,
+          "top": 675.69,
+          "bottom": 1000.28,
+          "width": 1352,
           "height": 324.59
         },
         "runtime": {
           "left": 44,
           "right": 464,
-          "top": 519,
-          "bottom": 731.69,
+          "top": 447,
+          "bottom": 659.69,
           "width": 420,
           "height": 212.69
         },
         "billing": {
-          "left": 44,
+          "left": 480,
           "right": 1396,
-          "top": 859.59,
-          "bottom": 1007.78,
-          "width": 1352,
-          "height": 148.19
+          "top": 447,
+          "bottom": 627.13,
+          "width": 916,
+          "height": 180.13
         }
       }
     },
     "data-1440-dark-stability": [
       {
         "tab": "cpu",
-        "resourceTop": 519,
+        "resourceTop": 675.69,
         "resourceHeight": 324.59,
-        "runtimeTop": 519,
+        "runtimeTop": 447,
         "runtimeHeight": 212.69,
-        "billingTop": 859.59,
+        "billingTop": 447,
         "footerGap": 20
       },
       {
         "tab": "memory",
-        "resourceTop": 519,
+        "resourceTop": 675.69,
         "resourceHeight": 324.59,
-        "runtimeTop": 519,
+        "runtimeTop": 447,
         "runtimeHeight": 212.69,
-        "billingTop": 859.59,
+        "billingTop": 447,
         "footerGap": 20
       },
       {
         "tab": "disk",
-        "resourceTop": 519,
+        "resourceTop": 675.69,
         "resourceHeight": 324.59,
-        "runtimeTop": 519,
+        "runtimeTop": 447,
         "runtimeHeight": 212.69,
-        "billingTop": 859.59,
+        "billingTop": 447,
         "footerGap": 20
       },
       {
         "tab": "conn",
-        "resourceTop": 519,
+        "resourceTop": 675.69,
         "resourceHeight": 324.59,
-        "runtimeTop": 519,
+        "runtimeTop": 447,
         "runtimeHeight": 212.69,
-        "billingTop": 859.59,
+        "billingTop": 447,
         "footerGap": 20
       }
     ],
+    "data-390-light-initial": {
+      "present": true,
+      "title": "资源趋势",
+      "range": "24 小时",
+      "tabs": [
+        {
+          "key": "cpu",
+          "label": "CPU",
+          "active": true
+        },
+        {
+          "key": "memory",
+          "label": "内存",
+          "active": false
+        },
+        {
+          "key": "disk",
+          "label": "硬盘",
+          "active": false
+        },
+        {
+          "key": "conn",
+          "label": "连接",
+          "active": false
+        }
+      ],
+      "activeTab": "cpu",
+      "stats": {
+        "current": {
+          "text": "0",
+          "value": "0",
+          "empty": null,
+          "pair": ""
+        },
+        "average": {
+          "text": "22",
+          "value": "22",
+          "empty": null,
+          "pair": ""
+        },
+        "peak": {
+          "text": "42",
+          "value": "42",
+          "empty": null,
+          "pair": ""
+        }
+      },
+      "plot": {
+        "present": true,
+        "tab": "cpu",
+        "points": "277",
+        "segments": "4",
+        "seriesCount": "1"
+      },
+      "lines": [
+        {
+          "series": "cpu",
+          "points": "277",
+          "segments": "4",
+          "moves": 4,
+          "d": "M0.00 68.40 L0.35 67.48 L0.70 66.56 L1.05 65.64 L1.39 65.64 L1.74 65.64 L2.09 65.64 L2.44 65.64 L2.79 65.64 L3.14 65.64 L3.48 65.64 L3.83 66.56 L4.18 66.56 L4.53 67.48 L4.88 68.40 L5.23 69.32 L5.57 69.32 L5.92 70.24 L6.27 71.16 L6.62 71.16 L6.97 72.08 L7.32 73.00 L7.67 73.00 L8.01 73.92 L8.36 73.92 L8.71 73.92 L9.06 73.92 L9.41 73.92 L9.76 73.92 L10.10 74.84 L10.45 73.92 L10.80 73.92 L11.15 73.92 L11.50 73.92 L11.85 73.92 L12.20 73.92 L12.54 73.92 L12.89 73.92 L13.24 73.92 L13.59 74.84 M15.68 77.60 L16.03 78.52 L16.38 79.44 L16.72 80.36 L17.07 81.28 L17.42 82.20 L17.77 83.12 L18.12 84.04 L18.47 84.96 L18.82 85.88 L19.16 86.80 L19.51 86.80 L19.86 87.72 L20.21 88.64 L20.56 88.64 L20.91 88.64 L21.25 88.64 L21.60 88.64 L21.95 88.64 L22.30 87.72 L22.65 86.80 L23.00 85.88 L23.34 84.96 L23.69 84.04 L24.04 82.20 L24.39 81.28 L24.74 79.44 L25.09 77.60 L25.44 75.76 L25.78 73.92 L26.13 72.08 L26.48 70.24 L26.83 68.40 L27.18 66.56 L27.53 64.72 L27.87 63.80 L28.22 61.96 L28.57 61.04 L28.92 59.20 L29.27 59.20 L29.62 58.28 L29.97 57.36 L30.31 57.36 L30.66 57.36 L31.01 57.36 L31.36 58.28 L31.71 59.20 L32.06 60.12 L32.40 61.04 L32.75 62.88 L33.10 63.80 L33.45 65.64 L33.80 67.48 L34.15 69.32 L34.49 71.16 L34.84 73.00 L35.19 74.84 L35.54 77.60 L35.89 79.44 L36.24 81.28 L36.59 83.12 L36.93 84.04 L37.28 85.88 L37.63 86.80 L37.98 88.64 L38.33 89.56 L38.68 89.56 L39.02 90.48 L39.37 90.48 L39.72 90.48 L40.07 90.48 L40.42 90.48 L40.77 90.48 L41.11 89.56 L41.46 88.64 M42.51 85.88 L42.86 84.04 L43.21 83.12 L43.55 82.20 L43.90 80.36 L44.25 79.44 L44.60 78.52 L44.95 77.60 L45.30 75.76 L45.64 74.84 L45.99 73.92 L46.34 73.92 L46.69 73.00 L47.04 72.08 L47.39 72.08 L47.74 71.16 L48.08 71.16 L48.43 71.16 L48.78 71.16 L49.13 71.16 L49.48 71.16 L49.83 71.16 L50.17 71.16 L50.52 71.16 L50.87 72.08 L51.22 72.08 L51.57 72.08 L51.92 72.08 L52.26 72.08 L52.61 72.08 L52.96 72.08 L53.31 72.08 L53.66 72.08 L54.01 72.08 L54.36 72.08 L54.70 71.16 L55.05 71.16 L55.40 71.16 L55.75 70.24 L56.10 70.24 L56.45 69.32 L56.79 69.32 L57.14 68.40 L57.49 68.40 L57.84 68.40 L58.19 68.40 L58.54 68.40 L58.89 68.40 L59.23 68.40 L59.58 68.40 L59.93 68.40 L60.28 69.32 L60.63 70.24 L60.98 70.24 L61.32 71.16 L61.67 73.00 L62.02 73.92 L62.37 74.84 L62.72 76.68 L63.07 77.60 L63.41 79.44 L63.76 80.36 L64.11 82.20 L64.46 84.04 L64.81 84.96 L65.16 86.80 L65.51 87.72 L65.85 88.64 L66.20 89.56 L66.55 90.48 L66.90 91.40 L67.25 92.32 L67.60 92.32 L67.94 92.32 L68.29 92.32 L68.64 92.32 L68.99 91.40 L69.34 90.48 M71.08 84.04 L71.43 82.20 L71.78 80.36 L72.13 78.52 L72.47 75.76 L72.82 73.92 L73.17 72.08 L73.52 70.24 L73.87 68.40 L74.22 66.56 L74.56 64.72 L74.91 62.88 L75.26 61.96 L75.61 60.12 L75.96 59.20 L76.31 59.20 L76.66 58.28 L77.00 58.28 L77.35 58.28 L77.70 58.28 L78.05 58.28 L78.40 59.20 L78.75 60.12 L79.09 61.04 L79.44 61.96 L79.79 63.80 L80.14 64.72 L80.49 66.56 L80.84 68.40 L81.18 70.24 L81.53 72.08 L81.88 73.00 L82.23 74.84 L82.58 76.68 L82.93 78.52 L83.28 79.44 L83.62 81.28 L83.97 82.20 L84.32 83.12 L84.67 84.04 L85.02 84.96 L85.37 85.88 L85.71 85.88 L86.06 85.88 L86.41 85.88 L86.76 85.88 L87.11 85.88 L87.46 85.88 L87.80 85.88 L88.15 84.96 L88.50 84.04 L88.85 84.04 L89.20 83.12 L89.55 82.20 L89.90 82.20 L90.24 81.28 L90.59 80.36 L90.94 80.36 L91.29 79.44 L91.64 78.52 L91.99 78.52 L92.33 77.60 L92.68 77.60 L93.03 77.60 L93.38 77.60 L93.73 77.60 L94.08 77.60 L94.43 76.68 L94.77 77.60 L95.12 77.60 L95.47 77.60 L95.82 77.60 L96.17 77.60 L96.52 77.60 L96.86 77.60 L97.21 77.60 L97.56 77.60 L97.91 76.68 L98.26 76.68 L98.61 76.68 L98.95 75.76 L99.30 75.76 L99.65 74.84 L100.00 96.00"
+        }
+      ],
+      "areas": 1,
+      "isolated": 0,
+      "empty": null,
+      "legend": [],
+      "yTicks": [
+        "100",
+        "50",
+        "0"
+      ],
+      "xLabels": [
+        "20:05",
+        "02:05",
+        "08:05",
+        "14:05",
+        "现在"
+      ],
+      "summaryCount": 3,
+      "resourceSummary": {
+        "left": 32,
+        "right": 358,
+        "top": 1439.2,
+        "bottom": 1495.05,
+        "width": 326,
+        "height": 55.84
+      },
+      "meta": true,
+      "billingSections": {
+        "primary": {
+          "left": 32,
+          "right": 358,
+          "top": 1081.64,
+          "bottom": 1191.42,
+          "width": 326,
+          "height": 109.78
+        },
+        "traffic": {
+          "left": 32,
+          "right": 358,
+          "top": 1203.42,
+          "bottom": 1294.61,
+          "width": 326,
+          "height": 91.19
+        },
+        "divider": {
+          "borderLeftWidth": "0px",
+          "borderTopWidth": "1px",
+          "gap": -326
+        }
+      },
+      "tabBar": {
+        "width": 326,
+        "clientWidth": 326,
+        "scrollWidth": 326,
+        "tabWidths": [
+          80,
+          80,
+          80,
+          80
+        ],
+        "tabTotal": 320
+      },
+      "runtimeFooter": {
+        "left": 32,
+        "right": 358,
+        "top": 980.64,
+        "bottom": 1005.64,
+        "width": 326,
+        "height": 25
+      },
+      "layout": {
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "innerWidth": 390,
+        "bodyScrollWidth": 390
+      },
+      "cards": {
+        "overview": {
+          "left": 16,
+          "right": 374,
+          "top": 137,
+          "bottom": 491.3,
+          "width": 358,
+          "height": 354.3
+        },
+        "latency": {
+          "left": 16,
+          "right": 374,
+          "top": 507.3,
+          "bottom": 732.73,
+          "width": 358,
+          "height": 225.44
+        },
+        "resource": {
+          "left": 16,
+          "right": 374,
+          "top": 1326.61,
+          "bottom": 1635.2,
+          "width": 358,
+          "height": 308.59
+        },
+        "runtime": {
+          "left": 16,
+          "right": 374,
+          "top": 748.73,
+          "bottom": 1021.64,
+          "width": 358,
+          "height": 272.91
+        },
+        "billing": {
+          "left": 16,
+          "right": 374,
+          "top": 1037.64,
+          "bottom": 1310.61,
+          "width": 358,
+          "height": 272.97
+        }
+      }
+    },
     "data-390-light-cpu": {
       "present": true,
       "title": "资源趋势",
@@ -2773,7 +3709,38 @@
         "现在"
       ],
       "summaryCount": 3,
+      "resourceSummary": {
+        "left": 32,
+        "right": 358,
+        "top": 632.2,
+        "bottom": 688.05,
+        "width": 326,
+        "height": 55.84
+      },
       "meta": true,
+      "billingSections": {
+        "primary": {
+          "left": 32,
+          "right": 358,
+          "top": 274.64,
+          "bottom": 384.42,
+          "width": 326,
+          "height": 109.78
+        },
+        "traffic": {
+          "left": 32,
+          "right": 358,
+          "top": 396.42,
+          "bottom": 487.61,
+          "width": 326,
+          "height": 91.19
+        },
+        "divider": {
+          "borderLeftWidth": "0px",
+          "borderTopWidth": "1px",
+          "gap": -326
+        }
+      },
       "tabBar": {
         "width": 326,
         "clientWidth": 326,
@@ -2789,8 +3756,8 @@
       "runtimeFooter": {
         "left": 32,
         "right": 358,
-        "top": 1092.23,
-        "bottom": 1117.23,
+        "top": 173.64,
+        "bottom": 198.64,
         "width": 326,
         "height": 25
       },
@@ -2804,42 +3771,42 @@
         "overview": {
           "left": 16,
           "right": 374,
-          "top": -76,
-          "bottom": 278.3,
+          "top": -670,
+          "bottom": -315.7,
           "width": 358,
           "height": 354.3
         },
         "latency": {
           "left": 16,
           "right": 374,
-          "top": 294.3,
-          "bottom": 519.73,
+          "top": -299.7,
+          "bottom": -74.27,
           "width": 358,
           "height": 225.44
         },
         "resource": {
           "left": 16,
           "right": 374,
-          "top": 535.73,
-          "bottom": 844.33,
+          "top": 519.61,
+          "bottom": 828.2,
           "width": 358,
           "height": 308.59
         },
         "runtime": {
           "left": 16,
           "right": 374,
-          "top": 860.33,
-          "bottom": 1133.23,
+          "top": -58.27,
+          "bottom": 214.64,
           "width": 358,
           "height": 272.91
         },
         "billing": {
           "left": 16,
           "right": 374,
-          "top": 1149.23,
-          "bottom": 1287.42,
+          "top": 230.64,
+          "bottom": 503.61,
           "width": 358,
-          "height": 138.19
+          "height": 272.97
         }
       }
     },
@@ -2923,7 +3890,38 @@
         "现在"
       ],
       "summaryCount": 3,
+      "resourceSummary": {
+        "left": 32,
+        "right": 358,
+        "top": 632.2,
+        "bottom": 688.89,
+        "width": 326,
+        "height": 56.69
+      },
       "meta": true,
+      "billingSections": {
+        "primary": {
+          "left": 32,
+          "right": 358,
+          "top": 274.64,
+          "bottom": 384.42,
+          "width": 326,
+          "height": 109.78
+        },
+        "traffic": {
+          "left": 32,
+          "right": 358,
+          "top": 396.42,
+          "bottom": 487.61,
+          "width": 326,
+          "height": 91.19
+        },
+        "divider": {
+          "borderLeftWidth": "0px",
+          "borderTopWidth": "1px",
+          "gap": -326
+        }
+      },
       "tabBar": {
         "width": 326,
         "clientWidth": 326,
@@ -2939,8 +3937,8 @@
       "runtimeFooter": {
         "left": 32,
         "right": 358,
-        "top": 1092.23,
-        "bottom": 1117.23,
+        "top": 173.64,
+        "bottom": 198.64,
         "width": 326,
         "height": 25
       },
@@ -2954,42 +3952,42 @@
         "overview": {
           "left": 16,
           "right": 374,
-          "top": -76,
-          "bottom": 278.3,
+          "top": -670,
+          "bottom": -315.7,
           "width": 358,
           "height": 354.3
         },
         "latency": {
           "left": 16,
           "right": 374,
-          "top": 294.3,
-          "bottom": 519.73,
+          "top": -299.7,
+          "bottom": -74.27,
           "width": 358,
           "height": 225.44
         },
         "resource": {
           "left": 16,
           "right": 374,
-          "top": 535.73,
-          "bottom": 844.33,
+          "top": 519.61,
+          "bottom": 828.2,
           "width": 358,
           "height": 308.59
         },
         "runtime": {
           "left": 16,
           "right": 374,
-          "top": 860.33,
-          "bottom": 1133.23,
+          "top": -58.27,
+          "bottom": 214.64,
           "width": 358,
           "height": 272.91
         },
         "billing": {
           "left": 16,
           "right": 374,
-          "top": 1149.23,
-          "bottom": 1287.42,
+          "top": 230.64,
+          "bottom": 503.61,
           "width": 358,
-          "height": 138.19
+          "height": 272.97
         }
       }
     },
@@ -3073,7 +4071,38 @@
         "现在"
       ],
       "summaryCount": 3,
+      "resourceSummary": {
+        "left": 32,
+        "right": 358,
+        "top": 632.2,
+        "bottom": 688.89,
+        "width": 326,
+        "height": 56.69
+      },
       "meta": true,
+      "billingSections": {
+        "primary": {
+          "left": 32,
+          "right": 358,
+          "top": 274.64,
+          "bottom": 384.42,
+          "width": 326,
+          "height": 109.78
+        },
+        "traffic": {
+          "left": 32,
+          "right": 358,
+          "top": 396.42,
+          "bottom": 487.61,
+          "width": 326,
+          "height": 91.19
+        },
+        "divider": {
+          "borderLeftWidth": "0px",
+          "borderTopWidth": "1px",
+          "gap": -326
+        }
+      },
       "tabBar": {
         "width": 326,
         "clientWidth": 326,
@@ -3089,8 +4118,8 @@
       "runtimeFooter": {
         "left": 32,
         "right": 358,
-        "top": 1092.23,
-        "bottom": 1117.23,
+        "top": 173.64,
+        "bottom": 198.64,
         "width": 326,
         "height": 25
       },
@@ -3104,42 +4133,42 @@
         "overview": {
           "left": 16,
           "right": 374,
-          "top": -76,
-          "bottom": 278.3,
+          "top": -670,
+          "bottom": -315.7,
           "width": 358,
           "height": 354.3
         },
         "latency": {
           "left": 16,
           "right": 374,
-          "top": 294.3,
-          "bottom": 519.73,
+          "top": -299.7,
+          "bottom": -74.27,
           "width": 358,
           "height": 225.44
         },
         "resource": {
           "left": 16,
           "right": 374,
-          "top": 535.73,
-          "bottom": 844.33,
+          "top": 519.61,
+          "bottom": 828.2,
           "width": 358,
           "height": 308.59
         },
         "runtime": {
           "left": 16,
           "right": 374,
-          "top": 860.33,
-          "bottom": 1133.23,
+          "top": -58.27,
+          "bottom": 214.64,
           "width": 358,
           "height": 272.91
         },
         "billing": {
           "left": 16,
           "right": 374,
-          "top": 1149.23,
-          "bottom": 1287.42,
+          "top": 230.64,
+          "bottom": 503.61,
           "width": 358,
-          "height": 138.19
+          "height": 272.97
         }
       }
     },
@@ -3241,7 +4270,38 @@
         "现在"
       ],
       "summaryCount": 3,
+      "resourceSummary": {
+        "left": 32,
+        "right": 358,
+        "top": 632.2,
+        "bottom": 688.05,
+        "width": 326,
+        "height": 55.84
+      },
       "meta": true,
+      "billingSections": {
+        "primary": {
+          "left": 32,
+          "right": 358,
+          "top": 274.64,
+          "bottom": 384.42,
+          "width": 326,
+          "height": 109.78
+        },
+        "traffic": {
+          "left": 32,
+          "right": 358,
+          "top": 396.42,
+          "bottom": 487.61,
+          "width": 326,
+          "height": 91.19
+        },
+        "divider": {
+          "borderLeftWidth": "0px",
+          "borderTopWidth": "1px",
+          "gap": -326
+        }
+      },
       "tabBar": {
         "width": 326,
         "clientWidth": 326,
@@ -3257,8 +4317,8 @@
       "runtimeFooter": {
         "left": 32,
         "right": 358,
-        "top": 1092.23,
-        "bottom": 1117.23,
+        "top": 173.64,
+        "bottom": 198.64,
         "width": 326,
         "height": 25
       },
@@ -3272,83 +4332,264 @@
         "overview": {
           "left": 16,
           "right": 374,
-          "top": -76,
-          "bottom": 278.3,
+          "top": -670,
+          "bottom": -315.7,
           "width": 358,
           "height": 354.3
         },
         "latency": {
           "left": 16,
           "right": 374,
-          "top": 294.3,
-          "bottom": 519.73,
+          "top": -299.7,
+          "bottom": -74.27,
           "width": 358,
           "height": 225.44
         },
         "resource": {
           "left": 16,
           "right": 374,
-          "top": 535.73,
-          "bottom": 844.33,
+          "top": 519.61,
+          "bottom": 828.2,
           "width": 358,
           "height": 308.59
         },
         "runtime": {
           "left": 16,
           "right": 374,
-          "top": 860.33,
-          "bottom": 1133.23,
+          "top": -58.27,
+          "bottom": 214.64,
           "width": 358,
           "height": 272.91
         },
         "billing": {
           "left": 16,
           "right": 374,
-          "top": 1149.23,
-          "bottom": 1287.42,
+          "top": 230.64,
+          "bottom": 503.61,
           "width": 358,
-          "height": 138.19
+          "height": 272.97
         }
       }
     },
     "data-390-light-stability": [
       {
         "tab": "cpu",
-        "resourceTop": 535.73,
+        "resourceTop": 519.61,
         "resourceHeight": 308.59,
-        "runtimeTop": 860.33,
+        "runtimeTop": -58.27,
         "runtimeHeight": 272.91,
-        "billingTop": 1149.23,
+        "billingTop": 230.64,
         "footerGap": 16
       },
       {
         "tab": "memory",
-        "resourceTop": 535.73,
+        "resourceTop": 519.61,
         "resourceHeight": 308.59,
-        "runtimeTop": 860.33,
+        "runtimeTop": -58.27,
         "runtimeHeight": 272.91,
-        "billingTop": 1149.23,
+        "billingTop": 230.64,
         "footerGap": 16
       },
       {
         "tab": "disk",
-        "resourceTop": 535.73,
+        "resourceTop": 519.61,
         "resourceHeight": 308.59,
-        "runtimeTop": 860.33,
+        "runtimeTop": -58.27,
         "runtimeHeight": 272.91,
-        "billingTop": 1149.23,
+        "billingTop": 230.64,
         "footerGap": 16
       },
       {
         "tab": "conn",
-        "resourceTop": 535.73,
+        "resourceTop": 519.61,
         "resourceHeight": 308.59,
-        "runtimeTop": 860.33,
+        "runtimeTop": -58.27,
         "runtimeHeight": 272.91,
-        "billingTop": 1149.23,
+        "billingTop": 230.64,
         "footerGap": 16
       }
     ],
+    "data-390-dark-initial": {
+      "present": true,
+      "title": "资源趋势",
+      "range": "24 小时",
+      "tabs": [
+        {
+          "key": "cpu",
+          "label": "CPU",
+          "active": true
+        },
+        {
+          "key": "memory",
+          "label": "内存",
+          "active": false
+        },
+        {
+          "key": "disk",
+          "label": "硬盘",
+          "active": false
+        },
+        {
+          "key": "conn",
+          "label": "连接",
+          "active": false
+        }
+      ],
+      "activeTab": "cpu",
+      "stats": {
+        "current": {
+          "text": "0",
+          "value": "0",
+          "empty": null,
+          "pair": ""
+        },
+        "average": {
+          "text": "22",
+          "value": "22",
+          "empty": null,
+          "pair": ""
+        },
+        "peak": {
+          "text": "42",
+          "value": "42",
+          "empty": null,
+          "pair": ""
+        }
+      },
+      "plot": {
+        "present": true,
+        "tab": "cpu",
+        "points": "277",
+        "segments": "4",
+        "seriesCount": "1"
+      },
+      "lines": [
+        {
+          "series": "cpu",
+          "points": "277",
+          "segments": "4",
+          "moves": 4,
+          "d": "M0.00 68.40 L0.35 67.48 L0.70 66.56 L1.05 65.64 L1.39 65.64 L1.74 65.64 L2.09 65.64 L2.44 65.64 L2.79 65.64 L3.14 65.64 L3.48 65.64 L3.83 66.56 L4.18 66.56 L4.53 67.48 L4.88 68.40 L5.23 69.32 L5.57 69.32 L5.92 70.24 L6.27 71.16 L6.62 71.16 L6.97 72.08 L7.32 73.00 L7.67 73.00 L8.01 73.92 L8.36 73.92 L8.71 73.92 L9.06 73.92 L9.41 73.92 L9.76 73.92 L10.10 74.84 L10.45 73.92 L10.80 73.92 L11.15 73.92 L11.50 73.92 L11.85 73.92 L12.20 73.92 L12.54 73.92 L12.89 73.92 L13.24 73.92 L13.59 74.84 M15.68 77.60 L16.03 78.52 L16.38 79.44 L16.72 80.36 L17.07 81.28 L17.42 82.20 L17.77 83.12 L18.12 84.04 L18.47 84.96 L18.82 85.88 L19.16 86.80 L19.51 86.80 L19.86 87.72 L20.21 88.64 L20.56 88.64 L20.91 88.64 L21.25 88.64 L21.60 88.64 L21.95 88.64 L22.30 87.72 L22.65 86.80 L23.00 85.88 L23.34 84.96 L23.69 84.04 L24.04 82.20 L24.39 81.28 L24.74 79.44 L25.09 77.60 L25.44 75.76 L25.78 73.92 L26.13 72.08 L26.48 70.24 L26.83 68.40 L27.18 66.56 L27.53 64.72 L27.87 63.80 L28.22 61.96 L28.57 61.04 L28.92 59.20 L29.27 59.20 L29.62 58.28 L29.97 57.36 L30.31 57.36 L30.66 57.36 L31.01 57.36 L31.36 58.28 L31.71 59.20 L32.06 60.12 L32.40 61.04 L32.75 62.88 L33.10 63.80 L33.45 65.64 L33.80 67.48 L34.15 69.32 L34.49 71.16 L34.84 73.00 L35.19 74.84 L35.54 77.60 L35.89 79.44 L36.24 81.28 L36.59 83.12 L36.93 84.04 L37.28 85.88 L37.63 86.80 L37.98 88.64 L38.33 89.56 L38.68 89.56 L39.02 90.48 L39.37 90.48 L39.72 90.48 L40.07 90.48 L40.42 90.48 L40.77 90.48 L41.11 89.56 L41.46 88.64 M42.51 85.88 L42.86 84.04 L43.21 83.12 L43.55 82.20 L43.90 80.36 L44.25 79.44 L44.60 78.52 L44.95 77.60 L45.30 75.76 L45.64 74.84 L45.99 73.92 L46.34 73.92 L46.69 73.00 L47.04 72.08 L47.39 72.08 L47.74 71.16 L48.08 71.16 L48.43 71.16 L48.78 71.16 L49.13 71.16 L49.48 71.16 L49.83 71.16 L50.17 71.16 L50.52 71.16 L50.87 72.08 L51.22 72.08 L51.57 72.08 L51.92 72.08 L52.26 72.08 L52.61 72.08 L52.96 72.08 L53.31 72.08 L53.66 72.08 L54.01 72.08 L54.36 72.08 L54.70 71.16 L55.05 71.16 L55.40 71.16 L55.75 70.24 L56.10 70.24 L56.45 69.32 L56.79 69.32 L57.14 68.40 L57.49 68.40 L57.84 68.40 L58.19 68.40 L58.54 68.40 L58.89 68.40 L59.23 68.40 L59.58 68.40 L59.93 68.40 L60.28 69.32 L60.63 70.24 L60.98 70.24 L61.32 71.16 L61.67 73.00 L62.02 73.92 L62.37 74.84 L62.72 76.68 L63.07 77.60 L63.41 79.44 L63.76 80.36 L64.11 82.20 L64.46 84.04 L64.81 84.96 L65.16 86.80 L65.51 87.72 L65.85 88.64 L66.20 89.56 L66.55 90.48 L66.90 91.40 L67.25 92.32 L67.60 92.32 L67.94 92.32 L68.29 92.32 L68.64 92.32 L68.99 91.40 L69.34 90.48 M71.08 84.04 L71.43 82.20 L71.78 80.36 L72.13 78.52 L72.47 75.76 L72.82 73.92 L73.17 72.08 L73.52 70.24 L73.87 68.40 L74.22 66.56 L74.56 64.72 L74.91 62.88 L75.26 61.96 L75.61 60.12 L75.96 59.20 L76.31 59.20 L76.66 58.28 L77.00 58.28 L77.35 58.28 L77.70 58.28 L78.05 58.28 L78.40 59.20 L78.75 60.12 L79.09 61.04 L79.44 61.96 L79.79 63.80 L80.14 64.72 L80.49 66.56 L80.84 68.40 L81.18 70.24 L81.53 72.08 L81.88 73.00 L82.23 74.84 L82.58 76.68 L82.93 78.52 L83.28 79.44 L83.62 81.28 L83.97 82.20 L84.32 83.12 L84.67 84.04 L85.02 84.96 L85.37 85.88 L85.71 85.88 L86.06 85.88 L86.41 85.88 L86.76 85.88 L87.11 85.88 L87.46 85.88 L87.80 85.88 L88.15 84.96 L88.50 84.04 L88.85 84.04 L89.20 83.12 L89.55 82.20 L89.90 82.20 L90.24 81.28 L90.59 80.36 L90.94 80.36 L91.29 79.44 L91.64 78.52 L91.99 78.52 L92.33 77.60 L92.68 77.60 L93.03 77.60 L93.38 77.60 L93.73 77.60 L94.08 77.60 L94.43 76.68 L94.77 77.60 L95.12 77.60 L95.47 77.60 L95.82 77.60 L96.17 77.60 L96.52 77.60 L96.86 77.60 L97.21 77.60 L97.56 77.60 L97.91 76.68 L98.26 76.68 L98.61 76.68 L98.95 75.76 L99.30 75.76 L99.65 74.84 L100.00 96.00"
+        }
+      ],
+      "areas": 1,
+      "isolated": 0,
+      "empty": null,
+      "legend": [],
+      "yTicks": [
+        "100",
+        "50",
+        "0"
+      ],
+      "xLabels": [
+        "20:05",
+        "02:05",
+        "08:05",
+        "14:05",
+        "现在"
+      ],
+      "summaryCount": 3,
+      "resourceSummary": {
+        "left": 32,
+        "right": 358,
+        "top": 1439.2,
+        "bottom": 1495.05,
+        "width": 326,
+        "height": 55.84
+      },
+      "meta": true,
+      "billingSections": {
+        "primary": {
+          "left": 32,
+          "right": 358,
+          "top": 1081.64,
+          "bottom": 1191.42,
+          "width": 326,
+          "height": 109.78
+        },
+        "traffic": {
+          "left": 32,
+          "right": 358,
+          "top": 1203.42,
+          "bottom": 1294.61,
+          "width": 326,
+          "height": 91.19
+        },
+        "divider": {
+          "borderLeftWidth": "0px",
+          "borderTopWidth": "1px",
+          "gap": -326
+        }
+      },
+      "tabBar": {
+        "width": 326,
+        "clientWidth": 326,
+        "scrollWidth": 326,
+        "tabWidths": [
+          80,
+          80,
+          80,
+          80
+        ],
+        "tabTotal": 320
+      },
+      "runtimeFooter": {
+        "left": 32,
+        "right": 358,
+        "top": 980.64,
+        "bottom": 1005.64,
+        "width": 326,
+        "height": 25
+      },
+      "layout": {
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "innerWidth": 390,
+        "bodyScrollWidth": 390
+      },
+      "cards": {
+        "overview": {
+          "left": 16,
+          "right": 374,
+          "top": 137,
+          "bottom": 491.3,
+          "width": 358,
+          "height": 354.3
+        },
+        "latency": {
+          "left": 16,
+          "right": 374,
+          "top": 507.3,
+          "bottom": 732.73,
+          "width": 358,
+          "height": 225.44
+        },
+        "resource": {
+          "left": 16,
+          "right": 374,
+          "top": 1326.61,
+          "bottom": 1635.2,
+          "width": 358,
+          "height": 308.59
+        },
+        "runtime": {
+          "left": 16,
+          "right": 374,
+          "top": 748.73,
+          "bottom": 1021.64,
+          "width": 358,
+          "height": 272.91
+        },
+        "billing": {
+          "left": 16,
+          "right": 374,
+          "top": 1037.64,
+          "bottom": 1310.61,
+          "width": 358,
+          "height": 272.97
+        }
+      }
+    },
     "data-390-dark-cpu": {
       "present": true,
       "title": "资源趋势",
@@ -3429,7 +4670,38 @@
         "现在"
       ],
       "summaryCount": 3,
+      "resourceSummary": {
+        "left": 32,
+        "right": 358,
+        "top": 632.2,
+        "bottom": 688.05,
+        "width": 326,
+        "height": 55.84
+      },
       "meta": true,
+      "billingSections": {
+        "primary": {
+          "left": 32,
+          "right": 358,
+          "top": 274.64,
+          "bottom": 384.42,
+          "width": 326,
+          "height": 109.78
+        },
+        "traffic": {
+          "left": 32,
+          "right": 358,
+          "top": 396.42,
+          "bottom": 487.61,
+          "width": 326,
+          "height": 91.19
+        },
+        "divider": {
+          "borderLeftWidth": "0px",
+          "borderTopWidth": "1px",
+          "gap": -326
+        }
+      },
       "tabBar": {
         "width": 326,
         "clientWidth": 326,
@@ -3445,8 +4717,8 @@
       "runtimeFooter": {
         "left": 32,
         "right": 358,
-        "top": 1092.23,
-        "bottom": 1117.23,
+        "top": 173.64,
+        "bottom": 198.64,
         "width": 326,
         "height": 25
       },
@@ -3460,42 +4732,42 @@
         "overview": {
           "left": 16,
           "right": 374,
-          "top": -76,
-          "bottom": 278.3,
+          "top": -670,
+          "bottom": -315.7,
           "width": 358,
           "height": 354.3
         },
         "latency": {
           "left": 16,
           "right": 374,
-          "top": 294.3,
-          "bottom": 519.73,
+          "top": -299.7,
+          "bottom": -74.27,
           "width": 358,
           "height": 225.44
         },
         "resource": {
           "left": 16,
           "right": 374,
-          "top": 535.73,
-          "bottom": 844.33,
+          "top": 519.61,
+          "bottom": 828.2,
           "width": 358,
           "height": 308.59
         },
         "runtime": {
           "left": 16,
           "right": 374,
-          "top": 860.33,
-          "bottom": 1133.23,
+          "top": -58.27,
+          "bottom": 214.64,
           "width": 358,
           "height": 272.91
         },
         "billing": {
           "left": 16,
           "right": 374,
-          "top": 1149.23,
-          "bottom": 1287.42,
+          "top": 230.64,
+          "bottom": 503.61,
           "width": 358,
-          "height": 138.19
+          "height": 272.97
         }
       }
     },
@@ -3579,7 +4851,38 @@
         "现在"
       ],
       "summaryCount": 3,
+      "resourceSummary": {
+        "left": 32,
+        "right": 358,
+        "top": 632.2,
+        "bottom": 688.89,
+        "width": 326,
+        "height": 56.69
+      },
       "meta": true,
+      "billingSections": {
+        "primary": {
+          "left": 32,
+          "right": 358,
+          "top": 274.64,
+          "bottom": 384.42,
+          "width": 326,
+          "height": 109.78
+        },
+        "traffic": {
+          "left": 32,
+          "right": 358,
+          "top": 396.42,
+          "bottom": 487.61,
+          "width": 326,
+          "height": 91.19
+        },
+        "divider": {
+          "borderLeftWidth": "0px",
+          "borderTopWidth": "1px",
+          "gap": -326
+        }
+      },
       "tabBar": {
         "width": 326,
         "clientWidth": 326,
@@ -3595,8 +4898,8 @@
       "runtimeFooter": {
         "left": 32,
         "right": 358,
-        "top": 1092.23,
-        "bottom": 1117.23,
+        "top": 173.64,
+        "bottom": 198.64,
         "width": 326,
         "height": 25
       },
@@ -3610,42 +4913,42 @@
         "overview": {
           "left": 16,
           "right": 374,
-          "top": -76,
-          "bottom": 278.3,
+          "top": -670,
+          "bottom": -315.7,
           "width": 358,
           "height": 354.3
         },
         "latency": {
           "left": 16,
           "right": 374,
-          "top": 294.3,
-          "bottom": 519.73,
+          "top": -299.7,
+          "bottom": -74.27,
           "width": 358,
           "height": 225.44
         },
         "resource": {
           "left": 16,
           "right": 374,
-          "top": 535.73,
-          "bottom": 844.33,
+          "top": 519.61,
+          "bottom": 828.2,
           "width": 358,
           "height": 308.59
         },
         "runtime": {
           "left": 16,
           "right": 374,
-          "top": 860.33,
-          "bottom": 1133.23,
+          "top": -58.27,
+          "bottom": 214.64,
           "width": 358,
           "height": 272.91
         },
         "billing": {
           "left": 16,
           "right": 374,
-          "top": 1149.23,
-          "bottom": 1287.42,
+          "top": 230.64,
+          "bottom": 503.61,
           "width": 358,
-          "height": 138.19
+          "height": 272.97
         }
       }
     },
@@ -3729,7 +5032,38 @@
         "现在"
       ],
       "summaryCount": 3,
+      "resourceSummary": {
+        "left": 32,
+        "right": 358,
+        "top": 632.2,
+        "bottom": 688.89,
+        "width": 326,
+        "height": 56.69
+      },
       "meta": true,
+      "billingSections": {
+        "primary": {
+          "left": 32,
+          "right": 358,
+          "top": 274.64,
+          "bottom": 384.42,
+          "width": 326,
+          "height": 109.78
+        },
+        "traffic": {
+          "left": 32,
+          "right": 358,
+          "top": 396.42,
+          "bottom": 487.61,
+          "width": 326,
+          "height": 91.19
+        },
+        "divider": {
+          "borderLeftWidth": "0px",
+          "borderTopWidth": "1px",
+          "gap": -326
+        }
+      },
       "tabBar": {
         "width": 326,
         "clientWidth": 326,
@@ -3745,8 +5079,8 @@
       "runtimeFooter": {
         "left": 32,
         "right": 358,
-        "top": 1092.23,
-        "bottom": 1117.23,
+        "top": 173.64,
+        "bottom": 198.64,
         "width": 326,
         "height": 25
       },
@@ -3760,42 +5094,42 @@
         "overview": {
           "left": 16,
           "right": 374,
-          "top": -76,
-          "bottom": 278.3,
+          "top": -670,
+          "bottom": -315.7,
           "width": 358,
           "height": 354.3
         },
         "latency": {
           "left": 16,
           "right": 374,
-          "top": 294.3,
-          "bottom": 519.73,
+          "top": -299.7,
+          "bottom": -74.27,
           "width": 358,
           "height": 225.44
         },
         "resource": {
           "left": 16,
           "right": 374,
-          "top": 535.73,
-          "bottom": 844.33,
+          "top": 519.61,
+          "bottom": 828.2,
           "width": 358,
           "height": 308.59
         },
         "runtime": {
           "left": 16,
           "right": 374,
-          "top": 860.33,
-          "bottom": 1133.23,
+          "top": -58.27,
+          "bottom": 214.64,
           "width": 358,
           "height": 272.91
         },
         "billing": {
           "left": 16,
           "right": 374,
-          "top": 1149.23,
-          "bottom": 1287.42,
+          "top": 230.64,
+          "bottom": 503.61,
           "width": 358,
-          "height": 138.19
+          "height": 272.97
         }
       }
     },
@@ -3897,7 +5231,38 @@
         "现在"
       ],
       "summaryCount": 3,
+      "resourceSummary": {
+        "left": 32,
+        "right": 358,
+        "top": 632.2,
+        "bottom": 688.05,
+        "width": 326,
+        "height": 55.84
+      },
       "meta": true,
+      "billingSections": {
+        "primary": {
+          "left": 32,
+          "right": 358,
+          "top": 274.64,
+          "bottom": 384.42,
+          "width": 326,
+          "height": 109.78
+        },
+        "traffic": {
+          "left": 32,
+          "right": 358,
+          "top": 396.42,
+          "bottom": 487.61,
+          "width": 326,
+          "height": 91.19
+        },
+        "divider": {
+          "borderLeftWidth": "0px",
+          "borderTopWidth": "1px",
+          "gap": -326
+        }
+      },
       "tabBar": {
         "width": 326,
         "clientWidth": 326,
@@ -3913,8 +5278,8 @@
       "runtimeFooter": {
         "left": 32,
         "right": 358,
-        "top": 1092.23,
-        "bottom": 1117.23,
+        "top": 173.64,
+        "bottom": 198.64,
         "width": 326,
         "height": 25
       },
@@ -3928,80 +5293,80 @@
         "overview": {
           "left": 16,
           "right": 374,
-          "top": -76,
-          "bottom": 278.3,
+          "top": -670,
+          "bottom": -315.7,
           "width": 358,
           "height": 354.3
         },
         "latency": {
           "left": 16,
           "right": 374,
-          "top": 294.3,
-          "bottom": 519.73,
+          "top": -299.7,
+          "bottom": -74.27,
           "width": 358,
           "height": 225.44
         },
         "resource": {
           "left": 16,
           "right": 374,
-          "top": 535.73,
-          "bottom": 844.33,
+          "top": 519.61,
+          "bottom": 828.2,
           "width": 358,
           "height": 308.59
         },
         "runtime": {
           "left": 16,
           "right": 374,
-          "top": 860.33,
-          "bottom": 1133.23,
+          "top": -58.27,
+          "bottom": 214.64,
           "width": 358,
           "height": 272.91
         },
         "billing": {
           "left": 16,
           "right": 374,
-          "top": 1149.23,
-          "bottom": 1287.42,
+          "top": 230.64,
+          "bottom": 503.61,
           "width": 358,
-          "height": 138.19
+          "height": 272.97
         }
       }
     },
     "data-390-dark-stability": [
       {
         "tab": "cpu",
-        "resourceTop": 535.73,
+        "resourceTop": 519.61,
         "resourceHeight": 308.59,
-        "runtimeTop": 860.33,
+        "runtimeTop": -58.27,
         "runtimeHeight": 272.91,
-        "billingTop": 1149.23,
+        "billingTop": 230.64,
         "footerGap": 16
       },
       {
         "tab": "memory",
-        "resourceTop": 535.73,
+        "resourceTop": 519.61,
         "resourceHeight": 308.59,
-        "runtimeTop": 860.33,
+        "runtimeTop": -58.27,
         "runtimeHeight": 272.91,
-        "billingTop": 1149.23,
+        "billingTop": 230.64,
         "footerGap": 16
       },
       {
         "tab": "disk",
-        "resourceTop": 535.73,
+        "resourceTop": 519.61,
         "resourceHeight": 308.59,
-        "runtimeTop": 860.33,
+        "runtimeTop": -58.27,
         "runtimeHeight": 272.91,
-        "billingTop": 1149.23,
+        "billingTop": 230.64,
         "footerGap": 16
       },
       {
         "tab": "conn",
-        "resourceTop": 535.73,
+        "resourceTop": 519.61,
         "resourceHeight": 308.59,
-        "runtimeTop": 860.33,
+        "runtimeTop": -58.27,
         "runtimeHeight": 272.91,
-        "billingTop": 1149.23,
+        "billingTop": 230.64,
         "footerGap": 16
       }
     ],
@@ -4080,23 +5445,54 @@
         "现在"
       ],
       "summaryCount": 3,
+      "resourceSummary": {
+        "left": 64,
+        "right": 1376,
+        "top": 776.28,
+        "bottom": 834.13,
+        "width": 1312,
+        "height": 57.84
+      },
       "meta": true,
+      "billingSections": {
+        "primary": {
+          "left": 500,
+          "right": 1008.08,
+          "top": 495,
+          "bottom": 607.13,
+          "width": 508.08,
+          "height": 112.13
+        },
+        "traffic": {
+          "left": 1028.08,
+          "right": 1376,
+          "top": 495,
+          "bottom": 607.13,
+          "width": 347.92,
+          "height": 112.13
+        },
+        "divider": {
+          "borderLeftWidth": "1px",
+          "borderTopWidth": "0px",
+          "gap": 20
+        }
+      },
       "tabBar": {
-        "width": 876,
-        "clientWidth": 876,
-        "scrollWidth": 876,
+        "width": 1312,
+        "clientWidth": 1312,
+        "scrollWidth": 1312,
         "tabWidths": [
-          290,
-          290,
-          290
+          435.33,
+          435.34,
+          435.33
         ],
-        "tabTotal": 870
+        "tabTotal": 1306
       },
       "runtimeFooter": {
         "left": 64,
         "right": 444,
-        "top": 686.69,
-        "bottom": 711.69,
+        "top": 614.69,
+        "bottom": 639.69,
         "width": 380,
         "height": 25
       },
@@ -4110,42 +5506,42 @@
         "overview": {
           "left": 44,
           "right": 464,
-          "top": 137,
-          "bottom": 503,
+          "top": 65,
+          "bottom": 431,
           "width": 420,
           "height": 366
         },
         "latency": {
           "left": 480,
           "right": 1396,
-          "top": 137,
-          "bottom": 503,
+          "top": 65,
+          "bottom": 431,
           "width": 916,
           "height": 366
         },
         "resource": {
-          "left": 480,
+          "left": 44,
           "right": 1396,
-          "top": 519,
-          "bottom": 843.59,
-          "width": 916,
+          "top": 675.69,
+          "bottom": 1000.28,
+          "width": 1352,
           "height": 324.59
         },
         "runtime": {
           "left": 44,
           "right": 464,
-          "top": 519,
-          "bottom": 731.69,
+          "top": 447,
+          "bottom": 659.69,
           "width": 420,
           "height": 212.69
         },
         "billing": {
-          "left": 44,
+          "left": 480,
           "right": 1396,
-          "top": 859.59,
-          "bottom": 1007.78,
-          "width": 1352,
-          "height": 148.19
+          "top": 447,
+          "bottom": 627.13,
+          "width": 916,
+          "height": 180.13
         }
       }
     },
@@ -4181,23 +5577,47 @@
       "yTicks": [],
       "xLabels": [],
       "summaryCount": 0,
+      "resourceSummary": null,
       "meta": true,
+      "billingSections": {
+        "primary": {
+          "left": 500,
+          "right": 1008.08,
+          "top": 561,
+          "bottom": 673.13,
+          "width": 508.08,
+          "height": 112.13
+        },
+        "traffic": {
+          "left": 1028.08,
+          "right": 1376,
+          "top": 561,
+          "bottom": 673.13,
+          "width": 347.92,
+          "height": 112.13
+        },
+        "divider": {
+          "borderLeftWidth": "1px",
+          "borderTopWidth": "0px",
+          "gap": 20
+        }
+      },
       "tabBar": {
-        "width": 876,
-        "clientWidth": 876,
-        "scrollWidth": 876,
+        "width": 1312,
+        "clientWidth": 1312,
+        "scrollWidth": 1312,
         "tabWidths": [
-          290,
-          290,
-          290
+          435.33,
+          435.34,
+          435.33
         ],
-        "tabTotal": 870
+        "tabTotal": 1306
       },
       "runtimeFooter": {
         "left": 64,
         "right": 444,
-        "top": 686.69,
-        "bottom": 711.69,
+        "top": 680.69,
+        "bottom": 705.69,
         "width": 380,
         "height": 25
       },
@@ -4211,42 +5631,42 @@
         "overview": {
           "left": 44,
           "right": 464,
-          "top": 137,
-          "bottom": 503,
+          "top": 131,
+          "bottom": 497,
           "width": 420,
           "height": 366
         },
         "latency": {
           "left": 480,
           "right": 1396,
-          "top": 137,
-          "bottom": 503,
+          "top": 131,
+          "bottom": 497,
           "width": 916,
           "height": 366
         },
         "resource": {
-          "left": 480,
+          "left": 44,
           "right": 1396,
-          "top": 519,
-          "bottom": 761.59,
-          "width": 916,
+          "top": 741.69,
+          "bottom": 984.28,
+          "width": 1352,
           "height": 242.59
         },
         "runtime": {
           "left": 44,
           "right": 464,
-          "top": 519,
-          "bottom": 731.69,
+          "top": 513,
+          "bottom": 725.69,
           "width": 420,
           "height": 212.69
         },
         "billing": {
-          "left": 44,
+          "left": 480,
           "right": 1396,
-          "top": 777.59,
-          "bottom": 925.78,
-          "width": 1352,
-          "height": 148.19
+          "top": 513,
+          "bottom": 693.13,
+          "width": 916,
+          "height": 180.13
         }
       }
     },
@@ -4325,23 +5745,54 @@
         "现在"
       ],
       "summaryCount": 3,
+      "resourceSummary": {
+        "left": 64,
+        "right": 1376,
+        "top": 842.28,
+        "bottom": 900.97,
+        "width": 1312,
+        "height": 58.69
+      },
       "meta": true,
+      "billingSections": {
+        "primary": {
+          "left": 500,
+          "right": 1008.08,
+          "top": 561,
+          "bottom": 673.13,
+          "width": 508.08,
+          "height": 112.13
+        },
+        "traffic": {
+          "left": 1028.08,
+          "right": 1376,
+          "top": 561,
+          "bottom": 673.13,
+          "width": 347.92,
+          "height": 112.13
+        },
+        "divider": {
+          "borderLeftWidth": "1px",
+          "borderTopWidth": "0px",
+          "gap": 20
+        }
+      },
       "tabBar": {
-        "width": 876,
-        "clientWidth": 876,
-        "scrollWidth": 876,
+        "width": 1312,
+        "clientWidth": 1312,
+        "scrollWidth": 1312,
         "tabWidths": [
-          290,
-          290,
-          290
+          435.33,
+          435.34,
+          435.33
         ],
-        "tabTotal": 870
+        "tabTotal": 1306
       },
       "runtimeFooter": {
         "left": 64,
         "right": 444,
-        "top": 686.69,
-        "bottom": 711.69,
+        "top": 680.69,
+        "bottom": 705.69,
         "width": 380,
         "height": 25
       },
@@ -4355,42 +5806,42 @@
         "overview": {
           "left": 44,
           "right": 464,
-          "top": 137,
-          "bottom": 503,
+          "top": 131,
+          "bottom": 497,
           "width": 420,
           "height": 366
         },
         "latency": {
           "left": 480,
           "right": 1396,
-          "top": 137,
-          "bottom": 503,
+          "top": 131,
+          "bottom": 497,
           "width": 916,
           "height": 366
         },
         "resource": {
-          "left": 480,
+          "left": 44,
           "right": 1396,
-          "top": 519,
-          "bottom": 843.59,
-          "width": 916,
+          "top": 741.69,
+          "bottom": 1066.28,
+          "width": 1352,
           "height": 324.59
         },
         "runtime": {
           "left": 44,
           "right": 464,
-          "top": 519,
-          "bottom": 731.69,
+          "top": 513,
+          "bottom": 725.69,
           "width": 420,
           "height": 212.69
         },
         "billing": {
-          "left": 44,
+          "left": 480,
           "right": 1396,
-          "top": 859.59,
-          "bottom": 1007.78,
-          "width": 1352,
-          "height": 148.19
+          "top": 513,
+          "bottom": 693.13,
+          "width": 916,
+          "height": 180.13
         }
       }
     },
@@ -4469,7 +5920,38 @@
         "现在"
       ],
       "summaryCount": 3,
+      "resourceSummary": {
+        "left": 32,
+        "right": 358,
+        "top": 632.2,
+        "bottom": 688.05,
+        "width": 326,
+        "height": 55.84
+      },
       "meta": true,
+      "billingSections": {
+        "primary": {
+          "left": 32,
+          "right": 358,
+          "top": 274.64,
+          "bottom": 384.42,
+          "width": 326,
+          "height": 109.78
+        },
+        "traffic": {
+          "left": 32,
+          "right": 358,
+          "top": 396.42,
+          "bottom": 487.61,
+          "width": 326,
+          "height": 91.19
+        },
+        "divider": {
+          "borderLeftWidth": "0px",
+          "borderTopWidth": "1px",
+          "gap": -326
+        }
+      },
       "tabBar": {
         "width": 326,
         "clientWidth": 326,
@@ -4484,8 +5966,8 @@
       "runtimeFooter": {
         "left": 32,
         "right": 358,
-        "top": 1092.23,
-        "bottom": 1117.23,
+        "top": 173.64,
+        "bottom": 198.64,
         "width": 326,
         "height": 25
       },
@@ -4499,42 +5981,42 @@
         "overview": {
           "left": 16,
           "right": 374,
-          "top": -76,
-          "bottom": 278.3,
+          "top": -670,
+          "bottom": -315.7,
           "width": 358,
           "height": 354.3
         },
         "latency": {
           "left": 16,
           "right": 374,
-          "top": 294.3,
-          "bottom": 519.73,
+          "top": -299.7,
+          "bottom": -74.27,
           "width": 358,
           "height": 225.44
         },
         "resource": {
           "left": 16,
           "right": 374,
-          "top": 535.73,
-          "bottom": 844.33,
+          "top": 519.61,
+          "bottom": 828.2,
           "width": 358,
           "height": 308.59
         },
         "runtime": {
           "left": 16,
           "right": 374,
-          "top": 860.33,
-          "bottom": 1133.23,
+          "top": -58.27,
+          "bottom": 214.64,
           "width": 358,
           "height": 272.91
         },
         "billing": {
           "left": 16,
           "right": 374,
-          "top": 1149.23,
-          "bottom": 1287.42,
+          "top": 230.64,
+          "bottom": 503.61,
           "width": 358,
-          "height": 138.19
+          "height": 272.97
         }
       }
     },
@@ -4570,7 +6052,31 @@
       "yTicks": [],
       "xLabels": [],
       "summaryCount": 0,
+      "resourceSummary": null,
       "meta": true,
+      "billingSections": {
+        "primary": {
+          "left": 32,
+          "right": 358,
+          "top": 356.64,
+          "bottom": 466.42,
+          "width": 326,
+          "height": 109.78
+        },
+        "traffic": {
+          "left": 32,
+          "right": 358,
+          "top": 478.42,
+          "bottom": 569.61,
+          "width": 326,
+          "height": 91.19
+        },
+        "divider": {
+          "borderLeftWidth": "0px",
+          "borderTopWidth": "1px",
+          "gap": -326
+        }
+      },
       "tabBar": {
         "width": 326,
         "clientWidth": 326,
@@ -4585,8 +6091,8 @@
       "runtimeFooter": {
         "left": 32,
         "right": 358,
-        "top": 1010.23,
-        "bottom": 1035.23,
+        "top": 255.64,
+        "bottom": 280.64,
         "width": 326,
         "height": 25
       },
@@ -4600,42 +6106,42 @@
         "overview": {
           "left": 16,
           "right": 374,
-          "top": -76,
-          "bottom": 278.3,
+          "top": -588,
+          "bottom": -233.7,
           "width": 358,
           "height": 354.3
         },
         "latency": {
           "left": 16,
           "right": 374,
-          "top": 294.3,
-          "bottom": 519.73,
+          "top": -217.7,
+          "bottom": 7.73,
           "width": 358,
           "height": 225.44
         },
         "resource": {
           "left": 16,
           "right": 374,
-          "top": 535.73,
-          "bottom": 762.33,
+          "top": 601.61,
+          "bottom": 828.2,
           "width": 358,
           "height": 226.59
         },
         "runtime": {
           "left": 16,
           "right": 374,
-          "top": 778.33,
-          "bottom": 1051.23,
+          "top": 23.73,
+          "bottom": 296.64,
           "width": 358,
           "height": 272.91
         },
         "billing": {
           "left": 16,
           "right": 374,
-          "top": 1067.23,
-          "bottom": 1205.42,
+          "top": 312.64,
+          "bottom": 585.61,
           "width": 358,
-          "height": 138.19
+          "height": 272.97
         }
       }
     },
@@ -4714,7 +6220,38 @@
         "现在"
       ],
       "summaryCount": 3,
+      "resourceSummary": {
+        "left": 32,
+        "right": 358,
+        "top": 714.2,
+        "bottom": 770.89,
+        "width": 326,
+        "height": 56.69
+      },
       "meta": true,
+      "billingSections": {
+        "primary": {
+          "left": 32,
+          "right": 358,
+          "top": 356.64,
+          "bottom": 466.42,
+          "width": 326,
+          "height": 109.78
+        },
+        "traffic": {
+          "left": 32,
+          "right": 358,
+          "top": 478.42,
+          "bottom": 569.61,
+          "width": 326,
+          "height": 91.19
+        },
+        "divider": {
+          "borderLeftWidth": "0px",
+          "borderTopWidth": "1px",
+          "gap": -326
+        }
+      },
       "tabBar": {
         "width": 326,
         "clientWidth": 326,
@@ -4729,8 +6266,8 @@
       "runtimeFooter": {
         "left": 32,
         "right": 358,
-        "top": 1092.23,
-        "bottom": 1117.23,
+        "top": 255.64,
+        "bottom": 280.64,
         "width": 326,
         "height": 25
       },
@@ -4744,42 +6281,42 @@
         "overview": {
           "left": 16,
           "right": 374,
-          "top": -76,
-          "bottom": 278.3,
+          "top": -588,
+          "bottom": -233.7,
           "width": 358,
           "height": 354.3
         },
         "latency": {
           "left": 16,
           "right": 374,
-          "top": 294.3,
-          "bottom": 519.73,
+          "top": -217.7,
+          "bottom": 7.73,
           "width": 358,
           "height": 225.44
         },
         "resource": {
           "left": 16,
           "right": 374,
-          "top": 535.73,
-          "bottom": 844.33,
+          "top": 601.61,
+          "bottom": 910.2,
           "width": 358,
           "height": 308.59
         },
         "runtime": {
           "left": 16,
           "right": 374,
-          "top": 860.33,
-          "bottom": 1133.23,
+          "top": 23.73,
+          "bottom": 296.64,
           "width": 358,
           "height": 272.91
         },
         "billing": {
           "left": 16,
           "right": 374,
-          "top": 1149.23,
-          "bottom": 1287.42,
+          "top": 312.64,
+          "bottom": 585.61,
           "width": 358,
-          "height": 138.19
+          "height": 272.97
         }
       }
     },
@@ -4815,17 +6352,41 @@
       "yTicks": [],
       "xLabels": [],
       "summaryCount": 0,
+      "resourceSummary": null,
       "meta": true,
+      "billingSections": {
+        "primary": {
+          "left": 500,
+          "right": 1008.08,
+          "top": 567,
+          "bottom": 679.13,
+          "width": 508.08,
+          "height": 112.13
+        },
+        "traffic": {
+          "left": 1028.08,
+          "right": 1376,
+          "top": 567,
+          "bottom": 679.13,
+          "width": 347.92,
+          "height": 112.13
+        },
+        "divider": {
+          "borderLeftWidth": "1px",
+          "borderTopWidth": "0px",
+          "gap": 20
+        }
+      },
       "tabBar": {
-        "width": 876,
-        "clientWidth": 876,
-        "scrollWidth": 876,
+        "width": 1312,
+        "clientWidth": 1312,
+        "scrollWidth": 1312,
         "tabWidths": [
-          290,
-          290,
-          290
+          435.33,
+          435.34,
+          435.33
         ],
-        "tabTotal": 870
+        "tabTotal": 1306
       },
       "runtimeFooter": {
         "left": 64,
@@ -4859,11 +6420,11 @@
           "height": 366
         },
         "resource": {
-          "left": 480,
+          "left": 44,
           "right": 1396,
-          "top": 519,
-          "bottom": 761.59,
-          "width": 916,
+          "top": 747.69,
+          "bottom": 990.28,
+          "width": 1352,
           "height": 242.59
         },
         "runtime": {
@@ -4875,12 +6436,12 @@
           "height": 212.69
         },
         "billing": {
-          "left": 44,
+          "left": 480,
           "right": 1396,
-          "top": 777.59,
-          "bottom": 925.78,
-          "width": 1352,
-          "height": 148.19
+          "top": 519,
+          "bottom": 699.13,
+          "width": 916,
+          "height": 180.13
         }
       }
     },
@@ -4916,7 +6477,31 @@
       "yTicks": [],
       "xLabels": [],
       "summaryCount": 0,
+      "resourceSummary": null,
       "meta": true,
+      "billingSections": {
+        "primary": {
+          "left": 32,
+          "right": 358,
+          "top": 356.64,
+          "bottom": 466.42,
+          "width": 326,
+          "height": 109.78
+        },
+        "traffic": {
+          "left": 32,
+          "right": 358,
+          "top": 478.42,
+          "bottom": 569.61,
+          "width": 326,
+          "height": 91.19
+        },
+        "divider": {
+          "borderLeftWidth": "0px",
+          "borderTopWidth": "1px",
+          "gap": -326
+        }
+      },
       "tabBar": {
         "width": 326,
         "clientWidth": 326,
@@ -4931,8 +6516,8 @@
       "runtimeFooter": {
         "left": 32,
         "right": 358,
-        "top": 1092.23,
-        "bottom": 1117.23,
+        "top": 255.64,
+        "bottom": 280.64,
         "width": 326,
         "height": 25
       },
@@ -4946,42 +6531,42 @@
         "overview": {
           "left": 16,
           "right": 374,
-          "top": 6,
-          "bottom": 360.3,
+          "top": -588,
+          "bottom": -233.7,
           "width": 358,
           "height": 354.3
         },
         "latency": {
           "left": 16,
           "right": 374,
-          "top": 376.3,
-          "bottom": 601.73,
+          "top": -217.7,
+          "bottom": 7.73,
           "width": 358,
           "height": 225.44
         },
         "resource": {
           "left": 16,
           "right": 374,
-          "top": 617.73,
-          "bottom": 844.33,
+          "top": 601.61,
+          "bottom": 828.2,
           "width": 358,
           "height": 226.59
         },
         "runtime": {
           "left": 16,
           "right": 374,
-          "top": 860.33,
-          "bottom": 1133.23,
+          "top": 23.73,
+          "bottom": 296.64,
           "width": 358,
           "height": 272.91
         },
         "billing": {
           "left": 16,
           "right": 374,
-          "top": 1149.23,
-          "bottom": 1287.42,
+          "top": 312.64,
+          "bottom": 585.61,
           "width": 358,
-          "height": 138.19
+          "height": 272.97
         }
       }
     },
@@ -5001,7 +6586,31 @@
       "yTicks": [],
       "xLabels": [],
       "summaryCount": 0,
+      "resourceSummary": null,
       "meta": true,
+      "billingSections": {
+        "primary": {
+          "left": 500,
+          "right": 1008.08,
+          "top": 567,
+          "bottom": 711.69,
+          "width": 508.08,
+          "height": 144.69
+        },
+        "traffic": {
+          "left": 1028.08,
+          "right": 1376,
+          "top": 567,
+          "bottom": 711.69,
+          "width": 347.92,
+          "height": 144.69
+        },
+        "divider": {
+          "borderLeftWidth": "1px",
+          "borderTopWidth": "0px",
+          "gap": 20
+        }
+      },
       "tabBar": null,
       "runtimeFooter": {
         "left": 64,
@@ -5053,7 +6662,7 @@
         }
       }
     },
-    "none-none-390-dark": {
+    "none-none-1440-dark": {
       "present": false,
       "title": null,
       "range": null,
@@ -5069,7 +6678,123 @@
       "yTicks": [],
       "xLabels": [],
       "summaryCount": 0,
+      "resourceSummary": null,
       "meta": true,
+      "billingSections": {
+        "primary": {
+          "left": 500,
+          "right": 1008.08,
+          "top": 567,
+          "bottom": 711.69,
+          "width": 508.08,
+          "height": 144.69
+        },
+        "traffic": {
+          "left": 1028.08,
+          "right": 1376,
+          "top": 567,
+          "bottom": 711.69,
+          "width": 347.92,
+          "height": 144.69
+        },
+        "divider": {
+          "borderLeftWidth": "1px",
+          "borderTopWidth": "0px",
+          "gap": 20
+        }
+      },
+      "tabBar": null,
+      "runtimeFooter": {
+        "left": 64,
+        "right": 444,
+        "top": 686.69,
+        "bottom": 711.69,
+        "width": 380,
+        "height": 25
+      },
+      "layout": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "innerWidth": 1440,
+        "bodyScrollWidth": 1440
+      },
+      "cards": {
+        "overview": {
+          "left": 44,
+          "right": 464,
+          "top": 137,
+          "bottom": 503,
+          "width": 420,
+          "height": 366
+        },
+        "latency": {
+          "left": 480,
+          "right": 1396,
+          "top": 137,
+          "bottom": 503,
+          "width": 916,
+          "height": 366
+        },
+        "resource": null,
+        "runtime": {
+          "left": 44,
+          "right": 464,
+          "top": 519,
+          "bottom": 731.69,
+          "width": 420,
+          "height": 212.69
+        },
+        "billing": {
+          "left": 480,
+          "right": 1396,
+          "top": 519,
+          "bottom": 731.69,
+          "width": 916,
+          "height": 212.69
+        }
+      }
+    },
+    "none-none-390-light": {
+      "present": false,
+      "title": null,
+      "range": null,
+      "tabs": [],
+      "activeTab": null,
+      "stats": {},
+      "plot": null,
+      "lines": [],
+      "areas": 0,
+      "isolated": 0,
+      "empty": null,
+      "legend": [],
+      "yTicks": [],
+      "xLabels": [],
+      "summaryCount": 0,
+      "resourceSummary": null,
+      "meta": true,
+      "billingSections": {
+        "primary": {
+          "left": 32,
+          "right": 358,
+          "top": 1081.64,
+          "bottom": 1191.42,
+          "width": 326,
+          "height": 109.78
+        },
+        "traffic": {
+          "left": 32,
+          "right": 358,
+          "top": 1203.42,
+          "bottom": 1294.61,
+          "width": 326,
+          "height": 91.19
+        },
+        "divider": {
+          "borderLeftWidth": "0px",
+          "borderTopWidth": "1px",
+          "gap": -326
+        }
+      },
       "tabBar": null,
       "runtimeFooter": {
         "left": 32,
@@ -5115,9 +6840,101 @@
           "left": 16,
           "right": 374,
           "top": 1037.64,
-          "bottom": 1175.83,
+          "bottom": 1310.61,
           "width": 358,
-          "height": 138.19
+          "height": 272.97
+        }
+      }
+    },
+    "none-none-390-dark": {
+      "present": false,
+      "title": null,
+      "range": null,
+      "tabs": [],
+      "activeTab": null,
+      "stats": {},
+      "plot": null,
+      "lines": [],
+      "areas": 0,
+      "isolated": 0,
+      "empty": null,
+      "legend": [],
+      "yTicks": [],
+      "xLabels": [],
+      "summaryCount": 0,
+      "resourceSummary": null,
+      "meta": true,
+      "billingSections": {
+        "primary": {
+          "left": 32,
+          "right": 358,
+          "top": 1081.64,
+          "bottom": 1191.42,
+          "width": 326,
+          "height": 109.78
+        },
+        "traffic": {
+          "left": 32,
+          "right": 358,
+          "top": 1203.42,
+          "bottom": 1294.61,
+          "width": 326,
+          "height": 91.19
+        },
+        "divider": {
+          "borderLeftWidth": "0px",
+          "borderTopWidth": "1px",
+          "gap": -326
+        }
+      },
+      "tabBar": null,
+      "runtimeFooter": {
+        "left": 32,
+        "right": 358,
+        "top": 980.64,
+        "bottom": 1005.64,
+        "width": 326,
+        "height": 25
+      },
+      "layout": {
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "innerWidth": 390,
+        "bodyScrollWidth": 390
+      },
+      "cards": {
+        "overview": {
+          "left": 16,
+          "right": 374,
+          "top": 137,
+          "bottom": 491.3,
+          "width": 358,
+          "height": 354.3
+        },
+        "latency": {
+          "left": 16,
+          "right": 374,
+          "top": 507.3,
+          "bottom": 732.73,
+          "width": 358,
+          "height": 225.44
+        },
+        "resource": null,
+        "runtime": {
+          "left": 16,
+          "right": 374,
+          "top": 748.73,
+          "bottom": 1021.64,
+          "width": 358,
+          "height": 272.91
+        },
+        "billing": {
+          "left": 16,
+          "right": 374,
+          "top": 1037.64,
+          "bottom": 1310.61,
+          "width": 358,
+          "height": 272.97
         }
       }
     },
@@ -5219,7 +7036,38 @@
         "Now"
       ],
       "summaryCount": 3,
+      "resourceSummary": {
+        "left": 32,
+        "right": 358,
+        "top": 632.2,
+        "bottom": 688.05,
+        "width": 326,
+        "height": 55.84
+      },
       "meta": true,
+      "billingSections": {
+        "primary": {
+          "left": 32,
+          "right": 358,
+          "top": 274.64,
+          "bottom": 384.42,
+          "width": 326,
+          "height": 109.78
+        },
+        "traffic": {
+          "left": 32,
+          "right": 358,
+          "top": 396.42,
+          "bottom": 487.61,
+          "width": 326,
+          "height": 91.19
+        },
+        "divider": {
+          "borderLeftWidth": "0px",
+          "borderTopWidth": "1px",
+          "gap": -326
+        }
+      },
       "tabBar": {
         "width": 326,
         "clientWidth": 326,
@@ -5235,8 +7083,8 @@
       "runtimeFooter": {
         "left": 32,
         "right": 358,
-        "top": 1092.23,
-        "bottom": 1117.23,
+        "top": 173.64,
+        "bottom": 198.64,
         "width": 326,
         "height": 25
       },
@@ -5250,42 +7098,42 @@
         "overview": {
           "left": 16,
           "right": 374,
-          "top": -76,
-          "bottom": 278.3,
+          "top": -670,
+          "bottom": -315.7,
           "width": 358,
           "height": 354.3
         },
         "latency": {
           "left": 16,
           "right": 374,
-          "top": 294.3,
-          "bottom": 519.73,
+          "top": -299.7,
+          "bottom": -74.27,
           "width": 358,
           "height": 225.44
         },
         "resource": {
           "left": 16,
           "right": 374,
-          "top": 535.73,
-          "bottom": 844.33,
+          "top": 519.61,
+          "bottom": 828.2,
           "width": 358,
           "height": 308.59
         },
         "runtime": {
           "left": 16,
           "right": 374,
-          "top": 860.33,
-          "bottom": 1133.23,
+          "top": -58.27,
+          "bottom": 214.64,
           "width": 358,
           "height": 272.91
         },
         "billing": {
           "left": 16,
           "right": 374,
-          "top": 1149.23,
-          "bottom": 1287.42,
+          "top": 230.64,
+          "bottom": 503.61,
           "width": 358,
-          "height": 138.19
+          "height": 272.97
         }
       }
     },
@@ -5380,24 +7228,55 @@
         "现在"
       ],
       "summaryCount": 3,
+      "resourceSummary": {
+        "left": 64,
+        "right": 1376,
+        "top": 776.28,
+        "bottom": 833.13,
+        "width": 1312,
+        "height": 56.84
+      },
       "meta": true,
+      "billingSections": {
+        "primary": {
+          "left": 500,
+          "right": 1008.08,
+          "top": 495,
+          "bottom": 607.13,
+          "width": 508.08,
+          "height": 112.13
+        },
+        "traffic": {
+          "left": 1028.08,
+          "right": 1376,
+          "top": 495,
+          "bottom": 607.13,
+          "width": 347.92,
+          "height": 112.13
+        },
+        "divider": {
+          "borderLeftWidth": "1px",
+          "borderTopWidth": "0px",
+          "gap": 20
+        }
+      },
       "tabBar": {
-        "width": 876,
-        "clientWidth": 876,
-        "scrollWidth": 876,
+        "width": 1312,
+        "clientWidth": 1312,
+        "scrollWidth": 1312,
         "tabWidths": [
-          217.5,
-          217.5,
-          217.5,
-          217.5
+          326.5,
+          326.5,
+          326.5,
+          326.5
         ],
-        "tabTotal": 870
+        "tabTotal": 1306
       },
       "runtimeFooter": {
         "left": 64,
         "right": 444,
-        "top": 686.69,
-        "bottom": 711.69,
+        "top": 614.69,
+        "bottom": 639.69,
         "width": 380,
         "height": 25
       },
@@ -5411,42 +7290,42 @@
         "overview": {
           "left": 44,
           "right": 464,
-          "top": 137,
-          "bottom": 503,
+          "top": 65,
+          "bottom": 431,
           "width": 420,
           "height": 366
         },
         "latency": {
           "left": 480,
           "right": 1396,
-          "top": 137,
-          "bottom": 503,
+          "top": 65,
+          "bottom": 431,
           "width": 916,
           "height": 366
         },
         "resource": {
-          "left": 480,
+          "left": 44,
           "right": 1396,
-          "top": 519,
-          "bottom": 843.59,
-          "width": 916,
+          "top": 675.69,
+          "bottom": 1000.28,
+          "width": 1352,
           "height": 324.59
         },
         "runtime": {
           "left": 44,
           "right": 464,
-          "top": 519,
-          "bottom": 731.69,
+          "top": 447,
+          "bottom": 659.69,
           "width": 420,
           "height": 212.69
         },
         "billing": {
-          "left": 44,
+          "left": 480,
           "right": 1396,
-          "top": 859.59,
-          "bottom": 1007.78,
-          "width": 1352,
-          "height": 148.19
+          "top": 447,
+          "bottom": 627.13,
+          "width": 916,
+          "height": 180.13
         }
       }
     },
@@ -5541,7 +7420,38 @@
         "现在"
       ],
       "summaryCount": 3,
+      "resourceSummary": {
+        "left": 32,
+        "right": 358,
+        "top": 632.2,
+        "bottom": 687.05,
+        "width": 326,
+        "height": 54.84
+      },
       "meta": true,
+      "billingSections": {
+        "primary": {
+          "left": 32,
+          "right": 358,
+          "top": 274.64,
+          "bottom": 384.42,
+          "width": 326,
+          "height": 109.78
+        },
+        "traffic": {
+          "left": 32,
+          "right": 358,
+          "top": 396.42,
+          "bottom": 487.61,
+          "width": 326,
+          "height": 91.19
+        },
+        "divider": {
+          "borderLeftWidth": "0px",
+          "borderTopWidth": "1px",
+          "gap": -326
+        }
+      },
       "tabBar": {
         "width": 326,
         "clientWidth": 326,
@@ -5557,8 +7467,8 @@
       "runtimeFooter": {
         "left": 32,
         "right": 358,
-        "top": 1092.23,
-        "bottom": 1117.23,
+        "top": 173.64,
+        "bottom": 198.64,
         "width": 326,
         "height": 25
       },
@@ -5572,42 +7482,42 @@
         "overview": {
           "left": 16,
           "right": 374,
-          "top": -76,
-          "bottom": 278.3,
+          "top": -670,
+          "bottom": -315.7,
           "width": 358,
           "height": 354.3
         },
         "latency": {
           "left": 16,
           "right": 374,
-          "top": 294.3,
-          "bottom": 519.73,
+          "top": -299.7,
+          "bottom": -74.27,
           "width": 358,
           "height": 225.44
         },
         "resource": {
           "left": 16,
           "right": 374,
-          "top": 535.73,
-          "bottom": 844.33,
+          "top": 519.61,
+          "bottom": 828.2,
           "width": 358,
           "height": 308.59
         },
         "runtime": {
           "left": 16,
           "right": 374,
-          "top": 860.33,
-          "bottom": 1133.23,
+          "top": -58.27,
+          "bottom": 214.64,
           "width": 358,
           "height": 272.91
         },
         "billing": {
           "left": 16,
           "right": 374,
-          "top": 1149.23,
-          "bottom": 1287.42,
+          "top": 230.64,
+          "bottom": 503.61,
           "width": 358,
-          "height": 138.19
+          "height": 272.97
         }
       }
     },
@@ -5709,24 +7619,55 @@
         "现在"
       ],
       "summaryCount": 3,
+      "resourceSummary": {
+        "left": 64,
+        "right": 1376,
+        "top": 776.28,
+        "bottom": 834.13,
+        "width": 1312,
+        "height": 57.84
+      },
       "meta": true,
+      "billingSections": {
+        "primary": {
+          "left": 500,
+          "right": 1008.08,
+          "top": 495,
+          "bottom": 607.13,
+          "width": 508.08,
+          "height": 112.13
+        },
+        "traffic": {
+          "left": 1028.08,
+          "right": 1376,
+          "top": 495,
+          "bottom": 607.13,
+          "width": 347.92,
+          "height": 112.13
+        },
+        "divider": {
+          "borderLeftWidth": "1px",
+          "borderTopWidth": "0px",
+          "gap": 20
+        }
+      },
       "tabBar": {
-        "width": 876,
-        "clientWidth": 876,
-        "scrollWidth": 876,
+        "width": 1312,
+        "clientWidth": 1312,
+        "scrollWidth": 1312,
         "tabWidths": [
-          217.5,
-          217.5,
-          217.5,
-          217.5
+          326.5,
+          326.5,
+          326.5,
+          326.5
         ],
-        "tabTotal": 870
+        "tabTotal": 1306
       },
       "runtimeFooter": {
         "left": 64,
         "right": 444,
-        "top": 686.69,
-        "bottom": 711.69,
+        "top": 614.69,
+        "bottom": 639.69,
         "width": 380,
         "height": 25
       },
@@ -5740,42 +7681,42 @@
         "overview": {
           "left": 44,
           "right": 464,
-          "top": 137,
-          "bottom": 503,
+          "top": 65,
+          "bottom": 431,
           "width": 420,
           "height": 366
         },
         "latency": {
           "left": 480,
           "right": 1396,
-          "top": 137,
-          "bottom": 503,
+          "top": 65,
+          "bottom": 431,
           "width": 916,
           "height": 366
         },
         "resource": {
-          "left": 480,
+          "left": 44,
           "right": 1396,
-          "top": 519,
-          "bottom": 843.59,
-          "width": 916,
+          "top": 675.69,
+          "bottom": 1000.28,
+          "width": 1352,
           "height": 324.59
         },
         "runtime": {
           "left": 44,
           "right": 464,
-          "top": 519,
-          "bottom": 731.69,
+          "top": 447,
+          "bottom": 659.69,
           "width": 420,
           "height": 212.69
         },
         "billing": {
-          "left": 44,
+          "left": 480,
           "right": 1396,
-          "top": 859.59,
-          "bottom": 1007.78,
-          "width": 1352,
-          "height": 148.19
+          "top": 447,
+          "bottom": 627.13,
+          "width": 916,
+          "height": 180.13
         }
       }
     },
@@ -5877,7 +7818,38 @@
         "现在"
       ],
       "summaryCount": 3,
+      "resourceSummary": {
+        "left": 32,
+        "right": 358,
+        "top": 632.2,
+        "bottom": 688.05,
+        "width": 326,
+        "height": 55.84
+      },
       "meta": true,
+      "billingSections": {
+        "primary": {
+          "left": 32,
+          "right": 358,
+          "top": 274.64,
+          "bottom": 384.42,
+          "width": 326,
+          "height": 109.78
+        },
+        "traffic": {
+          "left": 32,
+          "right": 358,
+          "top": 396.42,
+          "bottom": 487.61,
+          "width": 326,
+          "height": 91.19
+        },
+        "divider": {
+          "borderLeftWidth": "0px",
+          "borderTopWidth": "1px",
+          "gap": -326
+        }
+      },
       "tabBar": {
         "width": 326,
         "clientWidth": 326,
@@ -5893,8 +7865,8 @@
       "runtimeFooter": {
         "left": 32,
         "right": 358,
-        "top": 1092.23,
-        "bottom": 1117.23,
+        "top": 173.64,
+        "bottom": 198.64,
         "width": 326,
         "height": 25
       },
@@ -5908,51 +7880,51 @@
         "overview": {
           "left": 16,
           "right": 374,
-          "top": -76,
-          "bottom": 278.3,
+          "top": -670,
+          "bottom": -315.7,
           "width": 358,
           "height": 354.3
         },
         "latency": {
           "left": 16,
           "right": 374,
-          "top": 294.3,
-          "bottom": 519.73,
+          "top": -299.7,
+          "bottom": -74.27,
           "width": 358,
           "height": 225.44
         },
         "resource": {
           "left": 16,
           "right": 374,
-          "top": 535.73,
-          "bottom": 844.33,
+          "top": 519.61,
+          "bottom": 828.2,
           "width": 358,
           "height": 308.59
         },
         "runtime": {
           "left": 16,
           "right": 374,
-          "top": 860.33,
-          "bottom": 1133.23,
+          "top": -58.27,
+          "bottom": 214.64,
           "width": 358,
           "height": 272.91
         },
         "billing": {
           "left": 16,
           "right": 374,
-          "top": 1149.23,
-          "bottom": 1287.42,
+          "top": 230.64,
+          "bottom": 503.61,
           "width": 358,
-          "height": 138.19
+          "height": 272.97
         }
       }
     }
   },
   "errors": [],
   "summary": {
-    "total": 218,
-    "passed": 218,
+    "total": 245,
+    "passed": 245,
     "failed": 0,
-    "shots": 57
+    "shots": 59
   }
 }

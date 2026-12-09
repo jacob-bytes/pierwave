@@ -14,9 +14,12 @@
 // - 切 tab 时资源卡 top / height、运行环境、费用 y 不变；footer 无大空洞；
 // - 390 Tab 条铺满卡片宽度（中英双语）；计数轴整数；连接 process-only；
 // - 全 null 空态隐藏三枚 summary 占位；
-// - metrics_24h 为 null 时整张卡不渲染，页面保持原样（旧两栏布局不回退）；
-// - 1440 / 390、亮 / 暗无横向溢出，390 卡片顺序
-//   可用率 → 延迟趋势 → 资源趋势 → 运行环境 → 费用。
+// - 1440：延迟趋势（右栏 row 1）→ 费用与流量（右栏 row 2，宽度同延迟约 916px，
+//   58/42 两栏 + 分隔线），资源趋势整行（≈1352px）铺在两栏下方；
+// - 390：可用率 → 延迟趋势 → 运行环境 → 费用与流量 → 资源趋势（资源始终最后；
+//   运行环境在费用前是上一轮验收的原布局，本次保持不动）；
+// - metrics_24h 为 null 时整张卡不渲染，费用卡回到右栏 row 2，布局与旧版一致；
+// - 1440 / 390、亮 / 暗无横向溢出，费用卡首屏可见。
 //
 // 截图落在 `web/screenshots/public-status-metrics/`，断言报告在 report.json。
 import assert from "node:assert/strict";
@@ -238,6 +241,14 @@ function buildServer() {
     outage_minutes_24h: 7,
     first_seen_at: NOW - 90 * 86_400,
     inbound_count: 3,
+    // 费用与流量卡的两栏布局（58/42 + 分隔线）需要在 916px 的右栏里验收，
+    // 因此这里给出一套完整的计费字段；值不改动卡片自身的任何文案逻辑。
+    paid_until: "2027-01-15",
+    price_cents: 26800,
+    currency: "CNY",
+    billing_cycle: "monthly",
+    billing_cycle_unit: "month",
+    billing_cycle_count: 1,
     group_name: "测试分组",
     buckets_7d_6h: [],
     buckets_7d: [],
@@ -550,11 +561,18 @@ function check(name, condition, detail) {
 
 async function shot(page, name) {
   const file = `${name}.png`;
+  // 整页截图前回到顶部：sticky 页头不会在长图中间再出现一次（390 尤其明显），
+  // 也保证「费用卡首屏可见」这类验收图与真实首屏一致；截图后恢复原滚动位置，
+  // 避免下一次 click / 测量因为滚动位置变化而误报「切 tab 重排」。
+  const scrollY = await page.evaluate(() => window.scrollY);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(80);
   await page.screenshot({
     path: resolve(OUT, file),
     animations: "disabled",
     fullPage: true,
   });
+  await page.evaluate((y) => window.scrollTo(0, y), scrollY);
   report.shots.push({ name, file, fullPage: true });
 }
 
@@ -1025,6 +1043,12 @@ async function measureDetail(page) {
     const tabWidths = [
       ...(tabList?.querySelectorAll('[data-slot="tabs-trigger"]') ?? []),
     ].map((tab) => Number(tab.getBoundingClientRect().width.toFixed(2)));
+    const billingTraffic = document.querySelector(
+      '[data-slot="detail-billing"] [data-slot="detail-traffic"]',
+    );
+    const billingTrafficStyle = billingTraffic
+      ? getComputedStyle(billingTraffic)
+      : null;
     return {
       present: card !== null,
       title: card?.querySelector("h2")?.textContent?.trim() ?? null,
@@ -1052,7 +1076,26 @@ async function measureDetail(page) {
       xLabels,
       summaryCount:
         card?.querySelectorAll('[data-slot="resource-stat"]').length ?? 0,
+      resourceSummary: rect('[data-slot="resource-summary"]'),
       meta: card?.querySelector('[data-slot="resource-meta"]') !== null,
+      billingSections: {
+        primary: rect('[data-slot="billing-primary"]'),
+        traffic: rect('[data-slot="detail-traffic"]'),
+        divider: billingTrafficStyle
+          ? {
+              borderLeftWidth: billingTrafficStyle.borderLeftWidth,
+              borderTopWidth: billingTrafficStyle.borderTopWidth,
+              gap: Number(
+                (
+                  (billingTraffic?.getBoundingClientRect().left ?? 0) -
+                  (document
+                    .querySelector('[data-slot="billing-primary"]')
+                    ?.getBoundingClientRect().right ?? 0)
+                ).toFixed(2),
+              ),
+            }
+          : null,
+      },
       tabBar: tabList
         ? {
             width: Number(tabList.getBoundingClientRect().width.toFixed(2)),
@@ -1152,6 +1195,9 @@ for (const run of DETAIL_RUNS) {
   });
   try {
     const card = page.locator('[data-slot="detail-resource-trend"]');
+    // 先在真实首屏（scrollY = 0）量一次：费用卡是否无需滚动就能看到。
+    const initial = await measureDetail(page);
+    report.metrics[`data-${run.label}-initial`] = initial;
     await card.scrollIntoViewIfNeeded();
     const layout = await pageLayout(page);
     check(
@@ -1344,29 +1390,104 @@ for (const run of DETAIL_RUNS) {
     const cards = conn.cards;
     if (run.width === 1440) {
       check(
-        `${run.label}: 资源趋势在右栏、延迟趋势下方`,
-        cards.resource.left >= cards.overview.right &&
-          cards.resource.top >= cards.latency.bottom - 1 &&
-          Math.abs(cards.resource.left - cards.latency.left) <= 1,
+        `${run.label}: 费用与流量回到右栏、延迟趋势正下方`,
+        cards.billing.left >= cards.overview.right &&
+          cards.billing.top >= cards.latency.bottom - 1 &&
+          Math.abs(cards.billing.left - cards.latency.left) <= 1 &&
+          Math.abs(cards.billing.right - cards.latency.right) <= 1,
         JSON.stringify(cards),
       );
       check(
-        `${run.label}: 运行环境仍在左栏、费用在下方整行`,
+        `${run.label}: 费用卡宽度与延迟卡一致（约 916px）`,
+        Math.abs(cards.billing.width - cards.latency.width) <= 1 &&
+          cards.billing.width >= 900 &&
+          cards.billing.width <= 930,
+        JSON.stringify({ billing: cards.billing, latency: cards.latency }),
+      );
+      check(
+        `${run.label}: 费用卡首屏可见（无需滚动）`,
+        initial.cards.billing !== null &&
+          initial.cards.billing.top > 0 &&
+          initial.cards.billing.top < run.height &&
+          initial.cards.billing.bottom <= run.height,
+        JSON.stringify({
+          scrollY: 0,
+          billing: initial.cards.billing,
+          viewportHeight: run.height,
+        }),
+      );
+      check(
+        `${run.label}: 运行环境仍在左栏 row 2`,
         Math.abs(cards.runtime.left - cards.overview.left) <= 1 &&
-          cards.runtime.top >= cards.overview.bottom - 1 &&
-          cards.billing.top >= Math.max(cards.runtime.bottom, cards.resource.bottom) - 1 &&
-          cards.billing.left <= cards.overview.left + 1 &&
-          cards.billing.right >= cards.latency.right - 1,
+          cards.runtime.top >= cards.overview.bottom - 1,
+        JSON.stringify({ runtime: cards.runtime, overview: cards.overview }),
+      );
+      check(
+        `${run.label}: 资源趋势整宽、铺在左右两栏下方`,
+        Math.abs(cards.resource.left - cards.overview.left) <= 1 &&
+          Math.abs(cards.resource.right - cards.billing.right) <= 1 &&
+          cards.resource.width >= cards.billing.width + cards.overview.width &&
+          cards.resource.top >=
+            Math.max(cards.runtime.bottom, cards.billing.bottom) - 1,
         JSON.stringify(cards),
+      );
+      check(
+        `${run.label}: 资源趋势宽度约 1352px（1440 容器内整宽）`,
+        cards.resource.width >= 1340 && cards.resource.width <= 1440,
+        `width=${cards.resource.width}`,
+      );
+      const sections = conn.billingSections;
+      check(
+        `${run.label}: 费用卡 58/42 两栏 + 分隔线不被挤`,
+        sections.primary !== null &&
+          sections.traffic !== null &&
+          Math.abs(sections.primary.top - sections.traffic.top) <= 1 &&
+          sections.primary.right <= sections.traffic.left + 1 &&
+          sections.primary.left >= cards.billing.left + 19 &&
+          sections.traffic.right <= cards.billing.right - 19 &&
+          sections.primary.width / (sections.primary.width + sections.traffic.width) >= 0.5 &&
+          sections.primary.width / (sections.primary.width + sections.traffic.width) <= 0.64 &&
+          sections.divider?.borderLeftWidth === "1px",
+        JSON.stringify(sections),
+      );
+      check(
+        `${run.label}: 资源趋势摘要 / Tab 条按整宽铺开`,
+        conn.resourceSummary !== null &&
+          conn.tabBar !== null &&
+          conn.resourceSummary.width >= cards.resource.width - 42 &&
+          conn.resourceSummary.width <= cards.resource.width - 38 &&
+          Math.abs(conn.tabBar.width - conn.resourceSummary.width) <= 1 &&
+          conn.tabBar.scrollWidth <= conn.tabBar.clientWidth + 1,
+        JSON.stringify({
+          card: cards.resource.width,
+          summary: conn.resourceSummary,
+          tabBar: conn.tabBar,
+        }),
+      );
+      check(
+        `${run.label}: 费用卡不与资源卡 / 运行环境卡 stretch 等高`,
+        cards.billing.bottom <= cards.resource.top - 1 &&
+          cards.billing.height < cards.resource.height,
+        JSON.stringify({
+          billing: cards.billing,
+          resource: cards.resource,
+          runtime: cards.runtime,
+        }),
       );
     } else {
       check(
-        `${run.label}: 390 单列顺序 可用率 → 延迟 → 资源 → 运行环境 → 费用`,
+        `${run.label}: 390 单列顺序 可用率 → 延迟 → 运行环境 → 费用 → 资源趋势`,
         cards.latency.top >= cards.overview.bottom - 1 &&
-          cards.resource.top >= cards.latency.bottom - 1 &&
-          cards.runtime.top >= cards.resource.bottom - 1 &&
-          cards.billing.top >= cards.runtime.bottom - 1,
+          cards.runtime.top >= cards.latency.bottom - 1 &&
+          cards.billing.top >= cards.runtime.bottom - 1 &&
+          cards.resource.top >= cards.billing.bottom - 1,
         JSON.stringify(cards),
+      );
+      check(
+        `${run.label}: 390 资源趋势最后一张且仍是整宽卡片`,
+        cards.resource.left <= cards.overview.left + 1 &&
+          cards.resource.right >= cards.overview.right - 1,
+        JSON.stringify({ resource: cards.resource, overview: cards.overview }),
       );
     }
 
@@ -1508,6 +1629,8 @@ for (const run of [
 /* metrics_24h 为 null：整张卡不渲染，页面保持现状。 */
 for (const run of [
   { width: 1440, height: 1000, theme: "light", label: "none-1440-light" },
+  { width: 1440, height: 1000, theme: "dark", label: "none-1440-dark" },
+  { width: 390, height: 844, theme: "light", label: "none-390-light" },
   { width: 390, height: 844, theme: "dark", label: "none-390-dark" },
 ]) {
   const { context, page, consoleErrors } = await openDetail({
@@ -1527,8 +1650,18 @@ for (const run of [
       JSON.stringify({ present: data.present, resource: data.cards.resource }),
     );
     if (run.width === 1440) {
-      const runtime = data.cards.runtime;
-      const billing = data.cards.billing;
+      const { overview, latency, runtime, billing } = data.cards;
+      check(
+        `${run.label}: 无资源趋势卡时费用卡仍在右栏、延迟趋势下方`,
+        billing !== null &&
+          latency !== null &&
+          overview !== null &&
+          billing.left >= overview.right &&
+          billing.top >= latency.bottom - 1 &&
+          Math.abs(billing.left - latency.left) <= 1 &&
+          Math.abs(billing.right - latency.right) <= 1,
+        JSON.stringify({ overview, latency, billing }),
+      );
       check(
         `${run.label}: 无资源趋势卡时运行环境与费用仍同排等高（旧布局不回退）`,
         runtime !== null &&
@@ -1536,6 +1669,19 @@ for (const run of [
           Math.abs(runtime.top - billing.top) <= 1 &&
           Math.abs(runtime.height - billing.height) <= 1,
         JSON.stringify({ runtime, billing }),
+      );
+    } else {
+      const { overview, latency, runtime, billing } = data.cards;
+      check(
+        `${run.label}: 无资源趋势卡时 390 顺序 可用率 → 延迟 → 运行环境 → 费用`,
+        overview !== null &&
+          latency !== null &&
+          runtime !== null &&
+          billing !== null &&
+          latency.top >= overview.bottom - 1 &&
+          runtime.top >= latency.bottom - 1 &&
+          billing.top >= runtime.bottom - 1,
+        JSON.stringify({ overview, latency, runtime, billing }),
       );
     }
     check(
