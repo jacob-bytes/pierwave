@@ -197,13 +197,22 @@ auth, dispatch or rate limiting depends on them.
 管理端历史趋势见 [SERVER-METRICS.md](SERVER-METRICS.md)：1 分钟采样保留 7 天，
 5 分钟 rollup 保留 30 天，60 分钟 rollup 保留 90 天；`GET
 /api/v1/servers/{id}/metrics` 按 range 选源并下采样到 ≤300 点，空桶为 `null`
-（不是 0）。
+（不是 0）。rollup 回填按 **1 小时一块** 分块提交，不会用长事务阻塞心跳 /
+流量写入；部分完成后重启从水位继续。迁移 0083 之后 60 分钟 rollup 还保存
+在线口径的 `rx_bps_online` / `tx_bps_online` / `latency_ms`，公开页 24h 趋势
+直接读它；某小时没有新口径行时只回退这一小时的原始表。
 
 English: the admin history endpoint is documented in
 [SERVER-METRICS.md](SERVER-METRICS.md): 1-minute samples are kept for 7 days,
 5-minute rollups for 30 days and 60-minute rollups for 90 days.
 `GET /api/v1/servers/{id}/metrics` picks the source per range, downsamples to at
-most 300 points, and returns `null` (never 0) for empty buckets.
+most 300 points, and returns `null` (never 0) for empty buckets. Rollup backfills
+commit **one hour per transaction**, so they never hold the write lock long
+enough to block heartbeats or traffic writes; a partial backfill resumes from its
+watermark. After migration 0083 the 60-minute rollup also stores the online-only
+`rx_bps_online` / `tx_bps_online` / `latency_ms`, which the public 24-hour trend
+reads directly; an hour without a new-format row falls back to raw for that hour
+only.
 
 ## 2. 可用率 / 丢包：探测口径 / Availability & loss: probe semantics
 

@@ -716,6 +716,8 @@ pub async fn run_metric_rollup_round(
             upserted_60m = report.upserted_60m,
             pruned_5m = report.pruned_5m,
             pruned_60m = report.pruned_60m,
+            chunks = report.chunks,
+            prune_transactions = report.prune_transactions,
             "服务器指标 rollup 完成"
         );
     }

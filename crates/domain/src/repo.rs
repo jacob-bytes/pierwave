@@ -14476,31 +14476,45 @@ pub mod server_samples {
 
     /// `[since, until]` 内每台服务器按整点小时聚合的公开趋势 + 中断采样数。
     ///
-    /// 一次 `GROUP BY server_id, ts / 3600` 查完整个窗口，不按服务器循环
-    /// （没有 N+1）；只返回**有采样**的 (server, 小时)，空小时由接口层补
-    /// `null`。
+    /// **读路径**：优先读 60 分钟 rollup（迁移 0083 的在线口径列），一次
+    /// `WHERE step_secs = 3600 AND ts >= ? AND ts <= ?` 查完整个窗口，不按
+    /// 服务器循环（没有 N+1）；只返回**有数据**的 (server, 小时)，空小时由
+    /// 接口层补 `null`。60 分钟桶与接口层的 24 个整点桶逐项对齐，不需要再
+    /// 分组。
     ///
-    /// * 速率取该小时**在线采样**的 `AVG(rx_bps)` / `AVG(tx_bps)`：SQLite 的
-    ///   `AVG` 自动跳过 NULL，因此旧 Agent 不会把均值拉低成 0；离线采样不参与
-    ///   ——它带的是掉线前最后一帧，算进去会画出「机器已离线、曲线还在跑流量」，
-    ///   与全局 `series`（只统计 `online = 1`）保持同一口径；
-    /// * 延迟取**在线采样**的 `ROUND(AVG(latency_ms))`，NULL 不参与平均；
-    /// * `outage_samples` 是该小时 `online = 0` 的采样行数，调用方 × 5 分钟
-    ///   得到中断分钟数。**中断计数优先读 5 分钟 rollup**
-    ///   （`SUM(samples) - SUM(online_samples)`），与原始表逐分钟统计同口径；
-    ///   rollup 只覆盖部分桶（旧行 / 尚未回填）时保留原始表的计数，不把缺口
-    ///   误算成在线。
+    /// * 速率取该小时**在线采样**的 `AVG(rx_bps)` / `AVG(tx_bps)`：rollup 的
+    ///   `rx_bps_online` / `tx_bps_online` 就是 5 分钟在线均值按在线采样数
+    ///   加权到整小时的结果，SQLite 的 `AVG` 自动跳过 NULL，因此旧 Agent 不会
+    ///   把均值拉低成 0；离线采样不参与——它带的是掉线前最后一帧，算进去会
+    ///   画出「机器已离线、曲线还在跑流量」，与全局 `series`（只统计
+    ///   `online = 1`）保持同一口径；
+    /// * 延迟取 `ROUND(latency_ms)`，NULL 不参与平均；
+    /// * `outage_samples = samples - online_samples`（60m 行由 5m counts 累加），
+    ///   调用方 × 5 分钟得到中断分钟数，与原始表逐分钟统计同口径。
     ///
-    /// 趋势仍读原始 1 分钟表：rollup 的 `rx_bps` 是**全部采样**（含离线残值）
-    /// 的均值，也没有 `latency_ms` 列；直接用它会把「掉线前最后一帧」画进
-    /// 趋势，破坏公开页已验收的「离线不参与」契约。24h 窗口只有 7 天窗口的
-    /// 1/7，保留这条原始查询不会把公开页重新推回 20 秒。
+    /// **按小时回退**：`metrics_version < 1` 的旧行（0083 之前写入）或没有 60m
+    /// 行的一小时，只有这一小时回退到 1 分钟原始表；60m 行存在且
+    /// `metrics_version >= 1` 时，即使三列都是 NULL（旧 Agent 没有上报）也
+    /// 直接用 rollup 结果，不再回退。回退只查「确实有缺口的服务器」，并按
+    /// `(server_id, 小时)` 精确合并，不会用原始表覆盖已有 rollup 的小时。
     pub async fn hourly_series_all(
         pool: &SqlitePool,
         since: i64,
         until: i64,
     ) -> anyhow::Result<Vec<ServerHourlySeriesBucket>> {
-        use std::collections::BTreeMap;
+        use std::collections::{BTreeMap, BTreeSet};
+
+        #[derive(sqlx::FromRow)]
+        struct RollupRow {
+            server_id: String,
+            ts: i64,
+            rate_rx_bps: Option<f64>,
+            rate_tx_bps: Option<f64>,
+            latency_ms: Option<f64>,
+            samples: i64,
+            online_samples: i64,
+            metrics_version: i64,
+        }
 
         #[derive(sqlx::FromRow)]
         struct RawRow {
@@ -14510,96 +14524,194 @@ pub mod server_samples {
             rate_tx_bps: Option<f64>,
             latency_ms: Option<i64>,
             outage_samples: i64,
-            raw_samples: i64,
         }
 
-        #[derive(sqlx::FromRow)]
-        struct CountRow {
-            server_id: String,
-            ts: i64,
-            samples: i64,
-            online_samples: i64,
-        }
-
-        let raw = sqlx::query_as::<_, RawRow>(
-            "SELECT server_id,
-                    (ts / 3600) * 3600 AS ts,
-                    AVG(CASE WHEN online = 1 THEN rx_bps END) AS rate_rx_bps,
-                    AVG(CASE WHEN online = 1 THEN tx_bps END) AS rate_tx_bps,
-                    CAST(ROUND(AVG(CASE WHEN online = 1 THEN latency_ms END)) AS INTEGER) AS latency_ms,
-                    SUM(CASE WHEN online = 0 THEN 1 ELSE 0 END) AS outage_samples,
-                    COUNT(*) AS raw_samples
-               FROM server_samples
-              WHERE ts >= ? AND ts <= ?
-                AND server_id IN (SELECT id FROM servers WHERE public_visible = 1)
-              GROUP BY server_id, (ts / 3600) * 3600",
-        )
-        .bind(since)
-        .bind(until)
-        .fetch_all(pool)
-        .await?;
-
-        let counts = sqlx::query_as::<_, CountRow>(
-            "SELECT server_id,
-                    (ts / 3600) * 3600 AS ts,
-                    SUM(samples) AS samples,
-                    SUM(online_samples) AS online_samples
-               FROM server_metric_rollups
-              WHERE step_secs = 300 AND samples > 0 AND ts >= ? AND ts <= ?
-                AND server_id IN (SELECT id FROM servers WHERE public_visible = 1)
-              GROUP BY server_id, (ts / 3600) * 3600",
-        )
-        .bind(since)
-        .bind(until)
-        .fetch_all(pool)
-        .await?;
-
-        let mut raw_counts: BTreeMap<(String, i64), i64> = BTreeMap::new();
         let mut buckets: BTreeMap<(String, i64), ServerHourlySeriesBucket> = BTreeMap::new();
-        for row in raw {
-            let key = (row.server_id.clone(), row.ts);
-            raw_counts.insert(key.clone(), row.raw_samples);
+
+        // 窗口覆盖的整点桶（两端向下对齐）。`since` 不在整点时，第一桶只
+        // 覆盖窗口内的后半段：这一小时必须先回退原始表，因为 60m rollup 行
+        // 会把 `since` 之前的采样也算进 outage，导致 24h 中断分钟数偏大。
+        let first_hour = since - since.rem_euclid(3_600);
+        let last_hour = until - until.rem_euclid(3_600);
+        let has_leading_partial = first_hour < since;
+
+        let mut covered: BTreeSet<(String, i64)> = BTreeSet::new();
+        for row in sqlx::query_as::<_, RollupRow>(
+            "SELECT server_id, ts,
+                    rx_bps_online AS rate_rx_bps,
+                    tx_bps_online AS rate_tx_bps,
+                    latency_ms,
+                    samples, online_samples, metrics_version
+               FROM server_metric_rollups
+              WHERE step_secs = 3600 AND ts >= ? AND ts <= ?
+                AND server_id IN (SELECT id FROM servers WHERE public_visible = 1)",
+        )
+        .bind(first_hour)
+        .bind(last_hour)
+        .fetch_all(pool)
+        .await?
+        {
+            if row.metrics_version < 1 || row.samples <= 0 {
+                continue;
+            }
+            covered.insert((row.server_id.clone(), row.ts));
+            if has_leading_partial && row.ts == first_hour {
+                // 首桶只覆盖窗口的一部分，交给原始表按 `ts >= since` 精确统计。
+                continue;
+            }
             buckets.insert(
-                key,
+                (row.server_id.clone(), row.ts),
                 ServerHourlySeriesBucket {
                     server_id: row.server_id,
                     ts: row.ts,
                     rate_rx_bps: row.rate_rx_bps,
                     rate_tx_bps: row.rate_tx_bps,
-                    latency_ms: row.latency_ms,
-                    outage_samples: row.outage_samples,
+                    latency_ms: row.latency_ms.map(|value| value.round() as i64),
+                    outage_samples: (row.samples - row.online_samples).max(0),
                 },
             );
         }
-        for row in counts {
-            if row.samples <= 0 {
-                continue;
+
+        // 每台公开服务器 × 窗口内每个整点桶：没有「新口径 rollup 行」的小时
+        // 才回退原始表。这样 rollup 表为空 / 刚升级 / 某台服务器缺行时，
+        // 只有缺失的小时走原始查询，已有 rollup 的小时不会被覆盖。
+        let visible: Vec<String> =
+            sqlx::query_scalar("SELECT id FROM servers WHERE public_visible = 1 ORDER BY id")
+                .fetch_all(pool)
+                .await?;
+        let mut fallback_servers: BTreeSet<String> = BTreeSet::new();
+        let mut fallback_keys: BTreeSet<(String, i64)> = BTreeSet::new();
+
+        // 窗口首小时只占一部分（`since` 不在整点）：60m 行会把 `since` 之前的
+        // 采样也算进 outage。这里改用 5m rollup 只统计 `[since, 小时末]` 的
+        // 桶，既保持 5 分钟桶起点精度，又不必为 1000 台服务器扫一遍 24h 原始
+        // 表。首小时不在公开页的 24 个整点桶里，速率 / 延迟只用于保持仓储层
+        // 输出完整。5m 行缺失或仍是 0083 之前的旧行时，这一小时回退原始表。
+        let mut leading_covered: BTreeSet<String> = BTreeSet::new();
+        if has_leading_partial && first_hour <= last_hour {
+            #[derive(sqlx::FromRow)]
+            struct LeadingRow {
+                server_id: String,
+                samples: i64,
+                online_samples: i64,
+                rate_rx_bps: Option<f64>,
+                rate_tx_bps: Option<f64>,
+                latency_ms: Option<f64>,
+                metrics_version: i64,
             }
-            let key = (row.server_id.clone(), row.ts);
-            let raw_samples = raw_counts.get(&key).copied().unwrap_or(0);
-            // rollup 覆盖少于原始表时（旧行样本数不足 / 部分回填）宁可相信
-            // 原始表的逐分钟计数，也不把缺口当成在线。
-            if row.samples < raw_samples {
-                continue;
+
+            let leading: Vec<LeadingRow> = sqlx::query_as(
+                "SELECT server_id,
+                        SUM(samples) AS samples,
+                        SUM(online_samples) AS online_samples,
+                        CASE WHEN SUM(CASE WHEN rx_bps_online IS NOT NULL
+                                            THEN online_samples ELSE 0 END) > 0
+                             THEN SUM(rx_bps_online * online_samples)
+                                  / SUM(CASE WHEN rx_bps_online IS NOT NULL
+                                             THEN online_samples ELSE 0 END)
+                        END AS rate_rx_bps,
+                        CASE WHEN SUM(CASE WHEN tx_bps_online IS NOT NULL
+                                            THEN online_samples ELSE 0 END) > 0
+                             THEN SUM(tx_bps_online * online_samples)
+                                  / SUM(CASE WHEN tx_bps_online IS NOT NULL
+                                             THEN online_samples ELSE 0 END)
+                        END AS rate_tx_bps,
+                        CASE WHEN SUM(CASE WHEN latency_ms IS NOT NULL
+                                            THEN online_samples ELSE 0 END) > 0
+                             THEN SUM(latency_ms * online_samples)
+                                  / SUM(CASE WHEN latency_ms IS NOT NULL
+                                             THEN online_samples ELSE 0 END)
+                        END AS latency_ms,
+                        MAX(metrics_version) AS metrics_version
+                   FROM server_metric_rollups
+                  WHERE step_secs = 300 AND ts >= ? AND ts <= ? AND ts < ?
+                    AND server_id IN (SELECT id FROM servers WHERE public_visible = 1)
+                  GROUP BY server_id",
+            )
+            .bind(since)
+            .bind(until)
+            .bind(first_hour + 3_600)
+            .fetch_all(pool)
+            .await?;
+            for row in leading {
+                if row.metrics_version < 1 || row.samples <= 0 {
+                    continue;
+                }
+                leading_covered.insert(row.server_id.clone());
+                buckets.insert(
+                    (row.server_id.clone(), first_hour),
+                    ServerHourlySeriesBucket {
+                        server_id: row.server_id,
+                        ts: first_hour,
+                        rate_rx_bps: row.rate_rx_bps,
+                        rate_tx_bps: row.rate_tx_bps,
+                        latency_ms: row.latency_ms.map(|value| value.round() as i64),
+                        outage_samples: (row.samples - row.online_samples).max(0),
+                    },
+                );
             }
-            let outage_samples = (row.samples - row.online_samples).max(0);
-            match buckets.get_mut(&key) {
-                Some(bucket) => bucket.outage_samples = outage_samples,
-                None => {
+            for server_id in &visible {
+                if !leading_covered.contains(server_id) {
+                    fallback_servers.insert(server_id.clone());
+                    fallback_keys.insert((server_id.clone(), first_hour));
+                }
+            }
+        }
+
+        if first_hour <= last_hour {
+            let first_full_hour = if has_leading_partial {
+                first_hour + 3_600
+            } else {
+                first_hour
+            };
+            for server_id in &visible {
+                let mut hour = first_full_hour;
+                while hour <= last_hour {
+                    if !covered.contains(&(server_id.clone(), hour)) {
+                        fallback_servers.insert(server_id.clone());
+                        fallback_keys.insert((server_id.clone(), hour));
+                    }
+                    hour += 3_600;
+                }
+            }
+        }
+
+        // 只对「有缺口的小时」回退原始表：先按服务器过滤，再在内存里按
+        // `(server_id, 小时)` 精确挑出缺失的桶。已有 rollup 的小时不会被覆盖。
+        if !fallback_keys.is_empty() {
+            let server_ids: Vec<String> = fallback_servers.into_iter().collect();
+            let mut builder = sqlx::QueryBuilder::new(
+                "SELECT server_id,
+                        (ts / 3600) * 3600 AS ts,
+                        AVG(CASE WHEN online = 1 THEN rx_bps END) AS rate_rx_bps,
+                        AVG(CASE WHEN online = 1 THEN tx_bps END) AS rate_tx_bps,
+                        CAST(ROUND(AVG(CASE WHEN online = 1 THEN latency_ms END)) AS INTEGER) AS latency_ms,
+                        SUM(CASE WHEN online = 0 THEN 1 ELSE 0 END) AS outage_samples
+                   FROM server_samples
+                  WHERE ts >= ",
+            );
+            builder.push_bind(since);
+            builder.push(" AND ts <= ");
+            builder.push_bind(until);
+            push_server_ids(&mut builder, &server_ids);
+            builder.push(" GROUP BY server_id, (ts / 3600) * 3600");
+            for row in builder.build_query_as::<RawRow>().fetch_all(pool).await? {
+                if fallback_keys.remove(&(row.server_id.clone(), row.ts)) {
                     buckets.insert(
-                        key,
+                        (row.server_id.clone(), row.ts),
                         ServerHourlySeriesBucket {
                             server_id: row.server_id,
                             ts: row.ts,
-                            rate_rx_bps: None,
-                            rate_tx_bps: None,
-                            latency_ms: None,
-                            outage_samples,
+                            rate_rx_bps: row.rate_rx_bps,
+                            rate_tx_bps: row.rate_tx_bps,
+                            latency_ms: row.latency_ms,
+                            outage_samples: row.outage_samples,
                         },
                     );
                 }
             }
         }
+
         Ok(buckets.into_values().collect())
     }
 
@@ -15347,65 +15459,161 @@ pub mod server_samples {
 
             let rolled_series = hourly_series_all(&pool, now - 86_400, now).await.unwrap();
             assert_eq!(
+                rolled_series, raw_series,
+                "24h 趋势读 60m rollup 后必须与原始表逐小时一致"
+            );
+            assert_eq!(
                 rolled_series
                     .iter()
                     .map(|row| row.outage_samples)
                     .sum::<i64>(),
                 1,
-                "中断计数优先读 rollup counts，仍与原始表一致：{rolled_series:?}"
+                "中断计数来自 rollup counts，仍与原始表一致：{rolled_series:?}"
             );
             assert!(rolled_series.iter().all(|row| row.server_id == visible));
         }
 
-        /// 趋势仍读原始表，但 `outage_samples` 优先读 rollup：原始表为空时
-        /// rollup 计数照样给出中断数；rollup 只覆盖部分采样时宁可保留原始表
-        /// 的逐分钟计数，也不把缺口当成在线。
+        /// 窗口首小时只覆盖一部分时，不能用 60m 整小时行：`since` 之前的采样
+        /// 不属于请求窗口，不能计进 `outage_samples`。首小时改用 5m rollup
+        /// 按 `[since, 小时末]` 统计。
         #[tokio::test]
-        async fn hourly_series_outage_prefers_rollup_counts_without_losing_partial_raw() {
+        async fn hourly_series_leading_partial_hour_only_counts_the_requested_window() {
             let (pool, server_id) = setup().await;
-            let hour = 1_700_000_400 - (1_700_000_400 % 3_600);
-            // 一个 5m 桶：原始 2 离线 + 1 在线；rollup 只有 1 条在线（部分覆盖）。
-            for (offset, online) in [(0, false), (60, false), (120, true)] {
-                insert_sample(&pool, &server_id, hour + offset, online).await;
-            }
-            sqlx::query(
-                "INSERT INTO server_metric_rollups
-                    (server_id, step_secs, ts, samples, online_samples)
-                 VALUES (?, 300, ?, 1, 1)",
+            let now = 1_700_000_400_i64;
+            let since = now - 86_400;
+            let leading_hour = since - since.rem_euclid(3_600);
+            assert!(leading_hour < since, "测试前提：since 不在整点");
+            assert_eq!(since % 300, 0);
+
+            // 窗口前 1 条离线 + 窗口内 1 条离线 + 1 条在线。
+            insert_sample(&pool, &server_id, leading_hour + 60, false).await;
+            insert_sample(&pool, &server_id, since + 60, false).await;
+            insert_sample(&pool, &server_id, since + 120, true).await;
+
+            server_metrics::rollup_round(&pool, now).await.unwrap();
+            let sixty: (i64, i64) = sqlx::query_as(
+                "SELECT samples, online_samples FROM server_metric_rollups
+                  WHERE server_id = ? AND step_secs = 3600 AND ts = ?",
             )
             .bind(&server_id)
-            .bind(hour)
+            .bind(leading_hour)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(sixty, (3, 1), "60m 行覆盖整个小时，含窗口外采样");
+
+            let rows = hourly_series_all(&pool, since, now).await.unwrap();
+            let leading = rows
+                .iter()
+                .find(|row| row.ts == leading_hour)
+                .unwrap_or_else(|| panic!("首小时必须有行：{rows:?}"));
+            assert_eq!(
+                leading.outage_samples, 1,
+                "窗口外的离线采样不能计入 24h 中断：{leading:?}"
+            );
+            assert_eq!(leading.rate_rx_bps, Some(1_000.0));
+        }
+
+        /// 24h 趋势优先读 60m rollup：速率 / 延迟 / 中断数都直接取 rollup 行；
+        /// 某一小时没有「新口径」行（旧行 `metrics_version = 0` 或完全没有行）
+        /// 时，只有这一小时回退原始表，已有 rollup 的小时不会被覆盖。
+        #[tokio::test]
+        async fn hourly_series_reads_60m_rollup_and_falls_back_per_hour() {
+            let (pool, server_id) = setup().await;
+            let first_hour = 1_700_000_400 - (1_700_000_400 % 3_600);
+            let second_hour = first_hour + 3_600;
+
+            // 第一小时：rollup 已按新口径写入，原始表的脏值不能被采用。
+            insert_sample(&pool, &server_id, first_hour, false).await;
+            sqlx::query(
+                "INSERT INTO server_metric_rollups
+                    (server_id, step_secs, ts, samples, online_samples,
+                     rx_bps, tx_bps, latency_ms, metrics_version,
+                     rx_bps_online, tx_bps_online)
+                 VALUES (?, 3600, ?, 10, 7, 999.0, 888.0, 33.4, 1, 111.0, 222.0)",
+            )
+            .bind(&server_id)
+            .bind(first_hour)
             .execute(&pool)
             .await
             .unwrap();
 
-            let rows = hourly_series_all(&pool, hour, hour + 3_600).await.unwrap();
-            assert_eq!(rows.len(), 1, "{rows:?}");
-            assert_eq!(
-                rows[0].outage_samples, 2,
-                "rollup 只覆盖 1 条时必须保留原始表的 2 条离线：{rows:?}"
-            );
-
-            // 原始表没有行、rollup 有 counts：中断数来自 rollup，趋势保持 null。
-            let second_hour = hour + 3_600;
+            // 第二小时：迁移 0083 之前的旧行（metrics_version = 0），三列为
+            // NULL，必须整小时回退原始表。
+            for (offset, online, rx, tx, latency) in [
+                (0_i64, false, 7777.0, 777.0, 700_i64),
+                (60, true, 1000.0, 500.0, 50),
+                (120, true, 2000.0, 1000.0, 100),
+            ] {
+                sqlx::query(
+                    "INSERT INTO server_samples
+                        (server_id, ts, online, rx_bps, tx_bps, latency_ms)
+                     VALUES (?, ?, ?, ?, ?, ?)",
+                )
+                .bind(&server_id)
+                .bind(second_hour + offset)
+                .bind(i64::from(online))
+                .bind(rx)
+                .bind(tx)
+                .bind(latency)
+                .execute(&pool)
+                .await
+                .unwrap();
+            }
             sqlx::query(
                 "INSERT INTO server_metric_rollups
-                    (server_id, step_secs, ts, samples, online_samples)
-                 VALUES (?, 300, ?, 3, 1)",
+                    (server_id, step_secs, ts, samples, online_samples,
+                     rx_bps, tx_bps, metrics_version)
+                 VALUES (?, 3600, ?, 3, 2, 999.0, 888.0, 0)",
             )
             .bind(&server_id)
             .bind(second_hour)
             .execute(&pool)
             .await
             .unwrap();
-            let rows = hourly_series_all(&pool, second_hour, second_hour + 3_600)
+
+            let rows = hourly_series_all(&pool, first_hour, second_hour + 3_600)
                 .await
                 .unwrap();
+            assert_eq!(rows.len(), 2, "{rows:?}");
+
+            assert_eq!(rows[0].ts, first_hour);
+            assert_eq!(rows[0].rate_rx_bps, Some(111.0));
+            assert_eq!(rows[0].rate_tx_bps, Some(222.0));
+            assert_eq!(rows[0].latency_ms, Some(33), "rollup 延迟四舍五入到整数");
+            assert_eq!(rows[0].outage_samples, 3, "10 - 7");
+
+            assert_eq!(rows[1].ts, second_hour);
+            assert_eq!(
+                rows[1].rate_rx_bps,
+                Some(1_500.0),
+                "旧行不能让离线残值 7777 进入趋势：{rows:?}"
+            );
+            assert_eq!(rows[1].rate_tx_bps, Some(750.0));
+            assert_eq!(rows[1].latency_ms, Some(75), "离线延迟 700 不参与平均");
+            assert_eq!(rows[1].outage_samples, 1);
+        }
+
+        /// 完全没有 60m 行时（首次部署 / 刚升级尚未回填），趋势整窗回退原始
+        /// 表，行为与升级前一致；空小时仍然不产生行。
+        #[tokio::test]
+        async fn hourly_series_falls_back_to_raw_when_no_60m_rows_exist() {
+            let (pool, server_id) = setup().await;
+            let hour = 1_700_000_400 - (1_700_000_400 % 3_600);
+            for (offset, online) in [(0, true), (60, false), (120, true)] {
+                insert_sample(&pool, &server_id, hour + offset, online).await;
+            }
+
+            let rows = hourly_series_all(&pool, hour, hour + 3_600).await.unwrap();
             assert_eq!(rows.len(), 1, "{rows:?}");
-            assert_eq!(rows[0].outage_samples, 2);
-            assert_eq!(rows[0].rate_rx_bps, None);
-            assert_eq!(rows[0].rate_tx_bps, None);
-            assert_eq!(rows[0].latency_ms, None);
+            assert_eq!(rows[0].rate_rx_bps, Some(1_000.0));
+            assert_eq!(rows[0].rate_tx_bps, Some(500.0));
+            assert_eq!(rows[0].outage_samples, 1);
+
+            let empty = hourly_series_all(&pool, hour + 3_600, hour + 7_200)
+                .await
+                .unwrap();
+            assert!(empty.is_empty(), "无数据小时不能伪造行：{empty:?}");
         }
     }
 }
@@ -15429,6 +15637,12 @@ pub mod server_samples {
 ///   从上次写入位置追平，不必每轮重扫 7 天原始表；首次运行从原始表保留期
 ///   起点开始回填。迁移 0082 之前的旧行 counts 为 0，会触发一轮 7 天窗口的
 ///   counts 回填（原始表只有 7 天源数据）；更早的旧行保持 0，公开页不读。
+///
+/// **分块提交**：首轮回填 / 停摆追平不再用一个覆盖 7 天 × 全部服务器的大事务，
+/// 而是按 **1 小时** 对齐切块，从最老到最新逐块提交（见 [`rollup_round`]）。
+/// 每块先写该小时的 5m 行、再写该小时的 60m 行，然后提交；块与块之间其它写
+/// （心跳、流量 delta、1 分钟采样）可以插入。稳态每轮只覆盖最近几个 5m 桶，
+/// 通常落在 1–2 个小时块里；清理始终是独立的短事务。
 pub mod server_metrics {
     use super::*;
 
@@ -15440,6 +15654,11 @@ pub mod server_metrics {
     pub const RETENTION_5M: i64 = 30 * 86_400;
     /// 60 分钟 rollup 保留 90 天。
     pub const RETENTION_60M: i64 = 90 * 86_400;
+    /// 回填块宽：1 小时。每块 12 个 5m 桶、1 个 60m 桶。
+    ///
+    /// 3600 整除 24 小时（也整除 UTC+8 的 8 小时偏移），因此块边界与 5m / 60m
+    /// 桶边界完全对齐，任何桶都不会被块边界切开：既不会重复计数，也不会漏桶。
+    pub const CHUNK_SECS: i64 = 3_600;
 
     /// 每轮在「最后一行」之后额外重算的桶数（含当前桶）。
     ///
@@ -15457,6 +15676,10 @@ pub mod server_metrics {
         pub upserted_60m: u64,
         pub pruned_5m: u64,
         pub pruned_60m: u64,
+        /// 本轮提交的 1 小时回填块数（每块一个事务，不含清理）。
+        pub chunks: u64,
+        /// 清理事务数：正常一轮为 1；测试模拟中途停止时为 0。
+        pub prune_transactions: u64,
     }
 
     /// 把时间戳向下对齐到 `step` 秒（Unix epoch 对齐）。
@@ -15490,11 +15713,18 @@ pub mod server_metrics {
     /// 写法一致）。所有值列都不 CAST、不 ROUND：rollup 列是 REAL，`AVG` 的
     /// 小数精度会保留下来，显示层再决定整数外观。CPU / 连接数 / 进程数带
     /// `online = 1` 条件，离线残值不参与均值。
+    ///
+    /// 迁移 0083 的三列同样只取在线采样：`rx_bps_online` / `tx_bps_online` /
+    /// `latency_ms`。原有的 `rx_bps` / `tx_bps` 仍是**全部采样**的平均，继续
+    /// 服务管理端 30d / 90d，口径不变。`metrics_version = 1` 表示这一行已经
+    /// 按 0083 口径算过：即使三列都是 NULL（旧 Agent 没有上报），读路径也不
+    /// 再回退原始表。
     const UPSERT_5M_SQL: &str = r#"
         INSERT INTO server_metric_rollups
             (server_id, step_secs, ts, samples, online_samples,
              cpu_percent, load1, mem_used, mem_total,
-             disk_used, disk_total, rx_bps, tx_bps, conn_count, process_count)
+             disk_used, disk_total, rx_bps, tx_bps, conn_count, process_count,
+             rx_bps_online, tx_bps_online, latency_ms, metrics_version)
         SELECT server_id, 300, (ts / 300) * 300,
                COUNT(*), SUM(online),
                AVG(CASE WHEN online = 1 THEN cpu_percent END),
@@ -15506,7 +15736,11 @@ pub mod server_metrics {
                AVG(rx_bps),
                AVG(tx_bps),
                AVG(CASE WHEN online = 1 THEN conn_count END),
-               AVG(CASE WHEN online = 1 THEN process_count END)
+               AVG(CASE WHEN online = 1 THEN process_count END),
+               AVG(CASE WHEN online = 1 THEN rx_bps END),
+               AVG(CASE WHEN online = 1 THEN tx_bps END),
+               AVG(CASE WHEN online = 1 THEN latency_ms END),
+               1
           FROM server_samples
          WHERE ts >= ? AND ts < ?
          GROUP BY server_id, (ts / 300) * 300
@@ -15522,7 +15756,11 @@ pub mod server_metrics {
             rx_bps = excluded.rx_bps,
             tx_bps = excluded.tx_bps,
             conn_count = excluded.conn_count,
-            process_count = excluded.process_count
+            process_count = excluded.process_count,
+            rx_bps_online = excluded.rx_bps_online,
+            tx_bps_online = excluded.tx_bps_online,
+            latency_ms = excluded.latency_ms,
+            metrics_version = excluded.metrics_version
     "#;
 
     /// 从 5 分钟行聚合到 60 分钟行。
@@ -15534,11 +15772,18 @@ pub mod server_metrics {
     /// counts 例外：`samples` / `online_samples` **累加**而不是平均，这样 60m
     /// 行也能给出与原始表同口径的加权可用率。5m 行本身是原始 1 分钟采样计数，
     /// 所以 60m 的 counts 就是该小时内所有原始采样的计数。
+    ///
+    /// 迁移 0083 的三列按 5m 行的 `online_samples` **加权平均**（只统计该列
+    /// 非 NULL 的 5m 行）：5m 桶可能只覆盖部分采样，等权平均会让「1 条采样
+    /// 的桶」和「12 条采样的桶」权重相同；按在线采样数加权后，完整小时的
+    /// 结果与直接对原始在线采样求平均一致。整小时没有任何非 NULL 值时保持
+    /// NULL。`metrics_version = 1` 的写入口径与 5m 相同。
     const UPSERT_60M_SQL: &str = r#"
         INSERT INTO server_metric_rollups
             (server_id, step_secs, ts, samples, online_samples,
              cpu_percent, load1, mem_used, mem_total,
-             disk_used, disk_total, rx_bps, tx_bps, conn_count, process_count)
+             disk_used, disk_total, rx_bps, tx_bps, conn_count, process_count,
+             rx_bps_online, tx_bps_online, latency_ms, metrics_version)
         SELECT server_id, 3600, (ts / 3600) * 3600,
                SUM(samples), SUM(online_samples),
                AVG(cpu_percent),
@@ -15550,7 +15795,28 @@ pub mod server_metrics {
                AVG(rx_bps),
                AVG(tx_bps),
                AVG(conn_count),
-               AVG(process_count)
+               AVG(process_count),
+               CASE WHEN SUM(CASE WHEN rx_bps_online IS NOT NULL
+                                   THEN online_samples ELSE 0 END) > 0
+                    THEN SUM(rx_bps_online * online_samples)
+                         / SUM(CASE WHEN rx_bps_online IS NOT NULL
+                                    THEN online_samples ELSE 0 END)
+               END,
+               CASE WHEN SUM(CASE WHEN tx_bps_online IS NOT NULL
+                                   THEN online_samples ELSE 0 END) > 0
+                    THEN SUM(tx_bps_online * online_samples)
+                         / SUM(CASE WHEN tx_bps_online IS NOT NULL
+                                    THEN online_samples ELSE 0 END)
+               END,
+               CASE WHEN SUM(CASE WHEN latency_ms IS NOT NULL
+                                   THEN online_samples ELSE 0 END) > 0
+                    THEN SUM(latency_ms * online_samples)
+                         / SUM(CASE WHEN latency_ms IS NOT NULL
+                                    THEN online_samples ELSE 0 END)
+               END,
+               -- 只有参与本小时的 5m 行都已是新口径，60m 行才是最终值；
+               -- 混合了 0083 之前的旧行时保持 0，让读路径按小时回退原始表。
+               CASE WHEN MIN(metrics_version) >= 1 THEN 1 ELSE 0 END
           FROM server_metric_rollups
          WHERE step_secs = 300 AND ts >= ? AND ts < ?
          GROUP BY server_id, (ts / 3600) * 3600
@@ -15566,7 +15832,11 @@ pub mod server_metrics {
             rx_bps = excluded.rx_bps,
             tx_bps = excluded.tx_bps,
             conn_count = excluded.conn_count,
-            process_count = excluded.process_count
+            process_count = excluded.process_count,
+            rx_bps_online = excluded.rx_bps_online,
+            tx_bps_online = excluded.tx_bps_online,
+            latency_ms = excluded.latency_ms,
+            metrics_version = excluded.metrics_version
     "#;
 
     const PRUNE_5M_SQL: &str = "DELETE FROM server_metric_rollups WHERE step_secs = 300 AND ts < ?";
@@ -15597,16 +15867,60 @@ pub mod server_metrics {
         (since, current + step)
     }
 
-    /// 执行一轮 rollup：5m 聚合 → 60m 聚合 → 按保留期清理。
+    /// `[since, until)` 覆盖的整小时区间 `[first_hour, last_hour_end)`。
     ///
-    /// 三步在同一个 `BEGIN IMMEDIATE` 写事务里完成：并发调用会串行化，后到的
-    /// 调用看到前一个提交的行再按同一窗口覆盖，不会出现半轮数据或重复行。
-    pub async fn rollup_round(pool: &SqlitePool, now: i64) -> anyhow::Result<MetricRollupRound> {
-        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    /// 调用方保证 `since < until` 且两者都已对齐到 5 分钟；块边界按 epoch 整点
+    /// 对齐，3600 整除 8 小时，所以也等价于 UTC+8 整点。任何 5m / 60m 桶都
+    /// 不会跨块：5m 桶宽整除 1 小时，60m 桶宽正好等于块宽。
+    fn hour_range(since: i64, until: i64) -> (i64, i64) {
+        debug_assert!(since < until, "rollup window must not be empty");
+        (
+            align_ts(since, STEP_60M),
+            align_ts(until - 1, STEP_60M) + STEP_60M,
+        )
+    }
 
+    /// `(MIN(ts), MAX(ts))` → `Some((min, max))`；空表 / 全 NULL 返回 `None`。
+    fn ts_range(range: (Option<i64>, Option<i64>)) -> Option<(i64, i64)> {
+        match range {
+            (Some(min), Some(max)) => Some((min, max)),
+            _ => None,
+        }
+    }
+
+    /// 执行一轮 rollup：按 1 小时分块，从最老到最新提交 5m → 60m，最后独立清理。
+    ///
+    /// * **块宽** [`CHUNK_SECS`] = 1 小时：每块 12 个 5m 桶、1 个 60m 桶，块边界
+    ///   与桶边界对齐，不会把同一个桶拆到两个事务里；
+    /// * **顺序**：从最老到最新。每块先 `UPSERT_5M`（该小时的 1 分钟采样），
+    ///   再 `UPSERT_60M`（该小时已可见的 5m 行）。60m 依赖的 5m 行要么在同一
+    ///   事务里先写，要么来自更早提交的块，因此不会读到半截数据；
+    /// * **幂等 / 续跑**：每块都是 `ON CONFLICT ... DO UPDATE`，失败或进程退出
+    ///   只会留下已提交的整块；下一轮从 `MAX(ts)` 往前 2 个桶继续，更早的块
+    ///   不会重做，尾部所在的小时会幂等重算，未完成的块不会跳过；
+    /// * **锁窗口**：一个事务只覆盖 1 小时 × 全部服务器，提交即释放写锁，
+    ///   心跳、流量 delta、1 分钟采样可以在块间写入，不再等整个 7 天回填；
+    /// * **稳态**：5m 窗口只覆盖最近 2 个桶到当前桶，通常落在 1–2 个小时块里，
+    ///   不会退化成 168 次小事务；
+    /// * **清理**：全部块提交后，5m / 60m 清理在一个独立的短事务里完成。
+    pub async fn rollup_round(pool: &SqlitePool, now: i64) -> anyhow::Result<MetricRollupRound> {
+        rollup_round_bounded(pool, now, None).await
+    }
+
+    /// [`rollup_round`] 的实现。`max_chunks` 只给测试模拟「回填中途停止」：
+    /// 达到上限立即返回且**不执行清理**，已提交的块保持有效，下一次正常调用
+    /// 会从水位继续。
+    async fn rollup_round_bounded(
+        pool: &SqlitePool,
+        now: i64,
+        max_chunks: Option<usize>,
+    ) -> anyhow::Result<MetricRollupRound> {
+        let mut report = MetricRollupRound::default();
+
+        // ---------- 1. 水位 → 5m / 60m 的整小时窗口 ----------
         let last_5m: Option<i64> =
             sqlx::query_scalar("SELECT MAX(ts) FROM server_metric_rollups WHERE step_secs = 300")
-                .fetch_one(&mut *tx)
+                .fetch_one(pool)
                 .await?;
         // 迁移 0082 之前的 5m 行没有计数（默认 0）。它们意味着「有指标均值、
         // 但没有可用率数据」，必须从原始 1 分钟表补算，否则公开页升级后只剩
@@ -15617,45 +15931,150 @@ pub mod server_metrics {
               WHERE step_secs = 300 AND samples = 0 AND ts >= ?",
         )
         .bind(now - server_samples::RETENTION_SECS)
-        .fetch_one(&mut *tx)
+        .fetch_one(pool)
         .await?;
         let (mut since_5m, until_5m) =
             recompute_window(last_5m, now, STEP_5M, server_samples::RETENTION_SECS);
         if let Some(ts) = legacy_5m {
             since_5m = since_5m.min(align_ts(ts, STEP_5M));
         }
-        let upserted_5m = sqlx::query(UPSERT_5M_SQL)
-            .bind(since_5m)
-            .bind(until_5m)
-            .execute(&mut *tx)
-            .await?
-            .rows_affected();
+        // 迁移 0083 的旧行：迁移把 7 天原始保留期内的行标成 `metrics_version = 2`
+        // （待补）。从最早的那一行起重算，才能让升级后立刻享受 24h 快路径，
+        // 而不是等 24 小时自然滚过去。回填完成后这些行变成 1，部分索引清空。
+        let legacy_rates_5m: Option<i64> = sqlx::query_scalar(
+            "SELECT MIN(ts) FROM server_metric_rollups
+              WHERE step_secs = 300 AND metrics_version = 2 AND ts >= ?",
+        )
+        .bind(now - server_samples::RETENTION_SECS)
+        .fetch_one(pool)
+        .await?;
+        if let Some(ts) = legacy_rates_5m {
+            since_5m = since_5m.min(align_ts(ts, STEP_5M));
+        }
+        let (first_hour_5m, last_hour_5m_end) = hour_range(since_5m, until_5m);
 
-        let last_60m: Option<i64> =
-            sqlx::query_scalar("SELECT MAX(ts) FROM server_metric_rollups WHERE step_secs = 3600")
-                .fetch_one(&mut *tx)
-                .await?;
-        // 60m 的旧行同样在下一轮从 5m 源补 counts。5m 源只保留 30 天，这里
-        // 只补公开页需要的 7 天；超过 7 天的 60m 旧计数保持 0。
+        // 60m 是 5m 的纯函数：只有 5m 行变化的小时才需要重算。因此 60m 的块
+        // 区间从 5m 窗口所在小时出发；迁移 0082 的 60m 旧行（counts = 0）可能
+        // 更早，单独把起点提前，用已存在的 5m 行补 counts。迁移 0083 的 60m
+        // 旧行同理（`metrics_version = 2`）。
         let legacy_60m: Option<i64> = sqlx::query_scalar(
             "SELECT MIN(ts) FROM server_metric_rollups
               WHERE step_secs = 3600 AND samples = 0 AND ts >= ?",
         )
         .bind(now - server_samples::RETENTION_SECS)
-        .fetch_one(&mut *tx)
+        .fetch_one(pool)
         .await?;
-        let (mut since_60m, until_60m) = recompute_window(last_60m, now, STEP_60M, RETENTION_5M);
+        let legacy_rates_60m: Option<i64> = sqlx::query_scalar(
+            "SELECT MIN(ts) FROM server_metric_rollups
+              WHERE step_secs = 3600 AND metrics_version = 2 AND ts >= ?",
+        )
+        .bind(now - server_samples::RETENTION_SECS)
+        .fetch_one(pool)
+        .await?;
+        let mut since_60m = first_hour_5m;
         if let Some(ts) = legacy_60m {
             since_60m = since_60m.min(align_ts(ts, STEP_60M));
         }
+        if let Some(ts) = legacy_rates_60m {
+            since_60m = since_60m.min(align_ts(ts, STEP_60M));
+        }
+        let until_60m = last_hour_5m_end;
+
+        // ---------- 2. 用「真正有数据的小时」收紧块区间 ----------
+        // 没有源数据时不能每轮空跑 168 个事务（首次安装、原始表为空、或水位
+        // 停在 7 天前）。5m 源取本轮窗口内的原始采样范围；60m 源取 60m 窗口
+        // 内已有的 5m 行范围。
+        let raw: (Option<i64>, Option<i64>) =
+            sqlx::query_as("SELECT MIN(ts), MAX(ts) FROM server_samples WHERE ts >= ? AND ts < ?")
+                .bind(since_5m)
+                .bind(until_5m)
+                .fetch_one(pool)
+                .await?;
+        let five: (Option<i64>, Option<i64>) = sqlx::query_as(
+            "SELECT MIN(ts), MAX(ts) FROM server_metric_rollups
+              WHERE step_secs = 300 AND ts >= ? AND ts < ?",
+        )
+        .bind(since_60m)
+        .bind(until_60m)
+        .fetch_one(pool)
+        .await?;
+
+        let mut first_work_hour: Option<i64> = None;
+        let mut last_work_hour_end: Option<i64> = None;
+        for (min_ts, max_ts) in [ts_range(raw), ts_range(five)].into_iter().flatten() {
+            let first = align_ts(min_ts, STEP_60M);
+            let last_end = align_ts(max_ts, STEP_60M) + STEP_60M;
+            first_work_hour = Some(first_work_hour.map_or(first, |hour| hour.min(first)));
+            last_work_hour_end =
+                Some(last_work_hour_end.map_or(last_end, |hour| hour.max(last_end)));
+        }
+        let first_work_hour = first_work_hour.map(|hour| hour.max(since_60m));
+        let last_work_hour_end = last_work_hour_end.map(|hour| hour.min(until_60m));
+
+        // ---------- 3. 从最老到最新逐块提交 ----------
+        if let (Some(mut hour), Some(end_hour)) = (first_work_hour, last_work_hour_end) {
+            while hour < end_hour {
+                if let Some(limit) = max_chunks {
+                    if report.chunks as usize >= limit {
+                        // 模拟进程在中途退出：不清理，让水位停在已提交的块。
+                        return Ok(report);
+                    }
+                }
+                let chunk_end = hour + CHUNK_SECS;
+                let five_start = hour.max(since_5m);
+                let five_end = chunk_end.min(until_5m);
+                let (upserted_5m, upserted_60m) =
+                    rollup_chunk(pool, five_start, five_end, hour).await?;
+                report.upserted_5m += upserted_5m;
+                report.upserted_60m += upserted_60m;
+                report.chunks += 1;
+                hour = chunk_end;
+            }
+        }
+
+        // ---------- 4. 清理：独立短事务（先聚合后清理） ----------
+        let (pruned_5m, pruned_60m) = prune_rollups(pool, now).await?;
+        report.pruned_5m = pruned_5m;
+        report.pruned_60m = pruned_60m;
+        report.prune_transactions = 1;
+        Ok(report)
+    }
+
+    /// 在一个 `BEGIN IMMEDIATE` 事务里写一个 1 小时块：先 5m，再 60m。
+    ///
+    /// `[five_start, five_end)` 是该块与本轮 5m 窗口的交集；60m 始终覆盖完整的
+    /// `[hour, hour + 3600)`，因为 60m 桶就是整小时，且块边界与桶边界对齐。
+    /// 返回 `(5m upsert 行数, 60m upsert 行数)`。
+    async fn rollup_chunk(
+        pool: &SqlitePool,
+        five_start: i64,
+        five_end: i64,
+        hour: i64,
+    ) -> anyhow::Result<(u64, u64)> {
+        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+        let upserted_5m = if five_start < five_end {
+            sqlx::query(UPSERT_5M_SQL)
+                .bind(five_start)
+                .bind(five_end)
+                .execute(&mut *tx)
+                .await?
+                .rows_affected()
+        } else {
+            0
+        };
         let upserted_60m = sqlx::query(UPSERT_60M_SQL)
-            .bind(since_60m)
-            .bind(until_60m)
+            .bind(hour)
+            .bind(hour + STEP_60M)
             .execute(&mut *tx)
             .await?
             .rows_affected();
+        tx.commit().await?;
+        Ok((upserted_5m, upserted_60m))
+    }
 
-        // 先聚合再清理：60m 行可能还要读取的 5m 源行必须在本轮清理前可见。
+    /// 清理过期行：独立短事务，先删 5m 再删 60m。
+    async fn prune_rollups(pool: &SqlitePool, now: i64) -> anyhow::Result<(u64, u64)> {
+        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
         let pruned_5m = sqlx::query(PRUNE_5M_SQL)
             .bind(now - RETENTION_5M)
             .execute(&mut *tx)
@@ -15666,14 +16085,8 @@ pub mod server_metrics {
             .execute(&mut *tx)
             .await?
             .rows_affected();
-
         tx.commit().await?;
-        Ok(MetricRollupRound {
-            upserted_5m,
-            upserted_60m,
-            pruned_5m,
-            pruned_60m,
-        })
+        Ok((pruned_5m, pruned_60m))
     }
 
     /// 管理端指标查询：把源表（原始 1 分钟或 rollup）按 `bucket` 秒再聚合一次。
@@ -16192,6 +16605,168 @@ pub mod server_metrics {
             assert_eq!(rows[0].conn_count, Some(5.5));
         }
 
+        /// 迁移 0083：5m 只平均在线采样的速率 / 延迟；60m 再按 5m 行的
+        /// `online_samples` 加权平均。离线残值不参与，全离线桶保持 NULL。
+        #[tokio::test]
+        async fn rollup_online_rates_and_latency_exclude_offline_and_weight_sixty() {
+            let (pool, server_id) = setup().await;
+            let hour = align_ts(1_700_000_000, STEP_60M);
+
+            // 桶 A：1 在线 + 1 离线；离线残值很大，不能进入均值。
+            // 桶 B：3 在线 + 1 离线；在线采样数是 A 的 3 倍，60m 加权后是 3000。
+            // 桶 C：全离线；新列必须保持 NULL，但 counts 仍计入分母。
+            for (ts, online, rx, tx, latency) in [
+                (hour, false, 99_000.0, 88_000.0, 900_i64),
+                (hour + 60, true, 1_000.0, 500.0, 100),
+                (hour + 300, false, 77_000.0, 66_000.0, 800),
+                (hour + 360, true, 3_000.0, 1_500.0, 200),
+                (hour + 420, true, 3_000.0, 1_500.0, 200),
+                (hour + 480, true, 3_000.0, 1_500.0, 200),
+                (hour + 600, false, 55_000.0, 44_000.0, 700),
+                (hour + 660, false, 55_000.0, 44_000.0, 700),
+            ] {
+                sqlx::query(
+                    "INSERT INTO server_samples
+                        (server_id, ts, online, rx_bps, tx_bps, latency_ms)
+                     VALUES (?, ?, ?, ?, ?, ?)",
+                )
+                .bind(&server_id)
+                .bind(ts)
+                .bind(i64::from(online))
+                .bind(rx)
+                .bind(tx)
+                .bind(latency)
+                .execute(&pool)
+                .await
+                .unwrap();
+            }
+
+            rollup_round(&pool, hour + STEP_60M).await.unwrap();
+
+            type FiveRow = (i64, Option<f64>, Option<f64>, Option<f64>, i64);
+            let five: Vec<FiveRow> = sqlx::query_as(
+                "SELECT ts, rx_bps_online, tx_bps_online, latency_ms, metrics_version
+                   FROM server_metric_rollups
+                  WHERE server_id = ? AND step_secs = 300
+                  ORDER BY ts",
+            )
+            .bind(&server_id)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+            assert_eq!(five.len(), 3, "{five:?}");
+            assert_eq!(
+                five[0],
+                (hour, Some(1_000.0), Some(500.0), Some(100.0), 1),
+                "离线残值 99000 / 900 不能混进在线均值"
+            );
+            assert_eq!(
+                five[1],
+                (hour + 300, Some(3_000.0), Some(1_500.0), Some(200.0), 1)
+            );
+            assert_eq!(
+                five[2],
+                (hour + 600, None, None, None, 1),
+                "全离线桶三列必须保持 NULL，且仍是新口径行"
+            );
+
+            let sixty: (Option<f64>, Option<f64>, Option<f64>, i64, i64) = sqlx::query_as(
+                "SELECT rx_bps_online, tx_bps_online, latency_ms,
+                        samples, online_samples
+                   FROM server_metric_rollups
+                  WHERE server_id = ? AND step_secs = 3600 AND ts = ?",
+            )
+            .bind(&server_id)
+            .bind(hour)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(
+                sixty,
+                (Some(2_500.0), Some(1_250.0), Some(175.0), 8, 4),
+                "60m 必须按在线采样数加权（等权会得到 2000 / 150）"
+            );
+        }
+
+        /// 迁移 0083 标记的 7 天待补行会在下一轮按小时块回填；回填完成后
+        /// `metrics_version = 2` 清空，稳态轮不再重扫这 7 天。
+        #[tokio::test]
+        async fn migration_0083_pending_rows_are_backfilled_and_not_repeated() {
+            let (pool, server_id) = setup().await;
+            let now = align_ts(1_700_000_400, STEP_60M);
+            let start = now - 3 * 3_600;
+            seed_minutes(&pool, &server_id, start, 3 * 60).await;
+            for index in 0..3 {
+                let ts = start + index * 3_600;
+                rollup_row(
+                    &pool,
+                    &server_id,
+                    STEP_5M,
+                    ts,
+                    Some(1.0),
+                    Some(1.0),
+                    (Some(1), Some(1)),
+                    (Some(1), Some(1)),
+                    Some(1.0),
+                    Some(1.0),
+                    Some(1),
+                    Some(1),
+                )
+                .await;
+                rollup_row(
+                    &pool,
+                    &server_id,
+                    STEP_60M,
+                    ts,
+                    Some(1.0),
+                    Some(1.0),
+                    (Some(1), Some(1)),
+                    (Some(1), Some(1)),
+                    Some(1.0),
+                    Some(1.0),
+                    Some(1),
+                    Some(1),
+                )
+                .await;
+            }
+            // 迁移 0083 对 7 天内的旧行做的事：打上待补标记。
+            sqlx::query("UPDATE server_metric_rollups SET metrics_version = 2")
+                .execute(&pool)
+                .await
+                .unwrap();
+
+            let report = rollup_round(&pool, now).await.unwrap();
+            assert_eq!(report.chunks, 3, "3 小时待补 = 3 个块");
+            let pending: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM server_metric_rollups WHERE metrics_version = 2",
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(pending, 0, "待补行必须全部变成 metrics_version = 1");
+            let backfilled: (Option<f64>, Option<f64>, i64) = sqlx::query_as(
+                "SELECT rx_bps_online, tx_bps_online, metrics_version
+                   FROM server_metric_rollups
+                  WHERE server_id = ? AND step_secs = 3600 AND ts = ?",
+            )
+            .bind(&server_id)
+            .bind(start)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(backfilled.2, 1);
+            assert!(
+                backfilled.0.is_some() && backfilled.1.is_some(),
+                "回填后在线速率不能为空：{backfilled:?}"
+            );
+
+            let steady = rollup_round(&pool, now).await.unwrap();
+            assert!(
+                steady.chunks <= 2,
+                "回填完成后稳态轮不能重扫 7 天：{steady:?}"
+            );
+        }
+
         /// 保留期：5m > 30 天、60m > 90 天清理；未过期行保留。
         #[tokio::test]
         async fn rollup_prunes_rows_past_retention() {
@@ -16540,6 +17115,7 @@ pub mod server_metrics {
             // SQL 常量里写死了 300 / 3600；这里锁住 Rust 常量，避免两边漂移。
             assert_eq!(STEP_5M, 300);
             assert_eq!(STEP_60M, 3_600);
+            assert_eq!(CHUNK_SECS, 3_600, "回填块 = 1 小时 = 12 个 5m 桶");
             assert_eq!(RETENTION_5M, 30 * 86_400);
             assert_eq!(RETENTION_60M, 90 * 86_400);
 
@@ -16582,6 +17158,34 @@ pub mod server_metrics {
                 server_samples::RETENTION_SECS,
             );
             assert_eq!(since, now - server_samples::RETENTION_SECS);
+        }
+
+        /// 1 小时块边界：整点内窗口 = 1 块；跨整点窗口 = 2 块；块边界永远对齐
+        /// 5m / 60m 桶，不会切桶。
+        #[test]
+        fn hour_range_splits_windows_on_hour_boundaries() {
+            let hour = align_ts(1_700_000_400, STEP_60M);
+            assert_eq!(
+                hour_range(hour, hour + STEP_5M),
+                (hour, hour + STEP_60M),
+                "整点内的窗口只占一个块"
+            );
+            assert_eq!(
+                hour_range(hour - STEP_5M, hour + STEP_5M),
+                (hour - STEP_60M, hour + STEP_60M),
+                "跨整点的窗口占两个块，块边界与整点对齐"
+            );
+            // 块起点 / 终点都是 60m 桶的整数倍，任何 5m / 60m 桶都不会被切开。
+            for (since, until) in [
+                (hour - STEP_5M, hour + STEP_5M),
+                (hour - 7 * 86_400, hour + STEP_5M),
+            ] {
+                let (first, end) = hour_range(since, until);
+                assert_eq!(first % STEP_60M, 0);
+                assert_eq!(end % STEP_60M, 0);
+                assert!(first <= since);
+                assert!(end >= until);
+            }
         }
 
         /// 5 分钟行必须记录桶内原始 1 分钟采样的总条数与在线条数，离线采样
@@ -16762,6 +17366,650 @@ pub mod server_metrics {
             assert_eq!(after[0].uptime_7d, before[0].uptime_7d);
         }
 
+        /// 一次插入 `minutes` 条 1 分钟采样，`ts` 从 `start` 起每分钟一条。
+        ///
+        /// 用 digits 交叉连接生成序号（最多 10000 条），避免测试里逐条 INSERT。
+        /// 数据刻意让 CPU / 负载 / 在线状态随时间变化，便于比较 AVG 与 counts。
+        async fn seed_minutes(pool: &SqlitePool, server_id: &str, start: i64, minutes: i64) {
+            assert!(minutes <= 10_000, "测试种子最多 10000 分钟");
+            sqlx::query(
+                "WITH digits(d) AS (
+                     VALUES (0),(1),(2),(3),(4),(5),(6),(7),(8),(9)
+                 ),
+                 nums(n) AS (
+                     SELECT d1.d + 10*d2.d + 100*d3.d + 1000*d4.d
+                       FROM digits d1, digits d2, digits d3, digits d4
+                 )
+                 INSERT INTO server_samples
+                     (server_id, ts, online, load1, mem_used, mem_total,
+                      disk_used, disk_total, cpu_percent, conn_count,
+                      process_count, rx_bps, tx_bps)
+                 SELECT ?, ? + n * 60,
+                        CASE WHEN n % 7 = 0 THEN 0 ELSE 1 END,
+                        (n % 10) * 0.5,
+                        100 + (n % 50),
+                        1_000,
+                        10 + (n % 20),
+                        100,
+                        CASE WHEN n % 7 = 0 THEN NULL ELSE (n % 90) END,
+                        CASE WHEN n % 7 = 0 THEN NULL ELSE (n % 30) END,
+                        CASE WHEN n % 7 = 0 THEN NULL ELSE 100 + (n % 40) END,
+                        (n % 11) * 100.0,
+                        (n % 13) * 50.0
+                   FROM nums
+                  WHERE n < ?",
+            )
+            .bind(server_id)
+            .bind(start)
+            .bind(minutes)
+            .execute(pool)
+            .await
+            .unwrap();
+        }
+
+        /// rollup 表的完整快照（含 counts / 所有值列），按主键排序。
+        ///
+        /// 分块与单事务、不同重启路径之间都用它逐行对拍。
+        #[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
+        struct RollupSnapshotRow {
+            server_id: String,
+            step_secs: i64,
+            ts: i64,
+            samples: i64,
+            online_samples: i64,
+            cpu_percent: Option<f64>,
+            load1: Option<f64>,
+            mem_used: Option<f64>,
+            mem_total: Option<f64>,
+            disk_used: Option<f64>,
+            disk_total: Option<f64>,
+            rx_bps: Option<f64>,
+            tx_bps: Option<f64>,
+            conn_count: Option<f64>,
+            process_count: Option<f64>,
+            rx_bps_online: Option<f64>,
+            tx_bps_online: Option<f64>,
+            latency_ms: Option<f64>,
+            metrics_version: i64,
+        }
+
+        async fn rollup_snapshot(pool: &SqlitePool) -> Vec<RollupSnapshotRow> {
+            sqlx::query_as::<_, RollupSnapshotRow>(
+                "SELECT server_id, step_secs, ts, samples, online_samples,
+                        cpu_percent, load1, mem_used, mem_total, disk_used,
+                        disk_total, rx_bps, tx_bps, conn_count, process_count,
+                        rx_bps_online, tx_bps_online, latency_ms, metrics_version
+                   FROM server_metric_rollups
+                  ORDER BY server_id, step_secs, ts",
+            )
+            .fetch_all(pool)
+            .await
+            .unwrap()
+        }
+
+        /// 旧实现（单事务覆盖整个窗口）的等价逻辑，只用于对拍。
+        ///
+        /// 分块版本必须与它逐行一致：5m / 60m 的所有 AVG 与 counts 都不能因为
+        /// 换了提交边界而改变。
+        async fn reference_single_transaction_rollup(pool: &SqlitePool, now: i64) {
+            let mut tx = pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+            let last_5m: Option<i64> = sqlx::query_scalar(
+                "SELECT MAX(ts) FROM server_metric_rollups WHERE step_secs = 300",
+            )
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+            let legacy_5m: Option<i64> = sqlx::query_scalar(
+                "SELECT MIN(ts) FROM server_metric_rollups
+                  WHERE step_secs = 300 AND samples = 0 AND ts >= ?",
+            )
+            .bind(now - server_samples::RETENTION_SECS)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+            let (mut since_5m, until_5m) =
+                recompute_window(last_5m, now, STEP_5M, server_samples::RETENTION_SECS);
+            if let Some(ts) = legacy_5m {
+                since_5m = since_5m.min(align_ts(ts, STEP_5M));
+            }
+            let legacy_rates_5m: Option<i64> = sqlx::query_scalar(
+                "SELECT MIN(ts) FROM server_metric_rollups
+                  WHERE step_secs = 300 AND metrics_version = 2 AND ts >= ?",
+            )
+            .bind(now - server_samples::RETENTION_SECS)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+            if let Some(ts) = legacy_rates_5m {
+                since_5m = since_5m.min(align_ts(ts, STEP_5M));
+            }
+            sqlx::query(UPSERT_5M_SQL)
+                .bind(since_5m)
+                .bind(until_5m)
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+
+            let last_60m: Option<i64> = sqlx::query_scalar(
+                "SELECT MAX(ts) FROM server_metric_rollups WHERE step_secs = 3600",
+            )
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+            let legacy_60m: Option<i64> = sqlx::query_scalar(
+                "SELECT MIN(ts) FROM server_metric_rollups
+                  WHERE step_secs = 3600 AND samples = 0 AND ts >= ?",
+            )
+            .bind(now - server_samples::RETENTION_SECS)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+            let (mut since_60m, until_60m) =
+                recompute_window(last_60m, now, STEP_60M, RETENTION_5M);
+            if let Some(ts) = legacy_60m {
+                since_60m = since_60m.min(align_ts(ts, STEP_60M));
+            }
+            let legacy_rates_60m: Option<i64> = sqlx::query_scalar(
+                "SELECT MIN(ts) FROM server_metric_rollups
+                  WHERE step_secs = 3600 AND metrics_version = 2 AND ts >= ?",
+            )
+            .bind(now - server_samples::RETENTION_SECS)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+            if let Some(ts) = legacy_rates_60m {
+                since_60m = since_60m.min(align_ts(ts, STEP_60M));
+            }
+            sqlx::query(UPSERT_60M_SQL)
+                .bind(since_60m)
+                .bind(until_60m)
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            tx.commit().await.unwrap();
+        }
+
+        /// 分块回填必须与旧单事务实现逐行一致（5m / 60m 的 AVG 与 counts）。
+        ///
+        /// 数据跨 UTC+8 本地午夜，覆盖「块边界与小时 / 日边界重合」的情况。
+        #[tokio::test]
+        async fn chunked_backfill_matches_single_transaction_across_midnight() {
+            let db = Db::connect("sqlite::memory:").await.unwrap();
+            db.migrate().await.unwrap();
+            let mut server_ids = Vec::new();
+            for index in 0..3 {
+                let (server, _) = servers::create(
+                    &db.pool,
+                    &format!("跨午夜-{index}"),
+                    &format!("10.0.0.{}", index + 1),
+                    "external",
+                )
+                .await
+                .unwrap();
+                server_ids.push(server.id);
+            }
+
+            // UTC+8 本地 10:00 往前 25 小时：数据跨一个本地午夜。
+            let now = crate::time::business_day_start(20_000) + 10 * 3_600;
+            for server_id in &server_ids {
+                seed_minutes(&db.pool, server_id, now - 25 * 3_600, 25 * 60).await;
+            }
+
+            rollup_round(&db.pool, now).await.unwrap();
+            let chunked = rollup_snapshot(&db.pool).await;
+            assert!(!chunked.is_empty(), "分块回填必须写入行");
+
+            // 每台服务器：5m 行数 / counts 总和与原始表一致。
+            for server_id in &server_ids {
+                let raw: (i64, i64) = sqlx::query_as(
+                    "SELECT COUNT(*), COALESCE(SUM(online), 0) FROM server_samples
+                      WHERE server_id = ?",
+                )
+                .bind(server_id)
+                .fetch_one(&db.pool)
+                .await
+                .unwrap();
+                let five: (i64, i64, i64) = sqlx::query_as(
+                    "SELECT COUNT(*), COALESCE(SUM(samples), 0),
+                            COALESCE(SUM(online_samples), 0)
+                       FROM server_metric_rollups
+                      WHERE server_id = ? AND step_secs = 300",
+                )
+                .bind(server_id)
+                .fetch_one(&db.pool)
+                .await
+                .unwrap();
+                assert_eq!(five.0, 25 * 12, "25 小时 × 12 个 5m 桶");
+                assert_eq!((five.1, five.2), raw, "5m counts 必须等于原始采样计数");
+                let sixty: (i64, i64, i64) = sqlx::query_as(
+                    "SELECT COUNT(*), COALESCE(SUM(samples), 0),
+                            COALESCE(SUM(online_samples), 0)
+                       FROM server_metric_rollups
+                      WHERE server_id = ? AND step_secs = 3600",
+                )
+                .bind(server_id)
+                .fetch_one(&db.pool)
+                .await
+                .unwrap();
+                assert_eq!(sixty.0, 25);
+                assert_eq!((sixty.1, sixty.2), raw, "60m counts 是 5m counts 之和");
+            }
+
+            // 同样的原始数据，删掉 rollup 后用旧单事务实现重算，逐行对拍。
+            sqlx::query("DELETE FROM server_metric_rollups")
+                .execute(&db.pool)
+                .await
+                .unwrap();
+            reference_single_transaction_rollup(&db.pool, now).await;
+            let single = rollup_snapshot(&db.pool).await;
+            assert_eq!(chunked, single, "分块结果必须与单事务逐行一致");
+        }
+
+        /// 块边界不能切开桶：整点 / UTC+8 午夜两侧的采样必须落在相邻桶里，
+        /// 每个桶恰好一行，值各自独立。
+        #[tokio::test]
+        async fn chunk_boundaries_do_not_split_or_duplicate_buckets() {
+            let (pool, server_id) = setup().await;
+            let day_start = crate::time::business_day_start(20_000);
+            let hour = day_start - 3 * 3_600;
+            for (ts, cpu) in [
+                (hour - 60, 10.0),
+                (hour + 60, 20.0),
+                (day_start - 60, 30.0),
+                (day_start + 60, 40.0),
+            ] {
+                raw(
+                    &pool,
+                    &server_id,
+                    ts,
+                    Some(cpu),
+                    1.0,
+                    (100, 1_000),
+                    (10, 100),
+                    Some(100.0),
+                    Some(50.0),
+                    Some(1),
+                    Some(10),
+                )
+                .await;
+            }
+
+            let report = rollup_round(&pool, day_start + 3_600).await.unwrap();
+            assert_eq!(report.chunks, 5, "20:00–00:00 共 5 个小时块");
+
+            let five = rollup_values(&pool, &server_id, STEP_5M).await;
+            let five_pairs: Vec<(i64, Option<f64>)> =
+                five.iter().map(|row| (row.ts, row.cpu_percent)).collect();
+            assert_eq!(
+                five_pairs,
+                vec![
+                    (hour - 300, Some(10.0)),
+                    (hour, Some(20.0)),
+                    (day_start - 300, Some(30.0)),
+                    (day_start, Some(40.0)),
+                ],
+                "5m 桶不能被块边界切开，也不能合并"
+            );
+
+            let sixty = rollup_values(&pool, &server_id, STEP_60M).await;
+            let sixty_pairs: Vec<(i64, Option<f64>)> =
+                sixty.iter().map(|row| (row.ts, row.cpu_percent)).collect();
+            assert_eq!(
+                sixty_pairs,
+                vec![
+                    (hour - 3_600, Some(10.0)),
+                    (hour, Some(20.0)),
+                    (day_start - 3_600, Some(30.0)),
+                    (day_start, Some(40.0)),
+                ],
+                "60m 桶必须在整点 / 午夜边界分开"
+            );
+
+            let counts: (i64, i64) = sqlx::query_as(
+                "SELECT COALESCE(SUM(samples), 0), COALESCE(SUM(online_samples), 0)
+                   FROM server_metric_rollups
+                  WHERE server_id = ? AND step_secs = 300",
+            )
+            .bind(&server_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(counts, (4, 4), "四条采样只能各计一次");
+        }
+
+        /// 全量回填每 1 小时提交一个事务；中途停止后重启继续，结果与一次跑完
+        /// 完全一致（不重复、不漏桶）。
+        #[tokio::test]
+        async fn backfill_commits_hour_blocks_and_resumes_after_partial_stop() {
+            let (pool, server_id) = setup().await;
+            let now = align_ts(1_700_000_400, STEP_60M);
+            let start = now - 25 * 3_600;
+            seed_minutes(&pool, &server_id, start, 25 * 60).await;
+
+            // 中途停止：只提交前 3 个小时块，不清理。
+            let partial = rollup_round_bounded(&pool, now, Some(3)).await.unwrap();
+            assert_eq!(partial.chunks, 3, "预算 = 3 个 1 小时块");
+            assert_eq!(partial.prune_transactions, 0, "中途停止不能执行清理");
+            let max_after: Option<i64> = sqlx::query_scalar(
+                "SELECT MAX(ts) FROM server_metric_rollups WHERE step_secs = 300",
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert!(
+                max_after.unwrap() < align_ts(now, STEP_5M) - STEP_5M,
+                "只完成了最老的几块"
+            );
+            let (first_ts, first_samples): (i64, i64) = sqlx::query_as(
+                "SELECT MIN(ts), COALESCE(SUM(samples), 0)
+                   FROM server_metric_rollups WHERE step_secs = 300",
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(first_ts, start, "从最老的一小时开始回填");
+            assert_eq!(first_samples, 3 * 60, "已提交的块必须是完整小时");
+            assert!(
+                sqlx::query_scalar::<_, i64>(
+                    "SELECT COUNT(*) FROM server_metric_rollups WHERE step_secs = 3600",
+                )
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+                    == 3,
+                "60m 行随同 5m 一起提交"
+            );
+
+            // 重启继续：一轮正常调用从水位补齐。
+            let resumed = rollup_round(&pool, now).await.unwrap();
+            assert!(
+                resumed.chunks >= 1 && resumed.chunks < 25,
+                "续跑只补剩余块：{resumed:?}"
+            );
+            assert_eq!(resumed.prune_transactions, 1);
+            let resumed_snapshot = rollup_snapshot(&pool).await;
+
+            // 清空后从头一次跑完，作为对照。
+            sqlx::query("DELETE FROM server_metric_rollups")
+                .execute(&pool)
+                .await
+                .unwrap();
+            let full = rollup_round(&pool, now).await.unwrap();
+            assert_eq!(full.chunks, 25, "25 小时原始数据 = 25 个 1 小时事务");
+            assert_eq!(full.prune_transactions, 1);
+            assert_eq!(full.upserted_5m, 25 * 12, "每小时 12 个 5m 桶");
+            assert_eq!(full.upserted_60m, 25, "每小时 1 个 60m 桶");
+            let full_snapshot = rollup_snapshot(&pool).await;
+            assert_eq!(
+                resumed_snapshot, full_snapshot,
+                "中途停止再重启必须与一次跑完逐行一致"
+            );
+        }
+
+        /// 迁移 0082 的 7 天 counts 回填同样按小时块提交：中途停止后重启，
+        /// 已回填的旧行不重做，剩余 `samples = 0` 行从最早的旧行继续补齐。
+        #[tokio::test]
+        async fn legacy_counts_backfill_is_chunked_and_resumes_after_partial_stop() {
+            let (pool, server_id) = setup().await;
+            let now = align_ts(1_700_000_400, STEP_60M);
+            let start = now - 7 * 3_600;
+            seed_minutes(&pool, &server_id, start, 7 * 60).await;
+            // 迁移 0082 之前的存量形状：每小时一条 5m / 60m 行，counts 默认 0。
+            for index in 0..7 {
+                let ts = start + index * STEP_60M;
+                rollup_row(
+                    &pool,
+                    &server_id,
+                    STEP_5M,
+                    ts,
+                    Some(1.0),
+                    Some(1.0),
+                    (Some(1), Some(1)),
+                    (Some(1), Some(1)),
+                    Some(1.0),
+                    Some(1.0),
+                    Some(1),
+                    Some(1),
+                )
+                .await;
+                rollup_row(
+                    &pool,
+                    &server_id,
+                    STEP_60M,
+                    ts,
+                    Some(1.0),
+                    Some(1.0),
+                    (Some(1), Some(1)),
+                    (Some(1), Some(1)),
+                    Some(1.0),
+                    Some(1.0),
+                    Some(1),
+                    Some(1),
+                )
+                .await;
+            }
+
+            // 只回填最老的前 2 个小时块。
+            let partial = rollup_round_bounded(&pool, now, Some(2)).await.unwrap();
+            assert_eq!(partial.chunks, 2);
+            let legacy_left: i64 =
+                sqlx::query_scalar("SELECT COUNT(*) FROM server_metric_rollups WHERE samples = 0")
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
+            assert_eq!(
+                legacy_left, 10,
+                "7 个小时各 1 条 5m + 1 条 60m，回填 2 组后剩 10"
+            );
+
+            // 重启继续：从最早的剩余旧行（第 3 小时）补到最新。
+            let resumed = rollup_round(&pool, now).await.unwrap();
+            assert!(resumed.chunks >= 5, "剩余 5 个小时块：{resumed:?}");
+            let legacy_left: i64 =
+                sqlx::query_scalar("SELECT COUNT(*) FROM server_metric_rollups WHERE samples = 0")
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
+            assert_eq!(legacy_left, 0, "7 天窗口内不能再有 samples = 0 的行");
+
+            let raw: (i64, i64) = sqlx::query_as(
+                "SELECT COUNT(*), COALESCE(SUM(online), 0) FROM server_samples
+                  WHERE server_id = ?",
+            )
+            .bind(&server_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            for step in [STEP_5M, STEP_60M] {
+                let counts: (i64, i64) = sqlx::query_as(
+                    "SELECT COALESCE(SUM(samples), 0), COALESCE(SUM(online_samples), 0)
+                       FROM server_metric_rollups WHERE server_id = ? AND step_secs = ?",
+                )
+                .bind(&server_id)
+                .bind(step)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+                assert_eq!(counts, raw, "step={step} 的 counts 必须与原始表一致");
+            }
+        }
+
+        /// 稳态一轮只覆盖最近几个 5m 桶：最多 2 个小时块 + 1 个清理事务，
+        /// 不能退化成 168 次小事务。迟到采样仍在 2 个桶的重算窗口内被吸收。
+        #[tokio::test]
+        async fn steady_state_round_uses_at_most_two_hour_blocks_and_one_prune() {
+            let (pool, server_id) = setup().await;
+            let hour = align_ts(1_700_000_400, STEP_60M);
+            // 首轮：整点前 5 分钟、整点后 5 分钟各一条 → 跨 2 个小时块。
+            for (ts, cpu) in [(hour - 300, 10.0), (hour + 300, 20.0)] {
+                raw(
+                    &pool,
+                    &server_id,
+                    ts,
+                    Some(cpu),
+                    1.0,
+                    (100, 1_000),
+                    (10, 100),
+                    Some(1_000.0),
+                    Some(500.0),
+                    Some(1),
+                    Some(10),
+                )
+                .await;
+            }
+            let first = rollup_round(&pool, hour + 900).await.unwrap();
+            assert_eq!(first.chunks, 2, "跨整点的首轮 = 2 个小时块");
+            assert_eq!(first.prune_transactions, 1);
+
+            // 稳态：给整点后的 5m 桶补一条迟到采样，再跑一轮。
+            raw(
+                &pool,
+                &server_id,
+                hour + 360,
+                Some(40.0),
+                3.0,
+                (300, 1_000),
+                (30, 100),
+                Some(3_000.0),
+                None,
+                Some(3),
+                Some(30),
+            )
+            .await;
+            let steady = rollup_round(&pool, hour + 900).await.unwrap();
+            assert!(
+                steady.chunks <= 2,
+                "稳态最多 2 个小时块，不能退化成 168 次：{steady:?}"
+            );
+            assert_eq!(steady.prune_transactions, 1);
+
+            let five = rollup_values(&pool, &server_id, STEP_5M).await;
+            let bucket = five
+                .iter()
+                .find(|row| row.ts == hour + 300)
+                .expect("整点后的 5m 桶");
+            assert_eq!(
+                bucket.cpu_percent,
+                Some(30.0),
+                "迟到采样必须在 2 个桶的重算窗口内被吸收"
+            );
+        }
+
+        /// 回填块进行时，心跳 / 流量 delta / 1 分钟采样仍能写入：
+        /// 每块一个短事务，不会像 7 天单事务那样把写锁占满 5s 以上。
+        ///
+        /// 任何一次 `SQLITE_BUSY` 都会让对应的 `unwrap()` 立即失败；流量是
+        /// 累加型 upsert，丢一次 delta 最终总额就会少一截。
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn backfill_chunks_keep_heartbeat_traffic_and_record_writes_alive() {
+            use std::sync::Arc;
+            use std::time::{Duration, Instant};
+            use tokio::sync::Barrier;
+
+            let (pool, server_id) = setup().await;
+            let now = align_ts(1_700_000_400, STEP_60M) + 12 * 3_600;
+            let start = now - 6 * 86_400;
+            // 6 天 = 144 个 1 小时块，给并发写留出足够的回填窗口。
+            seed_minutes(&pool, &server_id, start, 6 * 24 * 60).await;
+
+            let day = "2026-12-10";
+            let subject = "concurrent-traffic";
+            let write_delta = 250_i64;
+            let writes = 40_usize;
+
+            let barrier = Arc::new(Barrier::new(2));
+            let rollup = tokio::spawn({
+                let pool = pool.clone();
+                let barrier = Arc::clone(&barrier);
+                async move {
+                    barrier.wait().await;
+                    rollup_round(&pool, now).await
+                }
+            });
+            let writer = tokio::spawn({
+                let pool = pool.clone();
+                let barrier = Arc::clone(&barrier);
+                let server_id = server_id.clone();
+                async move {
+                    barrier.wait().await;
+                    let mut max_wait = Duration::ZERO;
+                    for index in 0..writes {
+                        let started = Instant::now();
+                        let at = start + index as i64 * 60;
+                        // 心跳：健康字段 + 网卡计数（at 递增才会算出速率）。
+                        servers::update_health(
+                            &pool,
+                            &server_id,
+                            "1.0.0",
+                            &servers::HealthSnapshot {
+                                load1: 1.0,
+                                cpu_percent: Some(10.0),
+                                conn_count: Some(3),
+                                process_count: Some(30),
+                                mem_used: 100,
+                                mem_total: 200,
+                                disk_used: 10,
+                                disk_total: 100,
+                                ..Default::default()
+                            },
+                        )
+                        .await
+                        .unwrap();
+                        servers::update_net_counters(
+                            &pool,
+                            &server_id,
+                            1_000_000 + index as u64 * 1_000,
+                            500_000 + index as u64 * 500,
+                            at,
+                        )
+                        .await
+                        .unwrap();
+                        // 流量 delta：累加型 upsert，丢一次最终总额就会少一截。
+                        crate::repo::traffic::accumulate_daily(
+                            &pool,
+                            day,
+                            &server_id,
+                            subject,
+                            100,
+                            150,
+                            write_delta as u64,
+                        )
+                        .await
+                        .unwrap();
+                        // 1 分钟采样写入（与 rollup 读同一张源表）。
+                        server_samples::record_round(&pool, at).await.unwrap();
+                        max_wait = max_wait.max(started.elapsed());
+                    }
+                    max_wait
+                }
+            });
+
+            let report = rollup.await.unwrap().unwrap();
+            let max_wait = writer.await.unwrap();
+            assert_eq!(report.chunks, 144, "6 天 = 144 个 1 小时块：{report:?}");
+            assert_eq!(report.upserted_5m, 144 * 12, "每小时 12 个 5m 桶");
+            assert_eq!(report.upserted_60m, 144, "每小时 1 个 60m 桶");
+            assert!(
+                max_wait < Duration::from_secs(5),
+                "单次写入最多等 busy_timeout（5s），实测 {max_wait:?}"
+            );
+            let stored: i64 = sqlx::query_scalar(
+                "SELECT COALESCE(SUM(weighted), 0) FROM traffic_daily
+                  WHERE day = ? AND server_id = ? AND subject = ?",
+            )
+            .bind(day)
+            .bind(&server_id)
+            .bind(subject)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(
+                stored,
+                write_delta * writes as i64,
+                "回填期间流量 delta 不能丢"
+            );
+        }
+
         /// 真实 1 分钟密度的查询基准：200 / 1000 台服务器 × 7 天 = 每台 10080
         /// 条原始采样。默认 `#[ignore]`，需要手动跑：
         ///
@@ -16773,8 +18021,9 @@ pub mod server_metrics {
         /// ```
         ///
         /// 断言 5m rollup 的 7d 可用率查询至少比原始 1 分钟扫描快 2 倍，并打印
-        /// 四类 7d/24h 聚合与 24h 趋势的读数（debug 构建，绝对耗时偏高，只看
-        /// 相对关系；趋势仍读原始表，所以它是 24h 的基线而不是快路径）。
+        /// 四类 7d/24h 聚合与 24h 趋势的读数。24h 趋势也读 60m rollup，所以
+        /// 「7d 快路径 + 24h 趋势」总耗时必须 < 5 秒（release 基准的验收条件；
+        /// debug 构建绝对耗时偏高，只看相对关系）。
         #[ignore = "manual benchmark; run with --ignored --nocapture"]
         #[tokio::test]
         async fn public_status_rollup_benchmark_is_faster_than_raw() {
@@ -16828,10 +18077,12 @@ pub mod server_metrics {
                  )
                  INSERT INTO server_samples
                      (server_id, ts, online, load1, mem_used, mem_total,
-                      disk_used, disk_total, rx_bps, tx_bps)
+                      disk_used, disk_total, rx_bps, tx_bps, latency_ms)
                  SELECT s.id, ? + n * 60,
                         CASE WHEN (n + s.rowid) % 13 = 0 THEN 0 ELSE 1 END,
-                        1.0, 100, 200, 10, 100, 1000.0, 500.0
+                        1.0, 100, 200, 10, 100, 1000.0, 500.0,
+                        CASE WHEN (n + s.rowid) % 13 = 0 THEN NULL
+                             ELSE (n + s.rowid) % 100 END
                    FROM servers s CROSS JOIN nums
                   WHERE n < 10080",
             )
@@ -16884,8 +18135,13 @@ pub mod server_metrics {
             .await;
 
             let rollup_start = Instant::now();
-            rollup_round(&db.pool, now).await.unwrap();
+            let rollup_report = rollup_round(&db.pool, now).await.unwrap();
             let rollup_dur = rollup_start.elapsed();
+
+            // 稳态一轮：没有新的 7 天回填，只重算尾部 2 个桶 + 对应 60m。
+            let steady_start = Instant::now();
+            let steady_report = rollup_round(&db.pool, now + STEP_5M).await.unwrap();
+            let steady_dur = steady_start.elapsed();
 
             let (rolled_uptime, rolled_uptime_dur) =
                 timed(async { server_samples::uptime_all(&db.pool, now).await.unwrap() }).await;
@@ -16930,11 +18186,36 @@ pub mod server_metrics {
                 rows.iter().map(|row| row.outage_samples).sum::<i64>()
             };
             assert_eq!(outage(&rolled_series), outage(&raw_series));
+            assert_eq!(
+                rolled_series, raw_series,
+                "24h 趋势读 60m rollup 后必须与原始表逐小时一致"
+            );
+
+            // 公开页一次快照要重建的 7d/24h 聚合：4 条可用率 + 24h 趋势。
+            let raw_total =
+                raw_uptime_dur + raw_daily_dur + raw_six_dur + raw_hourly_dur + raw_series_dur;
+            let rolled_total = rolled_uptime_dur
+                + rolled_daily_dur
+                + rolled_six_dur
+                + rolled_hourly_dur
+                + rolled_series_dur;
 
             let speedup = raw_uptime_dur.as_secs_f64() / rolled_uptime_dur.as_secs_f64();
+            let chunk_secs = if rollup_report.chunks > 0 {
+                rollup_dur.as_secs_f64() / rollup_report.chunks as f64
+            } else {
+                0.0
+            };
             println!(
                 "[rollup-bench] servers={servers_count} samples={samples} seed={seed_secs:?} \
-                 rollup_round={rollup_dur:?}"
+                 rollup_round={rollup_dur:?} chunks={} chunk={chunk_secs:.3}s \
+                 prune_transactions={}",
+                rollup_report.chunks, rollup_report.prune_transactions
+            );
+            println!(
+                "[rollup-bench] steady_round={steady_dur:?} chunks={} \
+                 prune_transactions={}",
+                steady_report.chunks, steady_report.prune_transactions
             );
             println!(
                 "[rollup-bench] uptime_all: raw={raw_uptime_dur:?} rollup={rolled_uptime_dur:?} \
@@ -16954,12 +18235,20 @@ pub mod server_metrics {
             );
             println!(
                 "[rollup-bench] hourly_series_all: raw={raw_series_dur:?} \
-                 rollup={rolled_series_dur:?} (trend 仍读原始表)"
+                 rollup={rolled_series_dur:?} (trend 读 60m rollup)"
+            );
+            println!(
+                "[rollup-bench] public_snapshot_total (7d + 24h trend): \
+                 raw={raw_total:?} rollup={rolled_total:?}"
             );
             assert!(
                 rolled_uptime_dur * 2 < raw_uptime_dur,
                 "5m rollup 必须显著快于原始表：raw={raw_uptime_dur:?} \
                  rollup={rolled_uptime_dur:?}"
+            );
+            assert!(
+                rolled_total < Duration::from_secs(5),
+                "7d 快路径 + 24h 趋势总重建必须 < 5s（release 基准）：{rolled_total:?}"
             );
 
             drop(db);

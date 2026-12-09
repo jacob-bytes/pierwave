@@ -17,16 +17,18 @@ Agent 心跳
             └─ server_metric_rollups（5 分钟行，保留 30 天）
                  ├─ 直接服务 30d
                  └─ server_metric_rollups（60 分钟行，保留 90 天）
-                      └─ 直接服务 90d
+                      ├─ 直接服务 90d
+                      └─ 公开页 24h 趋势（迁移 0083）
 ```
 
 English: the agent heartbeat updates the current server health columns; the
 scheduler copies them into `server_samples` every minute (7-day retention).
 The metrics rollup job copies averaged 1-minute samples into 5-minute rows
 (30-day retention) and 5-minute rows into 60-minute rows (90-day retention).
+The 60-minute rows also feed the public 24-hour trend after migration 0083.
 The admin endpoint reads the finest source that covers the requested range.
 
-## 2. 表 `server_metric_rollups`（迁移 0080）/ Table `server_metric_rollups`
+## 2. 表 `server_metric_rollups`（迁移 0080 / 0082 / 0083）/ Table `server_metric_rollups`
 
 | 字段 / Column | 类型 / Type | 语义 / Meaning |
 | --- | --- | --- |
@@ -41,10 +43,14 @@ The admin endpoint reads the finest source that covers the requested range.
 | `mem_total` | REAL NULL | 桶内平均总内存（字节）/ mean total memory (bytes) |
 | `disk_used` | REAL NULL | 桶内平均已用磁盘（字节）/ mean used disk (bytes) |
 | `disk_total` | REAL NULL | 桶内平均总磁盘（字节）/ mean total disk (bytes) |
-| `rx_bps` | REAL NULL | 桶内平均接收速率（字节/秒）/ mean receive rate (B/s) |
-| `tx_bps` | REAL NULL | 桶内平均发送速率（字节/秒）/ mean transmit rate (B/s) |
+| `rx_bps` | REAL NULL | 桶内**全部采样**的平均接收速率（字节/秒，管理端口径）/ mean receive rate over **all** samples (B/s, admin) |
+| `tx_bps` | REAL NULL | 桶内**全部采样**的平均发送速率（字节/秒，管理端口径）/ mean transmit rate over **all** samples (B/s, admin) |
 | `conn_count` | REAL NULL | 桶内平均 TCP ESTABLISHED 连接数 / mean established connections |
 | `process_count` | REAL NULL | 桶内平均进程/线程调度实体数（`/proc/loadavg` 的 `running/total`）/ mean schedulable entities (processes + threads) |
+| `rx_bps_online` | REAL NULL | 桶内 `online = 1` 采样的平均接收速率（迁移 0083，公开 24h 趋势）/ mean receive rate over online samples (migration 0083, public 24h trend) |
+| `tx_bps_online` | REAL NULL | 同上，发送方向 / same, transmit direction |
+| `latency_ms` | REAL NULL | 桶内 `online = 1` 采样的平均延迟（毫秒，迁移 0083）/ mean latency over online samples (ms, migration 0083) |
+| `metrics_version` | INTEGER NOT NULL DEFAULT 0 | 写入口径标记（迁移 0083）：`0` 旧行 / `1` 新口径 / `2` 待回填 / write-format marker (migration 0083) |
 
 主键 `(server_id, step_secs, ts)`：同一台服务器、同一步长、同一桶只有一行。
 额外索引 `(step_secs, ts)` 服务跨服务器的窗口聚合与保留期清理。
@@ -58,7 +64,13 @@ can be fractional; readers treat them as floats. Migration 0082 adds `samples` /
 compute weighted uptime from rollups with the same semantics as the raw
 `AVG(online)`. Legacy rows default both to 0 ("no availability data") and are
 backfilled by the next rollup round; a partial index on `samples = 0` keeps that
-check cheap.
+check cheap. Migration 0083 adds the online-only `rx_bps_online` /
+`tx_bps_online` / `latency_ms` columns for the public 24-hour trend, plus
+`metrics_version`: `0` = pre-0083 rows (NULL online columns, readers fall back),
+`1` = written with the new aggregation (even an all-NULL row is final, e.g. an
+old agent), `2` = legacy row pending backfill inside the 7-day raw retention. A
+partial index on `metrics_version = 2` makes that check cheap and empties after
+the backfill.
 
 ## 2.1 公开页的可用率读数 / Public-page uptime reads
 
@@ -68,7 +80,19 @@ rollup，按 `SUM(online_samples) / NULLIF(SUM(samples), 0)` 加权；某台公�
 精度、`public_visible` 过滤、回填窗口、性能读数）见
 [PUBLIC-STATUS.md](PUBLIC-STATUS.md#可用率数据源与-5-分钟-rollup--uptime-source-and-the-5-minute-rollup)。
 60 分钟 rollup 的 counts 由 5 分钟行**累加**，不做平均，因此 60m 行也能给出
-同口径可用率；当前公开页不读 60m counts。
+同口径可用率；迁移 0083 之后公开页的 24h 趋势直接读 60m 行（速率 / 延迟 /
+中断数），不再扫 24h 原始表。
+
+24h 趋势的聚合口径：
+
+- `rx_bps_online` / `tx_bps_online` / `latency_ms` 只平均 `online = 1` 的
+  采样，离线残值不参与；
+- 5m 行直接从 1 分钟采样算；60m 行按 5m 行的 `online_samples` 加权平均
+  （不是等权），完整小时与直接对原始在线采样求平均一致；
+- 整小时没有非 NULL 值时保持 NULL，绝不写 0；
+- 某小时没有 60m 行 / 仍是 `metrics_version = 0` 的旧行时，只有这一小时回退
+  `server_samples`；`metrics_version = 1` 但三列全 NULL 表示「旧 Agent 没有
+  上报」，直接返回 NULL。
 
 English: the public page's 7-day / 24h uptime, daily, six-hour and hourly
 buckets read the 5-minute rollup first and weight with
@@ -78,7 +102,19 @@ usable counts in the whole window falls back to `server_samples`. See
 for the contract (5-minute boundary precision, `public_visible` filtering,
 backfill window and benchmark readings). The 60-minute counts are the **sum** of
 the 5-minute counts (not an average), so that row also supports the same
-weighted uptime; the public page currently reads only 5-minute counts.
+weighted uptime. After migration 0083 the public 24-hour trend reads the
+60-minute row directly (rates, latency and outage counts) instead of scanning
+24 hours of raw samples:
+
+- `rx_bps_online` / `tx_bps_online` / `latency_ms` average `online = 1` samples
+  only; offline residuals never participate;
+- the 5-minute row derives them from raw samples; the 60-minute row averages the
+  5-minute rows weighted by their `online_samples` (not equally weighted), which
+  matches averaging the raw online samples for a full hour;
+- an hour with no non-NULL value stays NULL, never 0;
+- an hour without a 60-minute row / with a pre-0083 row (`metrics_version = 0`)
+  alone falls back to `server_samples`; `metrics_version = 1` with all three
+  values NULL means "the old agent never reported them" and is returned as NULL.
 
 ## 3. Rollup 任务 / Rollup job
 
@@ -88,6 +124,32 @@ weighted uptime; the public page currently reads only 5-minute counts.
 2. 从 5 分钟行聚合到 60 分钟行；
 3. 清理：5 分钟行早于 30 天、60 分钟行早于 90 天的行。
 
+### 3.1 分块提交 / Chunked commits
+
+一轮 rollup **不再**用一个覆盖「7 天 × 全部服务器」的大事务。聚合按
+**1 小时**对齐切块（`CHUNK_SECS = 3600`，每块 12 个 5m 桶、1 个 60m 桶），
+从最老到最新逐块提交：
+
+- 每块一个 `BEGIN IMMEDIATE` 事务：先写该小时的 5m 行，再写该小时的 60m 行，
+  然后提交。块边界对齐整点（3600 整除 UTC+8 的 8 小时偏移），5m / 60m 桶
+  **不会被块边界切开**，不会重复计数，也不会漏桶；
+- 60m 只读本块 / 更早块已提交的 5m 行：同一事务里先 5m 后 60m，所以 60m
+  依赖的 5m 块一定先完成；
+- 每块都是 `ON CONFLICT ... DO UPDATE`，幂等。回填中途停止（进程退出、任务
+  被取消）只留下已提交的整块；下一轮从 `MAX(ts)` 往前 2 个桶继续，更早的块
+  不重做，尾部所在的小时会幂等重算，未完成的块不会跳过；
+- 只有「真正有数据的小时」才提交事务：首次安装 / 原始表为空时不会每轮空跑
+  168 个事务；普通稳态的窗口是从 `MAX(ts)` 往前 2 个桶到当前桶，通常落在
+  **1–2 个小时块**里，仍是一次短事务；
+- 全部块完成后再清理；5m / 60m 的 `DELETE` 放在**独立**的短事务里。
+
+**锁窗口**：单块事务只覆盖 1 小时 × 全部服务器。按审计读数（7 天回填
+200 台 7.29 s、1000 台 47–52 s，按整点对齐后约 168–169 块）折算，一块约
+45–47 ms（200 台）/ 0.28–0.31 s（1000 台），远低于 `busy_timeout = 5 s`。
+块与块之间写锁立即释放，心跳、流量 delta、1 分钟采样可以在块间穿插提交；
+因此回填期间不会因为等锁失败而丢掉流量 delta（`traffic_daily` 的累加型
+upsert 丢一次就永久少一截）。
+
 聚合规则：
 
 - 每个值取桶内 `AVG`；SQLite 的 `AVG` 自动跳过 NULL；
@@ -95,43 +157,87 @@ weighted uptime; the public page currently reads only 5-minute counts.
   采样计数**；60 分钟行对 5 分钟行的 counts 取**和**，不是平均；
 - `cpu_percent` / `conn_count` / `process_count` 只聚合 `online = 1` 的采样：
   离线行没有有效读数，升级前的存量残留值也不能混入均值；内存 / 硬盘 /
-  负载 / 速率仍按原有 `COALESCE` 口径聚合；
+  负载 / 速率（`rx_bps` / `tx_bps`）仍按原有 `COALESCE` 口径聚合；
+- 迁移 0083 的 `rx_bps_online` / `tx_bps_online` / `latency_ms` 只聚合
+  `online = 1` 的采样；60 分钟行按 5 分钟行的 `online_samples` 加权平均，
+  整小时没有非 NULL 值时保持 NULL；
 - 一个桶里某列全是 NULL → 该列保持 NULL，**不写 0**；
 - 一个桶完全没有源行 → 不写 rollup 行，查询时由 API 补 `null`；
 - 写入使用 `ON CONFLICT(server_id, step_secs, ts) DO UPDATE`，重复执行幂等；
-- 5m / 60m / 清理三步在同一个 `BEGIN IMMEDIATE` 事务里完成。并发调用会被
-  SQLite 写锁串行化，后到的一轮看到前一轮的结果再覆盖，不会写出半轮数据或
-  重复行；
 - 每轮从「上次最大 `ts` 往前 2 个桶」开始重算：吸收迟到采样；进程停摆后
-  `MAX(ts)` 自然退到停摆前，下一轮会从那里追平。首次运行从原始表 7 天保留期
-  起点回填 5 分钟行，再从 5 分钟行回填 60 分钟行；
+  `MAX(ts)` 自然退到停摆前，下一轮会从那里按块追平。首次运行从原始表 7 天
+  保留期起点回填 5 分钟行，再从 5 分钟行回填 60 分钟行；
 - 迁移 0082 之后，7 天窗口内如果还有 `samples = 0` 的旧行（升级前写入、没有
-  counts），下一轮会从最早的那一行起重算 counts。原始表只保留 7 天，所以
-  回填窗口是 **7 天**；更早的 5m / 60m 旧行失去 1 分钟源，counts 保持 0，
-  按「无可用率数据」处理（公开页不读 7 天以前，管理端指标均值不受影响）。
-  部分索引 `idx_server_metric_rollups_legacy_counts` 让「还有没有旧行」的检查
-  在回填完成后保持 O(log n)。
+  counts），下一轮会从最早的那一行起按 1 小时块重算 counts。原始表只保留
+  7 天，所以回填窗口是 **7 天**；更早的 5m / 60m 旧行失去 1 分钟源，counts
+  保持 0，按「无可用率数据」处理（公开页不读 7 天以前，管理端指标均值不受
+  影响）。部分索引 `idx_server_metric_rollups_legacy_counts` 让「还有没有旧行」
+  的检查在回填完成后保持 O(log n)；
+- 迁移 0083 同理：7 天窗口内的旧行标成 `metrics_version = 2`，下一轮按 1 小时
+  块补算在线速率 / 延迟列，完成后变成 `1`，部分索引
+  `idx_server_metric_rollups_legacy_rates` 清空；更早的旧行保持 `0` + NULL，
+  公开页只读最近 24h。
 
 English: the scheduler runs every **five minutes**: 1-minute → 5-minute →
 60-minute, then prunes 5m rows older than 30 days and 60m rows older than
-90 days. Every value is the bucket `AVG`; SQLite skips NULLs, an all-NULL column
-stays NULL (never 0), and a bucket with no source rows produces no rollup row.
-`samples = COUNT(*)` and `online_samples = SUM(online)` record raw one-minute
-counts; the 60-minute row **sums** the 5-minute counts rather than averaging
-them. CPU / connections / processes only aggregate `online = 1` samples; memory,
-disk, load and rates keep their `COALESCE` semantics. Writes upsert on the
-primary key, so repeated runs are idempotent. The three steps share one
-`BEGIN IMMEDIATE` transaction; concurrent calls are serialized by SQLite's write
-lock, so no half-round or duplicate rows are visible. Each round recomputes two
-buckets before the previous maximum `ts` (catching late samples and resuming
+90 days. A round no longer wraps the whole "7 days × all servers" backfill in a
+single transaction. Aggregation is split into **one-hour aligned chunks**
+(`CHUNK_SECS = 3600`: 12 five-minute buckets and one 60-minute bucket each),
+committed oldest to newest:
+
+- each chunk is one `BEGIN IMMEDIATE` transaction: write that hour's 5m rows,
+  then that hour's 60m row, then commit. Chunk edges are aligned to whole hours
+  (3600 divides the UTC+8 eight-hour offset), so no 5m / 60m bucket is ever split
+  across a commit boundary — no double counting and no skipped bucket;
+- the 60m upsert only sees 5m rows written in this chunk or in earlier committed
+  chunks, because 5m runs first inside the same transaction: the 60m dependency
+  is always complete;
+- every chunk is an idempotent `ON CONFLICT ... DO UPDATE`. A stopped backfill
+  (process exit, cancelled task) leaves only complete committed chunks; the next
+  round resumes from `MAX(ts)` two buckets back: earlier chunks are not redone,
+  the chunk holding those tail buckets is recomputed idempotently, and
+  unfinished chunks are not skipped;
+- only hours that really have data open a transaction: a fresh install or an
+  empty raw table does not run 168 empty transactions every round, and the
+  normal steady-state window runs from two buckets before `MAX(ts)` up to the
+  current one, usually **1–2 hourly chunks**;
+- pruning happens after all chunks, and the 5m / 60m `DELETE`s share their own
+  **separate** short transaction.
+
+**Lock window**: one chunk transaction covers only one hour × all servers. Using
+the audit readings (7-day backfill: 7.29 s at 200 servers, 47–52 s at 1000,
+168–169 chunks after hour alignment), a chunk is roughly 45–47 ms at 200 /
+0.28–0.31 s at 1000 — far below `busy_timeout = 5 s`. The write lock is released between chunks, so heartbeats,
+traffic deltas and one-minute samples can commit in between. Traffic deltas are
+no longer lost to lock timeouts (`traffic_daily` uses additive upserts: one lost
+delta is gone for good).
+
+Aggregation rules: every value is the bucket `AVG`; SQLite skips NULLs, an
+all-NULL column stays NULL (never 0), and a bucket with no source rows produces
+no rollup row. `samples = COUNT(*)` and `online_samples = SUM(online)` record
+raw one-minute counts; the 60-minute row **sums** the 5-minute counts rather than
+averaging them. CPU / connections / processes only aggregate `online = 1`
+samples; memory, disk, load and rates (`rx_bps` / `tx_bps`) keep their
+`COALESCE` semantics. The migration-0083 `rx_bps_online` / `tx_bps_online` /
+`latency_ms` columns also aggregate only `online = 1` samples; the 60-minute row
+weights the 5-minute rows by `online_samples`, and an hour with no non-NULL value
+stays NULL. Writes
+upsert on the primary key, so repeated runs are idempotent. Each round recomputes
+two buckets before the previous maximum `ts` (catching late samples and resuming
 after downtime); the first run backfills the raw 7-day retention into 5m rows and
-then into 60m rows. After migration 0082, if any `samples = 0` legacy rows remain
-inside the 7-day window, the next round recomputes counts from the earliest one.
-Raw samples only live 7 days, so the backfill window is **7 days**; older 5m /
-60m rows have lost their one-minute source and keep counts at 0 ("no uptime
-data", harmless because the public page reads only the last 7 days and admin
-metric averages are unaffected). A partial index on `samples = 0` keeps the
-legacy check O(log n) once backfilled.
+then into 60m rows, one hourly chunk at a time. After migration 0082, if any
+`samples = 0` legacy rows remain inside the 7-day window, the next round
+recomputes counts from the earliest one in hourly chunks. Raw samples only live
+7 days, so the backfill window is **7 days**; older 5m / 60m rows have lost their
+one-minute source and keep counts at 0 ("no uptime data", harmless because the
+public page reads only the last 7 days and admin metric averages are unaffected).
+A partial index on `samples = 0` keeps the legacy check O(log n) once backfilled.
+Migration 0083 similarly marks rows inside the 7-day raw retention as
+`metrics_version = 2`; the next round backfills the online rate/latency columns
+in the same one-hour chunks, and a partial index on `metrics_version = 2` keeps
+the check cheap and empties after the backfill. Rows older than the raw
+retention keep `metrics_version = 0` and NULL online columns; the public page
+only reads the last 24 hours.
 
 ## 4. 保留期 / Retention
 

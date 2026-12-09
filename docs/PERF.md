@@ -275,82 +275,102 @@ consistency and cache-invalidation tests. Details, SQL and English text:
 一致性校验与缓存失效测试。迁移 SQL、查询计划与英文说明见
 [OVERVIEW-PERF.md](OVERVIEW-PERF.md)。
 
-## P6：公开状态页 7 天聚合改读 5 分钟 rollup（迁移 0082）
+## P6：公开状态页 7 天 / 24h 聚合改读 rollup（迁移 0082 / 0083）
 
 **问题**：采样间隔从 5 分钟改成 1 分钟后，公开状态页的 7 天可用率 / 日桶 /
-6h 桶仍在每次快照重建时扫 `server_samples`。200 台服务器约 5.34 s、1000 台
-约 27 s，超过 30 秒缓存单飞的 5 秒等待；单飞超时后并发请求会连续重建。
+6h 桶 / 24h 小时桶与 24h 趋势仍在每次快照重建时扫 `server_samples`。200 台
+服务器约 5.34 s、1000 台约 27 s，超过 30 秒缓存单飞的 5 秒等待；单飞超时后
+并发请求会连续重建。
 
-**改动**：迁移 `0082_server_metric_rollup_counts.sql` 给
-`server_metric_rollups` 增加 `samples` / `online_samples`（原始 1 分钟采样
-条数）。5 分钟行从 `server_samples` 写 `COUNT(*)` / `SUM(online)`，60 分钟行
-累加 5 分钟行的 counts；公开页的 `uptime_all` / `daily_buckets_all` /
-`six_hour_buckets_all` / `hourly_buckets` 改为优先读 5 分钟 rollup，按
-`SUM(online_samples) / NULLIF(SUM(samples), 0)` 加权。旧 rollup 行 counts
-默认 0，下一轮从 7 天原始表回填；某台公开服务器整窗没有可用 counts 时才回退
-到原始 1 分钟表，避免升级后公开页空白。
+**改动**：
 
-**基线与读数**（debug 构建、临时 SQLite 文件库、每台服务器 7 天 × 1440 =
-10080 条 1 分钟采样；同进程顺序执行，包含 20% 不等的离线采样）：
+- 迁移 `0082_server_metric_rollup_counts.sql` 给 `server_metric_rollups` 增加
+  `samples` / `online_samples`（原始 1 分钟采样条数）。5 分钟行从
+  `server_samples` 写 `COUNT(*)` / `SUM(online)`，60 分钟行累加 5 分钟行的
+  counts；`uptime_all` / `daily_buckets_all` / `six_hour_buckets_all` /
+  `hourly_buckets` 优先读 5 分钟 rollup，按
+  `SUM(online_samples) / NULLIF(SUM(samples), 0)` 加权。
+- 迁移 `0083_server_metric_rollup_online_rates.sql` 再增加
+  `rx_bps_online` / `tx_bps_online` / `latency_ms` 与 `metrics_version`。
+  5 分钟行只平均 `online = 1` 的采样，60 分钟行按 5 分钟行的
+  `online_samples` 加权；`hourly_series_all` 改读 60 分钟行，速率 / 延迟 /
+  中断数与原始表同口径，只在某小时没有新口径行时回退该小时的原始表。
+- 旧行 counts 默认 0、新列保持 NULL；下一轮 rollup 从 7 天原始保留期回填，
+  按 **1 小时一块** 分块提交（7 天约 168–169 个短事务），不阻塞心跳 / 流量
+  写入。0083 的待补行用部分索引标成 `metrics_version = 2`，回填完成即清空。
 
-| 查询 | 200 台原始表 | 200 台 5m rollup | 1000 台原始表 | 1000 台 5m rollup |
-|---|---:|---:|---:|---:|
-| `uptime_all`（7d/24h） | 3.27 s | **170 ms**（19.2×） | 31.29 s | **861 ms**（36.3×） |
-| `daily_buckets_all`（7d） | 4.64 s | **381 ms** | 34.32 s | **2.04 s** |
-| `six_hour_buckets_all`（7d） | 4.22 s | **350 ms** | 32.17 s | **1.86 s** |
-| `hourly_buckets`（24h） | 533 ms | **61 ms** | 4.47 s | **301 ms** |
-| `hourly_series_all`（24h 趋势） | 704 ms | 690 ms（趋势仍读原始表） | 4.51 s | 4.68 s（趋势仍读原始表） |
+**release 基准**（release 构建、临时 SQLite 文件库、1000 台 × 7 天 × 1440 =
+1008 万条 1 分钟采样；同进程顺序执行；每 13 条里 1 条离线）：
 
-- 200 台快路径四条 7d/24h 查询合计约 **0.96 s**；加 24h 趋势（仍读原始表）
-  仍在 5 秒单飞以内。
-- 1000 台 7d 聚合从约 31–34 s 降到 0.86–2.04 s；debug 构建下四条合计约
-  **5.07 s**，release 构建会明显更低。1000 台的瓶颈已经从「扫 1000 万行原始
-  表」变成「24h 趋势仍读 144 万行原始表（4.5 s）+ 若干次 rollup 聚合」；
-  趋势按设计保留原始表，见下方限制。
-- 首次回填（或迁移 0082 后的 7 天 counts 回填）是后台任务：200 台约
-  6.4 s，1000 台约 47–52 s；它不在请求路径上，回填完成前公开页对缺 counts 的
-  服务器回退原始表。
+| 查询 | 原始表 | rollup | 加速 |
+|---|---:|---:|---:|
+| `uptime_all`（7d/24h） | 21.16 s | **0.95 s** | 22.4× |
+| `daily_buckets_all`（7d） | 20.61 s | **1.07 s** | 19.2× |
+| `six_hour_buckets_all`（7d） | 19.69 s | **0.81 s** | 24.3× |
+| `hourly_buckets`（24h） | 2.59 s | **0.13 s** | 19.5× |
+| `hourly_series_all`（24h 趋势） | 1.80 s | **0.101 s** | 17.8× |
+| **合计（7d 快路径 + 24h 趋势）** | **65.86 s** | **3.06 s** | 21.5× |
+
+- 1000 台 release 下「7d 快路径 + 24h 趋势」总重建 **3.06 s < 5 s**，
+  `hourly_series_all` 从 1.80 s 降到 **101 ms**；基准测试内直接断言
+  `< Duration::from_secs(5)`，并打印每一项读数。
+- 首次回填（或迁移 0082 / 0083 后的 7 天回填）是后台任务：200 台约
+  6.4–7.3 s，1000 台约 47–52 s。按 1 小时一块提交，单块约 45–47 ms
+  （200 台）/ 0.28–0.31 s（1000 台），远低于 `busy_timeout = 5 s`；回填期间
+  心跳 / 流量 delta / 1 分钟采样可以在块间正常写入。稳态一轮（200 台、无
+  新回填）实测约 **15 ms**：1 个 5m+60m 事务 + 1 个独立的清理事务。
 - 基准复跑：
 
 ```bash
-PIERWAVE_BENCH_SERVERS=200 CARGO_HOME=$PWD/.cargo-home \
-  cargo test -p pierwave-domain --lib public_status_rollup_benchmark_is_faster_than_raw \
-  -- --ignored --nocapture
 PIERWAVE_BENCH_SERVERS=1000 CARGO_HOME=$PWD/.cargo-home \
-  cargo test -p pierwave-domain --lib public_status_rollup_benchmark_is_faster_than_raw \
-  -- --ignored --nocapture
+  cargo test --release -p pierwave-domain --lib \
+  public_status_rollup_benchmark_is_faster_than_raw -- --ignored --nocapture
 ```
 
-**精度 / 回填限制**：公开可用率的时间窗口边界按 5 分钟桶起点，窗口内没有误差；
-`samples` 仍是 1 分钟采样条数。`hourly_series_all` 的趋势速率 / 延迟仍读原始
-表（rollup 没有 online-only 速率与 latency 列），24h 窗口不构成主要成本。
-迁移 0082 之前、且已经超过 7 天原始保留期的 5m / 60m 旧行无法重建 counts，
-保持 0；公开页只读最近 7 天，管理端指标均值不受 counts 影响。
+**精度 / 回退限制**：公开可用率的时间窗口边界按 5 分钟桶起点，窗口内没有
+误差；`samples` 仍是 1 分钟采样条数。24h 趋势按小时回退：某小时没有 60m 行 /
+仍是 `metrics_version = 0` 的旧行时，只有这一小时读 `server_samples`；
+`metrics_version = 1` 但三列全 NULL（旧 Agent）直接返回 NULL，不再回退。
+窗口首小时只覆盖一部分时，用 5m rollup 按 `[since, 小时末]` 统计，避免拿
+60m 整小时行把窗口外的采样算进 `outage_minutes_24h`。迁移前、且已经超过 7 天
+原始保留期的旧行无法重建 counts / 在线速率，保持 0 / NULL；公开页只读最近
+7 天 / 24h，管理端指标均值不受影响。
 
-English: the one-minute sampling change made the public 7-day uptime / daily /
-six-hour aggregations scan `server_samples` on every snapshot rebuild (≈5.34 s
-at 200 servers, ≈27 s at 1000, past the 5 s single-flight wait). Migration
-`0082_server_metric_rollup_counts.sql` adds `samples` / `online_samples` to
-`server_metric_rollups`; the 5-minute row counts raw one-minute samples and the
-60-minute row accumulates those counts. The public `uptime_all` /
-`daily_buckets_all` / `six_hour_buckets_all` / `hourly_buckets` read 5-minute
-rollups first and weight with
-`SUM(online_samples) / NULLIF(SUM(samples), 0)`. Legacy rows default to 0 and are
-backfilled from the 7-day raw retention by the next rollup round; only a public
-server with no usable counts in the window falls back to the raw table, so an
-upgrade never blanks the page. The table above (debug build, temporary SQLite
-file, 10 080 one-minute samples per server) shows `uptime_all` dropping from
-3.27 s to 170 ms at 200 servers and from 31.29 s to 861 ms at 1000; the 200-server
-fast path totals about 0.96 s for the four 7d/24h queries, comfortably inside the
-5 s wait even with the 24h trend still on raw samples. The 1000-server 7d total
-is about 5.07 s in a debug build (lower in release); the bottleneck has moved from
-scanning 10M raw rows to the 1.44M-row 24h trend (4.5 s in debug, kept on raw by
-design) plus a few rollup aggregates. The first backfill (or the counts backfill
-after 0082) runs in the background (≈6.4 s at 200, ≈47–52 s at 1000) and is not
-on the request path; servers without counts fall back to raw until it finishes. Precision is the 5-minute bucket start
-at window edges with no error inside the window; `samples` still counts
-one-minute samples. `hourly_series_all` keeps its trend rates/latency on the raw
-table because the rollup has no online-only rate or latency columns; the 24h
-window is not the main cost. Legacy 5m / 60m rows older than the 7-day raw
-retention cannot have their counts rebuilt and stay at 0; the public page reads
-only the last 7 days and admin metric averages are unaffected.
+English: after the sampling interval moved to one minute, the public status
+page's 7-day uptime / daily / six-hour / hourly buckets and the 24-hour trend
+scanned `server_samples` on every snapshot rebuild (≈5.34 s at 200 servers,
+≈27 s at 1000, past the 5 s single-flight wait).
+
+Migration `0082_server_metric_rollup_counts.sql` adds `samples` /
+`online_samples` to `server_metric_rollups`; the 5-minute row counts raw
+one-minute samples and the 60-minute row accumulates those counts.
+`uptime_all` / `daily_buckets_all` / `six_hour_buckets_all` / `hourly_buckets`
+read 5-minute rollups first and weight with
+`SUM(online_samples) / NULLIF(SUM(samples), 0)`. Migration
+`0083_server_metric_rollup_online_rates.sql` adds
+`rx_bps_online` / `tx_bps_online` / `latency_ms` plus `metrics_version`: the
+5-minute row averages `online = 1` samples only, the 60-minute row weights the
+5-minute rows by `online_samples`, and `hourly_series_all` reads the 60-minute
+row, falling back to raw for that hour only when no new-format row exists.
+
+Release benchmark (release build, temporary SQLite file, 1000 servers × 7 days ×
+1440 = 10.08M one-minute samples, one in 13 offline): `uptime_all` 21.16 → 0.95 s
+(22.4×), `daily_buckets_all` 20.61 → 1.07 s, `six_hour_buckets_all` 19.69 →
+0.81 s, `hourly_buckets` 2.59 → 0.13 s, `hourly_series_all` 1.80 → **0.101 s**.
+The full 7-day fast path plus the 24-hour trend drops from 65.86 s to
+**3.06 s**, comfortably below the 5 s single-flight wait; the benchmark asserts
+`< 5 s` and prints every reading. The first backfill (or the 0082 / 0083 backfill
+after an upgrade) runs in the background (≈6.4–7.3 s at 200 servers, ≈47–52 s at
+1000) in **one-hour chunks** (168–169 short transactions, 45–47 ms at 200 /
+0.28–0.31 s at 1000, far below `busy_timeout = 5 s`), so heartbeats, traffic
+deltas and one-minute samples can commit between chunks. A steady-state round at
+200 servers measured about 15 ms. Precision is the 5-minute bucket start at
+window edges with no error inside the window; `samples` still counts one-minute
+samples. An hour without a 60-minute row / with a pre-0083 row
+(`metrics_version = 0`) falls back to raw for that hour only; a
+`metrics_version = 1` row with three NULL values (old agent) is returned as NULL
+rather than recomputed. The leading partial hour uses the 5-minute rollup over
+`[since, hour end]` so a full-hour 60-minute row never adds out-of-window samples
+to `outage_minutes_24h`. Legacy rows older than the 7-day raw retention cannot
+have their counts / online rates rebuilt and stay at 0 / NULL; the public page
+reads only the last 7 days / 24 hours and admin metric averages are unaffected.

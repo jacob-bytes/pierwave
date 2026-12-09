@@ -3781,10 +3781,10 @@ mod tests {
             .await
             .unwrap();
         // `Server` 还包含 0067 的两个计费周期列与 0078 / 0079 的 CPU、连接数、
-        // 进程数列；公开读路径还依赖 0080 / 0082 的 rollup 表与 counts 列。
+        // 进程数列；公开读路径还依赖 0080 / 0082 / 0083 的 rollup 表、counts 列与在线速率列。
         // 本测试的迁移脚本只修旧列，先把这些结构补上，否则
         // `repo::servers::create` 读不回行。
-        for version in [67, 78, 79, 80, 82] {
+        for version in [67, 78, 79, 80, 82, 83] {
             let migration = MIGRATOR
                 .iter()
                 .find(|migration| migration.version == version)
@@ -3983,9 +3983,9 @@ mod tests {
                 .unwrap_or_else(|error| panic!("执行迁移 {} 失败：{error}", migration.version));
         }
         // `Server` 还包含 0067 的两个计费周期列与 0078 / 0079 的 CPU、连接数、
-        // 进程数列；公开读路径还依赖 0080 / 0082 的 rollup 表与 counts 列，
+        // 进程数列；公开读路径还依赖 0080 / 0082 / 0083 的 rollup 表、counts 列与在线速率列，
         // 创建行前必须先补上。
-        for version in [67, 78, 79, 80, 82] {
+        for version in [67, 78, 79, 80, 82, 83] {
             let migration = MIGRATOR
                 .iter()
                 .find(|migration| migration.version == version)

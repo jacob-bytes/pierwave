@@ -23,8 +23,9 @@ caps (128 global / 8 per IP), idle timeout and write timeout.
 [TELEMETRY.md](TELEMETRY.md)。
 
 所有新增字段都是**纯增量**：旧客户端忽略即可，旧后端不返回时前端按「无数据」
-处理。除费用成对修复（迁移 `0065`）、CPU 使用率列（迁移 `0078`）以及公开
-可用率读取的 rollup counts（迁移 `0082`）外都不需要迁移——其余字段是对已有列
+处理。除费用成对修复（迁移 `0065`）、CPU 使用率列（迁移 `0078`）、公开
+可用率读取的 rollup counts（迁移 `0082`）以及 24h 趋势读取的在线速率 /
+延迟列（迁移 `0083`）外都不需要迁移——其余字段是对已有列
 （`server_samples` / `servers` / `nodes`）的只读聚合。
 
 English: the public probe page has **two** unauthenticated, read-only endpoints:
@@ -33,8 +34,9 @@ the list (`GET /api/v1/public/status`) and a per-server detail
 `series` (mini charts), the per-server detail fields, gzip compression and the
 30-second cache. Every field is purely additive: old clients can ignore it, and
 apart from the billing-pair repair (migration `0065`), the CPU utilisation
-column (migration `0078`) and the rollup counts used by the public uptime read
-path (migration `0082`), these fields need no migration because they are
+column (migration `0078`), the rollup counts used by the public uptime read
+path (migration `0082`) and the online rate/latency columns used by the 24-hour
+trend (migration `0083`), these fields need no migration because they are
 read-only aggregations over existing columns (`server_samples` / `servers` /
 `nodes`).
 
@@ -569,21 +571,19 @@ unknown/offline to 0.
   计。因此 36 条离线采样 = 36 分钟。
 - **没有采样时是 `null`**：可能服务器刚建、Agent 从未连上，或采样任务还没跑。
   `null` 表示「未知」，`0` 表示「有采样且全程在线」，两者绝不混用。
-- 中断计数优先读 5 分钟 rollup 的 counts
-  （`SUM(samples) - SUM(online_samples)`，仍是逐分钟条数，不是 5 分钟桶数）；
-  该小时只有部分 rollup 覆盖时保留原始表的计数，不会把缺口算成在线。
-  `series_24h` 的趋势仍由同一条 `GROUP BY server_id, 小时` 的原始表 SQL 算出，
-  两条数据在一次快照里合并，不额外扫第二遍趋势表。
+- 中断计数优先读 **60 分钟 rollup** 的 counts
+  （`samples - online_samples`，仍是逐分钟条数，不是 5 分钟桶数）。该小时
+  没有 60m 行、或行是迁移 `0083` 之前的旧行时，只有这一小时回退原始表；
+  `series_24h` 的趋势与中断数来自同一条 60m 查询，不再额外扫趋势表。
 
 English: the window is `[now - 86400, now]`. Each `online = 0` sample counts as
 1 minute; `online = 1` samples do not. With no samples at all the field is
 `null` (unknown), never `0` — `0` means "samples exist and the server was online
-the whole time". The outage count prefers rollup counts
-(`SUM(samples) - SUM(online_samples)`, still one minute per sample, not 5-minute
-buckets); when the rollup covers only part of the hour the raw count is kept, so
-a gap is never counted as online. The `series_24h` trend still comes from the raw
-per-hour `GROUP BY`, and both are merged in one snapshot without a second trend
-scan.
+the whole time". The outage count prefers the **60-minute rollup** counts
+(`samples - online_samples`, still one minute per sample, not 5-minute buckets).
+An hour without a 60-minute row, or with a pre-0083 row, falls back to the raw
+table for that hour only; the `series_24h` trend and the outage count come from
+the same 60-minute query, with no second trend scan.
 
 ### `first_seen_at`
 
@@ -679,7 +679,7 @@ both the list and the detail row, and changes nothing else.
 
 公开页的 7 天 / 24h 可用率（`uptime_24h` / `uptime_7d`）、`buckets_7d`、
 `buckets_7d_6h`、`buckets_24h` 优先读 **5 分钟 rollup**
-`server_metric_rollups`（迁移 `0080` / `0082`），而不是每次请求扫
+`server_metric_rollups`（迁移 `0080` / `0082` / `0083`），而不是每次请求扫
 `server_samples` 的 1 分钟原始表：
 
 - rollup 的 `samples` 是桶内 1 分钟原始采样条数，`online_samples` 是其中
@@ -695,21 +695,29 @@ both the list and the detail row, and changes nothing else.
 - **回退**：如果某台公开服务器在窗口内没有任何可用 counts（升级前的旧 rollup
   行 `samples = 0`、首次部署尚未回填、或者该服务器刚建立），只有这台服务器
   回退到 1 分钟原始表；不会因为一台机器缺数据就让整页空白。升级后的第一轮
-  rollup 会从原始表 7 天保留期起点补算 counts；更早的 30 天 / 90 天 rollup 行
-  已经失去 1 分钟源，counts 保持 0，公开页不读它们。
+  rollup 会从原始表 7 天保留期起点补算 counts，按 **1 小时一块** 分块提交
+  （回填期间心跳 / 流量写入不被长事务阻塞，部分完成后重启可从水位继续）；
+  更早的 30 天 / 90 天 rollup 行已经失去 1 分钟源，counts 保持 0，公开页不读。
 - 白名单在 SQL 内统一过滤：只统计 `servers.public_visible = 1`，隐藏服务器的
   样本不进入 `GROUP BY`，也不参与速率 / 延迟汇总。
-- `series_24h` 的趋势速率 / 延迟仍读 `server_samples`：rollup 的 `rx_bps` 是
-  全部采样（含离线残值）的均值，也没有 `latency_ms` 列；直接使用会破坏公开页
-  「离线采样不参与趋势」的契约。24h 窗口只有 7 天窗口的 1/7，不构成 5 秒
-  单飞等待的主要成本。`outage_minutes_24h` 的中断计数优先读 rollup counts
-  （`SUM(samples) - SUM(online_samples)`），仍是逐分钟条数；rollup 只覆盖部分
-  桶时保留原始表的计数，不把缺口误算成在线。
+- **24h 趋势也读 60 分钟 rollup**（迁移 `0083`）：5m / 60m 行新增
+  `rx_bps_online` / `tx_bps_online` / `latency_ms`，只平均 `online = 1` 的
+  采样；60m 行再按 5m 行的 `online_samples` 加权，完整小时与直接对原始在线
+  采样求平均一致。`hourly_series_all` 读 60m 行的速率、延迟与
+  `samples - online_samples`，离线残值不会进入趋势，24 个整点桶与字段都不变。
+- **按小时回退**：该小时没有 60m 行、或行是 `metrics_version = 0` 的 0083 之前
+  旧行时，只有这一小时回退 `server_samples`；`metrics_version = 1` 但三列全为
+  NULL（旧 Agent 没有上报速率 / 延迟）表示「这一小时确实没有值」，直接返回
+  NULL，不再回退。迁移时 7 天内的旧行标成 `metrics_version = 2`，下一轮
+  rollup 按 1 小时块补算，补完即走快路径；更早的旧行失去原始源，保持
+  `metrics_version = 0`，公开页只读最近 24h，不受影响。
+- 窗口首小时只覆盖一部分时，用 5 分钟 rollup 按 `[since, 小时末]` 统计，
+  避免 60m 整小时行把 `since` 之前的采样算进 `outage_minutes_24h`。
 
 English: the public 7-day / 24h uptime (`uptime_24h` / `uptime_7d`),
 `buckets_7d`, `buckets_7d_6h` and `buckets_24h` read the **5-minute rollup**
-`server_metric_rollups` (migrations `0080` / `0082`) first instead of scanning
-the raw one-minute `server_samples` table on every request. `samples` is the
+`server_metric_rollups` (migrations `0080` / `0082` / `0083`) first instead of
+scanning the raw one-minute `server_samples` table on every request. `samples` is the
 number of raw one-minute samples in the bucket and `online_samples` is the
 number with `online = 1`; uptime is
 `SUM(online_samples) / NULLIF(SUM(samples), 0)`, exactly the raw `AVG(online)`
@@ -725,18 +733,29 @@ usable counts in the window (legacy rollup rows with `samples = 0`, a fresh
 install before the first backfill, or a just-created server), only that server
 falls back to the raw one-minute table, so one missing machine never blanks the
 page. The first rollup round after the upgrade backfills counts from the 7-day
-raw retention; older 30-day / 90-day rollup rows have lost their raw source and
-stay at 0, and the public page never reads them. The whitelist is applied inside
+raw retention in **one-hour chunks** (heartbeats and traffic writes keep running
+between chunks, and a partial backfill resumes from its watermark); older
+30-day / 90-day rollup rows have lost their raw source and stay at 0, and the
+public page never reads them. The whitelist is applied inside
 SQL (`servers.public_visible = 1`), so hidden samples never enter the `GROUP BY`
-or the rate/latency sums. The `series_24h` trend rates and latency still read
-`server_samples`, because the rollup `rx_bps` averages all samples (including
-offline residuals) and has no `latency_ms` column; using it would break the
-"offline samples never enter the trend" contract. The 24-hour window is only
-1/7 of the 7-day window and is not the main cost behind the 5-second
-single-flight wait. The `outage_minutes_24h` count prefers rollup counts
-(`SUM(samples) - SUM(online_samples)`), still one minute per sample; when the
-rollup covers only part of an hour the raw count is kept, so a gap is never
-counted as online.
+or the rate/latency sums. **The 24-hour trend also reads the 60-minute rollup** (migration `0083`):
+5m / 60m rows gain `rx_bps_online` / `tx_bps_online` / `latency_ms`, averaged
+over `online = 1` samples only. The 60m row weights the 5m rows by their
+`online_samples`, which matches averaging the raw online samples for a full
+hour. `hourly_series_all` reads the 60m rates, latency and
+`samples - online_samples`; offline residuals never enter the trend, and the
+24 hourly buckets and response fields are unchanged. **Per-hour fallback**: an
+hour without a 60m row, or with a pre-0083 row (`metrics_version = 0`), alone
+falls back to `server_samples`. A `metrics_version = 1` row whose three values
+are all NULL (old agent) means "this hour really has no rates/latency": it is
+returned as NULL, not recomputed from raw. The migration marks legacy rows
+inside the 7-day raw retention as `metrics_version = 2`; the next rollup round
+backfills them in one-hour chunks and the fast path resumes. Older rows have
+lost their raw source and stay at `metrics_version = 0`; the public page only
+reads the last 24 hours, so this is harmless. When the leading hour is only
+partially inside the window, the 5-minute rollup is used over `[since, hour end]`
+so a full-hour 60-minute row never adds out-of-window samples to
+`outage_minutes_24h`.
 
 ### `series_24h`（仅详情接口）/ Per-server 24h series (detail only)
 
@@ -744,6 +763,9 @@ counted as online.
   列表页也不渲染趋势。`server` 对象仍与列表行同形，趋势是它的兄弟字段。
 - 窗口 24 小时 = 24 个整点桶；`t` 是桶起点（Unix 秒，升序），最后一个桶是
   **当前小时**（可能只过了一部分）。
+- **数据源**：优先 60 分钟 rollup 的 `rx_bps_online` / `tx_bps_online` /
+  `latency_ms`（迁移 `0083`）；该小时没有新口径行时只回退这一小时的
+  `server_samples`。两种来源的口径完全相同，见上文「可用率数据源」。
 - **只统计该小时 `online = 1` 的采样**（与全局 `series` 同口径）：`rate_rx_bps` /
   `rate_tx_bps` 是在线采样的 `AVG(rx_bps)` / `AVG(tx_bps)`（单位字节/秒），
   SQLite 的 `AVG` 自动跳过 NULL，旧 Agent 不会把均值拉成 0。
@@ -756,7 +778,10 @@ counted as online.
 - 它与全局 `series` 形状相同（`t` + 三条等长数组），但口径是**单台服务器**，
   不是全站汇总。
 
-English: 24 hourly buckets (`t` ascending, last = current hour). Only samples
+English: 24 hourly buckets (`t` ascending, last = current hour). Each hour reads
+the 60-minute rollup (`rx_bps_online` / `tx_bps_online` / `latency_ms`, migration
+`0083`) first and falls back to `server_samples` for that hour only when the new
+row is missing; both sources share the same semantics described above. Only samples
 with `online = 1` participate, matching the global `series`: rates are the hourly
 `AVG(rx_bps)` / `AVG(tx_bps)` in bytes/sec (SQL `AVG` skips NULL), and latency is
 `ROUND(AVG(latency_ms))`. Offline samples are excluded because they only carry
@@ -892,7 +917,7 @@ immediately; they never appear in the public `summary`.
 | `buckets_7d` | `repo::server_samples::daily_buckets_all`（优先 5m rollup） | `GROUP BY server_id, date(ts + 28800, 'unixepoch')` | 回退时 `idx_server_samples_ts` |
 | `buckets_7d_6h` | `repo::server_samples::six_hour_buckets_all`（优先 5m rollup） | `GROUP BY server_id, (ts + 28800) / 21600` | 回退时 `idx_server_samples_ts` |
 | `buckets_24h` | `repo::server_samples::hourly_buckets`（优先 5m rollup） | `GROUP BY server_id, (ts / 3600) * 3600` | 回退时 `idx_server_samples_ts` |
-| `outage_minutes_24h` + `series_24h` | `repo::server_samples::hourly_series_all` | `GROUP BY server_id, (ts / 3600) * 3600` | 趋势 `idx_server_samples_ts`；中断计数优先 rollup |
+| `outage_minutes_24h` + `series_24h` | `repo::server_samples::hourly_series_all` | 优先 60m rollup（每小时一行）；缺失小时回退原始表 | 60m 走 `(step_secs, ts)` 索引；回退 `idx_server_samples_ts` |
 | `inbound_count` | `repo::nodes::enabled_counts_by_server` | `GROUP BY server_id` | `idx_nodes_server_created`（`server_id` 前缀） |
 
 `EXPLAIN QUERY PLAN` 实测（SQLite 3.45，rollup 快路径）：
@@ -902,7 +927,10 @@ immediately; they never appear in the public `summary`.
 SEARCH server_metric_rollups USING INDEX idx_server_metric_rollups_step_ts (step_secs=? AND ts>? AND ts<?)
 USE TEMP B-TREE FOR GROUP BY
 
--- hourly_series_all（趋势部分，仍读原始表）
+-- hourly_series_all（优先 60m rollup）
+SEARCH server_metric_rollups USING INDEX idx_server_metric_rollups_step_ts (step_secs=? AND ts>? AND ts<?)
+
+-- hourly_series_all（仅缺失小时回退）
 SEARCH server_samples USING INDEX idx_server_samples_ts (ts>? AND ts<?)
 USE TEMP B-TREE FOR GROUP BY
 
@@ -910,17 +938,18 @@ USE TEMP B-TREE FOR GROUP BY
 SCAN nodes USING INDEX idx_nodes_server_created
 ```
 
-公开可用率的三条 7 天 / 24h 聚合优先走 `server_metric_rollups` 的
-`(step_secs, ts)` 索引，只对没有 rollup counts 的服务器回退
-`idx_server_samples_ts`；`nodes` 的计数按 `server_id` 索引前缀扫描，不是整表
+公开可用率的三条 7 天 / 24h 聚合与 24h 趋势都优先走
+`server_metric_rollups` 的 `(step_secs, ts)` 索引；只有没有 rollup counts /
+新口径行的服务器或小时回退 `idx_server_samples_ts`；`nodes` 的计数按 `server_id` 索引前缀扫描，不是整表
 全扫。回归测试见 `crates/domain/tests/query_plan.rs` 的
 `public_status_detail_aggregates_use_the_sample_time_index` 与
 `inbound_counts_use_the_nodes_server_index`，以及
 `repo::server_metrics::tests` 里的 rollup counts / 回填 / 一致性测试。
 
-English: the three public 7-day / 24h uptime aggregates read the
-`server_metric_rollups` `(step_secs, ts)` index first and only fall back to
-`idx_server_samples_ts` for servers without rollup counts; the inbound count
+English: the three public 7-day / 24h uptime aggregates and the 24-hour trend
+read the `server_metric_rollups` `(step_secs, ts)` index first, falling back to
+`idx_server_samples_ts` only for servers or hours without rollup counts / the
+new online columns; the inbound count
 walks the `server_id` prefix of `idx_nodes_server_created`. Regression tests live
 in `crates/domain/tests/query_plan.rs`
 (`public_status_detail_aggregates_use_the_sample_time_index`,
@@ -1198,10 +1227,11 @@ JSON 字节数。耗时是本机 loopback、debug 构建；历史两行取 15 �
   （gzip 后 41 → 89 B/台），但查询只是同一 7 天窗口上的另一次 counts 聚合：
   有 rollup 时扫 5 分钟行，缺失时才回退原始表；换来的是一天内的 4 段可用率，
   前端不必自己切分日桶。
-- **7 天聚合已不扫 1 分钟原始表**：迁移 0082 之后，`uptime_all` / 日桶 / 6h 桶 /
-  24h 小时桶优先读 5 分钟 rollup，1000 台规模下把每条 7 天聚合从千万行降到
-  约两百万行；性能读数见 [PERF.md](PERF.md) 的「公开状态页 rollup」。`series_24h`
-  趋势与 `metrics_24h` 仍按设计读原始稀疏窗口。
+- **7 天聚合与 24h 趋势已不扫 1 分钟原始表**：迁移 0082 / 0083 之后，
+  `uptime_all` / 日桶 / 6h 桶 / 24h 小时桶 / `series_24h` 都优先读 rollup
+  （7d 读 5m 行，24h 趋势读 60m 行）；1000 台 release 下「7d 快路径 + 24h
+  趋势」总重建低于 5 秒，性能读数见 [PERF.md](PERF.md) 的「公开状态页
+  rollup」。只有 `metrics_24h` 仍按设计读 288 个 5 分钟原始桶。
 - **gzip 的收益在传输**：4 MB → 87 KB。本机 loopback 上压缩的 CPU 成本会让热缓存
   p50 从 72 ms 涨到 106 ms（拆后、2 MB 时的测量；debug 构建），但真实网络的
   4 MB 传输远不止几十毫秒；客户端带 `Accept-Encoding: gzip` 即可。
@@ -1223,8 +1253,11 @@ needs. The new 28 six-hour buckets add about 2.2 KB per server (2019 → 4219 B;
 seven-day window — no N+1. gzip still compresses the list to ~2% of its raw size
 because the segment timestamps are identical across servers; real data with
 per-server fractions compresses slightly less, but the order of magnitude holds.
-The detail request is a single lookup on the shared snapshot once warm
-(~19 ms). The regression budget is 4.7 KB per server (measured 4219 B + ~11%);
+The 24-hour trend also reads the 60-minute rollup after migration `0083`, so the
+7-day fast path plus the 24-hour trend rebuild in under 5 seconds at 1000 servers
+in release; only `metrics_24h` (288 five-minute buckets) still scans the raw
+sparse window. The detail request is a single lookup on the shared snapshot once
+warm (~19 ms). The regression budget is 4.7 KB per server (measured 4219 B + ~11%);
 the test lives in `crates/master/src/routes/public_status/payload.rs`. Reproduce
 with `scripts/bench-public-status.sh`.
 
