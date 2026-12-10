@@ -15,7 +15,9 @@ import {
  * - **null 是缺口，不是 0**：该桶没有采样。折线与面积在缺口处抬笔断开；
  *   摘要的「当前」只在**最后一个**桶有效时给值，不拿更早的读数冒充当前；
  * - **0 是有效读数**：CPU 确实空闲、连接数确实为 0 时画在 0 基线上，摘要写 0；
- * - **空数组不画假线**：整条序列为空或全是 null 时返回空态，坐标轴也不画。
+ * - **空数组不画假线**：整条序列为空或全是 null 时返回空态，坐标轴也不画；
+ * - **覆盖率感知**：有效桶 / 总桶 < 10% 进入积累档，10%–90% 稀疏档，
+ *   > 90% 才是完整曲线；连接 Tab 的有效桶取两条线的并集，不是把点数相加。
  *
  * 纯函数，不依赖 React / DOM / i18n，`node --test` 可直接覆盖。
  */
@@ -28,6 +30,20 @@ export type ResourceTabKey = (typeof RESOURCE_PERCENT_TABS)[number] | "conn";
 
 export type ResourceLineKey = ResourceTabKey | "process";
 
+/**
+ * 覆盖率分档：
+ *
+ * - `accumulating`：有效桶 < 10%，只显示积累状态，不画坐标轴 / 大图；
+ * - `sparse`：10%–90%，画图但孤立点只画点、缺口不连线；
+ * - `full`：> 90%，按正常曲线画。
+ */
+export type ResourceCoverageTier = "accumulating" | "sparse" | "full";
+
+/** 低于该比例（严格小于）只显示积累状态。 */
+export const RESOURCE_ACCUMULATING_BELOW = 0.1;
+/** 不高于该比例仍算稀疏档；超过才进入完整曲线。 */
+export const RESOURCE_SPARSE_THROUGH = 0.9;
+
 export interface MetricSummary {
   /** 最后一个桶的读数；该桶是缺口时为 null。 */
   current: number | null;
@@ -37,11 +53,35 @@ export interface MetricSummary {
   peak: number | null;
 }
 
+/** 某个有效读数及其在数组里的位置；`time` 是该桶时间，缺失时为 null。 */
+export interface ResourceSample {
+  value: number;
+  index: number;
+  time: number | null;
+}
+
+/** 一个 Tab 的覆盖率读数：有效桶 / 总桶，以及首末有效时间。 */
+export interface ResourceCoverage {
+  tier: ResourceCoverageTier;
+  /** 至少一条线有有效读数的桶数（连接 Tab 取并集，不把两条线相加）。 */
+  covered: number;
+  /** 当前序列的总桶数。 */
+  total: number;
+  /** covered / total，0..1；空序列为 0。 */
+  ratio: number;
+  /** 首个带时间戳的有效桶时间；没有可用时间时为 null。 */
+  firstTime: number | null;
+  /** 最后一个带时间戳的有效桶时间；没有可用时间时为 null。 */
+  lastTime: number | null;
+}
+
 export interface ResourceLine {
   key: ResourceLineKey;
   values: (number | null)[];
   samples: number;
   summary: MetricSummary;
+  /** 该线最后一个有效读数；当前桶是缺口时用它显示「最后」。 */
+  last: ResourceSample | null;
   geometry: LatencyGeometry;
 }
 
@@ -55,6 +95,8 @@ export interface ResourceTrendData {
   total: number;
   /** 有效读数个数（连接 Tab 为两条线之和）。 */
   samples: number;
+  /** 覆盖率分档与有效桶 / 总桶。 */
+  coverage: ResourceCoverage;
   /** 全空 / 空数组：调用方画空态，不画坐标轴与假线。 */
   empty: boolean;
   /** 4 个时刻刻度下标；数组太短时自动去重。 */
@@ -101,6 +143,79 @@ export function usedPercent(
   return Math.min(100, (usedBytes / totalBytes) * 100);
 }
 
+/**
+ * 覆盖率分档：严格小于 10% 为积累档，10%–90% 为稀疏档，超过 90% 为完整档。
+ *
+ * 非法比例（NaN / 负数）按「没有覆盖」处理，调用方看到的是积累状态而不是
+ * 一条把 NaN 当 0 画出来的假曲线。
+ */
+export function coverageTier(ratio: number): ResourceCoverageTier {
+  if (!Number.isFinite(ratio) || ratio < RESOURCE_ACCUMULATING_BELOW) {
+    return "accumulating";
+  }
+  if (ratio <= RESOURCE_SPARSE_THROUGH) return "sparse";
+  return "full";
+}
+
+/** 最后一个有效读数；全 null / 空数组返回 null。 */
+export function lastValidSample(
+  values: readonly (number | null | undefined)[],
+  times: readonly (number | null | undefined)[] = [],
+): ResourceSample | null {
+  for (let index = values.length - 1; index >= 0; index -= 1) {
+    const value = metricNumber(values[index]);
+    if (value === null) continue;
+    const time = times[index];
+    return {
+      value,
+      index,
+      time: typeof time === "number" && Number.isFinite(time) ? time : null,
+    };
+  }
+  return null;
+}
+
+/**
+ * 一个 Tab 的有效桶覆盖率。连接 / 进程两条线取**并集**：同一桶里任意一条线
+ * 有读数就算该桶被覆盖，因此分母始终是总桶数，不会出现 2 × 288。
+ *
+ * 首末时间只取真正可用的时间戳：某个有效桶的 `t` 缺失时跳过它继续找，
+ * 避免因为一个坏时间戳把整段区间判成未知。
+ */
+function coverageOf(
+  lines: readonly (readonly (number | null)[])[],
+  times: readonly (number | null)[],
+): ResourceCoverage {
+  const total = lines.reduce(
+    (longest, values) => Math.max(longest, values.length),
+    0,
+  );
+  let covered = 0;
+  let firstTime: number | null = null;
+  let lastTime: number | null = null;
+
+  for (let index = 0; index < total; index += 1) {
+    const hit = lines.some((values) => metricNumber(values[index]) !== null);
+    if (!hit) continue;
+    covered += 1;
+    const time = times[index];
+    if (typeof time === "number" && Number.isFinite(time)) {
+      if (firstTime === null) firstTime = time;
+      lastTime = time;
+    }
+  }
+
+  const ratio = total > 0 ? covered / total : 0;
+  return {
+    tier: coverageTier(ratio),
+    covered,
+    total,
+    ratio,
+    firstTime,
+    lastTime,
+  };
+}
+
 function rawArray(value: unknown): (number | null)[] {
   return Array.isArray(value) ? value.map(metricNumber) : [];
 }
@@ -140,6 +255,7 @@ function summarize(values: readonly (number | null)[]): MetricSummary {
 function resourceLine(
   key: ResourceLineKey,
   values: (number | null)[],
+  times: (number | null)[],
   axisTop: number,
 ): ResourceLine {
   return {
@@ -150,6 +266,7 @@ function resourceLine(
       0,
     ),
     summary: summarize(values),
+    last: lastValidSample(values, times),
     geometry: latencyGeometry(values, axisTop),
   };
 }
@@ -197,18 +314,22 @@ export function resourceTrendData(
     const peak = maxAcross([...conn, ...process]);
     const axis = countAxis(peak);
     const lines = [
-      resourceLine("conn", conn, axis.top),
-      resourceLine("process", process, axis.top),
+      resourceLine("conn", conn, times, axis.top),
+      resourceLine("process", process, times, axis.top),
     ];
-    const total = Math.max(...lines.map((line) => line.values.length));
+    const coverage = coverageOf(
+      lines.map((line) => line.values),
+      times,
+    );
     return {
       tab,
       lines,
       times,
-      total,
+      total: coverage.total,
       samples: lines.reduce((sum, line) => sum + line.samples, 0),
-      empty: total === 0 || lines.every((line) => line.samples === 0),
-      tickIndices: latencyTickIndices(total),
+      coverage,
+      empty: coverage.total === 0 || lines.every((line) => line.samples === 0),
+      tickIndices: latencyTickIndices(coverage.total),
       axisTop: axis.top,
       yTicks: axis.ticks,
       pair: null,
@@ -224,7 +345,8 @@ export function resourceTrendData(
     values = percentArray(metrics?.cpu_percent);
   }
 
-  const line = resourceLine(tab, values, 100);
+  const line = resourceLine(tab, values, times, 100);
+  const coverage = coverageOf([values], times);
   const last = values.length - 1;
   const currentUsed =
     tab === "memory"
@@ -253,10 +375,11 @@ export function resourceTrendData(
     tab,
     lines: [line],
     times,
-    total: values.length,
+    total: coverage.total,
     samples: line.samples,
-    empty: values.length === 0 || line.samples === 0,
-    tickIndices: latencyTickIndices(values.length),
+    coverage,
+    empty: coverage.total === 0 || line.samples === 0,
+    tickIndices: latencyTickIndices(coverage.total),
     axisTop: 100,
     yTicks: [0, 50, 100],
     pair,

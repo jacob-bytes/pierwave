@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  coverageTier,
   isolatedIndices,
   metricDisplay,
   metricNumber,
@@ -285,4 +286,191 @@ test("连接只缺主序列时仍画进程线，不进入整 Tab 空态", () => 
   assert.equal(data.samples, 5);
   assert.notEqual(process.geometry.line, null);
   assert.equal(conn.geometry.line, null);
+});
+
+/* ------------------------------------------------------------------ */
+/* 覆盖率感知：分档、首末有效时间、当前 / 最后值                       */
+/* ------------------------------------------------------------------ */
+
+/** 288 个 5 分钟桶，只有 validIndices 里的桶有读数。 */
+function coverageMetrics(validIndices, length = 288) {
+  const valid = new Set(validIndices);
+  const t = Array.from({ length }, (_, index) => START + index * STEP);
+  const maybe = (index, value) => (valid.has(index) ? value : null);
+  return {
+    step_secs: STEP,
+    start: START,
+    t,
+    cpu_percent: t.map((_, index) => maybe(index, 20 + (index % 5))),
+    mem_used: t.map((_, index) => maybe(index, 2_000_000_000)),
+    mem_total: t.map(() => 8_000_000_000),
+    disk_used: t.map((_, index) => maybe(index, 40_000_000_000)),
+    disk_total: t.map(() => 120_000_000_000),
+    conn_count: t.map((_, index) => maybe(index, 10)),
+    process_count: t.map((_, index) => maybe(index, 20)),
+  };
+}
+
+test("覆盖率分档：<10% 积累、10%–90% 稀疏、>90% 完整", () => {
+  assert.equal(coverageTier(0), "accumulating");
+  assert.equal(coverageTier(0.05), "accumulating");
+  assert.equal(coverageTier(0.0999), "accumulating");
+  // 边界：正好 10% 进入稀疏档，正好 90% 仍是稀疏档，高于 90% 才是完整曲线。
+  assert.equal(coverageTier(0.1), "sparse");
+  assert.equal(coverageTier(0.5), "sparse");
+  assert.equal(coverageTier(0.9), "sparse");
+  assert.equal(coverageTier(0.9001), "full");
+  assert.equal(coverageTier(1), "full");
+  // 非法输入按「没有覆盖」处理，不能因为 NaN 画出大图。
+  assert.equal(coverageTier(Number.NaN), "accumulating");
+  assert.equal(coverageTier(-1), "accumulating");
+});
+
+test("1 / 288：积累档，首末有效时间与最后值都来自唯一有效桶", () => {
+  const data = resourceTrendData(coverageMetrics([0]), "cpu");
+
+  assert.equal(data.empty, false);
+  assert.equal(data.total, 288);
+  assert.equal(data.samples, 1);
+  assert.deepEqual(data.coverage, {
+    tier: "accumulating",
+    covered: 1,
+    total: 288,
+    ratio: 1 / 288,
+    firstTime: START,
+    lastTime: START,
+  });
+  // 最后一个桶是缺口：当前为 null，但历史最后有效值仍能给出数值 + 时间。
+  assert.equal(data.lines[0].summary.current, null);
+  assert.deepEqual(data.lines[0].last, {
+    value: 20,
+    index: 0,
+    time: START,
+  });
+});
+
+test("30 / 288：稀疏档，30 个孤立点没有连线；200 / 288：缺口仍断开", () => {
+  // 均匀分布的 30 个点，彼此至少隔 9 个桶：每一段都只有一个点。
+  const sparse30 = Array.from({ length: 30 }, (_, index) =>
+    Math.round((index * 287) / 29),
+  );
+  const data30 = resourceTrendData(coverageMetrics(sparse30), "cpu");
+  assert.equal(data30.coverage.tier, "sparse");
+  assert.equal(data30.coverage.covered, 30);
+  assert.equal(data30.coverage.total, 288);
+  assert.equal(data30.lines[0].geometry.points, 30);
+  assert.equal(data30.lines[0].geometry.segments, 0);
+  assert.equal(data30.lines[0].geometry.line, null);
+  assert.equal(data30.lines[0].geometry.area, null);
+  assert.equal(isolatedIndices(data30.lines[0].values).length, 30);
+  assert.deepEqual(data30.coverage.firstTime, START);
+  assert.deepEqual(data30.coverage.lastTime, START + 287 * STEP);
+
+  // 两段各 100 点、中间 88 个空桶：覆盖 200 / 288，折线是两段而不是一条假线。
+  const sparse200 = [
+    ...Array.from({ length: 100 }, (_, index) => index),
+    ...Array.from({ length: 100 }, (_, index) => 188 + index),
+  ];
+  const data200 = resourceTrendData(coverageMetrics(sparse200), "cpu");
+  assert.equal(data200.coverage.tier, "sparse");
+  assert.equal(data200.coverage.covered, 200);
+  assert.equal(data200.lines[0].geometry.points, 200);
+  assert.equal(data200.lines[0].geometry.segments, 2);
+  assert.equal((data200.lines[0].geometry.line?.match(/M/g) ?? []).length, 2);
+  assert.equal(isolatedIndices(data200.lines[0].values).length, 0);
+  assert.deepEqual(data200.coverage.firstTime, START);
+  assert.deepEqual(data200.coverage.lastTime, START + 287 * STEP);
+});
+
+test("288 / 288：完整档，连续曲线与面积都只有一段", () => {
+  const data = resourceTrendData(
+    coverageMetrics(Array.from({ length: 288 }, (_, index) => index)),
+    "disk",
+  );
+  assert.equal(data.coverage.tier, "full");
+  assert.equal(data.coverage.covered, 288);
+  assert.equal(data.coverage.ratio, 1);
+  assert.equal(data.lines[0].geometry.segments, 1);
+  assert.equal(data.lines[0].geometry.points, 288);
+  assert.notEqual(data.lines[0].geometry.line, null);
+  assert.notEqual(data.lines[0].geometry.area, null);
+  assert.equal(data.lines[0].summary.current, data.lines[0].last.value);
+});
+
+test("首末有效时间跳过缺失 / 非法时间戳，未知保持 null", () => {
+  const data = resourceTrendData(
+    metrics({
+      t: [null, START + STEP, Number.NaN, START + 3 * STEP, "x", null],
+      cpu_percent: [10, 20, null, 30, null, null],
+    }),
+    "cpu",
+  );
+  // 第 0 个有效桶的时间缺失：首末时间取之后真正可用的时间戳。
+  assert.deepEqual(data.coverage.firstTime, START + STEP);
+  assert.deepEqual(data.coverage.lastTime, START + 3 * STEP);
+  assert.deepEqual(data.lines[0].last, {
+    value: 30,
+    index: 3,
+    time: START + 3 * STEP,
+  });
+
+  const noTimes = resourceTrendData(
+    metrics({ t: [null, null, null, null, null, null] }),
+    "cpu",
+  );
+  assert.equal(noTimes.coverage.firstTime, null);
+  assert.equal(noTimes.coverage.lastTime, null);
+  assert.equal(noTimes.lines[0].last.time, null);
+});
+
+test("当前 / 最后值：当前桶缺口时 last 回退到更早的有效读数", () => {
+  const data = resourceTrendData(
+    metrics({ cpu_percent: [10, 20, 30, 40, null, null] }),
+    "cpu",
+  );
+  assert.equal(data.lines[0].summary.current, null);
+  assert.deepEqual(data.lines[0].last, {
+    value: 40,
+    index: 3,
+    time: START + 3 * STEP,
+  });
+
+  const latest = resourceTrendData(
+    metrics({ cpu_percent: [10, 20, 30, 40, 50, 60] }),
+    "cpu",
+  );
+  assert.equal(latest.lines[0].summary.current, 60);
+  assert.deepEqual(latest.lines[0].last, {
+    value: 60,
+    index: 5,
+    time: START + 5 * STEP,
+  });
+});
+
+test("连接 Tab 的覆盖率按两条线的并集算，不是把点数相加", () => {
+  const data = resourceTrendData(
+    metrics({
+      conn_count: [1, null, 1, null, null, null],
+      process_count: [null, 2, 2, null, null, null],
+    }),
+    "conn",
+  );
+  assert.equal(data.samples, 4);
+  assert.equal(data.coverage.covered, 3);
+  assert.equal(data.coverage.total, 6);
+  assert.equal(data.coverage.ratio, 0.5);
+  assert.equal(data.coverage.tier, "sparse");
+  assert.deepEqual(data.coverage.firstTime, START);
+  assert.deepEqual(data.coverage.lastTime, START + 2 * STEP);
+  // 主序列（连接）最后有效值是第 2 桶；进程线自己的最后值单独保留。
+  assert.deepEqual(data.lines[0].last, {
+    value: 1,
+    index: 2,
+    time: START + 2 * STEP,
+  });
+  assert.deepEqual(data.lines[1].last, {
+    value: 2,
+    index: 2,
+    time: START + 2 * STEP,
+  });
 });

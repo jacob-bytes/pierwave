@@ -375,6 +375,11 @@ const en = {
       resourcePeak: "Peak",
       resourceEmpty: "No resource data",
       resourceAria: "{name} 24h resource trend",
+      resourceAccumulating: "Collecting data",
+      resourceAccumulatingSince: "Sampling since {start} · {samples} / {total}",
+      resourceCoverageAria: "Sample coverage {samples} / {total}",
+      resourceLastPercent: "Last {value}% ({time})",
+      resourceLastCount: "Last {value} ({time})",
       resourceConn: "Connections",
       resourceProcess: "Processes",
       summary: {

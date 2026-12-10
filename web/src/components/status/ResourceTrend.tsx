@@ -24,14 +24,24 @@ import { cn } from "@/lib/utils";
  *   因此图表、Tab 条与摘要可以按整页宽度铺开；
  * - Tab 固定包含 CPU / 内存 / 硬盘；`conn_count` 与 `process_count` 两条数组
  *   都存在时才追加「连接」；
+ * - **覆盖率感知**：有效桶 / 总桶 < 10% 时只显示「数据积累中」+ 细进度条，
+ *   不画坐标轴或长直线；10%–90% 照常画图，孤立点只画点、缺口不连线；
+ *   > 90% 走完整曲线；
  * - 折线在 `null` 桶处抬笔断开，不插值；0 是有效读数，画在基线上；
- * - 空数组 / 全 null 只显示空态，不画假线；
- * - 自绘 SVG，纵轴百分比固定 0 / 50 / 100，时间轴 4 个时刻 + 右端「现在」。
+ * - 当前桶是缺口时摘要不拿旧值冒充「当前」，而是在当前列下方写
+ *   「最后 23%（23:50）」；
+ * - 空数组 / 全 null 只显示空态，不画假线、不渲染三枚摘要占位；
+ * - 自绘 SVG，纵轴百分比固定 0 / 50 / 100，水平虚线网格，
+ *   时间轴 4 个时刻 + 右端「现在」。
  */
 
 const CARD_CLASS =
   "min-w-0 gap-0 rounded-xl p-4 [--card-spacing:--spacing(4)] sm:p-5";
-const PLOT_HEIGHT_CLASS = "min-h-[112px] max-sm:min-h-[88px]";
+/**
+ * 绘图区高度：390 保持紧凑，1440 落在验收要求的 180–220px 区间。
+ * 所有 Tab 共用同一高度，切 Tab 时资源卡不上下跳。
+ */
+const PLOT_HEIGHT_CLASS = "h-[120px] sm:h-[180px] lg:h-[200px]";
 
 const TAB_LABEL_KEYS: Record<ResourceTabKey, string> = {
   cpu: "publicStatus.detail.resourceTabs.cpu",
@@ -66,12 +76,12 @@ function Stat({
   name,
   label,
   value,
-  pair,
+  subline,
 }: {
   name: "current" | "average" | "peak";
   label: string;
   value: number | null;
-  pair?: string | null;
+  subline?: string | null;
 }) {
   return (
     <div
@@ -79,10 +89,14 @@ function Stat({
       data-stat={name}
       className="min-w-0 px-2.5 first:pl-0 last:pr-0"
     >
-      <div className="tnum truncate text-[11px] leading-tight text-muted-foreground">
+      <div
+        data-slot="resource-stat-label"
+        className="tnum truncate text-[11px] leading-tight text-muted-foreground"
+      >
         {label}
       </div>
-      <div className="mt-1 flex min-w-0 items-baseline gap-1 whitespace-nowrap">
+      {/* 三列共用同一行高：当前为空显示 — 时，其它两列的基线也不移动。 */}
+      <div className="mt-1 flex min-h-[22px] min-w-0 items-baseline gap-1 whitespace-nowrap sm:min-h-[24px]">
         {value === null ? (
           <span
             data-slot="resource-stat-value"
@@ -105,8 +119,11 @@ function Stat({
         )}
       </div>
       {/* 预留一行：CPU 没有 used/total，切到内存 / 硬盘时卡片高度不跳。 */}
-      <div className="tnum mt-0.5 min-h-[14px] truncate text-[11px] leading-tight text-muted-foreground">
-        {pair ?? ""}
+      <div
+        data-slot="resource-stat-subline"
+        className="tnum mt-0.5 min-h-[14px] truncate text-[11px] leading-tight text-muted-foreground"
+      >
+        {subline ?? ""}
       </div>
     </div>
   );
@@ -119,6 +136,21 @@ function PercentSummary({ data }: { data: ResourceTrendData }) {
   const pair = data.pair
     ? formatBytePair(data.pair.used, data.pair.total)
     : null;
+  const last = data.lines[0]?.last ?? null;
+  // 当前桶是缺口、但历史里有有效值时，摘要不拿旧值冒充「当前」，
+  // 而是在当前列下方补一行「最后 23%（23:50）」说明读数停在哪。
+  const lastLabel =
+    summary.current === null && last !== null
+      ? t(
+          data.tab === "conn"
+            ? "publicStatus.detail.resourceLastCount"
+            : "publicStatus.detail.resourceLastPercent",
+          {
+            value: metricDisplay(last.value),
+            time: formatClockTime(last.time).slice(0, 5),
+          },
+        )
+      : null;
 
   return (
     <div data-slot="resource-summary" className="grid grid-cols-3">
@@ -126,19 +158,17 @@ function PercentSummary({ data }: { data: ResourceTrendData }) {
         name="current"
         label={t("publicStatus.detail.resourceCurrent")}
         value={summary.current}
-        pair={pair}
+        subline={lastLabel ?? pair}
       />
       <Stat
         name="average"
         label={t("publicStatus.detail.resourceAverage")}
         value={summary.average}
-        pair={null}
       />
       <Stat
         name="peak"
         label={t("publicStatus.detail.resourcePeak")}
         value={summary.peak}
-        pair={null}
       />
     </div>
   );
@@ -182,6 +212,64 @@ function ResourceLegend({ data }: { data: ResourceTrendData }) {
   );
 }
 
+/**
+ * 覆盖率 < 10% 的积累态：不画坐标轴、不画长直线，只给采样起点、有效桶数与
+ * 一条细进度条。当前 / 最后值已经在上方三列摘要里，这里不重复。
+ */
+function ResourceAccumulating({ data }: { data: ResourceTrendData }) {
+  const { t } = useI18n();
+  const { coverage } = data;
+  const start = formatClockTime(coverage.firstTime).slice(0, 5);
+  const percent = Math.max(0, Math.min(100, coverage.ratio * 100));
+
+  return (
+    <div
+      data-slot="resource-accumulating"
+      data-samples={coverage.covered}
+      data-total={coverage.total}
+      data-ratio={coverage.ratio}
+      className="mt-2.5 flex min-h-[88px] flex-1 flex-col justify-center rounded-lg border border-dashed border-border/70 bg-muted/20 px-3 py-3"
+    >
+      <div className="flex min-w-0 items-baseline justify-between gap-2">
+        <span
+          data-slot="resource-accumulating-title"
+          className="shrink-0 text-sm font-medium text-foreground"
+        >
+          {t("publicStatus.detail.resourceAccumulating")}
+        </span>
+        <span
+          data-slot="resource-accumulating-detail"
+          className="tnum min-w-0 truncate text-[11px] text-muted-foreground"
+        >
+          {t("publicStatus.detail.resourceAccumulatingSince", {
+            start,
+            samples: coverage.covered,
+            total: coverage.total,
+          })}
+        </span>
+      </div>
+      <div
+        data-slot="resource-accumulating-track"
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={coverage.total}
+        aria-valuenow={coverage.covered}
+        aria-label={t("publicStatus.detail.resourceCoverageAria", {
+          samples: coverage.covered,
+          total: coverage.total,
+        })}
+        className="mt-2.5 h-1 w-full overflow-hidden rounded-full bg-muted"
+      >
+        <div
+          data-slot="resource-accumulating-bar"
+          className="h-full min-w-[2px] rounded-full bg-primary"
+          style={{ width: `${percent}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
 function ResourcePlot({
   data,
   tab,
@@ -198,14 +286,13 @@ function ResourcePlot({
   const total = data.total;
   const xOf = (index: number): number =>
     total <= 1 ? 50 : (index / (total - 1)) * 100;
-  const lastValid = (values: readonly (number | null)[]): number =>
-    values.reduce<number>(
-      (last, value, index) => (value === null ? last : index),
-      -1,
-    );
   const segments = data.lines.reduce(
     (count, line) => count + line.geometry.segments,
     0,
+  );
+  // 孤立点已经画成实心圆；端点圆只在「最后一点属于连续段」时补，避免重叠。
+  const isolated = new Map(
+    data.lines.map((line) => [line.key, new Set(isolatedIndices(line.values))]),
   );
   const tabLabel = t(TAB_LABEL_KEYS[tab]);
 
@@ -213,7 +300,7 @@ function ResourcePlot({
     return (
       <div
         data-slot="resource-empty"
-        className="mt-2.5 flex min-h-[112px] flex-1 items-center justify-center rounded-md border border-dashed border-border text-xs text-muted-foreground max-sm:min-h-[88px]"
+        className="mt-2.5 flex min-h-[120px] flex-1 items-center justify-center rounded-md border border-dashed border-border text-xs text-muted-foreground sm:min-h-[160px]"
       >
         {t("publicStatus.detail.resourceEmpty")}
       </div>
@@ -250,16 +337,23 @@ function ResourcePlot({
           data-points={data.samples}
           data-segments={segments}
           data-series-count={data.lines.length}
+          data-tier={data.coverage.tier}
+          data-covered={data.coverage.covered}
+          data-total={data.coverage.total}
+          data-ratio={data.coverage.ratio}
           className={cn(
             "relative min-w-0 flex-1 overflow-visible border-b border-border select-none",
             PLOT_HEIGHT_CLASS,
           )}
         >
+          {/* 只画水平虚线网格：没有竖线，也不给缺口铺大面积纹理。 */}
           {data.yTicks.slice(1).map((value) => (
             <span
               key={value}
+              data-slot="resource-grid"
+              data-orientation="horizontal"
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 border-t border-border/60"
+              className="pointer-events-none absolute inset-x-0 border-t border-dashed border-border/60"
               style={{ top: `${latencyY(value, data.axisTop)}%` }}
             />
           ))}
@@ -272,7 +366,7 @@ function ResourcePlot({
           >
             <defs>
               <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="var(--primary)" stopOpacity={0.14} />
+                <stop offset="0%" stopColor="var(--primary)" stopOpacity={0.12} />
                 <stop offset="100%" stopColor="var(--primary)" stopOpacity={0} />
               </linearGradient>
             </defs>
@@ -312,11 +406,12 @@ function ResourcePlot({
           </svg>
 
           {data.lines.flatMap((line) =>
-            isolatedIndices(line.values).map((index) => (
+            [...(isolated.get(line.key) ?? [])].map((index) => (
               <span
                 key={`isolated-${line.key}-${index}`}
                 data-slot="resource-isolated"
                 data-series={line.key}
+                data-index={index}
                 aria-hidden="true"
                 className={cn(
                   "pointer-events-none absolute size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full",
@@ -331,30 +426,28 @@ function ResourcePlot({
           )}
 
           {data.lines.map((line) => {
-            const index = lastValid(line.values);
-            if (index < 0 || line.geometry.line === null) return null;
+            const last = line.last;
+            if (last === null || isolated.get(line.key)?.has(last.index)) {
+              return null;
+            }
             return (
               <span
                 key={`end-dot-${line.key}`}
                 data-slot="resource-end-dot"
                 data-series={line.key}
+                data-index={last.index}
                 aria-hidden="true"
                 className={cn(
-                  "pointer-events-none absolute size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full",
+                  "pointer-events-none absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full",
                   DOT_COLOR_CLASS[line.key],
                 )}
                 style={{
-                  left: `${xOf(index)}%`,
-                  top: `${latencyY(line.values[index] as number, data.axisTop)}%`,
+                  left: `${xOf(last.index)}%`,
+                  top: `${latencyY(last.value, data.axisTop)}%`,
                 }}
               />
             );
           })}
-
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 right-0 w-px bg-primary/50"
-          />
         </div>
       </div>
 
@@ -398,6 +491,12 @@ function ResourcePanel({
     <div
       data-slot="resource-panel"
       data-tab={tab}
+      data-tier={data.coverage.tier}
+      data-covered={data.coverage.covered}
+      data-total={data.coverage.total}
+      data-ratio={data.coverage.ratio}
+      data-first-time={data.coverage.firstTime ?? undefined}
+      data-last-time={data.coverage.lastTime ?? undefined}
       className="flex min-h-0 flex-1 flex-col"
     >
       {/*
@@ -409,6 +508,10 @@ function ResourcePanel({
       <div
         data-slot="resource-meta"
         data-meta={tab === "conn" ? "legend" : "summary"}
+        data-tier={data.coverage.tier}
+        data-covered={data.coverage.covered}
+        data-total={data.coverage.total}
+        data-ratio={data.coverage.ratio}
         className={cn(
           "relative mt-2.5 border-t border-border pt-2.5",
           !data.empty && "min-h-[76px]",
@@ -435,12 +538,16 @@ function ResourcePanel({
           </>
         )}
       </div>
-      <ResourcePlot
-        data={data}
-        tab={tab}
-        serverName={serverName}
-        uid={uid}
-      />
+      {data.coverage.tier === "accumulating" && !data.empty ? (
+        <ResourceAccumulating data={data} />
+      ) : (
+        <ResourcePlot
+          data={data}
+          tab={tab}
+          serverName={serverName}
+          uid={uid}
+        />
+      )}
     </div>
   );
 }

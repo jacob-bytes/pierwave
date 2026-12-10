@@ -368,6 +368,11 @@ const zhCN = {
       resourcePeak: "峰值",
       resourceEmpty: "暂无资源数据",
       resourceAria: "{name} 的 24 小时资源趋势",
+      resourceAccumulating: "数据积累中",
+      resourceAccumulatingSince: "{start} 起已采样 {samples} / {total}",
+      resourceCoverageAria: "采样覆盖 {samples} / {total}",
+      resourceLastPercent: "最后 {value}%（{time}）",
+      resourceLastCount: "最后 {value}（{time}）",
       resourceConn: "连接数",
       resourceProcess: "进程数",
       summary: {

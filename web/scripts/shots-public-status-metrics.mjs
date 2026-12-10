@@ -13,6 +13,11 @@
 // - 后端错误 code（settings.bool_invalid）在前端按当前语言展示；
 // - 详情页：四个 Tab（CPU / 内存 / 硬盘 / 连接）的数据映射、摘要、
 //   双线图例、null 缺口断开、0 仍是有效读数、空数组空态与无假线；
+// - 覆盖率分档（1440 / 390 × 亮 / 暗）：1 / 288 积累态不画坐标轴、
+//   30 / 288 全是孤立点不连线、200 / 288 两段线 + 中间缺口、288 / 288
+//   完整曲线、287 / 288 当前桶空缺但历史有值（当前 — + 最后值时间）；
+// - 摘要三列基线对齐、面积渐变 0.12 → 0、主线 1.5px、端点实心圆、
+//   只有水平虚线网格、时间轴 4 个时刻 + 现在、1440 图表 180–220px；
 // - 切 tab 时资源卡 top / height、运行环境 / 费用 top / height 不变；footer 无大空洞；
 // - 1440 row 2：运行环境与费用两卡 items-stretch 等高，top / bottom / height 相同；
 //   390 单列两卡分处不同行，不要求跨行等高（仍无溢出、footer 贴底）；
@@ -208,12 +213,66 @@ const LOW_COUNT_METRICS = {
   process_count: TIMES.map((_, index) => (index % 2) + 1),
 };
 
+/**
+ * 覆盖率感知场景：同一个 288 桶窗口，只有 `validIndices` 里的桶有读数。
+ *
+ * CPU / 内存 / 硬盘 / 连接 / 进程都按同一组下标取数，切 Tab 后分档一致，
+ * 便于验收卡片高度与布局，而不是让某个 Tab 意外落到另一档。
+ */
+function coverageFixture(validIndices) {
+  const valid = new Set(validIndices);
+  const maybe = (index, make) => (valid.has(index) ? make(index) : null);
+  return {
+    step_secs: STEP,
+    start: START,
+    t: TIMES,
+    cpu_percent: TIMES.map((_, index) => maybe(index, (i) => 22 + (i % 7))),
+    mem_used: TIMES.map((_, index) =>
+      maybe(index, () => Math.round(4.1 * GIB)),
+    ),
+    mem_total: TIMES.map(() => 8 * GIB),
+    disk_used: TIMES.map((_, index) => maybe(index, () => 52 * GIB)),
+    disk_total: TIMES.map(() => 120 * GIB),
+    conn_count: TIMES.map((_, index) => maybe(index, (i) => 110 + (i % 11))),
+    process_count: TIMES.map((_, index) => maybe(index, (i) => 170 + (i % 13))),
+  };
+}
+
+/** 1 / 288：只采到最老的一个桶，当前桶仍是缺口。 */
+const ACCUMULATING_METRICS = coverageFixture([0]);
+
+/** 30 / 288：均匀分布、彼此至少隔 9 个桶 → 全是孤立点，不能连线。 */
+const SPARSE_30_METRICS = coverageFixture(
+  Array.from({ length: 30 }, (_, index) => Math.round((index * 287) / 29)),
+);
+
+/** 200 / 288：两段各 100 点、中间 88 个空桶 → 两段线 + 中间缺口。 */
+const SPARSE_200_METRICS = coverageFixture([
+  ...Array.from({ length: 100 }, (_, index) => index),
+  ...Array.from({ length: 100 }, (_, index) => 188 + index),
+]);
+
+/** 288 / 288：完整曲线。 */
+const FULL_288_METRICS = coverageFixture(
+  Array.from({ length: COUNT }, (_, index) => index),
+);
+
+/** 287 / 288：历史几乎完整，但最后一个桶空缺 → 当前为 —，最后值 23:50。 */
+const CURRENT_EMPTY_METRICS = coverageFixture(
+  Array.from({ length: COUNT - 1 }, (_, index) => index),
+);
+
 const SCENARIOS = {
   data: DATA_METRICS,
   partial: PARTIAL_METRICS,
   empty: EMPTY_METRICS,
   processOnly: PROCESS_ONLY_METRICS,
   lowCount: LOW_COUNT_METRICS,
+  accumulating: ACCUMULATING_METRICS,
+  sparse30: SPARSE_30_METRICS,
+  sparse200: SPARSE_200_METRICS,
+  full: FULL_288_METRICS,
+  currentEmpty: CURRENT_EMPTY_METRICS,
   none: null,
 };
 
@@ -344,6 +403,47 @@ function expectedSegments(values) {
     index = end;
   }
   return segments;
+}
+
+/** 最后一个有效读数（含下标与桶时间）；全 null 返回 null。 */
+function lastValidOf(values) {
+  for (let index = values.length - 1; index >= 0; index -= 1) {
+    if (typeof values[index] === "number" && Number.isFinite(values[index])) {
+      return { value: values[index], index, time: TIMES[index] ?? null };
+    }
+  }
+  return null;
+}
+
+/** 孤立点：左右都不是有效读数。 */
+function isolatedCountOf(values) {
+  let count = 0;
+  for (let index = 0; index < values.length; index += 1) {
+    if (values[index] === null) continue;
+    const before = index === 0 ? null : values[index - 1];
+    const after = index === values.length - 1 ? null : values[index + 1];
+    if (before === null && after === null) count += 1;
+  }
+  return count;
+}
+
+/** 与 `formatClockTime` 相同的 UTC+8 时钟标签（独立计算，不 import 被测代码）。 */
+function utc8Clock(ts) {
+  const date = new Date((ts + 8 * 3_600) * 1_000);
+  return `${String(date.getUTCHours()).padStart(2, "0")}:${String(
+    date.getUTCMinutes(),
+  ).padStart(2, "0")}`;
+}
+
+function coverageOf(values) {
+  const valid = values.filter(
+    (value) => typeof value === "number" && Number.isFinite(value),
+  );
+  return {
+    covered: valid.length,
+    total: values.length,
+    ratio: values.length > 0 ? valid.length / values.length : 0,
+  };
 }
 
 function pairPercent(used, total) {
@@ -1011,17 +1111,33 @@ async function measureDetail(page) {
     const panel = card?.querySelector('[data-slot="resource-panel"]');
     const plot = panel?.querySelector('[data-slot="resource-plot"]');
     const stats = {};
+    const summaryAlign = [];
     for (const stat of panel?.querySelectorAll('[data-slot="resource-stat"]') ?? []) {
       const key = stat.getAttribute("data-stat");
       const value = stat.querySelector('[data-slot="resource-stat-value"]');
+      const subline = stat.querySelector('[data-slot="resource-stat-subline"]');
+      const label = stat.querySelector('[data-slot="resource-stat-label"]');
       stats[key] = {
         text: value?.textContent?.trim() ?? null,
         value: value?.getAttribute("data-value") ?? null,
         empty: value?.getAttribute("data-empty") ?? null,
-        pair:
-          stat.children[2]?.textContent?.trim() ??
-          null,
+        subline: subline?.textContent?.trim() ?? null,
+        pair: subline?.textContent?.trim() ?? null,
       };
+      const alignOf = (element) => {
+        if (!element) return null;
+        const box = element.getBoundingClientRect();
+        return {
+          top: Number(box.top.toFixed(2)),
+          height: Number(box.height.toFixed(2)),
+        };
+      };
+      summaryAlign.push({
+        stat: key,
+        label: alignOf(label),
+        value: alignOf(value),
+        subline: alignOf(subline),
+      });
     }
     const lines = [
       ...(plot?.querySelectorAll('[data-slot="resource-line"]') ?? []),
@@ -1031,10 +1147,28 @@ async function measureDetail(page) {
         series: line.getAttribute("data-series"),
         points: line.getAttribute("data-points"),
         segments: line.getAttribute("data-segments"),
+        strokeWidth: line.getAttribute("stroke-width"),
         moves: (d.match(/M/g) ?? []).length,
         d,
       };
     });
+    const accumulating = panel?.querySelector('[data-slot="resource-accumulating"]');
+    const accumulatingTrack = accumulating?.querySelector(
+      '[data-slot="resource-accumulating-track"]',
+    );
+    const accumulatingBar = accumulating?.querySelector(
+      '[data-slot="resource-accumulating-bar"]',
+    );
+    const trackBox = accumulatingTrack?.getBoundingClientRect() ?? null;
+    const barBox = accumulatingBar?.getBoundingClientRect() ?? null;
+    const plotRect = rect('[data-slot="resource-plot"]');
+    const gradient = plot?.querySelector("linearGradient");
+    const grid = [
+      ...(plot?.querySelectorAll('[data-slot="resource-grid"]') ?? []),
+    ].map((element) => ({
+      orientation: element.getAttribute("data-orientation"),
+      borderTopStyle: getComputedStyle(element).borderTopStyle,
+    }));
     const legend = [
       ...(card?.querySelectorAll('[data-slot="resource-legend-item"]') ?? []),
     ].map((item) => ({
@@ -1065,6 +1199,50 @@ async function measureDetail(page) {
       tabs,
       activeTab: panel?.getAttribute("data-tab") ?? null,
       stats,
+      summaryAlign,
+      coverage: panel
+        ? {
+            tier: panel.getAttribute("data-tier"),
+            covered: Number(panel.getAttribute("data-covered")),
+            total: Number(panel.getAttribute("data-total")),
+            ratio: Number(panel.getAttribute("data-ratio")),
+            firstTime:
+              panel.getAttribute("data-first-time") === null
+                ? null
+                : Number(panel.getAttribute("data-first-time")),
+            lastTime:
+              panel.getAttribute("data-last-time") === null
+                ? null
+                : Number(panel.getAttribute("data-last-time")),
+          }
+        : null,
+      accumulating: accumulating
+        ? {
+            present: true,
+            title:
+              accumulating
+                .querySelector('[data-slot="resource-accumulating-title"]')
+                ?.textContent?.trim() ?? null,
+            detail:
+              accumulating
+                .querySelector('[data-slot="resource-accumulating-detail"]')
+                ?.textContent?.trim() ?? null,
+            samples: accumulating.getAttribute("data-samples"),
+            total: accumulating.getAttribute("data-total"),
+            ariaNow: accumulatingTrack?.getAttribute("aria-valuenow") ?? null,
+            ariaMax: accumulatingTrack?.getAttribute("aria-valuemax") ?? null,
+            ariaLabel:
+              accumulatingTrack?.getAttribute("aria-label") ?? null,
+            trackWidth: trackBox
+              ? Number(trackBox.width.toFixed(2))
+              : null,
+            barWidth: barBox ? Number(barBox.width.toFixed(2)) : null,
+            barPercent:
+              trackBox && barBox && trackBox.width > 0
+                ? Number(((barBox.width / trackBox.width) * 100).toFixed(3))
+                : null,
+          }
+        : null,
       plot: plot
         ? {
             present: true,
@@ -1072,6 +1250,29 @@ async function measureDetail(page) {
             points: plot.getAttribute("data-points"),
             segments: plot.getAttribute("data-segments"),
             seriesCount: plot.getAttribute("data-series-count"),
+            tier: plot.getAttribute("data-tier"),
+            rect: plotRect,
+            grid,
+            gridCount: grid.length,
+            verticalGridCount:
+              plot.querySelectorAll(
+                '[data-slot="resource-grid"][data-orientation="vertical"]',
+              ).length,
+            areaStops: gradient
+              ? [...gradient.querySelectorAll("stop")].map((stop) =>
+                  stop.getAttribute("stop-opacity"),
+                )
+              : [],
+            endDots: [
+              ...(plot.querySelectorAll('[data-slot="resource-end-dot"]') ?? []),
+            ].map((dot) => ({
+              series: dot.getAttribute("data-series"),
+              index: Number(dot.getAttribute("data-index")),
+              backgroundColor: getComputedStyle(dot).backgroundColor,
+            })),
+            isolatedIndices: [
+              ...(plot.querySelectorAll('[data-slot="resource-isolated"]') ?? []),
+            ].map((dot) => Number(dot.getAttribute("data-index"))),
           }
         : null,
       lines,
@@ -1515,6 +1716,308 @@ for (const run of DETAIL_RUNS) {
       consoleErrors.length === 0,
       consoleErrors.join(" | "),
     );
+  } finally {
+    await context.close();
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 覆盖率分档：1/288、30/288、200/288、288/288、当前空但历史有值        */
+/* ------------------------------------------------------------------ */
+
+function firstValidOf(values) {
+  for (let index = 0; index < values.length; index += 1) {
+    if (typeof values[index] === "number" && Number.isFinite(values[index])) {
+      return { value: values[index], index, time: TIMES[index] ?? null };
+    }
+  }
+  return null;
+}
+
+function independentTier(ratio) {
+  if (!Number.isFinite(ratio) || ratio < 0.1) return "accumulating";
+  if (ratio <= 0.9) return "sparse";
+  return "full";
+}
+
+function summaryAligned(data) {
+  const groups = ["label", "value", "subline"];
+  return groups.every((group) => {
+    const boxes = data.summaryAlign
+      .map((item) => item[group])
+      .filter((box) => box !== null);
+    if (boxes.length !== 3) return false;
+    const top = boxes[0].top;
+    return boxes.every((box) => Math.abs(box.top - top) <= 0.6);
+  });
+}
+
+function assertCoverageRun(run, data) {
+  const label = run.label;
+  const values = SCENARIOS[run.scenario].cpu_percent;
+  const stats = expectedStats(values);
+  const coverage = coverageOf(values);
+  const tier = independentTier(coverage.ratio);
+  const last = lastValidOf(values);
+  const first = firstValidOf(values);
+
+  check(
+    `${label}: 覆盖率档位 / 有效桶 / 总桶`,
+    data.coverage !== null &&
+      data.coverage.tier === tier &&
+      data.coverage.covered === coverage.covered &&
+      data.coverage.total === coverage.total &&
+      Math.abs(data.coverage.ratio - coverage.ratio) < 1e-9,
+    JSON.stringify({ data: data.coverage, expected: { ...coverage, tier } }),
+  );
+  check(
+    `${label}: 首末有效时间`,
+    data.coverage?.firstTime === (first?.time ?? null) &&
+      data.coverage?.lastTime === (last?.time ?? null),
+    JSON.stringify({
+      data: { first: data.coverage?.firstTime, last: data.coverage?.lastTime },
+      expected: { first: first?.time ?? null, last: last?.time ?? null },
+    }),
+  );
+  check(
+    `${label}: 当前 / 均值 / 峰值`,
+    data.stats.current?.value ===
+      (stats.current === null ? null : String(Math.round(stats.current))) &&
+      data.stats.current?.empty ===
+        (stats.current === null ? "true" : null) &&
+      data.stats.average?.value ===
+        (stats.average === null ? null : String(Math.round(stats.average))) &&
+      data.stats.peak?.value ===
+        (stats.peak === null ? null : String(Math.round(stats.peak))) &&
+      data.summaryCount === 3,
+    JSON.stringify(data.stats),
+  );
+  check(
+    `${label}: 摘要三列标签 / 数值 / 副行基线对齐`,
+    summaryAligned(data),
+    JSON.stringify(data.summaryAlign),
+  );
+  check(`${label}: 不是空态`, data.empty === null, data.empty);
+
+  if (tier === "accumulating") {
+    const start = first?.time == null ? "—" : utc8Clock(first.time);
+    const detail = zh.publicStatus.detail.resourceAccumulatingSince
+      .replace("{start}", start)
+      .replace("{samples}", String(coverage.covered))
+      .replace("{total}", String(coverage.total));
+    check(
+      `${label}: 积累状态标题与首末采样文案`,
+      data.accumulating?.present === true &&
+        data.accumulating.title === zh.publicStatus.detail.resourceAccumulating &&
+        data.accumulating.detail === detail,
+      JSON.stringify({ accumulating: data.accumulating, detail }),
+    );
+    check(
+      `${label}: 积累状态不画大图 / 坐标轴 / 长直线`,
+      data.plot === null &&
+        data.lines.length === 0 &&
+        data.areas === 0 &&
+        data.isolated === 0 &&
+        data.yTicks.length === 0 &&
+        data.xLabels.length === 0,
+      JSON.stringify({
+        plot: data.plot,
+        lines: data.lines.length,
+        yTicks: data.yTicks,
+        xLabels: data.xLabels,
+      }),
+    );
+    check(
+      `${label}: 细进度条读数 = 有效桶 / 总桶`,
+      data.accumulating?.ariaNow === String(coverage.covered) &&
+        data.accumulating?.ariaMax === String(coverage.total) &&
+        data.accumulating?.samples === String(coverage.covered) &&
+        data.accumulating?.total === String(coverage.total) &&
+        Number(data.accumulating?.barPercent) > 0 &&
+        Number(data.accumulating?.barPercent) < 10,
+      JSON.stringify(data.accumulating),
+    );
+    if (stats.current === null && last !== null) {
+      const expectedLast = zh.publicStatus.detail.resourceLastPercent
+        .replace("{value}", String(Math.round(last.value)))
+        .replace("{time}", utc8Clock(last.time));
+      check(
+        `${label}: 当前为空时显示最后有效值 + 采样时间`,
+        data.stats.current?.text === "—" &&
+          data.stats.current?.subline === expectedLast,
+        JSON.stringify({ current: data.stats.current, expectedLast }),
+      );
+    }
+    return;
+  }
+
+  // 10% 以上：必须画图。
+  const segments = expectedSegments(values);
+  const isolated = isolatedCountOf(values);
+  check(
+    `${label}: 稀疏 / 完整档画图，分档正确`,
+    data.plot !== null &&
+      data.plot.tier === tier &&
+      data.plot.points === String(stats.samples) &&
+      data.plot.segments === String(segments) &&
+      data.lines.length === (segments > 0 ? 1 : 0) &&
+      data.isolated === isolated &&
+      data.areas === (segments > 0 ? 1 : 0),
+    JSON.stringify({
+      plot: data.plot,
+      lines: data.lines.length,
+      isolated: data.isolated,
+      expected: { samples: stats.samples, segments, isolated },
+    }),
+  );
+  check(
+    `${label}: 连续 ≥2 点才连线，孤立点只画点`,
+    segments === 0
+      ? data.lines.length === 0 && data.isolated === stats.samples
+      : data.lines[0]?.moves === segments &&
+        data.lines[0]?.strokeWidth === "1.5" &&
+        data.isolated === isolated,
+    JSON.stringify({
+      segments,
+      line: data.lines[0]?.moves,
+      strokeWidth: data.lines[0]?.strokeWidth,
+      isolated: data.isolated,
+    }),
+  );
+  if (last !== null) {
+    // 最后一点如果本身是孤立点，已有实心圆点，不再叠一个端点圆。
+    const lastIsIsolated = data.plot?.isolatedIndices.includes(last.index) ?? false;
+    check(
+      `${label}: 端点实心圆落在最后有效点`,
+      lastIsIsolated
+        ? data.plot?.endDots.length === 0 &&
+            data.plot.isolatedIndices.includes(last.index)
+        : data.plot?.endDots.length === 1 &&
+            data.plot.endDots[0]?.index === last.index &&
+            data.plot.endDots[0]?.backgroundColor !== "rgba(0, 0, 0, 0)",
+      JSON.stringify({ endDots: data.plot?.endDots, last, lastIsIsolated }),
+    );
+  }
+  check(
+    `${label}: 面积渐变 0.12 → 0、主线 1.5px`,
+    JSON.stringify(data.plot?.areaStops) === JSON.stringify(["0.12", "0"]) &&
+      data.lines.every((line) => line.strokeWidth === "1.5"),
+    JSON.stringify({ stops: data.plot?.areaStops, lines: data.lines }),
+  );
+  check(
+    `${label}: 只有水平虚线网格`,
+    data.plot?.gridCount === 2 &&
+      data.plot.grid.every(
+        (grid) =>
+          grid.orientation === "horizontal" && grid.borderTopStyle === "dashed",
+      ) &&
+      data.plot.verticalGridCount === 0,
+    JSON.stringify(data.plot?.grid),
+  );
+  check(
+    `${label}: 时间轴 4 个时刻 + 现在`,
+    data.xLabels.length === 5 &&
+      data.xLabels.slice(0, 4).every((text) => /^\d{2}:\d{2}$/.test(text ?? "")) &&
+      data.xLabels[4] === zh.publicStatus.detail.now,
+    JSON.stringify(data.xLabels),
+  );
+  check(
+    `${label}: 图表高度符合 1440 180–220 / 390 紧凑`,
+    data.plot?.rect !== null &&
+      data.plot.rect !== undefined &&
+      (run.width === 1440
+        ? data.plot.rect.height >= 180 && data.plot.rect.height <= 220
+        : data.plot.rect.height > 0 && data.plot.rect.height <= 150),
+    JSON.stringify(data.plot?.rect),
+  );
+  check(
+    `${label}: 无横向溢出`,
+    overflowOk(data.layout, run.width),
+    JSON.stringify(data.layout),
+  );
+}
+
+const COVERAGE_STATES = [
+  { scenario: "accumulating", label: "accumulating-1of288" },
+  { scenario: "sparse30", label: "sparse-30of288" },
+  { scenario: "sparse200", label: "sparse-200of288" },
+  { scenario: "full", label: "full-288of288" },
+  { scenario: "currentEmpty", label: "current-empty-287of288" },
+];
+const COVERAGE_VIEWS = [
+  { width: 1440, height: 1000, theme: "light", label: "1440-light" },
+  { width: 1440, height: 1000, theme: "dark", label: "1440-dark" },
+  { width: 390, height: 844, theme: "light", label: "390-light" },
+  { width: 390, height: 844, theme: "dark", label: "390-dark" },
+];
+
+for (const state of COVERAGE_STATES) {
+  for (const view of COVERAGE_VIEWS) {
+    const label = `coverage-${state.label}-${view.label}`;
+    const { context, page, consoleErrors } = await openDetail({
+      scenario: state.scenario,
+      width: view.width,
+      height: view.height,
+      theme: view.theme,
+    });
+    try {
+      const card = page.locator('[data-slot="detail-resource-trend"]');
+      await card.scrollIntoViewIfNeeded();
+      const data = await measureDetail(page);
+      report.metrics[label] = data;
+      assertCoverageRun({ ...view, ...state, label }, data);
+      check(
+        `${label}: 无控制台 / 页面异常`,
+        consoleErrors.length === 0,
+        consoleErrors.join(" | "),
+      );
+      await shotElement(card, `${label}-card`);
+      await shot(page, `${label}-page`);
+    } finally {
+      await context.close();
+    }
+  }
+}
+
+/* 英文积累态：更长的文案也不能截断采样数 / 撑出横向溢出。 */
+{
+  const { context, page, consoleErrors } = await openDetail({
+    scenario: "accumulating",
+    width: 390,
+    height: 844,
+    theme: "dark",
+    locale: "en",
+  });
+  try {
+    const card = page.locator('[data-slot="detail-resource-trend"]');
+    await card.scrollIntoViewIfNeeded();
+    const data = await measureDetail(page);
+    report.metrics["coverage-accumulating-1of288-390-dark-en"] = data;
+    const start = utc8Clock(TIMES[0]);
+    const detail = en.publicStatus.detail.resourceAccumulatingSince
+      .replace("{start}", start)
+      .replace("{samples}", "1")
+      .replace("{total}", String(COUNT));
+    check(
+      "coverage-accumulating-390-dark-en: 英文积累标题 / 采样文案",
+      data.accumulating?.title === en.publicStatus.detail.resourceAccumulating &&
+        data.accumulating.detail === detail &&
+        data.accumulating.ariaNow === "1" &&
+        data.accumulating.ariaMax === String(COUNT),
+      JSON.stringify({ accumulating: data.accumulating, detail }),
+    );
+    check(
+      "coverage-accumulating-390-dark-en: 无横向溢出",
+      overflowOk(data.layout, 390),
+      JSON.stringify(data.layout),
+    );
+    check(
+      "coverage-accumulating-390-dark-en: 无控制台 / 页面异常",
+      consoleErrors.length === 0,
+      consoleErrors.join(" | "),
+    );
+    await shotElement(card, "coverage-accumulating-1of288-390-dark-en-card");
+    await shot(page, "coverage-accumulating-1of288-390-dark-en-page");
   } finally {
     await context.close();
   }
