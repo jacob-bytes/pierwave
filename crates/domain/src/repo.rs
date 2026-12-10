@@ -13811,7 +13811,9 @@ pub mod certificates {
 pub mod server_samples {
     use super::*;
 
-    /// 采样粒度：1 分钟。调度器按这个常量起 ticker。
+    /// 采样粒度：1 分钟。调度器按这个常量起 ticker；`record_round` 把同一
+    /// 数值写进 `server_samples.sample_secs`（迁移 0084），中断分钟按它加权。
+    /// 0.19.9 及更早的存量行是 300 秒，由迁移默认值标记。
     pub const SAMPLE_INTERVAL_SECS: i64 = 60;
     /// 采样保留 7 天；每轮写入时顺带清掉更早的行。
     pub const RETENTION_SECS: i64 = 7 * 86_400;
@@ -13838,6 +13840,10 @@ pub mod server_samples {
     /// 数据来自 `servers` 的当前状态：离线服务器也会写 `online = 0`，
     /// 否则离线时段不进入分母，可用率会永远显示 100%。
     ///
+    /// 新行写入 `sample_secs = SAMPLE_INTERVAL_SECS`（60）；upsert 同步更新
+    /// 这一列。升级时 300 秒旧行与 60 秒新行会在同一时间窗并存，读路径按
+    /// 各自的 `sample_secs` 加权，不会把旧行当成 1 分钟（迁移 0084）。
+    ///
     /// 离线行的 `cpu_percent` / `conn_count` / `process_count` **一律写 NULL**：
     /// `servers` 里保留的是掉线前最后一帧，抄进历史会把残值画成假平线、混进
     /// rollup 均值，并让重连后的异常检测误以为「连续高负载」。`online` 列仍按
@@ -13848,9 +13854,10 @@ pub mod server_samples {
 
         let recorded = sqlx::query(
             "INSERT INTO server_samples
-                (server_id, ts, online, load1, mem_used, mem_total, disk_used, disk_total,
-                 cpu_percent, conn_count, process_count, latency_ms, rx_bps, tx_bps)
-             SELECT id, ?, CASE WHEN status = 'online' THEN 1 ELSE 0 END,
+                (server_id, ts, sample_secs, online, load1, mem_used, mem_total,
+                 disk_used, disk_total, cpu_percent, conn_count, process_count,
+                 latency_ms, rx_bps, tx_bps)
+             SELECT id, ?, ?, CASE WHEN status = 'online' THEN 1 ELSE 0 END,
                     COALESCE(load1, 0), COALESCE(mem_used, 0), COALESCE(mem_total, 0),
                     COALESCE(disk_used, 0), COALESCE(disk_total, 0),
                     CASE WHEN status = 'online' THEN cpu_percent ELSE NULL END,
@@ -13860,6 +13867,7 @@ pub mod server_samples {
              FROM servers
              WHERE true
              ON CONFLICT(server_id, ts) DO UPDATE SET
+                sample_secs = excluded.sample_secs,
                 online = excluded.online,
                 load1 = excluded.load1,
                 mem_used = excluded.mem_used,
@@ -13874,6 +13882,7 @@ pub mod server_samples {
                 tx_bps = excluded.tx_bps",
         )
         .bind(ts)
+        .bind(SAMPLE_INTERVAL_SECS)
         .execute(&mut *tx)
         .await?
         .rows_affected();
@@ -14489,14 +14498,17 @@ pub mod server_samples {
     ///   画出「机器已离线、曲线还在跑流量」，与全局 `series`（只统计
     ///   `online = 1`）保持同一口径；
     /// * 延迟取 `ROUND(latency_ms)`，NULL 不参与平均；
-    /// * `outage_samples = samples - online_samples`（60m 行由 5m counts 累加），
-    ///   调用方 × 5 分钟得到中断分钟数，与原始表逐分钟统计同口径。
+    /// * `outage_secs = offline_secs`（60m 行由 5m 行的 `sample_secs` 累加），
+    ///   调用方除以 60 得到中断分钟数。旧 300 秒行按 5 分钟、新 60 秒行按
+    ///   1 分钟计，与原始表按真实时长统计同口径。
     ///
-    /// **按小时回退**：`metrics_version < 1` 的旧行（0083 之前写入）或没有 60m
-    /// 行的一小时，只有这一小时回退到 1 分钟原始表；60m 行存在且
-    /// `metrics_version >= 1` 时，即使三列都是 NULL（旧 Agent 没有上报）也
-    /// 直接用 rollup 结果，不再回退。回退只查「确实有缺口的服务器」，并按
-    /// `(server_id, 小时)` 精确合并，不会用原始表覆盖已有 rollup 的小时。
+    /// **按小时回退**：`metrics_version < 1` 的旧行（0083 之前写入）、
+    /// `samples > online_samples` 但 `offline_secs = 0` 的迁移 0084 旧行，
+    /// 或没有 60m 行的一小时，只有这一小时回退到 1 分钟原始表并按
+    /// `sample_secs` 求和；60m 行存在且口径完整时，即使三列都是 NULL（旧
+    /// Agent 没有上报）也直接用 rollup 结果，不再回退。回退只查「确实有缺口
+    /// 的服务器」，并按 `(server_id, 小时)` 精确合并，不会用原始表覆盖已有
+    /// rollup 的小时。
     pub async fn hourly_series_all(
         pool: &SqlitePool,
         since: i64,
@@ -14513,6 +14525,7 @@ pub mod server_samples {
             latency_ms: Option<f64>,
             samples: i64,
             online_samples: i64,
+            offline_secs: i64,
             metrics_version: i64,
         }
 
@@ -14523,7 +14536,13 @@ pub mod server_samples {
             rate_rx_bps: Option<f64>,
             rate_tx_bps: Option<f64>,
             latency_ms: Option<i64>,
-            outage_samples: i64,
+            outage_secs: i64,
+        }
+
+        /// 旧 rollup 行（迁移 0084 之前）没有离线时长：`offline_secs = 0`
+        /// 但确实有离线采样。它不能被当成「0 分钟中断」，必须回退原始表。
+        fn has_unknown_offline_secs(samples: i64, online_samples: i64, offline_secs: i64) -> bool {
+            offline_secs == 0 && samples > online_samples
         }
 
         let mut buckets: BTreeMap<(String, i64), ServerHourlySeriesBucket> = BTreeMap::new();
@@ -14541,7 +14560,7 @@ pub mod server_samples {
                     rx_bps_online AS rate_rx_bps,
                     tx_bps_online AS rate_tx_bps,
                     latency_ms,
-                    samples, online_samples, metrics_version
+                    samples, online_samples, offline_secs, metrics_version
                FROM server_metric_rollups
               WHERE step_secs = 3600 AND ts >= ? AND ts <= ?
                 AND server_id IN (SELECT id FROM servers WHERE public_visible = 1)",
@@ -14551,7 +14570,10 @@ pub mod server_samples {
         .fetch_all(pool)
         .await?
         {
-            if row.metrics_version < 1 || row.samples <= 0 {
+            if row.metrics_version < 1
+                || row.samples <= 0
+                || has_unknown_offline_secs(row.samples, row.online_samples, row.offline_secs)
+            {
                 continue;
             }
             covered.insert((row.server_id.clone(), row.ts));
@@ -14567,7 +14589,7 @@ pub mod server_samples {
                     rate_rx_bps: row.rate_rx_bps,
                     rate_tx_bps: row.rate_tx_bps,
                     latency_ms: row.latency_ms.map(|value| value.round() as i64),
-                    outage_samples: (row.samples - row.online_samples).max(0),
+                    outage_secs: row.offline_secs.max(0),
                 },
             );
         }
@@ -14594,6 +14616,7 @@ pub mod server_samples {
                 server_id: String,
                 samples: i64,
                 online_samples: i64,
+                offline_secs: i64,
                 rate_rx_bps: Option<f64>,
                 rate_tx_bps: Option<f64>,
                 latency_ms: Option<f64>,
@@ -14604,6 +14627,7 @@ pub mod server_samples {
                 "SELECT server_id,
                         SUM(samples) AS samples,
                         SUM(online_samples) AS online_samples,
+                        SUM(offline_secs) AS offline_secs,
                         CASE WHEN SUM(CASE WHEN rx_bps_online IS NOT NULL
                                             THEN online_samples ELSE 0 END) > 0
                              THEN SUM(rx_bps_online * online_samples)
@@ -14634,7 +14658,10 @@ pub mod server_samples {
             .fetch_all(pool)
             .await?;
             for row in leading {
-                if row.metrics_version < 1 || row.samples <= 0 {
+                if row.metrics_version < 1
+                    || row.samples <= 0
+                    || has_unknown_offline_secs(row.samples, row.online_samples, row.offline_secs)
+                {
                     continue;
                 }
                 leading_covered.insert(row.server_id.clone());
@@ -14646,7 +14673,7 @@ pub mod server_samples {
                         rate_rx_bps: row.rate_rx_bps,
                         rate_tx_bps: row.rate_tx_bps,
                         latency_ms: row.latency_ms.map(|value| value.round() as i64),
-                        outage_samples: (row.samples - row.online_samples).max(0),
+                        outage_secs: row.offline_secs.max(0),
                     },
                 );
             }
@@ -14686,7 +14713,7 @@ pub mod server_samples {
                         AVG(CASE WHEN online = 1 THEN rx_bps END) AS rate_rx_bps,
                         AVG(CASE WHEN online = 1 THEN tx_bps END) AS rate_tx_bps,
                         CAST(ROUND(AVG(CASE WHEN online = 1 THEN latency_ms END)) AS INTEGER) AS latency_ms,
-                        SUM(CASE WHEN online = 0 THEN 1 ELSE 0 END) AS outage_samples
+                        SUM(CASE WHEN online = 0 THEN sample_secs ELSE 0 END) AS outage_secs
                    FROM server_samples
                   WHERE ts >= ",
             );
@@ -14705,7 +14732,7 @@ pub mod server_samples {
                             rate_rx_bps: row.rate_rx_bps,
                             rate_tx_bps: row.rate_tx_bps,
                             latency_ms: row.latency_ms,
-                            outage_samples: row.outage_samples,
+                            outage_secs: row.outage_secs,
                         },
                     );
                 }
@@ -14717,6 +14744,7 @@ pub mod server_samples {
 
     #[cfg(test)]
     mod tests {
+        use super::super::server_metrics;
         use super::super::servers;
         use super::*;
         use crate::Db;
@@ -14767,17 +14795,36 @@ pub mod server_samples {
         /// 直接写一条指定服务器 / 时间 / 在线状态的采样。
         ///
         /// 公开聚合测试需要给不同服务器写不同历史，不能走 `record_round`
-        /// （它会按 `servers` 当前状态把所有服务器都抄一行）。
+        /// （它会按 `servers` 当前状态把所有服务器都抄一行）。默认按**新采样**
+        /// 写 60 秒；模拟 0.19.9 的 300 秒旧行用 [`insert_legacy_sample`]。
         async fn insert_sample(pool: &SqlitePool, server_id: &str, ts: i64, online: bool) {
+            insert_sample_with_secs(pool, server_id, ts, online, SAMPLE_INTERVAL_SECS).await;
+        }
+
+        /// 写一条 0.19.9 及更早版本的 300 秒旧采样（升级首日混合窗口用）。
+        async fn insert_legacy_sample(pool: &SqlitePool, server_id: &str, ts: i64, online: bool) {
+            insert_sample_with_secs(pool, server_id, ts, online, 300).await;
+        }
+
+        async fn insert_sample_with_secs(
+            pool: &SqlitePool,
+            server_id: &str,
+            ts: i64,
+            online: bool,
+            sample_secs: i64,
+        ) {
             sqlx::query(
                 "INSERT INTO server_samples
-                    (server_id, ts, online, load1, mem_used, mem_total,
+                    (server_id, ts, sample_secs, online, load1, mem_used, mem_total,
                      disk_used, disk_total, rx_bps, tx_bps)
-                 VALUES (?, ?, ?, 1.0, 100, 200, 10, 100, 1000, 500)
-                 ON CONFLICT(server_id, ts) DO UPDATE SET online = excluded.online",
+                 VALUES (?, ?, ?, ?, 1.0, 100, 200, 10, 100, 1000, 500)
+                 ON CONFLICT(server_id, ts) DO UPDATE SET
+                    sample_secs = excluded.sample_secs,
+                    online = excluded.online",
             )
             .bind(server_id)
             .bind(ts)
+            .bind(sample_secs)
             .bind(i64::from(online))
             .execute(pool)
             .await
@@ -14799,6 +14846,32 @@ pub mod server_samples {
             let rows = list(&pool, &server_id, 0).await.unwrap();
             assert_eq!(rows.len(), 1, "同一 60 秒窗口只能有一行（upsert）");
             assert_eq!(rows[0].ts, 60, "ts 必须对齐到整分钟");
+        }
+
+        /// 新采样写 60 秒；升级时同一时间戳若已有 300 秒旧行，upsert 必须把
+        /// `sample_secs` 同步成 60，不能留下旧时长。
+        #[tokio::test]
+        async fn record_round_writes_and_upserts_sample_secs_to_one_minute() {
+            let (pool, server_id) = setup().await;
+
+            // 新行：60 秒。
+            record_round(&pool, 60).await.unwrap();
+            let rows = list(&pool, &server_id, 0).await.unwrap();
+            assert_eq!(rows[0].sample_secs, 60);
+
+            // 模拟升级现场：同一 ts 上已有一条 300 秒旧行。
+            sqlx::query(
+                "UPDATE server_samples SET sample_secs = 300 WHERE server_id = ? AND ts = 60",
+            )
+            .bind(&server_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+            record_round(&pool, 90).await.unwrap();
+            let rows = list(&pool, &server_id, 0).await.unwrap();
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].ts, 60);
+            assert_eq!(rows[0].sample_secs, 60, "upsert 必须同步时长");
         }
 
         /// `record_round` 把 `servers` 当前的 CPU / 连接数 / 进程数抄进样本；
@@ -15415,9 +15488,9 @@ pub mod server_samples {
                 "今天当前小时 1 在线 / 1 离线：{raw_hourly:?}"
             );
             assert_eq!(
-                raw_series.iter().map(|row| row.outage_samples).sum::<i64>(),
-                1,
-                "24h 内只有 1 条离线采样：{raw_series:?}"
+                raw_series.iter().map(|row| row.outage_secs).sum::<i64>(),
+                60,
+                "24h 内只有 1 条 60 秒离线采样：{raw_series:?}"
             );
 
             // ---------- 写 5m / 60m rollup，再读一次 ----------
@@ -15463,18 +15536,15 @@ pub mod server_samples {
                 "24h 趋势读 60m rollup 后必须与原始表逐小时一致"
             );
             assert_eq!(
-                rolled_series
-                    .iter()
-                    .map(|row| row.outage_samples)
-                    .sum::<i64>(),
-                1,
-                "中断计数来自 rollup counts，仍与原始表一致：{rolled_series:?}"
+                rolled_series.iter().map(|row| row.outage_secs).sum::<i64>(),
+                60,
+                "中断秒数来自 rollup 的 offline_secs，仍与原始表一致：{rolled_series:?}"
             );
             assert!(rolled_series.iter().all(|row| row.server_id == visible));
         }
 
         /// 窗口首小时只覆盖一部分时，不能用 60m 整小时行：`since` 之前的采样
-        /// 不属于请求窗口，不能计进 `outage_samples`。首小时改用 5m rollup
+        /// 不属于请求窗口，不能计进 `outage_secs`。首小时改用 5m rollup
         /// 按 `[since, 小时末]` 统计。
         #[tokio::test]
         async fn hourly_series_leading_partial_hour_only_counts_the_requested_window() {
@@ -15508,7 +15578,7 @@ pub mod server_samples {
                 .find(|row| row.ts == leading_hour)
                 .unwrap_or_else(|| panic!("首小时必须有行：{rows:?}"));
             assert_eq!(
-                leading.outage_samples, 1,
+                leading.outage_secs, 60,
                 "窗口外的离线采样不能计入 24h 中断：{leading:?}"
             );
             assert_eq!(leading.rate_rx_bps, Some(1_000.0));
@@ -15527,10 +15597,10 @@ pub mod server_samples {
             insert_sample(&pool, &server_id, first_hour, false).await;
             sqlx::query(
                 "INSERT INTO server_metric_rollups
-                    (server_id, step_secs, ts, samples, online_samples,
+                    (server_id, step_secs, ts, samples, online_samples, offline_secs,
                      rx_bps, tx_bps, latency_ms, metrics_version,
                      rx_bps_online, tx_bps_online)
-                 VALUES (?, 3600, ?, 10, 7, 999.0, 888.0, 33.4, 1, 111.0, 222.0)",
+                 VALUES (?, 3600, ?, 10, 7, 180, 999.0, 888.0, 33.4, 1, 111.0, 222.0)",
             )
             .bind(&server_id)
             .bind(first_hour)
@@ -15547,8 +15617,8 @@ pub mod server_samples {
             ] {
                 sqlx::query(
                     "INSERT INTO server_samples
-                        (server_id, ts, online, rx_bps, tx_bps, latency_ms)
-                     VALUES (?, ?, ?, ?, ?, ?)",
+                        (server_id, ts, sample_secs, online, rx_bps, tx_bps, latency_ms)
+                     VALUES (?, ?, 60, ?, ?, ?, ?)",
                 )
                 .bind(&server_id)
                 .bind(second_hour + offset)
@@ -15581,7 +15651,7 @@ pub mod server_samples {
             assert_eq!(rows[0].rate_rx_bps, Some(111.0));
             assert_eq!(rows[0].rate_tx_bps, Some(222.0));
             assert_eq!(rows[0].latency_ms, Some(33), "rollup 延迟四舍五入到整数");
-            assert_eq!(rows[0].outage_samples, 3, "10 - 7");
+            assert_eq!(rows[0].outage_secs, 180, "3 条离线 × 60 秒");
 
             assert_eq!(rows[1].ts, second_hour);
             assert_eq!(
@@ -15591,7 +15661,7 @@ pub mod server_samples {
             );
             assert_eq!(rows[1].rate_tx_bps, Some(750.0));
             assert_eq!(rows[1].latency_ms, Some(75), "离线延迟 700 不参与平均");
-            assert_eq!(rows[1].outage_samples, 1);
+            assert_eq!(rows[1].outage_secs, 60, "1 条 60 秒离线采样");
         }
 
         /// 完全没有 60m 行时（首次部署 / 刚升级尚未回填），趋势整窗回退原始
@@ -15608,12 +15678,191 @@ pub mod server_samples {
             assert_eq!(rows.len(), 1, "{rows:?}");
             assert_eq!(rows[0].rate_rx_bps, Some(1_000.0));
             assert_eq!(rows[0].rate_tx_bps, Some(500.0));
-            assert_eq!(rows[0].outage_samples, 1);
+            assert_eq!(rows[0].outage_secs, 60);
 
             let empty = hourly_series_all(&pool, hour + 3_600, hour + 7_200)
                 .await
                 .unwrap();
             assert!(empty.is_empty(), "无数据小时不能伪造行：{empty:?}");
+        }
+
+        /// 没有 rollup 时回退原始表，中断秒数按每行的 `sample_secs` 加权：
+        /// 一条 300 秒旧行 = 5 分钟，一条 60 秒新行 = 1 分钟，不能把旧行当成
+        /// 1 分钟（升级首日低估的根因）。
+        #[tokio::test]
+        async fn hourly_series_raw_fallback_weights_legacy_and_new_samples() {
+            let (pool, server_id) = setup().await;
+            let hour = 1_700_000_400 - (1_700_000_400 % 3_600);
+
+            insert_legacy_sample(&pool, &server_id, hour, false).await;
+            insert_sample(&pool, &server_id, hour + 300, false).await;
+            insert_sample(&pool, &server_id, hour + 360, true).await;
+
+            let rows = hourly_series_all(&pool, hour, hour + 3_600).await.unwrap();
+            assert_eq!(rows.len(), 1, "{rows:?}");
+            assert_eq!(
+                rows[0].outage_secs, 360,
+                "300 秒旧行 + 60 秒新行 = 360 秒（6 分钟），不能算成 2 分钟"
+            );
+        }
+
+        /// 迁移 0084 之前的 rollup 行（`offline_secs = 0` 但 `samples >
+        /// online_samples`）时长未知，不能当成 0 分钟：该小时必须回退原始表，
+        /// 按 `sample_secs` 得到 300 秒。
+        #[tokio::test]
+        async fn hourly_series_falls_back_for_rollup_rows_without_offline_secs() {
+            let (pool, server_id) = setup().await;
+            let hour = 1_700_000_400 - (1_700_000_400 % 3_600);
+            insert_legacy_sample(&pool, &server_id, hour, false).await;
+
+            // 0084 之前的 60m 行：counts 齐全、metrics_version 也是新口径，
+            // 但没有 `offline_secs`（默认 0）。
+            sqlx::query(
+                "INSERT INTO server_metric_rollups
+                    (server_id, step_secs, ts, samples, online_samples, metrics_version,
+                     rx_bps_online, tx_bps_online)
+                 VALUES (?, 3600, ?, 1, 0, 1, 1000.0, 500.0)",
+            )
+            .bind(&server_id)
+            .bind(hour)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+            let rows = hourly_series_all(&pool, hour, hour + 3_600).await.unwrap();
+            assert_eq!(rows.len(), 1, "{rows:?}");
+            assert_eq!(
+                rows[0].outage_secs, 300,
+                "旧 rollup 行不能被当成 0 分钟：必须回退原始表"
+            );
+        }
+
+        /// 混合窗口写 rollup：5m / 60m 的 `offline_secs` 都按真实时长累加，
+        /// 重复执行幂等。
+        #[tokio::test]
+        async fn rollup_offline_secs_sums_mixed_durations_and_is_idempotent() {
+            let (pool, server_id) = setup().await;
+            let hour = 1_700_000_400 - (1_700_000_400 % 3_600);
+
+            insert_legacy_sample(&pool, &server_id, hour, false).await;
+            insert_legacy_sample(&pool, &server_id, hour + 300, false).await;
+            insert_sample(&pool, &server_id, hour + 600, false).await;
+            insert_sample(&pool, &server_id, hour + 660, true).await;
+
+            server_metrics::rollup_round(&pool, hour + 3_600)
+                .await
+                .unwrap();
+            let five: Vec<(i64, i64, i64)> = sqlx::query_as(
+                "SELECT ts, offline_secs, samples
+                   FROM server_metric_rollups
+                  WHERE server_id = ? AND step_secs = 300
+                  ORDER BY ts",
+            )
+            .bind(&server_id)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+            assert_eq!(
+                five,
+                vec![(hour, 300, 1), (hour + 300, 300, 1), (hour + 600, 60, 2)],
+                "每行按自己的 sample_secs 计：旧 300 秒、新 60 秒"
+            );
+
+            let sixty: (i64, i64, i64) = sqlx::query_as(
+                "SELECT offline_secs, samples, online_samples
+                   FROM server_metric_rollups
+                  WHERE server_id = ? AND step_secs = 3600 AND ts = ?",
+            )
+            .bind(&server_id)
+            .bind(hour)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(sixty, (660, 4, 1), "60m 由 5m 的离线秒数直接累加");
+
+            let series = hourly_series_all(&pool, hour, hour + 3_600).await.unwrap();
+            assert_eq!(series[0].outage_secs, 660);
+
+            // 幂等：同一窗口再跑一轮，秒数不变，也不产生重复行。
+            server_metrics::rollup_round(&pool, hour + 3_600)
+                .await
+                .unwrap();
+            let again: (i64, i64) = sqlx::query_as(
+                "SELECT offline_secs, samples
+                   FROM server_metric_rollups
+                  WHERE server_id = ? AND step_secs = 3600 AND ts = ?",
+            )
+            .bind(&server_id)
+            .bind(hour)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(again, (660, 4), "重复 rollup 必须幂等");
+        }
+
+        /// 迁移 0084 的旧 rollup 行（`offline_secs = 0` 但有离线采样）会在
+        /// 下一轮从原始表回填；回填后触发条件清空，稳态轮不再重扫 7 天。
+        #[tokio::test]
+        async fn rollup_backfills_legacy_offline_secs_once() {
+            let (pool, server_id) = setup().await;
+            let now: i64 = 1_700_000_400;
+            let hour = now - now.rem_euclid(3_600);
+
+            // 原始源：一条 300 秒旧离线行 + 一条 60 秒新离线行。
+            insert_legacy_sample(&pool, &server_id, hour, false).await;
+            insert_sample(&pool, &server_id, hour + 300, false).await;
+
+            // 迁移前的 rollup 行：有 counts，但没有时长；`offline_secs = 0`。
+            for (step, ts) in [(300_i64, hour), (300, hour + 300), (3_600, hour)] {
+                sqlx::query(
+                    "INSERT INTO server_metric_rollups
+                        (server_id, step_secs, ts, samples, online_samples)
+                     VALUES (?, ?, ?, 1, 0)",
+                )
+                .bind(&server_id)
+                .bind(step)
+                .bind(ts)
+                .execute(&pool)
+                .await
+                .unwrap();
+            }
+
+            let report = server_metrics::rollup_round(&pool, now).await.unwrap();
+            assert_eq!(report.chunks, 1, "同一小时只提交一个块：{report:?}");
+
+            let pending: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM server_metric_rollups
+                  WHERE offline_secs = 0 AND samples > online_samples",
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(pending, 0, "旧行必须全部回填出离线秒数");
+
+            let five: Vec<(i64, i64)> = sqlx::query_as(
+                "SELECT ts, offline_secs FROM server_metric_rollups
+                  WHERE server_id = ? AND step_secs = 300 ORDER BY ts",
+            )
+            .bind(&server_id)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+            assert_eq!(five, vec![(hour, 300), (hour + 300, 60)]);
+
+            let sixty: i64 = sqlx::query_scalar(
+                "SELECT offline_secs FROM server_metric_rollups
+                  WHERE server_id = ? AND step_secs = 3600 AND ts = ?",
+            )
+            .bind(&server_id)
+            .bind(hour)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(sixty, 360, "60m 回填为 300 + 60 秒");
+
+            // 回填完成后稳态轮只重算尾部，不再回扫整个 7 天。
+            let steady = server_metrics::rollup_round(&pool, now).await.unwrap();
+            assert!(steady.chunks <= 2, "回填完成后不能重扫 7 天：{steady:?}");
         }
     }
 }
@@ -15626,6 +15875,9 @@ pub mod server_samples {
 /// * `samples` = 桶内 1 分钟采样条数，`online_samples` = 其中 `online = 1`
 ///   的条数（迁移 0082）：公开页用它们加权算可用率，口径与原始表
 ///   `AVG(online)` 相同；60m 行对这些 counts 取**和**而不是平均；
+/// * `offline_secs`（迁移 0084）= 桶内 `online = 0` 的 `sample_secs` 之和，
+///   用于中断分钟数。它按真实时长（旧行 300 / 新行 60）累加，与按条数加权
+///   的可用率比例是两种口径；60m 行对 5m 的秒数取**和**；
 /// * `cpu_percent` / `conn_count` / `process_count` 只聚合 `online = 1` 的原始
 ///   采样：离线行现在是 NULL，升级前遗留的离线残值也不会混进 5 分钟均值；
 ///   内存 / 硬盘 / 负载 / 速率仍按原有口径聚合；
@@ -15719,14 +15971,20 @@ pub mod server_metrics {
     /// 服务管理端 30d / 90d，口径不变。`metrics_version = 1` 表示这一行已经
     /// 按 0083 口径算过：即使三列都是 NULL（旧 Agent 没有上报），读路径也不
     /// 再回退原始表。
+    ///
+    /// 迁移 0084 的 `offline_secs` 按**真实时长**累加：
+    /// `SUM(CASE WHEN online = 0 THEN sample_secs ELSE 0 END)`。它和 counts 的
+    /// 口径不同——counts 一行算一条，用于可用率比例；`offline_secs` 一行按
+    /// 300 / 60 秒计，用于中断分钟数，升级首日混合窗口也不会低估。
     const UPSERT_5M_SQL: &str = r#"
         INSERT INTO server_metric_rollups
-            (server_id, step_secs, ts, samples, online_samples,
+            (server_id, step_secs, ts, samples, online_samples, offline_secs,
              cpu_percent, load1, mem_used, mem_total,
              disk_used, disk_total, rx_bps, tx_bps, conn_count, process_count,
              rx_bps_online, tx_bps_online, latency_ms, metrics_version)
         SELECT server_id, 300, (ts / 300) * 300,
                COUNT(*), SUM(online),
+               SUM(CASE WHEN online = 0 THEN sample_secs ELSE 0 END),
                AVG(CASE WHEN online = 1 THEN cpu_percent END),
                AVG(load1),
                AVG(mem_used),
@@ -15747,6 +16005,7 @@ pub mod server_metrics {
         ON CONFLICT(server_id, step_secs, ts) DO UPDATE SET
             samples = excluded.samples,
             online_samples = excluded.online_samples,
+            offline_secs = excluded.offline_secs,
             cpu_percent = excluded.cpu_percent,
             load1 = excluded.load1,
             mem_used = excluded.mem_used,
@@ -15778,14 +16037,17 @@ pub mod server_metrics {
     /// 的桶」和「12 条采样的桶」权重相同；按在线采样数加权后，完整小时的
     /// 结果与直接对原始在线采样求平均一致。整小时没有任何非 NULL 值时保持
     /// NULL。`metrics_version = 1` 的写入口径与 5m 相同。
+    ///
+    /// 迁移 0084 的 `offline_secs` 与 counts 一样**累加**：5m 行已经按各自的
+    /// `sample_secs` 算好离线秒数，60m 只是把该小时 12 个桶的秒数相加。
     const UPSERT_60M_SQL: &str = r#"
         INSERT INTO server_metric_rollups
-            (server_id, step_secs, ts, samples, online_samples,
+            (server_id, step_secs, ts, samples, online_samples, offline_secs,
              cpu_percent, load1, mem_used, mem_total,
              disk_used, disk_total, rx_bps, tx_bps, conn_count, process_count,
              rx_bps_online, tx_bps_online, latency_ms, metrics_version)
         SELECT server_id, 3600, (ts / 3600) * 3600,
-               SUM(samples), SUM(online_samples),
+               SUM(samples), SUM(online_samples), SUM(offline_secs),
                AVG(cpu_percent),
                AVG(load1),
                AVG(mem_used),
@@ -15823,6 +16085,7 @@ pub mod server_metrics {
         ON CONFLICT(server_id, step_secs, ts) DO UPDATE SET
             samples = excluded.samples,
             online_samples = excluded.online_samples,
+            offline_secs = excluded.offline_secs,
             cpu_percent = excluded.cpu_percent,
             load1 = excluded.load1,
             mem_used = excluded.mem_used,
@@ -15951,6 +16214,21 @@ pub mod server_metrics {
         if let Some(ts) = legacy_rates_5m {
             since_5m = since_5m.min(align_ts(ts, STEP_5M));
         }
+        // 迁移 0084：`offline_secs = 0` 但有离线采样的 5m 行是旧行（迁移前
+        // 没有时长数据）。从最早的一条起重算，回填出真实离线秒数；回填后
+        // `offline_secs > 0`，条件自然不再命中。全程在线的桶 `samples =
+        // online_samples`，本来就不需要时长，不会被反复回填。
+        let legacy_secs_5m: Option<i64> = sqlx::query_scalar(
+            "SELECT MIN(ts) FROM server_metric_rollups
+              WHERE step_secs = 300 AND offline_secs = 0
+                AND samples > online_samples AND ts >= ?",
+        )
+        .bind(now - server_samples::RETENTION_SECS)
+        .fetch_one(pool)
+        .await?;
+        if let Some(ts) = legacy_secs_5m {
+            since_5m = since_5m.min(align_ts(ts, STEP_5M));
+        }
         let (first_hour_5m, last_hour_5m_end) = hour_range(since_5m, until_5m);
 
         // 60m 是 5m 的纯函数：只有 5m 行变化的小时才需要重算。因此 60m 的块
@@ -15971,11 +16249,26 @@ pub mod server_metrics {
         .bind(now - server_samples::RETENTION_SECS)
         .fetch_one(pool)
         .await?;
+        // 迁移 0084：60m 旧行的 `offline_secs` 也可能是 0。正常情况下 5m 触发
+        // 已经覆盖同一小时；这里单独再查一次，防止 5m 行已回填而 60m 行仍停在
+        // 旧值的边界情况（例如中途升级 / 手工修库）。60m 行由 5m 行累加，
+        // 所以仍然是从 5m 重算，不读原始表。
+        let legacy_secs_60m: Option<i64> = sqlx::query_scalar(
+            "SELECT MIN(ts) FROM server_metric_rollups
+              WHERE step_secs = 3600 AND offline_secs = 0
+                AND samples > online_samples AND ts >= ?",
+        )
+        .bind(now - server_samples::RETENTION_SECS)
+        .fetch_one(pool)
+        .await?;
         let mut since_60m = first_hour_5m;
         if let Some(ts) = legacy_60m {
             since_60m = since_60m.min(align_ts(ts, STEP_60M));
         }
         if let Some(ts) = legacy_rates_60m {
+            since_60m = since_60m.min(align_ts(ts, STEP_60M));
+        }
+        if let Some(ts) = legacy_secs_60m {
             since_60m = since_60m.min(align_ts(ts, STEP_60M));
         }
         let until_60m = last_hour_5m_end;
@@ -16207,10 +16500,10 @@ pub mod server_metrics {
         ) {
             sqlx::query(
                 "INSERT INTO server_samples
-                    (server_id, ts, online, load1, mem_used, mem_total,
+                    (server_id, ts, sample_secs, online, load1, mem_used, mem_total,
                      disk_used, disk_total, cpu_percent, conn_count,
                      process_count, rx_bps, tx_bps)
-                 VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 VALUES (?, ?, 60, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             )
             .bind(server_id)
             .bind(ts)
@@ -16627,8 +16920,8 @@ pub mod server_metrics {
             ] {
                 sqlx::query(
                     "INSERT INTO server_samples
-                        (server_id, ts, online, rx_bps, tx_bps, latency_ms)
-                     VALUES (?, ?, ?, ?, ?, ?)",
+                        (server_id, ts, sample_secs, online, rx_bps, tx_bps, latency_ms)
+                     VALUES (?, ?, 60, ?, ?, ?, ?)",
                 )
                 .bind(&server_id)
                 .bind(ts)
@@ -16643,9 +16936,10 @@ pub mod server_metrics {
 
             rollup_round(&pool, hour + STEP_60M).await.unwrap();
 
-            type FiveRow = (i64, Option<f64>, Option<f64>, Option<f64>, i64);
+            type FiveRow = (i64, i64, Option<f64>, Option<f64>, Option<f64>, i64);
             let five: Vec<FiveRow> = sqlx::query_as(
-                "SELECT ts, rx_bps_online, tx_bps_online, latency_ms, metrics_version
+                "SELECT ts, offline_secs, rx_bps_online, tx_bps_online, latency_ms,
+                        metrics_version
                    FROM server_metric_rollups
                   WHERE server_id = ? AND step_secs = 300
                   ORDER BY ts",
@@ -16657,24 +16951,24 @@ pub mod server_metrics {
             assert_eq!(five.len(), 3, "{five:?}");
             assert_eq!(
                 five[0],
-                (hour, Some(1_000.0), Some(500.0), Some(100.0), 1),
-                "离线残值 99000 / 900 不能混进在线均值"
+                (hour, 60, Some(1_000.0), Some(500.0), Some(100.0), 1),
+                "离线残值 99000 / 900 不能混进在线均值；离线 60 秒仍要计入"
             );
             assert_eq!(
                 five[1],
-                (hour + 300, Some(3_000.0), Some(1_500.0), Some(200.0), 1)
+                (hour + 300, 60, Some(3_000.0), Some(1_500.0), Some(200.0), 1)
             );
             assert_eq!(
                 five[2],
-                (hour + 600, None, None, None, 1),
-                "全离线桶三列必须保持 NULL，且仍是新口径行"
+                (hour + 600, 120, None, None, None, 1),
+                "全离线桶三列必须保持 NULL，但 offline_secs 要累计 2 × 60 秒"
             );
 
-            let sixty: (Option<f64>, Option<f64>, Option<f64>, i64, i64) = sqlx::query_as(
-                "SELECT rx_bps_online, tx_bps_online, latency_ms,
-                        samples, online_samples
-                   FROM server_metric_rollups
-                  WHERE server_id = ? AND step_secs = 3600 AND ts = ?",
+            let sixty: (i64, Option<f64>, Option<f64>, Option<f64>, i64, i64) = sqlx::query_as(
+                "SELECT offline_secs, rx_bps_online, tx_bps_online, latency_ms,
+                            samples, online_samples
+                       FROM server_metric_rollups
+                      WHERE server_id = ? AND step_secs = 3600 AND ts = ?",
             )
             .bind(&server_id)
             .bind(hour)
@@ -16683,8 +16977,8 @@ pub mod server_metrics {
             .unwrap();
             assert_eq!(
                 sixty,
-                (Some(2_500.0), Some(1_250.0), Some(175.0), 8, 4),
-                "60m 必须按在线采样数加权（等权会得到 2000 / 150）"
+                (240, Some(2_500.0), Some(1_250.0), Some(175.0), 8, 4),
+                "60m 必须按在线采样数加权（等权会得到 2000 / 150），离线秒数直接累加"
             );
         }
 
@@ -17381,10 +17675,10 @@ pub mod server_metrics {
                        FROM digits d1, digits d2, digits d3, digits d4
                  )
                  INSERT INTO server_samples
-                     (server_id, ts, online, load1, mem_used, mem_total,
+                     (server_id, ts, sample_secs, online, load1, mem_used, mem_total,
                       disk_used, disk_total, cpu_percent, conn_count,
                       process_count, rx_bps, tx_bps)
-                 SELECT ?, ? + n * 60,
+                 SELECT ?, ? + n * 60, 60,
                         CASE WHEN n % 7 = 0 THEN 0 ELSE 1 END,
                         (n % 10) * 0.5,
                         100 + (n % 50),
@@ -18183,7 +18477,7 @@ pub mod server_metrics {
             raw_hourly.sort_by_key(|row| (row.server_id.clone(), row.ts));
             assert_eq!(rolled_hourly, raw_hourly);
             let outage = |rows: &[crate::models::ServerHourlySeriesBucket]| {
-                rows.iter().map(|row| row.outage_samples).sum::<i64>()
+                rows.iter().map(|row| row.outage_secs).sum::<i64>()
             };
             assert_eq!(outage(&rolled_series), outage(&raw_series));
             assert_eq!(

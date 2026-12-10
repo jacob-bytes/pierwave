@@ -2,9 +2,12 @@
 export CARGO_HOME := $(CURDIR)/.cargo-home
 export NPM_CONFIG_CACHE := $(CURDIR)/.npm-cache
 
-.PHONY: check fmt fmt-check clippy test build run web-install web-build web-test web-dev dev e2e verify-xray verify-runtime test-install clean size
+# 浏览器验收用：优先 CHROME_PATH，其次 macOS 默认 Chrome，再探测 Linux 命令。
+CHROME_MACOS ?= /Applications/Google Chrome.app/Contents/MacOS/Google Chrome
 
-check: fmt-check clippy test web-build web-test  ## 提交前跑这个（只校验格式，不改文件）
+.PHONY: check fmt fmt-check clippy test build run web-install web-build web-test web-acceptance web-dev dev e2e verify-xray verify-runtime test-install clean size
+
+check: fmt-check clippy test web-build web-test web-acceptance  ## 提交前跑这个（只校验格式，不改文件）
 
 fmt:
 	cargo fmt --all
@@ -33,11 +36,53 @@ web-build:
 web-test:  ## 前端纯逻辑单测（node:test）
 	cd web && npm test
 
+web-acceptance: web-build  ## 浏览器验收（临时目录输出；无 Chrome 时打印 SKIP 并跳过）
+	@set -eu; \
+	tmp="$${TMPDIR:-/tmp}"; tmp="$${tmp%/}"; \
+	out=$$(mktemp -d "$$tmp/pierwave-web-acceptance.XXXXXX"); \
+	chrome="$(CHROME_PATH)"; \
+	if [ -n "$$chrome" ] && [ ! -x "$$chrome" ]; then \
+	  echo "web-acceptance: CHROME_PATH=$$chrome 不可执行，改为自动探测" >&2; \
+	  chrome=""; \
+	fi; \
+	if [ -z "$$chrome" ] && [ -x "$(CHROME_MACOS)" ]; then \
+	  chrome="$(CHROME_MACOS)"; \
+	fi; \
+	if [ -z "$$chrome" ]; then \
+	  for name in google-chrome google-chrome-stable chromium chromium-browser; do \
+	    found=$$(command -v "$$name" 2>/dev/null || true); \
+	    if [ -n "$$found" ]; then chrome="$$found"; break; fi; \
+	  done; \
+	fi; \
+	if [ -z "$$chrome" ]; then \
+	  echo "SKIP web-acceptance: 未找到 Chrome（设置 CHROME_PATH 或安装 Google Chrome / chromium）；CI 无浏览器时跳过。"; \
+	  rm -rf "$$out"; \
+	  exit 0; \
+	fi; \
+	echo "web-acceptance: CHROME_PATH=$$chrome"; \
+	echo "web-acceptance: OUT_DIR=$$out"; \
+	if ! OUT_DIR="$$out" CHROME_PATH="$$chrome" node web/scripts/shots-public-rates.mjs >"$$out/rates.log" 2>&1; then \
+	  tail -40 "$$out/rates.log"; \
+	  echo "FAIL web-acceptance: shots-public-rates.mjs 失败，产物保留在 $$out"; \
+	  exit 1; \
+	fi; \
+	if ! OUT_DIR="$$out" CHROME_PATH="$$chrome" node web/scripts/shots-public-status-metrics.mjs >"$$out/metrics.log" 2>&1; then \
+	  tail -40 "$$out/metrics.log"; \
+	  echo "FAIL web-acceptance: shots-public-status-metrics.mjs 失败，产物保留在 $$out"; \
+	  exit 1; \
+	fi; \
+	for log in rates metrics; do \
+	  grep -E '^(checks|screenshots):' "$$out/$$log.log" | sed "s/^/  [$$log] /" || true; \
+	done; \
+	rm -rf "$$out"; \
+	echo "web-acceptance: OK（临时截图 / report 已清理）"
+
 test-install:  ## install.sh 自测（临时前缀 + stub systemctl，不碰真机）
 	./scripts/test-install.sh
 
-e2e:  ## 端到端冒烟：master + agent + 期望态下发
+e2e:  ## 端到端冒烟：master + agent + 期望态下发 + 公开 1 秒实时帧
 	./scripts/e2e.sh
+	./scripts/e2e-realtime.sh
 
 verify-runtime:  ## 系统层验证（转发监听 / tc 限速 / 还原），需要 root
 	./scripts/verify-runtime.sh $(ARGS)

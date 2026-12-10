@@ -388,7 +388,7 @@ async fn public_status_detail_aggregates_use_the_sample_time_index() {
                 AVG(CASE WHEN online = 1 THEN rx_bps END) AS rate_rx_bps,
                 AVG(CASE WHEN online = 1 THEN tx_bps END) AS rate_tx_bps,
                 CAST(ROUND(AVG(CASE WHEN online = 1 THEN latency_ms END)) AS INTEGER) AS latency_ms,
-                SUM(CASE WHEN online = 0 THEN 1 ELSE 0 END) AS outage_samples
+                SUM(CASE WHEN online = 0 THEN sample_secs ELSE 0 END) AS outage_secs
          FROM server_samples
          WHERE ts >= 1 AND ts <= 2
          GROUP BY server_id, (ts / 3600) * 3600",

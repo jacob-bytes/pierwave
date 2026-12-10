@@ -134,10 +134,12 @@ struct PublicServer {
     uptime_7d: Option<f64>,
     /// 固定 24 个元素，从最早的小时到当前小时；没有采样的小时为 null。
     buckets_24h: Vec<Option<PublicBucket>>,
-    /// 最近 24h 内 `online = 0` 的采样分钟数之和（采样粒度 1 分钟）。
+    /// 最近 24h 内 `online = 0` 的采样覆盖分钟数之和。
     ///
-    /// **没有任何采样时是 null，不是 0**：0 代表「有采样且全程在线」，
-    /// null 代表「未知」，两者不能混用。
+    /// 按每条采样的 `sample_secs` 加权（迁移 0084）：新采样 60 秒、0.19.9
+    /// 及更早的存量行 300 秒。因此升级首日 300 秒旧行与 60 秒新行混在同一个
+    /// 24h 窗口里也不会低估。**没有任何采样时是 null，不是 0**：0 代表
+    /// 「有采样且全程在线」，null 代表「未知」，两者不能混用。
     outage_minutes_24h: Option<i64>,
     /// 首次记录时间（`servers.created_at`，Unix 秒）；0 / 未知为 null。
     first_seen_at: Option<i64>,
@@ -435,9 +437,12 @@ fn first_seen_at(created_at: i64) -> Option<i64> {
     (created_at > 0).then_some(created_at)
 }
 
-/// 一条 `online = 0` 采样代表的中断秒数（采样粒度 1 分钟），换算成分钟。
-fn outage_minutes(samples: i64) -> i64 {
-    samples * repo::server_samples::SAMPLE_INTERVAL_SECS / 60
+/// 中断秒数换算成分钟。
+///
+/// 秒数已经按每条采样的 `sample_secs` 加权（旧 300 / 新 60，迁移 0084），
+/// 这里只做单位换算，**不能**再按「一条采样 1 分钟」乘行数。
+fn outage_minutes(secs: i64) -> i64 {
+    secs / 60
 }
 
 /// 公开页总开关关闭时的统一 404：列表与详情语义一致。
@@ -642,13 +647,14 @@ async fn build_snapshot(
             .insert(row.start_ts, row);
     }
 
-    // 每台服务器的 24h 逐小时趋势 + 中断采样数：同一条 `GROUP BY server_id, 小时`
-    // 查询同时算出「仅在线采样」的趋势与「online = 0」计数，不再为中断单独扫
-    // 一遍样本表；离线采样的残留速率/延迟不进入趋势（与全局 `series` 同口径）。
+    // 每台服务器的 24h 逐小时趋势 + 中断秒数：同一条 `GROUP BY server_id, 小时`
+    // 查询同时算出「仅在线采样」的趋势与「online = 0」的 `sample_secs` 之和，
+    // 不再为中断单独扫一遍样本表；离线采样的残留速率/延迟不进入趋势（与全局
+    // `series` 同口径）。旧 300 秒行按 5 分钟计入，升级首日不会低估。
     let mut detail: HashMap<String, HashMap<i64, ServerHourlySeriesBucket>> = HashMap::new();
-    let mut outage_samples: HashMap<String, i64> = HashMap::new();
+    let mut outage_secs: HashMap<String, i64> = HashMap::new();
     for row in repo::server_samples::hourly_series_all(&state.db.pool, now - DAY_SECS, now).await? {
-        *outage_samples.entry(row.server_id.clone()).or_default() += row.outage_samples;
+        *outage_secs.entry(row.server_id.clone()).or_default() += row.outage_secs;
         detail
             .entry(row.server_id.clone())
             .or_default()
@@ -757,9 +763,9 @@ async fn build_snapshot(
             // 与列表分开返回：列表不再带 `series_24h`，这里把同一份聚合留给详情接口。
             series_24h_rows.push((server.id.clone(), series_24h));
             // 没有任何采样 = null（未知）；有采样 = 实际中断分钟数（可能是 0）。
-            let outage_minutes_24h = outage_samples
+            let outage_minutes_24h = outage_secs
                 .get(&server.id)
-                .map(|samples| outage_minutes(*samples));
+                .map(|secs| outage_minutes(*secs));
             let first_seen_at = first_seen_at(server.created_at);
             let inbound_count = inbound_counts.get(&server.id).copied().unwrap_or(0);
             PublicServer {
@@ -2442,6 +2448,68 @@ mod tests {
         );
     }
 
+    /// 升级首日混合窗口：0.19.9 的 300 秒离线行按 5 分钟计，新 60 秒离线行
+    /// 按 1 分钟计。rollup 为空时回退原始表；写完 rollup 后 `offline_secs`
+    /// 必须给出同样的分钟数，不能把旧行当成 1 分钟而低估。
+    #[tokio::test]
+    async fn outage_minutes_24h_weights_legacy_five_minute_and_new_one_minute_samples() {
+        let (app, state) = setup().await;
+        let id = seed_server(&state, "edge-mixed", "203.0.113.5").await;
+        let now = repo::now();
+        let aligned = now - now.rem_euclid(300);
+
+        // 两条升级前的 300 秒离线行：2 × 5 = 10 分钟。
+        for offset in [-7_200_i64, -6_900] {
+            sqlx::query(
+                "INSERT INTO server_samples
+                    (server_id, ts, sample_secs, online, load1, mem_used, mem_total,
+                     disk_used, disk_total, rx_bps, tx_bps)
+                 VALUES (?, ?, 300, 0, 0, 0, 0, 0, 0, 0, 0)",
+            )
+            .bind(&id)
+            .bind(aligned + offset)
+            .execute(&state.db.pool)
+            .await
+            .unwrap();
+        }
+
+        // 两条新的 60 秒离线行：2 × 1 = 2 分钟；再加一条在线行不应计数。
+        repo::servers::mark_offline(&state.db.pool, &id)
+            .await
+            .unwrap();
+        repo::server_samples::record_round(&state.db.pool, now - 600)
+            .await
+            .unwrap();
+        repo::server_samples::record_round(&state.db.pool, now - 540)
+            .await
+            .unwrap();
+        repo::servers::mark_online(&state.db.pool, &id)
+            .await
+            .unwrap();
+        repo::server_samples::record_round(&state.db.pool, now - 120)
+            .await
+            .unwrap();
+
+        let (status, body, _) = get(&app, "/api/v1/public/status").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(
+            body["servers"][0]["outage_minutes_24h"], 12,
+            "旧行 10 分钟 + 新行 2 分钟 = 12（rollup 为空回退原始表）"
+        );
+
+        // 写入 5m / 60m rollup 后同样必须是 12 分钟，不能退回按条数计。
+        repo::server_metrics::rollup_round(&state.db.pool, now)
+            .await
+            .unwrap();
+        state.public_status.clear();
+        let (status, body, _) = get(&app, "/api/v1/public/status").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(
+            body["servers"][0]["outage_minutes_24h"], 12,
+            "rollup 的 offline_secs 必须与原始表同口径：{body}"
+        );
+    }
+
     /// 7 天桶按 UTC+8 自然日切分：UTC+8 午夜前的 5 分钟落在前一天，午夜的
     /// 那一条落在当天。采样时间戳是 UTC，边界换算不能按 UTC 切。
     #[tokio::test]
@@ -3174,12 +3242,13 @@ mod tests {
         assert_eq!(just_before[6], "2024-01-01");
     }
 
-    /// 每条离线采样固定代表 1 分钟。
+    /// 中断分钟只做「秒 ÷ 60」：新采样 60 秒 → 1 分钟，旧采样 300 秒 → 5 分钟。
     #[test]
-    fn outage_minutes_are_one_minute_per_sample() {
+    fn outage_minutes_divide_weighted_seconds_by_sixty() {
         assert_eq!(outage_minutes(0), 0);
-        assert_eq!(outage_minutes(1), 1);
-        assert_eq!(outage_minutes(36), 36);
+        assert_eq!(outage_minutes(60), 1);
+        assert_eq!(outage_minutes(300), 5);
+        assert_eq!(outage_minutes(2_160), 36);
     }
 
     #[tokio::test]
@@ -3781,10 +3850,11 @@ mod tests {
             .await
             .unwrap();
         // `Server` 还包含 0067 的两个计费周期列与 0078 / 0079 的 CPU、连接数、
-        // 进程数列；公开读路径还依赖 0080 / 0082 / 0083 的 rollup 表、counts 列与在线速率列。
+        // 进程数列；公开读路径还依赖 0080 / 0082 / 0083 / 0084 的 rollup 表、
+        // counts 列、在线速率列与离线秒数列。
         // 本测试的迁移脚本只修旧列，先把这些结构补上，否则
         // `repo::servers::create` 读不回行。
-        for version in [67, 78, 79, 80, 82, 83] {
+        for version in [67, 78, 79, 80, 82, 83, 84] {
             let migration = MIGRATOR
                 .iter()
                 .find(|migration| migration.version == version)
@@ -3983,9 +4053,9 @@ mod tests {
                 .unwrap_or_else(|error| panic!("执行迁移 {} 失败：{error}", migration.version));
         }
         // `Server` 还包含 0067 的两个计费周期列与 0078 / 0079 的 CPU、连接数、
-        // 进程数列；公开读路径还依赖 0080 / 0082 / 0083 的 rollup 表、counts 列与在线速率列，
-        // 创建行前必须先补上。
-        for version in [67, 78, 79, 80, 82, 83] {
+        // 进程数列；公开读路径还依赖 0080 / 0082 / 0083 / 0084 的 rollup 表、
+        // counts 列、在线速率列与离线秒数列，创建行前必须先补上。
+        for version in [67, 78, 79, 80, 82, 83, 84] {
             let migration = MIGRATOR
                 .iter()
                 .find(|migration| migration.version == version)

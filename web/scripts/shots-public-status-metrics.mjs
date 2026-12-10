@@ -3,6 +3,8 @@
 // 前置：`cd web && npm run build`（脚本自己复制 dist 快照并起静态服务器，
 // 不需要主控 / 数据库 / 真实 Agent）。
 // 用法：node web/scripts/shots-public-status-metrics.mjs
+//   - `OUT_DIR=/tmp/xxx`：截图与 report.json 落到指定目录（不写仓库截图）；
+//   - `--check`：未指定 OUT_DIR 时落到系统临时目录，供 `make check` 使用。
 //
 // 覆盖：
 // - 设置卡：两个开关的关 / 开 / 依赖禁用（资源趋势关 → 连接/进程禁用；
@@ -45,7 +47,12 @@ import zh from "../src/i18n/zh-CN.ts";
 
 const WEB = fileURLToPath(new URL("..", import.meta.url));
 const BUILD_DIST = resolve(WEB, "dist");
-const OUT = resolve(WEB, "screenshots/public-status-metrics");
+const CHECK = process.argv.includes("--check");
+const OUT = process.env.OUT_DIR
+  ? resolve(process.env.OUT_DIR)
+  : CHECK
+    ? mkdtempSync(resolve(tmpdir(), "pierwave-public-status-metrics-"))
+    : resolve(WEB, "screenshots/public-status-metrics");
 const CHROME =
   process.env.CHROME_PATH ??
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";

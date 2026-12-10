@@ -65,6 +65,18 @@ async fn conn_process_columns_are_nullable_and_roundtrip() {
     .unwrap();
 
     apply_version(&db, METRICS_MIGRATION).await;
+    // `record_round` / `ServerSample` 现在还会写、读迁移 0084 的 `sample_secs`；
+    // 本测试只关心 0079 的存量语义，补上后续迁移即可（它们不触碰这些列）。
+    // 0084 依赖 0080 的 rollup 表，所以从 0080 起按顺序补齐到 0084。
+    for migration in MIGRATOR
+        .iter()
+        .filter(|migration| migration.version > METRICS_MIGRATION && migration.version <= 84)
+    {
+        sqlx::raw_sql(&migration.sql)
+            .execute(&db.pool)
+            .await
+            .unwrap_or_else(|error| panic!("执行迁移 {} 失败：{error}", migration.version));
+    }
 
     // 存量 `servers` 行：两个新列必须是 NULL（未知），不能默认成 0。
     let server = repo::servers::find_by_id(&db.pool, "legacy-1")

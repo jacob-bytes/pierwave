@@ -4,6 +4,8 @@
  *
  * 前置：`cd web && npm run build`（脚本自己起静态服务器，不需要主控 / 数据库）。
  * 用法：`node web/scripts/shots-public-rates.mjs`
+ *   - `OUT_DIR=/tmp/xxx`：截图与 report.json 落到指定目录（不写仓库截图）；
+ *   - `--check`：未指定 OUT_DIR 时落到系统临时目录，供 `make check` 使用。
  *
  * 覆盖：
  * - 页面先拿到 HTTP 快照（卡片 / Hero 显示 HTTP 速率），WS 才连接；
@@ -24,12 +26,14 @@ import assert from "node:assert/strict";
 import {
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   readdirSync,
   writeFileSync,
 } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { createServer } from "node:http";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -39,9 +43,12 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const WEB = path.resolve(HERE, "..");
 const ROOT = path.resolve(WEB, "..");
 const DIST = path.resolve(ROOT, process.env.DIST_DIR ?? path.join(WEB, "dist"));
-const OUT = path.resolve(
-  process.env.OUT_DIR ?? path.join(WEB, "screenshots", "public-rates"),
-);
+const CHECK = process.argv.includes("--check");
+const OUT = process.env.OUT_DIR
+  ? path.resolve(process.env.OUT_DIR)
+  : CHECK
+    ? mkdtempSync(path.join(tmpdir(), "pierwave-public-rates-"))
+    : path.join(WEB, "screenshots", "public-rates");
 const CHROME =
   process.env.CHROME_PATH ??
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";

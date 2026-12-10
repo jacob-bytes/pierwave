@@ -79,6 +79,9 @@ async fn migration_0083_marks_only_the_retained_rows_and_backfills_them() {
     }
 
     apply_version(&db, ONLINE_RATES_MIGRATION).await;
+    // 当前 `rollup_round` 还会写迁移 0084 的 `offline_secs`；补上该迁移，
+    // 让本测试的写入路径与生产一致。0084 不改 `metrics_version` 语义。
+    apply_version(&db, 84).await;
 
     let rows: Vec<RollupRow> = sqlx::query_as(
         "SELECT ts, metrics_version, rx_bps_online, tx_bps_online, latency_ms

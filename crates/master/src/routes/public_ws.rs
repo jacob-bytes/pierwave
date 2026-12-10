@@ -1034,4 +1034,402 @@ mod tests {
         let (_other, status) = server.connect_with_ip(Some("203.0.113.91")).await.unwrap();
         assert_eq!(status, StatusCode::SWITCHING_PROTOCOLS);
     }
+
+    /// ---- 手工压测：1000 台公开服务器 × 128 条真实 WebSocket ----
+    ///
+    /// 默认 `#[ignore]`，不进 `make check`。运行：
+    ///
+    /// ```text
+    /// CARGO_HOME=$PWD/.cargo-home cargo test -p pierwave-master \
+    ///   public_ws_load_bench -- --ignored --nocapture
+    /// ```
+    ///
+    /// 覆盖生产上限本身（全局 128 条 / 单 IP 8 条）：用 16 个不同
+    /// `X-Forwarded-For`（回环对端是可信代理）各建 8 条，验证 128 条连接全部
+    /// 握手成功，再推 5 帧 1000 台的 rates，度量 payload / 延迟 / 广播耗时。
+    /// 其中 1 条连接故意不读后续帧（慢客户端）：广播与另外 127 条连接都必须
+    /// 不受影响；最后再用「大帧卡住 + >64 条小事件」复现 `Lagged` 跳过语义。
+    mod public_ws_load_bench {
+        use std::time::{Duration, Instant};
+
+        use axum::http::StatusCode;
+        use futures_util::StreamExt;
+        use tokio_tungstenite::tungstenite::Message as ClientMessage;
+
+        use pierwave_domain::repo;
+        use pierwave_domain::Db;
+        use pierwave_proto::NetSample;
+
+        use crate::public_rates::{PublicRateEvent, PublicRateService, PublicWsTimeouts, RateRow};
+        use crate::state::AppState;
+
+        use super::{large_rate_rows, next_text, wait_until, TestServer, WsClient};
+
+        /// 公开页的上限规模：1000 台公开在线服务器。
+        const BENCH_SERVERS: usize = 1000;
+        /// 生产全局连接上限，也是本次要验证的并发放大量。
+        const BENCH_CLIENTS: usize = 128;
+        /// 连续推的帧数。
+        const BENCH_FRAMES: usize = 5;
+        /// 单帧 payload 上限（验收要求 < 200 KB）。
+        const BENCH_MAX_PAYLOAD: usize = 200 * 1024;
+        /// 每个测试 IP 最多 8 条连接（与生产常量一致）。
+        const CLIENTS_PER_IP: usize = 8;
+        /// 最后 Lagged 阶段注入的小事件数；必须 > 广播容量 64。
+        const LAG_MARKERS: usize = 200;
+
+        type FrameReceipt = (usize, usize, Instant, usize);
+
+        fn bench_rate(index: usize, frame: usize) -> (f64, f64) {
+            let base = 1_250_000.0 + index as f64 * 137.0;
+            (
+                base + frame as f64 * 1_024.0,
+                312_500.0 + index as f64 * 34.0 + frame as f64 * 512.0,
+            )
+        }
+
+        /// 每台服务器累加一帧计数并写入聚合器。
+        ///
+        /// `frame = None` 只建立基线；之后每个 `Some(frame)` 的 `at` 差 1 秒，
+        /// 差分结果就是 [`bench_rate`] 算出的速率。速率逐帧变化，保证
+        /// `publish_tick` 每一帧都会广播全部 1000 行。
+        fn push_rates(
+            service: &PublicRateService,
+            ids: &[String],
+            counters: &mut [(u64, u64)],
+            at: i64,
+            frame: Option<usize>,
+        ) {
+            for (index, id) in ids.iter().enumerate() {
+                if let Some(frame) = frame {
+                    let (rx_bps, tx_bps) = bench_rate(index, frame);
+                    counters[index].0 += rx_bps as u64;
+                    counters[index].1 += tx_bps as u64;
+                }
+                let (rx_bytes, tx_bytes) = counters[index];
+                service.observe_at(
+                    id,
+                    NetSample {
+                        at,
+                        rx_bytes,
+                        tx_bytes,
+                    },
+                    Instant::now(),
+                );
+            }
+        }
+
+        async fn bench_state() -> (AppState, Vec<String>) {
+            let db = Db::connect("sqlite::memory:").await.unwrap();
+            db.migrate().await.unwrap();
+            let mut ids = Vec::with_capacity(BENCH_SERVERS);
+            for index in 0..BENCH_SERVERS {
+                let (server, _token) = repo::servers::create(
+                    &db.pool,
+                    &format!("bench-{index:04}"),
+                    &format!("10.{}.{}.1", index / 250, index % 250),
+                    "external",
+                )
+                .await
+                .unwrap();
+                repo::servers::mark_online(&db.pool, &server.id)
+                    .await
+                    .unwrap();
+                ids.push(server.id);
+            }
+            let visible = repo::servers::list_public_online_ids(&db.pool)
+                .await
+                .unwrap();
+            assert_eq!(
+                visible.len(),
+                BENCH_SERVERS,
+                "必须构造 {BENCH_SERVERS} 台 public_visible = 1 且在线（online）的服务器"
+            );
+
+            let mut state = AppState::new(db, "web/dist");
+            // 放宽超时：慢客户端要活到后面的 Lagged 阶段；同时保证测试在
+            // 任何异常下都由显式 timeout 失败，而不是永远挂住。
+            state.public_rates = state
+                .public_rates
+                .clone()
+                .with_ws_timeouts(PublicWsTimeouts {
+                    ping: Duration::from_secs(30),
+                    idle: Duration::from_secs(120),
+                    write: Duration::from_secs(30),
+                });
+            (state, ids)
+        }
+
+        /// 16 个 IP × 8 条 = 128 条，正好打满生产全局上限。
+        async fn connect_clients(server: &TestServer) -> Vec<WsClient> {
+            let mut clients = Vec::with_capacity(BENCH_CLIENTS);
+            for index in 0..BENCH_CLIENTS {
+                let ip = format!("198.51.100.{}", index / CLIENTS_PER_IP + 1);
+                let (socket, status) =
+                    server
+                        .connect_with_ip(Some(&ip))
+                        .await
+                        .unwrap_or_else(|error| {
+                            panic!("第 {index} 条连接握手失败（XFF {ip}）：{error}")
+                        });
+                assert_eq!(
+                    status,
+                    StatusCode::SWITCHING_PROTOCOLS,
+                    "第 {index} 条连接没有完成 WebSocket 握手"
+                );
+                clients.push(socket);
+            }
+            clients
+        }
+
+        /// 每条连接都必须先收到首帧（全量快照），且快照里是 1000 台。
+        async fn read_initial_frames(clients: &mut [WsClient]) {
+            for (index, client) in clients.iter_mut().enumerate() {
+                let first = next_text(client)
+                    .await
+                    .unwrap_or_else(|| panic!("第 {index} 条连接的首帧超时"));
+                assert_eq!(first["type"], "rates", "第 {index} 条连接首帧：{first}");
+                assert_eq!(
+                    first["servers"].as_array().map(Vec::len),
+                    Some(BENCH_SERVERS),
+                    "第 {index} 条连接首帧应含 {BENCH_SERVERS} 台"
+                );
+            }
+        }
+
+        /// 每条快客户端一个读任务：只记录帧序号、收到时刻与线上字节数。
+        ///
+        /// 收到时刻在解析 JSON 之前取，避免把测试自身的解析开销算进延迟。
+        fn spawn_readers(
+            clients: Vec<WsClient>,
+        ) -> (
+            Vec<tokio::task::JoinHandle<()>>,
+            tokio::sync::mpsc::UnboundedReceiver<FrameReceipt>,
+        ) {
+            let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+            let mut tasks = Vec::with_capacity(clients.len());
+            for (index, mut socket) in clients.into_iter().enumerate() {
+                let tx = tx.clone();
+                tasks.push(tokio::spawn(async move {
+                    let mut frame_no = 0usize;
+                    loop {
+                        match socket.next().await {
+                            Some(Ok(ClientMessage::Text(text))) => {
+                                frame_no += 1;
+                                let received_at = Instant::now();
+                                if tx.send((index, frame_no, received_at, text.len())).is_err() {
+                                    break;
+                                }
+                            }
+                            Some(Ok(ClientMessage::Ping(_) | ClientMessage::Pong(_))) => {}
+                            Some(Ok(_)) => {}
+                            Some(Err(_)) | None => break,
+                        }
+                    }
+                }));
+            }
+            (tasks, rx)
+        }
+
+        fn percentile(sorted: &[Duration], percentile: f64) -> Duration {
+            if sorted.is_empty() {
+                return Duration::ZERO;
+            }
+            let rank = ((sorted.len() - 1) as f64 * percentile).round() as usize;
+            sorted[rank.min(sorted.len() - 1)]
+        }
+
+        fn mib(bytes: usize) -> f64 {
+            bytes as f64 / (1024.0 * 1024.0)
+        }
+
+        #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+        #[ignore = "manual 1000-server / 128-WebSocket load benchmark; run with --ignored --nocapture"]
+        async fn public_ws_load_bench_1000_servers_128_clients() {
+            let (state, ids) = bench_state().await;
+            let mut counters = vec![(0u64, 0u64); ids.len()];
+            push_rates(&state.public_rates, &ids, &mut counters, 999, None);
+            push_rates(&state.public_rates, &ids, &mut counters, 1_000, Some(0));
+            state.public_rates.publish_tick(&state).await.unwrap();
+            assert_eq!(
+                state.public_rates.current_snapshot().servers.len(),
+                BENCH_SERVERS,
+                "首帧快照应包含全部 {BENCH_SERVERS} 台"
+            );
+
+            let server = TestServer::start(state.clone()).await;
+            let mut clients = connect_clients(&server).await;
+            read_initial_frames(&mut clients).await;
+            assert_eq!(
+                state.public_rates.connection_counts().0,
+                BENCH_CLIENTS,
+                "128 条连接都应持有 permit"
+            );
+            println!(
+                "==== 公开 WS 压测：{BENCH_SERVERS} 台 × {BENCH_CLIENTS} 条真实 WebSocket ===="
+            );
+
+            // 最后一条连接故意不读后续帧：它只证明慢客户端不阻塞别人。
+            let slow = clients.pop().expect("至少有 1 条客户端");
+            let (reader_tasks, mut receipts) = spawn_readers(clients);
+
+            let mut payloads = Vec::with_capacity(BENCH_FRAMES);
+            let bench_start = Instant::now();
+            for frame in 1..=BENCH_FRAMES {
+                push_rates(
+                    &state.public_rates,
+                    &ids,
+                    &mut counters,
+                    1_000 + frame as i64,
+                    Some(frame),
+                );
+                let publish_start = Instant::now();
+                state.public_rates.publish_tick(&state).await.unwrap();
+                let publish_elapsed = publish_start.elapsed();
+
+                // 广播事件与快照同源同序；用快照序列化得到线上的精确 payload。
+                let expected_payload = {
+                    let snapshot = state.public_rates.current_snapshot();
+                    assert_eq!(snapshot.servers.len(), BENCH_SERVERS, "第 {frame} 帧");
+                    serde_json::to_string(&PublicRateEvent::Rates {
+                        at: snapshot.at,
+                        servers: snapshot.servers,
+                    })
+                    .unwrap()
+                    .len()
+                };
+                assert!(
+                    expected_payload < BENCH_MAX_PAYLOAD,
+                    "第 {frame} 帧 payload {expected_payload} B 超过上限 {BENCH_MAX_PAYLOAD} B"
+                );
+                payloads.push(expected_payload);
+
+                let deadline = Instant::now() + Duration::from_secs(20);
+                let mut latencies = Vec::with_capacity(BENCH_CLIENTS - 1);
+                while latencies.len() < BENCH_CLIENTS - 1 {
+                    let remaining = deadline.saturating_duration_since(Instant::now());
+                    if remaining.is_zero() {
+                        panic!(
+                            "第 {frame} 帧只收到 {}/{} 条客户端，广播被阻塞了",
+                            latencies.len(),
+                            BENCH_CLIENTS - 1
+                        );
+                    }
+                    let receipt = tokio::time::timeout(remaining, receipts.recv())
+                        .await
+                        .unwrap_or_else(|_| {
+                            panic!("第 {frame} 帧等待第 {} 条客户端超时", latencies.len() + 1)
+                        })
+                        .expect("读任务通道意外关闭");
+                    let (client, frame_no, received_at, wire_bytes) = receipt;
+                    assert_eq!(
+                        frame_no, frame,
+                        "客户端 {client} 帧序号乱序：期望 {frame}，实际 {frame_no}"
+                    );
+                    assert_eq!(
+                        wire_bytes, expected_payload,
+                        "客户端 {client} 第 {frame} 帧线上 payload 与序列化结果不一致"
+                    );
+                    latencies.push(received_at.saturating_duration_since(publish_start));
+                }
+                latencies.sort_unstable();
+
+                let p50 = percentile(&latencies, 0.50);
+                let p95 = percentile(&latencies, 0.95);
+                let broadcast_total = *latencies.last().expect("至少一条延迟");
+                let bandwidth = BENCH_CLIENTS as f64 * expected_payload as f64;
+                println!(
+                    "frame {frame}/{BENCH_FRAMES}: payload={expected_payload} B, publish={publish_elapsed:?}, \
+                     broadcast={broadcast_total:?}, p50={p50:?}, p95={p95:?}, max={broadcast_total:?}, \
+                     128×payload@1Hz={:.2} MiB/s ({:.1} Mbit/s)",
+                    mib(bandwidth as usize),
+                    bandwidth * 8.0 / 1_000_000.0
+                );
+            }
+            let bench_elapsed = bench_start.elapsed();
+            let total_payload: usize = payloads.iter().sum();
+            let total_bytes = BENCH_CLIENTS as f64 * total_payload as f64;
+            println!(
+                "{BENCH_FRAMES} 帧合计出站 {:.2} MiB / {bench_elapsed:?} => {:.2} MiB/s ({:.1} Mbit/s)；\
+                 每帧 payload 上限 {:.1} KiB",
+                mib(total_bytes as usize),
+                total_bytes / bench_elapsed.as_secs_f64() / (1024.0 * 1024.0),
+                total_bytes * 8.0 / bench_elapsed.as_secs_f64() / 1_000_000.0,
+                BENCH_MAX_PAYLOAD as f64 / 1024.0
+            );
+
+            // 慢客户端一直没读，但 127 条快客户端已经收齐 5 帧；名额也还在。
+            assert_eq!(
+                state.public_rates.connection_counts().0,
+                BENCH_CLIENTS,
+                "慢客户端不应导致快客户端掉线或名额泄漏"
+            );
+
+            // ---- Lagged：用超大帧卡住慢客户端，再灌 > 64 条小事件 ----
+            // broadcast 容量是 64；慢连接恢复时必须跳过旧帧、只拿到新帧。
+            for task in reader_tasks {
+                task.abort();
+            }
+            assert!(
+                wait_until(|| state.public_rates.connection_counts().0 == 1).await,
+                "快客户端断开后应只剩慢客户端，实际 {:?}",
+                state.public_rates.connection_counts()
+            );
+
+            state
+                .public_rates
+                .events_for_test_rows(large_rate_rows(200_000));
+            tokio::time::sleep(Duration::from_millis(100)).await;
+
+            let marker_start = Instant::now();
+            for index in 0..LAG_MARKERS {
+                state.public_rates.events_for_test_rows(vec![RateRow {
+                    id: format!("lag-marker-{index:03}"),
+                    rx_bps: index as f64,
+                    tx_bps: 0.0,
+                }]);
+            }
+            let marker_inject = marker_start.elapsed();
+            assert!(
+                marker_inject < Duration::from_secs(1),
+                "广播注入被慢客户端拖住了：{marker_inject:?}"
+            );
+
+            let mut slow = slow;
+            let drain_deadline = Instant::now() + Duration::from_secs(30);
+            let (mut text_frames, mut markers) = (0usize, 0usize);
+            loop {
+                let remaining = drain_deadline.saturating_duration_since(Instant::now());
+                if remaining.is_zero() {
+                    break;
+                }
+                let wait = remaining.min(Duration::from_secs(10));
+                match tokio::time::timeout(wait, slow.next()).await {
+                    Ok(Some(Ok(ClientMessage::Text(text)))) => {
+                        text_frames += 1;
+                        if text.contains("\"lag-marker-") {
+                            markers += 1;
+                        }
+                    }
+                    Ok(Some(Ok(ClientMessage::Ping(_) | ClientMessage::Pong(_)))) => {}
+                    Ok(Some(Ok(_))) => {}
+                    Ok(None) | Ok(Some(Err(_))) => break,
+                    Err(_) => break,
+                }
+            }
+            println!(
+                "Lagged 阶段：注入 {LAG_MARKERS} 条小事件耗时 {marker_inject:?}；\
+                 慢客户端读回 {text_frames} 帧，其中 {markers} 条小事件\
+                 （< {LAG_MARKERS} 说明跳过了积压旧帧）"
+            );
+            assert!(
+                markers > 0,
+                "慢客户端最终应恢复并收到新帧，Lagged 只跳过旧帧"
+            );
+            assert!(
+                markers < LAG_MARKERS,
+                "200 条事件全部收到，说明没有触发 Lagged（广播容量 64）"
+            );
+        }
+    }
 }

@@ -28,7 +28,21 @@ The metrics rollup job copies averaged 1-minute samples into 5-minute rows
 The 60-minute rows also feed the public 24-hour trend after migration 0083.
 The admin endpoint reads the finest source that covers the requested range.
 
-## 2. 表 `server_metric_rollups`（迁移 0080 / 0082 / 0083）/ Table `server_metric_rollups`
+## 1.1 采样时长 / Sample duration
+
+`server_samples.sample_secs`（迁移 `0084`，`INTEGER NOT NULL DEFAULT 300`）
+记录**这一行覆盖多少秒**：当前 `record_round` 每 60 秒一行，写 `60`；0.19.9
+及更早版本每 300 秒一行，存量行由默认值标成 `300`。这个列只服务**中断
+分钟数**，不改变任何可用率比例（比例仍按采样行数加权）。
+
+English: `server_samples.sample_secs` (migration `0084`,
+`INTEGER NOT NULL DEFAULT 300`) records **how many seconds the row covers**.
+The current `record_round` writes one row every 60 seconds (`60`); 0.19.9 and
+earlier wrote one every 300 seconds, and legacy rows get `300` from the column
+default. The column only feeds **outage minutes**; availability ratios remain
+row-count weighted.
+
+## 2. 表 `server_metric_rollups`（迁移 0080 / 0082 / 0083 / 0084）/ Table `server_metric_rollups`
 
 | 字段 / Column | 类型 / Type | 语义 / Meaning |
 | --- | --- | --- |
@@ -37,6 +51,7 @@ The admin endpoint reads the finest source that covers the requested range.
 | `ts` | INTEGER | 桶起点（Unix 秒，按 `step_secs` 对齐）/ aligned bucket start |
 | `samples` | INTEGER NOT NULL DEFAULT 0 | 桶内原始 1 分钟采样条数（迁移 0082）/ one-minute sample count (migration 0082) |
 | `online_samples` | INTEGER NOT NULL DEFAULT 0 | 桶内 `online = 1` 的原始采样条数（迁移 0082）/ online one-minute sample count (migration 0082) |
+| `offline_secs` | INTEGER NOT NULL DEFAULT 0 | 桶内 `online = 0` 的采样覆盖秒数之和（迁移 0084）；中断分钟按它算，旧 300 秒行按 5 分钟 / summed offline seconds (migration 0084); outage minutes use it |
 | `cpu_percent` | REAL NULL | 桶内平均 CPU 使用率（0–100）/ mean CPU utilisation |
 | `load1` | REAL NULL | 桶内平均 1 分钟负载 / mean load average |
 | `mem_used` | REAL NULL | 桶内平均已用内存（字节）/ mean used memory (bytes) |
@@ -70,7 +85,15 @@ check cheap. Migration 0083 adds the online-only `rx_bps_online` /
 `1` = written with the new aggregation (even an all-NULL row is final, e.g. an
 old agent), `2` = legacy row pending backfill inside the 7-day raw retention. A
 partial index on `metrics_version = 2` makes that check cheap and empties after
-the backfill.
+the backfill. Migration 0084 adds `offline_secs` (offline seconds per bucket,
+written on both steps): the 5m row sums
+`CASE WHEN online = 0 THEN sample_secs ELSE 0 END` and the 60m row sums the 5m
+seconds. Legacy rows default to 0 and cannot be told apart from an all-online
+bucket by the value alone, so readers/backfill use
+`offline_secs = 0 AND samples > online_samples` as "duration unknown". The next
+rollup round recomputes those rows from the 7-day raw retention in one-hour
+chunks; the partial index
+`idx_server_metric_rollups_legacy_secs` empties afterwards.
 
 ## 2.1 公开页的可用率读数 / Public-page uptime reads
 
@@ -155,6 +178,10 @@ upsert 丢一次就永久少一截）。
 - 每个值取桶内 `AVG`；SQLite 的 `AVG` 自动跳过 NULL；
 - `samples = COUNT(*)`、`online_samples = SUM(online)` 记录桶内**原始 1 分钟
   采样计数**；60 分钟行对 5 分钟行的 counts 取**和**，不是平均；
+- 迁移 0084 的 `offline_secs` 按**真实时长**累加：
+  `SUM(CASE WHEN online = 0 THEN sample_secs ELSE 0 END)`；60 分钟行对 5 分钟
+  行的秒数取**和**。它只服务中断分钟数，不参与可用率比例（比例仍按 counts
+  加权）；旧 300 秒行按 5 分钟计，升级首日混合窗口不会低估；
 - `cpu_percent` / `conn_count` / `process_count` 只聚合 `online = 1` 的采样：
   离线行没有有效读数，升级前的存量残留值也不能混入均值；内存 / 硬盘 /
   负载 / 速率（`rx_bps` / `tx_bps`）仍按原有 `COALESCE` 口径聚合；
@@ -176,7 +203,13 @@ upsert 丢一次就永久少一截）。
 - 迁移 0083 同理：7 天窗口内的旧行标成 `metrics_version = 2`，下一轮按 1 小时
   块补算在线速率 / 延迟列，完成后变成 `1`，部分索引
   `idx_server_metric_rollups_legacy_rates` 清空；更早的旧行保持 `0` + NULL，
-  公开页只读最近 24h。
+  公开页只读最近 24h；
+- 迁移 0084 的旧行用「`offline_secs = 0` 但有离线采样」识别：7 天窗口内
+  `samples > online_samples` 的 5m 行会触发回填，下一轮从最早一条起按 1 小时
+  块从原始表重算 `offline_secs`，补完后 `offline_secs > 0`，部分索引
+  `idx_server_metric_rollups_legacy_secs` 清空。60m 行由 5m 行累加；全程在线
+  的桶 `samples = online_samples`，`offline_secs = 0` 本来就是正确值，不会
+  被反复回填。更早的旧行失去原始源，保持 0，公开页不读。
 
 English: the scheduler runs every **five minutes**: 1-minute → 5-minute →
 60-minute, then prunes 5m rows older than 30 days and 60m rows older than
@@ -216,7 +249,11 @@ Aggregation rules: every value is the bucket `AVG`; SQLite skips NULLs, an
 all-NULL column stays NULL (never 0), and a bucket with no source rows produces
 no rollup row. `samples = COUNT(*)` and `online_samples = SUM(online)` record
 raw one-minute counts; the 60-minute row **sums** the 5-minute counts rather than
-averaging them. CPU / connections / processes only aggregate `online = 1`
+averaging them. The migration-0084 `offline_secs` sums real durations
+(`CASE WHEN online = 0 THEN sample_secs ELSE 0 END`); the 60-minute row sums the
+5-minute seconds. It only feeds outage minutes, never availability ratios (those
+stay count-weighted), and legacy 300-second rows count as 5 minutes so the
+first-day mixed window is not under-reported. CPU / connections / processes only aggregate `online = 1`
 samples; memory, disk, load and rates (`rx_bps` / `tx_bps`) keep their
 `COALESCE` semantics. The migration-0083 `rx_bps_online` / `tx_bps_online` /
 `latency_ms` columns also aggregate only `online = 1` samples; the 60-minute row
@@ -237,13 +274,20 @@ Migration 0083 similarly marks rows inside the 7-day raw retention as
 in the same one-hour chunks, and a partial index on `metrics_version = 2` keeps
 the check cheap and empties after the backfill. Rows older than the raw
 retention keep `metrics_version = 0` and NULL online columns; the public page
-only reads the last 24 hours.
+only reads the last 24 hours. Migration 0084 identifies its legacy rows by
+`offline_secs = 0 AND samples > online_samples` (duration unknown while offline
+samples exist); the next round recomputes the oldest matching 5m row and all
+later hours in one-hour chunks from the 7-day raw retention. After the backfill
+`offline_secs > 0`, so the partial index
+`idx_server_metric_rollups_legacy_secs` empties; all-online buckets satisfy
+`samples = online_samples` and are never re-scanned. Rows older than the raw
+retention keep `offline_secs = 0`; the public page does not read them.
 
 ## 4. 保留期 / Retention
 
 | 数据 / Data | 粒度 / Granularity | 保留 / Retention | 服务范围 / Served range |
 | --- | --- | --- | --- |
-| `server_samples` | 1 分钟 / 1 minute | 7 天 / 7 days | 1h、24h、7d |
+| `server_samples` | 1 分钟（旧行 5 分钟）/ 1 minute (legacy 5) | 7 天 / 7 days | 1h、24h、7d |
 | `server_metric_rollups` | 5 分钟 / 5 minutes | 30 天 / 30 days | 30d |
 | `server_metric_rollups` | 60 分钟 / 60 minutes | 90 天 / 90 days | 90d |
 

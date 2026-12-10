@@ -1442,6 +1442,12 @@ pub struct PublicSummary {
 pub struct ServerSample {
     pub server_id: String,
     pub ts: i64,
+    /// 这一行覆盖的秒数（迁移 0084）：新采样是 60，0.19.9 及更早的存量行是
+    /// 300。中断分钟按它加权，**不能**再假设一行就是 1 分钟。
+    ///
+    /// English: seconds covered by this row (migration 0084): 60 for new samples,
+    /// 300 for legacy rows from 0.19.9 and earlier. Outage minutes weight by it.
+    pub sample_secs: i64,
     pub online: bool,
     pub load1: f64,
     pub mem_used: i64,
@@ -1622,8 +1628,8 @@ pub struct ServerSixHourBucket {
 /// 一台服务器某个整点小时桶的公开趋势（公开节点详情页 `series_24h`）。
 ///
 /// 四个数值列都是 `Option`：该小时内没有**在线**采样时是 `None`（接口序列化为
-/// `null`），不是 0。`outage_samples` 是该小时 `online = 0` 的采样行数，
-/// 调用方 × 5 分钟得到中断分钟数（不是「没有数据」）。
+/// `null`），不是 0。`outage_secs` 是该小时 `online = 0` 的采样覆盖秒数，
+/// 调用方除以 60 得到中断分钟数；旧 300 秒行按 5 分钟计入，不会低估。
 #[derive(Debug, Clone, PartialEq, FromRow)]
 pub struct ServerHourlySeriesBucket {
     pub server_id: String,
@@ -1635,8 +1641,8 @@ pub struct ServerHourlySeriesBucket {
     pub rate_tx_bps: Option<f64>,
     /// 该小时在线采样的 `ROUND(AVG(latency_ms))`；没有有效值时为 `None`。
     pub latency_ms: Option<i64>,
-    /// 该小时 `online = 0` 的采样行数；全在线是 0。
-    pub outage_samples: i64,
+    /// 该小时 `online = 0` 的采样覆盖秒数；全在线是 0。
+    pub outage_secs: i64,
 }
 
 /// 一台服务器上启用的入站数量（公开节点详情页 `inbound_count`）。
