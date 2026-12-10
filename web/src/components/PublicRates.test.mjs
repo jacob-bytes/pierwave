@@ -42,7 +42,7 @@ class FakeSocket {
 
   open() {
     this.readyState = 1;
-    this.onopen?.(new Event("open"));
+    this.onopen?.({});
   }
 
   message(payload) {
@@ -52,8 +52,8 @@ class FakeSocket {
 
   fail() {
     this.readyState = 3;
-    this.onerror?.(new Event("error"));
-    this.onclose?.(new CloseEvent("close", { code: 1006 }));
+    this.onerror?.({});
+    this.onclose?.({ code: 1006 });
   }
 
   close() {
