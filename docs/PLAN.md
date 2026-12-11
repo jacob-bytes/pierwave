@@ -958,11 +958,14 @@ GET /api/v1/public/status
   从 2.9 MB 降到 2.0 MB。详见 [PUBLIC-STATUS.md](PUBLIC-STATUS.md)；
 - 详情可选返回 `metrics_24h`（24h 资源趋势，288 个 5 分钟桶，桶内平均，
   NULL 保持 `null`）：`public_server_metrics`（默认 **false**）是总开关，
-  关闭时整个字段为 `null`；`public_server_conn_process`（默认 **false**）
-  仅在总开关打开时追加 `conn_count` / `process_count`，关闭时两个键不返回。
+  关闭时整个字段为 `null`；打开后返回 CPU / 负载 / 内存 / 硬盘 / 网卡速率
+  8 条数组。`public_server_conn_process`（默认 **false**）仅在总开关打开时
+  追加 `conn_count` / `process_count`，关闭时两个键不返回。CPU / 负载 /
+  速率 / 连接数 / 进程数只聚合在线采样（离线残值不进入曲线）。
   数据只读 `server_samples` 的 1 分钟原始采样，不暴露地址、token、进程名；
-  两个开关不进公开摘要，也**不加入列表**。详见
-  [PUBLIC-STATUS.md](PUBLIC-STATUS.md)；
+  `load1` / `rx_bps` / `tx_bps` 与公开当前值、`series_24h` 速率是同一批指标，
+  只补历史曲线，不新增敏感信息。两个开关不进公开摘要，也**不加入列表**。
+  详见 [PUBLIC-STATUS.md](PUBLIC-STATUS.md)；
 - 全站 JSON 响应启用 gzip（`Content-Encoding: gzip` + `Vary: Accept-Encoding`），
   Agent 二进制下载等已压缩内容跳过；
 - 结果缓存 30 秒，避免被打爆（白名单与费用可见性变更会立即失效缓存；列表与
@@ -987,11 +990,16 @@ default is `false` because the panel's location is security-relevant and the
 probe page is anonymous. The detail endpoint also offers an optional
 `metrics_24h` object (288 five-minute buckets, bucket averages, `null` for
 missing data): `public_server_metrics` (default `false`) is the master switch
-and makes the whole field `null` when off; `public_server_conn_process`
+and makes the whole field `null` when off; when on it carries eight arrays
+(CPU / load / memory / disk / NIC rates). `public_server_conn_process`
 (default `false`) adds `conn_count` / `process_count` only while the master is
-on and omits both keys otherwise. It reads only the raw one-minute
-`server_samples` rows and never exposes addresses, tokens, or process names;
-neither switch appears in the public summary or in the list endpoint.
+on and omits both keys otherwise. CPU / load / NIC rates / connections / process
+entities aggregate online samples only, so offline residual values never enter
+the curve. It reads only the raw one-minute `server_samples` rows and never
+exposes addresses, tokens, or process names; `load1` / `rx_bps` / `tx_bps` are
+the same metrics already exposed as current values and hourly `series_24h`
+rates, so only history is added. Neither switch appears in the public summary or
+in the list endpoint.
 
 ### 前端
 

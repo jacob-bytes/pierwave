@@ -289,7 +289,7 @@ regression invariants; absolute times vary by machine, build and load.
 | `public_status_enabled` | `settings` 表（`"0"` / `"1"`） | `"1"` | 整页总开关；`"0"` 时接口 404（`public_status.disabled`）。 |
 | `servers.public_visible` | 每台服务器一列（迁移 `0064`） | `1` | 该服务器是否出现在公开页。 |
 | `public_billing_visible` | `settings` 表（`"0"` / `"1"`） | `"1"` | 费用与到期字段是否公开；`"0"` 时这些字段一律 `null`（含计费周期数量 / 单位 / 派生旧值）。 |
-| `public_server_metrics` | `settings` 表（`"0"` / `"1"`） | `"0"` | 详情是否输出 CPU / 内存 / 硬盘的 `metrics_24h`；`"0"` 时整个 `metrics_24h` 为 `null`。 |
+| `public_server_metrics` | `settings` 表（`"0"` / `"1"`） | `"0"` | 详情是否输出 CPU / 负载 / 内存 / 硬盘 / 网卡速率的 `metrics_24h`；`"0"` 时整个 `metrics_24h` 为 `null`。 |
 | `public_server_conn_process` | `settings` 表（`"0"` / `"1"`） | `"0"` | 是否在 `metrics_24h` 追加连接数 / 进程数；只在 `public_server_metrics = "1"` 时生效。 |
 
 两层配置都在**缓存之前**或写入时清缓存，改动立即生效，不会等 30 秒 TTL。
@@ -929,7 +929,7 @@ but the values are for this one server.
 
 | 开关 | 默认 | 作用 |
 |---|---|---|
-| `public_server_metrics` | `false` | 总开关。关闭时整个 `metrics_24h` 是 `null`；打开时返回 CPU / 内存 / 硬盘数组。 |
+| `public_server_metrics` | `false` | 总开关。关闭时整个 `metrics_24h` 是 `null`；打开时返回 CPU / 负载 / 内存 / 硬盘 / 网卡速率的数组。 |
 | `public_server_conn_process` | `false` | 追加开关。只在总开关打开时生效；打开后额外返回 `conn_count` / `process_count`。关闭时这两个键**整个不存在**（不是 `[]`、不是 `null`）。 |
 
 ```jsonc
@@ -938,10 +938,13 @@ but the values are for this one server.
   "start": 1763618400,               // 窗口起点，等于 t[0]
   "t": [ /* 288 个 5 分钟桶起点，升序，最后一个是当前桶 */ ],
   "cpu_percent": [ /* 288 项，number|null */ ],
+  "load1":       [ /* 288 项，number|null：在线采样平均负载 */ ],
   "mem_used":   [ /* 288 项，integer|null */ ],
   "mem_total":  [ /* 288 项，integer|null */ ],
   "disk_used":  [ /* 288 项，integer|null */ ],
   "disk_total": [ /* 288 项，integer|null */ ],
+  "rx_bps":      [ /* 288 项，number|null：在线采样平均接收速率（字节/秒） */ ],
+  "tx_bps":      [ /* 288 项，number|null：在线采样平均发送速率（字节/秒） */ ],
   "conn_count":    [ /* 仅 public_server_conn_process=true；288 项 */ ],
   "process_count": [ /* 仅 public_server_conn_process=true；288 项 */ ]
 }
@@ -950,19 +953,26 @@ but the values are for this one server.
 - **窗口**：24 小时 = `288 × 5 分钟`，`[start, start + 86400)`；最后一个桶是
   **当前** 5 分钟桶（可能只过了一部分）。`t` 与所有数值数组**严格等长**（288）。
 - **数据源**：`server_samples` 的 1 分钟原始采样；同一个 5 分钟桶内的多行取
-  `AVG`（所以 CPU 是桶内平均百分比，内存 / 硬盘是桶内平均字节）。不使用
-  `server_metric_rollups`，也不需要新迁移。
+  `AVG`（所以 CPU 是桶内平均百分比，负载是桶内平均 load1，内存 / 硬盘是
+  桶内平均字节，速率是桶内平均字节/秒）。不使用 `server_metric_rollups`，
+  也不需要新迁移。
+- **在线口径**：`cpu_percent` / `load1` / `rx_bps` / `tx_bps` / `conn_count` /
+  `process_count` 只聚合 `online = 1` 的采样，离线采样不参与平均；离线桶
+  不会沿用掉线前残值（内存 / 硬盘仍按既有 `COALESCE` 口径）。`load1` /
+  `rx_bps` / `tx_bps` 是资源趋势多面板的一部分，与管理端 `GET
+  /api/v1/servers/{id}/metrics` 的 `load1` / `rx_bps` / `tx_bps` 同名同单位；
+  与列表当前值（`server.load1`、`server.net_rx_bps` / `net_tx_bps`）和
+  `series_24h.rate_rx_bps` / `rate_tx_bps` 是同一批公开指标，这里只是补齐
+  5 分钟历史曲线，不新增敏感信息。
 - **NULL 语义**：桶内没有任何采样、或该列全部为 NULL 时，对应项是 `null`，
   **绝不写 0**。`0` 只表示「确实采到了 0」（例如空闲 CPU、0 个连接）。
   SQLite 的 `AVG` 自动跳过 NULL，所以 10 / 30 / NULL 三条采样的 CPU 是 20。
-  离线采样（`online = 0`）的 CPU / 连接数 / 进程数是 NULL；读路径再按
-  `online = 1` 过滤，离线桶不会沿用掉线前残值（内存 / 硬盘 / 负载仍按
-  `COALESCE` 口径）。
 - **隐私边界**：只返回这台服务器自己的数值与桶起点；不含地址、token、
   进程名、进程列表、用户名或任何其它设置。查询只 `SELECT` 需要的聚合列。
 - **开关语义**：`public_server_metrics=false` 时即使
   `public_server_conn_process=true`，整个 `metrics_24h` 仍是 `null`——第二个
-  开关是「总开关打开后的追加」，不是独立入口。两个开关都不进公开摘要
+  开关是「总开关打开后的追加」，不是独立入口。`load1` / `rx_bps` / `tx_bps`
+  属于总开关，不依赖第二个开关。两个开关都不进公开摘要
   （`summary` 的键仍是原来的白名单），只影响详情。
 - **缓存**：`server` / `series_24h` 来自 30 秒快照；`metrics_24h` 每次详情
   请求按当前时间窗现算，开关和窗口立即生效。开关保存后会顺手清空公开快照，
@@ -970,21 +980,26 @@ but the values are for this one server.
 
 English: `metrics_24h` is an additive detail-only object, never returned by the
 list endpoint. `public_server_metrics` is the master switch (default `false`):
-when off the whole object is `null`; when on it carries CPU, memory and disk
-arrays. `public_server_conn_process` (default `false`) only adds
+when off the whole object is `null`; when on it carries CPU, load, memory, disk
+and NIC-rate arrays. `public_server_conn_process` (default `false`) only adds
 `conn_count` / `process_count`, and only while the master switch is on;
 otherwise those two keys are omitted entirely. The object has 288 five-minute
 buckets covering `[start, start + 86400)`, with `t` strictly the same length as
 every array and the last bucket being the current partial one. Values are
 `AVG` over the raw one-minute `server_samples` rows in each bucket. A bucket with
 no samples, or whose column is entirely NULL, stays `null` — never `0`; `0` means
-a real zero reading. Offline samples (`online = 0`) store NULL for CPU /
-connections / process entities, and the read path also filters `online = 1`, so
-an offline bucket never reuses the last frame (memory / disk / load keep their
-`COALESCE` semantics). Only this server's aggregates and bucket timestamps are
-exposed: no address, token, process name, process list, username or other
-setting. The switches are applied per detail request, so changes take effect
-immediately; they never appear in the public `summary`.
+a real zero reading. `cpu_percent` / `load1` / `rx_bps` / `tx_bps` /
+`conn_count` / `process_count` aggregate only `online = 1` samples, so an offline
+bucket never reuses the last frame; memory / disk keep their `COALESCE`
+semantics. The three new series use the same names and units as the admin
+`GET /api/v1/servers/{id}/metrics` fields and expose the same metrics already
+present in the public current values (`server.load1`, `server.net_rx_bps` /
+`net_tx_bps`) and hourly rates (`series_24h.rate_rx_bps` /
+`rate_tx_bps`); they add history, not new sensitive data. Only this server's
+aggregates and bucket timestamps are exposed: no address, token, process name,
+process list, username or other setting. The switches are applied per detail
+request, so changes take effect immediately; they never appear in the public
+`summary`.
 
 ## 迷你图 `series` / Mini charts
 
@@ -1110,9 +1125,9 @@ These tests assert the query plans above; the detail-only raw queries still use
 - `series_24h`：某小时没有**在线**采样，或在线采样里对应列全为 NULL → `null`；
   只有离线采样的小时整桶为 `null`（不沿用掉线前旧值），有在线采样且值为 0 才是 `0`。
 - `metrics_24h`：桶内没有任何**在线**采样，或该列在桶内全为 NULL → 对应项
-  `null`；`cpu_percent` / `conn_count` / `process_count` 只聚合 `online = 1`
-  的采样，离线桶保持 `null`，不沿用掉线前残值；`mem_*` / `disk_*` 仍按
-  `COALESCE` 口径聚合。未知值不会被改写成 0。
+  `null`；`cpu_percent` / `load1` / `rx_bps` / `tx_bps` / `conn_count` /
+  `process_count` 只聚合 `online = 1` 的采样，离线桶保持 `null`，不沿用掉线前
+  残值；`mem_*` / `disk_*` 仍按 `COALESCE` 口径聚合。未知值不会被改写成 0。
 - `first_seen_at`：`created_at` 为 0 / 未知 → `null`。
 - `inbound_count` **永远是数字**：0 个启用入站是确定事实，不用 `null`。
 
@@ -1128,8 +1143,9 @@ is `0.0` and a fully online one is `1.0`. Hours without data in
 `series_24h` stay `null`. `first_seen_at` is `null` when `created_at` is unknown.
 `inbound_count` is always a number because "zero enabled inbounds" is a fact.
 `metrics_24h` items are `null` for a bucket with no samples or a column that is
-entirely NULL; unknown CPU / connection / process values are never rewritten to
-0.
+entirely NULL; unknown CPU / load / NIC rate / connection / process values are
+never rewritten to 0. The CPU, load, NIC-rate, connection and process series
+only aggregate `online = 1` samples.
 
 ### 缓存 / Cache
 
@@ -1397,8 +1413,10 @@ with `scripts/bench-public-status.sh`.
 
 - `inbound_count` **只有数量**，不返回协议、端口、tag、名称、地址或配置；
 - `series_24h` 只有这台服务器自己的聚合数值，不包含任何服务器标识；
-- `metrics_24h` 只有桶起点与 CPU / 内存 / 硬盘（可选连接数 / 进程数）的
-  平均值，不含地址、token、进程名或进程列表；
+- `metrics_24h` 只有桶起点与 CPU / 负载 / 内存 / 硬盘 / 网卡速率（可选连接数 /
+  进程数）的平均值，不含地址、token、进程名或进程列表；`load1` / `rx_bps` /
+  `tx_bps` 与公开当前值（`server.load1`、`server.net_rx_bps` / `net_tx_bps`）
+  及 `series_24h` 的速率是同一批指标，没有新增敏感字段；
 - `buckets_7d` 只有日期、可用率与样本数；
 - `buckets_7d_6h` 只有日期、段起点、可用率与样本数；
 - 查询 `nodes` 时只 `SELECT server_id, COUNT(*)`，不把节点的其它列读进内存。
@@ -1408,10 +1426,13 @@ with `scripts/bench-public-status.sh`.
 
 English: the public payload is an allow-list. `inbound_count` is only a count;
 `series_24h` carries this server's aggregates and no identifiers; `metrics_24h`
-adds only bucket timestamps plus averaged CPU / memory / disk (and, when
-explicitly enabled, connection and process counts) with no address, token,
-process name or process list; `buckets_7d` only has day/ratio/samples, and
-`buckets_7d_6h` only adds the segment start timestamp to that set. The nodes
+adds only bucket timestamps plus averaged CPU / load / memory / disk / NIC rate
+(and, when explicitly enabled, connection and process counts) with no address,
+token, process name or process list. Its `load1` / `rx_bps` / `tx_bps` are the
+same metrics already exposed as current values (`server.load1`,
+`server.net_rx_bps` / `net_tx_bps`) and hourly rates (`series_24h.rate_*`), so
+no new sensitive data is introduced; `buckets_7d` only has day/ratio/samples,
+and `buckets_7d_6h` only adds the segment start timestamp to that set. The nodes
 query selects just `server_id, COUNT(*)`. Addresses, tokens, users, packages,
 certificates and per-node details are still never exposed.
 
@@ -1448,10 +1469,12 @@ on write; the public page only reads the last 60 minutes.
   `inbound_count` 用 `nodes.enabled`；历史行没有对应值时自然是 `NULL`，接口
   按 `null` 返回。
 - `metrics_24h` 同样**不需要新迁移**：两个开关只是 `settings` 表的 key/value，
-  数据直接聚合 `server_samples`（迁移 `0079` 已加 `cpu_percent` /
-  `conn_count` / `process_count` 列）；不读写 `server_metric_rollups`。
-  采样任务对离线行只写 `online = 0`，上述三个指标写 `NULL`；读路径再按
-  `online = 1` 过滤，升级前留下的离线残值也不会进入公开曲线。
+  数据直接聚合 `server_samples`（`cpu_percent` / `conn_count` /
+  `process_count` 来自迁移 `0079`，`load1` 来自 `0018`，`rx_bps` / `tx_bps`
+  来自 `0053`）；不读写 `server_metric_rollups`。采样任务对离线行只写
+  `online = 0`，CPU / 连接数 / 进程数写 `NULL`；读路径再按 `online = 1`
+  过滤 CPU / 负载 / 速率 / 连接数 / 进程数，升级前留下的离线残值也不会进入
+  公开曲线。
 - 拆分列表 / 详情、启用 gzip 都**不需要迁移**：前者只改响应形状，后者是路由层
   中间件。
 - 迁移 `0065` 是一次**数据修复**（不是结构变更）：把历史上「只有价格没币种」或
@@ -1581,10 +1604,13 @@ still inside the retention window); older rows are pruned on write.
     "start": 1763618400,
     "t": [1763618400, 1763618700, /* ... 共 288 项 ... */ 1763701500],
     "cpu_percent": [42.5, null, /* ... 共 288 项 ... */ 37.0],
+    "load1": [1.24, null, /* ... 共 288 项 ... */ 0.86],
     "mem_used": [1073741824, null, /* ... 共 288 项 ... */ 1145323520],
     "mem_total": [4294967296, null, /* ... 共 288 项 ... */ 4294967296],
     "disk_used": [10737418240, null, /* ... 共 288 项 ... */ 10737418240],
     "disk_total": [107374182400, null, /* ... 共 288 项 ... */ 107374182400],
+    "rx_bps": [118400.5, null, /* ... 共 288 项 ... */ 99000.0],
+    "tx_bps": [20400.0, null, /* ... 共 288 项 ... */ 38000.0],
     "conn_count": [128, null, /* ... 共 288 项 ... */ 131],
     "process_count": [214, null, /* ... 共 288 项 ... */ 216]
   }

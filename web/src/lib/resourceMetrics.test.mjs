@@ -1,13 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  countReading,
   coverageTier,
   isolatedIndices,
+  loadReading,
   metricDisplay,
   metricNumber,
   metricPercent,
+  pairReading,
+  percentReading,
+  rateReading,
+  RATE_FLOOR,
+  resourcePanels,
   resourceTabs,
   resourceTrendData,
+  resourceY,
   usedPercent,
 } from "./resourceMetrics.ts";
 
@@ -473,4 +481,239 @@ test("连接 Tab 的覆盖率按两条线的并集算，不是把点数相加", 
     index: 2,
     time: START + 2 * STEP,
   });
+});
+
+/* ------------------------------------------------------------------ */
+/* 多面板：CPU / 内存 / 硬盘 / 网络速率 / 连接与进程                    */
+/* ------------------------------------------------------------------ */
+
+
+const GIB = 1024 ** 3;
+const MIB = 1024 ** 2;
+
+/** 288 个桶的完整面板数据；可按需覆盖任意字段。 */
+function panelMetrics(length = 288, overrides = {}) {
+  const t = Array.from({ length }, (_, index) => START + index * STEP);
+  return {
+    step_secs: STEP,
+    start: START,
+    t,
+    cpu_percent: t.map((_, index) => (index % 17 === 0 ? null : 20 + (index % 11))),
+    load1: t.map((_, index) => 0.4 + (index % 7) * 0.1),
+    rx_bps: t.map((_, index) => 2000 + (index % 5) * 1000),
+    tx_bps: t.map((_, index) => 800 + (index % 3) * 400),
+    mem_used: t.map((_, index) => 400 * MIB + (index % 4) * 10 * MIB),
+    mem_total: t.map(() => 960 * MIB),
+    disk_used: t.map((_, index) => 6 * GIB + (index % 3) * 0.1 * GIB),
+    disk_total: t.map(() => 39.1 * GIB),
+    conn_count: t.map((_, index) => 30 + (index % 6)),
+    process_count: t.map((_, index) => 110 + (index % 9)),
+    ...overrides,
+  };
+}
+
+test("多面板：完整数据返回 5 张面板，顺序固定且共享 x 轴", () => {
+  const panels = resourcePanels(panelMetrics());
+  assert.deepEqual(
+    panels.map((panel) => panel.key),
+    ["cpu", "memory", "disk", "network", "connProcess"],
+  );
+  const shared = panels[0];
+  for (const panel of panels) {
+    assert.equal(panel.total, 288);
+    assert.deepEqual(panel.times, shared.times);
+    assert.deepEqual(panel.tickIndices, shared.tickIndices);
+    assert.equal(panel.tickIndices.length, 4);
+    assert.equal(panel.empty, false);
+    assert.equal(panel.coverage.tier, "full");
+    assert.equal(panel.left.ticks.length, 4);
+    if (panel.right !== null) assert.equal(panel.right.ticks.length, 4);
+  }
+});
+
+test("CPU 与负载：双轴、左轴至少 4%、右轴按负载取整齐上界", () => {
+  const [cpu] = resourcePanels(
+    panelMetrics(288, {
+      cpu_percent: Array.from({ length: 288 }, () => 0.6),
+      load1: Array.from({ length: 288 }, () => 0.03),
+    }),
+  );
+  assert.deepEqual(
+    cpu.lines.map((line) => [line.key, line.side]),
+    [
+      ["cpu", "left"],
+      ["load", "right"],
+    ],
+  );
+  assert.ok(cpu.left.top >= 4 && cpu.left.top <= 100);
+  assert.equal(cpu.left.ticks.length, 4);
+  assert.equal(cpu.left.ticks[0].value, 0);
+  assert.equal(cpu.left.ticks[3].value, cpu.left.top);
+  assert.ok(cpu.right !== null);
+  assert.ok(cpu.right.top >= 0.03);
+  assert.equal(cpu.right.ticks.length, 4);
+  assert.equal(cpu.lines[0].last.value, 0.6);
+  assert.equal(cpu.lines[1].last.value, 0.03);
+  assert.equal(percentReading(0.6), "0.6");
+  assert.equal(loadReading(0.03), "0.03");
+});
+
+test("内存 / 硬盘：字节轴 0 到容量，标题取最后有效 total，pair 取最后同时有效桶", () => {
+  const panels = resourcePanels(
+    panelMetrics(6, {
+      mem_used: [400 * MIB, 420 * MIB, null, 419 * MIB, 500 * MIB, null],
+      mem_total: [960 * MIB, 960 * MIB, 960 * MIB, 960 * MIB, 960 * MIB, null],
+      disk_used: [6.1 * GIB, 6.2 * GIB, null, 6.19 * GIB, null, null],
+      disk_total: [39.1 * GIB, 39.1 * GIB, 39.1 * GIB, 39.1 * GIB, 39.1 * GIB, 39.1 * GIB],
+    }),
+  );
+  const memory = panels[1];
+  const disk = panels[2];
+  assert.equal(memory.left.kind, "bytes");
+  assert.equal(memory.left.top, 960 * MIB);
+  assert.deepEqual(memory.left.ticks.map((tick) => tick.value), [
+    0,
+    320 * MIB,
+    640 * MIB,
+    960 * MIB,
+  ]);
+  // 当前桶 mem_total 是 null：标题容量回退到最后一个有效 total；
+  // pair 也回退到最后一个 used + total 同时有效的桶（第 3 号）。
+  assert.equal(memory.titleTotal, 960 * MIB);
+  assert.deepEqual(memory.pair, {
+    used: 500 * MIB,
+    total: 960 * MIB,
+    index: 4,
+    time: START + 4 * STEP,
+  });
+  assert.equal(pairReading(419 * MIB, 960 * MIB), "419 MB / 960 MB");
+  assert.equal(disk.left.top, 39.1 * GIB);
+  assert.equal(disk.pair?.total, 39.1 * GIB);
+  assert.equal(pairReading(6.19 * GIB, 39.1 * GIB), "6.19 GB / 39.1 GB");
+});
+
+test("网络速率：对数轴、地板 1 KB/s，0 落在地板但头部仍读 0 B/s", () => {
+  const panels = resourcePanels(
+    panelMetrics(6, {
+      rx_bps: [0, RATE_FLOOR / 4, 2_355, 2_355, null, 2_355],
+      tx_bps: [0, 512, 3_789, 3_789, 3_789, null],
+    }),
+  );
+  const network = panels[3];
+  assert.equal(network.left.log, true);
+  assert.equal(network.left.bottom, RATE_FLOOR);
+  assert.ok(network.left.top >= 3_789);
+  assert.equal(network.left.ticks.length, 4);
+  for (let index = 1; index < 4; index += 1) {
+    assert.ok(network.left.ticks[index].value > network.left.ticks[index - 1].value);
+  }
+  // 0 / 低于地板的读数都画在地板（96），不画出面板外。
+  assert.equal(resourceY(0, network.left), 96);
+  assert.equal(resourceY(1, network.left), 96);
+  assert.equal(
+    network.lines.find((line) => line.key === "rx").last.value,
+    2_355,
+  );
+  assert.equal(rateReading(0), "0 B/s");
+  assert.equal(rateReading(2_355), "2.3 KB/s");
+  // null 仍断开，不把缺失桶当 0 连起来。
+  const rx = network.lines.find((line) => line.key === "rx");
+  assert.equal(rx.geometry.segments, 1);
+  assert.deepEqual(isolatedIndices(rx.values), [5]);
+});
+
+test("连接与进程：双轴、4 档整数刻度；缺一条时另一条照画", () => {
+  const panels = resourcePanels(
+    panelMetrics(6, {
+      conn_count: [30, 31, 32, null, 34, 34],
+      process_count: [110, 111, null, 113, 115, 116],
+    }),
+  );
+  const conn = panels[4];
+  assert.equal(conn.left.kind, "count");
+  assert.equal(conn.right?.kind, "count");
+  assert.equal(conn.left.ticks.length, 4);
+  assert.equal(conn.right?.ticks.length, 4);
+  for (const tick of [...conn.left.ticks, ...(conn.right?.ticks ?? [])]) {
+    assert.equal(Number.isInteger(tick.value), true);
+  }
+  assert.equal(conn.lines.find((line) => line.key === "conn")?.side, "left");
+  assert.equal(conn.lines.find((line) => line.key === "process")?.side, "right");
+  assert.equal(countReading(116), "116");
+
+  const processOnly = resourcePanels(
+    panelMetrics(6, {
+      conn_count: [null, null, null, null, null, null],
+      process_count: [1, 2, 3, 4, 5, 6],
+    }),
+  )[4];
+  assert.equal(processOnly.empty, false);
+  const processLine = processOnly.lines.find((line) => line.key === "process");
+  const connLine = processOnly.lines.find((line) => line.key === "conn");
+  assert.notEqual(processLine.geometry.line, null);
+  assert.equal(connLine.geometry.line, null);
+});
+
+test("连接 / 进程两条数组都缺失时不渲染第五张面板", () => {
+  const metrics = panelMetrics(288, {
+    conn_count: undefined,
+    process_count: undefined,
+  });
+  const panels = resourcePanels(metrics);
+  assert.deepEqual(
+    panels.map((panel) => panel.key),
+    ["cpu", "memory", "disk", "network"],
+  );
+});
+
+test("每张面板按自己的序列判断覆盖率：只有 CPU 积累时其它面板照常画", () => {
+  const length = 288;
+  const t = Array.from({ length }, (_, index) => START + index * STEP);
+  const onlyFirst = (value) =>
+    t.map((_, index) => (index === 0 ? value : null));
+  const metrics = {
+    t,
+    cpu_percent: onlyFirst(20),
+    load1: onlyFirst(0.4),
+    rx_bps: t.map(() => 2_000),
+    tx_bps: t.map(() => 1_000),
+    mem_used: t.map(() => 400 * MIB),
+    mem_total: t.map(() => 960 * MIB),
+    disk_used: t.map(() => 6 * GIB),
+    disk_total: t.map(() => 39 * GIB),
+  };
+  const panels = resourcePanels(metrics);
+  assert.equal(panels[0].coverage.tier, "accumulating");
+  assert.equal(panels[1].coverage.tier, "full");
+  assert.equal(panels[2].coverage.tier, "full");
+  assert.equal(panels[3].coverage.tier, "full");
+});
+
+test("数组短于 t 时补 null，各面板 x 轴仍是同一组桶", () => {
+  const panels = resourcePanels(
+    panelMetrics(6, {
+      cpu_percent: [10, 20],
+      load1: [0.1],
+      mem_used: [],
+      mem_total: [],
+    }),
+  );
+  for (const panel of panels) assert.equal(panel.total, 6);
+  assert.equal(panels[0].lines[0].values.length, 6);
+  assert.deepEqual(panels[0].lines[0].values.slice(2), [null, null, null, null]);
+  assert.equal(panels[1].empty, true);
+});
+
+test("容量全 0 / 缺失：退回已用最大值，不把 used 夹成 0、标题不写 0 B", () => {
+  const panels = resourcePanels(
+    panelMetrics(3, {
+      mem_used: [400 * MIB, 500 * MIB, 600 * MIB],
+      mem_total: [0, 0, 0],
+    }),
+  );
+  const memory = panels[1];
+  assert.equal(memory.titleTotal, null);
+  assert.equal(memory.left.top, 600 * MIB);
+  assert.deepEqual(memory.lines[0].values, [400 * MIB, 500 * MIB, 600 * MIB]);
+  assert.equal(memory.pair, null);
 });

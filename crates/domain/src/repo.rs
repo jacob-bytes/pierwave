@@ -16466,6 +16466,64 @@ pub mod server_metrics {
             .await?)
     }
 
+    /// 公开详情 24h 资源趋势专用的原始表聚合：与 [`series`] 的
+    /// `source_step = 0` 分支同样的桶内 `AVG`，但 `load1` / `rx_bps` /
+    /// `tx_bps` **也只聚合 `online = 1` 的采样**。
+    ///
+    /// 管理端 [`series`] 的这三列按**全部采样**平均（与 30d / 90d rollup 的
+    /// `rx_bps` / `tx_bps` 口径一致），公开页不能复用：离线行可能带着掉线前
+    /// 的速率残值，混进 24h 曲线会画出「机器已离线、流量还在跑」。CPU /
+    /// 连接数 / 进程数在两个函数里都只取在线采样；内存 / 硬盘保持既有
+    /// `COALESCE` 口径（`record_round` 写的是 0 兜底，不是残值）。
+    ///
+    /// NULL 语义与 [`series`] 相同：桶内没有任何在线采样、或该列全为 NULL
+    /// 时结果就是 `None`，接口层序列化成 `null`，绝不补 0。只查询这一台
+    /// 服务器，命中 `(server_id, ts)` 主键，不带地址或进程名。
+    pub async fn series_online(
+        pool: &SqlitePool,
+        server_id: &str,
+        since: i64,
+        until: i64,
+        bucket: i64,
+    ) -> anyhow::Result<Vec<ServerMetricPoint>> {
+        if bucket <= 0 {
+            anyhow::bail!("指标聚合步长必须为正数 / metric bucket must be positive");
+        }
+        let offset = crate::time::BUSINESS_UTC_OFFSET_SECS;
+        Ok(sqlx::query_as::<_, ServerMetricPoint>(
+            r#"
+            SELECT ((ts + ?) / ?) * ? - ? AS ts,
+                   AVG(CASE WHEN online = 1 THEN cpu_percent END) AS cpu_percent,
+                   AVG(CASE WHEN online = 1 THEN load1 END) AS load1,
+                   AVG(mem_used) AS mem_used,
+                   AVG(mem_total) AS mem_total,
+                   AVG(disk_used) AS disk_used,
+                   AVG(disk_total) AS disk_total,
+                   AVG(CASE WHEN online = 1 THEN rx_bps END) AS rx_bps,
+                   AVG(CASE WHEN online = 1 THEN tx_bps END) AS tx_bps,
+                   AVG(CASE WHEN online = 1 THEN conn_count END) AS conn_count,
+                   AVG(CASE WHEN online = 1 THEN process_count END) AS process_count
+              FROM server_samples
+             WHERE server_id = ? AND ts >= ? AND ts < ?
+             GROUP BY ((ts + ?) / ?) * ? - ?
+             ORDER BY 1 ASC
+            "#,
+        )
+        .bind(offset)
+        .bind(bucket)
+        .bind(bucket)
+        .bind(offset)
+        .bind(server_id)
+        .bind(since)
+        .bind(until)
+        .bind(offset)
+        .bind(bucket)
+        .bind(bucket)
+        .bind(offset)
+        .fetch_all(pool)
+        .await?)
+    }
+
     #[cfg(test)]
     mod tests {
         use super::super::server_samples;
@@ -16504,6 +16562,46 @@ pub mod server_metrics {
                      disk_used, disk_total, cpu_percent, conn_count,
                      process_count, rx_bps, tx_bps)
                  VALUES (?, ?, 60, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            )
+            .bind(server_id)
+            .bind(ts)
+            .bind(load1)
+            .bind(mem.0)
+            .bind(mem.1)
+            .bind(disk.0)
+            .bind(disk.1)
+            .bind(cpu)
+            .bind(conn)
+            .bind(process)
+            .bind(rx)
+            .bind(tx)
+            .execute(pool)
+            .await
+            .unwrap();
+        }
+
+        /// 直接写一条 `online = 0` 的离线采样，用来验证在线过滤；生产路径
+        /// 现在会把 CPU / 连接数 / 进程数写成 NULL，这里仍允许填残值。
+        #[allow(clippy::too_many_arguments)]
+        async fn raw_offline(
+            pool: &SqlitePool,
+            server_id: &str,
+            ts: i64,
+            cpu: Option<f64>,
+            load1: f64,
+            mem: (i64, i64),
+            disk: (i64, i64),
+            rx: Option<f64>,
+            tx: Option<f64>,
+            conn: Option<i64>,
+            process: Option<i64>,
+        ) {
+            sqlx::query(
+                "INSERT INTO server_samples
+                    (server_id, ts, sample_secs, online, load1, mem_used, mem_total,
+                     disk_used, disk_total, cpu_percent, conn_count,
+                     process_count, rx_bps, tx_bps)
+                 VALUES (?, ?, 60, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             )
             .bind(server_id)
             .bind(ts)
@@ -17328,6 +17426,107 @@ pub mod server_metrics {
             assert_eq!(rows[0].rx_bps, Some(2_000.0));
             assert_eq!(rows[0].conn_count, Some(2.0));
             assert_eq!(rows[0].tx_bps, None);
+        }
+
+        /// 公开详情专用读路径：`load1` / `rx_bps` / `tx_bps` 只聚合在线采样，
+        /// 离线残值不参与；只有离线采样的桶这些列保持 NULL，而内存 / 硬盘
+        /// 仍按既有 `COALESCE` 口径参与平均。
+        #[tokio::test]
+        async fn series_online_excludes_offline_residual_load_and_rates() {
+            let (pool, server_id) = setup().await;
+            let base = base_5m(1_700_000_000);
+
+            // 在线：CPU 10、负载 1、rx 100、tx NULL、2 连接、100 进程。
+            raw(
+                &pool,
+                &server_id,
+                base,
+                Some(10.0),
+                1.0,
+                (100, 1_000),
+                (10, 100),
+                Some(100.0),
+                None,
+                Some(2),
+                Some(100),
+            )
+            .await;
+            // 离线：升级前残留的 90% / 负载 9 / 速率 900 / 900 连接 / 900 进程。
+            raw_offline(
+                &pool,
+                &server_id,
+                base + 60,
+                Some(90.0),
+                9.0,
+                (200, 1_000),
+                (20, 100),
+                Some(900.0),
+                Some(900.0),
+                Some(900),
+                Some(900),
+            )
+            .await;
+            // 另一个桶只有离线采样：在线列必须全是 NULL。
+            raw_offline(
+                &pool,
+                &server_id,
+                base + 300,
+                Some(90.0),
+                9.0,
+                (300, 1_000),
+                (30, 100),
+                Some(900.0),
+                Some(900.0),
+                Some(900),
+                Some(900),
+            )
+            .await;
+
+            let rows = series_online(&pool, &server_id, base, base + 600, 300)
+                .await
+                .unwrap();
+            assert_eq!(rows.len(), 2, "只返回有采样的桶：{rows:?}");
+            assert_eq!(rows[0].ts, base);
+            assert_eq!(
+                rows[0].cpu_percent,
+                Some(10.0),
+                "离线残值 90% 不能进入 CPU 均值"
+            );
+            assert_eq!(
+                rows[0].load1,
+                Some(1.0),
+                "离线残值负载 9 不能进入 load1 均值"
+            );
+            assert_eq!(rows[0].rx_bps, Some(100.0), "离线残值 900 不能进入 rx 均值");
+            assert_eq!(
+                rows[0].tx_bps, None,
+                "在线采样的 tx 为 NULL 时整桶保持 NULL，不能写 0"
+            );
+            assert_eq!(rows[0].conn_count, Some(2.0));
+            assert_eq!(rows[0].process_count, Some(100.0));
+            assert_eq!(
+                rows[0].mem_used,
+                Some(150.0),
+                "内存仍按既有 COALESCE 口径平均 100/200"
+            );
+            assert_eq!(rows[0].disk_used, Some(15.0));
+
+            assert_eq!(rows[1].ts, base + 300);
+            for (name, value) in [
+                ("cpu_percent", rows[1].cpu_percent),
+                ("load1", rows[1].load1),
+                ("rx_bps", rows[1].rx_bps),
+                ("tx_bps", rows[1].tx_bps),
+                ("conn_count", rows[1].conn_count),
+                ("process_count", rows[1].process_count),
+            ] {
+                assert_eq!(
+                    value, None,
+                    "只有离线采样的桶 {name} 必须是 NULL，不能沿用残值"
+                );
+            }
+            assert_eq!(rows[1].mem_used, Some(300.0));
+            assert_eq!(rows[1].disk_used, Some(30.0));
         }
 
         /// 查询必须走索引：单服务器时间窗命中主键；跨服务器 rollup / 清理

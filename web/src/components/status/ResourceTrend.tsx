@@ -1,224 +1,199 @@
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo } from "react";
 import { Card } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useI18n } from "@/i18n";
 import type { PublicMetrics24h } from "@/lib/api";
-import { formatBytePair } from "@/lib/format";
-import { latencyY } from "@/lib/latencyChart";
+import { formatByteValue } from "@/lib/bytes";
 import {
+  countReading,
   isolatedIndices,
-  metricDisplay,
-  resourceTabs,
-  resourceTrendData,
-  type ResourceTabKey,
-  type ResourceTrendData,
+  loadReading,
+  pairReading,
+  percentReading,
+  rateReading,
+  resourcePanels,
+  resourceY,
+  type ResourceAxis,
+  type ResourcePanelData,
+  type ResourcePanelLine,
+  type ResourceSeriesKey,
 } from "@/lib/resourceMetrics";
 import { formatClockTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
 /**
- * 公开详情底部整宽「资源趋势」：24 小时 CPU / 内存 / 硬盘（可选连接 / 进程）。
+ * 公开详情底部整宽「资源趋势」：24 小时资源的五张纵向面板。
  *
- * 只在详情接口返回非 null 的 `metrics_24h` 时渲染；关闭时整张卡不出现。
- * - 卡片独占栅格最后一行（`lg:col-span-2`），右侧不再与运行环境 / 费用卡同排，
- *   因此图表、Tab 条与摘要可以按整页宽度铺开；
- * - Tab 固定包含 CPU / 内存 / 硬盘；`conn_count` 与 `process_count` 两条数组
- *   都存在时才追加「连接」；
- * - **覆盖率感知**：有效桶 / 总桶 < 10% 时只显示「数据积累中」+ 细进度条，
- *   不画坐标轴或长直线；10%–90% 照常画图，孤立点只画点、缺口不连线；
- *   > 90% 走完整曲线；
- * - 折线在 `null` 桶处抬笔断开，不插值；0 是有效读数，画在基线上；
- * - 当前桶是缺口时摘要不拿旧值冒充「当前」，而是在当前列下方写
- *   「最后 23%（23:50）」；
- * - 空数组 / 全 null 只显示空态，不画假线、不渲染三枚摘要占位；
- * - 自绘 SVG，纵轴百分比固定 0 / 50 / 100，水平虚线网格，
- *   时间轴 4 个时刻 + 右端「现在」。
+ * 取代原来的单图 + Tab：
+ *
+ * 1. CPU 与负载 —— CPU% 面积走左轴，load1 折线走右轴；
+ * 2. 内存 · 容量 —— 已用字节面积，轴 0–容量；
+ * 3. 硬盘 · 容量 —— 同上；
+ * 4. 网络速率 —— ↓ / ↑ 两条面积 + 线，对数轴（地板 1 KB/s，0 与低于地板的
+ *    读数抬到地板再画，头部仍读原值）；
+ * 5. 连接与进程 —— 连接数左轴、进程数右轴。
+ *
+ * 视觉与数据纪律：
+ * - 每张面板独立 Card（p-4），标题 12px muted，图高 390 约 120px / 桌面 150px，
+ *   面板间距 12px；
+ * - 面积渐变 0.24 → 0，线 1.5px、无动画；只有水平虚线网格；
+ * - 左轴固定 68px、右轴 36px，没有右轴的面板也保留 36px 占位，
+ *   五张图的 x 轴因此逐像素对齐；
+ * - x 轴 4 个时刻 + 右端「现在」，y 轴 4 档；
+ * - null 是缺口：折线与面积在缺口处抬笔断开，不插值；0 是有效读数；
+ * - 头部读数取面板**最后画出来的点**；当前桶是缺口时回退到更早的最后有效
+ *   采样，并用 title / data-last-time 标出时间，不把旧值冒充「当前」；
+ * - 覆盖率 < 10% 的面板单独进入「数据积累中」（按各自序列判断），
+ *   不再用一个 Tab 的覆盖率替其它面板决定；
+ * - 连接 / 进程两条数组都缺失时（公开开关关闭）不渲染第五张空面板；
+ * - `metrics_24h` 为 null 时由调用方整块不渲染。
  */
 
 const CARD_CLASS =
-  "min-w-0 gap-0 rounded-xl p-4 [--card-spacing:--spacing(4)] sm:p-5";
+  "min-w-0 gap-0 rounded-xl p-4 [--card-spacing:--spacing(4)]";
+/** 图高：390 约 120px，桌面落在验收要求的 144–160px 区间。 */
+const PLOT_HEIGHT_CLASS = "h-[120px] sm:h-[150px]";
+/** 左右轴固定宽度：两者一起决定了所有面板共用的 x 绘图区。 */
+const LEFT_AXIS_WIDTH = "w-[68px]";
+const RIGHT_AXIS_WIDTH = "w-[36px]";
+
+type Tone = "primary" | "muted";
+
+const SERIES_LABEL_KEYS: Record<ResourceSeriesKey, string> = {
+  cpu: "publicStatus.detail.resourcePanelCpu",
+  load: "publicStatus.detail.resourceLegendLoad",
+  memory: "publicStatus.detail.resourcePanelMemory",
+  disk: "publicStatus.detail.resourceLegendUsed",
+  rx: "publicStatus.detail.resourceLegendDown",
+  tx: "publicStatus.detail.resourceLegendUp",
+  conn: "publicStatus.detail.resourceLegendTcp",
+  process: "publicStatus.detail.resourceLegendProcess",
+};
+
 /**
- * 绘图区高度：390 保持紧凑，1440 落在验收要求的 180–220px 区间。
- * 所有 Tab 共用同一高度，切 Tab 时资源卡不上下跳。
+ * 一屏只用一个强调色：主序列（CPU / 已用 / 下行 / 连接）走 primary，
+ * 第二条序列（负载 / 上行 / 进程）走 muted-foreground。两者在亮暗主题下
+ * 都靠明度差可辨，不新增色相。
  */
-const PLOT_HEIGHT_CLASS = "h-[120px] sm:h-[180px] lg:h-[200px]";
-
-const TAB_LABEL_KEYS: Record<ResourceTabKey, string> = {
-  cpu: "publicStatus.detail.resourceTabs.cpu",
-  memory: "publicStatus.detail.resourceTabs.memory",
-  disk: "publicStatus.detail.resourceTabs.disk",
-  conn: "publicStatus.detail.resourceTabs.conn",
-};
-
-const LINE_COLOR_CLASS: Record<string, string> = {
-  cpu: "text-primary",
-  memory: "text-primary",
-  disk: "text-primary",
-  conn: "text-primary",
-  process: "text-muted-foreground",
-};
-
-const DOT_COLOR_CLASS: Record<string, string> = {
-  cpu: "bg-primary",
-  memory: "bg-primary",
-  disk: "bg-primary",
-  conn: "bg-primary",
-  process: "bg-muted-foreground",
-};
-
-function axisText(value: number): string {
-  return Number.isInteger(value)
-    ? String(value)
-    : value.toFixed(1).replace(/\.0$/, "");
+function toneOf(key: ResourceSeriesKey): Tone {
+  return key === "load" || key === "tx" || key === "process"
+    ? "muted"
+    : "primary";
 }
 
-function Stat({
-  name,
-  label,
-  value,
-  subline,
-}: {
-  name: "current" | "average" | "peak";
-  label: string;
-  value: number | null;
-  subline?: string | null;
-}) {
-  return (
-    <div
-      data-slot="resource-stat"
-      data-stat={name}
-      className="min-w-0 px-2.5 first:pl-0 last:pr-0"
-    >
-      <div
-        data-slot="resource-stat-label"
-        className="tnum truncate text-[11px] leading-tight text-muted-foreground"
-      >
-        {label}
-      </div>
-      {/* 三列共用同一行高：当前为空显示 — 时，其它两列的基线也不移动。 */}
-      <div className="mt-1 flex min-h-[22px] min-w-0 items-baseline gap-1 whitespace-nowrap sm:min-h-[24px]">
-        {value === null ? (
-          <span
-            data-slot="resource-stat-value"
-            data-empty="true"
-            className="tnum text-[20px] leading-none font-semibold text-muted-foreground sm:text-[22px]"
-          >
-            —
-          </span>
-        ) : (
-          <>
-            <span
-              data-slot="resource-stat-value"
-              data-value={String(Math.round(value))}
-              className="tnum text-[20px] leading-none font-semibold sm:text-[22px]"
-            >
-              {metricDisplay(value)}
-            </span>
-            <span className="text-xs font-normal text-muted-foreground">%</span>
-          </>
-        )}
-      </div>
-      {/* 预留一行：CPU 没有 used/total，切到内存 / 硬盘时卡片高度不跳。 */}
-      <div
-        data-slot="resource-stat-subline"
-        className="tnum mt-0.5 min-h-[14px] truncate text-[11px] leading-tight text-muted-foreground"
-      >
-        {subline ?? ""}
-      </div>
-    </div>
-  );
-}
+const SWATCH_CLASS: Record<Tone, string> = {
+  primary: "bg-primary",
+  muted: "bg-muted-foreground",
+};
 
-function PercentSummary({ data }: { data: ResourceTrendData }) {
-  const { t } = useI18n();
-  const summary = data.lines[0]?.summary;
-  if (!summary) return null;
-  const pair = data.pair
-    ? formatBytePair(data.pair.used, data.pair.total)
-    : null;
-  const last = data.lines[0]?.last ?? null;
-  // 当前桶是缺口、但历史里有有效值时，摘要不拿旧值冒充「当前」，
-  // 而是在当前列下方补一行「最后 23%（23:50）」说明读数停在哪。
-  const lastLabel =
-    summary.current === null && last !== null
-      ? t(
-          data.tab === "conn"
-            ? "publicStatus.detail.resourceLastCount"
-            : "publicStatus.detail.resourceLastPercent",
-          {
-            value: metricDisplay(last.value),
-            time: formatClockTime(last.time).slice(0, 5),
-          },
-        )
-      : null;
+const LINE_CLASS: Record<Tone, string> = {
+  primary: "text-primary",
+  muted: "text-muted-foreground",
+};
 
-  return (
-    <div data-slot="resource-summary" className="grid grid-cols-3">
-      <Stat
-        name="current"
-        label={t("publicStatus.detail.resourceCurrent")}
-        value={summary.current}
-        subline={lastLabel ?? pair}
-      />
-      <Stat
-        name="average"
-        label={t("publicStatus.detail.resourceAverage")}
-        value={summary.average}
-      />
-      <Stat
-        name="peak"
-        label={t("publicStatus.detail.resourcePeak")}
-        value={summary.peak}
-      />
-    </div>
-  );
-}
+const DOT_CLASS: Record<Tone, string> = {
+  primary: "bg-primary",
+  muted: "bg-muted-foreground",
+};
 
-function ResourceLegend({ data }: { data: ResourceTrendData }) {
-  const { t } = useI18n();
-  return (
-    <div
-      data-slot="resource-legend"
-      className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs"
-    >
-      {data.lines.map((line) => (
-        <span
-          key={line.key}
-          data-slot="resource-legend-item"
-          data-series={line.key}
-          className="inline-flex min-w-0 items-center gap-1.5"
-        >
-          <span
-            aria-hidden="true"
-            className={cn("size-1.5 shrink-0 rounded-full", DOT_COLOR_CLASS[line.key])}
-          />
-          <span className="text-muted-foreground">
-            {t(
-              line.key === "process"
-                ? "publicStatus.detail.resourceProcess"
-                : "publicStatus.detail.resourceConn",
-            )}
-          </span>
-          <b
-            data-slot="resource-legend-value"
-            data-empty={line.summary.current === null ? "true" : undefined}
-            className="tnum font-medium text-foreground"
-          >
-            {metricDisplay(line.summary.current)}
-          </b>
-        </span>
-      ))}
-    </div>
-  );
+const WASH_COLOR: Record<Tone, string> = {
+  primary: "var(--primary)",
+  muted: "var(--muted-foreground)",
+};
+
+/**
+ * 哪些序列铺面积：主序列（CPU / 已用 / 下行 / 连接）走「面积 + 线」，
+ * 第二条序列（负载 / 上行 / 进程）只画线 —— 两层面积叠在一起会把下面那条
+ * 线连同网格一起盖住。网络速率是需求里明确的例外：↓ / ↑ 两条都铺面积。
+ */
+const AREA_SERIES = new Set<ResourceSeriesKey>([
+  "cpu",
+  "memory",
+  "disk",
+  "rx",
+  "tx",
+  "conn",
+]);
+
+function axisFor(panel: ResourcePanelData, line: ResourcePanelLine): ResourceAxis {
+  return line.side === "right" && panel.right !== null
+    ? panel.right
+    : panel.left;
 }
 
 /**
- * 覆盖率 < 10% 的积累态：不画坐标轴、不画长直线，只给采样起点、有效桶数与
- * 一条细进度条。当前 / 最后值已经在上方三列摘要里，这里不重复。
+ * 面板标题。内存 / 硬盘的容量来自最后一个有效 total；旧后端不返回容量时
+ * 只写「内存 / 硬盘」，不伪造一个 0 B。
  */
-function ResourceAccumulating({ data }: { data: ResourceTrendData }) {
+function panelTitle(
+  panel: ResourcePanelData,
+  t: (key: string, values?: Record<string, string | number>) => string,
+): string {
+  switch (panel.key) {
+    case "cpu":
+      return t(
+        panel.lines.some((line) => line.key === "load")
+          ? "publicStatus.detail.resourcePanelCpuLoad"
+          : "publicStatus.detail.resourcePanelCpu",
+      );
+    case "memory":
+      return panel.titleTotal === null
+        ? t("publicStatus.detail.resourcePanelMemory")
+        : `${t("publicStatus.detail.resourcePanelMemory")} · ${formatByteValue(panel.titleTotal)}`;
+    case "disk":
+      return panel.titleTotal === null
+        ? t("publicStatus.detail.resourcePanelDisk")
+        : `${t("publicStatus.detail.resourcePanelDisk")} · ${formatByteValue(panel.titleTotal)}`;
+    case "network":
+      return t("publicStatus.detail.resourcePanelNetwork");
+    case "connProcess":
+      return t("publicStatus.detail.resourcePanelConnProcess");
+  }
+}
+
+/** 面板头部读数：每个序列按自己的量纲格式化；缺口写 —。 */
+function seriesReading(panel: ResourcePanelData, line: ResourcePanelLine): string {
+  const value = line.last?.value ?? null;
+  switch (line.key) {
+    case "cpu":
+      return value === null ? "—" : `${percentReading(value)}%`;
+    case "load":
+      return loadReading(value);
+    case "memory":
+    case "disk":
+      return (
+        pairReading(panel.pair?.used ?? null, panel.pair?.total ?? null) ?? "—"
+      );
+    case "rx":
+    case "tx":
+      return rateReading(value);
+    case "conn":
+    case "process":
+      return countReading(value);
+  }
+}
+
+/**
+ * 头部读数对应的时间：内存 / 硬盘读的是 pair 的桶，其余读各自最后有效点。
+ * 当前桶是缺口时这个时间会早于「现在」，正是「最后采样」语义要说明的事。
+ */
+function readingTime(
+  panel: ResourcePanelData,
+  line: ResourcePanelLine,
+): number | null {
+  if (line.key === "memory" || line.key === "disk") {
+    // 读数是 pair，时间也必须来自 pair；pair 缺失时不拿单条线的值冒充。
+    return panel.pair?.time ?? null;
+  }
+  return line.last?.time ?? null;
+}
+
+/**
+ * 覆盖率 < 10% 的积累态：该面板不画坐标轴 / 假线，只说明采样起点与进度。
+ * 每张面板按自己的序列判断，所以 CPU 还在积累时内存 / 硬盘可以照常画。
+ */
+function Accumulating({ panel }: { panel: ResourcePanelData }) {
   const { t } = useI18n();
-  const { coverage } = data;
+  const { coverage } = panel;
   const start = formatClockTime(coverage.firstTime).slice(0, 5);
   const percent = Math.max(0, Math.min(100, coverage.ratio * 100));
 
@@ -228,9 +203,9 @@ function ResourceAccumulating({ data }: { data: ResourceTrendData }) {
       data-samples={coverage.covered}
       data-total={coverage.total}
       data-ratio={coverage.ratio}
-      className="mt-2.5 flex min-h-[88px] flex-1 flex-col justify-center rounded-lg border border-dashed border-border/70 bg-muted/20 px-3 py-3"
+      className="mt-3 flex min-h-[96px] flex-col justify-center rounded-lg border border-dashed border-border/70 bg-muted/20 px-3 py-3 sm:min-h-[132px]"
     >
-      <div className="flex min-w-0 items-baseline justify-between gap-2">
+      <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
         <span
           data-slot="resource-accumulating-title"
           className="shrink-0 text-sm font-medium text-foreground"
@@ -239,7 +214,7 @@ function ResourceAccumulating({ data }: { data: ResourceTrendData }) {
         </span>
         <span
           data-slot="resource-accumulating-detail"
-          className="tnum min-w-0 truncate text-[11px] text-muted-foreground"
+          className="tnum min-w-0 text-[11px] text-muted-foreground"
         >
           {t("publicStatus.detail.resourceAccumulatingSince", {
             start,
@@ -270,91 +245,101 @@ function ResourceAccumulating({ data }: { data: ResourceTrendData }) {
   );
 }
 
+function ResourceEmpty() {
+  const { t } = useI18n();
+  return (
+    <div
+      data-slot="resource-empty"
+      className={cn(
+        "mt-3 flex items-center justify-center rounded-md border border-dashed border-border text-xs text-muted-foreground",
+        PLOT_HEIGHT_CLASS,
+      )}
+    >
+      {t("publicStatus.detail.resourceEmpty")}
+    </div>
+  );
+}
+
 function ResourcePlot({
-  data,
-  tab,
+  panel,
+  title,
   serverName,
   uid,
 }: {
-  data: ResourceTrendData;
-  tab: ResourceTabKey;
+  panel: ResourcePanelData;
+  title: string;
   serverName: string;
   uid: string;
 }) {
   const { t } = useI18n();
-  const gradientId = `pw-resource-area-${uid}-${tab}`;
-  const total = data.total;
+  const base = `pw-resource-${uid}-${panel.key}`;
   const xOf = (index: number): number =>
-    total <= 1 ? 50 : (index / (total - 1)) * 100;
-  const segments = data.lines.reduce(
+    panel.total <= 1 ? 50 : (index / (panel.total - 1)) * 100;
+  const segments = panel.lines.reduce(
     (count, line) => count + line.geometry.segments,
     0,
   );
-  // 孤立点已经画成实心圆；端点圆只在「最后一点属于连续段」时补，避免重叠。
   const isolated = new Map(
-    data.lines.map((line) => [line.key, new Set(isolatedIndices(line.values))]),
+    panel.lines.map((line) => [
+      line.key,
+      new Set(isolatedIndices(line.values)),
+    ]),
   );
-  const tabLabel = t(TAB_LABEL_KEYS[tab]);
-
-  if (data.empty) {
-    return (
-      <div
-        data-slot="resource-empty"
-        className="mt-2.5 flex min-h-[120px] flex-1 items-center justify-center rounded-md border border-dashed border-border text-xs text-muted-foreground sm:min-h-[160px]"
-      >
-        {t("publicStatus.detail.resourceEmpty")}
-      </div>
-    );
-  }
+  const grid = panel.left.ticks.slice(1);
 
   return (
-    <>
-      <div className="mt-2.5 flex min-h-0 flex-1 gap-2">
+    <div className="mt-3 flex min-w-0 flex-col">
+      <div className="flex min-w-0 gap-2">
         <div
           data-slot="resource-yaxis"
+          data-axis="left"
+          data-axis-kind={panel.left.kind}
+          data-log={panel.left.log ? "true" : undefined}
+          data-bottom={panel.left.bottom}
           aria-hidden="true"
-          className="relative w-9 shrink-0 self-stretch text-[11px] text-muted-foreground"
+          className={cn(
+            "relative shrink-0 self-stretch text-[11px] text-muted-foreground",
+            LEFT_AXIS_WIDTH,
+          )}
         >
-          {[...data.yTicks].reverse().map((value) => (
+          {panel.left.ticks.map((tick) => (
             <span
-              key={value}
-              data-tick={value}
-              className="tnum absolute right-0 -translate-y-1/2"
-              style={{ top: `${latencyY(value, data.axisTop)}%` }}
+              key={`left-${tick.value}`}
+              data-tick={tick.value}
+              data-tick-label={tick.label}
+              className="tnum absolute right-0 -translate-y-1/2 whitespace-nowrap"
+              style={{ top: `${resourceY(tick.value, panel.left)}%` }}
             >
-              {axisText(value)}
+              {tick.label}
             </span>
           ))}
         </div>
 
         <div
           data-slot="resource-plot"
+          data-panel={panel.key}
           role="img"
           aria-label={`${t("publicStatus.detail.resourceAria", {
             name: serverName,
-          })} · ${tabLabel}`}
-          data-tab={tab}
-          data-points={data.samples}
+          })} · ${title}`}
+          data-points={panel.samples}
           data-segments={segments}
-          data-series-count={data.lines.length}
-          data-tier={data.coverage.tier}
-          data-covered={data.coverage.covered}
-          data-total={data.coverage.total}
-          data-ratio={data.coverage.ratio}
+          data-series-count={panel.lines.length}
+          data-tier={panel.coverage.tier}
           className={cn(
             "relative min-w-0 flex-1 overflow-visible border-b border-border select-none",
             PLOT_HEIGHT_CLASS,
           )}
         >
-          {/* 只画水平虚线网格：没有竖线，也不给缺口铺大面积纹理。 */}
-          {data.yTicks.slice(1).map((value) => (
+          {/* 只画水平虚线网格：4 档刻度去掉基线，正好 3 条。 */}
+          {grid.map((tick) => (
             <span
-              key={value}
+              key={`grid-${tick.value}`}
               data-slot="resource-grid"
               data-orientation="horizontal"
               aria-hidden="true"
               className="pointer-events-none absolute inset-x-0 border-t border-dashed border-border/60"
-              style={{ top: `${latencyY(value, data.axisTop)}%` }}
+              style={{ top: `${resourceY(tick.value, panel.left)}%` }}
             />
           ))}
 
@@ -365,31 +350,52 @@ function ResourcePlot({
             className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
           >
             <defs>
-              <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="var(--primary)" stopOpacity={0.12} />
-                <stop offset="100%" stopColor="var(--primary)" stopOpacity={0} />
-              </linearGradient>
+              {panel.lines.filter((line) => AREA_SERIES.has(line.key)).map((line) => {
+                const tone = toneOf(line.key);
+                return (
+                  <linearGradient
+                    key={`wash-${line.key}`}
+                    id={`${base}-${line.key}`}
+                    x1="0"
+                    y1="0"
+                    x2="0"
+                    y2="1"
+                  >
+                    <stop
+                      offset="0%"
+                      stopColor={WASH_COLOR[tone]}
+                      stopOpacity={0.24}
+                    />
+                    <stop
+                      offset="100%"
+                      stopColor={WASH_COLOR[tone]}
+                      stopOpacity={0}
+                    />
+                  </linearGradient>
+                );
+              })}
             </defs>
 
-            {data.lines.map((line) =>
+            {panel.lines.filter((line) => AREA_SERIES.has(line.key)).map((line) =>
               line.geometry.area === null ? null : (
                 <path
                   key={`area-${line.key}`}
                   data-slot="resource-area"
                   data-series={line.key}
                   d={line.geometry.area}
-                  fill={`url(#${gradientId})`}
+                  fill={`url(#${base}-${line.key})`}
                   stroke="none"
                 />
               ),
             )}
 
-            {data.lines.map((line) =>
+            {panel.lines.map((line) =>
               line.geometry.line === null ? null : (
                 <path
                   key={`line-${line.key}`}
                   data-slot="resource-line"
                   data-series={line.key}
+                  data-axis={line.side}
                   data-points={line.samples}
                   data-segments={line.geometry.segments}
                   d={line.geometry.line}
@@ -399,14 +405,16 @@ function ResourcePlot({
                   strokeLinecap="round"
                   strokeLinejoin="round"
                   vectorEffect="non-scaling-stroke"
-                  className={LINE_COLOR_CLASS[line.key]}
+                  className={LINE_CLASS[toneOf(line.key)]}
                 />
               ),
             )}
           </svg>
 
-          {data.lines.flatMap((line) =>
-            [...(isolated.get(line.key) ?? [])].map((index) => (
+          {/* 孤立点：左右都是空档，没有任何邻居可以连线，画 2px 圆点。 */}
+          {panel.lines.flatMap((line) => {
+            const axis = axisFor(panel, line);
+            return [...(isolated.get(line.key) ?? [])].map((index) => (
               <span
                 key={`isolated-${line.key}-${index}`}
                 data-slot="resource-isolated"
@@ -414,18 +422,19 @@ function ResourcePlot({
                 data-index={index}
                 aria-hidden="true"
                 className={cn(
-                  "pointer-events-none absolute size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full",
-                  DOT_COLOR_CLASS[line.key],
+                  "pointer-events-none absolute size-1 -translate-x-1/2 -translate-y-1/2 rounded-full",
+                  DOT_CLASS[toneOf(line.key)],
                 )}
                 style={{
                   left: `${xOf(index)}%`,
-                  top: `${latencyY(line.values[index] as number, data.axisTop)}%`,
+                  top: `${resourceY(line.values[index] as number, axis)}%`,
                 }}
               />
-            )),
-          )}
+            ));
+          })}
 
-          {data.lines.map((line) => {
+          {/* 端点：只在最后一点属于连续段时补，孤立点已经画过。 */}
+          {panel.lines.map((line) => {
             const last = line.last;
             if (last === null || isolated.get(line.key)?.has(last.index)) {
               return null;
@@ -438,117 +447,163 @@ function ResourcePlot({
                 data-index={last.index}
                 aria-hidden="true"
                 className={cn(
-                  "pointer-events-none absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full",
-                  DOT_COLOR_CLASS[line.key],
+                  "pointer-events-none absolute size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full",
+                  DOT_CLASS[toneOf(line.key)],
                 )}
                 style={{
                   left: `${xOf(last.index)}%`,
-                  top: `${latencyY(last.value, data.axisTop)}%`,
+                  top: `${resourceY(last.value, axisFor(panel, line))}%`,
                 }}
               />
             );
           })}
+        </div>
+
+        <div
+          data-slot="resource-yaxis"
+          data-axis="right"
+          data-axis-kind={panel.right?.kind}
+          data-log={panel.right?.log ? "true" : undefined}
+          data-bottom={panel.right?.bottom}
+          aria-hidden="true"
+          className={cn(
+            "relative shrink-0 self-stretch text-[11px] text-muted-foreground",
+            RIGHT_AXIS_WIDTH,
+          )}
+        >
+          {panel.right?.ticks.map((tick) => (
+            <span
+              key={`right-${tick.value}`}
+              data-tick={tick.value}
+              data-tick-label={tick.label}
+              className="tnum absolute left-0 -translate-y-1/2 whitespace-nowrap"
+              style={{ top: `${resourceY(tick.value, panel.right as ResourceAxis)}%` }}
+            >
+              {tick.label}
+            </span>
+          ))}
         </div>
       </div>
 
       <div
         data-slot="resource-xaxis"
         aria-hidden="true"
-        className="mt-1.5 flex justify-between pl-11 text-[11px] leading-none text-muted-foreground"
+        className="mt-1.5 flex items-center gap-2 text-[11px] leading-none text-muted-foreground"
       >
-        {data.tickIndices.map((index) => {
-          const ts = data.times[index];
-          const clock = ts === null || ts === undefined ? "—" : formatClockTime(ts);
-          return (
-            <span key={`resource-tick-${index}`} className="tnum">
-              {clock === "—" ? clock : clock.slice(0, 5)}
-            </span>
-          );
-        })}
-        <span>{t("publicStatus.detail.now")}</span>
+        <span className={cn("shrink-0", LEFT_AXIS_WIDTH)} />
+        <div className="flex min-w-0 flex-1 justify-between gap-1">
+          {panel.tickIndices.map((index) => {
+            const ts = panel.times[index];
+            const clock = formatClockTime(ts);
+            return (
+              <span
+                key={`tick-${index}`}
+                data-slot="resource-xaxis-label"
+                className="tnum whitespace-nowrap"
+              >
+                {clock === "—" ? clock : clock.slice(0, 5)}
+              </span>
+            );
+          })}
+          <span
+            data-slot="resource-xaxis-label"
+            data-now="true"
+            className="whitespace-nowrap"
+          >
+            {t("publicStatus.detail.now")}
+          </span>
+        </div>
+        <span className={cn("shrink-0", RIGHT_AXIS_WIDTH)} />
       </div>
-    </>
+    </div>
   );
 }
 
 function ResourcePanel({
-  metrics,
-  tab,
+  panel,
   serverName,
   uid,
 }: {
-  metrics: PublicMetrics24h;
-  tab: ResourceTabKey;
+  panel: ResourcePanelData;
   serverName: string;
   uid: string;
 }) {
-  const data = useMemo(
-    () => resourceTrendData(metrics, tab),
-    [metrics, tab],
-  );
+  const { t } = useI18n();
+  const title = panelTitle(panel, t);
 
   return (
-    <div
+    <Card
       data-slot="resource-panel"
-      data-tab={tab}
-      data-tier={data.coverage.tier}
-      data-covered={data.coverage.covered}
-      data-total={data.coverage.total}
-      data-ratio={data.coverage.ratio}
-      data-first-time={data.coverage.firstTime ?? undefined}
-      data-last-time={data.coverage.lastTime ?? undefined}
-      className="flex min-h-0 flex-1 flex-col"
+      data-panel={panel.key}
+      data-tier={panel.coverage.tier}
+      data-covered={panel.coverage.covered}
+      data-total={panel.coverage.total}
+      data-ratio={panel.coverage.ratio}
+      data-empty={panel.empty ? "true" : undefined}
+      className={CARD_CLASS}
     >
-      {/*
-       * 摘要 / 图例共用一条固定高度的槽位：CPU→内存→硬盘切换时摘要内容
-       * 不变，连接 tab 的图例也用同一高度占位。这样资源卡的高度不随 tab
-       * 变化，右栏行高、下方运行环境与费用卡的位置都不会跳。
-       * 全 null 空态只保留空态本身，不渲染三枚「—」摘要占位。
-       */}
-      <div
-        data-slot="resource-meta"
-        data-meta={tab === "conn" ? "legend" : "summary"}
-        data-tier={data.coverage.tier}
-        data-covered={data.coverage.covered}
-        data-total={data.coverage.total}
-        data-ratio={data.coverage.ratio}
-        className={cn(
-          "relative mt-2.5 border-t border-border pt-2.5",
-          !data.empty && "min-h-[76px]",
-        )}
-      >
-        {data.empty ? null : (
-          <>
-            {/*
-             * 连接 tab 让「三枚百分比摘要」留在原位但不可见：它只提供与
-             * CPU / 内存 / 硬盘完全一致的高度，连接图例叠放在同一块区域。
-             * 这样切 tab 时卡片高度精确不变，不是靠猜一个 min-height。
-             */}
-            <div
-              aria-hidden={tab === "conn" ? true : undefined}
-              className={tab === "conn" ? "invisible" : undefined}
-            >
-              <PercentSummary data={data} />
-            </div>
-            {tab === "conn" ? (
-              <div className="absolute inset-x-0 top-2.5">
-                <ResourceLegend data={data} />
-              </div>
-            ) : null}
-          </>
-        )}
+      <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h3
+          data-slot="resource-panel-title"
+          className="text-xs font-medium text-muted-foreground"
+        >
+          {title}
+        </h3>
+        <div
+          data-slot="resource-panel-legend"
+          className="flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 text-xs"
+        >
+          {panel.lines.map((line) => {
+            const tone = toneOf(line.key);
+            const reading = seriesReading(panel, line);
+            const at = readingTime(panel, line);
+            return (
+              <span
+                key={line.key}
+                data-slot="resource-legend-item"
+                data-series={line.key}
+                data-reading={reading}
+                data-last-value={line.last?.value ?? ""}
+                data-last-time={at ?? ""}
+                title={
+                  at === null
+                    ? undefined
+                    : t("publicStatus.detail.resourceLastAt", {
+                        time: formatClockTime(at).slice(0, 5),
+                      })
+                }
+                className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap"
+              >
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "size-1.5 shrink-0 rounded-[2px]",
+                    SWATCH_CLASS[tone],
+                  )}
+                />
+                <span className="text-muted-foreground">
+                  {t(SERIES_LABEL_KEYS[line.key])}
+                </span>
+                <b className="tnum font-medium text-foreground">{reading}</b>
+              </span>
+            );
+          })}
+        </div>
       </div>
-      {data.coverage.tier === "accumulating" && !data.empty ? (
-        <ResourceAccumulating data={data} />
+
+      {panel.empty ? (
+        <ResourceEmpty />
+      ) : panel.coverage.tier === "accumulating" ? (
+        <Accumulating panel={panel} />
       ) : (
         <ResourcePlot
-          data={data}
-          tab={tab}
+          panel={panel}
+          title={title}
           serverName={serverName}
           uid={uid}
         />
       )}
-    </div>
+    </Card>
   );
 }
 
@@ -563,14 +618,12 @@ export function ResourceTrendCard({
 }) {
   const { t } = useI18n();
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
-  const tabs = useMemo(() => resourceTabs(metrics), [metrics]);
-  const [active, setActive] = useState<ResourceTabKey>("cpu");
-  const selected = tabs.includes(active) ? active : tabs[0];
+  const panels = useMemo(() => resourcePanels(metrics), [metrics]);
 
   return (
-    <Card
+    <section
       data-slot="detail-resource-trend"
-      className={cn(CARD_CLASS, "flex flex-col self-start", className)}
+      className={cn("flex min-w-0 flex-col gap-3", className)}
     >
       <div className="flex min-w-0 items-baseline justify-between gap-2">
         <h2 className="text-xs font-medium tracking-wide text-muted-foreground">
@@ -584,42 +637,14 @@ export function ResourceTrendCard({
         </span>
       </div>
 
-      <Tabs
-        value={selected}
-        onValueChange={(value) => setActive(value as ResourceTabKey)}
-        className="mt-2.5 flex min-h-0 flex-1 flex-col gap-0"
-      >
-        <TabsList
-          aria-label={t("publicStatus.detail.resourceTabsAria")}
-          className="w-full"
-        >
-          {tabs.map((tab) => (
-            <TabsTrigger
-              key={tab}
-              value={tab}
-              data-tab={tab}
-              className="text-xs max-sm:flex-1! sm:text-sm"
-            >
-              {t(TAB_LABEL_KEYS[tab])}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-
-        {tabs.map((tab) => (
-          <TabsContent
-            key={tab}
-            value={tab}
-            className="mt-0 flex min-h-0 flex-1 flex-col"
-          >
-            <ResourcePanel
-              metrics={metrics}
-              tab={tab}
-              serverName={serverName}
-              uid={uid}
-            />
-          </TabsContent>
-        ))}
-      </Tabs>
-    </Card>
+      {panels.map((panel) => (
+        <ResourcePanel
+          key={panel.key}
+          panel={panel}
+          serverName={serverName}
+          uid={uid}
+        />
+      ))}
+    </section>
   );
 }

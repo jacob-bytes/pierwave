@@ -633,6 +633,12 @@ export interface PublicMetrics24h {
   t?: number[];
   /** 桶内 CPU 使用率均值（0–100）；单点可缺。 */
   cpu_percent?: (number | null)[];
+  /** 桶内 1 分钟负载均值；没有在线采样时为 null。旧后端不返回该字段。 */
+  load1?: (number | null)[];
+  /** 桶内在线采样平均下行速率（字节/秒）；没有采样时为 null。 */
+  rx_bps?: (number | null)[];
+  /** 桶内在线采样平均上行速率（字节/秒）；没有采样时为 null。 */
+  tx_bps?: (number | null)[];
   /** 桶内已用内存均值（字节）。 */
   mem_used?: (number | null)[];
   /** 桶内内存总量均值（字节）。 */

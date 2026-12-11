@@ -11,24 +11,20 @@
 //   公开状态页关 → 两个都禁用）与事实边界说明；
 // - 一次 PATCH 提交两个新键（JSON 布尔 true），并回显保存后的值；
 // - 后端错误 code（settings.bool_invalid）在前端按当前语言展示；
-// - 详情页：四个 Tab（CPU / 内存 / 硬盘 / 连接）的数据映射、摘要、
-//   双线图例、null 缺口断开、0 仍是有效读数、空数组空态与无假线；
-// - 覆盖率分档（1440 / 390 × 亮 / 暗）：1 / 288 积累态不画坐标轴、
-//   30 / 288 全是孤立点不连线、200 / 288 两段线 + 中间缺口、288 / 288
-//   完整曲线、287 / 288 当前桶空缺但历史有值（当前 — + 最后值时间）；
-// - 摘要三列基线对齐、面积渐变 0.12 → 0、主线 1.5px、端点实心圆、
-//   只有水平虚线网格、时间轴 4 个时刻 + 现在、1440 图表 180–220px；
-// - 切 tab 时资源卡 top / height、运行环境 / 费用 top / height 不变；footer 无大空洞；
-// - 1440 row 2：运行环境与费用两卡 items-stretch 等高，top / bottom / height 相同；
-//   390 单列两卡分处不同行，不要求跨行等高（仍无溢出、footer 贴底）；
-// - 390 Tab 条铺满卡片宽度（中英双语）；计数轴整数；连接 process-only；
-// - 全 null 空态隐藏三枚 summary 占位；
-// - 1440：延迟趋势（右栏 row 1）→ 费用与流量（右栏 row 2，宽度同延迟约 916px，
-//   58/42 两栏 + 分隔线），资源趋势整行（≈1352px）铺在两栏下方；
-// - 390：可用率 → 延迟趋势 → 运行环境 → 费用与流量 → 资源趋势（资源始终最后；
-//   运行环境在费用前是上一轮验收的原布局，本次保持不动）；
-// - metrics_24h 为 null 时整张卡不渲染，费用卡回到右栏 row 2，布局与旧版一致；
-// - 1440 / 390、亮 / 暗无横向溢出，费用卡首屏可见。
+// - 详情页：五张纵向面板（CPU 与负载 / 内存 / 硬盘 / 网络速率 / 连接与进程），
+//   每张独立 Card；双轴（CPU 左 %、负载右；连接左、进程右）、内存 / 硬盘
+//   0–total 字节轴、网络对数轴（地板 1 KB/s）；
+// - 头部读数：CPU 0.6% / 负载 0.03、419 MB / 960 MB、6.19 GB / 39.1 GB、
+//   末点 ↓ 2.3 KB/s / ↑ 3.7 KB/s、TCP 34 / 进程 116；
+// - 视觉：p-4、标题 12px muted、图高 1440=150 / 390=120、面板间距 12px、
+//   左轴 68px / 右轴 36px、五张图 x 轴逐像素对齐；
+// - 面积渐变 0.24 → 0、线 1.5px、无动画、只有 3 条水平虚线网格、y 轴 4 档、
+//   x 轴 4 个时刻 + 现在；孤立点画 2px 圆，连续点才连线；
+// - 覆盖率按各自序列判断：1 / 288 每张面板进入积累态；30 / 288 全是孤立点；
+//   1 小时缺口让每条线断成两段；当前桶缺口时头部回退到最后有效采样并标时间；
+// - 连接 / 进程开关关闭（数组缺失）时只渲染 4 张面板；
+// - 空数组 / 全 null 面板空态、不画假线；metrics_24h 为 null 时整块不渲染；
+// - 1440 / 390、亮 / 暗、中英文无横向溢出，无控制台错误。
 //
 // 截图落在 `web/screenshots/public-status-metrics/`，断言报告在 report.json。
 import assert from "node:assert/strict";
@@ -115,49 +111,86 @@ const COUNT = 288;
 const START = Math.floor(NOW / STEP) * STEP - (COUNT - 1) * STEP;
 const TIMES = Array.from({ length: COUNT }, (_, index) => START + index * STEP);
 const GIB = 1024 ** 3;
+const MIB = 1024 ** 2;
 
 const CPU_GAPS = new Set([40, 41, 42, 43, 44, 120, 121, 200, 201, 202, 203]);
+const LOAD_GAPS = new Set([40, 41, 120, 200, 201]);
 const MEM_GAPS = new Set([55, 56, 57]);
 const DISK_GAPS = new Set([80, 81, 82, 83, 84, 180]);
+const NET_GAPS = new Set([60, 61, 62, 63, 64, 180]);
 const CONN_GAPS = new Set([30, 31, 32, 90, 91, 220]);
 const PROCESS_GAPS = new Set([30, 31, 32, 120, 220]);
 
+/* 最后一个桶刻意对齐需求里的读数：CPU 0.6%、负载 0.03、内存 419/960 MB、
+   硬盘 6.19/39.1 GB、下行 2.3 KB/s、上行 3.7 KB/s、TCP 34、进程 116。 */
 function cpuValue(index) {
   if (CPU_GAPS.has(index)) return null;
-  if (index === COUNT - 1) return 0;
-  return 22 + Math.round(12 * Math.sin(index / 11) + 8 * Math.cos(index / 7));
+  if (index === COUNT - 1) return 0.6;
+  return Math.max(
+    0,
+    Math.round(
+      (0.3 + 4.2 * Math.abs(Math.sin(index / 9)) + 1.4 * Math.cos(index / 5)) * 10,
+    ) / 10,
+  );
+}
+
+function loadValue(index) {
+  if (LOAD_GAPS.has(index)) return null;
+  if (index === COUNT - 1) return 0.03;
+  return Math.max(
+    0,
+    Math.round((0.25 + 0.9 * Math.abs(Math.sin(index / 11))) * 100) / 100,
+  );
 }
 
 function memUsed(index) {
   if (MEM_GAPS.has(index)) return null;
-  if (index === COUNT - 1) return Math.round(4.1 * GIB);
-  return Math.round(2.4 * GIB + 0.55 * GIB * Math.sin(index / 9));
+  if (index === COUNT - 1) return Math.round(419 * MIB);
+  return Math.round((300 + 380 * (0.5 + 0.5 * Math.sin(index / 9))) * MIB);
 }
 
 function memTotal(index) {
-  return index === 150 ? null : 8 * GIB;
+  return index === 150 ? null : 960 * MIB;
 }
 
 function diskUsed(index) {
   if (DISK_GAPS.has(index)) return null;
-  if (index === COUNT - 1) return 52 * GIB;
-  return Math.round(38 * GIB + 6 * GIB * Math.sin(index / 13));
+  if (index === COUNT - 1) return Math.round(6.19 * GIB);
+  return Math.round((5.2 + 2.8 * (0.5 + 0.5 * Math.sin(index / 13))) * GIB);
 }
 
 function diskTotal() {
-  return 120 * GIB;
+  return Math.round(39.1 * GIB);
+}
+
+/** 对数速率：平滑跨 2 KB/s–512 KB/s，每 97 个桶来一次突发。 */
+function rxValue(index) {
+  if (NET_GAPS.has(index)) return null;
+  if (index === COUNT - 1) return Math.round(2.3 * 1024);
+  const boost = index % 97 === 0 ? 1.6 : 0;
+  return Math.round(
+    1024 * 2 ** (1.6 + 2.4 * Math.sin(index / 17) + 1.2 * Math.cos(index / 41) + boost),
+  );
+}
+
+function txValue(index) {
+  if (NET_GAPS.has(index)) return null;
+  if (index === COUNT - 1) return Math.round(3.7 * 1024);
+  return Math.round(
+    1024 * 2 ** (0.4 + 2.1 * Math.sin(index / 23 + 1.1) + 0.8 * Math.cos(index / 53)),
+  );
 }
 
 function connValue(index) {
-  if (index === COUNT - 1) return 0;
+  if (index === COUNT - 1) return 34;
   if (CONN_GAPS.has(index)) return null;
-  return 110 + Math.round(18 * Math.sin(index / 6));
+  return 30 + Math.round(24 * Math.abs(Math.sin(index / 6)));
 }
 
 function processValue(index) {
-  if (index === COUNT - 1) return 184;
+  if (index === COUNT - 1) return 116;
   if (PROCESS_GAPS.has(index)) return null;
-  return 168 + Math.round(15 * Math.cos(index / 8));
+  return 100 + Math.round(30 * Math.abs(Math.cos(index / 8)));
 }
 
 function arrayOf(fn) {
@@ -169,6 +202,9 @@ const DATA_METRICS = {
   start: START,
   t: TIMES,
   cpu_percent: arrayOf(cpuValue),
+  load1: arrayOf(loadValue),
+  rx_bps: arrayOf(rxValue),
+  tx_bps: arrayOf(txValue),
   mem_used: arrayOf(memUsed),
   mem_total: arrayOf(memTotal),
   disk_used: arrayOf(diskUsed),
@@ -177,11 +213,15 @@ const DATA_METRICS = {
   process_count: arrayOf(processValue),
 };
 
+/** 内存全空、没有连接 / 进程：内存面板空态，第五张面板不出现。 */
 const PARTIAL_METRICS = {
   step_secs: STEP,
   start: START,
   t: TIMES,
   cpu_percent: arrayOf(cpuValue),
+  load1: arrayOf(loadValue),
+  rx_bps: arrayOf(rxValue),
+  tx_bps: arrayOf(txValue),
   mem_used: TIMES.map(() => null),
   mem_total: TIMES.map(() => null),
   disk_used: arrayOf(diskUsed),
@@ -193,31 +233,39 @@ const EMPTY_METRICS = {
   start: START,
   t: TIMES,
   cpu_percent: [],
+  load1: [],
+  rx_bps: [],
+  tx_bps: [],
   mem_used: [],
   mem_total: [],
   disk_used: [],
   disk_total: [],
 };
 
-/** 连接全 null、进程有数据：主序列缺口不能把整个连接 tab 判成空态。 */
+/** 连接全 null、进程有数据：连接线不画，但进程线仍在同一张双轴面板里。 */
 const PROCESS_ONLY_METRICS = {
   ...DATA_METRICS,
   conn_count: TIMES.map(() => null),
-  process_count: arrayOf((index) => 120 + (index % 9)),
+  process_count: arrayOf((index) => 100 + (index % 9)),
 };
 
-/** 连接 / 进程只有个位数：计数轴仍必须是整数刻度（不能 2.5 / 1.3）。 */
+/** 连接 / 进程只有个位数：计数轴仍必须是整数刻度。 */
 const LOW_COUNT_METRICS = {
   ...DATA_METRICS,
   conn_count: TIMES.map((_, index) => (index % 3) + 1),
   process_count: TIMES.map((_, index) => (index % 2) + 1),
 };
 
+/** 公开开关关闭：后端整个键缺失，公开页不渲染第五张空面板。 */
+const NO_CONN_METRICS = (({ conn_count, process_count, ...rest }) => rest)(
+  DATA_METRICS,
+);
+
 /**
  * 覆盖率感知场景：同一个 288 桶窗口，只有 `validIndices` 里的桶有读数。
  *
- * CPU / 内存 / 硬盘 / 连接 / 进程都按同一组下标取数，切 Tab 后分档一致，
- * 便于验收卡片高度与布局，而不是让某个 Tab 意外落到另一档。
+ * CPU / 负载 / 内存 / 硬盘 / 网络 / 连接 / 进程都按同一组下标取数，
+ * 每张面板的覆盖档一致，便于验收布局。
  */
 function coverageFixture(validIndices) {
   const valid = new Set(validIndices);
@@ -227,14 +275,15 @@ function coverageFixture(validIndices) {
     start: START,
     t: TIMES,
     cpu_percent: TIMES.map((_, index) => maybe(index, (i) => 22 + (i % 7))),
-    mem_used: TIMES.map((_, index) =>
-      maybe(index, () => Math.round(4.1 * GIB)),
-    ),
-    mem_total: TIMES.map(() => 8 * GIB),
-    disk_used: TIMES.map((_, index) => maybe(index, () => 52 * GIB)),
-    disk_total: TIMES.map(() => 120 * GIB),
-    conn_count: TIMES.map((_, index) => maybe(index, (i) => 110 + (i % 11))),
-    process_count: TIMES.map((_, index) => maybe(index, (i) => 170 + (i % 13))),
+    load1: TIMES.map((_, index) => maybe(index, (i) => 0.3 + (i % 5) * 0.1)),
+    rx_bps: TIMES.map((_, index) => maybe(index, (i) => 2_000 + (i % 7) * 900)),
+    tx_bps: TIMES.map((_, index) => maybe(index, (i) => 900 + (i % 5) * 300)),
+    mem_used: TIMES.map((_, index) => maybe(index, () => Math.round(419 * MIB))),
+    mem_total: TIMES.map(() => 960 * MIB),
+    disk_used: TIMES.map((_, index) => maybe(index, () => Math.round(6.19 * GIB))),
+    disk_total: TIMES.map(() => Math.round(39.1 * GIB)),
+    conn_count: TIMES.map((_, index) => maybe(index, (i) => 30 + (i % 11))),
+    process_count: TIMES.map((_, index) => maybe(index, (i) => 100 + (i % 13))),
   };
 }
 
@@ -252,14 +301,21 @@ const SPARSE_200_METRICS = coverageFixture([
   ...Array.from({ length: 100 }, (_, index) => 188 + index),
 ]);
 
-/** 288 / 288：完整曲线。 */
+/** 288 / 288：完整曲线（仍有离散缺口，用来验收断线）。 */
 const FULL_288_METRICS = coverageFixture(
   Array.from({ length: COUNT }, (_, index) => index),
 );
 
-/** 287 / 288：历史几乎完整，但最后一个桶空缺 → 当前为 —，最后值 23:50。 */
+/** 287 / 288：历史几乎完整，但最后一个桶空缺 → 头部读最后有效采样。 */
 const CURRENT_EMPTY_METRICS = coverageFixture(
   Array.from({ length: COUNT - 1 }, (_, index) => index),
+);
+
+/** 连续 12 个桶（1 小时）完全没有采样：每张面板都应断成两段。 */
+const HOUR_GAP_METRICS = coverageFixture(
+  Array.from({ length: COUNT }, (_, index) => index).filter(
+    (index) => index < 96 || index >= 108,
+  ),
 );
 
 const SCENARIOS = {
@@ -268,11 +324,13 @@ const SCENARIOS = {
   empty: EMPTY_METRICS,
   processOnly: PROCESS_ONLY_METRICS,
   lowCount: LOW_COUNT_METRICS,
+  noConn: NO_CONN_METRICS,
   accumulating: ACCUMULATING_METRICS,
   sparse30: SPARSE_30_METRICS,
   sparse200: SPARSE_200_METRICS,
   full: FULL_288_METRICS,
   currentEmpty: CURRENT_EMPTY_METRICS,
+  hourGap: HOUR_GAP_METRICS,
   none: null,
 };
 
@@ -371,62 +429,6 @@ function baseSettings(overrides = {}) {
   };
 }
 
-/* ------------------------------------------------------------------ */
-/* 独立统计（不拿被测 lib 的结果当预期）                                */
-/* ------------------------------------------------------------------ */
-
-function validValues(values) {
-  return values.filter((value) => typeof value === "number" && Number.isFinite(value));
-}
-
-function expectedStats(values) {
-  const valid = validValues(values);
-  return {
-    samples: valid.length,
-    current: values.length > 0 ? (values[values.length - 1] ?? null) : null,
-    average: valid.length > 0 ? valid.reduce((a, b) => a + b, 0) / valid.length : null,
-    peak: valid.length > 0 ? Math.max(...valid) : null,
-  };
-}
-
-function expectedSegments(values) {
-  let segments = 0;
-  let index = 0;
-  while (index < values.length) {
-    if (values[index] === null) {
-      index += 1;
-      continue;
-    }
-    let end = index;
-    while (end < values.length && values[end] !== null) end += 1;
-    if (end - index >= 2) segments += 1;
-    index = end;
-  }
-  return segments;
-}
-
-/** 最后一个有效读数（含下标与桶时间）；全 null 返回 null。 */
-function lastValidOf(values) {
-  for (let index = values.length - 1; index >= 0; index -= 1) {
-    if (typeof values[index] === "number" && Number.isFinite(values[index])) {
-      return { value: values[index], index, time: TIMES[index] ?? null };
-    }
-  }
-  return null;
-}
-
-/** 孤立点：左右都不是有效读数。 */
-function isolatedCountOf(values) {
-  let count = 0;
-  for (let index = 0; index < values.length; index += 1) {
-    if (values[index] === null) continue;
-    const before = index === 0 ? null : values[index - 1];
-    const after = index === values.length - 1 ? null : values[index + 1];
-    if (before === null && after === null) count += 1;
-  }
-  return count;
-}
-
 /** 与 `formatClockTime` 相同的 UTC+8 时钟标签（独立计算，不 import 被测代码）。 */
 function utc8Clock(ts) {
   const date = new Date((ts + 8 * 3_600) * 1_000);
@@ -434,56 +436,6 @@ function utc8Clock(ts) {
     date.getUTCMinutes(),
   ).padStart(2, "0")}`;
 }
-
-function coverageOf(values) {
-  const valid = values.filter(
-    (value) => typeof value === "number" && Number.isFinite(value),
-  );
-  return {
-    covered: valid.length,
-    total: values.length,
-    ratio: values.length > 0 ? valid.length / values.length : 0,
-  };
-}
-
-function pairPercent(used, total) {
-  if (used === null || total === null || total <= 0) return null;
-  return Math.min(100, (used / total) * 100);
-}
-
-function expectedPercentSeries(used, total) {
-  return used.map((value, index) => pairPercent(value, total[index]));
-}
-
-const EXPECTED = {
-  cpu: expectedStats(DATA_METRICS.cpu_percent),
-  cpuSegments: expectedSegments(DATA_METRICS.cpu_percent),
-  memory: expectedStats(
-    expectedPercentSeries(DATA_METRICS.mem_used, DATA_METRICS.mem_total),
-  ),
-  memorySegments: expectedSegments(
-    expectedPercentSeries(DATA_METRICS.mem_used, DATA_METRICS.mem_total),
-  ),
-  disk: expectedStats(
-    expectedPercentSeries(DATA_METRICS.disk_used, DATA_METRICS.disk_total),
-  ),
-  diskSegments: expectedSegments(
-    expectedPercentSeries(DATA_METRICS.disk_used, DATA_METRICS.disk_total),
-  ),
-  conn: expectedStats(DATA_METRICS.conn_count),
-  process: expectedStats(DATA_METRICS.process_count),
-  connSegments: expectedSegments(DATA_METRICS.conn_count),
-  processSegments: expectedSegments(DATA_METRICS.process_count),
-  lastCpu: DATA_METRICS.cpu_percent[DATA_METRICS.cpu_percent.length - 1],
-  lastMemory: pairPercent(
-    DATA_METRICS.mem_used[DATA_METRICS.mem_used.length - 1],
-    DATA_METRICS.mem_total[DATA_METRICS.mem_total.length - 1],
-  ),
-  lastDisk: pairPercent(
-    DATA_METRICS.disk_used[DATA_METRICS.disk_used.length - 1],
-    DATA_METRICS.disk_total[DATA_METRICS.disk_total.length - 1],
-  ),
-};
 
 /* ------------------------------------------------------------------ */
 /* 静态服务器 / API mock                                               */
@@ -691,6 +643,35 @@ async function shotElement(locator, name) {
   report.shots.push({ name, file, fullPage: false });
 }
 
+
+/**
+ * 长区块截图：先回到页首，再按整页坐标裁出区块。
+ * 直接对 locator 截图时，390 的 sticky 页头会压在资源趋势上；整页 + clip
+ * 既避开页头，也保证五张面板无论多高都完整入镜。
+ */
+async function shotSection(locator, name) {
+  const file = `${name}.png`;
+  const page = locator.page();
+  const scrollY = await page.evaluate(() => window.scrollY);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(80);
+  const box = await locator.boundingBox();
+  if (!box) throw new Error(`${name}: 区块没有布局尺寸`);
+  await page.screenshot({
+    path: resolve(OUT, file),
+    animations: "disabled",
+    fullPage: true,
+    clip: {
+      x: Math.max(0, box.x),
+      y: Math.max(0, box.y),
+      width: Math.min(box.width, 100000),
+      height: Math.min(box.height, 100000),
+    },
+  });
+  await page.evaluate((y) => window.scrollTo(0, y), scrollY);
+  report.shots.push({ name, file, fullPage: false });
+}
+
 async function openPage({ path, width, height, theme, routeHandler, locale = "zh-CN" }) {
   const context = await browser.newContext({
     viewport: { width, height },
@@ -718,31 +699,6 @@ async function openPage({ path, width, height, theme, routeHandler, locale = "zh
   await page.goto(`${BASE}${path}`, { waitUntil: "domcontentloaded" });
   await page.evaluate(() => document.fonts.ready);
   return { context, page, consoleErrors };
-}
-
-function rectOf(selector) {
-  return `(() => {
-    const element = document.querySelector(${JSON.stringify(selector)});
-    if (!element) return null;
-    const box = element.getBoundingClientRect();
-    return {
-      left: Number(box.left.toFixed(2)),
-      right: Number(box.right.toFixed(2)),
-      top: Number(box.top.toFixed(2)),
-      bottom: Number(box.bottom.toFixed(2)),
-      width: Number(box.width.toFixed(2)),
-      height: Number(box.height.toFixed(2)),
-    };
-  })()`;
-}
-
-async function pageLayout(page) {
-  return page.evaluate(() => ({
-    scrollWidth: document.documentElement.scrollWidth,
-    clientWidth: document.documentElement.clientWidth,
-    innerWidth: window.innerWidth,
-    bodyScrollWidth: document.body.scrollWidth,
-  }));
 }
 
 function overflowOk(layout, width) {
@@ -1058,7 +1014,7 @@ for (const run of SETTINGS_RUNS) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 详情页：资源趋势                                                    */
+/* 详情页：五张纵向资源面板                                            */
 /* ------------------------------------------------------------------ */
 
 async function openDetail({ scenario, width, height, theme, locale = "zh-CN" }) {
@@ -1087,848 +1043,363 @@ async function openDetail({ scenario, width, height, theme, locale = "zh-CN" }) 
 
 async function measureDetail(page) {
   return page.evaluate(() => {
-    const rect = (selector) => {
-      const element = document.querySelector(selector);
+    const num = (value) => Number(Number(value).toFixed(2));
+    const rect = (element) => {
       if (!element) return null;
       const box = element.getBoundingClientRect();
       return {
-        left: Number(box.left.toFixed(2)),
-        right: Number(box.right.toFixed(2)),
-        top: Number(box.top.toFixed(2)),
-        bottom: Number(box.bottom.toFixed(2)),
-        width: Number(box.width.toFixed(2)),
-        height: Number(box.height.toFixed(2)),
+        left: num(box.left),
+        right: num(box.right),
+        top: num(box.top),
+        bottom: num(box.bottom),
+        width: num(box.width),
+        height: num(box.height),
       };
     };
     const card = document.querySelector('[data-slot="detail-resource-trend"]');
-    const tabs = [
-      ...(card?.querySelectorAll('[data-slot="tabs-trigger"][data-tab]') ?? []),
-    ].map((tab) => ({
-      key: tab.getAttribute("data-tab"),
-      label: tab.textContent?.trim() ?? "",
-      active: tab.getAttribute("data-state") === "active",
-    }));
-    const panel = card?.querySelector('[data-slot="resource-panel"]');
-    const plot = panel?.querySelector('[data-slot="resource-plot"]');
-    const stats = {};
-    const summaryAlign = [];
-    for (const stat of panel?.querySelectorAll('[data-slot="resource-stat"]') ?? []) {
-      const key = stat.getAttribute("data-stat");
-      const value = stat.querySelector('[data-slot="resource-stat-value"]');
-      const subline = stat.querySelector('[data-slot="resource-stat-subline"]');
-      const label = stat.querySelector('[data-slot="resource-stat-label"]');
-      stats[key] = {
-        text: value?.textContent?.trim() ?? null,
-        value: value?.getAttribute("data-value") ?? null,
-        empty: value?.getAttribute("data-empty") ?? null,
-        subline: subline?.textContent?.trim() ?? null,
-        pair: subline?.textContent?.trim() ?? null,
-      };
-      const alignOf = (element) => {
-        if (!element) return null;
-        const box = element.getBoundingClientRect();
+    const panels = [
+      ...(card?.querySelectorAll('[data-slot="resource-panel"]') ?? []),
+    ].map((panel) => {
+      const plot = panel.querySelector('[data-slot="resource-plot"]');
+      const readAxis = (side) => {
+        const axis = panel.querySelector(
+          `[data-slot="resource-yaxis"][data-axis="${side}"]`,
+        );
+        if (!axis) return null;
         return {
-          top: Number(box.top.toFixed(2)),
-          height: Number(box.height.toFixed(2)),
+          width: num(axis.getBoundingClientRect().width),
+          kind: axis.getAttribute("data-axis-kind"),
+          log: axis.getAttribute("data-log") === "true",
+          bottom: axis.getAttribute("data-bottom"),
+          ticks: [...axis.querySelectorAll("[data-tick]")].map((tick) => ({
+            value: Number(tick.getAttribute("data-tick")),
+            label: tick.getAttribute("data-tick-label"),
+          })),
         };
       };
-      summaryAlign.push({
-        stat: key,
-        label: alignOf(label),
-        value: alignOf(value),
-        subline: alignOf(subline),
+      const legend = [
+        ...panel.querySelectorAll('[data-slot="resource-legend-item"]'),
+      ].map((item) => ({
+        series: item.getAttribute("data-series"),
+        reading: item.getAttribute("data-reading"),
+        lastValue: item.getAttribute("data-last-value"),
+        lastTime: item.getAttribute("data-last-time"),
+        title: item.getAttribute("title"),
+      }));
+      const lines = [
+        ...(plot?.querySelectorAll('[data-slot="resource-line"]') ?? []),
+      ].map((line) => {
+        const d = line.getAttribute("d") ?? "";
+        return {
+          series: line.getAttribute("data-series"),
+          axis: line.getAttribute("data-axis"),
+          points: Number(line.getAttribute("data-points")),
+          segments: Number(line.getAttribute("data-segments")),
+          strokeWidth: line.getAttribute("stroke-width"),
+          moves: (d.match(/M/g) ?? []).length,
+        };
       });
-    }
-    const lines = [
-      ...(plot?.querySelectorAll('[data-slot="resource-line"]') ?? []),
-    ].map((line) => {
-      const d = line.getAttribute("d") ?? "";
+      const grid = [
+        ...(plot?.querySelectorAll('[data-slot="resource-grid"]') ?? []),
+      ].map((element) => ({
+        orientation: element.getAttribute("data-orientation"),
+        borderTopStyle: getComputedStyle(element).borderTopStyle,
+      }));
+      const gradients = plot
+        ? [...plot.querySelectorAll("linearGradient")].map((gradient) =>
+            [...gradient.querySelectorAll("stop")].map((stop) =>
+              stop.getAttribute("stop-opacity"),
+            ),
+          )
+        : [];
+      const gradientColors = plot
+        ? [...plot.querySelectorAll("linearGradient stop")].map((stop) =>
+            stop.getAttribute("stop-color"),
+          )
+        : [];
+      const isolated = [
+        ...(plot?.querySelectorAll('[data-slot="resource-isolated"]') ?? []),
+      ].map((dot) => ({
+        series: dot.getAttribute("data-series"),
+        index: Number(dot.getAttribute("data-index")),
+      }));
+      const endDots = [
+        ...(plot?.querySelectorAll('[data-slot="resource-end-dot"]') ?? []),
+      ].map((dot) => ({
+        series: dot.getAttribute("data-series"),
+        index: Number(dot.getAttribute("data-index")),
+      }));
+      const accumulatingEl = panel.querySelector(
+        '[data-slot="resource-accumulating"]',
+      );
+      const track = accumulatingEl?.querySelector(
+        '[data-slot="resource-accumulating-track"]',
+      );
+      const bar = accumulatingEl?.querySelector(
+        '[data-slot="resource-accumulating-bar"]',
+      );
+      const trackBox = track?.getBoundingClientRect() ?? null;
+      const barBox = bar?.getBoundingClientRect() ?? null;
       return {
-        series: line.getAttribute("data-series"),
-        points: line.getAttribute("data-points"),
-        segments: line.getAttribute("data-segments"),
-        strokeWidth: line.getAttribute("stroke-width"),
-        moves: (d.match(/M/g) ?? []).length,
-        d,
+        key: panel.getAttribute("data-panel"),
+        title:
+          panel
+            .querySelector('[data-slot="resource-panel-title"]')
+            ?.textContent?.trim() ?? null,
+        tier: panel.getAttribute("data-tier"),
+        covered: Number(panel.getAttribute("data-covered")),
+        total: Number(panel.getAttribute("data-total")),
+        ratio: Number(panel.getAttribute("data-ratio")),
+        empty: panel.getAttribute("data-empty") === "true",
+        rect: rect(panel),
+        legend,
+        leftAxis: readAxis("left"),
+        rightAxis: readAxis("right"),
+        xLabels: [
+          ...panel.querySelectorAll('[data-slot="resource-xaxis-label"]'),
+        ].map((element) => ({
+          text: element.textContent?.trim() ?? "",
+          now: element.getAttribute("data-now") === "true",
+        })),
+        plot: plot
+          ? {
+              rect: rect(plot),
+              points: Number(plot.getAttribute("data-points")),
+              segments: Number(plot.getAttribute("data-segments")),
+              seriesCount: Number(plot.getAttribute("data-series-count")),
+              grid,
+              verticalGridCount: plot.querySelectorAll(
+                '[data-slot="resource-grid"][data-orientation="vertical"]',
+              ).length,
+              gridCount: grid.length,
+              gradients,
+              gradientColors,
+              lines,
+              isolated,
+              endDots,
+              areas: plot.querySelectorAll('[data-slot="resource-area"]').length,
+            }
+          : null,
+        emptyText:
+          panel
+            .querySelector('[data-slot="resource-empty"]')
+            ?.textContent?.trim() ?? null,
+        accumulating: accumulatingEl
+          ? {
+              title:
+                accumulatingEl
+                  .querySelector('[data-slot="resource-accumulating-title"]')
+                  ?.textContent?.trim() ?? null,
+              detail:
+                accumulatingEl
+                  .querySelector('[data-slot="resource-accumulating-detail"]')
+                  ?.textContent?.trim() ?? null,
+              samples: accumulatingEl.getAttribute("data-samples"),
+              total: accumulatingEl.getAttribute("data-total"),
+              ariaNow: track?.getAttribute("aria-valuenow") ?? null,
+              ariaMax: track?.getAttribute("aria-valuemax") ?? null,
+              barPercent:
+                trackBox && barBox && trackBox.width > 0
+                  ? Number(((barBox.width / trackBox.width) * 100).toFixed(3))
+                  : null,
+            }
+          : null,
       };
     });
-    const accumulating = panel?.querySelector('[data-slot="resource-accumulating"]');
-    const accumulatingTrack = accumulating?.querySelector(
-      '[data-slot="resource-accumulating-track"]',
-    );
-    const accumulatingBar = accumulating?.querySelector(
-      '[data-slot="resource-accumulating-bar"]',
-    );
-    const trackBox = accumulatingTrack?.getBoundingClientRect() ?? null;
-    const barBox = accumulatingBar?.getBoundingClientRect() ?? null;
-    const plotRect = rect('[data-slot="resource-plot"]');
-    const gradient = plot?.querySelector("linearGradient");
-    const grid = [
-      ...(plot?.querySelectorAll('[data-slot="resource-grid"]') ?? []),
-    ].map((element) => ({
-      orientation: element.getAttribute("data-orientation"),
-      borderTopStyle: getComputedStyle(element).borderTopStyle,
-    }));
-    const legend = [
-      ...(card?.querySelectorAll('[data-slot="resource-legend-item"]') ?? []),
-    ].map((item) => ({
-      series: item.getAttribute("data-series"),
-      text: item.textContent?.trim() ?? "",
-      value:
-        item.querySelector('[data-slot="resource-legend-value"]')?.textContent?.trim() ??
-        null,
-    }));
-    const xAxis = card?.querySelector('[data-slot="resource-xaxis"]');
-    const xLabels = [...(xAxis?.children ?? [])].map((child) =>
-      child.textContent?.trim(),
-    );
-    const tabList = card?.querySelector('[data-slot="tabs-list"]');
-    const tabWidths = [
-      ...(tabList?.querySelectorAll('[data-slot="tabs-trigger"]') ?? []),
-    ].map((tab) => Number(tab.getBoundingClientRect().width.toFixed(2)));
-    const billingTraffic = document.querySelector(
-      '[data-slot="detail-billing"] [data-slot="detail-traffic"]',
-    );
-    const billingTrafficStyle = billingTraffic
-      ? getComputedStyle(billingTraffic)
-      : null;
+
     return {
       present: card !== null,
       title: card?.querySelector("h2")?.textContent?.trim() ?? null,
-      range: card?.querySelector('[data-slot="resource-range"]')?.textContent?.trim() ?? null,
-      tabs,
-      activeTab: panel?.getAttribute("data-tab") ?? null,
-      stats,
-      summaryAlign,
-      coverage: panel
-        ? {
-            tier: panel.getAttribute("data-tier"),
-            covered: Number(panel.getAttribute("data-covered")),
-            total: Number(panel.getAttribute("data-total")),
-            ratio: Number(panel.getAttribute("data-ratio")),
-            firstTime:
-              panel.getAttribute("data-first-time") === null
-                ? null
-                : Number(panel.getAttribute("data-first-time")),
-            lastTime:
-              panel.getAttribute("data-last-time") === null
-                ? null
-                : Number(panel.getAttribute("data-last-time")),
-          }
-        : null,
-      accumulating: accumulating
-        ? {
-            present: true,
-            title:
-              accumulating
-                .querySelector('[data-slot="resource-accumulating-title"]')
-                ?.textContent?.trim() ?? null,
-            detail:
-              accumulating
-                .querySelector('[data-slot="resource-accumulating-detail"]')
-                ?.textContent?.trim() ?? null,
-            samples: accumulating.getAttribute("data-samples"),
-            total: accumulating.getAttribute("data-total"),
-            ariaNow: accumulatingTrack?.getAttribute("aria-valuenow") ?? null,
-            ariaMax: accumulatingTrack?.getAttribute("aria-valuemax") ?? null,
-            ariaLabel:
-              accumulatingTrack?.getAttribute("aria-label") ?? null,
-            trackWidth: trackBox
-              ? Number(trackBox.width.toFixed(2))
-              : null,
-            barWidth: barBox ? Number(barBox.width.toFixed(2)) : null,
-            barPercent:
-              trackBox && barBox && trackBox.width > 0
-                ? Number(((barBox.width / trackBox.width) * 100).toFixed(3))
-                : null,
-          }
-        : null,
-      plot: plot
-        ? {
-            present: true,
-            tab: plot.getAttribute("data-tab"),
-            points: plot.getAttribute("data-points"),
-            segments: plot.getAttribute("data-segments"),
-            seriesCount: plot.getAttribute("data-series-count"),
-            tier: plot.getAttribute("data-tier"),
-            rect: plotRect,
-            grid,
-            gridCount: grid.length,
-            verticalGridCount:
-              plot.querySelectorAll(
-                '[data-slot="resource-grid"][data-orientation="vertical"]',
-              ).length,
-            areaStops: gradient
-              ? [...gradient.querySelectorAll("stop")].map((stop) =>
-                  stop.getAttribute("stop-opacity"),
-                )
-              : [],
-            endDots: [
-              ...(plot.querySelectorAll('[data-slot="resource-end-dot"]') ?? []),
-            ].map((dot) => ({
-              series: dot.getAttribute("data-series"),
-              index: Number(dot.getAttribute("data-index")),
-              backgroundColor: getComputedStyle(dot).backgroundColor,
-            })),
-            isolatedIndices: [
-              ...(plot.querySelectorAll('[data-slot="resource-isolated"]') ?? []),
-            ].map((dot) => Number(dot.getAttribute("data-index"))),
-          }
-        : null,
-      lines,
-      areas: plot?.querySelectorAll('[data-slot="resource-area"]').length ?? 0,
-      isolated: plot?.querySelectorAll('[data-slot="resource-isolated"]').length ?? 0,
-      empty: card?.querySelector('[data-slot="resource-empty"]')?.textContent?.trim() ?? null,
-      legend,
-      yTicks: [...(card?.querySelectorAll('[data-slot="resource-yaxis"] [data-tick]') ?? [])].map(
-        (tick) => tick.getAttribute("data-tick"),
-      ),
-      xLabels,
-      summaryCount:
-        card?.querySelectorAll('[data-slot="resource-stat"]').length ?? 0,
-      resourceSummary: rect('[data-slot="resource-summary"]'),
-      meta: card?.querySelector('[data-slot="resource-meta"]') !== null,
-      billingSections: {
-        primary: rect('[data-slot="billing-primary"]'),
-        traffic: rect('[data-slot="detail-traffic"]'),
-        divider: billingTrafficStyle
-          ? {
-              borderLeftWidth: billingTrafficStyle.borderLeftWidth,
-              borderTopWidth: billingTrafficStyle.borderTopWidth,
-              gap: Number(
-                (
-                  (billingTraffic?.getBoundingClientRect().left ?? 0) -
-                  (document
-                    .querySelector('[data-slot="billing-primary"]')
-                    ?.getBoundingClientRect().right ?? 0)
-                ).toFixed(2),
-              ),
-            }
-          : null,
+      range:
+        card?.querySelector('[data-slot="resource-range"]')?.textContent?.trim() ??
+        null,
+      panels,
+      cards: {
+        overview: rect(document.querySelector('[data-slot="detail-overview"]')),
+        latency: rect(document.querySelector('[data-slot="detail-latency-trend"]')),
+        resource: rect(card),
+        runtime: rect(document.querySelector('[data-slot="detail-runtime"]')),
+        billing: rect(document.querySelector('[data-slot="detail-billing"]')),
       },
-      tabBar: tabList
-        ? {
-            width: Number(tabList.getBoundingClientRect().width.toFixed(2)),
-            clientWidth: tabList.clientWidth,
-            scrollWidth: tabList.scrollWidth,
-            tabWidths,
-            tabTotal: Number(
-              tabWidths.reduce((sum, width) => sum + width, 0).toFixed(2),
-            ),
-          }
-        : null,
-      runtimeFooter: rect('[data-slot="runtime-foot"]'),
       layout: {
         scrollWidth: document.documentElement.scrollWidth,
         clientWidth: document.documentElement.clientWidth,
         innerWidth: window.innerWidth,
         bodyScrollWidth: document.body.scrollWidth,
       },
-      cards: {
-        overview: rect('[data-slot="detail-overview"]'),
-        latency: rect('[data-slot="detail-latency-trend"]'),
-        resource: rect('[data-slot="detail-resource-trend"]'),
-        runtime: rect('[data-slot="detail-runtime"]'),
-        billing: rect('[data-slot="detail-billing"]'),
-      },
     };
   });
 }
 
-async function selectTab(page, tab) {
-  await page.click(`[data-slot="tabs-trigger"][data-tab="${tab}"]`);
-  await page.waitForFunction(
-    (key) =>
-      document
-        .querySelector('[data-slot="resource-panel"]')
-        ?.getAttribute("data-tab") === key,
-    tab,
-    { timeout: 10_000 },
-  );
-  await page.waitForTimeout(140);
-}
-
-function assertPercentTab(run, tab, data, expected, segments) {
-  check(
-    `${run}: ${tab} Tab 激活且只有一条主折线`,
-    data.activeTab === tab &&
-      data.plot?.tab === tab &&
-      data.plot?.seriesCount === "1" &&
-      data.lines.length === 1,
-    JSON.stringify({ active: data.activeTab, plot: data.plot, lines: data.lines }),
-  );
-  check(
-    `${run}: ${tab} 采样点 / 分段映射`,
-    data.plot?.points === String(expected.samples) &&
-      data.plot?.segments === String(segments) &&
-      data.lines[0]?.moves === segments,
-    JSON.stringify({ plot: data.plot, line: data.lines[0]?.moves }),
-  );
-  check(
-    `${run}: ${tab} 当前 / 均值 / 峰值`,
-    data.stats.current?.value ===
-      (expected.current === null ? null : String(Math.round(expected.current))) &&
-      data.stats.average?.value ===
-        (expected.average === null ? null : String(Math.round(expected.average))) &&
-      data.stats.peak?.value ===
-        (expected.peak === null ? null : String(Math.round(expected.peak))),
-    JSON.stringify(data.stats),
-  );
-  check(
-    `${run}: ${tab} 纵轴 0 / 50 / 100`,
-    JSON.stringify(data.yTicks) === JSON.stringify(["100", "50", "0"]) ||
-      JSON.stringify(data.yTicks) === JSON.stringify(["0", "50", "100"]),
-    JSON.stringify(data.yTicks),
-  );
-  check(
-    `${run}: ${tab} 时间轴 4 个时刻 + 现在`,
-    data.xLabels.length === 5 &&
-      data.xLabels.slice(0, 4).every((label) => /^\d{2}:\d{2}$/.test(label ?? "")) &&
-      data.xLabels[4] === zh.publicStatus.detail.now,
-    JSON.stringify(data.xLabels),
-  );
-}
-
-const DETAIL_RUNS = [
-  { width: 1440, height: 1000, theme: "light", label: "1440-light" },
-  { width: 1440, height: 1000, theme: "dark", label: "1440-dark" },
-  { width: 390, height: 844, theme: "light", label: "390-light" },
-  { width: 390, height: 844, theme: "dark", label: "390-dark" },
-];
-
-for (const run of DETAIL_RUNS) {
-  const { context, page, consoleErrors } = await openDetail({
-    scenario: "data",
-    width: run.width,
-    height: run.height,
-    theme: run.theme,
-  });
-  try {
-    const card = page.locator('[data-slot="detail-resource-trend"]');
-    // 先在真实首屏（scrollY = 0）量一次：费用卡是否无需滚动就能看到。
-    const initial = await measureDetail(page);
-    report.metrics[`data-${run.label}-initial`] = initial;
-    await card.scrollIntoViewIfNeeded();
-    const layout = await pageLayout(page);
-    check(
-      `${run.label}: 页面无横向溢出`,
-      overflowOk(layout, run.width),
-      JSON.stringify(layout),
-    );
-
-    const tabLayouts = [];
-    // CPU
-    const cpu = await measureDetail(page);
-    tabLayouts.push({ tab: "cpu", cards: cpu.cards, footer: cpu.runtimeFooter });
-    report.metrics[`data-${run.label}-cpu`] = cpu;
-    check(
-      `${run.label}: 资源趋势卡标题 / 固定 24h 范围`,
-      cpu.present &&
-        cpu.title === zh.publicStatus.detail.resourceTrend &&
-        cpu.range === zh.publicStatus.detail.resourceRange,
-      JSON.stringify({ title: cpu.title, range: cpu.range }),
-    );
-    check(
-      `${run.label}: 四个 Tab 且默认 CPU`,
-      JSON.stringify(cpu.tabs.map((tab) => tab.key)) ===
-        JSON.stringify(["cpu", "memory", "disk", "conn"]) &&
-        cpu.activeTab === "cpu",
-      JSON.stringify(cpu.tabs),
-    );
-    assertPercentTab(
-      `${run.label} CPU`,
-      "cpu",
-      cpu,
-      EXPECTED.cpu,
-      EXPECTED.cpuSegments,
-    );
-    check(
-      `${run.label}: CPU 0 是有效读数，折线画在基线且不是空态`,
-      cpu.stats.current?.value === "0" &&
-        cpu.empty === null &&
-        cpu.lines.length === 1 &&
-        /96\.00/.test(cpu.lines[0]?.d ?? ""),
-      JSON.stringify({
-        current: cpu.stats.current,
-        empty: cpu.empty,
-        line: cpu.lines[0]?.d?.slice(-40),
-      }),
-    );
-    await shot(page, `data-${run.label}-cpu-page`);
-    await shotElement(card, `data-${run.label}-cpu-card`);
-
-    // 内存
-    await selectTab(page, "memory");
-    const memory = await measureDetail(page);
-    tabLayouts.push({ tab: "memory", cards: memory.cards, footer: memory.runtimeFooter });
-    report.metrics[`data-${run.label}-memory`] = memory;
-    assertPercentTab(
-      `${run.label} 内存`,
-      "memory",
-      memory,
-      EXPECTED.memory,
-      EXPECTED.memorySegments,
-    );
-    check(
-      `${run.label}: 内存当前桶显示 used/total`,
-      memory.stats.current?.text === String(Math.round(EXPECTED.lastMemory)) &&
-        typeof memory.stats.current?.pair === "string" &&
-        memory.stats.current.pair.includes(" / "),
-      JSON.stringify(memory.stats.current),
-    );
-    await shotElement(card, `data-${run.label}-memory-card`);
-    await shot(page, `data-${run.label}-memory-page`);
-
-    // 硬盘
-    await selectTab(page, "disk");
-    const disk = await measureDetail(page);
-    tabLayouts.push({ tab: "disk", cards: disk.cards, footer: disk.runtimeFooter });
-    report.metrics[`data-${run.label}-disk`] = disk;
-    assertPercentTab(
-      `${run.label} 硬盘`,
-      "disk",
-      disk,
-      EXPECTED.disk,
-      EXPECTED.diskSegments,
-    );
-    check(
-      `${run.label}: 硬盘当前桶显示 used/total`,
-      disk.stats.current?.text === String(Math.round(EXPECTED.lastDisk)) &&
-        typeof disk.stats.current?.pair === "string" &&
-        disk.stats.current.pair.includes(" / "),
-      JSON.stringify(disk.stats.current),
-    );
-    await shotElement(card, `data-${run.label}-disk-card`);
-    await shot(page, `data-${run.label}-disk-page`);
-
-    // 连接
-    await selectTab(page, "conn");
-    const conn = await measureDetail(page);
-    tabLayouts.push({ tab: "conn", cards: conn.cards, footer: conn.runtimeFooter });
-    report.metrics[`data-${run.label}-conn`] = conn;
-    check(
-      `${run.label}: 连接 Tab 是双线（连接 + 进程）`,
-      conn.activeTab === "conn" &&
-        conn.plot?.seriesCount === "2" &&
-        conn.lines.length === 2 &&
-        conn.lines.some((line) => line.series === "conn") &&
-        conn.lines.some((line) => line.series === "process"),
-      JSON.stringify({ plot: conn.plot, lines: conn.lines.map((line) => line.series) }),
-    );
-    check(
-      `${run.label}: 连接双线分段与图例`,
-      conn.plot?.points ===
-        String(EXPECTED.conn.samples + EXPECTED.process.samples) &&
-        conn.plot?.segments ===
-          String(EXPECTED.connSegments + EXPECTED.processSegments) &&
-        conn.legend.length === 2 &&
-        conn.legend[0]?.text.includes(zh.publicStatus.detail.resourceConn) &&
-        conn.legend[1]?.text.includes(zh.publicStatus.detail.resourceProcess) &&
-        conn.legend[0]?.value === "0" &&
-        conn.legend[1]?.value === String(Math.round(EXPECTED.process.current)),
-      JSON.stringify({ plot: conn.plot, legend: conn.legend }),
-    );
-    check(
-      `${run.label}: 连接 0 是有效读数（图例写 0 而不是 —）`,
-      conn.legend[0]?.value === "0" && conn.legend[0]?.text.includes("0"),
-      JSON.stringify(conn.legend[0]),
-    );
-    await shotElement(card, `data-${run.label}-conn-card`);
-    await shot(page, `data-${run.label}-conn-page`);
-
-    // 切 tab 时资源卡高度稳定：运行环境与费用卡不能被拉高 / 缩短 / 上下跳。
-    const base = tabLayouts[0];
-    const near = (a, b) => Math.abs(a - b) <= 1;
-    const stability = tabLayouts.map((item) => ({
-      tab: item.tab,
-      resourceTop: item.cards.resource.top,
-      resourceHeight: item.cards.resource.height,
-      runtimeTop: item.cards.runtime.top,
-      runtimeHeight: item.cards.runtime.height,
-      billingTop: item.cards.billing.top,
-      billingHeight: item.cards.billing.height,
-      footerGap:
-        item.cards.runtime && item.footer
-          ? Number((item.cards.runtime.bottom - item.footer.bottom).toFixed(2))
-          : null,
-    }));
-    report.metrics[`data-${run.label}-stability`] = stability;
-    check(
-      `${run.label}: 资源卡 top / height 跨 tab 不变`,
-      tabLayouts.every(
-        (item) =>
-          near(item.cards.resource.top, base.cards.resource.top) &&
-          near(item.cards.resource.height, base.cards.resource.height),
-      ),
-      JSON.stringify(stability),
-    );
-    check(
-      `${run.label}: 运行环境卡 top / height 跨 tab 不变`,
-      tabLayouts.every(
-        (item) =>
-          near(item.cards.runtime.top, base.cards.runtime.top) &&
-          near(item.cards.runtime.height, base.cards.runtime.height),
-      ),
-      JSON.stringify(stability),
-    );
-    check(
-      `${run.label}: 费用卡 top / height 跨 tab 不变（不重排）`,
-      tabLayouts.every(
-        (item) =>
-          near(item.cards.billing.top, base.cards.billing.top) &&
-          near(item.cards.billing.height, base.cards.billing.height),
-      ),
-      JSON.stringify(stability),
-    );
-    check(
-      `${run.label}: 运行环境 footer 不出现大空洞（只保留卡片内边距）`,
-      tabLayouts.every((item) => {
-        const gap = item.cards.runtime.bottom - item.footer.bottom;
-        return gap >= 0 && gap <= (run.width === 390 ? 20 : 24);
-      }),
-      JSON.stringify(stability),
-    );
-    if (run.width === 390) {
-      check(
-        `${run.label}: 390 Tab 条铺满卡片宽度`,
-        conn.tabBar !== null &&
-          conn.tabBar.scrollWidth <= conn.tabBar.clientWidth + 1 &&
-          conn.tabBar.tabTotal >= conn.tabBar.clientWidth - 10 &&
-          conn.tabBar.tabWidths.every((width) => width >= 60),
-        JSON.stringify(conn.tabBar),
-      );
-    }
-
-    // 布局顺序
-    const cards = conn.cards;
-    if (run.width === 1440) {
-      check(
-        `${run.label}: 费用与流量回到右栏、延迟趋势正下方`,
-        cards.billing.left >= cards.overview.right &&
-          cards.billing.top >= cards.latency.bottom - 1 &&
-          Math.abs(cards.billing.left - cards.latency.left) <= 1 &&
-          Math.abs(cards.billing.right - cards.latency.right) <= 1,
-        JSON.stringify(cards),
-      );
-      check(
-        `${run.label}: 费用卡宽度与延迟卡一致（约 916px）`,
-        Math.abs(cards.billing.width - cards.latency.width) <= 1 &&
-          cards.billing.width >= 900 &&
-          cards.billing.width <= 930,
-        JSON.stringify({ billing: cards.billing, latency: cards.latency }),
-      );
-      check(
-        `${run.label}: 费用卡首屏可见（无需滚动）`,
-        initial.cards.billing !== null &&
-          initial.cards.billing.top > 0 &&
-          initial.cards.billing.top < run.height &&
-          initial.cards.billing.bottom <= run.height,
-        JSON.stringify({
-          scrollY: 0,
-          billing: initial.cards.billing,
-          viewportHeight: run.height,
-        }),
-      );
-      check(
-        `${run.label}: 运行环境仍在左栏 row 2`,
-        Math.abs(cards.runtime.left - cards.overview.left) <= 1 &&
-          cards.runtime.top >= cards.overview.bottom - 1,
-        JSON.stringify({ runtime: cards.runtime, overview: cards.overview }),
-      );
-      check(
-        `${run.label}: 资源趋势整宽、铺在左右两栏下方`,
-        Math.abs(cards.resource.left - cards.overview.left) <= 1 &&
-          Math.abs(cards.resource.right - cards.billing.right) <= 1 &&
-          cards.resource.width >= cards.billing.width + cards.overview.width &&
-          cards.resource.top >=
-            Math.max(cards.runtime.bottom, cards.billing.bottom) - 1,
-        JSON.stringify(cards),
-      );
-      check(
-        `${run.label}: 资源趋势宽度约 1352px（1440 容器内整宽）`,
-        cards.resource.width >= 1340 && cards.resource.width <= 1440,
-        `width=${cards.resource.width}`,
-      );
-      const sections = conn.billingSections;
-      check(
-        `${run.label}: 费用卡 58/42 两栏 + 分隔线不被挤`,
-        sections.primary !== null &&
-          sections.traffic !== null &&
-          Math.abs(sections.primary.top - sections.traffic.top) <= 1 &&
-          sections.primary.right <= sections.traffic.left + 1 &&
-          sections.primary.left >= cards.billing.left + 19 &&
-          sections.traffic.right <= cards.billing.right - 19 &&
-          sections.primary.width / (sections.primary.width + sections.traffic.width) >= 0.5 &&
-          sections.primary.width / (sections.primary.width + sections.traffic.width) <= 0.64 &&
-          sections.divider?.borderLeftWidth === "1px",
-        JSON.stringify(sections),
-      );
-      check(
-        `${run.label}: 资源趋势摘要 / Tab 条按整宽铺开`,
-        conn.resourceSummary !== null &&
-          conn.tabBar !== null &&
-          conn.resourceSummary.width >= cards.resource.width - 42 &&
-          conn.resourceSummary.width <= cards.resource.width - 38 &&
-          Math.abs(conn.tabBar.width - conn.resourceSummary.width) <= 1 &&
-          conn.tabBar.scrollWidth <= conn.tabBar.clientWidth + 1,
-        JSON.stringify({
-          card: cards.resource.width,
-          summary: conn.resourceSummary,
-          tabBar: conn.tabBar,
-        }),
-      );
-      check(
-        `${run.label}: row 2 运行环境与费用两卡等高、底部对齐`,
-        Math.abs(cards.runtime.top - cards.billing.top) <= 1 &&
-          Math.abs(cards.runtime.bottom - cards.billing.bottom) <= 1 &&
-          Math.abs(cards.runtime.height - cards.billing.height) <= 1,
-        JSON.stringify({ runtime: cards.runtime, billing: cards.billing }),
-      );
-      check(
-        `${run.label}: 费用卡不被资源趋势卡 stretch 拉高（资源趋势仍在 row 3）`,
-        cards.billing.bottom <= cards.resource.top - 1 &&
-          cards.billing.height < cards.resource.height,
-        JSON.stringify({
-          billing: cards.billing,
-          resource: cards.resource,
-          runtime: cards.runtime,
-        }),
-      );
-    } else {
-      check(
-        `${run.label}: 390 单列顺序 可用率 → 延迟 → 运行环境 → 费用 → 资源趋势`,
-        cards.latency.top >= cards.overview.bottom - 1 &&
-          cards.runtime.top >= cards.latency.bottom - 1 &&
-          cards.billing.top >= cards.runtime.bottom - 1 &&
-          cards.resource.top >= cards.billing.bottom - 1,
-        JSON.stringify(cards),
-      );
-      check(
-        `${run.label}: 390 资源趋势最后一张且仍是整宽卡片`,
-        cards.resource.left <= cards.overview.left + 1 &&
-          cards.resource.right >= cards.overview.right - 1,
-        JSON.stringify({ resource: cards.resource, overview: cards.overview }),
-      );
-    }
-
-    check(
-      `${run.label}: 无控制台 / 页面异常`,
-      consoleErrors.length === 0,
-      consoleErrors.join(" | "),
-    );
-  } finally {
-    await context.close();
-  }
-}
-
 /* ------------------------------------------------------------------ */
-/* 覆盖率分档：1/288、30/288、200/288、288/288、当前空但历史有值        */
+/* 独立展示格式（不 import 被测 lib，避免拿实现当预期）                */
 /* ------------------------------------------------------------------ */
 
-function firstValidOf(values) {
-  for (let index = 0; index < values.length; index += 1) {
-    if (typeof values[index] === "number" && Number.isFinite(values[index])) {
-      return { value: values[index], index, time: TIMES[index] ?? null };
-    }
-  }
-  return null;
+const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB", "PB"];
+
+function bytesText(value) {
+  if (!value || value < 1) return "0 B";
+  const index = Math.min(
+    BYTE_UNITS.length - 1,
+    Math.max(0, Math.floor(Math.log(value) / Math.log(1024))),
+  );
+  const scaled = value / 1024 ** index;
+  const digits = scaled >= 100 ? 0 : scaled >= 10 ? 1 : 2;
+  const fixed = scaled.toFixed(digits);
+  const text = fixed.includes(".")
+    ? fixed.replace(/0+$/, "").replace(/\.$/, "")
+    : fixed;
+  return `${text} ${BYTE_UNITS[index]}`;
 }
 
-function independentTier(ratio) {
-  if (!Number.isFinite(ratio) || ratio < 0.1) return "accumulating";
-  if (ratio <= 0.9) return "sparse";
-  return "full";
+function rateText(value) {
+  return `${bytesText(value)}/s`;
 }
 
-function summaryAligned(data) {
-  const groups = ["label", "value", "subline"];
-  return groups.every((group) => {
-    const boxes = data.summaryAlign
-      .map((item) => item[group])
-      .filter((box) => box !== null);
-    if (boxes.length !== 3) return false;
-    const top = boxes[0].top;
-    return boxes.every((box) => Math.abs(box.top - top) <= 0.6);
-  });
+function percentText(value) {
+  return String(Math.round(value * 10) / 10);
 }
 
-function assertCoverageRun(run, data) {
+function loadText(value) {
+  return value < 10 ? value.toFixed(2) : value.toFixed(1);
+}
+
+function approx(left, right, tolerance = 1) {
+  return (
+    typeof left === "number" &&
+    typeof right === "number" &&
+    Math.abs(left - right) <= tolerance
+  );
+}
+
+const PANEL_KEYS = ["cpu", "memory", "disk", "network", "connProcess"];
+
+function assertPanelShell(run, data) {
   const label = run.label;
-  const values = SCENARIOS[run.scenario].cpu_percent;
-  const stats = expectedStats(values);
-  const coverage = coverageOf(values);
-  const tier = independentTier(coverage.ratio);
-  const last = lastValidOf(values);
-  const first = firstValidOf(values);
+  const plots = data.panels.map((panel) => panel.plot?.rect ?? null);
+  const basePlot = plots[0];
 
   check(
-    `${label}: 覆盖率档位 / 有效桶 / 总桶`,
-    data.coverage !== null &&
-      data.coverage.tier === tier &&
-      data.coverage.covered === coverage.covered &&
-      data.coverage.total === coverage.total &&
-      Math.abs(data.coverage.ratio - coverage.ratio) < 1e-9,
-    JSON.stringify({ data: data.coverage, expected: { ...coverage, tier } }),
+    `${label}: 5 张纵向面板`,
+    JSON.stringify(data.panels.map((panel) => panel.key)) ===
+      JSON.stringify(PANEL_KEYS),
+    JSON.stringify(data.panels.map((panel) => panel.key)),
   );
   check(
-    `${label}: 首末有效时间`,
-    data.coverage?.firstTime === (first?.time ?? null) &&
-      data.coverage?.lastTime === (last?.time ?? null),
-    JSON.stringify({
-      data: { first: data.coverage?.firstTime, last: data.coverage?.lastTime },
-      expected: { first: first?.time ?? null, last: last?.time ?? null },
-    }),
+    `${label}: 每张面板都有绘图区`,
+    plots.every((plot) => plot !== null),
+    JSON.stringify(plots),
   );
   check(
-    `${label}: 当前 / 均值 / 峰值`,
-    data.stats.current?.value ===
-      (stats.current === null ? null : String(Math.round(stats.current))) &&
-      data.stats.current?.empty ===
-        (stats.current === null ? "true" : null) &&
-      data.stats.average?.value ===
-        (stats.average === null ? null : String(Math.round(stats.average))) &&
-      data.stats.peak?.value ===
-        (stats.peak === null ? null : String(Math.round(stats.peak))) &&
-      data.summaryCount === 3,
-    JSON.stringify(data.stats),
+    `${label}: 图高 1440=150 / 390=120`,
+    plots.every(
+      (plot) => plot !== null && approx(plot.height, run.width === 1440 ? 150 : 120, 1),
+    ),
+    JSON.stringify(plots.map((plot) => plot?.height)),
   );
   check(
-    `${label}: 摘要三列标签 / 数值 / 副行基线对齐`,
-    summaryAligned(data),
-    JSON.stringify(data.summaryAlign),
-  );
-  check(`${label}: 不是空态`, data.empty === null, data.empty);
-
-  if (tier === "accumulating") {
-    const start = first?.time == null ? "—" : utc8Clock(first.time);
-    const detail = zh.publicStatus.detail.resourceAccumulatingSince
-      .replace("{start}", start)
-      .replace("{samples}", String(coverage.covered))
-      .replace("{total}", String(coverage.total));
-    check(
-      `${label}: 积累状态标题与首末采样文案`,
-      data.accumulating?.present === true &&
-        data.accumulating.title === zh.publicStatus.detail.resourceAccumulating &&
-        data.accumulating.detail === detail,
-      JSON.stringify({ accumulating: data.accumulating, detail }),
-    );
-    check(
-      `${label}: 积累状态不画大图 / 坐标轴 / 长直线`,
-      data.plot === null &&
-        data.lines.length === 0 &&
-        data.areas === 0 &&
-        data.isolated === 0 &&
-        data.yTicks.length === 0 &&
-        data.xLabels.length === 0,
-      JSON.stringify({
-        plot: data.plot,
-        lines: data.lines.length,
-        yTicks: data.yTicks,
-        xLabels: data.xLabels,
-      }),
-    );
-    check(
-      `${label}: 细进度条读数 = 有效桶 / 总桶`,
-      data.accumulating?.ariaNow === String(coverage.covered) &&
-        data.accumulating?.ariaMax === String(coverage.total) &&
-        data.accumulating?.samples === String(coverage.covered) &&
-        data.accumulating?.total === String(coverage.total) &&
-        Number(data.accumulating?.barPercent) > 0 &&
-        Number(data.accumulating?.barPercent) < 10,
-      JSON.stringify(data.accumulating),
-    );
-    if (stats.current === null && last !== null) {
-      const expectedLast = zh.publicStatus.detail.resourceLastPercent
-        .replace("{value}", String(Math.round(last.value)))
-        .replace("{time}", utc8Clock(last.time));
-      check(
-        `${label}: 当前为空时显示最后有效值 + 采样时间`,
-        data.stats.current?.text === "—" &&
-          data.stats.current?.subline === expectedLast,
-        JSON.stringify({ current: data.stats.current, expectedLast }),
-      );
-    }
-    return;
-  }
-
-  // 10% 以上：必须画图。
-  const segments = expectedSegments(values);
-  const isolated = isolatedCountOf(values);
-  check(
-    `${label}: 稀疏 / 完整档画图，分档正确`,
-    data.plot !== null &&
-      data.plot.tier === tier &&
-      data.plot.points === String(stats.samples) &&
-      data.plot.segments === String(segments) &&
-      data.lines.length === (segments > 0 ? 1 : 0) &&
-      data.isolated === isolated &&
-      data.areas === (segments > 0 ? 1 : 0),
-    JSON.stringify({
-      plot: data.plot,
-      lines: data.lines.length,
-      isolated: data.isolated,
-      expected: { samples: stats.samples, segments, isolated },
-    }),
+    `${label}: 左轴 68px / 右轴 36px（无右轴也占位）`,
+    data.panels.every(
+      (panel) =>
+        approx(panel.leftAxis?.width, 68, 0.5) &&
+        approx(panel.rightAxis?.width, 36, 0.5),
+    ),
+    JSON.stringify(
+      data.panels.map((panel) => [panel.leftAxis?.width, panel.rightAxis?.width]),
+    ),
   );
   check(
-    `${label}: 连续 ≥2 点才连线，孤立点只画点`,
-    segments === 0
-      ? data.lines.length === 0 && data.isolated === stats.samples
-      : data.lines[0]?.moves === segments &&
-        data.lines[0]?.strokeWidth === "1.5" &&
-        data.isolated === isolated,
-    JSON.stringify({
-      segments,
-      line: data.lines[0]?.moves,
-      strokeWidth: data.lines[0]?.strokeWidth,
-      isolated: data.isolated,
-    }),
-  );
-  if (last !== null) {
-    // 最后一点如果本身是孤立点，已有实心圆点，不再叠一个端点圆。
-    const lastIsIsolated = data.plot?.isolatedIndices.includes(last.index) ?? false;
-    check(
-      `${label}: 端点实心圆落在最后有效点`,
-      lastIsIsolated
-        ? data.plot?.endDots.length === 0 &&
-            data.plot.isolatedIndices.includes(last.index)
-        : data.plot?.endDots.length === 1 &&
-            data.plot.endDots[0]?.index === last.index &&
-            data.plot.endDots[0]?.backgroundColor !== "rgba(0, 0, 0, 0)",
-      JSON.stringify({ endDots: data.plot?.endDots, last, lastIsIsolated }),
-    );
-  }
-  check(
-    `${label}: 面积渐变 0.12 → 0、主线 1.5px`,
-    JSON.stringify(data.plot?.areaStops) === JSON.stringify(["0.12", "0"]) &&
-      data.lines.every((line) => line.strokeWidth === "1.5"),
-    JSON.stringify({ stops: data.plot?.areaStops, lines: data.lines }),
+    `${label}: 五张图 x 轴逐像素对齐`,
+    basePlot !== null &&
+      plots.every(
+        (plot) =>
+          plot !== null &&
+          approx(plot.left, basePlot.left, 1) &&
+          approx(plot.right, basePlot.right, 1) &&
+          approx(plot.width, basePlot.width, 1),
+      ),
+    JSON.stringify(plots),
   );
   check(
-    `${label}: 只有水平虚线网格`,
-    data.plot?.gridCount === 2 &&
-      data.plot.grid.every(
-        (grid) =>
-          grid.orientation === "horizontal" && grid.borderTopStyle === "dashed",
-      ) &&
-      data.plot.verticalGridCount === 0,
-    JSON.stringify(data.plot?.grid),
+    `${label}: x 轴 4 个时刻 + 现在`,
+    data.panels.every(
+      (panel) =>
+        panel.xLabels.length === 5 &&
+        panel.xLabels.slice(0, 4).every((item) => /^\d{2}:\d{2}$/.test(item.text)) &&
+        panel.xLabels[4].now === true &&
+        panel.xLabels[4].text === zh.publicStatus.detail.now,
+    ),
+    JSON.stringify(data.panels.map((panel) => panel.xLabels)),
   );
   check(
-    `${label}: 时间轴 4 个时刻 + 现在`,
-    data.xLabels.length === 5 &&
-      data.xLabels.slice(0, 4).every((text) => /^\d{2}:\d{2}$/.test(text ?? "")) &&
-      data.xLabels[4] === zh.publicStatus.detail.now,
-    JSON.stringify(data.xLabels),
+    `${label}: y 轴 4 档、仅 3 条水平虚线网格`,
+    data.panels.every(
+      (panel) =>
+        panel.leftAxis?.ticks.length === 4 &&
+        (panel.rightAxis === null ||
+          panel.rightAxis.ticks.length === 0 ||
+          panel.rightAxis.ticks.length === 4) &&
+        panel.plot?.gridCount === 3 &&
+        panel.plot?.verticalGridCount === 0 &&
+        panel.plot?.grid.every(
+          (grid) =>
+            grid.orientation === "horizontal" &&
+            grid.borderTopStyle === "dashed",
+        ),
+    ),
+    JSON.stringify(
+      data.panels.map((panel) => ({
+        left: panel.leftAxis?.ticks.length,
+        right: panel.rightAxis?.ticks.length,
+        grid: panel.plot?.gridCount,
+      })),
+    ),
+  );
+  const AREA_COUNT = {
+    cpu: 1,
+    memory: 1,
+    disk: 1,
+    network: 2,
+    connProcess: 1,
+  };
+  check(
+    `${label}: 面积渐变 0.24→0、线 1.5px`,
+    data.panels.every(
+      (panel) =>
+        panel.plot !== null &&
+        panel.plot.gradients.length === AREA_COUNT[panel.key] &&
+        panel.plot.gradients.every(
+          (stops) => JSON.stringify(stops) === JSON.stringify(["0.24", "0"]),
+        ) &&
+        panel.plot.lines.every((line) => line.strokeWidth === "1.5"),
+    ),
+    JSON.stringify(
+      data.panels.map((panel) => ({
+        gradients: panel.plot?.gradients,
+        strokes: panel.plot?.lines.map((line) => line.strokeWidth),
+      })),
+    ),
   );
   check(
-    `${label}: 图表高度符合 1440 180–220 / 390 紧凑`,
-    data.plot?.rect !== null &&
-      data.plot.rect !== undefined &&
-      (run.width === 1440
-        ? data.plot.rect.height >= 180 && data.plot.rect.height <= 220
-        : data.plot.rect.height > 0 && data.plot.rect.height <= 150),
-    JSON.stringify(data.plot?.rect),
+    `${label}: 面板间距 12px`,
+    data.panels.every(
+      (panel, index) =>
+        index === 0 ||
+        approx(
+          panel.rect.top - data.panels[index - 1].rect.bottom,
+          12,
+          0.5,
+        ),
+    ),
+    JSON.stringify(
+      data.panels.map((panel, index) =>
+        index === 0
+          ? null
+          : Number(
+              (panel.rect.top - data.panels[index - 1].rect.bottom).toFixed(2),
+            ),
+      ),
+    ),
   );
   check(
     `${label}: 无横向溢出`,
@@ -1937,293 +1408,563 @@ function assertCoverageRun(run, data) {
   );
 }
 
-const COVERAGE_STATES = [
-  { scenario: "accumulating", label: "accumulating-1of288" },
-  { scenario: "sparse30", label: "sparse-30of288" },
-  { scenario: "sparse200", label: "sparse-200of288" },
-  { scenario: "full", label: "full-288of288" },
-  { scenario: "currentEmpty", label: "current-empty-287of288" },
-];
-const COVERAGE_VIEWS = [
+function assertFullReadings(run, data) {
+  const label = run.label;
+  const detail = zh.publicStatus.detail;
+  const [cpu, memory, disk, network, conn] = data.panels;
+
+  check(
+    `${label}: 面板标题`,
+    cpu.title === detail.resourcePanelCpuLoad &&
+      memory.title ===
+        `${detail.resourcePanelMemory} · ${bytesText(960 * MIB)}` &&
+      disk.title === `${detail.resourcePanelDisk} · ${bytesText(Math.round(39.1 * GIB))}` &&
+      network.title === detail.resourcePanelNetwork &&
+      conn.title === detail.resourcePanelConnProcess,
+    JSON.stringify(data.panels.map((panel) => panel.title)),
+  );
+
+  check(
+    `${label}: CPU 头部 ■ CPU 0.6% ■ 负载 0.03`,
+    cpu.legend.length === 2 &&
+      cpu.legend[0].reading === `${percentText(0.6)}%` &&
+      cpu.legend[1].reading === loadText(0.03),
+    JSON.stringify(cpu.legend),
+  );
+  check(
+    `${label}: 内存头部 ■ 内存 419 MB / 960 MB`,
+    memory.legend.length === 1 &&
+      memory.legend[0].reading ===
+        `${bytesText(419 * MIB)} / ${bytesText(960 * MIB)}`,
+    JSON.stringify(memory.legend),
+  );
+  check(
+    `${label}: 硬盘头部 ■ 已用 6.19 GB / 39.1 GB`,
+    disk.legend.length === 1 &&
+      disk.legend[0].reading ===
+        `${bytesText(Math.round(6.19 * GIB))} / ${bytesText(Math.round(39.1 * GIB))}`,
+    JSON.stringify(disk.legend),
+  );
+  check(
+    `${label}: 网络头部 ■ 末点 ↓ 2.3 KB/s ■ 末点 ↑ 3.7 KB/s`,
+    network.legend.length === 2 &&
+      network.legend[0].reading === rateText(Math.round(2.3 * 1024)) &&
+      network.legend[1].reading === rateText(Math.round(3.7 * 1024)),
+    JSON.stringify(network.legend),
+  );
+  check(
+    `${label}: 连接头部 ■ TCP 34 ■ 进程 116`,
+    conn.legend.length === 2 &&
+      conn.legend[0].reading === "34" &&
+      conn.legend[1].reading === "116",
+    JSON.stringify(conn.legend),
+  );
+
+  check(
+    `${label}: CPU 双轴（左 ≥4%、右负载）`,
+    cpu.leftAxis?.kind === "percent" &&
+      cpu.leftAxis.ticks.length === 4 &&
+      cpu.leftAxis.ticks[3].value >= 4 &&
+      cpu.rightAxis?.kind === "load" &&
+      cpu.rightAxis.ticks.length === 4 &&
+      JSON.stringify(cpu.plot?.lines.map((line) => [line.series, line.axis])) ===
+        JSON.stringify([
+          ["cpu", "left"],
+          ["load", "right"],
+        ]),
+    JSON.stringify({ left: cpu.leftAxis, right: cpu.rightAxis, lines: cpu.plot?.lines }),
+  );
+  check(
+    `${label}: 内存 / 硬盘轴 0–total`,
+    memory.leftAxis?.kind === "bytes" &&
+      memory.leftAxis.ticks[3].label === bytesText(960 * MIB) &&
+      memory.plot?.lines.length === 1 &&
+      disk.leftAxis?.kind === "bytes" &&
+      disk.leftAxis.ticks[3].label === bytesText(Math.round(39.1 * GIB)) &&
+      disk.plot?.lines.length === 1,
+    JSON.stringify({ memory: memory.leftAxis, disk: disk.leftAxis }),
+  );
+  check(
+    `${label}: 网络对数轴（地板 1 KB/s，4 档）`,
+    network.leftAxis?.kind === "rate" &&
+      network.leftAxis.log === true &&
+      Number(network.leftAxis.bottom) === 1024 &&
+      network.leftAxis.ticks.length === 4 &&
+      network.leftAxis.ticks.every(
+        (tick, index) => index === 0 || tick.value > network.leftAxis.ticks[index - 1].value,
+      ) &&
+      network.plot?.lines.length === 2,
+    JSON.stringify(network.leftAxis),
+  );
+  check(
+    `${label}: 连接 / 进程双轴、4 档整数刻度`,
+    conn.leftAxis?.kind === "count" &&
+      conn.rightAxis?.kind === "count" &&
+      conn.leftAxis.ticks.length === 4 &&
+      conn.rightAxis.ticks.length === 4 &&
+      [...conn.leftAxis.ticks, ...conn.rightAxis.ticks].every((tick) =>
+        Number.isInteger(tick.value),
+      ) &&
+      JSON.stringify(conn.plot?.lines.map((line) => [line.series, line.axis])) ===
+        JSON.stringify([
+          ["conn", "left"],
+          ["process", "right"],
+        ]),
+    JSON.stringify({ left: conn.leftAxis, right: conn.rightAxis, lines: conn.plot?.lines }),
+  );
+
+  check(
+    `${label}: 页面标题 / 范围与整宽卡片`,
+    data.title === detail.resourceTrend &&
+      data.range === detail.resourceRange &&
+      data.cards.resource !== null &&
+      (run.width === 390
+        ? data.cards.resource.left <= data.cards.overview.left + 1 &&
+          data.cards.resource.right >= data.cards.overview.right - 1
+        : data.cards.resource.top >= data.cards.runtime.bottom - 1),
+    JSON.stringify({ title: data.title, range: data.range, cards: data.cards }),
+  );
+}
+
+const PANEL_VIEWS = [
   { width: 1440, height: 1000, theme: "light", label: "1440-light" },
   { width: 1440, height: 1000, theme: "dark", label: "1440-dark" },
   { width: 390, height: 844, theme: "light", label: "390-light" },
   { width: 390, height: 844, theme: "dark", label: "390-dark" },
 ];
 
-for (const state of COVERAGE_STATES) {
-  for (const view of COVERAGE_VIEWS) {
-    const label = `coverage-${state.label}-${view.label}`;
-    const { context, page, consoleErrors } = await openDetail({
-      scenario: state.scenario,
-      width: view.width,
-      height: view.height,
-      theme: view.theme,
-    });
-    try {
-      const card = page.locator('[data-slot="detail-resource-trend"]');
-      await card.scrollIntoViewIfNeeded();
-      const data = await measureDetail(page);
-      report.metrics[label] = data;
-      assertCoverageRun({ ...view, ...state, label }, data);
-      check(
-        `${label}: 无控制台 / 页面异常`,
-        consoleErrors.length === 0,
-        consoleErrors.join(" | "),
-      );
-      await shotElement(card, `${label}-card`);
-      await shot(page, `${label}-page`);
-    } finally {
-      await context.close();
-    }
-  }
-}
-
-/* 英文积累态：更长的文案也不能截断采样数 / 撑出横向溢出。 */
-{
+/* 完整数据：1440 / 390 × 亮 / 暗。 */
+for (const view of PANEL_VIEWS) {
+  const label = `panels-full-${view.label}`;
   const { context, page, consoleErrors } = await openDetail({
-    scenario: "accumulating",
-    width: 390,
-    height: 844,
-    theme: "dark",
-    locale: "en",
+    scenario: "data",
+    ...view,
   });
   try {
     const card = page.locator('[data-slot="detail-resource-trend"]');
     await card.scrollIntoViewIfNeeded();
     const data = await measureDetail(page);
-    report.metrics["coverage-accumulating-1of288-390-dark-en"] = data;
-    const start = utc8Clock(TIMES[0]);
-    const detail = en.publicStatus.detail.resourceAccumulatingSince
-      .replace("{start}", start)
-      .replace("{samples}", "1")
-      .replace("{total}", String(COUNT));
+    report.metrics[label] = data;
+    assertPanelShell({ ...view, label }, data);
+    assertFullReadings({ ...view, label }, data);
     check(
-      "coverage-accumulating-390-dark-en: 英文积累标题 / 采样文案",
-      data.accumulating?.title === en.publicStatus.detail.resourceAccumulating &&
-        data.accumulating.detail === detail &&
-        data.accumulating.ariaNow === "1" &&
-        data.accumulating.ariaMax === String(COUNT),
-      JSON.stringify({ accumulating: data.accumulating, detail }),
+      `${label}: 无控制台 / 页面异常`,
+      consoleErrors.length === 0,
+      consoleErrors.join(" | "),
+    );
+    await shotSection(card, `${label}-card`);
+    await shot(page, `${label}-page`);
+  } finally {
+    await context.close();
+  }
+}
+
+/* 1 小时缺口：每张面板、每条线都断成两段。 */
+for (const view of PANEL_VIEWS) {
+  const label = `panels-hour-gap-${view.label}`;
+  const { context, page, consoleErrors } = await openDetail({
+    scenario: "hourGap",
+    ...view,
+  });
+  try {
+    const card = page.locator('[data-slot="detail-resource-trend"]');
+    await card.scrollIntoViewIfNeeded();
+    const data = await measureDetail(page);
+    report.metrics[label] = data;
+    assertPanelShell({ ...view, label }, data);
+    const lines = data.panels.flatMap((panel) => panel.plot?.lines ?? []);
+    check(
+      `${label}: 1 小时缺口让每条线断成两段`,
+      lines.length === 8 &&
+        lines.every((line) => line.segments === 2 && line.moves === 2),
+      JSON.stringify(lines.map((line) => [line.series, line.segments])),
     );
     check(
-      "coverage-accumulating-390-dark-en: 无横向溢出",
+      `${label}: 断线处不插值 / 不连 0（路径有两个 M）`,
+      data.panels.every(
+        (panel) =>
+          (panel.plot?.lines.length ?? 0) === 0 ||
+          panel.plot.lines.every((line) => line.segments === 2),
+      ),
+      JSON.stringify(data.panels.map((panel) => panel.plot?.lines)),
+    );
+    check(
+      `${label}: 无控制台 / 页面异常`,
+      consoleErrors.length === 0,
+      consoleErrors.join(" | "),
+    );
+    await shotSection(card, `${label}-card`);
+    await shot(page, `${label}-page`);
+  } finally {
+    await context.close();
+  }
+}
+
+/* 稀疏点：30 / 288 全是孤立点，只画 2px 圆、不连线。 */
+for (const view of PANEL_VIEWS) {
+  const label = `panels-sparse-30-${view.label}`;
+  const { context, page, consoleErrors } = await openDetail({
+    scenario: "sparse30",
+    ...view,
+  });
+  try {
+    const card = page.locator('[data-slot="detail-resource-trend"]');
+    await card.scrollIntoViewIfNeeded();
+    const data = await measureDetail(page);
+    report.metrics[label] = data;
+    check(
+      `${label}: 稀疏档仍画坐标轴`,
+      data.panels.length === 5 &&
+        data.panels.every(
+          (panel) =>
+            panel.tier === "sparse" &&
+            panel.plot !== null &&
+            panel.leftAxis?.ticks.length === 4,
+        ),
+      JSON.stringify(data.panels.map((panel) => [panel.key, panel.tier])),
+    );
+    check(
+      `${label}: 孤立点只画点、不连线 / 不铺面积`,
+      data.panels.every(
+        (panel) =>
+          panel.plot !== null &&
+          panel.plot.lines.length === 0 &&
+          panel.plot.areas === 0 &&
+          panel.plot.endDots.length === 0,
+      ),
+      JSON.stringify(
+        data.panels.map((panel) => ({
+          lines: panel.plot?.lines.length,
+          areas: panel.plot?.areas,
+          dots: panel.plot?.endDots.length,
+        })),
+      ),
+    );
+    check(
+      `${label}: 每条序列 30 个孤立点`,
+      data.panels.every((panel) => {
+        const counts = {};
+        for (const dot of panel.plot?.isolated ?? []) {
+          counts[dot.series] = (counts[dot.series] ?? 0) + 1;
+        }
+        return (
+          Object.keys(counts).length > 0 &&
+          Object.values(counts).every((count) => count === 30)
+        );
+      }),
+      JSON.stringify(
+        data.panels.map((panel) => panel.plot?.isolated.length),
+      ),
+    );
+    check(
+      `${label}: 无横向溢出`,
+      overflowOk(data.layout, view.width),
+      JSON.stringify(data.layout),
+    );
+    check(
+      `${label}: 无控制台 / 页面异常`,
+      consoleErrors.length === 0,
+      consoleErrors.join(" | "),
+    );
+    await shotSection(card, `${label}-card`);
+    await shot(page, `${label}-page`);
+  } finally {
+    await context.close();
+  }
+}
+
+/* 积累态：1 / 288，每张面板各自进入「数据积累中」。 */
+const ACCUMULATING_VIEWS = [
+  ...PANEL_VIEWS,
+  { width: 390, height: 844, theme: "dark", label: "390-dark-en", locale: "en" },
+];
+for (const view of ACCUMULATING_VIEWS) {
+  const label = `panels-accumulating-1of288-${view.label}`;
+  const { context, page, consoleErrors } = await openDetail({
+    scenario: "accumulating",
+    ...view,
+  });
+  try {
+    const card = page.locator('[data-slot="detail-resource-trend"]');
+    await card.scrollIntoViewIfNeeded();
+    const data = await measureDetail(page);
+    report.metrics[label] = data;
+    check(
+      `${label}: 五张面板都进入积累态`,
+      data.panels.length === 5 &&
+        data.panels.every(
+          (panel) =>
+            panel.tier === "accumulating" &&
+            panel.accumulating !== null &&
+            panel.plot === null &&
+            panel.emptyText === null,
+        ),
+      JSON.stringify(
+        data.panels.map((panel) => [panel.key, panel.tier, panel.plot, panel.emptyText]),
+      ),
+    );
+    check(
+      `${label}: 积累态不画坐标轴 / 假线`,
+      data.panels.every(
+        (panel) =>
+          panel.plot === null &&
+          panel.leftAxis === null &&
+          panel.rightAxis === null &&
+          panel.xLabels.length === 0,
+      ),
+      JSON.stringify(data.panels.map((panel) => panel.xLabels)),
+    );
+    check(
+      `${label}: 积累文案与进度条读数`,
+      data.panels.every(
+        (panel) =>
+          panel.accumulating.samples === "1" &&
+          panel.accumulating.total === String(COUNT) &&
+          panel.accumulating.ariaNow === "1" &&
+          panel.accumulating.ariaMax === String(COUNT) &&
+          Number(panel.accumulating.barPercent) > 0 &&
+          Number(panel.accumulating.barPercent) < 10,
+      ),
+      JSON.stringify(data.panels.map((panel) => panel.accumulating)),
+    );
+    check(
+      `${label}: 无横向溢出`,
+      overflowOk(data.layout, view.width),
+      JSON.stringify(data.layout),
+    );
+    check(
+      `${label}: 无控制台 / 页面异常`,
+      consoleErrors.length === 0,
+      consoleErrors.join(" | "),
+    );
+    await shotSection(card, `${label}-card`);
+    await shot(page, `${label}-page`);
+  } finally {
+    await context.close();
+  }
+}
+
+/* 连接 / 进程缺失：开关关闭时第五张面板不出现，剩 4 张。 */
+for (const view of PANEL_VIEWS) {
+  const label = `panels-conn-missing-${view.label}`;
+  const { context, page, consoleErrors } = await openDetail({
+    scenario: "noConn",
+    ...view,
+  });
+  try {
+    const card = page.locator('[data-slot="detail-resource-trend"]');
+    await card.scrollIntoViewIfNeeded();
+    const data = await measureDetail(page);
+    report.metrics[label] = data;
+    check(
+      `${label}: 连接 / 进程缺失时只有 4 张面板`,
+      JSON.stringify(data.panels.map((panel) => panel.key)) ===
+        JSON.stringify(["cpu", "memory", "disk", "network"]),
+      JSON.stringify(data.panels.map((panel) => panel.key)),
+    );
+    check(
+      `${label}: 前四张面板照常画图`,
+      data.panels.every(
+        (panel) => panel.plot !== null && panel.plot.lines.length > 0,
+      ),
+      JSON.stringify(data.panels.map((panel) => panel.plot?.lines.length)),
+    );
+    check(
+      `${label}: 无横向溢出`,
+      overflowOk(data.layout, view.width),
+      JSON.stringify(data.layout),
+    );
+    check(
+      `${label}: 无控制台 / 页面异常`,
+      consoleErrors.length === 0,
+      consoleErrors.join(" | "),
+    );
+    await shotSection(card, `${label}-card`);
+    await shot(page, `${label}-page`);
+  } finally {
+    await context.close();
+  }
+}
+
+/* 当前桶缺口：头部读最后有效采样，并标出时间。 */
+{
+  const label = "panels-current-empty-1440-light";
+  const { context, page, consoleErrors } = await openDetail({
+    scenario: "currentEmpty",
+    width: 1440,
+    height: 1000,
+    theme: "light",
+  });
+  try {
+    const card = page.locator('[data-slot="detail-resource-trend"]');
+    await card.scrollIntoViewIfNeeded();
+    const data = await measureDetail(page);
+    report.metrics[label] = data;
+    const lastIndex = COUNT - 2;
+    // coverageFixture 的 CPU 值是 22 + i % 7，不是 DATA_METRICS 的波形。
+    const expectedCpu = percentText(22 + (lastIndex % 7));
+    check(
+      `${label}: CPU 头部回退到最后有效采样`,
+      data.panels[0].legend[0].lastTime === String(TIMES[lastIndex]) &&
+        data.panels[0].legend[0].reading === `${expectedCpu}%` &&
+        data.panels[0].legend[0].title ===
+          zh.publicStatus.detail.resourceLastAt.replace(
+            "{time}",
+            utc8Clock(TIMES[lastIndex]),
+          ),
+      JSON.stringify(data.panels[0].legend),
+    );
+    check(
+      `${label}: 内存 / 硬盘头部也标出最后采样时间`,
+      data.panels[1].legend[0].lastTime === String(TIMES[lastIndex]) &&
+        data.panels[2].legend[0].lastTime === String(TIMES[lastIndex]),
+      JSON.stringify([data.panels[1].legend, data.panels[2].legend]),
+    );
+    check(
+      `${label}: 无控制台 / 页面异常`,
+      consoleErrors.length === 0,
+      consoleErrors.join(" | "),
+    );
+    await shotSection(card, `${label}-card`);
+    await shot(page, `${label}-page`);
+  } finally {
+    await context.close();
+  }
+}
+
+/* 部分字段缺失：内存空态；第五张面板不出现。 */
+{
+  const label = "panels-partial-1440-light";
+  const { context, page, consoleErrors } = await openDetail({
+    scenario: "partial",
+    width: 1440,
+    height: 1000,
+    theme: "light",
+  });
+  try {
+    const card = page.locator('[data-slot="detail-resource-trend"]');
+    await card.scrollIntoViewIfNeeded();
+    const data = await measureDetail(page);
+    report.metrics[label] = data;
+    check(
+      `${label}: 只有 4 张面板（无连接 / 进程）`,
+      data.panels.length === 4,
+      JSON.stringify(data.panels.map((panel) => panel.key)),
+    );
+    check(
+      `${label}: 内存全 null 显示空态，不画假线`,
+      data.panels[1].empty === true &&
+        data.panels[1].emptyText === zh.publicStatus.detail.resourceEmpty &&
+        data.panels[1].plot === null &&
+        data.panels[1].legend[0]?.reading === "—",
+      JSON.stringify(data.panels[1]),
+    );
+    check(
+      `${label}: 硬盘仍按有效段画线`,
+      data.panels[2].plot !== null &&
+        data.panels[2].plot.lines.length === 1 &&
+        data.panels[2].plot.lines[0].segments > 1,
+      JSON.stringify(data.panels[2].plot?.lines),
+    );
+    check(
+      `${label}: 无控制台 / 页面异常`,
+      consoleErrors.length === 0,
+      consoleErrors.join(" | "),
+    );
+    await shotSection(card, `${label}-card`);
+    await shot(page, `${label}-page`);
+  } finally {
+    await context.close();
+  }
+}
+
+/* 空数组：面板与头部仍在，但全部空态，不画假线。 */
+{
+  const label = "panels-empty-390-light";
+  const { context, page, consoleErrors } = await openDetail({
+    scenario: "empty",
+    width: 390,
+    height: 844,
+    theme: "light",
+  });
+  try {
+    const card = page.locator('[data-slot="detail-resource-trend"]');
+    await card.scrollIntoViewIfNeeded();
+    const data = await measureDetail(page);
+    report.metrics[label] = data;
+    check(
+      `${label}: 空数组仍是 4 张面板、全部空态`,
+      data.panels.length === 4 &&
+        data.panels.every(
+          (panel) =>
+            panel.empty === true &&
+            panel.emptyText === zh.publicStatus.detail.resourceEmpty &&
+            panel.plot === null,
+        ),
+      JSON.stringify(
+        data.panels.map((panel) => [panel.key, panel.empty, panel.emptyText]),
+      ),
+    );
+    check(
+      `${label}: 空态头部读数全是 —`,
+      data.panels.every((panel) =>
+        panel.legend.every((item) => item.reading === "—"),
+      ),
+      JSON.stringify(data.panels.map((panel) => panel.legend)),
+    );
+    check(
+      `${label}: 无横向溢出`,
       overflowOk(data.layout, 390),
       JSON.stringify(data.layout),
     );
     check(
-      "coverage-accumulating-390-dark-en: 无控制台 / 页面异常",
+      `${label}: 无控制台 / 页面异常`,
       consoleErrors.length === 0,
       consoleErrors.join(" | "),
     );
-    await shotElement(card, "coverage-accumulating-1of288-390-dark-en-card");
-    await shot(page, "coverage-accumulating-1of288-390-dark-en-page");
+    await shotSection(card, `${label}-card`);
+    await shot(page, `${label}-page`);
   } finally {
     await context.close();
   }
 }
 
-/* 部分 null：内存全空、硬盘部分缺口、没有连接数组 → 只有 3 个 Tab。 */
-for (const run of [
-  { width: 1440, height: 1000, theme: "light", label: "partial-1440-light" },
-  { width: 390, height: 844, theme: "dark", label: "partial-390-dark" },
-]) {
-  const { context, page, consoleErrors } = await openDetail({
-    scenario: "partial",
-    width: run.width,
-    height: run.height,
-    theme: run.theme,
-  });
-  try {
-    const card = page.locator('[data-slot="detail-resource-trend"]');
-    await card.scrollIntoViewIfNeeded();
-    const cpu = await measureDetail(page);
-    report.metrics[`partial-${run.label}-cpu`] = cpu;
-    check(
-      `${run.label}: 没有连接数组时只有 3 个 Tab`,
-      JSON.stringify(cpu.tabs.map((tab) => tab.key)) ===
-        JSON.stringify(["cpu", "memory", "disk"]),
-      JSON.stringify(cpu.tabs),
-    );
-    check(
-      `${run.label}: CPU 仍有缺口与 0`,
-      cpu.plot?.points === String(EXPECTED.cpu.samples) &&
-        cpu.stats.current?.value === "0",
-      JSON.stringify({ plot: cpu.plot, current: cpu.stats.current }),
-    );
-
-    await selectTab(page, "memory");
-    const memory = await measureDetail(page);
-    report.metrics[`partial-${run.label}-memory`] = memory;
-    check(
-      `${run.label}: 内存全 null 显示空态且没有折线 / 面积`,
-      memory.empty === zh.publicStatus.detail.resourceEmpty &&
-        memory.lines.length === 0 &&
-        memory.areas === 0,
-      JSON.stringify({ empty: memory.empty, lines: memory.lines.length, areas: memory.areas }),
-    );
-    check(
-      `${run.label}: 全 null 空态隐藏三枚 summary 占位`,
-      memory.summaryCount === 0 && Object.keys(memory.stats).length === 0,
-      JSON.stringify({ summaryCount: memory.summaryCount, stats: memory.stats }),
-    );
-    await shotElement(card, `${run.label}-memory-empty`);
-
-    await selectTab(page, "disk");
-    const disk = await measureDetail(page);
-    report.metrics[`partial-${run.label}-disk`] = disk;
-    check(
-      `${run.label}: 硬盘部分缺口仍按有效段断开`,
-      disk.plot?.points === String(EXPECTED.disk.samples) &&
-        disk.lines[0]?.moves === EXPECTED.diskSegments,
-      JSON.stringify({ plot: disk.plot, line: disk.lines[0]?.moves }),
-    );
-
-    const layout = await pageLayout(page);
-    check(
-      `${run.label}: 无横向溢出`,
-      overflowOk(layout, run.width),
-      JSON.stringify(layout),
-    );
-    check(
-      `${run.label}: 无控制台 / 页面异常`,
-      consoleErrors.length === 0,
-      consoleErrors.join(" | "),
-    );
-    await shot(page, `${run.label}-page`);
-  } finally {
-    await context.close();
-  }
-}
-
-/* 空数组：Tab 仍在，但每个 Tab 都是空态，不画假线。 */
-for (const run of [
-  { width: 1440, height: 1000, theme: "dark", label: "empty-1440-dark" },
-  { width: 390, height: 844, theme: "light", label: "empty-390-light" },
-]) {
-  const { context, page, consoleErrors } = await openDetail({
-    scenario: "empty",
-    width: run.width,
-    height: run.height,
-    theme: run.theme,
-  });
-  try {
-    const card = page.locator('[data-slot="detail-resource-trend"]');
-    await card.scrollIntoViewIfNeeded();
-    const cpu = await measureDetail(page);
-    report.metrics[`empty-${run.label}-cpu`] = cpu;
-    check(
-      `${run.label}: 空数组仍渲染卡片 + 3 个 Tab`,
-      cpu.present &&
-        JSON.stringify(cpu.tabs.map((tab) => tab.key)) ===
-          JSON.stringify(["cpu", "memory", "disk"]),
-      JSON.stringify(cpu.tabs),
-    );
-    check(
-      `${run.label}: 空数组空态，不画折线 / 面积 / 时间轴`,
-      cpu.empty === zh.publicStatus.detail.resourceEmpty &&
-        cpu.lines.length === 0 &&
-        cpu.areas === 0 &&
-        cpu.xLabels.length === 0,
-      JSON.stringify({ empty: cpu.empty, lines: cpu.lines.length, x: cpu.xLabels }),
-    );
-    check(
-      `${run.label}: 空数组空态隐藏三枚 summary 占位`,
-      cpu.summaryCount === 0 && Object.keys(cpu.stats).length === 0,
-      JSON.stringify({ summaryCount: cpu.summaryCount, stats: cpu.stats }),
-    );
-    check(
-      `${run.label}: 无横向溢出`,
-      overflowOk(cpu.layout, run.width),
-      JSON.stringify(cpu.layout),
-    );
-    check(
-      `${run.label}: 无控制台 / 页面异常`,
-      consoleErrors.length === 0,
-      consoleErrors.join(" | "),
-    );
-    await shot(page, `${run.label}-page`);
-  } finally {
-    await context.close();
-  }
-}
-
-/* metrics_24h 为 null：整张卡不渲染，页面保持现状。 */
-for (const run of [
-  { width: 1440, height: 1000, theme: "light", label: "none-1440-light" },
-  { width: 1440, height: 1000, theme: "dark", label: "none-1440-dark" },
-  { width: 390, height: 844, theme: "light", label: "none-390-light" },
-  { width: 390, height: 844, theme: "dark", label: "none-390-dark" },
-]) {
+/* metrics_24h 为 null：整块资源趋势不渲染，页面布局保持原状。 */
+for (const view of PANEL_VIEWS) {
+  const label = `panels-none-${view.label}`;
   const { context, page, consoleErrors } = await openDetail({
     scenario: "none",
-    width: run.width,
-    height: run.height,
-    theme: run.theme,
+    ...view,
   });
   try {
     const data = await measureDetail(page);
-    report.metrics[`none-${run.label}`] = data;
+    report.metrics[label] = data;
     check(
-      `${run.label}: metrics_24h 为 null 时整张资源趋势卡不渲染`,
+      `${label}: metrics_24h 为 null 时整块资源趋势不渲染`,
       data.present === false &&
         data.cards.resource === null &&
         (await page.locator('[data-slot="detail-resource-trend"]').count()) === 0,
       JSON.stringify({ present: data.present, resource: data.cards.resource }),
     );
-    if (run.width === 1440) {
-      const { overview, latency, runtime, billing } = data.cards;
-      check(
-        `${run.label}: 无资源趋势卡时费用卡仍在右栏、延迟趋势下方`,
-        billing !== null &&
-          latency !== null &&
-          overview !== null &&
-          billing.left >= overview.right &&
-          billing.top >= latency.bottom - 1 &&
-          Math.abs(billing.left - latency.left) <= 1 &&
-          Math.abs(billing.right - latency.right) <= 1,
-        JSON.stringify({ overview, latency, billing }),
-      );
-      check(
-        `${run.label}: 无资源趋势卡时运行环境与费用仍同排等高（旧布局不回退）`,
-        runtime !== null &&
-          billing !== null &&
-          Math.abs(runtime.top - billing.top) <= 1 &&
-          Math.abs(runtime.height - billing.height) <= 1,
-        JSON.stringify({ runtime, billing }),
-      );
-    } else {
-      const { overview, latency, runtime, billing } = data.cards;
-      check(
-        `${run.label}: 无资源趋势卡时 390 顺序 可用率 → 延迟 → 运行环境 → 费用`,
-        overview !== null &&
-          latency !== null &&
-          runtime !== null &&
-          billing !== null &&
-          latency.top >= overview.bottom - 1 &&
-          runtime.top >= latency.bottom - 1 &&
-          billing.top >= runtime.bottom - 1,
-        JSON.stringify({ overview, latency, runtime, billing }),
-      );
-    }
     check(
-      `${run.label}: 无横向溢出`,
-      overflowOk(data.layout, run.width),
+      `${label}: 无横向溢出`,
+      overflowOk(data.layout, view.width),
       JSON.stringify(data.layout),
     );
     check(
-      `${run.label}: 无控制台 / 页面异常`,
+      `${label}: 无控制台 / 页面异常`,
       consoleErrors.length === 0,
       consoleErrors.join(" | "),
     );
-    await shot(page, `${run.label}-page`);
+    await shot(page, `${label}-page`);
   } finally {
     await context.close();
   }
 }
 
-/* 390 英文：更长的 tab 文案也必须铺满且不横向溢出。 */
+/* 英文完整数据：更长的图例 / 标题在 390 下允许换行，但不能溢出。 */
 {
+  const label = "panels-full-390-light-en";
   const { context, page, consoleErrors } = await openDetail({
     scenario: "data",
     width: 390,
@@ -2234,125 +1975,28 @@ for (const run of [
   try {
     const card = page.locator('[data-slot="detail-resource-trend"]');
     await card.scrollIntoViewIfNeeded();
-    await selectTab(page, "conn");
-    const conn = await measureDetail(page);
-    report.metrics["data-390-light-en-conn"] = conn;
+    const data = await measureDetail(page);
+    report.metrics[label] = data;
     check(
-      "data-390-light-en: 英文 Tab 条铺满且无横向溢出",
-      conn.tabBar !== null &&
-        conn.tabBar.scrollWidth <= conn.tabBar.clientWidth + 1 &&
-        conn.tabBar.tabTotal >= conn.tabBar.clientWidth - 10,
-      JSON.stringify(conn.tabBar),
+      `${label}: 英文面板标题与图例`,
+      data.panels[0].title === en.publicStatus.detail.resourcePanelCpuLoad &&
+        data.panels[3].title === en.publicStatus.detail.resourcePanelNetwork &&
+        data.panels[4].title === en.publicStatus.detail.resourcePanelConnProcess &&
+        data.panels[3].legend[0].reading === rateText(Math.round(2.3 * 1024)),
+      JSON.stringify(data.panels.map((panel) => panel.title)),
     );
     check(
-      "data-390-light-en: 页面无横向溢出",
-      overflowOk(conn.layout, 390),
-      JSON.stringify(conn.layout),
+      `${label}: 无横向溢出`,
+      overflowOk(data.layout, 390),
+      JSON.stringify(data.layout),
     );
-    await shotElement(card, "data-390-light-en-conn-card");
     check(
-      "data-390-light-en: 无控制台 / 页面异常",
+      `${label}: 无控制台 / 页面异常`,
       consoleErrors.length === 0,
       consoleErrors.join(" | "),
     );
-  } finally {
-    await context.close();
-  }
-}
-
-/* 连接主序列全 null、进程有数据：不能整 tab 空态，进程线要画出来。 */
-for (const run of [
-  { width: 1440, height: 1000, theme: "dark", label: "process-only-1440-dark" },
-  { width: 390, height: 844, theme: "light", label: "process-only-390-light" },
-]) {
-  const { context, page, consoleErrors } = await openDetail({
-    scenario: "processOnly",
-    width: run.width,
-    height: run.height,
-    theme: run.theme,
-  });
-  try {
-    const card = page.locator('[data-slot="detail-resource-trend"]');
-    await card.scrollIntoViewIfNeeded();
-    await selectTab(page, "conn");
-    const conn = await measureDetail(page);
-    report.metrics[`${run.label}-conn`] = conn;
-    check(
-      `${run.label}: 连接全 null 时仍画进程线，不进入空态`,
-      conn.empty === null &&
-        conn.plot?.seriesCount === "2" &&
-        conn.lines.some(
-          (line) => line.series === "process" && Number(line.segments) > 0,
-        ) &&
-        !conn.lines.some((line) => line.series === "conn"),
-      JSON.stringify({ empty: conn.empty, lines: conn.lines.map((line) => line.series) }),
-    );
-    check(
-      `${run.label}: 图例连接为 —、进程有值`,
-      conn.legend.length === 2 &&
-        conn.legend[0]?.value === "—" &&
-        conn.legend[1]?.value !== "—",
-      JSON.stringify(conn.legend),
-    );
-    await shotElement(card, `${run.label}-conn-card`);
-    check(
-      `${run.label}: 无横向溢出`,
-      overflowOk(conn.layout, run.width),
-      JSON.stringify(conn.layout),
-    );
-    check(
-      `${run.label}: 无控制台 / 页面异常`,
-      consoleErrors.length === 0,
-      consoleErrors.join(" | "),
-    );
-  } finally {
-    await context.close();
-  }
-}
-
-/* 连接 / 进程只有个位数：计数轴必须整数，步长 ≥1。 */
-for (const run of [
-  { width: 1440, height: 1000, theme: "light", label: "low-count-1440-light" },
-  { width: 390, height: 844, theme: "dark", label: "low-count-390-dark" },
-]) {
-  const { context, page, consoleErrors } = await openDetail({
-    scenario: "lowCount",
-    width: run.width,
-    height: run.height,
-    theme: run.theme,
-  });
-  try {
-    const card = page.locator('[data-slot="detail-resource-trend"]');
-    await card.scrollIntoViewIfNeeded();
-    await selectTab(page, "conn");
-    const conn = await measureDetail(page);
-    report.metrics[`${run.label}-conn`] = conn;
-    const ticks = conn.yTicks.map(Number);
-    const ascending = [...ticks].sort((a, b) => a - b);
-    check(
-      `${run.label}: 连接计数轴全是整数且步长 ≥1`,
-      ticks.length === 3 &&
-        ticks.every((tick) => Number.isInteger(tick)) &&
-        ascending[1] >= 1 &&
-        ascending[2] > ascending[1],
-      JSON.stringify(conn.yTicks),
-    );
-    check(
-      `${run.label}: 计数轴刻度不出现 2.5 / 1.3 这类小数`,
-      ticks.every((tick) => !String(tick).includes(".")),
-      JSON.stringify(conn.yTicks),
-    );
-    await shotElement(card, `${run.label}-conn-card`);
-    check(
-      `${run.label}: 无横向溢出`,
-      overflowOk(conn.layout, run.width),
-      JSON.stringify(conn.layout),
-    );
-    check(
-      `${run.label}: 无控制台 / 页面异常`,
-      consoleErrors.length === 0,
-      consoleErrors.join(" | "),
-    );
+    await shotSection(card, `${label}-card`);
+    await shot(page, `${label}-page`);
   } finally {
     await context.close();
   }

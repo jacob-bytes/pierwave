@@ -1,13 +1,21 @@
 import type { PublicMetrics24h } from "./api.ts";
+import { formatByteValue } from "./bytes.ts";
 import { countAxis } from "./chartAxis.ts";
 import {
+  LATENCY_Y_BOTTOM,
+  LATENCY_Y_TOP,
   latencyGeometry,
   latencyTickIndices,
+  latencyY,
   type LatencyGeometry,
 } from "./latencyChart.ts";
 
 /**
- * 公开详情「资源趋势」卡的纯逻辑：Tab 可用性、按 Tab 取值、摘要与 SVG 几何。
+ * 公开详情「资源趋势」的纯逻辑：多面板取值、纵轴、SVG 几何与覆盖率。
+ *
+ * 新布局（五张纵向面板）由文件下半部分的 `resourcePanels` 提供；上半部分
+ * 单图 Tab 的 `resourceTabs` / `resourceTrendData` 是上一版验收过的口径，
+ * 保留给既有测试与兼容调用（同一套 null / 0 / 覆盖率规则）。
  *
  * 数据来自详情接口的 `metrics_24h`（288 个 5 分钟桶，数组与 `t` 按下标对齐）。
  * 三条不变量与延迟图一致：
@@ -403,4 +411,661 @@ export function isolatedIndices(
     if (before === null && after === null) indices.push(index);
   }
   return indices;
+}
+
+/* ------------------------------------------------------------------ */
+/* 多面板：CPU / 内存 / 硬盘 / 网络速率 / 连接与进程                    */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 公开详情把原来的单图 Tab 拆成五张纵向面板：
+ *
+ * 1. CPU 与负载（双轴：CPU% 左、load1 右）；
+ * 2. 内存（0–total 字节轴，面积是已用字节）；
+ * 3. 硬盘（同上）；
+ * 4. 网络速率（↓/↑ 两条面积 + 线；速率跨数量级，走对数轴）；
+ * 5. 连接与进程（双轴：连接数左、进程数右）。
+ *
+ * 与单图版本共享同一条数据纪律：
+ *
+ * - **null 是缺口**：折线 / 面积在缺口处抬笔断开，不插值、不连 0；
+ * - **0 是有效读数**：CPU 空闲、连接数为 0 都照常画在基线上；
+ * - **当前 / 最后采样**：面板头部读的是面板**最后一个画出来的点**，不是实时帧；
+ *   当前桶是缺口时仍显示更早的最后有效值，并用 title / data-last-time 标出时间；
+ * - **覆盖率按各自序列判断**：每张面板用自己的有效桶 / 总桶决定是否进入
+ *   「数据积累中」，不再让 CPU 的覆盖率替内存 / 硬盘做决定；
+ * - **x 轴共用同一组桶**：所有面板按 `t` 的下标对齐，缺失的数组补 null 而不是压缩；
+ * - **y 轴 4 档**：每张图 4 个刻度、3 条水平虚线网格（基线不算网格）。
+ *
+ * 纯函数，不依赖 React / DOM / i18n，`node --test` 可直接覆盖。
+ */
+
+export type ResourcePanelKey =
+  | "cpu"
+  | "memory"
+  | "disk"
+  | "network"
+  | "connProcess";
+
+export type ResourceSeriesKey =
+  | "cpu"
+  | "load"
+  | "memory"
+  | "disk"
+  | "rx"
+  | "tx"
+  | "conn"
+  | "process";
+
+export type ResourceAxisSide = "left" | "right";
+
+/** 纵轴的量纲：百分比 / 负载（小数计数）/ 字节 / 速率 / 整数计数。 */
+export type ResourceAxisKind = "percent" | "load" | "bytes" | "rate" | "count";
+
+export interface ResourceAxisTick {
+  value: number;
+  label: string;
+}
+
+export interface ResourceAxis {
+  kind: ResourceAxisKind;
+  /** 线性轴为 0；对数轴为地板（1 KB/s）。 */
+  bottom: number;
+  top: number;
+  log: boolean;
+  /** 从下到上的 4 档刻度。 */
+  ticks: ResourceAxisTick[];
+}
+
+export interface ResourcePanelLine {
+  key: ResourceSeriesKey;
+  side: ResourceAxisSide;
+  /** 与 `times` 按下标对齐；null 是缺口。 */
+  values: (number | null)[];
+  samples: number;
+  /** 最后一个有效读数（用于面板头部）。 */
+  last: ResourceSample | null;
+  geometry: LatencyGeometry;
+}
+
+/** 内存 / 硬盘在最后一个同时有 used + total 的桶上的读数。 */
+export interface ResourcePair {
+  used: number;
+  total: number;
+  index: number;
+  /** 该桶时间；时间戳缺失时为 null。 */
+  time: number | null;
+}
+
+export interface ResourcePanelData {
+  key: ResourcePanelKey;
+  lines: ResourcePanelLine[];
+  /** 与面板所有线按下标对齐的桶时间。 */
+  times: (number | null)[];
+  /** 全窗口桶数（来自 `t` 与各数组的最大长度，所有面板相同）。 */
+  total: number;
+  /** 有效读数个数（双线面板为两条线之和）。 */
+  samples: number;
+  coverage: ResourceCoverage;
+  empty: boolean;
+  tickIndices: number[];
+  left: ResourceAxis;
+  right: ResourceAxis | null;
+  /** 内存 / 硬盘：最后同时有效的 used / total；其余面板为 null。 */
+  pair: ResourcePair | null;
+  /** 内存 / 硬盘：最后一个有效 total（面板标题里的容量）；其余为 null。 */
+  titleTotal: number | null;
+}
+
+/**
+ * 对数速率轴的地板：1 KB/s。与参考项目一致 —— 对数轴没有 0，低于地板的读数
+ * （包括 0）抬到地板再画；头部仍显示原值，所以「0 B/s」不会被说成「1 KB/s」。
+ */
+export const RATE_FLOOR = 1024;
+
+const AXIS_LADDER = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10] as const;
+const RATE_FLOOR_RUNG = 3;
+
+/** 1024 进位的对数刻度：1 / 10 / 100 B/s，1 / 10 / 100 KB/s … */
+function rateRung(index: number): number {
+  return 1024 ** Math.floor(index / 3) * 10 ** (index % 3);
+}
+
+function roundSignificant(value: number, digits = 3): number {
+  return Number(value.toPrecision(digits));
+}
+
+function axisLabelNumber(value: number): string {
+  const rounded = Math.round(value * 10) / 10;
+  return Object.is(rounded, -0) ? "0" : String(rounded);
+}
+
+/** 负载刻度的读法：低于 1 保留两位小数，否则一位；0 就是 0。 */
+function axisLabelLoad(value: number): string {
+  if (value === 0) return "0";
+  const digits = value < 1 ? 2 : 1;
+  return value.toFixed(digits).replace(/\.?0+$/, "");
+}
+
+function axisLabel(kind: ResourceAxisKind, value: number): string {
+  switch (kind) {
+    case "percent":
+      return `${axisLabelNumber(value)}%`;
+    case "load":
+      return axisLabelLoad(value);
+    case "bytes":
+      return formatByteValue(value);
+    case "rate":
+      return `${formatByteValue(value)}/s`;
+    case "count":
+      return String(Math.round(value));
+    default:
+      return String(value);
+  }
+}
+
+/**
+ * 零锚定线性轴的 4 档刻度。
+ *
+ * 前三个面板（CPU / 内存 / 硬盘）的顶端各不相同：CPU 用一个至少 4% 的整齐上界，
+ * 内存 / 硬盘用容量本身（占用率才是要回答的问题）。这里的上界只负责「整齐」，
+ * 不负责把数据压到顶。
+ */
+function linearAxis(
+  kind: ResourceAxisKind,
+  top: number,
+  bottom = 0,
+): ResourceAxis {
+  const safeTop = Number.isFinite(top) && top > bottom ? top : bottom + 1;
+  const ticks = Array.from({ length: 4 }, (_, index) => {
+    const value =
+      index === 3
+        ? safeTop
+        : bottom + ((safeTop - bottom) * index) / 3;
+    return { value, label: axisLabel(kind, value) };
+  });
+  return { kind, bottom, top: safeTop, log: false, ticks };
+}
+
+/** 整齐上界：目标步长取 max/3，上界 = 步长 × 3（4 档刻度）。 */
+function niceAxisTop(raw: number, floor: number, cap = Infinity): number {
+  const target = Math.min(cap, Math.max(raw, floor)) / 3;
+  if (!Number.isFinite(target) || target <= 0) return Math.max(3, floor);
+  const exponent = Math.floor(Math.log10(target));
+  const magnitude = 10 ** exponent;
+  const normalized = target / magnitude;
+  const rung =
+    AXIS_LADDER.find((item) => item >= normalized * (1 - 1e-9)) ?? 10;
+  return Math.min(cap, roundSignificant(rung * magnitude * 3, 12));
+}
+
+export function percentAxis(max: number | null): ResourceAxis {
+  return linearAxis(
+    "percent",
+    niceAxisTop(max ?? 0, 4, 100),
+  );
+}
+
+export function loadAxis(max: number | null): ResourceAxis {
+  return linearAxis("load", niceAxisTop(max ?? 0, 0.25));
+}
+
+export function byteAxis(total: number | null): ResourceAxis {
+  const top =
+    typeof total === "number" && Number.isFinite(total) && total > 0
+      ? total
+      : 1;
+  return linearAxis("bytes", top);
+}
+
+/** 连接 / 进程：整数刻度，上界取 3 的整数倍，保证 4 档都是整数。 */
+export function resourceCountAxis(max: number | null): ResourceAxis {
+  const value =
+    typeof max === "number" && Number.isFinite(max) && max > 0
+      ? Math.ceil(max)
+      : 0;
+  const top = Math.max(3, Math.ceil(value / 3) * 3);
+  return linearAxis("count", top);
+}
+
+/**
+ * 速率轴：对数，底部不为 0。
+ *
+ * 为什么不走线性轴：一台机器平时 0.2–0.7 KB/s、一次测速 20 MB/s，线性轴下
+ * 平时那条线会贴着底；而速率本身跨 3–4 个数量级，对数轴让每个数量级占同样的高度。
+ * 地板取 1 KB/s：低于它的读数（包括 0）抬到地板再画，头部仍读原值。
+ * 顶端取 ≥ 数据最大值的 1024 进位对数档，4 档刻度在对数空间等距。
+ */
+export function rateAxis(low: number | null, high: number | null): ResourceAxis {
+  const safeHigh =
+    typeof high === "number" && Number.isFinite(high) && high > 0 ? high : 0;
+  const safeLow =
+    typeof low === "number" && Number.isFinite(low) && low > 0
+      ? low
+      : safeHigh;
+
+  const lowest = Math.min(
+    safeLow > 0 ? safeLow : RATE_FLOOR,
+    safeHigh > 0 ? safeHigh : RATE_FLOOR,
+  );
+  let bottomIndex = RATE_FLOOR_RUNG;
+  while (
+    bottomIndex < RATE_FLOOR_RUNG + 12 &&
+    rateRung(bottomIndex + 1) <= lowest
+  ) {
+    bottomIndex += 1;
+  }
+
+  let topIndex = Math.max(bottomIndex + 1, RATE_FLOOR_RUNG + 1);
+  while (topIndex < RATE_FLOOR_RUNG + 12 && rateRung(topIndex) < safeHigh) {
+    topIndex += 1;
+  }
+
+  const bottom = rateRung(bottomIndex);
+  const top = rateRung(topIndex);
+  const ticks = Array.from({ length: 4 }, (_, index) => {
+    const value =
+      index === 0
+        ? bottom
+        : index === 3
+          ? top
+          : roundSignificant(
+              Math.exp(
+                Math.log(bottom) +
+                  ((Math.log(top) - Math.log(bottom)) * index) / 3,
+              ),
+            );
+    return { value, label: axisLabel("rate", value) };
+  });
+
+  return { kind: "rate", bottom, top, log: true, ticks };
+}
+
+/** 数值 → viewBox 纵坐标（4..96）；对数轴按 log 映射，0 / 负值落在地板。 */
+export function resourceY(value: number, axis: ResourceAxis): number {
+  const top = axis.top > axis.bottom ? axis.top : axis.bottom + 1;
+  if (axis.log) {
+    const bottom = axis.bottom > 0 ? axis.bottom : 1;
+    const clamped = Math.min(top, Math.max(bottom, value));
+    const ratio =
+      (Math.log(clamped) - Math.log(bottom)) /
+      (Math.log(top) - Math.log(bottom));
+    return LATENCY_Y_TOP + (1 - ratio) * (LATENCY_Y_BOTTOM - LATENCY_Y_TOP);
+  }
+  return latencyY(value, top);
+}
+
+/**
+ * 折线 + 面积几何（与延迟图同一套「缺口抬笔」规则），y 由面板自己的轴决定。
+ * 孤立点没有线段，但计入 `points`；面积每段单独闭合到底部。
+ */
+export function resourceGeometry(
+  values: readonly (number | null | undefined)[],
+  axis: ResourceAxis,
+): LatencyGeometry {
+  const length = values.length;
+  if (length === 0) {
+    return { line: null, area: null, segments: 0, points: 0 };
+  }
+  const readings = values.map(metricNumber);
+  const x = (index: number): number =>
+    length <= 1 ? 50 : (index / (length - 1)) * 100;
+  const y = (value: number): number => resourceY(value, axis);
+
+  const lineParts: string[] = [];
+  const areaParts: string[] = [];
+  let segments = 0;
+  let points = 0;
+  let index = 0;
+
+  while (index < length) {
+    if (readings[index] === null) {
+      index += 1;
+      continue;
+    }
+    let end = index;
+    while (end < length && readings[end] !== null) end += 1;
+    points += end - index;
+
+    if (end - index >= 2) {
+      segments += 1;
+      let line = `M${x(index).toFixed(2)} ${y(readings[index] as number).toFixed(2)}`;
+      let area = `M${x(index).toFixed(2)} ${LATENCY_Y_BOTTOM} L${x(index).toFixed(2)} ${y(readings[index] as number).toFixed(2)}`;
+      for (let offset = index + 1; offset < end; offset += 1) {
+        const point = `${x(offset).toFixed(2)} ${y(readings[offset] as number).toFixed(2)}`;
+        line += ` L${point}`;
+        area += ` L${point}`;
+      }
+      const lastX = x(end - 1).toFixed(2);
+      area += ` L${lastX} ${LATENCY_Y_BOTTOM} Z`;
+      lineParts.push(line);
+      areaParts.push(area);
+    }
+
+    index = end;
+  }
+
+  return {
+    line: lineParts.length > 0 ? lineParts.join(" ") : null,
+    area: areaParts.length > 0 ? areaParts.join(" ") : null,
+    segments,
+    points,
+  };
+}
+
+/** 头部读数：百分比最多一位小数，整数不带 `.0`。 */
+export function percentReading(value: number | null): string {
+  if (value === null) return "—";
+  const rounded = Math.round(value * 10) / 10;
+  return String(rounded);
+}
+
+/** 头部读数：负载小于 10 保留两位小数（0.03），否则一位。 */
+export function loadReading(value: number | null): string {
+  if (value === null) return "—";
+  return value < 10 ? value.toFixed(2) : value.toFixed(1);
+}
+
+/** 头部读数：速率带 /s；0 是有效读数，写 0 B/s。 */
+export function rateReading(value: number | null): string {
+  if (value === null) return "—";
+  return `${formatByteValue(value)}/s`;
+}
+
+/** 头部读数：计数取整（读数是均值，展示不需要小数）。 */
+export function countReading(value: number | null): string {
+  if (value === null) return "—";
+  return String(Math.round(value));
+}
+
+/** 头部读数：`419 MB / 960 MB`；任一侧缺失 / 容量非正数返回 null。 */
+export function pairReading(
+  used: number | null,
+  total: number | null,
+): string | null {
+  if (
+    used === null ||
+    total === null ||
+    !Number.isFinite(used) ||
+    !Number.isFinite(total) ||
+    total <= 0
+  ) {
+    return null;
+  }
+  return `${formatByteValue(used)} / ${formatByteValue(total)}`;
+}
+
+function minAcross(values: readonly (number | null)[]): number | null {
+  let min: number | null = null;
+  for (const value of values) {
+    if (value === null) continue;
+    min = min === null ? value : Math.min(min, value);
+  }
+  return min;
+}
+
+function padTo(
+  values: readonly (number | null)[],
+  total: number,
+): (number | null)[] {
+  return Array.from({ length: total }, (_, index) =>
+    metricNumber(values[index]),
+  );
+}
+
+function bucketTotal(metrics: PublicMetrics24h | null | undefined): number {
+  const arrays = [
+    metrics?.t,
+    metrics?.cpu_percent,
+    metrics?.load1,
+    metrics?.rx_bps,
+    metrics?.tx_bps,
+    metrics?.mem_used,
+    metrics?.mem_total,
+    metrics?.disk_used,
+    metrics?.disk_total,
+    metrics?.conn_count,
+    metrics?.process_count,
+  ];
+  let total = 0;
+  for (const array of arrays) {
+    if (Array.isArray(array)) total = Math.max(total, array.length);
+  }
+  return total;
+}
+
+function panelTimes(
+  metrics: PublicMetrics24h | null | undefined,
+  total: number,
+): (number | null)[] {
+  const times = timesOf(metrics);
+  return Array.from({ length: total }, (_, index) => times[index] ?? null);
+}
+
+function panelLine(
+  key: ResourceSeriesKey,
+  side: ResourceAxisSide,
+  values: (number | null)[],
+  axis: ResourceAxis,
+  times: (number | null)[],
+): ResourcePanelLine {
+  let samples = 0;
+  for (const value of values) {
+    if (value !== null) samples += 1;
+  }
+  return {
+    key,
+    side,
+    values,
+    samples,
+    last: lastValidSample(values, times),
+    geometry: resourceGeometry(values, axis),
+  };
+}
+
+function buildPanel(
+  key: ResourcePanelKey,
+  lines: ResourcePanelLine[],
+  times: (number | null)[],
+  total: number,
+  left: ResourceAxis,
+  right: ResourceAxis | null,
+  pair: ResourcePair | null,
+  titleTotal: number | null,
+): ResourcePanelData {
+  const coverage = coverageOf(
+    lines.map((line) => line.values),
+    times,
+  );
+  return {
+    key,
+    lines,
+    times,
+    total,
+    samples: lines.reduce((sum, line) => sum + line.samples, 0),
+    coverage,
+    empty: total === 0 || lines.every((line) => line.samples === 0),
+    tickIndices: latencyTickIndices(total),
+    left,
+    right,
+    pair,
+    titleTotal,
+  };
+}
+
+/** 最后一个 > 0 的有效读数（容量为 0 / 缺失不算容量）。 */
+function lastPositiveSample(
+  values: readonly (number | null)[],
+  times: readonly (number | null)[],
+): ResourceSample | null {
+  for (let index = values.length - 1; index >= 0; index -= 1) {
+    const value = metricNumber(values[index]);
+    if (value === null || value <= 0) continue;
+    const time = times[index];
+    return {
+      value,
+      index,
+      time: typeof time === "number" && Number.isFinite(time) ? time : null,
+    };
+  }
+  return null;
+}
+
+function lastPair(
+  used: readonly (number | null)[],
+  total: readonly (number | null)[],
+  times: readonly (number | null)[],
+): ResourcePair | null {
+  for (let index = used.length - 1; index >= 0; index -= 1) {
+    const usedValue = metricNumber(used[index]);
+    const totalValue = metricNumber(total[index]);
+    if (usedValue === null || totalValue === null || totalValue <= 0) {
+      continue;
+    }
+    const time = times[index];
+    return {
+      used: usedValue,
+      total: totalValue,
+      index,
+      time: typeof time === "number" && Number.isFinite(time) ? time : null,
+    };
+  }
+  return null;
+}
+
+function memoryPanel(
+  metrics: PublicMetrics24h | null | undefined,
+  times: (number | null)[],
+  total: number,
+  key: "memory" | "disk",
+): ResourcePanelData {
+  const usedRaw = rawArray(
+    key === "memory" ? metrics?.mem_used : metrics?.disk_used,
+  );
+  const totalRaw = rawArray(
+    key === "memory" ? metrics?.mem_total : metrics?.disk_total,
+  );
+  const used = padTo(usedRaw, total);
+  const totals = padTo(totalRaw, total);
+  const totalCapacity = maxAcross(totals);
+  // 容量全 0 / 全缺失时退回「窗口内已用最大值」，别把 used 夹成 0。
+  const capacity =
+    totalCapacity !== null && totalCapacity > 0
+      ? totalCapacity
+      : (maxAcross(used) ?? 1);
+  // 脏数据（used > total）夹到容量，别让面积画出图外；头部仍读原值。
+  const values = used.map((value) =>
+    value === null ? null : Math.min(value, capacity),
+  );
+  const axis = byteAxis(capacity);
+  const line = panelLine(key, "left", values, axis, times);
+  return buildPanel(
+    key,
+    [line],
+    times,
+    total,
+    axis,
+    null,
+    lastPair(used, totals, times),
+    lastPositiveSample(totals, times)?.value ?? null,
+  );
+}
+
+/**
+ * 把详情接口的 `metrics_24h` 归整成五张纵向面板。
+ *
+ * - 面板顺序固定：CPU / 内存 / 硬盘 / 网络 / 连接与进程；
+ * - 连接与进程：只有至少一条数组存在时才出现（与旧版 Tab 一致：开关关掉时
+ *   后端整个键缺失，公开页不该凭空多出一张空图）；
+ * - 其余面板始终存在：字段缺失时由面板自己显示空态，不伪造直线。
+ */
+export function resourcePanels(
+  metrics: PublicMetrics24h | null | undefined,
+): ResourcePanelData[] {
+  const total = bucketTotal(metrics);
+  const times = panelTimes(metrics, total);
+
+  const cpuValues = padTo(rawArray(metrics?.cpu_percent), total);
+  const cpu = percentAxis(maxAcross(cpuValues));
+  const loadPresent = Array.isArray(metrics?.load1);
+  const loadValues = padTo(rawArray(metrics?.load1), total);
+  const load = loadPresent ? loadAxis(maxAcross(loadValues)) : null;
+  const cpuLines = [panelLine("cpu", "left", cpuValues, cpu, times)];
+  if (load !== null) {
+    cpuLines.push(panelLine("load", "right", loadValues, load, times));
+  }
+
+  const rxPresent = Array.isArray(metrics?.rx_bps);
+  const txPresent = Array.isArray(metrics?.tx_bps);
+  const rxValues = padTo(rawArray(metrics?.rx_bps), total);
+  const txValues = padTo(rawArray(metrics?.tx_bps), total);
+  const rate = rateAxis(
+    minAcross([...rxValues, ...txValues]),
+    maxAcross([...rxValues, ...txValues]),
+  );
+  const networkLines: ResourcePanelLine[] = [];
+  if (rxPresent) {
+    networkLines.push(panelLine("rx", "left", rxValues, rate, times));
+  }
+  if (txPresent) {
+    networkLines.push(panelLine("tx", "left", txValues, rate, times));
+  }
+
+  const connPresent = Array.isArray(metrics?.conn_count);
+  const processPresent = Array.isArray(metrics?.process_count);
+  const connValues = padTo(rawArray(metrics?.conn_count), total);
+  const processValues = padTo(rawArray(metrics?.process_count), total);
+
+  const panels: ResourcePanelData[] = [
+    buildPanel(
+      "cpu",
+      cpuLines,
+      times,
+      total,
+      cpu,
+      load,
+      null,
+      null,
+    ),
+    memoryPanel(metrics, times, total, "memory"),
+    memoryPanel(metrics, times, total, "disk"),
+    buildPanel(
+      "network",
+      networkLines,
+      times,
+      total,
+      rate,
+      null,
+      null,
+      null,
+    ),
+  ];
+
+  if (connPresent || processPresent) {
+    const connAxis = resourceCountAxis(maxAcross(connValues));
+    const processAxis = processPresent
+      ? resourceCountAxis(maxAcross(processValues))
+      : null;
+    const lines: ResourcePanelLine[] = [];
+    if (connPresent) {
+      lines.push(panelLine("conn", "left", connValues, connAxis, times));
+    }
+    if (processPresent && processAxis !== null) {
+      lines.push(panelLine("process", "right", processValues, processAxis, times));
+    }
+    panels.push(
+      buildPanel(
+        "connProcess",
+        lines,
+        times,
+        total,
+        connAxis,
+        processAxis,
+        null,
+        null,
+      ),
+    );
+  }
+
+  return panels;
 }

@@ -211,7 +211,8 @@ struct PublicServerSeries {
 /// * `start` 是窗口起点，等于 `t[0]`；窗口是 `[start, start + 86400)`；
 /// * 每条数值数组与 `t` 等长；桶内没有任何采样、或该列全为 NULL 时保持
 ///   `null`，绝不写 0（0 是「采样成功且确实为 0」）；
-/// * `cpu_percent` / `mem_*` / `disk_*` 在总开关打开时始终存在；
+/// * `cpu_percent` / `load1` / `rx_bps` / `tx_bps` / `mem_*` / `disk_*` 在总开关
+///   打开时始终存在；
 /// * `conn_count` / `process_count` 只在第二个开关打开时出现，否则**整个键
 ///   不返回**（不是空数组、也不是 0）。
 #[derive(Debug, Serialize)]
@@ -224,6 +225,8 @@ struct PublicMetrics24h {
     t: Vec<i64>,
     /// 桶内 `AVG(cpu_percent)`（0–100）；整桶 NULL 时为 null。
     cpu_percent: Vec<Value>,
+    /// 桶内**在线**采样 `AVG(load1)`；没有任何在线采样时为 null。
+    load1: Vec<Value>,
     /// 桶内 `AVG(mem_used)`（字节）。
     mem_used: Vec<Value>,
     /// 桶内 `AVG(mem_total)`（字节）。
@@ -232,6 +235,11 @@ struct PublicMetrics24h {
     disk_used: Vec<Value>,
     /// 桶内 `AVG(disk_total)`（字节）。
     disk_total: Vec<Value>,
+    /// 桶内**在线**采样 `AVG(rx_bps)`（字节/秒）；没有任何在线采样或全 NULL 时
+    /// 为 null，绝不写 0。
+    rx_bps: Vec<Value>,
+    /// 桶内**在线**采样 `AVG(tx_bps)`（字节/秒），含义同 [`PublicMetrics24h::rx_bps`]。
+    tx_bps: Vec<Value>,
     /// 桶内 `AVG(conn_count)`；只有 `public_server_conn_process = true` 时存在。
     #[serde(skip_serializing_if = "Option::is_none")]
     conn_count: Option<Vec<Value>>,
@@ -333,11 +341,14 @@ fn metrics_bucket_starts(now: i64) -> Vec<i64> {
         .collect()
 }
 
-/// 聚合单台服务器最近 24h 的 CPU / 内存 / 硬盘（以及可选连接数 / 进程数）趋势。
+/// 聚合单台服务器最近 24h 的 CPU / 负载 / 内存 / 硬盘 / 网卡速率
+/// （以及可选连接数 / 进程数）趋势。
 ///
 /// 数据源是 `server_samples` 的 **1 分钟原始采样**：桶内取 `AVG`，NULL 不参与，
-/// 整桶全 NULL 时为 `null`。只读这台服务器自己的采样，不带地址、token 或进程名；
-/// 未知 id 已在 [`detail`] 里提前 404，这里不会被任意 id 调用。
+/// 整桶全 NULL 时为 `null`。`cpu_percent` / `load1` / `rx_bps` / `tx_bps` /
+/// 连接数 / 进程数只聚合**在线**采样（`online = 1`），离线残值不能进入曲线；
+/// 内存 / 硬盘保持既有 `COALESCE` 口径。只读这台服务器自己的采样，不带地址、
+/// token 或进程名；未知 id 已在 [`detail`] 里提前 404，这里不会被任意 id 调用。
 async fn build_metrics_24h(
     state: &AppState,
     server_id: &str,
@@ -352,12 +363,11 @@ async fn build_metrics_24h(
     let start = starts[0];
     let end = starts[METRICS_24H_BUCKETS - 1] + METRICS_24H_STEP_SECS;
 
-    let rows = repo::server_metrics::series(
+    let rows = repo::server_metrics::series_online(
         &state.db.pool,
         server_id,
         start,
         end,
-        0,
         METRICS_24H_STEP_SECS,
     )
     .await?;
@@ -367,19 +377,25 @@ async fn build_metrics_24h(
     }
 
     let mut cpu_percent = Vec::with_capacity(METRICS_24H_BUCKETS);
+    let mut load1 = Vec::with_capacity(METRICS_24H_BUCKETS);
     let mut mem_used = Vec::with_capacity(METRICS_24H_BUCKETS);
     let mut mem_total = Vec::with_capacity(METRICS_24H_BUCKETS);
     let mut disk_used = Vec::with_capacity(METRICS_24H_BUCKETS);
     let mut disk_total = Vec::with_capacity(METRICS_24H_BUCKETS);
+    let mut rx_bps = Vec::with_capacity(METRICS_24H_BUCKETS);
+    let mut tx_bps = Vec::with_capacity(METRICS_24H_BUCKETS);
     let mut conn_count = include_conn_process.then(|| Vec::with_capacity(METRICS_24H_BUCKETS));
     let mut process_count = include_conn_process.then(|| Vec::with_capacity(METRICS_24H_BUCKETS));
     for ts in &starts {
         let row = by_ts.get(ts).copied();
         cpu_percent.push(metric_number(row.and_then(|row| row.cpu_percent)));
+        load1.push(metric_number(row.and_then(|row| row.load1)));
         mem_used.push(metric_number(row.and_then(|row| row.mem_used)));
         mem_total.push(metric_number(row.and_then(|row| row.mem_total)));
         disk_used.push(metric_number(row.and_then(|row| row.disk_used)));
         disk_total.push(metric_number(row.and_then(|row| row.disk_total)));
+        rx_bps.push(metric_number(row.and_then(|row| row.rx_bps)));
+        tx_bps.push(metric_number(row.and_then(|row| row.tx_bps)));
         if let Some(values) = conn_count.as_mut() {
             values.push(metric_number(row.and_then(|row| row.conn_count)));
         }
@@ -393,10 +409,13 @@ async fn build_metrics_24h(
         start,
         t: starts,
         cpu_percent,
+        load1,
         mem_used,
         mem_total,
         disk_used,
         disk_total,
+        rx_bps,
+        tx_bps,
         conn_count,
         process_count,
     })
@@ -486,9 +505,9 @@ pub async fn status(State(state): State<AppState>) -> AppResult<Json<Value>> {
 /// `public_status.not_found`；页面关闭时是 404 `public_status.disabled`。
 ///
 /// `metrics_24h` 由两个设置开关控制：`public_server_metrics = false`（默认）时
-/// 整个字段是 `null`；为 `true` 时输出 CPU / 内存 / 硬盘的 288 个 5 分钟桶，
-/// 且仅在 `public_server_conn_process = true` 时追加连接数 / 进程数两个数组。
-/// 这两个字段都不进入列表，也不改变共享快照的形状。
+/// 整个字段是 `null`；为 `true` 时输出 CPU / 负载 / 内存 / 硬盘 / 网卡速率的
+/// 288 个 5 分钟桶，且仅在 `public_server_conn_process = true` 时追加连接数 /
+/// 进程数两个数组。这些字段都不进入列表，也不改变共享快照的形状。
 ///
 /// 缓存与列表共用：详情请求先看列表快照，未命中就做一次与列表相同的聚合再
 /// 缓存。详情不会单独维护一份会过期的趋势缓存。冷启动 / 过期瞬间的并发详情
@@ -1905,12 +1924,17 @@ mod tests {
     struct MetricsSample {
         ts: i64,
         cpu: Option<f64>,
+        /// `server_samples.load1` 是 `REAL NOT NULL`；离线行生产侧写 `COALESCE(load1, 0)`。
+        load1: f64,
         mem_used: i64,
         mem_total: i64,
         disk_used: i64,
         disk_total: i64,
         conn: Option<i64>,
         process: Option<i64>,
+        /// 网卡速率；NULL 表示那一刻没有可用速率（旧 Agent / 回绕被丢弃）。
+        rx: Option<f64>,
+        tx: Option<f64>,
     }
 
     /// 直接写一条 `server_samples`（生产路径是 `record_round`，这里需要任意
@@ -1930,12 +1954,13 @@ mod tests {
         sqlx::query(
             "INSERT INTO server_samples
                 (server_id, ts, online, load1, mem_used, mem_total, disk_used,
-                 disk_total, cpu_percent, conn_count, process_count)
-             VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)",
+                 disk_total, cpu_percent, conn_count, process_count, rx_bps, tx_bps)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(server_id)
         .bind(sample.ts)
         .bind(online)
+        .bind(sample.load1)
         .bind(sample.mem_used)
         .bind(sample.mem_total)
         .bind(sample.disk_used)
@@ -1943,6 +1968,8 @@ mod tests {
         .bind(sample.cpu)
         .bind(sample.conn)
         .bind(sample.process)
+        .bind(sample.rx)
+        .bind(sample.tx)
         .execute(&state.db.pool)
         .await
         .unwrap();
@@ -1964,12 +1991,15 @@ mod tests {
             MetricsSample {
                 ts: align_metrics_ts(repo::now()),
                 cpu: Some(12.5),
+                load1: 0.0,
                 mem_used: 128,
                 mem_total: 256,
                 disk_used: 512,
                 disk_total: 1_024,
                 conn: Some(3),
                 process: Some(99),
+                rx: None,
+                tx: None,
             },
         )
         .await;
@@ -2029,6 +2059,9 @@ mod tests {
         assert_eq!(metrics["start"].as_i64().unwrap(), t[0].as_i64().unwrap());
         for key in [
             "cpu_percent",
+            "load1",
+            "rx_bps",
+            "tx_bps",
             "mem_used",
             "mem_total",
             "disk_used",
@@ -2046,7 +2079,7 @@ mod tests {
     }
 
     /// 1 分钟采样聚合成 5 分钟桶：桶内平均、NULL 不参与、整桶 NULL 保持 null，
-    /// `t` 与 7 条数组（总开关 + 连接/进程开关全开时）严格等长。
+    /// `t` 与 10 条数组（总开关 + 连接/进程开关全开时）严格等长。
     #[tokio::test]
     async fn metrics_24h_averages_five_minute_buckets_and_keeps_nulls() {
         let (app, state) = setup().await;
@@ -2060,12 +2093,13 @@ mod tests {
 
         let now = repo::now();
         let current = align_metrics_ts(now);
-        // 同一个 5 分钟桶里的三条 1 分钟采样：CPU 10 / 30 / NULL，内存 100 / 300 / 200。
+        // 同一个 5 分钟桶里的三条 1 分钟采样：CPU 10 / 30 / NULL，
+        // 内存 100 / 300 / 200，负载 1 / 2 / 3，rx 100 / 300 / NULL，tx 10 / NULL / NULL。
         let averaged = current - 600;
-        for (offset, cpu, mem_used) in [
-            (0, Some(10.0), 100),
-            (60, Some(30.0), 300),
-            (120, None, 200),
+        for (offset, cpu, load1, rx, tx, mem_used) in [
+            (0, Some(10.0), 1.0, Some(100.0), Some(10.0), 100),
+            (60, Some(30.0), 2.0, Some(300.0), None, 300),
+            (120, None, 3.0, None, None, 200),
         ] {
             seed_metrics_sample(
                 &state,
@@ -2073,17 +2107,21 @@ mod tests {
                 MetricsSample {
                     ts: averaged + offset,
                     cpu,
+                    load1,
                     mem_used,
                     mem_total: 1_000,
                     disk_used: mem_used / 10,
                     disk_total: 10_000,
                     conn: Some(2),
                     process: Some(100),
+                    rx,
+                    tx,
                 },
             )
             .await;
         }
         // 只有 CPU 全 NULL 的桶：其它列有值，CPU 必须是 null（AVG 跳过 NULL 后无值）。
+        // 负载有值、速率全 NULL：验证「整列 NULL 保持 null」只作用于该列。
         let null_cpu = current - 900;
         seed_metrics_sample(
             &state,
@@ -2091,12 +2129,15 @@ mod tests {
             MetricsSample {
                 ts: null_cpu,
                 cpu: None,
+                load1: 4.0,
                 mem_used: 0,
                 mem_total: 1_000,
                 disk_used: 0,
                 disk_total: 10_000,
                 conn: None,
                 process: None,
+                rx: None,
+                tx: None,
             },
         )
         .await;
@@ -2128,6 +2169,18 @@ mod tests {
             "CPU 必须是桶内非 NULL 采样的平均：{detail}"
         );
         assert_eq!(
+            metrics["load1"][averaged_index], 2.0,
+            "负载必须是桶内在线采样的平均：{detail}"
+        );
+        assert_eq!(
+            metrics["rx_bps"][averaged_index], 200.0,
+            "rx 必须是桶内非 NULL 采样的平均：{detail}"
+        );
+        assert_eq!(
+            metrics["tx_bps"][averaged_index], 10.0,
+            "tx 必须是桶内非 NULL 采样的平均：{detail}"
+        );
+        assert_eq!(
             metrics["mem_used"][averaged_index], 200,
             "内存必须是桶内平均：{detail}"
         );
@@ -2143,6 +2196,16 @@ mod tests {
             "整桶 CPU 全 NULL 时必须保持 null：{detail}"
         );
         assert_eq!(
+            metrics["load1"][null_cpu_index], 4.0,
+            "CPU 为 null 不影响同一桶的负载值：{detail}"
+        );
+        for key in ["rx_bps", "tx_bps"] {
+            assert!(
+                metrics[key][null_cpu_index].is_null(),
+                "整桶 {key} 全 NULL 时必须保持 null，不能写 0：{detail}"
+            );
+        }
+        assert_eq!(
             metrics["mem_used"][null_cpu_index], 0,
             "真实的 0 采样不能被改写成 null：{detail}"
         );
@@ -2150,6 +2213,9 @@ mod tests {
         // 没有采样的桶整行 null；t 与所有数组等长。
         for key in [
             "cpu_percent",
+            "load1",
+            "rx_bps",
+            "tx_bps",
             "mem_used",
             "mem_total",
             "disk_used",
@@ -2177,41 +2243,47 @@ mod tests {
         }
 
         let bucket = align_metrics_ts(repo::now()) - 300;
-        // 在线行：CPU 10%、2 连接、100 进程、内存 100。
+        // 在线行：CPU 10%、负载 1、rx 1_000、tx 500、2 连接、100 进程、内存 100。
         seed_metrics_sample(
             &state,
             &id,
             MetricsSample {
                 ts: bucket,
                 cpu: Some(10.0),
+                load1: 1.0,
                 mem_used: 100,
                 mem_total: 1_000,
                 disk_used: 10,
                 disk_total: 100,
                 conn: Some(2),
                 process: Some(100),
+                rx: Some(1_000.0),
+                tx: Some(500.0),
             },
         )
         .await;
-        // 离线行：升级前残留的 90% / 900 连接 / 900 进程，内存 200。
-        // 生产路径现在会把前三列写成 NULL；这里直接插残值以验证读路径隔离。
+        // 离线行：升级前残留的 90% / 900 连接 / 900 进程 / 负载 9 / 速率 9_000，
+        // 内存 200。生产路径现在会把前三列写成 NULL；这里直接插残值以验证读路径隔离。
         seed_metrics_sample_with_online(
             &state,
             &id,
             MetricsSample {
                 ts: bucket + 60,
                 cpu: Some(90.0),
+                load1: 9.0,
                 mem_used: 200,
                 mem_total: 1_000,
                 disk_used: 20,
                 disk_total: 100,
                 conn: Some(900),
                 process: Some(900),
+                rx: Some(9_000.0),
+                tx: Some(9_000.0),
             },
             false,
         )
         .await;
-        // 只有离线采样的另一个桶：三个指标必须是 null，内存 / 硬盘仍有值。
+        // 只有离线采样的另一个桶：五个在线指标必须是 null，内存 / 硬盘仍有值。
         let offline_only = bucket - 300;
         seed_metrics_sample_with_online(
             &state,
@@ -2219,12 +2291,15 @@ mod tests {
             MetricsSample {
                 ts: offline_only,
                 cpu: Some(90.0),
+                load1: 9.0,
                 mem_used: 300,
                 mem_total: 1_000,
                 disk_used: 30,
                 disk_total: 100,
                 conn: Some(900),
                 process: Some(900),
+                rx: Some(9_000.0),
+                tx: Some(9_000.0),
             },
             false,
         )
@@ -2240,6 +2315,18 @@ mod tests {
             "离线残值 90% 不能进入 CPU 桶：{detail}"
         );
         assert_eq!(
+            metrics["load1"][index], 1.0,
+            "离线残值负载 9 不能进入 load1 桶：{detail}"
+        );
+        assert_eq!(
+            metrics["rx_bps"][index], 1_000.0,
+            "离线残值 9_000 不能进入 rx 桶：{detail}"
+        );
+        assert_eq!(
+            metrics["tx_bps"][index], 500.0,
+            "离线残值 9_000 不能进入 tx 桶：{detail}"
+        );
+        assert_eq!(
             metrics["conn_count"][index], 2,
             "离线残值 900 不能进入连接桶：{detail}"
         );
@@ -2253,7 +2340,14 @@ mod tests {
         );
 
         let offline_index = ((offline_only - start) / 300) as usize;
-        for key in ["cpu_percent", "conn_count", "process_count"] {
+        for key in [
+            "cpu_percent",
+            "load1",
+            "rx_bps",
+            "tx_bps",
+            "conn_count",
+            "process_count",
+        ] {
             assert!(
                 metrics[key][offline_index].is_null(),
                 "只有离线采样的桶 {key} 必须是 null，不能沿用残值：{detail}"
@@ -2280,37 +2374,48 @@ mod tests {
 
         let now = repo::now();
         let bucket = align_metrics_ts(now) - 300;
-        for (offset, conn, process) in [(0, Some(2), Some(100)), (60, Some(4), Some(300))] {
+        for (offset, load1, rx, tx, conn, process) in [
+            (0, 1.0, Some(100.0), Some(50.0), Some(2), Some(100)),
+            (60, 3.0, Some(300.0), Some(150.0), Some(4), Some(300)),
+        ] {
             seed_metrics_sample(
                 &state,
                 &id,
                 MetricsSample {
                     ts: bucket + offset,
                     cpu: Some(50.0),
+                    load1,
                     mem_used: 1_024,
                     mem_total: 2_048,
                     disk_used: 4_096,
                     disk_total: 8_192,
                     conn,
                     process,
+                    rx,
+                    tx,
                 },
             )
             .await;
         }
 
-        // 总开关开、第二个开关关：连接数 / 进程数键不存在。
+        // 总开关开、第二个开关关：连接数 / 进程数键不存在，但负载 / 速率数组
+        // 属于总开关，必须已经出现。
         state.public_status.clear();
         let (status, detail) = get_detail(&app, &id).await;
         assert_eq!(status, StatusCode::OK, "{detail}");
         assert!(detail["metrics_24h"]["conn_count"].is_null(), "{detail}");
         assert!(detail["metrics_24h"]["process_count"].is_null(), "{detail}");
-        assert_eq!(
-            detail["metrics_24h"]["cpu_percent"]
-                .as_array()
-                .unwrap()
-                .len(),
-            288
-        );
+        for key in ["cpu_percent", "load1", "rx_bps", "tx_bps"] {
+            assert_eq!(
+                detail["metrics_24h"][key].as_array().unwrap().len(),
+                288,
+                "{key} 必须与 t 等长：{detail}"
+            );
+        }
+        let index = ((bucket - detail["metrics_24h"]["start"].as_i64().unwrap()) / 300) as usize;
+        assert_eq!(detail["metrics_24h"]["load1"][index], 2.0, "{detail}");
+        assert_eq!(detail["metrics_24h"]["rx_bps"][index], 200.0, "{detail}");
+        assert_eq!(detail["metrics_24h"]["tx_bps"][index], 100.0, "{detail}");
 
         // 第二个开关打开：两个数组出现，桶内取平均。
         repo::settings::set(
@@ -2339,7 +2444,7 @@ mod tests {
         assert_eq!(metrics["process_count"][index], 200, "{detail}");
     }
 
-    /// `metrics_24h` 是白名单：只有桶元数据 + 5 条资源数组（+ 可选 2 条），
+    /// `metrics_24h` 是白名单：只有桶元数据 + 8 条资源数组（+ 可选 2 条），
     /// 不含地址、token、进程名或任何其它设置。
     #[tokio::test]
     async fn metrics_24h_payload_is_an_allow_list() {
@@ -2357,12 +2462,15 @@ mod tests {
             MetricsSample {
                 ts: align_metrics_ts(repo::now()),
                 cpu: Some(1.0),
+                load1: 0.5,
                 mem_used: 2,
                 mem_total: 3,
                 disk_used: 4,
                 disk_total: 5,
                 conn: Some(6),
                 process: Some(7),
+                rx: Some(8.0),
+                tx: Some(9.0),
             },
         )
         .await;
@@ -2385,12 +2493,15 @@ mod tests {
                 "cpu_percent",
                 "disk_total",
                 "disk_used",
+                "load1",
                 "mem_total",
                 "mem_used",
                 "process_count",
+                "rx_bps",
                 "start",
                 "step_secs",
                 "t",
+                "tx_bps",
             ],
             "metrics_24h 字段必须是白名单：{detail}"
         );

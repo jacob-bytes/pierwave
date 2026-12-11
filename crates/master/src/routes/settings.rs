@@ -35,7 +35,7 @@ pub const DEFAULT_PUBLIC_STATUS_ENABLED: i64 = 1;
 /// 0 = 四个费用字段一律返回 `null`，并用 `billing_hidden: true` 标明
 /// 「不是没配置，而是不公开」；1 = 正常返回（没配置时仍是 `null`）。
 pub const DEFAULT_PUBLIC_BILLING_VISIBLE: i64 = 1;
-/// 公开详情是否输出 CPU / 内存 / 硬盘的 24h 趋势：默认**关闭**。
+/// 公开详情是否输出 CPU / 负载 / 内存 / 硬盘 / 网卡速率的 24h 趋势：默认**关闭**。
 ///
 /// 资源占用能反推机器规格与负载，属于运营信息；探针页匿名可读，必须由管理员
 /// 显式打开。关闭时详情的整个 `metrics_24h` 是 `null`。
@@ -187,7 +187,8 @@ pub struct Settings {
     pub public_status_enabled: i64,
     /// 0 = 公开页隐藏费用与到期；1 = 公开（默认）。
     pub public_billing_visible: i64,
-    /// 是否在公开详情输出 CPU / 内存 / 硬盘的 24h 趋势；默认 `false`。
+    /// 是否在公开详情输出 CPU / 负载 / 内存 / 硬盘 / 网卡速率的 24h 趋势；
+    /// 默认 `false`。
     ///
     /// 对应 `metrics_24h` 的总开关：关闭时整个 `metrics_24h` 为 `null`，
     /// 连连接数 / 进程数也一并隐藏。

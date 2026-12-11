@@ -389,12 +389,16 @@ rollup**：直接把 `server_samples` 的 1 分钟原始采样在桶内取平均
 
 | 设置项 | 默认 | 作用 |
 | --- | --- | --- |
-| `public_server_metrics` | `false` | 总开关；关闭时整个 `metrics_24h` 为 `null`。 |
+| `public_server_metrics` | `false` | 总开关；关闭时整个 `metrics_24h` 为 `null`，打开时返回 CPU / 负载 / 内存 / 硬盘 / 网卡速率 8 条数值数组。 |
 | `public_server_conn_process` | `false` | 仅在总开关打开时追加 `conn_count` / `process_count`；关闭时这两个键不返回。 |
 
 口径与本管理端接口一致：桶内 `AVG`，NULL 保持 `null`，不写 0；
-`cpu_percent` / `conn_count` / `process_count` 只聚合 `online = 1` 的采样，
-离线桶保持 `null`，不会沿用掉线前的残值。公开响应只含
+`cpu_percent` / `load1` / `rx_bps` / `tx_bps` / `conn_count` / `process_count`
+只聚合 `online = 1` 的采样，离线桶保持 `null`，不会沿用掉线前的残值；内存 /
+硬盘仍按既有 `COALESCE` 口径。`load1` / `rx_bps` / `tx_bps` 与管理端
+`GET /api/v1/servers/{id}/metrics` 的同名字段单位相同，且这些指标本来就在
+公开当前值（`server.load1`、`net_rx_bps` / `net_tx_bps`）与 `series_24h`
+速率里公开，这里只补 5 分钟历史，不新增敏感信息。公开响应只含
 桶起点与数值，不含地址、token、进程名或进程列表；两个开关不进公开摘要，也
 不出现在列表接口。字段与隐私边界详见
 [PUBLIC-STATUS.md](PUBLIC-STATUS.md)。
@@ -402,10 +406,15 @@ rollup**：直接把 `server_samples` 的 1 分钟原始采样在桶内取平均
 English: the public detail endpoint may expose the same 24h window as
 `metrics_24h` (300-second buckets, 288 points), but it is off by default and
 does **not** read the rollup tables — it averages the raw one-minute
-`server_samples` rows. `cpu_percent` / `conn_count` / `process_count` only
-aggregate `online = 1` samples, so an offline bucket stays `null` instead of
-reusing the last frame. `public_server_metrics` (default `false`) is the master
-switch and makes the whole object `null` when off;
+`server_samples` rows. `cpu_percent` / `load1` / `rx_bps` / `tx_bps` /
+`conn_count` / `process_count` only aggregate `online = 1` samples, so an
+offline bucket stays `null` instead of reusing the last frame; memory / disk keep
+their existing `COALESCE` semantics. `load1` / `rx_bps` / `tx_bps` use the same
+names and units as the admin `GET /api/v1/servers/{id}/metrics` fields, and the
+same metrics are already public as current values (`server.load1`,
+`net_rx_bps` / `net_tx_bps`) and hourly rates (`series_24h`); this only adds
+five-minute history, not new sensitive data. `public_server_metrics` (default
+`false`) is the master switch and makes the whole object `null` when off;
 `public_server_conn_process` (default `false`) adds connection / process counts
 only while the master switch is on, and omits both keys otherwise. Bucketing and
 NULL semantics match this admin API (bucket average, `null` stays `null`, never
@@ -418,6 +427,9 @@ or list endpoint. See [PUBLIC-STATUS.md](PUBLIC-STATUS.md) for field details.
 - 上游字段未知（旧 Agent、平台不支持、读取失败）在采样时就是 NULL；
 - 离线采样（`online = 0`）的 CPU / 连接数 / 进程数**写 NULL**：`servers` 里
   保留的是掉线前最后一帧，抄进历史会形成假平线，并污染 rollup 与告警；
+- 公开详情的 `metrics_24h` 读路径再按 `online = 1` 过滤 CPU / 负载 / 速率 /
+  连接数 / 进程数：`load1` 与 `rx_bps` / `tx_bps` 在采样表里保留 `COALESCE`
+  口径，只有在线行能进入公开曲线；
 - rollup 的 `AVG` 跳过 NULL，不会把「未知」平均成 0；
 - 整桶某列全 NULL → 该列在响应里是 `null`；
 - 整桶没有采样 → 不产生 rollup 行，API 补 `null`；
@@ -426,8 +438,11 @@ or list endpoint. See [PUBLIC-STATUS.md](PUBLIC-STATUS.md) for field details.
 English: unknown upstream values stay NULL; offline samples (`online = 0`) store
 NULL for CPU / connections / process entities, because `servers` still holds the
 last frame from before disconnection and copying it would create a fake flatline
-and pollute rollups/alerts. `AVG` skips NULL instead of turning it into 0. An
-all-NULL column in a bucket is `null` in the response; a bucket
+and pollute rollups/alerts. The public `metrics_24h` read path additionally
+filters `online = 1` for CPU / load / NIC rates / connections / process entities:
+`load1` and `rx_bps` / `tx_bps` keep their `COALESCE` values in the sample table,
+but only online rows feed the public curve. `AVG` skips NULL instead of turning
+it into 0. An all-NULL column in a bucket is `null` in the response; a bucket
 with no samples has no rollup row and is filled with `null` by the API. Clients
 must render `null` as `—` / a gap, never as 0.
 
