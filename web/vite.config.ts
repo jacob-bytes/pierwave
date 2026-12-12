@@ -26,8 +26,10 @@ export default defineConfig({
     sourcemap: false,
     rollupOptions: {
       output: {
-        // zod 只被 /servers 与 /settings 这类懒加载页用，但两个页面共享后会被
-        // 提升到入口 chunk——首屏白等 40 多 kB。单独切出来，按需并行加载。
+        // zod 只被后台表单页 / 修改密码对话框用；单独切块让公开状态页与
+        // 登录页完全下载不到它。react-hook-form / @hookform 不手动切块：
+        // 它们跟着 lazy AppShell / 表单页走，避免把入口共享的 React 一起
+        // 拖进一个公开页会 preload 的块。
         manualChunks: (id) => {
           if (id.includes("node_modules/zod")) return "zod";
           // 英文词典只在英文首访 / 切换语言时才 import()，固定块名方便

@@ -11,7 +11,7 @@ import test from "node:test";
  *
  * - 浮层走 portal + fixed，避开卡片的 `overflow-hidden`；
  * - 样式沿用站内 tooltip 的 popover token、12px 字号；
- * - 每格可聚焦、有 aria-label、悬停 / 聚焦打开，Esc / 移出 / blur 关闭；
+ * - 整条点阵一个 Tab 停靠点（roving tabindex），每格有 aria-label，悬停 / 聚焦打开，Esc / 移出 / blur 关闭；
  * - 原生 title 已删除，不会出现双提示；
  * - 中英词典同时有浮层文案。
  */
@@ -45,6 +45,10 @@ test("the tooltip is a single portal-rendered popover, not 28 Radix instances", 
   assert.match(TOOLTIP, /window\.innerWidth/);
   assert.match(TOOLTIP, /window\.innerHeight/);
   assert.match(TOOLTIP, /pointer-events-none/);
+  // 滚动不关闭浮层：Tab 到卡片底部时浏览器会先滚动，浮层不应刚打开就消失；
+  // 逐帧定位会跟着格子重算坐标。视口宽度变化仍关闭。
+  assert.doesNotMatch(TOOLTIP, /addEventListener\("scroll"/);
+  assert.match(TOOLTIP, /addEventListener\("resize"/);
 
   // 站内 tooltip 同一套 token + 12px（text-xs）。
   for (const token of [
@@ -74,13 +78,17 @@ test("the tooltip is a single portal-rendered popover, not 28 Radix instances", 
   }
 });
 
-test("every availability cell is focusable, labelled and opens the tooltip", () => {
+test("the availability strip is one tab stop; cells stay labelled and open the tooltip", () => {
   for (const [source, slot] of [
     [CARD, "availability-cell"],
     [DETAIL, "detail-days-cell"],
   ]) {
     const block = cellBlock(source, slot);
-    assert.match(block, /tabIndex=\{0\}/);
+    // 28 格共享一个 roving tabindex：只有当前格是 0，其余 -1。
+    assert.match(
+      block,
+      /tabIndex=\{flatIndex === keyboard\.activeIndex \? 0 : -1\}/,
+    );
     assert.match(block, /aria-label=\{cellAriaLabel\(cell\)\}/);
     assert.match(block, /onMouseEnter=/);
     assert.match(block, /onFocus=/);
@@ -101,7 +109,9 @@ test("Escape closes the tooltip and the container closes it on mouse leave", () 
   assert.match(HOOK, /setOpen\(null\)/);
 
   for (const source of [CARD, DETAIL]) {
-    assert.match(source, /onKeyDown=\{onKeyDown\}/);
+    // 容器把 Esc 交给浮层，方向键交给 roving tabindex。
+    assert.match(source, /onKeyDown=\{handleKeyDown\}/);
+    assert.match(source, /onTooltipKeyDown\(event\)/);
     assert.match(source, /onMouseLeave=\{\(\) => hide\(\)\}/);
   }
 });

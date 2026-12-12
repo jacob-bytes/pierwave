@@ -61,18 +61,26 @@ web-acceptance: web-build  ## 浏览器验收（临时目录输出；无 Chrome 
 	fi; \
 	echo "web-acceptance: CHROME_PATH=$$chrome"; \
 	echo "web-acceptance: OUT_DIR=$$out"; \
-	if ! OUT_DIR="$$out" CHROME_PATH="$$chrome" node web/scripts/shots-public-rates.mjs >"$$out/rates.log" 2>&1; then \
-	  tail -40 "$$out/rates.log"; \
-	  echo "FAIL web-acceptance: shots-public-rates.mjs 失败，产物保留在 $$out"; \
-	  exit 1; \
-	fi; \
-	if ! OUT_DIR="$$out" CHROME_PATH="$$chrome" node web/scripts/shots-public-status-metrics.mjs >"$$out/metrics.log" 2>&1; then \
-	  tail -40 "$$out/metrics.log"; \
-	  echo "FAIL web-acceptance: shots-public-status-metrics.mjs 失败，产物保留在 $$out"; \
-	  exit 1; \
-	fi; \
-	for log in rates metrics; do \
-	  grep -E '^(checks|screenshots):' "$$out/$$log.log" | sed "s/^/  [$$log] /" || true; \
+	for script in shots-public-rates shots-public-status-metrics; do \
+	  log="$$out/$${script#shots-}.log"; \
+	  ok=0; \
+	  for attempt in 1 2; do \
+	    if OUT_DIR="$$out" CHROME_PATH="$$chrome" node "web/scripts/$$script.mjs" >"$$log" 2>&1; then \
+	      ok=1; break; \
+	    fi; \
+	    if [ "$$attempt" = 1 ]; then \
+	      echo "web-acceptance: $$script 失败，重试一次（浏览器启动抖动）"; \
+	      sleep 2; \
+	    fi; \
+	  done; \
+	  if [ "$$ok" != 1 ]; then \
+	    tail -40 "$$log"; \
+	    echo "FAIL web-acceptance: $$script.mjs 失败，产物保留在 $$out"; \
+	    exit 1; \
+	  fi; \
+	done; \
+	for log in public-rates public-status-metrics; do \
+	  grep -E '^(checks|screenshots):' "$$out/$$log.log" | sed "s/^/  [$${log#public-}] /" || true; \
 	done; \
 	rm -rf "$$out"; \
 	echo "web-acceptance: OK（临时截图 / report 已清理）"

@@ -133,6 +133,12 @@ function download_optional() {
 # 安装 realm（可选）。失败只 warn，绝不让它拖垮主程序安装。
 function install_realm() {
   local target asset expected url dest actual
+  # 自测不访问网络：realm 是可选项，测试模式默认跳过（PIERWAVE_TEST_REALM=1 可显式测试）。
+  # 只有 PIERWAVE_TEST_MODE=1（PREFIX 必须在临时目录）才会走到这里。
+  if [ "${TEST_MODE}" = "1" ] && [ "${PIERWAVE_TEST_REALM:-0}" != "1" ]; then
+    log_ok "realm skipped (test mode)"
+    return 0
+  fi
   target="$(detect_target)"
   asset="realm-${target}.tar.gz"
   dest="${REALM_DIR}/realm"
@@ -225,44 +231,94 @@ function service_state() {
   "${SYSTEMCTL}" is-active "${SERVICE_NAME}" 2>/dev/null || true
 }
 
-# Verify SHA256SUMS with the embedded Ed25519 public key when openssl 3 is available.
-# Falls back to checksum-only verification, and says so loudly.
+# ---------------------------------------------------------------- release verification
+#
+# 生产路径 **fail closed**：清单、签名、OpenSSL 3、签名校验与 sha256 任一不满足
+# 都直接退出，绝不退回到「只校验和」。测试用 PIERWAVE_TEST_RELEASE_PUBKEY /
+# PIERWAVE_TEST_OPENSSL（仅 PIERWAVE_TEST_MODE=1）注入临时 fixture；没有其他
+# 开关能在生产路径关闭验签。
+
+function release_pubkey() {
+  if [ "${TEST_MODE}" = "1" ] && [ -n "${PIERWAVE_TEST_RELEASE_PUBKEY:-}" ]; then
+    printf '%s' "${PIERWAVE_TEST_RELEASE_PUBKEY}"
+  else
+    printf '%s' "${RELEASE_PUBKEY}"
+  fi
+}
+
+function openssl_bin() {
+  if [ "${TEST_MODE}" = "1" ] && [ -n "${PIERWAVE_TEST_OPENSSL:-}" ]; then
+    printf '%s' "${PIERWAVE_TEST_OPENSSL}"
+  else
+    printf '%s' "openssl"
+  fi
+}
+
+# 返回可用的 OpenSSL 3+；找不到或版本不对就退出，不降级。
+function require_openssl3() {
+  local bin version
+  bin="$(openssl_bin)"
+  if ! command -v "${bin}" >/dev/null 2>&1; then
+    die "OpenSSL 3 is required to verify the release signature, but '${bin}' was not found. Refusing to install. / 验签需要 OpenSSL 3，但未找到 '${bin}'；拒绝安装。"
+  fi
+  version="$("${bin}" version 2>/dev/null || printf 'unknown')"
+  if ! printf '%s\n' "${version}" | grep -Eq '^OpenSSL ([3-9]|[1-9][0-9])\.'; then
+    die "OpenSSL 3+ is required to verify the release signature (found: ${version}). Refusing to install. / 验签需要 OpenSSL 3 及以上（当前：${version}）；拒绝安装。"
+  fi
+  printf '%s' "${bin}"
+}
+
+# Verify SHA256SUMS and its Ed25519 signature with the embedded public key.
+# Returns non-zero (via die) instead of ever falling back to checksum-only.
 function verify_release() {
   local sums="$1" sig="$2" asset="$3" file="$4"
+  local openssl public_key pem sigbin key_der expected actual
 
-  if [ ! -f "${sig}" ]; then
-    log_warn "Signature file missing; signature check skipped (checksum only)"
-  elif openssl version 2>/dev/null | grep -q '^OpenSSL 3'; then
-    # 内置的是 32 字节裸公钥；OpenSSL 需要 SPKI DER，这里手工拼上固定前缀。
-    local pem sigbin
-    pem="$(mktemp)"
-    sigbin="$(mktemp)"
-    {
-      echo '-----BEGIN PUBLIC KEY-----'
-      { printf '\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00'
-        printf '%s' "${RELEASE_PUBKEY}" | base64 -d; } | base64
-      echo '-----END PUBLIC KEY-----'
-    } > "${pem}"
-    # 签名文件是 base64 文本，OpenSSL 需要二进制
-    base64 -d < "${sig}" > "${sigbin}" 2>/dev/null || true
-    if openssl pkeyutl -verify -pubin -inkey "${pem}" -rawin \
-         -in "${sums}" -sigfile "${sigbin}" >/dev/null 2>&1; then
-      log_ok "Checksum manifest signature verified"
-    else
-      rm -f "${pem}" "${sigbin}"
-      die "Signature verification failed. The download may have been tampered with; refusing to install."
-    fi
-    rm -f "${pem}" "${sigbin}"
-  else
-    log_warn "OpenSSL 3 not found; signature check skipped (checksum only)"
+  if [ ! -s "${sums}" ]; then
+    die "Signed checksum manifest '$(basename "${sums}")' is missing or empty. Refusing to install without verification. / 缺少签名清单或清单为空；拒绝在没有校验的情况下安装。"
+  fi
+  if [ ! -s "${sig}" ]; then
+    die "Signature file '$(basename "${sig}")' is missing or empty. Refusing to install (checksum-only verification is not accepted). / 缺少签名文件或文件为空；拒绝安装（不接受只校验和）。"
   fi
 
-  local expected actual
+  openssl="$(require_openssl3)"
+  public_key="$(release_pubkey)"
+
+  # 内置的是 32 字节裸公钥；OpenSSL 需要 SPKI DER，这里手工拼上固定前缀。
+  pem="${WORK_DIR}/release-pubkey.pem"
+  sigbin="${WORK_DIR}/release-signature.bin"
+  key_der="${WORK_DIR}/release-pubkey.der"
+  if ! printf '%s' "${public_key}" | base64 -d > "${key_der}" 2>/dev/null; then
+    die "Release public key is not valid base64. Refusing to install. / 发布公钥不是合法 base64；拒绝安装。"
+  fi
+  if [ "$(wc -c < "${key_der}" | tr -d ' ')" != "32" ]; then
+    die "Release public key must decode to 32 bytes. Refusing to install. / 发布公钥必须解码为 32 字节；拒绝安装。"
+  fi
+  {
+    printf '%s\n' '-----BEGIN PUBLIC KEY-----'
+    { printf '\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00'; cat "${key_der}"; } | base64
+    printf '%s\n' '-----END PUBLIC KEY-----'
+  } > "${pem}"
+
+  # 签名文件是 base64 文本（发布流程会带一个换行），OpenSSL 需要二进制。
+  if ! tr -d ' \t\r\n' < "${sig}" | base64 -d > "${sigbin}" 2>/dev/null; then
+    die "Signature file is not valid base64. Refusing to install. / 签名文件不是合法 base64；拒绝安装。"
+  fi
+  if [ "$(wc -c < "${sigbin}" | tr -d ' ')" != "64" ]; then
+    die "Signature must decode to 64 bytes (Ed25519). Refusing to install. / 签名必须解码为 64 字节的 Ed25519 签名；拒绝安装。"
+  fi
+
+  if ! "${openssl}" pkeyutl -verify -pubin -inkey "${pem}" -rawin \
+       -in "${sums}" -sigfile "${sigbin}" >/dev/null 2>&1; then
+    die "Signature verification failed. The download may have been tampered with; refusing to install. / 签名校验失败，下载可能被篡改；拒绝安装。"
+  fi
+  log_ok "Checksum manifest signature verified"
+
   expected="$(awk -v name="${asset}" '$2 == name || $2 == "*" name { print $1; exit }' "${sums}")"
-  [ -n "${expected}" ] || die "Checksum manifest does not list ${asset}"
-  actual="$(sha256sum "${file}" | awk '{print $1}')"
+  [ -n "${expected}" ] || die "Checksum manifest does not list ${asset}. Refusing to install. / 签名清单里没有 ${asset}；拒绝安装。"
+  actual="$(sha256_of "${file}")"
   if [ "${expected}" != "${actual}" ]; then
-    die "Checksum mismatch for ${asset}: expected ${expected}, got ${actual}"
+    die "Checksum mismatch for ${asset}: expected ${expected}, got ${actual}. Refusing to install. / ${asset} 的 sha256 不匹配；拒绝安装。"
   fi
   log_ok "Checksum verified (${asset})"
 }
@@ -373,11 +429,7 @@ function do_install() {
   download_optional "${RELEASE_BASE}/${version}/${sumfile}" "${work}/${sumfile}"
   download_optional "${RELEASE_BASE}/${version}/${sumfile}.sig" "${work}/${sumfile}.sig"
 
-  if [ -f "${work}/${sumfile}" ]; then
-    verify_release "${work}/${sumfile}" "${work}/${sumfile}.sig" "${asset}" "${work}/${asset}"
-  else
-    log_warn "Checksum manifest unavailable; installing without verification"
-  fi
+  verify_release "${work}/${sumfile}" "${work}/${sumfile}.sig" "${asset}" "${work}/${asset}"
 
   install -m 0755 "${work}/${asset}" "${BIN_PATH}"
   log_ok "Installed ${BIN_PATH} (${version})"
@@ -430,9 +482,7 @@ function do_upgrade() {
   download "${RELEASE_BASE}/${version}/${asset}" "${work}/${asset}"
   download_optional "${RELEASE_BASE}/${version}/${sumfile}" "${work}/${sumfile}"
   download_optional "${RELEASE_BASE}/${version}/${sumfile}.sig" "${work}/${sumfile}.sig"
-  if [ -f "${work}/${sumfile}" ]; then
-    verify_release "${work}/${sumfile}" "${work}/${sumfile}.sig" "${asset}" "${work}/${asset}"
-  fi
+  verify_release "${work}/${sumfile}" "${work}/${sumfile}.sig" "${asset}" "${work}/${asset}"
 
   install -m 0755 "${work}/${asset}" "${BIN_PATH}"
   "${SYSTEMCTL}" restart "${SERVICE_NAME}"

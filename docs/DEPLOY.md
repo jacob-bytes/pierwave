@@ -38,10 +38,26 @@ Agent 安装专用端点 `/api/agent/install/{target}` 在返回二进制前强�
 缺少签名资产或校验失败时直接拒绝，不会回退到明文下载。
 私钥只存在于仓库 Secret `PIERWAVE_RELEASE_SIGNING_KEY`，轮换步骤见 [RELEASE.md](RELEASE.md)。
 
+**主控自装也会 fail closed。** `scripts/install.sh install` / `upgrade` 要求
+`SHA256SUMS-<target>` 与 `.sig` 同时存在，并用 OpenSSL 3+ 验证 Ed25519 签名：
+缺清单、缺签名、找不到 OpenSSL 3、签名不匹配或 sha256 不一致都会打印明确错误并以
+非 0 退出，**绝不会安装或替换二进制**；「只校验和」的回退已删除。`scripts/test-install.sh`
+在沙箱里临时生成 Ed25519 密钥与签名跑成功路径（测试夹具通过仅在
+`PIERWAVE_TEST_MODE=1` 时生效的 `PIERWAVE_TEST_RELEASE_PUBKEY` /
+`PIERWAVE_TEST_OPENSSL` 注入），生产路径没有关闭验签的开关。
+
 > **English.** Release artifacts ship with `SHA256SUMS-<target>` and `.sig`; the public key is
 > compiled into the binaries. The agent install-only endpoint
 > `/api/agent/install/{target}` verifies the signed manifest and the binary checksum before
 > returning any bytes, and fails closed when signed assets are missing or invalid.
+> The master self-installer (`scripts/install.sh install` / `upgrade`) now fails closed too:
+> it requires both `SHA256SUMS-<target>` and its `.sig`, verifies the Ed25519 signature with
+> OpenSSL 3+, and exits non-zero on a missing manifest/signature, a missing or too-old
+> OpenSSL, a bad signature or a checksum mismatch — **before** installing or replacing the
+> binary. There is no checksum-only fallback. `scripts/test-install.sh` generates a temporary
+> Ed25519 key/signature inside its sandbox (fixtures are injected through
+> `PIERWAVE_TEST_RELEASE_PUBKEY` / `PIERWAVE_TEST_OPENSSL`, which only take effect with
+> `PIERWAVE_TEST_MODE=1`); production has no switch that disables verification.
 # 部署
 
 ## 主控（一台有公网域名的机器）
@@ -70,7 +86,7 @@ PIERWAVE_ADMIN_PASSWORD='换成强密码' ./pierwave-master
 | `PIERWAVE_PUBLIC_RATE_LIMIT_PER_MIN` | `60` | 公开状态页每 IP 每分钟读取上限（正整数；空串 / `0` / 负数 / 非数字等非法值回落 60 并打一条 warn）/ Per-IP reads per minute for the public status page (positive integer; invalid values such as empty, `0`, negative or non-numeric fall back to 60 with a warning) |
 | `PIERWAVE_SUB_RATE_LIMIT_PER_MIN` | `60` | 订阅入口 `GET /api/v1/sub/{short_code}` 每 IP 每分钟读取上限，用于挡短码枚举；与公开状态页独立计数（正整数，非法值回落 60）/ Per-IP reads per minute for the subscription endpoint, used to slow down short-code enumeration; independent from the public-status bucket (positive integer, invalid values fall back to 60) |
 
-登录限流的阈值、锁定时长、会话有效期、面板名称都在「设置」页里改（存 `settings` 表），不用重启。
+登录限流的阈值、锁定时长、会话有效期、面板名称都在「设置」页里改（存 `settings` 表），不用重启。最后一名 active 管理员不参与跨 IP 的账号级锁定（单来源限流不变），细节见 [SESSIONS.md](SESSIONS.md) §9。/ Login thresholds and lock duration are live settings; the last active admin is exempt from the cross-IP account bucket only (per-source limits still apply), see [SESSIONS.md](SESSIONS.md) §9.
 
 **心跳超时 / Heartbeat timeout**：Agent 心跳默认 15 秒一次，主控每 60 秒扫一次
 `servers.last_seen_at`，超过阈值（默认 90 秒）未更新就把仍在

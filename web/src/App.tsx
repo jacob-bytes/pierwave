@@ -7,7 +7,6 @@ import {
   useParams,
 } from "react-router-dom";
 import { Loader2Icon } from "lucide-react";
-import AppShell from "@/components/AppShell";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { ListError, PageSkeleton } from "@/components/common";
 import { StatusRouteSkeleton } from "@/components/status/StatusSkeleton";
@@ -24,10 +23,12 @@ import { errorText } from "@/lib/errors";
 import { useInputModality } from "@/lib/inputModality";
 import { useI18n } from "@/i18n";
 import NotFoundPage from "@/pages/NotFound";
-// 登录页是静态导入：它的依赖（queries / i18n / 表单组件）本来就随入口加载，
-// 单独切 chunk 只会让 /login 先闪一帧路由骨架。静态引入后表单随首帧渲染，
-// 不再有「骨架 → 表单」的形态跳变。
-import LoginPage, { LoginSkeleton } from "@/pages/Login";
+import { LoginSkeleton } from "@/pages/LoginSkeleton";
+// 登录页 / 后台外壳都走路由级 lazy：公开状态页与登录页不再把后台导航、
+// 修改密码对话框（react-hook-form + zod + @hookform/resolvers）打进入口。
+// 登录骨架单独静态引入，lazy 时用同形骨架接住，不会出现「骨架 → 表单」跳变。
+const LoginPage = lazy(() => import("@/pages/Login"));
+const AppShell = lazy(() => import("@/components/AppShell"));
 const StatusPage = lazy(() => import("@/pages/Status"));
 const StatusDetailPage = lazy(() => import("@/pages/StatusDetail"));
 const OverviewPage = lazy(() => import("@/pages/Overview"));
@@ -170,19 +171,23 @@ function AuthenticatedApp() {
     if (isUnauthorized(me.error)) {
       return (
         /*
-         * 登录页是静态导入，不经过 AppShell 的 Outlet；如果表单在渲染时
-         * 抛错，没有这层边界就会整页白屏。回首页落在 /login，避免未登录
-         * 用户被「回到概览」带到需要鉴权的路径。
+         * 登录页是路由级 lazy，不经过 AppShell 的 Outlet；如果表单在渲染时
+         * 抛错或登录 chunk 加载失败，没有这层边界就会整页白屏。回首页落在
+         * /login，避免未登录用户被「回到概览」带到需要鉴权的路径。
          */
         <ErrorBoundary
           homePath="/login"
           homeLabelKey="errorBoundary.backLogin"
           fullPage
         >
-          <Routes>
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="*" element={<Navigate to="/login" replace />} />
-          </Routes>
+          <Suspense
+            fallback={<LoginSkeleton label={t("app.loadingLogin")} />}
+          >
+            <Routes>
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="*" element={<Navigate to="/login" replace />} />
+            </Routes>
+          </Suspense>
         </ErrorBoundary>
       );
     }
@@ -212,6 +217,15 @@ function AuthenticatedApp() {
   const landing = isAdmin ? "/" : "/me";
 
   return (
+    /*
+     * 后台外壳本身是 lazy：它的 chunk（导航、修改密码 / 版本弹窗）加载失败
+     * 时也要有兜底与一次性的 chunk 恢复，不能让页面停在 Suspense 骨架或白屏。
+     */
+    <ErrorBoundary
+      homePath={landing}
+      homeLabelKey={isAdmin ? "errorBoundary.backHome" : "nav.me"}
+      fullPage
+    >
     <Suspense fallback={<RouteFallback label={t("app.loadingPage")} />}>
       <Routes>
         <Route path="/login" element={<LoginRedirect landing={landing} />} />
@@ -301,5 +315,6 @@ function AuthenticatedApp() {
         )}
       </Routes>
     </Suspense>
+    </ErrorBoundary>
   );
 }

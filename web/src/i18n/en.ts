@@ -1862,6 +1862,10 @@ const en = {
       "After creating a user, bind traffic packages in Manage packages.",
     loadFailed: "User list failed to load",
     loadError: "Could not load the user list. Check your network and try again.",
+    truncated: {
+      title: "Showing the first {limit} users only",
+      desc: "The server does not support user pagination yet; narrow the list with search to see more.",
+    },
     delete: {
       title: "Delete user",
       desc: "Delete “{username}”? This also unbinds {count} packages and cannot be undone.",

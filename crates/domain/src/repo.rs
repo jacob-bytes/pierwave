@@ -628,6 +628,18 @@ pub mod users {
             .await?)
     }
 
+    /// 当前仍然可登录的管理员数量（`role = 'admin'` 且 `status = 'active'`）。
+    ///
+    /// 登录限流用它判断「最后一个管理员」：唯一管理员不能被账号级跨 IP
+    /// 锁定锁死，否则主控没有任何自救入口。禁用/非 active 的管理员不算。
+    pub async fn count_active_admins(pool: &SqlitePool) -> anyhow::Result<i64> {
+        Ok(sqlx::query_scalar(
+            "SELECT COUNT(*) FROM users WHERE role = 'admin' AND status = 'active'",
+        )
+        .fetch_one(pool)
+        .await?)
+    }
+
     /// 单个用户的完整视图（含套餐实例）。
     pub async fn view_by_id(pool: &SqlitePool, id: &str) -> anyhow::Result<Option<UserView>> {
         let Some(user) = find_by_id_opt(pool, id).await? else {

@@ -17,6 +17,7 @@ import { Meter } from "@/components/status/Meter";
 import { OsLogo } from "@/components/status/OsLogo";
 import { AvailabilityStrip, AvailabilityValue } from "@/components/status/Availability";
 import { useI18n } from "@/i18n";
+import { countRender } from "@/lib/renderProbe";
 import type { PublicStatusServer } from "@/lib/api";
 import {
   countryCodeToFlag,
@@ -25,10 +26,7 @@ import {
 } from "@/lib/country";
 import { formatBytePair } from "@/lib/format";
 import { formatRate, formatTrafficTotal } from "@/lib/netRate";
-import {
-  resolveServerRate,
-  type PublicRateEntry,
-} from "@/lib/publicRates";
+import { resolveServerRate } from "@/lib/publicRates";
 import { useServerRate } from "@/components/status/PublicRates";
 import {
   availabilityPercent,
@@ -280,6 +278,48 @@ function BillingHidden() {
 }
 
 /**
+ * 卡片里的两行实时速率。
+ *
+ * 只有这个小块订阅 `useServerRate`：WebSocket 每秒推进时，卡片标题、状态、
+ * CPU / 内存 / 硬盘 / 可用率与点阵都不重渲染，DOM 变更只落在两行速率数字上。
+ * 两个方向共用一次订阅，避免一张卡挂两个 store listener。
+ */
+function TrafficRates({ server }: { server: PublicStatusServer }) {
+  countRender("TrafficRates");
+  const { t } = useI18n();
+  const rateHint = t("publicStatus.server.rateHint");
+  const realtime = useServerRate(server.id);
+  // 离线 / removed / 断线都走同一条回退：实时有该方向就用实时，否则 HTTP。
+  const resolved = resolveServerRate(server, realtime);
+  const rxRate = formatRate(resolved.rx_bps);
+  const txRate = formatRate(resolved.tx_bps);
+
+  return (
+    <div
+      data-slot="traffic-rates"
+      className="flex min-w-0 flex-col gap-y-1.5"
+    >
+      <TrafficCell
+        icon={ArrowDownIcon}
+        label={t("publicStatus.server.trafficRx")}
+        value={rxRate}
+        hint={rateHint}
+        kind="rate"
+        direction="rx"
+      />
+      <TrafficCell
+        icon={ArrowUpIcon}
+        label={t("publicStatus.server.trafficTx")}
+        value={txRate}
+        hint={rateHint}
+        kind="rate"
+        direction="tx"
+      />
+    </div>
+  );
+}
+
+/**
  * 实时速率、累计流量与到期/价格（`↓ 速率 ↓ 累计 / ↑ 速率 ↑ 累计 / 到期 · 价格`）。
  *
  * 数据来源见 `docs/TELEMETRY.md`：速率是两次心跳的累计字节差 / 时间差；
@@ -296,21 +336,9 @@ function BillingHidden() {
  * 到期与价格」时显示「未公开」，都不整组消失 —— 否则网格会从三列塌成
  * 两列，和上方标题、右侧内容都错位。
  */
-function TrafficFooter({
-  server,
-  realtime,
-}: {
-  server: PublicStatusServer;
-  /** 实时 map 里这台机器的一条；undefined = 没有实时值，回退 HTTP。 */
-  realtime: PublicRateEntry | undefined;
-}) {
+function TrafficFooter({ server }: { server: PublicStatusServer }) {
   const { t } = useI18n();
-  const rateHint = t("publicStatus.server.rateHint");
   const totalHint = t("publicStatus.server.trafficTotalHint");
-  // 离线 / removed / 断线都走同一条回退：实时有该方向就用实时，否则 HTTP。
-  const resolved = resolveServerRate(server, realtime);
-  const rxRate = formatRate(resolved.rx_bps);
-  const txRate = formatRate(resolved.tx_bps);
   const rxTotal = formatTrafficTotal(server.net_rx_bytes);
   const txTotal = formatTrafficTotal(server.net_tx_bytes);
   const billing = publicBilling(server);
@@ -328,27 +356,7 @@ function TrafficFooter({
         aria-label={t("publicStatus.server.trafficGroup")}
         className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.35fr)] md:gap-y-2"
       >
-        <div
-          data-slot="traffic-rates"
-          className="flex min-w-0 flex-col gap-y-1.5"
-        >
-          <TrafficCell
-            icon={ArrowDownIcon}
-            label={rxLabel}
-            value={rxRate}
-            hint={rateHint}
-            kind="rate"
-            direction="rx"
-          />
-          <TrafficCell
-            icon={ArrowUpIcon}
-            label={txLabel}
-            value={txRate}
-            hint={rateHint}
-            kind="rate"
-            direction="tx"
-          />
-        </div>
+        <TrafficRates server={server} />
 
         <div
           data-slot="traffic-totals"
@@ -394,10 +402,9 @@ function TrafficFooter({
 }
 
 export function ServerCard({ server }: { server: PublicStatusServer }) {
+  countRender("ServerCard");
   const { t, locale } = useI18n();
   const state = serverState(server);
-  // 只订阅这一台：其它机器的速率变化不会让这张卡片重渲染。
-  const realtime = useServerRate(server.id);
 
   // 在线（含异常）才有可展示的运行时长；离线时 pill 只留状态。
   const uptimeDuration = (() => {
@@ -574,7 +581,7 @@ export function ServerCard({ server }: { server: PublicStatusServer }) {
 
       {/* 实时速率紧跟四个指标。它和点阵之间用卡片里同一条 border-t 分开，
           不引入新的边框样式。 */}
-      <TrafficFooter server={server} realtime={realtime} />
+      <TrafficFooter server={server} />
 
       {/* 点阵是卡片最后一块：先分隔线，再点阵；7 天可用率跟着点阵走，
           单独一行，不和点阵并排。 */}

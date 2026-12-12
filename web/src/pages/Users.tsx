@@ -89,6 +89,7 @@ import { useDeleteUser, useMe, useUpdateUser, useUsers } from "@/lib/queries";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import type { UserFormMode } from "@/lib/schemas";
+import { isUserListTruncated, USERS_PAGE_LIMIT } from "@/lib/usersList";
 import { t, useI18n } from "@/i18n";
 import { useIsDesktop } from "@/lib/useIsDesktop";
 
@@ -458,6 +459,12 @@ export default function UsersPage() {
 
   const items = users.data ?? [];
   const showError = users.isError;
+  // 后端没有分页 / total，只能按「返回条数 == 请求上限」判断并明确提示，
+  // 不再静默把第 201 个用户藏掉。
+  const truncated =
+    users.data !== undefined &&
+    !showError &&
+    isUserListTruncated(items, USERS_PAGE_LIMIT);
   const errorMessage = errorText(
     users.error,
     t("users.loadError"),
@@ -755,6 +762,19 @@ export default function UsersPage() {
         </CardHeader>
 
         <CardContent className="p-0" aria-busy={users.isPending}>
+          {truncated ? (
+            <div
+              role="status"
+              data-slot="users-list-truncated"
+              data-limit={USERS_PAGE_LIMIT}
+              className="flex flex-wrap items-baseline gap-x-2 gap-y-1 border-b border-border bg-muted/30 px-4 py-2 text-xs text-muted-foreground"
+            >
+              <span className="font-medium text-foreground">
+                {t("users.truncated.title", { limit: USERS_PAGE_LIMIT })}
+              </span>
+              <span>{t("users.truncated.desc")}</span>
+            </div>
+          ) : null}
           {users.isPending && isDesktop ? (
             <SkeletonTable rows={6} columns={COLUMN_COUNT} />
           ) : null}

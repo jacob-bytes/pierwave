@@ -16,7 +16,7 @@ use pierwave_domain::{password, repo, user_agent as ua};
 use crate::auth::{clear_cookie, session_cookie, CurrentUser, SESSION_COOKIE};
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
-use crate::throttle::{Key, ThrottleKey};
+use crate::throttle::{Key, LockoutScope, ThrottleKey};
 
 use super::settings;
 
@@ -311,20 +311,39 @@ pub async fn login(
         ip.0.map(ClientAddr::to_ip_string)
             .unwrap_or_else(|| "unknown".to_string());
     let key = Key::new(username, ip_key);
-    if let Err(retry_after) = state.login_throttle.check(&key) {
+
+    // 用户查询放在占用额度之前：最后一个管理员的判定需要 role；查询本身
+    // 不跑 Argon2，提前不会绕开限流。
+    let user = repo::users::find_by_username(&state.db.pool, username).await?;
+
+    // 账号级桶会把「唯一管理员」锁在门外，而管理员是主控唯一的自救入口。
+    // 最后一个 active 管理员只按 (用户名, IP) + IP 锁定：单个来源仍然只有
+    // max_attempts 次机会，但攻击者不能用分布式失败把管理员锁死。
+    let lockout_scope = match user.as_ref() {
+        Some(user) if user.role == "admin" && user.status == "active" => {
+            if repo::users::count_active_admins(&state.db.pool).await? <= 1 {
+                LockoutScope::Source
+            } else {
+                LockoutScope::Account
+            }
+        }
+        _ => LockoutScope::Account,
+    };
+
+    // 原子占用一次尝试：并发请求在这里串行化，超限者直接 429 且不跑 Argon2。
+    // 占用即计数，失败路径不再重复写计数；成功路径 clear 清零。
+    if let Err(retry_after) = state.login_throttle.reserve(&key, lockout_scope) {
         audit_login_failure(&state, None, username, &ip_text, "rate_limited").await;
         maybe_alert_login_failure(&state, max_attempts, username, &ip_text).await;
         return Err(AppError::TooManyAttempts(retry_after));
     }
 
     // 未知用户也要跑一次固定 dummy 哈希，避免通过响应耗时枚举用户名。
-    let user = repo::users::find_by_username(&state.db.pool, username).await?;
     if !verify_credentials(user.as_ref(), &req.password) {
         let (user_id, reason) = match user.as_ref() {
             Some(user) => (Some(user.id.as_str()), "bad_password"),
             None => (None, "unknown_user"),
         };
-        state.login_throttle.record_failure(&key);
         audit_login_failure(&state, user_id, username, &ip_text, reason).await;
         maybe_alert_login_failure(&state, max_attempts, username, &ip_text).await;
         return Err(AppError::InvalidCredentials);
@@ -694,6 +713,155 @@ mod tests {
             status,
             StatusCode::OK,
             "成功登录后必须把失败计数清零：{body}"
+        );
+    }
+
+    /// 并发错误密码：原子占用保证最多 `login_max_attempts` 个请求进入 Argon2，
+    /// 其余直接 429；每个请求（失败或限流）只写一条审计，不双写。
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn concurrent_wrong_passwords_are_capped_by_atomic_reservation() {
+        let (app, state) = setup().await;
+        let ip = "203.0.113.150";
+        let attempts = 12usize;
+
+        let futures = (0..attempts).map(|_| {
+            let app = app.clone();
+            async move {
+                let (status, _, _) = login(&app, "admin", "wrong-password", ip).await;
+                status
+            }
+        });
+        let statuses = futures_util::future::join_all(futures).await;
+
+        let mut unauthorized = 0usize;
+        let mut limited = 0usize;
+        for status in statuses {
+            match status {
+                StatusCode::UNAUTHORIZED => unauthorized += 1,
+                StatusCode::TOO_MANY_REQUESTS => limited += 1,
+                other => panic!("并发登录出现意外状态：{other}"),
+            }
+        }
+        assert!(
+            unauthorized <= 5,
+            "threshold=5 时最多 5 个请求能进入密码校验，实际 {unauthorized}"
+        );
+        assert_eq!(
+            unauthorized + limited,
+            attempts,
+            "每个请求必须落到 401 或 429"
+        );
+        assert_eq!(limited, attempts - unauthorized);
+
+        // 审计：每个请求恰好一条，失败 5 条 bad_password，其余 rate_limited。
+        let page = repo::audit::page(
+            &state.db.pool,
+            &repo::audit::Filter {
+                action_prefixes: vec!["auth.login_failed".into()],
+                ..Default::default()
+            },
+            None,
+            100,
+        )
+        .await
+        .unwrap();
+        assert_eq!(page.items.len(), attempts, "每个请求必须恰好一条审计");
+        let mut bad_password = 0usize;
+        let mut rate_limited = 0usize;
+        for item in &page.items {
+            let reason = item
+                .detail
+                .as_ref()
+                .and_then(|detail| detail["reason"].as_str())
+                .unwrap_or_default();
+            match reason {
+                "bad_password" => bad_password += 1,
+                "rate_limited" => rate_limited += 1,
+                other => panic!("意外的登录失败分类：{other}"),
+            }
+        }
+        assert_eq!(bad_password, unauthorized);
+        assert_eq!(rate_limited, limited);
+    }
+
+    /// 唯一管理员不能被分布式失败锁在门外：账号级跨 IP 桶不参与，
+    /// 但 (用户名, IP) 与 IP 桶仍然生效。
+    #[tokio::test]
+    async fn sole_admin_is_not_locked_out_by_distributed_failures() {
+        let (app, _state) = setup().await;
+
+        // 同一个用户名先后从两个 IP 失败 5 次：普通账号会被账号级桶锁住。
+        for ip in ["203.0.113.201", "203.0.113.201", "203.0.113.201"] {
+            let (status, _, _) = login(&app, "admin", "wrong-password", ip).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED);
+        }
+        for ip in ["203.0.113.202", "203.0.113.202"] {
+            let (status, _, _) = login(&app, "admin", "wrong-password", ip).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED);
+        }
+
+        // 第三个 IP 用正确密码必须能进来。
+        let (status, _, body) = login(&app, "admin", "devpass", "203.0.113.203").await;
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "最后一个管理员不能被跨 IP 的失败次数锁死：{body}"
+        );
+    }
+
+    /// 唯一管理员仍然受单来源限流：同 IP 连续失败后，正确密码也要 429。
+    #[tokio::test]
+    async fn sole_admin_still_locks_per_source_ip() {
+        let (app, _state) = setup().await;
+        let ip = "203.0.113.210";
+        for _ in 0..5 {
+            let (status, _, _) = login(&app, "admin", "wrong-password", ip).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED);
+        }
+        let (status, _, _) = login(&app, "admin", "devpass", ip).await;
+        assert_eq!(
+            status,
+            StatusCode::TOO_MANY_REQUESTS,
+            "单来源仍然必须在阈值后 429"
+        );
+
+        // 换一个未被锁定的来源，正确密码仍可登录（管理员保留自救入口）。
+        let (status, _, body) = login(&app, "admin", "devpass", "203.0.113.211").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+
+    /// 有第二个管理员时保留账号级跨 IP 锁定：攻击者不能靠多 IP 无限猜。
+    #[tokio::test]
+    async fn multiple_admins_keep_the_account_wide_lockout() {
+        let (app, state) = setup().await;
+        repo::users::create(
+            &state.db.pool,
+            repo::users::NewUser {
+                username: "admin2".into(),
+                password: "password123".into(),
+                role: "admin".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap();
+
+        for ip in ["203.0.113.221", "203.0.113.221", "203.0.113.221"] {
+            let (status, _, _) = login(&app, "admin", "wrong-password", ip).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED);
+        }
+        for ip in ["203.0.113.222", "203.0.113.222"] {
+            let (status, _, _) = login(&app, "admin", "wrong-password", ip).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED);
+        }
+
+        let (status, _, _) = login(&app, "admin", "devpass", "203.0.113.223").await;
+        assert_eq!(
+            status,
+            StatusCode::TOO_MANY_REQUESTS,
+            "不是最后一个管理员时，账号级跨 IP 锁定必须继续生效"
         );
     }
 

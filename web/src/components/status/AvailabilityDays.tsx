@@ -1,10 +1,11 @@
-import { useId } from "react";
+import { useId, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { AVAILABILITY_BAR_CLASS } from "@/components/status/availabilityTone";
 import { AvailabilityTooltip } from "@/components/status/AvailabilityTooltip";
 import {
   useAvailabilityTooltip,
   type AvailabilityTooltipCell,
 } from "@/components/status/useAvailabilityTooltip";
+import { useAvailabilityKeyboard } from "@/components/status/useAvailabilityKeyboard";
 import { useI18n } from "@/i18n";
 import type {
   PublicStatusDayBucket,
@@ -24,7 +25,8 @@ import { cn } from "@/lib/utils";
  *
  * 数据与卡片底部点阵同源（`availabilityStripModel`）：新后端优先用
  * `buckets_7d_6h`，最近 7 个 UTC+8 业务日 × 4 个 6 小时段 = 28 格；
- * 每天 4 格、天间 2px、段间 1px。每格可聚焦并带完整 `aria-label`，悬停 /
+ * 每天 4 格、天间 2px、段间 1px。整条只有一个键盘停靠点（roving
+ * tabindex），方向键 / Home / End 移动；每格带完整 `aria-label`，悬停 /
  * 聚焦用容器里的唯一浮层即时显示「12/05 06:00–12:00 + 在线 83.3%」，
  * 不再使用会延迟的原生 `title`。
  *
@@ -50,8 +52,14 @@ export function AvailabilityDays({
 }) {
   const { t } = useI18n();
   const tooltipId = useId();
-  const { open, show, hide, onKeyDown } = useAvailabilityTooltip();
+  const {
+    open,
+    show,
+    hide,
+    onKeyDown: onTooltipKeyDown,
+  } = useAvailabilityTooltip();
   const model = availabilityStripModel(buckets6h, buckets7d);
+  const keyboard = useAvailabilityKeyboard(model.cells.length);
   // `none` = 新旧字段都没有（旧后端 / 空响应）：整条隐藏，保持原行为。
   if (model.source === "none") return null;
 
@@ -100,6 +108,12 @@ export function AvailabilityDays({
     samples: cell.samples,
   });
 
+  const handleKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
+    onTooltipKeyDown(event);
+    if (event.key === "Escape") return;
+    keyboard.onKeyDown(event);
+  };
+
   return (
     <div
       data-slot="detail-days"
@@ -110,7 +124,7 @@ export function AvailabilityDays({
         "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1",
         className,
       )}
-      onKeyDown={onKeyDown}
+      onKeyDown={handleKeyDown}
       onMouseLeave={() => hide()}
     >
       <span
@@ -150,6 +164,7 @@ export function AvailabilityDays({
             {group.map((cell, segmentIndex) => {
               const tone = availabilityTone(cell.ratio);
               const key = cellKey(cell, dayIndex, segmentIndex);
+              const flatIndex = dayIndex * model.cellsPerDay + segmentIndex;
               // 段格与卡片一致：unknown 走灰格 token。
               // 日格回退保留原来的斜线：没有采样既不是 0%，也不换一套新颜色。
               const striped = tone === "unknown" && !isSegment;
@@ -160,15 +175,17 @@ export function AvailabilityDays({
                   data-day={cell.day ?? undefined}
                   data-range={cell.range ?? undefined}
                   data-availability-tone={tone}
-                  tabIndex={0}
+                  ref={keyboard.setCellRef(flatIndex)}
+                  tabIndex={flatIndex === keyboard.activeIndex ? 0 : -1}
                   aria-label={cellAriaLabel(cell)}
                   aria-describedby={open?.key === key ? tooltipId : undefined}
                   onMouseEnter={(event) =>
                     show(key, cellTooltip(cell), event.currentTarget)
                   }
-                  onFocus={(event) =>
-                    show(key, cellTooltip(cell), event.currentTarget)
-                  }
+                  onFocus={(event) => {
+                    keyboard.onCellFocus(flatIndex);
+                    show(key, cellTooltip(cell), event.currentTarget);
+                  }}
                   onMouseLeave={() => hide(key)}
                   onBlur={() => hide(key)}
                   className={cn(

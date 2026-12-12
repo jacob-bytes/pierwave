@@ -10,7 +10,7 @@
 //!
 //! 登录失败限流：进程内计数，主控重启即清空。
 //!
-//! 维度同时看「账号」和「客户端 IP」：一次失败会同时计入
+//! 维度同时看「账号」和「客户端 IP」：一次尝试会同时占用
 //! `(用户名, IP)`、`用户名`、`IP` 三个桶，任一桶在窗口内达到阈值就锁定。
 //! 这样既能拦住单 IP 撞多账号，也能拦住单账号被多 IP 撞。
 //!
@@ -126,6 +126,19 @@ impl Key {
     }
 }
 
+/// 一次登录尝试要占用哪些限流桶。
+///
+/// 只有「最后一个 active 管理员」使用 [`LockoutScope::Source`]：账号级桶
+/// （跨 IP 聚合）会把唯一管理员锁在门外，而管理员是唯一的自救入口；保留
+/// `(用户名, IP)` 与 IP 两个桶，单个来源仍然只有 `max_attempts` 次机会。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LockoutScope {
+    /// 普通账号：`(用户名, IP)` + 账号级（跨 IP）+ IP 三个桶。
+    Account,
+    /// 最后一个管理员：只保留 `(用户名, IP)` + IP，不做跨 IP 的账号级锁定。
+    Source,
+}
+
 /// 三个聚合维度；`Pair` 是调用方传入的原始键，另外两个用于跨 IP / 跨账号聚合。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Scope {
@@ -147,7 +160,7 @@ const AGGREGATE: &str = "*";
 
 /// 清理过期条目的最小间隔。
 ///
-/// 旧实现每次 `check` / `record_failure` 都对整张表做一次 `retain`；表满时
+/// 旧实现每次检查 / 记录失败都对整张表做一次 `retain`；表满时
 /// 每个请求要扫 4096 条。过期条目只是内存卫生，不需要强实时，改成最多每
 /// 60 秒扫一次，写入 / 读取路径都回到 O(1)（容量淘汰另算）。
 const PURGE_INTERVAL: Duration = Duration::from_secs(60);
@@ -297,14 +310,17 @@ impl LoginThrottle {
         inner.lock = lock;
     }
 
-    /// 已锁定时返回建议的重试秒数（`Retry-After`）。
-    pub fn check(&self, key: &Key) -> Result<(), u64> {
-        self.check_at(key, Instant::now())
-    }
-
-    /// 记录一次失败；达到阈值时立即锁定。
-    pub fn record_failure(&self, key: &Key) {
-        self.record_failure_at(key, Instant::now());
+    /// 原子占用一次登录尝试。
+    ///
+    /// **必须在密码校验之前调用**：并发请求在这里串行化，只有前
+    /// `max_attempts` 个能拿到额度；占用即计数，失败路径不再重复计数，成功
+    /// 路径用 [`Self::clear`] 清零。已锁定/超限时返回建议的 `Retry-After`
+    /// 秒数，调用方必须直接 429，不能再跑 Argon2。
+    ///
+    /// `scope` 决定这次占用哪些桶；最后一个管理员用
+    /// [`LockoutScope::Source`] 跳过跨 IP 的账号级桶（见 [`LockoutScope`]）。
+    pub fn reserve(&self, key: &Key, scope: LockoutScope) -> Result<(), u64> {
+        self.reserve_at(key, scope, Instant::now())
     }
 
     /// 登录成功后清空与该账号/该 IP 相关的全部计数。
@@ -324,50 +340,71 @@ impl LoginThrottle {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    fn check_at(&self, key: &Key, now: Instant) -> Result<(), u64> {
+    fn reserve_at(&self, key: &Key, scope: LockoutScope, now: Instant) -> Result<(), u64> {
         let mut inner = self.lock();
         let max_attempts = inner.max_attempts;
         let lock = inner.lock;
+        let window = inner.window;
         inner.maybe_purge(now);
 
-        let entry_keys = scopes_for(key);
-        // 只有「计数已越线且当前未锁」的桶才可能新增锁定，也只有这时才需要
-        // 全表数锁定条目。常见路径（没有越线）保持 O(1)，不再每个请求扫全表。
-        let needs_lock = entry_keys.iter().any(|entry_key| {
-            inner.entries.get(entry_key).is_some_and(|entry| {
-                let unlocked = entry.locked_until.is_none_or(|until| now >= until);
-                unlocked && entry.failures >= max_attempts
-            })
-        });
-        let mut locked_count = if needs_lock {
-            count_locked(&inner.entries, |entry| {
-                entry.locked_until.is_some_and(|until| now < until)
-            })
-        } else {
-            0
-        };
+        let (scope_keys, scope_len) = scopes_for(key, scope);
+        let entry_keys = &scope_keys[..scope_len];
 
-        let mut retry_after = 0u64;
-        let mut lock_cap_hit = false;
+        // 过期锁与过期窗口先归一：过期锁清零后允许重新计数；跨窗口的旧失败
+        // 不再累计。必须在「是否已锁定」判断之前做，否则刚过期的锁会被当成
+        // 仍然生效。
         for entry_key in entry_keys {
-            let Some(entry) = inner.entries.get_mut(&entry_key) else {
-                continue;
-            };
-
-            if let Some(until) = entry.locked_until {
-                if now >= until {
-                    // 锁已过期：计数归零，允许重新尝试。
+            if let Some(entry) = inner.entries.get_mut(entry_key) {
+                if entry.locked_until.is_some_and(|until| now >= until) {
                     entry.failures = 0;
                     entry.window_started = now;
                     entry.locked_until = None;
-                } else {
-                    retry_after = retry_after.max(seconds_until(until, now));
-                    continue;
+                }
+                if entry.locked_until.is_none()
+                    && now.saturating_duration_since(entry.window_started) >= window
+                {
+                    entry.failures = 0;
+                    entry.window_started = now;
                 }
             }
+        }
 
-            // 设置页把阈值调低后，历史计数可能已经越线：下一轮直接锁。
-            if entry.failures >= max_attempts {
+        // 已锁定：本次不占额度，也不延长锁定（旧实现靠 check 提前返回，
+        // 锁定期内本来就不会记录新的失败）。
+        let mut retry_after = 0u64;
+        for entry_key in entry_keys {
+            if let Some(entry) = inner.entries.get(entry_key) {
+                if let Some(until) = entry.locked_until {
+                    if now < until {
+                        retry_after = retry_after.max(seconds_until(until, now));
+                    }
+                }
+            }
+        }
+        if retry_after > 0 {
+            return Err(retry_after);
+        }
+
+        // 设置页把阈值调低后，历史计数可能已经越线：先锁住并拒绝本次尝试，
+        // 与旧的 check 语义一致。锁定条目达到上限时按旧行为放行，不再新增锁。
+        let has_over_threshold = entry_keys.iter().any(|entry_key| {
+            inner
+                .entries
+                .get(entry_key)
+                .is_some_and(|entry| entry.locked_until.is_none() && entry.failures >= max_attempts)
+        });
+        if has_over_threshold {
+            let mut locked_count = count_locked(&inner.entries, |entry| {
+                entry.locked_until.is_some_and(|until| now < until)
+            });
+            let mut lock_cap_hit = false;
+            for entry_key in entry_keys {
+                let Some(entry) = inner.entries.get_mut(entry_key) else {
+                    continue;
+                };
+                if entry.locked_until.is_some() || entry.failures < max_attempts {
+                    continue;
+                }
                 if locked_count < MAX_LOCKED_ENTRIES {
                     let until = now + lock;
                     entry.locked_until = Some(until);
@@ -375,37 +412,24 @@ impl LoginThrottle {
                     locked_count += 1;
                     retry_after = retry_after.max(seconds_until(until, now));
                 } else {
-                    // 锁定条目已到上限：拒绝新锁定，避免锁定项无界增长。
                     lock_cap_hit = true;
                 }
             }
+            if lock_cap_hit && should_warn(&mut inner.last_lock_cap_warn, now) {
+                tracing::warn!(
+                    locked = locked_count,
+                    max = MAX_LOCKED_ENTRIES,
+                    "登录限流锁定条目已达上限，拒绝新的锁定"
+                );
+            }
+            if retry_after > 0 {
+                return Err(retry_after);
+            }
         }
 
-        if lock_cap_hit && should_warn(&mut inner.last_lock_cap_warn, now) {
-            tracing::warn!(
-                locked = locked_count,
-                max = MAX_LOCKED_ENTRIES,
-                "登录限流锁定条目已达上限，拒绝新的锁定"
-            );
-        }
-
-        if retry_after == 0 {
-            Ok(())
-        } else {
-            Err(retry_after)
-        }
-    }
-
-    fn record_failure_at(&self, key: &Key, now: Instant) {
-        let mut inner = self.lock();
-        let max_attempts = inner.max_attempts;
-        let lock = inner.lock;
-        let window = inner.window;
-        inner.maybe_purge(now);
-
-        // 先腾空间再写：只淘汰未锁定条目。腾不出空间就拒绝这次失败，
-        // 不能为了容纳新键而把已锁定的 `admin` 挤掉。
-        let entry_keys = scopes_for(key);
+        // 先腾空间再写：只淘汰未锁定条目。腾不出空间就拒绝这次尝试，
+        // 不能为了容纳新键而把已锁定的 `admin` 挤掉；也不能放行一次
+        // 不计数、不占额度的密码校验。
         let missing = entry_keys
             .iter()
             .filter(|entry_key| !inner.entries.contains_key(*entry_key))
@@ -421,19 +445,19 @@ impl LoginThrottle {
                 tracing::warn!(
                     entries = inner.entries.len(),
                     missing,
-                    "登录限流表已满且没有可淘汰的未锁定条目，拒绝记录新的失败"
+                    "登录限流表已满且没有可淘汰的未锁定条目，拒绝新的登录尝试"
                 );
             }
-            return;
+            return Err(lock.as_secs().max(1));
         }
 
-        // 同 check_at：只有这次失败真的会把某个桶推到阈值时才数锁定条目。
+        // 本次占用后刚好达到阈值：这次尝试仍然放行（密码可能正确），锁从
+        // 下一次尝试开始生效；成功登录会走 clear 把刚建的锁一并删掉。
         let needs_lock = entry_keys
             .iter()
             .any(|entry_key| match inner.entries.get(entry_key) {
                 Some(entry) => {
-                    let already_locked = entry.locked_until.is_some_and(|until| now < until);
-                    !already_locked && entry.failures.saturating_add(1) >= max_attempts
+                    entry.locked_until.is_none() && entry.failures.saturating_add(1) >= max_attempts
                 }
                 None => max_attempts <= 1,
             });
@@ -446,46 +470,24 @@ impl LoginThrottle {
         };
         let mut lock_cap_hit = false;
         for entry_key in entry_keys {
-            let mut newly_locked = false;
-            {
-                let entry = inner.entries.entry(entry_key).or_insert_with(|| Entry {
+            let entry = inner
+                .entries
+                .entry(entry_key.clone())
+                .or_insert_with(|| Entry {
                     failures: 0,
                     window_started: now,
                     locked_until: None,
                     last_seen: now,
                 });
-                entry.last_seen = now;
-
-                if entry.locked_until.is_some_and(|until| now >= until) {
-                    // 锁过期后的第一次失败：重新开一个窗口。
-                    entry.failures = 0;
-                    entry.window_started = now;
-                    entry.locked_until = None;
+            entry.last_seen = now;
+            entry.failures = entry.failures.saturating_add(1);
+            if entry.failures >= max_attempts && entry.locked_until.is_none() {
+                if locked_count < MAX_LOCKED_ENTRIES {
+                    entry.locked_until = Some(now + lock);
+                    locked_count += 1;
+                } else {
+                    lock_cap_hit = true;
                 }
-                if entry.locked_until.is_none()
-                    && now.saturating_duration_since(entry.window_started) >= window
-                {
-                    // 窗口已过：旧失败不再累计。
-                    entry.failures = 0;
-                    entry.window_started = now;
-                }
-
-                entry.failures = entry.failures.saturating_add(1);
-                if entry.failures >= max_attempts {
-                    let already_locked = entry.locked_until.is_some_and(|until| now < until);
-                    if already_locked {
-                        // 已锁定：刷新锁定时间（与旧行为一致）。
-                        entry.locked_until = Some(now + lock);
-                    } else if locked_count < MAX_LOCKED_ENTRIES {
-                        entry.locked_until = Some(now + lock);
-                        newly_locked = true;
-                    } else {
-                        lock_cap_hit = true;
-                    }
-                }
-            }
-            if newly_locked {
-                locked_count += 1;
             }
         }
 
@@ -496,11 +498,14 @@ impl LoginThrottle {
                 "登录限流锁定条目已达上限，拒绝新的锁定"
             );
         }
+
+        Ok(())
     }
 
     fn clear_at(&self, key: &Key, now: Instant) {
         let mut inner = self.lock();
-        for entry_key in scopes_for(key) {
+        let (entry_keys, _) = scopes_for(key, LockoutScope::Account);
+        for entry_key in entry_keys {
             inner.entries.remove(&entry_key);
         }
         inner.maybe_purge(now);
@@ -942,11 +947,20 @@ impl PublicReadThrottle {
     }
 }
 
-fn scopes_for(key: &Key) -> [EntryKey; 3] {
-    [
+/// 按策略构造本次尝试的桶，返回 `(数组, 有效长度)`。
+///
+/// 数组中第 2 个固定是 IP 桶、第 3 个是账号桶；[`LockoutScope::Source`]
+/// 只取前两个。这样既不用为每次登录分配 `Vec`，也不会漏掉 IP 维度。
+fn scopes_for(key: &Key, scope: LockoutScope) -> ([EntryKey; 3], usize) {
+    let entries = [
         EntryKey {
             scope: Scope::Pair,
             username: key.username.clone(),
+            ip: key.ip,
+        },
+        EntryKey {
+            scope: Scope::Address,
+            username: AGGREGATE.to_string(),
             ip: key.ip,
         },
         EntryKey {
@@ -954,12 +968,12 @@ fn scopes_for(key: &Key) -> [EntryKey; 3] {
             username: key.username.clone(),
             ip: ThrottleKey::Aggregate,
         },
-        EntryKey {
-            scope: Scope::Address,
-            username: AGGREGATE.to_string(),
-            ip: key.ip,
-        },
-    ]
+    ];
+    let len = match scope {
+        LockoutScope::Account => 3,
+        LockoutScope::Source => 2,
+    };
+    (entries, len)
 }
 
 /// 数当前处于锁定状态的条目；只在即将新增锁定时调用。
@@ -994,24 +1008,67 @@ mod tests {
         )))
     }
 
+    /// 占用的结果是「允许这次尝试」：第 5 次（阈值）仍然放行，第 6 次才 429。
+    /// 这样并发窗口里最多只有 max_attempts 个请求能进入 Argon2。
     #[test]
-    fn repeated_failures_lock_the_key_and_report_retry_after() {
+    fn reservations_lock_the_key_and_report_retry_after() {
         let throttle = LoginThrottle::new(5, 900);
         let now = Instant::now();
         let key = key("admin", "10.0.0.1");
 
-        for _ in 0..4 {
-            throttle.record_failure_at(&key, now);
+        for attempt in 1..=4 {
+            assert_eq!(
+                throttle.reserve_at(&key, LockoutScope::Account, now),
+                Ok(()),
+                "第 {attempt} 次尝试应放行"
+            );
         }
-        assert_eq!(throttle.check_at(&key, now), Ok(()), "4 次失败还不该锁");
+        assert_eq!(
+            throttle.reserve_at(&key, LockoutScope::Account, now),
+            Ok(()),
+            "达到阈值的这次仍要放行（密码可能正确）"
+        );
 
-        throttle.record_failure_at(&key, now);
-        let retry = throttle.check_at(&key, now).unwrap_err();
+        let retry = throttle
+            .reserve_at(&key, LockoutScope::Account, now)
+            .expect_err("第 6 次必须被拒绝");
         assert_eq!(retry, 900, "刚锁定时应提示完整 900 秒");
         assert_eq!(
-            throttle.check_at(&key, at(now, 300)).unwrap_err(),
+            throttle
+                .reserve_at(&key, LockoutScope::Account, at(now, 300))
+                .unwrap_err(),
             600,
             "过了 5 分钟，剩余应递减"
+        );
+    }
+
+    /// 被拒绝的尝试不占额度、不延长锁定，也不重复计数。
+    #[test]
+    fn rejected_attempts_do_not_extend_the_lock() {
+        let throttle = LoginThrottle::new(5, 60);
+        let now = Instant::now();
+        let key = key("admin", "10.0.0.1");
+
+        for _ in 0..5 {
+            assert_eq!(
+                throttle.reserve_at(&key, LockoutScope::Account, now),
+                Ok(())
+            );
+        }
+        for offset in 0..30 {
+            let _ = throttle.reserve_at(&key, LockoutScope::Account, at(now, offset));
+        }
+        assert_eq!(
+            throttle
+                .reserve_at(&key, LockoutScope::Account, at(now, 59))
+                .unwrap_err(),
+            1,
+            "连续被拒不能把 60 秒锁刷新成更久"
+        );
+        assert_eq!(
+            throttle.reserve_at(&key, LockoutScope::Account, at(now, 60)),
+            Ok(()),
+            "锁定到点后必须自动解锁"
         );
     }
 
@@ -1022,18 +1079,30 @@ mod tests {
         let key = key("admin", "10.0.0.1");
 
         for _ in 0..4 {
-            throttle.record_failure_at(&key, now);
+            assert_eq!(
+                throttle.reserve_at(&key, LockoutScope::Account, now),
+                Ok(())
+            );
         }
         throttle.clear_at(&key, now);
-        assert_eq!(throttle.check_at(&key, now), Ok(()));
 
-        // 清零后再积累 4 次仍然不到阈值。
-        for _ in 0..4 {
-            throttle.record_failure_at(&key, now);
+        // 清零后再积累 4 次仍然不到阈值，第 5 次（阈值）放行，第 6 次才拒。
+        for attempt in 1..=4 {
+            assert_eq!(
+                throttle.reserve_at(&key, LockoutScope::Account, now),
+                Ok(()),
+                "清零后第 {attempt} 次应放行"
+            );
         }
         assert_eq!(
-            throttle.check_at(&key, now),
+            throttle.reserve_at(&key, LockoutScope::Account, now),
             Ok(()),
+            "清零后第 5 次（阈值）仍要放行"
+        );
+        assert!(
+            throttle
+                .reserve_at(&key, LockoutScope::Account, now)
+                .is_err(),
             "成功登录应让失败计数从头开始"
         );
     }
@@ -1045,21 +1114,28 @@ mod tests {
         let key = key("admin", "10.0.0.1");
 
         for _ in 0..5 {
-            throttle.record_failure_at(&key, now);
+            assert_eq!(
+                throttle.reserve_at(&key, LockoutScope::Account, now),
+                Ok(())
+            );
         }
         assert!(
-            throttle.check_at(&key, at(now, 59)).is_err(),
+            throttle
+                .reserve_at(&key, LockoutScope::Account, at(now, 59))
+                .is_err(),
             "锁定期内仍拒绝"
         );
         assert_eq!(
-            throttle.check_at(&key, at(now, 60)),
+            throttle.reserve_at(&key, LockoutScope::Account, at(now, 60)),
             Ok(()),
             "锁定时间到点后自动解锁"
         );
 
-        // 解锁后第一次失败重新计数，不会因为旧账立刻再锁。
-        throttle.record_failure_at(&key, at(now, 61));
-        assert_eq!(throttle.check_at(&key, at(now, 61)), Ok(()));
+        // 解锁后第一次占用重新计数，不会因为旧账立刻再锁。
+        assert_eq!(
+            throttle.reserve_at(&key, LockoutScope::Account, at(now, 61)),
+            Ok(())
+        );
     }
 
     #[test]
@@ -1069,14 +1145,20 @@ mod tests {
         let key = key("admin", "10.0.0.1");
 
         for _ in 0..4 {
-            throttle.record_failure_at(&key, now);
+            assert_eq!(
+                throttle.reserve_at(&key, LockoutScope::Account, now),
+                Ok(())
+            );
         }
         // 窗口按最后一次窗口起点算：61 秒后旧的 4 次作废。
-        throttle.record_failure_at(&key, at(now, 61));
         assert_eq!(
-            throttle.check_at(&key, at(now, 61)),
+            throttle.reserve_at(&key, LockoutScope::Account, at(now, 61)),
+            Ok(())
+        );
+        assert_eq!(
+            throttle.reserve_at(&key, LockoutScope::Account, at(now, 61)),
             Ok(()),
-            "跨窗口的 5 次失败不应触发锁定"
+            "跨窗口的旧失败不应累计到阈值"
         );
     }
 
@@ -1087,21 +1169,78 @@ mod tests {
 
         // 单账号被多 IP 撞：3 + 2 次来自不同 IP，账号维度到 5。
         for ip in ["10.0.0.1", "10.0.0.1", "10.0.0.1", "10.0.0.2", "10.0.0.2"] {
-            throttle.record_failure_at(&key("admin", ip), now);
+            assert_eq!(
+                throttle.reserve_at(&key("admin", ip), LockoutScope::Account, now),
+                Ok(())
+            );
         }
         assert!(
-            throttle.check_at(&key("admin", "10.0.0.99"), now).is_err(),
+            throttle
+                .reserve_at(&key("admin", "10.0.0.99"), LockoutScope::Account, now)
+                .is_err(),
             "换 IP 也要能锁住同一个账号"
         );
 
         // 单 IP 撞多账号：3 + 2 次不同用户名，IP 维度到 5。
         let throttle = LoginThrottle::new(5, 900);
         for username in ["alice", "alice", "alice", "bob", "bob"] {
-            throttle.record_failure_at(&key(username, "10.0.0.7"), now);
+            assert_eq!(
+                throttle.reserve_at(&key(username, "10.0.0.7"), LockoutScope::Account, now),
+                Ok(())
+            );
         }
         assert!(
-            throttle.check_at(&key("charlie", "10.0.0.7"), now).is_err(),
+            throttle
+                .reserve_at(&key("charlie", "10.0.0.7"), LockoutScope::Account, now)
+                .is_err(),
             "同一 IP 换用户名也要被限流"
+        );
+    }
+
+    /// 最后一个管理员走 `Source`：不建跨 IP 的账号级桶，但同一 IP 仍会被锁。
+    #[test]
+    fn source_scope_keeps_per_source_limits_without_cross_ip_account_lockout() {
+        let throttle = LoginThrottle::new(5, 900);
+        let now = Instant::now();
+
+        for ip in ["10.0.0.1", "10.0.0.1", "10.0.0.1", "10.0.0.2", "10.0.0.2"] {
+            assert_eq!(
+                throttle.reserve_at(&key("admin", ip), LockoutScope::Source, now),
+                Ok(())
+            );
+        }
+        // 账号级桶根本没被创建：换第三个 IP 不会被连坐。
+        assert!(
+            !throttle
+                .lock()
+                .entries
+                .keys()
+                .any(|entry| entry.scope == Scope::Account && entry.username == "admin"),
+            "Source 策略不能建 admin 的跨 IP 账号桶"
+        );
+        assert_eq!(
+            throttle.reserve_at(&key("admin", "10.0.0.3"), LockoutScope::Source, now),
+            Ok(())
+        );
+
+        // 同一个来源 IP 连续 5 次仍然会锁住这个来源。
+        let throttle = LoginThrottle::new(5, 900);
+        for _ in 0..5 {
+            assert_eq!(
+                throttle.reserve_at(&key("admin", "10.0.0.9"), LockoutScope::Source, now),
+                Ok(())
+            );
+        }
+        assert!(
+            throttle
+                .reserve_at(&key("admin", "10.0.0.9"), LockoutScope::Source, now)
+                .is_err(),
+            "Source 策略仍保留 (用户名, IP) 与 IP 维度"
+        );
+        assert_eq!(
+            throttle.reserve_at(&key("admin", "10.0.0.10"), LockoutScope::Source, now),
+            Ok(()),
+            "另一个来源不受影响"
         );
     }
 
@@ -1110,26 +1249,39 @@ mod tests {
         let throttle = LoginThrottle::new(5, 60);
         let now = Instant::now();
 
-        throttle.record_failure_at(&key("admin", "10.0.0.1"), now);
-        assert_eq!(throttle.lock().entries.len(), 3, "一次失败对应三个维度桶");
+        assert_eq!(
+            throttle.reserve_at(&key("admin", "10.0.0.1"), LockoutScope::Account, now),
+            Ok(())
+        );
+        assert_eq!(throttle.lock().entries.len(), 3, "一次尝试对应三个维度桶");
 
         // 很久以后来一次新请求：旧条目应被窗口清理掉。
         let later = at(now, 24 * 3600);
-        let _ = throttle.check_at(&key("someone", "10.0.0.2"), later);
+        let _ = throttle.reserve_at(&key("someone", "10.0.0.2"), LockoutScope::Account, later);
+        assert_eq!(
+            throttle.lock().entries.len(),
+            3,
+            "旧条目被清理后只应剩新键的三个桶"
+        );
         assert!(
-            throttle.lock().entries.is_empty(),
+            !throttle
+                .lock()
+                .entries
+                .keys()
+                .any(|entry| entry.username == "admin"),
             "过期条目必须被清理，避免 map 无限增长"
         );
     }
 
-    /// 攻击者可以无限换用户名：map 必须有硬上限，否则内存会随请求数线性增长。
+    /// 攻击者可以无限换用户名/IP：map 必须有硬上限，否则内存会随请求数线性增长。
     #[test]
     fn entry_map_stays_bounded_under_a_username_flood() {
         let throttle = LoginThrottle::new(5, 900);
         let now = Instant::now();
 
         for index in 0..5000 {
-            throttle.record_failure_at(&key(&format!("flood-{index}"), "10.0.0.1"), now);
+            let probe = Key::new(format!("flood-{index}"), ip(index));
+            let _ = throttle.reserve_at(&probe, LockoutScope::Account, now);
         }
 
         assert!(
@@ -1146,11 +1298,16 @@ mod tests {
         let key = key("admin", "10.0.0.1");
 
         for _ in 0..3 {
-            throttle.record_failure_at(&key, now);
+            assert_eq!(
+                throttle.reserve_at(&key, LockoutScope::Account, now),
+                Ok(())
+            );
         }
         throttle.configure(2, 900);
         assert!(
-            throttle.check_at(&key, now).is_err(),
+            throttle
+                .reserve_at(&key, LockoutScope::Account, now)
+                .is_err(),
             "阈值调低后旧计数立即生效"
         );
     }
@@ -1425,28 +1582,42 @@ mod tests {
         let now = Instant::now();
         let admin = key("admin", "10.0.0.1");
         for _ in 0..5 {
-            throttle.record_failure_at(&admin, now);
+            assert_eq!(
+                throttle.reserve_at(&admin, LockoutScope::Account, now),
+                Ok(())
+            );
         }
-        assert!(throttle.check_at(&admin, now).is_err(), "admin 应先被锁定");
+        assert!(
+            throttle
+                .reserve_at(&admin, LockoutScope::Account, now)
+                .is_err(),
+            "admin 应先被锁定"
+        );
 
         seed_locked_accounts(&throttle, MAX_ENTRIES - throttle.len(), now);
         assert_eq!(throttle.len(), MAX_ENTRIES);
 
+        // 全表都是锁定条目：新键腾不出空间，必须拒绝，绝不能淘汰锁定项。
         for index in 0..200 {
             let key = key(&format!("flood-{index}"), "10.0.0.2");
-            for _ in 0..5 {
-                throttle.record_failure_at(&key, now);
-            }
+            assert!(
+                throttle
+                    .reserve_at(&key, LockoutScope::Account, now)
+                    .is_err(),
+                "表满时新尝试必须 fail closed"
+            );
         }
 
         assert!(
-            throttle.check_at(&admin, now).is_err(),
+            throttle
+                .reserve_at(&admin, LockoutScope::Account, now)
+                .is_err(),
             "灌表后 admin 的登录锁定必须仍在"
         );
-        assert!(throttle.len() <= MAX_ENTRIES, "表大小不能超过上限");
+        assert_eq!(throttle.len(), MAX_ENTRIES, "表大小不能超过上限");
     }
 
-    /// 登录表全是锁定时，新账号的失败不记入，表保持原大小。
+    /// 登录表全是锁定时，新尝试直接拒绝（不跑 Argon2、不写表），表保持原大小。
     #[test]
     fn login_all_locked_table_rejects_new_keys() {
         let throttle = LoginThrottle::new(5, 900);
@@ -1456,19 +1627,18 @@ mod tests {
 
         for index in 0..100 {
             let key = key(&format!("new-{index}"), "10.0.0.3");
-            for _ in 0..5 {
-                throttle.record_failure_at(&key, now);
-            }
+            assert!(
+                throttle
+                    .reserve_at(&key, LockoutScope::Account, now)
+                    .is_err(),
+                "全锁定时新尝试必须拒绝"
+            );
         }
 
-        assert_eq!(throttle.len(), before, "全锁定时新失败不能写进表");
-        assert!(
-            throttle.check_at(&key("new-0", "10.0.0.3"), now).is_ok(),
-            "被拒绝的新账号不能进入锁定状态"
-        );
+        assert_eq!(throttle.len(), before, "全锁定时新尝试不能写进表");
         assert!(
             throttle
-                .check_at(&key("locked-0", "10.0.0.3"), now)
+                .reserve_at(&key("locked-0", "10.0.0.3"), LockoutScope::Account, now)
                 .is_err(),
             "已有锁定账号必须保留"
         );
@@ -1632,11 +1802,15 @@ mod tests {
 
     #[test]
     #[ignore = "manual microbenchmark"]
-    fn bench_login_throttle_check_with_a_full_table() {
+    fn bench_login_throttle_reserve_with_a_full_table() {
         let throttle = LoginThrottle::new(u32::MAX, 900);
         let now = Instant::now();
         for index in 0..MAX_ENTRIES / 3 {
-            throttle.record_failure_at(&key(&format!("user-{index}"), "10.0.0.1"), now);
+            let _ = throttle.reserve_at(
+                &key(&format!("user-{index}"), "10.0.0.1"),
+                LockoutScope::Account,
+                now,
+            );
         }
         assert!(throttle.len() > MAX_ENTRIES / 2);
 
@@ -1644,7 +1818,7 @@ mod tests {
         let start = Instant::now();
         for index in 0..rounds {
             let probe = key(&format!("user-{}", index % (MAX_ENTRIES / 3)), "10.0.0.1");
-            let _ = throttle.check_at(&probe, now);
+            let _ = throttle.reserve_at(&probe, LockoutScope::Account, now);
         }
         let elapsed = start.elapsed();
         println!(

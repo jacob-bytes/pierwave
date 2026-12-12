@@ -1790,6 +1790,10 @@ const zhCN = {
     emptyDesc: "创建用户后，可以在「管理套餐」里给他绑定流量卡。",
     loadFailed: "用户列表加载失败",
     loadError: "加载用户列表失败，请检查网络后重试",
+    truncated: {
+      title: "仅显示前 {limit} 个用户",
+      desc: "服务端暂不支持用户列表分页；更多用户请用搜索缩小范围。",
+    },
     delete: {
       title: "删除用户",
       desc: "确定删除「{username}」？删除后将同时解绑 {count} 个套餐，且不可恢复。",

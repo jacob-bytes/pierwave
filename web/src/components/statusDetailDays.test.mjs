@@ -119,8 +119,13 @@ test("the detail strip renders seven day groups, 2px / 1px gaps and segment titl
   assert.match(source, /data-slot="detail-days-day"/);
   assert.match(source, /data-slot="detail-days-cell"/);
 
-  // 每格可聚焦、带完整 aria-label；悬停 / 聚焦共用容器里的唯一浮层。
-  assert.match(source, /tabIndex=\{0\}/);
+  // 整条点阵一个 Tab 停靠点（roving tabindex），每格仍带完整 aria-label；
+  // 悬停 / 聚焦共用容器里的唯一浮层。
+  assert.match(source, /useAvailabilityKeyboard\(/);
+  assert.match(
+    source,
+    /tabIndex=\{flatIndex === keyboard\.activeIndex \? 0 : -1\}/,
+  );
   assert.match(source, /aria-label=\{cellAriaLabel\(cell\)\}/);
   assert.match(source, /<AvailabilityTooltip\b/);
   assert.match(source, /useAvailabilityTooltip\(/);

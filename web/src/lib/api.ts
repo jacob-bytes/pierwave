@@ -15,6 +15,7 @@ import {
 } from "@/lib/publicStatusMetrics";
 import { serverMetricsPath, type MetricRange } from "@/lib/serverTrend";
 import type { UpdatesResponse } from "@/lib/updates";
+import { USERS_PAGE_LIMIT } from "@/lib/usersList";
 
 export { ApiError } from "@/lib/apiError";
 
@@ -4277,7 +4278,8 @@ export const api = {
   },
 
   users: (q: string) => {
-    const params = new URLSearchParams({ limit: "200" });
+    // 后端只有 limit、没有分页；页面在「返回条数 == 上限」时明确提示截断。
+    const params = new URLSearchParams({ limit: String(USERS_PAGE_LIMIT) });
     if (q) params.set("q", q);
     return request<{ items: UserView[] }>(`/api/v1/users?${params.toString()}`);
   },

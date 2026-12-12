@@ -262,6 +262,36 @@ IP 来源不再取 XFF 第一段：
 
 ---
 
+## 9. 登录尝试的原子占用与最后管理员 / Atomic reservations & last admin
+
+登录限流不再「先 check、验完密码失败再 record」：`LoginThrottle::reserve` 在
+Argon2 **之前**原子占用一次尝试，占用即计数；失败路径不再重复记数，成功登录
+`clear` 清零。并发请求在互斥锁内串行化，阈值（默认 5）之后到达的请求直接
+`429 + Retry-After`，不会进入 Argon2。每个请求（失败或限流）仍然只写一条
+`auth.login_failed` 审计。
+
+最后管理员策略：当登录目标是一个 `role = 'admin'`、`status = 'active'` 且
+**当前唯一**的管理员时，这次尝试只占用 `(用户名, IP)` 与 IP 两个桶，不做跨 IP
+的账号级聚合。原因是账号级桶允许任意来源把唯一管理员锁在门外，而管理员是
+主控唯一的自救入口；密码错误仍要付 Argon2 成本、仍被审计/告警，同一来源 IP
+仍然在阈值后 429，另一个来源可以正常登录。存在第二个 active 管理员时恢复
+完整的三维锁定（含跨 IP 账号级），避免降低多管理员场景的暴力破解防护。
+
+> **English.** Login throttling now reserves an attempt atomically before Argon2:
+> the reservation is the count, a failed password does not count twice, and a
+> successful login clears the reservation. Concurrent requests serialize on the
+> mutex; requests beyond the threshold (default 5) get `429 + Retry-After` without
+> touching Argon2. Each request (failure or rate-limited) still writes exactly one
+> `auth.login_failed` audit row.
+>
+> If the target is the **only** active admin, the attempt reserves only the
+> `(username, IP)` and IP buckets, not the cross-IP account bucket. The account
+> bucket lets any source lock the sole administrator out, and that admin is the
+> only recovery path; wrong passwords still pay the Argon2 cost and are audited /
+> alerted, the same source IP is still locked at the threshold, and another source
+> can still sign in. With a second active admin the full three-bucket lockout
+> applies again, so brute-force protection is not weakened for multi-admin setups.
+
 ## English
 
 Migration `0057_sessions_login_audit.sql` appends `ip` and `last_seen_at` to

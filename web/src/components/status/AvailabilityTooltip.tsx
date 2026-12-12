@@ -19,7 +19,8 @@ import { cn } from "@/lib/utils";
  * 的格子 + 它的矩形」；浮层通过 portal 挂到 body，用 `position: fixed`
  * 定位，所以不会被卡片的 `overflow-hidden` 裁掉，也不会被 28 个格子撑开。
  *
- * 键盘：格子 `tabIndex=0`，focus 即打开；Esc / blur 由调用方关闭。
+ * 键盘：整条点阵一个 roving tabindex，聚焦到当前格即打开；方向键移动、
+ * Esc / blur 由调用方关闭。
  * 浮层本身 `pointer-events-none`，不会打断鼠标从格子移到别处。
  */
 
@@ -107,15 +108,16 @@ export function AvailabilityTooltip({
     return () => cancelAnimationFrame(frameRef.current);
   }, [state]);
 
-  // 视口变化后格子坐标就过期了；直接关掉，避免浮层停在旧位置。
+  // 视口宽度变化后格子的布局位置会整体改变；关闭，避免浮层停在旧位置。
+  // 滚动不关闭：键盘 Tab 到卡片底部时浏览器会先把格子滚进视口，滚动事件
+  // 如果直接 dismiss，键盘用户会在浮层刚打开时看到它消失。上面的逐帧
+  // 定位会跟着格子重算坐标，滚动过程中浮层仍然贴着当前格。
   useEffect(() => {
     if (state === null) return;
     const dismiss = () => onDismiss();
     window.addEventListener("resize", dismiss);
-    window.addEventListener("scroll", dismiss, true);
     return () => {
       window.removeEventListener("resize", dismiss);
-      window.removeEventListener("scroll", dismiss, true);
     };
   }, [state, onDismiss]);
 

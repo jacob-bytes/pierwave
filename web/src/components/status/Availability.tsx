@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import {
   AVAILABILITY_BAR_CLASS,
   AVAILABILITY_TEXT_CLASS,
@@ -8,6 +8,7 @@ import {
   useAvailabilityTooltip,
   type AvailabilityTooltipCell,
 } from "@/components/status/useAvailabilityTooltip";
+import { useAvailabilityKeyboard } from "@/components/status/useAvailabilityKeyboard";
 import type { PublicStatusServer } from "@/lib/api";
 import {
   availabilityFill,
@@ -85,9 +86,11 @@ export function AvailabilityValue({ ratio }: { ratio: number | null }) {
  * 复制成 4 段，避免捏造 6 小时粒度）；两个字段都没有时画 28 个灰格，
  * 点阵不整条消失，也不会塌回 7 格改变卡片几何。
  *
- * 每格可聚焦（`tabIndex=0`）并带完整 `aria-label`；鼠标进入 / 键盘聚焦
- * 立即用容器里的唯一浮层显示「时段 + 在线 x% / 无数据」，Esc / 移出关闭。
- * 不再使用原生 `title`，避免延迟提示与浮层叠成两份。
+ * 整条点阵只有一个键盘停靠点（roving tabindex）：Tab 进来落在第一格，
+ * 方向键在 28 格之间移动，Home / End 到首尾，Esc 关闭浮层。每格仍有完整
+ * `aria-label`；鼠标进入 / 键盘聚焦立即用容器里的唯一浮层显示「时段 +
+ * 在线 x% / 无数据」，移出 / blur 关闭。不再使用原生 `title`，避免延迟提示
+ * 与浮层叠成两份。
  */
 export function AvailabilityStrip({
   server,
@@ -98,11 +101,18 @@ export function AvailabilityStrip({
 }) {
   const { t } = useI18n();
   const tooltipId = useId();
-  const { open, show, hide, onKeyDown } = useAvailabilityTooltip();
+  const {
+    open,
+    show,
+    hide,
+    onKeyDown: onTooltipKeyDown,
+  } = useAvailabilityTooltip();
   const model = availabilityStripModel(
     server.buckets_7d_6h,
     server.buckets_7d,
   );
+  // 数据从 28 格回退到 7 格时，hook 内部会把停靠下标夹回有效范围。
+  const keyboard = useAvailabilityKeyboard(model.cells.length);
   const isSegment = model.granularity === "6h";
   const ariaKey =
     model.source === "buckets_7d"
@@ -143,6 +153,14 @@ export function AvailabilityStrip({
     samples: cell.samples,
   });
 
+  // 两个键盘处理器各管一段：Esc 归浮层（并阻止冒泡到外层对话框），
+  // 方向键 / Home / End 归 roving tabindex。
+  const handleKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
+    onTooltipKeyDown(event);
+    if (event.key === "Escape") return;
+    keyboard.onKeyDown(event);
+  };
+
   return (
     <div
       role="group"
@@ -151,7 +169,7 @@ export function AvailabilityStrip({
       data-granularity={model.granularity}
       aria-label={t(ariaKey, { name: server.name })}
       className={cn("grid grid-cols-7 gap-[2px]", className)}
-      onKeyDown={onKeyDown}
+      onKeyDown={handleKeyDown}
       onMouseLeave={() => hide()}
     >
       {groups.map((group, dayIndex) => (
@@ -168,6 +186,8 @@ export function AvailabilityStrip({
           {group.map((cell, segmentIndex) => {
             const tone = availabilityTone(cell.ratio);
             const key = cellKey(cell, dayIndex, segmentIndex);
+            // 扁平下标：方向键沿 28 格顺序移动，跨天组也不断开。
+            const flatIndex = dayIndex * model.cellsPerDay + segmentIndex;
             return (
               <span
                 key={key}
@@ -175,15 +195,17 @@ export function AvailabilityStrip({
                 data-day={cell.day ?? undefined}
                 data-range={cell.range ?? undefined}
                 data-availability-tone={tone}
-                tabIndex={0}
+                ref={keyboard.setCellRef(flatIndex)}
+                tabIndex={flatIndex === keyboard.activeIndex ? 0 : -1}
                 aria-label={cellAriaLabel(cell)}
                 aria-describedby={open?.key === key ? tooltipId : undefined}
                 onMouseEnter={(event) =>
                   show(key, cellTooltip(cell), event.currentTarget)
                 }
-                onFocus={(event) =>
-                  show(key, cellTooltip(cell), event.currentTarget)
-                }
+                onFocus={(event) => {
+                  keyboard.onCellFocus(flatIndex);
+                  show(key, cellTooltip(cell), event.currentTarget);
+                }}
                 onMouseLeave={() => hide(key)}
                 onBlur={() => hide(key)}
                 className={cn(

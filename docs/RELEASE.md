@@ -54,8 +54,7 @@ fix: 一句话说清修了什么
 | 私钥（32 字节，base64） | 两个仓库的 Secret `PIERWAVE_RELEASE_SIGNING_KEY`（同名同值） |
 | 公钥（32 字节，base64） | `crates/common/src/release.rs` 的 `DEV_PUBLIC_KEY_B64` 与 `scripts/install.sh` 的 `RELEASE_PUBKEY` |
 
-两处公钥必须一致，私钥绝不能进仓库。没配 Secret 时主仓发布会跳过签名（`scripts/install.sh`
-自装主控时会 WARN 并退回校验和，这是主控自装链路），Agent 仓则会直接失败、拒绝发布无签名产物。
+两处公钥必须一致，私钥绝不能进仓库。没配 Secret 时主仓发布会跳过签名，但**这样发布出来的主控安装/升级会被拒绝**：`scripts/install.sh` 要求清单与 `.sig` 同时存在并用 OpenSSL 3+ 验签，缺签名直接退出，不会退回只校验和。要发版就必须在仓库配置 Secret 并重新发布带签名的产物；Agent 仓没配 Secret 时同样直接失败、拒绝发布无签名产物。
 
 **Agent 一键安装只认签名资产。** 安装脚本从 `/api/agent/install/{target}` 下载，主控会读取
 `PIERWAVE_AGENT_DIST` 里的 `SHA256SUMS-<target>` 与 `.sig`，用内置公钥验签、再校验二进制
@@ -65,15 +64,18 @@ sha256，全部通过才返回字节（并带 `X-Checksum-Sha256`）。缺少清
 `400 install.https_required`。
 
 > **English.** The two public-key copies must stay identical. Without the Secret the master
-> release workflow skips signing (`scripts/install.sh` then warns and falls back to
-> checksum-only for the master self-install path), while the agent workflow fails and
-> refuses to publish unsigned artifacts. **Agent one-click install accepts signed assets
-> only**: the master reads `SHA256SUMS-<target>` and `.sig` from `PIERWAVE_AGENT_DIST`,
-> verifies the manifest with the embedded key, then verifies the binary's sha256; only then
-> does `/api/agent/install/{target}` return bytes (with `X-Checksum-Sha256`). Missing
-> manifests/signatures, bad signatures and checksum mismatches are rejected with 502/403 —
-> there is no checksum-only or plaintext fallback. The install script also requires
-> `https://` except on loopback; non-loopback `http://` gets `400 install.https_required`.
+> release workflow skips signing, but such a release **cannot be installed or upgraded**:
+> `scripts/install.sh` requires both the manifest and its `.sig` and verifies the Ed25519
+> signature with OpenSSL 3+, failing closed instead of falling back to checksum-only. A
+> release must therefore be produced with the Secret configured so the signed assets exist;
+> the agent workflow likewise fails and refuses to publish unsigned artifacts. **Agent
+> one-click install accepts signed assets only**: the master reads `SHA256SUMS-<target>` and
+> `.sig` from `PIERWAVE_AGENT_DIST`, verifies the manifest with the embedded key, then
+> verifies the binary's sha256; only then does `/api/agent/install/{target}` return bytes
+> (with `X-Checksum-Sha256`). Missing manifests/signatures, bad signatures and checksum
+> mismatches are rejected with 502/403 — there is no checksum-only or plaintext fallback.
+> The install script also requires `https://` except on loopback; non-loopback `http://`
+> gets `400 install.https_required`.
 
 **轮换步骤**（怀疑私钥泄露时）：
 

@@ -29,6 +29,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useI18n } from "@/i18n";
+import { countRender } from "@/lib/renderProbe";
 import type {
   PublicStatusSeries,
   PublicStatusServer,
@@ -357,6 +358,55 @@ function RateFlow({ rate }: { rate: PublicRateTotals | null }) {
         muted
       />
     </div>
+  );
+}
+
+/**
+ * 「当前总速率」这小块自己订阅 store。
+ *
+ * 实时速率每秒变化时，只有这里重渲染；Hero 的标题、四张迷你图、地区分布
+ * 与地球都不参与，页面其它部分的 DOM 零变更。`servers` 只随 20 秒 HTTP
+ * 快照或筛选变化，订阅本身不会因为 Hero 其它状态更新而重建。
+ */
+function HeroRateValue({
+  servers,
+}: {
+  servers: readonly PublicStatusServer[];
+}) {
+  countRender("HeroRateValue");
+  const rate = usePublicRateTotals(servers);
+  return <RateFlow rate={rate} />;
+}
+
+/**
+ * 「当前总速率」右侧的连接状态点 + 读屏 / title 文案。
+ *
+ * 连接状态只在 connecting → live / fallback 时变化，和每秒的数值更新分开：
+ * 数值每秒变时这里不重渲染，状态变化时也只重渲染这一枚点和它的 sr-only。
+ */
+function HeroRateLabel() {
+  countRender("HeroRateLabel");
+  const { t } = useI18n();
+  const realtimeStatus = usePublicRatesStatus();
+  const realtimeLabel = t(publicRatesStatusKey(realtimeStatus));
+  return (
+    <span
+      data-slot="hero-rate-label"
+      className="inline-flex min-w-0 items-center gap-1.5"
+      title={realtimeLabel}
+    >
+      <span className="truncate">{t("publicStatus.hero.totalRate")}</span>
+      <span
+        aria-hidden="true"
+        data-slot="hero-rate-realtime"
+        data-realtime-status={realtimeStatus}
+        className={cn(
+          "size-1.5 shrink-0 rounded-full",
+          REALTIME_DOT_CLASS[realtimeStatus],
+        )}
+      />
+      <span className="sr-only">{realtimeLabel}</span>
+    </span>
   );
 }
 
@@ -1137,6 +1187,7 @@ export function Hero({
    */
   generatedAt?: number;
 }) {
+  countRender("Hero");
   const { t } = useI18n();
   /** 量卡片高度：地球取卡片高度的 87.5%，垂直居中，不参与撑高。 */
   const cardRef = useRef<HTMLDivElement | null>(null);
@@ -1264,12 +1315,6 @@ export function Hero({
         : trafficEmpty
           ? "traffic"
           : null;
-
-  // 当前总速率：所有在线机器按方向求和。实时 map 优先、缺方向回退 HTTP；
-  // 没有 WS 时 map 为空，等价于原来的 HTTP 求和。没有任何读数时 null → —。
-  const rate = usePublicRateTotals(servers);
-  const realtimeStatus = usePublicRatesStatus();
-  const realtimeLabel = t(publicRatesStatusKey(realtimeStatus));
 
   const VerdictIcon = VERDICT_ICON[verdict];
   const busiest = busiestServer(servers);
@@ -1541,27 +1586,7 @@ export function Hero({
 
             <Stat
               kpi="rate"
-              label={
-                <span
-                  data-slot="hero-rate-label"
-                  className="inline-flex min-w-0 items-center gap-1.5"
-                  title={realtimeLabel}
-                >
-                  <span className="truncate">
-                    {t("publicStatus.hero.totalRate")}
-                  </span>
-                  <span
-                    aria-hidden="true"
-                    data-slot="hero-rate-realtime"
-                    data-realtime-status={realtimeStatus}
-                    className={cn(
-                      "size-1.5 shrink-0 rounded-full",
-                      REALTIME_DOT_CLASS[realtimeStatus],
-                    )}
-                  />
-                  <span className="sr-only">{realtimeLabel}</span>
-                </span>
-              }
+              label={<HeroRateLabel />}
               chart={
                 <HeroSparkline
                   kind="rate"
@@ -1569,7 +1594,7 @@ export function Hero({
                   showEmptyHint={emptyHintKpi === "rate"}
                 />
               }
-              value={<RateFlow rate={rate} />}
+              value={<HeroRateValue servers={servers} />}
             />
 
             <Stat
