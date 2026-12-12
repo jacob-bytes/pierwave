@@ -194,9 +194,14 @@ export function AvailabilityCurve({
   return (
     <div className="flex min-w-0 flex-col">
       <div className="flex min-w-0 items-center justify-between gap-2">
-        <h2 className="text-xs font-medium tracking-wide text-muted-foreground">
-          {t("publicStatus.detail.sections.availability")}
-        </h2>
+        <span className="flex min-w-0 items-baseline gap-1.5">
+          <h2 className="text-xs font-medium tracking-wide text-muted-foreground">
+            {t("publicStatus.detail.sections.availability")}
+          </h2>
+          <span className="text-[11px] font-normal tracking-normal text-muted-foreground/70">
+            {t("publicStatus.timezone")}
+          </span>
+        </span>
         <div className="flex shrink-0 items-center gap-1.5">
           <span className="tnum text-[11px] text-muted-foreground">
             {t("publicStatus.detail.samples", {

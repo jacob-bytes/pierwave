@@ -3398,6 +3398,7 @@ pub async fn me_create(
 
     let target_host = forwards::normalize_target_host(&req.target_host)?;
     forwards::validate_target_port(req.target_port)?;
+    super::forwards::ensure_member_target_allowed(&user, &target_host, req.target_port).await?;
     let template_groups = chain_templates::parse_groups(&template.groups_json)?;
 
     // 入口端口分配 + 中间端口分配 + 插入全部在同一个 BEGIN IMMEDIATE 里，
@@ -3713,6 +3714,10 @@ pub async fn me_update(
             "目标地址不能为空",
         ));
     }
+    // 更新目标（或重新启用旧链）时同样做 SSRF 防护：只改 name / enabled 的
+    // 请求也会校验最终目标，避免用旧的不安全地址绕过创建时的新校验。
+    super::forwards::ensure_member_target_allowed(&user, &final_target_host, final_target_port)
+        .await?;
 
     // 先拿写锁再读旧值 / 重新分配端口，和建链同口径，避免并发抢同一个端口。
     let mut write = repo::WriteTx::begin(&state.db.pool).await?;

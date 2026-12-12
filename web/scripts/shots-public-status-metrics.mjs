@@ -116,10 +116,13 @@ const TYPES = {
 /* fixtures                                                            */
 /* ------------------------------------------------------------------ */
 
-const NOW = Math.floor(Date.parse("2026-12-08T12:00:00Z") / 1_000);
+// 用当前时刻做窗口末端：x 轴右端只有在数据确实到「现在」附近时才写
+// 「现在」（见 metricAxisRightEdge）。写死过去的时间会让这条断言永远失败。
 const STEP = 300;
+// 对齐到桶边界：最后一个桶就是 NOW，右端才能判成「现在」。
+const NOW = Math.floor(Date.now() / 1_000 / STEP) * STEP;
 const COUNT = 288;
-const START = Math.floor(NOW / STEP) * STEP - (COUNT - 1) * STEP;
+const START = NOW - (COUNT - 1) * STEP;
 const TIMES = Array.from({ length: COUNT }, (_, index) => START + index * STEP);
 const GIB = 1024 ** 3;
 const MIB = 1024 ** 2;

@@ -5,7 +5,7 @@
  * 定时器与状态回调全部由调用方注入，因此 `node --test` 能直接跑
  * 「隐藏 → 恢复 → 首帧前」这样的时序，而不需要 DOM 或源码字符串匹配。
  *
- * 四条硬约束（与 `PublicRates.tsx` 的 Provider 注释一致）：
+ * 五条硬约束（与 `PublicRates.tsx` 的 Provider 注释一致）：
  *
  * 1. **HTTP 是权威数据**：store 只存实时速率，连接失败 / 页面隐藏都必须
  *    立即 `store.clear()`，让卡片回退到 HTTP 快照；
@@ -13,11 +13,14 @@
  *    等首帧到达才 `replace`，绝不把隐藏前的冻结值压在新 HTTP 值上；
  * 3. **重连退避**：1s → 2s → 4s … 最多 30s；隐藏期间不重连；
  * 4. **首帧替换、增量合并、removed 删除**：重连后的首帧是新的全量快照，
- *    没出现的 id 必须从 map 里消失。
+ *    没出现的 id 必须从 map 里消失；
+ * 5. **半开看门狗**：open 后及每收到一帧都重置 30s 定时器；超时即关闭旧
+ *    socket 并走与断线相同的 fallback → 退避重连路径。
  */
 
 import {
   parsePublicRateMessage,
+  PUBLIC_RATES_HEARTBEAT_TIMEOUT_MS,
   publicRatesReconnectDelay,
   type PublicRateStatus,
   PublicRateStore,
@@ -53,6 +56,8 @@ export interface PublicRatesConnectionOptions {
   setTimer?: (callback: () => void, delayMs: number) => number;
   /** 注入定时器清理；默认用 `globalThis.clearTimeout`。 */
   clearTimer?: (timer: number) => void;
+  /** 半开判定阈值；默认 30s，测试可注入毫秒级值。 */
+  heartbeatTimeoutMs?: number;
 }
 
 /** 默认定时器：浏览器与 Node 都可用。 */
@@ -78,9 +83,12 @@ export class PublicRatesConnection {
   private readonly subscribeVisibility: (listener: () => void) => () => void;
   private readonly setTimer: (callback: () => void, delayMs: number) => number;
   private readonly clearTimer: (timer: number) => void;
+  private readonly heartbeatTimeoutMs: number;
 
   private socket: PublicRatesSocket | null = null;
   private retryTimer: number | null = null;
+  /** 超时未收到任何帧就主动断开，防止半开连接一直显示「实时」。 */
+  private heartbeatTimer: number | null = null;
   private attempt = 0;
   private stopped = true;
   /** 重连后的第一帧是新的全量快照：必须替换而不是合并。 */
@@ -95,6 +103,8 @@ export class PublicRatesConnection {
     this.subscribeVisibility = options.subscribeVisibility;
     this.setTimer = options.setTimer ?? defaultSetTimer;
     this.clearTimer = options.clearTimer ?? defaultClearTimer;
+    this.heartbeatTimeoutMs =
+      options.heartbeatTimeoutMs ?? PUBLIC_RATES_HEARTBEAT_TIMEOUT_MS;
   }
 
   /** 建立连接并开始监听可见性；重复调用无副作用。 */
@@ -160,7 +170,32 @@ export class PublicRatesConnection {
     this.retryTimer = null;
   }
 
+  /**
+   * 重新布置 30 秒存活看门狗。
+   *
+   * 每条新连接 open 时和每收到一帧后调用；正常关闭 / 断线 / 隐藏时由
+   * `closeSocket()` / `fail()` 清掉，避免过期回调误伤新连接。
+   */
+  private armHeartbeat(): void {
+    this.clearHeartbeat();
+    const current = this.socket;
+    if (current === null) return;
+    this.heartbeatTimer = this.setTimer(() => {
+      this.heartbeatTimer = null;
+      if (this.socket !== current) return;
+      // 半开：和真正的断线走同一条出口 → fallback + 清空实时值 + 重连。
+      this.fail(current);
+    }, this.heartbeatTimeoutMs);
+  }
+
+  private clearHeartbeat(): void {
+    if (this.heartbeatTimer === null) return;
+    this.clearTimer(this.heartbeatTimer);
+    this.heartbeatTimer = null;
+  }
+
   private closeSocket(): void {
+    this.clearHeartbeat();
     const current = this.socket;
     this.socket = null;
     if (current === null) return;
@@ -178,6 +213,7 @@ export class PublicRatesConnection {
   /** 连接失败（error / close / 构造失败）的唯一出口。 */
   private fail(failed: PublicRatesSocket): void {
     if (this.socket !== failed) return;
+    this.clearHeartbeat();
     this.socket = null;
     try {
       failed.close();
@@ -215,10 +251,14 @@ export class PublicRatesConnection {
       if (this.socket !== next) return;
       this.awaitingSnapshot = true;
       this.setStatus("live");
+      // open 只说明握手成功；如果之后 30 秒没有任何帧，仍然是半开。
+      this.armHeartbeat();
     };
 
     next.onmessage = (event: MessageEvent) => {
       if (this.socket !== next) return;
+      // 任何一帧（哪怕内容不认识）都证明链路活着，刷新看门狗。
+      this.armHeartbeat();
       if (typeof event.data !== "string") return;
       const message = parsePublicRateMessage(event.data);
       if (message === null) return;

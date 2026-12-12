@@ -42,7 +42,7 @@ pub async fn run_daily_reset(pool: &SqlitePool, now: i64) -> anyhow::Result<Rese
 
     let due_reset_days = reset_days_due_on(now);
     let candidates =
-        repo::user_packages::list_reset_candidates(pool, &due_reset_days, day_start, day_end)
+        repo::user_packages::list_reset_candidates(pool, &due_reset_days, now, day_start, day_end)
             .await?;
     let (instances, deducted_bytes) =
         repo::user_packages::apply_daily_reset(pool, &candidates, now, day_start, day_end).await?;
@@ -117,13 +117,24 @@ mod tests {
         reset_day: Option<i64>,
         used_bytes: i64,
     ) -> String {
+        bind_with_expiry(db, user_id, package, reset_day, used_bytes, None).await
+    }
+
+    async fn bind_with_expiry(
+        db: &Db,
+        user_id: &str,
+        package: &Package,
+        reset_day: Option<i64>,
+        used_bytes: i64,
+        expires_at: Option<i64>,
+    ) -> String {
         let view = user_packages::create(
             &db.pool,
             user_id,
             user_packages::NewUserPackage {
                 package_id: package.id.clone(),
                 quota_override: None,
-                expires_at: None,
+                expires_at,
                 reset_day,
             },
             package,
@@ -237,6 +248,47 @@ mod tests {
         assert_eq!(again, ResetReport::default());
         assert_eq!(instance_used(&db, &due).await, 0);
         assert_eq!(user_used(&db, &user_id).await, 2000);
+    }
+
+    /// 过期卡不参与月度重置（含 `expires_at == now` 边界）：
+    /// 只有仍有效的实例会被清零并回冲用户总量。
+    #[tokio::test]
+    async fn expired_packages_are_not_reset() {
+        let db = setup().await;
+        let now = at("2026-11-15T12:00:00+08:00");
+        let (user_id, package) = new_user(&db, "dave", 6000).await;
+
+        let expired =
+            bind_with_expiry(&db, &user_id, &package, Some(15), 3000, Some(now - 1)).await;
+        // 边界：恰好在本轮时刻到期，按 `expires_at > now` 已不算有效。
+        let boundary = bind_with_expiry(&db, &user_id, &package, Some(15), 2000, Some(now)).await;
+        let valid =
+            bind_with_expiry(&db, &user_id, &package, Some(15), 1000, Some(now + 3600)).await;
+
+        let report = run_daily_reset(&db.pool, now).await.unwrap();
+        assert_eq!(
+            report,
+            ResetReport {
+                instances: 1,
+                deducted_bytes: 1000
+            },
+            "只有有效卡会被重置"
+        );
+        assert_eq!(
+            instance_used(&db, &expired).await,
+            3000,
+            "过期卡用量保持原样"
+        );
+        assert_eq!(instance_used(&db, &boundary).await, 2000, "边界时刻已过期");
+        assert_eq!(instance_used(&db, &valid).await, 0);
+        assert_eq!(user_used(&db, &user_id).await, 5000);
+        for id in [&expired, &boundary] {
+            assert_eq!(
+                user_packages::last_reset_at(&db.pool, id).await.unwrap(),
+                None,
+                "过期卡不能写重置水位"
+            );
+        }
     }
 
     #[tokio::test]

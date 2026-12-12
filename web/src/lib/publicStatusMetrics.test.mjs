@@ -11,6 +11,10 @@ import {
   PUBLIC_METRIC_RANGE_POINTS,
   PUBLIC_METRIC_RANGES,
   publicStatusMetricsPath,
+  isMetricRangeCacheFresh,
+  metricAxisRightEdge,
+  PUBLIC_METRIC_NOW_TOLERANCE_SECS,
+  PUBLIC_METRIC_RANGE_CACHE_TTL_MS,
 } from "./publicStatusMetrics.ts";
 
 test("public metric ranges keep the backend order and 24h default", () => {
@@ -79,4 +83,60 @@ test("nearestMetricIndex snaps to the closest bucket and clamps to edges", () =>
   assert.equal(nearestMetricIndex(500, 100, 1_000, 0), null);
   assert.equal(nearestMetricIndex(500, 100, 0, 60), 0);
   assert.equal(nearestMetricIndex(Number.NaN, 100, 1_000, 60), 0);
+});
+
+test("range cache expires after the 60s TTL", () => {
+  const fetchedAt = 1_800_000_000_000;
+  const ready = { status: "ready", fetchedAt };
+  assert.equal(isMetricRangeCacheFresh(ready, fetchedAt), true);
+  assert.equal(
+    isMetricRangeCacheFresh(ready, fetchedAt + PUBLIC_METRIC_RANGE_CACHE_TTL_MS - 1),
+    true,
+  );
+  assert.equal(
+    isMetricRangeCacheFresh(ready, fetchedAt + PUBLIC_METRIC_RANGE_CACHE_TTL_MS),
+    false,
+    "到 TTL 就必须视为过期，不能无限期展示旧曲线",
+  );
+  // loading / error 都不算新鲜缓存；没有 fetchedAt 的旧形状也不能冒充新鲜。
+  assert.equal(isMetricRangeCacheFresh({ status: "loading" }, fetchedAt), false);
+  assert.equal(isMetricRangeCacheFresh({ status: "error" }, fetchedAt), false);
+  assert.equal(isMetricRangeCacheFresh({ status: "ready" }, fetchedAt), false);
+  assert.equal(isMetricRangeCacheFresh(null, fetchedAt), false);
+});
+
+test("right edge says now only when the last bucket is actually current", () => {
+  const now = 1_800_000_000;
+  const current = [now - 120, now - 60, now - 5];
+  assert.deepEqual(metricAxisRightEdge(current, now), { kind: "now" });
+
+  // 数据末端比现在早 20 分钟：显示真实时间而不是「现在」。
+  const stale = [now - 1_500, now - 1_300, now - 1_200];
+  assert.deepEqual(metricAxisRightEdge(stale, now), {
+    kind: "time",
+    time: now - 1_200,
+  });
+
+  // 容差边界
+  const edge = [now - PUBLIC_METRIC_NOW_TOLERANCE_SECS];
+  assert.deepEqual(metricAxisRightEdge(edge, now), { kind: "now" });
+  assert.deepEqual(
+    metricAxisRightEdge([now - PUBLIC_METRIC_NOW_TOLERANCE_SECS - 1], now),
+    { kind: "time", time: now - PUBLIC_METRIC_NOW_TOLERANCE_SECS - 1 },
+  );
+});
+
+test("right edge skips null tails and never fakes a time from an empty axis", () => {
+  const now = 1_800_000_000;
+  // 尾部 null 跳过：最后真实桶仍在容差内 → now。
+  assert.deepEqual(
+    metricAxisRightEdge([now - 300, now - 60, null, null], now),
+    { kind: "now" },
+  );
+  assert.deepEqual(
+    metricAxisRightEdge([now - 1_500, now - 1_200, null, null], now),
+    { kind: "time", time: now - 1_200 },
+  );
+  assert.deepEqual(metricAxisRightEdge([], now), { kind: "unknown" });
+  assert.deepEqual(metricAxisRightEdge([null, NaN], now), { kind: "unknown" });
 });

@@ -17,6 +17,10 @@
 - 监听端口由服务器端口策略自动分配（区间 ∪ 额外端口；未限制时用 20000-29999 池）；
   请求里的 `listen_port` 会被忽略，用户不能指定端口。
 - 协议缺省 `tcp`，允许 `tcp` / `both`；`udp` 仍要求目标服务器 Agent 协议版本 ≥ 16。
+- 目标地址做 SSRF 防护：成员自助接口拒绝 loopback（127/8、::1、::ffff:127/8）、
+  unspecified（0.0.0.0、::）、link-local（169.254/16、fe80::/10）与 multicast；
+  主机名解析后任一地址命中即 400 `forward.target_host_forbidden`。解析失败按原
+  行为放行（DNS rebinding 仍是剩余风险）；管理员管理端接口不受影响。
 - 用户只能看 / 停用 / 删除自己的转发；管理员用原有
   `/api/v1/servers/{id}/forwards` 接口管理全部规则。
 - 越权访问别人的规则返回 404 `me.forward_not_found`（不返回 403，避免枚举 id）。
@@ -37,6 +41,11 @@
   is ignored.
 - `protocol` defaults to `tcp`; `tcp` / `both` are allowed, `udp` still requires the
   server agent to speak wire protocol ≥ 16.
+- Targets are SSRF-guarded on member self-service endpoints: loopback (127/8, ::1,
+  ::ffff:127/8), unspecified (0.0.0.0, ::), link-local (169.254/16, fe80::/10) and
+  multicast are rejected with 400 `forward.target_host_forbidden`, including any
+  resolved address of a hostname. Resolution failures stay allowed (DNS rebinding
+  remains a residual risk); administrator endpoints are unaffected.
 - Users can only list / toggle / delete their own rules. Administrators keep using
   `/api/v1/servers/{id}/forwards` for every rule.
 - Touching someone else's rule returns 404 `me.forward_not_found` (not 403, to avoid

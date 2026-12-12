@@ -249,6 +249,48 @@ fn configured_base(settings: &Settings, kind: PublicBaseKind) -> &str {
     }
 }
 
+/// 从已校验的对外地址里取出主机名（IPv6 去掉方括号，IPv4/域名去掉端口）。
+fn base_host(base: &str) -> Option<&str> {
+    let authority = base
+        .strip_prefix("http://")
+        .or_else(|| base.strip_prefix("https://"))?;
+    if let Some(rest) = authority.strip_prefix('[') {
+        return rest.split_once(']').map(|(host, _)| host);
+    }
+    Some(authority.split(':').next().unwrap_or(""))
+}
+
+/// `http://` 且主机是回环：本机开发 / 端口转发的明文安装。
+///
+/// 判定口径与 Agent 启动时的 `ws://` 限制保持一致（`localhost` / `127.0.0.1` /
+/// `::1`），避免「主控允许生成、Agent 却拒绝连接」的割裂。
+pub fn is_plaintext_loopback(base: &str) -> bool {
+    if !base.starts_with("http://") {
+        return false;
+    }
+    base_host(base).is_some_and(|host| {
+        host.eq_ignore_ascii_case("localhost") || host == "127.0.0.1" || host == "::1"
+    })
+}
+
+/// `http://` 且主机不是回环：root 安装脚本会明文下载并以 root 执行远端内容。
+pub fn is_plaintext_non_loopback(base: &str) -> bool {
+    base.starts_with("http://") && !is_plaintext_loopback(base)
+}
+
+/// 安装 / 升级命令里的 curl 传输参数。
+///
+/// 只有回环 `http://` 允许明文（本地开发）；其余一律强制 HTTPS + TLS 1.2，
+/// 并禁止协议降级。误配成 `http://` 的非回环地址会让命令直接失败，而不是
+/// 让 root 通过明文下载脚本或二进制。
+pub fn curl_proto_flags(base: &str) -> &'static str {
+    if is_plaintext_loopback(base) {
+        "--proto '=http'"
+    } else {
+        "--proto '=https' --tlsv1.2"
+    }
+}
+
 /// 订阅链接：base 只在这里拼一次，`/me` 与订阅列表共用。
 pub fn subscription_url(base: &str, short_code: &str) -> String {
     format!("{}/api/v1/sub/{short_code}", base.trim_end_matches('/'))
@@ -413,6 +455,50 @@ mod tests {
         assert_eq!(
             subscription_url("https://sub.example.com", "abc123"),
             "https://sub.example.com/api/v1/sub/abc123"
+        );
+    }
+
+    /// 明文只允许回环；其它 `http://` 地址必须被识别出来，交给安装入口 400。
+    #[test]
+    fn flags_plaintext_non_loopback_bases() {
+        for base in [
+            "http://panel.example.com",
+            "http://panel.example.com:8787",
+            "http://10.0.0.5:8787",
+            "http://192.168.1.10",
+            "http://[2001:db8::1]:8787",
+        ] {
+            assert!(is_plaintext_non_loopback(base), "应判定为明文公网：{base}");
+            assert!(!is_plaintext_loopback(base), "不是回环：{base}");
+            assert_eq!(curl_proto_flags(base), "--proto '=https' --tlsv1.2");
+        }
+
+        for base in [
+            "https://panel.example.com",
+            "https://127.0.0.1:8787",
+            "http://127.0.0.1:8787",
+            "http://localhost:8787",
+            "http://[::1]:8787",
+            "http://LOCALHOST",
+        ] {
+            assert!(
+                !is_plaintext_non_loopback(base),
+                "不应判定为明文公网：{base}"
+            );
+        }
+
+        assert!(is_plaintext_loopback("http://127.0.0.1:8787"));
+        assert!(is_plaintext_loopback("http://localhost:8787"));
+        assert!(is_plaintext_loopback("http://[::1]:8787"));
+        assert_eq!(curl_proto_flags("http://127.0.0.1:8787"), "--proto '=http'");
+        assert_eq!(
+            curl_proto_flags("https://panel.example.com"),
+            "--proto '=https' --tlsv1.2"
+        );
+        assert_eq!(
+            curl_proto_flags("http://panel.example.com"),
+            "--proto '=https' --tlsv1.2",
+            "误配的明文公网地址也必须生成只允许 HTTPS 的命令"
         );
     }
 

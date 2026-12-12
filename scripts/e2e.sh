@@ -182,33 +182,33 @@ print("ok 分组:", sorted(names))
 PY
 
 echo "--- 流量计量：假 stats → Agent 增量 → 主控按倍率落库 ---"
-# 第一次 1000/500、第二次 3000/1500 → 两轮增量 1000/500 + 2000/1000；
-# alice 的套餐 node_ratio=2.0、direction=both，期望 used = (3000+1500)×2 = 9000。
+# 第一次 1000/500 只建基线；第二次 3000/1500 的增量 2000/1000；
+# alice 的套餐 node_ratio=2.0、direction=both，期望 used = (2000+1000)×2 = 6000。
 ALICE_USED=0
 for _ in $(seq 1 100); do
   ALICE_USED=$(curl -sf -b "$WORK/cookie" "$BASE/api/v1/users?q=alice" 2>/dev/null | jget '["items"][0]["used_bytes"]' 2>/dev/null || echo 0)
-  [ "$ALICE_USED" = "9000" ] && break
+  [ "$ALICE_USED" = "6000" ] && break
   sleep 0.2
 done
-[ "$ALICE_USED" = "9000" ] || { echo "FAIL: alice.used_bytes 期望 9000（(3000+1500)×2.0），实际 $ALICE_USED"; tail -20 "$WORK/agent.log"; exit 1; }
-echo "ok alice.used_bytes = 9000（加权后）"
+[ "$ALICE_USED" = "6000" ] || { echo "FAIL: alice.used_bytes 期望 6000（首轮只建基线，(3000-1000 + 1500-500)×2.0），实际 $ALICE_USED"; tail -20 "$WORK/agent.log"; exit 1; }
+echo "ok alice.used_bytes = 6000（加权后）"
 
 # 套餐实例的 used_bytes 与用户累计值不在同一个写路径上落库，可能晚一拍；
-# 和上面的 ALICE_USED 一样轮询，避免偶发「用户已是 9000、实例还是 3000」。
+# 和上面的 ALICE_USED 一样轮询，避免偶发「用户已是 6000、实例还是 2000」。
 PACKAGE_USED=0
 for _ in $(seq 1 100); do
   PACKAGE_USED=$(curl -sf -b "$WORK/cookie" "$BASE/api/v1/users?q=alice" 2>/dev/null | jget '["items"][0]["packages"][0]["used_bytes"]' 2>/dev/null || echo 0)
-  [ "$PACKAGE_USED" = "9000" ] && break
+  [ "$PACKAGE_USED" = "6000" ] && break
   sleep 0.2
 done
-[ "$PACKAGE_USED" = "9000" ] || { echo "FAIL: 套餐实例 used_bytes 应为 9000，实际 $PACKAGE_USED"; exit 1; }
+[ "$PACKAGE_USED" = "6000" ] || { echo "FAIL: 套餐实例 used_bytes 应为 6000，实际 $PACKAGE_USED"; exit 1; }
 
 # used_bytes 只能证明累计值到位，不能证明两条报告都已落库：
-# 单条 3000/1500 的报告同样算出 9000。等报告条数到位再断言，避免偶发失败。
+# 首轮不产生报告，第二轮增量 2000/1000 只产生 1 条报告。等报告条数到位再断言，避免偶发失败。
 REPORTS=0
 for _ in $(seq 1 100); do
   REPORTS=$(sqlite3 "$WORK/db.sqlite" "SELECT COUNT(*) FROM traffic_reports;" 2>/dev/null || echo 0)
-  [ "$REPORTS" = "2" ] && break
+  [ "$REPORTS" = "1" ] && break
   sleep 0.1
 done
 
@@ -219,15 +219,15 @@ conn = sqlite3.connect(sys.argv[1])
 alice = sys.argv[2]
 
 reports = conn.execute("SELECT COUNT(*) FROM traffic_reports").fetchone()[0]
-assert reports == 2, f"期望 2 条 traffic_reports，实际 {reports}"
+assert reports == 1, f"期望 1 条 traffic_reports，实际 {reports}"
 
 rows = conn.execute(
     "SELECT uplink, downlink, weighted FROM traffic_daily WHERE subject = ? ORDER BY day",
     (alice,),
 ).fetchall()
-assert rows == [(3000, 1500, 9000)], f"traffic_daily 原始/加权值不对：{rows}"
+assert rows == [(2000, 1000, 6000)], f"traffic_daily 原始/加权值不对：{rows}"
 weighted = conn.execute("SELECT weighted FROM traffic_daily WHERE subject = ?", (alice,)).fetchone()[0]
-print(f"ok traffic_reports={reports}，traffic_daily=uplink 3000 / downlink 1500 / weighted {weighted}")
+print(f"ok traffic_reports={reports}，traffic_daily=uplink 2000 / downlink 1000 / weighted {weighted}")
 PY
 
 grep -q "resynced desired state" "$WORK/master.log" || { echo "FAIL: 主控没有补发日志"; exit 1; }
@@ -340,15 +340,15 @@ print(f"ok 重放 boot_id={boot_id[:8]}… seq={seq}")
 PY
 
 REPLAYED_USED=$(curl -sf -b "$WORK/cookie" "$BASE/api/v1/users?q=alice" | jget '["items"][0]["used_bytes"]')
-[ "$REPLAYED_USED" = "9000" ] || { echo "FAIL: 重放后 used_bytes 翻倍了（${REPLAYED_USED}）"; exit 1; }
+[ "$REPLAYED_USED" = "6000" ] || { echo "FAIL: 重放后 used_bytes 翻倍了（${REPLAYED_USED}）"; exit 1; }
 python3 - "$WORK/db.sqlite" <<'PY'
 import sqlite3, sys
 
 conn = sqlite3.connect(sys.argv[1])
 reports = conn.execute("SELECT COUNT(*) FROM traffic_reports").fetchone()[0]
-assert reports == 2, f"重放不应新增 traffic_reports，实际 {reports}"
+assert reports == 1, f"重放不应新增 traffic_reports，实际 {reports}"
 weighted = conn.execute("SELECT SUM(weighted) FROM traffic_daily").fetchone()[0]
-assert weighted == 9000, f"重放不应改动日账本，实际 weighted={weighted}"
+assert weighted == 6000, f"重放不应改动日账本，实际 weighted={weighted}"
 print(f"ok 重放被幂等丢弃：reports={reports}, weighted={weighted}")
 PY
 
@@ -731,7 +731,7 @@ assert len(facts["servers"]) >= 2, facts
 assert len(facts["nodes"]) >= 3, facts
 assert len(facts["users"]) >= 2, facts
 assert len(facts["forwards"]) >= 3, facts
-# 具体数值不在这里写死：前面已经断言过 9000，这一段只要求「确有计量数据」，
+# 具体数值不在这里写死：前面已经断言过 6000，这一段只要求「确有计量数据」，
 # 避免之后新增上报轮次时把备份测试变成脆弱的数字断言。
 assert any(used > 0 for _, _, used, _ in facts["users"]), facts["users"]
 json.dump(

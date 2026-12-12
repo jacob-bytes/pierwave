@@ -34,7 +34,14 @@ Linux 发布产物用 musl 静态链接；`aarch64` 需要 `cross`（见 `.githu
 ## 发布签名
 
 产物附带 `SHA256SUMS-<target>` 与 `.sig`；公钥编译期内置，安装脚本与 Agent 都会验签。
+Agent 安装专用端点 `/api/agent/install/{target}` 在返回二进制前强制验签 + 校验 sha256，
+缺少签名资产或校验失败时直接拒绝，不会回退到明文下载。
 私钥只存在于仓库 Secret `PIERWAVE_RELEASE_SIGNING_KEY`，轮换步骤见 [RELEASE.md](RELEASE.md)。
+
+> **English.** Release artifacts ship with `SHA256SUMS-<target>` and `.sig`; the public key is
+> compiled into the binaries. The agent install-only endpoint
+> `/api/agent/install/{target}` verifies the signed manifest and the binary checksum before
+> returning any bytes, and fails closed when signed assets are missing or invalid.
 # 部署
 
 ## 主控（一台有公网域名的机器）
@@ -55,7 +62,7 @@ PIERWAVE_ADMIN_PASSWORD='换成强密码' ./pierwave-master
 | `PIERWAVE_ADMIN_PASSWORD` | 随机 | 仅首次建库时生效，密码会打印在日志里 |
 | `PIERWAVE_AGENT_RELEASE_SOURCE` | `https://github.com/jacob-bytes/pierwave-agent/releases/download` | Agent 发布产物回源地址，按 `{source}/{version}/{file}` 拼接；离线时可指向本地目录 / Origin for agent release artifacts, joined as `{source}/{version}/{file}`; a local directory works offline |
 | `PIERWAVE_AGENT_LATEST_URL` | `https://api.github.com/repos/jacob-bytes/pierwave-agent/releases/latest` | 查询 Agent 最新版本的 GitHub API；可指向本地 JSON 文件 / GitHub API endpoint for the latest agent version; a local JSON file works offline |
-| `PIERWAVE_AGENT_DIST` | 未设置 | agent 二进制目录；设置后 `/api/agent/download/*` 才可用 |
+| `PIERWAVE_AGENT_DIST` | 未设置 | Agent 安装分发包目录：`pierwave-agent-<target>` + `SHA256SUMS-<target>` + `SHA256SUMS-<target>.sig`。`/api/agent/download/*` 只读二进制；安装专用 `/api/agent/install/{target}` 必须验签成功才返回 / Agent distribution directory containing the binary, `SHA256SUMS-<target>` and its `.sig`; the install-only endpoint refuses to serve unless verification passes |
 | `PIERWAVE_ENFORCE` | 开 | 设为 `0` 关闭超额断流 |
 | `PIERWAVE_CHAIN_AVAILABILITY_THRESHOLD` | `99` | 链可用率告警阈值（百分比 0–100）/ Chain availability alert threshold (percent, 0–100) |
 | `PIERWAVE_CHAIN_DEGRADED_STREAK` | `3` | 连续多少次心跳低于阈值才告警（1–100）/ Consecutive low-availability checks before alerting (1–100) |
@@ -133,19 +140,50 @@ only one request rebuilds it (single-flight); waiters share that result and get
 面板「服务器 → 添加」生成 token 后会给出一条命令，形如：
 
 ```bash
-curl -fsSL https://panel.example.com/api/agent/install.sh?token=… | sudo bash
+curl --proto '=https' --tlsv1.2 -fsSL https://panel.example.com/api/agent/install.sh?token=… | sudo bash
 ```
 
-脚本会按 `uname -m` 选架构、下载 `/api/agent/download/pierwave-agent-<target>`、写
-`/etc/pierwave-agent/config.toml`（0600）、装 systemd 单元并启动。
+脚本会按 `uname -m` 选架构、从安装专用端点
+`/api/agent/install/<target>` 下载二进制、写 `/etc/pierwave-agent/config.toml`（0600）、
+装 systemd 单元并启动。下载请求需要该服务器的 token：脚本用
+`Authorization: Bearer <token>`（手工调试也可用 `?token=`）。
+
+**安装包必须先验签。** 主控在返回二进制之前会：
+
+1. 读取 `PIERWAVE_AGENT_DIST` 下的 `SHA256SUMS-<target>` 与 `SHA256SUMS-<target>.sig`；
+2. 用编译期内置的 Ed25519 公钥（`PIERWAVE_RELEASE_PUBKEY`，未注入时用开发公钥）验签；
+3. 把 `pierwave-agent-<target>` 的 sha256 与签名清单比对。
+
+三步全部通过才返回字节，并附带 `X-Checksum-Sha256`。**任何一步失败都拒绝下发，绝不回退到明文或只校验和：**
+
+| 情况 | HTTP | `code` |
+|---|---|---|
+| 未配置 `PIERWAVE_AGENT_DIST` | 502 | `install.dist_unavailable` |
+| 缺少 `SHA256SUMS-<target>` 或 `.sig` | 502 | `install.signature_missing` |
+| 缺少二进制 | 502 | `install.binary_missing` |
+| 签名不匹配 | 403 | `install.signature_invalid` |
+| 清单里没有该二进制 | 403 | `install.checksum_missing` |
+| 二进制 sha256 不匹配 | 403 | `install.checksum_mismatch` |
+| 非法 target / 路径穿越 | 404 | `install.target_not_found` |
+
+旧的 `/api/agent/download/<file>` **保持原样**，只供旧安装脚本与既有流程使用；
+新生成的安装脚本不会再调用它。
+
+**HTTP 限制。** 对外地址是 `http://` 且主机不是回环时，`/api/agent/install.sh`
+直接返回 `400 install.https_required`，不生成脚本——否则 `curl … | sudo bash`
+会让 root 通过明文下载并执行远端内容。只有 `127.0.0.1` / `::1` / `localhost`
+的 `http://` 回环地址允许用于本地开发；生产环境请把「Agent 纳管地址」配成
+`https://`，或让反向代理透传 `X-Forwarded-Proto: https`。面板生成的安装 /
+升级 / 卸载命令也会用 `--proto '=https' --tlsv1.2` 锁定协议，误配的明文公网
+地址会直接失败，而不是静默降级。
 
 Agent 自 0.19.x 起在独立仓库发布，主控默认从
 [jacob-bytes/pierwave-agent](https://github.com/jacob-bytes/pierwave-agent/releases) 回源；
 主仓 `v*` 的 Releases 不再包含任何 agent 产物。升级走的是同一条回源链路
 （`/api/agent/release/{version}/{file}`）。
 
-部署前要做两件事（或者直接从上面 Agent 仓库的 Releases 下载对应架构的 `pierwave-agent-<target>`
-放进分发目录，跳过编译）：
+部署前要做三件事（或者直接从上面 Agent 仓库的 Releases 下载对应架构的
+`pierwave-agent-<target>`、清单与签名放进分发目录，跳过编译）：
 
 ```bash
 # 1) 交叉编译（本机没有对应 target 就先 rustup target add）
@@ -156,15 +194,34 @@ cargo build --release -p pierwave-agent --target aarch64-unknown-linux-musl
 mkdir -p /srv/pierwave/dist
 cp target/x86_64-unknown-linux-musl/release/pierwave-agent \
    /srv/pierwave/dist/pierwave-agent-x86_64-unknown-linux-musl
+
+# 3) 生成清单并签名；私钥必须与主控编译期内置的公钥对应。
+#    CI 发布已经自动完成这一步，手工分发时不要漏掉 .sig。
+#    私钥从环境变量 PIERWAVE_RELEASE_SIGNING_KEY 读取，绝不写进仓库。
+(cd /srv/pierwave/dist && \
+  sha256sum pierwave-agent-x86_64-unknown-linux-musl \
+  > SHA256SUMS-x86_64-unknown-linux-musl)
+./target/release/pierwave-master sign-release \
+  "$PIERWAVE_RELEASE_SIGNING_KEY" \
+  /srv/pierwave/dist/SHA256SUMS-x86_64-unknown-linux-musl \
+  /srv/pierwave/dist/SHA256SUMS-x86_64-unknown-linux-musl.sig
 ```
 
-> **English.** The panel's one-click command is unchanged: the master fetches agent
-> artifacts from the [pierwave-agent](https://github.com/jacob-bytes/pierwave-agent)
-> repository by default, and `v*` releases in the master repository no longer contain any
-> agent artifacts. Upgrades use the same origin path
-> (`/api/agent/release/{version}/{file}`). For an offline install, download
-> `pierwave-agent-<target>` from the agent repository and drop it into the
-> `PIERWAVE_AGENT_DIST` directory, or build it from the transitional `crates/agent` source.
+> **English.** The panel command now uses
+> `curl --proto '=https' --tlsv1.2 -fsSL … | sudo bash`. The generated script downloads
+> from the install-only endpoint `/api/agent/install/<target>`. Before returning any
+> bytes, the master reads `SHA256SUMS-<target>` and its `.sig` from
+> `PIERWAVE_AGENT_DIST`, verifies the manifest with the embedded Ed25519 public key, and
+> verifies the binary's sha256 against that signed manifest. The download requires the
+> server token (`Authorization: Bearer`, or `?token=` when debugging by hand); the response
+> carries `X-Checksum-Sha256`. Any missing file, bad signature, or checksum mismatch is rejected
+> (`502 install.signature_missing` / `install.dist_unavailable`, `403
+> install.signature_invalid` / `install.checksum_mismatch`); there is **no** fallback to
+> plaintext or checksum-only downloads. The legacy `/api/agent/download/<file>` endpoint is
+> unchanged for old install scripts and existing flows. Plaintext `http://` installs are
+> refused with `400 install.https_required` unless the host is loopback
+> (`127.0.0.1`, `::1`, `localhost`); configure an `https://` agent base URL or forward
+> `X-Forwarded-Proto: https` in production.
 
 ### 旧主控的兜底 / Older masters
 
@@ -236,8 +293,8 @@ sudo systemctl daemon-reload && sudo systemctl restart pierwave-agent
 ```json
 "commands": {
   "install": null,
-  "upgrade": "curl -fsSL https://panel.example.com/api/agent/install.sh | sh -s -- upgrade",
-  "uninstall": "curl -fsSL https://panel.example.com/api/agent/install.sh | sh -s -- uninstall",
+  "upgrade": "curl --proto '=https' --tlsv1.2 -fsSL https://panel.example.com/api/agent/install.sh | sh -s -- upgrade",
+  "uninstall": "curl --proto '=https' --tlsv1.2 -fsSL https://panel.example.com/api/agent/install.sh | sh -s -- uninstall",
   "stop": "systemctl stop pierwave-agent",
   "restart": "systemctl restart pierwave-agent"
 }

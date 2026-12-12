@@ -25,6 +25,16 @@ export const PUBLIC_RATES_RECONNECT_BASE_MS = 1_000;
 /** 重连退避上限：30s（1 → 2 → 4 → 8 → 16 → 30 → 30 …）。 */
 export const PUBLIC_RATES_RECONNECT_MAX_MS = 30_000;
 
+/**
+ * 半开连接判定：30 秒没收到任何帧就认为链路已死。
+ *
+ * 浏览器 WebSocket 拿不到 ping / pong 事件，服务端每 30 秒一次的 ping
+ * 不会作为 message 暴露给 JS；因此这里用「应用帧」作为存活证据。超过
+ * 30 秒无帧时关闭旧 socket 并走正常重连（状态降为 fallback，卡片立即
+ * 回退 HTTP），避免一条半开连接永远停在「实时」。
+ */
+export const PUBLIC_RATES_HEARTBEAT_TIMEOUT_MS = 30_000;
+
 /** 公开实时速率的固定路径；同源部署下与 HTTP 接口共用 host。 */
 export const PUBLIC_RATES_WS_PATH = "/api/v1/public/ws";
 

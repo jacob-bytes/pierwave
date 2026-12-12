@@ -40,5 +40,8 @@ if-addrs = "0.13"
 
 [dev-dependencies]
 base64 = { workspace = true }
+# 安装分发测试：构造 SHA256SUMS 与篡改样本，不引入运行时依赖。
+hex = { workspace = true }
+sha2 = { workspace = true }
 # 真实 WebSocket 集成测试（首帧超时 / 大小限制 / 断开语义）。
 tokio-tungstenite = { workspace = true }

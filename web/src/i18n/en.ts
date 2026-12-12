@@ -34,8 +34,14 @@ const en = {
       "This page failed to render. Other pages still work — retry, or go back to the overview.",
     retry: "Try again",
     backHome: "Back to overview",
-    details: "Error details (include these when reporting)",
-    errorLabel: "Error",
+    cardTitle: "This card failed to render",
+    cardDescription: "Other cards are unaffected. Try again, or check back later.",
+    chunkTitle: "Failed to load page resources",
+    chunkDescription:
+      "This usually happens when an old tab still references files from a previous release. The page reloads once automatically; refresh manually if it still fails.",
+    reload: "Reload page",
+    backStatus: "Back to status",
+    backLogin: "Back to sign in",
   },
   notFound: {
     description: "This address does not exist or has been moved.",
@@ -216,7 +222,8 @@ const en = {
     headingFallback: "Service status",
     subtitle: "Live node status and availability, visible without signing in.",
     loading: "Loading status…",
-    updatedAt: "Updated {time}",
+    updatedAt: "Updated {time} · UTC+8",
+    timezone: "UTC+8",
     autoRefreshHint: "Refreshes every 20 seconds",
     header: {
       connecting: "Connecting…",
@@ -577,7 +584,8 @@ const en = {
     error: {
       title: "Service status is temporarily unavailable",
       description: "Please try again shortly.",
-      lastSuccess: "Last success {time}",
+      lastSuccess: "Last success {time} · UTC+8",
+      staleTitle: "Refresh failed; showing the last successful data",
       retry: "Retry",
     },
     disabled: {

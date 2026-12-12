@@ -7,6 +7,7 @@ import {
   ShieldIcon,
 } from "lucide-react";
 import { EmptyState } from "@/components/common";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { ServerCard } from "@/components/status/ServerCard";
 import { ServerTable } from "@/components/status/ServerTable";
 import {
@@ -15,6 +16,7 @@ import {
 } from "@/components/status/StatusSkeleton";
 import { Hero } from "@/components/status/Hero";
 import { PublicRatesProvider } from "@/components/status/PublicRates";
+import { StaleBanner } from "@/components/status/StaleBanner";
 import { StatusHeader } from "@/components/status/StatusHeader";
 import { Toolbar } from "@/components/status/Toolbar";
 import { Button } from "@/components/ui/button";
@@ -108,12 +110,16 @@ function StatusContent({ data }: { data: PublicStatus }) {
 
   return (
     <PublicRatesProvider enabled={data.servers.length > 0}>
-      <Hero
-        summary={data.summary}
-        servers={data.servers}
-        series={data.series ?? null}
-        generatedAt={data.generated_at}
-      />
+      {/* Hero 也是一张卡：系列数据形状异常时只替换这一块，下面的节点列表
+          与工具栏继续可用。 */}
+      <ErrorBoundary variant="card">
+        <Hero
+          summary={data.summary}
+          servers={data.servers}
+          series={data.series ?? null}
+          generatedAt={data.generated_at}
+        />
+      </ErrorBoundary>
 
       <h2 className="sr-only">{t("publicStatus.servers.title")}</h2>
       <div className="mt-4 space-y-4">
@@ -160,14 +166,25 @@ function StatusContent({ data }: { data: PublicStatus }) {
                 />
               </StatePanel>
             ) : view === "list" ? (
-              <ServerTable servers={filtered} />
+              /* 列表视图整张表作为一个卡片单元兜底：单行抛错时替换表格，
+                 不至于把页头、Hero 与工具栏一起白屏。 */
+              <ErrorBoundary variant="card">
+                <ServerTable servers={filtered} />
+              </ErrorBoundary>
             ) : (
               <div
                 data-slot="status-server-grid"
                 className={PUBLIC_STATUS_GRID}
               >
                 {filtered.map((server) => (
-                  <ServerCard key={server.id} server={server} />
+                  /*
+                   * 单卡一个边界：某一台机器的数据形状异常时只替换这一张卡，
+                   * 页面其它节点、筛选与 Hero 都继续工作。key 用 id，避免轮询
+                   * 换数据后把上一台机器的错误状态带到下一台。
+                   */
+                  <ErrorBoundary key={server.id} variant="card">
+                    <ServerCard key={server.id} server={server} />
+                  </ErrorBoundary>
                 ))}
               </div>
             )}
@@ -192,9 +209,13 @@ export default function StatusPage() {
     notFound: disabled,
     serverCount: status.data?.servers.length ?? 0,
   });
-  // 错误优先于旧数据：页面明确说「现在拿不到」，但仍告诉访客最后一次成功的时间。
+  // 轮询瞬时失败：数据还在就继续展示上一份快照，用非阻塞提示条说明
+  // 「这次刷新失败」。只有首屏就没拿到数据（phase === "error"）才整页报错。
+  // 之前只要 isError 就把 StatusContent 卸载，筛选 / 搜索也跟着丢；现在
+  // 组件保持挂载，数据由 React Query 的 last-good data 提供。
+  const staleError = status.isError && status.data !== undefined && !disabled;
   const lastSuccessAt =
-    phase === "error" && status.dataUpdatedAt > 0
+    status.isError && status.dataUpdatedAt > 0
       ? formatClockTime(status.dataUpdatedAt / 1_000)
       : null;
 
@@ -207,6 +228,13 @@ export default function StatusPage() {
       />
 
       <main className={cn(PAGE_CONTAINER, "flex-1 py-4")}>
+        {staleError ? (
+          <StaleBanner
+            lastSuccessAt={lastSuccessAt}
+            retrying={status.isFetching}
+            onRetry={() => void status.refetch()}
+          />
+        ) : null}
         {phase === "loading" ? (
           <StatusSkeleton label={t("publicStatus.loading")} />
         ) : phase === "disabled" ? (

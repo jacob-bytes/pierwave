@@ -16,6 +16,20 @@ Backup errors have a fixed split: **an oversized database always uses
 (502) means a real transport, authentication or disk failure only** and must not
 be used for the size limit.
 
+`forward.target_host_forbidden` 只用于**成员自助**的转发 / 链写入（管理员管理端
+接口不经过该校验）。拒绝 loopback（127/8、::1、::ffff:127/8）、unspecified
+（0.0.0.0、::）、link-local（169.254/16、fe80::/10）与 multicast；主机名解析后
+任一地址命中即拒绝，解析失败 / 超时按原行为放行（DNS rebinding 仍是剩余风险）。
+`params.host` 是用户提交的原始目标地址（已 trim），不泄露解析结果。
+
+`forward.target_host_forbidden` applies only to **member self-service** forward /
+chain writes; administrator endpoints bypass it. It rejects loopback (127/8, ::1,
+::ffff:127/8), unspecified (0.0.0.0, ::), link-local (169.254/16, fe80::/10) and
+multicast targets. A hostname is resolved and rejected when any address falls in
+those ranges; resolution failures/timeouts keep the previous behaviour (allowed),
+because DNS rebinding is outside the scope of this guard. `params.host` is the
+trimmed user-supplied host, never a resolved address.
+
 | code | 中文兜底 | params |
 |---|---|---|
 | `auth.unauthorized` | 未登录 | — |
@@ -102,6 +116,7 @@ be used for the size limit.
 | `forward.target_port_invalid` | 目标端口必须在 {min}-{max} 之间 | max, min |
 | `forward.target_host_required` | 目标地址不能为空 | — |
 | `forward.target_host_too_long` | 目标地址最多 {max} 个字符 | max |
+| `forward.target_host_forbidden` | 目标地址 {host} 指向本机 / 未指定 / 链路本地 / 组播地址，成员自助转发与链不允许 / target address {host} points to a loopback, unspecified, link-local or multicast address; member-created forwards and chains must use a remote target | host |
 | `forward.port_reserved` | 端口 {port} 是保留端口（API 10085 / SSH 22），不能用于转发 | port |
 | `forward.port_conflict_node` | 监听端口 {port} 与节点「{node}」的端口冲突 | node, port |
 | `forward.port_conflict_forward` | 监听端口 {port} 已被转发规则「{name}」占用 | name, port |
@@ -172,6 +187,15 @@ be used for the size limit.
 | `install.release_not_found` | 发布版本不存在 | — |
 | `install.release_unavailable` | 主控回源失败且本地没有缓存：{file}（{version}） | file, version |
 | `install.release_too_large` | 回源产物超过出站响应体上限 | max_mib |
+| `install.https_required` | 安装脚本必须通过 HTTPS 提供（回环地址除外），当前地址是 {base} / The install script must be served over HTTPS (loopback excepted); current base is {base} | base |
+| `install.target_not_found` | 不支持的安装目标 {target} / Unsupported install target {target} | target |
+| `install.dist_unavailable` | 主控未配置 PIERWAVE_AGENT_DIST，无法提供经过验签的 Agent 安装包 / PIERWAVE_AGENT_DIST is not configured, so no signed agent installer can be served | — |
+| `install.signature_missing` | 主控缺少签名资产 {file}，拒绝下发 Agent 安装包 / The master is missing signed asset {file} and refuses to serve the agent installer | file |
+| `install.binary_missing` | 主控缺少 Agent 二进制 {file}，拒绝下发 / The agent binary {file} is missing from the master's distribution directory | file |
+| `install.binary_too_large` | Agent 安装包超过出站响应体上限 | max_mib |
+| `install.signature_invalid` | Agent 安装包清单验签失败（目标 {target}），拒绝下发 / Signature verification failed for the agent manifest ({target}); refusing to serve it | target |
+| `install.checksum_missing` | 签名清单里没有 {asset}，拒绝下发 Agent 安装包 / The signed manifest does not list {asset}; refusing to serve the installer | asset |
+| `install.checksum_mismatch` | Agent 安装包 sha256 与签名清单不匹配（{asset}），拒绝下发 / The agent binary sha256 does not match the signed manifest ({asset}); refusing to serve it | asset |
 | `stats.days_invalid` | days 必须在 {min}-{max} 之间 | max, min |
 | `stats.top_invalid` | top 必须在 {min}-{max} 之间 | max, min |
 | `settings.body_not_object` | 请求体必须是 JSON 对象 | — |

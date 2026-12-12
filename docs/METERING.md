@@ -33,9 +33,30 @@ xray api statsquery --server=127.0.0.1:10085 -pattern "user>>>" -reset=false
 输出是 `{"stat":[{"name":"user>>>a@b>>>traffic>>>uplink","value":"123"}, ...]}`。
 
 - 内存里保留 `last: HashMap<email, (up, down)>`；
+- **新进程第一次成功采样只建立基线、不上报任何 delta**：Xray 的累计计数自它启动以来
+  一直存在，Agent 重启后首轮直接算 `now - last` 会把整段历史当成增量（主控的
+  `boot_id` 已换，去重键挡不住）。空快照同样算「基线已建立」，不能下一轮又退回首轮
+  语义；
+- 基线建立后才第一次出现的 email（例如首次空快照后出现的用户）：无法区分「新建用户」
+  与「对齐时快照漏掉的存量用户」，按不重复计费优先，只对齐该 email 的基线、不上报
+  累计值，从下一轮起正常差分；
 - `delta = now - last`；**若 `now < last` 说明 Xray 重启过，计数器归零** → `delta = now` 并记一次 warn；
 - 只上报 delta 非零的项，`TrafficReport { seq, boot_id, deltas }` 走已有的 WS 通道；
-- 失败不 panic：命令失败/输出不是 JSON → 记 warn，跳过本轮，下一轮重新建立基线（不要用失败值覆盖 last）。
+- 失败不 panic：命令失败/输出不是 JSON → 记 warn，跳过本轮，不覆盖已有基线；
+  若首次采样就失败，下一轮成功时仍按「只建立基线」处理。
+
+English: the first successful sample in a new Agent process only aligns the
+baseline and reports no deltas. Xray's counters keep accumulating across
+Agent restarts, so treating the first `now` as a delta would bill the whole
+history again, and the master cannot catch it because its dedup key
+`(server_id, boot_id, seq)` uses the new process's fresh `boot_id`. An empty
+snapshot also counts as an established baseline, so the next round cannot
+fall back to first-sample semantics. An email first seen after the baseline
+may be a newly created user or a pre-existing user missing from the
+alignment snapshot; to avoid double billing it only aligns its own baseline
+and reports nothing, then diffs normally from the following round. A failed
+sample never overwrites the baseline; if the first sample fails, the next
+successful one still only aligns the baseline.
 
 ## 3. 主控侧：归因 + 加权
 

@@ -32,6 +32,8 @@ import { PublicRatesConnection } from "@/lib/publicRatesConnection";
  * - **断线 / 超限不打断页面**：连接失败只把状态切成 `fallback`，清空实时
  *   条目让卡片回退 HTTP，并按 1s→2s→4s…（上限 30s）重连；HTTP 的 20 秒
  *   轮询完全不受影响；
+ * - **半开连接有看门狗**：30s 没收到任何帧就关闭旧 socket、清空实时值并按
+ *   同一条 fallback 路径重连，避免死连接一直显示「实时」；
  * - **页面隐藏暂停**：`visibilitychange` 到 hidden 时关闭 socket、停掉重连
  *   并清空实时 map（与断线同一条路径，卡片立即回退 HTTP）；恢复可见时立即
  *   重连，首帧到达前显示 HTTP 快照，首帧整体替换 map。

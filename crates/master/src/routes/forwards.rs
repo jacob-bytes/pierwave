@@ -638,11 +638,76 @@ pub async fn delete(
 // ---------------------------------------------------------------------------
 // 用户自助转发：`/api/v1/me/forwards`
 //
-// 与管理端共用同一套校验/端口分配/下发实现，只多了三件事：
+// 与管理端共用同一套校验/端口分配/下发实现，只多了几件事：
 // 1. 身份只来自会话，绝不接受请求里的 user_id；
 // 2. 额度与服务器白名单每次现查套餐（不缓存）；
-// 3. 监听端口由服务器端口策略自动分配，用户不能指定。
+// 3. 监听端口由服务器端口策略自动分配，用户不能指定；
+// 4. 目标地址做 SSRF 防护（管理员不经过这里，仍可指向任意地址）。
 // ---------------------------------------------------------------------------
+
+/// 成员自助目标地址的 SSRF 防护。
+///
+/// 只对非管理员生效：管理端 `/servers/{id}/forwards` 与 `/chains` 仍可填
+/// `127.0.0.1` / 内网地址，运维需要把本机管理端口挂出来。
+///
+/// 拒绝范围见 [`forwards::is_forbidden_target_ip`]：loopback / unspecified /
+/// link-local / multicast。主机名先解析，任一地址命中就拒绝；IPv4-mapped IPv6
+/// 会还原成 IPv4 再判断。
+///
+/// 解析失败（含 3 秒超时）按现有行为**放行**：DNS 错误不能证明目标安全，
+/// 离线环境下也不该因为解析不了而拒绝保存；真正的连接由 Agent 发起，解析型
+/// 绕过（DNS rebinding）仍是剩余风险，见 docs/ERRORS.md。
+pub(crate) async fn ensure_member_target_allowed(
+    user: &CurrentUser,
+    host: &str,
+    port: i64,
+) -> AppResult<()> {
+    if user.0.role == "admin" {
+        return Ok(());
+    }
+    let host = host.trim();
+    if host.is_empty() {
+        return Ok(());
+    }
+    // `[::1]` / `[fe80::1]` 这类带方括号的写法先去掉括号再解析。
+    let bare = host
+        .strip_prefix('[')
+        .and_then(|host| host.strip_suffix(']'))
+        .unwrap_or(host);
+    if let Ok(ip) = bare.parse::<std::net::IpAddr>() {
+        if forwards::is_forbidden_target_ip(ip) {
+            return Err(target_forbidden(host));
+        }
+        return Ok(());
+    }
+
+    let port = u16::try_from(port).unwrap_or(0);
+    let resolved = tokio::time::timeout(
+        std::time::Duration::from_secs(3),
+        tokio::net::lookup_host((bare, port)),
+    )
+    .await;
+    let Ok(Ok(addresses)) = resolved else {
+        return Ok(());
+    };
+    if addresses
+        .map(|address| address.ip())
+        .any(forwards::is_forbidden_target_ip)
+    {
+        return Err(target_forbidden(host));
+    }
+    Ok(())
+}
+
+fn target_forbidden(host: &str) -> AppError {
+    AppError::coded(
+        "forward.target_host_forbidden",
+        Some(json!({ "host": host })),
+        format!(
+            "目标地址 {host} 指向本机 / 未指定 / 链路本地 / 组播地址，成员自助转发与链不允许 / target address {host} points to a loopback, unspecified, link-local or multicast address; member-created forwards and chains must use a remote target"
+        ),
+    )
+}
 
 fn quota_error(limit: i64, used: i64) -> AppError {
     let limit = limit.max(0);
@@ -841,6 +906,7 @@ pub async fn me_create(
 
     let target_host = forwards::normalize_target_host(&req.target_host)?;
     forwards::validate_target_port(req.target_port)?;
+    ensure_member_target_allowed(&user, &target_host, req.target_port).await?;
     let protocol = match req.protocol.as_deref() {
         Some(raw) => protocol::normalize_forward(raw)?,
         None => protocol::DEFAULT.to_string(),
@@ -2276,6 +2342,89 @@ mod tests {
             );
         }
         assert!(items.iter().any(|item| item["id"] == first_id.as_str()));
+    }
+
+    /// 成员自助转发的目标地址拒绝 loopback / unspecified / link-local /
+    /// multicast（IPv4、IPv6、IPv4-mapped 与主机名解析结果）；管理员不受影响。
+    #[tokio::test]
+    async fn member_forward_rejects_ssrf_targets_but_admin_is_exempt() {
+        let (app, state, admin_cookie, server_id) = setup().await;
+        let (alice_id, alice_cookie) = make_user(&state, "alice").await;
+        let package =
+            create_forward_package(&state, "SSRF", 20, std::slice::from_ref(&server_id)).await;
+        bind_user_to_package(&state, &alice_id, &package).await;
+
+        for host in [
+            "127.0.0.1",
+            "127.8.9.10",
+            "0.0.0.0",
+            "169.254.169.254",
+            "224.0.0.1",
+            "::1",
+            "[::1]",
+            "::",
+            "fe80::1",
+            "ff02::1",
+            "::ffff:127.0.0.1",
+            "::ffff:169.254.169.254",
+            "localhost",
+        ] {
+            let (status, body) = request(
+                &app,
+                Some(&alice_cookie),
+                Method::POST,
+                "/api/v1/me/forwards",
+                Some(user_forward_body(&server_id, host, 443)),
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "host={host} body={body}");
+            assert_eq!(
+                body["code"], "forward.target_host_forbidden",
+                "host={host} body={body}"
+            );
+            assert_eq!(body["params"]["host"], host);
+        }
+
+        // 被拒绝的请求不能消耗配额。
+        let (status, body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::GET,
+            "/api/v1/me/forwards",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        assert!(body["items"].as_array().unwrap().is_empty());
+        assert_eq!(body["quota"], json!({"limit": 20, "used": 0}));
+
+        // 私网目标不在禁止范围（本次只封本机 / 云元数据 / 链路本地 / 组播）。
+        let (status, body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::POST,
+            "/api/v1/me/forwards",
+            Some(user_forward_body(&server_id, "10.0.0.8", 443)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+
+        // 管理员管理端接口不受影响：仍可把本机端口挂出去。
+        let (status, body) = request(
+            &app,
+            Some(&admin_cookie),
+            Method::POST,
+            &format!("/api/v1/servers/{server_id}/forwards"),
+            Some(json!({
+                "name": "管理员本机",
+                "listen_port": 18991,
+                "target_host": "127.0.0.1",
+                "target_port": 443,
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "administrator: {body}");
+        assert_eq!(body["forward"]["target_host"], "127.0.0.1");
     }
 
     /// 用户只能看/改/删自己的；管理员仍可用原管理端接口删任意规则。

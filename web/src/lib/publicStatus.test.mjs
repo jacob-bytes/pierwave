@@ -50,6 +50,7 @@ import {
   persistStatusView,
   PUBLIC_STATUS_POLL_MS,
   publicServerCounts,
+  publicStatusPhase,
   reportedLatency,
   resourcePercent,
   serverOsLine,
@@ -1889,3 +1890,111 @@ test("availabilityConclusion speaks in whole sentences", () => {
     },
   );
 });
+
+/* ------------------------------------------------------------------ */
+/* 轮询瞬时失败：保留旧数据，只有首屏失败才整页错误                     */
+/* ------------------------------------------------------------------ */
+
+test("publicStatusPhase keeps a last-good snapshot after a transient poll failure", () => {
+  // 首屏从未成功：整页错误。
+  assert.equal(
+    publicStatusPhase({
+      hasData: false,
+      isError: true,
+      notFound: false,
+      serverCount: 0,
+    }),
+    "error",
+  );
+  // 已经有快照：轮询失败只是「这次刷新失败」，页面继续可用。
+  assert.equal(
+    publicStatusPhase({
+      hasData: true,
+      isError: true,
+      notFound: false,
+      serverCount: 3,
+    }),
+    "ready",
+  );
+  assert.equal(
+    publicStatusPhase({
+      hasData: true,
+      isError: true,
+      notFound: false,
+      serverCount: 0,
+    }),
+    "empty",
+  );
+  // 公开页被关闭（404）永远优先：这是设置，不是故障。
+  assert.equal(
+    publicStatusPhase({
+      hasData: true,
+      isError: true,
+      notFound: true,
+      serverCount: 3,
+    }),
+    "disabled",
+  );
+  assert.equal(
+    publicStatusPhase({
+      hasData: false,
+      isError: false,
+      notFound: false,
+    }),
+    "loading",
+  );
+});
+
+test("public times are explicitly labelled UTC+8 in both locales", () => {
+  for (const [locale, messages] of [
+    ["zh-CN", zh],
+    ["en", en],
+  ]) {
+    assert.equal(messages.publicStatus.timezone, "UTC+8", locale);
+    assert.match(messages.publicStatus.updatedAt, /UTC\+8/, locale);
+    assert.match(messages.publicStatus.error.lastSuccess, /UTC\+8/, locale);
+  }
+});
+
+test("the public page renders a non-blocking stale banner instead of unmounting content", () => {
+  const status = read("../pages/Status.tsx");
+  assert.match(
+    read("../components/status/StaleBanner.tsx"),
+    /data-slot="public-status-stale-banner"/,
+  );
+  // 提示条只在已有数据时出现；内容组件保持挂载，筛选 / 搜索状态不会丢。
+  assert.match(status, /const staleError = status\.isError && status\.data !== undefined/);
+  assert.match(status, /<StatusContent data=\{status\.data\} \/>/);
+  assert.doesNotMatch(
+    status,
+    /phase === "error" && status\.dataUpdatedAt/,
+    "lastSuccessAt 不能只在整页错误时计算",
+  );
+});
+
+test("the hero rate no longer remounts (and re-animates) on every update", () => {
+  const hero = read("../components/status/Hero.tsx");
+  // 首次入场保留 value-settle；但动态 key 必须去掉，否则每秒重挂载重播动画。
+  assert.match(hero, /value-settle/);
+  assert.doesNotMatch(hero, /key=\{`\$\{direction\}-\$\{parts\.value\}/);
+});
+
+test("public list and login are wrapped in the route ErrorBoundary", () => {
+  const app = read("../App.tsx");
+  assert.match(app, /<ErrorBoundary[\s\S]{0,160}homePath="\/status"/);
+  assert.match(app, /homeLabelKey="errorBoundary\.backStatus"/);
+  assert.match(app, /<ErrorBoundary[\s\S]{0,160}homePath="\/login"/);
+  assert.match(app, /homeLabelKey="errorBoundary\.backLogin"/);
+  assert.match(app, /fullPage/);
+  // 公开区路由切换时重置边界，详情页出错后「返回状态页」不会卡在兜底 UI。
+  assert.match(app, /<ErrorBoundary[\s\S]{0,160}key=\{pathname\}/);
+  // 单卡边界：一张卡抛错只替换那张卡，不整页白屏。
+  assert.match(
+    statusSource(),
+    /<ErrorBoundary key=\{server\.id\} variant="card">/,
+  );
+});
+
+function statusSource() {
+  return read("../pages/Status.tsx");
+}

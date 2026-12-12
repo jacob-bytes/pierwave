@@ -80,14 +80,24 @@ test("publicStatusPhase separates the five visitor-facing states", () => {
   );
 });
 
-test("publicStatusPhase puts failure above stale data, and 404 above failure", () => {
-  // 轮询失败时，旧的成功数据不能再被当成当前状态展示。
+test("publicStatusPhase keeps the last-good data on a transient failure", () => {
+  // 轮询失败但已有成功快照：页面继续展示旧数据 + 非阻塞提示条，
+  // 只有首屏从未成功才进入整页错误。
   assert.equal(
     publicStatusPhase({
       hasData: true,
       isError: true,
       notFound: false,
       serverCount: 8,
+    }),
+    "ready",
+  );
+  assert.equal(
+    publicStatusPhase({
+      hasData: false,
+      isError: true,
+      notFound: false,
+      serverCount: 0,
     }),
     "error",
   );

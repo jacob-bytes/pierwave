@@ -1026,6 +1026,103 @@ mod tests {
         assert!(detail.contains(&template), "detail={detail}");
     }
 
+    /// 成员自助建链 / 改目标地址同样做 SSRF 防护；管理员建链不受影响。
+    #[tokio::test]
+    async fn user_chain_targets_reject_ssrf_but_admin_is_exempt() {
+        let Fixture {
+            app,
+            state,
+            admin_cookie,
+            a,
+            b,
+            ..
+        } = setup().await;
+        let template =
+            create_template(&state, "港日", "native", "tls", "tcp", &[&[&a], &[&b]]).await;
+        let (alice_id, alice_cookie) = make_user(&state, "alice").await;
+        bind_package(
+            &state,
+            "链套餐",
+            5,
+            std::slice::from_ref(&template),
+            &alice_id,
+        )
+        .await;
+
+        for host in ["127.0.0.1", "::1", "[::1]", "169.254.169.254", "localhost"] {
+            let (status, body) = request(
+                &app,
+                Some(&alice_cookie),
+                Method::POST,
+                "/api/v1/me/chains",
+                Some(chain_body(&template, host, 443)),
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "host={host} body={body}");
+            assert_eq!(
+                body["code"], "forward.target_host_forbidden",
+                "host={host} body={body}"
+            );
+        }
+
+        // 合法目标可以创建；更新目标时同样拦截。
+        let (status, body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::POST,
+            "/api/v1/me/chains",
+            Some(chain_body(&template, "10.9.9.9", 443)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        let chain_id = body["chain"]["id"].as_str().unwrap().to_string();
+        for host in ["::1", "localhost", "0.0.0.0"] {
+            let (status, body) = request(
+                &app,
+                Some(&alice_cookie),
+                Method::PATCH,
+                &format!("/api/v1/me/chains/{chain_id}"),
+                Some(json!({"target_host": host})),
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "host={host} body={body}");
+            assert_eq!(body["code"], "forward.target_host_forbidden");
+        }
+        let (status, body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::GET,
+            "/api/v1/me/chains",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        let saved = body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|chain| chain["id"] == chain_id.as_str())
+            .expect("链必须仍在列表里");
+        assert_eq!(saved["target_host"], "10.9.9.9", "被拒绝的更新不能落库");
+
+        // 管理员建链仍可指向本机（运维需要把本地服务挂出来）。
+        let (status, body) = request(
+            &app,
+            Some(&admin_cookie),
+            Method::POST,
+            "/api/v1/chains",
+            Some(json!({
+                "name": "管理员本机",
+                "target_host": "127.0.0.1",
+                "target_port": 443,
+                "hops": [{"server_id": &a, "listen_port": 19123}],
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "administrator: {body}");
+        assert_eq!(body["chain"]["target_host"], "127.0.0.1");
+    }
+
     /// 归属：别人的链看不到、删不掉；管理员列表能看到并标注来源。
     #[tokio::test]
     async fn user_chains_are_scoped_to_the_owner_and_admin_lists_them_as_user_chains() {

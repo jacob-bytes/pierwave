@@ -265,6 +265,12 @@ pub async fn update(
         Some(status) => Some(normalize_enum("状态", status, STATUSES)?),
         None => None,
     };
+    // 管理员改密 / 停用都要吊销目标用户的全部会话（含其它设备）：
+    // * 改密后旧密码签发的 Cookie 必须立即失效；
+    // * 停用后即使重新启用，也不能让停用前留下的旧 Cookie 复活。
+    // 会员自助改密（`/api/v1/me/password`）不走这里，仍保留当前会话。
+    let revoke_sessions =
+        req.password.is_some() || status.as_deref().is_some_and(|status| status != "active");
     if let Some(password) = &req.password {
         validate_password(password)?;
     }
@@ -323,6 +329,13 @@ pub async fn update(
         }
     }
 
+    // 会话清理放在密码/状态落库之后：先让新凭据生效，再一次性吊销旧会话。
+    let revoked_sessions = if revoke_sessions {
+        repo::sessions::delete_all_for_user(&state.db.pool, &id).await?
+    } else {
+        0
+    };
+
     // 只记字段级变更摘要；密码只记「是否改过」，绝不记内容。
     let changes = crate::audit::diff(vec![
         ("role", json!(before.role), json!(updated.role)),
@@ -349,7 +362,11 @@ pub async fn update(
         &user.0,
         "user.update",
         &id,
-        json!({ "username": &updated.username, "changes": changes }),
+        json!({
+            "username": &updated.username,
+            "changes": changes,
+            "revoked_sessions": revoked_sessions,
+        }),
     )
     .await;
 
@@ -967,6 +984,161 @@ mod tests {
             Some(&admin),
             Method::DELETE,
             &format!("/api/v1/packages/{yearly}"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+    }
+
+    /// 管理员重置密码 / 停用账号必须吊销目标用户的**全部**会话：
+    /// 旧 Cookie 立即 401，其他用户不受影响，重新启用也不会让旧 Cookie 复活。
+    #[tokio::test]
+    async fn admin_password_reset_and_disable_revoke_all_sessions() {
+        let (app, state, admin) = setup().await;
+
+        let alice = repo::users::create(
+            &state.db.pool,
+            repo::users::NewUser {
+                username: "alice".into(),
+                password: "password123".into(),
+                role: "user".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap();
+        let bob = repo::users::create(
+            &state.db.pool,
+            repo::users::NewUser {
+                username: "bob".into(),
+                password: "password123".into(),
+                role: "user".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap();
+
+        let (alice_token_a, _) = repo::sessions::create(&state.db.pool, &alice.id, 3600, None)
+            .await
+            .unwrap();
+        let (alice_token_b, _) = repo::sessions::create(&state.db.pool, &alice.id, 3600, None)
+            .await
+            .unwrap();
+        let (bob_token, _) = repo::sessions::create(&state.db.pool, &bob.id, 3600, None)
+            .await
+            .unwrap();
+        let cookie = |token: &str| format!("{}={token}", crate::auth::SESSION_COOKIE);
+        let alice_a = cookie(&alice_token_a);
+        let alice_b = cookie(&alice_token_b);
+        let bob_cookie = cookie(&bob_token);
+
+        // 改密前：两个 alice 会话都能用。
+        for cookie in [&alice_a, &alice_b] {
+            let (status, _) =
+                request(&app, Some(cookie), Method::GET, "/api/v1/me/summary", None).await;
+            assert_eq!(status, StatusCode::OK);
+        }
+
+        // 管理员重置 alice 密码：该用户全部会话（两台设备）都失效。
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            &format!("/api/v1/users/{}", alice.id),
+            Some(json!({"password": "newpassword123"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        for cookie in [&alice_a, &alice_b] {
+            let (status, _) =
+                request(&app, Some(cookie), Method::GET, "/api/v1/me/summary", None).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED, "旧 Cookie 必须被吊销");
+        }
+        assert!(
+            repo::sessions::list_for_user(&state.db.pool, &alice.id)
+                .await
+                .unwrap()
+                .is_empty(),
+            "改密后库里不能残留 alice 的会话行"
+        );
+
+        // 其他用户不受影响。
+        let (status, _) = request(
+            &app,
+            Some(&bob_cookie),
+            Method::GET,
+            "/api/v1/me/summary",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "不能误伤其他用户");
+
+        // 用新密码重新登录（模拟另一台设备），再停用账号。
+        let (alice_new_token, _) = repo::sessions::create(&state.db.pool, &alice.id, 3600, None)
+            .await
+            .unwrap();
+        let alice_new = cookie(&alice_new_token);
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            &format!("/api/v1/users/{}", alice.id),
+            Some(json!({"status": "disabled"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        assert_eq!(body["user"]["status"], "disabled");
+        let (status, _) = request(
+            &app,
+            Some(&alice_new),
+            Method::GET,
+            "/api/v1/me/summary",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "停用后旧 Cookie 必须 401");
+        assert!(
+            repo::sessions::list_for_user(&state.db.pool, &alice.id)
+                .await
+                .unwrap()
+                .is_empty(),
+            "停用后库里不能残留 alice 的会话行"
+        );
+
+        // 重新启用不会恢复旧会话：旧 Cookie 仍然 401，bob 依旧可用。
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::PATCH,
+            &format!("/api/v1/users/{}", alice.id),
+            Some(json!({"status": "active"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        assert_eq!(body["user"]["status"], "active");
+        let (status, _) = request(
+            &app,
+            Some(&alice_new),
+            Method::GET,
+            "/api/v1/me/summary",
+            None,
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::UNAUTHORIZED,
+            "重新启用后旧 Cookie 不能复活"
+        );
+        let (status, _) = request(
+            &app,
+            Some(&bob_cookie),
+            Method::GET,
+            "/api/v1/me/summary",
             None,
         )
         .await;
@@ -1961,6 +2133,21 @@ mod tests {
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(body["count"], 2);
 
+        // 每个账号各留一条会话：批量停用后，被停用账号的会话必须一起清掉。
+        for user_id in [&alice, &bob, &carol, &dave] {
+            repo::sessions::create(&state.db.pool, user_id, 3600, None)
+                .await
+                .unwrap();
+        }
+        assert_eq!(
+            repo::sessions::list_for_user(&state.db.pool, &dave)
+                .await
+                .unwrap()
+                .len(),
+            1,
+            "dave 是手工停用的，批量停用前会话行还在"
+        );
+
         let (status, body) = request(
             &app,
             Some(&admin),
@@ -1971,6 +2158,31 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(body["disabled"], 2);
+
+        for user_id in [&alice, &bob] {
+            assert!(
+                repo::sessions::list_for_user(&state.db.pool, user_id)
+                    .await
+                    .unwrap()
+                    .is_empty(),
+                "批量停用后不能残留会话"
+            );
+        }
+        assert!(
+            repo::sessions::list_for_user(&state.db.pool, &dave)
+                .await
+                .unwrap()
+                .is_empty(),
+            "批量停用顺手清掉历史遗留的已停用账号会话"
+        );
+        assert_eq!(
+            repo::sessions::list_for_user(&state.db.pool, &carol)
+                .await
+                .unwrap()
+                .len(),
+            1,
+            "未停用用户的会话不能被误删"
+        );
 
         let status_of = |id: &str| {
             let pool = state.db.pool.clone();

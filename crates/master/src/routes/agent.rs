@@ -811,7 +811,8 @@ async fn record_delta(
         None
     };
 
-    let instances = repo::user_packages::list_billable(&state.db.pool, &user.id).await?;
+    let now = repo::now();
+    let instances = repo::user_packages::list_billable(&state.db.pool, &user.id, now).await?;
     let (direction, node_ratio) = metering::billing_terms(&instances);
     if instances.is_empty() {
         tracing::warn!(
@@ -977,6 +978,17 @@ mod tests {
         direction: &str,
         node_ratio: f64,
     ) -> UserPackageView {
+        add_package_until(state, user_id, quota_bytes, direction, node_ratio, None).await
+    }
+
+    async fn add_package_until(
+        state: &AppState,
+        user_id: &str,
+        quota_bytes: Option<i64>,
+        direction: &str,
+        node_ratio: f64,
+        expires_at: Option<i64>,
+    ) -> UserPackageView {
         let package = repo::packages::create(
             &state.db.pool,
             repo::packages::NewPackage {
@@ -1000,7 +1012,7 @@ mod tests {
             repo::user_packages::NewUserPackage {
                 package_id: package.id.clone(),
                 quota_override: None,
-                expires_at: None,
+                expires_at,
                 reset_day: None,
             },
             &package,
@@ -1077,6 +1089,72 @@ mod tests {
         assert_eq!(
             (node_daily.uplink, node_daily.downlink, node_daily.weighted),
             (1000, 500, 3000)
+        );
+    }
+
+    /// 过期卡（含 `expires_at == now` 的边界）不参与扣费：
+    /// 用户同时持有「过期卡 + 有效卡」时，倍率与瀑布分配都只走有效卡。
+    #[tokio::test]
+    async fn expired_packages_are_not_charged_when_a_valid_card_exists() {
+        let fixture = fixture().await;
+        let now = time::now();
+        // 第一张已过期（倍率 1.0），第二张恰好在本秒到期（倍率 3.0），
+        // 第三张有效（倍率 2.0）。旧实现会把前两张也算进 billing_terms / waterfall。
+        let expired = add_package_until(
+            &fixture.state,
+            &fixture.user_id,
+            Some(10_000),
+            "both",
+            1.0,
+            Some(now - 1),
+        )
+        .await;
+        let boundary = add_package_until(
+            &fixture.state,
+            &fixture.user_id,
+            Some(10_000),
+            "both",
+            3.0,
+            Some(now),
+        )
+        .await;
+        // 有效卡额度故意小于本次流量：用尽后的部分不能溢出到过期卡。
+        let valid = add_package_until(
+            &fixture.state,
+            &fixture.user_id,
+            Some(1000),
+            "both",
+            2.0,
+            Some(now + 3600),
+        )
+        .await;
+        let email = format!("{}@hk-1", fixture.user_id);
+
+        record_traffic(&fixture.state, "server-1", &report(1, &email, 1000, 500))
+            .await
+            .unwrap();
+
+        let used_of = |id: String| {
+            let pool = fixture.state.db.pool.clone();
+            async move {
+                repo::user_packages::find_view_by_id(&pool, &id)
+                    .await
+                    .unwrap()
+                    .unwrap()
+                    .used_bytes
+            }
+        };
+        assert_eq!(used_of(expired.id).await, 0, "过期卡不能再被扣费");
+        assert_eq!(used_of(boundary.id).await, 0, "expires_at == now 已过期");
+        assert_eq!(
+            used_of(valid.id).await,
+            1000,
+            "只扣有效卡：用尽后不溢出到过期卡"
+        );
+        assert_eq!(
+            used_bytes(&fixture.state, &fixture.user_id).await,
+            3000,
+            "用户总量按有效卡的 2 倍计入，不是过期卡的 1 倍"
         );
     }
 

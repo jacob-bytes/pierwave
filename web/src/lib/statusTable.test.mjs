@@ -180,7 +180,10 @@ test("row clicks ignore interactive descendants", () => {
 test("the 390 card view keeps its existing three billing fields", () => {
   const page = read("../pages/Status.tsx");
   // list 版式才用表格；grid（390 的卡片）仍走 ServerCard。
-  assert.match(page, /view === "list" \? \(\s*<ServerTable/);
+  assert.match(
+    page,
+    /view === "list" \? \([\s\S]{0,200}<ErrorBoundary variant="card">\s*<ServerTable/,
+  );
   assert.match(page, /<ServerCard key=\{server\.id\} server=\{server\} \/>/);
 
   // 卡片不改版：在线时间仍在状态 chip，到期 / 续费在既有的账期组；

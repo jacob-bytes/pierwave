@@ -9,6 +9,18 @@ pub fn now() -> i64 {
     crate::time::now()
 }
 
+/// 「有效套餐实例」的唯一 SQL 条件（要求 `user_packages` 别名为 `up`）。
+///
+/// 有效 = 原始状态 `active` 且**未过期**。`expires_at` 是 Unix 秒（写入时按
+/// UTC+8 自然日换算，比较本身是绝对时刻），边界严格为 `expires_at > now`：
+/// `expires_at == now` 已经过期。`status` 列在到期后不会自动改写，所以扣费、
+/// 月度重置、额度 / 授权等所有把实例当作「可用」的查询都必须显式带上时间条件，
+/// 不能只过滤 `status = 'active'`。
+///
+/// 含一个 `?` 占位符，调用方按 SQL 出现顺序绑定当前时刻。
+pub(crate) const ACTIVE_USER_PACKAGE_SQL: &str =
+    "up.status = 'active' AND (up.expires_at IS NULL OR up.expires_at > ?)";
+
 /// 显式 `BEGIN IMMEDIATE` 写事务。
 ///
 /// 用于「先查后写」必须原子化的场景：端口分配 + 插入、配额复核 + 插入。
@@ -463,16 +475,33 @@ pub mod users {
     /// 单条条件 `UPDATE`：`WHERE status <> 'disabled'` 在写入时重新求值，
     /// SQLite 会为同一条语句串行化写锁，所以并发两次只有一个请求能命中同一行，
     /// 第二个请求看到的是已停用状态，计数为 0（幂等）。
+    ///
+    /// 停用与「删除这些账号的全部会话」在同一个 `BEGIN IMMEDIATE` 事务里提交：
+    /// 停用后旧 Cookie 立即失效，且以后重新启用也不会复活。只有在真的停用了
+    /// 至少一个账号时才清理，避免空跑时做无意义的全表删除。
     pub async fn disable_over_quota(pool: &SqlitePool, now: i64) -> anyhow::Result<u64> {
+        let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
         let res = sqlx::query(&format!(
             "UPDATE users SET status = 'disabled', updated_at = ?
              WHERE {OVER_QUOTA_PREDICATE}"
         ))
         .bind(now)
         .bind(now)
-        .execute(pool)
+        .execute(&mut *tx)
         .await?;
-        Ok(res.rows_affected())
+        let disabled = res.rows_affected();
+        if disabled > 0 {
+            // 顺手清掉所有已停用账号的会话：包含本次刚停用的，也包含历史遗留
+            // （升级前停用、会话行还在）的账号。
+            sqlx::query(
+                "DELETE FROM sessions
+                 WHERE user_id IN (SELECT id FROM users WHERE status <> 'active')",
+            )
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(disabled)
     }
 
     /// 流量落库后累加用户总用量。用 SQL 自增而不是先读后写，避免并发上报互相覆盖。
@@ -1206,6 +1235,19 @@ pub mod sessions {
     pub async fn purge_expired(pool: &SqlitePool) -> anyhow::Result<u64> {
         let res = sqlx::query("DELETE FROM sessions WHERE expires_at < ?")
             .bind(now())
+            .execute(pool)
+            .await?;
+        Ok(res.rows_affected())
+    }
+
+    /// 删除某用户的**全部**会话。
+    ///
+    /// 管理员重置密码 / 停用账号时使用：目标用户在所有设备上的 Cookie 立即失效，
+    /// 之后即使账号被重新启用，旧 Cookie 也不会复活（会话行已经不存在）。
+    /// 会员自助改密仍走 [`delete_others`]，保留当前会话。
+    pub async fn delete_all_for_user(pool: &SqlitePool, user_id: &str) -> anyhow::Result<u64> {
+        let res = sqlx::query("DELETE FROM sessions WHERE user_id = ?")
+            .bind(user_id)
             .execute(pool)
             .await?;
         Ok(res.rows_affected())
@@ -6602,6 +6644,7 @@ pub mod forward_traffic {
     pub(super) async fn billable_instances(
         conn: &mut sqlx::SqliteConnection,
         user_id: &str,
+        now: i64,
     ) -> anyhow::Result<Vec<metering::BillableInstance>> {
         #[derive(sqlx::FromRow)]
         struct BillableRow {
@@ -6612,16 +6655,17 @@ pub mod forward_traffic {
             node_ratio: f64,
         }
 
-        let rows = sqlx::query_as::<_, BillableRow>(
+        let rows = sqlx::query_as::<_, BillableRow>(&format!(
             "SELECT up.id, up.used_bytes,
                     COALESCE(up.quota_override, p.quota_bytes) AS quota_bytes,
                     up.direction, up.node_ratio
              FROM user_packages up
              JOIN packages p ON p.id = up.package_id
-             WHERE up.user_id = ? AND up.status = 'active'
-             ORDER BY up.created_at ASC, up.rowid ASC",
-        )
+             WHERE up.user_id = ? AND {ACTIVE_USER_PACKAGE_SQL}
+             ORDER BY up.created_at ASC, up.rowid ASC"
+        ))
         .bind(user_id)
+        .bind(now)
         .fetch_all(conn)
         .await?;
         Ok(rows
@@ -6770,7 +6814,7 @@ pub mod forward_traffic {
         // 套餐实例：按 created_at 顺序瀑布分配，与 Xray 流量完全一致。
         // 口径也必须一致：先 `billing_terms` 取方向/倍率，再交给**同一个**
         // `metering::weighted_bytes` 换算；这里不复制换算逻辑。
-        let instances = billable_instances(&mut *conn, &candidate.user_id).await?;
+        let instances = billable_instances(&mut *conn, &candidate.user_id, now).await?;
 
         let (direction, node_ratio) = metering::billing_terms(&instances);
         let weighted = metering::weighted_bytes(
@@ -7809,7 +7853,7 @@ pub mod forward_traffic {
             run_round(&pool, now).await.unwrap();
 
             // 这段就是 crates/master/src/routes/agent.rs::record_delta 的换算：
-            let instances = super::super::user_packages::list_billable(&pool, &user)
+            let instances = super::super::user_packages::list_billable(&pool, &user, now)
                 .await
                 .unwrap();
             let (direction, node_ratio) = metering::billing_terms(&instances);
@@ -8730,7 +8774,7 @@ pub mod chain_traffic {
         }
 
         // 套餐实例与普通转发共用同一份查询；口径完全一致。
-        let instances = billable_instances(&mut *conn, &candidate.user_id).await?;
+        let instances = billable_instances(&mut *conn, &candidate.user_id, now).await?;
         let (direction, node_ratio) = metering::billing_terms(&instances);
         let weighted = metering::weighted_bytes(
             u64::try_from(delta_in).unwrap_or(0),
@@ -11312,15 +11356,16 @@ pub mod chain_templates {
         user_id: &str,
         now: i64,
     ) -> anyhow::Result<crate::chain_templates::ChainTemplateAllowance> {
-        let rows = sqlx::query_as::<_, (String, i64, Option<i64>, Option<i64>, i64)>(
+        let rows = sqlx::query_as::<_, (String, i64, Option<i64>, Option<i64>, i64)>(&format!(
             "SELECT p.id, p.chain_limit, up.expires_at,
                     COALESCE(up.quota_override, p.quota_bytes) AS quota_bytes,
                     up.used_bytes
              FROM user_packages up
              JOIN packages p ON p.id = up.package_id
-             WHERE up.user_id = ? AND up.status = 'active'",
-        )
+             WHERE up.user_id = ? AND {ACTIVE_USER_PACKAGE_SQL}"
+        ))
         .bind(user_id)
+        .bind(now)
         .fetch_all(pool)
         .await?;
 
@@ -11881,15 +11926,16 @@ pub mod packages {
         user_id: &str,
         now: i64,
     ) -> anyhow::Result<crate::forwards::ForwardAllowance> {
-        let rows = sqlx::query_as::<_, (String, i64, Option<i64>, Option<i64>, i64)>(
+        let rows = sqlx::query_as::<_, (String, i64, Option<i64>, Option<i64>, i64)>(&format!(
             "SELECT p.id, p.forward_limit, up.expires_at,
                     COALESCE(up.quota_override, p.quota_bytes) AS quota_bytes,
                     up.used_bytes
              FROM user_packages up
              JOIN packages p ON p.id = up.package_id
-             WHERE up.user_id = ? AND up.status = 'active'",
-        )
+             WHERE up.user_id = ? AND {ACTIVE_USER_PACKAGE_SQL}"
+        ))
         .bind(user_id)
+        .bind(now)
         .fetch_all(pool)
         .await?;
 
@@ -12472,13 +12518,16 @@ pub mod user_packages {
         Ok(res.rows_affected() > 0)
     }
 
-    /// 瀑布分配用：按创建顺序列出用户所有「原始状态 active」的实例。
+    /// 瀑布扣费用：按创建顺序列出用户所有**有效**实例（`active` 且未过期）。
     ///
+    /// 过期卡即使库里仍是 `active` 也不参与扣费 / 余额，避免它继续消耗用户
+    /// 的额度；`now` 由调用方传入，保证同一轮扣费使用同一个时刻。
     /// `quota_bytes` 是生效额度（实例覆写优先，其次模板兜底）；`0`/NULL 由
     /// [`crate::metering::BillableInstance::remaining`] 解释为不限。
     pub async fn list_billable(
         pool: &SqlitePool,
         user_id: &str,
+        now: i64,
     ) -> anyhow::Result<Vec<crate::metering::BillableInstance>> {
         #[derive(sqlx::FromRow)]
         struct BillableRow {
@@ -12489,16 +12538,17 @@ pub mod user_packages {
             node_ratio: f64,
         }
 
-        let rows = sqlx::query_as::<_, BillableRow>(
+        let rows = sqlx::query_as::<_, BillableRow>(&format!(
             "SELECT up.id, up.used_bytes,
                     COALESCE(up.quota_override, p.quota_bytes) AS quota_bytes,
                     up.direction, up.node_ratio
              FROM user_packages up
              JOIN packages p ON p.id = up.package_id
-             WHERE up.user_id = ? AND up.status = 'active'
-             ORDER BY up.created_at ASC, up.rowid ASC",
-        )
+             WHERE up.user_id = ? AND {ACTIVE_USER_PACKAGE_SQL}
+             ORDER BY up.created_at ASC, up.rowid ASC"
+        ))
         .bind(user_id)
+        .bind(now)
         .fetch_all(pool)
         .await?;
 
@@ -12540,6 +12590,7 @@ pub mod user_packages {
     pub async fn list_reset_candidates(
         pool: &SqlitePool,
         reset_days: &[i64],
+        now: i64,
         day_start: i64,
         day_end: i64,
     ) -> anyhow::Result<Vec<ResetCandidate>> {
@@ -12547,10 +12598,17 @@ pub mod user_packages {
             return Ok(Vec::new());
         }
 
+        // 过期卡不参与重置：否则「过期卡 + 新卡」并存时，过期卡的用量会被
+        // 每月清零，继续占用用户总额度，看起来像余额还能用。
         let mut builder = QueryBuilder::new(
-            "SELECT id, user_id FROM user_packages
-             WHERE status = 'active' AND reset_day IN (",
+            "SELECT up.id, up.user_id FROM user_packages up
+             WHERE up.status = 'active'
+               AND (up.expires_at IS NULL OR up.expires_at > ",
         );
+        // 与 ACTIVE_USER_PACKAGE_SQL 同一口径；QueryBuilder 的占位符必须由
+        // `push_bind` 追加，不能把带 `?` 的常量拼进初始 SQL。
+        builder.push_bind(now);
+        builder.push(") AND up.reset_day IN (");
         {
             let mut separated = builder.separated(", ");
             for day in reset_days {
@@ -12558,11 +12616,11 @@ pub mod user_packages {
             }
         }
         builder
-            .push(") AND (last_reset_at IS NULL OR last_reset_at < ")
+            .push(") AND (up.last_reset_at IS NULL OR up.last_reset_at < ")
             .push_bind(day_start)
-            .push(" OR last_reset_at >= ")
+            .push(" OR up.last_reset_at >= ")
             .push_bind(day_end)
-            .push(") ORDER BY created_at ASC, rowid ASC");
+            .push(") ORDER BY up.created_at ASC, up.rowid ASC");
 
         Ok(builder
             .build_query_as::<ResetCandidate>()
@@ -12588,12 +12646,13 @@ pub mod user_packages {
 
         for candidate in candidates {
             // 事务内重读旧用量：扣减的必须是这次真正清零的那部分。
-            let used: Option<i64> = sqlx::query_scalar(
-                "SELECT used_bytes FROM user_packages
-                 WHERE id = ? AND status = 'active'
-                   AND (last_reset_at IS NULL OR last_reset_at < ? OR last_reset_at >= ?)",
-            )
+            let used: Option<i64> = sqlx::query_scalar(&format!(
+                "SELECT up.used_bytes FROM user_packages up
+                 WHERE up.id = ? AND {ACTIVE_USER_PACKAGE_SQL}
+                   AND (up.last_reset_at IS NULL OR up.last_reset_at < ? OR up.last_reset_at >= ?)"
+            ))
             .bind(&candidate.id)
+            .bind(now)
             .bind(day_start)
             .bind(day_end)
             .fetch_optional(&mut *tx)
@@ -12602,13 +12661,14 @@ pub mod user_packages {
                 continue;
             };
 
-            let reset = sqlx::query(
-                "UPDATE user_packages SET used_bytes = 0, last_reset_at = ?
-                 WHERE id = ? AND status = 'active'
-                   AND (last_reset_at IS NULL OR last_reset_at < ? OR last_reset_at >= ?)",
-            )
+            let reset = sqlx::query(&format!(
+                "UPDATE user_packages AS up SET used_bytes = 0, last_reset_at = ?
+                 WHERE up.id = ? AND {ACTIVE_USER_PACKAGE_SQL}
+                   AND (up.last_reset_at IS NULL OR up.last_reset_at < ? OR up.last_reset_at >= ?)"
+            ))
             .bind(now)
             .bind(&candidate.id)
+            .bind(now)
             .bind(day_start)
             .bind(day_end)
             .execute(&mut *tx)
@@ -13124,15 +13184,16 @@ pub mod store {
 
         // 兑换前是否已有可用套餐：只看「active 且未过期且未用尽」，与订阅
         // 授权口径一致。有则返回 stacked=true，前端提示用量瀑布扣减。
-        let existing = sqlx::query_as::<_, (Option<i64>, Option<i64>, i64)>(
+        let existing = sqlx::query_as::<_, (Option<i64>, Option<i64>, i64)>(&format!(
             "SELECT up.expires_at,
                     COALESCE(up.quota_override, p.quota_bytes) AS quota_bytes,
                     up.used_bytes
              FROM user_packages up
              JOIN packages p ON p.id = up.package_id
-             WHERE up.user_id = ? AND up.status = 'active'",
-        )
+             WHERE up.user_id = ? AND {ACTIVE_USER_PACKAGE_SQL}"
+        ))
         .bind(user_id)
+        .bind(at)
         .fetch_all(&mut *tx)
         .await?;
         let stacked = existing

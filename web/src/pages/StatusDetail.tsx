@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { EmptyState } from "@/components/common";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AVAILABILITY_TEXT_CLASS } from "@/components/status/Availability";
 import { AvailabilityCurve } from "@/components/status/AvailabilityCurve";
 import { AvailabilityDays } from "@/components/status/AvailabilityDays";
@@ -28,6 +29,7 @@ import { LatencyTrendCard } from "@/components/status/LatencyTrend";
 import { RateTrend } from "@/components/status/RateTrend";
 import { ResourceTrendCard } from "@/components/status/ResourceTrend";
 import { StatusChip } from "@/components/status/ServerCard";
+import { StaleBanner } from "@/components/status/StaleBanner";
 import { StatusHeader } from "@/components/status/StatusHeader";
 import { StatusDetailSkeleton } from "@/components/status/StatusDetailSkeleton";
 import { PAGE_CONTAINER } from "@/components/status/StatusSkeleton";
@@ -1242,35 +1244,62 @@ function DetailContent({
         data-slot="detail-grid"
         className="grid items-stretch gap-4 lg:grid-cols-[420px_minmax(0,1fr)]"
       >
-        <OverviewCard
-          server={server}
-          generatedAt={generatedAt}
-          onShowAvailabilityDetails={(event) => {
-            detailsFocus.rememberFromEvent(event);
-            setDetailsOpen(true);
-          }}
+        {/* 每张卡一个边界：某一块数据形状异常时只替换那一块，其余卡片与
+            页面操作继续可用。兜底占位继承同一组 order / 栅格 class。 */}
+        <ErrorBoundary
+          variant="card"
           className="order-1 lg:col-start-1 lg:row-start-1"
-        />
-        <LatencyTrendCard
-          server={server}
-          className="order-2 lg:col-start-2 lg:row-start-1"
-        />
-        <RuntimeCard
-          server={server}
-          className="order-3 lg:col-start-1 lg:row-start-2"
-        />
-        <BillingTrafficCard
-          server={server}
-          className="order-4 lg:col-start-2 lg:row-start-2"
-        />
-        {hasResources ? (
-          <ResourceTrendCard
-            key={server.id}
-            serverId={server.id}
-            metrics={metrics}
-            serverName={server.name}
-            className="order-5 lg:col-span-2 lg:col-start-1 lg:row-start-3"
+        >
+          <OverviewCard
+            server={server}
+            generatedAt={generatedAt}
+            onShowAvailabilityDetails={(event) => {
+              detailsFocus.rememberFromEvent(event);
+              setDetailsOpen(true);
+            }}
+            className="order-1 lg:col-start-1 lg:row-start-1"
           />
+        </ErrorBoundary>
+        <ErrorBoundary
+          variant="card"
+          className="order-2 lg:col-start-2 lg:row-start-1"
+        >
+          <LatencyTrendCard
+            server={server}
+            className="order-2 lg:col-start-2 lg:row-start-1"
+          />
+        </ErrorBoundary>
+        <ErrorBoundary
+          variant="card"
+          className="order-3 lg:col-start-1 lg:row-start-2"
+        >
+          <RuntimeCard
+            server={server}
+            className="order-3 lg:col-start-1 lg:row-start-2"
+          />
+        </ErrorBoundary>
+        <ErrorBoundary
+          variant="card"
+          className="order-4 lg:col-start-2 lg:row-start-2"
+        >
+          <BillingTrafficCard
+            server={server}
+            className="order-4 lg:col-start-2 lg:row-start-2"
+          />
+        </ErrorBoundary>
+        {hasResources ? (
+          <ErrorBoundary
+            variant="card"
+            className="order-5 lg:col-span-2 lg:col-start-1 lg:row-start-3"
+          >
+            <ResourceTrendCard
+              key={server.id}
+              serverId={server.id}
+              metrics={metrics}
+              serverName={server.name}
+              className="order-5 lg:col-span-2 lg:col-start-1 lg:row-start-3"
+            />
+          </ErrorBoundary>
         ) : null}
       </div>
 
@@ -1343,6 +1372,9 @@ export default function StatusDetailPage({ id }: { id: string }) {
     `${server?.name ?? t("publicStatus.detail.titleFallback")} · ${panelName}`,
   );
 
+  // 列表轮询失败但手里还有旧快照：详情页继续展示，顶部加非阻塞提示条。
+  // 只有首屏就失败（status.data 还没有）才整页报错。
+  const staleError = status.isError && status.data !== undefined && !disabled;
   const lastSuccessAt =
     status.isError && !disabled && status.dataUpdatedAt > 0
       ? formatClockTime(status.dataUpdatedAt / 1_000)
@@ -1365,6 +1397,13 @@ export default function StatusDetailPage({ id }: { id: string }) {
       />
 
       <main className={cn(PAGE_CONTAINER, "flex flex-1 flex-col py-4")}>
+        {staleError ? (
+          <StaleBanner
+            lastSuccessAt={lastSuccessAt}
+            retrying={status.isFetching}
+            onRetry={() => void status.refetch()}
+          />
+        ) : null}
         {disabled ? (
           <div className="flex flex-1 items-center justify-center">
             <StatePanel role="status" aria-live="polite">
@@ -1375,7 +1414,7 @@ export default function StatusDetailPage({ id }: { id: string }) {
               />
             </StatePanel>
           </div>
-        ) : status.isError ? (
+        ) : status.isError && status.data === undefined ? (
           <div className="flex flex-1 items-center justify-center">
             <StatePanel role="alert" aria-live="assertive">
               <EmptyState
@@ -1477,6 +1516,7 @@ export default function StatusDetailPage({ id }: { id: string }) {
               </div>
             </div>
             <DetailContent
+              key={server.id}
               server={server}
               generatedAt={status.data.generated_at}
               metrics={detailData?.metrics_24h ?? null}

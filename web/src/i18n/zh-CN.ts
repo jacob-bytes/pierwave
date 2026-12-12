@@ -30,8 +30,14 @@ const zhCN = {
       "这个页面在渲染时遇到了问题，其他页面仍可正常使用。可以重试，或回到概览。",
     retry: "重试",
     backHome: "回到概览",
-    details: "错误详情（反馈时请附上）",
-    errorLabel: "错误信息",
+    cardTitle: "此卡片加载失败",
+    cardDescription: "其他卡片不受影响。可以重试，或稍后再看。",
+    chunkTitle: "页面资源加载失败",
+    chunkDescription:
+      "通常是版本更新后旧标签页仍引用旧文件。页面会自动刷新一次；如果仍失败，请手动刷新。",
+    reload: "刷新页面",
+    backStatus: "返回状态页",
+    backLogin: "返回登录",
   },
   notFound: {
     description: "这个地址不存在，或已经被移动。",
@@ -209,7 +215,8 @@ const zhCN = {
     headingFallback: "服务状态",
     subtitle: "实时服务状态与可用率，无需登录即可查看。",
     loading: "正在加载状态…",
-    updatedAt: "更新于 {time}",
+    updatedAt: "更新于 {time} · UTC+8",
+    timezone: "UTC+8",
     autoRefreshHint: "每 20 秒自动刷新",
     header: {
       connecting: "连接中…",
@@ -567,7 +574,8 @@ const zhCN = {
     error: {
       title: "暂时无法获取服务状态",
       description: "请稍后再试。",
-      lastSuccess: "上次成功 {time}",
+      lastSuccess: "上次成功 {time} · UTC+8",
+      staleTitle: "刷新失败，显示的是上次成功的数据",
       retry: "重试",
     },
     disabled: {

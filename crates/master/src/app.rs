@@ -19,9 +19,9 @@ use crate::state::AppState;
 /// 默认谓词（[`DefaultPredicate`]）已经跳过图片、gRPC、SSE 与小于 32 字节的
 /// 响应；这里额外跳过**已经压缩过的二进制**：
 ///
-/// * `/api/agent/download/{file}` 与 `/api/agent/release/{*rest}` 用
-///   `application/octet-stream` 下发 Agent 二进制，再 gzip 只会白烧 CPU、
-///   还会让客户端多一层解码；
+/// * `/api/agent/download/{file}`、`/api/agent/install/{target}` 与
+///   `/api/agent/release/{*rest}` 用 `application/octet-stream` 下发 Agent
+///   二进制，再 gzip 只会白烧 CPU、还会让客户端多一层解码；
 /// * `application/zip` / `application/gzip` 同理。
 ///
 /// JSON（含公开状态页、订阅、MCP）与静态资源里的 HTML / JS / CSS 照常压缩。
@@ -561,6 +561,17 @@ pub fn router(state: AppState) -> Router {
             patch(routes::forwards::me_update).delete(routes::forwards::me_delete),
         )
         .route("/api/agent/install.sh", get(routes::install::script))
+        // 安装专用下载：先验签 + 校验 sha256，验不过不返回字节。
+        // 用通配段再手工切分，避免多出来的路径段落到 SPA 的 index.html 上变成 200。
+        .route(
+            "/api/agent/install/{*rest}",
+            get(routes::install::install_binary),
+        )
+        // 缺 target 的裸路径也必须 404，不能落到 SPA 兜底。
+        .route(
+            "/api/agent/install",
+            get(routes::install::install_target_missing),
+        )
         .route("/api/agent/download/{file}", get(routes::install::download))
         .route("/api/agent/release/{*rest}", get(routes::install::release))
         .route("/api/agent/ws", get(routes::agent::ws))

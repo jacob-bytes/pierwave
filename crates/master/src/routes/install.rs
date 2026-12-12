@@ -1,14 +1,20 @@
 //! Agent 一键安装：脚本 + 二进制分发。
 //!
-//! 面板给出的安装命令是 `curl -fsSL .../api/agent/install.sh?token=... | sudo bash`，
+//! 面板给出的安装命令是
+//! `curl --proto '=https' --tlsv1.2 -fsSL .../api/agent/install.sh?token=... | sudo bash`，
 //! 这个模块负责让它真的能跑：校验 token、按架构给下载地址、生成配置与 systemd 单元。
+//!
+//! 生成的脚本只从 [`install_binary`]（`/api/agent/install/{target}`）下载：
+//! 主控先验证 `PIERWAVE_AGENT_DIST` 里的签名清单，再校验二进制 sha256，
+//! 两者都通过才返回字节。既有的 `/api/agent/download/{file}` 保持原样，
+//! 供旧脚本 / 线上 Agent 升级使用。
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
 use axum::body::Body;
 use axum::extract::{ConnectInfo, Extension, Path, Query, State};
-use axum::http::{header, HeaderMap, StatusCode};
+use axum::http::{header, HeaderMap, HeaderName, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 use serde_json::json;
@@ -17,7 +23,7 @@ use pierwave_domain::release;
 use pierwave_domain::repo;
 
 use crate::error::{AppError, AppResult};
-use crate::state::{AgentReleaseConfig, AppState};
+use crate::state::{AgentInstallConfig, AgentReleaseConfig, AppState};
 
 #[derive(Deserialize)]
 pub struct InstallQuery {
@@ -128,6 +134,23 @@ pub async fn script(
         super::public_url::PublicBaseKind::Agent,
     )
     .await?;
+    // 安装命令最终会被 `curl | sudo bash` 执行：非回环的 http:// base 意味着
+    // root 会通过明文下载并执行远端内容。这里直接拒绝生成脚本，宁可让管理员
+    // 去配置 HTTPS，也不产出可被 MITM 替换的安装命令。
+    if super::public_url::is_plaintext_non_loopback(&base) {
+        tracing::warn!(base = %base, "拒绝对非回环明文地址生成 Agent 安装脚本");
+        return Err(AppError::coded(
+            "install.https_required",
+            Some(json!({ "base": base })),
+            format!(
+                "安装脚本必须通过 HTTPS 提供（回环地址除外），当前地址是 {base}。\
+                 请把「Agent 纳管地址」配置为 https://，或让反向代理透传 X-Forwarded-Proto: https。\
+                 / The install script must be served over HTTPS (loopback excepted); \
+                 current base is {base}. Configure an https:// agent base URL, or have the \
+                 reverse proxy forward X-Forwarded-Proto: https."
+            ),
+        ));
+    }
     let body = render_script(&base, token);
     Ok((
         StatusCode::OK,
@@ -159,7 +182,11 @@ fn render_script(base: &str, token: &str) -> String {
     let base = base.trim_end_matches('/');
     let token = shell_quote(token);
     let master_url = shell_quote(base);
-    let download = shell_quote(&format!("{base}/api/agent/download"));
+    // 安装专用端点：主控先验签 + 校验 sha256，验不过不会返回任何字节。
+    let install_base = shell_quote(&format!("{base}/api/agent/install"));
+    // 传输参数由 base 决定：https 强制 TLS 1.2 且禁止协议降级；只有回环 http
+    // 才允许明文（本地开发）。这是可信常量，不是插值输入。
+    let curl_flags = super::public_url::curl_proto_flags(base);
     format!(
         r#"#!/bin/sh
 # pierwave-agent 一键安装（由主控生成，token 只对一台服务器有效）
@@ -167,7 +194,7 @@ set -eu
 
 TOKEN={token}
 MASTER_URL={master_url}
-DOWNLOAD={download}
+INSTALL_BASE={install_base}
 
 if [ "$(id -u)" != "0" ]; then
   echo "请用 root 运行：curl ... | sudo bash" >&2
@@ -180,9 +207,30 @@ case "$(uname -m)" in
   *) echo "不支持的架构：$(uname -m)" >&2; exit 1 ;;
 esac
 
-echo "==> 下载 pierwave-agent ($TARGET)"
-curl -fsSL "$DOWNLOAD/pierwave-agent-$TARGET" -o /usr/local/bin/pierwave-agent
-chmod 0755 /usr/local/bin/pierwave-agent
+echo "==> 下载并校验 pierwave-agent ($TARGET)"
+# 主控返回前已完成 Ed25519 验签与 SHA256 校验；验签/哈希失败会直接报错，
+# 不会降级成明文下载。二进制先落临时文件，校验成功后才安装到 PATH。
+TMP_BIN="$(mktemp)"
+trap 'rm -f "$TMP_BIN"' EXIT
+
+if ! curl {curl_flags} -fsSL --retry 3 --connect-timeout 15 \
+  -H "Authorization: Bearer $TOKEN" \
+  "$INSTALL_BASE/$TARGET" \
+  -o "$TMP_BIN"; then
+  echo "Agent 安装包下载或验签失败；主控必须提供签名资产（二进制 + SHA256SUMS-<target> + .sig），不会回退到明文下载。" >&2
+  echo "Agent download/signature verification failed; the master must serve signed assets, and there is no plaintext fallback." >&2
+  exit 1
+fi
+
+if [ ! -s "$TMP_BIN" ]; then
+  echo "下载的 Agent 二进制为空，安装中止" >&2
+  exit 1
+fi
+
+install -d -m 0755 /usr/local/bin
+install -m 0755 "$TMP_BIN" /usr/local/bin/pierwave-agent
+rm -f "$TMP_BIN"
+trap - EXIT
 
 echo "==> 写入配置"
 install -d -m 0755 /etc/pierwave-agent
@@ -220,6 +268,9 @@ echo "==> 完成，查看状态：systemctl status pierwave-agent"
 }
 
 /// 从 `PIERWAVE_AGENT_DIST` 目录下发预编译的 agent 二进制。
+///
+/// **保持原样**：旧安装脚本与线上 Agent 升级仍依赖这个路径。新的安装脚本
+/// 改用 [`install_binary`]，后者会先验签 + 校验 sha256 才返回字节。
 pub async fn download(
     State(_state): State<AppState>,
     Path(file): Path<String>,
@@ -248,6 +299,251 @@ pub async fn download(
         Body::from(bytes),
     )
         .into_response())
+}
+
+/// 安装分发的文件名三元组：`(二进制, SHA256SUMS, 签名)`。
+///
+/// `target` 会被直接拼进文件名，**必须**走白名单；调用方拿到 `None` 一律 404。
+fn install_asset_names(target: &str) -> Option<(String, String, String)> {
+    RELEASE_TARGETS.contains(&target).then(|| {
+        (
+            format!("pierwave-agent-{target}"),
+            format!("SHA256SUMS-{target}"),
+            format!("SHA256SUMS-{target}.sig"),
+        )
+    })
+}
+
+/// 未通过状态注入时再读一次进程环境；与既有 `/api/agent/download` 的语义一致。
+fn dist_dir_from_env() -> Option<PathBuf> {
+    std::env::var("PIERWAVE_AGENT_DIST")
+        .ok()
+        .map(|value| PathBuf::from(value.trim()))
+        .filter(|dir| !dir.as_os_str().is_empty())
+}
+
+/// 已验签 + 校验和通过的安装包。
+struct VerifiedInstallAsset {
+    bytes: Vec<u8>,
+    sha256: String,
+}
+
+fn missing_signed_asset(file: &str) -> AppError {
+    AppError::bad_gateway(
+        "install.signature_missing",
+        Some(json!({ "file": file })),
+        format!(
+            "主控缺少签名资产 {file}，拒绝下发 Agent 安装包。\
+             请把二进制、SHA256SUMS-<target> 与 SHA256SUMS-<target>.sig 放进 PIERWAVE_AGENT_DIST；\
+             验签不可用时不会降级为只校验和。\
+             / The master is missing signed asset {file} and refuses to serve the agent installer. \
+             Put the binary, SHA256SUMS-<target> and SHA256SUMS-<target>.sig into \
+             PIERWAVE_AGENT_DIST. Verification never downgrades to checksum-only."
+        ),
+    )
+}
+
+/// 读取安装包并完成「清单验签 → 取期望哈希 → 校验二进制哈希」。
+///
+/// 只有全部通过才返回字节；任何一步失败都返回错误，**绝不**返回未校验内容。
+async fn verified_install_asset(
+    config: &AgentInstallConfig,
+    target: &str,
+) -> AppResult<VerifiedInstallAsset> {
+    let Some((asset, sums_file, sig_file)) = install_asset_names(target) else {
+        return Err(AppError::not_found(
+            "install.target_not_found",
+            Some(json!({ "target": target })),
+            format!("不支持的安装目标 {target} / Unsupported install target {target}"),
+        ));
+    };
+    let dist_dir = config.dist_dir.clone().or_else(dist_dir_from_env);
+    let Some(dir) = dist_dir.as_deref() else {
+        return Err(AppError::bad_gateway(
+            "install.dist_unavailable",
+            None,
+            "主控未配置 PIERWAVE_AGENT_DIST，无法提供经过验签的 Agent 安装包；\
+             不会回退到明文下载。\
+             / PIERWAVE_AGENT_DIST is not configured, so no signed agent installer can be served; \
+             there is no plaintext fallback."
+                .to_string(),
+        ));
+    };
+
+    let sums = tokio::fs::read_to_string(dir.join(&sums_file))
+        .await
+        .map_err(|_| missing_signed_asset(&sums_file))?;
+    let signature = tokio::fs::read_to_string(dir.join(&sig_file))
+        .await
+        .map_err(|_| missing_signed_asset(&sig_file))?;
+
+    // 清单本身不可信时，连二进制都不读。公钥默认是编译期内置值。
+    if let Err(error) = release::verify_manifest(&sums, &signature, &config.public_key) {
+        tracing::warn!(%error, %target, "Agent 安装包清单验签失败");
+        return Err(AppError::forbidden(
+            "install.signature_invalid",
+            Some(json!({ "target": target })),
+            format!(
+                "Agent 安装包清单验签失败（目标 {target}），拒绝下发；\
+                 不会回退到只校验和或明文下载。\
+                 / Signature verification failed for the agent manifest ({target}); \
+                 refusing to serve it. There is no checksum-only or plaintext fallback."
+            ),
+        ));
+    }
+
+    let manifest = release::parse_manifest(&sums);
+    // 兼容 `sha256sum ./*` 生成的 `./name` 行；发布清单两种写法都可能出现。
+    let dotted = format!("./{asset}");
+    let manifest_name = if manifest.contains_key(&asset) {
+        asset.clone()
+    } else if manifest.contains_key(&dotted) {
+        dotted
+    } else {
+        return Err(AppError::forbidden(
+            "install.checksum_missing",
+            Some(json!({ "asset": asset })),
+            format!(
+                "签名清单里没有 {asset}，拒绝下发 Agent 安装包。\
+                 / The signed manifest does not list {asset}; refusing to serve the installer."
+            ),
+        ));
+    };
+    let Some(expected) = manifest.get(&manifest_name).cloned() else {
+        return Err(AppError::forbidden(
+            "install.checksum_missing",
+            Some(json!({ "asset": asset })),
+            format!(
+                "签名清单里没有 {asset}，拒绝下发 Agent 安装包。\
+                 / The signed manifest does not list {asset}; refusing to serve the installer."
+            ),
+        ));
+    };
+
+    let binary_path = dir.join(&asset);
+    let metadata = tokio::fs::metadata(&binary_path).await.map_err(|_| {
+        AppError::bad_gateway(
+            "install.binary_missing",
+            Some(json!({ "file": asset })),
+            format!(
+                "主控缺少 Agent 二进制 {asset}，拒绝下发。\
+                 / The agent binary {asset} is missing from the master's distribution directory."
+            ),
+        )
+    })?;
+    if crate::outbound::exceeded(metadata.len()) {
+        return Err(AppError::bad_gateway(
+            "install.binary_too_large",
+            Some(json!({ "max_mib": crate::outbound::MAX_OUTBOUND_BODY_MIB })),
+            crate::outbound::too_large("Agent 安装包"),
+        ));
+    }
+    let bytes = tokio::fs::read(&binary_path).await.map_err(|_| {
+        AppError::bad_gateway(
+            "install.binary_missing",
+            Some(json!({ "file": asset })),
+            format!(
+                "主控缺少 Agent 二进制 {asset}，拒绝下发。\
+                 / The agent binary {asset} is missing from the master's distribution directory."
+            ),
+        )
+    })?;
+
+    if let Err(error) = release::verify_asset(&sums, &manifest_name, &bytes) {
+        tracing::warn!(%error, %target, "Agent 安装包 sha256 校验失败");
+        return Err(AppError::forbidden(
+            "install.checksum_mismatch",
+            Some(json!({ "asset": asset })),
+            format!(
+                "Agent 安装包 sha256 与签名清单不匹配（{asset}），拒绝下发；\
+                 不会回退到明文下载。\
+                 / The agent binary sha256 does not match the signed manifest ({asset}); \
+                 refusing to serve it. There is no plaintext fallback."
+            ),
+        ));
+    }
+
+    Ok(VerifiedInstallAsset {
+        bytes,
+        sha256: expected,
+    })
+}
+
+/// `GET /api/agent/install`（缺 target）：固定 404，避免落到 SPA 的 index.html。
+pub async fn install_target_missing() -> AppResult<Response> {
+    Err(AppError::not_found(
+        "install.target_not_found",
+        None,
+        "安装目标不存在 / Install target not found",
+    ))
+}
+
+/// `GET /api/agent/install/{target}`：安装专用、验签后下发的 Agent 二进制。
+///
+/// 与安装脚本 / 发布中转共用 server token 鉴权，避免被当成公开 CDN。
+pub async fn install_binary(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    peer: Option<Extension<ConnectInfo<SocketAddr>>>,
+    Path(rest): Path<String>,
+    Query(query): Query<InstallQuery>,
+) -> AppResult<Response> {
+    // 必须恰好是一段 target；多段（目录穿越 / 多余路径）统一 404，不能落到 SPA。
+    let mut segments = rest.split('/');
+    let (Some(target), None) = (segments.next(), segments.next()) else {
+        return Err(AppError::not_found(
+            "install.target_not_found",
+            Some(json!({ "target": rest })),
+            format!("安装目标不存在 {rest} / Install target not found: {rest}"),
+        ));
+    };
+    if target.is_empty() {
+        return Err(AppError::not_found(
+            "install.target_not_found",
+            Some(json!({ "target": rest })),
+            format!("安装目标不存在 {rest} / Install target not found: {rest}"),
+        ));
+    }
+
+    let ip_key = throttle_key(&headers, peer);
+    let existing_lock = ip_key
+        .as_ref()
+        .and_then(|key| state.ip_throttle.check(*key).err());
+
+    let token = request_token(&headers, &query)
+        .ok_or_else(|| AppError::unauthorized("auth.unauthorized", None, "未登录"))?;
+    if repo::servers::find_by_token(&state.db.pool, token)
+        .await?
+        .is_none()
+    {
+        if let Some(retry_after) = record_auth_failure(&state, ip_key, existing_lock) {
+            tracing::warn!(
+                retry_after,
+                "Agent 安装包 token 认证失败次数过多，按 IP 拒绝"
+            );
+            return Err(AppError::TooManyAttempts(retry_after));
+        }
+        return Err(AppError::unauthorized("auth.unauthorized", None, "未登录"));
+    }
+    clear_auth_failures(&state, ip_key);
+
+    let verified = verified_install_asset(&state.agent_install, target).await?;
+
+    let mut response = Response::new(Body::from(verified.bytes));
+    *response.status_mut() = StatusCode::OK;
+    let response_headers = response.headers_mut();
+    response_headers.insert(
+        header::CONTENT_TYPE,
+        axum::http::HeaderValue::from_static("application/octet-stream"),
+    );
+    response_headers.insert(
+        header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("no-store"),
+    );
+    if let Ok(value) = axum::http::HeaderValue::from_str(&verified.sha256) {
+        response_headers.insert(HeaderName::from_static("x-checksum-sha256"), value);
+    }
+    Ok(response)
 }
 
 /// 发布资产白名单：每个架构只允许二进制、校验清单、清单签名三种文件。
@@ -574,12 +870,16 @@ mod tests {
     }
 
     /// 测试里没有 ConnectInfo：`client_ip` 会采信 `X-Forwarded-For`。
+    ///
+    /// 同时带上 `X-Forwarded-Proto: https`：安装脚本只允许 HTTPS / 回环 HTTP，
+    /// 这里模拟最常见的反向代理部署，避免用例被 HTTPS 闸门挡住。
     async fn get_from_ip(app: &Router, uri: &str, ip: &str) -> (StatusCode, String) {
         let request = Request::builder()
             .method(Method::GET)
             .uri(uri)
             .header(header::HOST, "panel.example.com")
             .header("x-forwarded-for", ip)
+            .header("x-forwarded-proto", "https")
             .body(Body::empty())
             .unwrap();
         let response = app.clone().oneshot(request).await.unwrap();
@@ -593,17 +893,81 @@ mod tests {
     #[tokio::test]
     async fn serves_script_with_token_and_host() {
         let (app, token) = setup().await;
+        // 回环 http 是本地开发唯一允许明文的场景。
+        let (status, body) = get(
+            &app,
+            &format!("/api/agent/install.sh?token={token}"),
+            "127.0.0.1:8787",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(body.contains("TOKEN='"), "脚本里应有 token");
+        assert!(body.contains(&token));
+        assert!(body.contains("MASTER_URL='http://127.0.0.1:8787'"));
+        assert!(
+            body.contains("curl --proto '=http' -fsSL"),
+            "回环开发允许明文，但必须限定协议：\n{body}"
+        );
+        assert!(
+            body.contains("$INSTALL_BASE/$TARGET"),
+            "安装脚本必须走验签下载端点：\n{body}"
+        );
+        assert!(
+            !body.contains("/api/agent/download/"),
+            "安装脚本不能再走不验签的下载端点：\n{body}"
+        );
+        assert!(
+            body.contains(r#"-H "Authorization: Bearer $TOKEN""#),
+            "安装包下载必须带 token：\n{body}"
+        );
+        assert!(body.contains("systemctl enable --now pierwave-agent"));
+        assert!(
+            body.contains("验签") && body.contains("SHA256"),
+            "脚本应说明主控已验签 + 校验哈希：\n{body}"
+        );
+    }
+
+    /// 非回环 http 会让 root 明文下载并以 root 执行脚本，直接拒绝生成。
+    #[tokio::test]
+    async fn rejects_plaintext_non_loopback_base() {
+        let (app, token) = setup().await;
         let (status, body) = get(
             &app,
             &format!("/api/agent/install.sh?token={token}"),
             "panel.example.com",
         )
         .await;
-        assert_eq!(status, StatusCode::OK);
-        assert!(body.contains("TOKEN='"), "脚本里应有 token");
-        assert!(body.contains(&token));
-        assert!(body.contains("MASTER_URL='http://panel.example.com'"));
-        assert!(body.contains("systemctl enable --now pierwave-agent"));
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        let value: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(value["code"], "install.https_required");
+        let message = value["error"].as_str().unwrap_or_default();
+        assert!(message.contains("HTTPS"), "{message}");
+        assert!(
+            message.contains("install script"),
+            "错误信息必须中英双语：{message}"
+        );
+        assert!(
+            !body.contains("$INSTALL_BASE/$TARGET"),
+            "拒绝时不能返回脚本：{body}"
+        );
+    }
+
+    /// 管理员把 Agent 纳管地址配成明文公网时同样拒绝。
+    #[tokio::test]
+    async fn rejects_configured_plaintext_public_base() {
+        let (app, token, state) = setup_state().await;
+        repo::settings::set(&state.db.pool, "agent_base_url", "http://panel.example.com")
+            .await
+            .unwrap();
+        let (status, body) = get(
+            &app,
+            &format!("/api/agent/install.sh?token={token}"),
+            "127.0.0.1:8787",
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert!(body.contains("install.https_required"), "{body}");
+        assert!(!body.contains("systemctl enable"), "不能返回脚本：{body}");
     }
 
     #[tokio::test]
@@ -617,10 +981,20 @@ mod tests {
             .body(Body::empty())
             .unwrap();
         let response = app.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
         let bytes = axum::body::to_bytes(response.into_body(), 1 << 22)
             .await
             .unwrap();
-        assert!(String::from_utf8_lossy(&bytes).contains("MASTER_URL='https://panel.example.com'"));
+        let body = String::from_utf8_lossy(&bytes);
+        assert!(body.contains("MASTER_URL='https://panel.example.com'"));
+        assert!(
+            body.contains("curl --proto '=https' --tlsv1.2 -fsSL"),
+            "HTTPS 安装必须强制 TLS 1.2 且禁止协议降级：\n{body}"
+        );
+        assert!(
+            body.contains("$INSTALL_BASE/$TARGET"),
+            "安装脚本必须走验签下载端点：\n{body}"
+        );
     }
 
     /// 反代把内网 Host 透进来时，配置过的 Agent 地址必须完全取代请求头。
@@ -704,6 +1078,10 @@ mod tests {
             "token 里的单引号必须被转义：\n{script}"
         );
         assert!(
+            script.contains(r"INSTALL_BASE='http://panel.example.com/'\'';id;#/api/agent/install'"),
+            "下载端点里的单引号必须被转义：\n{script}"
+        );
+        assert!(
             !script.contains("MASTER_URL='http://panel.example.com/';id;#"),
             "不能残留可注入的原始单引号：\n{script}"
         );
@@ -759,6 +1137,291 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+
+    // ---- 安装专用验签下载 ----
+
+    use crate::state::AgentInstallConfig;
+    use sha2::{Digest, Sha256};
+
+    /// 测试用固定密钥对：私钥 [7u8; 32]，公钥由 common 测试同款推导。
+    const TEST_SIGNING_KEY: &str = "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=";
+    const TEST_PUBLIC_KEY: &str = "6kpsY+KcUgq+9VB7Ey7F+ZVHdq6+vnuSQh7qaRRG0iw=";
+    /// 另一个密钥，用来构造「签名不是内置公钥签的」样本。
+    const OTHER_SIGNING_KEY: &str = "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=";
+    const TARGET: &str = "x86_64-unknown-linux-musl";
+
+    fn sha256_hex(bytes: &[u8]) -> String {
+        hex::encode(Sha256::digest(bytes))
+    }
+
+    /// 写一套合法签名资产；`manifest_name` 用来模拟 `./name` 写法。
+    fn write_signed_install_assets(
+        dir: &std::path::Path,
+        content: &[u8],
+        signing_key: &str,
+        manifest_name: Option<&str>,
+    ) -> String {
+        let asset = format!("pierwave-agent-{TARGET}");
+        let sums_name = format!("SHA256SUMS-{TARGET}");
+        let hash = sha256_hex(content);
+        let name = manifest_name.unwrap_or(&asset);
+        let sums = format!("{hash}  {name}\n");
+        std::fs::write(dir.join(&sums_name), &sums).unwrap();
+        let signature = release::sign_manifest(signing_key, &sums).unwrap();
+        std::fs::write(
+            dir.join(format!("{sums_name}.sig")),
+            format!("{signature}\n"),
+        )
+        .unwrap();
+        std::fs::write(dir.join(&asset), content).unwrap();
+        hash
+    }
+
+    async fn setup_install(dist: Option<&std::path::Path>) -> (Router, String, AppState) {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let (_server, token) = repo::servers::create(&db.pool, "hk-1", "1.2.3.4", "external")
+            .await
+            .unwrap();
+        let mut state = crate::state::AppState::new(db, "web/dist");
+        state.agent_install = AgentInstallConfig {
+            dist_dir: dist.map(|dir| dir.to_path_buf()),
+            public_key: TEST_PUBLIC_KEY.to_string(),
+        };
+        (crate::app::router(state.clone()), token, state)
+    }
+
+    /// 请求安装包；返回状态、字节和 `X-Checksum-Sha256`。
+    async fn get_install(
+        app: &Router,
+        target: &str,
+        token: Option<&str>,
+        bearer: bool,
+    ) -> (StatusCode, Vec<u8>, Option<String>) {
+        let uri = match (token, bearer) {
+            (Some(_), true) | (None, _) => format!("/api/agent/install/{target}"),
+            (Some(token), false) => format!("/api/agent/install/{target}?token={token}"),
+        };
+        let mut builder = Request::builder()
+            .method(Method::GET)
+            .uri(uri)
+            .header(header::HOST, "panel.example.com");
+        if let (Some(token), true) = (token, bearer) {
+            builder = builder.header(header::AUTHORIZATION, format!("Bearer {token}"));
+        }
+        let response = app
+            .clone()
+            .oneshot(builder.body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let status = response.status();
+        let checksum = response
+            .headers()
+            .get("x-checksum-sha256")
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_string);
+        let bytes = axum::body::to_bytes(response.into_body(), 1 << 22)
+            .await
+            .unwrap()
+            .to_vec();
+        (status, bytes, checksum)
+    }
+
+    #[tokio::test]
+    async fn install_binary_serves_only_verified_bytes() {
+        let dir = temp_dir("install-ok");
+        let content = b"verified-agent-binary";
+        let hash = write_signed_install_assets(&dir, content, TEST_SIGNING_KEY, None);
+        let (app, token, _state) = setup_install(Some(&dir)).await;
+
+        // query token 与 Bearer 都必须可用（脚本用 Bearer，手工调试可用 query）。
+        for bearer in [false, true] {
+            let (status, body, checksum) = get_install(&app, TARGET, Some(&token), bearer).await;
+            assert_eq!(status, StatusCode::OK, "bearer={bearer}");
+            assert_eq!(body, content, "返回字节必须与签名资产完全一致");
+            assert_eq!(checksum.as_deref(), Some(hash.as_str()));
+        }
+    }
+
+    #[tokio::test]
+    async fn install_binary_requires_server_token() {
+        let dir = temp_dir("install-auth");
+        write_signed_install_assets(&dir, b"binary", TEST_SIGNING_KEY, None);
+        let (app, token, _state) = setup_install(Some(&dir)).await;
+
+        assert_eq!(
+            get_install(&app, TARGET, None, false).await.0,
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(
+            get_install(&app, TARGET, Some("nope"), false).await.0,
+            StatusCode::UNAUTHORIZED
+        );
+        // 有效 token 才返回文件。
+        let (status, body, _) = get_install(&app, TARGET, Some(&token), false).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body, b"binary");
+    }
+
+    #[tokio::test]
+    async fn install_binary_rejects_missing_signed_assets() {
+        // 只有二进制、没有清单：502，且响应里不能出现二进制内容。
+        let dir = temp_dir("install-no-sums");
+        std::fs::write(
+            dir.join(format!("pierwave-agent-{TARGET}")),
+            b"secret-binary",
+        )
+        .unwrap();
+        let (app, token, _state) = setup_install(Some(&dir)).await;
+        let (status, body, checksum) = get_install(&app, TARGET, Some(&token), false).await;
+        assert_eq!(status, StatusCode::BAD_GATEWAY);
+        assert!(checksum.is_none());
+        assert!(!body
+            .windows(b"secret-binary".len())
+            .any(|w| w == b"secret-binary"));
+
+        // 有清单、没有签名：同样拒绝。
+        let dir = temp_dir("install-no-sig");
+        let hash = sha256_hex(b"secret-binary");
+        std::fs::write(
+            dir.join(format!("SHA256SUMS-{TARGET}")),
+            format!("{hash}  pierwave-agent-{TARGET}\n"),
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join(format!("pierwave-agent-{TARGET}")),
+            b"secret-binary",
+        )
+        .unwrap();
+        let (app, token, _state) = setup_install(Some(&dir)).await;
+        let (status, body, _) = get_install(&app, TARGET, Some(&token), false).await;
+        assert_eq!(status, StatusCode::BAD_GATEWAY);
+        assert!(!body
+            .windows(b"secret-binary".len())
+            .any(|w| w == b"secret-binary"));
+    }
+
+    #[tokio::test]
+    async fn install_binary_rejects_missing_binary() {
+        let dir = temp_dir("install-no-binary");
+        write_signed_install_assets(&dir, b"secret-binary", TEST_SIGNING_KEY, None);
+        std::fs::remove_file(dir.join(format!("pierwave-agent-{TARGET}"))).unwrap();
+        let (app, token, _state) = setup_install(Some(&dir)).await;
+        let (status, body, _) = get_install(&app, TARGET, Some(&token), false).await;
+        assert_eq!(status, StatusCode::BAD_GATEWAY);
+        assert!(String::from_utf8_lossy(&body).contains("install.binary_missing"));
+        assert!(!body
+            .windows(b"secret-binary".len())
+            .any(|w| w == b"secret-binary"));
+    }
+
+    #[tokio::test]
+    async fn install_binary_rejects_bad_signature() {
+        let dir = temp_dir("install-bad-sig");
+        write_signed_install_assets(&dir, b"secret-binary", OTHER_SIGNING_KEY, None);
+        let (app, token, _state) = setup_install(Some(&dir)).await;
+        let (status, body, _) = get_install(&app, TARGET, Some(&token), false).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert!(!body
+            .windows(b"secret-binary".len())
+            .any(|w| w == b"secret-binary"));
+    }
+
+    #[tokio::test]
+    async fn install_binary_rejects_tampered_binary() {
+        let dir = temp_dir("install-tampered");
+        write_signed_install_assets(&dir, b"original-binary", TEST_SIGNING_KEY, None);
+        // 清单对 original 签名，落盘前把二进制替换成篡改内容。
+        std::fs::write(
+            dir.join(format!("pierwave-agent-{TARGET}")),
+            b"tampered-binary",
+        )
+        .unwrap();
+        let (app, token, _state) = setup_install(Some(&dir)).await;
+        let (status, body, checksum) = get_install(&app, TARGET, Some(&token), false).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert!(checksum.is_none());
+        assert!(!body
+            .windows(b"tampered-binary".len())
+            .any(|w| w == b"tampered-binary"));
+    }
+
+    #[tokio::test]
+    async fn install_binary_rejects_manifest_without_asset() {
+        let dir = temp_dir("install-missing-asset");
+        write_signed_install_assets(
+            &dir,
+            b"secret-binary",
+            TEST_SIGNING_KEY,
+            Some("some-other-asset"),
+        );
+        let (app, token, _state) = setup_install(Some(&dir)).await;
+        let (status, body, _) = get_install(&app, TARGET, Some(&token), false).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert!(!body
+            .windows(b"secret-binary".len())
+            .any(|w| w == b"secret-binary"));
+    }
+
+    /// `sha256sum ./*` 生成的清单行带 `./` 前缀，安装链路必须兼容。
+    #[tokio::test]
+    async fn install_binary_accepts_dot_prefixed_manifest() {
+        let dir = temp_dir("install-dot");
+        write_signed_install_assets(
+            &dir,
+            b"dot-prefixed-binary",
+            TEST_SIGNING_KEY,
+            Some("./pierwave-agent-x86_64-unknown-linux-musl"),
+        );
+        let (app, token, _state) = setup_install(Some(&dir)).await;
+        let (status, body, checksum) = get_install(&app, TARGET, Some(&token), false).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body, b"dot-prefixed-binary");
+        assert_eq!(
+            checksum.as_deref(),
+            Some(sha256_hex(b"dot-prefixed-binary").as_str())
+        );
+    }
+
+    #[tokio::test]
+    async fn install_binary_rejects_unknown_targets_and_path_tricks() {
+        let dir = temp_dir("install-path");
+        write_signed_install_assets(&dir, b"secret-binary", TEST_SIGNING_KEY, None);
+        let (app, token, _state) = setup_install(Some(&dir)).await;
+
+        for target in [
+            "mips-unknown-linux-musl",
+            "x86_64",
+            "..",
+            "..%2F..%2Fetc%2Fpasswd",
+            "pierwave-agent-x86_64-unknown-linux-musl",
+            "x86_64-unknown-linux-musl/extra",
+        ] {
+            let (status, body, _) = get_install(&app, target, Some(&token), false).await;
+            assert_ne!(status, StatusCode::OK, "非法目标必须拒绝：{target}");
+            assert!(
+                !body
+                    .windows(b"secret-binary".len())
+                    .any(|w| w == b"secret-binary"),
+                "拒绝时不能返回文件：{target}"
+            );
+        }
+
+        // 缺 target 的裸路径也必须 404，而不是 SPA 的 index.html。
+        let (status, body) = get_bytes(&app, &format!("/api/agent/install?token={token}")).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert!(!body
+            .windows(b"secret-binary".len())
+            .any(|w| w == b"secret-binary"));
+    }
+
+    #[tokio::test]
+    async fn install_binary_without_dist_config_is_502() {
+        let (app, token, _state) = setup_install(None).await;
+        let (status, body, _) = get_install(&app, TARGET, Some(&token), false).await;
+        assert_eq!(status, StatusCode::BAD_GATEWAY);
+        assert!(String::from_utf8_lossy(&body).contains("PIERWAVE_AGENT_DIST"));
     }
 
     // ---- 发布产物中转 ----

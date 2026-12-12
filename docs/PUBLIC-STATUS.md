@@ -1415,7 +1415,7 @@ and through HTTP.
 - 客户端发送 `Accept-Encoding: gzip` 时，响应带 `Content-Encoding: gzip` 与
   `Vary: Accept-Encoding`（后者保证反代 / CDN 不会把压缩版发给不支持的客户端）；
 - 不压缩**已经压缩过的二进制**：`application/octet-stream`（`/api/agent/download/*`、
-  `/api/agent/release/*` 下发的 Agent 二进制）、`application/zip`、
+  `/api/agent/install/*`、`/api/agent/release/*` 下发的 Agent 二进制）、`application/zip`、
   `application/gzip`；图片、SSE、gRPC 与小于 32 字节的响应也跳过；
 - 压缩是传输层优化，不改变 JSON 内容：解压后与不压缩的响应逐字节一致；
 - 注册在路由最外层（`CompressionLayer`），静态资源里的 HTML / JS / CSS 同样

@@ -24,9 +24,14 @@ pub(crate) const GROUP_NAME_MAX_CHARS: usize = 32;
 const AGENT_INSTALL_SCRIPT: &str = "/api/agent/install.sh";
 
 /// 一条可直接复制的安装命令；明文 token 只出现在这里。
+///
+/// curl 参数按 base 选择：回环 `http://` 是本地开发，允许明文；其余一律
+/// `--proto '=https' --tlsv1.2`，误配的明文公网地址会直接失败，不会让 root
+/// 通过明文下载并执行脚本。
 fn install_command(base: &str, token: &str) -> String {
     format!(
-        "curl -fsSL {}{AGENT_INSTALL_SCRIPT}?token={token} | sudo bash",
+        "curl {} -fsSL {}{AGENT_INSTALL_SCRIPT}?token={token} | sudo bash",
+        public_url::curl_proto_flags(base),
         base.trim_end_matches('/')
     )
 }
@@ -36,11 +41,12 @@ fn install_command(base: &str, token: &str) -> String {
 /// upgrade / uninstall 的参数名取自 `scripts/install.sh` 的命令表，
 /// stop / restart 操作的是 Agent 自己的 systemd 单元。
 fn commands_view(base: &str, install: Option<&str>) -> Value {
+    let flags = public_url::curl_proto_flags(base);
     let script = format!("{}{AGENT_INSTALL_SCRIPT}", base.trim_end_matches('/'));
     json!({
         "install": install,
-        "upgrade": format!("curl -fsSL {script} | sh -s -- upgrade"),
-        "uninstall": format!("curl -fsSL {script} | sh -s -- uninstall"),
+        "upgrade": format!("curl {flags} -fsSL {script} | sh -s -- upgrade"),
+        "uninstall": format!("curl {flags} -fsSL {script} | sh -s -- uninstall"),
         "stop": "systemctl stop pierwave-agent",
         "restart": "systemctl restart pierwave-agent",
     })
@@ -2783,16 +2789,18 @@ mod tests {
         let install = created["install_command"].as_str().unwrap();
         assert_eq!(
             install,
-            format!("curl -fsSL https://panel.example.com/api/agent/install.sh?token={token} | sudo bash")
+            format!(
+                "curl --proto '=https' --tlsv1.2 -fsSL https://panel.example.com/api/agent/install.sh?token={token} | sudo bash"
+            )
         );
         let commands = &created["server"]["commands"];
         assert_eq!(
             commands["upgrade"],
-            "curl -fsSL https://panel.example.com/api/agent/install.sh | sh -s -- upgrade"
+            "curl --proto '=https' --tlsv1.2 -fsSL https://panel.example.com/api/agent/install.sh | sh -s -- upgrade"
         );
         assert_eq!(
             commands["uninstall"],
-            "curl -fsSL https://panel.example.com/api/agent/install.sh | sh -s -- uninstall"
+            "curl --proto '=https' --tlsv1.2 -fsSL https://panel.example.com/api/agent/install.sh | sh -s -- uninstall"
         );
         assert!(
             !created.to_string().contains("127.0.0.1"),

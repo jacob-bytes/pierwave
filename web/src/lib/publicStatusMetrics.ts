@@ -47,6 +47,84 @@ export const PUBLIC_METRIC_RANGE_STEP_SECS: Record<PublicMetricRange, number> = 
   "30d": 21_600,
 };
 
+/**
+ * 非 24h 范围缓存的有效期。
+ *
+ * 24h 永远读详情接口的 `metrics_24h`，每次轮询都会更新；其它范围是
+ * 「按需拉取 + 缓存」。没有 TTL 时切回旧范围会无限期显示上一次的曲线，
+ * 看起来像「现在」其实可能是十分钟前。超过 60 秒重新请求；切走再切回
+ * 时最多看到 1 分钟内的数据。
+ */
+export const PUBLIC_METRIC_RANGE_CACHE_TTL_MS = 60_000;
+
+/** 范围缓存只依赖的最小形状；纯函数便于单测。 */
+export interface MetricRangeCacheEntry {
+  status: "loading" | "ready" | "error";
+  /** 成功响应的时间（`Date.now()` 毫秒）；loading / error 时没有。 */
+  fetchedAt?: number;
+}
+
+/** 缓存是否仍然新鲜： ready + 有 fetchedAt + 未超过 TTL。 */
+export function isMetricRangeCacheFresh(
+  entry: MetricRangeCacheEntry | null | undefined,
+  now: number,
+  ttlMs: number = PUBLIC_METRIC_RANGE_CACHE_TTL_MS,
+): boolean {
+  if (entry?.status !== "ready") return false;
+  if (typeof entry.fetchedAt !== "number" || !Number.isFinite(entry.fetchedAt)) {
+    return false;
+  }
+  if (!Number.isFinite(now) || now < entry.fetchedAt) return false;
+  return now - entry.fetchedAt < ttlMs;
+}
+
+/**
+ * x 轴右端「现在」的判定容差：数据窗口末端离浏览器现在不超过 10 分钟
+ * 才敢写「现在」。超过就显示最后一个桶的时间，避免把旧缓存冒充当前。
+ *
+ * 10 分钟而不是 2 分钟：一条静态 fixture / 很久没轮询成功的页面，窗口
+ * 末端通常会停在几分钟前；桶粒度本身也有 5 分钟（24h）到 6 小时（30d）。
+ * 超过 10 分钟仍然明确显示最后桶时间，不把「三小时前的曲线」写成现在。
+ */
+export const PUBLIC_METRIC_NOW_TOLERANCE_SECS = 10 * 60;
+
+/** 右端标签的三种结果；`time` 是窗口最后一个桶的 Unix 秒。 */
+export type MetricAxisRightEdge =
+  | { kind: "now" }
+  | { kind: "time"; time: number }
+  | { kind: "unknown" };
+
+/**
+ * x 轴右端标签取「数据最后时间」，而不是无条件写「现在」。
+ *
+ * `times` 是面板的时间桶数组（`t` 字段，升序）；从后往前找最后一个
+ * 有限时间戳。后端正常时窗口末端就在现在附近 → `now`；缓存 / 上游
+ * 延迟导致末端明显过期 → 返回真实时间，由调用方格式化成 `HH:mm` 或
+ * `MM/DD`。没有任何时间戳时返回 `unknown`，不伪造现在。
+ */
+export function metricAxisRightEdge(
+  times: readonly (number | null | undefined)[],
+  nowSeconds: number,
+  toleranceSecs: number = PUBLIC_METRIC_NOW_TOLERANCE_SECS,
+): MetricAxisRightEdge {
+  let end: number | null = null;
+  for (let index = times.length - 1; index >= 0; index -= 1) {
+    const value = times[index];
+    if (typeof value === "number" && Number.isFinite(value)) {
+      end = value;
+      break;
+    }
+  }
+  if (end === null) return { kind: "unknown" };
+  if (
+    !Number.isFinite(nowSeconds) ||
+    Math.abs(nowSeconds - end) > toleranceSecs
+  ) {
+    return { kind: "time", time: end };
+  }
+  return { kind: "now" };
+}
+
 export function isPublicMetricRange(value: unknown): value is PublicMetricRange {
   return (
     typeof value === "string" &&

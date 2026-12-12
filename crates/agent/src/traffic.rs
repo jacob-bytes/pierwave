@@ -1,8 +1,15 @@
 //! Xray 流量采样：执行 `xray api statsquery`、解析 email 维度计数器、算增量。
 //!
 //! 基线（`last`）只在本进程内保存，跨重连保留：断线重连不能把「已上报的累计值」
-//! 再报一遍，否则主控会重复计费。Xray 重启会让计数器归零，表现为 `now < last`，
-//! 此时按整份新计数上报并 warn。
+//! 再报一遍，否则主控会重复计费。
+//!
+//! 新进程的**第一次成功采样只对齐基线、不上报任何 delta**：Xray 的累计计数
+//! 自它启动以来一直存在，Agent 重启不会让它归零；首轮按增量上报会把整段历史
+//! 重复计费，而主控那边的 `boot_id` 是新的，去重键挡不住。空快照同样算
+//! 「基线已建立」，避免下一轮又退回首轮语义或把历史整份上报。
+//!
+//! 建立基线后，Xray 重启会让计数器归零，表现为 `now < last`，此时按整份新
+//! 计数上报并 warn。
 
 use std::collections::HashMap;
 
@@ -27,6 +34,8 @@ pub struct Sample {
 #[derive(Debug, Default)]
 pub struct TrafficSampler {
     last: Snapshot,
+    /// 是否已经成功建立过基线。空快照也算建立，所以不能用 `last.is_empty()` 代替。
+    baseline_established: bool,
 }
 
 impl TrafficSampler {
@@ -35,7 +44,7 @@ impl TrafficSampler {
     }
 
     /// 执行配置的采样命令；命令失败或输出不是合法 JSON 时返回 `Err`，
-    /// **不修改 `last`**，下一轮重新建立基线。
+    /// **不修改 `last` / `baseline_established`**，下一轮重新建立基线。
     pub fn sample(&mut self, command: &str) -> Result<Sample> {
         let snapshot = query_stats(command)?;
         Ok(self.advance(snapshot))
@@ -43,6 +52,16 @@ impl TrafficSampler {
 
     /// 用一份新快照推进基线并算增量；拆出来便于纯逻辑单测。
     pub fn advance(&mut self, now: Snapshot) -> Sample {
+        // 新进程的第一次成功采样只建立基线：Xray 的累计值可能从它启动以来
+        // 一直在涨，而 Agent 的 boot_id 已经换了，主控无法据此去重。
+        // 这一轮必须返回空 delta；否则会把历史流量整份重复计费。
+        // 空快照也走这里，把「基线已建立」记下来。
+        if !self.baseline_established {
+            self.baseline_established = true;
+            self.last = now;
+            return Sample::default();
+        }
+
         let mut deltas = Vec::new();
         let mut reset = false;
 
@@ -57,7 +76,11 @@ impl TrafficSampler {
                     reset = true;
                     (uplink, downlink)
                 }
-                None => (uplink, downlink),
+                // 基线建立后才第一次出现的 email：可能是刚创建的用户，也可能是
+                // 建立基线时那一刻快照里没有的存量用户，两者无法区分。
+                // 按「不重复计费」优先：只对齐基线，不把累计值当增量上报；
+                // 从下一轮起正常差分。
+                None => (0, 0),
             };
             if delta_up > 0 || delta_down > 0 {
                 deltas.push(TrafficDelta {
@@ -70,6 +93,8 @@ impl TrafficSampler {
 
         deltas.sort_by(|left, right| left.email.cmp(&right.email));
         // 只有成功解析出快照才覆盖基线；失败的轮次不会走到这里。
+        // 这里只增不删：快照里暂时缺某个 email（例如 Xray 刚重启）时保留旧基线，
+        // 等它重新出现且计数更小，才会按「计数器归零」全量上报。
         for (email, counters) in now {
             self.last.insert(email, counters);
         }
@@ -175,6 +200,13 @@ mod tests {
             .unwrap_or((0, 0))
     }
 
+    fn snap(entries: &[(&str, (u64, u64))]) -> Snapshot {
+        entries
+            .iter()
+            .map(|(email, counters)| ((*email).to_string(), *counters))
+            .collect()
+    }
+
     #[test]
     fn parses_user_counters_and_ignores_other_dimensions() {
         let raw = r#"{"stat":[
@@ -208,35 +240,81 @@ mod tests {
     }
 
     #[test]
+    fn first_advance_only_establishes_baseline() {
+        let mut sampler = TrafficSampler::new();
+
+        let first = sampler.advance(snap(&[("a@n", (1000, 500))]));
+        assert!(first.deltas.is_empty(), "新进程首轮不能上报任何 delta");
+        assert!(!first.reset, "首轮不是计数器重置");
+        assert_eq!(sampler.baseline().get("a@n"), Some(&(1000, 500)));
+    }
+
+    #[test]
+    fn second_advance_reports_increment_since_baseline() {
+        let mut sampler = TrafficSampler::new();
+        sampler.advance(snap(&[("a@n", (1000, 500))]));
+
+        let second = sampler.advance(snap(&[("a@n", (3000, 1500))]));
+        assert_eq!(delta_of(&second, "a@n"), (2000, 1000));
+        assert!(!second.reset);
+    }
+
+    #[test]
     fn increments_are_relative_to_the_previous_snapshot() {
         let mut sampler = TrafficSampler::new();
 
-        let first = sampler.advance([("a@n".to_string(), (1000, 500))].into_iter().collect());
-        assert_eq!(delta_of(&first, "a@n"), (1000, 500));
+        let first = sampler.advance(snap(&[("a@n", (1000, 500))]));
+        assert!(first.deltas.is_empty(), "首轮只建立基线");
         assert!(!first.reset);
 
-        let second = sampler.advance([("a@n".to_string(), (3000, 1500))].into_iter().collect());
+        let second = sampler.advance(snap(&[("a@n", (3000, 1500))]));
         assert_eq!(delta_of(&second, "a@n"), (2000, 1000));
         assert!(!second.reset);
 
         // 计数不变 → 不上报。
-        let third = sampler.advance([("a@n".to_string(), (3000, 1500))].into_iter().collect());
+        let third = sampler.advance(snap(&[("a@n", (3000, 1500))]));
         assert!(third.deltas.is_empty());
         assert!(!third.reset);
     }
 
     #[test]
+    fn empty_first_snapshot_still_establishes_baseline() {
+        let mut sampler = TrafficSampler::new();
+
+        let empty = sampler.advance(Snapshot::new());
+        assert!(empty.deltas.is_empty());
+        assert!(!empty.reset);
+
+        // 基线建立后才第一次出现的用户：不能把 Xray 自启动以来的累计值
+        // 当成增量整份上报，这一轮只给该用户对齐基线。
+        let first_seen = sampler.advance(snap(&[("new@n", (1000, 500))]));
+        assert!(
+            first_seen.deltas.is_empty(),
+            "首次出现的用户只建立基线，不报全量"
+        );
+        assert!(!first_seen.reset);
+
+        // 从下一轮起正常差分，只报增量。
+        let grown = sampler.advance(snap(&[("new@n", (1500, 800))]));
+        assert_eq!(delta_of(&grown, "new@n"), (500, 300));
+        assert!(!grown.reset);
+    }
+
+    #[test]
     fn only_non_zero_deltas_are_reported() {
         let mut sampler = TrafficSampler::new();
-        let sample = sampler.advance(
-            [
-                ("zero@n".to_string(), (0, 0)),
-                ("up@n".to_string(), (10, 0)),
-                ("down@n".to_string(), (0, 10)),
-            ]
-            .into_iter()
-            .collect(),
-        );
+        // 首轮只建立基线；先让三个用户以 0 计数进入基线。
+        sampler.advance(snap(&[
+            ("zero@n", (0, 0)),
+            ("up@n", (0, 0)),
+            ("down@n", (0, 0)),
+        ]));
+
+        let sample = sampler.advance(snap(&[
+            ("zero@n", (0, 0)),
+            ("up@n", (10, 0)),
+            ("down@n", (0, 10)),
+        ]));
 
         let emails: Vec<&str> = sample.deltas.iter().map(|d| d.email.as_str()).collect();
         assert_eq!(emails, vec!["down@n", "up@n"], "按 email 排序且不含零项");
@@ -245,9 +323,9 @@ mod tests {
     #[test]
     fn counter_reset_reports_full_values() {
         let mut sampler = TrafficSampler::new();
-        sampler.advance([("a@n".to_string(), (5000, 3000))].into_iter().collect());
+        sampler.advance(snap(&[("a@n", (5000, 3000))]));
 
-        let reset = sampler.advance([("a@n".to_string(), (800, 200))].into_iter().collect());
+        let reset = sampler.advance(snap(&[("a@n", (800, 200))]));
         assert!(reset.reset, "now < last 应识别为 Xray 重启");
         assert_eq!(delta_of(&reset, "a@n"), (800, 200));
     }
@@ -255,12 +333,25 @@ mod tests {
     #[test]
     fn one_direction_reset_also_counts_as_reset() {
         let mut sampler = TrafficSampler::new();
-        sampler.advance([("a@n".to_string(), (1000, 1000))].into_iter().collect());
+        sampler.advance(snap(&[("a@n", (1000, 1000))]));
 
         // 上行变大、下行归零：任一方向倒退就按重置处理。
-        let sample = sampler.advance([("a@n".to_string(), (2000, 10))].into_iter().collect());
+        let sample = sampler.advance(snap(&[("a@n", (2000, 10))]));
         assert!(sample.reset);
         assert_eq!(delta_of(&sample, "a@n"), (2000, 10));
+    }
+
+    #[test]
+    fn empty_snapshot_does_not_drop_existing_baseline() {
+        let mut sampler = TrafficSampler::new();
+        sampler.advance(snap(&[("a@n", (1000, 500))]));
+
+        // Xray 刚重启时可能短暂查不到任何用户；旧基线必须保留，
+        // 等用户重新出现且计数更小时才能识别成「计数器归零」。
+        assert!(sampler.advance(Snapshot::new()).deltas.is_empty());
+        let reset = sampler.advance(snap(&[("a@n", (300, 100))]));
+        assert!(reset.reset);
+        assert_eq!(delta_of(&reset, "a@n"), (300, 100));
     }
 
     /// 每个用例独立临时目录，Drop 时清理。
@@ -308,7 +399,8 @@ mod tests {
             &format!("#!/bin/sh\ncat <<'JSON'\n{}\nJSON\n", json(1000, 500)),
         );
         let first = sampler.sample(&command).unwrap();
-        assert_eq!(delta_of(&first, EMAIL), (1000, 500));
+        assert!(first.deltas.is_empty(), "首轮只建立基线");
+        assert_eq!(sampler.baseline().get(EMAIL), Some(&(1000, 500)));
 
         // 输出不是 JSON：本轮失败，但基线保持 1000/500。
         write_script(&script, "#!/bin/sh\necho not-json\n");

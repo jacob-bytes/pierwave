@@ -234,11 +234,13 @@ function Stat({
 /**
  * 一个方向的当前速率：`↓ 12.3 MB/s`，自身不换行。
  *
- * 数值变化时用 `key` 重挂载一次 `value-settle`（150ms 透明度 0.55→1），
- * 只在这一格真的变了才播；20 秒轮询拿回同样的数字时 key 不变，不会闪。
+ * `value-settle` 只在组件**首次挂载**时播一次 150ms 淡入，数值更新时
+ * React 只改文本、不重挂载节点，动画不会重播。之前这里用
+ * `key={value}` 强制每次变化重挂载，实时速率每秒变一次就会每秒闪一下；
+ * 现在首次入场保留，后续数字直接替换（tabular-nums 保证不左右跳）。
  *
  * 上行整行用 `text-foreground/70` 轻微压暗 / 下行保持全亮，让两个方向的
- * 主次一眼可读；两个数字都是 `tabular-nums`，刷新时不会左右跳。
+ * 主次一眼可读。
  */
 function RateValue({
   icon: Icon,
@@ -294,7 +296,6 @@ function RateValue({
         </span>
       ) : (
         <span
-          key={`${direction}-${parts.value} ${parts.unit}`}
           data-slot="hero-kpi-value"
           data-kpi="rate"
           data-rate-direction={direction}

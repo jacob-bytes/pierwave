@@ -373,3 +373,60 @@ test("both locales carry the realtime connection labels", () => {
     }
   }
 });
+
+/* ------------------------------------------------------------------ */
+/* heartbeat / 半开连接                                                */
+/* ------------------------------------------------------------------ */
+
+test("a silent socket is closed and reconnects after the heartbeat timeout", () => {
+  const h = harness();
+  h.connection.start();
+  h.open();
+  h.frame(ratesFrame([{ id: "a", rx_bps: 111, tx_bps: 222 }]));
+  assert.equal(h.status(), "live");
+
+  const heartbeat = h
+    .activeTimers()
+    .find((timer) => timer.delayMs === 30_000);
+  assert.ok(heartbeat, "open 后必须布置 30s 心跳超时");
+
+  // 30 秒没有任何帧 = 半开：状态降级、实时值清空、旧 socket 关闭。
+  heartbeat.callback();
+  assert.equal(h.status(), "fallback");
+  assert.equal(h.store.getEntries().size, 0, "半开后速率必须回退 HTTP");
+  assert.equal(h.sockets[0].readyState, 3, "旧的半开 socket 必须关闭");
+
+  // 与普通断线同一条路径：按退避重连。
+  const retry = h.activeTimers().find((timer) => timer.delayMs === 1_000);
+  assert.ok(retry, "半开断线后应安排 1s 重连");
+  retry.callback();
+  assert.equal(h.sockets.length, 2);
+});
+
+test("every frame resets the heartbeat timer", () => {
+  const h = harness();
+  h.connection.start();
+  h.open();
+  const first = h
+    .activeTimers()
+    .find((timer) => timer.delayMs === 30_000);
+  assert.ok(first);
+
+  h.frame(ratesFrame([{ id: "a", rx_bps: 1, tx_bps: 2 }], 2));
+  const active = h.activeTimers().filter((timer) => timer.delayMs === 30_000);
+  assert.equal(active.length, 1, "旧心跳必须被取消，只保留最新一条");
+  assert.notEqual(active[0], first, "收到帧后必须重新计时");
+  assert.equal(first.cancelled, true);
+});
+
+test("hiding the page cancels the heartbeat timer", () => {
+  const h = harness();
+  h.connection.start();
+  h.open();
+  assert.ok(
+    h.activeTimers().some((timer) => timer.delayMs === 30_000),
+    "可见时应有心跳看门狗",
+  );
+  h.hide();
+  assert.deepEqual(h.activeTimers(), []);
+});

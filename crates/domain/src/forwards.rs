@@ -155,6 +155,37 @@ pub fn is_loopback_host(host: &str) -> bool {
     )
 }
 
+/// 成员自助目标禁止指向的 IP 范围。
+///
+/// * loopback：`127.0.0.0/8`、`::1`，以及 IPv4-mapped `::ffff:127.0.0.0/8`；
+/// * unspecified：`0.0.0.0`、`::`；
+/// * link-local：`169.254.0.0/16`（含云元数据 169.254.169.254）、`fe80::/10`；
+/// * multicast：`224.0.0.0/4`、`ff00::/8`。
+///
+/// IPv4-mapped IPv6 先还原成 IPv4 再判断，否则 `::ffff:127.0.0.1` 会绕过。
+/// 私有地址（`10/8`、`172.16/12`、`192.168/16`、`fc00::/7`）**不在**禁止范围：
+/// 成员把流量转发到同内网目标是既有用法，本次只封「本机管理端口 / 云元数据 /
+/// 链路本地」这类不应由公网成员触达的地址。
+pub fn is_forbidden_target_ip(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(ip) => is_forbidden_target_v4(ip),
+        std::net::IpAddr::V6(ip) => match ip.to_ipv4_mapped() {
+            Some(ip) => is_forbidden_target_v4(ip),
+            None => {
+                ip.is_loopback()
+                    || ip.is_unspecified()
+                    || ip.is_multicast()
+                    // `fe80::/10`：前 10 位固定，第 2 个字节高 2 位为 10。
+                    || (ip.segments()[0] & 0xffc0) == 0xfe80
+            }
+        },
+    }
+}
+
+fn is_forbidden_target_v4(ip: std::net::Ipv4Addr) -> bool {
+    ip.is_loopback() || ip.is_unspecified() || ip.is_link_local() || ip.is_multicast()
+}
+
 /// 自助转发的生效额度快照（迁移 0044）。
 ///
 /// 由 master 在每次写入前从库里现算，**不做缓存**：管理员改套餐后立即生效。
@@ -395,6 +426,47 @@ mod tests {
         }
         for host in ["10.0.0.8", "example.com", "0.0.0.0"] {
             assert!(!is_loopback_host(host), "host={host}");
+        }
+    }
+
+    #[test]
+    fn forbidden_target_ips_cover_v4_v6_and_mapped_addresses() {
+        use std::net::IpAddr;
+
+        let forbidden = [
+            "127.0.0.1",
+            "127.255.255.254",
+            "0.0.0.0",
+            "169.254.169.254",
+            "169.254.0.1",
+            "224.0.0.1",
+            "239.255.255.250",
+            "::1",
+            "::",
+            "fe80::1",
+            "febf:ffff::1",
+            "ff02::1",
+            "::ffff:127.0.0.1",
+            "::ffff:169.254.169.254",
+        ];
+        for host in forbidden {
+            let ip: IpAddr = host.parse().unwrap();
+            assert!(is_forbidden_target_ip(ip), "host={host} 必须被拒绝");
+        }
+
+        let allowed = [
+            "10.0.0.1",
+            "172.16.0.1",
+            "192.168.1.1",
+            "100.64.0.1",
+            "8.8.8.8",
+            "2001:db8::1",
+            "2606:4700:4700::1111",
+            "fc00::1",
+        ];
+        for host in allowed {
+            let ip: IpAddr = host.parse().unwrap();
+            assert!(!is_forbidden_target_ip(ip), "host={host} 不能被误伤");
         }
     }
 

@@ -8,6 +8,7 @@ import {
 } from "react-router-dom";
 import { Loader2Icon } from "lucide-react";
 import AppShell from "@/components/AppShell";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { ListError, PageSkeleton } from "@/components/common";
 import { StatusRouteSkeleton } from "@/components/status/StatusSkeleton";
 import { StatusDetailRouteSkeleton } from "@/components/status/StatusDetailSkeleton";
@@ -105,24 +106,38 @@ export default function App() {
   if (publicArea) {
     const serverId = publicStatusServerId(pathname);
     return (
-      <Suspense
-        fallback={
-          serverId ? (
-            <StatusDetailRouteSkeleton label={t("publicStatus.loading")} />
-          ) : (
-            <StatusRouteSkeleton label={t("publicStatus.loading")} />
-          )
-        }
+      /*
+       * 公开区同样要有自己的边界：登录页和 /status 都不挂 AppShell，
+       * 不能被后台 Outlet 的那层 ErrorBoundary 兜住。homePath 指回
+       * /status，访客点「返回状态页」不会掉进需要登录的控制台。
+       */
+      <ErrorBoundary
+        // 路由切换时重置错误状态：详情页 chunk 失败后点「返回状态页」，
+        // 不能还停在上一页的兜底 UI 上。
+        key={pathname}
+        homePath="/status"
+        homeLabelKey="errorBoundary.backStatus"
+        fullPage
       >
-        <Routes>
-          <Route path="/status" element={<StatusPage />} />
-          <Route path="/status/:id" element={<StatusDetailRoute />} />
-          <Route
-            path="*"
-            element={<NotFoundPage homePath="/" standalone />}
-          />
-        </Routes>
-      </Suspense>
+        <Suspense
+          fallback={
+            serverId ? (
+              <StatusDetailRouteSkeleton label={t("publicStatus.loading")} />
+            ) : (
+              <StatusRouteSkeleton label={t("publicStatus.loading")} />
+            )
+          }
+        >
+          <Routes>
+            <Route path="/status" element={<StatusPage />} />
+            <Route path="/status/:id" element={<StatusDetailRoute />} />
+            <Route
+              path="*"
+              element={<NotFoundPage homePath="/" standalone />}
+            />
+          </Routes>
+        </Suspense>
+      </ErrorBoundary>
     );
   }
 
@@ -154,10 +169,21 @@ function AuthenticatedApp() {
   if (me.isError) {
     if (isUnauthorized(me.error)) {
       return (
-        <Routes>
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="*" element={<Navigate to="/login" replace />} />
-        </Routes>
+        /*
+         * 登录页是静态导入，不经过 AppShell 的 Outlet；如果表单在渲染时
+         * 抛错，没有这层边界就会整页白屏。回首页落在 /login，避免未登录
+         * 用户被「回到概览」带到需要鉴权的路径。
+         */
+        <ErrorBoundary
+          homePath="/login"
+          homeLabelKey="errorBoundary.backLogin"
+          fullPage
+        >
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="*" element={<Navigate to="/login" replace />} />
+          </Routes>
+        </ErrorBoundary>
       );
     }
 

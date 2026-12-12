@@ -117,6 +117,28 @@ impl AgentReleaseConfig {
     }
 }
 
+/// 安装专用分发配置：本地目录 + 发布验签公钥。
+///
+/// 与 [`AgentReleaseConfig`] 分开：升级走 GitHub 回源，安装只认
+/// `PIERWAVE_AGENT_DIST` 里**已经签名**的本地产物，绝不回退到明文下载。
+/// 测试可以直接替换本结构，注入临时公钥与目录，避免改动进程级环境变量。
+#[derive(Clone, Debug)]
+pub struct AgentInstallConfig {
+    /// `PIERWAVE_AGENT_DIST`；`None` = 未配置安装分发包。
+    pub dist_dir: Option<PathBuf>,
+    /// Ed25519 公钥（base64）；默认编译期内置，测试可注入临时密钥。
+    pub public_key: String,
+}
+
+impl AgentInstallConfig {
+    pub fn from_env() -> Self {
+        Self {
+            dist_dir: env_nonempty("PIERWAVE_AGENT_DIST").map(PathBuf::from),
+            public_key: pierwave_domain::release::embedded_public_key().to_string(),
+        }
+    }
+}
+
 fn env_nonempty(key: &str) -> Option<String> {
     std::env::var(key)
         .ok()
@@ -1017,6 +1039,8 @@ pub struct AppState {
     pub session_touch: SessionTouch,
     /// Agent 发布产物的缓存/回源配置。
     pub agent_release: AgentReleaseConfig,
+    /// 安装专用本地产物目录 + 验签公钥。
+    pub agent_install: AgentInstallConfig,
     /// 「最新版本」缓存（5 分钟）。
     pub latest_version: LatestVersionCache,
     /// 公开状态页结果缓存（30 秒）。
@@ -1071,6 +1095,7 @@ impl AppState {
             login_watch: LoginWatch::default(),
             session_touch: SessionTouch::default(),
             agent_release: AgentReleaseConfig::from_env(),
+            agent_install: AgentInstallConfig::from_env(),
             latest_version: LatestVersionCache::default(),
             public_status: PublicStatusCache::default(),
             public_rates: PublicRateService::default(),

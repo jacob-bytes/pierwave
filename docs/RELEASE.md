@@ -54,8 +54,26 @@ fix: 一句话说清修了什么
 | 私钥（32 字节，base64） | 两个仓库的 Secret `PIERWAVE_RELEASE_SIGNING_KEY`（同名同值） |
 | 公钥（32 字节，base64） | `crates/common/src/release.rs` 的 `DEV_PUBLIC_KEY_B64` 与 `scripts/install.sh` 的 `RELEASE_PUBKEY` |
 
-两处公钥必须一致，私钥绝不能进仓库。没配 Secret 时主仓发布会跳过签名（安装脚本会 WARN
-并退回校验和），Agent 仓则会直接失败、拒绝发布无签名产物。
+两处公钥必须一致，私钥绝不能进仓库。没配 Secret 时主仓发布会跳过签名（`scripts/install.sh`
+自装主控时会 WARN 并退回校验和，这是主控自装链路），Agent 仓则会直接失败、拒绝发布无签名产物。
+
+**Agent 一键安装只认签名资产。** 安装脚本从 `/api/agent/install/{target}` 下载，主控会读取
+`PIERWAVE_AGENT_DIST` 里的 `SHA256SUMS-<target>` 与 `.sig`，用内置公钥验签、再校验二进制
+sha256，全部通过才返回字节（并带 `X-Checksum-Sha256`）。缺少清单/签名、签名不匹配或哈希
+不一致时返回 502/403，**不会**退回只校验和或明文下载。详见 [DEPLOY.md](DEPLOY.md) 的
+「Agent 一键安装」。安装脚本还要求 `https://`（回环地址除外），非回环 `http://` 会收到
+`400 install.https_required`。
+
+> **English.** The two public-key copies must stay identical. Without the Secret the master
+> release workflow skips signing (`scripts/install.sh` then warns and falls back to
+> checksum-only for the master self-install path), while the agent workflow fails and
+> refuses to publish unsigned artifacts. **Agent one-click install accepts signed assets
+> only**: the master reads `SHA256SUMS-<target>` and `.sig` from `PIERWAVE_AGENT_DIST`,
+> verifies the manifest with the embedded key, then verifies the binary's sha256; only then
+> does `/api/agent/install/{target}` return bytes (with `X-Checksum-Sha256`). Missing
+> manifests/signatures, bad signatures and checksum mismatches are rejected with 502/403 —
+> there is no checksum-only or plaintext fallback. The install script also requires
+> `https://` except on loopback; non-loopback `http://` gets `400 install.https_required`.
 
 **轮换步骤**（怀疑私钥泄露时）：
 
@@ -79,8 +97,9 @@ openssl genpkey -algorithm ed25519 -out priv.pem
 > are reinstalled from a current release. Keep the two public-key copies identical:
 > `DEV_PUBLIC_KEY_B64` in `crates/common/src/release.rs` and `RELEASE_PUBKEY` in
 > `scripts/install.sh`; the private key never enters the repository.
-> Without the Secret the master workflow skips signing (the installer warns and falls back
-> to the checksum), while the agent workflow fails and refuses to publish unsigned artifacts.
+> Without the Secret the master workflow skips signing (the master self-installer warns and
+> falls back to the checksum; the agent install path never does), while the agent workflow
+> fails and refuses to publish unsigned artifacts.
 > To rotate: update the Secret in both repositories, replace both constants, cut a new
 > `common-v*` tag and bump the agent's pinned dependency so the agent picks up the new key,
 > run `make check`, then release **both** repositories — only releasing one side leaves the

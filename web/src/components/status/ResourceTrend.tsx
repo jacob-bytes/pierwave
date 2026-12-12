@@ -24,8 +24,11 @@ import {
   formatMetricAxisTick,
   isDateAxisRange,
   isLegacyPublicMetricsError,
+  isMetricRangeCacheFresh,
+  metricAxisRightEdge,
   nearestMetricIndex,
   PUBLIC_METRIC_RANGES,
+  type MetricAxisRightEdge,
   type PublicMetricRange,
 } from "@/lib/publicStatusMetrics";
 import { formatByteValue } from "@/lib/bytes";
@@ -471,12 +474,15 @@ function ResourcePlot({
   title,
   serverName,
   uid,
+  rightEdge,
 }: {
   panel: ResourcePanelData;
   range: PublicMetricRange;
   title: string;
   serverName: string;
   uid: string;
+  /** x 轴右端：数据末端仍在「现在」附近才写「现在」，否则显示最后桶时间。 */
+  rightEdge: MetricAxisRightEdge;
 }) {
   const { t } = useI18n();
   const base = `pw-resource-${uid}-${panel.key}`;
@@ -804,10 +810,19 @@ function ResourcePlot({
           ))}
           <span
             data-slot="resource-xaxis-label"
-            data-now="true"
+            data-now={rightEdge.kind === "now" ? "true" : undefined}
+            data-edge-time={
+              rightEdge.kind === "time" ? rightEdge.time : undefined
+            }
             className="whitespace-nowrap"
           >
-            {t("publicStatus.detail.now")}
+            {rightEdge.kind === "now"
+              ? t("publicStatus.detail.now")
+              : rightEdge.kind === "time"
+                ? isDateAxisRange(range)
+                  ? formatMonthDayClock(rightEdge.time)
+                  : formatMetricAxisTick(rightEdge.time, range)
+                : "—"}
           </span>
         </div>
         <span className={cn("shrink-0", RIGHT_AXIS_WIDTH)} />
@@ -829,11 +844,13 @@ function ResourcePanel({
   range,
   serverName,
   uid,
+  rightEdge,
 }: {
   panel: ResourcePanelData;
   range: PublicMetricRange;
   serverName: string;
   uid: string;
+  rightEdge: MetricAxisRightEdge;
 }) {
   const { t } = useI18n();
   const title = panelTitle(panel, t);
@@ -910,6 +927,7 @@ function ResourcePanel({
           title={title}
           serverName={serverName}
           uid={uid}
+          rightEdge={rightEdge}
         />
       )}
     </Card>
@@ -920,6 +938,8 @@ interface RangeEntry {
   status: "loading" | "ready" | "error";
   data?: PublicMetrics24h;
   error?: unknown;
+  /** 成功响应的时间；超过 TTL 后切回该范围会重新请求。 */
+  fetchedAt?: number;
 }
 
 /**
@@ -979,7 +999,7 @@ function useResourceRangeMetrics(
           controller.signal,
         );
         if (!mounted.current || sequences.current.get(key) !== sequence) return;
-        setEntry(key, { status: "ready", data });
+        setEntry(key, { status: "ready", data, fetchedAt: Date.now() });
       } catch (error) {
         if (!mounted.current || sequences.current.get(key) !== sequence) return;
         if (controller.signal.aborted) return;
@@ -1005,7 +1025,10 @@ function useResourceRangeMetrics(
   useEffect(() => {
     if (range === DEFAULT_PUBLIC_METRIC_RANGE || legacy) return;
     const entry = entriesRef.current[range];
-    if (entry?.status === "ready" || entry?.status === "loading") return;
+    // loading 中不重复发请求；ready 但超过 TTL 必须重拉，避免切回旧范围
+    // 时无限期展示过期曲线。
+    if (entry?.status === "loading") return;
+    if (isMetricRangeCacheFresh(entry, Date.now())) return;
     void load(range);
   }, [range, legacy, load]);
 
@@ -1044,6 +1067,19 @@ export function ResourceTrendCard({
   const { range, setRange, legacy, status, data, error, retry } =
     useResourceRangeMetrics(serverId, metrics);
   const panels = useMemo(() => (data ? resourcePanels(data) : []), [data]);
+  // 右端「现在」的判定需要当前时间；每 15 秒推进一次，不在 render 里
+  // 直接读 Date.now()，组件保持纯函数。
+  const [nowSeconds, setNowSeconds] = useState(() => Date.now() / 1_000);
+  useEffect(() => {
+    const tick = () => setNowSeconds(Date.now() / 1_000);
+    tick();
+    const id = window.setInterval(tick, 15_000);
+    return () => window.clearInterval(id);
+  }, []);
+  const rightEdge = useMemo(
+    () => metricAxisRightEdge(data?.t ?? [], nowSeconds),
+    [data, nowSeconds],
+  );
 
   return (
     <section
@@ -1055,9 +1091,19 @@ export function ResourceTrendCard({
       {/* 标题左、范围分段控件右：控件本身就是「当前范围」读数，不再另放一行
           「1 天」的只读文案，避免两个控件说同一件事。 */}
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <h2 className="text-xs font-medium tracking-wide text-muted-foreground">
-          {t("publicStatus.detail.resourceTrend")}
-        </h2>
+        <span className="flex min-w-0 items-baseline gap-1.5">
+          <h2 className="text-xs font-medium tracking-wide text-muted-foreground">
+            {t("publicStatus.detail.resourceTrend")}
+          </h2>
+          {/* 时间轴是固定的 UTC+8：只在标题处标一次，避免每个刻度重复。
+              标在 h2 外面，标题本身的文本契约（「资源趋势」）保持不变。 */}
+          <span
+            data-slot="resource-timezone"
+            className="text-[11px] font-normal tracking-normal text-muted-foreground/70"
+          >
+            {t("publicStatus.timezone")}
+          </span>
+        </span>
         {/* 单胶囊分段控件：整组共用一个外框，内部选项无边框；选中项只靠
             浅主色底与主色文字，不再画独立描边胶囊。390 放不下时在胶囊内部
             横向滚动，文档本身不产生横向溢出。 */}
@@ -1130,6 +1176,7 @@ export function ResourceTrendCard({
               range={range}
               serverName={serverName}
               uid={uid}
+              rightEdge={rightEdge}
             />
           ))}
         </div>

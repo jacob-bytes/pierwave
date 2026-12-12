@@ -127,9 +127,14 @@ export function LatencyTrendCard({
       className={cn(CARD_CLASS, "flex flex-col", className)}
     >
       <div className="flex min-w-0 items-baseline justify-between gap-2">
-        <h2 className="text-xs font-medium tracking-wide text-muted-foreground">
-          {t("publicStatus.detail.latencyOver24h")}
-        </h2>
+        <span className="flex min-w-0 items-baseline gap-1.5">
+          <h2 className="text-xs font-medium tracking-wide text-muted-foreground">
+            {t("publicStatus.detail.latencyOver24h")}
+          </h2>
+          <span className="text-[11px] font-normal tracking-normal text-muted-foreground/70">
+            {t("publicStatus.timezone")}
+          </span>
+        </span>
         <span className="tnum shrink-0 text-[11px] text-muted-foreground">
           {t("publicStatus.detail.samples", {
             sampled: data.samples,

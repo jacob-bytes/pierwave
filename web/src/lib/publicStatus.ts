@@ -166,13 +166,22 @@ export interface PublicStatusPhaseInput {
   serverCount?: number | null;
 }
 
+/**
+ * 页面相位。
+ *
+ * `isError` 只有在**首屏没拿到数据**时才算整页错误。已经有成功快照时，
+ * 轮询失败是「这次刷新失败」而不是「页面不可用」：数据继续展示，页面
+ * 额外加一条非阻塞提示条（见 `Status.tsx` 的 StaleBanner）。这条区分
+ * 很关键 —— 旧逻辑一失败就卸载内容，筛选与搜索状态也跟着被清空。
+ */
 export function publicStatusPhase({
   hasData,
   isError,
   notFound,
   serverCount,
 }: PublicStatusPhaseInput): PublicStatusPhase {
-  if (isError) return notFound ? "disabled" : "error";
+  if (notFound) return "disabled";
+  if (isError && !hasData) return "error";
   if (!hasData) return "loading";
   return (serverCount ?? 0) === 0 ? "empty" : "ready";
 }
