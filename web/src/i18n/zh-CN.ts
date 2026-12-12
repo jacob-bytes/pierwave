@@ -355,7 +355,7 @@ const zhCN = {
       latencyCurrent: "当前",
       latencyAria: "{name} 的 24 小时延迟趋势",
       resourceTrend: "资源趋势",
-      resourceRange: "24 小时",
+      resourceRange: "1 天",
       resourceTabsAria: "资源趋势指标",
       resourceTabs: {
         cpu: "CPU",
@@ -395,7 +395,7 @@ const zhCN = {
       resourceRangeAria: "资源趋势时间范围",
       resourceRangeChipAria: "查看 {range} 的资源趋势",
       resourceRangeLegacy:
-        "当前主控只提供 24 小时趋势，升级后可使用其他范围。",
+        "当前主控只提供 1 天趋势，升级后可使用其他范围。",
       resourceLoading: "正在加载趋势…",
       resourceLoadFailed: "加载资源趋势失败，请稍后重试",
       summary: {

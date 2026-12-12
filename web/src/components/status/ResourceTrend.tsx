@@ -56,11 +56,13 @@ import { cn } from "@/lib/utils";
  *
  * 范围：
  *
- * - `1h / 6h / 24h / 7d / 30d`，默认 24 小时；切范围只重拉数据，不整页闪烁；
+ * - `1h / 6h / 24h / 7d / 30d` 五个契约范围，标签显示为 `1 小时 / 6 小时 /
+ *   1 天 / 7 天 / 30 天`（24h 窗口按「1 天」呈现），默认 24 小时；
+ *   切范围只重拉数据，不整页闪烁；
  * - 24 小时直接用详情接口的 `metrics_24h`（首次渲染零额外请求），其它范围
  *   按需请求 `GET /api/v1/public/status/{id}/metrics?range=…`；
  * - 成功响应按 range 缓存，切回已加载范围不重复请求；失败可重试；
- * - 旧后端没有该端点（404）时退回 24 小时并禁用其它 chip，说明升级后才可用；
+ * - 旧后端没有该端点（404）时退回 24 小时并禁用其它选项，说明升级后才可用；
  * - 500 / 断网不是「能力缺失」：保留当前范围与重试按钮。
  *
  * 面板：
@@ -1050,28 +1052,29 @@ export function ResourceTrendCard({
       data-legacy={legacy ? "true" : undefined}
       className={cn("flex min-w-0 flex-col gap-3", className)}
     >
-      {/* 标题左、范围芯片右：芯片本身就是「当前范围」读数，不再另放一行
-          「24 小时」的只读文案，避免两个控件说同一件事。 */}
+      {/* 标题左、范围分段控件右：控件本身就是「当前范围」读数，不再另放一行
+          「1 天」的只读文案，避免两个控件说同一件事。 */}
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <h2 className="text-xs font-medium tracking-wide text-muted-foreground">
           {t("publicStatus.detail.resourceTrend")}
         </h2>
+        {/* 单胶囊分段控件：整组共用一个外框，内部选项无边框；选中项只靠
+            浅主色底与主色文字，不再画独立描边胶囊。390 放不下时在胶囊内部
+            横向滚动，文档本身不产生横向溢出。 */}
         <div
           role="group"
           aria-label={t("publicStatus.detail.resourceRangeAria")}
           data-slot="resource-ranges"
-          className="flex min-w-0 flex-wrap items-center gap-1"
+          className="inline-flex min-w-0 max-w-full flex-nowrap items-center gap-0.5 overflow-x-auto rounded-full border border-border bg-card p-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {PUBLIC_METRIC_RANGES.map((option) => {
             const active = option === range;
             const disabled = legacy && option !== DEFAULT_PUBLIC_METRIC_RANGE;
             const label = t(RANGE_LABEL_KEYS[option]);
             return (
-              <Button
+              <button
                 key={option}
                 type="button"
-                size="xs"
-                variant="outline"
                 aria-pressed={active}
                 aria-label={t("publicStatus.detail.resourceRangeChipAria", {
                   range: label,
@@ -1086,17 +1089,19 @@ export function ResourceTrendCard({
                 data-slot={active ? "resource-range" : "resource-range-chip"}
                 data-active={active ? "true" : undefined}
                 className={cn(
-                  "rounded-full px-2 font-normal",
+                  "inline-flex h-7 shrink-0 items-center justify-center rounded-md border-0 px-2.5 text-xs font-normal whitespace-nowrap transition-colors outline-none",
+                  "focus-visible:ring-2 focus-visible:ring-ring/40",
+                  "disabled:cursor-not-allowed disabled:opacity-50",
                   active
-                    ? "border-primary/40 bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary"
-                    : "text-muted-foreground",
+                    ? "bg-primary/10 text-primary"
+                    : "text-muted-foreground enabled:hover:bg-muted",
                 )}
                 onClick={() => {
                   if (!disabled) setRange(option);
                 }}
               >
                 {label}
-              </Button>
+              </button>
             );
           })}
         </div>

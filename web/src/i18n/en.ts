@@ -362,7 +362,7 @@ const en = {
       latencyCurrent: "Current",
       latencyAria: "{name} 24h latency trend",
       resourceTrend: "Resource trend",
-      resourceRange: "24h",
+      resourceRange: "1d",
       resourceTabsAria: "Resource trend metrics",
       resourceTabs: {
         cpu: "CPU",
@@ -402,7 +402,7 @@ const en = {
       resourceRangeAria: "Resource trend time range",
       resourceRangeChipAria: "Show {range} resource trend",
       resourceRangeLegacy:
-        "This master only provides 24h trends. Upgrade to use other ranges.",
+        "This master only provides 1-day trends. Upgrade to use other ranges.",
       resourceLoading: "Loading trend…",
       resourceLoadFailed: "Could not load the resource trend. Please retry.",
       summary: {

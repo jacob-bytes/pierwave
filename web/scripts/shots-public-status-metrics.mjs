@@ -24,10 +24,13 @@
 //   1 小时缺口让每条线断成两段；当前桶缺口时头部回退到最后有效采样并标时间；
 // - 连接 / 进程开关关闭（数组缺失）时只渲染 4 张面板；
 // - 空数组 / 全 null 面板空态、不画假线；metrics_24h 为 null 时整块不渲染；
-// - 时间范围：1h / 6h / 24h / 7d / 30d 五个 chip，默认 24h；切换只请求
-//   `metrics?range=…`，点数分别为 60 / 72 / 288 / 168 / 120；24h 用详情
-//   `metrics_24h`（零额外请求），切回已加载范围命中缓存不再请求；失败可在
-//   卡片内重试；旧后端 404 时退回 24h、其它 chip 禁用并说明；
+// - 时间范围：单胶囊分段控件里的五个选项（1 小时 / 6 小时 / 1 天 / 7 天 /
+//   30 天，英文 1h / 6h / 1d / 7d / 30d），默认 24h；整组共用一个圆角外框，
+//   选项无逐项边框，选中只有浅主色底；1440 / 390 × 亮 / 暗 × 五个选中态
+//   各有控件特写与完整卡片截图；切换只请求 `metrics?range=…`，点数分别为
+//   60 / 72 / 288 / 168 / 120；24h 用详情 `metrics_24h`（零额外请求），切回
+//   已加载范围命中缓存不再请求；失败可在卡片内重试；旧后端 404 时退回 24h、
+//   其它选项禁用（opacity + title）并说明；
 // - tooltip：CPU / 网络 / 连接三张面板各自独立，垂直虚线准线吸附最近桶、
 //   实心圆、`MM/DD HH:mm` 时间、每序列色块 / 名称 / 读数、缺失值写 —；
 //   浮层 portal 到 body，跟随指针并在视口边缘避让，不会被卡片裁切；
@@ -1323,6 +1326,13 @@ async function measureDetail(page) {
         height: num(box.height),
       };
     };
+    const alphaOf = (color) => {
+      const slash = color.match(/\/\s*([0-9.e+-]+)\s*\)$/);
+      if (slash) return Number(slash[1]);
+      const rgba = color.match(/^rgba\([^)]*,\s*([0-9.]+)\)$/);
+      if (rgba) return Number(rgba[1]);
+      return color === "transparent" ? 0 : 1;
+    };
     const card = document.querySelector('[data-slot="detail-resource-trend"]');
     const panels = [
       ...(card?.querySelectorAll('[data-slot="resource-panel"]') ?? []),
@@ -1475,6 +1485,13 @@ async function measureDetail(page) {
       };
     });
 
+    // 范围分段控件：一个胶囊容器 + 五个无边框选项。
+    const rangeGroup =
+      card?.querySelector('[data-slot="resource-ranges"]') ?? null;
+    const groupStyle = rangeGroup ? getComputedStyle(rangeGroup) : null;
+    const groupRect = rect(rangeGroup);
+    const parentRect = rect(rangeGroup?.parentElement ?? null);
+
     return {
       present: card !== null,
       title: card?.querySelector("h2")?.textContent?.trim() ?? null,
@@ -1484,19 +1501,65 @@ async function measureDetail(page) {
         null,
       activeRange: card?.getAttribute("data-range") ?? null,
       legacy: card?.getAttribute("data-legacy") === "true",
+      rangeControl:
+        rangeGroup && groupStyle && groupRect
+          ? {
+              count: document.querySelectorAll(
+                '[data-slot="resource-ranges"]',
+              ).length,
+              childCount: rangeGroup.children.length,
+              rect: groupRect,
+              parentRect,
+              display: groupStyle.display,
+              flexWrap: groupStyle.flexWrap,
+              alignItems: groupStyle.alignItems,
+              gap: groupStyle.columnGap,
+              borderRadius: groupStyle.borderTopLeftRadius,
+              borderWidth: groupStyle.borderTopWidth,
+              borderStyle: groupStyle.borderTopStyle,
+              padding: {
+                top: groupStyle.paddingTop,
+                right: groupStyle.paddingRight,
+                bottom: groupStyle.paddingBottom,
+                left: groupStyle.paddingLeft,
+              },
+              overflowX: groupStyle.overflowX,
+              scrollWidth: rangeGroup.scrollWidth,
+              clientWidth: rangeGroup.clientWidth,
+            }
+          : null,
       chips: [
         ...(card?.querySelectorAll(
           '[data-slot="resource-ranges"] [data-range]',
         ) ?? []),
-      ].map((chip) => ({
-        range: chip.getAttribute("data-range"),
-        active: chip.getAttribute("data-active") === "true",
-        pressed: chip.getAttribute("aria-pressed"),
-        disabled:
-          chip.hasAttribute("disabled") ||
-          chip.getAttribute("aria-disabled") === "true",
-        text: chip.textContent?.trim() ?? "",
-      })),
+      ].map((chip) => {
+        const style = getComputedStyle(chip);
+        return {
+          range: chip.getAttribute("data-range"),
+          active: chip.getAttribute("data-active") === "true",
+          pressed: chip.getAttribute("aria-pressed"),
+          disabled:
+            chip.hasAttribute("disabled") ||
+            chip.getAttribute("aria-disabled") === "true",
+          title: chip.getAttribute("title"),
+          text: chip.textContent?.trim() ?? "",
+          rect: rect(chip),
+          borderWidth: style.borderTopWidth,
+          borderStyle: style.borderTopStyle,
+          outlineStyle: style.outlineStyle,
+          outlineWidth: style.outlineWidth,
+          borderRadius: style.borderTopLeftRadius,
+          fontSize: style.fontSize,
+          fontWeight: style.fontWeight,
+          paddingLeft: style.paddingLeft,
+          paddingRight: style.paddingRight,
+          backgroundColor: style.backgroundColor,
+          backgroundAlpha: alphaOf(style.backgroundColor),
+          color: style.color,
+          opacity: style.opacity,
+          cursor: style.cursor,
+        };
+      }),
       legacyNote:
         card
           ?.querySelector('[data-slot="resource-range-legacy"]')
@@ -1521,6 +1584,155 @@ async function measureDetail(page) {
       },
     };
   });
+}
+
+/**
+ * 范围分段控件的视觉 / 几何断言：单胶囊、无逐项边框、选中无 outline、
+ * 390 不撑破父容器。`disabled` 模式额外检查禁用透明度与 title。
+ */
+function assertRangeSegmented(
+  label,
+  data,
+  { width, expectDisabled = false } = {},
+) {
+  const control = data.rangeControl;
+  const chips = data.chips;
+  check(
+    `${label}: 只有一个胶囊容器，内部五个选项`,
+    control !== null &&
+      control.count === 1 &&
+      control.childCount === 5 &&
+      chips.length === 5,
+    JSON.stringify({
+      count: control?.count,
+      children: control?.childCount,
+      chips: chips.map((chip) => chip.range),
+    }),
+  );
+  check(
+    `${label}: 单胶囊外框：inline-flex / nowrap / 1px 边框 / 2px 内边距`,
+    control !== null &&
+      (control.display === "inline-flex" || control.display === "flex") &&
+      control.flexWrap === "nowrap" &&
+      control.borderWidth === "1px" &&
+      control.borderStyle === "solid" &&
+      parseFloat(control.borderRadius) >= 100 &&
+      control.padding.top === "2px" &&
+      control.padding.right === "2px" &&
+      control.padding.bottom === "2px" &&
+      control.padding.left === "2px",
+    JSON.stringify(control),
+  );
+  check(
+    `${label}: 每个选项 28px 高 / 10px 内边距 / 12px 字 / 6px 圆角`,
+    chips.every(
+      (chip) =>
+        chip.rect !== null &&
+        approx(chip.rect.height, 28, 0.5) &&
+        chip.paddingLeft === "10px" &&
+        chip.paddingRight === "10px" &&
+        chip.fontSize === "12px" &&
+        chip.borderRadius !== "0px" &&
+        parseFloat(chip.borderRadius) >= 4 &&
+        parseFloat(chip.borderRadius) <= 12,
+    ),
+    JSON.stringify(
+      chips.map((chip) => ({
+        range: chip.range,
+        height: chip.rect?.height,
+        padding: [chip.paddingLeft, chip.paddingRight],
+        font: chip.fontSize,
+        radius: chip.borderRadius,
+      })),
+    ),
+  );
+  check(
+    `${label}: 选项没有逐项边框、没有 outline`,
+    chips.every(
+      (chip) =>
+        chip.borderWidth === "0px" && chip.outlineStyle === "none",
+    ),
+    JSON.stringify(
+      chips.map((chip) => ({
+        range: chip.range,
+        border: chip.borderWidth,
+        outline: [chip.outlineStyle, chip.outlineWidth],
+      })),
+    ),
+  );
+  check(
+    `${label}: 选中项只有浅色底，不是独立描边胶囊`,
+    chips.length === 5 &&
+      chips.filter((chip) => chip.active).length === 1 &&
+      chips
+        .filter((chip) => chip.active)
+        .every(
+          (chip) =>
+            chip.pressed === "true" &&
+            chip.backgroundAlpha > 0.05 &&
+            chip.backgroundAlpha < 0.2 &&
+            chip.borderWidth === "0px" &&
+            chip.outlineStyle === "none",
+        ) &&
+      chips
+        .filter((chip) => !chip.active)
+        .every(
+          (chip) =>
+            chip.pressed === "false" &&
+            chip.backgroundAlpha <= 0.02,
+        ),
+    JSON.stringify(
+      chips.map((chip) => ({
+        range: chip.range,
+        active: chip.active,
+        pressed: chip.pressed,
+        bg: chip.backgroundColor,
+        alpha: chip.backgroundAlpha,
+        border: chip.borderWidth,
+      })),
+    ),
+  );
+  check(
+    `${label}: 控件不超出父容器、文档无横向溢出`,
+    control !== null &&
+      control.parentRect !== null &&
+      control.rect !== null &&
+      control.rect.left >= control.parentRect.left - 0.5 &&
+      control.rect.right <= control.parentRect.right + 0.5 &&
+      control.rect.width <= control.parentRect.width + 0.5 &&
+      control.scrollWidth <= control.clientWidth + 1 &&
+      overflowOk(data.layout, width),
+    JSON.stringify({
+      control: control?.rect,
+      parent: control?.parentRect,
+      scroll: [control?.scrollWidth, control?.clientWidth],
+      layout: data.layout,
+    }),
+  );
+
+  if (expectDisabled) {
+    check(
+      `${label}: 旧后端禁用非当前范围，title 说明且不可点`,
+      chips.filter((chip) => chip.range !== "24h").every(
+        (chip) =>
+          chip.disabled === true &&
+          chip.rect !== null &&
+          Number(chip.opacity) <= 0.55 &&
+          chip.cursor === "not-allowed" &&
+          chip.title === zh.publicStatus.detail.resourceRangeLegacy,
+      ) &&
+        chips.find((chip) => chip.range === "24h")?.disabled === false,
+      JSON.stringify(
+        chips.map((chip) => ({
+          range: chip.range,
+          disabled: chip.disabled,
+          opacity: chip.opacity,
+          cursor: chip.cursor,
+          title: chip.title,
+        })),
+      ),
+    );
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -2274,6 +2486,14 @@ for (const view of PANEL_VIEWS) {
     const data = await measureDetail(page);
     report.metrics[label] = data;
     check(
+      `${label}: 英文范围标签 1h / 6h / 1d / 7d / 30d`,
+      data.range === en.publicStatus.detail.resourceRange &&
+        data.range === "1d" &&
+        JSON.stringify(data.chips.map((chip) => chip.text)) ===
+          JSON.stringify(["1h", "6h", "1d", "7d", "30d"]),
+      JSON.stringify({ range: data.range, chips: data.chips.map((chip) => chip.text) }),
+    );
+    check(
       `${label}: 英文面板标题与图例`,
       data.panels[0].title === en.publicStatus.detail.resourcePanelCpuLoad &&
         data.panels[3].title === en.publicStatus.detail.resourcePanelNetwork &&
@@ -2318,7 +2538,7 @@ for (const view of PANEL_VIEWS) {
     report.metrics[`${label}-initial-1440-light`] = initial;
 
     check(
-      `${label}: 默认 24 小时，5 个 chip 顺序正确`,
+      `${label}: 默认 24 小时，5 个选项顺序正确`,
       initial.activeRange === "24h" &&
         initial.range === RANGE_LABELS["24h"] &&
         JSON.stringify(initial.chips.map((chip) => chip.range)) ===
@@ -2328,12 +2548,18 @@ for (const view of PANEL_VIEWS) {
       JSON.stringify({ active: initial.activeRange, chips: initial.chips }),
     );
     check(
+      `${label}: 标签 1 小时 / 6 小时 / 1 天 / 7 天 / 30 天`,
+      RANGE_LABELS["24h"] === "1 天" &&
+        JSON.stringify(initial.chips.map((chip) => chip.text)) ===
+          JSON.stringify(RANGE_ORDER.map((range) => RANGE_LABELS[range])),
+      JSON.stringify(initial.chips.map((chip) => chip.text)),
+    );
+    assertRangeSegmented(`${label}-initial`, initial, { width: 1440 });
+    check(
       `${label}: 24 小时首屏零 metrics 请求（用详情 metrics_24h）`,
       rangeRequests.length === 0 && initial.panels.every((panel) => panel.total === 288),
       JSON.stringify({ requests: rangeRequests, totals: initial.panels.map((panel) => panel.total) }),
     );
-    await shotSection(card, `${label}-24h-card`);
-
     for (const range of ["6h", "1h", "7d", "30d"]) {
       await selectRange(page, range);
       await card.scrollIntoViewIfNeeded();
@@ -2342,7 +2568,7 @@ for (const view of PANEL_VIEWS) {
       const count = rangeCount(range);
 
       check(
-        `${label}-${range}: 当前范围 chip / 标题右侧读数`,
+        `${label}-${range}: 当前范围选项 / 标题右侧读数`,
         data.activeRange === range &&
           data.range === RANGE_LABELS[range] &&
           data.chips.find((chip) => chip.active)?.range === range,
@@ -2386,8 +2612,6 @@ for (const view of PANEL_VIEWS) {
         consoleErrors.length === 0,
         consoleErrors.join(" | "),
       );
-      await shotSection(card, `${label}-${range}-card`);
-      await shot(page, `${label}-${range}-page`);
 
       if (range === "7d" || range === "30d") {
         check(
@@ -2419,6 +2643,72 @@ for (const view of PANEL_VIEWS) {
       `${label}: 切回 24 小时不发 metrics 请求`,
       !rangeRequests.includes("24h") && (await measureDetail(page)).activeRange === "24h",
       JSON.stringify(rangeRequests),
+    );
+  } finally {
+    await context.close();
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 范围分段控件：1440 / 390 × 亮 / 暗 × 每个范围选中                   */
+/* ------------------------------------------------------------------ */
+
+for (const view of PANEL_VIEWS) {
+  const { context, page, consoleErrors, rangeRequests } = await openDetail({
+    scenario: "data",
+    ...view,
+  });
+  try {
+    const card = page.locator('[data-slot="detail-resource-trend"]');
+    await card.scrollIntoViewIfNeeded();
+    // 默认 24h 先拍，再依次点击其余四个范围；每个范围各一张控件特写和
+    // 一张完整卡片，亮暗 / 1440 / 390 全覆盖。
+    for (const range of ["24h", "1h", "6h", "7d", "30d"]) {
+      if (range !== "24h") {
+        await selectRange(page, range);
+      }
+      await page.mouse.move(0, 0);
+      await page.waitForTimeout(250);
+      const data = await measureDetail(page);
+      report.metrics[`range-segmented-${view.label}-${range}`] = {
+        activeRange: data.activeRange,
+        range: data.range,
+        rangeControl: data.rangeControl,
+        chips: data.chips,
+        layout: data.layout,
+      };
+      check(
+        `${view.label}-${range}: 点击后 range 与请求参数正确`,
+        data.activeRange === range &&
+          data.range === RANGE_LABELS[range] &&
+          data.chips.filter((chip) => chip.active).length === 1 &&
+          data.chips.find((chip) => chip.active)?.range === range &&
+          (range === "24h"
+            ? rangeRequests.length === 0
+            : rangeRequests.filter((item) => item === range).length === 1) &&
+          (range === "24h" || rangeRequests.at(-1) === range),
+        JSON.stringify({
+          active: data.activeRange,
+          range: data.range,
+          requests: rangeRequests,
+        }),
+      );
+      assertRangeSegmented(`${view.label}-${range}`, data, {
+        width: view.width,
+      });
+      await shotElement(
+        page.locator('[data-slot="resource-ranges"]'),
+        `range-control-${view.label}-${range}`,
+      );
+      await shotSection(card, `range-card-${view.label}-${range}`);
+      if (range === "24h") {
+        await shot(page, `range-page-${view.label}-24h`);
+      }
+    }
+    check(
+      `${view.label}-ranges: 无控制台 / 页面异常`,
+      consoleErrors.length === 0,
+      consoleErrors.join(" | "),
     );
   } finally {
     await context.close();
@@ -2632,12 +2922,11 @@ for (const view of PANEL_VIEWS) {
 /* 旧后端：metrics 端点 404 → 退回 24 小时、其它范围禁用并说明           */
 /* ------------------------------------------------------------------ */
 
-{
+for (const view of PANEL_VIEWS) {
+  const label = `range-legacy-${view.label}`;
   const { context, page, consoleErrors, rangeRequests } = await openDetail({
     scenario: "data",
-    width: 1440,
-    height: 1000,
-    theme: "light",
+    ...view,
     legacyMetrics: true,
   });
   try {
@@ -2645,7 +2934,7 @@ for (const view of PANEL_VIEWS) {
     await card.scrollIntoViewIfNeeded();
     const before = await measureDetail(page);
     check(
-      "legacy: 初始 24 小时可用、chip 全部可点",
+      `${label}: 初始 24 小时可用、选项全部可点`,
       before.activeRange === "24h" &&
         before.legacy === false &&
         before.chips.length === 5 &&
@@ -2658,11 +2947,20 @@ for (const view of PANEL_VIEWS) {
       state: "visible",
       timeout: 15_000,
     });
-    await page.waitForTimeout(120);
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(250);
     const data = await measureDetail(page);
-    report.metrics["legacy-24h-1440-light"] = data;
+    report.metrics[label] = {
+      activeRange: data.activeRange,
+      range: data.range,
+      legacy: data.legacy,
+      legacyNote: data.legacyNote,
+      rangeControl: data.rangeControl,
+      chips: data.chips,
+      layout: data.layout,
+    };
     check(
-      "legacy: 404 后退回 24 小时、只有 24 小时可用",
+      `${label}: 404 后退回 24 小时、只有 24 小时可用`,
       data.activeRange === "24h" &&
         data.legacy === true &&
         data.chips.find((chip) => chip.range === "24h")?.disabled === false &&
@@ -2672,12 +2970,12 @@ for (const view of PANEL_VIEWS) {
       JSON.stringify({ active: data.activeRange, legacy: data.legacy, chips: data.chips }),
     );
     check(
-      "legacy: 说明升级后可用其它范围",
+      `${label}: 说明升级后可用其它范围`,
       data.legacyNote === zh.publicStatus.detail.resourceRangeLegacy,
       data.legacyNote,
     );
     check(
-      "legacy: 24 小时数据仍来自 metrics_24h，5 张面板不消失",
+      `${label}: 24 小时数据仍来自 metrics_24h，5 张面板不消失`,
       data.panels.length === 5 &&
         data.panels.every((panel) => panel.total === 288) &&
         data.error === null &&
@@ -2689,10 +2987,14 @@ for (const view of PANEL_VIEWS) {
       }),
     );
     check(
-      "legacy: 只尝试过一次不可用的 6 小时请求",
+      `${label}: 只尝试过一次不可用的 6 小时请求`,
       JSON.stringify(rangeRequests) === JSON.stringify(["6h"]),
       JSON.stringify(rangeRequests),
     );
+    assertRangeSegmented(label, data, {
+      width: view.width,
+      expectDisabled: true,
+    });
     // 这次 404 是刻意模拟的旧后端：浏览器会把失败的 fetch 记成一条
     // resource load error，除它之外不允许有任何异常。
     const legacyErrors = consoleErrors.filter(
@@ -2702,12 +3004,15 @@ for (const view of PANEL_VIEWS) {
         ),
     );
     check(
-      "legacy: 除预期 404 外无控制台 / 页面异常",
+      `${label}: 除预期 404 外无控制台 / 页面异常`,
       legacyErrors.length === 0,
       legacyErrors.join(" | "),
     );
-    await shotSection(card, "legacy-24h-card");
-    await shot(page, "legacy-24h-page");
+    await shotElement(
+      page.locator('[data-slot="resource-ranges"]'),
+      `${label}-control`,
+    );
+    await shotSection(card, `${label}-card`);
   } finally {
     await context.close();
   }
@@ -2737,7 +3042,7 @@ for (const view of PANEL_VIEWS) {
     const failed = await measureDetail(page);
     report.metrics["range-error-6h-1440-light"] = failed;
     check(
-      "error: 500 保留 6 小时与 chip，不整页切换",
+      "error: 500 保留 6 小时与选项，不整页切换",
       failed.activeRange === "6h" &&
         failed.error !== null &&
         failed.loading === false &&
