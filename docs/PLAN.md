@@ -1097,7 +1097,7 @@ CREATE TABLE chain_hops (          -- 按 seq 升序；seq=0 是入口
 | `telegram_bot_token` | 空 | 不回显：`GET /settings` 只返回 `telegram_bot_has_token`；PATCH 留空 = 保持不变 |
 | `telegram_chat_id` | 空 | 群或个人 id |
 | `webhook_url` | 空 | POST JSON；不回显：`GET /settings` 只返回 `webhook_has_url`，PATCH 留空 = 保持不变、`null` = 清空；投递失败的错误只保留 scheme+host |
-| `alert_events` | `server_offline,user_exhausted,chain_degraded,backup_failed,update_available,login_failed,login_new_ip` | 逗号分隔；`update_available` = 发现新版本；`login_failed` / `login_new_ip` = 登录异常（见 `docs/SESSIONS.md`） |
+| `alert_events` | `server_offline,user_exhausted,chain_degraded,upgrade_failed,backup_failed,update_available,login_failed,login_new_ip,subscription_new_client,server_cpu_sustained,server_conn_spike` | 逗号分隔；`update_available` = 发现新版本；`upgrade_failed` = Agent 升级失败（迁移 0086 默认开启）；`login_failed` / `login_new_ip` = 登录异常（见 `docs/SESSIONS.md`） |
 | `alert_cooldown_secs` | `600` | 同类告警去抖 |
 
 English: `webhook_url` is never echoed by `GET /settings` (only
@@ -1299,6 +1299,29 @@ URLs, passwords or full IPs.
 - `listen_transport` / `remote_transport`：**跳与跳之间**可用 ws/tls 加密
   （Kaminari 选项），解决"中转链路裸奔"的问题；
 - `through` / `interface`：指定出口网卡或源地址，多线服务器按线路出流量。
+
+#### realm 的选路映射 / Strategy mapping
+
+realm 2.9 的 `realm_lb` 只有 `roundrobin` / `iphash` 两种算法（没有 failover /
+least-conn）。Agent 按每跳 `strategy` 与成员 `weight` 生成 `balance`：
+
+| 期望态 `strategy` | 生成的 `balance` | 说明 |
+|---|---|---|
+| `round_robin` | `roundrobin: w1, w2, ...` | realm 的轮询本身按权重分块 |
+| `weighted` | `roundrobin: w1, w2, ...` | 复用带权轮询 |
+| `ip_hashed` | `iphash: w1, w2, ...` | 按来源 IP 粘性分发，权重生效 |
+| `failover` / `lowest_latency` / `least_conn` | `roundrobin: w1, w2, ...` + 配置注释 | realm 无对应算法，**显式回退**并在 `realm.toml` 注释里写明原策略 |
+
+权重缺省 1（协议默认），0 抬到 1、超过 255 夹到 255（realm 用 `u8` 解析）。
+单目标不写 `balance`。
+
+realm 2.9's `realm_lb` only implements `roundrobin` / `iphash` (no failover or
+least-conn). The agent derives `balance` from each hop's `strategy` and member
+`weight`: `round_robin` and `weighted` → `roundrobin`, `ip_hashed` → `iphash`,
+and `failover` / `lowest_latency` / `least_conn` **fall back explicitly** to
+`roundrobin` with a comment naming the original strategy. Weights default to 1
+(protocol default), are raised to 1 when 0 and clamped to 255 (realm parses
+weights as `u8`). A single target emits no `balance`.
 
 ### 分阶段
 

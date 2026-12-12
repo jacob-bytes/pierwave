@@ -1302,8 +1302,10 @@ immediately.
 **为什么健康检查不限流**：`/api/v1/health` 是监控探针，通常按秒级轮询；
 把它和公开页塞进同一个桶，会让「面板被刷」直接变成「监控误报」。它只做一次
 内存检查、不打库聚合，保护它的收益远小于误伤成本。**故 `health` 不参与公开
-读取限流**。订阅入口 `/api/v1/sub/{short_code}` 也不在本限流范围内（它有自己的
-短码语义，本轮未改）。公开 WS 的 Upgrade 计入公开读取额度（每次升级 1 次，
+读取限流**。订阅入口 `/api/v1/sub/{short_code}` 也不在本限流范围内——它有自己的
+独立 IP 桶（`subscribe.rate_limited`，默认同样每分钟 60 次）用于挡短码枚举，
+两份额度互不消耗，见 [SUBSCRIBE.md](SUBSCRIBE.md#40-短码与限流--short-code-and-rate-limiting)。
+公开 WS 的 Upgrade 计入公开读取额度（每次升级 1 次，
 之后长连接不再计数），但它的连接上限 / 空闲超时 / 写超时是另一套独立的保护，
 见上文「实时速率 WebSocket」。
 
@@ -1348,6 +1350,12 @@ Upgrade counts once here, while its concurrency caps, idle timeout and write
 timeout are the separate protections described under "Real-time rate
 WebSocket" above. There is
 no lockout state here — only "0 requests left in this minute".
+
+The subscription endpoint `/api/v1/sub/{short_code}` is **not** part of this
+bucket either: it has its own independent per-IP limiter
+(`subscribe.rate_limited`, 60 per minute by default) to slow down short-code
+enumeration. The two budgets never consume each other; see
+[SUBSCRIBE.md](SUBSCRIBE.md#40-短码与限流--short-code-and-rate-limiting).
 
 Forged `X-Forwarded-For` first hops do not bypass the limit (only the rightmost
 real address is trusted; see the XFF section of [DEPLOY.md](DEPLOY.md));

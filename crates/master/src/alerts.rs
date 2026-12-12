@@ -1128,6 +1128,17 @@ mod tests {
         assert_eq!(parse_alert_events(&all).unwrap(), AlertKind::ALL.to_vec());
     }
 
+    /// 新装实例的默认串必须覆盖全部事件（含 `upgrade_failed`），且顺序与白名单
+    /// 完全一致；否则「默认开启」与设置页回显会对不上。
+    #[test]
+    fn default_alert_events_enable_every_known_event() {
+        let default = settings::DEFAULT_ALERT_EVENTS;
+        assert_eq!(default, format_alert_events(&AlertKind::ALL));
+        let parsed = parse_alert_events(default).expect("默认串必须是合法的告警事件列表");
+        assert!(parsed.contains(&AlertKind::UpgradeFailed), "{default}");
+        assert_eq!(parsed.len(), AlertKind::ALL.len(), "{default}");
+    }
+
     /// 两个异常检测事件：名字、默认开关与「排最后」的顺序。
     #[test]
     fn anomaly_alert_events_are_recognised_and_enabled_by_default() {

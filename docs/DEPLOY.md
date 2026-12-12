@@ -68,6 +68,7 @@ PIERWAVE_ADMIN_PASSWORD='换成强密码' ./pierwave-master
 | `PIERWAVE_CHAIN_DEGRADED_STREAK` | `3` | 连续多少次心跳低于阈值才告警（1–100）/ Consecutive low-availability checks before alerting (1–100) |
 | `PIERWAVE_HEARTBEAT_TIMEOUT_SECS` | `90` | 心跳超时判定阈值（秒，正整数）：超过该时长没有心跳就把服务器标为离线并发 `server_offline` 告警 / Heartbeat timeout in seconds (positive integer); a server with no heartbeat for longer is marked offline and a `server_offline` alert is sent |
 | `PIERWAVE_PUBLIC_RATE_LIMIT_PER_MIN` | `60` | 公开状态页每 IP 每分钟读取上限（正整数；空串 / `0` / 负数 / 非数字等非法值回落 60 并打一条 warn）/ Per-IP reads per minute for the public status page (positive integer; invalid values such as empty, `0`, negative or non-numeric fall back to 60 with a warning) |
+| `PIERWAVE_SUB_RATE_LIMIT_PER_MIN` | `60` | 订阅入口 `GET /api/v1/sub/{short_code}` 每 IP 每分钟读取上限，用于挡短码枚举；与公开状态页独立计数（正整数，非法值回落 60）/ Per-IP reads per minute for the subscription endpoint, used to slow down short-code enumeration; independent from the public-status bucket (positive integer, invalid values fall back to 60) |
 
 登录限流的阈值、锁定时长、会话有效期、面板名称都在「设置」页里改（存 `settings` 表），不用重启。
 
@@ -126,7 +127,11 @@ disconnected and their permit released. See
 `/api/v1/health` is deliberately **not** limited, because it is the monitoring
 probe and folding it into the same bucket would turn load on the public page
 into false alarms; the authenticated `/api/v1/public-status/*` admin endpoints
-are outside this bucket too. This limiter is fully separate from the
+are outside this bucket too. The subscription endpoint
+`GET /api/v1/sub/{short_code}` has a **separate** per-IP bucket (60 requests per
+minute by default, `PIERWAVE_SUB_RATE_LIMIT_PER_MIN`, `429` +
+`subscribe.rate_limited`) that slows down short-code enumeration without
+consuming the public-status budget. This limiter is fully separate from the
 login / Bearer auth-failure limiter in both directions. The reverse proxy must
 forward the real client address following the XFF rules above (`$remote_addr`
 overwrite is safest), otherwise every request lands in one bucket or forged

@@ -146,6 +146,7 @@ trimmed user-supplied host, never a resolved address.
 | `rule_template.default_undeletable` | 默认规则模板不能删除，请先把其它模板设为默认 | — |
 | `subscribe.not_found` | 订阅不存在 | — |
 | `subscribe.format_unsupported` | 不支持的订阅格式：{target} | target |
+| `subscribe.rate_limited` | 订阅请求过于频繁，请稍后再试 | Too many subscription requests, please retry later | retry_after_secs（同时写 `Retry-After` 头 / also sent as `Retry-After`） |
 | `outbound.not_found` | 出站不存在 | — |
 | `outbound.tag_conflict` | 该服务器下已存在相同的出站 tag | — |
 | `outbound.in_use` | 该出站被 {references} 条路由规则引用，无法修改 | references |
@@ -333,6 +334,19 @@ Clients must branch on the app code, not parse the bilingual message. See
 （`PIERWAVE_PUBLIC_RATE_LIMIT_PER_MIN` 可调），共用同一个桶。WS 只在 Upgrade
 时计 1 次，长连接本身不按秒计数。阈值、`Retry-After` 语义与单飞重建见
 [PUBLIC-STATUS.md](./PUBLIC-STATUS.md#限流与单飞--rate-limiting-and-single-flight)。
+
+`GET /api/v1/sub/{short_code}` 使用**独立的** IP 桶挡短码枚举：默认同样每分钟
+60 次（`PIERWAVE_SUB_RATE_LIMIT_PER_MIN` 可调），超限 429
+`subscribe.rate_limited`；被限流的请求不查短码、不写拉取记录、不回显短码。
+两份额度互不消耗，见
+[SUBSCRIBE.md](./SUBSCRIBE.md#40-短码与限流--short-code-and-rate-limiting)。
+
+`GET /api/v1/sub/{short_code}` uses its **own** per-IP bucket for short-code
+enumeration (60 per minute by default; `PIERWAVE_SUB_RATE_LIMIT_PER_MIN`).
+Exceeding it returns 429 `subscribe.rate_limited`; a limited request never looks
+up the code, writes no fetch row and never echoes the code. The public-status
+budget is independent — see
+[SUBSCRIBE.md](./SUBSCRIBE.md#40-短码与限流--short-code-and-rate-limiting).
 
 | code | 中文 | English | params |
 |---|---|---|---|
@@ -1167,6 +1181,7 @@ is ignored. Port-pool exhaustion reuses the chain allocation codes:
 | `me.forward_quota_exceeded` | 转发规则数量已达套餐上限（{used}/{limit}）；limit = 0 表示当前套餐未开通 | Forward quota reached ({used}/{limit}); limit = 0 means the current package does not allow forwarding | limit, used |
 | `me.forward_server_not_allowed` | 当前套餐不允许在服务器「{server_name}」上创建转发 | The current package does not allow forwarding on server "{server_name}" | server_id, server_name |
 | `me.forward_not_found` | 转发规则不存在（不存在或不属于当前用户） | Forward not found (missing or not owned by the current user) | — |
+| `me.forward_count_traffic_required` | 成员自助转发必须计入套餐流量，不能关闭计费 | Member-created forwards must keep traffic metering enabled | — |
 | `package.forward_limit_invalid` | 自助转发条数不能为负数（0 表示不允许） | Forward limit must not be negative (0 means not allowed) | min |
 | `package.forward_servers_required` | 自助转发条数为 {forward_limit} 时必须至少授权一台服务器 | A positive forward limit ({forward_limit}) requires at least one authorized server | forward_limit, min_servers |
 | `package.forward_server_invalid` | 服务器 id 不能为空 | Server id must not be empty | — |
@@ -1189,10 +1204,14 @@ is ignored. Port-pool exhaustion reuses the chain allocation codes:
   The frontend uses it to render the picker and explain the empty state.
 - `GET /api/v1/me/forwards` → `{ items: [...], quota: { limit, used } }`；
   每项在转发字段之外带 `server_name`、`server_address`、`entry_address`（`地址:端口`）。
-- `POST /api/v1/me/forwards`，body `{ server_id, target_host, target_port, protocol? }`：
+- `POST /api/v1/me/forwards`，body `{ server_id, target_host, target_port, protocol?, count_traffic? }`：
   `protocol` 缺省 `tcp`，允许 `tcp` / `both`；`udp` 仍受 Agent 能力门禁
-  （`forward.protocol_requires_agent_upgrade`）。返回 `{ forward, quota }`。
-- `PATCH /api/v1/me/forwards/{id}`，body `{ enabled }`（只允许改启用状态）。
+  （`forward.protocol_requires_agent_upgrade`）。`count_traffic` 只允许省略或
+  `true`，显式 `false` 返回 400 `me.forward_count_traffic_required`。返回
+  `{ forward, quota }`。
+- `PATCH /api/v1/me/forwards/{id}`，body `{ enabled?, count_traffic? }`；
+  `count_traffic` 只允许 `true`，`false` 返回 400 `me.forward_count_traffic_required`
+  （管理员可在 `PATCH /api/v1/forwards/{id}` 关闭计费）。
 - `DELETE /api/v1/me/forwards/{id}` → `{ ok: true }`。
 - 越权修改/删除别人的规则返回 **404 `me.forward_not_found`**，不返回 403：
   避免用错误码枚举他人规则 id。

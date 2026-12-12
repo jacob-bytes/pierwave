@@ -872,6 +872,27 @@ pub struct CreateUserForward {
     /// 引擎固定 native，名称由目标自动生成。
     #[serde(default)]
     pub protocol: Option<String>,
+    /// 计费开关；成员自助创建只允许缺省 / `true`。
+    ///
+    /// 字段本身接受 `false` 是为了给出明确的 400（而不是被 serde 静默忽略后
+    /// 仍然计费）。管理员创建走 `/api/v1/servers/{id}/forwards`，不受此限制。
+    #[serde(default)]
+    pub count_traffic: Option<bool>,
+}
+
+/// 成员自助路径的计费门禁：不允许关闭计费。
+///
+/// 成员转发的流量计入创建者套餐是产品规则；`count_traffic = false` 会让
+/// 成员用「不计费」的规则绕过套餐额度。管理员仍可通过管理端接口关闭。
+fn ensure_member_billing_enabled(count_traffic: Option<bool>) -> AppResult<()> {
+    if count_traffic == Some(false) {
+        return Err(AppError::coded(
+            "me.forward_count_traffic_required",
+            None,
+            "成员自助转发必须计入套餐流量，不能关闭计费 / member-created forwards must keep traffic metering enabled",
+        ));
+    }
+    Ok(())
 }
 
 pub async fn me_create(
@@ -880,6 +901,9 @@ pub async fn me_create(
     user: CurrentUser,
     Json(req): Json<CreateUserForward>,
 ) -> AppResult<Json<Value>> {
+    // 先于服务器 / 配额校验：成员没有「不计费」这个选项，请求体一旦显式
+    // 传 false 就是 400，不因为服务器不存在 / 配额已满变成别的错误。
+    ensure_member_billing_enabled(req.count_traffic)?;
     let server = load_server(&state, &req.server_id).await?;
     let allowance =
         repo::packages::forward_allowance(&state.db.pool, &user.0.id, repo::now()).await?;
@@ -927,7 +951,8 @@ pub async fn me_create(
             target_host,
             target_port: req.target_port,
             enabled: true,
-            // 用户自助转发默认计费；之后可以在列表里单独关掉。
+            // 成员自助转发必须计费（`count_traffic = false` 已在入口拒绝）；
+            // 传 true 或省略都落到这里。
             count_traffic: true,
             engine: engine::DEFAULT.to_string(),
             protocol,
@@ -978,6 +1003,10 @@ pub async fn me_create(
 pub struct PatchUserForward {
     pub enabled: Option<bool>,
     /// 是否把这条转发的流量计入自己的套餐；`None` = 不改。
+    ///
+    /// 成员只能传 `true`（与不改等价）：`false` 会被 400
+    /// `me.forward_count_traffic_required` 拒绝。管理员通过
+    /// `PATCH /api/v1/forwards/{id}` 关闭计费不受限制。
     pub count_traffic: Option<bool>,
 }
 
@@ -996,8 +1025,10 @@ pub async fn me_update(
             "至少需要提供 enabled / count_traffic 之一",
         ));
     }
-
+    // 先认领规则再判计费：别人的规则一律 404，不能用 400 错误码探测归属。
     let existing = load_owned_forward(&state, &user.0.id, &id).await?;
+    // 成员不能借 PATCH 把计费关掉；在写库之前拒绝。
+    ensure_member_billing_enabled(req.count_traffic)?;
     let server = load_server(&state, &existing.server_id).await?;
     let forward = repo::forwards::update(
         &state.db.pool,
@@ -2570,15 +2601,37 @@ mod tests {
         );
     }
 
-    /// 计费开关：用户列表带 `count_traffic`，创建默认开启，且只能改自己的规则。
+    /// 计费开关：成员列表带 `count_traffic`，创建/更新都不能关闭计费；
+    /// 管理员不受限。别人的规则仍按 404 处理。
     #[tokio::test]
-    async fn user_forwards_expose_and_toggle_count_traffic_only_for_the_owner() {
+    async fn user_forwards_must_keep_billing_on_but_admin_can_toggle() {
         let (app, state, admin_cookie, server_id) = setup().await;
         let (alice_id, alice_cookie) = make_user(&state, "alice").await;
         let (_bob_id, bob_cookie) = make_user(&state, "bob").await;
         let package =
             create_forward_package(&state, "A", 1, std::slice::from_ref(&server_id)).await;
         bind_user_to_package(&state, &alice_id, &package).await;
+
+        // 成员创建时显式关计费：400，且不消耗配额 / 不落库。
+        let mut body = user_forward_body(&server_id, "10.0.0.8", 443);
+        body["count_traffic"] = json!(false);
+        let (status, body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::POST,
+            "/api/v1/me/forwards",
+            Some(body),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "unexpected: {body}");
+        assert_eq!(body["code"], "me.forward_count_traffic_required");
+        assert!(
+            body["error"]
+                .as_str()
+                .unwrap_or_default()
+                .contains("member-created"),
+            "错误文案必须带英文兜底：{body}"
+        );
 
         let (status, body) = request(
             &app,
@@ -2625,7 +2678,19 @@ mod tests {
         assert_eq!(status, StatusCode::NOT_FOUND, "unexpected: {body}");
         assert_eq!(body["code"], "me.forward_not_found");
 
-        // 本人可以只改计费开关，不影响启用状态。
+        // 越权的 false 也必须是 404（归属判断先于计费门禁），不能用 400 探测。
+        let (status, body) = request(
+            &app,
+            Some(&bob_cookie),
+            Method::PATCH,
+            &uri,
+            Some(json!({"count_traffic": false})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "unexpected: {body}");
+        assert_eq!(body["code"], "me.forward_not_found");
+
+        // 成员不能关计费：400，且规则保持计费 / 启用状态不变。
         let (status, body) = request(
             &app,
             Some(&alice_cookie),
@@ -2634,8 +2699,49 @@ mod tests {
             Some(json!({"count_traffic": false})),
         )
         .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "unexpected: {body}");
+        assert_eq!(body["code"], "me.forward_count_traffic_required");
+
+        let (status, body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::PATCH,
+            &uri,
+            Some(json!({"enabled": false, "count_traffic": false})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "unexpected: {body}");
+        assert_eq!(body["code"], "me.forward_count_traffic_required");
+
+        let (status, body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::GET,
+            "/api/v1/me/forwards",
+            None,
+        )
+        .await;
         assert_eq!(status, StatusCode::OK, "unexpected: {body}");
-        assert_eq!(body["forward"]["count_traffic"], false);
+        let item = body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["id"] == id.as_str())
+            .expect("列表应包含刚创建的转发");
+        assert_eq!(item["count_traffic"], true, "失败的 PATCH 不能改计费");
+        assert_eq!(item["enabled"], true, "失败的 PATCH 不能顺手停用");
+
+        // 显式 true 与省略等价：允许（前端勾回开启不会报错）。
+        let (status, body) = request(
+            &app,
+            Some(&alice_cookie),
+            Method::PATCH,
+            &uri,
+            Some(json!({"count_traffic": true})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        assert_eq!(body["forward"]["count_traffic"], true);
         assert_eq!(body["forward"]["enabled"], true, "只改计费不能顺手停用");
 
         // 空 PATCH 仍是 400。
@@ -2666,7 +2772,19 @@ mod tests {
             .iter()
             .find(|item| item["id"] == id.as_str())
             .expect("管理员列表应包含用户转发");
-        assert_eq!(admin_item["count_traffic"], false);
+        assert_eq!(admin_item["count_traffic"], true);
+
+        // 管理员不受「成员不能关计费」限制：可以关，也可以再打开。
+        let (status, body) = request(
+            &app,
+            Some(&admin_cookie),
+            Method::PATCH,
+            &format!("/api/v1/forwards/{id}"),
+            Some(json!({"count_traffic": false})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        assert_eq!(body["forward"]["count_traffic"], false);
 
         let (status, body) = request(
             &app,
@@ -2679,7 +2797,7 @@ mod tests {
         assert_eq!(status, StatusCode::OK, "unexpected: {body}");
         assert_eq!(body["forward"]["count_traffic"], true);
 
-        // 管理员创建时也可以直接指定；旧请求缺省仍是 false。
+        // 管理员创建时也可以直接指定（含 false）；旧请求缺省仍是 false。
         let (status, body) = request(
             &app,
             Some(&admin_cookie),
@@ -2696,6 +2814,27 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::OK, "unexpected: {body}");
         assert_eq!(body["forward"]["count_traffic"], true);
+
+        let (status, body) = request(
+            &app,
+            Some(&admin_cookie),
+            Method::POST,
+            &format!("/api/v1/servers/{server_id}/forwards"),
+            Some(json!({
+                "name": "管理员不计费",
+                "listen_port": 8445,
+                "target_host": "10.0.0.8",
+                "target_port": 443,
+                "count_traffic": false,
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "unexpected: {body}");
+        assert_eq!(
+            body["forward"]["count_traffic"], false,
+            "管理员创建时显式关计费必须成功"
+        );
+
         let (status, body) = request(
             &app,
             Some(&admin_cookie),
@@ -2773,7 +2912,8 @@ mod tests {
             "管理员 PATCH 在离线时必须标记待对齐"
         );
 
-        // 用户 PATCH：先建（默认计费）再关掉，保存旧心跳后离线，最后重新开启。
+        // 用户 PATCH：先建（默认计费），由管理员关掉，保存旧心跳后离线，
+        // 最后成员自己重新开启（成员不能关计费，但可以保持 / 打开）。
         let (alice_id, alice_cookie) = make_user(&state, "alice").await;
         let package =
             create_forward_package(&state, "A", 2, std::slice::from_ref(&server_id)).await;
@@ -2790,9 +2930,9 @@ mod tests {
         let user_id = body["forward"]["id"].as_str().unwrap().to_string();
         let (status, body) = request(
             &app,
-            Some(&alice_cookie),
+            Some(&admin_cookie),
             Method::PATCH,
-            &format!("/api/v1/me/forwards/{user_id}"),
+            &format!("/api/v1/forwards/{user_id}"),
             Some(json!({"count_traffic": false})),
         )
         .await;

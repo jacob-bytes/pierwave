@@ -225,3 +225,87 @@ async fn migration_0081_appends_server_anomaly_events() {
         "已包含的事件不重复追加"
     );
 }
+
+/// 造一个停在 0085 的库，写入升级前的 `alert_events`，再执行 0086。
+async fn migrate_0086(stored: Option<&str>) -> Option<String> {
+    let db = Db::connect("sqlite::memory:").await.unwrap();
+    apply_through(&db, 85).await;
+    if let Some(value) = stored {
+        sqlx::query("INSERT INTO settings (key, value) VALUES ('alert_events', ?)")
+            .bind(value)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+    }
+    let migration = MIGRATOR
+        .iter()
+        .find(|migration| migration.version == 86)
+        .expect("必须存在 0086 升级失败告警事件迁移");
+    sqlx::raw_sql(&migration.sql)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    value(&db, "alert_events").await
+}
+
+/// 迁移 0086：已保存的非空列表追加 `upgrade_failed`；显式空 / 未保存不写库。
+#[tokio::test]
+async fn migration_0086_appends_upgrade_failed_to_stored_lists() {
+    assert_eq!(
+        migrate_0086(Some(
+            "server_offline,user_exhausted,chain_degraded,backup_failed,update_available"
+        ))
+        .await
+        .as_deref(),
+        Some(
+            "server_offline,user_exhausted,chain_degraded,backup_failed,update_available,upgrade_failed"
+        )
+    );
+
+    // 尾逗号不产生空事件。
+    assert_eq!(
+        migrate_0086(Some("server_offline,")).await.as_deref(),
+        Some("server_offline,upgrade_failed")
+    );
+
+    // 已经包含：不重复追加、也不改写原来的位置。
+    assert_eq!(
+        migrate_0086(Some("server_offline,upgrade_failed,backup_failed"))
+            .await
+            .as_deref(),
+        Some("server_offline,upgrade_failed,backup_failed")
+    );
+
+    // 显式空列表 = 管理员关闭了全部告警，迁移不能把事件加回来。
+    assert_eq!(migrate_0086(Some("")).await.as_deref(), Some(""));
+
+    // 从未保存过：保持不写库，读取侧用新的默认值（含 upgrade_failed）。
+    assert_eq!(migrate_0086(None).await, None);
+}
+
+/// 迁移 0086 幂等：重复执行不会追加第二个 `upgrade_failed`。
+#[tokio::test]
+async fn migration_0086_is_idempotent() {
+    let db = Db::connect("sqlite::memory:").await.unwrap();
+    apply_through(&db, 86).await;
+    sqlx::query("INSERT INTO settings (key, value) VALUES ('alert_events', ?)")
+        .bind("server_offline")
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    let migration = MIGRATOR
+        .iter()
+        .find(|migration| migration.version == 86)
+        .unwrap();
+    for _ in 0..2 {
+        sqlx::raw_sql(&migration.sql)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+    }
+    assert_eq!(
+        value(&db, "alert_events").await.as_deref(),
+        Some("server_offline,upgrade_failed"),
+        "重复执行不能追加第二个事件"
+    );
+}

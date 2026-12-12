@@ -392,6 +392,15 @@ mod tests {
     const ADDRESS: &str = "203.0.113.10";
 
     async fn setup() -> (Router, AppState, String) {
+        setup_with_limit(None).await
+    }
+
+    /// 固定订阅入口限流的测试路由（不受环境变量影响）。
+    async fn setup_with_sub_limit(limit: u32) -> (Router, AppState, String) {
+        setup_with_limit(Some(limit)).await
+    }
+
+    async fn setup_with_limit(limit: Option<u32>) -> (Router, AppState, String) {
         let db = Db::connect("sqlite::memory:").await.unwrap();
         db.migrate().await.unwrap();
 
@@ -534,7 +543,10 @@ mod tests {
         .unwrap();
 
         let short_code = user.short_code.clone();
-        let state = AppState::new(db, "web/dist");
+        let state = AppState::new(db, "web/dist").with_subscription_rate_limit(
+            // 测试固定阈值，不依赖环境变量；不测限流的用例用生产默认值。
+            limit.unwrap_or(crate::throttle::SUB_READ_LIMIT_PER_MIN),
+        );
         let app = crate::app::router(state.clone());
         (app, state, short_code)
     }
@@ -1062,6 +1074,72 @@ mod tests {
 
         let (status, _headers, _body) = get(&app, &format!("/api/v1/sub/{short_code}"), None).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+
+    /// 订阅入口按 IP 限流：正常请求 200，超限 429 + Retry-After；
+    /// 被挡住的请求不查短码（未知短码也拿 429 而不是 404）、不写拉取记录，
+    /// 响应体也不回显短码。
+    #[tokio::test]
+    async fn subscription_endpoint_rate_limits_short_code_enumeration() {
+        let (app, state, short_code) = setup_with_sub_limit(1).await;
+        let user = repo::users::find_by_short_code(&state.db.pool, &short_code)
+            .await
+            .unwrap()
+            .unwrap();
+        let ip = "203.0.113.210";
+        let uri = format!("/api/v1/sub/{short_code}");
+
+        let (status, _headers, _body) = get_from(&app, &uri, None, Some(ip)).await;
+        assert_eq!(status, StatusCode::OK, "额度内的正常拉取必须成功");
+        assert_eq!(
+            repo::subscription_fetches::count(&state.db.pool, &user.id)
+                .await
+                .unwrap(),
+            1,
+            "成功拉取写一条记录"
+        );
+
+        let (status, headers, body) = get_from(&app, &uri, None, Some(ip)).await;
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
+        assert!(
+            headers.get(header::RETRY_AFTER).is_some(),
+            "429 必须带 Retry-After"
+        );
+        assert!(
+            body.contains("subscribe.rate_limited"),
+            "错误码要能区分订阅限流：{body}"
+        );
+        assert!(!body.contains(&short_code), "限流响应不能回显短码：{body}");
+
+        // 换一个不存在的短码也被 429 挡住：不能靠响应差异枚举短码。
+        let (status, _headers, body) =
+            get_from(&app, "/api/v1/sub/does-not-exist", None, Some(ip)).await;
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
+        assert!(
+            !body.contains("does-not-exist"),
+            "枚举请求同样不能回显短码：{body}"
+        );
+
+        assert_eq!(
+            repo::subscription_fetches::count(&state.db.pool, &user.id)
+                .await
+                .unwrap(),
+            1,
+            "被限流的失败请求不能写拉取记录"
+        );
+
+        // 另一个 IP 有独立额度：限流维度是客户端 IP，不是短码。
+        let (status, _headers, _body) = get_from(&app, &uri, None, Some("203.0.113.211")).await;
+        assert_eq!(status, StatusCode::OK, "不同 IP 不共享计数");
+
+        // 与公开状态页是两份额度：订阅桶打满后公开页不应被 429。
+        let (status, _headers, _body) =
+            get_from(&app, "/api/v1/public/status", None, Some(ip)).await;
+        assert_ne!(
+            status,
+            StatusCode::TOO_MANY_REQUESTS,
+            "订阅限流不能消耗公开状态页额度"
+        );
     }
 
     /// 成功渲染才记一条拉取日志；404（不存在 / 禁用）一条都不写。

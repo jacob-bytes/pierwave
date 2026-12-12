@@ -109,6 +109,48 @@ GET /api/v1/sub/{short_code}?target=singbox
 - `short_code` is not a secret key, but leaking it gives away traffic; resetting it
   invalidates the old link immediately.
 
+### 4.0 短码与限流 / Short code and rate limiting
+
+短码格式不变：**10 位小写十六进制 = 40 bit**（`Uuid::new_v4` 前 10 位），
+重置时重新生成。40 bit 无法在可接受时间内被穷举，但公网扫描器仍可能拿
+常见短码碰运气，因此入口按客户端 IP **独立限流**：
+
+| 项 | 值 |
+|---|---|
+| 覆盖接口 | `GET /api/v1/sub/{short_code}`（含未知短码 / 禁用用户） |
+| 维度 | 客户端 IP（复用 `ClientAddr`：XFF 信任边界 + IPv4-mapped 归一 + IPv6 `/64` 聚合） |
+| 默认阈值 | 每 IP **每分钟 60 次**（`PIERWAVE_SUB_RATE_LIMIT_PER_MIN` 可调） |
+| 超限响应 | `429`，`code = subscribe.rate_limited`，`params.retry_after_secs`，响应头 `Retry-After`（秒，`1..=60`） |
+| 计数方式 | 固定 60 秒窗口、进程内计数、无锁定状态；主控重启清零 |
+
+- 与公开状态页（`public_status.rate_limited`）**使用独立的计数器**：两份额度
+  互不消耗，公开页被刷不会把同一出口 IP 的订阅客户端打成 429，反之亦然。
+- 限流在 handler 之前执行：被 429 的请求不查短码（未知短码也返回 429 而不是
+  404，无法据此枚举）、不写 `subscription_fetches` 拉取记录，响应体也不回显
+  短码；访问日志里的路径由统一的 `redact_uri` 脱敏成 `/api/v1/sub/<redacted>`。
+- 错误码与双语兜底见 [ERRORS.md](ERRORS.md)。
+
+The short code format is unchanged: **10 lowercase hex characters = 40 bit**
+(the first 10 characters of `Uuid::new_v4`), regenerated on reset. 40 bit cannot
+be brute-forced in any practical window, but public scanners still try common
+codes, so the endpoint is IP-rate-limited on its **own bucket**:
+
+| Item | Value |
+|---|---|
+| Routes | `GET /api/v1/sub/{short_code}` (including unknown codes / disabled users) |
+| Dimension | Client IP (same `ClientAddr`: XFF trust boundary, IPv4-mapped normalization, IPv6 `/64` aggregation) |
+| Default | **60 requests per IP per minute** (`PIERWAVE_SUB_RATE_LIMIT_PER_MIN`) |
+| Over limit | `429` with `code = subscribe.rate_limited`, `params.retry_after_secs` and a `Retry-After` header (seconds, `1..=60`) |
+| State | Fixed 60-second window, in-process, no lockout; cleared on master restart |
+
+- It is **independent** from the public status page (`public_status.rate_limited`):
+  exhausting one bucket never consumes the other, so a hammered status page cannot
+  break subscription clients behind the same egress IP and vice versa.
+- The limit runs before the handler: a 429 never looks the short code up (an
+  unknown code also gets 429 instead of 404, so it cannot be used to enumerate),
+  never writes a `subscription_fetches` row, and never echoes the code. Request
+  logs redact the path to `/api/v1/sub/<redacted>` through the shared `redact_uri`.
+
 ## 4.1 节点计数 / Node counts
 
 `GET /api/v1/me/summary` 的 `nodes` 必须与订阅真实输出同一套过滤：缺 REALITY

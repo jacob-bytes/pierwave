@@ -52,16 +52,18 @@ pub const DEFAULT_PUBLIC_SERVER_CONN_PROCESS: bool = false;
 pub const DEFAULT_PUBLIC_MASTER_LOCATION: bool = false;
 /// 自动探测主控国家：默认开启；关闭后后台任务不再发起任何出站请求。
 pub const DEFAULT_MASTER_GEO_AUTO: bool = true;
-/// 默认开启的十类告警；升级失败默认关闭（噪音较大，且升级本身有 UI 状态）。
+/// 默认开启的十一类告警（与后端 `AlertKind::ALL` 一致）。
+///
+/// `upgrade_failed` 默认开启：静默失败比噪音更贵——升级超时/失败后规则可能
+/// 停在旧版本，管理员需要第一时间知道（迁移 0086 给已保存的非空列表追加）。
 /// `update_available` 默认开启，与旧的 `update_check_notify` 默认值一致；
 /// `backup_failed`（异地备份连续 3 次失败）默认开启——备份是数据安全底线。
 /// `login_failed` / `login_new_ip` 也默认开启：前者是撞库的第一信号，后者
 /// 是账号被盗用的第一信号；`subscription_new_client` 是订阅链接外泄的第一信号。
 /// `server_cpu_sustained` / `server_conn_spike` 是服务器异常检测（规则见
-/// `docs/SERVER-ANOMALY.md`），默认开启；顺序排在最后，与后端 `AlertKind::ALL`
-/// 和前端 `ALERT_EVENTS` 保持一致。
-/// 管理员可以在设置页单独关掉。
-pub const DEFAULT_ALERT_EVENTS: &str = "server_offline,user_exhausted,chain_degraded,backup_failed,update_available,login_failed,login_new_ip,subscription_new_client,server_cpu_sustained,server_conn_spike";
+/// `docs/SERVER-ANOMALY.md`），默认开启；顺序与后端 `AlertKind::ALL` 和前端
+/// `ALERT_EVENTS` 保持一致。管理员可以在设置页单独关掉。
+pub const DEFAULT_ALERT_EVENTS: &str = "server_offline,user_exhausted,chain_degraded,upgrade_failed,backup_failed,update_available,login_failed,login_new_ip,subscription_new_client,server_cpu_sustained,server_conn_spike";
 /// 同类告警默认冷却 600 秒；0 = 不去抖。
 pub const DEFAULT_ALERT_COOLDOWN_SECS: i64 = 600;
 pub const MIN_ALERT_COOLDOWN_SECS: i64 = 0;
@@ -2945,8 +2947,8 @@ mod tests {
         );
         assert_eq!(
             body["items"]["alert_events"],
-            "server_offline,user_exhausted,chain_degraded,backup_failed,update_available,login_failed,login_new_ip,subscription_new_client,server_cpu_sustained,server_conn_spike",
-            "升级失败默认不开启；异地备份失败、发现新版本、两类登录告警、新客户端拉订阅与两类服务器异常默认开启"
+            "server_offline,user_exhausted,chain_degraded,upgrade_failed,backup_failed,update_available,login_failed,login_new_ip,subscription_new_client,server_cpu_sustained,server_conn_spike",
+            "十一类事件全部默认开启（含升级失败）；管理员可以在设置页单独关掉"
         );
         assert_eq!(body["items"]["alert_cooldown_secs"], 600);
 

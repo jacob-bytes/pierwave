@@ -21,7 +21,7 @@ use crate::login_watch::LoginWatch;
 use crate::public_rates::PublicRateService;
 use crate::session_touch::SessionTouch;
 use crate::tcping::Registry as TcpingRegistry;
-use crate::throttle::{IpThrottle, LoginThrottle, PublicReadThrottle};
+use crate::throttle::{sub_read_limit_from_env, IpThrottle, LoginThrottle, PublicReadThrottle};
 use crate::updates::UpdateService;
 
 /// 每台服务器一条广播通道；没有 Agent 在线时发送方仍在，消息自然丢弃。
@@ -1033,6 +1033,13 @@ pub struct AppState {
     pub ip_throttle: Arc<IpThrottle>,
     /// 公开状态页的按 IP 读取限流（与认证失败计数表完全分开）。
     pub public_read_throttle: Arc<PublicReadThrottle>,
+    /// 订阅入口 `GET /api/v1/sub/{short_code}` 的按 IP 读取限流。
+    ///
+    /// 与公开状态页用同一套 [`PublicReadThrottle`] 语义，但**独立的计数器**：
+    /// 短码是 40 bit，正常穷举不可行，但公网扫描器仍会拿常见短码碰运气，
+    /// 限流是第一道闸；两份额度互不消耗，避免公开页被刷时把同一 IP 的
+    /// 订阅客户端一起打成 429。
+    pub subscription_read_throttle: Arc<PublicReadThrottle>,
     /// 连续失败计数（登录失败告警）；与限流分开，成功登录时清零。
     pub login_watch: LoginWatch,
     /// 会话 `last_seen_at` 的低频写回节流（默认 60 秒）。
@@ -1092,6 +1099,9 @@ impl AppState {
             login_throttle: Arc::new(LoginThrottle::default()),
             ip_throttle: Arc::new(IpThrottle::default()),
             public_read_throttle: Arc::new(PublicReadThrottle::from_env()),
+            subscription_read_throttle: Arc::new(
+                PublicReadThrottle::new(sub_read_limit_from_env()),
+            ),
             login_watch: LoginWatch::default(),
             session_touch: SessionTouch::default(),
             agent_release: AgentReleaseConfig::from_env(),
@@ -1127,6 +1137,13 @@ impl AppState {
     #[cfg(test)]
     pub fn with_public_rate_limit(mut self, limit: u32) -> Self {
         self.public_read_throttle = Arc::new(PublicReadThrottle::new(limit));
+        self
+    }
+
+    /// 测试：把订阅入口限流固定成指定阈值，不受环境变量影响。
+    #[cfg(test)]
+    pub fn with_subscription_rate_limit(mut self, limit: u32) -> Self {
+        self.subscription_read_throttle = Arc::new(PublicReadThrottle::new(limit));
         self
     }
 

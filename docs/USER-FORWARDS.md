@@ -23,6 +23,10 @@
   行为放行（DNS rebinding 仍是剩余风险）；管理员管理端接口不受影响。
 - 用户只能看 / 停用 / 删除自己的转发；管理员用原有
   `/api/v1/servers/{id}/forwards` 接口管理全部规则。
+- **计费必须开启**：成员自助创建或更新转发时 `count_traffic = false` 一律
+  400 `me.forward_count_traffic_required`（中英双语兜底）；省略或传 `true`
+  正常。管理员通过管理端接口关掉计费不受限制（历史已关闭的成员规则保持原值，
+  不会被强制打开）。
 - 越权访问别人的规则返回 404 `me.forward_not_found`（不返回 403，避免枚举 id）。
 - 用户端只显示当前会话本人可用的资源地址：转发列表的 `entry_address`，以及
   `/me/summary.nodes[]` 的 `address` / `port`（与订阅生成同一口径）。不会出现
@@ -54,6 +58,11 @@
   list's `entry_address` and `address` / `port` in `/me/summary.nodes[]` (the same
   values as subscription generation). Other servers, unauthorized nodes and node
   configs are never returned; empty addresses / invalid ports render as `—`.
+- **Billing stays on for members**: member create / update rejects
+  `count_traffic = false` with 400 `me.forward_count_traffic_required` (bilingual
+  message); omitting it or sending `true` is fine. Administrators can still disable
+  billing through the admin endpoints. Legacy member rules that were already
+  disabled keep their stored value; they are not force-enabled.
 
 ## 服务器下拉 / Server picker
 
@@ -153,14 +162,17 @@ Both arrays are empty when the quota is zero.
 `POST /api/v1/me/forwards`
 
 ```json
-{ "server_id": "srv-b", "target_host": "10.0.0.8", "target_port": 443, "protocol": "tcp" }
+{ "server_id": "srv-b", "target_host": "10.0.0.8", "target_port": 443, "protocol": "tcp", "count_traffic": true }
 ```
 
 成功返回 `{ "forward": { ...同上... }, "quota": { "limit": 2, "used": 2 } }`。
-`protocol` 可省略（= `tcp`）；`listen_port` / `name` / `engine` 不接受。
+`protocol` 可省略（= `tcp`）；`count_traffic` 可省略或传 `true`，传 `false`
+返回 400 `me.forward_count_traffic_required`。`listen_port` / `name` / `engine`
+不接受。
 
 Returns the same `forward` shape plus `quota`. `protocol` is optional (default `tcp`);
-`listen_port` / `name` / `engine` are not accepted.
+`count_traffic` may be omitted or `true` — `false` is rejected with 400
+`me.forward_count_traffic_required`. `listen_port` / `name` / `engine` are not accepted.
 
 ### 停用 / 启用 / Toggle
 
@@ -171,13 +183,17 @@ Returns the same `forward` shape plus `quota`. `protocol` is optional (default `
 ```
 
 两个字段都可单独提交；不传 = 不改。`count_traffic` 只能改自己的规则，
-越权仍是 404 `me.forward_not_found`。用户新建的转发默认 `count_traffic = true`
-（之后可以关掉）。管理员创建的规则没有 `owner_user_id`，即使置 1 也不计费。
+越权仍是 404 `me.forward_not_found`。成员只能传 `count_traffic = true`
+（与不改等价），传 `false` 返回 400 `me.forward_count_traffic_required`；
+关闭计费只能由管理员在管理端接口完成。管理员创建的规则没有
+`owner_user_id`，即使置 1 也不计费。
 
 Both fields can be patched independently; omitted = unchanged. `count_traffic`
-can only be changed on your own rules (404 otherwise). User-created forwards
-default to `count_traffic = true`; administrator-created rules have no owner and
-never bill even when set to 1.
+can only be changed on your own rules (404 otherwise). Members may only send
+`count_traffic = true` (equivalent to leaving it out); `false` returns 400
+`me.forward_count_traffic_required`, and only administrators can disable billing
+through the admin endpoint. Administrator-created rules have no owner and never
+bill even when set to 1.
 
 ### 删除 / Delete
 

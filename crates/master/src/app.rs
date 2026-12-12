@@ -175,6 +175,40 @@ async fn public_read_throttle_middleware(
     .into_response()
 }
 
+/// 订阅入口限流：`GET /api/v1/sub/{short_code}`。
+///
+/// 短码是 10 位十六进制（40 bit），本身已经不算容易枚举；这层限流是第二道
+/// 闸，按客户端 IP 计数，挡住「换短码快速探测」的扫描器。桶与公开状态页
+/// **独立**：订阅客户端按分钟级轮询，不能因为同一出口 IP 刷公开页被一起
+/// 打成 429；反过来枚举短码也不会消耗公开页额度。
+///
+/// 中间件在 handler **之前**执行：被 429 的请求既不会查用户（不会暴露
+/// 「短码是否存在」），也不会写 `subscription_fetches` 拉取记录。
+/// 429 响应体只有通用错误码 / 双语文案 / `retry_after_secs`，不含路径参数；
+/// 访问日志里的短码由 [`redact_uri`] 统一脱敏。
+async fn subscription_read_throttle_middleware(
+    State(state): State<AppState>,
+    request: Request<Body>,
+    next: Next,
+) -> Response {
+    let Some(ip) = crate::routes::auth::client_ip(request.headers(), request.extensions()) else {
+        // 拿不到客户端地址就没有限流键：放行。绝不能拿垃圾字符串当共享桶。
+        return next.run(request).await;
+    };
+    let key = ip.throttle_key();
+    let Err(retry_after) = state.subscription_read_throttle.check(key) else {
+        return next.run(request).await;
+    };
+
+    tracing::debug!(ip = %key, retry_after, "订阅入口读取超限，返回 429");
+    AppError::too_many_requests(
+        "subscribe.rate_limited",
+        retry_after,
+        "订阅请求过于频繁，请稍后再试 / Too many subscription requests, please retry later",
+    )
+    .into_response()
+}
+
 pub fn router(state: AppState) -> Router {
     let index = state.web_dir.join("index.html");
     let static_files = ServeDir::new(state.web_dir.as_path()).fallback(ServeFile::new(index));
@@ -182,6 +216,9 @@ pub fn router(state: AppState) -> Router {
     // 公开状态页的按 IP 读取限流：只包列表与详情两条路由。
     let public_read_limit =
         axum::middleware::from_fn_with_state(state.clone(), public_read_throttle_middleware);
+    // 订阅入口的按 IP 读取限流：独立桶，挡住短码枚举。
+    let subscription_read_limit =
+        axum::middleware::from_fn_with_state(state.clone(), subscription_read_throttle_middleware);
 
     Router::new()
         .route("/api/v1/health", get(routes::system::health))
@@ -507,8 +544,11 @@ pub fn router(state: AppState) -> Router {
         // 版本更新：查询与手动检测，均仅管理员；版本源只认 GitHub Releases。
         .route("/api/v1/updates", get(routes::updates::get))
         .route("/api/v1/updates/check", post(routes::updates::check))
-        // 公开订阅入口：不加鉴权，短码即凭证。
-        .route("/api/v1/sub/{short_code}", get(routes::subscribe::get))
+        // 公开订阅入口：不加鉴权，短码即凭证；按 IP 限流挡枚举。
+        .route(
+            "/api/v1/sub/{short_code}",
+            get(routes::subscribe::get).layer(subscription_read_limit),
+        )
         .route("/api/v1/subscriptions", get(routes::subscriptions::list))
         .route("/api/v1/me/summary", get(routes::me::summary))
         .route("/api/v1/me/traffic", get(routes::me::traffic))

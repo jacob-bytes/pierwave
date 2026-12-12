@@ -739,7 +739,17 @@ pub const PUBLIC_READ_LIMIT_ENV: &str = "PIERWAVE_PUBLIC_RATE_LIMIT_PER_MIN";
 /// 环境变量允许的最大值：再大等价于关闭限流，按非法值回落默认。
 pub const PUBLIC_READ_LIMIT_MAX: u32 = 1_000_000;
 
-/// 解析 `PIERWAVE_PUBLIC_RATE_LIMIT_PER_MIN` 的值。
+/// 订阅入口读取限流的默认阈值：每个 IP 每分钟 60 次。
+///
+/// 与公开状态页**不共用计数器**：订阅是客户端按分钟级轮询的长期入口，
+/// 和状态页共享额度会让「有人刷公开页」直接拖垮同一出口 IP 的订阅拉取。
+/// 阈值语义（固定窗口 / 无锁定 / 进程内）与 [`PublicReadThrottle`] 相同。
+pub const SUB_READ_LIMIT_PER_MIN: u32 = 60;
+/// 覆盖订阅入口限流阈值的环境变量（正整数；非法值回落默认）。
+pub const SUB_READ_LIMIT_ENV: &str = "PIERWAVE_SUB_RATE_LIMIT_PER_MIN";
+
+/// 解析 `PIERWAVE_PUBLIC_RATE_LIMIT_PER_MIN` / `PIERWAVE_SUB_RATE_LIMIT_PER_MIN`
+/// 的值。
 ///
 /// 只接受 `1..=PUBLIC_READ_LIMIT_MAX` 的十进制整数：空串、`0`、负数、
 /// 带单位（`60/min`）一律视为非法，由调用方回落默认值——配置写错时
@@ -751,23 +761,35 @@ pub fn parse_public_read_limit(raw: &str) -> Option<u32> {
         .filter(|limit| (1..=PUBLIC_READ_LIMIT_MAX).contains(limit))
 }
 
-/// 从环境变量读限流阈值；未设置或非法时用 [`PUBLIC_READ_LIMIT_PER_MIN`]。
-pub fn public_read_limit_from_env() -> u32 {
-    let Ok(raw) = std::env::var(PUBLIC_READ_LIMIT_ENV) else {
-        return PUBLIC_READ_LIMIT_PER_MIN;
+/// 从环境变量读限流阈值；未设置或非法时用 `default`。
+fn read_limit_from_env(env: &str, default: u32) -> u32 {
+    let Ok(raw) = std::env::var(env) else {
+        return default;
     };
     match parse_public_read_limit(&raw) {
         Some(limit) => limit,
         None => {
             tracing::warn!(
                 value = %raw,
-                default = PUBLIC_READ_LIMIT_PER_MIN,
-                env = PUBLIC_READ_LIMIT_ENV,
-                "公开读取限流阈值非法，回落到默认值"
+                default,
+                env,
+                "读取限流阈值非法，回落到默认值"
             );
-            PUBLIC_READ_LIMIT_PER_MIN
+            default
         }
     }
+}
+
+/// 从环境变量读公开状态页限流阈值；未设置或非法时用
+/// [`PUBLIC_READ_LIMIT_PER_MIN`]。
+pub fn public_read_limit_from_env() -> u32 {
+    read_limit_from_env(PUBLIC_READ_LIMIT_ENV, PUBLIC_READ_LIMIT_PER_MIN)
+}
+
+/// 从环境变量读订阅入口限流阈值；未设置或非法时用
+/// [`SUB_READ_LIMIT_PER_MIN`]。
+pub fn sub_read_limit_from_env() -> u32 {
+    read_limit_from_env(SUB_READ_LIMIT_ENV, SUB_READ_LIMIT_PER_MIN)
 }
 
 /// 单个 IP 在固定窗口内的公开读取计数。
@@ -804,15 +826,16 @@ impl PublicReadInner {
     }
 }
 
-/// 公开读取限流：每个客户端 IP 每分钟最多 N 次（默认
-/// [`PUBLIC_READ_LIMIT_PER_MIN`]）。
+/// 匿名读取限流：每个客户端 IP 每分钟最多 N 次（默认按用途取
+/// [`PUBLIC_READ_LIMIT_PER_MIN`] 或 [`SUB_READ_LIMIT_PER_MIN`]）。
 ///
-/// 只保护**匿名可读**的公开状态页（列表 + 详情），与认证失败限流完全分开：
-/// 这里数的是「读得多」，不是「密码错」，所以没有锁定状态、不随时间延长，
-/// 窗口一过计数归零。键来自 [`ThrottleKey`]（`ClientAddr` 已做 XFF 规范化与
-/// IPv6 `/64` 聚合），不另写一套地址解析；IPv4-mapped 归一同理由
-/// `ClientAddr` 负责，HTTP 层的「伪造 / mapped 写法不绕过」由 `app.rs` 的
-/// 用例覆盖。
+/// 保护**匿名可读**的入口：公开状态页（列表 / 详情 / WS Upgrade）与订阅入口
+/// `/api/v1/sub/{short_code}`。两类入口各自持有一个实例（独立计数器），
+/// 与认证失败限流完全分开：这里数的是「读得多」，不是「密码错」，所以没有
+/// 锁定状态、不随时间延长，窗口一过计数归零。键来自 [`ThrottleKey`]
+/// （`ClientAddr` 已做 XFF 规范化与 IPv6 `/64` 聚合），不另写一套地址解析；
+/// IPv4-mapped 归一同理由 `ClientAddr` 负责，HTTP 层的「伪造 / mapped 写法
+/// 不绕过」由 `app.rs` 的用例覆盖。
 ///
 /// 与 [`IpThrottle`] 同一套内存取舍：进程内、重启清零、map 有
 /// [`MAX_ENTRIES`] 硬上限。表满时淘汰最久未活动的条目（这里没有「锁定」
