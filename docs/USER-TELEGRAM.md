@@ -69,11 +69,16 @@ PATCH  /api/v1/me/telegram/prefs       { kind, enabled }
 每 15 秒取一批 `status = pending && next_attempt_at <= now`：
 
 * 成功 → `sent` + `sent_at`；
-* 失败 → `attempts + 1`，`next_attempt_at = now + 30s × 2^(attempts-1)`（上限 1 小时），
-  最多 5 次后 `failed`；
+* 失败 → `attempts + 1`，`next_attempt_at = now + 30s × 2^(attempts-1)`（上限 6 小时），
+  **最多 12 次**后 `failed`；按 `backoff_secs` 累加，总重试窗口约 **14.5 小时**
+  （30s→60s→…→6h，累计 52 290 秒）。旧的 5 次 / ~7.5 分钟策略已废弃；
 * Telegram 明确 400/403（chat 不存在 / 被拉黑）→ 解绑该用户并 `failed`；
 * 未绑定、未知 kind、payload 损坏 → `failed`；
 * 用户关闭了该类偏好 → 不发送，按已处理置 `sent`（入队仍然发生，见下）。
+
+投递是**异步 outbox**：worker 只更新 `notification_outbox` 自己的行，不写流量/
+计费表，也不在流量上报的 `BEGIN IMMEDIATE` 事务里。无论是入队失败、发送失败还是
+重试耗尽，都不会回滚或否决已经提交的计费事务；失败只记日志并保留在 outbox 里。
 
 发送与轮询都走系统 `curl`；token 只出现在 stdin 的 `--config -` 里，不进 argv，
 错误信息中的 token 会被替换成 `<redacted>`。
@@ -112,7 +117,7 @@ PATCH  /api/v1/me/telegram/prefs       { kind, enabled }
 * 仓储层：code 单次与过期、重复绑定覆盖、chat 换绑、解绑、偏好默认值、
   outbox 去重 / due / retry / sent / failed。
 * master：带 fake transport 的 `/start`、`/stop`、忽略其它消息、轮询 worker；
-  outbox 成功、指数退避到第 5 次失败、403 解绑、偏好关闭时只入队不发送；
+  outbox 成功、指数退避到第 12 次失败、403 解绑、偏好关闭时只入队不发送；
   续费扫描 7/3/1 边界；登录新 IP、断流事件、泄露预警入队；API 鉴权与用户隔离；
   设置项脱敏。
 
@@ -154,13 +159,17 @@ masked in responses.
 The poll worker long-polls `getUpdates` when the feature is enabled, handles
 only `/start <code>` and `/stop`, and silently ignores everything else. The
 outbox worker runs every 15 seconds: success → `sent`; failure → attempts+1 with
-exponential backoff (30s, 60s, 120s, … capped at 1h, maximum 5 attempts);
-Telegram 400/403 → unbind and mark failed. Messages are rendered in the
-binding's locale (zh-CN or en) and never include subscription URLs, passwords,
-full IPs or chat ids. Enqueue points are the daily renewal scan (7/3/1-day
-buckets), successful new-IP logins, enforcement events and a warning-level
-subscription-leak view. All enqueue/delivery failures are logged and never
-affect the main flow. Tests cover code lifecycle, binding overwrite/unbind,
-outbox dedupe/backoff/403, renewal boundaries, login/enforcement/leak enqueue,
-API isolation and bilingual templates; the worker is tested with an injectable
-fake transport and never touches the network.
+exponential backoff (30s, 60s, 120s, … capped at 6h, **maximum 12 attempts**,
+a total retry window of ~14.5 hours); Telegram 400/403 → unbind and mark failed.
+Delivery is asynchronous: the worker only updates its own `notification_outbox`
+row, never the traffic/billing tables and never inside the traffic report's
+`BEGIN IMMEDIATE` transaction, so an enqueue/send/retry failure can never roll
+back or veto committed billing. Messages are rendered in the binding's locale
+(zh-CN or en) and never include subscription URLs, passwords, full IPs or chat
+ids. Enqueue points are the daily renewal scan (7/3/1-day buckets), successful
+new-IP logins, enforcement events and a warning-level subscription-leak view.
+All enqueue/delivery failures are logged and never affect the main flow. Tests
+cover code lifecycle, binding overwrite/unbind, outbox dedupe/backoff/403,
+renewal boundaries, login/enforcement/leak enqueue, API isolation and bilingual
+templates; the worker is tested with an injectable fake transport and never
+touches the network.

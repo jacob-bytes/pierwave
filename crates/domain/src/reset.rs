@@ -3,6 +3,11 @@
 //! 调度器每小时调用一次 [`run_daily_reset`]；它同时是测试入口，所以这里不依赖
 //! tokio 定时器。幂等由数据库里的 `last_reset_at` 水位保证：同一 UTC+8 自然日内
 //! 重复调用不会二次清零（见 [`crate::repo::user_packages::apply_daily_reset`]）。
+//!
+//! 主控可能在重置日整天停机。启动（以及每轮扫描）时先跑
+//! [`run_reset_catch_up`]：按每个 `reset_day` 找到最近一个已经过去的重置日，
+//! 只补跑一次并把水位写成当前时刻。错过多个月也只补最近一次，不会逐月回放，
+//! 也不会重复扣减。
 
 use sqlx::SqlitePool;
 
@@ -16,6 +21,59 @@ pub struct ResetReport {
     pub instances: i64,
     /// 从 `users.used_bytes` 扣掉的字节总数。
     pub deducted_bytes: i64,
+}
+
+impl ResetReport {
+    fn merge(&mut self, other: Self) {
+        self.instances = self.instances.saturating_add(other.instances);
+        self.deducted_bytes = self.deducted_bytes.saturating_add(other.deducted_bytes);
+    }
+}
+
+/// 某个 `reset_day` 最近一次（含今天）应触发的重置日。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ResetDue {
+    /// UTC+8 自然日序号（1970-01-01 为第 0 天）。
+    pub day: i64,
+    /// 该自然日 00:00:00（UTC+8）的 Unix 秒。
+    pub start: i64,
+    /// 下一个自然日 00:00:00（UTC+8），即 `[start, end)` 的右边界。
+    pub end: i64,
+}
+
+/// `reset_day` 的最近一次应触发日（今天或更早）。
+///
+/// `reset_day = 29/30/31` 先压到当月最后一天；如果本月还没到这一天，就回退到
+/// 上个月的同一条规则。返回值只用于「补跑」判定，调用方仍需跳过 `day` 等于
+/// 今天的情况——当天由常规扫描负责。
+pub fn latest_due_reset(now: i64, reset_day: i64) -> Option<ResetDue> {
+    if !(1..=31).contains(&reset_day) {
+        return None;
+    }
+
+    let today = time::business_day(now);
+    let (_, _, today_of_month) = time::business_ymd(now);
+    let current_month_first = today - (i64::from(today_of_month) - 1);
+    let current_days = i64::from(time::business_days_in_month(now));
+    let current_due = current_month_first + reset_day.min(current_days) - 1;
+
+    let day = if current_due <= today {
+        current_due
+    } else {
+        let previous_last = current_month_first - 1;
+        let previous_days = i64::from(time::business_days_in_month(time::business_day_start(
+            previous_last,
+        )));
+        let previous_first = previous_last - (previous_days - 1);
+        previous_first + reset_day.min(previous_days) - 1
+    };
+
+    let start = time::business_day_start(day);
+    Some(ResetDue {
+        day,
+        start,
+        end: start + time::SECONDS_PER_DAY,
+    })
 }
 
 /// 今天（UTC+8）该触发的 `reset_day` 集合。
@@ -51,6 +109,54 @@ pub async fn run_daily_reset(pool: &SqlitePool, now: i64) -> anyhow::Result<Rese
         instances,
         deducted_bytes,
     })
+}
+
+/// 补跑最近一次已错过的重置日（主控停机跨过重置日后的兜底）。
+///
+/// 对每个仍在使用的 `reset_day`：
+/// * 算出最近一个「已经过去」的重置日（`due.day < today`）；
+/// * 只挑水位早于该重置日的 active 实例；
+/// * 复用 [`repo::user_packages::apply_missed_reset`] 的条件 UPDATE 事务。
+///
+/// 今天正好是重置日时返回空：当天由 [`run_daily_reset`] 处理，避免两条路径
+/// 互相争抢日志/计数。重复启动时，第一次补跑已把水位写成 `now`，第二次不再命中。
+pub async fn run_reset_catch_up(pool: &SqlitePool, now: i64) -> anyhow::Result<ResetReport> {
+    let today = time::business_day(now);
+    let mut report = ResetReport::default();
+
+    for reset_day in repo::user_packages::distinct_reset_days(pool).await? {
+        let Some(due) = latest_due_reset(now, reset_day) else {
+            continue;
+        };
+        if due.day >= today {
+            continue;
+        }
+
+        let candidates =
+            repo::user_packages::list_missed_reset_candidates(pool, reset_day, now, due.start)
+                .await?;
+        if candidates.is_empty() {
+            continue;
+        }
+
+        let (instances, deducted_bytes) =
+            repo::user_packages::apply_missed_reset(pool, &candidates, now, due.start).await?;
+        if instances > 0 {
+            tracing::info!(
+                reset_day,
+                due_day = due.day,
+                instances,
+                deducted_bytes,
+                "补跑错过的月度重置"
+            );
+        }
+        report.merge(ResetReport {
+            instances,
+            deducted_bytes,
+        });
+    }
+
+    Ok(report)
 }
 
 #[cfg(test)]
@@ -188,6 +294,216 @@ mod tests {
         assert_eq!(reset_days_due_on(at("2024-12-31T12:00:00+08:00")), vec![31]);
         // 小月的普通日期（离月末很远）不该被任何 29/30/31 误命中。
         assert_eq!(reset_days_due_on(at("2023-02-27T12:00:00+08:00")), vec![27]);
+    }
+
+    #[test]
+    fn latest_due_reset_handles_month_boundaries_and_clamping() {
+        let day_of = |rfc3339: &str| time::business_day(at(rfc3339));
+
+        // 本月已经过了 15 号：最近一次是本月 15 号。
+        assert_eq!(
+            latest_due_reset(at("2026-11-20T12:00:00+08:00"), 15)
+                .unwrap()
+                .day,
+            day_of("2026-11-15T12:00:00+08:00")
+        );
+        // 本月还没到 25 号：回退到上月 25 号。
+        assert_eq!(
+            latest_due_reset(at("2026-11-20T12:00:00+08:00"), 25)
+                .unwrap()
+                .day,
+            day_of("2026-10-25T12:00:00+08:00")
+        );
+        // 2 月 27 日时 31 号还没到：最近一次是 1 月 31 日。
+        assert_eq!(
+            latest_due_reset(at("2023-02-27T12:00:00+08:00"), 31)
+                .unwrap()
+                .day,
+            day_of("2023-01-31T12:00:00+08:00")
+        );
+        // 平年 2 月 28 日：31 号压到 28 号，就是今天。
+        assert_eq!(
+            latest_due_reset(at("2023-02-28T12:00:00+08:00"), 31)
+                .unwrap()
+                .day,
+            day_of("2023-02-28T12:00:00+08:00")
+        );
+        // 闰年 3 月 1 日：最近一次是 2 月 29 日（压到月末）。
+        assert_eq!(
+            latest_due_reset(at("2024-03-01T00:30:00+08:00"), 31)
+                .unwrap()
+                .day,
+            day_of("2024-02-29T12:00:00+08:00")
+        );
+        // 非法 reset_day 不参与补跑。
+        assert!(latest_due_reset(at("2026-11-20T12:00:00+08:00"), 0).is_none());
+        assert!(latest_due_reset(at("2026-11-20T12:00:00+08:00"), 32).is_none());
+    }
+
+    /// 停机两天、跨月启动：1 号的重置日被错过，启动时补跑一次；
+    /// 再次启动不会重复扣减。
+    #[tokio::test]
+    async fn catch_up_after_missing_reset_day_across_month_boundary() {
+        let db = setup().await;
+        let (user_id, package) = new_user(&db, "erin", 5000).await;
+        let due = bind(&db, &user_id, &package, Some(1), 3000).await;
+
+        // 1 月 1 日正常重置，建立水位。
+        let january = run_daily_reset(&db.pool, at("2026-01-01T12:00:00+08:00"))
+            .await
+            .unwrap();
+        assert_eq!(january.instances, 1);
+        assert_eq!(instance_used(&db, &due).await, 0);
+        assert_eq!(user_used(&db, &user_id).await, 2000);
+
+        // 重置后继续产生用量，主控 1 月 31 日到 2 月 2 日停机，错过 2 月 1 日。
+        user_packages::set_used_bytes(&db.pool, &due, 1500)
+            .await
+            .unwrap();
+        users::add_used_bytes(&db.pool, &user_id, 1500)
+            .await
+            .unwrap();
+        assert_eq!(user_used(&db, &user_id).await, 3500);
+
+        let now = at("2026-02-02T09:00:00+08:00");
+        let report = run_reset_catch_up(&db.pool, now).await.unwrap();
+        assert_eq!(
+            report,
+            ResetReport {
+                instances: 1,
+                deducted_bytes: 1500
+            }
+        );
+        assert_eq!(instance_used(&db, &due).await, 0);
+        assert_eq!(user_used(&db, &user_id).await, 2000);
+        assert_eq!(
+            user_packages::last_reset_at(&db.pool, &due).await.unwrap(),
+            Some(now),
+            "补跑把水位推进到启动时刻"
+        );
+
+        // 重复启动：水位已经是 now，不再命中。
+        assert_eq!(
+            run_reset_catch_up(&db.pool, now).await.unwrap(),
+            ResetReport::default()
+        );
+        assert_eq!(user_used(&db, &user_id).await, 2000);
+    }
+
+    /// 正常日子里，已经在本轮重置过的实例、以及重置日之后才绑定的新卡都不补跑。
+    #[tokio::test]
+    async fn catch_up_does_not_run_on_normal_days_or_for_newer_packages() {
+        let db = setup().await;
+        let (user_id, package) = new_user(&db, "frank", 5000).await;
+        let due = bind(&db, &user_id, &package, Some(15), 3000).await;
+
+        // 15 号正常重置。
+        run_daily_reset(&db.pool, at("2026-11-15T12:00:00+08:00"))
+            .await
+            .unwrap();
+        user_packages::set_used_bytes(&db.pool, &due, 1500)
+            .await
+            .unwrap();
+        users::add_used_bytes(&db.pool, &user_id, 1500)
+            .await
+            .unwrap();
+        // 重置日之后才绑定的新卡：即便没有水位也不该被当成「错过」。
+        let newer = bind(&db, &user_id, &package, Some(15), 700).await;
+
+        let now = at("2026-11-20T12:00:00+08:00");
+        assert_eq!(
+            run_reset_catch_up(&db.pool, now).await.unwrap(),
+            ResetReport::default(),
+            "20 号不是新的重置日，且 15 号已经处理过"
+        );
+        assert_eq!(instance_used(&db, &due).await, 1500);
+        assert_eq!(instance_used(&db, &newer).await, 700);
+        assert_eq!(user_used(&db, &user_id).await, 3500);
+
+        // 常规扫描在 20 号同样不误跑。
+        assert_eq!(
+            run_daily_reset(&db.pool, now).await.unwrap(),
+            ResetReport::default()
+        );
+    }
+
+    /// 错过多个月也只补最近一次，不逐月回放、不重复扣用户总量。
+    #[tokio::test]
+    async fn catch_up_collapses_multiple_missed_months_into_one_reset() {
+        let db = setup().await;
+        let (user_id, package) = new_user(&db, "grace", 5000).await;
+        let due = bind(&db, &user_id, &package, Some(1), 3000).await;
+
+        // 最后一次成功重置在 1 月 1 日；之后 2、3 月都停机，4 月 2 日才启动。
+        run_daily_reset(&db.pool, at("2026-01-01T12:00:00+08:00"))
+            .await
+            .unwrap();
+        user_packages::set_used_bytes(&db.pool, &due, 1500)
+            .await
+            .unwrap();
+        users::add_used_bytes(&db.pool, &user_id, 1500)
+            .await
+            .unwrap();
+        assert_eq!(user_used(&db, &user_id).await, 3500);
+
+        let report = run_reset_catch_up(&db.pool, at("2026-04-02T09:00:00+08:00"))
+            .await
+            .unwrap();
+        assert_eq!(
+            report,
+            ResetReport {
+                instances: 1,
+                deducted_bytes: 1500
+            },
+            "只补最近一次，不按 2/3/4 月回放三次"
+        );
+        assert_eq!(instance_used(&db, &due).await, 0);
+        assert_eq!(user_used(&db, &user_id).await, 2000);
+
+        assert_eq!(
+            run_reset_catch_up(&db.pool, at("2026-04-02T10:00:00+08:00"))
+                .await
+                .unwrap(),
+            ResetReport::default()
+        );
+        assert_eq!(user_used(&db, &user_id).await, 2000);
+    }
+
+    /// 重置日当天不补跑：当天交给常规扫描，避免两条路径重复处理。
+    #[tokio::test]
+    async fn catch_up_leaves_todays_due_date_to_the_regular_scan() {
+        let db = setup().await;
+        let (user_id, package) = new_user(&db, "heidi", 5000).await;
+        let due = bind(&db, &user_id, &package, Some(1), 3000).await;
+
+        run_daily_reset(&db.pool, at("2026-01-01T12:00:00+08:00"))
+            .await
+            .unwrap();
+        user_packages::set_used_bytes(&db.pool, &due, 1500)
+            .await
+            .unwrap();
+        users::add_used_bytes(&db.pool, &user_id, 1500)
+            .await
+            .unwrap();
+
+        let now = at("2026-02-01T00:30:00+08:00");
+        assert_eq!(
+            run_reset_catch_up(&db.pool, now).await.unwrap(),
+            ResetReport::default(),
+            "当天由常规扫描负责"
+        );
+        assert_eq!(instance_used(&db, &due).await, 1500);
+
+        let regular = run_daily_reset(&db.pool, now).await.unwrap();
+        assert_eq!(
+            regular,
+            ResetReport {
+                instances: 1,
+                deducted_bytes: 1500
+            }
+        );
+        assert_eq!(instance_used(&db, &due).await, 0);
+        assert_eq!(user_used(&db, &user_id).await, 2000);
     }
 
     #[tokio::test]

@@ -10,6 +10,16 @@
 //!
 //! 建立基线后，Xray 重启会让计数器归零，表现为 `now < last`，此时按整份新
 //! 计数上报并 warn。
+//!
+//! # pending / ack（审计 A7）
+//!
+//! 采样得到的增量先暂存成一份**未确认报告**（带 `seq`），只有 `ws.send` 成功
+//! 后才 `ack` 提交基线。发送失败时报告原样保留，下一次（重连后）重试同一个
+//! `seq`：主控按 `(server_id, boot_id, seq)` 幂等去重，重复投递不会重复计费。
+//!
+//! 未确认期间**不再采样**：否则新快照会混进同一个 `seq`，而主控可能已经
+//! 记录过这个 `seq`，多出来的字节会被去重键静默丢掉。代价是积压的报告要等
+//! 下一次发送成功后才继续推进基线，但流量计数是累计值，慢一轮不会少算。
 
 use std::collections::HashMap;
 
@@ -22,7 +32,7 @@ use crate::{command_output, run_program};
 pub type Snapshot = HashMap<String, (u64, u64)>;
 
 /// 一轮采样的结果。
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct Sample {
     /// 只包含非零增量，按 email 排序，保证上报 JSON 稳定。
     pub deltas: Vec<TrafficDelta>,
@@ -30,12 +40,33 @@ pub struct Sample {
     pub reset: bool,
 }
 
-/// 跨重连保留的采样器：内存里保存上一轮快照。
+/// 一份等待主控确认的流量报告。
+///
+/// `seq` 在暂存时分配，重试沿用同一个值；只有 `ack` 之后才会为新报告分配
+/// 下一个序号，因此主控看到的序列不会出现空洞，也不会因重试产生重复计费。
+#[derive(Debug, Clone)]
+pub struct PendingReport {
+    pub seq: u64,
+    pub deltas: Vec<TrafficDelta>,
+    pub reset: bool,
+}
+
+#[derive(Debug)]
+struct Staged {
+    snapshot: Snapshot,
+    report: PendingReport,
+}
+
+/// 跨重连保留的采样器：内存里保存已确认基线 + 一份未确认报告。
 #[derive(Debug, Default)]
 pub struct TrafficSampler {
     last: Snapshot,
     /// 是否已经成功建立过基线。空快照也算建立，所以不能用 `last.is_empty()` 代替。
     baseline_established: bool,
+    /// 已发送、尚未确认（或尚未发送成功）的报告。
+    staged: Option<Staged>,
+    /// 已分配的最大报告序号；只在 `ack` 之后继续递增。
+    seq: u64,
 }
 
 impl TrafficSampler {
@@ -43,29 +74,74 @@ impl TrafficSampler {
         Self::default()
     }
 
-    /// 执行配置的采样命令；命令失败或输出不是合法 JSON 时返回 `Err`，
-    /// **不修改 `last` / `baseline_established`**，下一轮重新建立基线。
-    pub fn sample(&mut self, command: &str) -> Result<Sample> {
+    /// 取下一份要发送的报告。
+    ///
+    /// * 已有未确认报告 → 原样返回（同 `seq`、同增量），**不重新采样**；
+    /// * 没有未确认报告 → 执行采样；没有增量就立刻对齐基线并返回 `None`；
+    /// * 有增量 → 暂存并分配新 `seq`，返回报告。
+    ///
+    /// 命令失败或输出不是合法 JSON 时返回 `Err`，**不修改基线 / 未确认报告**，
+    /// 下一轮重新采样；调用方只记 warn，不能把失败当成「没有流量」。
+    pub fn next_report(&mut self, command: &str) -> Result<Option<PendingReport>> {
+        if let Some(staged) = &self.staged {
+            return Ok(Some(staged.report.clone()));
+        }
         let snapshot = query_stats(command)?;
-        Ok(self.advance(snapshot))
+        self.stage(snapshot);
+        Ok(self.staged.as_ref().map(|staged| staged.report.clone()))
     }
 
-    /// 用一份新快照推进基线并算增量；拆出来便于纯逻辑单测。
-    pub fn advance(&mut self, now: Snapshot) -> Sample {
-        // 新进程的第一次成功采样只建立基线：Xray 的累计值可能从它启动以来
-        // 一直在涨，而 Agent 的 boot_id 已经换了，主控无法据此去重。
-        // 这一轮必须返回空 delta；否则会把历史流量整份重复计费。
-        // 空快照也走这里，把「基线已建立」记下来。
+    /// 发送成功后提交基线：只有主控能看到的增量才推进 `last`。
+    pub fn ack(&mut self) {
+        if let Some(staged) = self.staged.take() {
+            self.commit(staged.snapshot);
+        }
+    }
+
+    /// 是否有等待确认的报告；重连后据此决定要不要立刻补发。
+    pub fn has_pending(&self) -> bool {
+        self.staged.is_some()
+    }
+
+    /// 用一份新快照推进/暂存，拆出来便于纯逻辑单测。
+    ///
+    /// 首次成功采样只建立基线；已有未确认报告时直接返回它，绝不把新快照
+    /// 合并进同一个 `seq`。
+    fn stage(&mut self, now: Snapshot) -> Sample {
+        if let Some(staged) = &self.staged {
+            return staged.report.sample();
+        }
         if !self.baseline_established {
             self.baseline_established = true;
             self.last = now;
             return Sample::default();
         }
 
+        let sample = self.compute(&now);
+        if sample.deltas.is_empty() {
+            // 没有要上报的字节：不需要占用 seq，直接对齐基线。
+            self.commit(now);
+            return sample;
+        }
+
+        self.seq = self.seq.wrapping_add(1);
+        self.staged = Some(Staged {
+            snapshot: now,
+            report: PendingReport {
+                seq: self.seq,
+                deltas: sample.deltas.clone(),
+                reset: sample.reset,
+            },
+        });
+        sample
+    }
+
+    /// 对照**已确认**基线计算增量；不修改任何状态。
+    fn compute(&self, now: &Snapshot) -> Sample {
         let mut deltas = Vec::new();
         let mut reset = false;
 
-        for (email, &(uplink, downlink)) in &now {
+        for (email, &(uplink, downlink)) in now {
             let (delta_up, delta_down) = match self.last.get(email) {
                 // 正常情况：计数器只增不减。
                 Some(&(last_up, last_down)) if uplink >= last_up && downlink >= last_down => {
@@ -92,19 +168,40 @@ impl TrafficSampler {
         }
 
         deltas.sort_by(|left, right| left.email.cmp(&right.email));
-        // 只有成功解析出快照才覆盖基线；失败的轮次不会走到这里。
-        // 这里只增不删：快照里暂时缺某个 email（例如 Xray 刚重启）时保留旧基线，
-        // 等它重新出现且计数更小，才会按「计数器归零」全量上报。
+        Sample { deltas, reset }
+    }
+
+    /// 提交快照到基线。只增不删：快照里暂时缺某个 email（例如 Xray 刚重启）
+    /// 时保留旧基线，等它重新出现且计数更小，才会按「计数器归零」全量上报。
+    fn commit(&mut self, now: Snapshot) {
         for (email, counters) in now {
             self.last.insert(email, counters);
         }
-
-        Sample { deltas, reset }
     }
 
     #[cfg(test)]
     fn baseline(&self) -> &Snapshot {
         &self.last
+    }
+
+    #[cfg(test)]
+    fn pending(&self) -> Option<&PendingReport> {
+        self.staged.as_ref().map(|staged| &staged.report)
+    }
+
+    #[cfg(test)]
+    fn stage_report(&mut self, now: Snapshot) -> Option<PendingReport> {
+        self.stage(now);
+        self.pending().cloned()
+    }
+}
+
+impl PendingReport {
+    fn sample(&self) -> Sample {
+        Sample {
+            deltas: self.deltas.clone(),
+            reset: self.reset,
+        }
     }
 }
 
@@ -200,6 +297,15 @@ mod tests {
             .unwrap_or((0, 0))
     }
 
+    fn pending_delta_of(report: &PendingReport, email: &str) -> (u64, u64) {
+        report
+            .deltas
+            .iter()
+            .find(|delta| delta.email == email)
+            .map(|delta| (delta.uplink, delta.downlink))
+            .unwrap_or((0, 0))
+    }
+
     fn snap(entries: &[(&str, (u64, u64))]) -> Snapshot {
         entries
             .iter()
@@ -243,51 +349,58 @@ mod tests {
     fn first_advance_only_establishes_baseline() {
         let mut sampler = TrafficSampler::new();
 
-        let first = sampler.advance(snap(&[("a@n", (1000, 500))]));
+        let first = sampler.stage(snap(&[("a@n", (1000, 500))]));
         assert!(first.deltas.is_empty(), "新进程首轮不能上报任何 delta");
         assert!(!first.reset, "首轮不是计数器重置");
         assert_eq!(sampler.baseline().get("a@n"), Some(&(1000, 500)));
+        assert!(sampler.pending().is_none(), "首轮不应该产生待发送报告");
     }
 
     #[test]
     fn second_advance_reports_increment_since_baseline() {
         let mut sampler = TrafficSampler::new();
-        sampler.advance(snap(&[("a@n", (1000, 500))]));
+        sampler.stage(snap(&[("a@n", (1000, 500))]));
 
-        let second = sampler.advance(snap(&[("a@n", (3000, 1500))]));
+        let second = sampler.stage(snap(&[("a@n", (3000, 1500))]));
         assert_eq!(delta_of(&second, "a@n"), (2000, 1000));
         assert!(!second.reset);
+        // 还没 ack：基线仍然是已确认的旧值。
+        assert_eq!(sampler.baseline().get("a@n"), Some(&(1000, 500)));
+        sampler.ack();
+        assert_eq!(sampler.baseline().get("a@n"), Some(&(3000, 1500)));
     }
 
     #[test]
     fn increments_are_relative_to_the_previous_snapshot() {
         let mut sampler = TrafficSampler::new();
 
-        let first = sampler.advance(snap(&[("a@n", (1000, 500))]));
+        let first = sampler.stage(snap(&[("a@n", (1000, 500))]));
         assert!(first.deltas.is_empty(), "首轮只建立基线");
         assert!(!first.reset);
 
-        let second = sampler.advance(snap(&[("a@n", (3000, 1500))]));
+        let second = sampler.stage(snap(&[("a@n", (3000, 1500))]));
         assert_eq!(delta_of(&second, "a@n"), (2000, 1000));
         assert!(!second.reset);
+        sampler.ack();
 
-        // 计数不变 → 不上报。
-        let third = sampler.advance(snap(&[("a@n", (3000, 1500))]));
+        // 计数不变 → 不上报，也不占用 seq。
+        let third = sampler.stage(snap(&[("a@n", (3000, 1500))]));
         assert!(third.deltas.is_empty());
         assert!(!third.reset);
+        assert!(sampler.pending().is_none());
     }
 
     #[test]
     fn empty_first_snapshot_still_establishes_baseline() {
         let mut sampler = TrafficSampler::new();
 
-        let empty = sampler.advance(Snapshot::new());
+        let empty = sampler.stage(Snapshot::new());
         assert!(empty.deltas.is_empty());
         assert!(!empty.reset);
 
         // 基线建立后才第一次出现的用户：不能把 Xray 自启动以来的累计值
         // 当成增量整份上报，这一轮只给该用户对齐基线。
-        let first_seen = sampler.advance(snap(&[("new@n", (1000, 500))]));
+        let first_seen = sampler.stage(snap(&[("new@n", (1000, 500))]));
         assert!(
             first_seen.deltas.is_empty(),
             "首次出现的用户只建立基线，不报全量"
@@ -295,7 +408,7 @@ mod tests {
         assert!(!first_seen.reset);
 
         // 从下一轮起正常差分，只报增量。
-        let grown = sampler.advance(snap(&[("new@n", (1500, 800))]));
+        let grown = sampler.stage(snap(&[("new@n", (1500, 800))]));
         assert_eq!(delta_of(&grown, "new@n"), (500, 300));
         assert!(!grown.reset);
     }
@@ -304,13 +417,13 @@ mod tests {
     fn only_non_zero_deltas_are_reported() {
         let mut sampler = TrafficSampler::new();
         // 首轮只建立基线；先让三个用户以 0 计数进入基线。
-        sampler.advance(snap(&[
+        sampler.stage(snap(&[
             ("zero@n", (0, 0)),
             ("up@n", (0, 0)),
             ("down@n", (0, 0)),
         ]));
 
-        let sample = sampler.advance(snap(&[
+        let sample = sampler.stage(snap(&[
             ("zero@n", (0, 0)),
             ("up@n", (10, 0)),
             ("down@n", (0, 10)),
@@ -323,9 +436,9 @@ mod tests {
     #[test]
     fn counter_reset_reports_full_values() {
         let mut sampler = TrafficSampler::new();
-        sampler.advance(snap(&[("a@n", (5000, 3000))]));
+        sampler.stage(snap(&[("a@n", (5000, 3000))]));
 
-        let reset = sampler.advance(snap(&[("a@n", (800, 200))]));
+        let reset = sampler.stage(snap(&[("a@n", (800, 200))]));
         assert!(reset.reset, "now < last 应识别为 Xray 重启");
         assert_eq!(delta_of(&reset, "a@n"), (800, 200));
     }
@@ -333,10 +446,10 @@ mod tests {
     #[test]
     fn one_direction_reset_also_counts_as_reset() {
         let mut sampler = TrafficSampler::new();
-        sampler.advance(snap(&[("a@n", (1000, 1000))]));
+        sampler.stage(snap(&[("a@n", (1000, 1000))]));
 
         // 上行变大、下行归零：任一方向倒退就按重置处理。
-        let sample = sampler.advance(snap(&[("a@n", (2000, 10))]));
+        let sample = sampler.stage(snap(&[("a@n", (2000, 10))]));
         assert!(sample.reset);
         assert_eq!(delta_of(&sample, "a@n"), (2000, 10));
     }
@@ -344,14 +457,66 @@ mod tests {
     #[test]
     fn empty_snapshot_does_not_drop_existing_baseline() {
         let mut sampler = TrafficSampler::new();
-        sampler.advance(snap(&[("a@n", (1000, 500))]));
+        sampler.stage(snap(&[("a@n", (1000, 500))]));
 
         // Xray 刚重启时可能短暂查不到任何用户；旧基线必须保留，
         // 等用户重新出现且计数更小时才能识别成「计数器归零」。
-        assert!(sampler.advance(Snapshot::new()).deltas.is_empty());
-        let reset = sampler.advance(snap(&[("a@n", (300, 100))]));
+        assert!(sampler.stage(Snapshot::new()).deltas.is_empty());
+        let reset = sampler.stage(snap(&[("a@n", (300, 100))]));
         assert!(reset.reset);
         assert_eq!(delta_of(&reset, "a@n"), (300, 100));
+    }
+
+    /// A7 核心：发送失败（没有 ack）时报告原样保留，重试沿用同一个 seq。
+    #[test]
+    fn unacked_report_is_retried_with_the_same_seq_and_no_new_sampling() {
+        let mut sampler = TrafficSampler::new();
+        sampler.stage(snap(&[("a@n", (1000, 500))]));
+
+        let created = sampler
+            .stage_report(snap(&[("a@n", (1500, 700))]))
+            .expect("有增量必须产生待发送报告");
+        assert_eq!(created.seq, 1);
+        assert_eq!(pending_delta_of(&created, "a@n"), (500, 200));
+
+        // 模拟 ws.send 失败：不调用 ack，直接进入下一轮。新快照不能混进同一
+        // 个 seq，否则主控按 (boot_id, seq) 去重会丢掉后加的那部分字节。
+        let retried = sampler
+            .stage_report(snap(&[("a@n", (9000, 9000))]))
+            .expect("未确认报告必须继续重试");
+        assert_eq!(retried.seq, created.seq, "重试必须复用同一个 seq");
+        assert_eq!(
+            pending_delta_of(&retried, "a@n"),
+            (500, 200),
+            "未确认期间不能把新快照合并进同一个 seq"
+        );
+
+        // 发送成功后 ack：基线推进到报告对应快照，之后只报新的增量。
+        sampler.ack();
+        assert!(sampler.pending().is_none());
+        let next = sampler
+            .stage_report(snap(&[("a@n", (9000, 9000))]))
+            .expect("ack 之后新快照才有增量");
+        assert_eq!(next.seq, 2, "ack 之后才分配下一个序号");
+        assert_eq!(pending_delta_of(&next, "a@n"), (7500, 8300));
+    }
+
+    /// 未确认报告存在时，采样失败（命令坏掉）也不能把 pending 丢掉。
+    #[test]
+    fn failed_query_keeps_the_unacked_report() {
+        let mut sampler = TrafficSampler::new();
+        sampler.stage(snap(&[("a@n", (1000, 500))]));
+        let created = sampler
+            .stage_report(snap(&[("a@n", (1500, 700))]))
+            .expect("待发送报告");
+
+        // 空命令会失败；已有 pending 时根本不该去采样。
+        let retried = sampler
+            .next_report("   ")
+            .expect("pending 存在时不应执行采样命令")
+            .expect("必须返回未确认报告");
+        assert_eq!(retried.seq, created.seq);
+        assert_eq!(pending_delta_of(&retried, "a@n"), (500, 200));
     }
 
     /// 每个用例独立临时目录，Drop 时清理。
@@ -398,13 +563,15 @@ mod tests {
             &script,
             &format!("#!/bin/sh\ncat <<'JSON'\n{}\nJSON\n", json(1000, 500)),
         );
-        let first = sampler.sample(&command).unwrap();
-        assert!(first.deltas.is_empty(), "首轮只建立基线");
+        assert!(
+            sampler.next_report(&command).unwrap().is_none(),
+            "首轮只建立基线"
+        );
         assert_eq!(sampler.baseline().get(EMAIL), Some(&(1000, 500)));
 
         // 输出不是 JSON：本轮失败，但基线保持 1000/500。
         write_script(&script, "#!/bin/sh\necho not-json\n");
-        assert!(sampler.sample(&command).is_err());
+        assert!(sampler.next_report(&command).is_err());
         assert_eq!(
             sampler.baseline().get(EMAIL),
             Some(&(1000, 500)),
@@ -413,7 +580,7 @@ mod tests {
 
         // 命令非零退出：同样不算基线。
         write_script(&script, "#!/bin/sh\necho boom >&2\nexit 1\n");
-        assert!(sampler.sample(&command).is_err());
+        assert!(sampler.next_report(&command).is_err());
         assert_eq!(sampler.baseline().get(EMAIL), Some(&(1000, 500)));
 
         // 恢复后应从旧基线继续，而不是把 3000 全量重报。
@@ -421,16 +588,22 @@ mod tests {
             &script,
             &format!("#!/bin/sh\ncat <<'JSON'\n{}\nJSON\n", json(3000, 1500)),
         );
-        let recovered = sampler.sample(&command).unwrap();
-        assert_eq!(delta_of(&recovered, EMAIL), (2000, 1000));
-        assert!(!recovered.reset);
+        let report = sampler
+            .next_report(&command)
+            .unwrap()
+            .expect("恢复后必须生成报告");
+        assert_eq!(pending_delta_of(&report, EMAIL), (2000, 1000));
+        assert!(!report.reset);
+        assert!(sampler.baseline().get(EMAIL) == Some(&(1000, 500)));
+        sampler.ack();
+        assert_eq!(sampler.baseline().get(EMAIL), Some(&(3000, 1500)));
     }
 
     #[cfg(unix)]
     #[test]
     fn empty_command_fails_without_touching_baseline() {
         let mut sampler = TrafficSampler::new();
-        assert!(sampler.sample("   ").is_err());
+        assert!(sampler.next_report("   ").is_err());
         assert!(sampler.baseline().is_empty());
     }
 }

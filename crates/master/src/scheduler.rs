@@ -47,10 +47,22 @@ const FORWARD_TRAFFIC_SAMPLE_INTERVAL: Duration =
 
 /// 执行一轮每日重置；有实例被清零时立刻标记所有服务器。
 ///
+/// 先补跑「最近一次已错过」的重置日（主控停机跨过重置日后的兜底），再跑当天
+/// 的常规扫描。补跑只处理 `due_day < today`，当天仍由常规路径负责；两条路径
+/// 都复用事务内的条件 UPDATE，重复调用不会二次扣减。
+///
 /// 三重触发之一（另外两个是绑卡、改额度）：用户状态变了就直接走 30s 去抖，
 /// 不再等 5 分钟对账。方向（恢复/移除）由 apply 时的快照差集决定。
 pub async fn run_reset_round(state: &AppState) -> anyhow::Result<reset::ResetReport> {
-    let report = reset::run_daily_reset(&state.db.pool, time::now()).await?;
+    let now = time::now();
+    let catch_up = reset::run_reset_catch_up(&state.db.pool, now).await?;
+    let regular = reset::run_daily_reset(&state.db.pool, now).await?;
+    let report = reset::ResetReport {
+        instances: catch_up.instances.saturating_add(regular.instances),
+        deducted_bytes: catch_up
+            .deducted_bytes
+            .saturating_add(regular.deducted_bytes),
+    };
     if report.instances > 0 {
         // 标记失败不影响重置本身：5 分钟对账仍是兜底。
         if let Err(error) = enforcement::mark_all_servers_dirty(state).await {
@@ -1020,7 +1032,8 @@ pub fn spawn_session_purge(state: AppState) -> tokio::task::JoinHandle<()> {
     })
 }
 
-/// 启动每日重置任务；句柄由调用方持有到进程退出即可（drop 不会停止任务）。
+/// 启动每日重置任务；第一次 tick 立即执行，先补跑错过的重置日再扫当天。
+/// 句柄由调用方持有到进程退出即可（drop 不会停止任务）。
 pub fn spawn_daily_reset(state: AppState) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         let mut ticker = tokio::time::interval(RESET_INTERVAL);
@@ -1195,6 +1208,118 @@ mod tests {
                 .unwrap()
                 .len(),
             4
+        );
+    }
+
+    /// 启动后的第一轮（`run_reset_round`）必须先补跑错过的重置日；
+    /// 第二轮不再重复扣减。这里用「昨天」作为 reset_day，避免依赖具体日期。
+    #[tokio::test]
+    async fn reset_round_catches_up_a_missed_reset_day_once() {
+        use pierwave_domain::models::Package;
+
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        let state = AppState::new(db, "web/dist");
+        let user = repo::users::create(
+            &state.db.pool,
+            repo::users::NewUser {
+                username: "reset-catch-up".into(),
+                password: "password123".into(),
+                role: "user".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap();
+        repo::users::add_used_bytes(&state.db.pool, &user.id, 5000)
+            .await
+            .unwrap();
+        let package: Package = repo::packages::create(
+            &state.db.pool,
+            repo::packages::NewPackage {
+                name: "月卡".into(),
+                quota_bytes: Some(10_000),
+                period_days: None,
+                direction: "both".into(),
+                node_ratio: 1.0,
+                speed_limit_kbps: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+                node_ids: None,
+            },
+        )
+        .await
+        .unwrap();
+
+        // 选一个「最近一次已经过去」的重置日：今天 12 号就选 11 号；
+        // 1 号则选上月 31 号（小月会压到月末）。
+        let (_, _, today_of_month) = time::business_ymd(time::now());
+        let reset_day = if today_of_month > 1 {
+            i64::from(today_of_month) - 1
+        } else {
+            31
+        };
+        let instance = repo::user_packages::create(
+            &state.db.pool,
+            &user.id,
+            repo::user_packages::NewUserPackage {
+                package_id: package.id.clone(),
+                quota_override: None,
+                expires_at: None,
+                reset_day: Some(reset_day),
+            },
+            &package,
+        )
+        .await
+        .unwrap();
+        repo::user_packages::set_used_bytes(&state.db.pool, &instance.id, 3000)
+            .await
+            .unwrap();
+        // 水位远早于最近一次重置日：模拟主控在重置日整天停机。
+        sqlx::query("UPDATE user_packages SET last_reset_at = 0 WHERE id = ?")
+            .bind(&instance.id)
+            .execute(&state.db.pool)
+            .await
+            .unwrap();
+
+        let first = run_reset_round(&state).await.unwrap();
+        assert_eq!(
+            first,
+            reset::ResetReport {
+                instances: 1,
+                deducted_bytes: 3000
+            },
+            "启动第一轮应补跑错过的重置日"
+        );
+        assert_eq!(
+            repo::users::find_by_id(&state.db.pool, &user.id)
+                .await
+                .unwrap()
+                .used_bytes,
+            2000
+        );
+        assert_eq!(
+            repo::user_packages::find_view_by_id(&state.db.pool, &instance.id)
+                .await
+                .unwrap()
+                .unwrap()
+                .used_bytes,
+            0
+        );
+
+        // 第二轮：水位已经推进，不再重复。
+        assert_eq!(
+            run_reset_round(&state).await.unwrap(),
+            reset::ResetReport::default()
+        );
+        assert_eq!(
+            repo::users::find_by_id(&state.db.pool, &user.id)
+                .await
+                .unwrap()
+                .used_bytes,
+            2000
         );
     }
 

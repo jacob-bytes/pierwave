@@ -698,15 +698,21 @@ async fn settle_agent_upgrade(state: &AppState, server_id: &str, version: &str, 
 
 /// 流量上报落库：归因 → 加权 → 日账本 / 用户总量 / 实例瀑布分配。
 ///
-/// 幂等键是 `(server_id, boot_id, seq)`：重复上报在这里直接丢弃，绝不二次累加。
+/// 幂等键是 `(server_id, boot_id, seq)`。去重记录、日账本、用户总量与实例扣费
+/// 全部在**同一个 `BEGIN IMMEDIATE` 事务**里：中途任何一步失败都会整体回滚，
+/// 重试不会因为「已认领」而被误判成重复；成功提交后同一个 seq 的重放才被丢弃。
+///
+/// 断流标记（内存去抖）在提交之后做：它不影响计费，失败只记日志，不能让已经
+/// 提交的账本被回滚或让上报看起来失败。
 async fn record_traffic(
     state: &AppState,
     server_id: &str,
     report: &TrafficReport,
 ) -> anyhow::Result<()> {
     let received_at = time::now();
-    let claimed = repo::traffic::claim_report(
-        &state.db.pool,
+    let mut write = repo::WriteTx::begin(&state.db.pool).await?;
+    let claimed = repo::traffic::claim_report_in(
+        write.conn(),
         server_id,
         &report.boot_id,
         report.seq,
@@ -728,6 +734,7 @@ async fn record_traffic(
     for delta in &report.deltas {
         if let Some(candidate) = record_delta(
             state,
+            &mut write,
             server_id,
             &day,
             &delta.email,
@@ -739,9 +746,14 @@ async fn record_traffic(
             removals.push(candidate);
         }
     }
+    // 先提交计费，再做旁路标记：标记失败不能把已提交的账本拖回去。
+    write.commit().await?;
+
     // 整份报告处理完再统一标记：同一用户的多条 delta 只触发一次去抖。
     if !removals.is_empty() {
-        crate::enforcement::mark_removal_candidates(state, removals).await?;
+        if let Err(error) = crate::enforcement::mark_removal_candidates(state, removals).await {
+            tracing::error!(error = %error, "流量上报后标记断流候选失败（计费已提交）");
+        }
     }
     // 概览缓存是 TTL 语义：这里**不**清缓存，否则每次上报都会让缓存 miss。
     // 概览流量最多晚 12 秒可见；计费入账本身已经写进原始账本与日汇总。
@@ -752,8 +764,12 @@ async fn record_traffic(
 ///
 /// 归因失败（切不出用户 / 用户不存在）只 warn 并用原始 email 记账，不中断整份报告；
 /// 这样一台服务器上的脏数据不会让别人也漏计。
+///
+/// `write` 是本次上报的唯一事务：读也必须走它（而不是 `state.db.pool`），否则
+/// 同一报告里后一条 delta 看不到前一条刚写入的 `used_bytes`，瀑布分配会重复分配。
 async fn record_delta(
     state: &AppState,
+    write: &mut repo::WriteTx,
     server_id: &str,
     day: &str,
     email: &str,
@@ -767,7 +783,7 @@ async fn record_delta(
             let user = if user_id.is_empty() || node_tag.is_empty() {
                 None
             } else {
-                repo::users::find_by_id_opt(&state.db.pool, user_id).await?
+                repo::users::find_by_id_opt_in(write.conn(), user_id).await?
             };
             (user, node_tag)
         }
@@ -777,8 +793,8 @@ async fn record_delta(
     let Some(user) = user else {
         tracing::warn!(email, "流量上报无法归因到用户，按原始 email 记账");
         let weighted = metering::weighted_bytes(uplink, downlink, "both", 1.0);
-        repo::traffic::accumulate_daily(
-            &state.db.pool,
+        repo::traffic::accumulate_daily_in(
+            write.conn(),
             day,
             server_id,
             email,
@@ -788,8 +804,8 @@ async fn record_delta(
         )
         .await?;
         // 节点维度单独留一行：`user_id = ''` 表示无法归因，仍计入节点总量。
-        repo::traffic::accumulate_node_daily(
-            &state.db.pool,
+        repo::traffic::accumulate_node_daily_in(
+            write.conn(),
             day,
             server_id,
             repo::traffic::NodeTrafficDelta {
@@ -806,13 +822,13 @@ async fn record_delta(
 
     // 断流开启时才额外读一次视图：需要「扣费前」的可用状态来识别跨边界。
     let before_views = if state.enforcement.enabled() {
-        Some(repo::user_packages::list_views_by_user(&state.db.pool, &user.id).await?)
+        Some(repo::user_packages::list_views_by_user_in(write.conn(), &user.id).await?)
     } else {
         None
     };
 
     let now = repo::now();
-    let instances = repo::user_packages::list_billable(&state.db.pool, &user.id, now).await?;
+    let instances = repo::user_packages::list_billable_in(write.conn(), &user.id, now).await?;
     let (direction, node_ratio) = metering::billing_terms(&instances);
     if instances.is_empty() {
         tracing::warn!(
@@ -825,8 +841,8 @@ async fn record_delta(
 
     // 日账本的 subject 用 user_id：同一用户跨节点、跨邮件都归到同一行；
     // 归因失败时才回落到原始 email。
-    repo::traffic::accumulate_daily(
-        &state.db.pool,
+    repo::traffic::accumulate_daily_in(
+        write.conn(),
         day,
         server_id,
         &user.id,
@@ -836,8 +852,8 @@ async fn record_delta(
     )
     .await?;
     // 同一个 weighted 原样写节点切片，不能二次加权。
-    repo::traffic::accumulate_node_daily(
-        &state.db.pool,
+    repo::traffic::accumulate_node_daily_in(
+        write.conn(),
         day,
         server_id,
         repo::traffic::NodeTrafficDelta {
@@ -849,12 +865,12 @@ async fn record_delta(
         },
     )
     .await?;
-    repo::users::add_used_bytes(&state.db.pool, &user.id, saturating_i64(weighted)).await?;
+    repo::users::add_used_bytes_in(write.conn(), &user.id, saturating_i64(weighted)).await?;
 
     // 瀑布分配：多张卡按 created_at 顺序填，先填满第一张再下一张。
     let allocations = metering::waterfall(weighted, &instances);
     for (instance_id, amount) in &allocations {
-        repo::user_packages::add_used_bytes(&state.db.pool, instance_id, saturating_i64(*amount))
+        repo::user_packages::add_used_bytes_in(write.conn(), instance_id, saturating_i64(*amount))
             .await?;
     }
 
@@ -1198,6 +1214,163 @@ mod tests {
                 .await
                 .unwrap(),
             2
+        );
+    }
+
+    /// 中途失败必须整体回滚：去重记录、日账本、用户/实例用量都不能留下半成品；
+    /// 失败后同一个 seq 重试要能重新应用，而不是被当成重复丢弃。
+    #[tokio::test]
+    async fn failed_report_rolls_back_and_retry_applies_once() {
+        let fixture = fixture().await;
+        let package = add_package(&fixture.state, &fixture.user_id, None, "both", 2.0).await;
+        let email = format!("{}@hk-1", fixture.user_id);
+        let failing_email = format!("{}@fail-node", fixture.user_id);
+
+        // 让第二条 delta 在写节点账本时失败（此时第一条已经写过日账本/用户/实例）。
+        sqlx::query(
+            "CREATE TRIGGER test_fail_traffic_node
+             BEFORE INSERT ON traffic_node_daily
+             WHEN NEW.node_tag = 'fail-node'
+             BEGIN SELECT RAISE(ABORT, 'injected traffic failure'); END",
+        )
+        .execute(&fixture.state.db.pool)
+        .await
+        .unwrap();
+
+        let report = TrafficReport {
+            seq: 7,
+            boot_id: "boot-1".into(),
+            deltas: vec![
+                TrafficDelta {
+                    email: email.clone(),
+                    uplink: 1000,
+                    downlink: 500,
+                },
+                TrafficDelta {
+                    email: failing_email,
+                    uplink: 200,
+                    downlink: 100,
+                },
+            ],
+        };
+        let error = record_traffic(&fixture.state, "server-1", &report)
+            .await
+            .expect_err("第二条 delta 写节点账本应失败");
+        assert!(error.to_string().contains("injected"), "{error}");
+
+        // 整个事务回滚：没有去重占位、没有日账本、没有用户/实例扣费。
+        assert_eq!(
+            repo::traffic::count_reports(&fixture.state.db.pool, "server-1")
+                .await
+                .unwrap(),
+            0,
+            "失败后不能留下已认领的 traffic_reports"
+        );
+        assert_eq!(used_bytes(&fixture.state, &fixture.user_id).await, 0);
+        assert_eq!(
+            repo::user_packages::find_view_by_id(&fixture.state.db.pool, &package.id)
+                .await
+                .unwrap()
+                .unwrap()
+                .used_bytes,
+            0
+        );
+        let day = time::business_date(time::now());
+        assert!(
+            repo::traffic::find_daily(&fixture.state.db.pool, &day, "server-1", &fixture.user_id)
+                .await
+                .unwrap()
+                .is_none(),
+            "失败后不能用回滚前的半成品冒充已记账"
+        );
+        assert!(repo::traffic::find_node_daily(
+            &fixture.state.db.pool,
+            &day,
+            "server-1",
+            "hk-1",
+            &fixture.user_id
+        )
+        .await
+        .unwrap()
+        .is_none());
+
+        // 故障恢复后重试同一个 seq：应重新应用，而不是被去重表挡住。
+        sqlx::query("DROP TRIGGER test_fail_traffic_node")
+            .execute(&fixture.state.db.pool)
+            .await
+            .unwrap();
+        record_traffic(&fixture.state, "server-1", &report)
+            .await
+            .unwrap();
+
+        assert_eq!(
+            used_bytes(&fixture.state, &fixture.user_id).await,
+            3600,
+            "(1000+500+200+100)×2.0"
+        );
+        assert_eq!(
+            repo::user_packages::find_view_by_id(&fixture.state.db.pool, &package.id)
+                .await
+                .unwrap()
+                .unwrap()
+                .used_bytes,
+            3600
+        );
+        let daily =
+            repo::traffic::find_daily(&fixture.state.db.pool, &day, "server-1", &fixture.user_id)
+                .await
+                .unwrap()
+                .expect("重试成功后应有日账本");
+        assert_eq!(
+            (daily.uplink, daily.downlink, daily.weighted),
+            (1200, 600, 3600)
+        );
+        assert_eq!(
+            repo::traffic::count_reports(&fixture.state.db.pool, "server-1")
+                .await
+                .unwrap(),
+            1
+        );
+
+        // 成功提交后再重放：仍然只算一次。
+        record_traffic(&fixture.state, "server-1", &report)
+            .await
+            .unwrap();
+        assert_eq!(used_bytes(&fixture.state, &fixture.user_id).await, 3600);
+        assert_eq!(
+            repo::traffic::count_reports(&fixture.state.db.pool, "server-1")
+                .await
+                .unwrap(),
+            1
+        );
+    }
+
+    /// 两个连接同时收到同一个 `(server_id, boot_id, seq)`：只有一个能提交。
+    #[tokio::test]
+    async fn concurrent_same_seq_is_applied_only_once() {
+        let fixture = fixture().await;
+        add_package(&fixture.state, &fixture.user_id, None, "both", 2.0).await;
+        let email = format!("{}@hk-1", fixture.user_id);
+        let report = report(9, &email, 1000, 500);
+
+        let first_state = fixture.state.clone();
+        let second_state = fixture.state.clone();
+        let first_report = report.clone();
+        let second_report = report.clone();
+        let (first, second) = tokio::join!(
+            record_traffic(&first_state, "server-1", &first_report),
+            record_traffic(&second_state, "server-1", &second_report),
+        );
+        first.unwrap();
+        second.unwrap();
+
+        assert_eq!(used_bytes(&fixture.state, &fixture.user_id).await, 3000);
+        assert_eq!(
+            repo::traffic::count_reports(&fixture.state.db.pool, "server-1")
+                .await
+                .unwrap(),
+            1,
+            "并发同一 seq 只能认领一次"
         );
     }
 

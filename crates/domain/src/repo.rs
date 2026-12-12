@@ -321,6 +321,20 @@ pub mod users {
         )
     }
 
+    /// [`find_by_id_opt`] 的事务内版本：流量上报在同一事务里先写用户总量、
+    /// 再处理下一条 delta 时，必须读到刚写入的值。
+    pub async fn find_by_id_opt_in(
+        conn: &mut sqlx::SqliteConnection,
+        id: &str,
+    ) -> anyhow::Result<Option<User>> {
+        Ok(
+            sqlx::query_as::<_, User>("SELECT * FROM users WHERE id = ?")
+                .bind(id)
+                .fetch_optional(&mut *conn)
+                .await?,
+        )
+    }
+
     /// 一批用户的 `id -> username`：概览洞察里给 tooltip 补名字，一次 `IN (...)`
     /// 查完，不在循环里按用户查库。不存在的 id 不出现在结果里。
     pub async fn names_by_ids(
@@ -506,11 +520,22 @@ pub mod users {
 
     /// 流量落库后累加用户总用量。用 SQL 自增而不是先读后写，避免并发上报互相覆盖。
     pub async fn add_used_bytes(pool: &SqlitePool, id: &str, delta: i64) -> anyhow::Result<()> {
+        let mut conn = pool.acquire().await?;
+        add_used_bytes_in(&mut conn, id, delta).await
+    }
+
+    /// [`add_used_bytes`] 的事务内版本：与 `traffic_reports` 去重记录、日账本、
+    /// 套餐实例扣费共用同一个事务，任一步失败时一起回滚。
+    pub async fn add_used_bytes_in(
+        conn: &mut sqlx::SqliteConnection,
+        id: &str,
+        delta: i64,
+    ) -> anyhow::Result<()> {
         sqlx::query("UPDATE users SET used_bytes = used_bytes + ?, updated_at = ? WHERE id = ?")
             .bind(delta.max(0))
             .bind(now())
             .bind(id)
-            .execute(pool)
+            .execute(&mut *conn)
             .await?;
         Ok(())
     }
@@ -4120,8 +4145,22 @@ pub mod traffic {
     /// 幂等占位：首次见到 `(server_id, boot_id, seq)` 返回 `true`。
     ///
     /// 重复上报直接返回 `false`，调用方必须原样丢弃，不能再次累加账本。
+    /// 这里不单独开事务：调用方应把它和后续账本写入放进同一个事务，
+    /// 否则中途失败会留下「已认领但未记账」的记录，重试被误判成重复。
     pub async fn claim_report(
         pool: &SqlitePool,
+        server_id: &str,
+        boot_id: &str,
+        seq: u64,
+        received_at: i64,
+    ) -> anyhow::Result<bool> {
+        let mut conn = pool.acquire().await?;
+        claim_report_in(&mut conn, server_id, boot_id, seq, received_at).await
+    }
+
+    /// [`claim_report`] 的事务内版本。
+    pub async fn claim_report_in(
+        conn: &mut sqlx::SqliteConnection,
         server_id: &str,
         boot_id: &str,
         seq: u64,
@@ -4135,7 +4174,7 @@ pub mod traffic {
         .bind(boot_id)
         .bind(seq as i64)
         .bind(received_at)
-        .execute(pool)
+        .execute(&mut *conn)
         .await?
         .rows_affected();
         Ok(inserted > 0)
@@ -4144,6 +4183,23 @@ pub mod traffic {
     /// 按 (day, server_id, subject) 累加原始值与加权值。
     pub async fn accumulate_daily(
         pool: &SqlitePool,
+        day: &str,
+        server_id: &str,
+        subject: &str,
+        uplink: u64,
+        downlink: u64,
+        weighted: u64,
+    ) -> anyhow::Result<()> {
+        let mut conn = pool.acquire().await?;
+        accumulate_daily_in(
+            &mut conn, day, server_id, subject, uplink, downlink, weighted,
+        )
+        .await
+    }
+
+    /// [`accumulate_daily`] 的事务内版本。
+    pub async fn accumulate_daily_in(
+        conn: &mut sqlx::SqliteConnection,
         day: &str,
         server_id: &str,
         subject: &str,
@@ -4165,7 +4221,7 @@ pub mod traffic {
         .bind(saturating_i64(uplink))
         .bind(saturating_i64(downlink))
         .bind(saturating_i64(weighted))
-        .execute(pool)
+        .execute(&mut *conn)
         .await?;
         Ok(())
     }
@@ -4200,11 +4256,22 @@ pub mod traffic {
         server_id: &str,
         delta: NodeTrafficDelta<'_>,
     ) -> anyhow::Result<()> {
+        let mut conn = pool.acquire().await?;
+        accumulate_node_daily_in(&mut conn, day, server_id, delta).await
+    }
+
+    /// [`accumulate_node_daily`] 的事务内版本。
+    pub async fn accumulate_node_daily_in(
+        conn: &mut sqlx::SqliteConnection,
+        day: &str,
+        server_id: &str,
+        delta: NodeTrafficDelta<'_>,
+    ) -> anyhow::Result<()> {
         let node_id: Option<String> =
             sqlx::query_scalar("SELECT id FROM nodes WHERE server_id = ? AND tag = ? LIMIT 1")
                 .bind(server_id)
                 .bind(delta.node_tag)
-                .fetch_optional(pool)
+                .fetch_optional(&mut *conn)
                 .await?;
         sqlx::query(
             "INSERT INTO traffic_node_daily
@@ -4224,7 +4291,7 @@ pub mod traffic {
         .bind(saturating_i64(delta.uplink))
         .bind(saturating_i64(delta.downlink))
         .bind(saturating_i64(delta.weighted))
-        .execute(pool)
+        .execute(&mut *conn)
         .await?;
         Ok(())
     }
@@ -12292,6 +12359,17 @@ pub mod user_packages {
         pool: &SqlitePool,
         user_id: &str,
     ) -> anyhow::Result<Vec<UserPackageView>> {
+        let mut conn = pool.acquire().await?;
+        list_views_by_user_in(&mut conn, user_id).await
+    }
+
+    /// [`list_views_by_user`] 的事务内版本：流量上报在同一个写事务里连续处理
+    /// 多条 delta 时必须看见前面 delta 已写入的 `used_bytes`，否则瀑布分配会
+    /// 基于旧快照重复分配。
+    pub async fn list_views_by_user_in(
+        conn: &mut sqlx::SqliteConnection,
+        user_id: &str,
+    ) -> anyhow::Result<Vec<UserPackageView>> {
         let now = super::now();
         let rows = sqlx::query_as::<_, UserPackageView>(&format!(
             "SELECT {VIEW_COLUMNS}
@@ -12301,7 +12379,7 @@ pub mod user_packages {
              ORDER BY up.created_at ASC, up.rowid ASC"
         ))
         .bind(user_id)
-        .fetch_all(pool)
+        .fetch_all(&mut *conn)
         .await?;
         Ok(rows
             .into_iter()
@@ -12529,6 +12607,17 @@ pub mod user_packages {
         user_id: &str,
         now: i64,
     ) -> anyhow::Result<Vec<crate::metering::BillableInstance>> {
+        let mut conn = pool.acquire().await?;
+        list_billable_in(&mut conn, user_id, now).await
+    }
+
+    /// [`list_billable`] 的事务内版本。流量上报必须与后续扣费在同一个连接上
+    /// 读，才能看到同报告里前一条 delta 刚写入的实例用量。
+    pub async fn list_billable_in(
+        conn: &mut sqlx::SqliteConnection,
+        user_id: &str,
+        now: i64,
+    ) -> anyhow::Result<Vec<crate::metering::BillableInstance>> {
         #[derive(sqlx::FromRow)]
         struct BillableRow {
             id: String,
@@ -12549,7 +12638,7 @@ pub mod user_packages {
         ))
         .bind(user_id)
         .bind(now)
-        .fetch_all(pool)
+        .fetch_all(&mut *conn)
         .await?;
 
         Ok(rows
@@ -12566,10 +12655,20 @@ pub mod user_packages {
 
     /// 瀑布分配后按增量累加，避免覆盖同报告里多张实例的连续扣费。
     pub async fn add_used_bytes(pool: &SqlitePool, id: &str, delta: i64) -> anyhow::Result<bool> {
+        let mut conn = pool.acquire().await?;
+        add_used_bytes_in(&mut conn, id, delta).await
+    }
+
+    /// [`add_used_bytes`] 的事务内版本；与流量去重记录、日账本、用户总量同事务。
+    pub async fn add_used_bytes_in(
+        conn: &mut sqlx::SqliteConnection,
+        id: &str,
+        delta: i64,
+    ) -> anyhow::Result<bool> {
         let res = sqlx::query("UPDATE user_packages SET used_bytes = used_bytes + ? WHERE id = ?")
             .bind(delta.max(0))
             .bind(id)
-            .execute(pool)
+            .execute(&mut *conn)
             .await?;
         Ok(res.rows_affected() > 0)
     }
@@ -12628,11 +12727,56 @@ pub mod user_packages {
             .await?)
     }
 
+    /// 当前仍有 active 实例的 `reset_day` 去重集合（只含 1–31）。
+    ///
+    /// 启动补跑按每个 `reset_day` 计算「最近一次应触发日」；不在这里做日历换算，
+    /// 日历口径统一留在 [`crate::reset`]。
+    pub async fn distinct_reset_days(pool: &SqlitePool) -> anyhow::Result<Vec<i64>> {
+        Ok(sqlx::query_scalar(
+            "SELECT DISTINCT reset_day FROM user_packages
+             WHERE status = 'active' AND reset_day BETWEEN 1 AND 31
+             ORDER BY reset_day ASC",
+        )
+        .fetch_all(pool)
+        .await?)
+    }
+
+    /// 补跑候选：`reset_day` 对应的最近一次重置日已经过去，且该实例的水位仍
+    /// 早于那个重置日。
+    ///
+    /// * `last_reset_at < due_start` 才算错过；水位落在 due 当天或之后都说明
+    ///   这一轮已经处理过（或已被后续重置覆盖）；
+    /// * `last_reset_at` 为空时要求实例在 due 日之前就已创建，避免把重置日之后
+    ///   才绑定的新卡当成「错过」而立刻清零；
+    /// * 过期卡与常规重置同一口径，不参与。
+    pub async fn list_missed_reset_candidates(
+        pool: &SqlitePool,
+        reset_day: i64,
+        now: i64,
+        due_start: i64,
+    ) -> anyhow::Result<Vec<ResetCandidate>> {
+        Ok(sqlx::query_as::<_, ResetCandidate>(
+            "SELECT up.id, up.user_id FROM user_packages up
+             WHERE up.status = 'active'
+               AND (up.expires_at IS NULL OR up.expires_at > ?)
+               AND up.reset_day = ?
+               AND (up.last_reset_at IS NULL OR up.last_reset_at < ?)
+               AND (up.last_reset_at IS NOT NULL OR up.created_at < ?)
+             ORDER BY up.created_at ASC, up.rowid ASC",
+        )
+        .bind(now)
+        .bind(reset_day)
+        .bind(due_start)
+        .bind(due_start)
+        .fetch_all(pool)
+        .await?)
+    }
+
     /// 对候选实例执行日重置：清零、写 `last_reset_at`、从用户总量饱和扣减。
     ///
     /// 返回 `(实际重置的实例数, 扣减的总字节数)`。整批在一个事务里完成；
-    /// `UPDATE` 里重复带上「今天还没重置」的条件，所以即使两个调度器/测试同时
-    /// 调用，同一天也只有一次能清零（`rows_affected == 0` 的会被跳过）。
+    /// `UPDATE` 里重复带上「本轮还没重置」的条件，所以即使两个调度器/测试同时
+    /// 调用，同一轮也只有一次能清零（`rows_affected == 0` 的会被跳过）。
     pub async fn apply_daily_reset(
         pool: &SqlitePool,
         candidates: &[ResetCandidate],
@@ -12640,40 +12784,75 @@ pub mod user_packages {
         day_start: i64,
         day_end: i64,
     ) -> anyhow::Result<(i64, i64)> {
+        apply_reset(pool, candidates, now, day_start, Some(day_end)).await
+    }
+
+    /// 补跑一次「最近一次已错过的重置日」。
+    ///
+    /// 与 [`apply_daily_reset`] 复用同一段事务逻辑，只是水位的判定区间不同：
+    /// 补跑只关心「水位是否早于错过的重置日」，因此不把 due 日之后的水位重新
+    /// 当成「今天还没重置」。条件 UPDATE + 事务保证重复启动不会二次扣减。
+    pub async fn apply_missed_reset(
+        pool: &SqlitePool,
+        candidates: &[ResetCandidate],
+        now: i64,
+        due_start: i64,
+    ) -> anyhow::Result<(i64, i64)> {
+        apply_reset(pool, candidates, now, due_start, None).await
+    }
+
+    /// 重置事务的公共实现。
+    ///
+    /// `day_end = Some(end)` 是常规日重置的「当天窗口」；
+    /// `day_end = None` 是补跑的「水位早于 due_start」判定。
+    async fn apply_reset(
+        pool: &SqlitePool,
+        candidates: &[ResetCandidate],
+        now: i64,
+        day_start: i64,
+        day_end: Option<i64>,
+    ) -> anyhow::Result<(i64, i64)> {
+        let guard = match day_end {
+            Some(_) => {
+                "(up.last_reset_at IS NULL OR up.last_reset_at < ? OR up.last_reset_at >= ?)"
+            }
+            None => "(up.last_reset_at IS NULL OR up.last_reset_at < ?)",
+        };
+        let select_sql = format!(
+            "SELECT up.used_bytes FROM user_packages up
+             WHERE up.id = ? AND {ACTIVE_USER_PACKAGE_SQL} AND {guard}"
+        );
+        let update_sql = format!(
+            "UPDATE user_packages AS up SET used_bytes = 0, last_reset_at = ?
+             WHERE up.id = ? AND {ACTIVE_USER_PACKAGE_SQL} AND {guard}"
+        );
+
         let mut tx = pool.begin().await?;
         let mut instances = 0i64;
         let mut deducted_bytes = 0i64;
 
         for candidate in candidates {
             // 事务内重读旧用量：扣减的必须是这次真正清零的那部分。
-            let used: Option<i64> = sqlx::query_scalar(&format!(
-                "SELECT up.used_bytes FROM user_packages up
-                 WHERE up.id = ? AND {ACTIVE_USER_PACKAGE_SQL}
-                   AND (up.last_reset_at IS NULL OR up.last_reset_at < ? OR up.last_reset_at >= ?)"
-            ))
-            .bind(&candidate.id)
-            .bind(now)
-            .bind(day_start)
-            .bind(day_end)
-            .fetch_optional(&mut *tx)
-            .await?;
-            let Some(used) = used else {
+            let mut select = sqlx::query_scalar::<_, i64>(&select_sql)
+                .bind(&candidate.id)
+                .bind(now)
+                .bind(day_start);
+            if let Some(day_end) = day_end {
+                select = select.bind(day_end);
+            }
+            let Some(used) = select.fetch_optional(&mut *tx).await? else {
                 continue;
             };
 
-            let reset = sqlx::query(&format!(
-                "UPDATE user_packages AS up SET used_bytes = 0, last_reset_at = ?
-                 WHERE up.id = ? AND {ACTIVE_USER_PACKAGE_SQL}
-                   AND (up.last_reset_at IS NULL OR up.last_reset_at < ? OR up.last_reset_at >= ?)"
-            ))
-            .bind(now)
-            .bind(&candidate.id)
-            .bind(now)
-            .bind(day_start)
-            .bind(day_end)
-            .execute(&mut *tx)
-            .await?;
-            if reset.rows_affected() == 0 {
+            let mut reset = sqlx::query(&update_sql)
+                .bind(now)
+                .bind(&candidate.id)
+                .bind(now)
+                .bind(day_start);
+            if let Some(day_end) = day_end {
+                reset = reset.bind(day_end);
+            }
+            if reset.execute(&mut *tx).await?.rows_affected() == 0 {
                 continue;
             }
 

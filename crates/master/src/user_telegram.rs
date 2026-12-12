@@ -6,7 +6,8 @@
 //! * **poll worker**：`user_bot_enabled && user_bot_token` 时启动，长轮询
 //!   `getUpdates`；只认 `/start <code>` 与 `/stop`，其它消息一律忽略。
 //! * **outbox worker**：每 15 秒取一批到期的 `notification_outbox` 行，用
-//!   `sendMessage` 投递；成功 `sent`，失败 `attempts+1` 并指数退避，最多 5 次；
+//!   `sendMessage` 投递；成功 `sent`，失败 `attempts+1` 并指数退避，最多 12 次
+//!   （退避 30s 起、上限 6h，约 14.5 小时窗口）；
 //!   Telegram 明确返回 400/403（chat 不存在 / 被拉黑）时解绑并判 `failed`。
 //!
 //! 安全约定：
@@ -19,10 +20,10 @@
 //! English: user-facing Telegram bot, fully separate from the admin bot. A poll
 //! worker long-polls `getUpdates` and only handles `/start <code>` and `/stop`;
 //! an outbox worker delivers queued notifications every 15 seconds with
-//! exponential retries (maximum 5 attempts). Telegram 400/403 responses unbind
-//! the chat and mark the row failed. The token lives only in the curl config
-//! passed on stdin (never argv or logs), and messages never contain subscription
-//! URLs, passwords or full IPs.
+//! exponential retries (12 attempts, 30s base, 6h cap, ~14.5h window). Telegram
+//! 400/403 responses unbind the chat and mark the row failed. The token lives
+//! only in the curl config passed on stdin (never argv or logs), and messages
+//! never contain subscription URLs, passwords or full IPs.
 
 use std::future::Future;
 use std::pin::Pin;
@@ -53,14 +54,18 @@ pub const CONFIG_REFRESH: Duration = Duration::from_secs(30);
 /// outbox 扫描间隔。
 pub const OUTBOX_TICK: Duration = Duration::from_secs(15);
 
-/// 失败最多重试的次数（含第一次发送）。
-pub const MAX_ATTEMPTS: i64 = 5;
+/// 失败最多尝试的次数（含第一次发送）。
+///
+/// 旧策略 5 次、约 7.5 分钟就放弃，对一次短暂的 Telegram / 网络故障太短。
+/// 现在 12 次 × 指数退避（上限 6 小时），总窗口约 14.5 小时；投递是异步
+/// outbox，失败只改自己的行，不参与任何计费/流量事务。
+pub const MAX_ATTEMPTS: i64 = 12;
 
 /// 第一次失败后的等待秒数；之后每次翻倍。
 pub const BASE_BACKOFF_SECS: i64 = 30;
 
 /// 退避上限，避免长时间离线后等到天荒地老。
-pub const MAX_BACKOFF_SECS: i64 = 3_600;
+pub const MAX_BACKOFF_SECS: i64 = 6 * 3_600;
 
 /// 单轮最多处理的 outbox 行数。
 pub const OUTBOX_BATCH: i64 = 50;
@@ -710,7 +715,7 @@ pub async fn enqueue_enforcement(state: &AppState, event: &EnforcementEvent) {
     .await;
 }
 
-/// 首次失败后等待的秒数：`30, 60, 120, 240, ...`，上限 1 小时。
+/// 首次失败后等待的秒数：`30, 60, 120, 240, ...`，上限 6 小时。
 pub fn backoff_secs(attempts_after_failure: i64) -> i64 {
     if attempts_after_failure <= 1 {
         return BASE_BACKOFF_SECS;
@@ -721,6 +726,13 @@ pub fn backoff_secs(attempts_after_failure: i64) -> i64 {
     BASE_BACKOFF_SECS
         .saturating_mul(1_i64 << shift)
         .min(MAX_BACKOFF_SECS)
+}
+
+/// 从第一次失败到第 [`MAX_ATTEMPTS`] 次失败（判 `failed`）之间的总等待秒数。
+///
+/// 文档与测试都用它描述「重试窗口」，避免把次数和退避参数分开抄一遍后漂移。
+pub fn retry_window_secs() -> i64 {
+    (1..MAX_ATTEMPTS).map(backoff_secs).sum()
 }
 
 /// 一轮 outbox 投递的统计。
@@ -912,6 +924,11 @@ pub async fn run_outbox_round(state: &AppState, now: i64) -> OutboxReport {
 }
 
 async fn outbox_loop(state: AppState, tick: Duration) {
+    tracing::info!(
+        max_attempts = MAX_ATTEMPTS,
+        window_secs = retry_window_secs(),
+        "用户通知 outbox 重试策略"
+    );
     let mut ticker = tokio::time::interval(tick);
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
@@ -1281,7 +1298,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn outbox_retries_with_exponential_backoff_then_fails_after_five_attempts() {
+    async fn outbox_retries_with_exponential_backoff_then_fails_after_max_attempts() {
         let (state, transport, user_id) = setup().await;
         configure_bot(&state).await;
         repo::user_telegram::bind(&state.db.pool, &user_id, CHAT, None, "zh-CN", 1)
@@ -1523,6 +1540,14 @@ mod tests {
         assert_eq!(backoff_secs(5), 480);
         assert_eq!(backoff_secs(16), MAX_BACKOFF_SECS);
         assert_eq!(backoff_secs(100), MAX_BACKOFF_SECS);
+    }
+
+    /// 重试窗口必须明显长于旧的 ~7.5 分钟，且次数/窗口有单一事实来源。
+    #[test]
+    fn retry_window_is_at_least_half_a_day() {
+        let window = retry_window_secs();
+        assert_eq!(window, 52_290, "12 次 × 上述退避的总窗口");
+        assert!(window >= 12 * 3_600, "窗口 {window} 秒不足 12 小时");
     }
 
     #[test]

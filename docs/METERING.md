@@ -82,6 +82,22 @@ email 格式 `{user_id}@{node_tag}`，按**最后一个 `@`** 切分（UUID 里�
   - 实例层：**瀑布分配** —— 按 `created_at` 顺序，先填满第一个未用尽的 active 实例，再填下一个。
     多卡拼车的用户在「哪张卡先扣」上不需要公平，只需要确定性。
 - 幂等：`(server_id, boot_id, seq)` 已有一张 `traffic_reports` 表，重复上报直接丢。
+- **事务边界**：一次 `TrafficReport` 的 `traffic_reports` 去重占位、`traffic_daily` /
+  `traffic_node_daily` 累加、`users.used_bytes` 与套餐实例扣费在同一个
+  `BEGIN IMMEDIATE` 事务里提交。任何一步失败（包括节点账本写失败）都会整体回滚，
+  去重占位不会留下；同一 `seq` 重试会重新应用而不是被当成重复丢弃。成功提交后
+  才做断流候选标记，标记失败只记日志，不回滚也不否决已经入账的计费。
+  同一报告里的多条 delta 必须用事务连接读 `used_bytes`，否则后一条看不到前一条
+  刚写入的用量，瀑布分配会重复分配。
+
+English: one `TrafficReport` commits its `traffic_reports` dedupe row, both daily
+ledgers, `users.used_bytes` and the package-instance charges in a single
+`BEGIN IMMEDIATE` transaction. Any failure rolls everything back (including the
+dedupe row), so retrying the same `seq` reapplies the report instead of being
+discarded as a duplicate. Enforcement marking happens only after commit and a
+marking failure never rolls back or vetoes the committed billing. Multiple
+deltas in one report read `used_bytes` through the transaction connection so a
+later delta sees what an earlier one just wrote.
 
 节点切片的历史身份：迁移 0075 之前只按 `(server_id, node_tag)` 定位，节点删除后
 同 tag 重建会让旧流量 JOIN 到新节点。`node_id` 记录的是**上报发生时**的节点 id，
@@ -107,6 +123,28 @@ on other days stay separate.
 
 `reset_day` 命中当天（UTC+8 自然日）时，把该实例 `used_bytes` 归零并把 `users.used_bytes` 相应扣减。
 调度器用 tokio 每小时醒来一次、按「今天是否该重置 + 今天是否已经重置过」判断，不要做成常驻精确定时器。
+
+### 停机补跑
+
+主控可能在重置日整天停机。每轮扫描先执行 `reset::run_reset_catch_up`：
+
+- 对每个仍在使用的 `reset_day` 算出**最近一次已经过去**的重置日
+  （29/30/31 先压到当月月末；本月还没到就回退到上月）；
+- 只挑 `last_reset_at` 早于该重置日的 active、未过期实例；水位为空时还要求实例
+  在该重置日之前创建，避免把重置日之后才绑定的新卡立刻清零；
+- 当天恰好是重置日时不补跑，当天交给常规扫描，避免两条路径重复处理；
+- 补跑复用 `apply_missed_reset` 的事务与条件 `UPDATE`，只补最近一次：连错 2、3
+  个月也只扣一次、只清一次，水位推进到启动时刻。重复启动时水位已新，不再命中。
+
+English: if the master was down for the whole reset day, each scan first runs
+`reset::run_reset_catch_up`. For every live `reset_day` it finds the most recent
+scheduled day that has already passed (29/30/31 clamp to month end; before this
+month's day it falls back to last month), selects active unexpired instances
+whose `last_reset_at` is older than that day, and skips newly bound instances
+that did not exist yet. The current day is left to the regular scan. The
+catch-up reuses the transactional conditional `UPDATE`: only the most recent
+missed reset is applied once (three missed months collapse into one), and a
+second startup finds the advanced watermark and does nothing.
 
 ## 5. 明确不做（本轮）
 
