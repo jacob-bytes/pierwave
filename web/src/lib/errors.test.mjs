@@ -309,6 +309,48 @@ test("self-service forward errors translate in both languages with backend param
   });
 });
 
+test("member billing and subscription rate-limit codes translate in both languages", () => {
+  const billing = () =>
+    new ApiError(
+      "成员自助转发必须计入套餐流量，不能关闭计费",
+      400,
+      "me.forward_count_traffic_required",
+    );
+  const limited = () =>
+    new ApiError(
+      "订阅请求过于频繁，请稍后再试",
+      429,
+      "subscribe.rate_limited",
+      { retry_after_secs: 7 },
+    );
+
+  withLocale("zh-CN", () => {
+    assert.equal(hasErrorCode("me.forward_count_traffic_required"), true);
+    assert.equal(hasErrorCode("subscribe.rate_limited"), true);
+    assert.equal(
+      errorText(billing(), "fallback"),
+      "成员自助转发必须计入套餐流量，不能关闭计费",
+    );
+    assert.equal(
+      errorText(limited(), "fallback"),
+      "订阅请求过于频繁，请 7 秒后重试",
+    );
+  });
+
+  withLocale("en", () => {
+    assert.equal(hasErrorCode("me.forward_count_traffic_required"), true);
+    assert.equal(hasErrorCode("subscribe.rate_limited"), true);
+    assert.equal(
+      errorText(billing(), "fallback"),
+      "Member-created forwards must keep traffic metering enabled",
+    );
+    assert.equal(
+      errorText(limited(), "fallback"),
+      "Too many subscription requests. Try again in 7s",
+    );
+  });
+});
+
 test("backup.export_too_large maps to a readable, localized limit", () => {
   const error = () =>
     new ApiError(

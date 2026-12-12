@@ -4886,6 +4886,8 @@ const zhCN = {
     "me.forward_server_not_allowed":
       "当前套餐不允许在服务器「{server_name}」上创建转发",
     "me.forward_not_found": "转发规则不存在或已被删除",
+    "me.forward_count_traffic_required":
+      "成员自助转发必须计入套餐流量，不能关闭计费",
     "me.chain_quota_exceeded":
       "自助创建转发链配额不足（已用 {used} / 上限 {limit}）；请删除不再使用的转发链，或联系管理员调整套餐",
     "me.chain_template_not_allowed": "当前套餐不允许使用链模板「{template_name}」",
@@ -5132,6 +5134,7 @@ const zhCN = {
     "rule_template.default_undeletable": "默认规则模板不能删除，请先把其它模板设为默认",
     "subscribe.not_found": "订阅不存在",
     "subscribe.format_unsupported": "不支持的订阅格式：{target}",
+    "subscribe.rate_limited": "订阅请求过于频繁，请 {retry_after_secs} 秒后重试",
     "outbound.not_found": "出站不存在",
     "outbound.tag_conflict": "该服务器下已存在相同的出站 tag",
     "outbound.in_use": "该出站被 {references} 条路由规则引用，无法修改",

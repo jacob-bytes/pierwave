@@ -2932,6 +2932,31 @@ pub mod servers {
         .await?)
     }
 
+    /// 需要收敛期望态的服务器：有启用节点，**或有启用中的成员自助转发/链**。
+    ///
+    /// 断流/恢复的触发点（流量跨边界、续费、停用、5 分钟对账）都按这里返回的
+    /// 集合标记脏。成员规则可能落在没有节点的服务器上；如果只取「有启用节点的
+    /// 服务器」，一台只做端口转发的机器在 owner 资格变化后永远不会被 apply。
+    pub async fn list_ids_with_desired_config(pool: &SqlitePool) -> anyhow::Result<Vec<String>> {
+        Ok(sqlx::query_scalar(
+            "SELECT s.id
+             FROM servers s
+             WHERE EXISTS (SELECT 1 FROM nodes n
+                           WHERE n.server_id = s.id AND n.enabled = 1)
+                OR EXISTS (SELECT 1 FROM forwards f
+                           WHERE f.server_id = s.id AND f.enabled = 1
+                             AND f.owner_user_id IS NOT NULL)
+                OR EXISTS (SELECT 1 FROM chain_groups g
+                           JOIN chain_group_members m ON m.group_id = g.id
+                           JOIN chains c ON c.id = g.chain_id
+                           WHERE m.server_id = s.id AND c.enabled = 1
+                             AND c.owner_user_id IS NOT NULL)
+             ORDER BY s.created_at ASC, s.rowid ASC",
+        )
+        .fetch_all(pool)
+        .await?)
+    }
+
     pub async fn mark_online(pool: &SqlitePool, id: &str) -> anyhow::Result<()> {
         sqlx::query("UPDATE servers SET status = 'online', last_seen_at = ? WHERE id = ?")
             .bind(now())
@@ -4065,6 +4090,11 @@ pub mod desired {
         /// `None` = 0005 之前写入的旧快照，无法判断已下发内容；恢复对账必须跳过，
         /// 否则会把「本来就已下发」的用户误判成需要恢复。
         pub granted_users: Option<String>,
+        /// 最近一次下发时因 owner 资格不足被临时剔除的成员规则键（JSON 数组）。
+        ///
+        /// `None` = 0087 之前的旧快照，无法判断已下发的成员规则集合；对账会在
+        /// 确实出现「应剔除规则」时补发一次，避免升级后给所有纯节点服务器空转。
+        pub suppressed_rules: Option<String>,
     }
 
     impl Snapshot {
@@ -4073,11 +4103,18 @@ pub mod desired {
             let raw = self.granted_users.as_deref()?;
             serde_json::from_str::<Vec<String>>(raw).ok()
         }
+
+        /// 解析已下发的「被剔除成员规则」集合；旧快照/脏数据返回 `None`。
+        pub fn suppressed_rule_ids(&self) -> Option<Vec<String>> {
+            let raw = self.suppressed_rules.as_deref()?;
+            serde_json::from_str::<Vec<String>>(raw).ok()
+        }
     }
 
     pub async fn get(pool: &SqlitePool, server_id: &str) -> anyhow::Result<Option<Snapshot>> {
         Ok(sqlx::query_as::<_, Snapshot>(
-            "SELECT server_id, fingerprint, config_version, updated_at, granted_users
+            "SELECT server_id, fingerprint, config_version, updated_at, granted_users,
+                    suppressed_rules
              FROM desired_snapshots WHERE server_id = ?",
         )
         .bind(server_id)
@@ -4086,29 +4123,38 @@ pub mod desired {
     }
 
     /// 每次 push 成功后覆盖快照；`server_id` 是主键，天然幂等。
+    ///
+    /// `suppressed_rules` 必须与本次真正下发的期望态一致（升序、去重）；断流
+    /// 对账靠它判断「owner 资格变化有没有真的让成员规则进入/离开配置」。
     pub async fn save(
         pool: &SqlitePool,
         server_id: &str,
         fingerprint: &str,
         config_version: i64,
         granted_users: &[String],
+        suppressed_rules: &[String],
         updated_at: i64,
     ) -> anyhow::Result<()> {
         let granted_users = serde_json::to_string(granted_users).unwrap_or_else(|_| "[]".into());
+        let suppressed_rules =
+            serde_json::to_string(suppressed_rules).unwrap_or_else(|_| "[]".into());
         sqlx::query(
             "INSERT INTO desired_snapshots
-                (server_id, fingerprint, config_version, granted_users, updated_at)
-             VALUES (?, ?, ?, ?, ?)
+                (server_id, fingerprint, config_version, granted_users, suppressed_rules,
+                 updated_at)
+             VALUES (?, ?, ?, ?, ?, ?)
              ON CONFLICT(server_id) DO UPDATE SET
                 fingerprint = excluded.fingerprint,
                 config_version = excluded.config_version,
                 granted_users = excluded.granted_users,
+                suppressed_rules = excluded.suppressed_rules,
                 updated_at = excluded.updated_at",
         )
         .bind(server_id)
         .bind(fingerprint)
         .bind(config_version)
         .bind(granted_users)
+        .bind(suppressed_rules)
         .bind(updated_at)
         .execute(pool)
         .await?;
@@ -13456,7 +13502,7 @@ pub mod store {
 /// apply（服务端注入 client）和公开订阅端点共用它，避免两处各自写一套
 /// 「未过期 / 没用尽」条件后慢慢漂移。
 pub mod authorization {
-    use std::collections::HashSet;
+    use std::collections::{HashMap, HashSet};
 
     use super::*;
 
@@ -13582,6 +13628,200 @@ pub mod authorization {
         }
     }
 
+    /// 成员规则（自助转发/链）owner 的资格候选行。
+    ///
+    /// `user_packages` 用 LEFT JOIN：没有套餐的 active 用户也要出现在结果里，
+    /// 由 Rust 用 [`crate::models::package_is_usable_at`] 判成「无资格」，而不是
+    /// 在 SQL 里另写一套「未过期 / 没用尽」条件。
+    #[derive(Debug, Clone, sqlx::FromRow)]
+    struct OwnerCandidate {
+        user_id: String,
+        role: String,
+        package_status: Option<String>,
+        expires_at: Option<i64>,
+        quota_bytes: Option<i64>,
+        used_bytes: Option<i64>,
+    }
+
+    /// 批量判定「成员规则 owner」是否仍有资格。
+    ///
+    /// 资格 = 账号 `active`、未超出账户总额度，且至少一张套餐实例
+    /// [`crate::models::package_is_usable_at`]（原始状态 active、未过期、未用尽）。
+    /// 这与订阅/apply 注入用户的判定同一口径，但**不看节点范围**：自助转发/链
+    /// 是整台服务器上的规则，不是节点授权。
+    ///
+    /// 管理员账号（`role = 'admin'`）直接视为有资格：管理员通过自助入口创建的
+    /// 规则不应该因为「管理员本来就没有套餐」而被剔除。
+    ///
+    /// 一次 `IN (...)` 查完全部候选；调用方（每台服务器的期望态装配）只查一次，
+    /// 不会按规则 N+1。空输入直接返回空集合，不查库。
+    pub async fn eligible_owner_ids(
+        pool: &SqlitePool,
+        owner_ids: &[String],
+    ) -> anyhow::Result<HashSet<String>> {
+        if owner_ids.is_empty() {
+            return Ok(HashSet::new());
+        }
+        let mut builder = sqlx::QueryBuilder::<sqlx::Sqlite>::new(
+            "SELECT u.id AS user_id, u.role AS role,
+                    up.status AS package_status, up.expires_at,
+                    COALESCE(up.quota_override, p.quota_bytes) AS quota_bytes,
+                    up.used_bytes
+             FROM users u
+             LEFT JOIN user_packages up ON up.user_id = u.id
+             LEFT JOIN packages p ON p.id = up.package_id
+             WHERE u.id IN (",
+        );
+        let mut separated = builder.separated(", ");
+        for owner_id in owner_ids {
+            separated.push_bind(owner_id);
+        }
+        separated.push_unseparated(
+            ")
+             AND (u.role = 'admin'
+                  OR (u.status = 'active'
+                      AND (u.quota_bytes IS NULL OR u.used_bytes < u.quota_bytes)))",
+        );
+        let rows = builder
+            .build_query_as::<OwnerCandidate>()
+            .fetch_all(pool)
+            .await?;
+
+        let now = super::now();
+        let mut eligible = HashSet::new();
+        for row in rows {
+            if row.role == "admin" {
+                eligible.insert(row.user_id);
+                continue;
+            }
+            let (Some(status), Some(used_bytes)) = (row.package_status.as_deref(), row.used_bytes)
+            else {
+                continue;
+            };
+            if crate::models::package_is_usable_at(
+                status,
+                row.expires_at,
+                row.quota_bytes,
+                used_bytes,
+                now,
+            ) {
+                eligible.insert(row.user_id);
+            }
+        }
+        Ok(eligible)
+    }
+
+    /// 一条启用中的成员规则落在哪台服务器上（对账用）。
+    #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+    pub struct MemberRulePlacement {
+        pub server_id: String,
+        pub rule_id: String,
+        pub owner_user_id: String,
+        /// `forward` | `chain`
+        pub kind: String,
+    }
+
+    /// 所有启用中的成员规则：一条转发 = 一条；一条链按**每个成员服务器**展开。
+    ///
+    /// 一次 `UNION ALL` 查完；对账按服务器批量比较 owner 资格，不做 N+1。
+    pub async fn list_enabled_member_rule_placements(
+        pool: &SqlitePool,
+    ) -> anyhow::Result<Vec<MemberRulePlacement>> {
+        Ok(sqlx::query_as::<_, MemberRulePlacement>(
+            "SELECT f.server_id AS server_id, f.id AS rule_id,
+                    f.owner_user_id AS owner_user_id, 'forward' AS kind
+             FROM forwards f
+             WHERE f.enabled = 1 AND f.owner_user_id IS NOT NULL
+             UNION ALL
+             SELECT m.server_id AS server_id, c.id AS rule_id,
+                    c.owner_user_id AS owner_user_id, 'chain' AS kind
+             FROM chains c
+             JOIN chain_groups g ON g.chain_id = c.id
+             JOIN chain_group_members m ON m.group_id = g.id
+             WHERE c.enabled = 1 AND c.owner_user_id IS NOT NULL
+             ORDER BY server_id ASC, kind ASC, rule_id ASC",
+        )
+        .fetch_all(pool)
+        .await?)
+    }
+
+    /// 规则在期望态快照里的稳定键（`forward:<id>` / `chain:<id>`）。
+    ///
+    /// 渲染与对账必须用同一个函数生成，否则「剔除集合」永远对不上、每次对账
+    /// 都会误判成变化。
+    pub fn member_rule_key(kind: &str, rule_id: &str) -> String {
+        format!("{kind}:{rule_id}")
+    }
+
+    /// 成员规则 owner 资格的批量对账结果。
+    #[derive(Debug, Clone, Default)]
+    pub struct MemberRuleSuppression {
+        /// 有启用成员规则的服务器（即使当前所有 owner 都可用）。
+        pub servers: HashSet<String>,
+        /// `server_id` -> 当前应被临时剔除的规则键（升序、去重）。
+        pub suppressed_by_server: HashMap<String, Vec<String>>,
+        /// `server_id` -> 被剔除规则的 owner 用户 id（去重）。
+        pub owners_by_server: HashMap<String, Vec<String>>,
+        /// `server_id` -> 该服务器上全部启用成员规则的 owner（去重）。
+        ///
+        /// 恢复方向没有「被剔除 owner」可用，对账用它把「谁被关注到」算全；
+        /// 也让日志里的用户数在过期与续费两个方向都非零。
+        pub all_owners_by_server: HashMap<String, Vec<String>>,
+    }
+
+    /// 一次算出「哪些成员规则当前应被剔除、分别在哪台服务器上」。
+    ///
+    /// 两条查询：全部启用成员规则的归属 + 全部候选 owner 的资格；不按规则/服务器
+    /// 循环查库。判定口径与 `desired::render` 的过滤完全一致。
+    pub async fn member_rule_suppression(
+        pool: &SqlitePool,
+    ) -> anyhow::Result<MemberRuleSuppression> {
+        let placements = list_enabled_member_rule_placements(pool).await?;
+        let mut owner_ids: Vec<String> = placements
+            .iter()
+            .map(|placement| placement.owner_user_id.clone())
+            .collect();
+        owner_ids.sort();
+        owner_ids.dedup();
+        let eligible = eligible_owner_ids(pool, &owner_ids).await?;
+
+        let mut result = MemberRuleSuppression::default();
+        for placement in placements {
+            result.servers.insert(placement.server_id.clone());
+            result
+                .all_owners_by_server
+                .entry(placement.server_id.clone())
+                .or_default()
+                .push(placement.owner_user_id.clone());
+            if eligible.contains(&placement.owner_user_id) {
+                continue;
+            }
+            result
+                .suppressed_by_server
+                .entry(placement.server_id.clone())
+                .or_default()
+                .push(member_rule_key(&placement.kind, &placement.rule_id));
+            result
+                .owners_by_server
+                .entry(placement.server_id)
+                .or_default()
+                .push(placement.owner_user_id);
+        }
+        for rules in result.suppressed_by_server.values_mut() {
+            rules.sort();
+            rules.dedup();
+        }
+        for owners in result.owners_by_server.values_mut() {
+            owners.sort();
+            owners.dedup();
+        }
+        for owners in result.all_owners_by_server.values_mut() {
+            owners.sort();
+            owners.dedup();
+        }
+        Ok(result)
+    }
+
     /// 单个用户在所有服务器上的可见节点 id（订阅导出用）。
     ///
     /// 这里不另写过滤条件，复用 [`eligible_pairs_for_user`]：下发配置
@@ -13662,6 +13902,259 @@ pub mod authorization {
         .fetch_all(pool)
         .await?;
         Ok(rows.into_iter().map(|(id,)| id).collect())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use crate::Db;
+
+        async fn setup() -> SqlitePool {
+            let db = Db::connect("sqlite::memory:").await.unwrap();
+            db.migrate().await.unwrap();
+            db.pool
+        }
+
+        async fn add_user(pool: &SqlitePool, username: &str, role: &str) -> String {
+            super::super::users::create(
+                pool,
+                super::super::users::NewUser {
+                    username: username.into(),
+                    password: "password123".into(),
+                    role: role.into(),
+                    quota_bytes: None,
+                    rule_template_id: None,
+                    subscription_template_id: None,
+                },
+            )
+            .await
+            .unwrap()
+            .id
+        }
+
+        async fn add_package(
+            pool: &SqlitePool,
+            user_id: &str,
+            quota_bytes: Option<i64>,
+            expires_at: Option<i64>,
+        ) -> String {
+            let package = super::super::packages::create(
+                pool,
+                super::super::packages::NewPackage {
+                    name: "测试卡".into(),
+                    quota_bytes,
+                    period_days: None,
+                    direction: "both".into(),
+                    node_ratio: 1.0,
+                    speed_limit_kbps: None,
+                    rule_template_id: None,
+                    subscription_template_id: None,
+                    node_ids: None,
+                },
+            )
+            .await
+            .unwrap();
+            super::super::user_packages::create(
+                pool,
+                user_id,
+                super::super::user_packages::NewUserPackage {
+                    package_id: package.id.clone(),
+                    quota_override: None,
+                    expires_at,
+                    reset_day: None,
+                },
+                &package,
+            )
+            .await
+            .unwrap()
+            .id
+        }
+
+        async fn add_owned_forward(
+            pool: &SqlitePool,
+            server_id: &str,
+            owner: &str,
+            port: i64,
+        ) -> String {
+            super::super::forwards::create_owned(
+                pool,
+                server_id,
+                super::super::forwards::NewForward {
+                    name: format!("{owner}-{port}"),
+                    listen_port: port,
+                    target_host: "10.0.0.8".into(),
+                    target_port: 443,
+                    enabled: true,
+                    count_traffic: true,
+                    engine: "native".into(),
+                    protocol: "tcp".into(),
+                    proxy_protocol: false,
+                },
+                owner,
+                10,
+            )
+            .await
+            .unwrap()
+            .id
+        }
+
+        async fn add_owned_chain(pool: &SqlitePool, server_id: &str, owner: &str) {
+            super::super::chains::create_owned(
+                pool,
+                super::super::chains::NewChain {
+                    name: format!("{owner}-chain"),
+                    target_host: "1.1.1.1".into(),
+                    target_port: 443,
+                    enabled: true,
+                    engine: "native".into(),
+                    protocol: "tcp".into(),
+                    transport: "none".into(),
+                    tunnel_security: "tls".into(),
+                    groups: vec![super::super::chains::NewChainGroup {
+                        name: None,
+                        strategy: "round_robin".into(),
+                        cert_id: None,
+                        public_port: None,
+                        use_internal_address: false,
+                        members: vec![super::super::chains::NewChainGroupMember {
+                            server_id: server_id.to_string(),
+                            listen_port: 19001,
+                            priority: 0,
+                            weight: 1,
+                        }],
+                    }],
+                    proxy_protocol: false,
+                },
+                "tpl-test",
+                owner,
+                100,
+            )
+            .await
+            .unwrap();
+        }
+
+        /// 资格口径：active + 至少一张未过期/未用尽的套餐；管理员豁免；
+        /// 不在候选里的用户不会被顺手返回。
+        #[tokio::test]
+        async fn owner_eligibility_requires_active_account_and_usable_package() {
+            let pool = setup().await;
+            let alice = add_user(&pool, "alice", "user").await;
+            add_package(&pool, &alice, Some(10_000), None).await;
+
+            let no_package = add_user(&pool, "no-package", "user").await;
+
+            let expired = add_user(&pool, "expired", "user").await;
+            add_package(&pool, &expired, Some(10_000), Some(crate::time::now() - 1)).await;
+
+            let exhausted = add_user(&pool, "exhausted", "user").await;
+            let exhausted_instance = add_package(&pool, &exhausted, Some(100), None).await;
+            super::super::user_packages::set_used_bytes(&pool, &exhausted_instance, 100)
+                .await
+                .unwrap();
+
+            let disabled = add_user(&pool, "disabled", "user").await;
+            add_package(&pool, &disabled, Some(10_000), None).await;
+            super::super::users::update(
+                &pool,
+                &disabled,
+                super::super::users::UpdateUser {
+                    status: Some("disabled".into()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+
+            // 管理员没有套餐也应视为有资格：管理员通过自助入口创建的规则不剔除。
+            let admin = add_user(&pool, "root", "admin").await;
+
+            let candidates = vec![
+                alice.clone(),
+                no_package.clone(),
+                expired.clone(),
+                exhausted.clone(),
+                disabled.clone(),
+                admin.clone(),
+            ];
+            let eligible = eligible_owner_ids(&pool, &candidates).await.unwrap();
+            assert_eq!(
+                eligible,
+                HashSet::from([alice.clone(), admin.clone()]),
+                "只有 alice（有效套餐）与管理员应保留"
+            );
+
+            // 只查子集：不能把未请求的可用用户带出来。
+            let subset = eligible_owner_ids(&pool, &[no_package]).await.unwrap();
+            assert!(subset.is_empty(), "无套餐用户不是有资格 owner");
+            assert!(
+                eligible_owner_ids(&pool, &[]).await.unwrap().is_empty(),
+                "空输入不查库"
+            );
+        }
+
+        /// 成员规则对账：按服务器归并、续费后恢复；管理员规则不计入剔除集合。
+        #[tokio::test]
+        async fn member_rule_suppression_is_grouped_per_server_and_recovers() {
+            let pool = setup().await;
+            let (server_a, _) =
+                super::super::servers::create(&pool, "hk-1", "10.0.0.1", "external")
+                    .await
+                    .unwrap();
+            let (server_b, _) =
+                super::super::servers::create(&pool, "jp-1", "10.0.0.2", "external")
+                    .await
+                    .unwrap();
+
+            let alice = add_user(&pool, "alice", "user").await;
+            add_package(&pool, &alice, Some(10_000), None).await;
+            add_owned_forward(&pool, &server_a.id, &alice, 21001).await;
+            add_owned_chain(&pool, &server_b.id, &alice).await;
+
+            let bob = add_user(&pool, "bob", "user").await;
+            let bob_instance =
+                add_package(&pool, &bob, Some(10_000), Some(crate::time::now() - 1)).await;
+            let bob_forward = add_owned_forward(&pool, &server_a.id, &bob, 21002).await;
+
+            // 管理员（role=admin）无套餐，规则仍不下线。
+            let admin = add_user(&pool, "root", "admin").await;
+            add_owned_forward(&pool, &server_b.id, &admin, 21003).await;
+
+            let suppression = member_rule_suppression(&pool).await.unwrap();
+            assert!(suppression.servers.contains(&server_a.id));
+            assert!(suppression.servers.contains(&server_b.id));
+            let expected_suppressed = vec![member_rule_key("forward", &bob_forward)];
+            assert_eq!(
+                suppression.suppressed_by_server.get(&server_a.id),
+                Some(&expected_suppressed),
+                "bob 到期后只有他的转发被剔除"
+            );
+            assert!(
+                !suppression.suppressed_by_server.contains_key(&server_b.id),
+                "服务器 B 的链与管理员转发都有效"
+            );
+            let expected_owners = vec![bob.clone()];
+            assert_eq!(
+                suppression.owners_by_server.get(&server_a.id),
+                Some(&expected_owners)
+            );
+
+            // 续费：同一套查询立即恢复，不需要改规则本身。
+            super::super::user_packages::update(
+                &pool,
+                &bob_instance,
+                super::super::user_packages::UpdateUserPackage {
+                    expires_at: crate::models::Patch::Value(crate::time::now() + 3600),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+            let suppression = member_rule_suppression(&pool).await.unwrap();
+            assert!(
+                suppression.suppressed_by_server.is_empty(),
+                "续费后不应再有被剔除的成员规则"
+            );
+        }
     }
 }
 

@@ -15,7 +15,13 @@
 //! * 快照里有、现在不 eligible → 移除；
 //! * 现在 eligible、快照里没有 → 恢复（额度重置、管理员加额度、重新绑卡）。
 //!
-//! 判定复用 `authorization::eligible_pairs`，与真正渲染时同一套逻辑。
+//! 成员自助转发/链同样在资格变化后收敛：`desired_snapshots.suppressed_rules`
+//! 记录上次因 owner 无有效套餐/额度用尽/账号停用而**没有下发**的规则键。对账
+//! 把它与当前批量算出的剔除集合比较，变化就标记对应服务器；续费/恢复后规则
+//! 自动回到期望态。到期没有事件源，只有这轮 5 分钟对账兜底。
+//!
+//! 判定复用 `authorization::eligible_pairs` / `eligible_owner_ids`，与真正渲染
+//! 时同一套逻辑；触发目标包含「只有成员转发、没有节点」的服务器。
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
@@ -210,10 +216,10 @@ pub fn spawn_worker(state: AppState) -> tokio::task::JoinHandle<()> {
     })
 }
 
-/// 流量上报跨过边界后，标记所有「可能包含该用户 client」的服务器。
+/// 流量上报跨过边界后，标记所有「可能包含该用户 client 或成员规则」的服务器。
 ///
-/// 资格是全局的（任何一台有启用节点的服务器都会给可用用户注入 client），
-/// 所以用户一旦失去资格，就要让所有有启用节点的服务器重新收敛。
+/// 资格是全局的（有启用节点的服务器会注入 client，成员规则则可能落在没有
+/// 节点的转发机器上），所以用户一旦失去资格，就要让两类服务器都重新收敛。
 pub async fn mark_removal_candidates(
     state: &AppState,
     candidates: Vec<RemovalCandidate>,
@@ -221,7 +227,7 @@ pub async fn mark_removal_candidates(
     if !state.enforcement.enabled() || candidates.is_empty() {
         return Ok(());
     }
-    let server_ids = repo::servers::list_ids_with_enabled_nodes(&state.db.pool).await?;
+    let server_ids = repo::servers::list_ids_with_desired_config(&state.db.pool).await?;
     if server_ids.is_empty() {
         return Ok(());
     }
@@ -236,7 +242,7 @@ pub async fn mark_removal_candidates(
     Ok(())
 }
 
-/// 每日重置清零后：标记所有有启用节点的服务器。
+/// 每日重置清零后：标记所有需要期望态的服务器（节点 + 成员规则）。
 ///
 /// 不判断某个用户应该恢复还是移除；apply 会用快照差集自己算。
 /// 这样所有「用户状态变了」的触发点共用同一个入口。
@@ -244,7 +250,7 @@ pub async fn mark_all_servers_dirty(state: &AppState) -> anyhow::Result<usize> {
     if !state.enforcement.enabled() {
         return Ok(0);
     }
-    let server_ids = repo::servers::list_ids_with_enabled_nodes(&state.db.pool).await?;
+    let server_ids = repo::servers::list_ids_with_desired_config(&state.db.pool).await?;
     for server_id in &server_ids {
         state.enforcement.mark_server_dirty(server_id);
     }
@@ -259,13 +265,14 @@ pub async fn mark_all_servers_dirty(state: &AppState) -> anyhow::Result<usize> {
 
 /// 用户绑卡 / 改额度 / 改到期 / 改状态后：标记该用户可能出现的服务器。
 ///
-/// 资格是全局的：用户 eligible 时会被注入所有有启用节点的服务器，
-/// 所以这里同样标记这些服务器；具体移除还是恢复由 apply 的快照差集决定。
+/// 资格是全局的：用户 eligible 时会被注入所有有启用节点的服务器，成员规则
+/// 还可能落在没有节点的转发机器上；这里同样标记这些服务器。具体移除还是恢复
+/// 由 apply 的快照差集（用户 + 被剔除规则）决定。
 pub async fn mark_user_servers_dirty(state: &AppState, user_id: &str) -> anyhow::Result<usize> {
     if !state.enforcement.enabled() {
         return Ok(0);
     }
-    let server_ids = repo::servers::list_ids_with_enabled_nodes(&state.db.pool).await?;
+    let server_ids = repo::servers::list_ids_with_desired_config(&state.db.pool).await?;
     for server_id in &server_ids {
         state.enforcement.mark_server_dirty(server_id);
     }
@@ -284,13 +291,18 @@ pub async fn mark_user_servers_dirty(state: &AppState, user_id: &str) -> anyhow:
 /// 基准是 `desired_snapshots.granted_users`（上一次真正下发的内容），不是当前库状态；
 /// 判定当前资格复用 [`repo::authorization::eligible_pairs`]，与 apply 渲染完全同口径。
 ///
-/// 返回本轮「关注到」的用户数（不可用用户 + 需要恢复的用户），仅用于日志/测试；
-/// 真正是否 apply 由去抖 worker 再比对 fingerprint 决定。
+/// 同时检查**成员自助转发/链的 owner 资格**：`desired_snapshots.suppressed_rules`
+/// 记录上次真正没下发的规则集合，当前剔除集合与它不同（过期/用尽/停用，或续费
+/// 恢复）就标记对应服务器。到期没有事件源，只能靠这轮对账兜底；频率沿用现有
+/// 5 分钟，检测延迟 ≤ 5 分钟 + 30s 去抖窗口，不额外加定时器。
+///
+/// 返回本轮「关注到」的用户数（不可用用户 + 需要恢复的用户 + 成员规则 owner），
+/// 仅用于日志/测试；真正是否 apply 由去抖 worker 再比对快照决定。
 pub async fn reconcile_once(state: &AppState) -> anyhow::Result<usize> {
     if !state.enforcement.enabled() {
         return Ok(0);
     }
-    let server_ids = repo::servers::list_ids_with_enabled_nodes(&state.db.pool).await?;
+    let server_ids = repo::servers::list_ids_with_desired_config(&state.db.pool).await?;
     if server_ids.is_empty() {
         return Ok(0);
     }
@@ -303,6 +315,9 @@ pub async fn reconcile_once(state: &AppState) -> anyhow::Result<usize> {
         .map(|user| (user.user_id.clone(), user))
         .collect();
 
+    // 成员规则：一次归属查询 + 一次 owner 资格查询，按服务器归并，不按规则查库。
+    let suppression = repo::authorization::member_rule_suppression(&state.db.pool).await?;
+
     // 返回值语义与旧版保持一致：不可用用户即使已经不在快照里也计数，
     // 这样「对账还在跑」这件事对日志/测试仍然可见。
     let mut touched: HashSet<String> = unusable_by_user.keys().cloned().collect();
@@ -311,9 +326,47 @@ pub async fn reconcile_once(state: &AppState) -> anyhow::Result<usize> {
 
     for server_id in &server_ids {
         let Some(snapshot) = repo::desired::get(&state.db.pool, server_id).await? else {
+            // 没有快照 = 这台服务器还没被本次版本收敛过。若当前已有应剔除的
+            // 成员规则，主动 apply 一次把过滤后的配置落下去（publish 会补快照）。
+            if let Some(rules) = suppression.suppressed_by_server.get(server_id) {
+                dirty_servers += 1;
+                if let Some(owners) = suppression.all_owners_by_server.get(server_id) {
+                    touched.extend(owners.iter().cloned());
+                }
+                tracing::info!(
+                    server_id,
+                    rules = rules.len(),
+                    "成员规则 owner 资格不足且没有快照：标记服务器期望态为脏"
+                );
+                state.enforcement.mark_server_dirty(server_id);
+            }
             legacy_servers.push(server_id.clone());
             continue;
         };
+
+        // 当前应剔除的成员规则集合 vs 上次真正下发的快照。
+        // 旧快照（suppressed_rules = NULL）无法判断，只在确实有规则要剔除时
+        // 补发一次；纯节点服务器不会被升级后的第一轮对账全部空转一遍。
+        let current_suppressed: &[String] = suppression
+            .suppressed_by_server
+            .get(server_id)
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        let suppression_changed = match snapshot.suppressed_rule_ids() {
+            Some(previous) => previous.as_slice() != current_suppressed,
+            None => suppression.servers.contains(server_id) && !current_suppressed.is_empty(),
+        };
+        if suppression_changed {
+            if let Some(owners) = suppression.all_owners_by_server.get(server_id) {
+                touched.extend(owners.iter().cloned());
+            }
+            tracing::info!(
+                server_id,
+                rules = current_suppressed.len(),
+                "成员规则 owner 资格变化：标记服务器期望态为脏"
+            );
+        }
+
         let previous: HashSet<String> = match snapshot.granted_user_ids() {
             Some(ids) => ids.into_iter().collect(),
             // 0005 之前的旧快照没有用户集合：若当前渲染与它指纹一致，可以安全回填；
@@ -347,13 +400,21 @@ pub async fn reconcile_once(state: &AppState) -> anyhow::Result<usize> {
         }
 
         if !candidates.is_empty() {
-            dirty_servers += 1;
             tracing::info!(
                 server_id,
                 changes = candidates.len(),
                 "双向对账：标记服务器期望态为脏（移除/恢复）"
             );
-            state.enforcement.mark_dirty(server_id, candidates);
+        }
+        if !candidates.is_empty() || suppression_changed {
+            dirty_servers += 1;
+            if candidates.is_empty() {
+                // 只有成员规则变化、没有用户变化：用「强制标记」入口，
+                // `mark_dirty` 对空候选会直接返回。
+                state.enforcement.mark_server_dirty(server_id);
+            } else {
+                state.enforcement.mark_dirty(server_id, candidates);
+            }
         }
     }
 
@@ -420,6 +481,12 @@ async fn backfill_legacy_snapshot(
         }
         Err(error) => return Err(error.into()),
     };
+    // 旧快照完全不知道「上次有没有下发成员规则」。当前一旦有应剔除的规则，
+    // 就不能把本次渲染结果当成已下发写进快照——否则紧接着的 apply_server 会
+    // 认为期望态没变而跳过，失效成员的规则继续跑。交给 apply 重新发布一次。
+    if !desired.suppressed_rule_ids.is_empty() {
+        return Ok(None);
+    }
     if snapshot.config_version != server.config_version
         || snapshot.fingerprint != desired::fingerprint(&desired.xray)
     {
@@ -431,6 +498,7 @@ async fn backfill_legacy_snapshot(
         &snapshot.fingerprint,
         snapshot.config_version,
         &desired.granted_user_ids,
+        &desired.suppressed_rule_ids,
         time::now(),
     )
     .await?;
@@ -562,6 +630,8 @@ async fn apply_dirty_server(
 /// 关键点：
 /// * **先比对再 bump**：渲染结果与 `desired_snapshots` 完全一致时直接返回，
 ///   不递增 `config_version`、不广播（对账每 5 分钟跑一次也不会产生版本噪音）；
+///   比对同时覆盖 `suppressed_rules`：owner 资格变化只影响 forwards、不影响
+///   xray，只看 xray 指纹会漏掉「成员转发被剔除/恢复」的 apply；
 /// * **复用同一条推送路径**：[`desired::publish`] 与手动 apply、Agent 重连补发
 ///   共用装配/推送逻辑，避免凭据或入站顺序出现第二套实现；
 /// * **事件按真实差集写**：用 apply 前快照里的用户集合与本次渲染结果比较，
@@ -579,7 +649,15 @@ async fn apply_server(
     let desired = desired::render(state, server, &base_url).await?;
     let fingerprint = desired::fingerprint(&desired.xray);
     if let Some(snapshot) = &snapshot {
-        if snapshot.fingerprint == fingerprint && snapshot.config_version == version_before {
+        // 旧快照的 suppressed_rules 是 NULL：无法判断上次是否下发过成员规则，
+        // 宁可多 apply 一次把它补齐，也不能漏掉剔除/恢复（只影响 forwards 的
+        // 变化不会改变 xray 指纹）。
+        let suppression_unchanged = snapshot.suppressed_rule_ids().as_deref()
+            == Some(desired.suppressed_rule_ids.as_slice());
+        if snapshot.fingerprint == fingerprint
+            && snapshot.config_version == version_before
+            && suppression_unchanged
+        {
             tracing::info!(
                 server = %server.name,
                 config_version = version_before,

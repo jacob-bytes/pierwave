@@ -1,0 +1,11 @@
+-- 成员自助转发/链因 owner 资格不足被临时剔除时，记录本次实际**没有下发**的规则键
+-- （JSON 数组，`forward:<id>` / `chain:<id>`，升序去重）。
+--
+-- 断流对账用它判断「owner 资格是否真的让期望态变了」：
+-- * 快照里没有、当前应剔除 → 需要 apply（把规则拿掉）；
+-- * 快照里有、当前已恢复 → 需要 apply（把规则加回）；
+-- * 两边一致 → 不 bump config_version、不广播。
+--
+-- NULL = 本迁移之前的旧快照，无法判断已下发的成员规则集合；对账会保守地
+-- 在确实出现「应剔除规则」时强制重发一次，补齐后即恢复正常比较。
+ALTER TABLE desired_snapshots ADD COLUMN suppressed_rules TEXT;

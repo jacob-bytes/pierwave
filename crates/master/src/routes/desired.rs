@@ -35,6 +35,12 @@ pub struct DesiredConfig {
     pub nodes: Vec<DesiredNode>,
     /// 已启用的单跳 TCP 转发规则；Agent 按它收敛监听器。
     pub forwards: Vec<DesiredForward>,
+    /// 本次因 owner 资格不足被**临时剔除**的成员规则键（`forward:<id>` /
+    /// `chain:<id>`，升序去重）。
+    ///
+    /// 规则仍留在数据库里；续费/恢复后下一次渲染就不再剔除。断流对账用它与
+    /// 上次快照比较，判断是否需要为「只影响转发、不影响 xray」的变化再 apply。
+    pub suppressed_rule_ids: Vec<String>,
     /// 本次是否要下发 Agent 升级计划；`None` = 不升级。
     pub agent_upgrade: Option<AgentUpgradePlan>,
 }
@@ -68,6 +74,45 @@ pub async fn render(state: &AppState, server: &Server, base_url: &str) -> AppRes
     let chains = repo::chains::list_enabled(&state.db.pool).await?;
     let secret = crate::routes::settings::subscription_secret(state).await?;
     let pairs = repo::authorization::eligible_pairs(&state.db.pool, &server.id).await?;
+
+    // 成员自助转发/链只在 owner 仍有资格时下发。先把本次渲染涉及的 owner 去重，
+    // 再**一次**批量查资格：规则数量再大也不会变成 N+1。
+    let mut owner_ids: Vec<String> = forwards
+        .iter()
+        .filter_map(|forward| forward.owner_user_id.clone())
+        .chain(
+            chains
+                .iter()
+                .filter_map(|chain| chain.chain.owner_user_id.clone()),
+        )
+        .collect();
+    owner_ids.sort();
+    owner_ids.dedup();
+    let eligible_owners: HashSet<String> = if owner_ids.is_empty() {
+        HashSet::new()
+    } else {
+        match repo::authorization::eligible_owner_ids(&state.db.pool, &owner_ids).await {
+            Ok(ids) => ids,
+            Err(error) => {
+                // 资格查询失败时**保守**处理：本次不下发任何成员规则，但管理员
+                // 规则仍照常装配。宁可少下发，也不能让一条成员规则把整台
+                // 服务器的期望态拖垮，更不能在资格未知时继续放行。
+                tracing::error!(
+                    server = %server.name,
+                    error = %error,
+                    "查询成员规则 owner 资格失败，本次剔除全部成员规则"
+                );
+                HashSet::new()
+            }
+        }
+    };
+    // owner 为 `None` = 管理员创建，不受套餐影响；管理员账号（role=admin）
+    // 由 `eligible_owner_ids` 直接视为有资格。
+    let owner_allowed = |owner: Option<&str>| match owner {
+        None => true,
+        Some(owner) => eligible_owners.contains(owner),
+    };
+    let mut suppressed_rule_ids: Vec<String> = Vec::new();
 
     let mut seen = HashSet::new();
     let mut granted_user_ids = Vec::new();
@@ -162,6 +207,16 @@ pub async fn render(state: &AppState, server: &Server, base_url: &str) -> AppRes
     // 转发走裸 TCP，不需要凭据；只把 Agent 监听必需的四列带下去。
     let mut desired_forwards: Vec<DesiredForward> = Vec::with_capacity(forwards.len());
     for forward in &forwards {
+        // 成员自助转发：owner 没有可用套餐 / 已用尽 / 账号停用 → 本次不下发。
+        // 规则保留在库里，续费或恢复后下一次 apply 自动回到配置。
+        if !owner_allowed(forward.owner_user_id.as_deref()) {
+            suppressed_rule_ids.push(repo::authorization::member_rule_key("forward", &forward.id));
+            warnings.push(format!(
+                "转发「{}」未下发：创建者的套餐不可用或账号已停用（续费/恢复后自动下发）",
+                forward.name
+            ));
+            continue;
+        }
         let engine_name = engine::from_db(&forward.engine);
         // tunnel 需要链的 hop/证书/对端信息；独立转发没有这些，必须拒绝而不是
         // 下发一个 engine=tunnel、tunnel=None 的残缺规则。
@@ -239,6 +294,30 @@ pub async fn render(state: &AppState, server: &Server, base_url: &str) -> AppRes
     let mut files: Vec<ManagedFile> = Vec::new();
     let mut file_paths: HashSet<String> = HashSet::new();
     for chain in &chains {
+        // 成员链：owner 失去资格时整链跳过。必须在证书/隧道材料之前挡住，
+        // 否则会为一个不会下发的链签发并落盘证书；续费/恢复后下一次 apply 自动恢复。
+        if !owner_allowed(chain.chain.owner_user_id.as_deref()) {
+            // 只把「落在本机」的链记进快照：不属于本机的链本来就不产出任何
+            // 东西，若也写进本机 suppressed_rules，对账会把它当成永远恢复不了
+            // 的差异，每 5 分钟空转一轮。
+            let touches_server = chain.groups.iter().any(|group| {
+                group
+                    .members
+                    .iter()
+                    .any(|member| member.server_id == server.id)
+            });
+            if touches_server {
+                suppressed_rule_ids.push(repo::authorization::member_rule_key(
+                    "chain",
+                    &chain.chain.id,
+                ));
+                warnings.push(format!(
+                    "链「{}」未下发：创建者的套餐不可用或账号已停用（续费/恢复后自动下发）",
+                    chain.chain.name
+                ));
+            }
+            continue;
+        }
         // 空成员组对所有引擎都是整链失败：与列表/概览的 blocked 判定同一套
         // 规则，先于引擎分支挡住，避免隧道等专用推导给出不同的原因。
         if let Some(reason) = chains::empty_group_blocked_reason(&chain.chain, &chain.groups) {
@@ -503,6 +582,9 @@ pub async fn render(state: &AppState, server: &Server, base_url: &str) -> AppRes
     // 链路/隧道/独立转发的入口监听同样固定到网卡地址；None 时一个字段都不改。
     pin_forwards_to_nic(&mut desired_forwards, nic_address.as_deref());
 
+    suppressed_rule_ids.sort();
+    suppressed_rule_ids.dedup();
+
     Ok(DesiredConfig {
         xray,
         node_count: nodes.len() - node_warning_count,
@@ -512,6 +594,7 @@ pub async fn render(state: &AppState, server: &Server, base_url: &str) -> AppRes
         files,
         nodes: desired_nodes,
         forwards: desired_forwards,
+        suppressed_rule_ids,
         agent_upgrade: upgrade_plan(state, server, base_url),
     })
 }
@@ -637,9 +720,11 @@ pub async fn publish(
         }),
     );
 
-    // 快照有两份信息：
-    // * fingerprint/config_version 判断「期望态有没有变化」；
-    // * granted_users 是下一次对账判断「谁该恢复」的基准。
+    // 快照有三份信息：
+    // * fingerprint/config_version 判断「xray 期望态有没有变化」；
+    // * granted_users 是下一次对账判断「谁该恢复」的基准；
+    // * suppressed_rules 是下一次对账判断「成员规则有没有进入/离开配置」的基准
+    //   （只影响 forwards、不影响 xray 的变化不会被指纹发现）。
     // 写失败只影响下一轮对账的精度，不影响本次下发。
     if let Err(error) = repo::desired::save(
         &state.db.pool,
@@ -647,6 +732,7 @@ pub async fn publish(
         &fingerprint,
         version,
         &desired.granted_user_ids,
+        &desired.suppressed_rule_ids,
         time::now(),
     )
     .await
@@ -775,6 +861,201 @@ mod tests {
             .await
             .unwrap();
         (state, server)
+    }
+
+    async fn add_member(state: &AppState, username: &str) -> String {
+        repo::users::create(
+            &state.db.pool,
+            repo::users::NewUser {
+                username: username.into(),
+                password: "password123".into(),
+                role: "user".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap()
+        .id
+    }
+
+    async fn add_admin_user(state: &AppState, username: &str) -> String {
+        repo::users::create(
+            &state.db.pool,
+            repo::users::NewUser {
+                username: username.into(),
+                password: "password123".into(),
+                role: "admin".into(),
+                quota_bytes: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+            },
+        )
+        .await
+        .unwrap()
+        .id
+    }
+
+    /// 给用户绑一张卡；返回实例 id（续费/改额度测试用）。
+    async fn bind_package(
+        state: &AppState,
+        user_id: &str,
+        quota_bytes: Option<i64>,
+        expires_at: Option<i64>,
+    ) -> String {
+        let package = repo::packages::create(
+            &state.db.pool,
+            repo::packages::NewPackage {
+                name: "测试卡".into(),
+                quota_bytes,
+                period_days: None,
+                direction: "both".into(),
+                node_ratio: 1.0,
+                speed_limit_kbps: None,
+                rule_template_id: None,
+                subscription_template_id: None,
+                node_ids: None,
+            },
+        )
+        .await
+        .unwrap();
+        repo::user_packages::create(
+            &state.db.pool,
+            user_id,
+            repo::user_packages::NewUserPackage {
+                package_id: package.id.clone(),
+                quota_override: None,
+                expires_at,
+                reset_day: None,
+            },
+            &package,
+        )
+        .await
+        .unwrap()
+        .id
+    }
+
+    async fn add_owned_forward(
+        state: &AppState,
+        server_id: &str,
+        owner: &str,
+        port: i64,
+    ) -> String {
+        repo::forwards::create_owned(
+            &state.db.pool,
+            server_id,
+            repo::forwards::NewForward {
+                name: format!("{owner}-{port}"),
+                listen_port: port,
+                target_host: "10.0.0.8".into(),
+                target_port: 443,
+                enabled: true,
+                count_traffic: true,
+                engine: "native".into(),
+                protocol: "tcp".into(),
+                proxy_protocol: false,
+            },
+            owner,
+            10,
+        )
+        .await
+        .unwrap()
+        .id
+    }
+
+    async fn add_admin_forward(state: &AppState, server_id: &str, port: i64) -> String {
+        repo::forwards::create(
+            &state.db.pool,
+            server_id,
+            repo::forwards::NewForward {
+                name: format!("admin-{port}"),
+                listen_port: port,
+                target_host: "10.0.0.9".into(),
+                target_port: 443,
+                enabled: true,
+                count_traffic: false,
+                engine: "native".into(),
+                protocol: "tcp".into(),
+                proxy_protocol: false,
+            },
+        )
+        .await
+        .unwrap()
+        .id
+    }
+
+    fn chain_input(name: &str, server_id: &str, listen_port: i64) -> repo::chains::NewChain {
+        repo::chains::NewChain {
+            name: name.into(),
+            target_host: "1.1.1.1".into(),
+            target_port: 443,
+            enabled: true,
+            engine: "native".into(),
+            protocol: "tcp".into(),
+            transport: "none".into(),
+            tunnel_security: "tls".into(),
+            groups: vec![repo::chains::NewChainGroup {
+                name: None,
+                strategy: "round_robin".into(),
+                cert_id: None,
+                public_port: None,
+                use_internal_address: false,
+                members: vec![repo::chains::NewChainGroupMember {
+                    server_id: server_id.to_string(),
+                    listen_port,
+                    priority: 0,
+                    weight: 1,
+                }],
+            }],
+            proxy_protocol: false,
+        }
+    }
+
+    async fn add_owned_chain(
+        state: &AppState,
+        server_id: &str,
+        owner: &str,
+        listen_port: i64,
+    ) -> String {
+        repo::chains::create_owned(
+            &state.db.pool,
+            chain_input(owner, server_id, listen_port),
+            "tpl-test",
+            owner,
+            100,
+        )
+        .await
+        .unwrap()
+        .chain
+        .id
+    }
+
+    async fn add_admin_chain(state: &AppState, server_id: &str, listen_port: i64) -> String {
+        repo::chains::create(
+            &state.db.pool,
+            chain_input("admin-chain", server_id, listen_port),
+        )
+        .await
+        .unwrap()
+        .chain
+        .id
+    }
+
+    fn desired_forward_ids(desired: &DesiredConfig) -> HashSet<String> {
+        desired
+            .forwards
+            .iter()
+            .map(|forward| forward.id.clone())
+            .collect()
+    }
+
+    fn forward_id(id: &str) -> String {
+        pierwave_domain::forwards::desired_id(id)
+    }
+
+    fn chain_entry_id(id: &str) -> String {
+        pierwave_domain::chains::legacy_forward_id(id, 0)
     }
 
     /// nftables 规则只在服务器明确上报能力后才进期望态；否则只加 warning。
@@ -2021,5 +2302,328 @@ mod tests {
             assert!(outbound.get("streamSettings").is_none(), "{outbound}");
         }
         assert!(desired.forwards.is_empty());
+    }
+
+    /// owner 过期：转发与链都临时不下发，但规则仍留在库里（续费后自动恢复）。
+    #[tokio::test]
+    async fn expired_owner_forward_and_chain_are_suppressed() {
+        let (state, server) = fixture(false, "", None).await;
+        let alice = add_member(&state, "alice").await;
+        let instance = bind_package(&state, &alice, Some(10_000), Some(time::now() + 3600)).await;
+        let owned_forward = add_owned_forward(&state, &server.id, &alice, 21001).await;
+        let owned_chain = add_owned_chain(&state, &server.id, &alice, 21002).await;
+
+        let desired = render(&state, &server, "https://panel.example.com")
+            .await
+            .unwrap();
+        let ids = desired_forward_ids(&desired);
+        assert!(ids.contains(&forward_id(&owned_forward)));
+        assert!(ids.contains(&chain_entry_id(&owned_chain)));
+        assert!(desired.suppressed_rule_ids.is_empty());
+
+        // 时间流逝 → 到期（没有规则本身的变化）。
+        repo::user_packages::update(
+            &state.db.pool,
+            &instance,
+            repo::user_packages::UpdateUserPackage {
+                expires_at: pierwave_domain::models::Patch::Value(time::now() - 1),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+
+        let desired = render(&state, &server, "https://panel.example.com")
+            .await
+            .unwrap();
+        let ids = desired_forward_ids(&desired);
+        assert!(
+            !ids.contains(&forward_id(&owned_forward)),
+            "过期 owner 的转发不能进入期望态：{:?}",
+            desired.forwards
+        );
+        assert!(
+            !ids.contains(&chain_entry_id(&owned_chain)),
+            "过期 owner 的链不能进入期望态：{:?}",
+            desired.forwards
+        );
+        let mut expected = vec![
+            repo::authorization::member_rule_key("forward", &owned_forward),
+            repo::authorization::member_rule_key("chain", &owned_chain),
+        ];
+        expected.sort();
+        assert_eq!(desired.suppressed_rule_ids, expected);
+        assert!(
+            desired
+                .warnings
+                .iter()
+                .any(|warning| warning.contains("创建者的套餐不可用")),
+            "{:?}",
+            desired.warnings
+        );
+        // 数据库里仍在：只是本次不下发。
+        assert!(repo::forwards::find_by_id(&state.db.pool, &owned_forward)
+            .await
+            .unwrap()
+            .is_some());
+        assert!(repo::chains::find_by_id(&state.db.pool, &owned_chain)
+            .await
+            .unwrap()
+            .is_some());
+    }
+
+    /// 额度用尽 / 账号停用同样剔除；有效 owner 不受影响。
+    #[tokio::test]
+    async fn exhausted_and_disabled_owners_are_filtered() {
+        let (state, server) = fixture(false, "", None).await;
+
+        let valid = add_member(&state, "valid").await;
+        bind_package(&state, &valid, Some(10_000), None).await;
+        let valid_forward = add_owned_forward(&state, &server.id, &valid, 21011).await;
+
+        let exhausted = add_member(&state, "exhausted").await;
+        let exhausted_instance = bind_package(&state, &exhausted, Some(100), None).await;
+        repo::user_packages::set_used_bytes(&state.db.pool, &exhausted_instance, 100)
+            .await
+            .unwrap();
+        let exhausted_forward = add_owned_forward(&state, &server.id, &exhausted, 21012).await;
+
+        let disabled = add_member(&state, "disabled").await;
+        bind_package(&state, &disabled, Some(10_000), None).await;
+        repo::users::update(
+            &state.db.pool,
+            &disabled,
+            repo::users::UpdateUser {
+                status: Some("disabled".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let disabled_forward = add_owned_forward(&state, &server.id, &disabled, 21013).await;
+
+        // 完全没有套餐的成员：同样没有资格。
+        let no_package = add_member(&state, "no-package").await;
+        let no_package_forward = add_owned_forward(&state, &server.id, &no_package, 21014).await;
+
+        let desired = render(&state, &server, "https://panel.example.com")
+            .await
+            .unwrap();
+        let ids = desired_forward_ids(&desired);
+        assert!(ids.contains(&forward_id(&valid_forward)));
+        assert!(!ids.contains(&forward_id(&exhausted_forward)));
+        assert!(!ids.contains(&forward_id(&disabled_forward)));
+        assert!(!ids.contains(&forward_id(&no_package_forward)));
+        assert_eq!(desired.suppressed_rule_ids.len(), 3);
+    }
+
+    /// 管理员创建的规则（owner 为空）与管理员账号（role=admin）的规则都不受过滤；
+    /// 一个 owner 失效不影响别人的规则。
+    #[tokio::test]
+    async fn admin_rules_are_unaffected_and_other_owners_do_not_leak() {
+        let (state, server) = fixture(false, "", None).await;
+
+        let alice = add_member(&state, "alice").await;
+        bind_package(&state, &alice, Some(10_000), None).await;
+        let alice_forward = add_owned_forward(&state, &server.id, &alice, 21021).await;
+
+        let bob = add_member(&state, "bob").await;
+        let bob_instance = bind_package(&state, &bob, Some(10_000), Some(time::now() + 3600)).await;
+        let bob_forward = add_owned_forward(&state, &server.id, &bob, 21022).await;
+        repo::user_packages::update(
+            &state.db.pool,
+            &bob_instance,
+            repo::user_packages::UpdateUserPackage {
+                expires_at: pierwave_domain::models::Patch::Value(time::now() - 1),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+
+        // 管理员通过管理端创建（owner 为空）。
+        let admin_forward = add_admin_forward(&state, &server.id, 21023).await;
+        let admin_chain = add_admin_chain(&state, &server.id, 21024).await;
+        // 管理员通过自助入口创建（owner = admin，没有套餐）。
+        let admin = add_admin_user(&state, "root").await;
+        let admin_owned = add_owned_forward(&state, &server.id, &admin, 21025).await;
+        let admin_owned_chain = add_owned_chain(&state, &server.id, &admin, 21026).await;
+
+        let desired = render(&state, &server, "https://panel.example.com")
+            .await
+            .unwrap();
+        let ids = desired_forward_ids(&desired);
+        assert!(ids.contains(&forward_id(&alice_forward)));
+        assert!(!ids.contains(&forward_id(&bob_forward)));
+        assert!(ids.contains(&forward_id(&admin_forward)));
+        assert!(ids.contains(&chain_entry_id(&admin_chain)));
+        assert!(ids.contains(&forward_id(&admin_owned)));
+        assert!(ids.contains(&chain_entry_id(&admin_owned_chain)));
+        assert_eq!(
+            desired.suppressed_rule_ids,
+            vec![repo::authorization::member_rule_key(
+                "forward",
+                &bob_forward
+            )],
+            "只剔除 bob 的规则，不泄漏、不误伤其他 owner"
+        );
+    }
+
+    /// 别的服务器上的成员链不能被记进本机快照/警告：否则对账会把本机永远
+    /// 恢复不了的「差异」当成待处理，每 5 分钟空转。
+    #[tokio::test]
+    async fn ineligible_chain_on_another_server_does_not_leak_into_this_server() {
+        let (state, server_a) = fixture(false, "", None).await;
+        let (server_b, _) = repo::servers::create(&state.db.pool, "jp-1", "10.0.0.2", "external")
+            .await
+            .unwrap();
+        let bob = add_member(&state, "bob").await;
+        bind_package(&state, &bob, Some(10_000), Some(time::now() - 1)).await;
+        let chain = add_owned_chain(&state, &server_b.id, &bob, 21051).await;
+
+        let desired_a = render(&state, &server_a, "https://panel.example.com")
+            .await
+            .unwrap();
+        assert!(desired_a.forwards.is_empty());
+        assert!(
+            desired_a.suppressed_rule_ids.is_empty(),
+            "别的服务器的链不能进本机快照：{:?}",
+            desired_a.suppressed_rule_ids
+        );
+        assert!(
+            !desired_a
+                .warnings
+                .iter()
+                .any(|warning| warning.contains("创建者的套餐不可用")),
+            "{:?}",
+            desired_a.warnings
+        );
+
+        let desired_b = render(&state, &server_b, "https://panel.example.com")
+            .await
+            .unwrap();
+        assert!(desired_b.forwards.is_empty());
+        assert_eq!(
+            desired_b.suppressed_rule_ids,
+            vec![repo::authorization::member_rule_key("chain", &chain)]
+        );
+    }
+
+    /// 续费后下一次 render 自动恢复，无需重新创建规则。
+    #[tokio::test]
+    async fn renewal_restores_suppressed_owned_rule() {
+        let (state, server) = fixture(false, "", None).await;
+        let alice = add_member(&state, "alice").await;
+        let instance = bind_package(&state, &alice, Some(10_000), Some(time::now() - 1)).await;
+        let owned = add_owned_forward(&state, &server.id, &alice, 21031).await;
+
+        let desired = render(&state, &server, "https://panel.example.com")
+            .await
+            .unwrap();
+        assert!(!desired_forward_ids(&desired).contains(&forward_id(&owned)));
+        assert_eq!(desired.suppressed_rule_ids.len(), 1);
+
+        repo::user_packages::update(
+            &state.db.pool,
+            &instance,
+            repo::user_packages::UpdateUserPackage {
+                expires_at: pierwave_domain::models::Patch::Value(time::now() + 3600),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+
+        let desired = render(&state, &server, "https://panel.example.com")
+            .await
+            .unwrap();
+        assert!(desired_forward_ids(&desired).contains(&forward_id(&owned)));
+        assert!(desired.suppressed_rule_ids.is_empty());
+    }
+
+    /// 资格变化（过期 → 续费）由现有断流对账触发 apply：
+    /// 即使 xray 部分完全没变，也要靠快照里的 suppressed_rules 发现 forwards 变化。
+    #[tokio::test]
+    async fn owner_qualification_change_is_applied_by_reconcile() {
+        let (state, server) = fixture(false, "", None).await;
+        let state = state.with_enforcement(true, std::time::Duration::from_millis(40));
+        let alice = add_member(&state, "alice").await;
+        let instance = bind_package(&state, &alice, Some(10_000), Some(time::now() + 3600)).await;
+        let owned = add_owned_forward(&state, &server.id, &alice, 21041).await;
+        let admin = add_admin_forward(&state, &server.id, 21042).await;
+
+        let outcome = apply(&state, &server, "https://panel.example.com")
+            .await
+            .unwrap();
+        assert_eq!(outcome.version, 1);
+
+        let mut subscription = state.hub.subscribe(&server.id);
+        let _worker = crate::enforcement::spawn_worker(state.clone());
+
+        // 过期：对账发现「应剔除集合」与快照不同 → 去抖 apply → 转发消失。
+        repo::user_packages::update(
+            &state.db.pool,
+            &instance,
+            repo::user_packages::UpdateUserPackage {
+                expires_at: pierwave_domain::models::Patch::Value(time::now() - 1),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let users = crate::enforcement::reconcile_once(&state).await.unwrap();
+        assert!(users >= 1, "过期 owner 应被对账关注");
+
+        let message = tokio::time::timeout(
+            std::time::Duration::from_secs(3),
+            subscription.receiver.recv(),
+        )
+        .await
+        .expect("资格变化后应触发 apply")
+        .expect("hub 不应关闭");
+        let pierwave_proto::MasterMessage::Desired(desired) = message else {
+            panic!("expected desired state");
+        };
+        assert_eq!(desired.version, 2, "剔除成员规则必须 bump 版本");
+        let ids: HashSet<String> = desired
+            .forwards
+            .iter()
+            .map(|forward| forward.id.clone())
+            .collect();
+        assert!(
+            !ids.contains(&forward_id(&owned)),
+            "过期 owner 的转发应被移除"
+        );
+        assert!(ids.contains(&forward_id(&admin)), "管理员转发不受影响");
+
+        // 续费：下一轮对账恢复转发。
+        repo::user_packages::update(
+            &state.db.pool,
+            &instance,
+            repo::user_packages::UpdateUserPackage {
+                expires_at: pierwave_domain::models::Patch::Value(time::now() + 3600),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let users = crate::enforcement::reconcile_once(&state).await.unwrap();
+        assert!(users >= 1, "续费恢复应被对账关注");
+
+        let message = tokio::time::timeout(
+            std::time::Duration::from_secs(3),
+            subscription.receiver.recv(),
+        )
+        .await
+        .expect("续费后应触发 apply")
+        .expect("hub 不应关闭");
+        let pierwave_proto::MasterMessage::Desired(desired) = message else {
+            panic!("expected desired state");
+        };
+        assert_eq!(desired.version, 3, "恢复成员规则必须 bump 版本");
+        assert!(desired
+            .forwards
+            .iter()
+            .any(|forward| forward.id == forward_id(&owned)));
     }
 }

@@ -64,6 +64,66 @@
   billing through the admin endpoints. Legacy member rules that were already
   disabled keep their stored value; they are not force-enabled.
 
+## 资格与期望态 / Eligibility and desired state
+
+成员（非管理员）拥有的启用中转发/链，只有 owner **当前仍有资格**时才会进入
+Agent 的期望态：
+
+- 账号 `status = 'active'`；
+- 至少一张套餐实例可用（原始状态 active、未过期、未用尽）；
+- 账户总额度未超出（与订阅/apply 注入用户同一口径）。
+
+不满足时规则**不会删除**，只是本次渲染临时剔除并写一条 warning；续费、加额度、
+账号恢复后的下一次 apply 会按同一套渲染自动把它加回。管理员创建（`owner_user_id`
+为空）或管理员账号（`role = 'admin'`）拥有的规则永远不受该过滤影响，一个人
+失效也不会影响其它 owner 的规则。
+
+过滤是逐规则的 `continue`：单条规则被剔除不会让整份配置失败。资格查询失败时
+按「全部成员规则无资格」保守处理（管理员规则照常装配），绝不因为查不到资格就
+放行成员规则。
+
+English: enabled forwards/chains owned by members (non-admins) enter the Agent's
+desired state only while the owner is still eligible — account `active`, at least
+one usable package instance (active, not expired, not exhausted), and the account
+total quota not exceeded. Ineligible rules are **not deleted**; they are skipped
+for this render with a warning and automatically come back on the next apply after
+renewal / quota reset / account recovery. Rules with no owner (created by an
+administrator) or owned by an `admin` account are never filtered, and one
+ineligible owner never affects another owner's rules. Filtering is per rule: a
+skipped rule never fails the whole config. If the eligibility query itself fails,
+the render conservatively treats every member rule as ineligible (admin rules are
+still emitted).
+
+### 触发与收敛 / Trigger and convergence
+
+- 流量上报跨过额度边界：`mark_removal_candidates` 立即标记相关服务器（30s 去抖）。
+- 续费 / 绑卡 / 改额度 / 改到期 / 停用账号或套餐：路由调用
+  `mark_user_servers_dirty` / `mark_all_servers_dirty`，同样走 30s 去抖。
+- **到期没有事件源**：现有 5 分钟双向对账（`reconcile_once`）同时比较当前剔除
+  集合与 `desired_snapshots.suppressed_rules`（迁移 0087），变化即标记服务器。
+  检测延迟 ≤ 5 分钟 + 30s 去抖；没有新增定时器，代价是每 5 分钟多两条批量
+  查询（成员规则归属 + owner 资格），不按规则/服务器 N+1。
+- 触发目标包含**只有成员转发、没有节点**的服务器（`repo::servers::list_ids_with_desired_config`）。
+- 快照里只记录被剔除的规则键，不下发、不落库规则正文；`suppressed_rules`
+  与 `granted_users` 一起用于判断「只影响 forwards、不影响 xray」的变化是否需要
+  重新 apply——只看 xray 指纹会漏掉这类变化。
+- `PIERWAVE_ENFORCE=0` 时以上触发/对账全部关闭；过滤本身仍在渲染时生效，
+  下一次手动 apply 或 Agent 重连补发会收敛。
+
+English: traffic crossing a quota boundary marks the relevant servers immediately
+(30s debounce); renewal, binding, quota/expiry edits and account/package disabling
+use the same debounce path. Expiry has no event source, so the existing 5-minute
+bidirectional reconcile also compares the current suppressed-rule set with
+`desired_snapshots.suppressed_rules` (migration 0087) and marks changed servers —
+detection latency ≤ 5 minutes + the 30s debounce, with no new timer and only two
+extra batched queries per round (member-rule placements + owner eligibility, no
+per-rule/server N+1). The target set includes servers that only host member
+forwards and have no nodes. The snapshot stores only suppressed rule keys; it is
+compared together with `granted_users` because an xray-only fingerprint would miss
+forward-only changes. With `PIERWAVE_ENFORCE=0` these triggers/reconcile are off,
+but render-time filtering still applies and converges on the next manual apply or
+Agent reconnect.
+
 ## 服务器下拉 / Server picker
 
 `GET /api/v1/me/summary` 顶层返回：

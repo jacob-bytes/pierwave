@@ -31,6 +31,7 @@ test("defaults match the alert design", () => {
     "server_offline",
     "user_exhausted",
     "chain_degraded",
+    "upgrade_failed",
     "backup_failed",
     "update_available",
     "login_failed",
@@ -52,6 +53,21 @@ test("defaults match the alert design", () => {
     "server_cpu_sustained",
     "server_conn_spike",
   ]);
+});
+
+test("the default event list has all eleven entries in ALERT_EVENTS order", () => {
+  assert.equal(DEFAULT_ALERT_EVENTS.length, 11);
+  assert.deepEqual(DEFAULT_ALERT_EVENTS, [...ALERT_EVENTS]);
+  assert.equal(DEFAULT_ALERT_EVENTS.includes("upgrade_failed"), true);
+});
+
+test("an old stored list does not turn upgrade_failed on by default", () => {
+  // 迁移 0086 之前的默认串：10 项，没有 upgrade_failed。
+  const legacy =
+    "server_offline,user_exhausted,chain_degraded,backup_failed,update_available,login_failed,login_new_ip,subscription_new_client,server_cpu_sustained,server_conn_spike";
+  const parsed = parseAlertEvents(legacy);
+  assert.equal(parsed.includes("upgrade_failed"), false);
+  assert.deepEqual(parsed, legacy.split(","));
 });
 
 test("the event list has exactly eleven entries and the login events default on", () => {

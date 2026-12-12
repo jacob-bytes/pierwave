@@ -5131,6 +5131,8 @@ const en = {
     "me.forward_server_not_allowed":
       "Your current package does not allow forwards on server \"{server_name}\"",
     "me.forward_not_found": "The forward does not exist or has already been deleted",
+    "me.forward_count_traffic_required":
+      "Member-created forwards must keep traffic metering enabled",
     "me.chain_quota_exceeded":
       "Self-service forward chain quota reached ({used} / {limit}); delete a forward chain you no longer use or ask the administrator to adjust the package",
     "me.chain_template_not_allowed":
@@ -5386,6 +5388,8 @@ const en = {
     "rule_template.default_undeletable": "The default rule template cannot be deleted; set another template as default first",
     "subscribe.not_found": "Subscription not found",
     "subscribe.format_unsupported": "Unsupported subscription format: {target}",
+    "subscribe.rate_limited":
+      "Too many subscription requests. Try again in {retry_after_secs}s",
     "outbound.not_found": "Outbound not found",
     "outbound.tag_conflict": "An outbound with this tag already exists on this server",
     "outbound.in_use": "This outbound is referenced by {references} routing rules and cannot be modified",
