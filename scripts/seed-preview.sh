@@ -1975,64 +1975,80 @@ WHERE nodes.enabled = 1
   );
 
 -- ------------------------------------------------------------
--- 7 天可用率采样，每 15 分钟一格（共 672 格/台）。
--- 无数据的探针没有 last_seen_at，不写采样。
+-- 7 天可用率采样，每 1 分钟一格（共 10080 格/台）。
+-- 无数据的探针没有 last_seen_at，不写采样；离线段保留 online=0，但指标为 NULL。
 -- ------------------------------------------------------------
 WITH RECURSIVE slots(n) AS (
-  SELECT 0 UNION ALL SELECT n + 1 FROM slots WHERE n < 671
-)
-INSERT INTO server_samples (
-  server_id, ts, online, load1, mem_used, mem_total, disk_used, disk_total,
-  latency_ms, rx_bps, tx_bps
-)
-SELECT
-  servers.id,
-  (CAST(strftime('%s','now') AS INTEGER) - CAST(strftime('%s','now') AS INTEGER) % 900) - slots.n * 900,
-  CASE
-    WHEN servers.id = 'c0ffee00-0000-4000-8000-000000000002'
-      THEN CASE WHEN slots.n BETWEEN 480 AND 492 THEN 0 ELSE 1 END
-    WHEN servers.id = 'c0ffee00-0000-4000-8000-000000000003'
-      THEN CASE WHEN slots.n < 12 THEN 0 ELSE 1 END
-    WHEN servers.id = 'c0ffee00-0000-4000-8000-000000000005'
-      THEN CASE WHEN slots.n < 8 THEN 0 ELSE 1 END
-    WHEN servers.id = 'c0ffee00-0000-4000-8000-000000000008'
-      THEN CASE WHEN slots.n BETWEEN 300 AND 306 THEN 0 ELSE 1 END
-    WHEN servers.id = 'c0ffee00-0000-4000-8000-000000000009'
-      THEN 0
-    ELSE 1
-  END,
-  CASE WHEN (
+  SELECT 0 UNION ALL SELECT n + 1 FROM slots WHERE n < 10079
+),
+base AS (
+  SELECT
+    servers.id AS server_id,
+    slots.n,
+    (CAST(strftime('%s','now') AS INTEGER) - CAST(strftime('%s','now') AS INTEGER) % 60)
+      - slots.n * 60 AS ts,
     CASE
       WHEN servers.id = 'c0ffee00-0000-4000-8000-000000000002'
-        THEN CASE WHEN slots.n BETWEEN 480 AND 492 THEN 0 ELSE 1 END
+        THEN CASE WHEN slots.n BETWEEN 480 AND 660 THEN 0 ELSE 1 END
       WHEN servers.id = 'c0ffee00-0000-4000-8000-000000000003'
-        THEN CASE WHEN slots.n < 12 THEN 0 ELSE 1 END
+        THEN CASE WHEN slots.n < 180 THEN 0 ELSE 1 END
       WHEN servers.id = 'c0ffee00-0000-4000-8000-000000000005'
-        THEN CASE WHEN slots.n < 8 THEN 0 ELSE 1 END
+        THEN CASE WHEN slots.n < 120 THEN 0 ELSE 1 END
       WHEN servers.id = 'c0ffee00-0000-4000-8000-000000000008'
-        THEN CASE WHEN slots.n BETWEEN 300 AND 306 THEN 0 ELSE 1 END
+        THEN CASE WHEN slots.n BETWEEN 300 AND 405 THEN 0 ELSE 1 END
       WHEN servers.id = 'c0ffee00-0000-4000-8000-000000000009'
         THEN 0
       ELSE 1
-    END
-  ) = 1 THEN COALESCE(servers.load1, 0) ELSE 0 END,
-  CASE WHEN servers.status = 'online' THEN COALESCE(servers.mem_used, 0) ELSE 0 END,
-  CASE WHEN servers.status = 'online' THEN COALESCE(servers.mem_total, 0) ELSE 0 END,
-  CASE WHEN servers.status = 'online' THEN COALESCE(servers.disk_used, 0) ELSE 0 END,
-  CASE WHEN servers.status = 'online' THEN COALESCE(servers.disk_total, 0) ELSE 0 END,
-  CASE WHEN servers.status = 'online' THEN servers.latency_ms ELSE NULL END,
-  CASE WHEN servers.status = 'online' THEN servers.net_rx_bps ELSE 0 END,
-  CASE WHEN servers.status = 'online' THEN servers.net_tx_bps ELSE 0 END
-FROM servers
-CROSS JOIN slots
-WHERE servers.last_seen_at IS NOT NULL;
-
--- 1 分钟采样的新列：给在线样本补 CPU / 连接 / 进程，离线保持 NULL。
-UPDATE server_samples
-   SET cpu_percent = CASE WHEN online = 1 THEN MIN(90, 18 + abs(load1) * 24 + abs(ts) % 13) ELSE NULL END,
-       conn_count = CASE WHEN online = 1 THEN CAST(12 + abs(load1) * 34 + abs(ts) % 23 AS INTEGER) ELSE NULL END,
-       process_count = CASE WHEN online = 1 THEN CAST(120 + abs(ts) % 48 AS INTEGER) ELSE NULL END
- WHERE cpu_percent IS NULL;
+    END AS online,
+    servers.load1,
+    servers.mem_used,
+    servers.mem_total,
+    servers.disk_used,
+    servers.disk_total,
+    servers.cpu_percent
+  FROM servers
+  CROSS JOIN slots
+  WHERE servers.last_seen_at IS NOT NULL
+),
+derived AS (
+  SELECT
+    base.*,
+    CASE
+      WHEN online = 0 THEN NULL
+      WHEN server_id = 'c0ffee00-0000-4000-8000-000000000004' THEN 0
+      ELSE MAX(0, MIN(98, COALESCE(cpu_percent, 20)
+        + 6 * sin(n / 120.0) + 2.5 * sin(n / 17.0)))
+    END AS cpu,
+    CASE WHEN online = 0 THEN NULL
+      ELSE MAX(0.02, COALESCE(cpu_percent, 20) / 100.0 * 2.4
+        + 0.06 * sin(n / 90.0)) END AS load
+  FROM base
+)
+INSERT INTO server_samples (
+  server_id, ts, online, load1, mem_used, mem_total, disk_used, disk_total,
+  latency_ms, rx_bps, tx_bps, sample_secs, cpu_percent, conn_count, process_count
+)
+SELECT
+  server_id,
+  ts,
+  online,
+  CASE WHEN online = 1 THEN load ELSE 0 END,
+  CASE WHEN online = 1 THEN MIN(mem_total,
+    mem_used + CAST((110 + 70 * sin(n / 240.0)) * 1048576 AS INTEGER)) ELSE mem_used END,
+  mem_total,
+  CASE WHEN online = 1 THEN MIN(disk_total,
+    disk_used + CAST((4 + 4 * sin(n / 600.0)) * 1048576 AS INTEGER)) ELSE disk_used END,
+  disk_total,
+  CASE WHEN online = 1 THEN CAST(24 + 6 * sin(n / 200.0) + (n % 97 = 0) * 18 AS INTEGER) ELSE NULL END,
+  CASE WHEN online = 1 THEN CAST(180000 + 120000 * (0.5 + 0.5 * sin(n / 260.0))
+    + 60000 * (0.5 + 0.5 * sin(n / 37.0)) AS INTEGER) ELSE NULL END,
+  CASE WHEN online = 1 THEN CAST(30000 + 26000 * (0.5 + 0.5 * sin(n / 300.0))
+    + 12000 * (0.5 + 0.5 * sin(n / 53.0)) AS INTEGER) ELSE NULL END,
+  60,
+  cpu,
+  CASE WHEN online = 1 THEN CAST(36 + 14 * sin(n / 150.0) + 6 * sin(n / 23.0) AS INTEGER) ELSE NULL END,
+  CASE WHEN online = 1 THEN CAST(150 + 24 * sin(n / 300.0) AS INTEGER) ELSE NULL END
+FROM derived;
 
 COMMIT;
 SQL
