@@ -120,7 +120,10 @@ async fn migration_0084_marks_legacy_samples_and_backfills_offline_seconds() {
     assert_eq!(newest.sample_secs, 60, "新采样固定 60 秒");
     assert!(!newest.online);
 
-    // 下一轮 rollup 按 sample_secs 回填旧 5m / 60m 行。
+    // 下一轮 rollup 按 sample_secs 回填旧 5m / 60m 行。当前写路径还会写
+    // 迁移 0085 的 `load1_online`，先补上该迁移，让 `rollup_round` 与生产
+    // 表结构一致；0085 只追加一列，不改变 0084 的时长语义。
+    apply_version(&db, 85).await;
     repo::server_metrics::rollup_round(&db.pool, now)
         .await
         .unwrap();

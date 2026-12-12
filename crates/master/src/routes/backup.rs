@@ -2150,6 +2150,13 @@ mod tests {
     #[tokio::test]
     async fn info_counts_committed_wal_pages() {
         let (dir, app, state, cookie) = setup("info-wal").await;
+        // 先把迁移写下的 WAL 合并进主库。迁移数量会浮动，若不先 checkpoint，
+        // 累积的 WAL 页可能让下面这 1 MB 恰好跨过自动 checkpoint 阈值，
+        // 数据被提前合并回主库，测试就测不到「db_bytes 含 WAL」。
+        sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")
+            .execute(&state.db.pool)
+            .await
+            .unwrap();
         sqlx::query("CREATE TABLE wal_probe (payload BLOB)")
             .execute(&state.db.pool)
             .await

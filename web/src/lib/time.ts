@@ -118,6 +118,43 @@ export function formatHourRange(
   return `${pad(start.getUTCHours())}:00–${pad(end.getUTCHours())}:00`;
 }
 
+/** Unix 秒 → UTC+8 的 `HH:mm`；空值 `—`。图表 x 轴刻度用。 */
+export function formatHourMinute(
+  unixSeconds: number | null | undefined,
+): string {
+  if (unixSeconds === null || unixSeconds === undefined) return "—";
+  const date = toUtc8WallClock(unixSeconds * 1_000);
+  if (Number.isNaN(date.getTime())) return "—";
+  return `${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}`;
+}
+
+/** Unix 秒 → UTC+8 的 `MM/DD`；空值 `—`。7 天 / 30 天窗口的 x 轴用。 */
+export function formatMonthDay(
+  unixSeconds: number | null | undefined,
+): string {
+  if (unixSeconds === null || unixSeconds === undefined) return "—";
+  const date = toUtc8WallClock(unixSeconds * 1_000);
+  if (Number.isNaN(date.getTime())) return "—";
+  return `${pad(date.getUTCMonth() + 1)}/${pad(date.getUTCDate())}`;
+}
+
+/**
+ * Unix 秒 → UTC+8 的 `MM/DD HH:mm`；空值 `—`。
+ *
+ * 图表 tooltip 自己说明时间：只写 `13:00`，读者在 7 天 / 30 天窗口里无法
+ * 判断是哪一个 13:00；只写日期又少了桶的起点。两段一起给。
+ */
+export function formatMonthDayClock(
+  unixSeconds: number | null | undefined,
+): string {
+  if (unixSeconds === null || unixSeconds === undefined) return "—";
+  const date = toUtc8WallClock(unixSeconds * 1_000);
+  if (Number.isNaN(date.getTime())) return "—";
+  return `${pad(date.getUTCMonth() + 1)}/${pad(date.getUTCDate())} ${pad(
+    date.getUTCHours(),
+  )}:${pad(date.getUTCMinutes())}`;
+}
+
 /** Unix 秒 → UTC+8 的 `YYYY-MM-DD HH:mm:ss`，用于 hover 绝对时间。 */
 export function formatAbsoluteTime(
   unixSeconds: number | null | undefined,

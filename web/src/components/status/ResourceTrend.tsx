@@ -1,7 +1,33 @@
-import { useId, useMemo } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
+import { Loader2Icon, RotateCwIcon } from "lucide-react";
+import {
+  ChartTooltipHeading,
+  ChartTooltipRow,
+  ChartTooltipShell,
+} from "@/components/overview/ChartTooltipShell";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useI18n } from "@/i18n";
-import type { PublicMetrics24h } from "@/lib/api";
+import { api, type PublicMetrics24h } from "@/lib/api";
+import { errorText } from "@/lib/errors";
+import {
+  DEFAULT_PUBLIC_METRIC_RANGE,
+  formatMetricAxisTick,
+  isDateAxisRange,
+  isLegacyPublicMetricsError,
+  nearestMetricIndex,
+  PUBLIC_METRIC_RANGES,
+  type PublicMetricRange,
+} from "@/lib/publicStatusMetrics";
 import { formatByteValue } from "@/lib/bytes";
 import {
   countReading,
@@ -11,19 +37,33 @@ import {
   percentReading,
   rateReading,
   resourcePanels,
+  resourceValueReading,
   resourceY,
   type ResourceAxis,
   type ResourcePanelData,
   type ResourcePanelLine,
   type ResourceSeriesKey,
 } from "@/lib/resourceMetrics";
-import { formatClockTime } from "@/lib/time";
+import { resourceTooltipPlacement } from "@/lib/resourceTooltip";
+import {
+  formatClockTime,
+  formatMonthDayClock,
+} from "@/lib/time";
 import { cn } from "@/lib/utils";
 
 /**
- * 公开详情底部整宽「资源趋势」：24 小时资源的五张纵向面板。
+ * 公开详情底部整宽「资源趋势」：五个时间范围 × 五张纵向面板。
  *
- * 取代原来的单图 + Tab：
+ * 范围：
+ *
+ * - `1h / 6h / 24h / 7d / 30d`，默认 24 小时；切范围只重拉数据，不整页闪烁；
+ * - 24 小时直接用详情接口的 `metrics_24h`（首次渲染零额外请求），其它范围
+ *   按需请求 `GET /api/v1/public/status/{id}/metrics?range=…`；
+ * - 成功响应按 range 缓存，切回已加载范围不重复请求；失败可重试；
+ * - 旧后端没有该端点（404）时退回 24 小时并禁用其它 chip，说明升级后才可用；
+ * - 500 / 断网不是「能力缺失」：保留当前范围与重试按钮。
+ *
+ * 面板：
  *
  * 1. CPU 与负载 —— CPU% 面积走左轴，load1 折线走右轴；
  * 2. 内存 · 容量 —— 已用字节面积，轴 0–容量；
@@ -33,19 +73,26 @@ import { cn } from "@/lib/utils";
  * 5. 连接与进程 —— 连接数左轴、进程数右轴。
  *
  * 视觉与数据纪律：
+ *
  * - 每张面板独立 Card（p-4），标题 12px muted，图高 390 约 120px / 桌面 150px，
  *   面板间距 12px；
  * - 面积渐变 0.24 → 0，线 1.5px、无动画；只有水平虚线网格；
  * - 左轴固定 68px、右轴 36px，没有右轴的面板也保留 36px 占位，
  *   五张图的 x 轴因此逐像素对齐；
- * - x 轴 4 个时刻 + 右端「现在」，y 轴 4 档；
+ * - x 轴 4 个时刻 + 右端「现在」，y 轴 4 档；1 小时内钟点，7 天以上月日；
  * - null 是缺口：折线与面积在缺口处抬笔断开，不插值；0 是有效读数；
  * - 头部读数取面板**最后画出来的点**；当前桶是缺口时回退到更早的最后有效
  *   采样，并用 title / data-last-time 标出时间，不把旧值冒充「当前」；
- * - 覆盖率 < 10% 的面板单独进入「数据积累中」（按各自序列判断），
- *   不再用一个 Tab 的覆盖率替其它面板决定；
+ * - 覆盖率 < 10% 的面板单独进入「数据积累中」（按各自序列判断）；
  * - 连接 / 进程两条数组都缺失时（公开开关关闭）不渲染第五张空面板；
  * - `metrics_24h` 为 null 时由调用方整块不渲染。
+ *
+ * Tooltip：
+ *
+ * - 每张面板独立：垂直虚线吸附最近时间点，实心圆标出各序列读数；
+ * - 浮层通过 portal 挂到 body（fixed），跟随指针并在视口边缘避让，
+ *   不会被卡片裁切；390 触摸点击同样可用；
+ * - 缺失值是 `—`，不伪造 0；多面板共用同一套 x 轴几何，准线位置对齐。
  */
 
 const CARD_CLASS =
@@ -67,6 +114,14 @@ const SERIES_LABEL_KEYS: Record<ResourceSeriesKey, string> = {
   tx: "publicStatus.detail.resourceLegendUp",
   conn: "publicStatus.detail.resourceLegendTcp",
   process: "publicStatus.detail.resourceLegendProcess",
+};
+
+const RANGE_LABEL_KEYS: Record<PublicMetricRange, string> = {
+  "1h": "publicStatus.detail.resourceRange1h",
+  "6h": "publicStatus.detail.resourceRange6h",
+  "24h": "publicStatus.detail.resourceRange",
+  "7d": "publicStatus.detail.resourceRange7d",
+  "30d": "publicStatus.detail.resourceRange30d",
 };
 
 /**
@@ -191,10 +246,19 @@ function readingTime(
  * 覆盖率 < 10% 的积累态：该面板不画坐标轴 / 假线，只说明采样起点与进度。
  * 每张面板按自己的序列判断，所以 CPU 还在积累时内存 / 硬盘可以照常画。
  */
-function Accumulating({ panel }: { panel: ResourcePanelData }) {
+function Accumulating({
+  panel,
+  range,
+}: {
+  panel: ResourcePanelData;
+  range: PublicMetricRange;
+}) {
   const { t } = useI18n();
   const { coverage } = panel;
-  const start = formatClockTime(coverage.firstTime).slice(0, 5);
+  const start =
+    isDateAxisRange(range) && coverage.firstTime !== null
+      ? formatMonthDayClock(coverage.firstTime)
+      : formatClockTime(coverage.firstTime).slice(0, 5);
   const percent = Math.max(0, Math.min(100, coverage.ratio * 100));
 
   return (
@@ -260,19 +324,162 @@ function ResourceEmpty() {
   );
 }
 
+function ResourceLoading() {
+  const { t } = useI18n();
+  return (
+    <div
+      data-slot="resource-loading"
+      role="status"
+      aria-live="polite"
+      className="flex min-h-[120px] items-center justify-center gap-2 rounded-xl border border-dashed border-border text-xs text-muted-foreground"
+    >
+      <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />
+      {t("publicStatus.detail.resourceLoading")}
+    </div>
+  );
+}
+
+function ResourceFetchError({
+  error,
+  onRetry,
+}: {
+  error: unknown;
+  onRetry: () => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <div
+      data-slot="resource-error"
+      role="alert"
+      className="flex min-h-[120px] flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-destructive/40 bg-destructive/5 px-3 py-4 text-center"
+    >
+      <p className="max-w-md text-xs text-muted-foreground">
+        {errorText(error, t("publicStatus.detail.resourceLoadFailed"))}
+      </p>
+      <Button type="button" size="sm" variant="outline" onClick={onRetry}>
+        <RotateCwIcon aria-hidden="true" />
+        {t("common.retry")}
+      </Button>
+    </div>
+  );
+}
+
+interface HoverState {
+  index: number;
+  x: number;
+  y: number;
+}
+
+/**
+ * 单个面板的浮层：portal + fixed 定位，所以卡片的 `overflow-hidden` 裁不到它。
+ *
+ * 先按指针坐标渲染一帧、量出真实尺寸，再用 `resourceTooltipPlacement` 做
+ * 视口避让；`useLayoutEffect` 在绘制前完成这次测量，不会看到闪一下的错位。
+ */
+function ResourceTooltip({
+  panel,
+  index,
+  pointer,
+}: {
+  panel: ResourcePanelData;
+  index: number;
+  pointer: { x: number; y: number };
+}) {
+  const { t, locale } = useI18n();
+  const ref = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const rect = element.getBoundingClientRect();
+    setSize((previous) =>
+      previous.width === rect.width && previous.height === rect.height
+        ? previous
+        : { width: rect.width, height: rect.height },
+    );
+  }, [index, locale, panel]);
+
+  const viewport =
+    typeof window === "undefined"
+      ? { width: 1, height: 1 }
+      : { width: window.innerWidth, height: window.innerHeight };
+  const placement = resourceTooltipPlacement(pointer, size, viewport);
+  const time = panel.times[index] ?? null;
+
+  return createPortal(
+    <div
+      ref={ref}
+      className="pointer-events-none fixed z-50"
+      style={{ left: placement.left, top: placement.top }}
+      data-side={placement.side}
+      data-vertical={placement.vertical}
+    >
+      <ChartTooltipShell
+        data-slot="resource-tooltip"
+        data-index={index}
+        data-time={time ?? ""}
+        data-panel={panel.key}
+        role="tooltip"
+        className="w-max max-w-[calc(100vw-16px)] shadow-lg/40"
+      >
+        <ChartTooltipHeading>
+          {formatMonthDayClock(time)}
+        </ChartTooltipHeading>
+        <div className="flex flex-col gap-0.5">
+          {panel.lines.map((line) => {
+            const value = line.values[index] ?? null;
+            const reading = resourceValueReading(line.key, value);
+            const tone = toneOf(line.key);
+            return (
+              <div
+                key={line.key}
+                data-slot="resource-tooltip-row"
+                data-series={line.key}
+                data-value={reading}
+                data-missing={value === null ? "true" : undefined}
+                className={cn(value === null && "opacity-70")}
+              >
+                <ChartTooltipRow
+                  label={t(SERIES_LABEL_KEYS[line.key])}
+                  value={reading}
+                  marker={
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "size-1.5 shrink-0 rounded-[2px]",
+                        SWATCH_CLASS[tone],
+                      )}
+                    />
+                  }
+                />
+              </div>
+            );
+          })}
+        </div>
+      </ChartTooltipShell>
+    </div>,
+    document.body,
+  );
+}
+
 function ResourcePlot({
   panel,
+  range,
   title,
   serverName,
   uid,
 }: {
   panel: ResourcePanelData;
+  range: PublicMetricRange;
   title: string;
   serverName: string;
   uid: string;
 }) {
   const { t } = useI18n();
   const base = `pw-resource-${uid}-${panel.key}`;
+  const plotRef = useRef<HTMLDivElement>(null);
+  const [hover, setHover] = useState<HoverState | null>(null);
   const xOf = (index: number): number =>
     panel.total <= 1 ? 50 : (index / (panel.total - 1)) * 100;
   const segments = panel.lines.reduce(
@@ -286,6 +493,47 @@ function ResourcePlot({
     ]),
   );
   const grid = panel.left.ticks.slice(1);
+
+  const updateHover = useCallback(
+    (clientX: number, clientY: number) => {
+      const element = plotRef.current;
+      if (!element) return;
+      const rect = element.getBoundingClientRect();
+      const index = nearestMetricIndex(
+        clientX,
+        rect.left,
+        rect.width,
+        panel.total,
+      );
+      if (index === null) {
+        setHover(null);
+        return;
+      }
+      setHover({ index, x: clientX, y: clientY });
+    },
+    [panel.total],
+  );
+
+  const hoverActive = hover !== null;
+
+  // 触摸没有「移出」：点完别处才收起，否则一松手浮层就消失、根本读不到。
+  useEffect(() => {
+    if (!hoverActive) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.pointerType === "mouse") return;
+      const element = plotRef.current;
+      if (element && !element.contains(event.target as Node)) setHover(null);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setHover(null);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [hoverActive]);
 
   return (
     <div className="mt-3 flex min-w-0 flex-col">
@@ -316,6 +564,7 @@ function ResourcePlot({
         </div>
 
         <div
+          ref={plotRef}
           data-slot="resource-plot"
           data-panel={panel.key}
           role="img"
@@ -323,11 +572,25 @@ function ResourcePlot({
             name: serverName,
           })} · ${title}`}
           data-points={panel.samples}
+          data-total={panel.total}
+          data-range={range}
           data-segments={segments}
           data-series-count={panel.lines.length}
           data-tier={panel.coverage.tier}
+          onPointerDown={(event) => {
+            updateHover(event.clientX, event.clientY);
+          }}
+          onPointerMove={(event) => {
+            updateHover(event.clientX, event.clientY);
+          }}
+          onPointerLeave={(event) => {
+            // 触摸的 pointerleave 在抬手时触发：此时收起会把刚点开的浮层
+            // 一起关掉，所以只让鼠标离开时隐藏。
+            if (event.pointerType !== "touch") setHover(null);
+          }}
+          onPointerCancel={() => setHover(null)}
           className={cn(
-            "relative min-w-0 flex-1 overflow-visible border-b border-border select-none",
+            "relative min-w-0 flex-1 touch-pan-y overflow-visible border-b border-border select-none",
             PLOT_HEIGHT_CLASS,
           )}
         >
@@ -457,6 +720,42 @@ function ResourcePlot({
               />
             );
           })}
+
+          {/* 准线 + 实心圆：吸附最近的时间桶，而不是跟指针像素走。 */}
+          {hover === null ? null : (
+            <>
+              <span
+                data-slot="resource-crosshair"
+                data-index={hover.index}
+                data-x={xOf(hover.index)}
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 border-l border-dashed border-muted-foreground/60"
+                style={{ left: `${xOf(hover.index)}%` }}
+              />
+              {panel.lines.map((line) => {
+                const value = line.values[hover.index] ?? null;
+                if (value === null) return null;
+                return (
+                  <span
+                    key={`cursor-${line.key}`}
+                    data-slot="resource-cursor-dot"
+                    data-series={line.key}
+                    data-index={hover.index}
+                    data-value={value}
+                    aria-hidden="true"
+                    className={cn(
+                      "pointer-events-none absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-background",
+                      DOT_CLASS[toneOf(line.key)],
+                    )}
+                    style={{
+                      left: `${xOf(hover.index)}%`,
+                      top: `${resourceY(value, axisFor(panel, line))}%`,
+                    }}
+                  />
+                );
+              })}
+            </>
+          )}
         </div>
 
         <div
@@ -492,19 +791,15 @@ function ResourcePlot({
       >
         <span className={cn("shrink-0", LEFT_AXIS_WIDTH)} />
         <div className="flex min-w-0 flex-1 justify-between gap-1">
-          {panel.tickIndices.map((index) => {
-            const ts = panel.times[index];
-            const clock = formatClockTime(ts);
-            return (
-              <span
-                key={`tick-${index}`}
-                data-slot="resource-xaxis-label"
-                className="tnum whitespace-nowrap"
-              >
-                {clock === "—" ? clock : clock.slice(0, 5)}
-              </span>
-            );
-          })}
+          {panel.tickIndices.map((index) => (
+            <span
+              key={`tick-${index}`}
+              data-slot="resource-xaxis-label"
+              className="tnum whitespace-nowrap"
+            >
+              {formatMetricAxisTick(panel.times[index] ?? null, range)}
+            </span>
+          ))}
           <span
             data-slot="resource-xaxis-label"
             data-now="true"
@@ -515,16 +810,26 @@ function ResourcePlot({
         </div>
         <span className={cn("shrink-0", RIGHT_AXIS_WIDTH)} />
       </div>
+
+      {hover === null ? null : (
+        <ResourceTooltip
+          panel={panel}
+          index={hover.index}
+          pointer={{ x: hover.x, y: hover.y }}
+        />
+      )}
     </div>
   );
 }
 
 function ResourcePanel({
   panel,
+  range,
   serverName,
   uid,
 }: {
   panel: ResourcePanelData;
+  range: PublicMetricRange;
   serverName: string;
   uid: string;
 }) {
@@ -535,6 +840,7 @@ function ResourcePanel({
     <Card
       data-slot="resource-panel"
       data-panel={panel.key}
+      data-range={range}
       data-tier={panel.coverage.tier}
       data-covered={panel.coverage.covered}
       data-total={panel.coverage.total}
@@ -594,10 +900,11 @@ function ResourcePanel({
       {panel.empty ? (
         <ResourceEmpty />
       ) : panel.coverage.tier === "accumulating" ? (
-        <Accumulating panel={panel} />
+        <Accumulating panel={panel} range={range} />
       ) : (
         <ResourcePlot
           panel={panel}
+          range={range}
           title={title}
           serverName={serverName}
           uid={uid}
@@ -607,44 +914,221 @@ function ResourcePanel({
   );
 }
 
+interface RangeEntry {
+  status: "loading" | "ready" | "error";
+  data?: PublicMetrics24h;
+  error?: unknown;
+}
+
+/**
+ * range → 数据缓存。
+ *
+ * 24 小时永远读详情接口的 `metrics_24h`（首屏零额外请求，轮询也会更新它），
+ * 其它范围成功一次后进缓存；切回只换指针、不再请求。失败不缓存为「成功」，
+ * 回到该范围会重新尝试，卡片里也有显式重试按钮。
+ */
+function useResourceRangeMetrics(
+  serverId: string,
+  initial24h: PublicMetrics24h,
+) {
+  const [range, setRange] = useState<PublicMetricRange>(
+    DEFAULT_PUBLIC_METRIC_RANGE,
+  );
+  const [legacy, setLegacy] = useState(false);
+  const [entries, setEntries] = useState<
+    Partial<Record<PublicMetricRange, RangeEntry>>
+  >({});
+  const entriesRef = useRef(entries);
+  const controllers = useRef(new Map<PublicMetricRange, AbortController>());
+  const sequences = useRef(new Map<PublicMetricRange, number>());
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    const inflight = controllers.current;
+    return () => {
+      mounted.current = false;
+      for (const controller of inflight.values()) controller.abort();
+      inflight.clear();
+    };
+  }, []);
+
+  const setEntry = useCallback(
+    (key: PublicMetricRange, entry: RangeEntry) => {
+      entriesRef.current = { ...entriesRef.current, [key]: entry };
+      setEntries(entriesRef.current);
+    },
+    [],
+  );
+
+  const load = useCallback(
+    async (key: PublicMetricRange) => {
+      if (key === DEFAULT_PUBLIC_METRIC_RANGE || !serverId) return;
+      controllers.current.get(key)?.abort();
+      const controller = new AbortController();
+      controllers.current.set(key, controller);
+      const sequence = (sequences.current.get(key) ?? 0) + 1;
+      sequences.current.set(key, sequence);
+      setEntry(key, { status: "loading" });
+      try {
+        const data = await api.publicStatusMetrics(
+          serverId,
+          key,
+          controller.signal,
+        );
+        if (!mounted.current || sequences.current.get(key) !== sequence) return;
+        setEntry(key, { status: "ready", data });
+      } catch (error) {
+        if (!mounted.current || sequences.current.get(key) !== sequence) return;
+        if (controller.signal.aborted) return;
+        // 旧后端没有这个端点：退回 24 小时并禁用其它范围，而不是把 404
+        // 显示成一次可重试的普通失败。
+        if (isLegacyPublicMetricsError(error)) {
+          setLegacy(true);
+          setRange(DEFAULT_PUBLIC_METRIC_RANGE);
+          // 不要把「能力未上线」留成一条永远 loading 的缓存：范围已禁用，
+          // 清掉这条记录，状态机里只保留真实可用的 24 小时。
+          const next = { ...entriesRef.current };
+          delete next[key];
+          entriesRef.current = next;
+          setEntries(next);
+          return;
+        }
+        setEntry(key, { status: "error", error });
+      }
+    },
+    [serverId, setEntry],
+  );
+
+  useEffect(() => {
+    if (range === DEFAULT_PUBLIC_METRIC_RANGE || legacy) return;
+    const entry = entriesRef.current[range];
+    if (entry?.status === "ready" || entry?.status === "loading") return;
+    void load(range);
+  }, [range, legacy, load]);
+
+  const activeEntry =
+    range === DEFAULT_PUBLIC_METRIC_RANGE
+      ? ({ status: "ready", data: initial24h } as const)
+      : (entries[range] ?? ({ status: "loading" } as const));
+
+  return {
+    range,
+    setRange,
+    legacy,
+    status: activeEntry.status,
+    data:
+      activeEntry.status === "ready"
+        ? (activeEntry.data as PublicMetrics24h)
+        : null,
+    error: activeEntry.status === "error" ? activeEntry.error : null,
+    retry: () => void load(range),
+  };
+}
+
 export function ResourceTrendCard({
+  serverId,
   metrics,
   serverName,
   className,
 }: {
+  serverId: string;
   metrics: PublicMetrics24h;
   serverName: string;
   className?: string;
 }) {
   const { t } = useI18n();
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
-  const panels = useMemo(() => resourcePanels(metrics), [metrics]);
+  const { range, setRange, legacy, status, data, error, retry } =
+    useResourceRangeMetrics(serverId, metrics);
+  const panels = useMemo(() => (data ? resourcePanels(data) : []), [data]);
 
   return (
     <section
       data-slot="detail-resource-trend"
+      data-range={range}
+      data-legacy={legacy ? "true" : undefined}
       className={cn("flex min-w-0 flex-col gap-3", className)}
     >
-      <div className="flex min-w-0 items-baseline justify-between gap-2">
+      {/* 标题左、范围芯片右：芯片本身就是「当前范围」读数，不再另放一行
+          「24 小时」的只读文案，避免两个控件说同一件事。 */}
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <h2 className="text-xs font-medium tracking-wide text-muted-foreground">
           {t("publicStatus.detail.resourceTrend")}
         </h2>
-        <span
-          data-slot="resource-range"
-          className="tnum shrink-0 text-[11px] text-muted-foreground"
+        <div
+          role="group"
+          aria-label={t("publicStatus.detail.resourceRangeAria")}
+          data-slot="resource-ranges"
+          className="flex min-w-0 flex-wrap items-center gap-1"
         >
-          {t("publicStatus.detail.resourceRange")}
-        </span>
+          {PUBLIC_METRIC_RANGES.map((option) => {
+            const active = option === range;
+            const disabled = legacy && option !== DEFAULT_PUBLIC_METRIC_RANGE;
+            const label = t(RANGE_LABEL_KEYS[option]);
+            return (
+              <Button
+                key={option}
+                type="button"
+                size="xs"
+                variant="outline"
+                aria-pressed={active}
+                aria-label={t("publicStatus.detail.resourceRangeChipAria", {
+                  range: label,
+                })}
+                disabled={disabled}
+                title={
+                  disabled
+                    ? t("publicStatus.detail.resourceRangeLegacy")
+                    : undefined
+                }
+                data-range={option}
+                data-slot={active ? "resource-range" : "resource-range-chip"}
+                data-active={active ? "true" : undefined}
+                className={cn(
+                  "rounded-full px-2 font-normal",
+                  active
+                    ? "border-primary/40 bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary"
+                    : "text-muted-foreground",
+                )}
+                onClick={() => {
+                  if (!disabled) setRange(option);
+                }}
+              >
+                {label}
+              </Button>
+            );
+          })}
+        </div>
       </div>
 
-      {panels.map((panel) => (
-        <ResourcePanel
-          key={panel.key}
-          panel={panel}
-          serverName={serverName}
-          uid={uid}
-        />
-      ))}
+      {legacy ? (
+        <p
+          data-slot="resource-range-legacy"
+          role="status"
+          className="text-[11px] leading-snug text-muted-foreground"
+        >
+          {t("publicStatus.detail.resourceRangeLegacy")}
+        </p>
+      ) : null}
+
+      {status === "loading" ? (
+        <ResourceLoading />
+      ) : status === "error" ? (
+        <ResourceFetchError error={error} onRetry={retry} />
+      ) : (
+        <div data-slot="resource-panels" className="flex min-w-0 flex-col gap-3">
+          {panels.map((panel) => (
+            <ResourcePanel
+              key={`${range}-${panel.key}`}
+              panel={panel}
+              range={range}
+              serverName={serverName}
+              uid={uid}
+            />
+          ))}
+        </div>
+      )}
     </section>
   );
 }

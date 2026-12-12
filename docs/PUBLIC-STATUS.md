@@ -1,42 +1,47 @@
 # 公开状态页接口 / Public status API
 
-公开探针页有**两个**无需登录的只读 HTTP 接口，外加一个无需登录的实时速率
+公开探针页有**三个**无需登录的只读 HTTP 接口，外加一个无需登录的实时速率
 WebSocket：
 
 | 接口 | 作用 | 缓存 / 频率 |
 |---|---|---|
 | `GET /api/v1/public/status` | 列表 + 全站迷你图 + 分组 + 汇总 | 30 秒（进程内，单飞重建） |
 | `GET /api/v1/public/status/{id}` | 单台服务器的完整行 + 24h 逐小时趋势 + 可选 24h 资源趋势 | `server` / `series_24h` 与列表共用 30 秒快照；`metrics_24h` 每次现算 |
+| `GET /api/v1/public/status/{id}/metrics?range=1h\|6h\|24h\|7d\|30d` | 单台服务器的资源趋势（1h / 6h / 24h / 7d / 30d） | 每次现算，不参与快照缓存 |
 | `GET /api/v1/public/ws`（WebSocket Upgrade） | 每秒推送速率变化；**只更新速率，不改变服务器列表** | 每秒聚合一次；见下文「实时速率 WebSocket」 |
 
-两个 HTTP 接口与 WS 的 Upgrade 都**按 IP 限流**（默认每分钟 60 次，超限 `429` +
-`Retry-After`），见下文「限流与单飞」/ The two HTTP endpoints and the WebSocket
-Upgrade are rate-limited per client IP (60 requests per minute by default, `429`
-+ `Retry-After` when exceeded); see "Rate limiting and single-flight" below. The
-long-lived socket itself is not counted per second; it has its own concurrency
-caps (128 global / 8 per IP), idle timeout and write timeout.
+三个 HTTP 接口与 WS 的 Upgrade 都**按 IP 限流**（默认每分钟 60 次，超限 `429` +
+`Retry-After`），见下文「限流与单飞」/ The three HTTP endpoints and the
+WebSocket Upgrade are rate-limited per client IP (60 requests per minute by
+default, `429` + `Retry-After` when exceeded); see "Rate limiting and
+single-flight" below. The long-lived socket itself is not counted per second; it
+has its own concurrency caps (128 global / 8 per IP), idle timeout and write
+timeout.
 
-本文描述这两个接口、`series`（三张迷你图的历史序列）、每台服务器上的详情字段
+本文描述这三个接口、`series`（三张迷你图的历史序列）、每台服务器上的详情字段
 （`outage_minutes_24h` / `first_seen_at` / `inbound_count` / `buckets_7d` /
-`buckets_7d_6h` / `series_24h` / `metrics_24h`）、gzip 压缩与缓存语义；服务器
-其余白名单字段见 [PLAN.md](PLAN.md) 的 P10，速率的实时口径见
-[TELEMETRY.md](TELEMETRY.md)。
+`buckets_7d_6h` / `series_24h` / `metrics_24h`）、新的 `metrics` 范围接口、
+gzip 压缩与缓存语义；服务器其余白名单字段见 [PLAN.md](PLAN.md) 的 P10，
+速率的实时口径见 [TELEMETRY.md](TELEMETRY.md)。
 
 所有新增字段都是**纯增量**：旧客户端忽略即可，旧后端不返回时前端按「无数据」
 处理。除费用成对修复（迁移 `0065`）、CPU 使用率列（迁移 `0078`）、公开
-可用率读取的 rollup counts（迁移 `0082`）以及 24h 趋势读取的在线速率 /
-延迟列（迁移 `0083`）外都不需要迁移——其余字段是对已有列
-（`server_samples` / `servers` / `nodes`）的只读聚合。
+可用率读取的 rollup counts（迁移 `0082`）、24h 趋势读取的在线速率 / 延迟列
+（迁移 `0083`）以及公开 7d / 30d 趋势读取的在线负载列（迁移 `0085`）外都不
+需要迁移——其余字段是对已有列（`server_samples` / `servers` / `nodes`）的只读
+聚合。
 
-English: the public probe page has **two** unauthenticated, read-only endpoints:
-the list (`GET /api/v1/public/status`) and a per-server detail
-(`GET /api/v1/public/status/{id}`). This document covers both, the global
-`series` (mini charts), the per-server detail fields, gzip compression and the
-30-second cache. Every field is purely additive: old clients can ignore it, and
-apart from the billing-pair repair (migration `0065`), the CPU utilisation
-column (migration `0078`), the rollup counts used by the public uptime read
-path (migration `0082`) and the online rate/latency columns used by the 24-hour
-trend (migration `0083`), these fields need no migration because they are
+English: the public probe page has **three** unauthenticated, read-only HTTP
+endpoints: the list (`GET /api/v1/public/status`), a per-server detail
+(`GET /api/v1/public/status/{id}`) and a per-server resource trend
+(`GET /api/v1/public/status/{id}/metrics?range=...`). This document covers all
+three, the global `series` (mini charts), the per-server detail fields, gzip
+compression and the 30-second cache. Every field is purely additive: old clients
+can ignore it, and apart from the billing-pair repair (migration `0065`), the CPU
+utilisation column (migration `0078`), the rollup counts used by the public
+uptime read path (migration `0082`), the online rate/latency columns used by the
+24-hour trend (migration `0083`) and the online load column used by the 7d / 30d
+trend (migration `0085`), these fields need no migration because they are
 read-only aggregations over existing columns (`server_samples` / `servers` /
 `nodes`).
 
@@ -70,28 +75,31 @@ read-only aggregations over existing columns (`server_samples` / `servers` /
 }
 ```
 
-### 404 语义 / 404 semantics
+### 404 / 403 语义 / 404 and 403 semantics
 
 | 情况 | 状态 | `code` | `params` |
 |---|---|---|---|
 | 页面被关闭（`public_status_enabled = "0"`） | `404` | `public_status.disabled` | 无 |
 | 未知 id | `404` | `public_status.not_found` | `{ "id": "<请求里的 id>" }` |
 | 服务器存在但被白名单隐藏 | `404` | `public_status.not_found` | `{ "id": "<请求里的 id>" }` |
+| `GET .../metrics` 且资源趋势总开关关闭 | `403` | `metrics_hidden` | 无 |
 
 「被隐藏」与「不存在」必须返回**完全一样**的响应：否则读者可以用详情接口
-枚举出被隐藏服务器的 id，白名单就形同虚设。页面关闭的判断在 id 查找之前，
-所以关闭后任何 id（包括不存在的）都是 `public_status.disabled`。
+或趋势接口枚举出被隐藏服务器的 id，白名单就形同虚设。页面关闭的判断在 id
+查找之前，所以关闭后任何 id（包括不存在的）都是 `public_status.disabled`。
+趋势接口先确认服务器可见，再检查 `public_server_metrics`：隐藏服务器即使
+开关关闭也只会得到 404，不会因为 403 暴露它存在。
 
-详情不会额外暴露服务器地址、token、用户名、套餐或证书：`server` 就是列表行
-的白名单字段，`series_24h` 只有这台服务器自己的聚合数值。
+详情与趋势接口都不会额外暴露服务器地址、token、用户名、套餐或证书：
+`server` 就是列表行的白名单字段，`series_24h` / 趋势数组只有这台服务器自己
+的聚合数值。
 
-English: the list no longer carries `series_24h`; it moved to
-`GET /api/v1/public/status/{id}`, whose `server` object is byte-for-byte the same
-shape as a list row and whose top-level `series_24h` holds the 24 hourly buckets.
-A disabled page is `404 public_status.disabled` for both endpoints. An unknown id
-and a whitelist-hidden server both return the identical
-`404 public_status.not_found` with `params.id`, so the detail endpoint cannot be
-used to enumerate hidden servers. The disabled check runs before the id lookup.
+English: a hidden server and an unknown id must return the **same** 404, so
+neither the detail nor the trend endpoint can be used to enumerate whitelisted
+servers. The page switch is checked before the id lookup, so any id gets
+`public_status.disabled` while the page is off. The trend endpoint checks
+visibility first and the `public_server_metrics` switch second: a hidden server
+never gets a 403 that would reveal its existence.
 
 ## 实时速率 WebSocket / Real-time rate WebSocket
 
@@ -289,20 +297,23 @@ regression invariants; absolute times vary by machine, build and load.
 | `public_status_enabled` | `settings` 表（`"0"` / `"1"`） | `"1"` | 整页总开关；`"0"` 时接口 404（`public_status.disabled`）。 |
 | `servers.public_visible` | 每台服务器一列（迁移 `0064`） | `1` | 该服务器是否出现在公开页。 |
 | `public_billing_visible` | `settings` 表（`"0"` / `"1"`） | `"1"` | 费用与到期字段是否公开；`"0"` 时这些字段一律 `null`（含计费周期数量 / 单位 / 派生旧值）。 |
-| `public_server_metrics` | `settings` 表（`"0"` / `"1"`） | `"0"` | 详情是否输出 CPU / 负载 / 内存 / 硬盘 / 网卡速率的 `metrics_24h`；`"0"` 时整个 `metrics_24h` 为 `null`。 |
-| `public_server_conn_process` | `settings` 表（`"0"` / `"1"`） | `"0"` | 是否在 `metrics_24h` 追加连接数 / 进程数；只在 `public_server_metrics = "1"` 时生效。 |
+| `public_server_metrics` | `settings` 表（`"0"` / `"1"`） | `"0"` | 详情是否输出 CPU / 负载 / 内存 / 硬盘 / 网卡速率的 `metrics_24h`；`"0"` 时整个 `metrics_24h` 为 `null`。独立趋势接口在关闭时返回 `403 metrics_hidden`。 |
+| `public_server_conn_process` | `settings` 表（`"0"` / `"1"`） | `"0"` | 是否在 `metrics_24h` 和 `/metrics` 响应里追加连接数 / 进程数；只在 `public_server_metrics = "1"` 时生效。 |
 
 两层配置都在**缓存之前**或写入时清缓存，改动立即生效，不会等 30 秒 TTL。
+趋势接口不读快照缓存，每次请求按当前设置判断，开关切换无需清缓存。
 
 English: two independent visibility layers. `public_status_enabled` is the
 whole-page switch (404 when `"0"`); `servers.public_visible` decides whether a
 single server appears; `public_billing_visible` hides the billing fields
 (including the billing-cycle count / unit pair and its derived legacy value)
 globally. The optional detail metrics have their own two switches:
-`public_server_metrics` (master, default `"0"`) and
-`public_server_conn_process` (additional, default `"0"`, only effective while the
-master is on). Both settings are applied before the 30s response cache (and
-writes flush it), so changes take effect immediately.
+`public_server_metrics` (master, default `"0"`; the standalone trend endpoint
+returns `403 metrics_hidden` while off) and `public_server_conn_process`
+(additional, default `"0"`, only effective while the master is on). Both
+settings are applied before the 30s response cache (and writes flush it), so
+changes take effect immediately; the trend endpoint does not use the snapshot
+cache at all.
 
 ### 主控位置（手动 + 自动探测）/ Master location (manual + auto-detect)
 
@@ -1001,6 +1012,102 @@ process list, username or other setting. The switches are applied per detail
 request, so changes take effect immediately; they never appear in the public
 `summary`.
 
+### `GET /api/v1/public/status/{id}/metrics`（范围资源趋势）
+
+独立的资源趋势接口，用于替代 `metrics_24h` 的「只能看 24h」限制；**无需登录**。
+`range` 缺省按 `24h`，未知值返回 `400 public_status.metrics_range_invalid`
+（`params.allowed` 列出全部合法值）。所有数组与 `t` 严格等长，且**任何 range
+都不超过 300 点**。
+
+| `range` | 窗口 | `step_secs` | 点数 | 数据源 |
+|---|---|---|---|---|
+| `1h` | 1 小时 | `60` | 60 | 1 分钟原始采样 |
+| `6h` | 6 小时 | `300` | 72 | 1 分钟原始采样，桶内 5 分钟平均 |
+| `24h` | 24 小时 | `300` | 288 | 1 分钟原始采样，桶内 5 分钟平均 |
+| `7d` | 7 天 | `3600` | 168 | 60 分钟 rollup，缺桶回退原始表 |
+| `30d` | 30 天 | `21600` | 120 | 5 分钟 rollup 聚合成 6 小时桶，缺桶回退原始表 |
+
+```jsonc
+// GET /api/v1/public/status/{id}/metrics?range=24h
+{
+  "range": "24h",
+  "step_secs": 300,
+  "start": 1763618400,               // 窗口起点，等于 t[0]
+  "t": [1763618400, /* ... 288 项 ... */ 1763701500],
+  "cpu_percent": [42.5, null, /* ... */],   // number|null
+  "load1":       [1.24, null, /* ... */],
+  "mem_used":    [1073741824, null, /* ... */],
+  "mem_total":   [4294967296, null, /* ... */],
+  "disk_used":   [10737418240, null, /* ... */],
+  "disk_total":  [107374182400, null, /* ... */],
+  "rx_bps":      [118400.5, null, /* ... */],
+  "tx_bps":      [20400.0, null, /* ... */],
+  "conn_count":    [128, null, /* ... */],  // 仅 public_server_conn_process=true
+  "process_count": [214, null, /* ... */]   // 仅 public_server_conn_process=true
+}
+```
+
+- **窗口对齐**：`start = end - window`，`end` 是当前桶的下一格，所以最后一个
+  `t` 是**当前**（可能只过了一部分）的桶。6 小时 / 1 天这类步长按 **UTC+8**
+  切分（30d 的桶起点是本地 00:00 / 06:00 / 12:00 / 18:00），与公开可用率的
+  `buckets_7d_6h` 同一口径；60 / 300 / 3600 秒整除 8 小时，epoch 对齐与
+  UTC+8 对齐等价。
+- **桶内平均**：每项是桶内源行的算术平均。`cpu_percent` / `load1` /
+  `rx_bps` / `tx_bps` / `conn_count` / `process_count` **只聚合
+  `online = 1` 的采样**：离线行带的是掉线前最后一帧，不能画成「机器已离线、
+  负载 / 流量还在跑」。内存 / 硬盘保持既有 `COALESCE` 口径，离线采样也参与
+  平均。SQLite 的 `AVG` 自动跳过 NULL。
+- **NULL 与 0**：桶内没有采样、或该列在桶内全是 NULL 时输出 `null`，**绝不
+  写 0**；`0` 只表示「确实采到了 0」（空闲 CPU、0 个连接、0 字节内存占用）。
+- **7d / 30d 的 rollup 与回退**：优先读 `server_metric_rollups`（7d 读 60m
+  行，30d 读 5m 行再聚合成 6h）。某个桶没有 rollup 行、旧行 counts 缺失
+  （`samples = 0`）或缺少在线负载列时，该桶改读 `server_samples` 原始表；
+  原始表里也没有这一桶时保留 rollup 值。`load1` 使用迁移 `0085` 的
+  `load1_online`（桶内在线采样平均）；升级前写入、且原始表已过 7 天保留期的
+  历史桶无法回填在线负载，该桶 `load1` 为 `null`，不会用离线残值冒充。
+- **连接数 / 进程数**：只在 `public_server_conn_process = true` 时返回；否则
+  `conn_count` / `process_count` 两个键**整个不存在**（不是 `[]`、不是
+  `null`）。它们仍受总开关 `public_server_metrics` 控制。
+- **开关语义**：`public_server_metrics = false`（默认）时本接口返回
+  `403 metrics_hidden`；公开页整页关闭时返回 `404 public_status.disabled`；
+  服务器不存在或 `public_visible = 0` 时返回与详情完全相同的
+  `404 public_status.not_found`。服务器可见性先于开关检查，隐藏服务器不会
+  因为 403 被枚举出来。每次请求按当前设置现算，开关 / 窗口即时生效，不经过
+  30 秒快照缓存。
+- **兼容性**：详情接口的 `metrics_24h` 字段与语义**保持不变**（默认 `null`，
+  288 个 5 分钟桶，仍然只读原始表）；新旧两个接口可以并存，前端可逐步迁移。
+- **隐私**：响应只有桶起点与这台服务器自己的聚合数值；不含地址、token、
+  进程名、进程列表、用户名或任何其它设置，查询只 `SELECT` 需要的聚合列。
+
+English: the standalone trend endpoint
+`GET /api/v1/public/status/{id}/metrics?range=1h|6h|24h|7d|30d` is
+unauthenticated. `range` defaults to `24h`; unknown values are
+`400 public_status.metrics_range_invalid`. Every array is exactly the same length
+as `t`, and no range exceeds 300 points. The table above lists the window, step,
+point count and source for each range: 1h / 6h / 24h aggregate the raw one-minute
+`server_samples` rows, 7d reads 60-minute rollups and 30d reads 5-minute rollups
+into six-hour buckets. `t` starts at `start` and ends at the current (possibly
+partial) bucket; six-hour and daily boundaries are split in UTC+8, matching the
+public uptime buckets. Values are bucket averages. CPU, load, receive/transmit
+rate, connection count and process count aggregate only `online = 1` samples, so
+an offline frame never appears as live load or traffic; memory / disk keep their
+existing `COALESCE` semantics. A bucket with no samples, or whose column is
+entirely NULL, is `null`, never `0`; `0` means a real zero reading. For 7d / 30d,
+a bucket missing from the rollup table (or missing the online load column) falls
+back to the raw table; if raw is gone too, the rollup value is kept and an
+unrecoverable pre-upgrade `load1` stays `null` instead of reusing an offline
+residual. `conn_count` / `process_count` are omitted entirely unless
+`public_server_conn_process = true`. `public_server_metrics = false` returns
+`403 metrics_hidden`; a closed public page returns
+`404 public_status.disabled`; an unknown or hidden server returns the same
+`404 public_status.not_found` as the detail endpoint, and visibility is checked
+before the switch so hidden servers cannot be enumerated. The endpoint is
+computed per request with no snapshot cache, so switch and window changes apply
+immediately. The existing `metrics_24h` field keeps its exact shape and
+semantics, so the two APIs can coexist while the frontend migrates. The response
+contains only bucket starts and this server's aggregates: no address, token,
+process name, process list, username or other setting.
+
 ## 迷你图 `series` / Mini charts
 
 `series` 是**纯增量字段**：旧客户端忽略它即可；旧后端不返回时前端把它当
@@ -1377,7 +1484,8 @@ JSON 字节数。耗时是本机 loopback、debug 构建；历史两行取 15 �
   `uptime_all` / 日桶 / 6h 桶 / 24h 小时桶 / `series_24h` 都优先读 rollup
   （7d 读 5m 行，24h 趋势读 60m 行）；1000 台 release 下「7d 快路径 + 24h
   趋势」总重建低于 5 秒，性能读数见 [PERF.md](PERF.md) 的「公开状态页
-  rollup」。只有 `metrics_24h` 仍按设计读 288 个 5 分钟原始桶。
+  rollup」。`metrics_24h` 与新的 `/metrics` 的 1h / 6h / 24h 仍按设计读原始
+  5 分钟桶；`/metrics` 的 7d / 30d 分别读 60m / 5m rollup。
 - **gzip 的收益在传输**：4 MB → 87 KB。本机 loopback 上压缩的 CPU 成本会让热缓存
   p50 从 72 ms 涨到 106 ms（拆后、2 MB 时的测量；debug 构建），但真实网络的
   4 MB 传输远不止几十毫秒；客户端带 `Accept-Encoding: gzip` 即可。
@@ -1401,8 +1509,9 @@ because the segment timestamps are identical across servers; real data with
 per-server fractions compresses slightly less, but the order of magnitude holds.
 The 24-hour trend also reads the 60-minute rollup after migration `0083`, so the
 7-day fast path plus the 24-hour trend rebuild in under 5 seconds at 1000 servers
-in release; only `metrics_24h` (288 five-minute buckets) still scans the raw
-sparse window. The detail request is a single lookup on the shared snapshot once
+in release; `metrics_24h` and the new `/metrics` 1h / 6h / 24h ranges still read
+raw five-minute buckets by design, while `/metrics` 7d / 30d read 60m / 5m
+rollups. The detail request is a single lookup on the shared snapshot once
 warm (~19 ms). The regression budget is 4.7 KB per server (measured 4219 B + ~11%);
 the test lives in `crates/master/src/routes/public_status/payload.rs`. Reproduce
 with `scripts/bench-public-status.sh`.
@@ -1417,6 +1526,9 @@ with `scripts/bench-public-status.sh`.
   进程数）的平均值，不含地址、token、进程名或进程列表；`load1` / `rx_bps` /
   `tx_bps` 与公开当前值（`server.load1`、`server.net_rx_bps` / `net_tx_bps`）
   及 `series_24h` 的速率是同一批指标，没有新增敏感字段；
+- `/metrics?range=...` 只是同一批指标的 1h / 6h / 24h / 7d / 30d 历史切片：
+  桶起点 + 聚合值，字段名与单位不变；不含地址、token、进程名、进程列表、
+  用户名或任何其它设置；
 - `buckets_7d` 只有日期、可用率与样本数；
 - `buckets_7d_6h` 只有日期、段起点、可用率与样本数；
 - 查询 `nodes` 时只 `SELECT server_id, COUNT(*)`，不把节点的其它列读进内存。
@@ -1431,7 +1543,10 @@ adds only bucket timestamps plus averaged CPU / load / memory / disk / NIC rate
 token, process name or process list. Its `load1` / `rx_bps` / `tx_bps` are the
 same metrics already exposed as current values (`server.load1`,
 `server.net_rx_bps` / `net_tx_bps`) and hourly rates (`series_24h.rate_*`), so
-no new sensitive data is introduced; `buckets_7d` only has day/ratio/samples,
+no new sensitive data is introduced; the `/metrics?range=...` endpoint is just
+the same metrics sliced over 1h / 6h / 24h / 7d / 30d — bucket starts plus
+aggregates, same names and units, and no address, token, process name, process
+list, username or other setting; `buckets_7d` only has day/ratio/samples,
 and `buckets_7d_6h` only adds the segment start timestamp to that set. The nodes
 query selects just `server_id, COUNT(*)`. Addresses, tokens, users, packages,
 certificates and per-node details are still never exposed.
@@ -1460,6 +1575,12 @@ on write; the public page only reads the last 60 minutes.
   `server_metric_rollups` 追加 `offline_secs`（`INTEGER NOT NULL DEFAULT 0`），
   5m / 60m 行都写；旧 rollup 行先视为「时长未知」，由下一轮 rollup 从原始表
   回填。迁移只追加列与一个部分索引，不改历史迁移文件。
+- 迁移 `0085` 给 `server_metric_rollups` 追加 `load1_online`（桶内在线采样的
+  `AVG(load1)`，5m / 60m 都写；60m 按 5m 行的 `online_samples` 加权）。它只
+  服务公开 7d / 30d 趋势；管理端 `load1` 仍读 0080 的「全部采样」列，口径
+  不变。迁移把 7 天原始保留期内的旧 rollup 行标成 `metrics_version = 2`，
+  下一轮 rollup 按 1 小时块回填；更早的行保持 `NULL`，公开趋势在缺列时按桶
+  回退原始表。
 - `servers.public_visible` 由迁移 `0064` 加入（`INTEGER NOT NULL DEFAULT 1`）：
   只追加一列，存量服务器默认公开；公开页在 SQL 与内存两处按它过滤。
 - `server_samples.latency_ms` 由迁移 `0020` 加入，`rx_bps` / `tx_bps` 由 `0053`
@@ -1475,6 +1596,10 @@ on write; the public page only reads the last 60 minutes.
   `online = 0`，CPU / 连接数 / 进程数写 `NULL`；读路径再按 `online = 1`
   过滤 CPU / 负载 / 速率 / 连接数 / 进程数，升级前留下的离线残值也不会进入
   公开曲线。
+- 新的 `/metrics` 范围接口：1h / 6h / 24h 仍只读 `server_samples`；7d 读 60m
+  rollup、30d 读 5m rollup，缺桶回退原始表。它复用迁移 `0083` 的在线速率 /
+  延迟列和迁移 `0085` 的在线负载列，**没有新增表或查询参数之外的输入**；
+  `range` 只接受固定枚举，客户端不能传任意窗口 / 步长。
 - 拆分列表 / 详情、启用 gzip 都**不需要迁移**：前者只改响应形状，后者是路由层
   中间件。
 - 迁移 `0065` 是一次**数据修复**（不是结构变更）：把历史上「只有价格没币种」或
@@ -1500,6 +1625,17 @@ adds `offline_secs` (`INTEGER NOT NULL DEFAULT 0`) to `server_metric_rollups`
 on both 5m and 60m rows; legacy rollup rows are treated as "duration unknown"
 and backfilled from raw samples by the next rollup round. It only appends
 columns and one partial index; earlier migration files are untouched.
+Migration `0085` adds `load1_online` to `server_metric_rollups` (bucket
+`AVG(CASE WHEN online = 1 THEN load1 END)`, written on 5m and 60m rows; the
+60m row weights by the 5m rows' `online_samples`). It only serves the public
+7d / 30d trend; the admin `load1` keeps reading migration `0080`'s all-sample
+column. Recent rows are marked `metrics_version = 2` for a one-time backfill
+from raw samples; older rows stay `NULL` and the public reader falls back to
+raw per bucket. The new `/metrics` endpoint reads raw samples for 1h / 6h / 24h,
+60m rollups for 7d and 5m rollups for 30d, falling back per bucket; it reuses
+the online rate/latency columns from `0083` and the online load column from
+`0085`, adds no tables and accepts no arbitrary window or step — `range` is a
+fixed enum.
 `servers.public_visible` was added by migration `0064`
 (`INTEGER NOT NULL DEFAULT 1`): one additive column, existing servers stay
 public, and the public page filters by it both in SQL and in memory.

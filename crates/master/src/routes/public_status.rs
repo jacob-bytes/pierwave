@@ -21,9 +21,9 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::Json;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use pierwave_domain::billing::BillingMeta;
@@ -64,6 +64,115 @@ const METRICS_24H_WINDOW_SECS: i64 = DAY_SECS;
 const METRICS_24H_STEP_SECS: i64 = 300;
 /// 24h × 60 / 5 = 固定 288 个桶。
 const METRICS_24H_BUCKETS: usize = 288;
+
+/// 公开详情资源趋势支持的时间范围。
+///
+/// `source_step = 0` 读 1 分钟原始采样；否则读 `server_metric_rollups` 中该
+/// 步长的行。点数 = 窗口 / 步长：1h→60、6h→72、24h→288、7d→168、30d→120，
+/// 全部 ≤ [`PUBLIC_METRIC_MAX_POINTS`]。7d / 30d 的源与保留期一致：60 分钟
+/// rollup 保留 90 天、5 分钟 rollup 保留 30 天；缺桶由仓储层回退原始表。
+#[derive(Debug, Clone, Copy)]
+struct PublicMetricRange {
+    name: &'static str,
+    window_secs: i64,
+    step_secs: i64,
+    source_step: i64,
+}
+
+const PUBLIC_METRIC_RANGES: [PublicMetricRange; 5] = [
+    PublicMetricRange {
+        name: "1h",
+        window_secs: HOUR_SECS,
+        step_secs: 60,
+        source_step: 0,
+    },
+    PublicMetricRange {
+        name: "6h",
+        window_secs: 6 * HOUR_SECS,
+        step_secs: 300,
+        source_step: 0,
+    },
+    PublicMetricRange {
+        name: "24h",
+        window_secs: DAY_SECS,
+        step_secs: 300,
+        source_step: 0,
+    },
+    PublicMetricRange {
+        name: "7d",
+        window_secs: 7 * DAY_SECS,
+        step_secs: 3_600,
+        source_step: repo::server_metrics::STEP_60M,
+    },
+    PublicMetricRange {
+        name: "30d",
+        window_secs: 30 * DAY_SECS,
+        step_secs: 21_600,
+        source_step: repo::server_metrics::STEP_5M,
+    },
+];
+
+/// 公开趋势响应硬上限：任何 range 的点数都必须 ≤ 300（10 条序列 × 300 点）。
+const PUBLIC_METRIC_MAX_POINTS: i64 = 300;
+
+/// 非法 `range` 的 400：不猜一个看似成功的范围。
+fn invalid_public_metric_range() -> AppError {
+    AppError::coded(
+        "public_status.metrics_range_invalid",
+        Some(json!({"allowed": ["1h", "6h", "24h", "7d", "30d"]})),
+        "range 必须是 1h / 6h / 24h / 7d / 30d 之一 / range must be one of 1h, 6h, 24h, 7d, 30d",
+    )
+}
+
+/// 解析 `range`：缺省按 24h（与既有 `metrics_24h` 对齐）；未知值返回带 code 的 400。
+fn parse_public_metric_range(raw: Option<&str>) -> AppResult<PublicMetricRange> {
+    let raw = raw.map(str::trim).filter(|value| !value.is_empty());
+    let Some(raw) = raw else {
+        return PUBLIC_METRIC_RANGES
+            .iter()
+            .copied()
+            .find(|range| range.name == "24h")
+            .ok_or_else(invalid_public_metric_range);
+    };
+    PUBLIC_METRIC_RANGES
+        .iter()
+        .copied()
+        .find(|range| range.name.eq_ignore_ascii_case(raw))
+        .ok_or_else(invalid_public_metric_range)
+}
+
+/// `GET /api/v1/public/status/{id}/metrics` 的查询参数。
+#[derive(Debug, Deserialize)]
+pub struct PublicMetricsQuery {
+    /// `1h` / `6h` / `24h` / `7d` / `30d`；缺省 `24h`。
+    pub range: Option<String>,
+}
+
+/// 公开详情资源趋势的响应。
+///
+/// `t` 与所有数值数组严格等长（`range.window_secs / range.step_secs`，
+/// ≤ 300）；`start` 等于 `t[0]`，窗口是 `[start, start + window_secs)`。
+/// 空桶 / 整列 NULL 的值是 `null`，绝不写 0；`conn_count` / `process_count`
+/// 只在 `public_server_conn_process = true` 时出现，否则整个键不返回。
+#[derive(Debug, Serialize)]
+pub struct PublicMetrics {
+    range: &'static str,
+    step_secs: i64,
+    start: i64,
+    t: Vec<i64>,
+    cpu_percent: Vec<Value>,
+    load1: Vec<Value>,
+    mem_used: Vec<Value>,
+    mem_total: Vec<Value>,
+    disk_used: Vec<Value>,
+    disk_total: Vec<Value>,
+    rx_bps: Vec<Value>,
+    tx_bps: Vec<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    conn_count: Option<Vec<Value>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    process_count: Option<Vec<Value>>,
+}
 
 /// 单台服务器的公开行：字段即白名单，绝不包含地址、token、用户数、套餐、证书。
 #[derive(Debug, Serialize)]
@@ -421,6 +530,110 @@ async fn build_metrics_24h(
     })
 }
 
+/// 聚合单台服务器在指定 `range` 内的资源趋势。
+///
+/// 窗口与步长按 UTC+8 对齐（与公开可用率的日 / 6h 桶一致）：`end` 是当前桶
+/// 的下一格，`start = end - window`，`t` 是窗口内每个桶的起点。1h / 6h / 24h
+/// 读原始表，7d / 30d 读 rollup 并在缺桶时由 [`repo::server_metrics::series_public`]
+/// 回退原始表。桶内平均、NULL 保持、在线口径都在仓储层完成；这里只负责把
+/// 行按 `t` 对齐并序列化。
+async fn build_public_metrics(
+    state: &AppState,
+    server_id: &str,
+    range: PublicMetricRange,
+    include_conn_process: bool,
+) -> AppResult<PublicMetrics> {
+    let points = range.window_secs / range.step_secs;
+    debug_assert!(
+        points <= PUBLIC_METRIC_MAX_POINTS,
+        "公开资源趋势的 range 表必须保持 ≤300 点"
+    );
+
+    let now = repo::now();
+    let end = repo::server_metrics::align_bucket_ts(now, range.step_secs) + range.step_secs;
+    let start = end - range.window_secs;
+    let rows = repo::server_metrics::series_public(
+        &state.db.pool,
+        server_id,
+        start,
+        end,
+        range.source_step,
+        range.step_secs,
+    )
+    .await?;
+    let mut by_ts: HashMap<i64, _> = HashMap::with_capacity(rows.len());
+    for row in rows {
+        by_ts.insert(row.ts, row);
+    }
+
+    let capacity = usize::try_from(points).unwrap_or(0);
+    let mut metrics = PublicMetrics {
+        range: range.name,
+        step_secs: range.step_secs,
+        start,
+        t: Vec::with_capacity(capacity),
+        cpu_percent: Vec::with_capacity(capacity),
+        load1: Vec::with_capacity(capacity),
+        mem_used: Vec::with_capacity(capacity),
+        mem_total: Vec::with_capacity(capacity),
+        disk_used: Vec::with_capacity(capacity),
+        disk_total: Vec::with_capacity(capacity),
+        rx_bps: Vec::with_capacity(capacity),
+        tx_bps: Vec::with_capacity(capacity),
+        conn_count: include_conn_process.then(|| Vec::with_capacity(capacity)),
+        process_count: include_conn_process.then(|| Vec::with_capacity(capacity)),
+    };
+    for index in 0..points {
+        let ts = start + index * range.step_secs;
+        metrics.t.push(ts);
+        let row = by_ts.get(&ts).copied();
+        metrics
+            .cpu_percent
+            .push(metric_number(row.and_then(|row| row.cpu_percent)));
+        metrics
+            .load1
+            .push(metric_number(row.and_then(|row| row.load1)));
+        metrics
+            .mem_used
+            .push(metric_number(row.and_then(|row| row.mem_used)));
+        metrics
+            .mem_total
+            .push(metric_number(row.and_then(|row| row.mem_total)));
+        metrics
+            .disk_used
+            .push(metric_number(row.and_then(|row| row.disk_used)));
+        metrics
+            .disk_total
+            .push(metric_number(row.and_then(|row| row.disk_total)));
+        metrics
+            .rx_bps
+            .push(metric_number(row.and_then(|row| row.rx_bps)));
+        metrics
+            .tx_bps
+            .push(metric_number(row.and_then(|row| row.tx_bps)));
+        if let Some(values) = metrics.conn_count.as_mut() {
+            values.push(metric_number(row.and_then(|row| row.conn_count)));
+        }
+        if let Some(values) = metrics.process_count.as_mut() {
+            values.push(metric_number(row.and_then(|row| row.process_count)));
+        }
+    }
+    Ok(metrics)
+}
+
+/// `metrics_hidden`：公开页开着，但管理员关闭了资源趋势开关。
+///
+/// 与详情接口不同：详情在总开关关闭时把 `metrics_24h` 置 `null`，本接口是
+/// 独立资源，关闭后返回 403 而不是一份全 `null` 的空壳，避免客户端把
+/// 「未公开」误读成「没有数据」。
+fn metrics_hidden_error() -> AppError {
+    AppError::forbidden(
+        "metrics_hidden",
+        None,
+        "公开资源趋势已关闭 / Public server metrics are hidden",
+    )
+}
+
 /// 最近 7 个 UTC+8 自然日的日期（`YYYY-MM-DD`），升序：今天及之前 6 天。
 ///
 /// 自然日按 UTC+8 切分，与 `traffic_daily.day` 口径一致；不做 UTC 日期，
@@ -550,6 +763,49 @@ pub async fn detail(
         "series_24h": series,
         "metrics_24h": metrics_24h,
     })))
+}
+
+/// `GET /api/v1/public/status/{id}/metrics?range=1h|6h|24h|7d|30d`（无需登录）。
+///
+/// 与 [`detail`] 共用同一套公开语义：
+/// * 公开页总开关关闭 → 404 `public_status.disabled`；
+/// * 服务器不存在 / `public_visible = 0` → 同一个 404 `public_status.not_found`
+///   （不让读者用本接口枚举隐藏服务器）；
+/// * `public_server_metrics = false` → 403 `metrics_hidden`（详情仍返回 200，
+///   只是 `metrics_24h` 为 `null`；本接口是独立资源，明确区分「未公开」）；
+/// * `public_server_conn_process` 只决定是否返回 `conn_count` /
+///   `process_count` 两个键，不影响其它数组。
+///
+/// 每次请求按当前时间窗现算，不读也不写公开快照缓存，开关 / 窗口即时生效。
+pub async fn metrics(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Query(query): Query<PublicMetricsQuery>,
+) -> AppResult<Json<PublicMetrics>> {
+    let settings = crate::routes::settings::load(&state.db).await;
+    if settings.public_status_enabled == 0 {
+        return Err(disabled_error());
+    }
+
+    // 先在数据库里确认可见性：未知 id 与隐藏服务器返回同一个 404。
+    match repo::servers::find_by_id(&state.db.pool, &id).await {
+        Ok(server) if server.public_visible => {}
+        Ok(_) => return Err(not_found_error(&id)),
+        Err(error) => {
+            return match error.downcast_ref::<sqlx::Error>() {
+                Some(sqlx::Error::RowNotFound) => Err(not_found_error(&id)),
+                _ => Err(AppError::Internal(error)),
+            }
+        }
+    }
+    if !settings.public_server_metrics {
+        return Err(metrics_hidden_error());
+    }
+
+    let range = parse_public_metric_range(query.range.as_deref())?;
+    Ok(Json(
+        build_public_metrics(&state, &id, range, settings.public_server_conn_process).await?,
+    ))
 }
 
 /// 主控国家代码在公开页的取值：**只有**开关打开且确实有有效国家才返回。
@@ -1037,6 +1293,16 @@ mod tests {
     /// 详情接口：`GET /api/v1/public/status/{id}`，返回状态码与解析后的 JSON。
     async fn get_detail(app: &Router, id: &str) -> (StatusCode, Value) {
         let (status, body, _) = get(app, &format!("/api/v1/public/status/{id}")).await;
+        (status, body)
+    }
+
+    /// 公开资源趋势接口：`GET /api/v1/public/status/{id}/metrics?range=...`。
+    async fn get_metrics(app: &Router, id: &str, range: Option<&str>) -> (StatusCode, Value) {
+        let uri = match range {
+            Some(range) => format!("/api/v1/public/status/{id}/metrics?range={range}"),
+            None => format!("/api/v1/public/status/{id}/metrics"),
+        };
+        let (status, body, _) = get(app, &uri).await;
         (status, body)
     }
 
@@ -2504,6 +2770,566 @@ mod tests {
                 "tx_bps",
             ],
             "metrics_24h 字段必须是白名单：{detail}"
+        );
+    }
+
+    /// 新接口无需登录；404（隐藏 / 不存在）与 403（总开关关闭）沿用详情语义，
+    /// 缺省 `range` 按 24h（与既有 `metrics_24h` 对齐）。
+    #[tokio::test]
+    async fn public_metrics_endpoint_is_anonymous_and_follows_detail_errors() {
+        let (app, state) = setup().await;
+        let id = seed_server(&state, "edge-1", "203.0.113.9").await;
+
+        // 总开关默认关闭：403 + 明确错误码，而不是一份全 null 的空壳。
+        let (status, body) = get_metrics(&app, &id, Some("24h")).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+        assert_eq!(body["code"], "metrics_hidden", "{body}");
+
+        repo::settings::set(
+            &state.db.pool,
+            crate::routes::settings::PUBLIC_SERVER_METRICS_KEY,
+            "1",
+        )
+        .await
+        .unwrap();
+        // 不带 Cookie：200，证明无需登录。
+        let (status, body) = get_metrics(&app, &id, Some("24h")).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["range"], "24h", "{body}");
+
+        // 缺省 range = 24h。
+        let (status, body) = get_metrics(&app, &id, None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["range"], "24h", "{body}");
+
+        // 未知 id 与被白名单隐藏的服务器必须是同一个 404，不能枚举。
+        let (status, body) = get_metrics(&app, "does-not-exist", Some("24h")).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+        assert_eq!(body["code"], "public_status.not_found", "{body}");
+        let hidden = seed_server(&state, "hidden", "203.0.113.10").await;
+        repo::servers::set_public_visible(&state.db.pool, &hidden, false)
+            .await
+            .unwrap();
+        let (status, body) = get_metrics(&app, &hidden, Some("24h")).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+        assert_eq!(body["code"], "public_status.not_found", "{body}");
+
+        // 公开页整页关闭优先于资源趋势开关：404 disabled。
+        repo::settings::set(&state.db.pool, "public_status_enabled", "0")
+            .await
+            .unwrap();
+        let (status, body) = get_metrics(&app, &id, Some("24h")).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+        assert_eq!(body["code"], "public_status.disabled", "{body}");
+
+        // 非法 range：明确 400，不猜一个范围。
+        repo::settings::set(&state.db.pool, "public_status_enabled", "1")
+            .await
+            .unwrap();
+        let (status, body) = get_metrics(&app, &id, Some("90d")).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(
+            body["code"], "public_status.metrics_range_invalid",
+            "{body}"
+        );
+    }
+
+    /// 5 个 range 的步长 / 点数 / 等长与 ≤300 上限；`range` 原样回显。
+    #[tokio::test]
+    async fn public_metrics_five_ranges_have_expected_steps_and_lengths() {
+        let (app, state) = setup().await;
+        let id = seed_server(&state, "edge-1", "203.0.113.9").await;
+        repo::settings::set(
+            &state.db.pool,
+            crate::routes::settings::PUBLIC_SERVER_METRICS_KEY,
+            "1",
+        )
+        .await
+        .unwrap();
+
+        for (range, step, points) in [
+            ("1h", 60_i64, 60_usize),
+            ("6h", 300, 72),
+            ("24h", 300, 288),
+            ("7d", 3_600, 168),
+            ("30d", 21_600, 120),
+        ] {
+            let (status, body) = get_metrics(&app, &id, Some(range)).await;
+            assert_eq!(status, StatusCode::OK, "{range}: {body}");
+            assert_eq!(body["range"], range, "{body}");
+            assert_eq!(body["step_secs"], step, "{range}: {body}");
+            let t = body["t"].as_array().unwrap();
+            assert_eq!(t.len(), points, "{range}: {body}");
+            assert!(points <= 300, "{range} 不能超过 300 点");
+            assert_eq!(
+                body["start"].as_i64().unwrap(),
+                t[0].as_i64().unwrap(),
+                "{range}: start 必须等于 t[0]"
+            );
+            for pair in t.windows(2) {
+                assert_eq!(
+                    pair[1].as_i64().unwrap() - pair[0].as_i64().unwrap(),
+                    step,
+                    "{range}: 桶起点必须升序且等步长"
+                );
+            }
+            for key in [
+                "cpu_percent",
+                "load1",
+                "mem_used",
+                "mem_total",
+                "disk_used",
+                "disk_total",
+                "rx_bps",
+                "tx_bps",
+            ] {
+                assert_eq!(
+                    body[key].as_array().unwrap().len(),
+                    points,
+                    "{range}: {key} 必须与 t 等长：{body}"
+                );
+            }
+            assert!(body.get("conn_count").is_none(), "{range}: {body}");
+            assert!(body.get("process_count").is_none(), "{range}: {body}");
+        }
+    }
+
+    /// 连接数 / 进程数只在第二个开关打开时出现；总开关关闭时即使第二个开关
+    /// 打开也仍是 403（第二个开关不能单独放行）。
+    #[tokio::test]
+    async fn public_metrics_conn_process_requires_both_switches() {
+        let (app, state) = setup().await;
+        let id = seed_server(&state, "edge-1", "203.0.113.9").await;
+        repo::settings::set(
+            &state.db.pool,
+            crate::routes::settings::PUBLIC_SERVER_METRICS_KEY,
+            "1",
+        )
+        .await
+        .unwrap();
+
+        let (status, body) = get_metrics(&app, &id, Some("24h")).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(body.get("conn_count").is_none(), "{body}");
+        assert!(body.get("process_count").is_none(), "{body}");
+
+        repo::settings::set(
+            &state.db.pool,
+            crate::routes::settings::PUBLIC_SERVER_CONN_PROCESS_KEY,
+            "1",
+        )
+        .await
+        .unwrap();
+        let (status, body) = get_metrics(&app, &id, Some("24h")).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["conn_count"].as_array().unwrap().len(), 288, "{body}");
+        assert_eq!(
+            body["process_count"].as_array().unwrap().len(),
+            288,
+            "{body}"
+        );
+
+        repo::settings::set(
+            &state.db.pool,
+            crate::routes::settings::PUBLIC_SERVER_METRICS_KEY,
+            "0",
+        )
+        .await
+        .unwrap();
+        let (status, body) = get_metrics(&app, &id, Some("24h")).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+        assert_eq!(body["code"], "metrics_hidden", "{body}");
+    }
+
+    /// 1h 原始桶：桶内平均、在线过滤、NULL 保持、真实 0 保持。
+    #[tokio::test]
+    async fn public_metrics_average_online_samples_and_keep_nulls() {
+        let (app, state) = setup().await;
+        let id = seed_server(&state, "edge-1", "203.0.113.9").await;
+        for key in [
+            crate::routes::settings::PUBLIC_SERVER_METRICS_KEY,
+            crate::routes::settings::PUBLIC_SERVER_CONN_PROCESS_KEY,
+        ] {
+            repo::settings::set(&state.db.pool, key, "1").await.unwrap();
+        }
+
+        let now = repo::now();
+        let current = now - now.rem_euclid(60);
+        let averaged = current - 60;
+        for (offset, online, cpu, load1, rx, tx, mem, disk, conn, process) in [
+            (
+                0,
+                true,
+                Some(10.0),
+                1.0,
+                Some(100.0),
+                Some(10.0),
+                100,
+                10,
+                Some(2),
+                Some(100),
+            ),
+            (
+                1,
+                true,
+                Some(30.0),
+                2.0,
+                Some(300.0),
+                None,
+                300,
+                30,
+                Some(4),
+                Some(300),
+            ),
+            // 离线残值：CPU / 负载 / 速率 / 连接数 / 进程数都不能进入均值。
+            (
+                2,
+                false,
+                Some(90.0),
+                9.0,
+                Some(9_000.0),
+                Some(9_000.0),
+                200,
+                20,
+                Some(900),
+                Some(900),
+            ),
+        ] {
+            seed_metrics_sample_with_online(
+                &state,
+                &id,
+                MetricsSample {
+                    ts: averaged + offset,
+                    cpu,
+                    load1,
+                    mem_used: mem,
+                    mem_total: 1_000,
+                    disk_used: disk,
+                    disk_total: 100,
+                    conn,
+                    process,
+                    rx,
+                    tx,
+                },
+                online,
+            )
+            .await;
+        }
+        // 另一个桶：在线但没有 CPU / 速率，负载和内存是真实的 0。
+        let zero_bucket = current - 120;
+        seed_metrics_sample(
+            &state,
+            &id,
+            MetricsSample {
+                ts: zero_bucket,
+                cpu: None,
+                load1: 0.0,
+                mem_used: 0,
+                mem_total: 1_000,
+                disk_used: 0,
+                disk_total: 100,
+                conn: Some(0),
+                process: Some(0),
+                rx: None,
+                tx: None,
+            },
+        )
+        .await;
+
+        let (status, body) = get_metrics(&app, &id, Some("1h")).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let start = body["start"].as_i64().unwrap();
+        let index = |bucket: i64| ((bucket - start) / 60) as usize;
+        let i = index(averaged);
+        assert_eq!(body["cpu_percent"][i], 20.0, "{body}");
+        assert_eq!(body["load1"][i], 1.5, "离线负载 9 不能进入均值：{body}");
+        assert_eq!(
+            body["rx_bps"][i], 200.0,
+            "离线速率 9000 不能进入均值：{body}"
+        );
+        assert_eq!(body["tx_bps"][i], 10.0, "{body}");
+        assert_eq!(body["mem_used"][i], 200, "{body}");
+        assert_eq!(body["disk_used"][i], 20, "{body}");
+        assert_eq!(body["conn_count"][i], 3, "{body}");
+        assert_eq!(body["process_count"][i], 200, "{body}");
+
+        let zero = index(zero_bucket);
+        assert!(body["cpu_percent"][zero].is_null(), "{body}");
+        assert!(body["rx_bps"][zero].is_null(), "{body}");
+        assert!(body["tx_bps"][zero].is_null(), "{body}");
+        assert_eq!(body["load1"][zero], 0.0, "真实 0 不能写成 null：{body}");
+        assert_eq!(body["mem_used"][zero], 0, "真实 0 不能写成 null：{body}");
+        assert_eq!(body["conn_count"][zero], 0, "{body}");
+
+        // 完全没有采样的桶整行 null。
+        let empty = index(current - 600);
+        for key in [
+            "cpu_percent",
+            "load1",
+            "mem_used",
+            "mem_total",
+            "disk_used",
+            "disk_total",
+            "rx_bps",
+            "tx_bps",
+            "conn_count",
+            "process_count",
+        ] {
+            assert!(body[key][empty].is_null(), "空桶 {key} 必须是 null：{body}");
+        }
+    }
+
+    /// 7d 读 60m rollup，30d 读 5m rollup 并聚合成 6h；两者都排除离线残值。
+    /// 删除原始行后仍能出数，证明读的是 rollup；删除对应 rollup 后从原始表
+    /// 回退，结果与 rollup 一致。
+    #[tokio::test]
+    async fn public_metrics_seven_and_thirty_day_read_rollups_and_fall_back() {
+        let (app, state) = setup().await;
+        let id = seed_server(&state, "edge-1", "203.0.113.9").await;
+        for key in [
+            crate::routes::settings::PUBLIC_SERVER_METRICS_KEY,
+            crate::routes::settings::PUBLIC_SERVER_CONN_PROCESS_KEY,
+        ] {
+            repo::settings::set(&state.db.pool, key, "1").await.unwrap();
+        }
+
+        let now = repo::now();
+        let seven_hour = repo::server_metrics::align_bucket_ts(now - 86_400, 3_600);
+        let thirty_bucket = repo::server_metrics::align_bucket_ts(now - 5 * 86_400, 21_600);
+
+        for bucket in [seven_hour, thirty_bucket] {
+            seed_metrics_sample(
+                &state,
+                &id,
+                MetricsSample {
+                    ts: bucket + 60,
+                    cpu: Some(10.0),
+                    load1: 1.0,
+                    mem_used: 100,
+                    mem_total: 1_000,
+                    disk_used: 10,
+                    disk_total: 100,
+                    conn: Some(2),
+                    process: Some(100),
+                    rx: Some(100.0),
+                    tx: Some(50.0),
+                },
+            )
+            .await;
+            seed_metrics_sample_with_online(
+                &state,
+                &id,
+                MetricsSample {
+                    ts: bucket + 120,
+                    cpu: Some(90.0),
+                    load1: 9.0,
+                    mem_used: 200,
+                    mem_total: 1_000,
+                    disk_used: 20,
+                    disk_total: 100,
+                    conn: Some(900),
+                    process: Some(900),
+                    rx: Some(9_000.0),
+                    tx: Some(9_000.0),
+                },
+                false,
+            )
+            .await;
+        }
+
+        let report = repo::server_metrics::rollup_round(&state.db.pool, now)
+            .await
+            .unwrap();
+        assert!(report.upserted_5m >= 2, "{report:?}");
+        assert!(report.upserted_60m >= 1, "{report:?}");
+
+        let (status, body) = get_metrics(&app, &id, Some("7d")).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["range"], "7d", "{body}");
+        let start = body["start"].as_i64().unwrap();
+        let i = ((seven_hour - start) / 3_600) as usize;
+        assert_eq!(
+            body["cpu_percent"][i], 10.0,
+            "离线 CPU 不能进 rollup：{body}"
+        );
+        assert_eq!(body["load1"][i], 1.0, "离线负载不能进 rollup：{body}");
+        assert_eq!(body["rx_bps"][i], 100.0, "离线速率不能进 rollup：{body}");
+        assert_eq!(body["tx_bps"][i], 50.0, "{body}");
+        assert_eq!(body["mem_used"][i], 150, "{body}");
+        assert_eq!(body["disk_used"][i], 15, "{body}");
+        assert_eq!(body["conn_count"][i], 2, "{body}");
+        assert_eq!(body["process_count"][i], 100, "{body}");
+
+        let (status, body_30) = get_metrics(&app, &id, Some("30d")).await;
+        assert_eq!(status, StatusCode::OK, "{body_30}");
+        assert_eq!(body_30["range"], "30d", "{body_30}");
+        let start_30 = body_30["start"].as_i64().unwrap();
+        let i30 = ((thirty_bucket - start_30) / 21_600) as usize;
+        assert_eq!(body_30["cpu_percent"][i30], 10.0, "{body_30}");
+        assert_eq!(body_30["load1"][i30], 1.0, "{body_30}");
+        assert_eq!(body_30["rx_bps"][i30], 100.0, "{body_30}");
+        assert_eq!(body_30["tx_bps"][i30], 50.0, "{body_30}");
+        assert_eq!(body_30["mem_used"][i30], 150, "{body_30}");
+        assert_eq!(body_30["disk_used"][i30], 15, "{body_30}");
+        assert_eq!(body_30["conn_count"][i30], 2, "{body_30}");
+        assert_eq!(body_30["process_count"][i30], 100, "{body_30}");
+
+        // 删掉原始行：7d / 30d 仍能出数，证明读的是 rollup。
+        sqlx::query("DELETE FROM server_samples WHERE server_id = ?")
+            .bind(&id)
+            .execute(&state.db.pool)
+            .await
+            .unwrap();
+        let (_, body) = get_metrics(&app, &id, Some("7d")).await;
+        let i = ((seven_hour - body["start"].as_i64().unwrap()) / 3_600) as usize;
+        assert_eq!(body["load1"][i], 1.0, "7d 必须读 60m rollup：{body}");
+        assert_eq!(body["rx_bps"][i], 100.0, "{body}");
+        let (_, body_30) = get_metrics(&app, &id, Some("30d")).await;
+        let i30 = ((thirty_bucket - body_30["start"].as_i64().unwrap()) / 21_600) as usize;
+        assert_eq!(
+            body_30["load1"][i30], 1.0,
+            "30d 必须读 5m rollup：{body_30}"
+        );
+        assert_eq!(body_30["rx_bps"][i30], 100.0, "{body_30}");
+
+        // 原始表回填同样两份采样，再删掉 rollup：两个窗口都必须回退原始表。
+        for bucket in [seven_hour, thirty_bucket] {
+            seed_metrics_sample(
+                &state,
+                &id,
+                MetricsSample {
+                    ts: bucket + 60,
+                    cpu: Some(10.0),
+                    load1: 1.0,
+                    mem_used: 100,
+                    mem_total: 1_000,
+                    disk_used: 10,
+                    disk_total: 100,
+                    conn: Some(2),
+                    process: Some(100),
+                    rx: Some(100.0),
+                    tx: Some(50.0),
+                },
+            )
+            .await;
+            seed_metrics_sample_with_online(
+                &state,
+                &id,
+                MetricsSample {
+                    ts: bucket + 120,
+                    cpu: Some(90.0),
+                    load1: 9.0,
+                    mem_used: 200,
+                    mem_total: 1_000,
+                    disk_used: 20,
+                    disk_total: 100,
+                    conn: Some(900),
+                    process: Some(900),
+                    rx: Some(9_000.0),
+                    tx: Some(9_000.0),
+                },
+                false,
+            )
+            .await;
+        }
+        sqlx::query(
+            "DELETE FROM server_metric_rollups
+              WHERE server_id = ? AND step_secs = 3600 AND ts = ?",
+        )
+        .bind(&id)
+        .bind(seven_hour)
+        .execute(&state.db.pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "DELETE FROM server_metric_rollups
+              WHERE server_id = ? AND step_secs = 300 AND ts >= ? AND ts < ?",
+        )
+        .bind(&id)
+        .bind(thirty_bucket)
+        .bind(thirty_bucket + 21_600)
+        .execute(&state.db.pool)
+        .await
+        .unwrap();
+
+        let (status, body) = get_metrics(&app, &id, Some("7d")).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let i = ((seven_hour - body["start"].as_i64().unwrap()) / 3_600) as usize;
+        assert_eq!(body["load1"][i], 1.0, "7d 缺 rollup 必须回退原始表：{body}");
+        assert_eq!(body["rx_bps"][i], 100.0, "{body}");
+        assert_eq!(body["mem_used"][i], 150, "{body}");
+
+        let (status, body) = get_metrics(&app, &id, Some("30d")).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let i = ((thirty_bucket - body["start"].as_i64().unwrap()) / 21_600) as usize;
+        assert_eq!(
+            body["load1"][i], 1.0,
+            "30d 缺 rollup 必须回退原始表：{body}"
+        );
+        assert_eq!(body["rx_bps"][i], 100.0, "{body}");
+        assert_eq!(body["mem_used"][i], 150, "{body}");
+    }
+
+    /// 新接口是白名单：只有 range / 步长 / 起点 / t 与 8 条资源数组（+ 可选
+    /// 连接数 / 进程数），不含地址、token、进程名或任何其它设置。
+    #[tokio::test]
+    async fn public_metrics_payload_is_an_allow_list() {
+        let (app, state) = setup().await;
+        let id = seed_server(&state, "edge-1", "203.0.113.9").await;
+        repo::settings::set(
+            &state.db.pool,
+            crate::routes::settings::PUBLIC_SERVER_METRICS_KEY,
+            "1",
+        )
+        .await
+        .unwrap();
+        seed_metrics_sample(
+            &state,
+            &id,
+            MetricsSample {
+                ts: repo::now() - repo::now().rem_euclid(60),
+                cpu: Some(1.0),
+                load1: 0.5,
+                mem_used: 2,
+                mem_total: 3,
+                disk_used: 4,
+                disk_total: 5,
+                conn: Some(6),
+                process: Some(7),
+                rx: Some(8.0),
+                tx: Some(9.0),
+            },
+        )
+        .await;
+
+        let (status, body) = get_metrics(&app, &id, Some("1h")).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_no_forbidden_keys(&body);
+        assert!(!body.to_string().contains("203.0.113.9"), "{body}");
+        let mut keys: Vec<&str> = body
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        keys.sort_unstable();
+        assert_eq!(
+            keys,
+            vec![
+                "cpu_percent",
+                "disk_total",
+                "disk_used",
+                "load1",
+                "mem_total",
+                "mem_used",
+                "range",
+                "rx_bps",
+                "start",
+                "step_secs",
+                "t",
+                "tx_bps",
+            ],
+            "公开资源趋势字段必须是白名单：{body}"
         );
     }
 

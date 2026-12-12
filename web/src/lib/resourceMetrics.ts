@@ -778,6 +778,34 @@ export function countReading(value: number | null): string {
   return String(Math.round(value));
 }
 
+/**
+ * 某个时间点的单条序列读数（tooltip 行）。与头部读数同一套量纲：
+ *
+ * - CPU 百分比、负载小数、速率带 `/s`、连接 / 进程取整；
+ * - 内存 / 硬盘画的是**已用字节**，不是百分比，所以写 `419 MB`；
+ * - null 写 `—`，0 照常写 `0`（不把有效读数说成缺失）。
+ */
+export function resourceValueReading(
+  key: ResourceSeriesKey,
+  value: number | null,
+): string {
+  switch (key) {
+    case "cpu":
+      return value === null ? "—" : `${percentReading(value)}%`;
+    case "load":
+      return loadReading(value);
+    case "memory":
+    case "disk":
+      return value === null ? "—" : formatByteValue(value);
+    case "rx":
+    case "tx":
+      return rateReading(value);
+    case "conn":
+    case "process":
+      return countReading(value);
+  }
+}
+
 /** 头部读数：`419 MB / 960 MB`；任一侧缺失 / 容量非正数返回 null。 */
 export function pairReading(
   used: number | null,

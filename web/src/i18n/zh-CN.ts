@@ -388,6 +388,16 @@ const zhCN = {
       resourceLegendTcp: "TCP",
       resourceLegendProcess: "进程",
       resourceLastAt: "最后采样 {time}",
+      resourceRange1h: "1 小时",
+      resourceRange6h: "6 小时",
+      resourceRange7d: "7 天",
+      resourceRange30d: "30 天",
+      resourceRangeAria: "资源趋势时间范围",
+      resourceRangeChipAria: "查看 {range} 的资源趋势",
+      resourceRangeLegacy:
+        "当前主控只提供 24 小时趋势，升级后可使用其他范围。",
+      resourceLoading: "正在加载趋势…",
+      resourceLoadFailed: "加载资源趋势失败，请稍后重试",
       summary: {
         healthy: "过去 24 小时持续在线，无中断",
         noSamples: "过去 24 小时暂无采样",

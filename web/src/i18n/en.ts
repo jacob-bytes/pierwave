@@ -395,6 +395,16 @@ const en = {
       resourceLegendTcp: "TCP",
       resourceLegendProcess: "Processes",
       resourceLastAt: "Last sample {time}",
+      resourceRange1h: "1h",
+      resourceRange6h: "6h",
+      resourceRange7d: "7d",
+      resourceRange30d: "30d",
+      resourceRangeAria: "Resource trend time range",
+      resourceRangeChipAria: "Show {range} resource trend",
+      resourceRangeLegacy:
+        "This master only provides 24h trends. Upgrade to use other ranges.",
+      resourceLoading: "Loading trend…",
+      resourceLoadFailed: "Could not load the resource trend. Please retry.",
       summary: {
         healthy: "Online for the past 24 hours, no outages",
         noSamples: "No samples in the past 24 hours",

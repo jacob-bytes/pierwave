@@ -15966,11 +15966,12 @@ pub mod server_metrics {
     /// 小数精度会保留下来，显示层再决定整数外观。CPU / 连接数 / 进程数带
     /// `online = 1` 条件，离线残值不参与均值。
     ///
-    /// 迁移 0083 的三列同样只取在线采样：`rx_bps_online` / `tx_bps_online` /
-    /// `latency_ms`。原有的 `rx_bps` / `tx_bps` 仍是**全部采样**的平均，继续
-    /// 服务管理端 30d / 90d，口径不变。`metrics_version = 1` 表示这一行已经
-    /// 按 0083 口径算过：即使三列都是 NULL（旧 Agent 没有上报），读路径也不
-    /// 再回退原始表。
+    /// 迁移 0083 / 0085 的在线列同样只取在线采样：`rx_bps_online` /
+    /// `tx_bps_online` / `latency_ms` / `load1_online`。原有的 `load1` /
+    /// `rx_bps` / `tx_bps` 仍是**全部采样**的平均，继续服务管理端 30d / 90d，
+    /// 口径不变。`metrics_version = 1` 表示这一行已经按 0083 口径算过：即使
+    /// 在线速率 / 延迟三列都是 NULL（旧 Agent 没有上报），读路径也不再回退
+    /// 原始表；`load1_online` 的 NULL 另有语义，公开读路径在它为空时按桶回退。
     ///
     /// 迁移 0084 的 `offline_secs` 按**真实时长**累加：
     /// `SUM(CASE WHEN online = 0 THEN sample_secs ELSE 0 END)`。它和 counts 的
@@ -15979,7 +15980,7 @@ pub mod server_metrics {
     const UPSERT_5M_SQL: &str = r#"
         INSERT INTO server_metric_rollups
             (server_id, step_secs, ts, samples, online_samples, offline_secs,
-             cpu_percent, load1, mem_used, mem_total,
+             cpu_percent, load1, load1_online, mem_used, mem_total,
              disk_used, disk_total, rx_bps, tx_bps, conn_count, process_count,
              rx_bps_online, tx_bps_online, latency_ms, metrics_version)
         SELECT server_id, 300, (ts / 300) * 300,
@@ -15987,6 +15988,7 @@ pub mod server_metrics {
                SUM(CASE WHEN online = 0 THEN sample_secs ELSE 0 END),
                AVG(CASE WHEN online = 1 THEN cpu_percent END),
                AVG(load1),
+               AVG(CASE WHEN online = 1 THEN load1 END),
                AVG(mem_used),
                AVG(mem_total),
                AVG(disk_used),
@@ -16008,6 +16010,7 @@ pub mod server_metrics {
             offline_secs = excluded.offline_secs,
             cpu_percent = excluded.cpu_percent,
             load1 = excluded.load1,
+            load1_online = excluded.load1_online,
             mem_used = excluded.mem_used,
             mem_total = excluded.mem_total,
             disk_used = excluded.disk_used,
@@ -16032,24 +16035,30 @@ pub mod server_metrics {
     /// 行也能给出与原始表同口径的加权可用率。5m 行本身是原始 1 分钟采样计数，
     /// 所以 60m 的 counts 就是该小时内所有原始采样的计数。
     ///
-    /// 迁移 0083 的三列按 5m 行的 `online_samples` **加权平均**（只统计该列
-    /// 非 NULL 的 5m 行）：5m 桶可能只覆盖部分采样，等权平均会让「1 条采样
-    /// 的桶」和「12 条采样的桶」权重相同；按在线采样数加权后，完整小时的
-    /// 结果与直接对原始在线采样求平均一致。整小时没有任何非 NULL 值时保持
-    /// NULL。`metrics_version = 1` 的写入口径与 5m 相同。
+    /// 迁移 0083 / 0085 的在线列按 5m 行的 `online_samples` **加权平均**
+    /// （只统计该列非 NULL 的 5m 行）：5m 桶可能只覆盖部分采样，等权平均会让
+    /// 「1 条采样的桶」和「12 条采样的桶」权重相同；按在线采样数加权后，完整
+    /// 小时的结果与直接对原始在线采样求平均一致。整小时没有任何非 NULL 值时
+    /// 保持 NULL。`metrics_version = 1` 的写入口径与 5m 相同。
     ///
     /// 迁移 0084 的 `offline_secs` 与 counts 一样**累加**：5m 行已经按各自的
     /// `sample_secs` 算好离线秒数，60m 只是把该小时 12 个桶的秒数相加。
     const UPSERT_60M_SQL: &str = r#"
         INSERT INTO server_metric_rollups
             (server_id, step_secs, ts, samples, online_samples, offline_secs,
-             cpu_percent, load1, mem_used, mem_total,
+             cpu_percent, load1, load1_online, mem_used, mem_total,
              disk_used, disk_total, rx_bps, tx_bps, conn_count, process_count,
              rx_bps_online, tx_bps_online, latency_ms, metrics_version)
         SELECT server_id, 3600, (ts / 3600) * 3600,
                SUM(samples), SUM(online_samples), SUM(offline_secs),
                AVG(cpu_percent),
                AVG(load1),
+               CASE WHEN SUM(CASE WHEN load1_online IS NOT NULL
+                                   THEN online_samples ELSE 0 END) > 0
+                    THEN SUM(load1_online * online_samples)
+                         / SUM(CASE WHEN load1_online IS NOT NULL
+                                    THEN online_samples ELSE 0 END)
+               END,
                AVG(mem_used),
                AVG(mem_total),
                AVG(disk_used),
@@ -16088,6 +16097,7 @@ pub mod server_metrics {
             offline_secs = excluded.offline_secs,
             cpu_percent = excluded.cpu_percent,
             load1 = excluded.load1,
+            load1_online = excluded.load1_online,
             mem_used = excluded.mem_used,
             mem_total = excluded.mem_total,
             disk_used = excluded.disk_used,
@@ -16522,6 +16532,221 @@ pub mod server_metrics {
         .bind(offset)
         .fetch_all(pool)
         .await?)
+    }
+
+    /// 公开详情资源趋势的读路径：按 `source_step` 选源，并**按桶**回退原始表。
+    ///
+    /// * `source_step = 0` 直接走 [`series_online`]（1 分钟原始采样，桶内只统计
+    ///   `online = 1` 的 CPU / 负载 / 速率 / 连接数 / 进程数）；
+    /// * `source_step > 0` 先读 `server_metric_rollups` 中该步长的行，按请求
+    ///   桶宽再聚合。在线列（`cpu_percent` / `load1_online` / `rx_bps_online` /
+    ///   `tx_bps_online` / `conn_count` / `process_count`）按 `online_samples`
+    ///   加权，内存 / 硬盘按 `samples` 加权：桶完整时与直接对原始采样取平均
+    ///   一致，5 分钟桶只覆盖部分采样时也不会让「1 条采样」和「12 条采样」
+    ///   等权。所有列都跳过 NULL，整桶没有有效值时保持 `None`（接口层写
+    ///   `null`，绝不写 0）。
+    /// * **缺数据回退**：某个桶没有 rollup 行、`samples = 0`（0082 之前的旧行）
+    ///   或没有任何 `load1_online`（0085 之前写入 / 原始表还能补）时，该桶改读
+    ///   [`series_online`]；原始表里也没有这一桶时，保留 rollup 值（历史负载
+    ///   可能因此是 `null`，但不会把离线残值画成在线负载）。
+    ///
+    /// 只查询一台服务器，命中 `(server_id, step_secs, ts)` / `(server_id, ts)`
+    /// 主键，不带地址、token 或进程名。
+    pub async fn series_public(
+        pool: &SqlitePool,
+        server_id: &str,
+        since: i64,
+        until: i64,
+        source_step: i64,
+        bucket: i64,
+    ) -> anyhow::Result<Vec<ServerMetricPoint>> {
+        if bucket <= 0 {
+            anyhow::bail!("指标聚合步长必须为正数 / metric bucket must be positive");
+        }
+        if source_step == 0 {
+            return series_online(pool, server_id, since, until, bucket).await;
+        }
+
+        /// rollup 聚合成请求桶之后的一行；`load1_online_rows` 只用于判断该桶
+        /// 是否需要回退原始表，不进入 API 响应。
+        #[derive(sqlx::FromRow)]
+        struct RollupPoint {
+            ts: i64,
+            cpu_percent: Option<f64>,
+            load1: Option<f64>,
+            mem_used: Option<f64>,
+            mem_total: Option<f64>,
+            disk_used: Option<f64>,
+            disk_total: Option<f64>,
+            rx_bps: Option<f64>,
+            tx_bps: Option<f64>,
+            conn_count: Option<f64>,
+            process_count: Option<f64>,
+            load1_online_rows: i64,
+        }
+
+        impl From<ServerMetricPoint> for RollupPoint {
+            fn from(point: ServerMetricPoint) -> Self {
+                Self {
+                    ts: point.ts,
+                    cpu_percent: point.cpu_percent,
+                    load1: point.load1,
+                    mem_used: point.mem_used,
+                    mem_total: point.mem_total,
+                    disk_used: point.disk_used,
+                    disk_total: point.disk_total,
+                    rx_bps: point.rx_bps,
+                    tx_bps: point.tx_bps,
+                    conn_count: point.conn_count,
+                    process_count: point.process_count,
+                    load1_online_rows: i64::from(point.load1.is_some()),
+                }
+            }
+        }
+
+        impl From<RollupPoint> for ServerMetricPoint {
+            fn from(point: RollupPoint) -> Self {
+                Self {
+                    ts: point.ts,
+                    cpu_percent: point.cpu_percent,
+                    load1: point.load1,
+                    mem_used: point.mem_used,
+                    mem_total: point.mem_total,
+                    disk_used: point.disk_used,
+                    disk_total: point.disk_total,
+                    rx_bps: point.rx_bps,
+                    tx_bps: point.tx_bps,
+                    conn_count: point.conn_count,
+                    process_count: point.process_count,
+                }
+            }
+        }
+
+        let offset = crate::time::BUSINESS_UTC_OFFSET_SECS;
+        let rows: Vec<RollupPoint> = sqlx::query_as(
+            r#"
+            SELECT ((ts + ?) / ?) * ? - ? AS ts,
+                   CASE WHEN SUM(CASE WHEN cpu_percent IS NOT NULL
+                                       THEN online_samples ELSE 0 END) > 0
+                        THEN SUM(cpu_percent * online_samples)
+                             / SUM(CASE WHEN cpu_percent IS NOT NULL
+                                        THEN online_samples ELSE 0 END)
+                   END AS cpu_percent,
+                   CASE WHEN SUM(CASE WHEN load1_online IS NOT NULL
+                                       THEN online_samples ELSE 0 END) > 0
+                        THEN SUM(load1_online * online_samples)
+                             / SUM(CASE WHEN load1_online IS NOT NULL
+                                        THEN online_samples ELSE 0 END)
+                   END AS load1,
+                   CASE WHEN SUM(CASE WHEN mem_used IS NOT NULL
+                                       THEN samples ELSE 0 END) > 0
+                        THEN SUM(mem_used * samples)
+                             / SUM(CASE WHEN mem_used IS NOT NULL
+                                        THEN samples ELSE 0 END)
+                   END AS mem_used,
+                   CASE WHEN SUM(CASE WHEN mem_total IS NOT NULL
+                                       THEN samples ELSE 0 END) > 0
+                        THEN SUM(mem_total * samples)
+                             / SUM(CASE WHEN mem_total IS NOT NULL
+                                        THEN samples ELSE 0 END)
+                   END AS mem_total,
+                   CASE WHEN SUM(CASE WHEN disk_used IS NOT NULL
+                                       THEN samples ELSE 0 END) > 0
+                        THEN SUM(disk_used * samples)
+                             / SUM(CASE WHEN disk_used IS NOT NULL
+                                        THEN samples ELSE 0 END)
+                   END AS disk_used,
+                   CASE WHEN SUM(CASE WHEN disk_total IS NOT NULL
+                                       THEN samples ELSE 0 END) > 0
+                        THEN SUM(disk_total * samples)
+                             / SUM(CASE WHEN disk_total IS NOT NULL
+                                        THEN samples ELSE 0 END)
+                   END AS disk_total,
+                   CASE WHEN SUM(CASE WHEN rx_bps_online IS NOT NULL
+                                       THEN online_samples ELSE 0 END) > 0
+                        THEN SUM(rx_bps_online * online_samples)
+                             / SUM(CASE WHEN rx_bps_online IS NOT NULL
+                                        THEN online_samples ELSE 0 END)
+                   END AS rx_bps,
+                   CASE WHEN SUM(CASE WHEN tx_bps_online IS NOT NULL
+                                       THEN online_samples ELSE 0 END) > 0
+                        THEN SUM(tx_bps_online * online_samples)
+                             / SUM(CASE WHEN tx_bps_online IS NOT NULL
+                                        THEN online_samples ELSE 0 END)
+                   END AS tx_bps,
+                   CASE WHEN SUM(CASE WHEN conn_count IS NOT NULL
+                                       THEN online_samples ELSE 0 END) > 0
+                        THEN SUM(conn_count * online_samples)
+                             / SUM(CASE WHEN conn_count IS NOT NULL
+                                        THEN online_samples ELSE 0 END)
+                   END AS conn_count,
+                   CASE WHEN SUM(CASE WHEN process_count IS NOT NULL
+                                       THEN online_samples ELSE 0 END) > 0
+                        THEN SUM(process_count * online_samples)
+                             / SUM(CASE WHEN process_count IS NOT NULL
+                                        THEN online_samples ELSE 0 END)
+                   END AS process_count,
+                   SUM(CASE WHEN load1_online IS NOT NULL THEN 1 ELSE 0 END)
+                       AS load1_online_rows
+              FROM server_metric_rollups
+             WHERE server_id = ? AND step_secs = ? AND ts >= ? AND ts < ?
+               AND samples > 0
+             GROUP BY ((ts + ?) / ?) * ? - ?
+             ORDER BY 1 ASC
+            "#,
+        )
+        .bind(offset)
+        .bind(bucket)
+        .bind(bucket)
+        .bind(offset)
+        .bind(server_id)
+        .bind(source_step)
+        .bind(since)
+        .bind(until)
+        .bind(offset)
+        .bind(bucket)
+        .bind(bucket)
+        .bind(offset)
+        .fetch_all(pool)
+        .await?;
+
+        let mut by_ts: std::collections::HashMap<i64, RollupPoint> =
+            std::collections::HashMap::with_capacity(rows.len());
+        for row in rows {
+            by_ts.insert(row.ts, row);
+        }
+
+        // 请求窗口内的每个桶：没有 rollup 行、旧行 counts 缺失、或没有在线
+        // 负载时，都改读原始表。窗口外的行即使被查询带出来也不会参与。
+        let mut fallback: Vec<i64> = Vec::new();
+        // 桶起点按 **UTC+8** 对齐（30d 的 6h 桶与公开可用率同口径）；不能
+        // 用 epoch 取余，否则 6h / 1d 桶会和 SQL 的 GROUP BY 错开 8 小时。
+        let mut ts = align_bucket_ts(since, bucket);
+        while ts < until {
+            match by_ts.get(&ts) {
+                Some(row) if row.load1_online_rows > 0 => {}
+                _ => fallback.push(ts),
+            }
+            ts += bucket;
+        }
+        if let (Some(first), Some(last)) = (fallback.first().copied(), fallback.last().copied()) {
+            let raw = series_online(pool, server_id, first, last + bucket, bucket).await?;
+            let mut raw_by_ts: std::collections::HashMap<i64, ServerMetricPoint> =
+                std::collections::HashMap::with_capacity(raw.len());
+            for point in raw {
+                raw_by_ts.insert(point.ts, point);
+            }
+            for ts in fallback {
+                if let Some(point) = raw_by_ts.remove(&ts) {
+                    by_ts.insert(ts, RollupPoint::from(point));
+                }
+            }
+        }
+
+        let mut points: Vec<ServerMetricPoint> =
+            by_ts.into_values().map(ServerMetricPoint::from).collect();
+        points.sort_unstable_by_key(|point| point.ts);
+        Ok(points)
     }
 
     #[cfg(test)]

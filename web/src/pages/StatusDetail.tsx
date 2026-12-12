@@ -1265,6 +1265,8 @@ function DetailContent({
         />
         {hasResources ? (
           <ResourceTrendCard
+            key={server.id}
+            serverId={server.id}
             metrics={metrics}
             serverName={server.name}
             className="order-5 lg:col-span-2 lg:col-start-1 lg:row-start-3"

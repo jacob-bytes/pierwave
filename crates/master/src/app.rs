@@ -195,6 +195,12 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/public/status/{id}",
             get(routes::public_status::detail).layer(public_read_limit.clone()),
         )
+        // 单台服务器的资源趋势：range 可选 1h / 6h / 24h / 7d / 30d。
+        // 与详情共用公开读取额度，也共用公开页 / 资源趋势两个开关。
+        .route(
+            "/api/v1/public/status/{id}/metrics",
+            get(routes::public_status::metrics).layer(public_read_limit.clone()),
+        )
         // 公开实时速率：无需登录；连接上限 / 慢客户端语义见 routes::public_ws。
         // Upgrade 也算一次公开读取（与状态页共用每 IP 每分钟的额度），但长连接
         // 本身不按秒计数；这里绝不能用登录失败限流。

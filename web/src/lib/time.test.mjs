@@ -3,7 +3,10 @@ import test from "node:test";
 import { setCurrentLocale } from "../i18n/locale.ts";
 import {
   formatClockTime,
+  formatHourMinute,
   formatHourRange,
+  formatMonthDay,
+  formatMonthDayClock,
   formatRelativeTime,
 } from "./time.ts";
 
@@ -89,4 +92,20 @@ test("formatHourRange prints a UTC+8 hour interval", () => {
   assert.equal(formatHourRange(late), "23:00–00:00");
   assert.equal(formatHourRange(null), "—");
   assert.equal(formatHourRange(Number.NaN), "—");
+});
+
+test("chart tooltip / axis time helpers print UTC+8 month-day and clock", () => {
+  // 2026-12-12 05:00 UTC = 2026-12-12 13:00 UTC+8
+  const ts = Date.UTC(2026, 11, 12, 5, 0, 0) / 1_000;
+  assert.equal(formatHourMinute(ts), "13:00");
+  assert.equal(formatMonthDay(ts), "12/12");
+  assert.equal(formatMonthDayClock(ts), "12/12 13:00");
+  // UTC 20:00 已经是 UTC+8 次日 04:00，日期必须跟着进位。
+  const nextDay = Date.UTC(2026, 11, 12, 20, 0, 0) / 1_000;
+  assert.equal(formatMonthDayClock(nextDay), "12/13 04:00");
+  for (const missing of [null, undefined, Number.NaN]) {
+    assert.equal(formatHourMinute(missing), "—");
+    assert.equal(formatMonthDay(missing), "—");
+    assert.equal(formatMonthDayClock(missing), "—");
+  }
 });

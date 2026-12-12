@@ -9,6 +9,10 @@ import type {
 import { ApiError, parseErrorEnvelope, parseJsonBody } from "@/lib/apiError";
 import { restorePath } from "@/lib/backup";
 import type { ChainStrategy } from "@/lib/chains";
+import {
+  publicStatusMetricsPath,
+  type PublicMetricRange,
+} from "@/lib/publicStatusMetrics";
 import { serverMetricsPath, type MetricRange } from "@/lib/serverTrend";
 import type { UpdatesResponse } from "@/lib/updates";
 
@@ -665,6 +669,18 @@ export interface PublicStatusDetail {
   server: PublicStatusServer;
   series_24h?: PublicStatusSeries | null;
   metrics_24h?: PublicMetrics24h | null;
+}
+
+/**
+ * `GET /api/v1/public/status/{id}/metrics?range=…`：任意时间范围资源趋势。
+ *
+ * 数组形状与 [`PublicMetrics24h`] 相同，点数随 range 变化（60/72/288/168/120）。
+ * `range` 是后端回显，旧代理 / 中间层可能丢掉，调用方不依赖它。
+ * 旧后端没有该端点：404 表示「能力未上线」，前端退回 `metrics_24h` 并禁用
+ * 其它范围；500 / 网络错误仍是可重试的失败。
+ */
+export interface PublicStatusMetrics extends PublicMetrics24h {
+  range?: string;
 }
 
 /**
@@ -3505,6 +3521,19 @@ export const api = {
   publicStatusDetail: (id: string) =>
     request<PublicStatusDetail>(
       `/api/v1/public/status/${encodeURIComponent(id)}`,
+    ),
+  /**
+   * 单机资源趋势任意范围；旧后端没有该端点（404），调用方退回 24h 并禁用
+   * 其它范围。`signal` 供切换 / 卸载时取消慢请求，避免旧响应覆盖新范围。
+   */
+  publicStatusMetrics: (
+    id: string,
+    range: PublicMetricRange,
+    signal?: AbortSignal,
+  ) =>
+    request<PublicStatusMetrics>(
+      publicStatusMetricsPath(id, range),
+      signal ? { signal } : undefined,
     ),
   /** 概览聚合（P14）：图表、协议分布、链路健康度与 Top 5。 */
   overview: {

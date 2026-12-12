@@ -422,6 +422,43 @@ NULL semantics match this admin API (bucket average, `null` stays `null`, never
 token, process name or process list; neither switch appears in the public summary
 or list endpoint. See [PUBLIC-STATUS.md](PUBLIC-STATUS.md) for field details.
 
+同一台服务器还有一个独立的范围接口
+`GET /api/v1/public/status/{id}/metrics?range=1h|6h|24h|7d|30d`（无需登录）：
+
+| `range` | 窗口 | `step_secs` | 点数 | 数据源 |
+| --- | --- | --- | --- | --- |
+| `1h` | 1 小时 | 60 | 60 | 原始 1 分钟采样 |
+| `6h` | 6 小时 | 300 | 72 | 原始 1 分钟采样 |
+| `24h` | 24 小时 | 300 | 288 | 原始 1 分钟采样（与 `metrics_24h` 同口径） |
+| `7d` | 7 天 | 3600 | 168 | 60m rollup + 原始表回退 |
+| `30d` | 30 天 | 21600 | 120 | 5m rollup 聚合成 6h + 原始表回退 |
+
+它沿用本节的 NULL / 在线口径：CPU / 负载 / 速率 / 连接数 / 进程数只聚合
+`online = 1`，内存 / 硬盘保持 `COALESCE`，空桶是 `null` 而不是 0。7d / 30d
+优先读 `server_metric_rollups`（迁移 `0085` 的 `load1_online` 提供在线负载），
+某个桶缺 rollup 时回退 `server_samples`；升级前、原始表已过 7 天保留期的历史
+桶无法回填在线负载，`load1` 为 `null`，不会用离线残值冒充。响应数组与 `t`
+严格等长、任何 range ≤300 点；`conn_count` / `process_count` 仍只在
+`public_server_conn_process = true` 时出现。`public_server_metrics = false`
+时返回 `403 metrics_hidden`，隐藏 / 未知服务器仍是详情同款 404。字段、开关与
+隐私边界详见 [PUBLIC-STATUS.md](PUBLIC-STATUS.md)。
+
+English: the same server also has a standalone range endpoint
+`GET /api/v1/public/status/{id}/metrics?range=1h|6h|24h|7d|30d`
+(unauthenticated). It exposes 1h / 6h / 24h / 7d / 30d windows with 60 / 72 / 288
+/ 168 / 120 points; the first three read raw one-minute samples (24h matches
+`metrics_24h`), 7d reads 60-minute rollups and 30d reads 5-minute rollups into
+six-hour buckets, with per-bucket fallback to `server_samples`. The same NULL and
+online-only semantics apply: CPU / load / rate / connections / process entities
+aggregate `online = 1` only, memory / disk keep `COALESCE`, and an empty bucket is
+`null`, never 0. Migration `0085` provides `load1_online`; pre-upgrade buckets
+older than the seven-day raw retention cannot be backfilled, so their `load1` is
+`null` rather than an offline residual. Every array is the same length as `t`
+and no range exceeds 300 points; `conn_count` / `process_count` still require
+`public_server_conn_process = true`, and `public_server_metrics = false` returns
+`403 metrics_hidden` while hidden / unknown servers keep the detail endpoint's
+404. See [PUBLIC-STATUS.md](PUBLIC-STATUS.md) for fields, switches and privacy.
+
 ## 6. NULL 语义 / NULL semantics
 
 - 上游字段未知（旧 Agent、平台不支持、读取失败）在采样时就是 NULL；
@@ -430,6 +467,9 @@ or list endpoint. See [PUBLIC-STATUS.md](PUBLIC-STATUS.md) for field details.
 - 公开详情的 `metrics_24h` 读路径再按 `online = 1` 过滤 CPU / 负载 / 速率 /
   连接数 / 进程数：`load1` 与 `rx_bps` / `tx_bps` 在采样表里保留 `COALESCE`
   口径，只有在线行能进入公开曲线；
+- 公开 `/metrics` 范围接口同样按 `online = 1` 过滤；7d / 30d 读 rollup 时用
+  `load1_online` / `rx_bps_online` / `tx_bps_online`，缺列或缺少整桶 rollup
+  时回退原始表，历史数据确实无法回填时保持 `null`；
 - rollup 的 `AVG` 跳过 NULL，不会把「未知」平均成 0；
 - 整桶某列全 NULL → 该列在响应里是 `null`；
 - 整桶没有采样 → 不产生 rollup 行，API 补 `null`；
@@ -441,7 +481,11 @@ last frame from before disconnection and copying it would create a fake flatline
 and pollute rollups/alerts. The public `metrics_24h` read path additionally
 filters `online = 1` for CPU / load / NIC rates / connections / process entities:
 `load1` and `rx_bps` / `tx_bps` keep their `COALESCE` values in the sample table,
-but only online rows feed the public curve. `AVG` skips NULL instead of turning
+but only online rows feed the public curve. The public `/metrics` range endpoint
+applies the same online filter; for 7d / 30d rollup reads it uses
+`load1_online` / `rx_bps_online` / `tx_bps_online`, falls back to the raw table
+when the column or the whole bucket is missing, and keeps `null` when history
+cannot be backfilled. `AVG` skips NULL instead of turning
 it into 0. An all-NULL column in a bucket is `null` in the response; a bucket
 with no samples has no rollup row and is filled with `null` by the API. Clients
 must render `null` as `—` / a gap, never as 0.

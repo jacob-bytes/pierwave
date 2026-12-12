@@ -15,6 +15,7 @@ import {
   resourcePanels,
   resourceTabs,
   resourceTrendData,
+  resourceValueReading,
   resourceY,
   usedPercent,
 } from "./resourceMetrics.ts";
@@ -716,4 +717,31 @@ test("容量全 0 / 缺失：退回已用最大值，不把 used 夹成 0、标�
   assert.equal(memory.left.top, 600 * MIB);
   assert.deepEqual(memory.lines[0].values, [400 * MIB, 500 * MIB, 600 * MIB]);
   assert.equal(memory.pair, null);
+});
+
+test("resourceValueReading formats every tooltip series without faking zeros", () => {
+  assert.equal(resourceValueReading("cpu", 3.24), "3.2%");
+  assert.equal(resourceValueReading("load", 0.384), "0.38");
+  assert.equal(resourceValueReading("memory", 419 * MIB), "419 MB");
+  assert.equal(resourceValueReading("disk", 6.19 * GIB), "6.19 GB");
+  assert.equal(resourceValueReading("rx", 2.3 * 1024), "2.3 KB/s");
+  assert.equal(resourceValueReading("tx", 0), "0 B/s");
+  assert.equal(resourceValueReading("conn", 34.4), "34");
+  assert.equal(resourceValueReading("process", 116.6), "117");
+  // null 是缺口：tooltip 写 —，不写 0。
+  for (const key of [
+    "cpu",
+    "load",
+    "memory",
+    "disk",
+    "rx",
+    "tx",
+    "conn",
+    "process",
+  ]) {
+    assert.equal(resourceValueReading(key, null), "—", key);
+  }
+  // 0 是有效读数：CPU 0%、内存 0 B 都照常显示。
+  assert.equal(resourceValueReading("cpu", 0), "0%");
+  assert.equal(resourceValueReading("memory", 0), "0 B");
 });

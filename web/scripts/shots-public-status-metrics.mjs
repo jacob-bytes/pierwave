@@ -1,4 +1,4 @@
-// 公开状态页「资源趋势」验收：管理端两个开关 + 详情页 24h 资源趋势卡。
+// 公开状态页「资源趋势」验收：管理端两个开关 + 详情页多范围资源趋势卡。
 //
 // 前置：`cd web && npm run build`（脚本自己复制 dist 快照并起静态服务器，
 // 不需要主控 / 数据库 / 真实 Agent）。
@@ -24,6 +24,14 @@
 //   1 小时缺口让每条线断成两段；当前桶缺口时头部回退到最后有效采样并标时间；
 // - 连接 / 进程开关关闭（数组缺失）时只渲染 4 张面板；
 // - 空数组 / 全 null 面板空态、不画假线；metrics_24h 为 null 时整块不渲染；
+// - 时间范围：1h / 6h / 24h / 7d / 30d 五个 chip，默认 24h；切换只请求
+//   `metrics?range=…`，点数分别为 60 / 72 / 288 / 168 / 120；24h 用详情
+//   `metrics_24h`（零额外请求），切回已加载范围命中缓存不再请求；失败可在
+//   卡片内重试；旧后端 404 时退回 24h、其它 chip 禁用并说明；
+// - tooltip：CPU / 网络 / 连接三张面板各自独立，垂直虚线准线吸附最近桶、
+//   实心圆、`MM/DD HH:mm` 时间、每序列色块 / 名称 / 读数、缺失值写 —；
+//   浮层 portal 到 body，跟随指针并在视口边缘避让，不会被卡片裁切；
+// - 390 触摸轻点同样出现 tooltip；
 // - 1440 / 390、亮 / 暗、中英文无横向溢出，无控制台错误。
 //
 // 截图落在 `web/screenshots/public-status-metrics/`，断言报告在 report.json。
@@ -318,6 +326,59 @@ const HOUR_GAP_METRICS = coverageFixture(
   ),
 );
 
+
+/* ------------------------------------------------------------------ */
+/* 时间范围：1h / 6h / 24h / 7d / 30d                                  */
+/* ------------------------------------------------------------------ */
+
+/*
+ * 后端契约（独立抄一份，不 import 被测代码）：
+ * 1h→60 点/60s，6h→72 点/300s，24h→288 点/300s，7d→168 点/3600s，
+ * 30d→120 点/21600s。range 回显、step_secs、t 与各数组都必须等长。
+ */
+const RANGE_META = {
+  "1h": { step: 60, count: 60 },
+  "6h": { step: 300, count: 72 },
+  "24h": { step: 300, count: 288 },
+  "7d": { step: 3_600, count: 168 },
+  "30d": { step: 21_600, count: 120 },
+};
+
+const RANGE_ORDER = ["1h", "6h", "24h", "7d", "30d"];
+
+function rangeFixture(range) {
+  const meta = RANGE_META[range];
+  if (!meta) throw new Error(`unknown range ${range}`);
+  const start = NOW - (meta.count - 1) * meta.step;
+  const times = Array.from(
+    { length: meta.count },
+    (_, index) => start + index * meta.step,
+  );
+  const wave = (base, spread, period, phase = 0) =>
+    times.map(
+      (_, index) =>
+        Math.round(
+          (base + spread * (0.5 + 0.5 * Math.sin(index / period + phase))) * 10,
+        ) / 10,
+    );
+  return {
+    range,
+    step_secs: meta.step,
+    start,
+    t: times,
+    cpu_percent: wave(18, 42, 7),
+    load1: wave(0.2, 1.4, 9, 0.7),
+    mem_used: wave(280 * MIB, 420 * MIB, 11),
+    mem_total: times.map(() => 960 * MIB),
+    disk_used: wave(5 * GIB, 1.4 * GIB, 13),
+    disk_total: times.map(() => Math.round(39.1 * GIB)),
+    rx_bps: wave(2_000, 80_000, 17),
+    tx_bps: wave(900, 26_000, 19, 0.4),
+    conn_count: wave(30, 24, 6),
+    process_count: wave(100, 30, 8, 1.1),
+  };
+}
+
 const SCENARIOS = {
   data: DATA_METRICS,
   partial: PARTIAL_METRICS,
@@ -570,10 +631,29 @@ async function handleSettingsApi(route, state) {
   return json(route, { items: [] });
 }
 
-async function handleStatusApi(route, metrics) {
+async function handleStatusApi(route, metrics, options = {}) {
   const url = new URL(route.request().url());
   if (url.pathname === "/api/v1/public/status") {
     return json(route, publicStatusBody(SERVER));
+  }
+  const metricsMatch = url.pathname.match(
+    /^\/api\/v1\/public\/status\/([^/]+)\/metrics$/,
+  );
+  if (metricsMatch) {
+    const range = url.searchParams.get("range") ?? "24h";
+    options.rangeRequests?.push(range);
+    // 旧后端没有该端点：只影响 metrics，详情接口照常返回 metrics_24h。
+    if (options.legacyMetrics) {
+      return json(route, { error: "not found", code: "not_found" }, 404);
+    }
+    if (options.failRanges?.has(range)) {
+      return json(
+        route,
+        { error: "模拟趋势加载失败", code: "public_status.metrics_failed" },
+        500,
+      );
+    }
+    return json(route, rangeFixture(range));
   }
   if (url.pathname === `/api/v1/public/status/${SERVER.id}`) {
     return json(route, {
@@ -672,11 +752,21 @@ async function shotSection(locator, name) {
   report.shots.push({ name, file, fullPage: false });
 }
 
-async function openPage({ path, width, height, theme, routeHandler, locale = "zh-CN" }) {
+async function openPage({
+  path,
+  width,
+  height,
+  theme,
+  routeHandler,
+  locale = "zh-CN",
+  hasTouch = false,
+}) {
   const context = await browser.newContext({
     viewport: { width, height },
     deviceScaleFactor: 1,
     colorScheme: theme,
+    hasTouch,
+    isMobile: hasTouch,
   });
   const page = await context.newPage();
   const consoleErrors = [];
@@ -1017,15 +1107,31 @@ for (const run of SETTINGS_RUNS) {
 /* 详情页：五张纵向资源面板                                            */
 /* ------------------------------------------------------------------ */
 
-async function openDetail({ scenario, width, height, theme, locale = "zh-CN" }) {
+async function openDetail({
+  scenario,
+  width,
+  height,
+  theme,
+  locale = "zh-CN",
+  legacyMetrics = false,
+  failRanges = new Set(),
+  hasTouch = false,
+}) {
   const metrics = SCENARIOS[scenario];
+  const rangeRequests = [];
   const { context, page, consoleErrors } = await openPage({
     path: `/status/${SERVER.id}`,
     width,
     height,
     theme,
     locale,
-    routeHandler: (route) => handleStatusApi(route, metrics),
+    hasTouch,
+    routeHandler: (route) =>
+      handleStatusApi(route, metrics, {
+        rangeRequests,
+        legacyMetrics,
+        failRanges,
+      }),
   });
   await page.waitForSelector('[data-slot="detail-overview"]', { timeout: 30_000 });
   if (metrics !== null) {
@@ -1038,7 +1144,168 @@ async function openDetail({ scenario, width, height, theme, locale = "zh-CN" }) 
   await page.evaluate(() => document.fonts.ready);
   await page.mouse.move(0, 0);
   await page.waitForTimeout(300);
-  return { context, page, consoleErrors };
+  return { context, page, consoleErrors, rangeRequests };
+}
+
+/** 视口截图（fixed tooltip 只有视口截图能带到；fullPage 会把 fixed 元素画错位）。 */
+async function shotViewport(page, name) {
+  const file = `${name}.png`;
+  await page.screenshot({
+    path: resolve(OUT, file),
+    animations: "disabled",
+    fullPage: false,
+  });
+  report.shots.push({ name, file, fullPage: false });
+}
+
+/** 与 `formatMonthDayClock` 相同的 UTC+8 `MM/DD HH:mm`（独立计算）。 */
+function formatStamp(ts) {
+  const date = new Date((ts + 8 * 3_600) * 1_000);
+  return `${String(date.getUTCMonth() + 1).padStart(2, "0")}/${String(
+    date.getUTCDate(),
+  ).padStart(2, "0")} ${String(date.getUTCHours()).padStart(2, "0")}:${String(
+    date.getUTCMinutes(),
+  ).padStart(2, "0")}`;
+}
+
+const RANGE_LABELS = {
+  "1h": zh.publicStatus.detail.resourceRange1h,
+  "6h": zh.publicStatus.detail.resourceRange6h,
+  "24h": zh.publicStatus.detail.resourceRange,
+  "7d": zh.publicStatus.detail.resourceRange7d,
+  "30d": zh.publicStatus.detail.resourceRange30d,
+};
+
+function rangeCount(range) {
+  return RANGE_META[range].count;
+}
+
+async function waitForResourceRange(page, range) {
+  await page.waitForFunction(
+    (expected) =>
+      document
+        .querySelector('[data-slot="detail-resource-trend"]')
+        ?.getAttribute("data-range") === expected,
+    range,
+    { timeout: 15_000 },
+  );
+  await page.waitForFunction(
+    () => document.querySelector('[data-slot="resource-loading"]') === null,
+    undefined,
+    { timeout: 15_000 },
+  );
+}
+
+async function selectRange(page, range) {
+  const chip = page.locator(
+    `[data-slot="resource-ranges"] [data-range="${range}"]`,
+  );
+  await chip.click();
+  await waitForResourceRange(page, range);
+}
+
+async function measureTooltip(page, panel) {
+  return page.evaluate((panelKey) => {
+    const tooltip = document.querySelector('[data-slot="resource-tooltip"]');
+    if (!tooltip) return null;
+    const box = tooltip.getBoundingClientRect();
+    const num = (value) => Number(value.toFixed(2));
+    const plot = document.querySelector(
+      `[data-slot="resource-plot"][data-panel="${panelKey}"]`,
+    );
+    const crosshair = plot?.querySelector('[data-slot="resource-crosshair"]');
+    const crosshairBox = crosshair?.getBoundingClientRect() ?? null;
+    const plotBox = plot?.getBoundingClientRect() ?? null;
+    return {
+      count: document.querySelectorAll('[data-slot="resource-tooltip"]').length,
+      panel: tooltip.getAttribute("data-panel"),
+      index: Number(tooltip.getAttribute("data-index")),
+      time: Number(tooltip.getAttribute("data-time")),
+      heading:
+        tooltip.querySelector("p")?.textContent?.trim() ?? null,
+      text: tooltip.textContent?.trim() ?? "",
+      rows: [
+        ...tooltip.querySelectorAll('[data-slot="resource-tooltip-row"]'),
+      ].map((row) => ({
+        series: row.getAttribute("data-series"),
+        value: row.getAttribute("data-value"),
+        missing: row.getAttribute("data-missing") === "true",
+        text: row.textContent?.trim() ?? "",
+      })),
+      rect: {
+        left: num(box.left),
+        top: num(box.top),
+        right: num(box.right),
+        bottom: num(box.bottom),
+        width: num(box.width),
+        height: num(box.height),
+      },
+      viewport: {
+        width: window.innerWidth,
+        height: window.innerHeight,
+      },
+      position: tooltip.parentElement
+        ? getComputedStyle(tooltip.parentElement).position
+        : null,
+      side: tooltip.parentElement?.getAttribute("data-side") ?? null,
+      insideCard:
+        tooltip.closest('[data-slot="detail-resource-trend"]') !== null,
+      crosshair: crosshair
+        ? {
+            index: Number(crosshair.getAttribute("data-index")),
+            x: Number(crosshair.getAttribute("data-x")),
+            borderStyle: getComputedStyle(crosshair).borderLeftStyle,
+            left: num(crosshairBox.left),
+            width: num(crosshairBox.width),
+            height: num(crosshairBox.height),
+            plotWidth: num(plotBox.width),
+            plotHeight: num(plotBox.height),
+            plotLeft: num(plotBox.left),
+          }
+        : null,
+      dots: [
+        ...(plot?.querySelectorAll('[data-slot="resource-cursor-dot"]') ?? []),
+      ].map((dot) => ({
+        series: dot.getAttribute("data-series"),
+        index: Number(dot.getAttribute("data-index")),
+        value: Number(dot.getAttribute("data-value")),
+      })),
+    };
+  }, panel);
+}
+
+async function hoverPlot(page, panel, index, count) {
+  const plot = page.locator(
+    `[data-slot="resource-plot"][data-panel="${panel}"]`,
+  );
+  await plot.scrollIntoViewIfNeeded();
+  const box = await plot.boundingBox();
+  if (!box) throw new Error(`${panel}: 绘图区没有布局尺寸`);
+  const x = box.x + (box.width * index) / Math.max(1, count - 1);
+  const y = box.y + box.height * 0.45;
+  await page.mouse.move(x, y);
+  await page.waitForFunction(
+    () => document.querySelector('[data-slot="resource-tooltip"]') !== null,
+    undefined,
+    { timeout: 10_000 },
+  );
+  await page.waitForTimeout(80);
+  return { box, x, y };
+}
+
+function assertTooltipInsideViewport(label, tooltip) {
+  const margin = 8;
+  check(
+    `${label}: tooltip 在视口内（不会被卡片裁切）`,
+    tooltip !== null &&
+      tooltip.position === "fixed" &&
+      tooltip.insideCard === false &&
+      tooltip.rect.left >= margin - 0.5 &&
+      tooltip.rect.top >= margin - 0.5 &&
+      tooltip.rect.right <= tooltip.viewport.width - margin + 0.5 &&
+      tooltip.rect.bottom <= tooltip.viewport.height - margin + 0.5,
+    JSON.stringify(tooltip),
+  );
 }
 
 async function measureDetail(page) {
@@ -1165,6 +1432,7 @@ async function measureDetail(page) {
           ? {
               rect: rect(plot),
               points: Number(plot.getAttribute("data-points")),
+              total: Number(plot.getAttribute("data-total")),
               segments: Number(plot.getAttribute("data-segments")),
               seriesCount: Number(plot.getAttribute("data-series-count")),
               grid,
@@ -1210,8 +1478,32 @@ async function measureDetail(page) {
     return {
       present: card !== null,
       title: card?.querySelector("h2")?.textContent?.trim() ?? null,
+      // 当前范围的可见文案（active chip）；`activeRange` 是契约短码。
       range:
         card?.querySelector('[data-slot="resource-range"]')?.textContent?.trim() ??
+        null,
+      activeRange: card?.getAttribute("data-range") ?? null,
+      legacy: card?.getAttribute("data-legacy") === "true",
+      chips: [
+        ...(card?.querySelectorAll(
+          '[data-slot="resource-ranges"] [data-range]',
+        ) ?? []),
+      ].map((chip) => ({
+        range: chip.getAttribute("data-range"),
+        active: chip.getAttribute("data-active") === "true",
+        pressed: chip.getAttribute("aria-pressed"),
+        disabled:
+          chip.hasAttribute("disabled") ||
+          chip.getAttribute("aria-disabled") === "true",
+        text: chip.textContent?.trim() ?? "",
+      })),
+      legacyNote:
+        card
+          ?.querySelector('[data-slot="resource-range-legacy"]')
+          ?.textContent?.trim() ?? null,
+      loading: card?.querySelector('[data-slot="resource-loading"]') !== null,
+      error:
+        card?.querySelector('[data-slot="resource-error"]')?.textContent?.trim() ??
         null,
       panels,
       cards: {
@@ -1320,12 +1612,16 @@ function assertPanelShell(run, data) {
       ),
     JSON.stringify(plots),
   );
+  // 7 天 / 30 天窗口跨午夜，x 轴改用月日；24 小时内仍是钟点。
+  const dateAxis =
+    data.activeRange === "7d" || data.activeRange === "30d";
+  const tickPattern = dateAxis ? /^\d{2}\/\d{2}$/ : /^\d{2}:\d{2}$/;
   check(
     `${label}: x 轴 4 个时刻 + 现在`,
     data.panels.every(
       (panel) =>
         panel.xLabels.length === 5 &&
-        panel.xLabels.slice(0, 4).every((item) => /^\d{2}:\d{2}$/.test(item.text)) &&
+        panel.xLabels.slice(0, 4).every((item) => tickPattern.test(item.text)) &&
         panel.xLabels[4].now === true &&
         panel.xLabels[4].text === zh.publicStatus.detail.now,
     ),
@@ -1997,6 +2293,498 @@ for (const view of PANEL_VIEWS) {
     );
     await shotSection(card, `${label}-card`);
     await shot(page, `${label}-page`);
+  } finally {
+    await context.close();
+  }
+}
+
+
+/* ------------------------------------------------------------------ */
+/* 时间范围：5 个 chip、点数、请求参数、缓存                            */
+/* ------------------------------------------------------------------ */
+
+{
+  const label = "ranges";
+  const { context, page, consoleErrors, rangeRequests } = await openDetail({
+    scenario: "data",
+    width: 1440,
+    height: 1000,
+    theme: "light",
+  });
+  try {
+    const card = page.locator('[data-slot="detail-resource-trend"]');
+    await card.scrollIntoViewIfNeeded();
+    const initial = await measureDetail(page);
+    report.metrics[`${label}-initial-1440-light`] = initial;
+
+    check(
+      `${label}: 默认 24 小时，5 个 chip 顺序正确`,
+      initial.activeRange === "24h" &&
+        initial.range === RANGE_LABELS["24h"] &&
+        JSON.stringify(initial.chips.map((chip) => chip.range)) ===
+          JSON.stringify(RANGE_ORDER) &&
+        initial.chips.filter((chip) => chip.active).length === 1 &&
+        initial.chips.find((chip) => chip.active)?.range === "24h",
+      JSON.stringify({ active: initial.activeRange, chips: initial.chips }),
+    );
+    check(
+      `${label}: 24 小时首屏零 metrics 请求（用详情 metrics_24h）`,
+      rangeRequests.length === 0 && initial.panels.every((panel) => panel.total === 288),
+      JSON.stringify({ requests: rangeRequests, totals: initial.panels.map((panel) => panel.total) }),
+    );
+    await shotSection(card, `${label}-24h-card`);
+
+    for (const range of ["6h", "1h", "7d", "30d"]) {
+      await selectRange(page, range);
+      await card.scrollIntoViewIfNeeded();
+      const data = await measureDetail(page);
+      report.metrics[`${label}-${range}-1440-light`] = data;
+      const count = rangeCount(range);
+
+      check(
+        `${label}-${range}: 当前范围 chip / 标题右侧读数`,
+        data.activeRange === range &&
+          data.range === RANGE_LABELS[range] &&
+          data.chips.find((chip) => chip.active)?.range === range,
+        JSON.stringify({ active: data.activeRange, range: data.range, chips: data.chips }),
+      );
+      check(
+        `${label}-${range}: 请求参数 range=${range}，只发一次`,
+        rangeRequests.filter((item) => item === range).length === 1,
+        JSON.stringify(rangeRequests),
+      );
+      check(
+        `${label}-${range}: ${count} 个点（面板 / 绘图区 / 每条线）`,
+        data.panels.length === 5 &&
+          data.panels.every(
+            (panel) =>
+              panel.total === count &&
+              panel.plot?.total === count &&
+              (panel.plot?.lines.length ?? 0) > 0 &&
+              panel.plot.lines.every((line) => line.points === count),
+          ),
+        JSON.stringify({
+          totals: data.panels.map((panel) => panel.total),
+          plotTotals: data.panels.map((panel) => panel.plot?.total),
+          linePoints: data.panels.map((panel) => panel.plot?.lines.map((line) => line.points)),
+        }),
+      );
+      check(
+        `${label}-${range}: 5 张面板、坐标轴、对齐与无溢出`,
+        data.panels.length === 5 &&
+          data.panels.every(
+            (panel) =>
+              panel.leftAxis?.ticks.length === 4 &&
+              panel.plot?.gridCount === 3 &&
+              panel.plot?.lines.every((line) => line.strokeWidth === "1.5"),
+          ) &&
+          overflowOk(data.layout, 1440),
+        JSON.stringify(data.layout),
+      );
+      check(
+        `${label}-${range}: 无控制台 / 页面异常`,
+        consoleErrors.length === 0,
+        consoleErrors.join(" | "),
+      );
+      await shotSection(card, `${label}-${range}-card`);
+      await shot(page, `${label}-${range}-page`);
+
+      if (range === "7d" || range === "30d") {
+        check(
+          `${label}-${range}: 7 天以上 x 轴用月日`,
+          data.panels.every((panel) =>
+            panel.xLabels
+              .slice(0, 4)
+              .every((item) => /^\d{2}\/\d{2}$/.test(item.text)),
+          ),
+          JSON.stringify(data.panels[0].xLabels),
+        );
+      }
+    }
+
+    // 切回已加载范围：缓存命中，不再发请求。
+    const beforeCache = rangeRequests.filter((item) => item === "6h").length;
+    await selectRange(page, "6h");
+    await page.waitForTimeout(120);
+    const afterCache = rangeRequests.filter((item) => item === "6h").length;
+    check(
+      `${label}: 切回已加载的 6 小时不重复请求`,
+      beforeCache === 1 && afterCache === 1,
+      JSON.stringify({ beforeCache, afterCache, requests: rangeRequests }),
+    );
+
+    // 24 小时始终用详情数据，不会为同一窗口再打一次端点。
+    await selectRange(page, "24h");
+    check(
+      `${label}: 切回 24 小时不发 metrics 请求`,
+      !rangeRequests.includes("24h") && (await measureDetail(page)).activeRange === "24h",
+      JSON.stringify(rangeRequests),
+    );
+  } finally {
+    await context.close();
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Tooltip：CPU / 网络 / 连接、缺失值、准线、视口避让                    */
+/* ------------------------------------------------------------------ */
+
+{
+  const { context, page, consoleErrors } = await openDetail({
+    scenario: "data",
+    width: 1440,
+    height: 1000,
+    theme: "light",
+  });
+  try {
+    const card = page.locator('[data-slot="detail-resource-trend"]');
+    await card.scrollIntoViewIfNeeded();
+
+    const cases = [
+      {
+        panel: "cpu",
+        index: 278,
+        rows: [
+          { series: "cpu", value: `${percentText(cpuValue(278))}%` },
+          { series: "load", value: loadText(loadValue(278)) },
+        ],
+        shot: "tooltip-cpu-1440-light",
+      },
+      {
+        panel: "network",
+        index: 100,
+        rows: [
+          { series: "rx", value: rateText(rxValue(100)) },
+          { series: "tx", value: rateText(txValue(100)) },
+        ],
+        shot: "tooltip-network-1440-light",
+      },
+      {
+        panel: "connProcess",
+        index: 50,
+        rows: [
+          { series: "conn", value: String(Math.round(connValue(50))) },
+          { series: "process", value: String(Math.round(processValue(50))) },
+        ],
+        shot: "tooltip-connections-1440-light",
+      },
+    ];
+
+    for (const item of cases) {
+      await hoverPlot(page, item.panel, item.index, COUNT);
+      const tooltip = await measureTooltip(page, item.panel);
+      report.metrics[`tooltip-${item.panel}`] = tooltip;
+      check(
+        `tooltip-${item.panel}: 时间戳 ${formatStamp(TIMES[item.index])}`,
+        tooltip !== null &&
+          tooltip.panel === item.panel &&
+          tooltip.index === item.index &&
+          tooltip.heading === formatStamp(TIMES[item.index]) &&
+          tooltip.time === TIMES[item.index],
+        JSON.stringify(tooltip),
+      );
+      check(
+        `tooltip-${item.panel}: 每行色块名称 + 正确读数`,
+        tooltip !== null &&
+          JSON.stringify(tooltip.rows.map((row) => [row.series, row.value])) ===
+            JSON.stringify(item.rows.map((row) => [row.series, row.value])) &&
+          tooltip.rows.every((row) => row.missing === false) &&
+          tooltip.rows.every((row) => row.text.includes(row.value)),
+        JSON.stringify(tooltip?.rows),
+      );
+      check(
+        `tooltip-${item.panel}: 垂直虚线准线吸附最近时间点`,
+        tooltip?.crosshair !== null &&
+          tooltip.crosshair.index === item.index &&
+          tooltip.crosshair.borderStyle === "dashed" &&
+          approx(
+            tooltip.crosshair.x,
+            (item.index / (COUNT - 1)) * 100,
+            0.01,
+          ) &&
+          approx(tooltip.crosshair.height, tooltip.crosshair.plotHeight, 1) &&
+          approx(tooltip.crosshair.width, 1, 1.5),
+        JSON.stringify(tooltip?.crosshair),
+      );
+      check(
+        `tooltip-${item.panel}: 该点每条序列画实心圆`,
+        tooltip !== null &&
+          JSON.stringify(tooltip.dots.map((dot) => dot.series)) ===
+            JSON.stringify(item.rows.map((row) => row.series)) &&
+          tooltip.dots.every(
+            (dot) => dot.index === item.index && Number.isFinite(dot.value),
+          ),
+        JSON.stringify(tooltip?.dots),
+      );
+      check(
+        `tooltip-${item.panel}: 多面板各自独立（只开一张浮层）`,
+        tooltip !== null && tooltip.count === 1 && tooltip.panel === item.panel,
+        JSON.stringify({ count: tooltip?.count, panel: tooltip?.panel }),
+      );
+      assertTooltipInsideViewport(`tooltip-${item.panel}`, tooltip);
+      await shotViewport(page, item.shot);
+    }
+
+    // 缺失点：CPU / 负载在 index 40 都是缺口，必须写 —，不能伪造 0。
+    await hoverPlot(page, "cpu", 40, COUNT);
+    const missing = await measureTooltip(page, "cpu");
+    report.metrics["tooltip-missing"] = missing;
+    check(
+      "tooltip-missing: 缺口显示 —、不伪造 0、不画点",
+      missing !== null &&
+        missing.index === 40 &&
+        missing.rows.length === 2 &&
+        missing.rows.every((row) => row.missing === true && row.value === "—") &&
+        missing.dots.length === 0 &&
+        missing.crosshair?.index === 40,
+      JSON.stringify(missing),
+    );
+    assertTooltipInsideViewport("tooltip-missing", missing);
+    await shotViewport(page, "tooltip-missing-1440-light");
+
+    // 移出绘图区隐藏。
+    await page.mouse.move(1, 1);
+    await page.waitForFunction(
+      () => document.querySelector('[data-slot="resource-tooltip"]') === null,
+      undefined,
+      { timeout: 5_000 },
+    );
+    check("tooltip: 指针移出后隐藏", true);
+
+    check(
+      "tooltip: 无控制台 / 页面异常",
+      consoleErrors.length === 0,
+      consoleErrors.join(" | "),
+    );
+  } finally {
+    await context.close();
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 390 触摸：点击绘图区出现 tooltip，视口内不溢出                       */
+/* ------------------------------------------------------------------ */
+
+{
+  const { context, page, consoleErrors } = await openDetail({
+    scenario: "data",
+    width: 390,
+    height: 844,
+    theme: "light",
+    hasTouch: true,
+  });
+  try {
+    const card = page.locator('[data-slot="detail-resource-trend"]');
+    await card.scrollIntoViewIfNeeded();
+    const plot = page.locator('[data-slot="resource-plot"][data-panel="cpu"]');
+    await plot.scrollIntoViewIfNeeded();
+    const box = await plot.boundingBox();
+    if (!box) throw new Error("390 cpu plot missing");
+    const index = 143;
+    await page.touchscreen.tap(
+      box.x + (box.width * index) / (COUNT - 1),
+      box.y + box.height * 0.5,
+    );
+    await page.waitForFunction(
+      () => document.querySelector('[data-slot="resource-tooltip"]') !== null,
+      undefined,
+      { timeout: 10_000 },
+    );
+    await page.waitForTimeout(100);
+    const tooltip = await measureTooltip(page, "cpu");
+    report.metrics["touch-tooltip-390"] = tooltip;
+    check(
+      "touch-390: 轻点后仍显示 tooltip（抬手不立刻收起）",
+      tooltip !== null &&
+        tooltip.index === index &&
+        tooltip.heading === formatStamp(TIMES[index]) &&
+        tooltip.crosshair?.index === index &&
+        tooltip.dots.length === 2,
+      JSON.stringify(tooltip),
+    );
+    check(
+      "touch-390: tooltip 宽 ≤ 视口、左右留 8px",
+      tooltip !== null &&
+        tooltip.rect.width <= 390 - 16 + 0.5 &&
+        tooltip.rect.left >= 7.5 &&
+        tooltip.rect.right <= 390 - 7.5,
+      JSON.stringify(tooltip?.rect),
+    );
+    assertTooltipInsideViewport("touch-390", tooltip);
+    const layout = (await measureDetail(page)).layout;
+    check(
+      "touch-390: 无横向溢出",
+      overflowOk(layout, 390),
+      JSON.stringify(layout),
+    );
+    check(
+      "touch-390: 无控制台 / 页面异常",
+      consoleErrors.length === 0,
+      consoleErrors.join(" | "),
+    );
+    await shotViewport(page, "touch-tooltip-390-light");
+  } finally {
+    await context.close();
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 旧后端：metrics 端点 404 → 退回 24 小时、其它范围禁用并说明           */
+/* ------------------------------------------------------------------ */
+
+{
+  const { context, page, consoleErrors, rangeRequests } = await openDetail({
+    scenario: "data",
+    width: 1440,
+    height: 1000,
+    theme: "light",
+    legacyMetrics: true,
+  });
+  try {
+    const card = page.locator('[data-slot="detail-resource-trend"]');
+    await card.scrollIntoViewIfNeeded();
+    const before = await measureDetail(page);
+    check(
+      "legacy: 初始 24 小时可用、chip 全部可点",
+      before.activeRange === "24h" &&
+        before.legacy === false &&
+        before.chips.length === 5 &&
+        before.chips.every((chip) => !chip.disabled),
+      JSON.stringify({ active: before.activeRange, chips: before.chips }),
+    );
+
+    await page.locator('[data-slot="resource-ranges"] [data-range="6h"]').click();
+    await page.waitForSelector('[data-slot="resource-range-legacy"]', {
+      state: "visible",
+      timeout: 15_000,
+    });
+    await page.waitForTimeout(120);
+    const data = await measureDetail(page);
+    report.metrics["legacy-24h-1440-light"] = data;
+    check(
+      "legacy: 404 后退回 24 小时、只有 24 小时可用",
+      data.activeRange === "24h" &&
+        data.legacy === true &&
+        data.chips.find((chip) => chip.range === "24h")?.disabled === false &&
+        data.chips
+          .filter((chip) => chip.range !== "24h")
+          .every((chip) => chip.disabled === true),
+      JSON.stringify({ active: data.activeRange, legacy: data.legacy, chips: data.chips }),
+    );
+    check(
+      "legacy: 说明升级后可用其它范围",
+      data.legacyNote === zh.publicStatus.detail.resourceRangeLegacy,
+      data.legacyNote,
+    );
+    check(
+      "legacy: 24 小时数据仍来自 metrics_24h，5 张面板不消失",
+      data.panels.length === 5 &&
+        data.panels.every((panel) => panel.total === 288) &&
+        data.error === null &&
+        data.loading === false,
+      JSON.stringify({
+        panels: data.panels.length,
+        totals: data.panels.map((panel) => panel.total),
+        error: data.error,
+      }),
+    );
+    check(
+      "legacy: 只尝试过一次不可用的 6 小时请求",
+      JSON.stringify(rangeRequests) === JSON.stringify(["6h"]),
+      JSON.stringify(rangeRequests),
+    );
+    // 这次 404 是刻意模拟的旧后端：浏览器会把失败的 fetch 记成一条
+    // resource load error，除它之外不允许有任何异常。
+    const legacyErrors = consoleErrors.filter(
+      (message) =>
+        !/Failed to load resource: the server responded with a status of 404/.test(
+          message,
+        ),
+    );
+    check(
+      "legacy: 除预期 404 外无控制台 / 页面异常",
+      legacyErrors.length === 0,
+      legacyErrors.join(" | "),
+    );
+    await shotSection(card, "legacy-24h-card");
+    await shot(page, "legacy-24h-page");
+  } finally {
+    await context.close();
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 失败可重试：500 保留当前范围，错误态只在资源趋势卡内                  */
+/* ------------------------------------------------------------------ */
+
+{
+  const failRanges = new Set(["6h"]);
+  const { context, page, consoleErrors, rangeRequests } = await openDetail({
+    scenario: "data",
+    width: 1440,
+    height: 1000,
+    theme: "light",
+    failRanges,
+  });
+  try {
+    const card = page.locator('[data-slot="detail-resource-trend"]');
+    await card.scrollIntoViewIfNeeded();
+    await page.locator('[data-slot="resource-ranges"] [data-range="6h"]').click();
+    await page.waitForSelector('[data-slot="resource-error"]', {
+      state: "visible",
+      timeout: 15_000,
+    });
+    const failed = await measureDetail(page);
+    report.metrics["range-error-6h-1440-light"] = failed;
+    check(
+      "error: 500 保留 6 小时与 chip，不整页切换",
+      failed.activeRange === "6h" &&
+        failed.error !== null &&
+        failed.loading === false &&
+        failed.chips.length === 5 &&
+        failed.panels.length === 0,
+      JSON.stringify({ active: failed.activeRange, error: failed.error, chips: failed.chips }),
+    );
+    check(
+      "error: 显示可读错误 + 重试按钮",
+      failed.error.includes("模拟趋势加载失败") &&
+        (await page.locator('[data-slot="resource-error"] button').count()) === 1,
+      JSON.stringify(failed.error),
+    );
+    await shotViewport(page, "range-error-6h-1440-light");
+
+    failRanges.clear();
+    await page.locator('[data-slot="resource-error"] button').click();
+    await waitForResourceRange(page, "6h");
+    await card.scrollIntoViewIfNeeded();
+    const recovered = await measureDetail(page);
+    report.metrics["range-retry-6h-1440-light"] = recovered;
+    check(
+      "error-retry: 重试成功后 72 点面板恢复",
+      recovered.activeRange === "6h" &&
+        recovered.error === null &&
+        recovered.panels.length === 5 &&
+        recovered.panels.every((panel) => panel.total === 72) &&
+        rangeRequests.filter((item) => item === "6h").length === 2,
+      JSON.stringify({
+        active: recovered.activeRange,
+        totals: recovered.panels.map((panel) => panel.total),
+        requests: rangeRequests,
+      }),
+    );
+    // 第一次 500 是刻意模拟的失败：只放行这一条 resource load error。
+    const retryErrors = consoleErrors.filter(
+      (message) =>
+        !/Failed to load resource: the server responded with a status of 500/.test(
+          message,
+        ),
+    );
+    check(
+      "error-retry: 除预期 500 外无控制台 / 页面异常",
+      retryErrors.length === 0,
+      retryErrors.join(" | "),
+    );
+    await shotSection(card, "range-retry-6h-card");
   } finally {
     await context.close();
   }
