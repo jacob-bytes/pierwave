@@ -352,3 +352,24 @@ refresh is required.
 - The rollup adds ~330k rows in this benchmark and 2–3 row upserts plus one meta
   update per write, all inside the same statement. The generation counter is
   still maintained for diagnostics/tests but no longer drives cache keys.
+
+## 相关：24h 服务器态势 / Related: 24h server health
+
+管理员「服务器态势」的 24h 汇总与窗口桶（`bucket >= 300` 且为 300 的整数倍）
+现在优先读 5 分钟 `server_metric_rollups`：可用率按
+`SUM(online_samples) / SUM(samples)` 加权，磁盘峰值读迁移 0089 的
+`MAX(disk_ratio_max)`；没有可用 counts / 旧行缺磁盘峰值时按服务器回退原始表。
+`server_ids` 筛选两条路径都支持。200 台 × 24h 的 debug 基准：汇总
+188.5 → 58.7 ms，3600s 桶 312.8 → 117.4 ms，结果与原始表逐字段一致。
+完整保留期、索引与设置批量读取说明见 [RETENTION.md](RETENTION.md)。
+
+English: the admin server-health 24h summary and window buckets (bucket >= 300
+and a multiple of 300) now read the 5-minute `server_metric_rollups`
+first: availability is weighted `SUM(online_samples) / SUM(samples)`, and the
+disk peak comes from `MAX(disk_ratio_max)` added by migration 0089. Servers
+without usable counts or with legacy rows missing the disk maximum fall back to
+raw samples. `server_ids` filtering works on both paths. In the 200-server ×
+24h debug benchmark, the summary improved from 188.5 to 58.7 ms and 3600-second
+buckets from 312.8 to 117.4 ms with field-for-field equality. See
+[RETENTION.md](RETENTION.md) for the retention, index and batch-settings
+details.

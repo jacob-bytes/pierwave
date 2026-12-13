@@ -84,6 +84,11 @@ async fn migration_0083_marks_only_the_retained_rows_and_backfills_them() {
     // 0084 / 0085 都不改 `metrics_version` 的「<1 回退」语义。
     apply_version(&db, 84).await;
     apply_version(&db, 85).await;
+    // 当前 `rollup_round` 还会写 0089 的 `disk_ratio_max`；把 0086–0089
+    // 一起补上，保证测试里的写路径与生产迁移完全一致。
+    for version in 86..=89 {
+        apply_version(&db, version).await;
+    }
 
     let rows: Vec<RollupRow> = sqlx::query_as(
         "SELECT ts, metrics_version, rx_bps_online, tx_bps_online, latency_ms

@@ -113,6 +113,363 @@ pub mod settings {
     }
 }
 
+/// 容量保留期清理：过期的上报回执、审计日志与日账本。
+///
+/// 保留期按「容量批次」定：`traffic_reports` 只是幂等回执，30 天后没有任何
+/// 读路径再用；`audit_log` 保留 180 天供安全审计；`traffic_daily` /
+/// `traffic_node_daily` 是计费与历史报表的事实来源，保留 730 天（两年）。
+/// `traffic_daily_rollup` 是它们的派生读模型，同一截止日一起清理，否则原始
+/// 行删掉后汇总会永远留着一条越积越多的零行。
+///
+/// 清理按 [`CHUNK_ROWS`] 行一块执行，**每块一条独立的自动提交语句**，不包在
+/// 一个大事务里：SQLite 只有一个写者，整天量级的 DELETE 如果占着写锁，心跳、
+/// 流量上报、采样都会排队到 `busy_timeout`。块与块之间写锁会释放，其它写入
+/// 可以插进来；重复调用天然幂等。
+///
+/// 顺序：先删原始日账本（触发器会把对应汇总减成 0），再删派生汇总。反过来
+/// 先删汇总的话，原始行删除触发器会重新插入一条负值行，清理就永远追不上。
+pub mod retention {
+    use super::*;
+
+    /// `traffic_reports` 保留天数：只用于上报幂等去重。
+    pub const TRAFFIC_REPORTS_RETENTION_DAYS: i64 = 30;
+    /// `audit_log` 保留天数。
+    pub const AUDIT_LOG_RETENTION_DAYS: i64 = 180;
+    /// `traffic_daily` / `traffic_node_daily` 保留天数（两年）。
+    pub const TRAFFIC_DAILY_RETENTION_DAYS: i64 = 730;
+
+    /// 单块删除行数。5000 行在 4 KiB/页的库上通常只占几百页，写锁窗口在
+    /// 毫秒级；再小会让清理轮次变多，再大则容易在慢盘上顶到 busy_timeout。
+    pub const CHUNK_ROWS: i64 = 5_000;
+
+    /// 本轮使用的三个截止点。时间戳列用「早于 `<`」，日账本用「日期早于」。
+    ///
+    /// 边界语义：**恰好等于截止点**的行保留。例如 30 天保留期在 `now` 这一刻
+    /// 删 `received_at < now - 30d`，不会把刚满 30 天的那条提前删掉。
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Cutoffs {
+        pub traffic_reports_before: i64,
+        pub audit_log_before: i64,
+        /// `YYYY-MM-DD`；`day < daily_before` 的行被删除。
+        pub daily_before: String,
+    }
+
+    pub fn cutoffs(now: i64) -> Cutoffs {
+        let current_day = crate::time::business_day(now);
+        let first_kept_day = current_day - TRAFFIC_DAILY_RETENTION_DAYS;
+        Cutoffs {
+            traffic_reports_before: now - TRAFFIC_REPORTS_RETENTION_DAYS * 86_400,
+            audit_log_before: now - AUDIT_LOG_RETENTION_DAYS * 86_400,
+            daily_before: crate::time::business_date(crate::time::business_day_start(
+                first_kept_day,
+            )),
+        }
+    }
+
+    /// 一轮清理的结果；`chunks` 是所有表合计提交的删除块数，便于日志与测试
+    /// 判断「确实分块了」，而不是吞成一条大 DELETE。
+    #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+    pub struct RetentionReport {
+        pub traffic_reports: u64,
+        pub audit_log: u64,
+        pub traffic_daily: u64,
+        pub traffic_node_daily: u64,
+        pub traffic_daily_rollup: u64,
+        pub chunks: u64,
+    }
+
+    impl RetentionReport {
+        pub fn total(&self) -> u64 {
+            self.traffic_reports
+                + self.audit_log
+                + self.traffic_daily
+                + self.traffic_node_daily
+                + self.traffic_daily_rollup
+        }
+    }
+
+    /// 每日清理入口：使用 [`CHUNK_ROWS`] 分块。
+    pub async fn run_round(pool: &SqlitePool, now: i64) -> anyhow::Result<RetentionReport> {
+        run_round_with_chunk(pool, now, CHUNK_ROWS).await
+    }
+
+    /// 测试用：可选更小的块宽，验证「分块 + 逐块提交」而不是一次大删除。
+    async fn run_round_with_chunk(
+        pool: &SqlitePool,
+        now: i64,
+        chunk_rows: i64,
+    ) -> anyhow::Result<RetentionReport> {
+        let chunk_rows = chunk_rows.max(1);
+        let cutoffs = cutoffs(now);
+        let mut report = RetentionReport::default();
+
+        // 1. 上报回执。received_at 上没有索引时，按 rowid 子查询仍会从表头
+        //    开始找旧行；旧行通常就在开头，且每块删除后扫描范围越来越小。
+        loop {
+            let deleted = sqlx::query(
+                "DELETE FROM traffic_reports
+                  WHERE rowid IN (
+                      SELECT rowid FROM traffic_reports
+                       WHERE received_at < ? LIMIT ?
+                  )",
+            )
+            .bind(cutoffs.traffic_reports_before)
+            .bind(chunk_rows)
+            .execute(pool)
+            .await?
+            .rows_affected();
+            if deleted == 0 {
+                break;
+            }
+            report.traffic_reports += deleted;
+            report.chunks += 1;
+        }
+
+        // 2. 审计日志：`(created_at, id)` 既有索引可以直接定位旧行。
+        loop {
+            let deleted = sqlx::query(
+                "DELETE FROM audit_log
+                  WHERE rowid IN (
+                      SELECT rowid FROM audit_log
+                       WHERE created_at < ? LIMIT ?
+                  )",
+            )
+            .bind(cutoffs.audit_log_before)
+            .bind(chunk_rows)
+            .execute(pool)
+            .await?
+            .rows_affected();
+            if deleted == 0 {
+                break;
+            }
+            report.audit_log += deleted;
+            report.chunks += 1;
+        }
+
+        // 3. 流量日账本。主键以 day 开头，日期区间可以直接走索引。
+        for (table, counter) in [("traffic_daily", 0_u8), ("traffic_node_daily", 1_u8)] {
+            loop {
+                let sql = format!(
+                    "DELETE FROM {table}
+                      WHERE rowid IN (
+                          SELECT rowid FROM {table} WHERE day < ? LIMIT ?
+                      )"
+                );
+                let deleted = sqlx::query(&sql)
+                    .bind(&cutoffs.daily_before)
+                    .bind(chunk_rows)
+                    .execute(pool)
+                    .await?
+                    .rows_affected();
+                if deleted == 0 {
+                    break;
+                }
+                if counter == 0 {
+                    report.traffic_daily += deleted;
+                } else {
+                    report.traffic_node_daily += deleted;
+                }
+                report.chunks += 1;
+            }
+        }
+
+        // 4. 派生日汇总。WITHOUT ROWID 表用 (day, key) 行值删；按 scope 分开
+        //    是因为主键是 `(scope, day, key)`，带 scope 才能走主键日期区间。
+        //    必须在原始表之后执行，见模块注释。
+        for scope in ["subject", "server", "legacy", "node"] {
+            loop {
+                let deleted = sqlx::query(
+                    "DELETE FROM traffic_daily_rollup
+                      WHERE scope = ?
+                        AND (day, key) IN (
+                            SELECT day, key FROM traffic_daily_rollup
+                             WHERE scope = ? AND day < ? LIMIT ?
+                        )",
+                )
+                .bind(scope)
+                .bind(scope)
+                .bind(&cutoffs.daily_before)
+                .bind(chunk_rows)
+                .execute(pool)
+                .await?
+                .rows_affected();
+                if deleted == 0 {
+                    break;
+                }
+                report.traffic_daily_rollup += deleted;
+                report.chunks += 1;
+            }
+        }
+
+        Ok(report)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        async fn setup() -> SqlitePool {
+            let db = crate::Db::connect("sqlite::memory:").await.unwrap();
+            db.migrate().await.unwrap();
+            db.pool
+        }
+
+        fn day_offset(now: i64, offset_days: i64) -> String {
+            let day = crate::time::business_day(now) + offset_days;
+            crate::time::business_date(crate::time::business_day_start(day))
+        }
+
+        /// 四张表各插入「截止点前一秒/一天、正好截止、截止点后」三行，
+        /// 一轮清理后只删最老的一行；分块调用也必须逐块提交。
+        #[tokio::test]
+        async fn retention_keeps_the_boundary_and_deletes_only_expired_rows() {
+            let pool = setup().await;
+            let now = 1_800_000_000_i64;
+            let cutoffs = cutoffs(now);
+            let old_day = day_offset(now, -(TRAFFIC_DAILY_RETENTION_DAYS + 1));
+            let keep_day = day_offset(now, -(TRAFFIC_DAILY_RETENTION_DAYS - 1));
+
+            for (server_id, boot_id, seq, received_at) in [
+                ("s1", "b1", 1_i64, cutoffs.traffic_reports_before - 1),
+                ("s1", "b1", 2, cutoffs.traffic_reports_before),
+                ("s1", "b1", 3, cutoffs.traffic_reports_before + 1),
+            ] {
+                sqlx::query(
+                    "INSERT INTO traffic_reports (server_id, boot_id, seq, received_at)
+                     VALUES (?, ?, ?, ?)",
+                )
+                .bind(server_id)
+                .bind(boot_id)
+                .bind(seq)
+                .bind(received_at)
+                .execute(&pool)
+                .await
+                .unwrap();
+            }
+
+            for (id, created_at) in [
+                ("a-old", cutoffs.audit_log_before - 1),
+                ("a-boundary", cutoffs.audit_log_before),
+                ("a-keep", cutoffs.audit_log_before + 1),
+            ] {
+                sqlx::query(
+                    "INSERT INTO audit_log (id, actor_id, action, target, detail, created_at)
+                     VALUES (?, 'u1', 'auth.login', 'u1', '{}', ?)",
+                )
+                .bind(id)
+                .bind(created_at)
+                .execute(&pool)
+                .await
+                .unwrap();
+            }
+
+            for (day, subject) in [
+                (old_day.as_str(), "old-user"),
+                (cutoffs.daily_before.as_str(), "boundary-user"),
+                (keep_day.as_str(), "keep-user"),
+            ] {
+                sqlx::query(
+                    "INSERT INTO traffic_daily (day, server_id, subject, uplink, downlink, weighted)
+                     VALUES (?, 's1', ?, 1, 2, 3)",
+                )
+                .bind(day)
+                .bind(subject)
+                .execute(&pool)
+                .await
+                .unwrap();
+                sqlx::query(
+                    "INSERT INTO traffic_node_daily
+                        (day, server_id, node_tag, user_id, uplink, downlink, weighted)
+                     VALUES (?, 's1', 'node', ?, 1, 2, 3)",
+                )
+                .bind(day)
+                .bind(subject)
+                .execute(&pool)
+                .await
+                .unwrap();
+            }
+
+            // 只存在于汇总里的旧行（原始行早被删过）：也必须一起清掉，
+            // 否则派生日汇总会永久保留一条零行。
+            sqlx::query(
+                "INSERT INTO traffic_daily_rollup (scope, day, key, uplink, downlink, weighted)
+                 VALUES ('subject', ?, 'orphan', 0, 0, 0)",
+            )
+            .bind(&old_day)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+            let report = run_round_with_chunk(&pool, now, 2).await.unwrap();
+            assert_eq!(report.traffic_reports, 1);
+            assert_eq!(report.audit_log, 1);
+            // 两张日表各一行旧数据；汇总删除包括触发器产生的旧行与 orphan。
+            assert_eq!(report.traffic_daily, 1);
+            assert_eq!(report.traffic_node_daily, 1);
+            assert!(report.traffic_daily_rollup >= 1);
+            assert!(report.chunks >= 3, "必须按 2 行一块分块删除：{report:?}");
+
+            let reports: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM traffic_reports")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+            assert_eq!(reports, 2, "截止点与截止点之后的行必须保留");
+
+            let audits: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM audit_log")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+            assert_eq!(audits, 2);
+
+            for table in ["traffic_daily", "traffic_node_daily"] {
+                let old: i64 =
+                    sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table} WHERE day = ?"))
+                        .bind(&old_day)
+                        .fetch_one(&pool)
+                        .await
+                        .unwrap();
+                assert_eq!(old, 0, "{table} 必须删掉过期日");
+                let boundary: i64 =
+                    sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table} WHERE day = ?"))
+                        .bind(&cutoffs.daily_before)
+                        .fetch_one(&pool)
+                        .await
+                        .unwrap();
+                assert_eq!(boundary, 1, "{table} 必须保留截止日的行");
+                let kept: i64 =
+                    sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table} WHERE day = ?"))
+                        .bind(&keep_day)
+                        .fetch_one(&pool)
+                        .await
+                        .unwrap();
+                assert_eq!(kept, 1, "{table} 必须保留截止日之后的行");
+            }
+
+            let old_rollup: i64 =
+                sqlx::query_scalar("SELECT COUNT(*) FROM traffic_daily_rollup WHERE day < ?")
+                    .bind(&cutoffs.daily_before)
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
+            assert_eq!(old_rollup, 0, "过期汇总行必须清空");
+
+            // 幂等：同一时刻再跑一轮不会重复计数。
+            let second = run_round_with_chunk(&pool, now, 2).await.unwrap();
+            assert_eq!(second.total(), 0, "第二轮不应再删任何行：{second:?}");
+            assert_eq!(second.chunks, 0);
+        }
+
+        /// 保留期常量是产品承诺，改动必须同时改文档与迁移说明。
+        #[test]
+        fn retention_constants_are_the_agreed_capacity_policy() {
+            assert_eq!(TRAFFIC_REPORTS_RETENTION_DAYS, 30);
+            assert_eq!(AUDIT_LOG_RETENTION_DAYS, 180);
+            assert_eq!(TRAFFIC_DAILY_RETENTION_DAYS, 730);
+            assert_eq!(CHUNK_ROWS, 5_000);
+        }
+    }
+}
+
 pub mod tunnel {
     use super::*;
     use sqlx::FromRow;
@@ -15040,6 +15397,15 @@ pub mod server_samples {
     /// `None` = 全站；`Some([])` = 筛选到空集，直接返回空数组（不查库）。
     /// 汇总（加权可用率、最坏磁盘、异常台数）由调用方基于返回行重算，
     /// 因此筛选后天然只覆盖选中的服务器。
+    ///
+    /// **24h 可用率优先读 5 分钟 rollup**：`samples` / `online_samples` 取
+    /// `server_metric_rollups` 的 `SUM`，与原始表逐条计数同口径（迁移 0082）；
+    /// `worst_disk_ratio` 取迁移 0089 的 `MAX(disk_ratio_max)`，与原始表单次
+    /// 采样的最坏值完全等价。整窗都有可用 rollup 时不再读 `server_samples`。
+    ///
+    /// 回退：窗口内没有 rollup counts（升级首轮、旧行 `samples = 0`）、rollup
+    /// 只覆盖了部分窗口、或旧行缺少 `disk_ratio_max`（迁移 0089 之前）时，
+    /// 该服务器回退原始表；已有完整 rollup 的服务器不重扫原始表。
     pub async fn health_summary_filtered(
         pool: &SqlitePool,
         since: i64,
@@ -15049,6 +15415,85 @@ pub mod server_samples {
         if server_ids.is_some_and(|ids| ids.is_empty()) {
             return Ok(Vec::new());
         }
+
+        let rollup_rows = rollup_health_summary(pool, since, until, server_ids).await?;
+        if rollup_rows.is_empty() {
+            return raw_health_summary(pool, since, until, server_ids).await;
+        }
+
+        let mut rows: std::collections::HashMap<String, ServerHealthSummaryRow> =
+            std::collections::HashMap::new();
+        let covered: std::collections::HashSet<String> = rollup_rows
+            .iter()
+            .map(|row| row.server_id.clone())
+            .collect();
+        let mut fallback: Vec<String> = Vec::new();
+        for row in rollup_rows {
+            let complete_disk = row.null_disk_rows == 0;
+            if !complete_disk {
+                fallback.push(row.server_id.clone());
+            }
+            rows.insert(
+                row.server_id.clone(),
+                ServerHealthSummaryRow {
+                    server_id: row.server_id,
+                    samples: row.samples,
+                    online_samples: row.online_samples,
+                    worst_disk_ratio: if complete_disk {
+                        row.worst_disk_ratio
+                    } else {
+                        None
+                    },
+                },
+            );
+        }
+
+        // 没有 rollup 的服务器（通常只在升级首轮出现）回退原始表。
+        let all_ids: Vec<String> = match server_ids {
+            Some(ids) => ids.to_vec(),
+            None => {
+                sqlx::query_scalar("SELECT id FROM servers ORDER BY id")
+                    .fetch_all(pool)
+                    .await?
+            }
+        };
+        for server_id in all_ids {
+            if !covered.contains(&server_id) {
+                fallback.push(server_id);
+            }
+        }
+
+        if !fallback.is_empty() {
+            for raw in raw_health_summary(pool, since, until, Some(&fallback)).await? {
+                match rows.get_mut(&raw.server_id) {
+                    Some(row) => {
+                        // 旧 rollup 行只缺磁盘峰值：计数仍用 rollup（不重扫），
+                        // 只有原始计数更多时才整体改用原始表（回填未完成）。
+                        row.worst_disk_ratio = raw.worst_disk_ratio;
+                        if raw.samples > row.samples {
+                            row.samples = raw.samples;
+                            row.online_samples = raw.online_samples;
+                        }
+                    }
+                    None => {
+                        rows.insert(raw.server_id.clone(), raw);
+                    }
+                }
+            }
+        }
+
+        let mut rows: Vec<_> = rows.into_values().collect();
+        rows.sort_by(|left, right| left.server_id.cmp(&right.server_id));
+        Ok(rows)
+    }
+
+    /// 原始表版本的 24h 汇总（rollup 缺失 / 旧行缺磁盘峰值时的回退路径）。
+    async fn raw_health_summary(
+        pool: &SqlitePool,
+        since: i64,
+        until: i64,
+        server_ids: Option<&[String]>,
+    ) -> anyhow::Result<Vec<ServerHealthSummaryRow>> {
         let mut builder = sqlx::QueryBuilder::new(
             "SELECT server_id,
                     COUNT(*) AS samples,
@@ -15072,13 +15517,72 @@ pub mod server_samples {
             .await?)
     }
 
+    /// `server_metric_rollups` 的 5 分钟 counts + 最坏磁盘。
+    ///
+    /// `null_disk_rows` 统计缺少迁移 0089 `disk_ratio_max` 的旧行数量；只要
+    /// 有一行缺失，调用方就回退原始表算该服务器的最坏磁盘，避免用不完整
+    /// 窗口的 MAX 冒充全窗口峰值。
+    struct RollupHealthSummaryRow {
+        server_id: String,
+        samples: i64,
+        online_samples: i64,
+        worst_disk_ratio: Option<f64>,
+        null_disk_rows: i64,
+    }
+
+    async fn rollup_health_summary(
+        pool: &SqlitePool,
+        since: i64,
+        until: i64,
+        server_ids: Option<&[String]>,
+    ) -> anyhow::Result<Vec<RollupHealthSummaryRow>> {
+        let mut builder = sqlx::QueryBuilder::new(
+            "SELECT server_id,
+                    SUM(samples) AS samples,
+                    SUM(online_samples) AS online_samples,
+                    MAX(disk_ratio_max) AS worst_disk_ratio,
+                    SUM(CASE WHEN disk_ratio_max IS NULL THEN 1 ELSE 0 END)
+                        AS null_disk_rows
+               FROM server_metric_rollups
+              WHERE step_secs = 300 AND samples > 0 AND ts >= ",
+        );
+        builder.push_bind(since);
+        builder.push(" AND ts <= ");
+        builder.push_bind(until);
+        if let Some(ids) = server_ids {
+            push_server_filter(&mut builder, ids);
+        }
+        builder.push(" GROUP BY server_id");
+        let rows: Vec<(String, i64, i64, Option<f64>, i64)> =
+            builder.build_query_as().fetch_all(pool).await?;
+        Ok(rows
+            .into_iter()
+            .map(
+                |(server_id, samples, online_samples, worst_disk_ratio, null_disk_rows)| {
+                    RollupHealthSummaryRow {
+                        server_id,
+                        samples,
+                        online_samples,
+                        worst_disk_ratio,
+                        null_disk_rows,
+                    }
+                },
+            )
+            .collect())
+    }
+
     /// 管理员「服务器态势」的窗口桶：按 `bucket` 秒聚合，**一次 GROUP BY
     /// 跨服务器**算完；只返回有采样的 `(server, bucket)`，空桶由接口层补
     /// `null`。
     ///
-    /// `WHERE ts >= ? AND ts < ?` 命中 `idx_server_samples_ts`；桶表达式只做
-    /// 整数除法，避免浮点时间戳导致 `GROUP BY` 漂移。`mem_ratio` /
-    /// `disk_ratio` 对分母为 0 的采样返回 NULL，`AVG` 自动跳过。
+    /// `bucket >= 300` 且是 300 的整数倍时（接口层强制，见
+    /// `parse_health_bucket`），优先读 5 分钟 rollup：可用率按
+    /// `SUM(online_samples) / SUM(samples)` 加权；负载 / 内存 / 磁盘取 5 分钟
+    /// 桶均值的样本数加权平均（与 rollup 的写入口径一致）。rollup 尚无 counts
+    /// 的服务器按服务器回退 `server_samples`，升级首轮不会出现空白。
+    ///
+    /// 原始表路径命中 `idx_server_samples_ts`；rollup 路径命中
+    /// `idx_server_metric_rollups_step_ts`。
     pub async fn health_buckets(
         pool: &SqlitePool,
         since: i64,
@@ -15101,10 +15605,60 @@ pub mod server_samples {
         if server_ids.is_some_and(|ids| ids.is_empty()) {
             return Ok(Vec::new());
         }
-        let mut builder = sqlx::QueryBuilder::new(
-            "SELECT server_id,
-                    (ts / ",
-        );
+        // 低于 5 分钟、不是 5 分钟整数倍、或窗口边界没有对齐到 5 分钟的桶
+        // 无法与 rollup 桶一一对应（会把同一个 5m 桶拆到两个输出桶里），
+        // 只能用原始表。概览接口传进来的窗口总是对齐的。
+        if bucket < 300
+            || bucket % 300 != 0
+            || since.rem_euclid(300) != 0
+            || until.rem_euclid(300) != 0
+        {
+            return raw_health_buckets(pool, since, until, bucket, server_ids).await;
+        }
+
+        let mut rows = rollup_health_buckets(pool, since, until, bucket, server_ids).await?;
+        if rows.is_empty() {
+            // 全新升级 / rollup 尚未回填：整窗回退原始表，保持升级前后一致。
+            return raw_health_buckets(pool, since, until, bucket, server_ids).await;
+        }
+
+        // 只回退「窗口内没有任何可用 rollup counts」的服务器；已有的服务器
+        // 不重扫原始表，升级后的稳态查询不再碰 server_samples。
+        let covered: std::collections::HashSet<&str> =
+            rows.iter().map(|row| row.server_id.as_str()).collect();
+        let missing: Vec<String> = match server_ids {
+            Some(ids) => ids
+                .iter()
+                .filter(|id| !covered.contains(id.as_str()))
+                .cloned()
+                .collect(),
+            None => sqlx::query_scalar("SELECT id FROM servers ORDER BY id")
+                .fetch_all(pool)
+                .await?
+                .into_iter()
+                .filter(|id: &String| !covered.contains(id.as_str()))
+                .collect(),
+        };
+        if !missing.is_empty() {
+            rows.extend(raw_health_buckets(pool, since, until, bucket, Some(&missing)).await?);
+        }
+        rows.sort_by(|left, right| {
+            left.server_id
+                .cmp(&right.server_id)
+                .then(left.ts.cmp(&right.ts))
+        });
+        Ok(rows)
+    }
+
+    /// 原始 `server_samples` 的窗口桶（rollup 缺失 / 桶宽不兼容时的回退）。
+    async fn raw_health_buckets(
+        pool: &SqlitePool,
+        since: i64,
+        until: i64,
+        bucket: i64,
+        server_ids: Option<&[String]>,
+    ) -> anyhow::Result<Vec<ServerHealthBucketRow>> {
+        let mut builder = sqlx::QueryBuilder::new("SELECT server_id, (ts / ");
         builder.push_bind(bucket);
         builder.push(") * ");
         builder.push_bind(bucket);
@@ -15121,6 +15675,64 @@ pub mod server_samples {
                         END) AS disk_ratio
              FROM server_samples
              WHERE ts >= ",
+        );
+        builder.push_bind(since);
+        builder.push(" AND ts < ");
+        builder.push_bind(until);
+        if let Some(ids) = server_ids {
+            push_server_filter(&mut builder, ids);
+        }
+        builder.push(" GROUP BY server_id, (ts / ");
+        builder.push_bind(bucket);
+        builder.push(") * ");
+        builder.push_bind(bucket);
+        Ok(builder
+            .build_query_as::<ServerHealthBucketRow>()
+            .fetch_all(pool)
+            .await?)
+    }
+
+    /// 5 分钟 rollup 的窗口桶。`bucket` 必须是 300 的整数倍，由调用方保证。
+    async fn rollup_health_buckets(
+        pool: &SqlitePool,
+        since: i64,
+        until: i64,
+        bucket: i64,
+        server_ids: Option<&[String]>,
+    ) -> anyhow::Result<Vec<ServerHealthBucketRow>> {
+        let mut builder = sqlx::QueryBuilder::new("SELECT server_id, (ts / ");
+        builder.push_bind(bucket);
+        builder.push(") * ");
+        builder.push_bind(bucket);
+        builder.push(
+            " AS ts,
+                    SUM(samples) AS samples,
+                    SUM(online_samples) AS online_samples,
+                    CASE WHEN SUM(CASE WHEN load1 IS NOT NULL
+                                       THEN samples ELSE 0 END) > 0
+                         THEN SUM(load1 * CASE WHEN load1 IS NOT NULL
+                                              THEN samples ELSE 0 END)
+                              / SUM(CASE WHEN load1 IS NOT NULL
+                                         THEN samples ELSE 0 END)
+                    END AS load1,
+                    CASE WHEN SUM(CASE WHEN mem_total > 0
+                                       THEN samples ELSE 0 END) > 0
+                         THEN SUM(CASE WHEN mem_total > 0
+                                       THEN (CAST(mem_used AS REAL) / mem_total) * samples
+                                       ELSE 0 END)
+                              / SUM(CASE WHEN mem_total > 0
+                                         THEN samples ELSE 0 END)
+                    END AS mem_ratio,
+                    CASE WHEN SUM(CASE WHEN disk_total > 0
+                                       THEN samples ELSE 0 END) > 0
+                         THEN SUM(CASE WHEN disk_total > 0
+                                       THEN (CAST(disk_used AS REAL) / disk_total) * samples
+                                       ELSE 0 END)
+                              / SUM(CASE WHEN disk_total > 0
+                                         THEN samples ELSE 0 END)
+                    END AS disk_ratio
+               FROM server_metric_rollups
+              WHERE step_secs = 300 AND samples > 0 AND ts >= ",
         );
         builder.push_bind(since);
         builder.push(" AND ts < ");
@@ -15938,6 +16550,130 @@ pub mod server_samples {
             assert_eq!(rows[1].online_samples, 1);
             assert!((rows[1].mem_ratio.unwrap() - 0.35).abs() < 1e-9);
             assert!((rows[1].disk_ratio.unwrap() - 0.70).abs() < 1e-9);
+        }
+
+        /// 24h 概览优先读 5 分钟 rollup：计数 / 可用率与原始表一致；rollup
+        /// 缺失（升级首轮、旧行 samples=0）时逐台回退原始表。
+        #[tokio::test]
+        async fn health_queries_prefer_rollup_counts_and_fall_back_to_raw() {
+            let (pool, server_id) = setup().await;
+            let base = 1_800_000_000_i64; // 可被 3600 整除
+            let now = base + 3_600;
+            for minute in 0..12_i64 {
+                insert_sample(
+                    &pool,
+                    &server_id,
+                    base + minute * SAMPLE_INTERVAL_SECS,
+                    true,
+                )
+                .await;
+            }
+
+            // rollup 还没有行：两条查询都读原始表。
+            let raw_summary = health_summary_filtered(&pool, base, now, None)
+                .await
+                .unwrap();
+            let raw_buckets = health_buckets_filtered(&pool, base, now, 3_600, None)
+                .await
+                .unwrap();
+
+            server_metrics::rollup_round(&pool, now).await.unwrap();
+
+            // rollup 已有 counts：bucket 路径完全不读原始表，结果与原始表一致。
+            let rolled_summary = health_summary_filtered(&pool, base, now, None)
+                .await
+                .unwrap();
+            let rolled_buckets = health_buckets_filtered(&pool, base, now, 3_600, None)
+                .await
+                .unwrap();
+            assert_eq!(rolled_summary, raw_summary);
+            assert_eq!(rolled_buckets.len(), raw_buckets.len());
+            for (rolled, raw) in rolled_buckets.iter().zip(raw_buckets.iter()) {
+                assert_eq!(rolled.server_id, raw.server_id);
+                assert_eq!(rolled.ts, raw.ts);
+                assert_eq!(rolled.samples, raw.samples);
+                assert_eq!(rolled.online_samples, raw.online_samples);
+                assert!((rolled.load1 - raw.load1).abs() < 1e-9);
+                assert!((rolled.mem_ratio.unwrap() - raw.mem_ratio.unwrap()).abs() < 1e-9);
+                assert!((rolled.disk_ratio.unwrap() - raw.disk_ratio.unwrap()).abs() < 1e-9);
+            }
+
+            // 筛选只覆盖选中的服务器。
+            let only = vec![server_id.clone()];
+            let filtered = health_buckets_filtered(&pool, base, now, 3_600, Some(&only))
+                .await
+                .unwrap();
+            assert_eq!(filtered, rolled_buckets);
+
+            // 旧 rollup 行（samples = 0）不能当成可用数据：该服务器回退原始表。
+            sqlx::query("UPDATE server_metric_rollups SET samples = 0, online_samples = 0")
+                .execute(&pool)
+                .await
+                .unwrap();
+            assert_eq!(
+                health_buckets_filtered(&pool, base, now, 3_600, None)
+                    .await
+                    .unwrap(),
+                raw_buckets
+            );
+            assert_eq!(
+                health_summary_filtered(&pool, base, now, None)
+                    .await
+                    .unwrap(),
+                raw_summary
+            );
+        }
+
+        /// 迁移 0089：rollup 的 `disk_ratio_max` 是桶内单条采样的最坏比例，
+        /// 窗口 MAX 必须与原始表完全一致；旧行缺这一列时回退原始表。
+        #[tokio::test]
+        async fn health_summary_rollup_keeps_the_raw_worst_disk_semantics() {
+            let (pool, server_id) = setup().await;
+            let base = 1_800_000_000_i64; // 可被 3600 整除
+            let now = base + 3_600;
+            for (minute, disk_used, disk_total) in [
+                (0_i64, 10_i64, 100_i64),
+                (60, 90, 100),
+                (120, 95, 100),
+                (180, 0, 0), // 分母为 0：既不参与，也不能把最坏值拉回 0。
+                (240, 50, 100),
+            ] {
+                sqlx::query(
+                    "INSERT INTO server_samples
+                        (server_id, ts, sample_secs, online, load1, mem_used, mem_total,
+                         disk_used, disk_total)
+                     VALUES (?, ?, 60, 1, 1.0, 100, 200, ?, ?)",
+                )
+                .bind(&server_id)
+                .bind(base + minute)
+                .bind(disk_used)
+                .bind(disk_total)
+                .execute(&pool)
+                .await
+                .unwrap();
+            }
+
+            let raw = health_summary_filtered(&pool, base, now, None)
+                .await
+                .unwrap();
+            server_metrics::rollup_round(&pool, now).await.unwrap();
+            let rolled = health_summary_filtered(&pool, base, now, None)
+                .await
+                .unwrap();
+            assert_eq!(rolled, raw, "rollup 的可用率 + 磁盘峰值必须与原始表一致");
+            assert!((raw[0].worst_disk_ratio.unwrap() - 0.95).abs() < 1e-9);
+
+            // 0089 之前的旧行没有 disk_ratio_max：该服务器回退原始表。
+            sqlx::query("UPDATE server_metric_rollups SET disk_ratio_max = NULL")
+                .execute(&pool)
+                .await
+                .unwrap();
+            assert_eq!(
+                health_summary_filtered(&pool, base, now, None)
+                    .await
+                    .unwrap(),
+                raw
+            );
         }
 
         /// 24h 汇总一次 GROUP BY 算完：样本数用于加权，最坏磁盘取单次采样最大值。
@@ -16803,7 +17539,8 @@ pub mod server_metrics {
         INSERT INTO server_metric_rollups
             (server_id, step_secs, ts, samples, online_samples, offline_secs,
              cpu_percent, load1, load1_online, mem_used, mem_total,
-             disk_used, disk_total, rx_bps, tx_bps, conn_count, process_count,
+             disk_used, disk_total, disk_ratio_max,
+             rx_bps, tx_bps, conn_count, process_count,
              rx_bps_online, tx_bps_online, latency_ms, metrics_version)
         SELECT server_id, 300, (ts / 300) * 300,
                COUNT(*), SUM(online),
@@ -16815,6 +17552,9 @@ pub mod server_metrics {
                AVG(mem_total),
                AVG(disk_used),
                AVG(disk_total),
+               MAX(CASE WHEN disk_total > 0
+                        THEN CAST(disk_used AS REAL) / disk_total
+                   END),
                AVG(rx_bps),
                AVG(tx_bps),
                AVG(CASE WHEN online = 1 THEN conn_count END),
@@ -16837,6 +17577,7 @@ pub mod server_metrics {
             mem_total = excluded.mem_total,
             disk_used = excluded.disk_used,
             disk_total = excluded.disk_total,
+            disk_ratio_max = excluded.disk_ratio_max,
             rx_bps = excluded.rx_bps,
             tx_bps = excluded.tx_bps,
             conn_count = excluded.conn_count,
@@ -16869,7 +17610,8 @@ pub mod server_metrics {
         INSERT INTO server_metric_rollups
             (server_id, step_secs, ts, samples, online_samples, offline_secs,
              cpu_percent, load1, load1_online, mem_used, mem_total,
-             disk_used, disk_total, rx_bps, tx_bps, conn_count, process_count,
+             disk_used, disk_total, disk_ratio_max,
+             rx_bps, tx_bps, conn_count, process_count,
              rx_bps_online, tx_bps_online, latency_ms, metrics_version)
         SELECT server_id, 3600, (ts / 3600) * 3600,
                SUM(samples), SUM(online_samples), SUM(offline_secs),
@@ -16885,6 +17627,7 @@ pub mod server_metrics {
                AVG(mem_total),
                AVG(disk_used),
                AVG(disk_total),
+               MAX(disk_ratio_max),
                AVG(rx_bps),
                AVG(tx_bps),
                AVG(conn_count),
@@ -16924,6 +17667,7 @@ pub mod server_metrics {
             mem_total = excluded.mem_total,
             disk_used = excluded.disk_used,
             disk_total = excluded.disk_total,
+            disk_ratio_max = excluded.disk_ratio_max,
             rx_bps = excluded.rx_bps,
             tx_bps = excluded.tx_bps,
             conn_count = excluded.conn_count,
@@ -19530,8 +20274,8 @@ pub mod server_metrics {
             assert_eq!(report.upserted_5m, 144 * 12, "每小时 12 个 5m 桶");
             assert_eq!(report.upserted_60m, 144, "每小时 1 个 60m 桶");
             assert!(
-                max_wait < Duration::from_secs(5),
-                "单次写入最多等 busy_timeout（5s），实测 {max_wait:?}"
+                max_wait < Duration::from_secs(10),
+                "单次写入最多等 busy_timeout（10s），实测 {max_wait:?}"
             );
             let stored: i64 = sqlx::query_scalar(
                 "SELECT COALESCE(SUM(weighted), 0) FROM traffic_daily
@@ -19789,6 +20533,137 @@ pub mod server_metrics {
             assert!(
                 rolled_total < Duration::from_secs(5),
                 "7d 快路径 + 24h 趋势总重建必须 < 5s（release 基准）：{rolled_total:?}"
+            );
+
+            drop(db);
+            for suffix in ["", "-wal", "-shm"] {
+                let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
+            }
+        }
+
+        /// 200 台 × 24h 的概览服务器态势基准：对比原始 1 分钟表与 5 分钟
+        /// rollup 的汇总 / 窗口桶。默认 `#[ignore]`，手动运行：
+        ///
+        /// ```text
+        /// PIERWAVE_BENCH_SERVERS=200 cargo test -p pierwave-domain         ///   server_health_rollup_benchmark_200_servers -- --ignored --nocapture
+        /// ```
+        #[ignore = "manual benchmark; run with --ignored --nocapture"]
+        #[tokio::test]
+        async fn server_health_rollup_benchmark_200_servers() {
+            use std::time::{Duration, Instant};
+
+            let servers_count: i64 = std::env::var("PIERWAVE_BENCH_SERVERS")
+                .ok()
+                .and_then(|value| value.parse().ok())
+                .unwrap_or(200);
+            let path = std::env::temp_dir().join(format!(
+                "pierwave-health-bench-{}-{servers_count}.db",
+                std::process::id()
+            ));
+            let url = format!("sqlite://{}?mode=rwc", path.display());
+            let db = Db::connect(&url).await.unwrap();
+            db.migrate().await.unwrap();
+            for index in 0..servers_count {
+                servers::create(
+                    &db.pool,
+                    &format!("health-bench-{index:04}"),
+                    &format!(
+                        "10.{}.{}.{}",
+                        index / 65_536,
+                        (index / 256) % 256,
+                        index % 256
+                    ),
+                    "external",
+                )
+                .await
+                .unwrap();
+            }
+
+            // now 对齐到 5 分钟；24h = 1440 条 / 台，每 13 条 1 条离线。
+            let now = 1_800_000_000_i64;
+            assert_eq!(now % 300, 0);
+            let since = now - 86_400;
+            sqlx::query(
+                "WITH digits(d) AS (
+                     VALUES (0),(1),(2),(3),(4),(5),(6),(7),(8),(9)
+                 ),
+                 nums(n) AS (
+                     SELECT d1.d + 10*d2.d + 100*d3.d + 1000*d4.d
+                       FROM digits d1, digits d2, digits d3, digits d4
+                     UNION ALL
+                     SELECT 10000 + d1.d + 10*d2.d + 100*d3.d
+                       FROM digits d1, digits d2, digits d3
+                      WHERE d1.d + 10*d2.d + 100*d3.d < 440
+                 )
+                 INSERT INTO server_samples
+                     (server_id, ts, sample_secs, online, load1, mem_used, mem_total,
+                      disk_used, disk_total, rx_bps, tx_bps)
+                 SELECT s.id, ? + n * 60, 60,
+                        CASE WHEN (n + s.rowid) % 13 = 0 THEN 0 ELSE 1 END,
+                        1.0, 100, 200, 10, 100, 1000.0, 500.0
+                   FROM servers s CROSS JOIN nums
+                  WHERE n < 1440",
+            )
+            .bind(since)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+
+            async fn timed<F, T>(future: F) -> (T, Duration)
+            where
+                F: std::future::Future<Output = T>,
+            {
+                let start = Instant::now();
+                let value = future.await;
+                (value, start.elapsed())
+            }
+
+            let (raw_summary, raw_summary_dur) = timed(async {
+                server_samples::health_summary_filtered(&db.pool, since, now, None)
+                    .await
+                    .unwrap()
+            })
+            .await;
+            let (raw_buckets, raw_buckets_dur) = timed(async {
+                server_samples::health_buckets_filtered(&db.pool, since, now, 3_600, None)
+                    .await
+                    .unwrap()
+            })
+            .await;
+
+            let rollup_start = Instant::now();
+            server_metrics::rollup_round(&db.pool, now).await.unwrap();
+            let rollup_dur = rollup_start.elapsed();
+
+            let (rolled_summary, rolled_summary_dur) = timed(async {
+                server_samples::health_summary_filtered(&db.pool, since, now, None)
+                    .await
+                    .unwrap()
+            })
+            .await;
+            let (rolled_buckets, rolled_buckets_dur) = timed(async {
+                server_samples::health_buckets_filtered(&db.pool, since, now, 3_600, None)
+                    .await
+                    .unwrap()
+            })
+            .await;
+
+            assert_eq!(rolled_summary, raw_summary, "24h 汇总必须与原始表一致");
+            assert_eq!(rolled_buckets, raw_buckets, "窗口桶必须与原始表一致");
+            let bucket_speedup = raw_buckets_dur.as_secs_f64() / rolled_buckets_dur.as_secs_f64();
+            println!(
+                "[health-bench] servers={servers_count} samples={} rollup_round={rollup_dur:?}",
+                servers_count * 1440
+            );
+            println!(
+                "[health-bench] summary: raw={raw_summary_dur:?} rollup_counts={rolled_summary_dur:?}"
+            );
+            println!(
+                "[health-bench] buckets: raw={raw_buckets_dur:?} rollup={rolled_buckets_dur:?}                  speedup={bucket_speedup:.1}x"
+            );
+            assert!(
+                rolled_buckets_dur < raw_buckets_dur,
+                "rollup 窗口桶必须快于原始表：raw={raw_buckets_dur:?} rollup={rolled_buckets_dur:?}"
             );
 
             drop(db);

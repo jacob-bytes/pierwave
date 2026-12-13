@@ -46,13 +46,37 @@ pub mod user_telegram;
 pub mod xray;
 
 use anyhow::Context;
-use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
+use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 use sqlx::SqlitePool;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
+use std::time::Duration;
 
 /// 编译期打进二进制的迁移集合；恢复校验用它判断「当前程序支持到哪一版」。
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
+
+/// 文件型库的连接池上限。
+///
+/// SQLite 仍然是**单写者**：写事务串行执行，连接数只影响并发读与等待写锁的
+/// 请求数。8 条连接给管理端轮询 + 公开页 + 后台任务留出并发读的余量，又不会
+/// 让每个连接各自占住 64 MB page cache（8 × 64 MB 是上限，实际按需分配）。
+/// 内存库仍走 1 条连接（独立内存库必须如此，见 [`Db::connect`]）。
+pub const MAX_POOL_CONNECTIONS: u32 = 8;
+
+/// 等写锁的上限。原来固定 5 秒，每分钟采样 + 5 分钟 rollup + 心跳同时写时
+/// 偶尔会踩到；10 秒让后台批量写有更多机会排到锁，仍远小于 HTTP 超时。
+pub const BUSY_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// 每条连接的 page cache：负数表示 KiB，-65536 = 64 MiB。
+pub const CACHE_SIZE_KIB: i64 = 65536;
+
+/// 内存映射上限（256 MiB）。平台 / 编译选项不支持时 SQLite 会忽略它，
+/// 读路径自动退回普通 pread/pwrite，不影响正确性。
+pub const MMAP_SIZE_BYTES: i64 = 268_435_456;
+
+/// WAL 自动 checkpoint 阈值（页）。SQLite 默认 1000 页（4 KiB/页时约 4 MiB）；
+/// 显式写出来，避免不同构建的默认值漂移，也让测试能断言。
+pub const WAL_AUTOCHECKPOINT_PAGES: i64 = 1_000;
 
 /// 当前二进制支持的最高迁移版本。
 pub fn latest_migration_version() -> i64 {
@@ -131,7 +155,25 @@ impl Db {
                 .with_context(|| format!("准备数据库文件失败：{}", path.display()))?;
         }
         // 外键打开到连接选项里：池里每条连接都生效，删用户时套餐实例才会级联清理。
-        let opts = options.create_if_missing(true).foreign_keys(true);
+        //
+        // 所有 PRAGMA 也放进连接选项：`pool.execute("PRAGMA ...")` 只会在一号
+        // 连接上执行，池里其余连接仍是默认值（5 秒忙等、FULL 同步、临时表落盘）。
+        // `SqliteConnectOptions` 的 pragma 会随每条新连接一起下发。
+        let mut opts = options
+            .create_if_missing(true)
+            .foreign_keys(true)
+            .busy_timeout(BUSY_TIMEOUT)
+            .pragma("cache_size", (-CACHE_SIZE_KIB).to_string())
+            .pragma("synchronous", "NORMAL")
+            .pragma("mmap_size", MMAP_SIZE_BYTES.to_string())
+            .pragma("temp_store", "MEMORY");
+        if path.is_some() {
+            // 内存库不需要也不支持 WAL；文件库每个连接都尝试 WAL（库级持久化，
+            // 第一个连接成功后其余连接只是确认同一模式）。
+            opts = opts
+                .journal_mode(SqliteJournalMode::Wal)
+                .pragma("wal_autocheckpoint", WAL_AUTOCHECKPOINT_PAGES.to_string());
+        }
         let pool_options = if single_connection_memory {
             // 独立内存库只能有一条连接，且不能让它空闲超时被回收，否则
             // migrate 写在一号连接、查询跑到二号连接会报 `no such table`。
@@ -141,21 +183,12 @@ impl Db {
                 .idle_timeout(None)
                 .max_lifetime(None)
         } else {
-            SqlitePoolOptions::new().max_connections(5)
+            SqlitePoolOptions::new().max_connections(MAX_POOL_CONNECTIONS)
         };
         let pool = pool_options
             .connect_with(opts)
             .await
             .context("打开 SQLite 失败")?;
-        // WAL + 忙等：高频心跳写入时避免整库被写锁住
-        sqlx::query("PRAGMA journal_mode = WAL")
-            .execute(&pool)
-            .await
-            .ok();
-        sqlx::query("PRAGMA busy_timeout = 5000")
-            .execute(&pool)
-            .await
-            .ok();
         if let Some(path) = &path {
             tighten_database_files(path);
         }
@@ -430,6 +463,115 @@ mod tests {
                 "错误要可读：{url} -> {message}"
             );
         }
+    }
+
+    /// 文件库的容量 PRAGMA 必须下发给池里的**每一条**连接。
+    ///
+    /// 只在 `connect` 之后对池执行一次 `PRAGMA` 只作用于当时借到的那条连接；
+    /// 这里同时占满 8 条连接逐条断言，防止后续新增连接退回 SQLite 默认值。
+    #[tokio::test]
+    async fn sqlite_capacity_pragmas_apply_to_every_pooled_connection() {
+        let dir = TestDir::new("pragmas");
+        let db = open_db(&dir.db_path()).await;
+
+        let mut connections = Vec::new();
+        for _ in 0..MAX_POOL_CONNECTIONS {
+            connections.push(db.pool.acquire().await.unwrap());
+        }
+        for (index, conn) in connections.iter_mut().enumerate() {
+            let journal: String = sqlx::query_scalar("PRAGMA journal_mode")
+                .fetch_one(&mut **conn)
+                .await
+                .unwrap();
+            assert_eq!(journal, "wal", "第 {index} 条连接必须是 WAL");
+
+            let cache_size: i64 = sqlx::query_scalar("PRAGMA cache_size")
+                .fetch_one(&mut **conn)
+                .await
+                .unwrap();
+            assert_eq!(cache_size, -CACHE_SIZE_KIB, "第 {index} 条连接 cache_size");
+
+            let synchronous: i64 = sqlx::query_scalar("PRAGMA synchronous")
+                .fetch_one(&mut **conn)
+                .await
+                .unwrap();
+            assert_eq!(synchronous, 1, "第 {index} 条连接必须 synchronous=NORMAL");
+
+            let mmap_size: i64 = sqlx::query_scalar("PRAGMA mmap_size")
+                .fetch_one(&mut **conn)
+                .await
+                .unwrap();
+            // 平台 / 编译选项不支持 mmap 时 SQLite 返回 0（或较小上限）；
+            // 支持时必须采用请求的 256 MiB。
+            assert!(
+                mmap_size == MMAP_SIZE_BYTES || (0..=MMAP_SIZE_BYTES).contains(&mmap_size),
+                "第 {index} 条连接 mmap_size 异常：{mmap_size}"
+            );
+
+            let temp_store: i64 = sqlx::query_scalar("PRAGMA temp_store")
+                .fetch_one(&mut **conn)
+                .await
+                .unwrap();
+            assert_eq!(temp_store, 2, "第 {index} 条连接必须 temp_store=MEMORY");
+
+            let busy_timeout: i64 = sqlx::query_scalar("PRAGMA busy_timeout")
+                .fetch_one(&mut **conn)
+                .await
+                .unwrap();
+            assert_eq!(
+                busy_timeout,
+                BUSY_TIMEOUT.as_millis() as i64,
+                "第 {index} 条连接 busy_timeout"
+            );
+
+            let autocheckpoint: i64 = sqlx::query_scalar("PRAGMA wal_autocheckpoint")
+                .fetch_one(&mut **conn)
+                .await
+                .unwrap();
+            assert_eq!(
+                autocheckpoint, WAL_AUTOCHECKPOINT_PAGES,
+                "第 {index} 条连接 wal_autocheckpoint"
+            );
+        }
+        drop(connections);
+        db.pool.close().await;
+    }
+
+    /// 内存库不设 WAL，但其它容量 PRAGMA 仍然生效，且 `connect + migrate`
+    /// 的既有内存库路径不受影响。
+    #[tokio::test]
+    async fn memory_database_keeps_its_journal_mode_and_still_gets_the_pragmas() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+
+        let journal: String = sqlx::query_scalar("PRAGMA journal_mode")
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+        assert_eq!(journal, "memory", "内存库不能强行切 WAL");
+
+        let cache_size: i64 = sqlx::query_scalar("PRAGMA cache_size")
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+        assert_eq!(cache_size, -CACHE_SIZE_KIB);
+        let busy_timeout: i64 = sqlx::query_scalar("PRAGMA busy_timeout")
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+        assert_eq!(busy_timeout, BUSY_TIMEOUT.as_millis() as i64);
+
+        repo::settings::set(&db.pool, "panel_name", "Memory Pragmas")
+            .await
+            .unwrap();
+        assert_eq!(
+            repo::settings::get(&db.pool, "panel_name")
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("Memory Pragmas")
+        );
+        db.pool.close().await;
     }
 
     /// 内存库 URL 必须能完整跑通 connect + migrate + 读写。

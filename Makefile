@@ -32,6 +32,7 @@ web-install:
 
 web-build:
 	cd web && npm run build
+	node scripts/precompress-web.mjs web/dist
 
 web-test:  ## 前端纯逻辑单测（node:test）
 	cd web && npm test

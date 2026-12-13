@@ -154,8 +154,9 @@ fn backup_too_large_error(db_bytes: u64, max_bytes: u64) -> AppError {
         })),
         format!(
             "当前数据库 {db_bytes} 字节，超过导出/异地备份上限 {max_text}；请先清理数据或调大 \
-             PIERWAVE_MAX_BACKUP_MB 后重试 / The database is {db_bytes} bytes, above the export \
-             limit of {max_text}; clean up data or raise PIERWAVE_MAX_BACKUP_MB and retry"
+             PIERWAVE_BACKUP_MAX_BYTES / PIERWAVE_MAX_BACKUP_MB 后重试 / The database is \
+             {db_bytes} bytes, above the export limit of {max_text}; clean up data or raise \
+             PIERWAVE_BACKUP_MAX_BYTES / PIERWAVE_MAX_BACKUP_MB and retry"
         ),
     )
 }
@@ -444,7 +445,10 @@ pub async fn info(State(state): State<AppState>, user: CurrentUser) -> AppResult
     Ok(Json(json!({
         "db_bytes": db_bytes,
         "too_large": db_bytes > state.max_backup_bytes,
+        // 实际上限：默认 2 GiB，可被 PIERWAVE_BACKUP_MAX_BYTES 覆盖。
+        // 前端据此在管理员点导出前提示，不写死 512 MB。
         "max_bytes": state.max_backup_bytes,
+        "max_mb": state.max_backup_bytes / (1024 * 1024),
         "pending": pending_info(&db_path),
     })))
 }
@@ -2111,6 +2115,33 @@ mod tests {
             "异地备份也要给出大小原因：{payload}"
         );
         assert_ne!(status, StatusCode::BAD_GATEWAY, "超限不能报成 502");
+    }
+
+    /// 未超限：`/backup/info` 报的必须是**实际生效**的上限（不是写死 512 MB），
+    /// 918 MB 的库在默认 2 GiB 下可用；这里注入同一量级验证可配置路径。
+    #[tokio::test]
+    async fn info_reports_the_effective_limit_and_marks_undersized_database_ok() {
+        let limit = 918 * 1024 * 1024;
+        let (_dir, app, state, cookie) = setup_with_limit("limit-info", limit).await;
+        assert_eq!(state.max_backup_bytes, limit);
+
+        let (status, _, body) = request(
+            &app,
+            Some(&cookie),
+            Method::GET,
+            "/api/v1/backup/info",
+            Vec::new(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let info = json(&body);
+        assert_eq!(info["max_bytes"], limit, "{info}");
+        assert_eq!(info["max_mb"], 918, "{info}");
+        assert_eq!(info["too_large"], false, "小库不能报超限：{info}");
+        assert!(
+            info["db_bytes"].as_u64().unwrap() < limit,
+            "测试库必须小于上限：{info}"
+        );
     }
 
     /// 真正的网络 / 认证 / 磁盘错误仍是 502 `backup.remote_upload_failed`，

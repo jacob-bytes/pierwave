@@ -25,6 +25,12 @@ const ENFORCEMENT_RECONCILE_INTERVAL: Duration = Duration::from_secs(5 * 60);
 /// 过期会话清理：每小时扫一次库即可，清理量与登录量成正比、单次很轻。
 const SESSION_PURGE_INTERVAL: Duration = Duration::from_secs(60 * 60);
 
+/// 容量保留期清理：每天一轮，启动时先跑一次。
+///
+/// 具体保留期与分块大小在 [`repo::retention`]；这里只负责触发。启动先跑一轮
+/// 是为了让停机很久的实例不必等到第二天才回收旧行。
+const RETENTION_CLEANUP_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
+
 /// 服务器采样：1 分钟一笔，公开状态页的可用率依赖它。
 const SERVER_SAMPLE_INTERVAL: Duration =
     Duration::from_secs(repo::server_samples::SAMPLE_INTERVAL_SECS as u64);
@@ -1027,6 +1033,42 @@ pub fn spawn_session_purge(state: AppState) -> tokio::task::JoinHandle<()> {
             ticker.tick().await;
             if let Err(error) = run_session_purge(&state).await {
                 tracing::error!(error = %error, "过期会话清理失败");
+            }
+        }
+    })
+}
+
+/// 执行一轮容量保留期清理；幂等，可安全重复调用。
+pub async fn run_retention_cleanup(
+    state: &AppState,
+) -> anyhow::Result<repo::retention::RetentionReport> {
+    let report = repo::retention::run_round(&state.db.pool, repo::now()).await?;
+    if report.total() > 0 {
+        tracing::info!(
+            traffic_reports = report.traffic_reports,
+            audit_log = report.audit_log,
+            traffic_daily = report.traffic_daily,
+            traffic_node_daily = report.traffic_node_daily,
+            traffic_daily_rollup = report.traffic_daily_rollup,
+            chunks = report.chunks,
+            "容量保留期清理完成"
+        );
+    } else {
+        tracing::debug!("容量保留期清理：没有过期行");
+    }
+    Ok(report)
+}
+
+/// 启动容量保留期清理；第一次 tick 立即执行（启动先跑一轮）。
+pub fn spawn_retention_cleanup(state: AppState) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut ticker = tokio::time::interval(RETENTION_CLEANUP_INTERVAL);
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            ticker.tick().await;
+            if let Err(error) = run_retention_cleanup(&state).await {
+                // 清理是旁路：失败只记日志，不影响采集 / 上报 / HTTP。
+                tracing::error!(error = %error, "容量保留期清理失败");
             }
         }
     })

@@ -42,7 +42,7 @@ earlier wrote one every 300 seconds, and legacy rows get `300` from the column
 default. The column only feeds **outage minutes**; availability ratios remain
 row-count weighted.
 
-## 2. 表 `server_metric_rollups`（迁移 0080 / 0082 / 0083 / 0084）/ Table `server_metric_rollups`
+## 2. 表 `server_metric_rollups`（迁移 0080 / 0082 / 0083 / 0084 / 0089）/ Table `server_metric_rollups`
 
 | 字段 / Column | 类型 / Type | 语义 / Meaning |
 | --- | --- | --- |
@@ -58,6 +58,7 @@ row-count weighted.
 | `mem_total` | REAL NULL | 桶内平均总内存（字节）/ mean total memory (bytes) |
 | `disk_used` | REAL NULL | 桶内平均已用磁盘（字节）/ mean used disk (bytes) |
 | `disk_total` | REAL NULL | 桶内平均总磁盘（字节）/ mean total disk (bytes) |
+| `disk_ratio_max` | REAL NULL | 桶内单条原始采样的最坏磁盘占用比（迁移 0089）；窗口 `MAX` 与原始表等价 / worst single-sample disk ratio in the bucket (migration 0089); a window MAX matches raw |
 | `rx_bps` | REAL NULL | 桶内**全部采样**的平均接收速率（字节/秒，管理端口径）/ mean receive rate over **all** samples (B/s, admin) |
 | `tx_bps` | REAL NULL | 桶内**全部采样**的平均发送速率（字节/秒，管理端口径）/ mean transmit rate over **all** samples (B/s, admin) |
 | `conn_count` | REAL NULL | 桶内平均 TCP ESTABLISHED 连接数 / mean established connections |
@@ -93,7 +94,11 @@ bucket by the value alone, so readers/backfill use
 `offline_secs = 0 AND samples > online_samples` as "duration unknown". The next
 rollup round recomputes those rows from the 7-day raw retention in one-hour
 chunks; the partial index
-`idx_server_metric_rollups_legacy_secs` empties afterwards.
+`idx_server_metric_rollups_legacy_secs` empties afterwards. Migration 0089 adds
+`disk_ratio_max`: the 5m row stores the maximum single-sample disk ratio in its
+bucket, the 60m row stores the maximum across its 5m rows, so the admin 24h
+overview can read `MAX(disk_ratio_max)` from rollups with exactly the same
+semantics as the raw `MAX(disk_used / disk_total)`.
 
 ## 2.1 公开页的可用率读数 / Public-page uptime reads
 

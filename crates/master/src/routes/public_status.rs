@@ -22,6 +22,8 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use axum::extract::{Path, Query, State};
+use axum::http::HeaderMap;
+use axum::response::Response;
 use axum::Json;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -695,8 +697,8 @@ fn not_found_error(id: &str) -> AppError {
     )
 }
 
-pub async fn status(State(state): State<AppState>) -> AppResult<Json<Value>> {
-    let settings = crate::routes::settings::load(&state.db).await;
+pub async fn status(State(state): State<AppState>, headers: HeaderMap) -> AppResult<Response> {
+    let settings = state.settings.get_or_load(&state.db).await;
     if settings.public_status_enabled == 0 {
         return Err(disabled_error());
     }
@@ -708,7 +710,16 @@ pub async fn status(State(state): State<AppState>) -> AppResult<Json<Value>> {
         .public_status
         .get_or_build(|| build_snapshot(&state, &settings))
         .await?;
-    Ok(Json(snapshot.list))
+    // ETag 在聚合时算好并随快照缓存；这里只序列化一次响应体。
+    let bytes = serde_json::to_vec(&snapshot.list)
+        .map_err(|error| AppError::Internal(anyhow::Error::from(error)))?;
+    // 默认构造的快照（测试 / 防御性路径）没有预计算 ETag，这里按实际字节补。
+    let etag = if snapshot.etag.is_empty() {
+        crate::etag::strong_etag(&bytes)
+    } else {
+        snapshot.etag.clone()
+    };
+    Ok(crate::etag::json_with_etag(&headers, bytes, &etag))
 }
 
 /// 单台服务器的公开详情：`{ server, series_24h, metrics_24h }`。
@@ -729,8 +740,9 @@ pub async fn status(State(state): State<AppState>) -> AppResult<Json<Value>> {
 pub async fn detail(
     State(state): State<AppState>,
     Path(id): Path<String>,
-) -> AppResult<Json<Value>> {
-    let settings = crate::routes::settings::load(&state.db).await;
+    headers: HeaderMap,
+) -> AppResult<Response> {
+    let settings = state.settings.get_or_load(&state.db).await;
     if settings.public_status_enabled == 0 {
         return Err(disabled_error());
     }
@@ -758,11 +770,17 @@ pub async fn detail(
     } else {
         None
     };
-    Ok(Json(json!({
+    let body = json!({
         "server": server,
         "series_24h": series,
         "metrics_24h": metrics_24h,
-    })))
+    });
+    // 详情包含每次现算的 `metrics_24h`，ETag 必须覆盖最终字节，不能复用
+    // 列表快照的 ETag；未变化时同样返回 304 空 body。
+    let bytes = serde_json::to_vec(&body)
+        .map_err(|error| AppError::Internal(anyhow::Error::from(error)))?;
+    let etag = crate::etag::strong_etag(&bytes);
+    Ok(crate::etag::json_with_etag(&headers, bytes, &etag))
 }
 
 /// `GET /api/v1/public/status/{id}/metrics?range=1h|6h|24h|7d|30d`（无需登录）。
@@ -782,7 +800,7 @@ pub async fn metrics(
     Path(id): Path<String>,
     Query(query): Query<PublicMetricsQuery>,
 ) -> AppResult<Json<PublicMetrics>> {
-    let settings = crate::routes::settings::load(&state.db).await;
+    let settings = state.settings.get_or_load(&state.db).await;
     if settings.public_status_enabled == 0 {
         return Err(disabled_error());
     }
@@ -1138,6 +1156,9 @@ async fn build_snapshot(
     };
     let list = serde_json::to_value(response)
         .map_err(|error| AppError::Internal(anyhow::Error::from(error)))?;
+    let list_bytes = serde_json::to_vec(&list)
+        .map_err(|error| AppError::Internal(anyhow::Error::from(error)))?;
+    let etag = crate::etag::strong_etag(&list_bytes);
     let mut series_by_server = HashMap::with_capacity(series_24h_rows.len());
     for (server_id, value) in series_24h_rows {
         let value = serde_json::to_value(value)
@@ -1146,6 +1167,7 @@ async fn build_snapshot(
     }
     Ok(PublicStatusSnapshot {
         list,
+        etag,
         series: series_by_server,
     })
 }
@@ -1288,6 +1310,30 @@ mod tests {
             serde_json::from_slice(&bytes).unwrap_or(Value::Null),
             String::from_utf8_lossy(&bytes).into_owned(),
         )
+    }
+
+    /// 带请求头的 GET：返回状态码、响应头与原始字节，供 ETag / 304 断言。
+    async fn get_with_headers(
+        app: &Router,
+        uri: &str,
+        headers: &[(&str, &str)],
+    ) -> (StatusCode, axum::http::HeaderMap, Vec<u8>) {
+        let mut builder = Request::builder().method(Method::GET).uri(uri);
+        for (name, value) in headers {
+            builder = builder.header(*name, *value);
+        }
+        let response = app
+            .clone()
+            .oneshot(builder.body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let status = response.status();
+        let headers = response.headers().clone();
+        let bytes = axum::body::to_bytes(response.into_body(), 4 * 1024 * 1024)
+            .await
+            .unwrap()
+            .to_vec();
+        (status, headers, bytes)
     }
 
     /// 详情接口：`GET /api/v1/public/status/{id}`，返回状态码与解析后的 JSON。
@@ -5745,6 +5791,101 @@ mod tests {
             !rendered.contains(&a) && !rendered.contains(&b),
             "审计不能出现服务器 id：{rendered}"
         );
+    }
+
+    // ---- 公开状态页 ETag / 304 ----
+
+    fn etag(headers: &axum::http::HeaderMap) -> String {
+        headers
+            .get(axum::http::header::ETAG)
+            .expect("公开状态页必须带 ETag")
+            .to_str()
+            .unwrap()
+            .to_owned()
+    }
+
+    /// 列表：同一快照内 ETag 稳定；`If-None-Match` 命中返回 304 空 body，
+    /// 且仍保留 `/api/` 的 no-store 与限流（限流在路由层，不会被 304 绕过）。
+    #[tokio::test]
+    async fn public_status_list_has_stable_strong_etag_and_304() {
+        let (app, state) = setup().await;
+        seed_server(&state, "edge-1", "203.0.113.9").await;
+
+        let (status, headers, body) = get_with_headers(&app, "/api/v1/public/status", &[]).await;
+        assert_eq!(status, StatusCode::OK);
+        let first_etag = etag(&headers);
+        assert!(first_etag.starts_with('"'), "必须是强 ETag：{first_etag}");
+        assert!(!body.is_empty());
+
+        let (status, headers, body) = get_with_headers(&app, "/api/v1/public/status", &[]).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(etag(&headers), first_etag, "30 秒快照内的 ETag 必须稳定");
+        assert!(!body.is_empty());
+
+        let (status, headers, body) = get_with_headers(
+            &app,
+            "/api/v1/public/status",
+            &[("if-none-match", first_etag.as_str())],
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_MODIFIED);
+        assert_eq!(etag(&headers), first_etag);
+        assert!(body.is_empty(), "304 不能带 body：{body:?}");
+        assert_eq!(
+            headers
+                .get(axum::http::header::CACHE_CONTROL)
+                .and_then(|value| value.to_str().ok()),
+            Some("no-store"),
+            "304 仍然走 API 的 no-store 安全头"
+        );
+    }
+
+    /// 详情：ETag 覆盖最终序列化字节；重复请求稳定，命中后 304 空 body。
+    #[tokio::test]
+    async fn public_status_detail_has_stable_strong_etag_and_304() {
+        let (app, state) = setup().await;
+        let id = seed_server(&state, "edge-1", "203.0.113.9").await;
+        let uri = format!("/api/v1/public/status/{id}");
+
+        let (status, headers, body) = get_with_headers(&app, &uri, &[]).await;
+        assert_eq!(status, StatusCode::OK);
+        let first_etag = etag(&headers);
+        assert!(!body.is_empty());
+
+        let (status, headers, _) = get_with_headers(&app, &uri, &[]).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            etag(&headers),
+            first_etag,
+            "同一详情（默认 metrics 关闭）的 ETag 必须稳定"
+        );
+
+        let (status, headers, body) =
+            get_with_headers(&app, &uri, &[("if-none-match", first_etag.as_str())]).await;
+        assert_eq!(status, StatusCode::NOT_MODIFIED);
+        assert_eq!(etag(&headers), first_etag);
+        assert!(body.is_empty(), "304 不能带 body：{body:?}");
+    }
+
+    /// 快照内容变化后 ETag 必须变化，不能把旧 304 一直发下去。
+    #[tokio::test]
+    async fn public_status_etag_changes_when_snapshot_changes() {
+        let (app, state) = setup().await;
+        seed_server(&state, "edge-1", "203.0.113.9").await;
+
+        let (_, headers, _) = get_with_headers(&app, "/api/v1/public/status", &[]).await;
+        let before = etag(&headers);
+
+        // 修改公开可见数据并清空快照，强制下一次请求重建。
+        repo::settings::set(&state.db.pool, "panel_name", "Changed")
+            .await
+            .unwrap();
+        state.settings.invalidate();
+        state.public_status.clear();
+
+        let (status, headers, _) = get_with_headers(&app, "/api/v1/public/status", &[]).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_ne!(etag(&headers), before, "快照变化后 ETag 必须变化");
     }
 }
 

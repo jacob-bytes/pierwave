@@ -664,3 +664,76 @@ async fn public_status_uptime_reads_use_the_rollup_step_time_index() {
         );
     }
 }
+
+/// 迁移 0088：节点用量、用户事件与保留期清理都有可用的新索引。
+#[tokio::test]
+async fn capacity_batch_indexes_are_used_by_the_real_queries() {
+    let pool = setup().await;
+
+    // 「我的节点用量」：用户 + 日期窗口，主键以 day 开头帮不上用户过滤。
+    assert_uses_index(
+        &pool,
+        "SELECT server_id, node_tag, SUM(weighted) AS bytes
+         FROM traffic_node_daily
+         WHERE user_id = 'u1' AND day >= '2026-01-01' AND day <= '2026-01-31'
+         GROUP BY server_id, node_tag",
+        "idx_traffic_node_daily_user_day",
+    )
+    .await;
+
+    // 用户自助页的断流/恢复事件列表。
+    assert_uses_index(
+        &pool,
+        "SELECT id, kind, created_at
+         FROM enforcement_events
+         WHERE user_id = 'u1'
+         ORDER BY created_at DESC, rowid DESC
+         LIMIT 20",
+        "idx_enforcement_events_user_created",
+    )
+    .await;
+
+    // 保留期清理：按 received_at 分块定位旧行。
+    assert_uses_index(
+        &pool,
+        "DELETE FROM traffic_reports
+          WHERE rowid IN (
+              SELECT rowid FROM traffic_reports WHERE received_at < 1 LIMIT 5000
+          )",
+        "idx_traffic_reports_received_at",
+    )
+    .await;
+}
+
+/// 概览「服务器态势」的 24h 汇总与窗口桶优先读 5 分钟 rollup：
+/// counts / bucket 查询必须命中 `(step_secs, ts)` 或主键，不能扫全表。
+#[tokio::test]
+async fn server_health_rollup_queries_use_the_rollup_indexes() {
+    let pool = setup().await;
+    for sql in [
+        "SELECT server_id, SUM(samples), SUM(online_samples)
+           FROM server_metric_rollups
+          WHERE step_secs = 300 AND samples > 0 AND ts >= 1 AND ts <= 2
+          GROUP BY server_id",
+        "SELECT server_id,
+                (ts / 3600) * 3600,
+                SUM(samples),
+                SUM(online_samples)
+           FROM server_metric_rollups
+          WHERE step_secs = 300 AND samples > 0 AND ts >= 1 AND ts < 2
+            AND server_id IN ('s1', 's2')
+          GROUP BY server_id, (ts / 3600) * 3600",
+    ] {
+        let details = plan(&pool, sql).await;
+        let joined = details.join("\n");
+        assert!(
+            details.iter().any(|detail| {
+                detail.starts_with("SEARCH")
+                    && (detail.contains("idx_server_metric_rollups_step_ts")
+                        || detail.contains("sqlite_autoindex_server_metric_rollups_1"))
+            }),
+            "服务器态势的 rollup 查询必须走索引：\n{joined}\nSQL: {sql}"
+        );
+        assert_no_full_table_scan(&details, sql);
+    }
+}

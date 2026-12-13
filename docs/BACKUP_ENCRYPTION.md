@@ -323,23 +323,36 @@ master key:
 导出与异地备份（`POST /api/v1/backup/remote/run`）共用这个错误码；只有真正的
 传输 / 认证 / 磁盘失败才是 502 `backup.remote_upload_failed`。
 
-- 默认上限与恢复相同：512 MB；
-- 可用 `PIERWAVE_MAX_BACKUP_MB` 调整（正整数，单位 MB）；
-- `GET /api/v1/backup/info` 额外返回 `too_large: bool` 与 `max_bytes`，前端
-  可在管理员点击导出前提示。
+- **默认上限 2 GiB**：旧默认 512 MB 会让「200 台服务器 / 约 918 MB」的库
+  直接无法导出，2 GiB 覆盖这个量级，同时仍保留 oversized 保护；
+- 用 `PIERWAVE_BACKUP_MAX_BYTES`（字节）覆盖；历史变量
+  `PIERWAVE_MAX_BACKUP_MB`（正整数，单位 MB）继续可用，字节变量优先；
+  非法值（空串 / `0` / 非数字）打 warn 并回落到下一个可用值；
+- `GET /api/v1/backup/info` 返回 `too_large: bool`、实际生效的 `max_bytes`
+  与 `max_mb`，前端在管理员点击导出前提示，不写死 512 MB。
 
-Exports and off-site backups share the `VACUUM INTO` snapshot path. Before
-creating the snapshot, the database size is checked with
-`PRAGMA page_count * page_size` (including pages committed in the WAL). Above
-the limit the endpoint returns a readable `backup.export_too_large` (400) error
-instead of first writing an equally large temporary file. Exports and off-site
-backup (`POST /api/v1/backup/remote/run`) share this code; only a real transport,
-authentication or disk failure is 502 `backup.remote_upload_failed`.
+**磁盘需求**：导出是 `VACUUM INTO` → gzip →（默认）AES-256-GCM 加密的链式
+落盘，峰值会同时存在「原库 + 一致性快照 + gzip 产物 + 加密产物」。按最坏
+情况预留 **至少 1.5–2 倍数据库大小**的空闲磁盘；`VACUUM INTO` 本身需要一份
+完整的库副本，剩余空间不足时会在写快照阶段失败，而不是先破坏原库。超限检查
+在写快照**之前**执行，避免明知放不下还先写一份同样大的临时文件。
 
-- Default limit is the same 512 MB used by restore;
-- override with `PIERWAVE_MAX_BACKUP_MB` (positive integer, megabytes);
-- `GET /api/v1/backup/info` also returns `too_large: bool` and `max_bytes` so the
-  UI can warn before the administrator clicks export.
+English: the export / off-site backup limit now defaults to **2 GiB** (the old
+512 MB default rejected a ~918 MB database with 200 servers). Override it with
+`PIERWAVE_BACKUP_MAX_BYTES` (bytes); the historical
+`PIERWAVE_MAX_BACKUP_MB` (positive integer, megabytes) still works and the
+bytes variable wins when both are set. Invalid values fall through with a
+warning. `GET /api/v1/backup/info` returns `too_large: bool` plus the effective
+`max_bytes` / `max_mb`, so the UI can warn before the administrator clicks
+export instead of hard-coding 512 MB.
+
+Disk requirement: export writes `VACUUM INTO` → gzip → (by default)
+AES-256-GCM, so at peak it holds the original database, the consistent
+snapshot, the gzip artifact and the encrypted artifact. Reserve **at least
+1.5–2× the database size** in free disk space. `VACUUM INTO` needs a full copy
+of the database; if space runs out it fails while writing the snapshot, before
+touching the original. The size check runs **before** the snapshot is written,
+so an oversized database never produces an equally large temp file first.
 
 ### 4.3 `.pre-restore-*` 回滚副本保留 / Pre-restore retention
 

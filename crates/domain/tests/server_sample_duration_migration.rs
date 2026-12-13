@@ -124,6 +124,11 @@ async fn migration_0084_marks_legacy_samples_and_backfills_offline_seconds() {
     // 迁移 0085 的 `load1_online`，先补上该迁移，让 `rollup_round` 与生产
     // 表结构一致；0085 只追加一列，不改变 0084 的时长语义。
     apply_version(&db, 85).await;
+    // 当前写路径还写 0089 的 `disk_ratio_max`；补齐 0086–0089，让测试的
+    // 表结构与生产迁移一致（这些迁移不改变 0084 的时长语义）。
+    for version in 86..=89 {
+        apply_version(&db, version).await;
+    }
     repo::server_metrics::rollup_round(&db.pool, now)
         .await
         .unwrap();

@@ -681,19 +681,153 @@ impl ChainTemplateInsightCache {
     }
 }
 
-/// 导出 / 异地备份的数据库大小上限：与恢复共用 512 MB 默认值。
+/// 导出 / 异地备份的数据库大小上限默认值：**2 GiB**。
 ///
-/// 可用 `PIERWAVE_MAX_BACKUP_MB` 调整；非法值（0 / 非数字）回落默认值，
-/// 避免一个笔误让所有备份静默失败。
-pub const DEFAULT_MAX_BACKUP_BYTES: u64 = pierwave_domain::backup::MAX_BACKUP_BYTES;
+/// 旧默认值 512 MB 对「200 台服务器 / 约 918 MB」的库直接不可用——导出与
+/// 异地备份都会在写快照之前被拦下。2 GiB 覆盖这个量级，同时仍保留上限，
+/// 避免误把几百 GB 的库拖进 `VACUUM INTO` 把磁盘写满。
+///
+/// 可用 `PIERWAVE_BACKUP_MAX_BYTES`（字节）或历史变量
+/// `PIERWAVE_MAX_BACKUP_MB`（MB）调整；字节变量优先。非法值（`0` / 非数字）
+/// 会打一条 warn 并回落到下一个可用值，避免一个笔误让所有备份静默失败。
+pub const DEFAULT_MAX_BACKUP_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+
+/// 环境变量解析的纯函数版本：便于单测覆盖优先级 / 非法值，不污染进程环境。
+fn max_backup_bytes_from_values(bytes: Option<&str>, mb: Option<&str>) -> u64 {
+    if let Some(raw) = bytes {
+        if let Some(parsed) = raw.trim().parse::<u64>().ok().filter(|value| *value > 0) {
+            return parsed;
+        }
+    }
+    if let Some(raw) = mb {
+        if let Some(parsed) = raw.trim().parse::<u64>().ok().filter(|value| *value > 0) {
+            return parsed.saturating_mul(1024 * 1024);
+        }
+    }
+    DEFAULT_MAX_BACKUP_BYTES
+}
 
 fn max_backup_bytes_from_env() -> u64 {
-    std::env::var("PIERWAVE_MAX_BACKUP_MB")
-        .ok()
-        .and_then(|raw| raw.trim().parse::<u64>().ok())
-        .filter(|mb| *mb > 0)
-        .map(|mb| mb.saturating_mul(1024 * 1024))
-        .unwrap_or(DEFAULT_MAX_BACKUP_BYTES)
+    let bytes = std::env::var("PIERWAVE_BACKUP_MAX_BYTES").ok();
+    let mb = std::env::var("PIERWAVE_MAX_BACKUP_MB").ok();
+    if let Some(raw) = bytes.as_deref() {
+        if raw
+            .trim()
+            .parse::<u64>()
+            .ok()
+            .filter(|value| *value > 0)
+            .is_none()
+        {
+            tracing::warn!(
+                value = raw,
+                "PIERWAVE_BACKUP_MAX_BYTES 不是正整数，已忽略 / invalid PIERWAVE_BACKUP_MAX_BYTES, ignoring"
+            );
+        }
+    }
+    if let Some(raw) = mb.as_deref() {
+        if raw
+            .trim()
+            .parse::<u64>()
+            .ok()
+            .filter(|value| *value > 0)
+            .is_none()
+        {
+            tracing::warn!(
+                value = raw,
+                "PIERWAVE_MAX_BACKUP_MB 不是正整数，已忽略 / invalid PIERWAVE_MAX_BACKUP_MB, ignoring"
+            );
+        }
+    }
+    max_backup_bytes_from_values(bytes.as_deref(), mb.as_deref())
+}
+
+/// 设置快照缓存：公开状态页每个请求都要读设置，批量读取已经把 36 条单键
+/// 查询压成 1 条，但匿名请求量大时仍没必要每个都打一次库。
+///
+/// TTL 只有 5 秒：管理员保存设置会立即 [`SettingsCache::invalidate`]，5 秒
+/// 只用于兜住绕过设置 PATCH 的后台写入（例如主控国家自动探测）。缓存的是
+/// 解密后的 [`crate::routes::settings::Settings`]（含秘密明文），与原来
+/// 单次请求里的生命周期相比只多驻留几秒，不落盘、不写日志。
+pub const SETTINGS_CACHE_TTL: Duration = Duration::from_secs(5);
+
+#[derive(Clone)]
+pub struct SettingsCache {
+    inner: Arc<Mutex<Option<(Instant, crate::routes::settings::Settings)>>>,
+    ttl: Duration,
+    /// 实际打库构造快照的次数；测试用它断言 36 次单键查询已经消失。
+    builds: Arc<AtomicU64>,
+}
+
+impl Default for SettingsCache {
+    fn default() -> Self {
+        // 单元测试里很多用例直接 `repo::settings::set` 改库再打接口；
+        // 生产 TTL 会让它们在 5 秒内读到旧值。测试构建默认不缓存，
+        // 需要验证缓存语义的用例显式用 `with_ttl`。
+        #[cfg(test)]
+        {
+            Self::with_ttl(Duration::ZERO)
+        }
+        #[cfg(not(test))]
+        {
+            Self::with_ttl(SETTINGS_CACHE_TTL)
+        }
+    }
+}
+
+impl SettingsCache {
+    pub fn with_ttl(ttl: Duration) -> Self {
+        Self {
+            inner: Arc::new(Mutex::new(None)),
+            ttl,
+            builds: Arc::new(AtomicU64::new(0)),
+        }
+    }
+
+    fn get(&self) -> Option<crate::routes::settings::Settings> {
+        let guard = self
+            .inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        guard
+            .as_ref()
+            .filter(|(at, _)| at.elapsed() < self.ttl)
+            .map(|(_, settings)| settings.clone())
+    }
+
+    fn put(&self, settings: crate::routes::settings::Settings) {
+        let mut guard = self
+            .inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        *guard = Some((Instant::now(), settings));
+        self.builds.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// 设置保存后调用：下一请求必须看到新值。
+    pub fn invalidate(&self) {
+        let mut guard = self
+            .inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        *guard = None;
+    }
+
+    /// 命中直接返回；未命中只执行一次批量读取（一次 `settings` 全表扫描 +
+    /// 每个秘密解密一次）。并发未命中可能各读一次，设置读取很轻，不为它引入
+    /// 单飞锁；保存后的失效语义仍然成立。
+    pub async fn get_or_load(&self, db: &Db) -> crate::routes::settings::Settings {
+        if let Some(settings) = self.get() {
+            return settings;
+        }
+        let settings = crate::routes::settings::load(db).await;
+        self.put(settings.clone());
+        settings
+    }
+
+    #[cfg(test)]
+    pub fn builds(&self) -> u64 {
+        self.builds.load(Ordering::Relaxed)
+    }
 }
 
 /// 公开状态页的结果缓存：30 秒内重复请求直接复用，避免每次打库扫采样表。
@@ -711,6 +845,8 @@ pub const PUBLIC_STATUS_CACHE_TTL: Duration = Duration::from_secs(30);
 pub struct PublicStatusSnapshot {
     /// `GET /api/v1/public/status` 的完整响应（不含 `series_24h`）。
     pub list: Value,
+    /// 列表响应的强 ETag：在聚合时对序列化字节算一次，30 秒缓存期内复用。
+    pub etag: String,
     /// `server_id` → 序列化后的 `series_24h`；只含公开可见的服务器。
     pub series: HashMap<String, Value>,
 }
@@ -1052,6 +1188,8 @@ pub struct AppState {
     pub latest_version: LatestVersionCache,
     /// 公开状态页结果缓存（30 秒）。
     pub public_status: PublicStatusCache,
+    /// 设置快照缓存（5 秒，保存设置后立即失效）。
+    pub settings: SettingsCache,
     /// 公开 WebSocket 的每秒实时速率（协议 33）：内存聚合 + 5 秒可见集合缓存。
     pub public_rates: PublicRateService,
     /// 概览流量快照缓存（默认 12 秒，按日汇总代际失效）。
@@ -1108,6 +1246,7 @@ impl AppState {
             agent_install: AgentInstallConfig::from_env(),
             latest_version: LatestVersionCache::default(),
             public_status: PublicStatusCache::default(),
+            settings: SettingsCache::default(),
             public_rates: PublicRateService::default(),
             overview_traffic: OverviewTrafficCache::with_ttl(overview_cache_ttl_from_env()),
             server_health: ServerHealthCache::default(),
@@ -1284,6 +1423,7 @@ mod tests {
     fn snapshot(generated_at: i64) -> PublicStatusSnapshot {
         PublicStatusSnapshot {
             list: serde_json::json!({ "generated_at": generated_at }),
+            etag: crate::etag::strong_etag(format!("{generated_at}").as_bytes()),
             series: HashMap::new(),
         }
     }
@@ -1617,6 +1757,74 @@ mod tests {
         assert!(cache.get(Some("t2"), 24).is_none(), "id 不同必须 miss");
         assert!(cache.get(Some("t1"), 12).is_none(), "hours 不同必须 miss");
         assert!(cache.get(None, 24).is_none(), "列表与详情不能共用 key");
+    }
+
+    /// 设置缓存：TTL 内多次请求只构建一次；保存后 `invalidate` 必须立刻
+    /// 让下一请求读到新值。公开状态页 3 个 handler 共用这一份快照。
+    #[tokio::test]
+    async fn settings_cache_builds_once_and_invalidates_on_save() {
+        let db = Db::connect("sqlite::memory:").await.unwrap();
+        db.migrate().await.unwrap();
+        assert_eq!(SETTINGS_CACHE_TTL, Duration::from_secs(5));
+        let cache = SettingsCache::with_ttl(Duration::from_secs(60));
+
+        let first = cache.get_or_load(&db).await;
+        assert_eq!(first.panel_name, "PierWave");
+        assert_eq!(cache.builds(), 1, "首次请求构建一次");
+
+        pierwave_domain::repo::settings::set(&db.pool, "panel_name", "Changed")
+            .await
+            .unwrap();
+        let cached = cache.get_or_load(&db).await;
+        assert_eq!(cached.panel_name, first.panel_name, "TTL 内返回缓存快照");
+        for _ in 0..10 {
+            let _ = cache.get_or_load(&db).await;
+        }
+        assert_eq!(cache.builds(), 1, "TTL 内 10 次请求不能重复打库");
+
+        cache.invalidate();
+        let fresh = cache.get_or_load(&db).await;
+        assert_eq!(fresh.panel_name, "Changed", "保存后必须立刻读到新值");
+        assert_eq!(cache.builds(), 2, "失效后只重建一次");
+        db.pool.close().await;
+    }
+
+    /// 备份上限：默认 2 GiB（覆盖 200 台 / 918 MB 的库），字节变量优先于
+    /// 历史的 MB 变量，非法值逐级回落。
+    #[test]
+    fn backup_limit_defaults_to_2_gib_and_env_values_are_ordered() {
+        assert_eq!(DEFAULT_MAX_BACKUP_BYTES, 2 * 1024 * 1024 * 1024);
+        assert_eq!(
+            max_backup_bytes_from_values(None, None),
+            DEFAULT_MAX_BACKUP_BYTES
+        );
+        assert_eq!(
+            max_backup_bytes_from_values(Some("3221225472"), None),
+            3 * 1024 * 1024 * 1024,
+            "PIERWAVE_BACKUP_MAX_BYTES 必须按字节生效"
+        );
+        assert_eq!(
+            max_backup_bytes_from_values(Some("3221225472"), Some("1")),
+            3 * 1024 * 1024 * 1024,
+            "字节变量优先于 MB 变量"
+        );
+        assert_eq!(
+            max_backup_bytes_from_values(None, Some("2048")),
+            2 * 1024 * 1024 * 1024,
+            "历史 MB 变量继续可用"
+        );
+        for invalid in ["", "0", "-1", "not-a-number", " "] {
+            assert_eq!(
+                max_backup_bytes_from_values(Some(invalid), Some("512")),
+                512 * 1024 * 1024,
+                "非法字节值必须回落到 MB：{invalid:?}"
+            );
+            assert_eq!(
+                max_backup_bytes_from_values(Some(invalid), Some(invalid)),
+                DEFAULT_MAX_BACKUP_BYTES,
+                "两个变量都非法时回落默认值：{invalid:?}"
+            );
+        }
     }
 
     /// 30 秒 TTL + `0` 关闭缓存。

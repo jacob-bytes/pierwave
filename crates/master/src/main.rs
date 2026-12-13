@@ -10,6 +10,7 @@ mod auth;
 mod csrf;
 mod enforcement;
 mod error;
+mod etag;
 mod fx;
 mod geo;
 mod login_watch;
@@ -20,7 +21,9 @@ mod remote_backup;
 mod routes;
 mod scheduler;
 mod session_touch;
+mod startup;
 mod state;
+mod static_cache;
 mod tcping;
 mod telegram_bot;
 mod throttle;
@@ -168,15 +171,6 @@ async fn main() -> anyhow::Result<()> {
     let db = Db::connect(&db_url).await?;
     db.migrate().await?;
 
-    // 流量日汇总（概览的读模型）：升级老库 / 恢复备份 / 绕过触发器批量导入后，
-    // 启动时校验一次；不一致就全量重建，一致则什么都不做（幂等）。
-    if pierwave_domain::repo::traffic_rollup::ensure_backfilled(&db.pool)
-        .await
-        .context("校验流量日汇总失败")?
-    {
-        tracing::info!("流量日汇总已全量回填 / traffic daily rollup rebuilt");
-    }
-
     // 启动时应用/拒绝恢复也要进审计；此时还没有登录用户，记系统审计。
     match restore_outcome {
         Some(RestoreOutcome::Applied {
@@ -240,10 +234,16 @@ async fn main() -> anyhow::Result<()> {
     }
 
     let state = AppState::new(db, &web_dir);
+    // 流量日汇总（概览的读模型）：升级老库 / 恢复备份 / 绕过触发器批量导入后
+    // 校验一次，不一致就全量重建。全表求和随历史线性变慢，必须放到后台，
+    // 不能挡在 `axum::serve` 前面；失败只 warn，下一次重启再试。
+    let _traffic_rollup_check = startup::spawn_traffic_rollup_check(state.db.pool.clone());
     // 每日重置：每小时检查一次，启动后立即跑第一轮。
     let _reset_task = scheduler::spawn_daily_reset(state.clone());
     // 过期会话清理：每小时一轮，启动时先跑一次。
     let _session_purge = scheduler::spawn_session_purge(state.clone());
+    // 容量保留期清理：每日一轮（启动先跑），分块删除过期回执 / 审计 / 日账本。
+    let _retention = scheduler::spawn_retention_cleanup(state.clone());
     // 断流：流量上报实时标记 + 每 5 分钟过期对账，统一交给去抖 worker 收敛。
     let _enforce_worker = enforcement::spawn_worker(state.clone());
     let _enforce_reconcile = scheduler::spawn_enforcement_reconcile(state.clone());

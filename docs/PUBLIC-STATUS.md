@@ -1283,6 +1283,31 @@ over the current 24h window on every detail request, and saving either switch
 also flushes the public snapshot, so switches and the time window apply
 immediately.
 
+### ETag / 304
+
+列表与详情都返回**强 ETag**，并支持 `If-None-Match`：
+
+- 列表的 ETag 在聚合时对**列表响应的序列化字节**算一次，跟着 30 秒快照一起
+  缓存；快照不重建，ETag 就不变。
+- 详情的 ETag 对**最终响应字节**（含每次现算的 `metrics_24h`）计算；请求内容
+  未变化时才会命中 304。
+- 命中返回 `304 Not Modified`，**body 为空**；`ETag` 与安全头（`/api/` 的
+  `no-store`）仍保留。限流在路由层、缓存命中判断在 handler 内，304 不会绕过
+  任何一层。
+- ETag 用 FNV-1a 64 位 + 长度生成，跨进程稳定；主控重启不会让客户端缓存
+  全部失效。
+
+English: both the list and the detail return a **strong ETag** and honour
+`If-None-Match`. The list ETag is computed once over the serialized list bytes
+when the snapshot is built and cached with the 30-second snapshot; it stays
+stable while the snapshot is reused. The detail ETag covers the final response
+bytes, including the per-request `metrics_24h`, so a 304 only happens when
+nothing changed. A match returns `304 Not Modified` with an **empty body** while
+keeping `ETag` and the `/api/` `no-store` security header. Rate limiting runs at
+the route layer and the cache lookup inside the handler, so a 304 bypasses
+neither. The hash is FNV-1a 64 plus length, stable across processes, so a master
+restart does not invalidate every client cache.
+
 ### 限流与单飞 / Rate limiting and single-flight
 
 这一节是防刷（S1）与缓存击穿（S2）的行为契约，**只影响匿名公开读取**：

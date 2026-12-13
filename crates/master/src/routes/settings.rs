@@ -561,7 +561,8 @@ impl Default for SiteInfo {
 
 /// 读取公开站点信息；任何单个键异常都只影响它自己（回落到默认值）。
 pub async fn load_site(db: &Db) -> SiteInfo {
-    read_site_info(&db.pool).await
+    let rows = SettingRows::load(&db.pool).await;
+    read_site_info(&rows).await
 }
 
 /// 读取当前生效设置；任何单个键异常都只影响它自己。
@@ -708,6 +709,36 @@ pub async fn load_for_background(db: &Db) -> Result<Settings, SecretError> {
     }
 }
 
+/// 一次性读出的 `settings` 键值快照。
+///
+/// 设置页的公开读取路径原来对每个键各发一条 `SELECT`（约 36 条）；这里在
+/// [`load_inner`] 开头只执行一次 `SELECT key, value FROM settings`，之后所有
+/// 读取 / 解密都在内存里完成。数据库读失败时退化为空快照（所有键回落默认
+/// 值），与原来「单键读失败回落默认值」的可用性语义一致。
+struct SettingRows {
+    values: std::collections::HashMap<String, String>,
+}
+
+impl SettingRows {
+    async fn load(pool: &SqlitePool) -> Self {
+        match repo::settings::list(pool).await {
+            Ok(rows) => Self {
+                values: rows.into_iter().collect(),
+            },
+            Err(error) => {
+                tracing::warn!(error = %error, "批量读取设置失败，整份设置回落默认值");
+                Self {
+                    values: std::collections::HashMap::new(),
+                }
+            }
+        }
+    }
+
+    fn get(&self, key: &str) -> Option<&str> {
+        self.values.get(key).map(String::as_str)
+    }
+}
+
 /// 解密失败的统一文案：只说明「主密钥不匹配或密文损坏」，不包含任何值。
 fn secret_decrypt_error() -> String {
     "已保存的秘密设置无法用当前主密钥解密：请恢复写入时使用的 data/secret.key 或 \
@@ -741,9 +772,11 @@ pub async fn subscription_secret(state: &AppState) -> AppResult<String> {
 
 async fn load_inner(pool: &SqlitePool, master: &SecretKey) -> Settings {
     let defaults = Settings::default();
+    // 只在这里读一次库；下面所有 helper 都从同一份快照取值。
+    let rows = SettingRows::load(pool).await;
     // 三个用户可见秘密需要透明解密。
     let (telegram_bot_token, mut secret_error, token_broken) = read_secret_text(
-        pool,
+        &rows,
         master,
         TELEGRAM_BOT_TOKEN_KEY,
         "",
@@ -751,16 +784,16 @@ async fn load_inner(pool: &SqlitePool, master: &SecretKey) -> Settings {
     )
     .await;
     let (webhook_url, error, webhook_broken) =
-        read_secret_text(pool, master, WEBHOOK_URL_KEY, "", normalize_webhook_url).await;
+        read_secret_text(&rows, master, WEBHOOK_URL_KEY, "", normalize_webhook_url).await;
     secret_error = secret_error.or(error);
     let (backup_webdav_password, error, password_broken) =
-        read_secret_text(pool, master, BACKUP_WEBDAV_PASSWORD_KEY, "", |raw| {
+        read_secret_text(&rows, master, BACKUP_WEBDAV_PASSWORD_KEY, "", |raw| {
             Ok(raw.to_string())
         })
         .await;
     secret_error = secret_error.or(error);
     let (user_bot_token, error, user_bot_token_broken) = read_secret_text(
-        pool,
+        &rows,
         master,
         USER_BOT_TOKEN_KEY,
         "",
@@ -771,7 +804,7 @@ async fn load_inner(pool: &SqlitePool, master: &SecretKey) -> Settings {
     // 内部 hmac_secret_v1 不返回给前端，但必须参与健康检查：否则它单独坏掉时
     // 设置页显示健康，而订阅 / 用户摘要 / 期望态全部 500。
     let (hmac_broken, error) =
-        probe_secret_setting(pool, master, credentials::MASTER_SECRET_KEY).await;
+        probe_secret_setting(&rows, master, credentials::MASTER_SECRET_KEY).await;
     secret_error = secret_error.or(error);
     let mut secret_broken_keys = Vec::new();
     for (broken, key) in [
@@ -788,13 +821,13 @@ async fn load_inner(pool: &SqlitePool, master: &SecretKey) -> Settings {
 
     // 汇率缓存不是秘密，但必须校验形状：手工改库/旧版本残留的坏 JSON 不能
     // 让设置页 500，按「未配置」处理并告警即可。
-    let (fx_rates, fx_rates_updated_at) = read_fx_rates(pool).await;
-    let site = read_site_info(pool).await;
+    let (fx_rates, fx_rates_updated_at) = read_fx_rates(&rows).await;
+    let site = read_site_info(&rows).await;
 
     Settings {
-        panel_name: read_panel_name(pool).await,
+        panel_name: read_panel_name(&rows).await,
         login_max_attempts: read_int(
-            pool,
+            &rows,
             LOGIN_MAX_ATTEMPTS_KEY,
             1,
             20,
@@ -802,7 +835,7 @@ async fn load_inner(pool: &SqlitePool, master: &SecretKey) -> Settings {
         )
         .await,
         login_lock_secs: read_int(
-            pool,
+            &rows,
             LOGIN_LOCK_SECS_KEY,
             60,
             86400,
@@ -810,7 +843,7 @@ async fn load_inner(pool: &SqlitePool, master: &SecretKey) -> Settings {
         )
         .await,
         session_ttl_hours: read_int(
-            pool,
+            &rows,
             SESSION_TTL_HOURS_KEY,
             1,
             720,
@@ -818,7 +851,7 @@ async fn load_inner(pool: &SqlitePool, master: &SecretKey) -> Settings {
         )
         .await,
         agent_upgrade_concurrency: read_int(
-            pool,
+            &rows,
             AGENT_UPGRADE_CONCURRENCY_KEY,
             MIN_AGENT_UPGRADE_CONCURRENCY,
             MAX_AGENT_UPGRADE_CONCURRENCY,
@@ -826,7 +859,7 @@ async fn load_inner(pool: &SqlitePool, master: &SecretKey) -> Settings {
         )
         .await,
         public_status_enabled: read_int(
-            pool,
+            &rows,
             PUBLIC_STATUS_ENABLED_KEY,
             0,
             1,
@@ -834,7 +867,7 @@ async fn load_inner(pool: &SqlitePool, master: &SecretKey) -> Settings {
         )
         .await,
         public_billing_visible: read_int(
-            pool,
+            &rows,
             PUBLIC_BILLING_VISIBLE_KEY,
             0,
             1,
@@ -842,72 +875,77 @@ async fn load_inner(pool: &SqlitePool, master: &SecretKey) -> Settings {
         )
         .await,
         public_server_metrics: read_bool(
-            pool,
+            &rows,
             PUBLIC_SERVER_METRICS_KEY,
             defaults.public_server_metrics,
         )
         .await,
         public_server_conn_process: read_bool(
-            pool,
+            &rows,
             PUBLIC_SERVER_CONN_PROCESS_KEY,
             defaults.public_server_conn_process,
         )
         .await,
         master_country_override: read_text(
-            pool,
+            &rows,
             MASTER_COUNTRY_OVERRIDE_KEY,
             "",
             normalize_master_country_code,
         )
         .await,
         master_country_detected: read_text(
-            pool,
+            &rows,
             MASTER_COUNTRY_DETECTED_KEY,
             "",
             normalize_master_country_code,
         )
         .await,
-        master_geo_auto: read_bool(pool, MASTER_GEO_AUTO_KEY, defaults.master_geo_auto).await,
-        master_geo_url: read_text(pool, MASTER_GEO_URL_KEY, "", normalize_master_geo_url).await,
+        master_geo_auto: read_bool(&rows, MASTER_GEO_AUTO_KEY, defaults.master_geo_auto).await,
+        master_geo_url: read_text(&rows, MASTER_GEO_URL_KEY, "", normalize_master_geo_url).await,
         public_master_location: read_bool(
-            pool,
+            &rows,
             PUBLIC_MASTER_LOCATION_KEY,
             defaults.public_master_location,
         )
         .await,
-        agent_base_url: read_text(pool, AGENT_BASE_URL_KEY, "", normalize_public_base_url).await,
+        agent_base_url: read_text(&rows, AGENT_BASE_URL_KEY, "", normalize_public_base_url).await,
         subscription_base_url: read_text(
-            pool,
+            &rows,
             SUBSCRIPTION_BASE_URL_KEY,
             "",
             normalize_public_base_url,
         )
         .await,
         telegram_bot_token,
-        telegram_chat_id: read_text(pool, TELEGRAM_CHAT_ID_KEY, "", normalize_telegram_chat_id)
+        telegram_chat_id: read_text(&rows, TELEGRAM_CHAT_ID_KEY, "", normalize_telegram_chat_id)
             .await,
         telegram_admin_chat_ids: read_text(
-            pool,
+            &rows,
             TELEGRAM_ADMIN_CHAT_IDS_KEY,
             "",
             normalize_telegram_admin_chat_ids,
         )
         .await,
-        telegram_bot_enabled: read_bool(pool, TELEGRAM_BOT_ENABLED_KEY, false).await,
+        telegram_bot_enabled: read_bool(&rows, TELEGRAM_BOT_ENABLED_KEY, false).await,
         user_bot_token,
-        user_bot_username: read_text(pool, USER_BOT_USERNAME_KEY, "", normalize_user_bot_username)
-            .await,
-        user_bot_enabled: read_bool(pool, USER_BOT_ENABLED_KEY, false).await,
+        user_bot_username: read_text(
+            &rows,
+            USER_BOT_USERNAME_KEY,
+            "",
+            normalize_user_bot_username,
+        )
+        .await,
+        user_bot_enabled: read_bool(&rows, USER_BOT_ENABLED_KEY, false).await,
         webhook_url,
         alert_events: read_text(
-            pool,
+            &rows,
             ALERT_EVENTS_KEY,
             DEFAULT_ALERT_EVENTS,
             normalize_alert_events,
         )
         .await,
         alert_cooldown_secs: read_int(
-            pool,
+            &rows,
             ALERT_COOLDOWN_SECS_KEY,
             MIN_ALERT_COOLDOWN_SECS,
             MAX_ALERT_COOLDOWN_SECS,
@@ -915,36 +953,40 @@ async fn load_inner(pool: &SqlitePool, master: &SecretKey) -> Settings {
         )
         .await,
         update_check_enabled: read_bool(
-            pool,
+            &rows,
             UPDATE_CHECK_ENABLED_KEY,
             defaults.update_check_enabled,
         )
         .await,
         update_check_interval_hours: read_int(
-            pool,
+            &rows,
             UPDATE_CHECK_INTERVAL_HOURS_KEY,
             MIN_UPDATE_CHECK_INTERVAL_HOURS,
             MAX_UPDATE_CHECK_INTERVAL_HOURS,
             defaults.update_check_interval_hours,
         )
         .await,
-        update_check_notify: read_bool(pool, UPDATE_CHECK_NOTIFY_KEY, defaults.update_check_notify)
-            .await,
+        update_check_notify: read_bool(
+            &rows,
+            UPDATE_CHECK_NOTIFY_KEY,
+            defaults.update_check_notify,
+        )
+        .await,
         backup_webdav_enabled: read_bool(
-            pool,
+            &rows,
             BACKUP_WEBDAV_ENABLED_KEY,
             defaults.backup_webdav_enabled,
         )
         .await,
         backup_webdav_url: read_text(
-            pool,
+            &rows,
             BACKUP_WEBDAV_URL_KEY,
             "",
             remote_backup::normalize_webdav_url,
         )
         .await,
         backup_webdav_username: read_text(
-            pool,
+            &rows,
             BACKUP_WEBDAV_USERNAME_KEY,
             "",
             normalize_backup_webdav_username,
@@ -953,7 +995,7 @@ async fn load_inner(pool: &SqlitePool, master: &SecretKey) -> Settings {
         // 密码不做任何规范化：用户设置的原样保存，读回也原样使用。
         backup_webdav_password,
         backup_webdav_interval_hours: read_int(
-            pool,
+            &rows,
             BACKUP_WEBDAV_INTERVAL_HOURS_KEY,
             MIN_BACKUP_WEBDAV_INTERVAL_HOURS,
             MAX_BACKUP_WEBDAV_INTERVAL_HOURS,
@@ -961,14 +1003,14 @@ async fn load_inner(pool: &SqlitePool, master: &SecretKey) -> Settings {
         )
         .await,
         backup_webdav_keep: read_int(
-            pool,
+            &rows,
             BACKUP_WEBDAV_KEEP_KEY,
             MIN_BACKUP_WEBDAV_KEEP,
             MAX_BACKUP_WEBDAV_KEEP,
             defaults.backup_webdav_keep,
         )
         .await,
-        backup_encrypt: read_bool(pool, BACKUP_ENCRYPT_KEY, defaults.backup_encrypt).await,
+        backup_encrypt: read_bool(&rows, BACKUP_ENCRYPT_KEY, defaults.backup_encrypt).await,
         fx_rates,
         fx_rates_updated_at,
         contact_telegram: site.contact_telegram,
@@ -983,10 +1025,10 @@ async fn load_inner(pool: &SqlitePool, master: &SecretKey) -> Settings {
     }
 }
 
-/// 读取并校验 `fx_rates`：非法/读失败都回 `("", 0)`，绝不 panic。
-async fn read_fx_rates(pool: &SqlitePool) -> (String, i64) {
-    match repo::settings::get(pool, FX_RATES_KEY).await {
-        Ok(Some(raw)) => match pierwave_domain::fx::FxRates::from_stored(&raw) {
+/// 读取并校验 `fx_rates`：非法值回落 `("", 0)`，绝不 panic。
+async fn read_fx_rates(rows: &SettingRows) -> (String, i64) {
+    match rows.get(FX_RATES_KEY) {
+        Some(raw) => match pierwave_domain::fx::FxRates::from_stored(raw) {
             Some(rates) => (rates.to_stored(), rates.fetched_at),
             None => {
                 tracing::warn!(
@@ -996,17 +1038,13 @@ async fn read_fx_rates(pool: &SqlitePool) -> (String, i64) {
                 (String::new(), 0)
             }
         },
-        Ok(None) => (String::new(), 0),
-        Err(error) => {
-            tracing::warn!(key = FX_RATES_KEY, error = %error, "读取汇率缓存失败，按未配置处理");
-            (String::new(), 0)
-        }
+        None => (String::new(), 0),
     }
 }
 
-async fn read_panel_name(pool: &SqlitePool) -> String {
-    match repo::settings::get(pool, PANEL_NAME_KEY).await {
-        Ok(Some(raw)) => {
+async fn read_panel_name(rows: &SettingRows) -> String {
+    match rows.get(PANEL_NAME_KEY) {
+        Some(raw) => {
             let name = raw.trim();
             if (1..=64).contains(&name.chars().count()) {
                 name.to_string()
@@ -1015,56 +1053,48 @@ async fn read_panel_name(pool: &SqlitePool) -> String {
                 DEFAULT_PANEL_NAME.to_string()
             }
         }
-        Ok(None) => DEFAULT_PANEL_NAME.to_string(),
-        Err(error) => {
-            tracing::warn!(error = %error, "读取 panel_name 失败，使用默认值");
-            DEFAULT_PANEL_NAME.to_string()
-        }
+        None => DEFAULT_PANEL_NAME.to_string(),
     }
 }
 
 /// 读取文本设置：缺失用默认值；库里的值不合法时也回落默认值并告警。
 async fn read_text(
-    pool: &SqlitePool,
+    rows: &SettingRows,
     key: &str,
     default: &str,
     normalize: fn(&str) -> Result<String, String>,
 ) -> String {
-    match repo::settings::get(pool, key).await {
-        Ok(Some(raw)) => normalize(&raw).unwrap_or_else(|error| {
+    match rows.get(key) {
+        Some(raw) => normalize(raw).unwrap_or_else(|error| {
             tracing::warn!(key, %error, "settings 值非法，使用默认值");
             default.to_string()
         }),
-        Ok(None) => default.to_string(),
-        Err(error) => {
-            tracing::warn!(key, error = %error, "读取设置失败，使用默认值");
-            default.to_string()
-        }
+        None => default.to_string(),
     }
 }
 
-/// 读取公开站点信息：七个键各读一次，坏值回落默认值。
+/// 读取公开站点信息：七个键都来自同一份快照，坏值回落默认值。
 ///
 /// 与 [`read_text`] 共用同一套规范化函数，保证「设置页看到的」与
 /// 「公开端点返回的」口径一致。这里**不读取任何秘密键**。
-async fn read_site_info(pool: &SqlitePool) -> SiteInfo {
+async fn read_site_info(rows: &SettingRows) -> SiteInfo {
     let defaults = SiteInfo::default();
     SiteInfo {
-        contact_telegram: read_text(pool, CONTACT_TELEGRAM_KEY, "", normalize_contact_telegram)
+        contact_telegram: read_text(rows, CONTACT_TELEGRAM_KEY, "", normalize_contact_telegram)
             .await,
-        contact_email: read_text(pool, CONTACT_EMAIL_KEY, "", normalize_contact_email).await,
-        contact_url: read_text(pool, CONTACT_URL_KEY, "", normalize_contact_url).await,
-        contact_note: read_text(pool, CONTACT_NOTE_KEY, "", normalize_contact_note).await,
-        announcement: read_text(pool, ANNOUNCEMENT_KEY, "", normalize_announcement).await,
+        contact_email: read_text(rows, CONTACT_EMAIL_KEY, "", normalize_contact_email).await,
+        contact_url: read_text(rows, CONTACT_URL_KEY, "", normalize_contact_url).await,
+        contact_note: read_text(rows, CONTACT_NOTE_KEY, "", normalize_contact_note).await,
+        announcement: read_text(rows, ANNOUNCEMENT_KEY, "", normalize_announcement).await,
         announcement_level: read_text(
-            pool,
+            rows,
             ANNOUNCEMENT_LEVEL_KEY,
             DEFAULT_ANNOUNCEMENT_LEVEL,
             normalize_announcement_level,
         )
         .await,
         announcement_updated_at: read_int(
-            pool,
+            rows,
             ANNOUNCEMENT_UPDATED_AT_KEY,
             0,
             i64::MAX,
@@ -1080,14 +1110,14 @@ async fn read_site_info(pool: &SqlitePool) -> SiteInfo {
 /// （不含密钥、密文或明文）；调用方把 `broken` 汇总进
 /// [`Settings::secret_broken_keys`]，由 GET 标记、PATCH 走逃生路径。
 async fn read_secret_text(
-    pool: &SqlitePool,
+    rows: &SettingRows,
     master: &SecretKey,
     key: &'static str,
     default: &str,
     normalize: fn(&str) -> Result<String, String>,
 ) -> (String, Option<String>, bool) {
-    match repo::settings::get(pool, key).await {
-        Ok(Some(raw)) => match secret_box::reveal_setting(master, &raw) {
+    match rows.get(key) {
+        Some(raw) => match secret_box::reveal_setting(master, raw) {
             Ok(plain) => (
                 normalize(&plain).unwrap_or_else(|error| {
                     tracing::warn!(key, %error, "settings 值非法，使用默认值");
@@ -1102,11 +1132,7 @@ async fn read_secret_text(
                 (default.to_string(), Some(secret_decrypt_error()), true)
             }
         },
-        Ok(None) => (default.to_string(), None, false),
-        Err(error) => {
-            tracing::warn!(key, error = %error, "读取设置失败，使用默认值");
-            (default.to_string(), None, false)
-        }
+        None => (default.to_string(), None, false),
     }
 }
 
@@ -1115,29 +1141,25 @@ async fn read_secret_text(
 /// 给内部 `hmac_secret_v1` 用：它不参与设置页回显，也不需要交给调用方；
 /// 这里只回答「能不能解开」，解不开时返回可读原因（不含值）。
 async fn probe_secret_setting(
-    pool: &SqlitePool,
+    rows: &SettingRows,
     master: &SecretKey,
     key: &'static str,
 ) -> (bool, Option<String>) {
-    match repo::settings::get(pool, key).await {
-        Ok(Some(raw)) => match secret_box::reveal_setting(master, &raw) {
+    match rows.get(key) {
+        Some(raw) => match secret_box::reveal_setting(master, raw) {
             Ok(_) => (false, None),
             Err(error) => {
                 tracing::error!(key, error = %error, "设置中的秘密无法用当前主密钥解密");
                 (true, Some(secret_decrypt_error()))
             }
         },
-        Ok(None) => (false, None),
-        Err(error) => {
-            tracing::warn!(key, error = %error, "读取设置失败，使用默认值");
-            (false, None)
-        }
+        None => (false, None),
     }
 }
 
-async fn read_int(pool: &SqlitePool, key: &str, min: i64, max: i64, default: i64) -> i64 {
-    match repo::settings::get(pool, key).await {
-        Ok(Some(raw)) => raw
+async fn read_int(rows: &SettingRows, key: &str, min: i64, max: i64, default: i64) -> i64 {
+    match rows.get(key) {
+        Some(raw) => raw
             .trim()
             .parse::<i64>()
             .ok()
@@ -1146,19 +1168,15 @@ async fn read_int(pool: &SqlitePool, key: &str, min: i64, max: i64, default: i64
                 tracing::warn!(key, "settings 值非法，使用默认值 {default}");
                 default
             }),
-        Ok(None) => default,
-        Err(error) => {
-            tracing::warn!(key, error = %error, "读取设置失败，使用默认值 {default}");
-            default
-        }
+        None => default,
     }
 }
 
 /// 读取布尔设置；接受写库用的 `1` / `0` 与更易读的 `true` / `false`。
 /// 其它值（含空串）回落到默认值并告警，避免手工改库让主控启动失败。
-async fn read_bool(pool: &SqlitePool, key: &str, default: bool) -> bool {
-    match repo::settings::get(pool, key).await {
-        Ok(Some(raw)) => match raw.trim().to_ascii_lowercase().as_str() {
+async fn read_bool(rows: &SettingRows, key: &str, default: bool) -> bool {
+    match rows.get(key) {
+        Some(raw) => match raw.trim().to_ascii_lowercase().as_str() {
             "1" | "true" => true,
             "0" | "false" => false,
             _ => {
@@ -1166,11 +1184,7 @@ async fn read_bool(pool: &SqlitePool, key: &str, default: bool) -> bool {
                 default
             }
         },
-        Ok(None) => default,
-        Err(error) => {
-            tracing::warn!(key, error = %error, "读取设置失败，使用默认值 {default}");
-            default
-        }
+        None => default,
     }
 }
 
@@ -1206,6 +1220,7 @@ pub async fn reset_subscription_secret(
 ) -> AppResult<Json<Value>> {
     user.require_admin()?;
     repo::settings::delete(&state.db.pool, credentials::MASTER_SECRET_KEY).await?;
+    state.settings.invalidate();
 
     crate::audit::record(
         &state,
@@ -1685,6 +1700,10 @@ pub async fn update(
     } else {
         None
     };
+
+    // 写入前先让公开状态页使用的设置快照失效：即使下面的某条写入失败，
+    // 下一请求也会从库里重读，而不是继续拿旧缓存。
+    state.settings.invalidate();
 
     for (key, value) in updates {
         // 秘密项落库前加密；空串保持为空（用于清空 webhook_url 这类可清空项）。
@@ -2350,6 +2369,60 @@ mod tests {
     use tower::ServiceExt;
 
     use pierwave_domain::Db;
+
+    /// 设置读取改成「一次快照」后，值必须与逐键读取一致，秘密仍然透明解密。
+    ///
+    /// 读取次数由 `state.rs` 的 `SettingsCache` 测试覆盖（TTL 内 10 次请求只
+    /// 构建一次）；这里验证批量路径没有改变任何字段语义。
+    #[tokio::test]
+    async fn bulk_load_matches_individual_reads_and_decrypts_secrets() {
+        let (_app, state, _admin, _bob) = setup().await;
+        repo::settings::set(&state.db.pool, "panel_name", "Bulk Panel")
+            .await
+            .unwrap();
+        repo::settings::set(&state.db.pool, "login_max_attempts", "7")
+            .await
+            .unwrap();
+        repo::settings::set(
+            &state.db.pool,
+            TELEGRAM_BOT_TOKEN_KEY,
+            &secret_box::encrypt_setting(state.db.secret_key(), "bot-token-canary"),
+        )
+        .await
+        .unwrap();
+
+        let settings = load(&state.db).await;
+        assert_eq!(settings.panel_name, "Bulk Panel");
+        assert_eq!(settings.login_max_attempts, 7);
+        assert_eq!(
+            settings.telegram_bot_token, "bot-token-canary",
+            "批量读取不能跳过秘密解密"
+        );
+        assert_eq!(settings.secret_error, None);
+
+        // 同一时刻的逐键读取必须给出相同值（批量快照没有错位 / 串键）。
+        assert_eq!(
+            repo::settings::get(&state.db.pool, "panel_name")
+                .await
+                .unwrap()
+                .as_deref(),
+            Some(settings.panel_name.as_str())
+        );
+        assert_eq!(
+            repo::settings::get(&state.db.pool, "login_max_attempts")
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("7")
+        );
+        // 库里仍是密文，只有读取路径透明解密。
+        let stored = repo::settings::get(&state.db.pool, TELEGRAM_BOT_TOKEN_KEY)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(secret_box::is_encrypted_setting(&stored));
+        assert!(!stored.contains("bot-token-canary"));
+    }
 
     /// R2：只列值不同的非秘密键；秘密键只出键名，值一律为 null。
     #[test]

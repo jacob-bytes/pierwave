@@ -211,7 +211,12 @@ async fn subscription_read_throttle_middleware(
 
 pub fn router(state: AppState) -> Router {
     let index = state.web_dir.join("index.html");
-    let static_files = ServeDir::new(state.web_dir.as_path()).fallback(ServeFile::new(index));
+    // 构建脚本会为文本资源生成 `<file>.gz`；客户端接受 gzip 时直接发送
+    // 预压缩字节，没有 `.gz` 的文件仍由最外层 CompressionLayer 现压。
+    let static_files = ServeDir::new(state.web_dir.as_path())
+        .precompressed_gzip()
+        .fallback(ServeFile::new(index));
+    let static_cache_state = state.clone();
 
     // 公开状态页的按 IP 读取限流：只包列表与详情两条路由。
     let public_read_limit =
@@ -626,6 +631,12 @@ pub fn router(state: AppState) -> Router {
         ))
         .with_state(state)
         .fallback_service(static_files)
+        // 静态资源缓存头 / ETag / 预压缩协商：包在 CompressionLayer 内侧，
+        // 能同时看到 ServeDir 已选好的预压缩表示与 identity 响应。
+        .layer(axum::middleware::from_fn_with_state(
+            static_cache_state,
+            crate::static_cache::static_cache_headers,
+        ))
         // JSON 提取失败（422 纯文本）统一改写成 `request.invalid_json` 信封；
         // 必须包在业务路由外层，才能覆盖所有端点的 `Json<T>` 提取。
         .layer(axum::middleware::from_fn(crate::error::map_json_rejections))
@@ -813,6 +824,258 @@ mod tests {
             "no-cache"
         );
         assert!(headers.get(header::PRAGMA).is_none());
+    }
+
+    /// 构造 precompressed 测试用的 gzip 字节。
+    fn gzip_bytes(bytes: &[u8]) -> Vec<u8> {
+        use std::io::Write;
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        encoder.write_all(bytes).unwrap();
+        encoder.finish().unwrap()
+    }
+
+    fn write_static(dir: &std::path::Path, relative: &str, bytes: &[u8]) {
+        let path = dir.join(relative);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, bytes).unwrap();
+    }
+
+    /// 带哈希的 Vite 资源：一年 immutable + ETag；非哈希资源不能套 immutable。
+    #[tokio::test]
+    async fn hashed_assets_are_immutable_with_etag_and_plain_assets_are_not() {
+        let dir = TempDir::new();
+        write_static(dir.path(), "index.html", b"<html>panel</html>");
+        write_static(
+            dir.path(),
+            "assets/index-DiwrgTda.js",
+            b"console.log('hashed asset')",
+        );
+        write_static(dir.path(), "assets/app.js", b"console.log('plain asset')");
+        let app = test_app(dir.path()).await;
+
+        let (status, headers, _) =
+            read_response(&app, get_request("/assets/index-DiwrgTda.js", None)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            headers
+                .get(header::CACHE_CONTROL)
+                .and_then(|value| value.to_str().ok()),
+            Some("public, max-age=31536000, immutable"),
+            "带哈希资源必须 immutable"
+        );
+        assert!(headers.get(header::ETAG).is_some(), "带哈希资源必须带 ETag");
+
+        let (status, headers, _) = read_response(&app, get_request("/assets/app.js", None)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_ne!(
+            headers
+                .get(header::CACHE_CONTROL)
+                .and_then(|value| value.to_str().ok()),
+            Some("public, max-age=31536000, immutable"),
+            "没有内容哈希的资源不能 immutable"
+        );
+        assert!(headers.get(header::ETAG).is_some(), "普通静态资源也要 ETag");
+    }
+
+    /// index.html 与 SPA fallback：no-cache + ETag，304 空 body。
+    #[tokio::test]
+    async fn index_and_spa_fallback_are_no_cache_with_etag_and_304() {
+        let dir = TempDir::new();
+        write_static(dir.path(), "index.html", b"<html>panel</html>");
+        let app = test_app(dir.path()).await;
+
+        let (status, index_headers, index_body) = read_response(&app, get_request("/", None)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            index_headers
+                .get(header::CACHE_CONTROL)
+                .and_then(|value| value.to_str().ok()),
+            Some("no-cache"),
+            "index.html 必须 no-cache"
+        );
+        let index_etag = index_headers
+            .get(header::ETAG)
+            .expect("index.html 必须带 ETag")
+            .to_str()
+            .unwrap()
+            .to_owned();
+        assert_eq!(index_body, b"<html>panel</html>");
+
+        // SPA fallback 仍返回 index.html，且沿用同一个 ETag。
+        let (status, headers, body) =
+            read_response(&app, get_request("/some/spa/route", None)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body, b"<html>panel</html>", "SPA fallback 不能被破坏");
+        assert_eq!(
+            headers
+                .get(header::CACHE_CONTROL)
+                .and_then(|value| value.to_str().ok()),
+            Some("no-cache")
+        );
+        assert_eq!(
+            headers
+                .get(header::ETAG)
+                .and_then(|value| value.to_str().ok()),
+            Some(index_etag.as_str())
+        );
+
+        let (status, headers, body) =
+            read_response(&app, get_request("/some/spa/route", Some(&index_etag))).await;
+        assert_eq!(status, StatusCode::NOT_MODIFIED, "ETag 命中必须 304");
+        assert_eq!(
+            headers
+                .get(header::ETAG)
+                .and_then(|value| value.to_str().ok()),
+            Some(index_etag.as_str())
+        );
+        assert!(body.is_empty(), "304 不能带 body：{body:?}");
+    }
+
+    /// 有 `.gz` 时直接发送预压缩字节（不是现压），并带
+    /// `Content-Encoding: gzip` / `Vary: Accept-Encoding`。
+    #[tokio::test]
+    async fn precompressed_gzip_is_served_directly() {
+        let dir = TempDir::new();
+        write_static(dir.path(), "index.html", b"<html>panel</html>");
+        // 故意让 .gz 的内容与原文件不同：只有真的发送预压缩字节才会解出这段。
+        let original = b"console.log('identity')".to_vec();
+        let precompressed_payload = b"console.log('precompressed')".to_vec();
+        let gz = gzip_bytes(&precompressed_payload);
+        write_static(dir.path(), "assets/index-DiwrgTda.js", &original);
+        write_static(dir.path(), "assets/index-DiwrgTda.js.gz", &gz);
+
+        let app = test_app(dir.path()).await;
+        let (status, headers, body) = read_response(
+            &app,
+            get_request_with_accept("/assets/index-DiwrgTda.js", "gzip", None),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            headers
+                .get(header::CONTENT_ENCODING)
+                .and_then(|value| value.to_str().ok()),
+            Some("gzip"),
+            "必须带 Content-Encoding: gzip"
+        );
+        let vary = headers
+            .get(header::VARY)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        assert!(vary.contains("accept-encoding"), "Vary = {vary}");
+        assert_eq!(body, gz, "必须逐字节发送 .gz 文件");
+        let mut decoder = flate2::read::GzDecoder::new(&body[..]);
+        let mut decoded = Vec::new();
+        std::io::Read::read_to_end(&mut decoder, &mut decoded).unwrap();
+        assert_eq!(decoded, precompressed_payload, "发送的必须是预压缩内容");
+
+        // 不接受 gzip 时仍返回原文件，且没有 Content-Encoding。
+        let (status, headers, body) =
+            read_response(&app, get_request("/assets/index-DiwrgTda.js", None)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(headers.get(header::CONTENT_ENCODING).is_none());
+        assert_eq!(body, original);
+    }
+
+    /// 没有 `.gz` 时回退到现压；SPA fallback 也照常工作。
+    #[tokio::test]
+    async fn missing_precompressed_file_falls_back_to_on_the_fly_gzip() {
+        let dir = TempDir::new();
+        write_static(dir.path(), "index.html", b"<html>panel</html>");
+        let original =
+            b"console.log('this asset has no precompressed copy, so gzip on the fly');".to_vec();
+        write_static(dir.path(), "assets/index-abcdefgh.js", &original);
+
+        let app = test_app(dir.path()).await;
+        let (status, headers, body) = read_response(
+            &app,
+            get_request_with_accept("/assets/index-abcdefgh.js", "gzip", None),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            headers
+                .get(header::CONTENT_ENCODING)
+                .and_then(|value| value.to_str().ok()),
+            Some("gzip"),
+            "没有 .gz 时必须由 CompressionLayer 现压"
+        );
+        let vary = headers
+            .get(header::VARY)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        assert!(vary.contains("accept-encoding"), "Vary = {vary}");
+        let mut decoder = flate2::read::GzDecoder::new(&body[..]);
+        let mut decoded = Vec::new();
+        std::io::Read::read_to_end(&mut decoder, &mut decoded).unwrap();
+        assert_eq!(decoded, original, "现压后解压必须与原文一致");
+
+        // SPA 路由没有真实文件，仍落到 index.html。
+        let (status, _, body) = read_response(&app, get_request("/dashboard", None)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body, b"<html>panel</html>");
+    }
+
+    /// 资产 ETag 命中返回 304，且保留 immutable 缓存头。
+    #[tokio::test]
+    async fn asset_etag_returns_304_and_keeps_immutable_cache_control() {
+        let dir = TempDir::new();
+        write_static(dir.path(), "index.html", b"<html>panel</html>");
+        write_static(
+            dir.path(),
+            "assets/index-DiwrgTda.css",
+            b"body { color: red; } /* hashed */",
+        );
+        let app = test_app(dir.path()).await;
+
+        let (status, headers, _) =
+            read_response(&app, get_request("/assets/index-DiwrgTda.css", None)).await;
+        assert_eq!(status, StatusCode::OK);
+        let etag = headers
+            .get(header::ETAG)
+            .expect("资产必须带 ETag")
+            .to_str()
+            .unwrap()
+            .to_owned();
+
+        let (status, headers, body) =
+            read_response(&app, get_request("/assets/index-DiwrgTda.css", Some(&etag))).await;
+        assert_eq!(status, StatusCode::NOT_MODIFIED);
+        assert_eq!(
+            headers
+                .get(header::ETAG)
+                .and_then(|value| value.to_str().ok()),
+            Some(etag.as_str())
+        );
+        assert_eq!(
+            headers
+                .get(header::CACHE_CONTROL)
+                .and_then(|value| value.to_str().ok()),
+            Some("public, max-age=31536000, immutable"),
+            "304 也要保留 immutable"
+        );
+        assert!(body.is_empty(), "304 不能带 body：{body:?}");
+    }
+
+    fn get_request(uri: &str, if_none_match: Option<&str>) -> Request<Body> {
+        get_request_with_accept(uri, "", if_none_match)
+    }
+
+    fn get_request_with_accept(
+        uri: &str,
+        accept_encoding: &str,
+        if_none_match: Option<&str>,
+    ) -> Request<Body> {
+        let mut builder = Request::builder().method(Method::GET).uri(uri);
+        if !accept_encoding.is_empty() {
+            builder = builder.header(header::ACCEPT_ENCODING, accept_encoding);
+        }
+        if let Some(etag) = if_none_match {
+            builder = builder.header(header::IF_NONE_MATCH, etag);
+        }
+        builder.body(Body::empty()).unwrap()
     }
 
     #[tokio::test]

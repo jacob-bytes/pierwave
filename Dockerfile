@@ -13,7 +13,9 @@ WORKDIR /app/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY web/ ./
-RUN npm run build
+# 预压缩在构建期完成：运行期不再为每个资源现压，直接发 .gz 字节。
+COPY scripts/precompress-web.mjs /app/scripts/precompress-web.mjs
+RUN npm run build && node /app/scripts/precompress-web.mjs dist
 
 # ---------- 主控 ----------
 FROM rust:1-slim-bookworm AS builder

@@ -374,3 +374,37 @@ rather than recomputed. The leading partial hour uses the 5-minute rollup over
 to `outage_minutes_24h`. Legacy rows older than the 7-day raw retention cannot
 have their counts / online rates rebuilt and stay at 0 / NULL; the public page
 reads only the last 7 days / 24 hours and admin metric averages are unaffected.
+
+## P7：静态资源缓存 / 预压缩与启动检查（2026-12）
+
+**静态资源**：Vite 产物里 `/assets/*-<hash>.*` 的内容不会变，现在回
+`Cache-Control: public, max-age=31536000, immutable` 与强 ETag；`index.html`
+保持 `no-cache`（含 SPA fallback），但也带 ETag，`If-None-Match` 命中时回
+304 空 body。`make web-build`（以及 Dockerfile）在 Vite 之后运行
+`scripts/precompress-web.mjs`，为 HTML / JS / CSS / SVG / JSON 等文本资源生成
+`<file>.gz`；请求声明 `Accept-Encoding: gzip` 时 `ServeDir` 直接发送预压缩
+字节，并带 `Content-Encoding: gzip` 与 `Vary: Accept-Encoding`。没有 `.gz`
+的资源仍由 `CompressionLayer` 现压，行为不变；SPA fallback 仍落到
+`index.html`。构建脚本不修改 `web/` 业务代码，也不改 `dist/` 里的原文件。
+
+**启动一致性检查**：流量日汇总的 `ensure_backfilled` 要全表求和，随历史
+线性变慢（200 台约 0.9s）。它现在由 `startup::spawn_traffic_rollup_check`
+放进后台任务，`axum::serve` 不再等它；检查失败只 `warn`，下次重启再试，
+幂等重试不会影响启动。单元测试覆盖「spawn 立即返回」「失败被吞掉」与真实
+空库检查三条路径。
+
+English: hashed Vite assets now carry
+`Cache-Control: public, max-age=31536000, immutable` plus a strong ETag;
+`index.html` (including SPA fallback) stays `no-cache` but also carries an ETag
+and returns an empty 304 on `If-None-Match`. `make web-build` (and the
+Dockerfile) runs `scripts/precompress-web.mjs` after Vite to generate
+`<file>.gz` for text assets; `ServeDir` sends those bytes directly when the
+client accepts gzip, with `Content-Encoding: gzip` and
+`Vary: Accept-Encoding`. Assets without a `.gz` still fall back to on-the-fly
+`CompressionLayer`; SPA fallback still resolves to `index.html`, and the build
+script touches neither `web/` application code nor the original `dist/` files.
+The traffic-rollup consistency check (`ensure_backfilled`, a full-table sum that
+grows with history — about 0.9 s at 200 servers) now runs in a background task
+spawned by `startup::spawn_traffic_rollup_check`; `axum::serve` no longer waits
+for it, failures only `warn`, and the next start retries idempotently. Tests
+cover non-blocking spawn, swallowed failures and a real empty-database check.
