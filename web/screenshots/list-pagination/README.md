@@ -15,14 +15,19 @@ injects a fake WebSocket rate frame); no controller or database is needed.
 |---|---|---|---|
 | 公开状态页 `/status` 卡片 + 列表 | 增量加载 / incremental | **40** | `已加载 x / y 台` + `加载更多（剩余 n 台）` |
 | 服务器 `/servers` 表格 + 390 卡片 | 客户端页码 / client pages | **50** | `第 a–b 台，共 n 台` + 上一页 / 页码 / 下一页 |
-| 用户 `/users` 表格 + 390 卡片 | 客户端页码 / client pages | **50**（仍只请求 `limit=200`） | `第 a–b 个，共 n 个` + 上一页 / 页码 / 下一页 |
+| 用户 `/users` 表格 + 390 卡片 | 服务端页码 / server pages | **50**（`limit=50&offset=(page-1)*50`） | `第 a–b 个，共 n 个` + 上一页 / 页码 / 下一页 |
 
 筛选 / 搜索 / 分组任一变化都回到第一页；公开页用显式 `resetPaging()`，
-后台列表用 `useEffect` 监听筛选状态（含浏览器前进后退改 URL）。
+后台列表用 render 期间的派生状态同步页码（含浏览器前进后退改 URL）。
+用户页的总页数来自服务端 `total`；旧主控不返回 `total` 时退回
+「一次取 200、客户端切 50」，页码行为不变且不白屏。
 
 Any filter / search / group change resets to page 1. The public page calls
-`resetPaging()` explicitly; the admin lists watch the filter state with
-`useEffect` so browser back/forward also resets.
+`resetPaging()` explicitly; the admin lists sync the page during render (so
+browser back/forward also resets). The user page derives page count from the
+server `total`; an older controller without `total` falls back to fetching 200
+and slicing 50 per page client-side, so navigation still works without a blank
+screen.
 
 ## 首屏 DOM / First-screen DOM
 
@@ -85,16 +90,25 @@ drops selections from other pages.
 | `servers-selection-1440-dark.png` | 跨页选择 4 台 + 批量条说明 |
 | `servers-highlight-page-3-1440-dark.png` | `?highlight=srv-120` 自动翻到第 3 页 |
 | `servers-footer-1440-light.png` | 亮色页脚 |
-| `users-200-first-{1440,390}-dark.png` | 用户首屏 50 行 / 50 卡 |
+| `users-200-first-{1440,390}-dark.png` | 用户首屏 50 行 / 50 卡（服务端第 1 页） |
 | `users-200-first-footer-{1440,390}-dark.png` | 用户页脚 + 页码 |
-| `users-200-last-page-1440-dark.png` | 第 4 页 151–200 |
-| `users-search-reset-1440-dark.png` | 搜索重置到第 1 页（10 个匹配） |
+| `users-200-last-page-1440-dark.png` | 服务端第 4 页 151–200（`offset=150`） |
+| `users-search-reset-1440-dark.png` | 搜索重置到第 1 页（`q=member-01`，10 个匹配） |
 | `users-footer-1440-light.png` | 亮色页脚 |
 
-`report.json` 记录 66 条断言与 DOM 指标；全部通过后脚本以 0 退出。
+`report.json` 记录 69 条断言与 DOM 指标；全部通过后脚本以 0 退出。
 
-`report.json` records all 66 checks and the DOM metrics; the script exits 0 only
+`report.json` records all 69 checks and the DOM metrics; the script exits 0 only
 when every check passes.
+
+## 250 台服务器筛选 / 250-server filter
+
+概览的服务器筛选把全部选中 id 原样拼成 `server_ids=a,b,…`，前端没有
+200 台上限；主控侧 `MAX_FILTER_SERVERS = 500`（250 / 500 台 200，501 台 400）。
+
+The overview server filter joins every selected id into `server_ids`, with no
+200-server cap in the web client; the controller accepts up to 500 ids
+(250 and 500 return 200, 501 returns 400).
 
 ## 运行 / Run
 

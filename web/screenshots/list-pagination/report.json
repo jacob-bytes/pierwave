@@ -1,5 +1,5 @@
 {
-  "base": "http://127.0.0.1:61678",
+  "base": "http://127.0.0.1:61751",
   "checks": [
     {
       "name": "public/1440: first screen renders exactly 40 cards",
@@ -242,12 +242,12 @@
       "detail": "第 1–50 个，共 200 个"
     },
     {
-      "name": "users/1440: still fetches at most 200 from the server",
+      "name": "users/1440: first request is limit=50&offset=0",
       "ok": true,
-      "detail": ""
+      "detail": "?limit=50&offset=0"
     },
     {
-      "name": "users/1440: truncation notice is still shown at the 200 cap",
+      "name": "users/1440: truncation notice is gone",
       "ok": true,
       "detail": ""
     },
@@ -255,6 +255,11 @@
       "name": "users/1440: last page has 50 rows (151–200)",
       "ok": true,
       "detail": "第 151–200 个，共 200 个"
+    },
+    {
+      "name": "users/1440: last page request is limit=50&offset=150",
+      "ok": true,
+      "detail": "limit=50&offset=150"
     },
     {
       "name": "users/1440: search resets to page 1 and shows 10 matches",
@@ -265,6 +270,11 @@
       "name": "users/1440: search matches the expected 10 users",
       "ok": true,
       "detail": ""
+    },
+    {
+      "name": "users/1440: search request is limit=50&offset=0&q=member-01",
+      "ok": true,
+      "detail": "limit=50&offset=0&q=member-01"
     },
     {
       "name": "users/1440: clearing search returns to the first 50-row page",
@@ -290,6 +300,11 @@
       "name": "users/390: page 2 still renders 50 cards",
       "ok": true,
       "detail": "第 51–100 个，共 200 个"
+    },
+    {
+      "name": "users/390: page 2 requests offset=50",
+      "ok": true,
+      "detail": "limit=50&offset=50"
     },
     {
       "name": "users-390-page-2: no horizontal overflow",

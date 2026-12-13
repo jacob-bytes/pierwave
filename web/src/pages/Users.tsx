@@ -86,16 +86,16 @@ import type { UserView } from "@/lib/api";
 import { errorText } from "@/lib/errors";
 import { formatBytes } from "@/lib/format";
 import { packageStatusLabel, packageStatusTone } from "@/lib/labels";
-import { useDeleteUser, useMe, useUpdateUser, useUsers } from "@/lib/queries";
+import {
+  useDeleteUser,
+  useMe,
+  useUpdateUser,
+  useUsersPage,
+} from "@/lib/queries";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import type { UserFormMode } from "@/lib/schemas";
-import { pageSlice } from "@/lib/pagination";
-import {
-  isUserListTruncated,
-  USERS_PAGE_LIMIT,
-  USERS_PAGE_SIZE,
-} from "@/lib/usersList";
+import { resolveUsersPage, USERS_PAGE_SIZE } from "@/lib/usersList";
 import { t, useI18n } from "@/i18n";
 import { useIsDesktop } from "@/lib/useIsDesktop";
 
@@ -320,10 +320,13 @@ function DeleteUserDialog({
   user,
   open,
   onOpenChange,
+  onDeleted,
 }: {
   user: UserView;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** 删除成功后让列表回退越界页码；刷新由 mutation 的缓存失效负责。 */
+  onDeleted?: () => void;
 }) {
   const deleteUser = useDeleteUser();
 
@@ -361,6 +364,7 @@ function DeleteUserDialog({
                 onSuccess: () => {
                   toast.success(t("users.delete.success"));
                   onOpenChange(false);
+                  onDeleted?.();
                 },
                 onError: (error) => {
                   toast.error(
@@ -385,9 +389,9 @@ export default function UsersPage() {
   const q = (searchParams.get("q") ?? "").trim();
   const [searchInput, setSearchInput] = useState(q);
   const [trackedQ, setTrackedQ] = useState(q);
-  /** 客户端页码（1-based）；后端仍只取前 200 条，这里只切页。 */
+  /** 服务端页码（1-based）；每页 50 条，offset = (page - 1) * 50。 */
   const [page, setPage] = useState(1);
-  const users = useUsers(q);
+  const users = useUsersPage(q, page);
   const me = useMe();
   const updateUser = useUpdateUser();
 
@@ -467,20 +471,14 @@ export default function UsersPage() {
     );
   }
 
-  const items = users.data ?? [];
-  // 客户端分页：只切 200 条里的第 N 页，不发新请求；截断提示仍然针对 200 上限。
-  const pageInfo = pageSlice(items, page, USERS_PAGE_SIZE);
+  // 服务端分页：当前页的数据由后端按 limit/offset 返回，页数用 total 算；
+  // 旧后端没有 total 时 resolveUsersPage 退回客户端切页（见 lib/usersList.ts）。
+  const pageInfo = resolveUsersPage(users.data, page, USERS_PAGE_SIZE);
   const pageItems = pageInfo.items;
-  // 搜索已在上面把页码重置到 1；数据刷新让当前页越界时在 render 期间夹回
-  // 最后一页，不额外跑一轮 effect。
+  // 搜索已在上面把页码重置到 1；删除 / 停用或别人删人让当前页越界时，
+  // 在 render 期间夹回最后一页，不额外跑一轮 effect。
   if (page !== pageInfo.page) setPage(pageInfo.page);
   const showError = users.isError;
-  // 后端没有分页 / total，只能按「返回条数 == 请求上限」判断并明确提示，
-  // 不再静默把第 201 个用户藏掉。
-  const truncated =
-    users.data !== undefined &&
-    !showError &&
-    isUserListTruncated(items, USERS_PAGE_LIMIT);
   const errorMessage = errorText(
     users.error,
     t("users.loadError"),
@@ -730,7 +728,7 @@ export default function UsersPage() {
                   variant="secondary"
                   className="font-mono type-micro font-normal text-muted-foreground"
                 >
-                  {items.length}
+                  {pageInfo.total}
                 </Badge>
               ) : null}
             </CardTitle>
@@ -778,19 +776,6 @@ export default function UsersPage() {
         </CardHeader>
 
         <CardContent className="p-0" aria-busy={users.isPending}>
-          {truncated ? (
-            <div
-              role="status"
-              data-slot="users-list-truncated"
-              data-limit={USERS_PAGE_LIMIT}
-              className="flex flex-wrap items-baseline gap-x-2 gap-y-1 border-b border-border bg-muted/30 px-4 py-2 text-xs text-muted-foreground"
-            >
-              <span className="font-medium text-foreground">
-                {t("users.truncated.title", { limit: USERS_PAGE_LIMIT })}
-              </span>
-              <span>{t("users.truncated.desc")}</span>
-            </div>
-          ) : null}
           {users.isPending && isDesktop ? (
             <SkeletonTable rows={6} columns={COLUMN_COUNT} />
           ) : null}
@@ -848,7 +833,7 @@ export default function UsersPage() {
                   retrying={users.isFetching}
                   onRetry={() => void users.refetch()}
                 />
-              ) : items.length === 0 ? (
+              ) : pageInfo.total === 0 ? (
                 <EmptyRow
                   searching={Boolean(q)}
                   onCreate={() => setFormState({ mode: "create" })}
@@ -873,7 +858,7 @@ export default function UsersPage() {
                     onRetry={() => void users.refetch()}
                   />
                 </Card>
-              ) : items.length === 0 ? (
+              ) : pageInfo.total === 0 ? (
                 <EmptyState
                   size="sm"
                   icon={UsersIcon}
@@ -911,7 +896,7 @@ export default function UsersPage() {
             </div>
           ) : null}
 
-          {!showError && items.length > 0 && pageInfo.pages > 1 ? (
+          {!showError && pageInfo.total > 0 && pageInfo.pages > 1 ? (
             <div
               data-slot="users-list-pagination"
               className="border-t border-border px-4 py-2.5"
@@ -962,6 +947,11 @@ export default function UsersPage() {
           user={deleteTarget}
           onOpenChange={(open) => {
             if (!open) setDeleteTarget(null);
+          }}
+          // 删掉当前页唯一一行时直接回上一页，避免先请求越界页再闪一次空态；
+          // 其它情况由 useDeleteUser 失效 ["users"] 刷新当前页。
+          onDeleted={() => {
+            if (page > 1 && pageItems.length <= 1) setPage(page - 1);
           }}
         />
       ) : null}

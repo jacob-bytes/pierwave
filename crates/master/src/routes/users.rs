@@ -20,6 +20,10 @@ use super::packages::{
 const ROLES: &[&str] = &["admin", "user"];
 const STATUSES: &[&str] = &["active", "disabled"];
 
+/// 用户列表默认页大小 = 单页上限：旧客户端不传 `limit` 时仍然一次拿前 200 条。
+const USERS_DEFAULT_LIMIT: i64 = 200;
+const USERS_MAX_LIMIT: i64 = 200;
+
 fn normalize_enum(field: &str, value: &str, allowed: &[&str]) -> AppResult<String> {
     let value = value.trim().to_ascii_lowercase();
     if allowed.contains(&value.as_str()) {
@@ -79,7 +83,60 @@ async fn user_view(state: &AppState, id: &str) -> AppResult<Value> {
 pub struct ListUsersQuery {
     /// 用户名 / 订阅短码模糊搜索。
     pub q: Option<String>,
+    /// 单页条数，1..=200，缺省 200。
     pub limit: Option<String>,
+    /// 跳过条数，>= 0，缺省 0。
+    pub offset: Option<String>,
+}
+
+/// `limit`：非整数 / 越界都 400（不静默夹取），错误码与 params 供前端翻译。
+fn parse_users_limit(raw: Option<&str>) -> AppResult<i64> {
+    let Some(raw) = raw else {
+        return Ok(USERS_DEFAULT_LIMIT);
+    };
+    let limit = raw.trim().parse::<i64>().map_err(|_| {
+        AppError::coded(
+            "query.limit_invalid",
+            Some(json!({ "min": 1, "max": USERS_MAX_LIMIT })),
+            format!(
+                "limit 必须是 1-{USERS_MAX_LIMIT} 的整数 / \
+                 limit must be an integer between 1 and {USERS_MAX_LIMIT}"
+            ),
+        )
+    })?;
+    if !(1..=USERS_MAX_LIMIT).contains(&limit) {
+        return Err(AppError::coded(
+            "query.limit_out_of_range",
+            Some(json!({ "min": 1, "max": USERS_MAX_LIMIT })),
+            format!(
+                "limit 必须在 1-{USERS_MAX_LIMIT} 之间 / \
+                 limit must be between 1 and {USERS_MAX_LIMIT}"
+            ),
+        ));
+    }
+    Ok(limit)
+}
+
+/// `offset`：非整数 / 负数都 400；没有上界（超过 total 是合法空页）。
+fn parse_users_offset(raw: Option<&str>) -> AppResult<i64> {
+    let Some(raw) = raw else {
+        return Ok(0);
+    };
+    let offset = raw.trim().parse::<i64>().map_err(|_| {
+        AppError::coded(
+            "query.offset_invalid",
+            Some(json!({ "min": 0 })),
+            "offset 必须是非负整数 / offset must be a non-negative integer",
+        )
+    })?;
+    if offset < 0 {
+        return Err(AppError::coded(
+            "query.offset_out_of_range",
+            Some(json!({ "min": 0 })),
+            "offset 必须大于等于 0 / offset must be greater than or equal to 0",
+        ));
+    }
+    Ok(offset)
 }
 
 pub async fn list(
@@ -88,18 +145,18 @@ pub async fn list(
     Query(query): Query<ListUsersQuery>,
 ) -> AppResult<Json<Value>> {
     user.require_admin()?;
-    let limit = match query.limit.as_deref() {
-        None => 200,
-        Some(raw) => raw.parse::<i64>().map_err(|_| {
-            AppError::coded(
-                "query.limit_invalid",
-                Some(json!({ "max": 200 })),
-                "limit 必须是整数",
-            )
-        })?,
-    };
-    let items = repo::users::list_views(&state.db.pool, query.q.as_deref(), limit).await?;
-    Ok(Json(json!({ "items": items })))
+    let limit = parse_users_limit(query.limit.as_deref())?;
+    let offset = parse_users_offset(query.offset.as_deref())?;
+    // 两条查询共用 `q` 的同一个 LIKE 模式：`total` 是命中总数，不是全表人数。
+    let items =
+        repo::users::list_views_page(&state.db.pool, query.q.as_deref(), limit, offset).await?;
+    let total = repo::users::count_with_query(&state.db.pool, query.q.as_deref()).await?;
+    Ok(Json(json!({
+        "items": items,
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+    })))
 }
 
 /// 超额用户数预检：概览「批量停用」对话框第一步展示影响范围。
@@ -989,6 +1046,209 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::OK);
+    }
+
+    /// 分页测试要造 200+ 用户：走 `repo::users::create` 会对每个用户做一次
+    /// Argon2 哈希，测试会从毫秒级变成十秒级；这里只关心列表/分页字段，直接插行。
+    ///
+    /// 所有 seed 用户共享同一个 `created_at`，页面顺序由 `rowid DESC` 决定，
+    /// 正好覆盖线上 `created_at DESC, rowid DESC` 的并列排序键。
+    async fn seed_users(state: &AppState, count: usize) {
+        for index in 0..count {
+            let id = uuid::Uuid::new_v4().to_string();
+            let short_code = uuid::Uuid::new_v4().simple().to_string()[..10].to_string();
+            sqlx::query(
+                "INSERT INTO users
+                    (id, username, password_hash, role, status, short_code,
+                     short_code_updated_at, created_at, updated_at)
+                 VALUES (?, ?, 'unused', 'user', 'active', ?, 0, 1, 1)",
+            )
+            .bind(&id)
+            .bind(format!("member{index:03}"))
+            .bind(&short_code)
+            .execute(&state.db.pool)
+            .await
+            .unwrap();
+        }
+    }
+
+    /// 新分页契约：`total` / `limit` / `offset`，且旧客户端不传 `offset` 时
+    /// 行为不变（还是返回前 200 条）。
+    #[tokio::test]
+    async fn user_listing_paginates_with_total_and_keeps_legacy_default() {
+        let (app, state, admin) = setup().await;
+        seed_users(&state, 205).await;
+
+        // 不传 offset / limit：旧客户端拿到的仍是前 200 条，只是多了分页元信息。
+        let (status, body) = request(&app, Some(&admin), Method::GET, "/api/v1/users", None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["total"], 206, "205 个 seed 用户 + admin");
+        assert_eq!(body["limit"], 200);
+        assert_eq!(body["offset"], 0);
+        assert!(!body.to_string().contains("password_hash"));
+        let first = body["items"].as_array().unwrap();
+        assert_eq!(first.len(), 200);
+        assert_eq!(first[0]["username"], "admin", "created_at 最新的在前");
+        assert_eq!(first[1]["username"], "member204", "并列时按 rowid DESC");
+        assert_eq!(first[199]["username"], "member006");
+
+        // offset=200：第二页只有剩余 6 人，与第一页无重叠；total 不随页变化。
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::GET,
+            "/api/v1/users?offset=200",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["total"], 206);
+        assert_eq!(body["limit"], 200);
+        assert_eq!(body["offset"], 200);
+        let second = body["items"].as_array().unwrap();
+        assert_eq!(second.len(), 6);
+        assert_eq!(second[0]["username"], "member005");
+        assert_eq!(second[5]["username"], "member000");
+        let first_page_ids: Vec<&str> = first.iter().map(|u| u["id"].as_str().unwrap()).collect();
+        assert!(
+            second
+                .iter()
+                .all(|u| !first_page_ids.contains(&u["id"].as_str().unwrap())),
+            "两页不能重叠：{body}"
+        );
+
+        // limit=1：单条页 + offset 组合。
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::GET,
+            "/api/v1/users?limit=1&offset=1",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["limit"], 1);
+        assert_eq!(body["offset"], 1);
+        assert_eq!(body["items"].as_array().unwrap().len(), 1);
+        assert_eq!(body["items"][0]["username"], "member204");
+
+        // offset 超过 total：合法请求，返回空页而不是 400/404。
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::GET,
+            "/api/v1/users?offset=10000",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["total"], 206);
+        assert_eq!(body["offset"], 10000);
+        assert!(body["items"].as_array().unwrap().is_empty());
+    }
+
+    /// `q` 与 `total` 同口径：搜索后的 total 是命中总数，不是全表人数；
+    /// 翻页只在命中集合内切，最后一页可以不足 limit，再往后是空页。
+    #[tokio::test]
+    async fn user_listing_search_paginates_and_counts_the_same_scope() {
+        let (app, state, admin) = setup().await;
+        seed_users(&state, 205).await;
+
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::GET,
+            "/api/v1/users?q=member1&limit=10&offset=0",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["total"], 100, "member100..member199");
+        assert_eq!(body["limit"], 10);
+        assert_eq!(body["offset"], 0);
+        let first = body["items"].as_array().unwrap();
+        assert_eq!(first.len(), 10);
+        assert_eq!(first[0]["username"], "member199", "并列时按 rowid DESC");
+        assert!(
+            first
+                .iter()
+                .all(|u| u["username"].as_str().unwrap().starts_with("member1")),
+            "{body}"
+        );
+
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::GET,
+            "/api/v1/users?q=member1&limit=10&offset=90",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["total"], 100, "翻页不改变 total");
+        let second = body["items"].as_array().unwrap();
+        assert_eq!(second.len(), 10);
+        assert_eq!(second[0]["username"], "member109");
+        assert_eq!(second[9]["username"], "member100");
+
+        // 命中集合的最后一页 + 之后的空页。
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::GET,
+            "/api/v1/users?q=member1&limit=10&offset=100",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["total"], 100);
+        assert!(body["items"].as_array().unwrap().is_empty());
+
+        let (status, body) = request(
+            &app,
+            Some(&admin),
+            Method::GET,
+            "/api/v1/users?q=nobody&limit=10&offset=0",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["total"], 0);
+        assert!(body["items"].as_array().unwrap().is_empty());
+    }
+
+    /// 非法 / 越界的 `limit` / `offset` → 400，带稳定错误码与 `params`，
+    /// 前端可以翻译；不做静默夹取（旧实现把 limit=0 夹成 1）。
+    #[tokio::test]
+    async fn user_listing_rejects_invalid_pagination_parameters() {
+        let (app, _state, admin) = setup().await;
+
+        for (query, code) in [
+            ("limit=abc", "query.limit_invalid"),
+            ("limit=0", "query.limit_out_of_range"),
+            ("limit=201", "query.limit_out_of_range"),
+            ("offset=abc", "query.offset_invalid"),
+            ("offset=-1", "query.offset_out_of_range"),
+        ] {
+            let uri = format!("/api/v1/users?{query}");
+            let (status, body) = request(&app, Some(&admin), Method::GET, &uri, None).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}: {body}");
+            assert_eq!(body["code"], code, "{uri}: {body}");
+            assert!(
+                body["params"]["min"].is_number(),
+                "{uri}: 错误码必须带可翻译的 params：{body}"
+            );
+        }
+
+        // 边界值本身必须合法；offset 没有上界，大 offset 是空页不是错误。
+        for uri in [
+            "/api/v1/users?limit=1&offset=0",
+            "/api/v1/users?limit=200&offset=0",
+            "/api/v1/users?offset=999999999",
+        ] {
+            let (status, body) = request(&app, Some(&admin), Method::GET, uri, None).await;
+            assert_eq!(status, StatusCode::OK, "{uri}: {body}");
+        }
     }
 
     /// 管理员重置密码 / 停用账号必须吊销目标用户的**全部**会话：

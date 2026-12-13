@@ -19,10 +19,24 @@ GET /api/v1/overview?days=7&server_ids=<uuid>,<uuid>,...
   升序排序。因此 `?server_ids=b,a` 与 `?server_ids=a,b,b` 是同一个筛选、也是
   同一个缓存 key。
 - 空项（`a,,b`、首尾逗号、纯空白）直接跳过。
-- 一次最多 **200** 个 id（`MAX_FILTER_SERVERS`）：URL 长度与 SQLite 绑定变量数
+- 一次最多 **500** 个 id（`MAX_FILTER_SERVERS`）：URL 长度与 SQLite 绑定变量数
   都不该被一个查询参数打穿；超过返回 400 `query.server_ids_too_many`。
-  上限按**去重后**的 id 数判断：同一个 id 重复写 201 次仍只是一个筛选条件，
+  上限按**去重后**的 id 数判断：同一个 id 重复写 501 次仍只是一个筛选条件，
   不会 400。
+- **URL 长度与反代**：500 个 UUID 的查询串约 **18.5 KB**（`36` 字符 id +
+  逗号 ≈ 37 B/个）。主控自身不限制请求行长度，但 nginx 默认
+  `large_client_header_buffers 4 8k` 会把请求行卡在 8 KB，直接回
+  **414 Request-URI Too Large**——这不是后端 400，而是请求还没到主控。
+  反代后面板要放开到至少 32 KB：
+
+  ```nginx
+  # http {} 或 server {} 中
+  large_client_header_buffers 4 32k;
+  ```
+
+  Caddy / Go 默认 `MaxHeaderBytes = 1 MB`，500 个 id 无需额外配置；如果前面
+  还有 CDN / WAF / 负载均衡，也要确认它们的请求行（URI）上限 ≥ 32 KB。
+  超过 500 个仍由主控返回 400 `query.server_ids_too_many`。
 - 不传 `server_ids` = 全站（`scope.filtered = false`）。
 
 ## 2. 过滤语义表
@@ -165,7 +179,7 @@ enum OverviewTrafficKey {
 ## 6. 同一参数也用于服务器态势（`/api/v1/overview/server-health`）
 
 `GET /api/v1/overview/server-health?hours=&bucket=&server_ids=` 复用**完全相同**
-的解析、归一化、未知 id / 非法 id / 200 上限语义，并且：
+的解析、归一化、未知 id / 非法 id / 500 上限语义，并且：
 
 - `servers` 只返回选中的服务器；
 - `summary` 按筛选集合**重算**（24h 在线率按样本加权、异常台数、最坏磁盘），
@@ -200,7 +214,9 @@ enum OverviewTrafficKey {
 2. `overview_server_ids_empty_array_returns_empty_result_and_keeps_globals`：
    空数组（`?server_ids=`）；
 3. `overview_server_ids_unknown_are_reported_and_ignored`：未知 id 与「全部未知」；
-4. `overview_rejects_invalid_server_ids_with_400`：非法格式与超过 200 个；
+4. `overview_rejects_invalid_server_ids_with_400`：非法格式与超过 500 个；
+   新增 `overview_accepts_250_and_500_server_ids_but_rejects_501`：
+   250 台与 500 台返回 200，501 台返回 400（`params.max = 500`）；
 5. `overview_server_ids_requires_admin`：非管理员 403、未登录 401；
 6. `overview_cache_is_keyed_by_server_ids`：先全量后筛选、先筛选后全量都不串；
 7. 既有契约测试更新：顶层键集合 = 旧 9 个 + `scope` / `warnings` / `global`。
@@ -212,7 +228,7 @@ enum OverviewTrafficKey {
 `server_health_bucket_exposes_sample_weight_and_online_ratio`（7/12 → 0.5833）、
 `server_health_server_ids_filter_recomputes_summary`（单台/多台/筛选后 summary）、
 `server_health_server_ids_edge_cases_match_overview_semantics`（空/未知/非法/
-去重后 200 上限）、`server_health_cache_is_keyed_by_server_ids`（None 与 Some([])
+去重后 500 上限）、`server_health_cache_is_keyed_by_server_ids`（None 与 Some([])
 隔离、未知 id 不串 warnings）；恢复备份清缓存见
 `routes::backup::tests::successful_restore_clears_overview_and_server_health_caches`。
 
@@ -222,7 +238,7 @@ enum OverviewTrafficKey {
   `forwards` / 双向成员），「按服务器切链」没有唯一答案，会产生重复计数；
   本轮保持全局口径，并在 `scope.global = true` 里标注。
 - 只能按具体服务器 id 筛，不能按分组名 / 国家 / 在线状态等条件筛；上限
-  200 个 id，也没有分页/搜索式的筛选接口。服务器很多时前端应让用户选具体的
+  500 个 id，也没有分页/搜索式的筛选接口。服务器很多时前端应让用户选具体的
   几台，而不是「全选再裁」。
 - 缓存仍是进程内 TTL 语义，多实例部署不互相通知；恢复备份重启后各实例都从空
   缓存开始。
@@ -247,10 +263,25 @@ sort, in order of appearance. Each entry must be a UUID; uppercase and
 non-hyphenated forms are accepted and normalized to lowercase hyphenated form
 (the same representation `Uuid::new_v4().to_string()` produces), then deduped
 and sorted, so `?server_ids=b,a` and `?server_ids=a,b,b` are the same filter and
-the same cache key. Empty entries are skipped. At most **200** ids are accepted
+the same cache key. Empty entries are skipped. At most **500** ids are accepted
 **after dedupe** (`query.server_ids_too_many` otherwise), so the same id repeated
-201 times is still one filter and is not rejected; omitting the parameter means
+501 times is still one filter and is not rejected; omitting the parameter means
 all servers (`scope.filtered = false`).
+
+**URL length and reverse proxies.** 500 UUIDs make a query string of roughly
+**18.5 KB** (37 bytes per id including the comma). nginx's default
+`large_client_header_buffers 4 8k` caps the request line at 8 KB and answers
+**414 Request-URI Too Large** before the request reaches the master; raise it to
+at least 32 KB in the `http {}` or `server {}` block:
+
+```nginx
+large_client_header_buffers 4 32k;
+```
+
+Caddy / Go default to a 1 MB `MaxHeaderBytes`, so 500 ids need no extra config
+there. Any CDN / WAF / load balancer in front must also allow an URI of at least
+32 KB. Above 500 ids the master itself returns 400
+`query.server_ids_too_many`.
 
 ## Semantics
 
@@ -334,7 +365,7 @@ request and never cached.
 ## The same parameter on `/api/v1/overview/server-health`
 
 The health aggregate accepts `?hours=&bucket=&server_ids=` with exactly the same
-parsing, normalization, unknown/invalid/200-cap semantics. It returns only the
+parsing, normalization, unknown/invalid/500-cap semantics. It returns only the
 selected servers, and its `summary` is recomputed over the selected set
 (sample-weighted 24 h uptime, abnormal count, worst disk), so the frontend does
 not have to recompute it. An empty array means an empty result, not the global
@@ -351,7 +382,7 @@ bucket also exposes `online_ratio` / `samples` (and each server its current
   so a per-server split has no single correct answer; it stays global and is
   marked by `scope.global = true`.
 - Filtering only accepts concrete server ids (not group names, countries or
-  online state), capped at 200 ids, with no paged/searchable server picker.
+  online state), capped at 500 ids, with no paged/searchable server picker.
 - The cache is still per-process and TTL based; multi-instance deployments do
   not coordinate invalidation.
 - No `web/` changes (another lane owns the filter control and the "global"
@@ -360,7 +391,7 @@ bucket also exposes `online_ratio` / `samples` (and each server its current
 ## 8. 链路时延（`/api/v1/overview/chain-health`）
 
 `GET /api/v1/overview/chain-health?hours=&bucket=&server_ids=` 复用同一套
-`server_ids` 解析、归一化、未知 id / 非法 id / 去重后 200 上限语义，并且：
+`server_ids` 解析、归一化、未知 id / 非法 id / 去重后 500 上限语义，并且：
 
 - 保留「至少一个成员落在选中服务器」的链；链内的段仍完整返回，不按服务器
   拆段（一条链的段本来就跨两台服务器，拆开没有唯一答案）；
@@ -374,7 +405,7 @@ bucket also exposes `online_ratio` / `samples` (and each server its current
 [CHAIN-HEALTH.md](CHAIN-HEALTH.md)。
 
 English: `/api/v1/overview/chain-health` reuses exactly the same `server_ids`
-parsing, normalization, unknown-id, invalid-id and deduplicated-200-cap
+parsing, normalization, unknown-id, invalid-id and deduplicated-500-cap
 semantics. It keeps chains with at least one selected member, stays a full
 empty result for an empty array (not global), reports unknown ids, recomputes
 `summary` over the kept chains, and caches by

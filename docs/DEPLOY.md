@@ -30,7 +30,19 @@ docker compose up -d
 2. **真实客户端 IP**：用 `$remote_addr` **覆盖** `X-Forwarded-For`，不要追加；
 3. **协议与 Host**：透传 `X-Forwarded-Proto: https` 与原始 `Host`
    （`X-Forwarded-Host` 可选），否则生成的 Agent 安装命令会退回 `http://`，
-   面板的 CSRF 同源校验也会对不上。
+   面板的 CSRF 同源校验也会对不上；
+4. **长查询串**：概览按服务器筛选时一次最多 **500** 个 `server_ids`，URL 约
+   **18.5 KB**。nginx 默认 `large_client_header_buffers 4 8k` 会把请求行卡在
+   8 KB 并直接回 **414**（请求根本没到主控），所以要放宽到至少 32 KB：
+
+   ```nginx
+   # http {} 或 server {} 中
+   large_client_header_buffers 4 32k;
+   ```
+
+   Caddy / Go 默认请求头上限 1 MB，无需额外配置；CDN / WAF / 负载均衡也要
+   允许 ≥ 32 KB 的 URI。超过 500 个 id 由主控返回 400
+   `query.server_ids_too_many`（见 [OVERVIEW-SERVER-FILTER.md](OVERVIEW-SERVER-FILTER.md)）。
 
 nginx 示例（`map` 放在 `http {}` 里）：
 
@@ -44,6 +56,10 @@ server {
     listen 443 ssl;
     http2 on;
     server_name panel.example.com;
+
+    # 概览按服务器筛选一次最多 500 个 UUID（URL 约 18.5 KB）；
+    # 默认 4 8k 会 414 Request-URI Too Large。
+    large_client_header_buffers 4 32k;
 
     ssl_certificate     /etc/letsencrypt/live/panel.example.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/panel.example.com/privkey.pem;
@@ -94,7 +110,14 @@ PIERWAVE_TRUSTED_PROXIES=172.16.0.0/12
 > (`/api/agent/ws`, `/api/v1/public/ws`), overwrite `X-Forwarded-For` with
 > `$remote_addr`, and forward `X-Forwarded-Proto: https` and the original `Host`
 > so generated install commands stay on `https://` and CSRF same-origin checks
-> pass. Behind Docker the container sees the bridge gateway as the peer; set
+> pass. It must also allow long request lines: the overview server filter accepts
+> up to **500** `server_ids` (a ~18.5 KB URL), while nginx's default
+> `large_client_header_buffers 4 8k` answers **414** before the request reaches
+> the master — set `large_client_header_buffers 4 32k;` (Caddy / Go default to a
+> 1 MB header limit and need nothing). More than 500 ids is rejected by the
+> master with 400 `query.server_ids_too_many`
+> (see [OVERVIEW-SERVER-FILTER.md](OVERVIEW-SERVER-FILTER.md)).
+> Behind Docker the container sees the bridge gateway as the peer; set
 > `PIERWAVE_TRUSTED_PROXIES` (for example `172.16.0.0/12`) to trust the forwarded
 > client address. That list replaces the loopback default; a same-host systemd
 > deployment needs no extra setting.

@@ -60,6 +60,8 @@ makes startup fail before the admin is created.
 | `common.enum_invalid` | 不支持的{field}：{value} | field, value |
 | `query.limit_invalid` | limit 必须是整数 | max（部分接口同时给 min） |
 | `query.limit_out_of_range` | limit 必须在 1-{max} 之间 | min, max |
+| `query.offset_invalid` | offset 必须是非负整数 / offset must be a non-negative integer | min |
+| `query.offset_out_of_range` | offset 必须大于等于 0 / offset must be greater than or equal to 0 | min |
 | `query.cursor_invalid` | before 游标无效 | — |
 | `event.cleanup_days_invalid` | 清理天数必须在 {min}-{max} 天之间，或选择全部 | max, min |
 | `request.no_update_fields` | 至少需要提供一个可更新字段 | — |

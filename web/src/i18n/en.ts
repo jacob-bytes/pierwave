@@ -1902,10 +1902,6 @@ const en = {
       "After creating a user, bind traffic packages in Manage packages.",
     loadFailed: "User list failed to load",
     loadError: "Could not load the user list. Check your network and try again.",
-    truncated: {
-      title: "Showing the first {limit} users only",
-      desc: "The server does not support user pagination yet; narrow the list with search to see more.",
-    },
     delete: {
       title: "Delete user",
       desc: "Delete “{username}”? This also unbinds {count} packages and cannot be undone.",
@@ -5352,6 +5348,8 @@ const en = {
     "common.enum_invalid": "Unsupported {field}: {value}",
     "query.limit_invalid": "limit must be an integer",
     "query.limit_out_of_range": "limit must be between 1 and {max}",
+    "query.offset_invalid": "offset must be a non-negative integer",
+    "query.offset_out_of_range": "offset must be greater than or equal to {min}",
     "query.cursor_invalid": "The before cursor is invalid; reload the list from the first page",
     "query.page_invalid": "page must be an integer greater than or equal to 1",
     "query.per_page_invalid": "per_page must be between 1 and {max}",

@@ -510,7 +510,7 @@ UDP 可达）。引擎 / 协议是链级字段（`derive_forwards` 逐跳透传�
 - 接受逗号分隔与重复参数，合并后 UUID 归一化、去重、升序；
 - 不传 = 全部链；`?server_ids=`（空数组）= 空结果，不是全站；
 - 未知 id 忽略并进 `warnings.unknown_ids`；非法 id 400
-  （`query.server_ids_invalid`）；去重后上限 200
+  （`query.server_ids_invalid`）；去重后上限 500
   （`query.server_ids_too_many`）；
 - 保留「至少一个成员落在选中服务器」的链；链内的段仍完整返回，不改写；
   `summary` 只按保留的链重算；`scope.server_ids` 是命中库的 id，
@@ -670,7 +670,7 @@ USE TEMP B-TREE FOR ORDER BY
   （p50 / 丢包 / 顺序 / active / 离线成员）、单成员段长度 1 与轮询全 false、
   `entry` / `exit` 的 `public_port` 与
   `listen_port` 口径、多成员优先级、`server_ids` 筛选后 entry/exit 仍取
-  原链首尾、筛选后只汇总保留的链、筛选（命中/未知/空数组/非法/201 个 id）、
+  原链首尾、筛选后只汇总保留的链、筛选（命中/未知/空数组/非法/501 个 id）、
   非法 `hours`/`bucket`、缓存 key 隔离、非管理员 401/403；
 - 概览计数（`crates/domain/src/repo.rs` / `crates/master/src/routes/overview.rs`）：
   failover 部分离线不算 degraded、均衡类部分离线算 degraded、整组离线算
@@ -1128,7 +1128,7 @@ single `active` flag, a single-member failover group never active, an offline
 member keeping `status: offline` with `p50` possibly `null`, and member p50
 sharing the segment's current 2-hour window while the series still keeps older
 samples), summary worst-loss selection, filtering
-(hit/unknown/empty/invalid/201 ids), entry/exit preserved under `server_ids`
+(hit/unknown/empty/invalid/501 ids), entry/exit preserved under `server_ids`
 filtering, loss under `server_ids` filtering, latency regression, bad
 `hours`/`bucket`, cache-key isolation, cross-view representative agreement plus
 query plans and 401/403. Overview counters are covered as well: a failover chain

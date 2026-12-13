@@ -744,27 +744,61 @@ pub mod users {
         )
     }
 
-    /// 管理端列表：按用户名/订阅短码模糊搜索，全部走参数绑定。
+    /// 列表搜索的 LIKE 模式：`trim` 后为空 = 不搜索。分页查询与 `total` 计数
+    /// 共用同一个模式，保证「翻页看到的集合」与「total」是同一个 `WHERE`。
+    fn search_pattern(q: Option<&str>) -> Option<String> {
+        q.map(str::trim)
+            .filter(|q| !q.is_empty())
+            .map(|q| format!("%{q}%"))
+    }
+
+    /// 管理端列表第一页（兼容旧调用方）：等价于 `offset = 0`。
     pub async fn list_with_query(
         pool: &SqlitePool,
         q: Option<&str>,
         limit: i64,
     ) -> anyhow::Result<Vec<User>> {
-        let pattern = q
-            .map(str::trim)
-            .filter(|q| !q.is_empty())
-            .map(|q| format!("%{q}%"));
+        list_with_query_page(pool, q, limit, 0).await
+    }
+
+    /// 管理端列表：按用户名/订阅短码模糊搜索，`created_at DESC, rowid DESC`
+    /// 稳定排序后取 `limit` 条、跳过 `offset` 条。
+    ///
+    /// 范围校验在路由层（1..=200 / `offset >= 0`，越界 400）；仓储层只做防御性
+    /// 夹取，避免别处直接调用时把负 offset 传进 SQL。
+    pub async fn list_with_query_page(
+        pool: &SqlitePool,
+        q: Option<&str>,
+        limit: i64,
+        offset: i64,
+    ) -> anyhow::Result<Vec<User>> {
+        let pattern = search_pattern(q);
         Ok(sqlx::query_as::<_, User>(
             "SELECT * FROM users
              WHERE (? IS NULL OR username LIKE ? OR short_code LIKE ?)
              ORDER BY created_at DESC, rowid DESC
-             LIMIT ?",
+             LIMIT ? OFFSET ?",
         )
         .bind(pattern.as_deref())
         .bind(pattern.as_deref())
         .bind(pattern.as_deref())
         .bind(limit.clamp(1, 500))
+        .bind(offset.max(0))
         .fetch_all(pool)
+        .await?)
+    }
+
+    /// 与 [`list_with_query_page`] 完全相同的 `WHERE`，返回命中总数（忽略分页）。
+    pub async fn count_with_query(pool: &SqlitePool, q: Option<&str>) -> anyhow::Result<i64> {
+        let pattern = search_pattern(q);
+        Ok(sqlx::query_scalar(
+            "SELECT COUNT(*) FROM users
+             WHERE (? IS NULL OR username LIKE ? OR short_code LIKE ?)",
+        )
+        .bind(pattern.as_deref())
+        .bind(pattern.as_deref())
+        .bind(pattern.as_deref())
+        .fetch_one(pool)
         .await?)
     }
 
@@ -1012,7 +1046,18 @@ pub mod users {
         q: Option<&str>,
         limit: i64,
     ) -> anyhow::Result<Vec<UserView>> {
-        let users = list_with_query(pool, q, limit).await?;
+        list_views_page(pool, q, limit, 0).await
+    }
+
+    /// 分页版列表视图：先查当前页用户，再用一次 IN 查询把套餐实例装配进来
+    /// （无 N+1；IN 的绑定数 = 本页条数，最多 200）。
+    pub async fn list_views_page(
+        pool: &SqlitePool,
+        q: Option<&str>,
+        limit: i64,
+        offset: i64,
+    ) -> anyhow::Result<Vec<UserView>> {
+        let users = list_with_query_page(pool, q, limit, offset).await?;
         let ids: Vec<String> = users.iter().map(|user| user.id.clone()).collect();
         let mut grouped = super::user_packages::group_views_by_users(pool, &ids).await?;
         Ok(users

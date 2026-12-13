@@ -107,7 +107,7 @@ POST   /api/v1/servers/:id/apply   -> {config_version, warnings:[string]}
 ### 接口（全部要求管理员）
 
 ```
-GET    /api/v1/users?q=<用户名/昵称>&limit=200     -> {items:[UserView]}
+GET    /api/v1/users?q=<用户名/昵称>&limit=200&offset=0 -> {items:[UserView],total,limit,offset}
 POST   /api/v1/users                              {username,password,role?,quota_bytes?} -> {user}
 PATCH  /api/v1/users/:id                          {status?,role?,password?,quota_bytes?} -> {user}
 DELETE /api/v1/users/:id                          -> {ok:true}   // 不能删自己
@@ -122,6 +122,10 @@ POST   /api/v1/users/:id/packages                 {package_id,expires_at?,quota_
 PATCH  /api/v1/user-packages/:id                  {expires_at?,quota_override?,reset_day?,status?} -> {item}
 DELETE /api/v1/user-packages/:id                  -> {ok:true}
 ```
+
+用户列表分页：`limit` ∈ 1..=200（缺省 200），`offset` ≥ 0（缺省 0），
+`total` 是 `q` 命中的总数；不传 `offset` 的旧客户端仍拿到前 200 条。
+契约、错误码与测试见 [USERS-PAGINATION.md](USERS-PAGINATION.md)。
 
 ### 校验规则
 
@@ -2743,7 +2747,7 @@ S3/OSS/B2 等对象存储不在本期范围。
   `status` / `online`；`summary` 的 `online_ratio_24h` 独立于 `hours`，
   始终是最近 24h 的加权值。
 - `server_ids` 与 `/api/v1/overview` 同语义：不传 = 全部、空数组 = 空结果、
-  未知 id 进 `warnings.unknown_ids`、非法 400、去重后上限 200；`summary` /
+  未知 id 进 `warnings.unknown_ids`、非法 400、去重后上限 500；`summary` /
   `servers` 按筛选集合重算。
 - `abnormal_servers` = 24h 可用率 < 90% 或最坏磁盘 >= 90% 的服务器数；
   窗口内无采样的服务器不计。`worst_disk_ratio` 是 24h 单次采样最大值。

@@ -32,7 +32,7 @@ const DEFAULT_DAYS: i64 = 7;
 const MAX_DAYS: i64 = 90;
 /// `server_ids` 一次最多多少个：URL 长度与 SQLite 绑定变量数都不该被一个
 /// 查询参数打穿；超过直接 400，而不是让 SQL 在运行时失败。
-const MAX_FILTER_SERVERS: usize = 200;
+const MAX_FILTER_SERVERS: usize = 500;
 
 /// 服务器态势的窗口上限：采样只保留 7 天，再大也查不到数据。
 const HEALTH_MAX_HOURS: i64 = 168;
@@ -227,7 +227,7 @@ pub(crate) fn parse_server_ids(values: &[&str]) -> AppResult<RequestedServers> {
             ids.push(parsed.hyphenated().to_string());
         }
     }
-    // 上限按**去重后**的 id 数判断：同一个 id 写 201 次只是一个筛选条件，
+    // 上限按**去重后**的 id 数判断：同一个 id 写 501 次只是一个筛选条件，
     // URL/sqlite 绑定变量并没有被打穿，不该 400。
     ids.sort_unstable();
     ids.dedup();
@@ -379,7 +379,7 @@ struct ServerHealthResponse {
 /// * 一台服务器的 `buckets` 长度固定等于 `hours * 3600 / bucket`，空桶补 null；
 /// * 24h 汇总独立于请求窗口：`hours=1` 时也能得到真实的 24h 可用率；
 /// * `server_ids` 与 `/api/v1/overview` 同语义：不传 = 全部；空数组 = 空结果；
-///   未知 id 忽略并进 `warnings.unknown_ids`；非法 id 400；上限 200（去重后）。
+///   未知 id 忽略并进 `warnings.unknown_ids`；非法 id 400；上限 500（去重后）。
 ///   `summary` / `servers` 都按筛选后的集合重算。
 /// * `summary_only=1`（也接受 `true`）：只跑 24h 汇总查询，不跑 buckets；
 ///   响应形状不变，但 `servers` 恒为 `[]`，`summary` / `scope` 仍按**全部**
@@ -1557,13 +1557,49 @@ mod tests {
         assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}: {body}");
         assert_eq!(body["code"], "query.server_ids_too_many", "{uri}: {body}");
 
-        // 201 个相同 id：去重后只有一个筛选条件，不能因为原文长度 400。
+        // 上限 +1 个相同 id：去重后只有一个筛选条件，不能因为原文长度 400。
         let repeated = vec![hk.id.clone(); MAX_FILTER_SERVERS + 1];
         let uri = format!("/api/v1/overview?server_ids={}", repeated.join(","));
         let (status, body) = request(&app, Some(&admin), &uri).await;
         assert_eq!(status, StatusCode::OK, "{uri}: {body}");
         assert_eq!(body["scope"]["servers_matched"], 1, "{uri}: {body}");
         assert_eq!(body["scope"]["server_ids"], json!([hk.id.clone()]));
+    }
+
+    /// 筛选规模上限是 500：250 台（旧 200 上限挡住、本轮明确要放开的规模）
+    /// 与 500 台都必须返回 200，501 台才 400。
+    ///
+    /// 用随机 UUID 而不是先建 500 台服务器：这里验证的是参数解析与上限本身；
+    /// 未知 id 会进 `warnings.unknown_ids`，不影响「参数被接受」的结论。
+    #[tokio::test]
+    async fn overview_accepts_250_and_500_server_ids_but_rejects_501() {
+        let (app, _state, admin) = setup().await;
+        let make_ids = |count: usize| -> Vec<String> {
+            (0..count)
+                .map(|_| uuid::Uuid::new_v4().to_string())
+                .collect()
+        };
+
+        for count in [250_usize, MAX_FILTER_SERVERS] {
+            let ids = make_ids(count);
+            let uri = format!("/api/v1/overview?server_ids={}", ids.join(","));
+            let (status, body) = request(&app, Some(&admin), &uri).await;
+            assert_eq!(status, StatusCode::OK, "{count} 个 id 应被接受：{body}");
+            assert_eq!(body["scope"]["filtered"], true, "{count}: {body}");
+            assert_eq!(
+                body["warnings"]["unknown_ids"].as_array().unwrap().len(),
+                count,
+                "{count}: {body}"
+            );
+        }
+
+        let ids = make_ids(MAX_FILTER_SERVERS + 1);
+        let uri = format!("/api/v1/overview?server_ids={}", ids.join(","));
+        let (status, body) = request(&app, Some(&admin), &uri).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "query.server_ids_too_many", "{body}");
+        assert_eq!(body["params"]["max"], 500, "{body}");
+        assert_eq!(body["params"]["count"], 501, "{body}");
     }
 
     /// 非管理员 403（带筛选参数也一样），未登录 401。
@@ -3034,7 +3070,7 @@ mod tests {
         assert_eq!(status, StatusCode::BAD_REQUEST, "body: {body}");
         assert_eq!(body["code"], "query.server_ids_invalid", "{body}");
 
-        // 201 个不同 id → 400；201 个相同 id → 去重后只有一个，必须 200。
+        // 上限 +1 个不同 id → 400；上限 +1 个相同 id → 去重后只有一个，必须 200。
         let many: Vec<String> = (0..=MAX_FILTER_SERVERS)
             .map(|_| uuid::Uuid::new_v4().to_string())
             .collect();

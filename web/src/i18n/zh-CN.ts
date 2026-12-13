@@ -1830,10 +1830,6 @@ const zhCN = {
     emptyDesc: "创建用户后，可以在「管理套餐」里给他绑定流量卡。",
     loadFailed: "用户列表加载失败",
     loadError: "加载用户列表失败，请检查网络后重试",
-    truncated: {
-      title: "仅显示前 {limit} 个用户",
-      desc: "服务端暂不支持用户列表分页；更多用户请用搜索缩小范围。",
-    },
     delete: {
       title: "删除用户",
       desc: "确定删除「{username}」？删除后将同时解绑 {count} 个套餐，且不可恢复。",
@@ -5099,6 +5095,8 @@ const zhCN = {
     "common.enum_invalid": "不支持的{field}：{value}",
     "query.limit_invalid": "limit 必须是整数",
     "query.limit_out_of_range": "limit 必须在 1-{max} 之间",
+    "query.offset_invalid": "offset 必须是非负整数",
+    "query.offset_out_of_range": "offset 必须大于等于 {min}",
     "query.cursor_invalid": "before 游标无效，请从列表第一页重新加载",
     "query.page_invalid": "page 必须是大于等于 1 的整数",
     "query.per_page_invalid": "per_page 必须在 1-{max} 之间",

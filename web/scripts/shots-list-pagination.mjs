@@ -17,8 +17,8 @@
 // - 批量选择跨页保留：第 1 页选 3 台 → 第 2 页选 1 台 → 回第 1 页仍是 4 台，
 //   批量条写明「跨页保留」；表头全选只作用于当前页；
 // - 390 服务器卡片同样每页 50，翻页后仍是卡片；
-// - 用户列表 200 条：客户端每页 50（仍只请求 limit=200），翻到第 4 页、
-//   搜索重置到第 1 页并只剩匹配项，清除搜索回到 50 行；
+// - 用户列表 200 条：服务端每页 50（limit=50&offset=N），total 驱动 4 页；
+//   翻到第 4 页、搜索从第 4 页重置到第 1 页且只剩匹配项，清除搜索回第 1 页；
 // - 1440 / 390、亮 / 暗无横向溢出、无控制台错误。
 //
 // 截图落在 `web/screenshots/list-pagination/`，断言报告在 report.json。
@@ -375,14 +375,28 @@ async function mockApi(page) {
     }
     if (pathname === "/api/v1/users" && method === "GET") {
       const q = (url.searchParams.get("q") ?? "").trim().toLowerCase();
-      const items = q
+      const matched = q
         ? ADMIN_USERS.filter(
             (user) =>
               user.username.toLowerCase().includes(q) ||
               user.short_code.toLowerCase().includes(q),
           )
         : ADMIN_USERS;
-      return json(route, { items });
+      // 新主控契约：limit 1..200、offset >= 0，响应回显 total/limit/offset。
+      const limit = Math.min(
+        200,
+        Math.max(1, Number(url.searchParams.get("limit") ?? 200) || 200),
+      );
+      const offset = Math.max(
+        0,
+        Number(url.searchParams.get("offset") ?? 0) || 0,
+      );
+      return json(route, {
+        items: matched.slice(offset, offset + limit),
+        total: matched.length,
+        limit,
+        offset,
+      });
     }
     return json(route, { items: [] });
   });
@@ -956,32 +970,52 @@ async function checkUsersDesktop() {
     /第\s*1[–-]50\s*个，共\s*200\s*个/.test((await paginationSummary(page)) ?? ""),
     (await paginationSummary(page)) ?? "",
   );
+  const usersRequests = requests.filter(
+    (item) => item.path === "/api/v1/users" && item.method === "GET",
+  );
+  const firstPageParams = new URLSearchParams(usersRequests[0]?.search ?? "");
   check(
-    "users/1440: still fetches at most 200 from the server",
-    requests.some(
-      (item) =>
-        item.path === "/api/v1/users" && /limit=200/.test(item.search ?? ""),
-    ),
+    "users/1440: first request is limit=50&offset=0",
+    firstPageParams.get("limit") === "50" &&
+      firstPageParams.get("offset") === "0",
+    usersRequests[0]?.search ?? "",
   );
   check(
-    "users/1440: truncation notice is still shown at the 200 cap",
-    (await page.locator('[data-slot="users-list-truncated"]').count()) === 1,
+    "users/1440: truncation notice is gone",
+    (await page.locator('[data-slot="users-list-truncated"]').count()) === 0,
   );
   await shot(page, "users-200-first-1440-dark");
   await page.locator('[data-slot="users-list-pagination"]').scrollIntoViewIfNeeded();
   await shot(page, "users-200-first-footer-1440-dark");
 
+  const lastPageRequest = page.waitForRequest((request) => {
+    if (!request.url().includes("/api/v1/users")) return false;
+    return new URL(request.url()).searchParams.get("offset") === "150";
+  });
   await page.locator('[data-slot="list-page-number"]').last().click();
-  await waitServerRows(page, 50);
+  const lastPage = await lastPageRequest;
+  await page.getByText("member-151", { exact: true }).waitFor();
   check(
     "users/1440: last page has 50 rows (151–200)",
     /第\s*151[–-]200\s*个，共\s*200\s*个/.test((await paginationSummary(page)) ?? ""),
     (await paginationSummary(page)) ?? "",
   );
+  const lastPageParams = new URL(lastPage.url()).searchParams;
+  check(
+    "users/1440: last page request is limit=50&offset=150",
+    lastPageParams.get("limit") === "50" &&
+      lastPageParams.get("offset") === "150",
+    lastPageParams.toString(),
+  );
   await shot(page, "users-200-last-page-1440-dark");
 
   // 搜索：从第 4 页发起，结果只有 10 条；必须回到第 1 页且页脚消失。
+  const searchRequest = page.waitForRequest((request) => {
+    if (!request.url().includes("/api/v1/users")) return false;
+    return new URL(request.url()).searchParams.get("q") === "member-01";
+  });
   await page.getByRole("textbox", { name: "搜索用户" }).fill("member-01");
+  const search = await searchRequest;
   await waitServerRows(page, 10);
   check(
     "users/1440: search resets to page 1 and shows 10 matches",
@@ -990,6 +1024,14 @@ async function checkUsersDesktop() {
   check(
     "users/1440: search matches the expected 10 users",
     (await serverRows(page)) === 10,
+  );
+  const searchParams = new URL(search.url()).searchParams;
+  check(
+    "users/1440: search request is limit=50&offset=0&q=member-01",
+    searchParams.get("limit") === "50" &&
+      searchParams.get("offset") === "0" &&
+      searchParams.get("q") === "member-01",
+    searchParams.toString(),
   );
   await shot(page, "users-search-reset-1440-dark");
 
@@ -1006,7 +1048,10 @@ async function checkUsersDesktop() {
 }
 
 async function checkUsersMobile() {
-  const { context, page, errors } = await newPage({ width: 390, height: 844 });
+  const { context, page, errors, requests } = await newPage({
+    width: 390,
+    height: 844,
+  });
   await page.goto(`${BASE}/users`, { waitUntil: "domcontentloaded" });
   await waitServerCards(page, 50);
   check("users/390: first page renders exactly 50 cards", true);
@@ -1020,6 +1065,14 @@ async function checkUsersMobile() {
     "users/390: page 2 still renders 50 cards",
     /第\s*51[–-]100\s*个，共\s*200\s*个/.test((await paginationSummary(page)) ?? ""),
     (await paginationSummary(page)) ?? "",
+  );
+  const page2Params = new URLSearchParams(
+    requests.filter((item) => item.path === "/api/v1/users").at(-1)?.search ?? "",
+  );
+  check(
+    "users/390: page 2 requests offset=50",
+    page2Params.get("limit") === "50" && page2Params.get("offset") === "50",
+    page2Params.toString(),
   );
   await noOverflow("users-390-page-2", page);
   await shot(page, "users-200-page-2-390-dark");

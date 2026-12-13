@@ -15,7 +15,11 @@ import {
 } from "@/lib/publicStatusMetrics";
 import { serverMetricsPath, type MetricRange } from "@/lib/serverTrend";
 import type { UpdatesResponse } from "@/lib/updates";
-import { USERS_PAGE_LIMIT } from "@/lib/usersList";
+import {
+  type UsersListResponse,
+  USERS_LEGACY_FETCH_LIMIT,
+  usersQueryParams,
+} from "@/lib/usersList";
 
 export { ApiError } from "@/lib/apiError";
 
@@ -4319,11 +4323,21 @@ export const api = {
       }),
   },
 
-  users: (q: string) => {
-    // 后端只有 limit、没有分页；页面在「返回条数 == 上限」时明确提示截断。
-    const params = new URLSearchParams({ limit: String(USERS_PAGE_LIMIT) });
-    if (q) params.set("q", q);
-    return request<{ items: UserView[] }>(`/api/v1/users?${params.toString()}`);
+  /**
+   * 用户列表。
+   *
+   * 新主控：`limit` 1..200、`offset` 从 0 开始，响应回显 `total/limit/offset`；
+   * 用户页按 50 条一页传参。旧主控忽略 `offset` 且不返回 `total`，调用方
+   * 用 `USERS_LEGACY_FETCH_LIMIT` 降级（不传 `options` 时就是旧契约的 200 条）。
+   */
+  users: (q: string, options: { limit?: number; offset?: number } = {}) => {
+    const params = usersQueryParams(q, {
+      limit: options.limit ?? USERS_LEGACY_FETCH_LIMIT,
+      offset: options.offset ?? 0,
+    });
+    return request<UsersListResponse<UserView>>(
+      `/api/v1/users?${params.toString()}`,
+    );
   },
   /**
    * P6：订阅列表（管理员），每行带后端解析好的生效规则模板。

@@ -142,6 +142,13 @@ import {
   paginateMeSummary,
 } from "@/lib/meNodes";
 import { compareRoutingRules } from "@/lib/outbounds";
+import {
+  USERS_LEGACY_FETCH_LIMIT,
+  USERS_PAGE_SIZE,
+  type UsersListResponse,
+  hasServerUserTotal,
+  usersPageQuery,
+} from "@/lib/usersList";
 import { hasPendingAgentUpgrade } from "@/lib/agentUpgrade";
 import { shouldPollAgentBatch } from "@/lib/agentUpgradeBatch";
 import {
@@ -333,6 +340,9 @@ export const queryKeys = {
     ["routing-rules", serverId] as const,
   certificates: ["certificates"] as const,
   users: (q: string) => ["users", { q }] as const,
+  /** 分页页：页码 / 搜索词进 key，翻页与换搜索各自独立缓存。 */
+  usersPage: (q: string, page: number) =>
+    ["users", "page", { q, page }] as const,
   /** P6：订阅列表带生效规则模板；与用户列表分开缓存，避免互相污染。 */
   subscriptions: (q: string) => ["subscriptions", { q }] as const,
   packages: ["packages"] as const,
@@ -2815,7 +2825,35 @@ export function useDeleteCertificate() {
 export function useUsers(q: string) {
   return useQuery<UserView[]>({
     queryKey: queryKeys.users(q),
-    queryFn: async () => (await api.users(q)).items,
+    // 选择器 / 预览仍要旧契约的「一次 200 条」；用户页改用 useUsersPage。
+    queryFn: async () =>
+      (await api.users(q, { limit: USERS_LEGACY_FETCH_LIMIT, offset: 0 }))
+        .items,
+    placeholderData: keepPreviousData,
+    staleTime: 10_000,
+  });
+}
+
+/**
+ * 用户列表页：服务端分页，每页 `USERS_PAGE_SIZE`（50）条。
+ *
+ * 请求带 `limit/offset`；新主控回 `total` 时页码由 total 决定。旧主控忽略
+ * `offset` 且没有 `total`，此时按旧上限 200 重取一次，由 `resolveUsersPage`
+ * 在客户端切页（降级，不白屏）。删除 / 停用后的刷新由 `["users"]` 前缀失效
+ * 命中这里，越界页由页面夹回上一页。
+ */
+export function useUsersPage(q: string, page: number) {
+  return useQuery<UsersListResponse<UserView>>({
+    queryKey: queryKeys.usersPage(q, page),
+    queryFn: async () => {
+      const result = await api.users(q, usersPageQuery(page, USERS_PAGE_SIZE));
+      if (hasServerUserTotal(result)) return result;
+      // 旧后端：offset 被忽略，只回当前 limit 条；重取旧上限的全量。
+      return api.users(q, {
+        limit: USERS_LEGACY_FETCH_LIMIT,
+        offset: 0,
+      });
+    },
     placeholderData: keepPreviousData,
     staleTime: 10_000,
   });

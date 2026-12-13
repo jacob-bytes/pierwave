@@ -40,7 +40,7 @@
 //!
 //! `server_ids` 与 `/api/v1/overview`、`/overview/server-health` **完全同语义**：
 //! 不传 = 全部；空数组 = 空结果；未知 id 忽略并进 `warnings.unknown_ids`；
-//! 非法 id 400；去重后上限 200。筛选保留「至少一个成员落在选中服务器」的链，
+//! 非法 id 400；去重后上限 500。筛选保留「至少一个成员落在选中服务器」的链，
 //! `summary` 只按这些链重算；链内的段仍然完整返回。
 //!
 //! 结果缓存 30 秒，key = `(hours, bucket, (命中的 server_ids, 未知的
@@ -1240,13 +1240,14 @@ mod tests {
         assert_eq!(status, StatusCode::BAD_REQUEST, "body: {body}");
         assert_eq!(body["code"], "query.server_ids_invalid");
 
-        // 去重后上限 200：201 个不同 id 才 400。
-        let mut ids: Vec<String> = (0..201)
+        // 去重后上限 500：501 个不同 id 才 400。
+        const MAX_FILTER_SERVERS: usize = 500;
+        let mut ids: Vec<String> = (0..=MAX_FILTER_SERVERS)
             .map(|index| format!("00000000-0000-4000-8000-{index:012}"))
             .collect();
         ids.sort_unstable();
         ids.dedup();
-        assert_eq!(ids.len(), 201);
+        assert_eq!(ids.len(), MAX_FILTER_SERVERS + 1);
         let (status, _, body) = request(
             &app,
             Some(&admin),

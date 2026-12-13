@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import en from "../i18n/en.ts";
 import zh from "../i18n/zh-CN.ts";
 import { PUBLIC_STATUS_PAGE_SIZE } from "../lib/publicStatus.ts";
-import { USERS_PAGE_LIMIT, USERS_PAGE_SIZE } from "../lib/usersList.ts";
+import { USERS_PAGE_SIZE } from "../lib/usersList.ts";
 
 function read(relative) {
   return readFileSync(
@@ -102,10 +102,13 @@ test("server batch selection is page-scoped and explicitly kept across pages", (
   assert.match(en.servers.batch.crossPageHint, /across pages/i);
 });
 
-test("users list keeps the 200 fetch limit but paginates 50 rows per page", () => {
-  assert.equal(USERS_PAGE_LIMIT, 200);
+test("users list paginates on the server at 50 rows per page", () => {
   assert.equal(USERS_PAGE_SIZE, 50);
-  assert.match(users, /pageSlice\(items, page, USERS_PAGE_SIZE\)/);
+  assert.match(users, /useUsersPage\(q, page\)/);
+  assert.match(
+    users,
+    /resolveUsersPage\(users\.data, page, USERS_PAGE_SIZE\)/,
+  );
   assert.match(users, /pageItems\.map\(renderRow\)/);
   assert.match(users, /pageItems\.map\(renderCard\)/);
   assert.doesNotMatch(users, /items\.map\(renderRow\)/);
@@ -113,9 +116,9 @@ test("users list keeps the 200 fetch limit but paginates 50 rows per page", () =
   // 搜索变化回第一页；越界页在 render 期间夹到最后一页。
   assert.match(users, /if \(q !== trackedQ\) \{[\s\S]{0,120}setPage\(1\)/);
   assert.match(users, /if \(page !== pageInfo\.page\) setPage\(pageInfo\.page\)/);
-  // 200 条截断提示仍在，且仍用共享上限。
-  assert.match(users, /isUserListTruncated\(items, USERS_PAGE_LIMIT\)/);
-  assert.match(users, /data-slot="users-list-truncated"/);
+  // 不再有 200 条截断提示，页脚由服务端 total 驱动。
+  assert.doesNotMatch(users, /isUserListTruncated/);
+  assert.doesNotMatch(users, /data-slot="users-list-truncated"/);
   assert.match(users, /data-slot="users-list-pagination"/);
   assert.match(users, /t\("users\.pagination\.range"/);
 });

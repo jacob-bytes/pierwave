@@ -172,7 +172,7 @@ successful fetch, so there is only one rule to reason about.
 |---|---|---|
 | `hours` | `24` | 1..=168（采样只保留 7 天） |
 | `bucket` | `3600` | `300..=86400`，且必须是 300 的倍数、能整除 `hours*3600` |
-| `server_ids` | 全部 | 逗号分隔或重复参数；UUID；去重后最多 200 个 |
+| `server_ids` | 全部 | 逗号分隔或重复参数；UUID；去重后最多 500 个 |
 | `summary_only` | `0` | `1` / `true`：只跑 24h 汇总、不跑 buckets；`0` / `false`：默认全量桶 |
 
 `server_ids` 与 `/api/v1/overview` **完全同语义**：
@@ -181,8 +181,10 @@ successful fetch, so there is only one rule to reason about.
   空结果（`servers: []`、`summary` 三个字段全 `null`/`0`），不会回落到全站；
 - 未知 id（格式合法、库里不存在）忽略并进 `warnings.unknown_ids`；全部未知时
   同样是空结果；
-- 非法 UUID → 400 `query.server_ids_invalid`；超过 200 个**去重后**的 id →
-  400 `query.server_ids_too_many`（同一个 id 写 201 次只是一个筛选条件，不报错）；
+- 非法 UUID → 400 `query.server_ids_invalid`；超过 500 个**去重后**的 id →
+  400 `query.server_ids_too_many`（同一个 id 写 501 次只是一个筛选条件，不报错；
+  500 个 UUID 的 URL 约 18.5 KB，反代需要放宽请求行长度，见
+  [OVERVIEW-SERVER-FILTER.md](OVERVIEW-SERVER-FILTER.md) §1）；
 - `scope.server_ids` 是命中的 id（已排序去重），`scope.servers_matched` 是台数，
   `scope.filtered` 表示请求是否带了参数（空数组也算 `true`）。
 
