@@ -134,6 +134,11 @@ async fn handle(
     ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     // 首个 tick 立即触发；先消费掉，避免升级完成后马上发 ping。
     ping.tick().await;
+    // 浏览器脚本看不到 WebSocket 协议层的 ping；速率不变时服务端也不会发
+    // rates。客户端 30 秒无数据就会判半开并重连，所以额外发一条 JSON 保活帧。
+    let mut keepalive = tokio::time::interval(std::time::Duration::from_secs(15));
+    keepalive.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    keepalive.tick().await;
 
     // 空闲计时器：收到客户端任何帧都会重置；不重置的话「读完首帧就装死」
     // 的连接会一直占着 permit。
@@ -221,6 +226,20 @@ async fn handle(
                         continue;
                     }
                     Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                }
+            }
+            _ = keepalive.tick() => {
+                let heartbeat = format!(r#"{{"type":"heartbeat","at":{}}}"#, std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs());
+                if send_with_timeout(
+                    &mut socket,
+                    Message::Text(heartbeat.into()),
+                    timeouts.write,
+                    &state.public_rates,
+                )
+                .await
+                .is_err()
+                {
+                    break;
                 }
             }
             _ = ping.tick() => {
